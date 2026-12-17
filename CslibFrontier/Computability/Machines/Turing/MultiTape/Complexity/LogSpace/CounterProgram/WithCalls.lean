@@ -25,7 +25,9 @@ local registers and all other local registers zero. Its value is the content of 
 when its body ends. As for counter programs, a register outside the list reads `0`. Global
 registers are shared by all procedures: they are charged once, and calls do not save them.
 Primitives (`Turing.CounterProgram.WithCalls.Prim`) are fixed functions of arguments and the input
-word, computed in linear space without frames.
+word, computed without frames. Their space is stated for the words of an encoding of the inputs of
+the program (`Turing.CounterProgram.WithCalls.Prim.InSpace`), so that a primitive may read a
+structured input, such as a pair, without decoding arbitrary words.
 
 The semantics is total. A call of a procedure that the program does not have runs the body
 `skip`, so its value is its first argument, or `0` without arguments; a primitive that the program
@@ -35,7 +37,8 @@ does not have has value `0`.
 
 * `Turing.CounterProgram.WithCalls.Stmt`: statements: assignment, input read, access to the global
   registers, primitive, sequence, branch, loop and call.
-* `Turing.CounterProgram.WithCalls.Prim`: primitives.
+* `Turing.CounterProgram.WithCalls.Prim`: primitives, and `Prim.InSpace`, their space on the words
+  of an encoding.
 * `Turing.CounterProgram.WithCalls`: a list of procedure bodies and a list of primitives.
 * `Turing.CounterProgram.WithCalls.Runs`: the runs of a statement within widths and a budget.
 * `Turing.CounterProgram.WithCalls.Returns`: the value of a procedure on arguments.
@@ -105,18 +108,46 @@ inductive Stmt where
   | call (i p : ℕ) (args : List Expr)
   deriving Inhabited, DecidableEq
 
-open MultiTapeTM in
-/-- A primitive: a function of arguments and the input word, computed in space linear in the
-arguments and logarithmic in the length of the word. It pushes no frames. -/
+/-- A primitive: a function of arguments and the input word. It pushes no frames. Its space is a
+property relative to the encoding of the inputs of a program
+(`Turing.CounterProgram.WithCalls.Prim.InSpace`). -/
 structure Prim where
   /-- The function. -/
   f : List ℕ × List Bool → ℕ
-  inSpace : ComputableInSpaceWithOutput f (encProd (encList encNat) encBits) encNat
-    fun x => (encList encNat x.1).length + Nat.log2 x.2.length
+
+/-- The primitive with value `0`. -/
+@[expose] def Prim.zero : Prim := ⟨fun _ => 0⟩
 
 open MultiTapeTM in
-/-- The primitive with value `0`. -/
-@[expose] def Prim.zero : Prim := ⟨fun _ => 0, ComputableInSpaceWithOutput.budget_const 0⟩
+/-- The primitive `q` is computed on the words of the encoding `encA`, in space linear in the
+arguments and logarithmic in the length of the word. -/
+@[expose] def Prim.InSpace {α : Type} (q : Prim) (encA : α ↪ List Bool) : Prop :=
+  ComputableInSpaceWithOutput (fun z : List ℕ × α => q.f (z.1, encA z.2))
+      (encProd (encList encNat) encA)
+    encNat fun z => (encList encNat z.1).length + Nat.log2 (encA z.2).length
+
+open Classical in
+/-- The primitive with the value `g (args, a)` on the arguments `args` and the word of `a` under
+`encA`, and `0` on words outside the encoding. -/
+@[expose] noncomputable def Prim.ofEnc {α : Type} (encA : α ↪ List Bool) (g : List ℕ × α → ℕ) :
+    Prim :=
+  ⟨fun z => if h : ∃ a, encA a = z.2 then g (z.1, h.choose) else 0⟩
+
+@[simp] theorem Prim.ofEnc_f {α : Type} (encA : α ↪ List Bool) (g : List ℕ × α → ℕ)
+    (args : List ℕ) (a : α) : (Prim.ofEnc encA g).f (args, encA a) = g (args, a) := by
+  have h : ∃ a', encA a' = encA a := ⟨a, rfl⟩
+  simp only [Prim.ofEnc, h, ↓reduceDIte]
+  rw [encA.injective h.choose_spec]
+
+open MultiTapeTM in
+/-- A function of the arguments and the input, computed in space linear in the arguments and
+logarithmic in the length of the input, is a primitive for its encoding. -/
+theorem Prim.inSpace_ofEnc {α : Type} {encA : α ↪ List Bool} {g : List ℕ × α → ℕ}
+    (hg : ComputableInSpaceWithOutput g (encProd (encList encNat) encA) encNat
+      fun z => (encList encNat z.1).length + Nat.log2 (encA z.2).length) :
+    (Prim.ofEnc encA g).InSpace encA := by
+  unfold Prim.InSpace
+  simpa only [Prim.ofEnc_f] using hg
 
 end WithCalls
 
