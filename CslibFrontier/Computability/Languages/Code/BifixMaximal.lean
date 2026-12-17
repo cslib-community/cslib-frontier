@@ -13,8 +13,12 @@ public import CslibFrontier.Computability.Languages.Code.KraftMaximal
 /-!
 # Maximal bifix codes
 
-Within a class `𝓛` of codes, a code is `𝓛`-maximal when no nonempty word can be added to it
-without leaving `𝓛`. This file adds maximal suffix codes and maximal bifix (biprefix) codes
+The code classes here are closed under taking subsets. A member is maximal under inclusion
+exactly when no new nonempty word can be added while staying in the class. Any proper extension
+would supply such a word. Theorem 10.3 assumes an alphabet of size greater than one. The proof
+of part (j) below works for any alphabet.
+
+This file adds maximal suffix codes and maximal bifix (biprefix) codes
 next to the maximal prefix codes and maximal codes of `KraftMaximal`, and proves the following
 results of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §10]:
 

@@ -18,7 +18,7 @@ register_result "maximal-bifix-codes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Theorem 10.3(j) and Lemma 10.1",
+      theorem := "Theorem 10.3(j) and three bifix instances of Lemma 10.1",
       locator := "Section 10, pp. 582–584" }
   ]
   theorems := [
