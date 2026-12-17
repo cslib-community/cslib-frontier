@@ -18,12 +18,14 @@ import functools
 import http.server
 import importlib.util
 import io
+import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 
-import check_docs
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_docs  # noqa: E402
 
 ROOT = "./../../"
 # Layout can settle by a few pixels after a restore, depending on the fonts. A lost position is

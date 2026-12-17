@@ -15,21 +15,26 @@ const RELOAD_KEY = `docgen-scroll:${location.pathname}${location.search}`;
  */
 function savedPosition() {
   const type = performance.getEntriesByType("navigation")[0]?.type;
-  if (type === "reload") {
-    try {
+  try {
+    if (type === "reload") {
       const stored = sessionStorage.getItem(RELOAD_KEY);
       if (stored !== null) return Number(stored);
-    } catch {
-      // Storage can be unavailable, for example when the reader blocks it.
+    } else {
+      // A position from an earlier visit must not apply to a reload of this one.
+      sessionStorage.removeItem(RELOAD_KEY);
     }
+  } catch {
+    // Storage can be unavailable, for example when the reader blocks it.
   }
   if (type === "reload" || type === "back_forward") return history.state?.[SCROLL_KEY] ?? null;
   return undefined;
 }
 
-if (packed) {
-  // The page is too short for the browser to restore its position before the declarations
-  // arrive, so remember the position and restore it below.
+/**
+ * Record the reader's position from now on. Called once the declarations are in place, so that
+ * leaving the page while it is still loading keeps the position recorded on an earlier visit.
+ */
+function rememberPosition() {
   const remember = () => {
     history.replaceState({ ...history.state, [SCROLL_KEY]: scrollY }, "");
   };
@@ -46,6 +51,11 @@ if (packed) {
       // Without storage, a reload falls back to the position recorded while scrolling.
     }
   });
+}
+
+if (packed) {
+  // The page is too short for the browser to restore its position before the declarations
+  // arrive, so the position is recorded and restored here.
   const saved = savedPosition();
 
   const status = packed.querySelector('[role="status"]');
@@ -72,8 +82,9 @@ if (packed) {
       } catch {
         // A literal percent in an anchor need not form a URL escape.
       }
-      if (id) document.getElementById(id)?.scrollIntoView();
+      if (id) (document.getElementById(id) ?? document.getElementById(fragment))?.scrollIntoView();
     }
+    rememberPosition();
   } catch (error) {
     status.textContent = "Could not load declarations. The Lean source is linked in the sidebar.";
     console.error(error);

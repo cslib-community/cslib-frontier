@@ -117,7 +117,7 @@ ES6_POLYFILL_SCRIPT_RE = re.compile(
     r'<script defer="true" src="https://cdnjs\.cloudflare\.com/polyfill/v3/polyfill\.min\.js\?features=es6"></script>'
 )
 MATHJAX_SCRIPT_RE = re.compile(
-    r'<script defer="true" src="[^"]*mathjax-config\.js"></script>'
+    r'<script defer="true" src="(?:[^"]*/)?mathjax-config\.js"></script>'
     r'|<script defer="true" src="https://cdn\.jsdelivr\.net/npm/mathjax@3/es5/tex-mml-chtml\.js"></script>'
 )
 SITE_ROOT_SCRIPT_RE = re.compile(r'const SITE_ROOT="((?:\.\./)+)\./";')
@@ -218,6 +218,7 @@ PACKED_API_MAIN_START = (
     '<script type="application/octet-stream">'
 )
 PACKED_API_MAIN_END = "</script></div>"
+API_CONTENT_SCRIPT = "api-content.js"
 # doc-gen4 marks a declaration that uses `sorry` with a second class.
 FIRST_API_DECL_RE = re.compile(r'<div class="decl(?: sorried)?" id=')
 PACKED_API_SCRIPT_RE = re.compile(
@@ -226,8 +227,8 @@ PACKED_API_SCRIPT_RE = re.compile(
 )
 JUMP_SRC_SCRIPT_RE = re.compile(
     r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
-    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js(?:\?compact-v2)?"'
-    r'|[^\s"\'`<>=]*jump-src\.js(?:\?compact-v2)?)(?=[\s/>]))[^>]*>',
+    r'(?=[^>]*\bsrc=(?:"(?:[^"]*/)?jump-src\.js(?:\?compact-v2)?"'
+    r'|(?:[^\s"\'`<>=]*/)?jump-src\.js(?:\?compact-v2)?)(?=[\s/>]))[^>]*>',
     re.IGNORECASE,
 )
 GH_LINK_OPEN_RE = re.compile(
@@ -1211,7 +1212,11 @@ def deduplicate_declaration_nav(text):
 
 def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=False,
                         instances_for=None):
-    """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
+    """Apply link-preserving HTML compaction to a generated doc-gen4 page."""
+    # A packed page was compacted before packing. Its declarations, and the math in them, are not
+    # visible in its markup, so compacting it again could drop scripts they need.
+    if PACKED_API_MAIN_START in text:
+        return text
     updated = text
     if instances_for is not None and "instances-for-list-" in updated:
         updated = EMPTY_INSTANCES_FOR_RE.sub(
@@ -1302,10 +1307,17 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
     return updated
 
 
+def require_unpacked_api_docs(docs):
+    """Trimming and compaction work on generated pages, before `pack_api_pages` packs them."""
+    require(not (docs / API_CONTENT_SCRIPT).is_file(),
+            "The API documentation is already packed. Regenerate it before trimming or compacting.")
+
+
 def compact_docgen_site(docs, instances_for=None):
     """Compact generated local doc-gen4 HTML pages in place; return (before, after, pages)."""
     if not docs.is_dir():
         return (0, 0, 0)
+    require_unpacked_api_docs(docs)
     alias_classes = ensure_compact_css(docs)
     hydrate_links = ensure_compact_js(docs)
     bytes_before = 0
@@ -1345,6 +1357,7 @@ def compact_docgen_site(docs, instances_for=None):
 
 def trim_output():
     docs = ROOT / "docbuild/.lake/build/doc"
+    require_unpacked_api_docs(docs)
     index_path = docs / DECLARATION_INDEX
     require(index_path.is_file(), f"Missing documentation output: {DECLARATION_INDEX}")
     index = read_declaration_index(index_path)
@@ -1615,7 +1628,7 @@ def pack_api_pages(docs):
     # doc-gen4 compaction code restore source hrefs before the source-jump handler reads them.
     wait_for_content = 'import "./api-content.js";\n'
     assets = {
-        "api-content.js": API_CONTENT_LOADER.read_text(encoding="utf-8"),
+        API_CONTENT_SCRIPT: API_CONTENT_LOADER.read_text(encoding="utf-8"),
         "packed-jump-src.js": wait_for_content + jump_src.replace(trigger, "queueMicrotask(", 1),
         "packed-instances.js": wait_for_content + (docs / "instances.js").read_text(encoding="utf-8"),
     }

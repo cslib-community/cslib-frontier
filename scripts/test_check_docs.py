@@ -1476,6 +1476,42 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertIn(intro, packed_sorried)
         self.assertNotIn('id="My.thm"', packed_sorried)
 
+    def test_packed_api_pages_are_not_trimmed_or_compacted_again(self):
+        page = self.docs / "CslibFrontier/A/Mod.html"
+        mathjax = (
+            '<script defer="true" src="../../mathjax-config.js"></script>'
+            '<script defer="true" '
+            'src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
+        )
+        scripts = '<script type="module" src="../../jump-src.js"></script>' + mathjax
+        # The only math on the page is inside a declaration, which packing hides.
+        body = ('<div class="mod_doc">Introduction</div>'
+                + '<div class="decl" id="My.thm"><p>$x + 1 = 2$</p></div>'
+                + '<p>Hypotheses and formal statements.</p>' * 30)
+        self.write(page, f"<html><head>{scripts}</head><body><main>{body}</main></body></html>")
+        self.write(self.docs / "jump-src.js", 'document.addEventListener("DOMContentLoaded", () => {});')
+        self.write(self.docs / "instances.js", "")
+        self.write(self.docs / "mathjax-config.js", "MathJax = {};")
+        with redirect_stdout(io.StringIO()):
+            check_docs.pack_api_pages(self.docs)
+        packed = page.read_text()
+        self.assertIn('src="../../packed-mathjax-config.js"', packed)
+        self.assertIn("tex-mml-chtml.js", packed)
+        self.assertNotIn("$x + 1", packed)
+
+        self.assertEqual(check_docs.compact_docgen_page(
+            "CslibFrontier/A/Mod.html", packed, alias_classes=True, hydrate_links=True,
+        ), packed)
+        self.assertIsNone(check_docs.JUMP_SRC_SCRIPT_RE.search(packed))
+        self.assertIsNone(check_docs.MATHJAX_SCRIPT_RE.search(
+            '<script defer="true" src="../../packed-mathjax-config.js"></script>'))
+        message = "The API documentation is already packed. Regenerate it before trimming or compacting."
+        for rerun in (check_docs.trim_output, lambda: check_docs.compact_docgen_site(self.docs)):
+            with self.subTest(rerun=rerun), self.assertRaises(ValueError) as error:
+                rerun()
+            self.assertEqual(str(error.exception), message)
+        self.assertEqual(page.read_text(), packed)
+
     def test_compact_docgen_page_reuses_heading_links_in_sidebar(self):
         link = '<a class="break_within" href="#My.thm"><span class="name">My.thm</span></a>'
         entry = '<div class="nav_link">' + link + '</div>'

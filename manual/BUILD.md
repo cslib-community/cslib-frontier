@@ -215,12 +215,14 @@ under `workflows/`, writes the unified search index `site-search.json` (absorbin
 search palette. A final `python3 scripts/check_docs.py --guide --pack-api-pages --pack-search-index`
 packs the generated declaration HTML, checks internal links including anchors inside the packed
 HTML, and gzip-compresses `declarations/declaration-data.bmp` once the generators have read it.
-The module shell and introduction remain in static HTML. The browser decompresses the declaration
+The module shell and the introduction before the first declaration remain in static HTML; module
+docstrings between declarations are packed with them. The browser decompresses the declaration
 content in place at the existing module URL and decompresses the index for API search. Viewing
-packed declarations and searching require JavaScript and the browser's `DecompressionStream`
-(Chrome and Edge 89, Firefox 113, Safari 16.4 or later).
-[test_packed_api_browser.py](../scripts/test_packed_api_browser.py) checks a packed page in
-headless Chromium in the site browser smoke workflow. The workflow logs a per-directory size
+packed declarations and searching require JavaScript, top-level `await` in modules and
+`DecompressionStream` (Chrome and Edge 89, Firefox 113, Safari 16.4 or later). Trimming and
+compaction refuse an already packed tree: regenerate the documentation before running them again.
+[test_packed_api_browser.py](../scripts/test_packed_api_browser.py) checks a packed page, with
+stand-ins for doc-gen4's scripts, in headless Chromium in the site browser smoke workflow. The workflow logs a per-directory size
 breakdown before publishing. Setting the
 repository variables `DOCS_DEPLOY_TARGET=s3` and `DOCS_S3_BUCKET` (with optional
 `DOCS_S3_ENDPOINT_URL`, `DOCS_AWS_REGION` and `DOCS_AWS_*` secrets) syncs the assembled site to
