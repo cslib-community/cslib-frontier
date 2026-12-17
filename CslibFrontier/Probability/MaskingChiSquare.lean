@@ -261,7 +261,7 @@ private theorem le_maskDensity_gaussProd (ℓ₁ ℓ₂ : G → Fin d → ℝ) (
         gaussProd (meanLeak ℓ₂) w z.2 ≤
       maskDensity (fun r => gaussProd (ℓ₁ r) w) (fun r => gaussProd (ℓ₂ r) w) x z := by
   set c := (Fintype.card G : ℝ)⁻¹
-  set K := (√(2 * π * w))⁻¹ ^ Fintype.card (Fin d)
+  set K := (√(2 * π * w))⁻¹ ^ d
   set u : G → ℝ := fun r => -(∑ k, (z.1 k - ℓ₁ r k) ^ 2) / (2 * w) +
     -(∑ k, (z.2 k - ℓ₂ (x - r) k) ^ 2) / (2 * w)
   have hc : 0 ≤ c := by positivity
