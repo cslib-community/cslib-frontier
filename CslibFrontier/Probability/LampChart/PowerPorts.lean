@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Combinatorics.Expander.PoincareSuperposition
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Geometry.CAT0.PowerSubclass
 import CslibFrontier.Probability.MarkovChain.GraphObstruction
+
 /-!
 # The power-realizable subclass has no ports
 
@@ -61,12 +62,6 @@ open Finset
 namespace Cslib.CAT0.HadamardClass
 
 open Cslib.Probability.LampChart Cslib.RotationOrbit Cslib.CAT0.GridLaw
-
-/-- Raise the constant of a Poincaré bound. -/
-private theorem _root_.Cslib.RotationMap.HasPoincareBound.mono {V D : Type*} [Fintype V]
-    [Fintype D] {G : RotationMap V D} {Y : Type*} [PseudoMetricSpace Y] {b b' : ℝ}
-    (h : G.HasPoincareBound Y b) (hb : b ≤ b') : G.HasPoincareBound Y b' := fun f =>
-  (h f).trans (mul_le_mul_of_nonneg_right hb (expect_nonneg fun _ _ => sq_nonneg _))
 
 private theorem comparison {A D : Type} [Fintype A] [DecidableEq A] [Fintype D]
     (G : RotationMap A D) {Y : Type*} [MetricSpace Y]
