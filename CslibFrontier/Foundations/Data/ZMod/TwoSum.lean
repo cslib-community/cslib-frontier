@@ -13,7 +13,6 @@ public import Mathlib.Algebra.Module.Defs
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Data.ZMod.Two
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Finite sums with coefficients in `ZMod 2`
@@ -48,7 +47,9 @@ theorem sum_zmodTwo_smul_eq_sum_filter {α G : Type*} [AddCommMonoid G] [Module 
   classical
   rw [sum_filter]
   refine sum_congr rfl fun i _ => ?_
-  rcases ZMod.eq_zero_or_one (a i) with h | h <;> simp [h]
+  rcases ZMod.eq_zero_or_one (a i) with h | h
+  · simp [h]
+  · simp [h, show (1 : ZMod 2) ≠ 0 by decide]
 
 /-- Over `𝔽₂`, the sum of the coefficients is the parity of the number of nonzero ones. -/
 theorem sum_zmodTwo_eq_card_filter {α : Type*} (s : Finset α) (a : α → ZMod 2) :
