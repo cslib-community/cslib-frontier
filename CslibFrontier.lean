@@ -1278,6 +1278,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.GoldenRatioP
 public import CslibFrontier.Languages.Electrical.ReturnRatio
 public import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RootDecision
+public import CslibFrontier.Foundations.Data.List.OfFnZip
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeExec
 public import CslibFrontier.Crypto.Computational.CBCMAC
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Attachment
