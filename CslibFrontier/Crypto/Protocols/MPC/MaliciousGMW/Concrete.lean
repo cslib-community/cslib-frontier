@@ -37,10 +37,10 @@ and exact separations isolating `F_ZK^Ω` and pre-coin-toss input commitment (`F
 2. **Full-circuit malicious GMW over statistical Rabin OT (`gmwRabinOTProtocol`,
    `gmwRabinOTRandomizedProtocol`, `biasedRationalRabinOTWorld`):** converts uniform `≤ ε`
    semi-honest advantage (`closeTo_idealJoint_of_forall_semiHonestAdvantage_le`) into `CloseTo`
-   distance, instantiates `idealHybridRealModel` on arbitrary deterministic and randomized Boolean
-   circuits (`≤ m` corruptions) in `rabinOTWorld` and `biasedRationalRabinOTWorld a b`, lifts to
-   `Game.IndistinguishableWithin`, proves `Negligible` decay in `k`, and gives the explicit
-   non-vacuous `< 1` threshold `6 * Real.log (2 * oracleRounds) < k`.
+   distance for deterministic and randomized Boolean circuits in `rabinOTWorld` with up to `m`
+   corruptions. For deterministic circuits it also bounds the error in
+   `biasedRationalRabinOTWorld a b` and lifts the unbiased bound to
+   `Game.IndistinguishableWithin`.
 3. **Individual necessity of `F_ZK^Ω` and pre-coin-toss `F_Com` (`realHybridExecNoZK`,
    `realHybridExecNoCom`):** complements `uncompiled_twoPartyAnd_advantage_eq_one` and
    `noCT_breaks_twoPartyMul` (`ActiveSeparation.lean`) by proving:
@@ -81,10 +81,10 @@ and exact separations isolating `F_ZK^Ω` and pre-coin-toss input commitment (`F
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.gmwRabinOT_malicious_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.gmwRabinOT_malicious_negligible`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.gmwRabinOT_error_lt_one_of_gt_log`:
-  arbitrary-circuit statistical malicious-with-abort security of `(F_CT, F_Com, F_ZK^Ω)`-compiled
-  GMW over Crépeau's `3 * k`-Rabin-OT (in both `rabinOTWorld` and
-  `biasedRationalRabinOTWorld a b`), with concrete `Game.IndistinguishableWithin`, `Negligible`
-  decay in `k`, and `< 1` threshold.
+  statistical malicious-with-abort security in `rabinOTWorld` for both circuit classes, plus
+  biased-channel security and a concrete distinguishing bound for deterministic circuits.
+  For a fixed circuit with positive OT round count, the unbiased error bound is negligible in
+  `k` and below one when `6 * Real.log (2 * oracleRounds) < k`.
 * `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_twoPartyAnd_maliciousSecure`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.realHybridExecNoZK_eq`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.realHybridExecNoCom_eq`,
@@ -95,12 +95,12 @@ and exact separations isolating `F_ZK^Ω` and pre-coin-toss input commitment (`F
 
 ## Scope
 
-* Positive `gmwRabinOTProtocol` / `gmwRabinOTRandomizedProtocol` results stay in the
-  `(F_CT, F_Com, F_ZK^Ω, rabinOTWorld)`-hybrid model with unrestricted `noncomputable`
-  simulators and fixed Boolean circuits (`#1212`, `#5293`). For `gmwRabinOTRandomizedProtocol`,
-  proper coalitions `I ≠ Finset.univ` reduce to `semiHonestAdvantage_gmwRabinOTRandomized_le`,
-  while full corruption `I = Finset.univ` holds trivially because `ExecutionOutcome.honestOut` is
-  empty.
+* Both protocols use the `(F_CT, F_Com, F_ZK^Ω)` hybrid with the stated Rabin-OT channel,
+  unrestricted `noncomputable` simulators and fixed Boolean circuits (`#1212`, `#5293`).
+  For `gmwRabinOTRandomizedProtocol`, proper coalitions reduce to
+  `semiHonestAdvantage_gmwRabinOTRandomized_le`. At full corruption (`I = Finset.univ`), the
+  simulator receives all inputs and runs the real execution to reproduce the adversary's
+  output. There are no honest outputs to match.
 * `idealHybrid_perturbed_statisticallyMaliciousSecure` models an independent, non-adaptive
   per-party Phase-2 coin sampler perturbation (`OracleComp.pi sampleCoins'`).
 -/
