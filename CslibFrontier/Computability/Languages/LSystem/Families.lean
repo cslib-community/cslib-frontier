@@ -42,7 +42,7 @@ homomorphic images).
   `Cslib.Language.IsP0L.is0L`, `Cslib.Language.IsD0L.isED0L`, `Cslib.Language.IsED0L.isE0L`,
   `Cslib.Language.Is0L.isE0L`: basic family inclusions.
 * `Cslib.Language.E0LSystem.ofContextFree_language`, `Cslib.Language.isE0L_of_isContextFree`:
-  every context-free language is an E0L language.
+  over a finite alphabet, every context-free language is an E0L language.
 * `Cslib.Language.not_isRegular_pow2D0L_language`,
   `Cslib.Language.exists_isPD0L_not_isRegular`: the PD0L language `{a ^ (2 ^ n)}` is not regular.
 * `Cslib.Language.not_isRegular_pow2Length`: over any nonempty alphabet, the language of words
@@ -427,7 +427,9 @@ theorem E0LSystem.ofContextFree_language {T : Type*} (G : ContextFreeGrammar T) 
     obtain ⟨v', hv', hdv'⟩ := hlift_der (by simpa [ofContextFreeOL, embedSymbol] using hd)
     exact (List.map_injective_iff.mpr embedSymbol_injective (hv'.trans (hterm w).symm)) ▸ hdv'
 
-/-- Every context-free language is an E0L language (`CF ⊆ E0L`) [KariRozenbergSalomaa1997]. -/
+/-- Finite-alphabet inclusion step, after [KariRozenbergSalomaa1997]: every context-free
+language over a finite alphabet is an E0L language (`CF ⊆ E0L`). This is a model-specific
+inclusion lemma, not the cited result itself. -/
 theorem isE0L_of_isContextFree {T : Type*} [Finite T] {L : _root_.Language T}
     (hL : L.IsContextFree) : IsE0L L :=
   let ⟨G, hG⟩ := hL

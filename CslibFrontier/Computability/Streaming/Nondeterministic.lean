@@ -186,21 +186,6 @@ possible between items during each pass, from its start to its end (before `endP
 @[expose] def SpaceLE (p m b : ℕ) : Prop :=
   ∃ enc : σ → BitString b, Set.InjOn enc (A.reachable p m)
 
-/-- A common encoding of all intermediate states and every possible terminal state,
-including choices made by the last `endPass` and the initial state when `p = 0`. -/
-private def PeakSpaceLE (p m b : ℕ) : Prop :=
-  ∃ enc : σ → BitString b, Set.InjOn enc
-    (A.reachable p m ∪ {q | ∃ s : List α, s.length ≤ m ∧ q ∈ A.passes s p})
-
--- The stronger convention gives the communication premise and separates final states,
--- even when the last endPass introduces nondeterminism.
-private example {p m b : ℕ} (h : A.PeakSpaceLE p m b) :
-    A.SpaceLE p m b ∧ ∃ enc : σ → BitString b,
-      ∀ s : List α, s.length ≤ m → Set.InjOn enc (A.passes s p) := by
-  obtain ⟨enc, hinj⟩ := h
-  exact ⟨⟨enc, hinj.mono Set.subset_union_left⟩, enc,
-    fun s hs => hinj.mono fun _ hq => Or.inr ⟨s, hs, hq⟩⟩
-
 theorem mem_reachable_of_statesFrom {p m k : ℕ} {s t : List α} {q₀ q : σ} (hs : s.length ≤ m)
     (hk : k < p) (ht : t <+: s) (hq₀ : q₀ ∈ A.passes s k) (hq : q ∈ A.statesFrom q₀ t) :
     q ∈ A.reachable p m :=

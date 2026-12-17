@@ -101,13 +101,6 @@ theorem exists_solvesFDAsyncRoundConsensus_eventuallyPerfect_iff.{u, v} (P : Typ
         (exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff P V t).mpr (Or.inr h2t)
       refine ⟨S, M, π, hsol.mono ?_⟩
       intro F hF H hEP
-      apply hEP.toEventuallyStrong
-      obtain ⟨k, hk⟩ := F.exists_stabilize
-      by_contra hempty
-      have hall : F k = Finset.univ := Finset.eq_univ_of_forall fun p =>
-        Classical.byContradiction fun hp => hempty ⟨p, ((hk k le_rfl).2 p).mp hp⟩
-      have hcard := hF k
-      rw [hall, Finset.card_univ] at hcard
-      omega
+      exact hEP.toEventuallyStrong (F.correct_nonempty_of_card_lt hF (by omega))
 
 end Cslib.Distributed.FailureDetectors

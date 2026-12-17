@@ -211,8 +211,9 @@ theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect_with_survivor {P V S M
     ⟨⟨a₀, by simp [F_A]⟩, hEP_A⟩
     K₀ K₁ a₀ (by simp [F_A]) a₁ (by simp [F_A]) v₀ v₁ hdec_a₀ hdec_a₁)
 
-/-- The same partition rules out an eventually perfect detector with no survivor restriction
-([ChandraToueg1996], Theorem 6.3.1). -/
+/-- Shared-clock asynchronous-round step for #7503, after [ChandraToueg1996], Theorem 6.3.1:
+the same partition rules out an eventually perfect detector with no survivor restriction.
+This is an intermediate model-specific step, not the cited result itself. -/
 theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect {P V S M : Type*}
     [Fintype P] [DecidableEq P] [Nontrivial V]
     (π : FDAsyncRoundProtocol P V S M) {t : ℕ}

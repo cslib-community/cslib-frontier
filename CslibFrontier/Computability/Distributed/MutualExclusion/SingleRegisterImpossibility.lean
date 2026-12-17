@@ -35,15 +35,15 @@ indistinguishability replay and Lemma 5.4's covering-write argument, pp. 177, 18
   `Cslib.Distributed.MutualExclusion.MutexConfig`,
   `Cslib.Distributed.MutualExclusion.MutexAction`: general deterministic asynchronous atomic
   read/write register mutual-exclusion protocols and their `Cslib.LTS` semantics
-  (`MutuallyExclusive`, `WeakFair`, `CSEventuallyExits`, `EntryProgress`, `ExitProgress`,
-  `DeadlockFreeMutex`). Exit progress requires a region change by some process when an exit
-  is pending. The impossibility proof only needs mutual exclusion and entry progress.
+  (`MutuallyExclusive`, `WeakFair`, `CSEventuallyExits`, and `EntryProgress`). The impossibility
+  proof needs mutual exclusion and entry progress.
 
 ## Main results
 
 * `Cslib.Distributed.MutualExclusion.not_deadlockFreeMutex_of_single_register`: Single-Register
   Impossibility Step toward [BurnsLynch1993], Theorem 5.1 (#7296) — for `2 ≤ Fintype.card P` and
-  `Fintype.card Reg ≤ 1`, no `MutexProtocol P Reg Val State` achieves `DeadlockFreeMutex`.
+  `Fintype.card Reg ≤ 1`, no `MutexProtocol P Reg Val State` has both mutual exclusion and
+  entry progress.
 
 ## References
 
@@ -326,21 +326,6 @@ def EntryProgress [DecidableEq P] [DecidableEq Reg] (π : MutexProtocol P Reg Va
     π.WeakFair ss μs → π.CSEventuallyExits ss μs →
     (∃ p, (ss 0).isTrying π p) → ∃ k q, (ss k).inCS π q
 
-/-- Whenever an exit is pending, some process must eventually change regions. This rules out
-a fair exit-only livelock without requiring starvation freedom of each individual process. -/
-@[expose]
-def ExitProgress [DecidableEq P] [DecidableEq Reg] (π : MutexProtocol P Reg Val State) : Prop :=
-  ∀ ss μs, π.Reachable (ss 0) → π.lts.OmegaExecution ss μs →
-    π.WeakFair ss μs → π.CSEventuallyExits ss μs →
-    ∀ i, (∃ p, π.sectionOf p ((ss i).localState p) = .exit) →
-      ∃ j > i, ∃ q, π.sectionOf q ((ss j).localState q) ≠ π.sectionOf q ((ss i).localState q)
-
-/-- Mutual exclusion with both entry and exit progress. -/
-@[expose]
-def DeadlockFreeMutex [DecidableEq P] [DecidableEq Reg]
-    (π : MutexProtocol P Reg Val State) : Prop :=
-  π.MutuallyExclusive ∧ π.EntryProgress ∧ π.ExitProgress
-
 end MutexProtocol
 
 /-! ### Covering-write proof of the single-register impossibility step -/
@@ -530,7 +515,6 @@ private theorem run_second_solo_into_cs {π : MutexProtocol P Reg Val State}
 space lower bound of [BurnsLynch1993] (Theorem 5.1, p. 177; tracked in #7296): for
 `2 ≤ Fintype.card P` processes and `Fintype.card Reg ≤ 1` atomic multi-writer read/write registers,
 no deterministic asynchronous `MutexProtocol` has both mutual exclusion and entry progress.
-In particular, `DeadlockFreeMutex` is impossible even without using its exit guarantee.
 
 Here `MutexProtocol` includes `.remainder`, `.trying`, `.cs`, and `.exit` (`MutexSection`), and
 `MutexProtocol.EntryProgress` asks for some process to reach `.cs` from an initially trying state
