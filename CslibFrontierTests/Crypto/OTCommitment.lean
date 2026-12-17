@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.PolyTime
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.World
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.LinearSolve
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -235,5 +236,94 @@ private theorem doubling_excluded : ¬ ∃ growth : ℕ,
   omega
 
 end SenderProgramGrowthCounterexample
+
+section HComLinearSolve
+
+open Cslib Cslib.Crypto.Protocols.UC.HCom Cslib.BitString Turing.MultiTapeTM
+
+example :
+    let eqs : List (BitString 2 × Bool) :=
+      [(ofList 2 [true, false], true), (ofList 2 [true, false], false)]
+    gf2SolveBitString 2 eqs = none ∧ ¬ (linSol 2 eqs).Nonempty ∧
+      ProbComp.eval (sampleGF2AffineBitString 2 eqs) = PMF.pure none := by
+  intro eqs
+  have hnone : gf2SolveBitString 2 eqs = none := rfl
+  have hnot : ¬ (linSol 2 eqs).Nonempty := by
+    rw [← gf2SolveBitString_isSome_iff_nonempty, hnone]
+    decide
+  exact ⟨hnone, hnot, eval_sampleGF2AffineBitString_eq_pure_none
+    (Finset.not_nonempty_iff_eq_empty.mp hnot)⟩
+
+example :
+    let eqs : List (BitString 2 × Bool) :=
+      [(ofList 2 [true, false], true), (ofList 2 [true, true], false)]
+    (linSol 2 eqs).card = 1 ∧ ofList 2 [true, true] ∈ linSol 2 eqs ∧
+      ∃ hne : (linSol 2 eqs).Nonempty,
+        ProbComp.eval (sampleLinSol 2 eqs) =
+          Cslib.Probability.PMF.uniformOfFinset (linSol 2 eqs) hne := by
+  intro eqs
+  have hsolve : gf2SolveBitString 2 eqs = some (ofList 2 [true, true], []) := rfl
+  have hcard : (linSol 2 eqs).card = 1 := by
+    rw [card_linSol_eq_of_gf2SolveBitString hsolve]
+    rfl
+  have hmem : ofList 2 [true, true] ∈ linSol 2 eqs :=
+    (mem_linSol_iff_exists_selector_of_gf2SolveBitString hsolve _).mpr
+      ⟨Fin.elim0, by simp only [List.length_nil, Finset.univ_eq_empty, Finset.sum_empty, add_zero]⟩
+  have hne : (linSol 2 eqs).Nonempty := ⟨ofList 2 [true, true], hmem⟩
+  exact ⟨hcard, hmem, hne, eval_sampleLinSol hne⟩
+
+example :
+    let eqs : List (BitString 3 × Bool) := [(ofList 3 [true, false, true], true)]
+    let x0 := ofList 3 [true, false, false]
+    let b0 := ofList 3 [false, true, false]
+    let b1 := ofList 3 [true, false, true]
+    gf2SolveBitString 3 eqs = some (x0, [b0, b1]) ∧
+      (linSol 3 eqs).card = 4 ∧
+      ofList 3 [false, true, true] ∈ linSol 3 eqs ∧
+      (∃ _ : (linSol 3 eqs).Nonempty,
+        ProbComp.eval (sampleLinSol 3 eqs) (ofList 3 [false, true, true]) = (4 : ℝ≥0∞)⁻¹) := by
+  intro eqs x0 b0 b1
+  have hsolve : gf2SolveBitString 3 eqs = some (x0, [b0, b1]) := rfl
+  have hcard : (linSol 3 eqs).card = 4 := by
+    rw [card_linSol_eq_of_gf2SolveBitString hsolve]
+    rfl
+  have hsum : ofList 3 [false, true, true] =
+      x0 + ∑ i : Fin ([b0, b1] : List (BitString 3)).length,
+        if (ofList 2 [true, true]) i then ([b0, b1] : List (BitString 3))[i] else 0 := by
+    ext i
+    fin_cases i
+    · rfl
+    · rfl
+    · rfl
+  have hmem : ofList 3 [false, true, true] ∈ linSol 3 eqs :=
+    (mem_linSol_iff_exists_selector_of_gf2SolveBitString hsolve _).mpr ⟨ofList 2 [true, true], hsum⟩
+  have hne : (linSol 3 eqs).Nonempty := ⟨ofList 3 [false, true, true], hmem⟩
+  refine ⟨hsolve, hcard, hmem, hne, ?_⟩
+  rw [eval_sampleLinSol hne, Cslib.Probability.PMF.uniformOfFinset_apply]
+  split_ifs
+  rw [hcard]
+  norm_num
+
+example :
+    let enc := encProd encUnary (encList (encProd encBits encBool))
+    ComputableInPolyTime (fun p : ℕ × List (List Bool × Bool) => gf2Solve p.1 p.2)
+      enc (encSilentOption (encProd encBits (encList encBits))) ∧
+    IsPPTOn enc (encSilentOption encBits)
+      (fun p : ℕ × List (List Bool × Bool) => sampleGF2Affine p.1 p.2) ∧
+    IsPPTOn enc encBits
+      (fun p : ℕ × List (List Bool × Bool) => sampleLinSolWord p.1 p.2) := by
+  intro enc
+  refine ⟨?_, ?_, ?_⟩
+  · exact computableInPolyTime_gf2Solve
+      (ComputableInPolyTime.fst encUnary (encList (encProd encBits encBool)))
+      (ComputableInPolyTime.snd encUnary (encList (encProd encBits encBool)))
+  · exact isPPTOn_sampleGF2Affine
+      (ComputableInPolyTime.fst encUnary (encList (encProd encBits encBool)))
+      (ComputableInPolyTime.snd encUnary (encList (encProd encBits encBool)))
+  · exact isPPTOn_sampleLinSolWord
+      (ComputableInPolyTime.fst encUnary (encList (encProd encBits encBool)))
+      (ComputableInPolyTime.snd encUnary (encList (encProd encBits encBool)))
+
+end HComLinearSolve
 
 end CslibFrontierTests.Crypto.OTCommitment
