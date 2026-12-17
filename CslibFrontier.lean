@@ -18085,6 +18085,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslat
 public import CslibFrontier.Probability.MarkovChain.Ising
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.CubeFibreCounts
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochDrainTryOpsProg
 public import CslibFrontier.Computability.Interactive.Unambiguous
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SimplifyRoutes
 public import CslibFrontier.Computability.Catalytic.Permutation.Smooth
