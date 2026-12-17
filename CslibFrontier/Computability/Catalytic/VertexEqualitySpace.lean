@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Catalytic.ExcursionRecursion
-import CslibFrontier.Computability.Catalytic.VertexEqualityNative
+public import CslibFrontier.Computability.Catalytic.VertexEqualityNative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
@@ -31,6 +31,7 @@ recursion that stores the values takes `O(n h)`.
 ## Main results
 
 * `Cslib.Catalytic.nestedVertexEq_inSpace`: nested catalytic vertex-equality tests.
+* `Cslib.Catalytic.vertexWidthsList_inSpace`: the widths of the test, as a list of numbers.
 
 ## References
 
@@ -328,6 +329,18 @@ private theorem vertexWidths_inSpace (hB : ComputableInSpaceWithOutput B encA en
   have := htop hk₂ hle₂
   have := htop hq₂ fun a => le_trans (by simp only [innerAccBits]; omega) (hle₂ a)
   space [vertexWidths]
+
+/-- The widths of the vertex test, as a list of numbers, are computable within the space of the
+parameters and of the catalytic state. -/
+public theorem vertexWidthsList_inSpace (hB : ComputableInSpaceWithOutput B encA encNat S)
+    (hn : ComputableInSpaceWithOutput n encA encNat S)
+    (hS : (fun a => vertexCatBits (B a) (n a)) ≼ S) :
+    ComputableInSpaceWithOutput (fun a => [(vertexWidths (B a) (n a)).top₁,
+      (vertexWidths (B a) (n a)).digitTop₁, (vertexWidths (B a) (n a)).len₁,
+      (vertexWidths (B a) (n a)).top₂, (vertexWidths (B a) (n a)).digitTop₂,
+      (vertexWidths (B a) (n a)).len₂]) encA (encList encNat) S := by
+  have hw := vertexWidths_inSpace hB hn hS
+  space
 
 /-- The memory of zeros is computable within the space of the widths and of the memory. -/
 private theorem zeroMemory_inSpace
