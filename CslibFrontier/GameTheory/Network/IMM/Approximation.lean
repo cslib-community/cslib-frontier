@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Network.IMM.Parameters
-public import Mathlib.MeasureTheory.Constructions.Pi
-import CslibFrontier.GameTheory.Network.IMM.Concentration
+public import CslibFrontier.GameTheory.Network.IMM.Concentration
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
@@ -22,7 +21,7 @@ import Mathlib.Tactic.Ring
 
 We control exceptional prefixes on the original tape before evaluating the stopping
 rule. In particular no conditional distribution of a reused prefix is taken to be
-a fresh product distribution. The proof of the approximation part of
+a fresh product distribution. Our proof of the approximation part of
 [TangShiXiao2015], Theorem 4, p. 1545 uses the finite greedy factor to keep the
 multiplicative confidence adjustment of Algorithm 3 for every positive ℓ.
 
@@ -40,10 +39,6 @@ namespace Cslib.GameTheory.Network.IMM
 open Finset Real MeasureTheory Cslib.Algorithms.Lean.Submodular
 
 variable {V : Type*} [DecidableEq V] {N k : ℕ} {xs : List V}
-
-/-- Hit probability of a single RR draw, i.e. influence divided by the graph order. -/
-@[expose] noncomputable def hit (μ : PMF (Finset V)) (S : Finset V) : ℝ :=
-  (μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal
 
 private theorem card_select (hx : k ≤ xs.toFinset.card) (ω : Fin N → Finset V) :
     (submodularGreedy (rrCoverage ω) xs k).card = k :=

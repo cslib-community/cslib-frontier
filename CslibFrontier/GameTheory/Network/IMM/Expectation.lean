@@ -7,10 +7,10 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.IMM.Approximation
+public import CslibFrontier.GameTheory.Network.IMM.Concentration
+public import CslibFrontier.GameTheory.Network.IMM.Parameters
 public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.ReachabilityCost
 import CslibFrontier.GameTheory.Network.IMM.Delay
-import CslibFrontier.GameTheory.Network.IMM.Concentration
 import CslibFrontier.GameTheory.Network.IMM.Work
 import CslibFrontier.Foundations.Data.Nat.Choose.Lower
 import CslibFrontier.Probability.PMF.ToReal
@@ -40,7 +40,7 @@ private theorem measure_late {V : Type*} [Fintype V] [DecidableEq V]
     {xs : List V} {k N : ℕ} {ε ℓ q : ℝ} {μ : PMF (Finset V)} {O : Finset V}
     (hxs : O ⊆ xs.toFinset) (hn : 2 ≤ Fintype.card V)
     (hk : 0 < k) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ)
-    (hO : O.card = k) (hp : (μ.toOuterMeasure {R | (O ∩ R).Nonempty}).toReal = q)
+    (hO : O.card = k) (hp : hit μ O = q)
     (hkq : (k : ℝ) ≤ Fintype.card V * q) :
     let n := Fintype.card V
     let P := schedule n k ε ℓ

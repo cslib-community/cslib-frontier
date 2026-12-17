@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Network.IMM.Execution
 public import CslibFrontier.GameTheory.Network.IMM.Parameters
 public import CslibFrontier.GameTheory.Network.TriggeringModel
+import CslibFrontier.GameTheory.Network.IMM.Approximation
 import CslibFrontier.GameTheory.Network.IMM.Online
 import CslibFrontier.GameTheory.Network.TriggeringModel.Exploration
 import CslibFrontier.GameTheory.Network.IMM.Expectation

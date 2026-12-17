@@ -37,6 +37,11 @@ namespace Cslib.GameTheory.Network.IMM
 open Cslib.Probability.PMF Finset MeasureTheory Real
 open scoped ENNReal
 
+/-- Probability that one RR draw from `μ` meets the seed set `S`. -/
+@[expose] noncomputable def hit {V : Type*} [DecidableEq V] (μ : PMF (Finset V))
+    (S : Finset V) : ℝ :=
+  (μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal
+
 private theorem normalizer_pos {v : ℝ} (hv : 0 ≤ v) (hv' : v ≤ 1) (s : ℝ) :
     0 < 1 + v * (exp s - 1) := by
   rcases hv.eq_or_lt with h | h
@@ -48,14 +53,14 @@ For positive `s`, `v` bounds the hit probability above. For negative `s` it boun
 theorem measure_rrCoverage_ville {V : Type*} [Finite V] [DecidableEq V]
     [MeasurableSpace (Finset V)] [MeasurableSingletonClass (Finset V)]
     (μ : PMF (Finset V)) (S : Finset V) {N : ℕ} {s v a : ℝ}
-    (hp : ((μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal - v) * (exp s - 1) ≤ 0) :
+    (hp : (hit μ S - v) * (exp s - 1) ≤ 0) :
     (Measure.pi (fun _ : Fin N => μ.toMeasure)).real
       {ω | ∃ (t : ℕ) (ht : t ≤ N), a ≤ s * rrCoverage (Fin.take t ht ω) S -
         t * log (1 + v * (exp s - 1))} ≤ exp (-a) := by
   let := Fintype.ofFinite V
   let z := 1 + v * (exp s - 1)
   have hz : 0 < z := by
-    have h := normalizer_pos (v := (μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal)
+    have h := normalizer_pos (v := hit μ S)
       ENNReal.toReal_nonneg (toOuterMeasure_toReal_le_one μ _) s
     unfold z
     linarith only [h, hp]
@@ -89,7 +94,7 @@ theorem measure_rrCoverage_ville {V : Type*} [Finite V] [DecidableEq V]
       _ ≤ exp (X t ω) * z := by
         rw [← sum_mul, sum_add_distrib, sum_toReal, ← sum_mul, mul_comm _ z]
         apply mul_le_mul_of_nonneg_right _ (exp_pos _).le
-        rw [toOuterMeasure_toReal_eq_sum_ite] at hp
+        rw [hit, toOuterMeasure_toReal_eq_sum_ite] at hp
         simp only [Set.mem_ofPred_eq] at hp
         dsimp only [z]
         linarith only [hp]
@@ -116,7 +121,7 @@ variable {V : Type*} [Finite V] [DecidableEq V]
 /-- A fixed comparator with hit probability `q` rarely falls below its prescribed fraction
 at any sufficiently long prefix. -/
 theorem measure_low {q η a : ℝ}
-    (hq : (μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal = q) (he : 0 ≤ η) :
+    (hq : hit μ S = q) (he : 0 ≤ η) :
     (Measure.pi (fun _ : Fin N => μ.toMeasure)).real
       {ω | ∃ (t : ℕ) (ht : t ≤ N), a ≤ t * q * (η ^ 2 / 2) ∧
         rrCoverage (Fin.take t ht ω) S ≤ (1 - η) * (t * q)} ≤ exp (-a) := by
@@ -136,7 +141,7 @@ theorem measure_low {q η a : ℝ}
 /-- A fixed competitor with hit probability at most `r * q` rarely reaches the larger
 fraction `Y * q` at any sufficiently long prefix. -/
 theorem measure_high {q r Y a : ℝ}
-    (hp : (μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal ≤ r * q)
+    (hp : hit μ S ≤ r * q)
     (hr : 0 < r) (hy : r ≤ Y) :
     (Measure.pi (fun _ : Fin N => μ.toMeasure)).real
       {ω | ∃ (t : ℕ) (ht : t ≤ N), a ≤ t * q * ((Y - r) ^ 2 / (2 * Y)) ∧
