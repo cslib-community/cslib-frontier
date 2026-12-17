@@ -8,7 +8,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
+import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.AuthenticatedConcrete
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Forwarding
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.LocalSecurity
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup
@@ -22,6 +26,7 @@ import CslibFrontier.Tactic.UniformRelabel
 # Tests for UC with Global Setup (EUC / GUC)
 
 Checked witnesses exercising `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`:
+- Empty-port advantage and a counter shared by the environment, adversary and party.
 - Shared live `G` state across outer hybrid protocol and subroutine (`xorWithCoin` composed with
   `coinReaderProto` returns `true` with probability `1`, whereas composing `xorWithCoin` with
   `indepCoinFunc.toGlobalProtocol` returns `true` with probability `1/2`, separating the two and
@@ -240,13 +245,12 @@ example :
       (gCompose xorWithCoin coinReaderProto) :=
   (GEmulates.refl coinSetup coinReaderProto).compose xorWithCoin_polyBounded
 
-/-- Concrete composition and transitivity instantiate cleanly with explicit polynomial overhead. -/
+-- The forwarding branch fits inside the same polynomial as plain replacement.
 example :
     GEmulatesWithin coinSetup
       (gCompose xorWithCoin coinReaderProto)
       (gCompose xorWithCoin coinReaderProto)
-      (Polynomial.X * (Polynomial.X.comp (Polynomial.X + 1) + 1 + 2) +
-        (Polynomial.X.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (Polynomial.X.comp (Polynomial.X + 1) + 1))
       (fun _ _ _ => 0) :=
   (GEmulatesWithin.refl coinSetup coinReaderProto).compose xorWithCoin_polyBounded
 
@@ -295,6 +299,90 @@ example :
         ProbOracleComp.query (Sum.inr ())) := by
   simp only [rename, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
     ProbOracleComp.simulate_query, onRight]
+
+namespace SharedCounter
+
+open GlobalPort
+
+private abbrev Tick := netSpec Unit ℕ
+private abbrev reserved : Set Unit := Set.univ
+private abbrev owner : Unit → Option (Fin 1) := fun _ => none
+private abbrev view := outside reserved owner ∅
+
+private def counter : GlobalSetup (Stamped Unit Tick) := fun _ => {
+  State := ℕ × List (Caller Unit)
+  init := pure (0, [])
+  handle := fun q s => pure (s.1, s.1 + 1, q.1 :: s.2) }
+
+private def protocol : GlobalProtocol 1 Unit ℕ Unit Unit (Inside reserved Tick) := fun _ _ => {
+  State := ℕ
+  init := pure 0
+  handle
+    | .inl _ => fun p => do
+      let t ← ProbOracleComp.query (spec := Inside reserved Tick) (⟨(), trivial⟩, ())
+      pure (some t, p + 1)
+    | .inr _ => pure () }
+
+private def caller : ScopedAdv reserved owner Unit ℕ (RoutedNetQ 1 Unit Unit)
+    (RoutedNetR ℕ Unit) Tick := fun _ C => {
+  State := ℕ
+  init := pure 0
+  handle _ a := do
+    let t ← ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR ℕ Unit) ⊕ₒ
+      Inside (access reserved owner C) Tick) (.inr (⟨.adversary, trivial⟩, ()))
+    pure (t, a + 1) }
+
+private abbrev Port := execSpec 1 Unit ℕ Unit ℕ ⊕ₒ Inside view Tick
+
+private def schedule : GlobalEnvironment 1 Unit ℕ Unit ℕ (Inside view Tick) := fun _ _ => do
+  let x ← ProbOracleComp.query (spec := Port) (.inr (⟨.environment, trivial⟩, ()))
+  let y ← ProbOracleComp.query (spec := Port) (.inl (.inr ()))
+  let z ← ProbOracleComp.query (spec := Port) (.inl (.inl (0, ())))
+  let w ← ProbOracleComp.query (spec := Port) (.inr (⟨.environment, trivial⟩, ()))
+  return decide (x = 0 ∧ y = 1 ∧ z = some 2 ∧ w = 3)
+
+private abbrev system (k : ℕ) :=
+  gExecMachine counter (bindTarget (inside reserved) protocol) (routeAccess caller) k ∅
+
+-- Direct setup access preserves arbitrary intermediate states, even after a prior call.
+example (k a p v : ℕ) (log : List (Caller Unit)) :
+    (((system k).handle (.inr (.environment, ()))).run ((a, p), v, log)) =
+      pure (v, (a, p), v + 1, .environment :: log) := by
+  unfold system
+  erw [gExecMachine_handle_setup]
+  rfl
+
+-- All four accesses use the same counter. Its reverse log retains the caller at each step.
+example (k a p : ℕ) (z : List Bool) :
+    (system k).runFrom (bindEnv (B := Stamped Unit Tick) (install view) schedule k z)
+      ((a, p), 0, []) =
+      pure (true, (a + 1, p + 1), 4, [.environment, .component (), .adversary, .environment]) := by
+  rfl
+
+example (A : ExecAdversary 1 Unit Bool Unit Unit Bool Bool) (C : Finset (Fin 1))
+    (Z : Environment 1 Unit Bool Bool Bool) (k : ℕ) (z : List Bool) :
+    gAdvantage Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
+      (Ambient.adversary A) (Ambient.adversary A) C (Ambient.environment Z) k z =
+      advantage localCoinProto indepCoinFunc.toProtocol A A C Z k z := by
+  rw [gAdvantage, Ambient.globalExec_empty, Ambient.globalExec_empty]
+  rfl
+
+example (a : ℕ) : Ambient.simBound Empty 0 a = a ∧ Ambient.simBound Unit 0 a = a * 2 + 1 := by
+  simp [Ambient.simBound]
+
+-- The port preserves both the independent coin's zero-error realization and the
+-- impossibility of simulating two network calls with a one-call budget at κ = 0.
+example : GEmulatesWithin Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
+    Polynomial.X (fun _ _ _ => 0) :=
+  (Ambient.gEmulatesWithin_empty_iff _ _ _ _).mpr localCoinProto_realizesWithin_indepCoinFunc
+
+example : ¬ GEmulatesWithin Ambient.emptySetup (netThreshProto 1) (netThreshProto 2)
+    Polynomial.X (fun _ _ _ => 0) := by
+  intro h
+  exact not_emulatesWithin_netThreshProto (B_src := 1) (B_tgt := 2) (g := Polynomial.X)
+    (ε := fun _ _ _ => 0) 0 (by simp) (by simp) ((Ambient.gEmulatesWithin_empty_iff _ _ _ _).mp h)
+
+end SharedCounter
 
 section Positions
 
@@ -370,6 +458,26 @@ example (κ : ℕ) (z : List Bool) :
     (gExecMachine traceSetup (bindTarget (inside roles) idle) (routeAccess useParty)
       κ {0}).runFrom (bindEnv (B := Stamped Pos Calls) (Prod.mk .environment) askBoth κ z)
         (((), ()), []) = pure (true, (((), ()), [Caller.component (some 0)])) := by
+  rfl
+
+-- The environment calls first, then asks the adversary to act for each party.
+-- Only party zero is corrupt. The newest entry must retain its delegated origin.
+example (κ : ℕ) (z : List Bool) :
+    let P := outside roles id {0}
+    let Z : GlobalEnvironment 2 Unit Bool (Fin 2) Bool (Inside P Calls) := fun k w => do
+      let _ ← ProbOracleComp.query (spec := execSpec 2 Unit Bool (Fin 2) Bool ⊕ₒ Inside P Calls)
+        (.inr (⟨.environment, trivial⟩, ()))
+      bindEnv (B := Inside P Calls) (Prod.mk ⟨.environment, trivial⟩) askBoth k w
+    (gExecMachine traceSetup (bindTarget (inside roles) idle)
+      (gDummyAdversary 2 networkQ networkR _) κ {0}).runFrom
+        (bindEnv (B := Stamped Pos Calls) (install P)
+          (gAbsorbAdversary {0} (bindAdv (n := 2) (B := Inside P Calls)
+            (accessOutsideMap roles id {0}) (fun k _ => useParty k {0})) Z) κ z)
+        ((PUnit.unit, ()), []) =
+      pure (true, ((PUnit.unit, ()), [Caller.component (some 0), .environment])) := by
+  intro P Z
+  unfold P
+  rw [← gAbsorbAdversary_install useParty {0}]
   rfl
 
 -- In gCompSim only network calls pass through the inner simulator.
@@ -599,11 +707,13 @@ private theorem poke_bound (w : Pos) : (poke w).PolyBounded 2 := fun _ _ => by
       ((OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 2
 
--- With a separate parent position the same child proof gives zero error under composition.
-example : ∃ g, AuthEmulatesWithin (flagSetup none) id
+-- Pin the overhead even when the child protocols differ and the parent can write.
+example : AuthEmulatesWithin (flagSetup none) id
     (GlobalPort.compose (poke (some 0)) (readFlag none true))
-    (GlobalPort.compose (poke (some 0)) (readFlag none false)) g (fun _ _ _ => 0) := by
-  refine ⟨_, flag_secure.compose (poke_bound (some 0)) ?_⟩
+    (GlobalPort.compose (poke (some 0)) (readFlag none false))
+    (compSimPoly ((Polynomial.X * (1 + 2) + (1 + 1)).comp (Polynomial.X + 1) + 1))
+    (fun _ _ _ => 0) := by
+  apply flag_secure.compose (poke_bound (some 0))
   simp [Set.disjoint_singleton_right, flagRoles]
 
 -- Give the parent the same functionality position instead.
@@ -691,7 +801,7 @@ example (p : Path) (owner : Path → Option (Fin 1)) {G : GlobalSetup Log} {g : 
     AuthEmulatesWithin G owner
       (GlobalPort.compose (outerAt (p.child true)) π)
       (GlobalPort.compose (outerAt (p.child true)) φ)
-      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) 2)) := by
   have ho : (outerAt (p.child true)).PolyBounded 2 :=
     bindOuter_polyBounded (B := Inside {p.child true} Calls) _ xorWithCoin_polyBounded
