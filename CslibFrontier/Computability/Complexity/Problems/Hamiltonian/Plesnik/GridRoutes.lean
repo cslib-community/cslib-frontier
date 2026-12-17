@@ -1059,11 +1059,10 @@ private abbrev internalLabel (a : ColumnArmJoin F) :=
 
 private def stub (a : ColumnArmJoin F) :
     a.tile.Arc (if a.exit then a.internalLabel else a.wallLabel)
-      (if a.exit then a.wallLabel else a.internalLabel) := by
-  rcases a with ⟨j, l, port, exit, arm, wall⟩
-  cases exit
-  · exact (columnPatch F j l).entryArc port
-  · exact (columnPatch F j l).exitArc port
+      (if a.exit then a.wallLabel else a.internalLabel) :=
+  match a with
+  | ⟨j, l, port, false, _, _⟩ => (columnPatch F j l).entryArc port
+  | ⟨j, l, port, true, _, _⟩ => (columnPatch F j l).exitArc port
 
 private theorem stub_route (a : ColumnArmJoin F) :
     a.stub.route =
