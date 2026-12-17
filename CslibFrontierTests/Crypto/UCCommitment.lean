@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -1227,5 +1228,58 @@ example (sender : Fin 2)
   ⟨fHComAnd_andSound_succWithin sender (fun _ => 3) A C _,
    not_brokenAndHCom_andSound_succWithin_of_lt sender (cap := fun _ => 3) (κ := 0)
      (by decide) (ε := fun _ _ => 1 / 2) (by norm_num)⟩
+
+open Turing.MultiTapeTM in
+/-- Word-port round-trips, payload length bounds, and `HComOutput.toAnd` polytime checks for
+`fHCom`, `fHCom2`, and `fHComAnd`. -/
+example (i : Fin 2) (idA idB idD : ℕ) (ids : List ℕ) :
+    hcomIn.replyDecoder.decode (hcomIn.reply (.openedLin ids true)) = .openedLin ids true ∧
+      hcomIdealNetPort.queryDecoder.decode
+          (hcomIdealNetPort.query (.inl (i, .commit idA true))) = .inl (i, .commit idA true) ∧
+      hcomBackPort.queryDecoder.decode (hcomBackPort.query (.deliverCommit idA)) =
+          .deliverCommit idA ∧
+      hcom2BackPort.queryDecoder.decode (hcom2BackPort.query ⟨i, .deliverOpen ids⟩) =
+          ⟨i, .deliverOpen ids⟩ ∧
+      hcom2IdealNetPort.replyDecoder.decode
+          (hcom2IdealNetPort.reply (.inl (some (.committed idA)))) =
+          .inl (some (.committed idA)) ∧
+      hcomAndIn.queryDecoder.decode (hcomAndIn.query (.queryAnd idA idB idD)) =
+          .queryAnd idA idB idD ∧
+      hcomAndPartyPort.queryDecoder.decode (hcomAndPartyPort.query (i, .proveAnd idA idB idD)) =
+          (i, .proveAnd idA idB idD) ∧
+      hcomAndIdealNetPort.replyDecoder.decode
+          (hcomAndIdealNetPort.reply (.inr (some (.andVerified i idA idB idD)))) =
+          .inr (some (.andVerified i idA idB idD)) ∧
+      (encNat idA).length + (encNat idB).length + (encNat idD).length ≤
+          (hcomAndPartyPort.query (i, .proveAnd idA idB idD)).length ∧
+      (encNat idD).length ≤ (hcomAndBackPort.query (.abortAnd i idD)).length ∧
+      ComputableInPolyTime HComOutput.toAnd encHComOutput encHComAndOutput :=
+  ⟨hcomIn.replyDecoder.decode_enc _,
+   hcomIdealNetPort.queryDecoder.decode_enc _,
+   hcomBackPort.queryDecoder.decode_enc _,
+   hcom2BackPort.queryDecoder.decode_enc _,
+   hcom2IdealNetPort.replyDecoder.decode_enc _,
+   hcomAndIn.queryDecoder.decode_enc _,
+   hcomAndPartyPort.queryDecoder.decode_enc _,
+   hcomAndIdealNetPort.replyDecoder.decode_enc _,
+   length_proveAnd_le_hcomAndPartyPort i idA idB idD,
+   length_encNat_abortAnd_le_hcomAndBackPort i idD,
+   computable_hcomOutput_toAnd⟩
+
+open Turing.MultiTapeTM in
+/-- Exact UC execution equivalence (`eval_exec_fHComWord_eq`) and uniform strict-PPT certification
+(`fHComWord_isPPT`) for the association-list `fHComWord` bank. -/
+example (sender : Fin 2)
+    (A : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput)
+      (RoutedNetQ 2 HComInput HComBackdoor) (RoutedNetR HComOutput (Option HComOutput)))
+    (C : Finset (Fin 2))
+    (Z : Environment 2 HComInput HComOutput
+      (RoutedNetQ 2 HComInput HComBackdoor) (RoutedNetR HComOutput (Option HComOutput)))
+    (κ : ℕ) (z : List Bool) :
+    (exec (fHComWord sender (fun κ => κ + 2)).toProtocol A C Z κ z).eval =
+        (exec (fHCom sender (fun κ => κ + 2)).toProtocol A C Z κ z).eval ∧
+      (fHComWord sender (fun _ => 4)).IsPPT hcomPartyPort hcomBackPort :=
+  ⟨eval_exec_fHComWord_eq sender (fun κ => κ + 2) A C Z κ z,
+   fHComWord_isPPT sender (ComputableInPolyTime.const 4)⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment
