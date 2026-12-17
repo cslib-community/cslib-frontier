@@ -7,9 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.CostedIR.Reductions.Soundness
+public import CslibFrontier.Computability.CostedIR.Reductions.Basic
+import CslibFrontier.Computability.CostedIR.Reductions.Soundness
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import Mathlib.Tactic.FinCases
 
 /-!
 # State-Abstraction Bridges and Reduction Composition Soundness
@@ -78,7 +80,8 @@ theorem interpret_run_abs_of_kindBound
     {β γ : Type} (f₁ : β → σ₁ → OracleComp T γ) (f₂ : β → σ₂ → OracleComp T γ)
     (hFin : ∀ (qRem : Fin n → ℕ) (b : β) (s : σ₁), Inv qRem s → f₁ b s = f₂ b (abs s))
     {oa : OracleComp ASpec β} {qRem : Fin n → ℕ}
-    (hb : ∀ i : Fin n, IsPredQueryBounded oa (C.isKind kind i) (qRem i))
+    (hb : ∀ i : Fin n, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      oa (qRem i))
     (s : σ₁) (hs : Inv qRem s) :
     ((OracleComp.interpret so₁ oa).run s >>= fun p => f₁ p.1 p.2) =
       ((OracleComp.interpret so₂ oa).run (abs s) >>= fun p => f₂ p.1 p.2) := by
@@ -97,9 +100,9 @@ theorem interpret_run_abs_of_kindBound
           rw [← hEq, map_eq_bind_pure_comp, bind_assoc]
           exact OracleComp.bind_congr_on_support fun r hr => by
             simp only [Function.comp_apply, pure_bind, Prod.map]
-            exact ih r.1 (GameCodec.isPredQueryBounded_coin_byKind hcls hb r.1) r.2 (hInv r hr)
+            exact ih r.1 (GameCodec.isCostBounded_coin_byKind hcls hb r.1) r.2 (hInv r hr)
       | game k qVal decAns =>
-          obtain ⟨hpos, hNext⟩ := GameCodec.isPredQueryBounded_game_byKind hcls hb
+          obtain ⟨hpos, hNext⟩ := GameCodec.isCostBounded_game_byKind hcls hb
           obtain ⟨hEq, hInv⟩ := hGameStep qRem q k qVal decAns s hcls hpos hs
           dsimp only [StateT.run] at hEq hInv
           rw [← hEq, map_eq_bind_pure_comp, bind_assoc]
@@ -117,14 +120,13 @@ theorem CostedRed.run_eq_interpret_of_abs {qTy rTy rIn aIn aOut out : Ty B}
     (initAbs : rIn.denote S → OracleComp T (aIn.denote S × σAbs))
     (soAbs : (q : α) → StateT σAbs (OracleComp T) (ASpec q))
     (finAbs : σAbs → aOut.denote S → OracleComp T (out.denote S))
-    (qKind : Fin n → ℕ)
-    (hInit : ∀ x,
+    (qKind : Fin n → ℕ) (x : rIn.denote S)
+    (hInit :
       (Prod.map id abs <$> R.init.eval OI II (.cons x .nil) = initAbs x) ∧
       (∀ p ∈ (R.init.eval OI II (.cons x .nil)).support, Inv qKind p.2))
     (hCoin : ∀ (qRem : Fin n → ℕ) (q : α) (m : ℕ) (ret : Fin (m + 1) → ASpec q) (s : R.σ.denote S),
       C.classify q = .coin m ret → Inv qRem s →
-      (Prod.map id abs <$> (handlerImpl OI II C R.handle q).run s = (soAbs q).run (abs s)) ∧
-      (∀ r ∈ ((handlerImpl OI II C R.handle q).run s).support, Inv qRem r.2))
+      Prod.map id abs <$> (handlerImpl OI II C R.handle q).run s = (soAbs q).run (abs s))
     (hGame : ∀ (qRem : Fin n → ℕ) (q : α) (k : κ) (qVal : qTy.denote S)
       (decAns : rTy.denote S → ASpec q) (s : R.σ.denote S),
       C.classify q = .game k qVal decAns → 0 < qRem (kind k) → Inv qRem s →
@@ -134,37 +136,37 @@ theorem CostedRed.run_eq_interpret_of_abs {qTy rTy rIn aIn aOut out : Ty B}
     (hFin : ∀ (qRem : Fin n → ℕ) (b : aOut.denote S) (s : R.σ.denote S), Inv qRem s →
       R.finish.eval OI II (.cons s (.cons b .nil)) = finAbs (abs s) b)
     (A : aIn.denote S → OracleComp ASpec (aOut.denote S))
-    (hA : ∀ a i, IsPredQueryBounded (A a) (C.isKind kind i) (qKind i))
-    (x : rIn.denote S) :
+    (hA : ∀ a i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (A a) (qKind i)) :
     R.run OI II C A x = (do
       let (a, s) ← initAbs x
       let (b, s') ← (OracleComp.interpret soAbs (A a)).run s
       finAbs s' b) := by
   unfold CostedRed.run
-  obtain ⟨hInitEq, hInitInv⟩ := hInit x
+  obtain ⟨hInitEq, hInitInv⟩ := hInit
   rw [← hInitEq, map_eq_bind_pure_comp, bind_assoc]
   exact OracleComp.bind_congr_on_support fun p hp => by
     simp only [Function.comp_apply, pure_bind, Prod.map]
-    exact interpret_run_abs_of_kindBound C (handlerImpl OI II C R.handle) soAbs abs kind Inv
-      hCoin hGame (fun b s => R.finish.eval OI II (.cons s (.cons b .nil)))
+    refine interpret_run_abs_of_kindBound C (handlerImpl OI II C R.handle) soAbs abs kind Inv
+      (fun qRem q m ret s hcls hs => ⟨hCoin qRem q m ret s hcls hs, fun r hr => ?_⟩)
+      hGame (fun b s => R.finish.eval OI II (.cons s (.cons b .nil)))
       (fun b s => finAbs s b) hFin (hA p.1) p.2 (hInitInv p hp)
+    simp only [handlerImpl, hcls, StateT.run_lift, OracleComp.support,
+      OracleComp.mem_supportWith_bind_iff] at hr
+    obtain ⟨_, _, hpure⟩ := hr
+    obtain ⟨_, hr2⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpure)
+    exact hr2 ▸ hs
 
 private theorem run_interpret_handlerImpl_probComp (OI : OpsInterp S O) (II : IfaceInterp S I T)
     {σ : Ty B} (h : Comp O I [σ, .unit] (.prod .unit σ))
     {β : Type} (oa : ProbComp β) (s : σ.denote S) :
     (OracleComp.interpret (handlerImpl OI II (GameCodec.probComp S) h) oa).run s =
       (·, s) <$> OracleComp.interpret II.fwdU oa := by
-  induction oa using OracleComp.induction with
-  | pure a =>
-      simp only [OracleComp.interpret_pure, StateT.run_pure, map_pure]
-  | query_bind n cont ih =>
-      rw [PFunctor.FreeM.bind_eq_bind, OracleComp.run_interpret_bind,
-        OracleComp.run_interpret_query]
-      simp only [handlerImpl, GameCodec.probComp, StateT.lift,
-        OracleComp.interpret_bind, OracleComp.interpret_query, map_eq_bind_pure_comp, bind_assoc,
-        pure_bind, Function.comp_apply, id_eq]
-      exact congrArg (II.fwdU n >>= ·) (funext fun u => by
-        simpa only [GameCodec.probComp, map_eq_bind_pure_comp] using ih u)
+  have hfun : handlerImpl OI II (GameCodec.probComp S) h =
+      fun n => StateT.lift (II.fwdU n) := by
+    funext n
+    simp only [handlerImpl, GameCodec.probComp, id_map]
+  rw [hfun, OracleComp.run_interpret_lift]
 
 /-- Reduction-level bridge for coin-only adversaries (`GameCodec.probComp S`) under a coin-only
 reduction (`IfaceInterp.coinOnly SI`). -/
@@ -175,18 +177,19 @@ theorem CostedRed.run_eq_probComp_of_abs {X : SampSig B} {rIn aIn aOut out : Ty 
     (Inv : R.σ.denote S → Prop)
     (initAbs : rIn.denote S → ProbComp (aIn.denote S × σAbs))
     (finAbs : σAbs → aOut.denote S → ProbComp (out.denote S))
-    (hInit : ∀ x,
+    (x : rIn.denote S)
+    (hInit :
       (Prod.map id abs <$> R.init.eval OI (IfaceInterp.coinOnly SI) (.cons x .nil) = initAbs x) ∧
       (∀ p ∈ (R.init.eval OI (IfaceInterp.coinOnly SI) (.cons x .nil)).support, Inv p.2))
     (hFin : ∀ (b : aOut.denote S) (s : R.σ.denote S), Inv s →
       R.finish.eval OI (IfaceInterp.coinOnly SI) (.cons s (.cons b .nil)) = finAbs (abs s) b)
-    (A : aIn.denote S → ProbComp (aOut.denote S)) (x : rIn.denote S) :
+    (A : aIn.denote S → ProbComp (aOut.denote S)) :
     R.run OI (IfaceInterp.coinOnly SI) (GameCodec.probComp S) A x = (do
       let (a, s) ← initAbs x
       let b ← A a
       finAbs s b) := by
   unfold CostedRed.run
-  obtain ⟨hInitEq, hInitInv⟩ := hInit x
+  obtain ⟨hInitEq, hInitInv⟩ := hInit
   rw [← hInitEq, map_eq_bind_pure_comp, bind_assoc]
   exact OracleComp.bind_congr_on_support fun p hp => by
     simp only [Function.comp_apply, pure_bind, Prod.map]
@@ -335,32 +338,26 @@ theorem CostedRed.precomposeSame_run_eq {O₁ O₂ : OpSig B} {I₁ : IfaceSig B
     unfold CostedRed.run CostedRed.liftCoinOnlyRight
     simp only [OracleComp.interpret_bind, Comp.liftCoinOnlyRight_eval, Comp.eval_ofCoinForwarder]
     refine congrArg (_ >>= ·) (funext fun p1 => ?_)
-    have hSim : ∀ (oa : OracleComp ASpec (aOut.denote S)) (s : R_in.σ.denote S),
-        (OracleComp.interpret (handlerImpl (OI₁.sumSame OI₂) (II₁.sumCoinOnlySame SI₂) C
-          R_in.handle.liftCoinOnlyRight) oa).run s =
-        OracleComp.interpret II₁.fwdU
-          ((OracleComp.interpret (handlerImpl OI₂ (IfaceInterp.coinOnly SI₂) C R_in.handle)
-            oa).run s) := by
-      intro oa s
-      induction oa using OracleComp.induction generalizing s with
-      | pure b => simp [OracleComp.interpret_pure, StateT.run_pure]
-      | query_bind q cont ih =>
-          rw [PFunctor.FreeM.bind_eq_bind, OracleComp.run_interpret_bind,
-            OracleComp.run_interpret_query, OracleComp.run_interpret_bind,
-            OracleComp.run_interpret_query, OracleComp.interpret_bind]
-          cases hcls : C.classify q with
-          | coin n ret =>
-              simp only [handlerImpl, hcls, StateT.lift, IfaceInterp.sumCoinOnlySame,
-                IfaceInterp.coinOnly, IfaceInterp.ofCoinForwarder, map_eq_bind_pure_comp,
-                bind_assoc, pure_bind, OracleComp.interpret_bind, OracleComp.interpret_pure,
-                ProbComp.unifFin, OracleComp.interpret_query]
-              exact congrArg (II₁.fwdU n >>= ·) (funext fun u => ih (ret u) s)
-          | game k qVal decAns =>
-              simp only [handlerImpl, hcls, StateT.mk, Comp.liftCoinOnlyRight_eval,
-                Comp.eval_ofCoinForwarder, OracleComp.interpret_bind, OracleComp.interpret_pure,
-                bind_assoc, pure_bind]
-              exact congrArg (_ >>= ·) (funext fun p => ih (decAns p.1) p.2)
-    rw [hSim (A p1.1) p1.2]
+    let hom : IsMonadHom ProbComp (OracleComp T) (OracleComp.interpret II₁.fwdU) :=
+      .mk' (OracleComp.interpret_pure II₁.fwdU) (OracleComp.interpret_bind II₁.fwdU)
+    have hHand :
+        (fun q s => OracleComp.interpret II₁.fwdU
+          (handlerImpl OI₂ (IfaceInterp.coinOnly SI₂) C R_in.handle q s)) =
+        handlerImpl (OI₁.sumSame OI₂) (II₁.sumCoinOnlySame SI₂) C
+          R_in.handle.liftCoinOnlyRight := by
+      funext q s
+      cases hcls : C.classify q with
+      | coin n ret =>
+          simp only [handlerImpl, hcls, StateT.lift,
+            IfaceInterp.sumCoinOnlySame, IfaceInterp.coinOnly, IfaceInterp.ofCoinForwarder,
+            map_eq_bind_pure_comp, Function.comp_apply, bind_assoc, pure_bind,
+            OracleComp.interpret_bind, OracleComp.interpret_pure, ProbComp.unifFin,
+            OracleComp.interpret_query]
+      | game k qVal decAns =>
+          simp only [handlerImpl, hcls, StateT.mk, Comp.liftCoinOnlyRight_eval,
+            Comp.eval_ofCoinForwarder, OracleComp.interpret_bind, OracleComp.interpret_pure]
+    rw [OracleComp.map_run_interpret hom
+      (handlerImpl OI₂ (IfaceInterp.coinOnly SI₂) C R_in.handle) (A p1.1) p1.2, hHand]
   unfold CostedRed.precomposeSame
   rw [CostedRed.precompose_run_eq]
   simp only [CostedRed.liftLeft, Comp.liftLeft_eval, hLiftIn]
@@ -489,7 +486,8 @@ theorem CostedRed.precompose_meetsContract {qTy rTy rIn midIn aIn aOut midOut ou
   queryBudget j := by
     obtain ⟨_, _, hQOB⟩ := hOut.queryBudget j
     obtain ⟨hQIj, hQIV, hQIB⟩ := hIn.queryBudget j
-    refine ⟨hQIj, precompose_validKindQueries (indicatorCost (tKind · = j)) hQIV, fun qKind => ?_⟩
+    refine ⟨hQIj, precompose_validKindQueries (fun g => if tKind g = j then 1 else 0) hQIV,
+      fun qKind => ?_⟩
     have h1 := hQOB Fin.elim0
     have h2 := hQIB qKind
     have h3 := hQuery j qKind
@@ -672,7 +670,7 @@ private theorem witnessRIn_meetsContract {ι : Type} {T : OracleSpec ι}
   queryBudget j := ⟨fun _ => 1,
     fun _ _ _ _ _ _ => by
       fin_cases j
-      simp only [Comp.queriesAt, Comp.pureEval?, Comp.queries, indicatorCost]
+      simp only [Comp.queriesAt, Comp.pureEval?, Comp.queries]
       decide,
     fun qK => by
       fin_cases j
@@ -700,8 +698,8 @@ private example :
       return a
     (R_out.precompose witnessRIn).MeetsContract OI II 1 (fun _ => 1) witnessCodec
       (fun _ => 0) (fun _ => 0) rcComp ∧
-    IsPredQueryBounded (witnessRIn.run OI II witnessCodec A 3)
-      (fun q => q.isRight = true) 1 ∧
+    OracleComp.IsCostBounded (fun q => if q.isRight = true then 1 else 0)
+      (witnessRIn.run OI II witnessCodec A 3) 1 ∧
     (∀ y ∈ (witnessRIn.run OI II witnessCodec A 3).support,
       Ty.nat.Fits witnessSort (witnessRcIn.widthCap 4 (fun _ => 1) 0) y) := by
   intro OI II R_out rcComp A
@@ -729,16 +727,18 @@ private example :
       omega)
     (fun _ _ => by simp only [rcOut, rcComp, zero_add, le_refl])
   have hAq : ∀ (a : ℕ) (i : Fin 1),
-      IsPredQueryBounded (A a) (witnessCodec.isKind (fun _ => 0) i) 1 := fun a i => by
+      OracleComp.IsCostBounded (fun q => if witnessCodec.isKind (fun _ => 0) i q then 1 else 0)
+        (A a) 1 := fun a i => by
     fin_cases i
     exact ((OracleComp.IsCostBounded.query (spec := probOracleSpec (fun _ : ℕ => Bool))
-      (cost := indicatorCost (witnessCodec.isKind (fun _ => 0) 0)) (.inr a)).bind_pure).mono
-      (by simp [indicatorCost, GameCodec.isKind, witnessCodec, GameCodec.ofUnifPlus])
+      (cost := fun q => if witnessCodec.isKind (fun _ => 0) 0 q then 1 else 0)
+      (.inr a)).bind_pure).mono
+      (by simp [GameCodec.isKind, witnessCodec, GameCodec.ofUnifPlus])
   refine ⟨hComp,
     hMIn.queryBound 0 (fun q => q.isRight = true) (fun () _ _ => rfl)
       (fun n => OracleComp.IsCostBounded.liftLeft_of_cost_inl_eq_zero
-        (cost := indicatorCost fun q : ℕ ⊕ ℕ => q.isRight = true)
-        (fun _ => by simp [indicatorCost]) (ProbComp.unifFin n)) (fun _ => 1) A hAq 3,
+        (cost := fun q : ℕ ⊕ ℕ => if q.isRight = true then 1 else 0)
+        (fun _ => rfl) (ProbComp.unifFin n)) (fun _ => 1) A hAq 3,
     fun y hy => hMIn.widthBound 4 (fun _ => 1) 0 A hAq
       (fun a ha => OracleComp.QueriesSatisfy.bind
         (OracleComp.QueriesSatisfy.query (by simpa [GameCodec.GameQueryFits, witnessCodec,
@@ -794,14 +794,14 @@ private example :
       opsSizeHonest := fun o => o.elim
       ifaceSizeHonest := ⟨fun s => s.elim, fun _ _ _ _ _ => trivial⟩
       stepBudget := ⟨fun _ => 12, fun _ => 12,
-        ⟨fun _ _ _ _ _ _ => by
-            simp only [R2, witnessIface, Comp.costAt, Comp.pureEval?, Comp.cost, Expr.costAt,
-              Expr.cost, Expr.v0, Expr.v1]
-            decide,
-          fun _ _ _ _ _ _ => by
-            simp only [R2, witnessIface, Comp.costAt, Comp.pureEval?, Comp.cost, Expr.costAt,
-              Expr.cost, Expr.v0, Expr.v1]
-            decide⟩,
+        fun _ _ _ _ _ _ => by
+          simp only [R2, witnessIface, Comp.costAt, Comp.pureEval?, Comp.cost, Expr.costAt,
+            Expr.cost, Expr.v0, Expr.v1]
+          decide,
+        fun _ _ _ _ _ _ => by
+          simp only [R2, witnessIface, Comp.costAt, Comp.pureEval?, Comp.cost, Expr.costAt,
+            Expr.cost, Expr.v0, Expr.v1]
+          decide,
         fun q1 q2 c1 c2 => by
           simp only [R2, witnessCodec, witnessIface, rc2, TwoPhaseCostedRed.totalCostByKind,
             GameCodec.ofUnifPlus, Fin.sum_univ_one, Comp.cost, Expr.cost, Expr.v0, Expr.v1,
@@ -810,11 +810,11 @@ private example :
       queryBudget j := ⟨fun _ => 1, fun _ => 1,
         fun _ _ _ _ _ _ => by
           fin_cases j
-          simp only [R2, Comp.queriesAt, Comp.pureEval?, Comp.queries, indicatorCost]
+          simp only [R2, Comp.queriesAt, Comp.pureEval?, Comp.queries]
           decide,
         fun _ _ _ _ _ _ => by
           fin_cases j
-          simp only [R2, Comp.queriesAt, Comp.pureEval?, Comp.queries, indicatorCost]
+          simp only [R2, Comp.queriesAt, Comp.pureEval?, Comp.queries]
           decide,
         fun q1 q2 => by
           fin_cases j
@@ -857,7 +857,7 @@ private example :
       queryBudget j := ⟨fun _ => 1,
         fun _ _ _ _ _ _ => by
           fin_cases j
-          simp only [R12, Comp.queriesAt, Comp.pureEval?, Comp.queries, indicatorCost]
+          simp only [R12, Comp.queriesAt, Comp.pureEval?, Comp.queries]
           decide,
         fun q => by
           fin_cases j

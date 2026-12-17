@@ -24,7 +24,9 @@ contracts (`ResourceContract`, `TwoPhaseResourceContract`, `SimResourceContract`
 **Scope note (declared annotations, not machine running times):** All cost budgets (`stepBudget`,
 `totalCostByKind`, `codecCost`, and `Comp.cost` / `Comp.costAt`) are declared syntactic annotations
 in `CostedIR`, not machine running-time bounds. The adversary's own running time is not counted,
-and `GameCodec.codecCost` is a caller-declared per-query annotation. Compilation and concrete
+`uCost` (which may be `0` and is independent of `n` in `Fin (n + 1)`), `opSz`, and
+`GameCodec.codecCost` are caller-declared annotations, and `GameCodec.classify`'s `ret` / `qVal` /
+`decAns` are arbitrary Lean functions rather than `CostedIR` terms. Compilation and concrete
 Word-RAM realization of `CostedIR` contracts are tracked under #2205.
 
 ## Main definitions
@@ -35,7 +37,6 @@ Word-RAM realization of `CostedIR` contracts are tracked under #2205.
 - `CostedSim`, `CostedRed`, `CostedRed.liftLeft`, `CostedRed.liftCoinOnlyRight`,
   `CostedRed.precompose`, `CostedRed.precomposeSame`, `TwoPhaseCostedRed`,
   `TwoPhaseCostedRed.compOneToTwo`, `OneToTwoPhaseRed`.
-- `indicatorCost`, `IsPredQueryBounded`.
 - `ResourceContract`, `TwoPhaseResourceContract`, `SimResourceContract`.
 - `CostedRed.IsStatic`, `TwoPhaseCostedRed.IsStatic`, `OneToTwoPhaseRed.IsStatic`,
   `CostedRed.MeetsContract`, `TwoPhaseCostedRed.MeetsContract`,
@@ -340,17 +341,6 @@ threading `st : AState` opaquely without inspection or rewinding. -/
   let (o2, s3) ← (OracleComp.interpret (handlerImpl OI II C₂ R.handlePost) (A2 st a2)).run s2
   R.finish.eval OI II (.cons s3 (.cons o2 .nil))
 
-/-- Per-kind declared cost-annotation certificate across both phases of `TwoPhaseCostedRed`. -/
-abbrev TwoPhaseCostedRed.ValidKindCosts
-    (R : TwoPhaseCostedRed O I Q₁ R₁ Q₂ R₂ rIn aIn1 aOut1 aIn2 aOut2 out)
-    {S : SortInterp B} (OI : OpsInterp S O)
-    {α₁ : Type} {ASpec₁ : OracleSpec α₁} {κ₁ : Type} (C₁ : GameCodec S Q₁ R₁ ASpec₁ κ₁)
-    {α₂ : Type} {ASpec₂ : OracleSpec α₂} {κ₂ : Type} (C₂ : GameCodec S Q₂ R₂ ASpec₂ κ₂)
-    {n₁ n₂ : ℕ} (kind₁ : κ₁ → Fin n₁) (kind₂ : κ₂ → Fin n₂)
-    (hCost₁ : Fin n₁ → ℕ) (hCost₂ : Fin n₂ → ℕ) : Prop :=
-  C₁.ValidHandlerCosts OI R.handlePre kind₁ hCost₁ ∧
-    C₂.ValidHandlerCosts OI R.handlePost kind₂ hCost₂
-
 /-- Per-kind declared total cost-annotation formula for `TwoPhaseCostedRed`. -/
 @[expose] def TwoPhaseCostedRed.totalCostByKind
     (R : TwoPhaseCostedRed O I Q₁ R₁ Q₂ R₂ rIn aIn1 aOut1 aIn2 aOut2 out)
@@ -457,22 +447,12 @@ end OneToTwoDefs
 
 /-! ## 3. Resource Contracts and Structured `MeetsContract` Certificates -/
 
-/-- Unit indicator cost assigning `1` to queries satisfying `P` and `0` otherwise. -/
-@[expose] def indicatorCost {ι : Type} (P : ι → Prop) [DecidablePred P] (q : ι) : ℕ :=
-  if P q then 1 else 0
-
-/-- At most `n` queries satisfying `P` on every execution path, specializing
-`Cslib.OracleComp.IsCostBounded`. -/
-abbrev IsPredQueryBounded {ι : Type} {spec : OracleSpec ι} {α : Type}
-    (oa : OracleComp spec α) (P : ι → Prop) [DecidablePred P] (n : ℕ) : Prop :=
-  OracleComp.IsCostBounded (indicatorCost P) oa n
-
 /-- Explicit numeric resource contract for a single-phase reduction (`n` source oracle kinds, `m`
 target oracle kinds). -/
 structure ResourceContract (n m : ℕ) where
   /-- Syntactic description size cap. -/
   descSizeCap : ℕ
-  /-- Input-specialized declared cost-annotation budget as a function of `(qKind, qCoins)`. -/
+  /-- Static declared cost-annotation budget as a function of `(qKind, qCoins)`. -/
   stepBudget : (Fin n → ℕ) → ℕ → ℕ
   /-- Target non-coin query budget per target oracle kind `j : Fin m` as a function of `qKind`. -/
   queryOutMap : Fin m → (Fin n → ℕ) → ℕ
@@ -486,7 +466,7 @@ structure ResourceContract (n m : ℕ) where
 structure TwoPhaseResourceContract (n₁ n₂ m : ℕ) where
   /-- Syntactic description size cap. -/
   descSizeCap : ℕ
-  /-- Input-specialized declared cost-annotation budget across both phases. -/
+  /-- Static declared cost-annotation budget across both phases. -/
   stepBudget : (Fin n₁ → ℕ) → (Fin n₂ → ℕ) → ℕ → ℕ → ℕ
   /-- Target non-coin query budget per target oracle kind `j : Fin m`. -/
   queryOutMap : Fin m → (Fin n₁ → ℕ) → (Fin n₂ → ℕ) → ℕ
@@ -556,9 +536,10 @@ structure CostedRed.MeetsContract {B : Type} {O : OpSig B} {I : IfaceSig B}
     ∀ qKind qCoins,
       R.totalCostByKind uCost C.codecCost hCost qKind qCoins ≤ rc.stepBudget qKind qCoins
   queryBudget : ∀ j : Fin m, ∃ hQ : Fin n → ℕ,
-    R.ValidKindQueries OI (indicatorCost (tKind · = j)) (fun _ => 0) C kind hQ ∧
-    ∀ qKind, R.totalQueriesByKind (indicatorCost (tKind · = j)) (fun _ => 0) hQ qKind ≤
-      rc.queryOutMap j qKind
+    R.ValidKindQueries OI (fun g => if tKind g = j then 1 else 0) (fun _ => 0) C kind hQ ∧
+    ∀ qKind,
+      R.totalQueriesByKind (fun g => if tKind g = j then 1 else 0) (fun _ => 0) hQ qKind ≤
+        rc.queryOutMap j qKind
 
 /-- Structured contract certificate for a two-phase `TwoPhaseCostedRed`. -/
 structure TwoPhaseCostedRed.MeetsContract {B : Type} {O : OpSig B} {I : IfaceSig B}
@@ -576,19 +557,22 @@ structure TwoPhaseCostedRed.MeetsContract {B : Type} {O : OpSig B} {I : IfaceSig
   opsSizeHonest : OI.SizeHonest
   ifaceSizeHonest : II.SizeHonest
   stepBudget : ∃ (hCost₁ : Fin n₁ → ℕ) (hCost₂ : Fin n₂ → ℕ),
-    R.ValidKindCosts OI C₁ C₂ kind₁ kind₂ hCost₁ hCost₂ ∧
+    C₁.ValidHandlerCosts OI R.handlePre kind₁ hCost₁ ∧
+    C₂.ValidHandlerCosts OI R.handlePost kind₂ hCost₂ ∧
     ∀ qKind₁ qKind₂ qCoins₁ qCoins₂,
       R.totalCostByKind uCost C₁.codecCost C₂.codecCost hCost₁ qKind₁ hCost₂ qKind₂ qCoins₁ qCoins₂
         ≤ rc.stepBudget qKind₁ qKind₂ qCoins₁ qCoins₂
   queryBudget : ∀ j : Fin m, ∃ (hQ₁ : Fin n₁ → ℕ) (hQ₂ : Fin n₂ → ℕ),
-    C₁.ValidHandlerQueries OI (indicatorCost (tKind · = j)) (fun _ => 0) R.handlePre kind₁ hQ₁ ∧
-    C₂.ValidHandlerQueries OI (indicatorCost (tKind · = j)) (fun _ => 0) R.handlePost kind₂ hQ₂ ∧
+    C₁.ValidHandlerQueries OI (fun g => if tKind g = j then 1 else 0) (fun _ => 0) R.handlePre
+      kind₁ hQ₁ ∧
+    C₂.ValidHandlerQueries OI (fun g => if tKind g = j then 1 else 0) (fun _ => 0) R.handlePost
+      kind₂ hQ₂ ∧
     ∀ qKind₁ qKind₂,
-      R.init.queries (indicatorCost (tKind · = j)) (fun _ => 0) +
+      R.init.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) +
       (∑ i : Fin n₁, qKind₁ i * hQ₁ i) +
-      R.transition.queries (indicatorCost (tKind · = j)) (fun _ => 0) +
+      R.transition.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) +
       (∑ i : Fin n₂, qKind₂ i * hQ₂ i) +
-      R.finish.queries (indicatorCost (tKind · = j)) (fun _ => 0) ≤
+      R.finish.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) ≤
         rc.queryOutMap j qKind₁ qKind₂
 
 /-- Structured contract certificate for a 1-phase-to-2-phase `OneToTwoPhaseRed`. -/
@@ -610,12 +594,13 @@ structure OneToTwoPhaseRed.MeetsContract {B : Type} {O : OpSig B} {I : IfaceSig 
     ∀ qKind qCoins,
       R.totalCostByKind uCost C.codecCost hCost qKind qCoins ≤ rc.stepBudget qKind qCoins
   queryBudget : ∀ j : Fin m, ∃ hQ : Fin n → ℕ,
-    C.ValidHandlerQueries OI (indicatorCost (tKind · = j)) (fun _ => 0) R.handle kind hQ ∧
+    C.ValidHandlerQueries OI (fun g => if tKind g = j then 1 else 0) (fun _ => 0) R.handle
+      kind hQ ∧
     ∀ qKind,
-      R.choose.queries (indicatorCost (tKind · = j)) (fun _ => 0) +
-      R.setup.queries (indicatorCost (tKind · = j)) (fun _ => 0) +
+      R.choose.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) +
+      R.setup.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) +
       (∑ i : Fin n, qKind i * hQ i) +
-      R.finish.queries (indicatorCost (tKind · = j)) (fun _ => 0) ≤
+      R.finish.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) ≤
         rc.queryOutMap j qKind
 
 /-- Structured contract certificate for a standalone `CostedSim` simulator. -/
@@ -629,6 +614,7 @@ structure CostedSim.MeetsContract {B : Type} {O : OpSig B} {I : IfaceSig B}
   opsSizeHonest : OI.SizeHonest
   ifaceSizeHonest : II.SizeHonest
   stepBudget : M.cost ≤ rc.stepBudget
-  queryBudget : ∀ j : Fin m, M.queries (indicatorCost (tKind · = j)) (fun _ => 0) ≤ rc.queryOutMap j
+  queryBudget : ∀ j : Fin m,
+    M.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) ≤ rc.queryOutMap j
 
 end Cslib.Computability.CostedIR

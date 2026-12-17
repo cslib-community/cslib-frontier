@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.Reductions.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Demand
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -27,7 +28,7 @@ machine running-time theorem is proved here (Word-RAM realization is tracked und
 ## Main results
 
 - `Comp.queryBound_eval_at`, `Comp.queryBound_eval_at_of_fwdU_zero`.
-- `GameCodec.isPredQueryBounded_coin_byKind`, `GameCodec.isPredQueryBounded_game_byKind`.
+- `GameCodec.isCostBounded_coin_byKind`, `GameCodec.isCostBounded_game_byKind`.
 - `CostedSim.MeetsContract.queryBound`, `CostedSim.predQueryBound`,
   `CostedSim.MeetsContract.widthBound`.
 - `CostedRed.queryBound_run_byKind`, `CostedRed.MeetsContract.queryBound`,
@@ -52,88 +53,77 @@ section Soundness
 variable {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
   {ι : Type} {T : OracleSpec ι}
 
-private theorem add_sum_update_pred_mul {n : ℕ} (qKind f : Fin n → ℕ) (i₀ : Fin n)
-    (hpos : 0 < qKind i₀) :
-    f i₀ + ∑ i : Fin n, Function.update qKind i₀ (qKind i₀ - 1) i * f i =
-      ∑ i : Fin n, qKind i * f i := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀),
-    ← Finset.add_sum_erase _ (fun i => qKind i * f i) (Finset.mem_univ i₀)]
-  have hrest :
-      ∑ i ∈ Finset.univ.erase i₀, Function.update qKind i₀ (qKind i₀ - 1) i * f i =
-        ∑ i ∈ Finset.univ.erase i₀, qKind i * f i :=
-    Finset.sum_congr rfl fun i hi => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)]
-  rw [Function.update_self, hrest]
-  obtain ⟨m, hm⟩ : ∃ m, qKind i₀ = m + 1 := ⟨qKind i₀ - 1, by omega⟩
-  rw [hm, Nat.add_sub_cancel, Nat.succ_mul]
-  omega
-
-private theorem indicatorCost_isCoin_coin {qTy rTy : Ty B}
+private theorem indicator_isCoin_coin {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {q : α} {m : ℕ} {ret : Fin (m + 1) → ASpec q} (hq : C.classify q = .coin m ret) :
-    indicatorCost C.isCoin q = 1 := by
-  simp [indicatorCost, GameCodec.isCoin, hq]
+    (if C.isCoin q then 1 else 0) = 1 := by
+  simp [GameCodec.isCoin, hq]
 
-private theorem indicatorCost_isKind_coin {qTy rTy : Ty B}
+private theorem indicator_isKind_coin {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {n : ℕ} {kind : κ → Fin n} {i : Fin n}
     {q : α} {m : ℕ} {ret : Fin (m + 1) → ASpec q} (hq : C.classify q = .coin m ret) :
-    indicatorCost (C.isKind kind i) q = 0 := by
-  simp [indicatorCost, GameCodec.isKind, hq]
+    (if C.isKind kind i q then 1 else 0) = 0 := by
+  simp [GameCodec.isKind, hq]
 
-private theorem indicatorCost_isKind_game_self {qTy rTy : Ty B}
+private theorem indicator_isKind_game_self {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {n : ℕ} {kind : κ → Fin n} {q : α} {k : κ} {qVal : qTy.denote S}
     {decAns : rTy.denote S → ASpec q} (hq : C.classify q = .game k qVal decAns) :
-    indicatorCost (C.isKind kind (kind k)) q = 1 := by
-  simp [indicatorCost, GameCodec.isKind, hq]
+    (if C.isKind kind (kind k) q then 1 else 0) = 1 := by
+  simp [GameCodec.isKind, hq]
 
-private theorem indicatorCost_isKind_game_ne {qTy rTy : Ty B}
+private theorem indicator_isKind_game_ne {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {n : ℕ} {kind : κ → Fin n} {i : Fin n} {q : α} {k : κ} {qVal : qTy.denote S}
     {decAns : rTy.denote S → ASpec q} (hq : C.classify q = .game k qVal decAns)
     (hne : kind k ≠ i) :
-    indicatorCost (C.isKind kind i) q = 0 := by
-  simp [indicatorCost, GameCodec.isKind, hq, hne]
+    (if C.isKind kind i q then 1 else 0) = 0 := by
+  simp [GameCodec.isKind, hq, hne]
 
-private theorem one_le_indicatorCost_of_eq {II : IfaceInterp S I T} {m : ℕ} {tKind : I.Tag → Fin m}
+private theorem one_le_indicator_of_eq {II : IfaceInterp S I T} {m : ℕ} {tKind : I.Tag → Fin m}
     {j : Fin m} {P : ι → Prop} (hw : ∀ g x, P (II.enc g x) → tKind g = j) :
-    ∀ g x, P (II.enc g x) → 1 ≤ indicatorCost (tKind · = j) g :=
-  fun g x hP => by simp [indicatorCost, hw g x hP]
+    ∀ g x, P (II.enc g x) → 1 ≤ (if tKind g = j then 1 else 0) :=
+  fun g x hP => by simp [hw g x hP]
 
 private theorem hSamp_of_fwdU_zero (II : IfaceInterp S I T) (P : ι → Prop) [DecidablePred P]
-    (ws : I.smp.Samp → ℕ) (hU : ∀ n, IsPredQueryBounded (II.fwdU n) P 0) :
-    ∀ s x, IsPredQueryBounded (OracleComp.interpret II.fwdU (II.smp.samp s x)) P (ws s) :=
+    (ws : I.smp.Samp → ℕ)
+    (hU : ∀ n, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU n) 0) :
+    ∀ s x, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      (OracleComp.interpret II.fwdU (II.smp.samp s x)) (ws s) :=
   fun s x => ((OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl)
     (II.smp.samp s x)).interpret hU).mono (Nat.zero_le _)
 
 /-- Stepping across a coin query preserves per-kind game-query bounds. -/
-theorem GameCodec.isPredQueryBounded_coin_byKind {qTy rTy : Ty B}
+theorem GameCodec.isCostBounded_coin_byKind {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {β : Type} {n : ℕ} {kind : κ → Fin n} {qKind : Fin n → ℕ} {q : α}
     {mx : ASpec q → OracleComp ASpec β} {m : ℕ} {ret : Fin (m + 1) → ASpec q}
     (hq : C.classify q = .coin m ret)
-    (h : ∀ i, IsPredQueryBounded (OracleComp.query q >>= mx) (C.isKind kind i) (qKind i))
+    (h : ∀ i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (OracleComp.query q >>= mx) (qKind i))
     (u : ASpec q) :
-    ∀ i, IsPredQueryBounded (mx u) (C.isKind kind i) (qKind i) := by
+    ∀ i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (mx u) (qKind i) := by
   intro i
   have hi := (OracleComp.IsCostBounded.liftBind_iff (cont := mx)).1 (h i)
-  simpa only [indicatorCost_isKind_coin hq, Nat.sub_zero] using hi.2 u
+  simpa only [indicator_isKind_coin hq, Nat.sub_zero] using hi.2 u
 
 /-- Stepping across a game query of tag `k` decrements only kind `kind k`'s budget. -/
-theorem GameCodec.isPredQueryBounded_game_byKind {qTy rTy : Ty B}
+theorem GameCodec.isCostBounded_game_byKind {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {β : Type} {n : ℕ} {kind : κ → Fin n} {qKind : Fin n → ℕ} {q : α}
     {mx : ASpec q → OracleComp ASpec β}
     {k : κ} {qVal : qTy.denote S} {decAns : rTy.denote S → ASpec q}
     (hq : C.classify q = .game k qVal decAns)
-    (h : ∀ i, IsPredQueryBounded (OracleComp.query q >>= mx) (C.isKind kind i) (qKind i)) :
+    (h : ∀ i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (OracleComp.query q >>= mx) (qKind i)) :
     0 < qKind (kind k) ∧
     ∀ (u : ASpec q) (i : Fin n),
-      IsPredQueryBounded (mx u) (C.isKind kind i)
+      OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0) (mx u)
         (Function.update qKind (kind k) (qKind (kind k) - 1) i) := by
   have hkt := (OracleComp.IsCostBounded.liftBind_iff (cont := mx)).1 (h (kind k))
-  have hone := indicatorCost_isKind_game_self (kind := kind) hq
+  have hone := indicator_isKind_game_self (kind := kind) hq
   have h0 : 0 < qKind (kind k) := by rw [hone] at hkt; omega
   refine ⟨h0, fun u i => ?_⟩
   have hiu := ((OracleComp.IsCostBounded.liftBind_iff (cont := mx)).1 (h i)).2 u
@@ -141,19 +131,20 @@ theorem GameCodec.isPredQueryBounded_game_byKind {qTy rTy : Ty B}
   · subst hki
     simpa only [Function.update_self, hone] using hiu
   · rw [Function.update_of_ne (Ne.symm hki)]
-    simpa only [indicatorCost_isKind_game_ne hq hki, Nat.sub_zero] using hiu
+    simpa only [indicator_isKind_game_ne hq hki, Nat.sub_zero] using hiu
 
 /-- Branch-taken predicate-query soundness for `Comp.eval` (corollary of
 `Comp.isCostBounded_eval`). -/
 theorem Comp.queryBound_eval_at (OI : OpsInterp S O) (II : IfaceInterp S I T)
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hSamp : ∀ s x, IsPredQueryBounded (OracleComp.interpret II.fwdU (II.smp.samp s x)) P (ws s))
+    (hSamp : ∀ s x, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      (OracleComp.interpret II.fwdU (II.smp.samp s x)) (ws s))
     {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) (ρ : Env S Γ) :
-    IsPredQueryBounded (c.eval OI II ρ) P (c.queriesAt OI w ws ρ) :=
-  c.isCostBounded_eval OI II (indicatorCost P) w ws
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (c.eval OI II ρ)
+      (c.queriesAt OI w ws ρ) :=
+  c.isCostBounded_eval OI II (fun q => if P q then 1 else 0) w ws
     (fun g x => by
-      unfold indicatorCost
       split
       · next hP => exact hw g x hP
       · exact Nat.zero_le _)
@@ -164,9 +155,10 @@ theorem Comp.queryBound_eval_at (OI : OpsInterp S O) (II : IfaceInterp S I T)
 theorem Comp.queryBound_eval_at_of_fwdU_zero (OI : OpsInterp S O) (II : IfaceInterp S I T)
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hU : ∀ n, IsPredQueryBounded (II.fwdU n) P 0)
+    (hU : ∀ n, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU n) 0)
     {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) (ρ : Env S Γ) :
-    IsPredQueryBounded (c.eval OI II ρ) P (c.queriesAt OI w ws ρ) :=
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (c.eval OI II ρ)
+      (c.queriesAt OI w ws ρ) :=
   Comp.queryBound_eval_at OI II P w ws hw (hSamp_of_fwdU_zero II P ws hU) c ρ
 
 private theorem simulate_handlerImpl_of_costBounded (OI : OpsInterp S O) (II : IfaceInterp S I T)
@@ -174,8 +166,9 @@ private theorem simulate_handlerImpl_of_costBounded (OI : OpsInterp S O) (II : I
     (C : GameCodec S qTy rTy ASpec κ) (h : Comp O I [σ, qTy] (.prod rTy σ))
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ) (uB : ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hSamp : ∀ s x, IsPredQueryBounded (OracleComp.interpret II.fwdU (II.smp.samp s x)) P (ws s))
-    (hU : ∀ m, IsPredQueryBounded (II.fwdU m) P uB)
+    (hSamp : ∀ s x, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      (OracleComp.interpret II.fwdU (II.smp.samp s x)) (ws s))
+    (hU : ∀ m, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU m) uB)
     {n : ℕ} (kind : κ → Fin n) (hQ : Fin n → ℕ)
     (hValid : C.ValidHandlerQueries OI w ws h kind hQ)
     {cAdv : α → ℕ} {BAdv : ℕ}
@@ -183,45 +176,50 @@ private theorem simulate_handlerImpl_of_costBounded (OI : OpsInterp S O) (II : I
     (hGameLe : ∀ q k qVal decAns, C.classify q = .game k qVal decAns → hQ (kind k) ≤ cAdv q)
     {β : Type} (oa : OracleComp ASpec β) (s : σ.denote S)
     (hAdv : OracleComp.IsCostBounded cAdv oa BAdv) :
-    IsPredQueryBounded ((OracleComp.interpret (handlerImpl OI II C h) oa).run s) P BAdv := by
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      ((OracleComp.interpret (handlerImpl OI II C h) oa).run s) BAdv := by
   refine hAdv.run_interpret (fun q st => ?_) s
   cases hcls : C.classify q with
   | coin m ret =>
-      have hstep : IsPredQueryBounded ((handlerImpl OI II C h q).run st) P uB := by
+      have hstep : OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+          ((handlerImpl OI II C h q).run st) uB := by
         simp only [handlerImpl, hcls]
         exact (OracleComp.isCostBounded_run_lift_map st).2 (hU m)
       exact hstep.mono (hCoinLe q m ret hcls)
   | game k qVal decAns =>
-      have hstep : IsPredQueryBounded ((handlerImpl OI II C h q).run st) P (hQ (kind k)) := by
+      have hstep : OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+          ((handlerImpl OI II C h q).run st) (hQ (kind k)) := by
         simp only [handlerImpl, hcls, StateT.run_mk]
         exact ((Comp.queryBound_eval_at OI II P w ws hw hSamp h
           (.cons st (.cons qVal .nil))).mono (hValid st q k qVal decAns hcls)).bind_pure
       exact hstep.mono (hGameLe q k qVal decAns hcls)
 
-private theorem le_sum_indicatorCost_game {qTy rTy : Ty B}
+private theorem le_sum_indicator_game {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {n : ℕ} {kind : κ → Fin n} (hQ : Fin n → ℕ) {q : α} {k : κ} {qVal : qTy.denote S}
     {decAns : rTy.denote S → ASpec q} (hcls : C.classify q = .game k qVal decAns) :
-    hQ (kind k) ≤ ∑ i : Fin n, indicatorCost (C.isKind kind i) q * hQ i := by
-  have h2 := Finset.single_le_sum (f := fun i => indicatorCost (C.isKind kind i) q * hQ i)
+    hQ (kind k) ≤ ∑ i : Fin n, (if C.isKind kind i q then 1 else 0) * hQ i := by
+  have h2 := Finset.single_le_sum (f := fun i => (if C.isKind kind i q then 1 else 0) * hQ i)
     (fun _ _ => Nat.zero_le _) (Finset.mem_univ (kind k))
-  simpa only [indicatorCost_isKind_game_self hcls, one_mul] using h2
+  simpa only [indicator_isKind_game_self hcls, one_mul] using h2
 
 private theorem simulate_handlerImpl_queryBound (OI : OpsInterp S O) (II : IfaceInterp S I T)
     {qTy rTy σ : Ty B} {α : Type} {ASpec : OracleSpec α} {κ : Type}
     (C : GameCodec S qTy rTy ASpec κ) (h : Comp O I [σ, qTy] (.prod rTy σ))
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hU : ∀ m, IsPredQueryBounded (II.fwdU m) P 0)
+    (hU : ∀ m, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU m) 0)
     {n : ℕ} (kind : κ → Fin n) (hQ qKind : Fin n → ℕ)
     (hValid : C.ValidHandlerQueries OI w ws h kind hQ)
     {β : Type} (oa : OracleComp ASpec β) (s : σ.denote S)
-    (hq : ∀ i : Fin n, IsPredQueryBounded oa (C.isKind kind i) (qKind i)) :
-    IsPredQueryBounded ((OracleComp.interpret (handlerImpl OI II C h) oa).run s) P
+    (hq : ∀ i : Fin n, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      oa (qKind i)) :
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      ((OracleComp.interpret (handlerImpl OI II C h) oa).run s)
       (∑ i : Fin n, qKind i * hQ i) :=
   simulate_handlerImpl_of_costBounded OI II C h P w ws 0 hw (hSamp_of_fwdU_zero II P ws hU) hU
     kind hQ hValid (fun _ _ _ _ => Nat.zero_le _)
-    (fun _ _ _ _ hcls => le_sum_indicatorCost_game hQ hcls)
+    (fun _ _ _ _ hcls => le_sum_indicator_game hQ hcls)
     oa s (OracleComp.IsCostBounded.sum_mul Finset.univ hQ fun i _ => hq i)
 
 private theorem run_queryBound_of_sim {qTy rTy rIn aIn aOut out : Ty B}
@@ -229,12 +227,13 @@ private theorem run_queryBound_of_sim {qTy rTy rIn aIn aOut out : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} (C : GameCodec S qTy rTy ASpec κ)
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hSamp : ∀ s x, IsPredQueryBounded (OracleComp.interpret II.fwdU (II.smp.samp s x)) P (ws s))
+    (hSamp : ∀ s x, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      (OracleComp.interpret II.fwdU (II.smp.samp s x)) (ws s))
     (A : aIn.denote S → OracleComp ASpec (aOut.denote S)) {Bsim : ℕ}
-    (hSim : ∀ a s, IsPredQueryBounded
-      ((OracleComp.interpret (handlerImpl OI II C R.handle) (A a)).run s) P Bsim)
+    (hSim : ∀ a s, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      ((OracleComp.interpret (handlerImpl OI II C R.handle) (A a)).run s) Bsim)
     (x : rIn.denote S) :
-    IsPredQueryBounded (R.run OI II C A x) P
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (R.run OI II C A x)
       (R.init.queries w ws + Bsim + R.finish.queries w ws) := by
   unfold CostedRed.run
   have hInit := (Comp.queryBound_eval_at OI II P w ws hw hSamp R.init (.cons x .nil)).mono
@@ -244,6 +243,18 @@ private theorem run_queryBound_of_sim {qTy rTy rIn aIn aOut out : Ty B}
       (.cons p2.2 (.cons p2.1 .nil))).mono (R.finish.queriesAt_le_queries OI w ws _)).mono
     (by omega)
 
+/-- General predicate-query soundness for standalone `CostedSim`. -/
+theorem CostedSim.predQueryBound {inTy outTy : Ty B} (M : CostedSim O I inTy outTy)
+    (OI : OpsInterp S O) (II : IfaceInterp S I T)
+    (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
+    (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
+    (hSamp : ∀ s x, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      (OracleComp.interpret II.fwdU (II.smp.samp s x)) (ws s))
+    (x : inTy.denote S) :
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (M.eval OI II x) (M.queries w ws) :=
+  (Comp.queryBound_eval_at OI II P w ws hw hSamp M.body (.cons x .nil)).mono
+    (M.body.queriesAt_le_queries OI w ws _)
+
 /-- Target-query soundness for standalone `CostedSim.MeetsContract`. -/
 theorem CostedSim.MeetsContract.queryBound {inTy outTy : Ty B} {M : CostedSim O I inTy outTy}
     {OI : OpsInterp S O} {II : IfaceInterp S I T} {opSz : O.Op → ℕ}
@@ -251,22 +262,12 @@ theorem CostedSim.MeetsContract.queryBound {inTy outTy : Ty B} {M : CostedSim O 
     (hM : M.MeetsContract OI II opSz tKind rc) (j : Fin m)
     (P : ι → Prop) [DecidablePred P]
     (hw : ∀ g x, P (II.enc g x) → tKind g = j)
-    (hU : ∀ n, IsPredQueryBounded (II.fwdU n) P 0) (x : inTy.denote S) :
-    IsPredQueryBounded (M.eval OI II x) P (rc.queryOutMap j) := by
-  have hev := Comp.queryBound_eval_at_of_fwdU_zero OI II P (indicatorCost (tKind · = j))
-    (fun _ => 0) (one_le_indicatorCost_of_eq hw) hU M.body (.cons x .nil)
-  exact hev.mono ((M.body.queriesAt_le_queries OI _ _ _).trans (hM.queryBudget j))
-
-/-- General predicate-query soundness for standalone `CostedSim`. -/
-theorem CostedSim.predQueryBound {inTy outTy : Ty B} (M : CostedSim O I inTy outTy)
-    (OI : OpsInterp S O) (II : IfaceInterp S I T)
-    (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
-    (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hSamp : ∀ s x, IsPredQueryBounded (OracleComp.interpret II.fwdU (II.smp.samp s x)) P (ws s))
+    (hU : ∀ n, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU n) 0)
     (x : inTy.denote S) :
-    IsPredQueryBounded (M.eval OI II x) P (M.queries w ws) :=
-  (Comp.queryBound_eval_at OI II P w ws hw hSamp M.body (.cons x .nil)).mono
-    (M.body.queriesAt_le_queries OI w ws _)
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (M.eval OI II x) (rc.queryOutMap j) :=
+  (M.predQueryBound OI II P (fun g => if tKind g = j then 1 else 0) (fun _ => 0)
+    (one_le_indicator_of_eq hw) (hSamp_of_fwdU_zero II P (fun _ => 0) hU) x).mono
+    (hM.queryBudget j)
 
 /-- Per-kind target-query soundness for `CostedRed`. -/
 theorem CostedRed.queryBound_run_byKind {qTy rTy rIn aIn aOut out : Ty B}
@@ -274,13 +275,15 @@ theorem CostedRed.queryBound_run_byKind {qTy rTy rIn aIn aOut out : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} (C : GameCodec S qTy rTy ASpec κ)
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hU : ∀ m, IsPredQueryBounded (II.fwdU m) P 0)
+    (hU : ∀ m, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU m) 0)
     {n : ℕ} (kind : κ → Fin n) (hQ qKind : Fin n → ℕ)
     (hValid : R.ValidKindQueries OI w ws C kind hQ)
     (A : aIn.denote S → OracleComp ASpec (aOut.denote S))
-    (hA : ∀ a i, IsPredQueryBounded (A a) (C.isKind kind i) (qKind i))
+    (hA : ∀ a i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (A a) (qKind i))
     (x : rIn.denote S) :
-    IsPredQueryBounded (R.run OI II C A x) P (R.totalQueriesByKind w ws hQ qKind) :=
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (R.run OI II C A x)
+      (R.totalQueriesByKind w ws hQ qKind) :=
   run_queryBound_of_sim R OI II C P w ws hw (hSamp_of_fwdU_zero II P ws hU) A
     (fun a s => simulate_handlerImpl_queryBound OI II C R.handle P w ws hw hU kind hQ qKind hValid
       (A a) s (hA a)) x
@@ -294,13 +297,16 @@ theorem CostedRed.MeetsContract.queryBound {qTy rTy rIn aIn aOut out : Ty B}
     (hM : R.MeetsContract OI II uCost opSz C kind tKind rc) (j : Fin m)
     (P : ι → Prop) [DecidablePred P]
     (hw : ∀ g x, P (II.enc g x) → tKind g = j)
-    (hU : ∀ k, IsPredQueryBounded (II.fwdU k) P 0)
+    (hU : ∀ k, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU k) 0)
     (qKind : Fin n → ℕ) (A : aIn.denote S → OracleComp ASpec (aOut.denote S))
-    (hA : ∀ a i, IsPredQueryBounded (A a) (C.isKind kind i) (qKind i)) (x : rIn.denote S) :
-    IsPredQueryBounded (R.run OI II C A x) P (rc.queryOutMap j qKind) := by
+    (hA : ∀ a i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (A a) (qKind i))
+    (x : rIn.denote S) :
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (R.run OI II C A x)
+      (rc.queryOutMap j qKind) := by
   obtain ⟨hQ, hValid, hBud⟩ := hM.queryBudget j
-  exact (R.queryBound_run_byKind OI II C P (indicatorCost (tKind · = j)) (fun _ => 0)
-    (one_le_indicatorCost_of_eq hw) hU kind hQ qKind hValid A hA x).mono (hBud qKind)
+  exact (R.queryBound_run_byKind OI II C P (fun g => if tKind g = j then 1 else 0) (fun _ => 0)
+    (one_le_indicator_of_eq hw) hU kind hQ qKind hValid A hA x).mono (hBud qKind)
 
 /-- General per-kind predicate-query soundness for `CostedRed` (for instance, bounding coin draws
 when `II.fwdU` makes `uB` `P`-queries). -/
@@ -309,23 +315,25 @@ theorem CostedRed.predQueryBound_run_byKind {qTy rTy rIn aIn aOut out : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} (C : GameCodec S qTy rTy ASpec κ)
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ) (uB : ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
-    (hSamp : ∀ s x, IsPredQueryBounded (OracleComp.interpret II.fwdU (II.smp.samp s x)) P (ws s))
-    (hU : ∀ m, IsPredQueryBounded (II.fwdU m) P uB)
+    (hSamp : ∀ s x, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+      (OracleComp.interpret II.fwdU (II.smp.samp s x)) (ws s))
+    (hU : ∀ m, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU m) uB)
     {n : ℕ} (kind : κ → Fin n) (hQ qKind : Fin n → ℕ) (qCoins : ℕ)
     (hValid : R.ValidKindQueries OI w ws C kind hQ)
     (A : aIn.denote S → OracleComp ASpec (aOut.denote S))
-    (hA : ∀ a i, IsPredQueryBounded (A a) (C.isKind kind i) (qKind i))
-    (hAc : ∀ a, IsPredQueryBounded (A a) C.isCoin qCoins)
+    (hA : ∀ a i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (A a) (qKind i))
+    (hAc : ∀ a, OracleComp.IsCostBounded (fun q => if C.isCoin q then 1 else 0) (A a) qCoins)
     (x : rIn.denote S) :
-    IsPredQueryBounded (R.run OI II C A x) P
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (R.run OI II C A x)
       (qCoins * uB + R.totalQueriesByKind w ws hQ qKind) :=
   (run_queryBound_of_sim R OI II C P w ws hw hSamp A
     (fun a s => simulate_handlerImpl_of_costBounded OI II C R.handle P w ws uB hw hSamp hU kind hQ
       hValid
       (fun _ _ _ hcls => by
-        rw [indicatorCost_isCoin_coin hcls, one_mul]
+        rw [indicator_isCoin_coin hcls, one_mul]
         exact Nat.le_add_right _ _)
-      (fun _ _ _ _ hcls => (le_sum_indicatorCost_game hQ hcls).trans (Nat.le_add_left _ _))
+      (fun _ _ _ _ hcls => (le_sum_indicator_game hQ hcls).trans (Nat.le_add_left _ _))
       (A a) s (((hAc a).mul_of_le (c := uB) fun _ => le_rfl).add
         (OracleComp.IsCostBounded.sum_mul Finset.univ hQ fun i _ => hA a i))) x).mono
     (by unfold CostedRed.totalQueriesByKind; omega)
@@ -342,18 +350,21 @@ theorem TwoPhaseCostedRed.MeetsContract.queryBound
     (hM : R.MeetsContract OI II uCost opSz C₁ C₂ kind₁ kind₂ tKind rc) (j : Fin m)
     (P : ι → Prop) [DecidablePred P]
     (hw : ∀ g x, P (II.enc g x) → tKind g = j)
-    (hU : ∀ k, IsPredQueryBounded (II.fwdU k) P 0)
+    (hU : ∀ k, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU k) 0)
     (qKind₁ : Fin n₁ → ℕ) (qKind₂ : Fin n₂ → ℕ) {AState : Type}
     (A1 : aIn1.denote S → OracleComp ASpec₁ (aOut1.denote S × AState))
     (A2 : AState → aIn2.denote S → OracleComp ASpec₂ (aOut2.denote S))
-    (hA1 : ∀ a i, IsPredQueryBounded (A1 a) (C₁.isKind kind₁ i) (qKind₁ i))
-    (hA2 : ∀ st a i, IsPredQueryBounded (A2 st a) (C₂.isKind kind₂ i) (qKind₂ i))
+    (hA1 : ∀ a i, OracleComp.IsCostBounded (fun q => if C₁.isKind kind₁ i q then 1 else 0)
+      (A1 a) (qKind₁ i))
+    (hA2 : ∀ st a i, OracleComp.IsCostBounded (fun q => if C₂.isKind kind₂ i q then 1 else 0)
+      (A2 st a) (qKind₂ i))
     (x : rIn.denote S) :
-    IsPredQueryBounded (R.run OI II C₁ C₂ A1 A2 x) P (rc.queryOutMap j qKind₁ qKind₂) := by
+    OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (R.run OI II C₁ C₂ A1 A2 x)
+      (rc.queryOutMap j qKind₁ qKind₂) := by
   obtain ⟨hQ₁, hQ₂, hV1, hV2, hBud⟩ := hM.queryBudget j
-  let w : I.Tag → ℕ := indicatorCost (tKind · = j)
+  let w : I.Tag → ℕ := fun g => if tKind g = j then 1 else 0
   let ws : I.smp.Samp → ℕ := fun _ => 0
-  have hw' := one_le_indicatorCost_of_eq hw
+  have hw' := one_le_indicator_of_eq hw
   unfold TwoPhaseCostedRed.run
   have hInit := (Comp.queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.init
     (.cons x .nil)).mono (R.init.queriesAt_le_queries OI w ws _)
@@ -381,16 +392,18 @@ theorem OneToTwoPhaseRed.MeetsContract.queryBound
     (hM : R.MeetsContract OI II uCost opSz C kind tKind rc) (j : Fin m)
     (P : ι → Prop) [DecidablePred P]
     (hw : ∀ g x, P (II.enc g x) → tKind g = j)
-    (hU : ∀ k, IsPredQueryBounded (II.fwdU k) P 0)
+    (hU : ∀ k, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU k) 0)
     (qKind : Fin n → ℕ) (A : aIn.denote S → OracleComp ASpec (aOut.denote S))
-    (hA : ∀ a i, IsPredQueryBounded (A a) (C.isKind kind i) (qKind i)) :
+    (hA : ∀ a i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (A a) (qKind i)) :
     ∃ q₁ q₂, q₁ + q₂ ≤ rc.queryOutMap j qKind ∧
-      (∀ pk, IsPredQueryBounded (R.run1 OI II pk) P q₁) ∧
-      (∀ st cStar, IsPredQueryBounded (R.run2 OI II C A st cStar) P q₂) := by
+      (∀ pk, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (R.run1 OI II pk) q₁) ∧
+      (∀ st cStar, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
+        (R.run2 OI II C A st cStar) q₂) := by
   obtain ⟨hQ, hV, hBud⟩ := hM.queryBudget j
-  let w : I.Tag → ℕ := indicatorCost (tKind · = j)
+  let w : I.Tag → ℕ := fun g => if tKind g = j then 1 else 0
   let ws : I.smp.Samp → ℕ := fun _ => 0
-  have hw' := one_le_indicatorCost_of_eq hw
+  have hw' := one_le_indicator_of_eq hw
   refine ⟨R.choose.queries w ws,
     R.setup.queries w ws + (∑ i : Fin n, qKind i * hQ i) + R.finish.queries w ws,
     by dsimp only [w, ws]; have := hBud qKind; omega,
@@ -416,7 +429,8 @@ private theorem simulate_handlerImpl_fits {OI : OpsInterp S O} {II : IfaceInterp
     {β : Type} (oa : OracleComp ASpec β) :
     ∀ (W Wq : ℕ) (qKind : Fin n → ℕ) (s : σ.denote S),
       Wq ≤ W → σ.Fits S W s → OracleComp.QueriesSatisfy (C.GameQueryFits Wq) oa →
-      (∀ i : Fin n, IsPredQueryBounded oa (C.isKind kind i) (qKind i)) →
+      (∀ i : Fin n, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+        oa (qKind i)) →
       ∀ p ∈ ((OracleComp.interpret (handlerImpl OI II C h) oa).run s).support,
         p.1 ∈ oa.support ∧
         σ.Fits S (W + ∑ i : Fin n, qKind i * (hCost i + C.codecCost)) p.2 := by
@@ -446,10 +460,10 @@ private theorem simulate_handlerImpl_fits {OI : OpsInterp S O} {II : IfaceInterp
           obtain ⟨_, _, hpure⟩ := hstep
           obtain ⟨_, hs1⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpure)
           obtain ⟨hmem, hfits⟩ := ih u W Wq qKind s1 hWq (hs1 ▸ hs) (hFitNext u)
-            (GameCodec.isPredQueryBounded_coin_byKind hcls hq u) p hrest
+            (GameCodec.isCostBounded_coin_byKind hcls hq u) p hrest
           exact ⟨hMemOf hmem, hfits⟩
       | game k qVal decAns =>
-          obtain ⟨hpos, hcont⟩ := GameCodec.isPredQueryBounded_game_byKind hcls hq
+          obtain ⟨hpos, hcont⟩ := GameCodec.isCostBounded_game_byKind hcls hq
           simp only [GameCodec.GameQueryFits, hcls] at hFitCur
           simp only [handlerImpl, hcls, StateT.run_mk, OracleComp.mem_supportWith_bind_iff] at hstep
           obtain ⟨rv, hrv, hpure⟩ := hstep
@@ -461,8 +475,17 @@ private theorem simulate_handlerImpl_fits {OI : OpsInterp S O} {II : IfaceInterp
           obtain ⟨hmem, hfits⟩ := ih u (W + (hCost (kind k) + C.codecCost)) Wq
             (Function.update qKind (kind k) (qKind (kind k) - 1)) s1 (by omega) hs1F
             (hFitNext u) (hcont u) p hrest
-          have heq := add_sum_update_pred_mul qKind (fun i => hCost i + C.codecCost)
-            (kind k) hpos
+          have heq : (hCost (kind k) + C.codecCost) +
+              ∑ i : Fin n, Function.update qKind (kind k) (qKind (kind k) - 1) i *
+                (hCost i + C.codecCost) =
+              ∑ i : Fin n, qKind i * (hCost i + C.codecCost) := by
+            rw [Finset.sum_apply_update_of_mem (Finset.mem_univ (kind k))
+                (fun i c => c * (hCost i + C.codecCost)),
+              ← Finset.add_sum_erase _ (fun i => qKind i * (hCost i + C.codecCost))
+                (Finset.mem_univ (kind k))]
+            obtain ⟨m, hm⟩ : ∃ m, qKind (kind k) = m + 1 := ⟨qKind (kind k) - 1, by omega⟩
+            rw [hm, Nat.add_sub_cancel, Nat.succ_mul]
+            omega
           exact ⟨hMemOf hmem, Ty.fits_mono (by omega) _ _ hfits⟩
 
 /-- Word-width soundness for standalone `CostedSim.MeetsContract`. -/
@@ -497,11 +520,11 @@ theorem CostedRed.MeetsContract.initWidthBound {qTy rTy rIn aIn aOut out : Ty B}
   exact ⟨Ty.fits_mono (by omega) _ _ hInitF.1, Ty.fits_mono (by omega) _ _ hInitF.2⟩
 
 /-- Word-width soundness for `CostedRed.MeetsContract`. The adversary's query and output width
-hypotheses are guarded by the width `W + R.init.cost` of the adversary input from `R.init` (no
-coin-draw bound on `A` is needed because forwarded coins leave reduction state unchanged). Because
-`OracleComp.QueriesSatisfy` and `OracleComp.support` range over all possible oracle responses,
-adversaries that feed unbounded-type oracle answers back into later queries or outputs are not
-covered. -/
+hypotheses are guarded by the fixed width `W + R.init.cost` of the adversary input from `R.init`
+(excluding adversaries that grow input width, and needing no coin-draw bound on `A` because
+forwarded coins leave reduction state unchanged). Because `OracleComp.QueriesSatisfy` and
+`OracleComp.support` range over all possible oracle responses, adversaries that feed
+unbounded-type oracle answers back into later queries or outputs are not covered. -/
 theorem CostedRed.MeetsContract.widthBound {qTy rTy rIn aIn aOut out : Ty B}
     {R : CostedRed O I qTy rTy rIn aIn aOut out}
     {OI : OpsInterp S O} {II : IfaceInterp S I T} {uCost : ℕ} {opSz : O.Op → ℕ}
@@ -510,7 +533,8 @@ theorem CostedRed.MeetsContract.widthBound {qTy rTy rIn aIn aOut out : Ty B}
     (hM : R.MeetsContract OI II uCost opSz C kind tKind rc)
     (W : ℕ) (qKind : Fin n → ℕ) (qCoins : ℕ)
     (A : aIn.denote S → OracleComp ASpec (aOut.denote S))
-    (hA : ∀ a i, IsPredQueryBounded (A a) (C.isKind kind i) (qKind i))
+    (hA : ∀ a i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (A a) (qKind i))
     (hFitQ : ∀ a, aIn.Fits S (W + R.init.cost) a →
       OracleComp.QueriesSatisfy (C.GameQueryFits (W + R.init.cost)) (A a))
     (hFitOut : ∀ a, aIn.Fits S (W + R.init.cost) a →
@@ -555,12 +579,14 @@ theorem TwoPhaseCostedRed.MeetsContract.widthBound
     (W : ℕ) (qKind₁ : Fin n₁ → ℕ) (qKind₂ : Fin n₂ → ℕ) (qCoins₁ qCoins₂ : ℕ) {AState : Type}
     (A1 : aIn1.denote S → OracleComp ASpec₁ (aOut1.denote S × AState))
     (A2 : AState → aIn2.denote S → OracleComp ASpec₂ (aOut2.denote S))
-    (hA1 : ∀ a i, IsPredQueryBounded (A1 a) (C₁.isKind kind₁ i) (qKind₁ i))
+    (hA1 : ∀ a i, OracleComp.IsCostBounded (fun q => if C₁.isKind kind₁ i q then 1 else 0)
+      (A1 a) (qKind₁ i))
     (hFitQ1 : ∀ a, aIn1.Fits S (W + R.init.cost) a →
       OracleComp.QueriesSatisfy (C₁.GameQueryFits (W + R.init.cost)) (A1 a))
     (hFitO1 : ∀ a, aIn1.Fits S (W + R.init.cost) a →
       ∀ p ∈ (A1 a).support, aOut1.Fits S (W + R.init.cost) p.1)
-    (hA2 : ∀ st a i, IsPredQueryBounded (A2 st a) (C₂.isKind kind₂ i) (qKind₂ i))
+    (hA2 : ∀ st a i, OracleComp.IsCostBounded (fun q => if C₂.isKind kind₂ i q then 1 else 0)
+      (A2 st a) (qKind₂ i))
     (hFitQ2 : ∀ W' st a, W + R.init.cost ≤ W' → aIn2.Fits S W' a →
       OracleComp.QueriesSatisfy (C₂.GameQueryFits W') (A2 st a))
     (hFitO2 : ∀ W' st a, W + R.init.cost ≤ W' → aIn2.Fits S W' a →
@@ -568,7 +594,7 @@ theorem TwoPhaseCostedRed.MeetsContract.widthBound
     (x : rIn.denote S) (hx : rIn.Fits S W x)
     {y : out.denote S} (hy : y ∈ (R.run OI II C₁ C₂ A1 A2 x).support) :
     out.Fits S (rc.widthCap W qKind₁ qKind₂ qCoins₁ qCoins₂) y := by
-  obtain ⟨hCost₁, hCost₂, ⟨hV1, hV2⟩, hBud⟩ := hM.stepBudget
+  obtain ⟨hCost₁, hCost₂, hV1, hV2, hBud⟩ := hM.stepBudget
   unfold TwoPhaseCostedRed.run at hy
   rw [OracleComp.support, OracleComp.mem_supportWith_bind_iff] at hy
   obtain ⟨⟨a1, s0⟩, hInit, hy⟩ := hy
@@ -637,7 +663,8 @@ theorem OneToTwoPhaseRed.MeetsContract.widthBound_run2
     (hM : R.MeetsContract OI II uCost opSz C kind tKind rc)
     (W : ℕ) (qKind : Fin n → ℕ) (qCoins : ℕ)
     (A : aIn.denote S → OracleComp ASpec (aOut.denote S))
-    (hA : ∀ a i, IsPredQueryBounded (A a) (C.isKind kind i) (qKind i))
+    (hA : ∀ a i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
+      (A a) (qKind i))
     (hFitQ : ∀ a, aIn.Fits S (W + R.choose.cost + R.setup.cost) a →
       OracleComp.QueriesSatisfy (C.GameQueryFits (W + R.choose.cost + R.setup.cost)) (A a))
     (hFitOut : ∀ a, aIn.Fits S (W + R.choose.cost + R.setup.cost) a →

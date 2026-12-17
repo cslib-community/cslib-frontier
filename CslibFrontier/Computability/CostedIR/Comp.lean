@@ -55,6 +55,7 @@ by `W + c.costAt OI ρ` under size-honest interpretations when `c.HasStaticBodie
 - `Comp.costAt_le_cost`: input-specialized program cost never exceeds `Comp.cost` on
   `Comp.IsStatic` programs.
 - `Comp.queriesAt_le_queries`: input-specialized query weight never exceeds `Comp.queries`.
+- `Comp.queries_zero_of_zero`: zero oracle and sampler weights yield `Comp.queries = 0`.
 - `Comp.pureEval?_sound`: whenever `Comp.pureEval?` returns `some x`, `Comp.eval` equals `pure x`.
 - `Comp.isCostBounded_eval`: semantic query-budget soundness via `Cslib.OracleComp.IsCostBounded`.
 - `Comp.exists_eval_eq_pure_coinOnly_empty`: programs over `IfaceSig.coinOnly (SampSig.empty B)`
@@ -622,7 +623,8 @@ theorem Comp.isCostBounded_eval {B : Type} {S : SortInterp B} {O : OpSig B} {I :
       (fun acc a => (ih (.cons a (.cons acc ρ))).mono (f.queriesAt_le_queries OI w ws _)) _ _).mono
       (Nat.mul_le_mul_right _ (List.length_take_le K _))
 
-private theorem Comp.queries_zero_of_zero {B : Type} {O : OpSig B} {I : IfaceSig B}
+/-- When every oracle-tag weight and every sampler weight is `0`, `Comp.queries` is `0`. -/
+theorem Comp.queries_zero_of_zero {B : Type} {O : OpSig B} {I : IfaceSig B}
     (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ) (hw : ∀ g, w g = 0) (hws : ∀ s, ws s = 0)
     {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) : c.queries w ws = 0 := by
   induction c with

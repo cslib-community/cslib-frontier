@@ -18,9 +18,9 @@ signature sums, and a single unified syntax traversal (`Expr.map`, `Comp.map`) p
 operation/interface homomorphism (`OpHom`, `SigHom`) and a context variable renaming:
 
 1. **Syntactic description size (`Expr.size`, `Comp.size`):** counts both arms of every branch,
-   integer/loop/map-lookup/map-update literal bit-lengths (with `.mEmpty` assigned size `1`), and
-   `opSz o + 1` per atomic operation.
-2. **Same-sort signature sums (`OpSig.sumSame`, `IfaceSig.withSamp`, `IfaceSig.sumCoinOnlySame`,
+   integer/loop/map-lookup/map-update literal bit-lengths (with `.var _`, `.mEmpty`, `.sample`,
+   and `.query` each charging `1`), and `opSz o + 1` per atomic operation.
+2. **Same-sort signature sums (`OpSig.sumSame`, `IfaceSig.sumCoinOnlySame`,
    `OpsInterp.sumSame`, `IfaceInterp.sumCoinOnlySame`):** combines two signatures over the same
    sort tag type `B` while preserving decoupled `widthDelta`, `sWidthDelta`, and `qWidthDelta`.
 3. **Unified signature/context mapping (`OpHom`, `SigHom`, `Var.lift`, `Var.sub1`, `Var.sub2`,
@@ -36,7 +36,7 @@ operation/interface homomorphism (`OpHom`, `SigHom`) and a context variable rena
 
 - `Expr.size`, `Comp.size`.
 - `Var.lift`, `Var.sub1`, `Var.sub2`.
-- `OpSig.sumSame`, `IfaceSig.withSamp`, `IfaceSig.sumCoinOnlySame`, `OpsInterp.sumSame`,
+- `OpSig.sumSame`, `IfaceSig.sumCoinOnlySame`, `OpsInterp.sumSame`,
   `IfaceInterp.sumCoinOnlySame`.
 - `OpHom`, `OpHom.id`, `OpHom.inl`, `OpHom.inr`, `SigHom`, `SigHom.id`, `SigHom.inl`,
   `SigHom.inrCoinOnly`.
@@ -46,8 +46,10 @@ operation/interface homomorphism (`OpHom`, `SigHom`) and a context variable rena
 
 - `OpsInterp.sumSame_sizeHonest`, `IfaceInterp.sumCoinOnlySame_sizeHonest`.
 - `Comp.eval_ofCoinForwarder`.
-- `Expr.map_eval`, `Expr.map_costAt`, `Comp.map_eval`, `Comp.map_pureEval?`, `Comp.map_costAt`,
-  `Comp.map_queriesAt`, and their `rename` / `liftLeft` / `liftCoinOnlyRight` specializations.
+- `Expr.map_size`, `Expr.map_cost`, `Expr.map_isStatic`, `Expr.map_eval`, `Expr.map_costAt`,
+  `Comp.map_size`, `Comp.map_cost`, `Comp.map_queries`, `Comp.map_isStatic`, `Comp.map_eval`,
+  `Comp.map_pureEval?`, `Comp.map_costAt`, `Comp.map_queriesAt`, and their `rename` / `liftLeft` /
+  `liftCoinOnlyRight` specializations.
 -/
 
 public section
@@ -63,8 +65,8 @@ section DescSize
 variable {B : Type} {O : OpSig B} {I : IfaceSig B}
 
 /-- Syntactic description size of an expression `e`, counting both arms of every branch, the
-bit-length of integer constants and `.mGet`/`.mSet` capacity indices (`.mEmpty` has size `1`), and
-`opSz o + 1` per atomic operation. -/
+bit-length of integer constants and `.mGet`/`.mSet` capacity indices (`.var _` and `.mEmpty` each
+charge `1` without de Bruijn depth weight), and `opSz o + 1` per atomic operation. -/
 @[expose] def Expr.size (opSz : O.Op → ℕ := fun _ => 1) :
     {Γ : List (Ty B)} → {t : Ty B} → Expr O Γ t → ℕ
   | _, _, .var _ | _, _, .unit | _, _, .bool _ | _, _, .none | _, _, .nil | _, _, .mEmpty => 1
@@ -85,7 +87,8 @@ bit-length of integer constants and `.mGet`/`.mSet` capacity indices (`.mEmpty` 
         RAM.bitLength cap + 1
 
 /-- Syntactic description size of a monadic program `c`, summing both arms of every branch and the
-bit-length of static loop caps. -/
+bit-length of static loop caps (`.ret`, `.sample`, and `.query` each charge `1` plus their argument
+expression size, without sampler- or tag-specific weights). -/
 @[expose] def Comp.size (opSz : O.Op → ℕ := fun _ => 1) :
     {Γ : List (Ty B)} → {t : Ty B} → Comp O I Γ t → ℕ
   | _, _, .ret e | _, _, .sample _ e | _, _, .query _ e => e.size opSz + 1
@@ -118,19 +121,9 @@ decoupled `widthDelta`. -/
     | .inl o => O₁.widthDelta_le_cost o
     | .inr o => O₂.widthDelta_le_cost o
 
-/-- Replaces the internal sampler signature of `I` with `X`, preserving `qWidthDelta`. -/
-@[expose] def IfaceSig.withSamp (I : IfaceSig B) (X : SampSig B) : IfaceSig B where
-  Tag := I.Tag
-  dom := I.dom
-  cod := I.cod
-  qCost := I.qCost
-  qWidthDelta := I.qWidthDelta
-  qWidthDelta_le_qCost := I.qWidthDelta_le_qCost
-  smp := X
-
 /-- Extends an interface `I` with additional coin-only samplers `X₂` on the same sort set `B`. -/
 @[expose] def IfaceSig.sumCoinOnlySame (I : IfaceSig B) (X₂ : SampSig B) : IfaceSig B :=
-  I.withSamp (I.smp.sum X₂)
+  { I with smp := I.smp.sum X₂ }
 
 /-- Disjoint sum of atomic operation interpretations over the same `SortInterp S`. -/
 @[expose] def OpsInterp.sumSame {S : SortInterp B} {O₁ O₂ : OpSig B}
@@ -1036,10 +1029,8 @@ theorem Comp.liftLeft_queriesAt {S : SortInterp B} {O₁ O₂ : OpSig B} {I₁ :
 /-- A coin-only program has zero weighted target queries when sampler weights are `0`. -/
 @[simp] theorem Comp.queries_coinOnly_zero {O : OpSig B} {X : SampSig B}
     {Γ : List (Ty B)} {t : Ty B} (c : Comp O (IfaceSig.coinOnly X) Γ t) :
-    c.queries Empty.elim (fun _ => 0) = 0 := by
-  induction c with
-  | query g => exact g.elim
-  | _ => simp [Comp.queries, *]
+    c.queries Empty.elim (fun _ => 0) = 0 :=
+  c.queries_zero_of_zero Empty.elim (fun _ => 0) (fun g => Empty.elim g) (fun _ => rfl)
 
 /-- Lifting a coin-only program into the right side preserves `Comp.IsStatic`. -/
 theorem Comp.liftCoinOnlyRight_isStatic {O₁ O₂ : OpSig B} {I₁ : IfaceSig B} {X₂ : SampSig B}
