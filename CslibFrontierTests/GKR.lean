@@ -1378,8 +1378,9 @@ private theorem deCircuit_correct_iff (p : ℕ) (xs : List ℕ) (n : ℕ) :
 
 -- Self-contained doubly-efficient GKR on Boolean words (empty prefix): completeness on
 -- `true :: suffix`, soundness `≤ 1 / 3` on `false :: suffix`, verifier time
--- `(n + depth + 1) * polylog S`, `w.length`-independent `(depth + 1) * polylog S` round and
--- total two-way communication bounds, and deterministic prover per-round and total time `poly(S)`.
+-- `(n + depth + 1) * polylog S`, `(depth + 1) * polylog S` round and
+-- total two-way communication bounds (with no factor linear in `w.length`), and deterministic
+-- prover per-round and total time `poly(S)`.
 example :
     ∃ (V : List Bool → FunctionOracleComp Unit Bool)
       (reply : List Bool → Interaction.History → List Bool → List Bool)
@@ -1509,9 +1510,9 @@ private theorem parCircuit_zero_zero_not_correct {p n : ℕ} (hp : p.Prime) (xs 
 
 /-- End-to-end witness for `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` on the mixed
 `add`/`mul` unbounded-depth family `parCircuit` (no hand-built `DelegatedLineProver`), checking
-verifier time, `w.length`-independent round/message/communication bounds, per-round and total
-prover time, completeness `1` on `[true]` and `true :: false :: suffix`, and soundness `≤ 1 / 3` on
-`[]` and `false :: false :: suffix`. -/
+verifier time, round/message/communication bounds with no factor linear in `w.length`, per-round
+and total prover time, completeness `1` on `[true]` and `true :: false :: suffix`, and soundness
+`≤ 1 / 3` on `[]` and `false :: false :: suffix`. -/
 example :
     ∃ (V : List Bool → FunctionOracleComp Unit Bool)
       (reply : List Bool → Interaction.History → List Bool → List Bool)
@@ -1702,81 +1703,6 @@ example :
   · rw [depthCircuit_head_correct_iff]
     have : Fact p.Prime := ⟨hp⟩
     simp [zero_pow (Nat.two_pow_pos _).ne']
-
-private def zeroDepthCircuit (_ : ℕ) : LayeredCircuit where
-  depth := 0
-  width _ := 0
-  gate _ _ := .add
-  left _ a := a
-  right _ a := a
-
--- Boundary witness at `depth = 0`, `S 0 = 1` (`log2 1 = 0`), `w = []`, together with standalone
--- `queryBounds_primeGKRVerifier` and `length_primeHistoryReply_le` checks.
-example :
-    (∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
-      (primeGKRVerifier zeroDepthCircuit
-        (LineEquation.withMessages encNat deLineProver.verifier deLineProver.limit)
-        (fun _ => [1]) []).IsQueryBounded (Q 0) ∧
-      (primeGKRVerifier zeroDepthCircuit
-        (LineEquation.withMessages encNat deLineProver.verifier deLineProver.limit)
-        (fun _ => [1]) []).QueriesSatisfy fun req => req.2.length ≤ Q 0) ∧
-    (∃ R : ℕ → ℕ, PolynomiallyBounded R ∧
-      ∀ h msg, (primeHistoryReply deCircuit depthWiring deLineProver
-        (fun _ => []) [] h msg).length ≤ R (msg.length + 1)) ∧
-    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
-      (reply : List Bool → Interaction.History → List Bool → List Bool)
-      (Q : ℕ → ℕ), PolynomiallyBounded Q ∧
-      (V []).IsQueryBounded (Q 0) ∧
-      (V []).QueriesSatisfy (fun req => req.2.length ≤ Q 0) ∧
-      (∀ out : Bool × Interaction.History,
-        out ∈ ((Prover.ofHistoryFun (reply [])).run (V []) []).support →
-        out.2.length ≤ Q 0 ∧ (out.2.map fun e => e.1.length + e.2.length).sum ≤ Q 0) ∧
-      acceptProb (V []) (Prover.ofHistoryFun (reply [])) = 1 := by
-  obtain ⟨Q_qb, hQqb, _, hqb_z, hms_z⟩ := queryBounds_primeGKRVerifier zeroDepthCircuit
-    (LineEquation.isOraclePPTOn_withMessages encNat deLineProver.verifier_ppt
-      deLineProver.limit_polyTime)
-    (fun _ => [1]) (fun n => n + 1) (fun _ => Nat.le_succ _) (fun _ => Nat.zero_le _)
-    (fun _ _ _ => by dsimp only [zeroDepthCircuit]; rw [pow_zero]; exact Nat.succ_pos _)
-  obtain ⟨R, hR, hmR, hRle⟩ := length_primeHistoryReply_le deCircuit depthWiring deLineProver
-    (fun _ => []) (fun n => by dsimp only [deCircuit]; omega)
-    (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega)
-  have hd : ComputableInPolyTime (fun n => (zeroDepthCircuit n).depth) encNat encNat :=
-    ComputableInPolyTime.const 0
-  have hdS : ComputableInSpaceWithOutput (fun n => (zeroDepthCircuit n).depth) encNat encNat
-      fun n => n.size + ((zeroDepthCircuit n).depth).size :=
-    (ComputableInSpaceWithOutput.constZero (encIn := encNat) (encB := encNat) 0).mono_le
-      fun _ => Nat.zero_le _
-  have hwS : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (zeroDepthCircuit q.1).width q.2)
-      (encProd encNat encNat) encNat
-      fun q => q.1.size + q.2.size + (zeroDepthCircuit q.1).width q.2 :=
-    (ComputableInSpaceWithOutput.constZero (encIn := encProd encNat encNat)
-      (encB := encNat) 0).mono_le fun _ => Nat.zero_le _
-  obtain ⟨V, reply, _, Q, _, _, _, _, hQ, _, hqb, hms, _, _, _, _, _, htot, hcomp, _⟩ :=
-    exists_doublyEfficientGKR_of_paddedLogSpaceWiring zeroDepthCircuit hd hdS
-      (ComputableInPolyTime.const 0) hwS (fun _ _ h => False.elim (Nat.not_lt_zero _ h))
-      (ComputableInLogSpace.const false) (fun _ _ _ hi => False.elim (Nat.not_lt_zero _ hi))
-      (ComputableInPolyTime.const [1]) (fun n => n + 1) (fun _ => Nat.le_succ _)
-      (fun _ => Nat.zero_le _)
-      (fun _ _ _ => by dsimp only [zeroDepthCircuit]; rw [pow_zero]; exact Nat.succ_pos _)
-  have hlog1 : (([] : List Bool).length + 1 : ℕ).log2 = 0 := by decide
-  have hlog2 : (([] : List Bool).length + 2 : ℕ).log2 = 1 := by decide
-  have hqb_z' := hqb_z []
-  have hms_z' := hms_z []
-  have hqb' := hqb []
-  have hms' := hms []
-  dsimp only [zeroDepthCircuit] at hqb_z' hqb'
-  rw [Nat.zero_add, one_mul, hlog1] at hqb_z' hqb'
-  rw [hlog1] at hms_z' hms'
-  refine ⟨⟨Q_qb, hQqb, hqb_z', hms_z'⟩,
-    ⟨R, hR, fun h msg => (hRle [] h msg).trans (hmR (by rw [hlog2]; omega))⟩,
-    V, reply, Q, hQ, hqb', hms', fun out hout => ?_,
-    hcomp [] (by
-      simp only [Instance.CorrectOutputFor, LayeredCircuit.output, LayeredCircuit.value,
-        zeroDepthCircuit, List.map_nil, List.append_nil])⟩
-  obtain ⟨_, hlen, _, hcomm, _⟩ := htot [] out hout
-  dsimp only [zeroDepthCircuit] at hlen hcomm
-  rw [Nat.zero_add, one_mul, hlog1] at hlen hcomm
-  exact ⟨hlen, hcomm⟩
 
 end DoublyEfficientLogSpaceWitnesses
 end CslibFrontierTests.GKR

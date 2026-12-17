@@ -53,9 +53,10 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
    ahead of composition with `BooleanLayering` for unpadded `Circuit.IsLogspaceUniform` and
    `LogspaceUniformNCAll`) deliver for a single `PolynomiallyBounded Q`:
    verifier time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
-   `w.length`-independent round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and
-   per-query message bit-length `Q ((S w.length).log2)` against every stateful
-   `Complexity.Prover Unit` (`w.length` enters only through `(S w.length).log2`),
+   round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
+   bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit`
+   (no factor linear in `w.length`; `w.length` enters through `(C w.length).depth` and
+   `(S w.length).log2`, and per-query length depends on `w.length` only via `(S w.length).log2`),
    the same `((C w.length).depth + 1) * Q ((S w.length).log2)` round-count and total two-way
    transcript communication bounds on every supported honest-prover execution (with every
    verifier and prover message having bit-length at most `Q ((S w.length).log2)`),
@@ -90,9 +91,10 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
   unbounded stateful randomized `Complexity.Prover Unit`.
 * `Cslib.Interactive.GKR.exists_time_primeGKRVerifier`: verifier oracle-machine runtime bound
   `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`.
-* `Cslib.Interactive.GKR.queryBounds_primeGKRVerifier`: `w.length`-independent
+* `Cslib.Interactive.GKR.queryBounds_primeGKRVerifier`:
   `((C w.length).depth + 1) * poly((S w.length).log2)` round-count and
-  `poly((S w.length).log2)` verifier-query-length bounds against arbitrary stateful provers.
+  `poly((S w.length).log2)` verifier-query-length bounds against arbitrary stateful provers (no
+  factor linear in `w.length`).
 * `Cslib.Interactive.GKR.acceptProb_primeGKRVerifier_primeHistoryProver`: perfect completeness
   (`= 1`) of `primeHistoryProver`.
 * `Cslib.Interactive.GKR.length_primeHistoryReply_le`: history-independent
@@ -389,10 +391,13 @@ private theorem primeOpenInst_transcript (C : ℕ → LayeredCircuit) (n : ℕ)
       PMF.mem_support_map_iff]
     exact ⟨(inst, s₁, tr), hmem, rfl⟩
   obtain ⟨hidx, _, _, hmod, _⟩ := primeOpenInst_support C n oracle s (inst, s₁) hsup
-  simp only [primeOpenInst, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, OracleComp.withTranscript, PMF.map_comp, Function.comp_def,
-    Prod.map, id_eq, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-  obtain ⟨⟨raw, s₀, tr₀⟩, ⟨⟨resp, s₂⟩, _, rfl, rfl, rfl⟩, hpure⟩ := hmem
+  simp only [primeOpenInst] at hmem
+  obtain ⟨raw, s₀, tr₀, tr', hq, hpure, rfl⟩ :=
+    ProbOracleComp.mem_support_withTranscript_bind oracle _ _ hmem
+  obtain ⟨resp, -, hmap⟩ := ProbOracleComp.mem_support_withTranscript_map oracle _ _ hq
+  simp only [ProbOracleComp.runWith_query, OracleComp.withTranscript,
+    PMF.mem_support_map_iff, Prod.mk.injEq] at hmap
+  obtain ⟨⟨r, s'⟩, _, -, rfl, rfl⟩ := hmap
   split_ifs at hpure <;>
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
       rcases hpure with ⟨_, _, rfl⟩
@@ -472,8 +477,8 @@ private theorem queryBounds_verifierWithLineCheck_of_sizeBound (C : ℕ → Laye
 
 /-- Round-count and verifier-query-length budgets for `primeGKRVerifier` against arbitrary
 stateful provers: the verifier makes at most `((C w.length).depth + 1) * Q ((S w.length).log2)`
-queries, each of bit-length at most `Q ((S w.length).log2)`, independent of any linear factor in
-`w.length` (`w.length` enters only through `(S w.length).log2`). -/
+queries, each of bit-length at most `Q ((S w.length).log2)`, with no factor linear in `w.length`
+(`w.length` enters only through `(C w.length).depth` and `(S w.length).log2`). -/
 theorem queryBounds_primeGKRVerifier (C : ℕ → LayeredCircuit)
     {check : LineEquation ℕ → FunctionOracleComp Unit Bool}
     (hc : IsOraclePPTOn (encLineEquation ℕ encNat) encBool check)
@@ -498,13 +503,10 @@ theorem queryBounds_primeGKRVerifier (C : ℕ → LayeredCircuit)
       tr.length ≤ ((C w.length).depth + 1) * Q (S w.length).log2 ∧
         ∀ e ∈ tr, e.1.2.length ≤ Q (S w.length).log2 := by
     intro w State oracle s s' res tr hmem
-    rw [primeGKRVerifier, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨inst, s₁, tr₁⟩, h₁, h₂⟩ := hmem
+    rw [primeGKRVerifier] at hmem
+    obtain ⟨inst, s₁, tr₁, tr₂, h₁, h₂', rfl⟩ :=
+      ProbOracleComp.mem_support_withTranscript_bind oracle _ _ hmem
     obtain ⟨hidx, hmod, htr₁_len, htr₁_msg⟩ := primeOpenInst_transcript C w.length oracle h₁
-    dsimp only at h₂
-    rw [ProbOracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at h₂
-    obtain ⟨⟨res', s₂, tr₂⟩, h₂', ⟨rfl, rfl, rfl⟩⟩ := by
-      simpa only [Prod.mk.injEq] using h₂
     set L := (S w.length).log2
     have hmod_bound : inst.modulus ≤ 40 * (S w.length + 1) ^ 2 := by
       linarith [layerCost_le_of_sizeBound (C w.length) (hdepth w.length) (hwidth w.length)]
@@ -1057,7 +1059,7 @@ theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
   split_ifs <;> omega
 
 /-- History-independent `poly((S w.length).log2 + msg.length)` bit-length bound on every
-reply of `primeHistoryReply` (independent of any linear factor in `w.length`). -/
+reply of `primeHistoryReply` (no factor linear in `w.length`). -/
 theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
     (wiring : WiringQuery ℕ → Bool) {S : ℕ → ℕ} (dl : DelegatedLineProver C S)
     (prefixInput : ℕ → List ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
@@ -1273,16 +1275,16 @@ wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`
 `poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier` paired with
 `primeHistoryProver` achieves for a single `PolynomiallyBounded Q`:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
-2. `w.length`-independent round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and
-   per-query message bit-length `Q ((S w.length).log2)` against every stateful
-   `Complexity.Prover Unit` (`w.length` enters only via `(S w.length).log2`),
+2. round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
+   bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit` (no factor
+   linear in `w.length`; `w.length` enters via `(C w.length).depth` and `(S w.length).log2`),
 3. deterministic honest prover per-round `ComputableInOWithOutput` time
    `pTime x ≤ P_prov (S |w| + |enc x|)`,
 4. total deterministic prover time across all rounds of every execution transcript bounded by
-   `P_tot (S |w|)` (with at most `vTime w` rounds), together with `w.length`-independent
-   honest-prover round count `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message bit
-   length `Q ((S w.length).log2)`, and total two-way transcript communication
-   `((C w.length).depth + 1) * Q ((S w.length).log2)`,
+   `P_tot (S |w|)` (with at most `vTime w` rounds), together with honest-prover round count
+   `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message bit-length
+   `Q ((S w.length).log2)`, and total two-way transcript communication
+   `((C w.length).depth + 1) * Q ((S w.length).log2)` (no factor linear in `w.length`),
 5. perfect completeness (`acceptProb = 1`), and
 6. soundness error `≤ 1 / 3` against every unbounded randomized stateful
    `Complexity.Prover Unit`. -/
@@ -1534,16 +1536,15 @@ Assuming:
 produces uniform verifier `V` and deterministic prover `reply` for fixed target output `[1]`:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)` for
    a single `PolynomiallyBounded Q`,
-2. `w.length`-independent round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and
-   per-query message bit-length `Q ((S w.length).log2)` against every stateful
-   `Complexity.Prover Unit` (`w.length` enters only via `(S w.length).log2`),
+2. round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
+   bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit` (no factor
+   linear in `w.length`; `w.length` enters via `(C w.length).depth` and `(S w.length).log2`),
 3. honest prover per-round `ComputableInOWithOutput` time `pTime x ≤ P_prov (S |w| + |enc x|)`,
 4. total honest prover transcript work on `pTime` (up to `ComputableInOWithOutput`'s existential
    constant factor) bounded by `P_tot (S |w|)` across at most `vTime w` rounds, together with
-   `w.length`-independent honest-prover round count
-   `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message bit-length
-   `Q ((S w.length).log2)`, and total two-way transcript communication
-   `((C w.length).depth + 1) * Q ((S w.length).log2)`,
+   honest-prover round count `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message
+   bit-length `Q ((S w.length).log2)`, and total two-way transcript communication
+   `((C w.length).depth + 1) * Q ((S w.length).log2)` (no factor linear in `w.length`),
 5. perfect completeness (`acceptProb = 1`) at canonical `honestPrime C w.length`, and
 6. soundness error `≤ 1 / 3` against every unbounded randomized stateful `Complexity.Prover Unit`
    when `[1]` fails at every prime `p ∈ [4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.

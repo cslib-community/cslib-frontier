@@ -117,19 +117,13 @@ private theorem isQueryBounded_bind_of_runWith_length_le {Entry α : Type}
     (p >>= k).IsQueryBounded (q + bound) := by
   refine ProbOracleComp.isQueryBounded_of_length_transcript_le
     fun TState toracle ts ts' res tr hmem => ?_
-  rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem
-  obtain ⟨⟨entries, ts₁, tr₁⟩, h1, h2⟩ := hmem
-  change (res, ts', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript toracle) (k entries)
-    (ts₁, tr₁)).support at h2
-  rw [ProbOracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at h2
-  obtain ⟨⟨res', ts₂, tr₂⟩, h2', hEq⟩ := h2
-  rcases Prod.mk.inj hEq with ⟨_, hst⟩
-  rcases Prod.mk.inj hst with ⟨_, htr⟩
+  obtain ⟨entries, ts₁, tr₁, tr₂, h1, h2', rfl⟩ :=
+    ProbOracleComp.mem_support_withTranscript_bind toracle p k hmem
   have hlenE : entries.length ≤ bound :=
     hlen (TState × _) (OracleComp.withTranscript toracle) (ts, []) (ts₁, tr₁) entries h1
   have htr1 : tr₁.length ≤ q := hp.length_transcript_le toracle h1
   have htr2 : tr₂.length ≤ entries.length := (hk entries).length_transcript_le toracle h2'
-  rw [← htr, List.length_append]
+  rw [List.length_append]
   omega
 
 private theorem isQueryBounded_queryPick {Entry : Type} (default : Entry)

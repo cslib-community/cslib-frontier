@@ -73,8 +73,9 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 * `Cslib.Interactive.GKR.ofNatCoeffList_sumcheckRoundCoeffs`: `sumcheckRoundCoeffs` computes the
   exact honest GKR sumcheck round polynomial.
 * `Cslib.Interactive.GKR.length_coreHistoryReply_le`,
-  `Cslib.Interactive.GKR.length_coreHistoryReply_le_of_width_le`: unconditional reply-length
-  bounds `≤ (sizeBound + 3) * elemWidth p` and `≤ (W + 3) * elemWidth p`.
+  `Cslib.Interactive.GKR.length_coreHistoryReply_le_of_width_le`: reply-length bounds
+  `≤ (sizeBound + 3) * elemWidth p` (unconditional) and `≤ (W + 3) * elemWidth p` (under a
+  per-layer width bound `∀ i < depth, width i ≤ W`).
 * `Cslib.Interactive.GKR.support_run_verifierWithLineCheck_coreHistoryProver_bounds`: transcript
   length and message/reply length bounds on every core GKR execution.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
