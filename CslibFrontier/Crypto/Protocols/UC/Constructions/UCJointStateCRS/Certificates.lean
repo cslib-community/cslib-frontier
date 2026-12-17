@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
-public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -36,8 +36,6 @@ in polynomial time from the unary security parameter.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSSimCertificate`: strict-PPT `PPTCertificate`
-  for `jucCRSSim F d m` over `fcomMultiIdealNetPort m` and `jucCRSRealNetPort m`.
 * `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSSource`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSTarget`: real-world (`withAdversaryCap`) and
   ideal-world `Computational.Profile`s.
@@ -63,55 +61,21 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.JointStateCRS
 
-open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto Cslib.Crypto.Protocols.UC CRSCommitmentInternal Cslib.Probability
+  Turing.MultiTapeTM
 
 /-! ### Sanitized state length and reply bounds -/
-
-private theorem simCommit_sanitize_fits {B q : ℕ} (hq : 0 < q) {sl : JucCRSSimSlot}
-    {sc : CRSSimCommit} (h : (sanitizeJucCRSSimSlot B q sl).simCommit = some sc) :
-    (sc.msg.c₁.length ≤ B ∧ sc.msg.c₂.length ≤ B) ∧ sc.rand < q := by
-  cases hs : sl.simCommit with
-  | none => simp [sanitizeJucCRSSimSlot, hs] at h
-  | some sc₀ =>
-    simp only [sanitizeJucCRSSimSlot, hs, Option.map_some, Option.some.injEq] at h
-    subst h
-    exact ⟨⟨length_clampWord_le _ _, length_clampWord_le _ _⟩, Nat.mod_lt _ hq⟩
-
-private theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
-    (sl : JucCRSSimSlot) :
-    (encSilentOption encCRSSimCommit (sanitizeJucCRSSimSlot B q sl).simCommit).length ≤
-      6 * B + (encNat q).length + 4 := by
-  cases hc : sl.simCommit with
-  | none => simp [sanitizeJucCRSSimSlot, hc]
-  | some sc =>
-    have h₁ := length_clampWord_le B sc.msg.c₁
-    have h₂ := length_clampWord_le B sc.msg.c₂
-    have hr := length_encNat_mono (Nat.mod_lt sc.rand hq).le
-    simp only [sanitizeJucCRSSimSlot, hc, Option.map_some, encSilentOption_some, List.length_cons,
-      encCRSSimCommit_apply, encCRSSimCommitFields, length_encProd, length_encCRSCommitMsg]
-    omega
-
-private theorem length_encCRSSimRec_sanitize_le (B q : ℕ) (sl : JucCRSSimSlot) :
-    (encCRSSimRec (sanitizeJucCRSSimSlot B q sl).recState).length ≤ 3 * B + 3 := by
-  rcases hr : sl.recState with _ | (_ | c) | _ <;> simp only [sanitizeJucCRSSimSlot, hr]
-  · simp only [length_encCRSSimRec]
-    omega
-  · simp only [length_encCRSSimRec]
-    omega
-  · split_ifs with h
-    · simp only [length_encCRSSimRec, length_encCRSCommitMsg]
-      omega
-    · simp only [length_encCRSSimRec]
-      omega
-  · simp only [length_encCRSSimRec]
-    omega
 
 private theorem length_encJucCRSSimSlot_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
     (sl : JucCRSSimSlot) :
     (encJucCRSSimSlot (sanitizeJucCRSSimSlot B q sl)).length ≤
       18 * B + 2 * (encNat q).length + 18 := by
-  have hsc := length_encOption_simCommit_sanitize_le hq B sl
-  have hrec := length_encCRSSimRec_sanitize_le B q sl
+  have hsc :
+      (encOption encCRSSimCommit (sanitizeJucCRSSimSlot B q sl).simCommit).length ≤
+        6 * B + (encNat q).length + 4 :=
+    length_encOption_simCommit_sanitize_le hq B sl.simCommit
+  have hrec : (encCRSSimRec (sanitizeJucCRSSimSlot B q sl).recState).length ≤ 3 * B + 3 :=
+    length_encCRSSimRec_sanitize_le B sl.recState
   have hex : (encSilentOption encBool (sanitizeJucCRSSimSlot B q sl).extracted).length ≤ 2 := by
     change (encSilentOption encBool sl.extracted).length ≤ 2
     cases sl.extracted <;> simp
@@ -155,14 +119,6 @@ private theorem length_encJucCRSSimState_sanitize_le {m q : ℕ} (hq : 0 < q) (B
     ring
   rw [hsEq] at hslots
   enc_len [encJucCRSSimState_apply, encJucCRSSimStateFields, encBits_apply]
-
-private theorem length_encNat_openRand_le {q : ℕ} (hq : 0 < q) (b : Bool) {r : ℕ} (hr : r < q)
-    (s : ℕ) : (encNat (if b then (r + q - s) % q else r)).length ≤ (encNat q).length := by
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact length_encNat_mono hr.le
-  · simp only [↓reduceIte]
-    exact length_encNat_mono (Nat.mod_lt _ hq).le
 
 private abbrev JucSimPost (F : PrimeOrderGroupFamily) (desc : F.Desc) (m : ℕ)
     (y : JucCRSRoutedR × JucCRSSimState m) : Prop :=
@@ -218,11 +174,6 @@ noncomputable section
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 
-private def sanitizeRec (B : ℕ) : CRSSimRec → CRSSimRec
-  | .committed (some c) =>
-    if c.c₁.length ≤ B ∧ c.c₂.length ≤ B then .committed (some c) else .committed none
-  | other => other
-
 private theorem sanitizeJucCRSSimSlot_eq (B q : ℕ) (sl : JucCRSSimSlot) :
     sanitizeJucCRSSimSlot B q sl =
       { simCommit := sl.simCommit.map fun sc =>
@@ -231,22 +182,6 @@ private theorem sanitizeJucCRSSimSlot_eq (B q : ℕ) (sl : JucCRSSimSlot) :
         recState := sanitizeRec B sl.recState
         extracted := sl.extracted } := by
   rcases sl with ⟨_, _ | (_ | _) | _, _⟩ <;> rfl
-
-@[local fun_prop] private theorem computableInPolyTime_sanitizeRec {α : Type}
-    {enc : α ↪ List Bool} {B : α → ℕ} {r : α → CRSSimRec}
-    (hB : ComputableInPolyTime B enc encUnary) (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => sanitizeRec (B a) (r a)) enc encCRSSimRec := by
-  have h : ComputableInPolyTime
-      (fun a => (CRSSimRec.equivSum (r a)).elim
-        (fun b => (Sum.inl b : Bool ⊕ Option CRSCommitMsg))
-        fun o => Sum.inr (o.elim none fun c =>
-          if c.c₁.length ≤ B a ∧ c.c₂.length ≤ B a then some c else none))
-      enc (encSum encBool (encSilentOption encCRSCommitMsg)) := by
-    fun_prop
-  exact h.of_enc_eq fun a => by
-    rcases r a with _ | (_ | c) | _ <;> try rfl
-    simp only [sanitizeRec, CRSSimRec.equivSum, Equiv.coe_fn_mk, Sum.elim_inr, Option.elim_some]
-    split_ifs <;> rfl
 
 @[local fun_prop] private theorem computableInPolyTime_sanitizeJucCRSSimSlot {α : Type}
     {enc : α ↪ List Bool} {B q : α → ℕ} {sl : α → JucCRSSimSlot}
@@ -288,17 +223,6 @@ private theorem jucCRSSim_init_isPPTOn (F : PrimeOrderGroupFamily) {d : ℕ → 
 
 /-! ### Activation as a finite family of straight-line programs -/
 
-private inductive QShape : Type
-  | party | readCommit | readOpen | deliverCommit | deliverOpen | crsParty (i : Fin 2) | crsBack
-  deriving DecidableEq, Fintype
-
-private inductive RecShape : Type
-  | waiting | committedNone | committedSome | opened
-  deriving DecidableEq
-
-private instance : Fintype RecShape :=
-  ⟨{.waiting, .committedNone, .committedSome, .opened}, fun k => by cases k <;> simp⟩
-
 private def qShape {m : ℕ} : JucCRSRoutedQ m → QShape :=
   Sum.elim (fun _ => .party) (Sum.elim (fun q => match q.query with
     | .readCommit => .readCommit
@@ -335,22 +259,12 @@ private def mkQ {m : ℕ} (j : Fin m) : QShape → CRSCommitMsg → CRSOpenMsg �
   | .crsParty i, _, _ => .inr (.inr (.inl (i, ())))
   | .crsBack, _, _ => .inr (.inr (.inr ()))
 
-private def recShape : CRSSimRec → RecShape
-  | .waiting => .waiting
-  | .committed none => .committedNone
-  | .committed (some _) => .committedSome
-  | .opened => .opened
-
 private def simCommitOf (sl : JucCRSSimSlot) : CRSSimCommit :=
   sl.simCommit.getD { msg := { c₁ := [], c₂ := [] }, rand := 0 }
 
 private def sanCommitOf (B q : ℕ) (sl : JucCRSSimSlot) : CRSSimCommit :=
   { msg := { c₁ := clampWord B (simCommitOf sl).msg.c₁, c₂ := clampWord B (simCommitOf sl).msg.c₂ }
     rand := (simCommitOf sl).rand % q }
-
-private def recMsg : CRSSimRec → CRSCommitMsg
-  | .committed (some c) => c
-  | _ => { c₁ := [], c₂ := [] }
 
 private def recMsgOf (B : ℕ) (sl : JucCRSSimSlot) : CRSCommitMsg :=
   { c₁ := clampWord B (recMsg sl.recState).c₁, c₂ := clampWord B (recMsg sl.recState).c₂ }
@@ -433,16 +347,6 @@ private theorem sanitize_upd_sanitized {m : ℕ} (B q : ℕ) (stRaw : JucCRSSimS
   unfold sanCommitOf simCommitOf
   fun_prop
 
-@[local fun_prop] private theorem computableInPolyTime_recMsg {α : Type} {enc : α ↪ List Bool}
-    {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => recMsg (r a)) enc encCRSCommitMsg := by
-  have h : ComputableInPolyTime
-      (fun a => (CRSSimRec.equivSum (r a)).elim
-        (fun _ => ({ c₁ := [], c₂ := [] } : CRSCommitMsg))
-        fun o => o.getD { c₁ := [], c₂ := [] }) enc encCRSCommitMsg := by
-    fun_prop
-  exact h.of_enc_eq fun a => by rcases r a with _ | (_ | c) | _ <;> rfl
-
 @[local fun_prop] private theorem computableInPolyTime_recMsgOf {α : Type} {enc : α ↪ List Bool}
     {B : α → ℕ} {sl : α → JucCRSSimSlot}
     (hB : ComputableInPolyTime B enc encUnary)
@@ -450,17 +354,6 @@ private theorem sanitize_upd_sanitized {m : ℕ} (B q : ℕ) (stRaw : JucCRSSimS
     ComputableInPolyTime (fun a => recMsgOf (B a) (sl a)) enc encCRSCommitMsg := by
   unfold recMsgOf
   fun_prop
-
-@[local fun_prop] private theorem computableInPolyTime_recShape {α : Type} {enc : α ↪ List Bool}
-    {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => recShape (r a)) enc (encFinite RecShape) := by
-  have h : ComputableInPolyTime
-      (fun a => (CRSSimRec.equivSum (r a)).elim
-        (fun b => if b then RecShape.opened else RecShape.waiting)
-        fun o => if o.isSome then RecShape.committedSome else RecShape.committedNone)
-      enc (encFinite RecShape) := by
-    fun_prop
-  exact h.of_enc_eq fun a => by rcases r a with _ | (_ | c) | _ <;> rfl
 
 @[local fun_prop] private theorem computableInPolyTime_fixSlot {α : Type} {enc : α ↪ List Bool}
     {B : α → ℕ} {sl : α → JucCRSSimSlot} (b : Bool) (k : RecShape)
@@ -551,10 +444,6 @@ local macro "low_steps" : tactic => `(tactic|
        fun_prop; fun_prop
        rcases r with (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;> dsimp only))
 
-private abbrev realReplyEnc : JucCRSRoutedR ↪ List Bool :=
-  encSum fcomPartyPort.reply
-    (encSum crsCommitRawNetPort.reply (encSum (encSilentOption encCRSTriple) encCRSTriple))
-
 private abbrev LowBranch (F : PrimeOrderGroupFamily) (m : ℕ) [NeZero m] (C : Finset (Fin 2))
     (kq : QShape) (b : Bool) (k : RecShape) : Prop :=
   IsOraclePPTOn (Operation := Unit) (encSimFrame F m)
@@ -619,25 +508,6 @@ private theorem lowBranch (F : PrimeOrderGroupFamily) (m : ℕ) [NeZero m] (C : 
     ((computableInPolyTime_crsCommitRawNetPort_query_elim d d (.const d) .id').comp
       (computableInPolyTime_jucCRSNetQ_query .id'))
     (.const d) (.const d)).comp hq
-
-private structure SimTag where
-  corrupted : Finset (Fin 2)
-  qShape : QShape
-  hasCommit : Bool
-  recShape : RecShape
-
-private instance : Finite SimTag :=
-  Finite.of_injective (fun t => (t.corrupted, t.qShape, t.hasCommit, t.recShape))
-    fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by
-      simp only [Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl, rfl, rfl⟩
-      rfl
-
-private enc_structure encSimTag : SimTag where
-  corrupted : (encFinite (Finset (Fin 2))),
-  qShape : (encFinite QShape),
-  hasCommit : encBool,
-  recShape : (encFinite RecShape)
 
 private def simTag (F : PrimeOrderGroupFamily) {m : ℕ} (fr : SimFrame F m) : SimTag :=
   ⟨fr.corrupted, fr.shape, (fr.st.slots fr.ssid).simCommit.isSome,
@@ -721,7 +591,7 @@ end
 fixed-`m` pull-based word model, not ITM UC [Canetti2020]). Every activation ends in a sanitized
 state (`sanitizeJucCRSSimState`) encoded via `encJucCRSSimState m` (`encPi`), so exported replies
 and post-activation state sizes satisfy fixed polynomial bounds in `PPTParam 2`. -/
-noncomputable def jucCRSSimCertificate (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+private noncomputable def jucCRSSimCertificate (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (m : ℕ) [NeZero m] (hd : ComputableInPolyTime d encUnary F.encDesc) :
     PPTCertificate (jucCRSSim F d m)
       (WordInterface.net (fcomMultiIdealNetPort m))

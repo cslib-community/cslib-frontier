@@ -1076,19 +1076,6 @@ example :
     jucCRSSimSlotDecoder.decode (encJucCRSSimSlot sl) = sl := rfl
 
 example :
-    let sl0 : JucCRSSimSlot := {}
-    let sl1 : JucCRSSimSlot :=
-      { simCommit := some { msg := { c₁ := [true], c₂ := [false] }, rand := 2049 }
-        recState := .opened
-        extracted := some false }
-    let st : JucCRSSimState 2 :=
-      { x := 12345, s := 6789, wh := [true], wu := [false], wv := [true, true], wDelta := []
-        slots := fun j => if j = 0 then sl0 else sl1 }
-    ((jucCRSSimWordCodec 2).decode ((jucCRSSimWordCodec 2).enc st)).slots 1 = st.slots 1 := by
-  intro sl0 sl1 st
-  exact congrFun (congrArg JucCRSSimState.slots ((jucCRSSimWordCodec 2).decode_enc st)) 1
-
-example :
     let q : Fin 2 × SubSessionInput (Fin 2) CommitmentInput := (1, ⟨⟨1, by decide⟩, .commit true⟩)
     let r : JucIdealNetR := .inr (some (.opened false))
     (fcomMultiPartyPort 2).queryDecoder.decode ((fcomMultiPartyPort 2).query q) = q ∧
@@ -1121,7 +1108,6 @@ example (m : ℕ) [NeZero m] {Q R : Type} (ctl : WordPort Q R)
         (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) C Z ∧
       (jucCRSTarget m (JucCRSRoutedQ m) JucCRSRoutedR).Eligible (jucCRSRealNetPort m)
         (jucCRSSim schnorrGroups constD23 m) :=
-  let _ := jucCRSSimCertificate schnorrGroups m (.const d23)
   ⟨jucCRSSim_isPPT schnorrGroups m (.const d23),
     compSim_jucCRSSim_isPPT schnorrGroups m (.const d23) ctl hA,
     jucCRSSource_eligible_dummy m, jucCRSSource_tests_dummy m C hZ,

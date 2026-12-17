@@ -85,7 +85,11 @@ open Cslib.Crypto Cslib.Crypto.Protocols.UC Turing.MultiTapeTM
 /-! ### Binary simulator state codecs -/
 
 /-- Binary encoding and total polynomial-time decoder for a per-session `JucCRSSimSlot` in field
-order `(simCommit, recState, extracted)`, reusing `crsSimCommitDecoder` and `crsSimRecDecoder`. -/
+order `(simCommit, recState, extracted)` via
+`encProd (encSilentOption encCRSSimCommit) (encProd encCRSSimRec (encSilentOption encBool))`:
+`simCommit` and `recState` are framed and `extracted` is unframed, with both optional fields
+using `encSilentOption` (`none ↦ []`, `some x ↦ true :: ...`). Reuses `crsSimCommitDecoder` and
+`crsSimRecDecoder`. -/
 dec_structure encJucCRSSimSlot jucCRSSimSlotDecoder : JucCRSSimSlot where
   simCommit : (Decoder.option crsSimCommitDecoder),
   recState : crsSimRecDecoder,
@@ -103,7 +107,8 @@ noncomputable section
 
 /-- Binary encoding and total polynomial-time decoder for `JucCRSSimState m` in field order
 `(x, s, wh, wu, wv, wDelta, slots)`: exponents `x` and `s` are encoded in binary (`encNat`), the
-four CRS/delta words in `encBits`, and the fixed `Fin m` slot table via `encPi` / `Decoder.pi`. -/
+four CRS/delta words in `encBits`, and the fixed `Fin m` slot table via `encPi` / `Decoder.pi` as
+a framed list (`encList encJucCRSSimSlot`); every field is framed except the last (`slots`). -/
 dec_structure encJucCRSSimState jucCRSSimStateDecoder (m : ℕ) : JucCRSSimState m where
   x : Decoder.nat,
   s : Decoder.nat,
@@ -152,7 +157,9 @@ abbrev fcomMultiPartyPort (m : ℕ) [NeZero m] :
     fcomBackPort.replyDecoder
 
 /-- Certified corruption-routed ideal network word port for `(fcom.multiSession (Fin m)).toProtocol`
-matching `fcomIdealNetPort`'s reply layout bit-for-bit. -/
+via `WordPort.sum (fcomMultiPartyPort m) (fcomMultiBackPort m)` (`false :: _` for routed party
+requests and replies via `fcomMultiPartyPort`, `true :: _` for backdoor requests and replies via
+`fcomMultiBackPort`), matching `fcomIdealNetPort`'s reply layout bit-for-bit. -/
 abbrev fcomMultiIdealNetPort (m : ℕ) [NeZero m] :
     WordPort (JucIdealNetQ m) JucIdealNetR :=
   WordPort.sum (fcomMultiPartyPort m) (fcomMultiBackPort m)
@@ -166,9 +173,10 @@ session index `j : Fin m` in front of `crsCommitRawNetPort`. -/
         | ⟨j, q⟩ <=> (j, q)))
     crsCommitRawNetPort.replyDecoder
 
-/-- Certified routed real network word port of `jucCRSProtocol F d m`, matching
-`crsCommitRealNetPort`'s reply layout bit-for-bit across `fcomMultiPartyPort`, `jucCRSRawPort`,
-`crsPartyPort 2`, and `crsBackPort`. -/
+/-- Certified routed real network word port of `jucCRSProtocol F d m` in nested `WordPort.sum`
+layout (`false :: _` selects `fcomMultiPartyPort`, `true :: false :: _` selects `jucCRSRawPort`,
+`true :: true :: false :: _` selects `crsPartyPort 2`, and `true :: true :: true :: _` selects
+`crsBackPort`), matching `crsCommitRealNetPort`'s reply layout bit-for-bit. -/
 abbrev jucCRSRealNetPort (m : ℕ) [NeZero m] :
     WordPort (JucCRSRoutedQ m) JucCRSRoutedR :=
   WordPort.sum (fcomMultiPartyPort m) (WordPort.sum (jucCRSRawPort m)
