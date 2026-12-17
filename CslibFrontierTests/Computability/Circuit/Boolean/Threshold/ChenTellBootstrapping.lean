@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping
 
 /-!
-# Tests for Chen–Tell depth–wire bootstrapping
+# Tests for unweighted-threshold finite-group depth–wire bootstrapping
 
 Ordinary-`import` client checks exercising:
 
@@ -18,6 +18,8 @@ Ordinary-`import` client checks exercising:
 * Unconditional non-vacuous instantiation on `parity` (`Multiplicative (ZMod 2)`, `k = 2`) at
   concrete depths `d = 2` (`O(n ^ (4 / 3))` wires) and `d = 3` (`O(n ^ (8 / 7))` wires).
 * Concrete non-vacuous instantiation of `exists_depth_wire_tradeoff_groupWordLanguage` on `PUnit`.
+* Sparse-depth (`7 * t`) client check exercising the `∃ᶠ D in atTop` hypothesis of
+  `TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound`.
 -/
 
 set_option linter.privateModule false
@@ -30,8 +32,8 @@ namespace CslibFrontierTests.Computability.Circuit.Boolean.Threshold.ChenTellBoo
 example : (Threshold.parityCircuit 4).totalFanIn ≤ 24 :=
   (Threshold.totalFanIn_parityCircuit_le 4).trans (by decide)
 
-/-- Concrete non-vacuous instantiation of Chen–Tell bootstrapping on `parity` at depth parameter
-`d = 2`: depth-`≤ 15` threshold circuits with `O(n ^ (4 / 3))` wires. -/
+/-- Concrete non-vacuous instantiation of unweighted-threshold bootstrapping on `parity` at depth
+parameter `d = 2`: depth-`≤ 15` unweighted threshold circuits with `O(n ^ (4 / 3))` wires. -/
 example :
     ∃ C : ℝ, 0 < C ∧ ∀ᶠ n in atTop,
       ∃ D : Circuit Threshold.signature n 1,
@@ -46,8 +48,8 @@ example :
   rw [hexp] at hDw
   simpa only [Nat.cast_ofNat] using hDw
 
-/-- Concrete non-vacuous instantiation of Chen–Tell bootstrapping on `parity` at depth parameter
-`d = 3`: depth-`≤ 21` threshold circuits with `O(n ^ (8 / 7))` wires. -/
+/-- Concrete non-vacuous instantiation of unweighted-threshold bootstrapping on `parity` at depth
+parameter `d = 3`: depth-`≤ 21` unweighted threshold circuits with `O(n ^ (8 / 7))` wires. -/
 example :
     ∃ C : ℝ, 0 < C ∧ ∀ᶠ n in atTop,
       ∃ D : Circuit Threshold.signature n 1,
@@ -86,5 +88,19 @@ example :
       Circuit.cost_program_oneGate (σ := Threshold.signature) (.threshold 0 0) Fin.elim0
         Threshold.signature.Arity
     simp [h0]
+
+/-- Client check exercising `TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound` on an
+infinitely-often depth hypothesis (`∃ᶠ D in atTop`) restricted to multiples of `7`. -/
+example
+    (hlb : ∀ γ : ℝ, 1 < γ → ∀ k : ℕ, ∃ t ≥ k, ∀ C : ℝ, ∃ᶠ n in atTop,
+      ∀ E : Circuit Threshold.signature n 1,
+        E.Computes Threshold.interpretation (single (s5WordLanguage.slice n)) →
+          E.depth ≤ 7 * t → C * (n : ℝ) ^ (1 + γ ^ (-((7 * t : ℕ) : ℝ))) < E.totalFanIn) :
+    TC0Wires ⊂ NC 1 := by
+  refine TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound fun γ hγ => ?_
+  rw [frequently_atTop]
+  intro D₀
+  obtain ⟨t, ht, h⟩ := hlb γ hγ D₀
+  exact ⟨7 * t, by omega, h⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping

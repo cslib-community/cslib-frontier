@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Algebra.BigOperators.Intervals
 
@@ -82,8 +83,7 @@ private theorem rootEnergy_add_le {ι : Type*} [Fintype ι] (φ : AlgState A) (U
       pow_le_pow_left₀ (φ.norm_nonneg _) (φ.norm_add_le _ _) _
     _ = (∑ j, φ.norm (U j) ^ 2) + (∑ j, φ.norm (V j) ^ 2) +
           2 * (∑ j, φ.norm (U j) * φ.norm (V j)) := by
-      simp only [add_sq, sum_add_distrib, mul_assoc, ← mul_sum]
-      ring
+      sum_ring [add_sq]
     _ ≤ (∑ j, φ.norm (U j) ^ 2) + (∑ j, φ.norm (V j) ^ 2) +
           2 * (√(∑ j, φ.norm (U j) ^ 2) * √(∑ j, φ.norm (V j) ^ 2)) := by gcongr
     _ = (√(∑ j, φ.norm (U j) ^ 2) + √(∑ j, φ.norm (V j) ^ 2)) ^ 2 := by
@@ -110,6 +110,11 @@ theorem pairCommutatorDefect_eq_zero (φ : AlgState A) (E : Measurement β A)
 @[simp] theorem copyDefect_self (φ : AlgState A) (M : Measurement α A) :
     copyDefect φ M M = 0 := by
   simp [copyDefect, AlgState.norm_zero]
+
+/-- The copy defect is symmetric in its two measurements. -/
+theorem copyDefect_comm (φ : AlgState A) (M R : Measurement α A) :
+    copyDefect φ M R = copyDefect φ R M :=
+  sum_congr rfl fun _ _ => congrArg (· ^ 2) (φ.norm_sub_comm _ _)
 
 private theorem transcriptCommutatorDefect_succ_le {k : ℕ} (φ : AlgState A)
     (E : Measurement β A) (hE : E.IsProjective) (M : Fin (k + 1) → Measurement α A)
@@ -276,7 +281,6 @@ theorem sum_prefixDisturbance_le_of_pairwise {Q : Type*} [Fintype Q] [Nonempty Q
     _ = _ := by
       have hk : (∑ i : Fin k, (i.val : ℝ)) * 2 = k * ((k - 1 : ℕ) : ℝ) := by
         exact_mod_cast (Fin.sum_univ_eq_sum_range (fun j : ℕ => j) k).symm ▸ sum_range_id_mul_two k
-      rw [← hk, sum_mul, sum_mul]
-      exact sum_congr rfl fun _ _ => by ring
+      sum_ring [← hk]
 
 end Cslib.Quantum.Measurement

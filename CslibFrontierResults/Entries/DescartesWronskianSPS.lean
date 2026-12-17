@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Data.Polynomial.DescartesWronskianSPS
@@ -17,8 +18,8 @@ register_result "kpt-wronskian-real-root-bound" where
   topic := "algebraic complexity"
   sources := [
     { paper := KoiranPortierTavenas2015,
-      theorem := "Theorem 8 (eq. (2))",
-      locator := "arXiv:1205.1015v3, Section 2, pp. 5-6" }
+      theorem := "Section 2, Theorem 8, eq. (2) (specialized to real polynomials on (0, ∞))",
+      locator := "arXiv:1205.1015v3, Section 2, pp. 5–6" }
   ]
   theorems := [
     Polynomial.SPS.posRootsCard_linearComb_le_of_wronskian,
@@ -28,31 +29,18 @@ register_result "kpt-wronskian-real-root-bound" where
     Polynomial.SPS.polyWronskian_ne_zero,
     Polynomial.SPS.prefixWronskian_ne_zero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against KoiranPortierTavenas2015 primary PDF arXiv:1205.1015v3 \
+    (https://arxiv.org/pdf/1205.1015v3, SHA-256 f5b411f4, §2 Theorem 8 eq. (2) pp. 5–6) and Lean \
+    declarations posRootsCard_linearComb_le_of_wronskian, \
+    posRootsCard_linearComb_le_of_linearIndependent, polyWronskian_ne_zero, and \
+    prefixWronskian_ne_zero. Confirmed faithful polynomial specialization on (0, ∞). JSC 2015 \
+    journal pagination was not inspected directly."
   scope := "For real polynomials f : Fin k → ℝ[X] with nonvanishing prefix Wronskians (or \
     ℝ-linear independence) and any nonzero coefficient vector c : Fin k → ℝ, the number of \
     distinct positive real roots of ∑ i, c i • f i is at most \
     (k - 1) + k * ∑ j, posRootsCard (prefixWronskian f j), matching Theorem 8 eq. (2) of \
     Koiran–Portier–Tavenas (arXiv:1205.1015v3, pp. 5-6) specialized to real polynomials on \
-    (0, ∞). The sharper Theorem 9 bound and analytic-function generality are not formalized here."
-
-register_result "kpt-bounded-distinct-sparse-factors" where
-  title := "Coarser distinct-root step toward bounded distinct sparse factor bounds"
-  topic := "algebraic complexity"
-  sources := [
-    { paper := KoiranPortierTavenas2015,
-      theorem := "Theorem 8 route (coarser distinct-root analogue of Theorem 12)",
-      locator := "arXiv:1205.1015v3, Section 3.2, p. 8" }
-  ]
-  theorems := [
-    Polynomial.SPS.posRootsCard_le_of_boundedDistinctSparseFactors,
-    Polynomial.SPS.realRoots_le_of_boundedDistinctSparseFactors
-  ]
-  review := .recorded
-  scope := "For any nonzero real polynomial ∑ i : Fin k, c i • ∏ j : Fin m, g j ^ e i j where \
-    each distinct base factor g j has at most t nonzero terms (with Koiran 2011 motivation), \
-    bounds distinct positive roots by boundedFactorPosBound k m t and all distinct real roots \
-    (roots.toFinset.card, rather than roots counted with multiplicity) by \
-    boundedFactorRealBound k m t (polynomial in t for fixed k, m, independent of the exponents \
-    e i j). Proved via the Theorem 8 Wronskian bound rather than Theorem 9, so the explicit \
-    exponent in t is coarser than Theorem 12."
+    (0, ∞). The sharper Theorem 9 and Theorem 12 bounds (including root multiplicity) and \
+    analytic-function generality are not formalized here (tracked in #13394)."

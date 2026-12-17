@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.Polynomial.Eval.Degree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -74,19 +75,12 @@ theorem eq_of_moments_eq_of_sign [Fintype α] {d : ℕ}
   apply eq_of_sum_signVal_mul_eq hp
   have heval : ∑ i, bitVal ℝ (x i) * p.eval (t i) =
       ∑ i, bitVal ℝ (y i) * p.eval (t i) := by
-    simp_rw [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hdeg), mul_sum]
-    simp_rw [sum_comm (s := univ) (t := range (d + 1))]
-    refine sum_congr rfl fun j hj => ?_
-    have h := hmom j (Nat.le_of_lt_succ (mem_range.mp hj))
-    calc
-      ∑ i, bitVal ℝ (x i) * (p.coeff j * t i ^ j) =
-          p.coeff j * ∑ i, bitVal ℝ (x i) * t i ^ j := by
-        rw [mul_sum]
-        exact sum_congr rfl fun i _ => mul_left_comm _ _ _
-      _ = p.coeff j * ∑ i, bitVal ℝ (y i) * t i ^ j := by rw [h]
-      _ = ∑ i, bitVal ℝ (y i) * (p.coeff j * t i ^ j) := by
-        rw [mul_sum]
-        exact sum_congr rfl fun i _ => (mul_left_comm _ _ _).symm
+    calc ∑ i, bitVal ℝ (x i) * p.eval (t i)
+        = ∑ j ∈ range (d + 1), p.coeff j * ∑ i, bitVal ℝ (x i) * t i ^ j := by
+          sum_ring [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hdeg)]
+      _ = ∑ j ∈ range (d + 1), p.coeff j * ∑ i, bitVal ℝ (y i) * t i ^ j :=
+          sum_congr rfl fun j hj => by rw [hmom j (Nat.le_of_lt_succ (mem_range.mp hj))]
+      _ = _ := by sum_ring [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hdeg)]
   simp_rw [signVal_eq_one_sub_two_mul_bitVal, sub_mul, one_mul, sum_sub_distrib,
     mul_assoc, ← mul_sum]
   rw [heval]

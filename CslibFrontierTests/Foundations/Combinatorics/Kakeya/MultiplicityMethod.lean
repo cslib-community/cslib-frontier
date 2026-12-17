@@ -9,10 +9,13 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.Combinatorics.FiniteField.MultiplicityKakeyaMerger
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.LinearAlgebra.LinearIndependent.Basic
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -90,8 +93,8 @@ example :
         MvPolynomial.monomial (Finsupp.single 0 1 + Finsupp.single 1 1) 1 by
       rw [MvPolynomial.X, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, mul_one],
       mvHasseDeriv_monomial, Finsupp.support_single (hb := by decide), Finset.prod_singleton,
-      Finsupp.add_apply, Finsupp.single_eq_same, Finsupp.single_apply,
-      ite_eq_right (by decide : (1 : Fin 2) ≠ 0), add_zero, Nat.choose_self,
+      add_apply, Finsupp.single_eq_same, Finsupp.single_apply,
+      ite_eq_right (by decide : (0 : Fin 2) ≠ 1), add_zero, Nat.choose_self,
       Nat.cast_one, mul_one, add_tsub_cancel_left]
     rfl
 
@@ -135,17 +138,17 @@ private theorem threeLinePoly_totalDegree : threeLinePoly.totalDegree = 3 := by
         decide)
   · have hmem : Finsupp.single (0 : Fin 2) 2 + Finsupp.single 1 1 ∈ threeLinePoly.support := by
       rw [MvPolynomial.mem_support_iff, threeLinePoly_eq_sub, AddMonoidAlgebra.coeff_sub,
-        Finsupp.sub_apply, MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial,
+        sub_apply, MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial,
         ite_eq_left rfl]
       have hne : Finsupp.single (0 : Fin 2) 1 + Finsupp.single 1 2 ≠
           Finsupp.single (0 : Fin 2) 2 + Finsupp.single 1 1 := by
         intro h
         have h0 := congrArg (fun f : Fin 2 →₀ ℕ => f 0) h
-        rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_same, Finsupp.single_eq_same,
+        rw [add_apply, add_apply, Finsupp.single_eq_same, Finsupp.single_eq_same,
           Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1),
           Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)] at h0
         omega
-      rw [ite_eq_right hne, sub_zero]
+      rw [ite_eq_right hne.symm, sub_zero]
       decide
     have hle := MvPolynomial.le_totalDegree hmem
     rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
@@ -163,7 +166,7 @@ private theorem threeLinePoly_vanishingMult_origin :
     simp only [MvPolynomial.shift, map_zero, add_zero]
     have h := MvPolynomial.aeval_X_eq_map (R := ZMod 3) (A := ZMod 3) threeLinePoly
     simpa only [Algebra.algebraMap_self, MvPolynomial.map_id] using h
-  rw [hsh, threeLinePoly_eq_sub, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+  rw [hsh, threeLinePoly_eq_sub, AddMonoidAlgebra.coeff_sub, sub_apply,
     MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial]
   have hne1 : Finsupp.single (0 : Fin 2) 2 + Finsupp.single 1 1 ≠ α := by
     intro h
@@ -175,7 +178,7 @@ private theorem threeLinePoly_vanishingMult_origin :
     rw [← h, Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
       Finsupp.sum_single_index rfl, Finsupp.sum_single_index rfl] at hα
     omega
-  rw [ite_eq_right hne1, ite_eq_right hne2, sub_self]
+  rw [ite_eq_right hne1.symm, ite_eq_right hne2.symm, sub_self]
 
 /-- Exact tightness of `sum_vanishingMult_piFinset_le`:
 `∑ a ∈ (ZMod 3)^2, vanishingMult threeLinePoly a = 9 = 3 * 3 ^ (2 - 1)`. -/
@@ -195,7 +198,7 @@ example :
     have hα0 : α = 0 := by
       ext i
       by_contra hne
-      have hi_pos : 0 < α i := Nat.pos_of_ne_zero (by simpa only [Finsupp.zero_apply] using hne)
+      have hi_pos : 0 < α i := Nat.pos_of_ne_zero (by simpa only [zero_apply] using hne)
       have hle := Finset.single_le_sum (f := fun j => α j) (fun _ _ => Nat.zero_le _)
         (Finsupp.mem_support_iff.mpr (by omega))
       change α i ≤ α.sum (fun _ k => k) at hle
@@ -417,5 +420,58 @@ example :
     rw [hfilter, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
   rw [hcard, ZMod.card]
   norm_num
+
+/-! ### 6. Curve-merger boundary threshold witness (#12425) -/
+
+/-- For every `n ≥ 1`, every parameter choice satisfying the `isSource_curveMerger` hypotheses,
+and every `k ≤ (n - 1) * log₂ |F|`, `curveMergerError P k ≥ 1`, witnessing that the bound is
+vacuous outside the high-min-entropy / somewhere-random regime `k > (n - 1) * log₂ |F|`. -/
+example {F : Type*} [Field F] [Fintype F] {n Λ : ℕ} (hn : 1 ≤ n)
+    (P : Cslib.Combinatorics.FiniteField.CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder)
+    (hrm : P.dropOrder ≤ P.mult) {K_out : ℕ} (hK_pos : 1 ≤ K_out)
+    (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
+    {k : ℝ} (hk : k ≤ ((n - 1 : ℕ) : ℝ) * Real.logb 2 (Fintype.card F)) :
+    (1 : ℝ) ≤ (Cslib.Combinatorics.FiniteField.curveMergerError P k : ℝ) := by
+  have hchoose_lt : Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n :=
+    lt_of_le_of_lt (Nat.le_mul_of_pos_left _ hK_pos) hK
+  have hmult_le_deg : P.mult ≤ P.polyDeg := by
+    by_contra hlt
+    have hle : P.polyDeg + n ≤ P.mult + n - 1 := by omega
+    exact not_lt_of_ge (Nat.choose_le_choose n hle) hchoose_lt
+  have hdrop_le_deg : (P.dropOrder : ℝ) ≤ (P.polyDeg : ℝ) := by
+    exact_mod_cast hrm.trans hmult_le_deg
+  have hcard_pos : (0 : ℝ) < (Fintype.card F : ℝ) := by exact_mod_cast Fintype.card_pos (α := F)
+  have hdrop_pos : (0 : ℝ) < (P.dropOrder : ℝ) := by exact_mod_cast hr
+  have hpow_card : (Fintype.card F : ℝ) ^ n = (Fintype.card F : ℝ) ^ (n - 1) * Fintype.card F := by
+    rw [← pow_succ, Nat.sub_add_cancel hn]
+  have hratio_ge : (Fintype.card F : ℝ) ^ (n - 1) ≤
+      ((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) / ((P.dropOrder * Fintype.card F : ℕ) : ℝ) := by
+    push_cast
+    rw [hpow_card, ← mul_assoc, mul_div_mul_right _ _ hcard_pos.ne', le_div_iff₀ hdrop_pos]
+    have hpow_nonneg : (0 : ℝ) ≤ (Fintype.card F : ℝ) ^ (n - 1) := by positivity
+    nlinarith
+  have hpow_le : (2 : ℝ) ^ k ≤ (Fintype.card F : ℝ) ^ (n - 1) := by
+    have hlog_pow : ((n - 1 : ℕ) : ℝ) * Real.logb 2 (Fintype.card F) =
+        Real.logb 2 ((Fintype.card F : ℝ) ^ (n - 1)) := by
+      rw [Real.logb_pow]
+    calc (2 : ℝ) ^ k
+        ≤ (2 : ℝ) ^ (Real.logb 2 ((Fintype.card F : ℝ) ^ (n - 1))) :=
+          Real.rpow_le_rpow_of_exponent_le (by norm_num) (hlog_pow ▸ hk)
+      _ = (Fintype.card F : ℝ) ^ (n - 1) :=
+          Real.rpow_logb two_pos (by norm_num) (by positivity)
+  have htwo_pos : (0 : ℝ) < (2 : ℝ) ^ k := by positivity
+  have hfirst_ge : (1 : ℝ) ≤
+      ((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) / ((P.dropOrder * Fintype.card F : ℕ) : ℝ) *
+        (2 : ℝ) ^ (-k) := by
+    rw [Real.rpow_neg zero_le_two, ← div_eq_mul_inv, one_le_div htwo_pos]
+    exact hpow_le.trans hratio_ge
+  have hsecond_nonneg : (0 : ℝ) ≤ ((P.polyDeg * (Λ - 1) : ℕ) : ℝ) /
+      (((P.mult - P.dropOrder + 1) * Fintype.card F : ℕ) : ℝ) := by positivity
+  change (1 : ℝ) ≤
+    ((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) / ((P.dropOrder * Fintype.card F : ℕ) : ℝ) *
+      (2 : ℝ) ^ (-k) +
+    ((P.polyDeg * (Λ - 1) : ℕ) : ℝ) /
+      (((P.mult - P.dropOrder + 1) * Fintype.card F : ℕ) : ℝ)
+  linarith
 
 end CslibFrontierTests.KakeyaMultiplicityMethod

@@ -146,7 +146,11 @@ private theorem zCosErrScale_div {xn : ℤ} {xd : ℕ} (hxd : xd ≠ 0) :
   push_cast
   field_simp [hd]
 
-private def checkCosBounds (θn : ℤ) (θd : ℕ) (rn : ℤ) (rd : ℕ) : Bool :=
+private def checkCosBounds (θ ρ_lo : ℚ) : Bool :=
+  let θn := θ.num
+  let θd := θ.den
+  let rn := ρ_lo.num
+  let rd := ρ_lo.den
   decide (0 ≤ zCosPolyScale θn (2 * θd) - zCosErrScale θn) &&
     if 10 * θn ≤ 7 * (θd : ℤ) then
       decide ((zCosPolyScale θn θd + zCosErrScale θn) * (rd : ℤ) ≤
@@ -156,10 +160,15 @@ private def checkCosBounds (θn : ℤ) (θd : ℕ) (rn : ℤ) (rd : ℕ) : Bool 
       decide ((2 * (zCosPolyScale θn (2 * θd) + zCosErrScale θn) ^ 2 - S ^ 2) * (rd : ℤ) ≤
         rn * S ^ 2)
 
-private theorem cosBounds_of_check {θn rn : ℤ} {θd rd : ℕ} (hθd : 0 < θd) (hrd : 0 < rd)
-    (hc : checkCosBounds θn θd rn rd = true) :
-    0 ≤ qCosPoly (((θn : ℚ) / (θd : ℚ)) / 2) - qCosErr (((θn : ℚ) / (θd : ℚ)) / 2) ∧
-      qCosUpper ((θn : ℚ) / (θd : ℚ)) ≤ (rn : ℚ) / (rd : ℚ) := by
+private theorem cosBounds_of_check {θ ρ_lo : ℚ} (hc : checkCosBounds θ ρ_lo = true) :
+    0 ≤ qCosPoly (θ / 2) - qCosErr (θ / 2) ∧ qCosUpper θ ≤ ρ_lo := by
+  rw [← Rat.num_div_den θ, ← Rat.num_div_den ρ_lo]
+  set θn := θ.num
+  set θd := θ.den
+  set rn := ρ_lo.num
+  set rd := ρ_lo.den
+  have hθd : 0 < θd := θ.den_pos
+  have hrd : 0 < rd := ρ_lo.den_pos
   unfold checkCosBounds at hc
   rcases Bool.and_eq_true_iff.mp hc with ⟨hc1, hc2⟩
   have h1 : 0 ≤ zCosPolyScale θn (2 * θd) - zCosErrScale θn := of_decide_eq_true hc1
@@ -206,15 +215,6 @@ private theorem cosBounds_of_check {θn rn : ℤ} {θd rd : ℕ} (hθd : 0 < θd
     dsimp only [S]
     push_cast at hle ⊢
     exact_mod_cast hle
-
-private theorem cosBounds_of_check_le (θn : ℤ) (θd : ℕ) (rn : ℤ) (rd : ℕ) {θ ρ_lo : ℚ}
-    (hθ : θ = (θn : ℚ) / (θd : ℚ) := by norm_num) (hθd : 0 < θd := by decide)
-    (hrd : 0 < rd := by decide) (hc : checkCosBounds θn θd rn rd = true := by decide)
-    (hρ : (rn : ℚ) / (rd : ℚ) ≤ ρ_lo := by norm_num) :
-    0 ≤ qCosPoly (θ / 2) - qCosErr (θ / 2) ∧ qCosUpper θ ≤ ρ_lo := by
-  subst hθ
-  obtain ⟨h1, h2⟩ := cosBounds_of_check hθd hrd hc
-  exact ⟨h1, h2.trans hρ⟩
 
 private def zToQ (s : ℚ) (p : List ℤ) : List ℚ :=
   p.map fun c : ℤ => (c : ℚ) * s
@@ -265,35 +265,25 @@ private theorem zToQ_zPolyPow (s : ℚ) (p : List ℤ) (n : ℕ) :
   | zero => simp [zToQ, zPolyPow, qPolyPow]
   | succ n ih => rw [pow_succ', zPolyPow, qPolyPow, ← ih, zToQ_zPolyMul]
 
-private def oddProd : ℕ → ℕ
-  | 0 => 1
-  | n + 1 => oddProd n * (2 * n + 1)
+private def oddLcm : ℕ → ℕ → ℕ
+  | _, 0 => 1
+  | d, n + 1 => Nat.lcm (d + 1) (oddLcm (d + 2) n)
 
-private theorem oddProd_pos (n : ℕ) : 0 < oddProd n := by
-  induction n with
-  | zero => decide
-  | succ n ih => exact Nat.mul_pos ih (by omega)
+private theorem oddLcm_pos (d n : ℕ) : 0 < oddLcm d n := by
+  induction n generalizing d with
+  | zero => exact Nat.one_pos
+  | succ n ih => exact Nat.lcm_pos (Nat.succ_pos d) (ih (d + 2))
 
-private def oddSkip (j : ℕ) : ℕ → ℕ
-  | 0 => 1
-  | n + 1 => if n = j then oddSkip j n else oddSkip j n * (2 * n + 1)
-
-private theorem oddSkip_eq_oddProd {j n : ℕ} (h : n ≤ j) : oddSkip j n = oddProd n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    simp only [oddSkip, oddProd, show n ≠ j by omega, ↓reduceIte, ih (by omega)]
-
-private theorem mul_oddSkip_eq_oddProd {j n : ℕ} (h : j < n) :
-    (2 * j + 1) * oddSkip j n = oddProd n := by
-  induction n with
+private theorem dvd_oddLcm {d n j : ℕ} (hj : j < n) : d + 2 * j + 1 ∣ oddLcm d n := by
+  induction n generalizing d j with
   | zero => omega
   | succ n ih =>
-    simp only [oddSkip, oddProd]
-    by_cases hnj : n = j
-    · subst hnj
-      rw [ite_eq_left rfl, oddSkip_eq_oddProd le_rfl, mul_comm]
-    · rw [ite_eq_right hnj, ← mul_assoc, ih (by omega)]
+    cases j with
+    | zero => exact Nat.dvd_lcm_left _ _
+    | succ j =>
+      have h := ih (d := d + 2) (j := j) (by omega)
+      rw [show d + 2 + 2 * j + 1 = d + 2 * (j + 1) + 1 by omega] at h
+      exact h.trans (Nat.dvd_lcm_right _ _)
 
 private def zExpOddPoly (m : ℕ) (an : ℤ) (ad : ℕ) : List ℤ :=
   let M := 2 * m + 1
@@ -329,13 +319,14 @@ private theorem zToQ_zExpOddPoly (m : ℕ) (an : ℤ) {ad : ℕ} (had : ad ≠ 0
 private def zInnerPoly (m : ℕ) (gn : ℤ) (gd : ℕ) : List ℤ :=
   let M := 2 * m + 1
   let ad := 2 * gd ^ 2
+  let L := oddLcm 0 (M + 1)
   (List.range (M + 1)).map fun j =>
     gn * (-gn ^ 2) ^ j *
-      ((ad ^ (M - j) * (j + 1).ascFactorial (M - j) * oddSkip j (M + 1) : ℕ) : ℤ)
+      ((ad ^ (M - j) * (j + 1).ascFactorial (M - j) * (L / (2 * j + 1)) : ℕ) : ℤ)
 
 private theorem zToQ_zInnerPoly (m : ℕ) (gn : ℤ) {gd : ℕ} (hgd : gd ≠ 0) :
     zToQ (1 / ((gd * (2 * gd ^ 2) ^ (2 * m + 1) * (2 * m + 1).factorial *
-        oddProd (2 * m + 2) : ℕ) : ℚ)) (zInnerPoly m gn gd) =
+        oddLcm 0 (2 * m + 2) : ℕ) : ℚ)) (zInnerPoly m gn gd) =
       qInnerPoly m ((gn : ℚ) / (gd : ℚ)) := by
   unfold zToQ zInnerPoly qInnerPoly
   dsimp only
@@ -343,6 +334,7 @@ private theorem zToQ_zInnerPoly (m : ℕ) (gn : ℤ) {gd : ℕ} (hgd : gd ≠ 0)
   set M := 2 * m + 1
   set ad := 2 * gd ^ 2
   rw [show 2 * m + 2 = M + 1 by omega]
+  set L := oddLcm 0 (M + 1)
   refine List.map_congr_left fun j hj => ?_
   simp only [Function.comp_apply]
   have hj_lt : j < M + 1 := List.mem_range.mp hj
@@ -350,8 +342,10 @@ private theorem zToQ_zInnerPoly (m : ℕ) (gn : ℤ) {gd : ℕ} (hgd : gd ≠ 0)
   have hfact :
       (M.factorial : ℚ) = (j.factorial : ℚ) * ((j + 1).ascFactorial (M - j) : ℚ) := by
     exact_mod_cast (Nat.add_sub_of_le hjM ▸ (j.factorial_mul_ascFactorial (M - j)).symm)
-  have hodd : (oddProd (M + 1) : ℚ) = ((2 * j + 1 : ℕ) : ℚ) * (oddSkip j (M + 1) : ℚ) := by
-    exact_mod_cast (mul_oddSkip_eq_oddProd hj_lt).symm
+  have hdvd : 2 * j + 1 ∣ L := by simpa only [Nat.zero_add] using dvd_oddLcm (d := 0) hj_lt
+  set q := L / (2 * j + 1)
+  have hodd : (L : ℚ) = ((2 * j + 1 : ℕ) : ℚ) * (q : ℚ) := by
+    exact_mod_cast (Nat.mul_div_cancel' hdvd).symm
   have hpow : (ad : ℚ) ^ M = (ad : ℚ) ^ j * (ad : ℚ) ^ (M - j) := by
     rw [← pow_add, Nat.add_sub_of_le hjM]
   have hgdQ : (gd : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hgd
@@ -362,14 +356,15 @@ private theorem zToQ_zInnerPoly (m : ℕ) (gn : ℤ) {gd : ℕ} (hgd : gd ≠ 0)
   have hrf : ((j + 1).ascFactorial (M - j) : ℚ) ≠ 0 :=
     Nat.cast_ne_zero.mpr (j.ascFactorial_pos (M - j)).ne'
   have h2j1 : (2 * (j : ℚ) + 1) ≠ 0 := by positivity
-  have hos : (oddSkip j (M + 1) : ℚ) ≠ 0 := by
+  have hos : (q : ℚ) ≠ 0 := by
     intro h0
-    have hposQ : (0 : ℚ) < oddProd (M + 1) := Nat.cast_pos.mpr (oddProd_pos (M + 1))
+    have hposQ : (0 : ℚ) < L := Nat.cast_pos.mpr (oddLcm_pos 0 (M + 1))
     rw [hodd, h0, mul_zero] at hposQ
     exact lt_irrefl 0 hposQ
   have hrew : -(((gn : ℚ) / (gd : ℚ)) ^ 2 / 2) = (-(gn : ℚ) ^ 2) / (ad : ℚ) := by
     dsimp only [ad]; push_cast; field_simp [hgdQ]
   rw [hrew, div_pow]
+  change _ = _
   push_cast
   rw [hfact, hodd, hpow]
   push_cast
@@ -397,159 +392,83 @@ private theorem zEvalHom_spec (s : ℚ) (p : List ℤ) (un : ℤ) {ud : ℕ} (hu
     push_cast
     field_simp [hudQ, hrQ]
 
-private theorem qEval_qExpOddPoly_nonneg {m : ℕ} (an : ℤ) (ad : ℕ) (bn : ℤ) (bd : ℕ) {a B : ℚ}
-    (ha : a = (an : ℚ) / (ad : ℚ) := by norm_num)
-    (hB : B = (bn : ℚ) / (bd : ℚ) := by norm_num)
-    (had : 0 < ad := by decide) (hbd : 0 < bd := by decide)
-    (hc : decide (0 ≤ (zEvalHom (zExpOddPoly m an ad) (bn ^ 2) (bd ^ 2)).1) = true := by decide) :
+private def checkExpOddNonneg (m : ℕ) (a B : ℚ) : Bool :=
+  decide (0 ≤ (zEvalHom (zExpOddPoly m a.num a.den) (B.num ^ 2) (B.den ^ 2)).1)
+
+private theorem qEval_qExpOddPoly_nonneg {m : ℕ} {a B : ℚ}
+    (hc : checkExpOddNonneg m a B = true) :
     0 ≤ qEval (qExpOddPoly m a) (B ^ 2) := by
-  subst ha hB
-  set D : ℕ := ad ^ (2 * m + 1) * (2 * m + 1).factorial
-  have hD : 0 < D := Nat.mul_pos (pow_pos had _) (2 * m + 1).factorial_pos
-  have hbd2 : bd ^ 2 ≠ 0 := pow_ne_zero 2 hbd.ne'
-  obtain ⟨he0, hev⟩ := zEvalHom_spec (1 / (D : ℚ)) (zExpOddPoly m an ad) (bn ^ 2) hbd2
-  have hB2 : (((bn : ℚ) / (bd : ℚ)) ^ 2) = ((bn ^ 2 : ℤ) : ℚ) / ((bd ^ 2 : ℕ) : ℚ) := by
-    push_cast; rw [div_pow]
-  rw [← zToQ_zExpOddPoly m an had.ne', hB2, hev]
-  have h1 : (0 : ℚ) ≤ (zEvalHom (zExpOddPoly m an ad) (bn ^ 2) (bd ^ 2)).1 := by
+  rw [← Rat.num_div_den a, ← Rat.num_div_den B]
+  set D : ℕ := a.den ^ (2 * m + 1) * (2 * m + 1).factorial
+  have hD : 0 < D := Nat.mul_pos (pow_pos a.den_pos _) (2 * m + 1).factorial_pos
+  have hbd2 : B.den ^ 2 ≠ 0 := pow_ne_zero 2 B.den_pos.ne'
+  obtain ⟨he0, hev⟩ := zEvalHom_spec (1 / (D : ℚ)) (zExpOddPoly m a.num a.den) (B.num ^ 2) hbd2
+  have hB2 : (((B.num : ℚ) / (B.den : ℚ)) ^ 2) =
+      ((B.num ^ 2 : ℤ) : ℚ) / ((B.den ^ 2 : ℕ) : ℚ) := by
+    simp only [div_pow, Int.cast_pow, Nat.cast_pow]
+  rw [← zToQ_zExpOddPoly m a.num a.den_pos.ne', hB2, hev]
+  have h1 : (0 : ℚ) ≤ (zEvalHom (zExpOddPoly m a.num a.den) (B.num ^ 2) (B.den ^ 2)).1 := by
     exact_mod_cast of_decide_eq_true hc
-  have h2 : 0 < ((zEvalHom (zExpOddPoly m an ad) (bn ^ 2) (bd ^ 2)).2 : ℚ) :=
+  have h2 : 0 < ((zEvalHom (zExpOddPoly m a.num a.den) (B.num ^ 2) (B.den ^ 2)).2 : ℚ) :=
     Nat.cast_pos.mpr (Nat.pos_of_ne_zero he0)
   positivity
 
-private def fracAdd (a b : ℤ × ℕ) : ℤ × ℕ :=
-  (a.1 * (b.2 : ℤ) + b.1 * (a.2 : ℤ), a.2 * b.2)
-
-private def fracVal (x : ℤ × ℕ) : ℚ :=
-  (x.1 : ℚ) / (x.2 : ℚ)
-
-private theorem fracAdd_spec {a b : ℤ × ℕ} (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) :
-    (fracAdd a b).2 ≠ 0 ∧ fracVal (fracAdd a b) = fracVal a + fracVal b := by
-  refine ⟨Nat.mul_ne_zero ha hb, ?_⟩
-  simp only [fracVal, fracAdd]
-  have haQ : (a.2 : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr ha
-  have hbQ : (b.2 : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hb
-  push_cast
-  field_simp [haQ, hbQ]
-
-private def pairStep : List (ℤ × ℕ) → List (ℤ × ℕ)
-  | [] => []
-  | [x] => [x]
-  | x :: y :: xs => fracAdd x y :: pairStep xs
-
-private theorem pairStep_spec :
-    ∀ {xs : List (ℤ × ℕ)}, (∀ x ∈ xs, x.2 ≠ 0) →
-      (∀ y ∈ pairStep xs, y.2 ≠ 0) ∧ ((pairStep xs).map fracVal).sum = (xs.map fracVal).sum
-  | [] => fun _ => And.intro (fun _ h => nomatch h) rfl
-  | [_] => fun h => And.intro h rfl
-  | x :: y :: xs => fun h => by
-    have hx := h x List.mem_cons_self
-    have hy := h y (List.mem_cons_of_mem _ List.mem_cons_self)
-    obtain ⟨hxy0, hxyv⟩ := fracAdd_spec hx hy
-    obtain ⟨hrest0, hrestv⟩ := pairStep_spec (fun z hz =>
-      h z (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hz)))
-    refine ⟨fun z hz => ?_, ?_⟩
-    · rcases List.mem_cons.mp hz with rfl | hz'
-      · exact hxy0
-      · exact hrest0 z hz'
-    · simp only [pairStep, List.map_cons, List.sum_cons, hxyv, hrestv, add_assoc]
-
-private theorem foldl_fracAdd_spec (xs : List (ℤ × ℕ)) :
-    ∀ {acc : ℤ × ℕ}, acc.2 ≠ 0 → (∀ x ∈ xs, x.2 ≠ 0) →
-      (xs.foldl fracAdd acc).2 ≠ 0 ∧
-        fracVal (xs.foldl fracAdd acc) = fracVal acc + (xs.map fracVal).sum := by
-  induction xs with
-  | nil => intro acc hacc _; simp [hacc]
-  | cons x xs ih =>
-    intro acc hacc hxs
-    obtain ⟨hax0, haxv⟩ := fracAdd_spec hacc (hxs x List.mem_cons_self)
-    obtain ⟨h0, hv⟩ := ih hax0 (fun y hy => hxs y (List.mem_cons_of_mem _ hy))
-    exact ⟨h0, by simp only [List.foldl_cons, List.map_cons, List.sum_cons, hv, haxv, add_assoc]⟩
-
-private def treeFold : ℕ → List (ℤ × ℕ) → ℤ × ℕ
-  | _, [] => (0, 1)
-  | _, [x] => x
-  | 0, x :: xs => xs.foldl fracAdd x
-  | fuel + 1, xs => treeFold fuel (pairStep xs)
-
-private theorem treeFold_spec (fuel : ℕ) :
-    ∀ {xs : List (ℤ × ℕ)}, (∀ x ∈ xs, x.2 ≠ 0) →
-      (treeFold fuel xs).2 ≠ 0 ∧ fracVal (treeFold fuel xs) = (xs.map fracVal).sum := by
-  induction fuel with
-  | zero =>
-    intro xs hxs
-    cases xs with
-    | nil => simp [treeFold, fracVal]
-    | cons x xs =>
-      cases xs with
-      | nil => simp [treeFold, hxs x List.mem_cons_self]
-      | cons y ys =>
-        simpa only [treeFold, List.map_cons, List.sum_cons] using
-          foldl_fracAdd_spec (y :: ys) (hxs x List.mem_cons_self)
-            (fun z hz => hxs z (List.mem_cons_of_mem _ hz))
-  | succ fuel ih =>
-    intro xs hxs
-    cases xs with
-    | nil => simp [treeFold, fracVal]
-    | cons x xs =>
-      cases xs with
-      | nil => simp [treeFold, hxs x List.mem_cons_self]
-      | cons y ys =>
-        obtain ⟨hp0, hpv⟩ := pairStep_spec hxs
-        obtain ⟨h0, hv⟩ := ih hp0
-        exact ⟨h0, hv.trans hpv⟩
-
-private def zIntOddTerms (bn : ℤ) (bd : ℕ) : List ℤ → ℕ → List (ℤ × ℕ)
+private def zIntCoeffs (L : ℕ) : List ℤ → ℕ → List ℤ
   | [], _ => []
-  | c :: cs, d =>
-    (c * bn ^ (d + 1) * ((bd ^ (2 * cs.length + 1) : ℕ) : ℤ), d + 1) ::
-      zIntOddTerms bn bd cs (d + 2)
+  | c :: cs, d => (c * ((L / (d + 1) : ℕ) : ℤ)) :: zIntCoeffs L cs (d + 2)
 
-private theorem zIntOddTerms_spec (s : ℚ) (bn : ℤ) {bd : ℕ} (hbd : bd ≠ 0) (p : List ℤ) :
-    ∀ (d : ℕ), (∀ x ∈ zIntOddTerms bn bd p d, x.2 ≠ 0) ∧
-      qIntOdd (zToQ s p) d ((bn : ℚ) / (bd : ℚ)) =
-        s * (((zIntOddTerms bn bd p d).map fracVal).sum / (bd : ℚ) ^ (d + 2 * p.length)) := by
+private theorem qIntOdd_eq_qEval (s : ℚ) (L : ℕ) (hL : L ≠ 0) (B : ℚ) (p : List ℤ) :
+    ∀ d, oddLcm d p.length ∣ L →
+      qIntOdd (zToQ s p) d B =
+        B ^ (d + 1) * qEval (zToQ (s / (L : ℚ)) (zIntCoeffs L p d)) (B ^ 2) := by
   induction p with
-  | nil => intro d; simp [zIntOddTerms, zToQ, qIntOdd]
+  | nil => intro d _; simp [zToQ, qIntOdd, zIntCoeffs, qEval]
   | cons c cs ih =>
-    intro d
-    obtain ⟨h0, hv⟩ := ih (d + 2)
-    refine ⟨fun x hx => ?_, ?_⟩
-    · rcases List.mem_cons.mp hx with rfl | hx'
-      · exact Nat.succ_ne_zero d
-      · exact h0 x hx'
-    · rw [zToQ, List.map_cons, ← zToQ, qIntOdd, hv]
-      simp only [zIntOddTerms, List.map_cons, List.sum_cons, fracVal, List.length_cons]
-      have hexp : d + 2 + 2 * cs.length = d + 2 * (cs.length + 1) := by omega
-      rw [hexp]
-      have hpow : (bd : ℚ) ^ (d + 2 * (cs.length + 1)) =
-          (bd : ℚ) ^ (d + 1) * (bd : ℚ) ^ (2 * cs.length + 1) := by
-        rw [← pow_add]
-        congr 1
-        omega
-      have hbdQ : (bd : ℚ) ^ (d + 1) ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.mpr hbd)
-      have hbdM : (bd : ℚ) ^ (2 * cs.length + 1) ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.mpr hbd)
-      have hd1 : ((d : ℚ) + 1) ≠ 0 := by positivity
-      rw [div_pow]
-      push_cast
-      rw [hpow]
-      field_simp [hbdQ, hbdM, hd1]
+    intro d hdvd
+    simp only [List.length_cons, oddLcm] at hdvd
+    have hd1 : (d + 1) ∣ L := (Nat.dvd_lcm_left _ _).trans hdvd
+    rw [zToQ, List.map_cons, ← zToQ, qIntOdd, ih (d + 2) ((Nat.dvd_lcm_right _ _).trans hdvd)]
+    simp only [zIntCoeffs, zToQ, List.map_cons, qEval]
+    have hL_eq : ((L / (d + 1) : ℕ) : ℚ) * ((d + 1 : ℕ) : ℚ) = (L : ℚ) := by
+      exact_mod_cast Nat.div_mul_cancel hd1
+    have hLQ : (L : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hL
+    have hdQ : ((d : ℚ) + 1) ≠ 0 := by positivity
+    have hdiv : ((L / (d + 1) : ℕ) : ℚ) / (L : ℚ) = 1 / ((d : ℚ) + 1) := by
+      rw [div_eq_div_iff hLQ hdQ]
+      push_cast at hL_eq ⊢; linarith
+    have hpow : B ^ (d + 1) * B ^ 2 = B ^ (d + 2 + 1) := by rw [← pow_add]
+    rw [mul_add]
+    congr 1
+    · calc (c : ℚ) * s * B ^ (d + 1) / ((d : ℚ) + 1)
+          = (c : ℚ) * s * B ^ (d + 1) * (1 / ((d : ℚ) + 1)) := by ring
+        _ = (c : ℚ) * s * B ^ (d + 1) * (((L / (d + 1) : ℕ) : ℚ) / (L : ℚ)) := by rw [hdiv]
+        _ = B ^ (d + 1) * (((c * ((L / (d + 1) : ℕ) : ℤ) : ℤ) : ℚ) * (s / (L : ℚ))) := by
+            rw [Int.cast_mul, Int.cast_natCast]; ring
+    · rw [← mul_assoc, hpow]
 
-private def checkMomentLower (lo_n : ℤ) (lo_d : ℕ)
-    (d m_in m_out S_out : ℕ) (gn : ℤ) (gd : ℕ) (bn : ℤ) (bd : ℕ) (sn : ℤ) (sd : ℕ) : Bool :=
+private def checkMomentLower (lo : ℚ) (d m_in m_out S_out : ℕ) (γ_lo B : ℚ) : Bool :=
+  let lo_n := lo.num
+  let lo_d := lo.den
+  let gn := γ_lo.num
+  let gd := γ_lo.den
+  let bn := B.num
+  let bd := B.den
+  let sn : ℤ := 25066282747
+  let sd : ℕ := 10 ^ 10
   let M_out := 2 * m_out + 1
   let ad_out := 2 * S_out
   let D_out : ℕ := ad_out ^ M_out * M_out.factorial
   let s_out_d : ℕ := D_out ^ S_out
   let M_in := 2 * m_in + 1
-  let s_in_d : ℕ := gd * (2 * gd ^ 2) ^ M_in * M_in.factorial * oddProd (M_in + 1)
+  let s_in_d : ℕ := gd * (2 * gd ^ 2) ^ M_in * M_in.factorial * oddLcm 0 (M_in + 1)
   let p_out := zPolyPow (zExpOddPoly m_out 1 ad_out) S_out
   let q_in := zInnerPoly m_in gn gd
   let prod_p := zPolyMul p_out (zPolyPow q_in d)
-  let main_t := treeFold 10 (zIntOddTerms bn bd prod_p d)
-  let main_num : ℤ := main_t.1 * (sd : ℤ) ^ (d + 1)
-  let main_den : ℤ := (s_out_d : ℤ) * (s_in_d : ℤ) ^ d * (main_t.2 : ℤ) *
-    (bd : ℤ) ^ (d + 2 * prod_p.length) * sn ^ (d + 1)
+  let L := oddLcm d prod_p.length
+  let main_ev := zEvalHom (zIntCoeffs L prod_p d) (bn ^ 2) (bd ^ 2)
+  let main_num : ℤ := bn ^ (d + 1) * main_ev.1 * (sd : ℤ) ^ (d + 1)
+  let main_den : ℤ := (s_out_d : ℤ) * (s_in_d : ℤ) ^ d * (L : ℤ) * (main_ev.2 : ℤ) *
+    (bd : ℤ) ^ (d + 1) * sn ^ (d + 1)
   let q_ev := zEvalHom q_in (bn ^ 2) (bd ^ 2)
   let p_ev := zEvalHom (zExpOddPoly m_out 1 ad_out) (bn ^ 2) (bd ^ 2)
   let tail_num : ℤ := (bn * q_ev.1) ^ d * (sd : ℤ) ^ (d + 1) * (bn * (bd : ℤ)) * p_ev.1 ^ S_out
@@ -559,17 +478,19 @@ private def checkMomentLower (lo_n : ℤ) (lo_d : ℕ)
   let rhs_den : ℤ := main_den * tail_den
   decide (lo_n * rhs_den ≤ rhs_num * (lo_d : ℤ))
 
-private theorem le_qMomentLower_of_check (lo_n : ℤ) (lo_d : ℕ) (gn : ℤ) (gd : ℕ)
-    (bn : ℤ) (bd : ℕ) {d m_in m_out S_out : ℕ} {lo γ_lo B : ℚ}
-    (hlo : lo = (lo_n : ℚ) / (lo_d : ℚ) := by norm_num)
-    (hγ : γ_lo = (gn : ℚ) / (gd : ℚ) := by norm_num)
-    (hB : B = (bn : ℚ) / (bd : ℚ) := by norm_num)
-    (hlo_d : 0 < lo_d := by decide) (hS : 1 ≤ S_out := by decide)
-    (hgd : 0 < gd := by decide) (hbd : 0 < bd := by decide)
-    (hc : checkMomentLower lo_n lo_d d m_in m_out S_out gn gd bn bd 25066282747 (10 ^ 10) =
-      true := by decide) :
+private theorem le_qMomentLower_of_check {d m_in m_out S_out : ℕ} {lo γ_lo B : ℚ}
+    (hS : 1 ≤ S_out) (hc : checkMomentLower lo d m_in m_out S_out γ_lo B = true) :
     lo ≤ qMomentLower d m_in m_out S_out γ_lo B sqrtTwoPiHi := by
-  subst hlo hγ hB
+  rw [← Rat.num_div_den lo, ← Rat.num_div_den γ_lo, ← Rat.num_div_den B]
+  set lo_n := lo.num
+  set lo_d := lo.den
+  set gn := γ_lo.num
+  set gd := γ_lo.den
+  set bn := B.num
+  set bd := B.den
+  have hlo_d : 0 < lo_d := lo.den_pos
+  have hgd : 0 < gd := γ_lo.den_pos
+  have hbd : 0 < bd := B.den_pos
   set sn : ℤ := 25066282747
   set sd : ℕ := 10 ^ 10
   have hsn : 0 < sn := by decide
@@ -582,91 +503,73 @@ private theorem le_qMomentLower_of_check (lo_n : ℤ) (lo_d : ℕ) (gn : ℤ) (g
   set D_out : ℕ := ad_out ^ M_out * M_out.factorial
   set s_out_d : ℕ := D_out ^ S_out
   set M_in := 2 * m_in + 1
-  set s_in_d : ℕ := gd * (2 * gd ^ 2) ^ M_in * M_in.factorial * oddProd (M_in + 1)
+  set s_in_d : ℕ := gd * (2 * gd ^ 2) ^ M_in * M_in.factorial * oddLcm 0 (M_in + 1)
   set p_out := zPolyPow (zExpOddPoly m_out 1 ad_out) S_out
   set q_in := zInnerPoly m_in gn gd
   set prod_p := zPolyMul p_out (zPolyPow q_in d)
-  set main_t := treeFold 10 (zIntOddTerms bn bd prod_p d)
+  set L := oddLcm d prod_p.length
+  set main_ev := zEvalHom (zIntCoeffs L prod_p d) (bn ^ 2) (bd ^ 2)
   set q_ev := zEvalHom q_in (bn ^ 2) (bd ^ 2)
   set p_ev := zEvalHom (zExpOddPoly m_out 1 ad_out) (bn ^ 2) (bd ^ 2)
-  have had_out : ad_out ≠ 0 := by dsimp only [ad_out]; omega
+  have had_out : ad_out ≠ 0 := Nat.mul_ne_zero two_ne_zero (by omega)
   have hD_out_pos : 0 < D_out := Nat.mul_pos (pow_pos (by omega) _) M_out.factorial_pos
   have hs_out_pos : 0 < s_out_d := pow_pos hD_out_pos _
   have hs_in_pos : 0 < s_in_d := Nat.mul_pos (Nat.mul_pos (Nat.mul_pos hgd
-    (pow_pos (by positivity) _)) M_in.factorial_pos) (oddProd_pos _)
+    (pow_pos (by positivity) _)) M_in.factorial_pos) (oddLcm_pos 0 _)
+  have hL_pos : 0 < L := oddLcm_pos d prod_p.length
   have hp_exp : qExpOddPoly m_out (1 / (2 * (S_out : ℚ))) =
       zToQ (1 / (D_out : ℚ)) (zExpOddPoly m_out 1 ad_out) := by
     have h1 : (1 : ℚ) / (2 * (S_out : ℚ)) = ((1 : ℤ) : ℚ) / (ad_out : ℚ) := by
-      dsimp only [ad_out]; push_cast; rfl
+      simp only [ad_out, Int.cast_one, Nat.cast_mul, Nat.cast_ofNat]
     rw [h1, ← zToQ_zExpOddPoly m_out 1 had_out]
   have hp_out_eq : qPolyPow (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) S_out =
       zToQ (1 / (s_out_d : ℚ)) p_out := by
     rw [hp_exp, ← zToQ_zPolyPow, one_div_pow]
-    dsimp only [s_out_d, p_out]; push_cast; rfl
+    simp only [s_out_d, p_out, Nat.cast_pow]
   have hq_in_eq : qInnerPoly m_in ((gn : ℚ) / (gd : ℚ)) = zToQ (1 / (s_in_d : ℚ)) q_in := by
     simpa only [s_in_d, q_in, M_in] using (zToQ_zInnerPoly m_in gn hgd.ne').symm
   have hprod_eq : qPolyMul (qPolyPow (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) S_out)
       (qPolyPow (qInnerPoly m_in ((gn : ℚ) / (gd : ℚ))) d) =
       zToQ ((1 / (s_out_d : ℚ)) * (1 / (s_in_d : ℚ)) ^ d) prod_p := by
     rw [hp_out_eq, hq_in_eq, ← zToQ_zPolyPow, ← zToQ_zPolyMul]
-  obtain ⟨ht0, htv⟩ := zIntOddTerms_spec ((1 / (s_out_d : ℚ)) * (1 / (s_in_d : ℚ)) ^ d)
-    bn hbd.ne' prod_p d
-  obtain ⟨hmt0, hmtv⟩ := treeFold_spec 10 ht0
   have hbd2 : bd ^ 2 ≠ 0 := pow_ne_zero 2 hbd.ne'
+  have hint_eq := qIntOdd_eq_qEval ((1 / (s_out_d : ℚ)) * (1 / (s_in_d : ℚ)) ^ d)
+    L hL_pos.ne' ((bn : ℚ) / (bd : ℚ)) prod_p d dvd_rfl
+  obtain ⟨hme0, hmev⟩ := zEvalHom_spec
+    (((1 / (s_out_d : ℚ)) * (1 / (s_in_d : ℚ)) ^ d) / (L : ℚ))
+    (zIntCoeffs L prod_p d) (bn ^ 2) hbd2
   obtain ⟨hqe0, hqev⟩ := zEvalHom_spec (1 / (s_in_d : ℚ)) q_in (bn ^ 2) hbd2
   obtain ⟨hpe0, hpev⟩ := zEvalHom_spec (1 / (D_out : ℚ)) (zExpOddPoly m_out 1 ad_out) (bn ^ 2) hbd2
+  have hme_pos : 0 < main_ev.2 := Nat.pos_of_ne_zero hme0
+  have hqe_pos : 0 < q_ev.2 := Nat.pos_of_ne_zero hqe0
+  have hpe_pos : 0 < p_ev.2 := Nat.pos_of_ne_zero hpe0
   have hB2 : (((bn : ℚ) / (bd : ℚ)) ^ 2) = ((bn ^ 2 : ℤ) : ℚ) / ((bd ^ 2 : ℕ) : ℚ) := by
-    push_cast; rw [div_pow]
+    simp only [div_pow, Int.cast_pow, Nat.cast_pow]
   unfold qMomentLower
   dsimp only
-  rw [hprod_eq, htv, ← hmtv, hB2, hq_in_eq, hqev, hp_exp, hpev]
-  set main_num : ℤ := main_t.1 * (sd : ℤ) ^ (d + 1)
-  set main_den : ℤ := (s_out_d : ℤ) * (s_in_d : ℤ) ^ d * (main_t.2 : ℤ) *
-    (bd : ℤ) ^ (d + 2 * prod_p.length) * sn ^ (d + 1)
+  rw [hprod_eq, hint_eq, hB2, hmev, hq_in_eq, hqev, hp_exp, hpev]
+  set main_num : ℤ := bn ^ (d + 1) * main_ev.1 * (sd : ℤ) ^ (d + 1)
+  set main_den : ℤ := (s_out_d : ℤ) * (s_in_d : ℤ) ^ d * (L : ℤ) * (main_ev.2 : ℤ) *
+    (bd : ℤ) ^ (d + 1) * sn ^ (d + 1)
   set tail_num : ℤ := (bn * q_ev.1) ^ d * (sd : ℤ) ^ (d + 1) * (bn * (bd : ℤ)) * p_ev.1 ^ S_out
   set tail_den : ℤ := ((bd : ℤ) * (s_in_d : ℤ) * (q_ev.2 : ℤ)) ^ d * sn ^ (d + 1) *
     (bn ^ 2 + (bd : ℤ) ^ 2) * (s_out_d : ℤ) * (p_ev.2 : ℤ) ^ S_out
   have hmain_den_pos : (0 : ℚ) < main_den := by
-    dsimp only [main_den]
-    have : 0 < main_t.2 := Nat.pos_of_ne_zero hmt0
-    push_cast; positivity
+    push_cast [main_den]
+    positivity
   have htail_den_pos : (0 : ℚ) < tail_den := by
-    dsimp only [tail_den]
-    have : 0 < q_ev.2 := Nat.pos_of_ne_zero hqe0
-    have : 0 < p_ev.2 := Nat.pos_of_ne_zero hpe0
-    have hbb : (0 : ℚ) < (bn : ℚ) ^ 2 + (bd : ℚ) ^ 2 := by positivity
-    push_cast; positivity
-  have hrhs_eq :
-      2 * ((1 / (s_out_d : ℚ) * (1 / (s_in_d : ℚ)) ^ d *
-          (fracVal main_t / (bd : ℚ) ^ (d + 2 * prod_p.length))) / ((sn : ℚ) / (sd : ℚ)) ^ (d + 1) +
-        (((bn : ℚ) / (bd : ℚ) * (1 / (s_in_d : ℚ) * (q_ev.1 : ℚ) / (q_ev.2 : ℚ))) ^ d /
-          ((sn : ℚ) / (sd : ℚ)) ^ d) *
-          (((bn : ℚ) / (bd : ℚ) / (((bn : ℤ) ^ 2 : ℤ) / ((bd ^ 2 : ℕ) : ℚ) + 1)) *
-            ((1 / (D_out : ℚ) * (p_ev.1 : ℚ) / (p_ev.2 : ℚ)) ^ S_out /
-              ((sn : ℚ) / (sd : ℚ))))) =
-        ((2 * (main_num * tail_den + tail_num * main_den) : ℤ) : ℚ) /
-          ((main_den : ℚ) * (tail_den : ℚ)) := by
-    simp only [fracVal, main_num, main_den, tail_num, tail_den, s_out_d, div_pow, mul_pow]
-    have h1 : (D_out : ℚ) ^ S_out ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.mpr hD_out_pos.ne')
-    have h2 : (s_in_d : ℚ) ^ d ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.mpr hs_in_pos.ne')
-    have h3 : (main_t.2 : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hmt0
-    have h4 : (bd : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hbd.ne'
-    have h4d : (bd : ℚ) ^ d ≠ 0 := pow_ne_zero _ h4
-    have h4p : (bd : ℚ) ^ (d + 2 * prod_p.length) ≠ 0 := pow_ne_zero _ h4
-    have h5 : (sn : ℚ) ≠ 0 := Int.cast_ne_zero.mpr hsn.ne'
-    have h5d : (sn : ℚ) ^ d ≠ 0 := pow_ne_zero _ h5
-    have h5d1 : (sn : ℚ) ^ (d + 1) ≠ 0 := pow_ne_zero _ h5
-    have h6 : (sd : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hsd.ne'
-    have h6d : (sd : ℚ) ^ d ≠ 0 := pow_ne_zero _ h6
-    have h6d1 : (sd : ℚ) ^ (d + 1) ≠ 0 := pow_ne_zero _ h6
-    have h7 : (q_ev.2 : ℚ) ^ d ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.mpr hqe0)
-    have h8 : (p_ev.2 : ℚ) ^ S_out ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.mpr hpe0)
-    have h9 : (bn : ℚ) ^ 2 + (bd : ℚ) ^ 2 ≠ 0 := (by positivity : (0 : ℚ) < _).ne'
-    push_cast
-    field_simp [h1, h2, h3, h4, h4d, h4p, h5, h5d, h5d1, h6, h6d, h6d1, h7, h8, h9]
-    ring
-  rw [hrhs_eq, div_le_div_iff₀ (Nat.cast_pos.mpr hlo_d) (mul_pos hmain_den_pos htail_den_pos)]
-  exact_mod_cast hle
+    push_cast [tail_den]
+    positivity
+  have hgoal : (lo_n : ℚ) / (lo_d : ℚ) ≤
+      ((2 * (main_num * tail_den + tail_num * main_den) : ℤ) : ℚ) /
+        ((main_den : ℚ) * (tail_den : ℚ)) := by
+    rw [div_le_div_iff₀ (Nat.cast_pos.mpr hlo_d) (mul_pos hmain_den_pos htail_den_pos)]
+    exact_mod_cast hle
+  refine hgoal.trans_eq ?_
+  simp only [main_num, main_den, tail_num, tail_den, s_out_d, div_pow, mul_pow]
+  push_cast
+  field_simp
+  ring
 
 /-! ### Algebraic bridges for `HyperEdgeBound` constructors -/
 
@@ -707,7 +610,9 @@ private theorem le_twoStepCorr_and_lt_one {r k : ℕ} (hr : 2 ≤ r) (hk : 2 ≤
   · push_cast; gcongr
   · rw [div_lt_one (by positivity)]
     have h1 : 1 < √(m : ℝ) := (lt_sqrt zero_le_one).mpr (by cast_linarith only [hm2])
-    nlinarith [sq_pos_of_pos (sub_pos.mpr h1), sq_sqrt (Nat.cast_nonneg (α := ℝ) m)]
+    have hsq_pos : 0 < (√(m : ℝ) - 1) ^ 2 := sq_pos_of_pos (sub_pos.mpr h1)
+    have hsq_m : √(m : ℝ) ^ 2 = (m : ℝ) := sq_sqrt (Nat.cast_nonneg m)
+    linarith [show (√(m : ℝ) - 1) ^ 2 = √(m : ℝ) ^ 2 - 2 * √(m : ℝ) + 1 by ring]
 
 private theorem coneMeanSq_and_coneCorr_eq {r k : ℕ} (hr : 2 ≤ r) (hk : 3 ≤ k) :
     coneMeanSq r k = (((r + 1 : ℚ) / (r * k) : ℚ) : ℝ) ∧
@@ -766,184 +671,157 @@ private theorem hyperEdgeBound_pairwise_three_two {a b : ℚ} (hp : 1 / 6 ≤ a 
   rw [hsimp]
   exact rat_cast_linear_le hp
 
-private theorem hyperEdgeBound_pairwise_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 2 ≤ k)
-    {s_lo θ a b : ℚ} (hs0 : 0 ≤ s_lo) (hsq : s_lo ^ 2 ≤ ((r * (k - 1) : ℕ) : ℚ))
-    (hθ0 : 0 ≤ θ) (hθ2 : θ ≤ 2)
-    (hcos : 0 ≤ qCosPoly (θ / 2) - qCosErr (θ / 2) ∧
-      qCosUpper θ ≤ 2 * s_lo / ((r * (k - 1) : ℕ) + 1))
-    (hp : (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b) :
+private def checkPairwise (r k : ℕ) (s_lo θ a b : ℚ) : Bool :=
+  checkCosBounds θ (2 * s_lo / ((r * (k - 1) : ℕ) + 1)) &&
+    decide (2 ≤ r ∧ 2 ≤ k ∧ 0 ≤ s_lo ∧ s_lo ^ 2 ≤ ((r * (k - 1) : ℕ) : ℚ) ∧
+      0 ≤ θ ∧ θ ≤ 2 ∧ (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b)
+
+private theorem hyperEdgeBound_pairwise_of_check {r k : ℕ} {s_lo θ a b : ℚ}
+    (hc : checkPairwise r k s_lo θ a b = true) :
     HyperEdgeBound r k ((a : ℝ) * (k : ℕ) + (b : ℝ)) := by
+  simp only [checkPairwise, Bool.and_eq_true] at hc
+  have hcos := cosBounds_of_check hc.1
+  obtain ⟨hr, hk, hs0, hsq, hθ0, hθ2, hp⟩ := of_decide_eq_true hc.2
   obtain ⟨hρ_lo, hρ_lt⟩ := le_twoStepCorr_and_lt_one hr hk hs0 hsq
   have hρ_m1 : (-1 : ℚ) ≤ 2 * s_lo / ((r * (k - 1) : ℕ) + 1) :=
     le_trans (b := 0) (by norm_num) (by positivity)
   exact HyperEdgeBound.pairwise
     (mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_lt.le hp)
 
-private theorem hyperEdgeBound_starCone_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 3 ≤ k)
-    {s_lo s_hi θ a b : ℚ} (hs0 : 0 ≤ s_lo) (hsq_lo : s_lo ^ 2 ≤ ((r * (k - 1) : ℕ) : ℚ))
-    (hshi0 : 0 < s_hi) (hsq_hi : ((r * (k - 1) : ℕ) : ℚ) ≤ s_hi ^ 2)
-    (hcone_lo : 1 < ((r + 1 : ℚ) / (r * k)) ^ 2 * ((r * (k - 1) : ℕ) : ℚ))
-    (hcone_hi : max 0 (((r + 1 : ℚ) / (r * k)) * s_hi - 1) ^ 2 <
-      4 * ((r + 1 : ℚ) / (r * k)))
-    (hθ0 : 0 ≤ θ) (hθ2 : θ ≤ 2)
-    (hcos : 0 ≤ qCosPoly (θ / 2) - qCosErr (θ / 2) ∧
-      qCosUpper θ ≤ (2 * s_lo + ((k : ℚ) - 2)) / (((r * (k - 1) : ℕ) : ℚ) + k - 1))
-    (hp : (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b) :
+private def checkStarCone (r k : ℕ) (s_lo s_hi θ a b : ℚ) : Bool :=
+  let Q₀ : ℚ := (r + 1 : ℚ) / (r * k)
+  checkCosBounds θ ((2 * s_lo + ((k : ℚ) - 2)) / (((r * (k - 1) : ℕ) : ℚ) + k - 1)) &&
+    decide (2 ≤ r ∧ 3 ≤ k ∧ 0 ≤ s_lo ∧ s_lo ^ 2 ≤ ((r * (k - 1) : ℕ) : ℚ) ∧
+      0 < s_hi ∧ ((r * (k - 1) : ℕ) : ℚ) ≤ s_hi ^ 2 ∧
+      1 < Q₀ ^ 2 * ((r * (k - 1) : ℕ) : ℚ) ∧
+      (Q₀ * s_hi - 1) ^ 2 < 4 * Q₀ ∧
+      0 ≤ θ ∧ θ ≤ 2 ∧ (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b)
+
+private theorem hyperEdgeBound_starCone_of_check {r k : ℕ} {s_lo s_hi θ a b : ℚ}
+    (hc : checkStarCone r k s_lo s_hi θ a b = true) :
     HyperEdgeBound r k ((a : ℝ) * (k : ℕ) + (b : ℝ)) := by
+  simp only [checkStarCone, Bool.and_eq_true] at hc
+  have hcos := cosBounds_of_check hc.1
+  obtain ⟨hr, hk, hs0, hsq_lo, hshi0, hsq_hi, hcone_lo, hcone_hi, hθ0, hθ2, hp⟩ :=
+    of_decide_eq_true hc.2
   obtain ⟨hQ_eq, hC_eq⟩ := coneMeanSq_and_coneCorr_eq hr hk
   set m : ℕ := r * (k - 1)
   have hm_eq : (r : ℝ) * ((k : ℝ) - 1) = (m : ℝ) := cast_mul_pred_eq (by omega)
-  have hm2 : 2 ≤ m :=
-    le_trans (by decide : 2 ≤ 2 * 1) (Nat.mul_le_mul hr (by omega))
-  have hm_pos : 0 < (m : ℝ) := by exact_mod_cast (by omega : 0 < m)
+  have hm_pos : 0 < (m : ℝ) := Nat.cast_pos.mpr (Nat.mul_pos (by omega) (by omega))
   set Q₀ : ℚ := (r + 1 : ℚ) / (r * k)
-  have hQ₀_pos : 0 < Q₀ := by
-    dsimp only [Q₀]
-    positivity
+  have hQ₀_pos : 0 < Q₀ := div_pos (by positivity) (by positivity)
   refine HyperEdgeBound.starCone hk ?_ ?_ ?_
+  · rw [hm_eq, hQ_eq, div_lt_iff₀ (sqrt_pos.mpr hm_pos)]
+    refine lt_of_pow_lt_pow_left₀ 2 (by positivity) ?_
+    rw [one_pow, mul_pow, sq_sqrt hm_pos.le]
+    cast_linarith [hcone_lo]
   · rw [hm_eq, hQ_eq]
-    have hsq_pos : 0 < √(m : ℝ) := sqrt_pos.mpr hm_pos
-    rw [div_lt_iff₀ hsq_pos]
-    have h2 : 1 ^ 2 < ((Q₀ : ℝ) * √(m : ℝ)) ^ 2 := by
-      rw [mul_pow, sq_sqrt hm_pos.le]
-      cast_linarith [hcone_lo]
-    nlinarith [mul_pos (Rat.cast_pos.mpr hQ₀_pos) hsq_pos]
-  · rw [hm_eq, hQ_eq]
-    have hsm_le : √(m : ℝ) ≤ (s_hi : ℝ) := by
-      rw [← sq_le_sq₀ (sqrt_nonneg _) (Rat.cast_nonneg.mpr hshi0.le), sq_sqrt hm_pos.le]
-      exact_mod_cast hsq_hi
+    have hsm_le : √(m : ℝ) ≤ (s_hi : ℝ) :=
+      sqrt_le_iff.mpr ⟨Rat.cast_nonneg.mpr hshi0.le, by exact_mod_cast hsq_hi⟩
     have hq_ge : 1 / (s_hi : ℝ) ≤ 1 / √(m : ℝ) :=
       one_div_le_one_div_of_le (sqrt_pos.mpr hm_pos) hsm_le
-    have hstep : (Q₀ : ℝ) - 1 / (s_hi : ℝ) < 2 * (1 / (s_hi : ℝ)) * √(Q₀ : ℝ) := by
-      have hshiR : 0 < (s_hi : ℝ) := Rat.cast_pos.mpr hshi0
-      have hmul_lt : (Q₀ : ℝ) * (s_hi : ℝ) - 1 < 2 * √(Q₀ : ℝ) := by
-        by_cases hneg : (Q₀ : ℝ) * (s_hi : ℝ) - 1 ≤ 0
-        · exact hneg.trans_lt (mul_pos two_pos (sqrt_pos.mpr (Rat.cast_pos.mpr hQ₀_pos)))
-        · push Not at hneg
-          have hsq : ((Q₀ : ℝ) * (s_hi : ℝ) - 1) ^ 2 < (2 * √(Q₀ : ℝ)) ^ 2 := by
-            rw [mul_pow, sq_sqrt (Rat.cast_nonneg.mpr hQ₀_pos.le)]
-            have hq : (Q₀ * s_hi - 1) ^ 2 < 4 * Q₀ := by
-              have hmax : Q₀ * s_hi - 1 ≤ max 0 (Q₀ * s_hi - 1) := le_max_right _ _
-              have h0 : 0 < Q₀ * s_hi - 1 := by exact_mod_cast hneg
-              exact (pow_le_pow_left₀ h0.le hmax 2).trans_lt hcone_hi
-            exact_mod_cast hq
-          nlinarith [sqrt_nonneg (Q₀ : ℝ)]
-      have hdiv := div_lt_div_of_pos_right hmul_lt hshiR
-      have hlhs : ((Q₀ : ℝ) * (s_hi : ℝ) - 1) / (s_hi : ℝ) = (Q₀ : ℝ) - 1 / (s_hi : ℝ) := by
-        field_simp [hshiR.ne']
-      have hrhs : 2 * √(Q₀ : ℝ) / (s_hi : ℝ) = 2 * (1 / (s_hi : ℝ)) * √(Q₀ : ℝ) := by ring
-      linarith
-    have hsqrt_nn : 0 ≤ √(Q₀ : ℝ) := sqrt_nonneg _
-    linarith [mul_le_mul_of_nonneg_right hq_ge hsqrt_nn]
-  · have hs_le : (s_lo : ℝ) ≤ √(m : ℝ) := by
-      rw [← sq_le_sq₀ (Rat.cast_nonneg.mpr hs0) (sqrt_nonneg _), sq_sqrt hm_pos.le]
-      exact_mod_cast hsq_lo
+    have hmul_lt : (Q₀ : ℝ) * (s_hi : ℝ) - 1 < 2 * √(Q₀ : ℝ) := by
+      refine (abs_lt.mp (abs_lt_of_sq_lt_sq ?_ (by positivity))).2
+      rw [mul_pow, sq_sqrt (Rat.cast_nonneg.mpr hQ₀_pos.le)]
+      exact_mod_cast hcone_hi
+    have hshiR : 0 < (s_hi : ℝ) := Rat.cast_pos.mpr hshi0
+    have hdiv := div_lt_div_of_pos_right hmul_lt hshiR
+    rw [sub_div, mul_div_cancel_right₀ _ hshiR.ne'] at hdiv
+    have hrhs : 2 * √(Q₀ : ℝ) / (s_hi : ℝ) = 2 * (1 / (s_hi : ℝ)) * √(Q₀ : ℝ) := by ring
+    linarith [mul_le_mul_of_nonneg_right hq_ge (sqrt_nonneg (Q₀ : ℝ))]
+  · have hs_le : (s_lo : ℝ) ≤ √(m : ℝ) :=
+      (le_sqrt (Rat.cast_nonneg.mpr hs0) hm_pos.le).mpr (by exact_mod_cast hsq_lo)
     have hρ_lo : (((2 * s_lo + ((k : ℚ) - 2)) / ((m : ℚ) + k - 1) : ℚ) : ℝ) ≤ coneCorr r k := by
-      rw [hC_eq]; push_cast
+      rw [hC_eq]
+      push_cast
       gcongr
       cast_linarith only [hk]
     have hρ_le1 : coneCorr r k ≤ 1 := by
       rw [hC_eq, div_le_one (by cast_linarith only [hk])]
-      nlinarith [sq_nonneg (√(m : ℝ) - 1), sq_sqrt hm_pos.le]
+      linarith [sub_sq (√(m : ℝ)) 1, sq_nonneg (√(m : ℝ) - 1), sq_sqrt hm_pos.le]
     have hρ_m1 : (-1 : ℚ) ≤ (2 * s_lo + ((k : ℚ) - 2)) / ((m : ℚ) + k - 1) :=
       le_trans (by norm_num)
         (div_nonneg (by cast_linarith only [hs0, hk]) (by cast_linarith only [hk]))
     exact mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_le1 hp
 
-private theorem hyperEdgeBound_cap_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 3 ≤ k)
-    {s_hi θ a b : ℚ} (hshi1 : 1 ≤ s_hi) (hsq_hi : ((r * (k - 1) : ℕ) : ℚ) ≤ s_hi ^ 2)
-    (hcap_gt : 1 / 2 < 4 * s_hi / (s_hi + 1) ^ 2)
-    (hθ0 : 0 ≤ θ) (hθ2 : θ ≤ 2)
-    (hcos : 0 ≤ qCosPoly (θ / 2) - qCosErr (θ / 2) ∧
-      qCosUpper θ ≤ ((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1))
-    (hp : (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b) :
+private def checkCap (r k : ℕ) (s_hi θ a b : ℚ) : Bool :=
+  let c : ℚ := 4 * s_hi / (s_hi + 1) ^ 2
+  checkCosBounds θ (((k : ℚ) * c - 1) / ((k : ℚ) - 1)) &&
+    decide (2 ≤ r ∧ 3 ≤ k ∧ 1 ≤ s_hi ∧ ((r * (k - 1) : ℕ) : ℚ) ≤ s_hi ^ 2 ∧
+      1 / 2 < c ∧ 0 ≤ θ ∧ θ ≤ 2 ∧
+      (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b)
+
+private theorem hyperEdgeBound_cap_of_check {r k : ℕ} {s_hi θ a b : ℚ}
+    (hc : checkCap r k s_hi θ a b = true) :
     HyperEdgeBound r k ((a : ℝ) * (k : ℕ) + (b : ℝ)) := by
+  simp only [checkCap, Bool.and_eq_true] at hc
+  have hcos := cosBounds_of_check hc.1
+  obtain ⟨hr, hk, hshi1, hsq_hi, hcap_gt, hθ0, hθ2, hp⟩ := of_decide_eq_true hc.2
   set m : ℕ := r * (k - 1)
   have hm_eq : (r : ℝ) * ((k : ℝ) - 1) = (m : ℝ) := cast_mul_pred_eq (by omega)
-  have hm2 : 2 ≤ m :=
-    le_trans (by decide : 2 ≤ 2 * 1) (Nat.mul_le_mul hr (by omega))
   have hm1 : (1 : ℝ) ≤ √(m : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg m)).mpr (by cast_linarith only [hm2])
+    (le_sqrt zero_le_one (Nat.cast_nonneg m)).mpr
+      ((one_pow 2).trans_le (Nat.one_le_cast.mpr (Nat.mul_pos (by omega) (by omega))))
   have hshiR1 : 1 ≤ (s_hi : ℝ) := by exact_mod_cast hshi1
-  have hsm_le : √(m : ℝ) ≤ (s_hi : ℝ) := by
-    rw [← sq_le_sq₀ (sqrt_nonneg _) (by linarith), sq_sqrt (Nat.cast_nonneg m)]
-    exact_mod_cast hsq_hi
-  have hcap_ge : ((4 * s_hi / (s_hi + 1) ^ 2 : ℚ) : ℝ) ≤ capSq r k := by
+  have hsm_le : √(m : ℝ) ≤ (s_hi : ℝ) :=
+    sqrt_le_iff.mpr ⟨by linarith, by exact_mod_cast hsq_hi⟩
+  have hcap_ge : 4 * (s_hi : ℝ) / ((s_hi : ℝ) + 1) ^ 2 ≤ capSq r k := by
     unfold capSq
-    rw [hm_eq]
-    push_cast
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    rw [hm_eq, div_le_div_iff₀ (by positivity) (by positivity)]
     have hid : 4 * √(m : ℝ) * ((s_hi : ℝ) + 1) ^ 2 - 4 * (s_hi : ℝ) * (√(m : ℝ) + 1) ^ 2 =
         4 * ((s_hi : ℝ) - √(m : ℝ)) * (√(m : ℝ) * (s_hi : ℝ) - 1) := by ring
-    have hprod : 0 ≤ ((s_hi : ℝ) - √(m : ℝ)) * (√(m : ℝ) * (s_hi : ℝ) - 1) :=
-      mul_nonneg (sub_nonneg.mpr hsm_le) (by nlinarith)
-    linarith
+    linarith [mul_nonneg (sub_nonneg.mpr hsm_le)
+      (sub_nonneg.mpr (one_le_mul_of_one_le_of_one_le hm1 hshiR1))]
   have hcap_le1 : capSq r k ≤ 1 := by
     unfold capSq
     rw [hm_eq, div_le_one (by positivity)]
-    nlinarith [sq_nonneg (√(m : ℝ) - 1)]
-  have hcap_half : 1 / 2 < capSq r k := by
-    have h12 : (1 / 2 : ℝ) < ((4 * s_hi / (s_hi + 1) ^ 2 : ℚ) : ℝ) := by
-      have hq : ((1 / 2 : ℚ) : ℝ) < ((4 * s_hi / (s_hi + 1) ^ 2 : ℚ) : ℝ) :=
-        Rat.cast_lt.mpr hcap_gt
-      norm_num at hq ⊢
-      exact hq
-    exact h12.trans_le hcap_ge
+    linarith [sub_sq (√(m : ℝ)) 1, add_sq (√(m : ℝ)) 1, sq_nonneg (√(m : ℝ) - 1)]
+  have hcap_half : (1 / 2 : ℝ) < capSq r k := by
+    cast_linarith only [hcap_gt, hcap_ge]
   refine HyperEdgeBound.cap hcap_half ?_
   have hρ_lo : ((((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1) : ℚ) : ℝ) ≤
       capCorr r k := by
     unfold capCorr
-    rw [Rat.cast_div, Rat.cast_sub, Rat.cast_mul, Rat.cast_natCast, Rat.cast_one,
-      Rat.cast_sub, Rat.cast_natCast, Rat.cast_one]
+    push_cast
     exact div_le_div_of_nonneg_right (by gcongr) (by cast_linarith only [hk])
   have hρ_le1 : capCorr r k ≤ 1 := by
     unfold capCorr
     rw [div_le_one (by cast_linarith only [hk])]
-    cast_nlinarith only [hk, hcap_le1]
-  have hρ_m1 : (-1 : ℚ) ≤ ((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1) :=
-    le_trans (by norm_num)
-      (div_nonneg (by cast_nlinarith only [hk, hcap_gt]) (by cast_linarith only [hk]))
+    linarith [mul_le_of_le_one_right (Nat.cast_nonneg (α := ℝ) k) hcap_le1]
+  have hρ_m1 : (-1 : ℚ) ≤ ((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1) := by
+    refine le_trans (by norm_num) (div_nonneg ?_ (by cast_linarith only [hk]))
+    have hkQ : (3 : ℚ) ≤ k := by exact_mod_cast hk
+    linarith [mul_le_mul_of_nonneg_left hcap_gt.le (Nat.cast_nonneg (α := ℚ) k)]
   exact mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_le1 hp
 
-private theorem hyperEdgeBound_slepian_three_of_rat {r : ℕ} (hr : 2 ≤ r)
-    {s_lo θ a b : ℚ} (hs0 : 0 ≤ s_lo) (hsq : s_lo ^ 2 ≤ ((r * 2 : ℕ) : ℚ))
-    (hθ0 : 0 ≤ θ) (hθ2 : θ ≤ 2)
-    (hcos : 0 ≤ qCosPoly (θ / 2) - qCosErr (θ / 2) ∧
-      qCosUpper θ ≤ 2 * s_lo / ((r * 2 : ℕ) + 1))
-    (hp : 3 / 2 * (θ / piLo) ≤ a * (3 : ℕ) + b) :
-    HyperEdgeBound r 3 ((a : ℝ) * (3 : ℕ) + (b : ℝ)) := by
-  obtain ⟨hρ_lo, hρ_lt⟩ := le_twoStepCorr_and_lt_one hr (k := 3) (by decide) hs0 hsq
-  have hρ0 : 0 ≤ twoStepCorr r 3 :=
-    le_trans (by positivity) hρ_lo
-  have hρ_m1 : (-1 : ℚ) ≤ 2 * s_lo / ((r * 2 : ℕ) + 1) :=
-    le_trans (b := 0) (by norm_num) (by positivity)
-  refine HyperEdgeBound.slepian ?_
-  rw [equicorrStraddle_three hρ0 hρ_lt]
-  simpa only [Nat.cast_ofNat] using
-    mul_arccos_le_of_qCosUpper (k := 3) hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_lt.le
-      (by simpa only [Nat.cast_ofNat] using hp)
+private def checkSlepian (r k m_in m_out S_out : ℕ)
+    (s_lo θ γ_lo B I4_lo I6_lo a b : ℚ) : Bool :=
+  let ρ_lo : ℚ := 2 * s_lo / ((r * (k - 1) : ℕ) + 1)
+  checkCosBounds θ ρ_lo &&
+    checkExpOddNonneg m_in (γ_lo ^ 2 / 2) B &&
+    checkExpOddNonneg m_out (1 / (2 * (S_out : ℚ))) B &&
+    checkMomentLower I4_lo 4 m_in m_out S_out γ_lo B &&
+    (if 6 ≤ k then checkMomentLower I6_lo 6 m_in m_out S_out γ_lo B else true) &&
+    decide (2 ≤ r ∧ 4 ≤ k ∧ k ≤ 7 ∧ 1 ≤ S_out ∧ 0 < s_lo ∧
+      s_lo ^ 2 ≤ ((r * (k - 1) : ℕ) : ℚ) ∧ 0 ≤ θ ∧ θ ≤ 2 ∧ 0 ≤ γ_lo ∧
+      γ_lo ^ 2 * (1 - ρ_lo) ≤ ρ_lo ∧ 0 < B ∧
+      1 - (1 / 2 ^ (k - 1) +
+        2 * (k.choose 2 : ℚ) / 2 ^ (k - 2) * (1 / 4 - (θ / piLo) / 2) +
+        2 * (k.choose 4 : ℚ) / 2 ^ (k - 4) * I4_lo +
+        (if 6 ≤ k then 2 * (k.choose 6 : ℚ) / 2 ^ (k - 6) * I6_lo else 0)) ≤
+          a * (k : ℕ) + b)
 
-private theorem hyperEdgeBound_slepian_of_rat {r k m_in m_out S_out : ℕ}
-    (hr : 2 ≤ r) (hk4 : 4 ≤ k) (hk7 : k ≤ 7) (hS : 1 ≤ S_out)
+private theorem hyperEdgeBound_slepian_of_check {r k m_in m_out S_out : ℕ}
     {s_lo θ γ_lo B I4_lo I6_lo a b : ℚ}
-    (hs0 : 0 < s_lo) (hsq : s_lo ^ 2 ≤ ((r * (k - 1) : ℕ) : ℚ))
-    (hθ0 : 0 ≤ θ) (hθ2 : θ ≤ 2)
-    (hcos : 0 ≤ qCosPoly (θ / 2) - qCosErr (θ / 2) ∧
-      qCosUpper θ ≤ 2 * s_lo / ((r * (k - 1) : ℕ) + 1))
-    (hγ0 : 0 ≤ γ_lo)
-    (hγ : γ_lo ^ 2 * (1 - 2 * s_lo / ((r * (k - 1) : ℕ) + 1)) ≤
-      2 * s_lo / ((r * (k - 1) : ℕ) + 1))
-    (hB : 0 < B)
-    (hin_pos : 0 ≤ qEval (qExpOddPoly m_in (γ_lo ^ 2 / 2)) (B ^ 2))
-    (hout_pos : 0 ≤ qEval (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) (B ^ 2))
-    (hI4 : I4_lo ≤ qMomentLower 4 m_in m_out S_out γ_lo B sqrtTwoPiHi)
-    (hI6 : 6 ≤ k → I6_lo ≤ qMomentLower 6 m_in m_out S_out γ_lo B sqrtTwoPiHi)
-    (hp : 1 - (1 / 2 ^ (k - 1) +
-      2 * (k.choose 2 : ℚ) / 2 ^ (k - 2) * (1 / 4 - (θ / piLo) / 2) +
-      2 * (k.choose 4 : ℚ) / 2 ^ (k - 4) * I4_lo +
-      (if 6 ≤ k then 2 * (k.choose 6 : ℚ) / 2 ^ (k - 6) * I6_lo else 0)) ≤
-        a * (k : ℕ) + b) :
+    (hc : checkSlepian r k m_in m_out S_out s_lo θ γ_lo B I4_lo I6_lo a b = true) :
     HyperEdgeBound r k ((a : ℝ) * (k : ℕ) + (b : ℝ)) := by
+  simp only [checkSlepian, Bool.and_eq_true] at hc
+  obtain ⟨⟨⟨⟨⟨hcos_b, hin_b⟩, hout_b⟩, hm4_b⟩, hm6_b⟩, hchk_b⟩ := hc
+  obtain ⟨hr, hk4, hk7, hS, hs0, hsq, hθ0, hθ2, hγ0, hγ, hB, hp⟩ := of_decide_eq_true hchk_b
+  have hcos := cosBounds_of_check hcos_b
+  have hin_pos := qEval_qExpOddPoly_nonneg hin_b
+  have hout_pos := qEval_qExpOddPoly_nonneg hout_b
+  have hI4 := le_qMomentLower_of_check hS hm4_b
   have hk2 : 2 ≤ k := by omega
   obtain ⟨hρ_lo, hρ_lt⟩ := le_twoStepCorr_and_lt_one hr hk2 hs0.le hsq
   set ρ_lo_q : ℚ := 2 * s_lo / ((r * (k - 1) : ℕ) + 1)
@@ -969,592 +847,151 @@ private theorem hyperEdgeBound_slepian_of_rat {r k m_in m_out S_out : ℕ}
     have hc4 : 0 ≤ 2 * (k.choose 4 : ℚ) / 2 ^ (k - 4) := by positivity
     have hm4 := mul_le_mul_of_nonneg_left hI4 hc4
     by_cases hk6 : 6 ≤ k
-    · simp only [hk6, ↓reduceIte] at hp ⊢
+    · simp only [hk6, ↓reduceIte] at hp hm6_b ⊢
       have hc6 : 0 ≤ 2 * (k.choose 6 : ℚ) / 2 ^ (k - 6) := by positivity
-      have hm6 := mul_le_mul_of_nonneg_left (hI6 hk6) hc6
+      have hm6 := mul_le_mul_of_nonneg_left (le_qMomentLower_of_check hS hm6_b) hc6
       linarith
     · simp only [hk6, ↓reduceIte] at hp ⊢
       linarith
   exact HyperEdgeBound.slepian (hsl.trans (rat_cast_linear_le hcert_le))
 
-/-! ### The six verified `HyperDualCert` theorems -/
+/-! ### Data-driven edge checker and the six verified `HyperDualCert` theorems -/
 
-private theorem hedge_six {r : ℕ} {a b : ℚ}
-    (h2 : HyperEdgeBound r 2 ((a : ℝ) * (2 : ℕ) + (b : ℝ)))
-    (h3 : HyperEdgeBound r 3 ((a : ℝ) * (3 : ℕ) + (b : ℝ)))
-    (h4 : HyperEdgeBound r 4 ((a : ℝ) * (4 : ℕ) + (b : ℝ)))
-    (h5 : HyperEdgeBound r 5 ((a : ℝ) * (5 : ℕ) + (b : ℝ)))
-    (h6 : HyperEdgeBound r 6 ((a : ℝ) * (6 : ℕ) + (b : ℝ))) :
-    ∀ k ∈ Finset.Icc 2 6, HyperEdgeBound r k ((a : ℝ) * (k : ℕ) + (b : ℝ)) := by
-  intro k hk
+/-- Rational witness for `HyperEdgeBound r k (a * k + b)` in one of the straddling regimes. -/
+private inductive EdgeCert where
+  | pairwise32
+  | pairwise (s_lo θ : ℚ)
+  | starCone (s_lo s_hi θ : ℚ)
+  | cap (s_hi θ : ℚ)
+  | slepian (m_in m_out S_out : ℕ) (s_lo θ γ_lo B I4_lo I6_lo : ℚ)
+
+private def checkEdge (r k : ℕ) (a b : ℚ) : EdgeCert → Bool
+  | .pairwise32 => decide (r = 3 ∧ k = 2 ∧ 1 / 6 ≤ a * (2 : ℕ) + b)
+  | .pairwise s_lo θ => checkPairwise r k s_lo θ a b
+  | .starCone s_lo s_hi θ => checkStarCone r k s_lo s_hi θ a b
+  | .cap s_hi θ => checkCap r k s_hi θ a b
+  | .slepian m_in m_out S_out s_lo θ γ_lo B I4_lo I6_lo =>
+      checkSlepian r k m_in m_out S_out s_lo θ γ_lo B I4_lo I6_lo a b
+
+private theorem hyperEdgeBound_of_check {r k : ℕ} {a b : ℚ} {e : EdgeCert}
+    (hc : checkEdge r k a b e = true) :
+    HyperEdgeBound r k ((a : ℝ) * (k : ℕ) + (b : ℝ)) := by
+  cases e with
+  | pairwise32 =>
+    obtain ⟨rfl, rfl, hp⟩ := of_decide_eq_true hc
+    exact hyperEdgeBound_pairwise_three_two hp
+  | pairwise s_lo θ => exact hyperEdgeBound_pairwise_of_check hc
+  | starCone s_lo s_hi θ => exact hyperEdgeBound_starCone_of_check hc
+  | cap s_hi θ => exact hyperEdgeBound_cap_of_check hc
+  | slepian m_in m_out S_out s_lo θ γ_lo B I4_lo I6_lo =>
+    exact hyperEdgeBound_slepian_of_check hc
+
+private def checkEdges (r : ℕ) (a b : ℚ) : ℕ → List EdgeCert → Bool
+  | _, [] => true
+  | k, e :: es => checkEdge r k a b e && checkEdges r a b (k + 1) es
+
+private theorem hyperEdgeBound_of_checkEdges {r : ℕ} {a b : ℚ} {k₀ : ℕ} {es : List EdgeCert}
+    (hc : checkEdges r a b k₀ es = true) :
+    ∀ k, k₀ ≤ k → k < k₀ + es.length → HyperEdgeBound r k ((a : ℝ) * (k : ℕ) + (b : ℝ)) := by
+  induction es generalizing k₀ with
+  | nil =>
+    intro k hk1 hk2
+    simp only [List.length_nil, add_zero] at hk2
+    omega
+  | cons e es ih =>
+    simp only [checkEdges, Bool.and_eq_true, List.length_cons] at hc ⊢
+    intro k hk1 hk2
+    rcases eq_or_lt_of_le hk1 with rfl | hlt
+    · exact hyperEdgeBound_of_check hc.1
+    · exact ih hc.2 k hlt (by omega)
+
+private def checkCert (r K₀ : ℕ) (a b : ℚ) (es : List EdgeCert) : Bool :=
+  decide (es.length + 1 = K₀ ∧ 2 ≤ r ∧ 2 ≤ K₀ ∧ 0 < a ∧ 0 ≤ 2 * a + b ∧
+    1 ≤ a * (K₀ + 1) + b ∧ 0 < (r + 1 : ℚ) * a + b ∧ max b (-a) < 1) &&
+    checkEdges r a b 2 es
+
+private theorem mkCert {r K₀ : ℕ} {a b : ℚ} (es : List EdgeCert)
+    (hc : checkCert r K₀ a b es = true := by decide +kernel) :
+    HyperDualCert r K₀ a b := by
+  simp only [checkCert, Bool.and_eq_true] at hc
+  obtain ⟨hlen, hr, hK₀, ha, h2, htail, hdenom, hnum⟩ := of_decide_eq_true hc.1
+  refine ⟨hr, hK₀, ha, h2, htail, hdenom, hnum, fun k hk => ?_⟩
   rcases Finset.mem_Icc.mp hk with ⟨hk2, hkK⟩
-  interval_cases k
-  · exact h2
-  · exact h3
-  · exact h4
-  · exact h5
-  · exact h6
+  exact hyperEdgeBound_of_checkEdges hc.2 k hk2 (by omega)
 
-private theorem edge_starCone_r3_k3 {a b : ℚ}
-    (hp : (3 : ℚ) / 2 * ((9270307 / 12500000) / piLo) ≤ a * (3 : ℕ) + b) :
-    HyperEdgeBound 3 3 ((a : ℝ) * (3 : ℕ) + (b : ℝ)) :=
-  hyperEdgeBound_starCone_of_rat (by decide) (by decide)
-    (s_lo := (122474487139 / 50000000000)) (s_hi := (244948974279 / 100000000000))
-    (θ := (9270307 / 12500000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 9270307 12500000 147474487139 200000000000)
-    hp
-
-private theorem edge_sheppard_r3_k2 :
-    HyperEdgeBound 3 2
-      (((18389141 / 100000000 : ℚ) : ℝ) * (2 : ℕ) + ((-19757453 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_pairwise_three_two (by norm_num)
-
-private theorem edge_sheppard_r3_k3 :
-    HyperEdgeBound 3 3
-      (((18389141 / 100000000 : ℚ) : ℝ) * (3 : ℕ) + ((-19757453 / 100000000 : ℚ) : ℝ)) :=
-  edge_starCone_r3_k3 (by norm_num [piLo])
-
-private theorem edge_sheppard_r3_k4 :
-    HyperEdgeBound 3 4
-      (((18389141 / 100000000 : ℚ) : ℝ) * (4 : ℕ) + ((-19757453 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_cap_of_rat (by decide) (by decide)
-    (s_hi := 3) (θ := (21026727 / 25000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 21026727 25000000 2 3)
-    (by norm_num [piLo])
-
-private theorem edge_sheppard_r3_k5 :
-    HyperEdgeBound 3 5
-      (((18389141 / 100000000 : ℚ) : ℝ) * (5 : ℕ) + ((-19757453 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_cap_of_rat (by decide) (by decide)
-    (s_hi := (173205080757 / 50000000000)) (θ := (18062853 / 20000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 18062853 20000000 123384572681261108306951 199282032302955566772196)
-    (by norm_num [piLo])
-
-private theorem edge_sheppard_r3_k6 :
-    HyperEdgeBound 3 6
-      (((18389141 / 100000000 : ℚ) : ℝ) * (6 : ℕ) + ((-19757453 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_cap_of_rat (by decide) (by decide)
-    (s_hi := (387298334621 / 100000000000)) (θ := (47426207 / 50000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 47426207 50000000 230685445388666637595453 395766111540666812022735)
-    (by norm_num [piLo])
+private def starCone_r3_k3 : EdgeCert :=
+  .starCone (122474487139 / 50000000000) (244948974279 / 100000000000) (9270307 / 12500000)
 
 /-- Verified dual-LP certificate at `r = 3` (`K₀ = 6`). -/
 theorem cert_r3_sheppard :
-    HyperDualCert 3 6 (18389141 / 100000000 : ℚ) (-19757453 / 100000000 : ℚ) where
-  hr := by decide
-  hK₀ := by decide
-  ha := by norm_num
-  h2 := by norm_num
-  htail := by norm_num
-  hdenom := by norm_num
-  hnum := by norm_num
-  hedge := hedge_six edge_sheppard_r3_k2 edge_sheppard_r3_k3 edge_sheppard_r3_k4
-    edge_sheppard_r3_k5 edge_sheppard_r3_k6
-
-private theorem edge_slepian_r3_k2 :
-    HyperEdgeBound 3 2
-      (((17970677 / 100000000 : ℚ) : ℝ) * (2 : ℕ) + ((-18502061 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_pairwise_three_two (by norm_num)
-
-private theorem edge_slepian_r3_k3 :
-    HyperEdgeBound 3 3
-      (((17970677 / 100000000 : ℚ) : ℝ) * (3 : ℕ) + ((-18502061 / 100000000 : ℚ) : ℝ)) :=
-  edge_starCone_r3_k3 (by norm_num [piLo])
-
-private theorem mom4_slepian_r3_k4 :
-    ((42647757861 / 2500000000000) : ℚ) ≤
-      qMomentLower 4 4 2 2 (61237 / 50000) 2 sqrtTwoPiHi :=
-  le_qMomentLower_of_check 42647757861 2500000000000 61237 50000 2 1
-
-private theorem edge_slepian_r3_k4 :
-    HyperEdgeBound 3 4
-      (((17970677 / 100000000 : ℚ) : ℝ) * (4 : ℕ) + ((-18502061 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 4) (m_out := 2) (S_out := 2)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := 3) (θ := (46364781 / 50000000))
-    (γ_lo := (61237 / 50000)) (B := 2)
-    (I4_lo := (42647757861 / 2500000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 46364781 50000000 3 5)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 3749970169 5000000000 2 1)
-    (qEval_qExpOddPoly_nonneg 1 4 2 1)
-    mom4_slepian_r3_k4
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r3_k5 :
-    ((12611397757 / 10000000000000) : ℚ) ≤
-      qMomentLower 4 1 1 1 (106819 / 100000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 12611397757 10000000000000 106819 100000 3 5
-
-private theorem edge_slepian_r3_k5 :
-    HyperEdgeBound 3 5
-      (((17970677 / 100000000 : ℚ) : ℝ) * (5 : ℕ) + ((-18502061 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 1) (m_out := 1) (S_out := 1)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (346410161513 / 100000000000)) (θ := (100872693 / 100000000))
-    (γ_lo := (106819 / 100000)) (B := (3 / 5))
-    (I4_lo := (12611397757 / 10000000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 100872693 100000000 26646935501 50000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 11410298761 20000000000 3 5)
-    (qEval_qExpOddPoly_nonneg 1 2 3 5)
-    mom4_slepian_r3_k5
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r3_k6 :
-    ((8905614613 / 10000000000000) : ℚ) ≤
-      qMomentLower 4 1 1 1 (96873 / 100000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 8905614613 10000000000000 96873 100000 3 5
-
-private theorem mom6_slepian_r3_k6 :
-    ((400160759 / 10000000000000) : ℚ) ≤
-      qMomentLower 6 1 1 1 (96873 / 100000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 400160759 10000000000000 96873 100000 3 5
-
-private theorem edge_slepian_r3_k6 :
-    HyperEdgeBound 3 6
-      (((17970677 / 100000000 : ℚ) : ℝ) * (6 : ℕ) + ((-18502061 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 1) (m_out := 1) (S_out := 1)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (19364916731 / 5000000000)) (θ := (53271811 / 50000000))
-    (γ_lo := (96873 / 100000)) (B := (3 / 5))
-    (I4_lo := (8905614613 / 10000000000000)) (I6_lo := (400160759 / 10000000000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 53271811 50000000 19364916731 40000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 9384378129 20000000000 3 5)
-    (qEval_qExpOddPoly_nonneg 1 2 3 5)
-    mom4_slepian_r3_k6
-    (fun _ => mom6_slepian_r3_k6)
-    (by norm_num [Nat.choose, piLo])
+    HyperDualCert 3 6 (18389141 / 100000000 : ℚ) (-19757453 / 100000000 : ℚ) :=
+  mkCert [
+    .pairwise32,
+    starCone_r3_k3,
+    .cap 3 (21026727 / 25000000),
+    .cap (173205080757 / 50000000000) (18062853 / 20000000),
+    .cap (387298334621 / 100000000000) (47426207 / 50000000)]
 
 /-- Verified dual-LP certificate at `r = 3` (`K₀ = 6`). -/
 theorem cert_r3_slepian :
-    HyperDualCert 3 6 (17970677 / 100000000 : ℚ) (-18502061 / 100000000 : ℚ) where
-  hr := by decide
-  hK₀ := by decide
-  ha := by norm_num
-  h2 := by norm_num
-  htail := by norm_num
-  hdenom := by norm_num
-  hnum := by norm_num
-  hedge := hedge_six edge_slepian_r3_k2 edge_slepian_r3_k3 edge_slepian_r3_k4
-    edge_slepian_r3_k5 edge_slepian_r3_k6
-
-private theorem edge_sheppard_r4_k2 :
-    HyperEdgeBound 4 2
-      (((19737623 / 100000000 : ℚ) : ℝ) * (2 : ℕ) + ((-18991953 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_pairwise_of_rat (by decide) (by decide)
-    (s_lo := 2) (θ := (64350151 / 100000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 64350151 100000000 4 5)
-    (by norm_num [piLo])
-
-private theorem edge_sheppard_r4_k3 :
-    HyperEdgeBound 4 3
-      (((19737623 / 100000000 : ℚ) : ℝ) * (3 : ℕ) + ((-18991953 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_starCone_of_rat (by decide) (by decide)
-    (s_lo := (141421356237 / 50000000000)) (s_hi := (11313708499 / 4000000000))
-    (θ := (42119239 / 50000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 42119239 50000000 166421356237 250000000000)
-    (by norm_num [piLo])
-
-private theorem edge_sheppard_r4_k4 :
-    HyperEdgeBound 4 4
-      (((19737623 / 100000000 : ℚ) : ℝ) * (4 : ℕ) + ((-18991953 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_starCone_of_rat (by decide) (by decide)
-    (s_lo := (346410161513 / 100000000000)) (s_hi := (173205080757 / 50000000000))
-    (θ := (11665817 / 12500000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 11665817 12500000 148803387171 250000000000)
-    (by norm_num [piLo])
-
-private theorem edge_sheppard_r4_k5 :
-    HyperEdgeBound 4 5
-      (((19737623 / 100000000 : ℚ) : ℝ) * (5 : ℕ) + ((-18991953 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_cap_of_rat (by decide) (by decide)
-    (s_hi := 4) (θ := (98843249 / 100000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 98843249 100000000 11 20)
-    (by norm_num [piLo])
-
-private theorem edge_sheppard_r4_k6 :
-    HyperEdgeBound 4 6
-      (((19737623 / 100000000 : ℚ) : ℝ) * (6 : ℕ) + ((-18991953 / 100000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_cap_of_rat (by decide) (by decide)
-    (s_hi := (894427191 / 200000000)) (θ := (102760211 / 100000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 102760211 100000000 3095479640399849519 5988854382000752405)
-    (by norm_num [piLo])
+    HyperDualCert 3 6 (17970677 / 100000000 : ℚ) (-18502061 / 100000000 : ℚ) :=
+  mkCert [
+    .pairwise32,
+    starCone_r3_k3,
+    .slepian 4 2 2 3 (46364781 / 50000000) (11 / 9) 2 (17 / 1000) 0,
+    .slepian 1 1 1 (346410161513 / 100000000000) (100872693 / 100000000) (106819 / 100000) (3 / 5)
+      (12611397757 / 10000000000000) 0,
+    .slepian 1 1 1 (19364916731 / 5000000000) (53271811 / 50000000) (96873 / 100000) (3 / 5)
+      (8905614613 / 10000000000000) (400160759 / 10000000000000)]
 
 /-- Verified dual-LP certificate at `r = 4` (`K₀ = 6`). -/
 theorem cert_r4_sheppard :
-    HyperDualCert 4 6 (19737623 / 100000000 : ℚ) (-18991953 / 100000000 : ℚ) where
-  hr := by decide
-  hK₀ := by decide
-  ha := by norm_num
-  h2 := by norm_num
-  htail := by norm_num
-  hdenom := by norm_num
-  hnum := by norm_num
-  hedge := hedge_six edge_sheppard_r4_k2 edge_sheppard_r4_k3 edge_sheppard_r4_k4
-    edge_sheppard_r4_k5 edge_sheppard_r4_k6
-
-private theorem edge_slepian_r8_k2 :
-    HyperEdgeBound 8 2
-      (((666667 / 4000000 : ℚ) : ℝ) * (2 : ℕ) + ((0 : ℚ) : ℝ)) :=
-  hyperEdgeBound_pairwise_of_rat (by decide) (by decide)
-    (s_lo := (141421356237 / 50000000000)) (θ := (89112291 / 100000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 89112291 100000000 47140452079 75000000000)
-    (by norm_num [piLo])
-
-private theorem edge_slepian_r8_k3 :
-    HyperEdgeBound 8 3
-      (((666667 / 4000000 : ℚ) : ℝ) * (3 : ℕ) + ((0 : ℚ) : ℝ)) :=
-  hyperEdgeBound_starCone_of_rat (by decide) (by decide)
-    (s_lo := 4) (s_hi := 4)
-    (θ := (26179949 / 25000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 26179949 25000000 1 2)
-    (by norm_num [piLo])
-
-private theorem mom4_slepian_r8_k4 :
-    ((40268530757 / 5000000000000) : ℚ) ≤
-      qMomentLower 4 3 3 2 (80281 / 100000) (5 / 2) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 40268530757 5000000000000 80281 100000 5 2
-
-private theorem edge_slepian_r8_k4 :
-    HyperEdgeBound 8 4
-      (((666667 / 4000000 : ℚ) : ℝ) * (4 : ℕ) + ((0 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 3) (m_out := 3) (S_out := 2)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (122474487139 / 25000000000)) (θ := (116808089 / 100000000))
-    (γ_lo := (80281 / 100000)) (B := (5 / 2))
-    (I4_lo := (40268530757 / 5000000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 116808089 100000000 122474487139 312500000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 6445038961 20000000000 5 2)
-    (qEval_qExpOddPoly_nonneg 1 4 5 2)
-    mom4_slepian_r8_k4
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r8_k5 :
-    ((3011188201 / 10000000000000) : ℚ) ≤
-      qMomentLower 4 1 1 1 (18057 / 25000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 3011188201 10000000000000 18057 25000 3 5
-
-private theorem edge_slepian_r8_k5 :
-    HyperEdgeBound 8 5
-      (((666667 / 4000000 : ℚ) : ℝ) * (5 : ℕ) + ((0 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 1) (m_out := 1) (S_out := 1)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (565685424949 / 100000000000)) (θ := (15260733 / 12500000))
-    (γ_lo := (18057 / 25000)) (B := (3 / 5))
-    (I4_lo := (3011188201 / 10000000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 15260733 12500000 565685424949 1650000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 326055249 1250000000 3 5)
-    (qEval_qExpOddPoly_nonneg 1 2 3 5)
-    mom4_slepian_r8_k5
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r8_k6 :
-    ((2239046637 / 10000000000000) : ℚ) ≤
-      qMomentLower 4 1 1 1 (13359 / 20000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 2239046637 10000000000000 13359 20000 3 5
-
-private theorem mom6_slepian_r8_k6 :
-    ((50687217 / 10000000000000) : ℚ) ≤
-      qMomentLower 6 1 1 1 (13359 / 20000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 50687217 10000000000000 13359 20000 3 5
-
-private theorem edge_slepian_r8_k6 :
-    HyperEdgeBound 8 6
-      (((666667 / 4000000 : ℚ) : ℝ) * (6 : ℕ) + ((0 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 1) (m_out := 1) (S_out := 1)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (632455532033 / 100000000000)) (θ := (15714567 / 12500000))
-    (γ_lo := (13359 / 20000)) (B := (3 / 5))
-    (I4_lo := (2239046637 / 10000000000000)) (I6_lo := (50687217 / 10000000000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 15714567 12500000 632455532033 2050000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 178462881 800000000 3 5)
-    (qEval_qExpOddPoly_nonneg 1 2 3 5)
-    mom4_slepian_r8_k6
-    (fun _ => mom6_slepian_r8_k6)
-    (by norm_num [Nat.choose, piLo])
+    HyperDualCert 4 6 (19737623 / 100000000 : ℚ) (-18991953 / 100000000 : ℚ) :=
+  mkCert [
+    .pairwise 2 (64350151 / 100000000),
+    .starCone (141421356237 / 50000000000) (11313708499 / 4000000000) (42119239 / 50000000),
+    .starCone (346410161513 / 100000000000) (173205080757 / 50000000000) (11665817 / 12500000),
+    .cap 4 (98843249 / 100000000),
+    .cap (894427191 / 200000000) (102760211 / 100000000)]
 
 /-- Verified dual-LP certificate at `r = 8` (`K₀ = 6`). -/
 theorem cert_r8_slepian :
-    HyperDualCert 8 6 (666667 / 4000000 : ℚ) (0 : ℚ) where
-  hr := by decide
-  hK₀ := by decide
-  ha := by norm_num
-  h2 := by norm_num
-  htail := by norm_num
-  hdenom := by norm_num
-  hnum := by norm_num
-  hedge := hedge_six edge_slepian_r8_k2 edge_slepian_r8_k3 edge_slepian_r8_k4
-    edge_slepian_r8_k5 edge_slepian_r8_k6
-
-private theorem edge_slepian_r16_k2 :
-    HyperEdgeBound 16 2
-      (((4588373 / 50000000 : ℚ) : ℝ) * (2 : ℕ) + ((18096309 / 50000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_pairwise_of_rat (by decide) (by decide)
-    (s_lo := 4) (θ := (108083941 / 100000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 108083941 100000000 8 17)
-    (by norm_num [piLo])
-
-private theorem edge_slepian_r16_k3 :
-    HyperEdgeBound 16 3
-      (((4588373 / 50000000 : ℚ) : ℝ) * (3 : ℕ) + ((18096309 / 50000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_starCone_of_rat (by decide) (by decide)
-    (s_lo := (565685424949 / 100000000000)) (s_hi := (11313708499 / 2000000000))
-    (θ := (12002041 / 10000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 12002041 10000000 615685424949 1700000000000)
-    (by norm_num [piLo])
-
-private theorem mom4_slepian_r16_k4 :
-    ((22793381879 / 5000000000000) : ℚ) ≤
-      qMomentLower 4 4 3 5 (1480 / 2357) (39 / 10) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 22793381879 5000000000000 1480 2357 39 10
-
-private theorem edge_slepian_r16_k4 :
-    HyperEdgeBound 16 4
-      (((4588373 / 50000000 : ℚ) : ℝ) * (4 : ℕ) + ((18096309 / 50000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 4) (m_out := 3) (S_out := 5)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (692820323027 / 100000000000)) (θ := (128410129 / 100000000))
-    (γ_lo := (1480 / 2357)) (B := (39 / 10))
-    (I4_lo := (22793381879 / 5000000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 128410129 100000000 98974331861 350000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 1095200 5555449 39 10)
-    (qEval_qExpOddPoly_nonneg 1 10 39 10)
-    mom4_slepian_r16_k4
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r16_k5 :
-    ((35556367833 / 10000000000000) : ℚ) ≤
-      qMomentLower 4 4 3 6 (4 / 7) (21 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 35556367833 10000000000000 4 7 21 5
-
-private theorem edge_slepian_r16_k5 :
-    HyperEdgeBound 16 5
-      (((4588373 / 50000000 : ℚ) : ℝ) * (5 : ℕ) + ((18096309 / 50000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 4) (m_out := 3) (S_out := 6)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := 8) (θ := (33052161 / 25000000))
-    (γ_lo := (4 / 7)) (B := (21 / 5))
-    (I4_lo := (35556367833 / 10000000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 33052161 25000000 16 65)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 8 49 21 5)
-    (qEval_qExpOddPoly_nonneg 1 12 21 5)
-    mom4_slepian_r16_k5
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r16_k6 :
-    ((468300427 / 5000000000000) : ℚ) ≤
-      qMomentLower 4 1 1 1 (53239 / 100000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 468300427 5000000000000 53239 100000 3 5
-
-private theorem mom6_slepian_r16_k6 :
-    ((6867393 / 5000000000000) : ℚ) ≤
-      qMomentLower 6 1 1 1 (53239 / 100000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 6867393 5000000000000 53239 100000 3 5
-
-private theorem edge_slepian_r16_k6 :
-    HyperEdgeBound 16 6
-      (((4588373 / 50000000 : ℚ) : ℝ) * (6 : ℕ) + ((18096309 / 50000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 1) (m_out := 1) (S_out := 1)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (894427190999 / 100000000000)) (θ := (13481147 / 10000000))
-    (γ_lo := (53239 / 100000)) (B := (3 / 5))
-    (I4_lo := (468300427 / 5000000000000)) (I6_lo := (6867393 / 5000000000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 13481147 10000000 894427190999 4050000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 2834391121 20000000000 3 5)
-    (qEval_qExpOddPoly_nonneg 1 2 3 5)
-    mom4_slepian_r16_k6
-    (fun _ => mom6_slepian_r16_k6)
-    (by norm_num [Nat.choose, piLo])
+    HyperDualCert 8 6 (666667 / 4000000 : ℚ) (0 : ℚ) :=
+  mkCert [
+    .pairwise (141421356237 / 50000000000) (89112291 / 100000000),
+    .starCone 4 4 (26179949 / 25000000),
+    .slepian 3 3 2 (122474487139 / 25000000000) (116808089 / 100000000) (57 / 71) (5 / 2)
+      (161 / 20000) 0,
+    .slepian 1 1 1 (565685424949 / 100000000000) (15260733 / 12500000) (18057 / 25000) (3 / 5)
+      (3011188201 / 10000000000000) 0,
+    .slepian 1 1 1 (632455532033 / 100000000000) (15714567 / 12500000) (13359 / 20000) (3 / 5)
+      (2239046637 / 10000000000000) (50687217 / 10000000000000)]
 
 /-- Verified dual-LP certificate at `r = 16` (`K₀ = 6`). -/
 theorem cert_r16_slepian :
-    HyperDualCert 16 6 (4588373 / 50000000 : ℚ) (18096309 / 50000000 : ℚ) where
-  hr := by decide
-  hK₀ := by decide
-  ha := by norm_num
-  h2 := by norm_num
-  htail := by norm_num
-  hdenom := by norm_num
-  hnum := by norm_num
-  hedge := hedge_six edge_slepian_r16_k2 edge_slepian_r16_k3 edge_slepian_r16_k4
-    edge_slepian_r16_k5 edge_slepian_r16_k6
-
-private theorem edge_slepian_r64_k2 :
-    HyperEdgeBound 64 2
-      (((2318347 / 50000000 : ℚ) : ℝ) * (2 : ℕ) + ((16272637 / 25000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_pairwise_of_rat (by decide) (by decide)
-    (s_lo := 8) (θ := (66104337 / 50000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 66104337 50000000 16 65)
-    (by norm_num [piLo])
-
-private theorem edge_slepian_r64_k3 :
-    HyperEdgeBound 64 3
-      (((2318347 / 50000000 : ℚ) : ℝ) * (3 : ℕ) + ((16272637 / 25000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_three_of_rat (by decide)
-    (s_lo := (565685424949 / 50000000000)) (θ := (5577913 / 4000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 5577913 4000000 565685424949 3225000000000)
-    (by norm_num [piLo])
-
-private theorem mom4_slepian_r64_k4 :
-    ((67244281 / 2000000000000) : ℚ) ≤
-      qMomentLower 4 1 1 1 (20473 / 50000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 67244281 2000000000000 20473 50000 3 5
-
-private theorem edge_slepian_r64_k4 :
-    HyperEdgeBound 64 4
-      (((2318347 / 50000000 : ℚ) : ℝ) * (4 : ℕ) + ((16272637 / 25000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 1) (m_out := 1) (S_out := 1)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (277128129211 / 20000000000)) (θ := (142670897 / 100000000))
-    (γ_lo := (20473 / 50000)) (B := (3 / 5))
-    (I4_lo := (67244281 / 2000000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 142670897 100000000 277128129211 1930000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 419143729 5000000000 3 5)
-    (qEval_qExpOddPoly_nonneg 1 2 3 5)
-    mom4_slepian_r64_k4
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r64_k5 :
-    ((2035466543 / 2000000000000) : ℚ) ≤
-      qMomentLower 4 2 3 7 (333 / 883) (47 / 10) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 2035466543 2000000000000 333 883 47 10
-
-private theorem edge_slepian_r64_k5 :
-    HyperEdgeBound 64 5
-      (((2318347 / 50000000 : ℚ) : ℝ) * (5 : ℕ) + ((16272637 / 25000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 2) (m_out := 3) (S_out := 7)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := 16) (θ := (144595881 / 100000000))
-    (γ_lo := (333 / 883)) (B := (47 / 10))
-    (I4_lo := (2035466543 / 2000000000000)) (I6_lo := 0)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 144595881 100000000 32 257)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 110889 1559378 47 10)
-    (qEval_qExpOddPoly_nonneg 1 14 47 10)
-    mom4_slepian_r64_k5
-    (by omega)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r64_k6 :
-    ((4133382621 / 5000000000000) : ℚ) ≤
-      qMomentLower 4 2 3 7 (17 / 48) (23 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 4133382621 5000000000000 17 48 23 5
-
-private theorem mom6_slepian_r64_k6 :
-    ((56834371 / 1000000000000) : ℚ) ≤
-      qMomentLower 6 2 3 7 (17 / 48) (23 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 56834371 1000000000000 17 48 23 5
-
-private theorem edge_slepian_r64_k6 :
-    HyperEdgeBound 64 6
-      (((2318347 / 50000000 : ℚ) : ℝ) * (6 : ℕ) + ((16272637 / 25000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 2) (m_out := 3) (S_out := 7)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (1788854381999 / 100000000000)) (θ := (9119433 / 6250000))
-    (γ_lo := (17 / 48)) (B := (23 / 5))
-    (I4_lo := (4133382621 / 5000000000000)) (I6_lo := (56834371 / 1000000000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 9119433 6250000 1788854381999 16050000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 289 4608 23 5)
-    (qEval_qExpOddPoly_nonneg 1 14 23 5)
-    mom4_slepian_r64_k6
-    (fun _ => mom6_slepian_r64_k6)
-    (by norm_num [Nat.choose, piLo])
-
-private theorem mom4_slepian_r64_k7 :
-    ((155505707 / 10000000000000) : ℚ) ≤
-      qMomentLower 4 1 1 1 (6733 / 20000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 155505707 10000000000000 6733 20000 3 5
-
-private theorem mom6_slepian_r64_k7 :
-    ((930741 / 10000000000000) : ℚ) ≤
-      qMomentLower 6 1 1 1 (6733 / 20000) (3 / 5) sqrtTwoPiHi :=
-  le_qMomentLower_of_check 930741 10000000000000 6733 20000 3 5
-
-private theorem edge_slepian_r64_k7 :
-    HyperEdgeBound 64 7
-      (((2318347 / 50000000 : ℚ) : ℝ) * (7 : ℕ) + ((16272637 / 25000000 : ℚ) : ℝ)) :=
-  hyperEdgeBound_slepian_of_rat (m_in := 1) (m_out := 1) (S_out := 1)
-    (by decide) (by decide) (by decide) (by decide)
-    (s_lo := (979795897113 / 50000000000)) (θ := (18360289 / 12500000))
-    (γ_lo := (6733 / 20000)) (B := (3 / 5))
-    (I4_lo := (155505707 / 10000000000000)) (I6_lo := (930741 / 10000000000000))
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (cosBounds_of_check_le 18360289 12500000 89072354283 875000000000)
-    (by norm_num) (by norm_num) (by norm_num)
-    (qEval_qExpOddPoly_nonneg 45333289 800000000 3 5)
-    (qEval_qExpOddPoly_nonneg 1 2 3 5)
-    mom4_slepian_r64_k7
-    (fun _ => mom6_slepian_r64_k7)
-    (by norm_num [Nat.choose, piLo])
+    HyperDualCert 16 6 (4588373 / 50000000 : ℚ) (18096309 / 50000000 : ℚ) :=
+  mkCert [
+    .pairwise 4 (108083941 / 100000000),
+    .starCone (565685424949 / 100000000000) (11313708499 / 2000000000) (12002041 / 10000000),
+    .slepian 4 3 5 (692820323027 / 100000000000) (128410129 / 100000000) (1480 / 2357) (39 / 10)
+      (22793381879 / 5000000000000) 0,
+    .slepian 4 3 6 8 (33052161 / 25000000) (4 / 7) (21 / 5) (35556367833 / 10000000000000) 0,
+    .slepian 1 1 1 (894427190999 / 100000000000) (13481147 / 10000000) (53239 / 100000) (3 / 5)
+      (468300427 / 5000000000000) (6867393 / 5000000000000)]
 
 /-- Verified dual-LP certificate at `r = 64` (`K₀ = 7`). -/
 theorem cert_r64_slepian :
-    HyperDualCert 64 7 (2318347 / 50000000 : ℚ) (16272637 / 25000000 : ℚ) where
-  hr := by decide
-  hK₀ := by decide
-  ha := by norm_num
-  h2 := by norm_num
-  htail := by norm_num
-  hdenom := by norm_num
-  hnum := by norm_num
-  hedge := by
-    intro k hk
-    rcases Finset.mem_Icc.mp hk with ⟨hk2, hkK⟩
-    interval_cases k
-    · exact edge_slepian_r64_k2
-    · exact edge_slepian_r64_k3
-    · exact edge_slepian_r64_k4
-    · exact edge_slepian_r64_k5
-    · exact edge_slepian_r64_k6
-    · exact edge_slepian_r64_k7
+    HyperDualCert 64 7 (2318347 / 50000000 : ℚ) (16272637 / 25000000 : ℚ) :=
+  mkCert [
+    .pairwise 8 (66104337 / 50000000),
+    .pairwise (565685424949 / 50000000000) (5577913 / 4000000),
+    .slepian 1 1 1 (277128129211 / 20000000000) (142670897 / 100000000) (20473 / 50000) (3 / 5)
+      (67244281 / 2000000000000) 0,
+    .slepian 2 3 7 16 (144595881 / 100000000) (333 / 883) (47 / 10)
+      (2035466543 / 2000000000000) 0,
+    .slepian 2 3 7 (1788854381999 / 100000000000) (9119433 / 6250000) (17 / 48) (23 / 5)
+      (4133382621 / 5000000000000) (56834371 / 1000000000000),
+    .slepian 1 1 1 (979795897113 / 50000000000) (18360289 / 12500000) (6733 / 20000) (3 / 5)
+      (155505707 / 10000000000000) (930741 / 10000000000000)]
 
 end Cslib.Circuits.Frontier.Hypergraph

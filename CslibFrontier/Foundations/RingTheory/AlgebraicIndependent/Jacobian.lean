@@ -43,7 +43,6 @@ Jacobian minor—are factored out as shared lemmas for positive-characteristic J
 
 ## Main results
 
-* `MvPolynomial.totalDegree_pderiv_lt`: any nonzero partial derivative strictly drops total degree.
 * `MvPolynomial.eq_rename_some_of_forall_none_eq_zero`: a polynomial in `Option τ` whose support
   has exponent `0` at `none` pulls back along `rename some`.
 * `MvPolynomial.exists_max_algIndep_coord_extension`: completes an algebraically independent tuple
@@ -67,15 +66,6 @@ open Matrix Finset
     (f : Fin m → MvPolynomial (Fin n) R) :
     Matrix (Fin m) (Fin n) (MvPolynomial (Fin n) R) :=
   Matrix.of fun i j => pderiv j (f i)
-
-/-- A nonzero formal partial derivative strictly decreases `totalDegree`. -/
-theorem totalDegree_pderiv_lt {σ R : Type*} [CommSemiring R]
-    {g : MvPolynomial σ R} {i : σ} (hp : pderiv i g ≠ 0) :
-    (pderiv i g).totalDegree < g.totalDegree := by
-  have hpos : 0 < g.totalDegree := Nat.pos_of_ne_zero fun h0 => by
-    rw [totalDegree_eq_zero_iff_eq_C] at h0
-    exact hp (by rw [h0, pderiv_C])
-  exact Nat.lt_of_le_of_lt (totalDegree_pderiv_le g i) (Nat.sub_lt hpos Nat.one_pos)
 
 /-- A polynomial in `Option τ` whose support has exponent `0` in `none` lies in the image of
 `rename some`. -/
@@ -111,16 +101,16 @@ theorem pderiv_ne_zero_of_coeff_ne_zero {σ R : Type*} [CommSemiring R] [NoZeroD
   let s : σ →₀ ℕ := d - Finsupp.single i 1
   have hs_add : s + Finsupp.single i 1 = d := by
     ext j
-    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+    simp only [s, FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
       Finsupp.single_apply]
     by_cases hij : i = j
     · subst hij; simp only [↓reduceIte]; omega
-    · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
+    · simp only [Ne.symm hij, ↓reduceIte, tsub_zero, add_zero]
   have hsi : s i + 1 = d i := by
     have := congrArg (fun f : σ →₀ ℕ => f i) hs_add
-    simpa only [Finsupp.add_apply, Finsupp.single_eq_same] using this
+    simpa only [add_apply, Finsupp.single_eq_same] using this
   have hcoeff := congrArg (fun p : MvPolynomial σ R => p.coeff s) h0
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
+  rw [AddMonoidAlgebra.coeff_zero, zero_apply, coeff_pderiv, hs_add] at hcoeff
   have hcast' : ((s i : R) + 1) ≠ 0 := by
     rw [← Nat.cast_one, ← Nat.cast_add, hsi]
     exact hcast_ne
@@ -263,7 +253,7 @@ private theorem single_mem_span_jacobian_sup_of_separable_relation {F : Type*} [
         ∑ i : Fin m, aeval h (pderiv (some (Sum.inl i)) g) * jacobianMatrix f i l +
         ∑ j : s, aeval h (pderiv (some (Sum.inr j)) g) * (if j.val = l then (1 : R) else 0) =
           0 := by
-    have hcr := pderiv_aeval h g l
+    have hcr := Cslib.ForMathlib.MvPolynomial.pderiv_aeval h g l
     rw [hga, map_zero, Fintype.sum_option, Fintype.sum_sum_type] at hcr
     have hnone_term : pderiv l (h none) = if k = l then (1 : R) else 0 := by
       simp only [h, Option.elim'_none, pderiv_X, Pi.single_apply]
@@ -427,7 +417,7 @@ theorem aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero {R : Type*} [CommRing R] 
   let v : Fin m → MvPolynomial (Fin n) R := fun j => aeval f (pderiv j g)
   have hvM : v ᵥ* M = 0 := by
     funext k
-    have hcr := pderiv_aeval f g (ι k)
+    have hcr := Cslib.ForMathlib.MvPolynomial.pderiv_aeval f g (ι k)
     rw [hga, map_zero] at hcr
     simpa only [vecMul, dotProduct, v, M, Matrix.submatrix_apply, id_eq, jacobianMatrix,
       Matrix.of_apply, Pi.zero_apply] using hcr.symm

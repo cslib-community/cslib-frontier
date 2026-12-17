@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Data.Finsupp.Weight
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Finsupp.Order
 import Mathlib.Algebra.BigOperators.Fin
@@ -56,7 +57,7 @@ private theorem monomial_divided_differences (x : Fin n → A) (e : Fin n →₀
   · subst e
     refine ⟨fun _ => 0, ?_, ?_, ?_, ?_⟩ <;> simp
   · obtain ⟨i, hi⟩ := Finsupp.ne_iff.mp he0
-    have hi : e i ≠ 0 := by simpa only [Finsupp.zero_apply] using hi
+    have hi : e i ≠ 0 := by simpa only [zero_apply] using hi
     let e' := e - Finsupp.single i 1
     have hres : e' + Finsupp.single i 1 = e :=
       Finsupp.sub_add_single_one_cancel hi
@@ -72,9 +73,7 @@ private theorem monomial_divided_differences (x : Fin n → A) (e : Fin n →₀
     refine ⟨D, ?_, fun j => ?_, fun hz => by omega, fun j => ?_⟩
     · have hsum : (∑ j, D j * (C (x j) - X j)) =
           (∑ j, d j * (C (x j) - X j)) * X i + C (eval x q) * (C (x i) - X i) := by
-        simp only [D, add_mul, Finset.sum_add_distrib, ite_mul, zero_mul, Finset.sum_ite_eq',
-          Finset.mem_univ, ↓reduceIte, Finset.sum_mul]
-        exact congrArg (· + _) (Finset.sum_congr rfl fun _ _ => by ring)
+        sum_ring [D, add_mul, ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
       rw [hsum, ← hd, ← hq, map_mul, eval_X, map_mul]
       change C (eval x q) * C (x i) - q * X i = _
       ring
@@ -109,9 +108,7 @@ theorem polynomial_divided_differences (x : Fin n → A)
         conv_lhs => rw [p.as_sum]
         simp only [map_sum, Finset.sum_sub_distrib]
       _ = ∑ i, (∑ e ∈ p.support, D e i) * (C (x i) - X i) := by
-        simp_rw [hdiff]
-        rw [Finset.sum_comm]
-        simp only [Finset.sum_mul]
+        sum_ring [hdiff]
   · conv_rhs => rw [p.as_sum]
     simp only [map_sum, hdiag]
 

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.Rewinding
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -130,7 +130,7 @@ theorem isPPTOn_schnorrKnowledgeExtractor {A : MaliciousProver (ℕ × F.Desc)}
     (hA : A.IsPPT (encProd encUnary F.encDesc)) :
     IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) encBits
       (F.schnorrKnowledgeExtractor A) :=
-  isPPTOn_knowledgeExtractor F.isPPTOn_schnorrSampleChallenge
+  isPPTOn_knowledgeExtractor (enc := F.schnorrEncoding) F.isPPTOn_schnorrSampleChallenge
     F.computableInPolyTime_schnorrExtractWord hA
 
 /-- **Schnorr's protocol is a proof of knowledge of discrete logarithms.** At the security
@@ -202,15 +202,16 @@ theorem isPPTOn_schnorrPoKToDLogSolver {A : MaliciousProver (ℕ × F.Desc)}
 
 private theorem schnorrExtractionGame_le_dlog (A : MaliciousProver (ℕ × F.Desc)) (n : ℕ)
     (d : F.Desc) (α : ZMod (F.order d)) :
-    extractionGame F.schnorrEncoding (fun i => F.encScalar i.2)
+    Game.succProbability (extractionGame F.schnorrEncoding (fun i => F.encScalar i.2)
         (fun i α' u => α' • F.generator i.2 = u) (F.schnorrKnowledgeExtractor A) (n, d)
-        (α • F.generator d) true ≤
-      ((ProbComp.eval (F.schnorrPoKToDLogSolver A n (d, F.encode d (α • F.generator d)))).bind
-        fun guess => PMF.pure (decide ((ofBits guess : ZMod (F.order d)) = α))) true := by
+        (α • F.generator d)) ≤
+      Game.succProbability
+        ((ProbComp.eval (F.schnorrPoKToDLogSolver A n (d, F.encode d (α • F.generator d)))).bind
+          fun guess => PMF.pure (decide ((ofBits guess : ZMod (F.order d)) = α))) := by
   classical
   simp only [extractionGame, schnorrEncoding, encodeEmbedding, schnorrPoKToDLogSolver,
     Function.Embedding.coeFn_mk, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun w _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun w _ => ?_
   by_cases h : ∃ x : ZMod (F.order d), F.encScalar d x = w ∧
       x • F.generator d = α • F.generator d
   · have ⟨x, hx, hsmul⟩ := h
@@ -219,7 +220,7 @@ private theorem schnorrExtractionGame_le_dlog (A : MaliciousProver (ℕ × F.Des
       rw [← hx, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
         ZMod.natCast_zmod_val, hxα]
     simp [h, hguess]
-  · simp [h]
+  · simp [Game.succProbability, h]
 
 /-- **Quantitative average-key reduction from `schnorrPoKGame` to `discreteLogGame`.** When every
 group in the support of `setup n` has order at least `m > 0`, a prover's average acceptance
@@ -261,10 +262,8 @@ theorem succProbability_schnorrPoKGame_le (setup : ℕ → PMF F.Desc)
       ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)) hκ_d
     simp only [PMF.bind_map, Function.comp_def] at hsq
     refine hsq.trans ?_
-    rw [NNReal.coe_le_coe]
-    refine Game.succProbability_mono
-      (Probability.PMF.bind_apply_mono_on_support _ _ fun α _ => ?_)
-    exact F.schnorrExtractionGame_le_dlog A n d α
+    exact NNReal.coe_le_coe.mpr <| Game.succProbability_bind_mono_on_support _ fun α _ =>
+      F.schnorrExtractionGame_le_dlog A n d α
   have hsampled :
       (Game.succProbability ((setup n).bind G) : ℝ) ≤
         κ + √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n)) :=
@@ -416,20 +415,16 @@ theorem advantage_chvzkGame_andProof_schnorrProbFamily_le {σ : Type} (setup : �
         (fun m => (setup m).map (m, ·))
         (andSimulator F.schnorrSimulator F.schnorrSimulator) A n) ≤
       4 / 2 ^ n := by
-  refine ((simulatorRealizedBy_andSimulator F.simulatorRealizedBy_schnorrSimulator
-    F.simulatorRealizedBy_schnorrSimulator).advantage_chvzkGame_le_of_closeTo_transcript
-    (P := fun j => (F.schnorrFamily j).andProof (F.schnorrFamily j))
-    (P' := fun i => (F.schnorrProbFamily i).andProof (F.schnorrProbFamily i))
-    (εP := 2 / 2 ^ n) (εS := 2 / 2 ^ n)
-    (fun j => andProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
-      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
-    (fun i hi x y _ c => by
-      supp_cases hi with ⟨d, -, rfl⟩
-      exact F.closeTo_transcript_andProof_schnorrProbFamily (n, d) x y c)
-    (fun i hi => by
-      supp_cases hi
-      rw [← ENNReal.add_div, one_add_one_eq_two]
-      exact le_of_eq (by simp)) A).trans_eq (by ext; push_cast; ring)
+  refine (F.indistinguishableWithin_chvzkGame_linearProbFamily_andProof setup
+    (fun j => F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
+    (fun j => F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
+    F.simulatorRealizedBy_schnorrSimulator F.simulatorRealizedBy_schnorrSimulator
+    (εS₀ := fun n (_ : Unit) => (1 / 2 : ℝ≥0) ^ n)
+    (εS₁ := fun n (_ : Unit) => (1 / 2 : ℝ≥0) ^ n)
+    (fun _ _ _ _ => by simp) (fun _ _ _ _ => by simp)
+    (Within := fun _ (_ : Unit) _ => True) n () A trivial).trans_eq ?_
+  simp [one_div]
+  ring
 
 /-- **Computational special HVZK of the conjunction of two fair-coin Schnorr protocols** (original
 instantiation combining [BonehShoup2023], Example 19.3, p. 774, and Theorem 19.18, pp. 787–788,

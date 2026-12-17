@@ -25,15 +25,15 @@ cancels the conditioning denominator before the source and endpoint sums are tak
 Empty slices have mean zero and need no nonemptiness hypothesis.
 
 The resulting root-metric comparison consumes the concrete coupled product estimate of
-`CslibFrontier.Computability.LogSpaceDerandomization.ProductError`. For a coarse bin `b ≥ a`, the
+`CslibFrontier.Computability.LogSpaceDerandomization.ProductError`. For a coarse bin `0 ≤ b`, the
 common coefficient is `(b / a) * (f / πf)`: homogeneity contributes one factor `b / a`, and source
 release contributes exactly `f / u` to the right error. The conservative comparison constant
 is `(2 ^ (s - 1) * s ^ s) * (2 ^ (2 * (s - 1)) * s ^ s)`.
 
 The product-seed slice identity connects this finite operator to the actual true-atom
-expectation in `Matrix.expect_correctionAtom_mul_denseAtom`. No estimator mean or error
-contract is assumed. Fine-bin conditioning changes, domination of true signed contributions,
-and the recursive estimator remain separate.
+expectation in `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom`. No estimator
+mean or error contract is assumed. Fine-bin conditioning changes, domination of true signed
+contributions, and the recursive estimator remain separate.
 
 ## Main results
 
@@ -139,7 +139,8 @@ theorem conditionalTableMean_comp_equiv {Ω' : Type*} [Fintype Ω'] {X Y : Ω �
 
 omit [Fintype V] in
 /-- With separate source, intermediate and terminal seed coordinates, the actual slice is
-exactly the product slice used by `Matrix.expect_correctionAtom_mul_denseAtom`. -/
+exactly the product slice used by
+`Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom`. -/
 theorem conditionalTableMean_eq_expect_product {ι κ υ : Type*}
     [Fintype ι] [Fintype κ] [Fintype υ] (X : ι → V → Prop) (Y : υ → V → Prop)
     [∀ t x, Decidable (X t x)] [∀ t y, Decidable (Y t y)]
@@ -169,7 +170,8 @@ costs one power of that scalar. The actual conditioning density cancels before s
 source and endpoint coordinates. Neither nonempty slices nor independence are required. -/
 theorem rootDistPow_conditionalTableMean_mul_le (hs : s ≠ 0) (hN : 0 < N) (hu : 0 < u)
     {c : ℝ} (hc : 0 ≤ c) {H H' : Ω → V → V → ℝ}
-    (hH : ∀ σ x y, 0 ≤ H σ x y) (hH' : ∀ σ x y, 0 ≤ H' σ x y) :
+    (hH : ∀ σ x y, X σ x ∧ Y σ y → 0 ≤ H σ x y)
+    (hH' : ∀ σ x y, X σ x ∧ Y σ y → 0 ≤ H' σ x y) :
     rootDistPow s N u X Y (fun _ x y => c * conditionalTableMean X Y H x y)
         (fun _ x y => c * conditionalTableMean X Y H' x y) ≤
       (2 ^ (s - 1) * (s : ℝ) ^ s) * c * rootDistPow s N u X Y H H' := by
@@ -187,23 +189,24 @@ theorem rootDistPow_conditionalTableMean_mul_le (hs : s ≠ 0) (hN : 0 < N) (hu 
       rw [hmask]
       simpa only [conditionalTableMean, mem_filter, mem_univ, true_and] using
         dens_mul_root_expect_sub_pow_le ({σ | X σ x ∧ Y σ y} : Finset Ω) hs hc
-          (fun σ _ => hH σ x y) (fun σ _ => hH' σ x y)
+          (fun σ hσ => hH σ x y (mem_filter.mp hσ).2)
+          (fun σ hσ => hH' σ x y (mem_filter.mp hσ).2)
     _ = _ := by
       rw [rootDistPow, rowNormPow, expect_filtered_sum_eq]
       simp only [← mul_sum]
       ring
 
 /-- **Coarse-bin conditional product comparison**. The sample is the actual finite product
-mean multiplied by `(b / a) * (f / πf)`, as in (7.2) after division by `a`, with `b ≥ a`.
+mean multiplied by `(b / a) * (f / πf)`, as in (7.2) after division by `a`, with `0 ≤ b`.
 The coefficient `f / πf` is left explicit; identifying `πf` with the intermediate channel's
-uniform hit density is part of `Matrix.expect_correctionAtom_mul_denseAtom`.
+uniform hit density is part of `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom`.
 
 This estimate proves the single-power `b / a` cost and exact right-source factor `f / u`.
 It concerns root error; clipped relative error additionally needs domination by the true raw
 input, and the finer `b < a` bound requires changing terminal conditioning first. -/
 theorem rootDistPow_coarseProductMean_le {Z : Ω → V → Prop}
     [∀ σ z, Decidable (Z σ z)] {a b f πf : ℝ}
-    (hs : s ≠ 0) (hN : 0 < N) (hu : 0 < u) (ha : 0 < a) (hab : a ≤ b)
+    (hs : s ≠ 0) (hN : 0 < N) (hu : 0 < u) (ha : 0 < a) (hb : 0 ≤ b)
     (hf : 0 < f) (hπf : 0 < πf) {F F' B B' : Ω → V → V → ℝ}
     (hF : ∀ σ x z, 0 ≤ F σ x z) (hF' : ∀ σ x z, 0 ≤ F' σ x z)
     (hB : ∀ σ z y, 0 ≤ B σ z y) (hB' : ∀ σ z y, 0 ≤ B' σ z y)
@@ -220,7 +223,6 @@ theorem rootDistPow_coarseProductMean_le {Z : Ω → V → Prop}
         (CB * Kr * rootDistPow s N u X Z F F' +
           CF * Kc * (f / u) * rootDistPow s N f Z Y B B') := by
   dsimp only
-  have hb : 0 ≤ b := ha.le.trans hab
   have hc : 0 ≤ (b / a) * (f / πf) := by positivity
   calc
     _ ≤ (2 ^ (s - 1) * (s : ℝ) ^ s) * ((b / a) * (f / πf)) *
@@ -228,8 +230,8 @@ theorem rootDistPow_coarseProductMean_le {Z : Ω → V → Prop}
           (fun σ x y => ∑ z ∈ ({z | Z σ z} : Finset V), F σ x z * B σ z y)
           (fun σ x y => ∑ z ∈ ({z | Z σ z} : Finset V), F' σ x z * B' σ z y) :=
       rootDistPow_conditionalTableMean_mul_le hs hN hu hc
-        (fun σ x y => sum_nonneg fun z _ => mul_nonneg (hF σ x z) (hB σ z y))
-        (fun σ x y => sum_nonneg fun z _ => mul_nonneg (hF' σ x z) (hB' σ z y))
+        (fun σ x y _ => sum_nonneg fun z _ => mul_nonneg (hF σ x z) (hB σ z y))
+        (fun σ x y _ => sum_nonneg fun z _ => mul_nonneg (hF' σ x z) (hB' σ z y))
     _ ≤ (2 ^ (s - 1) * (s : ℝ) ^ s) * ((b / a) * (f / πf)) *
         ((2 ^ (2 * (s - 1)) * (s : ℝ) ^ s) *
           (CB * Kr * rootDistPow s N u X Z F F' +

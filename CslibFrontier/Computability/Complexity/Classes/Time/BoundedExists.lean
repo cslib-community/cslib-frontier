@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Bounded existential quantification in exponential time
@@ -26,7 +27,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 A test `f` that is computable in polynomial time can be tried on every word of length `ℓ x`,
 for `ℓ` computable in polynomial time, within time `2 ^ O(|x| + ℓ x)`
 (`Cslib.Complexity.exists_computableInO_any_enumList`). The candidates are streamed in place by
-`Turing.MultiTapeTM.ComputableInO.exists_bits`, with independent time and space bounds.
+`Turing.MultiTapeTM.ComputableInOWithOutput.exists_bits`, with independent time and space bounds.
 Every polynomial in the cost is absorbed by the exponential, so the exponent is linear in
 `|x| + ℓ x`, with a constant
 that depends on the test.
@@ -56,11 +57,12 @@ then whether some word of length `ℓ x` passes `f` with `x` is computable withi
 and visits every candidate once. -/
 theorem exists_computableInO_any_enumList {β : Type} {encB : β ↪ List Bool}
     {f : β × List Bool → Bool} {Tf Sf : β × List Bool → ℕ}
-    (hf : ComputableInO f (encProd encB encBits) encBool Tf Sf)
+    (hf : ComputableInOWithOutput f (encProd encB encBits) encBool Tf Sf)
     (hTf : PolyBounded (fun q => (encProd encB encBits q).length) Tf)
     (hSf : PolyBounded (fun q => (encProd encB encBits q).length) Sf)
     {ℓ : β → ℕ} (hℓ : ComputableInPolyTime ℓ encB encUnary) :
-    ∃ K, ComputableInO (fun x => (Cslib.BitString.enumList (ℓ x)).any fun w => f (x, w)) encB
+    ∃ K,
+      ComputableInOWithOutput (fun x => (Cslib.BitString.enumList (ℓ x)).any fun w => f (x, w)) encB
       encBool (fun x => 2 ^ (K * ((encB x).length + ℓ x)))
       (fun x => 2 ^ (K * ((encB x).length + ℓ x))) := by
   let size := fun p : β × ℕ => (encProd encB encUnary p).length
@@ -88,17 +90,9 @@ theorem exists_computableInO_any_enumList {β : Type} {encB : β ↪ List Bool}
     set X := 2 ^ (3 * (n + L))
     have hcost : overhead (x, L) + T (x, L) + S (x, L) ≤ C * 2 ^ (2 * n + 1 + L) := by
       simpa only [length_encProd, encUnary_apply, List.length_replicate] using hC (x, L)
-    have hI : 2 ^ n ≤ X := Nat.pow_le_pow_right (by decide) (by omega)
-    have hsingle : 2 ^ (2 * n + 1 + L) ≤ 2 * X := by
-      calc 2 ^ (2 * n + 1 + L) ≤ 2 ^ (3 * (n + L) + 1) :=
-            Nat.pow_le_pow_right (by decide) (by omega)
-        _ = 2 * X := by rw [pow_succ, Nat.mul_comm]
-  · have hprod : 2 ^ L * 2 ^ (2 * n + 1 + L) ≤ 2 * X := by
-      calc 2 ^ L * 2 ^ (2 * n + 1 + L) = 2 ^ (2 * (n + L) + 1) := by rw [← pow_add]; congr 1; omega
-        _ ≤ 2 ^ (3 * (n + L) + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-        _ = 2 * X := by rw [pow_succ, Nat.mul_comm]
-    have hdouble : (2 ^ L + 1) * 2 ^ (2 * n + 1 + L) ≤ 4 * X := by
-      rw [Nat.add_mul, Nat.one_mul]; omega
+    have hI : 2 ^ n ≤ X := by nat_log
+    have hsingle : 2 ^ (2 * n + 1 + L) ≤ 2 * X := by dsimp only [X]; nat_log
+  · have hdouble : (2 ^ L + 1) * 2 ^ (2 * n + 1 + L) ≤ 4 * X := by dsimp only [X]; nat_log
     calc Ti x + (2 ^ L + 1) * (overhead (x, L) + T (x, L))
         ≤ CI * 2 ^ n + (2 ^ L + 1) * (C * 2 ^ (2 * n + 1 + L)) :=
           Nat.add_le_add (hCI x) (Nat.mul_le_mul_left _ (by omega))

@@ -349,22 +349,6 @@ theorem uniformOfFintype_map_partyRefresh_update_share (params : Params F Party)
   rw [hfun, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_sum_update r_other h,
     uniformOfFintype_map_refreshShare]
 
-private def addPairEquiv (R : Type*) [AddGroup R] : (R × R) ≃ (R × R) where
-  toFun p := (p.fst, p.fst + p.snd)
-  invFun p := (p.fst, -p.fst + p.snd)
-  left_inv p := by
-    rcases p with ⟨r₀, r_ref⟩
-    simp
-  right_inv p := by
-    rcases p with ⟨r₀, r₁⟩
-    simp
-
-private theorem uniformOfFintype_bind_add_pair (params : Params F Party) :
-    ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
-      (PMF.uniformOfFintype (Randomness params)).map fun r_ref => (r₀, r₀ + r_ref)) =
-      PMF.uniformOfFintype (Randomness params × Randomness params) := by
-  relabel_uniform (addPairEquiv (Randomness params))
-
 /-- **Single-Epoch Markov Independence:** for a uniform initial sharing `share params r₀ a` and an
 independent uniform zero-share refresh `r_ref`, the joint distribution of pre-refresh and
 post-refresh shares equals the product of two independent draws from
@@ -375,31 +359,9 @@ theorem refreshPair_eq_prod_shareDist (params : Params F Party) (a : F) :
         (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
       ((Shamir.scheme params).shareDist a).bind (fun s₀ =>
         ((Shamir.scheme params).shareDist a).map fun s₁ => (s₀, s₁)) := by
-  have hleft :
-      ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
-        (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
-          (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
-        (PMF.uniformOfFintype (Randomness params × Randomness params)).map
-          (fun p => (share params p.fst a, share params p.snd a)) := by
-    rw [show
-        ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
-          (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
-            (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
-          ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
-            (PMF.uniformOfFintype (Randomness params)).map fun r_ref => (r₀, r₀ + r_ref)).map
-            (fun p => (share params p.fst a, share params p.snd a)) by
-        simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, refreshShare_share],
-      uniformOfFintype_bind_add_pair]
-  have hright :
-      (((Shamir.scheme params).shareDist a).bind fun s₀ =>
-        ((Shamir.scheme params).shareDist a).map fun s₁ => (s₀, s₁)) =
-        (PMF.uniformOfFintype (Randomness params × Randomness params)).map
-          (fun p => (share params p.fst a, share params p.snd a)) := by
-    simp only [SecretSharing.Scheme.shareDist, Shamir.scheme, Shamir.schemeWith,
-      Shamir.uniformTailSampler, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    exact Cslib.Probability.PMF.uniformOfFintype_bind_map
-      (fun r₀ r₁ => (share params r₀ a, share params r₁ a))
-  rw [hleft, hright]
+  simp only [SecretSharing.Scheme.shareDist, Shamir.scheme, Shamir.schemeWith,
+    Shamir.uniformTailSampler, refreshShare_share]
+  relabel_uniform (fun p => (p.1, p.1 + p.2))
 
 /-- Any two unauthorized coalitions `I₀, I₁` (`I₀.card ≤ threshold`, `I₁.card ≤ threshold`)
 observing pre-refresh and post-refresh shares respectively see a joint uniform distribution

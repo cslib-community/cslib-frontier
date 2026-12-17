@@ -50,4 +50,9 @@ example : kthLargest 4 univ h = 0 := by
 example (k : ℕ) : kthLargest k univ h ≤ 3 :=
   kthLargest_le (by norm_num) fun x _ => by fin_cases x <;> norm_num [h]
 
+-- Comparing ranks through a threshold derives `0 ≤ t` from `kthLargest k s g ≤ t`.
+example : kthLargest 3 univ h ≤ 3 :=
+  kthLargest_le_of_lt_imp (g := h) (by norm_num : 0 < 2) (by norm_num : 2 ≤ 3)
+    (fun _ _ hx => hx) (kthLargest_le (by norm_num) fun x _ => by fin_cases x <;> norm_num [h])
+
 end CslibFrontierTests.KthLargest

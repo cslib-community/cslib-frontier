@@ -11,6 +11,7 @@ module
 -- values of `pdnGroups` and `lumpGroups`, which it has no public section to export.
 import all CslibFrontierTests.AM62PxPDN
 import CslibFrontier.Languages.Electrical.LosslessBank
+import CslibFrontier.Languages.Electrical.FosterReactance
 
 /-! # Branch certificates of the AM62Px power-delivery network
 
@@ -93,9 +94,23 @@ the pole of the admittance at `0` to the last self-resonance. These are where th
 `lossless_admittance` ties the bank's susceptance to the branch blocks `seriesRL 0 L` and
 `seriesRLC 0 L C` (the blocks of `lumpGroups` with zero resistance).
 
+## No lossless realization of the network's impedance (`lump_impedance_not_lc`)
+
+A client of `CslibFrontier.Languages.Electrical.FosterReactance` (#11877, milestone 6). The
+lumped network `lumpText` has the checked realization `lumpLTI`, and
+`Cslib.Electrical.portAdmittance lumpLTI` is its driving-point admittance `Y` as an exact rational
+function; its inverse is the driving-point impedance (`Cslib.Electrical.drivingPointImpedance_eq`).
+The Foster witness `.realPart 10⁶` (at `ω = 10⁶ rad/s`, about `159 kHz`) has `Re Z (i ω) ≠ 0`, so
+no netlist of capacitors and inductors, of any topology, realizes this impedance: whatever
+circuit has it needs resistance. The certified target (`|Z| ≤ 10.7 mΩ` on `0–1 MHz`,
+`lump_band1`, and the other bands) is a bound rather than an impedance, and Foster's theorem alone
+does not refute it for LC networks; for this design's lossless idealization the anti-resonances
+above are where `|Z|` is unbounded.
+
 ## Kernel cost
 
-Measured on this file with one thread: about 0.65 s of kernel type checking in all, no single
+Measured on this file with one thread, before `lump_impedance_not_lc` was added (not
+re-measured): about 0.65 s of kernel type checking in all, no single
 `decide +kernel` check above 0.5 s, and about 5 s and 1.7 GB for the file. The enclosures need no
 Sturm check: `table_check` and `signTable_check` are rational arithmetic on the closed-form
 bounds.
@@ -337,15 +352,24 @@ theorem cap_block_bounds {P : RLCBox} {t : List BranchEntry} (hP : (P, t) ∈ ca
     {e : BranchEntry} (he : e ∈ t) {ω : ℝ} (h0 : 0 < ω) (hω : e.band.Mem ω) :
     e.z.Holds (drivingPointImpedance (seriesRLC P.R₁ P.L₂ P.C₁).toSystem (ω * I)) ∧
       e.y.Holds (drivingPointAdmittance (seriesRLC P.R₁ P.L₂ P.C₁).toSystem (ω * I)) := by
-  have hpos : 0 < P.L₂ ∧ 0 < P.C₁ ∧ P.R₁ = P.R₂ ∧ P.C₁ = P.C₂ ∧ P.L₁ ≤ P.L₂ := by
+  have hpos : 0 < P.R₁ ∧ 0 < P.L₂ ∧ 0 < P.C₁ ∧ P.R₁ = P.R₂ ∧ P.C₁ = P.C₂ ∧ P.L₁ ≤ P.L₂ := by
     simp only [capTables, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hP
     rcases hP with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide +kernel
-  obtain ⟨hL, hC, hR, hC', hLL⟩ := hpos
+  obtain ⟨hRpos, hL, hC, hR, hC', hLL⟩ := hpos
   have hs : (ω : ℂ) * I ≠ 0 := mul_ne_zero (by exact_mod_cast h0.ne') I_ne_zero
+  have hpole : (P.L₂ : ℂ) * P.C₁ * ((ω : ℂ) * I) ^ 2 + P.R₁ * P.C₁ * ((ω : ℂ) * I) + 1 ≠ 0 := by
+    intro h0'
+    have him := congrArg Complex.im h0'
+    simp only [Complex.add_im, Complex.mul_im, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
+      Complex.I_re, Complex.I_im, Complex.one_im, Complex.zero_im, sq, Complex.ratCast_re,
+      Complex.ratCast_im, mul_zero, mul_one, zero_mul, sub_zero, add_zero, zero_add] at him
+    have hpos_im : (0 : ℝ) < P.R₁ * P.C₁ * ω :=
+      mul_pos (mul_pos (by exact_mod_cast hRpos) (by exact_mod_cast hC)) h0
+    linarith
   have hm : P.Mem P.R₁ P.L₂ P.C₁ := by
     refine ⟨⟨⟨le_rfl, by rw [hR]⟩, ⟨by exact_mod_cast hLL, le_rfl⟩⟩, ⟨le_rfl, by rw [hC']⟩⟩
-  rw [drivingPointImpedance_seriesRLC _ _ _ hL.ne' hC.ne' hs,
-    drivingPointAdmittance_seriesRLC _ _ _ hL.ne' hC.ne' hs]
+  rw [drivingPointImpedance_seriesRLC _ _ _ hL.ne' hC.ne' hs hpole,
+    drivingPointAdmittance_seriesRLC _ _ _ hL.ne' hC.ne' hs hpole]
   exact cap_bounds hP he hm h0 hω
 
 /-! ### Signs -/
@@ -478,10 +502,10 @@ theorem lossless_inductive_above :
   obtain ⟨-, -, -, -, -, h⟩ := foster_check
   exact bankSusceptance_neg (by simp [losslessBank]) h
 
-/-- **The susceptance is that of the branch blocks**: at every `ω > 0`, the admittances of the
-blocks `seriesRL 0 L` and `seriesRLC 0 L C` (the blocks of `lumpGroups` with zero resistance) add
-up to `i B (ω)`. -/
-theorem lossless_admittance {ω : ℝ} (h0 : 0 < ω) :
+/-- **The susceptance is that of the branch blocks**: at every `ω > 0` away from the four
+self-resonance poles (`ω² ∉ poles`), the admittances of the blocks `seriesRL 0 L` and
+`seriesRLC 0 L C` (the blocks of `lumpGroups` with zero resistance) add up to `i B (ω)`. -/
+theorem lossless_admittance {ω : ℝ} (h0 : 0 < ω) (hpole : ∀ u ∈ poles, ω ^ 2 ≠ (u : ℝ)) :
     drivingPointAdmittance (seriesRL 0 (23 / 10000000000)).toSystem (ω * I) +
       drivingPointAdmittance (seriesRLC 0 (1 / 800000000) (9 / 500000)).toSystem (ω * I) +
       drivingPointAdmittance (seriesRLC 0 (23 / 10000000000) (99 / 50000000)).toSystem (ω * I) +
@@ -489,26 +513,74 @@ theorem lossless_admittance {ω : ℝ} (h0 : 0 < ω) :
       drivingPointAdmittance (seriesRLC 0 (1 / 2500000000) (9 / 20000000)).toSystem (ω * I) =
       bankSusceptance losslessBank ω * I := by
   have hs : (ω : ℂ) * I ≠ 0 := mul_ne_zero (by exact_mod_cast h0.ne') I_ne_zero
-  rw [drivingPointAdmittance_seriesRL _ _ (by norm_num),
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs,
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs,
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs,
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs]
-  have e1 := LosslessBranch.inv_impedance_mul_I (b := .inductor (23 / 10000000000)) rfl ω
-  have e2 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (1 / 800000000) (9 / 500000)) (by decide +kernel) ω
-  have e3 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (23 / 10000000000) (99 / 50000000)) (by decide +kernel) ω
-  have e4 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (21 / 160000000000) (9 / 625000)) (by decide +kernel) ω
-  have e5 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (1 / 2500000000) (9 / 20000000)) (by decide +kernel) ω
-  simp only [LosslessBranch.impedance] at e1 e2 e3 e4 e5
-  simp only [Rat.cast_zero]
-  rw [e1, e2, e3, e4, e5]
+  have hRL : ((23 / 10000000000 : ℚ) : ℂ) * ((ω : ℂ) * I) + ((0 : ℚ) : ℂ) ≠ 0 := by
+    rw [Rat.cast_zero, add_zero]
+    exact mul_ne_zero (by norm_num) hs
+  have hsq : ((ω : ℂ) * I) ^ 2 = -((ω ^ 2 : ℝ) : ℂ) := by
+    rw [mul_pow, Complex.I_sq]
+    push_cast
+    ring
+  have hbr (L C : ℚ) (hL : L ≠ 0) (hC : C ≠ 0) (hne : ω ^ 2 ≠ ((1 / (L * C) : ℚ) : ℝ)) :
+      drivingPointAdmittance (seriesRLC 0 L C).toSystem (ω * I) =
+        (LosslessBranch.seriesLC L C).susceptance ω * I := by
+    have hL' : (L : ℝ) ≠ 0 := by exact_mod_cast hL
+    have hC' : (C : ℝ) ≠ 0 := by exact_mod_cast hC
+    have h1 : (1 : ℝ) - (L : ℝ) * C * ω ^ 2 ≠ 0 := by
+      intro hEq
+      apply hne
+      push_cast
+      rw [eq_div_iff (mul_ne_zero hL' hC')]
+      linarith
+    have hp : (L : ℂ) * C * ((ω : ℂ) * I) ^ 2 + ((0 : ℚ) : ℂ) * C * ((ω : ℂ) * I) + 1 ≠ 0 := by
+      rw [hsq, Rat.cast_zero, zero_mul, zero_mul, add_zero]
+      have heq : (L : ℂ) * C * -((ω ^ 2 : ℝ) : ℂ) + 1 = ((1 - (L : ℝ) * C * ω ^ 2 : ℝ) : ℂ) := by
+        push_cast
+        ring
+      rw [heq]
+      exact_mod_cast h1
+    have hZ : (LosslessBranch.seriesLC L C).impedance ((ω : ℂ) * I) ≠ 0 := by
+      rw [LosslessBranch.impedance, seriesRLCImpedance_mul_I _ _ hC' h0.ne']
+      intro hEq
+      have him := congrArg Complex.im hEq
+      simp only [Complex.zero_im] at him
+      have hCω : (C : ℝ) * ω ≠ 0 := mul_ne_zero hC' h0.ne'
+      have h2 := congrArg (· * ((C : ℝ) * ω)) him
+      simp only [sub_mul, div_mul_cancel₀ _ hCω, zero_mul] at h2
+      exact h1 (by nlinarith)
+    rw [drivingPointAdmittance_seriesRLC _ _ _ hL hC hs hp]
+    simpa [LosslessBranch.impedance] using LosslessBranch.inv_impedance_mul_I
+      (b := .seriesLC L C) (by simp [LosslessBranch.capNonzero, hC]) h0.ne' hZ
+  have hZ1 : (LosslessBranch.inductor (23 / 10000000000)).impedance ((ω : ℂ) * I) ≠ 0 := by
+    rw [LosslessBranch.impedance, seriesRLImpedance_mul_I]
+    intro hEq
+    have him := congrArg Complex.im hEq
+    simp only [Complex.zero_im] at him
+    have : (0 : ℝ) < (23 / 10000000000 : ℚ) * ω := by positivity
+    linarith
+  have e1 := LosslessBranch.inv_impedance_mul_I (b := .inductor (23 / 10000000000)) rfl h0.ne' hZ1
+  simp only [LosslessBranch.impedance] at e1
+  have hne_of (L C u : ℚ) (hu : u ∈ poles) (heq : (1 / (L * C) : ℚ) = u) :
+      ω ^ 2 ≠ ((1 / (L * C) : ℚ) : ℝ) := heq ▸ hpole u hu
+  rw [drivingPointAdmittance_seriesRL _ _ (by norm_num) hRL, Rat.cast_zero, e1,
+    hbr (1 / 800000000) (9 / 500000) (by norm_num) (by norm_num)
+      (hne_of _ _ (400000000000000 / 9) (by simp [poles]) (by norm_num)),
+    hbr (23 / 10000000000) (99 / 50000000) (by norm_num) (by norm_num)
+      (hne_of _ _ (500000000000000000 / 2277) (by simp [poles]) (by norm_num)),
+    hbr (21 / 160000000000) (9 / 625000) (by norm_num) (by norm_num)
+      (hne_of _ _ (100000000000000000 / 189) (by simp [poles]) (by norm_num)),
+    hbr (1 / 2500000000) (9 / 20000000) (by norm_num) (by norm_num)
+      (hne_of _ _ (50000000000000000 / 9) (by simp [poles]) (by norm_num))]
   simp only [bankSusceptance, losslessBank, List.map_cons, List.map_nil, List.sum_cons,
     List.sum_nil]
   push_cast
   ring
+
+/-! ### No lossless realization -/
+
+/-- **No lossless netlist has the impedance of the lumped AM62Px PDN**: its real part at
+`ω = 10⁶ rad/s` is not `0`. -/
+theorem lump_impedance_not_lc {c : Netlist} (hc : c.isLC = true) (p : Port) :
+    ¬ c.RealizesImpedance p (portAdmittance lumpLTI)⁻¹ :=
+  Netlist.not_realizesImpedance_of_fosterRefutes (w := .realPart 1000000) (by decide +kernel) hc p
 
 end CslibFrontierTests.AM62PxPDNBranches

@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 import Aesop
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FinCases

@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.ToReal
 
 /-!
 # Linear, scaled, and support-lifted bounds for game probabilities and advantages
@@ -34,6 +36,8 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
 * `Cslib.Crypto.Game.succProbability_bind_mono_on_support`,
   `Cslib.Crypto.Game.succProbability_bind_le_add_on_support`: pointwise monotonic and two-game
   union bounds on `μ.support` lift across `PMF.bind`.
+* `Cslib.Crypto.Game.succProbability_bind_gap`: signed success-probability gaps with a common
+  factor on `μ.support` average across `PMF.bind`.
 * `Cslib.Crypto.Game.advantage_eq_mul_of_sub_eq`: a nonnegative multiple between signed
   success-probability gaps yields the matching `ℝ≥0` `Game.advantage` scaling equality.
 * `Cslib.Crypto.Game.tsub_le_advantage_of_le`, `Cslib.Crypto.Game.sub_le_coe_advantage_of_le`,
@@ -122,5 +126,24 @@ theorem coe_advantage_bind_le_affine_tsum {α : Type*} (μ : PMF α) (f g : α �
   refine (Probability.PMF.tsum_mul_mono_support μ fun a ha =>
     (h a ha).trans_eq (add_comm _ _)).trans_eq ?_
   exact (Probability.PMF.tsum_mul_affine μ err c b).trans (add_comm _ _)
+
+/-- Signed success-probability gaps that hold with a common factor on `μ.support` average to the
+same signed gap for the two-stage games `μ.bind ·`. -/
+theorem succProbability_bind_gap {ι : Type*} (μ : PMF ι) (g₀ g₁ h₀ h₁ : ι → Game)
+    (c : ℝ) (h : ∀ r ∈ μ.support, (succProbability (g₀ r) : ℝ) - succProbability (g₁ r) =
+      c * ((succProbability (h₀ r) : ℝ) - succProbability (h₁ r))) :
+    (succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁) =
+      c * ((succProbability (μ.bind h₀) : ℝ) - succProbability (μ.bind h₁)) := by
+  have hsum (g : ι → Game) : Summable fun r => (μ r).toReal * (g r true).toReal :=
+    (Probability.PMF.summable_toReal μ).of_nonneg_of_le (fun _ => by positivity)
+      fun r => mul_le_of_le_one_right ENNReal.toReal_nonneg
+        (Probability.PMF.toReal_apply_le_one _ _)
+  simp only [coe_succProbability, Probability.PMF.bind_apply_toReal_tsum] at h ⊢
+  rw [← (hsum g₀).tsum_sub (hsum g₁), ← (hsum h₀).tsum_sub (hsum h₁), ← tsum_mul_left]
+  refine tsum_congr fun r => ?_
+  by_cases hr : μ r = 0
+  · simp [hr]
+  · rw [← mul_sub, ← mul_sub, h r ((PMF.mem_support_iff μ r).mpr hr)]
+    ring
 
 end Cslib.Crypto.Game

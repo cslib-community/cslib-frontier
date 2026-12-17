@@ -431,8 +431,7 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
       · intro v
         rcases eq_or_ne v (g k) with rfl | hv
         · update_simp [hzm]
-        · update_simp [hzm, Fin.val_ne_of_ne hv]
-          exact hx.stored v
+        · update_simp [hzm, Fin.val_ne_of_ne hv] using hx.stored v
       · intro t
         update_simp [hzm]
         rw [show Tb + n + (k'.val + i) = Tb + n + i + (k : ℕ) by omega,

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ModulusGeneration
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
@@ -182,11 +183,8 @@ theorem succProbability_genModulusInvalidGame_le (n : ℕ) :
 `(6 * n ^ 2 + 2) / 2 ^ n`. -/
 theorem succProbability_genModulusInvalidGame_le_inv_two_pow (n : ℕ) :
     Game.succProbability (genModulusInvalidGame n) ≤ (6 * n ^ 2 + 2 : ℝ≥0) / 2 ^ n := by
-  rcases lt_or_ge 1 n with hn | hn
-  · ennreal_to_nnreal [← coe_succProbability_genModulusInvalidGame, div_eq_mul_inv] using
-      toOuterMeasure_genModulus_invalid_le_inv_two_pow hn
-  · refine (Game.succProbability_le_one _).trans ?_
-    interval_cases n <;> norm_num
+  ennreal_to_nnreal [← coe_succProbability_genModulusInvalidGame, div_eq_mul_inv] using
+    toOuterMeasure_genModulus_invalid_le_inv_two_pow n
 
 end EventGames
 
@@ -381,18 +379,16 @@ theorem succProbability_randomPrimeCompositeGame_two :
 /-- At `n = 2`, `genModulusInvalidGame 2` has exact probability `0`. -/
 theorem succProbability_genModulusInvalidGame_two :
     Game.succProbability (genModulusInvalidGame 2) = 0 := by
-  have h0 : genModulusInvalidGame 2 = PMF.pure false := by
-    rw [genModulusInvalidGame, Probability.PMF.map_eq_pure_iff]
-    intro out hout
-    simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hout
-    obtain ⟨first, hf, second, hs, rfl⟩ := hout
-    obtain ⟨p, rfl, hp, hp1, hp2⟩ := support_randomPrime_two hf
-    obtain ⟨q, rfl, hq, hq1, hq2⟩ := support_randomPrime_two hs
-    norm_num at hp1 hp2 hq1 hq2
-    simp [isValidGenModulusOut, hp, hq]
-    omega
-  simp [h0, Game.succProbability]
+  rw [Game.succProbability_eq_zero_iff, genModulusInvalidGame, Probability.PMF.map_eq_pure_iff]
+  intro out hout
+  simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hout
+  obtain ⟨first, hf, second, hs, rfl⟩ := hout
+  obtain ⟨p, rfl, hp, hp1, hp2⟩ := support_randomPrime_two hf
+  obtain ⟨q, rfl, hq, hq1, hq2⟩ := support_randomPrime_two hs
+  norm_num at hp1 hp2 hq1 hq2
+  simp [isValidGenModulusOut, hp, hq]
+  omega
 
 /-- At bitwidth `n = 3`, candidates are uniform over `{4, 5, 6, 7}`, giving exact composite
 candidate density `nonPrimeRate 3 = 2⁻¹`. -/
@@ -412,16 +408,16 @@ theorem nonPrimeRate_three : nonPrimeRate 3 = (2 : ℝ≥0)⁻¹ := by
         · exact (hp_not (by decide)).elim
       · rintro (rfl | rfl)
         · refine ⟨by decide, (PMF.mem_support_iff _ _).2 ?_⟩
-          rw [eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num)]
+          rw [eval_primeCandidate_apply (by norm_num) (by norm_num)]
           simp
         · refine ⟨by decide, (PMF.mem_support_iff _ _).2 ?_⟩
-          rw [eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num)]
+          rw [eval_primeCandidate_apply (by norm_num) (by norm_num)]
           simp
     rw [← PMF.toOuterMeasure_apply_inter_support, hset,
       show ({4, 6} : Set ℕ) = ↑({4, 6} : Finset ℕ) by simp,
       PMF.toOuterMeasure_apply_finset, Finset.sum_pair (by decide),
-      eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num),
-      eval_primeCandidate_apply (by norm_num) (by norm_num) (by norm_num)]
+      eval_primeCandidate_apply (by norm_num) (by norm_num),
+      eval_primeCandidate_apply (by norm_num) (by norm_num)]
     norm_num
     rw [← two_mul, show (4 : ℝ≥0∞) = 2 * 2 by norm_num,
       ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), ← mul_assoc,

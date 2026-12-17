@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculu
 public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.Noetherian.Defs
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.RingTheory.Noetherian.Basic
@@ -240,18 +241,18 @@ theorem linearLift_linearCoeff {m : ℕ} {P : MvPolynomial (V ⊕ Fin m) R} (hP 
     ext u
     cases u with
     | inl v =>
-      simp only [Finsupp.add_apply, Finsupp.mapDomain_apply_of_injective Sum.inl_injective, dx,
+      simp only [add_apply, Finsupp.mapDomain_apply_of_injective Sum.inl_injective, dx,
         Finsupp.comapDomain_apply, Finsupp.single_apply, reduceCtorEq, ↓reduceIte, add_zero]
     | inr j =>
       have hmap0 : dx.mapDomain Sum.inl (Sum.inr j) = 0 := by
         rw [Finsupp.mapDomain_of_notMem_range]
         rintro ⟨v, hv⟩
         cases hv
-      rw [Finsupp.add_apply, hmap0, zero_add, Finsupp.single_apply]
+      rw [add_apply, hmap0, zero_add, Finsupp.single_apply]
       split_ifs with hji
       · cases hji
         exact hi₀
-      · exact hother j (fun h => hji (congrArg Sum.inr h.symm))
+      · exact hother j (fun h => hji (congrArg Sum.inr h))
   have hmon : monomial d (P.coeff d) =
       rename Sum.inl (monomial dx (P.coeff d)) * X (Sum.inr i₀) := by
     rw [rename_monomial, X, MvPolynomial.monomial_mul_monomial, mul_one, ← hd_eq]
@@ -375,8 +376,7 @@ private noncomputable def evalAxiomsLinearMap (F : List (MvPolynomial V R)) :
   map_add' G₁ G₂ := by
     simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
   map_smul' p G := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => mul_left_comm _ _ _
+    sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 /-- The **`MvPolynomial V R`-submodule of syzygies** of `F`: all multiplier tuples
 `G : Fin F.length → MvPolynomial V R` satisfying the homogeneous linear equation
@@ -1165,10 +1165,7 @@ theorem sum_eval_greedySummandPoly [Fintype V] [DecidableEq V] (φ : CNF V) :
           rename Sum.inl (∑ e : V → Bool,
               C (greedyIndicator R φ e i) * clauseComplementPoly (φ.get i) e) *
             (X (Sum.inr (i.cast hm_eq.symm)) : MvPolynomial (V ⊕ Fin m) R) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [map_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun e _ => ?_
-        rw [map_mul, rename_C, mul_comm]
+        sum_ring [map_sum, map_mul, rename_C]
     _ = greedyCertificatePoly φ := by
         unfold greedyCertificatePoly linearLift
         refine (Fin.sum_congr' (fun j : Fin φ.length =>

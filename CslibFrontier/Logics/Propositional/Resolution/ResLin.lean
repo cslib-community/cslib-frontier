@@ -74,7 +74,7 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
      tree-like mod-`p` Tseitin upper bound for general primes `p` (whereas here we formalize
      DAG-like `p = 2`, matching [RazTzameret2008] Theorem 19 at `p = 2`).
    - Instantiating on `grid3TseitinCNF n` (`3-CNF`, max degree `≤ 3`) and constant-degree expanders
-     (`RotationMap.expander`) yields unconditional exponential separations of Cook–Reckhow bit-size
+     (`RotationMap.expander`) yields superpolynomial separations of Cook–Reckhow bit-size
      `Res(⊕)` over both canonical Resolution
      (`ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor`) and bounded-depth
      Hilbert `AC⁰`-Frege
@@ -128,6 +128,8 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
 
 * `Cslib.Logic.PL.ResLin.IsProof.holds`, `Cslib.Logic.PL.ResLin.RefutableInSize.not_satisfiable`:
   soundness of `Res(lin_R)` over every commutative ring `R`.
+* `Cslib.Logic.PL.ResLin.IsProof.lineProof`: a `Res(lin_R)` derivation is a derivation by
+  `Cslib.Logic.PL.ResLin.semanticRules`, the sound rules with at most two premises.
 * `Cslib.Logic.PL.ResLin.toResLin_of_resolution`: linear-line simulation of Resolution in
   `Res(lin_R)`.
 * `Cslib.Logic.PL.ResLin.refutableInBitSize_resXor_tseitin`,
@@ -136,7 +138,7 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
   `grid3TseitinCNF n`).
 * `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor`,
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf`:
-  unconditional exponential separations `Resolution ⊊_{exp} Res(⊕)` and `AC⁰-Frege ⊉ Res(⊕)`
+  unconditional superpolynomial separations `Resolution ⊊ Res(⊕)` and `AC⁰-Frege ⊉ Res(⊕)`
   (the latter on 3-CNFs).
 * `Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp`: library-original exponential Cook–Reckhow
   binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` for all
@@ -400,64 +402,63 @@ theorem ResXorRefutableInBitSize.toRefutableInSize {V : Type*} [DecidableEq V] {
   let ⟨ls, hls, hbot, hsz⟩ := h
   ⟨ls, hls, hbot, (length_le_proofXorBitSize ls).trans hsz⟩
 
+/-- The rules of semantic `Res(lin_R)`: every inference on linear clauses from at most two
+premises that is sound on Boolean assignments. -/
+@[expose] def semanticRules {V R : Type*} [Semiring R] : Set (LineRule (LinClause V R)) :=
+  {r | r.premises.length ≤ 2 ∧ ∀ σ, (∀ p ∈ r.premises, p.Holds σ) → r.concl.Holds σ}
+
+/-- **`Res(lin_R)` derivations are line proofs by sound rules.** Over every commutative ring `R`,
+each rule of `Res(lin_R)` has at most two premises and is sound, so a derivation is a derivation by
+`semanticRules` with the same lines. -/
+theorem IsProof.lineProof {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
+    {Γ : Set (LinClause V R)} {ls : List (LinClause V R)} (h : IsProof Γ ls) :
+    LineProof semanticRules Γ ls := by
+  induction h with
+  | nil => exact .nil
+  | hyp _ hC ih => exact ih.hyp hC
+  | boolAx v _ ih =>
+    exact ih.step (r := ⟨[], boolAxiom v⟩) ⟨by simp, fun σ _ => holds_boolAxiom σ v⟩ (by simp)
+  | tautZero _ ih =>
+    exact ih.step (r := ⟨[], {0}⟩)
+      ⟨by simp, fun σ _ => ⟨0, Finset.mem_singleton_self 0, LinEq.holds_zero σ⟩⟩ (by simp)
+  | @linComb ls α β C₁ C₂ e₁ e₂ _ h₁ h₂ ih =>
+    refine ih.step (r := ⟨[insert e₁ C₁, insert e₂ C₂], insert (α • e₁ + β • e₂) (C₁ ∪ C₂)⟩)
+      ⟨by simp, fun σ hσ => ?_⟩ (by simp [h₁, h₂])
+    obtain ⟨f₁, hf₁, hσ₁⟩ := hσ (insert e₁ C₁) (by simp)
+    obtain ⟨f₂, hf₂, hσ₂⟩ := hσ (insert e₂ C₂) (by simp)
+    rcases Finset.mem_insert.1 hf₁ with rfl | hf₁
+    · rcases Finset.mem_insert.1 hf₂ with rfl | hf₂
+      · refine ⟨_, Finset.mem_insert_self _ _, ?_⟩
+        rw [LinEq.Holds, LinEq.eval_add, LinEq.eval_smul, LinEq.eval_smul, hσ₁, hσ₂, mul_zero,
+          mul_zero, add_zero]
+      · exact ⟨f₂, Finset.mem_insert_of_mem (Finset.mem_union_right _ hf₂), hσ₂⟩
+    · exact ⟨f₁, Finset.mem_insert_of_mem (Finset.mem_union_left _ hf₁), hσ₁⟩
+  | @simplify ls C c hc _ hmem ih =>
+    refine ih.step (r := ⟨[insert (LinEq.ofConst c) C], C⟩) ⟨by simp, fun σ hσ => ?_⟩
+      (by simp [hmem])
+    obtain ⟨f, hf, hσf⟩ := hσ (insert (LinEq.ofConst c) C) (by simp)
+    rcases Finset.mem_insert.1 hf with rfl | hf
+    · exact (hc (by simpa [LinEq.Holds] using hσf)).elim
+    · exact ⟨f, hf, hσf⟩
+  | @weaken ls C D _ hmem hsub ih =>
+    refine ih.step (r := ⟨[C], D⟩) ⟨by simp, fun σ hσ => ?_⟩ (by simp [hmem])
+    obtain ⟨f, hf, hσf⟩ := hσ C (by simp)
+    exact ⟨f, hsub hf, hσf⟩
+  | @scaleContract ls C e γ hγ _ hmem ih =>
+    refine ih.step (r := ⟨[insert (γ • e) C], insert e C⟩) ⟨by simp, fun σ hσ => ?_⟩
+      (by simp [hmem])
+    obtain ⟨f, hf, hσf⟩ := hσ (insert (γ • e) C) (by simp)
+    rcases Finset.mem_insert.1 hf with rfl | hf
+    · rw [LinEq.Holds, LinEq.eval_smul] at hσf
+      exact ⟨e, Finset.mem_insert_self _ _, hγ _ hσf⟩
+    · exact ⟨f, Finset.mem_insert_of_mem hf, hσf⟩
+
 /-- **Soundness of `Res(lin_R)`**: over every commutative ring `R`, any Boolean assignment
 satisfying all hypotheses in `Γ` satisfies every line of a `Res(lin_R)` derivation. -/
 theorem IsProof.holds {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
     {Γ : Set (LinClause V R)} {ls : List (LinClause V R)} (h : IsProof Γ ls)
-    {σ : V → Bool} (hσ : ∀ C ∈ Γ, C.Holds σ) : ∀ C ∈ ls, C.Holds σ := by
-  induction h with
-  | nil => intro _ hm; cases hm
-  | hyp _ hC ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · exact hσ _ hC
-    · exact ih D hD'
-  | boolAx v _ ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · exact holds_boolAxiom σ v
-    · exact ih D hD'
-  | tautZero _ ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · exact ⟨0, Finset.mem_singleton_self 0, LinEq.holds_zero σ⟩
-    · exact ih D hD'
-  | @linComb ls₀ α β C₁ C₂ e₁ e₂ _ h1 h2 ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a₁, ha₁, hha₁⟩ := ih _ h1
-      obtain ⟨a₂, ha₂, hha₂⟩ := ih _ h2
-      rcases Finset.mem_insert.mp ha₁ with rfl | hC₁
-      · rcases Finset.mem_insert.mp ha₂ with rfl | hC₂
-        · refine ⟨α • a₁ + β • a₂, Finset.mem_insert_self _ _, ?_⟩
-          simp only [LinEq.Holds, LinEq.eval_add, LinEq.eval_smul]
-          rw [hha₁, hha₂]; ring
-        · exact ⟨a₂, Finset.mem_insert_of_mem (Finset.mem_union_right C₁ hC₂), hha₂⟩
-      · exact ⟨a₁, Finset.mem_insert_of_mem (Finset.mem_union_left C₂ hC₁), hha₁⟩
-    · exact ih D hD'
-  | @simplify ls₀ C c hc _ hmem ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a, ha, hha⟩ := ih _ hmem
-      rcases Finset.mem_insert.mp ha with rfl | hC
-      · exact absurd (by simpa [LinEq.Holds] using hha) hc
-      · exact ⟨a, hC, hha⟩
-    · exact ih D hD'
-  | @weaken ls₀ C D' _ hmem hsub ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a, ha, hha⟩ := ih _ hmem
-      exact ⟨a, hsub ha, hha⟩
-    · exact ih D hD'
-  | @scaleContract ls₀ C e γ hγ _ hmem ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a, ha, hha⟩ := ih _ hmem
-      rcases Finset.mem_insert.mp ha with rfl | hC
-      · refine ⟨e, Finset.mem_insert_self _ _, ?_⟩
-        exact hγ (e.eval σ) (by simpa [LinEq.Holds, LinEq.eval_smul] using hha)
-      · exact ⟨a, Finset.mem_insert_of_mem hC, hha⟩
-    · exact ih D hD'
+    {σ : V → Bool} (hσ : ∀ C ∈ Γ, C.Holds σ) : ∀ C ∈ ls, C.Holds σ :=
+  h.lineProof.holds (Sem := fun C => C.Holds σ) hσ fun _ hr => hr.2 σ
 
 theorem RefutableInSize.not_satisfiable {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
     [Nontrivial R] {φ : CNF V} {s : ℕ} (h : RefutableInSize (R := R) (cnfToLinClauses φ) s) :
@@ -661,7 +662,7 @@ private theorem support_finset_sum_subset {ι E : Type*} [DecidableEq E] (s : Fi
     (∑ i ∈ s, f i).support ⊆ s.biUnion fun i => (f i).support := by
   intro x hx
   by_contra hnot
-  rw [Finsupp.mem_support_iff, Finset.sum_apply'] at hx
+  rw [Finsupp.mem_support_iff, sum_apply] at hx
   refine hx (Finset.sum_eq_zero fun i hi => ?_)
   by_contra hne
   exact hnot (Finset.mem_biUnion.mpr ⟨i, hi, Finsupp.mem_support_iff.mpr hne⟩)
@@ -905,13 +906,13 @@ private theorem sum_incidence_eq_ofConst_one {V E : Type*} [Fintype V] [Decidabl
       LinEq.ofConst (1 : ZMod 2) := by
   classical
   ext e
-  · simp only [LinEq.ofConst, Finsupp.zero_apply]
-    rw [Finset.sum_apply']
+  · simp only [LinEq.ofConst, zero_apply]
+    rw [sum_apply]
     have hswap : ∑ v : V, (∑ e' ∈ Multigraph.incidence ends v, Finsupp.single e' (1 : ZMod 2)) e =
         ∑ v ∈ Finset.univ.filter (fun v => e ∈ Multigraph.incidence ends v), (1 : ZMod 2) := by
       rw [Finset.sum_filter]
       refine Finset.sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_apply']
+      rw [sum_apply]
       by_cases he : e ∈ Multigraph.incidence ends v
       · rw [ite_eq_left he, Finset.sum_eq_single e]
         · simp
@@ -1061,7 +1062,8 @@ theorem refutableInBitSize_resXor_grid3Tseitin (n : ℕ) :
   rw [hcard]
   norm_num
 
-/-- **Unconditional exponential separation `AC⁰-Frege ⊉ Res(⊕)` on a 3-CNF Tseitin family**
+/-- **Unconditional superpolynomial separation `AC⁰-Frege ⊉ Res(⊕)` on a 3-CNF Tseitin family**,
+from the stretched-exponential `Frege.exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation`
 ([RazTzameret2008] Theorem 19 at `p = 2`; [BenSasson2002]): for every fixed alternation depth `d`,
 no `PolynomiallyBounded` function simulates Cook–Reckhow bit-size `Res(⊕)`
 (`ResXorRefutableInBitSize`) in depth-`d` Hilbert `Frege` (`Frege.proofSize`) on the 3-CNF family
@@ -1102,7 +1104,8 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
   rw [hrpow, Nat.floor_natCast, Nat.mul_div_cancel_left _ (by decide : 0 < 512)] at h1
   exact absurd (h1.trans hsz') (not_le_of_gt hs_lt)
 
-/-- **Strict exponential separation `Resolution ⊊_{exp} Res(⊕)`**
+/-- **Superpolynomial separation `Resolution ⊊ Res(⊕)`**, from the `exp (n / (960 * 36000 ^ 2))`
+Resolution lower bound on `n`-vertex expanders (`Tseitin.exp_div_le_of_refutableInSize`)
 ([RazTzameret2008] Prop. 1 & Theorem 19 at `p = 2`; [Urquhart1987]; [BenSassonWigderson2001]):
 `Res(⊕)` linearly simulates Resolution (`toResLin_of_resolution`) and refutes bounded-degree
 expander Tseitin formulas in quadratic Cook–Reckhow bit-size (`refutableInBitSize_resXor_tseitin`),
@@ -1841,18 +1844,18 @@ theorem refutableInBitSize_bvp (n : ℕ) :
       have hadd : partIneq k + (2 ^ k) • Ineq.nonneg i₀ = partIneq (k + 1) := by
         ext i
         · simp only [partIneq, Ineq.coeff_add, Ineq.coeff_nsmul, Ineq.coeff_nonneg,
-            Finsupp.add_apply, Finsupp.smul_apply, nsmul_eq_mul,
+            add_apply, smul_apply, nsmul_eq_mul,
             Finsupp.equivFunOnFinite_symm_apply_apply, Finsupp.single_apply]
           by_cases hik : i.val < k
           · have hne : i₀ ≠ i := fun h => by subst h; simp [i₀] at hik
-            simp [hik, hne, show i.val < k + 1 by omega]
+            simp [hik, hne.symm, show i.val < k + 1 by omega]
           · by_cases heq : i = i₀
             · subst heq; simp [i₀]
             · have hne : i₀ ≠ i := fun h => heq h.symm
               have hnot : ¬ i.val < k + 1 := by
                 have : i.val ≠ k := fun h => heq (Fin.ext h)
                 omega
-              simp [hik, hne, hnot]
+              simp [hik, hne.symm, hnot]
         · simp [partIneq]
       rw [hadd] at h3
       refine ⟨_, h3, List.mem_cons_self, by simp only [List.length_cons]; omega, ?_⟩

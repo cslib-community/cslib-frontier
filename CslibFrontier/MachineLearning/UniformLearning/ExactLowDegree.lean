@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
-import Mathlib.Algebra.Order.Round
 
 /-!
 # Exact learning of low-degree functions
@@ -45,10 +43,8 @@ by `DecisionTree.comp_eval_mem_lowDegree` and `BitString.lowDegree_mono`. To rea
 sample, `exactLowDegreeHypothesis_eq` turns estimates within `2 ^ (-k)` into the function itself.
 The union bound over the estimates, `uniform_exists_abs_empiricalCoeff_sub_ge_le`, is in
 `CslibFrontier.MachineLearning.UniformLearning.LowDegree` and shared with the low-degree learner.
-Checked clients bound the union bound for sixteen examples of a parity, recover the one-bit
-dictator from two examples, and learn the functions of degree two on five bits, and so the
-decision trees of depth two, with confidence `9 / 10`, in
-[`CslibFrontierTests/BooleanAnalysisExactLearning.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisExactLearning.lean).
+Checked clients recover the one-bit dictator from balanced and unbalanced samples in
+[`CslibFrontierTests/BooleanAnalysis.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean).
 
 ## Main definitions
 
@@ -69,7 +65,7 @@ decision trees of depth two, with confidence `9 / 10`, in
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
@@ -149,10 +145,8 @@ theorem exactLowDegreeLearner_learns {k m : ℕ} (hk : 1 ≤ k) {δ : ℝ} (hδ 
   rw [learns_iff]
   intro f hf
   set T : Finset (Finset ι) := {S : Finset ι | #S ≤ k}
-  set N : ℝ := (#T : ℝ)
-  have hN : 0 < N := Nat.cast_pos.2 (card_filter_card_le_pos k)
+  have hN1 : (1 : ℝ) ≤ #T := Nat.one_le_cast.2 (card_filter_card_le_pos k)
   set γ : ℝ := 1 / 2 ^ k
-  have hγ : 0 ≤ γ := by positivity
   have hγsq : γ ^ 2 = 1 / 4 ^ k := by
     rw [one_div_pow, ← pow_mul, mul_comm, pow_mul]; norm_num
   -- if every estimate is within `γ`, the hypothesis is `f`
@@ -165,11 +159,11 @@ theorem exactLowDegreeLearner_learns {k m : ℕ} (hk : 1 ≤ k) {δ : ℝ} (hδ 
     simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hgood
     simp [Set.mem_ofPred_eq, exactLowDegreeLearner, uniformError_self,
       exactLowDegreeHypothesis_eq hk hf fun S hS => hgood S (mem_filter.2 ⟨mem_univ S, hS⟩)] at hx
-  refine (MeasureTheory.measure_mono hsub).trans
-    ((uniform_exists_abs_empiricalCoeff_sub_ge_le f T hγ).trans (ENNReal.ofReal_le_ofReal ?_))
-  rw [hγsq, show N * (2 * Real.exp (-(m * (1 / 4 ^ k)) / 2)) =
-      2 * N * Real.exp (-(1 / (2 * 4 ^ k) * m)) by ring_nf]
-  exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ
-    (by rw [div_div_eq_mul_div, div_one]; linarith)
+  refine toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
+    (MeasureTheory.measure_mono hsub).trans
+      ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm_pos f T (by positivity)).trans_eq ?_)
+  rw [hγsq]
+  congr 1
+  ring_nf
 
 end Cslib.MachineLearning.UniformLearning

@@ -1078,24 +1078,21 @@ theorem mignotteBisectionDepth_computableInPolyTime :
       else
         let b := cauchyBoundNat cs
         let s := mignotteSepSqInv cs
-        let u := ((4 * (b * b) * s / 3 + 1 - 1).size + 1)
+        let u := (4 * (b * b) * s / 3).size + 1
         min u (u / 2) := by
     funext cs
-    simp only [mignotteBisectionDepth, sq, clog4_eq_size_pred_div2]
+    simp only [mignotteBisectionDepth, sq, clog4_eq_size_pred_div2, Nat.add_sub_cancel]
     split_ifs
     · rfl
     · exact (Nat.min_eq_right (Nat.div_le_self _ 2)).symm
   rw [heq]
-  have ht := trim_computableInPolyTime
-  have hcond := unary_le' ((length_list encRat).comp ht) (const 2)
-  have hb := cauchyBoundNat_computableInPolyTime
-  have hs := mignotteSepSqInv_polyTime
-  have hX := binary_add'
-    (binary_div' (binary_mul' (binary_mul' (const 4) (binary_mul' hb hb)) hs) (const 3))
-    (const 1)
-  have hu := unary_add' (binary_size.comp (binary_sub' hX (const 1))) (const 1)
-  have helse := binary_min_unary' hu (binary_div' (unary_to_binary.comp hu) (const 2))
-  exact hcond.ite_decide (const 0) helse
+  have _ := mignotteSepSqInv_polyTime
+  have hu : ComputableInPolyTime (fun cs : List ℚ =>
+      (4 * (cauchyBoundNat cs * cauchyBoundNat cs) * mignotteSepSqInv cs / 3).size + 1)
+      encRatPoly encUnary :=
+    unary_add' (binary_size.comp (binary_div' (by polytime) (const 3))) (const 1)
+  have _ := binary_min_unary' hu (binary_div' (unary_to_binary.comp hu) (const 2))
+  polytime
 
 /-! ### Polynomial-time left-endpoint refinement and boundary separation -/
 

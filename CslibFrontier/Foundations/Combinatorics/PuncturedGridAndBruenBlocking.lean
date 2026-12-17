@@ -12,19 +12,8 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
-import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.List.Sort
-import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.RingTheory.Localization.FractionRing
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -55,7 +44,8 @@ and vanishing multiplicities (`mvHasseDeriv`, `VanishesToOrder`):
    multiplicity hyperplane-cover bounds (handling trivial `0 = 0` hyperplanes cleanly).
    `bruen_punctured_hyperplane_cover` proves the `(n + t - 1) * (q - 1) ≤ m` punctured-origin
    affine hyperplane `t`-cover bound and `exists_tight_punctured_hyperplane_cover_one_and_two`
-   certifies tightness at `t = 1, 2` with distinct affine hyperplanes (as point sets). By affine
+   certifies tightness at `t = 1, 2` for `1 ≤ n` with genuine affine hyperplanes (distinct as
+   point sets for `2 ≤ n` at `t = 2`). By affine
    translation and duality, `bruen_brouwerSchrijver_blocking_set` proves the Brouwer–Schrijver
    (1978) / Bruen (1992) point-set `t`-fold `AG(n, q)` blocking-set bound
    `(n + t - 1) * (q - 1) + 1 ≤ #B`, and `exists_tight_brouwerSchrijver_blocking_set` exhibits
@@ -140,7 +130,7 @@ private theorem vanishesToOrder_one_of_eval_eq_zero {σ R : Type*} [CommSemiring
   intro α hα
   have hα0 : α = 0 := by
     ext i
-    simp only [Finsupp.zero_apply]
+    simp only [zero_apply]
     have hi : α i ≤ α.sum (fun _ k => k) := by
       by_cases hmem : i ∈ α.support
       · exact Finset.single_le_sum (f := fun j => α j) (fun _ _ => Nat.zero_le _) hmem
@@ -235,26 +225,8 @@ private theorem schauz_lason_grid_coeff {K : Type*} [Field K] [DecidableEq K]
         MvPolynomial.eval a f / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b)) =
       ∑ m ∈ f.support, f.coeff m *
         ∏ i : Fin n, ∑ x ∈ S i, x ^ m i / ∏ b ∈ (S i).erase x, (x - b) := by
-    calc
-      (∑ a ∈ Fintype.piFinset S,
-          MvPolynomial.eval a f / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b))
-          = ∑ a ∈ Fintype.piFinset S,
-              ∑ m ∈ f.support,
-                f.coeff m *
-                  ((∏ i : Fin n, a i ^ m i) /
-                    ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b)) := by
-            refine Finset.sum_congr rfl fun a _ => ?_
-            rw [MvPolynomial.eval_eq', Finset.sum_div]
-            refine Finset.sum_congr rfl fun m _ => ?_
-            rw [mul_div_assoc]
-      _ = ∑ m ∈ f.support, f.coeff m *
-            ∑ a ∈ Fintype.piFinset S,
-              (∏ i : Fin n, a i ^ m i) / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b) := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun m _ => (Finset.mul_sum ..).symm
-      _ = ∑ m ∈ f.support, f.coeff m *
-            ∏ i : Fin n, ∑ x ∈ S i, x ^ m i / ∏ b ∈ (S i).erase x, (x - b) := by
-            refine Finset.sum_congr rfl fun m _ => by rw [hmon m]
+    simp_rw [← hmon]
+    sum_ring [MvPolynomial.eval_eq']
   rw [hrhs]
   by_cases ht : t ∈ f.support
   · rw [Finset.sum_eq_single t]
@@ -469,7 +441,7 @@ private theorem vanishesToOrder_of_mul_ne_zero {σ R : Type*} [CommRing R] [IsDo
           by_contra h0'
           have hfst0 : x.fst = 0 := by
             ext i
-            simp only [Finsupp.zero_apply]
+            simp only [zero_apply]
             have hi : x.fst i ≤ x.fst.sum (fun _ c => c) := by
               by_cases hmem : i ∈ x.fst.support
               · exact Finset.single_le_sum (f := fun j => x.fst j)
@@ -696,16 +668,16 @@ private theorem mvHasseDeriv_rename_castSucc {m : ℕ} {R : Type*} [CommSemiring
           exact absurd h1.symm hδ
         exact ⟨haux _, haux _⟩
       have h1 := (hnotin γ hγlast).left
-      have h2 := (hnotin (γ + α) (by rw [Finsupp.add_apply, hlast, add_zero]; exact hγlast)).right
+      have h2 := (hnotin (γ + α) (by rw [add_apply, hlast, add_zero]; exact hγlast)).right
       rw [h1, h2, mul_zero]
   · rw [ite_eq_right hlast]
     ext γ
-    rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, zero_apply]
     have hcoeff0 : (MvPolynomial.rename Fin.castSucc h).coeff (γ + α) = 0 := by
       rw [MvPolynomial.coeff_rename_eq_zero]
       intro δ' hEq
       have h1 := congrArg (fun f : Fin (m + 1) →₀ ℕ => f (Fin.last m)) hEq
-      rw [mapDomain_castSucc_last, Finsupp.add_apply] at h1
+      rw [mapDomain_castSucc_last, add_apply] at h1
       omega
     rw [hcoeff0, mul_zero]
 
@@ -716,7 +688,7 @@ private theorem mvHasseDeriv_aeval_X_last {m : ℕ} {R : Type*} [CommSemiring R]
         (Polynomial.aeval (MvPolynomial.X (Fin.last m) : MvPolynomial (Fin (m + 1)) R) q) = 0 := by
   intro ⟨j, hj⟩
   ext γ
-  rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, zero_apply]
   have hcoeff0 :
       (Polynomial.aeval (MvPolynomial.X (Fin.last m) : MvPolynomial (Fin (m + 1)) R) q).coeff
         (γ + α) = 0 := by
@@ -726,7 +698,7 @@ private theorem mvHasseDeriv_aeval_X_last {m : ℕ} {R : Type*} [CommSemiring R]
       mul_one, MvPolynomial.coeff_monomial]
     refine ite_eq_right fun heq => ?_
     have h1 := congrArg (fun f : Fin (m + 1) →₀ ℕ => f j.castSucc) heq
-    rw [Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), Finsupp.add_apply] at h1
+    rw [Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), add_apply] at h1
     omega
   rw [hcoeff0, mul_zero]
 
@@ -797,7 +769,7 @@ private theorem totalDegree_specializeLast_le {m : ℕ} {R : Type*} [CommSemirin
     refine Fin.lastCases ?_ (fun j => ?_) i
     · simp
     · simpa only [Fin.lastCases_castSucc] using MvPolynomial.totalDegree_X_le (R := R) j
-  exact MvPolynomial.totalDegree_aeval_le hle P
+  exact Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hle P
 
 private theorem mvHasseDeriv_sum {ι σ R : Type*} [CommSemiring R] (α : σ →₀ ℕ)
     (s : Finset ι) (f : ι → MvPolynomial σ R) :
@@ -852,8 +824,8 @@ private theorem vanishesToOrder_snoc_iff {m : ℕ} {R : Type*} [CommSemiring R]
     have hα_eq : α = Finsupp.mapDomain Fin.castSucc α' + Finsupp.single (Fin.last m) k := by
       ext i
       refine Fin.lastCases ?_ (fun j => ?_) i
-      · rw [Finsupp.add_apply, mapDomain_castSucc_last, Finsupp.single_eq_same, zero_add]
-      · rw [Finsupp.add_apply, mapDomain_castSucc_apply,
+      · rw [add_apply, mapDomain_castSucc_last, Finsupp.single_eq_same, zero_add]
+      · rw [add_apply, mapDomain_castSucc_apply,
           Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), add_zero, Finsupp.comapDomain_apply]
     have hsum : α.sum (fun _ c => c) = α'.sum (fun _ c => c) + k := by
       conv_lhs => rw [hα_eq]
@@ -892,6 +864,7 @@ private theorem coeff_prod_X_last_sub_top {m : ℕ} {K : Type*} [Field K] (Z : F
           if Finsupp.single (Fin.last m) k = γ then p.coeff k else 0 := fun k _ => by
       rw [MvPolynomial.smul_eq_C_mul, MvPolynomial.X_pow_eq_monomial, MvPolynomial.C_mul_monomial,
         mul_one, MvPolynomial.coeff_monomial]
+      exact if_congr eq_comm rfl rfl
     rw [Finset.sum_congr rfl hterm]
     by_cases hγ : γ = Finsupp.single (Fin.last m) (γ (Fin.last m))
     · rw [ite_eq_left hγ]
@@ -1109,10 +1082,10 @@ private theorem divByMonic_prod_X_last_sub {m : ℕ} {K : Type*} [Field K] [Deci
     · have hgp1 : gp = 1 := by simp [hgp_eq]
       have hRem0 : Rem = 0 := by
         simp only [Rem, Remp, hgp1, Polynomial.modByMonic_one, map_zero]
-      rw [hRem0, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+      rw [hRem0, AddMonoidAlgebra.coeff_zero, zero_apply]
   obtain ⟨hg_top, hg_coeff⟩ := coeff_prod_X_last_sub_top (m := m) Z
   have hP_coeff : P.coeff target = Q.coeff δ := by
-    rw [hdiv, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hRem_coeff, add_zero,
+    rw [hdiv, AddMonoidAlgebra.coeff_add, add_apply, hRem_coeff, add_zero,
       MvPolynomial.coeff_mul]
     rw [Finset.sum_eq_single (Finsupp.single (Fin.last m) Z.card, δ)]
     · rw [hg_top, one_mul]
@@ -1128,7 +1101,7 @@ private theorem divByMonic_prod_X_last_sub {m : ℕ} {K : Type*} [Field K] [Deci
           have hx2_deg : x.snd.sum (fun _ k => k) ≤ δ.sum (fun _ k => k) := hδ_max x.snd hx2_mem
           have hcast_eq : ∀ j : Fin m, x.snd j.castSucc = δ j.castSucc := fun j => by
             have h1 := congrArg (fun f : Fin (m + 1) →₀ ℕ => f j.castSucc) hx
-            simp only [target, Finsupp.add_apply, hcast0 j, zero_add,
+            simp only [target, add_apply, hcast0 j, zero_add,
               Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), add_zero] at h1
             exact h1
           have hlast_eq : x.fst (Fin.last m) + x.snd (Fin.last m) = δ (Fin.last m) + Z.card := by
@@ -2107,7 +2080,7 @@ private theorem not_vanishesToOrder_mul_exact {σ R : Type*} [CommRing R] [IsDom
     intro h0
     have hc := congrArg (fun f : MvPolynomial σ R => f.coeff α) h0
     rw [MvPolynomial.coeff_homogeneousComponent, AddMonoidAlgebra.coeff_zero,
-      Finsupp.zero_apply] at hc
+      zero_apply] at hc
     change (if α.sum (fun _ c => c) = k then (MvPolynomial.shift a F).coeff α else 0) = 0 at hc
     rw [ite_eq_left hdeg, coeff_shift_eq_eval_mvHasseDeriv] at hc
     exact hne hc
@@ -2429,18 +2402,21 @@ theorem bruen_punctured_hyperplane_cover {F : Type*} [Field F] [Fintype F] [Deci
     omega
   omega
 
-/-- Exact tightness of the punctured-origin hyperplane `t`-cover bound at `t = 1` and `t = 2`,
-with pairwise distinct affine hyperplanes as subsets of `F^n` (for `2 ≤ n` at `t = 2`). -/
+/-- Exact tightness of the punctured-origin hyperplane `t`-cover bound at `t = 1` and `t = 2`
+for `1 ≤ n`, with genuine affine hyperplanes (`coeff j ≠ 0`) that are pairwise distinct as subsets
+of `F^n` (for `2 ≤ n` at `t = 2`). -/
 theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F] [Fintype F]
-    [DecidableEq F] {n : ℕ} :
+    [DecidableEq F] {n : ℕ} (hn : 1 ≤ n) :
     (∃ (coeff : Fin (n * (Fintype.card F - 1)) → Fin n → F)
        (rhs : Fin (n * (Fintype.card F - 1)) → F),
       Function.Injective (fun j => {x : Fin n → F | (∑ i, coeff j i * x i) = rhs j}) ∧
+      (∀ j, coeff j ≠ 0) ∧
       (∀ j, rhs j ≠ 0) ∧
       ∀ x : Fin n → F, x ≠ 0 → 1 ≤ (univ.filter fun j => (∑ i, coeff j i * x i) = rhs j).card) ∧
     (∃ (coeff : Fin ((n + 1) * (Fintype.card F - 1)) → Fin n → F)
        (rhs : Fin ((n + 1) * (Fintype.card F - 1)) → F),
       (2 ≤ n → Function.Injective (fun j => {x : Fin n → F | (∑ i, coeff j i * x i) = rhs j})) ∧
+      (∀ j, coeff j ≠ 0) ∧
       (∀ j, rhs j ≠ 0) ∧
       ∀ x : Fin n → F, x ≠ 0 → 2 ≤ (univ.filter fun j => (∑ i, coeff j i * x i) = rhs j).card) := by
   let nz : Finset F := Finset.univ.erase 0
@@ -2469,12 +2445,14 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
     subst hi
     rw [Pi.single_eq_same] at h1
     exact ⟨rfl, h1⟩
+  have hsingle_ne : ∀ i : Fin n, (Pi.single i (1 : F) : Fin n → F) ≠ 0 := fun i h =>
+    (one_ne_zero : (1 : F) ≠ 0) (by simpa using congrFun h i)
   refine ⟨?_, ?_⟩
   · let e₁ : Fin n × Fin (Fintype.card F - 1) ≃ Fin (n * (Fintype.card F - 1)) := finProdFinEquiv
     let coeff₁ : Fin (n * (Fintype.card F - 1)) → Fin n → F :=
       fun j => Pi.single (e₁.symm j).fst (1 : F)
     let rhs₁ : Fin (n * (Fintype.card F - 1)) → F := fun j => (eNZ (e₁.symm j).snd).val
-    refine ⟨coeff₁, rhs₁, ?_, fun j => heNZ_ne _, ?_⟩
+    refine ⟨coeff₁, rhs₁, ?_, fun j => hsingle_ne _, fun j => heNZ_ne _, ?_⟩
     · intro j₁ j₂ hset
       have hset' : {x : Fin n → F | x (e₁.symm j₁).fst = rhs₁ j₁} =
           {x : Fin n → F | x (e₁.symm j₂).fst = rhs₁ j₂} := by
@@ -2496,7 +2474,7 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
     let coeff₂ : Fin ((n + 1) * (Fintype.card F - 1)) → Fin n → F := fun j =>
       Fin.lastCases (fun _ => (1 : F)) (fun i => Pi.single i (1 : F)) (e₂.symm j).fst
     let rhs₂ : Fin ((n + 1) * (Fintype.card F - 1)) → F := fun j => (eNZ (e₂.symm j).snd).val
-    refine ⟨coeff₂, rhs₂, ?_, fun j => heNZ_ne _, ?_⟩
+    refine ⟨coeff₂, rhs₂, ?_, ?_, fun j => heNZ_ne _, ?_⟩
     · intro hn2 j₁ j₂ hset
       have hsum_single : ∀ (i : Fin n) (c : F),
           ∑ k : Fin n, (Pi.single i c : Fin n → F) k = c := fun i c => by
@@ -2570,6 +2548,13 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
             exact ⟨congrArg Fin.castSucc hi, hr⟩
       have hsnd : (e₂.symm j₁).snd = (e₂.symm j₂).snd := eNZ.injective (Subtype.ext hpair.right)
       exact e₂.symm.injective (Prod.ext hpair.left hsnd)
+    · intro j
+      dsimp only [coeff₂]
+      refine Fin.lastCases ?_ (fun i => ?_) (e₂.symm j).fst
+      · intro h
+        exact (one_ne_zero : (1 : F) ≠ 0) (by simpa [Fin.lastCases_last] using congrFun h ⟨0, hn⟩)
+      · rw [Fin.lastCases_castSucc]
+        exact hsingle_ne i
     · intro x hx
       obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hx
       let mkIdx : ∀ (i : Fin n), x i ≠ 0 → Fin ((n + 1) * (Fintype.card F - 1)) := fun i hi =>

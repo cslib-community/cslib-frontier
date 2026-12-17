@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateEncoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Tactic.Space
 
 /-!
 # Workspace bounds for the balanced circuit's indices
@@ -29,17 +28,16 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {α : Type} {enc : α ↪ List Bool} {budget S R : α → ℕ}
 
 /-- The gate count is computed within the supplied workspace for the two binary dimensions. -/
 theorem balancedGateCount_inSpace
-    (hS : ComputableInSpace S enc encNat budget)
-    (hR : ComputableInSpace R enc encNat budget) :
-    ComputableInSpace (fun x => balancedGateCount (S x) (R x)) enc encNat budget := by
-  simp only [balancedGateCount, balancedGateLayout]
-  fun_prop
+    (hS : ComputableInSpaceWithOutput S enc encNat budget)
+    (hR : ComputableInSpaceWithOutput R enc encNat budget) :
+    ComputableInSpaceWithOutput (fun x => balancedGateCount (S x) (R x)) enc encNat budget := by
+  space [balancedGateCount, balancedGateLayout]
 
 /-- The circuit's output gate occupies its final index. -/
 theorem balancedOutputGate_val (S R : ℕ) :
@@ -48,9 +46,10 @@ theorem balancedOutputGate_val (S R : ℕ) :
 
 /-- The output ID is computed within the same workspace as the gate count. -/
 theorem balancedOutputGate_inSpace
-    (hS : ComputableInSpace S enc encNat budget)
-    (hR : ComputableInSpace R enc encNat budget) :
-    ComputableInSpace (fun x => (balancedOutputGate (S x) (R x)).val) enc encNat budget := by
+    (hS : ComputableInSpaceWithOutput S enc encNat budget)
+    (hR : ComputableInSpaceWithOutput R enc encNat budget) :
+    ComputableInSpaceWithOutput (fun x => (balancedOutputGate (S x) (R x)).val) enc encNat budget :=
+      by
   simpa only [balancedOutputGate_val] using budget_natPred (balancedGateCount_inSpace hS hR)
 
 private def withIndexBlock {β : Type} (leftSize : ℕ) (left right : ℕ → β) (index : ℕ) : β :=
@@ -136,22 +135,22 @@ private theorem balancedGateLayerAt_eq (S R : ℕ) (g : BalancedGate (Fin S) R) 
 @[fun_prop]
 private theorem withIndexBlock_inSpace {β : Type} {out : β ↪ List Bool}
     {leftSize index : α → ℕ} {left right : α → ℕ → β}
-    (hm : ComputableInSpace leftSize enc encNat budget)
-    (hi : ComputableInSpace index enc encNat budget)
-    (hl : ComputableInSpace (fun x => left x (index x)) enc out budget)
-    (hr : ComputableInSpace (fun x => right x (index x - leftSize x)) enc out budget) :
-    ComputableInSpace (fun x => withIndexBlock (leftSize x) (left x) (right x) (index x))
+    (hm : ComputableInSpaceWithOutput leftSize enc encNat budget)
+    (hi : ComputableInSpaceWithOutput index enc encNat budget)
+    (hl : ComputableInSpaceWithOutput (fun x => left x (index x)) enc out budget)
+    (hr : ComputableInSpaceWithOutput (fun x => right x (index x - leftSize x)) enc out budget) :
+    ComputableInSpaceWithOutput (fun x => withIndexBlock (leftSize x) (left x) (right x) (index x))
       enc out budget := by
-  unfold withIndexBlock
-  exact budget_iteProp (budget_natLt hi hm) hl hr
+  space [withIndexBlock]
 
 private theorem balancedGateByIndex_inSpace {β : Type} {out : β ↪ List Bool}
     {index : α → ℕ} {query : α → BalancedGateBlock → ℕ → β}
-    (hS : ComputableInSpace S enc encNat budget) (hR : ComputableInSpace R enc encNat budget)
-    (hi : ComputableInSpace index enc encNat budget)
-    (hq : ∀ block {payload : α → ℕ}, ComputableInSpace payload enc encNat budget →
-      ComputableInSpace (fun x => query x block (payload x)) enc out budget) :
-    ComputableInSpace (fun x => balancedGateByIndex (S x) (R x) (query x) (index x))
+    (hS : ComputableInSpaceWithOutput S enc encNat budget)
+      (hR : ComputableInSpaceWithOutput R enc encNat budget)
+    (hi : ComputableInSpaceWithOutput index enc encNat budget)
+    (hq : ∀ block {payload : α → ℕ}, ComputableInSpaceWithOutput payload enc encNat budget →
+      ComputableInSpaceWithOutput (fun x => query x block (payload x)) enc out budget) :
+    ComputableInSpaceWithOutput (fun x => balancedGateByIndex (S x) (R x) (query x) (index x))
       enc out budget := by
   simp only [balancedGateByIndex, balancedGateLayout]
   repeat' first
@@ -164,18 +163,18 @@ theorem balancedCircuitFin_layer_inSpace {gate : ∀ x, Fin (balancedGateCount (
     {start : ∀ x, Fin (S x)} {accept : ∀ x, Fin (S x) → Prop}
     {stay : ∀ x, Fin (S x) → Fin (S x) → Prop}
     {pushPop : ∀ x, Fin (S x) → Fin (S x) → Fin (S x) → Fin (S x) → Prop}
-    (hS : ComputableInSpace S enc encNat budget)
-    (hR : ComputableInSpace R enc encNat budget)
-    (hg : ComputableInSpace (fun x => (gate x).val) enc encNat budget) :
-    ComputableInSpace
+    (hS : ComputableInSpaceWithOutput S enc encNat budget)
+    (hR : ComputableInSpaceWithOutput R enc encNat budget)
+    (hg : ComputableInSpaceWithOutput (fun x => (gate x).val) enc encNat budget) :
+    ComputableInSpaceWithOutput
       (fun x => (balancedCircuitFin (start x) (accept x) (stay x) (pushPop x) (R x)).layer
         (gate x)) enc encNat budget := by
-  change ComputableInSpace (fun x => ((balancedGateEquivFin (S x) (R x)).symm (gate x)).layer)
+  change ComputableInSpaceWithOutput
+    (fun x => ((balancedGateEquivFin (S x) (R x)).symm (gate x)).layer)
     enc encNat budget
-  have h : ComputableInSpace (fun x => balancedGateLayerAt (S x) (R x) (gate x).val)
+  have h : ComputableInSpaceWithOutput (fun x => balancedGateLayerAt (S x) (R x) (gate x).val)
       enc encNat budget := by
-    simp only [balancedGateLayerAt, balancedGateByIndex, balancedGateLayout]
-    fun_prop
+    space [balancedGateLayerAt, balancedGateByIndex, balancedGateLayout]
   refine h.of_enc_eq fun x => congrArg encNat ?_
   rw [← balancedGateLayerAt_eq (S x) (R x) ((balancedGateEquivFin (S x) (R x)).symm (gate x)),
     Equiv.apply_symm_apply]
@@ -267,16 +266,17 @@ private theorem balancedGateKindAt_eq (S R : ℕ) (start : Fin S) (g : BalancedG
 
 @[fun_prop]
 private theorem budget_andUnary {child : α → ℕ}
-    (hc : ComputableInSpace child enc encNat budget) :
-    ComputableInSpace (fun x => GateKind.and (.unary (child x))) enc (encGateKind encNat) budget :=
+    (hc : ComputableInSpaceWithOutput child enc encNat budget) :
+    ComputableInSpaceWithOutput (fun x => GateKind.and (.unary (child x))) enc
+      (encGateKind encNat) budget :=
   (budget_sumInr (encB := encBool) (budget_sumInl (encC := encUnit)
     (budget_sumInl (encC := encProd encNat encNat) hc))).of_enc_eq fun _ => rfl
 
 @[fun_prop]
 private theorem budget_andBinary {left right : α → ℕ}
-    (hl : ComputableInSpace left enc encNat budget)
-    (hr : ComputableInSpace right enc encNat budget) :
-    ComputableInSpace (fun x => GateKind.and (.binary (left x) (right x)))
+    (hl : ComputableInSpaceWithOutput left enc encNat budget)
+    (hr : ComputableInSpaceWithOutput right enc encNat budget) :
+    ComputableInSpaceWithOutput (fun x => GateKind.and (.binary (left x) (right x)))
       enc (encGateKind encNat) budget :=
   (budget_sumInr (encB := encBool) (budget_sumInl (encC := encUnit)
     (budget_sumInr (encB := encNat) (budget_prod hl hr)))).of_enc_eq fun _ => rfl
@@ -287,20 +287,18 @@ theorem balancedCircuitFin_kind_inSpace {gate : ∀ x, Fin (balancedGateCount (S
     {start : ∀ x, Fin (S x)} {accept : ∀ x, Fin (S x) → Prop}
     {stay : ∀ x, Fin (S x) → Fin (S x) → Prop}
     {pushPop : ∀ x, Fin (S x) → Fin (S x) → Fin (S x) → Fin (S x) → Prop}
-    (hS : ComputableInSpace S enc encNat budget)
-    (hR : ComputableInSpace R enc encNat budget)
-    (hs : ComputableInSpace (fun x => (start x).val) enc encNat budget)
-    (hg : ComputableInSpace (fun x => (gate x).val) enc encNat budget) :
-    ComputableInSpace
+    (hS : ComputableInSpaceWithOutput S enc encNat budget)
+    (hR : ComputableInSpaceWithOutput R enc encNat budget)
+    (hs : ComputableInSpaceWithOutput (fun x => (start x).val) enc encNat budget)
+    (hg : ComputableInSpaceWithOutput (fun x => (gate x).val) enc encNat budget) :
+    ComputableInSpaceWithOutput
       (fun x => ((balancedCircuitFin (start x) (accept x) (stay x) (pushPop x) (R x)).kind
         (gate x)).map Fin.val) enc (encGateKind encNat) budget := by
-  have h : ComputableInSpace
+  have h : ComputableInSpaceWithOutput
       (fun x => balancedGateByIndex (S x) (R x) (balancedGateKindInBlock (S x) (R x) (start x).val)
         (gate x).val) enc (encGateKind encNat) budget := by
-    unfold balancedGateByIndex balancedGateKindInBlock andSideKindInBlock andSidePayload orPIndex
-      orQIndex packIndex
-    dsimp only [balancedGateLayout]
-    fun_prop
+    space [balancedGateByIndex, balancedGateKindInBlock, andSideKindInBlock, andSidePayload,
+      orPIndex, orQIndex, packIndex, balancedGateLayout]
   refine h.of_enc_eq fun x => congrArg (encGateKind encNat) ?_
   let g := (balancedGateEquivFin (S x) (R x)).symm (gate x)
   have hindex : balancedGateEquivFin (S x) (R x) g = gate x := Equiv.apply_symm_apply _ _
@@ -394,19 +392,21 @@ theorem balancedCircuitFin_orChild_inSpace
     (acceptSpec : ∀ x v, acceptAt x v.val = true ↔ accept x v)
     (staySpec : ∀ x u v, stayAt x u.val v.val = true ↔ stay x u v)
     (pushPopSpec : ∀ x u a b v, pushPopAt x u.val a.val b.val v.val = true ↔ pushPop x u a b v)
-    (hAccept : ∀ {v : α → ℕ}, ComputableInSpace v enc encNat budget →
-      ComputableInSpace (fun x => acceptAt x (v x)) enc encBool budget)
-    (hStay : ∀ {u v : α → ℕ}, ComputableInSpace u enc encNat budget →
-      ComputableInSpace v enc encNat budget →
-      ComputableInSpace (fun x => stayAt x (u x) (v x)) enc encBool budget)
-    (hPushPop : ∀ {u a b v : α → ℕ}, ComputableInSpace u enc encNat budget →
-      ComputableInSpace a enc encNat budget → ComputableInSpace b enc encNat budget →
-      ComputableInSpace v enc encNat budget →
-      ComputableInSpace (fun x => pushPopAt x (u x) (a x) (b x) (v x)) enc encBool budget)
-    (hS : ComputableInSpace S enc encNat budget) (hR : ComputableInSpace R enc encNat budget)
-    (hg : ComputableInSpace (fun x => (parent x).val) enc encNat budget)
-    (hc : ComputableInSpace (fun x => (child x).val) enc encNat budget) :
-    ComputableInSpace
+    (hAccept : ∀ {v : α → ℕ}, ComputableInSpaceWithOutput v enc encNat budget →
+      ComputableInSpaceWithOutput (fun x => acceptAt x (v x)) enc encBool budget)
+    (hStay : ∀ {u v : α → ℕ}, ComputableInSpaceWithOutput u enc encNat budget →
+      ComputableInSpaceWithOutput v enc encNat budget →
+      ComputableInSpaceWithOutput (fun x => stayAt x (u x) (v x)) enc encBool budget)
+    (hPushPop : ∀ {u a b v : α → ℕ}, ComputableInSpaceWithOutput u enc encNat budget →
+      ComputableInSpaceWithOutput a enc encNat budget →
+        ComputableInSpaceWithOutput b enc encNat budget →
+      ComputableInSpaceWithOutput v enc encNat budget →
+      ComputableInSpaceWithOutput (fun x => pushPopAt x (u x) (a x) (b x) (v x)) enc encBool budget)
+    (hS : ComputableInSpaceWithOutput S enc encNat budget)
+      (hR : ComputableInSpaceWithOutput R enc encNat budget)
+    (hg : ComputableInSpaceWithOutput (fun x => (parent x).val) enc encNat budget)
+    (hc : ComputableInSpaceWithOutput (fun x => (child x).val) enc encNat budget) :
+    ComputableInSpaceWithOutput
       (fun x => decide ((balancedCircuitFin (start x) (accept x) (stay x) (pushPop x) (R x)).orChild
         (parent x) (child x))) enc encBool budget := by
   let run (x : α) :=
@@ -414,7 +414,7 @@ theorem balancedCircuitFin_orChild_inSpace
       balancedGateByIndex (S x) (R x)
         (balancedOrChildInBlocks (S x) (R x) (acceptAt x) (stayAt x) (pushPopAt x) block payload)
         (child x).val) (parent x).val
-  have hrun : ComputableInSpace run enc encBool budget := by
+  have hrun : ComputableInSpaceWithOutput run enc encBool budget := by
     unfold run
     apply balancedGateByIndex_inSpace hS hR hg
     intro parentBlock _ _

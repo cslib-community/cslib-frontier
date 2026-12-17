@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.Cost
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -878,17 +879,11 @@ theorem tightRoundGame_advantage_eq (L j : ℕ) (hj : j < 2 ^ L - 1) :
       ((composeRoundEnv (tightOuter L) tightWorld noOracleWorld (fun _ => tightSub)
           (fun _ => tightSubSim) ({0} : Finset (Fin 1)) (fun _ => ()) tightDist j).bind
         (roundGame fun _ J q => tightSub.realJoint noOracleWorld J q)) = (2 ^ L : ℝ≥0)⁻¹ := by
+  have hstep := bind_decide_le_succ_succProbability L j (by omega)
   rw [← composeRoundEnv_succ_bind_roundGame,
     composeRoundEnv_tightOuter_eq L j (Nat.le_of_lt hj),
-    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage, NNReal.nnDist_eq,
-    bind_decide_le_succ_succProbability L j (by omega)]
-  have hzero :
-      Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
-          PMF.pure (decide (c ≤ j))) -
-        (Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
-            PMF.pure (decide (c ≤ j))) + (2 ^ L : ℝ≥0)⁻¹) = 0 :=
-    tsub_eq_zero_of_le (le_self_add)
-  rw [hzero, add_tsub_cancel_left, max_eq_right zero_le]
+    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage_comm,
+    Game.advantage_eq_tsub_of_le (hstep ▸ le_self_add), hstep, add_tsub_cancel_left]
 
 /-- **Tightness of `semiHonestAdvantage_compose_le_sum_roundGame`**: for every `L : ℕ`, the outer
 term `(2 ^ L : ℝ≥0)⁻¹` and all `2 ^ L - 1` round-hybrid terms `(2 ^ L : ℝ≥0)⁻¹` sum to `1`,

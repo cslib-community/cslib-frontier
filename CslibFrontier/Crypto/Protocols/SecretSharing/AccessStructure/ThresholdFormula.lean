@@ -13,8 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linea
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Monotone Span Programs for Monotone Threshold Formulas
@@ -303,27 +302,12 @@ private theorem packComposeVec_succ_inr {F Party : Type*} [Semiring F] {m : ℕ}
   dsimp only [packComposeVec]
   rw [Fin.cases_succ, Equiv.symm_apply_apply]
 
-private theorem eval_tailPolynomial {F : Type*} [Field F] (n : ℕ) (g : Fin n → F) (x : F) :
-    (Shamir.Polynomial.tailPolynomial n g).eval x = ∑ j : Fin n, g j * x ^ j.val := by
-  by_cases hp : Shamir.Polynomial.tailPolynomial (F := F) n g = 0
-  · rw [hp, Polynomial.eval_zero]
-    refine (Finset.sum_eq_zero fun j _ => ?_).symm
-    rw [← Shamir.Polynomial.tailPolynomial_coeff n g j, hp, Polynomial.coeff_zero, zero_mul]
-  · have hlt : (Shamir.Polynomial.tailPolynomial (F := F) n g).natDegree < n := by
-      simpa [Polynomial.degree_eq_natDegree hp] using Shamir.Polynomial.tailPolynomial_degree_lt n g
-    rw [Polynomial.eval_eq_sum_range' hlt, ← Fin.sum_univ_eq_sum_range]
-    simp [Shamir.Polynomial.tailPolynomial_coeff]
-
 private theorem share_eq_add_sum_pow {F : Type*} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (g : Shamir.Randomness params) (s₀ : F) (i : Fin m) :
     Shamir.share params g s₀ i =
       s₀ + ∑ j : Fin params.threshold, g j * params.point i ^ (j.val + 1) := by
-  rw [Shamir.share, Shamir.Polynomial.sharingPolynomial_eval, eval_tailPolynomial,
-    Finset.mul_sum]
-  congr 1
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [pow_succ']
-  ring
+  sum_ring [Shamir.share, Shamir.Polynomial.sharingPolynomial_eval,
+    Shamir.Polynomial.eval_tailPolynomial, pow_succ']
 
 private theorem thresholdCompose_mulVec_packComposeVec {F Party : Type*} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (sub : Fin m → MonotoneSpanProgram F Party)
@@ -347,18 +331,8 @@ private theorem thresholdCompose_mulVec_packComposeVec {F Party : Type*} [Field 
     rw [← Equiv.sum_comp (composeTailEquiv (params.threshold + 1) params.point sub),
       Fintype.sum_sum_type]
     congr 1
-    · have hitem :
-          ∀ j : Fin (params.threshold + 1 - 1),
-            (thresholdCompose (params.threshold + 1) params.point sub).matrix p
-                (composeRowEquiv (params.threshold + 1) params.point sub p ⟨i, ri⟩)
-                (Fin.succ (composeTailEquiv (params.threshold + 1) params.point sub (Sum.inl j))) *
-              packComposeVec (params.threshold + 1) params.point sub s₀ g t
-                (Fin.succ (composeTailEquiv (params.threshold + 1) params.point sub (Sum.inl j))) =
-              (sub i).matrix p ri 0 * (g j * params.point i ^ (j.val + 1)) := fun j => by
-        rw [thresholdCompose_matrix_succ_inl, packComposeVec_succ_inl]
-        ring
-      simp_rw [hitem, ← Finset.mul_sum]
-      rfl
+    · change ∑ j : Fin params.threshold, _ = _
+      sum_ring [thresholdCompose_matrix_succ_inl, packComposeVec_succ_inl]
     · rw [Fintype.sum_sigma, Finset.sum_eq_single_of_mem i (Finset.mem_univ i)]
       · refine Finset.sum_congr rfl fun ci _ => ?_
         rw [thresholdCompose_matrix_succ_inr, packComposeVec_succ_inr, dite_eq_left rfl]

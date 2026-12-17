@@ -12,10 +12,9 @@ public import CslibFrontier.Probability.Resilience.NOBF
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.Conditioning.Observation
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance
@@ -145,15 +144,6 @@ theorem isAdviceNonMalleableExtractor_zero_iff {X Seed Adv : Type*} [Fintype See
     exact hs a₀ source hsource
 
 /-! ### Seeded correlation and strong-extractor Markov bounds -/
-
-/-- An expectation of a score bounded by `C` on the support has absolute value at most `C`. -/
-private theorem abs_sum_toReal_mul_le {α : Type*} [Fintype α] (ν : PMF α) {F : α → ℝ} {C : ℝ}
-    (hF : ∀ a ∈ ν.support, |F a| ≤ C) : |∑ a, (ν a).toReal * F a| ≤ C := by
-  calc |∑ a, (ν a).toReal * F a| ≤ ∑ a, (ν a).toReal * |F a| := by
-        simpa only [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using
-          abs_sum_le_sum_abs (fun a => (ν a).toReal * F a) univ
-    _ ≤ ∑ a, (ν a).toReal * C := sum_toReal_mul_mono_support ν hF
-    _ = C := by rw [← sum_mul, sum_toReal, one_mul]
 
 private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fintype Seed]
     [Nonempty Seed] {nmExt : X → Seed → Adv → Bool} {t : ℕ} {k ε : ℝ}
@@ -287,8 +277,8 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
   have heval_abs (r : Seed₂) : |evalCond r| ≤ 1 := by
     unfold evalCond
     split_ifs
-    · exact abs_sum_toReal_mul_le p fun x _ => abs_sum_toReal_mul_le (τ r) fun y _ =>
-        (abs_chi ..).le
+    · exact abs_sum_toReal_mul_le_of_support p fun x _ =>
+        abs_sum_toReal_mul_le_of_support (τ r) fun y _ => (abs_chi ..).le
     · simp
   have hswap_R : |bias Z S' - ∑ r : Seed₂, (R' r).toReal * evalCond r| ≤ 2 * (γ : ℝ) := by
     rw [hbias_Z]
@@ -361,7 +351,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
           field_simp
   have hR'_le : |∑ r : Seed₂, (R' r).toReal * evalCond r| ≤ 2 ^ (Δ + 1) * ε_nm := by
     rw [hR'_eq]
-    exact abs_sum_toReal_mul_le μ hg_le
+    exact abs_sum_toReal_mul_le_of_support μ hg_le
   linarith [abs_sub_abs_le_abs_sub (bias Z S') (∑ r : Seed₂, (R' r).toReal * evalCond r)]
 
 /-- **Chattopadhyay–Zuckerman two-source extractor reduction**: combining a strong seeded

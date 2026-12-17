@@ -9,15 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The PRF reduction for the privacy of point-and-permute garbling
@@ -71,7 +71,9 @@ variable {n m s : ℕ}
 
 /-- The position of the key of colour `c` of wire `w` among the keys of the garbler's coins. -/
 private def keyIndex (w : Wire n s) (c : Bool) : Fin ((n + s) * 2) :=
-  ⟨2 * w.toNat + (if c then 1 else 0), by have := w.toNat_lt; split <;> omega⟩
+  ⟨2 * w.toNat + (if c then 1 else 0), by
+    have := w.toNat_lt
+    split <;> omega⟩
 
 private theorem keyIndex_bijective :
     Function.Bijective (fun p : Wire n s × Bool => keyIndex p.1 p.2) := by
@@ -138,8 +140,7 @@ private theorem uniformList_map_keyFn_permFn (k n s : ℕ) :
         rw [← hperms, ← hkeys, PMF.bind_map]
         simp only [PMF.map_comp, Function.comp_def]
     _ = _ := by
-        relabel_uniform (Equiv.prodComm (Wire n s → Bool)
-          (Wire n s × Bool → BitString (k + 1)))
+        relabel_uniform (Equiv.prodComm _ _)
 
 variable (family : List Bool → List Bool → List Bool)
 
@@ -162,7 +163,7 @@ private theorem prvViewWord_gb (k : ℕ) (f : ValidCircuit) {x : List Bool}
 bits, the real view `(F, X, d)` of the query `(f, x)` at parameter `k` is the typed view of the
 typed garbling of `toCircuit f`, with the keyed function and tweaks of the scheme, written as
 words. -/
-private theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n) :
+theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n) :
     ProbComp.eval ((scheme family).prvView k ⟨f, x⟩) =
       (ProbComp.eval (garble (toCircuit f) fullInterpretation
         (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k))).map
@@ -275,12 +276,8 @@ private theorem labelBits_hybridView (k : ℕ) (f : ValidCircuit) {x : List Bool
           (rowOf _ g i)) =
       hybRow family k f.val x j kc sc rs (g.cast (size_toCircuit f)) i := by
   have harity := arity_topology_toCircuit f g
-  have hw₀ : ((toCircuit f).topology.wires g ⟨0, by omega⟩).toNat =
-      f.val.A (g.cast (size_toCircuit f)) - 1 := by
-    rw [toNat_wires_toCircuit]; rfl
-  have hw₁ : ((toCircuit f).topology.wires g ⟨1, by omega⟩).toNat =
-      f.val.B (g.cast (size_toCircuit f)) - 1 := by
-    rw [toNat_wires_toCircuit]; rfl
+  have hw₀ := toNat_wires_toCircuit_zero f g (by omega)
+  have hw₁ := toNat_wires_toCircuit_one f g (by omega)
   have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
   have hg : g.val < f.val.q := size_toCircuit f ▸ g.isLt
   have hreply : ∀ a < 2, labelBits (labelOfWord k (rs.getD (8 * g + 2 * i + a) [])) =
@@ -364,7 +361,7 @@ private theorem hybViewWord_eq (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx 
 the answers collected so far, `lowBits k` of that number, and keep the first `k + 2` bits of the
 reply. Answer `8 g + 2 i + a` is then the answer to the tweak of slot `a` of row `i` of gate `g`. -/
 private noncomputable def replyStep (k : ℕ) (rs : List (List Bool)) :
-    WordOracleComp Unit (List (List Bool)) :=
+    FunctionOracleComp Unit (List (List Bool)) :=
   replyStepWord (k + 2) (BitString.lowBits k rs.length) rs
 
 /-- **The PRF reduction** for a `prv.sim` adversary `B`, at label parameter `k`, with step range
@@ -391,14 +388,14 @@ noncomputable def prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary Valid
 private theorem run_iterate_replyStep (k : ℕ) (T : BitString k → BitString (k + 1) × Bool)
     (c : ℕ) :
     ProbOracleComp.run (OracleComp.iterate c (replyStep k) [])
-        ((labelCodec k).wordOracle fun t => pure (T t)) =
+        ((labelCodec k).functionOracle fun t => pure (T t)) =
       pure ((List.range c).map fun idx =>
         labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) := by
   unfold replyStep
   simpa only [List.take_of_length_le (length_labelBits _).le] using
     run_iterate_replyStepWord (k + 2) c (BitString.lowBits k) _
       (fun idx => labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) fun idx _ => by
-        simp [OracleCodec.wordOracle, labelCodec, OracleCodec.bitString, labelBits]
+        simp [OracleCodec.functionOracle, labelCodec, OracleCodec.bitString, labelBits]
 
 /-- The answers collected from a label table, read as an oracle on the slots of `toCircuit f`,
 are the table at the slots' tweaks. -/
@@ -444,7 +441,6 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
   · simp only [ProbOracleComp.run_sample]
   set f := query.fn
   set x := query.input
-  have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
   have hrs : ∀ w ∈ (List.range (8 * f.val.q)).map (fun idx =>
       labelBits (T (BitString.ofList k (BitString.lowBits k idx)))), w.length = k + 2 := by
     intro w hw
@@ -488,7 +484,8 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
         (fun sc => G key perm (simFillerRows k _ sc)) =
       (PMF.uniformOfFintype (Row (toCircuit f).topology → BitString (k + 1) × Bool)).bind
         (G key perm) := by
-    rw [← hfill, PMF.bind_map]; rfl
+    rw [← hfill, PMF.bind_map]
+    rfl
   change (BitString.uniformList ((f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1))).bind
       (fun kc => (BitString.uniformList (simCoinLen k f.val.n (toCircuit f).size)).bind
         fun sc => G (keyFn k kc) (permFn kc) (simFillerRows k _ sc)) = _
@@ -497,7 +494,8 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
       fun kc => ((keyFn k kc : Wire f.val.n (toCircuit f).size × Bool → _),
         (permFn kc : Wire f.val.n (toCircuit f).size → Bool))).bind
       fun p => (PMF.uniformOfFintype _).bind (G p.1 p.2))
-  · rw [PMF.bind_map]; rfl
+  · rw [PMF.bind_map]
+    rfl
   · rw [uniformList_map_keyFn_permFn, ← Cslib.Probability.PMF.uniformOfFintype_prod]
     simp only [pmf_norm, G]
 
@@ -545,7 +543,9 @@ private theorem eval_prvSimExperiment_false {σ : Type} (B : ℕ → PrvSimAdver
   have hev : (scheme family).ev query.fn query.input = query.fn.val.evalCirc query.input := rfl
   simp only [hin, hev, Bool.false_eq_true, ↓reduceIte]
   split_ifs with hx
-  · rw [hybridGame_of_le _ _ _ _ _ _ (by rw [size_toCircuit]; exact hc query state hmem hx)]
+  · rw [hybridGame_of_le _ _ _ _ _ _ (by
+      rw [size_toCircuit]
+      exact hc query state hmem hx)]
     have hy : BitString.ofList query.fn.val.m (query.fn.val.evalCirc query.input) =
         (toCircuit query.fn).eval fullInterpretation
           (BitString.ofList query.fn.val.n query.input) := by
@@ -690,9 +690,11 @@ private theorem hybViewWord_eq_data (k : ℕ) (f : ValidCircuit) (x : List Bool)
     have hBg := f.property.B_lt_gate g
     simp only [topo] at hA hAB hBg
     have hcapA : min ((f.val.wires x f.val.q).length + 1) (f.val.A g) - 1 = f.val.A g - 1 := by
-      rw [hws]; omega
+      rw [hws]
+      omega
     have hcapB : min ((f.val.wires x f.val.q).length + 1) (f.val.B g) - 1 = f.val.B g - 1 := by
-      rw [hws]; omega
+      rw [hws]
+      omega
     simp only [hcapA, hcapB, hgate, hybRowData, hybRow, hiddenBit, targetBit, actBit, maskWord,
       plainWord, getD_table, add_zero]
     simp only [wireBit, permOf, Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq,
@@ -784,6 +786,36 @@ theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
       ProbOracleComp.sample ((B k).guess state
         (some (hybViewWord family k query.fn.val query.input j kc sc rs)))) ?_
   realize_ppt [simCoinLen]
+
+private theorem isQueryBounded_iterate_replyStep (k c : ℕ) (init : List (List Bool)) :
+    ProbOracleComp.IsQueryBounded (OracleComp.iterate c (replyStep k) init) c := by
+  simpa [Nat.mul_one] using OracleComp.IsCostBounded.iterate (c := 1) (fun _ => by
+    unfold replyStep replyStepWord
+    exact (OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+      _ _ 1).mpr ((OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+        _ _ 1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))) c init
+
+/-- If every valid circuit chosen by `(B k).choose ()` has at most `gateCap` gates, then
+`prvSimReduction family B P k []` makes at most `8 * gateCap` label-oracle queries. -/
+theorem isQueryBounded_prvSimReduction_of_gateCap (B : ℕ → PrvSimAdversary ValidCircuit σ)
+    (P : ℕ → ℕ) (k gateCap : ℕ)
+    (hgate : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap) :
+    ProbOracleComp.IsQueryBounded (prvSimReduction family B P k []) (8 * gateCap) := by
+  refine ProbOracleComp.isQueryBounded_of_length_transcript_le
+    fun State oracle s s' result transcript hmem => ?_
+  supp_cases hmem [prvSimReduction, ProbOracleComp.runWith_sample_bind] with ⟨q, hq, hrest⟩
+  split_ifs at hrest with hx
+  · supp_cases hrest [ProbOracleComp.runWith_sample_bind] with
+      ⟨_, _, _, _, _, _, hrest2⟩
+    supp_cases hrest2 [ProbOracleComp.runWith_bind] with ⟨⟨rs, s₁, tr₁⟩, hrs, hlast⟩
+    supp_cases hlast [ProbOracleComp.runWith_sample]
+    have htr_le := ProbOracleComp.transcript_cost_le
+      (isQueryBounded_iterate_replyStep k _ []) oracle hrs
+    simp only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one] at htr_le
+    exact htr_le.trans (Nat.mul_le_mul_left 8 (hgate q.1 q.2 hq hx))
+  · supp_cases hrest [ProbOracleComp.runWith_sample]
+    exact Nat.zero_le _
 
 end Efficiency
 

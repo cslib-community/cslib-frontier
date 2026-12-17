@@ -15,7 +15,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.GottesmanKnill.Tableau
 public import CslibFrontier.Foundations.Quantum.Clifford
 public import CslibFrontier.Foundations.Quantum.PauliGroup
 import CslibFrontier.Computability.Circuit.Quantum.GateMatrix
-import Mathlib.Tactic.Abel
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -306,10 +306,7 @@ private theorem smul_tensorMatrix_mul (c₁ c₂ : ℂ) (A B : Fin n → Matrix 
   have hconv :
       (∑ z : Fin n → Bool, M y z * N z x) =
         c₁ * c₂ * ∑ z : Fin n → Bool, ∏ j : Fin n, A j (y j) (z j) * B j (z j) (x j) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [hM y z, hN z x, Finset.prod_mul_distrib]
-    ring
+    sum_ring [hM, hN, Finset.prod_mul_distrib]
   rw [hconv]
   congr 1
   exact (Fintype.prod_sum fun j b => A j (y j) b * B j b (x j)).symm.trans
@@ -606,7 +603,7 @@ private theorem rowsumPhase_sub_comm (p q : PauliRow n) :
     rowsumPhase p q - rowsumPhase q p
       = ∑ j : Fin n, (phaseG (p.x j) (p.z j) (q.x j) (q.z j) -
           phaseG (q.x j) (q.z j) (p.x j) (p.z j)) := by
-        unfold rowsumPhase; rw [Finset.sum_sub_distrib]; abel
+        sum_ring [rowsumPhase]
     _ = ∑ j : Fin n, (if (p.x j * q.z j + p.z j * q.x j : Bool) then (2 : ZMod 4) else 0) :=
         Finset.sum_congr rfl fun j _ => phaseG_sub_swap (p.x j) (p.z j) (q.x j) (q.z j)
     _ = if (∑ j : Fin n, (p.x j * q.z j + p.z j * q.x j)) then 2 else 0 := sum_boolToZMod4 _ _

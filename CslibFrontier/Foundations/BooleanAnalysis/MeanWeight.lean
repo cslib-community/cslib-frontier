@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -45,11 +46,7 @@ write them as a vector such as `![1 / 2, -1 / 3]`. To evaluate a weight, rewrite
 `BitString.meanWeight_nonneg` needs `|μ i| ≤ 1`. A sum `∑ a, meanWeight μ a * f a` is then
 computed from the Fourier coefficients of `f`, or, through
 `BitString.sum_meanWeight_mul_eq_eval_multilinearExtension`, from its multilinear extension
-in the `{0, 1}` coordinates. The checked clients in
-[CslibFrontierTests/BooleanAnalysisHastadTest.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHastadTest.lean)
-evaluate a weight at means `1/2, 0`, the point mass at signs, the Bernoulli mask at equal means,
-Exercise 1.4 for the parity of two bits, and the indicator polynomial and multilinear extension
-at the matching `{0, 1}` point.
+in the `{0, 1}` coordinates.
 
 ## Main definitions
 
@@ -149,10 +146,8 @@ expansion `∑_S f̂(S) ∏_{i ∈ S} μ i`, the multilinear extension of `f` at
 theorem sum_meanWeight_mul_eq_sum_fourierCoeff [DecidableEq ι] (μ : ι → ℝ)
     (f : (ι → Bool) → ℝ) :
     ∑ a, meanWeight μ a * f a = ∑ S, fourierCoeff f S * ∏ i ∈ S, μ i := by
-  simp only [← sum_meanWeight_mul_chi, mul_sum]
-  conv_lhs => enter [2, a]; rw [← sum_fourierCoeff_mul_chi f a, mul_sum]
-  rw [sum_comm]
-  exact sum_congr rfl fun S _ => sum_congr rfl fun a _ => by ring
+  conv_lhs => enter [2, a]; rw [← sum_fourierCoeff_mul_chi f a]
+  sum_ring [← sum_meanWeight_mul_chi]
 
 /-- At the signs of a string `x`, the bits are `x` itself: the weights are the point mass at
 `x`. -/

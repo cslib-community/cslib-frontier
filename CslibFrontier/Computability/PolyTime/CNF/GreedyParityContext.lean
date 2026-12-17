@@ -35,6 +35,10 @@ inputs is the unit context, which gives the fixed-counter bounds for `GreedyPari
 
 ## Main results
 
+* `GreedyContext.selectCertificate_bounds`, `GreedyContext.polyBounded_selectCertificate_space`,
+  `GreedyContext.greedyCertificate_bounds`, `GreedyContext.polyBounded_greedyCertificate_space`:
+  certificate-level time and independent polynomial-workspace bounds for `selectCertificate` and
+  `greedyCertificate`.
 * `GreedyContext.computableInO_greedy`: independent time and polynomial-workspace bounds.
 * `GreedyContext.count_greedy_eq_card_sat`: the fixed-counter correctness theorem pointwise.
 * `computableInO_selectBestTestRow`, `computableInO_greedyParityRows`,
@@ -148,7 +152,7 @@ private def step (count : C × List (List Bool) → ℕ)
 private noncomputable def stepCertificate {count : C × List (List Bool) → ℕ}
     (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat) :
     NativeCertificate (step count) (encProd encNat (encAcc encC)) (encAcc encC) :=
-  let cId := NativeCertificate.linear (ComputableInO.of_linear
+  let cId := NativeCertificate.linear (ComputableInOWithOutput.of_linear
     (.of_eq fun _ : ℕ × CtxAcc C => rfl))
   ((NativeCertificate.ofPolyTime finish_polyTime).comp
     (cId.prod (cCount.comp (NativeCertificate.ofPolyTime augment_polyTime)))).congr fun _ => rfl
@@ -229,7 +233,7 @@ noncomputable def selectCertificate {count : C × List (List Bool) → ℕ}
       (fun ((c, m, P, rows) : C × ℕ × ℕ × List (List Bool)) =>
         selectBestTestRow (fun rows => count (c, rows)) m P rows)
       (encInput encC) encBits :=
-  (selectCertStruct cCount).comp (NativeCertificate.linear (ComputableInO.of_linear
+  (selectCertStruct cCount).comp (NativeCertificate.linear (ComputableInOWithOutput.of_linear
     (.of_eq (f := SelectIn.ofTuple) fun _ => rfl)))
 
 private def appendRow (p : SelectIn C × List Bool) : SelectIn C :=
@@ -255,7 +259,7 @@ private theorem outerStep_iterate (count : C × List (List Bool) → ℕ) (c : C
 private noncomputable def outerCertificate {count : C × List (List Bool) → ℕ}
     (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat) :
     NativeCertificate (outerStep count) (encSelectIn encC) (encSelectIn encC) :=
-  let cId := NativeCertificate.linear (ComputableInO.of_linear
+  let cId := NativeCertificate.linear (ComputableInOWithOutput.of_linear
     (.of_eq fun _ : SelectIn C => rfl))
   ((NativeCertificate.ofPolyTime appendRow_polyTime).comp
     (cId.prod (selectCertStruct cCount))).congr fun _ => rfl
@@ -296,7 +300,7 @@ noncomputable def greedyCertificate {count : C × List (List Bool) → ℕ}
       (fun ((c, n, m, P, rows) : C × ℕ × ℕ × ℕ × List (List Bool)) =>
         greedyParityRows (fun rows => count (c, rows)) n m P rows)
       (encGreedyInput encC) (encList encBits) :=
-  (greedyCertStruct cCount).comp (NativeCertificate.linear (ComputableInO.of_linear
+  (greedyCertStruct cCount).comp (NativeCertificate.linear (ComputableInOWithOutput.of_linear
     (.of_eq (f := GreedyIn.ofTuple) fun _ => rfl)))
 
 /-- The existing Lemma 6.2 correctness theorem, specialized at a runtime context. Positivity,
@@ -343,7 +347,7 @@ private theorem AdditiveBounds.mono {f : α → β} {c : NativeCertificate f ei 
 private theorem AdditiveBounds.id_prod {f : α → β} {c : NativeCertificate f ei eb}
     {M : α → ℕ} {Pred : α → ℕ → Prop} (h : AdditiveBounds c M Pred) (hM : ∀ a, 1 ≤ M a) :
     let cId : NativeCertificate id ei ei :=
-      NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl))
+      NativeCertificate.linear (ComputableInOWithOutput.of_linear (.of_eq fun _ => rfl))
     AdditiveBounds (cId.prod c) M Pred := by
   obtain ⟨P, hP, hB⟩ := h
   refine ⟨_, PolyBounded.self.add hP, fun a => ⟨?_, fun R hR => ?_⟩⟩
@@ -404,22 +408,21 @@ private theorem AdditiveBounds.iterate {n : α → ℕ} {init : α → β} {step
         (cn.time a + ci.time a + pMax a + B a + ((encNat (n a)).length + 1) ^ 2 + R)).le.trans
         (Nat.mul_le_mul_left _ (by dsimp only [P]; omega)))
 
-private theorem AdditiveBounds.computableInO {f : α → β} {c : NativeCertificate f ei eb}
-    {M : α → ℕ} {Pred : α → ℕ → Prop}
-    (h : AdditiveBounds c M Pred) (R : α → ℕ) (hR : ∀ a, Pred a (R a)) :
-    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO f ei eb (fun a => M a * (poly (ei a).length + R a))
-        (fun a => poly (ei a).length) := by
-  obtain ⟨P, ⟨poly, hpoly, hle⟩, hB⟩ := h
-  exact ⟨poly, hpoly, c.computes.mono_le
-    (fun a => ((hB a).2 (R a) (hR a)).trans
-      (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hle a) _)))
-    (fun a => ((hB a).1).trans (hle a))⟩
+private theorem AdditiveBounds.exists_mono_poly {f : α → β} {c : NativeCertificate f ei eb}
+    {M : α → ℕ} {Pred : α → ℕ → Prop} (h : AdditiveBounds c M Pred) :
+    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
+      ∀ a, c.space a ≤ poly (ei a).length ∧
+        (∀ R, Pred a R → c.time a ≤ M a * (poly (ei a).length + R)) := by
+  obtain ⟨P, hP, hB⟩ := h
+  obtain ⟨poly, hpoly, hmono, hle⟩ := Cslib.GenericRAM.exists_mono_poly hP
+  exact ⟨poly, hpoly, hmono, fun a => ⟨(hB a).1.trans (hle a), fun R hR =>
+    ((hB a).2 R hR).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hle a) R))⟩⟩
 
 private theorem AdditiveBounds.comp_linear {g : α → β} {f : β → γ}
     {c : NativeCertificate f eb eg} {M : β → ℕ} {Pred : β → ℕ → Prop}
     (h : AdditiveBounds c M Pred) (hM : ∀ b, 1 ≤ M b) (hg : ∀ a, eb (g a) = ei a) :
-    AdditiveBounds (c.comp (NativeCertificate.linear (ComputableInO.of_linear (.of_eq hg))))
+    AdditiveBounds
+      (c.comp (NativeCertificate.linear (ComputableInOWithOutput.of_linear (.of_eq hg))))
       (fun a => M (g a)) (fun a R => Pred (g a) R) := by
   obtain ⟨P, hP, hB⟩ := h
   refine ⟨fun a => (ei a).length + P (g a),
@@ -524,16 +527,35 @@ private theorem select_bounds_struct {count : C × List (List Bool) → ℕ}
       congrArg Prod.fst hparams.2.1, congrArg Prod.snd hparams.2.1]
   exact haug_st ▸ hR j hj
 
-private theorem select_bounds {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat)
-    (hSpace : PolyBounded (fun r => (encProd encC (encList encBits) r).length) cCount.space) :
-    AdditiveBounds (selectCertificate cCount)
-      (fun a => candidateTupleCount a.2.1 a.2.2.1 + 1)
-      (fun a R => ∀ j ≤ candidateTupleCount a.2.1 a.2.2.1,
-        cCount.time (a.1, a.2.2.2 ++
-          [materializeTestRow a.2.1 (decodeTestTuple a.2.1 a.2.2.1 j)]) ≤ R) :=
-  (select_bounds_struct cCount hSpace).comp_linear (g := SelectIn.ofTuple)
-    (fun _ => Nat.succ_pos _) fun _ => rfl
+/-- Certificate-level workspace and time bounds for `selectCertificate`: independent polynomial
+workspace `poly(|input|)` and time `(candidateTupleCount m P + 1) * (poly(|input|) + R)`
+whenever every candidate counter call `j ≤ candidateTupleCount m P` takes at most `R` steps.
+The endpoint `j = (2m)^P` is included because the native iterator uses inclusive prefix maxima. -/
+theorem selectCertificate_bounds {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
+    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
+      ∀ a : C × ℕ × ℕ × List (List Bool),
+        let (c, m, P, rows) := a
+        (selectCertificate cCount).space a ≤ poly (encInput encC a).length ∧
+        (∀ R,
+          (∀ j ≤ candidateTupleCount m P,
+            cCount.time (c, rows ++ [materializeTestRow m (decodeTestTuple m P j)]) ≤ R) →
+          (selectCertificate cCount).time a ≤
+            (candidateTupleCount m P + 1) * (poly (encInput encC a).length + R)) := by
+  obtain ⟨poly, hpoly, hmono, hB⟩ :=
+    ((select_bounds_struct cCount hSpace).comp_linear (ei := encInput encC) (g := SelectIn.ofTuple)
+      (fun _ => Nat.succ_pos _) fun _ => rfl).exists_mono_poly
+  exact ⟨poly, hpoly, hmono, fun ⟨c, m, P, rows⟩ => hB (c, m, P, rows)⟩
+
+/-- Whenever `cCount` uses polynomial workspace, `selectCertificate cCount` uses polynomial
+workspace in the joint input encoding length. -/
+theorem polyBounded_selectCertificate_space {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
+    PolyBounded (fun a => (encInput encC a).length) (selectCertificate cCount).space := by
+  obtain ⟨poly, hpoly, _, hB⟩ := selectCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, fun ⟨c, m, P, rows⟩ => (hB (c, m, P, rows)).1⟩
 
 /-- Uniform selector time and polynomial workspace, measured in the full context/input encoding.
 The counter-time premise includes `j = (2m)^P`: the native iterator uses inclusive prefix maxima,
@@ -548,15 +570,18 @@ theorem computableInO_select {count : C × List (List Bool) → ℕ}
         cCount.time
           (c, rows ++ [materializeTestRow m (decodeTestTuple m P j)]) ≤ R a) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ((c, m, P, rows) : C × ℕ × ℕ × List (List Bool)) =>
           selectBestTestRow (fun r => count (c, r)) m P rows)
         (encInput encC) encBits
         (fun a =>
           let (_, m, P, _) := a
           (candidateTupleCount m P + 1) * (poly (encInput encC a).length + R a))
-        (fun a => poly (encInput encC a).length) :=
-  (select_bounds cCount hSpace).computableInO R hR
+        (fun a => poly (encInput encC a).length) := by
+  obtain ⟨poly, hpoly, _, hB⟩ := selectCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, (selectCertificate cCount).computes.mono_le
+    (fun ⟨c, m, P, rows⟩ => (hB (c, m, P, rows)).2 (R (c, m, P, rows)) (hR (c, m, P, rows)))
+    (fun ⟨c, m, P, rows⟩ => (hB (c, m, P, rows)).1)⟩
 
 private theorem greedy_input_le (c : C) (n m P : ℕ) (rows : List (List Bool)) :
     (encC c).length ≤ (encGreedyInStruct encC ⟨c, n, m, P, rows⟩).length ∧
@@ -612,17 +637,41 @@ private theorem greedy_bounds_struct {count : C × List (List Bool) → ℕ}
     (fun _ => le_rfl) fun ⟨c, n, m, P, rows₀⟩ R hR i hi => ?_
   simpa only [outerInit, outerStep_iterate] using hR i hi
 
-private theorem greedy_bounds {count : C × List (List Bool) → ℕ}
+/-- Certificate-level workspace and time bounds for `greedyCertificate`: independent polynomial
+workspace `poly(|input|)` and time
+`(3 * n + 1) * (candidateTupleCount m P + 1) * (poly(|input|) + R)` whenever every candidate
+counter call `i ≤ 3 * n`, `j ≤ candidateTupleCount m P` takes at most `R` steps. The endpoints
+`i = 3 * n` and `j = (2m)^P` are included because the native iterators use inclusive prefix
+maxima. -/
+theorem greedyCertificate_bounds {count : C × List (List Bool) → ℕ}
     (cCount : NativeCertificate count (encContextRows encC) encNat)
     (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
-    AdditiveBounds (greedyCertificate cCount)
-      (fun a => (3 * a.2.1 + 1) * (candidateTupleCount a.2.2.1 a.2.2.2.1 + 1))
-      (fun a R => ∀ i ≤ 3 * a.2.1, ∀ j ≤ candidateTupleCount a.2.2.1 a.2.2.2.1,
-        cCount.time (a.1,
-          greedyParityRowsAt (fun r => count (a.1, r)) a.2.2.1 a.2.2.2.1 a.2.2.2.2 i ++
-            [materializeTestRow a.2.2.1 (decodeTestTuple a.2.2.1 a.2.2.2.1 j)]) ≤ R) :=
-  (greedy_bounds_struct cCount hSpace).comp_linear (g := GreedyIn.ofTuple)
-    (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) fun _ => rfl
+    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
+      ∀ a : C × ℕ × ℕ × ℕ × List (List Bool),
+        let (c, n, m, P, rows) := a
+        (greedyCertificate cCount).space a ≤ poly (encGreedyInput encC a).length ∧
+        (∀ R,
+          (∀ i ≤ 3 * n, ∀ j ≤ candidateTupleCount m P,
+            cCount.time (c,
+              greedyParityRowsAt (fun r => count (c, r)) m P rows i ++
+                [materializeTestRow m (decodeTestTuple m P j)]) ≤ R) →
+          (greedyCertificate cCount).time a ≤
+            (3 * n + 1) * (candidateTupleCount m P + 1) *
+              (poly (encGreedyInput encC a).length + R)) := by
+  obtain ⟨poly, hpoly, hmono, hB⟩ :=
+    ((greedy_bounds_struct cCount hSpace).comp_linear (ei := encGreedyInput encC)
+      (g := GreedyIn.ofTuple) (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+      fun _ => rfl).exists_mono_poly
+  exact ⟨poly, hpoly, hmono, fun ⟨c, n, m, P, rows⟩ => hB (c, n, m, P, rows)⟩
+
+/-- Whenever `cCount` uses polynomial workspace, `greedyCertificate cCount` uses polynomial
+workspace in the joint input encoding length. -/
+theorem polyBounded_greedyCertificate_space {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
+    PolyBounded (fun a => (encGreedyInput encC a).length) (greedyCertificate cCount).space := by
+  obtain ⟨poly, hpoly, _, hB⟩ := greedyCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, fun ⟨c, n, m, P, rows⟩ => (hB (c, n, m, P, rows)).1⟩
 
 /-- One uniform machine and polynomial for all encoded contexts, with independent native time
 `O((3n + 1) ((2m)^P + 1) (poly(L) + R))` and workspace `O(poly(L))`, where `L` is the full
@@ -645,7 +694,7 @@ theorem computableInO_greedy {count : C × List (List Bool) → ℕ}
           greedyParityRowsAt (fun r => count (c, r)) m P rows i ++
             [materializeTestRow m (decodeTestTuple m P j)]) ≤ R a) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ((c, n, m, P, rows) : C × ℕ × ℕ × ℕ × List (List Bool)) =>
           greedyParityRows (fun r => count (c, r)) n m P rows)
         (encGreedyInput encC) (encList encBits)
@@ -653,8 +702,12 @@ theorem computableInO_greedy {count : C × List (List Bool) → ℕ}
           let (_, n, m, P, _) := a
           (3 * n + 1) * (candidateTupleCount m P + 1) *
             (poly (encGreedyInput encC a).length + R a))
-        (fun a => poly (encGreedyInput encC a).length) :=
-  (greedy_bounds cCount hSpace).computableInO R hR
+        (fun a => poly (encGreedyInput encC a).length) := by
+  obtain ⟨poly, hpoly, _, hB⟩ := greedyCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, (greedyCertificate cCount).computes.mono_le
+    (fun ⟨c, n, m, P, rows⟩ =>
+      (hB (c, n, m, P, rows)).2 (R (c, n, m, P, rows)) (hR (c, n, m, P, rows)))
+    (fun ⟨c, n, m, P, rows⟩ => (hB (c, n, m, P, rows)).1)⟩
 
 /-- Whenever `cCount` uses polynomial workspace, `greedyParityRows` runs in polynomial space. -/
 theorem computableInPolySpace_greedy {count : C × List (List Bool) → ℕ}
@@ -664,8 +717,8 @@ theorem computableInPolySpace_greedy {count : C × List (List Bool) → ℕ}
       (fun ((c, n, m, P, rows) : C × ℕ × ℕ × ℕ × List (List Bool)) =>
         greedyParityRows (fun r => count (c, r)) n m P rows)
       (encGreedyInput encC) (encList encBits) :=
-  let ⟨_, hP, hB⟩ := greedy_bounds cCount hSpace
-  (greedyCertificate cCount).computableInPolySpace (hP.mono fun a => (hB a).1)
+  (greedyCertificate cCount).computableInPolySpace
+    (polyBounded_greedyCertificate_space cCount hSpace)
 
 end Cslib.Logic.PL.CNF.GreedyContext
 
@@ -684,7 +737,7 @@ private noncomputable def unitCounter {countSys : List (List Bool) → ℕ}
     (cCount : NativeCertificate countSys (encList encBits) encNat) :
     NativeCertificate (fun p : Unit × List (List Bool) => countSys p.2)
       (encContextRows encUnit) encNat :=
-  cCount.comp (NativeCertificate.linear (ComputableInO.snd encUnit (encList encBits)))
+  cCount.comp (NativeCertificate.linear (ComputableInOWithOutput.snd encUnit (encList encBits)))
 
 private theorem unitCounter_space {countSys : List (List Bool) → ℕ}
     (cCount : NativeCertificate countSys (encList encBits) encNat)
@@ -694,15 +747,15 @@ private theorem unitCounter_space {countSys : List (List Bool) → ℕ}
 
 /-- Re-encode a fixed-counter input as a unit-context input. -/
 private theorem unitInput {α : Type} (enc : α ↪ List Bool) :
-    ComputableInO (fun a : α => ((), a)) enc (encProd encUnit enc)
+    ComputableInOWithOutput (fun a : α => ((), a)) enc (encProd encUnit enc)
       (fun a => (enc a).length + (enc a).length) (fun a => (enc a).length + (enc a).length) :=
-  (ComputableInO.const ()).prod ComputableInO.id'
+  (ComputableInOWithOutput.const ()).prod ComputableInOWithOutput.id'
 
 private theorem length_unitInput {α : Type} (enc : α ↪ List Bool) (a : α) :
     (encProd encUnit enc ((), a)).length = (enc a).length + 1 := by
   enc_len [encUnit_apply]
 
-/-- **Fixed-counter per-round `ComputableInO` time and polynomial-workspace bound for
+/-- **Fixed-counter per-round `ComputableInOWithOutput` time and polynomial-workspace bound for
 `selectBestTestRow`** (with `countSys` and `cCount` fixed before runtime inputs `(m, P, rows)`). -/
 theorem computableInO_selectBestTestRow {countSys : List (List Bool) → ℕ}
     (cCount : NativeCertificate countSys (encList encBits) encNat)
@@ -713,7 +766,7 @@ theorem computableInO_selectBestTestRow {countSys : List (List Bool) → ℕ}
       ∀ j ≤ candidateTupleCount m P,
         cCount.time (rows ++ [materializeTestRow m (decodeTestTuple m P j)]) ≤ R a) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun (m, P, rows) => selectBestTestRow countSys m P rows)
         encSelectBestIn encBits
         (fun a =>
@@ -736,7 +789,7 @@ theorem computableInO_selectBestTestRow {countSys : List (List Bool) → ℕ}
   · nlinarith [Nat.zero_le (candidateTupleCount m P * (encSelectBestIn (m, P, rows)).length)]
   · omega
 
-/-- **Fixed-counter `3n`-round `ComputableInO` time and polynomial-workspace bound for
+/-- **Fixed-counter `3n`-round `ComputableInOWithOutput` time and polynomial-workspace bound for
 `greedyParityRows`.** For fixed `countSys` and `cCount` (supplied before runtime inputs
 `(n, m, P, rows)`), runs in time `O((3 * n + 1) * ((2 * m) ^ P + 1) * (poly(|input|) + R))` and
 polynomial workspace `O(poly(|input|))`, never storing `(2 * m) ^ P` lists or counts
@@ -751,7 +804,7 @@ theorem computableInO_greedyParityRows {countSys : List (List Bool) → ℕ}
         cCount.time (greedyParityRowsAt countSys m P rows i ++
           [materializeTestRow m (decodeTestTuple m P j)]) ≤ R a) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun (n, m, P, rows) => greedyParityRows countSys n m P rows)
         encGreedyIn (encList encBits)
         (fun a =>
@@ -793,14 +846,14 @@ theorem computableInPolySpace_greedyParityRows {countSys : List (List Bool) → 
     ComputableInPolySpace
       (fun (n, m, P, rows) => greedyParityRows countSys n m P rows)
       encGreedyIn (encList encBits) := by
-  obtain ⟨_, hP, hB⟩ := greedy_bounds (unitCounter cCount) (unitCounter_space cCount hSpace)
+  have hP := polyBounded_greedyCertificate_space (unitCounter cCount)
+    (unitCounter_space cCount hSpace)
   have hu : PolyBounded (fun a => (encGreedyIn a).length)
       (fun a => (encGreedyInput encUnit ((), a)).length) :=
     (PolyBounded.self.add (.const 1)).mono fun a => (length_unitInput encGreedyIn a).le
   exact (((greedyCertificate (unitCounter cCount)).comp ⟨_, _, unitInput encGreedyIn⟩).congr
     fun ⟨_, _, _, _⟩ => rfl).computableInPolySpace
-    (((PolyBounded.self.add .self).add (hP.comp hu)).mono fun a =>
-      Nat.add_le_add_left (hB ((), a)).1 _)
+    ((PolyBounded.self.add .self).add (hP.comp hu))
 
 end Cslib.Logic.PL.CNF
 

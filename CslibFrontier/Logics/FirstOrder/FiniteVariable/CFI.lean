@@ -12,9 +12,8 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.WeisfeilerLeman
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
-import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
+import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
-import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Cai–Fürer–Immerman separation of `C^{k+1}` and `k`-WL from graph isomorphism
@@ -25,19 +24,13 @@ are finite, nonempty, and non-isomorphic (`SimpleGraph.isEmpty_iso_cfiEven_cfiOd
 indistinguishable by `(k + 1)`-variable counting logic `C^{k+1}`, `(k + 1)`-variable first-order
 logic `FO^{k+1}`, and `k`-dimensional Weisfeiler–Leman (`k`-WL) ([CaiFurerImmerman1992], Section 6).
 
-* **Back-and-forth invariant for `d + 1` pebbles over `K_m` (`2d + 4 ≤ m`).** A position `(S, a, b)`
-  between `cfiGraph m 0` and `cfiGraph m (Pi.single u₀ 1)` satisfies `cfiInvariant` when there exist
-  a twisted base vertex `u : Fin m` avoiding `⋃_{i ∈ S} (a i).support` and a graph isomorphism
-  `φ : cfiGraph m (Pi.single u 1) ≃g cfiGraph m (Pi.single u₀ 1)` carrying `(a i).castAway u` to
-  `b i` for every `i ∈ S`. When Spoiler moves pebble `j`, the remaining `≤ d` pebbles cover at most
-  `2d` base vertices, leaving at least `(2d + 4) - (2d + 1) = 3` untouched vertices outside
-  `insert u T`. Choosing two distinct untouched vertices `w ≠ w'`, Duplicator plays the bijection
-  `(cfiBaseEquiv u w _).trans φ.toEquiv`:
-  * if `u ∉ c.support`, the twist stays at `u`;
-  * if `u ∈ c.support` and `w ∉ c.support`, `cfiSingleFlipIso` shifts the twist along `s(u, w)` to
-    `w`;
-  * if both `u, w ∈ c.support`, then `w' ∉ c.support` (`CFIVertex.notMem_support_of_mem_mem_ne`) and
-    `cfiSingleFlipIso` shifts the twist along `s(u, w')` to `w'`.
+* **Specialization of the haven lower bound to `K_m`.** Whenever `2d + 4 ≤ m`, the complete graph
+  `⊤ : SimpleGraph (Fin m)` is connected and carries the canonical haven `SimpleGraph.Haven.top` of
+  order `2d + 2 < m`, so the general results of
+  `CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator` directly yield Duplicator's win
+  in the infinite `(d + 1)`-pebble bijective game (`bijPebbleWinsForever_cfiGraph_zero_single`),
+  `d`-WL histogram equality (`wlHistogram_cfiGraph_eq`), and the same-vertex-type separation
+  (`exists_nonisomorphic_wlHistogram_eq`).
 * **Logical and `k`-WL consequences.** Specializing `m = 2k + 4` gives Duplicator's win in the
   infinite `(k + 1)`-pebble bijective game on `cfiEven k` and `cfiOdd k`
   (`bijPebbleWinsForever_cfiEven_cfiOdd`), hence agreement on all `C^{k+1}` and `FO^{k+1}` sentences
@@ -79,99 +72,6 @@ open FirstOrder Language Structure SimpleGraph
 
 namespace Cslib.Logic.FO
 
-/-! ### Back-and-forth invariant for the bijective pebble game on CFI graphs -/
-
-section Invariant
-
-private theorem cfiZeroAway {m : ℕ} (u : Fin m) :
-    ∀ v ≠ u, (0 : Fin m → ZMod 2) v = (Pi.single u 1 : Fin m → ZMod 2) v :=
-  fun v hv => by simp only [Pi.zero_apply, Pi.single_eq_of_ne hv]
-
-private theorem castAway_congr {m : ℕ} {f g : Fin m → ZMod 2} {u : Fin m}
-    {hfg : ∀ v ≠ u, f v = g v} {x y : CFIVertex m f} (hxy : x = y)
-    (hx : u ∉ x.support) (hy : u ∉ y.support) :
-    x.castAway u hfg hx = y.castAway u hfg hy := by
-  subst hxy
-  rfl
-
-private def cfiInvariant {d m : ℕ} (u₀ : Fin m) (S : Set (Fin (d + 1)))
-    (a : Fin (d + 1) → CFIVertex m 0) (b : Fin (d + 1) → CFIVertex m (Pi.single u₀ 1)) : Prop :=
-  ∃ (u : Fin m) (φ : cfiGraph m (Pi.single u 1) ≃g cfiGraph m (Pi.single u₀ 1)),
-    (∀ i ∈ S, u ∉ (a i).support) ∧
-      ∀ i ∈ S, ∀ hi : u ∉ (a i).support, b i = φ ((a i).castAway u (cfiZeroAway u) hi)
-
-private theorem isBijPebbleBackAndForth_cfiInvariant {d m : ℕ} (hm : 2 * d + 4 ≤ m) (u₀ : Fin m) :
-    (letI := (cfiGraph m 0).structure; letI := (cfiGraph m (Pi.single u₀ 1)).structure
-      IsBijPebbleBackAndForth Language.graph (cfiInvariant (d := d) u₀)) := by
-  let := (cfiGraph m 0).structure
-  let := (cfiGraph m (Pi.single u₀ 1)).structure
-  refine ⟨fun {S a b} hI => ?_, fun {S a b} hI j => ?_⟩
-  · obtain ⟨u, φ, hsupp, hmap⟩ := hI
-    refine partialIsoOn_graph_iff.2 fun i hiS j hjS => ?_
-    rw [hmap i hiS (hsupp i hiS), hmap j hjS (hsupp j hjS), φ.injective.eq_iff,
-      CFIVertex.castAway_inj, φ.map_adj_iff, cfiGraph_adj_castAway_iff]
-    exact ⟨Iff.rfl, Iff.rfl⟩
-  · obtain ⟨u, φ, hsupp, hmap⟩ := hI
-    let T : Finset (Fin m) := (Finset.univ.erase j).biUnion fun i => (a i).support
-    have hcard_T : T.card ≤ 2 * d := by
-      refine Finset.card_biUnion_le.trans ?_
-      refine (Finset.sum_le_card_nsmul _ _ 2 fun i _ => (a i).card_support_le_two).trans ?_
-      simp [Finset.card_erase_of_mem (Finset.mem_univ j), Nat.mul_comm]
-    have hgt : 1 < (Finset.univ \ insert u T).card := by finset_card
-    obtain ⟨w, hw_mem, w', hw'_mem, hww'⟩ := Finset.one_lt_card.1 hgt
-    obtain ⟨⟨hwu, hwT⟩, hw'u, hw'T⟩ : (w ≠ u ∧ w ∉ T) ∧ w' ≠ u ∧ w' ∉ T := by
-      simpa [not_or] using And.intro hw_mem hw'_mem
-    have hother {z : Fin m} (hz : z ∉ T) (i : Fin (d + 1)) (hij : i ≠ j) : z ∉ (a i).support :=
-      fun hzi => hz (Finset.mem_biUnion.2 ⟨i, Finset.mem_erase.2 ⟨hij, Finset.mem_univ i⟩, hzi⟩)
-    let response := (cfiBaseEquiv u w hwu).trans φ.toEquiv
-    refine ⟨response, fun c => ?_⟩
-    -- the support condition for the updated position
-    have hsupp' {u' : Fin m} (hc : u' ∉ c.support) (ho : ∀ i ∈ S, i ≠ j → u' ∉ (a i).support) :
-        ∀ i ∈ insert j S, u' ∉ (Function.update a j c i).support := fun i hiS => by
-      rcases eq_or_ne i j with rfl | hij
-      · rwa [Function.update_self]
-      · rw [Function.update_of_ne hij]
-        exact ho i (Set.mem_of_mem_insert_of_ne hiS hij) hij
-    -- Moving the twist to a fresh vertex needs a check at the new pebble.
-    -- The cast-away flip law handles every other placed pebble.
-    have moveTwist {u' : Fin m} (hu' : u' ≠ u) (hT : u' ∉ T) (hc : u' ∉ c.support)
-        (hnew : cfiSingleFlipIso hu'.symm (c.castAway u' (cfiZeroAway u') hc) =
-          cfiBaseEquiv u w hwu c) :
-        cfiInvariant u₀ (insert j S) (Function.update a j c)
-          (Function.update b j (response c)) := by
-      refine ⟨u', (cfiSingleFlipIso hu'.symm).trans φ, hsupp' hc fun i _ hij => hother hT i hij,
-        fun i hiS hi => ?_⟩
-      rcases eq_or_ne i j with rfl | hij
-      · rw [Function.update_self, RelIso.trans_apply,
-          castAway_congr (Function.update_self i c a) hi hc]
-        exact congrArg φ hnew.symm
-      · have hiS' : i ∈ S := Set.mem_of_mem_insert_of_ne hiS hij
-        have hui : u ∉ (a i).support := hsupp i hiS'
-        rw [Function.update_of_ne hij, RelIso.trans_apply,
-          castAway_congr (Function.update_of_ne hij c a) hi (hother hT i hij), hmap i hiS' hui]
-        exact congrArg φ (cfiSingleFlipIso_castAway_of_notMem hu'.symm (cfiZeroAway u')
-          (cfiZeroAway u) (a i) hui (hother hT i hij)).symm
-    by_cases huc : u ∈ c.support
-    · by_cases hwc : w ∈ c.support
-      · have hw'c : w' ∉ c.support :=
-          c.notMem_support_of_mem_mem_ne huc hwc hwu.symm hw'u hww'.symm
-        exact moveTwist hw'u hw'T hw'c
-          (cfiSingleFlipIso_castAway_eq_cfiBaseEquiv_of_mem hwu.symm hw'u.symm
-            hww' (cfiZeroAway w') c huc hwc hw'c)
-      · exact moveTwist hwu hwT hwc
-          (cfiSingleFlipIso_castAway_eq_cfiBaseEquiv hwu.symm (cfiZeroAway w) c hwc)
-    · refine ⟨u, φ, hsupp' huc fun i hiS _ => hsupp i hiS, fun i hiS hi => ?_⟩
-      rcases eq_or_ne i j with rfl | hij
-      · rw [Function.update_self,
-          castAway_congr (Function.update_self i c a) hi huc]
-        exact congrArg φ (cfiBaseEquiv_eq_castAway hwu (cfiZeroAway u) c huc)
-      · have hiS' : i ∈ S := Set.mem_of_mem_insert_of_ne hiS hij
-        rw [Function.update_of_ne hij,
-          castAway_congr (Function.update_of_ne hij c a) hi (hsupp i hiS')]
-        exact hmap i hiS' (hsupp i hiS')
-
-end Invariant
-
 /-! ### Bijective pebble game, counting logic, and `k`-WL on CFI graphs -/
 
 section MainResults
@@ -182,10 +82,10 @@ theorem bijPebbleWinsForever_cfiGraph_zero_single {d m : ℕ} (hm : 2 * d + 4 �
     (a : Fin (d + 1) → CFIVertex m 0) (b : Fin (d + 1) → CFIVertex m (Pi.single u₀ 1)) :
     (letI := (cfiGraph m 0).structure; letI := (cfiGraph m (Pi.single u₀ 1)).structure
       BijPebbleWinsForever Language.graph ∅ a b) := by
-  let := (cfiGraph m 0).structure
-  let := (cfiGraph m (Pi.single u₀ 1)).structure
-  exact (isBijPebbleBackAndForth_cfiInvariant hm u₀).genPebbleWinsForever
-    ⟨u₀, SimpleGraph.Iso.refl, fun _ hi => False.elim hi, fun _ hi => False.elim hi⟩
+  have ht : 2 * d + 2 < Fintype.card (Fin m) := by
+    rw [Fintype.card_fin]
+    omega
+  exact bijPebbleWinsForever_cfiGraphOn_zero_single (Haven.top (2 * d + 2) ht) le_rfl (by simp) a b
 
 /-- For every `d ≤ k`, Duplicator wins the infinite `(d + 1)`-pebble bijective game from `∅` between
 `cfiEven k` and `cfiOdd k`. -/
@@ -252,29 +152,15 @@ theorem realize_formula_cfiEven_iff_cfiOdd {k : ℕ}
   let := (cfiOdd k).structure
   exact (pebbleWinsForever_cfiEven_cfiOdd k a b).realize_iff (by simp [hφ])
 
-private theorem wlHistogram_cfiGraph_eq_zero {d m : ℕ} (hm : 2 * d + 4 ≤ m)
-    (f : Fin m → ZMod 2) (n : ℕ) :
-    (cfiGraph m f).wlHistogram d n = (cfiGraph m 0).wlHistogram d n := by
-  obtain ⟨x₀⟩ := CFIVertex.nonempty_of_two_le (by omega) (0 : Fin m → ZMod 2)
-  let u₀ : Fin m := ⟨0, by omega⟩
-  obtain ⟨x₁⟩ := CFIVertex.nonempty_of_two_le (by omega) (Pi.single u₀ 1)
-  have h01 : (cfiGraph m 0).wlHistogram d n = (cfiGraph m (Pi.single u₀ 1)).wlHistogram d n :=
-    (bijPebbleWinsForever_graph_empty_iff_wlHistogram_eq (a := fun _ : Fin (d + 1) => x₀)
-      (b := fun _ : Fin (d + 1) => x₁)).1
-      (bijPebbleWinsForever_cfiGraph_zero_single hm u₀ _ _) n
-  by_cases hsum0 : ∑ v, f v = 0
-  · obtain ⟨e⟩ := (nonempty_iso_cfiGraph_iff_sum_eq (by omega)).2
-      (show ∑ v, f v = ∑ v, (0 : Fin m → ZMod 2) v by simp [hsum0])
-    exact (e.wlHistogram_eq d n).symm
-  · obtain ⟨e⟩ := (nonempty_iso_cfiGraph_iff_sum_eq (by omega)).2
-      ((Fin.eq_one_of_ne_zero _ hsum0).trans (Fintype.sum_pi_single' u₀ (1 : ZMod 2)).symm)
-    exact (e.wlHistogram_eq d n).symm.trans h01.symm
-
 /-- Whenever `2 * d + 4 ≤ m`, any two twist functions `f, g : Fin m → ZMod 2` produce CFI graphs
 with identical `d`-WL histograms in every round `n`. -/
 theorem wlHistogram_cfiGraph_eq {d m : ℕ} (hm : 2 * d + 4 ≤ m) (f g : Fin m → ZMod 2) (n : ℕ) :
-    (cfiGraph m f).wlHistogram d n = (cfiGraph m g).wlHistogram d n :=
-  (wlHistogram_cfiGraph_eq_zero hm f n).trans (wlHistogram_cfiGraph_eq_zero hm g n).symm
+    (cfiGraph m f).wlHistogram d n = (cfiGraph m g).wlHistogram d n := by
+  have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
+  have ht : 2 * d + 2 < Fintype.card (Fin m) := by
+    rw [Fintype.card_fin]
+    omega
+  exact wlHistogram_cfiGraphOn_eq connected_top (Haven.top (2 * d + 2) ht) le_rfl f g n
 
 /-- For every `d ≤ k` and every round `n`, `cfiEven k` and `cfiOdd k` have the same `d`-WL
 histogram. -/
@@ -324,17 +210,12 @@ theorem exists_nonisomorphic_wlHistogram_eq (k : ℕ) :
           φ.freeVars = ∅ →
             ∀ a b : Fin (k + 1) → V,
               ((letI := G.structure; φ.Realize a) ↔ (letI := H.structure; φ.Realize b)) := by
-  have h10 : (⟨1, by omega⟩ : Fin (2 * k + 4)) ≠ 0 :=
-    fun h => Nat.one_ne_zero (congrArg Fin.val h)
-  let e : CFIVertex (2 * k + 4) 0 ≃ CFIVertex (2 * k + 4) (Pi.single 0 1) :=
-    cfiBaseEquiv 0 ⟨1, by omega⟩ h10
-  let H : SimpleGraph (CFIVertex (2 * k + 4) 0) := (cfiOdd k).comap e
-  let φH : H ≃g cfiOdd k := { toEquiv := e, map_rel_iff' := Iff.rfl }
-  have hH_wl : ∀ n, (cfiEven k).wlHistogram k n = H.wlHistogram k n :=
-    fun n => (wlHistogram_cfiEven_eq_cfiOdd k n).trans (φH.wlHistogram_eq k n)
-  exact ⟨CFIVertex (2 * k + 4) 0, inferInstance, inferInstance, cfiEven k, H,
-    ⟨fun ψ => (isEmpty_iso_cfiEven_cfiOdd k).false (ψ.trans φH)⟩, hH_wl,
-    forall_realize_countingFormula_empty_iff_wlHistogram_eq.2 hH_wl⟩
+  have ht : 2 * k + 2 < Fintype.card (Fin (2 * k + 4)) := by
+    rw [Fintype.card_fin]
+    omega
+  obtain ⟨G, H, hne, -, hwl, hC⟩ :=
+    exists_nonisomorphic_cfiGraphOn_of_haven connected_top (Haven.top (2 * k + 2) ht) le_rfl
+  exact ⟨_, inferInstance, ⟨⟨0, Fintype.card_pos⟩⟩, G, H, hne, hwl, hC⟩
 
 end MainResults
 

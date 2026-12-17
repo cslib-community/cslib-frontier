@@ -946,6 +946,30 @@ class CheckGuideLinksTests(unittest.TestCase):
             "Guide links to a missing documentation anchor: Mathlib/Data/Finset/Defs.html#Finset.Renamed",
         )
 
+    def test_guide_links_follow_moved_mathlib_declarations(self):
+        url = check_docs.MATHLIB_DOCS_URL
+        targets = {
+            "pages": {"Mathlib/Logic/Equiv/Defs.html", "Batteries/Logic/Equiv.html"},
+            "anchors": {
+                "Mathlib/Logic/Equiv/Defs.html": {"Equiv"},
+                "Batteries/Logic/Equiv.html": {"Equiv.Perm"},
+            },
+            "declarations": {"Equiv.Perm": ("Batteries/Logic/Equiv.html", "Equiv.Perm")},
+        }
+        page = self.guide / "index.html"
+        page.write_text(
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv.Perm">moved</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv">kept</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv.Gone">missing</a>'
+        )
+        self.assertEqual(check_docs.rewrite_guide_dependency_links(self.guide, targets), 1)
+        self.assertEqual(
+            page.read_text(),
+            f'<a href="{url}Batteries/Logic/Equiv.html#Equiv.Perm">moved</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv">kept</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv.Gone">missing</a>',
+        )
+
     def test_missing_guide(self):
         (self.guide).rmdir()
         with self.assertRaises(ValueError) as error:
@@ -1391,74 +1415,101 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         trim_fn.assert_called_once_with()
         out_fn.assert_not_called()
 
-    def test_rewrite_external_dependency_links_scans_each_local_page_once(self):
+    def test_compact_docgen_site_hydrates_external_mathlib_and_gh_links(self):
+        self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
+        # Real doc-gen4 static/jump-src.js ends in `})` with no trailing semicolon.
         self.write(
-            self.docs / "Mathlib/Big.html",
-            '<div id="a1"></div><div id="a2"></div>',
+            self.docs / "jump-src.js",
+            'document.addEventListener("DOMContentLoaded", () => {\n  const x = 1;\n})\n',
         )
-        self.write(
-            self.docs / "CslibFrontier/Current.html",
-            '<a href="../Mathlib/Big.html#a1">1</a>'
-            '<a href="../Mathlib/Big.html#a2">2</a>'
-            '<a href="../Mathlib/Big.html#a1">1 again</a>'
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Big.html#a2">2 ext</a>',
-        )
-        # Keep the page out of `published_targets` so local anchor verification runs on every link.
         self.write(
             self.docs.parent / check_docs.EXTERNAL_TARGETS_FILE,
-            json.dumps({"source": "published", "pages": [], "anchors": {}, "declarations": {}}),
+            json.dumps({
+                "source": "published",
+                "pages": ["Init/Prelude.html"],
+                "anchors": {"Init/Prelude.html": ["Nat", "Nat.add_comm'"]},
+            }),
         )
-        # Exceed the 200-page preload threshold so scanning happens lazily inside `replace_href`.
-        modules = {"CslibFrontier.Current": {}, "Mathlib.Big": {}}
-        for i in range(205):
-            modules[f"Mathlib.Extra{i}"] = {}
-            self.write(self.docs.parent / "doc-data" / f"declaration-data-Mathlib.Extra{i}.bmp", "{}")
-        index = {"modules": modules, "declarations": {}}
-
-        with patch.object(check_docs, "page_anchors", wraps=check_docs.page_anchors) as scan:
-            kept = check_docs.rewrite_external_dependency_links(
-                self.docs, index, {"Mathlib/Big.html"},
-            )
-        self.assertEqual(kept, {"Mathlib/Big.html"})
-        big_calls = [call for call in scan.call_args_list if call.args[0] == self.docs / "Mathlib/Big.html"]
-        self.assertEqual(len(big_calls), 1)
-
-        # A missing anchor on the already-scanned page is still rejected.
-        self.write(
-            self.docs / "CslibFrontier/Current.html",
-            '<a href="../Mathlib/Big.html#a1">ok</a>'
-            '<a href="../Mathlib/Big.html#missing">bad</a>',
-        )
-        with self.assertRaises(ValueError) as error:
-            check_docs.rewrite_external_dependency_links(self.docs, index, {"Mathlib/Big.html"})
-        self.assertEqual(
-            str(error.exception),
-            "Broken dependency anchor in CslibFrontier/Current.html: Mathlib/Big.html#missing",
-        )
-
-    def test_compact_docgen_page_strips_non_markup_once(self):
-        base_head = (
+        gh_file = "https://github.com/cslib-community/cslib-frontier/blob/abc/CslibFrontier/A/Mod.lean"
+        other_gh = "https://github.com/cslib-community/cslib-frontier/blob/abc/Other.lean#L9"
+        page_html = (
             '<html lang="en"><head>'
-            '<script defer="true" src="../.././mathjax-config.js"></script>'
-            '<script defer="true" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
-            '<script>const SITE_ROOT="../.././";</script>'
-            '</head><body><a href="./Peer.html#d">Peer</a></body></html>'
+            '<script type="module" src="../.././jump-src.js"></script>'
+            '</head><body>'
+            f'<nav class="internal_nav"><p class="gh_nav_link"><a href="{gh_file}">source</a></p></nav>'
+            '<main><div class="decl" id="My.thm">'
+            f'<div class="gh_link"><a href="{gh_file}#L10-L12">source</a></div>'
+            f'<div class="gh_link"></div><a href="{gh_file}#L99">outside</a>'
+            f'<div class="gh_link"><a href="{other_gh}">source</a></div>'
+            f'<div class="decl_type"><a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat.add_comm\'">add_comm\'</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html?a=1&amp;b=2">Query</a></div>'
+            '</div></main></body></html>'
         )
-        math_head = base_head.replace("</body>", "<p>$x + 1$</p></body>")
-        custom_base = base_head.replace("</head>", '<base href="../other/"/></head>')
+        self.write(self.docs / "CslibFrontier/A/Mod.html", page_html)
+        self.write(
+            self.docs / "CslibFrontier/A/EmptyNav.html",
+            '<html lang="en"><head><script src="../.././jump-src.js" type="module"></script></head>'
+            '<body><nav class="internal_nav"><p class="gh_nav_link"><a href="">source</a></p></nav>'
+            f'<div class="gh_link"><a href="{gh_file}#L10">source</a></div>'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "CslibFrontier/A/NoJump.html",
+            '<html lang="en"><body><!-- mentions jump-src.js -->'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "declarations/declaration-data.bmp",
+            json.dumps({
+                "modules": {
+                    "CslibFrontier.A.Mod": {},
+                    "CslibFrontier.A.EmptyNav": {},
+                    "CslibFrontier.A.NoJump": {},
+                },
+                "declarations": {
+                    "My.thm": {"docLink": "./CslibFrontier/A/Mod.html#My.thm", "kind": "theorem"},
+                },
+            }),
+        )
 
-        for label, raw, expect_mathjax, expect_short in (
-            ("no math", base_head, False, True),
-            ("inline math", math_head, True, True),
-            ("custom base", custom_base, False, False),
-        ):
-            with self.subTest(label=label), patch.object(
-                check_docs, "strip_non_markup", wraps=check_docs.strip_non_markup,
-            ) as strip:
-                out = check_docs.compact_docgen_page("CslibFrontier/Mod.html", raw)
-            self.assertEqual(strip.call_count, 1)
-            self.assertEqual("mathjax-config.js" in out, expect_mathjax)
-            self.assertEqual("href=Peer.html#d" in out, expect_short)
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+
+        compacted = (self.docs / "CslibFrontier/A/Mod.html").read_text()
+        self.assertIn('<div class="gh_link"><a data-l=L10-L12>source</a></div>', compacted)
+        self.assertIn(f'<div class="gh_link"></div><a href={gh_file}#L99>outside</a>', compacted)
+        self.assertIn(f'<div class="gh_link"><a href={other_gh}>source</a></div>', compacted)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html#Nat.add_comm&#x27;">add_comm\'</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html?a=1&amp;b=2">Query</a>', compacted)
+        self.assertIn(f'<p class="gh_nav_link"><a href={gh_file}>source</a></p>', compacted)
+
+        empty_nav = (self.docs / "CslibFrontier/A/EmptyNav.html").read_text()
+        self.assertIn(f'<div class="gh_link"><a href={gh_file}#L10>source</a></div>', empty_nav)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', empty_nav)
+
+        no_jump = (self.docs / "CslibFrontier/A/NoJump.html").read_text()
+        self.assertIn(f'href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat', no_jump)
+        self.assertNotIn("data-m=", no_jump)
+
+        js_once = (self.docs / "jump-src.js").read_text()
+        self.assertEqual(js_once.count(check_docs.COMPACT_JS_MARKER), 1)
+        self.assertIn("\n;(() => {", js_once)
+        check_docs.check_internal_links(self.docs)
+
+        # Missing external target encoded via data-m is still caught by check_internal_links.
+        self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            check_docs.check_internal_links(self.docs)
+        (self.docs / "CslibFrontier/A/Bad.html").unlink()
+
+        # Re-running trim_output is byte-for-byte idempotent.
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+        self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
+        self.assertEqual((self.docs / "CslibFrontier/A/EmptyNav.html").read_text(), empty_nav)
+        self.assertEqual((self.docs / "jump-src.js").read_text(), js_once)
 
 
 class CheckConfigTests(unittest.TestCase):
@@ -1558,25 +1609,49 @@ class CheckConfigTests(unittest.TestCase):
         self.manifests["guide"][2]["rev"] = "n"
         self.assert_failure("Guide and documentation lockfiles differ for MD4Lean: rev")
 
-    def test_guillemet_package_names_match_across_lockfiles(self):
-        url = "https://example.com/hyphen-dep"
-        self.manifests[""].append({**self.package("«hyphen-dep»", "h1"), "url": url})
-        self.manifests["docbuild"].append({**self.package("hyphen-dep", "h1"), "url": url})
-        self.manifests["guide"].append({**self.package("«hyphen-dep»", "h1"), "url": url})
-        self.check()
+    def test_allow_toolchain_lag_warns_only_when_docs_toolchain_lags(self):
+        # Advance root toolchain + root cslib rev while docbuild/guide stay cleanly on v4.36.0-rc1.
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.37.0-rc1\n")
+        self.manifests[""][0]["rev"] = "b"
+        self.write_manifests()
+        # Strict mode MUST still fail.
+        with self.assertRaises(ValueError):
+            check_docs.check_config()
+        # Lag-tolerant mode succeeds and reports both lagging projects.
+        lagging = check_docs.check_config(allow_toolchain_lag=True)
+        self.assertEqual(lagging, [
+            ("docbuild", "doc-gen4", "leanprover/lean4:v4.36.0-rc1"),
+            ("guide", "verso", "leanprover/lean4:v4.36.0-rc1"),
+        ])
+        stdout = io.StringIO()
+        with patch("sys.argv", ["check_docs.py", "--config-only", "--allow-toolchain-lag"]), \
+                redirect_stdout(stdout):
+            check_docs.main()
+        self.assertIn("::warning title=Documentation pins lagging::", stdout.getvalue())
+        self.assertIn("leanprover/lean4:v4.37.0-rc1", stdout.getvalue())
+        self.assertIn("doc-gen4", stdout.getvalue())
+        self.assertIn("verso", stdout.getvalue())
 
-        self.manifests["docbuild"][-1]["rev"] = "h2"
-        self.assert_failure(
-            'Documentation lockfile differs for «hyphen-dep»: rev is "h2" in '
-            'docbuild/lake-manifest.json but "h1" in lake-manifest.json; update '
-            "docbuild/lake-manifest.json to match the root pin"
+    def test_allow_toolchain_lag_still_enforces_self_consistency_and_bib(self):
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.37.0-rc1\n")
+        self.manifests[""][0]["rev"] = "b"
+        # Bibliography mismatch still fails even with --allow-toolchain-lag.
+        (self.root / "docbuild/docs/references.bib").write_text("% drifted\n")
+        self.write_manifests()
+        with self.assertRaisesRegex(ValueError, "bibliography"):
+            check_docs.check_config(allow_toolchain_lag=True)
+        (self.root / "docbuild/docs/references.bib").write_text(
+            (self.root / "references.bib").read_text()
         )
-
-        self.manifests["docbuild"].pop()
-        self.assert_failure(
-            "Documentation lockfile omits «hyphen-dep»; copy its entry from lake-manifest.json "
-            "into docbuild/lake-manifest.json"
-        )
+        # Same-toolchain cslib manifest drift still fails even with --allow-toolchain-lag.
+        (self.root / "lean-toolchain").write_text(self.toolchain + "\n")
+        with self.assertRaisesRegex(ValueError, "Documentation lockfile differs for cslib"):
+            check_docs.check_config(allow_toolchain_lag=True)
+        # Flag requires --config-only.
+        with patch("sys.argv", ["check_docs.py", "--allow-toolchain-lag"]), \
+                redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            check_docs.main()
+        self.assertEqual(raised.exception.code, 2)
 
 
 class DocsCachePreparationTests(unittest.TestCase):

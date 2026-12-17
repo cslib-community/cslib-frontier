@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Repeat
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -39,6 +41,8 @@ law of the result; here every attempt is run and the bound is on the advantage a
 
 ## Main results
 
+* `Cslib.Crypto.closeTo_mixWith_right`: mixing in `p` with probability `ch true` stays within
+  statistical distance `ch true` of `q`.
 * `Cslib.Crypto.Game.advantage_mixWith`: mixing in `g2` with probability `ch false` scales the
   advantage against `g1` by `ch false`.
 * `Cslib.Crypto.eval_firstSuccess_replicate_succ`: one more attempt mixes the law of `μ` with the
@@ -67,6 +71,19 @@ theorem bind_mixWith {α β : Type*} (ch : PMF Bool) (p q : PMF α) (f : α → 
   simp only [mixWith, PMF.bind_bind]
   congr 1 with b : 1
   cases b <;> rfl
+
+/-- Mixing in `p` with probability `ch true` stays within statistical distance `ch true` of
+`q`. -/
+theorem closeTo_mixWith_right {α : Type*} (ch : PMF Bool) (p q : PMF α) :
+    Probability.CloseTo (mixWith ch p q) q (ch true) := by
+  refine Probability.CloseTo.of_one_sub_mul_le fun a => ?_
+  have hfalse : ch false = 1 - ch true :=
+    ENNReal.eq_sub_of_add_eq (ch.apply_ne_top true)
+      (by simpa [tsum_bool, add_comm] using ch.tsum_coe)
+  rw [mixWith, PMF.bind_apply, tsum_bool]
+  simp only [↓reduceIte, Bool.false_eq_true]
+  rw [← hfalse]
+  exact le_self_add
 
 /-- Keep the output `out` when an independent coin `ch` shows `true`, and fail otherwise. -/
 noncomputable def tagWith {β : Type*} (ch : PMF Bool) (out : β) : PMF (Option β) :=
@@ -119,12 +136,9 @@ theorem advantage_mixWith (ch : PMF Bool) (g1 g2 : Game) :
     simp only [coe_succProbability, mixWith, Probability.PMF.bind_apply_toReal, Fintype.univ_bool,
       Finset.mem_singleton, Bool.true_eq_false, not_false_eq_true, Finset.sum_insert,
       Finset.sum_singleton, ↓reduceIte, Bool.false_eq_true]
-  apply NNReal.eq
-  rw [NNReal.coe_mul, coe_advantage, coe_advantage, hmix,
-    show (ch true).toReal * (succProbability g1 : ℝ) + (ch false).toReal * succProbability g2 -
-        succProbability g1 = (ch false).toReal * (succProbability g2 - succProbability g1) by
-      linear_combination (succProbability g1 : ℝ) * hsum,
-    abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, ENNReal.coe_toNNReal_eq_toReal (ch false)]
+  refine advantage_eq_mul_of_sub_eq ?_
+  rw [hmix, ENNReal.coe_toNNReal_eq_toReal (ch false)]
+  linear_combination (succProbability g1 : ℝ) * hsum
 
 /-- **Repeated attempts.** If each attempt has the law of `μ` on success and succeeds through an
 independent coin `ch`, then after `k` attempts every continuation `f` separates the first success

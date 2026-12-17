@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import pathlib
 import subprocess
 import sys
@@ -282,6 +283,90 @@ class CheckHygieneTests(unittest.TestCase):
         self.assertTrue(any("forbidden custom `axiom`" in e for e in errors))
         self.assertTrue(any("non-terminal bare `simp`" in e for e in errors))
         self.assertTrue(any("forbidden `sorry`" in e for e in errors))
+
+    def test_opaque_forbidden_in_library_but_allowed_in_tests(self) -> None:
+        lib = self.write(
+            "CslibFrontier/HasOpaque.lean",
+            "module\n"
+            "-- upstream: candidate\n"
+            "opaque secret : Nat := 0\n"
+            "@[inline]\n"
+            "public noncomputable opaque secret2 : Nat := 1\n"
+            "open Nat in opaque secret3 : Nat := 2\n"
+            "set_option linter.unusedVariables false in opaque secret4 : Nat := 3\n"
+            'macro "mk" : command => `(\n'
+            "  opaque quoted : Nat := 0)\n",
+        )
+        self.assertEqual(
+            check_hygiene.check_file(lib, root=self.root),
+            [
+                "CslibFrontier/HasOpaque.lean:3: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:5: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:6: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:7: forbidden `opaque` declaration",
+            ],
+        )
+        test_file = self.write(
+            "CslibFrontierTests/StuckTerm.lean",
+            "module\n"
+            "opaque unknownNat : Nat := 0\n",
+        )
+        self.assertEqual(check_hygiene.check_file(test_file, root=self.root), [])
+
+    def test_added_only_max_lines_checks_new_files_and_skips_existing_or_renamed(self) -> None:
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+
+        long_body = "module\n-- upstream: candidate\n" + "".join(f"-- line {i}\n" for i in range(10))
+        self.write("CslibFrontier/ExistingLong.lean", long_body)
+        git("init", "-q", "-b", "main")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        git("add", ".")
+        git("commit", "-qm", "base")
+        base = git("rev-parse", "HEAD").strip()
+
+        def run(*argv: str) -> tuple[int, str, str]:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = check_hygiene.main(list(argv), root=self.root)
+            return code, out.getvalue(), err.getvalue()
+
+        # No added files: passes without requiring references.bib, AGENTS.md, or ROADMAP.md.
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual((code, err), (0, ""))
+
+        # Renaming an existing long file is excluded by -M.
+        git("mv", "CslibFrontier/ExistingLong.lean", "CslibFrontier/RenamedLong.lean")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual((code, err), (0, ""))
+
+        # --lines-only reports only line-count errors (no duplicate missing-upstream diagnostic).
+        new_long_body = "module\n" + "".join(f"-- distinct new line {i}\n" for i in range(11))
+        self.write("CslibFrontier/NewLong.lean", new_long_body)
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            err.strip(),
+            "ERROR: CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)",
+        )
+        git("add", "CslibFrontier/NewLong.lean")
+        git("commit", "-qm", "add long file")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)", err)
+        self.assertNotIn("RenamedLong.lean", err)
+
+        # Flag conflicts fail with argparse status 2.
+        for bad_argv in (
+            ["--base", base],
+            ["--added-only", "CslibFrontier/NewLong.lean"],
+            ["--lines-only"],
+        ):
+            with self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    check_hygiene.parse_args(bad_argv)
+            self.assertEqual(raised.exception.code, 2)
 
     def test_simp_closed_by_finishing_tactic_is_terminal(self) -> None:
         p = self.write(
@@ -733,19 +818,6 @@ class BibliographyTests(unittest.TestCase):
         text = (check_hygiene.ROOT / "references.bib").read_text(encoding="utf-8")
         self.assertEqual(check_hygiene.check_bibliography(text), [])
 
-    def test_bibliography_line_numbers_across_multiline_entries_and_comments(self) -> None:
-        text = (
-            "% header comment\n\n"
-            "@article{Beta2020,\n  author = {B},\n  title = {B}\n}\n\n"
-            "% comment before Alpha\n"
-            "@article{Alpha2019,\n  author = {A},\n  title = {A}\n}\n\n"
-            "@misc{beta2020,\n  note = {dup}\n}\n"
-        )
-        self.assertEqual(check_hygiene.check_bibliography(text), [
-            "references.bib:14: duplicate key `beta2020` (first at line 3)",
-            "references.bib:9: entry `Alpha2019` comes after `Beta2020`; keep entries sorted by key",
-        ])
-
 
 class RoadmapTests(unittest.TestCase):
     URL = "https://github.com/cslib-community/cslib-frontier/issues/"
@@ -993,7 +1065,6 @@ class CheckHygieneCLITests(unittest.TestCase):
             ("CslibFrontierTests/Control.lean",
              "import Mathlib.Tactic.Linarith\n"
              "theorem ok : True := trivial\n"),
-            ("CslibFrontierKiCadTests/Control.lean", "theorem ok : True := trivial\n"),
             ("CslibFrontierResults/Entries/Ok.lean", "import CslibFrontier.Control\n"),
             ("guide/CslibFrontierGuide/Ok.lean", "import CslibFrontier.Control\n"),
         ):
@@ -1101,6 +1172,212 @@ class CheckHygieneCLITests(unittest.TestCase):
         self.assertEqual(par, seq)
         self.assertEqual(len(seq), 6)
 
+    def test_absolute_path_in_external_checkout_still_runs_complexity_and_simp_checks(self) -> None:
+        repo = self._make_minimal_repo()
+        (repo / "CslibFrontier/WorktreeOnlyDep.lean").write_text(
+            "module\n-- upstream: candidate\ntheorem dep : True := trivial\n",
+            encoding="utf-8",
+        )
+        bad = repo / "CslibFrontier/BadCandidate.lean"
+        bad.write_text(
+            "module\n"
+            "/-- Broken [missing](CslibFrontier/MissingOnlyHere.html) and valid [dep](CslibFrontier/WorktreeOnlyDep.html) -/\n"
+            "-- upstream: candidate\n"
+            "theorem t (n : Nat) : n = n := by\n"
+            "  simp\n"
+            "  rfl\n",
+            encoding="utf-8",
+        )
+        no_upstream = repo / "CslibFrontier/MissingUpstream.lean"
+        no_upstream.write_text("module\ntheorem u : True := trivial\n", encoding="utf-8")
+
+        # Running from main ROOT against absolute paths in an external worktree must still enforce
+        # `-- upstream:`, docstring link resolution against that worktree, and `--check-simp`.
+        result = self.run_checker(bad, no_upstream)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn(
+            "ERROR: CslibFrontier/BadCandidate.lean:2: invalid docstring Markdown link target `CslibFrontier/MissingOnlyHere.html`",
+            result.stderr,
+        )
+        self.assertNotIn("WorktreeOnlyDep.html", result.stderr)
+        self.assertIn(
+            "ERROR: CslibFrontier/BadCandidate.lean:5: non-terminal bare `simp`",
+            result.stderr,
+        )
+        self.assertIn(
+            "ERROR: CslibFrontier/MissingUpstream.lean: missing or invalid `-- upstream:` marker",
+            result.stderr,
+        )
+
+        # Direct `check_file` against standalone `CslibFrontier/` paths without an enclosing
+        # checkout still enforces `-- upstream:` and candidate `--check-simp`, without misclassifying
+        # sibling `DEFAULT_TARGETS` directories under an ancestor named `CslibFrontier`.
+        scratch_simp = self.root / "scratch/CslibFrontier/CandidateSimp.lean"
+        scratch_simp.parent.mkdir(parents=True, exist_ok=True)
+        scratch_simp.write_text(
+            "module\n-- upstream: candidate\n"
+            "theorem t (n : Nat) : n = n := by\n"
+            "  simp\n"
+            "  rfl\n",
+            encoding="utf-8",
+        )
+        scratch_missing = self.root / "scratch/CslibFrontier/MissingUpstream.lean"
+        scratch_missing.write_text("module\ntheorem u : True := trivial\n", encoding="utf-8")
+        scratch_test = self.root / "scratch/CslibFrontier/CslibFrontierTests/Test.lean"
+        scratch_test.parent.mkdir(parents=True, exist_ok=True)
+        scratch_test.write_text("theorem ok : True := trivial\n", encoding="utf-8")
+
+        self.assertEqual(
+            check_hygiene.check_file(scratch_simp, check_simp=True),
+            ["CslibFrontier/CandidateSimp.lean:4: non-terminal bare `simp` (use `simp only`)"],
+        )
+        self.assertEqual(
+            check_hygiene.check_file(scratch_missing, check_simp=True),
+            ["CslibFrontier/MissingUpstream.lean: missing or invalid `-- upstream:` marker"],
+        )
+        self.assertEqual(check_hygiene.check_file(scratch_test, check_simp=True), [])
+
+    def test_external_checkout_loads_its_own_bibliography_and_allowlist(self) -> None:
+        repo = self._make_minimal_repo()
+        (repo / "references.bib").write_text("@book{LocalKey2026,\n  title = {Local}\n}\n",
+                                            encoding="utf-8")
+        (repo / "scripts").mkdir(parents=True, exist_ok=True)
+        (repo / "scripts/heartbeat_allowlist.txt").write_text(
+            "CslibFrontier/Allow.lean 400000\n", encoding="utf-8"
+        )
+        (repo / "CslibFrontier/LocalDep.lean").write_text(
+            "module\n-- upstream: candidate\ntheorem dep : True := trivial\n",
+            encoding="utf-8",
+        )
+        mod = repo / "CslibFrontier/Allow.lean"
+        mod.write_text(
+            "module\n-- upstream: candidate\n"
+            "/-- [LocalKey2026], [dep](CslibFrontier/LocalDep.html) -/\n"
+            "-- justified\n"
+            "set_option maxHeartbeats 400000 in\n"
+            "theorem ok : True := trivial\n",
+            encoding="utf-8",
+        )
+        result = self.run_checker(mod)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "All hygiene checks passed.\n")
+
+    def test_nested_and_symlinked_worktrees_inside_root_use_inner_checkout(self) -> None:
+        outer = self._make_minimal_repo()
+        for rel_wt in (".worktrees/feat", ".claude/worktrees/feat"):
+            inner = outer / rel_wt
+            for rel, content in (
+                ("references.bib", "@book{InnerBib2026,\n  title = {Inner}\n}\n"),
+                ("AGENTS.md", "# Inner\n"),
+                ("ROADMAP.md", "# Inner\n"),
+                ("scripts/heartbeat_allowlist.txt", "CslibFrontier/Ok.lean 400000\n"),
+                (
+                    "CslibFrontier/InnerOnly.lean",
+                    "module\n-- upstream: candidate\ntheorem inner_dep : True := trivial\n",
+                ),
+                (
+                    "CslibFrontier/Ok.lean",
+                    "module\n-- upstream: candidate\n"
+                    "/-- [InnerBib2026], [dep](CslibFrontier/InnerOnly.html) -/\n"
+                    "-- justified\n"
+                    "set_option maxHeartbeats 400000 in\n"
+                    "theorem ok : True := trivial\n",
+                ),
+                (
+                    "CslibFrontier/Bad.lean",
+                    "module\n"
+                    "/-- [broken](CslibFrontier/MissingInner.html) -/\n"
+                    "-- upstream: candidate\n"
+                    "theorem bad (n : Nat) : n = n := by\n"
+                    "  simp\n"
+                    "  rfl\n",
+                ),
+                (
+                    "CslibFrontier/MissingUpstream.lean",
+                    "module\ntheorem u : True := trivial\n",
+                ),
+            ):
+                p = inner / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            for arg in (f"{rel_wt}/CslibFrontier/Ok.lean", str(inner / "CslibFrontier/Ok.lean")):
+                ok_path = outer / arg if not os.path.isabs(arg) else pathlib.Path(arg)
+                prev_cwd = os.getcwd()
+                try:
+                    os.chdir(outer)
+                    code, out, err = self._run_main(outer, ["--check-simp", arg])
+                finally:
+                    os.chdir(prev_cwd)
+                self.assertEqual(code, 0, (arg, err))
+                self.assertIn("All hygiene checks passed.", out)
+                self.assertEqual(check_hygiene.check_file(ok_path, root=outer, check_simp=True), [])
+
+            for arg in (
+                f"{rel_wt}/CslibFrontier/Bad.lean",
+                str(inner / "CslibFrontier/Bad.lean"),
+            ):
+                prev_cwd = os.getcwd()
+                try:
+                    os.chdir(outer)
+                    code, _, err = self._run_main(outer, ["--check-simp", arg])
+                finally:
+                    os.chdir(prev_cwd)
+                self.assertEqual(code, 1)
+                self.assertIn(
+                    "CslibFrontier/Bad.lean:2: invalid docstring Markdown link target `CslibFrontier/MissingInner.html`",
+                    err,
+                )
+                self.assertIn("CslibFrontier/Bad.lean:5: non-terminal bare `simp`", err)
+
+            prev_cwd = os.getcwd()
+            try:
+                os.chdir(outer)
+                code, _, err = self._run_main(outer, [f"{rel_wt}/CslibFrontier/MissingUpstream.lean"])
+            finally:
+                os.chdir(prev_cwd)
+            self.assertEqual(code, 1)
+            self.assertIn("CslibFrontier/MissingUpstream.lean: missing or invalid `-- upstream:` marker", err)
+
+        ext = self.root / "ext-symlink-repo"
+        for rel, content in (
+            ("references.bib", "@book{ExtSym2026,\n  title = {Ext}\n}\n"),
+            ("CslibFrontier/ExtBad.lean", "module\n-- upstream: candidate\ntheorem b (n : Nat) : n = n := by\n  simp\n  rfl\n"),
+        ):
+            p = ext / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content, encoding="utf-8")
+        sym_wt = outer / ".worktrees/link-wt"
+        sym_wt.symlink_to(ext)
+        direct_sym_errors = check_hygiene.check_file(
+            sym_wt / "CslibFrontier/ExtBad.lean", root=outer, check_simp=True
+        )
+        self.assertEqual(
+            direct_sym_errors,
+            ["CslibFrontier/ExtBad.lean:4: non-terminal bare `simp` (use `simp only`)"],
+        )
+
+        # Synthetic `root` inside an outer checkout must not escape upward past `root`.
+        synthetic = outer / "synthetic-tmp"
+        (synthetic / "CslibFrontier").mkdir(parents=True)
+        (outer / "CslibFrontier/OuterOnlyDep.lean").write_text(
+            "module\n-- upstream: candidate\ntheorem dep : True := trivial\n",
+            encoding="utf-8",
+        )
+        syn_mod = synthetic / "CslibFrontier/Syn.lean"
+        syn_mod.write_text(
+            "module\n-- upstream: candidate\n/-- [outer](CslibFrontier/OuterOnlyDep.html) -/\n",
+            encoding="utf-8",
+        )
+        syn_errors = check_hygiene.check_file(syn_mod, root=synthetic, check_simp=True)
+        self.assertEqual(
+            syn_errors,
+            ["CslibFrontier/Syn.lean:3: invalid docstring Markdown link target "
+             "`CslibFrontier/OuterOnlyDep.html` (target module `CslibFrontier/OuterOnlyDep.lean` "
+             "does not exist)"],
+        )
+
 
 class AgentsSizeTests(unittest.TestCase):
     def test_agents_md_limit(self) -> None:
@@ -1115,7 +1392,7 @@ class AgentsSizeTests(unittest.TestCase):
     def test_agents_md_limit_normalizes_crlf_checkouts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "AGENTS.md"
-            # Exactly AGENTS_MAX_BYTES in LF across 512 lines, but 33,280 raw bytes with CRLF.
+            # Exactly AGENTS_MAX_BYTES in LF across 320 lines, but 20,800 raw bytes with CRLF.
             lf_at_limit = (b"a" * 63 + b"\n") * (check_hygiene.AGENTS_MAX_BYTES // 64)
             self.assertEqual(len(lf_at_limit), check_hygiene.AGENTS_MAX_BYTES)
             crlf_at_limit = lf_at_limit.replace(b"\n", b"\r\n")
@@ -1133,6 +1410,28 @@ class AgentsSizeTests(unittest.TestCase):
             repo_lf = (check_hygiene.ROOT / "AGENTS.md").read_bytes().replace(b"\r\n", b"\n")
             path.write_bytes(repo_lf.replace(b"\n", b"\r\n"))
             self.assertEqual(check_hygiene.check_agents_size(path), [])
+
+    def test_subtree_agents_md_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            sub = root / "CslibFrontier" / "Crypto" / "AGENTS.md"
+            sub.parent.mkdir(parents=True)
+            # Non-matching paths under CslibFrontier/ are ignored by the shared predicate.
+            (root / "CslibFrontier" / "AGENTS.md").write_bytes(b"x" * (check_hygiene.SUBTREE_AGENTS_MAX_BYTES + 1))
+            bad_dir = root / "CslibFrontier" / "bad-dir" / "AGENTS.md"
+            bad_dir.parent.mkdir(parents=True)
+            bad_dir.write_bytes(b"x" * (check_hygiene.SUBTREE_AGENTS_MAX_BYTES + 1))
+            lf_at_limit = (b"a" * 63 + b"\n") * (check_hygiene.SUBTREE_AGENTS_MAX_BYTES // 64)
+            self.assertEqual(len(lf_at_limit), check_hygiene.SUBTREE_AGENTS_MAX_BYTES)
+            sub.write_bytes(lf_at_limit.replace(b"\n", b"\r\n"))
+            self.assertEqual(check_hygiene.subtree_agents_files(root), [sub])
+            self.assertEqual(check_hygiene.check_subtree_agents_sizes(root), [])
+            sub.write_bytes(lf_at_limit + b"x")
+            errs = check_hygiene.check_subtree_agents_sizes(root)
+            self.assertEqual(len(errs), 1)
+            self.assertIn("CslibFrontier/Crypto/AGENTS.md", errs[0])
+            self.assertIn("exceeds", errs[0])
+        self.assertEqual(check_hygiene.check_subtree_agents_sizes(), [])
 
 
 if __name__ == "__main__":

@@ -202,7 +202,6 @@ theorem inputFits (a : Input) (hw : logWidth 2 a.val.length ≤ w) : InputFits w
 
 private theorem setup_spec (hw : Fits w (2 * l.length + 1)) :
     ∃ y, ExecWithin w setup (.init l) y (4 * l.length + 13) ∧ Invariant l y := by
-  refine WP.exists_execWithin ?_
   wram_exec * [setup, Data.init_regs, Data.init_mem_zero]
   refine WP.of_execWithin (alloc_exec (w := w) (frontier := front) (count := cnt) (result := base)
     (cur := cur) (zero := zero) (one := one) (by decide) (by fits)
@@ -246,8 +245,7 @@ private theorem body_spec (hl : ∀ v ∈ l, v < l.length) (hw : Fits w (2 * l.l
     all_goals wram_simp [hone, hbase, ht, hans, Data.write_mem]
     any_goals omega
     · intro j hj
-      update_simp
-      exact hy.input j hj
+      update_simp using hy.input j hj
     · rw [List.take_succ_eq_append_getElem htn, List.nodup_append]
       exact ⟨hnd, List.nodup_singleton _, fun _ ha _ hb =>
         by rw [List.mem_singleton.mp hb]; exact fun heq => hnf (heq ▸ ha)⟩

@@ -9,17 +9,13 @@ module
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -130,11 +126,7 @@ theorem mutualInfo_pi_ge_sum {n : ℕ} {δ : Fin n → Type*} [∀ i, Finite (δ
     have hsplit := mutualInfo_add_le_of_indep ν W₀ Wtail T hind
     have hreenc : mutualInfo (ν.map fun ω => ((W₀ ω, Wtail ω), T ω)) =
         mutualInfo (ν.map fun ω => (W ω, T ω)) := by
-      let e : (∀ i : Fin (n + 1), δ i) ≃ δ 0 × (∀ j : Fin n, δ j.succ) :=
-        { toFun := fun w => (w 0, Fin.tail w)
-          invFun := fun p => Fin.cons p.1 p.2
-          left_inv := fun w => Fin.cons_self_tail w
-          right_inv := fun ⟨a, v⟩ => Prod.ext (Fin.cons_zero a v) (Fin.tail_cons a v) }
+      let e : (∀ i : Fin (n + 1), δ i) ≃ δ 0 × (∀ j : Fin n, δ j.succ) := (Fin.consEquiv δ).symm
       rw [mutualInfo_map, mutualInfo_map,
         entropy_map_eq_of_comp ν (F := W) (G := fun ω => (W₀ ω, Wtail ω))
           (e := e) e.injective (fun _ _ => rfl),
@@ -165,9 +157,8 @@ theorem ofReal_natCast_mul_le_tsum_sum_of_coord_avg {P Z : Type*} [Fintype Z] {n
       ∑' p, π p * ∑ z : Z, ζ z * ENNReal.ofReal (total p z) := by
   have hlow_real (j : Fin n) :
       c ≤ ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p := by
-    calc c = ∑ z : Z, (ζ z).toReal * c := by rw [← Finset.sum_mul, sum_toReal, one_mul]
-      _ ≤ ∑ z : Z, (ζ z).toReal * ∑' p, (π p).toReal * avgCoord j z p :=
-          Finset.sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (hlow j z) ENNReal.toReal_nonneg
+    calc c ≤ ∑ z : Z, (ζ z).toReal * ∑' p, (π p).toReal * avgCoord j z p :=
+          le_sum_toReal_mul_of_support ζ fun z _ => hlow j z
       _ = ∑' p, ∑ z : Z, (ζ z).toReal * ((π p).toReal * avgCoord j z p) := by
           simp_rw [← tsum_mul_left]
           exact (Summable.tsum_finsetSum fun z _ => (hs_avg j z).mul_left _).symm
@@ -178,13 +169,9 @@ theorem ofReal_natCast_mul_le_tsum_sum_of_coord_avg {P Z : Type*} [Fintype Z] {n
   have hs_j (j : Fin n) : Summable fun p =>
       (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p :=
     Summable.of_nonneg_of_le
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg
-        (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hnonneg _ _ _)))
-      (fun p => mul_le_mul_of_nonneg_left (by
-        have h1 : ∑ z : Z, (ζ z).toReal * coord j z p ≤ ∑ z : Z, (ζ z).toReal * M :=
-          Finset.sum_le_sum fun z _ =>
-            mul_le_mul_of_nonneg_left (hle_M j z p) ENNReal.toReal_nonneg
-        rwa [← Finset.sum_mul, sum_toReal, one_mul] at h1) ENNReal.toReal_nonneg)
+      (fun _ => mul_nonneg ENNReal.toReal_nonneg (sum_toReal_mul_nonneg ζ fun _ _ => hnonneg _ _ _))
+      (fun p => mul_le_mul_of_nonneg_left
+        (sum_toReal_mul_le_of_support ζ fun z _ => hle_M j z p) ENNReal.toReal_nonneg)
       ((summable_toReal π).mul_right M)
   have hrearrange (p : P) :
       ∑ j : Fin n, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p =

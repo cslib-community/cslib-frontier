@@ -33,8 +33,8 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Further classical randomized logspace** ([#459](https://github.com/cslib-community/cslib-frontier/issues/459)): two-sided `BPL` amplification and the random-walk proof of `USTCON ∈ RL`.
 - **Reingold:** a symmetric-machine model of SL, and the edge-list encoding of USTCON by a logspace reduction.
 - **Cook–Mertz Tree Evaluation refinements** ([#2855](https://github.com/cslib-community/cslib-frontier/issues/2855)): Cook–Mertz malformed-input handling for Tree Evaluation and the refined `O(ℓ + H log(ℓ + 2))` space bound.
-- **Sharper time–space lower bounds for nondeterministic linear time** ([#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)): the exact textbook `√(t·s)` speedup (`TISP_subset_SigmaTwoTIME_windowed` has it up to a logarithm for `n ≤ s ≤ t`, for a machine on its own instance but not on a virtually padded input) and the golden-ratio deterministic bound of Fortnow, Lipton, van Melkebeek and Viglas.
-  Transferring time–space lower bounds to SAT needs a quasi-linear-size Cook–Levin reduction ([#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)).
+- **Sharper time–space lower bounds for nondeterministic linear time** ([#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)): random-access TM `TISP` lower bounds of Fortnow (2000), Lipton–Viglas (1999), and Fortnow–Lipton–van Melkebeek–Viglas (2005) (distinct from sequential `MultiTapeTM` bounds), the exact `√(t·s)` speedup, and the golden-ratio / `2 cos(π/7)` bounds ([#12077](https://github.com/cslib-community/cslib-frontier/issues/12077)).
+  Transferring these lower bounds to SAT needs a quasi-linear-size Cook–Levin reduction ([#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)).
 - **Alternating classes** ([#4086](https://github.com/cslib-community/cslib-frontier/issues/4086)): the Chandra–Kozen–Stockmeyer bridges `NSPACE s ⊆ ATIME (s ^ 2)` without a time-constructibility hypothesis on `s` and `DTIME (2 ^ O(s)) ⊆ ASPACE s` without a space-constructibility hypothesis, bounded-alternation characterizations of PH, and sharp bounds for sublinear space, distinct from polynomial-space simulation.
 - **Unambiguous space** ([#7185](https://github.com/cslib-community/cslib-frontier/issues/7185)): `NSPACE(s) = USPACE(s)` for every bound `s ≥ log₂ n`, without space-constructibility, for native machines and arbitrary injective input encodings.
   Run the Justesen seed scheduler on configuration graphs of growing radix, for a decider and for its Immerman–Szelepcsényi complement, until one of the two accepts.
@@ -95,7 +95,6 @@ Ordered first-order complexity follows Immerman: structures on {0, …, n-1} wit
 Numeric predicates are computed from the universe size, not supplied as unverified input tables.
 
 - **Projection refinements** ([#4394](https://github.com/cslib-community/cslib-frontier/issues/4394)): first-order and quantifier-free projection refinements (`≤_fop`, `≤_qfp`) of ordered `REACH` `NL`-completeness, and order-free projection reducibility on arbitrary finite structure classes.
-- **Circuit Value P-completeness** ([#1245](https://github.com/cslib-community/cslib-frontier/issues/1245)): Circuit Value is P-complete under first-order reductions, via `REACHa → MCVP → CVP` (Immerman, Theorem 3.26 and Exercise 3.28), the first-order alternating-logspace simulation of polynomial-time machines, and the translation to `encCircuitValue`.
 - **Native NL closure facts:** NL^NL = NL.
 - **Further logical characterizations:** on ordered structures, DLOGTIME-uniform AC⁰ = FO(≤, BIT) (Barrington–Immerman–Straubing); then order-invariant and fixed-point queries and uniform translations between syntax, structures and algorithms.
 - **Logical lower-bound methods**: Ehrenfeucht–Fraïssé games with constants, Gaifman's normal form, and fixed-point expressiveness with Cai–Fürer–Immerman separations, linked to the ordered capture theorems, where FO(≤, BIT) defines EVEN.
@@ -104,11 +103,11 @@ Numeric predicates are computed from the universe size, not supplied as unverifi
 - **Logic and automata on words**: FO[<] = star-free = aperiodic via Schützenberger's theorem, with decidability of first-order definability for regular languages.
   Also homomorphic-image closure of regular languages (upstream to CSLib), the non-elementary formula-to-automaton lower bound, Büchi's theorem for ω-words (S1S), and MSO on finite trees (Thatcher–Wright, Doner) and infinite trees (Rabin, S2S).
 - **Asymptotic probabilities** ([#4080](https://github.com/cslib-community/cslib-frontier/issues/4080)): 0-1 laws for unlabelled structures and for classes defined by parametric axioms such as the simple-graph axioms.
-  Also embeddings from fixed-point and transitive-closure logics into `L^ω_∞ω` for the fixed-point Kolaitis–Vardi 0-1 laws, and the Shelah–Spencer laws for sparse random graphs.
+  Also the Shelah–Spencer laws for sparse random graphs.
 - **Dynamic descriptive complexity:** dynamic programs and update semantics with explicit initialization, auxiliary relations and domain conventions; invariant-preservation rules and reachability in DynFO as a target.
   Relate logical update restrictions to the stateful-algorithm interfaces through explicit translations.
 - **Color refinement and Weisfeiler–Leman**: equitable partitions as fractional automorphisms and isomorphisms (Tinhofer; Ramana–Scheinerman–Ullman; Grohe–Kersting–Mladenov–Selman, Theorems 4.1 and 5.2), and certified polynomial-time algorithms for 1-WL and `k`-WL.
-  Also `k`-WL with arbitrary initial tuple colorings, linear-size expander Cai–Fürer–Immerman graphs, and embeddings of fixed-point logics into `L^k_∞ω`.
+  Also `k`-WL with arbitrary initial tuple colorings, and Cai–Fürer–Immerman graphs of linear size with degree 3, color classes of size 4 and a linear-time canonical labeling algorithm.
 - **Vollmer's generalized quantifier framework** ([#399](https://github.com/cslib-community/cslib-frontier/issues/399)): Vollmer's survey [*A Generalized Quantifier Concept in Computational Complexity Theory*](https://arxiv.org/abs/cs/9809115), covering ordered leaf words, explicit uniformity and input-access models, finite-monoid classification and generalized logical quantifiers.
   The formalization must keep the paper's resource models and quantifier bounds.
 
@@ -119,7 +118,6 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 ### Search, parameterized and fine-grained complexity
 
 - **TFNP:** CLS, further local search, fixed-point and equilibrium problems.
-- **Unique end of potential line**: `UEOPL` and its inclusions into `EOPL` (Fearnley et al. 2020; Göös et al. 2022).
 - **`PPAD`-completeness of Sperner and Brouwer** ([#3087](https://github.com/cslib-community/cslib-frontier/issues/3087)): `PPAD` membership of circuit `d`-dimensional Sperner and `Brouwer^f` through an oriented door graph, `PPAD`-hardness of two-dimensional discrete Brouwer (Chen–Deng), and `PPAD`-completeness of three-dimensional Sperner and Brouwer (Papadimitriou 1994; Daskalakis–Goldberg–Papadimitriou).
 - **Brouwer's fixed-point theorem**: arbitrary compact convex subsets of `Fin n → ℝ` by retraction onto the cube or a simplex.
 - **Parameterized:** strongly uniform variants (computable `f`) and further explicit polynomial kernels; connect these to [structural graph algorithms](algorithms.md#structural-graph-algorithms) and their decomposition costs.
@@ -127,7 +125,7 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 - **Iterative compression**: Hüffner's `O(3^k · k m n)` and `O(3^k · m n)` odd cycle transversal bounds (at most `k + 1` augmenting paths on adjacency lists, then incremental flow updates), and encoded `OddCycleTransversal ∈ FPT` on multi-tape machines.
   Also the `O*(2.3146^k)` LP-based algorithm (Lokshtanov–Narayanaswamy–Raman–Ramanujan–Saurabh), feedback vertex set and directed variants.
 - **Kernelization lower bounds** ([#3266](https://github.com/cslib-community/cslib-frontier/issues/3266)): concrete bounds such as Clique parameterized by vertex cover, cross-compositions of bounded cost and the complementary witness lemma, and AND-composition (Drucker).
-- **Color coding** ([#2870](https://github.com/cslib-community/cslib-frontier/issues/2870)): the one-sided-error randomized fpt algorithm for `LongPath` by random colorings (a fixed `k`-set is colorful with probability `K.descFactorial k / K ^ k ≥ e ^ (-k)`), and its derandomization by perfect hash families.
+- **Color coding (derandomization and RAM constant)**: derandomize the color-coding algorithm for `LongPath` via perfect hash families / splitters to obtain deterministic `2 ^ O(k) · n ^ O(1)` time, and establish the `O^*((2e) ^ k)` (`(2e) ^ k · poly(n)`) RAM operation bound (the colorful-path DP and one-sided-error randomized `2 ^ O(k) · poly(|enc x|)` multi-tape TM algorithm are formalized in `Parameterized/ColorCoding.lean` and `Parameterized/ColorCoding/Randomized.lean`).
 - **W-hierarchy** ([#3256](https://github.com/cslib-community/cslib-frontier/issues/3256)): `W[2]`-completeness of Dominating Set, `W[1]`-completeness of short Turing machine acceptance, `W[P]` under effective fpt-reductions, and the A-hierarchy.
 - **Exact exponential algorithms** ([#3013](https://github.com/cslib-community/cslib-frontier/issues/3013), [#3672](https://github.com/cslib-community/cslib-frontier/issues/3672)): a polynomial space bound for inclusion–exclusion Hamiltonian path counting in a model that measures space, and further exact exponential algorithms such as fast subset convolution and inclusion–exclusion colouring.
 - **Fine-grained hypotheses after ETH** ([#8457](https://github.com/cslib-community/cslib-frontier/issues/8457)): develop the Satisfiability Hypothesis framework to recover conditional lower bounds whose `ETH` and `SETH` premises are refuted, and prove further fine-grained reductions from open hypotheses (`OVH`, `APSP`, `3SUM`).
@@ -138,7 +136,6 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 
 ### Approximation and PCP
 
-- **Håstad's optimal MAX-E3SAT hardness** ([#8364](https://github.com/cslib-community/cslib-frontier/issues/8364)): for `0 < ε < 1/8`, NP-hardness of distinguishing satisfiable E3-CNF formulas from those where every assignment satisfies at most `7/8 + ε` of the clauses (Theorem 6.5), via the perfect-completeness test of Section 6.
 - **MAX 2-SAT**: APX-hardness with explicit inapproximability constants, and a gap-preserving reduction from MAX 2-SAT to unweighted MAX CUT.
 - **Approximation classes and gap reductions:** `APX` and `APX`-completeness, CSP approximation classifications and relaxation gaps, and the 2-to-2 games theorem, with assumptions such as the Unique Games Conjecture stated explicitly.
 - **Approximation algorithms** ([#3230](https://github.com/cslib-community/cslib-frontier/issues/3230)): a general interface for approximation ratios of optimization problems connecting polynomial-time algorithms and matching hardness results, and further LP and SDP rounding algorithms.

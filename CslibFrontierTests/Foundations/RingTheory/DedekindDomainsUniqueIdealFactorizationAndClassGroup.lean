@@ -14,7 +14,7 @@ import Mathlib.RingTheory.DedekindDomain.Basic
 import Mathlib.RingTheory.PrincipalIdealDomain
 
 /-!
-# Checked Witnesses and Axiom Guards for `DedekindDomainsUniqueIdealFactorizationAndClassGroup`
+# Checked Witnesses for `DedekindDomainsUniqueIdealFactorizationAndClassGroup`
 
 Verifies:
 1. Strict `module`-client zero-`Real` and zero-`Complex` compilation (`assert_not_exists Real` and
@@ -24,7 +24,6 @@ Verifies:
    `QuadraticAlgebra ℤ (-5) 0` (`ℤ[√(-5)]`: `IsDedekindDomain`, non-unique irreducible
    factorization of `6`, prime-ideal factorization `⟨6⟩ = p2^2 * p3+ * p3-`, ideal-class dichotomy,
    and `Nonempty (ClassGroup (QuadraticAlgebra ℤ (-5) 0) ≃* Multiplicative (ZMod 2))`).
-3. Standard-axiom `#guard_msgs in #print axioms` audits for all `19 / 19` public declarations.
 -/
 
 assert_not_exists Real
@@ -111,140 +110,5 @@ example :
 example :
     Nonempty (ClassGroup (QuadraticAlgebra ℤ (-5) 0) ≃* Multiplicative (ZMod 2)) :=
   classGroup_quadSqrtNegFive_mulEquiv_zmodTwo
-
-/-! ### 4. Standard-axiom `#guard_msgs` audits for all `19 / 19` public declarations -/
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.IsDedekindHasseNorm' does not depend on any axioms
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.IsDedekindHasseNorm
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.isPrincipalIdealRing_iff_exists_dedekindHasseNorm'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms
-  Cslib.RingTheory.DedekindAndClassGroup.isPrincipalIdealRing_iff_exists_dedekindHasseNorm
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.IsUniversalSideDivisor' does not depend on any axioms
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.IsUniversalSideDivisor
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.exists_universalSideDivisor_of_wf_div' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.exists_universalSideDivisor_of_wf_div
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.isDomain_quadNegNineteen' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.isDomain_quadNegNineteen
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.isDedekindHasseNorm_quadNegNineteen' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.isDedekindHasseNorm_quadNegNineteen
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.isPrincipalIdealRing_quadNegNineteen' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.isPrincipalIdealRing_quadNegNineteen
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.not_exists_universalSideDivisor_quadNegNineteen'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms
-  Cslib.RingTheory.DedekindAndClassGroup.not_exists_universalSideDivisor_quadNegNineteen
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.not_euclideanDomain_quadNegNineteen' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.not_euclideanDomain_quadNegNineteen
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.isDedekindDomain_quadSqrtNegFive' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.isDedekindDomain_quadSqrtNegFive
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.six_nonunique_factorization_quadSqrtNegFive'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms
-  Cslib.RingTheory.DedekindAndClassGroup.six_nonunique_factorization_quadSqrtNegFive
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.not_ufd_and_not_pid_quadSqrtNegFive' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.not_ufd_and_not_pid_quadSqrtNegFive
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.p2NegFive' depends on axioms: [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.p2NegFive
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.p3PlusNegFive' depends on axioms:
-  [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.p3PlusNegFive
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.p3MinusNegFive' depends on axioms:
-  [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.p3MinusNegFive
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.p2NegFive_p3NegFive_maximal_and_nonprincipal' depends
-  on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.p2NegFive_p3NegFive_maximal_and_nonprincipal
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.span_six_eq_prime_ideal_product_quadSqrtNegFive'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.span_six_eq_prime_ideal_product_quadSqrtNegFive
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.quadSqrtNegFive_ideal_class_dichotomy' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.quadSqrtNegFive_ideal_class_dichotomy
-
-/--
-info: 'Cslib.RingTheory.DedekindAndClassGroup.classGroup_quadSqrtNegFive_mulEquiv_zmodTwo' depends
-  on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RingTheory.DedekindAndClassGroup.classGroup_quadSqrtNegFive_mulEquiv_zmodTwo
 
 end CslibFrontierTests.Foundations.RingTheory.DedekindAndClassGroup

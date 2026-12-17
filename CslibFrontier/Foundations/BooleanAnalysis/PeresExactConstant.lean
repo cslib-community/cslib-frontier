@@ -754,7 +754,7 @@ private theorem noiseSensitivity_tail_le_of_margin {m : ℕ} {f : BooleanFunctio
         rw [htf, signVal_true, neg_mul, one_mul] at hsign
         rw [abs_of_nonneg (not_lt.1 hneg)] at hgt
         exact (le_of_lt (by linarith)).trans (neg_le_abs _)
-    have hhoeff := card_filter_le_abs_sum_mul_signVal_le aTail (t := t * σ) (by positivity)
+    have hhoeff := card_filter_le_abs_sum_mul_signVal_le aTail hT (t := t * σ) (by positivity)
     rw [show (t * σ) ^ 2 / (2 * ∑ j, aTail j ^ 2) = t ^ 2 / 2 by
       rw [mul_pow, Real.sq_sqrt hT.le, mul_div_mul_right _ _ hT.ne'], Fintype.card_fin] at hhoeff
     have hdiv : (hammingDist f (fun _ => b) : ℝ) / 2 ^ m ≤ 2 * Real.exp (-(t ^ 2 / 2)) :=

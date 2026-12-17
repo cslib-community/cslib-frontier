@@ -16,12 +16,20 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredDependency
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedState
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSoundness
-import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSDP
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SymmetricSoundness
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
 import CslibFrontier.Computability.PCP.TwoProverGame.Synchronous
@@ -205,6 +213,7 @@ import CslibFrontier.Computability.Complexity.Fagin.Ordered.Problems
 import CslibFrontier.Computability.Complexity.FineGrained.CliqueGrouping
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
+import CslibFrontier.Computability.Complexity.FineGrained.DensityBranchCounting
 import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 import CslibFrontier.Computability.Complexity.FineGrained.Schoening
@@ -357,7 +366,6 @@ import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 import CslibFrontier.Crypto.Protocols.PIR.Block
 import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
-import CslibFrontier.Crypto.Protocols.PIR.Indexed
 import CslibFrontier.Crypto.Protocols.PIR.Interactive
 import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
@@ -522,9 +530,9 @@ name/number or precise locator has not yet been collected; it must not be guesse
 The results that the curated formal abstracts selected until their retirement on 2026-11-08,
 registered against the library theorems that the abstracts' bridges applied. A group whose
 theorems live in several modules is split into one entry per module. Bibliography keys come from
-the citations of the defining modules. The depth-two threshold bounds for Andreev's function are
-left out: they are original results, which `results/README.md` admits only once original results
-have an explicit representation.
+the citations of the defining modules. The library-original depth-two weighted threshold circuit
+bounds for Andreev's function are registered separately with `original := true` and
+`sources := []` in `CslibFrontierResults/Entries/AndreevThreshold.lean`.
 -/
 
 register_result "connectivity-evasiveness" where
@@ -715,8 +723,10 @@ register_result "pcp" where
   title := "The PCP theorem"
   topic := "interactive proofs"
   sources := [
-    { paper := Dinur2007, theorem := unverified, locator := unverified },
-    { paper := AroraBarak09, theorem := unverified, locator := unverified }
+    { paper := Dinur2007, theorem := "Theorem 1.1 (NP inclusion)",
+      locator := "February 13, 2007 manuscript, Section 1, pp. 1–2" },
+    { paper := AroraBarak07, theorem := "Definition 18.1 and Theorem 18.2 (equality)",
+      locator := "January 8, 2007 web draft, standalone Chapter 18, Section 18.1, p. 18.3" }
   ]
   theorems := [
     Cslib.Complexity.NP_eq_PCP_log
@@ -724,7 +734,8 @@ register_result "pcp" where
   scope := "NP = PCP(log n, 1) for every injective instance encoding. The verifier's coin \
     count, nonadaptive proof addresses and verdict are each computable in polynomial time; it \
     uses O(log n + 1) random bits and O(1) queries, with perfect completeness and soundness at \
-    most one half. NP is the library's deterministic-verifier class. Construction constants \
+    most one half. Positions beyond the finite proof read as false. The identity encoding \
+    gives the language version. NP uses deterministic verifiers. Construction constants \
     are large."
 
 register_result "goldreich-pcp-effective-length" where
@@ -734,11 +745,21 @@ register_result "goldreich-pcp-effective-length" where
     { paper := Goldreich2007DraftR5, theorem := "Exercise 9.15 (adaptive bound)",
       locator := "r5.pdf; PDF pp. 66–67 / printed pp. 448–449" }
   ]
-  theorems := [Cslib.DecisionTree.card_biUnion_allQueries_le]
-  scope := "Bound 2^(q+r) for a fixed input, with the verifier given as its family of decision \
-    trees of depth at most q indexed by the r-bit coin sequences (all answer sequences \
-    counted; no compiler from adaptive machines to trees is asserted). Outside-fleet six-point \
-    source check: review 5953164508 on PR #6392."
+  theorems := [Cslib.Complexity.exists_proofLocations_adaptive]
+  review := .recorded
+  reviewNote :=
+      "Replaced decision-tree stand-in with adaptive FunctionOracleComp proof-oracle bound; \
+    awaiting independent non-author source check against Goldreich (2007 Draft R5), Exercise 9.15 \
+    (r5.pdf pp. 66–67 / printed pp. 448–449); not human review."
+  scope := "Sharp bound (2^q(n) - 1) · 2^r(n) ≤ 2^(q(n) + r(n)) on the finite set S of proof \
+    locations for an adaptive verifier V : α → FunctionOracleComp Unit Bool against bit-valued \
+    proof \
+    oracles Prover.ofProof π, where n = (enc a).length and V a has structural budgets of at most \
+    r(n) fair-bit draws (unifSpec 1) and q(n) adaptively interleaved external queries; proves both \
+    logged-transcript containment (every supported run against every π queries only S) and \
+    acceptance-probability locality (proofs agreeing on S give equal acceptProb). Randomness and \
+    query budgets are structural hypotheses on V a rather than extracted from an unbudgeted \
+    IsOraclePPTOn clock."
 
 register_result "goldreich-pcp-effective-length-nonadaptive" where
   title := "Effective length of non-adaptive PCP proofs"
@@ -1143,10 +1164,11 @@ register_result "strongly-connected-nl-complete" where
   theorems := [Cslib.Complexity.StronglyConnected.logSpaceComplete]
   scope := "Digraphs on Fin n with loops allowed, encoded by encDigraph: a unary header 1^n 0 \
     and the row-major adjacency matrix (the encSTCON layout without s and t); the empty digraph \
-    is strongly connected. Native visited-cell NL: membership by one nondeterministic counter \
-    program that guesses a path for every ordered pair, every branch halting; hardness by a \
-    native logspace many-one reduction from STCON adding arcs v → s and t → v. Completeness for \
-    the draft's ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
+    is strongly connected. Native visited-cell NL: membership by a logspace conjunctive \
+    truth-table reduction querying STCON on all n^2 ordered vertex pairs, combined with \
+    LogSpaceCTTReducible.mem_NL and STCON.mem_NL; hardness by a native logspace many-one \
+    reduction from STCON adding arcs v → s and t → v. Completeness for the draft's \
+    ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
 
 register_result "primes" where
   title := "Agrawal–Kayal–Saxena: PRIMES is in P"
@@ -2379,7 +2401,9 @@ register_result "subexponential-sat" where
   title := "OpenAI: the Exponential Time Hypothesis is false"
   topic := "fine-grained complexity"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 30–39, 45–53, and 70–85, openai/math at \
+        7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.decidableInSubexpTime_KSAT,
@@ -2388,25 +2412,48 @@ register_result "subexponential-sat" where
     Cslib.Complexity.CountingNativeEndpoint.not_SETH
   ]
   scope := "For every fixed clause width k, k-SAT under the explicit binary encoding encCNF is \
-    decidable by native machines in time 2^(δn)·poly(L) for every δ > 0, where n counts the \
-    occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
-    the library's ETH and SETH are false. Interpolation-scale bound only, not the manuscript's \
-    sharper headline runtime."
+    decidable by native multitape machines in time 2^(δn)·poly(L) for every δ > 0, where n counts \
+    the occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
+    the library's ETH and SETH are false. Derived directly from the Theorem 1.1 counter \
+    Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity via \
+    CountingNativeEndpoint.exists_declaredCounter at sharpCountingExponent n = \
+    n log(log(n + 16)) / √log(n + 16) and polynomial space."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 30–39, 45–53, 54–85): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "subexponential-sat-count" where
   title := "OpenAI: exact subexponential model counting for bounded-width CNF"
   topic := "SAT algorithms"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 73–85, and quantitative-reduction.tex lines \
+        363–369, openai/math at 7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter
   ]
-  scope := "For each width k, one deterministic native machine computes the exact model count \
-    of every CNF over ℕ whose clauses have at most k literals, in time \
-    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n is the \
-    number of variables, L the length of encCNF φ and s(n) = n(log log(n + 16))²/√log(n + 16) \
-    the interpolation scale. Not the manuscript's sharper headline runtime."
+  corollaries := [
+    Cslib.Complexity.DensityBranchCounting.exists_modelCounter
+  ]
+  scope := "For each width k, one deterministic native multitape machine computes the exact model \
+    count of every CNF over ℕ whose clauses have at most k literals, in time \
+    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n = φ.numVars \
+    is the number of occurring variables, L the length of encCNF φ, and \
+    s(n) = n log(log(n + 16)) / √log(n + 16) is the Theorem 1.1 arbitrary-density exponent \
+    (sharpCountingExponent). DensityBranchCounting.exists_modelCounter combines this counter with \
+    clause-network contraction on one plain-CNF machine, simultaneously achieving \
+    2^(A'·n / √⌊log₂(n + 2)⌋)·(L + 1)^e whenever m ≤ D n for each fixed density D."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 73–85 and \
+    quantitative-reduction.tex lines 65–98, 350–369): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "partial-mcsp-rp-hard" where
   title := "Hirahara: Partial MCSP is NP-hard under randomized reductions"
@@ -2474,7 +2521,10 @@ register_result "magnification" where
     2^n-bit truth tables in standard binary order has De Morgan circuits of size \
     2^n·c·(n + s(n) + 1)^c, counting all operation gates. Hence if for some k and every c > 0 \
     some 2^n-bit slice of MCSP[n^k] needs more than 2^n·c·(n + 1)^c gates, then NP ⊄ P/poly \
-    and P ≠ NP. Size-only lower-bound hypothesis."
+    and P ≠ NP. Relative to McKay–Murray–Williams Theorem 1.4 (third bullet), this assumes a \
+    stronger lower-bound hypothesis: decision MCSP[s] (with no oracle, A = ∅) rather than \
+    search-MCSP^A[s], and a size-only lower bound rather than a simultaneous size-and-depth \
+    lower bound."
 
 register_result "gap-mcsp-magnification" where
   title := "Oliveira–Pich–Santhanam: N^(1+ε) lower bounds for Gap-MCSP imply NP ⊄ P/poly"
@@ -2551,9 +2601,10 @@ register_result "depth-five-imm-upper" where
   scope := "Over every commutative semiring and for every n ≥ 2, some syntactically \
     homogeneous ΣΠΣΠΣ circuit computes IMM_{n,n} as a formal polynomial with at most \
     n^(√n + 4) lower product, middle sum and upper product gates; for n ≤ r·t the exact count \
-    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves \
-    and bottom sums are not counted, and there are n^(r+1) upper products where the source \
-    has n^(r-1). With depth-five-imm the size is n^Θ(√n) over characteristic zero."
+    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves, \
+    bottom sums, and the output gate are not counted, and there are n^(r+1) upper products \
+    where the source has n^(r-1). With depth-five-imm the size is n^Θ(√n) over \
+    characteristic zero."
 
 register_result "hitting-set-derivative-closed" where
   title := "Polynomial hitting sets for small partial-derivative spaces"
@@ -2739,7 +2790,7 @@ register_result "sharp-p-lowness" where
     Cslib.Complexity.SharpPWithOracle_eq_SharpP_iff
   ]
   scope := "Equality of #P^A and #P on binary words iff A is in UP ∩ coUP. Uses strict \
-    polynomial-time adaptive word-oracle verifiers, with resource bounds for \
+    polynomial-time adaptive function-oracle verifiers, with resource bounds for \
     arbitrary replies; does not assert an oracle-machine counting characterization."
 
 register_result "goldreich-sharp-three-sat-to-integer-permanent" where
@@ -2993,9 +3044,9 @@ register_result "adaboost-training-error" where
     Cslib.MachineLearning.Boosting.empiricalMiscount_adaBoost_le_exp,
     Cslib.MachineLearning.Boosting.IsWeakLearner.empiricalMiscount_adaBoost_eq_zero
   ]
-  scope := "AdaBoost on a finite labelled sample with a deterministic weak learner mapping \
-    weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, the \
-    training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
+  scope := "AdaBoost on a finite nonempty labelled sample with a deterministic weak learner \
+    mapping weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, \
+    the training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
     exp(-2 Σ_t (1/2 - ε_t)²); if every \
     ε_t ≤ 1/2 - γ with γ ≥ 0, it is at most exp(-2 γ² T), and a weak learner of edge γ gives \
     a consistent output once log m < 2 γ² T. A round with ε_t = 0 stops AdaBoost with its \
@@ -3033,7 +3084,7 @@ register_result "rlm-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_sqrt
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    and ρ-Lipschitz on K, m i.i.d. examples from an arbitrary probability measure. The rule \
+    and ρ-Lipschitz on K, m > 0 i.i.d. examples from an arbitrary probability measure. The rule \
     minimizes over K and the comparator ranges over K. The replace-one stability rate proved is \
     ρ² / (r m), half the source's; the oracle inequalities are stated with the source's \
     constants. Integrability of the losses of the rule's output is a hypothesis."
@@ -3052,7 +3103,7 @@ register_result "rlm-smooth-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m \
+    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m > 0 \
     i.i.d. examples from an arbitrary probability measure. Corollaries 13.7 and 13.10 are proved \
     with the factor 5β / (r m) in place of the source's 48β / (r m); Corollary 13.11 keeps the \
     source's parameters, for which the factor 48 does not suffice. Integrability of the losses \
@@ -3073,22 +3124,38 @@ register_result "ridge-regression-learnability" where
     Integrability of the losses of the rule's output is a hypothesis."
 
 register_result "srm-nonuniform-learnability" where
-  title := "Countable unions of uniformly convergent classes are nonuniformly learnable by SRM"
+  title := "Nonuniform learnability characterization, SRM, nonuniform no-free-lunch, and \
+    universal consistency of Memorize"
   topic := "statistical learning"
   sources := [
-    { paper := ShalevShwartzBenDavid2014, theorem := "Theorems 7.3 and 7.5",
-      locator := "Theorem 7.3 in Section 7.1.1, p. 85; Theorem 7.5 in Section 7.2, pp. 87–88" }
+    { paper := ShalevShwartzBenDavid2014,
+      theorem := "Theorems 7.2, 7.3, 7.5; Example 7.4; Exercises 7.5.3 and 7.6",
+      locator := "Theorem 7.2 in Section 7.1.1, pp. 84–85; Theorem 7.3 in Section 7.1.1, p. 85; \
+        Theorem 7.5 in Section 7.2, pp. 87–88; Definition 7.8 and Example 7.4 in Section 7.4, \
+        p. 92; Exercise 7.5.3, p. 98; Exercise 7.6, pp. 98–99" }
   ]
   theorems := [
     Cslib.MachineLearning.PACLearning.isNonuniformLearnable_iUnion,
-    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_of_countable
+    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_of_countable,
+    Cslib.MachineLearning.PACLearning.IsPACLearnable.isNonuniformLearnable,
+    Cslib.MachineLearning.PACLearning.IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion,
+    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_univ_iff,
+    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_univ_iff_iUnion_isPACLearnable,
+    Cslib.MachineLearning.PACLearning.not_isNonuniformLearnable_of_setShatters_infinite,
+    Cslib.MachineLearning.PACLearning.measure_pi_memorize_error_le,
+    Cslib.MachineLearning.PACLearning.isConsistentRule_memorize
   ]
-  scope := "Domain and labels are arbitrary measurable spaces. Uniform convergence is an \
-    explicit rate ε i m δ for m > 0 and δ > 0 with ε i m δ → 0; the learner for accuracy ε and \
-    confidence δ is an SRM rule over pairs (i, h) and may depend on (ε, δ), following the \
-    upstream IsPACLearnable conventions. Countable classes need measurable misclassification \
-    sets. Theorem 7.5's explicit sample complexity is not stated, only learnability. The \
-    converse characterization (Theorem 7.2) is not proved."
+  scope := "SRM (isNonuniformLearnable_iUnion, isNonuniformLearnable_of_countable) and PAC ⇒ \
+    nonuniform hold over arbitrary measurable spaces; uniform convergence is an explicit rate \
+    ε i m δ → 0 (or derived from HasUniformConvergence), and Theorem 7.5's explicit sample \
+    complexity for w(n) = 6 / (π n)² is not stated. On any domain with measurable singletons, \
+    nonuniform learnability over a family containing realizable distributions forces a countable \
+    union of finite-VC classes (with δ = 1/15 < 1/14 matching EHKV), ruling out any class \
+    shattering an infinite set (Exercise 7.5.3); on countable domains with measurable singletons, \
+    this gives the full Theorem 7.2 characterization (equivalent to countable unions of finite-VC \
+    or agnostically PAC learnable classes). Memorize (Example 7.4, Exercise 7.6) is proved \
+    universally statistically consistent (IsConsistentRule, Definition 7.8) on countable domains \
+    with measurable singletons and finite nonempty label spaces."
 
 register_result "mdl-bound" where
   title := "Minimum description length bound for prefix-free descriptions"
@@ -3570,9 +3637,10 @@ register_result "fo-tc-nl" where
   scope := "A query defined by one FO(TC) sentence over a finite relational vocabulary with the \
     canonical numeric symbols, on Fin n with n ≥ 2, is in native NL under encStructure; \
     malformed tables and cardinalities below two are rejected. Closure is reflexive \
-    transitive closure on tuples of fixed width. Closures under negation are compiled \
-    directly by inductive counting rather than by appeal to NL = coNL. The converse, \
-    NL ⊆ FO(positive TC), is in the entry immerman-nl-capture."
+    transitive closure on tuples of fixed width. Membership is proved by structural induction \
+    in NL using L ⊆ NL for atomic formulas and shape checking, NL = coNL for negation, logspace \
+    truth-table closure for quantifiers, and polynomial-domain reachability closure for tuple TC. \
+    The converse, NL ⊆ FO(positive TC), is in the entry immerman-nl-capture."
 
 register_result "immerman-nl-capture" where
   title := "Immerman: FO(TC) and FO(positive TC) capture NL on ordered structures"
@@ -4045,7 +4113,6 @@ register_result "kolaitis-vardi-zero-one-law" where
     { paper := KolaitisVardi1992, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Logic.FO.infinitary_zero_one_law_of_finset,
     Cslib.Logic.FO.graph.isPebbleBackAndForth_of_satisfies_extensionAxiom_lt,
     Cslib.Logic.FO.graph.binomialRandom_infinitary_zero_one_law,
     Cslib.Logic.FO.graph.tendsto_binomialRandom_real_infinitary_one_iff_radoGraph,
@@ -4062,19 +4129,29 @@ register_result "kolaitis-vardi-zero-one-law" where
     Cslib.Logic.FO.Relational.tendsto_infinitaryProb_bernoulliStructure_one_iff_uniformStructure,
     Cslib.Logic.FO.Relational.not_exists_infinitaryFormula_even_card
   ]
+  corollaries := [
+    Cslib.Logic.FO.infinitary_zero_one_law_of_finset
+  ]
   scope := "Closed formulas of the k-variable infinitary logic L^k_∞ω (at any disjunction index \
     universe w and any quantifier depth) over Mathlib's language of graphs under G(Fin n, p) \
     (0 < p < 1) and G(n, 1/2), and over finite relational vocabularies with no nullary symbols \
-    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). Because moving one of k \
+    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). The listed corollary \
+    infinitary_zero_one_law_of_finset is a transfer step, not the 0-1 law: for any measures it \
+    assumes a finite set of almost-sure sentences whose nonempty finite models are all k-pebble \
+    back-and-forth equivalent to one structure. Because moving one of k \
     pebbles leaves at most k - 1 fixed pebbles, the finitely many extension axioms of arity \
     strictly below k make PartialIsoOn a k-pebble back-and-forth invariant. In G(Fin n, p), the \
     limit is 1 iff the sentence holds in SimpleGraph.radoGraph (independent of p), yielding \
     almost-sure connectivity as a corollary of L^3_∞ω definability. KolaitisVardi1992 is cited \
     for the uniform L^k_∞ω 0-1 law; the constant-probability G(Fin n, p) and per-symbol \
     bernoulliStructure extensions combine their pebble-game argument with the repository's \
-    constant-probability extension bounds. Fixed-point 0-1 laws (not needed separately once \
-    FO(LFP) embeds into L^ω_∞ω, which is not yet formalized), probabilities depending on n, and \
-    unlabelled structures are not covered."
+    constant-probability extension bounds. The theorems listed here do not include the 0-1 laws \
+    for FO(LFP), FO(PFP), FO(TC) and FO(DTC). Those are proved in ZeroOneLaw.FixedPoint, for \
+    closed sentences under G(n, 1/2) and under uniformStructure n for the same vocabularies. \
+    They rest on embeddings into L^ω_∞ω for relational languages, which preserve truth on all \
+    structures for FO(PFP), FO(TC) and FO(DTC), and on finite structures for FO(LFP) \
+    (LFP.realize_toInfinitarySentence). Probabilities depending on n and unlabelled structures \
+    are not covered."
 
 register_result "buchi-elgot-trakhtenbrot" where
   title := "Büchi–Elgot–Trakhtenbrot: MSO-definable languages are the regular languages"
@@ -4306,7 +4383,8 @@ register_result "cai-furer-immerman-graphs" where
     the infinite (k + 1)-pebble bijective game on cfiEven k and cfiOdd k, so they agree on all \
     C^(k+1) and FO^(k+1) sentences and have identical d-WL histograms in every round for all \
     d ≤ k. Using K_(2k+4) avoids degree-3 expanders at the cost of graphs of size exponential \
-    in k rather than O(k); the linear-size expander lower bound is not formalized."
+    in k rather than O(k). The lower bound with k linear in the number of vertices, over \
+    bounded-degree expander base graphs, is in cai-furer-immerman-linear-width."
 
 register_result "infinitary-fo-pebble-games" where
   title := "Pebble-game characterizations and expressiveness of L^k_∞ω and C^k_∞ω"
@@ -4595,8 +4673,9 @@ register_result "cai-furer-immerman-isomorphism" where
     without vertex colors. Twisting f along an edge of K_m yields an isomorphic graph, and for \
     3 ≤ m two graphs cfiGraph m f and cfiGraph m g are isomorphic iff ∑ v, f v = ∑ v, g v; in \
     particular cfiEven k and cfiOdd k over K_(2k+4) are non-isomorphic. Indistinguishability \
-    in C^(k+1) and k-WL is in cai-furer-immerman-graphs; expander base graphs of size O(k) are \
-    not formalized."
+    in C^(k+1) and k-WL is in cai-furer-immerman-graphs. Only complete base graphs are covered \
+    here; the family over bounded-degree expander base graphs is in \
+    cai-furer-immerman-linear-width."
 
 register_result "native-sublinear-time-collapse" where
   title := "Sublinear native algorithms have constant runtime"
@@ -4719,7 +4798,8 @@ register_result "formula-magnification" where
     Cslib.Circuits.Boolean.not_NP_subset_FormulaPolyOn_of_approxMCSP_hard
   ]
   scope := "Conditional. De Morgan formulas measured by leaf size; approximate (1, 1 - 1/k)-MCSP \
-    with s₁ <= s₂, integer k >= 1 and a non-strict agreement bound in the no-set. The \
+    with s₁ <= s₂ and a no-set requiring k >= 1 together with a non-strict agreement bound \
+    (so the no-set is empty when k = 0). The \
     hypothesis is that for every c some 2^n-bit slice has no separating formula of leaf size \
     (2^n + 1) c (n + 1)^c (polynomially bounded s₂ and k), or the query-length analogue for \
     general parameters. The conclusion is that NP for the succinct MCSP encoding is not \
@@ -4854,16 +4934,21 @@ register_result "murray-williams" where
       locator := "Section 1, p. 5; Section 4.1, p. 13" }
   ]
   theorems := [
-    Cslib.Complexity.EXP_eq_NEXP_of_MCSP_npHard_of_EXP_subset_PPoly,
+    Cslib.Complexity.EXP_eq_NEXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly,
     Cslib.Complexity.not_EXP_subset_NP_inter_PPolyOn_of_MCSP_npHard,
     Cslib.Complexity.EXP_ne_NP_inter_PPolyOn_of_MCSP_npHard,
     Cslib.Complexity.EXP_ne_ZPP_of_MCSP_npHard
   ]
-  scope := "Conditional. The hypothesis is NP-hardness of the total truth-table MCSP (binary \
-    threshold, all gates counted) under polynomial-time many-one reductions; Theorem 4.1 \
-    assumes only reductions from sparse NP languages, so the formalization is its full-NP-hard \
-    specialization. Classes are over bit strings with native multi-tape machines; \
-    EXP ≠ NP ∩ P/poly uses the library's nondeterministic time hierarchy."
+  scope := "Theorem 4.1 assumes every sparse NP language many-one reduces to MCSP in \
+    polynomial time and EXP ⊆ P/poly, and concludes EXP = NEXP. SPARSE counts words up to \
+    each length, equivalently to a polynomial bound at each length. Theorem 1.6 assumes \
+    NP-hardness of MCSP. Lean counts constant gates in addition to the paper's AND, OR and \
+    NOT gates. Input bit zero varies fastest instead of last in lexicographic order. No \
+    translation between MCSP formats is proved. Reductions output valid instances with a \
+    delimited truth table and a binary threshold, least significant bit first (empty for \
+    zero). The paper infers the table boundary from the total length and requires a leading \
+    one in the threshold. The classes use multi-tape machines. The proof of EXP ≠ NP ∩ P/poly \
+    uses the library's nondeterministic time hierarchy."
 
 register_result "anti-checker" where
   title := "Small anti-checkers for functions without small circuits"
@@ -4979,8 +5064,8 @@ register_result "chaitin-incompleteness" where
     an additive constant worse than every partial recursive decoder. Formal systems are r.e. \
     predicates on Primcodable sentences with a computable reading of n <= C(x), and soundness \
     is a hypothesis. The quantitative bound is C(encode e) + c for a code e semi-deciding the \
-    collection. Prefix-free complexity, Chaitin's Omega and logic-level theories are not \
-    formalized."
+    collection. That some true statement is missing is proved for infinite types. Prefix-free \
+    complexity, Chaitin's Omega and logic-level theories are not formalized."
 
 register_result "goldreich-kolmogorov-universal" where
   title := "Kolmogorov complexity with respect to a universal machine"
@@ -5419,8 +5504,8 @@ register_result "unique-games-perfect-completeness" where
     under Graph.encoding (encPi (encFinEnum (Fin L))), the encoding of UniqueGamesConjecture. \
     For 0 < L, label propagation over List.finRange L is certified by reading the final \
     table directly without constructing ℕ → Fin L closures at runtime. For L = 0, Fin 0 is \
-    empty so every unique game vacuously has unsatVal = 0 and GapUniqueGames (Fin 0) 1 s \
-    has no no-instances, while no graph is satisfiable. This fixes L rather than taking it \
+    empty so every graph has unsatVal = 1 (satisfaction value 0), GapUniqueGames (Fin 0) 1 s \
+    has no yes-instances, and no graph is satisfiable. This fixes L rather than taking it \
     as part of the input."
 
 register_result "gap-two-csp-boolean-promise-p" where
@@ -5765,7 +5850,7 @@ register_result "sturm-real-root-counting" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Polynomial.sturmSeq_map,
+    Cslib.ForMathlib.Polynomial.sturmSeq_map,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc_of_squarefree,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioo,
@@ -5777,7 +5862,7 @@ register_result "sturm-real-root-counting" where
     sturmVariations p x + #{r <= x} rather than general real closed fields."
 
 register_result "mahler-mignotte-root-separation" where
-  title := "Hadamard's determinant inequality and Mahler–Mignotte root-separation bounds"
+  title := "Mahler–Mignotte root-separation bounds"
   topic := "algebraic complexity"
   sources := [
     { paper := Mahler1964, theorem := unverified, locator := "pp. 257–262" },
@@ -5785,17 +5870,17 @@ register_result "mahler-mignotte-root-separation" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Matrix.hadamard_det_sq_le,
     Polynomial.mignotte_sep_mahler_complex,
     Polynomial.mignotte_sep_sqNorm_complex,
     Polynomial.mignotte_sep_sqNorm_real,
     Polynomial.mignotte_sep_sqNorm_rat
   ]
-  scope := "Hadamard's determinant inequality over ℝ and ℂ ([RCLike K]) and Mahler–Mignotte \
-    root-separation lower bounds 3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for \
-    distinct roots of \
+  scope := "Mahler–Mignotte root-separation lower bounds \
+    3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for distinct roots of \
     separable integer and cleared-denominator rational polynomials of degree d >= 2, combining \
-    Mahler's discriminant/Mahler-measure inequality with |discr p| >= 1 and Landau's l^2 bound."
+    Mahler's discriminant/Mahler-measure inequality (using Hadamard's determinant inequality, \
+    registered separately under hadamard-determinant-inequality) with |discr p| >= 1 and \
+    Landau's l^2 bound."
 
 register_result "yap-collapse" where
   title := "Yap's theorem: coNP in NP/poly collapses the polynomial hierarchy to Σ₃"
@@ -5842,7 +5927,9 @@ register_result "randomized-marking-paging" where
     |s₀| ≤ k over any [DecidableEq α] page type. Local adaptations relative to \
     arXiv:cs/0205038v1 Section 3: allows arbitrary page types α, initializes from any |s₀| ≤ k \
     via non-evicting warmup while |cache| < k, and bounds clean requests by 2 * OPT directly \
-    against arbitrary (not necessarily lazy) valid offline schedules."
+    against arbitrary demand-paging offline schedules, which may evict several pages on a \
+    miss. Offline schedules that prefetch, charged per page loaded, reduce to these by \
+    Paging.exists_validSchedule_scheduleCost_le."
 
 
 register_result "quantum-weighted-adversaries" where
@@ -5884,16 +5971,8 @@ register_result "quantum-general-adversaries" where
       locator := "Section 1.1 (arXiv:quant-ph/0611054v2)" }
   ]
   theorems := [
-    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_spectral,
     Cslib.Quantum.one_sub_mul_spectralAdversary_le,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
-    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean,
     Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean,
     Cslib.Quantum.one_sub_mul_opNorm_le_general,
@@ -5901,10 +5980,20 @@ register_result "quantum-general-adversaries" where
     Cslib.Quantum.spectralSensitivity_le_spectralAdversary,
     Cslib.Quantum.WeightScheme.le_spectralAdversaryRel,
     Cslib.Quantum.WeightScheme.le_spectralAdversary,
-    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
-    Cslib.Quantum.spectralAdversary_le_generalAdversary,
     Cslib.Quantum.spectralAdversaryRel_le_div_of_hammingDist_ge,
     Cslib.Quantum.spectralAdversary_le_div_of_hammingDist_ge
+  ]
+  corollaries := [
+    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
+    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
+    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
+    Cslib.Quantum.spectralAdversary_le_generalAdversary
   ]
   scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
     ι, arbitrary finite input alphabet α, finite value register V, finite workspace W, and \
@@ -6009,10 +6098,10 @@ register_result "cgks-pir-coalition-lower-bound" where
         version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.Scheme.exists_injective_answers_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_communication_of_card_le,
     Cslib.Crypto.Protocols.PIR.HasTPrivateScheme.card_le_of_le
   ]
   scope := "One-round information-theoretic PIR over arbitrary payload types β (defaulting to \
@@ -6071,16 +6160,16 @@ register_result "cgks-pir-block-retrieval" where
       locator := "Section 4 (pp. 11–13 of the April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.toBlock,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.toBlock,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_le,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_of_card_answer,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.mapAnswerHom,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.sumChunks,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.mapAnswerHom,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.sumChunks,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasTPrivateBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_two_of_le,
@@ -6091,9 +6180,10 @@ register_result "cgks-pir-block-retrieval" where
     blocks with fixed-length binary encoding communication |S| * (⌈log₂ |Q|⌉ + ⌈log₂ |A|⌉) \
     (machine runtime in CGKS §2.4 is not modeled). Single-server (and full-coalition |S| ≤ t) \
     block retrieval requires at least n * ℓ bits (attained at k = 1 by PIR.download). \
-    Proposition 4 (Scheme.toBlock) lifts any scheme by repeating answers across block \
-    coordinates; Proposition 5 (Scheme.sumChunks) and its AddCommGroup homomorphism reduction \
-    (Scheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on Option ι into 1-bit \
+    Proposition 4 (IndexedScheme.toBlock) lifts any scheme by repeating answers across block \
+    coordinates; Proposition 5 (IndexedScheme.sumChunks) and its AddCommGroup homomorphism \
+    reduction (IndexedScheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on \
+    Option ι into 1-bit \
     server answers, preserving t-privacy without finiteness assumptions on R or Q. Composing \
     them gives Corollary 6; specializing Proposition 4 to twoServer and cube (Fin 2) gives 4 * ℓ \
     bits with 2 servers for n ≤ ℓ (Corollary 7) and 8 * ℓ bits with 4 servers when n ≤ m² and \
@@ -6111,20 +6201,20 @@ register_result "cgks-pir-indexed-schemes" where
         April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
     Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_indexedCommunication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le,
+    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le
+  ]
+  corollaries := [
+    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
     Cslib.Crypto.Protocols.PIR.hasIndexedScheme_one_iff
   ]
   scope := "One-round PIR schemes with server-indexed query and answer alphabets Q, A : S → Type \
     and per-server fixed-length binary encoding cost ∑ s, (⌈log₂ |Q s|⌉ + ⌈log₂ |A s|⌉) \
     (execution-dependent variable-length codes within a single server and §2.4 machine runtime \
-    are not modeled). Embedding into uniform PIR.Scheme over Σ s, Q s and Σ s, A s \
-    (IndexedScheme.toSigmaScheme) transfers coalition-privacy equivalences and the full-coalition \
-    (|S| ≤ t) and single-server n-bit lower bounds without re-proving them."
+    are not modeled). PIR.IndexedScheme is the primary one-round scheme structure (with uniform \
+    PIR.Scheme as its constant-alphabet abbreviation), so the coalition-privacy equivalences and \
+    injective-answer lemma (registered in cgks-pir-coalition-lower-bound) apply directly and yield \
+    the full-coalition (|S| ≤ t) and single-server n-bit lower bounds."
 
 register_result "cgks-pir-general-covering" where
   title := "Chor–Goldreich–Kushilevitz–Sudan: unbalanced covering-code PIR (Theorem 1) and \
@@ -6137,6 +6227,7 @@ register_result "cgks-pir-general-covering" where
         (pp. 9–10 of the April 21, 1998 journal version)" }
   ]
   theorems := [
+    Cslib.Crypto.Protocols.PIR.answer_cube_eq_sum_sliceCubeQuery,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.isCorrect_indexedScheme,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.isPrivate_indexedScheme,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.indexedCommunication_indexedScheme_eq,
@@ -6147,7 +6238,6 @@ register_result "cgks-pir-general-covering" where
     Cslib.Crypto.Protocols.PIR.isPrivate_radiusCoverScheme,
     Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_le,
     Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two,
-    Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two_sq,
     Cslib.Crypto.Protocols.PIR.hasScheme_two_radius_two_of_le_pow_five
   ]
   scope := "Removes the balancedness hypothesis k * (m + 1) = 2^d from CGKS §3.3 Theorem 1 via \
@@ -6155,13 +6245,13 @@ register_result "cgks-pir-general-covering" where
     (0 < |D|, made explicit because d - 1 truncates at d = 0 in ℕ and duplicate codewords would \
     violate |S| ≤ 2^d) gives k + (2^d + (d - 1) * k) * ℓ bits for n ≤ ℓ^d, instantiated on the \
     unbalanced optimal 7-word cover of {0, 1}^5 (60 * ℓ + 7 bits, matching Figure 1's 60 n^(1/5) \
-    asymptotic term plus k). For general radius-r covers, radiusCoverScheme achieves \
-    k * (d * ℓ + ∑_{j ≤ r} C(d, j) * ℓ^j) bits in uniform PIR.Scheme, specializing at r = 2 to \
-    k * (2 d ℓ + C(d, 2) ℓ² + 1) (CGKS p. 10's displayed leading expression k d ℓ + k C(d, 2) ℓ² \
-    plus the k * (d ℓ + 1) distance-0/1 answer bits; the literal k d ℓ + k C(d, 2) ℓ² bound \
-    without lower-order answer terms is not proved) and the coarser polynomial upper bound \
-    k * d * ℓ + k * d² * ℓ² (when 2 ≤ d and 1 ≤ ℓ). Server and user runtime (Remark on p. 10) is \
-    not modeled."
+    asymptotic term plus k). For general radius-r covers with r ≤ |D|, slice decomposition \
+    (answer_cube_eq_sum_sliceCubeQuery) lets each server reply only with exact-size-r slice \
+    parities (RadiusSliceQuery), achieving k * (d * ℓ + C(d, r) * ℓ^r) bits in uniform PIR.Scheme \
+    without lower-order distance-(< r) answer bits; at r = 2 this yields CGKS p. 10's literal \
+    k * d * ℓ + k * C(d, 2) * ℓ² bound for every 0 < |D| (handling |D| = 1 via full-database \
+    download; sharp at |D| = 0) and 20 * ℓ² + 10 * ℓ bits on {00000, 11111}. Server and user \
+    runtime (Remark on p. 10) is not modeled."
 
 register_result "cgks-pir-interactive-lower-bound" where
   title := "Chor–Goldreich–Kushilevitz–Sudan: interactive single-server PIR and block lower bounds"
@@ -6292,18 +6382,20 @@ register_result "beaver-multiplication-gate-honest-but-curious" where
   ]
   theorems := [
     Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol,
-    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul
+    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivate_beaverMul
   ]
-  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m ≥ 1 of parties \
-    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, and for \
-    m = 0 there is no proper coalition. The dealer functionality beaverTripleFunctionality \
+  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m of parties \
+    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, while \
+    privacy holds for every m ≥ 0 and every static coalition I (including I = Finset.univ, since \
+    sharedMulFunctionality is a share-to-share functionality whose corrupted inputs already \
+    include every share of I). The dealer functionality beaverTripleFunctionality \
     gives party i the triple share (a_i, b_i, c_i), where a and b are uniform share vectors and \
     c is a uniform additive sharing of (Σa)(Σb); for m = 2 this is the book's Beaver triple \
     sharing (p. 1007). beaverMulProtocol is Figure 23.3 for m parties: each party broadcasts \
     (x_i − a_i, y_i − b_i), all parties sum the openings to (u, v), and party i outputs \
     [i = 0]·uv + u·b_i + v·a_i + c_i. sum_output_beaverMulProtocol: on every execution the \
-    output shares sum to (Σx)(Σy). perfectSemiHonestPrivateProper_beaverMul: for every proper \
-    static coalition I (any set of parties other than all of them) and all inputs, the joint \
+    output shares sum to (Σx)(Σy). perfectSemiHonestPrivate_beaverMul: for every static \
+    coalition I and all inputs, the joint \
     law of I's views and all parties' outputs equals the law obtained by drawing the outputs \
     from the ideal functionality sharedMulFunctionality (a fresh uniform additive sharing of \
     (Σx)(Σy)) and the views from the explicit simulator beaverMulSim, given I's inputs and \
@@ -6510,9 +6602,8 @@ register_result "sigma-language-reduction-efficient-transfer" where
     need not be inherited; they are not listed."
 
 register_result "sigma-unique-responses-strong-special-soundness" where
-  title := "Schnorr's and Chaum–Pedersen's Sigma protocols have unique responses, the generic \
-    linear protocol has them exactly when its homogeneous system has only the zero solution, \
-    and unique responses with special soundness give strong special soundness"
+  title := "Unique responses for Schnorr and Chaum–Pedersen with an injective generator map, \
+    the linear system criterion for nonempty challenges, and strong special soundness"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Exercises 19.14(a)–(c) and 19.15(a)",
@@ -6537,12 +6628,15 @@ register_result "sigma-unique-responses-strong-special-soundness" where
     book's setting these hold without further condition. linearSystem_uniqueResponsesAt_iff \
     (19.14(c)): for a nonempty challenge set, the generic linear protocol (Figure 19.8 on \
     formulas (19.13)) has unique responses at a system exactly when its homogenized system has \
-    only the zero solution. Without that condition it does not have them: over Z_2, a single \
-    equation whose coefficient is the identity accepts both responses 0 and 1. The exercise \
+    only the zero solution. With no challenges, unique responses hold vacuously even for \
+    the zero map. With a challenge, the zero homogeneous equation in one variable over Z_2 \
+    admits both responses 0 and 1 for the identity commitment. The exercise \
     asks for the 'if' direction, and prints the unique solution as α_j = 1; the trivial \
     solution, in which every exponent α_j is 0, is what the theorem states. \
     schnorr_strongSpecialSoundness, in the same module, combines 19.14(a) and 19.15(a) for prime \
-    q and g ≠ 0. Exercises 19.14(d), 19.15(b) and 19.16 are not formalized."
+    q and g ≠ 0. The separate gq_uniqueResponses_of_coprime proves the fixed-group \
+    implication for 19.14(d). No RSA family or efficiency bound is claimed here. Exercises \
+    19.15(b) and 19.16 are outside this entry."
 
 register_result "chaum-pedersen-sigma-protocol" where
   title := "The Chaum–Pedersen Sigma protocol for Diffie–Hellman triples is complete and \
@@ -6633,7 +6727,8 @@ register_result "prp-iff-prf" where
   scope := "Every uniform block cipher (BlockCipher: polynomial-time key and block lengths, and \
     deterministic polynomial-time encryption and decryption, mutually inverse on blockLen n-bit \
     blocks under keyLen n-bit keys), with any key length, against uniform oracle-PPT \
-    distinguishers (IsOraclePPT) in the adaptive word-oracle forms of Attack Games 4.1 and 4.2, \
+    distinguishers (IsOraclePPT) in the adaptive function-oracle forms of Attack Games 4.1 and \
+    4.2, \
     where a query of the wrong length is answered with the empty word in both games. The \
     source's super-poly N is the hypothesis that (2 ^ blockLen n)⁻¹ is negligible. The PRF side \
     is stated as indistinguishability of E.prpRealGame, which is the real experiment of E viewed \
@@ -6983,11 +7078,11 @@ register_result "ofb-mode-cpa" where
     blocks; here any number is admitted, which implies the statement for every ℓ. The PRF \
     reductions ofbToPrfDistinguisher are certified oracle PPT. Concrete bounds: \
     advantage_ofbWordCPAGame_le, in the same module, bounds the advantage by the PRF advantages \
-    of the two fixed-bit reductions plus 2 (Q L) (Q L + L) / 2^n for Q requests of at most L \
-    bits; the exercise states no bound. advantage_ofbCpaGame_le, in OFBMode.lean, gives the \
-    typed bound of two PRF advantages plus 2 K (K + ℓ) / 2^n for block-mode adversaries asking \
-    at most K blocks in total and at most ℓ per query, over a finite key set; it charges no \
-    running time."
+    of the two fixed-bit reductions plus 2 (Q B) (Q B + B) / 2^n for Q requests whose left \
+    messages have at most B blocks; the exercise states no bound. advantage_ofbCpaGame_le, in \
+    OFBMode.lean, gives the typed bound of two PRF advantages plus 2 K (K + ℓ) / 2^n for \
+    block-mode adversaries asking at most K blocks in total and at most ℓ per query, over a \
+    finite key set; it charges no running time."
 
 register_result "iv-stream-cipher-malleability" where
   title := "XORing a mask at least as long as the message into the body of a random-IV stream \
@@ -7428,36 +7523,36 @@ register_result "pedersen-commitment-hiding-native" where
       locator := "Section 3, p. 131" }
   ]
   theorems := [
-    Cslib.Crypto.PrimeOrderGroupFamily.negligible_advantage_pedersenHidingProbGame
+    Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_statisticalHiding
   ]
   scope := "A statistical variant of the first sentence of Theorem 3.1, whose exact form is \
-    pedersen-commitment-hiding, for keys and commitments drawn by the scheme's own fair-coin \
-    samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, by a trusted center \
-    or a coin-flipping protocol (p. 131), draws t exactly uniformly and concludes that E(s, t) \
-    is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). Here the group is any \
-    prime-order group family, written additively, so the commitment is m·g + r·h, and the \
-    conclusion is a negligible game advantage, not an equality of distributions. The game \
-    pedersenHidingProbGame draws the group d from an arbitrary setup law, with no efficiency \
-    condition, then the key h = α·g with α from the fair-coin program sampleExp \
-    (pedersenKeyGenProb), and gives the adversary the encoded key (d, h). The adversary chooses \
-    two words and receives the commitment string, without the opening, for the word selected by \
-    the hidden bit, with r drawn by pedersenCommitProb, again by sampleExp; each draw is within \
-    statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary words of \
-    naturals below q, read as elements of Z_q; if either word is not one, both worlds commit to \
-    the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 (p. 344), \
-    for a scheme with a public key (Section 8.12's schemes have none), played against every \
-    Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). The \
-    key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
-    error: advantage_pedersenHidingProbGame_le bounds the advantage by 1/m + 4/2^n when every \
-    group in the setup's support has order at least m. The theorem therefore asks that every \
-    group in the support at parameter n have order at least m n > 0 with 1/m n negligible, \
-    where Pedersen asks only that q be a large prime; it does not apply to groups of bounded \
-    order, which the exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
-    (advantage_pedersenHidingProbForKey_le_of_ne_zero). The samplers in the game are the ones \
-    proved correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
-    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb). The result is not stated as \
-    CommitmentScheme.StatisticalHiding, whose commitment law takes no security parameter \
-    (#6133)."
+    pedersen-commitment-hiding, stated directly as CommitmentScheme.StatisticalHiding for \
+    pedersenScheme under pedersenKeyDistProb, with both keys and commitments drawn by the \
+    scheme's own fair-coin samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, \
+    by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly and \
+    concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). \
+    Here the group is any prime-order group family, written additively, so the commitment is \
+    m·g + r·h, and the conclusion is a negligible game advantage, not an equality of \
+    distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
+    the group d from an arbitrary setup law, with no efficiency condition, then the key h = α·g \
+    with α from the fair-coin program sampleExp (pedersenKeyGenProb), and gives the adversary \
+    the encoded key (d, h). The adversary chooses two words and receives the commitment string, \
+    without the opening, for the word selected by the hidden bit, with r drawn by \
+    pedersenScheme.commitDist n = ProbComp.eval (pedersenCommitProb n), again by sampleExp; each \
+    draw is within statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary \
+    words of naturals below q, read as elements of Z_q; if either word is not one, both worlds \
+    commit to the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 \
+    (p. 344), for a scheme with a public key (Section 8.12's schemes have none), played against \
+    every Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). \
+    The key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
+    error: advantage_pedersenHidingGame_le bounds the advantage by 1/m + 4/2^n when every group \
+    in the setup's support has order at least m. The theorem therefore asks that every group in \
+    the support at parameter n have order at least m n > 0 with 1/m n negligible, where Pedersen \
+    asks only that q be a large prime; it does not apply to groups of bounded order, which the \
+    exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
+    (advantage_pedersenHidingForKey_le_of_ne_zero). The samplers in the game are the ones proved \
+    correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
+    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb)."
 
 register_result "pedersen-commitment-binding" where
   title := "Pedersen commitments are computationally binding under the discrete-logarithm \
@@ -7763,7 +7858,8 @@ register_result "dh-anonymous-key-exchange-iff-cdh" where
     hA = x·g and hB = y·g, and output x·hB and y·hA. Correctness and honest-party efficiency \
     are proved on the same protocol in KeyExchange.lean (dhKeyExchangeProb_correct and \
     isPPTOn_dhExecutionProb). AnonKESecure (Attack Game 10.1 and Definition 10.1, p. 400, \
-    called 'secure against an eavesdropper' in the book) requires every uniform strict PPT \
+    called 'secure against an eavesdropper' in the book) admits a PPT guesser (for example, \
+    returning the public Alice share) and requires every uniform strict PPT \
     KeyGuesser reading (1^n, transcript) to guess Alice's key with negligible probability; \
     F.CDH setup is Attack Game 10.5 and Definition 10.7 (pp. 409–410, asymptotic form with \
     Section 10.5.2, pp. 413–414). advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le bounds \
@@ -7979,9 +8075,7 @@ register_result "leftover-hash-secure-kdf" where
     lower bound qMin with 1/qMin negligible has such a KDF. linearHashKDF is polynomial time \
     whenever ℓ and b are (computableInPolyTime_linearHashKDF). DDH.withSeed, in the same \
     module, transfers DDH to the seeded family when the seed length is polynomial time; it has \
-    no counterpart in the book and is not listed. The hashed ElGamal corollary \
-    DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF draws its exponents exactly and is \
-    a step, not part of this entry."
+    no counterpart in the book and is not listed."
 
 register_result "cramer-shoup-ddh-cca" where
   title := "Multiplicative Cramer–Shoup is CCA secure under DDH and a collision-resistant hash"
@@ -7994,8 +8088,7 @@ register_result "cramer-shoup-ddh-cca" where
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup
+    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup
   ]
   scope := "The scheme E_MCS of the exercise (v = β·g, w = β·u, e = β·h + m, \
     ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a decodable prime-order \
@@ -8026,7 +8119,7 @@ register_result "cramer-shoup-ddh-cca" where
     form without associated data (Definition 12.2, p. 468, ad = []); \
     indcca2InterleavedOn_cramerShoup is CCA security with adaptively interleaved challenge and \
     decryption queries (Attack Game 12.1 and Definition 12.1, pp. 467–468), without associated \
-    data; indcca2MultiOn_cramerShoup is its restriction to one batch of challenges. A decryption \
+    data. A decryption \
     query on a challenge ciphertext (with its associated data) is answered as a rejection, \
     where the source forbids it. The proof follows Theorem 12.9 for the hybrid scheme E_CS of \
     Section 12.5.3, which is not formalized. Asymptotic; no concrete bound is stated."
@@ -9640,7 +9733,7 @@ register_result "arora-barak-nonexplicit-prg" where
     with |G(z)| = S(|z|), and for every l advantage below 1/10 against every deterministic \
     De Morgan circuit with at most S(l)^3 non-input gates (uniform seed versus uniform \
     output). Only these length and indistinguishability properties are covered: \
-    polynomial-time computability of S (a condition of Definition 16.2) is not proved, and \
+    polynomial-time computability of S (Definition 16.2) remains open (#13029), and \
     G has no time bound, as the exercise allows. The printed form fails at l = 1 for every \
     epsilon > 0 and every G under the draft's ceiling convention; the witness has at most \
     four gates, at most m + 5 <= m^3 nodes when inputs and an output node are counted."
@@ -11395,7 +11488,9 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
       locator := "§3.2, printed p. 134" }
   ]
   theorems := [
-    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le,
+    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le
+  ]
+  corollaries := [
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \
@@ -11514,8 +11609,8 @@ register_result "peterson-filter-lock-mutual-exclusion" where
     https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984."
 
 register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" where
-  title := "Deterministic consensus under partial synchrony with omission faults requires and \
-    suffices at 2t < N (basic round model)"
+  title := "Deterministic omission consensus under partial synchrony (basic round model, \
+    at least two values) is possible exactly when N ≤ 1 or 2t < N"
   topic := "distributed computing"
   sources := [
     { paper := DworkLynchStockmeyer1988,
@@ -11546,7 +11641,7 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     (not_omissionPartialSync_weakUnanimity, healing the two-group partition after R₀, R₁, and \
     max R₀ R₁ as in Theorem 4.3, pp. 305–306, with immediate corollary \
     not_solvesOmissionPartialSync); and (3) together with ownInputProtocol for \
-    Fintype.card P ≤ 1, solvability of SolvesOmissionPartialSync t is equivalent to \
+    Fintype.card P ≤ 1, solvability for [Nontrivial V] is equivalent to \
     Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P (exists_solvesOmissionPartialSync_iff, \
     Table I, p. 291). Models the Section 3.1 basic round model directly; the real-time \
     step-group simulations for synchronous processors with eventual or unknown Δ \
@@ -11556,8 +11651,9 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     https://github.com/cslib-community/cslib-frontier/pull/7394#pullrequestreview-6011300049."
 
 register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" where
-  title := "Deterministic unauthenticated Byzantine consensus under partial synchrony requires \
-    and suffices at 3t < N (basic round model)"
+  title := "Deterministic unauthenticated Byzantine consensus under partial synchrony \
+    with correct-input validity (basic round model, at least two values) is possible \
+    exactly when N ≤ 1 or 3t < N"
   topic := "distributed computing"
   sources := [
     { paper := DworkLynchStockmeyer1988,
@@ -11577,8 +11673,9 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     rotating-coordinator view-locking protocol byzQuorumProtocol (using a two-round \
     t + 1 / n - t unauthenticated status and input-properness relay followed by n - t echo, \
     vote/lock, and commit quorums) achieves unconditional write-once irrevocability, agreement \
-    across correct processes, strong correct-input validity (∀ i ∉ F, x i = v, implying strong \
-    unanimity ∀ i, x i = v), and post-GST decision by round gst + 6 * (t + 2) \
+    across correct processes, correct-input validity, and decision by round gst + 6 * (t + 2) \
+    when GST holds. If all correct inputs equal v, any correct decision equals v. This \
+    implies the paper's strong unanimity guarantee, which assumes all inputs equal v \
     (byzQuorum_terminates_after_gst, solvesByzantinePartialSync_byzQuorumProtocol, witnessing \
     the existence half of Theorem 3.3 and Remark 1's O(t) post-GST round complexity via a \
     six-subround rotating-coordinator view-locking construction in place of Algorithm 3's \
@@ -11595,7 +11692,7 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     noted in §1.2, p. 291 (and distinct from Theorem 4.4, p. 306, which proves 2 ≤ N ≤ 3t for \
     authenticated Byzantine faults under weak unanimity via pre-GST partition delay and is not \
     formalized here); and (3) together with ownInputProtocol for Fintype.card P ≤ 1, \
-    solvability of SolvesByzantinePartialSync t is equivalent to \
+    solvability for [Nontrivial V] is equivalent to \
     Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P (exists_solvesByzantinePartialSync_iff, §1.2 \
     and Table I, p. 291). Models the Section 3.1 basic round model directly; the real-time \
     step-group simulations for synchronous processors with eventual or unknown Δ \
@@ -11860,6 +11957,377 @@ register_result "bvy-checked-answer-register-entropy-budget" where
     anchored sampler and the averaged coordinate-information bound remain open. \
     Outside source check: \
     https://github.com/cslib-community/cslib-frontier/pull/6666#issuecomment-7021086979."
+
+register_result "bvy-alice-information-after-anchored-wins" where
+  title := "Alice’s coordinate information after checked wins in an anchored game"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.13, Alice direction of equation (35)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_anchored_coordinateInformation_le_after_wins]
+  scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
+    coordinates and average over the actual winning transcript. The information between Bob’s \
+    question and Alice’s normalized reduced state is bounded by log of the checked-answer \
+    alphabet size minus log of the checked win probability, in nats. The event must have \
+    positive probability, and the state identification is on support. The sum also permits \
+    zero unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6669#pullrequestreview-6002505467."
+
+register_result "bvy-bob-information-after-anchored-wins" where
+  title := "Bob’s coordinate information after checked wins in an anchored game"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.13, equation (36)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_bob_anchored_coordinateInformation_le_after_wins]
+  scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
+    coordinates and average over the actual winning transcript. The information between Alice’s \
+    question and Bob’s normalized reduced state is bounded by log of the checked-answer alphabet \
+    size minus log of the checked win probability, in nats. The win event must have positive \
+    probability, and the identity of the reduced state is on support. The sum permits zero \
+    unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6671#pullrequestreview-6002505516."
+
+register_result "bvy-conditional-trace-deviation-after-anchored-wins" where
+  title := "Squared trace deviations of conditional states after anchored wins"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Equation (43) and its player-exchanged form",
+      locator := "arXiv:1509.07466v2, §5.2, printed p. 25" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_alice_sum_conditionalTraceNormSq_le_after_wins,
+    Cslib.PCP.AnchoredDependency.exists_bob_sum_conditionalTraceNormSq_le_after_wins
+  ]
+  scope := "For finite tensor strategies with local POVMs, sum over the unchecked coordinates \
+    and average over the actual winning transcript and the revealed question. The squared full \
+    trace norm between the two conditional marginals is bounded by twice the difference of \
+    the log checked-answer alphabet size and the log checked win probability. Logs are natural. \
+    The win event must have positive probability, and the state identification is on support. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
+
+register_result "bvy-independent-prior-trial-after-anchored-wins" where
+  title := "Statistical cost of independently redrawing the selected anchored trial"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Full-trial variant around equation (48)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 25–26" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.sum_dist_trial_rest_independent_given_wins]
+  scope := "The replacement law draws the tagged message and both questions jointly from their \
+    original prior, independently of the winning marginal of the remaining transcript. The \
+    summed statistical distance is weighted by half the squared anchor rate. Outside-fleet \
+    source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
+
+register_result "bvy-anchored-trace-deviation-under-prior-redraw" where
+  title := "Transfer of conditional trace deviation under a prior trial redraw"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Prior-draw variant around equation (49)",
+      locator := "arXiv:1509.07466v2, §5.2, printed p. 26" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.priorConditionalTraceNormSq_le]
+  scope := "The selected trial is drawn from its original prior independently of the remaining \
+    winning transcript. Both density states are held fixed under this law change, including \
+    the chosen defaults at null labels. The centered squared full-trace-norm score incurs an \
+    extra four times the summed statistical distance. Outside-fleet source check by \
+    coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082."
+
+register_result "bvy-anchored-tagged-question-trace-comparison" where
+  title := "Transfer of trace deviation to the tagged anchored question pair"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Tagged-question step around equations (50)–(51)",
+      locator := "arXiv:1509.07466v2, §5.2, printed p. 26" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairConditionalTraceNormSq_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairConditionalTraceNormSq_le
+  ]
+  scope := "For either chosen player, set that message tag to the corresponding question of an \
+    anchored prior pair. The summed squared trace deviation times one quarter of the erasure \
+    rate is at most that under the independent prior trial. The product inequality also allows \
+    zero erasure rate. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082."
+
+register_result "bvy-anchored-actual-versus-anchor-trace-deviation" where
+  title := "Trace deviation between the actual and anchor questions"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Conditioning and triangle step after (53)–(54)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 26–27" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorTraceNormSq_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorTraceNormSq_le
+  ]
+  scope := "For the fixed winning-law conditional density family, including null-label defaults, \
+    sum over unchecked coordinates and draw an anchored pair independently of the remaining \
+    winning transcript. Keep the restored checked label fixed when replacing the opposite \
+    player's question by its anchor. The squared full-trace-norm loss times the anchor rate is \
+    at most the tagged-question loss times (2α + 2), with α the anchor rate. Outside-fleet source \
+    check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6676#pullrequestreview-6002888164."
+
+register_result "anchored-supported-winning-conditional-marginals" where
+  title := "Supported conditional marginals of the anchored winning transcript"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Supported averaging step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_bobTranscriptProjection,
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_aliceTranscriptProjection
+  ]
+  scope := "For either player, group the actual winning law by a supported observation of \
+    the other player's free tuple. The resulting reduced density is the normalized marginal \
+    of the checked-answer vector formed with that player's prior question law conditioned on \
+    the observation. This covers supported observations before the specialization to the \
+    noisy-anchor vectors and the treatment of null observations under prior redraw. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6677#pullrequestreview-6002899985."
+
+register_result "anchored-noisy-question-purifications" where
+  title := "Noisy checked-answer purifications for supported selected questions"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Supported selected-question purification step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenBob_purifies_winningMarginal,
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenAlice_purifies_winningMarginal
+  ]
+  scope := "Fix the winning transcript label with its noisy messages and observe one question \
+    of either player at an unchecked coordinate. On support, the unit normalization of \
+    the noisy checked-answer vector purifies the other player's reduced conditional state. \
+    Each vector places the retained player first. Null observations under the independent \
+    prior redraw and the ensuing averaged local-unitary estimates are outside this result. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6678#pullrequestreview-6002931205."
+
+register_result "anchored-prior-redraw-missing-winning-support" where
+  title := "Missing winning support under the anchored question redraw"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Prior-redraw missing-support step around Lemma 4.6 and Section 5.2",
+      locator := "arXiv:1509.07466v2, §4.3 (pp. 14–17) and §5.2 (pp. 26–27)" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorMissMass_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorMissMass_le
+  ]
+  scope := "For any transcript distribution Q and anchor rate α, with the opposite player's \
+    tag fixed, sum the probabilities under the independent prior redraw that the sampled or \
+    anchored observation falls outside the joint support of Q's projected transcript law. \
+    Scaling by α²/4 bounds this sum by (α + 1) times the summed statistical distance from \
+    the actual selected trials to their independent prior redraw. Outside-fleet source check \
+    by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263."
+
+register_result "anchored-averaged-local-unitary-alignment" where
+  title := "Averaged local-unitary alignment of noisy checked-answer branches"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed alignment step for Lemma 5.12, equations (29)–(31)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_bob_taggedLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_alice_taggedLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_bob_anchorLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_alice_anchorLocalUnitary_le
+  ]
+  scope := "Assuming positive checked-win support, proves division-free coordinate-summed \
+    squared alignment error bounds for the actual anchored tensor experiment with explicit \
+    dependence on the checked-win probability and answer alphabet, using scale factors \
+    α⁴ / 8 (sampled tag) and α⁵ / 8 (fixed anchor tag), trivial at α = 0. Errors use \
+    NormedSpace.normalize (which maps zero vectors to zero), and missing winning-support \
+    mass contributes to the bound. The fixed-message bounds align the doubly anchored \
+    branch to the singly anchored branch with the moving player's sampled question, with \
+    Alice's unitary acting on the second factor of the Bob-first branch. This is the \
+    averaged step prior to good-coordinate extraction, normalization-weight comparison, \
+    and repetition decay. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6682#pullrequestreview-6002945832."
+
+register_result "anchored-good-local-alignment-coordinates" where
+  title := "Common good coordinates for the three anchored local alignments"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Lemma 5.12, equations (29)–(31)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_good_alignment_coordinates
+  ]
+  scope := "For positive anchor rate, threshold and number of unchecked coordinates, choose \
+    the three unitary families and one set of coordinates satisfying all three mean vector \
+    error bounds. The uniform probability of the complement is bounded explicitly by the \
+    summed squared alignment bound divided by the coordinate count, squared threshold and \
+    alignment scale, with the fixed-tag and sampled-tag coefficients accounted for. The \
+    normalization-weight comparisons and the repeated-game strategy are subsequent steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6685#pullrequestreview-6002973255."
+
+register_result "anchored-unnormalized-winning-kernel-comparison" where
+  title := "Summed unnormalized winning-kernel step toward Claim 5.18"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed winning-kernel step for Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 29–30" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_restKernelWinL1_le
+  ]
+  scope := "Proof step leading toward the high-probability per-coordinate bounds in (57)–(59): \
+    sum over unchecked coordinates and average the selected prior question pair, comparing its \
+    original remaining-transcript kernel against the two-anchor kernel on the winning event \
+    before dividing by either conditional win probability. The scaled bound includes zero anchor \
+    rate and zero winning mass in an individual question slice. Source check by \
+    reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
+
+register_result "anchored-checked-branch-normalization-weights" where
+  title := "Summed normalization-ratio steps toward Lemma 5.17 and Claim 5.18"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed normalization-ratio steps for Lemma 5.17 and Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 28–31, equations (57)–(59) and (66)–(67)" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_restNormalizationRatioLoss_le,
+    Cslib.PCP.AnchoredDependency.sum_leftNoisyNormalizationRatioLoss_le,
+    Cslib.PCP.AnchoredDependency.weightedAnchorRestScore_eq_winMass_mul,
+    Cslib.PCP.AnchoredDependency.anchorBranchNorm_pos_of_mem_support
+  ]
+  scope := "Summed, win-mass-weighted proof steps for the actual repeated tensor-strategy \
+    transcript leading toward the high-probability per-coordinate bounds in (57)–(59). Average \
+    the ordinary and noisy squared norm-ratio losses over prior questions with the unnormalized \
+    two-anchor winning mass on the retained transcript (covering the noisy-mixture argument in \
+    (66)–(67)); at positive two-anchor win mass this equals that mass times the conditional \
+    expectation, and every sampled denominator is positive. Selecting common coordinates with \
+    conditional ratio bounds and constructing the strategy remain separate steps. Source check \
+    by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
+
+register_result "anchored-two-anchor-win-probability-deviation" where
+  title := "Deviation of the two-anchor win probability"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Equation (61) and the step after Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 29–30" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_abs_anchorWinProbability_sub_le
+  ]
+  scope := "Sum the absolute deviations of the two-anchor conditional win probability from \
+    the original checked-win probability over all free coordinates. The prior two-anchor mass \
+    remains a factor on the left, so the estimate covers zero anchor rate and null slices. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+
+register_result "anchored-common-alignment-normalization-coordinates" where
+  title := "Common good coordinates for alignment and conditional normalization"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Lemmas 5.12 and 5.17, common good coordinates",
+      locator := "arXiv:1509.07466v2, §§5.2–5.4, printed pp. 22 and 28–31" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_good_normalization_coordinates,
+    Cslib.PCP.AnchoredDependency.exists_good_alignment_normalization_coordinates
+  ]
+  scope := "At positive anchor rate and thresholds, the common coordinate set retains three \
+    mean alignment estimates and two conditional mean squared norm-ratio estimates. Each \
+    two-anchor win probability is at least half the overall win probability. The explicit \
+    uniform bound covers the union of alignment and normalization failures. The change to \
+    the anchor-conditioned transcript law and the strategy construction remain separate. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+
+register_result "anchored-two-anchor-remaining-transcript-distance" where
+  title := "Summed marginal-distance step leading to equation (68)"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Summed marginal bound leading to Equation (68)",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.sum_dist_anchorRest_marginal_le]
+  scope := "Proof step supplying the weighted sum used before the Markov step in (68): \
+    summed statistical distance from the winning remaining-transcript marginal to \
+    its two-anchor conditional law over the unchecked coordinates of the repeated tensor game. \
+    The bound retains the prior anchor weight, with the conditional PMF fallback at null pairs. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
+    and BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+
+register_result "anchored-alignment-under-two-anchor-conditioning" where
+  title := "Good-coordinate and change-of-law step for equations (68)–(73)"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Finite-threshold good-coordinate and change-of-law step for Equations (68)–(73)",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_conditioned_alignment_coordinates]
+  scope := "Finite-threshold good-coordinate and change-of-law step for (68)–(73): \
+    for positive anchor rate and thresholds, one explicit uniform failure bound \
+    controls the three mean alignment errors and both conditional squared norm-ratio errors. \
+    The alignment means use the filtered two-anchor kernel, and each alignment threshold \
+    increases by at most twice the selected statistical-distance threshold. This step precedes \
+    constructing the strategy and deriving an exponential decay estimate. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
+    and BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+
+register_result "anchored-normalized-common-state-pointwise" where
+  title := "Pointwise common-state comparison for anchored repetition"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19, pointwise estimates",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–33, equations (77)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.norm_sub_normalized_checked_common_le]
+  scope := "For finite tensor strategies at positive anchor rate, the state prepared from \
+    the normalized doubly anchored branch by separate local actions `(U, V)` (with `U` and \
+    auxiliary `W` unitary, `V` arbitrary) is compared pointwise to the normalized branch at \
+    the actual question pair. The bound uses the three unnormalized branch errors divided by \
+    the anchor-branch norm `γ` (with separate inverse square root coefficients from the two \
+    noisy mixture weights) plus `|‖φ x y‖ / γ - 1|`, covering singular filters and the \
+    `γ = 0` fallback (`normalize 0 = 0`, `x / 0 = 0`). Averaging the comparison and \
+    constructing the rounded strategy remain separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6693#pullrequestreview-6003026297."
+
+register_result "anchored-mean-prepared-state" where
+  title := "Mean error of the prepared state under two-anchor conditioning"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19 and its averaging step",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–34, equations (74)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_prepared_state_coordinates]
+  scope := "An explicit uniform failure bound selects coordinates where separate local \
+    unitaries give a bounded mean error from the normalized branch at the selected questions. \
+    Each action depends only on the shared transcript and that player's question. The mean \
+    uses independent prior questions and the winning two-anchor remaining-transcript law. \
+    The answer measurements and exponential decay are separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6694#pullrequestreview-6003026392."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
@@ -12519,16 +12987,15 @@ register_result "micciancio-regev-smoothing-parameter-dual-minimum" where
       locator := "December 27, 2005 author's copy, Section 3, pp. 10–11; Definition 3.1, p. 10" }
   ]
   theorems := [ZLattice.smoothingParameter_le_sqrt_div_minimum_dual]
-  scope := "For any full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E, η_{2^{-n}}(L) ≤ √n / λ₁(L*), where \
-    ZLattice.smoothingParameter L ε is the infimum of s > 0 with nonzero reciprocal-width dual \
-    Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is ZLattice.minimum of the dual lattice \
-    LinearMap.BilinForm.dualSubmodule (innerₗ E) L. Holds uniformly in all dimensions including \
-    n = 0 (where both sides are 0) and requires no MeasurableSpace instance on E; the proof \
-    applies the doubled-width centered discrete-Gaussian tail bound on L* rather than \
-    Banaszczyk's Lemma 1.5(i) directly. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #6844 against the December 27, 2005 author's copy, \
-    pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
+  scope := "For any full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1), \
+    η_{2^{-n}}(L) ≤ √n / λ₁(L*), where ZLattice.smoothingParameter L ε is the infimum of s > 0 \
+    with nonzero reciprocal-width dual Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is \
+    ZLattice.minimum of the dual lattice LinearMap.BilinForm.dualSubmodule (innerₗ E) L. \
+    Requires no MeasurableSpace instance on E; the proof applies the doubled-width centered \
+    discrete-Gaussian tail bound on L* rather than Banaszczyk's Lemma 1.5(i) directly. Source \
+    check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6844 against the December \
+    27, 2005 author's copy, pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
 
 register_result "micciancio-regev-shifted-gaussian-mass-le-zero" where
   title := "Shifted lattice Gaussian mass is maximized at the origin"
@@ -12554,8 +13021,8 @@ register_result "micciancio-regev-smoothing-parameter-lambda-n" where
   theorems := [
     ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
   ]
-  scope := "For every full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E (including n = 0) and every ε > 0, \
+  scope := "For every full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1) and every ε > 0, \
     ZLattice.smoothingParameter L ε ≤ √(ln(2n(1 + 1/ε)) / π) · λ_n(L). Requires no \
     MeasurableSpace E hypothesis. The asymptotic ω(log n) / negligible-ε remark of Lemma 3.3 is \
     not formalized here."
@@ -13064,7 +13531,7 @@ register_result "azuma-hoeffding-seq-process" where
     c k : ℝ), the library's one-step centered Hoeffding bound supplies Azuma's conditional [G] \
     factor with parameter c k / 2, and nonpositive supermartingale drift yields the s ≥ 0 moment \
     bound (with submartingale and martingale fixed-time tails derived from it). Covers all ε ≥ 0 \
-    (including ∑ k < n, c k ^ 2 = 0, where division by zero in ℝ gives exp 0 = 1); general \
+    with positive total squared step width 0 < ∑ k ∈ Finset.range n, c k ^ 2; general \
     measure-theoretic filtrations and predictable random step widths without a deterministic \
     envelope c k are not covered. Source check: outside-fleet agent scan check \
     (reviewer-codex-edemaine) of Azuma (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF \
@@ -13164,20 +13631,36 @@ register_result "mironov-randomized-response-rdp" where
   topic := "differential privacy"
   sources := [
     { paper := Mironov2017,
-      theorem := "Proposition 5",
-      locator := "arXiv:1702.07476v3, §VI-A (Proposition 5)" }
+      theorem := "Proposition 5 (finite orders 1 < α)",
+      locator := "arXiv:1702.07476v3, §VI-A Proposition 5 (p. 7) and Table II (p. 8)" }
   ]
   theorems := [
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_iff,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_comp
+  ]
+  corollaries := [
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse,
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey
   ]
-  scope := "Specializes Mironov's binary randomized response (parameter p ∈ (0, 1)) to the \
-    fair-coin protocol randomizedResponse : Bool → ProbComp Bool (truthful answer probability \
-    p = 3 / 4 under ProbComp.eval, adjacency True on Bool), establishing \
-    (α, log ((3/4) · 3^(α - 1) + (1/4) · 3^(1 - α)) / (α - 1))-RDP for every 1 < α, together \
-    with the n-respondent product survey randomizedResponseSurvey under HammingAdjacent. \
-    Source check: arXiv:1702.07476v3 and outside-fleet agent check (reviewer-codex-edemaine) on \
-    PR #7481 at 94e42f6e1a9d."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against arXiv:1702.07476v3 (https://arxiv.org/pdf/1702.07476v3, SHA-256 \
+    0d8cd53f, §VI-A Proposition 5 p. 7 and Table II p. 8). Opened randomizedResponseLaw, \
+    randomizedResponse, randomizedResponseSurvey, RenyiDifferentiallyPrivate, and renyiDiv; \
+    all finite-order 1 < α bounds and tightness match Proposition 5."
+  scope := "For any truthful probability p ∈ (0, 1) (given as p : unitInterval with 0 < p < 1) \
+    and every finite order 1 < α, binary randomized response randomizedResponseLaw p : Bool → \
+    PMF Bool (which outputs truth with probability p and !truth with probability 1 - p) satisfies \
+    (α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))-Rényi differential \
+    privacy under arbitrary bit changes (renyiDifferentiallyPrivate_randomizedResponseLaw), and \
+    this bound is tight (renyiDifferentiallyPrivate_randomizedResponseLaw_iff); precomposing with \
+    any binary predicate f : D → Bool gives the same bound under any adjacency relation Adj \
+    (renyiDifferentiallyPrivate_randomizedResponseLaw_comp). Covers finite orders 1 < α matching \
+    RenyiDifferentiallyPrivate (the α → 1 KL-divergence limit and α = ∞ max-divergence endpoint \
+    are outside RenyiDifferentiallyPrivate). Corollaries specialize p = 3 / 4 to the two-fair-coin \
+    ProbComp protocol randomizedResponse and its n-respondent product survey \
+    randomizedResponseSurvey under HammingAdjacent."
 
 register_result "odonnell-subcube-density" where
   title := "A subcube of codimension k has density 2^(-k)"

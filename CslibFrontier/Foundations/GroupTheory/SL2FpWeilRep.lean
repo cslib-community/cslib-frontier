@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.GroupTheory.SL2FpPrincipalSeries
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.RepresentationTheory.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.GaussSum
 import Mathlib.NumberTheory.LegendreSymbol.AddCharacter
@@ -154,9 +155,7 @@ private noncomputable def weilOp (p : ℕ) [Fact p.Prime] (g : SL2ZMod p) :
   map_smul' _ _ := funext fun x => by
     by_cases hc : g.val 1 0 = 0
     · simp only [hc, ↓reduceIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]; ring
-    · simp only [hc, ↓reduceIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
-      rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+    · sum_ring [hc, ↓reduceIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 private lemma weilOp_mul_zero_zero {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod p}
     (hc₁ : g₁.val 1 0 = 0) (hc₂ : g₂.val 1 0 = 0) (f : ZMod p → ℂ) (x : ZMod p) :
@@ -235,35 +234,29 @@ private lemma weilOp_mul_ne_ne_rhs {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod
             (-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) * z) := by
   have hc_eq : (g₁ * g₂).val 1 0 = g₁.val 1 0 * g₂.val 0 0 + g₁.val 1 1 * g₂.val 1 0 := by
     simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc₁, hc₂, ↓reduceIte]
-  rw [Finset.mul_sum, Finset.mul_sum]
-  have hL : ∀ z : ZMod p, quadCharComplex p (g₁.val 1 0) / weilGaussSum p *
-      (weilAddChar p ((g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2)) *
-        (quadCharComplex p (g₂.val 1 0) / weilGaussSum p *
-          ∑ y : ZMod p, weilAddChar p ((g₂.val 1 0)⁻¹ *
-            (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2)) * f y)) =
-      ∑ y : ZMod p, quadCharComplex p (g₁.val 1 0) / weilGaussSum p *
-        (weilAddChar p ((g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2)) *
-          (quadCharComplex p (g₂.val 1 0) / weilGaussSum p *
-            (weilAddChar p ((g₂.val 1 0)⁻¹ *
-              (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2)) * f y))) := fun z => by
-    rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
-  simp_rw [hL]; rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  rw [Finset.mul_sum, Finset.mul_sum]; refine Finset.sum_congr rfl fun z _ => ?_
-  have hexp : (g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2) +
-      (g₂.val 1 0)⁻¹ * (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2) =
-      ((g₁.val 1 0)⁻¹ * g₁.val 0 0 * x ^ 2 + (g₂.val 1 0)⁻¹ * g₂.val 1 1 * y ^ 2) +
-        ((g₁.val 1 0 * g₂.val 1 0)⁻¹ * (g₁ * g₂).val 1 0 * z ^ 2 +
-          -2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y) * z) := by
-    rw [hc_eq]; field_simp [hc₁, hc₂]; ring
-  rw [map_mul (quadCharComplex p)]
-  calc _ = quadCharComplex p (g₁.val 1 0) * quadCharComplex p (g₂.val 1 0) /
-        weilGaussSum p ^ 2 * f y *
-        (weilAddChar p ((g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2)) *
-          weilAddChar p ((g₂.val 1 0)⁻¹ * (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2))) :=
-          by ring
-    _ = _ := by rw [← AddChar.map_add_eq_mul, hexp, AddChar.map_add_eq_mul]; ring
+  have hexp (y z : ZMod p) :
+      weilAddChar p ((g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2)) *
+        weilAddChar p ((g₂.val 1 0)⁻¹ * (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2)) =
+      weilAddChar p ((g₁.val 1 0)⁻¹ * g₁.val 0 0 * x ^ 2 + (g₂.val 1 0)⁻¹ * g₂.val 1 1 * y ^ 2) *
+        weilAddChar p (((g₁.val 1 0 * g₂.val 1 0)⁻¹ * (g₁ * g₂).val 1 0) * z ^ 2 +
+          (-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) * z) := by
+    rw [← AddChar.map_add_eq_mul, ← AddChar.map_add_eq_mul]
+    congr 1
+    rw [hc_eq]
+    field_simp [hc₁, hc₂]
+    ring
+  calc weilOp p g₁ (weilOp p g₂ f) x
+      = ∑ y : ZMod p, ∑ z : ZMod p,
+          quadCharComplex p (g₁.val 1 0 * g₂.val 1 0) / weilGaussSum p ^ 2 * f y *
+            (weilAddChar p ((g₁.val 1 0)⁻¹ *
+                (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2)) *
+              weilAddChar p ((g₂.val 1 0)⁻¹ *
+                (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2))) := by
+          sum_ring [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc₁, hc₂, ↓reduceIte,
+            map_mul (quadCharComplex p), div_eq_mul_inv]
+    _ = _ := by
+          simp_rw [hexp]
+          sum_ring
 
 private lemma weilOp_mul_ne_ne_zero {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) {g₁ g₂ : SL2ZMod p}
     (hc₁ : g₁.val 1 0 ≠ 0) (hc₂ : g₂.val 1 0 ≠ 0) (hc0 : (g₁ * g₂).val 1 0 = 0)

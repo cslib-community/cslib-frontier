@@ -12,9 +12,9 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -26,7 +26,7 @@ the 68-word runtime parameter vector `WhpCoreParams` (paired with the two `HashP
 the 100-word `WhpParams` input record), and the
 concrete memory representation invariants (`SmallMemRep`, `CsrMemRep`, `BTreeSliceMemRep`,
 `BufTrieMemRep`, `FastMemRep`, `SeedWhpMemRep`, and `WhpMemRep`) linking Word-RAM memory `x.mem` to
-the pure state machine `WhpDictState` of `SuccinctWhpModel`.
+the pure state machine `WhpDictState` of `SuccinctWhpModel.State`.
 
 ## Main definitions
 
@@ -120,11 +120,11 @@ theorem smallOffsets_eq (U V w n_max : ℕ) :
     offSmallVals U w n_max + packedWords n_max (valBits V) w = smallSpaceWhp U V w n_max := by
   wram_omega
 
-/-- Word count of `θ.1 : BktSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
+/-- Word count of `θ.bkt : BktSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
 @[expose] def bktHashWords (c w n_max : ℕ) : ℕ :=
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max)
 
-/-- Word count of `θ.2 : FpSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
+/-- Word count of `θ.fp : FpSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
 @[expose] def fpHashWords (c w n_max : ℕ) : ℕ :=
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max)
 
@@ -352,12 +352,9 @@ theorem two_mul_rIndepWhp_lt_qEpochWhp {c n_max : ℕ} (hth : whpThreshold c ≤
   have hce : cEff c + 4 ≤ slabScale n_max :=
     (cEff_add_four_le_bMinWhp c).trans hbmin
   have hL_ge : 6553600 ≤ slabScale n_max := (le_bMinWhp c).trans hbmin
-  calc 2 * sMaxWhp c n_max
-      = 2 * (cEff c + 4) * slabScale n_max := by unfold sMaxWhp; ring
-    _ ≤ (slabScale n_max * slabScale n_max) * slabScale n_max :=
-        Nat.mul_le_mul_right _ (by nlinarith)
-    _ = (slabScale n_max) ^ 3 := by ring
-    _ < (slabScale n_max) ^ 18 := Nat.pow_lt_pow_right (by omega) (by decide)
+  unfold sMaxWhp qEpochWhp
+  have : 2 * ((cEff c + 4) * slabScale n_max) ≤ slabScale n_max ^ 3 := by nat_log
+  nat_log
 
 theorem globalPtrBits_pos_of_large {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     0 < globalPtrBits n_max := by
@@ -382,8 +379,8 @@ theorem large_bounds_lt_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
   have hg_pos := globalPtrBits_pos_of_large hth
   have hb_ge : 10 ≤ bWhp n_max := by unfold bWhp; omega
   have hM_ge : 1024 ≤ numBucketsWhp n_max := by
-    calc 1024 = 2 ^ 10 := by decide
-      _ ≤ 2 ^ bWhp n_max := Nat.pow_le_pow_right (by decide) hb_ge
+    unfold numBucketsWhp
+    nat_log
   have h1024L12 : 1024 * (slabScale n_max) ^ 12 ≤ n_max :=
     (Nat.mul_le_mul_right _ hM_ge).trans hML12
   have hL12_pos : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (by omega)
@@ -395,17 +392,12 @@ theorem large_bounds_lt_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
       (Nat.sub_le _ _).trans (Nat.div_le_div_left hM_ge (by decide))
     have hcb : capBackWhp n_max ≤ (slabScale n_max) ^ 12 := by
       unfold capBackWhp
-      calc 2 * (slabScale n_max) ^ 11 ≤ slabScale n_max * (slabScale n_max) ^ 11 :=
-            Nat.mul_le_mul_right _ hL2
-        _ = (slabScale n_max) ^ 12 := by ring
+      nat_log
     unfold totalLocalCoordsWhp
     omega
   have hpow3 := two_pow_three_mul_bCharWhp_le hth
   have hbc_ge : 320 ≤ bCharWhp n_max := by have := bCharWhp_ge_mul_ell hth; omega
-  have hpow_bc_lt : 2 ^ bCharWhp n_max < n_max := by
-    calc 2 ^ bCharWhp n_max < 2 ^ (3 * bCharWhp n_max) :=
-          Nat.pow_lt_pow_right (by decide) (by omega)
-      _ ≤ n_max := hpow3
+  have hpow_bc_lt : 2 ^ bCharWhp n_max < n_max := by nat_log
   have hsMax_lt : sMaxWhp c n_max < n_max :=
     (sMaxWhp_le_pow_bChar hth).trans_lt hpow_bc_lt
   have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
@@ -556,14 +548,14 @@ allocated prefix `0 .. sl.alloc - 1`. -/
   (∀ j < fs.dirtyCount,
     readPacked (base + offTrieItems0 c U V w n_max) gBits w mem (3 * qEp + j) = fs.dirtyBuckets j)
 
-/-- Memory representation of the two static double-tabulation seeds `(θ.1, θ.2)` in the large
+/-- Memory representation of the two static double-tabulation seeds `θ.bkt` and `θ.fp` in the large
 regime. -/
 @[expose] def SeedWhpMemRep (base c U w n_max : ℕ) (θ : SeedWhp c U n_max)
     (mem : ℕ → ℕ) : Prop :=
   BitPackedDoubleTabulation.SeedRep (base + offHashBkt) w (w0Whp U)
-    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max) θ.1 mem ∧
+    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max) θ.bkt mem ∧
   BitPackedDoubleTabulation.SeedRep (base + offHashFp c w n_max) w (w0Whp U)
-    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max) θ.2 mem
+    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max) θ.fp mem
 
 /-- Combined memory representation linking `θ` and `st : WhpDictState` to `mem` across all
 capacities `n_max`. -/
@@ -838,6 +830,13 @@ large-regime entries (`10 .. 67`) are `0` so every entry fits in `w` bits for al
         (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max),
       BitPackedDoubleTabulation.mkHashParams w (w0Whp U) (rRedWhp c n_max)
         (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max)))
+
+/-- The core-parameter block of `mkWhpParams c U V w n_max` is `mkWhpCoreParams c U V w n_max`
+in both the small and large regimes. -/
+theorem mkWhpParams_fst (c U V w n_max : ℕ) :
+    (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
+  unfold mkWhpParams
+  split <;> rfl
 
 /-- Bucket-hash runtime parameter block in `WhpParams`. -/
 abbrev wpHash1 (wp : WhpParams) : BitPackedDoubleTabulation.HashParams := wp.2.1

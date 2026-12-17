@@ -15,12 +15,11 @@ import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Explicit `𝔽₂`-Linear Strong Seeded Extractor via Polynomial Weak Designs and Trinomial Fields
@@ -69,25 +68,6 @@ section PolyWeakDesign
 /-- Evaluate the base-`p` degree-`< D` polynomial of `i : ℕ` at `x : ℕ`, reduced modulo `p`. -/
 @[expose] def polyEvalNat (p D i x : ℕ) : ℕ :=
   ((Finset.range D).sum fun r => ((i / p ^ r) % p) * x ^ r) % p
-
-private theorem nat_eq_of_baseP_digits_eq {p : ℕ} (hp : 1 < p) :
-    ∀ {D a b : ℕ}, a < p ^ D → b < p ^ D →
-      (∀ r < D, (a / p ^ r) % p = (b / p ^ r) % p) → a = b
-  | 0, a, b, ha, hb, _ => by simp only [pow_zero] at ha hb; omega
-  | D + 1, a, b, ha, hb, hdig => by
-      have hp0 : 0 < p := by omega
-      have h0 : a % p = b % p := by simpa using hdig 0 (Nat.succ_pos D)
-      have hqa : a / p < p ^ D := by
-        rw [Nat.div_lt_iff_lt_mul hp0]; simpa [pow_succ] using ha
-      have hqb : b / p < p ^ D := by
-        rw [Nat.div_lt_iff_lt_mul hp0]; simpa [pow_succ] using hb
-      have hq : a / p = b / p :=
-        nat_eq_of_baseP_digits_eq hp hqa hqb fun r hr => by
-          have h := hdig (r + 1) (Nat.succ_lt_succ hr)
-          simpa [Nat.div_div_eq_div_mul, pow_succ', mul_comm] using h
-      have ha' := Nat.div_add_mod a p
-      have hb' := Nat.div_add_mod b p
-      rw [← ha', ← hb', hq, h0]
 
 /-- The `i`-th block of the polynomial weak design inside `Fin (p * p)`: the graph
 `{(x, polyEvalNat p D i x) : x < t}` encoded as `x * p + y`. -/
@@ -152,7 +132,7 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
     have heq : P i.val = P j.val := sub_eq_zero.mp h0
     apply hij
     apply Fin.ext
-    refine nat_eq_of_baseP_digits_eq hp.one_lt (lt_of_lt_of_le i.isLt hm) (lt_of_lt_of_le j.isLt hm)
+    refine Nat.eq_of_div_pow_mod_eq (lt_of_lt_of_le i.isLt hm) (lt_of_lt_of_le j.isLt hm)
       fun r hr => ?_
     have hc := congrArg (fun Q => Q.coeff r) heq
     rw [hP_coeff i.val r, hP_coeff j.val r, ite_eq_left hr, ite_eq_left hr] at hc
@@ -422,29 +402,7 @@ theorem isLinearStrongExtractor_trevisanTrinomial {n m s p D : ℕ} [Fact p.Prim
   refine isLinearStrongExtractor_trevisan hm_pos hε (by positivity : (0 : ℝ) ≤ 1 / (2 * δ ^ 2))
     (polyWeakDesign p D (2 * 3 ^ s + 2 * 3 ^ s) m hD ht hm) (trinomialRSHadamardCode n s)
     (rsHadamardCodeOf_add (TrinomialField.equivBits s) n) hlist ?_
-  have hratio_pos : 0 < (m : ℝ) / ε := div_pos hmR hε
-  have hpow : (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ) + 3 * Real.logb 2 ((m : ℝ) / ε) + 2) ≤
-      (2 : ℝ) ^ k :=
-    Real.rpow_le_rpow_of_exponent_le one_le_two hk
-  have hlog_pow : (2 : ℝ) ^ (3 * Real.logb 2 ((m : ℝ) / ε)) = ((m : ℝ) / ε) ^ 3 := by
-    rw [mul_comm (3 : ℝ), Real.rpow_mul zero_le_two,
-      Real.rpow_logb two_pos (by norm_num) hratio_pos, Real.rpow_ofNat]
-  have hexpand : (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ) + 3 * Real.logb 2 ((m : ℝ) / ε) + 2) =
-      4 * ((m : ℝ) / ε) ^ 3 * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) := by
-    rw [Real.rpow_add two_pos, Real.rpow_add two_pos, hlog_pow, Real.rpow_ofNat]
-    ring
-  rw [hexpand] at hpow
-  have hsimp : 1 / (2 * δ ^ 2) * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) * (2 : ℝ) ^ (-k) =
-      (2 * (m : ℝ) ^ 2 / ε ^ 2) * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) / (2 : ℝ) ^ k := by
-    simp only [δ, Real.rpow_neg zero_le_two]
-    field_simp
-  rw [hsimp, div_le_iff₀ (by positivity)]
-  have hmul : (ε / (2 * (m : ℝ))) *
-      (4 * ((m : ℝ) / ε) ^ 3 * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ))) =
-      2 * (m : ℝ) ^ 2 / ε ^ 2 * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) := by
-    field_simp
-    ring
-  nlinarith [mul_le_mul_of_nonneg_left hpow (by positivity : 0 ≤ ε / (2 * (m : ℝ)))]
+  real_log [δ, Real.logb, hk]
 
 end TrevisanTrinomial
 

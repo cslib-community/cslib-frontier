@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Measure.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Supermartingales, Ville's Inequality, and Polynomial-Time Exactification
@@ -375,33 +376,13 @@ private theorem exactify_unclamped_error {d : List Bool → ℝ} {dhat : ℕ × 
   have hcast (f : ℕ → ℕ) : (((List.range w.length).map f).sum : ℝ) =
       ∑ i ∈ Finset.range w.length, (f i : ℝ) := by
     rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range, Nat.cast_sum]
-  have hpos : (posPart : ℝ) / 2 ^ (s + 1) = (dhat (s, w) : ℝ) / 2 ^ s +
-      ∑ i ∈ Finset.range w.length, (dhat (s, w.take i) : ℝ) / 2 ^ s := by
-    simp only [posPart, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_add, hcast, pow_succ,
-      mul_comm ((2 : ℝ) ^ s) 2, mul_div_mul_left _ _ (two_ne_zero' ℝ), add_div, Finset.sum_div]
-  have hneg : (negPart : ℝ) / 2 ^ (s + 1) = ∑ i ∈ Finset.range w.length,
-      ((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s +
-        (dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s) / 2 := by
-    simp only [negPart, hcast, Nat.cast_add, Finset.sum_div, pow_succ]
-    exact Finset.sum_congr rfl fun _ _ => by ring
   have hdiff : ((posPart : ℝ) / 2 ^ (s + 1) - (negPart : ℝ) / 2 ^ (s + 1)) - exactify d w =
       ((dhat (s, w) : ℝ) / 2 ^ s - d w) + ∑ i ∈ Finset.range w.length,
         (((dhat (s, w.take i) : ℝ) / 2 ^ s - d (w.take i)) -
           (((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s - d (w.take i ++ [false])) +
             ((dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s - d (w.take i ++ [true]))) / 2) := by
-    rw [hpos, hneg, exactify]
-    have hsub : (∑ i ∈ Finset.range w.length, (dhat (s, w.take i) : ℝ) / 2 ^ s) -
-        (∑ i ∈ Finset.range w.length, ((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s +
-          (dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s) / 2) -
-        (∑ i ∈ Finset.range w.length,
-          (d (w.take i) - (d (w.take i ++ [false]) + d (w.take i ++ [true])) / 2)) =
-        ∑ i ∈ Finset.range w.length,
-          (((dhat (s, w.take i) : ℝ) / 2 ^ s - d (w.take i)) -
-            (((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s - d (w.take i ++ [false])) +
-              ((dhat (s, w.take i ++ [true]) : ℝ) / 2 ^ s - d (w.take i ++ [true]))) / 2) := by
-      rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    linarith
+    sum_ring [posPart, negPart, exactify, hcast, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_add,
+      pow_succ, div_eq_mul_inv, mul_inv]
   have hterm : ∀ i ∈ Finset.range w.length,
       |((dhat (s, w.take i) : ℝ) / 2 ^ s - d (w.take i)) -
         (((dhat (s, w.take i ++ [false]) : ℝ) / 2 ^ s - d (w.take i ++ [false])) +

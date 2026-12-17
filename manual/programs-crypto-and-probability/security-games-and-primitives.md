@@ -12,7 +12,7 @@ For reductions whose budgets must preserve many unlike units, import [Game/Attac
 
 For native uniform quantum oracle-circuit families, [Game/Quantum.lean](../../CslibFrontier/Crypto/Game/Quantum.lean) specializes the same concrete-to-asymptotic API. `WithinOracleCircuits L n budget family` bounds qubits, elementary gates, coherent queries and the exact `encOracleCircuitDescription` length separately for every classical input length at most `L n`. `Indistinguishable.of_uniformOracleCircuits` derives asymptotic security from a concrete game bound and negligibility along every componentwise polynomial resource schedule; `of_succ_uniformOracleCircuits` handles one-sided success. Native generation supplies the schedules, provided `L` is polynomially bounded. The [checked resource client](../../CslibFrontierTests/QuantumOracleGames.lean) distinguishes equal legacy resources with unequal encodings and gives a conditional transfer with error `(queries² + gates * qubits + descriptionBits) / 2ⁿ`. These are finite-artifact and online-execution budgets: static generator code and offline generator time/workspace are not silently added to adversary runtime. A protocol must still prove the concrete premise and that its game uses only the declared input lengths. These bridges add no quantum-advice quantifier or random-oracle distribution and assert no scheme security theorem.
 
-To quantify native quantum tests directly over word ensembles, import [Computational/Quantum.lean](../../CslibFrontier/Crypto/Computational/Quantum.lean). `NativeQuantum.test family n x` supplies `(1ⁿ, x)` as the classical input, starts every quantum-input qubit at zero, runs against the all-zero XOR oracle, and uses the first terminally measured output bit as the decision; an empty output rejects. `NativeQuantum.distinguishingGame X family n` first draws `x ← X n`, and `NativeQuantum.ComputationallyIndistinguishable X Y` requires negligible advantage for every native `UniformOracleCircuitFamily`. `SupportsLength` and `IndistinguishableWithin` expose the common challenge-length and separate qubit, gate, query and exact-description bounds needed by `ComputationallyIndistinguishable.of_within`. The [checked ensemble client](../../CslibFrontierTests/Crypto/NativeQuantumIndistinguishability.lean) builds one growing family that reads the first challenge bit, proves an exact advantage of one on two point ensembles, and exercises the concrete bridge. This is a zero-advice, no-useful-oracle submodel: it does not supply QROM sampling, quantum advice, gate approximation or an equivalence with every QPPT convention.
+To quantify native quantum tests directly over word ensembles, import [Computational/Quantum.lean](../../CslibFrontier/Crypto/Computational/Quantum.lean). `NativeQuantum.test family n x` supplies `(1ⁿ, x)` as the classical input, starts every quantum-input qubit at zero, runs against the all-zero XOR oracle, and uses the first terminally measured output bit as the decision; an empty output rejects. `NativeQuantum.distinguishingGame X family n` first draws `x ← X n`, and `NativeQuantum.ComputationallyIndistinguishable X Y` requires negligible advantage for every native `UniformOracleCircuitFamily`. `SupportsLength` and `IndistinguishableWithin` bundle the common challenge-length contract for both ensembles with the separate qubit, gate, query and exact-description bounds (`Game.WithinOracleCircuits`) consumed by `ComputationallyIndistinguishable.of_within`. The [checked ensemble client](../../CslibFrontierTests/Crypto/NativeQuantumIndistinguishability.lean) builds one growing family that reads the first challenge bit, proves an exact advantage of one on two point ensembles, checks that exceeding the declared length cap refutes `IndistinguishableWithin`, and exercises the concrete bridge. This is a zero-advice, no-useful-oracle submodel: it does not supply QROM sampling, quantum advice, gate approximation or an equivalence with every QPPT convention.
 
 For a challenge that first draws a fair bit and then samples the corresponding word ensemble, import [Computational/Quantum/Mixture.lean](../../CslibFrontier/Crypto/Computational/Quantum/Mixture.lean). Write the mixture with the existing `(PMF.uniformOfFintype Bool).bind`; `SupportsLength.bind` propagates a common length cap. `IndistinguishableWithin.bind_uniformBool` averages the two branch bounds as `(ε false n budget + ε true n budget) / 2`, with the same native circuit and the same qubit, gate, query and exact-description budget. `ComputationallyIndistinguishable.bind_uniformBool` gives the asymptotic closure. The [ordinary client](../../CslibFrontierTests/Crypto/NativeQuantumMixture.lean) checks an attained half-advantage, cancellation, zero/one-bit length caps and both fixed-parity HQC assumption interfaces. The mixture is part of challenge sampling; these results do not compile an HQC reduction, charge sampling as a circuit operation, or prove IND-CPA security. Deterministic uniform generators can use the separate `GeneratorCertificate` API; native reduction generators, random coins, executed-generation costs and sampling error remain explicit obligations of [#5281](https://github.com/cslib-community/cslib-frontier/issues/5281).
 
@@ -1208,7 +1208,7 @@ which that module imports publicly). These are correctness identities under expl
 divisor, inverse and range hypotheses; there is no executable Pohlig–Hellman solver, subgroup
 discrete-log solver or running-time bound. Import
 [`Factoring/PollardRho.lean`](../../CslibFrontier/Crypto/Computational/Factoring/PollardRho.lean) for
-`rhoFactorLoop N F B x y`, a `B`-step Floyd loop over a caller-supplied walk on `(ZMod N)ˣ`. Every
+`rhoFactorLoop N F B x y`, a `B`-step Floyd loop over a caller-supplied walk on `ZMod N`. Every
 `some d` output is a nontrivial factor (`isNontrivialFactor_of_rhoFactorLoop_eq_some`), `none` is
 characterized exactly (`rhoFactorLoop_start_eq_none_iff`), and `floyd_cycle_modEq` turns a
 modulo-`p` collision into a tortoise-and-hare meeting modulo `p`. That meeting need not give a
@@ -2050,15 +2050,16 @@ one-bit truncation, proves a length-three repetition decoder corrects one error,
 contract for a constant decoder, checks key/coin support and runs the packaged PKE.
 
 Import [`Computational/HQC/INDCPA.lean`](../../CslibFrontier/Crypto/Computational/HQC/INDCPA.lean)
-for the exact finite game argument in HQC v5.1, Theorem 6.3 and Equation (10), printed pp. 61–64.
-`indCpaGame` uses the shared `TwoStage` interface: after seeing the expanded public key, the first
-stage chooses both messages and a saved state, so the challenge messages may depend on that key.
-This is strictly more faithful to the source game than the fixed-message
+for an uncertified finite ideal-core algebraic step after HQC v5.1, Theorem 6.3 and Equation (10),
+printed pp. 61–64 (not the cited security theorem itself; tracked in #4987, #5281, #5290, and
+#5293). `indCpaGame` uses the shared `TwoStage` interface: after seeing the expanded public key,
+the first stage chooses both messages and a saved state, so the challenge messages may depend on
+that key. This is strictly more faithful to the source game than the fixed-message
 `ExplicitCoinPKE.indCpaAdvantage` experiment. `eval_indCpaGame_eq_twoRealGame` identifies Game1
 with the real 2-DQCSD-P reduction game; `twoUniformGame_eq_threeRealGame` identifies Game2 with
 the real 3-DQCSD-PT reduction game; and `threeUniformGame_eq_uniform` proves that the comparison
 game is a fair hidden-bit game because its uniform retained component masks the selected encoded
-message. The resulting `indCpaAdvantage_le` bound is
+message. The resulting uncertified ideal-core `indCpaAdvantage_idealCore_le` bound is
 `AdvIND-CPA ≤ Adv2-DQCSD-P + Adv3-DQCSD-PT`.
 
 The public parity `b₁` is sampled from the public word, so both reduction laws explicitly mix
@@ -2429,7 +2430,7 @@ are each needed; run `scripts/build.sh CslibFrontierTests.Crypto.DeterministicPK
 
 For functional encryption at one fixed scheme (Boneh–Shoup v0.6, Section 15.7, Definitions 15.13 and 15.15, Attack Game 15.9, Example 15.1 and Remark 15.13, pp. 658–661 [bs23][bs23]), import [`Encryption/Functional.lean`](../../CslibFrontier/Crypto/Computational/Encryption/Functional.lean). `FE MPK MSK Fn SK M C Y` packages `setup`, `keyGen`, `encrypt` and deterministic `decrypt`, and `FE.Functionality Fn M Y` bundles `eval : Fn → M → Option Y` with the null identifier `null : Fn` (`ε`); `FE.Correct` and `FE.Robust` state correctness and ciphertext robustness. Both `eval` and `decrypt` return `Option Y`, using `none` for `⊥` in `eval` and for both `⊥` and rejection in `decrypt`, so the book's robustness implies `FE.Robust` while the converse can fail for a scheme that outputs `⊥` where the functionality has a value. In `E.ssExperiment F A b`, the challenger generates `(mpk, msk)` and `skNull ← E.keyGen msk F.null`, runs the two stages of `A : FE.Adversary MPK Fn SK M C σ` against the logged key-generation oracle `E.keyGen msk` (`ProbOracleComp.runLog`, with `ProbOracleComp.runLog_sample` in [`Oracle/RunState.lean`](../../CslibFrontier/Languages/Probabilistic/Oracle/RunState.lean)) around a single challenge encryption, and enforces the query restriction at the end by returning `guess && F.admissible ((log₁ ++ log₂).map Prod.fst) pair`, so any run in which `F.null` or a pre- or post-challenge key query distinguishes the challenge messages outputs `false` in both experiments. When `F.eval F.null` is injective, `FE.eval_ssExperiment_eq_of_injective_null` and `FE.advantage_ssExperiment_eq_zero_of_injective_null` (specialized to `FE.Functionality.pke` in `FE.advantage_ssExperiment_pke_eq_zero`) show that every scheme—including the cleartext scheme `FE.cleartext F` (`FE.cleartext_correct`, `FE.cleartext_robust`)—has semantic-security advantage `0` against every adversary (Remark 15.13). For a public-key scheme `E : PKE PK SK M C`, `E.toFE leak` implements Example 15.1 over `FE.Functionality.pke len`, with correctness characterized by `PKE.toFE_correct_iff`, and `PKE.eval_ssExperiment_toFE_ofTwoStage` shows that against `FE.Adversary.ofTwoStage A` (which makes no key queries; this compares the two experiments and is not a reduction or efficiency claim) the game coincides with `E.cpaExperiment` with admissibility rule `len m₀ = len m₁`. Asymptotic security over scheme families and efficient typed oracle adversaries (Definition 15.14), identity-based encryption as functional encryption (Example 15.2), and Exercises 15.21–15.22 are not formalized here. The [checked examples](../../CslibFrontierTests/Crypto/FunctionalEncryption.lean) exercise `FE.cleartext`, `FE.Robust`, pre- and post-challenge key queries, Remark 15.13 and `PKE.toFE`; run `scripts/build.sh CslibFrontierTests.Crypto.FunctionalEncryption`.
 
-For identity-based encryption (Boneh–Shoup v0.6, Sections 15.6.1–15.6.2, Definition 15.8, Attack Games 15.5–15.7 and Definitions 15.9–15.11, pp. 644–647 [bs23][bs23]), import [`Encryption/IdentityBased.lean`](../../CslibFrontier/Crypto/Computational/Encryption/IdentityBased.lean). `IBE MPK MSK ID SK M C` is one scheme with `setup`, `keyGen`, `encrypt` and deterministic `decrypt`, and `IBE.Correct` is the correctness of Definition 15.8. The security notions are asymptotic, for a family `WordIBE Msg` whose identities, keys and ciphertexts are bit words, against `WordOracleComp Unit` adversaries that query the logging key oracle `ibeKeyOracle`, with the efficiency predicate `IsOraclePPT`; typed key oracles wait for a typed oracle-PPT predicate (#4894). Each notion takes a challenge-admissibility predicate `valid`, which carries the book's identity space and equal-length rule (an inadmissible challenge gives `false` in both worlds), and the message encoding `encMsg` that the efficiency predicate uses. There is one experiment, `privateIBEGameOn` (Attack Game 15.6), in which the adversary makes exactly one encryption query and identities are compared as words. `IBEPrivateOn` runs it directly, `IBESemanticOn` runs it on `A.toPrivate`, which names one identity twice (`privateIBEGameOn_toPrivate`: literally Attack Game 15.5), and `IBESelectiveOn` on `A.toAdaptive.toPrivate`, whose target identity is drawn from the security parameter alone (`eval_privateIBEGameOn_toAdaptive`: the law of Attack Game 15.7). The experiment returns `false` in both worlds when a challenge identity was ever asked of the key oracle, as `FE.ssExperiment` does, so security here implies the book's notion. `IBEPrivateOn.ibeSemanticOn` and `IBESemanticOn.ibeSelectiveOn` are the book's "special case" and "weaker notion", through the certificates `IBEAdversaryOf.IsPPT.toPrivate` and `SelectiveIBEAdversaryOf.IsPPT.toAdaptive`. Not formalized: several encryption queries (Remark 15.12), Theorem 15.5, chosen-ciphertext security (p. 648), Example 15.2 and the constructions of Section 15.6.3, so the only schemes are the toy ones of the checked examples. The [checked examples](../../CslibFrontierTests/Crypto/IdentityBased.lean), a `module` client, give for each notion a correct scheme that satisfies it and one that fails it (privacy is separated from semantic security only on a one-message space), exercise the key-log check in both stages, and check on a scheme with distinct master keys that the adversary receives the master public key, that the oracle answers with keys derived from the master secret key, and that the challenge is encrypted under the master public key.
+For identity-based encryption (Boneh–Shoup v0.6, Sections 15.6.1–15.6.2, Definition 15.8, Attack Games 15.5–15.7 and Definitions 15.9–15.11, pp. 644–647 [bs23][bs23]), import [`Encryption/IdentityBased.lean`](../../CslibFrontier/Crypto/Computational/Encryption/IdentityBased.lean). `IBE MPK MSK ID SK M C` is one scheme with `setup`, `keyGen`, `encrypt` and deterministic `decrypt`, and `IBE.Correct` is the correctness of Definition 15.8. The security notions are asymptotic, for a family `WordIBE Msg` whose identities, keys and ciphertexts are bit words, against `FunctionOracleComp Unit` adversaries that query the logging key oracle `ibeKeyOracle`, with the efficiency predicate `IsOraclePPT`; typed key oracles wait for a typed oracle-PPT predicate (#4894). Each notion takes a challenge-admissibility predicate `valid`, which carries the book's identity space and equal-length rule (an inadmissible challenge gives `false` in both worlds), and the message encoding `encMsg` that the efficiency predicate uses. There is one experiment, `privateIBEGameOn` (Attack Game 15.6), in which the adversary makes exactly one encryption query and identities are compared as words. `IBEPrivateOn` runs it directly, `IBESemanticOn` runs it on `A.toPrivate`, which names one identity twice (`privateIBEGameOn_toPrivate`: literally Attack Game 15.5), and `IBESelectiveOn` on `A.toAdaptive.toPrivate`, whose target identity is drawn from the security parameter alone (`eval_privateIBEGameOn_toAdaptive`: the law of Attack Game 15.7). The experiment returns `false` in both worlds when a challenge identity was ever asked of the key oracle, as `FE.ssExperiment` does, so security here implies the book's notion. `IBEPrivateOn.ibeSemanticOn` and `IBESemanticOn.ibeSelectiveOn` are the book's "special case" and "weaker notion", through the certificates `IBEAdversaryOf.IsPPT.toPrivate` and `SelectiveIBEAdversaryOf.IsPPT.toAdaptive`. Not formalized: several encryption queries (Remark 15.12), Theorem 15.5, chosen-ciphertext security (p. 648), Example 15.2 and the constructions of Section 15.6.3, so the only schemes are the toy ones of the checked examples. The [checked examples](../../CslibFrontierTests/Crypto/IdentityBased.lean), a `module` client, give for each notion a correct scheme that satisfies it and one that fails it (privacy is separated from semantic security only on a one-message space), exercise the key-log check in both stages, and check on a scheme with distinct master keys that the adversary receives the master public key, that the oracle answers with keys derived from the master secret key, and that the challenge is encrypted under the master public key.
 
 To replace the honest public-key distribution by another law, such as lossy or uniform keys, import
 [`Encryption/PublicKeyReplacement.lean`](../../CslibFrontier/Crypto/Computational/Encryption/PublicKeyReplacement.lean).
@@ -2805,7 +2806,7 @@ lengths, and `WordPKE.IsEfficient` asks for strict PPT key generation and polyno
 encryption and decryption. `WordPKE.CiphertextFits` says that encryption under generated keys
 stays within the ciphertext bound, and `WordPKE.INDCPA` is IND-CPA security of `WordPKE.encrypt`
 with challenge messages of length `msgLen n`. `WordPKE.scheme P keyLen n` is the `Scheme` bundle
-at `n`, and the native algorithms query word oracles `G` and `H` (`RO`): `WordPKE.keyGenNotBot`,
+at `n`, and the native algorithms query function oracles `G` and `H` (`RO`): `WordPKE.keyGenNotBot`,
 `WordPKE.encaps`, and `WordPKE.decapsNotBot` and `WordPKE.decapsBot`, which reject words longer
 than the ciphertext bound and otherwise run `Scheme.decapsNotBotM` and `Scheme.decapsBotM`. Their
 native certificates (`WordPKE.IsEfficient.isPPTOn_keyGenNotBot`,
@@ -2814,7 +2815,7 @@ native certificates (`WordPKE.IsEfficient.isPPTOn_keyGenNotBot`,
 [`FujisakiOkamoto/WordReduction.lean`](../../CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/WordReduction.lean)
 gives the IND-CPA reduction for this family as an `Encryption.AdversaryOf`
 (`WordPKE.romFilterCpaReductionWord`, and `WordPKE.romCpaReductionWord` for `FO-notbot`). It wraps a
-word adversary `A : ℕ → List Bool → WordOracleComp CCAOp Bool` with oracles `G`, `H` and
+word adversary `A : ℕ → List Bool → FunctionOracleComp CCAOp Bool` with oracles `G`, `H` and
 decapsulation. Its native keyless simulator `WordPKE.simFilterWordHandler` answers requests in the
 domain with the typed `Scheme.simFilterHandler` of the bundle, and answers any other request with
 the empty word without changing its state. `WordPKE.IsEfficient.isPPT_romCpaReductionWord` proves
@@ -2822,8 +2823,8 @@ the reduction uniform strict PPT from `IsOraclePPT encBool A`, covering the lazy
 simulation. The security notion is in
 [`FujisakiOkamoto/WordGame.lean`](../../CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/WordGame.lean):
 `WordPKE.romIndCcaGameWord` is the IND-CCA game of HHK17 Def. 2.4 / Fig. 4 with lazily sampled
-random oracles `G` and `H` (`WordPKE.roWordOracle`), the native encapsulation for the challenge,
-and the native decapsulation for the decapsulation oracle (`WordPKE.ccaWordOracle`).
+random oracles `G` and `H` (`WordPKE.roFunctionOracle`), the native encapsulation for the challenge,
+and the native decapsulation for the decapsulation oracle (`WordPKE.ccaFunctionOracle`).
 `WordPKE.ROMINDCCA` asks for negligible advantage against every `IsOraclePPT` adversary.
 [`FujisakiOkamoto/WordBridge.lean`](../../CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/WordBridge.lean)
 relates these word objects to the typed ones at each parameter. `WordPKE.finiteScheme P keyLen n` is
@@ -3642,6 +3643,43 @@ p. 294). The collision for `H₁ ‖ H₂` at the end of §8.4.1 is not stated. 
 [`CslibFrontierTests/Crypto/MerkleDamgardMulticollision.lean`](../../CslibFrontierTests/Crypto/MerkleDamgardMulticollision.lean)
 show that 45 calls give an 8-collision with probability at least `3/4` for every compression
 function with one-bit chaining values and eight-bit blocks.
+
+For warrant-based Schnorr proxy signatures in the random-oracle model (following warrant-based
+delegation of Mambo–Usuda–Okamoto 1996, the Kim–Park–Won 1997 construction, and the malicious-proxy
+security framing of Boldyreva–Palacio–Warinschi ACM CCS 2003 / J. Cryptology 2012, instantiated
+for a single honest proxy `(pkO, pkP)` over Schnorr signatures and general/multiple-forking ROM
+analyses of Schnorr 1991, Pointcheval–Stern 2000, and Bellare–Neven 2006), import
+[`ProxySignature/Scheme.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Scheme.lean),
+[`ProxySignature/ForkPass.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/ForkPass.lean),
+and [`ProxySignature/Security.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Security.lean),
+building over a `DecodablePrimeOrderGroupFamily` on top of the algebraic protocol in
+[`ProxySignature.lean`](../../CslibFrontier/Crypto/Protocols/ProxySignature.lean). `Scheme.lean`
+provides encoded word structures `WordDelegation`, `WordProxySig`, and `ProxyWarrantKeys`
+(`encodeDelegation`, `decodeWordDelegation`, `decodeWordProxySig`,
+`decodeProxyWarrantKeys`), domain-separated hash points `proxyHwPoint` and `proxyHmPoint`,
+polynomial-time verifiers (`proxyVerifyDelegationWord`, `proxyVerifyWord`), original-signer
+two-fork extractor `proxyExtractOriginalSk`, native ROM algorithms (`proxyDelegateROM`,
+`proxySignROM`, `proxyVerifyROM`, with completeness `eval_proxyVerifyROM_honest_eq_one`), and
+malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA` via `wordProxyWarrantEufCmaGame` and
+`proxyWarrantNativeROMScheme`, where the proxy signer receives `(pkO, pkP, skP)` and queries the
+delegation and shared random oracles for a fresh warrant forgery). It also defines the dishonest
+original-signer protection game `wordProxyProtectionGame` and proves that KPW97 fails proxy
+protection (`not_proxyProtected_kpw97` via `originalSignerCancellationForger` and
+`succProbability_originalSignerCancellation_eq_one`, winning with probability `1`). `ForkPass.lean`
+certifies the strict-PPT single-pass forking harness `proxyForkPass` (`isPPTOn_proxyForkPass`,
+`eval_proxyForkPass`) and bridges the native game to `typedProxyWarrantEufCmaGame`
+(`typedProxyProgram`). `Security.lean` constructs the uniform strict-PPT two-order forking
+discrete-logarithm extractor `proxyForkingAdversary` (`isPPTOn_proxyForkingAdversary`) — branching
+between a 2-pass `Hw`-fork extractor for `skO` and a 4-pass nested `Hm`-then-`Hw` fork — and
+proves `succProbability_wordProxyWarrantEufCmaGame_le` and
+`PrimeOrderGroupFamily.DiscreteLog.warrantEufCma_proxyNativeROMScheme` (`F.ProxyWarrantEUFCMA` from
+`F.DiscreteLog fun n => PMF.pure (description n)`, `PolynomiallyBounded` description lengths,
+polynomial-time `width`, `2 ^ width n ≤ F.order (description n)`, and negligible
+`1 / 2 ^ width n`; general random setups, strong unforgeability, and dishonest-original protection
+under modified key derivation are out of scope). Concrete `d23` checks, a strict oracle-PPT
+forger client, unconditional Bertrand-prime parameter instantiation over `decodablePrimeFields`,
+and the probability-`1` KPW97 cancellation attack are exercised in
+[`CslibFrontierTests/Crypto/ProxySignatureSecurity.lean`](../../CslibFrontierTests/Crypto/ProxySignatureSecurity.lean).
 
 ## Commitments and ideal distributions
 

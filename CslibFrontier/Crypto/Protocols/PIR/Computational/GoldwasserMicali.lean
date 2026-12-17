@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 public import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 public import CslibFrontier.Foundations.Data.BitString.Binary
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
@@ -21,7 +22,7 @@ import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Nat.Size
 
@@ -54,8 +55,10 @@ as a step toward [KushilevitzOstrovsky1997] Sections 3.1–3.2 (tracked under #1
 ## Main results
 
 * `Cslib.Crypto.Protocols.PIR.Computational.gmHomDotNat_eq_ciphertext`,
-  `Cslib.Crypto.Protocols.PIR.Computational.decryptNat_gmHomDotNat_oneHot`: homomorphic XOR
-  dot-product invariant and exact selection under one-hot encrypted indicator vectors.
+  `Cslib.Crypto.Protocols.PIR.Computational.decryptNat_gmHomDotNat_oneHot`,
+  `Cslib.Crypto.Protocols.PIR.Computational.computableInPolyTime_gmHomDotNat`: homomorphic XOR
+  dot-product invariant, exact selection under one-hot encrypted indicator vectors, and
+  polynomial-time computability.
 * `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_gmMatrixCPIR_keyGen`,
   `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_gmMatrixCPIR_blum`,
   `Cslib.Crypto.Protocols.PIR.Computational.isStatCorrect_gmMatrixCPIR_textbook`: perfect
@@ -163,6 +166,62 @@ theorem gmHomDotNat_lt {N : ℕ} (hN : 0 < N) (bits : List Bool) (cts : List ℕ
       cases b
       · exact ih cs
       · exact Nat.mod_lt _ hN
+
+private def gmHomDotFold (N : ℕ) (l : List (Bool × ℕ)) : ℕ :=
+  l.foldl (fun acc bc => if bc.1 then bc.2 * acc % N else acc) (1 % N)
+
+private theorem gmHomDotNat_eq_gmHomDotFold (N : ℕ) (bits : List Bool) (cts : List ℕ) :
+    gmHomDotNat N bits cts = gmHomDotFold N (bits.zip cts).reverse := by
+  rw [gmHomDotFold, List.foldl_reverse]
+  induction bits generalizing cts with
+  | nil => rfl
+  | cons b bs ih =>
+    cases cts with
+    | nil => rfl
+    | cons c cs =>
+      simp only [gmHomDotNat, List.zip_cons_cons, List.foldr_cons, ih cs,
+        GoldwasserMicali.mulCiphertextsNat]
+
+/-- `gmHomDotNat` is polynomial-time on binary modulus `N`, Boolean list `bits`, and binary
+ciphertext list `cts`. -/
+@[fun_prop]
+theorem computableInPolyTime_gmHomDotNat {γ : Type} {encIn : γ ↪ List Bool}
+    {N : γ → ℕ} {bits : γ → List Bool} {cts : γ → List ℕ}
+    (hN : ComputableInPolyTime N encIn encNat)
+    (hbits : ComputableInPolyTime bits encIn (encList encBool))
+    (hcts : ComputableInPolyTime cts encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => gmHomDotNat (N x) (bits x) (cts x)) encIn encNat := by
+  let E := encProd encNat (encList (encProd encBool encNat))
+  have hstep : ComputableInPolyTime
+      (fun (((m, acc), (b, c)) : (ℕ × ℕ) × (Bool × ℕ)) => if b then c * acc % m else acc)
+      (encProd (encProd encNat encNat) (encProd encBool encNat)) encNat := by
+    realize_ppt
+  have hfold : ComputableInPolyTime (fun p : ℕ × List (Bool × ℕ) => gmHomDotFold p.1 p.2) E
+      encNat := by
+    have h := ComputableInPolyTime.foldlWith_of_bounded_growth (encIn := E)
+      (encL := encList (encProd encBool encNat)) (encB := encNat)
+      (par := fun p : ℕ × List (Bool × ℕ) => p.1) (list := fun p => p.2)
+      (init := fun p => 1 % p.1)
+      (step := fun m acc bc => if bc.1 then bc.2 * acc % m else acc)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) hstep (growth := fun p => (E p).length)
+      .self (fun p acc bc hbc => by
+        have hmem := SizedListEncoding.length_elem_le (encA := encProd encBool encNat)
+          (encL := encList (encProd encBool encNat)) p.2 bc hbc
+        have hpair : (encNat bc.2).length ≤ (encProd encBool encNat bc).length := by enc_len
+        have hlist : (encList (encProd encBool encNat) p.2).length ≤ (E p).length := by enc_len [E]
+        split_ifs
+        · simp only [encNat_apply, Nat.size_eq_bits_len] at hpair ⊢
+          have h1 : (bc.2 * acc % p.1).size ≤ (bc.2 * acc).size :=
+            Nat.size_le_size (Nat.mod_le _ _)
+          have h2 := Nat.size_mul_le bc.2 acc
+          omega
+        · omega)
+    simpa only [gmHomDotFold] using h
+  have hzip : ComputableInPolyTime (fun x => ((bits x).zip (cts x)).reverse) encIn
+      (encList (encProd encBool encNat)) :=
+    (ComputableInPolyTime.listReverse _).comp
+      ((ComputableInPolyTime.zip encBool encNat).comp (hbits.prod hcts))
+  simpa only [Function.comp_def, ← gmHomDotNat_eq_gmHomDotFold] using hfold.comp (hN.prod hzip)
 
 private theorem ciphertext_false_one {N : ℕ} (hN : N ≠ 0) (z : ℕ) :
     GoldwasserMicali.ciphertext N z false 1 = 1 % N := by
@@ -279,30 +338,6 @@ theorem decryptNat_gmHomDotNat_oneHot (k : GoldwasserMicali.KeyDesc) {c : ℕ}
   rw [heq, k.decryptNat_ciphertext hrF, boolDot_oneHotBits hbits j]
 
 /-! #### Internal Support & Correctness Helpers -/
-
-private theorem indcpaOn_validBoundedWords_blumGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
-    (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) (len : ℕ) :
-    Encryption.INDCPAOn (Encryption.validBoundedWords fun _ => len) encBits
-      (GoldwasserMicali.blumKeyGen gen) GoldwasserMicali.encryptWord :=
-  (GoldwasserMicali.indcpa_blumGoldwasserMicali hblum hsize hQR).indcpaOn_bitwiseEncrypt
-    (Encryption.computableInPolyTime_validBoundedWords (.const len))
-    GoldwasserMicali.isPPTOn_encrypt (.const len) fun _ _ _ _ _ hv => by
-      simpa only [Encryption.validBoundedWords, Bool.and_eq_true, beq_iff_eq,
-        decide_eq_true_eq] using hv
-
-private theorem indcpaOn_validBoundedWords_textbookGoldwasserMicali
-    {gen : ℕ → ProbComp ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) (len : ℕ) :
-    Encryption.INDCPAOn (Encryption.validBoundedWords fun _ => len) encBits
-      (GoldwasserMicali.textbookKeyGen gen) GoldwasserMicali.encryptWord := by
-  intro adversary hadversary
-  have hD := hQR (GoldwasserMicali.qrWordDistinguisher (fun _ => len) adversary)
-    (GoldwasserMicali.isPPTOn_qrWordDistinguisher (.const len) hadversary)
-  negligible using fun n =>
-    GoldwasserMicali.advantage_textbookWordGame_le_qr (fun _ => len) (hsize n) adversary
 
 private theorem support_encryptWord_spec {n N z : ℕ} {es : List Bool} {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval
@@ -589,7 +624,7 @@ theorem isChosenIndexPrivate_gmMatrixCPIR_blum {gen : ℕ → ProbComp ModulusDe
     (encIdx : (Fin r × Fin c) ↪ List Bool) :
     (gmMatrixCPIR (GoldwasserMicali.blumKeyGen gen) r c).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR c)
+    (GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR (.const c))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmMatrixCPIR (GoldwasserMicali.blumKeyGen gen) r c)
 
@@ -603,7 +638,7 @@ theorem isChosenIndexPrivate_gmMatrixCPIR_textbook {gen : ℕ → ProbComp Modul
     (encIdx : (Fin r × Fin c) ↪ List Bool) :
     (gmMatrixCPIR (GoldwasserMicali.textbookKeyGen gen) r c).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR c)
+    (GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR (.const c))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmMatrixCPIR (GoldwasserMicali.textbookKeyGen gen) r c)
 
@@ -993,7 +1028,8 @@ theorem isChosenIndexPrivate_gmRecursiveCPIR_blum {gen : ℕ → ProbComp Modulu
     (encIdx : (Fin d → Fin s) ↪ List Bool) :
     (gmRecursiveCPIR (GoldwasserMicali.blumKeyGen gen) d s).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR (d * s))
+    (GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR
+      (.const (d * s)))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmRecursiveCPIR (GoldwasserMicali.blumKeyGen gen) d s)
 
@@ -1008,7 +1044,8 @@ theorem isChosenIndexPrivate_gmRecursiveCPIR_textbook {gen : ℕ → ProbComp Mo
     (encIdx : (Fin d → Fin s) ↪ List Bool) :
     (gmRecursiveCPIR (GoldwasserMicali.textbookKeyGen gen) d s).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR (d * s))
+    (GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR
+      (.const (d * s)))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmRecursiveCPIR (GoldwasserMicali.textbookKeyGen gen) d s)
 

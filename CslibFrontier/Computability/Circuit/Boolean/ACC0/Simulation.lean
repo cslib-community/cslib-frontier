@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Simulation of `MOD_q` circuits in `AC¹`, `NC¹`, and `P/poly`
@@ -143,8 +144,7 @@ theorem depth_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
     set K := ∑ i : Fin N, modMult q (mult i)
     have hK : K ≤ max q 1 * N := sum_modMult_le q mult
     have h2K : 2 * K ≤ 2 * max q 1 * N := by linarith
-    have hclog : Nat.clog 2 (K + (K + 2) + 1) ≤ Nat.clog 2 (2 * max q 1 * N + 3) :=
-      Nat.clog_mono_right 2 (by omega)
+    have hclog : Nat.clog 2 (K + (K + 2) + 1) ≤ Nat.clog 2 (2 * max q 1 * N + 3) := by nat_log
     have := depth_majorityDeMorganCircuit_le (K + (K + 2))
     have := depth_modCircuitOfMajority_le (φ := Signature.Hom.id _)
       (M := (majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded) q
@@ -243,10 +243,12 @@ end Unbounded
 simulated by polynomial-size circuits over the unbounded fan-in basis of depth
 `O((log n) ^ (i + 1))`. -/
 theorem ACMod_subset_AC_succ (q i : ℕ) : ACMod q i ⊆ AC (i + 1) := by
-  rintro L ⟨c, s, hs, hC⟩
+  intro L hL
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hL
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log
     (s := fun n => 2 * max q 1 * (n + s n) + 3) (by fun_prop)
-  refine ⟨(23 * e + 6) * c, fun n => s n * (2100 * (max q 1 * (n + s n) + 1) ^ 3),
+  refine PolylogDepth.mem_iff.2
+    ⟨(23 * e + 6) * c, fun n => s n * (2100 * (max q 1 * (n + s n) + 1) ^ 3),
     by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDe, hDs, hDd⟩ := Unbounded.exists_unbounded_simulation_modGate q C
@@ -276,10 +278,12 @@ theorem ACC0_subset_AC_one : ACC0 ⊆ AC 1 :=
 /-- **ACⁱ[q] ⊆ NCⁱ⁺¹**: polynomial-size circuits with `MOD_q` gates of depth `O((log n) ^ i)` are
 simulated by polynomial-size De Morgan circuits of fan-in two and depth `O((log n) ^ (i + 1))`. -/
 theorem ACMod_subset_NC_succ (q i : ℕ) : ACMod q i ⊆ NC (i + 1) := by
-  rintro L ⟨c, s, hs, hC⟩
+  intro L hL
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hL
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log
     (s := fun n => max q 1 * (n + s n) + 1) (by fun_prop)
-  refine ⟨(21 * e + 2) * c, fun n => s n * (70 * (max q 1 * (n + s n) + 1) ^ 2),
+  refine PolylogDepth.mem_iff.2
+    ⟨(21 * e + 2) * c, fun n => s n * (70 * (max q 1 * (n + s n) + 1) ^ 2),
     by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDe, hDs, hDd⟩ := Unbounded.exists_deMorgan_simulation_modGate q C
@@ -352,11 +356,8 @@ theorem SIZEMod_subset_SIZE (q c k : ℕ) :
     fun x => (congrFun hDe x).trans (hCc x)
   refine (complexity_le_of_computes D hDc).trans (hDs.trans ?_)
   have hq : 1 ≤ max q 1 := le_max_right q 1
-  have hn1 : n + 1 ≤ (n + 1) ^ (k + 1) := by
-    calc n + 1 = (n + 1) ^ 1 := (pow_one _).symm
-      _ ≤ (n + 1) ^ (k + 1) := Nat.pow_le_pow_right (by omega) (Nat.succ_pos k)
-  have hk1 : (n + 1) ^ k ≤ (n + 1) ^ (k + 1) :=
-    Nat.pow_le_pow_right (by omega) (Nat.le_succ k)
+  have hn1 : n + 1 ≤ (n + 1) ^ (k + 1) := by nat_log
+  have hk1 : (n + 1) ^ k ≤ (n + 1) ^ (k + 1) := by nat_log
   set P := (c + 1) * (n + 1) ^ (k + 1)
   have hsum : n + C.size + 1 ≤ P := by
     dsimp only at hCs

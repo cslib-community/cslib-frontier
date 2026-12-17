@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySize
 import CslibFrontier.Crypto.Computational.Factoring
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.ChineseRemainder
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.NumberTheory.LegendreSymbol.Basic
@@ -97,12 +96,6 @@ namespace Cslib.Complexity
 
 open Cslib.BitString Turing.MultiTapeTM ComputableInPolyTime
 
-@[local fun_prop]
-private theorem computableInPolyTime_enc {α : Type} (enc : α ↪ List Bool) :
-    ComputableInPolyTime (fun a => enc a) enc encBits :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
-@[local fun_prop]
 private theorem computableInPolyTime_bitsLen {α : Type} {encIn : α ↪ List Bool} {f : α → ℕ}
     (hf : ComputableInPolyTime f encIn encNat) :
     ComputableInPolyTime (fun a => (f a).bits.length) encIn encUnary :=
@@ -164,8 +157,8 @@ theorem computableInPolyTime_factorFromSqCongruence {α : Type} {encIn : α ↪ 
     (hN : ComputableInPolyTime N encIn encNat)
     (hx : ComputableInPolyTime x encIn encNat)
     (hy : ComputableInPolyTime y encIn encNat) :
-    ComputableInPolyTime (fun a => factorFromSqCongruence (N a) (x a) (y a)) encIn encNat := by
-  polytime [factorFromSqCongruence]
+    ComputableInPolyTime (fun a => factorFromSqCongruence (N a) (x a) (y a)) encIn encNat :=
+  binary_gcd' (binary_add' hx hy) hN
 
 /-- Every odd composite integer `N` has a nontrivial modular square congruence
 `x ^ 2 ≡ y ^ 2 [MOD N]` with `x < N`, `y < N`, `x ≠ y`, and `(x + y) % N ≠ 0`. -/
@@ -287,8 +280,13 @@ theorem NontrivialFactorRel_mem_FNP : NontrivialFactorRel ∈ FNP encNat := by
     ?_, fun N w => ?_⟩
   · rcases h with ⟨d, rfl, -, hlt, -⟩
     simpa only [Polynomial.eval_X] using length_encNat_mono hlt.le
-  · have := Decoder.nat.computableInPolyTime
-    polytime
+  · let hN := fst encNat encBits
+    let hw := snd encNat encBits
+    let hd := Decoder.nat.computableInPolyTime.comp hw
+    exact ((((encoding_comp hd).decide_eq' hw).bool_and'
+      (binary_lt' (const 1) hd)).bool_and'
+      (binary_lt' hd hN)).bool_and'
+      ((binary_mod' hN hd).decide_eq' (const 0))
   · constructor
     · rintro ⟨d, rfl, h1, hlt, hdvd⟩
       dsimp only
@@ -314,8 +312,18 @@ theorem SqCongruenceRel_mem_FNP : SqCongruenceRel ∈ FNP encNat := by
     have hy' := length_encNat_mono hy.le
     simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
     enc_len
-  · have := D.computableInPolyTime
-    polytime
+  · let hN := fst encNat encBits
+    let hw := snd encNat encBits
+    let hxy := D.computableInPolyTime.comp hw
+    let hx := (fst encNat encNat).comp hxy
+    let hy := (snd encNat encNat).comp hxy
+    exact ((((((encoding_comp hxy).decide_eq' hw).bool_and'
+      (binary_lt' hx hN)).bool_and'
+      (binary_lt' hy hN)).bool_and'
+      ((binary_mod' (binary_mul' hx hx) hN).decide_eq'
+        (binary_mod' (binary_mul' hy hy) hN))).bool_and'
+      (hx.decide_ne hy)).bool_and'
+      ((binary_mod' (binary_add' hx hy) hN).decide_ne (const 0))
   · constructor
     · rintro ⟨x, y, rfl, hx, hy, hsq, hne, hadd⟩
       dsimp only
@@ -338,11 +346,19 @@ theorem NontrivialFactorRel_searchReducible_SqCongruenceRel :
     else
       let xy := D.decode p.2
       encNat (factorFromSqCongruence p.1 xy.1 xy.2)
-  have hf : ComputableInPolyTime f encNat encNat := by
-    polytime [f]
+  have hf : ComputableInPolyTime f encNat encNat :=
+    ite_decide
+      (((binary_mod' id' (const 2)).decide_eq' (const 0)).decide_and (binary_lt' (const 2) id'))
+      (const 9) id'
   have hg : ComputableInPolyTime g (encProd encNat encBits) encBits := by
-    have := D.computableInPolyTime
-    polytime [g, factorFromSqCongruence]
+    let hN := fst encNat encBits
+    let hw := snd encNat encBits
+    let hxy := D.computableInPolyTime.comp hw
+    exact ite_decide
+      (((binary_mod' hN (const 2)).decide_eq' (const 0)).decide_and (binary_lt' (const 2) hN))
+      (const (encNat 2))
+      (encoding_comp (computableInPolyTime_factorFromSqCongruence hN
+        ((fst encNat encNat).comp hxy) ((snd encNat encNat).comp hxy)))
   refine ⟨f, g, hf, hg, ?_, ?_⟩
   · rintro N ⟨w, d, rfl, hd1, hdN, hdvd⟩
     by_cases heven : N % 2 = 0 ∧ 2 < N
@@ -702,8 +718,17 @@ theorem SqrtNegOneOrFactor_mem_FNP : SqrtNegOneOrFactor ∈ FNP encNat := by
     · rcases h with ⟨x, rfl, ⟨-, hlt, -⟩ | ⟨hlt, -⟩⟩ <;>
         simpa only [Polynomial.eval_X] using length_encNat_mono hlt.le
     · simp [h]
-  · have := Decoder.nat.computableInPolyTime
-    polytime
+  · let hN := fst encNat encBits
+    let hw := snd encNat encBits
+    let hx := Decoder.nat.computableInPolyTime.comp hw
+    exact ite_decide
+      (((binary_mod' hN (const 4)).decide_eq' (const 1)).decide_and (binary_lt' (const 1) hN))
+      (((encoding_comp hx).decide_eq' hw).bool_and'
+        ((((binary_lt' (const 1) hx).bool_and' (binary_lt' hx hN)).bool_and'
+          ((binary_mod' hN hx).decide_eq' (const 0))).bool_or'
+        ((binary_lt' hx hN).bool_and'
+          ((binary_mod' (binary_add' (binary_mul' hx hx) (const 1)) hN).decide_eq' (const 0)))))
+      (hw.decide_eq' (const []))
   · dsimp only
     by_cases hN : N % 4 = 1 ∧ 1 < N
     · rw [SqrtNegOneOrFactor, ite_eq_left hN, ite_eq_left hN]
@@ -724,17 +749,36 @@ theorem SqrtNegOneOrFactor_mem_FNP : SqrtNegOneOrFactor ∈ FNP encNat := by
 /-- **`SqrtNegOneOrFactor ∈ PPA`**: finding either a proper factor of `N` or a square root of `-1`
 modulo `N` (for `N ≡ 1 [MOD 4]`) belongs to `PPA` via the half-space modular-inverse involution. -/
 theorem SqrtNegOneOrFactor_mem_PPA : SqrtNegOneOrFactor ∈ PPA encNat := by
-  have hw_pt : ComputableInPolyTime sqrtNegOneWidth encNat encUnary := by
-    polytime [sqrtNegOneWidth]
+  let hN := fst encNat encBits
+  let hw := snd encNat encBits
+  have hcond : ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.1 % 4 = 1 ∧ 1 < p.1))
+      (encProd encNat encBits) encBool :=
+    ((binary_mod' hN (const 4)).decide_eq' (const 1)).decide_and (binary_lt' (const 1) hN)
+  have hw_pt : ComputableInPolyTime sqrtNegOneWidth encNat encUnary :=
+    unary_add' (computableInPolyTime_bitsLen id') (const 1)
   have hmap_pt : ComputableInPolyTime sqrtNegOneInvMap (encProd encNat encBits) encBits := by
     have hval :
         ComputableInPolyTime (fun p : ℕ × List Bool => sqrtNegOneInvVal p.1 (binaryValue p.2))
           (encProd encNat encBits) encNat := by
-      polytime [sqrtNegOneInvVal, halfRep]
-    have := binaryWord_polyTime (hw_pt.comp (fst encNat encBits)) hval
-    polytime [sqrtNegOneInvMap]
+      let hv := bitsBinaryValue.comp hw
+      let hH := binary_div' (binary_sub' hN (const 1)) (const 2)
+      let hv1 := binary_add' hv (const 1)
+      let hinv := binary_modInv' hv1 hN
+      let hhalf := ite_decide (binary_le' hinv hH) hinv (binary_sub' hN hinv)
+      exact ite_decide (binary_lt' hv hH)
+        (ite_decide ((binary_gcd' hv1 hN).decide_eq' (const 1)) (binary_sub' hhalf (const 1)) hv)
+        (ite_decide ((binary_mod' hv (const 2)).decide_eq' (const 0))
+          hv1 (binary_sub' hv (const 1)))
+    exact ite_decide hcond (binaryWord_polyTime (hw_pt.comp hN) hval) hw
   have hrec_pt : ComputableInPolyTime sqrtNegOneRecover (encProd encNat encBits) encBits := by
-    polytime [sqrtNegOneRecover]
+    let hx := binary_add' (bitsBinaryValue.comp hw) (const 1)
+    let hg := binary_gcd' hx hN
+    exact ite_decide hcond
+      (ite_decide (hg.decide_ne (const 1)) (encoding_comp hg)
+        (ite_decide ((binary_modInv' hx hN).decide_eq' hx)
+          (encoding_comp (binary_gcd' (binary_add' hx (const 1)) hN))
+          (encoding_comp hx)))
+      (const [])
   have hpos : ∀ N, 1 ≤ sqrtNegOneWidth N := fun _ => Nat.succ_pos _
   have hlen : PreservesWidth sqrtNegOneWidth sqrtNegOneInvMap :=
     fun _ _ hu => length_sqrtNegOneInvMap hu
@@ -802,7 +846,7 @@ theorem SqrtNegOneOrFactor_factor_of_blum {p q : ℕ} {w : List Bool}
   have hN4 : p * q % 4 = 1 := by
     rw [Nat.mul_mod, hp3, hq3]
   have hN1 : 1 < p * q := by
-    have := hp.two_le; have := hq.two_le; nlinarith
+    have := Nat.mul_le_mul hp.two_le hq.two_le; omega
   obtain ⟨d, rfl, hd1, hdN, hdvd⟩ :=
     SqrtNegOneOrFactor_factor_of_dvd_prime_mod_four_eq_three hN4 hN1 hp hp3 (dvd_mul_right p q) hw
   obtain ⟨k, hk⟩ := hdvd

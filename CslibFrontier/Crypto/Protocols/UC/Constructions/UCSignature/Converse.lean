@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.SuppCases
 This module proves the unforgeability case (III) of the necessity (converse) direction of Canetti's
 characterization of UC signatures ([Canetti2004], August 15, 2004 revision, §2.3, Definition 1 and
 Theorem 2, pp. 12–13), adapted to this library's typed, pull-based, profile-restricted, uniform
-strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked in #6043, #5293,
+strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked in #11047, #5293,
 and #8377). No implication to or from interactive Turing machine UC security ([Canetti2020]) is
 claimed.
 
@@ -269,8 +269,8 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
     intro x hx
     change x ∈ (Machine.closeEval
       ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom (liftNet (pure a)) fs)).support at hx
-    supp_cases hx [liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure,
-      Machine.closeEval_pure]
+    uc_norm at hx
+    supp_cases hx
     exact hfs
   | liftBind q cont ih =>
     cases q with
@@ -278,28 +278,27 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
       intro x hx
       change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
         (liftNet (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) fs)).support at hx
-      supp_cases hx [liftNet, Machine.closeEval_runFrom_liftRightProgram_sample_bind]
-        with ⟨a, hx'⟩
+      uc_norm at hx
+      supp_cases hx with ⟨a, hx'⟩
       exact ih a fs hfs x hx'
     | inr rq =>
       intro x hx
       change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
         (liftNet (ProbOracleComp.query rq >>= cont)) fs)).support at hx
-      supp_cases hx [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-        Machine.closeEval_runFrom_query_bind] with ⟨⟨r, fs₁⟩, hstep, hx'⟩
+      uc_norm at hx
+      supp_cases hx with ⟨⟨r, fs₁⟩, hstep, hx'⟩
       cases rq with
       | inl p =>
         supp_cases hstep [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty p.1),
-          StateT.run_pure, Machine.closeEval_pure]
+          uc_norm]
         exact ih (.inl none) fs₁ hfs x hx'
       | inr bq =>
         let step := fsigOnBackdoor bq fs
         have hs : Machine.closeEval
             (((corruptRouter ∅ (fsig.toProtocol κ ∅)).handle (.inr (.inr bq))).run fs) =
             PMF.pure (.inr step.1, step.2) := by
-          erw [corruptRouter_handle_inr_inr, StateT.run_map]
-          simp only [IdealFunctionality.toProtocol, fsig, StateT.run, ProbOracleComp.sample_pure]
-          rfl
+          erw [corruptRouter_handle_inr_inr]
+          uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
         exact ih r fs₁
           ((Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hs ▸ hstep))).2 ▸ hback bq fs hfs) x hx'
 
@@ -319,16 +318,15 @@ private theorem idealEnvStep_inl
     idealEnvStep sim κ (.inl (i, inp)) st =
       PMF.pure ((fsigOnInput i inp st.2).1, (st.1, (fsigOnInput i inp st.2).2)) := by
   rw [idealEnvStep, execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i)]
-  simp only [IdealFunctionality.toProtocol, fsig, StateT.run, ProbOracleComp.sample_pure,
-    map_pure, Machine.closeEval_pure]
-  rfl
+  uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
 
 /-- Phase 1–2 invariant of `fsig` at `C = ∅`. -/
-private def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
+@[expose] def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ (∀ m, fs.pendingSign = some m → m ∈ log) ∧
     (∀ p ∈ fs.signedPairs, p.2 ∈ log) ∧ fs.pendingVerify = none
 
-private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (fs : SigState)
+/-- `IdealLogInv` is preserved by every backdoor query on `fsig`. -/
+theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (fs : SigState)
     (h : IdealLogInv log fs) : IdealLogInv log (fsigOnBackdoor q fs).2 := by
   obtain ⟨hc, hpend, hpairs, hvp⟩ := h
   cases q with
@@ -346,13 +344,14 @@ private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (
   | deliverVerify ok => simp only [fsigOnBackdoor, hvp]; exact ⟨hc, hpend, hpairs, hvp⟩
 
 /-- Phase 3 invariant of `fsig` at `C = ∅` while verifying an unqueried message `msg` under `pk`. -/
-private def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
+@[expose] def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ fs.vk = some pk ∧ hasSignedMsg fs.signedPairs msg = false ∧
     fs.pendingSign ≠ some msg ∧
     (∀ pk' m' s', fs.pendingVerify = some (pk', m', s') → pk' = pk ∧ m' = msg) ∧
     fs.verifyOut ≠ some true
 
-private theorem idealVerifyInv_onBackdoor (pk msg : List Bool) (q : SigBackQ) (fs : SigState)
+/-- `IdealVerifyInv` is preserved by every backdoor query on `fsig`. -/
+theorem idealVerifyInv_onBackdoor (pk msg : List Bool) (q : SigBackQ) (fs : SigState)
     (h : IdealVerifyInv pk msg fs) : IdealVerifyInv pk msg (fsigOnBackdoor q fs).2 := by
   obtain ⟨hc, hvk, hns, hps, hvp, hvo⟩ := h
   cases q with
@@ -579,7 +578,7 @@ private theorem repliesFitOn_forger_loop {α β State : Type} (S : WordSignature
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)) (sO : State)
     (hsigCap : ∀ msg, msg.length ≤ msgCap →
       ∀ sig ∈ (S.sign sk msg).eval.support, sig.length ≤ sigCap)
-    (hcap : sigCap + 3 ≤ cap) {prog : WordOracleComp Unit α}
+    (hcap : sigCap + 3 ≤ cap) {prog : FunctionOracleComp Unit α}
     (hsat : prog.QueriesSatisfy fun req => req.2.length ≤ msgCap)
     (cont : α × List (List Bool) → ProbOracleComp SigExecSpec β)
     (hcont : ∀ out so, RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
@@ -594,7 +593,7 @@ private theorem repliesFitOn_forger_loop {α β State : Type} (S : WordSignature
         (({ sigOut := so }, (pk, sk), true) : SigRealState) sO := by
   induction prog generalizing log so with
   | pure a =>
-    have heq : PFunctor.FreeM.pure a = (pure a : WordOracleComp Unit α) := rfl
+    have heq : PFunctor.FreeM.pure a = (pure a : FunctionOracleComp Unit α) := rfl
     rw [heq, OracleComp.interpret_pure, StateT.run_pure, pure_bind]
     exact hcont (a, log) so
   | liftBind q c ih =>
@@ -714,8 +713,7 @@ theorem eufCma_of_emulatesOn (S : WordSignatureScheme)
   have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
     (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) []).isPPTOn
   have hclose := hw.close ∅ (sigForgerEnv forger) htests (fun _ => pure []) hdraw
-  simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
-    eval_exec_sigProtocol_sigForgerEnv, eval_exec_fsig_sigForgerEnv,
-    Game.advantage_pure_false] using hclose
+  simpa only [Computational.sampled, eval_exec_sigProtocol_sigForgerEnv,
+    eval_exec_fsig_sigForgerEnv, Game.advantage_pure_false, pmf_norm] using hclose
 
 end Cslib.Crypto.Protocols.UC

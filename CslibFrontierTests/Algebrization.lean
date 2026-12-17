@@ -7,6 +7,7 @@ Authors: Olivia Daniels
 import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
 import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationBPP
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
@@ -121,9 +122,7 @@ theorem mem_language_root (E : ExtensionOracle {[true]} 1) (ν : FieldNaming)
   refine (encExtensionQuery.injective.mem_set_image).trans ?_
   change ((AdjoinRoot.modByMonicHom c.monic (E.value ν c [_])).coeff i).val.testBit 0 = true ↔ _
   rw [value_singleton, modByMonicHom_root c hc, coeff_X]
-  split_ifs with h
-  · simp [← h, ZMod.val_one]
-  · simp [Ne.symm h]
+  split_ifs with h <;> simp [h, ZMod.val_one]
 
 /-- Under either modulus, and every naming, the multilinear extension of the oracle containing the
 word `1` answers the query for coefficient `1` of the value at the root positively, and the one for
@@ -158,28 +157,28 @@ example (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) :
   have : i < 3 := by simpa using hi
   interval_cases i <;> simp [ZMod.val_one]
 
-/-- When the word function answers one bit of an oracle language, polynomial time with that word
+/-- When the word function answers one bit of an oracle language, polynomial time with that function
 oracle is polynomial time relative to the language. -/
 example (A : Set (List Bool)) :
-    PWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+    PWithFunctionOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
       PWithOracle A encBits := by
   ext L
   constructor
   · rintro ⟨program, h, hL⟩
-    exact ⟨_, ⟨program, h, fun _ => rfl⟩, hL⟩
+    exact ⟨_, ⟨program, h.isOraclePolyTimeOn, fun _ => rfl⟩, hL⟩
   · rintro ⟨f, ⟨program, h, hf⟩, hL⟩
-    exact ⟨program, h, fun a => (hL a).trans (by rw [← hf a])⟩
+    exact ⟨program, h.isOraclePPTOn, fun a => (hL a).trans (by rw [← hf a])⟩
 
 /-- The same for nondeterministic polynomial time. -/
 example (A : Set (List Bool)) :
-    NPWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+    NPWithFunctionOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
       NPWithOracle A encBits := by
   ext L
   constructor
-  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
-    exact ⟨p, v, ⟨program, h, fun a => (Bool.eq_iff_iff.mpr (hv a).symm : _ = v a)⟩, hL⟩
-  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
-    exact ⟨p, v, ⟨program, h, fun a => Iff.of_eq (congrArg (· = true) (hv a).symm)⟩, hL⟩
+  · rintro ⟨W, hW, ⟨program, h, hWP⟩, hL⟩
+    exact ⟨W, hW, ⟨_, ⟨program, h.isOraclePolyTimeOn, fun _ => rfl⟩, hWP⟩, hL⟩
+  · rintro ⟨W, hW, ⟨f, ⟨program, h, hf⟩, hWP⟩, hL⟩
+    exact ⟨W, hW, ⟨program, h.isOraclePPTOn, fun a => (hWP a).trans (by rw [← hf a])⟩, hL⟩
 
 /-! ### Words that code no query -/
 
@@ -312,12 +311,12 @@ example : ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBit
 with whole values is a verifier relative to the language of the extension. -/
 example : ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆
     {L | ∃ (p : Polynomial ℕ) (v : List Bool × List Bool → Bool),
-      {x | v x = true} ∈ PWithWordOracle ((ExtensionOracle.multilinear A).valueOracle ν)
+      {x | v x = true} ∈ PWithFunctionOracle ((ExtensionOracle.multilinear A).valueOracle ν)
         (encProd encBits encBits) ∧ DecidesWithBoundedError encBits p v L} := by
   obtain ⟨A, h⟩ := exists_not_NPWithOracle_subset_BPPWithOracle_multilinear
   refine ⟨A, fun ν hsub => h ν (hsub.trans ?_)⟩
   rintro L ⟨p, v, hv, hL⟩
-  obtain ⟨f, hf, hfv⟩ := (ExtensionOracle.multilinear A).PWithWordOracle_valueOracle_subset ν
+  obtain ⟨f, hf, hfv⟩ := (ExtensionOracle.multilinear A).PWithFunctionOracle_valueOracle_subset ν
     (encProd encBits encBits) hv
   have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (hfv x).symm
   exact ⟨p, v, e ▸ hf, hL⟩

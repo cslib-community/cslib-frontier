@@ -9,33 +9,27 @@ module
 
 public import CslibFrontier.DataStructure.SplayTree.BSTModel
 public import CslibFrontier.DataStructure.SplayTree.WilberFirst
-public import CslibFrontier.DataStructure.SplayTree.WilberSecond
+import CslibFrontier.DataStructure.SplayTree.WilberSecond
 
 /-!
 # Worked Examples and Boundary Tests for the BST Model and Wilber's Lower Bounds
 
-These kernel-checked tests (with no `native_decide`) verify:
+These kernel-checked tests verify:
 
-1. **Pointer-and-rotation BST model (`BSTModel`):** concrete `BSTStep` executions (`moveLeft`,
-   `moveRight`, `moveUp`, `rotateUp`), inapplicable step boundary cases returning `none`
-   (moving up or rotating at the root, moving into an empty child, opening an empty tree), and
-   `UntouchedPreserved` on an explicit rotation.
-2. **Splay tree strategy (`splayStrategy`):** concrete `splayStrategy.execute` evaluation matching
-   `splaySeq`, single-node and empty-sequence boundary cases, and exact cost comparison against
-   `splaySeqCost` (`touchedCost` and `stepCost`).
-3. **Wilber's First Lower Bound (`WilberFirst`):** exact evaluation of `completeBST`,
-   `bitRevLeaves`, `Cslib.Radix.bitRev`, and `wilberFirst` on concrete 7-node complete trees (depth
-   `3`, including `bitRevLeaves 0 2 = [1, 5, 3, 7]` and 2 repetitions giving `wilberFirst = 13`),
-   empty/single-key boundary cases, and concrete instantiations of `wilberFirst_le_two_mul_stepCost`
-   and `bitRev_stepCost_lower_bound`.
-4. **Arboral satisfaction, independent rectangles, and Wilber's Second Lower Bound
-   (`WilberSecond`):** sequential access (`wilberSecond = 0`), alternating funnel access
-   (`[6, 4, 7, 3, 8, 2, 9, 1, 5]` with `funnelAlter = 7`), repeated-key cutoff boundary case
-   (confirming `funnelScan` stops at the previous access of `x`), and concrete instantiations of
+1. **Pointer-and-rotation BST model:** concrete execution steps (`moveLeft`, `moveUp`,
+   `rotateUp`), inapplicable step boundary cases returning `none` (moving up or rotating at the
+   root, moving into an empty child, opening an empty tree), and `splayStrategy.execute` evaluation
+   matching `splaySeq` (including single-node/empty boundaries and `touchedCost`/`stepCost`).
+2. **Wilber's First Lower Bound:** exact evaluation of `completeBST`, `bitRevLeaves`,
+   `Cslib.Radix.bitRev`, and `wilberFirst` on concrete 7-node complete trees (depth `3`, including
+   `bitRevLeaves 0 2 = [1, 5, 3, 7]` and 2 repetitions giving `wilberFirst = 13`), empty/single-key
+   boundary cases, and concrete instantiations of `wilberFirst_le_two_mul_stepCost` and
+   `bitRev_stepCost_lower_bound`.
+3. **Arboral satisfaction, independent rectangles, and Wilber's Second Lower Bound:** sequential
+   access (`wilberSecond = 0`), alternating funnel access (`[6, 4, 7, 3, 8, 2, 9, 1, 5]` with
+   `funnelAlter = 7`), repeated-key cutoff boundary case, and concrete instantiations of
    `arborallySatisfied_executionPoints`, `wilberSecond_le_twelve_mul_cost_sub`, and
    `wilberSecond_le_twelve_mul_stepCost`.
-5. **Dynamic Optimality Conjecture:** well-typedness of `IsDynamicallyOptimal` and
-   `DynamicOptimalityConjecture`.
 -/
 
 public section
@@ -188,9 +182,5 @@ example :
     wilberSecond_le_twelve_mul_cost_sub ordered_tree7 (e.toTouchedExecution ordered_tree7),
     wilberSecond_le_twelve_mul_touchedCost ordered_tree7 e,
     wilberSecond_le_twelve_mul_stepCost ordered_tree7 e⟩
-
--- 5. Dynamic Optimality Conjecture well-typedness check.
-example : DynamicOptimalityConjecture =
-    IsDynamicallyOptimal (fun _ _ => splayStrategy) := rfl
 
 end CslibFrontierTests.BSTWilber

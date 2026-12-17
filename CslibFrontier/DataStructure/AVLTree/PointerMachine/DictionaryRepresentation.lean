@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Representation
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Search
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Lookup
+public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Update
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.Lookup
 
 /-!
 # Memory represented by a linked AVL dictionary

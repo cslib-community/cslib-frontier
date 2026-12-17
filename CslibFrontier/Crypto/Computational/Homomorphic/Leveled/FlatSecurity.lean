@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 import CslibFrontier.Probability.PMF.Option.Bind
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # A flattened finite-attempt leveled reduction
@@ -50,13 +47,13 @@ width and depth conventions remain separate from this library's secret capacity 
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability ProbComp Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal Encryption
 
 /-- Dispatch one flattened index to the original tagged choice callbacks. Only interval indices
 are sampled by `flatLeveledAdversary`; later indices use the zero-link branch. -/
 def flatLeveledChoice (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (n : ℕ) (pk : List Bool) (index : ℕ) :
-    ProbComp ((Bool × Bool) × List Bool) :=
+    ProbComp (Encryption.ChoiceOut Bool) :=
   if index < depth n * capacity n then
     tagLeveledChoice false false <$>
       E.chooseLinkAt n (depth n - index / capacity n - 1) (index / capacity n)
@@ -80,6 +77,7 @@ noncomputable def flatLeveledAdversary (E : Scheme) (attempts depth capacity : �
     else pure rejectLeveledChoice
   guess := (leveledAdversary E depth capacity adversary).guess
 
+
 /-- Uniform strict PPT for the changed selector and original callbacks. Unary attempts, depth
 and capacity are charged inputs; the conclusion does not assert a relative runtime bound. -/
 theorem isPPT_flatLeveledAdversary {E : Scheme}
@@ -92,34 +90,19 @@ theorem isPPT_flatLeveledAdversary {E : Scheme}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (flatLeveledAdversary E attempts depth capacity adversary).IsPPT := by
-  have htag := computableInPolyTime_tagLeveledChoice
-  have hswap := computableInPolyTime_swapLeveledChoice
-  have hzero := isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth
-  have hlev := isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity
-  constructor
-  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits) _
-    dsimp only [flatLeveledAdversary]
-    apply (isPPTOn_sampleUniformInterval (by fun_prop)
-      (hattempts.comp (by fun_prop))).bind_with
-    apply IsPPTOn.ite (by fun_prop)
-    · dsimp only [flatLeveledChoice]
-      apply IsPPTOn.ite (by polytime)
-      · apply IsPPTOn.map _ (htag false false)
-        apply Scheme.isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-      · apply IsPPTOn.ite (by polytime)
-        · apply IsPPTOn.map _ ((htag false true).comp hswap)
-          apply Scheme.isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-        · exact (hzero.choose.on.preprocess (by fun_prop)).map (htag true false)
-    · exact (ComputableInPolyTime.const rejectLeveledChoice).isPPTOn
-  · exact hlev.guess
+  have _ := computableInPolyTime_tagLeveledChoice
+  have _ := computableInPolyTime_swapLeveledChoice
+  have _ := (isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth).choose.on
+  refine ⟨?_, (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity).guess⟩
+  realize_ppt [flatLeveledAdversary, flatLeveledChoice, rejectLeveledChoice]
 
 private noncomputable def flatGame (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n index : ℕ) : Game :=
   ProbComp.eval (do
     let keys ← E.keyGen n
     let choice ← flatLeveledChoice E depth capacity adversary n keys.1 index
-    let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-    (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext)
+    let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+    (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext)
 
 private theorem flatGame_left (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n index : ℕ)
@@ -243,7 +226,7 @@ private theorem succProbability_flatLeveledAdversary_sum (E : Scheme)
         ∑ index : Fin (2 * (depth n * capacity n) + 1),
           Game.succProbability (flatGame E depth capacity adversary bit n index.val) := by
   let N := 2 * (depth n * capacity n) + 1
-  have : NeZero N := ⟨by dsimp [N]; omega⟩
+  have : NeZero N := ⟨Nat.succ_ne_zero _⟩
   have h := Probability.PMF.bind_option_apply_of_some
     (ProbComp.eval (sampleUniformInterval N (attempts n)))
     ((PMF.uniformOfFintype (Fin N)).map Fin.val) (intervalSuccess N (attempts n))
@@ -343,7 +326,7 @@ private theorem flat_success_lower (depth capacity attempts : ℕ) (hattempts : 
   have hpow : intervalFailure (2 * (depth * capacity) + 1) ^ attempts ≤ (1 / 8 : ℝ≥0) := by
     calc
       _ ≤ (1 / 2 : ℝ≥0) ^ attempts := by gcongr
-      _ ≤ (1 / 2 : ℝ≥0) ^ 3 := pow_le_pow_right_of_le_one' (by norm_num) hattempts
+      _ ≤ (1 / 2 : ℝ≥0) ^ 3 := pow_le_pow_right_of_le_one (by norm_num) hattempts
       _ = 1 / 8 := by norm_num
   have hle : intervalFailure (2 * (depth * capacity) + 1) ^ attempts ≤ 1 :=
     hpow.trans (by exact_mod_cast (show (1 / 8 : ℝ) ≤ 1 by norm_num))

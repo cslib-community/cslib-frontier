@@ -145,7 +145,7 @@ theorem collaredProfile_incidence_orthogonal (p : ClauseProfile)
     (he : e ∈ (collaredPrefixGeometry (profilePrefixGeometry p) s).incidenceRoutes) :
     IsOrthogonal e.route := by
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-  dsimp only [LocalIncidence.route]
+  dsimp only
   split_ifs with ht
   · exact isOrthogonal_collarPrefixRoute hs (profile_prefix_terminal_last p h hf ht)
       (LocalGeometry.prefix_incidence_orthogonal h hf)
@@ -158,7 +158,7 @@ theorem collaredProfile_incidence_isSimple (p : ClauseProfile)
     (he : e ∈ (collaredPrefixGeometry (profilePrefixGeometry p) s).incidenceRoutes) :
     IsSimple e.route := by
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-  dsimp only [LocalIncidence.route]
+  dsimp only
   split_ifs with ht
   · exact isSimple_collarPrefixRoute hs (profile_prefix_terminal_last p h hf ht)
       (LocalGeometry.prefix_incidence_isSimple h hf) (profile_prefix_incidence_bounds p h hf)

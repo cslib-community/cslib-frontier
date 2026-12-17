@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson
 public import Mathlib.Analysis.Asymptotics.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 
 /-!
@@ -52,7 +53,7 @@ In `goemansWilliamson_curve_of_maxCutOpt` and its corollaries, exact SDP optimal
 `IsMaxOn (sdpValue ends w) {v' | ∀ i, ‖v' i‖ = 1} v` is taken as a hypothesis; solving the
 semidefinite program `(SD)` in polynomial time yields only additive `ε`-optimality
 (`h(A) / A - ε` in [GoemansWilliamson1995, Section 3.1 and Section 4.1]) and is not formalized
-here.
+here (#3230).
 
 ## Main definitions
 
@@ -100,25 +101,23 @@ vector assignment `v : V → F`. -/
     [InnerProductSpace ℝ F] (ends : ι → V × V) (w : ι → ℝ) (v : V → F) : ℝ :=
   sdpValue ends w v / ∑ e, w e
 
-/-- Any bipartition cuts at most fraction `1` of the total weight when weights are nonnegative. -/
+/-- Any bipartition cuts at most fraction `1` of the total weight when weights are nonnegative and
+total weight is positive. -/
 theorem cutFraction_le_one {ι V : Type*} [Fintype ι] (ends : ι → V × V) {w : ι → ℝ}
-    (hw : ∀ e, 0 ≤ w e) (side : V → Bool) :
+    (hw : ∀ e, 0 ≤ w e) (hsum : 0 < ∑ e, w e) (side : V → Bool) :
     cutFraction ends w side ≤ 1 := by
-  rw [cutFraction]
-  rcases eq_or_lt_of_le (Finset.sum_nonneg fun e _ => hw e) with h0 | hpos
-  · rw [← h0, div_zero]
-    exact zero_le_one
-  · rw [div_le_one hpos, cutValue]
-    exact Finset.sum_le_sum fun e _ => by split_ifs <;> [exact le_rfl; exact hw e]
+  rw [cutFraction, div_le_one hsum, cutValue]
+  exact Finset.sum_le_sum fun e _ => by split_ifs <;> [exact le_rfl; exact hw e]
 
-/-- For any finite weighted multigraph with nonnegative weights, `cutFraction` is bounded above by
+/-- For any finite weighted multigraph with positive total weight, `cutFraction` is bounded above by
 `maxCutOpt`. -/
 theorem cutFraction_le_maxCutOpt {ι V : Type*} [Fintype ι] (ends : ι → V × V) {w : ι → ℝ}
-    (hw : ∀ e, 0 ≤ w e) (side : V → Bool) :
+    (hsum : 0 < ∑ e, w e) (side : V → Bool) :
     cutFraction ends w side ≤ maxCutOpt ends w := by
-  refine le_csSup ⟨1, ?_⟩ ⟨side, rfl⟩
+  refine le_csSup ⟨(∑ e, max (w e) 0) / ∑ e, w e, ?_⟩ ⟨side, rfl⟩
   rintro _ ⟨s, rfl⟩
-  exact cutFraction_le_one ends hw s
+  refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun e _ => ?_) hsum.le
+  split_ifs <;> [exact le_max_left _ _; exact le_max_right _ _]
 
 /-- A proper 2-coloring cuts fraction `1` of the edges. -/
 theorem cutFraction_eq_one_of_forall_ne {ι V : Type*} [Fintype ι] (ends : ι → V × V) {w : ι → ℝ}
@@ -234,9 +233,7 @@ theorem goemansWilliamson_curve_guarantee {ι V F : Type*} [Fintype ι]
           (∑ e : ι, w e) * (θ / Real.pi) +
             2 / (Real.pi * Real.sin θ) *
               (sdpValue ends w v - (∑ e : ι, w e) * (1 / 2 - 1 / 2 * Real.cos θ)) := by
-        simp only [sdpValue, Finset.sum_mul, Finset.mul_sum,
-          ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun e _ => by ring
+        sum_ring [sdpValue]
       rw [hexp, sdpFraction]
       field_simp [hsum.ne', Real.pi_ne_zero, hsin_pos.ne']
     have hdiv := div_le_div_of_nonneg_right hsum_le hsum.le

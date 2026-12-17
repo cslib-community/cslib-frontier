@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.GenericRAM.Native.Combinators
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Certificates in factored time and polynomial space
@@ -99,8 +100,7 @@ theorem of_polyBounded {T : α → ℕ} (hT : PolyBounded (fun a => (enc a).leng
     (ht : ∀ a, c.time a ≤ K a * T a) : c.FactorTimePolySpace K := by
   obtain ⟨ct, dt, hleT⟩ := hT.exists_le; obtain ⟨cs, ds, hleS⟩ := hS.exists_le
   refine ⟨ct + cs, dt + ds, fun a => ⟨(ht a).trans ?_, (hleS a).trans ?_⟩⟩
-  · have hpow : ((enc a).length + 1) ^ dt ≤ ((enc a).length + 1) ^ (dt + ds) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _)
+  · have hpow : ((enc a).length + 1) ^ dt ≤ ((enc a).length + 1) ^ (dt + ds) := by nat_log
     have hmul := (hleT a).trans (Nat.mul_le_mul (Nat.le_add_right ct cs) hpow)
     exact (Nat.mul_le_mul_left (K a) hmul).trans_eq (by ring)
   · exact Nat.mul_le_mul (Nat.le_add_left _ _)
@@ -240,7 +240,7 @@ theorem exists_mono_poly (h : c.FactorTimePolySpace K) :
 
 /-- **The machine bounds** of a certificate in time `K` times a polynomial and polynomial space. -/
 theorem computableInO (h : c.FactorTimePolySpace K) : ∃ e : ℕ,
-    ComputableInO f enc eβ (fun a => K a * ((enc a).length + 1) ^ e)
+    ComputableInOWithOutput f enc eβ (fun a => K a * ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) := by
   obtain ⟨C, d, h⟩ := h
   refine ⟨d, c.computes.mono C (fun a => (h a).1.trans ?_) (fun a => (h a).2.trans ?_)⟩
@@ -250,7 +250,7 @@ theorem computableInO (h : c.FactorTimePolySpace K) : ∃ e : ℕ,
 /-- Existential polynomial form of `computableInO`. -/
 theorem exists_poly_computableInO (h : c.FactorTimePolySpace K) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO f enc eβ (fun a => K a * poly (enc a).length)
+      ComputableInOWithOutput f enc eβ (fun a => K a * poly (enc a).length)
         (fun a => poly (enc a).length) :=
   let ⟨e, hc⟩ := h.computableInO
   ⟨fun n => (n + 1) ^ e, (Cslib.PolynomiallyBounded.id.add (.const 1)).pow e, hc⟩
@@ -274,9 +274,8 @@ theorem mono (h : c.ExpTimePolySpace E) (hE : ∀ a, E a ≤ E' a) : c.ExpTimePo
 theorem prod {c' : NativeCertificate g enc eγ} (h : c.ExpTimePolySpace E)
     (h' : c'.ExpTimePolySpace E') : (c.prod c').ExpTimePolySpace fun a => E a + E' a :=
   (FactorTimePolySpace.prod h h').mono_const 2 fun a => by
-    rw [pow_add]
-    have := Nat.le_mul_of_pos_right (2 ^ E a) (Nat.two_pow_pos (E' a))
-    have := Nat.le_mul_of_pos_left (2 ^ E' a) (Nat.two_pow_pos (E a)); omega
+    dsimp only
+    nat_log
 
 /-- **Polynomial-time postprocessing keeps the shape**: the polynomial space bound also bounds the
 encoded intermediate value, on which the postprocessing runs. -/
@@ -287,7 +286,7 @@ theorem comp_ofPolyTime (h : c.ExpTimePolySpace E) {r : β → γ}
 /-- **The machine bounds** of a certificate in time `2 ^ E` times a polynomial and polynomial
 space. -/
 theorem computableInO (h : c.ExpTimePolySpace E) : ∃ e : ℕ,
-    ComputableInO f enc eβ (fun a => 2 ^ E a * ((enc a).length + 1) ^ e)
+    ComputableInOWithOutput f enc eβ (fun a => 2 ^ E a * ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) :=
   FactorTimePolySpace.computableInO h
 

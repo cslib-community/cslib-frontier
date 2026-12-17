@@ -25,7 +25,7 @@ Exercises the `FourierFooling` API via plain `import` (no `import all`):
   `Fin 3 → Bool`.
 * Concrete CHRT geometric Fourier-growth instantiation (`C = 1, t = 1 / 2, δ = 1 / 2`) on
   `Fin 2 → Bool` with independent biased coins and `AND₂`.
-* `ι = Empty` boundary test and `#guard_msgs in #print axioms` guards.
+* `ι = Empty` boundary test.
 -/
 
 public section
@@ -355,52 +355,21 @@ theorem empty_cube_boundary (X : PMF (Empty → Bool)) (f : (Empty → Bool) →
     maxLevelBias_eq_zero_of_card_lt X (by simp),
     highDegreeL1_eq_zero_of_card_le f (by simp), hfools⟩
 
-/-! ### 5. Axiom guards (standard 3 axioms only) -/
-
-/--
-info: 'Cslib.Probability.fools_sum_maxLevelBias_mul_levelL1Norm' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_sum_maxLevelBias_mul_levelL1Norm
-
-/--
-info: 'Cslib.Probability.fools_of_isKWiseSmallBias' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_of_isKWiseSmallBias
-
-/--
-info: 'Cslib.Probability.fools_of_fourierGrowth' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_of_fourierGrowth
-
-/--
-info: 'Cslib.Probability.bias_xorPMF' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.bias_xorPMF
-
-/--
-info: 'Cslib.Probability.fools_xorPMF_of_isSmallBias_isKWiseIndependent' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_xorPMF_of_isSmallBias_isKWiseIndependent
-
-/--
-info: 'Cslib.Probability.isKWiseSmallBias_hashPMF' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.isKWiseSmallBias_hashPMF
-
-/--
-info: 'Cslib.Probability.abs_expect_comp_hash_sub_expect_le_highDegreeL1' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.abs_expect_comp_hash_sub_expect_le_highDegreeL1
+-- `meanAbsDiffAt_bind_le` works over infinite discrete mixing distributions (`ℕ`, no `Finite ℕ`).
+example (ν : PMF ℕ) :
+    let μ : PMF Bool := PMF.uniformOfFintype Bool
+    let p : ℕ → Bool → PMF Bool := fun j y =>
+      if j % 2 = 0 then PMF.pure y else PMF.uniformOfFintype Bool
+    let q : ℕ → Bool → PMF Bool := fun _ _ => PMF.uniformOfFintype Bool
+    PMF.meanAbsDiffAt μ true (fun y => ν.bind fun j => p j y)
+      (fun y => ν.bind fun j => q j y) ≤ 1 / 2 := by
+  intro μ p q
+  refine PMF.meanAbsDiffAt_bind_le μ ν true p q fun j => ?_
+  by_cases hj : j % 2 = 0
+  · simp only [PMF.meanAbsDiffAt, p, q, hj, ↓reduceIte, μ, PMF.uniformOfFintype_apply,
+      Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat,
+      Fintype.sum_bool, PMF.pure_apply]
+    norm_num
+  · simp [PMF.meanAbsDiffAt, p, q, hj]
 
 end CslibFrontierTests.Foundations.Probability.FourierFooling

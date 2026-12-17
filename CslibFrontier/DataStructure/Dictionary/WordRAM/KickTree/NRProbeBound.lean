@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.UniformEmbedding
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -109,45 +110,14 @@ private theorem composePermDist_nrBlockSeedDist_eq {Bot : Type*} [Fintype Bot] [
     simp only [nrComposedEquiv_zero]
     exact (PMF.map_const _ (Equiv.refl (Fin (2 ^ a')))).symm
   | t + 1, h₀, h₁, h₂ => by
-    let splitFin : (Fin (t + 1) → NRBlockSeed Bot Bot Bot) ≃
-        (Fin t → NRBlockSeed Bot Bot Bot) × NRBlockSeed Bot Bot Bot :=
-      { toFun := fun f => (fun i => f i.castSucc, f (Fin.last t))
-        invFun := fun p => Fin.snoc p.1 p.2
-        left_inv := fun f => by
-          ext i
-          cases i using Fin.lastCases <;> simp
-        right_inv := fun p => by
-          rcases p with ⟨f, x⟩
-          ext <;> simp }
-    have hunif :
-        (PMF.uniformOfFintype (Fin (t + 1) → NRBlockSeed Bot Bot Bot)).map splitFin =
-          PMF.uniformOfFintype ((Fin t → NRBlockSeed Bot Bot Bot) × NRBlockSeed Bot Bot Bot) :=
-      PMF.uniformOfFintype_map_equiv splitFin
     rw [composePermDist_succ,
       composePermDist_nrBlockSeedDist_eq a' t
         (fun i => h₀ i.castSucc) (fun i => h₁ i.castSucc) (fun i => h₂ i.castSucc),
       nrBlockSeedDist_eq]
-    have hbind :
-        (((PMF.uniformOfFintype (Fin t → NRBlockSeed Bot Bot Bot)).map fun s =>
-            nrComposedEquiv a' t (fun r =>
-              ⟨h₀ r.castSucc (s r).s₀, h₁ r.castSucc (s r).s₁,
-               h₂ r.castSucc (s r).s₂⟩)).bind
-          fun π₁ =>
-            ((PMF.uniformOfFintype (NRBlockSeed Bot Bot Bot)).map fun b =>
-              nrBlockEquiv a' ⟨h₀ (Fin.last t) b.s₀, h₁ (Fin.last t) b.s₁,
-                h₂ (Fin.last t) b.s₂⟩).map fun π₂ => π₁.trans π₂) =
-        (PMF.uniformOfFintype ((Fin t → NRBlockSeed Bot Bot Bot) × NRBlockSeed Bot Bot Bot)).map
-          fun p =>
-            (nrComposedEquiv a' t
-              (fun r => ⟨h₀ r.castSucc (p.1 r).s₀, h₁ r.castSucc (p.1 r).s₁,
-                h₂ r.castSucc (p.1 r).s₂⟩)).trans
-              (nrBlockEquiv a' ⟨h₀ (Fin.last t) p.2.s₀, h₁ (Fin.last t) p.2.s₁,
-                h₂ (Fin.last t) p.2.s₂⟩) := by
-      rw [← PMF.uniformOfFintype_prod]
-      simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    rw [hbind, ← hunif, PMF.map_comp]
-    refine PMF.map_congr_on_support _ _ _ fun s _ => ?_
-    simp only [Function.comp_def, nrComposedEquiv_succ, splitFin, Equiv.coe_fn_mk]
+    simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
+    relabel_uniform ((Equiv.prodComm _ _).trans (Fin.snocEquiv _)) with p
+    simp only [Equiv.trans_apply, Equiv.prodComm_apply, Prod.fst_swap, Prod.snd_swap,
+      Fin.snocEquiv_apply, nrComposedEquiv_succ, Fin.snoc_castSucc, Fin.snoc_last]
 
 private theorem nrBlock_dist_le {Bot T : Type*} [Fintype Bot] [Fintype T] {ell : ℕ}
     (h₀ : Bot → Fin (2 ^ nrHalfLow (6 * ell)) → Fin (2 ^ nrHalfHigh (6 * ell)))
@@ -409,10 +379,10 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
       FeistelQuotient.keyBits U)
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (θ : KickSeedPrefix c U n_max 32)
+    (θ : KickSeedPrefix c U n_max 32)
     {f : Fin (SuccinctWhp.numBucketsWhp n_max)} {cl : Fin (cubbiesPerFac n_max)} {u : Fin U}
-    (hfac : facOfSeed0 hs5 (θ 0) u = f.val)
-    (hcLoc : cLoc01Seed hs5 (θ 0) (θ 1) u = cl.val) :
+    (hfac : facOfSeed0 (bkt_hs5 hth) (θ 0) u = f.val)
+    (hcLoc : cLoc01Seed (bkt_hs5 hth) (θ 0) (θ 1) u = cl.val) :
     let ell := Dynamic.logLogFactor n_max
     let hkey01 : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ FeistelQuotient.keyBits U := by
       have := Dynamic.one_le_logLogFactor n_max
@@ -425,8 +395,9 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
               (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
               (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
               (⟨0, Nat.two_pow_pos _⟩,
-               ⟨inPre01Seed hs5 (θ 0) (θ 1) u,
-                inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u⟩)).val &&& (cubbySize n_max - 1)),
+               ⟨inPre01Seed (bkt_hs5 hth) (θ 0) (θ 1) u,
+                inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u⟩)).val &&&
+                (cubbySize n_max - 1)),
            Nat.xor_lt_two_pow (uSlotOf_lt n_max u)
              (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))⟩,
          ⟨(BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
@@ -435,14 +406,15 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
             (⟨0, Nat.two_pow_pos _⟩, toW0 u)).val &&&
           (2 ^ cubbyCapBits k n_max - 1), Nat.and_two_pow_sub_one_lt _ _⟩) := by
   intro ell hkey01
+  let hs5 := bkt_hs5 hth
   unfold cubbyKickHash
   congr 1
   refine Prod.ext (Fin.ext ?_) (Fin.ext ?_)
   · dsimp only
     rw [Nat.mod_eq_of_lt (valid_encodeKey hth θ u).2.2.2.1,
-      encodeKey_sPref_eq_prePerm hth hs5 θ u, hfac, hcLoc,
+      encodeKey_sPref_eq_prePerm hth θ u, hfac, hcLoc,
       evalSingleSeed_eq_evalSalted 2 θ (Nat.two_pow_pos _)
-        (inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u) (cubbyExp n_max),
+        (inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u) (cubbyExp n_max),
       intraNREquiv_eq_salted hkey θ]
     have hlt : uSlotOf n_max u ^^^
         ((BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
@@ -450,7 +422,7 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
           (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
           (⟨0, Nat.two_pow_pos _⟩,
            ⟨inPre01Seed hs5 (θ 0) (θ 1) u,
-            inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u⟩)).val &&&
+            inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u⟩)).val &&&
           (cubbySize n_max - 1)) < cubbySize n_max :=
       Nat.xor_lt_two_pow (uSlotOf_lt n_max u) (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))
     dsimp only [cubbySize] at hlt ⊢
@@ -1156,7 +1128,7 @@ private theorem bot_cap_one_eq {capBits capExp : ℕ} (hce_le : capExp ≤ capBi
     BallsToSlots.expect_fin_mod_two_pow_eq_zero hce_le]
 
 private theorem bot_cap_two_eq {capBits capExp : ℕ} (hce_le : capExp ≤ capBits)
-    {S : Finset α} {x : α} (hinj_cap : Set.InjOn capArgOf (insert x S : Set α))
+    {S : Finset α} (hinj_cap : Set.InjOn capArgOf (S : Set α))
     (hCap : Bot → X₂₄ → Fin (2 ^ capBits)) (hhCap : IsKWiseIndependentHash 2 hCap)
     {y₁ y₂ : α} (hy₁ : y₁ ∈ S) (hy₂ : y₂ ∈ S) (hne12 : y₁ ≠ y₂) :
     (𝔼 b24 : Bot, if (hCap b24 (capArgOf y₁)).val % 2 ^ capExp ≠ 0 ∧
@@ -1164,8 +1136,7 @@ private theorem bot_cap_two_eq {capBits capExp : ℕ} (hce_le : capExp ≤ capBi
       (1 - 1 / (2 ^ capExp : ℝ)) ^ 2 := by
   classical
   have hc_ne : capArgOf y₁ ≠ capArgOf y₂ := fun h =>
-    hne12 (hinj_cap (Set.mem_insert_of_mem x (Finset.mem_coe.mpr hy₁))
-      (Set.mem_insert_of_mem x (Finset.mem_coe.mpr hy₂)) h)
+    hne12 (hinj_cap (Finset.mem_coe.mpr hy₁) (Finset.mem_coe.mpr hy₂) h)
   have hpt (b24 : Bot) :
       (if (hCap b24 (capArgOf y₁)).val % 2 ^ capExp ≠ 0 ∧
           (hCap b24 (capArgOf y₂)).val % 2 ^ capExp ≠ 0 then (1 : ℝ) else 0) =
@@ -1239,7 +1210,7 @@ private theorem bot_exp_Z_eq [Nonempty Bot] (capExp bExp : ℕ)
 
 private theorem bot_exp_Z_pair_eq [Nonempty Bot] (capExp bExp : ℕ)
     (hce_le : capExp ≤ (BallsToSlots.KickTree.standardParams (6 * ell) k').capBits)
-    {S : Finset α} {x : α} (hinj_cap : Set.InjOn capArgOf (insert x S : Set α))
+    (x : α) {S : Finset α} (hinj_cap : Set.InjOn capArgOf (S : Set α))
     (hhCap : IsKWiseIndependentHash 2 hCap) {y₁ y₂ : α} (hy₁ : y₁ ∈ S) (hy₂ : y₂ ∈ S)
     (hne12 : y₁ ≠ y₂) :
     (𝔼 p : Bot × (Fin 7 → NRBlockSeed Bot Bot Bot) × Bot,
@@ -1323,7 +1294,7 @@ private theorem bot_sat_dens_le [DecidableEq α] {e_i : ℕ} (hell : 10 ≤ ell)
     (hS_le : #S ≤ 2 ^ (6 * ell)) (hLi_ge1 : 1 ≤ e_i) {x : α} (hx : x ∉ S)
     (hinj_pair : ∀ a ∈ insert x S, ∀ b ∈ insert x S,
       inPreOf a = inPreOf b → uSlotOf a = uSlotOf b → a = b)
-    (hinj_cap : Set.InjOn capArgOf (insert x S : Set α))
+    (hinj_cap : Set.InjOn capArgOf (S : Set α))
     (hh2 : IsKWiseIndependentHash 3 h2) (hh₀ : ∀ r, IsKWiseIndependentHash 2 (h₀ r))
     (hh₁ : ∀ r, IsKWiseIndependentHash 3 (h₁ r)) (hh₂ : ∀ r, IsKWiseIndependentHash 3 (h₂ r))
     (hhCap : IsKWiseIndependentHash 2 hCap)
@@ -1366,7 +1337,7 @@ private theorem bot_sat_dens_le [DecidableEq α] {e_i : ℕ} (hell : 10 ≤ ell)
     (fun y _ => bot_exp_Z_eq (P.capExp i) (P.binExp i.succ)
       (P.capExp_le_capBits i) x hhCap y)
     (fun y₁ hy₁ y₂ hy₂ hne => bot_exp_Z_pair_eq (P.capExp i) (P.binExp i.succ)
-      (P.capExp_le_capBits i) hinj_cap hhCap hy₁ hy₂ hne)
+      (P.capExp_le_capBits i) x hinj_cap hhCap hy₁ hy₂ hne)
     (fun y hy => bot_p_y_bounds hell (P.binExp_le_slotBits i.succ) hx hinj_pair hh2 hh₀ hh₁ hh₂ hy)
     (fun y₁ hy₁ y₂ hy₂ hne => bot_p_pair_le hell (P.binExp_le_slotBits i.succ) hB_ge64 hx
       hinj_pair hh2 hh₀ hh₁ hh₂ hy₁ hy₂ hne)).trans_eq ?_
@@ -1387,7 +1358,7 @@ theorem expect_cubbySnapshotProbeBound_bot_le {Bot α X₂ X₂₄ : Type*}
     (inPreOf : α → X₂) (uSlotOf : α → Fin (2 ^ (6 * ell)))
     (hinj_pair : ∀ a ∈ insert x S, ∀ b ∈ insert x S,
       inPreOf a = inPreOf b → uSlotOf a = uSlotOf b → a = b)
-    (capArgOf : α → X₂₄) (hinj_cap : Set.InjOn capArgOf (insert x S : Set α))
+    (capArgOf : α → X₂₄) (hinj_cap : Set.InjOn capArgOf (S : Set α))
     (h2 : Bot → X₂ → Fin (2 ^ (6 * ell))) (hh2 : IsKWiseIndependentHash 3 h2)
     (h₀ : Fin 7 → Bot → Fin (2 ^ nrHalfLow (6 * ell)) → Fin (2 ^ nrHalfHigh (6 * ell)))
     (h₁ : Fin 7 → Bot → Fin (2 ^ nrHalfHigh (6 * ell)) → Fin (2 ^ nrHalfLow (6 * ell)))

@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
-import CslibFrontier.Crypto.Computational.Encryption.OFBMode
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Computational.Encryption.OFBMode
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -54,8 +52,9 @@ previous one, keeping at most `n` bits of the reply.
   Here every whole-block length is admitted, which implies the statement for every `ℓ`.
 * **Two fixed-bit distinguishers.** As for `prfCipher`, the bound uses the PRF advantages of
   `ofbToPrfDistinguisher adversary false` and `ofbToPrfDistinguisher adversary true`. Its collision
-  term is `2 (Q L) (Q L + L) / 2 ^ n` for `Q` requests of at most `L` bits, from the typed bound
-  `K (K + ℓ) / 2 ^ n` with `K = Q L` blocks in total and at most `ℓ = L` per request.
+  term is `2 (Q B) (Q B + B) / 2 ^ n` for `Q` requests whose left messages have at most `B` blocks,
+  from the typed bound `K (K + ℓ) / 2 ^ n` with `K = Q B` blocks in total and at most `ℓ = B` per
+  request.
 
 ## Main definitions
 
@@ -108,12 +107,14 @@ def ofbWordKeystream (family : List Bool → List Bool → List Bool) (n : ℕ) 
 /-- OFB encryption ([BonehShoup2023], Exercise 5.15(b)): draw a uniform `n`-bit initial value
 `iv` and output `iv` followed by the message XORed with the keystream of `msg.length / n`
 blocks. -/
+@[expose]
 noncomputable def ofbWordEncrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   ivStreamEncrypt (ofbWordKeystream family)
 
 /-- OFB decryption: accept an `n`-bit initial value followed by whole blocks, and XOR the blocks
 with the keystream from that initial value. -/
+@[expose]
 def ofbWordDecrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → Option (List Bool) :=
   ivStreamDecrypt (ofbWordKeystream family)
@@ -162,20 +163,15 @@ theorem computableInPolyTime_ofbWordKeystream {family : List Bool → List Bool 
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     ComputableInPolyTime (fun a => ofbWordKeystream family (n a) (k a) (iv a) (blocks a))
       input encBits := by
-  have hstep : ComputableInPolyTime
-      (fun p : α × List Bool × List Bool => ofbWordStep family (n p.1) (k p.1) p.2)
-      (encProd input (encProd encBits encBits)) (encProd encBits encBits) := by
-    realize_ppt [ofbWordStep]
   have hloop := ComputableInPolyTime.iterateWithInput_of_bounded_growth
     (encState := encProd encBits encBits) (count := blocks)
     (init := fun a => (iv a, ([] : List Bool)))
     (step := fun a state => ofbWordStep family (n a) (k a) state)
-    hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep
+    hblocks (by realize_ppt) (by realize_ppt [ofbWordStep])
     (growth := fun a => n a * 3)
     ⟨by growth_poly, fun a state => by
       have htake := List.length_take_le (n a) (family (k a) state.1)
-      simp only [ofbWordStep, length_encProd, encBits_apply, List.length_append]
-      omega⟩
+      enc_len [ofbWordStep]⟩
   exact (ComputableInPolyTime.snd _ _).comp hloop
 
 /-- The keystream as a function of `(n, k, iv, blocks)` is computable in polynomial time. -/
@@ -211,13 +207,15 @@ theorem computableInPolyTime_ofbWordDecrypt {family : List Bool → List Bool �
 
 /-- One chain value from the function oracle: query the current chain value, keep at most `n`
 bits of the reply as the next one and append it to the keystream so far. -/
+@[expose]
 def ofbKeystreamStep (n : ℕ) (state : List Bool × List Bool) :
-    WordOracleComp Unit (List Bool × List Bool) :=
+    FunctionOracleComp Unit (List Bool × List Bool) :=
   (fun y => (y, state.2 ++ y)) <$> (List.take n <$> ProbOracleComp.query ((), state.1))
 
 /-- The keystream of `blocks` blocks from the function oracle, with one query per block. -/
+@[expose]
 def ofbKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate blocks (ofbKeystreamStep n) (iv, [])
 
 /-- The PRF distinguisher built from a left-or-right CPA adversary against OFB mode: the shared
@@ -290,24 +288,18 @@ private theorem isOraclePPTOn_ofbKeystreamQueries {α : Type} {input : α ↪ Li
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     IsOraclePPTOn (Operation := Unit) input encBits
       (fun a => ofbKeystreamQueries (n a) (iv a) (blocks a)) := by
-  have hstep : IsOraclePPTOn (encProd input (encProd encBits encBits)) (encProd encBits encBits)
-      (fun pair : α × (List Bool × List Bool) => ofbKeystreamStep (n pair.1) pair.2) := by
-    realize_ppt [ofbKeystreamStep]
-  have hnBound : PolyBounded (fun a => (input a).length) n := by
-    simpa only [encUnary_apply, List.length_replicate] using hn.polyBounded_length
-  have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
+  have _ := IsOraclePPTOn.iterateWith_of_bounded_growth
     (stateEncoding := encProd encBits encBits)
     (initial := fun a => (iv a, ([] : List Bool))) (count := blocks)
     (step := fun a state => ofbKeystreamStep (n a) state)
-    hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep (growth := fun a => n a * 3)
-    (hnBound.mul (PolyBounded.const 3))
+    hblocks (by realize_ppt) (by realize_ppt [ofbKeystreamStep])
+    (growth := fun a => n a * 3) (by growth_poly)
     (fun a state next hnext => by
       obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
       have htake := List.length_take_le (n a) reply
-      simp only [length_encProd, encBits_apply, List.length_append]
-      omega)
-  exact hloop.map (ComputableInPolyTime.snd _ _)
+      enc_len)
+  realize_ppt [ofbKeystreamQueries]
 
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT adversary,
 `ofbToPrfDistinguisher adversary bit` is uniform strict oracle PPT. -/
@@ -344,42 +336,44 @@ private theorem run_ofbKeystreamQueries_randomFunction {n : ℕ} (f : BitString 
   rw [run_ofbKeystreamQueries, iterate_randomFunction_ofFn, List.nil_append]
 
 /-- Against the random-function oracle of any table `f`, `ofbToPrfDistinguisher adversary bit` has
-the law of `ofbReduction ℓ bit (blockModeWordAdversary adversary n)` run against `f`, when requests
-have at most `ℓ` bits. This single identity covers both `prfIdealGame` (uniform `f`) and
+the law of `ofbReduction B bit (blockModeWordAdversary adversary n)` run against `f`, when left
+messages have at most `B` blocks. This single identity covers both `prfIdealGame` (uniform `f`) and
 `prfRealGame` for any length-preserving family via `randomFunctionOracle_keyed`. -/
 private theorem eval_run_ofbToPrfDistinguisher (adversary : OracleDistinguisher) (bit : Bool)
-    {n ℓ : ℕ} (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ)
+    {n B : ℕ} (hB : (adversary n []).QueriesSatisfy fun request =>
+      (undelimit request.2).length / n ≤ B)
     (f : BitString n → BitString n) :
     ProbComp.eval (((ofbToPrfDistinguisher adversary bit) n []).run
         fun request => pure (randomFunctionOracle n f request.2)) =
       ProbComp.eval
-        ((ofbReduction ℓ bit (blockModeWordAdversary adversary n)).run fun x => pure (f x)) :=
+        ((ofbReduction B bit (blockModeWordAdversary adversary n)).run fun x => pure (f x)) :=
   eval_run_ivStreamToPrfDistinguisher
     (keystreamBlocks := fun iv blocks => ofbChain f iv blocks)
     (fun iv blocks => length_ofbChain f iv blocks)
     (fun iv blocks => run_ofbChainQueries f iv blocks)
-    (run_ofbKeystreamQueries_randomFunction f) adversary bit hℓ
+    (run_ofbKeystreamQueries_randomFunction f) adversary bit hB
 
-/-- Against a uniform random function, the reduction for an adversary whose requests have at most
-`ℓ` bits is the typed OFB reduction for the block-mode adversary. -/
+/-- Against a uniform random function, the reduction for an adversary whose left messages have at
+most `B` blocks is the typed OFB reduction for the block-mode adversary. -/
 private theorem eval_prfIdealGame_ofbToPrfDistinguisher (adversary : OracleDistinguisher)
-    (bit : Bool) {n ℓ : ℕ}
-    (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ) :
+    (bit : Bool) {n B : ℕ}
+    (hB : (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ B) :
     ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary bit) n) =
       ProbComp.eval (PRF.idealExperiment
-        (ofbReduction ℓ bit (blockModeWordAdversary adversary n))) := by
+        (ofbReduction B bit (blockModeWordAdversary adversary n))) := by
   simp only [prfIdealGame, id_eq, PRF.idealExperiment, ProbComp.eval_bind]
-  exact congrArg _ (funext fun f => eval_run_ofbToPrfDistinguisher adversary bit hℓ f)
+  exact congrArg _ (funext fun f => eval_run_ofbToPrfDistinguisher adversary bit hB f)
 
 /-- **Concrete CPA bound for OFB mode**, after [BonehShoup2023], Exercise 5.15(b), which asks for
 CPA security and states no concrete bound. At parameter `n`, an adversary making at most `Q`
-requests of at most `L` bits has CPA advantage against `ofbWordEncrypt family` at most the PRF
-advantages of `ofbToPrfDistinguisher adversary false` and `ofbToPrfDistinguisher adversary true`
-plus `2 (Q L) (Q L + L) / 2 ^ n`, from the typed chain-collision bound. -/
+requests whose left messages have at most `B` blocks has CPA advantage against
+`ofbWordEncrypt family` at most the PRF advantages of `ofbToPrfDistinguisher adversary false` and
+`ofbToPrfDistinguisher adversary true` plus `2 (Q B) (Q B + B) / 2 ^ n`, from the typed
+chain-collision bound. -/
 theorem advantage_ofbWordCPAGame_le {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (adversary : OracleDistinguisher) {n Q L : ℕ} (hQ : (adversary n []).IsQueryBounded Q)
-    (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L) :
+    (adversary : OracleDistinguisher) {n Q B : ℕ} (hQ : (adversary n []).IsQueryBounded Q)
+    (hB : (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ B) :
     (Game.advantage
       (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
         (ofbWordEncrypt family) adversary false n))
@@ -391,17 +385,17 @@ theorem advantage_ofbWordCPAGame_le {family : List Bool → List Bool → List B
       (Game.advantage
         (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary true) n))
         (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) : ℝ) +
-      2 * ((Q : ℝ) * L) * ((Q : ℝ) * L + L) / 2 ^ n := by
+      2 * ((Q : ℝ) * B) * ((Q : ℝ) * B + B) / 2 ^ n := by
   rw [← eval_prfRealGame_ofbToPrfDistinguisher hlen adversary false n,
     ← eval_prfRealGame_ofbToPrfDistinguisher hlen adversary true n]
-  have hcost := isCostBounded_blockModeWordAdversary hQ L
-  have h₀ := advantage_idealExperiment_ofbReduction_le L false hcost
-  have h₁ := advantage_idealExperiment_ofbReduction_le L true hcost
-  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary false hL] at h₀
-  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary true hL] at h₁
+  have hcost := isCostBounded_blockModeWordAdversary hQ B
+  have h₀ := advantage_idealExperiment_ofbReduction_le B false hcost
+  have h₁ := advantage_idealExperiment_ofbReduction_le B true hcost
+  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary false hB] at h₀
+  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary true hB] at h₁
   refine (advantage_le_four _
     (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary false) n))
-    (ProbComp.eval (blockModeIdealExperiment L (blockModeWordAdversary adversary n)))
+    (ProbComp.eval (blockModeIdealExperiment B (blockModeWordAdversary adversary n)))
     (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) _).trans ?_
   rw [Nat.cast_mul] at h₀ h₁
   ring_nf at h₀ h₁ ⊢
@@ -420,8 +414,11 @@ theorem PseudorandomFunction.indcpa_ofbWordEncrypt {family : List Bool → List 
   let P : ℕ → ℕ := fun n => c * (n + 2) ^ d
   have hq (n : ℕ) : (adversary n []).IsQueryBounded (P n) := by
     simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).1
-  have hl (n : ℕ) : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ P n := by
-    simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).2
+  have hl (n : ℕ) : (adversary n []).QueriesSatisfy fun request =>
+      (undelimit request.2).length / n ≤ P n := by
+    have hbit : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ P n := by
+      simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).2
+    exact hbit.mono fun _ h => (Nat.div_le_self _ _).trans ((length_undelimit_le _).trans h)
   have hprf₀ := hprf.secure (ofbToPrfDistinguisher adversary false)
     (isOraclePPT_ofbToPrfDistinguisher hadversary false)
   have hprf₁ := hprf.secure (ofbToPrfDistinguisher adversary true)

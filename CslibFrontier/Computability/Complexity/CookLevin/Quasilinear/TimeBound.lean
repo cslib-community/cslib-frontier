@@ -223,20 +223,18 @@ public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t :
   · intro T
     obtain ⟨hsat, hthree, hlen, hvar⟩ := h a
     exact ⟨hsat.trans ⟨fun hs => ⟨fun d hd => (hthree d hd).le, hs⟩, And.right⟩, hlen, hvar⟩
-  have henc : ComputableInPolyTime (fun a => enc a) enc encBits := .of_eq fun _ => rfl
   have hlen_enc := encoding_length enc
   -- the number of bits of a time
-  have hta := binary_size.comp (unary_to_binary.comp ht)
-  have htn := binary_size.comp (unary_to_binary.comp
-    (by polytime : ComputableInPolyTime (fun a => (enc a).length + 2) enc encUnary))
   have hκ : ComputableInPolyTime κ enc encUnary := by
-    have := unary_max' hta htn
+    have hmax := unary_max' (binary_size.comp (by polytime : ComputableInPolyTime
+      (fun a => t (enc a).length) enc encNat))
+      (binary_size.comp (by polytime : ComputableInPolyTime
+        (fun a => (enc a).length + 2) enc encNat))
     polytime [κ]
   -- the number of clauses, in unary through the bound `c T⁴`
   have hnum : ComputableInPolyTime (fun a => 2 ^ clauseBits (κ a)) enc encUnary := by
-    have hbound : ComputableInPolyTime (fun a => c * (t (enc a).length + (enc a).length + 2) ^ 4)
-        enc encUnary :=
-      unary_mul' (const c) ((unary_pow 4).comp (unary_add' (unary_add' ht hlen_enc) (const 2)))
+    have hbound := unary_mul' (const c)
+      ((unary_pow 4).comp (unary_add' (unary_add' ht hlen_enc) (const 2)))
     refine (binary_min_unary' hbound (by polytime)).of_enc_eq fun a =>
       congrArg _ (Nat.min_eq_right ?_).symm
     obtain ⟨-, -, hlen, -⟩ := h a
@@ -247,15 +245,11 @@ public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t :
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.log_le_self _ _) 3)
       _ = c * T ^ 4 := by ring
   -- a clause, from the instance and its index
-  have hkey : ComputableInPolyTime (fun p : α × ℕ => (κ p.1, p.2)) (encProd enc encUnary)
-      (encProd encUnary encNat) := (hκ.comp (fst _ _)).prod (unary_to_binary.comp (snd _ _))
   have hsym : ComputableInPolyTime (fun p : α × ℕ => (enc p.1)[pos (κ p.1, p.2)]?)
       (encProd enc encUnary) (encSilentOption encBool) :=
     (listGetElem?_binary encBool).comp
-      ((bitsToList.comp (henc.comp (fst _ _))).prod (hpos.comp hkey))
-  have hone : ComputableInPolyTime (fun p : α × ℕ =>
-      clause ((κ p.1, p.2), (enc p.1)[pos (κ p.1, p.2)]?))
-      (encProd enc encUnary) (encClause encNat) := hclause.comp (hkey.prod hsym)
+      ((bitsToList.comp ((ComputableInPolyTime.of_eq (encIn := enc) (encOut := encBits)
+        fun _ => rfl).comp (fst _ _))).prod (by polytime))
   polytime
 
 end Cslib.Complexity.CookLevin.Quasilinear

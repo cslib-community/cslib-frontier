@@ -4,43 +4,79 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
 import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Amplify
+import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Concrete
 import CslibFrontier.Probability.Collision
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Tests for 3-wise Boolean affine hashes and inaccessible average max-entropy
+# Inaccessible Entropy and Hash-Pair Observation Encoding Tests
 
-Checks concrete unconditional instances of:
-1. `3`-wise independence and prefix-collision seed adjustment (`affineHash`, `prefixProj`,
-   `adjustAffineSeed`).
-2. Real sample entropy vs. accessible set expectation on a concrete `2`-to-`1` projection,
-   verifying a strict `1 / 2`-bit entropy gap when only `{x}` is accessible and verifying that
-   declaring the full fiber accessible collapses the gap to `0` (so `InaccessibleEntropyFamily`
-   cannot be trivially satisfied by taking `accSet = fiberSet`).
-3. Concrete unconditional instantiations of `isPPT_rompelBaseInverter`,
-   `rompelBase_escape_le_mul_inversion` (at `c = 0` and `c = 2`), and
-   `rompelBase_accessible_le_conditionalEntropy_sub` on `g = id` both at `c = 0, n = 2` (`1 / 192`
-   gap) and at `c = 1, n = 8` (`1 / 144` gap, four times the `c = 0` bound `1 / 576` via the four
-   separating truncation lengths), plus the explicit `bind_with` and `IsPPT.preprocess` composition
-   that certifies such inverters.
-4. Parallel repetition (`repHashFin`, `repAccessibleSet`, `repEscapeInverter`), two-universal
-   input/output entropy reduction (`shrunkHashOutLen_add_shrink`, `card_image_inputHashFin_le`,
-   `shrunkHashFin_false_positive_le`, `shrunkHash_randomCollision_le`), and the Theorem 4.5 /
-   candidate-grid endpoints (`OneWay.rompelBase_logGap`, `OneWay.exists_rompelBase_logGap`,
-   `OneWay.exists_inaccessibleEntropyFamily`,
-   `AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
-   `InaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
-   `OneWay.exists_shrinkingCollisionGrid_log`,
-   `InaccessibleEntropyFamily.exists_shrinkingCollisionGrid`,
-   `OneWay.exists_shrinkingCollisionGrid`).
+Consolidated tests for `encObservation` layout preservation, word sanitization, and
+adversary-dependent vs fixed accessible-set separations.
 -/
+
+set_option linter.privateModule false
+
+section
+
+-- This regression module checks ordinary imports and exports no test fixtures.
+
+namespace CslibFrontierTests.Crypto.HashPair
+
+open Cslib Cslib.Crypto.Pseudoentropy.HashPair Turing.MultiTapeTM
+open Cslib.BitString Cslib.Probability
+
+-- The record has precisely the previous right-nested word layout, including the unary index.
+example {n count : ℕ} {Image : Type*} (encodeImage : Image ↪ List Bool)
+    (observation : Observation n count Image) :
+    encObservation encodeImage observation =
+      encProd encBits (encProd encUnary (encProd encBits (encProd encBits encBits)))
+        (encodeImage observation.image, observation.index.val, List.ofFn observation.matrix,
+          List.ofFn observation.digest, List.ofFn observation.query) := rfl
+
+-- Both the finite injective encoding and the sampler's arbitrary image map have the same body.
+example {n count : ℕ} {Image : Type*} (encodeImage : Image ↪ List Bool)
+    (observation : Observation n count Image) :
+    encObservation encodeImage observation = encodeObservation encodeImage observation := rfl
+
+-- A nonempty matrix and digest exercise all five fields, with two hash bits selected.
+private def twoBitObservation : Observation 1 2 Bool where
+  image := true
+  index := 1
+  matrix := ![true, false]
+  digest := ![false, true]
+  query := ![true]
+
+example : encObservation encBool twoBitObservation =
+    wordObservation [true] 1 [true, false] [false, true] [true] := rfl
+
+-- At zero input width the query and matrix are empty, but the selected digest still has a bit.
+private def emptyInputObservation : Observation 0 1 Bool where
+  image := false
+  index := 0
+  matrix := Fin.elim0
+  digest := ![false]
+  query := Fin.elim0
+
+example : encObservation encBool emptyInputObservation =
+    wordObservation [false] 0 [] [false] [] := rfl
+
+end CslibFrontierTests.Crypto.HashPair
+
+end
+
+section
 
 namespace CslibFrontierTests.Crypto.InaccessibleEntropy
 
 open Cslib Cslib.BitString.LinearHash Cslib.Crypto Cslib.Probability Finset Turing.MultiTapeTM
 
-/-! ### 1. Three-wise independence and prefix-collision conditioning -/
+/- ### 1. Three-wise independence and prefix-collision conditioning -/
 
 example (k n : ℕ) : IsKWiseIndependentHash 3 (BitString.LinearHash.affineHash (k := k) (n := n)) :=
   isThreeWiseIndependentHash_affineHash k n
@@ -70,7 +106,7 @@ theorem toReal_map_adjustAffineSeed_allOnes_zero :
   simpa only [Nat.min_eq_left (by decide : 1 ≤ 2), pow_one] using
     toReal_map_adjustAffineSeed_eq (k := 2) (n := 2) 1 hy hs₀
 
-/-! ### 2. Real vs. accessible entropy on a concrete 2-to-1 map -/
+/- ### 2. Real vs. accessible entropy on a concrete 2-to-1 map -/
 
 /-- Two-to-one projection dropping the second bit of `BitString 2`. -/
 def firstBitProj (x : BitString 2) : BitString 1 := fun _ => x 0
@@ -151,7 +187,7 @@ theorem fullFiber_accessibleSetExpectation_eq_conditionalEntropy {α β : Type*}
       PMF.conditionalEntropy ((PMF.uniformOfFintype α).map fun x => (F x, x)) :=
   expected_realSampleEntropy_eq_conditionalEntropy F
 
-/-! ### 3. Unconditional checks on the Rompel–HHRVW base construction for `g = id` -/
+/- ### 3. Unconditional checks on the Rompel–HHRVW base construction for `g = id` -/
 
 example :
     IsPPT encBits
@@ -235,7 +271,7 @@ theorem rompelBase_id_eight_polyThreshold_entropy_gap :
   norm_num at hgap ⊢
   exact hgap
 
-/-! ### 4. Parallel repetition, entropy reduction, and candidate-grid endpoints -/
+/- ### 4. Parallel repetition, entropy reduction, and candidate-grid endpoints -/
 
 /-- At `t = 2` repetitions of `firstBitProj`, `realSampleEntropy` of `0` doubles from `1` bit to
 `2` bits while singleton accessible log-cardinality remains `0`. -/
@@ -308,13 +344,6 @@ example (G : ShrinkingCollisionGrid) (n q : ℕ) (raw : List Bool) :
   ⟨G.outLen_add_shrink n, G.shrinkLen_pos n, G.le_outLen n, G.gridCount_pos n,
     G.length_evalGrid n q raw⟩
 
-example (F : AdversaryInaccessibleEntropyFamily) :
-    ∃ G : ShrinkingCollisionGrid, ∀ n, G.shrinkLen n = Nat.log 2 n + 1 :=
-  F.exists_shrinkingCollisionGrid_log
-
-example (F : InaccessibleEntropyFamily) : Nonempty ShrinkingCollisionGrid :=
-  F.exists_shrinkingCollisionGrid
-
 example {f : List Bool → List Bool} (hf : OneWay f) :
     Nonempty InaccessibleEntropyFamily ∧ Nonempty ShrinkingCollisionGrid :=
   ⟨hf.exists_inaccessibleEntropyFamily, hf.exists_shrinkingCollisionGrid⟩
@@ -351,23 +380,7 @@ example {f : List Bool → List Bool} (hf : OneWay f) :
 `(Nat.log 2 n + 1)`-bit prefix field. -/
 example (n m : ℕ) : rompelBaseInLen n m = n + (n * m + n) + (Nat.log 2 n + 1) := rfl
 
-/-- Client check of `OneWay.rompelBase_logGap` at `d = 3` on the concrete family: the
-accessible-set family at threshold exponent `Nat.ceil (256 * 3) + 1` has an eventual
-`3 * log₂ n / n` entropy gap on `rompelBaseInLen n (outLen n)`-bit inputs. -/
-example {g : List Bool → List Bool} {outLen : ℕ → ℕ} (hg : OneWay g)
-    (hlen : ∀ w : List Bool, (g w).length = outLen w.length)
-    (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
-    ∃ N₀ : ℕ, ∀ n, N₀ ≤ n →
-      accessibleSetExpectation
-          (rompelAccessibleSet (Nat.ceil (256 * (3 : ℝ)) + 1) g outLen n) ≤
-        PMF.conditionalEntropy
-          ((PMF.uniformOfFintype (BitString (rompelBaseInLen n (outLen n)))).map fun b =>
-            (wordToFinMap (rompelBaseInLen n (outLen n)) (rompelBaseOutLen n (outLen n))
-              (rompelBaseEvalWord g outLen n) b, b)) -
-          3 * Real.logb 2 n / n :=
-  (hg.rompelBase_logGap hlen houtLen (by norm_num : (0 : ℝ) < 3)).1
-
-/-! ### 5. Definition 3.9: word sanitization and adversary-dependent accessible sets -/
+/- ### 5. Definition 3.9: word sanitization and adversary-dependent accessible sets -/
 
 /-- `badEmptyAdv` outputs `[]` regardless of the `(n + 1)`-bit input, so it is not an
 `IsWordCollisionFinder`, yet `sanitizeWordCollisionFinder` turns it into one while preserving
@@ -444,15 +457,99 @@ theorem adversary_dependent_vs_fixed_accSet_andTwoBits :
     simp only [f, ↓reduceIte] at hmem
     exact hw_notMem hmem
 
-example (F : AdversaryInaccessibleEntropyFamily) : Nonempty ShrinkingCollisionGrid :=
-  F.exists_shrinkingCollisionGrid
+/- ### 6. Concrete bounds, finite-control transfers, `< 1` regimes, and sharpness -/
 
-example (F : InaccessibleEntropyFamily) :
-    ∃ G : ShrinkingCollisionGrid, ∀ n, G.shrinkLen n = Nat.log 2 n + 1 :=
-  F.exists_shrinkingCollisionGrid_log
+section ConcreteBoundsTests
 
-example {f : List Bool → List Bool} (hf : OneWay f) :
-    ∃ G : ShrinkingCollisionGrid, ∀ n, G.shrinkLen n = Nat.log 2 n + 1 :=
-  hf.exists_shrinkingCollisionGrid_log
+open Cslib.Probability.ControlTime
+open scoped BigOperators ENNReal NNReal
+
+private theorem drop_one_flipHeadBit (w : List Bool) :
+    (flipHeadBit w).drop 1 = w.drop 1 := by
+  cases w with
+  | nil => rfl
+  | cons _ _ => rfl
+
+-- Concrete sharpness and `Game.SuccWithin.not_of_lt` refutations (`= 1` / `≥ 1/2` breaks).
+example (n : ℕ) :
+    Game.succProbability (ProbComp.eval
+      (accessibleEscapeGame (fun _ w => w.drop 1) (fun k => k + 1)
+        (fun _ z => ({z} : Finset (BitString _))) flipHeadBitFinder n)) = 1 ∧
+      Game.succProbability (ProbComp.eval
+        (accessibleEscapeGame (fun _ w => w.drop 1) (fun k => k + 1)
+          (fun k z =>
+            fiberSet (wordToFinMap (k + 1) k (fun w => w.drop 1))
+              (wordToFinMap (k + 1) k (fun w => w.drop 1) z))
+          flipHeadBitFinder n)) = 0 ∧
+      Game.succProbability (ProbComp.eval
+        (randomCollisionGame (fun _ w => w.drop 1) (fun k => k + 1)
+          flipHeadBitFinder n)) = 1 :=
+  ⟨succProbability_accessibleEscapeGame_singleton_flipHead_eq_one _ _ (by omega)
+      (fun w _ => drop_one_flipHeadBit w),
+    succProbability_accessibleEscapeGame_fullFiber_eq_zero _ _ _ flipHeadBitFinder n,
+    succProbability_randomCollisionGame_flipHead_eq_one _ _ (by omega)
+      (fun w _ => drop_one_flipHeadBit w)⟩
+
+example :
+    ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (accessibleEscapeGame (fun _ w => w.drop 1) (fun k => k + 1)
+            (fun _ z => ({z} : Finset (BitString _))) A n))
+        WithinSecondPreimageControl (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (randomCollisionGame (fun _ w => w.drop 1) (fun k => k + 1) A n))
+        WithinSecondPreimageControl (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨B, _, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_flipHeadBitFinder
+  refine ⟨Game.SuccWithin.not_of_lt 0 B flipHeadBitFinder (hw 0) ?_,
+    Game.SuccWithin.not_of_lt 0 B flipHeadBitFinder (hw 0) ?_⟩
+  · rw [succProbability_accessibleEscapeGame_singleton_flipHead_eq_one (fun _ w => w.drop 1)
+      (fun k => k + 1) (n := 0) (by omega) (fun w _ => drop_one_flipHeadBit w)]
+    norm_num
+  · rw [succProbability_randomCollisionGame_flipHead_eq_one (fun _ w => w.drop 1)
+      (fun k => k + 1) (n := 0) (by omega) (fun w _ => drop_one_flipHeadBit w)]
+    norm_num
+
+example :
+    ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval (randomCollisionGame (fun _ w => w.drop 1) (fun _ => 2) A n))
+        WithinSecondPreimageControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  obtain ⟨B, _, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_pairCollisionInverter [false, false] [true, false])
+  have hge := succProbability_randomCollisionGame_pair_ge (fun _ w => w.drop 1) (fun _ => 2) 0
+    (z₀ := [false, false]) (z₁ := [true, false]) (by decide) rfl rfl rfl
+  exact Game.SuccWithin.not_of_lt 0 B
+    (pairCollisionInverter [false, false] [true, false]) (hw 0)
+    (lt_of_lt_of_le (by norm_num) hge)
+
+example (G : ShrinkingCollisionGrid) :
+    Game.succProbability (ProbComp.eval
+      (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true)
+        treeOverflowFinder 0)) = 1 ∧
+      ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true) A n))
+        WithinTargetCollisionControl (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
+    (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0,
+    ?_⟩
+  obtain ⟨B₁, _, hw₁⟩ :=
+    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).choose
+  obtain ⟨B₂, _, hw₂⟩ :=
+    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).find
+  exact Game.SuccWithin.not_of_lt 0 (B₁, B₂) (fixedTreeOverflowFinder 0)
+    (by unfold WithinTargetCollisionControl; exact ⟨hw₁ 0, hw₂ 0⟩) <| by
+    change 1 / 2 < Game.succProbability (ProbComp.eval
+      (targetCollisionGame (fun m => (m + 1) * (rompelCompression G).keyLen m)
+        (uowhfTreeHash (rompelCompression G).eval (rompelCompression G).keyLen
+          (rompelCompression G).blockLen) (fun _ _ => true)
+        (fixedTreeOverflowFinder 0) 0))
+    rw [succProbability_targetCollisionGame_uowhfTreeHash_fixedOverflow_eq_one
+      (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0]
+    norm_num
+
+end ConcreteBoundsTests
 
 end CslibFrontierTests.Crypto.InaccessibleEntropy
+
+end

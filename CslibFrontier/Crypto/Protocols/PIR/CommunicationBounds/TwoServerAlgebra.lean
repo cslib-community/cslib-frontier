@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Logarithmic Combining Lemmas for PIR Total-Communication Lower Bounds
@@ -97,23 +94,20 @@ theorem logb_of_pow_two_gt {c p m q q' : ℕ} {K n γ D : ℝ}
         D - (q' : ℝ) * Real.logb 2 (1 / γ) < (c : ℝ) := by
   have hn_pos : 0 < n := by linarith
   have hL_pos : 0 < Real.logb 2 n := lt_of_lt_of_le zero_lt_one (one_le_logb_two hn)
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hγ_pow : γ ^ q' ≤ γ ^ q := pow_le_pow_of_le_one hγ_pos.le hγ_le hq
-  have hgt' : n ^ p * γ ^ q' / (K * Real.logb 2 n ^ m) < (2 : ℝ) ^ c := by
-    refine lt_of_le_of_lt ?_ hgt
-    exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hγ_pow (by positivity))
-      (by positivity)
-  have hnum_pos : 0 < n ^ p * γ ^ q' := by positivity
-  have hden_pos : 0 < K * Real.logb 2 n ^ m := by positivity
-  have hlog_lt := (Real.logb_lt_logb_iff one_lt_two (div_pos hnum_pos hden_pos)
-    (by positivity : (0 : ℝ) < (2 : ℝ) ^ c)).mpr hgt'
-  rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at hlog_lt
-  rw [Real.logb_div hnum_pos.ne' hden_pos.ne',
-    Real.logb_mul (pow_pos hn_pos p).ne' (pow_pos hγ_pos q').ne',
-    Real.logb_mul hK.ne' (pow_pos hL_pos m).ne',
-    Real.logb_pow, Real.logb_pow, Real.logb_pow] at hlog_lt
-  have hinv : Real.logb 2 (1 / γ) = -Real.logb 2 γ := by rw [one_div, Real.logb_inv]
-  rw [hinv]
-  linarith
+  rw [Real.logb] at hK_le
+  have hK' : Real.log K ≤ D * Real.log 2 := (div_le_iff₀ hlog2).1 hK_le
+  have hlt : (p : ℝ) * Real.log n - (m : ℝ) * Real.log (Real.logb 2 n) -
+      D * Real.log 2 - (q' : ℝ) * Real.log (1 / γ) < (c : ℝ) * Real.log 2 := by
+    real_log [hgt, hγ_pow]
+  have hdiv := (div_lt_iff₀ hlog2).2 hlt
+  simp only [Real.logb] at hdiv ⊢
+  linarith [show ((p : ℝ) * Real.log n - (m : ℝ) * Real.log (Real.log n / Real.log 2) -
+      D * Real.log 2 - (q' : ℝ) * Real.log (1 / γ)) / Real.log 2 =
+      (p : ℝ) * (Real.log n / Real.log 2) -
+        (m : ℝ) * (Real.log (Real.log n / Real.log 2) / Real.log 2) -
+        D - (q' : ℝ) * (Real.log (1 / γ) / Real.log 2) by field_simp [hlog2.ne']]
 
 end LogHelpers
 
@@ -122,15 +116,11 @@ section Constants
 private theorem logb_pow_two_lt_of_pow_lt {K B : ℝ} (k m : ℕ) (hK : 0 < K) (hk : 1 ≤ k)
     (hlt : K ^ k < (2 : ℝ) ^ m) (hB : (m : ℝ) / (k : ℝ) ≤ B) :
     Real.logb 2 K ≤ B := by
-  have hk_pos : 0 < (k : ℝ) := by exact_mod_cast hk
-  have hlog : Real.logb 2 (K ^ k) < (m : ℝ) := by
-    have h := (Real.logb_lt_logb_iff one_lt_two (pow_pos hK k) (by positivity)).mpr hlt
-    have hm : Real.logb 2 ((2 : ℝ) ^ m) = (m : ℝ) := by
-      rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
-    exact hm ▸ h
-  rw [Real.logb_pow] at hlog
-  have hdiv : Real.logb 2 K < (m : ℝ) / (k : ℝ) := (lt_div_iff₀ hk_pos).mpr (by linarith)
-  exact hdiv.le.trans hB
+  have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have h1 : (k : ℝ) * Real.log K < (m : ℝ) * Real.log 2 := by real_log [hlt]
+  rw [Real.logb, div_le_iff₀ hlog2]
+  nlinarith [(div_le_iff₀ hk_pos).1 hB]
 
 private theorem logb_mul_log_two_pow_le (M : ℝ) (k B : ℕ) (hM : 0 < M)
     (hlt : M * (0.6931471808 : ℝ) ^ k < (2 : ℝ) ^ B) :

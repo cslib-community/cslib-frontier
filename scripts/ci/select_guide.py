@@ -28,6 +28,14 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+try:
+    from .select_checks import is_subtree_agents_md
+except ImportError:
+    _CI_DIR = str(Path(__file__).resolve().parent)
+    if _CI_DIR not in sys.path:
+        sys.path.insert(0, _CI_DIR)
+    from select_checks import is_subtree_agents_md
+
 
 RENDER_FILES = frozenset({
     "lakefile.toml",
@@ -50,10 +58,10 @@ SAFE_NON_LIBRARY_PATHS = frozenset({
     "CONTRIBUTING.md",
     "ROADMAP.md",
     "references.bib",
+    "CslibFrontierResults.lean",
 })
 SAFE_NON_LIBRARY_DIRS = (
     "CslibFrontierTests/",
-    "CslibFrontierKiCadTests/",
     "CslibFrontierResults/",
     "policy/",
     "results/",
@@ -391,6 +399,8 @@ def guide_import_closure(root: Path) -> set[str]:
     queue: deque[str] = deque()
     for gf in guide_files:
         for mod in parse_header_imports(gf):
+            if mod.split(".", 1)[0] in ("CslibFrontierResults", "CslibFrontierTests"):
+                raise AmbiguousHeader(f"guide imports non-library module: {mod}")
             if mod == "CslibFrontier" or mod.startswith("CslibFrontier."):
                 if mod not in closure:
                     closure.add(mod)
@@ -447,7 +457,7 @@ def is_render_trigger(path: str) -> bool:
 
 
 def is_safe_non_library(path: str) -> bool:
-    if path in SAFE_NON_LIBRARY_PATHS:
+    if path in SAFE_NON_LIBRARY_PATHS or is_subtree_agents_md(path):
         return True
     return any(path.startswith(prefix) for prefix in SAFE_NON_LIBRARY_DIRS)
 

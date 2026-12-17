@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Log
@@ -189,7 +189,7 @@ private theorem eq_sum_C_mul_X_of_isHomogeneous_one {K : Type u} [CommSemiring K
         have := congrArg (fun f => f j) h
         simp only [Finsupp.single_eq_same, Finsupp.single_eq_of_ne hji] at this
         omega
-      simp only [hne, ↓reduceIte, mul_zero]
+      simp only [Ne.symm hne, ↓reduceIte, mul_zero]
     · intro hnot
       exact (hnot (Finset.mem_univ i)).elim
   · rw [hp.coeff_eq_zero hd]

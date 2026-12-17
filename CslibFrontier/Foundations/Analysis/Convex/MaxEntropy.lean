@@ -12,12 +12,10 @@ public import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 public import Mathlib.LinearAlgebra.Dual.Defs
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.StdBasis
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Maximum-entropy distributions on finite standard simplices
@@ -81,19 +79,11 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
       (Set.mem_Ici.mpr (τ₀.weights_nonneg s)) (by linarith : 0 ≤ 1 - t) ht_pos.le (by ring)
     have hnn : 0 ≤ t * Real.negMulLog (τ₀.weights s) :=
       mul_nonneg ht_pos.le (Real.negMulLog_nonneg (τ₀.weights_nonneg s) (τ₀.weights_apply_le_one s))
-    simp only [τt, weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
+    simp only [τt, weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hconc ⊢
     linarith
   have hlog_lt : Real.log (t * τ₀.weights s₀) < -(HStar + 1) / τ₀.weights s₀ := by
-    have hprod_lt : t * τ₀.weights s₀ < Real.exp (-(HStar + 1) / τ₀.weights s₀) := by
-      have h1 : t * τ₀.weights s₀ ≤ t * 1 :=
-        mul_le_mul_of_nonneg_left (τ₀.weights_apply_le_one s₀) ht_pos.le
-      have h2 : 0 < Real.exp (-(HStar + 1) / τ₀.weights s₀) := Real.exp_pos _
-      dsimp only [t] at h1 ⊢; linarith
-    calc Real.log (t * τ₀.weights s₀)
-        < Real.log (Real.exp (-(HStar + 1) / τ₀.weights s₀)) :=
-          Real.log_lt_log (mul_pos ht_pos hs₀) hprod_lt
-      _ = -(HStar + 1) / τ₀.weights s₀ := Real.log_exp _
+    real_log [t, τ₀.weights_apply_le_one s₀]
   have hmul : τ₀.weights s₀ * Real.log (t * τ₀.weights s₀) < -(HStar + 1) := by
     have := mul_lt_mul_of_pos_left hlog_lt hs₀
     rwa [mul_div_cancel₀ _ hs₀.ne'] at this
@@ -104,7 +94,7 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
   rw [← add_sum_erase univ _ (mem_univ s₀)] at hle_max
   have hs₀_val : Real.negMulLog (τt.weights s₀) =
       -(t * (τ₀.weights s₀ * Real.log (t * τ₀.weights s₀))) := by
-    simp only [τt, weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
+    simp only [τt, weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul, h0, mul_zero, zero_add, Real.negMulLog]
     ring
   linarith
@@ -176,11 +166,8 @@ theorem exists_dual_exp_of_isMaxOn_shannonEntropy_fiber
       Pi.basisFun_apply] at hev
   have hsplit : ψ (A (Pi.single s 1), 1) = ψ (A (Pi.single s 1), 0) + ψ (0, 1) := by
     rw [← map_add]; simp
-  rw [← Real.exp_sub]
-  have hlog : Real.log (τStar.weights s) =
-      (-(ψ.comp (LinearMap.inl ℝ E ℝ))) (A (Pi.single s 1)) - (ψ (0, 1) + 1) := by
-    simp only [LinearMap.neg_apply, LinearMap.coe_comp, Function.comp_apply, LinearMap.inl_apply]
-    linarith
-  rw [← hlog, Real.exp_log (hτStar_pos s)]
+  have hpos := hτStar_pos s
+  simp only [LinearMap.neg_apply, LinearMap.coe_comp, Function.comp_apply, LinearMap.inl_apply]
+  real_log [hdual, hsplit]
 
 end Convexity.StdSimplex

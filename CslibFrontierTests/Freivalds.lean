@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Init
 import CslibFrontier.Algorithms.Lean.Freivalds
+import CslibFrontier.Algorithms.Lean.Freivalds.Powering
+meta import CslibFrontier.Algorithms.Lean.Freivalds.Powering
 import CslibFrontier.Algorithms.WordRAM.Freivalds
 meta import CslibFrontier.Algorithms.WordRAM.Freivalds
 import CslibFrontier.Probability.PMF.Uniform
@@ -207,6 +209,26 @@ theorem wordRAM_zmod2_square_checks :
     (by decide) hw_ok (T := T) (verifyTime_square_eq 4 2).le
   exact ⟨hhalt, hcalls, hbits, hcomp (by decide), hbad⟩
 
+/-- Direct witness for `mulVecCode_spec` at width `w = 4` (`q = 2`) with explicit `hv_fit`
+bounds on the input vector slice, alongside `¬Fits 4 17` showing an oversized entry whose residue
+`17 % 2 = 1` would fit is excluded. -/
+example :
+    let x : Data 28 :=
+      ⟨fun r => if r = Reg.one then 1 else if r = Reg.qReg then 2
+        else if r = Reg.vecPtr then 4 else if r = Reg.outPtr then 6
+        else if r = Reg.rowsReg ∨ r = Reg.colsReg then 2 else 0,
+       fun a => if a = 0 ∨ a = 2 ∨ a = 3 ∨ a = 4 ∨ a = 5 then 1 else 0⟩
+    (∃ y, ExecWithin 4 mulVecCode x y 72 ∧
+      VecAt y.mem 6 (A2 *ᵥ readVec 2 x.mem 4 2)) ∧ ¬Fits 4 17 := by
+  intro x
+  obtain ⟨y, hy, hvec, -⟩ :=
+    mulVecCode_spec (w := 4) (q := 2) (mBase := 0) (vBase := 4) (oBase := 6) A2 x
+      rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun i j => by fin_cases i <;> fin_cases j <;> decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (fun j hj => by interval_cases j <;> decide)
+  exact ⟨⟨y, hy, hvec⟩, by decide⟩
+
 /-- Rectangular `2 × 3` by `3 × 2` soundness over `ZMod 5` at width `w = 8`. -/
 example :
     let T := verifyTime 3 2 3 2
@@ -236,5 +258,42 @@ example :
   obtain ⟨hhalt, hcalls, _, _, hsound⟩ :=
     verifyProgram_square_spec A100 B100 C100_bad hw (T := T) le_rfl
   exact ⟨hhalt, hcalls, hsound (by decide)⟩
+
+/-! ## Jointly small-bias powering probes -/
+
+private def sbA : Matrix (Fin 2) (Fin 3) (ZMod 2) := !![1, 0, 1; 0, 1, 1]
+private def sbB : Matrix (Fin 3) (Fin 2) (ZMod 2) := !![1, 0; 0, 1; 1, 1]
+private def sbC : Matrix (Fin 2) (Fin 2) (ZMod 2) := !![0, 1; 1, 0]
+private def sbWrong : Matrix (Fin 2) (Fin 2) (ZMod 2) := !![0, 1; 1, 1]
+
+#guard checkBlock sbA sbB sbC (fun p : Fin 2 × Fin 2 => if p.1 = p.2 then 1 else 0)
+#guard !checkBlock sbA sbB sbWrong (fun p : Fin 2 × Fin 2 => if p.1 = p.2 then 1 else 0)
+#guard checkBlock sbA sbB sbWrong (fun p : Fin 0 × Fin 2 => Fin.elim0 p.1)
+#guard checkBlock sbA (0 : Matrix (Fin 3) (Fin 0) (ZMod 2)) 0
+  (fun p : Fin 2 × Fin 0 => Fin.elim0 p.2)
+-- One shared fair bit gives 1/2 acceptance, two independent bits 1/4, rank-two error 1/16.
+#guard (Finset.univ.filter fun b : Bool =>
+    checkBlock (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0
+      (fun _ : Fin 2 × Fin 1 => bit b) = true).card = 1
+#guard (Finset.univ.filter fun x : Fin 2 × Fin 1 → Bool =>
+    checkBlock (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0
+      (fun p => bit (x p)) = true).card = 1
+#guard (Finset.univ.filter fun x : Fin 2 × Fin 2 → Bool =>
+    checkBlock (1 : Matrix (Fin 2) (Fin 2) (ZMod 2)) 1 0
+      (fun p => bit (x p)) = true).card = 1
+#guard poweringProbes 1 2 1 (![false, false], ![true, false]) (0, 0)
+#guard !poweringProbes 1 2 1 (![false, false], ![true, false]) (0, 1)
+
+example (k h : ℕ) :
+    ProbComp.eval (verifySeeded (poweringProbes k 2 h) sbA sbB sbC) = PMF.pure true :=
+  eval_verifySeeded_of_mul_eq _ (by decide)
+
+example {h : ℕ} (hh : 0 < h) :
+    (ProbComp.eval (verifySeeded (poweringProbes 2 1 h)
+      (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0) true).toReal ≤
+      (1 + 3 / (h : ℝ)) / 4 := by
+  convert eval_verifySeeded_poweringProbes_true_le 2 hh (n := 1)
+    (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0 using 1
+  norm_num
 
 end CslibFrontierTests.Freivalds

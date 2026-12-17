@@ -19,7 +19,8 @@ native resource theorem is asserted. Incoming counts are derived by the existing
 public section
 open Finset Cslib
 open scoped BigOperators
-namespace Matrix.FourthRootHierarchyParams
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Matrix
 
 variable (P : FourthRootHierarchyParams 16 1 16 32 8)
 
@@ -123,7 +124,7 @@ variable {V ι κ : Type u} [Fintype V] [Fintype ι] [Fintype κ]
   {f π : ℝ} {C : Matrix V V ℝ} {i : ℕ}
 
 /-- Actual pilot sampling data: the incoming count comes from the existing detector theorem. -/
-noncomputable def pilotSampling
+@[expose] noncomputable def pilotSampling
     (hXY : Probability.RetentionChannels X Y f π 1 16 32 8)
     (hYX : Probability.RetentionChannels Y X f π 1 16 32 8)
     (hf : 0 < f) (hπ : 0 < π) (hC : ∀ x y, 0 ≤ C x y)
@@ -136,7 +137,7 @@ noncomputable def pilotSampling
     (fun _ => P.incomingCutoff_one) (fun _ _ => P.aux_zero_on_detector)
 
 /-- Actual correction sampling data with the final pilot multiplier and derived incoming count. -/
-noncomputable def correctionSampling
+@[expose] noncomputable def correctionSampling
     (hXY : Probability.RetentionChannels X Y f π 1 16 32 8)
     (hYX : Probability.RetentionChannels Y X f π 1 16 32 8)
     (hf : 0 < f) (hπ : 0 < π) (hC : ∀ x y, 0 ≤ C x y)
@@ -325,4 +326,4 @@ theorem incomingCutoff_complement_root :
     ∃ K, LipschitzWith K fun r => (1 - P.incomingCutoff r) ^ (4⁻¹ : ℝ) := by
   simpa only [incomingCutoff, sub_sub_cancel] using
     exists_lipschitzWith_polynomialSwitch4_root P.τ₀ P.τ₁
-end Matrix.FourthRootHierarchyParams
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams

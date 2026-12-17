@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Option
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Bounded retries and independent coordinates
@@ -192,10 +193,8 @@ theorem evalWith_retry_some (fuel : ℕ) (a : α) :
       · by_cases hb : good b <;> simp [hb, hba, hba.symm]
     rw [retry_succ, evalWith_bind, PMF.bind_apply]
     refine (tsum_congr hterm).trans ?_
-    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih,
-      Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih]
+    sum_ring [Finset.sum_range_succ', pow_succ']
 
 variable (cost : ι → ℝ≥0∞)
 
@@ -217,9 +216,7 @@ theorem expectedCost_retry (fuel : ℕ) :
   induction fuel with
   | zero => simp
   | succ fuel ih =>
-    rw [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    sum_ring [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_succ']
 
 /-- **Expected cost of a retry loop.** If one run fails with probability at most `1 / 2`, the loop
 costs at most twice a run in expectation, whatever the fuel. -/
@@ -531,7 +528,7 @@ theorem closeTo_retrySome_conditioned (attempt : ProbComp (Option α))
     (fuel : ℕ) {q : ℝ≥0∞} (hfail : ProbComp.eval attempt none ≤ q) :
     CloseTo (ProbComp.eval (retrySome attempt fuel)) (conditionedSome attempt hgood)
       (q ^ fuel) := by
-  refine (CloseTo.of_one_sub_mul_le fun o => ?_).mono (pow_le_pow_left' hfail fuel)
+  refine (CloseTo.of_one_sub_mul_le fun o => ?_).mono (pow_le_pow_left hfail fuel)
   cases o with
   | none =>
     have h0 : conditionedSome attempt hgood none = 0 := by
@@ -594,9 +591,9 @@ theorem closeTo_retrySome_retrySome (attempt : ProbComp (Option α))
     simpa only [PMF.toOuterMeasure_apply_singleton, eval_retrySome_none, p] using h
   rcases le_total fuel₁ fuel₂ with h | h
   · rw [min_eq_left h]
-    exact (hle h).mono (pow_le_pow_left' hfail fuel₁)
+    exact (hle h).mono (pow_le_pow_left hfail fuel₁)
   · rw [min_eq_right h]
-    exact ((hle h).symm).mono (pow_le_pow_left' hfail fuel₂)
+    exact ((hle h).symm).mono (pow_le_pow_left hfail fuel₂)
 
 end RetrySome
 

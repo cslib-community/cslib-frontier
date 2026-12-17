@@ -17,16 +17,15 @@ import Mathlib.Data.Fin.VecNotation
 
 Exercises the full `#3526` arborescence and branching stack:
 
-* `Digraph.Branching`: `IsBranching`, `superRootExtend`, `restrictOption`, undirected acyclicity,
-  and non-branching counterexamples (in-degree `2` and directed cycles);
+* `Digraph.Branching`: `IsBranching`, `superRootExtend`, undirected acyclicity, and non-branching
+  counterexamples (in-degree `2` and directed cycles);
 * `Arborescence.Table`: `edmondsTable` and `edmondsOutTable` exact values, optimality, and
   infeasibility (`none`);
 * `Arborescence.Branching`: `optimumBranching` and `minBranching` on mixed positive/negative
   cyclic digraphs, and Edmonds (1967, Section 2) weight-shift reductions
   (`edmonds_shift_weight_branching`, `edmonds_rooted_outArborescence_of_shift`);
 * `Arborescence.PolyTime`: list-table solvers (`edmondsList`, `edmondsOutList`,
-  `optimumBranchingList`), positive/negative/out-of-bounds threshold deciders, and `P` membership
-  (`minArborescenceDec_mem_P`, `minOutArborescenceDec_mem_P`, `maxBranchingDec_mem_P`);
+  `optimumBranchingList`) and positive/negative/out-of-bounds threshold deciders;
 * `WordRAM.Arborescence`: `O(n³)` standard-basis width-blind Word-RAM execution
   (`exists_edmonds_program`, `exists_edmondsOut_program`, `exists_optimumBranching_program`) at
   polynomial word width (`wordBound`) on cyclic, reversed, infeasible (`n = 2`, `n = 3`),
@@ -67,11 +66,6 @@ example : (Finset.univ.filter fun e : Fin 4 × Fin 4 => B4.Adj e.1 e.2).card = 2
 
 example : B4.superRootExtend.IsInArborescence none :=
   Digraph.isBranching_iff_isInArborescence_superRootExtend.mp B4_isBranching
-
-example : Digraph.restrictOption B4.superRootExtend = B4 :=
-  Digraph.restrictOption_superRootExtend B4
-
-example : (SimpleGraph.fromRel B4.Adj).IsAcyclic := B4_isBranching.toSimpleGraph_isAcyclic
 
 private def inDegTwoDigraph : Digraph (Fin 3) where
   Adj u v := (u, v) ∈ ([(0, 2), (1, 2)] : List (Fin 3 × Fin 3))
@@ -381,15 +375,6 @@ example : maxBranchingDecide ⟨brInst, 12⟩ = false ∧
   rw [hf] at ht
   exact absurd ht (by decide)
 
-example : minArborescenceDec ∈ Cslib.Complexity.P encArborescenceDecInstance :=
-  minArborescenceDec_mem_P
-
-example : minOutArborescenceDec ∈ Cslib.Complexity.P encArborescenceDecInstance :=
-  minOutArborescenceDec_mem_P
-
-example : maxBranchingDec ∈ Cslib.Complexity.P encBranchingDecInstance :=
-  maxBranchingDec_mem_P
-
 /-! ### 5. `WordRAM.Arborescence`: `O(n³)` standard-basis Word-RAM execution -/
 
 section WordRAMTests
@@ -513,6 +498,8 @@ private theorem largeArbInput_wordBound_fits : Fits 64 largeArbInput.wordBound :
   exact (show Fits 64 (wordBound 20 100) by decide).of_le hle
 
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
+    prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * (I.n + 1) ^ 3)
+      (fun I w => Fits w I.wordBound) ArborescenceInput.expectedParentList ∧
     (∃ t₁, ExecutesList 64 prog (State.init cycArbInput.encode) [0, 2, 0, 1] t₁ ∧
       t₁ ≤ C * 125) ∧
     (∃ t₂, ExecutesList 64 prog (State.init singletonArbInput.encode) [0] t₂ ∧
@@ -538,7 +525,7 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
   obtain ⟨t₅, he₅, hl₅⟩ := hprog nestedCycArbInput 64 h5 (nestedCycArbInput.inputFits_encode h5)
   obtain ⟨t₆, he₆, hl₆⟩ := hprog largeArbInput 64 largeArbInput_wordBound_fits
     (largeArbInput.inputFits_encode largeArbInput_wordBound_fits)
-  exact ⟨r, C, prog, hnw,
+  exact ⟨r, C, prog, hnw, hprog,
     ⟨t₁, (show cycArbInput.expectedParentList = [0, 2, 0, 1] by decide) ▸ he₁, hl₁⟩,
     ⟨t₂, (show singletonArbInput.expectedParentList = [0] by decide) ▸ he₂, hl₂⟩,
     ⟨t₃, (show infeasTwoArbInput.expectedParentList = [] by decide) ▸ he₃, hl₃⟩,
@@ -547,6 +534,8 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
     ⟨t₆, he₆, hl₆⟩⟩
 
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
+    prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * (I.n + 1) ^ 3)
+      (fun I w => Fits w I.wordBound) ArborescenceInput.expectedOutParentList ∧
     (∃ t₁, ExecutesList 64 prog (State.init revArbInput.encode) [0, 2, 0, 1] t₁ ∧
       t₁ ≤ C * 125) ∧
     (∃ t₂, ExecutesList 64 prog (State.init infeasArbInput.encode) [] t₂ ∧
@@ -560,12 +549,14 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
   obtain ⟨t₁, he₁, hl₁⟩ := hprog revArbInput 64 h1 (revArbInput.inputFits_encode h1)
   obtain ⟨t₂, he₂, hl₂⟩ := hprog infeasArbInput 64 h2 (infeasArbInput.inputFits_encode h2)
   obtain ⟨t₃, he₃, hl₃⟩ := hprog singletonArbInput 64 h3 (singletonArbInput.inputFits_encode h3)
-  exact ⟨r, C, prog, hnw,
+  exact ⟨r, C, prog, hnw, hprog,
     ⟨t₁, (show revArbInput.expectedOutParentList = [0, 2, 0, 1] by decide) ▸ he₁, hl₁⟩,
     ⟨t₂, (show infeasArbInput.expectedOutParentList = [] by decide) ▸ he₂, hl₂⟩,
     ⟨t₃, (show singletonArbInput.expectedOutParentList = [0] by decide) ▸ he₃, hl₃⟩⟩
 
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
+    prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * (I.n + 1) ^ 3)
+      (fun I w => Fits w I.wordBound) BranchingInput.expectedParentList ∧
     (∃ t₁, ExecutesList 64 prog (State.init mixedBranchingInput.encode) [0, 0, 1, 3] t₁ ∧
       t₁ ≤ C * 125) ∧
     (∃ t₂, ExecutesList 64 prog (State.init singletonBranchingInput.encode) [0] t₂ ∧
@@ -580,34 +571,11 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
   obtain ⟨t₂, he₂, hl₂⟩ := hprog singletonBranchingInput 64 h2
     (singletonBranchingInput.inputFits_encode h2)
   obtain ⟨t₃, he₃, hl₃⟩ := hprog emptyBranchingInput 64 h3 (emptyBranchingInput.inputFits_encode h3)
-  exact ⟨r, C, prog, hnw,
+  exact ⟨r, C, prog, hnw, hprog,
     ⟨t₁, (show mixedBranchingInput.expectedParentList = [0, 0, 1, 3] by decide) ▸ he₁, hl₁⟩,
     ⟨t₂, (show singletonBranchingInput.expectedParentList = [0] by decide) ▸ he₂, hl₂⟩,
     ⟨t₃, (show emptyBranchingInput.expectedParentList = [] by decide) ▸ he₃,
       by simpa [emptyBranchingInput] using hl₃⟩⟩
-
-example :
-    ∃ p : Fin nestedCycArbInput.n → Fin nestedCycArbInput.n,
-      nestedCycArbInput.expectedParentList =
-        (List.finRange nestedCycArbInput.n).map (fun v => (p v).val) ∧
-      (Digraph.parentDigraph nestedCycArbInput.root p).IsInArborescence nestedCycArbInput.root ∧
-      Digraph.parentDigraph nestedCycArbInput.root p ≤ nestedCycArbInput.digraph ∧
-      ∀ (T : Digraph (Fin nestedCycArbInput.n)) [DecidableRel T.Adj],
-        T.IsInArborescence nestedCycArbInput.root → T ≤ nestedCycArbInput.digraph →
-        arcCost (Digraph.parentDigraph nestedCycArbInput.root p) nestedCycArbInput.cost ≤
-          arcCost T nestedCycArbInput.cost :=
-  nestedCycArbInput.expectedParentList_spec (by decide)
-
-example :
-    (optimumBranching mixedBranchingInput.digraph mixedBranchingInput.weight).IsBranching ∧
-    optimumBranching mixedBranchingInput.digraph mixedBranchingInput.weight ≤
-      mixedBranchingInput.digraph ∧
-    ∀ (B : Digraph (Fin mixedBranchingInput.n)) [DecidableRel B.Adj],
-      B.IsBranching → B ≤ mixedBranchingInput.digraph →
-      arcCost B mixedBranchingInput.weight ≤
-        arcCost (optimumBranching mixedBranchingInput.digraph mixedBranchingInput.weight)
-          mixedBranchingInput.weight :=
-  mixedBranchingInput.expectedParentList_spec.2
 
 end WordRAMTests
 

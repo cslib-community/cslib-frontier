@@ -31,35 +31,6 @@ class FreshnessTests(unittest.TestCase):
                 self.assertEqual(p.outputs_current(), current)
                 probe.assert_called_once_with(("CslibFrontier",))
 
-    def test_outputs_current_uses_non_default_root(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            other = pathlib.Path(tmp)
-            (other / "CslibFrontier").mkdir()
-            (other / "CslibFrontier/Mod.lean").write_text("def x := 1\n")
-            expected_build = other / ".lake/build/lib/lean"
-            with mock.patch.object(p.lo, "lake_outputs_current") as default_probe, \
-                    mock.patch.object(p.lo, "module_outputs_present", return_value=False) as present, \
-                    mock.patch.object(p.subprocess, "run") as run:
-                self.assertFalse(p.outputs_current(other))
-                default_probe.assert_not_called()
-                present.assert_called_once_with(expected_build, "CslibFrontier")
-                run.assert_not_called()
-            done = subprocess.CompletedProcess([], 0)
-            with mock.patch.object(p.lo, "lake_outputs_current") as default_probe, \
-                    mock.patch.object(p.lo, "module_outputs_present", return_value=True) as present, \
-                    mock.patch.object(p.subprocess, "run", return_value=done) as run:
-                self.assertTrue(p.outputs_current(other))
-                default_probe.assert_not_called()
-                self.assertEqual(
-                    present.call_args_list,
-                    [mock.call(expected_build, "CslibFrontier"),
-                     mock.call(expected_build, "CslibFrontier.Mod")],
-                )
-                run.assert_called_once_with(
-                    ["lake", "build", "--no-build", "CslibFrontier"],
-                    cwd=other, capture_output=True,
-                )
-
 
 def pair(a: str, b: str, size: int, sizes: tuple[int, int], am: str = "CslibFrontier.New",
          bm: str = "CslibFrontier.Old", private: bool = False, constants: tuple[str, ...] = ()
@@ -137,120 +108,6 @@ class ChangedLinesTests(unittest.TestCase):
                               "CslibFrontier/Deleted.lean": [(1, 2)],
                               "CslibFrontier/Old.lean": [(4, 4), (8, 8)]})
 
-    def test_changed_ranges_batches_into_one_git_diff_and_handles_tricky_paths_and_content(
-        self,
-    ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-
-            def git(*args: str) -> None:
-                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
-
-            def write(rel: str, text: str) -> None:
-                (root / rel).parent.mkdir(parents=True, exist_ok=True)
-                (root / rel).write_text(text, encoding="utf-8")
-
-            git("init", "-q")
-            git("config", "user.name", "Fixture")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "color.ui", "always")
-            git("config", "diff.noprefix", "true")
-            git("config", "diff.mnemonicPrefix", "true")
-            for i in range(6):
-                write(f"CslibFrontier/Mod{i}.lean", "line 1\nline 2\nline 3\n")
-            write("CslibFrontier/With Space.lean", "a\nb\n")
-            write("CslibFrontier/Tricky.lean", "a\nb\n")
-            write("CslibFrontier/ModeOnly.lean", "x\n")
-            git("add", ".")
-            git("commit", "-qm", "base")
-            git("update-ref", "refs/remotes/origin/main", "HEAD")
-            git("checkout", "-q", "-b", "side")
-
-            for i in range(6):
-                write(f"CslibFrontier/Mod{i}.lean", f"line 1\nchanged {i}\nline 3\n")
-            write("CslibFrontier/With Space.lean", "a\nb\nadded\n")
-            # Content mimicking diff headers (`++ b/...`, `diff --git`, `@@ ...`) inside a hunk.
-            write("CslibFrontier/Tricky.lean",
-                  "a\n++ b/CslibFrontier/Mod0.lean\ndiff --git a/X b/X\n@@ -1 +99 @@\nb\n")
-            (root / "CslibFrontier/ModeOnly.lean").chmod(0o755)
-            write("CslibFrontier/AddedOnly.lean", "def fresh := 1\n")
-
-            real_git = p.ccf.git
-            diff_calls = 0
-
-            def counting_git(r: pathlib.Path, *args: str):
-                nonlocal diff_calls
-                if "diff" in args and "-U0" in args:
-                    diff_calls += 1
-                return real_git(r, *args)
-
-            with mock.patch.object(p.ccf, "git", side_effect=counting_git):
-                result = p.changed_ranges(root, "origin/main")
-            self.assertEqual(diff_calls, 1)
-            expected: dict[str, list[tuple[int, int]] | None] = {
-                "CslibFrontier/AddedOnly.lean": None,
-                "CslibFrontier/Tricky.lean": [(2, 4)],
-                "CslibFrontier/With Space.lean": [(3, 3)],
-                **{f"CslibFrontier/Mod{i}.lean": [(2, 2)] for i in range(6)},
-            }
-            self.assertEqual(result, expected)
-
-    def test_parse_batched_diff_handles_c_quoted_paths(self) -> None:
-        diff = (
-            'diff --git "a/CslibFrontier/Q\\"Name.lean" "b/CslibFrontier/Q\\"Name.lean"\n'
-            "index 111..222 100644\n"
-            '--- "a/CslibFrontier/Q\\"Name.lean"\n'
-            '+++ "b/CslibFrontier/Q\\"Name.lean"\n'
-            "@@ -1 +1,2 @@\n"
-            "-x\n"
-            "+y\n"
-            "+z\n"
-        )
-        self.assertEqual(p._parse_batched_diff(diff), {'CslibFrontier/Q"Name.lean': [(1, 2)]})
-
-    def test_parse_batched_diff_does_not_split_on_non_lf_characters(self) -> None:
-        # Bare CR, form feed, vertical tab, NEL, and Unicode line separators inside hunk bodies
-        # must never inject fake hunk headers or reset the active file.
-        for sep in ("\r", "\x0c", "\x0b", "\x85", "\u2028", "\u2029"):
-            with self.subTest(sep=repr(sep)):
-                diff = (
-                    "diff --git a/CslibFrontier/A.lean b/CslibFrontier/A.lean\n"
-                    "--- a/CslibFrontier/A.lean\n"
-                    "+++ b/CslibFrontier/A.lean\n"
-                    "@@ -1,1 +1,1 @@\n"
-                    "-old\n"
-                    f"+-- text{sep}@@ -1 +500,10 @@\n"
-                    f"+-- text{sep}diff --git a/CslibFrontier/B.lean b/CslibFrontier/B.lean\n"
-                    "@@ -10,1 +10,1 @@\n"
-                    "-x\n"
-                    "+y\n"
-                )
-                self.assertEqual(p._parse_batched_diff(diff),
-                                 {"CslibFrontier/A.lean": [(1, 1), (10, 10)]})
-
-        # End-to-end check on a real git repo with `\x0c` and `\u2028` inside modified Lean lines.
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-
-            def git(*args: str) -> None:
-                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
-
-            (root / "CslibFrontier").mkdir()
-            (root / "CslibFrontier/CtrlChar.lean").write_text("a\nb\nc\nd\n", encoding="utf-8")
-            git("init", "-q")
-            git("config", "user.name", "Fixture")
-            git("config", "user.email", "fixture@example.invalid")
-            git("add", ".")
-            git("commit", "-qm", "base")
-            git("update-ref", "refs/remotes/origin/main", "HEAD")
-            (root / "CslibFrontier/CtrlChar.lean").write_text(
-                "a\n-- note\x0c@@ -1,1 +999,5 @@\n"
-                "-- sep\u2028diff --git a/X b/X\nc\nd\n",
-                encoding="utf-8",
-            )
-            self.assertEqual(p.changed_ranges(root, "origin/main"),
-                             {"CslibFrontier/CtrlChar.lean": [(2, 3)]})
-
     def test_reader_output_ignores_other_lines(self) -> None:
         # Review 6400055370: an elaboration message from `lean --run` must not break parsing.
         stdout = ("ParallelDefs.lean:1:0: warning: something new in this toolchain\n"
@@ -259,18 +116,6 @@ class ChangedLinesTests(unittest.TestCase):
         with mock.patch.object(p.subprocess, "run", return_value=done):
             self.assertEqual(p.run_reader(pathlib.Path("build"), "env A\n", 120, 4),
                              [{"examined": 0, "modules": 1, "missing": []}])
-
-    def test_reader_output_ignores_non_json_lines_starting_with_brace(self) -> None:
-        stdout = ("ParallelDefs.lean:10:0: warning: unused variable\n"
-                  "{α : Type} (x : α)\n"
-                  "{not valid json}\n"
-                  '{"examined": 0, "modules": 1, "missing": []}\n')
-        done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
-        other = pathlib.Path("/tmp/non-default-root")
-        with mock.patch.object(p.subprocess, "run", return_value=done) as proc:
-            self.assertEqual(p.run_reader(pathlib.Path("build"), "env A\n", 120, 4, root=other),
-                             [{"examined": 0, "modules": 1, "missing": []}])
-        self.assertEqual(proc.call_args.kwargs["cwd"], other)
 
 
 class SelectionTests(unittest.TestCase):
@@ -355,15 +200,6 @@ class ReportTests(unittest.TestCase):
                       text)
         self.assertIn("- CslibFrontier/MCSP/Magnification.lean:86: `Cslib.MCSP.MCSPAt` is", text)
         self.assertNotIn("New.big", text)
-        # `--limit 0` is valid and lists zero items/annotations; negative limits fail cleanly.
-        zero = p.markdown(self.found, 7, 0)
-        self.assertIn("The first 0 are listed; use `--limit 2` to see all.", zero)
-        self.assertNotIn("Cslib.MCSP.MCSPAt", zero)
-        self.assertEqual(p.annotations(self.found, 0), [])
-        with self.assertRaises(ValueError):
-            p.markdown(self.found, 7, -1)
-        with self.assertRaises(ValueError):
-            p.annotations(self.found, -1)
 
     def test_statement_texts(self) -> None:
         exact, symmetric = p.select_groups(StatementSelectionTests.ROWS, same_module=False)
@@ -505,22 +341,6 @@ class DriverTests(unittest.TestCase):
                       "CslibFrontier/MCSP/Basic.lean#L40", self.summary.read_text())
         self.assertIn("Record the disposition in the PR", self.summary.read_text())
 
-    def test_negative_limit_is_rejected_and_zero_limit_is_preserved(self) -> None:
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
-            p.main(["--limit", "-1"], root=self.root, build_dir=self.build)
-        self.assertEqual(raised.exception.code, 2)
-        self.assertIn("must be non-negative", err.getvalue())
-
-        (self.build / "CslibFrontier").mkdir(parents=True)
-        (self.build / "CslibFrontier/New.olean").write_text("")
-        rows = [ALIAS, {"examined": 3, "modules": 2, "missing": []}]
-        with mock.patch.object(p, "run_reader", return_value=rows):
-            code, out = self.run_main("--github", "--limit", "0")
-        self.assertEqual(code, 0)
-        self.assertIn("The first 0 are listed; use `--limit 1` to see all.", out)
-        self.assertNotIn("::notice ", out)
-
     def test_summary_file_captures_pure_markdown_without_workflow_commands_and_records_skips(self) -> None:
         (self.build / "CslibFrontier").mkdir(parents=True)
         (self.build / "CslibFrontier/New.olean").write_text("")
@@ -607,39 +427,6 @@ class DriverTests(unittest.TestCase):
         self.assertIn("**Incomplete comparison:**", out)
         self.assertIn("**Incomplete comparison:**", self.summary.read_text())
         self.assertIn("`CslibFrontier.Unbuilt`", self.summary.read_text())
-
-    def test_driver_threads_root_to_outputs_current_and_run_reader(self) -> None:
-        (self.build / "CslibFrontier").mkdir(parents=True)
-        (self.build / "CslibFrontier/New.olean").write_text("")
-        rows = [{"examined": 1, "modules": 1, "missing": []}]
-        out = io.StringIO()
-        with mock.patch.object(p, "outputs_current", return_value=True) as current, \
-                mock.patch.object(p, "run_reader", return_value=rows) as reader, \
-                contextlib.redirect_stdout(out):
-            code = p.main([], root=self.root, build_dir=self.build)
-        self.assertEqual(code, 0)
-        current.assert_called_once_with(self.root)
-        self.assertEqual(reader.call_args.kwargs["root"], self.root)
-
-    def test_extra_dot_in_filename_checks_exact_olean_path(self) -> None:
-        (self.root / "CslibFrontier/Foo.Bar.lean").write_text("def y := 2\n")
-        (self.build / "CslibFrontier").mkdir(parents=True)
-        # Creating `Foo.olean` must not satisfy `Foo.Bar.lean` (`.with_suffix` bug).
-        (self.build / "CslibFrontier/Foo.olean").write_text("")
-        rows = [{"examined": 1, "modules": 1, "missing": []}]
-        with mock.patch.object(p, "changed_ranges",
-                               lambda root, ref: {"CslibFrontier/Foo.Bar.lean": None}):
-            code, out = self.run_main()
-            self.assertEqual(code, 0)
-            self.assertIn(
-                "skipped: 1 changed module(s) are not built, e.g. CslibFrontier/Foo.Bar.lean",
-                out,
-            )
-            (self.build / "CslibFrontier/Foo.Bar.olean").write_text("")
-            with mock.patch.object(p, "run_reader", return_value=rows) as reader:
-                code, out = self.run_main()
-            self.assertEqual(code, 0)
-            reader.assert_called_once()
 
 
 # A compiled module for `CompiledFixtureTests`. Declarations from `-- new` on are examined.

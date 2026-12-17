@@ -15,6 +15,7 @@ public import Mathlib.ModelTheory.Graph
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.FirstOrder
+import Mathlib.Tactic.FinCases
 
 /-! # SO∃-Horn definability, guard elimination, full-tuple pullback, and Grädel's theorem
 
@@ -629,9 +630,9 @@ def sizeTwoGraphs : Query Language.graph := {M | M.size = 2}
 
 theorem sizeTwoGraphs_mem_P :
     sizeTwoGraphs.encodedLanguage graphVocabulary ∈ P encStructure := by
-  refine ⟨fun a => graphVocabulary.checkShape a && decide (Prod.fst a = 2),
+  refine ⟨fun a => graphVocabulary.checkShape a && decide (a.card = 2),
     ComputableInPolyTime.bool_and' graphVocabulary.computableInPolyTime_checkShape
-      (ComputableInPolyTime.unary_decide_eq (ComputableInPolyTime.fst encUnary (encList encBits))
+      (ComputableInPolyTime.unary_decide_eq (encStructure_card_polyTime ComputableInPolyTime.id')
         (ComputableInPolyTime.const 2)),
     fun a => ?_⟩
   rcases a with ⟨n, tables⟩

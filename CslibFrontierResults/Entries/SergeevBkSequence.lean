@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Combinatorics.Additive.BkSequence
@@ -65,4 +66,4 @@ register_result "sergeev-explicit-bk-sequence-polytime" where
     arithmetic operations for the discrete logarithm, whereas \
     computableInPolyTime_dlogFiveModTwoPow and computableInPolyTime_sergeevBkSequence certify \
     polynomial bit time on a multi-tape Turing machine (a separate explicit O(r^2) \
-    arithmetic-operation count is left open in #7625)."
+    arithmetic-operation count is left open in the Sergeev program, #7622)."

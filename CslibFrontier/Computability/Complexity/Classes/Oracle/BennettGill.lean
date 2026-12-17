@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CoNP
+public import Cslib.Probability.PMF
 public import Mathlib.Probability.ProductMeasure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -25,6 +27,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MonoidAlgebra.Cardinal
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -219,7 +222,8 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
   let V (zw : List Bool × List Bool) : Bool :=
     OracleComp.interpret (m := Id) (languageOracle A) (bennettGillVerifierProg zw)
   have hV_comp : ComputableInPolyTimeWithOracle A V inEnc encBool :=
-    ⟨bennettGillVerifierProg, isOraclePPTOn_bennettGillVerifierProg, fun _ => rfl⟩
+    ⟨bennettGillVerifierProg, isOraclePPTOn_bennettGillVerifierProg.isOraclePolyTimeOn,
+      fun _ => rfl⟩
   have hV_eq (zw : List Bool × List Bool) :
       V zw = (decide (zw.1.length = 3 * (zw.1.length / 3)) &&
         decide (zw.1 = List.ofFn fun i : Fin zw.1.length =>
@@ -227,10 +231,11 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
     simp only [V, bennettGillVerifierProg, OracleComp.interpret_map, interpret_readBitsProgram,
       bennettGillVerifierReq, seedOf]
     rfl
-  refine ⟨Polynomial.X, V, hV_comp, IsVerifier.of_padding (fun z w hwl hVz => ?_)
+  refine mem_NPWithOracle.2 ⟨Polynomial.X, V, hV_comp,
+    mem_iff_exists_certificate_of_padding (fun z w hwl hVz => ?_)
     fun z hz => ?_⟩
   · -- Soundness
-    simp only [Polynomial.eval_X, encBits, Function.Embedding.refl_apply] at hwl
+    simp only [Polynomial.eval_X, encBits_apply] at hwl
     rw [hV_eq, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hVz
     obtain ⟨hdiv, hz_eq⟩ := hVz
     let n := z.length / 3
@@ -247,7 +252,7 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
     exact hget
   · -- Completeness
     obtain ⟨n, hzn, y, hyn, hbits⟩ := hz
-    simp only [Polynomial.eval_X, encBits, Function.Embedding.refl_apply]
+    simp only [Polynomial.eval_X, encBits_apply]
     refine ⟨y, by omega, fun k => ?_⟩
     have hn_div : z.length / 3 = n := by omega
     have hseed_eq : seedOf (z, y ++ List.replicate k false) = y := by
@@ -575,14 +580,7 @@ fraction of the partial oracles. -/
 private theorem mul_two_pow_le_of_lt {c N k t : ℕ} (ht : t < 2 ^ k)
     (h : c * 2 ^ (4 * (2 * k)) ≤ 2 ^ N * (2 ^ (2 * (2 * k)) + 2 ^ (3 * (2 * k)) * t)) :
     c * 2 ^ k ≤ 2 * 2 ^ N := by
-  have hrhs : 2 ^ (2 * (2 * k)) + 2 ^ (3 * (2 * k)) * t ≤ 2 * 2 ^ (7 * k) := by
-    have h1 : 2 ^ (2 * (2 * k)) ≤ 2 ^ (7 * k) := Nat.pow_le_pow_right (by omega) (by omega)
-    have h2 : 2 ^ (3 * (2 * k)) * t ≤ 2 ^ (7 * k) := by
-      calc 2 ^ (3 * (2 * k)) * t ≤ 2 ^ (6 * k) * 2 ^ k := by
-            rw [show 3 * (2 * k) = 6 * k by ring]
-            exact Nat.mul_le_mul_left _ ht.le
-        _ = 2 ^ (7 * k) := by rw [← Nat.pow_add, show 6 * k + k = 7 * k by omega]
-    omega
+  have hrhs : 2 ^ (2 * (2 * k)) + 2 ^ (3 * (2 * k)) * t ≤ 2 * 2 ^ (7 * k) := by nat_log
   refine Nat.le_of_mul_le_mul_right (c := 2 ^ (7 * k)) ?_ (Nat.two_pow_pos (7 * k))
   calc c * 2 ^ k * 2 ^ (7 * k) = c * 2 ^ (4 * (2 * k)) := by
         rw [mul_assoc, ← Nat.pow_add, show k + 7 * k = 4 * (2 * k) by omega]
@@ -694,7 +692,7 @@ private def verifierClock (cand : ClockedOracleMachine) (p : Polynomial ℕ) (n 
 
 private theorem length_encProd_ofFn {n : ℕ} (u : BitString (3 * n)) (w : List Bool) :
     (encProd encBits encBits (List.ofFn u, w)).length = 6 * n + 1 + w.length := by
-  simp [encBits]
+  simp
   omega
 
 open Classical in
@@ -788,11 +786,11 @@ theorem ae_bennettGillLanguage_notMem_coNPWithOracle :
   refine MeasureTheory.measure_mono_null (fun ω hω => ?_)
     (MeasureTheory.measure_iUnion_null measure_coAgreeAll_eq_zero)
   simp only [Set.mem_ofPred_eq, not_not, mem_coNPWithOracle] at hω
-  obtain ⟨p, V, hVc, hV⟩ := hω
+  obtain ⟨p, V, hVc, hV⟩ := mem_NPWithOracle.1 hω
   obtain ⟨cand, hcand⟩ := ClockedOracleMachine.exists_interpret_accept_eq hVc
   refine Set.mem_iUnion.mpr ⟨(cand, p), fun n _ u => ?_⟩
   have hspec := hV (List.ofFn u)
-  simp only [Set.mem_compl_iff, encBits, Function.Embedding.refl_apply] at hspec
+  simp only [Set.mem_compl_iff, encBits_apply] at hspec
   refine Iff.trans (exists_congr fun w => and_congr_right fun _ => ?_) hspec.symm
   rw [hcand (List.ofFn u, w)]
 

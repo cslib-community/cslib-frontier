@@ -10,15 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
-import Mathlib.Algebra.Algebra.Rat
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
-import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Nat.Cast.Field
 import Mathlib.RingTheory.Binomial
-import Mathlib.RingTheory.Polynomial.Pochhammer
-import Mathlib.RingTheory.PowerSeries.Exp
 import Mathlib.RingTheory.PowerSeries.Log
-import Mathlib.RingTheory.PowerSeries.Substitution
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
@@ -113,13 +106,6 @@ variable {σ τ K L : Type*}
   rw [constantCoeff_eq, coeff_truncateTotalDegree]
   simp only [map_zero, Nat.zero_le, ↓reduceIte, constantCoeff_eq]
 
-private theorem map_truncateTotalDegree [CommSemiring K] [CommSemiring L] (φ : K →+* L)
-    (D : ℕ) (p : MvPolynomial σ K) :
-    map φ (truncateTotalDegree D p) = truncateTotalDegree D (map φ p) := by
-  ext m
-  rw [coeff_map, coeff_truncateTotalDegree, coeff_truncateTotalDegree, coeff_map]
-  split_ifs <;> simp only [map_zero]
-
 /-- Nested total-degree truncations collapse to the smaller degree bound. -/
 theorem truncateTotalDegree_truncateTotalDegree_of_le [CommSemiring K] {D₁ D₂ : ℕ}
     (h : D₁ ≤ D₂) (p : MvPolynomial σ K) :
@@ -130,11 +116,6 @@ theorem truncateTotalDegree_truncateTotalDegree_of_le [CommSemiring K] {D₁ D�
   · rfl
   · omega
   · rfl
-
-/-- Total-degree truncation commutes with scalar multiplication. -/
-theorem truncateTotalDegree_smul [CommSemiring K] (D : ℕ) (c : K) (p : MvPolynomial σ K) :
-    truncateTotalDegree D (c • p) = c • truncateTotalDegree D p := by
-  simpa only [truncateTotalDegreeₗ_apply] using map_smul (truncateTotalDegreeₗ D) c p
 
 /-- For `1 ≤ D`, total-degree truncation fixes every variable `X x`. -/
 theorem truncateTotalDegree_X_of_pos [CommSemiring K] {D : ℕ} (hD : 1 ≤ D) (x : σ) :
@@ -149,7 +130,7 @@ theorem truncateTotalDegree_X_of_pos [CommSemiring K] {D : ℕ} (hD : 1 ≤ D) (
     truncateTotalDegree 0 (X x : MvPolynomial σ K) = 0 := by
   classical
   ext m
-  rw [coeff_truncateTotalDegree, coeff_X, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  rw [coeff_truncateTotalDegree, coeff_X, AddMonoidAlgebra.coeff_zero, zero_apply]
   split_ifs with h1 h2
   · subst h2
     simp only [Finsupp.degree_single, Nat.le_zero, one_ne_zero] at h1
@@ -165,10 +146,10 @@ private theorem truncateTotalDegree_monomial [CommSemiring K] (D : ℕ) (m : σ 
   · rw [ite_eq_left hm]
     by_cases hn : n.degree ≤ D
     · rw [ite_eq_left hn]
-    · rw [ite_eq_right hn, coeff_monomial, ite_eq_right (fun h : m = n => hn (h ▸ hm))]
-  · rw [ite_eq_right hm, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    · rw [ite_eq_right hn, coeff_monomial, ite_eq_right (fun h : n = m => hn (h ▸ hm))]
+  · rw [ite_eq_right hm, AddMonoidAlgebra.coeff_zero, zero_apply]
     by_cases hn : n.degree ≤ D
-    · rw [ite_eq_left hn, coeff_monomial, ite_eq_right (fun h : m = n => hm (h ▸ hn))]
+    · rw [ite_eq_left hn, coeff_monomial, ite_eq_right (fun h : n = m => hm (h ▸ hn))]
     · rw [ite_eq_right hn]
 
 /-- Variable renaming commutes with total-degree truncation for arbitrary maps `f : σ → τ`. -/
@@ -508,7 +489,7 @@ theorem powTrunc_eq_zero_of_hasZeroConst [CommSemiring K] {q : MvPolynomial σ K
     (hq : HasZeroConst q) {D k : ℕ} (hk : D < k) :
     powTrunc D q k = 0 := by
   ext m
-  rw [powTrunc_def, coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  rw [powTrunc_def, coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, zero_apply]
   split_ifs with hm
   · exact coeff_pow_eq_zero_of_hasZeroConst hq (hm.trans_lt hk)
   · rfl
@@ -1102,7 +1083,7 @@ private theorem mulTrunc_powTrunc_eq_zero_of_hasZeroConst [CommSemiring K] {D a 
   classical
   ext m
   rw [powTrunc_def, powTrunc_def, mulTrunc_truncateTotalDegree, mulTrunc_def,
-    coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, zero_apply]
   split_ifs with hm
   · rw [coeff_mul]
     refine Finset.sum_eq_zero fun y hy => ?_
@@ -1308,7 +1289,7 @@ private theorem seriesEvalTrunc_X [CommRing K] (D : ℕ) {q : MvPolynomial σ K}
     simp only [Nat.zero_add, Finset.range_one, Finset.sum_singleton, PowerSeries.coeff_zero_X,
       zero_smul]
     ext m
-    rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_truncateTotalDegree]
+    rw [AddMonoidAlgebra.coeff_zero, zero_apply, coeff_truncateTotalDegree]
     split_ifs with hm
     · rw [(Finsupp.degree_eq_zero_iff m).mp (Nat.le_zero.mp hm), ← constantCoeff_eq,
         (hasZeroConst_iff q).mp hq]

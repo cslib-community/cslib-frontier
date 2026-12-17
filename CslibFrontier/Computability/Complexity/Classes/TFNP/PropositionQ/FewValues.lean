@@ -16,6 +16,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.List.Lex
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
@@ -180,6 +182,23 @@ private theorem PropositionQ'.exists_between (hQ : PropositionQ' A)
   simp only [Nat.sub_self, List.replicate_zero, List.append_nil] at hlo hhi
   exact ⟨⟨v, hv, hlo⟩, ⟨v', hv', hhi⟩⟩
 
+/-- Input bundle `(word, value, cert)` for the `NPMVWithOracle` verifier in
+`mem_NPMVWithOracle_below`. -/
+private structure BelowVerifyIn where
+  /-- Input word `x`. -/
+  word : List Bool
+  /-- Candidate output value `y`. -/
+  value : List Bool
+  /-- Combined certificate witness encoding both value and upper-bound witnesses. -/
+  cert : List Bool
+
+/-- Private right-nested `encProd` framing for `BelowVerifyIn`: `word`, `value`, and `cert`
+(`encBits`) in field order. Purely private flattened helper replacing
+`(List Bool × List Bool) × List Bool` inside `mem_NPMVWithOracle_below`; does not affect any
+public encoding. -/
+private enc_structure encBelowVerifyIn : BelowVerifyIn where
+  word : encBits, value : encBits, cert : encBits
+
 /-- Keeping the values equal to `c x` or below some value above `c x` gives a function in `NPMV`,
 when `c` is computable in polynomial time: a certificate consists of certificates for the value and
 for a larger value. -/
@@ -191,47 +210,48 @@ private theorem mem_NPMVWithOracle_below {R : List Bool → List Bool → Prop}
       c x < padWord (p.eval x.length) z ∧
         padWord (p.eval x.length) y < padWord (p.eval x.length) z)) ∈
       NPMVWithOracle A encBits := by
-  obtain ⟨T, ⟨⟨q, hq⟩, VT, hVT, hTV⟩, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hRM
+  obtain ⟨T, hT, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hRM
+  obtain ⟨⟨q, hq⟩, VT, hVT, hTV⟩ := mem_FNPWithOracle.1 hT
   let m : List Bool → ℕ := fun x => p.eval x.length
   have h3q (n : ℕ) : (3 * q + 1).eval n = 3 * q.eval n + 1 := by simp
-  refine ⟨⟨p, fun x y h => hp x y h.1⟩, ?_⟩
+  refine mem_NPMVWithOracle.2 ⟨⟨p, fun x y h => hp x y h.1⟩, ?_⟩
   let G : List Bool × List Bool → List Bool → Prop := fun xy cert =>
     cert.length ≤ (3 * q + 1).eval xy.1.length ∧ T xy.1 (undelimit cert) ∧
       undelimit (undelimit cert) = xy.2 ∧ (padWord (m xy.1) xy.2 = c xy.1 ∨
         T xy.1 (dropDelimited cert) ∧
           c xy.1 < padWord (m xy.1) (undelimit (dropDelimited cert)) ∧
           padWord (m xy.1) xy.2 < padWord (m xy.1) (undelimit (dropDelimited cert)))
+  let checkBelow (inp : BelowVerifyIn) (leftOk rightOk : Bool) (code : List Bool) : Bool :=
+    decide (inp.cert.length ≤ (3 * q + 1).eval inp.word.length) &&
+      leftOk && decide (undelimit (undelimit inp.cert) = inp.value) &&
+      (decide (padWord (m inp.word) inp.value = code) ||
+        rightOk &&
+          !decide (padWord (m inp.word) (undelimit (dropDelimited inp.cert)) ≤ code) &&
+          !decide (padWord (m inp.word) (undelimit (dropDelimited inp.cert)) ≤
+            padWord (m inp.word) inp.value))
   have hG : G ∈ FNPWithOracle A (encProd encBits encBits) := by
-    refine ⟨⟨3 * q + 1, fun xy cert h => h.1.trans (Polynomial.eval_mono _ ?_)⟩,
-      fun xyc => decide (xyc.2.length ≤ (3 * q + 1).eval xyc.1.1.length) &&
-        VT (xyc.1.1, undelimit xyc.2) &&
-        decide (undelimit (undelimit xyc.2) = xyc.1.2) &&
-        (decide (padWord (m xyc.1.1) xyc.1.2 = c xyc.1.1) ||
-          VT (xyc.1.1, dropDelimited xyc.2) &&
-            !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤ c xyc.1.1) &&
-            !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤
-              padWord (m xyc.1.1) xyc.1.2)), ?_, fun xy cert => ?_⟩
+    refine mem_FNPWithOracle.2 ⟨⟨3 * q + 1, fun xy cert h => h.1.trans (Polynomial.eval_mono _ ?_)⟩,
+      fun ((x, y), cert) =>
+        checkBelow ⟨x, y, cert⟩ (VT (x, undelimit cert)) (VT (x, dropDelimited cert)) (c x),
+      ?_, fun xy cert => ?_⟩
     · enc_len
-    · have h1 := hVT.preprocess (input := encProd (encProd encBits encBits) encBits)
-        (g := fun xyc : (List Bool × List Bool) × List Bool => (xyc.1.1, undelimit xyc.2))
-        (by fun_prop)
-      have h2 := hVT.preprocess (input := encProd (encProd encBits encBits) encBits)
-        (g := fun xyc : (List Bool × List Bool) × List Bool => (xyc.1.1, dropDelimited xyc.2))
-        (by fun_prop)
-      have h3 := hc.preprocess (input := encProd (encProd encBits encBits) encBits)
-        (g := fun xyc : (List Bool × List Bool) × List Bool => xyc.1.1) (by fun_prop)
-      exact ((h1.prod h2).prod h3).map_with (output := encBool)
-        (g := fun xyc bbc => decide (xyc.2.length ≤ (3 * q + 1).eval xyc.1.1.length) &&
-          bbc.1.1 && decide (undelimit (undelimit xyc.2) = xyc.1.2) &&
-          (decide (padWord (m xyc.1.1) xyc.1.2 = bbc.2) ||
-            bbc.1.2 && !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤ bbc.2) &&
-              !decide (padWord (m xyc.1.1) (undelimit (dropDelimited xyc.2)) ≤
-                padWord (m xyc.1.1) xyc.1.2))) (by fun_prop)
-    · simp only [G, hTV, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+    · have h1 := hVT.preprocess (input := encBelowVerifyIn)
+        (g := fun inp : BelowVerifyIn => (inp.word, undelimit inp.cert)) (by fun_prop)
+      have h2 := hVT.preprocess (input := encBelowVerifyIn)
+        (g := fun inp : BelowVerifyIn => (inp.word, dropDelimited inp.cert)) (by fun_prop)
+      have h3 := hc.preprocess (input := encBelowVerifyIn)
+        (g := fun inp : BelowVerifyIn => inp.word) (by fun_prop)
+      refine (((h1.prod h2).prod h3).map_with (output := encBool)
+          (g := fun inp ((leftOk, rightOk), code) => checkBelow inp leftOk rightOk code)
+          ?_).preprocess (input := encProd (encProd encBits encBits) encBits)
+        (g := fun ((x, y), cert) => (⟨x, y, cert⟩ : BelowVerifyIn)) (by fun_prop)
+      dsimp only [checkBelow]
+      fun_prop
+    · simp only [G, checkBelow, hTV, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
         Bool.not_eq_true', decide_eq_false_iff_not, not_le, and_assoc]
   convert searchDomain_mem_NPWithOracle hG using 1
   ext ⟨x, y⟩
-  simp only [mem_searchDomain, Set.mem_ofPred_eq, G]
+  simp only [mem_searchDomain, mem_searchGraph, G]
   symm
   constructor
   · rintro ⟨cert, -, h1, rfl, h2 | ⟨h2, h3, h4⟩⟩
@@ -259,7 +279,7 @@ private theorem PropositionQ'.exists_refinement_succ (hQ : PropositionQ' A) {k :
     ∃ R' ∈ NPkVWithOracle A encBits (k + 1), IsTotalSearch R' ∧ ∀ x w, R' x w → R x w := by
   classical
   obtain ⟨hRM, hfin⟩ := hR
-  obtain ⟨p, hp⟩ := hRM.1
+  obtain ⟨p, hp⟩ := (mem_NPMVWithOracle.1 hRM).1
   obtain ⟨c, hc, hcbound⟩ := hQ.exists_between hRM hp htot
   -- Keep `c x` and every value below some value above `c x`.
   refine ⟨_, ⟨mem_NPMVWithOracle_below hRM hp hc, fun x => ?_⟩, fun x => ?_, fun x y h => h.1⟩
@@ -314,6 +334,40 @@ theorem PropositionQ'.polyTimeSelectable_of_NPkV (hQ : PropositionQ' A) (k : ℕ
     · obtain ⟨R', hR', htot', hR'R⟩ := hQ.exists_refinement_succ hR htot
       obtain ⟨f, hf, hfR'⟩ := ih hR' htot'
       exact ⟨f, hf, fun x => hR'R x _ (hfR' x)⟩
+
+/-- Under Q′, for each fixed `k` one can compute a length-`k` prefix of some solution of any
+total NP search problem in polynomial time relative to the oracle. A solution shorter than `k`
+is returned whole. The possible prefixes form a total multivalued function with at most
+`2 ^ (k + 1) - 1` values. -/
+theorem PropositionQ'.polyTimeSelectable_take (hQ : PropositionQ' A) (k : ℕ)
+    {R : List Bool → List Bool → Prop} (hR : R ∈ TFNPWithOracle A encBits) :
+    PolyTimeSelectableWithOracle A encBits (fun x u => ∃ w, R x w ∧ w.take k = u) := by
+  let S : List Bool → List Bool → Prop := fun x u => ∃ w, R x w ∧ w.take k = u
+  have hlen (x u) (hu : S x u) : u.length ≤ k := by
+    obtain ⟨w, _, rfl⟩ := hu
+    exact List.length_take_le k w
+  apply hQ.polyTimeSelectable_of_NPkV (2 ^ (k + 1) - 1) (R := S)
+  · refine ⟨mem_NPMVWithOracle.2 ⟨⟨Polynomial.C k, fun x u hu => ?_⟩, ?_⟩, ?_⟩
+    · simpa only [Polynomial.eval_C] using hlen x u hu
+    · obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNPWithOracle.1 hR.1
+      let T : (List Bool × List Bool) → List Bool → Prop :=
+        fun xu w => R xu.1 w ∧ w.take k = xu.2
+      refine mem_NPWithOracle_iff_exists_FNPWithOracle.2 ⟨T, mem_FNPWithOracle.2
+        ⟨⟨p, fun xu w hw => (hp xu.1 w hw.1).trans (p.eval_mono ?_)⟩,
+          fun q => V (q.1.1, q.2) && decide (q.2.take k = q.1.2), ?_, ?_⟩, rfl⟩
+      · simp only [encProd_apply, encBits_apply, List.length_append, length_delimit]
+        omega
+      · exact (hV.preprocess (input := encProd (encProd encBits encBits) encBits)
+          (g := fun q : (List Bool × List Bool) × List Bool =>
+          (q.1.1, q.2)) (by fun_prop)).map_with
+          (g := fun q b => b && decide (q.2.take k = q.1.2)) (by fun_prop)
+      · intro xu w
+        simp only [T, hRV, Bool.and_eq_true, decide_eq_true_eq]
+    · exact fun x => ⟨Cslib.BitString.shortWords k, (Cslib.BitString.card_shortWords k).le,
+        fun u hu => Cslib.BitString.mem_shortWords.2 (hlen x u hu)⟩
+  · intro x
+    obtain ⟨w, hw⟩ := hR.2 x
+    exact ⟨w.take k, w, hw, rfl⟩
 
 /-- **For `k ≥ 2`, Q′ holds exactly when total `NPkV` functions have refinements in `PF`**,
 relative to every oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 7, with Theorem 3,

@@ -398,18 +398,18 @@ theorem step_withChoice (choice : Bool) (s : σ) :
 
 /-- The deterministic input scan fetches exactly the abstract query answer. -/
 theorem streamState_passNext (choice : Bool) (s : σ) :
-    MultiTapeTM.streamState ((s, 0, none) : QueryMachine.Simulation.PassState σ)
+    MultiTapeTM.streamState (⟨s, 0, none⟩ : QueryMachine.Simulation.PassState σ)
       (QueryMachine.Simulation.passNext (M.withChoice choice)) input input.length =
-      (s, input.length, M.read input s) :=
+      ⟨s, input.length, M.read input s⟩ :=
   QueryMachine.Simulation.streamState_passNext_length _ _ _
 
 /-- The end of a deterministic pass performs the selected nondeterministic abstract step and
 resets the position counter and fetched answer. -/
 theorem passEnd_streamState (choice : Bool) (s : σ) :
     QueryMachine.Simulation.passEnd (M.withChoice choice)
-      (MultiTapeTM.streamState ((s, 0, none) : QueryMachine.Simulation.PassState σ)
+      (MultiTapeTM.streamState (⟨s, 0, none⟩ : QueryMachine.Simulation.PassState σ)
         (QueryMachine.Simulation.passNext (M.withChoice choice)) input input.length) =
-      (M.step input s choice, 0, none) := by
+      ⟨M.step input s choice, 0, none⟩ := by
   rw [M.streamState_passNext input choice s]
   rfl
 
@@ -420,22 +420,22 @@ open MultiTapeTM
 /-- Fixing the native choice preserves linear-space computability of the transition routine. -/
 theorem next_withChoice_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hnext : ComputableInSpace M.next
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS (encProd (encSilentOption encBool) encBool)) encS
       fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (choice : Bool) :
-    ComputableInSpace (M.withChoice choice).next
+    ComputableInSpaceWithOutput (M.withChoice choice).next
       (encProd encS (encSilentOption encBool)) encS
       fun p => (encProd encS (encSilentOption encBool) p).length := by
-  apply ComputableInSpace.budget_comp_linear hnext
+  apply ComputableInSpaceWithOutput.budget_comp_linear hnext
   space
 
 /-- The input-scan callback is the deterministic one and does not depend on the choice. -/
 theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passNext (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passNext (M.withChoice choice))
       (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
       fun p => (encProd (QueryMachine.Simulation.encPass encS) encBool p).length :=
@@ -444,12 +444,12 @@ theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
 /-- Either end-of-pass routine is computable in space linear in the encoded pass state. -/
 theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hnext : ComputableInSpace M.next
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS (encProd (encSilentOption encBool) encBool)) encS
       fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passEnd (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passEnd (M.withChoice choice))
       (QueryMachine.Simulation.encPass encS) (QueryMachine.Simulation.encPass encS)
       fun p => (QueryMachine.Simulation.encPass encS p).length :=
   QueryMachine.Simulation.passEnd_inSpace (next_withChoice_inSpace hnext choice) hhalted
@@ -457,9 +457,9 @@ theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
 /-- The pass continuation test is computable in linear space. -/
 theorem passCont_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passCont (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passCont (M.withChoice choice))
       (QueryMachine.Simulation.encPass encS) encBool
       fun p => (QueryMachine.Simulation.encPass encS p).length :=
   QueryMachine.Simulation.passCont_inSpace hhalted
@@ -467,9 +467,9 @@ theorem passCont_inSpace {σ : Type} {encS : σ ↪ List Bool}
 /-- The finalizer emits exactly the acceptance bit, with linear-space computation. -/
 theorem passFinish_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passFinish (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passFinish (M.withChoice choice))
       (QueryMachine.Simulation.encPass encS) encBits
       fun p => (QueryMachine.Simulation.encPass encS p).length :=
   QueryMachine.Simulation.passFinish_inSpace (haccept.of_enc_eq fun _ => rfl)
@@ -479,7 +479,7 @@ This estimate is independent of the number of passes and of all earlier choices.
 theorem length_passState_le {σ : Type} {encS : σ ↪ List Bool}
     {s : σ} {j S c : ℕ} (hstate : (encS s).length ≤ c * S)
     (hlog : Nat.log2 input.length + 1 ≤ S) (hj : j ≤ input.length) (answer : Option Bool) :
-    (QueryMachine.Simulation.encPass encS (s, j, answer)).length ≤ (2 * c + 6) * S := by
+    (QueryMachine.Simulation.encPass encS ⟨s, j, answer⟩).length ≤ (2 * c + 6) * S := by
   have hcounter := (length_encNat_le_log2 hj).trans hlog
   have hpositive : 1 ≤ S := (Nat.le_add_left _ _).trans hlog
   refine (QueryMachine.Simulation.length_encPass_le encS _).trans ?_
@@ -492,7 +492,7 @@ theorem length_scanState_le {σ : Type} {encS : σ ↪ List Bool}
     (hstate : ∀ s, M.Reachable input s → (encS s).length ≤ c * S)
     (hlog : Nat.log2 input.length + 1 ≤ S) (choices : List Bool) {j : ℕ}
     (hj : j ≤ input.length) (answer : Option Bool) :
-    (QueryMachine.Simulation.encPass encS (M.run input choices, j, answer)).length ≤
+    (QueryMachine.Simulation.encPass encS ⟨M.run input choices, j, answer⟩).length ≤
       (2 * c + 6) * S :=
   length_passState_le input (hstate _ ⟨choices, rfl⟩) hlog hj answer
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -228,11 +229,8 @@ theorem re_star_dotProduct_transferFunction_mulVec_lt_zero (h : w.checkPassivity
   set χ := aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)
   have hz : star (w.vec m) ⬝ᵥ (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) =
       toComplex (w.portValue G) / χ := by
-    simp only [dotProduct, transferFunction_mulVec_apply h.1, Pi.star_apply, portValue_eq,
-      map_sum, map_mul, Finset.sum_div]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [vec_eq, toComplex_star]
-    ring
+    sum_ring [dotProduct, transferFunction_mulVec_apply h.1, Pi.star_apply, portValue_eq,
+      map_sum, map_mul, div_eq_mul_inv, vec_eq, toComplex_star]
   have hχe : χ = toComplex (evalImag G.charCoeffs w.ω) := aeval_evalImag _ _
   have hQ : (0 : ℝ) < normSq χ := normSq_pos.2 hχ
   have hlt := h.2

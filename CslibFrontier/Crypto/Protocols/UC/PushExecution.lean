@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Reactive
 public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 
 /-!
@@ -32,7 +33,7 @@ A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving output-
 equality with `CslibFrontier.Crypto.Protocols.UC.Execution` lives in
 `CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
 push systems, converse simulation, timing, and computational running-time bounds (rather than
-scheduler steps and oracle call counts) remain open under `#6043`.
+scheduler steps and oracle call counts) remain open (`#8377`, `#11047`).
 
 ## Main definitions
 
@@ -50,7 +51,7 @@ scheduler steps and oracle call counts) remain open under `#6043`.
   `runFrom_iterate_step_succ_of_handle_eq_pure` for deterministic handler steps.
 * `isQueryBounded_step`, `isQueryBounded_iterate_step`, `isQueryBounded_pushRun`: query-count
   budgets for single steps, `fuel`-step runs, and closed push executions of bounded reactive
-  nodes (call-count budgets only; computational polynomial time is open in `#6043`).
+  nodes (call-count budgets only; computational polynomial time is open in `#11047`).
 * `eval_pushRun`, `eval_pushRun_of_init_pure`, `eval_pushRun_zero`: output distribution of
   `pushRun`, specialization to deterministic node initializers, and zero-fuel base case.
 
@@ -119,8 +120,8 @@ convention). The result is the initial node's output bit, or `none` if it has no
 A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving Boolean
 output-distribution equality with `CslibFrontier.Crypto.Protocols.UC.Execution` is proved in
 `CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
-push systems, converse simulation, timing, and computational running-time bounds remain open under
-`#6043`. -/
+push systems, converse simulation, timing, and computational running-time bounds remain open
+(`#8377`, `#11047`). -/
 @[expose] def pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
     ProbComp (Option Bool) :=
   TokenState.output <$>
@@ -156,8 +157,8 @@ theorem isQueryBounded_iterate_step (S : PushSystem m Msg) (fuel : ℕ) (ts : To
 
 /-- Library infrastructure (no cited result): when every node of `S` at security parameter `κ` has
 per-activation call budget `t`, a `fuel`-step push run makes at most `m * t + fuel * (m * t + 1)`
-coin draws (toward `#6043`; call-count budgets only, while computational polynomial-time UC
-execution is open in `#6043`). -/
+coin draws (call-count budgets only, while computational polynomial-time UC execution is open in
+`#11047`). -/
 theorem isQueryBounded_pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel t : ℕ)
     (h : ∀ j : Fin m, (S.node κ j).IsBounded t) :
     (pushRun S κ z fuel).IsQueryBounded (m * t + fuel * (m * t + 1)) :=
@@ -176,9 +177,8 @@ theorem runFrom_iterate_step_succ_of_not_mem_halted (S : PushSystem m Msg) (κ f
       (((S.node κ ts.target).handle ts.delivery).run (s ts.target)) >>= fun x =>
         (SSP.parFin (S.node κ)).runFrom (OracleComp.iterate f (step S) (ts.next S x.1))
           (Function.update s ts.target x.2) := by
-  rw [OracleComp.iterate_succ_bind, step_of_not_mem_halted S ho hh, bind_assoc]
-  simp only [pure_bind, Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle,
-    bind_map_left]
+  rw [OracleComp.iterate_succ_bind, step_of_not_mem_halted S ho hh]
+  uc_norm [SSP.parFin_handle]
 
 /-- Library infrastructure (no cited result): when `ts.target`'s handler on `ts.delivery`
 deterministically returns `(out, v)`, one active scheduler step against `SSP.parFin` continues
@@ -227,8 +227,7 @@ theorem eval_pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : �
           Machine.closeProgram
             ((SSP.parFin (S.node κ)).runFrom
               (OracleComp.iterate fuel (step S) (TokenState.initialFor S.initial z)) s₀)).eval := by
-  rw [pushRun, ProbComp.eval_map, Machine.eval_run_eq_bind_closeEval, PMF.map_bind]
-  simp only [Machine.closeEval, ← ProbComp.eval_map, Functor.map_map, Function.comp_def]
+  uc_norm [pushRun, Machine.eval_run_eq_bind_closeEval, Machine.closeEval]
 
 /-- Library infrastructure (no cited result): when every node of `S` at security parameter `κ`
 initializes deterministically to `s₀ j`, `pushRun` runs directly from the joint state `s₀`. -/
@@ -247,9 +246,6 @@ theorem eval_pushRun_of_init_pure (S : PushSystem m Msg) (κ : ℕ) (z : List Bo
 (node initial states are sampled and discarded). -/
 theorem eval_pushRun_zero (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) :
     (pushRun S κ z 0).eval = PMF.pure none := by
-  simp only [eval_pushRun, OracleComp.iterate_zero, Machine.runFrom_pure,
-    Machine.closeProgram_pure, map_pure, Function.comp_apply, TokenState.initialFor,
-    ProbComp.eval_pure]
-  exact PMF.bind_const _ _
+  uc_norm [eval_pushRun, OracleComp.iterate_zero, TokenState.initialFor, PMF.bind_const]
 
 end Cslib.Crypto.Protocols.UC.Push

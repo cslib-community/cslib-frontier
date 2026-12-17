@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Non-explicit pseudorandom generators
@@ -51,7 +52,7 @@ on both outputs and balanced on `{0,1} ^ S(1)`. Its advantage is `1 / 2`
 
 The corrected endpoint is proved for its **length and indistinguishability properties**
 (`exists_generator_advantage_lt`); polynomial-time computability of the length function, the one
-remaining condition of Definition 16.2, is not proved here and stays open. The correction keeps
+remaining condition of Definition 16.2, stays open (#13029). The correction keeps
 the hint's `ε = 1 / 10` and the draft's rounding, `S(ℓ) = ⌈2 ^ (ℓ / 10)⌉`, for every `ℓ ≥ 2`, and
 sets `S(ℓ) = ℓ` for `ℓ ≤ 1`.
 Where `S(ℓ) ≤ ℓ`, which holds for `2 ≤ ℓ ≤ 58`, the generator truncates its seed, and the output is
@@ -276,12 +277,8 @@ private theorem exists_forall_complexity_le_abs_sub_lt {ℓ m : ℕ} (hm : 60 �
   have hexp : (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) < 1 := by
     have h2 : (2 : ℝ) ^ (L + 1) ≤ exp (L + 1) := by
       simpa only [Nat.cast_add, Nat.cast_one] using Real.two_pow_le_exp (L + 1)
-    calc (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) = 2 ^ (L + 1) * exp (-(2 ^ ℓ / 50)) := by
-          ring
-      _ ≤ exp (L + 1) * exp (-(2 ^ ℓ / 50)) := by gcongr
-      _ = exp (L + 1 - 2 ^ ℓ / 50) := by rw [← exp_add]; ring_nf
-      _ < exp 0 := exp_lt_exp.mpr (by cast_linarith)
-      _ = 1 := exp_zero
+    have hlt : (L : ℝ) + 1 < (2 : ℝ) ^ ℓ / 50 := by cast_linarith
+    real_log [h2]
   have hfin := (Boolean.computableFunctions m (m ^ 3)).toFinite
   let bad : Finset (BitString ℓ → BitString m) := hfin.toFinset.biUnion
     fun T => {g | 1 / 10 ≤ |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|}
@@ -350,9 +347,7 @@ private theorem exists_good_map (ℓ : ℕ) :
   have hm : m = ⌈(2 : ℝ) ^ ((ℓ : ℝ) / 10)⌉₊ := by
     simp only [hm_def, outputLength, show ¬ ℓ ≤ 1 by omega, ↓reduceIte]
   have hpos : (0 : ℝ) < 2 ^ ((ℓ : ℝ) / 10) := by positivity
-  have hpow : ((2 : ℝ) ^ ((ℓ : ℝ) / 10)) ^ 10 = 2 ^ ℓ := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    norm_num
+  have hpow : ((2 : ℝ) ^ ((ℓ : ℝ) / 10)) ^ 10 = 2 ^ ℓ := by real_log
   have hm1 : 1 ≤ m := by omega
   have hhigh : (m - 1) ^ 10 < 2 ^ ℓ := by
     have hlt : ((m - 1 : ℕ) : ℝ) < 2 ^ ((ℓ : ℝ) / 10) := by
@@ -386,7 +381,7 @@ These are the fields `monotone`, `length_eq` and `pseudorandom` of
 `Cslib.Complexity.ExponentialTimePRG`; its `time` field (the running time of `G`) is dropped, as
 the exercise allows. **Not proved here:** Definition 16.2 also requires the length function `S` to
 be polynomial-time computable, a condition the exercise keeps; `ExponentialTimePRG` omits it, and
-this theorem does not certify it, so that condition of the corrected exercise remains open.
+this theorem leaves that condition of the corrected exercise open (#13029).
 Circuit size counts gates, not inputs; the draft's Definition 6.1 counts all nodes, so the tests
 admitted here include the source's and the bound implies the source's. The printed exercise asks
 for `S(ℓ) = ⌈2 ^ (ε ℓ)⌉` at every `ℓ`, which fails at `ℓ = 1` for every `ε > 0`

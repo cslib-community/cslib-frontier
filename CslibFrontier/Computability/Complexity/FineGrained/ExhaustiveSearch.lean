@@ -17,13 +17,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exhaustive-search reductions
 
 Exponential, subexponential, and fixed-power time bounds transfer along reductions that branch over
 $2^{\nu(a)}$ polynomial-time subinstances $f(a, r)$ (`r < 2 ^ ν a`), implemented by iterating a
-polynomial-time step with a binary counter (`Turing.MultiTapeTM.ComputableInO.iterate`):
+polynomial-time step with a binary counter (`Turing.MultiTapeTM.ComputableInOWithOutput.iterate`):
 * `Cslib.Complexity.DecidableInExpTime.of_computableInPolyTime`: a set decided in polynomial time is
   decidable within exponential time with exponent `0`.
 * `Cslib.Complexity.DecidableInExpTime.of_exhaustiveSearch`: if
@@ -116,8 +117,8 @@ open ComputableInPolyTime in
 private theorem exists_computableInO_step {f : α × ℕ → β}
     (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     {g : β → Bool} {t : β → ℕ}
-    (hg : ComputableInO g encB encBool t t) :
-    ∃ d, ComputableInO (step f g) (encState encA) (encState encA)
+    (hg : ComputableInOWithOutput g encB encBool t t) :
+    ∃ d, ComputableInOWithOutput (step f g) (encState encA) (encState encA)
       (fun s => ((encState encA s).length + 1) ^ d + t (f s.1))
       (fun s => ((encState encA s).length + 1) ^ d + t (f s.1)) := by
   obtain ⟨dN, eN, hN⟩ := (show ComputableInPolyTime (fun s : State α => (s.1.1, s.1.2 + 1))
@@ -230,7 +231,7 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
       rw [iterate_step_init]
       exact le_leafTime (rate := rate) (ht _) (hquery a j) (hnd_bound a j hj))
   have hsearch := ha.inO.comp
-    (ComputableInO.iterate hn.inO hi.inO hstep hround hround (hstate g))
+    (ComputableInOWithOutput.iterate hn.inO hi.inO hstep hround hround (hstate g))
   -- Apart from the number of rounds and the leaves, the running time is polynomial.
   have hpoly : PolyBounded (fun a => (encA a).length) fun a =>
       ((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di + (st a + 1) ^ da +
@@ -303,12 +304,8 @@ theorem DecidableInExpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν : α �
   obtain ⟨E, hsearch⟩ := ExhaustiveSearch.exists_decidableInTimeO hf hν hfA hbranch hquery
     (fun _ => by positivity) h
   refine ⟨E, hsearch.mono ⌈(2 : ℝ) ^ (K + c * δ)⌉₊ (fun a => ?_) (fun _ => by positivity)⟩
-  have hsum : (1 / M : ℝ) * μA a + K + (c * δ * μA a + c * δ) =
-      (1 / M + c * δ) * μA a + (K + c * δ) := by ring
-  rw [hsum, Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-    mul_comm ((2 : ℝ) ^ ((1 / M + c * δ) * μA a)), mul_assoc]
-  exact (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity)).trans
-    (le_add_of_nonneg_right (by positivity))
+  refine (?_ : _ ≤ _).trans (le_add_of_nonneg_right (by positivity))
+  real_log [Nat.le_ceil ((2 : ℝ) ^ (K + c * δ))]
 
 /-- Exhaustive search with a branch exponent of power `q` and query parameter blowup of power
 `b` transfers a power-`p` decider to a power-`max q (b * p)` decider. Query generation and

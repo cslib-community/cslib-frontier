@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Scheduled fine-product means
@@ -25,7 +26,8 @@ offsets to integers. This does not assemble the full estimator or establish nati
 ## Main results
 
 * `Cslib.LogSpaceEstimation.scheduled_fineProductMean_le`: the coupled product comparison.
-* `Matrix.scheduled_fine_correctionAtom_denseAtom_mean_le`: the actual gated atom application.
+* `Cslib.LogSpaceDerandomization.scheduled_fine_correctionAtom_denseAtom_mean_le`: the actual gated
+  atom application.
 -/
 
 public section
@@ -45,12 +47,8 @@ theorem fine_cost_pow_four {a b u u' : ℝ} (ha : 0 < a) (hb : 0 < b)
     (binNormCost 4 (h : ℝ) * (2 : ℝ) ^ (Real.logb 2 (u' / u) / 4)) ^ 4 =
       (b / a) ^ 3 * (u' / u) := by
   have hhR : (h : ℝ) < 0 := by exact_mod_cast hh
-  rw [binNormCost, ite_eq_right hhR.not_ge, ← Real.rpow_add zero_lt_two, ← Real.rpow_natCast,
-    ← Real.rpow_mul zero_le_two, show ((4 - 1) * (h : ℝ) / 4 + Real.logb 2 (u' / u) / 4) *
-      (4 : ℕ) = Real.logb 2 (b / a) * (3 : ℕ) + Real.logb 2 (u' / u) by push_cast; linarith,
-    Real.rpow_add zero_lt_two, Real.rpow_mul zero_le_two, Real.rpow_natCast,
-    Real.rpow_logb zero_lt_two (by norm_num) (div_pos hb ha),
-    Real.rpow_logb zero_lt_two (by norm_num) (div_pos hu' hu)]
+  rw [binNormCost, ite_eq_right hhR.not_ge]
+  real_log [Real.logb, hscale]
 
 /-- A child root-moment induction hypothesis at the scheduled budget pays the fine scale
 and source costs. The output is an explicit parent-precision bound, not an assumed aggregate. -/
@@ -163,7 +161,8 @@ theorem scheduled_fineProductMean_le {Γ Υ : Type*} [Fintype Γ] [Fintype Υ]
 
 end Cslib.LogSpaceEstimation
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib Cslib.LogSpaceEstimation
 
@@ -273,4 +272,4 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
     (fun _ _ _ hy => by simp [denseAtom, hy]) (fun _ _ _ hy => by simp [denseAtom, hy])
     hA hC hc₁ hbf huf M d c i iF iB hc offset hoffset hiF hiB hscale hleftError hrightError
 
-end Matrix
+end Cslib.LogSpaceDerandomization

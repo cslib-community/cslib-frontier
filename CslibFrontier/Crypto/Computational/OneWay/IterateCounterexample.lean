@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
-import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -189,28 +189,24 @@ theorem succProbability_inversionGame_collapse_le (g : List Bool → List Bool)
     refine (BitString.uniformList_apply_le _ _).trans_eq ?_
     rw [ENNReal.coe_pow, one_div, one_div, ENNReal.coe_inv two_ne_zero, ENNReal.coe_ofNat,
       ENNReal.inv_pow]
-  have key : ProbComp.eval (inversionGame (collapse g) adversary n) true ≤
-      ProbComp.eval (inversionGame g (markInverter adversary) n) true +
-        ((1 / 2 : ℝ≥0) ^ (n / 2) : ℝ≥0) := by
-    refine le_trans ?_ (add_le_add le_rfl hlow)
-    simp only [inversionGame, inversionExperiment, markInverter, ProbComp.eval_bind,
-      ProbComp.eval_pure, BitString.eval_sampleList]
-    refine PMF.bind_apply_le_add_on_support _ true fun x hx => ?_
-    have hxn : x.length = n := BitString.length_of_mem_support_uniformList hx
-    by_cases hzx : lowZero x = true
-    · rw [hzx, PMF.pure_apply_self]
-      exact le_add_left (PMF.coe_le_one _ _)
-    · refine le_add_right ?_
-      rw [collapse, ite_eq_right hzx, hxn]
-      refine PMF.bind_apply_mono_on_support _ true fun candidate _ => ?_
-      cases hwin : (collapse g candidate == mark n (g x))
-      · simp
-      · have heq := beq_iff_eq.1 hwin
-        unfold collapse at heq
-        split at heq
-        · exact False.elim (by simpa [mark] using congrArg (true ∈ ·) heq)
-        · simp [eq_of_mark_eq heq]
-  ennreal_to_nnreal [Game.succProbability] using key
+  refine le_trans ?_ (add_le_add le_rfl (Game.succProbability_le_iff_apply_true_le.mpr hlow))
+  simp only [inversionGame, inversionExperiment, markInverter, ProbComp.eval_bind,
+    ProbComp.eval_pure, BitString.eval_sampleList]
+  refine Game.succProbability_bind_le_add_on_support _ fun x hx => ?_
+  have hxn : x.length = n := BitString.length_of_mem_support_uniformList hx
+  by_cases hzx : lowZero x = true
+  · rw [hzx]
+    exact le_add_left ((Game.succProbability_le_one _).trans_eq (by simp [Game.succProbability]))
+  · refine le_add_right ?_
+    rw [collapse, ite_eq_right hzx, hxn]
+    refine Game.succProbability_bind_mono_on_support _ fun candidate _ => ?_
+    cases hwin : (collapse g candidate == mark n (g x))
+    · simp [Game.succProbability]
+    · have heq := beq_iff_eq.1 hwin
+      unfold collapse at heq
+      split at heq
+      · exact False.elim (by simpa [mark] using congrArg (true ∈ ·) heq)
+      · simp [eq_of_mark_eq heq]
 
 /-- **`collapse g` is one-way** when `g` is one-way. -/
 theorem oneWay_collapse {g : List Bool → List Bool} (hg : OneWay g) : OneWay (collapse g) := by

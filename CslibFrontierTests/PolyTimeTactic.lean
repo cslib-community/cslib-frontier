@@ -681,6 +681,58 @@ example (pred : ℕ × ℕ → Bool)
   fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
   polytime
 
+-- Regression: upstream constants such as `BEq.beq`, `Decidable.decide`, and `List.idxOf` stay
+-- unfoldable inside `certifiedProgramConstants`, so `List.idxOf` on a product type still unifies
+-- `instBEqProd` with `instBEqOfDecidableEq` alongside `==` and `decide (...)`.
+example :
+    ComputableInPolyTime
+      (fun p : List (ℕ × Bool) × (ℕ × Bool) =>
+        if p.2 == (0, false) || decide (p.2.1 = 0) then p.1.idxOf p.2 else p.1.length)
+      (encProd (encList (encProd encUnary encBool)) (encProd encUnary encBool)) encUnary := by
+  polytime
+
+example {α : Type} (enc : α ↪ List Bool) (e : ℕ) :
+    ComputableInPolyTime (fun a => 2 * (2 * ((enc a).length + 1)) ^ e) enc encUnary := by
+  polytime
+
+private structure Cfg where
+  val : ℕ
+
+-- Regression: constant functions projecting from a conditional stay eligible for
+-- `ComputableInPolyTime.const` directly without being rejected by `isUncertifiedProjOfCondOrCtor`.
+example (b : Bool) (c₁ c₂ : Cfg) :
+    ComputableInPolyTime (fun _ : ℕ => (if b then c₁ else c₂).val) encUnary encUnary := by
+  polytime
+
+-- Regression: local hypotheses using `Function.comp` or a non-reducible encoding alias unfolded
+-- only in the goal still match under `polytime`.
+private def encNatListAlias : List ℕ ↪ List Bool := encList encUnary
+
+example (f : ℕ → ℕ) (g : ℕ → ℕ)
+    (hcomp : ComputableInPolyTime (f ∘ g) encUnary encUnary) :
+    ComputableInPolyTime (fun a => f (g a) :: [a]) encUnary (encList encUnary) := by
+  polytime
+
+example (f : ℕ → List ℕ) (hf : ComputableInPolyTime f encUnary encNatListAlias) :
+    ComputableInPolyTime (fun a => 0 :: f a) encUnary encNatListAlias := by
+  polytime [encNatListAlias]
+
+-- Regression: a parametric definition whose `@[fun_prop]` certificate only matches one
+-- specialization still closes on another definitionally equal specialization via retry without
+-- program folding.
+private def paramShift (_flag : Bool) (n : ℕ) : ℕ := n + 1
+
+section
+
+@[local fun_prop]
+private theorem paramShift_true : ComputableInPolyTime (paramShift true) encUnary encUnary := by
+  unfold paramShift; fun_prop
+
+example : ComputableInPolyTime (paramShift false) encUnary encUnary := by
+  polytime
+
+end
+
 -- Negative tests: `polytimeUnaryToBinary` terminates cleanly on uncertified binary functions and
 -- does not speculatively bind an unassigned output encoding metavariable to `encNat`.
 example (_opaqueFn : ℕ → ℕ) : True := by

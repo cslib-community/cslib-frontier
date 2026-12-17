@@ -12,16 +12,16 @@ module
 -- `GameStack`, and `GameReg`) in `InSpace.BitGame` match their former nested `encProd` layouts
 -- bit-for-bit.
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitGame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Checker
 
-/-!
-# Encoding word-preservation tests for `InSpace.BitGame`
+/-! # Encoding word-preservation tests for `BitGame` and `Counting.Checker` -/
 
-Checks that the private `enc_structure` encodings `encGameFrame`, `encGameStack`, and `encGameReg`
-(for `GameFrame`, `GameStack`, and `GameReg`) produce bit-for-bit identical words to their former
-nested `encProd` tuple encodings.
--/
+set_option linter.privateModule false
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+/-! ## Machines/Turing/MultiTape/BitGameEnc.lean -/
+
+section
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 example (move : Bool) (ret : Option Bool) :
     encGameFrame ⟨move, ret⟩ = encProd encBool (encSilentOption encBool) (move, ret) := rfl
@@ -36,4 +36,20 @@ example (move : Bool) (ret : Option Bool) (moves : List Bool) (u : Unit) :
       encProd (encProd (encProd encBool (encSilentOption encBool)) (encList encBool)) encUnit
         (((move, ret), moves), u) := rfl
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput
+end
+
+/-! ## Machines/Turing/MultiTape/CountingCheckerRuntime.lean -/
+
+section
+namespace CslibFrontierTests.CountingCheckerRuntime
+
+open Turing.MultiTapeCTM.Checker Turing.MultiTapeTM
+
+-- `encRuntime` agrees bit-for-bit with the former pair encoding.
+example {k : ℕ} {State : Type} [Finite State] (r : Runtime k State) :
+    encRuntime r =
+      encProd encBits (encSilentOption encFiniteConfig) (r.remaining, r.storage) := rfl
+
+end CslibFrontierTests.CountingCheckerRuntime
+end

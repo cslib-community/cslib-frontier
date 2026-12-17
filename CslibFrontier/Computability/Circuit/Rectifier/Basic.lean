@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
 public import Mathlib.Data.ENat.Lattice
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Ring
@@ -16,16 +17,30 @@ import Mathlib.Tactic.Ring
 /-!
 # Rectifier circuits (`OR`-circuits) and Nechiporuk's rectangle-free lower bound
 
-A *rectifier `(α, β)`-circuit* (or *`OR`-circuit*, [Lupanov1956]; [JuknaSergeev2013];
-[Sergeev2014ORComplement], p. 1) on a vertex type `V` is a directed graph with distinct input poles
-`inp : β ↪ V` and output poles `out : α ↪ V` (`Disjoint (Set.range inp) (Set.range out)`). It
-*computes* (implements) a Boolean matrix `A : Matrix α β Bool` when `A i j = true` iff there is a
-directed walk from `inp j` to `out i`. Its *size* (complexity) is `#edges`, and it has *depth at
-most `d`* (`HasDepthLE d`) when every directed walk in it has length at most `d` (which in
-particular forces acyclicity).
+A *rectifier `(α, β)`-circuit* (or *`OR`-circuit*, following [Sergeev2014ORComplement], p. 1;
+cf. [JuknaSergeev2013]) on a vertex type `V` is a directed graph with distinct input poles
+`inp : β ↪ V` and output poles `out : α ↪ V`, together with this library's additional
+`disjoint_poles` requirement (`Disjoint (Set.range inp) (Set.range out)`). It *computes*
+(implements) a Boolean matrix `A : Matrix α β Bool` when `A i j = true` iff there is a directed
+walk from `inp j` to `out i`. Its *size* (complexity) is `#edges`, and it has *depth at most `d`*
+(`HasDepthLE d`) when every directed walk in it has length at most `d` (which in particular forces
+acyclicity).
 
-For finite row and column types, `orComplexity A` (`OR(A) : ℕ`) is the minimum size of a finite
-rectifier circuit computing `A`, and
+Unlike Lupanov's rectifier `(p, q)`-circuits ([Lupanov1956], section 2°, English translation
+PDF pp. 1–2), `RectifierCircuit` does not impose Lupanov's pole-restriction conditions 1)–3) (no
+chain between two inputs, none between two outputs, and none from an output to an input): edges
+into input poles and out of output poles are allowed. For depth `2`, this gives
+`orDepthComplexity 2 Aᵀ ≤ B₂(A)` (transposed because `RectifierCircuit` indexes rows by outputs),
+and the inequality can be strict: the `3 × 2` all-`true` matrix has a `4`-edge depth-`2`
+`RectifierCircuit` (`a₀ → a₁` and `a₁ → b₀, b₁, b₂`), whereas `B₂ = 5`. Consequently, lower bounds
+proved for `orComplexity` (and for `orDepthComplexity d` over circuits of max walk length `≤ d`)
+apply to Lupanov's restricted model as well, whereas an upper bound carried over from Lupanov's
+restricted measure `B_r` to the more permissive `orDepthComplexity r` is only a weaker corollary;
+cited upper bounds on Lupanov's restricted measure have a separate formalization scope (see
+`CslibFrontier.Computability.Circuit.Boolean.Rectifier`).
+
+`orComplexity A` (`OR(A) : ℕ∞`) is the minimum size of a finite rectifier circuit computing `A`
+(`⊤` when no finite rectifier circuit computes `A`, e.g. on an infinite row or column type), and
 `orDepthComplexity d A` (`OR_d(A) : ℕ∞`) is the minimum size over circuits of depth at most `d`
 (`⊤` at `d = 0` when `A` has a `true` entry).
 
@@ -80,7 +95,8 @@ and `orDepthComplexity d A = boolMatrixWeight A` (`1 ≤ d`) for every `2`-free 
 
 ## References
 
-* [O. B. Lupanov, *On rectifier and switching-and-rectifier schemes*][Lupanov1956]
+* [O. B. Lupanov, *On rectifier and switching-and-rectifier schemes*][Lupanov1956], section 2°
+  (English translation, PDF pp. 1–2; pole-restricted `(p, q)`-circuits and `B_r` contrasted here)
 * [E. I. Nechiporuk, *On the topological principles of self-correction*][Nechiporuk1970]
 * [S. Jukna, I. Sergeev, *Complexity of linear Boolean operators*][JuknaSergeev2013], §3.3,
   Theorem 3.9, pp. 32–33
@@ -96,9 +112,19 @@ open Finset Function
 
 variable {α β α' β' V V' : Type*}
 
-/-- A *rectifier `(α, β)`-circuit* (`OR`-circuit) on vertex type `V`: a finite edge set with
-injective input poles `inp : β ↪ V` and output poles `out : α ↪ V` having disjoint ranges
-([Sergeev2014ORComplement], p. 1; [JuknaSergeev2013]). -/
+/-- A *rectifier `(α, β)`-circuit* (`OR`-circuit) on vertex type `V`: a finite directed edge set
+with injective input poles `inp : β ↪ V` and output poles `out : α ↪ V` having disjoint ranges.
+
+This follows the oriented-graph model of [Sergeev2014ORComplement], p. 1 (cf. [JuknaSergeev2013]),
+with this library's additional `disjoint_poles` requirement. Unlike Lupanov's rectifier
+`(p, q)`-circuits ([Lupanov1956], section 2°, English translation PDF pp. 1–2), it omits
+conditions 1)–3) (no chain between two inputs, none between two outputs, and none from an output
+to an input), so edges into input poles and out of output poles are permitted. Thus at depth `2`,
+`orDepthComplexity 2 Aᵀ ≤ B₂(A)` and the inequality can be strict (e.g. `4` vs. `5` on the `3 × 2`
+all-`true` matrix): lower bounds on `orComplexity` and `orDepthComplexity` apply to Lupanov's
+restricted circuits of the same depth, whereas an upper bound carried over from Lupanov's
+restricted measure `B_r` to this more permissive measure is only a weaker corollary; cited bounds
+on Lupanov's restricted measure have a separate formalization scope. -/
 structure RectifierCircuit (α β V : Type*) where
   /-- Directed edges `(u, w)` from `u` to `w`. -/
   edges : Finset (V × V)
@@ -429,22 +455,15 @@ theorem Computes.boolMatrixWeight_le_mul_size_of_bipartiteFree [Fintype α] [Fin
     boolMatrixWeight A ≤ (k - 1) * (l - 1) * C.size := by
   classical
   obtain ⟨R, L, hRL, hcov⟩ := hC.exists_rect_cover_of_bipartiteFree hk hl hA
-  have hcover : (univ.filter fun p : α × β => A p.1 p.2 = true) ⊆
-      C.edges.biUnion fun e => R e ×ˢ L e := by
-    rintro ⟨i, j⟩ hp
-    obtain ⟨e, he, hi, hj⟩ := hcov i j (mem_filter.mp hp).2
-    exact mem_biUnion.mpr ⟨e, he, mem_product.mpr ⟨hi, hj⟩⟩
-  calc boolMatrixWeight A
-      ≤ #(C.edges.biUnion fun e => R e ×ˢ L e) := card_le_card hcover
-    _ ≤ ∑ e ∈ C.edges, #(R e ×ˢ L e) := card_biUnion_le
-    _ = ∑ e ∈ C.edges, #(R e) * #(L e) := sum_congr rfl fun e _ => card_product _ _
-    _ ≤ ∑ _e ∈ C.edges, (k - 1) * (l - 1) :=
-        sum_le_sum fun e he => by
-          obtain ⟨hRk, hLl, -⟩ := hRL e he
-          exact Nat.mul_le_mul (Nat.le_sub_one_of_lt hRk) (Nat.le_sub_one_of_lt hLl)
-    _ = (k - 1) * (l - 1) * C.size := by
-        rw [sum_const, smul_eq_mul, size]
-        ring
+  refine (card_le_card_mul_of_forall_exists (t := C.edges) (fun e => R e ×ˢ L e)
+    (fun ⟨i, j⟩ hp =>
+      let ⟨e, he, hi, hj⟩ := hcov i j (mem_filter.mp hp).2
+      ⟨e, he, mem_product.mpr ⟨hi, hj⟩⟩)
+    fun e he => by
+      obtain ⟨hRk, hLl, -⟩ := hRL e he
+      rw [card_product]
+      exact Nat.mul_le_mul (Nat.le_sub_one_of_lt hRk) (Nat.le_sub_one_of_lt hLl)).trans_eq
+    (by rw [size]; ring)
 
 /-- **Nechiporuk's rectangle-free rectifier bound** ([JuknaSergeev2013], §3.3, Theorem 3.9,
 pp. 32–33, taking `k = l = K - 1`; [Nechiporuk1970]; [Sergeev2014ORComplement], p. 3 quotes the
@@ -460,36 +479,37 @@ theorem Computes.boolMatrixWeight_le_sq_pred_mul_size [Fintype α] [Fintype β]
 
 end RectifierCircuit
 
-/-- **Rectifier (`OR`) complexity** `OR(A)` of a finite Boolean matrix `A`: the minimum number of
-edges in a finite rectifier circuit computing `A` ([Sergeev2014ORComplement], p. 1).
-Finite row and column types ensure that a direct circuit exists, so the feasible set is nonempty. -/
--- Finiteness restricts the public domain; `sInf` itself does not require it.
-@[nolint unusedArguments]
-noncomputable def orComplexity [Finite α] [Finite β] (A : Matrix α β Bool) : ℕ :=
-  sInf {s : ℕ | ∃ (k : ℕ) (C : RectifierCircuit α β (Fin k)), C.Computes A ∧ C.size ≤ s}
+/-- **Rectifier (`OR`) complexity** `OR(A)` of a Boolean matrix `A`: the minimum number of edges
+in a finite rectifier circuit computing `A`, or `⊤` if no finite rectifier circuit computes `A`
+(for example when `α` or `β` is infinite) ([Sergeev2014ORComplement], p. 1). -/
+noncomputable def orComplexity (A : Matrix α β Bool) : ℕ∞ :=
+  ⨅ (k : ℕ) (C : RectifierCircuit α β (Fin k)) (_ : C.Computes A), (C.size : ℕ∞)
 
 /-- **Bounded-depth rectifier (`OR`) complexity** `OR_d(A)` of a Boolean matrix `A`: the minimum
 number of edges in a finite rectifier circuit of depth at most `d` computing `A`, or `⊤` if none
-exists ([Sergeev2014ORComplement], p. 1). -/
+exists ([Sergeev2014ORComplement], p. 1).
+
+Because `RectifierCircuit` omits the pole-restriction conditions 1)–3) of [Lupanov1956],
+section 2° (English translation PDF pp. 1–2), this measure is more permissive on poles than
+Lupanov's `B_r` (at `d = 2`, `orDepthComplexity 2 Aᵀ ≤ B₂(A)` with strict inequality `4 < 5` on
+the `3 × 2` all-`true` matrix). Lower bounds here apply to Lupanov's restricted circuits of the
+same depth, while an upper bound carried over from Lupanov's restricted measure `B_r` to
+`orDepthComplexity r` is only a weaker corollary; cited bounds on `B_r` have a separate
+formalization scope. -/
 noncomputable def orDepthComplexity (d : ℕ) (A : Matrix α β Bool) : ℕ∞ :=
   ⨅ (k : ℕ) (C : RectifierCircuit α β (Fin k)) (_ : C.Computes A) (_ : C.HasDepthLE d),
     (C.size : ℕ∞)
 
-private theorem exists_fin_rectifierCircuit [Finite α] [Finite β] (A : Matrix α β Bool) :
-    {s : ℕ | ∃ (k : ℕ) (C : RectifierCircuit α β (Fin k)), C.Computes A ∧ C.size ≤ s}.Nonempty := by
-  cases nonempty_fintype α
-  cases nonempty_fintype β
-  exact ⟨_, Fintype.card (β ⊕ α),
-    (RectifierCircuit.direct A).reindexVertices (Fintype.equivFin (β ⊕ α)),
-    (RectifierCircuit.computes_direct A).reindexVertices _, le_rfl⟩
-
 /-- Any finite rectifier circuit `C` computing `A` bounds `orComplexity A` by `C.size`. -/
-theorem RectifierCircuit.Computes.orComplexity_le [Finite α] [Finite β] [Finite V]
+theorem RectifierCircuit.Computes.orComplexity_le [Finite V]
     {C : RectifierCircuit α β V} {A : Matrix α β Bool} (hC : C.Computes A) :
     orComplexity A ≤ C.size := by
   cases nonempty_fintype V
-  exact Nat.sInf_le ⟨Fintype.card V, C.reindexVertices (Fintype.equivFin V),
-    hC.reindexVertices _, (C.size_reindexVertices _).le⟩
+  rw [orComplexity]
+  exact iInf_le_of_le (Fintype.card V) <|
+    iInf_le_of_le (C.reindexVertices (Fintype.equivFin V)) <|
+    iInf_le_of_le (hC.reindexVertices _) <|
+    Nat.cast_le.mpr (C.size_reindexVertices _).le
 
 /-- Any finite rectifier circuit `C` of depth at most `d` computing `A` bounds
 `orDepthComplexity d A` by `C.size`. -/
@@ -507,11 +527,10 @@ theorem RectifierCircuit.Computes.orDepthComplexity_le [Finite V]
 
 /-- A lower bound holds for `orComplexity A` whenever it holds for the size of every finite
 rectifier circuit computing `A`. -/
-theorem le_orComplexity [Finite α] [Finite β] {A : Matrix α β Bool} {m : ℕ}
+theorem le_orComplexity {A : Matrix α β Bool} {m : ℕ∞}
     (h : ∀ (k : ℕ) (C : RectifierCircuit α β (Fin k)), C.Computes A → m ≤ C.size) :
-    m ≤ orComplexity A := by
-  obtain ⟨k, C, hC, hs⟩ := Nat.sInf_mem (exists_fin_rectifierCircuit A)
-  exact (h k C hC).trans hs
+    m ≤ orComplexity A :=
+  le_iInf fun k => le_iInf fun C => le_iInf fun hC => h k C hC
 
 /-- A lower bound holds for `orDepthComplexity d A` whenever it holds for the size of every finite
 rectifier circuit of depth at most `d` computing `A`. -/
@@ -520,6 +539,49 @@ theorem le_orDepthComplexity {d : ℕ} {A : Matrix α β Bool} {m : ℕ∞}
       C.Computes A → C.HasDepthLE d → m ≤ C.size) :
     m ≤ orDepthComplexity d A :=
   le_iInf fun k => le_iInf fun C => le_iInf fun hC => le_iInf fun hd => h k C hC hd
+
+/-- When the row index type is infinite, no finite rectifier circuit admits an injective output
+pole embedding `α ↪ Fin k`, so `orComplexity A = ⊤`. -/
+theorem orComplexity_eq_top_of_infinite_left [Infinite α] (A : Matrix α β Bool) :
+    orComplexity A = ⊤ :=
+  top_unique <| le_orComplexity fun _ C _ => by
+    have : Finite α := Finite.of_injective C.out C.out.injective
+    exact False.elim (not_finite α)
+
+/-- When the column index type is infinite, no finite rectifier circuit admits an injective input
+pole embedding `β ↪ Fin k`, so `orComplexity A = ⊤`. -/
+theorem orComplexity_eq_top_of_infinite_right [Infinite β] (A : Matrix α β Bool) :
+    orComplexity A = ⊤ :=
+  top_unique <| le_orComplexity fun _ C _ => by
+    have : Finite β := Finite.of_injective C.inp C.inp.injective
+    exact False.elim (not_finite β)
+
+/-- Every finite Boolean matrix has finite rectifier complexity. -/
+theorem orComplexity_ne_top [Finite α] [Finite β] (A : Matrix α β Bool) :
+    orComplexity A ≠ ⊤ := by
+  cases nonempty_fintype α
+  cases nonempty_fintype β
+  exact ne_top_of_le_ne_top (ENat.natCast_ne_top _)
+    (RectifierCircuit.computes_direct A).orComplexity_le
+
+/-- Every finite Boolean matrix is computed by a finite rectifier circuit achieving
+`orComplexity A`. -/
+theorem exists_computes_size_eq_orComplexity [Finite α] [Finite β] (A : Matrix α β Bool) :
+    ∃ (k : ℕ) (C : RectifierCircuit α β (Fin k)),
+      C.Computes A ∧ (C.size : ℕ∞) = orComplexity A := by
+  cases nonempty_fintype α
+  cases nonempty_fintype β
+  let S := {p : Σ k : ℕ, RectifierCircuit α β (Fin k) // p.snd.Computes A}
+  have hne : Nonempty S :=
+    ⟨⟨⟨Fintype.card (β ⊕ α),
+      (RectifierCircuit.direct A).reindexVertices (Fintype.equivFin (β ⊕ α))⟩,
+      (RectifierCircuit.computes_direct A).reindexVertices _⟩⟩
+  obtain ⟨⟨⟨k, C⟩, hC⟩, hmin⟩ := ENat.exists_eq_iInf fun p : S =>
+    let ⟨⟨_, D⟩, _⟩ := p
+    (D.size : ℕ∞)
+  refine ⟨k, C, hC, hmin.trans (le_antisymm ?_ ?_)⟩
+  · exact le_orComplexity fun k' C' hC' => iInf_le_of_le ⟨⟨k', C'⟩, hC'⟩ le_rfl
+  · exact le_iInf fun ⟨⟨_, C'⟩, hC'⟩ => hC'.orComplexity_le
 
 /-- At depth `0`, any Boolean matrix with a `true` entry has `orDepthComplexity 0 A = ⊤`, since
 distinct input and output poles admit no zero-edge walk. -/
@@ -531,9 +593,9 @@ theorem orDepthComplexity_zero_eq_top {A : Matrix α β Bool} {i : α} {j : β}
   exact Nat.not_succ_le_zero q.length (hd (.cons he q))
 
 /-- Unrestricted `OR`-complexity never exceeds depth-`d` `OR`-complexity. -/
-theorem orComplexity_le_orDepthComplexity [Finite α] [Finite β] (d : ℕ) (A : Matrix α β Bool) :
-    (orComplexity A : ℕ∞) ≤ orDepthComplexity d A :=
-  le_orDepthComplexity fun _ _ hC _ => Nat.cast_le.mpr hC.orComplexity_le
+theorem orComplexity_le_orDepthComplexity (d : ℕ) (A : Matrix α β Bool) :
+    orComplexity A ≤ orDepthComplexity d A :=
+  le_orDepthComplexity fun _ _ hC _ => hC.orComplexity_le
 
 /-- Increasing the allowed depth `d` can only decrease `orDepthComplexity d A`. -/
 theorem orDepthComplexity_anti {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) (A : Matrix α β Bool) :
@@ -553,7 +615,7 @@ theorem orComplexity_le_boolMatrixWeight [Fintype α] [Fintype β] (A : Matrix �
   simpa only [RectifierCircuit.size_direct] using
     (RectifierCircuit.computes_direct A).orComplexity_le
 
-private theorem orComplexity_reindex_le [Finite α] [Finite β] [Finite α'] [Finite β']
+private theorem orComplexity_reindex_le
     (eα : α ≃ α') (eβ : β ≃ β') (A : Matrix α β Bool) :
     orComplexity (Matrix.reindex eα eβ A) ≤ orComplexity A :=
   le_orComplexity fun _ C hC => by
@@ -561,7 +623,7 @@ private theorem orComplexity_reindex_le [Finite α] [Finite β] [Finite α'] [Fi
       (hC.reindexPoles eα eβ).orComplexity_le
 
 /-- Reindexing rows and columns preserves `orComplexity`. -/
-theorem orComplexity_reindex [Finite α] [Finite β] [Finite α'] [Finite β']
+theorem orComplexity_reindex
     (eα : α ≃ α') (eβ : β ≃ β') (A : Matrix α β Bool) :
     orComplexity (Matrix.reindex eα eβ A) = orComplexity A := by
   refine le_antisymm (orComplexity_reindex_le eα eβ A) ?_
@@ -590,9 +652,10 @@ theorem boolMatrixWeight_le_mul_orComplexity_of_bipartiteFree [Fintype α] [Fint
     {A : Matrix α β Bool} {k l : ℕ} (hk : 2 ≤ k) (hl : 2 ≤ l)
     (hA : ∀ (I : Finset α) (J : Finset β), #I = k → #J = l →
       ¬ (∀ i ∈ I, ∀ j ∈ J, A i j = true)) :
-    boolMatrixWeight A ≤ (k - 1) * (l - 1) * orComplexity A := by
-  obtain ⟨_, C, hC, hs⟩ := Nat.sInf_mem (exists_fin_rectifierCircuit A)
-  exact (hC.boolMatrixWeight_le_mul_size_of_bipartiteFree hk hl hA).trans (Nat.mul_le_mul_left _ hs)
+    (boolMatrixWeight A : ℕ∞) ≤ ((k - 1) * (l - 1) : ℕ) * orComplexity A := by
+  obtain ⟨_, C, hC, hs⟩ := exists_computes_size_eq_orComplexity A
+  rw [← hs, ← Nat.cast_mul]
+  exact Nat.cast_le.mpr (hC.boolMatrixWeight_le_mul_size_of_bipartiteFree hk hl hA)
 
 /-- **Nechiporuk's theorem for `OR`-complexity** ([JuknaSergeev2013], §3.3, Theorem 3.9, pp. 32–33,
 taking `k = l = K - 1`; [Nechiporuk1970]; [Sergeev2014ORComplement], p. 3 quotes the weaker
@@ -600,9 +663,10 @@ denominator `K ^ 2`): for every `K`-rectangle-free finite Boolean matrix `A`,
 `boolMatrixWeight A ≤ (K - 1) ^ 2 * orComplexity A`. -/
 theorem boolMatrixWeight_le_sq_pred_mul_orComplexity [Fintype α] [Fintype β]
     {A : Matrix α β Bool} {K : ℕ} (hA : IsRectangleFreeMatrix A K) :
-    boolMatrixWeight A ≤ (K - 1) ^ 2 * orComplexity A := by
-  obtain ⟨k, C, hC, hs⟩ := Nat.sInf_mem (exists_fin_rectifierCircuit A)
-  exact (hC.boolMatrixWeight_le_sq_pred_mul_size hA).trans (Nat.mul_le_mul_left _ hs)
+    (boolMatrixWeight A : ℕ∞) ≤ ((K - 1) ^ 2 : ℕ) * orComplexity A := by
+  obtain ⟨_, C, hC, hs⟩ := exists_computes_size_eq_orComplexity A
+  rw [← hs, ← Nat.cast_mul]
+  exact Nat.cast_le.mpr (hC.boolMatrixWeight_le_sq_pred_mul_size hA)
 
 /-- For every `2`-rectangle-free finite Boolean matrix `A`, `orComplexity A = boolMatrixWeight A`
 ([JuknaSergeev2013], §3.3, Theorem 3.9, p. 33; [Sergeev2014ORComplement], p. 1;

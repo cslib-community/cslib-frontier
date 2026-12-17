@@ -163,7 +163,7 @@ theorem advantage_bind_ddhOTReceiverSimProb_le (n : ℕ) (d : F.Desc)
     (xI : (i : ({1} : Finset (Fin 2))) → OTIn (F.Carrier d) i)
     (yI : (i : ({1} : Finset (Fin 2))) → OTOut (F.Carrier d) i)
     (k : ((i : ({1} : Finset (Fin 2))) →
-      PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (ddhOTSchedule (F.Carrier d)) i) → Game) :
     Game.advantage
       ((ProbComp.eval (ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
@@ -202,7 +202,7 @@ private theorem isPPTOn_sampleExpBits_six {I : Finset (Fin 2)}
     {tail : (x : SimInput F.ddhOTProbFamily I) →
       List Bool → List Bool → List Bool → List Bool → List Bool → List Bool →
         ((i : I) → PartyView (OTIn (F.Carrier x.desc))
-          (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier x.desc)) i)}
+          (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier x.desc)) i)}
     (hS : ∀ x : SimInput F.ddhOTProbFamily I,
       ProbComp.eval (S x.secParam x.desc x.inputs x.outputs) =
         ProbComp.eval (do
@@ -474,8 +474,9 @@ from the simulator's `bBits` draw, while the sender's five raw bit strings are d
 same law in both games). -/
 theorem advantage_ddhOTProbSenderGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {0}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {0} Z n)
-      (F.ddhOTProbFamily.idealGame setup {0} F.ddhOTSenderSimProb Z n) ≤ 2 / 2 ^ n := by
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {0} Z n)
+      (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {0}
+        F.ddhOTSenderSimProb Z n) ≤ 2 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, ddhOTProbProtocol,
     evalWith_ddhOTProtocolWith, Protocol.realJoint, eval_idealJoint, otFunctionality,
     Functionality.ofDeterministic, ddhOTSenderSimProb, pmf_norm, Prod.map, id, restrict_singleton]
@@ -525,7 +526,8 @@ theorem advantage_ddhOTProbSenderGame_le (setup : ℕ → PMF F.Desc)
 every setup law `setup`, with no hardness assumption (`advantage_ddhOTProbSenderGame_le`,
 `≤ 2 / 2 ^ n`). -/
 theorem ddhOTProbFamily_semiHonestSecure_sender (setup : ℕ → PMF F.Desc) :
-    F.ddhOTProbFamily.SemiHonestSecure setup {0} F.ddhOTEncoding :=
+    F.ddhOTProbFamily.SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (F.Carrier d)) setup {0} F.ddhOTEncoding :=
   ⟨F.ddhOTSenderSimProb, F.isPPT_ddhOTSenderSimProb, fun Z _ => by
     negligible using F.advantage_ddhOTProbSenderGame_le setup Z⟩
 
@@ -536,8 +538,9 @@ with `ddhOTReceiverSimProb` at most the DDH advantage of `ddhOTReceiverToDDHDist
 `advantage_bind_ddhOTReceiverSimProb_le`, with zero loss on the receiver's raw coin bit string). -/
 theorem advantage_ddhOTProbReceiverGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z n)
-        (F.ddhOTProbFamily.idealGame setup {1} F.ddhOTReceiverSimProb Z n) ≤
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
+        (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
+          F.ddhOTReceiverSimProb Z n) ≤
       Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
         (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) + 14 / 2 ^ n := by
   refine ((Game.advantage_triangle _ _ _).trans (add_le_add
@@ -564,7 +567,8 @@ certified uniform strict-PPT simulators and DDH reduction:
 * `I = Finset.univ` (full corruption): exact simulation (`ddhOTFullSimProb`, advantage `0`). -/
 theorem DDH.ddhOTProbFamily_semiHonestSecure {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDDH : F.DDH setup) (I : Finset (Fin 2)) :
-    F.ddhOTProbFamily.SemiHonestSecure setup I F.ddhOTEncoding := by
+    F.ddhOTProbFamily.SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (F.Carrier d)) setup I F.ddhOTEncoding := by
   have hcases : ∀ J : Finset (Fin 2), J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by decide
   rcases hcases I with rfl | rfl | rfl | rfl
   · exact ProtocolFamily.SemiHonestSecure.of_perfect
@@ -583,7 +587,7 @@ theorem DDH.ddhOTProbFamily_semiHonestSecure {F : PrimeOrderGroupFamily} {setup 
 noncomputable def ddhOTProbSimAll (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (J : Finset (Fin 2)) :
     CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
   if h1 : J = {1} then h1 ▸ F.ddhOTReceiverSimProb n d
   else if h0 : J = {0} then h0 ▸ F.ddhOTSenderSimProb n d
   else if hu : J = Finset.univ then hu ▸ F.ddhOTFullSimProb n d
@@ -636,7 +640,7 @@ directly from `F.advantage_ddhOTProbSenderGame_le`. -/
 theorem semiHonestAdvantage_ddhOTProb_sender_le (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({0} : Finset (Fin 2))) →
-        PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
       ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool) :
     semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld (otFunctionality (F.Carrier d))

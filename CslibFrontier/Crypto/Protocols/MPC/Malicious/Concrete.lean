@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Malicious
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
@@ -140,12 +141,6 @@ section SoundnessGames
 
 variable {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
 
-private theorem succProbability_map_le {α : Type u} (μ : PMF α) (p : α → Bool) {ε : ℝ≥0}
-    (h : μ.toOuterMeasure {o | p o = true} ≤ ε) :
-    Game.succProbability (μ.map p) ≤ ε := by
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, PMF.map_apply_eq_toOuterMeasure]
-  exact h
-
 open Classical in
 /-- Concrete non-delivery (abort) game: adversary `A` executes `real lam` on `t` and succeeds iff
 at least one honest party fails to receive an output (`¬ o.Delivered`). -/
@@ -162,7 +157,7 @@ theorem StatisticallyMaliciousSecure.abort_succWithin {k : ℕ} {ε : ℕ → �
     {Resource : Type*} (Within : ℕ → Resource → (∀ lam, (real lam).Adv C) → Prop) :
     Game.SuccWithin (maliciousAbortGame real C t) Within (fun lam _ => ε lam) := by
   intro lam _ A _
-  refine succProbability_map_le _ _ ?_
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
   simpa only [decide_eq_true_eq] using (hstat lam).prob_not_delivered_le hC (A lam) t
 
 open Classical in
@@ -181,7 +176,7 @@ theorem StatisticallyMaliciousSecure.unfair_succWithin {k : ℕ} {ε : ℕ → �
     {Resource : Type*} (Within : ℕ → Resource → (∀ lam, (real lam).Adv C) → Prop) :
     Game.SuccWithin (maliciousUnfairGame real C t) Within (fun lam _ => ε lam) := by
   intro lam _ A _
-  refine succProbability_map_le _ _ ?_
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
   simpa only [decide_eq_true_eq] using (hstat lam).prob_unfair_le hC (A lam) t
 
 open Classical in
@@ -201,7 +196,7 @@ theorem StatisticallyDetectableFairSecure.falseBlame_succWithin {k : ℕ} {ε : 
     {Resource : Type*} (Within : ℕ → Resource → (∀ lam, (real lam).Adv C) → Prop) :
     Game.SuccWithin (detectableFalseBlameGame real C t) Within (fun lam _ => ε lam) := by
   intro lam _ A _
-  refine succProbability_map_le _ _ ?_
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
   obtain ⟨S, hS⟩ := hstat lam C hC (A lam)
   have hzero :
       (idealFairDetectable f C S t).toOuterMeasure {d | ∃ p, d.blame = some p ∧ p ∉ C} = 0 :=

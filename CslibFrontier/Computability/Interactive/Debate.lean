@@ -24,6 +24,7 @@ import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.ZMod.Basic
@@ -134,7 +135,7 @@ written before it. -/
   (fun bits => bits.headD false) <$> transcript n
 
 /-- The number of `true` replies among `n` independent samples of the step after `bits`. -/
-def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
+@[expose] def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
   | 0 => pure 0
   | n + 1 => do
     let count ← countTrue bits n
@@ -219,7 +220,7 @@ structure Params where
 /-- The verifier's decision after an abort in the round after `bits` with claim `claim`: draw
 `P.verifierSamples` samples of the disputed step and accept exactly when the claim is within
 `P.verifierTolerance` of their mean. -/
-noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
+@[expose] noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
     ProbOracleComp StepSpec Bool := do
   let count ← countTrue bits P.verifierSamples
   pure (decide (|(claim : ℝ) / P.grid - (count : ℝ) / P.verifierSamples| < P.verifierTolerance))
@@ -279,6 +280,16 @@ noncomputable def honestChallenger (P : Params) : Challenger P.grid where
     pure (decide (P.challengerTolerance ≤
       |(round.claim : ℝ) / P.grid - (count : ℝ) / P.challengerSamples|))
   coin _ _ := uniformCoin P.grid
+
+/-- The honest challenger's decision to abort, unfolded: `P.challengerSamples` samples of the step
+after the bits written so far, and an abort exactly when the claim is at least
+`P.challengerTolerance` from their mean. -/
+theorem honestChallenger_abort (P : Params) (history : History P.grid) (round : Round P.grid) :
+    (honestChallenger P).abort history round = StateT.lift (do
+      let count ← countTrue history.bits P.challengerSamples
+      pure (decide (P.challengerTolerance ≤
+        |(round.claim : ℝ) / P.grid - (count : ℝ) / P.challengerSamples|))) := by
+  simp only [honestChallenger]
 
 /-- The number of samples after which a sample mean of a `Bool`-valued step is within `error` of
 its probability except with probability at most `failure` (Hoeffding's inequality). -/
@@ -480,10 +491,7 @@ private theorem sampleCount_pos {e f : ℝ} (he : 0 < e) (hf0 : 0 < f) (hf : f <
 
 private theorem two_mul_exp_sampleCount_le {e f : ℝ} (he : 0 < e) (hf0 : 0 < f) :
     2 * Real.exp (-2 * sampleCount e f * e ^ 2) ≤ f := by
-  have hceil : -Real.log (f / 2) ≤ sampleCount e f * (2 * e ^ 2) :=
-    (div_le_iff₀ (by positivity)).1 (Nat.le_ceil _)
-  rw [← le_div_iff₀' two_pos, ← Real.exp_log (half_pos hf0)]
-  exact Real.exp_le_exp.2 (by linarith)
+  real_log [sampleCount, Nat.le_ceil (-Real.log (f / 2) / (2 * e ^ 2))]
 
 /-- With `sampleCount e f` samples the sample mean is off by `e` or more with probability at
 most `f`. -/
@@ -880,7 +888,7 @@ private theorem reject_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
             abortLaw P (law history.bits) x.1 false * ((1 - vc) * (1 - qc) ^ n *
               mix (bitLawLeft x.1 coinB) fun bit => rejectValue law b n (bit :: history.bits)) := by
           refine sound_round ha (rejectValue_le_one law b _ _)
-            (mul_le_of_le_one_right' (pow_le_one' tsub_le_self n)) ?_
+            (mul_le_of_le_one_right' (pow_le_one tsub_le_self n)) ?_
           rcases le_total |(x.1.val : ℝ) / P.grid - (law history.bits true).toReal| s
             with hs | hs
           · exact Or.inl ⟨one_sub_le_of_add_eq_one ha (h1 _ _ hs), hM (hs.trans hsb)⟩
@@ -1031,13 +1039,7 @@ theorem evalWith_verdict_false_le (law : List Bool → PMF Bool) (P : Params)
   exact le_abs_sub_of_le_of_le le_rfl (not_lt.1 hc.1) (by linarith)
 
 private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
-  have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
-    rw [← Real.exp_natCast_mul]
-    norm_num
-  rw [h6]
-  calc Real.exp (-1) ^ 6 ≤ 0.3678794412 ^ 6 :=
-        pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_d9.le 6
-    _ ≤ 1 / 400 := by norm_num
+  real_log [Real.exp_neg_one_lt_d9, show (0.3678794412 : ℝ) ^ (6 : ℕ) ≤ 1 / 400 by norm_num]
 
 /-- With at least `192 d ^ 2` samples and tolerance `1 / (4 d)`, as at `Params.figure1`
 (`Params.figure1_verifierSamples_ge_sq`), the verifier accepts a claim within `1 / (8 d)` of the
@@ -1060,13 +1062,7 @@ theorem one_sub_le_evalWith_verdict_true (law : List Bool → PMF Bool) (P : Par
       norm_num
     rw [htol]
     linarith
-  · have hexp : Real.exp (-2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2) ≤ Real.exp (-6) := by
-      refine Real.exp_le_exp.2 ?_
-      have : (6 : ℝ) ≤ 2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2 := by
-        rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-        nlinarith
-      linarith
-    linarith [exp_neg_six_le]
+  · real_log [exp_neg_six_le]
 
 /-- At a deterministic step every sample is the bit prescribed by the step law, so the count is
 all or nothing. -/
@@ -1182,19 +1178,11 @@ private theorem map_countLaw_apply_le_exp (ν : PMF Bool) {n : ℕ} (hn : 0 < n)
 private theorem two_mul_exp_le_of_count {n d e y : ℝ} (hd : 0 < d) (hy : 1 ≤ y)
     (hn : 192 * d ^ 2 * Real.log y ≤ n) (he : 1 / (10 * d) ≤ e) :
     2 * Real.exp (-2 * n * e ^ 2) ≤ 2 / y := by
-  have hL : 0 ≤ Real.log y := Real.log_nonneg hy
-  have hy0 : 0 < y := by linarith
   have h10 : 1 ≤ 10 * d * e := by
     rw [div_le_iff₀ (by positivity)] at he
     linarith
   have hde : 1 ≤ 100 * d ^ 2 * e ^ 2 := by nlinarith [mul_le_mul h10 h10 zero_le_one (by linarith)]
-  have hkey : Real.log y ≤ 2 * n * e ^ 2 := by
-    have h1 : 2 * (192 * d ^ 2 * Real.log y) * e ^ 2 ≤ 2 * n * e ^ 2 := by gcongr
-    nlinarith [mul_le_mul_of_nonneg_left hde hL]
-  calc 2 * Real.exp (-2 * n * e ^ 2) ≤ 2 * Real.exp (-Real.log y) := by
-        gcongr
-        linarith
-    _ = 2 / y := by rw [Real.exp_neg, Real.exp_log hy0, div_eq_mul_inv]
+  real_log
 
 /-- `d = ⌈150 K⌉` of Figure 1 is positive and at least `150 K`. -/
 private theorem figure1_d (hK : 0 < K) :
@@ -1221,8 +1209,7 @@ whose margin does not depend on `T`. -/
 theorem Params.figure1_grid_ge_sq (K : ℝ≥0) {T : ℕ} (hT : 1 ≤ T) :
     192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 ≤ (Params.figure1 K T).grid := by
   have hlog : (1 : ℝ) ≤ Real.log (100 * T) := by
-    rw [Real.le_log_iff_exp_le (by cast_linarith)]
-    cast_linarith [Real.exp_one_lt_d9]
+    real_log [show Real.exp 1 ≤ 100 * (T : ℝ) by cast_linarith [Real.exp_one_lt_d9]]
   exact (le_mul_of_one_le_right (by positivity) hlog).trans (figure1_grid_ge K T)
 
 /-- The verifier's sample count at `Params.figure1 K T` is at least `192 d ^ 2`, where
@@ -1231,8 +1218,7 @@ It does not depend on `T`. -/
 theorem Params.figure1_verifierSamples_ge_sq (K : ℝ≥0) (T : ℕ) :
     192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 ≤ (Params.figure1 K T).verifierSamples := by
   have hlog : (1 : ℝ) ≤ Real.log 100 := by
-    rw [Real.le_log_iff_exp_le (by norm_num)]
-    linarith [Real.exp_one_lt_d9]
+    real_log [show Real.exp 1 ≤ 100 by linarith [Real.exp_one_lt_d9]]
   exact (le_mul_of_one_le_right (by positivity) hlog).trans (figure1_verifierSamples_ge K T)
 
 private theorem figure1_pos_of_ge {n : ℕ} {x : ℝ} (hx : 0 < x) (h : x ≤ n) : 0 < n :=
@@ -1741,17 +1727,11 @@ theorem Params.figure1_verifierSamples_le (K : ℝ≥0) (T : ℕ) :
 
 /-- `log 100 < 4.86`, from `100 < 2 ^ 7` and `log 2 < 0.6931471808`. -/
 private theorem log_hundred_lt : Real.log 100 < 4.86 := by
-  have h : Real.log 100 ≤ Real.log (2 ^ 7) := Real.log_le_log (by norm_num) (by norm_num)
-  rw [Real.log_pow] at h
-  have := Real.log_two_lt_d9
-  cast_linarith
+  real_log [Real.log_two_lt_d9, show (100 : ℝ) ≤ 2 ^ (7 : ℕ) by norm_num]
 
 /-- `log 200 < 5.5452`, from `200 < 2 ^ 8` and `log 2 < 0.6931471808`. -/
 private theorem log_two_hundred_lt : Real.log 200 < 5.5452 := by
-  have h : Real.log 200 ≤ Real.log (2 ^ 8) := Real.log_le_log (by norm_num) (by norm_num)
-  rw [Real.log_pow] at h
-  have := Real.log_two_lt_d9
-  cast_linarith
+  real_log [Real.log_two_lt_d9, show (200 : ℝ) ≤ 2 ^ (8 : ℕ) by norm_num]
 
 /-- The verifier's sample count at `Params.figure1` is `O(K ^ 2)`: at most `42000000 K ^ 2 + 1868`.
 It does not depend on `T`. -/

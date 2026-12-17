@@ -78,6 +78,16 @@ theorem aeval_mem_of_mem_supported (hp : p ∈ supported R s) (S : Subalgebra R 
   | add p q hp hq => rw [map_add]; exact S.add_mem hp hq
   | mul_X p i hp => rw [map_mul, aeval_X]; exact S.mul_mem hp (hg _ i.property)
 
+end Supported
+
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+variable {σ R : Type*} [CommSemiring R] {s : Set σ} {p : MvPolynomial σ R}
+
 /-- A partial derivative of a polynomial in the variables of `s` is a polynomial in the variables
 of `s`. -/
 theorem pderiv_mem_supported (hp : p ∈ supported R s) (i : σ) : pderiv i p ∈ supported R s := by
@@ -89,13 +99,25 @@ theorem pderiv_mem_supported (hp : p ∈ supported R s) (i : σ) : pderiv i p �
   rw [mem_support_iff, coeff_pderiv] at hd
   refine ⟨d + Finsupp.single i 1, mem_support_iff.2 (left_ne_zero_of_mul hd), ?_⟩
   rw [Finsupp.mem_support_iff] at hjd ⊢
-  rw [Finsupp.add_apply]
+  rw [add_apply]
   omega
 
 /-- A polynomial supported away from a variable has zero derivative in that variable. -/
 theorem pderiv_eq_zero_of_mem_supported {s : Set σ} {p : MvPolynomial σ R}
     (hp : p ∈ supported R s) {v : σ} (hv : v ∉ s) : pderiv v p = 0 :=
   pderiv_eq_zero_of_notMem_vars fun h => hv (mem_supported.1 hp (Finset.mem_coe.2 h))
+
+end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+open Cslib.ForMathlib.MvPolynomial
+
+variable {σ R : Type*} [CommSemiring R]
+
+section Supported
+
+variable {A : Type*} [CommSemiring A] [Algebra R A] {s : Set σ} {p : MvPolynomial σ R}
 
 /-- An iterated partial derivative of a polynomial in the variables of `s` is a polynomial in the
 variables of `s`. -/
@@ -138,19 +160,19 @@ theorem coeff_aeval_ite_mem_X_zero (s : Set σ) [DecidablePred (· ∈ s)] (p : 
       by_cases hdm : d = m
       · subst hdm
         rw [ite_eq_left hd]
-      · simp only [hdm, ↓reduceIte, ite_self]
+      · simp only [Ne.symm hdm, ↓reduceIte, ite_self]
     · have hd' := hd
       push Not at hd'
       obtain ⟨i, hi, his⟩ := hd'
       rw [Finset.prod_eq_zero hi (by
         simp only [his, ↓reduceIte]
         exact zero_pow (Finsupp.mem_support_iff.1 hi)), mul_zero, AddMonoidAlgebra.coeff_zero,
-        Finsupp.zero_apply, coeff_monomial]
+        zero_apply, coeff_monomial]
       split_ifs with hm hdm
       exacts [absurd (hdm ▸ hm) hd, rfl, rfl]
   | add p q hp hq =>
-    rw [map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hp, hq,
-      AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [map_add, AddMonoidAlgebra.coeff_add, add_apply, hp, hq,
+      AddMonoidAlgebra.coeff_add, add_apply]
     split_ifs <;> simp
 
 end Supported

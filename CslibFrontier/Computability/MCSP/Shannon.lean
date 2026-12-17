@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.MCSP.Basic
 public import Cslib.Computability.Circuit.Boolean.Lupanov
 public import Cslib.Computability.Circuit.Boolean.Shannon
+import Cslib.Computability.Circuit.Boolean.LupanovConstruction
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import Mathlib.Data.Nat.Cast.Order.Field
-import Mathlib.Tactic.Linarith
 
 /-!
 # The Shannon window of MCSP

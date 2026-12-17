@@ -8,11 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
+public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
+public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -38,7 +41,8 @@ for a retention environment. Both cases of the scale, coarse and fine, are combi
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -59,13 +63,9 @@ theorem gridMass_pos (k : ℕ) : 0 < gridMass P k := by
   positivity
 
 theorem rate_div_eq (a k : ℕ) : rate k / rate a = (2 : ℝ) ^ ((lineOffset a k : ℤ) : ℝ) := by
-  have h (k : ℕ) : rate k = (2 : ℝ) ^ (-(4 * (k : ℝ))) := by
-    rw [← logb_rate, Real.rpow_logb (by norm_num) (by norm_num) (rate_pos k)]
-  rw [h, h, ← Real.rpow_sub (by norm_num)]
-  congr 1
-  simp only [lineOffset]
-  push_cast
-  ring
+  have := rate_pos k
+  have := rate_pos a
+  real_log [lineOffset, Real.logb, logb_rate k, logb_rate a]
 
 theorem lineScale_nonneg (a k : ℕ) : 0 ≤ lineScale P a k := by
   have := gridMass_pos (P := P) a
@@ -356,20 +356,10 @@ theorem Pays.mean_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays
     rw [habs]
     have : (0 : ℝ) ≤ d := Nat.cast_nonneg _
     linarith
-  calc δ * (2 : ℝ) ^ (((M : ℝ) - lastBudget M d 2 h) / 16 - |(h : ℝ)| / 4)
-      ≤ δ * (2 : ℝ) ^ (1 + (d : ℝ) / 2 + -(h.natAbs : ℝ) / 8) := by
-        refine mul_le_mul_of_nonneg_left
-          (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp) hδ
-    _ = 2 * δ * ((2 : ℝ) ^ ((1 : ℝ) / 2)) ^ d * scaleMajorant h := by
-        rw [Real.rpow_add (by norm_num), Real.rpow_add (by norm_num), Real.rpow_one,
-          scaleMajorant, ← Real.rpow_natCast ((2 : ℝ) ^ ((1 : ℝ) / 2)) d,
-          ← Real.rpow_mul (by norm_num), show (1 : ℝ) / 2 * d = d / 2 by ring]
-        ring
-    _ ≤ _ := by
-        refine mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ (by positivity) ?_ d) (by linarith)) (scaleMajorant_nonneg h)
-        rw [← Real.sqrt_eq_rpow, Real.sqrt_le_left (by norm_num)]
-        norm_num
+  rcases hδ.eq_or_lt with rfl | hδp
+  · simp
+  · real_log [scaleMajorant, hexp, show (2 : ℝ) ≤ (3 / 2) ^ 2 by norm_num,
+      Nat.cast_nonneg (α := ℝ) d]
 
 /-- The differences of a line, at the budgets that its scale admits, grow by at most `2` per unit of
 slack. -/
@@ -415,4 +405,19 @@ theorem Pays.sub_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays 
   have h₂ := hone (m + 1) (.inr hm) (by rw [hM]; cast_linarith)
   linarith
 
-end Matrix.HierarchyParams.H4RankEnvironment
+@[simp] theorem binNormCost_zero (s : ℝ) : binNormCost s 0 = 1 := by simp [binNormCost]
+
+@[simp] theorem scaleMajorant_zero : scaleMajorant 0 = 1 := by simp [scaleMajorant]
+
+/-- Zero-offset specialization of `Pays.mean_le`. -/
+theorem Pays.mean_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 δ E) (hδ : 0 ≤ δ) (d : ℕ) :
+    E (lastBudget M d 2 0) ≤ 2 * δ * (3 / 2) ^ d := by
+  simpa using hE.mean_le hδ d
+
+/-- Zero-offset specialization of `Pays.sub_le`. -/
+theorem Pays.sub_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 δ E) (hδ : 0 ≤ δ) {m : ℕ}
+    (hm : m + 1 + scaleCutoff 2 0 ≤ M) :
+    E m + E (m + 1) ≤ 4 * δ * 2 ^ (M - (m + 1)) := by
+  simpa using hE.sub_le hδ hm
+
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

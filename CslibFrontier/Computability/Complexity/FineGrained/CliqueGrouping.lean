@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
@@ -476,7 +475,6 @@ private theorem computableInPolyTime_evalBlock {γ : Type} {encIn : γ ↪ List 
         (GroupClique.block (φ g) (r g) (i g)).eval
           (bitsAssignment (GroupClique.block (φ g) (r g) (i g)).distinctVars (a g)))
       encIn encBool := by
-  have := ComputableInPolyTime.unary_to_binary.comp ha
   exact computableInPolyTime_eval_bitsAssignment.comp
     (g := fun g =>
       ((GroupClique.block (φ g) (r g) (i g),
@@ -519,7 +517,7 @@ exponent scales linearly in `3 * ((φ.length + r - 1) / r)` with polynomial degr
 of `r`. -/
 theorem exists_computableInO_groupClique :
     ∃ C D : ℕ,
-      ComputableInO (fun p : ℕ × CNF ℕ => groupClique p.1 p.2)
+      ComputableInOWithOutput (fun p : ℕ × CNF ℕ => groupClique p.1 p.2)
         (encProd encUnary encCNF) encCliqueInstance
         (fun p => C * 2 ^ (D * (3 * GroupClique.blockSize p.2 p.1)) *
           ((encProd encUnary encCNF p).length + 1) ^ D)

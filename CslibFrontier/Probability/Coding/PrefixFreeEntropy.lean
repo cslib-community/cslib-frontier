@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.InformationTheory.Coding.Kraft
 
 /-!
@@ -306,9 +307,7 @@ theorem logb_prob_add_logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Typ
           _ = (q o).toReal := by field_simp
       have hlog : Real.logb 2 (pW * (r o).toReal * M / (q o).toReal) =
           Real.logb 2 pW + Real.logb 2 M - PMF.surprisal r o + PMF.surprisal q o := by
-        rw [Real.logb_div (mul_pos (mul_pos hpW_pos hro) hM).ne' hqo.ne',
-          Real.logb_mul (mul_pos hpW_pos hro).ne' hM.ne', Real.logb_mul hpW_pos.ne' hro.ne']
-        dsimp only [PMF.surprisal]; ring
+        real_log [PMF.surprisal, Real.logb, Real.log_pos one_lt_two]
       linarith [mul_le_mul_of_nonneg_left (hlog ▸ hmin) hro.le]
     · simp [(_root_.PMF.apply_eq_zero_iff r o).mpr ho]
   have hsum := Finset.sum_le_sum (s := Finset.univ) fun (o : ObsT) _ => hterm o

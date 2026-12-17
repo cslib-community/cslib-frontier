@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Tasks
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TailLine
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorStep
 public import CslibFrontier.Foundations.Data.Fin.Third
 
 /-!
@@ -25,13 +27,14 @@ except that a stage-zero reward reads the base reward at any positive budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  Matrix.FourthRootHierarchyParams.NormalizedRow
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
-variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
+variable {P : ℕ} {HP : FourthRootHierarchyParams 16 1 16 32 8}
 
 variable (P HP) in
 /-- Tables and vectors for all tasks. -/
@@ -169,6 +172,8 @@ inductive LineIx (S : Type)
         fun ⟨k, i, j⟩ => .copy k i j)
   | .copyBin _, _ => insert .neg (insert .tail (K.image .direct ∪ K.image .product))
   | _, _ => insert .tail (K.image .direct ∪ if τ.leftKind.isSome then K.image .product else ∅)
+
+variable [Fact P.Prime]
 
 section Lines
 
@@ -398,4 +403,4 @@ theorem estimates_eq (M : ℕ) : estimates p B e₀ M =
 
 end Estimate
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

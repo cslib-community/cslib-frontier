@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -25,8 +26,9 @@ The application below takes the actual correction and dense atoms, derives their
 from their gates, averages their concrete product on the retained source/endpoint slice, and
 bounds the resulting root error from the two child bounds. The children can share the entire
 environment; no independence of estimated values is used. The conditional mean using true atoms
-is identified by `Matrix.expect_correctionAtom_mul_denseAtom` on the separate product-seed model
-of that theorem. Here arbitrary seed maps also allow coupled induction comparisons.
+is identified by `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom` on the separate
+product-seed model of that theorem. Here arbitrary seed maps also allow coupled induction
+comparisons.
 
 This is the coarse-product part of [OpenAI2026LogSpace, Lemmas 7.3 and 7.6], using (7.9)--(7.12),
 revision `7ef5c0cc`, printed pp. 34--41. The source has eighth moments; here the exponent is four,
@@ -39,7 +41,8 @@ compression or the recursive estimator. Those remain obligations of issue #1721.
 * `Cslib.LogSpaceEstimation.coarse_cost_pow_four`: fourth power of the coarse norm cost.
 * `Cslib.LogSpaceEstimation.scheduled_coarse_error_le`: payment of a child moment hypothesis.
 * `Cslib.LogSpaceEstimation.special_correction_available`: the sparse correction term is available.
-* `Matrix.scheduled_correctionAtom_denseAtom_mean_le`: actual conditional product application.
+* `Cslib.LogSpaceDerandomization.scheduled_correctionAtom_denseAtom_mean_le`: actual conditional
+  product application.
 
 ## References
 
@@ -61,12 +64,8 @@ theorem coarse_cost_pow_four {a b u u' : ℝ} (ha : 0 < a) (hb : 0 < b)
     (hscale : Real.logb 2 (b / a) = (h : ℝ)) :
     (binNormCost 4 (h : ℝ) * (2 : ℝ) ^ (Real.logb 2 (u' / u) / 4)) ^ 4 =
       (b / a) * (u' / u) := by
-  rw [binNormCost, ite_eq_left (Int.cast_nonneg hh), ← Real.rpow_add zero_lt_two,
-    ← Real.rpow_natCast, ← Real.rpow_mul zero_le_two,
-    show ((h : ℝ) / 4 + Real.logb 2 (u' / u) / 4) * (4 : ℕ) =
-      Real.logb 2 (b / a) + Real.logb 2 (u' / u) by cast_linarith,
-    Real.rpow_add zero_lt_two, Real.rpow_logb zero_lt_two (by norm_num) (div_pos hb ha),
-    Real.rpow_logb zero_lt_two (by norm_num) (div_pos hu' hu)]
+  rw [binNormCost, ite_eq_left (Int.cast_nonneg hh)]
+  real_log [Real.logb, hscale]
 
 /-- A child root-moment induction hypothesis at the scheduled budget pays the coarse scale
 and source costs. The output is an explicit parent-precision bound, not an assumed aggregate. -/
@@ -96,13 +95,9 @@ theorem special_correction_available {A a f u : ℝ} (M c i L : ℕ) (h : ℤ)
   have hA1 : 1 ≤ A := by cast_linarith
   rcases le_or_gt 0 h with hh | hh
   · exact coarse_scale_available M c i h hc hA1 hi hh ha ha1 hf hf1 hu hu1 hscale hactive
-  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) ha haf
-  rw [Real.logb_mul (by positivity : (2 : ℝ) ^ L ≠ 0) hf.ne', Real.logb_pow,
-    Real.logb_self_eq_one one_lt_two] at hlog
-  rw [Real.logb_div hf.ne' ha.ne'] at hscale
   have habs : (h.natAbs : ℝ) ≤ L := by
-    rw [Nat.cast_natAbs, Int.cast_abs, abs_of_neg (by exact_mod_cast hh)]
-    linarith
+    rw [Nat.cast_natAbs, Int.cast_abs, abs_of_neg (by exact_mod_cast hh), ← hscale, neg_le]
+    real_log [Real.logb, haf]
   have hla := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) ha.le ha1
   have hlu := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) hu.le hu1
   have hAi : 1 + (L : ℝ) ≤ A * i := by cast_nlinarith
@@ -114,7 +109,8 @@ theorem special_correction_available {A a f u : ℝ} (M c i L : ℕ) (h : ℤ)
 
 end Cslib.LogSpaceEstimation
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib Cslib.LogSpaceEstimation
 
@@ -128,7 +124,8 @@ variable {Ω V ι κ υ : Type*} [Fintype Ω] [Fintype V] [Fintype ι] [Fintype 
 The only error hypotheses are the two earlier child root bounds. Atom gates discharge both
 support caps. The correction rate need only satisfy `c₁ * b ≤ f`; the right child restarts at
 rate `f ≥ u`. This does not identify arbitrary coupled seed maps with the independent true-mean
-model: use `Matrix.expect_correctionAtom_mul_denseAtom` for that separate identity. -/
+model: use `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom` for that separate
+identity. -/
 theorem scheduled_correctionAtom_denseAtom_mean_le
     (drawF : Ω → ι × κ) (drawB : Ω → υ)
     (G G' H H' : Ω → Matrix V V ℝ) (g g' : Ω → V → ℝ)
@@ -173,14 +170,11 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
         ((2 * AB) * KB * (C * (2 : ℝ) ^ (-Real.logb 2 c₁ / 2) * payment) ^ 4 +
           (2 * AF) * Kc * (C * payment) ^ 4) := by
   classical
-  dsimp only
-  intro hleft hright
+  intro F F' B B' Xu Zf Ya payment hleft hright
   have hrightUsage := (Cslib.rowNormPow_mono_terminal (p := 4) (by positivity : 0 ≤ N * f)
-    (X := fun σ z => Zt (drawF σ).2 z)
-    (Y := fun σ y => Yt (drawB σ) y) (Y' := fun σ y => Y (drawB σ) y)
+    (X := Zf) (Y := Ya) (Y' := fun σ y => Y (drawB σ) y)
     (fun σ y => hYt (drawB σ) y)
-    (fun σ z y => (denseAtom Y Yt k hB ρB KB b (H σ) (drawB σ) z y) ^ (4⁻¹ : ℝ) -
-      (denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ) z y) ^ (4⁻¹ : ℝ))).trans hright
+    (fun σ z y => (B σ z y) ^ (4⁻¹ : ℝ) - (B' σ z y) ^ (4⁻¹ : ℝ))).trans hright
   have hb := ha.trans_le hab
   have hprod := correctionAtom_denseAtom_rootDistPow_le
     (X := X) (Z := Z) (Zt := Zt) (Y := Y) (Yt := Yt)
@@ -189,18 +183,14 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
     (by decide : 4 ≠ 0) hN hu hf hQ0 hk0 hρF0 hρF1 hτ0 hτ1 hρB0 hρB1
     hg0 hg'0 hg'1 hAF hAB hQbound hkbound hKc hIQ hgF hτclose hYt hKB hkzero hgB hρBclose
   have hmean := Cslib.rootDistPow_conditionalTableMean_mul_le (by decide : 4 ≠ 0) hN hu
-    (X := fun σ x => X (drawF σ).1 x) (Y := fun σ y => Yt (drawB σ) y)
-    (H := fun σ x y => ∑ z ∈ ({z | Zt (drawF σ).2 z} : Finset V),
-      correctionAtom I τ KF Kc f (G σ) X Z Zt Q hF ρF (g σ) (drawF σ) x z *
-        denseAtom Y Yt k hB ρB KB b (H σ) (drawB σ) z y)
-    (H' := fun σ x y => ∑ z ∈ ({z | Zt (drawF σ).2 z} : Finset V),
-      correctionAtom I τ KF Kc f (G' σ) X Z Zt Q hF ρF (g' σ) (drawF σ) x z *
-        denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ) z y)
+    (X := Xu) (Y := Ya)
+    (H := fun σ x y => ∑ z ∈ ({z | Zf σ z} : Finset V), F σ x z * B σ z y)
+    (H' := fun σ x y => ∑ z ∈ ({z | Zf σ z} : Finset V), F' σ x z * B' σ z y)
     (c := (b / a) * (f / πf)) (by positivity)
-    (fun σ x y => sum_nonneg fun z _ => mul_nonneg
+    (fun σ x y _ => sum_nonneg fun z _ => mul_nonneg
       (correctionAtom_nonneg hQ0 hρF0 hτ0 (hg0 σ) (drawF σ) x z)
       (denseAtom_nonneg hk0 hρB0 (drawB σ) z y))
-    (fun σ x y => sum_nonneg fun z _ => mul_nonneg
+    (fun σ x y _ => sum_nonneg fun z _ => mul_nonneg
       (correctionAtom_nonneg hQ0 hρF0 hτ0 (hg'0 σ) (drawF σ) x z)
       (denseAtom_nonneg hk0 hρB0 (drawB σ) z y))
   have hpayF := by
@@ -215,16 +205,10 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
   refine hmean.trans ((mul_le_mul_of_nonneg_left hprod (by positivity)).trans ?_)
   calc
     _ = (2048 * 16384 : ℝ) * (f / πf) *
-        ((2 * AB) * KB * ((b / a) * rootDistPow 4 N u
-            (fun σ x => X (drawF σ).1 x) (fun σ z => Zt (drawF σ).2 z)
-            (fun σ => correctionAtom I τ KF Kc f (G σ) X Z Zt Q hF ρF (g σ) (drawF σ))
-            (fun σ => correctionAtom I τ KF Kc f (G' σ) X Z Zt Q hF ρF (g' σ) (drawF σ))) +
-          (2 * AF) * Kc * ((b / a) * (f / u) * rootDistPow 4 N f
-            (fun σ z => Zt (drawF σ).2 z) (fun σ y => Yt (drawB σ) y)
-            (fun σ => denseAtom Y Yt k hB ρB KB b (H σ) (drawB σ))
-            (fun σ => denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ)))) := by ring
+        ((2 * AB) * KB * ((b / a) * rootDistPow 4 N u Xu Zf F F') +
+          (2 * AF) * Kc * ((b / a) * (f / u) * rootDistPow 4 N f Zf Ya B B')) := by ring
     _ ≤ _ := mul_le_mul_of_nonneg_left
       (add_le_add (mul_le_mul_of_nonneg_left hpayF (by positivity))
         (mul_le_mul_of_nonneg_left hpayB (by positivity))) (by positivity)
 
-end Matrix
+end Cslib.LogSpaceDerandomization

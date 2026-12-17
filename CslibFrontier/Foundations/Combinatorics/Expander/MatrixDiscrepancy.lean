@@ -19,6 +19,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Matrix discrepancy, second singular value, and the biregular expander mixing lemma
@@ -165,38 +166,19 @@ theorem sum_mul_centerMatrix_mul_eq_sub (M : Matrix X Y ℝ) (f : X → ℝ) (g 
         - ((∑ y', g y') / Fintype.card Y) * ∑ x, ∑ y, f x * M x y
         + ((∑ x', f x') / Fintype.card X) * ((∑ y', g y') / Fintype.card Y) *
             ∑ x, ∑ y, M x y := by
-  have hpt : ∀ x y, f x * centerMatrix M x y * g y =
-      f x * M x y * g y
-        - (f x / Fintype.card X) * ((∑ x', M x' y) * g y)
-        - (g y / Fintype.card Y) * (f x * ∑ y', M x y')
-        + (f x * g y / (Fintype.card X * Fintype.card Y)) * (∑ x', ∑ y', M x' y') := by
-    intro x y
-    simp only [centerMatrix_apply]
-    ring
-  simp only [hpt, sum_add_distrib, sum_sub_distrib]
-  have hA : ∑ x, ∑ y, (f x / Fintype.card X) * ((∑ x', M x' y) * g y) =
+  have hcol : ∑ x, ∑ y, f x * ((∑ x', M x' y) / Fintype.card X) * g y =
       ((∑ x', f x') / Fintype.card X) * ∑ x, ∑ y, M x y * g y := by
-    simp_rw [← mul_sum]
-    rw [← sum_mul, ← sum_div]
-    congr 1
-    rw [Finset.sum_comm (f := fun x y => M x y * g y)]
-    exact sum_congr rfl fun y _ => sum_mul univ (fun x' => M x' y) (g y)
-  have hB : ∑ x, ∑ y, (g y / Fintype.card Y) * (f x * ∑ y', M x y') =
+    sum_ring [div_eq_mul_inv]
+  have hrow : ∑ x, ∑ y, f x * ((∑ y', M x y') / Fintype.card Y) * g y =
       ((∑ y', g y') / Fintype.card Y) * ∑ x, ∑ y, f x * M x y := by
-    rw [Finset.sum_comm (f := fun x y => (g y / Fintype.card Y) * (f x * ∑ y', M x y'))]
-    simp_rw [← mul_sum]
-    rw [← sum_mul, ← sum_div]
-  have hC : ∑ x, ∑ y, (f x * g y / (Fintype.card X * Fintype.card Y)) *
-        (∑ x', ∑ y', M x' y') =
-      ((∑ x', f x') / Fintype.card X) * ((∑ y', g y') / Fintype.card Y) *
-        ∑ x, ∑ y, M x y := by
-    simp_rw [← sum_mul]
-    congr 1
-    simp_rw [← sum_div]
-    have hnum : ∑ x, ∑ y, f x * g y = (∑ x, f x) * ∑ y, g y := by
-      simp only [← mul_sum, ← sum_mul]
-    rw [hnum, div_mul_div_comm]
-  rw [hA, hB, hC]
+    sum_ring [div_eq_mul_inv]
+  have hgrand :
+      ∑ x, ∑ y, f x * ((∑ x', ∑ y', M x' y') / (Fintype.card X * Fintype.card Y)) * g y =
+        ((∑ x', f x') / Fintype.card X) * ((∑ y', g y') / Fintype.card Y) * ∑ x, ∑ y, M x y := by
+    generalize ∑ x, ∑ y, M x y = c
+    sum_ring [div_eq_mul_inv, mul_inv]
+  simp only [centerMatrix_apply, mul_sub, sub_mul, mul_add, add_mul,
+    Finset.sum_sub_distrib, Finset.sum_add_distrib, hcol, hrow, hgrand]
 
 /-- The bilinear form of `centerMatrix M` equals the bilinear form of `M` on centered vectors. -/
 theorem sum_mul_centerMatrix_mul_eq_centered (M : Matrix X Y ℝ) (f : X → ℝ) (g : Y → ℝ) :
@@ -204,15 +186,7 @@ theorem sum_mul_centerMatrix_mul_eq_centered (M : Matrix X Y ℝ) (f : X → ℝ
       ∑ x, ∑ y, (f x - (∑ x', f x') / Fintype.card X) * M x y *
         (g y - (∑ y', g y') / Fintype.card Y) := by
   rw [sum_mul_centerMatrix_mul_eq_sub]
-  have hpt : ∀ x y,
-      (f x - (∑ x', f x') / Fintype.card X) * M x y * (g y - (∑ y', g y') / Fintype.card Y) =
-        f x * M x y * g y
-          - ((∑ x', f x') / Fintype.card X) * (M x y * g y)
-          - ((∑ y', g y') / Fintype.card Y) * (f x * M x y)
-          + ((∑ x', f x') / Fintype.card X) * ((∑ y', g y') / Fintype.card Y) * M x y := by
-    intro x y
-    ring
-  simp only [hpt, sum_add_distrib, sum_sub_distrib, ← mul_sum]
+  sum_ring [mul_sub, sub_mul]
 
 /-- On mean-zero vectors, `centerMatrix M` agrees with `M` as a bilinear form. -/
 theorem sum_mul_centerMatrix_mul_of_sum_eq_zero (M : Matrix X Y ℝ) {u : X → ℝ} {v : Y → ℝ}
@@ -489,14 +463,7 @@ private theorem sum_mul_centerMatrix_mul_eq_biregular (M : Matrix X Y ℝ) {r c 
     (hrow : ∀ x, ∑ y, M x y = r) (hcol : ∀ y, ∑ x, M x y = c) (f : X → ℝ) (g : Y → ℝ) :
     ∑ x, ∑ y, f x * centerMatrix M x y * g y =
       ∑ x, ∑ y, f x * M x y * g y - (r / Fintype.card Y) * (∑ x, f x) * (∑ y, g y) := by
-  have hpt : ∀ x y, f x * centerMatrix M x y * g y =
-      f x * M x y * g y - (r / Fintype.card Y) * (f x * g y) := by
-    intro x y
-    rw [centerMatrix_eq_sub_of_row_col_sum M hrow hcol x y]
-    ring
-  simp only [hpt, sum_sub_distrib, ← mul_sum, ← sum_mul]
-  congr 1
-  ring
+  sum_ring [centerMatrix_eq_sub_of_row_col_sum M hrow hcol, mul_sub, sub_mul]
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Biregular bilinear expander mixing lemma**: for any matrix `M : Matrix X Y ℝ` with constant

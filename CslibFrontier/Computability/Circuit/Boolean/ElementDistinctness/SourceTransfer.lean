@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
 
-open Filter Frontier Frontier.OpenBitNetwork
+open Filter Frontier
 
 private theorem eventually_lt_mul_rpow {a v : ℝ} (ha : 0 < a) (hv : 0 < v) :
     ∀ᶠ w : ℕ in atTop, (w : ℝ) ^ (a / 2) < v * (w : ℝ) ^ a := by
@@ -47,7 +47,7 @@ signed verifier whose batches remain hard over the field. Each is needed only in
 case. Their proofs for the source's universal verifier and compiler remain open in #8448. -/
 theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
     (compiler : PartyTensor.HasPorts K →
-      ∃ (a κ : ℝ) (C : ℕ), 0 < a ∧ 0 ≤ κ ∧ HasExactTaggedCompiler K a κ C)
+      ∃ (a κ : ℝ) (C : ℕ), 0 < a ∧ HasExactTaggedCompiler K a κ C)
     (workload : PartyTensor.HasPorts K →
       ∃ (g : ℕ → ℕ) (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2)
         (δ ξ : ℝ) (A : ℕ), 0 < δ ∧ 0 < ξ ∧
@@ -66,12 +66,12 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
   have vol : ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
       (t * listBits w : ℕ) * (w : ℝ) ^ ε < batchVolume K w t := by
     by_cases ports : PartyTensor.HasPorts K
-    · obtain ⟨a, κ, C, ha, hκ, hc⟩ := compiler ports
+    · obtain ⟨a, κ, C, ha, hc⟩ := compiler ports
       obtain ⟨g, ver, δ, ξ, A, hδ, hξ, hp, hh⟩ := workload ports
-      let v := 1 / (32 * (3 * κ + 2) * (2 : ℝ) ^ a)
+      let v := 1 / (32 * max (2 * κ) 1 * (2 : ℝ) ^ a)
       have hv : 0 < v := by dsimp [v]; positivity
       refine ⟨a / 2, by positivity, ?_⟩
-      filter_upwards [eventually_batch_volume_of_hard_verifier_of_compiler K ver ha hδ hξ hκ
+      filter_upwards [eventually_batch_volume_of_hard_verifier_of_compiler K ver ha hδ hξ
         hp hh hc, eventually_lt_mul_rpow ha hv, eventually_ge_atTop 1] with w hw hpow hw1
       intro t ht hmax
       obtain ⟨V, E, _, _, _, M, hM, hD, hmin⟩ := exists_network_eq_batchVolume K w t
@@ -94,13 +94,9 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
   have gates := eventual_complexity_of_single_copy_volume K (a := 1) he zero_lt_one (by
     filter_upwards [hvol] with w h
     intro V E _ _ _ N hN hD
-    let I := Fin (2 ^ w * (2 * w))
-    let e : Fin 1 × I ≃ I := Equiv.uniqueProd _ _
-    obtain ⟨M, ht, hv, hc⟩ := N.exists_reindex hN e
-    have hM : batchVolume K w 1 ≤ M.volume :=
-      minTrivalentVolume_le _ M ht (fun x => by rw [hc, hD, Fin.prod_univ_one]; rfl)
+    have hM := batchVolume_one_le (w := w) hN hD
     have h' := (h 1 (by decide) Nat.one_le_two_pow).le.trans (Nat.cast_le.mpr hM)
-    simpa only [one_mul, hv] using h')
+    simpa only [one_mul] using h')
   refine ⟨ε, _, he, by positivity, hvol, gates, ?_⟩
   exact eventually_gt_mul_of_log_power he (by positivity) gates
 

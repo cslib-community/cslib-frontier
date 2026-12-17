@@ -7,10 +7,11 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Computability.RecursiveInSmn
-public import CslibFrontier.Foundations.Computability.RecursiveInUniversal
-public import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
+public import CslibFrontier.Foundations.Computability.RecursiveInCode
+public import CslibFrontier.Languages.CombinatoryLogic.PartialCombinatoryAlgebra
+import CslibFrontier.Foundations.Computability.RecursiveInSmn
+import CslibFrontier.Foundations.Computability.RecursiveInUniversal
+import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
 
 /-!
 # Kleene's first model relative to an oracle

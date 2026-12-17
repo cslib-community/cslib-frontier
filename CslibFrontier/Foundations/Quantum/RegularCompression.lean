@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
 public import CslibFrontier.Foundations.Quantum.Algebra.Expect
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Compression of the regular representation
@@ -155,14 +156,11 @@ theorem regularIsometry_compress (y : G) :
   rw [expect_univ, ← NNRat.cast_smul_eq_nnqsmul ℂ]
   push_cast
   ext j j'
-  rw [Matrix.mul_assoc, Matrix.mul_apply, Fintype.sum_prod_type, sum_comm, Matrix.smul_apply,
-    Matrix.sum_apply, smul_eq_mul, mul_sum]
-  refine sum_congr rfl fun z _ => ?_
-  rw [Matrix.mul_apply, mul_sum]
-  refine sum_congr rfl fun i _ => ?_
-  rw [regularRep_mul_apply, conjTranspose_apply, regularIsometry_apply, regularIsometry_apply,
-    conjTranspose_apply, star_mul', Complex.star_def, Complex.conj_ofReal, ← regularScale_sq]
-  ring
+  rw [Matrix.mul_assoc, Matrix.mul_apply, Fintype.sum_prod_type]
+  simp_rw [regularRep_mul_apply]
+  sum_ring [Matrix.mul_apply, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul,
+    conjTranspose_apply, regularIsometry_apply, Complex.star_def, map_mul,
+    Complex.conj_ofReal, ← regularScale_sq]
 
 omit [DecidableEq G] in
 /-- The averaging isometry is an isometry when the `f(x)` are unitary. -/
@@ -190,14 +188,9 @@ theorem regularIsometry_mul_sub_gram (y : G) :
   rw [expect_univ, ← NNRat.cast_smul_eq_nnqsmul ℂ]
   push_cast
   ext j k
-  rw [Matrix.mul_apply, Fintype.sum_prod_type, sum_comm, Matrix.smul_apply, Matrix.sum_apply,
-    smul_eq_mul, mul_sum]
-  refine sum_congr rfl fun z _ => ?_
-  rw [Matrix.mul_apply, mul_sum]
-  refine sum_congr rfl fun i _ => ?_
-  simp only [D, conjTranspose_apply, regularIsometry_mul_sub_apply, star_mul',
-    Complex.star_def, Complex.conj_ofReal, ← regularScale_sq]
-  ring
+  sum_ring [Matrix.mul_apply, Fintype.sum_prod_type, Matrix.smul_apply, Matrix.sum_apply,
+    smul_eq_mul, D, conjTranspose_apply, regularIsometry_mul_sub_apply,
+    Complex.star_def, map_mul, Complex.conj_ofReal, ← regularScale_sq]
 
 /-- **The averaging isometry intertwines approximately**, for any matrices `f(x)`:
 `E_y ‖(V f(y) - g(y) V) ψ‖² = E_{x,y} ‖(f(x) f(y) - f(xy)) ψ‖²`. -/
@@ -216,11 +209,9 @@ theorem sum_norm_regularIsometry_mul_sub_eq (ψ : EuclideanSpace ℂ ι) :
       sum_mulVec, dotProduct_sum, smul_eq_mul, NNRat.cast_inv, NNRat.cast_natCast, card_univ]
     rw [← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.re_ofReal_mul, Complex.re_sum]
     simp only [Matrix.norm_toLp_mulVec_sq_eq]
-  simp only [hrow, ← mul_sum]
-  rw [sum_comm]
-  field_simp
+  sum_ring [hrow, div_eq_mul_inv]
 
-open scoped MatrixOrder in
+open scoped MatrixOrder ComplexOrder in
 /-- **Compression of the regular representation**, a step toward the Gowers–Hatami theorem
 (the first paragraph of the proof of [de la Salle, §1.5, Lemma 1.6][delaSalle2025]): for unitaries
 `f(x)`, the exact representation `g` (`regularRep`) and the isometry `V` (`regularIsometry`)
@@ -240,7 +231,7 @@ theorem expect_norm_sub_compress_sq_le (φ : AlgState (Matrix ι ι ℂ))
   exact φ.norm_expect_mul_sq_le _ fun x _ => by
     rw [star_eq_conjTranspose, conjTranspose_conjTranspose, mul_eq_one_comm.mp (hf x)]
 
-open scoped MatrixOrder in
+open scoped MatrixOrder ComplexOrder in
 /-- The compression bound in a vector state, with sums: for a unit vector `ψ`,
 `E_y ‖f(y) - Vᴴ g(y) V‖²_ψ ≤ E_{x,y} ‖f(x) f(y) - f(xy)‖²_ψ`. -/
 theorem sum_vector_norm_sub_compress_le (hf : ∀ x, (f x)ᴴ * f x = 1) (ψ : EuclideanSpace ℂ ι)

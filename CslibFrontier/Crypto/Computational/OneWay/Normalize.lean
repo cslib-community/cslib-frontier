@@ -11,9 +11,7 @@ public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Normalizing the output length of a one-way function
@@ -67,8 +65,7 @@ theorem computableInPolyTime_normalize {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) {bound : ℕ → ℕ}
     (hbound : ComputableInPolyTime bound encUnary encUnary) :
     ComputableInPolyTime (normalize f bound) encBits encBits := by
-  unfold normalize
-  fun_prop
+  realize_ppt [normalize]
 
 /-- Any inverter for the normalized function gives an inverter for the original function.
 Only its challenge is padded; the candidate is returned unchanged, at any length. -/
@@ -97,11 +94,9 @@ theorem InversionHardWithAdvice.normalize {f : List Bool → List Bool} {advice 
     (hbound : ComputableInPolyTime bound encUnary encUnary) :
     InversionHardWithAdvice (OneWayNormalization.normalize f bound) advice := by
   refine .of_inversion_negligible fun adversary hPPT => ?_
-  have hprepare : ComputableInPolyTime
-      (fun ((n, word), image) => ((n, word), BitString.padWord (bound n) image))
-      (encProd (encProd encUnary encBits) encBits)
-      (encProd (encProd encUnary encBits) encBits) := by fun_prop
-  exact negligible_of_le (h.inversion_negligible _ (hPPT.preprocess hprepare))
+  exact negligible_of_le (h.inversion_negligible
+      (fun ((n, word), image) => adversary ((n, word), BitString.padWord (bound n) image))
+      (by realize_ppt [encAdvisedInput]))
     (OneWayNormalization.inversion_le f bound (fun n image => adversary ((n, advice n), image)))
 
 /-- Self-delimiting output padding preserves one-wayness against uniform strict PPT inverters. -/

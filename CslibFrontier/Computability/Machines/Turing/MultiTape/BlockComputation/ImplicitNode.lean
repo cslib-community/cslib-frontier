@@ -22,7 +22,8 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ImplicitNode
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput Cslib.TreeEval.Ary
+open scoped ImplicitPath
 
 /-- Binary schedule/horizon metadata and an actual stored path. -/
 abbrev Args := ImplicitPath.WalkArgs
@@ -34,14 +35,14 @@ abbrev Args := ImplicitPath.WalkArgs
   | .gate _ => 2
 
 /-- Classify a checked address without constructing its node or the unfolded tree. -/
-@[expose] def classify (k : ℕ) : Args → ℕ := fun (σ, q, path) =>
-  if ImplicitPath.valid k (σ, q, path) then
-    if path.length = q then 1 else 2
+@[expose] def classify (k : ℕ) (a : Args) : ℕ :=
+  if ImplicitPath.valid k a then
+    if a.path.length = a.horizon then 1 else 2
   else 0
 
 /-- Native classification charges the actual stored path and binary metadata. -/
 theorem classify_inSpace (k : ℕ) :
-    ComputableInSpace (classify k) ImplicitPath.encWalkArgs encNat
+    ComputableInSpaceWithOutput (classify k) ImplicitPath.encWalkArgs encNat
       (fun a => (ImplicitPath.encWalkArgs a).length) := by
   have := ImplicitPath.valid_inSpace k
   space [classify]

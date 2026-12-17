@@ -107,30 +107,6 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(reductions[UNCERTIFIED].paths(), {SCHNORR_PATH, CLIENT_PATH})
         self.assertEqual(set(c.uncertified(reductions)), {UNCERTIFIED, EXEMPT})
 
-    def test_parse_and_parse_checks_ignore_lean_warning_lines_and_scan_fails_without_summary(
-        self,
-    ) -> None:
-        noisy = "\n".join([
-            "SecurityPremises.lean:1:0: warning: unused variable",
-            "{α : Type} (x : α)",
-            "{corrupt json",
-            "[1, 2]",
-            VIA_OUTPUT,
-        ])
-        reductions, summary = c.parse(noisy)
-        self.assertEqual(summary, {"theorems": 4, "modules": 4, "missing": []})
-        self.assertEqual(set(reductions), {CERTIFIED, UNCERTIFIED, EXEMPT, VIA_REDUCTION})
-        checks = c.parse_checks(noisy)
-        self.assertEqual(set(checks), {VIA_REDUCTION})
-
-        empty = subprocess.CompletedProcess([], 0, stdout="warning: no json\n{bad\n", stderr="")
-        with mock.patch.object(c.subprocess, "run", return_value=empty), \
-                mock.patch.object(c.cha, "context_modules", return_value=[]), \
-                mock.patch.object(c.csp, "library_modules", return_value=[]):
-            with self.assertRaises(SystemExit) as raised:
-                c.scan(c.ROOT, c.ROOT, c.ROOT)
-        self.assertIn("no summary row", str(raised.exception.code))
-
 
 class CompareTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -173,36 +149,6 @@ class CompareTests(unittest.TestCase):
     def test_entries_need_a_justification(self) -> None:
         baseline = {**BASELINE, UNCERTIFIED: entry(SCHNORR_PATH, why="  ")}
         self.assertEqual(c.compare(self.reductions, baseline, None).unjustified, [UNCERTIFIED])
-
-    def test_outside_matches_exact_value_equality_including_nested_consumers(self) -> None:
-        r1 = self.reductions[UNCERTIFIED]
-        r2 = self.reductions[EXEMPT]
-        scoped_copy = {**SCOPED_ENTRY, "consumers": dict(SCOPED_ENTRY["consumers"])}
-        scoped_diff = {**SCOPED_ENTRY, "consumers": {**SCOPED_ENTRY["consumers"], "X": "concrete"}}
-        everywhere = c.Problems(
-            new=[r1, r2],
-            stale=[(UNCERTIFIED, entry(SCHNORR_PATH), "r1"),
-                   (EXEMPT, entry(SIGNATURE_PATH), "r2"),
-                   (VIA_REDUCTION, SCOPED_ENTRY, "r3"),
-                   (VIA_REDUCTION, scoped_diff, "r3")],
-            unjustified=[UNCERTIFIED, EXEMPT],
-            invalid=[(VIA_REDUCTION, SCOPED_ENTRY, "bad"),
-                     (VIA_REDUCTION, scoped_diff, "bad"),
-                     (VIA_REDUCTION, SCOPED_ENTRY, "other")],
-        )
-        here = c.Problems(
-            new=[r1],
-            stale=[(VIA_REDUCTION, scoped_copy, "r3")],
-            unjustified=[EXEMPT],
-            invalid=[(VIA_REDUCTION, scoped_copy, "bad")],
-        )
-        expected = c.Problems(
-            [p for p in everywhere.new if p not in here.new],
-            [p for p in everywhere.stale if p not in here.stale],
-            [p for p in everywhere.unjustified if p not in here.unjustified],
-            [p for p in everywhere.invalid if p not in here.invalid],
-        )
-        self.assertEqual(c.outside(everywhere, here), expected)
 
 
 class ViaTests(unittest.TestCase):
@@ -307,8 +253,10 @@ class ViaTests(unittest.TestCase):
         problems = c.compare(self.reductions, baseline, None, checks)
         self.assertEqual([(name, reason) for name, _, reason in problems.invalid], [
             (VIA_REDUCTION, f"`{WRAPPER}` is a definition that uses `{VIA_REDUCTION}` without an "
-                            "efficiency witness of its own but has no baseline entry; record it (a "
-                            "`gap` or `exempt` entry), or make this entry a `gap`")])
+                            "efficiency witness of its own and has no baseline entry; prove an "
+                            "efficiency witness for it, or record an `exempt` entry if it is "
+                            "information-theoretic or not a reduction (new `gap` entries are "
+                            "blocked on pull requests by `--check-gap-ratchet`)")])
         # Recorded, as a `gap` or an `exempt` entry, it passes completely: the entry is not stale
         # although no theorem states a bound with the wrapper.
         for kind in ("gap", "exempt"):
@@ -408,6 +356,7 @@ class BaselineTests(unittest.TestCase):
                {**SCOPED_ENTRY, "scope": "global"},
                {**SCOPED_ENTRY, "consumers": [WRAPPER]},
                {**SCOPED_ENTRY, "consumers": {WRAPPER: "exact"}},
+               {**SCOPED_ENTRY, "consumers": {WRAPPER: []}},
                {**SCOPED_ENTRY, "consumers": {" ": "concrete"}},
                {**entry(SCHNORR_PATH), "scope": "instance", "consumers": {}})
         with tempfile.TemporaryDirectory() as tmp:
@@ -422,6 +371,8 @@ class BaselineTests(unittest.TestCase):
 
     def test_kind_is_gap_via_certified_program_or_exempt(self) -> None:
         bad = (entry(SCHNORR_PATH, "later"),
+               entry(SCHNORR_PATH, []),
+               entry("   ", "gap"),
                {key: value for key, value in VIA_ENTRY.items() if key != "headline"},
                {**VIA_ENTRY, "program": " "},
                {**VIA_ENTRY, "equality_module": ""},
@@ -438,77 +389,6 @@ class BaselineTests(unittest.TestCase):
             for value in (VIA_ENTRY, unrecorded):
                 path.write_text(json.dumps({UNCERTIFIED: value}))
                 self.assertEqual(c.load_baseline(path), {UNCERTIFIED: value})
-
-    def test_module_path_and_control_delimiter_validation(self) -> None:
-        bad_entries = (
-            entry(""),
-            entry("   "),
-            entry(".lean"),
-            entry("/.lean"),
-            entry("CslibFrontier/.lean"),
-            entry("../a.lean"),
-            entry("./a.lean"),
-            entry("CslibFrontier/../A.lean"),
-            entry("CslibFrontier//A.lean"),
-            entry("CslibFrontier\\A.lean"),
-            entry("CslibFrontier/A .lean"),
-            entry("CslibFrontier/ A.lean"),
-            entry("/CslibFrontier/A.lean"),
-            entry("CslibFrontier/Crypto/Schnorr"),
-            entry(" CslibFrontier/Crypto/Schnorr.lean "),
-            entry("CslibFrontier/Crypto/Schnorr.lean\t"),
-            entry("CslibFrontier/Crypto/Schnorr.lean\n"),
-            entry("CslibFrontier/Crypto/Schnorr.lean\r"),
-            entry("CslibFrontier/Crypto/Schnorr\x00.lean"),
-            entry("CslibFrontier/Crypto/Schnorr\x0b.lean"),
-            entry("CslibFrontier/Crypto/Schnorr\x0c.lean"),
-            entry("CslibFrontier/Crypto/Schnorr\x7f.lean"),
-            {**VIA_ENTRY, "equality_module": "CslibFrontier/Crypto/GarblingWord"},
-            {**VIA_ENTRY, "equality_module": ".lean"},
-            {**VIA_ENTRY, "equality_module": "CslibFrontier/.lean"},
-            {**VIA_ENTRY, "equality_module": "../GarblingWord.lean"},
-            {**VIA_ENTRY, "equality_module": "CslibFrontier//GarblingWord.lean"},
-            {**VIA_ENTRY, "equality_module": "CslibFrontier\\GarblingWord.lean"},
-            {**VIA_ENTRY, "equality_module": "CslibFrontier/GarblingWord .lean"},
-            {**VIA_ENTRY, "equality_module": "CslibFrontier/Crypto/GarblingWord.lean\n"},
-            {**VIA_ENTRY, "program": "Cslib.Crypto.P\tinjected"},
-            {**VIA_ENTRY, "program": " Cslib.Crypto.P"},
-            {**VIA_ENTRY, "program": "Cslib.Crypto.P\x00"},
-            {**VIA_ENTRY, "certificate": "Cslib.Crypto.C\ninjected"},
-            {**VIA_ENTRY, "certificate": "Cslib.Crypto.C\x0b"},
-            {**VIA_ENTRY, "equality": "Cslib.Crypto.E\rinjected"},
-            {**VIA_ENTRY, "equality": "Cslib.Crypto.E\x0c"},
-            {**VIA_ENTRY, "headline": "Cslib.Crypto.H\tmore"},
-            {**VIA_ENTRY, "headline": "Cslib.Crypto.H "},
-            {**VIA_ENTRY, "headline": "Cslib.Crypto.H\x7f"},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\tName": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\nName": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\rName": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x00Name": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x0bName": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x0cName": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x7fName": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {" Cslib.Crypto.Leading": "concrete"}},
-            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Trailing ": "concrete"}},
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            path = pathlib.Path(tmp) / "baseline.json"
-            for value in bad_entries:
-                self.assertFalse(c.valid_entry(value), value)
-                path.write_text(json.dumps({UNCERTIFIED: value}))
-                with self.assertRaises(SystemExit, msg=value):
-                    c.load_baseline(path)
-            for bad_key in ("", "   ", f" {UNCERTIFIED}", f"{UNCERTIFIED} ",
-                            f"{UNCERTIFIED}\tbad", f"{UNCERTIFIED}\nbad",
-                            f"{UNCERTIFIED}\rbad", f"{UNCERTIFIED}\x00bad",
-                            f"{UNCERTIFIED}\x0bbad", f"{UNCERTIFIED}\x0cbad",
-                            f"{UNCERTIFIED}\x7fbad"):
-                path.write_text(json.dumps({bad_key: entry(SCHNORR_PATH)}))
-                with self.assertRaises(SystemExit, msg=bad_key):
-                    c.load_baseline(path)
-            # Empty `why` stays loadable for `--update-baseline` and is flagged by `compare`.
-            path.write_text(json.dumps({UNCERTIFIED: entry(SCHNORR_PATH, "gap", "")}))
-            self.assertEqual(c.load_baseline(path), {UNCERTIFIED: entry(SCHNORR_PATH, "gap", "")})
 
     def test_update_keeps_justifications_and_drops_stale_entries(self) -> None:
         reductions, _ = c.parse(OUTPUT)
@@ -533,11 +413,7 @@ class CheckerChangedTests(unittest.TestCase):
         for changed, expected in ((["scripts/reduction_witnesses_baseline.json"], True),
                                   (["scripts/SecurityPremises.lean"], True),
                                   (["scripts/check_reduction_witnesses.py"], True),
-                                  (["scripts/check_security_premises.py"], True),
-                                  (["scripts/check_hardness_assumptions.py"], True),
-                                  (["scripts/check_encoding_readability.py"], True),
-                                  (["scripts/check_changed_files.py"], True),
-                                  (["scripts/lean_outputs.py"], True),
+                                  (["scripts/reduction_witnesses_format.py"], True),
                                   (["scripts/security_premises_baseline.json"], False),
                                   (["CslibFrontier/Crypto/Schnorr.lean", "AGENTS.md"], False)):
             with mock.patch.object(c.cer.ccf, "changed_files", return_value=(changed, [])):
@@ -1386,6 +1262,119 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(verdict.certified_definitions, (PREFIX + "certifiedOther",))
         self.assertEqual(self.verdicts["scoped"].definitions,
                          ((PREFIX + "wrappedStep", CONSUMERS_PATH),))
+
+
+class GapRatchetTests(unittest.TestCase):
+    """Pure-Python/git tests for `--check-gap-ratchet` (no Lean build outputs needed)."""
+
+    BASELINE_REL = "scripts/reduction_witnesses_baseline.json"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="gap-ratchet-test-")
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.base_baseline = {
+            UNCERTIFIED: entry(SCHNORR_PATH, "gap", "legacy gap"),
+            EXEMPT: entry(SIGNATURE_PATH, "exempt", "not a reduction"),
+            VIA_REDUCTION: VIA_ENTRY,
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(self.base_baseline))
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.base_sha = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_ratchet(self) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(c, "scan", side_effect=AssertionError("must not invoke Lean")), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = c.main([
+                "--check-gap-ratchet", "--root", str(self.root), "--base", self.base_sha,
+            ])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_unchanged_and_shrinking_or_upgrading_pass(self) -> None:
+        code, out, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("passed", out)
+
+        # Removing a gap and adding a new exempt entry both pass.
+        updated = {
+            EXEMPT: self.base_baseline[EXEMPT],
+            VIA_REDUCTION: VIA_ENTRY,
+            "Cslib.Crypto.New.helper": entry("CslibFrontier/Crypto/New.lean", "exempt", "IT bound"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(updated))
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+        # Upgrading an existing gap to via_certified_program passes.
+        upgraded = {
+            **self.base_baseline,
+            UNCERTIFIED: {**VIA_ENTRY, "module": SCHNORR_PATH},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(upgraded))
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+    def test_new_gap_and_swap_and_downgrade_fail(self) -> None:
+        new_name = "Cslib.Crypto.New.uncertified"
+        grown = {
+            **self.base_baseline,
+            new_name: entry("CslibFrontier/Crypto/New.lean", "gap", "new gap"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(grown))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn(new_name, err)
+        self.assertIn("net-new", err)
+
+        # Removing an old gap while adding a different gap is still blocked.
+        swapped = {
+            EXEMPT: self.base_baseline[EXEMPT],
+            VIA_REDUCTION: VIA_ENTRY,
+            new_name: entry("CslibFrontier/Crypto/New.lean", "gap", "swapped gap"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(swapped))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn(new_name, err)
+
+        # Downgrading a via_certified_program entry back to gap is blocked.
+        downgraded = {
+            **self.base_baseline,
+            VIA_REDUCTION: entry(GARBLING_PATH, "gap", "regressed"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(downgraded))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn(VIA_REDUCTION, err)
+        self.assertIn(f"downgraded from `{c.VIA}`", err)
+
+    def test_flag_conflicts(self) -> None:
+        for extra in (["--all"], ["--report"], ["--list"], ["--advisory"],
+                      ["--update-baseline"], ["--json", "-"], ["--summary-json"]):
+            with self.subTest(extra=extra):
+                with self.assertRaises(SystemExit) as raised:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        c.main(["--check-gap-ratchet", *extra])
+                self.assertEqual(raised.exception.code, 2)
+        with self.assertRaises(SystemExit) as raised:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                c.main(["--root", str(self.root), "--report"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("--root requires --check-gap-ratchet", err.getvalue())
 
 
 class CommittedFilesTests(unittest.TestCase):

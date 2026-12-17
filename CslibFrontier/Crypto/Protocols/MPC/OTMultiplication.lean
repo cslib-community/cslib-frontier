@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver
+public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication.Basis
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
@@ -71,7 +72,8 @@ differences:
 * `Cslib.Crypto.Protocols.MPC.otBitWidth`, `Cslib.Crypto.Protocols.MPC.zmodToBits`:
   canonical bit-width `⌈log₂ q⌉` and little-endian binary decomposition of `ZMod q` via
   `BitString.indexBits`.
-* `Cslib.Crypto.Protocols.MPC.otMul2SenderPairs`: Gilboa 1-out-of-2 OT message pairs.
+* `Cslib.Crypto.Protocols.MPC.otMul2SenderPairs`: Gilboa 1-out-of-2 OT message pairs (specializing
+  `otMul2BasisPairs` to the binary basis `2^i`).
 * `Cslib.Crypto.Protocols.MPC.otMul2BitsFunctionality`,
   `Cslib.Crypto.Protocols.MPC.otMul2BitsProtocol`, `Cslib.Crypto.Protocols.MPC.otMul2BitsSim`,
   `Cslib.Crypto.Protocols.MPC.otMul2Functionality`, `Cslib.Crypto.Protocols.MPC.otMul2Protocol`,
@@ -91,7 +93,8 @@ differences:
 * `Cslib.Crypto.Protocols.MPC.val_equivFin_zmodToBits`: binary decomposition correctness for
   `zmodToBits`.
 * `Cslib.Crypto.Protocols.MPC.otMul2_correct`, `Cslib.Crypto.Protocols.MPC.otMul2ZMod_correct`:
-  exact algebraic reconstruction `(∑ i, r i) + (∑ i, t i) = a * b` for every mask vector `r`.
+  exact algebraic reconstruction `(∑ i, r i) + (∑ i, t i) = a * b` for binary decomposition
+  (specializing `otMul2Basis_correct`).
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_otMul2Bits`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_otMul2`: full-coalition perfect
   semi-honest privacy of `otMul2BitsProtocol` and `otMul2Protocol` in `batchOTWorld`.
@@ -148,7 +151,14 @@ open scoped ENNReal
 `m_{i, 0} = -r i` and `m_{i, 1} = a * 2^i - r i`. -/
 @[expose] def otMul2SenderPairs {R : Type*} [Ring R] {k : ℕ} (a : R) (r : Fin k → R) :
     Fin k → Bool → R :=
-  fun i bit => (if bit then a * (2 : R) ^ (i : ℕ) else 0) - r i
+  otMul2BasisPairs (fun i => (2 : R) ^ (i : ℕ)) a r
+
+private theorem sum_bitString_pow2 {R : Type*} [Ring R] {k : ℕ} (bits : BitString k) :
+    (∑ i : Fin k, if bits i then (2 : R) ^ (i : ℕ) else 0) = (BitString.equivFin k bits : ℕ) := by
+  simp only [BitString.val_equivFin_eq_sum, Nat.cast_sum, Nat.cast_mul, Nat.cast_pow,
+    Nat.cast_ofNat]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  cases bits i <;> simp
 
 /-- **Gilboa (1999) algebraic correctness:** for every `a : R`, `bits : BitString k`, and
 mask vector `r : Fin k → R`, the local additive shares `∑ i, r i` and
@@ -157,10 +167,7 @@ theorem otMul2_correct {R : Type*} [Ring R] {k : ℕ} (a : R) (bits : BitString 
     (r : Fin k → R) :
     (∑ i : Fin k, r i) + (∑ i : Fin k, otMul2SenderPairs a r i (bits i)) =
       a * (BitString.equivFin k bits : ℕ) := by
-  simp only [otMul2SenderPairs, BitString.val_equivFin_eq_sum, Nat.cast_sum, Nat.cast_mul,
-    Nat.cast_pow, Nat.cast_ofNat, ← Finset.sum_add_distrib, add_sub_cancel, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  cases bits i <;> simp
+  rw [otMul2SenderPairs, otMul2Basis_correct, sum_bitString_pow2]
 
 /-- Corollary for `b : ZMod q`: decomposing `b` into `otBitWidth q` bits yields additive shares
 summing identically to `a * b` for every mask vector `r`. -/
@@ -171,23 +178,20 @@ theorem otMul2ZMod_correct {q : ℕ} [NeZero q] (a b : ZMod q)
       a * b := by
   rw [otMul2_correct, val_equivFin_zmodToBits, ZMod.natCast_zmod_val]
 
-private def otMul2MaskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R) (bits : BitString k) :
+private abbrev otMul2MaskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R) (bits : BitString k) :
     (Fin k → R) ≃ (Fin k → R) :=
-  Function.Involutive.toPerm (fun r i => otMul2SenderPairs a r i (bits i)) fun _ =>
-    funext fun _ => sub_sub_cancel _ _
+  otMul2BasisMaskEquiv (fun i => (2 : R) ^ (i : ℕ)) a bits
 
 private theorem otMul2SenderPairs_maskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R)
     (bits : BitString k) (t : Fin k → R) :
     (fun i => otMul2SenderPairs a (otMul2MaskEquiv a bits t) i (bits i)) = t :=
-  (otMul2MaskEquiv a bits).right_inv t
+  otMul2BasisPairs_maskEquiv (fun i => (2 : R) ^ (i : ℕ)) a bits t
 
 private theorem otMul2Share0_maskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R)
     (bits : BitString k) (t : Fin k → R) :
     (∑ i : Fin k, otMul2MaskEquiv a bits t i) =
       a * (BitString.equivFin k bits : ℕ) - ∑ i : Fin k, t i := by
-  have h := otMul2_correct a bits (otMul2MaskEquiv a bits t)
-  rw [otMul2SenderPairs_maskEquiv] at h
-  exact eq_sub_of_add_eq h
+  rw [otMul2MaskEquiv, otMul2Basis_share0_maskEquiv, sum_bitString_pow2]
 
 /-! ### Simulation helper lemmas for shifted additive share sums -/
 
@@ -228,7 +232,7 @@ inputs `bits : BitString k`. -/
 
 /-- Ideal 2-party functionality for bit-vector multiplication over `ZMod q`: samples uniform
 additive shares of `a * (BitString.equivFin k bits : ℕ)`. -/
-noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
     Functionality 2 (OTMultBitsIn k q) (fun _ => ZMod q) :=
   fun x =>
     let a : ZMod q := x 0
@@ -237,11 +241,11 @@ noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
 
 /-- Package Party `0`'s mask vector `r : Fin k → ZMod q` and Party `1`'s coin `()` into the
 2-party coin tuple. -/
-private def otMul2Coins {k q : ℕ} (r : Fin k → ZMod q) (i : Fin 2) : OTMultCoins k q i :=
+@[expose] def otMul2Coins {k q : ℕ} (r : Fin k → ZMod q) (i : Fin 2) : OTMultCoins k q i :=
   Fin.cases r (fun _ => ()) i
 
 /-- Oracle query function for `otMul2BitsProtocol`. -/
-private def otMul2BitsQuery {k q : ℕ}
+@[expose] def otMul2BitsQuery {k q : ℕ}
     (s : Fin ((batchOTSpec k (ZMod q)).arity ()))
     (st : OTMultBitsIn k q (Function.Embedding.refl (Fin 2) s) ×
       OTMultCoins k q (Function.Embedding.refl (Fin 2) s)) :
@@ -261,7 +265,7 @@ private def otMul2BitsQuery {k q : ℕ}
     s st
 
 /-- Output extraction function for `otMul2BitsProtocol`. -/
-private def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
+@[expose] def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
     (st : (OTMultBitsIn k q i × OTMultCoins k q i) ×
       (Round.oracle (spec := batchOTSpec k (ZMod q)) ()
         (Function.Embedding.refl (Fin 2))).Received i) : ZMod q :=
@@ -279,7 +283,7 @@ private def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
 
 /-- Gilboa-style 2-party bit-vector multiplication protocol in the `batchOTSpec k (ZMod q)`-hybrid
 model. -/
-noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec k (ZMod q)) (otMul2Schedule k q)
       (OTMultBitsIn k q) (OTMultCoins k q) (fun _ => ZMod q) where
   sampleCoins i :=
@@ -289,7 +293,7 @@ noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
 
 /-- Construct Party `i`'s `PartyView` in `otMul2BitsProtocol` from its input `xi`, Party `0`'s
 coins `r`, and Party `1`'s received OT answer vector `t`. -/
-private def otMul2BitsView {k q : ℕ} (i : Fin 2) (xi : OTMultBitsIn k q i)
+@[expose] def otMul2BitsView {k q : ℕ} (i : Fin 2) (xi : OTMultBitsIn k q i)
     (r t : Fin k → ZMod q) :
     PartyView (OTMultBitsIn k q) (OTMultCoins k q) (otMul2Schedule k q) i where
   input := xi
@@ -314,7 +318,7 @@ private theorem otMul2BitsView_zero_congr {k q : ℕ} (x₀ : ZMod q)
 
 /-- Coalition simulator for `otMul2BitsProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def otMul2BitsSim (k q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def otMul2BitsSim (k q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (otMul2Schedule k q) (OTMultBitsIn k q) (OTMultCoins k q)
       (fun _ => ZMod q) I :=
   fun xI yI =>
@@ -434,13 +438,13 @@ theorem perfectSemiHonestPrivate_otMul2Bits (k q : ℕ) [NeZero q] [NeZero k] :
 
 /-- Ideal 2-party multiplication functionality over `ZMod q`: given `(a, b) : ZMod q × ZMod q`,
 samples uniform additive shares of `a * b`. -/
-noncomputable def otMul2Functionality (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Functionality (q : ℕ) [NeZero q] :
     Functionality 2 (fun _ => ZMod q) (fun _ => ZMod q) :=
   fun x => ProbComp.sampleAdditiveShares 2 (x 0 * x 1)
 
 /-- Embed `fun _ => ZMod q` into `OTMultBitsIn (otBitWidth q) q` by decomposing Party `1`'s input
 with `zmodToBits`. -/
-private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
+@[expose] def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
     OTMultBitsIn (otBitWidth q) q i :=
   Fin.cases (motive := fun i => ZMod q → OTMultBitsIn (otBitWidth q) q i)
     (fun a => a)
@@ -452,13 +456,13 @@ private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
 /-- Gilboa-style 2-party multiplication protocol over `ZMod q` in
 `batchOTWorld (otBitWidth q) (ZMod q)`: Party `1` decomposes its input `b : ZMod q` via
 `zmodToBits b` and executes `otMul2BitsProtocol`. -/
-noncomputable def otMul2Protocol (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Protocol (q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec (otBitWidth q) (ZMod q)) (otMul2Schedule (otBitWidth q) q)
       (fun _ => ZMod q) (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) :=
   (otMul2BitsProtocol (otBitWidth q) q).mapInput otMul2EmbedIn
 
 /-- Coalition simulator for `otMul2Protocol`. -/
-noncomputable def otMul2Sim (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Sim (q : ℕ) [NeZero q] :
     (I : Finset (Fin 2)) →
       CoalitionSimulator (otMul2Schedule (otBitWidth q) q) (fun _ => ZMod q)
         (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) I :=
@@ -604,7 +608,7 @@ over `batchOTSpec (otBitWidth q) (ZMod q)`. -/
 
 /-- Construct Party `i`'s `PartyView` in `shareMulFromOTProtocol` from its input `xyi`, its own
 coins `ri`, and its received OT answer vector `ti`. -/
-private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
+@[expose] def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
     (ri ti : Fin (otBitWidth q) → ZMod q) :
     PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
       (shareMulFromOTSchedule q) i where
@@ -630,7 +634,7 @@ private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
 
 /-- Coalition simulator for `shareMulFromOTProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (shareMulFromOTSchedule q) (fun _ => ZMod q × ZMod q)
       (fun _ => Fin (otBitWidth q) → ZMod q) (fun _ => ZMod q) I :=
   fun xI yI =>
@@ -817,8 +821,7 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
           rfl
     · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, pmf_norm]
       conv_rhs => rw [PMF.bind_comm]
-      refine (PMF.bind_const (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)) _).symm.trans ?_
-      peel_binds r₁
+      drop_uniform ← with r₁
       rw [← PMF.uniformOfFintype_map_add_left (shift₀Of r₁),
         ← PMF.uniformOfFintype_map_sum (ι := Fin (otBitWidth q)) (G := ZMod q)
           Finset.univ Finset.univ_nonempty,
@@ -873,7 +876,7 @@ over `batchOTSpec (otBitWidth q) (ZMod q)`. -/
 
 /-- Coalition simulator for `tripleFromOTMulProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def tripleFromOTMulSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def tripleFromOTMulSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (shareMulFromOTSchedule q) (fun _ => Unit) (fun _ => TripleFromOTMulCoins q)
       (fun _ => Beaver.TripleShare (ZMod q)) I :=
   fun _ tI => do

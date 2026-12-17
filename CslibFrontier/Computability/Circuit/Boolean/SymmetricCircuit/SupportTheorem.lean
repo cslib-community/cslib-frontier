@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.Basic
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.GroupTheory.Perm.BlocksWreath
 import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.GroupTheory.GroupAction.Jordan
-import Mathlib.GroupTheory.Index
-import Mathlib.GroupTheory.Perm.Cycle.Concrete
-import Mathlib.GroupTheory.Perm.MaximalSubgroups
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
 
 /-!
@@ -34,8 +29,9 @@ alternating group (`alternatingGroup.normal_subgroup_eq_bot_or_eq_top`):
 1. **Bochert's bound** ([DixonMortimer1996], private): if `G ≤ Equiv.Perm Ω` acts
    preprimitively on a finite type `Ω` and does not contain `alternatingGroup Ω`, then
    `((Fintype.card Ω + 1) / 2)! ≤ G.index`.
-2. **Imprimitive wreath bound** (private): if `Q ≤ Equiv.Perm Ω` is transitive and imprimitive
-   with block size `a ≥ 2` and `b ≥ 2` blocks (`a * b = |Ω|`), then `Nat.card Q ≤ a! ^ b * b!`,
+2. **Imprimitive index bound** (private): if `Q ≤ Equiv.Perm Ω` is transitive and imprimitive
+   with block size `a ≥ 2` and `b ≥ 2` blocks (`a * b = |Ω|`), then
+   `Cslib.GroupTheory.Perm.card_le_wreath_of_nonempty` gives `Nat.card Q ≤ a! ^ b * b!`,
    whence `3 ^ ((|Ω| - 1) / 2) ≤ Q.index`.
 3. **Intransitive reduction & simplicity (`exists_altSupport_of_index_lt_choose`)**: if
    `13 * r ≤ n` and `H : Subgroup (Equiv.Perm (Fin n))` has `H.index < Nat.choose n r`, then the
@@ -296,34 +292,37 @@ variable {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
 /-- If two permutations `g, h` have supports intersecting in the single point `{x}`, then their
 commutator `g * h * g⁻¹ * h⁻¹` is the 3-cycle `swap x (h x) * swap x (g x)`. -/
 private theorem commutator_eq_threeCycle_of_support_inter_eq_singleton
-    {g h : Equiv.Perm Ω} {x : Ω} (hinter : g.support ∩ h.support = {x}) :
+    {g h : Equiv.Perm Ω} {x : Ω} (hinter : g.supportFinset ∩ h.supportFinset = {x}) :
     g * h * g⁻¹ * h⁻¹ = Equiv.swap x (h x) * Equiv.swap x (g x) ∧
       (g * h * g⁻¹ * h⁻¹).IsThreeCycle := by
-  have hx_mem : x ∈ g.support ∩ h.support := hinter ▸ Finset.mem_singleton_self x
-  rw [Finset.mem_inter, mem_support, mem_support] at hx_mem
+  have hx_mem : x ∈ g.supportFinset ∩ h.supportFinset := hinter ▸ Finset.mem_singleton_self x
+  rw [Finset.mem_inter, mem_supportFinset_iff, mem_supportFinset_iff] at hx_mem
   have hgx_ne : g x ≠ x := hx_mem.1
   have hhx_ne : h x ≠ x := hx_mem.2
-  have hgx_supp : g x ∈ g.support := mem_support.mpr fun heq => hgx_ne (g.injective heq)
-  have hhx_supp : h x ∈ h.support := mem_support.mpr fun heq => hhx_ne (h.injective heq)
+  have hgx_supp : g x ∈ g.supportFinset :=
+    mem_supportFinset_iff.mpr fun heq => hgx_ne (g.injective heq)
+  have hhx_supp : h x ∈ h.supportFinset :=
+    mem_supportFinset_iff.mpr fun heq => hhx_ne (h.injective heq)
   have hgh_ne : g x ≠ h x := fun heq =>
     hgx_ne (Finset.mem_singleton.mp (hinter ▸ Finset.mem_inter.mpr ⟨hgx_supp, heq ▸ hhx_supp⟩))
-  have not_g {y : Ω} (hyh : y ∈ h.support) (hyx : y ≠ x) : y ∉ g.support := fun hyg =>
+  have not_g {y : Ω} (hyh : y ∈ h.supportFinset) (hyx : y ≠ x) : y ∉ g.supportFinset := fun hyg =>
     hyx (Finset.mem_singleton.mp (hinter ▸ Finset.mem_inter.mpr ⟨hyg, hyh⟩))
-  have not_h {y : Ω} (hyg : y ∈ g.support) (hyx : y ≠ x) : y ∉ h.support := fun hyh =>
+  have not_h {y : Ω} (hyg : y ∈ g.supportFinset) (hyx : y ≠ x) : y ∉ h.supportFinset := fun hyh =>
     hyx (Finset.mem_singleton.mp (hinter ▸ Finset.mem_inter.mpr ⟨hyg, hyh⟩))
-  have hfix {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.support) : p y = y := notMem_support.mp hy
-  have hfix_inv {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.support) : p⁻¹ y = y :=
-    notMem_support.mp ((support_inv p).symm ▸ hy)
-  have inv_supp {p : Equiv.Perm Ω} {y : Ω} (hy : y ∈ p.support) : p⁻¹ y ∈ p.support :=
-    mem_support.mpr fun heq =>
-      (mem_support.mp hy) (by simpa [Equiv.Perm.inv_def] using congrArg p heq)
+  have hfix {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.supportFinset) : p y = y :=
+    notMem_supportFinset_iff.mp hy
+  have hfix_inv {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.supportFinset) : p⁻¹ y = y :=
+    notMem_supportFinset_iff.mp ((supportFinset_inv p).symm ▸ hy)
+  have inv_supp {p : Equiv.Perm Ω} {y : Ω} (hy : y ∈ p.supportFinset) : p⁻¹ y ∈ p.supportFinset :=
+    mem_supportFinset_iff.mpr fun heq =>
+      (mem_supportFinset_iff.mp hy) (by simpa [Equiv.Perm.inv_def] using congrArg p heq)
   have inv_ne {p : Equiv.Perm Ω} {y : Ω} (hy : y ≠ p x) : p⁻¹ y ≠ x := fun heq =>
     hy (by simpa [Equiv.Perm.inv_def] using congrArg p heq)
   have hcomm : g * h * g⁻¹ * h⁻¹ = Equiv.swap x (h x) * Equiv.swap x (g x) := by
     ext y
     simp only [Equiv.Perm.coe_mul, Function.comp_apply]
     by_cases hyx : y = x
-    · rw [hyx, hfix_inv (not_g (inv_supp (mem_support.mpr hhx_ne)) (inv_ne hhx_ne.symm)),
+    · rw [hyx, hfix_inv (not_g (inv_supp (mem_supportFinset_iff.mpr hhx_ne)) (inv_ne hhx_ne.symm)),
         Equiv.Perm.inv_def, h.apply_symm_apply, Equiv.swap_apply_left,
         Equiv.swap_apply_of_ne_of_ne hgx_ne hgh_ne]
     · by_cases hygx : y = g x
@@ -331,15 +330,15 @@ private theorem commutator_eq_threeCycle_of_support_inter_eq_singleton
           hfix (not_g hhx_supp hhx_ne), Equiv.swap_apply_right, Equiv.swap_apply_left]
       · by_cases hyhx : y = h x
         · rw [hyhx, show h⁻¹ (h x) = x by rw [Equiv.Perm.inv_def, h.symm_apply_apply],
-            hfix (not_h (inv_supp (mem_support.mpr hgx_ne)) (inv_ne hgx_ne.symm)),
+            hfix (not_h (inv_supp (mem_supportFinset_iff.mpr hgx_ne)) (inv_ne hgx_ne.symm)),
             Equiv.Perm.inv_def, g.apply_symm_apply,
             Equiv.swap_apply_of_ne_of_ne hhx_ne hgh_ne.symm, Equiv.swap_apply_right]
         · rw [Equiv.swap_apply_of_ne_of_ne hyx hygx, Equiv.swap_apply_of_ne_of_ne hyx hyhx]
-          by_cases hyh : y ∈ h.support
+          by_cases hyh : y ∈ h.supportFinset
           · rw [hfix_inv (not_g (inv_supp hyh) (inv_ne hyhx)), Equiv.Perm.inv_def,
               h.apply_symm_apply, hfix (not_g hyh hyx)]
           · rw [hfix_inv hyh]
-            by_cases hyg : y ∈ g.support
+            by_cases hyg : y ∈ g.supportFinset
             · rw [hfix (not_h (inv_supp hyg) (inv_ne hygx)), Equiv.Perm.inv_def, g.apply_symm_apply]
             · rw [hfix_inv hyg, hfix hyh, hfix hyg]
   exact ⟨hcomm, hcomm ▸ isThreeCycle_swap_mul_swap_same hhx_ne.symm hgx_ne.symm hgh_ne.symm⟩
@@ -348,7 +347,7 @@ private theorem commutator_eq_threeCycle_of_support_inter_eq_singleton
 whose support is contained in `S`. -/
 private theorem exists_ne_one_mem_support_subset_of_index_lt {G : Subgroup (Equiv.Perm Ω)}
     {S : Finset Ω} (hidx : G.index < S.card.factorial) :
-    ∃ g ∈ G, g ≠ 1 ∧ g.support ⊆ S := by
+    ∃ g ∈ G, g ≠ 1 ∧ g.supportFinset ⊆ S := by
   classical
   let f : Equiv.Perm {x : Ω // x ∈ S} → Equiv.Perm Ω ⧸ G :=
     fun σ => (Equiv.Perm.ofSubtype σ : Equiv.Perm Ω)
@@ -367,7 +366,7 @@ private theorem exists_ne_one_mem_support_subset_of_index_lt {G : Subgroup (Equi
     have h1 : σ₁⁻¹ * σ₂ = 1 := Equiv.Perm.ofSubtype_injective (by simpa [g] using hg1)
     exact inv_mul_eq_one.mp h1
   · intro y hy
-    rw [mem_support] at hy
+    rw [mem_supportFinset_iff] at hy
     by_contra hyS
     exact hy (Equiv.Perm.ofSubtype_apply_of_not_mem _ hyS)
 
@@ -383,12 +382,12 @@ private theorem bochert_index_bound (G : Subgroup (Equiv.Perm Ω))
   set m := Fintype.card Ω
   set k := (m + 1) / 2
   let Free : Finset (Finset Ω) :=
-    Finset.univ.filter fun Δ => ∀ g ∈ G, g ≠ 1 → ¬ g.support ⊆ Δ
+    Finset.univ.filter fun Δ => ∀ g ∈ G, g ≠ 1 → ¬ g.supportFinset ⊆ Δ
   have hFree_ne : Free.Nonempty := by
     refine ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun g _ hne hsub => ?_⟩⟩
-    exact hne (Equiv.Perm.support_eq_empty_iff.mp (Finset.subset_empty.mp hsub))
+    exact hne (Equiv.Perm.supportFinset_eq_empty_iff.mp (Finset.subset_empty.mp hsub))
   obtain ⟨Δ, hΔ_mem, hΔ_max⟩ := Finset.exists_max_image Free Finset.card hFree_ne
-  have hΔ_free : ∀ g ∈ G, g ≠ 1 → ¬ g.support ⊆ Δ := (Finset.mem_filter.mp hΔ_mem).2
+  have hΔ_free : ∀ g ∈ G, g ≠ 1 → ¬ g.supportFinset ⊆ Δ := (Finset.mem_filter.mp hΔ_mem).2
   have hΔ_lt : Δ.card < k := by
     by_contra hge
     push Not at hge
@@ -401,8 +400,8 @@ private theorem bochert_index_bound (G : Subgroup (Equiv.Perm Ω))
     omega
   have hΓ_idx : G.index < Γ.card.factorial := lt_of_lt_of_le hlt (Nat.factorial_le hΓ_ge)
   obtain ⟨h, hhG, hhne, hhsub⟩ := exists_ne_one_mem_support_subset_of_index_lt hΓ_idx
-  have hh_nonempty : h.support.Nonempty :=
-    Finset.ne_empty_iff_nonempty.mp (mt Equiv.Perm.support_eq_empty_iff.mp hhne)
+  have hh_nonempty : h.supportFinset.Nonempty :=
+    Finset.ne_empty_iff_nonempty.mp (mt Equiv.Perm.supportFinset_eq_empty_iff.mp hhne)
   obtain ⟨x, hx_h⟩ := hh_nonempty
   have hx_notΔ : x ∉ Δ := (Finset.mem_sdiff.mp (hhsub hx_h)).2
   have hnotFree : insert x Δ ∉ Free := by
@@ -410,16 +409,16 @@ private theorem bochert_index_bound (G : Subgroup (Equiv.Perm Ω))
     have hle := hΔ_max (insert x Δ) hmem
     rw [Finset.card_insert_of_notMem hx_notΔ] at hle
     omega
-  have hex_g : ∃ g ∈ G, g ≠ 1 ∧ g.support ⊆ insert x Δ := by
+  have hex_g : ∃ g ∈ G, g ≠ 1 ∧ g.supportFinset ⊆ insert x Δ := by
     simpa [Free] using hnotFree
   obtain ⟨g, hgG, hgne, hgsub⟩ := hex_g
-  have hx_g : x ∈ g.support := by
+  have hx_g : x ∈ g.supportFinset := by
     by_contra hnotx
     apply hΔ_free g hgG hgne
     intro y hy
     have := Finset.mem_insert.mp (hgsub hy)
     exact this.resolve_left fun hyx => hnotx (hyx ▸ hy)
-  have hinter : g.support ∩ h.support = {x} := by
+  have hinter : g.supportFinset ∩ h.supportFinset = {x} := by
     ext y
     simp only [Finset.mem_inter, Finset.mem_singleton]
     constructor
@@ -438,77 +437,6 @@ end Bochert
 /-! ### Imprimitive and transitive index bounds -/
 
 section Transitive
-
-/-- Wreath-product cardinality bound: a pretransitive subgroup `Q ≤ Equiv.Perm Ω` preserving a
-nonempty block `B` has `|Q| ≤ |B|! ^ |orbit Q B| * |orbit Q B|!`. -/
-private theorem card_le_wreath_of_isBlock {Ω : Type*} [Finite Ω] (Q : Subgroup (Equiv.Perm Ω))
-    [MulAction.IsPretransitive Q Ω] {B : Set Ω} (hB_ne : B.Nonempty) :
-    Nat.card Q ≤ B.ncard.factorial ^ (MulAction.orbit Q B).ncard *
-      (MulAction.orbit Q B).ncard.factorial := by
-  classical
-  let _ : Fintype Ω := Fintype.ofFinite Ω
-  let ℬ : Set (Set Ω) := MulAction.orbit Q B
-  let _ : Fintype ℬ := Fintype.ofFinite ℬ
-  have hℬ_card : Fintype.card ℬ = ℬ.ncard := by
-    rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
-  let φ : Q →* Equiv.Perm ℬ :=
-    { toFun := fun q =>
-        { toFun := fun C => ⟨(q : Equiv.Perm Ω) • C.val, by
-            obtain ⟨q₀, hq₀⟩ := C.property
-            exact ⟨q * q₀, by dsimp only at hq₀ ⊢; rw [mul_smul, hq₀]; rfl⟩⟩
-          invFun := fun C => ⟨(q⁻¹ : Equiv.Perm Ω) • C.val, by
-            obtain ⟨q₀, hq₀⟩ := C.property
-            exact ⟨q⁻¹ * q₀, by dsimp only at hq₀ ⊢; rw [mul_smul, hq₀]; rfl⟩⟩
-          left_inv := fun C => Subtype.ext (by simp [inv_smul_smul])
-          right_inv := fun C => Subtype.ext (by simp [smul_inv_smul]) }
-      map_one' := by ext C x; simp
-      map_mul' := fun q₁ q₂ => by ext C x; simp [mul_smul] }
-  let ψ : φ.ker → (C : ℬ) → Equiv.Perm C.val := fun q C =>
-    { toFun := fun x => ⟨(q.val : Equiv.Perm Ω) x.val, by
-        have hfix : (q.val : Equiv.Perm Ω) • C.val = C.val :=
-          congrArg Subtype.val (by simpa [φ] using Equiv.Perm.congr_fun q.property C)
-        have hmem : (q.val : Equiv.Perm Ω) x.val ∈ (q.val : Equiv.Perm Ω) • C.val :=
-          ⟨x.val, x.property, rfl⟩
-        rwa [hfix] at hmem⟩
-      invFun := fun x => ⟨((q.val : Equiv.Perm Ω)⁻¹) x.val, by
-        have hfix : (q.val : Equiv.Perm Ω) • C.val = C.val :=
-          congrArg Subtype.val (by simpa [φ] using Equiv.Perm.congr_fun q.property C)
-        obtain ⟨y, hy, hyx⟩ : x.val ∈ (q.val : Equiv.Perm Ω) • C.val := hfix.symm ▸ x.property
-        have : ((q.val : Equiv.Perm Ω)⁻¹) x.val = y := by
-          rw [← hyx, Equiv.Perm.inv_def]
-          exact (q.val : Equiv.Perm Ω).symm_apply_apply y
-        rwa [this]⟩
-      left_inv := fun x => Subtype.ext (by simp [Equiv.Perm.inv_def])
-      right_inv := fun x => Subtype.ext (by simp [Equiv.Perm.inv_def]) }
-  have hψ_inj : Function.Injective ψ := by
-    intro q₁ q₂ hEq
-    apply Subtype.ext
-    apply Subtype.ext
-    ext x
-    obtain ⟨b₀, hb₀⟩ := hB_ne
-    obtain ⟨g, hg⟩ := MulAction.exists_smul_eq Q b₀ x
-    let C : ℬ := ⟨g • B, ⟨g, rfl⟩⟩
-    have hxC : x ∈ C.val := ⟨b₀, hb₀, hg⟩
-    simpa [ψ] using congrArg (fun f => (f C ⟨x, hxC⟩).val) hEq
-  have hker_le : Fintype.card φ.ker ≤ B.ncard.factorial ^ ℬ.ncard := by
-    have hle := Fintype.card_le_of_injective ψ hψ_inj
-    rw [Fintype.card_pi] at hle
-    have hC_card : ∀ C : ℬ, Fintype.card (Equiv.Perm C.val) = B.ncard.factorial := fun C => by
-      rw [Fintype.card_perm]
-      congr 1
-      obtain ⟨g, hg⟩ := C.property
-      rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq, ← hg]
-      exact Set.ncard_image_of_injective B (MulAction.injective g)
-    simpa [hC_card, Finset.prod_const, Finset.card_univ, hℬ_card] using hle
-  have hrange_le : Fintype.card φ.range ≤ ℬ.ncard.factorial := by
-    have hle := Fintype.card_subtype_le (fun x : Equiv.Perm ℬ => x ∈ φ.range)
-    simpa [Fintype.card_perm, hℬ_card] using hle
-  have h1 := Subgroup.card_eq_card_quotient_mul_card_subgroup φ.ker
-  have h2 : Fintype.card (Q ⧸ φ.ker) = Fintype.card φ.range :=
-    Fintype.card_congr (QuotientGroup.quotientKerEquivRange φ).toEquiv
-  rw [Nat.card_eq_fintype_card (α := Q ⧸ φ.ker), Nat.card_eq_fintype_card (α := φ.ker), h2] at h1
-  rw [h1, mul_comm]
-  exact Nat.mul_le_mul hker_le hrange_le
 
 /-- **Imprimitive index bound**: if `Q ≤ Equiv.Perm Ω` acts pretransitively and imprimitively on
 `Ω`, then `3 ^ ((Fintype.card Ω - 1) / 2) ≤ Q.index`. -/
@@ -549,7 +477,8 @@ private theorem imprimitive_index_bound {Ω : Type*} [Fintype Ω] (Q : Subgroup 
     · rw [hb1, mul_one] at hmul_card
       omega
   have hQ_card : Fintype.card Q ≤ B.ncard.factorial ^ ℬ.ncard * ℬ.ncard.factorial := by
-    simpa [ℬ, Nat.card_eq_fintype_card] using card_le_wreath_of_isBlock Q hB_ne
+    have h := Cslib.GroupTheory.Perm.card_le_wreath_of_nonempty Q hB_ne
+    rwa [Nat.card_coe_set_eq, Nat.card_coe_set_eq, Nat.card_eq_fintype_card] at h
   have hidx_mul : Q.index * Fintype.card Q = (Fintype.card Ω).factorial := by
     simpa [Nat.card_eq_fintype_card, Fintype.card_perm] using Subgroup.index_mul_card Q
   have h3 := three_pow_half_mul_wreath_le_factorial ha2 hb2

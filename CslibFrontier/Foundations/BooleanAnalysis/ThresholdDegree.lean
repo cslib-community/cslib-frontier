@@ -14,18 +14,13 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 public import Mathlib.Algebra.Group.Subgroup.Defs
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Analysis.Convex.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Group.Pointwise
 
 /-!
 # Boolean threshold degree, dual polynomials, and orbit symmetrization
@@ -255,11 +250,8 @@ theorem thresholdDegree_piecewise_le (f : (ι → Bool) → Bool) (J : Finset ι
     thresholdDegree (fun x => f (J.piecewise x z)) ≤ thresholdDegree f := by
   obtain ⟨p, hpdeg, hpsign⟩ := isPTF_iff.1 (isPTF_thresholdDegree f)
   have hmem : (fun x => p (J.piecewise x z)) ∈ lowDegree ℝ ι (thresholdDegree f) := by
-    refine comp_mem_lowDegree (fun j => ?_) (mem_lowDegree_iff_fourierCoeff_eq_zero.2 hpdeg)
-    by_cases hj : j ∈ J
-    · simpa only [Finset.piecewise_eq_of_mem _ _ _ hj] using bitVal_mem_lowDegree (R := ℝ) j
-    · simpa only [Finset.piecewise_eq_of_notMem _ _ _ hj] using
-        const_mem_lowDegree (R := ℝ) (ι := ι) 1 (bitVal ℝ (z j))
+    simpa only [piecewise_compl] using
+      piecewise_mem_lowDegree (mem_lowDegree_iff_fourierCoeff_eq_zero.2 hpdeg) Jᶜ z
   exact thresholdDegree_le_of_isPTF (isPTF_iff.2 ⟨fun x => p (J.piecewise x z),
     mem_lowDegree_iff_fourierCoeff_eq_zero.1 hmem, fun x => hpsign _⟩)
 
@@ -567,13 +559,8 @@ theorem HasPureHighDegree.smul {d : ℕ} {ψ : (ι → Bool) → ℝ} (c : ℝ)
 theorem HasPureHighDegree.sum_signVal_mul_eq_neg_two_mul_bitVal {d : ℕ}
     {f : (ι → Bool) → Bool} {ψ : (ι → Bool) → ℝ} (hψ : HasPureHighDegree d ψ) :
     ∑ x, signVal (f x) * ψ x = -2 * ∑ x, bitVal ℝ (f x) * ψ x := by
-  have hpoint (x : ι → Bool) :
-      signVal (f x) * ψ x = ψ x - 2 * (bitVal ℝ (f x) * ψ x) := by
-    rw [signVal_eq_one_sub_two_mul_bitVal]
-    ring
-  simp_rw [hpoint]
-  rw [sum_sub_distrib, ← mul_sum, hψ.sum_eq_zero]
-  ring
+  rw [← zero_add (-2 * _), ← hψ.sum_eq_zero]
+  sum_ring [signVal_eq_one_sub_two_mul_bitVal]
 
 /-! #### Sign-degree dual certificates (`HasSignDual`) -/
 
@@ -765,8 +752,7 @@ theorem exists_hasSignDual_of_not_isPTF {d : ℕ} {f : (ι → Bool) → Bool} (
     geometric_hahn_banach_open hC_conv hC_open (lowDegree ℝ ι d).convex hdisj
   let ψ : (ι → Bool) → ℝ := fun x => -(L (Pi.single x 1))
   have hLsum (g : (ι → Bool) → ℝ) : ∑ x, ψ x * g x = -L g := by
-    rw [strongDual_apply_eq_sum L g, ← sum_neg_distrib]
-    exact sum_congr rfl fun x _ => by simp only [ψ]; ring
+    sum_ring [strongDual_apply_eq_sum L g, ψ]
   have hLzero (p : (ι → Bool) → ℝ) (hp : p ∈ lowDegree ℝ ι d) : L p = 0 := by
     have hneg := strongDual_eq_zero_of_forall_smul_le (-L) fun t => by
       change -L (t • p) ≤ -u
@@ -840,8 +826,7 @@ theorem HasApproxDual.exists_norm_one {ε : ℝ} {d : ℕ} {f : (ι → Bool) �
     rw [← mul_sum, inv_mul_cancel₀ hs.ne']
   refine ⟨ψ', ⟨h.pureHighDegree.smul s⁻¹, by linarith, ?_⟩, hnorm⟩
   have hcorr : ∑ x, bitVal ℝ (f x) * ψ' x = s⁻¹ * ∑ x, bitVal ℝ (f x) * ψ x := by
-    rw [mul_sum]
-    exact sum_congr rfl fun x _ => by dsimp only [ψ']; ring
+    sum_ring [ψ']
   rw [hnorm, mul_one, hcorr]
   have hgt := h.corr_gt
   calc ε = s⁻¹ * (ε * s) := by rw [mul_left_comm, inv_mul_cancel₀ hs.ne', mul_one]

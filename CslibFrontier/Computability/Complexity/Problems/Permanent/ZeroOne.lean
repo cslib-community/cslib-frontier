@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Metric
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne.Integer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Tactic.PolyTime
 
@@ -120,11 +118,10 @@ theorem computableInPolyTime_natTableEdges :
     ComputableInPolyTime natTableEdges encNatTable encWeightedEdgeList := by
   rw [show natTableEdges = _ from funext natTableEdges_eq]
   refine flatMapWithInput (by polytime) (flatMapWithInput (by polytime) ?_)
-  refine computableInPolyTime_chainLevel.comp
+  exact computableInPolyTime_chainLevel.comp
     (g := fun q : (List (List ℕ) × WeightedEdge × ℕ) × ℕ =>
       ((q.1.1.length + 2 * natChainLength q.1.1 * q.1.2.2,
-        q.1.2.1.src, q.1.2.1.dst, q.1.2.1.weight), q.2)) ?_
-  polytime
+        q.1.2.1.src, q.1.2.1.dst, q.1.2.1.weight), q.2)) (by polytime)
 
 theorem computableInPolyTime_natTableDim :
     ComputableInPolyTime natTableDim encNatTable encUnary := by
@@ -137,11 +134,9 @@ theorem computableInPolyTime_edgeTable :
 
 /-- **The nonnegative step of Proposition 6.22 is polynomial-time.** -/
 theorem computableInPolyTime_natTableToZeroOne :
-    ComputableInPolyTime natTableToZeroOne encNatTable encBoolTable := by
-  have h := computableInPolyTime_edgeTable.comp
+    ComputableInPolyTime natTableToZeroOne encNatTable encBoolTable :=
+  computableInPolyTime_edgeTable.comp
     (computableInPolyTime_natTableDim.prod computableInPolyTime_natTableEdges)
-  simp only [Function.comp_def] at h
-  exact h
 
 theorem computableInPolyTime_intTableAbsSum :
     ComputableInPolyTime intTableAbsSum encIntTable encNat := by
@@ -161,12 +156,10 @@ theorem computableInPolyTime_reduceIntTable :
 
 theorem computableInPolyTime_recoverPermanent :
     ComputableInPolyTime recoverPermanent (encProd encIntTable encNat) encIntBin := by
-  have hQ := computableInPolyTime_permanentModulus.comp (fst encIntTable encNat)
-  have hresidue := binary_mod' (snd encIntTable encNat) hQ
+  have _ : ComputableInPolyTime (fun x : List (List ℤ) × ℕ => x.2 % permanentModulus x.1)
+      (encProd encIntTable encNat) encNat := by polytime
   unfold recoverPermanent
-  exact ite_decide (binary_lt' (binary_mul' (const 2) hresidue) hQ)
-    (intBin_natCast.comp hresidue)
-    (intBin_sub.comp ((intBin_natCast.comp hresidue).prod (intBin_natCast.comp hQ)))
+  fun_prop
 
 /-- The permanent of a table of natural numbers. -/
 def NatPermanent (A : List (List ℕ)) : ℕ :=

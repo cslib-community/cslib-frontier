@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -76,7 +77,7 @@ theorem succWithin_wordEufCmaGame_of_wordSufCmaGame {Digest : ℕ → Type}
     {digestEncoding : (n : ℕ) → Digest n ↪ List Bool}
     {scheme : (n : ℕ) → Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)}
     {Within : ℕ → Resource →
-      (ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)) → Prop}
+      (ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) → Prop}
     {ε : ℕ → Resource → ℝ≥0}
     (hsuf : Game.SuccWithin
       (fun forger n => wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) Within ε) :
@@ -93,7 +94,7 @@ theorem succWithin_wordEufCmaGame_of_wordSufCmaGame {Digest : ℕ → Type}
 signing query and `0` hash queries. -/
 @[expose] def tweakForger (replyBound : ℕ → ℕ) (msg : ℕ → List Bool)
     (tweak : ℕ → List Bool → List Bool → List Bool) :
-    ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool) :=
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun n pk => do
     let sig ← List.take (replyBound n) <$> ProbOracleComp.query (false, msg n)
     return (msg n, tweak n pk sig)
@@ -201,7 +202,7 @@ theorem not_succWithin_wordSufCmaGame_of_malleable {Digest : ℕ → Type}
     {scheme : (n : ℕ) → Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)}
     {replyBound : ℕ → ℕ} {msg : ℕ → List Bool} {tweak : ℕ → List Bool → List Bool → List Bool}
     {Within : ℕ → Resource →
-      (ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)) → Prop}
+      (ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hwithin : Within n r (tweakForger replyBound msg tweak))
     (htweak : ∀ keys ∈ (scheme n).keyGen.support,
@@ -217,10 +218,8 @@ theorem not_succWithin_wordSufCmaGame_of_malleable {Digest : ℕ → Type}
     ¬ Game.SuccWithin
       (fun forger n => wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) Within ε := by
   refine Game.SuccWithin.not_of_lt n r (tweakForger replyBound msg tweak) hwithin ?_
-  rw [Game.succProbability,
-    wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n htweak,
-    PMF.pure_apply_self, ENNReal.toNNReal_one]
-  exact hlt
+  rwa [Game.succProbability_eq_one_iff.mpr
+    (wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n htweak)]
 
 /-- Asymptotic `¬ SUFCMA` separation from polynomial-time computable signature tweaking: if
 `replyBound`, `msg`, and `tweak` are polynomial-time computable and frequently produce a valid
@@ -250,9 +249,7 @@ theorem not_sufCma_of_malleable {Digest : ℕ → Type}
   refine not_negligible_of_frequently_ge (c := 1) one_ne_zero ?_
     (hsuf.negligible (tweakForger replyBound msg tweak)
       (isOraclePPT_tweakForger hbound hmsg htweakPoly))
-  refine htweak.mono fun n hn => ?_
-  rw [Game.succProbability,
-    wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n hn,
-    PMF.pure_apply_self, ENNReal.toNNReal_one]
+  exact htweak.mono fun n hn => (Game.succProbability_eq_one_iff.mpr
+    (wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n hn)).ge
 
 end Cslib.Crypto.Protocols.ROMSignature

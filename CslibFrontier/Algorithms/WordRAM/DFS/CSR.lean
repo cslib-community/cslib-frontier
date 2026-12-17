@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -150,6 +151,21 @@ theorem csrOffset_mono {N : ℕ} (adj : Fin N → List (Fin N)) {a b : ℕ} (hab
   unfold csrOffset
   rw [← h, List.map_append, List.sum_append]
   exact Nat.le_add_right _ _
+
+/-- Look up a row-dependent payload stored in CSR order. The same slot can index
+both the endpoint array and a parallel array of edge labels. -/
+theorem getElem?_csrOffset {N : ℕ} {α : Type*} (adj : Fin N → List (Fin N))
+    (label : Fin N → Fin N → α) (u : Fin N) (k : ℕ) (hk : k < (adj u).length) :
+    ((List.finRange N).flatMap fun v => (adj v).map (label v))[csrOffset adj u.val + k]? =
+      some (label u (adj u)[k]) := by
+  let row (v : Fin N) := (adj v).map (label v)
+  have hi : u.val < (List.finRange N).length := by simp
+  have hj : k < (row (List.finRange N)[u.val]).length := by simpa [row] using hk
+  have hlen : (((List.finRange N).take u.val).flatMap row).length = csrOffset adj u.val := by
+    simp [row, csrOffset, List.length_flatMap]
+  rw [← hlen, List.getElem?_eq_getElem (List.flatMap_prefix_add_lt _ row hi hj),
+    List.getElem_flatMap_prefix_add _ row hi hj]
+  simp [row]
 
 /-- Every edge slot `csrOffset adj u + k` (`k < (adj u).length`) lies below the total arc count
 `csrOffset adj N`. -/
@@ -308,8 +324,7 @@ theorem incCurCode_spec {N w : ℕ} (curBase maxDeg : ℕ)
   by_cases hu : u = src
   · subst hu
     update_simp
-  · update_simp
-    exact hmem u
+  · update_simp using hmem u
 
 /-- Compute CSR prefix sums `offB[0..N]` from degrees in `curB[0..N)` and set
 `curB[u] := offB[u + 1]` in `9 * N + 5` instructions. -/
@@ -369,8 +384,7 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
     refine ⟨by wram_simp, by wram_simp [hoff_succ], fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩
     · by_cases huk : u = k + 1
       · subst huk
-        update_simp
-        exact hoff_succ.symm
+        update_simp using hoff_succ.symm
       · update_simp
         wram_simp [hy_off u (by omega)]
     · by_cases huk : u.val = k
@@ -435,8 +449,7 @@ private theorem partialCSRAt_step {N : ℕ}
     · subst hu
       update_simp
       rw [List.length_cons, ← Nat.add_assoc, Nat.add_right_comm c _ 1, hc_succ, hp.2.1 u]
-    · update_simp
-      exact hp.2.1 u
+    · update_simp using hp.2.1 u
   · by_cases hu : u = src
     · subst hu
       update_simp at hk ⊢
@@ -455,8 +468,7 @@ private theorem partialCSRAt_step {N : ℕ}
       obtain ⟨hq_low, hq_high⟩ := hp.edge_in_row u hk
       have hne_edge := csrOffset_disjoint targetAdj hu hq_low hq_high hc_low hc_high
       have hq_lt_N := hq_high.trans_le (csrOffset_mono targetAdj u.isLt)
-      update_simp
-      exact hp.2.2 u k hk
+      update_simp using hp.2.2 u k hk
 
 theorem backfillStepCode_spec {N w : ℕ}
     (targetAdj part : Fin N → List (Fin N))

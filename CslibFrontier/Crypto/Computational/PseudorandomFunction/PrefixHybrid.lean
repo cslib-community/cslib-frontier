@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -61,7 +61,7 @@ theorem eval_prefixHybridGame_zero (valid : ℕ → List Bool → Bool)
       ProbComp.eval (prfRealGameOn valid family adversary n) := by
   let root (cache : List (List Bool × List Bool)) :=
     (cache.lookup []).elim (BitString.uniformList n) PMF.pure
-  have h := ProbOracleComp.runWith_simulation
+  have h := ProbOracleComp.runWith_map_fst_simulation
     (fun request cache => ProbComp.eval (prefixHybridOracle (valid n) family n 0 request.2 cache))
     (fun request seed =>
       (PMF.pure (prfOracleOn (valid n) family seed request.2)).map (·, seed))
@@ -69,11 +69,10 @@ theorem eval_prefixHybridGame_zero (valid : ℕ → List Bool → Bool)
       cases hquery : valid n request.2 <;> cases hcache : cache.lookup [] <;>
         simp [prefixHybridOracle, memoize, root, hquery, hcache, BitString.eval_sampleList,
           prfOracleOn, PMF.map, Function.comp_def]) (adversary n []) []
-  simp only [funext (ProbOracleComp.runWith_readOnly _ _)] at h
-  simpa [prefixHybridGame, prfRealGameOn, ProbOracleComp.run,
+  simpa [-PMF.pure_map, prefixHybridGame, prfRealGameOn, ProbOracleComp.run,
     ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_interpret,
-    BitString.eval_sampleList, root, PMF.map, Function.comp_def, OracleComp.evalWith_eq_interpret]
-    using congrArg (PMF.map Prod.fst) h
+    ProbOracleComp.runWith_readOnly, BitString.eval_sampleList, root, PMF.map_comp,
+    Function.comp_def, ← Function.id_def, PMF.map_id, OracleComp.evalWith_eq_interpret] using h
 
 /-- Once the cut covers all valid queries, a cached label is the reply itself. -/
 theorem prefixHybridOracle_eq_cachedRandomFunctionOracle

@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Finprod
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Logic.Relation
 import Mathlib.Tactic.FieldSimp
@@ -44,8 +45,8 @@ are original to this library.
 ## Main definitions
 
 * `SimpleGraph.arborescenceActiveRoots`: roots (`¬∃ u, B.Adj u r`) with at least one outgoing arc.
-* `SimpleGraph.arborescenceCappedEdges`: total outgoing arcs after capping internal vertices at `2`
-  and roots at `3`.
+* `SimpleGraph.arborescenceCappedEdges`: total outgoing arcs on a finite vertex type after capping
+  internal vertices at `2` and roots at `3`.
 
 ## Main results
 
@@ -113,13 +114,8 @@ private theorem log_thirteen_div_eight_le : Real.log (13 / 8) ≤ 48567 / 100000
 private theorem logb_two_le_of_log_le {x B U : ℝ} (hB : 0 ≤ B)
     (hlog : Real.log x ≤ U) (hrat : U ≤ (69313 / 100000 : ℝ) * B) :
     Real.logb 2 x ≤ B := by
-  have hln2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hln2_ge : (69313 / 100000 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
-  rw [Real.logb, div_le_iff₀ hln2_pos]
-  calc Real.log x ≤ U := hlog
-    _ ≤ (69313 / 100000 : ℝ) * B := hrat
-    _ ≤ Real.log 2 * B := mul_le_mul_of_nonneg_right hln2_ge hB
-    _ = B * Real.log 2 := mul_comm _ _
+  real_log [Real.logb]
 
 /-- Barycentric coordinates on `[1 / 2, 4 / 5]`: `q = 1 / 2 + (3 / 10) * u` with `u, v ≥ 0`
 and `v = 1 - u`. -/
@@ -304,12 +300,7 @@ private theorem root_three_children {p₁ p₂ p₃ : ℝ} (h1lo : 1 / 2 ≤ p�
       1 - 3 * (53 / 200) - 33 / 1000 := by
   let cbrt : ℝ → ℝ := fun p => Real.exp (Real.log p / 3)
   have hcbrt_pos : ∀ p : ℝ, 0 < cbrt p := fun p => Real.exp_pos _
-  have hcbrt_pow : ∀ {p : ℝ}, 0 < p → cbrt p ^ 3 = p := by
-    intro p hp
-    dsimp only [cbrt]
-    rw [← Real.exp_natCast_mul]
-    have h3 : (3 : ℕ) * (Real.log p / 3) = Real.log p := by push_cast; ring
-    rw [h3, Real.exp_log hp]
+  have hcbrt_pow : ∀ {p : ℝ}, 0 < p → cbrt p ^ 3 = p := fun {_} _ => by real_log [cbrt]
   set x₁ := cbrt p₁
   set x₂ := cbrt p₂
   set x₃ := cbrt p₃
@@ -395,9 +386,12 @@ private theorem root_three_children {p₁ p₂ p₃ : ℝ} (h1lo : 1 / 2 ≤ p�
   {r | (¬∃ u, B.Adj u r) ∧ ∃ v, B.Adj r v}
 
 open Classical in
-/-- Total outgoing arcs after capping internal vertices (`∃ u, B.Adj u w`) at `2` and roots at
-`3`. -/
-@[expose] noncomputable def arborescenceCappedEdges (B : Digraph V) : ℕ :=
+/-- Total outgoing arcs of a digraph on a finite vertex type `V` after capping internal vertices
+(`∃ u, B.Adj u w`) at `2` and roots at `3`. The `[Finite V]` guard ensures that `Set.ncard` and
+`finsum` do not collapse infinite out-degrees or infinite supports to `0`. -/
+-- Finiteness restricts the public domain; `ncard` and `finsum` do not require it.
+@[expose, nolint unusedArguments]
+noncomputable def arborescenceCappedEdges [Finite V] (B : Digraph V) : ℕ :=
   ∑ᶠ w : V, min {v | B.Adj w v}.ncard (if ∃ u, B.Adj u w then 2 else 3)
 
 section TreeDP
@@ -1238,8 +1232,6 @@ theorem indepSetCount_fromRel_le_rpow [Finite V] {B : Digraph V} (hB : B.IsBranc
         (33 / 1000 : ℝ) * ((arborescenceActiveRoots B).ncard : ℝ)) := by
   have hpos : (0 : ℝ) < ((SimpleGraph.fromRel B.Adj).indepSetCount : ℝ) :=
     Nat.cast_pos.mpr (SimpleGraph.fromRel B.Adj).indepSetCount_pos
-  rw [← Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hpos]
-  exact Real.rpow_le_rpow_of_exponent_le (by norm_num)
-    (logb_indepSetCount_fromRel_le hB hout_int hout_root)
+  real_log [Real.logb, logb_indepSetCount_fromRel_le hB hout_int hout_root]
 
 end SimpleGraph

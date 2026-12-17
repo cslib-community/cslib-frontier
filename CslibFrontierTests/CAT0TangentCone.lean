@@ -6,7 +6,7 @@ Authors: Vincent Liew
 
 module
 
-public import CslibFrontier.Foundations.Geometry.CAT0.HadamardClass
+public import CslibFrontier.Foundations.Geometry.CAT0.Tables
 
 /-! A concrete Hadamard class and a tangent cone of the real line in that class. -/
 
@@ -32,7 +32,7 @@ def completeCAT0 : HadamardClass where
           exact ⟨⟨m, hm⟩, fun z => h z⟩ }
   ultralimit X _ o hX := by
     have (k : ℕ) : CompleteCAT0Space (X k) := hX k
-    exact Ultralimit.completeCAT0Space Nat.hyperfilter_le_atTop
+    infer_instance
 
 -- The logarithm of a point one unit from the origin has norm one.
 example :

@@ -24,6 +24,11 @@ the gates, and double negations cancel. The result computes the restricted funct
 (`Formula.IsSimplified`): one without constants or double negations, which has at most `3 L - 2`
 operation nodes for `L` leaves (`Formula.IsSimplified.size_add_two_le`). In particular a formula
 whose restriction has no leaves restricts to a constant (`Formula.exists_restrict_eq_const`).
+A simplified formula has no constants, so its leaves, counted with constants
+(`Formula.leafCount`), are its input leaves (`Formula.IsSimplified.leafCount_eq_leafSize`). The
+restriction by the empty assignment folds the constants of a formula: every formula has an
+equivalent one with at most `max L 1` leaves, constants included, where `L` is its leaf size
+(`Formula.exists_eval_eq_leafCount_le`).
 
 The *formula size* `Boolean.formulaSize f` of a Boolean function is the least leaf size of a De
 Morgan formula computing it, Jukna's `L(f)` [Jukna, Chapter 6][Jukna2012]. Restrictions do not
@@ -49,6 +54,8 @@ with at most `3 L(f) - 2` operation nodes, or a constant (`Boolean.exists_comput
   inputs.
 * `Cslib.Circuits.Formula.restrict_eq_const_or_isSimplified`: a restriction is a constant or
   simplified.
+* `Cslib.Circuits.Formula.exists_eval_eq_leafCount_le`: folding the constants of a formula leaves
+  at most `max L 1` leaves, constants included.
 * `Cslib.Circuits.Boolean.formulaSize_le`, `Cslib.Circuits.Boolean.exists_computes_leafSize_eq`:
   the formula size is the least leaf size, and it is attained.
 * `Cslib.Circuits.Boolean.formulaSize_comp_fill_le_leafSizeIn`,
@@ -416,6 +423,25 @@ theorem exists_restrict_eq_const {F : Formula signature n} (h : (F.restrict ρ).
   (restrict_eq_const_or_isSimplified ρ F).resolve_right fun hs =>
     Nat.ne_of_gt hs.one_le_leafSize h
 
+/-- A simplified formula has no constants: its leaf count is its leaf size. -/
+theorem IsSimplified.leafCount_eq_leafSize {F : Formula signature n} (hF : F.IsSimplified) :
+    F.leafCount = F.leafSize := by
+  induction hF <;> simp_all [Formula.not, Formula.and, Formula.or, Fin.sum_univ_two]
+
+/-- **Folding constants.** Every De Morgan formula has an equivalent one with at most `max L 1`
+leaves, constants included (`leafCount`), where `L` is its leaf size: its restriction by the
+empty assignment, which is a constant or a formula without constants. -/
+theorem exists_eval_eq_leafCount_le (F : Formula signature n) :
+    ∃ G : Formula signature n, (∀ x, G.eval interpretation x = F.eval interpretation x) ∧
+      G.leafCount ≤ max F.leafSize 1 := by
+  refine ⟨F.restrict .empty, fun x => by simp, ?_⟩
+  rcases restrict_eq_const_or_isSimplified .empty F with ⟨b, hb⟩ | hs
+  · rw [hb]
+    exact le_max_right _ _
+  · rw [hs.leafCount_eq_leafSize]
+    refine le_max_of_le_left ((leafSize_restrict_le _ F).trans_eq ?_)
+    rw [PartialAssignment.free_empty, leafSizeIn_univ]
+
 end Formula
 
 /-! ### Formula size -/
@@ -427,29 +453,32 @@ open Formula BitString
 variable {n : ℕ} {f : BooleanFunction n}
 
 /-- The *formula size* of a Boolean function: the least leaf size of a De Morgan formula computing
-it, Jukna's `L(f)` [Jukna, Chapter 6][Jukna2012]. Every function has a formula
-(`Formula.exists_computes`), so the least leaf size exists. -/
+it, Jukna's `L(f)` [Jukna, Chapter 6][Jukna2012], extracted from the canonical `ℕ∞` infimum
+`Formula.minLeafSize` (which is finite because every function has a formula,
+`Formula.exists_computes`). -/
 noncomputable def formulaSize (f : BooleanFunction n) : ℕ :=
-  sInf {L | ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = L}
+  (Formula.minLeafSize interpretation f).toNat
+
+/-- Casting `formulaSize f` to `ℕ∞` recovers `Formula.minLeafSize interpretation f`. -/
+@[simp, scoped grind =]
+theorem natCast_formulaSize (f : BooleanFunction n) :
+    (formulaSize f : ℕ∞) = Formula.minLeafSize interpretation f :=
+  Formula.natCast_toNat_minLeafSize (Formula.exists_computes f)
 
 /-- The formula size is at most the leaf size of every formula computing the function. -/
 theorem formulaSize_le {F : Formula signature n} (hF : F.Computes interpretation f) :
     formulaSize f ≤ F.leafSize :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
+  Formula.toNat_minLeafSize_le hF
 
 /-- Some formula computing the function has the least leaf size. -/
 theorem exists_computes_leafSize_eq (f : BooleanFunction n) :
-    ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = formulaSize f := by
-  obtain ⟨F, hF⟩ := Formula.exists_computes f
-  exact Nat.sInf_mem (s := {L | ∃ F : Formula signature n, F.Computes interpretation f ∧
-    F.leafSize = L}) ⟨_, F, hF, rfl⟩
+    ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = formulaSize f :=
+  Formula.exists_leafSize_eq_toNat_minLeafSize (Formula.exists_computes f)
 
 /-- Lower bounds on the formula size are lower bounds on the leaf size of every formula. -/
 theorem le_formulaSize_iff {k : ℕ} :
     k ≤ formulaSize f ↔ ∀ F : Formula signature n, F.Computes interpretation f → k ≤ F.leafSize :=
-  ⟨fun h _ hF => h.trans (formulaSize_le hF), fun h => by
-    obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq f
-    exact hL ▸ h F hF⟩
+  Formula.le_toNat_minLeafSize_iff (Formula.exists_computes f)
 
 /-- A constant function has formula size zero. -/
 @[simp] theorem formulaSize_const (b : Bool) : formulaSize (fun _ : BitString n => b) = 0 :=

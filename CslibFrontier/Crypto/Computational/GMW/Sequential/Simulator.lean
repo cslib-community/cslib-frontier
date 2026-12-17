@@ -352,7 +352,7 @@ private abbrev SessionCtx (α : Type) (tapes : ℕ) (Control : Type) :=
 private noncomputable def VstarSession {α : Type} {tapes : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit)
     (_ : ℕ) (x : SessionCtx α tapes Control) (_ : List Bool) :
-    WordOracleComp Unit (ℕ × FiniteConfig tapes Bool Control Unit) :=
+    FunctionOracleComp Unit (ℕ × FiniteConfig tapes Bool Control Unit) :=
   sessionStep machine x.2.1 x.2.2.1 2 x.2.2.2
 
 private theorem isOraclePPTOn_VstarSession {α : Type} {enc : α ↪ List Bool}
@@ -575,7 +575,8 @@ theorem isPPTOn_sessionWithPadsStep_and_support {α Param : Type}
         (s p) (m p) (limit p) (att p) (f (a p)) (w p) (state p))).support →
       (next.1 = (state p).1 ∨
         next.1 ∈ OracleComp.support
-          (sessionStep machine (limit p) (state p).1.1 2 (state p).1.2)) ∧
+          (Function.uncurry (fun rem cfg => sessionStep machine (limit p) rem 2 cfg)
+            (state p).1)) ∧
       (encList encBits next.2).length ≤ (encList encBits (state p).2).length := by
   let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
   let encSt := encProd encUnary encCfg
@@ -726,17 +727,18 @@ sequential simulated sessions (`simSessionStep` with `n + 1` attempts per sessio
 configuration, and finishes any remaining machine steps with `finishSessionRun`. -/
 noncomputable def gmwSeqSimulator {α : Type} (enc : α ↪ List Bool)
     (generator : List Bool → List Bool) (length : ℕ → ℕ) (f : α → CNF ℕ) (k : ℕ → ℕ)
-    (Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool))
+    (Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool))
     (n : ℕ) (a : α) (z : List Bool) : ProbComp (List Bool) := by
   classical
   let encIn := encProd encUnary (encProd enc encBits)
   by_cases hV : IsOraclePPTOn encIn encBits (fun (n, a, z) => Vstar n a z)
-  · let tapes := hV.2.choose
-    let Control := hV.2.choose_spec.choose
-    letI : Finite Control := hV.2.choose_spec.choose_spec.choose
-    let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-    let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-    let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  · have hW := hV.exists_halting_polyClock
+    let tapes := hW.choose
+    let Control := hW.choose_spec.choose
+    letI : Finite Control := hW.choose_spec.choose_spec.choose
+    let machine := hW.choose_spec.choose_spec.choose_spec.choose
+    let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+    let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
     let word := encIn (n, a, z)
     let T := c * (word.length + 1) ^ d
     exact do
@@ -750,7 +752,7 @@ noncomputable def gmwSeqSimulator {α : Type} (enc : α ↪ List Bool)
 polynomial-time computable and `Vstar` is uniform strict oracle PPT. -/
 theorem isPPTOn_gmwSeqSimulator {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
     (hf : ComputableInPolyTime f enc encCNF)
@@ -759,12 +761,13 @@ theorem isPPTOn_gmwSeqSimulator {α : Type} {enc : α ↪ List Bool}
     IsPPTOn (encInstanceAuxInput enc) encBits
       (fun (n, a, z) => gmwSeqSimulator enc generator length f k Vstar n a z) := by
   let encIn := encProd encUnary (encProd enc encBits)
-  let tapes := hV.2.choose
-  let Control := hV.2.choose_spec.choose
-  have : Finite Control := hV.2.choose_spec.choose_spec.choose
-  let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-  let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  have hW := hV.exists_halting_polyClock
+  let tapes := hW.choose
+  let Control := hW.choose_spec.choose
+  have : Finite Control := hW.choose_spec.choose_spec.choose
+  let machine := hW.choose_spec.choose_spec.choose_spec.choose
+  let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
   have hword : ComputableInPolyTime encIn encIn encBits :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hmain := isPPTOn_iterate_simSessionStep_finishSessionRun machine hg hlen hf
@@ -781,18 +784,19 @@ It uses `sequenceTest` to splice `challenge` into the flat sequence of
 realizing machine, and passes the resulting view to `adversary n a z`. -/
 noncomputable def gmwSeqViewReduction {α : Type} (enc : α ↪ List Bool)
     (generator : List Bool → List Bool) (length : ℕ → ℕ) (f : α → CNF ℕ) (k : ℕ → ℕ)
-    (Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool))
+    (Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool))
     (adversary : ℕ → α → List Bool → List Bool → ProbComp Bool)
     (n : ℕ) (a : α) (w z : List Bool) (challenge : List Bool) : ProbComp Bool := by
   classical
   let encIn := encProd encUnary (encProd enc encBits)
   by_cases hV : IsOraclePPTOn encIn encBits (fun (n, a, z) => Vstar n a z)
-  · let tapes := hV.2.choose
-    let Control := hV.2.choose_spec.choose
-    letI : Finite Control := hV.2.choose_spec.choose_spec.choose
-    let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-    let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-    let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  · have hW := hV.exists_halting_polyClock
+    let tapes := hW.choose
+    let Control := hW.choose_spec.choose
+    letI : Finite Control := hW.choose_spec.choose_spec.choose
+    let machine := hW.choose_spec.choose_spec.choose_spec.choose
+    let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+    let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
     let word := encIn (n, a, z)
     let T := c * (word.length + 1) ^ d
     exact sequenceTest
@@ -808,7 +812,7 @@ noncomputable def gmwSeqViewReduction {α : Type} (enc : α ↪ List Bool)
 
 private theorem eval_gmwSeqInteract_eq_machine_of_isOraclePPTOn {α : Type} {enc : α ↪ List Bool}
     (generator : List Bool → List Bool) (s m K : ℕ) (φ : CNF ℕ) (w : List Bool)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {tapes : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit) (c d : ℕ)
     (hspec : ∀ (p : ℕ × α × List Bool) (State : Type)
@@ -829,7 +833,7 @@ private theorem eval_gmwSeqInteract_eq_machine_of_isOraclePPTOn {α : Type} {enc
   have h := hspec (n, a, z) (Bool × List ProverCoins)
     (fun q state => PMF.pure (seqStep (honestReply1 generator m φ) (honestReply2 s φ) q.2 state))
     (false, coinsList)
-  simpa only [encBits, Function.Embedding.coe_refl, id_map] using h
+  simpa only [coe_encBits, id_map] using h
 
 /-- **Pointwise finite multi-session GMW view reduction** for every valid instance, witness, and
 auxiliary word. Across `k n` sequential executions, the distinguishing advantage between the real
@@ -838,7 +842,7 @@ by `(k n : ℝ≥0) * (7 / 8) ^ (n + 1)` plus `dyadicSize (k n * ((n + 1) * tota
 the PRG advantage of `gmwSeqViewReduction` at seed length `n + 7`. -/
 theorem gmwSeqView_advantage_le {α : Type} {enc : α ↪ List Bool}
     (generator : List Bool → List Bool) (length : ℕ → ℕ) (f : α → CNF ℕ) (k : ℕ → ℕ)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
     (adversary : ZKDistinguisher α)
     (n : ℕ) (a : α) (w z : List Bool) (hw : ThreeSAT.verifier (f a, w) = true) :
@@ -858,13 +862,17 @@ theorem gmwSeqView_advantage_le {α : Type} {enc : α ↪ List Bool}
             (ProbComp.eval (BitString.sampleList (length (n + 7)) >>=
               gmwSeqViewReduction enc generator length f k Vstar adversary n a w z)) := by
   let encIn := encProd encUnary (encProd enc encBits)
-  let tapes := hV.2.choose
-  let Control := hV.2.choose_spec.choose
-  have : Finite Control := hV.2.choose_spec.choose_spec.choose
-  let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-  let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  have hspec := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec
+  have hW := hV.exists_halting_polyClock
+  let tapes := hW.choose
+  let Control := hW.choose_spec.choose
+  have : Finite Control := hW.choose_spec.choose_spec.choose
+  let machine := hW.choose_spec.choose_spec.choose_spec.choose
+  let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  have hspec := fun p State oracle st =>
+    (ProbOracleComp.runWith_map oracle encBits (Vstar p.1 p.2.1 p.2.2) st).trans
+      (hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec p State oracle
+        st).1
   let word := encIn (n, a, z)
   let T := c * (word.length + 1) ^ d
   let s := n + 7
@@ -942,7 +950,7 @@ theorem gmwSeqView_advantage_le {α : Type} {enc : α ↪ List Bool}
 private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
     {enc : α ↪ List Bool} {encAux : Aux ↪ List Bool}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ℕ → α → List Bool → List Bool → ProbComp Bool}
     {zV zA : Aux → List Bool}
     (hzV : ComputableInPolyTime zV encAux encBits)
@@ -961,12 +969,13 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
           (fun n a _ view => adversary n a (zA aux) view) n a w (zV aux) challenge) := by
   let encIn := encProd encUnary (encProd enc encBits)
   let input := encProd encUnary (encProd enc (encProd encBits encAux))
-  let tapes := hV.2.choose
-  let Control := hV.2.choose_spec.choose
-  have : Finite Control := hV.2.choose_spec.choose_spec.choose
-  let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-  let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  have hW := hV.exists_halting_polyClock
+  let tapes := hW.choose
+  let Control := hW.choose_spec.choose
+  have : Finite Control := hW.choose_spec.choose_spec.choose
+  let machine := hW.choose_spec.choose_spec.choose_spec.choose
+  let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
   have htotal := computableInPolyTime_totalLen hf
   have hlength := PRG.polyTime_length hg hlen
   let wordFn (p : ℕ × (α × (List Bool × Aux))) : List Bool :=
@@ -1016,7 +1025,7 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
 `((1^n, (a, (w, z))), challenge)`. -/
 theorem isPPTOn_gmwSeqViewReduction {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ZKDistinguisher α}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
@@ -1036,7 +1045,7 @@ theorem isPPTOn_gmwSeqViewReduction {α : Type} {enc : α ↪ List Bool}
 
 private theorem isPPTOn_gmwSeqViewReduction_pair {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ℕ → α → List Bool → List Bool → ProbComp Bool}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
@@ -1060,7 +1069,7 @@ PPT distinguisher across all polynomially bounded valid instance, witness, verif
 distinguisher-auxiliary families. -/
 theorem AdvicePRG.gmwSeqView_negligible {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ZKDistinguisher α}
     (hAdv : AdvicePRG enc generator length)
     (hf : ComputableInPolyTime f enc encCNF)
@@ -1104,7 +1113,7 @@ theorem gmwSeqView_indistinguishable_gmwSeqSimulator {α : Type} {enc : α ↪ L
     (hG : PseudorandomGenerator generator length)
     {f : α → CNF ℕ} (hf : ComputableInPolyTime f enc encCNF)
     (hk : ComputableInPolyTime k encUnary encUnary)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
     {a : ℕ → α} {w z : ℕ → List Bool}
     (ha : ComputableInPolyTime a encUnary enc)

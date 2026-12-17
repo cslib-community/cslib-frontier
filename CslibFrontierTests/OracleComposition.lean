@@ -19,7 +19,7 @@ open Cslib Cslib.Probability Turing Turing.MultiTapeTM
 
 /-- Query channel `false` with the input. Only if the first reply bit is `true`, query channel
 `true` with that bit and return an input-length prefix of the second reply. -/
-private noncomputable def adaptive (word : List Bool) : WordOracleComp Bool (List Bool) := do
+private noncomputable def adaptive (word : List Bool) : FunctionOracleComp Bool (List Bool) := do
   let first ← List.take 1 <$> ProbOracleComp.query (false, word)
   if first = [true] then List.take word.length <$> ProbOracleComp.query (true, first)
   else pure []
@@ -69,7 +69,7 @@ example : IsOraclePPTOn (Operation := Unit) encUnary encBits (fun n => do
   fun_prop
 
 /-- Each round queries the oracle with the bits collected so far and keeps one reply bit. -/
-private noncomputable def collectStep (bits : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def collectStep (bits : List Bool) : FunctionOracleComp Unit (List Bool) :=
   (bits ++ ·) <$> (List.take 1 <$> ProbOracleComp.query ((), bits))
 
 -- An adaptive loop with growing requests is strict oracle PPT by its one-bit growth bound.
@@ -80,7 +80,7 @@ example : IsOraclePPTOn encUnary encBits
   intro bits next hnext
   obtain ⟨prefix_, hprefix, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
   obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hprefix
-  simp only [encBits, Function.Embedding.coe_refl, id_eq, List.length_append]
+  simp only [coe_encBits, id_eq, List.length_append]
   exact Nat.add_le_add_left (List.length_take_le _ _) _
 
 /-! ### Failure boundaries -/
@@ -100,7 +100,7 @@ example : ¬ IsOraclePPTOn encUnary encBits (fun n => List.take (2 ^ n) <$>
     (List.replicate (2 ^ n) true) (by
       rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
       simp)
-  simp only [encBits, Function.Embedding.coe_refl, id_eq, List.length_replicate, encUnary_apply]
+  simp only [coe_encBits, id_eq, List.length_replicate, encUnary_apply]
     at hlength
   lia
 
@@ -131,14 +131,14 @@ example : ¬ IsOraclePPTOn (Operation := Unit) encUnary encBits
   obtain ⟨c, d, hbound⟩ := h.length_le
   obtain ⟨n, hn⟩ := not_two_pow_le c d
   have hiterate (m : ℕ) : (OracleComp.iterate m (fun word : List Bool => pure (word ++ word))
-      [true] : WordOracleComp Unit (List Bool)) = pure (List.replicate (2 ^ m) true) := by
+      [true] : FunctionOracleComp Unit (List Bool)) = pure (List.replicate (2 ^ m) true) := by
     induction m with
     | zero => rfl
     | succ m ih =>
       rw [OracleComp.iterate_succ, ih, pure_bind, pow_succ, Nat.mul_two, List.replicate_add]
   have hlength := hbound n Unit (fun _ s => PMF.pure ([], s)) () () (List.replicate (2 ^ n) true)
     (by rw [hiterate, ProbOracleComp.runWith_pure]; simp)
-  simp only [encBits, Function.Embedding.coe_refl, id_eq, List.length_replicate, encUnary_apply]
+  simp only [coe_encBits, id_eq, List.length_replicate, encUnary_apply]
     at hlength
   lia
 

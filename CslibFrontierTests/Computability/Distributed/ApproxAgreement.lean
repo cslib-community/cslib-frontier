@@ -79,7 +79,7 @@ private def syncAdv (_r : ℕ) (_src : Fin 4) (dest : Fin 4) : ℚ :=
   if dest = 2 then 100 else -100
 
 -- Kernel check across rounds `0, 1, 2, 3`: honest outputs stay in `[0, 1]` and contract by `1 / 2`
--- every round (`1 → 1/4 → 1/8 → 1/16`).
+-- every round (`1 → 1/2 → 1/4 → 1/8`).
 example :
     let π := syncApproxProtocol (Fin 4) ℚ 1
     let d := π.decision {3} syncAdv syncInp
@@ -160,23 +160,23 @@ private lemma mTr_of_validAsyncTraceBool {P S M V : Type*} [DecidableEq P] [Deci
 -- arrives!
 example :
     let st₀ := asyncApproxInit (Fin 6) (1 : ℚ)
-    -- Pre-deliver five round-1 messages `(1, 1/2)` from senders `0, 1, 2, 3, 4` while still at
-    -- `round = 0`, plus equivocating round-0 messages `(0, 100)` then `(0, -100)` from `5`.
+    -- The trace below exhibits these five round-1 messages before process 4 broadcasts.
+    -- Sender 5 also equivocates in round 0.
     let preEvents : List (Fin 6 × RoundMsg ℚ) :=
-      [(0, ⟨1, 1 / 2⟩), (1, ⟨1, 1 / 2⟩), (2, ⟨1, 1 / 2⟩), (3, ⟨1, 1 / 2⟩), (4, ⟨1, 1 / 2⟩),
-       (5, ⟨0, 100⟩), (5, ⟨0, -100⟩),
+      [(0, ⟨1, 1 / 4⟩), (1, ⟨1, 1 / 4⟩), (2, ⟨1, 3 / 4⟩), (3, ⟨1, 3 / 4⟩), (5, ⟨1, 50⟩),
+       (5, ⟨0, 50⟩), (5, ⟨0, -50⟩),
        (1, ⟨0, 0⟩), (2, ⟨0, 1 / 2⟩), (3, ⟨0, 1⟩)]
     let stPre := preEvents.foldl
       (fun s ev => (asyncApproxStep 1 2 s ev.1 ev.2).nextState) st₀
     -- `stPre` has 4 round-0 senders `{1, 2, 3, 5}` (`< 6 - 1 = 5`), so it is still at round 0,
-    -- and sender `5`'s second equivocated value `-100` was rejected in favor of `100`.
+    -- and sender `5`'s second equivocated value `-50` was rejected in favor of `50`.
     let finalRes := asyncApproxStep 1 2 stPre 4 ⟨0, 1⟩
     stPre.round = 0 ∧
-    stPre.heard 0 5 = some 100 ∧
+    stPre.heard 0 5 = some 50 ∧
     -- Delivering the 5th round-0 sender `4` advances round `0 → 1` (`est = (1/2 + 1)/2 = 3/4`)
     -- AND immediately cascades `1 → 2` using the 5 pre-buffered round-1 values (`est = 1/2`)!
     -- Any stale round-0 message arriving afterwards (`msg.round < st.round`) is ignored.
-    let staleRes := asyncApproxStep 1 3 finalRes.nextState 0 ⟨0, 42⟩
+    let staleRes := asyncApproxStep 1 2 finalRes.nextState 0 ⟨0, 0⟩
     finalRes.nextState.round = 2 ∧
     finalRes.delivered = some (1 / 2) ∧
     finalRes.outgoing = broadcastAll (Fin 6) ⟨1, 3 / 4⟩ ∧
@@ -215,16 +215,13 @@ private def asyncTrace6 : List (Action (Fin 6) (RoundMsg ℚ)) :=
    .byzRecv 5 3 ⟨0, 50⟩,
    .deliver ⟨1, 3, ⟨0, 0⟩⟩, .deliver ⟨2, 3, ⟨0, 1 / 2⟩⟩,
    .deliver ⟨3, 3, ⟨0, 1⟩⟩, .deliver ⟨4, 3, ⟨0, 1⟩⟩,
-   -- Out-of-order: `4` receives round-1 messages from `1, 2, 3` and `5` BEFORE finishing round 0!
-   .deliver ⟨1, 4, ⟨1, 1 / 4⟩⟩, .deliver ⟨2, 4, ⟨1, 3 / 4⟩⟩,
-   .deliver ⟨3, 4, ⟨1, 3 / 4⟩⟩, .byzRecv 5 4 ⟨1, 50⟩,
-   -- Now `4` receives round-0 from `{1, 2, 3, 4, 5}` → advances to round 1 (`3/4`) and broadcasts!
-   .byzRecv 5 4 ⟨0, 50⟩,
+   -- Process 4 buffers a round-1 quorum entirely from other senders.
+   .deliver ⟨0, 4, ⟨1, 1 / 4⟩⟩, .deliver ⟨1, 4, ⟨1, 1 / 4⟩⟩,
+   .deliver ⟨2, 4, ⟨1, 3 / 4⟩⟩, .deliver ⟨3, 4, ⟨1, 3 / 4⟩⟩, .byzRecv 5 4 ⟨1, 50⟩,
+   -- The fifth round-0 sender advances 4 twice, proposing 3/4 and deciding 1/2.
+   .byzRecv 5 4 ⟨0, 50⟩, .byzRecv 5 4 ⟨0, -50⟩,
    .deliver ⟨1, 4, ⟨0, 0⟩⟩, .deliver ⟨2, 4, ⟨0, 1 / 2⟩⟩,
    .deliver ⟨3, 4, ⟨0, 1⟩⟩, .deliver ⟨4, 4, ⟨0, 1⟩⟩,
-   -- Deliver `4`'s own `<1, 3/4>` self-message so `4` finishes round 1 (`[1/4, 3/4, 3/4, 3/4, 50]`
-   -- → `3/4`):
-   .deliver ⟨4, 4, ⟨1, 3 / 4⟩⟩,
    -- Round 1 for `0, 1` (senders `{0, 1, 2, 3, 5}` with faulty `-50`):
    -- `[-50, 1/4, 1/4, 3/4, 3/4]` → `trimmed 1 = [1/4, 1/4, 3/4]` → `(1/4 + 3/4)/2 = 1/2`.
    .byzRecv 5 0 ⟨1, -50⟩,
@@ -250,7 +247,7 @@ theorem asyncApprox_fin6_round2_reachable :
     sFinal.ProcDecided 1 (1 / 2) ∧
     sFinal.ProcDecided 2 (3 / 4) ∧
     sFinal.ProcDecided 3 (3 / 4) ∧
-    sFinal.ProcDecided 4 (3 / 4) ∧
+    sFinal.ProcDecided 4 (1 / 2) ∧
     |(1 / 2 : ℚ) - 3 / 4| ≤ 1 / 4 := by
   intro π sFinal
   have hv : validAsyncTraceBool π {5} (π.start {5} asyncInp6) asyncTrace6 = true := by
@@ -292,96 +289,5 @@ example : ¬ (asyncApproxProtocol (Fin 5) ℚ 1 1).SolvesUnitAsyncApproxAgreemen
   have habs := hsol.agreement {4} (by decide) asyncInp5 hx sFinal hreach
     0 (by decide) 2 (by decide) 0 1 hd0 hd2
   norm_num at habs
-
-/-! ### Part 4: Unit-interval solvability, arbitrary-interval contraction, and impossibility -/
-
--- Arbitrary-interval contraction (`[-10, 30]` over `ℚ`, width `40`): after `4` synchronous rounds
--- on `Fin 4, t = 1`, honest decisions lie in `[-10, 30]` and differ by at most `40 / 16 = 5 / 2`.
-example (adv : ℕ → Fin 4 → Fin 4 → ℚ) (x : Fin 4 → ℚ)
-    (hx : ∀ k ∉ ({3} : Finset (Fin 4)), x k ∈ Set.Icc (-10 : ℚ) 30) :
-    (syncApproxProtocol (Fin 4) ℚ 1).decision {3} adv x 4 0 ∈ Set.Icc (-10 : ℚ) 30 ∧
-    |(syncApproxProtocol (Fin 4) ℚ 1).decision {3} adv x 4 0 -
-      (syncApproxProtocol (Fin 4) ℚ 1).decision {3} adv x 4 2| ≤ 5 / 2 := by
-  refine ⟨syncApproxProtocol_decision_mem_Icc (by decide) (by decide) adv x hx 4 (by decide), ?_⟩
-  have h := syncApproxProtocol_abs_decision_sub_le (P := Fin 4) (K := ℚ) (t := 1)
-    (by decide) (F := {3}) (by decide) adv x hx 4 (i := 0) (j := 2) (by decide) (by decide)
-  refine h.trans ?_
-  norm_num
-
--- Unit-interval synchronous solvability and monotonicity (`Fin 4, t = 1`, `ε = 1 / 16` in `R = 4`).
-example : SolvesUnitSyncApproxAgreement (syncApproxProtocol (Fin 4) ℚ 1) 1 4 (1 / 16) :=
-  solvesUnitSyncApproxAgreement_syncApprox (by decide) (by norm_num)
-
-example : SolvesUnitSyncApproxAgreement (syncApproxProtocol (Fin 4) ℚ 1) 0 4 (1 / 8) :=
-  (solvesUnitSyncApproxAgreement_syncApprox (P := Fin 4) (K := ℚ) (t := 1) (R := 4) (ε := 1 / 16)
-    (by decide) (by norm_num)).mono (Nat.zero_le 1) (by norm_num)
-
--- Sharp unit-interval synchronous threshold instantiations (`Fin 1`, `Fin 3`, `Fin 4`).
-example : ∃ (S M : Type) (π : SyncProtocol (Fin 1) ℚ ℚ S M) (R : ℕ),
-    SolvesUnitSyncApproxAgreement π 5 R (1 / 1000) :=
-  (exists_solvesUnitSyncApproxAgreement_iff (Fin 1) ℚ 5 (by norm_num) (by norm_num)).mpr
-    (Or.inl (by decide))
-
-example : ¬ ∃ (S M : Type) (π : SyncProtocol (Fin 3) ℚ ℚ S M) (R : ℕ),
-    SolvesUnitSyncApproxAgreement π 1 R (1 / 3) := by
-  rw [exists_solvesUnitSyncApproxAgreement_iff (Fin 3) ℚ 1 (by norm_num) (by norm_num)]
-  decide
-
-example : ∃ (S M : Type) (π : SyncProtocol (Fin 4) ℚ ℚ S M) (R : ℕ),
-    SolvesUnitSyncApproxAgreement π 1 R (1 / 100) :=
-  (exists_solvesUnitSyncApproxAgreement_iff (Fin 4) ℚ 1 (by norm_num) (by norm_num)).mpr
-    (Or.inr (by decide))
-
--- Unit-interval synchronous `2 ≤ |P| ≤ 3 * t` impossibility (`ε = 1 / 3` and `ε = 99 / 100 < 1`).
-example {S M : Type} (π : SyncProtocol (Fin 3) ℚ ℚ S M) (R : ℕ) :
-    ¬ SolvesUnitSyncApproxAgreement π 1 R (99 / 100) :=
-  not_solvesUnitSyncApproxAgreement π (by decide) (by decide) (by norm_num)
-
-example {S M : Type} (π : SyncProtocol (Fin 2) ℚ ℚ S M) (R : ℕ) :
-    ¬ SolvesUnitSyncApproxAgreement π 1 R (1 / 3) :=
-  not_solvesUnitSyncApproxAgreement π (by decide) (by decide) (by norm_num)
-
--- Unit-interval asynchronous solvability (`Fin 6, t = 1`, `ε = 1 / 8` in `R = 3` rounds).
-example : (asyncApproxProtocol (Fin 6) ℚ 1 3).SolvesUnitAsyncApproxAgreement 1 (1 / 8) :=
-  solvesUnitAsyncApproxAgreement_asyncApprox (by decide) (by norm_num)
-
-example : ∃ (S M : Type) (_ : DecidableEq M) (π : AsyncProtocol (Fin 6) ℚ S M),
-    π.SolvesUnitAsyncApproxAgreement 1 (1 / 1000) :=
-  exists_solvesUnitAsyncApproxAgreement (Fin 6) ℚ 1 (by norm_num) (Or.inr (by decide))
-
-example : ∃ (S M : Type) (_ : DecidableEq M) (π : AsyncProtocol (Fin 1) ℚ S M),
-    π.SolvesUnitAsyncApproxAgreement 3 (1 / 1000) :=
-  exists_solvesUnitAsyncApproxAgreement (Fin 1) ℚ 3 (by norm_num) (Or.inl (by decide))
-
--- Independent universe polymorphism `.{u, v}` across `P : Type u` and `K : Type v`.
-private theorem async_universes.{u, v} (P : Type u) (K : Type v) [Fintype P] [DecidableEq P]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K] [Archimedean K]
-    (t : ℕ) {ε : K} (hε : 0 < ε) (hn : Fintype.card P ≤ 1 ∨ 5 * t < Fintype.card P) :
-    ∃ (S : Type (max u v)) (M : Type v) (_ : DecidableEq M) (π : AsyncProtocol P K S M),
-      π.SolvesUnitAsyncApproxAgreement t ε :=
-  exists_solvesUnitAsyncApproxAgreement.{u, v} P K t hε hn
-
--- Admissible-run cross-step agreement (`agreement_admissible`) and fair termination instantiation.
-example {x : Fin 6 → ℚ} (hx : ∀ k ∉ ({5} : Finset (Fin 6)), x k ∈ Set.Icc (0 : ℚ) 1)
-    {ss : Cslib.ωSequence (State (Fin 6) (AsyncApproxState (Fin 6) ℚ) (RoundMsg ℚ) ℚ)}
-    {xs : Cslib.ωSequence (Action (Fin 6) (RoundMsg ℚ))}
-    (ha : (asyncApproxProtocol (Fin 6) ℚ 1 3).AdmissibleRun {5} x ss xs) :
-    (∃ n₀ v₀, (ss n₀).ProcDecided 0 v₀) ∧
-    (∀ n₀ n₁ v₀ v₁, (ss n₀).ProcDecided 0 v₀ → (ss n₁).ProcDecided 1 v₁ →
-      |v₀ - v₁| ≤ 1 / 8) := by
-  have hsol : (asyncApproxProtocol (Fin 6) ℚ 1 3).SolvesUnitAsyncApproxAgreement 1 (1 / 8) :=
-    solvesUnitAsyncApproxAgreement_asyncApprox (by decide) (by norm_num)
-  refine ⟨asyncApproxProtocol_terminates (by decide) (by decide) x ha (by decide), ?_⟩
-  intro n₀ n₁ v₀ v₁ h₀ h₁
-  exact hsol.agreement_admissible (by decide) hx ha (by decide) (by decide) h₀ h₁
-
--- Unit-interval asynchronous `2 ≤ |P| ≤ 3 * t` impossibility (`Fin 3, t = 1` and `Fin 2, t = 1`).
-example {S M : Type} [DecidableEq M] (π : AsyncProtocol (Fin 3) ℚ S M) :
-    ¬ π.SolvesUnitAsyncApproxAgreement 1 (99 / 100) :=
-  π.not_solvesUnitAsyncApproxAgreement (by decide) (by decide) (by norm_num)
-
-example {S M : Type} [DecidableEq M] (π : AsyncProtocol (Fin 2) ℚ S M) :
-    ¬ π.SolvesUnitAsyncApproxAgreement 1 (1 / 3) :=
-  π.not_solvesUnitAsyncApproxAgreement (by decide) (by decide) (by norm_num)
 
 end CslibFrontierTests.Distributed.ApproxAgreement

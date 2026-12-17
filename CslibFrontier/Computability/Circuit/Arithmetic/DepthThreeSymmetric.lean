@@ -15,6 +15,7 @@ import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.Polynomial.Vieta
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Depth-three circuits for elementary symmetric polynomials
@@ -501,9 +502,9 @@ private theorem indicatorMonom_injective {n : ℕ} :
     Function.Injective (indicatorMonom (n := n)) := by
   intro T₁ T₂ heq
   ext i
-  have h := congrArg (fun f : Fin n →₀ ℕ => (Finsupp.applyAddHom i) f) heq
-  simp only [indicatorMonom, map_sum, Finsupp.applyAddHom_apply, Finsupp.single_apply,
-    Finset.sum_boole, Nat.cast_id, Finset.filter_eq'] at h
+  have h := DFunLike.congr_fun heq i
+  simp only [indicatorMonom, sum_apply, Finsupp.single_apply,
+    Finset.sum_boole, Nat.cast_id, Finset.filter_eq] at h
   by_cases h1 : i ∈ T₁ <;> by_cases h2 : i ∈ T₂ <;> simp_all
 
 private def indexSum {n : ℕ} (T : Finset (Fin n)) : ℕ :=
@@ -557,14 +558,14 @@ private theorem polytabloid_coeff_of_indexSum_le {K : Type*} [Field K] {n k : �
   rw [hexpand, coeff_sum, Finset.sum_eq_single ∅]
   · have himg : Finset.univ.image (choice ∅) = S := by simpa [choice] using hS
     rw [himg, Finset.card_empty, pow_zero, one_smul, coeff_monomial]
-    exact if_congr (indicatorMonom_injective.eq_iff.trans eq_comm) rfl rfl
+    exact if_congr indicatorMonom_injective.eq_iff rfl rfl
   · intro t _ ht
     rw [AddMonoidAlgebra.coeff_smul_apply, coeff_monomial]
     have hne : indicatorMonom (Finset.univ.image (choice t)) ≠ indicatorMonom T := fun h => by
       have hlt' := hwt_lt t ht
       rw [indicatorMonom_injective h] at hlt'
       omega
-    simp [hne]
+    simp [hne.symm]
   · intro hmem; exact absurd (Finset.empty_mem_powerset _) hmem
 
 /-- **All-characteristic partial-derivative lower bound for `esymm`:** for every field `K` (of
@@ -776,19 +777,14 @@ theorem exists_cost_le_succ_esymm_benOr {n d : ℕ} (hd : d ≤ n) (α : Fin (n 
       exact Finset.sum_congr rfl fun r _ => by rw [map_pow]
     refine ⟨sumTermsCircuit N benOrTerm, ?_, ?_⟩
     · rw [eval_sumTermsCircuit]
-      simp_rw [hterm_poly, hvieta, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      have hinner : ∀ r ∈ Finset.range (N + 1),
-          (∑ j : Fin (N + 1), C (c j) * (esymm (Fin N) K r * C ((α j) ^ (N - r)))) =
-            if r = d then esymm (Fin N) K d else 0 := fun r hr => by
-        have hfac : (∑ j : Fin (N + 1), C (c j) * (esymm (Fin N) K r * C ((α j) ^ (N - r)))) =
-            esymm (Fin N) K r * C (∑ j : Fin (N + 1), c j * (α j) ^ (N - r)) := by
-          rw [map_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by rw [map_mul]; ring
-        rw [hfac, hlag r (Nat.lt_succ_iff.mp (Finset.mem_range.mp hr))]
-        split_ifs with h <;> simp [h]
-      rw [Finset.sum_congr rfl hinner, Finset.sum_ite_eq']
-      simp [hd, N]
+      trans ∑ r ∈ Finset.range (N + 1),
+          esymm (Fin N) K r * C (∑ j : Fin (N + 1), c j * (α j) ^ (N - r))
+      · sum_ring [hterm_poly, hvieta, map_sum, map_mul]
+      · rw [Finset.sum_congr rfl (g := fun r => if r = d then esymm (Fin N) K d else 0)
+            fun r hr => by
+              rw [hlag r (Nat.lt_succ_iff.mp (Finset.mem_range.mp hr))]
+              split_ifs with h <;> simp [h], Finset.sum_ite_eq']
+        simp [hd, N]
     · rw [cost_sumTermsCircuit]
 
 /-- **Unconditional exponential homogeneous vs. non-homogeneous depth-three separation:** for every

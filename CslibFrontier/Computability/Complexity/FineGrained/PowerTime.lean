@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Time bounds with a power in the exponent
@@ -38,6 +38,8 @@ length of its output.
   exponential time bound and a power bound on the target parameter.
 * `Cslib.Complexity.DecidableInPowerExpTime.of_polyTime_reduction`: the polynomial-time
   reduction specialization.
+* `Cslib.Complexity.DecidableInPowerExpTime.of_polyTime_linear_reduction`: polynomial-time
+  many-one reduction transfer with linear parameter blowup.
 -/
 
 public section
@@ -68,7 +70,7 @@ constants `C` and `e`, with `L` the length of the encoded input. -/
 same power in the exponent. The overhead changes the exponential coefficient and polynomial
 degree. -/
 theorem ComputableInPowerExpTime.of_polyBounded_time {f : α → β} {t s : α → ℕ}
-    {C e : ℕ} {p : ℝ} (hF : ComputableInO f encA encB t s)
+    {C e : ℕ} {p : ℝ} (hF : ComputableInOWithOutput f encA encB t s)
     (ht : PolyBounded
       (fun a => ⌈(2 : ℝ) ^ (C * (μA a + 1 : ℝ) ^ p) * ((encA a).length + 1 : ℝ) ^ e⌉₊) t) :
     ComputableInPowerExpTime f encA encB μA p := by
@@ -97,15 +99,9 @@ theorem ComputableInPowerExpTime.of_polyBounded_time {f : α → β} {t s : α �
   change (M : ℝ) * (3 * (X * L ^ e)) ^ j =
     ((M * 3 ^ j : ℕ) : ℝ) *
       (2 ^ (((C * j : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ p) * L ^ (e * j))
-  rw [mul_pow, mul_pow, ← pow_mul]
-  have hX : X ^ j = (2 : ℝ) ^ (((C * j : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ p) := by
-    dsimp only [X]
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), Nat.cast_mul]
-    congr 1
-    ring
-  rw [hX]
-  push_cast
-  ring
+  rcases Nat.eq_zero_or_pos M with rfl | hM0
+  · simp
+  · real_log [X]
 
 /-- At a nonnegative power, enlarging the instance parameter only relaxes the time bound. -/
 theorem DecidableInPowerExpTime.mono_measure {ν : α → ℕ} {p : ℝ}
@@ -233,5 +229,18 @@ theorem DecidableInPowerExpTime.of_polyTime_reduction {f : α → β} {b p : ℝ
   obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hf
   rw [← max_eq_right (mul_nonneg hb hp)]
   exact h.of_reduction ⟨0, e, by simpa [ComputableInExpTime] using he⟩ hmem hsize hp
+
+/-- Along a polynomial-time many-one reduction with linear parameter bound
+`μB (f a) ≤ K * μA a + K`, a target solver at power `p ≥ 0` gives a source solver at the same
+power `p`. -/
+theorem DecidableInPowerExpTime.of_polyTime_linear_reduction {f : α → β} {p : ℝ}
+    (hf : ComputableInPolyTime f encA encB) (hmem : ∀ a, a ∈ A ↔ f a ∈ B) {K : ℕ}
+    (hsize : ∀ a, μB (f a) ≤ K * μA a + K) (hp : 0 ≤ p)
+    (h : DecidableInPowerExpTime B encB μB p) :
+    DecidableInPowerExpTime A encA μA p := by
+  simpa only [one_mul] using h.of_polyTime_reduction hf hmem (K := K) (b := 1) (fun a => by
+    rw [Real.rpow_one]
+    exact_mod_cast (show μB (f a) + 1 ≤ (K + 1) * (μA a + 1) by nlinarith [hsize a]))
+    zero_le_one hp
 
 end Cslib.Complexity

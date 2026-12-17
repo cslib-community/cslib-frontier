@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Malleability
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -295,7 +296,7 @@ theorem xorSymmetricCipher_ciphertextLengthLE (n : ℕ) :
 /-- **Leaky-KEM `0`-query CCA adversary** for an arbitrary `E : SymmetricCipher`: reads the leaked
 symmetric key directly from `undelimit ct` and decrypts `dropDelimited ct` under `E.decrypt`. -/
 def leakyKEMBreakAdversary (E : SymmetricCipher) : WordCCA2Adversary where
-  choose n _ := pure ((List.replicate n false, List.replicate n true), [])
+  choose n _ := pure { msg₀ := List.replicate n false, msg₁ := List.replicate n true, state := [] }
   guess n _ ct :=
     pure (E.decrypt n (undelimit ct) (dropDelimited ct) == some (List.replicate n true))
 
@@ -304,7 +305,8 @@ theorem isPPT_leakyKEMBreakAdversary (E : SymmetricCipher) :
     (leakyKEMBreakAdversary E).IsPPT where
   choose := by
     change IsOraclePPT (Operation := Unit) (encChoiceOut encBits)
-      (fun n _ => pure ((List.replicate n false, List.replicate n true), []))
+      (fun n _ => pure
+        { msg₀ := List.replicate n false, msg₁ := List.replicate n true, state := [] })
     ppt
   guess := by
     have hp1 : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1)
@@ -367,12 +369,13 @@ theorem advantage_hybridCCA_leakyKEM_eq_one (E : SymmetricCipher) {n : ℕ} (hn 
         (hybridDecrypt ctSpace decaps E.decrypt)
         (leakyKEMBreakAdversary E) bit n) = PMF.pure bit := by
     have hchoose : ∀ pk, (leakyKEMBreakAdversary E).choose n pk =
-        pure ((List.replicate n false, List.replicate n true), []) := fun _ => rfl
+        pure { msg₀ := List.replicate n false, msg₁ := List.replicate n true, state := [] } :=
+      fun _ => rfl
     have hguess : ∀ state ct, (leakyKEMBreakAdversary E).guess n state ct =
         pure (E.decrypt n (undelimit ct) (dropDelimited ct) ==
           some (List.replicate n true)) := fun _ _ => rfl
     simp only [cca2GameOn, hybridEncrypt, hchoose, hguess, OracleComp.interpret_pure,
-      StateT.run_pure, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, List.length_replicate,
+      StateT.run_pure, List.length_replicate,
       beq_self_eq_true, Bool.and_true, ↓reduceIte, undelimit_delimit_append,
       dropDelimited_delimit_append, encProd_apply, encBits_apply, pmf_norm,
       ProbComp.eval_bind, ProbComp.eval_pure]
@@ -383,8 +386,7 @@ theorem advantage_hybridCCA_leakyKEM_eq_one (E : SymmetricCipher) {n : ℕ} (hn 
     rw [E.decrypt_encrypt n k hk _ hmsgLen ctD hctD]
     cases bit <;> simp [hcmp]
   dsimp only
-  rw [hside false, hside true, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+  rw [hside false, hside true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 private theorem map_not_ne_self {w : List Bool} (hw : 1 ≤ w.length) :
     w.map (!·) ≠ w := by
@@ -500,7 +502,6 @@ theorem advantage_ccaOneTimeGame_xorSymmetricCipher_eq_one {n : ℕ} (hn : 1 ≤
       (maul := fun _ ct => ct.map (!·)) false bit id (Or.inr hn)
       (xorSymmetricCipher_ciphertextLengthLE n) fun k _ ct hct' => by
         simpa using xorCipher_maul_map_not hn k bit ct hct'
-  rw [hside false, hside true, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+  rw [hside false, hside true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end Cslib.Crypto.Encryption

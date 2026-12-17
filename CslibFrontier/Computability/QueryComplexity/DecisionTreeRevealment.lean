@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 
 /-!
@@ -302,19 +303,7 @@ theorem randomizedDecisionTree_schramm_steif (f : (ι → Bool) → ℝ)
           Finset.sum_le_sum fun t ht => mul_le_mul_of_nonneg_left
             (sq_levelWeight_le_decisionTree f t (htree t ht) hk) (μ.weights_nonneg t)
       _ = E2 * ∑ S with #S = k, fourierCoeff f S ^ 2 * ∑ i ∈ S, μ.revealment i := by
-          have hpull : ∑ t ∈ μ.weights.support, μ.weights t * (E2 *
-              ∑ S with #S = k, fourierCoeff f S ^ 2 * ∑ i ∈ S, t.revealment i) =
-              E2 * ∑ t ∈ μ.weights.support, μ.weights t *
-                ∑ S with #S = k, fourierCoeff f S ^ 2 * ∑ i ∈ S, t.revealment i := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun t _ => by ring
-          rw [hpull]
-          congr 1
-          simp only [RandomizedDecisionTree.revealment, Finsupp.sum, Finset.mul_sum]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun S _ => ?_
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun t _ => by ring
+          sum_ring [RandomizedDecisionTree.revealment, Finsupp.sum]
       _ ≤ E2 * (μ.maxRevealment * (k : ℝ) * levelWeight k f) := by
           refine mul_le_mul_of_nonneg_left ?_ (Finset.expect_nonneg fun _ _ => sq_nonneg _)
           rw [levelWeight, Finset.mul_sum]
@@ -553,9 +542,7 @@ theorem randomizedDecisionTree_osss (f : (ι → Bool) → Bool) (μ : Randomize
         Finset.sum_le_sum fun t ht => mul_le_mul_of_nonneg_left
           (decisionTree_osss f t (htree t ht)) (μ.weights_nonneg t)
     _ = ∑ i : ι, μ.revealment i * influence i (fun x => signVal (f x)) := by
-        simp only [RandomizedDecisionTree.revealment, Finsupp.sum, Finset.mul_sum, Finset.sum_mul]
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+        sum_ring [RandomizedDecisionTree.revealment, Finsupp.sum]
 
 end OSSS
 
@@ -654,33 +641,24 @@ theorem randomizedDecisionTree_bsw (f : (ι → Bool) → Bool) (μ : Randomized
   have hrev_sq : ∑ i : ι, μ.revealment i ^ 2 =
       ∑ t₁ ∈ S, ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ *
         ∑ i : ι, t₁.revealment i * t₂.revealment i := by
-    simp only [RandomizedDecisionTree.revealment, Finsupp.sum, sq, S]
-    simp_rw [Finset.sum_mul_sum, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t₁ _ => ?_
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun t₂ _ => Finset.sum_congr rfl fun i _ => by ring
+    sum_ring [RandomizedDecisionTree.revealment, Finsupp.sum, sq, S]
   have hpair : v / 2 ≤ (∑ i : ι, μ.revealment i ^ 2) + 4 * μ.avgError f := by
     have h1 : ∑ t₁ ∈ S, ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ * (v / 2) = v / 2 := by
-      calc ∑ t₁ ∈ S, ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ * (v / 2)
-          = (∑ t₁ ∈ S, μ.weights t₁ * ∑ t₂ ∈ S, μ.weights t₂) * (v / 2) := by
-            simp_rw [Finset.mul_sum, Finset.sum_mul]
-        _ = v / 2 := by simp [htot]
+      trans (∑ t₁ ∈ S, μ.weights t₁) * (∑ t₂ ∈ S, μ.weights t₂) * (v / 2)
+      · sum_ring
+      · simp [htot]
     have hle := Finset.sum_le_sum (s := S) fun t₁ _ => Finset.sum_le_sum (s := S) fun t₂ _ =>
       mul_le_mul_of_nonneg_left (half_variance_le_revealment_add_err f t₁ t₂)
         (mul_nonneg (μ.weights_nonneg t₁) (μ.weights_nonneg t₂))
     have hlin₁ : ∑ t₁ ∈ S, ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ * (2 * err t₁) =
         2 * μ.avgError f := by
-      rw [← herr, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun t₁ _ => ?_
-      calc ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ * (2 * err t₁)
-          = (∑ t₂ ∈ S, μ.weights t₂) * (2 * (μ.weights t₁ * err t₁)) := by
-            rw [Finset.sum_mul]; exact Finset.sum_congr rfl fun _ _ => by ring
-        _ = 2 * (μ.weights t₁ * err t₁) := by rw [htot, one_mul]
+      rw [← herr]
+      trans (∑ t₂ ∈ S, μ.weights t₂) * (2 * ∑ t₁ ∈ S, μ.weights t₁ * err t₁)
+      · sum_ring
+      · rw [htot, one_mul]
     have hlin₂ : ∑ t₁ ∈ S, ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ * (2 * err t₂) =
         2 * μ.avgError f := by
-      rw [Finset.sum_comm, ← hlin₁]
-      exact Finset.sum_congr rfl fun t₂ _ => Finset.sum_congr rfl fun t₁ _ => by ring
+      sum_ring [← hlin₁]
     simp only [mul_add, Finset.sum_add_distrib] at hle
     change ∑ t₁ ∈ S, ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ * (v / 2) ≤
       ((∑ t₁ ∈ S, ∑ t₂ ∈ S, μ.weights t₁ * μ.weights t₂ *

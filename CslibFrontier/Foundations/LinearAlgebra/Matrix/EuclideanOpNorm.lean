@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.InnerProductSpace.LinearMap
 import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Euclidean operator-norm bounds for real matrices
@@ -43,8 +42,12 @@ Bilinear operator-norm characterization, Schur's test, and entry bounds for the 
   rectangle-sum bounds for arbitrary finite rectangular matrices.
 * `Matrix.abs_entry_le_norm_toEuclideanCLM`: every entry magnitude is at most
   `‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖`.
+* `Matrix.opNorm_toEuclideanCLM_le_of_abs_entry`: entrywise bound `|E i j| ≤ b` implies
+  Euclidean operator norm at most `|ι| * b`.
 * `Matrix.opNorm_toEuclideanCLM_mask_le`: masking rows and columns of a matrix by predicates
   does not increase its Euclidean operator norm.
+* `Matrix.abs_quad_le_opNorm_mul_dotProduct`: quadratic-form bound
+  `|z ⬝ᵥ (E *ᵥ z)| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * (z ⬝ᵥ z)`.
 -/
 
 public section
@@ -111,10 +114,7 @@ private theorem sum_abs_mul_sq_le_of_row_le {κ : Type*} [Fintype κ]
   rw [Fintype.sum_prod_type]
   calc ∑ x, ∑ y, (√(|A x y|) * |u.ofLp x|) ^ 2
       = ∑ x, u.ofLp x ^ 2 * ∑ y, |A x y| := by
-          refine sum_congr rfl fun x _ => ?_
-          rw [mul_sum]
-          refine sum_congr rfl fun y _ => ?_
-          rw [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs, mul_comm]
+          sum_ring [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs]
     _ ≤ ∑ x, u.ofLp x ^ 2 * R :=
           sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hrow x) (sq_nonneg _)
     _ = (∑ x, u.ofLp x ^ 2) * R := (sum_mul _ _ _).symm
@@ -140,12 +140,11 @@ theorem opNorm_toEuclideanCLM_le_sqrt {κ : Type*} [Fintype κ] [DecidableEq κ]
     (fun p => √(|A p.1 p.2|) * |u.ofLp p.1|) (fun p => √(|A p.1 p.2|) * |v.ofLp p.2|)
   have hterm : (∑ x, ∑ y, |A x y| * (|u.ofLp x| * |v.ofLp y|)) =
       ∑ p : κ × κ, (√(|A p.1 p.2|) * |u.ofLp p.1|) * (√(|A p.1 p.2|) * |v.ofLp p.2|) := by
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    calc |A x y| * (|u.ofLp x| * |v.ofLp y|)
-        = (√(|A x y|) * √(|A x y|)) * (|u.ofLp x| * |v.ofLp y|) := by
-            rw [Real.mul_self_sqrt (abs_nonneg _)]
-      _ = (√(|A x y|) * |u.ofLp x|) * (√(|A x y|) * |v.ofLp y|) := by ring
+    have hsqrt (x y : κ) :
+        (√(|A x y|) * |u.ofLp x|) * (√(|A x y|) * |v.ofLp y|) =
+          |A x y| * (|u.ofLp x| * |v.ofLp y|) := by
+      rw [mul_mul_mul_comm, Real.mul_self_sqrt (abs_nonneg _)]
+    sum_ring [Fintype.sum_prod_type, hsqrt]
   have hlhs : ∑ p : κ × κ, (√(|A p.1 p.2|) * |u.ofLp p.1|) ^ 2 ≤ R :=
     sum_abs_mul_sq_le_of_row_le A hR hrow hu
   have hrhs : ∑ p : κ × κ, (√(|A p.1 p.2|) * |v.ofLp p.2|) ^ 2 ≤ C := by
@@ -171,6 +170,23 @@ theorem abs_entry_le_norm_toEuclideanCLM {κ : Type*} [Fintype κ] [DecidableEq 
     (v := EuclideanSpace.single y 1) (by simp [PiLp.norm_single]) (by simp [PiLp.norm_single])
   simpa [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec] using h
 
+/-- An entrywise bound `|E i j| ≤ b` on a finite real matrix implies Euclidean operator norm at
+most `|ι| * b` (via Schur's test `Matrix.opNorm_toEuclideanCLM_le_sqrt`). -/
+theorem opNorm_toEuclideanCLM_le_of_abs_entry {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {E : Matrix ι ι ℝ} {b : ℝ} (h : ∀ i j : ι, |E i j| ≤ b) :
+    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ ≤ (Fintype.card ι : ℝ) * b := by
+  rcases isEmpty_or_nonempty ι with _ | ⟨⟨i₀⟩⟩
+  · have hE0 : E = 0 := Subsingleton.elim _ _
+    simp [hE0]
+  · have hb : 0 ≤ b := (abs_nonneg (E i₀ i₀)).trans (h i₀ i₀)
+    have hfb : 0 ≤ (Fintype.card ι : ℝ) * b := mul_nonneg (Nat.cast_nonneg _) hb
+    have hrow : ∀ x : ι, ∑ y : ι, |E x y| ≤ (Fintype.card ι : ℝ) * b := fun x =>
+      (Finset.sum_le_sum fun y _ => h x y).trans_eq (by simp)
+    have hcol : ∀ y : ι, ∑ x : ι, |E x y| ≤ (Fintype.card ι : ℝ) * b := fun y =>
+      (Finset.sum_le_sum fun x _ => h x y).trans_eq (by simp)
+    exact (Matrix.opNorm_toEuclideanCLM_le_sqrt E hfb hfb hrow hcol).trans_eq
+      (Real.sqrt_mul_self hfb)
+
 /-- Row-column masking does not increase the Euclidean operator norm of a real matrix. -/
 theorem opNorm_toEuclideanCLM_mask_le {κ : Type*} [Fintype κ] [DecidableEq κ]
     (p q : κ → Prop) [DecidablePred p] [DecidablePred q] (A : Matrix κ κ ℝ) :
@@ -194,6 +210,23 @@ theorem opNorm_toEuclideanCLM_mask_le {κ : Type*} [Fintype κ] [DecidableEq κ]
       by_cases hx : p x <;> by_cases hy : q y <;> simp [hx, hy]
   rw [heq]
   exact (le_abs_self _).trans (abs_inner_toEuclideanCLM_le_opNorm A hu' hv')
+
+/-- Quadratic-form bound for a real matrix from its Euclidean operator norm. -/
+theorem abs_quad_le_opNorm_mul_dotProduct {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (E : Matrix ι ι ℝ) (z : ι → ℝ) :
+    |z ⬝ᵥ (E *ᵥ z)| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * (z ⬝ᵥ z) := by
+  let u : EuclideanSpace ℝ ι := WithLp.toLp 2 z
+  have hnorm_sq : ‖u‖ ^ 2 = z ⬝ᵥ z := by
+    rw [EuclideanSpace.real_norm_sq_eq]
+    simp [u, dotProduct, sq]
+  have hinner : inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) E u) = z ⬝ᵥ (E *ᵥ z) :=
+    Matrix.inner_toEuclideanCLM E u u
+  rw [← hinner, ← hnorm_sq]
+  calc |inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) E u)|
+      ≤ ‖u‖ * ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E u‖ := abs_real_inner_le_norm _ _
+    _ ≤ ‖u‖ * (‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * ‖u‖) :=
+        mul_le_mul_of_nonneg_left ((Matrix.toEuclideanCLM (𝕜 := ℝ) E).le_opNorm u) (norm_nonneg u)
+    _ = ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * ‖u‖ ^ 2 := by ring
 
 /-- Cauchy–Schwarz for a finite real matrix bilinear form. Extracted from Samuel Schlesinger's
 Forster proof, and shared by the operator-norm and Hadamard-matrix bounds. -/

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatchingPoly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -47,7 +48,7 @@ instance with an empty or overlong scope is first replaced by `ContractionMatchi
 (`ContractionMatching.guarded`). Under the degree promise this happens only when a vertex has no
 edge, and then the count is zero. The time bound transfers from the instance's variables to `n` by
 `Nat.mul_succ_div_sqrt_log_two_le`, and through the reduction by
-`Turing.MultiTapeTM.ComputableInO.comp_polyTime`.
+`Turing.MultiTapeTM.ComputableInOWithOutput.comp_polyTime`.
 
 ### Source relation
 
@@ -148,11 +149,8 @@ private theorem numVars_guarded_le (d : ℕ) (F : CSP Unit ℕ) :
   · simp only [List.all_eq_true, decide_eq_true_eq] at hg
     refine (List.toFinset_card_le _).trans ?_
     rw [CSP.vars, List.length_flatMap]
-    refine (List.sum_le_length_nsmul _ d fun x hx => ?_).trans ?_
-    · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
-      exact (hg c hc).2
-    · rw [List.length_map, smul_eq_mul, Nat.mul_comm]
-      exact Nat.le_succ _
+    exact (List.sum_map_le_length_mul fun c hc => (hg c hc).2).trans
+      (Nat.mul_comm _ _ ▸ Nat.le_succ _)
   · exact (show zeroInstance.numVars = 1 by decide).trans_le (Nat.le_add_left _ _)
 
 /-- **Exactly-one counting on bounded-occurrence instances by tensor contraction.** Let `inst` be
@@ -170,7 +168,7 @@ theorem exists_exactlyOneCounter {α : Type} {enc : α ↪ List Bool} (d C : ℕ
     ∃ (count : α → ℕ) (A e b : ℕ),
       (∀ a, (∀ c ∈ inst a, c.scope.length ≤ d) →
         count a = (inst a).partitionFunction CSP.exactlyOneWeight) ∧
-      ComputableInO count enc encNat
+      ComputableInOWithOutput count enc encNat
         (fun a => 2 ^ (A * (size a + 1) / Nat.sqrt (Nat.log 2 (size a + 2))) *
           ((enc a).length + 1) ^ e)
         (fun a => ((enc a).length + 1) ^ b) := by
@@ -248,7 +246,7 @@ theorem exists_permanentCounter (d : ℕ) :
       (∀ rows : List (List Bool), (∀ i, #{j | boolTableMatrix rows i j ≠ 0} ≤ d) →
         (∀ j, #{i | boolTableMatrix rows i j ≠ 0} ≤ d) →
           count rows = (boolTableMatrix rows).permanent) ∧
-      ComputableInO count (encList encBits) encNat
+      ComputableInOWithOutput count (encList encBits) encNat
         (fun rows => 2 ^ (A * (rows.length + 1) / Nat.sqrt (Nat.log 2 (rows.length + 2))) *
           ((encList encBits rows).length + 1) ^ e)
         (fun rows => ((encList encBits rows).length + 1) ^ b) := by
@@ -273,7 +271,7 @@ theorem exists_perfectMatchingCounter (d : ℕ) :
     ∃ (count : Graph → ℕ) (A e b : ℕ),
       (∀ G : Graph, (∀ v, Nat.card (G.induced.neighborSet v) ≤ d) →
         count G = Nat.card {M : G.induced.Subgraph // M.IsPerfectMatching}) ∧
-      ComputableInO count encGraph encNat
+      ComputableInOWithOutput count encGraph encNat
         (fun G => 2 ^ (A * (G.vertices.toFinset.card + 1) /
             Nat.sqrt (Nat.log 2 (G.vertices.toFinset.card + 2))) *
           ((encGraph G).length + 1) ^ e)

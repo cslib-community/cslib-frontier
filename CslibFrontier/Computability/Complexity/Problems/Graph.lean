@@ -12,16 +12,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Maps
 public import Mathlib.Data.Fintype.Sets
+public import CslibFrontier.Foundations.Data.List.AllDistinctPairs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.AllDistinctPairs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
-import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
 # Graphs given by vertex and edge lists
@@ -244,7 +240,7 @@ declared vertices from `G.vertices` by the certificate mask, compare the selecte
 binary, and test `rel` on all distinct selected pairs. -/
 def verifySubset (rel : Graph → ℕ → ℕ → Bool) : (Graph × ℕ) × List Bool → Bool :=
   subsetVerifier (fun (G, _) => G.vertices) fun ((G, k), vs) =>
-    decide (vs.length = k) && vs.all fun u => vs.all fun v => decide (u = v) || rel G u v
+    decide (vs.length = k) && vs.allDistinctPairs (rel G)
 
 /-- A finite subset of declared vertices with a pairwise property corresponds to a finite subset of
 `ℕ` contained in `G.vertices` with the same pairwise property and cardinality. -/
@@ -274,9 +270,10 @@ theorem exists_subtype_pairwise_iff {G : Graph} {P : ℕ → ℕ → Prop} {m : 
 relation agrees with `rel` on distinct vertices. -/
 theorem isVerifier_verifySubset {rel : Graph → ℕ → ℕ → Bool} {P : Graph → ℕ → ℕ → Prop}
     (hrel : ∀ G u v, u ≠ v → (rel G u v = true ↔ P G u v)) :
-    IsVerifier (encProd encGraph encNat) Polynomial.X (verifySubset rel)
-      {x | ∃ S : Finset {v // v ∈ x.1.vertices},
-        (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} := by
+    ∀ a, a ∈ {x | ∃ S : Finset {v // v ∈ x.1.vertices},
+        (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} ↔
+          ∃ w : List Bool, w.length = Polynomial.X.eval ((encProd encGraph encNat) a).length ∧
+          (verifySubset rel) (a, w) = true := by
   have hset :
       {x : Graph × ℕ | ∃ S : Finset {v // v ∈ x.1.vertices},
         (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} =
@@ -289,14 +286,12 @@ theorem isVerifier_verifySubset {rel : Graph → ℕ → ℕ → Bool} {P : Grap
       have := x.1.length_vertices_le_encGraph
       enc_len [Polynomial.eval_X])
     fun x l hl _ => ?_
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true,
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.allDistinctPairs_eq_true_iff,
     List.toFinset_card_of_nodup hl, List.coe_toFinset]
   refine ⟨fun ⟨hlen, h⟩ => ⟨fun u hu v hv huv => ?_, hlen⟩,
-    fun ⟨h, hlen⟩ => ⟨hlen, fun u hu v hv => ?_⟩⟩
-  · exact (hrel x.1 u v huv).1 ((h u hu v hv).resolve_left huv)
-  · by_cases huv : u = v
-    · exact Or.inl huv
-    · exact Or.inr ((hrel x.1 u v huv).2 (h hu hv huv))
+    fun ⟨h, hlen⟩ => ⟨hlen, fun u hu v hv huv => ?_⟩⟩
+  · exact (hrel x.1 u v huv).1 (h hu hv huv)
+  · exact (hrel x.1 u v huv).2 (h hu hv huv)
 
 /-- `verifySubset` is computable in polynomial time whenever the pairwise test `rel` is. -/
 @[fun_prop]
@@ -308,13 +303,12 @@ theorem computableInPolyTime_verifySubset {rel : Graph → ℕ → ℕ → Bool}
   refine computableInPolyTime_subsetVerifier (encγ := encNat)
     (by fun_prop) (bool_and' ?_ ?_)
   · exact ((length_list_binary encNat).comp (snd _ _)).decide_eq' (by fun_prop)
-  · apply allWithInput (snd _ _)
-    apply allWithInput ((snd _ _).comp (fst _ _))
+  · apply allDistinctPairsWithInput (snd _ _)
     have hproj : ComputableInPolyTime
         (fun p : (((Graph × ℕ) × List ℕ) × ℕ) × ℕ => ((p.1.1.1.1, p.1.2), p.2))
         (encProd (encProd (encProd (encProd encGraph encNat) (encList encNat)) encNat) encNat)
         (encProd (encProd encGraph encNat) encNat) := by fun_prop
-    exact bool_or.comp ((by fun_prop : ComputableInPolyTime _ _ encBool).prod (hrel.comp hproj))
+    exact hrel.comp hproj
 
 end Graph
 
@@ -432,8 +426,9 @@ certificates of length `n ^ 2` for instances of encoded length `n`, as long as `
 theorem isVerifier_verifyOrdering {α : Type} {enc : α ↪ List Bool} {V : α → List ℕ}
     {check : α → List ℕ → Bool} {P : α → List ℕ → Prop}
     (hV : ∀ a, (V a).length ≤ (enc a).length) (hcheck : ∀ a p, check a p = true ↔ P a p) :
-    IsVerifier enc (Polynomial.X ^ 2) (verifyOrdering V check)
-      {a | ∃ p, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ V a) ∧ P a p} := by
+    ∀ x, x ∈ {a | ∃ p, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ V a) ∧ P a p} ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (enc x).length ∧ (verifyOrdering V check)
+      (x, w) = true := by
   intro a
   simp only [Set.mem_ofPred_eq, Polynomial.eval_pow, Polynomial.eval_X, verifyOrdering,
     Bool.and_eq_true, enumeratesBool_eq_true_iff, hcheck]

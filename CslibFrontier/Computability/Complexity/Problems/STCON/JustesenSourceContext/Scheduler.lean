@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceContext
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler
+import CslibFrontier.Tactic.Space
 
 /-!
 # Source loop entry from a scheduler request
@@ -41,7 +42,7 @@ namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily
 open _root_.Turing _root_.Turing.DoubleCounting
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Use the requested source, the designated target, and the supplied field context. -/
 @[expose] def justesenSourceContextOfRequest (r : SeedScanRequest) (field : FieldContext) :
@@ -51,15 +52,11 @@ open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
 /-- The source context uses the common workspace budget of the request and field producers. -/
 theorem justesenSourceContextOfRequest_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {request : α → SeedScanRequest} {field : α → FieldContext}
-    (hrequest : ComputableInSpace request enc encSeedScanRequest S)
-    (hfield : ComputableInSpace field enc encFieldContext S) :
-    ComputableInSpace (fun a => justesenSourceContextOfRequest (request a) (field a))
+    (hrequest : ComputableInSpaceWithOutput request enc encSeedScanRequest S)
+    (hfield : ComputableInSpaceWithOutput field enc encFieldContext S) :
+    ComputableInSpaceWithOutput (fun a => justesenSourceContextOfRequest (request a) (field a))
       enc encJustesenSourceContext S := by
-  have hsetup := encSeedScanRequest_setup_budget hrequest
-  have hadj := encJustesenSubdivisionContext_mk_budget
-    (encSeedSearchSetup_parameters_budget hsetup) hfield (encSeedScanRequest_seed_budget hrequest)
-  exact encJustesenSourceContext_mk_budget hadj (encSeedScanRequest_sourceID_budget hrequest)
-    (encSeedSearchSetup_targetID_budget hsetup)
+  space [justesenSourceContextOfRequest]
 
 /-- A request from the initialized setup uses exactly the original word's adjacency context,
 independently of which source was requested. -/
@@ -80,9 +77,9 @@ theorem justesenSourceContextOfRequest_adjacency_eq {k : ℕ} {State : Type} [Fi
 /-- Form full-fuel registers within the shared budget of the request and field producers. -/
 theorem justesenSourceRegistersOfRequest_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {request : α → SeedScanRequest} {field : α → FieldContext}
-    (hrequest : ComputableInSpace request enc encSeedScanRequest S)
-    (hfield : ComputableInSpace field enc encFieldContext S) :
-    ComputableInSpace (fun a => justesenSourceRegistersOfRequest (request a) (field a))
+    (hrequest : ComputableInSpaceWithOutput request enc encSeedScanRequest S)
+    (hfield : ComputableInSpaceWithOutput field enc encFieldContext S) :
+    ComputableInSpaceWithOutput (fun a => justesenSourceRegistersOfRequest (request a) (field a))
       enc (SourceRoundLoop.encRegisters encJustesenSourceContext) S := by
   have hcontext := justesenSourceContextOfRequest_budget hrequest hfield
   exact SourceRoundLoop.start_budget encJustesenSourceContext hcontext

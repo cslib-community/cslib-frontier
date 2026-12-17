@@ -80,9 +80,11 @@ Because the algorithm tosses fresh coins at unboundedly many steps, it is packag
    `∑_{i ≥ j} (H_{k_i + 1} - H_{k_i}) = ∑_{i ≥ j} 1 / (k_i + 1)`, yielding
    `E[PARTITION] ≤ H_k · #outside`.
 3. **Offline deficit lower bound (`outsideCount_le_scheduleCost`):**
-   Against any valid (not necessarily lazy) offline schedule `(problem α k).ValidSchedule s₀ reqs
-   offStates`, the suffix deficit `max_{0 ≤ i ≤ m} (|C \ U_i| - k_i)` satisfies
-   `isOutside + Δdeficit ≤ ΔOPT` at every step, yielding `#outside ≤ OPT` with zero additive slack.
+   Against any demand-paging offline schedule `(problem α k).ValidSchedule s₀ reqs offStates`,
+   which may evict several pages on a miss, the suffix deficit `max_{0 ≤ i ≤ m} (|C \ U_i| - k_i)`
+   satisfies `isOutside + Δdeficit ≤ ΔOPT` at every step, yielding `#outside ≤ OPT` with zero
+   additive slack. Offline schedules that prefetch reduce to these by
+   `exists_validSchedule_scheduleCost_le`.
 
 ## Main definitions
 
@@ -2121,9 +2123,9 @@ private theorem outsideCount_add_deficit_le {k : ℕ} (hk : 0 < k) {tr : PartTra
     have hih := ih (validPartTracker_step hk htr p)
     omega
 
-/-- **Offline deficit lower bound (`#outside ≤ OPT`).** Against any valid (not necessarily lazy)
-offline schedule from `s₀`, the number of outside requests encountered by `stepPartTracker` never
-exceeds the offline schedule's fault cost. -/
+/-- **Offline deficit lower bound (`#outside ≤ OPT`).** Against any demand-paging offline schedule
+from `s₀`, which may evict several pages on a miss, the number of outside requests encountered by
+`stepPartTracker` never exceeds the offline schedule's fault cost. -/
 theorem outsideCount_le_scheduleCost {k : ℕ} (hk : 0 < k) {s₀ : Finset α}
     (hs₀ : ValidCache k s₀) {reqs : List α} {offStates : List (Finset α)}
     (hv : (problem α k).ValidSchedule s₀ reqs offStates) :
@@ -2183,16 +2185,16 @@ theorem partitionStrategy_expectedCost_toReal_le {k : ℕ} (hk : 0 < k) {s₀ : 
     (Rat.cast_le (K := ℝ)).mpr (partExpectedCost_le_harmonic_mul_scheduleCost hk hs₀ hv)
 
 /-- **Tight `H_k` characterization of randomized oblivious paging**: over any page universe
-containing a `(k + 1)`-element subset `S` (`0 < k`), `partitionStrategy` achieves `(H_k, 0)`-
-competitiveness, while no behavioural randomized strategy achieves `(c, b)`-competitiveness from
-`∅` for any `c < H_k` and finite `b ≠ ⊤`. -/
-theorem partitionStrategy_tight {k : ℕ} (hk : 0 < k) {S : Finset α} (hS : S.card = k + 1) :
+containing at least `k + 1` pages (`k + 1 ≤ S.card`, `0 < k`), `partitionStrategy` achieves
+`(H_k, 0)`-competitiveness, while no behavioural randomized strategy is `(c, b)`-competitive
+from `∅` for any `c < H_k` and finite `b ≠ ⊤`. -/
+theorem partitionStrategy_tight {k : ℕ} (hk : 0 < k) {S : Finset α} (hS : k + 1 ≤ S.card) :
     (partitionStrategy (α := α) k hk).IsCompetitive (ENNReal.ofReal (harmonic k)) 0 ∧
       ∀ (B : BehavioralStrategy (problem α k)) {c b : ℝ≥0∞},
         c < ENNReal.ofReal (harmonic k) → b ≠ ⊤ → ¬ B.IsCompetitiveFrom ∅ c b :=
   ⟨partitionStrategy_isCompetitive hk,
     fun B {_ _} hc hb =>
-      not_isCompetitiveFrom_behavioral_of_lt hk B (validCache_empty k) hS hc hb⟩
+      not_isCompetitiveFrom_behavioral_of_lt B (validCache_empty k) hS hc hb⟩
 
 end Decidable
 
@@ -2205,7 +2207,7 @@ theorem partitionStrategy_tight_on_fin {k n : ℕ} (hk : 0 < k) (hkn : k < n) :
       ∀ (B : BehavioralStrategy (problem (Fin n) k)) {c b : ℝ≥0∞},
         c < ENNReal.ofReal (harmonic k) → b ≠ ⊤ → ¬ B.IsCompetitiveFrom ∅ c b :=
   ⟨partitionStrategy_isCompetitive hk,
-    fun B {_ _} hc hb => fin_not_isCompetitiveFrom_empty_behavioral_of_lt hk hkn B hc hb⟩
+    fun B {_ _} hc hb => fin_not_isCompetitiveFrom_empty_behavioral_of_lt hkn B hc hb⟩
 
 /-- **Strict separation between Partition and Marking on `Fin 4` at `k = 2`**: `partitionStrategy 2`
 is `(H_2, 0)`-competitive (`H_2 = 3 / 2`) on `Fin 4`, whereas `markingStrategy 2` is not

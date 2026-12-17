@@ -53,6 +53,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
@@ -286,7 +287,8 @@ private theorem length_polyHashStep (g α : List Bool) (state : List Bool × Lis
   · simpa using h2
   · simp [h1, h2]
 
-private theorem length_polyHashMod (g α x : List Bool) :
+/-- Output length of `polyHashMod g α x`. -/
+theorem length_polyHashMod (g α x : List Bool) :
     (polyHashMod g α x).length = g.length - 1 := by
   have h (l : List Bool) (st : List Bool × List Bool)
       (h1 : st.1.length = g.length - 1) (h2 : st.2.length = g.length - 1) :
@@ -305,7 +307,7 @@ private theorem fieldOfBits_zipWith_xor {w : ℕ} (hw : w ≠ 0) {a b : List Boo
         BinaryField.fieldOfBits (BinaryField.basis hw) b := by
   apply (BinaryField.basis hw).repr.injective
   ext u
-  rw [map_add, Finsupp.add_apply, BinaryField.repr_fieldOfBits, BinaryField.repr_fieldOfBits,
+  rw [map_add, add_apply, BinaryField.repr_fieldOfBits, BinaryField.repr_fieldOfBits,
     BinaryField.repr_fieldOfBits]
   have hu : u.val < w := u.isLt
   have hlen : (a.zipWith xor b).length = w := by simp [ha, hb]
@@ -317,7 +319,7 @@ private theorem fieldOfBits_replicate_false {w : ℕ} (hw : w ≠ 0) :
     BinaryField.fieldOfBits (BinaryField.basis hw) (List.replicate w false) = 0 := by
   apply (BinaryField.basis hw).repr.injective
   ext u
-  rw [map_zero, Finsupp.zero_apply, BinaryField.repr_fieldOfBits]
+  rw [map_zero, zero_apply, BinaryField.repr_fieldOfBits]
   rw [List.getD_eq_getElem _ _ (by simp [u.isLt]), List.getElem_replicate]
   rfl
 
@@ -350,7 +352,7 @@ private theorem fieldOfBits_polyHashStep_foldl {w : ℕ} (hw : w ≠ 0) (α : Li
 
 /-- Algebraic specification of `polyHashMod`: with `g = modulusBits w`, `polyHashMod g α x`
 represents `aeval (fieldOfBits α) (polyOfBits x)` in `BinaryField w`. -/
-private theorem fieldOfBits_polyHashMod {w : ℕ} (hw : w ≠ 0) (α x : List Bool) :
+theorem fieldOfBits_polyHashMod {w : ℕ} (hw : w ≠ 0) (α x : List Bool) :
     BinaryField.fieldOfBits (BinaryField.basis hw)
         (polyHashMod (BinaryField.modulusBits w) α x) =
       aeval (BinaryField.fieldOfBits (BinaryField.basis hw) α) (polyOfBits x) := by
@@ -393,9 +395,9 @@ private theorem polyOfBits_ofFn_inj {n : ℕ} {x y : BitString n}
   cases hx : x i <;> cases hy : y i <;> simp_all
 
 /-- **Existence of an injective `𝔽₂`-linear polynomial hash.** For any finite set `S` of `n`-bit
-strings and any width `w ≥ 1` with `n * S.card * S.card < 2 ^ w`, there exists a seed
+strings and any width `w : ℕ` with `n * S.card * S.card < 2 ^ w`, there exists a seed
 `α : BitString w` such that `polyHashMod (modulusBits w) (List.ofFn α)` is injective on `S`. -/
-theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (BitString n))
+theorem exists_injective_polyHashMod {n w : ℕ} (S : Finset (BitString n))
     (hcard : n * S.card * S.card < 2 ^ w) :
     ∃ α : BitString w,
       ∀ x ∈ S, ∀ y ∈ S,
@@ -403,6 +405,17 @@ theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (Bit
           polyHashMod (BinaryField.modulusBits w) (List.ofFn α) (List.ofFn y) →
         x = y := by
   classical
+  rcases eq_or_ne w 0 with rfl | hw
+  · refine ⟨Fin.elim0, fun x hx y _ _ => ?_⟩
+    rcases eq_or_ne n 0 with rfl | hn
+    · exact Subsingleton.elim x y
+    · have hcard0 : S.card = 0 := by
+        have h1 : n * S.card * S.card < 1 := by simpa using hcard
+        rcases Nat.mul_eq_zero.mp (Nat.lt_one_iff.mp h1) with hns | hS
+        · exact (Nat.mul_eq_zero.mp hns).resolve_left hn
+        · exact hS
+      rw [Finset.card_eq_zero.mp hcard0] at hx
+      cases hx
   let badPair : BitString n × BitString n → Finset (BinaryField w) := fun p =>
     if p.1 = p.2 then ∅
     else Finset.univ.filter fun a : BinaryField w =>
@@ -469,7 +482,7 @@ theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (Bit
 
 /-- `𝔽₂`-linear mask evaluation: XOR of the bits of `x` selected by `mask`, defined via
 `Cslib.parityOn`. -/
-private def xorMask {n : ℕ} (mask : Fin n → Bool) (x : BitString n) : Bool :=
+@[expose] def xorMask {n : ℕ} (mask : Fin n → Bool) (x : BitString n) : Bool :=
   parityOn (Finset.univ.filter fun j => mask j = true) x
 
 /-- `xorMask` expressed as a Boolean-ring sum over `Fin n`. -/
@@ -480,10 +493,11 @@ private theorem xorMask_eq_sum {n : ℕ} (mask : Fin n → Bool) (x : BitString 
 
 /-- Every output bit of `polyHashMod (modulusBits w) α` is an `𝔽₂`-linear function `xorMask` of the
 input string. -/
-private theorem polyHashMod_eq_xorMask {n w : ℕ} (hw : w ≠ 0) (α : List Bool) (i : Fin w) :
+theorem polyHashMod_eq_xorMask {n w : ℕ} (α : List Bool) (i : Fin w) :
     ∃ mask : Fin n → Bool, ∀ x : BitString n,
       (polyHashMod (BinaryField.modulusBits w) α (List.ofFn x)).getD i.val false =
         xorMask mask x := by
+  have hw : w ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt i.isLt)
   let a : BinaryField w := BinaryField.fieldOfBits (BinaryField.basis hw) α
   refine ⟨fun j => BinaryField.equivBits hw (a ^ j.val) i, fun x => ?_⟩
   rw [xorMask_eq_sum, ← BinaryField.equivBits_fieldOfBits hw, fieldOfBits_polyHashMod hw,
@@ -574,7 +588,7 @@ private theorem computableInPolyTime_fieldMulMod :
   exact hcomp.of_enc_eq fun p => by
     simp only [encBits_apply, BinaryField.fieldMulMod, hword_eq]
 
-private theorem computableInPolyTime_polyHashMod :
+private theorem computableInPolyTime_polyHashMod_in :
     ComputableInPolyTime
       (fun p : PolyHashIn => polyHashMod p.modulus p.point p.msg)
       encPolyHashIn encBits := by
@@ -639,6 +653,17 @@ private theorem computableInPolyTime_polyHashMod :
       polyHashStep, BinaryField.length_fieldMulMod]
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_zipWith] <;> omega
   exact ((ComputableInPolyTime.snd encBits encBits).comp hfold).of_enc_eq fun _ => rfl
+
+/-- `polyHashMod` is computable in polynomial time. -/
+theorem computableInPolyTime_polyHashMod :
+    ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool => polyHashMod p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encBits encBits)) encBits := by
+  have hargs : ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool => PolyHashIn.mk p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encBits encBits)) encPolyHashIn := by
+    polytime
+  exact computableInPolyTime_polyHashMod_in.comp hargs
 
 /-! ### Formula and circuit composition with `𝔽₂`-linear maps -/
 
@@ -822,19 +847,19 @@ private theorem complexity_comp_xorMasks_le {k n : ℕ} (g : BooleanFunction k)
 /-! ### Unconditional sub-threshold explicit obstructions -/
 
 /-- Strictly increasing `k`-tuples of indices `< n`. -/
-private def incTuples : ℕ → ℕ → List (List ℕ)
+@[expose] def incTuples : ℕ → ℕ → List (List ℕ)
   | 0, _ => [[]]
   | k + 1, n =>
     (incTuples k n).flatMap fun s =>
       ((List.range n).filter fun i => s.all fun j => decide (j < i)).map fun i => s ++ [i]
 
 /-- Indicator bit list of length `n` for an index list `s`. -/
-private def indicatorBits (n : ℕ) (s : List ℕ) : List Bool :=
+@[expose] def indicatorBits (n : ℕ) (s : List ℕ) : List Bool :=
   (List.range n).map fun i => s.any fun j => decide (j = i)
 
 /-- Unconditional Hamming-layer obstruction generator: assigns `false` to every weight-`c` string
 and `true` to every weight-`(c + 1)` string of length `n`. -/
-def hammingLayerObstruction (c n : ℕ) : List (List Bool × Bool) :=
+@[expose] def hammingLayerObstruction (c n : ℕ) : List (List Bool × Bool) :=
   ((incTuples c n).map fun s => (indicatorBits n s, false)) ++
     ((incTuples (c + 1) n).map fun s => (indicatorBits n s, true))
 
@@ -974,7 +999,8 @@ private theorem eq_of_indicatorBits_eq {n : ℕ} {s₁ s₂ : List ℕ}
     simpa using h
   · exact ⟨fun h => absurd (hb₁ i h) hi, fun h => absurd (hb₂ i h) hi⟩
 
-private theorem isValid_hammingLayerObstruction (c n : ℕ) :
+/-- `hammingLayerObstruction c n` is a valid partial-function table on `n`-bit inputs. -/
+theorem isValid_hammingLayerObstruction (c n : ℕ) :
     IsValidObstructionTable n (hammingLayerObstruction c n) := by
   refine ⟨?_, ?_⟩
   · intro p hp
@@ -1066,13 +1092,17 @@ theorem mem_hammingLayerObstruction {c n : ℕ} {x : List Bool} {b : Bool} :
       simp only [hammingLayerObstruction, List.mem_append, List.mem_map]
       exact Or.inr ⟨s, hs, by rw [hind, hof]⟩
 
-/-- **Khrapchenko lower bound on `hammingLayerObstruction c n`**: for every `c + 1 ≤ n`, every
-De Morgan formula consistent with `hammingLayerObstruction c n` has leaf size at least
-`(c + 1) * (n - c)`, so `hammingLayerObstruction c n` is a formula obstruction against leaf size
-`S < (c + 1) * (n - c)` [Khrapchenko1971b]. -/
-theorem isFormulaObstruction_hammingLayerObstruction {c n S : ℕ} (hcn : c + 1 ≤ n)
+/-- **Khrapchenko lower bound on `hammingLayerObstruction c n`**: every De Morgan formula
+consistent with `hammingLayerObstruction c n` has leaf size at least `(c + 1) * (n - c)`, so
+`hammingLayerObstruction c n` is a formula obstruction against leaf size `S < (c + 1) * (n - c)`
+[Khrapchenko1971b]. -/
+theorem isFormulaObstruction_hammingLayerObstruction {c n S : ℕ}
     (hS : S < (c + 1) * (n - c)) :
     IsFormulaObstruction n S (hammingLayerObstruction c n) := by
+  have hcn : c + 1 ≤ n := by
+    rcases Nat.lt_or_ge n (c + 1) with hlt | hge
+    · simp [Nat.sub_eq_zero_of_le (Nat.le_of_lt_succ hlt)] at hS
+    · exact hge
   refine ⟨isValid_hammingLayerObstruction c n, fun f hf hag => ?_⟩
   obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq f
   have hA : ∀ a ∈ BitString.weightLayer n (c + 1), F.eval interpretation a = true := fun a ha => by
@@ -1094,7 +1124,8 @@ theorem isFormulaObstruction_hammingLayerObstruction {c n S : ℕ} (hcn : c + 1 
   rw [mul_comm] at hlb
   omega
 
-private theorem computableInPolyTime_incTuples : ∀ k : ℕ,
+/-- Enumerating strictly increasing `k`-tuples `< n` is computable in polynomial time. -/
+theorem computableInPolyTime_incTuples : ∀ k : ℕ,
     ComputableInPolyTime (incTuples k) encUnary (encList (encList encUnary))
   | 0 => ComputableInPolyTime.const [[]]
   | k + 1 => by
@@ -1116,28 +1147,34 @@ private theorem computableInPolyTime_incTuples : ∀ k : ℕ,
         ComputableInPolyTime.mapWithInput hfilt (by polytime)
       exact ComputableInPolyTime.flatMapWithInput ih hinner
 
-private theorem computableInPolyTime_indicatorBits :
+/-- Constructing the `n`-bit indicator vector of an index list is computable in polynomial
+time. -/
+theorem computableInPolyTime_indicatorBits :
     ComputableInPolyTime (fun p : ℕ × List ℕ => indicatorBits p.1 p.2)
       (encProd encUnary (encList encUnary)) encBits := by
   polytime [indicatorBits]
+
+/-- For each constant `c : ℕ`, `hammingLayerObstruction c` is computable in polynomial time. -/
+theorem computableInPolyTime_hammingLayerObstruction (c : ℕ) :
+    ComputableInPolyTime (hammingLayerObstruction c) encUnary encObstruction := by
+  have hmap (k : ℕ) (b : Bool) : ComputableInPolyTime
+      (fun n : ℕ => (incTuples k n).map fun s => (indicatorBits n s, b))
+      encUnary encObstruction := by
+    have hind := computableInPolyTime_indicatorBits
+    exact ComputableInPolyTime.mapWithInput (computableInPolyTime_incTuples k) (by polytime)
+  unfold hammingLayerObstruction
+  have hc0 := hmap c false
+  have hc1 := hmap (c + 1) true
+  polytime
 
 /-- **Unconditional linear explicit obstruction for De Morgan formulas**: for every constant
 `c : ℕ`, `hammingLayerObstruction c` is a polynomial-time explicit obstruction against `c * n`-leaf
 De Morgan formulas. -/
 theorem exists_explicitFormulaObstructionAE_linear (c : ℕ) :
     HasExplicitFormulaObstructionAE (fun n => c * n) := by
-  refine ⟨hammingLayerObstruction c, ?_, ?_⟩
-  · have hmap (k : ℕ) (b : Bool) : ComputableInPolyTime
-        (fun n : ℕ => (incTuples k n).map fun s => (indicatorBits n s, b))
-        encUnary encObstruction := by
-      have hind := computableInPolyTime_indicatorBits
-      exact ComputableInPolyTime.mapWithInput (computableInPolyTime_incTuples k) (by polytime)
-    unfold hammingLayerObstruction
-    have hc0 := hmap c false
-    have hc1 := hmap (c + 1) true
-    polytime
+  refine ⟨hammingLayerObstruction c, computableInPolyTime_hammingLayerObstruction c, ?_⟩
   · refine eventually_atTop.mpr ⟨(c + 1) * c + 1, fun n hn => ?_⟩
-    refine isFormulaObstruction_hammingLayerObstruction (by nlinarith) ?_
+    refine isFormulaObstruction_hammingLayerObstruction ?_
     have hcn : c ≤ n := by nlinarith
     zify [hcn]
     nlinarith
@@ -1292,7 +1329,7 @@ private theorem hashLookupLang_mem_E {A : ℕ → List (List Bool × Bool)}
         (fun r : HashLookupPar × (List Bool × Bool) =>
           PolyHashIn.mk r.1.modulus r.1.point r.2.1)
         (encProd encHashLookupPar (encProd encBits encBool)) encPolyHashIn := by polytime
-    exact ComputableInPolyTime.decide_eq' (computableInPolyTime_polyHashMod.comp hargs)
+    exact ComputableInPolyTime.decide_eq' (computableInPolyTime_polyHashMod_in.comp hargs)
       (by polytime)
   have hpar : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
@@ -1447,7 +1484,7 @@ private theorem exists_agrees_compressed {A : ℕ → List (List Bool × Bool)} 
   have hScard : S.card ≤ (A n).length := (List.toFinset_card_le _).trans (by simp)
   have hcardS : n * S.card * S.card < 2 ^ k :=
     (Nat.mul_le_mul (Nat.mul_le_mul_left n hScard) hScard).trans_lt hcard
-  obtain ⟨α, hα_inj⟩ := exists_injective_polyHashMod hk0 S hcardS
+  obtain ⟨α, hα_inj⟩ := exists_injective_polyHashMod S hcardS
   obtain ⟨qBits, hq_eq, hq_len⟩ := BinaryField.exists_modulusBits_eq hk0
   let pref : List Bool := binaryWord b n ++ qBits ++ List.ofFn α
   have hpos : pref.length + k ≤ m := by
@@ -1456,7 +1493,7 @@ private theorem exists_agrees_compressed {A : ℕ → List (List Bool × Bool)} 
     have hm_ge : (1 + 3 * W) * b ≤ m := by rw [hb]; exact Nat.mul_div_le m (1 + 3 * W)
     have : b + 2 * k + k = (1 + 3 * W) * b := by dsimp [k]; ring
     omega
-  choose masks hmasks using fun i : Fin k => polyHashMod_eq_xorMask (n := n) hk0 (List.ofFn α) i
+  choose masks hmasks using fun i : Fin k => polyHashMod_eq_xorMask (n := n) (List.ofFn α) i
   obtain ⟨hfg, hcg⟩ := complexity_bounds_embedHashInput (m := m) (k := k) (hashLookupLang A W) pref
   refine ⟨fun z => (hashLookupLang A W).slice m (embedHashInput (m := m) pref z), masks,
     ?_, hfg, hcg⟩
@@ -1524,10 +1561,7 @@ private theorem eventually_mul_log_le_rpow (C : ℝ) {δ : ℝ} (hδ : 0 < δ) :
   have h1 := hM (Nat.log 2 n) (by omega)
   simp only [pow_one] at h1
   have hpow : ((2 : ℝ) ^ δ) ^ Nat.log 2 n ≤ (n : ℝ) ^ δ := by
-    rw [← Real.rpow_natCast ((2 : ℝ) ^ δ), ← Real.rpow_mul (by norm_num), mul_comm,
-      Real.rpow_mul (by norm_num), Real.rpow_natCast]
-    refine Real.rpow_le_rpow (by positivity) ?_ hδ.le
-    exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+    real_log [show (2 : ℝ) ^ Nat.log 2 n ≤ n by exact_mod_cast Nat.pow_log_le_self 2 (by omega)]
   have hC : C * ((Nat.log 2 n : ℝ) + 1) ≤ max C 1 * ((Nat.log 2 n : ℝ) + 1) :=
     mul_le_mul_of_nonneg_right (le_max_left C 1) (by positivity)
   exact hC.trans (h1.le.trans hpow)
@@ -1560,17 +1594,9 @@ private theorem exists_nat_log_pow_eq {D : ℕ} (hD : 1 ≤ D) {m : ℕ}
       rw [h1]
       have h2 : (1 + 1 / (a : ℝ)) ^ D ≤ Real.exp ((D : ℝ) / a) :=
         (Real.one_add_pow_le_exp (by positivity) D).trans_eq (by rw [mul_one_div])
-      have h3 : (D : ℝ) / a ≤ 1 / 2 := by
-        rw [div_le_div_iff₀ ha_pos (by norm_num)]
-        cast_linarith [ha]
-      have h4 : Real.exp (1 / 2 : ℝ) < 2 := by
-        have hsq : Real.exp (1 / 2 : ℝ) ^ 2 < 2 ^ 2 := by
-          rw [← Real.exp_natCast_mul]
-          have : (2 : ℕ) * (1 / 2 : ℝ) = 1 := by norm_num
-          rw [this]
-          linarith [Real.exp_one_lt_d9]
-        nlinarith [Real.exp_pos (1 / 2 : ℝ)]
-      exact h2.trans_lt ((Real.exp_le_exp.mpr h3).trans_lt h4)
+      exact h2.trans_lt (by
+        real_log [show (2 * D : ℝ) ≤ a by exact_mod_cast ha,
+          show Real.exp 1 < (4 : ℝ) by linarith [Real.exp_one_lt_d9]])
     have hmul : ((a + 1 : ℝ) ^ D) < 2 * (a : ℝ) ^ D := by
       rw [div_pow, div_lt_iff₀ (pow_pos ha_pos D)] at hrat
       exact hrat
@@ -1632,7 +1658,7 @@ private theorem computableInPolyTime_truthTableObstruction {L : Language Bool}
       (fun p : ℕ × List Bool => indicator L (p.2.take (min p.1 (Nat.log 2 (p.1 ^ D)))))
       (encProd encUnary encBits) encBool := by
     obtain ⟨T₁, S₁, hT₁, hS₁, htakeO⟩ := htake_poly.exists_computableInO
-    have hcompO := ComputableInO.comp' hindO htakeO
+    have hcompO := ComputableInOWithOutput.comp' hindO htakeO
     refine hcompO.computableInPolyTime ?_ ?_
     · simp only [encBits_apply]
       growth_poly [List.length_take_le]
@@ -1754,29 +1780,15 @@ private theorem circuit_rpow_combine {n : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n) (hε
       _ ≤ (W : ℝ) * ((Nat.log 2 n : ℝ) + 1) * (5 * (n : ℝ)) := by gcongr
       _ = (1 / 2 : ℝ) * ((10 * (W : ℝ)) * ((Nat.log 2 n : ℝ) + 1)) * (n : ℝ) := by ring
       _ ≤ (1 / 2 : ℝ) * (n : ℝ) ^ ε * (n : ℝ) := by gcongr
-      _ = (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by
-        rw [Real.rpow_add hn_pos, Real.rpow_one]; ring
+      _ = (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by real_log
   have hge1 : (1 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) :=
     Real.one_le_rpow (by cast_nlinarith [hn2, hc]) (by linarith)
   have h2le : (2 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) * (n : ℝ) := by cast_nlinarith [hn2, hge1]
   have h1 : (c * (n : ℝ)) ^ (ε / 2) ≤ (c * (n : ℝ)) ^ (ε / 2) * (n : ℝ) := by
     have hrnn : (0 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) := by positivity
     cast_nlinarith [hn2, hrnn]
-  have hprod : (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ) = (n : ℝ) ^ (1 + ε) := by
-    rw [← Real.rpow_add hn_pos]
-    have hsplit : (n : ℝ) ^ (ε / 2 + ε / 2) * (n : ℝ) =
-        (n : ℝ) ^ (ε / 2 + ε / 2) * (n : ℝ) ^ (1 : ℝ) := by rw [Real.rpow_one]
-    rw [hsplit, ← Real.rpow_add hn_pos]
-    congr 1; ring
-  have hrest : val + 2 ≤ (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by
-    calc
-      val + 2 ≤ (c * (n : ℝ)) ^ (ε / 2) + 2 := by linarith
-      _ ≤ 2 * ((c * (n : ℝ)) ^ (ε / 2) * (n : ℝ)) := by linarith
-      _ = (1 / 2 : ℝ) * ((4 : ℝ) * c ^ (ε / 2)) * (n : ℝ) ^ (ε / 2) * (n : ℝ) := by
-        rw [Real.mul_rpow (by linarith) hn_pos.le]; ring
-      _ ≤ (1 / 2 : ℝ) * (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ) := by gcongr
-      _ = (1 / 2 : ℝ) * ((n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ)) := by ring
-      _ = (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by rw [hprod]
+  have hrest : val + 2 ≤ (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) :=
+    (by linarith : val + 2 ≤ 2 * ((c * (n : ℝ)) ^ (ε / 2) * (n : ℝ))).trans (by real_log [hpow])
   linarith
 
 private theorem formula_rpow_combine {n fsize : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n)
@@ -1784,14 +1796,7 @@ private theorem formula_rpow_combine {n fsize : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n
     (hf : (fsize : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2)) :
     (fsize : ℝ) * (4 * (n : ℝ) ^ 2) ≤ (n : ℝ) ^ (2 + ε) := by
   have hn_pos : (0 : ℝ) < n := by positivity
-  calc (fsize : ℝ) * (4 * (n : ℝ) ^ 2)
-      ≤ (c * (n : ℝ)) ^ (ε / 2) * (4 * (n : ℝ) ^ 2) :=
-        mul_le_mul_of_nonneg_right hf (by positivity)
-    _ = ((4 : ℝ) * c ^ (ε / 2)) * (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (2 : ℝ) := by
-        rw [Real.mul_rpow hc.le hn_pos.le, Real.rpow_two]; ring
-    _ ≤ (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (2 : ℝ) := by gcongr
-    _ = (n : ℝ) ^ (2 + ε) := by
-        rw [← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]; congr 1; ring
+  exact (mul_le_mul_of_nonneg_right hf (by positivity)).trans (by real_log [hdom])
 
 private theorem circuit_superlin_step {n W b cval : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n) (hε : 0 < ε)
     (hc : 1 ≤ c) (hb : b = Nat.log 2 n + 1)
@@ -1818,16 +1823,12 @@ private theorem two_rpow_io_le {W n : ℕ} {ε : ℝ} (hε : 0 < ε) (hn2 : 2 �
     (2 : ℝ) ^ (δ * ((stride * b : ℕ) : ℝ)) ≤ (2 * (n : ℝ)) ^ (ε / 2) := by
   intro stride δ b
   have hstride_pos : (0 : ℝ) < stride := by positivity
-  have h2b_le : (2 : ℝ) ^ (b : ℝ) ≤ 2 * (n : ℝ) := by
-    rw [Real.rpow_natCast]
+  have h2b_le : (2 : ℝ) ^ b ≤ 2 * (n : ℝ) := by
     have hnat : 2 ^ b ≤ 2 * n := by
       dsimp [b]; rw [pow_succ']
       exact Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 (by omega))
     exact_mod_cast hnat
-  have hexp : δ * ((stride * b : ℕ) : ℝ) = (b : ℝ) * (ε / 2) := by
-    dsimp only [δ]; push_cast; field_simp
-  rw [hexp, Real.rpow_mul (by norm_num)]
-  exact Real.rpow_le_rpow (by positivity) h2b_le (by linarith)
+  real_log [δ, h2b_le]
 
 private theorem two_rpow_ae_le {W m : ℕ} {ε : ℝ} (hε : 0 < ε) (hb1 : 1 ≤ m / (1 + 3 * W)) :
     let stride : ℕ := 1 + 3 * W
@@ -1843,21 +1844,13 @@ private theorem two_rpow_ae_le {W m : ℕ} {ε : ℝ} (hε : 0 < ε) (hb1 : 1 �
     have hmod : m % stride < stride := Nat.mod_lt m (by omega)
     have hdm : m = stride * b + m % stride := (Nat.div_add_mod m stride).symm
     omega
-  have h2b1_le : (2 : ℝ) ^ ((b + 1 : ℕ) : ℝ) ≤ 4 * (n : ℝ) := by
-    rw [Real.rpow_natCast]
+  have h2b1_le : (2 : ℝ) ^ (b + 1) ≤ 4 * (n : ℝ) := by
     have hnat : 2 ^ (b + 1) = 4 * n := by
       dsimp only [n]
       rw [show b + 1 = (b - 1) + 2 by omega, pow_add]; ring
     exact_mod_cast hnat.le
-  have hdm : δ * (m : ℝ) ≤ ((b + 1 : ℕ) : ℝ) * (ε / 2) := by
-    have hm_r : (m : ℝ) ≤ (stride : ℝ) * ((b + 1 : ℕ) : ℝ) := by exact_mod_cast hm_le
-    calc δ * (m : ℝ) ≤ δ * ((stride : ℝ) * ((b + 1 : ℕ) : ℝ)) :=
-          mul_le_mul_of_nonneg_left hm_r hδ.le
-      _ = ((b + 1 : ℕ) : ℝ) * (ε / 2) := by dsimp only [δ]; field_simp
-  calc (2 : ℝ) ^ (δ * (m : ℝ)) ≤ (2 : ℝ) ^ (((b + 1 : ℕ) : ℝ) * (ε / 2)) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) hdm
-    _ = ((2 : ℝ) ^ ((b + 1 : ℕ) : ℝ)) ^ (ε / 2) := by rw [Real.rpow_mul (by norm_num)]
-    _ ≤ (4 * (n : ℝ)) ^ (ε / 2) := Real.rpow_le_rpow (by positivity) h2b1_le (by linarith)
+  have hn_pos : (0 : ℝ) < n := by dsimp only [n]; positivity
+  real_log [δ, show (m : ℝ) ≤ (stride : ℝ) * ((b + 1 : ℕ) : ℝ) by exact_mod_cast hm_le, h2b1_le]
 
 private theorem E_hard_io_of_obstruction {ε : ℝ} (hε : 0 < ε)
     {size : ∀ {k}, BooleanFunction k → ℕ} {S : ℕ → ℕ}
@@ -2030,31 +2023,14 @@ private theorem eventually_poly_add_two_lt_two_pow_log {δ : ℝ} (hδ : 0 < δ)
       cast_linarith [h1, hn]⟩
   filter_upwards [eventually_ge_atTop 2, hbig] with n hn2 hgt
   have hn_pos : (0 : ℝ) < n := by positivity
-  have hpow_gt : ((n ^ D : ℕ) : ℝ) < (2 : ℝ) ^ ((Nat.log 2 (n ^ D) + 1 : ℕ) : ℝ) := by
-    rw [Real.rpow_natCast]
+  have hpow_gt : (n : ℝ) ^ D < (2 : ℝ) ^ (Nat.log 2 (n ^ D) + 1) := by
     exact_mod_cast Nat.lt_pow_succ_log_self (by decide) (n ^ D)
-  have h1 : ((n : ℝ) ^ D) ^ δ < ((2 : ℝ) ^ ((Nat.log 2 (n ^ D) + 1 : ℕ) : ℝ)) ^ δ :=
-    Real.rpow_lt_rpow (by positivity) (by simpa using hpow_gt) hδ
-  rw [← Real.rpow_natCast (n : ℝ), ← Real.rpow_mul hn_pos.le,
-    ← Real.rpow_mul (by norm_num)] at h1
-  have h2 : (n : ℝ) ^ ((k + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ ((D : ℝ) * δ) :=
-    Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (show 1 ≤ n by omega)) (by linarith)
-  have h3 : (n : ℝ) ^ ((k + 1 : ℕ) : ℝ) <
-      (2 : ℝ) ^ δ * (2 : ℝ) ^ (δ * (Nat.log 2 (n ^ D) : ℝ)) := by
-    have hsplit : ((Nat.log 2 (n ^ D) + 1 : ℕ) : ℝ) * δ =
-        δ + δ * (Nat.log 2 (n ^ D) : ℝ) := by push_cast; ring
-    rw [hsplit, Real.rpow_add (by norm_num)] at h1
-    exact h2.trans_lt h1
   have h4 : ((n ^ k + 2 : ℕ) : ℝ) ≤ 3 * (n : ℝ) ^ k := by
     push_cast
     have : (1 : ℝ) ≤ (n : ℝ) ^ k := one_le_pow₀ (by exact_mod_cast (show 1 ≤ n by omega))
     linarith
-  have h5 : (3 * (n : ℝ) ^ k) * (2 : ℝ) ^ δ < (n : ℝ) ^ ((k + 1 : ℕ) : ℝ) := by
-    rw [Real.rpow_natCast, pow_succ]
-    have hpk : (0 : ℝ) < (n : ℝ) ^ k := pow_pos hn_pos k
-    nlinarith
-  have h2d_pos : (0 : ℝ) < (2 : ℝ) ^ δ := Real.rpow_pos_of_pos (by norm_num) δ
-  nlinarith
+  have hn1 : (1 : ℝ) < n := by exact_mod_cast (by omega : 1 < n)
+  exact h4.trans_lt (by real_log [hD, hgt, hpow_gt])
 
 private theorem exists_truthTable_degree {δ : ℝ} (hδ : 0 < δ) (k : ℕ) :
     ∃ D : ℕ, 1 ≤ D ∧ ((k + 1 : ℕ) : ℝ) ≤ δ * (D : ℝ) := by

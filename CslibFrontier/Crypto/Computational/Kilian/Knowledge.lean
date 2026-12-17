@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian.Extraction
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Negligible
@@ -106,8 +106,8 @@ def kilianTablePassesFrac (V : PCPVerifier α) (num den : ℕ)
     (ext : KilianExtractedTable α) : Bool :=
   let coins := BitString.enumList (V.coins ext.stmt)
   let passed := coins.countP fun ρ =>
-    V.verdict ((ext.stmt, ρ),
-      (V.queries (ext.stmt, ρ)).map fun a => ext.table.getD (kilianPosition V ext.stmt a) false)
+    V.verdict ⟨ext.stmt, ρ,
+      (V.queries (ext.stmt, ρ)).map fun a => ext.table.getD (kilianPosition V ext.stmt a) false⟩
   decide (num * coins.length < den * passed)
 
 /-- `kilianTablePassesFrac` holds iff `V.proofOfTable ext.stmt ext.table` passes strictly more than
@@ -116,16 +116,14 @@ theorem kilianTablePassesFrac_eq_true_iff (V : PCPVerifier α) (num den : ℕ)
     (ext : KilianExtractedTable α) :
     kilianTablePassesFrac V num den ext = true ↔
       num * 2 ^ V.coins ext.stmt <
-        den * acceptCount (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-          ext.stmt (V.coins ext.stmt) := by
+        den * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table) := by
   have hcount :
       (BitString.enumList (V.coins ext.stmt)).countP (fun ρ =>
-        V.verdict ((ext.stmt, ρ),
+        V.verdict ⟨ext.stmt, ρ,
           (V.queries (ext.stmt, ρ)).map fun a =>
-            ext.table.getD (kilianPosition V ext.stmt a) false)) =
-        acceptCount (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-          ext.stmt (V.coins ext.stmt) := by
-    rw [BitString.countP_enumList, acceptCount]
+            ext.table.getD (kilianPosition V ext.stmt a) false⟩) =
+        V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table) := by
+    rw [BitString.countP_enumList, PCPVerifier.acceptCount, acceptCount]
     congr 1
     ext word
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
@@ -256,8 +254,7 @@ theorem failProbability_kilianAmplifiedExtractionGame
           {ext | !(kilianTablePassesFrac V num den ext) = true} := by
     have hcongr : (fun ext : KilianExtractedTable α => PMF.pure (decide
         (num * 2 ^ V.coins ext.stmt <
-          den * acceptCount (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-            ext.stmt (V.coins ext.stmt)))) =
+          den * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table)))) =
         fun ext => PMF.pure (kilianTablePassesFrac V num den ext) := by
       funext ext
       congr 1
@@ -383,26 +380,22 @@ theorem succProbability_kilianRawAcceptGame_le
           let raw ← P.answer n cm.state ρs
           return kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode raw) := by
     simp [kilianAcceptGame, KilianRawProver.toKilianProver]
-  have hle :
-      (ProbComp.eval (kilianRawAcceptGame H V P n)) true ≤
-        (ProbComp.eval (kilianAcceptGame H V P.toKilianProver n)) true := by
-    rw [hacc_eq]
-    simp only [kilianRawAcceptGame, ProbComp.eval_bind]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun k _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun cm _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun ρs _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun rawResp _ => ?_
-    have himpl :
-        kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-          (encProd encBits encBits (cm.rawRoot, rawResp)) = true →
-        kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp) = true := by
-      simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encProd_bits]
-      exact fun h => h.2
-    rcases hb1 : kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-        (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
-    · simp [ProbComp.eval_pure]
-    · rw [himpl hb1]
-  exact ENNReal.toNNReal_mono (PMF.apply_lt_top _ _).ne hle
+  rw [hacc_eq]
+  simp only [kilianRawAcceptGame, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun k _ =>
+    Game.succProbability_bind_mono_on_support _ fun cm _ =>
+      Game.succProbability_bind_mono_on_support _ fun ρs _ =>
+        Game.succProbability_bind_mono_on_support _ fun rawResp _ => ?_
+  have himpl :
+      kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+        (encProd encBits encBits (cm.rawRoot, rawResp)) = true →
+      kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp) = true := by
+    simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encProd_bits]
+    exact fun h => h.2
+  rcases hb1 : kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+      (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
+  · simp [Game.succProbability, ProbComp.eval_pure]
+  · rw [himpl hb1]
 
 /-- **Amplified strict-PPT compact-table extraction from raw cheating provers**: for any uniform
 strict PPT raw prover `P : KilianRawProver α` verified by `kilianVerifyRawBounded`, decoding `P`

@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Word polynomials and iterated matrix multiplication
@@ -413,10 +414,10 @@ noncomputable def wordMono (x : WordChoice w) : WordVar w →₀ ℕ :=
 theorem wordMono_apply (x : WordChoice w) (j : Fin d) (β : Fin (2 ^ (w j).natAbs)) :
     wordMono x ⟨j, β⟩ = if x j = β then 1 else 0 := by
   classical
-  rw [wordMono, Finsupp.finsetSum_apply, Finset.sum_eq_single j]
-  · simp [Finsupp.single_apply]
+  rw [wordMono, sum_apply, Finset.sum_eq_single j]
+  · simp [Finsupp.single_apply, eq_comm]
   · intro i _ hij
-    rw [Finsupp.single_apply, ite_eq_right fun h => hij (congrArg Sigma.fst h)]
+    rw [Finsupp.single_apply, ite_eq_right fun h => hij (congrArg Sigma.fst h.symm)]
   · simp
 
 theorem wordMono_injective : Function.Injective (wordMono (w := w)) := by
@@ -443,7 +444,7 @@ theorem coeff_wordPoly (τ : ℕ) (y : WordChoice w) :
   rw [wordPoly, coeff_sum, Finset.sum_eq_single y]
   · split_ifs <;> simp [prod_X_eq_monomial]
   · intro x _ hxy
-    split_ifs <;> simp [prod_X_eq_monomial, coeff_monomial, wordMono_injective.ne hxy]
+    split_ifs <;> simp [prod_X_eq_monomial, coeff_monomial, wordMono_injective.ne hxy.symm]
   · simp
 
 /-- A product of one variable from each block of `s` is set-multilinear on `s`. -/
@@ -519,7 +520,7 @@ private theorem blockMonomial_add_blockMonomial (r : BlockChoice (Sigma.fst : Wo
       wordMono (wordMerge r c) := by
   classical
   ext ⟨j, β⟩
-  rw [Finsupp.add_apply, blockMonomial_apply, blockMonomial_apply, wordMono_apply]
+  rw [add_apply, blockMonomial_apply, blockMonomial_apply, wordMono_apply]
   by_cases h : 0 ≤ w j
   · have hP : j ∈ wordPos w := mem_wordBlocks.mpr h
     have hN : j ∉ wordNeg w := fun h' => (not_lt.mpr h) (mem_wordBlocks.mp h')
@@ -727,25 +728,17 @@ theorem relRank_wordPoly {K : Type*} [Field K] {τ : ℕ} (hτ : τ < 2 ^ (∑ i
     card_blockChoice_wordBlocks, sum_eq_wordStringLen_sub]
   set a := wordStringLen (0 ≤ ·) (wordSeq w) d
   set b := wordStringLen (· < 0) (wordSeq w) d
-  have h2 : (0 : ℝ) < 2 := two_pos
   have hsqrt : √(((2 ^ a * 2 ^ b : ℕ) : ℝ)) = (2 : ℝ) ^ (((a : ℝ) + b) / 2) := by
-    rw [Real.sqrt_eq_rpow, ← pow_add, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast,
-      ← Real.rpow_mul h2.le]
-    congr 1
     push_cast
-    ring
+    real_log
   rw [hsqrt]
   rcases le_total b a with h | h
-  · rw [min_eq_right (Nat.pow_le_pow_right two_pos h), Nat.cast_pow, Nat.cast_ofNat,
-      ← Real.rpow_natCast, ← Real.rpow_sub h2, show ((a : ℤ) - b).natAbs = a - b by omega]
-    congr 1
-    push_cast [h]
-    ring
-  · rw [min_eq_left (Nat.pow_le_pow_right two_pos h), Nat.cast_pow, Nat.cast_ofNat,
-      ← Real.rpow_natCast, ← Real.rpow_sub h2, show ((a : ℤ) - b).natAbs = b - a by omega]
-    congr 1
-    push_cast [h]
-    ring
+  · rw [min_eq_right (Nat.pow_le_pow_right two_pos h), show ((a : ℤ) - b).natAbs = a - b by omega,
+      Nat.cast_sub h]
+    real_log
+  · rw [min_eq_left (Nat.pow_le_pow_right two_pos h), show ((a : ℤ) - b).natAbs = b - a by omega,
+      Nat.cast_sub h]
+    real_log
 
 end Rank
 

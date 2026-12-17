@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Geometry.Orthogonal.Encoding
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -49,21 +50,35 @@ private theorem computable_length :
 
 attribute [local fun_prop] computable_length computableInPolyTime_direction
 
+/-- Input bundle `(start, stop, step)` for advancing along an orthogonal segment. -/
+private structure SegmentStepIn where
+  /-- Starting grid point of the segment. -/
+  start : Point
+  /-- Ending grid point of the segment. -/
+  stop : Point
+  /-- Non-negative step offset along the segment direction. -/
+  step : ℕ
+
+/-- Private right-nested `encProd` framing for `SegmentStepIn`: `start` (`encPoint`), `stop`
+(`encPoint`), and unary `step` (`encUnary`) in field order. Purely private flattened helper
+replacing `(Point × Point) × ℕ` in `computable_advance` (reassociating the left-nested
+endpoint pair); does not affect any public encoding. -/
+private enc_structure encSegmentStepIn : SegmentStepIn where
+  start : encPoint, stop : encPoint, step : encUnary
+
 private theorem computable_advance :
-    ComputableInPolyTime (fun p : (Point × Point) × ℕ =>
-      p.1.1 + p.2 • direction p.1.1 p.1.2)
-      (encProd (encProd encPoint encPoint) encUnary) encPoint := by
-  have _ : ComputableInPolyTime
-      (fun p : (Point × Point) × ℕ => (p.2 : ℤ))
-      (encProd (encProd encPoint encPoint) encUnary) encIntBin :=
+    ComputableInPolyTime (fun s : SegmentStepIn =>
+      s.start + s.step • direction s.start s.stop)
+      encSegmentStepIn encPoint := by
+  have _ : ComputableInPolyTime (fun s : SegmentStepIn => (s.step : ℤ))
+      encSegmentStepIn encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp (by polytime)
-  have _ : ComputableInPolyTime
-      (fun p : (Point × Point) × ℕ => direction p.1.1 p.1.2)
-      (encProd (encProd encPoint encPoint) encUnary) encPoint := by polytime
-  change ComputableInPolyTime (fun p : (Point × Point) × ℕ =>
-      (p.1.1.1 + (p.2 : ℤ) * (direction p.1.1 p.1.2).1,
-        p.1.1.2 + (p.2 : ℤ) * (direction p.1.1 p.1.2).2))
-      (encProd (encProd encPoint encPoint) encUnary) encPoint
+  have _ : ComputableInPolyTime (fun s : SegmentStepIn => direction s.start s.stop)
+      encSegmentStepIn encPoint := by polytime
+  change ComputableInPolyTime (fun s : SegmentStepIn =>
+      (s.start.1 + (s.step : ℤ) * (direction s.start s.stop).1,
+        s.start.2 + (s.step : ℤ) * (direction s.start s.stop).2))
+      encSegmentStepIn encPoint
   unfold encPoint at *
   polytime
 
@@ -81,17 +96,33 @@ private theorem computable_last :
 
 attribute [local fun_prop] computable_consecutivePairs computable_last
 
+/-- Input bundle `(budget, start, stop)` for enumerating a bounded prefix of a segment. -/
+private structure SegmentPrefixIn where
+  /-- Maximum number of segment steps to emit. -/
+  budget : ℕ
+  /-- Starting grid point of the segment. -/
+  start : Point
+  /-- Ending grid point of the segment. -/
+  stop : Point
+
+/-- Private right-nested `encProd` framing for `SegmentPrefixIn`: unary `budget` (`encUnary`),
+`start` (`encPoint`), and `stop` (`encPoint`) in field order, matching
+`encProd encUnary (encProd encPoint encPoint)` bit-for-bit. -/
+private enc_structure encSegmentPrefixIn : SegmentPrefixIn where
+  budget : encUnary, start : encPoint, stop : encPoint
+
 private theorem computable_prefix :
-    ComputableInPolyTime (fun p : ℕ × (Point × Point) =>
-      (List.range (min p.1 (length p.2.1 p.2.2))).map
-        fun i => p.2.1 + i • direction p.2.1 p.2.2)
-      (encProd encUnary (encProd encPoint encPoint)) (encList encPoint) := by
-  have _ : ComputableInPolyTime (fun p : ℕ × (Point × Point) =>
-      min p.1 (length p.2.1 p.2.2))
-      (encProd encUnary (encProd encPoint encPoint)) encUnary :=
+    ComputableInPolyTime (fun s : SegmentPrefixIn =>
+      (List.range (min s.budget (length s.start s.stop))).map
+        fun i => s.start + i • direction s.start s.stop)
+      encSegmentPrefixIn (encList encPoint) := by
+  have _ : ComputableInPolyTime (fun s : SegmentPrefixIn =>
+      min s.budget (length s.start s.stop))
+      encSegmentPrefixIn encUnary :=
     ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
   exact ComputableInPolyTime.mapWithInput (by polytime)
-    (computable_advance.comp' (g := fun p : (ℕ × (Point × Point)) × ℕ => (p.1.2, p.2))
+    (computable_advance.comp'
+      (g := fun p : SegmentPrefixIn × ℕ => (⟨p.1.start, p.1.stop, p.2⟩ : SegmentStepIn))
       (by polytime))
 
 /-- Bounded unit enumeration is polynomial-time with binary coordinates and a unary budget.
@@ -106,7 +137,9 @@ theorem computableInPolyTime_subdivideWithin :
         fun i => e.1 + i • direction e.1 e.2)
       (encProd encUnary (encList encPoint)) (encList encPoint) :=
     ComputableInPolyTime.flatMapWithInput (encB := encPoint) (by polytime)
-      (computable_prefix.comp' (g := fun p : (ℕ × Route) × (Point × Point) => (p.1.1, p.2))
+      (computable_prefix.comp'
+        (g := fun p : (ℕ × Route) × (Point × Point) =>
+          (⟨p.1.1, p.2.1, p.2.2⟩ : SegmentPrefixIn))
         (by polytime))
   simp only [subdivideWithin, min_comm]
   exact ComputableInPolyTime.listAppend' hflat (computable_last.comp (by polytime))

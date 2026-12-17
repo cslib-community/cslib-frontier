@@ -1,0 +1,553 @@
+/-
+Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Abdulrahman Diaa
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Protocols.Plookup.AGM
+import CslibFrontierTests.Crypto.KZG
+import CslibFrontier.Tactic.RealizePPT
+
+/-!
+# Concrete Witnesses for KZG-Compiled Plookup, `q`-SDH Binding, and Interactive AGM Soundness
+
+External-module non-vacuity and soundness-experiment tests for
+`CslibFrontier.Crypto.Protocols.Plookup.KZG` and `CslibFrontier.Crypto.Protocols.Plookup.AGM` using
+`CslibFrontierTests.Crypto.KZG.testPairing`:
+
+1. **Completeness at concrete challenges (`p = 7`)**: `plookupKZG_complete` at
+   `(β, γ, v, ζ) = (0, γ, 1, 0)` for a `γ` with nonzero grand-product denominators, witnessing that
+   the denominator guard is satisfiable.
+2. **Nontrivial winning transcript-binding break (`p = 7`)**: two verifying ten-slot transcripts
+   against zero commitments that disagree on slot `f(0)` (`0 ≠ 1`), on which
+   `plookupTranscriptExtractQSDH_sound` yields a valid `q`-SDH witness.
+3. **Forged verifying proof and explicit extraction (`p = 7`)**: a `plookupKZGVerify`-accepting
+   proof against honest commitments to the all-zero tuple with forged claim `Z(0) = 1`, on which
+   `plookupKZGExtract` returns the shifted trapdoor `(0, 3⁻¹ • g₀)`.
+4. **Known-polynomial soundness experiment (`p = 37`)**: the honest-opening prover with `f = C 2`
+   against table `(1, 1, 1)` satisfies `plookupKZGCheat` at `(τ = 3, 0, 0, 0, 0)`, never
+   satisfies `plookupKZGExtractWin`, and cheats with probability at most `24 / 37 < 1`.
+5. **Input-reading transcript adversary**: `genTranscriptAdv P` satisfies
+   `PlookupKZGTranscriptBindAdversary.IsPPT`, and `isPPT_plookupTranscriptToQSDH` applies to it.
+6. **Interactive AGM non-vacuity and boundary witnesses (`p = 37`, `tSrs = 4`)**: `cheatAGMProver P`
+   is uniform strict PPT, has concrete `< 1` soundness slack `133 / 148 < 1` at `n = 4`, cheats on
+   in-support `p37` whenever `γ = 0` (`IsPlookupAGMCheat`, `0 < succProbability`, and
+   `¬ PlookupKZGAGMSound testPairing agmSpec37`), while MSM-mismatched and degree-overflow
+   representations fail `IsValidKZGAlgebraicRep` and `IsPlookupAGMCheat`.
+-/
+
+set_option linter.privateModule false
+
+open Polynomial Finset Cslib Cslib.Crypto Cslib.Crypto.BonehBoyenSig
+open Cslib.Crypto.Protocols.KZG Cslib.Crypto.Protocols.Plookup
+open Cslib.Crypto.Protocols.PolynomialIOP (GrandProdChallenges)
+open Cslib.Probability Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.KZG
+open scoped ENNReal
+
+private abbrev p7 : PrimeDesc := ⟨7, by decide⟩
+
+private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+private abbrev p37 : PrimeDesc := ⟨37, by decide⟩
+
+private instance : Fact (Nat.Prime 37) := ⟨by decide⟩
+
+private theorem kzgVerifySingle_zero_forge_p7 :
+    kzgVerifySingle (KZGSRS.setup testPairing p7 4 (3 : ZMod 7))
+      (0 : ZMod 7) (0 : ZMod 7) (1 : ZMod 7) (-(3 : ZMod 7)⁻¹) = true := by
+  rw [kzgVerifySingle_eq_true_iff]
+  simp only [KZGSRS.setup, zero_sub, zero_smul, sub_zero, one_smul]
+  have h1 : testPairing.pair p7 (-(1 : ZMod 7)) (testPairing.G₁.generator p7) =
+      (-1 : ZMod 7) • testPairing.GT.generator p7 := by
+    simpa only [neg_one_smul, one_smul, mul_one] using
+      testPairing.pair_smul_generator_smul_generator (d := p7) (-1 : ZMod 7) (1 : ZMod 7)
+  have h2 : testPairing.pair p7 (-(3 : ZMod 7)⁻¹) ((3 : ZMod 7) • testPairing.G₁.generator p7) =
+      (-(3 : ZMod 7)⁻¹ * 3) • testPairing.GT.generator p7 := by
+    simpa only [smul_eq_mul, mul_one] using
+      testPairing.pair_smul_generator_smul_generator (d := p7) (-(3 : ZMod 7)⁻¹) (3 : ZMod 7)
+  have h3 : (-(3 : ZMod 7)⁻¹ * 3 : ZMod 7) = -1 := by
+    rw [neg_mul, inv_mul_cancel₀ (by decide)]
+  change testPairing.pair p7 (-(1 : ZMod 7)) (testPairing.G₁.generator p7) =
+    testPairing.pair p7 (-(3 : ZMod 7)⁻¹) ((3 : ZMod 7) • testPairing.G₁.generator p7)
+  rw [h1, h2, h3]
+
+/-- Completeness witness over `testPairing` at `p = 7`, `τ = 3`: for `f = (3, 1)` and
+`t = (1, 3, 5)`, `plookupKZG_complete` yields a merged vector `s` and a `γ` with nonzero
+grand-product denominators at `β = 0`, and the honest KZG-compiled proof verifies at the concrete
+challenges `(β, γ, v, ζ) = (0, γ, 1, 0)`. -/
+example :
+    let srs := KZGSRS.setup testPairing p7 4 (3 : ZMod 7)
+    let t : Fin 3 → ZMod 7 := ![1, 3, 5]
+    let f : Fin 2 → ZMod 7 := ![3, 1]
+    ∃ (s : Fin 5 → ZMod 7) (γ : ZMod 7),
+      (∀ k : Fin 2, plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) 0 γ k ≠ 0) ∧
+        let fPoly := plookupInterp 1 (2 : ZMod 7) (Fin.snoc f 0)
+        let tPoly := plookupInterp 1 (2 : ZMod 7) t
+        let h₁Poly := plookupInterp 1 (2 : ZMod 7) (plookupSplitH₁ s)
+        let h₂Poly := plookupInterp 1 (2 : ZMod 7) (plookupSplitH₂ s)
+        let zPoly := plookupInterp 1 (2 : ZMod 7)
+          (plookupGrandProd f t (plookupSplitH₁ s) (plookupSplitH₂ s) 0 γ)
+        let qPoly := plookupQuotPoly 1 (2 : ZMod 7) 0 γ 1 fPoly tPoly h₁Poly h₂Poly zPoly
+        plookupKZGVerify srs 1 2 0 γ 1 0
+          (plookupKZGCommit srs fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
+          (plookupKZGEvals (2 : ZMod 7) 0 fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
+          (plookupKZGOpen srs 2 0 fPoly tPoly h₁Poly h₂Poly zPoly qPoly) = true := by
+  intro srs t f
+  have hω : IsPrimitiveRoot (2 : ZMod 7) 3 :=
+    IsPrimitiveRoot.mk_of_lt (2 : ZMod 7) (by decide) (by decide) fun l hl1 hl2 => by
+      interval_cases l <;> decide
+  have hf : ∀ i : Fin 2, f i ∈ Set.range t := fun i => by
+    fin_cases i
+    · exact ⟨1, by decide⟩
+    · exact ⟨0, by decide⟩
+  obtain ⟨s, hs⟩ :=
+    plookupKZG_complete (P := testPairing) (desc := p7) (tSrs := 4) (3 : ZMod 7) hω (by omega) hf
+  let bad : Finset (ZMod 7) :=
+    {-plookupSplitH₁ (d := 1) s 0, -plookupSplitH₁ (d := 1) s 1,
+      -plookupSplitH₂ (d := 1) s 0, -plookupSplitH₂ (d := 1) s 1}
+  have hbad_lt : bad.card < (Finset.univ : Finset (ZMod 7)).card := by
+    calc bad.card ≤ 4 := by
+          refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+          refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+          refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+          simp
+      _ < 7 := by decide
+      _ = (Finset.univ : Finset (ZMod 7)).card := by simp [ZMod.card]
+  obtain ⟨γ, _, hγ⟩ := Finset.exists_mem_notMem_of_card_lt_card hbad_lt
+  have hden : ∀ k : Fin 2, plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) 0 γ k ≠ 0 := by
+    intro k
+    have hne : ∀ x : ZMod 7, -x ∈ bad → γ + x ≠ 0 := fun x hx h0 =>
+      hγ (by rwa [eq_neg_of_add_eq_zero_left h0])
+    fin_cases k <;> simp only [plookupDen, add_zero, mul_one, zero_mul] <;>
+      exact mul_ne_zero (hne _ (by simp [bad])) (hne _ (by simp [bad]))
+  exact ⟨s, γ, hden, hs 0 γ 1 0 hden⟩
+
+/-- Nontrivial winning Plookup KZG transcript-binding witness over `testPairing` at `p = 7`,
+`τ = 3`: two verifying ten-slot transcripts for zero commitments disagree on slot `f(0)` (`0 ≠ 1`),
+and `plookupTranscriptExtractQSDH` extracts a valid `q`-SDH witness `(c, encode ((3 + c)⁻¹ • g₀))`
+with `3 + c ≠ 0`. -/
+example :
+    ∃ out : PlookupTranscriptBreak,
+      IsEncodedPlookupKZGTranscriptBreak testPairing p7 4 (3 : ZMod 7) out ∧
+        let res := plookupTranscriptExtractQSDH testPairing p7 out
+        (3 : ZMod 7) + (res.1 : ZMod 7) ≠ 0 ∧
+          res.2 = testPairing.G₀.encode p7
+            (((3 : ZMod 7) + (res.1 : ZMod 7))⁻¹ • testPairing.G₀.generator p7) := by
+  let enc0 : List Bool := testPairing.G₀.encode p7 (0 : ZMod 7)
+  let s0 : PlookupSlotWord := ⟨0, enc0⟩
+  let s1 : PlookupSlotWord := ⟨1, testPairing.G₀.encode p7 (-(3 : ZMod 7)⁻¹)⟩
+  let o1 : PlookupOpenWords := ⟨s0, s0, s0, s0, s0, s0, s0, s0, s0, s0⟩
+  let o2 : PlookupOpenWords := ⟨s1, s0, s0, s0, s0, s0, s0, s0, s0, s0⟩
+  let out : PlookupTranscriptBreak := ⟨⟨enc0, enc0, enc0, enc0, enc0, enc0⟩, 2, 0, o1, o2⟩
+  have hslot0 : ∀ z : ZMod 7, IsValidEncodedKZGSlot testPairing p7 4 (3 : ZMod 7) enc0 z s0 :=
+    fun z => ⟨0, 0, rfl, rfl, by simp [kzgVerifySingle, s0]⟩
+  have hslot1 : IsValidEncodedKZGSlot testPairing p7 4 (3 : ZMod 7) enc0 (0 : ZMod 7) s1 :=
+    ⟨0, -(3 : ZMod 7)⁻¹, rfl, rfl, by simpa [s1] using kzgVerifySingle_zero_forge_p7⟩
+  have hbreak : IsEncodedPlookupKZGTranscriptBreak testPairing p7 4 (3 : ZMod 7) out :=
+    ⟨⟨hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _,
+        hslot0 _⟩,
+      ⟨hslot1, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _, hslot0 _,
+        hslot0 _⟩,
+      Or.inl (by decide)⟩
+  exact ⟨out, hbreak, plookupTranscriptExtractQSDH_sound testPairing p7 4 (3 : ZMod 7) hbreak⟩
+
+/-- Concrete forged verifying proof over `testPairing` at `p = 7`, `τ = 3`: against honest
+commitments to the all-zero tuple at `β = γ = v = ζ = 0`, the claimed value `Z(0) = 1` is forged
+with proof `-(3⁻¹) • g₀`, `plookupKZGVerify` accepts, and `plookupKZGExtract` returns the shifted
+trapdoor `(0, 3⁻¹ • g₀)`. -/
+example :
+    let srs := KZGSRS.setup testPairing p7 4 (3 : ZMod 7)
+    let z0 : Polynomial (ZMod 7) := 0
+    let evals : PlookupEvaluations (ZMod 7) := ⟨0, 0, 0, 0, 0, 0, 0, 1, 0, 0⟩
+    let opens : PlookupOpenings (ZMod 7) := ⟨0, 0, 0, 0, 0, 0, 0, -(3 : ZMod 7)⁻¹, 0, 0⟩
+    plookupKZGVerify srs 1 2 0 0 0 0 (plookupKZGCommit srs z0 z0 z0 z0 z0 z0) evals opens = true ∧
+      plookupKZGExtract srs 2 0 z0 z0 z0 z0 z0 z0 evals opens =
+        some (0, (3 : ZMod 7)⁻¹ • testPairing.G₀.generator p7) := by
+  intro srs z0 evals opens
+  have h0 : ∀ z : ZMod 7, kzgVerifySingle srs (0 : ZMod 7) z 0 0 = true := fun z => by
+    simp [kzgVerifySingle]
+  constructor
+  · simp only [plookupKZGVerify, plookupKZGCommit, z0, kzgCommit_zero, evals, opens, h0,
+      Bool.true_and, Bool.and_eq_true, decide_eq_true_eq, and_true]
+    refine ⟨kzgVerifySingle_zero_forge_p7, ?_⟩
+    simp [plookupCheckEq, plookupCheckLHS]
+  · simp [plookupKZGExtract, plookupForgedSlotExtract, z0, evals, opens, kzgOpenSingle,
+      kzgQuotient, kzgCommit_zero, kzgExtractTrapdoor]
+
+/-- Soundness-experiment witness over `testPairing` at `p = 37` (`d = 1`, `ω = 10`, `tSrs = 4`):
+the honest-opening prover with `f = C 2` against the constant table `(1, 1, 1)`, `Z = 1` and
+`Q = 0` cheats at trapdoor `3` and the all-zero challenges (the aggregation challenge `0` discards
+the grand-product identity), never makes `plookupKZGExtract` succeed, and by
+`plookupKZG_cheat_prob_le_add_extractWin_prob` cheats with probability at most `24 / 37 < 1`. -/
+example :
+    let t : Fin 3 → ZMod 37 := fun _ => 1
+    let prover : PlookupKZGProver testPairing p37 4 :=
+      { fPoly := fun _ => C 2, h₁Poly := fun _ => 0, h₂Poly := fun _ => 0
+        zPoly := fun _ _ _ => 1, qPoly := fun _ _ _ _ => 0
+        evals := fun _ ch => plookupKZGEvals 10 ch.ζ (C 2) (plookupInterp 1 10 t) 0 0 1 0
+        opens := fun srs ch => plookupKZGOpen srs 10 ch.ζ (C 2) (plookupInterp 1 10 t) 0 0 1 0 }
+    plookupKZGCheat prover 1 10 t 3 ⟨0, 0, 0, 0⟩ ∧
+      (∀ τ ch, ¬ plookupKZGExtractWin prover 1 10 t τ ch) ∧
+      (PMF.uniformOfFintype (ZMod 37 × GrandProdChallenges (ZMod 37))).toOuterMeasure
+        {x | plookupKZGCheat prover 1 10 t x.1 x.2} < 1 := by
+  intro t prover
+  have hω : IsPrimitiveRoot (10 : ZMod 37) 3 :=
+    IsPrimitiveRoot.mk_of_lt (10 : ZMod 37) (by decide) (by decide) fun l hl1 hl2 => by
+      interval_cases l <;> decide
+  have hdeg : prover.DegreeLE :=
+    ⟨fun _ => by simp [prover], fun _ => by simp [prover], fun _ => by simp [prover],
+      fun _ _ _ => by simp [prover], fun _ _ _ _ => by simp [prover]⟩
+  have htd : (plookupInterp 1 (10 : ZMod 37) t).natDegree ≤ 4 :=
+    (natDegree_plookupInterp_le t).trans (by decide)
+  have hbad : ∃ i : Fin 2, (C 2 : (ZMod 37)[X]).eval ((10 : ZMod 37) ^ i.val) ∉ Set.range t := by
+    refine ⟨0, ?_⟩
+    rintro ⟨k, hk⟩
+    simp only [t, eval_C] at hk
+    exact absurd hk (by decide)
+  have hver := (plookupKZGVerify_honest_iff (P := testPairing) (desc := p37) (tSrs := 4)
+    (fPoly := C 2) (tPoly := plookupInterp 1 10 t) (h₁Poly := 0) (h₂Poly := 0) (zPoly := 1)
+    (qPoly := 0) (3 : ZMod 37) 1 10 0 0 0 0 (by simp) htd (by simp) (by simp) (by simp)
+    (by simp)).mpr (by
+      rw [eval_plookupAggPoly]
+      simp)
+  have hcheat : plookupKZGCheat prover 1 10 t 3 ⟨0, 0, 0, 0⟩ := ⟨hver, hbad⟩
+  have hwin : ∀ τ ch, ¬ plookupKZGExtractWin prover 1 10 t τ ch := fun τ ch => by
+    simp [plookupKZGExtractWin, plookupKZGExtract, plookupForgedSlotExtract, plookupKZGEvals,
+      prover]
+  have hle := plookupKZG_cheat_prob_le_add_extractWin_prob hω (by decide) prover hdeg t
+  rw [show {x : ZMod 37 × GrandProdChallenges (ZMod 37) |
+      plookupKZGExtractWin prover 1 10 t x.1 x.2} = ∅ from
+    Set.eq_empty_of_forall_notMem fun x => hwin x.1 x.2, MeasureTheory.measure_empty,
+    add_zero] at hle
+  have hlt : ((24 : ℕ) : ℝ≥0∞) / (37 : ℕ) < 1 :=
+    (ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (ENNReal.natCast_ne_top 37))).mpr (by
+      rw [one_mul]
+      exact_mod_cast (by decide : 24 < 37))
+  exact ⟨hcheat, hwin, lt_of_le_of_lt hle hlt⟩
+
+/-- Input-reading Plookup transcript-binding adversary over any `P`: every commitment and opening
+proof is the encoded generator of the received description `inp.desc`. -/
+private def genTranscriptAdv (P : PairingGroupFamily) : PlookupKZGTranscriptBindAdversary P :=
+  fun _ inp =>
+    let g := P.G₀.encode inp.desc (P.G₀.generator inp.desc)
+    let s : PlookupSlotWord := ⟨0, g⟩
+    let o : PlookupOpenWords := ⟨s, s, s, s, s, s, s, s, s, s⟩
+    pure ⟨⟨g, g, g, g, g, g⟩, 0, 0, o, o⟩
+
+/-- `genTranscriptAdv P` is an input-reading uniform strict-PPT witness for
+`PlookupKZGTranscriptBindAdversary.IsPPT` (#11067). -/
+private theorem genTranscriptAdv_isPPT (P : PairingGroupFamily) : (genTranscriptAdv P).IsPPT := by
+  have hd := encQSDHInput_desc_polyTime P (ComputableInPolyTime.snd encUnary (encQSDHInput P))
+  have hg := P.G₀.computableInPolyTime_encode_generator hd
+  unfold PlookupKZGTranscriptBindAdversary.IsPPT genTranscriptAdv
+  refine ComputableInPolyTime.isPPTOn ?_
+  realize_ppt
+
+/-- `isPPT_plookupTranscriptToQSDH` applies to the input-reading adversary `genTranscriptAdv P`
+over an arbitrary `P : PairingGroupFamily`. -/
+example (P : PairingGroupFamily) : (plookupTranscriptToQSDH P (genTranscriptAdv P)).IsPPT :=
+  isPPT_plookupTranscriptToQSDH P (genTranscriptAdv_isPPT P)
+
+/-! ## Concrete Witnesses for KZG-Compiled Plookup Algebraic Soundness (`Plookup.AGM`) -/
+
+/-- Input-reading uniform strict-PPT algebraic prover over any pairing family: outputs valid
+algebraic representations for `(f, h₁, h₂, Z, Q) = (0, 0, 0, C 1, 0)` and zero KZG opening proofs
+with evaluations `(0, 1, 1, 0, 0, 0, 0, 1, 1, 0)`. -/
+private def cheatAGMProver (P : PairingGroupFamily) : PlookupKZGAlgebraicProver P where
+  commit₁ _ pub :=
+    let g := P.G₀.encode pub.desc (P.G₀.generator pub.desc)
+    let z := P.G₀.smul (pub.desc, 0, g)
+    pure ⟨z, [], z, [], z, [], z⟩
+  commit₂ _ pub st _ _ :=
+    let g := P.G₀.encode pub.desc (P.G₀.generator pub.desc)
+    pure ⟨g, [1], st⟩
+  commit₃ _ pub st _ _ _ :=
+    let g := P.G₀.encode pub.desc (P.G₀.generator pub.desc)
+    let z := P.G₀.smul (pub.desc, 0, g)
+    pure ⟨z, [], st⟩
+  openProof _ pub _ _ _ _ _ :=
+    let g := P.G₀.encode pub.desc (P.G₀.generator pub.desc)
+    let z := P.G₀.smul (pub.desc, 0, g)
+    let s0 : PlookupSlotWord := ⟨0, z⟩
+    let s1 : PlookupSlotWord := ⟨1, z⟩
+    pure ⟨s0, s1, s1, s0, s0, s0, s0, s1, s1, s0⟩
+
+private theorem cheatAGMProver_isPPT (P : PairingGroupFamily) : (cheatAGMProver P).IsPPT := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine ComputableInPolyTime.isPPTOn ?_
+    have hdesc : ComputableInPolyTime
+        (fun x : ℕ × PlookupKZGPublicInput P => x.2.desc)
+        (encPlookupAGMIn₁ P) P.G₀.encDesc := by realize_ppt
+    have hg := P.G₀.computableInPolyTime_encode_generator hdesc
+    have hsmul := P.G₀.computableInPolyTime_smul
+    realize_ppt
+  · refine ComputableInPolyTime.isPPTOn ?_
+    have hdesc : ComputableInPolyTime
+        (fun x : ℕ × PlookupKZGPublicInput P × List Bool × ℕ × ℕ => x.2.1.desc)
+        (encPlookupAGMIn₂ P) P.G₀.encDesc := by realize_ppt
+    have hg := P.G₀.computableInPolyTime_encode_generator hdesc
+    realize_ppt
+  · refine ComputableInPolyTime.isPPTOn ?_
+    have hdesc : ComputableInPolyTime
+        (fun x : ℕ × PlookupKZGPublicInput P × List Bool × ℕ × ℕ × ℕ => x.2.1.desc)
+        (encPlookupAGMIn₃ P) P.G₀.encDesc := by realize_ppt
+    have hg := P.G₀.computableInPolyTime_encode_generator hdesc
+    have hsmul := P.G₀.computableInPolyTime_smul
+    realize_ppt
+  · refine ComputableInPolyTime.isPPTOn ?_
+    have hdesc : ComputableInPolyTime
+        (fun x : ℕ × PlookupKZGPublicInput P × List Bool × ℕ × ℕ × ℕ × ℕ => x.2.1.desc)
+        (encPlookupAGMIn₄ P) P.G₀.encDesc := by realize_ppt
+    have hg := P.G₀.computableInPolyTime_encode_generator hdesc
+    have hsmul := P.G₀.computableInPolyTime_smul
+    realize_ppt
+
+/-- Concrete `p = 37` Plookup spec (`d = 1`, `tSrs = 4`, primitive 3rd root `ω = 10 mod 37`,
+constant table `[1, 1, 1]`). -/
+private noncomputable def agmSpec37 : PlookupKZGSpec testPairing where
+  tSrs := fun _ => 4
+  setup := fun _ => PMF.pure p37
+  d := fun _ => 1
+  ω := fun _ _ => 10
+  table := fun _ _ => [1, 1, 1]
+  tSrs_poly := ⟨1, Filter.eventually_atTop.mpr ⟨4, fun _ hn => by simpa using hn⟩⟩
+  d_ppt := by realize_ppt
+  ω_ppt := by realize_ppt
+  table_ppt := by realize_ppt
+  d_le_tSrs := fun _ => by norm_num
+  isPrimitiveRoot_ω := fun _ desc hdesc => by
+    have hEq : desc = p37 := by
+      simpa only [PMF.support_pure, Set.mem_singleton_iff] using hdesc
+    subst hEq
+    exact IsPrimitiveRoot.mk_of_lt (10 : ZMod p37.val) (by decide) (by decide)
+      fun l hl1 hl2 => by
+        interval_cases l <;> decide
+  table_length := fun _ _ _ => rfl
+
+private abbrev agmGen37 : List Bool :=
+  testPairing.G₀.encode p37 (testPairing.G₀.generator p37)
+
+private abbrev agmZero37 : List Bool :=
+  testPairing.G₀.smul (p37, 0, agmGen37)
+
+private abbrev agmCheatC₁ : PlookupAlgCommit₁ :=
+  ⟨agmZero37, [], agmZero37, [], agmZero37, [], agmZero37⟩
+
+private abbrev agmCheatC₂ : PlookupAlgCommit₂ :=
+  ⟨agmGen37, [1], agmZero37⟩
+
+private abbrev agmCheatC₃ : PlookupAlgCommit₃ :=
+  ⟨agmZero37, [], agmZero37⟩
+
+private abbrev agmCheatS0 : PlookupSlotWord := ⟨0, agmZero37⟩
+
+private abbrev agmCheatS1 : PlookupSlotWord := ⟨1, agmZero37⟩
+
+private abbrev agmCheatOp : PlookupOpenWords :=
+  ⟨agmCheatS0, agmCheatS1, agmCheatS1, agmCheatS0, agmCheatS0,
+    agmCheatS0, agmCheatS0, agmCheatS1, agmCheatS1, agmCheatS0⟩
+
+private theorem powerTable37_eq_ofFn (τ : ZMod (testPairing.G₀.order p37)) :
+    testPairing.G₀.powerTable p37 4 τ = List.ofFn fun i : Fin 5 =>
+      testPairing.G₀.encode p37 ((τ ^ i.val) • testPairing.G₀.generator p37) := by
+  refine List.ext_getElem (by simp) fun i hi1 _ => ?_
+  simp only [List.getElem_ofFn, testPairing.G₀.getElem_powerTable p37 4 τ hi1]
+
+private theorem cheatAGMProver_cheat_at_gamma_zero (n : ℕ)
+    (τ β v ζ : ZMod (testPairing.G₀.order p37)) :
+    IsPlookupAGMCheat testPairing agmSpec37 n p37 τ
+      agmCheatC₁ β 0 agmCheatC₂ v agmCheatC₃ ζ agmCheatOp := by
+  have hzG : agmZero37 = testPairing.G₀.encode p37 (0 : testPairing.G₀.Carrier p37) := by
+    change testPairing.G₀.smul
+      (p37, 0, testPairing.G₀.encode p37 (testPairing.G₀.generator p37)) = _
+    rw [testPairing.G₀.smul_encode]
+    simp
+  have hmsm0 : agmZero37 =
+      testPairing.G₀.groupMsmWord p37 [] (testPairing.G₀.powerTable p37 4 τ) := by
+    simp [hzG, PrimeOrderGroupFamily.groupMsmWord]
+  have hmsm1 : agmGen37 =
+      testPairing.G₀.groupMsmWord p37 [1] (testPairing.G₀.powerTable p37 4 τ) := by
+    rw [powerTable37_eq_ofFn, PrimeOrderGroupFamily.groupMsmWord_ofFn_nat]
+    simp [agmGen37, Fin.sum_univ_five]
+  have hrep0 : IsValidKZGAlgebraicRep testPairing p37 4 (testPairing.G₀.powerTable p37 4 τ)
+      agmZero37 [] := ⟨by simp, hmsm0⟩
+  have hrep1 : IsValidKZGAlgebraicRep testPairing p37 4 (testPairing.G₀.powerTable p37 4 τ)
+      agmGen37 [1] := ⟨by simp, hmsm1⟩
+  have hω : IsPrimitiveRoot (10 : ZMod p37.val) 3 :=
+    agmSpec37.isPrimitiveRoot_ω n p37 (by simp [agmSpec37])
+  have htabVec : plookupTableVec agmSpec37 n p37 = fun _ => (1 : ZMod 37) := by
+    ext k
+    fin_cases k <;> rfl
+  have htPoly : plookupInterp 1 (10 : ZMod 37) (plookupTableVec agmSpec37 n p37) = C 1 := by
+    let vals : Fin 3 → ZMod 37 := plookupTableVec agmSpec37 n p37
+    let v : Fin 3 → ZMod 37 := fun k => (10 : ZMod 37) ^ k.val
+    have hvInj : Set.InjOn v (Finset.univ : Finset (Fin 3)) :=
+      fun i _ j _ hij => Fin.ext (hω.pow_inj i.isLt j.isLt hij)
+    have hdegT : (plookupInterp 1 (10 : ZMod 37) vals).degree <
+        (Finset.univ : Finset (Fin 3)).card := by
+      refine Polynomial.degree_le_natDegree.trans_lt ?_
+      rw [Finset.card_univ, Fintype.card_fin]
+      exact_mod_cast (natDegree_plookupInterp_le vals).trans_lt (by decide)
+    have hdeg1 : (C (1 : ZMod 37)).degree < (Finset.univ : Finset (Fin 3)).card := by
+      rw [Finset.card_univ, Fintype.card_fin]
+      exact Polynomial.degree_C_le.trans_lt (WithBot.coe_lt_coe.mpr (by decide))
+    rw [_root_.Lagrange.eq_interpolate hvInj hdegT, _root_.Lagrange.eq_interpolate hvInj hdeg1]
+    refine congrArg (_root_.Lagrange.interpolate Finset.univ v) (funext fun k => ?_)
+    dsimp only [v]
+    rw [eval_plookupInterp hω vals k]
+    simp [vals, htabVec]
+  have hcommT : testPairing.G₀.encode p37
+      (kzgCommit (KZGSRS.setup testPairing p37 (agmSpec37.tSrs n) τ)
+        (plookupInterp (agmSpec37.d n) (agmSpec37.ω n p37 : ZMod (testPairing.G₀.order p37))
+          (plookupTableVec agmSpec37 n p37))) = agmGen37 := by
+    change testPairing.G₀.encode p37
+        (kzgCommit (KZGSRS.setup testPairing p37 (agmSpec37.tSrs n) τ)
+          (plookupInterp 1 (10 : ZMod 37) (plookupTableVec agmSpec37 n p37))) = agmGen37
+    rw [htPoly, kzgCommit_C]
+    simp [agmGen37, KZGSRS.setup]
+  have hslot0 (pt : ZMod (testPairing.G₀.order p37)) :
+      IsValidEncodedKZGSlot testPairing p37 4 τ agmZero37 pt agmCheatS0 :=
+    ⟨0, 0, hzG, hzG, by simp [kzgVerifySingle]⟩
+  have hslot1 (pt : ZMod (testPairing.G₀.order p37)) :
+      IsValidEncodedKZGSlot testPairing p37 4 τ agmGen37 pt agmCheatS1 :=
+    ⟨testPairing.G₀.generator p37, 0, rfl, hzG, by simp [kzgVerifySingle, testPairing, primeFields]⟩
+  refine ⟨⟨hrep0, hrep0, hrep0, hrep1, hrep0⟩,
+    ⟨hslot0 _, hcommT.symm ▸ hslot1 _, hcommT.symm ▸ hslot1 _, hslot0 _, hslot0 _, hslot0 _,
+      hslot0 _, hslot1 _, hslot1 _, hslot0 _⟩,
+    ?_, ⟨0, ?_⟩⟩
+  · simp [plookupCheckEq, plookupCheckLHS, plookupOpenWordsToEvals]
+  · rw [htabVec]
+    rintro ⟨k, hk⟩
+    simp [Polynomial.ofNatCoeffList] at hk
+
+/-- Concrete `< 1` slack bound at `n = 4, p = 37, d = 1, tSrs = 4`:
+`24/37 + 4/16 = 133/148 < 1`. -/
+example :
+    (plookupKZGAGMSoundGame testPairing agmSpec37 (cheatAGMProver testPairing) 4).succProbability ≤
+      (133 : NNReal) / 148 +
+        (qsdhGame testPairing agmSpec37.tSrs agmSpec37.setup
+          (plookupAGMToQSDH testPairing agmSpec37 (cheatAGMProver testPairing)) 4).succProbability ∧
+      (133 : NNReal) / 148 < 1 := by
+  have hle :=
+    succProbability_plookupKZGAGMSoundGame_le testPairing agmSpec37 (cheatAGMProver testPairing) 4
+  have htsum :
+      (∑' desc : testPairing.G₀.Desc,
+          (agmSpec37.setup 4) desc * (↑(testPairing.G₀.order desc))⁻¹) =
+        ((37 : ℝ≥0∞)⁻¹) := by
+    rw [tsum_eq_single p37]
+    · simp [agmSpec37, testPairing, primeFields]
+    · intro desc hne
+      simp [agmSpec37, PMF.pure_apply, hne]
+  have hslack :
+      (4 * ↑(agmSpec37.d 4) + 3 * ↑(agmSpec37.tSrs 4) + 8) *
+          (∑' desc : testPairing.G₀.Desc,
+            (agmSpec37.setup 4) desc * (↑(testPairing.G₀.order desc))⁻¹).toNNReal +
+          4 / 2 ^ 4 =
+        (133 : NNReal) / 148 := by
+    rw [htsum, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    simp [agmSpec37]
+    norm_num
+  refine ⟨?_, ?_⟩
+  · simpa only [hslack] using hle
+  · norm_num
+
+/-- Positive non-vacuity and asymptotic failure witness: `cheatAGMProver` satisfies
+`IsPlookupAGMCheat` on in-support `p37` at `(τ = 3, β = 0, γ = 0, v = 0, ζ = 1)`, achieves
+strictly positive cheating probability at `n = 4`, and refutes `PlookupKZGAGMSound` on
+constant-prime `agmSpec37`. -/
+example :
+    (p37 ∈ (agmSpec37.setup 4).support ∧
+      IsPlookupAGMCheat testPairing agmSpec37 4 p37 3
+        agmCheatC₁ 0 0 agmCheatC₂ 0 agmCheatC₃ 1 agmCheatOp) ∧
+    0 < (plookupKZGAGMSoundGame testPairing agmSpec37
+      (cheatAGMProver testPairing) 4).succProbability ∧
+    ¬ PlookupKZGAGMSound testPairing agmSpec37 := by
+  have hge (n : ℕ) : (1 : NNReal) / 37 ≤
+      (plookupKZGAGMSoundGame testPairing agmSpec37
+        (cheatAGMProver testPairing) n).succProbability := by
+    let u := PMF.uniformOfFintype (ZMod (testPairing.G₀.order p37))
+    have bind_const_le (f : ZMod (testPairing.G₀.order p37) → PMF Bool) (c : ℝ≥0∞)
+        (h : ∀ a, c ≤ f a true) : c ≤ (u.bind f) true := by
+      rw [PMF.bind_apply]
+      calc c = ∑' a, u a * c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        _ ≤ ∑' a, u a * f a true := tsum_le_tsum fun a => mul_le_mul' le_rfl (h a)
+    have hprobENN : (37 : ℝ≥0∞)⁻¹ ≤
+        (plookupKZGAGMSoundGame testPairing agmSpec37 (cheatAGMProver testPairing) n) true := by
+      simp only [plookupKZGAGMSoundGame, agmSpec37, cheatAGMProver, ProbComp.eval_pure,
+        Cslib.Probability.PMF.monad_bind_eq_bind, Cslib.Probability.PMF.monad_pure_eq_pure,
+        PMF.pure_bind]
+      change (37 : ℝ≥0∞)⁻¹ ≤ (u.bind fun τ => u.bind fun β => u.bind fun γ =>
+        u.bind fun v => u.bind fun ζ => PMF.pure (@decide
+          (IsPlookupAGMCheat testPairing agmSpec37 n p37 τ
+            agmCheatC₁ β γ agmCheatC₂ v agmCheatC₃ ζ agmCheatOp)
+          (Classical.propDecidable _))) true
+      refine bind_const_le _ (37 : ℝ≥0∞)⁻¹ fun τ => ?_
+      refine bind_const_le _ (37 : ℝ≥0∞)⁻¹ fun β => ?_
+      rw [PMF.bind_apply]
+      refine le_trans ?_ (le_tsum _ (0 : ZMod (testPairing.G₀.order p37)))
+      have h1 : 1 ≤ (u.bind fun v => u.bind fun ζ => PMF.pure (@decide
+          (IsPlookupAGMCheat testPairing agmSpec37 n p37 τ
+            agmCheatC₁ β 0 agmCheatC₂ v agmCheatC₃ ζ agmCheatOp)
+          (Classical.propDecidable _))) true := by
+        refine bind_const_le _ 1 fun v => ?_
+        exact bind_const_le _ 1 fun ζ => by simp [cheatAGMProver_cheat_at_gamma_zero n τ β v ζ]
+      have hcard : (Fintype.card (ZMod (testPairing.G₀.order p37)) : ℝ≥0∞) = 37 := by
+        rw [ZMod.card]
+        rfl
+      simpa [u, PMF.uniformOfFintype_apply, hcard] using mul_le_mul' (le_refl (u 0)) h1
+    have hnn := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hprobENN
+    simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] at hnn
+    simpa [Game.succProbability, one_div] using hnn
+  refine ⟨⟨by simp [agmSpec37], cheatAGMProver_cheat_at_gamma_zero 4 3 0 0 1⟩,
+    lt_of_lt_of_le (by norm_num) (hge 4), fun hsound => ?_⟩
+  have hneg := hsound (cheatAGMProver testPairing) (cheatAGMProver_isPPT testPairing)
+  obtain ⟨m, hm⟩ := (negligible_iff _).mp hneg 0 ((1 : NNReal) / 37) (by norm_num)
+  have hlt := hm m le_rfl
+  simp only [pow_zero, one_mul] at hlt
+  exact not_le_of_gt hlt (hge m)
+
+/-- Boundary check 1: on in-support `p37` (`tSrs = 4`), an MSM-mismatched commitment word fails
+`IsValidKZGAlgebraicRep` and therefore cannot satisfy `IsPlookupAGMCheat`. -/
+example (β γ v ζ : ZMod (testPairing.G₀.order p37)) (c₂ : PlookupAlgCommit₂)
+    (c₃ : PlookupAlgCommit₃) (op : PlookupOpenWords) :
+    let powers := testPairing.G₀.powerTable p37 (agmSpec37.tSrs 0) 3
+    let c₁ : PlookupAlgCommit₁ :=
+      ⟨testPairing.G₀.encode p37 (0 : ZMod 37), [2, 1], [], [], [], [], []⟩
+    ¬IsValidKZGAlgebraicRep testPairing p37 (agmSpec37.tSrs 0) powers c₁.commF c₁.coeffsF ∧
+      ¬IsPlookupAGMCheat testPairing agmSpec37 0 p37 3 c₁ β γ c₂ v c₃ ζ op := by
+  intro powers c₁
+  have hbad :
+      ¬IsValidKZGAlgebraicRep testPairing p37 (agmSpec37.tSrs 0) powers c₁.commF c₁.coeffsF := by
+    rintro ⟨_, hmsm⟩
+    have hmsmEq :
+        testPairing.G₀.groupMsmWord p37 c₁.coeffsF powers =
+          testPairing.G₀.encode p37 (5 : ZMod 37) := by
+      simp only [powers, agmSpec37, powerTable37_eq_ofFn 3,
+        PrimeOrderGroupFamily.groupMsmWord_ofFn_nat]
+      congr 1
+    have h05 : (0 : ZMod 37) = 5 := testPairing.G₀.encode_injective p37 (hmsm.trans hmsmEq)
+    exact absurd h05 (by decide)
+  exact ⟨hbad, fun h => hbad h.1.1⟩
+
+/-- Boundary check 2: on in-support `p37` (`tSrs = 4`), an SRS-basis degree overflow
+(`coeffsF.length > tSrs + 1`) fails `IsValidKZGAlgebraicRep` even when `commF` equals
+`groupMsmWord`. -/
+example (β γ v ζ : ZMod (testPairing.G₀.order p37)) (c₂ : PlookupAlgCommit₂)
+    (c₃ : PlookupAlgCommit₃) (op : PlookupOpenWords) :
+    let powers := testPairing.G₀.powerTable p37 (agmSpec37.tSrs 0) 3
+    let c₁ : PlookupAlgCommit₁ :=
+      ⟨testPairing.G₀.groupMsmWord p37 [1, 0, 0, 0, 0, 0] powers,
+        [1, 0, 0, 0, 0, 0], [], [], [], [], []⟩
+    ¬IsValidKZGAlgebraicRep testPairing p37 (agmSpec37.tSrs 0) powers c₁.commF c₁.coeffsF ∧
+      ¬IsPlookupAGMCheat testPairing agmSpec37 0 p37 3 c₁ β γ c₂ v c₃ ζ op := by
+  intro powers c₁
+  have hbad :
+      ¬IsValidKZGAlgebraicRep testPairing p37 (agmSpec37.tSrs 0) powers c₁.commF c₁.coeffsF := by
+    rintro ⟨hlen, _⟩
+    simp only [c₁, agmSpec37] at hlen
+    norm_num at hlen
+  exact ⟨hbad, fun h => hbad h.1.1⟩

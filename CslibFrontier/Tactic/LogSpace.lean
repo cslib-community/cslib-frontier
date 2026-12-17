@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.CertificatePreparation
 public import CslibFrontier.Tactic.LogSpace.Init
-public import CslibFrontier.Tactic.PolyTime.Init
+public import CslibFrontier.Tactic.PolyTime.CertificateRules
 
 /-!
 # Synthesizing bounded logspace computations
@@ -118,7 +118,12 @@ attribute [aesop unsafe 85% apply (rule_sets := [LogSpace])] ComputableInLogSpac
 /-- Reuse local routines before unfolding their implementation. -/
 @[aesop unsafe 100% tactic (rule_sets := [LogSpace])]
 private meta def knownCall : Aesop.RuleTac :=
-  Cslib.Tactic.applyKnownCall ``ComputableInLogSpace 2 ``ComputableInLogSpace.comp `f `hg
+  Cslib.Tactic.applyKnownCall {
+    predicate := ``ComputableInLogSpace
+    compositionRule := ``ComputableInLogSpace.comp
+    argumentBinder := `f
+    certificateBinder := `hg
+  }
 
 /-- Try named logspace certificates without unfolding their implementations. -/
 @[aesop unsafe 99% tactic (rule_sets := [LogSpace])]
@@ -149,7 +154,7 @@ syntax (name := logspaceTactic) "logspace" (" [" ident,* "]")? : tactic
 open Lean Meta Elab Tactic in
 elab_rules : tactic
   | `(tactic| logspace $[[$defs,*]]?) => withMainContext do
-    let target := (← instantiateMVars (← getMainTarget)).consumeMData
+    let target := Cslib.Tactic.stripLets (← instantiateMVars (← getMainTarget))
     unless target.isAppOf ``Turing.MultiTapeTM.ComputableInLogSpace do
       throwError "logspace expects a goal `ComputableInLogSpace f encIn encOut`, \
         got{indentExpr target}"

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
+public import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Concrete
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
@@ -37,8 +38,9 @@ Concrete error-bound and attack counterparts to
   of the QR condition in [KatzLindell2020], Theorem 15.29, pp. 554–556, for bitwise encryption).
 
 Both statistical/structural attacks and finite-control concrete QR-to-IND-CPA transfers are included
-over parameterized modulus generators `gen` (`#5293` §3, `#5285`, `#11120`), recovering uniform
-strict-PPT asymptotic `QuadraticResiduosityHard` and `Encryption.INDCPA` when QR control bounds are
+over parameterized modulus generators `gen` (`#5293` §3, `#5285`, `#11120`), building on the shared
+`WithinQRControl` interface in `CslibFrontier.Crypto.Computational.QuadraticResiduosity.Concrete`
+and recovering uniform strict-PPT asymptotic `Encryption.INDCPA` when QR control bounds are
 negligible; factor-2 bounded-word transfer wrappers over `advantage_textbookWordGame_le_qr` are not
 included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` single-bit variant).
 
@@ -54,8 +56,6 @@ included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` 
   decryption breaks.
 * `Cslib.Crypto.GoldwasserMicali.wordJacobiAttackAdversary`: uniform strict-PPT multi-bit Jacobi
   IND-CPA adversary.
-* `Cslib.Crypto.GoldwasserMicali.WithinQRControl`: finite-control resource predicate
-  (`ControlTime.WithinControlProfile`) for QR distinguishers.
 
 ## Main results
 
@@ -73,8 +73,7 @@ included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` 
   `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_textbookGoldwasserMicali`,
   `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_upTo_textbookGoldwasserMicali`: finite-control
   concrete QR-to-IND-CPA transfers under `ControlProfile` and scalar `StageControlBudget`.
-* `Cslib.Crypto.GoldwasserMicali.quadraticResiduosityHard_of_controlWithin`,
-  `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali_of_controlWithin`: asymptotic
+* `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali_of_controlWithin`: asymptotic
   uniform strict-PPT recovery from negligible finite-control QR bounds.
 
 ## References
@@ -97,7 +96,7 @@ open scoped ENNReal NNReal
 
 /-- Event game that outputs `true` iff `sampleNonresidueModPrime n p` returns a value failing
 `isNonresidueModPrime p`. -/
-noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
+@[expose] noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
   (ProbComp.eval (sampleNonresidueModPrime n p)).map fun a => !isNonresidueModPrime p a
 
 /-- For any odd prime `p > 2`, `sampleNonresidueModPrime n p` fails `isNonresidueModPrime p` with
@@ -112,7 +111,7 @@ theorem succProbability_qnrSampleFailGame_le {p : ℕ} [Fact p.Prime] (hp : 2 < 
 
 /-- Concrete single-bit decryption-error game for `textbookKeyGen gen`: run a plaintext-choosing
 program `chooseMsg n pk` to select `m`, encrypt `m`, and accept iff `decrypt sk ct ≠ m`. -/
-noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -123,7 +122,7 @@ noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
 /-- Concrete multi-bit decryption-error game for `textbookKeyGen gen`: run a word-choosing program
 `chooseWord n pk` to select `bits`, encrypt via `encryptWord`, and accept iff
 `decryptWord sk ct ≠ bits`. -/
-noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseWord : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -202,7 +201,7 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
 
 /-- Decryption-error game for a fixed key pair `(⟨p * q, z⟩, ⟨p, q⟩)` and plaintext chooser
 `chooseMsg`. -/
-noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
+@[expose] noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let pk := encProd encNat encNat (d.p * d.q, z)
@@ -251,7 +250,7 @@ theorem succProbability_fixedKeyDecryptErrorGame_of_isSquare (d : ModulusDesc) {
 /-- Bitwise multi-bit chosen-message adversary exploiting a public parameter `z ∈ jacobiNegSet`:
 submits `([false], [true])` and checks `jacobiSym` on the first ciphertext frame. -/
 @[expose] def wordJacobiAttackAdversary : Encryption.WordAdversary where
-  choose _ pk := pure (([false], [true]), undelimit pk)
+  choose _ pk := pure { msg₀ := [false], msg₁ := [true], state := undelimit pk }
   guess _ state ct :=
     pure (decide (jacobiSym (ofBits ((frames ct).headD []) : ℤ) (ofBits state) = -1))
 
@@ -284,22 +283,14 @@ theorem advantage_wordJacobiAttackAdversary_eq_one (maxLen : ℕ → ℕ) (d : M
     rw [Encryption.publicKeyGameOn, Encryption.publicKeyGame, Encryption.publicKeyGameOn]
     cases bit <;>
       simp only [pmf_norm, wordJacobiAttackAdversary, jacobiAttackAdversary,
-        Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.state,
         Encryption.validBoundedWords, List.length_singleton, beq_self_eq_true,
         decide_eq_true hlen, Bool.true_and, Bool.false_eq_true, ↓reduceIte, encryptWord,
         encryptBits, List.mapM_cons, List.mapM_nil, frames_encList, List.map_cons, List.map_nil,
-        List.headD_cons, encBits, Function.Embedding.refl_apply]
+        List.headD_cons, encBits_apply]
   rw [hrel false, hrel true]
   exact advantage_jacobiAttackAdversary_eq_one d z hz n
 
 /-! ### Finite-control concrete IND-CPA transfers -/
-
-/-- A quadratic-residuosity distinguisher runs within the finite-control profile `B`
-(`B.tapes`, `B.states`, `B.profile`) on encoded inputs `encQRInput (n, N, y)`. -/
-abbrev WithinQRControl (n : ℕ) (B : Probability.ControlTime.ControlProfile)
-    (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) : Prop :=
-  Probability.ControlTime.WithinControlProfile encQRInput encBool n B fun x =>
-    distinguisher x.1 x.2
 
 section ConcreteTiming
 
@@ -313,40 +304,16 @@ private noncomputable def qrGlue :
   fun ⟨⟨n, Ny⟩, choice⟩ => do
     let bit ← ProbComp.uniform Bool
     (fun ct => (bit, ct)) <$> encrypt n (encProd encNat encNat Ny)
-      (if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice)
+      (if bit then choice.msg₁ else choice.msg₀)
 
 private def qrPrepGuess :
     ((ℕ × ℕ × ℕ) × Encryption.ChoiceOut Bool) × (Bool × List Bool) →
       ℕ × List Bool × List Bool :=
-  fun ⟨⟨⟨n, _⟩, choice⟩, ⟨_, ct⟩⟩ => (n, Encryption.ChoiceOut.state choice, ct)
+  fun ⟨⟨⟨n, _⟩, choice⟩, ⟨_, ct⟩⟩ => (n, choice.state, ct)
 
 private def qrPost :
     (((ℕ × ℕ × ℕ) × Encryption.ChoiceOut Bool) × (Bool × List Bool)) × Bool → Bool :=
   fun ⟨⟨⟨_, _⟩, ⟨b₀, _⟩⟩, b⟩ => b ^^ b₀
-
-private theorem computableInPolyTime_qrPrepChoose :
-    ComputableInPolyTime qrPrepChoose encQRInput (encProd encUnary encBits) := by
-  unfold qrPrepChoose
-  fun_prop
-
-private theorem isPPTOn_qrGlue :
-    IsPPTOn (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits) qrGlue := by
-  have _ := isPPTOn_encrypt
-  realize_ppt [qrGlue]
-
-private theorem computableInPolyTime_qrPrepGuess :
-    ComputableInPolyTime qrPrepGuess
-      (encProd (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits))
-      encGuessInput := by
-  unfold qrPrepGuess
-  fun_prop
-
-private theorem computableInPolyTime_qrPost :
-    ComputableInPolyTime qrPost
-      (encProd (encProd (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits))
-        encBool) encBool := by
-  unfold qrPost
-  fun_prop
 
 end ConcreteTiming
 
@@ -359,9 +326,13 @@ theorem exists_withinControlProfile_qrDistinguisher :
         Encryption.WithinStageControl encBool n B adversary →
         WithinQRControl n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
           (qrDistinguisher adversary) := by
+  have _ := isPPTOn_encrypt
   obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := Encryption.exists_twoStageWrapper_controlTime
-    computableInPolyTime_qrPrepChoose isPPTOn_qrGlue
-    computableInPolyTime_qrPrepGuess computableInPolyTime_qrPost
+    (encX := encQRInput) (encΓ := encProd encBool encBits) (encOut := encBool) (encMsg := encBool)
+    (prepChoose := qrPrepChoose) (glue := qrGlue)
+    (prepGuess := qrPrepGuess) (post := qrPost)
+    (by realize_ppt [qrPrepChoose]) (by realize_ppt [qrGlue])
+    (by realize_ppt [qrPrepGuess]) (by realize_ppt [qrPost])
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B hA =>
     (h n adversary B hA).congr fun x => ?_⟩
   simp only [qrDistinguisher, Encryption.keyDistinguisher, Encryption.keyDistinguisherOn,
@@ -421,20 +392,6 @@ theorem indcpaControlWithin_upTo_textbookGoldwasserMicali {gen : ℕ → ProbCom
   exact add_le_add (mul_le_mul_of_nonneg_left (hQR n _ _
     (Encryption.withinControlProfileUpTo_of_twoStageWrapperControl
       (fun B' hB' => htime n adversary B' hB') hA)) zero_le) le_rfl
-
-/-- Recover uniform strict-PPT `QuadraticResiduosityHard` from finite-control concrete
-`WithinQRControl` bounds that are negligible for every polynomially bounded step profile
-(`#11120`). -/
-theorem quadraticResiduosityHard_of_controlWithin {setup : ℕ → PMF ModulusDesc}
-    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hQR : Game.IndistinguishableWithin (qrRealGame setup) (qrIdealGame setup)
-      WithinQRControl ε)
-    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    QuadraticResiduosityHard setup := by
-  intro D hD
-  obtain ⟨b, hb, hw⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hD
-  exact negligible_of_le (hneg b hb) fun n => hQR n b D (hw n)
 
 /-- Recover asymptotic `Encryption.INDCPA` for textbook Goldwasser–Micali encryption directly
 from finite-control concrete QR security `hQR` (`indcpaControlWithin_textbookGoldwasserMicali`)

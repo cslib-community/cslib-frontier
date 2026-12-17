@@ -136,9 +136,8 @@ private theorem computableInPolyTime_arcOK :
 
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd encFeedbackVertexSet (encList encNat)) encBool := by
-  have : ComputableInPolyTime zeroCount
-      (encProd encFeedbackVertexSet (encList encNat)) encNat :=
-    unary_to_binary.comp (g := zeroCount) (by polytime [zeroCount])
+  have _ : ComputableInPolyTime zeroCount
+      (encProd encFeedbackVertexSet (encList encNat)) encNat := by polytime [zeroCount]
   polytime [check]
 
 /-- The distinct declared vertices numbered `0` are counted by `zeroCount`. -/
@@ -295,13 +294,10 @@ unary and compared with the binary target. -/
 @[fun_prop]
 theorem computableInPolyTime_toFeedbackVertexSet :
     ComputableInPolyTime toFeedbackVertexSet encVertexCoverInstance encFeedbackVertexSet := by
-  have hnU : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
-      encVertexCoverInstance encUnary := by
+  have _ : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
+      encVertexCoverInstance encNat := by
     simp_rw [← Graph.length_distinctVertices]
     polytime
-  have hn : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
-      encVertexCoverInstance encNat :=
-    unary_to_binary.comp hnU
   polytime [toFeedbackVertexSet, bidirect]
 
 end VertexCover

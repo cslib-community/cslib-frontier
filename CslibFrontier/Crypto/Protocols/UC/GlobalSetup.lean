@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
@@ -36,7 +37,7 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
   leaving local computation unbounded (`#6043`). Single-session shared-setup EUC composition
   (`gCompose`) replaces one subroutine `π` with `φ` inside a hybrid protocol `ρ` that may also
   query `GSpec`, while dynamic-SID composition and computational PPT machines remain open
-  (`#6043`).
+  (`#11047`).
 
 ## Main definitions
 
@@ -554,8 +555,8 @@ private theorem gLiftAdversary_comp
   rcases q with ⟨p | q⟩ | g
   · refine (gLiftAdversary_handle_inl_inl (A.comp (passRight S)) p (sA, sS)).trans (Eq.symm ?_)
     dsimp only [Machine.comp]
-    erw [gLiftAdversary_handle_inl_inl A p sA, Machine.runFrom_map, Machine.runFrom_query,
-      gLiftAdversary_handle_inl_inl S p sS, Functor.map_map, Functor.map_map]
+    erw [gLiftAdversary_handle_inl_inl A p sA]
+    uc_norm [gLiftAdversary_handle_inl_inl S p sS]
   · change liftNetWithG (Equiv.prodAssoc _ _ _ <$>
         (passRight S).runFrom ((A.handle q).run sA) sS) =
       Equiv.prodAssoc _ _ _ <$> (gLiftAdversary S).runFrom
@@ -565,8 +566,8 @@ private theorem gLiftAdversary_comp
     rfl
   · refine (gLiftAdversary_handle_inr (A.comp (passRight S)) g (sA, sS)).trans (Eq.symm ?_)
     dsimp only [Machine.comp]
-    erw [gLiftAdversary_handle_inr A g sA, Machine.runFrom_map, Machine.runFrom_query,
-      gLiftAdversary_handle_inr S g sS, Functor.map_map, Functor.map_map]
+    erw [gLiftAdversary_handle_inr A g sA]
+    uc_norm [gLiftAdversary_handle_inr S g sS]
 
 /-- Running the black-box simulator `gCompSim S_D A` equals running `S_D` against the absorbed
 environment `gAbsorbAdversary C A Z`. -/
@@ -643,7 +644,8 @@ private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E :
     | .inr i => (ProbOracleComp.isQueryBounded_run_lift_query (Sum.inr i) s).mono
         (Nat.le_add_left 1 t)⟩
 
-private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+/-- Forwarding calls to the shared setup preserves an activation budget of at least one. -/
+theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s
@@ -1030,15 +1032,13 @@ private theorem handle_swap_g
       routeCorrupt_handle_inl, routeCorrupt_handle_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · rfl
-    · erw [runFrom_gLiftAdversary_liftPartyWithG S, Functor.map_map, Functor.map_map,
-        Functor.map_map]
-      rfl
+    · erw [runFrom_gLiftAdversary_liftPartyWithG S]
+      uc_norm
   · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
       Machine.runFrom_query, routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · erw [Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S, Functor.map_map,
-        Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map]
-      rfl
+    · erw [Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S]
+      uc_norm
     · rfl
   · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
       Machine.runFrom_query, routeCorrupt_handle_inr_inr C, routeCorrupt_handle_inr_inr C,
@@ -1046,21 +1046,16 @@ private theorem handle_swap_g
         (OracleComp.interpret_map _ _ _),
       hybridWrapWith_handle_inr_inl (lift := liftPartyWithG) (splitNet := fun x => x) rfl sρ
         (OracleComp.interpret_map _ _ _),
-      Machine.runFrom_map, Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S,
-      Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map,
-      Functor.map_map, Functor.map_map]
-    rfl
+      Machine.runFrom_map, Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S]
+    uc_norm
   · erw [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inr_inr, liftNetWithG_map,
       Machine.runFrom_map, runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C,
       routeCorrupt_handle_inr_inr C, StateT.run_lift_map, Machine.runFrom_map, Machine.runFrom_map,
-      Machine.runFrom_query, gLiftAdversary_handle_inl_inr, Functor.map_map, Functor.map_map,
-      Functor.map_map, Functor.map_map, Functor.map_map]
-    rfl
+      Machine.runFrom_query, gLiftAdversary_handle_inl_inr]
+    uc_norm
   · dsimp only [gLiftAdversary, gHybridSimMachine, passRight, StateT.run, StateT.lift,
       MonadLift.monadLift]
-    simp only [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query, StateT.run,
-      StateT.lift, Functor.map_map]
-    rfl
+    uc_norm [bind_pure_comp, StateT.run, StateT.lift]
 
 end ComposeSwap
 
@@ -1408,7 +1403,8 @@ theorem localCoinProto_realizes_indepCoinFunc : Realizes localCoinProto indepCoi
     (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool) (Sum.inr ())
   return decide (pOut = some gBit)
 
-private theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
+/-- The coin distinguisher makes two calls, one to the party and one to the setup. -/
+theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
     (coinDistinguisherEnv : GlobalEnvironment 1 Unit Bool AdvQ AdvR (netSpec Unit Bool)).PolyBounded
       2 := fun _ _ => by
   rw [Polynomial.eval_ofNat]
@@ -1453,29 +1449,24 @@ private theorem eval_gExec_indepCoin_any
         ((gExecMachine coinSetup (indepCoinFunc.toGlobalProtocol) S κ ∅).handle
           (Sum.inl (Sum.inl ((0 : Fin 1), ())))).run ((sS, r), c) =
         pure (some r, ((sS, r), c)) := by
-      simp only [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
+      uc_norm [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
         IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup, StateT.run, StateT.lift,
-        Machine.runFrom_map, Machine.runFrom_query, ProbOracleComp.sample_pure, bind_pure_comp,
-        Finset.notMem_empty, ↓reduceIte, Functor.map_map]
-      rfl
-    erw [hq1, pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
+        bind_pure_comp, Finset.notMem_empty, ↓reduceIte]
+    erw [hq1]
+    uc_norm
     have hq2 :
         ((gExecMachine coinSetup (indepCoinFunc.toGlobalProtocol) S κ ∅).handle
           (Sum.inr ())).run ((sS, r), c) =
         pure (c, ((sS, r), c)) := by
-      simp only [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
+      uc_norm [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
         IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup, StateT.run, StateT.lift,
-        Machine.runFrom_map, Machine.runFrom_query, bind_pure_comp, Functor.map_map]
-      rfl
-    erw [hq2, pure_bind, Machine.runFrom_pure]
-    simp only [Option.some.injEq]
-    rfl
+        bind_pure_comp]
+    erw [hq2]
+    uc_norm [Option.some.injEq]
   rw [GlobalExec, Machine.eval_run_eq_bind_closeEval]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, uniformCoinBool]
-  simp only [PMF.bind_map, Function.comp_def]
+  simp only [uniformCoinBool, pmf_norm]
   congr 1; funext rG
   have hrP :
       ((ProbComp.unifFin 1).eval.bind fun rP =>
@@ -1491,15 +1482,15 @@ private theorem eval_gExec_indepCoin_any
           (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
           ((sS, decide (rP.val = 1)), decide (rG.val = 1)))) =
         PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := fun sS => by
-      erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1)), Machine.closeEval_pure,
-        PMF.pure_map]
+      erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1))]
+      uc_norm
     simp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
       IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hstep ⊢
     simp only [hstep, PMF.bind_const]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hrP ⊢
   rw [hrP]
-  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+  simp only [PMF.map, Function.comp_def]
 
 /-- In the global-setup model with shared `coinSetup`, every simulator `S` fails to make
 `indepCoinFunc` indistinguishable from `coinReaderProto`: `coinDistinguisherEnv` achieves

@@ -13,9 +13,7 @@ public import CslibFrontier.Probability.BitString.LinearHash
 public import CslibFrontier.Probability.BitString.SubsetSum
 public import CslibFrontier.Probability.HashFamily.Polynomial
 public import CslibFrontier.Probability.PairwiseIndependentHash.Universal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -27,7 +25,8 @@ Carter–Wegman MAC theorems with four Δ-universal hash families:
 1. **Polynomial hashing (`xpolyHash`)** over a finite field `F` on messages of length at most `ℓ`
    ([BonehShoup2023], Section 7.4.1), with difference-collision bound `(ℓ + 1) / |F|`.
 2. **Boolean-matrix linear hashing (`BitString.LinearHash.hash` and executable
-   `BitString.LinearHash.wordHash`)**, with bound `2⁻ᵐ` (`isDeltaUniversalHash_linearHashWordHash`).
+   `BitString.LinearHash.wordHash`)**, with bound `2⁻ᵐ`
+   (`BitString.LinearHash.isDeltaUniversalHash_wordHash`).
    Because `BitString.LinearHash.wordHash` is a `2⁻ⁿ`-DUF (hence a statistical and computational
    DUF, [BonehShoup2023], Definition 7.5, p. 269), the concrete computational schemes
    `linearHashNonceMAC` (`NonceMACScheme`) and `linearHashRandomMAC` (`MACScheme`) satisfy
@@ -62,7 +61,6 @@ Carter–Wegman MAC theorems with four Δ-universal hash families:
   linear-hash Carter–Wegman bounds.
 * `Cslib.Crypto.Protocols.CarterWegman.isPPTOn_linearHashSeed`,
   `Cslib.Crypto.Protocols.CarterWegman.computableInPolyTime_linearHashWordHash`,
-  `Cslib.Crypto.Protocols.CarterWegman.isDeltaUniversalHash_linearHashWordHash`,
   `Cslib.Crypto.Protocols.CarterWegman.sufCmaGame_linearHashNonceMAC_toReal_le`,
   `Cslib.Crypto.PseudorandomFunction.sufCma_linearHashNonceMAC`,
   `Cslib.Crypto.PseudorandomFunction.eufCma_linearHashNonceMAC`,
@@ -73,9 +71,6 @@ Carter–Wegman MAC theorems with four Δ-universal hash families:
   `Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_linearHashRandomMAC`: computational
   linear-hash Carter–Wegman certificates, quantitative bounds, and asymptotic security instances of
   Boneh–Shoup Theorems 7.10 and 7.9.
-* `Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame_linearHash`: asymptotic
-  one-time SUF-CMA security for Boolean-matrix linear hashing in the fixed-nonce (all-zero nonce),
-  one-query variant *after* [BonehShoup2023], Section 7.4.
 * `Cslib.Crypto.Protocols.CarterWegman.oneTimeGame_subsetSum_le`,
   `Cslib.Crypto.Protocols.CarterWegman.counterGame_subsetSum_le`,
   `Cslib.Crypto.Protocols.CarterWegman.nonceStrongGame_subsetSum_le`: subset-sum Carter–Wegman
@@ -299,32 +294,6 @@ theorem computableInPolyTime_linearHashWordHash :
       (encKeyedInput encBits) encBits := by
   fun_prop
 
-/-- Under a uniform `(n * msgLen n)`-bit seed `BitString.sampleList (n * msgLen n)`, the executable
-Boolean-matrix hash `BitString.LinearHash.wordHash n` on `BitString (msgLen n)` into `BitString n`
-is `(2 ^ n)⁻¹`-almost-Δ-universal (`IsDeltaUniversalHash`). -/
-theorem isDeltaUniversalHash_linearHashWordHash (msgLen : ℕ → ℕ) (n : ℕ) :
-    IsDeltaUniversalHash (ProbComp.eval (BitString.sampleList (n * msgLen n)))
-      (fun k (m : BitString (msgLen n)) =>
-        BitString.ofList n (BitString.LinearHash.wordHash n k (List.ofFn m)))
-      ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  let prepare (k : List Bool) : Fin n → BitString (msgLen n) :=
-    BitString.block (BitString.ofList (n * msgLen n) k)
-  have hfn : (fun k (m : BitString (msgLen n)) =>
-      BitString.ofList n (BitString.LinearHash.wordHash n k (List.ofFn m))) =
-      fun k m => BitString.LinearHash.hash (prepare k) m :=
-    funext₂ fun k m => by rw [BitString.LinearHash.wordHash_eq_ofFn, BitString.ofList_ofFn]
-  have hcomp : prepare ∘ List.ofFn =
-      (BitString.blocksEquiv (m := n) (k := msgLen n) :
-        BitString (n * msgLen n) ≃ (Fin n → BitString (msgLen n))) :=
-    funext fun s => by simp [prepare, BitString.ofList_ofFn, BitString.blocksEquiv_apply]
-  rw [hfn]
-  refine IsDeltaUniversalHash.precompose_seed
-    (ProbComp.eval (BitString.sampleList (n * msgLen n))) prepare ?_
-  rw [BitString.eval_sampleList, BitString.uniformList, PMF.map_comp, hcomp,
-    PMF.uniformOfFintype_map_equiv]
-  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    BitString.LinearHash.isDeltaUniversalHash (msgLen n) n
-
 /-- **Concrete computational nonce-based Carter–Wegman MAC (`NonceMACScheme`) from Boolean-matrix
 linear hashing (`BitString.LinearHash.wordHash`) and a PRF family `family`**
 ([BonehShoup2023], Section 7.5.1, Theorem 7.10, p. 274). -/
@@ -364,7 +333,7 @@ theorem sufCmaGame_linearHashNonceMAC_toReal_le
                 BitString.LinearHash.wordHash adversary) n)) : ℝ) := by
   have h := sufCmaGame_carterWegmanNonceMAC_toReal_le hmsgLen (isPPTOn_linearHashSeed hmsgLen)
     computableInPolyTime_linearHashWordHash hfamily
-    (isDeltaUniversalHash_linearHashWordHash msgLen n) (by simp) adversary
+    (BitString.LinearHash.isDeltaUniversalHash_wordHash (msgLen n) n) (by simp) adversary
   simpa only [linearHashNonceMAC, ENNReal.toReal_inv, ENNReal.toReal_pow,
     ENNReal.toReal_ofNat] using h
 
@@ -374,16 +343,16 @@ private theorem isDeltaUniversalHash_linearHashWordHash_nnreal (msgLen : ℕ →
         BitString.ofList n (BitString.LinearHash.wordHash n k (List.ofFn m)))
       (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) := by
   simpa only [ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
-    isDeltaUniversalHash_linearHashWordHash msgLen n
+    BitString.LinearHash.isDeltaUniversalHash_wordHash (msgLen n) n
 
 /-- Step instance of [BonehShoup2023], Theorem 7.10 (Section 7.5.1, p. 274), for the Boolean-matrix
 linear hash, not the cited result, which holds for every DUF hash: asymptotic
 `NonceMACScheme.SUFCMA` security of `linearHashNonceMAC`. For any `PseudorandomFunction family` and
 polynomial-time message-length schedule `msgLen`, `linearHashNonceMAC` satisfies
 `NonceMACScheme.SUFCMA`. The Boolean-matrix linear hash is a `2⁻ⁿ`-DUF
-(`isDeltaUniversalHash_linearHashWordHash`), hence a statistical and so a computational DUF
-([BonehShoup2023], Definition 7.5, p. 269), so this is Theorem 7.10 for this hash; it is proved
-through `PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_statisticalDUF`. -/
+(`BitString.LinearHash.isDeltaUniversalHash_wordHash`), hence a statistical and so a computational
+DUF ([BonehShoup2023], Definition 7.5, p. 269), so this is Theorem 7.10 for this hash; it is
+proved through `PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_statisticalDUF`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_linearHashNonceMAC
     {msgLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family)
@@ -458,15 +427,15 @@ theorem sufCmaGame_linearHashRandomMAC_toReal_le
   simpa only [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat] using
     sufCmaGame_carterWegmanRandomMAC_toReal_le hmsgLen (isPPTOn_linearHashSeed hmsgLen)
       computableInPolyTime_linearHashWordHash hfamily
-      (isDeltaUniversalHash_linearHashWordHash msgLen n) (by simp) hq
+      (BitString.LinearHash.isDeltaUniversalHash_wordHash (msgLen n) n) (by simp) hq
 
 /-- Step instance of [BonehShoup2023], Theorem 7.9 (Section 7.4, p. 270), for the Boolean-matrix
 linear hash, not the cited result, which holds for every DUF hash: asymptotic `MACScheme.SUFCMA`
 security of `linearHashRandomMAC`. For any `PseudorandomFunction family` and polynomial-time
 message-length schedule `msgLen`, `linearHashRandomMAC` satisfies `MACScheme.SUFCMA`. The
-Boolean-matrix linear hash is a `2⁻ⁿ`-DUF (`isDeltaUniversalHash_linearHashWordHash`), hence a
-statistical and so a computational DUF ([BonehShoup2023], Definition 7.5, p. 269), so this is
-Theorem 7.9 for this hash; it is proved through
+Boolean-matrix linear hash is a `2⁻ⁿ`-DUF (`BitString.LinearHash.isDeltaUniversalHash_wordHash`),
+hence a statistical and so a computational DUF ([BonehShoup2023], Definition 7.5, p. 269), so this
+is Theorem 7.9 for this hash; it is proved through
 `PseudorandomFunction.sufCma_carterWegmanRandomMAC_of_statisticalDUF`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_linearHashRandomMAC
     {msgLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
@@ -496,40 +465,6 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_linearHashRandomM
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
     (linearHashRandomMAC msgLen family hmsgLen hprf.polyTime).OneTimeEUFCMA :=
   (hprf.sufCma_linearHashRandomMAC hmsgLen).oneTimeEUFCMA
-
-/-- **Asymptotic one-time SUF-CMA security for Boolean-matrix linear hashing
-(`BitString.LinearHash.wordHash`) in the fixed-nonce (all-zero nonce), one-query PRF-masked
-Carter–Wegman variant *after* [BonehShoup2023], Section 7.4.** Unlike Section 7.4's randomized-nonce
-MAC game (which draws a fresh random nonce per signing query and includes that nonce in the tag;
-see `PseudorandomFunction.sufCma_linearHashRandomMAC`), `prfOneTimeStrongGame` evaluates `family`
-at the fixed all-zero nonce `List.replicate n false` for a single signing query. List-valued hash
-outputs and forgery tags are interpreted through `BitString.ofList n` (normalizing noncanonical or
-mismatched-length tag words by truncation or zero-padding rather than rejecting them via a length
-check), while query and forgery message widths (`msgLen n`) are enforced as premises `hq` and `hf`.
-For any `PseudorandomFunction` family `family` and uniform strict PPT single-query forger
-`(query, forge)` satisfying `hq` and `hf`, `prfOneTimeStrongGame` succeeds with negligible
-probability. -/
-theorem _root_.Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame_linearHash
-    {msgLen : ℕ → ℕ} {query : ℕ → ProbComp (List Bool)}
-    {forge : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool)}
-    {family : List Bool → List Bool → List Bool}
-    (hprf : PseudorandomFunction family)
-    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
-    (hquery : IsPPTOn encUnary encBits query)
-    (hforge : IsPPTOn encForgeInput (encProd encBits encBits) (fun (n, m, t) => forge n m t))
-    (hq : ∀ n, ∀ m ∈ (ProbComp.eval (query n)).support, m.length = msgLen n)
-    (hf : ∀ n m, m.length = msgLen n → ∀ t : BitString n,
-      ∀ p ∈ (ProbComp.eval (forge n m (List.ofFn t))).support, p.1.length = msgLen n) :
-    Negligible fun n =>
-      Game.succProbability
-        (prfOneTimeStrongGame (ProbComp.eval (BitString.sampleList (n * msgLen n))) family n
-          (fun k m => BitString.ofList n (BitString.LinearHash.wordHash n k m))
-          (OneTimeForger.ofProbComp (query n) (fun m t => do
-            let p ← forge n m (List.ofFn t)
-            return (p.1, BitString.ofList n p.2)))) :=
-  hprf.negligible_prfOneTimeStrongGame (isPPTOn_linearHashSeed hmsgLen)
-    computableInPolyTime_linearHashWordHash hquery hforge
-    (isDeltaUniversalHash_linearHashWordHash_nnreal msgLen) negligible_inv_two_pow hq hf
 
 end Instantiations
 

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
+public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter.Branching
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
@@ -20,7 +21,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Native Step and Measurement-Payload Certificates for Bounded-Incidence Branch Evaluation
 
-This file establishes polynomial-time stage certificates and uniform `ComputableInO` /
+This file establishes polynomial-time stage certificates and uniform `ComputableInOWithOutput` /
 `PolyBounded`-workspace bounds for the inner group-cube and two-pass measurement-fiber payload
 evaluators of the bounded-incidence $\mathbb{F}_2$ polynomial-system branch algorithm of
 [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] (§3.3, Lemma 3.2, p. 23;
@@ -59,7 +60,7 @@ globally polynomial workspace.
 * `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.measurementStepBody_eq`: decomposition of
   `measurementStepBody` through `evalMeasPayload` and `Option.elim`.
 * `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.exists_computableInO_measPayload`: uniform
-  `ComputableInO` time and `PolyBounded` workspace bound for `evalMeasPayload`.
+  `ComputableInOWithOutput` time and `PolyBounded` workspace bound for `evalMeasPayload`.
 
 ## References
 
@@ -67,7 +68,7 @@ globally polynomial workspace.
   §§5.3–5.4 (Proposition 5.3, pp. 37–38), and Appendix B.2–B.3 (pp. 48–50).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
 
@@ -376,15 +377,16 @@ open ComputableInPolyTime
 
 /-- Maximum unary-clamped variable-group dimension `min (2 * n') |V_{t,g}|` across `g < r_u` at a
 fixed interpolation node `t`. -/
-def maxGroupDim (n' r_u : ℕ) (vGroups_t : List (List ℕ)) : ℕ :=
+@[expose] def maxGroupDim (n' r_u : ℕ) (vGroups_t : List (List ℕ)) : ℕ :=
   ((List.range r_u).map fun g => min (2 * n') (vGroups_t.getD g []).length).foldl max 0
 
 /-- Maximum unary-clamped variable-group dimension across all nodes `t < Q_u` and groups
 `g < r_u`. -/
-def maxAllGroupDim (n' Q_u r_u : ℕ) (varGroups : List (List (List ℕ))) : ℕ :=
+@[expose] def maxAllGroupDim (n' Q_u r_u : ℕ) (varGroups : List (List (List ℕ))) : ℕ :=
   ((List.range Q_u).map fun t => maxGroupDim n' r_u (varGroups.getD t [])).foldl max 0
 
-private theorem min_length_le_maxGroupDim {n' r_u g : ℕ} {vGroups_t : List (List ℕ)}
+/-- The clamped dimension of any group `g < r_u` at a fixed node is bounded by `maxGroupDim`. -/
+theorem min_length_le_maxGroupDim {n' r_u g : ℕ} {vGroups_t : List (List ℕ)}
     (hg : g < r_u) :
     min (2 * n') (vGroups_t.getD g []).length ≤ maxGroupDim n' r_u vGroups_t :=
   List.le_max_of_mem
@@ -432,7 +434,8 @@ private theorem exists_factorTimePolySpace_groupMap {ι δ : Type} {encIn : ι �
   obtain ⟨ov, hov, ht⟩ := hcf.exists_time_polyBounded
   obtain ⟨c, d, hc⟩ := hov.exists_le
   let P (x : ι) : ℕ := c * (2 * (encIn x).length + 2 * m x + 1 + 1) ^ d
-  obtain ⟨S, hS, hcomp⟩ := ComputableInO.exists_mapRange hm id' hcf.space_polyBounded cf.computes
+  obtain ⟨S, hS, hcomp⟩ :=
+    ComputableInOWithOutput.exists_mapRange hm id' hcf.space_polyBounded cf.computes
     (fun x => if m x = 0 then 0 else (2 ^ D x + 1) * P x) fun x g hg => by
       simp only [show m x ≠ 0 by omega, ↓reduceIte]
       have hlen : (encProd encIn encUnary (x, g)).length ≤
@@ -448,7 +451,7 @@ private theorem exists_factorTimePolySpace_groupMap {ι δ : Type} {encIn : ι �
 groups, searches each unrestricted group fiber via `BooleanMeasurements.search` (Pass 1), and when
 every fiber is nonempty streams restricted local-cube factor-jet sums via
 `CommonCountingAccum.streamGroupJetSum` and returns `some (prodJet J ℓ groupJets)` (Pass 2). -/
-def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
+@[expose] def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
   let (word, ctx) := wc
   let repOpts := (List.range ctx.numGroups).map fun g =>
     BooleanMeasurements.search Prod.fst Prod.snd
@@ -471,10 +474,10 @@ def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
 
 /-- `measurementStepBody` factors into `evalMeasPayload` followed by optional `addJet`
 accumulation. -/
-theorem measurementStepBody_eq (inp : ((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows)) :
+theorem measurementStepBody_eq (inp : MeasurementFold.CallbackInput (MeasStepCtx × JetRows)) :
     measurementStepBody inp =
-      let ((_, word), (ctx, acc)) := inp
-      (evalMeasPayload (word, ctx)).elim (ctx, acc)
+      let (ctx, acc) := inp.acc
+      (evalMeasPayload (inp.values, ctx)).elim (ctx, acc)
         (fun y => (ctx, addJet ctx.jetOrder ctx.precision acc y)) := by
   unfold measurementStepBody evalMeasPayload; dsimp only; split_ifs <;> rfl
 
@@ -498,12 +501,13 @@ private enc_structure encMeasAssigned : MeasAssigned where
   ctx : encMeasStepCtx,
   base : encBits
 
-/-- Uniform `ComputableInO` runtime and global `PolyBounded` workspace bound for `evalMeasPayload`,
+/-- Uniform `ComputableInOWithOutput` runtime and global `PolyBounded` workspace bound for
+`evalMeasPayload`,
 running in `(r_u * (2 ^ maxGroupDim + 1) + 1) * P` steps and `P` workspace. -/
 theorem exists_computableInO_measPayload :
     ∃ P : List ℤ × MeasStepCtx → ℕ,
       PolyBounded (fun wc => (encProd (encList encIntBin) encMeasStepCtx wc).length) P ∧
-      ComputableInO evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx)
+      ComputableInOWithOutput evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx)
         (encSilentOption encIntTable)
         (fun wc =>
           let ctx := wc.2
@@ -574,10 +578,11 @@ theorem exists_computableInO_measPayload :
   let K (wc : List ℤ × MeasStepCtx) : ℕ :=
     wc.2.numGroups * (2 ^ maxGroupDim wc.2.numVars wc.2.numGroups wc.2.varGroups + 1) + 1
   have hIdWX : (NativeCertificate.linear (ei := encMeasAssigned)
-      (ComputableInO.of_eq fun _ => rfl)).FactorTimePolySpace (fun wx => K (wx.target, wx.ctx)) :=
+      (ComputableInOWithOutput.of_eq fun _ => rfl)).FactorTimePolySpace
+        (fun wx => K (wx.target, wx.ctx)) :=
     (NativeCertificate.FactorTimePolySpace.ofIsPolynomial
       (NativeCertificate.linear_isPolynomial (ei := encMeasAssigned)
-        (ComputableInO.of_eq fun _ => rfl))).mono
+        (ComputableInOWithOutput.of_eq fun _ => rfl))).mono
       fun _ => Nat.succ_pos _
   have hYesWR := ((hIdWX.prod_same hGrpJets).comp_ofPolyTime
     (fun _ => Nat.succ_pos _) hprodSome).comp_polyPre hxStar fun _ => Nat.succ_pos _
@@ -588,9 +593,10 @@ theorem exists_computableInO_measPayload :
       (const (encIn := eWR) (encOut := encSilentOption encIntTable) none)).mono
         fun _ => Nat.succ_pos _)
   have hIdWC : (NativeCertificate.linear (ei := eWC)
-      (ComputableInO.of_eq fun _ => rfl)).FactorTimePolySpace K :=
+      (ComputableInOWithOutput.of_eq fun _ => rfl)).FactorTimePolySpace K :=
     (NativeCertificate.FactorTimePolySpace.ofIsPolynomial
-      (NativeCertificate.linear_isPolynomial (ei := eWC) (ComputableInO.of_eq fun _ => rfl))).mono
+      (NativeCertificate.linear_isPolynomial (ei := eWC)
+        (ComputableInOWithOutput.of_eq fun _ => rfl))).mono
       fun _ => Nat.succ_pos _
   have hFull := (((hIdWC.prod_same hPass1).comp hBrWR).mono_const (K' := K) 2
     fun _ => by dsimp only [K]; omega).congr (f' := evalMeasPayload) fun _ => rfl

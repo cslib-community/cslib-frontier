@@ -422,12 +422,12 @@ theorem acceptProb_gmwVerifier_le {α : Type} {generator : List Bool → List Bo
   let s := n + 7
   let m := length s
   let K := totalLen φ
-  let step3 (r commitReply ch : List Bool) : WordOracleComp Unit Bool :=
+  let step3 (r commitReply ch : List Bool) : FunctionOracleComp Unit Bool :=
     (List.take (K * (s + 1)) <$> ProbOracleComp.query ((), ch)) >>= fun openReply =>
       pure (verifyTranscript generator s m φ r commitReply ch openReply)
-  let step2 (r commitReply : List Bool) : WordOracleComp Unit Bool :=
+  let step2 (r commitReply : List Bool) : FunctionOracleComp Unit Bool :=
     ProbOracleComp.sample (BitString.sampleList 3) >>= step3 r commitReply
-  let step1 (r : List Bool) : WordOracleComp Unit Bool :=
+  let step1 (r : List Bool) : FunctionOracleComp Unit Bool :=
     (List.take (K * m) <$> ProbOracleComp.query ((), r)) >>= step2 r
   have hstep2_le : ∀ r commitReply state₁,
       NaorBinding generator s (BitString.listRow m 0 r) →
@@ -496,7 +496,7 @@ theorem acceptProb_gmwVerifier_le {α : Type} {generator : List Bool → List Bo
         rw [one_div, ← ENNReal.inv_pow, one_div]
         exact ENNReal.inv_le_inv.mpr
           ((by norm_num : (8 : ℝ≥0∞) ≤ 2 ^ 3).trans
-            (pow_le_pow_right' (by norm_num : (1 : ℝ≥0∞) ≤ 2) (by omega)))
+            (pow_le_pow_right (by norm_num : (1 : ℝ≥0∞) ≤ 2) (by omega)))
     _ ≤ 1 / 3 := by
         rw [← two_mul,
           ENNReal.le_div_iff_mul_le (Or.inl three_ne_zero) (Or.inl ENNReal.ofNat_ne_top),

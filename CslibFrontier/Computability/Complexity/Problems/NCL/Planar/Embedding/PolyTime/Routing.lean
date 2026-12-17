@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # An explicit adjacent-swap routing program
@@ -110,10 +110,8 @@ theorem RoutingData.length_program_le (data : RoutingData) :
     data.program.length ≤ data.requested.length * data.available.length := by
   unfold RoutingData.program
   rw [List.length_flatMap]
-  refine (List.sum_le_length_nsmul _ data.available.length fun n hn => ?_).trans_eq ?_
-  · obtain ⟨p, _, rfl⟩ := List.mem_map.mp hn
-    simp only [pullProgram, List.length_map, List.length_reverse, List.length_zipIdx]
-    exact (List.length_take_le' _ _).trans (List.length_filter_le ..)
-  · simp only [List.length_map, List.length_zipIdx, smul_eq_mul]
+  refine (List.sum_map_le_length_mul (c := data.available.length) fun _ _ => ?_).trans_eq (by simp)
+  simp only [pullProgram, List.length_map, List.length_reverse, List.length_zipIdx]
+  exact (List.length_take_le' _ _).trans (List.length_filter_le ..)
 
 end Cslib.Complexity.NCL.Planar.Embedding.PolyTime

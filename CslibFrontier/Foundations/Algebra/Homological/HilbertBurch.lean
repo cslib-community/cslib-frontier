@@ -18,6 +18,8 @@ public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.Ideal.Quotient.Defs
 public import Mathlib.RingTheory.UniqueFactorizationDomain.Defs
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurComplement
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.LinearAlgebra.Matrix.Adjugate
@@ -87,8 +89,7 @@ def hilbertBurchMap {R : Type u} [CommRing R] {n : ℕ}
   map_add' u₁ u₂ := by
     simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
   map_smul' r u := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => by ring
+    sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 /-- Weak length-`2` regular sequence predicate on `(c₁, c₂)` in a commutative ring `R`
 (intentionally allowing `Ideal.span {c₁, c₂} = ⊤` for unit/trivial-ring uniformity). -/
@@ -220,8 +221,7 @@ private theorem schurComplement_inj {K : Type u} [Field K] {n : ℕ}
             A (r₀.succAbove k) 0 * (A r₀ 0)⁻¹ * A r₀ j.succ) * w j =
           (∑ j : Fin n, A (r₀.succAbove k) j.succ * w j) -
             A (r₀.succAbove k) 0 * (A r₀ 0)⁻¹ * ∑ j : Fin n, A r₀ j.succ * w j := by
-        rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun j _ => by ring
+        sum_ring
       rw [hexp] at hBwk
       dsimp only [v₀]
       calc
@@ -233,64 +233,6 @@ private theorem schurComplement_inj {K : Type u} [Field K] {n : ℕ}
   have hv0 : v = 0 := hinj (by simpa only [Matrix.mulVecLin_apply, map_zero] using hAv)
   ext j
   simpa only [v, Fin.cons_succ, Pi.zero_apply] using congrFun hv0 j.succ
-
-private theorem det_eq_pivot_mul_schur {K : Type u} [Field K] {n : ℕ}
-    (S' : Matrix (Fin (n + 1)) (Fin (n + 1)) K) (h00 : S' 0 0 ≠ 0) :
-    S'.det = S' 0 0 * (Matrix.of fun (a b : Fin n) =>
-      S' a.succ b.succ - S' a.succ 0 * (S' 0 0)⁻¹ * S' 0 b.succ).det := by
-  let L : Matrix (Fin (n + 1)) (Fin (n + 1)) K := Matrix.of fun a b =>
-    Fin.cases (if b = 0 then 1 else 0)
-      (fun a' => Fin.cases (-(S' a'.succ 0 * (S' 0 0)⁻¹))
-        (fun b' => if a' = b' then 1 else 0) b) a
-  have hLdet : L.det = 1 := by
-    rw [Matrix.det_succ_row_zero L, Finset.sum_eq_single (0 : Fin (n + 1))]
-    · have hsub : L.submatrix Fin.succ (Fin.succAbove 0) = (1 : Matrix (Fin n) (Fin n) K) := by
-        ext a b
-        simp only [Matrix.submatrix_apply, Fin.succAbove_zero, L, Matrix.of_apply,
-          Fin.cases_succ, Matrix.one_apply]
-      simp only [Fin.val_zero, pow_zero, one_mul, L, Matrix.of_apply, Fin.cases_zero, ite_true,
-        hsub, Matrix.det_one]
-    · intro j _ hj0
-      simp only [L, Matrix.of_apply, Fin.cases_zero, hj0, ite_false, mul_zero, zero_mul]
-    · intro h0; exact absurd (Finset.mem_univ (0 : Fin (n + 1))) h0
-  have hLS_col0 : ∀ a : Fin (n + 1), (L * S') a 0 = if a = 0 then S' 0 0 else 0 := by
-    intro a
-    refine Fin.cases ?_ (fun a' => ?_) a
-    · simp only [Matrix.mul_apply, ite_true]
-      rw [Finset.sum_eq_single (0 : Fin (n + 1))]
-      · simp only [L, Matrix.of_apply, Fin.cases_zero, ite_true, one_mul]
-      · intro b _ hb0; simp only [L, Matrix.of_apply, Fin.cases_zero, hb0, ite_false, zero_mul]
-      · intro h0; exact absurd (Finset.mem_univ (0 : Fin (n + 1))) h0
-    · simp only [Matrix.mul_apply, Fin.succ_ne_zero, ite_false, Fin.sum_univ_succ]
-      have h1 : L a'.succ 0 * S' 0 0 = -S' a'.succ 0 := by
-        simp only [L, Matrix.of_apply, Fin.cases_succ, Fin.cases_zero]
-        rw [neg_mul, mul_assoc, inv_mul_cancel₀ h00, mul_one]
-      have h2 : ∑ b : Fin n, L a'.succ b.succ * S' b.succ 0 = S' a'.succ 0 := by
-        rw [Finset.sum_eq_single a']
-        · simp only [L, Matrix.of_apply, Fin.cases_succ, ite_true, one_mul]
-        · intro b _ hba
-          simp only [L, Matrix.of_apply, Fin.cases_succ, Ne.symm hba, ite_false, zero_mul]
-        · intro ha'; exact absurd (Finset.mem_univ a') ha'
-      rw [h1, h2, neg_add_cancel]
-  have hLS_sub : (L * S').submatrix Fin.succ Fin.succ = Matrix.of fun (a b : Fin n) =>
-      S' a.succ b.succ - S' a.succ 0 * (S' 0 0)⁻¹ * S' 0 b.succ := by
-    ext a b
-    simp only [Matrix.submatrix_apply, Matrix.mul_apply, Fin.sum_univ_succ, Matrix.of_apply]
-    have h1 : L a.succ 0 * S' 0 b.succ = -(S' a.succ 0 * (S' 0 0)⁻¹ * S' 0 b.succ) := by
-      simp only [L, Matrix.of_apply, Fin.cases_succ, Fin.cases_zero]; ring
-    have h2 : ∑ c : Fin n, L a.succ c.succ * S' c.succ b.succ = S' a.succ b.succ := by
-      rw [Finset.sum_eq_single a]
-      · simp only [L, Matrix.of_apply, Fin.cases_succ, ite_true, one_mul]
-      · intro c _ hca
-        simp only [L, Matrix.of_apply, Fin.cases_succ, Ne.symm hca, ite_false, zero_mul]
-      · intro ha; exact absurd (Finset.mem_univ a) ha
-    rw [h1, h2]; ring
-  have hdet : (L * S').det = S' 0 0 * ((L * S').submatrix Fin.succ Fin.succ).det := by
-    rw [Matrix.det_succ_column_zero (L * S'), Finset.sum_eq_single (0 : Fin (n + 1))]
-    · simp only [Fin.val_zero, pow_zero, one_mul, hLS_col0 0, ite_true, Fin.succAbove_zero]
-    · intro a _ ha0; simp only [hLS_col0 a, ha0, ite_false, mul_zero, zero_mul]
-    · intro h0; exact absurd (Finset.mem_univ (0 : Fin (n + 1))) h0
-  rw [← one_mul S'.det, ← hLdet, ← Matrix.det_mul, hdet, hLS_sub]
 
 private theorem exists_rowPerm_succAbove {n : ℕ} (r₀ : Fin (n + 2)) (k₀ : Fin (n + 1))
     {p : Fin (n + 1)} (hp : (r₀.succAbove k₀).succAbove p = r₀) :
@@ -353,7 +295,8 @@ private theorem field_inj_iff_exists_minor_ne_zero {K : Type u} [Field K] :
         rw [hS'00, hS'0b]
         simp only [S', S, B, Matrix.submatrix_apply, id_eq, hσ a]
       have hS'_ne : S'.det ≠ 0 := by
-        rw [det_eq_pivot_mul_schur S' (hS'00.symm ▸ hr₀), hschur_eq, hS'00, Matrix.det_permute]
+        rw [Matrix.det_eq_pivot_mul_schur S' (hS'00.symm ▸ hr₀), hschur_eq, hS'00,
+          Matrix.det_permute]
         refine mul_ne_zero hr₀ (fun h0 => ?_)
         have hu : IsUnit ((Equiv.Perm.sign σ : ℤ) : K) := by
           rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h1 | hm1
@@ -389,13 +332,8 @@ private theorem hb_comp_zero {R : Type u} [CommRing R] {n : ℕ}
   change ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * (M.mulVec v) i = 0
   calc
     ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * (∑ j : Fin n, M i j * v j)
-        = ∑ i : Fin (n + 1), ∑ j : Fin n, (a * v j) * (hilbertBurchMinor M i * M i j) := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by ring
-    _ = ∑ j : Fin n, (a * v j) * ∑ i : Fin (n + 1), hilbertBurchMinor M i * M i j := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
+        = ∑ j : Fin n, (a * v j) * ∑ i : Fin (n + 1), hilbertBurchMinor M i * M i j := by
+      sum_ring
     _ = 0 := Finset.sum_eq_zero fun j _ => by rw [hb_syzygy M j, mul_zero]
 
 private theorem hb_range {R : Type u} [CommRing R] {n : ℕ}
@@ -418,8 +356,7 @@ private theorem hb_range {R : Type u} [CommRing R] {n : ℕ}
     refine ⟨∑ i : Fin (n + 1), u i * hilbertBurchMinor M i,
       Submodule.sum_mem _ fun i _ =>
         (hilbertBurchIdeal M).mul_mem_left (u i) (Ideal.subset_span ⟨i, rfl⟩), ?_⟩
-    rw [smul_eq_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring [smul_eq_mul, hilbertBurchMap, LinearMap.coe_mk, AddHom.coe_mk]
   · intro x hx
     rw [Submodule.mem_smul_pointwise_iff_exists] at hx
     obtain ⟨y, hy, rfl⟩ := hx
@@ -429,8 +366,7 @@ private theorem hb_range {R : Type u} [CommRing R] {n : ℕ}
     rw [smul_eq_mul, ← hu]
     change ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * u i =
       a * ∑ i : Fin (n + 1), (1 * hilbertBurchMinor M i) * u i
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring
 
 private theorem hb_adjugate {R : Type u} [CommRing R] {n : ℕ}
     (M : Matrix (Fin (n + 1)) (Fin n) R) (u : Fin (n + 1) → R)
@@ -517,8 +453,7 @@ private theorem hb_ker_eq_of_nzd {R : Type u} [CommRing R] {n : ℕ}
     (∑ i : Fin (n + 1), (1 * hilbertBurchMinor M i) * u i = 0)
   have hfactor : ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * u i =
       a * ∑ i : Fin (n + 1), (1 * hilbertBurchMinor M i) * u i := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring
   rw [hfactor]
   exact ⟨fun h => mem_nzd_mul_left_eq_zero ha h, fun h => by rw [h, mul_zero]⟩
 
@@ -876,13 +811,10 @@ private theorem hb_converse_unitMinor {R : Type u} [CommRing R] {n : ℕ}
   have hf_eq : ∀ j : Fin (n + 1), a * hilbertBurchMinor M j = φ (Pi.single j 1) := fun j => by
     calc
       a * hilbertBurchMinor M j
-          = ∑ i, r i * (hilbertBurchMinor M j * φ (Pi.single i 1)) := by
-        dsimp only [a]; rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun i _ => by ring
+          = ∑ i, r i * (hilbertBurchMinor M j * φ (Pi.single i 1)) := by sum_ring [a]
       _ = ∑ i, r i * (hilbertBurchMinor M i * φ (Pi.single j 1)) :=
         Finset.sum_congr rfl fun i _ => by rw [← hb_cross_eq M φ hexact i j]
-      _ = (∑ i, hilbertBurchMinor M i * r i) * φ (Pi.single j 1) := by
-        rw [Finset.sum_mul]; exact Finset.sum_congr rfl fun i _ => by ring
+      _ = (∑ i, hilbertBurchMinor M i * r i) * φ (Pi.single j 1) := by sum_ring
       _ = φ (Pi.single j 1) := by rw [hrsum, one_mul]
   have hφ_hb : φ = hilbertBurchMap M a := LinearMap.ext fun u => by
     rw [hb_phi_eq_sum φ u]
@@ -896,12 +828,10 @@ private theorem hb_converse_unitMinor {R : Type u} [CommRing R] {n : ℕ}
       rwa [hb_map_single, hb_map_single] at h1
     calc
       b = b * ∑ j, hilbertBurchMinor M j * r j := by rw [hrsum, mul_one]
-      _ = ∑ j, (b * hilbertBurchMinor M j) * r j := by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun j _ => by ring
+      _ = ∑ j, (b * hilbertBurchMinor M j) * r j := by sum_ring
       _ = ∑ j, (a * hilbertBurchMinor M j) * r j :=
         Finset.sum_congr rfl fun j _ => by rw [hbd j]
-      _ = a * ∑ j, hilbertBurchMinor M j * r j := by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun j _ => by ring
+      _ = a * ∑ j, hilbertBurchMinor M j * r j := by sum_ring
       _ = a := by rw [hrsum, mul_one]
   have hassoc : ∀ b : R, I = b • hilbertBurchIdeal M → Associated a b := fun b hbI => by
     have hba : a • (⊤ : Ideal R) = b • (⊤ : Ideal R) := by rw [← hTop, ← hI_eq, hbI]

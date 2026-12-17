@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolParams
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.QPMA
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -21,7 +20,9 @@ import CslibFrontier.Tactic.PolyTime
 
 The verifier of the Merlin–Arthur protocol of [MurrayWilliams2018], Theorem 3.1
 ([Santhanam2009] for the checker of `K`). On an instance `x` of length `n`, advice `adv` (the
-binary digits of a number `a`), proof `π` and coins `ρ`:
+binary digits of a number `a`), proof `π` and coins `ρ`, with the parameters of
+`Cslib.Complexity.EasyWitness.QuasiPoly.Protocol.instBound` at fixed exponents `r` (of the
+padding), `c` and `d`:
 
 1. **Guard.** Accept only if `n ≥ 2`, `|π| = proofLen n`, `|ρ| = coinLen n` and
    `a ≤ instBound n`.
@@ -65,55 +66,56 @@ namespace Cslib.Complexity.EasyWitness.QuasiPoly.Protocol
 def adviceVal (a : Inp) : ℕ := ofBits a.advice
 
 /-- The padding of the instance, clamped to the length of the proof. -/
-def padCount (a : Inp) : ℕ := min a.proof.length (padLen a.word.length)
+def padCount (r : ℕ) (a : Inp) : ℕ := min a.proof.length (padLen r a.word.length)
 
-/-- The length `instBound c n` of the instances of `K`, clamped to the length of the proof. -/
-def topCount (c : ℕ) (a : Inp) : ℕ := min a.proof.length (instBound c a.word.length)
+/-- The length `instBound r c n` of the instances of `K`, clamped to the length of the proof. -/
+def topCount (r c : ℕ) (a : Inp) : ℕ := min a.proof.length (instBound r c a.word.length)
 
 /-- The advice, clamped to the length of the proof. -/
 def lowCount (a : Inp) : ℕ := min a.proof.length (adviceVal a)
 
 /-- The reduction `f` applied to the instance padded by `true`s (clamped). -/
-def reduced (f : List Bool → List Bool) (a : Inp) : List Bool :=
-  f (a.word ++ List.replicate (padCount a) true)
+def reduced (f : List Bool → List Bool) (r : ℕ) (a : Inp) : List Bool :=
+  f (a.word ++ List.replicate (padCount r a) true)
 
 /-- The instance with its leading `true`s stripped. -/
 def stripped (a : Inp) : List Bool := a.word.dropWhile (· = true)
 
 /-- Whether the advice is the largest one (the first branch of the protocol). -/
-def isTop (c : ℕ) (a : Inp) : Bool := lowCount a == topCount c a
+def isTop (r c : ℕ) (a : Inp) : Bool := lowCount a == topCount r c a
 
 /-- The instance of `K` that Arthur checks. -/
-def instWord (f : List Bool → List Bool) (c : ℕ) (a : Inp) : List Bool :=
-  if isTop c a then
-    List.replicate (topCount c a - (reduced f a).length) true ++ reduced f a
+def instWord (f : List Bool → List Bool) (r c : ℕ) (a : Inp) : List Bool :=
+  if isTop r c a then
+    List.replicate (topCount r c a - (reduced f r a).length) true ++ reduced f r a
   else List.replicate (lowCount a - (stripped a).length) true ++ stripped a
 
 /-- Whether the instance is well formed: the first branch, or a stripped word that fits in the
 advice. -/
-def wellFormed (c : ℕ) (a : Inp) : Bool :=
-  isTop c a || decide ((stripped a).length ≤ lowCount a)
+def wellFormed (r c : ℕ) (a : Inp) : Bool :=
+  isTop r c a || decide ((stripped a).length ≤ lowCount a)
 
 /-- The guard: the instance has length at least `2`, the proof and the coins have their lengths,
 and the advice is at most the largest one. -/
-def passes (c d : ℕ) (a : Inp) : Bool :=
-  decide (2 ≤ a.word.length) && (a.proof.length == proofLen c a.word.length) &&
-    (a.coins.length == coinLen c d a.word.length) &&
-    decide (adviceVal a ≤ instBound c a.word.length)
+def passes (r c d : ℕ) (a : Inp) : Bool :=
+  decide (2 ≤ a.word.length) && (a.proof.length == proofLen r c a.word.length) &&
+    (a.coins.length == coinLen r c d a.word.length) &&
+    decide (adviceVal a ≤ instBound r c a.word.length)
 
 /-- The word that starts the proof: the first frame of the proof, with its frame. -/
 def checkWord (a : Inp) : List Bool := delimit (undelimit a.proof)
 
 /-- The first coins, as many as the checker reads on the instance. -/
-def coins (f : List Bool → List Bool) (c : ℕ) (q : Polynomial ℕ) (a : Inp) : List Bool :=
-  a.coins.take (q.eval (instWord f c a).length)
+def coins (f : List Bool → List Bool) (r c : ℕ) (q : Polynomial ℕ) (a : Inp) : List Bool :=
+  a.coins.take (q.eval (instWord f r c a).length)
 
 /-- **Arthur** in the protocol of [MurrayWilliams2018], Theorem 3.1: the guard, a well-formed
 instance, and the checker `chk` of `K` on the instance, the word that starts the proof and the
 first coins. -/
-def arthur (f : List Bool → List Bool) (c d : ℕ) (q : Polynomial ℕ)
+def arthur (f : List Bool → List Bool) (r c d : ℕ) (q : Polynomial ℕ)
     (chk : List Bool × List Bool × List Bool → Bool) (a : Inp) : Bool :=
-  passes c d a && wellFormed c a && chk (instWord f c a, checkWord a, coins f c q a)
+  passes r c d a && wellFormed r c a &&
+    chk (instWord f r c a, checkWord a, coins f r c q a)
 
 /-! ### Polynomial time -/
 
@@ -123,8 +125,8 @@ open ComputableInPolyTime
 
 /-- The length of the proofs is polynomial-time in `n`, in unary. -/
 @[local fun_prop]
-theorem proofLen_polyTime (c : ℕ) : ComputableInPolyTime (proofLen c) encUnary encNat := by
-  have hexp : ComputableInPolyTime (proofExp c) encUnary encUnary := by
+theorem proofLen_polyTime (r c : ℕ) : ComputableInPolyTime (proofLen r c) encUnary encNat := by
+  have hexp : ComputableInPolyTime (proofExp r c) encUnary encUnary := by
     have := unary_log_two
     polytime [proofExp]
   unfold proofLen
@@ -132,8 +134,8 @@ theorem proofLen_polyTime (c : ℕ) : ComputableInPolyTime (proofLen c) encUnary
 
 /-- The number of coins is polynomial-time in `n`, in unary. -/
 @[local fun_prop]
-theorem coinLen_polyTime (c d : ℕ) : ComputableInPolyTime (coinLen c d) encUnary encNat := by
-  have hexp : ComputableInPolyTime (coinExp c d) encUnary encUnary := by
+theorem coinLen_polyTime (r c d : ℕ) : ComputableInPolyTime (coinLen r c d) encUnary encNat := by
+  have hexp : ComputableInPolyTime (coinExp r c d) encUnary encUnary := by
     have := unary_log_two
     polytime [coinExp]
   have := binary_two_pow
@@ -148,19 +150,19 @@ private theorem poly_stripped : ComputableInPolyTime stripped encInp encBits :=
 /-- **Arthur is polynomial-time** in the instance, the advice, the proof and the coins together,
 when the reduction `f` and the checker `chk` are. -/
 theorem arthur_polyTime {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits) (c d : ℕ) (q : Polynomial ℕ)
+    (hf : ComputableInPolyTime f encBits encBits) (r c d : ℕ) (q : Polynomial ℕ)
     {chk : List Bool × List Bool × List Bool → Bool}
     (hchk : ComputableInPolyTime chk (encProd encBits (encProd encBits encBits)) encBool) :
-    ComputableInPolyTime (arthur f c d q chk) encInp encBool := by
+    ComputableInPolyTime (arthur f r c d q chk) encInp encBool := by
   have := unary_log_two
   have := binary_two_pow
   have := bitsToNat
   have := ComputableInPolyTime.delimit
   have := ComputableInPolyTime.undelimit
   have := unary_eval q
-  have hinst : ComputableInPolyTime (instWord f c) encInp encBits := by
+  have hinst : ComputableInPolyTime (instWord f r c) encInp encBits := by
     polytime [instWord, isTop, reduced, padCount, topCount, lowCount, adviceVal, padLen, instBound]
-  have hcoins : ComputableInPolyTime (coins f c q) encInp encBits := by
+  have hcoins : ComputableInPolyTime (coins f r c q) encInp encBits := by
     polytime [coins]
   polytime [arthur, passes, wellFormed, isTop, checkWord, lowCount, topCount, adviceVal, instBound]
 

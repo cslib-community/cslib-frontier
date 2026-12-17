@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Probability.Entropy
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -157,11 +158,8 @@ theorem le_qracProb_of_forall {ι P : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype P] [DecidableEq P]
     (μ : PMF (ι → Bool)) {ρ : (ι → Bool) → Matrix P P ℂ} (M : ι → POVM Bool P) {p : ℝ}
     (hpt : ∀ x : ι → Bool, ∀ i : ι, p ≤ (M i).densityProb (ρ x) (x i)) (i : ι) :
-    p ≤ qracProb μ ρ M i := by
-  calc p = ∑ x : ι → Bool, (μ x).toReal * p := by
-        rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-    _ ≤ ∑ x : ι → Bool, (μ x).toReal * (M i).densityProb (ρ x) (x i) :=
-        Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hpt x i) ENNReal.toReal_nonneg
+    p ≤ qracProb μ ρ M i :=
+  Cslib.Probability.PMF.le_sum_toReal_mul_of_support μ fun x _ => hpt x i
 
 /-- **Exponentiated Nayak dimension lower bound**: a pointwise worst-case QRAC for `|ι|` bits with
 success probability `p ≥ 1 / 2` requires Hilbert-space dimension at least
@@ -223,14 +221,9 @@ private theorem pmf_bool_add (p : PMF Bool) : (p false).toReal + (p true).toReal
 
 private theorem classicalRACBitProb_le_one {ι : Type*}
     (E : (ι → Bool) → PMF Bool) (D : ι → Bool → PMF Bool) (x : ι → Bool) (i : ι) :
-    classicalRACBitProb E D x i ≤ 1 := by
-  rw [classicalRACBitProb, Fintype.sum_bool, add_comm]
-  have hf := pmf_bool_add (E x)
-  have h0 : 0 ≤ (E x false).toReal := ENNReal.toReal_nonneg
-  have h1 : 0 ≤ (E x true).toReal := ENNReal.toReal_nonneg
-  have h2 : (D i false (x i)).toReal ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one _ _
-  have h3 : (D i true (x i)).toReal ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one _ _
-  nlinarith
+    classicalRACBitProb E D x i ≤ 1 :=
+  Cslib.Probability.PMF.sum_toReal_mul_le_of_support (E x) fun _ _ =>
+    Cslib.Probability.PMF.toReal_apply_le_one _ _
 
 private def twoBits (a b : Bool) (i : Fin 2) : Bool :=
   if i = 0 then a else b
@@ -296,19 +289,12 @@ theorem classicalRAC2AvgProb_le (E : (Fin 2 → Bool) → PMF Bool) (D : Fin 2 �
   have hpoint (x : Fin 2 → Bool) :
       ∑ i : Fin 2, classicalRACBitProb E D x i ≤ max (A x) (B x) := by
     have hsum : ∑ i : Fin 2, classicalRACBitProb E D x i =
-        (E x false).toReal * A x + (E x true).toReal * B x := by
-      simp only [Fin.sum_univ_two, classicalRACBitProb, Fintype.sum_bool, A, B]
+        ∑ m : Bool, (E x m).toReal * (if m then B x else A x) := by
+      simp only [Fin.sum_univ_two, classicalRACBitProb, Fintype.sum_bool, ↓reduceIte,
+        Bool.false_eq_true, A, B]
       ring
-    rw [hsum]
-    have hm1 := mul_le_mul_of_nonneg_left (le_max_left (A x) (B x))
-      (ENNReal.toReal_nonneg (a := E x false))
-    have hm2 := mul_le_mul_of_nonneg_left (le_max_right (A x) (B x))
-      (ENNReal.toReal_nonneg (a := E x true))
-    calc (E x false).toReal * A x + (E x true).toReal * B x
-      _ ≤ (E x false).toReal * max (A x) (B x) + (E x true).toReal * max (A x) (B x) :=
-          add_le_add hm1 hm2
-      _ = ((E x false).toReal + (E x true).toReal) * max (A x) (B x) := by ring
-      _ = max (A x) (B x) := by rw [pmf_bool_add (E x), one_mul]
+    exact hsum ▸ Cslib.Probability.PMF.sum_toReal_mul_le_of_support (E x) fun m _ => by
+      cases m <;> simp
   let u₀ : ℝ := (D 0 false false).toReal
   let u₁ : ℝ := (D 0 true false).toReal
   let v₀ : ℝ := (D 1 false false).toReal
@@ -360,27 +346,15 @@ theorem classicalRAC2SharedAvgProb_le {R : Type*} (μ : PMF R)
                 Finset.sum_le_sum fun i _ => classicalRACBitProb_le_one (E r) (D r) x i
           _ = 8 := by norm_num
       linarith
-  have hsum_coeff : Summable fun r : R => (μ r).toReal :=
-    Cslib.Probability.PMF.summable_toReal μ
-  have htsum_one : ∑' r : R, (μ r).toReal = 1 :=
-    Cslib.Probability.PMF.tsum_toReal μ
   have hsum_lhs : Summable fun r : R => (μ r).toReal * classicalRACAvgProb (E r) (D r) :=
     Summable.of_nonneg_of_le
       (fun r => mul_nonneg ENNReal.toReal_nonneg (havg_bound r).1)
       (fun r => by
         simpa only [mul_one] using
           mul_le_mul_of_nonneg_left (havg_bound r).2 ENNReal.toReal_nonneg)
-      hsum_coeff
-  have hsum_rhs : Summable fun r : R => (μ r).toReal * (3 / 4 : ℝ) :=
-    hsum_coeff.mul_right (3 / 4)
-  calc classicalRACSharedAvgProb μ E D
-    _ ≤ ∑' r : R, (μ r).toReal * (3 / 4 : ℝ) :=
-        hsum_lhs.tsum_le_tsum
-          (fun r => mul_le_mul_of_nonneg_left (classicalRAC2AvgProb_le (E r) (D r))
-            ENNReal.toReal_nonneg)
-          hsum_rhs
-    _ = (∑' r : R, (μ r).toReal) * (3 / 4 : ℝ) := tsum_mul_right
-    _ = 3 / 4 := by rw [htsum_one, one_mul]
+      (Cslib.Probability.PMF.summable_toReal μ)
+  exact Cslib.Probability.PMF.tsum_toReal_mul_le_of_support μ hsum_lhs fun r _ =>
+    classicalRAC2AvgProb_le (E r) (D r)
 
 /-- **Worst-case private-coin classical `(n, 1)` 1-bit RAC ceiling for `n ≥ 2`**: any private-coin
 classical randomized 1-bit RAC over `|ι| ≥ 2` bits has worst-case success probability at most
@@ -561,8 +535,7 @@ theorem qrac2_densityProb_eq (x : Fin 2 → Bool) (i : Fin 2) :
 theorem qrac2_successProb_eq (i : Fin 2) :
     qracProb (Cslib.Probability.PMF.uniformOfFintype (Fin 2 → Bool)) qrac2States qrac2POVMs i =
       (2 + Real.sqrt 2) / 4 := by
-  simp only [qracProb, qrac2_densityProb_eq, ← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal,
-    one_mul]
+  simp only [qracProb, qrac2_densityProb_eq, Cslib.Probability.PMF.sum_toReal_mul_const]
 
 /-- Trigonometric form `cos²(π / 8)` of the `2 ↦ 1` QRAC success probability. -/
 theorem qrac2_successProb_eq_cos_sq (i : Fin 2) :
@@ -622,8 +595,7 @@ theorem qrac3_densityProb_eq (x : Fin 3 → Bool) (i : Fin 3) :
 theorem qrac3_successProb_eq (i : Fin 3) :
     qracProb (Cslib.Probability.PMF.uniformOfFintype (Fin 3 → Bool)) qrac3States qrac3POVMs i =
       (1 + 1 / Real.sqrt 3) / 2 := by
-  simp only [qracProb, qrac3_densityProb_eq, ← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal,
-    one_mul]
+  simp only [qracProb, qrac3_densityProb_eq, Cslib.Probability.PMF.sum_toReal_mul_const]
 
 /-- **Quantum-vs-classical separation (`3 ↦ 1`, private-coin worst-case)**: the single-qubit
 `3 ↦ 1` QRAC achieves worst-case success probability `(1 + 1 / √3) / 2 > 3 / 4`, strictly beating

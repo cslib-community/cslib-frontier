@@ -13,6 +13,7 @@ public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.MachineLearning.PACLearning.FiniteClass
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
@@ -288,7 +289,7 @@ theorem measure_pi_lt_error_learner_le (κ : SampleCompressionScheme C k)
     Finset.card_image_le.trans (by simpa using Nat.lt_succ_iff.1 ι.1.isLt)
   refine (measure_mono_ae hsub).trans (measure_iUnion_indexLists_le μ B fun ι => ?_)
   refine (measure_pi_lt_error_and_forall_notMem_apply_eq_le D (J ι) (g := g ι) ?_ ?_ ε).trans
-    (pow_le_pow_right_of_le_one' tsub_le_self (Nat.sub_le_sub_left (hJ ι) m))
+    (pow_le_pow_right_of_le_one tsub_le_self (Nat.sub_le_sub_left (hJ ι) m))
   · exact fun S S' hSS' => congrArg (fun L => κ.reconstruct (List.ofFn L))
       (funext fun t => hSS' _ (Finset.mem_image_of_mem _ (Finset.mem_univ t)))
   · exact (hκ ι.1).preimage (f := fun q : (LabeledSample α β m × α) × β =>
@@ -324,15 +325,9 @@ theorem isPACLearnerFor_of_log_le (κ : SampleCompressionScheme C k)
     IsPACLearnerFor m ε δ C (realizableDistributions C) := by
   refine κ.isPACLearnerFor hκ ?_
   have hδ : (0 : ℝ) < δ.val := by exact_mod_cast δ.property.1
-  rw [Real.log_inv] at hm
-  calc ((m : ℝ) + 1) ^ k * (1 - (ε.val : ℝ)) ^ (m - k)
-      ≤ Real.exp (k * Real.log (m + 1)) * Real.exp (-(ε.val * (m - k : ℕ))) := by
-        rw [Real.exp_natCast_mul, Real.exp_log (by positivity)]
-        gcongr
-        exact Real.one_sub_pow_le_exp (by exact_mod_cast ε.property.2.le) (by rw [mul_comm])
-    _ ≤ δ.val := by
-        rw [← Real.exp_add, ← Real.exp_log hδ]
-        exact Real.exp_le_exp.2 (by linarith)
+  have hsub : (1 - (ε.val : ℝ)) ^ (m - k) ≤ Real.exp (-(ε.val * (m - k : ℕ))) :=
+    Real.one_sub_pow_le_exp (by exact_mod_cast ε.property.2.le) (by rw [mul_comm])
+  exact (mul_le_mul_of_nonneg_left hsub (by positivity)).trans (by real_log [hm])
 
 /-- For `0 < r < 1`, `(m + 1) ^ k r ^ (m - k) ≤ δ` for some `m`. -/
 private theorem exists_pow_mul_pow_le (k : ℕ) {r δ : ℝ} (hr0 : 0 < r) (hr1 : r < 1)

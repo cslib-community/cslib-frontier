@@ -19,9 +19,9 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
@@ -689,7 +689,6 @@ theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
     Game.succProbability (ProbComp.eval (E.robustnessExperiment adversary)) ≤
       Game.succProbability (ProbComp.eval
         (E.consistencyExperiment (E.toConsistencyAdversary adversary))) := by
-  apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
   have hrob : ProbComp.eval (E.robustnessExperiment adversary) =
       (ProbComp.eval E.keyGen).bind fun keys =>
         (ProbComp.eval adversary.chooseCorrupt).bind fun corrupt =>
@@ -707,17 +706,17 @@ theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
     · simp only [h, ↓reduceIte, pmf_norm, PMF.bind_const]
   rw [hrob]
   simp only [Scheme.consistencyExperiment, Scheme.toConsistencyAdversary, pmf_norm]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun keys hkeys => ?_
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun corrupt _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun keys hkeys =>
+    Game.succProbability_bind_mono_on_support _ fun corrupt _ => ?_
   by_cases hthresh : E.threshold ≤ (Finset.univ \ corrupt).card
   · simp only [hthresh, ↓reduceIte]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun out _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun honestShares hhonest => ?_
+    refine Game.succProbability_bind_mono_on_support _ fun out _ =>
+      Game.succProbability_bind_mono_on_support _ fun honestShares hhonest => ?_
     have hmem := (mem_support_samplePartyTable_iff _ _).mp hhonest
     by_cases hw : E.robustnessWin keys corrupt out honestShares = true
     · simp [hw, robustnessWin_imp_consistencyWin hblame hkeys hthresh hmem hw]
-    · simp [Bool.eq_false_iff.mpr hw]
-  · simp [hthresh]
+    · simp [Game.succProbability, Bool.eq_false_iff.mpr hw]
+  · simp [Game.succProbability, hthresh]
 
 /-- **Exact typed blaming characterization** (original structural lemma, motivated by
 [BonehShoup2023] Section 22.3.4.1, printed p. 953 / PDF p. 967): `E.AccurateBlaming` holds if and
@@ -947,7 +946,7 @@ structure CCAADAdversary (Party : Type) [Fintype Party] [DecidableEq Party] wher
   chooseCorrupt : ℕ → ProbComp (Finset Party)
   /-- Adaptive distinguishing phase with encryption and partial-decryption oracle access. -/
   attack : ℕ → KeyView Party (List Bool) (List Bool) (List Bool) →
-    WordOracleComp ThresholdCCAOp Bool
+    FunctionOracleComp ThresholdCCAOp Bool
 
 /-- Uniform strict PPT admissibility for `CCAADAdversary`. -/
 structure CCAADAdversary.IsPPT (adversary : CCAADAdversary Party) : Prop where
@@ -1277,7 +1276,7 @@ structure WordRobustnessAdversary (Party : Type) [Fintype Party] [DecidableEq Pa
   /-- Adaptive phase receiving `(n, view)` with partial decryption oracle access (`Unit` channel)
   for uncorrupted parties. -/
   attack : ℕ → KeyView Party (List Bool) (List Bool) (List Bool) →
-    WordOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))
+    FunctionOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))
 
 /-- Uniform strict PPT admissibility for `WordRobustnessAdversary`. -/
 structure WordRobustnessAdversary.IsPPT (adversary : WordRobustnessAdversary Party) : Prop where
@@ -1362,7 +1361,7 @@ decoding each `wordShareOracle`-framed `(partyWord, c, d)` query into a typed `(
 private theorem eval_wordShareOracle_eq_typed [FinEnum Party]
     (E : WordScheme Party) (keys : KeyMaterial Party (List Bool) (List Bool) (List Bool))
     (corrupt : Finset Party)
-    (program : WordOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))) :
+    (program : FunctionOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))) :
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (wordShareOracle E keys corrupt)) program).run ())).map Prod.fst =

@@ -435,41 +435,37 @@ private theorem poissonHist_eq_bind_iid {α : Type*} [Fintype α] [DecidableEq �
   apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
   set S : ℝ := ∑ a, w a with hS_def
   set N₀ : ℕ := ∑ a, c a with hN₀_def
-  rw [bind_apply_toReal_tsum, tsum_eq_single N₀]
-  · rw [poissonPMF_apply_toReal, PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun _ _ => by split_ifs <;> [exact PMF.apply_ne_top _ _; simp])]
-    have hterm (x : Fin N₀ → α) (inst : Decidable (c = occurrenceCount x)) :
-        (@ite _ (c = occurrenceCount x) inst (iid (normWeightPMF w hw hS) N₀ x) 0).toReal =
-          if ∀ a, occurrenceCount x a = c a then (∏ a, w a ^ c a) / S ^ N₀ else 0 := by
-      split_ifs with h1 h2 h2
-      · rw [iid_apply_eq_prod_pow, ENNReal.toReal_prod]
-        simp_rw [ENNReal.toReal_pow, normWeightPMF_apply_toReal, h2, div_pow,
-          Finset.prod_div_distrib, Finset.prod_pow_eq_pow_sum]
-        rfl
-      · exact absurd (fun a => congrFun h1.symm a) h2
-      · exact absurd (funext fun a => (h2 a).symm) h1
-      · simp
-    simp_rw [hterm]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-    have hmultR : ((Finset.univ.filter fun x : Fin N₀ → α =>
-        ∀ a, occurrenceCount x a = c a).card : ℝ) * ∏ a, ((c a).factorial : ℝ) =
-        (N₀.factorial : ℝ) := by
-      exact_mod_cast card_histFiber_mul_prod_factorial N₀ c rfl
-    have hfac_ne : (N₀.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero N₀)
-    have hprod_ne : (∏ a : α, ((c a).factorial : ℝ)) ≠ 0 :=
-      Finset.prod_ne_zero_iff.mpr fun a _ => Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero (c a))
-    have hcard_eq : ((Finset.univ.filter fun x : Fin N₀ → α =>
-        ∀ a, occurrenceCount x a = c a).card : ℝ) =
-        (N₀.factorial : ℝ) / ∏ a, ((c a).factorial : ℝ) :=
-      eq_div_of_mul_eq hprod_ne hmultR
-    rw [poissonHist_apply_toReal_eq, hcard_eq, Finset.prod_div_distrib, mul_pow,
-      ← hS_def, ← hN₀_def]
-    field_simp [hS.ne', hfac_ne, hprod_ne]
-  · intro N hN
-    suffices ((iid (normWeightPMF w hw hS) N).map (fun x => occurrenceCount x) c) = 0 by
-      simp [this]
-    exact map_apply_eq_zero_of_forall_ne _ fun x _ hcx =>
-      hN (by rw [← sum_occurrenceCount x, hcx])
+  rw [bind_apply_eq_of_unique _ (a₀ := N₀) fun N _ hN =>
+      map_apply_eq_zero_of_forall_ne _ fun x _ hcx => hN (by rw [← sum_occurrenceCount x, hcx]),
+    ENNReal.toReal_mul, poissonPMF_apply_toReal, PMF.map_apply, tsum_fintype]
+  rw [ENNReal.toReal_sum (fun _ _ => by split_ifs <;> [exact PMF.apply_ne_top _ _; simp])]
+  have hterm (x : Fin N₀ → α) (inst : Decidable (c = occurrenceCount x)) :
+      (@ite _ (c = occurrenceCount x) inst (iid (normWeightPMF w hw hS) N₀ x) 0).toReal =
+        if ∀ a, occurrenceCount x a = c a then (∏ a, w a ^ c a) / S ^ N₀ else 0 := by
+    split_ifs with h1 h2 h2
+    · rw [iid_apply_eq_prod_pow, ENNReal.toReal_prod]
+      simp_rw [ENNReal.toReal_pow, normWeightPMF_apply_toReal, h2, div_pow,
+        Finset.prod_div_distrib, Finset.prod_pow_eq_pow_sum]
+      rfl
+    · exact absurd (fun a => congrFun h1.symm a) h2
+    · exact absurd (funext fun a => (h2 a).symm) h1
+    · simp
+  simp_rw [hterm]
+  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
+  have hmultR : ((Finset.univ.filter fun x : Fin N₀ → α =>
+      ∀ a, occurrenceCount x a = c a).card : ℝ) * ∏ a, ((c a).factorial : ℝ) =
+      (N₀.factorial : ℝ) := by
+    exact_mod_cast card_histFiber_mul_prod_factorial N₀ c rfl
+  have hfac_ne : (N₀.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero N₀)
+  have hprod_ne : (∏ a : α, ((c a).factorial : ℝ)) ≠ 0 :=
+    Finset.prod_ne_zero_iff.mpr fun a _ => Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero (c a))
+  have hcard_eq : ((Finset.univ.filter fun x : Fin N₀ → α =>
+      ∀ a, occurrenceCount x a = c a).card : ℝ) =
+      (N₀.factorial : ℝ) / ∏ a, ((c a).factorial : ℝ) :=
+    eq_div_of_mul_eq hprod_ne hmultR
+  rw [poissonHist_apply_toReal_eq, hcard_eq, Finset.prod_div_distrib, mul_pow,
+    ← hS_def, ← hN₀_def]
+  field_simp [hS.ne', hfac_ne, hprod_ne]
 
 /-- Order-unwrapping kernel: if a histogram `c : α → ℕ` has total count `N = ∑ a, c a ≥ k'`, draw
 a uniformly random `N`-tuple with histogram `c` and return its first `k'` samples; otherwise return

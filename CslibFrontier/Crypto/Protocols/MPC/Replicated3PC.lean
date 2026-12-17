@@ -206,7 +206,6 @@ theorem eval_partyHold_sampleAdditiveShares {R : Type} [AddCommGroup R] [Fintype
       right_inv := fun ⟨a, b⟩ => by simp [hne] }
   rw [show (fun x : RSS3Share R => partyHold x i) = e ∘ I.restrict from rfl, ← PMF.map_comp,
     ProbComp.eval_restrict_sampleAdditiveShares I hI s]
-  conv_rhs => rw [← PMF.map_id (PMF.uniformOfFintype _)]
   relabel_uniform e
 
 /-! ### 2. 1-round 3PC Replicated Multiplication (`rss3MulLocal`, `rss3MulProtocol`) -/
@@ -395,9 +394,7 @@ theorem perfectSemiHonestPrivateWithSetup_rss3Mul (R : Type) [CommRing R] [Finty
     rss3ZeroSetup, Protocol.realJoint, evalWith_rss3MulProtocol, bind_pure_comp,
     Prod.map_apply, Finset.restrict, partyHold,
     ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase j₀]
-  symm
-  relabel_uniform (fun αE : E → R => (fun k : E => c k.val) + αE) with αE
-  symm
+  relabel_uniform ← (fun αE => (fun k : E => c k.val) + αE) with αE
   refine congrArg PMF.pure ?_
   let α := ProbComp.completeSharesErase j₀ (0 : R) αE
   let z := rss3MulLocal x y α

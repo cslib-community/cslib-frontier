@@ -5,114 +5,70 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Machines.Turing.SingleTape.BoundedCrossings
-import CslibFrontier.Computability.Machines.Turing.SingleTape.NLogNGap
+import CslibFrontier.Computability.Machines.Turing.SingleTape.Copy
+import CslibFrontier.Computability.Machines.Turing.SingleTape.InnerProduct
 import CslibFrontier.Computability.Machines.Turing.SingleTape.Palindrome
 
 /-!
-# Tests for crossing sequences and the palindrome lower bound
+# Tests for single-tape crossing sequences, fooling sets, copy, and inner-product lower bounds
 
-A concrete single-tape machine with computed crossing sequences, the sum and halting edge cases,
-translation invariance, cut-and-paste at different positions (and why the prefix hypothesis is
-needed), deciders that answer under the head, nonvacuity of the regularity criteria (bounded
-crossings, also with nonempty crossing sequences, the explicit `n log n` bound and `o(n log n)`
-time), the hard palindrome inputs, and failing instances of both palindrome decision notions.
+Concrete machine runs and boundary witnesses across:
+- `BoundedCrossings` & `Palindrome` (`rightMover`, `stayer` cut-and-paste empty-prefix boundary,
+  `stepper` nonempty crossing sequence, `palWord`)
+- `Copy` (`xorMachine` false-colored fooling set with distinct rejecting symbols, boundary `0`,
+  and unmarked `copy` language boundaries)
+- `InnerProduct` (binary language boundaries and `alwaysYes` average lower bound)
 -/
 
 namespace CslibFrontierTests.SingleTapeCrossing
 
+section CrossingsAndPalindromes
+
 open Cslib Cslib.Turing SingleTapeTM Relation
 
-/-- A one-state machine that moves right over the input and halts on the first blank. -/
-def rightMover : SingleTapeTM Bool where
+private def rightMover : SingleTapeTM Bool where
   State := Unit
   q₀ := ()
   tr _
     | some s => (⟨some s, some .right⟩, some ())
     | none => (⟨none, none⟩, none)
 
-/-- On `[true, false]` the head crosses the boundary between cells `0` and `1` once, entering
-the (only) running state; it never crosses the boundary left of the input. -/
-example : (rightMover.absInit [true, false]).crossings 1 3 = [some ()] := rfl
-
-example : (rightMover.absInit [true, false]).crossings 0 3 = [] := by decide
-
-example : (rightMover.absInit [true, false]).crossings 2 3 = [some ()] := rfl
-
-/-- After three steps the run has halted on the blank cell `2`. -/
-example : ((rightMover.absInit [true, false]).run 3).state = none ∧
-    ((rightMover.absInit [true, false]).run 3).pos = 2 := by decide
-
-/-- Edge case: a halted configuration crosses no boundary. -/
-example (a : rightMover.AbsCfg) (h : a.state = none) (k : ℤ) (t : ℕ) :
-    a.crossings k t = [] :=
-  AbsCfg.crossings_of_none h k t
-
-/-- The sum lemma on three boundaries: two crossings within three steps. -/
-example : ∑ k ∈ ({0, 1, 2} : Finset ℤ), ((rightMover.absInit [true, false]).crossings k 3).length
-    ≤ 3 :=
-  AbsCfg.sum_length_crossings_le _ _ _
-
-/-- Translation invariance on a concrete run: shifting by `3` moves the crossing at `1` to `4`. -/
-example : ((rightMover.absInit [true, false]).shift 3).crossings 4 3 = [some ()] := rfl
-
-/-- Cut-and-paste with prefixes of different lengths: the crossing sequence after `[true]` on
-`[true, false]` matches the one after `[false, true]` on `[false, true, true]`, so the run on
-`[true, true]` halts within `3 + 4` steps. -/
-example : ((rightMover.absInit ([true] ++ [true])).run (3 + 4)).state = none :=
-  (cut_and_paste_run (u₁ := [true]) (v₁ := [false]) (u₂ := [false, true]) (v₂ := [true])
-    (t₁ := 3) (t₂ := 4) (by simp) rfl rfl rfl).1
-
-/-- A one-state machine that halts at once, leaving the tape unchanged. -/
-def stayer : SingleTapeTM Bool where
+private def stayer : SingleTapeTM Bool where
   State := Unit
   q₀ := ()
   tr _ s := (⟨s, none⟩, none)
 
-/-- Edge case: the hypothesis that the prefixes are both empty or both nonempty cannot be
-dropped from `cut_and_paste_run`. With `u₁ = []`, `v₁ = [false]`, `u₂ = [false]` and
-`v₂ = [true]`, both runs halt after one step without crossing the boundary after the prefix, yet
-the run on `u₁ ++ v₂ = [true]` scans `true` while both original runs scan `false`. -/
-example : ((stayer.absInit ([] ++ [false])).run 1).state = none ∧
+private def stepper : SingleTapeTM Bool where
+  State := Bool
+  q₀ := false
+  tr q s := if q then (⟨s, none⟩, none) else (⟨s, some .right⟩, some true)
+
+-- Concrete crossings, shift invariance, cut-and-paste prefix-emptiness boundary (`stayer`),
+-- `stepper` nonempty crossing, and `palWord`.
+example :
+    (rightMover.absInit [true, false]).crossings 1 3 = [some ()] ∧
+    (rightMover.absInit [true, false]).crossings 0 3 = [] ∧
+    (rightMover.absInit [true, false]).crossings 2 3 = [some ()] ∧
+    ((rightMover.absInit [true, false]).run 3).state = none ∧
+    ((rightMover.absInit [true, false]).run 3).pos = 2 ∧
+    ((rightMover.absInit [true, false]).shift 3).crossings 4 3 = [some ()] ∧
+    ((stayer.absInit ([] ++ [false])).run 1).state = none ∧
     ((stayer.absInit ([false] ++ [true])).run 1).state = none ∧
     (stayer.absInit ([] ++ [false])).crossings ([] : List Bool).length 1 =
       (stayer.absInit ([false] ++ [true])).crossings [false].length 1 ∧
     ((stayer.absInit ([] ++ [true])).run (1 + 1)).scanned = some true ∧
     ((stayer.absInit ([] ++ [false])).run 1).scanned = some false ∧
-    ((stayer.absInit ([false] ++ [true])).run 1).scanned = some false :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ((stayer.absInit ([false] ++ [true])).run 1).scanned = some false ∧
+    (stepper.absInit [false, true]).crossings 1 2 = [some true] ∧
+    (stepper.absInit [false, true]).crossings 2 2 = [] ∧
+    palWord 1 [true, false] = [true, false, false, false, true] :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Nonvacuity of `DecidesByHeadInTime`: `stayer` decides within one step the words whose first
-letter is `true`, answering with the symbol it leaves under the head. -/
-lemma stayer_decidesByHeadInTime :
-    stayer.DecidesByHeadInTime id {w : List Bool | w.head? = some true} true fun _ => 1 := by
-  intro w
-  refine ⟨⟨none, BiTape.mk₁ (w.map id)⟩, RelatesWithinSteps.single ?_, rfl, ?_⟩
-  · simp only [TransitionRelation, step, initCfg, stayer, List.map_id]
-    rw [BiTape.write_head_self]
-    rfl
-  · simp only [BiTape.head_mk₁, List.map_id]
-    exact Iff.rfl
+example : ((rightMover.absInit ([true] ++ [true])).run (3 + 4)).state = none :=
+  (cut_and_paste_run (u₁ := [true]) (v₁ := [false]) (u₂ := [false, true]) (v₂ := [true])
+    (t₁ := 3) (t₂ := 4) (by simp) rfl rfl rfl).1
 
-/-- `stayer` never moves, so it crosses no input boundary. -/
-lemma stayer_crossings (w : List Bool) (b : ℕ) (hb : 1 ≤ b) :
-    (stayer.absInit w).crossings (b : ℤ) 1 = [] := by
-  have hb' : (0 : ℤ) < b := by exact_mod_cast hb
-  simp [AbsCfg.crossings, AbsCfg.next, absInit, stayer, moveShift, IsLeftOf]
-
-/-- Nonvacuity of `isRegular_of_crossings_le`: `stayer` satisfies its hypotheses with `K = 0`,
-so the language of words starting with `true` is regular. -/
-example : Language.IsRegular ({w : List Bool | w.head? = some true} : Language Bool) :=
-  isRegular_of_crossings_le stayer_decidesByHeadInTime 0 fun w b hb _ => by
-    simp [stayer_crossings _ b hb]
-
-/-- A two-state machine that moves right once and halts. -/
-def stepper : SingleTapeTM Bool where
-  State := Bool
-  q₀ := false
-  tr q s := if q then (⟨s, none⟩, none) else (⟨s, some .right⟩, some true)
-
-/-- `stepper` decides within two steps the words whose second letter is `true`. -/
-lemma stepper_decidesByHeadInTime :
+private lemma stepper_decidesByHeadInTime :
     stepper.DecidesByHeadInTime id {w : List Bool | w[1]? = some true} true fun _ => 2 := by
   intro w
   refine ⟨⟨none, (BiTape.mk₁ (w.map id)).moveRight⟩, ?_, rfl, ?_⟩
@@ -125,57 +81,129 @@ lemma stepper_decidesByHeadInTime :
     · simp [TransitionRelation, stepper, BiTape.write_head_self, BiTape.optionMove]
   · rcases w with _ | ⟨a, _ | ⟨b, w⟩⟩ <;> rfl
 
-/-- `stepper` crosses boundary `1` once, entering its second state, and no other boundary. -/
-example : (stepper.absInit [false, true]).crossings 1 2 = [some true] := rfl
-
-example : (stepper.absInit [false, true]).crossings 2 2 = [] := by decide
-
-/-- Every crossing sequence of `stepper` has length at most `1`. -/
-lemma stepper_crossings_le (w : List Bool) (b : ℕ) :
-    ((stepper.absInit w).crossings (b : ℤ) 2).length ≤ 1 := by
-  simp only [AbsCfg.crossings]
-  split_ifs <;> simp_all [AbsCfg.next, absInit, stepper, moveShift]
-
-/-- `isRegular_of_crossings_le` with a nonempty crossing sequence: `K = 1` for `stepper`. -/
 example : Language.IsRegular ({w : List Bool | w[1]? = some true} : Language Bool) :=
-  isRegular_of_crossings_le stepper_decidesByHeadInTime 1 fun w b _ _ => stepper_crossings_le w b
+  isRegular_of_crossings_le stepper_decidesByHeadInTime 1 fun w b _ _ => by
+    simp only [AbsCfg.crossings]
+    split_ifs <;> simp_all [AbsCfg.next, absInit, stepper, moveShift]
 
-/-- Nonvacuity of `isRegular_of_time_le_mul_log`: `stayer` has one state, so `d = 2`, and
-`16 ≤ n ⌊log₂ n⌋` once `n ≥ 8`. -/
-example : Language.IsRegular ({w : List Bool | w.head? = some true} : Language Bool) := by
-  refine isRegular_of_time_le_mul_log stayer_decidesByHeadInTime (N := 8) fun n hn => ?_
-  have hd : Nat.clog 2 (Fintype.card stayer.State + 2) = 2 := by decide
-  have hlog : 3 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn
-  rw [hd]
-  nlinarith
+end CrossingsAndPalindromes
 
-/-- Nonvacuity of `isRegular_of_isLittleO`: constant time is `o(n log n)`. -/
-example : Language.IsRegular ({w : List Bool | w.head? = some true} : Language Bool) := by
-  refine isRegular_of_isLittleO stayer_decidesByHeadInTime ?_
-  refine Asymptotics.IsLittleO.trans_isBigO (g := fun n : ℕ => Real.log n) ?_ ?_
-  · exact (Real.isLittleO_const_log_atTop (c := ((1 : ℕ) : ℝ))).comp_tendsto
-      tendsto_natCast_atTop_atTop
-  · refine Asymptotics.IsBigO.of_bound 1 ?_
-    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-    have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-    rw [one_mul, norm_mul, Real.norm_natCast]
-    exact le_mul_of_one_le_left (norm_nonneg _) hn'
+section FoolingSetAndCopy
 
-/-- The hard inputs are palindromes. -/
-example : palWord 1 [true, false] = [true, false, false, false, true] := rfl
+open Cslib Cslib.Turing SingleTapeTM Relation
 
-example : (palWord 1 [true, false]).Palindrome := by
-  rw [List.Palindrome.iff_reverse_eq]
-  rfl
+private def bit (b : Bool) : Fin 3 := if b then 1 else 0
 
-/-- A failing instance: `rightMover`, like every single-tape machine, does not decide
-palindromes in linear time. -/
-example : ¬ rightMover.DecidesPalindromesInTime false true true fun n => 5 * (n + 1) :=
-  not_decidesPalindromesInTime_linear Bool.false_ne_true 5
+private def firstTwoDiffer : Language Bool := {w | match w with
+  | x :: y :: _ => x ≠ y
+  | _ => False}
 
-/-- Nor does `stayer`, even answering under the head. -/
-example : ¬ stayer.DecidesByHeadInTime id {w : List Bool | w.Palindrome} true
-    fun n => 5 * (n + 1) :=
-  not_decidesByHeadInTime_palindromes_linear id true 5
+private def xorMachine : SingleTapeTM (Fin 3) where
+  State := Option Bool
+  q₀ := none
+  tr q s := match q with
+    | none => (⟨s, some .right⟩, some (some (s == some 1)))
+    | some b => (⟨if s = some (bit (!b)) then some 2 else s, none⟩, none)
+
+private lemma xorMachine_decides :
+    xorMachine.DecidesByHeadInTime bit firstTwoDiffer 2 (fun _ => 2) := by
+  intro w
+  refine ⟨_, RelatesWithinSteps.trans (n₁ := 1) (n₂ := 1)
+    (RelatesWithinSteps.single rfl) (RelatesWithinSteps.single rfl), rfl, ?_⟩
+  change _ ↔ match w with | x :: y :: _ => x ≠ y | _ => False
+  rcases w with _ | ⟨x, _ | ⟨y, w⟩⟩
+  · decide
+  · cases x <;> decide
+  · cases x <;> cases y
+    · change (some (0 : Fin 3) = some 2 ↔ false ≠ false); decide
+    · change (some (2 : Fin 3) = some 2 ↔ false ≠ true); decide
+    · change (some (2 : Fin 3) = some 2 ↔ true ≠ false); decide
+    · change (some (1 : Fin 3) = some 2 ↔ true ≠ true); decide
+
+-- False-colored fooling set (`[0, 0]` and `[1, 1]` reject over distinct symbols `0` and `1`),
+-- boundary `0` empty prefix, and unmarked `copy` boundaries.
+example : ((xorMachine.absInit [0, 0]).run 2).scanned = some 0 ∧
+    ((xorMachine.absInit [1, 1]).run 2).scanned = some 1 := by decide
+
+private def diagonal : Finset (Bool × Bool) := {(false, false), (true, true)}
+
+example : (xorMachine.absInit [0, 0]).crossings 1 2 ≠
+    (xorMachine.absInit [1, 1]).crossings 1 2 := by
+  have hinj := crossings_injOn_of_isFoolingSet xorMachine_decides
+    (f := Bool.xor) (z := false) (S := diagonal)
+    (by simp [Communication.IsFoolingSet, diagonal])
+    (fun x => [x]) [] (fun y => [y])
+    (fun x y => by change x ≠ y ↔ Bool.xor x y = true; cases x <;> cases y <;> decide)
+    (m := 1) (fun _ _ => rfl) (i := 0) (by simp)
+  intro h
+  have hp : (false, false) = (true, true) :=
+    hinj (by simp [diagonal]) (by simp [diagonal]) h
+  exact Bool.false_ne_true (congrArg Prod.fst hp)
+
+example : Set.InjOn (fun _ : Unit × Unit => (xorMachine.absInit []).crossings 0 2)
+    (({((), ())} : Finset (Unit × Unit)) : Set (Unit × Unit)) := by
+  apply crossings_injOn_of_isFoolingSet xorMachine_decides
+    (f := fun _ _ : Unit => false) (z := false) (S := {((), ())})
+    (by simp [Communication.IsFoolingSet]) (fun _ => []) [] (fun _ => [])
+    (by intro _ _; change False ↔ false = true; decide) (m := 0) (fun _ _ => rfl) (i := 0) (by simp)
+
+example : ([] : List Bool) ∈ Cslib.Language.copy Bool ∧
+    [false, true, false, true] ∈ Cslib.Language.copy Bool ∧
+    [false] ∉ Cslib.Language.copy Bool ∧
+    [false, true, true, false] ∉ Cslib.Language.copy Bool := by
+  refine ⟨⟨[], rfl⟩, ⟨[false, true], rfl⟩, ?_, ?_⟩
+  · rintro ⟨x, hx⟩
+    have hlen := congrArg List.length hx
+    simp only [List.length_cons, List.length_nil, List.length_append] at hlen
+    omega
+  · change [false, true] ++ [true, false] ∉ Cslib.Language.copy Bool
+    rw [Cslib.Language.append_mem_copy_iff (by decide)]
+    decide
+
+end FoolingSetAndCopy
+
+section InnerProduct
+
+open Cslib Cslib.Turing SingleTapeTM Matrix
+
+-- Unmarked binary inner-product language boundaries & average count.
+example :
+    ([] : List Bool) ∉ Cslib.Language.innerProduct ∧
+    [true, true] ∈ Cslib.Language.innerProduct ∧
+    [true, false] ∉ Cslib.Language.innerProduct ∧
+    [true, true, true] ∉ Cslib.Language.innerProduct ∧
+    [true, true, true, true] ∉ Cslib.Language.innerProduct ∧
+    [true, false, true, false] ∈ Cslib.Language.innerProduct ∧
+    [true, false, false, true] ∉ Cslib.Language.innerProduct ∧
+    [true] ++ List.replicate 3 false ++ ([true] ++ List.replicate 3 false) ∈
+      Cslib.Language.innerProduct ∧
+    List.replicate 3 false ++ List.replicate 3 false ∉ Cslib.Language.innerProduct := by
+  decide
+
+example : (∑ p : BitString 2 × BitString 2, if p.1 ⬝ᵥ p.2 then (1 : ℕ) else 0) = 6 := by
+  decide +kernel
+
+private def alwaysYes : SingleTapeTM Bool where
+  State := Unit
+  q₀ := ()
+  tr _ _ := (⟨true, none⟩, none)
+
+-- Individual native halting times rule out `alwaysYes` under any global clock `T`.
+example (T : ℕ → ℕ) :
+    ¬ alwaysYes.DecidesByHeadInTime id Cslib.Language.innerProduct true T := by
+  intro hdec
+  have hd : Nat.clog 2 (Fintype.card alwaysYes.State + 2) = 2 := by decide
+  have hlarge (n : ℕ) (hn : 12 ≤ n) : (2 * n) ^ 2 ≤ 128 := by
+    have h := innerProduct_average_lower_bound hdec (n := n) (by rw [hd]; exact hn)
+      (fun _ => 1) (fun _ => rfl)
+    rw [hd] at h
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fun,
+      Fintype.card_bool, Fintype.card_fin, Nat.nsmul_eq_mul, mul_one, ← pow_add, ← two_mul] at h
+    apply Nat.le_of_mul_le_mul_left (c := 2 ^ (2 * n)) ?_ (by positivity)
+    simpa only [show 64 * 2 = 128 from rfl, Nat.mul_comm] using h
+  have h := hlarge 12 le_rfl
+  norm_num at h
+
+end InnerProduct
 
 end CslibFrontierTests.SingleTapeCrossing

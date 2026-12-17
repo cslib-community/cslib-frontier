@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.ViewEncoding
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
@@ -67,6 +68,9 @@ world, giving `advantage_ddhOTReceiverGame_le` (`≤ ddhAdv + 9 / 2 ^ n`).
   `Cslib.Crypto.Protocols.MPC.DDHOTReceiverViewWords`, their encodings, and
   `Cslib.Crypto.Protocols.MPC.DDHOTViewWords`: a party's view as words, preserving raw coin bit
   strings.
+* `Cslib.Crypto.Protocols.MPC.ddhOTMessageEncodings`,
+  `Cslib.Crypto.Protocols.MPC.ddhOTSlotCoinsEnc`: plain-model schedule message encodings and
+  per-slot coin encodings for `ddhOTProbProtocol`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.sampleExpBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.sampleDDHOTSenderBitCoins`: raw fair-coin bit-string samplers
   for one exponent and for the sender's five exponents.
@@ -198,6 +202,20 @@ abbrev DDHOTViewWords : Fin 2 → Type :=
   fun i => Fin.cases (motive := fun _ => Type) DDHOTSenderViewWords
     (fun _ => DDHOTReceiverViewWords) i
 
+/-- Plain-model message encodings for `ddhOTSchedule (F.Carrier d)` using `F.encode d`. -/
+@[expose] noncomputable def ddhOTMessageEncodings (F : PrimeOrderGroupFamily) (d : F.Desc) :
+    (ddhOTSchedule (F.Carrier d)).MessageEncodings :=
+  let g : F.Carrier d ↪ List Bool := ⟨F.encode d, F.encode_injective d⟩
+  (g, encProd g g, encProd (encProd g g) (encProd g g), ())
+
+/-- Per-slot coin encodings for `ddhOTProbProtocol`: `encDDHOTSenderBitCoins` for slot `0`
+(sender) and `encBits` for slot `1` (receiver). -/
+@[expose] def ddhOTSlotCoinsEnc :
+    (s : Fin 2) → TwoPartyFamily DDHOTSenderBitCoins (List Bool) s ↪ List Bool :=
+  Fin.cases
+    (motive := fun s => TwoPartyFamily DDHOTSenderBitCoins (List Bool) s ↪ List Bool)
+    encDDHOTSenderBitCoins (fun _ => encBits)
+
 end Cslib.Crypto.Protocols.MPC
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
@@ -318,30 +336,28 @@ security parameter `n`, with raw fair-coin bit strings (`DDHOTSenderBitCoins` an
 stored unreduced in `PartyView.coins` ([BonehShoup2023], Section 23.5.7.2, Remark 23.5, p. 1059). -/
 @[expose] noncomputable def ddhOTProbProtocol (n : ℕ) (d : F.Desc) :
     Protocol 2 noOracleSpec (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) :=
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) :=
   ddhOTProtocolWith (F.generator d) (F.order d)
     (F.sampleDDHOTSenderBitCoins n d) (F.sampleExpBits n d)
     (DDHOTSenderBitCoins.toSenderCoins (F.order d))
     (fun bs => (BitString.binaryValue bs : ZMod (F.order d)))
 
 /-- `ddhOTProbProtocol` over the groups of `F` as a `ProtocolFamily`: at security parameter `n` and
-public parameters `d`, both parties draw raw fair-coin bit strings via `sampleExpBits n d`, retain
-those bit strings in `PartyView.coins`, and compute `otFunctionality (F.Carrier d)`. -/
+public parameters `d`, both parties draw raw fair-coin bit strings via `sampleExpBits n d` and
+retain those bit strings in `PartyView.coins`. -/
 noncomputable abbrev ddhOTProbFamily : ProtocolFamily 2 where
   Desc := F.Desc
   spec _ _ := noOracleSpec
   sc _ d := ddhOTSchedule (F.Carrier d)
   In _ d := OTIn (F.Carrier d)
-  Coins _ _ := DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)
+  Coins _ _ := TwoPartyFamily DDHOTSenderBitCoins (List Bool)
   Out _ d := OTOut (F.Carrier d)
   protocol := F.ddhOTProbProtocol
-  world _ _ := noOracleWorld
-  functionality _ d := otFunctionality (F.Carrier d)
 
 /-- The words of a sender's view in `ddhOTProbProtocol` over `F.Carrier d`: the messages and branch
 keys as `F.encode d` words, and the five raw coin bit strings verbatim. -/
 @[expose] def ddhOTSenderViewWords (d : F.Desc)
-    (view : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (view : PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier d)) 0) : DDHOTSenderViewWords :=
   let (m₀, m₁) := view.input
   let c := view.coins
@@ -353,7 +369,7 @@ keys as `F.encode d` words, and the five raw coin bit strings verbatim. -/
 /-- The words of a receiver's view in `ddhOTProbProtocol` over `F.Carrier d`: the choice bit, the
 raw coin bit string verbatim, and the received group elements as `F.encode d` words. -/
 @[expose] def ddhOTReceiverViewWords (d : F.Desc)
-    (view : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (view : PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier d)) 1) : DDHOTReceiverViewWords :=
   let (u, _, reply, _) := view.received
   let ((e₀, c₀), (e₁, c₁)) := reply rfl
@@ -412,11 +428,11 @@ output `()` is the empty word (`encUnit`) and the receiver's output `m_σ` is th
       enc := fun i => Fin.cases (motive := fun i => DDHOTViewWords i ↪ List Bool)
         encDDHOTSenderViewWords (fun _ => encDDHOTReceiverViewWords) i
       rep := fun _ d i => Fin.cases (motive := fun i =>
-          PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (ddhOTSchedule (F.Carrier d)) i ↪ DDHOTViewWords i)
         ⟨F.ddhOTSenderViewWords d, F.ddhOTSenderViewWords_injective d⟩
         (Fin.cases (motive := fun j =>
-            PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+            PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
               (ddhOTSchedule (F.Carrier d)) j.succ ↪ DDHOTViewWords j.succ)
           ⟨F.ddhOTReceiverViewWords d, F.ddhOTReceiverViewWords_injective d⟩
           fun k => k.elim0) i }
@@ -455,7 +471,7 @@ private noncomputable def ddhOTReceiverToDDHExact (Z : Environment F.ddhOTProbFa
 exact uniform exponents yields `ddhRealGame` of `ddhOTReceiverToDDHExact`, within `5 / 2 ^ n`. -/
 private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z n)
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
       (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n) ≤ 5 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ddhOTProbProtocol, Protocol.realJoint,
     evalWith_ddhOTProtocolWith, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
@@ -481,7 +497,7 @@ private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF 
 `ddhOTReceiverSimOf` equals the random DDH game of `ddhOTReceiverToDDHExact`. -/
 private theorem idealGame_receiver_eq (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    F.ddhOTProbFamily.idealGame setup {1}
+    F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
         (fun n d => ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
           (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) Z n =
       F.ddhRandomGame setup (F.ddhOTReceiverToDDHExact Z) n := by
@@ -518,8 +534,8 @@ certified PPT simulator `ddhOTReceiverSimProb`, see `advantage_ddhOTProbReceiver
 `CslibFrontier/Crypto/Protocols/MPC/DDHOT/Simulators.lean`. -/
 theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z n)
-        (F.ddhOTProbFamily.idealGame setup {1}
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
+        (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
           (fun n d => ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
             (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) Z n) ≤
       Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)

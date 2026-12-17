@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -40,7 +41,7 @@ bounds on `2 ^ ℓ` and on `T n` as functions of the instance:
   time and space `O(t n)` (`Cslib.Complexity.exists_computableInO_of_mem_DTIME`);
 * such a decider, applied to words cut to a computed length `n`, runs in polynomial time when
   `T n` is polynomially bounded
-  (`Turing.MultiTapeTM.ComputableInO.computableInPolyTime_take`);
+  (`Turing.MultiTapeTM.ComputableInOWithOutput.computableInPolyTime_take`);
 * the greedy design of `Cslib.Crypto.PRG.NisanWigderson.greedyMasks` is a loop over the `2 ^ ℓ`
   masks of length `ℓ` that keeps at most one more mask per step
   (`Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_greedyMasks`);
@@ -58,7 +59,7 @@ decider `Cslib.Complexity.seedDecider` over it runs in polynomial time
 
 * `Cslib.Complexity.exists_computableInO_of_mem_DTIME`: deterministic time classes have
   deciders within the same time and space bound, up to constant factors.
-* `Turing.MultiTapeTM.ComputableInO.computableInPolyTime_take`: evaluation of a
+* `Turing.MultiTapeTM.ComputableInOWithOutput.computableInPolyTime_take`: evaluation of a
   function computable in time `T n` on words of polynomially bounded `T n`.
 * `Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_greedyMasks`,
   `Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_listGenerator`: the greedy design
@@ -84,12 +85,12 @@ within time and space `O(t n)`: time bounds space up to a linear factor. -/
 theorem exists_computableInO_of_mem_DTIME {A : Set (List Bool)} {t : ℕ → ℕ}
     (h : A ∈ DTIME encBits t) :
     ∃ g : List Bool → Bool, (∀ y, y ∈ A ↔ g y = true) ∧
-      ComputableInO g encBits encBool (fun y => t y.length) fun y => t y.length := by
-  obtain ⟨c₁, c₂, s, hA⟩ := h
+      ComputableInOWithOutput g encBits encBool (fun y => t y.length) fun y => t y.length := by
+  obtain ⟨c₁, c₂, hA⟩ := h
   obtain ⟨g, hg, hgA⟩ := decidableInTimeAndSpace_iff.mp hA
   obtain ⟨c, hg⟩ := hg.exists_space_linear
   set K := c * (c₁ + c₂) + (c₁ + c₂) + c + 1
-  refine ⟨g, hgA, ComputableInO.of_bounds hg K (fun y => ?_) (fun y => ?_) fun y => ?_⟩
+  refine ⟨g, hgA, ComputableInOWithOutput.of_bounds hg K (fun y => ?_) (fun y => ?_) fun y => ?_⟩
   · simp only [encBits_apply]
     dsimp only [K]
     ring_nf
@@ -109,9 +110,9 @@ namespace Turing.MultiTapeTM
 of length `n`, for a monotone `T`. Then cutting a word to a computed length `cut x` and applying
 `g` is polynomial-time in the pair of `x` and the word, provided `T (cut x)` is polynomially
 bounded in the length of `x`. -/
-theorem ComputableInO.computableInPolyTime_take {γ β : Type} {encIn : γ ↪ List Bool}
+theorem ComputableInOWithOutput.computableInPolyTime_take {γ β : Type} {encIn : γ ↪ List Bool}
     {encOut : β ↪ List Bool} {g : List Bool → β} {T : ℕ → ℕ} (hT : Monotone T)
-    (hg : ComputableInO g encBits encOut (fun y => T y.length) fun y => T y.length)
+    (hg : ComputableInOWithOutput g encBits encOut (fun y => T y.length) fun y => T y.length)
     {cut : γ → ℕ} (hcut : ComputableInPolyTime cut encIn encUnary)
     (hbound : PolyBounded (fun x => (encIn x).length) fun x => T (cut x)) :
     ComputableInPolyTime (fun p : γ × List Bool => g (p.2.take (cut p.1)))
@@ -193,7 +194,7 @@ masks `masks x` and seed `seed x`, the generator on lists is polynomial-time in 
 `T (block x)` is polynomially bounded. -/
 theorem computableInPolyTime_listGenerator {g : List Bool → Bool} {T : ℕ → ℕ}
     (hT : Monotone T)
-    (hg : ComputableInO g encBits encBool (fun y => T y.length) fun y => T y.length)
+    (hg : ComputableInOWithOutput g encBits encBool (fun y => T y.length) fun y => T y.length)
     {block : γ → ℕ} {masks : γ → List (List Bool)} {seed : γ → List Bool}
     (hblock : ComputableInPolyTime block encIn encUnary)
     (hmasks : ComputableInPolyTime masks encIn (encList encBits))
@@ -201,7 +202,7 @@ theorem computableInPolyTime_listGenerator {g : List Bool → Bool} {T : ℕ →
     (hbudget : PolyBounded (fun x => (encIn x).length) fun x => T (block x)) :
     ComputableInPolyTime (fun x => listGenerator g (block x) (masks x) (seed x)) encIn
       encBits := by
-  have heval := ComputableInO.computableInPolyTime_take hT hg
+  have heval := ComputableInOWithOutput.computableInPolyTime_take hT hg
     (hblock.comp (.fst encIn encBits)) (hbudget.comp (by growth_poly))
   have _ := computableInPolyTime_restrictMask
   polytime [listGenerator]
@@ -224,7 +225,7 @@ are polynomially bounded in the length of the instance. With
 in polynomial time. -/
 theorem computableInPolyTime_listGenerator_greedyMasks {g : List Bool → Bool}
     {T : ℕ → ℕ} {seed block overlap out : α → ℕ} (hT : Monotone T)
-    (hg : ComputableInO g encBits encBool (fun y => T y.length) fun y => T y.length)
+    (hg : ComputableInOWithOutput g encBits encBool (fun y => T y.length) fun y => T y.length)
     (hseed : ComputableInPolyTime seed enc encUnary)
     (hblock : ComputableInPolyTime block enc encUnary)
     (hoverlap : ComputableInPolyTime overlap enc encUnary)
@@ -252,18 +253,13 @@ theorem nw_design_and_size_bounds {c m Tc τ : ℕ} (hc : 0 < c) (hτ3 : 3 ≤ �
     (m : ℝ) < 1 / 6 * ((2 ^ (4 * τ) : ℕ) : ℝ) := by
   set b := 2 ^ (8 * c + 1) with hb
   set P := 2 ^ τ with hP
-  have hP8 : 8 ≤ P := (Nat.pow_le_pow_right two_pos hτ3).trans_eq' rfl
-  have hc4 : c * 4 ≤ b + 1 := by
-    have h₁ : c < 2 ^ c := Nat.lt_two_pow_self
-    have h₂ : 2 ^ c * 4 ≤ b := by
-      rw [hb, show 2 ^ c * 4 = 2 ^ (c + 2) by rw [pow_add]; rfl]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    omega
+  have hP8 : 8 ≤ P := by nat_log
+  have hc4 : c * 4 ≤ b + 1 := by nat_log
   have hlen : m ≤ (greedyMasks ((b + 1) * τ) (c * (4 * τ)) (τ - 1)).length := by
     refine le_length_greedyMasks (by omega) (by nlinarith) (by nlinarith) ?_
-    calc 4 ^ (c * (4 * τ)) * m ≤ 4 ^ (c * (4 * τ)) * P := Nat.mul_le_mul_left _ (by omega)
-      _ = b ^ τ := by
-        rw [hb, hP, ← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]; ring_nf
+    have : m ≤ 2 ^ τ := by omega
+    have : 2 * (c * (4 * τ)) + τ ≤ (8 * c + 1) * τ := by nlinarith
+    nat_log
   have hY : 2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1 ≤ P ^ 2 := by
     have hQ : 2 ^ (τ - 1) * 2 = P := by rw [hP, ← pow_succ, Nat.sub_add_cancel (by omega)]
     have := Nat.lt_two_pow_self (n := τ - 1); have := @Nat.one_le_two_pow (τ - 1)

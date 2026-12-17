@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Composition of a pseudorandom function with a universal hash function
@@ -151,13 +152,9 @@ theorem eval_realExperiment_hashThenPRF [Fintype K₁] [Nonempty K₁] [Fintype 
     (H : K₁ → M → Y) (F : K₂ → Y → Z) (A : Adversary M Z) :
     ProbComp.eval (realExperiment (hashThenPRF H F) A) =
       ProbComp.eval (realExperiment F (hashReduction H A)) := by
-  rw [eval_realExperiment, eval_realExperiment, hashReduction, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  refine congrArg ((PMF.uniformOfFintype K₂).bind) (funext fun k₂ => ?_)
-  simp only [interp_norm, pmf_norm, ProbComp.eval_uniform, ProbOracleComp.interpret_simulate,
-    hashThenPRF]
+  simp only [eval_realExperiment, hashReduction, interp_norm, pmf_norm, ProbComp.eval_uniform,
+    ProbOracleComp.interpret_simulate, hashThenPRF]
+  relabel_uniform (Equiv.prodComm _ _)
 
 /-- Evaluating a run of `hashReduction H A` samples a uniform hash key and answers `A` with the
 hashed queries forwarded to the underlying oracle `O`. -/

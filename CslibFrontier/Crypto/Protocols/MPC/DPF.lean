@@ -13,11 +13,15 @@ public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Protocols.PIR.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Languages.Probabilistic.Basic
+public import CslibFrontier.Probability.UniformNat
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.BitString.Neg
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -62,6 +66,11 @@ background context:
      pointwise (`eval_treeDPFWordReduction_eq_treeDPFReduction`).
    - `treeDPF_word_indistinguishable` and `treeDPF_pir_word_indistinguishable` prove
      `ComputationallyIndistinguishable` privacy steps against uniform bit strings.
+   - `treeDPF_word_gap` gives the signed concrete word-level hybrid identity for
+     `treeDPFWordReduction`.
+   - `treeDPF_word_indistinguishable_of_sampler` draws the point and payload from a uniform
+     strict-PPT sampler and appends an auxiliary word computed from the same coins, so the
+     distinguisher may know the point.
 
 ## Scope
 
@@ -76,7 +85,9 @@ and [ChorGoldreichKushilevitzSudan1998] are cited only as background context.
 * The asymptotic uniform strict-PPT steps (`treeDPF_word_indistinguishable`,
   `treeDPF_pir_word_indistinguishable`) specialize to deterministic polytime-computable target
   families `(depth, α, β)` (non-adaptive in the key) with `Out = BitString κ` (`convert = id`)
-  and `Out = ZMod 2` (`convBit0`, 2-server PIR). Adaptive target selection, general
+  and `Out = ZMod 2` (`convBit0`, 2-server PIR);
+  `treeDPF_word_indistinguishable_of_sampler` allows targets drawn by a uniform strict-PPT
+  sampler before the key, with correlated auxiliary output. Adaptive target selection, general
   polytime-encoded output groups `Out`, and asymptotic `Gen`/`Eval` efficiency certificates remain
   open for future work (`#5293`).
 
@@ -94,7 +105,8 @@ and [ChorGoldreichKushilevitzSudan1998] are cited only as background context.
   `Cslib.Crypto.Protocols.MPC.encodeDPFCW`, `Cslib.Crypto.Protocols.MPC.encodeDPFTreeKey`,
   `Cslib.Crypto.Protocols.MPC.convBit0`, `Cslib.Crypto.Protocols.MPC.encodeDPFTreeKeyZMod2`,
   `Cslib.Crypto.Protocols.MPC.treeDPFKeyWord`, `Cslib.Crypto.Protocols.MPC.treeDPFPirZMod2KeyWord`,
-  `Cslib.Crypto.Protocols.MPC.treeDPFWordReduction`
+  `Cslib.Crypto.Protocols.MPC.treeDPFWordReduction`,
+  `Cslib.Crypto.Protocols.MPC.treeDPFSampledKeyWord`
 
 ## Main results
 
@@ -108,10 +120,14 @@ and [ChorGoldreichKushilevitzSudan1998] are cited only as background context.
   `Cslib.Crypto.Protocols.MPC.treeDPF_correct`,
   `Cslib.Crypto.Protocols.MPC.treeDPF_privacy_eq`
 * `Cslib.Crypto.Protocols.MPC.eval_treeDPFKeyWord`,
+  `Cslib.Crypto.Protocols.MPC.mem_support_treeDPFKeyWord_level0_prefix`,
   `Cslib.Crypto.Protocols.MPC.eval_treeDPFPirZMod2KeyWord`,
   `Cslib.Crypto.Protocols.MPC.isPPT_treeDPFWordReduction`,
+  `Cslib.Crypto.Protocols.MPC.isPPTOn_treeDPFSampledKeyWord`,
+  `Cslib.Crypto.Protocols.MPC.treeDPF_word_gap`,
   `Cslib.Crypto.Protocols.MPC.treeDPF_word_indistinguishable`,
-  `Cslib.Crypto.Protocols.MPC.treeDPF_pir_word_indistinguishable`
+  `Cslib.Crypto.Protocols.MPC.treeDPF_pir_word_indistinguishable`,
+  `Cslib.Crypto.Protocols.MPC.treeDPF_word_indistinguishable_of_sampler`
 
 ## References
 
@@ -181,7 +197,7 @@ variable {R M : Type} [Fintype X] [CommRing R] [AddCommGroup M] [Module R M]
 
 theorem toPIRScheme_isCorrect {dpf : TwoPartyDPF X R Key} (hcorr : dpf.Correct) :
     (dpf.toPIRScheme (R := R) (M := M)).IsCorrect := by
-  rw [PIR.Scheme.isCorrect_iff]
+  rw [PIR.IndexedScheme.isCorrect_iff]
   intro db α r q hq
   supp_cases hq [toPIRScheme] with ⟨⟨k₀, k₁⟩, hk, rfl, rfl⟩
   simp only [toPIRScheme, Bool.false_eq_true, ↓reduceIte]
@@ -253,11 +269,12 @@ theorem tableDPF_distAdvantage_eq_zero (b : Bool) (α : X) (β : G)
 theorem tableDPF_toPIRScheme_isPrivate {R M : Type} [CommRing R] [Fintype R] [Nonempty R]
     [AddCommGroup M] [Module R M] :
     ((tableDPF X R).toPIRScheme (M := M)).IsPrivate := by
-  rw [PIR.Scheme.isPrivate_iff]
+  rw [PIR.IndexedScheme.isPrivate_iff]
   intro b α α'
   have hq (i : X) : ProbComp.eval (((tableDPF X R).toPIRScheme (M := M)).serverQuery b i) =
       PMF.uniformOfFintype (X → R) := by
-    rw [PIR.Scheme.eval_serverQuery, TwoPartyDPF.toPIRScheme, ProbComp.eval_map, PMF.map_comp]
+    rw [PIR.IndexedScheme.eval_serverQuery, TwoPartyDPF.toPIRScheme, ProbComp.eval_map,
+      PMF.map_comp]
     simpa [PMF.map, ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def] using
       tableDPF_key_eval b i (1 : R)
   rw [hq α, hq α']
@@ -651,6 +668,16 @@ noncomputable def treeDPFKeyProg {κ n : ℕ} {Out : Type} [AddCommGroup Out]
   let (k₀, k₁) ← (treeDPF prg convert).gen α β
   pure (if b then k₁ else k₀)
 
+/-- Party `b`'s key law is the projection of the key-pair law of `treeDPF`. -/
+theorem eval_treeDPFKeyProg {κ n : ℕ} {Out : Type} [AddCommGroup Out]
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (convert : BitString κ → Out) (b : Bool) (α : Fin n → Bool) (β : Out) :
+    ProbComp.eval (treeDPFKeyProg prg convert b α β) =
+      (ProbComp.eval ((treeDPF prg convert).gen α β)).map fun keys =>
+        if b then keys.2 else keys.1 := by
+  simp only [treeDPFKeyProg, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
+  rfl
+
 /-- Input-independent simulator key sampling a uniform root seed, uniform per-level correction
 words, and a uniform final output correction word. -/
 noncomputable def treeDPFSimKey (κ n : ℕ) (Out : Type) [Fintype Out] [Nonempty Out] :
@@ -673,7 +700,6 @@ private def finConsEquiv (α : Type) (n : ℕ) : α × (Fin n → α) ≃ (Fin (
 private theorem eval_treeDPFSimKey (κ n : ℕ) (Out : Type) [Fintype Out] [Nonempty Out] :
     ProbComp.eval (treeDPFSimKey κ n Out) = PMF.uniformOfFintype (DPFTreeKey κ n Out) := by
   simp only [treeDPFSimKey, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  conv_rhs => rw [← PMF.bind_pure (PMF.uniformOfFintype _)]
   relabel_uniform (dpfTreeKeyEquivProd κ n Out).symm
 
 /-- Symmetric tail generation seen from party `b`'s viewpoint given `(stB, stOther)`. -/
@@ -741,26 +767,10 @@ private theorem dpfCWOut_map_uniform {κ : ℕ} {Out : Type} [AddCommGroup Out]
   rw [heq, ← PMF.map_comp, hconv]
   cases b <;> cases ht : stB.ctrl <;>
     simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true, Bool.not_false]
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => -(β - convert stB.seed + y)
-        invFun := fun w => -w - (β - convert stB.seed)
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => β - convert stB.seed + y
-        invFun := fun w => w - (β - convert stB.seed)
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => β - y + convert stB.seed
-        invFun := fun w => β + convert stB.seed - w
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
-  · refine PMF.uniformOfFintype_map_equiv
-      { toFun := fun y => -(β - y + convert stB.seed)
-        invFun := fun w => w + β + convert stB.seed
-        left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
-        right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
+  · relabel_uniform (fun y => -(β - convert stB.seed + y))
+  · relabel_uniform (fun y => β - convert stB.seed + y)
+  · relabel_uniform (fun y => β - y + convert stB.seed)
+  · relabel_uniform (fun y => -(β - y + convert stB.seed))
 
 /-- Equivalence mapping a uniform PRG output pair `((uL, vL), (uR, vR))` to a correction
 word `cw` and next-level other-party seed `sOther'`, given `prg sB`, `tB`, and `keep`. -/
@@ -914,8 +924,8 @@ private theorem hybridTailDist_self_eq_uniform {κ : ℕ} {Out : Type} [AddCommG
       hybridTailDist_self_eq_uniform prg convert hconv b (dpfStep prg stB cw₀ (α 0))
         (Fin.tail α) β
     simp_rw [hih]
-    relabel_uniform ((Equiv.prodAssoc (DPFCW κ) (Fin m → DPFCW κ) Out).symm.trans
-      (Equiv.prodCongr (finConsEquiv (DPFCW κ) m) (Equiv.refl Out)))
+    relabel_uniform ((Equiv.prodAssoc _ _ _).symm.trans
+      (Equiv.prodCongr (finConsEquiv (DPFCW κ) m) (Equiv.refl _)))
 
 private theorem hybridTailDist_n_eq_sim {κ n : ℕ} {Out : Type} [AddCommGroup Out]
     [Fintype Out] [Nonempty Out]
@@ -1017,24 +1027,26 @@ noncomputable def treeDPFReduction {κ n : ℕ} [NeZero n] {Out : Type} [AddComm
         treeDPFStepAdv b prg convert ω ⟨sB, b⟩ α β
           (fun tail => D { initSeed := sB, cws := tail.fst, cwOut := tail.snd }) prgOut
 
-/-- **Concrete hybrid privacy identity for BGI's GGM-tree DPF (`[NeZero n]`)**: intermediate
-concrete step (`#5293`) showing the distinguishing advantage between party `b`'s real key and
-`treeDPFSimKey` equals `n * prg.advantage (treeDPFReduction ...)`. -/
-theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Out]
+/-- Signed form of `treeDPF_privacy_eq`: the success gap of `D` between party `b`'s real key and
+`treeDPFSimKey` is `n` times the success gap of `treeDPFReduction` between a generated and a
+uniform PRG output. -/
+private theorem treeDPF_privacy_gap {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Out]
     [Fintype Out] [Nonempty Out]
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
     (convert : BitString κ → Out)
     (hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out)
     (b : Bool) (α : Fin n → Bool) (β : Out)
     (D : DPFTreeKey κ n Out → PMF Bool) :
-    (Game.advantage ((ProbComp.eval (treeDPFKeyProg prg convert b α β)).bind D)
-      ((ProbComp.eval (treeDPFSimKey κ n Out)).bind D) : ℝ) =
-      n * prg.advantage (treeDPFReduction b prg convert α β D) := by
+    (Game.succProbability ((ProbComp.eval (treeDPFKeyProg prg convert b α β)).bind D) : ℝ) -
+        Game.succProbability ((ProbComp.eval (treeDPFSimKey κ n Out)).bind D) =
+      n * ((Game.succProbability (prg.realExperiment (treeDPFReduction b prg convert α β D)) : ℝ) -
+        Game.succProbability
+          (PRG.Generator.idealExperiment (treeDPFReduction b prg convert α β D))) := by
   let games : ℕ → Game := fun j =>
     ((PMF.uniformOfFintype (BitString κ)).bind fun sB =>
       (hybridTailDist prg convert j b ⟨sB, b⟩ α β).map fun tail =>
         ({ initSeed := sB, cws := tail.fst, cwOut := tail.snd } : DPFTreeKey κ n Out)).bind D
-  have havg := Game.advantage_hybrid_average games n n le_rfl
+  have havg := Game.succProbability_hybrid_average games n n le_rfl
   have h0 : games 0 = (ProbComp.eval (treeDPFKeyProg prg convert b α β)).bind D := by
     simp only [games, hybridTailDist_zero_eq_real]
   have hn_eq : games n = (ProbComp.eval (treeDPFSimKey κ n Out)).bind D := by
@@ -1062,9 +1074,23 @@ theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Ou
     exact (eval_stepAdv_real_and_ideal b prg convert ω ⟨sB, b⟩ α β
       (fun tail => D { initSeed := sB, cws := tail.fst, cwOut := tail.snd })).right
   rw [h0, hn_eq, ← hreal_red, ← hideal_red] at havg
-  rw [PRG.Generator.advantage_eq_game]
-  have hcoe := congrArg ((↑) : ℝ≥0 → ℝ) havg
-  simpa [NNReal.coe_mul, NNReal.coe_natCast] using hcoe
+  exact havg
+
+/-- **Concrete hybrid privacy identity for BGI's GGM-tree DPF (`[NeZero n]`)**: intermediate
+concrete step (`#5293`) showing the distinguishing advantage between party `b`'s real key and
+`treeDPFSimKey` equals `n * prg.advantage (treeDPFReduction ...)`. -/
+theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Out]
+    [Fintype Out] [Nonempty Out]
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (convert : BitString κ → Out)
+    (hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out)
+    (b : Bool) (α : Fin n → Bool) (β : Out)
+    (D : DPFTreeKey κ n Out → PMF Bool) :
+    (Game.advantage ((ProbComp.eval (treeDPFKeyProg prg convert b α β)).bind D)
+      ((ProbComp.eval (treeDPFSimKey κ n Out)).bind D) : ℝ) =
+      n * prg.advantage (treeDPFReduction b prg convert α β D) := by
+  rw [PRG.Generator.advantage_eq_game, Game.coe_advantage, Game.coe_advantage,
+    treeDPF_privacy_gap prg convert hconv b α β D, abs_mul, Nat.abs_cast]
 
 private theorem eval_treeDPFKeyProg_zero {κ : ℕ} {Out : Type} [AddCommGroup Out]
     [Fintype Out] [Nonempty Out]
@@ -1161,6 +1187,12 @@ private theorem length_flatten_encodeDPFCW {κ n : ℕ} (cws : Fin n → DPFCW �
 /-- Flat `(κ + n * (κ + 2) + κ)`-bit encoding of a `BitString κ`-valued GGM-tree DPF key. -/
 @[expose] def encodeDPFTreeKey {κ n : ℕ} (k : DPFTreeKey κ n (BitString κ)) : List Bool :=
   List.ofFn k.initSeed ++ (List.ofFn fun i => encodeDPFCW (k.cws i)).flatten ++ List.ofFn k.cwOut
+
+/-- Every encoded key has `κ + n * (κ + 2) + κ` bits. -/
+theorem length_encodeDPFTreeKey {κ n : ℕ} (k : DPFTreeKey κ n (BitString κ)) :
+    (encodeDPFTreeKey k).length = κ + n * (κ + 2) + κ := by
+  rw [encodeDPFTreeKey, List.length_append, List.length_append, length_flatten_encodeDPFCW,
+    List.length_ofFn, List.length_ofFn]
 
 /-- Convert a `(κ + 1)`-bit leaf seed to `ZMod 2` by reading its first bit. -/
 @[expose] def convBit0 (κ : ℕ) (s : BitString (κ + 1)) : ZMod 2 :=
@@ -1293,6 +1325,25 @@ private def treeDPFAssembleWord (generator : List Bool → List Bool) (κ : ℕ)
   sB ++ cwsPrefix ++ cw ++
     dpfGenTailWord generator κ nextB.fst nextB.snd nextO.fst nextO.snd (α.drop (ω + 1)) β
 
+/-- Word-level key-pair sampler for BGI's GGM-tree DPF with `Out = BitString κ` (`convert = id`),
+returning `(encodeDPFTreeKey k₀, encodeDPFTreeKey k₁)`. -/
+noncomputable def dpfGenPairWord (generator : List Bool → List Bool) (κ : ℕ) (α β : List Bool) :
+    ProbComp (List Bool × List Bool) := do
+  let s₀ ← BitString.sampleList κ
+  let s₁ ← BitString.sampleList κ
+  let tail := dpfGenTailWord generator κ s₀ false s₁ true α β
+  pure (s₀ ++ tail, s₁ ++ tail)
+
+/-- Word-level evaluation of an encoded `BitString κ`-valued GGM-tree DPF key (`Out = BitString κ`,
+`convert = id`) at party `b` and input word `x` of depth `d`. -/
+def dpfEvalWord (generator : List Bool → List Bool) (κ d : ℕ) (b : Bool) (key x : List Bool) :
+    List Bool :=
+  let initSeed := key.take κ
+  let cws := (key.drop κ).take (d * (κ + 2))
+  let cwOut := (key.drop (κ + d * (κ + 2))).take κ
+  let st := dpfAdvancePrefixWord generator κ initSeed b x cws d
+  if st.2 then List.zipWith xor st.1 cwOut else st.1
+
 /-- Word-level single-key sampler for BGI's GGM-tree DPF with `Out = BitString κ`
 (`convert = id`). -/
 noncomputable def treeDPFKeyWord (generator : List Bool → List Bool) (b : Bool)
@@ -1322,6 +1373,45 @@ noncomputable def treeDPFWordReduction (generator : List Bool → List Bool) (b 
       D κ (treeDPFAssembleWord generator κ b (α κ) (β κ) ω sB cwsPrefix prgOut)
     else
       pure false
+
+/-- Party `b`'s encoded `BitString κ`-valued key for a target drawn by a sampler, followed by the
+target's auxiliary word: draw `r ← sample κ`, generate the key for the point `point κ r` and the
+payload `payload κ r` (`treeDPFKeyWord`), and append `aux κ r`. -/
+@[expose] noncomputable def treeDPFSampledKeyWord (generator : List Bool → List Bool) (b : Bool)
+    (sample : ℕ → ProbComp (List Bool)) (point payload aux : ℕ → List Bool → List Bool)
+    (κ : ℕ) : ProbComp (List Bool) := do
+  let r ← sample κ
+  let key ← treeDPFKeyWord generator b (fun _ => point κ r) (fun _ => payload κ r) κ
+  return key ++ aux κ r
+
+/-- Uniform strict-PPT word-level PRG distinguisher for sampled targets: draw `r ← sample κ` and
+run `treeDPFWordReduction` for the point `point κ r` and the payload `payload κ r`, appending
+`aux κ r` to every key word handed to `D`. -/
+noncomputable def treeDPFSampledWordReduction (generator : List Bool → List Bool)
+    (b : Bool) (depth : ℕ → ℕ) (sample : ℕ → ProbComp (List Bool))
+    (point payload aux : ℕ → List Bool → List Bool) (D : Distinguisher) : Distinguisher :=
+  fun κ prgOut => do
+    let r ← sample κ
+    treeDPFWordReduction generator b depth (fun _ => point κ r) (fun _ => payload κ r)
+      (fun κ' word => D κ' (word ++ aux κ r)) κ prgOut
+
+/-- Guarded front-end sampler for `treeDPFSampledWordReduction`: draws the target `r ← sample κ`
+and dyadic hop index `ω`, returning `(true, (κ, assembledWord ++ aux κ r))` when `ω < depth κ`
+and `(false, (0, []))` on padding indices. -/
+noncomputable def treeDPFSampledWordChallenge (generator : List Bool → List Bool) (b : Bool)
+    (depth : ℕ → ℕ) (sample : ℕ → ProbComp (List Bool))
+    (point payload aux : ℕ → List Bool → List Bool) (x : ℕ × List Bool) :
+    ProbComp (Bool × (ℕ × List Bool)) := do
+  let r ← sample x.1
+  let ω ← ProbComp.sampleDyadicIndex (depth x.1)
+  if ω < depth x.1 then
+    let sB ← BitString.sampleList x.1
+    let cwsPrefix ← BitString.sampleList (ω * (x.1 + 2))
+    pure (true, (x.1,
+      treeDPFAssembleWord generator x.1 b (point x.1 r) (payload x.1 r) ω sB cwsPrefix x.2 ++
+        aux x.1 r))
+  else
+    pure (false, (0, []))
 
 private theorem length_dpfStepWordOut_le (κ : ℕ) (out : List Bool) (ctrl : Bool)
     (cw : List Bool) (dir : Bool) :
@@ -1440,6 +1530,128 @@ theorem isPPT_treeDPFWordReduction {generator : List Bool → List Bool} (b : Bo
   have _ := dpfAdvancePrefixWord_polyTime hgen
   have _ := dpfGenTailWord_polyTime hgen
   realize_ppt [treeDPFWordReduction, treeDPFAssembleWord, dpfStepWordOut, dpfCWWordFromOut]
+
+/-- **Uniform strict-PPT certificate for `treeDPFSampledWordReduction`**: as
+`isPPT_treeDPFWordReduction`, for a uniform strict-PPT target sampler and point, payload and
+auxiliary maps computable in deterministic polynomial time from the parameter and the sample. -/
+@[program_certificate]
+private theorem isPPT_treeDPFSampledWordReduction {generator : List Bool → List Bool} (b : Bool)
+    {depth : ℕ → ℕ} {sample : ℕ → ProbComp (List Bool)}
+    {point payload aux : ℕ → List Bool → List Bool} {D : Distinguisher}
+    (hgen : ComputableInPolyTime generator encBits encBits)
+    (hdepth : ComputableInPolyTime depth encUnary encUnary)
+    (hsample : IsPPTOn encUnary encBits sample)
+    (hpoint : ComputableInPolyTime (fun p : ℕ × List Bool => point p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpayload : ComputableInPolyTime (fun p : ℕ × List Bool => payload p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (haux : ComputableInPolyTime (fun p : ℕ × List Bool => aux p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hD : IsPPT encBool D) :
+    IsPPT encBool (treeDPFSampledWordReduction generator b depth sample point payload aux D) := by
+  have _ := dpfAdvancePrefixWord_polyTime hgen
+  have _ := dpfGenTailWord_polyTime hgen
+  realize_ppt [treeDPFSampledWordReduction, treeDPFWordReduction, treeDPFAssembleWord,
+    dpfStepWordOut, dpfCWWordFromOut]
+
+/-- Uniform strict-PPT certificate for `treeDPFSampledWordChallenge`. -/
+@[program_certificate]
+theorem isPPTOn_treeDPFSampledWordChallenge {generator : List Bool → List Bool} (b : Bool)
+    {depth : ℕ → ℕ} {sample : ℕ → ProbComp (List Bool)}
+    {point payload aux : ℕ → List Bool → List Bool}
+    (hgen : ComputableInPolyTime generator encBits encBits)
+    (hdepth : ComputableInPolyTime depth encUnary encUnary)
+    (hsample : IsPPTOn encUnary encBits sample)
+    (hpoint : ComputableInPolyTime (fun p : ℕ × List Bool => point p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpayload : ComputableInPolyTime (fun p : ℕ × List Bool => payload p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (haux : ComputableInPolyTime (fun p : ℕ × List Bool => aux p.1 p.2)
+      (encProd encUnary encBits) encBits) :
+    IsPPTOn (encProd encUnary encBits) (encProd encBool (encProd encUnary encBits))
+      (treeDPFSampledWordChallenge generator b depth sample point payload aux) := by
+  have _ := dpfAdvancePrefixWord_polyTime hgen
+  have _ := dpfGenTailWord_polyTime hgen
+  realize_ppt [treeDPFSampledWordChallenge, treeDPFAssembleWord, dpfStepWordOut, dpfCWWordFromOut]
+
+/-- Staged guarded-execution decomposition for `treeDPFSampledWordReduction`. -/
+theorem eval_treeDPFSampledWordReduction_eq_challenge (generator : List Bool → List Bool)
+    (b : Bool) (depth : ℕ → ℕ) (sample : ℕ → ProbComp (List Bool))
+    (point payload aux : ℕ → List Bool → List Bool) (D : Distinguisher)
+    (κ : ℕ) (prgOut : List Bool) :
+    ProbComp.eval (treeDPFSampledWordReduction generator b depth sample point payload aux D κ
+        prgOut) =
+      ProbComp.eval (do
+        let (ok, param, word) ←
+          treeDPFSampledWordChallenge generator b depth sample point payload aux (κ, prgOut)
+        let bit ← D param word
+        pure (ok && bit)) := by
+  simp only [treeDPFSampledWordReduction, treeDPFWordReduction, treeDPFSampledWordChallenge,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ω _ => ?_
+  split_ifs
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
+      Bool.true_and]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun sB _ => ?_
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun cwsPrefix _ => ?_
+    exact (PMF.bind_pure _).symm
+  · simp only [PMF.pure_bind, Bool.false_and, ProbComp.eval_pure]
+    exact (PMF.bind_const _ _).symm
+
+/-- Staged guarded-execution decomposition for `treeDPFWordReduction`. -/
+theorem eval_treeDPFWordReduction_eq_challenge (generator : List Bool → List Bool)
+    (b : Bool) (depth : ℕ → ℕ) (α β : ℕ → List Bool) (D : Distinguisher)
+    (κ : ℕ) (prgOut : List Bool) :
+    ProbComp.eval (treeDPFWordReduction generator b depth α β D κ prgOut) =
+      ProbComp.eval (do
+        let (ok, param, word) ← treeDPFSampledWordChallenge generator b depth (fun _ => pure [])
+          (fun m _ => α m) (fun m _ => β m) (fun _ _ => []) (κ, prgOut)
+        let bit ← D param word
+        pure (ok && bit)) := by
+  rw [← eval_treeDPFSampledWordReduction_eq_challenge]
+  simp only [treeDPFSampledWordReduction, ProbComp.eval_pure, ProbComp.eval_bind, PMF.pure_bind,
+    List.append_nil]
+  rfl
+
+/-- **Uniform strict-PPT certificate for `dpfGenPairWord`**: generating an encoded BGI GGM-tree DPF
+key pair on words is uniform strict PPT given a polynomial-time PRG. -/
+@[program_certificate]
+theorem isPPTOn_dpfGenPairWord {generator : List Bool → List Bool}
+    (hgen : ComputableInPolyTime generator encBits encBits) :
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits)
+      fun p : ℕ × List Bool × List Bool => dpfGenPairWord generator p.1 p.2.1 p.2.2 := by
+  have _ := dpfGenTailWord_polyTime hgen
+  realize_ppt [dpfGenPairWord]
+
+/-- **Polynomial-time certificate for `dpfEvalWord`**: evaluating an encoded BGI GGM-tree DPF key
+on a word input is computable in deterministic polynomial time. -/
+@[fun_prop]
+theorem dpfEvalWord_polyTime {generator : List Bool → List Bool}
+    (hgen : ComputableInPolyTime generator encBits encBits) (b : Bool) :
+    ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
+        dpfEvalWord generator p.1.1 p.1.2 b p.2.1 p.2.2)
+      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encBits := by
+  have _ := dpfAdvancePrefixWord_polyTime hgen
+  realize_ppt [dpfEvalWord]
+
+/-- **Uniform strict-PPT certificate for `treeDPFSampledKeyWord`**: for a uniform strict-PPT target
+sampler and point, payload and auxiliary maps computable in deterministic polynomial time, one
+uniform strict-PPT program samples the key word followed by the auxiliary word. -/
+theorem isPPTOn_treeDPFSampledKeyWord {generator : List Bool → List Bool} (b : Bool)
+    {sample : ℕ → ProbComp (List Bool)} {point payload aux : ℕ → List Bool → List Bool}
+    (hgen : ComputableInPolyTime generator encBits encBits)
+    (hsample : IsPPTOn encUnary encBits sample)
+    (hpoint : ComputableInPolyTime (fun p : ℕ × List Bool => point p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpayload : ComputableInPolyTime (fun p : ℕ × List Bool => payload p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (haux : ComputableInPolyTime (fun p : ℕ × List Bool => aux p.1 p.2)
+      (encProd encUnary encBits) encBits) :
+    IsPPTOn encUnary encBits (treeDPFSampledKeyWord generator b sample point payload aux) := by
+  have _ := dpfGenTailWord_polyTime hgen
+  realize_ppt [treeDPFSampledKeyWord, treeDPFKeyWord]
 
 /-! ### Exact equivalence between word-level and typed BGI GGM-tree reductions -/
 
@@ -1594,6 +1806,30 @@ private theorem dpfGenTailWord_eq {κ n : ℕ} (generator : List Bool → List B
   have h := dpfGenTailStep_foldl_eq generator hlen b stB stO α hα β []
   simpa only [dpfGenTailWord, hα, List.nil_append] using h
 
+/-- `dpfGenPairWord` denotes the encoded key-pair distribution of `treeDPF` for
+`Out = BitString κ` (`convert = id`). -/
+theorem eval_dpfGenPairWord (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
+    (κ d : ℕ) (α β : List Bool) (hα : α.length = d) (hβ : β.length = κ) :
+    ProbComp.eval (dpfGenPairWord generator κ α β) =
+      (ProbComp.eval ((treeDPF (wordPRG generator κ) id).gen
+        (BitString.ofList d α) (BitString.ofList κ β))).map
+        (Prod.map encodeDPFTreeKey encodeDPFTreeKey) := by
+  simp only [dpfGenPairWord, treeDPF, treeDPFGenOfSeeds, ProbComp.eval_bind, ProbComp.eval_pure,
+    BitString.eval_sampleList, ProbComp.eval_uniform]
+  change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
+  rw [PMF.bind_map, PMF.map_bind]
+  refine congrArg _ (funext fun s₀ => ?_)
+  change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
+  rw [PMF.bind_map, PMF.map_bind]
+  refine congrArg _ (funext fun s₁ => ?_)
+  simp only [PMF.pure_map, Prod.map, encodeDPFTreeKey]
+  have htail := dpfGenTailWord_eq generator hlen false ⟨s₀, false⟩ ⟨s₁, true⟩ α hα
+    (BitString.ofList κ β)
+  rw [BitString.ofFn_ofList hβ] at htail
+  simp only [dpfGenTailParty, Bool.false_eq_true, ↓reduceIte] at htail
+  simp [htail, List.append_assoc]
+
 /-- `treeDPFKeyWord` denotes the encoded single-key distribution of `treeDPF` for
 `Out = BitString κ` (`convert = id`). -/
 theorem eval_treeDPFKeyWord (generator : List Bool → List Bool)
@@ -1608,10 +1844,10 @@ theorem eval_treeDPFKeyWord (generator : List Bool → List Bool)
     PMF.bind_bind, PMF.pure_bind]
   change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
   rw [PMF.bind_map, PMF.map_bind]
-  congr 1; funext s₀
+  refine congrArg _ (funext fun s₀ => ?_)
   change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
   rw [PMF.bind_map, PMF.map_bind]
-  congr 1; funext s₁
+  refine congrArg _ (funext fun s₁ => ?_)
   simp only [PMF.map, PMF.pure_bind, Function.comp_def]
   apply congrArg PMF.pure
   have hβ_eq : β κ = List.ofFn (BitString.ofList κ (β κ)) := (BitString.ofFn_ofList hβ).symm
@@ -1622,6 +1858,90 @@ theorem eval_treeDPFKeyWord (generator : List Bool → List Bool)
   · simp only [↓reduceIte, Bool.not_true]
     rw [hβ_eq, dpfGenTailWord_eq generator hlen true ⟨s₁, true⟩ ⟨s₀, false⟩ (α κ) hα]
     simp [dpfGenTailParty, encodeDPFTreeKey, List.append_assoc]
+
+/-- At depth `0` (`(α κ).length = 0`), `treeDPFKeyWord` evaluates identically to a uniform
+`2 * κ`-bit string regardless of `generator`. -/
+theorem eval_treeDPFKeyWord_depth_zero (generator : List Bool → List Bool)
+    (b : Bool) (α β : ℕ → List Bool) (κ : ℕ) (hα : (α κ).length = 0)
+    (hβ : (β κ).length = κ) :
+    ProbComp.eval (treeDPFKeyWord generator b α β κ) =
+      BitString.uniformList (κ + 0 * (κ + 2) + κ) := by
+  let dummy : List Bool → List Bool := fun w => List.replicate (2 * w.length + 2) false
+  have hdummy : ∀ w, (dummy w).length = 2 * w.length + 2 := fun w => by simp [dummy]
+  have heq : ProbComp.eval (treeDPFKeyWord generator b α β κ) =
+      ProbComp.eval (treeDPFKeyWord dummy b α β κ) := by
+    simp [treeDPFKeyWord, dpfGenTailWord, List.length_eq_zero_iff.mp hα]
+  rw [heq, eval_treeDPFKeyWord dummy hdummy b α β κ 0 hα hβ,
+    eval_treeDPFKeyProg_zero (wordPRG dummy κ) id (PMF.map_id _) b _ _,
+    eval_treeDPFSimKey_map_encode]
+
+private theorem dpfGenTailStep_foldl_prefix (generator : List Bool → List Bool)
+    (par : ℕ × List Bool) :
+    ∀ (l : List ℕ) (st : (List Bool × Bool) × (List Bool × Bool) × List Bool),
+      ∃ tail : List Bool,
+        (l.foldl (dpfGenTailStep generator par) st).snd.snd = st.snd.snd ++ tail
+  | [], st => ⟨[], (List.append_nil _).symm⟩
+  | i :: l, st => by
+    obtain ⟨tail, htail⟩ := dpfGenTailStep_foldl_prefix generator par l
+      (dpfGenTailStep generator par st i)
+    exact ⟨dpfCWWordFromOut par.fst (generator st.fst.fst) (generator st.snd.fst.fst)
+        (par.snd.getD i false) ++ tail, by
+      simpa only [List.foldl_cons, dpfGenTailStep, List.append_assoc] using htail⟩
+
+/-- When `1 ≤ (α κ).length` and `generator` stretches `κ`-bit seeds to `2 * κ + 2` bits, every
+key in `(ProbComp.eval (treeDPFKeyWord generator b α β κ)).support` begins with a `κ`-bit root
+seed followed by the `(κ + 2)`-bit level-`0` correction word
+`encodeDPFCW (dpfGenCW (wordPRG generator κ) sB sO ((α κ).getD 0 false))`, independently of `β`
+and `(α κ).drop 1`. -/
+theorem mem_support_treeDPFKeyWord_level0_prefix (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
+    (b : Bool) (α β : ℕ → List Bool) (κ : ℕ) (hα : 1 ≤ (α κ).length)
+    {key : List Bool}
+    (hmem : key ∈ (ProbComp.eval (treeDPFKeyWord generator b α β κ)).support) :
+    ∃ sB sO : BitString κ, ∃ rest : List Bool,
+      key = List.ofFn sB ++
+        encodeDPFCW (dpfGenCW (wordPRG generator κ) sB sO ((α κ).getD 0 false)) ++ rest := by
+  dsimp only [treeDPFKeyWord] at hmem
+  supp_cases hmem with ⟨w₀, hw₀, w₁, hw₁, hkey⟩
+  simp only [BitString.eval_sampleList, BitString.uniformList] at hw₀ hw₁
+  supp_cases hw₀ with ⟨s₀, rfl⟩
+  supp_cases hw₁ with ⟨s₁, rfl⟩
+  obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : (α κ).length ≠ 0)
+  let sB : BitString κ := if b then s₁ else s₀
+  let sO : BitString κ := if b then s₀ else s₁
+  let tB : Bool := b
+  let tO : Bool := !b
+  have hsB : (if b then List.ofFn s₁ else List.ofFn s₀) = List.ofFn sB := by
+    cases b <;> rfl
+  have hsO : (if b then List.ofFn s₀ else List.ofFn s₁) = List.ofFn sO := by
+    cases b <;> rfl
+  set outO : BitString (2 * κ + 2) :=
+    BitString.ofList (2 * κ + 2) (generator (List.ofFn sO))
+  have houtO : generator (List.ofFn sO) = List.ofFn outO :=
+    (BitString.ofFn_ofList (by simp [hlen])).symm
+  have hcw : dpfCWWordFromOut κ (generator (List.ofFn sB)) (generator (List.ofFn sO))
+      ((α κ).getD 0 false) =
+      encodeDPFCW (dpfGenCW (wordPRG generator κ) sB sO ((α κ).getD 0 false)) := by
+    rw [houtO]
+    exact dpfCWWordFromOut_eq generator hlen sB outO ((α κ).getD 0 false)
+  have hfold : ∃ tail : List Bool,
+      ((List.range (m + 1)).foldl (dpfGenTailStep generator (κ, α κ))
+        ((List.ofFn sB, tB), (List.ofFn sO, tO), [])).snd.snd =
+        encodeDPFCW (dpfGenCW (wordPRG generator κ) sB sO ((α κ).getD 0 false)) ++ tail := by
+    rw [List.range_succ_eq_map, List.foldl_cons]
+    obtain ⟨tail, htail⟩ := dpfGenTailStep_foldl_prefix generator (κ, α κ)
+      ((List.range m).map (· + 1)) (dpfGenTailStep generator (κ, α κ)
+        ((List.ofFn sB, tB), (List.ofFn sO, tO), []) 0)
+    refine ⟨tail, ?_⟩
+    simpa only [dpfGenTailStep, List.nil_append, hcw] using htail
+  obtain ⟨tail, htail⟩ := hfold
+  refine ⟨sB, sO, ?_, ?eq⟩
+  case eq =>
+    rw [hkey, hsB, dpfGenTailWord, hm, hsO]
+    dsimp only
+    rw [htail]
+    simp only [List.append_assoc]
+    rfl
 
 private theorem dpfGenTail_convBit0 {κ : ℕ}
     (prg : PRG.Generator (BitString (κ + 1))
@@ -1647,6 +1967,17 @@ private theorem dpfGenTail_convBit0 {κ : ℕ}
       (Fin.tail α) β
     ⟨by dsimp only [dpfGenTail]; rw [ih.left], ih.right⟩
 
+/-- `treeDPFPirZMod2KeyWord` is the prefix truncation of `treeDPFKeyWord` at seed length
+`κ + 1`. -/
+theorem eval_treeDPFPirZMod2KeyWord_eq_take (generator : List Bool → List Bool)
+    (b : Bool) (depth : ℕ → ℕ) (α : ℕ → List Bool) (κ : ℕ) :
+    ProbComp.eval (treeDPFPirZMod2KeyWord generator b depth α κ) =
+      (ProbComp.eval (treeDPFKeyWord generator b (fun j => α (j - 1))
+        (fun j => if j = 0 then [] else true :: List.replicate (j - 1) false) (κ + 1))).map
+        (fun w => w.take (κ + 1 + depth κ * (κ + 3) + 1)) := by
+  simp [treeDPFPirZMod2KeyWord, treeDPFKeyWord, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
+    Function.comp_def]
+
 /-- `treeDPFPirZMod2KeyWord` denotes the encoded single-server query distribution of 2-server PIR
 (`TwoPartyDPF.toPIRScheme`) built on `treeDPF` over `ZMod 2` with `convBit0` and seed length
 `κ + 1`. -/
@@ -1665,7 +1996,7 @@ theorem eval_treeDPFPirZMod2KeyWord (generator : List Bool → List Bool)
     eval_treeDPFKeyWord generator hlen b (fun j => α (j - 1))
       (fun j => true :: List.replicate (j - 1) false) (κ + 1) (depth κ)
       (by simp [hα]) (by simp [hβ_len]),
-    PIR.Scheme.eval_serverQuery, TwoPartyDPF.toPIRScheme]
+    PIR.IndexedScheme.eval_serverQuery, TwoPartyDPF.toPIRScheme]
   simp only [treeDPFKeyProg, treeDPF, treeDPFGenOfSeeds, ProbComp.eval_map,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
     PMF.map_comp, PMF.map_bind]
@@ -1729,6 +2060,41 @@ private theorem dpfAdvancePrefixWord_step {κ : ℕ} (generator : List Bool → 
   simp only [dpfPrefixStep, List.getD_cons_succ]
   rw [show (i + 1) * (κ + 2) = (κ + 2) + i * (κ + 2) by ring, ← List.drop_drop,
     List.drop_left' (length_encodeDPFCW cw₀)]
+
+private theorem dpfAdvancePrefixWord_eq {κ : ℕ} (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2) :
+    ∀ {d : ℕ} (st : DPFNode κ) (cws : Fin d → DPFCW κ) (x : BitString d),
+      dpfAdvancePrefixWord generator κ (List.ofFn st.seed) st.ctrl (List.ofFn x)
+          (List.ofFn fun i => encodeDPFCW (cws i)).flatten d =
+        (List.ofFn (dpfEvalState (wordPRG generator κ) st cws x).seed,
+         (dpfEvalState (wordPRG generator κ) st cws x).ctrl)
+  | 0, _, _, _ => rfl
+  | m + 1, st, cws, x => by
+    rw [List.ofFn_succ, List.ofFn_succ, List.flatten_cons,
+      dpfAdvancePrefixWord_step generator hlen]
+    exact dpfAdvancePrefixWord_eq generator hlen _ (Fin.tail cws) (Fin.tail x)
+
+/-- Word-level DPF evaluation on an encoded key matches `treeDPF.eval` for `Out = BitString κ`
+(`convert = id`). -/
+theorem dpfEvalWord_eq {κ d : ℕ} (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
+    (b : Bool) (k : DPFTreeKey κ d (BitString κ)) (x : BitString d) :
+    dpfEvalWord generator κ d b (encodeDPFTreeKey k) (List.ofFn x) =
+      List.ofFn ((treeDPF (wordPRG generator κ) id).eval b k x) := by
+  have h1 : (encodeDPFTreeKey k).take κ = List.ofFn k.initSeed := by
+    rw [encodeDPFTreeKey, List.append_assoc, List.take_left' (by simp)]
+  have h2 : ((encodeDPFTreeKey k).drop κ).take (d * (κ + 2)) =
+      (List.ofFn fun i => encodeDPFCW (k.cws i)).flatten := by
+    rw [encodeDPFTreeKey, List.append_assoc, List.drop_left' (by simp),
+      List.take_left' (length_flatten_encodeDPFCW k.cws)]
+  have h3 : ((encodeDPFTreeKey k).drop (κ + d * (κ + 2))).take κ = List.ofFn k.cwOut := by
+    rw [encodeDPFTreeKey,
+      List.drop_left' (by rw [List.length_append, List.length_ofFn, length_flatten_encodeDPFCW]),
+      List.take_of_length_le (by simp)]
+  dsimp only [dpfEvalWord, treeDPF, dpfLeafShare, id_eq]
+  rw [h1, h2, h3, dpfAdvancePrefixWord_eq generator hlen ⟨k.initSeed, b⟩ k.cws x]
+  cases b <;> cases (dpfEvalState (wordPRG generator κ) ⟨k.initSeed, _⟩ k.cws x).ctrl <;>
+    simp only [↓reduceIte, Bool.false_eq_true, BitString.neg_eq_self, add_zero, BitString.ofFn_add]
 
 private theorem eval_assemble_bind_eq_stepAdv {κ : ℕ} (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (b : Bool)
@@ -1897,28 +2263,32 @@ private theorem eval_wordReduction_on_map {γ : Type} (κ : ℕ) (ν : PMF γ)
   simpa only [Function.comp_def, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
     mul_zero, add_zero] using hpt
 
-private theorem treeDPF_word_advantage_le (generator : List Bool → List Bool)
+/-- Signed word-level BGI GGM-tree hybrid for one fixed target: the success gap of `D` between
+party `b`'s encoded key and a uniform word is `dyadicSize (depth κ)` times the success gap of
+`treeDPFWordReduction` between a generated and a uniform PRG output. -/
+theorem treeDPF_word_gap (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
     (b : Bool) (depth : ℕ → ℕ) (α β : ℕ → List Bool) (D : Distinguisher)
     (κ : ℕ) (hα : (α κ).length = depth κ) (hβ : (β κ).length = κ) :
-    Game.advantage
-        (distinguishingGame (ProbComp.eval (treeDPFKeyWord generator b α β κ)) (D κ))
-        (distinguishingGame (BitString.uniformList (κ + depth κ * (κ + 2) + κ)) (D κ)) ≤
-      dyadicSize (depth κ) *
-        Game.advantage
-          (distinguishingGame (generatorEnsemble generator κ)
-            (treeDPFWordReduction generator b depth α β D κ))
-          (distinguishingGame (BitString.uniformList (2 * κ + 2))
-            (treeDPFWordReduction generator b depth α β D κ)) := by
+    (Game.succProbability
+        (distinguishingGame (ProbComp.eval (treeDPFKeyWord generator b α β κ)) (D κ)) : ℝ) -
+      Game.succProbability
+        (distinguishingGame (BitString.uniformList (κ + depth κ * (κ + 2) + κ)) (D κ)) =
+      ((dyadicSize (depth κ) : ℝ≥0) : ℝ) *
+        ((Game.succProbability (distinguishingGame (generatorEnsemble generator κ)
+            (treeDPFWordReduction generator b depth α β D κ)) : ℝ) -
+          Game.succProbability (distinguishingGame (BitString.uniformList (2 * κ + 2))
+            (treeDPFWordReduction generator b depth α β D κ))) := by
   by_cases hm0 : depth κ = 0
   · have heq : ProbComp.eval (treeDPFKeyWord generator b α β κ) =
         BitString.uniformList (κ + depth κ * (κ + 2) + κ) := by
       rw [eval_treeDPFKeyWord generator hlen b α β κ 0 (hα.trans hm0) hβ,
         eval_treeDPFKeyProg_zero (wordPRG generator κ) id (PMF.map_id _) b _ _,
         eval_treeDPFSimKey_map_encode, hm0]
-    rw [heq, Game.advantage_self]; exact zero_le
+    simp [heq, treeDPFWordReduction, hm0, distinguishingGame_eq_bind]
   · have : NeZero (depth κ) := ⟨hm0⟩
-    set m := depth κ; set M := dyadicSize m
+    set m := depth κ
+    set M := dyadicSize m
     have hM_ne : (M : ℝ) ≠ 0 :=
       Nat.cast_ne_zero.mpr (Nat.ne_of_gt (lt_of_le_of_lt (Nat.zero_le m) (lt_dyadicSize m)))
     let D' : DPFTreeKey κ m (BitString κ) → PMF Bool :=
@@ -1932,7 +2302,9 @@ private theorem treeDPF_word_advantage_le (generator : List Bool → List Bool)
       have hgen : generatorEnsemble generator κ = (PMF.uniformOfFintype (BitString κ)).map fun s =>
           List.ofFn (BitString.ofList (2 * κ + 2) (generator (List.ofFn s))) := by
         simp only [generatorEnsemble, BitString.uniformList, PMF.map_comp]
-        congr 1; funext s; exact (BitString.ofFn_ofList (by simp [hlen])).symm
+        congr 1
+        funext s
+        exact (BitString.ofFn_ofList (by simp [hlen])).symm
       rw [hgen, PRG.Generator.realExperiment, PRG.Generator.outputDist, PMF.bind_map]
       exact eval_wordReduction_on_map κ (PMF.uniformOfFintype (BitString κ))
         (fun s => BitString.ofList (2 * κ + 2) (generator (List.ofFn s)))
@@ -1945,35 +2317,113 @@ private theorem treeDPF_word_advantage_le (generator : List Bool → List Bool)
         ((m : ENNReal) / (M : ENNReal)) * PRG.Generator.idealExperiment adv true :=
       hideal.symm ▸ eval_wordReduction_on_map κ (PMF.uniformOfFintype (BitString (2 * κ + 2))) id
         generator hlen b depth α β D hα hβ
-    have hadv_word :
-        (Game.advantage (distinguishingGame (generatorEnsemble generator κ)
-            (treeDPFWordReduction generator b depth α β D κ))
-          (distinguishingGame (BitString.uniformList (2 * κ + 2))
-            (treeDPFWordReduction generator b depth α β D κ)) : ℝ) =
-        ((m : ℝ) / (M : ℝ)) * (wordPRG generator κ).advantage adv := by
-      rw [PRG.Generator.advantage_eq_game, Game.coe_advantage, Game.coe_advantage,
-        Game.succProbability, Game.succProbability, Game.succProbability, Game.succProbability,
-        hreal_true, hideal_true]
-      simp only [show ∀ x : ENNReal, (x.toNNReal : ℝ) = x.toReal from fun _ => rfl,
-        ENNReal.toReal_mul, ENNReal.toReal_div, ENNReal.toReal_natCast, ← mul_sub, abs_mul,
-        abs_of_nonneg (by positivity : 0 ≤ (m : ℝ) / (M : ℝ))]
     have htarget :
-        (Game.advantage
-          (distinguishingGame (ProbComp.eval (treeDPFKeyWord generator b α β κ)) (D κ))
-          (distinguishingGame (BitString.uniformList (κ + m * (κ + 2) + κ)) (D κ)) : ℝ) =
-        (m : ℝ) * (wordPRG generator κ).advantage adv := by
+        (Game.succProbability
+            (distinguishingGame (ProbComp.eval (treeDPFKeyWord generator b α β κ)) (D κ)) : ℝ) -
+          Game.succProbability
+            (distinguishingGame (BitString.uniformList (κ + m * (κ + 2) + κ)) (D κ)) =
+        (m : ℝ) * ((Game.succProbability ((wordPRG generator κ).realExperiment adv) : ℝ) -
+          Game.succProbability (PRG.Generator.idealExperiment adv)) := by
       rw [eval_treeDPFKeyWord generator hlen b α β κ m hα hβ, ← eval_treeDPFSimKey_map_encode κ m,
         distinguishingGame_eq_bind, distinguishingGame_eq_bind]
       simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
-      exact treeDPF_privacy_eq (wordPRG generator κ) id (PMF.map_id _) b _ _ D'
-    exact_mod_cast (by rw [htarget, hadv_word, ← mul_assoc, mul_div_cancel₀ _ hM_ne] :
-      (Game.advantage _ _ : ℝ) ≤ (M : ℝ) * Game.advantage _ _)
+      exact treeDPF_privacy_gap (wordPRG generator κ) id (PMF.map_id _) b _ _ D'
+    rw [htarget, Game.coe_succProbability, Game.coe_succProbability, Game.coe_succProbability,
+      Game.coe_succProbability, hreal_true, hideal_true, NNReal.coe_natCast]
+    ennreal_to_real
+    field_simp
+
+/-- The sampled-target hybrid identity: the advantage of `D` between `treeDPFSampledKeyWord` and
+its uniform counterpart is `dyadicSize (depth κ)` times the PRG advantage of
+`treeDPFSampledWordReduction`. -/
+theorem treeDPF_sampled_word_advantage_eq (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (b : Bool) (depth : ℕ → ℕ)
+    (sample : ℕ → ProbComp (List Bool)) (point payload aux : ℕ → List Bool → List Bool)
+    (D : Distinguisher) (κ : ℕ)
+    (hpoint : ∀ r ∈ (ProbComp.eval (sample κ)).support, (point κ r).length = depth κ)
+    (hpayload : ∀ r ∈ (ProbComp.eval (sample κ)).support, (payload κ r).length = κ) :
+    Game.advantage
+        (distinguishingGame
+          (ProbComp.eval (treeDPFSampledKeyWord generator b sample point payload aux κ)) (D κ))
+        (distinguishingGame (ProbComp.eval (do
+          let r ← sample κ
+          let key ← BitString.sampleList (κ + depth κ * (κ + 2) + κ)
+          return key ++ aux κ r)) (D κ)) =
+      dyadicSize (depth κ) *
+        Game.advantage
+          (distinguishingGame (generatorEnsemble generator κ)
+            (treeDPFSampledWordReduction generator b depth sample point payload aux D κ))
+          (distinguishingGame (BitString.uniformList (2 * κ + 2))
+            (treeDPFSampledWordReduction generator b depth sample point payload aux D κ)) := by
+  let red (r : List Bool) := treeDPFWordReduction generator b depth (fun _ => point κ r)
+    (fun _ => payload κ r) (fun κ' word => D κ' (word ++ aux κ r)) κ
+  have hswap (X : PMF (List Bool)) :
+      distinguishingGame X
+          (treeDPFSampledWordReduction generator b depth sample point payload aux D κ) =
+        (ProbComp.eval (sample κ)).bind fun r => distinguishingGame X (red r) := by
+    simp only [distinguishingGame_eq_bind, treeDPFSampledWordReduction, red, PMF.monad_bind_eq_bind,
+      ProbComp.eval_bind]
+    exact PMF.bind_comm _ _ _
+  apply Game.advantage_eq_mul_of_sub_eq
+  simp only [treeDPFSampledKeyWord, distinguishingGame_eq_bind, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind,
+    BitString.eval_sampleList] at hswap ⊢
+  rw [hswap, hswap]
+  refine Game.succProbability_bind_gap _ _ _ _ _ _ fun r hr => ?_
+  simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, NNReal.coe_natCast] using
+    treeDPF_word_gap generator hlen b depth (fun _ => point κ r) (fun _ => payload κ r)
+      (fun κ' word => D κ' (word ++ aux κ r)) κ (hpoint r hr) (hpayload r hr)
+
+/-- **Asymptotic uniform strict-PPT key-indistinguishability step for sampled targets
+(`#5293`)**: given any uniform `PseudorandomGenerator generator (fun κ => 2 * κ + 2)`, a uniform
+strict-PPT sampler `sample` and maps `point`, `payload`, `aux` computable in deterministic
+polynomial time from `(κ, r)`, party `b`'s encoded `BitString κ`-valued DPF key for the point
+`point κ r` and payload `payload κ r`, followed by `aux κ r` (`treeDPFSampledKeyWord`), is
+computationally indistinguishable from a uniform word of the key length followed by `aux κ r`, for
+`r ← sample κ`. The auxiliary word may depend on the point, so the distinguisher may know it. -/
+theorem treeDPF_word_indistinguishable_of_sampler {generator : List Bool → List Bool}
+    (hprg : PseudorandomGenerator generator (fun κ => 2 * κ + 2)) (b : Bool) {depth : ℕ → ℕ}
+    {sample : ℕ → ProbComp (List Bool)} {point payload aux : ℕ → List Bool → List Bool}
+    (hsample : IsPPTOn encUnary encBits sample)
+    (hpoint : ComputableInPolyTime (fun p : ℕ × List Bool => point p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpayload : ComputableInPolyTime (fun p : ℕ × List Bool => payload p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (haux : ComputableInPolyTime (fun p : ℕ × List Bool => aux p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpoint_len : ∀ κ, ∀ r ∈ (ProbComp.eval (sample κ)).support, (point κ r).length = depth κ)
+    (hpayload_len : ∀ κ, ∀ r ∈ (ProbComp.eval (sample κ)).support, (payload κ r).length = κ) :
+    ComputationallyIndistinguishable
+      (fun κ => ProbComp.eval (treeDPFSampledKeyWord generator b sample point payload aux κ))
+      (fun κ => ProbComp.eval (do
+        let r ← sample κ
+        let key ← BitString.sampleList (κ + depth κ * (κ + 2) + κ)
+        return key ++ aux κ r)) := by
+  intro D hD
+  obtain ⟨_, _, evaluate, heval_pt, heval_supp, _⟩ :=
+    IsPPTOn.exists_total_seeded_evaluator hsample
+  have hdepth : ComputableInPolyTime depth encUnary encUnary := by
+    have harg : ComputableInPolyTime (fun κ => (κ, ([] : List Bool)))
+        encUnary (encProd encUnary encBits) := by realize_ppt
+    have _ : ComputableInPolyTime (fun κ => evaluate κ []) encUnary encBits :=
+      heval_pt.comp harg
+    have heq : depth = fun κ => (point κ (evaluate κ [])).length :=
+      funext fun κ => (hpoint_len κ (evaluate κ []) (heval_supp κ [])).symm
+    rw [heq]
+    realize_ppt
+  have hneg := hprg.indistinguishable
+    (treeDPFSampledWordReduction generator b depth sample point payload aux D)
+    (isPPT_treeDPFSampledWordReduction b hprg.polyTime hdepth hsample hpoint hpayload haux hD)
+  negligible using fun κ =>
+    (treeDPF_sampled_word_advantage_eq generator hprg.length_eq b depth sample point payload aux D
+      κ (hpoint_len κ) (hpayload_len κ)).le
 
 /-- **Asymptotic uniform strict-PPT key-indistinguishability step (`#5293`)**: given any uniform
 `PseudorandomGenerator generator (fun κ => 2 * κ + 2)` and deterministic polynomial-time depth
 and point-function families `(depth, α, β)`, party `b`'s encoded `BitString κ`-valued DPF key
 (`treeDPFKeyWord`) is computationally indistinguishable from a uniform bit string of length
-`κ + depth κ * (κ + 2) + κ` (fixed non-adaptive target family, `Out = BitString κ`). -/
+`κ + depth κ * (κ + 2) + κ` (fixed non-adaptive target family, `Out = BitString κ`; see
+`treeDPF_word_indistinguishable_of_sampler` for sampled targets with auxiliary output). -/
 theorem treeDPF_word_indistinguishable {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun κ => 2 * κ + 2))
     (b : Bool) {depth : ℕ → ℕ} {α β : ℕ → List Bool}
@@ -1986,17 +2436,10 @@ theorem treeDPF_word_indistinguishable {generator : List Bool → List Bool}
       (fun κ => ProbComp.eval (treeDPFKeyWord generator b α β κ))
       (fun κ => BitString.uniformList (κ + depth κ * (κ + 2) + κ)) := by
   intro D hD
-  have hred_ppt : IsPPT encBool (treeDPFWordReduction generator b depth α β D) :=
-    isPPT_treeDPFWordReduction b hprg.polyTime hdepth hα hβ hD
-  have hneg : Negligible fun κ =>
-      Game.advantage
-        (distinguishingGame (generatorEnsemble generator κ)
-          (treeDPFWordReduction generator b depth α β D κ))
-        (distinguishingGame (BitString.uniformList (2 * κ + 2))
-          (treeDPFWordReduction generator b depth α β D κ)) :=
-    hprg.indistinguishable (treeDPFWordReduction generator b depth α β D) hred_ppt
-  negligible using fun κ =>
-    treeDPF_word_advantage_le generator hprg.length_eq b depth α β D κ (hα_len κ) (hβ_len κ)
+  have hneg := hprg.indistinguishable (treeDPFWordReduction generator b depth α β D)
+    (isPPT_treeDPFWordReduction b hprg.polyTime hdepth hα hβ hD)
+  negligible using fun κ => (Game.advantage_eq_mul_of_sub_eq
+    (treeDPF_word_gap generator hprg.length_eq b depth α β D κ (hα_len κ) (hβ_len κ))).le
 
 /-- **Asymptotic uniform strict-PPT two-server PIR query-indistinguishability step (`#5293`)**:
 given any uniform `PseudorandomGenerator generator (fun κ => 2 * κ + 2)` and deterministic
@@ -2024,10 +2467,8 @@ theorem treeDPF_pir_word_indistinguishable {generator : List Bool → List Bool}
       (fun κ => (ProbComp.eval (treeDPFKeyWord generator b (fun j => α (j - 1))
           (fun j => if j = 0 then [] else true :: List.replicate (j - 1) false) (κ + 1))).map
           (fun w => w.take (κ + 1 + depth κ * (κ + 3) + 1))) =
-        fun κ => ProbComp.eval (treeDPFPirZMod2KeyWord generator b depth α κ) := by
-    funext κ
-    simp [treeDPFPirZMod2KeyWord, treeDPFKeyWord, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
-      Function.comp_def]
+        fun κ => ProbComp.eval (treeDPFPirZMod2KeyWord generator b depth α κ) :=
+    funext fun κ => (eval_treeDPFPirZMod2KeyWord_eq_take generator b depth α κ).symm
   have hright :
       (fun κ => (BitString.uniformList (κ + 1 + depth (κ + 1 - 1) * (κ + 1 + 2) + (κ + 1))).map
           (fun w => w.take (κ + 1 + depth κ * (κ + 3) + 1))) =

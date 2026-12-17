@@ -20,7 +20,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 machines in time `2 ^ (δ * n)` times a polynomial, for every `δ > 0`. Its consequence `not_ETH`
 passes through `Cslib.Complexity.DecidableInTimeO`, which forgets the work space of the decider.
 Here the decider is rebuilt from the native model counter
-`Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter`, whose `ComputableInO` contract
+`Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter`, whose `ComputableInOWithOutput`
+contract
 keeps the polynomial work space, composed with the polynomial-time width check and the test
 `0 < count`. Because the work space is polynomial,
 `Cslib.WordRAM.uniformDecidableInTimeLogWord_of_decidableInTimeAndSpace` carries the decider to
@@ -35,7 +36,7 @@ hypothesis `Cslib.Complexity.ETH`, read on the word RAM over `Basis.additive` wi
 ## Main results
 
 * `Cslib.Complexity.CountingNativeEndpoint.exists_decidableInTimeAndSpace_KSAT`: one multi-tape
-  machine decides `k`-SAT within time `2 ^ (A * interpolationScale n)` times a polynomial and
+  machine decides `k`-SAT within time `2 ^ (A * sharpCountingExponent n)` times a polynomial and
   within polynomial work space.
 * `Cslib.WordRAM.uniformDecidableInTimeLogWord_KSAT`: for every `δ > 0`, one fixed program over
   `Basis.additive` decides `k`-SAT within `c * (⌈2 ^ (δ * n)⌉ * (L + 1) ^ e) + c` instructions, at
@@ -49,18 +50,18 @@ namespace Cslib.Complexity.CountingNativeEndpoint
 open Cslib.Logic.PL Turing.MultiTapeTM SubexponentialSAT
 
 /-- **`k`-SAT with its work space.** One binary multi-tape machine decides `KSAT k` on
-`encCNF φ` within time `c * (⌈2 ^ (A * interpolationScale n)⌉ * (L + 1) ^ E)` and work space
+`encCNF φ` within time `c * (⌈2 ^ (A * sharpCountingExponent n)⌉ * (L + 1) ^ E)` and work space
 `c * (L + 1) ^ E`, where `n = φ.numVars` and `L = |encCNF φ|`. -/
 theorem exists_decidableInTimeAndSpace_KSAT (k : ℕ) :
     ∃ (t s : CNF ℕ → ℕ) (A E c : ℕ), DecidableInTimeAndSpace (KSAT k) encCNF t s ∧
-      (∀ φ, t φ ≤ c * (⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)⌉₊ *
+      (∀ φ, t φ ≤ c * (⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ *
         ((encCNF φ).length + 1) ^ E)) ∧
       (∀ φ, s φ ≤ c * ((encCNF φ).length + 1) ^ E) := by
   obtain ⟨count, A, e, b, hspec, hcount⟩ := exists_modelCounter k
   obtain ⟨c₀, -, hlen⟩ := id hcount
   obtain ⟨dw, _, hw⟩ := (computableInPolyTime_all_length_le k).exists_degree
   obtain ⟨dp, _, hp⟩ := ComputableInPolyTime.binary_pos.exists_degree
-  obtain ⟨c, htm, -⟩ := hw.inO.ite (hp.inO.comp hcount) (ComputableInO.const false)
+  obtain ⟨c, htm, -⟩ := hw.inO.ite (hp.inO.comp hcount) (ComputableInOWithOutput.const false)
   set E := dw + e + b + b * dp + 1
   set F := 4 + (2 * c₀ + 1) ^ dp
   have hbound (φ : CNF ℕ) {M B : ℕ} (hM : ((encCNF φ).length + 1) ^ E ≤ M) (hB : B ≤ M) :
@@ -125,13 +126,14 @@ theorem uniformDecidableInTimeLogWord_KSAT (k : ℕ) {δ : ℝ} (hδ : 0 < δ) :
   obtain ⟨C, k', hk', hU⟩ := uniformDecidableInTimeLogWord_of_decidableInTimeAndSpace hd hs
   obtain ⟨K, -, hK⟩ := SubexponentialSAT.exists_two_pow_mul_interpolationScale_le (A : ℝ) hδ
   refine ⟨C * c * ⌈K⌉₊ + C, E, k', hk', hU.mono (fun φ _ => ?_) (fun _ _ h => h) hU.inputAdmissible⟩
-  set X := ⌈(2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.interpolationScale φ.numVars)⌉₊ with hXdef
+  set X := ⌈(2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.sharpCountingExponent φ.numVars)⌉₊ with hXdef
   set Z := ⌈(2 : ℝ) ^ (δ * φ.numVars)⌉₊
   set Y := (encCNF φ).length + 1
   have hXZ : X ≤ ⌈K⌉₊ * Z := Nat.ceil_le.mpr <| by
     push_cast
-    exact (hK φ.numVars).trans <|
-      mul_le_mul (Nat.le_ceil K) (Nat.le_ceil _) (by positivity) (by positivity)
+    exact (SubexponentialSAT.two_pow_mul_sharpCountingExponent_le_interpolationScale A _).trans <|
+      (hK φ.numVars).trans <|
+        mul_le_mul (Nat.le_ceil K) (Nat.le_ceil _) (by positivity) (by positivity)
   have h1 : C * t φ ≤ (C * c * ⌈K⌉₊ + C) * (Z * Y ^ E) :=
     calc C * t φ ≤ C * (c * (X * Y ^ E)) := Nat.mul_le_mul_left _ (ht φ)
       _ ≤ C * (c * (⌈K⌉₊ * Z * Y ^ E)) := by gcongr

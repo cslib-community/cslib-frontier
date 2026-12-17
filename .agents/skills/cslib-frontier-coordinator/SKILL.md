@@ -59,10 +59,9 @@ and window so they can advance without repeatedly scanning the same unchanged re
   For proposed changes, compare proof-body lines across touched files and comparable
   elaboration evidence where applicable. Identify what gets easier to read and any tradeoff.
 
-Ask each scanner for the revision, location, concrete evidence, and a candidate disposition.
-Treat textual matches and unverified source comparisons as leads. Route confirmed in-scope
-findings back to the PR worker. For existing code, search issues and check ownership before
-commissioning a separate change. A scanner's report does not supply the PR verdict.
+Scanners report evidence privately. Route PR findings to their workers and assign confirmed
+`main` defects for validated repairs after checking ownership. Use an issue for larger work that
+needs coordination. If a fix is as easy as filing an issue, open only the repair PR.
 
 ## Prevent a repeat
 
@@ -77,4 +76,15 @@ a source-allowed input that Lean excludes. Before factoring a proof, ask for the
 existing fact and a real caller that needs the difference. Replay a proposed guidance change
 in a fresh authoring context on the original failure and on nearby acceptable work. Record
 whether the author made the intended decision, any false positives, and what was untested.
-Follow the normal review and landing path for durable guidance changes.
+
+**Hardening and meta-directory fence:**
+
+- Never run unbounded or multi-round autonomous script- or tooling-hardening loops (including
+  repeated regex, parser, or static-check hardening waves over `scripts/` or `tools/`).
+- Follow the binding meta-directory sign-off rule in
+  [policy/workflow.md](../../../policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)
+  and [policy/review.md](../../../policy/review.md#approve-and-queue): any PR whose net diff across
+  `{scripts/, tools/, policy/, AGENTS.md, .agents/}` is positive (outside strictly scoped
+  necessary-fix repairs) must be proposed as an issue or draft PR and cannot be queued without
+  recorded human maintainer authorization, in addition to author self-check and independent
+  non-author review.

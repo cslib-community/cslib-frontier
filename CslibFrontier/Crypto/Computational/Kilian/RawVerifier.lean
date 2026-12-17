@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.Kilian.Succinct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -561,28 +561,24 @@ theorem succProbability_kilianRawSoundnessGame_le
           return (decide (cm.stmt ∉ L) &&
             kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp)) := by
     simp [kilianSoundnessGame, KilianRawProver.toKilianProver]
-  have hle :
-      (ProbComp.eval (kilianRawSoundnessGame H V L P n)) true ≤
-        (ProbComp.eval (kilianSoundnessGame H V L P.toKilianProver n)) true := by
-    rw [hsound_eq]
-    simp only [kilianRawSoundnessGame, ProbComp.eval_bind]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun k _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun cm _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun ρs _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun rawResp _ => ?_
-    have himpl :
-        (decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-          (encProd encBits encBits (cm.rawRoot, rawResp))) = true →
-        (decide (cm.stmt ∉ L) &&
-          kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp)) =
-          true := by
-      simp only [Bool.and_eq_true, kilianVerifyRawBounded, kilianProverMsgDecoder_encProd_bits]
-      exact fun h => ⟨h.1, h.2.2⟩
-    rcases hb1 : decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-        (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
-    · simp [ProbComp.eval_pure]
-    · rw [himpl hb1]
-  exact ENNReal.toNNReal_mono (PMF.apply_lt_top _ _).ne hle
+  rw [hsound_eq]
+  simp only [kilianRawSoundnessGame, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun k _ =>
+    Game.succProbability_bind_mono_on_support _ fun cm _ =>
+      Game.succProbability_bind_mono_on_support _ fun ρs _ =>
+        Game.succProbability_bind_mono_on_support _ fun rawResp _ => ?_
+  have himpl :
+      (decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+        (encProd encBits encBits (cm.rawRoot, rawResp))) = true →
+      (decide (cm.stmt ∉ L) &&
+        kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp)) =
+        true := by
+    simp only [Bool.and_eq_true, kilianVerifyRawBounded, kilianProverMsgDecoder_encProd_bits]
+    exact fun h => ⟨h.1, h.2.2⟩
+  rcases hb1 : decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+      (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
+  · simp [Game.succProbability, ProbComp.eval_pure]
+  · rw [himpl hb1]
 
 /-- **Computational soundness of bounded-prefix raw Kilian** under any `HashFamily`, polynomial-time
 `O(log n)`-coin PCP verifier `V`, and arbitrary uniform strict PPT raw provers. -/

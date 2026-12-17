@@ -12,8 +12,10 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDSubspace
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDKkt
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
@@ -66,8 +68,7 @@ private theorem posSemidef_lin_comb_sq {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ
     rw [hsum]; ext i j
     simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.mul_apply, Matrix.diagonal_apply,
       smul_eq_mul, mul_ite, mul_zero, Finset.sum_ite_eq', mem_univ, ite_true]
-    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun k _ => by ring
+    sum_ring
   exact heq ▸ by simpa [Matrix.mul_assoc] using hconj
 
 /-- A symmetric PSD matrix satisfies `A ^ 2 ⪯ Tr(A) • A`. -/
@@ -284,9 +285,7 @@ theorem sum_xNormSq_col_eq {d m : ℕ} {B : Fin m → Matrix (Fin d) (Fin d) ℤ
             E.Q k i * ((E.B' e * E.Xstar * E.B' e) i j * E.Q k j)
         = ∑ i : Fin E.d', ∑ j : Fin E.d',
             (E.B' e * E.Xstar * E.B' e) i j * ∑ k : Fin d, E.Qᵀ i k * E.Q k j := by
-          refine Finset.sum_congr rfl fun i _ => ?_; rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun j _ => ?_; rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun k _ => by rw [Matrix.transpose_apply]; ring
+          sum_ring [Matrix.transpose_apply]
       _ = (E.B' e * E.Xstar * E.B' e).trace := by
           simp_rw [← Matrix.mul_apply, E.Q_ortho, Matrix.one_apply, mul_ite, mul_one, mul_zero,
             Finset.sum_ite_eq, mem_univ, ite_true]; rfl
@@ -436,34 +435,6 @@ theorem exists_greedy_prefix {d m : ℕ} {B : Fin m → Matrix (Fin d) (Fin d) �
     obtain ⟨f, hfG, hfLI, hfMono, hfMin⟩ := ih (Nat.le_of_succ_le hk)
     exact greedy_extend_step E hk f hfG hfLI hfMono hfMin
 
-private theorem hadamard_det_sq_le {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ)
-    {C : ℝ} (hC : 0 ≤ C) (hA : ∀ i j, |A i j| ≤ C) :
-    A.det ^ 2 ≤ (n : ℝ) ^ n * C ^ (2 * n) := by
-  by_cases hdet : A.det = 0
-  · rw [hdet, zero_pow two_ne_zero]; positivity
-  have hM : (Aᵀ * A).PosDef := Matrix.PosDef.of_dotProduct_mulVec_pos
-    (by rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial,
-      Matrix.transpose_mul, Matrix.transpose_transpose]) fun v hv => by
-    have hAv : A *ᵥ v ≠ 0 := fun h0 => hv <| by
-      rw [← one_mulVec v, ← nonsing_inv_mul A (isUnit_iff_ne_zero.mpr hdet),
-        ← Matrix.mulVec_mulVec, h0, Matrix.mulVec_zero]
-    have hdot : v ⬝ᵥ ((Aᵀ * A) *ᵥ v) = (A *ᵥ v) ⬝ᵥ (A *ᵥ v) := by
-      rw [← Matrix.mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
-    simpa [star_trivial, hdot] using lt_of_le_of_ne (dotProduct_self_star_nonneg (A *ᵥ v))
-      (Ne.symm fun h0 => hAv (dotProduct_self_eq_zero.mp h0))
-  have hdiag (j : Fin n) : (Aᵀ * A) j j ≤ (n : ℝ) * C ^ 2 := by
-    rw [Matrix.mul_apply]
-    calc ∑ i : Fin n, Aᵀ j i * A i j = ∑ i : Fin n, A i j ^ 2 :=
-          Finset.sum_congr rfl fun i _ => by rw [Matrix.transpose_apply, sq]
-      _ ≤ ∑ _i : Fin n, C ^ 2 := Finset.sum_le_sum fun i _ =>
-          sq_le_sq' (by linarith [abs_le.mp (hA i j)]) (abs_le.mp (hA i j)).2
-      _ = (n : ℝ) * C ^ 2 := by simp
-  have hhad := hadamard_det_le_prod_diag_of_posDef hM
-  rw [Matrix.det_mul, Matrix.det_transpose, ← sq] at hhad
-  refine hhad.trans ((Finset.prod_le_prod₀ (fun j _ => (hM.diag_pos).le)
-    fun j _ => hdiag j).trans_eq ?_)
-  rw [Finset.prod_const, card_univ, Fintype.card_fin, mul_pow, ← pow_mul]
-
 private theorem gtg_posDef_det_ge_one {d m : ℕ} {B : Fin m → Matrix (Fin d) (Fin d) ℤ}
     (E : ExtremalPSDData B) (g : Fin E.d' → (Fin d → ℤ))
     (hgW : ∀ j, (fun i => (g j i : ℝ)) ∈ psdRangeSub B E.S)
@@ -553,10 +524,8 @@ private theorem xNormSq_sum_le {d m n : ℕ} {B : Fin m → Matrix (Fin d) (Fin 
       exact xNormSq_bilinear_cs E (u i) (u j)) (by positivity))
   have hexp : xNormSq E (∑ j : Fin n, α j • u j) =
       ∑ i : Fin n, ∑ j : Fin n, α i * α j * ((E.Qᵀ *ᵥ u i) ⬝ᵥ (E.Xstar *ᵥ (E.Qᵀ *ᵥ u j))) := by
-    simp only [xNormSq, Matrix.mulVec_sum, Matrix.mulVec_smul, dotProduct_sum, sum_dotProduct,
-      dotProduct_smul, smul_dotProduct, smul_eq_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+    sum_ring [xNormSq, Matrix.mulVec_sum, Matrix.mulVec_smul, dotProduct_sum, sum_dotProduct,
+      dotProduct_smul, smul_dotProduct, smul_eq_mul]
   have h1 : xNormSq E (∑ j : Fin n, α j • u j) ≤
       (∑ j : Fin n, |α j| * Real.sqrt (xNormSq E (u j))) ^ 2 := by
     rw [hexp, sq, Finset.sum_mul_sum]
@@ -632,12 +601,13 @@ theorem cramer_xNormSq_le {d m K₁ : ℕ} {B : Fin m → Matrix (Fin d) (Fin d)
     have heq : (A_int.det : ℝ) * α j = (Matrix.cramer A_int b_int j : ℝ) := by
       simpa using (congrFun hcramer j).symm
     have hcb : ∀ u v : Fin E.d',
-        |((A_int.updateCol j b_int).map (Int.cast : ℤ → ℝ)) u v| ≤ K₁ := fun u v => by
-      rw [Matrix.map_apply, Matrix.updateCol_apply]; split_ifs
+        ‖((A_int.updateCol j b_int).map (Int.cast : ℤ → ℝ)) u v‖ ≤ K₁ := fun u v => by
+      rw [Real.norm_eq_abs, Matrix.map_apply, Matrix.updateCol_apply]; split_ifs
       · exact_mod_cast hKB w hwG (r₀ u)
       · exact_mod_cast hKB (g v) (hgG v) (r₀ u)
-    have hhad := hadamard_det_sq_le ((A_int.updateCol j b_int).map (Int.cast : ℤ → ℝ))
-      (Nat.cast_nonneg _) hcb
+    have hhad := Matrix.norm_det_sq_le_card_pow_mul_of_norm_le
+      ((A_int.updateCol j b_int).map (Int.cast : ℤ → ℝ)) hcb
+    simp only [Real.norm_eq_abs, sq_abs, Fintype.card_fin] at hhad
     change (((Int.castRingHom ℝ).mapMatrix (A_int.updateCol j b_int)).det) ^ 2 ≤ _ at hhad
     rw [← RingHom.map_det, ← Matrix.cramer_apply, pow_mul, ← mul_pow, Int.coe_castRingHom] at hhad
     have hsq1 : (1 : ℝ) ≤ (A_int.det : ℝ) ^ 2 := by nlinarith [sq_abs (A_int.det : ℝ), hAdet_ge]

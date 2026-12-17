@@ -187,13 +187,13 @@ uniformly in `ddhFixedURerandomize` ([BonehShoup2023], Exercise 10.8, p. 425). -
   return F.ddhFixedURerandomize d u v w σ τ
 
 /-- The real DDH pair distribution `(β • g, (α * β) • g)` for a fixed first exponent `α`. -/
-noncomputable def ddhFixedURealLaw (d : F.Desc) (α : ZMod (F.order d)) :
+@[expose] noncomputable def ddhFixedURealLaw (d : F.Desc) (α : ZMod (F.order d)) :
     PMF (F.Carrier d × F.Carrier d) := do
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   return (β • F.generator d, (α * β) • F.generator d)
 
 /-- The random pair distribution `(β • g, γ • g)` on `F.Carrier d × F.Carrier d`. -/
-noncomputable def ddhFixedURandomLaw (d : F.Desc) :
+@[expose] noncomputable def ddhFixedURandomLaw (d : F.Desc) :
     PMF (F.Carrier d × F.Carrier d) := do
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   let γ ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -217,8 +217,7 @@ theorem ddhFixedURerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)
       F.ddhFixedURandomLaw d := by
   simp only [ddhFixedURerandomizeLaw, ddhFixedURandomLaw, ddhFixedURerandomize_smul_generator,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  relabel_uniform (fun p : ZMod (F.order d) × ZMod (F.order d) =>
-    (p.1 + p.2 * β, α * (p.1 + p.2 * β) + p.2 * (γ - α * β)))
+  relabel_uniform (fun p => (p.1 + p.2 * β, α * (p.1 + p.2 * β) + p.2 * (γ - α * β)))
   rintro ⟨σ₁, τ₁⟩ ⟨σ₂, τ₂⟩ h
   simp only [Prod.mk.injEq] at h
   have hτ : τ₁ = τ₂ := by
@@ -324,6 +323,7 @@ theorem advantage_multiDDH_le (d : F.Desc) (ι : Type*) [Fintype ι] [DecidableE
 /-- Executable fixed-$u$ DDH rerandomization ([BonehShoup2023], Exercise 10.8, p. 425): sample two
 independent approximate uniform exponents `σ, τ ← F.sampleExp n d` and output
 `F.ddhFixedURerandomize d u v w σ τ`. -/
+@[expose]
 noncomputable def ddhFixedURerandomizeComp (n : ℕ) (d : F.Desc) (u v w : F.Carrier d) :
     ProbComp (F.Carrier d × F.Carrier d) := do
   let σ ← F.sampleExp n d
@@ -333,6 +333,7 @@ noncomputable def ddhFixedURerandomizeComp (n : ℕ) (d : F.Desc) (u v w : F.Car
 /-- The fixed-$u$ DDH random self-reduction ([BonehShoup2023], Exercise 10.8, p. 425): rerandomize
 `(v, w)` while keeping `u` fixed via `ddhFixedURerandomizeComp`, then run `distinguisher` on
 `(u, v', w')`. -/
+@[expose]
 noncomputable def ddhFixedUSelfReduceDistinguisher (distinguisher : F.DDHDistinguisher) :
     F.DDHDistinguisher := fun n d u v w => do
   let (v', w') ← F.ddhFixedURerandomizeComp n d u v w
@@ -532,6 +533,7 @@ has negligible advantage between `singleSecretMultiDDHRealGame` and
 Exercise 10.11, p. 426): given a single candidate DDH triple `(u, v, w)`, generate `count n`
 independent pairs via `OracleComp.replicate (count n) (F.ddhFixedURerandomizeComp n d u v w)` and
 pass `(u, pairs)` to `distinguisher`. -/
+@[expose]
 noncomputable def singleSecretMultiDDHToDDHDistinguisher (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) : F.DDHDistinguisher :=
   fun n d u v w => do
@@ -820,6 +822,7 @@ Multi-DDH (I) ([BonehShoup2023], Exercise 10.11, p. 426). -/
 ([BonehShoup2023], Exercise 10.11, p. 426): sample `ρ ← ZMod (F.order d)`, shift `(u, v, w)` to
 `(u', v, w')` via `ddhShift` (Exercise 10.9), and draw `m` rerandomized pairs via
 `multiDDHRerandomizeLaw d (Fin m) u' v w'` (Exercise 10.8). -/
+@[expose]
 noncomputable def ddhShiftAndRerandomizeLaw (d : F.Desc) (m : ℕ)
     (u v w : F.Carrier d) :
     PMF (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
@@ -899,6 +902,7 @@ Exercise 10.11, p. 426): sample an approximate uniform exponent `ρ ← F.sample
 `(u, v, w)` to `(u', v, w')` via `F.ddhShift d u v w ρ` (Exercise 10.9), and generate `pairCount`
 independent pairs for `(u', v, w')` via
 `OracleComp.replicate pairCount (F.ddhFixedURerandomizeComp n d u' v w')` (Exercise 10.8). -/
+@[expose]
 noncomputable def ddhShiftAndRerandomizeComp (pairCount n : ℕ) (d : F.Desc)
     (u v w : F.Carrier d) :
     ProbComp (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
@@ -907,6 +911,8 @@ noncomputable def ddhShiftAndRerandomizeComp (pairCount n : ℕ) (d : F.Desc)
   let pairs ← OracleComp.replicate pairCount (F.ddhFixedURerandomizeComp n d u' v w')
   return (u', pairs)
 
+/-- Sampling one encoded block via `F.ddhShiftAndRerandomizeComp` on a `F.DDHInput` runs in
+uniform strict PPT when `pairCount` is polynomial-time computable in unary. -/
 private theorem isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput {pairCount : ℕ → ℕ}
     (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
     IsPPTOn F.encDDHInput (encProd encBits (encList (encProd encBits encBits))) fun x =>
@@ -987,6 +993,38 @@ enc_structure encMultiDDHInput (F : PrimeOrderGroupFamily) : MultiDDHInput F whe
   blocks : (encList (F.encMultiDDHBlock groupParameters)) using
     ((encList (F.encMultiDDHBlock groupParameters)).injective)
 
+/-- Sampling `secretCount` rerandomized Multi-DDH blocks from a `F.DDHInput` runs in uniform
+strict PPT into `F.encMultiDDHInput`. -/
+theorem isPPTOn_sampleMultiDDHInput {secretCount pairCount : ℕ → ℕ}
+    (hsecret : ComputableInPolyTime secretCount encUnary encUnary)
+    (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
+    IsPPTOn F.encDDHInput F.encMultiDDHInput fun x : F.DDHInput => do
+      let blocks ← OracleComp.replicate (secretCount x.secParam)
+        (F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
+          x.leftPublic x.rightPublic x.candidateShared)
+      return ⟨x.secParam, x.groupParameters, blocks⟩ := by
+  let encRaw := encProd encUnary (encProd F.encDesc
+    (encList (encProd encBits (encList (encProd encBits encBits)))))
+  let sampRaw : F.DDHInput →
+      ProbComp (ℕ × F.Desc × List (List Bool × List (List Bool × List Bool))) :=
+    fun x => do
+      let blocks ← OracleComp.replicate (secretCount x.secParam)
+        ((fun (b : F.Carrier x.groupParameters ×
+            List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) =>
+          (F.encode x.groupParameters b.1, b.2.map fun p =>
+            (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2))) <$>
+          F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
+            x.leftPublic x.rightPublic x.candidateShared)
+      return (x.secParam, x.groupParameters, blocks)
+  have _ := F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair
+  have hsampRaw : IsPPTOn F.encDDHInput encRaw sampRaw := by
+    realize_ppt [sampRaw]
+  refine isPPTOn_iff_encoded.mpr ((isPPTOn_iff_encoded.mp hsampRaw).congr fun x => ?_)
+  simp only [sampRaw, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map_bind,
+    Function.comp_def, OracleComp.replicate_map, PMF.bind_map, PMF.pure_map,
+    F.encMultiDDHInput_apply, encRaw, encProd_apply, F.encList_encMultiDDHBlock]
+  rfl
+
 /-- A two-parameter $(n, m)$ Multi-DDH (I) distinguisher over the family ([BonehShoup2023],
 Section 10.11, Exercise 10.11, p. 426): given the security parameter, public group parameters `d`,
 and a list of secret blocks `List (F.Carrier d × List (F.Carrier d × F.Carrier d))`, it outputs a
@@ -1050,7 +1088,7 @@ noncomputable def multiDDHRandomGame (setup : ℕ → PMF F.Desc) (secretCount p
 `secretCount`, and pair-count schedule `pairCount` ([BonehShoup2023], Exercise 10.11, p. 426):
 every PPT `MultiDDHDistinguisher` has negligible advantage between `multiDDHRealGame` and
 `multiDDHRandomGame`. -/
-def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) : Prop :=
+@[expose] def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
     (F.multiDDHRandomGame setup secretCount pairCount) MultiDDHDistinguisher.IsPPT
 
@@ -1058,6 +1096,7 @@ def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) 
 Exercise 10.11, p. 426): given a single candidate DDH triple `(u, v, w)`, generate `secretCount n`
 independent secret blocks, each with `pairCount n` candidate pairs via `ddhShiftAndRerandomizeComp`,
 and pass `blocks` to `distinguisher`. -/
+@[expose]
 noncomputable def multiDDHToDDHDistinguisher (secretCount pairCount : ℕ → ℕ)
     (distinguisher : F.MultiDDHDistinguisher) : F.DDHDistinguisher :=
   fun n d u v w => do
@@ -1072,33 +1111,8 @@ theorem isPPT_multiDDHToDDHDistinguisher {secretCount pairCount : ℕ → ℕ}
     (hpair : ComputableInPolyTime pairCount encUnary encUnary)
     {distinguisher : F.MultiDDHDistinguisher} (hD : distinguisher.IsPPT) :
     (F.multiDDHToDDHDistinguisher secretCount pairCount distinguisher).IsPPT := by
-  obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encMultiDDHInput_apply
-  have _ := F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair
-  have hprog : IsPPTOn F.encDDHInput encBool (fun x => do
-      let bs ← OracleComp.replicate (secretCount x.secParam)
-        ((fun (b : F.Carrier x.groupParameters ×
-            List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) =>
-          (F.encode x.groupParameters b.1,
-            b.2.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2))) <$>
-          F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
-            x.leftPublic x.rightPublic x.candidateShared)
-      W (x.secParam, x.groupParameters,
-        encList (encProd encBits (encList (encProd encBits encBits))) bs)) := by
-    realize_ppt
-  refine hprog.congr fun x => ?_
-  have hfun (blocks : List (F.Carrier x.groupParameters ×
-      List (F.Carrier x.groupParameters × F.Carrier x.groupParameters))) :
-      distinguisher x.secParam x.groupParameters blocks =
-        W (x.secParam, x.groupParameters,
-           encList (encProd encBits (encList (encProd encBits encBits)))
-             (blocks.map fun b =>
-               (F.encode x.groupParameters b.1,
-                 b.2.map fun p =>
-                   (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)))) := by
-    rw [← F.encList_encMultiDDHBlock x.groupParameters blocks]
-    exact hWD ⟨x.secParam, x.groupParameters, blocks⟩
-  unfold multiDDHToDDHDistinguisher
-  simp [OracleComp.replicate_map, bind_map_left, hfun]
+  refine ((F.isPPTOn_sampleMultiDDHInput hsecret hpair).bind hD).congr fun x => ?_
+  simp [multiDDHToDDHDistinguisher, ProbComp.eval_bind]
 
 /-- Replacing `ddhShiftAndRerandomizeComp pairCount n d u v w` by
 `ddhShiftAndRerandomizeLaw d pairCount u v w` changes `Game.advantage` by at most

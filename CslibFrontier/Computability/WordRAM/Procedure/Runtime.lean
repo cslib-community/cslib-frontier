@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Procedure.Eval
 public import CslibFrontier.Computability.WordRAM.Procedure.Frames
 import CslibFrontier.Computability.WordRAM.BoundedExecReplay
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Physical states of a recursive Word-RAM procedure
@@ -108,9 +109,7 @@ theorem Ready.push (h : Ready base cap initial s x u) (saved : Fin k ↪ Fin r) 
       v.mem a = u.mem a := by rw [hm, RecordSpec.write, writeWords_of_not_owns ha]
   refine ⟨v, hv.within, ⟨fun i => (hr i).trans (h.regs i), fun a ha => ?_⟩, hs, fun a ha => ?_⟩
   · exact (keep a (by simp only [Block.Owns]; lia)).trans (h.mem a ha)
-  · have room := Nat.mul_le_mul_right (k + 1) hslot
-    rw [Nat.succ_mul] at room
-    exact (keep a (by simp only [Block.Owns]; lia)).trans (h.high a ha)
+  · exact (keep a (by simp only [Block.Owns]; stride_omega)).trans (h.high a ha)
 
 /-- Returning feeds the callee's heap and unsaved registers into the caller's continuation. -/
 theorem Ready.pop (bank : Fin k ↪ Fin r) {parent : Data r} {label : ℕ}
@@ -143,15 +142,9 @@ theorem initialize_exec (k : ℕ) (stackBase : Fin r) (u : Data (r + 8)) (hw : F
       v.regs phaseReg = 1 := by
   have hone : Fits w 1 := hw.of_le (by lia)
   wram_exec [setup]
-  constructor
-  · constructor
-    · constructor
-      · intro i
-        wram_simp [userReg, Fin.ext_iff]
-        rfl
-      · intros; rfl
-    · constructor <;> first | trivial | wram_simp [userReg, Fin.ext_iff, List.length_nil]
-    · intro a _; rfl
-  · wram_simp
+  refine ⟨⟨⟨fun i => ?_, fun _ _ => rfl⟩, ?_, fun _ _ => rfl⟩, by wram_simp⟩
+  · wram_simp [userReg, Fin.ext_iff]
+    rfl
+  · constructor <;> first | trivial | wram_simp [userReg, Fin.ext_iff, List.length_nil]
 
 end Cslib.WordRAM.Procedure

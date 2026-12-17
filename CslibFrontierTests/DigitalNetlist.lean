@@ -288,6 +288,11 @@ theorem undriven_rejected :
     parse ".title\nFF1 dff q z\n.end" = .error "net without a driver: z" := by
   decide_parse
 
+/-- Resolution checks flip-flop inputs before gate operands even when the gate is earlier. -/
+theorem flipFlop_undriven_first :
+    parse ".title\ng not y z\nff dff q w\n.end" = .error "net without a driver: w" := by
+  decide_parse
+
 /-- Two instances with one name are rejected. -/
 theorem twoInstances_rejected :
     parse ".title\nFF1 dff q r\nFF1 dff r q\n.end" = .error "two instances named FF1" := by
@@ -336,7 +341,7 @@ theorem lfsrPoly_primitive : Irreducible (polyOfCode lfsrPoly) ∧
 theorem lfsr_minimalPeriod {x : BitString 7} (hx : x ≠ 0) :
     Function.minimalPeriod (lfsr.step 0) x = 127 := by
   have h := lfsr.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
-    (by rw [lfsr_stateMatrix_companion]; exact aeval_companion lfsrPoly_log2 (by decide))
+    (by rw [lfsr_stateMatrix_companion]; exact aeval_companion lfsrPoly_log2)
     lfsrPoly_primitive hx
   rwa [lfsrPoly_log2] at h
 
@@ -378,7 +383,7 @@ theorem galois_minimalPeriod {x : BitString 7} (hx : x ≠ 0) :
     Function.minimalPeriod (galois.step 0) x = 127 := by
   have h := galois.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
     (by rw [galois_stateMatrix_companion]
-        exact aeval_companion_transpose lfsrPoly_log2 (by decide))
+        exact aeval_companion_transpose lfsrPoly_log2)
     lfsrPoly_primitive hx
   rwa [lfsrPoly_log2] at h
 
@@ -439,7 +444,7 @@ theorem shortPoly_orderOf : orderOf (AdjoinRoot.root (polyOfCode shortPoly)) = 9
 theorem shortLfsr_isPeriodicPt (x : BitString 7) :
     Function.IsPeriodicPt (shortLfsr.step 0) 93 x :=
   shortLfsr.isPeriodicPt_step (by decide +kernel) (by decide +kernel)
-    (by rw [shortLfsr_stateMatrix_companion]; exact aeval_companion (by decide +kernel) (by decide))
+    (by rw [shortLfsr_stateMatrix_companion]; exact aeval_companion (by decide +kernel))
     (by rw [← shortPoly_orderOf]; exact pow_orderOf_eq_one _) x
 
 /-- The unit state has period exactly `93`. -/

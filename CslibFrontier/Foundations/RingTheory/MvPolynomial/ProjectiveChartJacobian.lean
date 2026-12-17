@@ -5,14 +5,20 @@ Authors: Vincent Liew
 -/
 
 module
--- upstream: candidate
+-- upstream: candidate (Mathlib, Jacobian criteria on projective charts)
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
+public import Mathlib.RingTheory.Nullstellensatz
+import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Tactic.TotalDegree
+import Mathlib.Algebra.Polynomial.Inductions
+import Mathlib.LinearAlgebra.Dual.Lemmas
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.RingTheory.MvPolynomial.Tower
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -43,6 +49,14 @@ where `det (t I + ∂D̃/∂z)` is monic in `t`. In the original parameters `X`,
 coefficient in `t` of the cleared determinant is instead the chart change's determinant
 `det (quotientJacobianNumerator x δ u)`, which is nonzero on the overlap.
 
+If polynomials `g i` vanish at `x` with invertible Jacobian, deforming `x` along the first-order
+normal coordinates of `exists_jacobian_normal_deformation` turns each `g i` into `T` times a
+polynomial with constant coefficient `X i`. Reading off a coefficient of lowest normal degree shows
+that products `P b * ∏ i, g i ^ a i` are linearly independent whenever the values `P b` at `x` are.
+The library uses this to bound the Hilbert function of a curve component with a nonsingular point,
+in place of the paper's Bézout bound "Its degree is at most `(d + 2) ^ h`" in the proof of
+Proposition 17.2; that argument is not in the paper.
+
 ## Main definitions
 
 * `MvPolynomial.chartDenominator`, `MvPolynomial.chartNumerator`: a standard chart coordinate as a
@@ -63,11 +77,18 @@ coefficient in `t` of the cleared determinant is instead the chart change's dete
 * `MvPolynomial.aeval_clearedDeformationJacobian`,
   `MvPolynomial.totalDegree_clearedDeformationJacobian_le`: evaluation and degree of the cleared
   determinant.
+* `MvPolynomial.exists_jacobian_normal_deformation`: first-order normal coordinates at a nonsingular
+  point in every characteristic.
+* `MvPolynomial.linearIndependent_mul_normal_powers`: products of an independent family with
+  distinct monomials in transverse equations are independent.
+* `MvPolynomial.algebraMap_comp_mem_zeroLocus_vanishingIdeal`: affine closures are preserved under
+  extension of the base field.
 
 ## References
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 17.2, proof of
-  Proposition 17.2, p. 70][OpenAI2026HamiltonianPermanent]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 3.2 (p. 11),
+  Section 16 (p. 65), and Section 17.2, proof of Proposition 17.2,
+  p. 70][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -201,9 +222,165 @@ theorem totalDegree_clearedDeformationJacobian_le (δ : MvPolynomial I k)
     (clearedDeformationJacobian δ N u).totalDegree ≤
       Fintype.card I * (dδ + max dN (du + 1)) := by
   have hd (p : MvPolynomial I k) (j : I) : (pderiv j p).totalDegree ≤ p.totalDegree :=
-    (totalDegree_pderiv_le p j).trans (Nat.sub_le _ _)
-  refine totalDegree_det_le _ _ fun i j => ?_
+    (Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le p j).trans (Nat.sub_le _ _)
+  refine Cslib.ForMathlib.MvPolynomial.totalDegree_det_le _ _ fun i j => ?_
   total_degree [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, quotientJacobianNumerator_apply,
     hN i, hu i]
+
+end MvPolynomial
+
+namespace MvPolynomial
+
+section NormalJacobian
+
+open Finset
+
+variable {k A σ ι : Type*} [CommSemiring k] [CommRing A] [Algebra k A]
+
+/-- **First-order normal coordinates.** If the polynomials `g i` vanish at `x` and their
+partial Jacobian `(∂ g i / ∂ (e j))(x)` is invertible, there is a `k`-algebra map `φ` into
+polynomials in `T` over `MvPolynomial ι A` whose constant coefficient is evaluation at `x`,
+and which sends each `g i` to `T * u i` with `u i` having constant coefficient the variable
+`X i`. -/
+theorem exists_jacobian_normal_deformation [Fintype ι] [DecidableEq ι] {e : ι → σ}
+    (x : σ → A) (g : ι → MvPolynomial σ k) (hg : ∀ i, aeval x (g i) = 0)
+    (hJ : IsUnit (Matrix.of fun i j => aeval x (pderiv (e j) (g i))).det) :
+    ∃ (φ : MvPolynomial σ k →ₐ[k] Polynomial (MvPolynomial ι A))
+      (u : ι → Polynomial (MvPolynomial ι A)),
+      (∀ P, (φ P).coeff 0 = C (aeval x P)) ∧
+      (∀ i, φ (g i) = Polynomial.X * u i) ∧ ∀ i, (u i).coeff 0 = X i := by
+  classical
+  let J := Matrix.of fun i j => aeval x (pderiv (e j) (g i))
+  have hM : IsUnit (J.map (C : A →+* MvPolynomial ι A)) :=
+    ((Matrix.isUnit_iff_isUnit_det J).mpr hJ).map (C : A →+* MvPolynomial ι A).mapMatrix
+  obtain ⟨v, hv⟩ := Matrix.mulVec_surjective_iff_isUnit.mpr hM (X : ι → MvPolynomial ι A)
+  -- The line through `x` whose direction is `v j` in the variable `e j`.
+  let φ : MvPolynomial σ k →ₐ[k] Polynomial (MvPolynomial ι A) :=
+    affineLineHom (C ∘ x) fun s => ∑ j with e j = s, v j
+  have h0 (P : MvPolynomial σ k) : (φ P).coeff 0 = C (aeval x P) :=
+    (coeff_zero_affineLineHom _ _ P).trans (aeval_C_comp_left x P)
+  have hw (s : σ) (hs : s ∉ univ.image e) : ∑ j with e j = s, v j = 0 :=
+    sum_eq_zero fun j hj => absurd ((mem_filter.mp hj).2 ▸ mem_image_of_mem e (mem_univ j)) hs
+  have h1 (P : MvPolynomial σ k) : (φ P).coeff 1 = ∑ j, C (aeval x (pderiv (e j) P)) * v j := by
+    rw [coeff_one_affineLineHom _ _ hw]
+    refine sum_image' _ fun i _ => ?_
+    rw [mul_sum]
+    exact sum_congr rfl fun j hj => by simp [(mem_filter.mp hj).2]
+  refine ⟨φ, fun i => (φ (g i)).divX, h0, fun i => ?_, fun i => ?_⟩
+  · simpa [h0, hg] using (Polynomial.X_mul_divX_add (φ (g i))).symm
+  · rw [Polynomial.coeff_divX, h1]
+    simpa [J, Matrix.mulVec, dotProduct] using congrFun hv i
+
+end NormalJacobian
+
+section NormalPowers
+
+open Finset
+
+variable {k A σ ι : Type*} [CommSemiring k] [CommRing A] [Algebra k A]
+
+/-- Under a normal deformation `φ`, the coefficient of `T ^ |d| X ^ d` in the image of
+`P * g ^ a` vanishes when `|d| ≤ |a|` unless `a = d`, when it is the value of `P`. -/
+private theorem coeff_normal_power [DecidableEq ι] (x : σ → A) (g : ι → MvPolynomial σ k)
+    (φ : MvPolynomial σ k →ₐ[k] Polynomial (MvPolynomial ι A))
+    (u : ι → Polynomial (MvPolynomial ι A)) (hφ : ∀ P, (φ P).coeff 0 = C (aeval x P))
+    (hg : ∀ i, φ (g i) = Polynomial.X * u i) (hu : ∀ i, (u i).coeff 0 = X i)
+    (a d : ι →₀ ℕ) (hd : d.degree ≤ a.degree) (P : MvPolynomial σ k) :
+    ((φ (P * a.prod fun i n => g i ^ n)).coeff d.degree).coeff d =
+      if a = d then aeval x P else 0 := by
+  let U := a.prod fun i n => u i ^ n
+  have hpow : φ (P * a.prod fun i n => g i ^ n) = φ P * U * Polynomial.X ^ a.degree := by
+    simp only [map_mul, U, Finsupp.prod, map_prod, map_pow, hg, mul_pow, prod_mul_distrib,
+      prod_pow_eq_pow_sum, Finsupp.degree_apply]
+    ring
+  rw [hpow, Polynomial.coeff_mul_X_pow']
+  rcases eq_or_lt_of_le hd with he | hlt
+  · rw [he, ite_eq_left le_rfl, Nat.sub_self, Polynomial.mul_coeff_zero, hφ]
+    have hu0 : U.coeff 0 = monomial a (1 : A) := by
+      change Polynomial.constantCoeff U = _
+      simp only [U, Finsupp.prod, map_prod, map_pow, Polynomial.constantCoeff_apply, hu,
+        prod_X_pow_eq_monomial]
+    rw [hu0, C_mul_monomial, mul_one, coeff_monomial]
+    exact if_congr eq_comm rfl rfl
+  · rw [ite_eq_right (not_le.mpr hlt),
+      ite_eq_right fun h => hlt.ne (congrArg Finsupp.degree h.symm)]
+    simp
+
+/-- **Products with powers of transverse equations are independent.** Let the polynomials `g i`
+vanish at `x` with invertible Jacobian `(∂ g i / ∂ (e j))(x)`. If the values `P b` at `x` are
+linearly independent, then so are the products `P b * ∏ i, g i ^ a i` over all indices `b` and
+exponent vectors `a`. -/
+theorem linearIndependent_mul_normal_powers [Fintype ι] [DecidableEq ι] {e : ι → σ}
+    (x : σ → A) (g : ι → MvPolynomial σ k) (hg : ∀ i, aeval x (g i) = 0)
+    (hJ : IsUnit (Matrix.of fun i j => aeval x (pderiv (e j) (g i))).det)
+    {β : Type*} {P : β → MvPolynomial σ k} (hP : LinearIndependent k fun b => aeval x (P b)) :
+    LinearIndependent k fun q : β × (ι →₀ ℕ) => P q.1 * q.2.prod fun i n => g i ^ n := by
+  classical
+  obtain ⟨φ, u, hφ, hf, hu⟩ := exists_jacobian_normal_deformation x g hg hJ
+  refine linearIndependent_iff'ₛ.mpr fun t c d hc j hjt => by_contra fun hj => ?_
+  -- A term with differing coefficients and exponent of least degree.
+  obtain ⟨z, hz, hmin⟩ := (t.filter fun q => c q ≠ d q).exists_min_image (fun q => q.2.degree)
+    ⟨j, mem_filter.mpr ⟨hjt, hj⟩⟩
+  let F (W : MvPolynomial σ k) : A := ((φ W).coeff z.2.degree).coeff z.2
+  have hterm (q) (hq : q ∈ t) :
+      F (c q • (P q.1 * q.2.prod fun i n => g i ^ n)) -
+          F (d q • (P q.1 * q.2.prod fun i n => g i ^ n)) =
+        if q.2 = z.2 then c q • aeval x (P q.1) - d q • aeval x (P q.1) else 0 := by
+    by_cases hq0 : c q = d q
+    · simp [hq0]
+    · simp only [F, map_smul, AddMonoidAlgebra.coeff_smul_apply, smul_ite, smul_zero,
+        coeff_normal_power x g φ u hφ hf hu _ _ (hmin q (mem_filter.mpr ⟨hq, hq0⟩))]
+      rw [ite_sub_ite, sub_zero]
+  have he := congrArg F hc
+  simp only [F, map_sum, AddMonoidAlgebra.coeff_sum, sum_apply] at he
+  rw [← sub_eq_zero, ← sum_sub_distrib] at he
+  rw [sum_congr rfl hterm, ← sum_filter] at he
+  have hs : ∑ b ∈ (t.filter (·.2 = z.2)).image Prod.fst,
+      (c (b, z.2) • aeval x (P b) - d (b, z.2) • aeval x (P b)) = 0 := by
+    rw [sum_image fun p hp q hq h =>
+      Prod.ext h ((mem_filter.mp hp).2.trans (mem_filter.mp hq).2.symm)]
+    exact (sum_congr rfl fun q hq => by rw [← (mem_filter.mp hq).2]).trans he
+  rw [sum_sub_distrib, sub_eq_zero] at hs
+  have hz' := mem_filter.mp hz
+  exact hz'.2 (linearIndependent_iff'ₛ.mp hP _ _ _ hs z.1
+    (mem_image_of_mem _ (mem_filter.mpr ⟨hz'.1, rfl⟩)))
+
+end NormalPowers
+
+section ZeroLocusExtension
+
+variable {k K σ : Type*} [Field k] [Field K] [Algebra k K]
+
+/-- Applying `f : K →ₗ[k] k` to the value of a polynomial over `K` at a `k`-point is the
+evaluation of a polynomial over `k`. -/
+private theorem exists_polynomial_dual_eval (f : K →ₗ[k] k) (P : MvPolynomial σ K) :
+    ∃ Q : MvPolynomial σ k, ∀ x : σ → k,
+      aeval x Q = f (aeval (algebraMap k K ∘ x) P) := by
+  induction P using MvPolynomial.induction_on with
+  | C a => exact ⟨C (f a), fun x => by simp⟩
+  | add P Q hP hQ =>
+    obtain ⟨P', hP'⟩ := hP
+    obtain ⟨Q', hQ'⟩ := hQ
+    exact ⟨P' + Q', fun x => by simp only [map_add, hP', hQ']⟩
+  | mul_X P i hP =>
+    obtain ⟨Q, hQ⟩ := hP
+    refine ⟨Q * X i, fun x => ?_⟩
+    rw [map_mul, map_mul, aeval_X, aeval_X, hQ, Function.comp_apply, ← Algebra.commutes,
+      ← Algebra.smul_def, map_smul, smul_eq_mul, mul_comm]
+
+/-- A point of the affine closure of `S` over `k` maps into the affine closure over `K` of any
+set `T` of `K`-points containing the image of `S`. -/
+theorem algebraMap_comp_mem_zeroLocus_vanishingIdeal {S : Set (σ → k)} {T : Set (σ → K)}
+    (hST : Set.MapsTo (algebraMap k K ∘ ·) S T) {c : σ → k}
+    (hc : c ∈ zeroLocus k (vanishingIdeal k S)) :
+    algebraMap k K ∘ c ∈ zeroLocus K (vanishingIdeal K T) := by
+  intro P hP
+  by_contra hn
+  obtain ⟨f, hf⟩ := Module.Projective.exists_dual_eq_one k hn
+  obtain ⟨Q, hQ⟩ := exists_polynomial_dual_eval f P
+  have hz := hc Q fun x hx => by rw [hQ, hP _ (hST hx), map_zero]
+  exact zero_ne_one (hz.symm.trans ((hQ c).trans hf))
+
+end ZeroLocusExtension
 
 end MvPolynomial

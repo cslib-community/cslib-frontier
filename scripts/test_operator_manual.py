@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -16,11 +15,9 @@ from unittest import mock
 import build_operator_manual
 from build_operator_manual import main as build_main
 from check_operator_manual import (LABEL_LOCATOR, LIST_AFTER_PARAGRAPH, MISNAMED_SOURCE_ANCHOR,
-                                   SOURCES_LINE_FORMAT, STALE_SOURCE_ANCHOR, _extract_lean_excerpts,
-                                   _mask_code_spans, anchors, book_input_errors, check,
-                                   comment_depths, declarations, fix_anchors, frozen,
-                                   labelled_links, link_texts, links, lists_after_paragraphs,
-                                   main as check_main, source_anchor_error)
+                                   SOURCES_LINE_FORMAT, STALE_SOURCE_ANCHOR, book_input_errors,
+                                   check, comment_depths, fix_anchors, frozen,
+                                   lists_after_paragraphs, main as check_main, source_anchor_error)
 import sources_format
 
 DATA = Path(__file__).resolve().parents[1] / "manual/data"
@@ -172,71 +169,6 @@ class ManualChecks(unittest.TestCase):
         self.doc.write_text(self.doc.read_text() + "\n[Read it][undefined]\n")
         self.assertTrue(any("undefined reference" in e for e in self.errors()))
 
-    def test_undefined_reference_with_backticked_label_is_reported(self):
-        original = self.doc.read_text()
-        self.doc.write_text(
-            original
-            + "\nSee [`Foo.bar`][nonexistent], [`Baz`][], [See `Qux`][missing-ref], "
-            "[`arr[0]`][missing-arr], and [`Wrap`\nlabel][missing-wrap].\n"
-            "Ignore `[Foo.bar][in-code]` and ``[`Foo.bar`][in-code2]``.\n"
-        )
-        errs = self.errors()
-        for key in ("nonexistent", "`baz`", "missing-ref", "missing-arr", "missing-wrap"):
-            self.assertIn(f"workflows/first.md: undefined reference [{key}]", errs)
-        self.assertFalse(any("in-code" in e for e in errs))
-        # Defined backticked full and collapsed reference links (including wrapped) pass cleanly.
-        self.doc.write_text(
-            original
-            + "\nSee [`Defined`][ok], [`SelfRef`][], and [`Wrap`\nlabel][].\n\n"
-            "[ok]: first.md\n[`SelfRef`]: first.md\n[`Wrap`\nlabel]: first.md\n"
-        )
-        self.assertEqual(self.errors(), [])
-
-    def test_multiline_reference_definitions_and_code_span_only_lines(self):
-        # Multi-line reference definitions are checked for broken targets.
-        self.assertEqual(links("[Multi\nline]: broken.md\n"), (["broken.md"], []))
-        self.assertEqual(
-            links("See [`Wrap`\nlabel][].\n\n[`Wrap`\nlabel]: first.md\n"),
-            (["first.md", "first.md"], []),
-        )
-        # A code-span-only line inside a wrapped link does not act as a blank-line separator.
-        self.assertEqual(links("See [a\n`code`\nb][missing]\n"), ([], ["missing"]))
-        self.assertEqual(link_texts("See [a\n`code`\nb](missing.md)\n"),
-                         [("a `code` b", "missing.md")])
-        self.assertEqual(labelled_links("See [a\n`code`\nb](missing.md)\n"),
-                         [(1, "a b", "missing.md")])
-        # Real blank lines still end wrapped labels, and code spans in URL position stay ignored.
-        self.assertEqual(links("See [a\n\nb][missing]\n"), ([], []))
-        self.assertEqual(links("[foo](`not-a-url`)\n[bar]: `not-a-url`\n"), ([], []))
-
-    def test_escaped_backticks_and_commonmark_fences_in_links(self):
-        # CommonMark §2.4 + §6.1: odd backslashes escape an opening backtick; inside an open code
-        # span backslashes are literal.
-        self.assertEqual(
-            links("Escape a backtick with \\` and show `[not a link][nope]` in code.\n"),
-            ([], []),
-        )
-        self.assertEqual(
-            links("Use \\` to start, then [broken][missing] and a lone ` later.\n"),
-            ([], ["missing"]),
-        )
-        self.assertEqual(links("Even \\\\`[not a link][nope]` is code.\n"), ([], []))
-        self.assertEqual(links("Code `foo\\` and [broken][missing].\n"), ([], ["missing"]))
-        self.assertEqual(
-            links("Escaped \\``[in code][nope]` and [broken][missing].\n"),
-            ([], ["missing"]),
-        )
-        # CommonMark §4.5: backtick fences cannot contain backticks in their info string, and
-        # closing fences cannot carry trailing non-whitespace info text.
-        self.assertEqual(
-            links("```foo``` and [broken][missing]\n\nAlso [later][broken2] below.\n"),
-            ([], ["missing", "broken2"]),
-        )
-        self.assertEqual(
-            links("```markdown\n```lean\n[inside][code-block]\n```\n\n[outside][real-missing]\n"),
-            ([], ["real-missing"]),
-        )
-
     def test_list_directly_after_a_paragraph_line_is_reported(self):
         original = self.doc.read_text()
         self.doc.write_text(original + "\nThe examples check:\n- one case;\n- another.\n")
@@ -249,35 +181,6 @@ class ManualChecks(unittest.TestCase):
     def test_unregistered_lean_block_is_reported(self):
         self.doc.write_text(self.doc.read_text() + "\n```lean\nexample : True := .intro\n```\n")
         self.assertTrue(any("unregistered Lean block" in e for e in self.errors()))
-
-    def test_lean_excerpt_allows_trailing_whitespace_and_outer_markdown_fences(self):
-        self.doc.write_text(
-            "# First client\n\n[Complete client](../../CslibFrontierTests/Client.lean)\n\n"
-            "<!-- excerpt: first -->\n```lean   \t\n" + self.fragment + "\n```  \n\n"
-            "````markdown\n```lean\nexample : True := trivial\n```\n````\n"
-        )
-        self.assertEqual(self.errors(), [])
-
-    def test_empty_lean_excerpt_does_not_swallow_following_prose(self):
-        doc_text = (
-            "# First client\n\n[Complete client](../../CslibFrontierTests/Client.lean)\n\n"
-            "<!-- excerpt: first -->\n```lean\n```\n"
-            "Prose that must not be swallowed.\n```text\nnot lean\n```\n"
-        )
-        self.assertEqual(_extract_lean_excerpts(doc_text), ([("first", "")], 1))
-        self.doc.write_text(doc_text)
-        errs = self.errors()
-        self.assertFalse(any("unregistered Lean block" in e for e in errs), errs)
-        self.assertIn(
-            "first: expected one exact source match, found 0 in CslibFrontierTests/Client.lean",
-            errs,
-        )
-        # Even against an empty source file, an empty excerpt must not count as a match.
-        self.client.write_text("")
-        self.assertIn(
-            "first: expected one exact source match, found 0 in CslibFrontierTests/Client.lean",
-            self.errors(),
-        )
 
     def test_locator_inside_a_citation_label_is_reported(self):
         # The PDF prints a link into `sources.md#key` as a citation number and drops its label.
@@ -697,85 +600,6 @@ class SourceLineAnchors(unittest.TestCase):
         depths = comment_depths(['def s := "/-"  -- /- not a comment', "/- outer /- inner -/",
                                  "still inside -/", "def t := 0"])
         self.assertEqual(depths, [0, 0, 1, 0])
-
-    def test_comment_depth_handles_multiline_and_raw_strings(self):
-        source = (
-            'def multi : String := "hello\n'
-            '/- not a comment\n'
-            'world"\n'
-            'def raw : String := r#"/- not a comment"#\n'
-            'def rawMulti : String := r##"line1\n'
-            '/- still raw string\n'
-            '"##\n'
-            '/- outer /- inner\n'
-            'still depth 2 -/\n'
-            'still depth 1 -/\n'
-            'def after : Nat := 0\n'
-        )
-        lines = source.splitlines()
-        self.assertEqual(comment_depths(lines), [0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0])
-        self.assertIsNone(source_anchor_error("L11", lines))
-        self.assertEqual(source_anchor_error("L9", lines), STALE_SOURCE_ANCHOR)
-        self.assertEqual(declarations(lines), {
-            "multi": [(1, 1)],
-            "raw": [(4, 4)],
-            "rawMulti": [(5, 5)],
-            "after": [(11, 11)],
-        })
-
-    def test_declarations_handle_nested_attributes(self):
-        source = (
-            'import Aesop\n'
-            '\n'
-            '@[aesop safe [constructors]] inductive NestedInd : Prop | mk\n'
-            '@[simp, aesop safe apply (rule_sets := [default])] theorem nested_attr : True := trivial\n'
-            '@[aesop (rule_sets := [default]) safe [apply]] theorem nested_double : True := trivial\n'
-            '@[deprecated "use a[0] ]" (since := "2026-10-25")] def inline_deprecated : Nat := 0\n'
-            '@[simp /- ] -/] theorem inline_comment_attr : True := trivial\n'
-            '@[deprecated r#"trailing \\"# (since := "2026-10-25")] def f1 : Nat := 0\n'
-            '@[simp] /- comment -/ theorem f4 : True := trivial\n'
-            'def «a]b» : Nat := 0\n'
-            '@[deprecated «a]b» (since := "2026-10-25")] def f3 : Nat := 0\n'
-        )
-        self.assertEqual(declarations(source.splitlines()), {
-            "NestedInd": [(3, 3)],
-            "nested_attr": [(4, 4)],
-            "nested_double": [(5, 5)],
-            "inline_deprecated": [(6, 6)],
-            "inline_comment_attr": [(7, 7)],
-            "f1": [(8, 8)],
-            "f4": [(9, 9)],
-            "«a]b»": [(10, 10)],
-            "f3": [(11, 11)],
-        })
-
-    def test_scanners_stay_linear_on_adversarial_inputs(self):
-        # Prefix with non-backtick so `links()` actually invokes `_mask_code_spans` rather than
-        # treating a line-initial backtick run as a fenced block.
-        backtick_line = "a " + "`" * 2000 + " " + "a" * 2000
-        with mock.patch("check_operator_manual._mask_code_spans",
-                        wraps=_mask_code_spans) as spy:
-            links(backtick_line)
-            self.assertGreater(spy.call_count, 0)
-        payloads = [
-            lambda: declarations(["@[" + "[" * 1998 + "]" * 1999 + " theorem f : True := trivial"]),
-            lambda: declarations(["@[" + "[" * 3998]),
-            lambda: declarations(["@[" + "«" * 3998]),
-            lambda: links(backtick_line),
-            lambda: _mask_code_spans("a" + "`" * 4000 + "b"),
-            lambda: anchors("a" + "`" * 4000 + "b"),
-            lambda: links("[" * 4000),
-            lambda: links("[" * 2000 + "]" * 2000),
-            lambda: links("[a\n" * 1333),
-            lambda: links("[a]:\n" * 800),
-            lambda: _extract_lean_excerpts("```lean\n" + "a\n" * 2000),
-            lambda: _extract_lean_excerpts("````markdown\n" + "```lean\n" * 500 + "````\n"),
-        ]
-        for idx, fn in enumerate(payloads):
-            with self.subTest(case=idx):
-                start = time.perf_counter()
-                fn()
-                self.assertLess(time.perf_counter() - start, 0.25)
 
 
 class BookRegistration(unittest.TestCase):

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -83,9 +83,10 @@ adversary-class) and unconditional/exact definitions are generic over `Party`, `
 Version 0.6, Chapter 22, `Scheme` fixes `(Party, threshold)` rather than letting adversaries select
 allowable `(N, t)` at setup; `Correct`, `AccurateBlaming`, `consistencyExperiment`, and
 `ExactConsistent` accept submitted subsets of size `≥ threshold` rather than only exact size
-`threshold`; and `eufCmaExperiment` uses the same per-party `(i, m)` oracle and
-`corrupt.card < threshold` bound as `thresholdEufCmaExperiment` rather than Attack Game 22.1's
-all-`N`-shares message oracle and `|L| = t - 1`. Unlike the sibling module
+`threshold`; a `ConsistencyAdversary` may abstain, which always loses; and `eufCmaExperiment` uses
+the same per-party `(i, m)` oracle and `corrupt.card < threshold` bound as
+`thresholdEufCmaExperiment` rather than Attack Game 22.1's all-`N`-shares message oracle and
+`|L| = t - 1`. Unlike the sibling module
 `Cslib.Crypto.Protocols.Threshold.AccessStructureSignature` (#10138, which models monotone
 access-structure signatures and Attack Game 22.8 without `PKC`, blaming, robustness, or gap
 security), `Scheme` adds Definition 22.3's separate `PKC` and `CombineResult.blame` for
@@ -356,43 +357,26 @@ is not enforced (`(S κ).threshold = 0` is vacuous). -/
       (fun _ _ => PMF.pure false)
       Admissible
 
-private theorem eval_true_unforgeableExperimentOn_mono [DecidableEq Party]
-    (S : Scheme Party VK PKC SK M Share Sig)
-    (A : StaticForger Party VK PKC SK M Share Sig τ)
-    (fresh₁ fresh₂ : Finset Party → List ((Party × M) × Option Share) → M → Prop)
-    [∀ c log m, Decidable (fresh₁ c log m)]
-    [∀ c log m, Decidable (fresh₂ c log m)]
-    (himp : ∀ c log m, c.card < S.threshold → fresh₁ c log m → fresh₂ c log m) :
-    ProbComp.eval (unforgeableExperimentOn S A fresh₁) true ≤
-      ProbComp.eval (unforgeableExperimentOn S A fresh₂) true := by
-  simp only [unforgeableExperimentOn, ProbComp.eval_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun cst _ => ?_
-  rcases cst with ⟨corrupt, st⟩
-  refine PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
-  rcases keys with ⟨vk, pkc, sk⟩
-  refine PMF.bind_apply_mono_on_support _ true fun outLog _ => ?_
-  rcases outLog with ⟨⟨m, sig⟩, log⟩
-  simp only [ProbComp.eval_pure, PMF.pure_apply]
-  by_cases hc : corrupt.card < S.threshold
-  · by_cases hf₁ : fresh₁ corrupt log m
-    · have hf₂ := himp corrupt log m hc hf₁
-      cases S.verify vk m sig <;> simp [hc, hf₁, hf₂]
-    · simp [hc, hf₁]
-  · simp [hc]
-
 /-- Success probability in the per-party unqueried-message experiment is at most the success
 probability in the gap-secure threshold-quota experiment. -/
 theorem succProbability_eufCmaExperiment_le_threshold [DecidableEq Party] [DecidableEq M]
     (S : Scheme Party VK PKC SK M Share Sig)
     (A : StaticForger Party VK PKC SK M Share Sig τ) :
     (eufCmaExperiment S A).succProbability ≤ (thresholdEufCmaExperiment S A).succProbability := by
-  refine Game.succProbability_mono ?_
-  exact eval_true_unforgeableExperimentOn_mono S A
-    (fun _ log m => freshUnqueriedMsg log m) (freshThresholdMsg S)
-    fun c log m hc hfresh => by
-      simp only [freshThresholdMsg, queriedHonestParties_of_freshUnqueriedMsg hfresh,
-        Finset.card_empty, add_zero]
-      exact hc
+  simp only [eufCmaExperiment, thresholdEufCmaExperiment, Experiment.succProbability,
+    unforgeableExperimentOn, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨corrupt, st⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨vk, pkc, sk⟩ _ =>
+      Game.succProbability_bind_mono_on_support _ fun ⟨⟨m, sig⟩, log⟩ _ => ?_
+  simp only [ProbComp.eval_pure]
+  by_cases hc : corrupt.card < S.threshold
+  · by_cases hf₁ : freshUnqueriedMsg log m
+    · have hf₂ : freshThresholdMsg S corrupt log m := by
+        simpa only [freshThresholdMsg, queriedHonestParties_of_freshUnqueriedMsg hf₁,
+          Finset.card_empty, add_zero] using hc
+      cases S.verify vk m sig <;> simp [hc, hf₁, hf₂]
+    · simp [Game.succProbability, hc, hf₁]
+  · simp [Game.succProbability, hc]
 
 /-- Any scheme family satisfying gap-secure threshold unforgeability (`ThresholdStaticEUFCMA`)
 satisfies per-party unqueried-message unforgeability (`StaticEUFCMA`). -/
@@ -512,29 +496,43 @@ variable {Party VK PKC SK M Share Sig : Type}
 
 /-- Adversary against threshold signature consistency ([BonehShoup2023], Version 0.6, Attack
 Game 22.2, printed pp. 936--937 / PDF pp. 950--951): given `(vk, pkc, sk)`, it chooses a message
-`m` and a partial share vector `shares`. -/
+`m` and a partial share vector `shares`, or abstains with `none`.
+
+Abstaining is not in the source. It always loses, so it gives no advantage where `M` is nonempty:
+any fixed output does at least as well. It keeps this type inhabited when `M` is empty, so an
+adversary family `(κ : ℕ) → ConsistencyAdversary …` exists even if some indices have no messages.
+-/
 abbrev ConsistencyAdversary (Party VK PKC SK M Share : Type) : Type :=
-  VK → PKC → (Party → SK) → ProbComp (M × (Party → Option Share))
+  VK → PKC → (Party → SK) → ProbComp (Option (M × (Party → Option Share)))
 
 /-- Threshold signature consistency experiment ([BonehShoup2023], Version 0.6, Attack Game 22.2,
 printed pp. 936--937 / PDF pp. 950--951, generalized from `|J| = t` to `S.threshold ≤ |submitted|`
 and fixed `(Party, threshold)`): samples `(vk, pkc, sk) ← S.keyGen` and
-`(m, shares) ← A vk pkc sk`, winning iff at least `S.threshold` parties submitted shares and
-`S.combine pkc m shares` outputs a signature rejected by `S.verify vk m`. -/
+`out ← A vk pkc sk`, winning iff `out = some (m, shares)`, at least `S.threshold` parties submitted
+shares and `S.combine pkc m shares` outputs a signature rejected by `S.verify vk m`. An adversary
+that abstains (`out = none`) loses. -/
 @[expose] def Scheme.consistencyExperiment [Fintype Party]
     (S : Scheme Party VK PKC SK M Share Sig)
     (A : ConsistencyAdversary Party VK PKC SK M Share) : Experiment := do
   let (vk, pkc, sk) ← S.keyGen
-  let (m, shares) ← A vk pkc sk
+  let out ← A vk pkc sk
   let won : Bool :=
-    match S.combine pkc m shares with
-    | .signature sig => decide (S.threshold ≤ (submittedParties shares).card) && !S.verify vk m sig
-    | .blame _ => false
+    match out with
+    | none => false
+    | some (m, shares) =>
+      match S.combine pkc m shares with
+      | .signature sig =>
+        decide (S.threshold ≤ (submittedParties shares).card) && !S.verify vk m sig
+      | .blame _ => false
   return won
 
 /-- Computational/asymptotic threshold signature consistency ([BonehShoup2023], Version 0.6,
 Definition 22.6, printed p. 937 / PDF p. 951, with fixed `(Party, threshold)` and `|J| ≥ t`)
-against an admissibility class `Admissible`. -/
+against an admissibility class `Admissible`.
+
+At an index `κ` with `M κ` empty the adversary can only abstain, so that index contributes advantage
+`0` and does not restrict the adversary at any other index. `Admissible` is supplied by the caller:
+the notion says nothing if no family is admissible. -/
 @[expose] def Scheme.Consistent
     {Party VK PKC SK M Share Sig : ℕ → Type} [∀ κ, Fintype (Party κ)]
     (S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ))
@@ -567,7 +565,8 @@ private theorem eval_consistencyExperiment_eq_pure_false_of_exactConsistent [Fin
   rcases keys with ⟨vk, pkc, sk⟩
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun msh _ => ?_).trans
     (by simp)
-  rcases msh with ⟨m, shares⟩
+  rcases msh with _ | ⟨m, shares⟩
+  · simp
   simp only [ProbComp.eval_pure]
   cases hcomb : S.combine pkc m shares with
   | blame _ => simp

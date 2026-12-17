@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -136,22 +137,20 @@ theorem inv_le_succProbability_schnorrPoKGame_zeroGuess (setup : ℕ → PMF F.D
     {n M : ℕ} (hM : ∀ d ∈ (setup n).support, F.order d ≤ M) :
     (M : ℝ≥0)⁻¹ ≤ Game.succProbability (F.schnorrPoKGame setup F.schnorrZeroGuessProver n) := by
   classical
-  have hle : (M : ℝ≥0∞)⁻¹ ≤ (F.schnorrPoKGame setup F.schnorrZeroGuessProver n) true := by
-    simp only [schnorrPoKGame, PMF.monad_bind_eq_bind]
-    refine Probability.PMF.le_bind_apply_on_support _ fun d hd =>
-      Probability.PMF.le_bind_apply_on_support _ fun α _ => ?_
-    have hacc0 :
-        AcceptsWord F.schnorrFamily F.schnorrEncoding (n, d) (α • F.generator d)
-          (F.encode d (F.generator d)) 0 (encNat 1) :=
-      ⟨F.generator d, 1, rfl, F.encScalar_one d, by simp [schnorrFamily, schnorr_accepts_iff]⟩
-    simp only [acceptanceGame, schnorrZeroGuessProver, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ (0 : ZMod (F.order d)))
-    simp only [decide_eq_true hacc0, PMF.pure_apply_self, mul_one,
-      PMF.uniformOfFintype_apply, ZMod.card]
-    exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
-  rw [← ENNReal.toNNReal_natCast M, ← ENNReal.toNNReal_inv, Game.succProbability]
-  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
+  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
+  simp only [schnorrPoKGame, PMF.monad_bind_eq_bind, ENNReal.coe_natCast]
+  refine Probability.PMF.le_bind_apply_on_support _ fun d hd =>
+    Probability.PMF.le_bind_apply_on_support _ fun α _ => ?_
+  have hacc0 :
+      AcceptsWord F.schnorrFamily F.schnorrEncoding (n, d) (α • F.generator d)
+        (F.encode d (F.generator d)) 0 (encNat 1) :=
+    ⟨F.generator d, 1, rfl, F.encScalar_one d, by simp [schnorrFamily, schnorr_accepts_iff]⟩
+  simp only [acceptanceGame, schnorrZeroGuessProver, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply]
+  refine le_trans ?_ (le_tsum _ (0 : ZMod (F.order d)))
+  simp only [decide_eq_true hacc0, PMF.pure_apply_self, mul_one,
+    PMF.uniformOfFintype_apply, ZMod.card]
+  exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
 
 /-- Deterministic zero-nonce witness-knowing prover for Schnorr's protocol given witness family
 `α₀` (committing deterministically to `0`). -/

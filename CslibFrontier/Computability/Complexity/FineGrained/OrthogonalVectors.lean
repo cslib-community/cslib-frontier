@@ -33,7 +33,7 @@ satisfy the formula. So the formula is satisfiable exactly when the instance `to
 The reduction writes its output of about `2 ^ ⌈n / 2⌉ m` bits within time `2 ^ ⌈n / 2⌉` times a
 polynomial in the length of the encoded formula
 (`Cslib.Complexity.exists_computableInO_toOV`). The vectors are streamed to the output one
-at a time (`Turing.MultiTapeTM.ComputableInBigO.tabulate`, which wraps
+at a time (`Turing.MultiTapeTM.ComputableInO.tabulate`, which wraps
 `Turing.MultiTapeTM.ComputableInTimeAndSpace.iterate_unary_stream_sum`);
 accumulating them in a list would cost time quadratic in the number of vectors. Then a decider
 for `OV` within time `N ^ (2 - ε)` times a polynomial in the dimension, on `N` vectors, decides
@@ -122,8 +122,8 @@ end OV
 
 /-- **The split-and-list reduction** [Williams2005]: the vectors of the assignments of the first
 `⌊n / 2⌋` and of the last `⌈n / 2⌉` of the `n` distinct variables of a formula. -/
-def toOV (φ : CNF ℕ) : List (List Bool) × List (List Bool) :=
-  (OV.halfVectors φ (OV.firstVars φ), OV.halfVectors φ (OV.secondVars φ))
+def toOV (φ : CNF ℕ) : OVInstance :=
+  ⟨OV.halfVectors φ (OV.firstVars φ), OV.halfVectors φ (OV.secondVars φ)⟩
 
 namespace OV
 
@@ -197,15 +197,16 @@ theorem toOV_mem_OV_iff (φ : CNF ℕ) : toOV φ ∈ OV ↔ φ ∈ SAT := by
 
 /-! ### Sizes -/
 
-theorem length_toOV_fst (φ : CNF ℕ) : (toOV φ).1.length = 2 ^ (φ.numVars / 2) := by
+theorem length_toOV_left (φ : CNF ℕ) : (toOV φ).left.length = 2 ^ (φ.numVars / 2) := by
   rw [toOV, OV.length_halfVectors, OV.length_firstVars]
 
-theorem length_toOV_snd (φ : CNF ℕ) : (toOV φ).2.length = 2 ^ (φ.numVars - φ.numVars / 2) := by
+theorem length_toOV_right (φ : CNF ℕ) :
+    (toOV φ).right.length = 2 ^ (φ.numVars - φ.numVars / 2) := by
   rw [toOV, OV.length_halfVectors, OV.length_secondVars]
 
 /-- The dimension is at most a bound on the lengths of all vectors. -/
-theorem OV.dim_le {p : List (List Bool) × List (List Bool)} {b : ℕ}
-    (h : ∀ v ∈ p.1 ++ p.2, v.length ≤ b) : OV.dim p ≤ b :=
+theorem OV.dim_le {p : OVInstance} {b : ℕ}
+    (h : ∀ v ∈ p.left ++ p.right, v.length ≤ b) : OV.dim p ≤ b :=
   listMax_le h
 
 /-- The vectors of `toOV φ` have one coordinate for each clause. -/
@@ -247,11 +248,12 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     (hlen : ∀ φ, (half φ).length ≤ (encCNF φ).length)
     {wrap : List Bool → List Bool} (hwrap : ComputableInPolyTime wrap encBits encBits)
     (fin : List Bool) :
-    ∃ e, ComputableInO (fun φ => ((halfVectors φ (half φ)).map wrap).flatten ++ fin) encCNF
+    ∃ e,
+      ComputableInOWithOutput (fun φ => ((halfVectors φ (half φ)).map wrap).flatten ++ fin) encCNF
       encBits (fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e)
       fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e := by
-  -- the stream, by `ComputableInBigO.tabulate`, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
-  obtain ⟨D, c, hc⟩ := ComputableInBigO.tabulate (encP := encProd encCNF (encList encNat))
+  -- the stream, by `ComputableInO.tabulate`, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
+  obtain ⟨D, c, hc⟩ := ComputableInO.tabulate (encP := encProd encCNF (encList encNat))
     (hwrap.comp computableInPolyTime_clauseVector) fin
   set B : StreamState × ℕ → ℕ := fun x =>
     2 * (encProd encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
@@ -262,12 +264,12 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     have : (encNat (x.1.2 + x.2)).length = Nat.size (x.1.2 + x.2) := Nat.size_eq_bits_len _
     simp only [B]
     omega
-  have hstream : ComputableInO (fun x : StreamState × ℕ =>
+  have hstream : ComputableInOWithOutput (fun x : StreamState × ℕ =>
       ((List.range x.2).map fun i => wrap (clauseVector x.1.1.1 x.1.1.2 (x.1.2 + i))).flatten ++
         fin)
       (encProd encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
       fun x => (x.2 + 1) * (B x + 1) ^ D := by
-    refine (ComputableInBigO.with_output_bound ⟨c, hc.mono (fun x => ?_) (fun x => ?_)⟩
+    refine (ComputableInO.with_output_bound ⟨c, hc.mono (fun x => ?_) (fun x => ?_)⟩
       ⟨c, fun x => (hc.length_le x).trans ?_⟩).of_enc_eq fun x => ?_
     · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
     · refine Nat.mul_le_mul_left c (Nat.add_le_add_right ((Nat.le_mul_of_pos_left _
@@ -280,7 +282,7 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
   obtain ⟨d₁, _, hp₁⟩ :=
     (show ComputableInPolyTime (fun φ => (half φ).length) encCNF encUnary from
       (ComputableInPolyTime.length_list encNat).comp hhalf).exists_degree
-  have h := hstream.comp (hp₀.inO.prod (ComputableInO.unary_two_pow.comp hp₁.inO))
+  have h := hstream.comp (hp₀.inO.prod (ComputableInOWithOutput.unary_two_pow.comp hp₁.inO))
   -- the bounds
   obtain ⟨cv, dv, hV⟩ := hhalf.polyBounded_length.exists_le
   set Bb : CNF ℕ → ℕ := fun φ => (2 * cv + 8) * ((encCNF φ).length + 1) ^ (dv + 1)
@@ -353,7 +355,7 @@ end OV
 open ComputableInPolyTime in
 /-- **The split-and-list reduction is fast**: it writes its output within time `2 ^ ⌈n / 2⌉` times
 a polynomial in the length of the encoded formula, on formulas with `n` variables. -/
-theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
+theorem exists_computableInO_toOV : ∃ e, ComputableInOWithOutput toOV encCNF encOV
     (fun φ => 2 ^ (φ.numVars - φ.numVars / 2) * ((encCNF φ).length + 1) ^ e)
     fun φ => 2 ^ (φ.numVars - φ.numVars / 2) * ((encCNF φ).length + 1) ^ e := by
   obtain ⟨e₁, h₁⟩ := OV.exists_computableInO_stream OV.computableInPolyTime_firstVars
@@ -371,7 +373,7 @@ theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
     | nil => rfl
     | cons v L ih => rw [encList_cons, ih]; rfl
   have h := h₁.append h₂ (g := toOV) (encOut := encOV) fun φ => by
-    rw [encOV, encProd_apply, hencList, hencList]
+    rw [encOV_apply, encOVFields, encProd_apply, hencList, hencList]
     simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.delimit_eq,
       hfm, List.map_map]
     rfl
@@ -396,7 +398,7 @@ polynomial in the dimension, on instances of `N` vectors, gives a decider for `S
 variables, for `0 < ε ≤ 1`; for `ε > 1` it gives the exponent `1 / 2` of the reduction. -/
 theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : ℕ}
     (h : DecidableInTimeO OV encOV
-      fun p => ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e) :
+      fun p => ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e) :
     DecidableInExpTime SAT encCNF CNF.numVars (1 - min ε 1 / 2) := by
   obtain ⟨g, t, c, hg, hgOV, ht⟩ := h.exists_computableInO
   obtain ⟨E, hred⟩ := exists_computableInO_toOV
@@ -430,17 +432,17 @@ theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : �
     rw [one_mul, Real.rpow_natCast] at this
     exact mul_le_mul_of_nonneg_right this (by positivity)
   -- the decider on the reduced instance
-  have hN : ((toOV φ).1.length + (toOV φ).2.length : ℕ) ≤ 2 * 2 ^ (φ.numVars - φ.numVars / 2) := by
-    rw [length_toOV_fst, length_toOV_snd]
+  set N := (toOV φ).left.length + (toOV φ).right.length
+  have hN : N ≤ 2 * 2 ^ (φ.numVars - φ.numVars / 2) := by
+    simp only [N, length_toOV_left, length_toOV_right]
     have : 2 ^ (φ.numVars / 2) ≤ 2 ^ (φ.numVars - φ.numVars / 2) :=
       Nat.pow_le_pow_right (by norm_num) (by omega)
     omega
-  have hN₁ : (1 : ℝ) ≤ ((toOV φ).1.length + (toOV φ).2.length : ℕ) := by
-    rw [length_toOV_fst]
+  have hN₁ : (1 : ℝ) ≤ (N : ℝ) := by
+    simp only [N, length_toOV_left]
     exact_mod_cast Nat.one_le_two_pow.trans (Nat.le_add_right _ _)
-  have hpowN : (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε) ≤ 8 * X := by
-    calc (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε)
-        ≤ (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε₀) :=
+  have hpowN : (N : ℝ) ^ (2 - ε) ≤ 8 * X := by
+    calc (N : ℝ) ^ (2 - ε) ≤ (N : ℝ) ^ (2 - ε₀) :=
           Real.rpow_le_rpow_of_exponent_le hN₁ (by linarith [min_le_left ε 1])
       _ ≤ ((2 * 2 ^ (φ.numVars - φ.numVars / 2) : ℕ) : ℝ) ^ (2 - ε₀) :=
           Real.rpow_le_rpow (by positivity) (by exact_mod_cast hN) (by linarith)

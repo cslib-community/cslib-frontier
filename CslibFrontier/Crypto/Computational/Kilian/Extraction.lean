@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
@@ -65,7 +66,8 @@ Given security parameter `n`, key `k`, and prover `P : KilianProver α`:
   existentially from `ext.stmt ∈ R.language` without extracting an explicit NP witness `w`.
 
 Locators in [BarakGoldreich2001] are not re-verified against the primary PDF in this checkout
-(`locator not re-verified against primary PDF`).
+(`locator not re-verified against primary PDF`; full proof-of-knowledge and headline audit tracked
+in #643, #6060).
 
 ## Main definitions
 
@@ -313,9 +315,7 @@ noncomputable def kilianExtractionFracGame (H : List Bool → List Bool → List
   let ext ← kilianTableExtractor H V P T n k
   return decide
     (num * 2 ^ V.coins ext.stmt <
-      den * acceptCount
-        (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-        ext.stmt (V.coins ext.stmt))
+      den * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table))
 
 section Efficiency
 
@@ -400,34 +400,53 @@ private theorem computableInPolyTime_kilianExtractTableFromRuns
     (computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns)
   realize_ppt [kilianExtractTableFromRuns]
 
-private abbrev KilianStage0 (α : Type) := (ℕ × List Bool) × KilianCommitment α
-private abbrev KilianStage1 (α : Type) := KilianStage0 α × List Bool
-private abbrev KilianStage2 (α : Type) := KilianStage1 α × ℕ
+/-- Private stage-0 bundle for Kilian rewinding extraction: security parameter, hash key, and
+prover commitment. -/
+private structure KilianStage0 (α : Type) where
+  /-- Security parameter `n` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Hash-function key word (`encBits`). -/
+  key : List Bool
+  /-- Prover commitment (`encKilianCommitment enc`). -/
+  cm : KilianCommitment α
 
-private abbrev encKilianStage0 (enc : α ↪ List Bool) : KilianStage0 α ↪ List Bool :=
-  encProd (encProd encUnary encBits) (encKilianCommitment enc)
+/-- Private stage-1 bundle for Kilian rewinding extraction: security parameter, prover commitment,
+and planted challenge coin tape. -/
+private structure KilianStage1 (α : Type) where
+  /-- Security parameter `n` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Prover commitment (`encKilianCommitment enc`). -/
+  cm : KilianCommitment α
+  /-- Planted PCP verifier coin tape (`encBits`). -/
+  coin : List Bool
 
-private abbrev encKilianStage1 (enc : α ↪ List Bool) : KilianStage1 α ↪ List Bool :=
-  encProd (encKilianStage0 enc) encBits
+/-- Private flat encoding of `KilianStage0 α`: framed unary `secParam`, framed `encBits` `key`,
+then `encKilianCommitment enc` `cm`. -/
+private enc_structure encKilianStage0 (enc : α ↪ List Bool) : KilianStage0 α where
+  secParam : encUnary,
+  key : encBits,
+  cm : (encKilianCommitment enc)
 
-private abbrev encKilianStage2 (enc : α ↪ List Bool) : KilianStage2 α ↪ List Bool :=
-  encProd (encKilianStage1 enc) encUnary
+/-- Private flat encoding of `KilianStage1 α`: framed unary `secParam`, framed
+`encKilianCommitment enc` `cm`, then `encBits` `coin`. -/
+private enc_structure encKilianStage1 (enc : α ↪ List Bool) : KilianStage1 α where
+  secParam : encUnary,
+  cm : (encKilianCommitment enc),
+  coin : encBits
 
-attribute [local irreducible] IsPPTOn in
 private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List Bool}
     {P : KilianProver α}
     (hV : V.PolyTime enc)
     (hP : P.IsPPT enc) :
-    IsPPTOn (encKilianStage2 enc) encKilianChallengeRun
-      (fun q => kilianPlantedRun V P q.1.1.1.1 q.1.1.2 q.1.2 q.2) := by
+    IsPPTOn (encProd (encKilianStage1 enc) encUnary) encKilianChallengeRun
+      (fun q => kilianPlantedRun V P q.1.secParam q.1.cm q.1.coin q.2) := by
   have _ := isPPTOn_kilianChallenges hV
   have _ : ComputableInPolyTime
-      (fun p : KilianStage2 α × List (List Bool) => p.2.set p.1.2 p.1.1.2)
-      (encProd (encKilianStage2 enc) (encList encBits)) (encList encBits) :=
+      (fun p : (KilianStage1 α × ℕ) × List (List Bool) => p.2.set p.1.2 p.1.1.coin)
+      (encProd (encProd (encKilianStage1 enc) encUnary) (encList encBits)) (encList encBits) :=
     computableInPolyTime_listSet (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [kilianPlantedRun]
 
-attribute [local irreducible] IsPPTOn in
 private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
     {P : KilianProver α} {T : ℕ → ℕ}
     (hV : V.PolyTime enc)
@@ -435,18 +454,21 @@ private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ Lis
     (hP : P.IsPPT enc)
     (hT : ComputableInPolyTime T encUnary encUnary) :
     IsPPTOn (encKilianStage0 enc) (encList encKilianChallengeRun)
-      (fun p => kilianCollectRuns V P T p.1.1 p.2) := by
+      (fun p => kilianCollectRuns V P T p.secParam p.cm) := by
   have _ := PCPVerifier.isPolyTime_enumCoins hV hcoins
-  have hrep : IsPPTOn (encKilianStage2 enc) (encList encKilianChallengeRun)
-      (fun q => OracleComp.replicate (T q.1.1.1.1)
-        (kilianPlantedRun V P q.1.1.1.1 q.1.1.2 q.1.2 q.2)) :=
+  have hrep : IsPPTOn (encProd (encKilianStage1 enc) encUnary) (encList encKilianChallengeRun)
+      (fun q => OracleComp.replicate (T q.1.secParam)
+        (kilianPlantedRun V P q.1.secParam q.1.cm q.1.coin q.2)) :=
     IsPPTOn.replicate (isPPTOn_kilianPlantedRun hV hP) (by realize_ppt)
   have hinner : IsPPTOn (encKilianStage1 enc) (encList (encList encKilianChallengeRun))
-      (fun p => (List.range p.1.1.1).mapM fun i =>
-        OracleComp.replicate (T p.1.1.1) (kilianPlantedRun V P p.1.1.1 p.1.2 p.2 i)) :=
+      (fun p => (List.range p.secParam).mapM fun i =>
+        OracleComp.replicate (T p.secParam) (kilianPlantedRun V P p.secParam p.cm p.coin i)) :=
     IsPPTOn.mapMWith (element := encUnary) (program := fun (p : KilianStage1 α) (i : ℕ) =>
-      OracleComp.replicate (T p.1.1.1) (kilianPlantedRun V P p.1.1.1 p.1.2 p.2 i))
+      OracleComp.replicate (T p.secParam) (kilianPlantedRun V P p.secParam p.cm p.coin i))
       hrep (by realize_ppt)
+  have _ := hinner.preprocess (input := encProd (encKilianStage0 enc) encBits)
+    (prepare := fun (p, coin) => (⟨p.secParam, p.cm, coin⟩ : KilianStage1 α))
+    (by realize_ppt)
   realize_ppt [kilianCollectRuns]
 
 private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
@@ -472,9 +494,17 @@ private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List 
       return post k cm.stmt cm.root runs) := by
   have _ := isPPTOn_kilianCollectRuns hV hcoins hP hT
   have _ : ComputableInPolyTime
-      (fun q : KilianStage0 α × List KilianChallengeRun => post q.1.1.2 q.1.2.stmt q.1.2.root q.2)
+      (fun q : KilianStage0 α × List KilianChallengeRun =>
+        post q.1.key q.1.cm.stmt q.1.cm.root q.2)
       (encProd (encKilianStage0 enc) (encList encKilianChallengeRun)) encOut :=
     hpost (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have hRuns : IsPPTOn (encKilianStage0 enc) encOut (fun p : KilianStage0 α => do
+      let runs ← kilianCollectRuns V P T p.secParam p.cm
+      return post p.key p.cm.stmt p.cm.root runs) := by
+    realize_ppt
+  have _ := hRuns.preprocess
+    (input := encProd (encProd encUnary encBits) (encKilianCommitment enc))
+    (prepare := fun ((n, k), cm) => (⟨n, k, cm⟩ : KilianStage0 α)) (by realize_ppt)
   realize_ppt
 
 /-- **Uniform strict-PPT efficiency of `kilianTableExtractor`**: when `H`, `V`, `P`, and the
@@ -568,12 +598,9 @@ private theorem eval_kilianExtractionFracGame (H : List Bool → List Bool → L
       (ProbComp.eval (kilianCommitStage P n)).bind fun s =>
         (ProbComp.eval (kilianCollectRuns V P T n s.2)).map fun runs =>
           decide (num * 2 ^ V.coins s.2.stmt <
-            den * acceptCount
-              (fun y => V.accepts y.1
-                (V.proofOfTable s.2.stmt
-                  (kilianExtractTableFromRuns H V s.1 s.2.stmt s.2.root runs))
-                y.2)
-              s.2.stmt (V.coins s.2.stmt)) := by
+            den * V.acceptCount s.2.stmt
+              (V.proofOfTable s.2.stmt
+                (kilianExtractTableFromRuns H V s.1 s.2.stmt s.2.root runs))) := by
   simp [kilianExtractionFracGame, kilianTableExtractor, kilianCommitStage,
     ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_bind, Function.comp_def]
 
@@ -761,7 +788,7 @@ private theorem kilianSingleRun_bound_of_threshold
             {ρ | decide (ρ ∈ good) = true}) ^ n :=
             ProbComp.toOuterMeasure_replicate_forall _ _ n
       _ ≤ ((good.length : ℝ≥0∞) / 2 ^ r) ^ n := by
-            refine pow_le_pow_left' ?_ n
+            refine pow_le_pow_left ?_ n
             have hgoodSet : {ρ | decide (ρ ∈ good) = true} = (good.toFinset : Set (List Bool)) := by
               ext
               simp
@@ -885,7 +912,7 @@ private theorem kilianCollectRuns_cover_failure_le
       _ = ((ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i.val)).toOuterMeasure
             {y | !(acc y && decide (ρ₀ ∈ y.challenges)) = true}) ^ T n :=
           ProbComp.toOuterMeasure_replicate_forall _ _ (T n)
-      _ ≤ (ENNReal.ofReal (1 - θ)) ^ T n := pow_le_pow_left' hfailOne (T n)
+      _ ≤ (ENNReal.ofReal (1 - θ)) ^ T n := pow_le_pow_left hfailOne (T n)
       _ = ENNReal.ofReal ((1 - θ) ^ T n) :=
           (ENNReal.ofReal_pow (sub_nonneg.mpr hθ1) (T n)).symm
   calc collected.toOuterMeasure
@@ -930,8 +957,7 @@ theorem succProbability_kilianAcceptGame_le_extracted
     merkleBreaksBinding H (fun _ leaf => leaf.length == 1) n s.1
       (kilianRunsBindingOutput H V s.1 s.2.stmt s.2.root runs)
   let extPred (s : List Bool × KilianCommitment α) (runs : List KilianChallengeRun) : Bool :=
-    decide (num * 2 ^ V.coins s.2.stmt <
-      den * acceptCount (fun y => V.accepts y.1 (extProof s runs) y.2) s.2.stmt (V.coins s.2.stmt))
+    decide (num * 2 ^ V.coins s.2.stmt < den * V.acceptCount s.2.stmt (extProof s runs))
   let bKernel s := (ProbComp.eval (kilianCollectRuns V P T n s.2)).map (brkPred s)
   let eKernel s := (ProbComp.eval (kilianCollectRuns V P T n s.2)).map (extPred s)
   have hpoint : ∀ s ∈ first.support,
@@ -951,7 +977,7 @@ theorem succProbability_kilianAcceptGame_le_extracted
         rw [div_le_div_iff₀ (by positivity) (by positivity), mul_comm _ (den : ℝ)]
         exact_mod_cast hcase
       exact ((kilianSingleRun_bound_of_threshold H V P n s.1 s.2 hθ0).trans
-        (add_le_add (pow_le_pow_left' hfrac n) le_rfl)).trans
+        (add_le_add (pow_le_pow_left hfrac n) le_rfl)).trans
         (le_self_add.trans (le_self_add.trans le_self_add))
     · let collected := ProbComp.eval (kilianCollectRuns V P T n s.2)
       let Ecov : Set (List KilianChallengeRun) :=
@@ -964,12 +990,12 @@ theorem succProbability_kilianAcceptGame_le_extracted
               (H := H) (V := V) (n := n) (k := s.1) (x := s.2.stmt) (root := s.2.root)
               (runs := runs) with hbrk | hcons
           · exact Or.inr (Or.inl hbrk)
-          · have hcount : good.length ≤ acceptCount
-                (fun y => V.accepts y.1 (extProof s runs) y.2) s.2.stmt r := by
+          · have hcount : good.length ≤ V.acceptCount s.2.stmt (extProof s runs) := by
               dsimp only [good, kilianGoodCoins, r]
               rw [← List.countP_eq_length_filter]
               refine (List.countP_mono_left fun ρ₀ hρ₀enum hpred => ?_).trans_eq
-                (BitString.countP_enumList r fun ρ₀ => V.accepts s.2.stmt (extProof s runs) ρ₀)
+                (BitString.countP_enumList (V.coins s.2.stmt)
+                  fun ρ₀ => V.accepts s.2.stmt (extProof s runs) ρ₀)
               obtain ⟨run, hrun, hrunAcc, hρ₀in⟩ :=
                 hcov ρ₀ (List.mem_filter.mpr ⟨hρ₀enum, hpred⟩)
               exact hcons run hrun hrunAcc ρ₀ hρ₀in (BitString.mem_enumList.mp hρ₀enum)
@@ -1055,15 +1081,16 @@ private theorem exists_coinsBound_of_isPPT {enc : α ↪ List Bool} {V : PCPVeri
           exact Nat.mul_le_mul_left 2 ((Nat.pow_log_le_self 2 hm).trans (Nat.le_succ _))
     _ ≤ (2 * (c₁ * (3 * n + 2) ^ d₁ + 1)) ^ c := by gcongr
 
-/-- **Rewinding compact PCP-table extraction theorem** for Kilian's protocol under any
+/-- Rewinding compact PCP-table extraction step for Kilian's protocol under any
 collision-resistant `HashFamily` and `O(log |enc x|)`-coin PCP verifier `V` (a step toward
 [BarakGoldreich2001], Construction 3.4 and Lemma 3.5, uniform strict-PPT compact-table counterpart;
-locator not re-verified against primary PDF): for any prover `P : KilianProver α`, any strict
-rational acceptance threshold `num / den < 1`, and any polynomial inverse slack `(p n + 1)⁻¹`, there
-exists a polynomial-time attempt budget `T` such that `kilianTableExtractor H V P T` runs in uniform
-strict PPT and succeeds in extracting a compact PCP table passing
-`> (num / den) * 2 ^ V.coins ext.stmt` coins with probability at least
-`Pr[P accepts] - 1 / (p n + 1) - ν n` for negligible `ν`. No NP witness `w` is extracted. -/
+locator not re-verified against primary PDF; full witness extraction and headline audit tracked in
+#643, #6060): for any prover `P : KilianProver α`, any strict rational acceptance threshold
+`num / den < 1`, and any polynomial inverse slack `(p n + 1)⁻¹`, there exists a polynomial-time
+attempt budget `T` such that `kilianTableExtractor H V P T` runs in uniform strict PPT and succeeds
+in extracting a compact PCP table passing `> (num / den) * 2 ^ V.coins ext.stmt` coins with
+probability at least `Pr[P accepts] - 1 / (p n + 1) - ν n` for negligible `ν`. No NP witness `w`
+is extracted. -/
 theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List Bool}
     {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ} {P : KilianProver α}
     (hH : HashFamily H) (hV : V.PolyTime enc)
@@ -1127,20 +1154,19 @@ committed statement belongs to `L`. -/
 theorem kilianExtract_mem_of_isPCP {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifier α}
     {L : Set α} (hpcp : IsPCPVerifier enc r q V L) (ext : KilianExtractedTable α)
     (hfrac : 1 * 2 ^ V.coins ext.stmt <
-      2 * acceptCount
-        (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-        ext.stmt (V.coins ext.stmt)) :
+      2 * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table)) :
     ext.stmt ∈ L := by
   by_contra hx
   have hsound := hpcp.sound ext.stmt hx (V.proofOfTable ext.stmt ext.table)
   omega
 
-/-- **Rewinding compact PCP-table extraction for arbitrary NP relations**: under a collision-
-resistant `HashFamily`, every `R : NPRelation enc` admits a polynomial-time `O(log n)`-coin PCP
-verifier `V` and witness compiler `compile` (from the PCP completeness bridge) such that every
-uniform strict PPT prover's acceptance probability is upper-bounded by the `1 / 2`-coin table
-extraction probability up to arbitrary inverse-polynomial slack and negligible cryptographic error.
-No NP witness `w` is extracted constructively by `kilianTableExtractor`; the existential guarantee
+/-- Rewinding compact PCP-table extraction step for arbitrary NP relations (full witness
+extraction and headline audit tracked in #643, #6060): under a collision-resistant `HashFamily`,
+every `R : NPRelation enc` admits a polynomial-time `O(log n)`-coin PCP verifier `V` and witness
+compiler `compile` (from the PCP completeness bridge) such that every uniform strict PPT prover's
+acceptance probability is upper-bounded by the `1 / 2`-coin table extraction probability up to
+arbitrary inverse-polynomial slack and negligible cryptographic error. No NP witness `w` is
+extracted constructively by `kilianTableExtractor`; the existential guarantee
 `∃ w, R.IsWitness ext.stmt w` is a non-constructive PCP-soundness consequence of
 `ext.stmt ∈ R.language` via `kilianExtract_mem_of_isPCP`. -/
 theorem HashFamily.kilianTableExtraction_npRelation {H : List Bool → List Bool → List Bool}
@@ -1152,9 +1178,7 @@ theorem HashFamily.kilianTableExtraction_npRelation {H : List Bool → List Bool
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
       (∀ ext : KilianExtractedTable α,
         1 * 2 ^ V.coins ext.stmt <
-          2 * acceptCount
-            (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-            ext.stmt (V.coins ext.stmt) →
+          2 * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table) →
         ∃ w, R.IsWitness ext.stmt w) ∧
       ∀ (P : KilianProver α), P.IsPPT enc →
         ∀ p : ℕ → ℕ, ComputableInPolyTime p encUnary encUnary →

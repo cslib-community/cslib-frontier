@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.ThinProduct
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Magnitudes of specified integer values and auxiliary counts
@@ -66,21 +67,14 @@ theorem card_tiles_mul_N0_le {L m : ℕ} (hmL : m ≤ L) (N : ℕ) :
 
 /-- The size condition `D m ^ 18 ≤ N` implies the real bound `2 ^ (m / 9) ≤ N`. -/
 theorem two_rpow_le_of_D_pow_le (m N : ℕ) (hN : D m ^ 18 ≤ N) :
-    (2 : ℝ) ^ ((m : ℝ) / 9) ≤ (N : ℝ) := by
-  -- `2^{m/9} ≤ 2^m ≤ 4^{18m} = D^18 ≤ N`.
-  have hpow : 2 ^ m ≤ N :=
-    calc 2 ^ m ≤ 4 ^ m := Nat.pow_le_pow_left (by decide) m
-      _ ≤ (4 ^ m) ^ 18 := Nat.le_self_pow (by decide) _
-      _ ≤ N := hN
-  exact (two_rpow_ninth_le m).trans (by exact_mod_cast hpow)
+    (2 : ℝ) ^ ((m : ℝ) / 9) ≤ (N : ℝ) :=
+  (two_rpow_ninth_le m).trans
+    (by exact_mod_cast ((by nat_log : 2 ^ m ≤ (4 ^ m) ^ 18).trans hN))
 
 /-- At `L = 19 * m`, the outer dimension is at least the real power `2 ^ (m / 9)`. -/
-theorem two_rpow_le_N0 (m : ℕ) : (2 : ℝ) ^ ((m : ℝ) / 9) ≤ (N0 (19 * m) m : ℝ) := by
-  -- `2^{m/9} ≤ 2^m ≤ 3^{18m} = N₀`.
-  have hpow : 2 ^ m ≤ N0 (19 * m) m :=
-    calc 2 ^ m ≤ 3 ^ m := Nat.pow_le_pow_left (by decide) m
-      _ ≤ 3 ^ (19 * m - m) := Nat.pow_le_pow_right (by decide) (by omega)
-  exact (two_rpow_ninth_le m).trans (by exact_mod_cast hpow)
+theorem two_rpow_le_N0 (m : ℕ) : (2 : ℝ) ^ ((m : ℝ) / 9) ≤ (N0 (19 * m) m : ℝ) :=
+  (two_rpow_ninth_le m).trans
+    (by exact_mod_cast (by nat_log : 2 ^ m ≤ 3 ^ (19 * m - m)))
 
 /-- The three counts of the remaining minutiae (Section 2.4.4), one by one: the subsets in the
 table, the tiles, and the positions of `W`. -/
