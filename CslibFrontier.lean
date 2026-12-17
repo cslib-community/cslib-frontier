@@ -12591,6 +12591,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Rice
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCopyLimit
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational
 public import CslibFrontier.Tactic.FirstOrder
+public import CslibFrontier.Computability.WordRAM.Trace.StreamRecord
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.Computability.Circuit.Boolean.Propagation
