@@ -95,11 +95,11 @@ coefficient bit-lengths, rather than the clause-count theorem of
      (ITCS 2020 Theorem 21 p. 19:22; arXiv:1806.09383 Theorem 23 p. 23), which proves a
      clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of coefficient
      magnitudes on `1 + 2 x_1 + … + 2^n x_n = 0` via Lemma 19 (`|I(g)| · |K(g)| ≤ 3^n`) and
-     fat-clause translation (Theorem 18); that clause-count lower bound remains open.
+     fat-clause translation (Theorem 18). The clause-count bound is outside this formalization.
    - Rule mapping: `ResLin.IsProof` has syntactic weakening (`C ⊆ D`) and `Finset` set contraction,
      plus the sound rules `tautZero` (`0 = 0`) and non-zero-divisor `scaleContract`, while
-     `proofBitSize` sums `Nat.log 2 |num| + Nat.log 2 den + 2` over every coefficient of every
-     equation in every line.
+     `proofBitSize` sums `Nat.log 2 |num| + Nat.log 2 den + 2` for each constant and nonzero
+     variable coefficient, plus one per line.
    - For every prime `2 ≤ p ≤ 2^n`, the binary expansion `α_p i := (p - 1).testBit i.val`
      satisfies `1 + ∑ 2^i α_p(i) = p ≡ 0 (mod p)`. Clearing denominators (`clearVec`) and applying
      Cramer `2 × 2` integer minors (`Δ • v = c₁ • u₁ + c₂ • u₂`), every rule of `ResLin.IsProof`
@@ -112,7 +112,7 @@ coefficient bit-lengths, rather than the clause-count theorem of
    - **Scope note:** This is a **coefficient cost** (`proofBitSize`) exponential
      lower bound for full contraction-enabled DAG-like `Res(lin_ℚ)`; it does not claim a unit-cost
      line-count bound when a single line may carry a `2 ^ n`-bit integer at unit cost `1`.
-   - Paired with Cutting Planes' `O(n)`-line, `O(n ^ 3)`-bit refutation of `bvpIneqs n`
+   - Paired with the `O(n)`-line Cutting Planes refutation of coefficient cost `O(n ^ 3)`
      (`ResLin.refutableInBitSize_bvp`), this proves that `Res(lin_ℚ)` does not polynomially
      simulate Cutting Planes in coefficient cost (`CP ≰ Res(lin_ℚ)`,
      `ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp`).
@@ -157,8 +157,8 @@ shows that the rational coefficient cost lower bound applies to the full signed 
   `n ≥ 2` (does not formalize the clause-count theorem [PartTzameret2020] Theorem 21).
 * `Cslib.Logic.PL.ResLin.refutableInBitSize_bvp`,
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp`:
-  `O(n ^ 3)`-bit Cutting Planes refutation of `BVP_0(n)` and unconditional non-simulation
-  `CP ≰ Res(lin_ℚ)` (`Res(lin_ℚ)` does not polynomially simulate `CuttingPlanes` in bit-size).
+  Cutting Planes refutation of `BVP_0(n)` with coefficient cost `O(n ^ 3)` and unconditional
+  non-simulation `CP ≰ Res(lin_ℚ)` in coefficient cost.
 
 ## References
 
@@ -1917,10 +1917,10 @@ theorem two_pow_le_encodedLength_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (Lin
 @[expose] noncomputable def bvpIneqs (n : ℕ) : Set (Ineq (Fin n)) :=
   {bvpNegIneq n, bvpPosIneq n}
 
-/-- **Explicit `O(n)`-line, `O(n ^ 3)`-bit Cutting Planes refutation of `BVP_0(n)`:**
+/-- **Explicit Cutting Planes refutation of `BVP_0(n)` with cubic coefficient cost:**
 encoding `1 + ∑_{i < n} 2^i x_i = 0` as the two inequalities `∑ 2^i x_i ≥ -1` and
 `-∑ 2^i x_i ≥ 1` (`bvpIneqs n`), adding `2^i * (x_i ≥ 0)` for `i = 0, …, n - 1` cancels every
-variable and yields `0 ≥ 1` (`Ineq.contra`) in `3 * n + 1` lines and `O(n ^ 3)` total bit-size. -/
+variable and yields `0 ≥ 1` (`Ineq.contra`) in `3 * n + 1` lines at cost `O(n ^ 3)`. -/
 theorem refutableInBitSize_bvp (n : ℕ) :
     CuttingPlanes.RefutableInBitSize (bvpIneqs n) ((3 * n + 1) * ((n + 1) * (n + 2))) := by
   let partIneq (k : ℕ) : Ineq (Fin n) :=
@@ -2004,11 +2004,11 @@ theorem refutableInBitSize_bvp (n : ℕ) :
   exact hbs.trans (Nat.mul_le_mul_right _ hlen)
 
 /-- **Unconditional Coefficient-Cost Non-Simulation `CP ≰ Res(lin_ℚ)` on `BVP_0(n)`:**
-Cutting Planes refutes `BVP_0(n)` in `O(n ^ 3)` bit-size (`refutableInBitSize_bvp`), while every
+Cutting Planes refutes `BVP_0(n)` at coefficient cost `O(n ^ 3)` (`refutableInBitSize_bvp`). Every
 DAG-like `Res(lin_ℚ)` refutation requires `Ω(2 ^ (n / 2))` coefficient cost
 (`two_pow_le_bitSize_sq_bvp`, a library-original binary-coefficient bit-size bound rather than the
 separate clause-count theorem of [PartTzameret2020] Theorem 21)—no `PolynomiallyBounded` function
-simulates Cutting Planes bit-size in `Res(lin_ℚ)` bit-size. -/
+bounds the rational proof cost in terms of the Cutting Planes coefficient cost. -/
 theorem not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧
       ∀ n ≥ 2, ∀ B, CuttingPlanes.RefutableInBitSize (bvpIneqs n) B →

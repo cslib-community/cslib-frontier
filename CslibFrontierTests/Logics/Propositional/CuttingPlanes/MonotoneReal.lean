@@ -598,7 +598,7 @@ example :
   obtain ⟨ls', hp', hmem', -, -, -⟩ := h2.toDivTwo
   exact ⟨ls', hp', hmem' _ List.mem_cons_self⟩
 
-/-- Concrete `CP₂` refutation of `PHP^2_1` with explicit polynomial bit-size bound. -/
+/-- Concrete `CP₂` refutation of `PHP^2_1` with an explicit coefficient cost bound. -/
 example :
     CuttingPlanesDiv2.RefutableInBitSize (CNF.pigeonhole 2 1).toIneqs
       (3840 * ((1 + 1) * (2 + 1) ^ 2 * ((2 * 1 + 1) * (Nat.log 2 (2 * 2 + 1) + 2)) + 1) ^ 5) :=
