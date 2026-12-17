@@ -100,7 +100,10 @@ theorem interpret_run_abs_of_kindBound
           rw [← hEq, map_eq_bind_pure_comp, bind_assoc]
           exact OracleComp.bind_congr_on_support fun r hr => by
             simp only [Function.comp_apply, pure_bind, Prod.map]
-            exact ih r.1 (GameCodec.isCostBounded_coin_byKind hcls hb r.1) r.2 (hInv r hr)
+            exact ih r.1
+              (fun i => (((OracleComp.IsCostBounded.liftBind_iff (cont := cont)).1 (hb i)).2
+                r.1).mono (Nat.sub_le _ _))
+              r.2 (hInv r hr)
       | game k qVal decAns =>
           obtain ⟨hpos, hNext⟩ := GameCodec.isCostBounded_game_byKind hcls hb
           obtain ⟨hEq, hInv⟩ := hGameStep qRem q k qVal decAns s hcls hpos hs

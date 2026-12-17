@@ -18,8 +18,9 @@ signature sums, and a single unified syntax traversal (`Expr.map`, `Comp.map`) p
 operation/interface homomorphism (`OpHom`, `SigHom`) and a context variable renaming:
 
 1. **Syntactic description size (`Expr.size`, `Comp.size`):** counts both arms of every branch,
-   integer/loop/map-lookup/map-update literal bit-lengths (with `.var _`, `.mEmpty`, `.sample`,
-   and `.query` each charging `1`), and `opSz o + 1` per atomic operation.
+   integer/loop/map-lookup/map-update literal bit-lengths (with `.var _` and `.mEmpty` charging
+   `1`, and `.sample` and `.query` charging `1` plus their argument expression size), and
+   `opSz o + 1` per atomic operation.
 2. **Same-sort signature sums (`OpSig.sumSame`, `IfaceSig.sumCoinOnlySame`,
    `OpsInterp.sumSame`, `IfaceInterp.sumCoinOnlySame`):** combines two signatures over the same
    sort tag type `B` while preserving decoupled `widthDelta`, `sWidthDelta`, and `qWidthDelta`.
@@ -1076,9 +1077,9 @@ end Mapping
 
 /-! ## 4. Concrete Closed-Form Evaluation Witness -/
 
-/-- Closed-form evaluation witness verifying that `Comp.liftLeft` and `Comp.liftCoinOnlyRight`
-evaluate programs containing both `sample` and `query` nodes to their expected `OracleComp` terms
-and preserve syntactic size under the default unit `opSz`. -/
+/-- Closed-form evaluation witness verifying that `Comp.liftLeft` (on a program with both `sample`
+and `query` nodes) and `Comp.liftCoinOnlyRight` (on a coin-only `sample` program) evaluate to their
+expected `OracleComp` terms and preserve syntactic size under the default unit `opSz`. -/
 private example :
     let O : OpSig Empty :=
       { Op := Empty, dom := Empty.elim, cod := Empty.elim, cost := Empty.elim,

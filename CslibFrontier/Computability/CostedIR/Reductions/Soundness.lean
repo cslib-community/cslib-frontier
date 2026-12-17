@@ -27,8 +27,7 @@ machine running-time theorem is proved here (Word-RAM realization is tracked und
 
 ## Main results
 
-- `Comp.queryBound_eval_at`, `Comp.queryBound_eval_at_of_fwdU_zero`.
-- `GameCodec.isCostBounded_coin_byKind`, `GameCodec.isCostBounded_game_byKind`.
+- `GameCodec.isCostBounded_game_byKind`.
 - `CostedSim.MeetsContract.queryBound`, `CostedSim.predQueryBound`,
   `CostedSim.MeetsContract.widthBound`.
 - `CostedRed.queryBound_run_byKind`, `CostedRed.MeetsContract.queryBound`,
@@ -59,13 +58,6 @@ private theorem indicator_isCoin_coin {qTy rTy : Ty B}
     (if C.isCoin q then 1 else 0) = 1 := by
   simp [GameCodec.isCoin, hq]
 
-private theorem indicator_isKind_coin {qTy rTy : Ty B}
-    {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
-    {n : ℕ} {kind : κ → Fin n} {i : Fin n}
-    {q : α} {m : ℕ} {ret : Fin (m + 1) → ASpec q} (hq : C.classify q = .coin m ret) :
-    (if C.isKind kind i q then 1 else 0) = 0 := by
-  simp [GameCodec.isKind, hq]
-
 private theorem indicator_isKind_game_self {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
     {n : ℕ} {kind : κ → Fin n} {q : α} {k : κ} {qVal : qTy.denote S}
@@ -94,21 +86,6 @@ private theorem hSamp_of_fwdU_zero (II : IfaceInterp S I T) (P : ι → Prop) [D
   fun s x => ((OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl)
     (II.smp.samp s x)).interpret hU).mono (Nat.zero_le _)
 
-/-- Stepping across a coin query preserves per-kind game-query bounds. -/
-theorem GameCodec.isCostBounded_coin_byKind {qTy rTy : Ty B}
-    {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
-    {β : Type} {n : ℕ} {kind : κ → Fin n} {qKind : Fin n → ℕ} {q : α}
-    {mx : ASpec q → OracleComp ASpec β} {m : ℕ} {ret : Fin (m + 1) → ASpec q}
-    (hq : C.classify q = .coin m ret)
-    (h : ∀ i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
-      (OracleComp.query q >>= mx) (qKind i))
-    (u : ASpec q) :
-    ∀ i, OracleComp.IsCostBounded (fun q => if C.isKind kind i q then 1 else 0)
-      (mx u) (qKind i) := by
-  intro i
-  have hi := (OracleComp.IsCostBounded.liftBind_iff (cont := mx)).1 (h i)
-  simpa only [indicator_isKind_coin hq, Nat.sub_zero] using hi.2 u
-
 /-- Stepping across a game query of tag `k` decrements only kind `kind k`'s budget. -/
 theorem GameCodec.isCostBounded_game_byKind {qTy rTy : Ty B}
     {α : Type} {ASpec : OracleSpec α} {κ : Type} {C : GameCodec S qTy rTy ASpec κ}
@@ -133,9 +110,7 @@ theorem GameCodec.isCostBounded_game_byKind {qTy rTy : Ty B}
   · rw [Function.update_of_ne (Ne.symm hki)]
     simpa only [indicator_isKind_game_ne hq hki, Nat.sub_zero] using hiu
 
-/-- Branch-taken predicate-query soundness for `Comp.eval` (corollary of
-`Comp.isCostBounded_eval`). -/
-theorem Comp.queryBound_eval_at (OI : OpsInterp S O) (II : IfaceInterp S I T)
+private theorem queryBound_eval_at (OI : OpsInterp S O) (II : IfaceInterp S I T)
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
     (hSamp : ∀ s x, OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
@@ -150,16 +125,14 @@ theorem Comp.queryBound_eval_at (OI : OpsInterp S O) (II : IfaceInterp S I T)
       · exact Nat.zero_le _)
     hSamp ρ
 
-/-- Non-coin branch-taken target-query soundness for `Comp.eval` when `II.fwdU` makes `0`
-`P`-queries. -/
-theorem Comp.queryBound_eval_at_of_fwdU_zero (OI : OpsInterp S O) (II : IfaceInterp S I T)
+private theorem queryBound_eval_at_of_fwdU_zero (OI : OpsInterp S O) (II : IfaceInterp S I T)
     (P : ι → Prop) [DecidablePred P] (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ)
     (hw : ∀ g x, P (II.enc g x) → 1 ≤ w g)
     (hU : ∀ n, OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (II.fwdU n) 0)
     {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) (ρ : Env S Γ) :
     OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (c.eval OI II ρ)
       (c.queriesAt OI w ws ρ) :=
-  Comp.queryBound_eval_at OI II P w ws hw (hSamp_of_fwdU_zero II P ws hU) c ρ
+  queryBound_eval_at OI II P w ws hw (hSamp_of_fwdU_zero II P ws hU) c ρ
 
 private theorem simulate_handlerImpl_of_costBounded (OI : OpsInterp S O) (II : IfaceInterp S I T)
     {qTy rTy σ : Ty B} {α : Type} {ASpec : OracleSpec α} {κ : Type}
@@ -190,7 +163,7 @@ private theorem simulate_handlerImpl_of_costBounded (OI : OpsInterp S O) (II : I
       have hstep : OracleComp.IsCostBounded (fun q => if P q then 1 else 0)
           ((handlerImpl OI II C h q).run st) (hQ (kind k)) := by
         simp only [handlerImpl, hcls, StateT.run_mk]
-        exact ((Comp.queryBound_eval_at OI II P w ws hw hSamp h
+        exact ((queryBound_eval_at OI II P w ws hw hSamp h
           (.cons st (.cons qVal .nil))).mono (hValid st q k qVal decAns hcls)).bind_pure
       exact hstep.mono (hGameLe q k qVal decAns hcls)
 
@@ -236,10 +209,10 @@ private theorem run_queryBound_of_sim {qTy rTy rIn aIn aOut out : Ty B}
     OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (R.run OI II C A x)
       (R.init.queries w ws + Bsim + R.finish.queries w ws) := by
   unfold CostedRed.run
-  have hInit := (Comp.queryBound_eval_at OI II P w ws hw hSamp R.init (.cons x .nil)).mono
+  have hInit := (queryBound_eval_at OI II P w ws hw hSamp R.init (.cons x .nil)).mono
     (R.init.queriesAt_le_queries OI w ws _)
   exact (hInit.bind fun p1 => (hSim p1.1 p1.2).bind fun p2 =>
-    (Comp.queryBound_eval_at OI II P w ws hw hSamp R.finish
+    (queryBound_eval_at OI II P w ws hw hSamp R.finish
       (.cons p2.2 (.cons p2.1 .nil))).mono (R.finish.queriesAt_le_queries OI w ws _)).mono
     (by omega)
 
@@ -252,7 +225,7 @@ theorem CostedSim.predQueryBound {inTy outTy : Ty B} (M : CostedSim O I inTy out
       (OracleComp.interpret II.fwdU (II.smp.samp s x)) (ws s))
     (x : inTy.denote S) :
     OracleComp.IsCostBounded (fun q => if P q then 1 else 0) (M.eval OI II x) (M.queries w ws) :=
-  (Comp.queryBound_eval_at OI II P w ws hw hSamp M.body (.cons x .nil)).mono
+  (queryBound_eval_at OI II P w ws hw hSamp M.body (.cons x .nil)).mono
     (M.body.queriesAt_le_queries OI w ws _)
 
 /-- Target-query soundness for standalone `CostedSim.MeetsContract`. -/
@@ -366,17 +339,17 @@ theorem TwoPhaseCostedRed.MeetsContract.queryBound
   let ws : I.smp.Samp → ℕ := fun _ => 0
   have hw' := one_le_indicator_of_eq hw
   unfold TwoPhaseCostedRed.run
-  have hInit := (Comp.queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.init
+  have hInit := (queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.init
     (.cons x .nil)).mono (R.init.queriesAt_le_queries OI w ws _)
   have hRest := hInit.bind fun p0 =>
     (simulate_handlerImpl_queryBound OI II C₁ R.handlePre P w ws hw' hU kind₁ hQ₁ qKind₁
       hV1 (A1 p0.1) p0.2 (hA1 p0.1)).bind fun p1 =>
-      ((Comp.queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.transition
+      ((queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.transition
         (.cons p1.2 (.cons p1.1.1 .nil))).mono (R.transition.queriesAt_le_queries OI w ws _)).bind
         fun p2 =>
           (simulate_handlerImpl_queryBound OI II C₂ R.handlePost P w ws hw' hU kind₂ hQ₂ qKind₂ hV2
             (A2 p1.1.2 p2.1) p2.2 (hA2 p1.1.2 p2.1)).bind fun p3 =>
-            (Comp.queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.finish
+            (queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.finish
               (.cons p3.2 (.cons p3.1 .nil))).mono (R.finish.queriesAt_le_queries OI w ws _)
   exact hRest.mono (by dsimp only [w, ws]; have := hBud qKind₁ qKind₂; omega)
 
@@ -407,16 +380,16 @@ theorem OneToTwoPhaseRed.MeetsContract.queryBound
   refine ⟨R.choose.queries w ws,
     R.setup.queries w ws + (∑ i : Fin n, qKind i * hQ i) + R.finish.queries w ws,
     by dsimp only [w, ws]; have := hBud qKind; omega,
-    fun pk => (Comp.queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.choose
+    fun pk => (queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.choose
       (.cons pk .nil)).mono (R.choose.queriesAt_le_queries OI w ws _),
     fun st cStar => ?_⟩
   unfold OneToTwoPhaseRed.run2
-  have hSet := (Comp.queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.setup
+  have hSet := (queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.setup
     (.cons st (.cons cStar .nil))).mono (R.setup.queriesAt_le_queries OI w ws _)
   have hRest := hSet.bind fun p1 =>
     (simulate_handlerImpl_queryBound OI II C R.handle P w ws hw' hU kind hQ qKind hV
       (A p1.1) p1.2 (hA p1.1)).bind fun p2 =>
-      (Comp.queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.finish
+      (queryBound_eval_at_of_fwdU_zero OI II P w ws hw' hU R.finish
         (.cons p2.2 (.cons p2.1 .nil))).mono (R.finish.queriesAt_le_queries OI w ws _)
   exact hRest.mono (by omega)
 
@@ -460,7 +433,9 @@ private theorem simulate_handlerImpl_fits {OI : OpsInterp S O} {II : IfaceInterp
           obtain ⟨_, _, hpure⟩ := hstep
           obtain ⟨_, hs1⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpure)
           obtain ⟨hmem, hfits⟩ := ih u W Wq qKind s1 hWq (hs1 ▸ hs) (hFitNext u)
-            (GameCodec.isCostBounded_coin_byKind hcls hq u) p hrest
+            (fun i => (((OracleComp.IsCostBounded.liftBind_iff (cont := mx)).1 (hq i)).2 u).mono
+              (Nat.sub_le _ _))
+            p hrest
           exact ⟨hMemOf hmem, hfits⟩
       | game k qVal decAns =>
           obtain ⟨hpos, hcont⟩ := GameCodec.isCostBounded_game_byKind hcls hq
@@ -502,7 +477,7 @@ theorem CostedSim.MeetsContract.widthBound {inTy outTy : Ty B} {M : CostedSim O 
   unfold CostedSim.cost at hb
   exact Ty.fits_mono (by unfold SimResourceContract.widthCap; omega) _ _ hf
 
-/-- Sharp adversary-input and initial-state width soundness for `CostedRed.MeetsContract` at
+/-- Stage-local adversary-input and initial-state width soundness for `CostedRed.MeetsContract` at
 `W + R.init.cost`. -/
 theorem CostedRed.MeetsContract.initWidthBound {qTy rTy rIn aIn aOut out : Ty B}
     {R : CostedRed O I qTy rTy rIn aIn aOut out}
@@ -631,8 +606,9 @@ theorem TwoPhaseCostedRed.MeetsContract.widthBound
   unfold TwoPhaseCostedRed.totalCostByKind at hB
   exact Ty.fits_mono (by unfold TwoPhaseResourceContract.widthCap; omega) _ _ hFinF
 
-/-- Sharp phase-1 word-width soundness for `OneToTwoPhaseRed.MeetsContract` at `W + R.choose.cost`,
-chaining directly into the `hst` premise of `OneToTwoPhaseRed.MeetsContract.widthBound_run2`. -/
+/-- Stage-local phase-1 word-width soundness for `OneToTwoPhaseRed.MeetsContract` at
+`W + R.choose.cost`, chaining directly into the `hst` premise of
+`OneToTwoPhaseRed.MeetsContract.widthBound_run2`. -/
 theorem OneToTwoPhaseRed.MeetsContract.widthBound_run1
     {qTy rTy chIn1 chOut1 chIn2 aIn aOut out : Ty B}
     {R : OneToTwoPhaseRed O I qTy rTy chIn1 chOut1 chIn2 aIn aOut out}
