@@ -2296,9 +2296,10 @@ Independently checked by the external Codex agent `reviewer-codex-edemaine-11227
 [Source-review record](https://github.com/cslib-community/cslib-frontier/pull/11227#pullrequestreview-6204858261) (agent review, not human review or approval of subsequent revisions).
 The Lean search returns visiting order, reversing the paper's numbering from `n` down to `1`; its equal-length Boolean labels record adjacency to every visited vertex with the earliest bit most significant.
 Input order chooses a legal tie.
-`isLexBFSOrder_lexBFS` formalizes the direction in Lemma 2.1(1).
+`hasLexBFSFourPointProperty_lexBFS` formalizes the direction in Lemma 2.1(1).
 A distinct input covering the graph supplies the source's full ordering via `lexBFS_perm`; repeated inputs are a separate Lean extension.
-`IsLexBFSOrder` itself requires neither distinctness nor coverage.
+`HasLexBFSFourPointProperty` itself requires neither distinctness nor coverage.
+`IsLexBFSOrder` bundles both conditions, as proved by `isLexBFSOrder_lexBFS` for full inputs.
 The converse in Lemma 2.1(2) assumes an ordering of the entire vertex set and allows ties to be chosen freely; no converse for our deterministic tie rule is claimed.
 The recognition theorem concerns the finite subgraph induced by a distinct input list, with adjacency agreement required only between listed vertices.
 No partition-refinement time or space bound is asserted.
@@ -3024,6 +3025,14 @@ Lijie Chen, Ce Jin and R. Ryan Williams.
 *Proceedings of the 52nd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2020)*, 1335–1348, 2020; full version ECCC TR20-065 (bibliography key `ChenJinWilliams2020`). https://doi.org/10.1145/3357713.3384283 . Bibliographic metadata and abstract summary (sharp thresholds for explicit obstructions against De Morgan formulas at `n ^ (2 + ε)` and their equivalence to polynomial-size explicit obstructions and `E ⊄ SIZE[2 ^ o(n)]`) were checked via secondary search records on 2026-12-07 UTC; the full PDF text was not inspected locally in this pass, so no internal theorem or page locators are attributed here.
 Cited in [ExplicitObstructions.lean](../CslibFrontier/Computability/Complexity/ExplicitObstructions.lean).
 
+<a id="chentalwang2026"></a>
+## chentalwang2026
+
+Lijie Chen, Avishay Tal and Yichuan Wang.
+*Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*.
+ECCC TR26-039, dated 14 March 2026 (bibliography key `ChenTalWang2026`). https://eccc.weizmann.ac.il/report/2026/039/ . Checked against the ECCC PDF (24 pages) on 2026-12-12 UTC: Section 5.1, Lemma 5.1 (p. 12: the collection `P_{r,a}`, `r ∈ [2^(n^(ε/100))]`, `a ∈ [n^(10 log n)]`, for `m = O(n^(2.5−ε))`; item 1, degree at most `n^(1−ε/6)` and output time `O(2^(n^(1−ε/6)))`; item 2, for every subcube of dimension at most `n^(2−ε/2)` and every `r` an advice `a(X,r)` with `Pr_r[1hotSUM(x) = P_{r,a(X,r)}(x)] ≥ 1 − 2^(−n^(ε/500))` for each `x ∈ X`, and `a(X,r)` computable in deterministic polynomial time) and its proof (pp. 12–15: `2 log n + 1` nested layers with `n^(ε/200)`-wise independent selection, advice entries `|a_i| ≤ n^2.5`, backward recursion over the layers).
+The running-time clauses are not formalized; see [ListApproximation.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/ChenTalWang/ListApproximation.lean).
+
 <a id="chentellwilliams2023"></a>
 ## chentellwilliams2023
 
@@ -3587,6 +3596,14 @@ Philippe Delsarte.
 *Philips Research Reports Supplements* 10, 1973 (bibliography key `Delsarte1973`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Krawtchouk.lean](../CslibFrontier/Foundations/Data/Code/Krawtchouk.lean) and [MRRW.lean](../CslibFrontier/Foundations/Data/Code/MRRW.lean).
+
+<a id="delsartegoethalsseidel1977"></a>
+## delsartegoethalsseidel1977
+
+P. Delsarte, J. M. Goethals, and J. J. Seidel.
+"Spherical Codes and Designs."
+*Geometriae Dedicata* 6(3), 363–388, 1977 (bibliography key `DelsarteGoethalsSeidel1977`). https://doi.org/10.1007/BF03187604 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [SphericalDesign.lean](../CslibFrontier/Foundations/Geometry/Euclidean/SphericalDesign.lean), [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean), and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the harmonic-polynomial definition and zonal-moment characterization of spherical `t`-designs.
 
 <a id="demaineharmoniaconokanepatrascu2009"></a>
 ## demaineharmoniaconokanepatrascu2009
@@ -7839,7 +7856,7 @@ Cited by [ABD/Basic.lean](../CslibFrontier/Computability/Distributed/ABD/Basic.l
 Vadim Lyubashevsky, Chris Peikert, and Oded Regev.
 *On Ideal Lattices and Learning with Errors over Rings*.
 Advances in Cryptology -- EUROCRYPT 2010, Lecture Notes in Computer Science 6110, 1–23, Springer, 2010 (bibliography key `LyubashevskyPeikertRegev2010`), https://doi.org/10.1007/978-3-642-13190-5_1 . Bibliographic metadata was confirmed from DOI/OpenAlex records (`W2098290658`, checked 2026-12-10 UTC); the primary PDF was not opened locally, so internal section and theorem locators are not claimed here.
-Cited for power-of-two negacyclic CRT/twisted-NTT isomorphism and Galois slot permutation in [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean) and for the idealized concrete `PMF`/`ProbComp` search-to-decision reduction in [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean), without Turing-machine word-level efficiency certificates (cf. [LWE/SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean)), and as background by existing RLWE modules including [RLWE/Automorphism.lean](../CslibFrontier/Crypto/Computational/RLWE/Automorphism.lean) and [RLWE/RankOne.lean](../CslibFrontier/Crypto/Computational/RLWE/RankOne.lean).
+Cited for power-of-two negacyclic CRT/twisted-NTT isomorphism and Galois slot permutation in [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean), for the idealized concrete `PMF`/`ProbComp` search-to-decision reduction in [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean), for the intermediate word-level uniform strict-PPT step (advice-free concrete bound and asymptotic `DecisionModuleLWE` reduction from novel `SearchRLWE`, leaving general cyclotomics and standard-assumption endpoints open under `#13743` and `#5293`) in [RLWE/SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision/Efficient.lean), and as background by existing RLWE modules including [RLWE/Automorphism.lean](../CslibFrontier/Crypto/Computational/RLWE/Automorphism.lean) and [RLWE/RankOne.lean](../CslibFrontier/Crypto/Computational/RLWE/RankOne.lean).
 
 <a id="lyubashevskypeikertregev2013"></a>
 ## lyubashevskypeikertregev2013
@@ -7847,7 +7864,7 @@ Cited for power-of-two negacyclic CRT/twisted-NTT isomorphism and Galois slot pe
 Vadim Lyubashevsky, Chris Peikert, and Oded Regev.
 *On Ideal Lattices and Learning with Errors over Rings*.
 Journal of the ACM 60(6), Article 43, 1–35, 2013 (bibliography key `LyubashevskyPeikertRegev2013`), https://doi.org/10.1145/2535925 . Bibliographic metadata was confirmed from DOI/OpenAlex records (`W2071825329`, checked 2026-12-10 UTC); the primary PDF was not opened locally, so internal section and theorem locators are not claimed here.
-Cited as background alongside `LyubashevskyPeikertRegev2010` by [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean) and [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean) for the power-of-two CRT isomorphism and idealized concrete search-to-decision reduction over `Negacyclic (ZMod q) (2 ^ m)`.
+Cited as background alongside `LyubashevskyPeikertRegev2010` by [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean), [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean), and [RLWE/SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision/Efficient.lean) for the power-of-two CRT isomorphism, idealized concrete search-to-decision step, and intermediate word-level strict-PPT step over `Negacyclic (ZMod q) (2 ^ m)`.
 
 <a id="lyubashevskyseiler2018"></a>
 ## lyubashevskyseiler2018
@@ -11928,6 +11945,15 @@ H. Venkateswaran.
 "Properties that Characterize LOGCFL."
 *Journal of Computer and System Sciences* 43(2), 380–404, 1991 (bibliography key `Venkateswaran1991`). https://doi.org/10.1016/0022-0000(91)90020-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
 Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) and [VenkateswaranSAC1.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/VenkateswaranSAC1.lean) for the exact characterization `LogCFL = L`-uniform `SAC¹`.
+
+<a id="venkov2001"></a>
+## venkov2001
+
+Boris Venkov.
+"Réseaux et designs sphériques."
+In Jacques Martinet (ed.), *Réseaux euclidiens, designs sphériques et formes modulaires*, *Monographies de L'Enseignement Mathématique* 37, 10–86, L'Enseignement Mathématique, Geneva, 2001 (ISBN 978-2-940264-02-5; bibliography key `Venkov2001`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean) and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the spherical `t`-design theory of norm shells in `D₄` and `E₈`.
 
 <a id="vetta02"></a>
 ## vetta02
