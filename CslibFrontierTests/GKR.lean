@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
 import CslibFrontier.Computability.Interactive.GKR.DSPACE
 import CslibFrontier.Computability.Interactive.GKR.DoublyEfficient
+import CslibFrontier.Computability.Interactive.GKR.Main
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
@@ -59,6 +60,11 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
 * End-to-end log-space-uniform doubly-efficient GKR witnesses (`DoublyEfficient`,
   `exists_doublyEfficientGKR_of_paddedLogSpaceWiring`) on `parCircuit` and `depthCircuit` with
   `p`-dependent input prefixes.
+* End-to-end `GKR.Main` time-bounded GKR witnesses
+  (`exists_doublyEfficientGKR_of_isLogspaceUniform`,
+  `exists_doublyEfficientGKR_of_mem_LogspaceUniformNC`, and
+  `exists_doublyEfficientGKR_of_mem_LogspaceUniformNCAll`)
+  on the non-trivial `LogspaceUniformNC 0` language `{w : List Bool | w.headD false = true}`.
 -/
 
 set_option linter.privateModule false
@@ -1676,4 +1682,151 @@ example :
     simp [zero_pow (Nat.two_pow_pos _).ne']
 
 end DoublyEfficientLogSpaceWitnesses
+
+/-! ### Capstone time-bounded GKR witnesses (`GKR.Main`) -/
+
+section GKRCapstoneWitnesses
+
+open Turing.MultiTapeTM
+
+private def gkrStartsWithTrue : Language Bool := {w | w.headD false = true}
+
+private def gkrStartsWithTrueCircuit :
+    ∀ n, Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature n 1
+  | 0 =>
+    { size := 1
+      program := Cslib.Circuits.Program.empty.gate ⟨.const false, Fin.elim0⟩
+      outputs := fun _ => .gate 0 }
+  | _ + 1 =>
+    { size := 0
+      program := Cslib.Circuits.Program.empty
+      outputs := fun _ => .input 0 }
+
+private theorem gkrStartsWithTrueCircuit_logSpace :
+    Cslib.Circuits.Circuit.IsLogspaceUniform Cslib.Circuits.Boolean.encOp
+      gkrStartsWithTrueCircuit := by
+  have hcode : ComputableInLogSpace (fun n => (gkrStartsWithTrueCircuit n).code) encUnary
+      (Cslib.Circuits.Boolean.encCode) := by
+    have hzero : ComputableInLogSpace (fun n : ℕ => decide (n = 0)) encUnary encBool :=
+      ComputableInLogSpace.of_isEmpty fun n => by
+        cases n <;> simp [encUnary_apply]
+    refine (ComputableInLogSpace.ite hzero
+      (ComputableInLogSpace.const ((gkrStartsWithTrueCircuit 0).code))
+      (ComputableInLogSpace.const
+        (([], [0]) : List (Cslib.Circuits.Boolean.Op × List ℕ) × List ℕ))).congr_fun fun n => ?_
+    cases n with
+    | zero => simp
+    | succ k => simp [gkrStartsWithTrueCircuit, Cslib.Circuits.Circuit.code]
+  exact (ComputableInLogSpace.pair ComputableInLogSpace.id hcode).congr fun _ => rfl
+
+private theorem gkrStartsWithTrueCircuit_spec (n : ℕ) :
+    (gkrStartsWithTrueCircuit n).Computes Cslib.Circuits.Boolean.interpretation
+      (Cslib.Circuits.single (gkrStartsWithTrue.slice n)) ∧
+    (gkrStartsWithTrueCircuit n).depth ≤ 1 := by
+  cases n with
+  | zero =>
+    refine ⟨fun x => funext fun i => ?_, by decide⟩
+    fin_cases i
+    change false = gkrStartsWithTrue.slice 0 x
+    symm
+    rw [Bool.eq_false_iff, ne_eq, Language.slice_eq_true_iff]
+    change ([].headD false = true) → False
+    decide
+  | succ k =>
+    refine ⟨fun x => funext fun i => ?_, ?_⟩
+    · fin_cases i
+      change x 0 = gkrStartsWithTrue.slice (k + 1) x
+      rw [Bool.eq_iff_iff, Language.slice_eq_true_iff]
+      change x 0 = true ↔ (List.ofFn x).headD false = true
+      simp [List.ofFn_succ]
+    · simp only [Cslib.Circuits.Circuit.depth_le_iff]
+      intro i; fin_cases i
+      simp [gkrStartsWithTrueCircuit, Cslib.Circuits.Circuit.outputDepths,
+        Cslib.Circuits.Program.wireDepths]
+
+private theorem gkrStartsWithTrue_mem_nc0 :
+    gkrStartsWithTrue ∈ Cslib.Circuits.Boolean.LogspaceUniformNC 0 :=
+  ⟨gkrStartsWithTrueCircuit, gkrStartsWithTrueCircuit_logSpace, 1, fun n =>
+    ⟨(gkrStartsWithTrueCircuit_spec n).1, by simpa using (gkrStartsWithTrueCircuit_spec n).2⟩⟩
+
+/-- End-to-end witness exercising `exists_doublyEfficientGKR_of_isLogspaceUniform` (including
+`n ≤ S n`, `PolynomiallyBounded P_tot`, `out.2.length ≤ vTime w`, and concrete inputs). -/
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (S : ℕ → ℕ) (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ)
+      (P_prov P_tot : ℕ → ℕ),
+      Cslib.PolynomiallyBounded S ∧ (∀ n, n ≤ S n) ∧
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤ (w.length + 5) * Q (S w.length + 4).log2) ∧
+      Cslib.PolynomiallyBounded P_prov ∧ Cslib.PolynomiallyBounded P_tot ∧
+      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ x, pTime x ≤ P_prov (S x.1.length + 4 +
+        (Interaction.encReplyInput encBits x).length)) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (S w.length + 4)) ∧
+      acceptProb (V [true, false]) (Complexity.Prover.ofHistoryFun (reply [true, false])) = 1 ∧
+      (∀ P : Complexity.Prover Unit, acceptProb (V [false, true]) P ≤ 1 / 3) ∧
+      ∀ P : Complexity.Prover Unit, acceptProb (V []) P ≤ 1 / 3 := by
+  obtain ⟨V, r, S, vt, Q, pt, Pp, Pt, hS, hSn, _, hV, hQ, hvt, hPp, _, hPt, hPc, hpT, htot, hc,
+      hs⟩ :=
+    exists_doublyEfficientGKR_of_isLogspaceUniform gkrStartsWithTrueCircuit
+      gkrStartsWithTrueCircuit_logSpace (fun n => (gkrStartsWithTrueCircuit_spec n).1)
+      (fun _ => 1) (fun n => (gkrStartsWithTrueCircuit_spec n).2)
+      (ComputableInPolyTime.const 1)
+      ((ComputableInSpace.constZero (encIn := encNat) (encB := encNat) 1).mono_le
+        (fun _ => Nat.zero_le _))
+  refine ⟨V, r, S, vt, Q, pt, Pp, Pt, hS, hSn, hV, hQ, fun w => by simpa using hvt w, hPp, hPt,
+    hPc, fun x => by simpa using hpT x, htot,
+    hc [true, false] (show [true, false] ∈ gkrStartsWithTrue from rfl),
+    hs [false, true] (by change [false, true].headD false = true → False; decide),
+    hs [] (by change [].headD false = true → False; decide)⟩
+
+/-- End-to-end witness exercising `exists_doublyEfficientGKR_of_mem_LogspaceUniformNC`. -/
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤ (w.length + 1) * Q (w.length + 2).log2) ∧
+      acceptProb (V [true, false]) (Complexity.Prover.ofHistoryFun (reply [true, false])) = 1 ∧
+      ∀ P : Complexity.Prover Unit, acceptProb (V [false, true]) P ≤ 1 / 3 := by
+  obtain ⟨V, r, vt, Q, _, _, _, hV, hQ, hvt, _, _, _, _, _, _, hc, hs⟩ :=
+    exists_doublyEfficientGKR_of_mem_LogspaceUniformNC gkrStartsWithTrue_mem_nc0
+  exact ⟨V, r, vt, Q, hV, hQ, hvt,
+    hc [true, false] (show [true, false] ∈ gkrStartsWithTrue from rfl),
+    hs [false, true] (by change [false, true].headD false = true → False; decide)⟩
+
+/-- End-to-end witness exercising `exists_doublyEfficientGKR_of_mem_LogspaceUniformNCAll`
+(including `PolynomiallyBounded P_tot`, `out.2.length ≤ vTime w`, and `[]` rejection). -/
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ) (P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      Cslib.PolynomiallyBounded Q ∧ Cslib.PolynomiallyBounded P_tot ∧
+      (∀ w, vTime w ≤ (w.length + 1) * Q (w.length + 2).log2) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot w.length) ∧
+      acceptProb (V [true, false]) (Complexity.Prover.ofHistoryFun (reply [true, false])) = 1 ∧
+      ∀ P : Complexity.Prover Unit, acceptProb (V []) P ≤ 1 / 3 := by
+  obtain ⟨V, r, vt, Q, pt, _, Pt, hV, hQ, hvt, _, _, hPt, _, _, htot, hc, hs⟩ :=
+    exists_doublyEfficientGKR_of_mem_LogspaceUniformNCAll
+      (Cslib.Circuits.Boolean.mem_LogspaceUniformNCAll.mpr ⟨0, gkrStartsWithTrue_mem_nc0⟩)
+  exact ⟨V, r, vt, Q, pt, Pt, hV, hQ, hPt, hvt, htot,
+    hc [true, false] (show [true, false] ∈ gkrStartsWithTrue from rfl),
+    hs [] (by change [].headD false = true → False; decide)⟩
+
+end GKRCapstoneWitnesses
 end CslibFrontierTests.GKR

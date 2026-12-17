@@ -11456,6 +11456,7 @@ public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
 public import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
 public import CslibFrontier.Computability.CostedIR.Reductions.Basic
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Discharge
+public import CslibFrontier.Computability.Interactive.GKR.Main
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicSpace
 public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Proto
