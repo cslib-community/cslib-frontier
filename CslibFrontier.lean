@@ -14195,6 +14195,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Prog
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Increment
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowCall
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowArgs
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowReads
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
