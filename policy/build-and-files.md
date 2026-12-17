@@ -386,7 +386,11 @@ changes in breakage always update the issue while identical failures stay quiet.
   and Guide chapters; CI refuses pins, workflows, scripts and anything else.
 - **The branch is not the review.** Reaching `main` still takes the bump pull request, its
   adaptation list (next section) and non-author review of the whole change, and the landing
-  procedure for a pin bump.
+  procedure for a pin bump. Cut the bump pull request directly from `bump/next` or from a
+  maintainer-protected `bump/<name>` branch (rather than an unprotected `upgrade/*` branch) so
+  its `lean-checks` job automatically runs on `BUMP_BUILD_RUNNER` and its head stays protected by
+  the `bump branches` ruleset; cutting `bump/<name>` from `bump/next` also keeps the daily
+  `bump-next.yml` job from moving the PR head while it is in review.
 
 **What reaches `bump/next` is trusted by `main`.** The daily run on the branch publishes its
 build outputs to a bucket of its own, and the first build of `main` after a bump lands reads
@@ -470,22 +474,34 @@ diff.
 
 ### Landing a pin bump
 
-A pin bump invalidates every build cache, so each hosted build of it is cold, each catch-up push
-restarts its PR check, and `main` keeps moving under it. Land it in one sitting instead:
+A pin bump invalidates `main`'s build caches, so each catch-up push restarts its PR check and
+`main` keeps moving under it. Use `bump/*` plus the bump bucket and freeze the queue *before* the
+final catch-up merge so the bump lands cleanly in one sitting:
 
-1. **Review as usual.** The bump needs a non-author `**APPROVE**` at its head
-   ([review cycle](review.md#review-cycle)). Nothing below replaces review.
+1. **Cut the PR from `bump/next` or `bump/<name>`.** Same-repo pull requests targeting `main`
+   from `bump/*` branches (protected by the `bump branches` ruleset) route `lean-checks` to
+   `BUMP_BUILD_RUNNER` instead of `PR_BUILD_RUNNER` (`ubuntu-24.04`), and pin-changing PRs into
+   `main` (as well as their merge-queue builds and the first `main` push) automatically restore
+   build outputs published by `bump/next` from `BUMP_CACHE_BUCKET`
+   (`scripts/cache/README.md`, "The bump/next bucket"). Prefer a named `bump/<name>` branch cut
+   from `bump/next` when you want the PR head to stay fixed during review without the daily
+   `bump-next.yml` job advancing it.
 2. **Check it locally while it waits.** `python3 scripts/validate_bump.py <PR> <head>` merges the
    head into current `main` in a worktree of its own, runs `scripts/check.sh` there and reports
    the commit of `main`, the head and the tree it checked. It changes nothing on GitHub. Use it
    to learn whether the head still builds after `main` moved, and which fix it needs first,
    without a catch-up push; quote its report in the PR when it is the evidence for a decision.
    It is a local candidate tree, not the merge the queue builds.
-3. **Freeze the queue** when the head is approved and its hosted check has passed:
+3. **Freeze the queue *before* the final catch-up merge** once repairs and review feedback are
+   settled:
    `python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time> --reason "<text>"`
-   ([Queue freeze](review.md#queue-freeze)). From then on the bump does not chase `main`.
-4. **Queue it at the front:** `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to
-   `main` goes through the queue, a pin bump included; do not call a merge endpoint.
+   ([Queue freeze](review.md#queue-freeze)). Freezing before the final catch-up merge stops `main`
+   from moving underneath the final merge, local validation (`validate_bump.py`), hosted CI, and
+   non-author review (`**APPROVE**` at the final head; [review cycle](review.md#review-cycle) —
+   nothing here replaces review).
+4. **Queue it at the front:** once the final head is approved and its hosted check has passed,
+   run `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to `main` goes through the
+   queue, a pin bump included; do not call a merge endpoint.
 5. **Other PRs repair afterwards.** A PR that breaks under the new pins is fixed by its author
    after the bump lands, by merging `main`. During the freeze, admit only a fix that the bump's
    own build needs on `main` first (`queue_freeze.py admit`), preferably one that builds under

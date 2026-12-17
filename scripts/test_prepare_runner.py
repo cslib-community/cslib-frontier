@@ -185,7 +185,11 @@ class PrepareRunnerTests(unittest.TestCase):
             "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
             "vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && "
             "vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && "
-            "vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && "
+            "github.base_ref == 'main' && "
+            "github.event.pull_request.head.repo.full_name == github.repository && "
+            "startsWith(github.head_ref, 'bump/') && vars.BUMP_BUILD_RUNNER || "
+            "github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || "
+            "github.event_name == 'workflow_dispatch' && "
             "github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}"
         )
         control_shared_selected = (
@@ -255,6 +259,16 @@ class PrepareRunnerTests(unittest.TestCase):
                     with self.subTest(workflow=path.name, job=job_name, runner=runner):
                         self.assertIn(runner, {"ubuntu-latest", "ubuntu-24.04"})
         self.assertNotIn("pull_request", docs_selected)
+        # Bump PR routing must precede PR_BUILD_RUNNER (which may be set to ubuntu-24.04) and stay
+        # scoped to same-repo ruleset-protected `bump/*` branches targeting `main`.
+        self.assertLess(
+            lean_selected.index("startsWith(github.head_ref, 'bump/') && vars.BUMP_BUILD_RUNNER"),
+            lean_selected.index("github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER"),
+        )
+        self.assertIn(
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            lean_selected,
+        )
 
     def test_runner_parser_fails_closed_on_comments_block_scalars_and_anomalies(self):
         commented_and_block = "\n".join([

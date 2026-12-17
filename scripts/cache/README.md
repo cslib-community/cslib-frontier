@@ -221,9 +221,13 @@ peaks between samples. Unset the variable to restore the default.
 The `lean-checks` job of a push to `main` runs on the runner named by the repository variable
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
 `merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. A
-`pull_request` run from a branch of this repository likewise runs on the runner named by
-`PR_BUILD_RUNNER` when set, and a `workflow_dispatch` run on `refs/heads/bump/next` runs on the
-runner named by `BUMP_BUILD_RUNNER` when set. GitHub does not pass repository variables to
+`pull_request` run targeting `main` from a same-repo `bump/*` branch (protected by the
+`bump branches` ruleset, e.g., `bump/next` or `bump/<name>`, verified via
+`github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bump/')`)
+and a `workflow_dispatch` run on `refs/heads/bump/next` run on the runner named by
+`BUMP_BUILD_RUNNER` when set (falling back to `PR_BUILD_RUNNER` / `ubuntu-24.04` for pull requests
+when `BUMP_BUILD_RUNNER` is unset). Other `pull_request` runs from branches of this repository run
+on the runner named by `PR_BUILD_RUNNER` when set. GitHub does not pass repository variables to
 `pull_request` runs from forks, so those stay on `ubuntu-24.04`. The `docs`
 job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
@@ -649,25 +653,34 @@ repository variable `BUMP_CACHE_BUCKET` is set.
 | --- | --- | --- |
 | The daily manual run of Lean CI on `bump/next` | writes | After every check has passed, the build job stages its outputs as `main` does; the separate job `publish-bump-cache` verifies that staged publication and uploads it. It is the only job of the workflow that requests the writer identity. |
 | A run on `bump/next`, or a pull request into it | reads | The remote-cache step asks the bump bucket before the configured origins (`COMPLEXITYLIB_CACHE_EXTRA_URLS`), for ancestors of the checkout as usual: earlier heads of `bump/next` are ancestors. |
-| The first builds of `main` on new pins | read | See below. |
-| Everything else (pull requests into `main`, merge groups, local checkouts) | nothing | They neither read nor write it. |
+| Pin-changing same-repo PRs into `main`, their merge groups, and the first builds of `main` on new pins | read | See below. |
+| Everything else (ordinary PRs into `main`, fork PRs, ordinary merge groups, local checkouts) | nothing | They neither read nor write it. |
 
-**`main` after a bump.** The commit that lands a bump is a new revision, so no ancestor of it has
-outputs on the new pins at any origin, and the first build of `main` compiles the library from
-scratch. The step *Restore build outputs published by bump/next* runs in a push build of `main`
-only when no build snapshot matched its pins and no merge-group handoff was installed. It fetches
-the five newest first-parent commits of `bump/next`, keeps those whose `lean-toolchain` and
-`lake-manifest.json` are byte-identical to the checkout's (a commit that cannot be read is
+**Bump PRs, bump merge groups, and `main` after a bump.** A pin-bump pull request into `main`,
+its merge-queue build, and the first build of `main` after the bump lands have no `.lake/build`
+snapshot or merge-group handoff on the new pins, and none of their ancestors has outputs on those
+pins at the main origins. The step *Restore build outputs published by bump/next* runs on:
+
+- a push build of `main` when no build snapshot matched its pins and no merge-group handoff was
+  installed;
+- a same-repo `pull_request` targeting `main` or a `merge_group` build when `.lake/packages`,
+  build snapshots, the cache volume (for merge groups), and handoffs all missed **and**
+  `lean-toolchain` or `lake-manifest.json` changed relative to the base commit (fork PRs receive
+  no repository variables, so `vars.BUMP_CACHE_BUCKET != ''` also excludes them).
+
+It fetches the five newest first-parent commits of `bump/next`, keeps those whose `lean-toolchain`
+and `lake-manifest.json` are byte-identical to the checkout's (a commit that cannot be read is
 dropped), and asks the bump bucket, and no other origin, for their mappings, newest first
 (`restore.py --origin … --from-branch bump/next --missing`). The mapping passes the same checks
 as any other before Lake sees it, only outputs that `.lake` lacks are downloaded, and Lake reuses
 one only where a module's input hash matches: modules whose source or imports differ between
 `bump/next` and `main` are compiled. `main` publishes its own results to the main origins as
-before, so the bump bucket is read by at most the first builds after each bump, until `main` has
-saved a snapshot.
+before, so the bump bucket is read only while a pin bump is landing (until `main` has saved its
+new `.lake/packages` cache and published to the main origins).
 
 Set the repository variable `DISABLE_BUMP_CACHE_ON_MAIN` to `1` or `true` to skip the step
-without a commit. The switch stops later builds of `main` from asking the bump bucket, and that
+without a commit (for `main` pushes, merge groups, and bump PRs into `main`). The switch stops
+later builds from asking the bump bucket, and that
 is all it does. Outputs that an earlier successful build of `main` reused from the bucket are by
 then part of that build's `.lake/build` snapshot in the Actions cache, of its merge-queue
 successors' handoffs, and of what it published to the main GCS bucket and to MIT, under `main`'s
@@ -740,8 +753,11 @@ the daily job and accounts with the admin or maintain role, which push to it or 
 requests they have read (policy/build-and-files.md, "The bump/next branch"), enforced by the
 `bump/*` ruleset. Its writer's provider admits `workflow_dispatch` runs of this repository on
 `refs/heads/bump/next`, whichever job or workflow file of that branch asks, and the writer
-cannot write to the main bucket. Pull requests into `main`, merge groups and local checkouts
-never ask the bump bucket, but they are not isolated from it: once a build of `main` has reused
+cannot write to the main bucket. Pin-changing same-repo pull requests into `main` and their merge
+groups also read the bump bucket when normal caches miss (neither writes to any cache or stages a
+handoff without a `.lake/packages` cache hit); ordinary pull requests into `main`, fork pull
+requests, ordinary merge groups and local checkouts never ask the bump bucket, though they are not
+isolated from it: once a build of `main` has reused
 its outputs, `main` saves them in its snapshot and publishes them to the main GCS bucket and to
 MIT as its own, and every reader of those gets them. `DISABLE_BUMP_CACHE_ON_MAIN` stops further
 lookups without a commit and recalls nothing; the

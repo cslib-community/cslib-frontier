@@ -1217,14 +1217,27 @@ class PublicationPermissionTests(unittest.TestCase):
                          "BUMP_CACHE_WIF_PROVIDER", "bump-publication"):
             self.assertNotIn(variable, jobs["publish-gcs-cache"])
             self.assertNotIn(variable, jobs["publish-mit-cache"])
-        # `main` reads the bump bucket in one switchable step, and only without a snapshot.
+        # `main`, pin-changing main PRs, and pin-changing merge groups read the bump bucket in one
+        # switchable step when normal caches miss; non-push runs also verify pin files changed.
         lean_job = jobs["lean-checks"]
         step = lean_job.split("- name: Restore build outputs published by bump/next\n", 1)[1]
         step = step.split("\n      - name:", 1)[0]
         for condition in ("github.event_name == 'push' && github.ref == 'refs/heads/main'",
-                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
+                          "github.event_name == 'pull_request' && github.base_ref == 'main'",
+                          "github.event_name == 'merge_group'",
+                          "steps.packages-cache.outputs.cache-hit != 'true'",
                           "steps.lake-cache.outputs.cache-matched-key == ''",
+                          "steps.lake-cache-fallback.outputs.cache-matched-key == ''",
                           "steps.main-handoff.outputs.restored != 'true'",
+                          "steps.pr-handoff.outputs.restored != 'true'",
+                          "steps.ancestor-handoff.outputs.restored != 'true'",
+                          "steps.lake-volume.outputs.hit != 'true'",
+                          "vars.BUMP_CACHE_BUCKET != ''",
+                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
+                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != '1'",
+                          "vars.DISABLE_CACHE_RESTORE != 'true'",
+                          "vars.DISABLE_CACHE_RESTORE != '1'",
+                          'git diff --quiet "$BASE" HEAD -- lean-toolchain lake-manifest.json',
                           "continue-on-error: true", "--from-branch bump/next",
                           'echo "exit-status=$status" >> "$GITHUB_OUTPUT"'):
             self.assertIn(condition, step)
