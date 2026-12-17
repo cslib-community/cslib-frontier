@@ -45,11 +45,14 @@ utilities) to:
   games (`Game.ofPayoffGame_isBayesianNash_iff_isMixedNash`), and proved to exist in every finite
   Bayesian game with nonempty action sets (`Game.exists_isBayesianNash`, via Harsanyi's
   agent-normal-form reduction to `CostGame.exists_isMixedNash`).
-* **`k`-resilient Bayesian Nash equilibria** (`Game.IsKResilientBayesianNash`, [DodisRabin2007],
-  Section 8.4.1, p. 192): stability against arbitrary correlated type-pooling deviations by
-  coalitions of cardinality at most `k` where no member of the coalition strictly benefits,
-  antitone in `k`, coinciding with `Game.IsBayesianNash` at `k = 1`, and equivalent to pure
-  coalition deviations (`Game.isKResilientBayesianNash_iff_pure`).
+* **`k`-resilient Bayesian Nash equilibria** (`Game.IsKResilientBayesianNash`,
+  [AbrahamDolevGonenHalpern2006]; [DodisRabin2007], Section 8.4.1, p. 192): standard
+  strict-all-gain stability against arbitrary correlated type-pooling deviations by nonempty
+  coalitions of cardinality at most `k` (no nonempty coalition of size at most `k` can strictly
+  improve every member), antitone in `k`, closed under pre-type shared randomness, and coinciding
+  with `Game.IsBayesianNash` at `k = 1`, alongside the stronger uniform `∀ i ∈ C` variant
+  `Game.IsStrongUniformKResilientBayesianNash` (forbidding self-sacrificing deviations, equivalent
+  to deterministic pooled-type deviations).
 
 ## Main definitions
 
@@ -65,13 +68,20 @@ utilities) to:
 * `Cslib.GameTheory.Bayesian.Game.interimPayoff`,
   `Cslib.GameTheory.Bayesian.Game.IsBayesianNash`: weighted interim payoff and Bayesian Nash
   equilibrium.
-* `Cslib.GameTheory.Bayesian.Game.IsKResilientBayesianNash`: `k`-resilient Bayesian Nash
-  equilibrium against correlated coalitional deviations ([DodisRabin2007], Section 8.4.1, p. 192).
+* `Cslib.GameTheory.Bayesian.Game.IsKResilientBayesianNash`: standard strict-all-gain
+  `k`-resilient Bayesian Nash equilibrium against correlated coalitional deviations
+  ([AbrahamDolevGonenHalpern2006]; [DodisRabin2007], Section 8.4.1, p. 192).
+* `Cslib.GameTheory.Bayesian.Game.IsStrongUniformKResilientBayesianNash`: stronger uniform
+  (`∀ i ∈ C`) `k`-resilient Bayesian Nash equilibrium forbidding self-sacrificing coalition
+  deviations.
 
 ## Main results
 
 * `Cslib.GameTheory.Bayesian.Game.abs_expectedPayoff_sub_le`: bounded-utility perturbation under
   pointwise statistical distance of action kernels.
+* `Cslib.GameTheory.Bayesian.Game.expectedPayoff_sum_bind_le`,
+  `Cslib.GameTheory.Bayesian.Game.expectedPayoff_bind_le`: preservation of coalitional and
+  individual expected-payoff upper bounds under arbitrary discrete mixtures of kernels.
 * `Cslib.GameTheory.Bayesian.Game.isBayesianNash_iff_interim`,
   `Cslib.GameTheory.Bayesian.Game.isBayesianNash_iff_pure`: equivalence of ex-ante, interim, and
   pure-deviation Bayesian Nash equilibrium.
@@ -82,11 +92,15 @@ utilities) to:
   equilibrium in every finite Bayesian game with nonempty action sets.
 * `Cslib.GameTheory.Bayesian.Game.IsKResilientBayesianNash.anti`,
   `Cslib.GameTheory.Bayesian.Game.isKResilientBayesianNash_one_iff`,
-  `Cslib.GameTheory.Bayesian.Game.isKResilientBayesianNash_iff_pure`: antitonicity, `k = 1`
-  recovery of `IsBayesianNash`, and equivalence with deterministic pooled-type coalition deviations.
+  `Cslib.GameTheory.Bayesian.Game.IsStrongUniformKResilientBayesianNash.toKResilientBayesianNash`,
+  `Cslib.GameTheory.Bayesian.Game.isStrongUniformKResilientBayesianNash_iff_pure`: antitonicity,
+  `k = 1` recovery of `IsBayesianNash`, implication from strong uniform to standard `k`-resilience,
+  and deterministic pooled-type equivalence for the strong uniform variant.
 
 ## References
 
+* [I. Abraham, D. Dolev, R. Gonen, J. Y. Halpern,
+  *Distributed Computing Meets Game Theory*][AbrahamDolevGonenHalpern2006]
 * [Y. Dodis and T. Rabin, *Cryptography and Game Theory*][DodisRabin2007], Section 8.2
   (pp. 187–188) and Section 8.4.1 (pp. 191–192)
 * [J. C. Harsanyi, *Games with incomplete information played by ``Bayesian'' players*][Harsanyi1967]
@@ -205,16 +219,16 @@ theorem expectedPayoff_bind {ι α : Type*} {T S : ι → Type*}
       ∑ a, (μ a).toReal * G.expectedPayoff (K a) i := by
   sum_ring [expectedPayoff_eq, PMF.sum_bind_mul]
 
-/-- If every kernel `K a` achieves expected payoff at most `c` for player `i`, then any mixture
-`fun t => μ.bind fun a => K a t` over an arbitrary probability mass function `μ : PMF α` also
-achieves expected payoff at most `c`. -/
-theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
+/-- If the sum of expected payoffs over a player subset `A` under every kernel `K a` is at most
+`c`, then any mixture `fun t => μ.bind fun a => K a t` over an arbitrary probability mass function
+`μ : PMF α` also achieves expected payoff sum at most `c`. -/
+theorem expectedPayoff_sum_bind_le {ι α : Type*} {T S : ι → Type*}
     [Fintype ι] [DecidableEq ι] [∀ j, Fintype (T j)] [∀ j, Fintype (S j)]
-    (G : Game ι T S) (μ : PMF α) (K : α → (∀ j, T j) → PMF (∀ j, S j)) (i : ι) {c : ℝ}
-    (hc : ∀ a, G.expectedPayoff (K a) i ≤ c) :
-    G.expectedPayoff (fun t => μ.bind fun a => K a t) i ≤ c := by
+    (G : Game ι T S) (μ : PMF α) (K : α → (∀ j, T j) → PMF (∀ j, S j)) (A : Finset ι) {c : ℝ}
+    (hc : ∀ a, ∑ i ∈ A, G.expectedPayoff (K a) i ≤ c) :
+    ∑ i ∈ A, G.expectedPayoff (fun t => μ.bind fun a => K a t) i ≤ c := by
   have hμ_sum := Cslib.Probability.PMF.summable_toReal μ
-  have hterm_sum (t : ∀ j, T j) (s : ∀ j, S j) :
+  have hterm_sum (i : ι) (t : ∀ j, T j) (s : ∀ j, S j) :
       Summable fun a : α => (μ a).toReal * ((K a t s).toReal * G.payoff i t s) := by
     refine Summable.of_norm_bounded (g := fun a => (μ a).toReal * |G.payoff i t s|)
       (hμ_sum.mul_right _) fun a => ?_
@@ -223,22 +237,22 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
     exact mul_le_mul_of_nonneg_left
       (mul_le_of_le_one_left (abs_nonneg _) (PMF.toReal_apply_le_one (K a t) s))
       ENNReal.toReal_nonneg
-  have hbind_eq (t : ∀ j, T j) (s : ∀ j, S j) :
+  have hbind_eq (i : ι) (t : ∀ j, T j) (s : ∀ j, S j) :
       ((μ.bind fun a => K a t) s).toReal * G.payoff i t s =
         ∑' a : α, (μ a).toReal * ((K a t s).toReal * G.payoff i t s) := by
     rw [Cslib.Probability.PMF.bind_apply_toReal_tsum, ← tsum_mul_right]
     exact tsum_congr fun a => mul_assoc _ _ _
-  have htsum_eq :
+  have htsum_eq (i : ι) :
       G.expectedPayoff (fun t => μ.bind fun a => K a t) i =
         ∑' a : α, (μ a).toReal * G.expectedPayoff (K a) i := by
     rw [expectedPayoff_eq]
-    simp_rw [hbind_eq]
+    simp_rw [hbind_eq i]
     have hinner (t : ∀ j, T j) :
         (G.prior t).toReal * ∑ s : ∀ j, S j,
             ∑' a : α, (μ a).toReal * ((K a t s).toReal * G.payoff i t s) =
           ∑' a : α, (μ a).toReal *
             ((G.prior t).toReal * ∑ s : ∀ j, S j, (K a t s).toReal * G.payoff i t s) := by
-      rw [← Summable.tsum_finsetSum (fun s _ => hterm_sum t s), ← tsum_mul_left]
+      rw [← Summable.tsum_finsetSum (fun s _ => hterm_sum i t s), ← tsum_mul_left]
       refine tsum_congr fun a => ?_
       sum_ring
     simp_rw [hinner]
@@ -252,20 +266,39 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
         funext a; rw [Finset.mul_sum, Finset.mul_sum]
         refine Finset.sum_congr rfl fun s _ => by ring
       rw [hrewrite]
-      exact summable_sum fun s _ => (hterm_sum t s).mul_left _
+      exact summable_sum fun s _ => (hterm_sum i t s).mul_left _
     rw [← Summable.tsum_finsetSum (fun t _ => houter_sum t)]
     refine tsum_congr fun a => ?_
     rw [expectedPayoff_eq, Finset.mul_sum]
-  have hsum_pay : Summable fun a : α => (μ a).toReal * G.expectedPayoff (K a) i := by
+  have hsum_pay (i : ι) : Summable fun a : α => (μ a).toReal * G.expectedPayoff (K a) i := by
     have hrewrite : (fun a : α => (μ a).toReal * G.expectedPayoff (K a) i) =
         fun a => ∑ t : ∀ j, T j, ∑ s : ∀ j, S j,
           (G.prior t).toReal * ((μ a).toReal * ((K a t s).toReal * G.payoff i t s)) := by
       funext a
       sum_ring [expectedPayoff_eq]
     rw [hrewrite]
-    exact summable_sum fun t _ => summable_sum fun s _ => (hterm_sum t s).mul_left _
-  rw [htsum_eq]
-  exact PMF.tsum_toReal_mul_le_of_support μ hsum_pay fun a _ => hc a
+    exact summable_sum fun t _ => summable_sum fun s _ => (hterm_sum i t s).mul_left _
+  have hsum_total : Summable fun a : α => (μ a).toReal * ∑ i ∈ A, G.expectedPayoff (K a) i := by
+    simpa only [Finset.mul_sum] using summable_sum fun i (_ : i ∈ A) => hsum_pay i
+  calc
+    ∑ i ∈ A, G.expectedPayoff (fun t => μ.bind fun a => K a t) i
+      = ∑ i ∈ A, ∑' a : α, (μ a).toReal * G.expectedPayoff (K a) i :=
+          Finset.sum_congr rfl fun i _ => htsum_eq i
+    _ = ∑' a : α, ∑ i ∈ A, (μ a).toReal * G.expectedPayoff (K a) i :=
+          (Summable.tsum_finsetSum fun i _ => hsum_pay i).symm
+    _ = ∑' a : α, (μ a).toReal * ∑ i ∈ A, G.expectedPayoff (K a) i :=
+          tsum_congr fun a => (Finset.mul_sum ..).symm
+    _ ≤ c := PMF.tsum_toReal_mul_le_of_support μ hsum_total fun a _ => hc a
+
+/-- If every kernel `K a` achieves expected payoff at most `c` for player `i`, then any mixture
+`fun t => μ.bind fun a => K a t` over an arbitrary probability mass function `μ : PMF α` also
+achieves expected payoff at most `c`. -/
+theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
+    [Fintype ι] [DecidableEq ι] [∀ j, Fintype (T j)] [∀ j, Fintype (S j)]
+    (G : Game ι T S) (μ : PMF α) (K : α → (∀ j, T j) → PMF (∀ j, S j)) (i : ι) {c : ℝ}
+    (hc : ∀ a, G.expectedPayoff (K a) i ≤ c) :
+    G.expectedPayoff (fun t => μ.bind fun a => K a t) i ≤ c := by
+  simpa using G.expectedPayoff_sum_bind_le μ K {i} (by simpa using hc)
 
 end Game
 
@@ -357,6 +390,16 @@ theorem sum_coalitionKernel_mul [DecidableEq ι] (β : ∀ i, T i → PMF (S i))
   rw [coalitionKernel, PMF.sum_bind_mul]
   refine Finset.sum_congr rfl fun sC _ => ?_
   rw [PMF.sum_map_mul]
+
+/-- Mixing a family of coalition deviations `δ a` via shared randomness `μ : PMF α` produces the
+exact same action-profile kernel as the single correlated deviation `tC ↦ μ.bind fun a => δ a tC`.
+-/
+theorem coalitionKernel_bind [DecidableEq ι] {α : Type*} (β : ∀ i, T i → PMF (S i))
+    (C : Finset ι) (μ : PMF α) (δ : α → (∀ j : C, T j.val) → PMF (∀ j : C, S j.val))
+    (t : ∀ j, T j) :
+    (μ.bind fun a => coalitionKernel β C (δ a) t) =
+      coalitionKernel β C (fun tC => μ.bind fun a => δ a tC) t := by
+  simp only [coalitionKernel, PMF.bind_bind]
 
 /-- A singleton coalition deviation coincides with unilateral strategy replacement in
 `behavioralKernel`. -/
@@ -816,25 +859,79 @@ theorem exists_isBayesianNash [∀ j, Nonempty (S j)] :
 /-! ### `k`-resilient Bayesian Nash equilibria (§8.4.1, p. 192) -/
 
 /-- A behavioral profile `β` is a **`k`-resilient Bayesian Nash equilibrium** of `G`
-([DodisRabin2007], Section 8.4.1, p. 192) if for every coalition `C` of cardinality at most `k`,
-every correlated type-pooling deviation `δC : (∀ j : C, T j.1) → PMF (∀ j : C, S j.1)` of `C`,
-and every member `i ∈ C`, player `i`'s expected payoff under `δC` is at most its equilibrium
-expected payoff. -/
+([AbrahamDolevGonenHalpern2006]; [DodisRabin2007], Section 8.4.1, p. 192) if no nonempty coalition
+`C` of cardinality at most `k` has a correlated type-pooling deviation
+`δC : (∀ j : C, T j.1) → PMF (∀ j : C, S j.1)` under which every member `i ∈ C` strictly improves
+its ex-ante expected payoff. Because `δC` is already an arbitrary joint distribution given pooled
+types `t|_C`, pre-type shared randomness adds no power (`coalitionKernel_bind`). -/
 @[expose] def IsKResilientBayesianNash (k : ℕ) (β : ∀ i, T i → PMF (S i)) : Prop :=
-  ∀ (C : Finset ι), C.card ≤ k →
+  ∀ (C : Finset ι), C.Nonempty → C.card ≤ k →
     ∀ (δC : (∀ j : C, T j.val) → PMF (∀ j : C, S j.val)),
-      ∀ i ∈ C,
-        G.expectedPayoff (coalitionKernel β C δC) i ≤ G.expectedPayoff (behavioralKernel β) i
+      ¬ ∀ i ∈ C,
+        G.expectedPayoff (behavioralKernel β) i < G.expectedPayoff (coalitionKernel β C δC) i
+
+/-- Equivalent existential characterization of `IsKResilientBayesianNash`: under every correlated
+deviation by a nonempty coalition `C` of size at most `k`, at least one member of `C` fails to
+strictly gain. -/
+theorem isKResilientBayesianNash_iff_exists_le {k : ℕ} {β : ∀ i, T i → PMF (S i)} :
+    G.IsKResilientBayesianNash k β ↔
+      ∀ (C : Finset ι), C.Nonempty → C.card ≤ k →
+        ∀ (δC : (∀ j : C, T j.val) → PMF (∀ j : C, S j.val)),
+          ∃ i ∈ C,
+            G.expectedPayoff (coalitionKernel β C δC) i ≤
+              G.expectedPayoff (behavioralKernel β) i := by
+  simp only [IsKResilientBayesianNash, Classical.not_forall, not_lt, exists_prop]
 
 /-- `k`-resilient Bayesian Nash equilibrium is antitone in the coalition bound `k`. -/
 theorem IsKResilientBayesianNash.anti {G : Game ι T S} {k₁ k₂ : ℕ} {β : ∀ i, T i → PMF (S i)}
     (h : G.IsKResilientBayesianNash k₂ β) (hk : k₁ ≤ k₂) :
     G.IsKResilientBayesianNash k₁ β :=
+  fun C hCne hC δC => h C hCne (hC.trans hk) δC
+
+/-- Pre-type shared randomness adds no power to `IsKResilientBayesianNash`: sampling a correlated
+deviation `δ a` from any distribution `μ : PMF α` cannot strictly improve every member of a
+nonempty coalition of size at most `k`. -/
+theorem IsKResilientBayesianNash.not_forall_lt_randomized {G : Game ι T S} {k : ℕ}
+    {β : ∀ i, T i → PMF (S i)} (h : G.IsKResilientBayesianNash k β) {C : Finset ι}
+    (hCne : C.Nonempty) (hC : C.card ≤ k) {α : Type*} (μ : PMF α)
+    (δ : α → (∀ j : C, T j.val) → PMF (∀ j : C, S j.val)) :
+    ¬ ∀ i ∈ C, G.expectedPayoff (behavioralKernel β) i <
+        G.expectedPayoff (fun t => μ.bind fun a => coalitionKernel β C (δ a) t) i := by
+  have hkern : (fun t => μ.bind fun a => coalitionKernel β C (δ a) t) =
+      coalitionKernel β C (fun tC => μ.bind fun a => δ a tC) :=
+    funext fun t => coalitionKernel_bind β C μ δ t
+  rw [hkern]
+  exact h C hCne hC (fun tC => μ.bind fun a => δ a tC)
+
+/-- A behavioral profile `β` is a **strong uniform `k`-resilient Bayesian Nash equilibrium** of `G`
+(`∀ i ∈ C`, forbidding even self-sacrificing coalition deviations in which one member strictly loses
+so another gains; strictly stronger than standard `IsKResilientBayesianNash` for `k ≥ 2`) if for
+every coalition `C` of cardinality at most `k`, every correlated type-pooling deviation `δC`, and
+every member `i ∈ C`, player `i`'s expected payoff under `δC` is at most its equilibrium expected
+payoff. -/
+@[expose] def IsStrongUniformKResilientBayesianNash (k : ℕ) (β : ∀ i, T i → PMF (S i)) : Prop :=
+  ∀ (C : Finset ι), C.card ≤ k →
+    ∀ (δC : (∀ j : C, T j.val) → PMF (∀ j : C, S j.val)),
+      ∀ i ∈ C,
+        G.expectedPayoff (coalitionKernel β C δC) i ≤ G.expectedPayoff (behavioralKernel β) i
+
+/-- Every strong uniform `k`-resilient Bayesian Nash equilibrium is a standard `k`-resilient
+Bayesian Nash equilibrium. -/
+theorem IsStrongUniformKResilientBayesianNash.toKResilientBayesianNash {G : Game ι T S} {k : ℕ}
+    {β : ∀ i, T i → PMF (S i)} (h : G.IsStrongUniformKResilientBayesianNash k β) :
+    G.IsKResilientBayesianNash k β :=
+  fun C ⟨i, hi⟩ hC δC hall => (h C hC δC i hi).not_gt (hall i hi)
+
+/-- Strong uniform `k`-resilient Bayesian Nash equilibrium is antitone in the coalition bound `k`.
+-/
+theorem IsStrongUniformKResilientBayesianNash.anti {G : Game ι T S} {k₁ k₂ : ℕ}
+    {β : ∀ i, T i → PMF (S i)} (h : G.IsStrongUniformKResilientBayesianNash k₂ β) (hk : k₁ ≤ k₂) :
+    G.IsStrongUniformKResilientBayesianNash k₁ β :=
   fun C hC δC i hi => h C (hC.trans hk) δC i hi
 
-/-- `1`-resilient Bayesian Nash equilibrium coincides with `IsBayesianNash`. -/
-theorem isKResilientBayesianNash_one_iff {β : ∀ i, T i → PMF (S i)} :
-    G.IsKResilientBayesianNash 1 β ↔ G.IsBayesianNash β := by
+/-- Strong uniform `1`-resilient Bayesian Nash equilibrium coincides with `IsBayesianNash`. -/
+theorem isStrongUniformKResilientBayesianNash_one_iff {β : ∀ i, T i → PMF (S i)} :
+    G.IsStrongUniformKResilientBayesianNash 1 β ↔ G.IsBayesianNash β := by
   constructor
   · intro h i βi
     have h1 := h {i} (by simp)
@@ -879,11 +976,30 @@ theorem isKResilientBayesianNash_one_iff {β : ∀ i, T i → PMF (S i)} :
     rw [hkern]
     exact h i βi
 
-/-- **Linearity of coalition deviations**: a behavioral profile `β` is a `k`-resilient Bayesian
-Nash equilibrium iff no coalition of size at most `k` can strictly improve any member via a
-deterministic pooled-type deviation `dC : (∀ j : C, T j.1) → (∀ j : C, S j.1)`. -/
-theorem isKResilientBayesianNash_iff_pure {k : ℕ} {β : ∀ i, T i → PMF (S i)} :
-    G.IsKResilientBayesianNash k β ↔
+/-- Standard `1`-resilient Bayesian Nash equilibrium coincides with `IsBayesianNash`. -/
+theorem isKResilientBayesianNash_one_iff {β : ∀ i, T i → PMF (S i)} :
+    G.IsKResilientBayesianNash 1 β ↔ G.IsBayesianNash β := by
+  rw [← G.isStrongUniformKResilientBayesianNash_one_iff]
+  refine ⟨fun h C hC δC i hi => ?_, fun h => h.toKResilientBayesianNash⟩
+  have hCeq : C = {i} :=
+    Finset.eq_singleton_iff_unique_mem.mpr ⟨hi, fun j hj => by
+      by_contra hne
+      have h2 : 2 ≤ C.card := Finset.one_lt_card.mpr ⟨j, hj, i, hi, hne⟩
+      omega⟩
+  subst hCeq
+  by_contra hlt
+  push Not at hlt
+  exact h {i} ⟨i, Finset.mem_singleton_self i⟩ (by simp) δC (by simpa using hlt)
+
+/-- **Linearity of coalition deviations (strong uniform variant)**: a behavioral profile `β` is a
+strong uniform `k`-resilient Bayesian Nash equilibrium iff no coalition of size at most `k` can
+strictly improve any member via a deterministic pooled-type deviation
+`dC : (∀ j : C, T j.1) → (∀ j : C, S j.1)`. (For standard strict-all-gain `IsKResilientBayesianNash`
+at `k ≥ 2`, pure-deviation resilience does *not* imply resilience against correlated mixed
+deviations, because randomizing between opposing unilateral gains can make every coalition member
+strictly better off.) -/
+theorem isStrongUniformKResilientBayesianNash_iff_pure {k : ℕ} {β : ∀ i, T i → PMF (S i)} :
+    G.IsStrongUniformKResilientBayesianNash k β ↔
       ∀ (C : Finset ι), C.card ≤ k →
         ∀ (dC : (∀ j : C, T j.val) → ∀ j : C, S j.val),
           ∀ i ∈ C,
