@@ -790,4 +790,97 @@ private example :
       (by norm_num),
     not_realizes_maliciousGMWAuth_wrongSFE andCircuit gFalse xTrue 0 hne⟩
 
+private example (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1)) :
+    let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+    let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+    let M := gmwCapVal 2 1 1 C
+    let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+    let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
+    (Probability.IsPPTOn (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (IdealFunctionality.wordStep (authGMWPartyPort 2)
+        (WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 4)))
+        fun q => (fAuthGMWBounded 2 4).onInput q.1 q.2)) ∧
+    (Probability.IsPPTOn (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (IdealFunctionality.wordStep (authGMWBackPort 2)
+        (WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 4)))
+        (fAuthGMWBounded 2 4).onBackdoor)) ∧
+    (let codec := fun _ _ => WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (Fin 2 → Bool))
+     let iI := WordInterface.net (authGMWPartyPort 2)
+     let iE := WordInterface.protocol (sfePartyPort 2 1 1)
+       (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)
+     Probability.IsOraclePPTOn
+       (Probability.encHandlerCall (encPPTParam 2) (Turing.MultiTapeTM.encFinite iE.Channel)
+         Cslib.Encoding.encBits)
+       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+       fun x => wordHandle (maliciousGMWAuthHybrid 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) ∧
+    (let codec := fun _ _ =>
+       WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 M))
+     let iI := WordInterface.net (gmwAuthIdealNetPort 2 1 1)
+     let iE := WordInterface.net (gmwAuthRealNetPort 2 1 1)
+     Probability.IsOraclePPTOn
+       (Probability.encHandlerCall (encPPTParam 2) (Turing.MultiTapeTM.encFinite iE.Channel)
+         Cslib.Encoding.encBits)
+       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+       fun x =>
+         wordHandle (maliciousGMWAuthSim 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) :=
+  let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+  let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+  let M := gmwCapVal 2 1 1 C
+  let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+  let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
+  ⟨fAuthGMWBounded_onInput_isPPT 2 4, fAuthGMWBounded_onBackdoor_isPPT 2 4,
+    maliciousGMWAuthHybrid_handle_isOraclePPT 2 1 1 C,
+    maliciousGMWAuthSim_handle_isOraclePPT 2 1 1 C⟩
+
+-- Temporary `module` usability clients for the exports of `MaliciousGMW.Certificates` and
+-- `MaliciousGMW.Realize` that have no library client yet.
+private example
+    (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1))
+    {Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (GMWAuthRealQ 2 1) (GMWAuthRealR 2 1)}
+    (hZ : Z.IsPPT (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)) :
+    Adversary.IsPPT (maliciousGMWAuthSim 2 1 1 C) (gmwAuthIdealNetPort 2 1 1)
+      (gmwAuthRealNetPort 2 1 1) ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthSource 2 1 1 _ _) (maliciousGMWAuthTarget 2 1 1 _ _)
+      (maliciousGMWAuthProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthSource 2 1 1 _ _) (maliciousGMWAuthTarget 2 1 1 _ _)
+      (maliciousGMWAuthBoundedProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthExecCutSource 2 1 1 (gmwAuthRealNetPort 2 1 1))
+      (maliciousGMWAuthExecCutTarget 2 1 1 C (gmwAuthRealNetPort 2 1 1))
+      (maliciousGMWAuthProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
+      exec (maliciousGMWAuthProtocol 2 1 1 C) (dummyAdversary 2 _ _) ∅ Z κ z) ∧
+    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
+      exec (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol
+        (compSim (maliciousGMWAuthSim 2 1 1 C) (dummyAdversary 2 _ _)) ∅ Z κ z) :=
+  let ctl := gmwAuthRealNetPort 2 1 1
+  let hA : (maliciousGMWAuthExecCutSource 2 1 1 ctl).Eligible ctl (dummyAdversary 2 _ _) :=
+    ⟨Adversary.isPPT_dummyAdversary 2 ctl, Machine.isReplyBounded_id (WordInterface.net ctl)⟩
+  ⟨maliciousGMWAuthSim_isPPT 2 1 1 C,
+    maliciousGMWAuth_emulatesOn 2 1 1 C ctl,
+    maliciousGMWAuthBounded_emulatesOn 2 1 1 C ctl,
+    maliciousGMWAuth_emulatesOn_execCut 2 1 1 C ctl,
+    isPPT_real_exec_maliciousGMWAuth 2 1 1 C ctl hA ∅ ⟨hZ, trivial⟩,
+    isPPT_ideal_exec_maliciousGMWAuth 2 1 1 C ctl hA ∅ ⟨hZ, trivial⟩⟩
+
+private example :
+    (fAuthGMWBounded 2 4).IsPPT (authGMWPartyPort 2) (authGMWBackPort 2) ∧
+    (maliciousGMWAuthHybrid 2 1 1 andCircuit).IsPPT (sfePartyPort 2 1 1)
+      (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)
+      (authGMWPartyPort 2) ∧
+    Machine.IsReplyBounded (maliciousGMWAuthHybrid 2 1 1 andCircuit)
+      (WordInterface.net (authGMWPartyPort 2))
+      (WordInterface.protocol (sfePartyPort 2 1 1)
+        (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)) :=
+  ⟨fAuthGMWBounded_isPPT 2 4, maliciousGMWAuthHybrid_isPPT 2 1 1 andCircuit,
+    maliciousGMWAuthHybrid_isReplyBounded 2 1 1 andCircuit⟩
+
 end CslibFrontierTests.Crypto.OTCompletenessConcrete

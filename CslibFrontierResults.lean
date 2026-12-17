@@ -188,6 +188,7 @@ import CslibFrontierResults.Entries.StateComplexityUnary
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.QMAStrongAmplification
 import CslibFrontierResults.Entries.NFAReversalLowerBound
+import CslibFrontierResults.Entries.TriggeringModel
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.StateComplexityQuotient
 import CslibFrontierResults.Entries.StateComplexityReverse
@@ -442,6 +443,7 @@ import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
 import CslibFrontierResults.Entries.InvertingOntoFunctionsMachines
 import CslibFrontierResults.Entries.DollarPad
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
+import CslibFrontierResults.Entries.ValiantSPCircuitLB
 import CslibFrontierResults.Entries.MarkovMixingLowerBounds
 import CslibFrontierResults.Entries.FredmanMinPlus
 import CslibFrontierResults.Entries.FoldedWronskianRankCondenser
