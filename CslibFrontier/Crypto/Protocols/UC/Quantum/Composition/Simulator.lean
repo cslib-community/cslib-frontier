@@ -13,14 +13,32 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 /-!
 # Simulator and call bounds for local quantum subroutine replacement
 
-For an outer protocol using one child, `qHybridSim` forwards calls to the outer
-party and network ports. On the child network it runs the given simulator with
-the original wire loan. The forwarding branches need one call even when that
-simulator has budget zero.
+The simulator for a child protocol handles calls on the child network. The enclosing
+simulator forwards calls to the outer party and network ports. The forwarding branches
+need one call even when the child simulator has budget zero.
 
-The environment `qAbsorbHybrid` runs the outer protocol with a fresh register
-beside the original advice. The two absorptions use the classical `absorbPoly`
-budget. All bounds count calls per activation, including private samples.
+A machine budget bounds initialization and each activation separately. An environment
+budget bounds the total calls in its program for each input. Each port call, private
+sample or device operation counts as one call, even for an arbitrary unitary or a
+measurement. These bounds leave computation time unrestricted.
+
+## Main definitions
+
+* `liftChild` embeds a child query in the routed network and preserves its wire loan.
+* `qHybridSimMachine` combines the two forwarding branches with the child simulator.
+* `qHybridSim` lifts this machine to a simulator family.
+* `qAbsorbHybrid` runs the outer protocol in the environment with a fresh register
+  beside the original advice.
+
+## Main results
+
+* `qDummyAdversary_polyBounded` bounds the dummy by one call.
+* `qCompSim_polyBounded` bounds attachment of an adversary to a simulator.
+* `qHybridSim_polyBounded` allows one extra call for forwarding.
+* `qAbsorbAdversary_polyBounded` and `qAbsorbHybrid_polyBounded` bound the total
+  environment cost of each absorption using `absorbPoly`.
+
+Execution equivalence and the composition theorem are separate steps.
 -/
 
 public section
