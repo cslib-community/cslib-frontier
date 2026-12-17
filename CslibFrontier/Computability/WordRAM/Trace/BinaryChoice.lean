@@ -26,6 +26,8 @@ load word at every tick, forcing unused fields and the entire halted suffix to z
 
 ## Main results
 
+* `mem_support_of_mem_interpret`: every result listed by the binary interpreter `answers` is a
+  possible result of the program.
 * `select_outcomes`: the two choice bits enumerate the binary outcomes of `stepRand`.
 * `checkSlot_eq`: a slot is accepted precisely with the forced load word.
 * `sum_slots`, `sum_replay`: weighted sums over slots equal weighted sums over native paths.
@@ -50,6 +52,18 @@ outcomes. A request of any other arity has no path in the binary public model. -
 
 /-- A fair request has two ordered occurrences in the native binary trace. -/
 @[simp] theorem answers_one : answers 1 = [0, 1] := rfl
+
+/-- Every result that the binary interpreter lists is a possible result of the program. -/
+theorem mem_support_of_mem_interpret {α : Type} {m : ProbComp α} {a : α}
+    (ha : a ∈ OracleComp.interpret (spec := unifSpec) answers m) : a ∈ m.support := by
+  induction m using OracleComp.induction with
+  | pure b => exact List.mem_singleton.mp ha
+  | query_bind q cont ih =>
+    change a ∈ OracleComp.interpret answers (OracleComp.query q >>= cont) at ha
+    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, List.bind_eq_flatMap,
+      List.mem_flatMap] at ha
+    obtain ⟨i, -, hi⟩ := ha
+    exact OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨i, by simp, ih i hi⟩
 
 /-- Native clocked paths with multiplicity, including repeated terminal configurations. -/
 @[expose] def paths (w : ℕ) (p : Program B r) (t : ℕ) (cfg : RandCfg r) : List (RandCfg r) :=
