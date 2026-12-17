@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.Programmabl
 import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.AuthenticatedConcrete
-import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Forwarding
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.LocalSecurity
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
@@ -254,6 +253,15 @@ example :
         (Polynomial.X.comp (Polynomial.X + 1) + 1 + 1))
       (fun _ _ _ => 0) :=
   (GEmulatesWithin.refl coinSetup coinReaderProto).compose xorWithCoin_polyBounded
+
+-- The forwarding branch fits inside the same polynomial as plain replacement.
+example :
+    GEmulatesWithin coinSetup
+      (gCompose xorWithCoin coinReaderProto)
+      (gCompose xorWithCoin coinReaderProto)
+      (compSimPoly (Polynomial.X.comp (Polynomial.X + 1) + 1))
+      (fun _ _ _ => 0) :=
+  (GEmulatesWithin.refl coinSetup coinReaderProto).compose_tight xorWithCoin_polyBounded
 
 /-- Dummy-adversary completeness equivalence in the `coinSetup` model. -/
 example :
@@ -713,6 +721,15 @@ example : ∃ g, AuthEmulatesWithin (flagSetup none) id
     (GlobalPort.compose (poke (some 0)) (readFlag none true))
     (GlobalPort.compose (poke (some 0)) (readFlag none false)) g (fun _ _ _ => 0) := by
   refine ⟨_, flag_secure.compose (poke_bound (some 0)) ?_⟩
+  simp [Set.disjoint_singleton_right, flagRoles]
+
+-- Pin the overhead even when the child protocols differ and the parent can write.
+example : AuthEmulatesWithin (flagSetup none) id
+    (GlobalPort.compose (poke (some 0)) (readFlag none true))
+    (GlobalPort.compose (poke (some 0)) (readFlag none false))
+    (compSimPoly ((Polynomial.X * (1 + 2) + (1 + 1)).comp (Polynomial.X + 1) + 1))
+    (fun _ _ _ => 0) := by
+  apply flag_secure.compose_tight (poke_bound (some 0))
   simp [Set.disjoint_singleton_right, flagRoles]
 
 -- Give the parent the same functionality position instead.
