@@ -33,6 +33,7 @@ has polynomial delay.
 ## Main results
 
 * `Cslib.BudgetTuples.computableInPolyTime_scanStep`: one step of the scan.
+* `Cslib.BudgetTuples.length_encNat_succ_le`: successor bit-length bound for `encNat`.
 * `Cslib.BudgetTuples.computableInPolyTime_budgetNext`: the successor.
 
 ## References
@@ -100,7 +101,7 @@ private theorem length_encList_le_of_prefix {l₁ l₂ : List ℕ} (h : l₁ <+:
   exact (h.sublist.map _).sum_le_sum fun _ _ => Nat.zero_le _
 
 /-- A successor has at most one more bit. -/
-private theorem length_encNat_succ_le (b : ℕ) :
+theorem length_encNat_succ_le (b : ℕ) :
     (encNat (b + 1)).length ≤ (encNat b).length + 1 := by
   rw [length_encNat_eq_size, length_encNat_eq_size]
   refine Nat.size_le.mpr ?_

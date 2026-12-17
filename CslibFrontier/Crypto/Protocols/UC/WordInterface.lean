@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
 
@@ -95,7 +96,9 @@ certificates.
   `toOracleCodec.functionOracle` on encoded requests.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_sum`: encoded sum-interface routing.
 * `Cslib.Crypto.Protocols.UC.WordInterface.runWith_lowerQuery`,
-  `Cslib.ProbOracleComp.runWith_lowerWith_of_inv`, `Cslib.ProbOracleComp.runWith_lowerWith`, and
+  `Cslib.ProbOracleComp.runWith_lowerWith_of_inv`,
+  `Cslib.ProbOracleComp.runWith_lowerWith_of_queriesSatisfy_of_inv`,
+  `Cslib.ProbOracleComp.runWith_lowerWith`, and
   `Cslib.ProbOracleComp.lowerWith_*`: lowered execution agrees with typed execution when every
   supported reply preserves an invariant and fits within `limit` bits, and structural `lowerWith`
   distribution equations over `pure`, `sample`, `bind`, `Option.elim`, and `ite`.
@@ -588,6 +591,36 @@ theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι →
     (fun q t => Machine.closeEval ((M.handle q).run t))
     (fun q st => ProbOracleComp.runWith oracle (I.lowerQuery limit q) st)
     toState (fun q t => (hstep q t).symm) prog s).symm
+
+/-- Lowering through `WordInterface.lowerWith` preserves `runWith` whenever every reachable query
+under invariant `inv` produces replies within `limit`. -/
+theorem runWith_lowerWith_of_queriesSatisfy_of_inv {ι : Type} {E : ι → Type}
+    {α σ : Type} (I : WordInterface E) {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q))
+    (pred : ι → Prop) (inv : σ → Prop)
+    (hfit : ∀ q s, pred q → inv s →
+      ∀ x ∈ (oracle q s).support, inv x.2 ∧ (I.reply q x.1).length ≤ limit)
+    {program : ProbOracleComp E α} (hp : program.QueriesSatisfy pred) {s : σ} (hs : inv s) :
+    runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
+      runWith oracle program s := by
+  induction program using OracleComp.induction generalizing s with
+  | pure a => simp only [lowerWith_pure, runWith_pure]
+  | query_bind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    simp only [PFunctor.FreeM.bind_eq_bind]
+    rcases q with n | q
+    · rw [show (OracleComp.query (spec := probOracleSpec E) (Sum.inl n)) =
+          sample (ProbComp.unifFin n) from rfl,
+        lowerWith_bind, lowerWith_sample, runWith_sample_bind, runWith_sample_bind]
+      exact congrArg (PMF.bind _) (funext fun x => ih x (hcont x) hs)
+    · have hpred : pred q := by simpa only [Sum.elim_inr] using hq
+      have hlq : lowerWith I limit (ProbOracleComp.query q) = I.lowerQuery limit q := by
+        rw [lowerWith, simulate_query]
+      rw [show (OracleComp.query (spec := probOracleSpec E) (Sum.inr q)) =
+          ProbOracleComp.query q from rfl,
+        lowerWith_bind, hlq, runWith_bind, runWith_bind, runWith_query,
+        I.runWith_lowerQuery_at oracle q s fun x hx => (hfit q s hpred hs x hx).2]
+      exact PMF.bind_congr_on_support _ _ _ fun x hx =>
+        ih x.1 (hcont x.1) (hfit q s hpred hs x hx).1
 
 end ProbOracleComp
 

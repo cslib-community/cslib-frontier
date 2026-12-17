@@ -17,7 +17,9 @@ public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PolyTime.BudgetTuples
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -56,9 +58,8 @@ asymptotic Gap-CDH results for `C ≠ {1}` belong to the follow-up UC OPRF reduc
   `Cslib.Crypto.Protocols.UC.OPRF.closeTo_oprfGapCDHHandler_unif`: uniform-randomness Gap-CDH
   handler and `2 / 2 ^ κ` close-to step bound against `oprfGapCDHHandler`.
 * `Cslib.Crypto.Protocols.UC.OPRF.UnifiedReplyInv`,
-  `Cslib.Crypto.Protocols.UC.OPRF.unifiedStep_reply_length_le`,
-  `Cslib.Crypto.Protocols.UC.OPRF.runWith_lowerWith_of_queriesSatisfy_of_inv`: reply-cap invariant
-  and wire-lowering preservation for `unifiedStep`.
+  `Cslib.Crypto.Protocols.UC.OPRF.unifiedStep_reply_length_le`: reply-cap invariant and
+  wire-lowering preservation for `unifiedStep`.
 * `Cslib.Crypto.Protocols.UC.OPRF.isOraclePPTOn_oprfToGapCDHWord`: uniform strict oracle-PPT
   certificate for `oprfToGapCDHWord`.
 
@@ -395,6 +396,8 @@ structure OPRFGapCDHState : Type where
     FunctionOracleComp Unit (List Bool × OPRFGapCDHState) :=
   let d := inp.groupParameters
   let rep := (oprfRealNetPort F descDecoder).reply
+  -- Type-bridging identity map so `st.pending` aligns with the tuple encoding in
+  -- `isOraclePPTOn_oprfGapCDHRawNetStep`.
   let pend := st.pending.map fun p : List Bool × ℕ => (p.1, p.2)
   match OPRFNetQ.equivSum netQ with
   | .inl () => pure (rep (.inr (.inl (.params d))), st)
@@ -757,15 +760,6 @@ private theorem mem_support_sample_eval {Query : Type} {spec : Query → Type} {
       ProbComp.eval_unifFin]
     simp
 
-private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α] :
-    ∀ (l : List (α × β)) {k : α} {v : β}, l.lookup k = some v → (k, v) ∈ l
-  | [], _, _, h => by cases h
-  | (a, b) :: rest, k, v, h => by
-    dsimp only [List.lookup] at h
-    split at h
-    · rename_i heq; cases h; simp only [beq_iff_eq] at heq; subst heq; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_of_lookup_eq_some rest h)
-
 private theorem length_encOPRFParty_inps (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (req : List Bool) (i : Fin 2) (q : OPRFInput)
     (h : (oprfPartyPort F descDecoder).queryDecoder.decode req = (i, q)) :
@@ -837,16 +831,6 @@ private theorem length_encOPRFRealNet_ro_bits (F : DecodablePrimeOrderGroupFamil
     · cases h
   · cases h
 
-private theorem length_encOPRFGapCDHState_allowed_succ (allowed : ℕ) :
-    (encNat (allowed + 1)).length ≤ (encNat allowed).length + 1 := by
-  by_cases ha : allowed = 0
-  · subst ha; decide
-  · have hlt : allowed + 1 < 2 ^ ((encNat allowed).length + 1) := by
-      have hself : allowed < 2 ^ (encNat allowed).length := by
-        rw [encNat_apply, Nat.size_eq_bits_len]; exact Nat.lt_size_self allowed
-      rw [pow_succ]; omega
-    exact (length_encNat_le_of_lt_two_pow hlt).trans (le_refl _)
-
 private noncomputable def gapStepDesc (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (dFallback : F.Desc) (req : List Bool) : F.Desc :=
   match (oprfRealNetPort F descDecoder).queryDecoder.decode req with
@@ -903,7 +887,7 @@ private theorem ensureTableWord_inv_growth {Query : Type} {spec : Query → Type
   | some val =>
     simp only [hlu] at hev
     supp_cases hev
-    exact ⟨htab (x, y) (mem_of_lookup_eq_some tab' hlu), htab, by omega⟩
+    exact ⟨htab (x, y) (List.mem_of_lookup_eq_some hlu), htab, by omega⟩
   | none =>
     simp only [hlu] at hev
     supp_cases hev with ⟨y₀, hy₀, rfl, rfl⟩
@@ -955,7 +939,7 @@ private theorem oprfGapCDHPartyStep_preserve (F : DecodablePrimeOrderGroupFamily
     | allow =>
       simp only [OPRFInput.equivSum, Equiv.coe_fn_mk] at hres
       supp_cases hres
-      have ha := length_encOPRFGapCDHState_allowed_succ st.allowed
+      have ha := Cslib.BudgetTuples.length_encNat_succ_le st.allowed
       refine ⟨hst, ?_⟩
       dsimp only
       enc_len [encOPRFGapCDHState_apply, gapGrowth]
@@ -1122,7 +1106,7 @@ private theorem oprfGapCDHRawNetStep_preserve (F : DecodablePrimeOrderGroupFamil
         have hrp : st.resp = none := by
           simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hc
           exact hc.1.1.2
-        have ha := length_encOPRFGapCDHState_allowed_succ st.serverUsed
+        have ha := Cslib.BudgetTuples.length_encNat_succ_le st.serverUsed
         have hresp : (if F.isElem (c.1.groupParameters, c.1.leftPublic) then
             F.smul (c.1.groupParameters, p.2, c.1.leftPublic) else []).length ≤
             F.elemLenBound c.1.groupParameters := by
@@ -1358,21 +1342,6 @@ end PPT
 section UniformAndReplyBounds
 
 open Cslib.Crypto.Protocols.OPRF
-
-theorem eval_dyadicSample_eq_sampleBinaryNat (bits : ℕ → ℕ) (κ : ℕ) :
-    (dyadicSample bits κ).eval = (ProbComp.sampleBinaryNat (bits κ)).eval := by
-  classical
-  ext y
-  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat, PMF.map_apply]
-  split_ifs with hy
-  · rw [tsum_eq_single (⟨y, hy⟩ : Fin (2 ^ bits κ)) fun x hx => by
-        simp only [ite_eq_right_iff]; intro heq; exact absurd (Fin.ext heq.symm) hx,
-      PMF.uniformOfFintype_apply, Fintype.card_fin]
-    simp only [↓reduceIte, Nat.cast_pow, Nat.cast_ofNat]
-  · rw [eq_comm, tsum_eq_zero_iff]
-    intro _
-    simp only [ite_eq_right_iff]
-    exact fun _ => by omega
 
 private theorem closeTo_sampleNonzeroExp_uniformVal (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) :
@@ -1663,54 +1632,6 @@ theorem closeTo_oprfGapCDHHandler_unif (F : DecodablePrimeOrderGroupFamily)
       exact closeTo_refl_le
     · exact closeTo_oprfGapCDHRO_unif F descDecoder outBits inp b rq st
 
-private theorem runWith_lowerQuery_at {ι : Type} {E : ι → Type} {σ : Type}
-    (I : WordInterface E) {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) (s : σ)
-    (hfit : ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit) :
-    ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) s = oracle q s := by
-  rw [WordInterface.lowerQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, WordInterface.encodeOracle_apply]
-  generalize hq : I.decodeQuery (I.channel q) (I.request q) = q'
-  rw [I.decodeQuery_request] at hq
-  subst hq
-  simp only [PMF.map_comp, Function.comp_def]
-  exact (Probability.PMF.map_congr_on_support (oracle q s)
-    (fun x : E q × σ => (I.decodeReply q (List.take limit (I.reply q x.1)), x.2)) id fun x hx => by
-      rw [List.take_of_length_le (hfit x hx), I.decodeReply_reply]
-      rfl).trans (PMF.map_id _)
-
-/-- Lowering through `WordInterface.lowerWith` preserves `runWith` whenever every reachable query
-under invariant `inv` produces replies within `limit`. -/
-theorem runWith_lowerWith_of_queriesSatisfy_of_inv {ι : Type} {E : ι → Type}
-    {α σ : Type} (I : WordInterface E) {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q))
-    (pred : ι → Prop) (inv : σ → Prop)
-    (hfit : ∀ q s, pred q → inv s →
-      ∀ x ∈ (oracle q s).support, inv x.2 ∧ (I.reply q x.1).length ≤ limit)
-    {program : ProbOracleComp E α} (hp : program.QueriesSatisfy pred) {s : σ} (hs : inv s) :
-    ProbOracleComp.runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
-      ProbOracleComp.runWith oracle program s := by
-  induction program using OracleComp.induction generalizing s with
-  | pure a => simp only [ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
-  | query_bind q cont ih =>
-    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    rcases q with n | q
-    · rw [show (OracleComp.query (spec := probOracleSpec E) (Sum.inl n)) =
-          ProbOracleComp.sample (ProbComp.unifFin n) from rfl,
-        ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-        ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind]
-      exact congrArg (PMF.bind _) (funext fun x => ih x (hcont x) hs)
-    · have hpred : pred q := by simpa only [Sum.elim_inr] using hq
-      have hlq : ProbOracleComp.lowerWith I limit (ProbOracleComp.query q) =
-          I.lowerQuery limit q := by
-        rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query]
-      rw [show (OracleComp.query (spec := probOracleSpec E) (Sum.inr q)) =
-          ProbOracleComp.query q from rfl,
-        ProbOracleComp.lowerWith_bind, hlq, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        runWith_lowerQuery_at I oracle q s fun x hx => (hfit q s hpred hs x hx).2]
-      exact PMF.bind_congr_on_support _ _ _ fun x hx =>
-        ih x.1 (hcont x.1) (hfit q s hpred hs x hx).1
-
 /-- Reply-length state invariant for `unifiedStep` under `oprfExecWire`. -/
 @[expose] def UnifiedReplyInv (F : DecodablePrimeOrderGroupFamily) (elemCap outB : ℕ)
     {d : F.Desc} (st : UnifiedState F d) : Prop := (∀ w ∈ st.resp, w.length ≤ elemCap) ∧
@@ -1948,7 +1869,6 @@ theorem unifiedStep_reply_length_le (F : DecodablePrimeOrderGroupFamily)
     (hdesc : (F.encDesc d).length ≤ descCap) (helem : F.elemLenBound d ≤ elemCap)
     (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
     (hq : match q with
-      | .inr (.inr (.inr (.inl (_, .hashGroup d' _)))) => F.elemLenBound d' ≤ elemCap
       | .inr (.inr (.inr (.inr (.hashGroup d' _)))) => F.elemLenBound d' ≤ elemCap
       | _ => True)
     (s : UnifiedState F d) (b0 : Bool) (hinv : UnifiedReplyInv F elemCap (outBits κ) s)
