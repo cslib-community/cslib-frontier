@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty.Concrete
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
@@ -1442,5 +1443,185 @@ example : indepFairMulti2.IsCoalitionSecure 1 :=
     (fun _ _ => Cslib.Crypto.negligible_zero)
 
 end ConcreteCleveWitnesses
+
+section ConcreteMultipartyWitnesses
+
+open scoped ENNReal NNReal
+
+/-- Concrete `Game.advantage` and `Game.IndistinguishableWithin` witnesses on `seqXor4Protocol` and
+`seqXor3Protocol`, exercising `succProbability_uniform_bool`,
+`mpc_cleve_partition_advantage_lower_bound`, `mpc_cleve_half_corrupt_not_indistinguishableWithin`,
+and `WithinCoalitionStep`. -/
+example :
+    let hrep₀ : halfSide 4 0 = 0 := by decide
+    let hrep₁ : halfSide 4 2 = 1 := by decide
+    Cslib.Crypto.Game.succProbability (uniformOfFintype Bool) = (1 / 2 : ℝ≥0) ∧
+      (∀ n : ℕ, ∃ s : AbortStrategy seqXor4Schedule.length,
+        (1 / 18 : ℝ) ≤ Cslib.Crypto.Game.advantage
+          (failStopPartitionGame seqXor4Protocol seqXor4Quit (halfSide 4) 0 hrep₀ 2 hrep₁ s n)
+          (uniformOfFintype Bool)) ∧
+      (WithinCoalitionStep (halfSide 3) 0 (2, 3)
+          (AbortStrategy.abortInitial 0 : AbortStrategy seqXor3Schedule.length) ∧
+        ¬ Cslib.Crypto.Game.IndistinguishableWithin
+          (failStopPartitionGame seqXor3Protocol seqXor3Quit (halfSide 3) ⟨0, by decide⟩
+            (by decide) ⟨2, by decide⟩ (by decide))
+          (fun _ _ => uniformOfFintype Bool) (WithinCoalitionStep (halfSide 3))
+          (fun _ _ => (1 / 15 : ℝ≥0))) := by
+  intro hrep₀ hrep₁
+  refine ⟨succProbability_uniform_bool, fun n => ?_, ?_, ?_⟩
+  · rcases mpc_cleve_partition_advantage_lower_bound seqXor4Protocol seqXor4Quit (halfSide 4)
+        0 hrep₀ 2 hrep₁ (uniformOfFintype Bool) n with ⟨s, hs⟩
+    have hdis : (((seqXor4Protocol.evalWith noOracleWorld (fun _ => ())).map
+        fun res => decide (res.2 0 ≠ res.2 2)) true).toReal = 0 := by
+      simpa using eval_map_const_of_det seqXor4Protocol (fun out => decide (out 0 ≠ out 2)) false
+        fun _ => decide_eq_false (not_not.mpr rfl)
+    rw [hdis, succProbability_uniform_bool] at hs
+    refine ⟨s, le_trans ?_ hs⟩
+    norm_num [seqXor4Schedule]
+  · refine ⟨?_, le_rfl⟩
+    have hcard : (Finset.univ.filter fun i : Fin 3 => halfSide 3 i == 0).card = 2 := by decide
+    simpa [WithinCoalitionStep, AbortStrategy.corruptCoalition] using hcard.le
+  · refine mpc_cleve_half_corrupt_not_indistinguishableWithin (by decide : 2 ≤ 3)
+      seqXor3Protocol seqXor3Quit (uniformOfFintype Bool) 0 3 le_rfl ?_
+    have hdis : (((seqXor3Protocol.evalWith noOracleWorld (fun _ => ())).map
+        fun res => decide (res.2 ⟨0, by decide⟩ ≠ res.2 ⟨(3 + 1) / 2, by decide⟩))
+        true).toReal = 0 := by
+      simpa using eval_map_const_of_det seqXor3Protocol
+        (fun out => decide (out ⟨0, by decide⟩ ≠ out ⟨(3 + 1) / 2, by decide⟩)) false
+        fun _ => decide_eq_false (not_not.mpr rfl)
+    dsimp only
+    rw [hdis, succProbability_uniform_bool]
+    norm_num [seqXor3Schedule]
+
+/-- Concrete step-budget lower bounds (`mpc_cleve_half_corrupt_steps_lower_bound` and
+`mpc_cleve_half_steps_lower_bound_fair`): any `3`-party protocol achieving `1 / 14`-fairness against
+`⌈3 / 2⌉ = 2` corruptions with `100%` honest agreement must run at least `3` message rounds. -/
+example {sc : Schedule 3 noOracleSpec} {Coins : Fin 3 → Type}
+    (proto : Protocol 3 noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool)) (q : QuitMsgs sc)
+    (hagree : ∀ coins, protocolOutDet proto (fun _ => ()) coins ⟨0, by decide⟩ =
+      protocolOutDet proto (fun _ => ()) coins ⟨2, by decide⟩)
+    (hsec :
+      let rep₀ : Fin 3 := ⟨0, by decide⟩
+      let rep₁ : Fin 3 := ⟨(3 + 1) / 2, by decide⟩
+      let hrep₀ : halfSide 3 rep₀ = 0 := by decide
+      let hrep₁ : halfSide 3 rep₁ = 1 := by decide
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (failStopPartitionGame proto q (halfSide 3) rep₀ hrep₀ rep₁ hrep₁)
+        (fun _ _ => uniformOfFintype Bool) (WithinCoalitionStep (halfSide 3))
+        (fun _ _ => (1 / 14 : ℝ≥0))) :
+    1 ≤ (1 / 14 : ℝ) * (4 * sc.length + 2) ∧ (3 : ℝ) ≤ sc.length := by
+  have hsteps := mpc_cleve_half_corrupt_steps_lower_bound (by decide : 2 ≤ 3) proto q
+    (uniformOfFintype Bool) 0 sc.length le_rfl hsec
+  have hfair := mpc_cleve_half_steps_lower_bound_fair (by decide : 2 ≤ 3) proto q
+    (ε := fun _ _ => (1 / 14 : ℝ≥0)) 0 sc.length le_rfl (by norm_num) hsec
+  have hdis : (((proto.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 ⟨0, by decide⟩ ≠ res.2 ⟨(3 + 1) / 2, by decide⟩))
+      true).toReal = 0 := by
+    simpa using eval_map_const_of_det proto
+      (fun out => decide (out ⟨0, by decide⟩ ≠ out ⟨(3 + 1) / 2, by decide⟩)) false
+      fun coins => decide_eq_false (not_not.mpr (hagree coins))
+  have hag : (((proto.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 ⟨0, by decide⟩ = res.2 ⟨(3 + 1) / 2, by decide⟩))
+      true).toReal = 1 :=
+    eval_agree_one proto ⟨0, by decide⟩ ⟨(3 + 1) / 2, by decide⟩ hagree
+  dsimp only at hsteps hfair
+  rw [hdis, succProbability_uniform_bool] at hsteps
+  rw [hag] at hfair
+  norm_num at hsteps hfair ⊢
+  exact ⟨hsteps, hfair⟩
+
+/-- Zero-round characterization checks (`protocolOutQuit_nil`, `zeroRound_agree_sub_half`,
+`zeroRound_agree_bias_le`, `zeroRound_indistinguishableWithin_of_honest_coin`,
+`zeroRoundFairProtocol`, `zeroRoundConstProtocol`, `zeroRound_sharp_witnesses`). -/
+example (corrupt : Fin 3 → Bool) (quitFrom : ℕ) (coins : Fin 3 → Bool) (i : Fin 3) :
+    (protocolOutQuit (zeroRoundFairProtocol 3) () corrupt quitFrom coins i =
+      protocolOutDet (zeroRoundFairProtocol 3) (fun _ => ()) coins i) ∧
+    (let eval := (zeroRoundConstProtocol 3 true).evalWith noOracleWorld (fun _ => ())
+     let agree := ((eval.map fun res => decide (res.2 0 = res.2 1)) true).toReal
+     agree - 1 / 2 =
+       2 * (((eval.map fun res => res.2 0) true).toReal - 1 / 2) *
+         (((eval.map fun res => res.2 1) true).toReal - 1 / 2) ∧
+       agree - 1 / 2 ≤ Cslib.Crypto.Game.guessingAdvantage (eval.map fun res => res.2 0)) ∧
+    (∀ (k : Fin 3),
+      ((zeroRoundFairProtocol 3).evalWith noOracleWorld (fun _ => ())).map (fun res => res.2 k) =
+        uniformOfFintype Bool →
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (failStopQuitGame (zeroRoundFairProtocol 3) () corrupt i)
+        (fun _ _ => uniformOfFintype Bool) (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    (∀ side rep₀ hrep₀ rep₁ hrep₁,
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (failStopPartitionGame (zeroRoundFairProtocol 3) () side rep₀ hrep₀ rep₁ hrep₁)
+        (fun _ _ => uniformOfFintype Bool) (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) := by
+  refine ⟨protocolOutQuit_nil (zeroRoundFairProtocol 3) () corrupt quitFrom coins i, ?_, ?_, ?_⟩
+  · refine ⟨zeroRound_agree_sub_half (zeroRoundConstProtocol 3 true) (by decide : (0 : Fin 3) ≠ 1),
+      (zeroRound_agree_bias_le (zeroRoundConstProtocol 3 true) (by decide : (0 : Fin 3) ≠ 1)).1⟩
+  · intro _ _
+    have hunif : ∀ p : Fin 3,
+        ((zeroRoundFairProtocol 3).evalWith noOracleWorld (fun _ => ())).map (fun res => res.2 p) =
+          uniformOfFintype Bool := fun p => by
+      rw [Protocol.evalWith_eq]
+      simp only [zeroRoundFairProtocol, Steps.evalWith_done, Protocol.outputOfView,
+        Steps.outputAt, pmf_norm, OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_uniform]
+      cases p using Fin.cases with
+      | zero => simp only [Fin.cons_zero, PMF.bind_const, PMF.bind_pure]
+      | succ q' =>
+        cases q' using Fin.cases with
+        | zero => simp only [Fin.cons_succ, Fin.cons_zero, PMF.bind_const, PMF.bind_pure]
+        | succ q'' =>
+          obtain rfl : q'' = 0 := Subsingleton.elim _ _
+          simp only [Fin.cons_succ, Fin.cons_zero, PMF.bind_const, PMF.bind_pure]
+    exact (zeroRound_indistinguishableWithin_of_honest_coin
+      (zeroRoundFairProtocol 3) () hunif).2.1 corrupt i
+  · exact (zeroRound_sharp_witnesses (by decide : 2 ≤ 3) false).1
+
+/-- Exact `t = 1 < 3 / 2` vs. `t = 2 = ⌈3 / 2⌉` separation witness on `fairCoin3Protocol`,
+exercising every `HonestMajoritySeparation` export directly. -/
+example :
+    let hrep₀ : halfSide 3 ⟨0, by decide⟩ = 0 := by decide
+    let hrep₁ : halfSide 3 ⟨2, by decide⟩ = 1 := by decide
+    let msg : Option FairCoin3Phase2Msg := some (false, none, some true)
+    fairCoin3Schedule.length = 12 ∧
+      fairCoin3DecodeParty (true, false) (some true) none none msg = true ∧
+      fairCoin3Xor (fun i => if i = 0 then (true, false) else (false, false)) = true ∧
+      (((fairCoin3Protocol.evalWith noOracleWorld (fun _ => ())).map
+        fun res => decide (res.2 0 = res.2 1)) true).toReal = 1 ∧
+      (∀ (quitFrom : ℕ) (coins : Fin 3 → Bool × Bool),
+        protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == (1 : Fin 3))
+          quitFrom coins 0 =
+        protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == (1 : Fin 3))
+          quitFrom coins 2) ∧
+      (∀ quitFrom n,
+        failStopQuitGame fairCoin3Protocol fairCoin3Quit (fun k => k == (1 : Fin 3)) 0
+          quitFrom n = uniformOfFintype Bool) ∧
+      (failStopPartitionGame fairCoin3Protocol fairCoin3Quit (halfSide 3) ⟨0, by decide⟩
+          hrep₀ ⟨2, by decide⟩ hrep₁ (AbortStrategy.condAbort ⟨4, by decide⟩ false) 0 =
+          uniformOfFintype Bool ∧
+        Cslib.Crypto.Game.IndistinguishableWithin
+          (failStopPartitionGame fairCoin3Protocol fairCoin3Quit (halfSide 3) ⟨0, by decide⟩
+            hrep₀ ⟨2, by decide⟩ hrep₁)
+          (fun _ _ => uniformOfFintype Bool)
+          (fun n (b : ℕ) strat => WithinCoalitionStep (halfSide 3) n (1, b) strat)
+          (fun _ _ => 0)) ∧
+      ¬ Cslib.Crypto.Game.IndistinguishableWithin
+          (failStopPartitionGame fairCoin3Protocol fairCoin3Quit (halfSide 3) ⟨0, by decide⟩
+            hrep₀ ⟨2, by decide⟩ hrep₁)
+          (fun _ _ => uniformOfFintype Bool) (WithinCoalitionStep (halfSide 3))
+          (fun _ _ => (1 / 51 : ℝ≥0)) := by
+  intro hrep₀ hrep₁ msg
+  refine ⟨rfl, rfl, rfl, fairCoin3Protocol_agree_det 0 1, ?_, ?_, ?_, ?_⟩
+  · intro quitFrom coins
+    exact fairCoin3Protocol_agree_le_one_quit (fun k => k == (1 : Fin 3))
+      (by decide) quitFrom coins (by decide) (by decide)
+  · exact (fairCoin3Protocol_fair_le_one_quit (fun k => k == (1 : Fin 3))
+      (by decide) (honest := (0 : Fin 3)) (by decide)).1
+  · have hfs := fairCoin3Protocol_fair_le_one_failStop (halfSide 3) ⟨0, by decide⟩ hrep₀
+      ⟨2, by decide⟩ hrep₁
+    refine ⟨hfs.1 (AbortStrategy.condAbort ⟨4, by decide⟩ false) ?_ 0, hfs.2⟩
+    dsimp only [AbortStrategy.corruptCoalition, fairCoin3Schedule]
+    decide
+  · exact fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin
+      (ε := fun _ _ => (1 / 51 : ℝ≥0)) 0 12 le_rfl (by norm_num)
+
+end ConcreteMultipartyWitnesses
 
 end CslibFrontierTests.Crypto.MPCCleveLowerBound
