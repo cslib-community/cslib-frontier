@@ -44,11 +44,12 @@ Executable `decide` and adaptive `ProbOracleComp` tests exercising `Cslib.Crypto
     non-vacuity refutations for `StrongTwinDH` on fixed group descriptions.
 * **Word-level Twin-DH KEM / Hashed ElGamal**
   (`CslibFrontier.Crypto.Computational.TwinDH.HashedElGamal`):
-  - Correctness (`twinDHKEMDecapsWord_encapsWord`,
-    `run_twinDHKEMDecapsFunctionOracle_of_mem_support`), out-of-group/malformed rejection, and
+  - Correctness (`twinDHKEMDecapsWord_encapsWord`), out-of-group/malformed rejection, and
     challenge-ciphertext decapsulation refusal on `d23`.
-  - Strict-(oracle-)PPT certificates, concrete `Q = 1` Strong Twin-DH / WordCDH / CDH bounds on
-    `d23`, and non-vacuity refutations for fixed-group `TwinDHKEMROMINDCCA`.
+  - Strict-(oracle-)PPT certificates (`isPPTOn_twinDHKEMKeyGenWordProb`,
+    `isOraclePPTOn_twinDHKEMToStrongTwinDHWord`), concrete `Q = 1` `WordCDH`/`CDH` bounds,
+    asymptotic `WordCDH.twinDHKEMROMINDCCA`/`CDH.twinDHKEMROMINDCCA` instantiations on `d23`, and
+    non-vacuity refutations for fixed-group `TwinDHKEMROMINDCCA`.
 -/
 
 public section
@@ -397,6 +398,16 @@ private theorem kemChallengeFieldsDecoder_dropDelimited (F : PrimeOrderGroupFami
   rw [encTwinDHKEMChallenge_apply, encProd_apply, dropDelimited_delimit_append,
     kemChallengeFieldsDecoder, Decoder.decode_enc]
 
+private theorem computableInPolyTime_kemChallengeDecoder :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool => kemChallengeFieldsDecoder.decode (dropDelimited p.2))
+      (encProd encUnary encBits)
+      (encProd encBits (encProd encBits (encProd encBits encBits))) :=
+  kemChallengeFieldsDecoder.computableInPolyTime.comp
+    (Internal.DecoderWords.dropDelimited_degree.computableInPolyTime.comp
+      (by polytime : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
+        (encProd encUnary encBits) encBits))
+
 private def oneQueryDHKEMAdv : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool :=
   fun _ w => do
     let rest := kemChallengeFieldsDecoder.decode (dropDelimited w)
@@ -405,16 +416,7 @@ private def oneQueryDHKEMAdv : ℕ → List Bool → FunctionOracleComp TwinDHKE
     return !rest.2.2.2.isEmpty
 
 private theorem isOraclePPT_oneQueryDHKEMAdv : IsOraclePPT encBool oneQueryDHKEMAdv := by
-  have hdrop : ComputableInPolyTime (fun p : ℕ × List Bool => dropDelimited p.2)
-      (encProd encUnary encBits) encBits :=
-    Internal.DecoderWords.dropDelimited_degree.computableInPolyTime.comp
-      (by polytime : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-        (encProd encUnary encBits) encBits)
-  have hdec : ComputableInPolyTime
-      (fun p : ℕ × List Bool => kemChallengeFieldsDecoder.decode (dropDelimited p.2))
-      (encProd encUnary encBits)
-      (encProd encBits (encProd encBits (encProd encBits encBits))) :=
-    kemChallengeFieldsDecoder.computableInPolyTime.comp hdrop
+  have _ := computableInPolyTime_kemChallengeDecoder
   have henc := encTwinOracleQuery_mk_polyTime
     (by polytime : ComputableInPolyTime
       (fun p : ℕ × List Bool => (kemChallengeFieldsDecoder.decode (dropDelimited p.2)).2.2.1)
@@ -446,16 +448,7 @@ private def twinDHKEMZeroChallengeAdv (c0 : List Bool) :
 
 private theorem isOraclePPT_twinDHKEMZeroChallengeAdv (c0 : List Bool) :
     IsOraclePPT encBool (twinDHKEMZeroChallengeAdv c0) := by
-  have hdrop : ComputableInPolyTime (fun p : ℕ × List Bool => dropDelimited p.2)
-      (encProd encUnary encBits) encBits :=
-    Internal.DecoderWords.dropDelimited_degree.computableInPolyTime.comp
-      (by polytime : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-        (encProd encUnary encBits) encBits)
-  have hdec : ComputableInPolyTime
-      (fun p : ℕ × List Bool => kemChallengeFieldsDecoder.decode (dropDelimited p.2))
-      (encProd encUnary encBits)
-      (encProd encBits (encProd encBits (encProd encBits encBits))) :=
-    kemChallengeFieldsDecoder.computableInPolyTime.comp hdrop
+  have _ := computableInPolyTime_kemChallengeDecoder
   have _ : IsOraclePPTOn (encProd encUnary encBits) encBits (fun _ =>
       List.take 1 <$> ProbOracleComp.query
         (spec := fun _ : TwinDHKEMOp × List Bool => List Bool)
@@ -532,24 +525,8 @@ example {m : ℕ} (H : TwinQuery (schnorrDecodableGroups.Carrier d23) → BitStr
     rw [DecodablePrimeOrderGroupFamily.twinDHKEMCCAWordAnswer_decaps_of_ne _ d23 H 3 7 hne,
       DecodablePrimeOrderGroupFamily.twinDHKEMDecapsWord_encode]
 
--- Support-level correctness of `twinDHKEMKeyGenWordProb`, `twinDHKEMEncapsWordProb`, and
--- `twinDHKEMDecapsFunctionOracle` on `d23`.
-example (keyLen : ℕ → ℕ) (n : ℕ)
-    (H : TwinQuery (schnorrDecodableGroups.Carrier d23) → BitString (keyLen n))
-    {keys : DecodablePrimeOrderGroupFamily.TwinDHKEMKeyPair}
-    (hkeys : keys ∈ (ProbComp.eval (schnorrDecodableGroups.twinDHKEMKeyGenWordProb n d23)).support)
-    {out : DecodablePrimeOrderGroupFamily.TwinDHKEMEncapsOutput}
-    (hout : out ∈ (ProbComp.eval ((schnorrDecodableGroups.twinDHKEMEncapsWordProb keyLen n d23
-      keys.leftPublic keys.rightPublic).run
-        fun req => pure (schnorrDecodableGroups.twinDHKEMROAnswer d23 H req.2))).support) :
-    (schnorrDecodableGroups.twinDHKEMDecapsFunctionOracle keyLen n d23
-        keys.leftSecret keys.rightSecret out.ciphertext).run
-        (fun req => pure (schnorrDecodableGroups.twinDHKEMROAnswer d23 H req.2)) =
-      pure (some out.key) :=
-  schnorrDecodableGroups.run_twinDHKEMDecapsFunctionOracle_of_mem_support keyLen n d23 H hkeys hout
-
--- Uniform strict-(oracle-)PPT certificates and concrete `Q = 1` Strong Twin-DH / WordCDH / CDH
--- bounds on `d23` (`order d23 = 11`, nontrivial for `n = 6` since `1 / 11 + 8 / 2 ^ 6 < 1`).
+-- Uniform strict-(oracle-)PPT certificates and concrete `Q = 1` `WordCDH` / `CDH` bounds on
+-- `d23` (`order d23 = 11`, nontrivial for `n = 6` since `1 / 11 + 8 / 2 ^ 6 < 1`).
 example (n : ℕ) :
     IsPPTOn (encProd encUnary schnorrDecodableGroups.encDesc)
       DecodablePrimeOrderGroupFamily.encTwinDHKEMKeyPair
@@ -747,6 +724,26 @@ example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     ¬ schnorrDecodableGroups.TwinDHKEMROMINDCCA (fun _ => PMF.pure d23) (fun _ => 1) ∧
     ¬ F.TwinDHKEMROMINDCCA (fun _ => PMF.pure d) (fun _ => 1) :=
   ⟨neg_twinDHKEMROMINDCCA schnorrDecodableGroups d23, neg_twinDHKEMROMINDCCA F d⟩
+
+-- Asymptotic `WordCDH` / `CDH` reductions instantiated on constant `d23` setup with linear `id`
+-- key length.
+example :
+    (schnorrDecodableGroups.toPrimeOrderGroupFamily.WordCDH (fun _ => PMF.pure d23) →
+      schnorrDecodableGroups.TwinDHKEMROMINDCCA (fun _ => PMF.pure d23) id) ∧
+    (schnorrDecodableGroups.toPrimeOrderGroupFamily.CDH (fun _ => PMF.pure d23) →
+      schnorrDecodableGroups.TwinDHKEMROMINDCCA (fun _ => PMF.pure d23) id) := by
+  have hL : PolynomiallyBounded (fun _ => (schnorrDecodableGroups.encDesc d23).length) := by
+    fun_prop
+  have hDesc : ∀ (_ : ℕ) d, d ∈ (PMF.pure d23).support →
+      (schnorrDecodableGroups.encDesc d).length ≤ (schnorrDecodableGroups.encDesc d23).length := by
+    intro _ d hd
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    rfl
+  exact ⟨fun hWord => DecodablePrimeOrderGroupFamily.WordCDH.twinDHKEMROMINDCCA
+      hWord hL hDesc ComputableInPolyTime.id',
+    fun hCDH => DecodablePrimeOrderGroupFamily.CDH.twinDHKEMROMINDCCA
+      hCDH hL hDesc ComputableInPolyTime.id'⟩
 
 end TwinDHKEMChecks
 

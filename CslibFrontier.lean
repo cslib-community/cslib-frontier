@@ -7430,6 +7430,7 @@ public import CslibFrontier.Computability.Communication.MerlinArthur.Defs
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Core
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction
