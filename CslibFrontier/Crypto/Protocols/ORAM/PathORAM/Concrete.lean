@@ -8,79 +8,107 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Negligible.Dyadic
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM
+public import Mathlib.Data.Fin.Tuple.Take
 
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.Negligible
 
 /-!
-# Concrete Obliviousness, Overflow, and Capacity Bounds for Path ORAM
+# Concrete Leaf-Index Obliviousness, Overflow, and Capacity Bounds for Path ORAM
 
-This module lifts the non-adaptive obliviousness theorem (`pathORAM_accessPattern_oblivious`) and
-single-endpoint exponential stash-overflow bound (`pathORAM_stash_overflow_bound`) of
-`Cslib.Crypto.Protocols.ORAM.PathORAM` into the concrete game framework of
-`Cslib.Crypto.Game` (`Game.IndistinguishableWithin`, `Game.SuccWithin`, and
-`Game.Indistinguishable`), and establishes complementary parameter-sharpness separations.
+This module lifts the non-adaptive leaf-index obliviousness theorem
+(`pathORAM_accessPattern_oblivious`) and single-endpoint exponential stash-overflow bound
+(`pathORAM_stash_overflow_bound`) of `Cslib.Crypto.Protocols.ORAM.PathORAM` into the concrete game
+framework of `Cslib.Crypto.Game` (`Game.IndistinguishableWithin`, `Game.SuccWithin`, and
+`Game.Indistinguishable`), extends leaf-index obliviousness to deterministic adaptive operation
+schedules, and establishes complementary non-remapping and tree-capacity refutations.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.ORAM.PathORAM.AdaptiveAddrSchedule`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.AdaptiveORAMSchedule`: adaptive `q`-step Path ORAM schedules
-  where each step's logical address or read/write operation may depend arbitrarily on all prior
-  leaf accesses and returned logical values.
-* `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveORAMRun`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccessDist`,
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.AdaptiveORAMSchedule`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.AdaptiveORAMSchedule.tail`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveORAMRun`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveEvalMem`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.AdaptiveORAMSchedule.toAddrSchedule`: deterministic
+  adaptive `q`-step Path ORAM operation schedules, adaptive execution, logical memory evaluation,
+  and induced address schedules.
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccessDist`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.AdaptiveAccessAdversary`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccessGameLeft`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccessGameRight`: adaptive chosen-operation
-  leaf-access-pattern experiments.
-* `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapAccessDist`,
+  leaf-index access-pattern experiments indexed by security parameter `n : ℕ`.
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapAdaptiveTrace`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapAccessDist`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapAccessGameLeft`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapAccessGameRight`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapCollisionAdversary`: non-remapping counterpart
   omitting `posMap` resampling and its explicit two-query repeat distinguisher.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.oramStates`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.allTimeOverflowDist`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.StashOverflowInstance`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.stashOverflowGame`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.allTimeStashOverflowGame`: single-endpoint and all-time
-  `q`-step concrete stash-overflow experiments.
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.allTimeStashOverflowGame`: non-adaptive, pre-populated
+  single-endpoint and all-time `q`-step concrete stash-overflow experiments.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveORAMRun_correct_and_posMap`: joint functional
+  correctness, invariant preservation, and equivalence between adaptive execution leaf accesses and
+  `adaptivePosMapTrace` (defined in `Core`).
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccessDist_eq_uniform`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccess_indistinguishableWithin`:
-  information-theoretic `0`-advantage adaptive access-pattern indistinguishability for arbitrary
-  `Within` predicates.
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccess_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptiveAccess_indistinguishable`: information-theoretic
+  `0`-error leaf-index-only access-pattern indistinguishability for deterministic adaptive schedules
+  in the pre-populated `initPathORAMState` model, both concretely and across parameter families
+  `L, N, Z, q : ℕ → ℕ`.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapCollision_advantage_eq`: exact
-  `1 - (2 ^ L)⁻¹` distinguishing advantage when `posMap` remapping is omitted (refuting
-  `Game.IndistinguishableWithin` below `1 - (2 ^ L)⁻¹` via
-  `Game.IndistinguishableWithin.not_of_lt`).
+  `1 - (2 ^ L : ℝ≥0)⁻¹` distinguishing advantage when `posMap` remapping is omitted (`2 ≤ N`),
+  refuting `Game.IndistinguishableWithin` below `1 - (2 ^ L : ℝ≥0)⁻¹` whenever `Within` admits
+  `noRemapCollisionAdversary` (non-trivial for `1 ≤ L`).
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAM_allTime_stash_overflow_bound`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.stashOverflow_succWithin`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.allTimeStashOverflow_succWithin`: `Game.SuccWithin`
-  concrete overflow bounds, including the `(q + 1) * 42 * (3 / 5) ^ R` all-time union bound.
+  concrete overflow bounds for fixed non-adaptive pre-populated executions, including the
+  `(q n + 1) * 42 * (3 / 5 : ℝ≥0) ^ R n` all-time union bound.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.singleStepOverflowBound_lt_one_iff`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.allTimeOverflowBound_lt_one`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.allTimeStashOverflow_indistinguishable_pure_false`:
-  non-trivial `< 1` regime thresholds (`8 ≤ R` single-step) and asymptotic `Negligible` recovery
-  for polynomial `q` and linearly growing `R`.
-* `Cslib.Crypto.Protocols.ORAM.PathORAM.card_pathNode`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAMInvariant_stash_length_ge`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.not_stashOverflow_succWithin_of_capacity_lt`: structural
-  tree-capacity lower bound `N ≤ stash.length + Z * (2 ^ (L + 1) - 1)` and probability-`1`
-  overflow refutations witnessing necessity of `Z ≥ 5` (e.g., `Z = 0` with `N ≤ 2 ^ L`) and
-  `N ≤ 2 ^ L` (e.g., `Z = 5` with `Z * (2 ^ (L + 1) - 1) + R < N`).
+  non-trivial `< 1` regime threshold (`8 ≤ R` single-step) and asymptotic `Game.Indistinguishable`
+  recovery against `PMF.pure false` for `PolynomiallyBounded q`, `PolynomiallyLowerBounded R`,
+  `∀ᶠ n, N n ≤ 2 ^ L n`, and `∀ᶠ n, 5 ≤ Z n`.
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.not_stashOverflow_succWithin_of_capacity_lt`,
+  `Cslib.Crypto.Protocols.ORAM.PathORAM.not_allTimeStashOverflow_succWithin_of_capacity_lt`:
+  conditional probability-`1` overflow refutations (`hw : Within n r inst`,
+  `Z n * (2 ^ (L n + 1) - 1) + R n < N n`, `ε n r < 1`) witnessing necessity of side conditions
+  `hZ : 5 ≤ Z` (e.g., `Z = 0` with `N ≤ 2 ^ L`) and `hN : N ≤ 2 ^ L` (e.g., `Z = 5` with excess
+  `N`). In the pre-populated `initPathORAMState` model, the all-time refutation triggers already at
+  step `0` (including `q = 0`).
 
 ## Scope
 
-* **Access-pattern model**: As documented in `Core` and `PathORAM`, physical transcripts expose
-  accessed leaf indices in `Fin q → Fin (2 ^ L)` from a pre-populated `initPathORAMState`; full
-  [StefanovEtAl2013] / [StefanovEtAl2018] §3.6 ORAM security also requires encrypted dummy-padded
-  buckets and §3.4 lazy empty-tree initialization (tracked in #13384, #5293).
-* **Deterministic `Z < 5` vs. probabilistic `1 ≤ Z ≤ 4` witness**: The structural capacity lower
-  bound refutes omitting `hZ : 5 ≤ Z` deterministically at `Z = 0` while `N ≤ 2 ^ L` holds (since
-  every block is forced into the stash). For `1 ≤ Z ≤ 4` and `N ≤ 2 ^ L`, the `2 ^ (L + 1) - 1`
-  tree buckets accommodate all `N` blocks, so showing tight probabilistic tail breakdowns requires
+* **Leaf-index-only access-pattern model**: As documented in `Core` and `PathORAM`, physical
+  transcripts in `adaptiveAccessDist`, `adaptiveAccessGameLeft`, and `adaptiveAccessGameRight`
+  expose only accessed leaf indices in `Fin (q n) → Fin (2 ^ L n)` from a pre-populated
+  `initPathORAMState` (unencrypted, unpadded server buckets and unbounded client stash), and
+  adversaries choose deterministic adaptive operation schedules rather than interactive randomized
+  strategies; full [StefanovEtAl2013] / [StefanovEtAl2018] §3.6 ORAM security also requires
+  encrypted dummy-padded buckets and §3.4 lazy empty-tree initialization (tracked in #13384,
+  #5293).
+* **Non-adaptive pre-populated overflow games**: `allTimeOverflowDist`, `stashOverflowGame`, and
+  `allTimeStashOverflowGame` evaluate fixed (non-adaptive) operation sequences
+  `ops n : Fin (q n) → ORAMOp (N n) Val` starting from pre-populated `initPathORAMState`.
+* **Capacity refutations (`Z = 0` / excess `N`) vs. intermediate `1 ≤ Z ≤ 4`**: Using
+  `pathORAMInvariant_stash_length_ge` (`Core`), the capacity-deficit refutations depend
+  explicitly on admissibility `hw : Within n r inst`, `hcap`, and `hε < 1`, and trigger already
+  at step `0` (even `q = 0`) for `allTimeStashOverflowGame`; for `Z = 0` with `N ≤ 2 ^ L` they
+  refute omitting `hZ : 5 ≤ Z`, and for `Z = 5` with excess `N` they refute omitting
+  `hN : N ≤ 2 ^ L`. For `1 ≤ Z ≤ 4` and `N ≤ 2 ^ L`, the `2 ^ (L + 1) - 1` tree buckets
+  accommodate all `N` blocks, so establishing tight probabilistic tail breakdowns requires
   non-worst-case subtree tail estimation.
 
 ## References
@@ -101,31 +129,7 @@ open scoped NNReal ENNReal BigOperators
 open Cslib.Crypto
 open Cslib.Probability.PMF
 
-/-! ### Adaptive Access-Pattern Obliviousness -/
-
-/-- Adaptive `q`-step logical-address schedule: step `k` chooses the next block address in `Fin N`
-as an arbitrary function of the `k` previously accessed leaves `Fin k.val → Fin (2 ^ L)`. -/
-abbrev AdaptiveAddrSchedule (L N q : ℕ) :=
-  (k : Fin q) → (Fin k.val → Fin (2 ^ L)) → Fin N
-
-/-- Residual `q`-step adaptive address schedule obtained after observing the first leaf `p₀`. -/
-@[expose] def AdaptiveAddrSchedule.tail {L N q : ℕ}
-    (sched : AdaptiveAddrSchedule L N (q + 1)) (p₀ : Fin (2 ^ L)) :
-    AdaptiveAddrSchedule L N q :=
-  fun j ps => sched j.succ (Fin.cons p₀ ps)
-
-/-- Adaptive position-map trace recording accessed leaves and final position map when each step's
-logical address depends arbitrarily on prior leaf accesses. -/
-@[expose] def adaptivePosMapTrace {L N : ℕ} :
-    ∀ {q : ℕ}, AdaptiveAddrSchedule L N q → (Fin N → Fin (2 ^ L)) → (Fin q → Fin (2 ^ L)) →
-      PosMapTraceResult L N q
-  | 0, _, pm, _ => ⟨Fin.elim0, pm⟩
-  | _ + 1, sched, pm, fresh =>
-    let a₀ := sched 0 Fin.elim0
-    let p₀ := pm a₀
-    let rest := adaptivePosMapTrace (sched.tail p₀) (Function.update pm a₀ (fresh 0))
-      (fun i => fresh i.succ)
-    ⟨Fin.cons p₀ rest.accesses, rest.finalPosMap⟩
+/-! ### Adaptive Leaf-Index Access-Pattern Obliviousness -/
 
 /-- Adaptive `q`-step Path ORAM operation schedule: step `k` chooses the next read/write operation
 in `ORAMOp N Val` as an arbitrary function of both the `k` previously accessed leaves and the `k`
@@ -247,82 +251,6 @@ theorem adaptiveORAMRun_correct_and_posMap {L N q : ℕ} {Val : Type*} [Inhabite
       | zero => simp [adaptivePosMapTrace, p₀, ← hp₀_addr]
       | succ j => simpa [adaptivePosMapTrace, ← hp₀_addr] using congrFun hacc' j
 
-private def stepPosMapEquiv (L N : ℕ) (a : Fin N) :
-    (Fin N → Fin (2 ^ L)) × Fin (2 ^ L) ≃ Fin (2 ^ L) × (Fin N → Fin (2 ^ L)) where
-  toFun p := (p.1 a, Function.update p.1 a p.2)
-  invFun q := (Function.update q.2 a q.1, q.2 a)
-  left_inv p := Prod.ext (funext fun x => by by_cases hx : x = a <;> simp [hx]) (by simp)
-  right_inv q := Prod.ext (by simp) (funext fun x => by by_cases hx : x = a <;> simp [hx])
-
-/-- Under a uniform initial position map and independent uniform fresh leaves, the joint law of
-`adaptivePosMapTrace sched pm₀ fresh` is independent uniform leaf accesses paired with a uniform
-final position map, generalizing `posMapTrace_pmf_eq` to arbitrary adaptive address schedules. -/
-theorem adaptivePosMapTrace_pmf_eq {L N q : ℕ} (sched : AdaptiveAddrSchedule L N q) :
-    (do
-      let pm₀ ← uniformOfFintype (Fin N → Fin (2 ^ L))
-      let fresh ← uniformOfFintype (Fin q → Fin (2 ^ L))
-      pure (adaptivePosMapTrace sched pm₀ fresh)) =
-    (do
-      let ps ← uniformOfFintype (Fin q → Fin (2 ^ L))
-      let pm ← uniformOfFintype (Fin N → Fin (2 ^ L))
-      pure (PosMapTraceResult.mk ps pm)) := by
-  induction q with
-  | zero =>
-    have h0 : uniformOfFintype (Fin 0 → Fin (2 ^ L)) = PMF.pure Fin.elim0 :=
-      PMF.ext fun f => by
-        rw [Subsingleton.elim f Fin.elim0, uniformOfFintype_apply, PMF.pure_apply]
-        simp
-    simp only [adaptivePosMapTrace, h0, PMF.pure_bind, Bind.bind, Pure.pure]
-  | succ q ih =>
-    have hsplit : ∀ {β : Type} (g : (Fin (q + 1) → Fin (2 ^ L)) → PMF β),
-        (uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))).bind g =
-          (uniformOfFintype (Fin (2 ^ L))).bind fun v₀ =>
-            (uniformOfFintype (Fin q → Fin (2 ^ L))).bind fun vr =>
-              g (Fin.cons v₀ vr) := fun g => by
-      relabel_uniform (Fin.consEquiv (fun _ : Fin (q + 1) => Fin (2 ^ L))).symm
-      exact congrArg g
-        ((Fin.consEquiv (fun _ : Fin (q + 1) => Fin (2 ^ L))).apply_symm_apply _).symm
-    calc (do
-            let pm₀ ← uniformOfFintype (Fin N → Fin (2 ^ L))
-            let fresh ← uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))
-            pure (adaptivePosMapTrace sched pm₀ fresh))
-        = (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₀ =>
-            (uniformOfFintype (Fin (2 ^ L))).bind fun f₀ =>
-              (uniformOfFintype (Fin q → Fin (2 ^ L))).map fun vr =>
-                let a₀ := sched 0 Fin.elim0
-                let r := adaptivePosMapTrace (sched.tail (pm₀ a₀))
-                  (Function.update pm₀ a₀ f₀) vr
-                PosMapTraceResult.mk (Fin.cons (pm₀ a₀) r.accesses) r.finalPosMap := by
-          congr 1
-          funext pm₀
-          change (uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))).bind _ = _
-          rw [hsplit]
-          simp only [PMF.map, Function.comp_def, Fin.cons_zero, Fin.cons_succ, adaptivePosMapTrace]
-          rfl
-      _ = (uniformOfFintype (Fin (2 ^ L))).bind fun p₀ =>
-            (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₁ =>
-              (uniformOfFintype (Fin q → Fin (2 ^ L))).map fun vr =>
-                let r := adaptivePosMapTrace (sched.tail p₀) pm₁ vr
-                PosMapTraceResult.mk (Fin.cons p₀ r.accesses) r.finalPosMap := by
-          relabel_uniform (stepPosMapEquiv L N (sched 0 Fin.elim0))
-      _ = (uniformOfFintype (Fin (2 ^ L))).bind fun p₀ =>
-            (uniformOfFintype (Fin q → Fin (2 ^ L))).bind fun ps =>
-              (uniformOfFintype (Fin N → Fin (2 ^ L))).map fun pm =>
-                PosMapTraceResult.mk (Fin.cons p₀ ps) pm := by
-          congr 1
-          funext p₀
-          have ih' := congrArg
-            (PMF.map fun r : PosMapTraceResult L N q =>
-              PosMapTraceResult.mk (Fin.cons p₀ r.accesses) r.finalPosMap)
-            (ih (sched.tail p₀))
-          simpa [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using ih'
-      _ = (do
-            let ps ← uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))
-            let pm ← uniformOfFintype (Fin N → Fin (2 ^ L))
-            pure (PosMapTraceResult.mk ps pm)) := by
-          symm
-          exact hsplit _
-
 /-- Adaptive leaf-access-pattern distribution generated by `Z`-Path ORAM starting from
 `initPathORAMState Z pm₀ mem₀` with uniform initial position map and independent uniform fresh
 leaves. -/
@@ -349,54 +277,58 @@ theorem adaptiveAccessDist_eq_uniform {L N q : ℕ} {Val : Type*} [Inhabited Val
   simp only [h1]
   simpa [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const] using h2
 
-/-- Chosen-operation adaptive access-pattern adversary for depth-`L`, `N`-block `Z`-Path ORAM over
-`q` steps: specifies two initial logical memories, two adaptive operation schedules, and a
-randomized Boolean distinguisher on the `q`-step physical leaf-access trace. -/
-structure AdaptiveAccessAdversary (L N q : ℕ) (Val : Type*) where
-  /-- Initial logical memory in the left world. -/
-  mem₀ : Fin N → Val
-  /-- Initial logical memory in the right world. -/
-  mem₁ : Fin N → Val
-  /-- Adaptive `q`-step operation schedule in the left world. -/
-  sched₀ : AdaptiveORAMSchedule L N q Val
-  /-- Adaptive `q`-step operation schedule in the right world. -/
-  sched₁ : AdaptiveORAMSchedule L N q Val
-  /-- Randomized distinguisher applied to the `q`-step physical leaf-access sequence. -/
-  distinguish : ℕ → (Fin q → Fin (2 ^ L)) → Game
+/-- Chosen-operation deterministic adaptive leaf-index access-pattern adversary family for
+depth-`L n`, `N n`-block `Z`-Path ORAM over `q n` steps in the pre-populated `initPathORAMState`
+model: specifies two initial logical memories, two deterministic adaptive operation schedules, and a
+randomized Boolean distinguisher on the `q n`-step physical leaf-index transcript. -/
+structure AdaptiveAccessAdversary (L N q : ℕ → ℕ) (Val : Type*) where
+  /-- Initial logical memory in the left world at security parameter `n`. -/
+  mem₀ : (n : ℕ) → Fin (N n) → Val
+  /-- Initial logical memory in the right world at security parameter `n`. -/
+  mem₁ : (n : ℕ) → Fin (N n) → Val
+  /-- Deterministic adaptive `q n`-step operation schedule in the left world. -/
+  sched₀ : (n : ℕ) → AdaptiveORAMSchedule (L n) (N n) (q n) Val
+  /-- Deterministic adaptive `q n`-step operation schedule in the right world. -/
+  sched₁ : (n : ℕ) → AdaptiveORAMSchedule (L n) (N n) (q n) Val
+  /-- Randomized distinguisher applied to the `q n`-step physical leaf-index transcript. -/
+  distinguish : (n : ℕ) → (Fin (q n) → Fin (2 ^ L n)) → Game
 
-/-- Left adaptive access-pattern obliviousness game for `Z`-Path ORAM. -/
-@[expose] noncomputable def adaptiveAccessGameLeft {L N q : ℕ} {Val : Type*} [Inhabited Val]
-    (Z : ℕ) (adv : AdaptiveAccessAdversary L N q Val) (n : ℕ) : Game :=
-  (adaptiveAccessDist Z adv.mem₀ adv.sched₀).bind (adv.distinguish n)
+/-- Left adaptive leaf-index access-pattern obliviousness game for `Z`-Path ORAM in the
+pre-populated `initPathORAMState` model (unencrypted, unpadded buckets; unbounded stash). -/
+@[expose] noncomputable def adaptiveAccessGameLeft {L N q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
+    (Z : ℕ → ℕ) (adv : AdaptiveAccessAdversary L N q Val) (n : ℕ) : Game :=
+  (adaptiveAccessDist (Z n) (adv.mem₀ n) (adv.sched₀ n)).bind (adv.distinguish n)
 
-/-- Right adaptive access-pattern obliviousness game for `Z`-Path ORAM. -/
-@[expose] noncomputable def adaptiveAccessGameRight {L N q : ℕ} {Val : Type*} [Inhabited Val]
-    (Z : ℕ) (adv : AdaptiveAccessAdversary L N q Val) (n : ℕ) : Game :=
-  (adaptiveAccessDist Z adv.mem₁ adv.sched₁).bind (adv.distinguish n)
+/-- Right adaptive leaf-index access-pattern obliviousness game for `Z`-Path ORAM in the
+pre-populated `initPathORAMState` model (unencrypted, unpadded buckets; unbounded stash). -/
+@[expose] noncomputable def adaptiveAccessGameRight {L N q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
+    (Z : ℕ → ℕ) (adv : AdaptiveAccessAdversary L N q Val) (n : ℕ) : Game :=
+  (adaptiveAccessDist (Z n) (adv.mem₁ n) (adv.sched₁ n)).bind (adv.distinguish n)
 
-/-- **Concrete adaptive access-pattern obliviousness**: `adaptiveAccessGameLeft` and
-`adaptiveAccessGameRight` are identically distributed for every adversary, yielding `0`
-distinguishing error under any `Within` predicate. -/
-theorem adaptiveAccess_indistinguishableWithin {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
+/-- **Concrete adaptive leaf-index access-pattern obliviousness**: in the pre-populated
+`initPathORAMState` model with deterministic adaptive schedules, `adaptiveAccessGameLeft` and
+`adaptiveAccessGameRight` are identically distributed on physical leaf-index transcripts, yielding
+`0` distinguishing error under any `Within` predicate. -/
+theorem adaptiveAccess_indistinguishableWithin {L N Z q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
     {Resource : Type*} {Within : ℕ → Resource → AdaptiveAccessAdversary L N q Val → Prop} :
     Game.IndistinguishableWithin (adaptiveAccessGameLeft (L := L) (N := N) (q := q) Z)
       (adaptiveAccessGameRight (L := L) (N := N) (q := q) Z) Within (fun _ _ => 0) := by
   intro n r adv _
   simp [adaptiveAccessGameLeft, adaptiveAccessGameRight, adaptiveAccessDist_eq_uniform]
 
-/-- **Asymptotic adaptive access-pattern obliviousness**: exact `0`-error indistinguishability
-recovers `Game.Indistinguishable` for any admissibility class. -/
-theorem adaptiveAccess_indistinguishable {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
+/-- **Asymptotic adaptive leaf-index access-pattern obliviousness**: exact `0`-error
+indistinguishability of physical leaf-index transcripts in the pre-populated `initPathORAMState`
+model recovers `Game.Indistinguishable` across arbitrary parameter families `L, N, Z, q : ℕ → ℕ`
+and any admissibility class. -/
+theorem adaptiveAccess_indistinguishable {L N Z q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
     (Admissible : AdaptiveAccessAdversary L N q Val → Prop) :
     Game.Indistinguishable (adaptiveAccessGameLeft (L := L) (N := N) (q := q) Z)
-      (adaptiveAccessGameRight (L := L) (N := N) (q := q) Z) Admissible := by
-  intro adv _
-  have hadv : (fun n => Game.advantage (adaptiveAccessGameLeft Z adv n)
-      (adaptiveAccessGameRight Z adv n)) = fun _ => 0 := by
-    funext n
-    simp [adaptiveAccessGameLeft, adaptiveAccessGameRight, adaptiveAccessDist_eq_uniform]
-  rw [hadv]
-  exact negligible_zero
+      (adaptiveAccessGameRight (L := L) (N := N) (q := q) Z) Admissible :=
+  (adaptiveAccess_indistinguishableWithin (L := L) (N := N) (Z := Z) (q := q)
+    (Resource := Unit) (Within := fun _ _ _ => True)).indistinguishable
+      (fun _ => True)
+      (fun _ _ => ⟨fun _ => (), trivial, Filter.Eventually.of_forall fun _ => trivial⟩)
+      fun _ _ => negligible_zero
 
 /-! ### Non-Remapping Sharpness Separation -/
 
@@ -420,24 +352,26 @@ while advancing logical memory sequentially. -/
   (uniformOfFintype (Fin N → Fin (2 ^ L))).map fun pm₀ => noRemapAdaptiveTrace mem₀ pm₀ sched
 
 /-- Left obliviousness game for the non-remapping ORAM baseline. -/
-@[expose] noncomputable def noRemapAccessGameLeft {L N q : ℕ} {Val : Type*}
+@[expose] noncomputable def noRemapAccessGameLeft {L N q : ℕ → ℕ} {Val : Type*}
     (adv : AdaptiveAccessAdversary L N q Val) (n : ℕ) : Game :=
-  (noRemapAccessDist adv.mem₀ adv.sched₀).bind (adv.distinguish n)
+  (noRemapAccessDist (adv.mem₀ n) (adv.sched₀ n)).bind (adv.distinguish n)
 
 /-- Right obliviousness game for the non-remapping ORAM baseline. -/
-@[expose] noncomputable def noRemapAccessGameRight {L N q : ℕ} {Val : Type*}
+@[expose] noncomputable def noRemapAccessGameRight {L N q : ℕ → ℕ} {Val : Type*}
     (adv : AdaptiveAccessAdversary L N q Val) (n : ℕ) : Game :=
-  (noRemapAccessDist adv.mem₁ adv.sched₁).bind (adv.distinguish n)
+  (noRemapAccessDist (adv.mem₁ n) (adv.sched₁ n)).bind (adv.distinguish n)
 
 /-- Explicit two-read collision adversary distinguishing non-remapping ORAM: reads address `0`
 twice in the left world (`sched₀`) and distinct addresses `0, 1` in the right world (`sched₁`),
-then tests whether both physical leaf indices coincide. -/
+then tests whether both physical leaf indices coincide. Refuting `Game.IndistinguishableWithin`
+also requires `Within` admission at parameter `n` and `1 ≤ L` for non-zero advantage. -/
 @[expose] noncomputable def noRemapCollisionAdversary (L : ℕ) {N : ℕ} {Val : Type*}
-    [Inhabited Val] (hN : 2 ≤ N) : AdaptiveAccessAdversary L N 2 Val where
-  mem₀ := fun _ => default
-  mem₁ := fun _ => default
-  sched₀ := fun _ _ _ => ⟨⟨0, by omega⟩, none⟩
-  sched₁ := fun k _ _ => ⟨if k.val = 0 then ⟨0, by omega⟩ else ⟨1, hN⟩, none⟩
+    [Inhabited Val] (hN : 2 ≤ N) :
+    AdaptiveAccessAdversary (fun _ => L) (fun _ => N) (fun _ => 2) Val where
+  mem₀ := fun _ _ => default
+  mem₁ := fun _ _ => default
+  sched₀ := fun _ _ _ _ => ⟨⟨0, by omega⟩, none⟩
+  sched₁ := fun _ k _ _ => ⟨if k.val = 0 then ⟨0, by omega⟩ else ⟨1, hN⟩, none⟩
   distinguish := fun _ ps => PMF.pure (decide (ps 0 = ps 1))
 
 private lemma noRemapCollision_left_eq_pure_true {L N : ℕ} {Val : Type*} [Inhabited Val]
@@ -445,8 +379,8 @@ private lemma noRemapCollision_left_eq_pure_true {L N : ℕ} {Val : Type*} [Inha
     noRemapAccessGameLeft (noRemapCollisionAdversary L hN (Val := Val)) n = PMF.pure true := by
   have hconst : (fun pm₀ : Fin N → Fin (2 ^ L) =>
       (noRemapCollisionAdversary L hN (Val := Val)).distinguish n
-        (noRemapAdaptiveTrace (noRemapCollisionAdversary L hN (Val := Val)).mem₀ pm₀
-          (noRemapCollisionAdversary L hN (Val := Val)).sched₀)) =
+        (noRemapAdaptiveTrace ((noRemapCollisionAdversary L hN (Val := Val)).mem₀ n) pm₀
+          ((noRemapCollisionAdversary L hN (Val := Val)).sched₀ n))) =
       fun _ => PMF.pure true :=
     funext fun pm₀ => by
       simp [noRemapCollisionAdversary, noRemapAdaptiveTrace, AdaptiveORAMSchedule.tail]
@@ -454,114 +388,43 @@ private lemma noRemapCollision_left_eq_pure_true {L N : ℕ} {Val : Type*} [Inha
   dsimp only [Function.comp_def]
   rw [hconst, PMF.bind_const]
 
-private lemma uniformOfFintype_two_eq_apply {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] :
-    ((uniformOfFintype (Fin 2 → α)).bind fun f => PMF.pure (decide (f 0 = f 1))) true =
-      (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  let e : (Fin 2 → α) ≃ α × α :=
-    ⟨fun f => (f 0, f 1), fun p => ![p.1, p.2],
-      fun f => funext fun i => by fin_cases i <;> rfl, fun _ => rfl⟩
-  have hsplit : (uniformOfFintype (Fin 2 → α)).bind (fun f => PMF.pure (decide (f 0 = f 1))) =
-      (uniformOfFintype α).bind fun x =>
-        (uniformOfFintype α).map fun y => decide (x = y) := by
-    relabel_uniform e
-  rw [hsplit, PMF.bind_apply]
-  have hfiber : ∀ x : α, ((uniformOfFintype α).map fun y => decide (x = y)) true =
-      (Fintype.card α : ℝ≥0∞)⁻¹ := fun x => by
-    rw [PMF.map_apply, tsum_eq_single x]
-    · simp [uniformOfFintype_apply]
-    · intro y hy
-      have hne : x ≠ y := Ne.symm hy
-      simp [hne]
-  simp_rw [hfiber, ENNReal.tsum_mul_right, _root_.PMF.tsum_coe, one_mul]
-
 /-- The explicit non-remapping distinguisher `noRemapCollisionAdversary` achieves exact
-advantage `1 - (2 ^ L : ℝ≥0)⁻¹`. -/
+advantage `1 - (2 ^ L : ℝ≥0)⁻¹` (strictly positive whenever `1 ≤ L`). -/
 theorem noRemapCollision_advantage_eq {L N : ℕ} {Val : Type*} [Inhabited Val]
     (hN : 2 ≤ N) (n : ℕ) :
     Game.advantage (noRemapAccessGameLeft (noRemapCollisionAdversary L hN (Val := Val)) n)
       (noRemapAccessGameRight (noRemapCollisionAdversary L hN (Val := Val)) n) =
       1 - (2 ^ L : ℝ≥0)⁻¹ := by
-  have hl : Game.succProbability
-      (noRemapAccessGameLeft (noRemapCollisionAdversary L hN (Val := Val)) n) = 1 := by
-    rw [noRemapCollision_left_eq_pure_true, Game.succProbability, PMF.pure_apply]
-    simp
-  let a₀ : Fin N := ⟨0, by omega⟩
-  let a₁ : Fin N := ⟨1, hN⟩
-  let emb : Fin 2 ↪ Fin N := ⟨fun i => if i = 0 then a₀ else a₁, fun i j hij => by
-    fin_cases i <;> fin_cases j <;> simp_all [a₀, a₁]⟩
   have hr_dist : noRemapAccessGameRight (noRemapCollisionAdversary L hN (Val := Val)) n =
-      (uniformOfFintype (Fin 2 → Fin (2 ^ L))).bind fun f => PMF.pure (decide (f 0 = f 1)) := by
-    have hmap : noRemapAccessGameRight (noRemapCollisionAdversary L hN (Val := Val)) n =
-        ((uniformOfFintype (Fin N → Fin (2 ^ L))).map (fun pm₀ (i : Fin 2) => pm₀ (emb i))).bind
-          fun f => PMF.pure (decide (f 0 = f 1)) := by
-      rw [noRemapAccessGameRight, noRemapAccessDist]
-      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-        noRemapCollisionAdversary, noRemapAdaptiveTrace, Fin.cons_zero]
-      rfl
-    rw [hmap, uniformOfFintype_pi_map_comp_embedding emb]
+      (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₀ =>
+        PMF.pure (decide (pm₀ ⟨0, by omega⟩ = pm₀ ⟨1, hN⟩)) := by
+    rw [noRemapAccessGameRight, noRemapAccessDist, PMF.bind_map]
+    simp only [Function.comp_def, noRemapCollisionAdversary, noRemapAdaptiveTrace,
+      AdaptiveORAMSchedule.tail, Fin.cons_zero]
+    rfl
   have hr : Game.succProbability
       (noRemapAccessGameRight (noRemapCollisionAdversary L hN (Val := Val)) n) =
       (2 ^ L : ℝ≥0)⁻¹ := by
-    have hcard : ((2 ^ L : ℕ) : ℝ≥0∞).toNNReal = (2 ^ L : ℝ≥0) := by
-      rw [ENNReal.toNNReal_natCast]
-      norm_cast
-    rw [Game.succProbability, hr_dist, uniformOfFintype_two_eq_apply, Fintype.card_fin,
-      ENNReal.toNNReal_inv, hcard]
-  have hle : (2 ^ L : ℝ≥0)⁻¹ ≤ 1 :=
-    inv_le_one_of_one_le₀ (by exact_mod_cast Nat.one_le_pow L 2 (by decide))
-  rw [Game.advantage, NNReal.nnDist_eq, hl, hr, tsub_eq_zero_of_le hle,
-    max_eq_left (show (0 : ℝ≥0) ≤ 1 - (2 ^ L : ℝ≥0)⁻¹ from bot_le)]
+    rw [Game.succProbability, hr_dist,
+      eval_uniformOfFintype_pi_eq_pair (by simp [Fin.ext_iff]),
+      Fintype.card_fin, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    norm_cast
+  rw [noRemapCollision_left_eq_pure_true, Game.advantage_pure_true_left, Game.failProbability_eq,
+    hr]
 
-/-! ### Multi-Step Stash Overflow Bounds (`Game.SuccWithin`) and Regime Checks -/
-
-private def takeOps {N q : ℕ} {Val : Type*} (ops : Fin q → ORAMOp N Val) {k : ℕ}
-    (hk : k ≤ q) : Fin k → ORAMOp N Val :=
-  fun i => ops (Fin.castLE hk i)
-
-private def takeFresh {L q : ℕ} (fresh : Fin q → Fin (2 ^ L)) {k : ℕ}
-    (hk : k ≤ q) : Fin k → Fin (2 ^ L) :=
-  fun i => fresh (Fin.castLE hk i)
+/-! ### Non-Adaptive Multi-Step Stash Overflow Bounds (`Game.SuccWithin`) and Regime Checks -/
 
 /-- Trajectory of all `q + 1` Path ORAM states visited during a `q`-step execution (`0` is the
-initial state `st₀`, and step `k + 1` applies `oramStep` on `ops k` and `fresh k`). -/
-@[expose] def oramStates {L N : ℕ} {Val : Type*} [Inhabited Val] (cap : Option ℕ) :
-    ∀ {q : ℕ}, PathORAMState L N Val → (Fin q → ORAMOp N Val) → (Fin q → Fin (2 ^ L)) →
-      Fin (q + 1) → PathORAMState L N Val
-  | 0, st, _, _, _ => st
-  | _ + 1, st, ops, fresh, k =>
-    Fin.cases st (fun j =>
-      oramStates cap (oramStep cap st (ops 0) (fresh 0)).state
-        (fun i => ops i.succ) (fun i => fresh i.succ) j) k
-
-private lemma oramStates_zero {L N q : ℕ} {Val : Type*} [Inhabited Val] (cap : Option ℕ)
-    (st₀ : PathORAMState L N Val) (ops : Fin q → ORAMOp N Val) (fresh : Fin q → Fin (2 ^ L)) :
-    oramStates cap st₀ ops fresh 0 = st₀ := by
-  cases q <;> rfl
-
-private lemma oramStates_eq_oramRun_take {L N q : ℕ} {Val : Type*} [Inhabited Val]
-    (cap : Option ℕ) (st₀ : PathORAMState L N Val) (ops : Fin q → ORAMOp N Val)
-    (fresh : Fin q → Fin (2 ^ L)) {k : ℕ} (hk : k ≤ q) :
-    oramStates cap st₀ ops fresh ⟨k, Nat.lt_succ_of_le hk⟩ =
-      (oramRun cap st₀ (takeOps ops hk) (takeFresh fresh hk)).finalState := by
-  induction k generalizing q st₀ with
-  | zero =>
-    cases q with
-    | zero => rfl
-    | succ q => rfl
-  | succ k ih =>
-    cases q with
-    | zero => omega
-    | succ q =>
-      have hk' : k ≤ q := Nat.le_of_succ_le_succ hk
-      change oramStates cap (oramStep cap st₀ (ops 0) (fresh 0)).state
-        (fun i => ops i.succ) (fun i => fresh i.succ) ⟨k, Nat.lt_succ_of_le hk'⟩ =
-        (oramRun cap (oramStep cap st₀ (ops 0) (fresh 0)).state
-          (fun i => takeOps ops hk i.succ) (fun i => takeFresh fresh hk i.succ)).finalState
-      rw [ih _ _ _ hk']
-      congr 1
+initial state `st₀`, and step `k` equals the final state after running the `k`-step prefix). -/
+@[expose] def oramStates {L N q : ℕ} {Val : Type*} [Inhabited Val] (cap : Option ℕ)
+    (st₀ : PathORAMState L N Val) (ops : Fin q → ORAMOp N Val) (fresh : Fin q → Fin (2 ^ L))
+    (k : Fin (q + 1)) : PathORAMState L N Val :=
+  (oramRun cap st₀ (Fin.take k.val (Nat.le_of_lt_succ k.isLt) ops)
+    (Fin.take k.val (Nat.le_of_lt_succ k.isLt) fresh)).finalState
 
 /-- Boolean experiment outputting `true` iff at least one intermediate state among steps `0, …, q`
-of `Z`-Path ORAM has stash length strictly exceeding `R`. -/
+of a fixed non-adaptive pre-populated execution of `Z`-Path ORAM has stash length strictly
+exceeding `R`. -/
 @[expose] noncomputable def allTimeOverflowDist {L N q : ℕ} {Val : Type*} [Inhabited Val]
     (Z : ℕ) (mem₀ : Fin N → Val) (ops : Fin q → ORAMOp N Val) (R : ℕ) : Game :=
   (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₀ =>
@@ -569,8 +432,9 @@ of `Z`-Path ORAM has stash length strictly exceeding `R`. -/
       decide (∃ k : Fin (q + 1),
         (oramStates (some Z) (initPathORAMState Z pm₀ mem₀) ops fresh k).stash.length > R)
 
-/-- **All-time stash-overflow union bound**: for `N ≤ 2 ^ L` and `5 ≤ Z`, the probability that any
-state across steps `0, …, q` exceeds stash threshold `R` is at most `(q + 1) * 42 * (3 / 5) ^ R`. -/
+/-- **Non-adaptive all-time stash-overflow union bound**: for `N ≤ 2 ^ L` and `5 ≤ Z`, the
+probability that any state across steps `0, …, q` of a fixed execution from pre-populated
+`initPathORAMState` exceeds stash threshold `R` is at most `(q + 1) * 42 * (3 / 5) ^ R`. -/
 theorem pathORAM_allTime_stash_overflow_bound {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
     (hN : N ≤ 2 ^ L) (hZ : 5 ≤ Z) (mem₀ : Fin N → Val)
     (ops : Fin q → ORAMOp N Val) (R : ℕ) :
@@ -598,20 +462,18 @@ theorem pathORAM_allTime_stash_overflow_bound {L N Z q : ℕ} {Val : Type*} [Inh
       (μ.toOuterMeasure (B k)).toReal ≤ 42 * (3 / 5 : ℝ) ^ R := fun k _ => by
     have hk : k.val ≤ q := Nat.le_of_lt_succ k.isLt
     have hpush : μ.map (fun pair => oramStates (some Z) (initPathORAMState Z pair.1 mem₀)
-        ops pair.2 k) = pathORAMRunDist (L := L) Z mem₀ (takeOps ops hk) := by
+        ops pair.2 k) = pathORAMRunDist (L := L) Z mem₀ (Fin.take k.val hk ops) := by
       dsimp only [μ, pathORAMRunDist]
       rw [← uniformOfFintype_bind_map (fun pm₀ fresh =>
         oramStates (some Z) (initPathORAMState Z pm₀ mem₀) ops fresh k)]
       congr 1
       funext pm₀
       rw [← uniformOfFintype_pi_map_comp_embedding (Fin.castLEEmb hk), PMF.map_comp]
-      congr 1
-      funext fresh
-      exact oramStates_eq_oramRun_take (some Z) (initPathORAMState Z pm₀ mem₀) ops fresh hk
+      rfl
     rw [show B k = (fun pair => oramStates (some Z) (initPathORAMState Z pair.1 mem₀)
         ops pair.2 k) ⁻¹' {st | st.stash.length > R} from rfl,
       ← PMF.toOuterMeasure_map_apply, hpush]
-    exact pathORAM_stash_overflow_bound hN hZ mem₀ (takeOps ops hk) R
+    exact pathORAM_stash_overflow_bound hN hZ mem₀ (Fin.take k.val hk ops) R
   rw [hev]
   have hunion := toOuterMeasure_toReal_le_card_mul μ (Finset.univ : Finset (Fin (q + 1))) B
     (E := E) (fun x hx => by
@@ -619,58 +481,55 @@ theorem pathORAM_allTime_stash_overflow_bound {L N Z q : ℕ} {Val : Type*} [Inh
       exact ⟨k, Finset.mem_univ k, hk⟩) hBk
   simpa [Finset.card_univ, Fintype.card_fin, Nat.cast_add, Nat.cast_one] using hunion
 
-/-- Adversary/workload family choosing initial memory and `q n`-step operations at security
+/-- Non-adaptive workload family choosing initial memory and fixed `q n`-step operations at security
 parameter `n`. -/
-structure StashOverflowInstance (L N q : ℕ → ℕ) (Val : Type*) where
+structure StashOverflowInstance (N q : ℕ → ℕ) (Val : Type*) where
   /-- Initial logical memory at security parameter `n`. -/
   mem₀ : (n : ℕ) → Fin (N n) → Val
-  /-- Sequence of `q n` read/write operations at security parameter `n`. -/
+  /-- Fixed sequence of `q n` read/write operations at security parameter `n`. -/
   ops : (n : ℕ) → Fin (q n) → ORAMOp (N n) Val
 
-/-- Single-endpoint stash-overflow experiment at security parameter `n`. -/
-@[expose] noncomputable def stashOverflowGame {L N q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
-    (Z R : ℕ → ℕ) (inst : StashOverflowInstance L N q Val) (n : ℕ) : Game :=
+/-- Non-adaptive, pre-populated single-endpoint stash-overflow experiment at security parameter
+`n`. -/
+@[expose] noncomputable def stashOverflowGame {N q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
+    (L Z R : ℕ → ℕ) (inst : StashOverflowInstance N q Val) (n : ℕ) : Game :=
   (pathORAMRunDist (L := L n) (Z n) (inst.mem₀ n) (inst.ops n)).map fun st =>
     decide (st.stash.length > R n)
 
-/-- All-time `q n`-step stash-overflow experiment at security parameter `n`. -/
-@[expose] noncomputable def allTimeStashOverflowGame {L N q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
-    (Z R : ℕ → ℕ) (inst : StashOverflowInstance L N q Val) (n : ℕ) : Game :=
+/-- Non-adaptive, pre-populated all-time `q n`-step stash-overflow experiment at security
+parameter `n`. -/
+@[expose] noncomputable def allTimeStashOverflowGame {N q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
+    (L Z R : ℕ → ℕ) (inst : StashOverflowInstance N q Val) (n : ℕ) : Game :=
   allTimeOverflowDist (L := L n) (Z n) (inst.mem₀ n) (inst.ops n) (R n)
 
-/-- **Single-endpoint concrete `Game.SuccWithin` bound**: for `N n ≤ 2 ^ L n` and `5 ≤ Z n`,
-endpoint stash overflow succeeds with probability at most `42 * (3 / 5 : ℝ≥0) ^ R n` under any
-`Within` predicate. -/
+/-- **Non-adaptive single-endpoint concrete `Game.SuccWithin` bound**: for `N n ≤ 2 ^ L n` and
+`5 ≤ Z n` starting from pre-populated `initPathORAMState`, endpoint stash overflow succeeds with
+probability at most `42 * (3 / 5 : ℝ≥0) ^ R n` under any `Within` predicate. -/
 theorem stashOverflow_succWithin {L N Z q R : ℕ → ℕ} {Val : Type*} [Inhabited Val]
-    {Resource : Type*} {Within : ℕ → Resource → StashOverflowInstance L N q Val → Prop}
+    {Resource : Type*} {Within : ℕ → Resource → StashOverflowInstance N q Val → Prop}
     (hN : ∀ n, N n ≤ 2 ^ L n) (hZ : ∀ n, 5 ≤ Z n) :
-    Game.SuccWithin (stashOverflowGame Z R) Within
+    Game.SuccWithin (stashOverflowGame L Z R) Within
       (fun n _ => (42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ R n) := by
   intro n _ inst _
-  rw [← NNReal.coe_le_coe]
-  have hreal : (Game.succProbability (stashOverflowGame Z R inst n) : ℝ) =
-      ((pathORAMRunDist (L := L n) (Z n) (inst.mem₀ n) (inst.ops n)).toOuterMeasure
-        {st | st.stash.length > R n}).toReal := by
-    have hpre : (fun st : PathORAMState (L n) (N n) Val => decide (st.stash.length > R n)) ⁻¹'
-        {true} = {st | st.stash.length > R n} := by
-      ext st
-      simp
-    rw [Game.coe_succProbability, stashOverflowGame, ← PMF.toOuterMeasure_apply_singleton,
-      PMF.toOuterMeasure_map_apply, hpre]
-  rw [hreal]
-  simpa using pathORAM_stash_overflow_bound (hN n) (hZ n) (inst.mem₀ n) (inst.ops n) (R n)
+  rw [← NNReal.coe_le_coe, stashOverflowGame, Game.succProbability_map_eq_toOuterMeasure]
+  simpa [ENNReal.toReal] using
+    pathORAM_stash_overflow_bound (hN n) (hZ n) (inst.mem₀ n) (inst.ops n) (R n)
 
-/-- **All-time concrete `Game.SuccWithin` union bound**: for `N n ≤ 2 ^ L n` and `5 ≤ Z n`, the
-probability of overflowing `R n` at any step `0, …, q n` is at most
-`(q n + 1) * 42 * (3 / 5 : ℝ≥0) ^ R n` under any `Within` predicate. -/
+/-- **Non-adaptive all-time concrete `Game.SuccWithin` union bound**: for `N n ≤ 2 ^ L n` and
+`5 ≤ Z n` starting from pre-populated `initPathORAMState`, the probability of overflowing `R n` at
+any step `0, …, q n` is at most `(q n + 1) * 42 * (3 / 5 : ℝ≥0) ^ R n` under any `Within`
+predicate. -/
 theorem allTimeStashOverflow_succWithin {L N Z q R : ℕ → ℕ} {Val : Type*} [Inhabited Val]
-    {Resource : Type*} {Within : ℕ → Resource → StashOverflowInstance L N q Val → Prop}
+    {Resource : Type*} {Within : ℕ → Resource → StashOverflowInstance N q Val → Prop}
     (hN : ∀ n, N n ≤ 2 ^ L n) (hZ : ∀ n, 5 ≤ Z n) :
-    Game.SuccWithin (allTimeStashOverflowGame Z R) Within
+    Game.SuccWithin (allTimeStashOverflowGame L Z R) Within
       (fun n _ => ((q n + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ R n)) := by
   intro n _ inst _
-  rw [← NNReal.coe_le_coe, Game.coe_succProbability, allTimeStashOverflowGame,
-    ← PMF.toOuterMeasure_apply_singleton]
+  rw [← NNReal.coe_le_coe, allTimeStashOverflowGame,
+    show (Game.succProbability (allTimeOverflowDist (L := L n) (Z n) (inst.mem₀ n)
+        (inst.ops n) (R n)) : ℝ) =
+      ((allTimeOverflowDist (L := L n) (Z n) (inst.mem₀ n) (inst.ops n) (R n)).toOuterMeasure
+        {true}).toReal by simp [Game.coe_succProbability]]
   simpa using pathORAM_allTime_stash_overflow_bound (hN n) (hZ n) (inst.mem₀ n) (inst.ops n) (R n)
 
 /-- **Single-step `< 1` regime threshold**: `42 * (3 / 5 : ℝ≥0) ^ R < 1 ↔ 8 ≤ R`. -/
@@ -679,204 +538,93 @@ theorem singleStepOverflowBound_lt_one_iff (R : ℕ) :
   constructor
   · intro hlt
     by_contra hnot
-    have hR7 : R ≤ 7 := by omega
-    have hpow : (3 / 5 : ℝ≥0) ^ 7 ≤ (3 / 5 : ℝ≥0) ^ R := by
-      have : ((3 / 5 : ℝ) ^ 7 : ℝ) ≤ (3 / 5 : ℝ) ^ R :=
-        pow_le_pow_of_le_one (by norm_num) (by norm_num) hR7
-      exact_mod_cast this
+    have hpow : (3 / 5 : ℝ≥0) ^ 7 ≤ (3 / 5 : ℝ≥0) ^ R :=
+      pow_le_pow_of_le_one (by norm_num) (div_le_one_of_le₀ (by norm_num) (by norm_num))
+        (by omega : R ≤ 7)
     have h7 : (1 : ℝ≥0) < (42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 7 := by norm_num
     exact not_lt_of_ge (h7.le.trans (by gcongr)) hlt
   · intro hR8
-    have hpow : (3 / 5 : ℝ≥0) ^ R ≤ (3 / 5 : ℝ≥0) ^ 8 := by
-      have : ((3 / 5 : ℝ) ^ R : ℝ) ≤ (3 / 5 : ℝ) ^ 8 :=
-        pow_le_pow_of_le_one (by norm_num) (by norm_num) hR8
-      exact_mod_cast this
+    have hpow : (3 / 5 : ℝ≥0) ^ R ≤ (3 / 5 : ℝ≥0) ^ 8 :=
+      pow_le_pow_of_le_one (by norm_num) (div_le_one_of_le₀ (by norm_num) (by norm_num)) hR8
     have h8 : (42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 8 < 1 := by norm_num
     exact (show (42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ R ≤ 42 * (3 / 5 : ℝ≥0) ^ 8 by gcongr).trans_lt h8
 
-/-- **All-time `< 1` regime condition**: the `q`-step union bound is non-trivial (`< 1`) whenever
-`(q + 1) * 42 * 3 ^ R < 5 ^ R`. -/
-theorem allTimeOverflowBound_lt_one {q R : ℕ} (h : (q + 1) * 42 * 3 ^ R < 5 ^ R) :
-    ((q + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ R) < 1 := by
-  have hreal : (((q + 1 : ℕ) : ℝ) * (42 * (3 / 5 : ℝ) ^ R)) < 1 := by
-    rw [div_pow, ← mul_assoc, ← mul_div_assoc, div_lt_one (by positivity)]
-    exact_mod_cast h
-  exact_mod_cast hreal
-
-/-- If `q` is polynomially bounded and `R n` grows at least linearly in `n`
-(`∃ c > 0, ∀ᶠ n, n ≤ c * R n`), the all-time overflow bound `(q n + 1) * 42 * (3 / 5) ^ R n` is
-`Negligible`. -/
-theorem negligible_allTimeStashOverflowBound {q R : ℕ → ℕ} (hq : PolynomiallyBounded q)
-    (hR : ∃ c : ℕ, 0 < c ∧ ∀ᶠ n in Filter.atTop, n ≤ c * R n) :
-    Negligible (fun n => ((q n + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ R n)) := by
-  rcases hR with ⟨c, hc, hlin⟩
-  have hgeom : Negligible (fun m => (3 / 5 : ℝ≥0) ^ m) :=
-    negligible_geometric (by norm_num : (3 / 5 : ℝ≥0) < 1)
-  have htend : Filter.Tendsto R Filter.atTop Filter.atTop := by
-    rw [Filter.tendsto_atTop]
-    intro B
-    filter_upwards [hlin, Filter.eventually_ge_atTop (c * B + 1)] with n hn hge
-    nlinarith
-  have hdecay : Negligible (fun n => (3 / 5 : ℝ≥0) ^ R n) :=
-    hgeom.comp_of_polynomial_bound htend (by fun_prop) hlin
-  have hpoly : PolynomiallyBounded (fun n => (q n + 1) * 42) := by fun_prop
-  convert hdecay.polynomiallyBounded_mul hpoly using 1
-  funext n
-  push_cast
-  ring
-
-/-- **Concrete-to-asymptotic stash-overflow recovery**: for polynomial workloads `q n`, linear
-stash bounds `R n`, `N n ≤ 2 ^ L n`, and `5 ≤ Z n`, all-time stash overflow is
-`Game.Indistinguishable` from `PMF.pure false` for any adversary admissibility class. -/
+/-- **Concrete-to-asymptotic non-adaptive stash-overflow recovery**: for polynomial workloads `q n`,
+polynomially lower-bounded stash thresholds `R n`, eventually `N n ≤ 2 ^ L n`, and eventually
+`5 ≤ Z n` in the pre-populated `initPathORAMState` model, non-adaptive all-time stash overflow is
+`Game.Indistinguishable` from `PMF.pure false` for any admissibility class. -/
 theorem allTimeStashOverflow_indistinguishable_pure_false
     {L N Z q R : ℕ → ℕ} {Val : Type*} [Inhabited Val]
-    (hN : ∀ n, N n ≤ 2 ^ L n) (hZ : ∀ n, 5 ≤ Z n)
-    (hq : PolynomiallyBounded q)
-    (hR : ∃ c : ℕ, 0 < c ∧ ∀ᶠ n in Filter.atTop, n ≤ c * R n)
-    (Admissible : StashOverflowInstance L N q Val → Prop) :
-    Game.Indistinguishable
-      (allTimeStashOverflowGame (L := L) (N := N) Z (q := q) R)
-      (fun _ _ => PMF.pure false) Admissible :=
-  (allTimeStashOverflow_succWithin (L := L) (N := N) (Z := Z) (q := q) (R := R)
-    (Resource := Unit) (Within := fun _ _ _ => True) hN hZ).indistinguishable_pure_false
-      (fun _ => True) (fun _ _ => ⟨fun _ => (), trivial, fun _ => trivial⟩)
-      fun _ _ => negligible_allTimeStashOverflowBound hq hR
+    (hN : ∀ᶠ n in Filter.atTop, N n ≤ 2 ^ L n) (hZ : ∀ᶠ n in Filter.atTop, 5 ≤ Z n)
+    (hq : PolynomiallyBounded q) (hR : PolynomiallyLowerBounded R)
+    (Admissible : StashOverflowInstance N q Val → Prop) :
+    Game.Indistinguishable (allTimeStashOverflowGame L Z R)
+      (fun _ _ => PMF.pure false) Admissible := by
+  intro inst _
+  have hle : ∀ᶠ n in Filter.atTop,
+      ((allTimeStashOverflowGame L Z R inst n).advantage (PMF.pure false) : ℝ) ≤
+        ((q n : ℝ) + 1) * (42 * (3 / 5 : ℝ) ^ R n) := by
+    filter_upwards [hN, hZ] with n hn hz
+    rw [Game.advantage_pure_false, Game.coe_succProbability, ← PMF.toOuterMeasure_apply_singleton]
+    exact pathORAM_allTime_stash_overflow_bound hn hz (inst.mem₀ n) (inst.ops n) (R n)
+  negligible eventually hle
 
-/-! ### Tree Capacity Lower Bound and Parameter Sharpness -/
+/-! ### Tree-Capacity Side-Condition Refutations -/
 
-/-- Exact node count of the depth-`L` full binary tree: `2 ^ (L + 1) - 1`. -/
-theorem card_pathNode (L : ℕ) : Fintype.card (PathNode L) = 2 ^ (L + 1) - 1 := by
-  let e : PathNode L ≃ Σ ℓ : Fin (L + 1), Fin (2 ^ ℓ.val) :=
-    ⟨fun v => ⟨v.level, v.index⟩, fun x => ⟨x.1, x.2⟩, fun _ => rfl, fun _ => rfl⟩
-  rw [Fintype.card_congr e, Fintype.card_sigma]
-  simp only [Fintype.card_fin]
-  induction L with
-  | zero => simp
-  | succ L ih =>
-    rw [Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    rw [ih]
-    have hpow : 1 ≤ 2 ^ (L + 1) := Nat.one_le_pow _ 2 (by decide)
-    rw [pow_succ _ (L + 1)]
-    omega
-
-/-- **Structural capacity invariant**: under `PathORAMInvariant Z mem st`, all `N` logical blocks
-are partitioned between `st.stash` and the `2 ^ (L + 1) - 1` capacity-`Z` tree buckets, forcing
-`N ≤ st.stash.length + Z * (2 ^ (L + 1) - 1)`. -/
-theorem pathORAMInvariant_stash_length_ge {L N Z : ℕ} {Val : Type*} {mem : Fin N → Val}
-    {st : PathORAMState L N Val} (hinv : PathORAMInvariant Z mem st) :
-    N ≤ st.stash.length + Z * (2 ^ (L + 1) - 1) := by
-  have hsum_eq : st.stash.length + ∑ v : PathNode L, (st.tree v).length = N := by
-    rw [length_eq_sum_countP]
-    simp_rw [length_eq_sum_countP]
-    rw [Finset.sum_comm, ← Finset.sum_add_distrib]
-    simp_rw [hinv.count_eq_one]
-    simp
-  have htree_le : ∑ v : PathNode L, (st.tree v).length ≤ Z * (2 ^ (L + 1) - 1) := by
-    calc ∑ v : PathNode L, (st.tree v).length
-        ≤ ∑ _ : PathNode L, Z := Finset.sum_le_sum fun v _ => hinv.bucket_le Z rfl v
-      _ = Fintype.card (PathNode L) * Z := by simp
-      _ = Z * (2 ^ (L + 1) - 1) := by rw [card_pathNode, mul_comm]
-  omega
-
-/-- Whenever total tree capacity `Z * (2 ^ (L + 1) - 1)` leaves strictly more than `R` excess blocks
-from `N`, `pathORAMRunDist` overflows threshold `R` with probability `1`. -/
-theorem pathORAMRunDist_stash_overflow_eq_one_of_capacity_lt {L N Z q R : ℕ} {Val : Type*}
-    [Inhabited Val] (hcap : Z * (2 ^ (L + 1) - 1) + R < N)
+private theorem pathORAMRunDist_stash_overflow_eq_one_of_capacity_lt {L N Z q R : ℕ}
+    {Val : Type*} [Inhabited Val] (hcap : Z * (2 ^ (L + 1) - 1) + R < N)
     (mem₀ : Fin N → Val) (ops : Fin q → ORAMOp N Val) :
     (pathORAMRunDist (L := L) Z mem₀ ops).toOuterMeasure {st | st.stash.length > R} = 1 := by
-  have hgt : ∀ (pm₀ : Fin N → Fin (2 ^ L)) (fresh : Fin q → Fin (2 ^ L)),
-      (oramRun (some Z) (initPathORAMState Z pm₀ mem₀)
-        ops fresh).finalState.stash.length > R := by
-    intro pm₀ fresh
-    have hinv := (pathORAM_correct (initPathORAMState_invariant Z pm₀ mem₀) ops fresh).2
-    have hge := pathORAMInvariant_stash_length_ge hinv
-    omega
-  have hdec : (pathORAMRunDist (L := L) Z mem₀ ops).map (fun st => decide (st.stash.length > R)) =
-      PMF.pure true := by
-    dsimp only [pathORAMRunDist]
-    rw [PMF.map_bind]
-    have hinner : ∀ pm₀ : Fin N → Fin (2 ^ L),
-        ((uniformOfFintype (Fin q → Fin (2 ^ L))).map
-          (fun fresh => decide ((oramRun (some Z) (initPathORAMState Z pm₀ mem₀) ops
-            fresh).finalState.stash.length > R))) = PMF.pure true := fun pm₀ => by
-      have hc : (fun fresh : Fin q → Fin (2 ^ L) =>
-          decide ((oramRun (some Z) (initPathORAMState Z pm₀ mem₀) ops
-            fresh).finalState.stash.length > R)) = Function.const _ true :=
-        funext fun fresh => decide_eq_true (hgt pm₀ fresh)
-      rw [hc, PMF.map_const]
-    have houter : (fun pm₀ : Fin N → Fin (2 ^ L) =>
-        PMF.map (fun st : PathORAMState L N Val => decide (st.stash.length > R))
-          (PMF.map (fun fresh =>
-            (oramRun (some Z) (initPathORAMState Z pm₀ mem₀) ops fresh).finalState)
-            (uniformOfFintype (Fin q → Fin (2 ^ L))))) =
-        fun _ => PMF.pure true := funext fun pm₀ => by
-      rw [PMF.map_comp]
-      exact hinner pm₀
-    rw [houter, PMF.bind_const]
-  have hpre : {st : PathORAMState L N Val | st.stash.length > R} =
-      (fun st => decide (st.stash.length > R)) ⁻¹' {true} := by
-    ext st
-    simp
-  rw [hpre, ← PMF.toOuterMeasure_map_apply, hdec]
-  simp
+  refine (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr fun st hst => ?_
+  simp only [pathORAMRunDist, PMF.support_bind, Set.mem_iUnion, PMF.mem_support_map_iff] at hst
+  rcases hst with ⟨pm₀, -, fresh, -, rfl⟩
+  have hge := pathORAMInvariant_stash_length_ge
+    (pathORAM_correct (initPathORAMState_invariant Z pm₀ mem₀) ops fresh).2
+  change R < _
+  omega
 
-/-- Refuting `Game.SuccWithin` for `stashOverflowGame` whenever tree capacity overflows at `(n, r)`
-(`Z n * (2 ^ (L n + 1) - 1) + R n < N n`) and `ε n r < 1`. In particular, instantiating `Z n = 0`
-with `N n ≤ 2 ^ L n` refutes omitting `5 ≤ Z`, and instantiating `Z n = 5` with excess `N n` refutes
-omitting `N n ≤ 2 ^ L n`. -/
+/-- Refuting `Game.SuccWithin` for non-adaptive pre-populated `stashOverflowGame` under explicit
+admissibility `hw : Within n r inst`, tree-capacity deficit
+`Z n * (2 ^ (L n + 1) - 1) + R n < N n`, and `ε n r < 1`. In particular, `Z n = 0` with
+`N n ≤ 2 ^ L n` refutes omitting `5 ≤ Z`, and `Z n = 5` with excess `N n` refutes omitting
+`N n ≤ 2 ^ L n`. -/
 theorem not_stashOverflow_succWithin_of_capacity_lt {L N Z q R : ℕ → ℕ} {Val : Type*}
     [Inhabited Val] {Resource : Type*}
-    {Within : ℕ → Resource → StashOverflowInstance L N q Val → Prop}
+    {Within : ℕ → Resource → StashOverflowInstance N q Val → Prop}
     {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (inst : StashOverflowInstance L N q Val) (hw : Within n r inst)
+    (inst : StashOverflowInstance N q Val) (hw : Within n r inst)
     (hcap : Z n * (2 ^ (L n + 1) - 1) + R n < N n) (hε : ε n r < 1) :
-    ¬ Game.SuccWithin (stashOverflowGame Z R) Within ε := by
+    ¬ Game.SuccWithin (stashOverflowGame L Z R) Within ε := by
   refine Game.SuccWithin.not_of_lt n r inst hw ?_
-  have hs : Game.succProbability (stashOverflowGame Z R inst n) = 1 := by
-    have h1 := pathORAMRunDist_stash_overflow_eq_one_of_capacity_lt hcap (inst.mem₀ n) (inst.ops n)
-    have hpre : {st : PathORAMState (L n) (N n) Val | st.stash.length > R n} =
-        (fun st => decide (st.stash.length > R n)) ⁻¹' {true} := by
-      ext st
-      simp
-    rw [Game.succProbability, stashOverflowGame, ← PMF.toOuterMeasure_apply_singleton,
-      PMF.toOuterMeasure_map_apply, ← hpre, h1]
-    simp
+  have hs : Game.succProbability (stashOverflowGame L Z R inst n) = 1 := by
+    rw [stashOverflowGame, Game.succProbability_map_eq_toOuterMeasure]
+    simp only [decide_eq_true_eq]
+    rw [pathORAMRunDist_stash_overflow_eq_one_of_capacity_lt hcap (inst.mem₀ n) (inst.ops n),
+      ENNReal.toNNReal_one]
   rwa [hs]
 
-/-- Capacity-based `Game.SuccWithin` refutation for `allTimeStashOverflowGame`. -/
+/-- Capacity-based `Game.SuccWithin` refutation for non-adaptive pre-populated
+`allTimeStashOverflowGame` under explicit admissibility `hw : Within n r inst`,
+`Z n * (2 ^ (L n + 1) - 1) + R n < N n`, and `ε n r < 1`. Since `initPathORAMState` pre-populates
+all `N n` blocks before step `0`, overflow triggers at step `0` (already for `q n = 0`). -/
 theorem not_allTimeStashOverflow_succWithin_of_capacity_lt {L N Z q R : ℕ → ℕ} {Val : Type*}
     [Inhabited Val] {Resource : Type*}
-    {Within : ℕ → Resource → StashOverflowInstance L N q Val → Prop}
+    {Within : ℕ → Resource → StashOverflowInstance N q Val → Prop}
     {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (inst : StashOverflowInstance L N q Val) (hw : Within n r inst)
+    (inst : StashOverflowInstance N q Val) (hw : Within n r inst)
     (hcap : Z n * (2 ^ (L n + 1) - 1) + R n < N n) (hε : ε n r < 1) :
-    ¬ Game.SuccWithin (allTimeStashOverflowGame Z R) Within ε := by
+    ¬ Game.SuccWithin (allTimeStashOverflowGame L Z R) Within ε := by
   refine Game.SuccWithin.not_of_lt n r inst hw ?_
-  have hgt0 : ∀ pm₀, (initPathORAMState (L := L n) (Z n) pm₀ (inst.mem₀ n)).stash.length > R n := by
-    intro pm₀
-    have hge := pathORAMInvariant_stash_length_ge (initPathORAMState_invariant (L := L n) (Z n)
-      pm₀ (inst.mem₀ n))
+  have hgt0 : ∀ pm₀, (initPathORAMState (L := L n) (Z n) pm₀ (inst.mem₀ n)).stash.length >
+      R n := fun pm₀ => by
+    have hge := pathORAMInvariant_stash_length_ge
+      (initPathORAMState_invariant (L := L n) (Z n) pm₀ (inst.mem₀ n))
     omega
-  have hall : allTimeStashOverflowGame Z R inst n = PMF.pure true := by
-    dsimp only [allTimeStashOverflowGame, allTimeOverflowDist]
-    have houter : (fun pm₀ : Fin (N n) → Fin (2 ^ L n) =>
-        PMF.map (fun fresh : Fin (q n) → Fin (2 ^ L n) =>
-          decide (∃ k, (oramStates (some (Z n)) (initPathORAMState (Z n) pm₀ (inst.mem₀ n))
-            (inst.ops n) fresh k).stash.length > R n))
-          (uniformOfFintype (Fin (q n) → Fin (2 ^ L n)))) = fun _ => PMF.pure true := by
-      funext pm₀
-      have hconst : (fun fresh : Fin (q n) → Fin (2 ^ L n) =>
-          decide (∃ k, (oramStates (some (Z n)) (initPathORAMState (Z n) pm₀ (inst.mem₀ n))
-            (inst.ops n) fresh k).stash.length > R n)) = Function.const _ true := by
-        funext fresh
-        apply decide_eq_true
-        refine ⟨0, ?_⟩
-        rw [oramStates_zero]
-        exact hgt0 pm₀
-      rw [hconst, PMF.map_const]
-    rw [houter, PMF.bind_const]
-  rw [hall, Game.succProbability, PMF.pure_apply]
-  simpa using hε
+  have hall : Game.succProbability (allTimeStashOverflowGame L Z R inst n) = 1 := by
+    refine Game.succProbability_eq_one_iff.mpr ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun pm₀ _ =>
+      Probability.PMF.map_eq_pure_iff.mpr fun fresh _ => decide_eq_true ⟨0, ?_⟩
+    simpa [oramStates, oramRun] using hgt0 pm₀
+  rwa [hall]
 
 end Cslib.Crypto.Protocols.ORAM.PathORAM
