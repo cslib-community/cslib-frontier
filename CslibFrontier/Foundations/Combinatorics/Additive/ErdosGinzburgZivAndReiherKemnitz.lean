@@ -953,30 +953,30 @@ private theorem inverse_egz_block_mono {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
       (by rw [card_union_of_disjoint hR₀₁_disj, hR₀_card, hR₁_card, hR_card]; omega)
   have hIR_disj : _root_.Disjoint I R :=
     disjoint_sdiff.mono_left (subset_biUnion_of_mem id hI)
-  have hsub_disj_𝒜 : ∀ {X : Finset α}, X ⊆ I ∪ R → ∀ I' ∈ 𝒜.erase I, _root_.Disjoint X I' := by
-    intro X hX I' hI'
-    rw [mem_erase] at hI'
-    exact (disjoint_union_left.mpr ⟨h𝒜disj hI hI'.right hI'.left.symm,
-      disjoint_sdiff.symm.mono_right (subset_biUnion_of_mem id hI'.right)⟩).mono_left hX
+  have hsub_disj_𝒜 : ∀ {X : Finset α}, X ⊆ I ∪ R → ∀ I' ∈ 𝒜.erase I, _root_.Disjoint X I' :=
+    fun hX I' hI' => (disjoint_union_left.mpr ⟨h𝒜disj hI (mem_erase.mp hI').2
+      (mem_erase.mp hI').1.symm, disjoint_sdiff.symm.mono_right
+      (subset_biUnion_of_mem id (mem_erase.mp hI').2)⟩).mono_left hX
   have hrem_igz : ∀ J ⊆ I ∪ R, #J = p → ∑ i ∈ J, f i = 0 →
-      ∃ a₁ b₁ : ZMod p, IsUnit (b₁ - a₁) ∧
+      ∃ a₁ b₁ : ZMod p,
         #(((I ∪ R) \ J).filter fun i => f i = a₁) = p - 1 ∧
-        #(((I ∪ R) \ J).filter fun i => f i = b₁) = p - 1 := by
+        #(((I ∪ R) \ J).filter fun i => f i = b₁) = p - 1 ∧
+        ∀ x ∈ (I ∪ R) \ J, f x = a₁ ∨ f x = b₁ := by
     intro J hJsub hJcard hJsum
     have hrem_card : #((I ∪ R) \ J) = 2 * p - 2 := by
       rw [card_sdiff_of_subset hJsub, card_union_of_disjoint hIR_disj, (h𝒜 I hI).right.left,
         hR_card, hJcard]
       omega
-    refine inverse_egz_finset_prime hp ((I ∪ R) \ J) hrem_card f
-      fun K hKsub hKcard hKsum => ?_
+    suffices hnoK : ∀ K ⊆ (I ∪ R) \ J, #K = p → ∑ i ∈ K, f i ≠ 0 by
+      obtain ⟨a₁, b₁, hab₁, ha₁, hb₁⟩ := inverse_egz_finset_prime hp ((I ∪ R) \ J) hrem_card f hnoK
+      exact ⟨a₁, b₁, ha₁, hb₁, cover_of_two_fibers hp2 hrem_card hab₁ ha₁ hb₁⟩
+    intro K hKsub hKcard hKsum
     have hJK_disj : _root_.Disjoint J K := disjoint_sdiff.mono_right hKsub
     have hJ_disj_𝒜 := hsub_disj_𝒜 hJsub
     have hK_disj_𝒜 := hsub_disj_𝒜 (hKsub.trans sdiff_subset)
     have hJnot := notMem_of_disjoint_nonempty (card_pos.mp (by omega)) hJ_disj_𝒜
-    have hK_disj_ins : ∀ X ∈ insert J (𝒜.erase I), _root_.Disjoint K X := fun X hX => by
-      rcases mem_insert.mp hX with rfl | hX
-      · exact hJK_disj.symm
-      · exact hK_disj_𝒜 X hX
+    have hK_disj_ins : ∀ X ∈ insert J (𝒜.erase I), _root_.Disjoint K X := fun X hX =>
+      (mem_insert.mp hX).elim (fun h => h ▸ hJK_disj.symm) (hK_disj_𝒜 X)
     have hKnot := notMem_of_disjoint_nonempty (card_pos.mp (by omega)) hK_disj_ins
     refine hno_2b1 (insert K (insert J (𝒜.erase I)))
       (by rw [card_insert_of_notMem hKnot, card_insert_of_notMem hJnot, card_erase_of_mem hI,
@@ -987,9 +987,9 @@ private theorem inverse_egz_block_mono {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
     rcases mem_insert.mp hX with rfl | hX
     · exact ⟨(hKsub.trans sdiff_subset).trans (union_subset (h𝒜 I hI).left sdiff_subset),
         hKcard, hKsum⟩
-    · rcases mem_insert.mp hX with rfl | hX
-      · exact ⟨hJsub.trans (union_subset (h𝒜 I hI).left sdiff_subset), hJcard, hJsum⟩
-      · exact h𝒜 X (mem_erase.mp hX).right
+    · exact (mem_insert.mp hX).elim
+        (fun h => h ▸ ⟨hJsub.trans (union_subset (h𝒜 I hI).left sdiff_subset), hJcard, hJsum⟩)
+        fun h => h𝒜 X (mem_erase.mp h).right
   have hall01 : ∀ z ∈ I, f z = 0 ∨ f z = 1 := by
     intro z hz
     by_contra hnot
@@ -1008,47 +1008,31 @@ private theorem inverse_egz_block_mono {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
       have hx₀Rt : x₀ ∉ Rt := fun hm => Finset.disjoint_left.mp hIR_disj hx₀I (hRt_sub hm)
       have hJsub : J ⊆ I ∪ R :=
         insert_subset (mem_union_left R hx₀I) (hRt_sub.trans subset_union_right)
-      have hJcard : #J = p := by
-        rw [card_insert_of_notMem hx₀Rt, hRt_c]
-        omega
-      have hJsum : ∑ i ∈ J, f i = 0 := sum_const_zmod_eq_zero hJcard fun i hi => by
-        rcases mem_insert.mp hi with rfl | hi
-        · exact hx₀
-        · exact hRt_v i hi
-      obtain ⟨a₁, b₁, hab₁, ha₁, hb₁⟩ := hrem_igz J hJsub hJcard hJsum
-      have hcover_rem := cover_of_two_fibers hp2 (by
-        rw [card_sdiff_of_subset hJsub, card_union_of_disjoint hIR_disj, (h𝒜 I hI).right.left,
-          hR_card, hJcard]
-        omega) hab₁ ha₁ hb₁
+      have hJcard : #J = p := (card_insert_of_notMem hx₀Rt).trans (hRt_c ▸ Nat.sub_add_cancel hp1)
+      have hJsum : ∑ i ∈ J, f i = 0 := sum_const_zmod_eq_zero hJcard fun i hi =>
+        (mem_insert.mp hi).elim (fun h => h ▸ hx₀) (hRt_v i)
+      obtain ⟨a₁, b₁, ha₁, hb₁, hcover_rem⟩ := hrem_igz J hJsub hJcard hJsum
       have hrem_eq : (I ∪ R) \ J = I.erase x₀ ∪ Rother := by
         ext x
-        simp only [J, mem_sdiff, mem_union, mem_insert, mem_erase, not_or]
-        constructor
-        · rintro ⟨hxI | hxR, hxne, hxRt⟩
-          · exact Or.inl ⟨hxne, hxI⟩
-          · rw [← hU_R, mem_union] at hxR
-            exact hxR.elim (fun ht => absurd ht hxRt) Or.inr
-        · rintro (⟨hxne, hxI⟩ | hxRo)
-          · exact ⟨Or.inl hxI, hxne, fun ht => Finset.disjoint_left.mp hIR_disj hxI (hRt_sub ht)⟩
-          · exact ⟨Or.inr (hRoth_sub hxRo),
-              fun heq => Finset.disjoint_left.mp hIR_disj (heq ▸ hx₀I) (hRoth_sub hxRo),
-              fun ht => Finset.disjoint_left.mp hdisj_R ht hxRo⟩
+        simp only [J, ← hU_R, mem_sdiff, mem_union, mem_insert, mem_erase, not_or]
+        have hIR := Finset.disjoint_left.mp hIR_disj
+        exact ⟨fun ⟨hx, hne, hnt⟩ =>
+            hx.elim (fun h => Or.inl ⟨hne, h⟩) fun h => Or.inr (h.resolve_left hnt),
+          fun hx => hx.elim (fun ⟨hne, h⟩ => ⟨Or.inl h, hne, fun ht => hIR h (hRt_sub ht)⟩)
+            fun h => ⟨Or.inr (Or.inr h), fun he => hIR (he ▸ hx₀I) (hRoth_sub h),
+              fun ht => Finset.disjoint_left.mp hdisj_R ht h⟩⟩
       have ho_in : Rother ⊆ ((I ∪ R) \ J).filter fun i => f i = other := fun x hx =>
         mem_filter.mpr ⟨hrem_eq.symm ▸ mem_union_right _ hx, hRoth_v x hx⟩
       obtain ⟨y, hy⟩ := card_pos.mp (by omega : 0 < #Rother)
-      have hyo := ho_in hy
-      have hoab : other = a₁ ∨ other = b₁ := by
-        have := hcover_rem y (mem_filter.mp hyo).left
-        rwa [(mem_filter.mp hyo).right] at this
-      have ho_eq : #(((I ∪ R) \ J).filter fun i => f i = other) = p - 1 :=
-        hoab.elim (fun h => h ▸ ha₁) (fun h => h ▸ hb₁)
+      have hoab : other = a₁ ∨ other = b₁ :=
+        (mem_filter.mp (ho_in hy)).right ▸ hcover_rem y (mem_filter.mp (ho_in hy)).left
       have ho_exact : ((I ∪ R) \ J).filter (fun i => f i = other) = Rother :=
-        (eq_of_subset_of_card_le ho_in (by rw [ho_eq, hRoth_c])).symm
-      have hneo : ∀ x ∈ I.erase x₀, f x ≠ other := fun x hx ho => by
-        have hx_in : x ∈ ((I ∪ R) \ J).filter fun i => f i = other :=
-          mem_filter.mpr ⟨hrem_eq.symm ▸ mem_union_left Rother hx, ho⟩
-        rw [ho_exact] at hx_in
-        exact Finset.disjoint_left.mp hIR_disj (erase_subset x₀ I hx) (hRoth_sub hx_in)
+        (eq_of_subset_of_card_le ho_in (by
+          rw [hRoth_c]
+          exact (hoab.elim (fun h => h ▸ ha₁) (fun h => h ▸ hb₁)).le)).symm
+      have hneo : ∀ x ∈ I.erase x₀, f x ≠ other := fun x hx ho =>
+        Finset.disjoint_left.mp hIR_disj (erase_subset x₀ I hx)
+          (hRoth_sub (ho_exact ▸ mem_filter.mpr ⟨hrem_eq.symm ▸ mem_union_left Rother hx, ho⟩))
       have hz_rem : z ∈ (I ∪ R) \ J :=
         hrem_eq.symm ▸ mem_union_left Rother (mem_erase.mpr ⟨fun h => hzt (h ▸ hx₀), hz⟩)
       have hI_const : ∀ x ∈ I.erase x₀, f x = f z := fun x hx => by
@@ -1064,23 +1048,23 @@ private theorem inverse_egz_block_mono {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
         Nat.cast_one, CharP.cast_eq_zero, zero_sub, neg_one_mul] at hsumI
       exact hzt (by linear_combination -hsumI)
     by_cases hex0 : ∃ x₀ ∈ I, f x₀ = 0
-    · obtain ⟨x₀, hx₀I, hx₀⟩ := hex0
-      exact hno_hit 0 1 R₀ R₁ hR₀₁_union hR₀₁_disj hR₀_card hR₁_card
-        (fun _ hx => (mem_filter.mp hx).right) (fun _ hx => (mem_filter.mp hx).right)
-        hz0 hz1 x₀ hx₀I hx₀
-    · by_cases hex1 : ∃ x₁ ∈ I, f x₁ = 1
-      · obtain ⟨x₁, hx₁I, hx₁⟩ := hex1
-        exact hno_hit 1 0 R₁ R₀ (union_comm R₀ R₁ ▸ hR₀₁_union) hR₀₁_disj.symm hR₁_card hR₀_card
+    · exact hex0.elim fun x₀ ⟨hx₀I, hx₀⟩ =>
+        hno_hit 0 1 R₀ R₁ hR₀₁_union hR₀₁_disj hR₀_card hR₁_card
           (fun _ hx => (mem_filter.mp hx).right) (fun _ hx => (mem_filter.mp hx).right)
-          hz1 hz0 x₁ hx₁I hx₁
+          hz0 hz1 x₀ hx₀I hx₀
+    · by_cases hex1 : ∃ x₁ ∈ I, f x₁ = 1
+      · exact hex1.elim fun x₁ ⟨hx₁I, hx₁⟩ =>
+          hno_hit 1 0 R₁ R₀ (union_comm R₀ R₁ ▸ hR₀₁_union) hR₀₁_disj.symm hR₁_card hR₀_card
+            (fun _ hx => (mem_filter.mp hx).right) (fun _ hx => (mem_filter.mp hx).right)
+            hz1 hz0 x₁ hx₁I hx₁
       · push Not at hex0 hex1
         let r := (f z).val
         have hr_lt : r < p := ZMod.val_lt _
-        have hr_ne : ∀ k : ℕ, f z ≠ (k : ZMod p) → r ≠ k := fun k hk heq =>
-          hk ((ZMod.natCast_zmod_val (f z)).symm.trans (congrArg Nat.cast heq))
         have hr2 : 2 ≤ r := by
-          have := hr_ne 0 (by simpa using hz0)
-          have := hr_ne 1 (by simpa using hz1)
+          have h0 : r ≠ 0 := fun h => hz0 <| by
+            rw [← ZMod.natCast_zmod_val (f z), show (f z).val = 0 from h, Nat.cast_zero]
+          have h1 : r ≠ 1 := fun h => hz1 <| by
+            rw [← ZMod.natCast_zmod_val (f z), show (f z).val = 1 from h, Nat.cast_one]
           omega
         obtain ⟨B₁, hB₁sub, hB₁card⟩ := exists_subset_card_eq (s := R₁) (n := p - r)
           (by rw [hR₁_card]; omega)
@@ -1088,14 +1072,11 @@ private theorem inverse_egz_block_mono {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
           (by rw [hR₀_card]; omega)
         let J := insert z (B₁ ∪ B₀)
         have hB₁B₀ : _root_.Disjoint B₁ B₀ := hR₀₁_disj.symm.mono hB₁sub hB₀sub
-        have hzNotB : z ∉ B₁ ∪ B₀ := fun hm =>
-          (mem_union.mp hm).elim
-            (fun h1 => Finset.disjoint_left.mp hIR_disj hz (filter_subset _ _ (hB₁sub h1)))
-            (fun h0 => Finset.disjoint_left.mp hIR_disj hz (filter_subset _ _ (hB₀sub h0)))
+        have hB_sub : B₁ ∪ B₀ ⊆ R :=
+          union_subset (hB₁sub.trans (filter_subset _ _)) (hB₀sub.trans (filter_subset _ _))
+        have hzNotB : z ∉ B₁ ∪ B₀ := fun hm => Finset.disjoint_left.mp hIR_disj hz (hB_sub hm)
         have hJsub : J ⊆ I ∪ R :=
-          insert_subset (mem_union_left R hz)
-            (union_subset ((hB₁sub.trans (filter_subset _ _)).trans subset_union_right)
-              ((hB₀sub.trans (filter_subset _ _)).trans subset_union_right))
+          insert_subset (mem_union_left R hz) (hB_sub.trans subset_union_right)
         have hJcard : #J = p := by
           rw [card_insert_of_notMem hzNotB, card_union_of_disjoint hB₁B₀, hB₁card, hB₀card]
           omega
@@ -1106,49 +1087,37 @@ private theorem inverse_egz_block_mono {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
             sum_eq_zero fun i hi => (mem_filter.mp (hB₀sub hi)).right, add_zero,
             ← ZMod.natCast_zmod_val (f z), ← Nat.cast_add,
             show r + (p - r) = p by omega, CharP.cast_eq_zero]
-        obtain ⟨a₁, b₁, hab₁, ha₁, hb₁⟩ := hrem_igz J hJsub hJcard hJsum
-        have hcover_rem := cover_of_two_fibers hp2 (by
-          rw [card_sdiff_of_subset hJsub, card_union_of_disjoint hIR_disj, (h𝒜 I hI).right.left,
-            hR_card, hJcard]
-          omega) hab₁ ha₁ hb₁
+        obtain ⟨a₁, b₁, _, _, hcover_rem⟩ := hrem_igz J hJsub hJcard hJsum
         obtain ⟨y₀, hy₀⟩ := card_pos.mp
           (by rw [card_sdiff_of_subset hB₀sub, hR₀_card, hB₀card]; omega : 0 < #(R₀ \ B₀))
         obtain ⟨y₁, hy₁⟩ := card_pos.mp
           (by rw [card_sdiff_of_subset hB₁sub, hR₁_card, hB₁card]; omega : 0 < #(R₁ \ B₁))
         obtain ⟨z', hz'⟩ := card_pos.mp
           (by rw [card_erase_of_mem hz, (h𝒜 I hI).right.left]; omega : 0 < #(I.erase z))
-        have hy₀_rem : y₀ ∈ (I ∪ R) \ J := by
-          rw [mem_sdiff] at hy₀ ⊢
-          refine ⟨mem_union_right I (filter_subset _ _ hy₀.left), ?_⟩
-          rw [mem_insert, mem_union, not_or, not_or]
-          exact ⟨fun h => Finset.disjoint_left.mp hIR_disj (h ▸ hz) (filter_subset _ _ hy₀.left),
-            fun h => Finset.disjoint_left.mp hR₀₁_disj hy₀.left (hB₁sub h), hy₀.right⟩
-        have hy₁_rem : y₁ ∈ (I ∪ R) \ J := by
-          rw [mem_sdiff] at hy₁ ⊢
-          refine ⟨mem_union_right I (filter_subset _ _ hy₁.left), ?_⟩
-          rw [mem_insert, mem_union, not_or, not_or]
-          exact ⟨fun h => Finset.disjoint_left.mp hIR_disj (h ▸ hz) (filter_subset _ _ hy₁.left),
-            hy₁.right, fun h => Finset.disjoint_left.mp hR₀₁_disj (hB₀sub h) hy₁.left⟩
-        have hz'_rem : z' ∈ (I ∪ R) \ J := by
-          rw [mem_erase] at hz'
-          refine mem_sdiff.mpr ⟨mem_union_left R hz'.right, ?_⟩
-          rw [mem_insert, mem_union, not_or, not_or]
-          exact ⟨hz'.left,
-            fun h => Finset.disjoint_left.mp hIR_disj hz'.right (filter_subset _ _ (hB₁sub h)),
-            fun h => Finset.disjoint_left.mp hIR_disj hz'.right (filter_subset _ _ (hB₀sub h))⟩
-        have h0_in_ab : (0 : ZMod p) = a₁ ∨ (0 : ZMod p) = b₁ :=
-          (mem_filter.mp (mem_sdiff.mp hy₀).left).right ▸ hcover_rem y₀ hy₀_rem
-        have h1_in_ab : (1 : ZMod p) = a₁ ∨ (1 : ZMod p) = b₁ :=
-          (mem_filter.mp (mem_sdiff.mp hy₁).left).right ▸ hcover_rem y₁ hy₁_rem
-        have hz'_in_ab := hcover_rem z' hz'_rem
+        have hR_rem : ∀ {x}, x ∈ R → x ∉ B₁ → x ∉ B₀ → x ∈ (I ∪ R) \ J := fun hxR hx1 hx0 =>
+          mem_sdiff.mpr ⟨mem_union_right I hxR, by
+            simp only [J, mem_insert, mem_union, not_or]
+            exact ⟨fun h => Finset.disjoint_left.mp hIR_disj (h ▸ hz) hxR, hx1, hx0⟩⟩
+        have hy₀_rem := hR_rem (filter_subset _ _ (mem_sdiff.mp hy₀).1)
+          (fun h => Finset.disjoint_left.mp hR₀₁_disj (mem_sdiff.mp hy₀).1 (hB₁sub h))
+          (mem_sdiff.mp hy₀).2
+        have hy₁_rem := hR_rem (filter_subset _ _ (mem_sdiff.mp hy₁).1)
+          (mem_sdiff.mp hy₁).2
+          (fun h => Finset.disjoint_left.mp hR₀₁_disj (hB₀sub h) (mem_sdiff.mp hy₁).1)
+        have hz'_rem : z' ∈ (I ∪ R) \ J :=
+          mem_sdiff.mpr ⟨mem_union_left R (mem_erase.mp hz').2, by
+            simp only [J, mem_insert, not_or]
+            exact ⟨(mem_erase.mp hz').1,
+              fun h => Finset.disjoint_left.mp hIR_disj (mem_erase.mp hz').2 (hB_sub h)⟩⟩
         have hz'I : z' ∈ I := (mem_erase.mp hz').right
-        rcases h0_in_ab with h0a | h0b <;> rcases h1_in_ab with h1a | h1b
-        · exact zero_ne_one (h0a.trans h1a.symm)
-        · exact hz'_in_ab.elim (fun h => hex0 z' hz'I (h.trans h0a.symm))
-            (fun h => hex1 z' hz'I (h.trans h1b.symm))
-        · exact hz'_in_ab.elim (fun h => hex1 z' hz'I (h.trans h1a.symm))
-            (fun h => hex0 z' hz'I (h.trans h0b.symm))
-        · exact zero_ne_one (h0b.trans h1b.symm)
+        rcases (mem_filter.mp (mem_sdiff.mp hy₀).1).2 ▸ hcover_rem y₀ hy₀_rem with h0 | h0 <;>
+          rcases (mem_filter.mp (mem_sdiff.mp hy₁).1).2 ▸ hcover_rem y₁ hy₁_rem with h1 | h1
+        · exact zero_ne_one (h0.trans h1.symm)
+        · exact (hcover_rem z' hz'_rem).elim (fun h => hex0 z' hz'I (h.trans h0.symm))
+            (fun h => hex1 z' hz'I (h.trans h1.symm))
+        · exact (hcover_rem z' hz'_rem).elim (fun h => hex1 z' hz'I (h.trans h1.symm))
+            (fun h => hex0 z' hz'I (h.trans h0.symm))
+        · exact zero_ne_one (h0.trans h1.symm)
   let I₁ := I.filter fun i => f i = 1
   have hsum1 : ∑ i ∈ I, f i = (#I₁ : ZMod p) :=
     sum_eq_card_filter_of_ite I f (fun i => f i = 1) fun i hi =>
@@ -1159,16 +1128,11 @@ private theorem inverse_egz_block_mono {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
     exact (h𝒜 I hI).right.right
   have hI₁le : #I₁ ≤ p := (card_le_card (filter_subset _ _)).trans_eq (h𝒜 I hI).right.left
   rcases eq_zero_or_eq_of_dvd_of_lt hI₁dvd (by omega) with h0 | hp_eq
-  · left
-    intro i hi
-    exact (hall01 i hi).resolve_right fun hi1 =>
+  · exact Or.inl fun i hi => (hall01 i hi).resolve_right fun hi1 =>
       (filter_eq_empty_iff.mp (card_eq_zero.mp h0)) hi hi1
-  · right
-    have heq : I₁ = I := eq_of_subset_of_card_le (filter_subset _ _)
+  · have heq : I₁ = I := eq_of_subset_of_card_le (filter_subset _ _)
       (by rw [hp_eq, (h𝒜 I hI).right.left])
-    exact fun i hi => by
-      rw [← heq] at hi
-      exact (mem_filter.mp hi).right
+    exact Or.inr fun i hi => (mem_filter.mp (show i ∈ I₁ from heq.symm ▸ hi)).right
 
 private theorem inverse_egz_block_swap {p b : ℕ} (hp : p.Prime) (hb : 2 ≤ b)
     (ih_b : ∀ {β : Type u} (T : Finset β), #T = 2 * b - 2 → ∀ t : β → ZMod b,

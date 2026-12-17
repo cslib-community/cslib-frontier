@@ -644,6 +644,17 @@ private lemma log_jump_of_violation {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M
       hf_mono (by linarith only [abs_nonneg κ, show s = 2 * |κ| from rfl])
     dsimp only [f, ρ, s] at hlog hft ⊢; linarith only [hlog, hlogw, hft]
 
+private lemma two_rpow_mul_mem_Icc {ρ₀ : ℝ} (t : ℝ) (hρ₀0 : 0 < ρ₀)
+    (ht1 : -1 ≤ t) (ht0 : t ≤ 0) :
+    (2 : ℝ) ^ t * ρ₀ ∈ Set.Icc (ρ₀ / 2) ρ₀ :=
+  ⟨calc ρ₀ / 2 = (2 : ℝ) ^ (-1 : ℝ) * ρ₀ := by
+          rw [Real.rpow_neg_one, inv_eq_one_div, one_div_mul_eq_div]
+      _ ≤ (2 : ℝ) ^ t * ρ₀ :=
+        mul_le_mul_of_nonneg_right (Real.rpow_le_rpow_of_exponent_le (by norm_num) ht1) hρ₀0.le,
+   calc (2 : ℝ) ^ t * ρ₀ ≤ (2 : ℝ) ^ (0 : ℝ) * ρ₀ :=
+        mul_le_mul_of_nonneg_right (Real.rpow_le_rpow_of_exponent_le (by norm_num) ht0) hρ₀0.le
+      _ = ρ₀ := by rw [Real.rpow_zero, one_mul]⟩
+
 private lemma log_jump_of_not_regular {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
     (hd_pos : 0 < Γ.card) {ρ₀ t : ℝ} (hρ₀0 : 0 < ρ₀) (hρ₀1 : ρ₀ ≤ 1 / 4)
     (ht : t ∈ Set.Icc (-(5 / 6 : ℝ)) (-(1 / 6 : ℝ)))
@@ -655,16 +666,8 @@ private lemma log_jump_of_not_regular {n M : ℕ} [NeZero M] (Γ : Finset (Vec n
   set d : ℕ := Γ.card
   set ρ : ℝ := (2 : ℝ) ^ t * ρ₀
   have hd_r : (1 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd_pos
-  have hρ_lo : ρ₀ / 2 ≤ ρ := by
-    calc ρ₀ / 2 = (2 : ℝ) ^ (-1 : ℝ) * ρ₀ := by
-          rw [Real.rpow_neg_one]
-          ring
-      _ ≤ (2 : ℝ) ^ t * ρ₀ := mul_le_mul_of_nonneg_right
-          (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith only [ht.left])) hρ₀0.le
-  have hρ_hi : ρ ≤ ρ₀ := by
-    calc (2 : ℝ) ^ t * ρ₀ ≤ (2 : ℝ) ^ (0 : ℝ) * ρ₀ := mul_le_mul_of_nonneg_right
-          (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith only [ht.right])) hρ₀0.le
-      _ = ρ₀ := by rw [Real.rpow_zero, one_mul]
+  obtain ⟨hρ_lo, hρ_hi⟩ := two_rpow_mul_mem_Icc t hρ₀0 (by linarith only [ht.left])
+    (by linarith only [ht.right])
   dsimp only [IsRegularBohr] at hnotreg
   push Not at hnotreg
   obtain ⟨κ, hκ_le, hκ_gt⟩ := hnotreg (by linarith only [hρ₀0, hρ_lo]) (hρ_hi.trans hρ₀1)
@@ -851,18 +854,9 @@ public lemma exists_isRegularBohr {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
       (P := fun q => -1 < q.fst ∧ q.fst < q.snd ∧ q.snd < 0 ∧
         25 * (d : ℝ) * (q.snd - q.fst) < f q.snd - f q.fst)
       (fun t ht => by
-        obtain ⟨p, h1, h2, h3, h4, h5⟩ := log_jump_of_not_regular Γ hd_pos hρ₀0 hρ₀1 ht (hno _ ⟨by
-          calc ρ₀ / 2 = (2 : ℝ) ^ (-1 : ℝ) * ρ₀ := by
-                rw [Real.rpow_neg_one]
-                ring
-            _ ≤ (2 : ℝ) ^ t * ρ₀ := mul_le_mul_of_nonneg_right
-                (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith only [ht.left]))
-                hρ₀0.le,
-          by
-          calc (2 : ℝ) ^ t * ρ₀ ≤ (2 : ℝ) ^ (0 : ℝ) * ρ₀ := mul_le_mul_of_nonneg_right
-                (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith only [ht.right]))
-                hρ₀0.le
-            _ = ρ₀ := by rw [Real.rpow_zero, one_mul]⟩)
+        obtain ⟨p, h1, h2, h3, h4, h5⟩ := log_jump_of_not_regular Γ hd_pos hρ₀0 hρ₀1 ht
+          (hno _ (two_rpow_mul_mem_Icc t hρ₀0 (by linarith only [ht.left])
+            (by linarith only [ht.right])))
         exact ⟨p, h2, h3, h1, lt_trans h2 h3, h4, h5⟩)
     have hupper := minimal_cover_sum_le_twice (logb_card_bohr_monotone Γ hρ₀0)
       (fun q hq => ⟨(hSP q hq).1, (hSP q hq).2.1, (hSP q hq).2.2.1⟩) hno_sub hno_triple
