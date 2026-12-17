@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Languages.Electrical.FosterReactance
+public import CslibFrontier.Languages.Electrical.LosslessModes
 public import CslibFrontier.Languages.Electrical.Scattering
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
@@ -51,22 +52,23 @@ it exactly at one frequency for one wiring.
 ## Certified port matrices at a Gaussian-rational frequency
 
 With zero input, the phasor equations of `c.withPorts ports` are the pencil
-`(s E - F) z = 0` of the modified nodal equations `E ż = F z + G u + b` of
+`(s E - F) z = 0` (`Netlist.pencilAt` of `CslibFrontier.Languages.Electrical.LosslessModes`) of
+the modified nodal equations `E ż = F z + G u + b` of
 `CslibFrontier.Languages.Electrical.LinearCircuit`, for the unknowns `z = (φ, i)`
 (`Netlist.isPhasor_zero_iff`), and the port voltages and currents are rows applied to `z`
 (`Netlist.phasorPortBehavior_iff`). So a port matrix `M` relating chosen free signals `f` to
 dependent signals `g` (`g = M f`) has a certificate in the style of `Netlist.PortCert`: solutions
 `D` of the pencil with unit free signals, and multipliers `W` combining the equations into
-`g - M f` (`Cslib.Electrical.PencilCert`, `Netlist.exists_pencil_iff`). Over the Gaussian
-rationals `ℚ(i)` at `s = σ` the checks are exact and decided by the kernel, and give the
-impedance matrix (`Netlist.hasImpedanceAt_of_pencilCert`) or the `ABCD` matrix
-(`Netlist.hasABCDAt_of_pencilCert`) of the netlist at `toComplex σ`. The certificates in the
-clients are computed outside Lean; only the checks are trusted.
+`g - M f` (`Cslib.Electrical.PencilCert`, `PencilCert.exists_iff`). Over the Gaussian
+rationals `ℚ(i)` at `s = σ` (`Netlist.pencilEval`) the checks are exact and decided by the
+kernel, and give the impedance matrix (`Netlist.hasImpedanceAt_of_pencilCert`) or the `ABCD`
+matrix (`Netlist.hasABCDAt_of_pencilCert`) of the netlist at `toComplex σ`. The certificates in
+the clients are computed outside Lean; only the checks are trusted.
 
 ## Main definitions
 
 * `Cslib.Electrical.Netlist.HasImpedanceAt`, `Netlist.HasScatteringAt`, `Netlist.HasABCDAt`.
-* `Cslib.Electrical.Netlist.pencil`, `Netlist.portVoltageRows`, `Netlist.portCurrentRows`,
+* `Cslib.Electrical.Netlist.pencilEval`, `Netlist.portVoltageRows`, `Netlist.portCurrentRows`,
   `Cslib.Electrical.PencilCert`.
 
 ## Main results
@@ -191,12 +193,20 @@ section Pencil
 
 variable (c : Netlist)
 
-/-- The **phasor pencil** `s E - F` of the modified nodal equations of `c`
-(`Netlist.eEntry`, `Netlist.fEntry`), over a commutative `ℚ`-algebra. With zero input its kernel
-is the set of phasor solutions at `s` (`isPhasor_zero_iff`). -/
-@[expose] def pencil {K : Type*} [CommRing K] [Algebra ℚ K] (s : K) :
+/-- The pencil `X E - F` (`Netlist.pencil`) evaluated at `σ` in a commutative `ℚ`-algebra, with
+computable entries `σ E - F`, so that the kernel decides checks on it over `ℚ(i)`
+(`pencilEval_eq_map`). Over `ℂ` it is `Netlist.pencilAt`. -/
+@[expose] def pencilEval {K : Type*} [CommRing K] [Algebra ℚ K] (σ : K) :
     Matrix (Fin c.size) (Fin c.size) K :=
-  Matrix.of fun r j => s * algebraMap ℚ K (c.eEntry r j) - algebraMap ℚ K (c.fEntry r j)
+  Matrix.of fun r j => σ * algebraMap ℚ K (c.eEntry r j) - algebraMap ℚ K (c.fEntry r j)
+
+/-- `pencilEval σ` is the pencil `X E - F` with `σ` substituted for `X`. -/
+theorem pencilEval_eq_map {K : Type*} [CommRing K] [Algebra ℚ K] (σ : K) :
+    c.pencilEval σ = c.pencil.map (Polynomial.aeval σ) := by
+  ext r j
+  simp only [pencilEval, pencil, of_apply, map_apply, map_sub, map_mul, Polynomial.aeval_C,
+    Polynomial.aeval_X]
+  ring
 
 /-- The rows of the port voltages `φ_pos - φ_neg` on the unknowns of `c.withPorts ports`. -/
 @[expose] def portVoltageRows {K : Type*} [CommRing K] [Algebra ℚ K] {n : ℕ}
@@ -212,42 +222,6 @@ is the set of phasor solutions at `s` (`isPhasor_zero_iff`). -/
 
 variable {c}
 
-private theorem sum_eEntry_castAdd (z : Fin c.size → ℂ) (k : Fin c.nodes) :
-    ∑ j : Fin c.size, ((c.eEntry (Fin.castAdd c.branches.length k) j : ℚ) : ℂ) * z j = 0 := by
-  simp [eEntry]
-
-private theorem sum_fEntry_castAdd (φ : Fin c.nodes → ℂ) (i : Fin c.branches.length → ℂ)
-    (k : Fin c.nodes) :
-    ∑ j : Fin c.size, ((c.fEntry (Fin.castAdd c.branches.length k) j : ℚ) : ℂ) * Fin.append φ i j =
-      -∑ b, ((c.branches.get b).incidence (k + 1) : ℂ) * i b := by
-  rw [Fin.sum_univ_add, Finset.sum_eq_zero, zero_add, ← Finset.sum_neg_distrib]
-  · refine Finset.sum_congr rfl fun b _ => ?_
-    simp [fEntry, branch_eq]
-  · intro j _
-    have : ¬ c.nodes ≤ j.val := by omega
-    simp [fEntry, this]
-
-private theorem sum_eEntry_natAdd (φ : Fin c.nodes → ℂ) (i : Fin c.branches.length → ℂ)
-    (b : Fin c.branches.length) :
-    ∑ j : Fin c.size, ((c.eEntry (Fin.natAdd c.nodes b) j : ℚ) : ℂ) * Fin.append φ i j =
-      ((c.branches.get b).elem.stamp.eV : ℂ) * c.branchVoltage φ b +
-        ((c.branches.get b).elem.stamp.eI : ℂ) * i b := by
-  simp only [eEntry, Fin.val_natAdd, show ¬ (c.nodes + b.val < c.nodes) by omega, ↓reduceIte,
-    Nat.add_sub_cancel_left, branch_eq, Rat.cast_add, Rat.cast_mul, add_mul,
-    Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum, sum_vrow, sum_crow, branchVoltage]
-
-private theorem sum_fEntry_natAdd (φ : Fin c.nodes → ℂ) (i : Fin c.branches.length → ℂ)
-    (b : Fin c.branches.length) :
-    ∑ j : Fin c.size, ((c.fEntry (Fin.natAdd c.nodes b) j : ℚ) : ℂ) * Fin.append φ i j =
-      ((c.branches.get b).elem.stamp.fV : ℂ) * c.branchVoltage φ b +
-        ((c.branches.get b).elem.stamp.fI : ℂ) * i b +
-        ((c.branches.get b).elem.stamp.fC : ℂ) *
-          (potential φ (c.branches.get b).elem.stamp.cp -
-            potential φ (c.branches.get b).elem.stamp.cn) := by
-  simp only [fEntry, Fin.val_natAdd, show ¬ (c.nodes + b.val < c.nodes) by omega, ↓reduceIte,
-    Nat.add_sub_cancel_left, branch_eq, Rat.cast_add, Rat.cast_mul, add_mul,
-    Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum, sum_vrow, sum_crow, branchVoltage]
-
 /-- The phasor law of an element with zero input is the stamped pencil equation of its row. -/
 private theorem Element.phasorLaw_zero_iff {n m : ℕ} (e : Element) (s v i : ℂ) (φ : Fin n → ℂ) :
     e.PhasorLaw s v i φ (0 : Fin m → ℂ) ↔
@@ -262,32 +236,18 @@ private theorem Element.phasorLaw_zero_iff {n m : ℕ} (e : Element) (s v i : �
 
 /-- **Phasor solutions with zero input are the kernel of the pencil** `s E - F`. -/
 theorem isPhasor_zero_iff {s : ℂ} {φ : Fin c.nodes → ℂ} {i : Fin c.branches.length → ℂ} :
-    c.IsPhasor s 0 φ i ↔ c.pencil s *ᵥ Fin.append φ i = 0 := by
-  have hrow : ∀ r, (c.pencil s *ᵥ Fin.append φ i) r =
-      s * ∑ j : Fin c.size, ((c.eEntry r j : ℚ) : ℂ) * Fin.append φ i j -
-        ∑ j : Fin c.size, ((c.fEntry r j : ℚ) : ℂ) * Fin.append φ i j := by
-    intro r
-    simp only [mulVec, dotProduct, pencil, of_apply, eq_ratCast, sub_mul, Finset.sum_sub_distrib,
-      Finset.mul_sum, mul_assoc]
+    c.IsPhasor s 0 φ i ↔ c.pencilAt s *ᵥ Fin.append φ i = 0 := by
   rw [funext_iff, Fin.forall_fin_add]
-  refine ⟨fun h => ⟨fun k => ?_, fun b => ?_⟩, fun ⟨hk, hb⟩ => ⟨fun k => ?_, fun b => ?_⟩⟩
-  · rw [Pi.zero_apply, hrow, sum_eEntry_castAdd, sum_fEntry_castAdd, h.kcl k]
-    simp
-  · rw [Pi.zero_apply, hrow, sum_eEntry_natAdd, sum_fEntry_natAdd]
-    exact (Element.phasorLaw_zero_iff _ _ _ _ _).1 (h.law b)
-  · have := hk k
-    rw [Pi.zero_apply, hrow, sum_eEntry_castAdd, sum_fEntry_castAdd] at this
-    linear_combination this
-  · have := hb b
-    rw [Pi.zero_apply, hrow, sum_eEntry_natAdd, sum_fEntry_natAdd] at this
-    exact (Element.phasorLaw_zero_iff _ _ _ _ _).2 this
+  simp only [Pi.zero_apply, pencilAt_mulVec_castAdd, pencilAt_mulVec_natAdd]
+  exact ⟨fun h => ⟨h.kcl, fun b => (Element.phasorLaw_zero_iff _ _ _ _ _).1 (h.law b)⟩,
+    fun h => ⟨h.1, fun b => (Element.phasorLaw_zero_iff _ _ _ _ _).2 (h.2 b)⟩⟩
 
 /-- **The phasor port behaviour through the pencil**: `(V, I)` is a phasor port behaviour at `s`
 exactly when some `z` in the kernel of the pencil of `c.withPorts ports` has port voltages `V`
 and port currents `I`. -/
 theorem phasorPortBehavior_iff {n : ℕ} {ports : Fin n → Port} {s : ℂ} {V I : Fin n → ℂ} :
     c.PhasorPortBehavior ports s V I ↔
-      ∃ z, (c.withPorts ports).pencil s *ᵥ z = 0 ∧ c.portVoltageRows ports *ᵥ z = V ∧
+      ∃ z, (c.withPorts ports).pencilAt s *ᵥ z = 0 ∧ c.portVoltageRows ports *ᵥ z = V ∧
         c.portCurrentRows ports *ᵥ z = I := by
   have hV : ∀ (φ : Fin (c.withPorts ports).nodes → ℂ)
       (i : Fin (c.withPorts ports).branches.length → ℂ) k,
@@ -382,10 +342,10 @@ namespace Netlist
 variable {c : Netlist}
 
 /-- The pencil over `ℚ(i)` at `σ` maps to the pencil over `ℂ` at `toComplex σ`. -/
-private theorem pencil_map (σ : QuadraticAlgebra ℚ (-1) 0) :
-    (c.pencil σ).map toComplex = c.pencil (toComplex σ) := by
+private theorem pencilEval_map (σ : QuadraticAlgebra ℚ (-1) 0) :
+    (c.pencilEval σ).map toComplex = c.pencilAt (toComplex σ) := by
   ext r j
-  simp [pencil, AlgHom.commutes]
+  simp [pencilEval, pencilAt_apply, AlgHom.commutes]
 
 private theorem rows_map {n : ℕ} {ports : Fin n → Port} :
     (c.portVoltageRows ports).map toComplex = c.portVoltageRows ports ∧
@@ -398,12 +358,12 @@ private theorem hasPortMatrix_of_valid {n : ℕ} {ports : Fin n → Port}
     {Fr Gr : Matrix (Fin n) (Fin (c.withPorts ports).size) (QuadraticAlgebra ℚ (-1) 0)}
     {M : Matrix (Fin n) (Fin n) (QuadraticAlgebra ℚ (-1) 0)}
     {cert : PencilCert (QuadraticAlgebra ℚ (-1) 0) _ _ n}
-    (h : cert.Valid ((c.withPorts ports).pencil σ) Fr Gr M) (f g : Fin n → ℂ) :
-    (∃ z, (c.withPorts ports).pencil (toComplex σ) *ᵥ z = 0 ∧
+    (h : cert.Valid ((c.withPorts ports).pencilEval σ) Fr Gr M) (f g : Fin n → ℂ) :
+    (∃ z, (c.withPorts ports).pencilAt (toComplex σ) *ᵥ z = 0 ∧
       Fr.map toComplex *ᵥ z = f ∧ Gr.map toComplex *ᵥ z = g) ↔
       g = M.map toComplex *ᵥ f := by
   have := PencilCert.exists_iff (PencilCert.Valid.map h toComplex.toRingHom) f g
-  rwa [AlgHom.toRingHom_eq_coe, RingHom.coe_coe, pencil_map] at this
+  rwa [AlgHom.toRingHom_eq_coe, RingHom.coe_coe, pencilEval_map] at this
 
 /-- **A certified impedance matrix.** A valid pencil certificate over `ℚ(i)` at `σ`, with the
 port currents free and the port voltages dependent, proves that the netlist has the impedance
@@ -411,7 +371,7 @@ matrix `Z` at `toComplex σ`. -/
 theorem hasImpedanceAt_of_pencilCert {n : ℕ} {ports : Fin n → Port}
     {σ : QuadraticAlgebra ℚ (-1) 0} {Z : Matrix (Fin n) (Fin n) (QuadraticAlgebra ℚ (-1) 0)}
     {cert : PencilCert (QuadraticAlgebra ℚ (-1) 0) _ _ n}
-    (h : cert.Valid ((c.withPorts ports).pencil σ) (c.portCurrentRows ports)
+    (h : cert.Valid ((c.withPorts ports).pencilEval σ) (c.portCurrentRows ports)
       (c.portVoltageRows ports) Z) :
     c.HasImpedanceAt ports (toComplex σ) (Z.map toComplex) := by
   intro V I
@@ -435,7 +395,7 @@ transmission matrix `M` at `toComplex σ`. -/
 theorem hasABCDAt_of_pencilCert {ports : Fin 2 → Port} {σ : QuadraticAlgebra ℚ (-1) 0}
     {M : Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)}
     {cert : PencilCert (QuadraticAlgebra ℚ (-1) 0) _ _ 2}
-    (h : cert.Valid ((c.withPorts ports).pencil σ) (c.abcdFreeRows ports)
+    (h : cert.Valid ((c.withPorts ports).pencilEval σ) (c.abcdFreeRows ports)
       (c.abcdDepRows ports) M) :
     c.HasABCDAt (toComplex σ) ports (M.map toComplex) := by
   intro V I
