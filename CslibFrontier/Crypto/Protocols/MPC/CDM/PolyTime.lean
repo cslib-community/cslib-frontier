@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.CDM
-public import CslibFrontier.Crypto.Protocols.MPC.CDM.Multiplicative
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.ViewEncoding
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -21,7 +20,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.MPC.CDM.Multiplicative
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
@@ -147,20 +148,6 @@ private theorem cdmPivot_ne_none {m : ℕ} (I : Finset (Fin m)) (hne : I ≠ Fin
   obtain ⟨j₀, hj₀⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
   exact ⟨j₀, hj₀, cdmPivot_spec I hj₀⟩
 
-private theorem linearShare_add_smul_tail_eq (P : MonotoneSpanProgram F (Fin m))
-    (κ : LinearKey P) (c : F) {x : Fin (P.tailDim + 1) → F} (hx0 : x 0 = 1) {i : Fin m}
-    (hx : P.matrix i *ᵥ x = 0) :
-    linearShare P (κ + c • Fin.tail x) c i = linearShare P κ 0 i := by
-  have hcons : (Fin.cons c (κ + c • Fin.tail x) : Fin (P.tailDim + 1) → F) =
-      Fin.cons 0 κ + c • x := by
-    ext j
-    induction j using Fin.cases with
-    | zero => simp only [Fin.cons_zero, Pi.add_apply, Pi.smul_apply, smul_eq_mul, hx0,
-        mul_one, zero_add]
-    | succ k => simp only [Fin.cons_succ, Pi.add_apply, Pi.smul_apply, Fin.tail]
-  rw [linearShare, hcons, Matrix.mulVec_add, Matrix.mulVec_smul, hx, smul_zero, add_zero,
-    linearShare]
-
 private noncomputable def cdmSumSplitEquiv {m : ℕ} (K : Type) [AddCommGroup K] (j₀ : Fin m) :
     (Fin m → K) ≃ K × ((s : {s : Fin m // s ≠ j₀}) → K) where
   toFun κ := (∑ s, κ s, fun s => κ s.val)
@@ -220,9 +207,7 @@ private noncomputable def cdmPivotJoint (P : MonotoneSpanProgram F (Fin m))
       else cdmNonPivotInbox P ρ I j₀ uv rest s i.val,
    fun j => linearShare P kTot L j)
 
-/-- Extract party `i`'s inbox vector of sub-shares from its received transcript along
-`allToAllSchedule m (SubShares P)`. -/
-@[expose] def mulInboxOfReceived (P : MonotoneSpanProgram F (Fin m)) (i : Fin m)
+private def mulInboxOfReceived (P : MonotoneSpanProgram F (Fin m)) (i : Fin m)
     (recv : (allToAllSchedule m (spec := noOracleSpec) (SubShares P)).Received i) :
     Fin m → LinearShare P i :=
   fun s => sumReceivedMsgs (spec := noOracleSpec) (allPairs m) i recv s i
@@ -367,17 +352,22 @@ private theorem realJoint_mulProtocol_pivot (P : MonotoneSpanProgram F (Fin m))
   have hκi : (e.symm (kTot, rest + δ)) i = rest ⟨i, hne⟩ := by
     simp only [e, cdmSumSplitEquiv, Equiv.coe_fn_symm_mk, hne, ↓reduceDIte, Pi.add_apply, δ,
       hi, ↓reduceIte, add_zero]
+  have hz0 : linearShare P (Fin.tail x) 1 i = 0 := by
+    rw [linearShare, ← hx0, Fin.cons_self_tail, hx i hi]
   have hrest_eq : ∀ s' (hs' : s' ≠ j₀),
       subShare P ρ s' (uv s') ((e.symm (kTot, rest + δ)) s') i =
         cdmNonPivotInbox P ρ I j₀ uv rest s' i := by
     intro s' hs'
-    have hval : (e.symm (kTot, rest + δ)) s' = (rest + δ) ⟨s', hs'⟩ := by
-      simp only [e, cdmSumSplitEquiv, Equiv.coe_fn_symm_mk, hs', ↓reduceDIte]
-    rw [hval]
+    rw [show (e.symm (kTot, rest + δ)) s' = (rest + δ) ⟨s', hs'⟩ by
+      simp only [e, cdmSumSplitEquiv, Equiv.coe_fn_symm_mk, hs', ↓reduceDIte]]
     by_cases hs'I : s' ∈ I
     · simp only [cdmNonPivotInbox, hs', ↓reduceDIte, hs'I, ↓reduceIte, Pi.add_apply, δ, add_zero]
     · simp only [cdmNonPivotInbox, hs', ↓reduceDIte, hs'I, ↓reduceIte, subShare, Pi.add_apply, δ]
-      exact linearShare_add_smul_tail_eq P (rest ⟨s', hs'⟩) _ hx0 (hx i hi)
+      let c := localProduct P ρ s' (uv s').fst (uv s').snd
+      have hsm := linearShare_smul P c (Fin.tail x) 1 i
+      rw [mul_one, hz0, smul_zero] at hsm
+      have hadd := linearShare_add P (rest ⟨s', hs'⟩) (c • Fin.tail x) 0 c i
+      rwa [zero_add, hsm, add_zero] at hadd
   rw [hκi]
   refine congrArg (mulViewOf P i (uv i) (rest ⟨i, hne⟩)) (funext fun s => ?_)
   by_cases hs0 : s = j₀
@@ -385,16 +375,10 @@ private theorem realJoint_mulProtocol_pivot (P : MonotoneSpanProgram F (Fin m))
     simp only [↓reduceIte]
     have hsum_i := sum_linearShare P Finset.univ (e.symm (kTot, rest + δ))
       (fun s' => localProduct P ρ s' (uv s').fst (uv s').snd) i
-    rw [hsumK] at hsum_i
-    have hsum_erase :
-        ∑ s' ∈ Finset.univ.erase s,
-          linearShare P (e.symm (kTot, rest + δ) s')
-            (localProduct P ρ s' (uv s').fst (uv s').snd) i =
-          ∑ s' ∈ Finset.univ.erase s, cdmNonPivotInbox P ρ I s uv rest s' i :=
-      Finset.sum_congr rfl fun s' hs' => hrest_eq s' (Finset.mem_erase.mp hs').1
-    rw [← hsum_i, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ s), hsum_erase,
-      add_sub_cancel_right]
-    rfl
+    rw [hsumK, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ s)] at hsum_i
+    rw [Finset.sum_congr rfl fun s' hs' => (hrest_eq s' (Finset.mem_erase.mp hs').1).symm,
+      ← hsum_i]
+    exact (add_sub_cancel_right _ _).symm
   · simp only [hs0, ↓reduceIte]
     exact hrest_eq s hs0
 
@@ -804,20 +788,6 @@ private theorem vecAddModPad_mem_lt (q len : ℕ) (u v : List ℕ) {a : ℕ}
   exact Nat.mod_lt _ (by omega)
 
 @[local fun_prop]
-private theorem computableInPolyTime_replicate {α β : Type} {enc : α ↪ List Bool}
-    {encB : β ↪ List Bool} {cnt : α → ℕ} {val : α → β}
-    (hcnt : ComputableInPolyTime cnt enc encUnary)
-    (hval : ComputableInPolyTime val enc encB) :
-    ComputableInPolyTime (fun a => List.replicate (cnt a) (val a)) enc (encList encB) := by
-  have htab : ComputableInPolyTime (fun a => (List.range (cnt a)).map fun _ => val a)
-      enc (encList encB) :=
-    listTabulate hcnt (hval.comp (.fst enc encUnary))
-  refine htab.of_enc_eq fun a => congrArg (encList encB) ?_
-  refine List.ext_getElem (by simp only [List.length_map, List.length_range,
-    List.length_replicate]) fun i hi _ => ?_
-  simp only [List.getElem_map, List.getElem_replicate]
-
-@[local fun_prop]
 private theorem computableInPolyTime_sumVecsMod {α : Type} {enc : α ↪ List Bool}
     {q len : α → ℕ} {vs : α → List (List ℕ)}
     (hq : ComputableInPolyTime q enc encNat) (hlen : ComputableInPolyTime len enc encUnary)
@@ -832,7 +802,7 @@ private theorem computableInPolyTime_sumVecsMod {α : Type} {enc : α ↪ List B
   let bound (a : α) : ℕ := len a * (2 * (encNat (max (q a) 1)).length + 1)
   have hboundPoly : PolyBounded (fun a => (enc a).length) bound := by growth_poly
   refine (foldlWith_inv (step := step) (hq.prod hlen) hvs
-    (computableInPolyTime_replicate hlen (.const 0)) hstep
+    (ComputableInPolyTime.replicate hlen (.const 0)) hstep
     (fun a acc => acc.length = len a ∧ ∀ y ∈ acc, y < max (q a) 1)
     (fun a => ⟨List.length_replicate, fun y hy => by
       obtain ⟨_, rfl⟩ := List.mem_replicate.mp hy
@@ -867,7 +837,7 @@ private theorem computableInPolyTime_singlePartyMsgWords {α : Type} {enc : α �
   have hrep : ComputableInPolyTime
       (fun p : α × ℕ => List.replicate ((rd p.1).getD p.2 0) 0)
       (encProd enc encUnary) encModVec :=
-    computableInPolyTime_replicate (by realize_ppt) (.const 0)
+    ComputableInPolyTime.replicate (by realize_ppt) (.const 0)
   have hlen : ComputableInPolyTime (fun a => (rd a).length) enc encUnary :=
     (length_list encUnary).comp hrd
   exact listTabulate hlen (by realize_ppt)
@@ -960,16 +930,16 @@ theorem computableInPolyTime_cdmMulSimPartyViewWords {α : Type} {enc : α ↪ L
       enc encCDMPartyViewWords := by
     have hzLen : ComputableInPolyTime (fun a => List.replicate ((inp a).rowDim.getD (i a) 0) 0)
         enc encModVec :=
-      computableInPolyTime_replicate (by realize_ppt) (.const 0)
+      ComputableInPolyTime.replicate (by realize_ppt) (.const 0)
     have hmsg : ComputableInPolyTime
         (fun a => encModMatrix (singlePartyMsgWords (inp a).rowDim (i a)
           (List.replicate ((inp a).rowDim.getD (i a) 0) 0)))
         enc encBits :=
       (computableInPolyTime_singlePartyMsgWords (by realize_ppt) hi hzLen).of_enc_eq fun _ => rfl
-    have hzeros := computableInPolyTime_replicate
+    have hzeros := ComputableInPolyTime.replicate
       (by realize_ppt : ComputableInPolyTime (fun a => (inp a).rowDim.length) enc encUnary) hmsg
     have hzTd : ComputableInPolyTime (fun a => List.replicate (inp a).tailDim 0) enc encModVec :=
-      computableInPolyTime_replicate (by realize_ppt) (.const 0)
+      ComputableInPolyTime.replicate (by realize_ppt) (.const 0)
     realize_ppt
   have helim : ComputableInPolyTime
       (fun a => (cdmPivotWord (inp a).corrupt).elim
@@ -1286,11 +1256,9 @@ private theorem vecSubModPad_ofFn {q len : ℕ} [NeZero q] (u v : Fin len → ZM
     Pi.sub_apply]
   have hu : (u ⟨k, hk⟩).val % q = (u ⟨k, hk⟩).val := Nat.mod_eq_of_lt (ZMod.val_lt _)
   have hv : (v ⟨k, hk⟩).val % q = (v ⟨k, hk⟩).val := Nat.mod_eq_of_lt (ZMod.val_lt _)
+  have hcast := ZMod.natCast_add_sub_mod_eq_sub q (u ⟨k, hk⟩).val (v ⟨k, hk⟩).val
+  rw [hv, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val] at hcast
   rw [hu, hv]
-  have hcast : ((((u ⟨k, hk⟩).val + q - (v ⟨k, hk⟩).val) % q : ℕ) : ZMod q) =
-      u ⟨k, hk⟩ - v ⟨k, hk⟩ := by
-    rw [ZMod.natCast_mod, Nat.cast_sub (Nat.le_add_left _ _ |>.trans' (ZMod.val_lt _).le),
-      Nat.cast_add, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, ZMod.natCast_self, add_zero]
   have hlt := Nat.mod_lt ((u ⟨k, hk⟩).val + q - (v ⟨k, hk⟩).val) (NeZero.pos q)
   have hval := congrArg ZMod.val hcast
   rwa [ZMod.val_natCast_of_lt hlt] at hval
@@ -1398,14 +1366,9 @@ private theorem receivedWords_mulViewOf {m : ℕ} (d : CDMDesc m) (i : Fin m)
   · have hNe : (⟨j, hj⟩ : Fin m) ≠ i := fun h => hji (congrArg Fin.val h)
     simp only [hji, ↓reduceIte, Pi.single_eq_of_ne hNe]
     rw [List.getD_ofFn_of_lt _ hj]
-    refine List.ext_getElem (by simp only [ofFnZModVec, List.length_ofFn, List.length_replicate])
-      fun k hk _ => ?_
-    simp only [ofFnZModVec, List.length_ofFn] at hk
-    simp only [ofFnZModVec, List.getElem_ofFn, Pi.zero_apply, ZMod.val_zero, List.getElem_replicate]
+    exact (replicate_zero_eq_ofFnZModVec d.modulus _).symm
 
-/-- Adapter converting a `SimInput (cdmMulFamily m) I` to the uniform word-level record
-`CDMWordSimInput`. -/
-@[expose] noncomputable def simInputToCDMWords {m : ℕ} {I : Finset (Fin m)}
+private noncomputable def simInputToCDMWords {m : ℕ} {I : Finset (Fin m)}
     (x : SimInput (cdmMulFamily m) I) : CDMWordSimInput :=
   letI : DecidablePred (· ∈ I) := Classical.decPred _
   let dw := cdmDescToWords x.desc
@@ -1512,13 +1475,6 @@ private theorem cdmNonPivotSubshare_simInput {m : ℕ} {I : Finset (Fin m)}
   · simp only [hs, decide_false, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
     rw [← ZMod.val_zero (n := x.desc.modulus), linearShareMod_ofFn]
 
-private theorem range_map_val_finRange (m : ℕ) :
-    (List.finRange m).map Fin.val = List.range m := by
-  refine List.ext_getElem (by simp only [List.length_map, List.length_finRange, List.length_range])
-    fun k hk _ => ?_
-  simp only [List.length_map, List.length_finRange] at hk
-  simp only [List.getElem_map, List.getElem_finRange, Fin.val_cast, List.getElem_range]
-
 private theorem cdmPivotInbox_simInput {m : ℕ} {I : Finset (Fin m)}
     (x : SimInput (cdmMulFamily m) I) (coinsFlat : List ℕ) (i : I) (j₀ : Fin m) :
     letI : DecidablePred (· ∈ I) := Classical.decPred _
@@ -1544,8 +1500,8 @@ private theorem cdmPivotInbox_simInput {m : ℕ} {I : Finset (Fin m)}
   have hmapNP : ((List.range m).filter (· != j₀.val)).map
       (cdmNonPivotSubshare (simInputToCDMWords x) coinsFlat i.val.val) =
       ((List.finRange m).filter (· != j₀)).map fun s => ofFnZModVec (nonPivotInbox s) := by
-    rw [← range_map_val_finRange m, List.filter_map, List.map_map]
-    rw [show List.filter ((· != j₀.val) ∘ Fin.val) (List.finRange m) =
+    rw [← List.map_coe_finRange_eq_range (n := m), List.filter_map, List.map_map]
+    rw [show List.filter ((· != j₀.val) ∘ fun x : Fin m => (x : ℕ)) (List.finRange m) =
         (List.finRange m).filter (· != j₀) from List.filter_congr fun _ _ => rfl]
     exact List.map_congr_left fun s _ => cdmNonPivotSubshare_simInput x coinsFlat i s
   have hfinset : (((List.finRange m).filter (· != j₀)).map nonPivotInbox).sum =
