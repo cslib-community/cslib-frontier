@@ -7,11 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Protocols.MPC.CDS.Concrete
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.DesignsConcrete
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 import CslibFrontier.Probability.PMF.Coin
 import Mathlib.Algebra.Field.ZMod -- shake: keep
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -321,5 +324,532 @@ example :
   refine ⟨s, hs, Game.IndistinguishableWithin.not_of_lt 0 0 D hD ?_⟩
   rw [hadv 0]
   norm_num
+
+section CDSTests
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Probability Cslib.Probability.PMF
+open scoped ENNReal NNReal
+
+/-! Concrete statistical correctness perturbation (`withRandDist` + `isApproxCorrect_withRandDist` +
+`cdsCorrectError_succWithin`) on a 2-party equality CDS with `1 / 8`-close coin randomness. -/
+example : True := by
+  let Q : PMF Bool := PMF.coin ⟨5 / 8, by norm_num⟩
+  have hQ : CloseTo Q (PMF.uniformOfFintype Bool) ((1 / 8 : ℝ≥0) : ℝ≥0∞) := fun event => by
+    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, tsum_fintype, tsum_fintype,
+      Fintype.sum_bool, Fintype.sum_bool]
+    have hcoeff : ((1 / 8 : ℝ≥0) : ℝ≥0∞) = ENNReal.ofReal (1 / 8) := by
+      rw [← ENNReal.ofReal_coe_nnreal]
+      push_cast
+      rfl
+    have hunif : ∀ b : Bool, PMF.uniformOfFintype Bool b = ENNReal.ofReal (1 / 2) := fun _ => by
+      rw [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, one_div,
+        ENNReal.ofReal_inv_of_pos two_pos, ENNReal.ofReal_ofNat]
+    by_cases hf : false ∈ event <;> by_cases ht : true ∈ event
+    · rw [Set.indicator_of_mem hf, Set.indicator_of_mem hf, Set.indicator_of_mem ht,
+        Set.indicator_of_mem ht]
+      dsimp only [Q]
+      simp only [PMF.coin_apply, Bool.false_eq_true, ↓reduceIte, hunif, hcoeff]
+      rw [← ENNReal.ofReal_add (by norm_num) (by norm_num),
+        ← ENNReal.ofReal_add (by norm_num) (by norm_num),
+        ← ENNReal.ofReal_add (by norm_num) (by norm_num)]
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+    · rw [Set.indicator_of_mem hf, Set.indicator_of_mem hf, Set.indicator_of_notMem ht,
+        Set.indicator_of_notMem ht, zero_add, zero_add]
+      dsimp only [Q]
+      simp only [PMF.coin_apply, Bool.false_eq_true, ↓reduceIte, hunif, hcoeff]
+      rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+    · rw [Set.indicator_of_notMem hf, Set.indicator_of_notMem hf, Set.indicator_of_mem ht,
+        Set.indicator_of_mem ht, add_zero, add_zero]
+      dsimp only [Q]
+      simp only [PMF.coin_apply, ↓reduceIte, hunif, hcoeff]
+      rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+    · rw [Set.indicator_of_notMem hf, Set.indicator_of_notMem hf, Set.indicator_of_notMem ht,
+        Set.indicator_of_notMem ht, add_zero]
+      exact zero_le
+  let exactEq : CDSScheme (Fin 2) (fun _ => Bool) (fun _ => Bool) Bool Bool :=
+    { randDist := PMF.uniformOfFintype Bool
+      enc := fun i b s r => if i = 0 then (if b then xor s r else r) else (if b then r else xor s r)
+      dec := fun _ m => xor (m 0) (m 1) }
+  let P : (Fin 2 → Bool) → Prop := fun x => x 0 = x 1
+  have hcorr0 : exactEq.IsApproxCorrect P 0 :=
+    (exactEq.isCorrect_iff_isApproxCorrect_zero P).mp
+      (CDSScheme.isCorrect_of_forall _ _ fun x hx s r => by
+        have hx' : x 1 = x 0 := hx.symm
+        cases h0 : x 0 <;>
+          simp only [CDSScheme.msg, exactEq, h0, h0 ▸ hx', ↓reduceIte, Fin.isValue,
+            one_ne_zero] <;>
+          cases s <;> cases r <;> rfl)
+  have hcorrQ : (exactEq.withRandDist Q).IsApproxCorrect P ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
+    simpa only [zero_add] using exactEq.isApproxCorrect_withRandDist hcorr0 hQ
+  have _hcorr_game :=
+    cdsCorrectError_succWithin (fun _ => exactEq.withRandDist Q) (fun _ => P)
+      (δ := fun _ => (1 / 8 : ℝ≥0)) (fun _ => hcorrQ)
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+  exact trivial
+
+/-! Concrete statistical privacy perturbation (`isStatisticallyPrivate_withRandDist`,
+`cdsMsg_indistinguishableWithin_of_isStatisticallyPrivate`, and `cdsPredict_succWithin`). -/
+example : True := by
+  let Q : PMF Bool := PMF.coin ⟨5 / 8, by norm_num⟩
+  have hQ : CloseTo Q (PMF.uniformOfFintype Bool) ((1 / 8 : ℝ≥0) : ℝ≥0∞) := fun event => by
+    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, tsum_fintype, tsum_fintype,
+      Fintype.sum_bool, Fintype.sum_bool]
+    have hcoeff : ((1 / 8 : ℝ≥0) : ℝ≥0∞) = ENNReal.ofReal (1 / 8) := by
+      rw [← ENNReal.ofReal_coe_nnreal]
+      push_cast
+      rfl
+    have hunif : ∀ b : Bool, PMF.uniformOfFintype Bool b = ENNReal.ofReal (1 / 2) := fun _ => by
+      rw [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, one_div,
+        ENNReal.ofReal_inv_of_pos two_pos, ENNReal.ofReal_ofNat]
+    by_cases hf : false ∈ event <;> by_cases ht : true ∈ event
+    · rw [Set.indicator_of_mem hf, Set.indicator_of_mem hf, Set.indicator_of_mem ht,
+        Set.indicator_of_mem ht]
+      dsimp only [Q]
+      simp only [PMF.coin_apply, Bool.false_eq_true, ↓reduceIte, hunif, hcoeff]
+      rw [← ENNReal.ofReal_add (by norm_num) (by norm_num),
+        ← ENNReal.ofReal_add (by norm_num) (by norm_num),
+        ← ENNReal.ofReal_add (by norm_num) (by norm_num)]
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+    · rw [Set.indicator_of_mem hf, Set.indicator_of_mem hf, Set.indicator_of_notMem ht,
+        Set.indicator_of_notMem ht, zero_add, zero_add]
+      dsimp only [Q]
+      simp only [PMF.coin_apply, Bool.false_eq_true, ↓reduceIte, hunif, hcoeff]
+      rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+    · rw [Set.indicator_of_notMem hf, Set.indicator_of_notMem hf, Set.indicator_of_mem ht,
+        Set.indicator_of_mem ht, add_zero, add_zero]
+      dsimp only [Q]
+      simp only [PMF.coin_apply, ↓reduceIte, hunif, hcoeff]
+      rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+    · rw [Set.indicator_of_notMem hf, Set.indicator_of_notMem hf, Set.indicator_of_notMem ht,
+        Set.indicator_of_notMem ht, add_zero]
+      exact zero_le
+  let xorCDS : CDSScheme Unit (fun _ => Bool) (fun _ => Bool) Bool Bool :=
+    { randDist := PMF.uniformOfFintype Bool
+      enc := fun _ b s r => if b then xor s r else r
+      dec := fun _ m => m () }
+  have hpriv0 : xorCDS.IsStatisticallyPrivate (fun x => x () = true) 0 :=
+    (xorCDS.isPrivate_iff_isStatisticallyPrivate_zero _).mp fun x s s' hx => by
+      have hx0 : x () = false := Bool.eq_false_iff.mpr hx
+      refine congrArg xorCDS.randDist.map (funext fun r => funext fun i => ?_)
+      simp only [CDSScheme.msg, xorCDS, hx0, Bool.false_eq_true, ↓reduceIte]
+  have hprivQ : (xorCDS.withRandDist Q).IsStatisticallyPrivate (fun x => x () = true)
+      ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+    have hcoeff : (0 : ℝ≥0∞) + 2 * ((1 / 8 : ℝ≥0) : ℝ≥0∞) = ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+      rw [zero_add]
+      exact_mod_cast (by norm_num : (2 : ℝ≥0) * (1 / 8) = 1 / 4)
+    exact hcoeff ▸ xorCDS.isStatisticallyPrivate_withRandDist hpriv0 hQ
+  have _hpriv_game :=
+    cdsMsg_indistinguishableWithin_of_isStatisticallyPrivate
+      (Resource := Unit) (fun _ => xorCDS.withRandDist Q) (fun _ x => x () = true)
+      (ε := fun _ => (1 / 4 : ℝ≥0)) (fun _ => hprivQ)
+      (x := fun _ _ => false) (fun _ h => Bool.false_ne_true h)
+      (fun _ => false) (fun _ => true) (fun _ _ _ => True)
+  exact trivial
+
+/-! Concrete `cdsPredict_succWithin` bound on `exactEq` at `ε = 0`. -/
+example : True := by
+  let exactEq : CDSScheme (Fin 2) (fun _ => Bool) (fun _ => Bool) Bool Bool :=
+    { randDist := PMF.uniformOfFintype Bool
+      enc := fun i b s r => if i = 0 then (if b then xor s r else r) else (if b then r else xor s r)
+      dec := fun _ m => xor (m 0) (m 1) }
+  let P : (Fin 2 → Bool) → Prop := fun x => x 0 = x 1
+  have hpriv0 : exactEq.IsStatisticallyPrivate P 0 :=
+    (exactEq.isPrivate_iff_isStatisticallyPrivate_zero P).mp fun x s s' hx => by
+      cases h0 : x 0 <;> cases h1 : x 1
+      · exact absurd (h0.trans h1.symm) hx
+      · refine congrArg exactEq.randDist.map (funext fun r => funext fun i => ?_)
+        fin_cases i <;> simp [CDSScheme.msg, exactEq, h0, h1]
+      · have hmask (u : Bool) :
+            exactEq.randDist.map (fun r => xor u r) = exactEq.randDist := by
+          ext b
+          simp only [exactEq, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+            PMF.uniformOfFintype_apply]
+          cases u <;> cases b <;> simp
+        have hmsg (u : Bool) : exactEq.msgDist x u =
+            (exactEq.randDist.map (fun r => xor u r)).map (fun y _ => y) := by
+          rw [CDSScheme.msgDist, PMF.map_comp]
+          refine congrArg exactEq.randDist.map (funext fun r => funext fun i => ?_)
+          fin_cases i <;> simp [CDSScheme.msg, exactEq, h0, h1]
+        rw [hmsg s, hmsg s', hmask s, hmask s']
+      · exact absurd (h0.trans h1.symm) hx
+  have _hpred_game :=
+    cdsPredict_succWithin (Resource := Unit) (fun _ => exactEq) (fun _ => P)
+      (ε := fun _ => 0) (fun _ => hpriv0)
+      (x := fun _ => ![true, false]) (fun _ => by decide) (fun _ _ _ => True)
+  exact trivial
+
+/-! Tight `1 / 4 = 2 * (1 / 8)` distinguishing separation on `exactEq.withRandDist Q`
+(`¬ Game.IndistinguishableWithin ... (1 / 8)` via `Game.IndistinguishableWithin.not_of_lt`). -/
+example : True := by
+  let Q : PMF Bool := PMF.coin ⟨5 / 8, by norm_num⟩
+  let exactEq : CDSScheme (Fin 2) (fun _ => Bool) (fun _ => Bool) Bool Bool :=
+    { randDist := PMF.uniformOfFintype Bool
+      enc := fun i b s r => if i = 0 then (if b then xor s r else r) else (if b then r else xor s r)
+      dec := fun _ m => xor (m 0) (m 1) }
+  let D : ∀ _n : ℕ, (Fin 2 → Bool) → Game := fun _ m => PMF.pure (decide (m 0 = false))
+  have _hnot_tight : ¬ Game.IndistinguishableWithin
+      (cdsMsgGame (fun _ => exactEq.withRandDist Q) (fun _ => ![true, false])
+        (fun _ => false) (fun _ => true) false)
+      (cdsMsgGame (fun _ => exactEq.withRandDist Q) (fun _ => ![true, false])
+        (fun _ => false) (fun _ => true) true)
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 8 : ℝ≥0)) := by
+    refine Game.IndistinguishableWithin.not_of_lt 0 () D trivial ?_
+    have hg0 : Game.succProbability (cdsMsgGame (fun _ => exactEq.withRandDist Q)
+        (fun _ => ![true, false]) (fun _ => false) (fun _ => true) false D 0) = 3 / 8 := by
+      rw [Game.succProbability, cdsMsgGame]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [CDSScheme.msgDist, CDSScheme.withRandDist, PMF.bind_map]
+      have hcomp : (D 0 ∘ (exactEq.withRandDist Q).msg ![true, false] false) =
+          PMF.pure ∘ fun r => !r := funext fun r => by cases r <;> rfl
+      change (((exactEq.withRandDist Q).randDist.bind
+          (D 0 ∘ (exactEq.withRandDist Q).msg ![true, false] false)) true).toNNReal = 3 / 8
+      rw [hcomp, PMF.bind_pure_comp]
+      dsimp only [CDSScheme.withRandDist, Q]
+      rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+      simp only [PMF.coin_apply, Bool.not_false, Bool.not_true, Bool.true_eq_false, ↓reduceIte,
+        zero_add]
+      have hcast : ENNReal.ofReal (1 - 5 / 8) = ((3 / 8 : ℝ≥0) : ℝ≥0∞) := by
+        rw [← ENNReal.ofReal_coe_nnreal]
+        push_cast
+        norm_num
+      rw [show (1 : ℝ) - (⟨5 / 8, by norm_num⟩ : unitInterval) = 1 - 5 / 8 from rfl, hcast]
+      rfl
+    have hg1 : Game.succProbability (cdsMsgGame (fun _ => exactEq.withRandDist Q)
+        (fun _ => ![true, false]) (fun _ => false) (fun _ => true) true D 0) = 5 / 8 := by
+      rw [Game.succProbability, cdsMsgGame]
+      simp only [↓reduceIte]
+      rw [CDSScheme.msgDist, CDSScheme.withRandDist, PMF.bind_map]
+      have hcomp : (D 0 ∘ (exactEq.withRandDist Q).msg ![true, false] true) =
+          PMF.pure ∘ fun r => r := funext fun r => by cases r <;> rfl
+      change (((exactEq.withRandDist Q).randDist.bind
+          (D 0 ∘ (exactEq.withRandDist Q).msg ![true, false] true)) true).toNNReal = 5 / 8
+      rw [hcomp, PMF.bind_pure_comp]
+      dsimp only [CDSScheme.withRandDist, Q]
+      rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+      simp only [PMF.coin_apply, Bool.true_eq_false, ↓reduceIte]
+      have hcast : ENNReal.ofReal (5 / 8 : ℝ) = ((5 / 8 : ℝ≥0) : ℝ≥0∞) := by
+        rw [← ENNReal.ofReal_coe_nnreal]
+        push_cast
+        rfl
+      rw [add_zero, hcast]
+      rfl
+    have hsub := Game.tsub_le_advantage_of_le (le_of_eq hg1.symm) (le_of_eq hg0)
+    rw [Game.advantage_comm] at hsub
+    have hq : (5 / 8 : ℝ≥0) - 3 / 8 = 1 / 4 := tsub_eq_of_eq_add (by norm_num)
+    rw [hq] at hsub
+    exact lt_of_lt_of_le (by norm_num) hsub
+  exact trivial
+
+/-! Positive-`δ = 1 / 8` `cds_of_psm_bool_statistical` lift and tight `cdsCorrectErrorGame`
+lower-bound check (`¬ Game.SuccWithin ... (1 / 16)`). -/
+example : True := by
+  let psm : PSMScheme Unit (fun _ => Bool × Bool) (fun _ => Bool) Bool Bool :=
+    { randDist := PMF.coin ⟨1 / 8, by norm_num⟩
+      enc := fun _ xs r => xor (xs.1 && xs.2) r
+      dec := fun m => m () }
+  have hpsm_corr : psm.IsApproxCorrect (fun xs => (xs ()).1 && (xs ()).2) ((1 / 8 : ℝ≥0) : ℝ≥0∞) :=
+    fun xs => by
+      rw [closeTo_pure_iff, PSMScheme.outDist, PSMScheme.msgDist, PMF.map_comp,
+        PMF.toOuterMeasure_map_apply]
+      have hpre : (psm.dec ∘ psm.msg xs) ⁻¹' {((xs ()).1 && (xs ()).2)}ᶜ = {true} := by
+        ext r
+        simp only [Set.mem_preimage, Function.comp_apply, PSMScheme.msg, psm,
+          Set.mem_compl_singleton_iff, Set.mem_singleton_iff]
+        cases (xs ()).1 && (xs ()).2 <;> cases r <;> decide
+      have hcoeff : ((1 / 8 : ℝ≥0) : ℝ≥0∞) = ENNReal.ofReal (1 / 8) := by
+        rw [← ENNReal.ofReal_coe_nnreal]
+        push_cast
+        rfl
+      rw [hpre, PMF.toOuterMeasure_apply_singleton, hcoeff]
+      simp [psm, PMF.coin_apply]
+  have hpsm_priv : psm.IsStatisticallyPrivate (fun xs => (xs ()).1 && (xs ()).2) 0 :=
+    ⟨fun b => (PMF.coin ⟨1 / 8, by norm_num⟩).map (fun r _ => xor b r), fun _ => CloseTo.refl _⟩
+  have hcds_psm := cds_of_psm_bool_statistical psm (fun x => x ()) () hpsm_corr hpsm_priv
+  have _hpsm_err := cdsCorrectError_succWithin (fun _ => cdsOfPSMBool psm)
+    (fun _ x => x () = true) (fun _ => hcds_psm.1) (fun (_ : ℕ) (_ : Unit) _ => True)
+  let A_err : ∀ _n : ℕ, ProbComp ({x : Unit → Bool // x () = true} × Bool) :=
+    fun _ => pure (⟨fun _ => true, rfl⟩, true)
+  have _hnot_err : ¬ Game.SuccWithin
+      (cdsCorrectErrorGame (fun _ => cdsOfPSMBool psm) (fun _ x => x () = true))
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 16 : ℝ≥0)) := by
+    refine Game.SuccWithin.not_of_lt 0 () A_err trivial ?_
+    have hsucc : Game.succProbability
+        (cdsCorrectErrorGame (fun _ => cdsOfPSMBool psm) (fun _ x => x () = true) A_err 0) =
+        1 / 8 := by
+      rw [Game.succProbability, cdsCorrectErrorGame]
+      dsimp only [A_err]
+      rw [ProbComp.eval_pure, PMF.pure_bind, CDSScheme.msgDist, PMF.map_comp, PMF.map_apply,
+        tsum_fintype, Fintype.sum_bool]
+      dsimp only [cdsOfPSMBool, psm]
+      simp only [Function.comp_def, CDSScheme.msg, PMF.coin_apply, Bool.true_and, Bool.true_bne,
+        Bool.not_false, Bool.not_true]
+      rw [show decide (false ≠ true) = true by decide,
+        show decide (true ≠ true) = false by decide]
+      simp only [Bool.true_eq_false, ↓reduceIte, add_zero]
+      have hcast : ENNReal.ofReal (1 / 8 : ℝ) = ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
+        rw [← ENNReal.ofReal_coe_nnreal]
+        push_cast
+        rfl
+      rw [hcast]
+      rfl
+    rw [hsucc]
+    norm_num
+  exact trivial
+
+/-! Forward concrete `cdsOfAccessScheme` privacy & prediction transfers on
+`additiveUniformAccessScheme 1 (ZMod 2)` (allowed vs `1`-close off-source key distributions). -/
+example : True := by
+  let scheme := additiveUniformAccessScheme 1 (ZMod 2)
+  have hsrc : ∃ P : PMF _, P ∈ scheme.sources ∧ P = PMF.uniformOfFintype _ :=
+    ⟨_, Set.mem_singleton _, rfl⟩
+  obtain ⟨P, hP, _⟩ := hsrc
+  have _hfwd_msg := cdsOfAccessScheme_indistinguishableWithin (Resource := Unit)
+    (fun _ => scheme) (fun _ => P) (fun _ => hP) (fun _ => ![true, false])
+    (fun _ hauth => by
+      rw [accessPred, additiveUniformAccessScheme_access, additiveAccessStructure,
+        AccessStructure.threshold] at hauth
+      revert hauth
+      decide)
+    (fun _ => 0) (fun _ => 1) (fun _ _ _ => True)
+  have _hfwd_pred := cdsOfAccessScheme_predict_succWithin (Resource := Unit)
+    (fun _ => scheme) (fun _ => P) (fun _ => hP) (fun _ => ![true, false])
+    (fun _ hauth => by
+      rw [accessPred, additiveUniformAccessScheme_access, additiveAccessStructure,
+        AccessStructure.threshold] at hauth
+      revert hauth
+      decide)
+    (fun _ _ _ => True)
+  obtain ⟨k₀, _⟩ := P.support_nonempty
+  let Q := PMF.pure k₀
+  have hQ : CloseTo Q P 1 := fun event => by
+    have hle : Q.toOuterMeasure event ≤ 1 := by
+      rw [PMF.toOuterMeasure_apply]
+      refine (tsum_le_tsum fun a => ?_).trans_eq Q.tsum_coe
+      by_cases ha : a ∈ event <;> simp [ha]
+    exact le_trans hle le_add_self
+  have _hfwd_stat := cdsOfAccessScheme_isStatisticallyPrivate_of_closeTo scheme hP hQ
+  exact trivial
+
+/-! Tight `= 1` authorized-input `cdsMsgGame` and `cdsPredictGame` lower bounds on
+`cdsOfAccessScheme` via `advantage_cdsMsgGame_authorized_ge` and
+`succProbability_cdsPredictGame_authorized_ge`. -/
+example : True := by
+  let scheme := additiveUniformAccessScheme 1 (ZMod 2)
+  obtain ⟨P, _, _⟩ :=
+    (⟨_, Set.mem_singleton _, rfl⟩ : ∃ P : PMF _, P ∈ scheme.sources ∧ P = PMF.uniformOfFintype _)
+  have hcorr_zero : ∀ _n : ℕ, (cdsOfAccessScheme scheme P).IsApproxCorrect
+      (accessPred scheme.access) ((0 : ℝ≥0) : ℝ≥0∞) := fun _ =>
+    ((cdsOfAccessScheme scheme P).isCorrect_iff_isApproxCorrect_zero _).mp
+      (cdsOfAccessScheme_isCorrect scheme P)
+  have hauth_all : accessPred scheme.access ![true, true] := by
+    rw [accessPred, additiveUniformAccessScheme_access, additiveAccessStructure,
+      AccessStructure.threshold]
+    decide
+  have hauth_ge := advantage_cdsMsgGame_authorized_ge
+    (fun _ => cdsOfAccessScheme scheme P) (fun _ => accessPred scheme.access) hcorr_zero
+    (fun _ => ![true, true]) (fun _ => 0) (fun _ => 1) 0 hauth_all (by decide)
+    (fun _ m => ProbComp.eval
+      (cdsDecodeDistinguisher (cdsOfAccessScheme scheme P) ![true, true] 1 m))
+    (fun _ => rfl)
+  have _hnot_auth : ¬ Game.IndistinguishableWithin
+      (cdsMsgGame (fun _ => cdsOfAccessScheme scheme P) (fun _ => ![true, true])
+        (fun _ => 0) (fun _ => 1) false)
+      (cdsMsgGame (fun _ => cdsOfAccessScheme scheme P) (fun _ => ![true, true])
+        (fun _ => 0) (fun _ => 1) true)
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+    refine Game.IndistinguishableWithin.not_of_lt 0 ()
+      (fun _ m => ProbComp.eval
+        (cdsDecodeDistinguisher (cdsOfAccessScheme scheme P) ![true, true] 1 m)) trivial ?_
+    refine lt_of_lt_of_le (by norm_num : (1 / 2 : ℝ≥0) < 1) ?_
+    simpa only [mul_zero, tsub_zero] using hauth_ge
+  have hpred_ge := succProbability_cdsPredictGame_authorized_ge
+    (fun _ => cdsOfAccessScheme scheme P) (fun _ => accessPred scheme.access) hcorr_zero
+    (fun _ => ![true, true]) 0 hauth_all
+    (fun _ m => pure ((cdsOfAccessScheme scheme P).dec ![true, true] m))
+    (fun _ => ProbComp.eval_pure _)
+  have _hnot_pred : ¬ Game.SuccWithin
+      (cdsPredictGame (fun _ => cdsOfAccessScheme scheme P) (fun _ => ![true, true]))
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+    refine Game.SuccWithin.not_of_lt 0 ()
+      (fun _ m => pure ((cdsOfAccessScheme scheme P).dec ![true, true] m)) trivial ?_
+    refine lt_of_lt_of_le (by norm_num : (1 / 2 : ℝ≥0) < 1) ?_
+    simpa only [tsub_zero] using hpred_ge
+  exact trivial
+
+/-! Backward transfers (`accessSchemeView_indistinguishableWithin_of_cdsMsg` and
+`accessSchemePredict_succWithin_of_cdsPredict`) on a silent 2-party `CDSScheme`. -/
+example : True := by
+  let silentCDS : CDSScheme (Fin 2) (fun _ => Bool) (fun _ => Option Bool) Bool Bool :=
+    { randDist := PMF.uniformOfFintype Bool
+      enc := fun i b s r => if b then some (if i = 0 then xor s r else r) else none
+      dec := fun x m => if x 0 && x 1 then xor ((m 0).getD false) ((m 1).getD false) else false }
+  have hsilent : ∀ i s r, silentCDS.enc i false s r = none := fun _ _ _ => rfl
+  have hscorr : silentCDS.IsCorrect (accessPred (AccessStructure.all (Fin 2))) :=
+    CDSScheme.isCorrect_of_forall _ _ fun x hx s r => by
+      have h0 : x 0 = true := (Finset.mem_filter.mp (hx 0)).2
+      have h1 : x 1 = true := (Finset.mem_filter.mp (hx 1)).2
+      simp [silentCDS, CDSScheme.msg, h0, h1]
+  have hspriv : silentCDS.IsPrivate (accessPred (AccessStructure.all (Fin 2))) :=
+      fun x s s' hx => by
+    obtain ⟨i₀, hi₀⟩ := not_forall.mp hx
+    have hxi : x i₀ = false := by
+      cases hb : x i₀
+      · rfl
+      · exact absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, hb⟩) hi₀
+    fin_cases i₀
+    · have hx0 : x 0 = false := hxi
+      refine congrArg silentCDS.randDist.map (funext fun r => funext fun i => ?_)
+      fin_cases i
+      · simp [silentCDS, CDSScheme.msg, hx0]
+      · rfl
+    · have hx1 : x 1 = false := hxi
+      have hmask (u : Bool) : silentCDS.randDist.map (fun r => xor u r) = silentCDS.randDist := by
+        ext b
+        simp only [silentCDS, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+          PMF.uniformOfFintype_apply]
+        cases u <;> cases b <;> simp
+      have hmsg (u : Bool) : silentCDS.msgDist x u =
+          (silentCDS.randDist.map (fun r => xor u r)).map fun y i =>
+            if i = 0 then (if x 0 then some y else none) else none := by
+        rw [CDSScheme.msgDist, PMF.map_comp]
+        refine congrArg silentCDS.randDist.map (funext fun r => funext fun i => ?_)
+        fin_cases i
+        · simp [CDSScheme.msg, silentCDS]
+        · simp [CDSScheme.msg, silentCDS, hx1]
+      rw [hmsg s, hmsg s', hmask s, hmask s']
+  have hspriv_zero : silentCDS.IsStatisticallyPrivate
+      (accessPred (AccessStructure.all (Fin 2))) 0 :=
+    (silentCDS.isPrivate_iff_isStatisticallyPrivate_zero _).mp hspriv
+  have hcds_msg_zero := cdsMsg_indistinguishableWithin_of_isStatisticallyPrivate
+    (Resource := Unit) (fun _ => silentCDS) (fun _ => accessPred (AccessStructure.all (Fin 2)))
+    (fun _ => hspriv_zero) (x := fun _ i => decide (i ∈ ({0} : Finset (Fin 2))))
+    (fun _ h => by
+      have h1 := h 1
+      simp [cdsActiveCoalition] at h1)
+    (fun _ => false) (fun _ => true) (fun _ _ _ => True)
+  have _hbwd_view := accessSchemeView_indistinguishableWithin_of_cdsMsg (TargetResource := Unit)
+    (TargetWithin := fun _ _ _ => True)
+    (fun _ => AccessStructure.all (Fin 2)) (fun _ => silentCDS) (fun _ _ => none)
+    (fun _ => hsilent) (fun _ => hscorr) (fun _ => hspriv) (fun _ => {0})
+    (fun _ => false) (fun _ => true) hcds_msg_zero (fun _ _ => ()) (fun _ _ _ _ => trivial)
+  exact trivial
+
+/-! Backward prediction transfer (`accessSchemePredict_succWithin_of_cdsPredict`) on a silent
+2-party `CDSScheme`. -/
+example : True := by
+  let silentCDS : CDSScheme (Fin 2) (fun _ => Bool) (fun _ => Option Bool) Bool Bool :=
+    { randDist := PMF.uniformOfFintype Bool
+      enc := fun i b s r => if b then some (if i = 0 then xor s r else r) else none
+      dec := fun x m => if x 0 && x 1 then xor ((m 0).getD false) ((m 1).getD false) else false }
+  have hsilent : ∀ i s r, silentCDS.enc i false s r = none := fun _ _ _ => rfl
+  have hscorr : silentCDS.IsCorrect (accessPred (AccessStructure.all (Fin 2))) :=
+    CDSScheme.isCorrect_of_forall _ _ fun x hx s r => by
+      have h0 : x 0 = true := (Finset.mem_filter.mp (hx 0)).2
+      have h1 : x 1 = true := (Finset.mem_filter.mp (hx 1)).2
+      simp [silentCDS, CDSScheme.msg, h0, h1]
+  have hspriv : silentCDS.IsPrivate (accessPred (AccessStructure.all (Fin 2))) :=
+      fun x s s' hx => by
+    obtain ⟨i₀, hi₀⟩ := not_forall.mp hx
+    have hxi : x i₀ = false := by
+      cases hb : x i₀
+      · rfl
+      · exact absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, hb⟩) hi₀
+    fin_cases i₀
+    · have hx0 : x 0 = false := hxi
+      refine congrArg silentCDS.randDist.map (funext fun r => funext fun i => ?_)
+      fin_cases i
+      · simp [silentCDS, CDSScheme.msg, hx0]
+      · rfl
+    · have hx1 : x 1 = false := hxi
+      have hmask (u : Bool) : silentCDS.randDist.map (fun r => xor u r) = silentCDS.randDist := by
+        ext b
+        simp only [silentCDS, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+          PMF.uniformOfFintype_apply]
+        cases u <;> cases b <;> simp
+      have hmsg (u : Bool) : silentCDS.msgDist x u =
+          (silentCDS.randDist.map (fun r => xor u r)).map fun y i =>
+            if i = 0 then (if x 0 then some y else none) else none := by
+        rw [CDSScheme.msgDist, PMF.map_comp]
+        refine congrArg silentCDS.randDist.map (funext fun r => funext fun i => ?_)
+        fin_cases i
+        · simp [CDSScheme.msg, silentCDS]
+        · simp [CDSScheme.msg, silentCDS, hx1]
+      rw [hmsg s, hmsg s', hmask s, hmask s']
+  have hspriv_zero : silentCDS.IsStatisticallyPrivate
+      (accessPred (AccessStructure.all (Fin 2))) 0 :=
+    (silentCDS.isPrivate_iff_isStatisticallyPrivate_zero _).mp hspriv
+  have hcds_pred := cdsPredict_succWithin (Resource := Unit) (fun _ => silentCDS)
+    (fun _ => accessPred (AccessStructure.all (Fin 2))) (fun _ => hspriv_zero)
+    (x := fun _ i => decide (i ∈ ({0} : Finset (Fin 2))))
+    (fun _ h => by
+      have h1 := h 1
+      simp [cdsActiveCoalition] at h1)
+    (fun _ _ _ => True)
+  have _hbwd_pred := accessSchemePredict_succWithin_of_cdsPredict (TargetResource := Unit)
+    (TargetWithin := fun _ _ _ => True)
+    (fun _ => AccessStructure.all (Fin 2)) (fun _ => silentCDS) (fun _ _ => none)
+    (fun _ => hsilent) (fun _ => hscorr) (fun _ => hspriv) (fun _ => {0})
+    hcds_pred (fun _ _ => ()) (fun _ _ _ _ => trivial)
+  exact trivial
+
+/-! Unbundled `statisticallyPrivate_of_cds` → `statisticallyPrivate_indistinguishableWithin`
+without requiring correctness or silence on `false`. -/
+example : True := by
+  let nonSilentCDS : CDSScheme (Fin 2) (fun _ => Bool) (fun _ => Bool) Bool Bool :=
+    { randDist := PMF.uniformOfFintype Bool
+      enc := fun i b s r => if b && decide (i = 0) then xor s r else false
+      dec := fun _ _ => false }
+  have hpriv : nonSilentCDS.IsStatisticallyPrivate
+      (accessPred (AccessStructure.all (Fin 2))) 0 :=
+    (nonSilentCDS.isPrivate_iff_isStatisticallyPrivate_zero _).mp fun x s s' _ => by
+      by_cases h0 : x 0 = true
+      · have hmask (u : Bool) :
+            nonSilentCDS.randDist.map (fun r => xor u r) = nonSilentCDS.randDist := by
+          ext b
+          simp only [nonSilentCDS, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+            PMF.uniformOfFintype_apply]
+          cases u <;> cases b <;> simp
+        have hmsg (u : Bool) : nonSilentCDS.msgDist x u =
+            (nonSilentCDS.randDist.map (fun r => xor u r)).map fun y i =>
+              if i = 0 then y else false := by
+          rw [CDSScheme.msgDist, PMF.map_comp]
+          refine congrArg nonSilentCDS.randDist.map (funext fun r => funext fun i => ?_)
+          fin_cases i <;> simp [CDSScheme.msg, nonSilentCDS, h0]
+        rw [hmsg s, hmsg s', hmask s, hmask s']
+      · refine congrArg nonSilentCDS.randDist.map (funext fun r => funext fun i => ?_)
+        fin_cases i <;> simp [CDSScheme.msg, nonSilentCDS, h0]
+  have hstat := statisticallyPrivate_of_cds nonSilentCDS hpriv
+  have _hstat_game := statisticallyPrivate_indistinguishableWithin (Resource := Unit)
+    (fun _ => hstat) (fun _ => nonSilentCDS.randDist) (fun _ => Set.mem_singleton _)
+    (fun _ => {0}) (fun _ h => by
+      have h1 := h 1
+      simp at h1)
+    (fun _ => false) (fun _ => true) (fun _ _ _ => True)
+  exact trivial
+
+/-! Sharpness separations (`exists_nonSilent_cds_no_share_reconstruct` and
+`exists_cdsOfAccessScheme_advantage_one_of_notMem_sources`). -/
+example : True := by
+  obtain ⟨A, cds, hauth, hcorr, hpriv, hnosilent, hind, hnorec⟩ :=
+    exists_nonSilent_cds_no_share_reconstruct (fun (_ : ℕ) (_ : Unit) _ => True)
+  obtain ⟨scheme, μ, x, D, hnot, hscorr, hunauth, hadv⟩ :=
+    exists_cdsOfAccessScheme_advantage_one_of_notMem_sources
+  have hnot_ind : ¬ Game.IndistinguishableWithin
+      (cdsMsgGame (fun _ => cdsOfAccessScheme scheme μ) (fun _ => x)
+        (fun _ => false) (fun _ => true) false)
+      (cdsMsgGame (fun _ => cdsOfAccessScheme scheme μ) (fun _ => x)
+        (fun _ => false) (fun _ => true) true)
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+    refine Game.IndistinguishableWithin.not_of_lt 0 () D trivial ?_
+    rw [hadv]
+    norm_num
+  exact trivial
+
+end CDSTests
 
 end CslibFrontierTests.Crypto.ConcreteSecretSharingDesigns
