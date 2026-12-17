@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Electrical.ImpedanceBox
 import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Attenuation and peaking of LC post-filters over a box of element values
@@ -70,7 +69,7 @@ established** by any check; the box must bound the losses away from zero.
 * `Cslib.Electrical.dividerProj`, `Cslib.Electrical.dividerOk`, `Cslib.Electrical.dividerSignOk`.
 * `Cslib.Electrical.DPiece`, `Cslib.Electrical.dividerBandCheck`.
 * `Cslib.Electrical.bankAdmittance`, `Cslib.Electrical.postFilterGain`,
-  `Cslib.Electrical.PostFilter`, `PostFilter.bankBounds`, `PostFilter.Mem`.
+  `Cslib.Electrical.PostFilter`, `PostFilter.bankBounds`, `PostFilter.Mem`, `RLCBox.MemTriple`.
 
 ## Main results
 
@@ -257,7 +256,7 @@ theorem norm_le_of_dividerBandCheck {series shunt : FreqBand → ImmittanceBound
 /-- **The admittance of a capacitor bank**: the sum of `1 / (R + L s + 1 / (C s))` over the parts
 `(R, L, C)`. -/
 @[expose] noncomputable def bankAdmittance (parts : List (ℝ × ℝ × ℝ)) (s : ℂ) : ℂ :=
-  (parts.map fun q => (seriesRLCImpedance q.1 q.2.1 q.2.2 s)⁻¹).sum
+  (parts.map fun | (R, L, C) => (seriesRLCImpedance R L C s)⁻¹).sum
 
 /-- **The transfer of an LC post-filter**: `(1 + (R + L s) Y (s))⁻¹` for an inductor `R + L s`
 and a bank of admittance `Y`, the ratio `v_out / v_in` of `v_in = (1 + z y) v_out`. -/
@@ -283,15 +282,19 @@ namespace PostFilter
   | [], _ => zeroBounds
   | P :: Ps, B => ((P.impedanceBounds B).inv).add (bankBounds Ps B)
 
+/-- The values `(R, L, C)` of one capacitor are in its box. -/
+@[expose] def _root_.Cslib.Electrical.RLCBox.MemTriple (P : RLCBox) : ℝ × ℝ × ℝ → Prop
+  | (R, L, C) => P.Mem R L C
+
 /-- The element values are in the boxes: `(R, L)` for the inductor, one triple per capacitor. -/
 @[expose] def Mem (F : PostFilter) (R L : ℝ) (parts : List (ℝ × ℝ × ℝ)) : Prop :=
-  F.inductor.Mem R L ∧ List.Forall₂ (fun P q => P.Mem q.1 q.2.1 q.2.2) F.bank parts
+  F.inductor.Mem R L ∧ List.Forall₂ RLCBox.MemTriple F.bank parts
 
 /-- Every box is valid (`RLBox.valid`, `RLCBox.valid`). -/
 @[expose] def valid (F : PostFilter) : Bool := F.inductor.valid && F.bank.all RLCBox.valid
 
 theorem bankBounds_holds {bank : List RLCBox} (hv : bank.all RLCBox.valid = true)
-    {parts : List (ℝ × ℝ × ℝ)} (hm : List.Forall₂ (fun P q => P.Mem q.1 q.2.1 q.2.2) bank parts)
+    {parts : List (ℝ × ℝ × ℝ)} (hm : List.Forall₂ RLCBox.MemTriple bank parts)
     {B : FreqBand} {ω : ℝ} (h0 : 0 < ω) (hω : B.Mem ω) :
     (bankBounds bank B).Holds (bankAdmittance parts (ω * I)) := by
   induction hm with
@@ -299,6 +302,7 @@ theorem bankBounds_holds {bank : List RLCBox} (hv : bank.all RLCBox.valid = true
     simp only [bankBounds, bankAdmittance, List.map_nil, List.sum_nil, zeroBounds]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rintro _ ⟨⟩ <;> simp
   | @cons P q Ps qs hPq _ ih =>
+    obtain ⟨R, L, C⟩ := q
     simp only [List.all_cons, Bool.and_eq_true] at hv
     simp only [bankBounds, bankAdmittance, List.map_cons, List.sum_cons]
     exact (RLCBox.impedance_holds hv.1 hPq h0 hω).inv.add (ih hv.2)
@@ -344,7 +348,7 @@ private theorem series_holds (hF : F.valid = true) {R L : ℝ} (hm : F.inductor.
   exact RLBox.impedance_holds hF.1 hB hm h0.le hω
 
 private theorem shunt_holds (hF : F.valid = true) {parts : List (ℝ × ℝ × ℝ)}
-    (hm : List.Forall₂ (fun P q => P.Mem q.1 q.2.1 q.2.2) F.bank parts) {B : FreqBand} {ω : ℝ}
+    (hm : List.Forall₂ RLCBox.MemTriple F.bank parts) {B : FreqBand} {ω : ℝ}
     (h0 : 0 < ω) (hω : B.Mem ω) : (F.shuntBounds B).Holds (bankAdmittance parts (ω * I)) := by
   simp only [valid, Bool.and_eq_true] at hF
   exact bankBounds_holds hF.2 hm h0 hω
