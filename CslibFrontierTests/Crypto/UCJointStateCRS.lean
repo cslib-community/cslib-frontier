@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
@@ -1065,5 +1066,65 @@ example :
       PMF.pure (.ack, some { sl with recState := .opened },
         some (cs.stepBackdoor .deliverOpen).2) := by
   simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
+
+-- Word-port, codec, and strict-PPT certificate checks for `UCJointStateCRS.Ports` & `Certificates`.
+example :
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := { c₁ := [true, false], c₂ := [true] }, rand := 2049 }
+        recState := .committed (some { c₁ := [false, true], c₂ := [] })
+        extracted := some true }
+    jucCRSSimSlotDecoder.decode (encJucCRSSimSlot sl) = sl := rfl
+
+example :
+    let sl0 : JucCRSSimSlot := {}
+    let sl1 : JucCRSSimSlot :=
+      { simCommit := some { msg := { c₁ := [true], c₂ := [false] }, rand := 2049 }
+        recState := .opened
+        extracted := some false }
+    let st : JucCRSSimState 2 :=
+      { x := 12345, s := 6789, wh := [true], wu := [false], wv := [true, true], wDelta := []
+        slots := fun j => if j = 0 then sl0 else sl1 }
+    ((jucCRSSimWordCodec 2).decode ((jucCRSSimWordCodec 2).enc st)).slots 1 = st.slots 1 := by
+  intro sl0 sl1 st
+  exact congrFun (congrArg JucCRSSimState.slots ((jucCRSSimWordCodec 2).decode_enc st)) 1
+
+example :
+    let q : Fin 2 × SubSessionInput (Fin 2) CommitmentInput := (1, ⟨⟨1, by decide⟩, .commit true⟩)
+    let r : JucIdealNetR := .inr (some (.opened false))
+    (fcomMultiPartyPort 2).queryDecoder.decode ((fcomMultiPartyPort 2).query q) = q ∧
+      (fcomMultiIdealNetPort 2).replyDecoder.decode ((fcomMultiIdealNetPort 2).reply r) = r ∧
+      (fcomMultiPartyPort 2).queryDecoder.decode
+        [true, true, true, true, true, true, false, true, true, false, true, false] =
+        (1, ⟨⟨1, by decide⟩, .openCom⟩) := by
+  exact ⟨rfl, rfl, rfl⟩
+
+example :
+    let rq : JucCRSRoutedQ 2 :=
+      .inr (.inl ⟨⟨1, by decide⟩, .deliverOpen { bit := true, rand := 2049 }⟩)
+    let rr : JucCRSRoutedR := .inr (.inl (.openMsg (some { bit := false, rand := 2049 })))
+    (jucCRSRealNetPort 2).queryDecoder.decode ((jucCRSRealNetPort 2).query rq) = rq ∧
+      (jucCRSRealNetPort 2).replyDecoder.decode ((jucCRSRealNetPort 2).reply rr) = rr :=
+  ⟨rfl, rfl⟩
+
+example (m : ℕ) [NeZero m] {Q R : Type} (ctl : WordPort Q R)
+    (A : ExecAdversary 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+      (JucCRSFullNetQ m) CRSCommitFullNetR Q R)
+    (hA : A.IsPPT (jucCRSRealNetPort m) ctl) (C : Finset (Fin 2))
+    (Z : Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+      (JucCRSRoutedQ m) JucCRSRoutedR)
+    (hZ : Z.IsPPT (fcomMultiPartyPort m) (jucCRSRealNetPort m)) :
+    (jucCRSSim schnorrGroups constD23 m).IsPPT (fcomMultiIdealNetPort m) (jucCRSRealNetPort m) ∧
+      (compSim (jucCRSSim schnorrGroups constD23 m) A).IsPPT (fcomMultiIdealNetPort m) ctl ∧
+      (jucCRSSource m (jucCRSRealNetPort m)).Eligible (jucCRSRealNetPort m)
+        (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) ∧
+      (jucCRSSource m (jucCRSRealNetPort m)).Tests (fcomMultiPartyPort m) (jucCRSRealNetPort m)
+        (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) C Z ∧
+      (jucCRSTarget m (JucCRSRoutedQ m) JucCRSRoutedR).Eligible (jucCRSRealNetPort m)
+        (jucCRSSim schnorrGroups constD23 m) :=
+  let _ := jucCRSSimCertificate schnorrGroups m (.const d23)
+  ⟨jucCRSSim_isPPT schnorrGroups m (.const d23),
+    compSim_jucCRSSim_isPPT schnorrGroups m (.const d23) ctl hA,
+    jucCRSSource_eligible_dummy m, jucCRSSource_tests_dummy m C hZ,
+    jucCRSSim_isPPT schnorrGroups m (.const d23), trivial⟩
 
 end CslibFrontierTests.Crypto.UCJointStateCRS
