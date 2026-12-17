@@ -40,6 +40,8 @@ state it returns the value of the side and leaves the global registers unchanged
 * `Cslib.Catalytic.VertexEqIndex`, `Cslib.Catalytic.vertexEqBody`: the vertex test.
 * `Cslib.Catalytic.primVisitBody`: endpoints from primitives
   (`Turing.CounterProgram.WithCalls.Prim`).
+* `Cslib.Catalytic.vertexEqLeafBody`, `Cslib.Catalytic.vertexPhaseBody`: the vertex test whose
+  visits run each phase at the endpoint and return only its bit, and the phase as a procedure.
 * `Cslib.Catalytic.vertexBlock`: the twelve global registers that hold a memory.
 
 ## Main results
@@ -49,6 +51,10 @@ state it returns the value of the side and leaves the global registers unchanged
 * `Cslib.Catalytic.vertexEqBody_triple`: **the restore law.** Started with global registers that
   hold the stored form of any catalytic state, the vertex test returns `1` if the two endpoints
   are equal and `0` otherwise, and ends with the global registers it started with.
+* `Cslib.Catalytic.vertexEqLeafBody_triple`, `Cslib.Catalytic.vertexPhaseBody_triple`: the same
+  law for the test with the phases at the endpoints. A visit that finds its endpoint only at the
+  end of a deep computation, and restores its own state afterwards, keeps nothing of the endpoint:
+  the memory of the test, in global registers, is the only store that the phase changes.
 * `Cslib.Catalytic.vertexEqBody_computableInLogSpace`: with endpoints from primitives computed in
   the space of primitives, the test is computable in logarithmic space.
 
@@ -685,24 +691,61 @@ abbrev callKey (proc mode : ℕ) : Stmt :=
   .seq (if mode = 1 then .assign 2 (.mod (.add (.reg 2) (.reg 3)) (.const 2)) else .skip)
     (.assign 3 (.const 0))
 
-/-- One phase of the vertex test: the visit of an endpoint, stored in the global register of the
-visited value; the key test at the start of a block of sixteen phases; the pass of the second
-stage at the start of a block of four; the pass of the first stage; and the visited value cleared.
-The local registers are the argument, the visited value, the result bit and a scratch register. -/
-@[expose] def vertexEqPhase (ix : VertexEqIndex) (p : Fin 64) : Stmt :=
-  .seq (.call 1 ix.visit [.reg 0, .const (p.val % 2)]) <|
-  .seq (.store (ix.base + 5) (.reg 1)) <| .seq (.assign 1 (.const 0)) <|
+/-- The work of a phase of the vertex test once the visited value is in its global register: the
+key test at the start of a block of sixteen phases; the pass of the second stage at the start of a
+block of four; the pass of the first stage; and the visited value cleared. The local registers are
+an argument, a cleared register, the result bit and a scratch register. -/
+@[expose] def vertexPhaseRest (ix : VertexEqIndex) (p : Fin 64) : Stmt :=
   .seq (if p.val % 16 = 0 then callKey ix.key (p.val / 16 % 2) else .skip) <|
   .seq (if p.val % 4 = 0 then callSweep ix.sweep₂ (decide (p.val / 16 % 2 = 1)) (p.val / 4 % 4)
     else .skip) <|
   .seq (callSweep ix.sweep₁ (decide (p.val / 4 % 4 % 2 = 1)) (p.val % 4))
     (.store (ix.base + 5) (.const 0))
 
+/-- One phase of the vertex test: the visit of an endpoint, stored in the global register of the
+visited value, and the work of the phase (`Cslib.Catalytic.vertexPhaseRest`). The local registers
+are the argument, the visited value, the result bit and a scratch register. -/
+@[expose] def vertexEqPhase (ix : VertexEqIndex) (p : Fin 64) : Stmt :=
+  .seq (.call 1 ix.visit [.reg 0, .const (p.val % 2)]) <|
+  .seq (.store (ix.base + 5) (.reg 1)) <| .seq (.assign 1 (.const 0)) (vertexPhaseRest ix p)
+
 /-- **The catalytic vertex test, as a procedure.** Its argument `u` is passed to the endpoints;
 its value is `1` if the endpoints are equal and `0` otherwise. -/
 @[expose] def vertexEqBody (ix : VertexEqIndex) : Stmt :=
   .seq (.assign 3 (.const 0)) <|
   .seq ((List.finRange 64).foldr (fun p s => .seq (vertexEqPhase ix p) s) .skip)
+    (.assign 0 (.reg 2))
+
+/-- The work of the phases `k ≤ p < k + n`, selected by the value `p` of local register `0`
+(`Cslib.Catalytic.vertexPhaseRest`). -/
+@[expose] def vertexPhaseSwitch (ix : VertexEqIndex) : ℕ → ℕ → Stmt
+  | _, 0 => .skip
+  | k, n + 1 => .ite (.reg 0) (.const (k + 1))
+      (if h : k < 64 then vertexPhaseRest ix ⟨k, h⟩ else .skip) (vertexPhaseSwitch ix (k + 1) n)
+
+/-- **A phase at an endpoint.** Called with a phase `p < 64` and a visited value `v`, the procedure
+stores `v` in the global register of the visited value, does the work of phase `p` on the memory of
+the test, and returns the bit that the phase adds to the result. A visit that runs at an endpoint
+calls it there (`Cslib.Catalytic.vertexEqLeafBody`), so that the endpoint is never returned. -/
+@[expose] def vertexPhaseBody (ix : VertexEqIndex) : Stmt :=
+  .seq (.store (ix.base + 5) (.reg 1)) <| .seq (.assign 1 (.const 0)) <|
+  .seq (.assign 3 (.const 0)) <| .seq (vertexPhaseSwitch ix 0 64) (.assign 0 (.reg 2))
+
+/-- One phase of the vertex test whose visits run the phase at the endpoint: the visit, called with
+the argument, the side and the phase, returns the bit of the phase, which is added to the result
+bit. -/
+@[expose] def vertexEqLeafPhase (ix : VertexEqIndex) (p : Fin 64) : Stmt :=
+  .seq (.call 3 ix.visit [.reg 0, .const (p.val % 2), .const p.val]) <|
+  .seq (.assign 2 (.mod (.add (.reg 2) (.reg 3)) (.const 2))) (.assign 3 (.const 0))
+
+/-- **The catalytic vertex test with the phases at the endpoints, as a procedure.** As
+`Cslib.Catalytic.vertexEqBody`, but no endpoint is returned to the test: phase `p` calls the visit
+with the argument `u`, the side `p % 2` and `p`, and the visit is to run phase `p` while it is at
+the endpoint (by a call of `Cslib.Catalytic.vertexPhaseBody`) and to return only the bit of the
+phase. Across the visits the test keeps `u`, the result bit and a scratch register. -/
+@[expose] def vertexEqLeafBody (ix : VertexEqIndex) : Stmt :=
+  .seq (.assign 3 (.const 0)) <|
+  .seq ((List.finRange 64).foldr (fun p s => .seq (vertexEqLeafPhase ix p) s) .skip)
     (.assign 0 (.reg 2))
 
 /-- **Endpoints from primitives.** With side `0` (local register `1`) the procedure returns the
@@ -1062,23 +1105,17 @@ private theorem runs_callKey (hk : P.body ix.key = keyBody (ix.base + 4) (ix.bas
     exact .seq (hcall h₁) (.seq (.assign h₁ h₂) (.assign h₂ (hfit hm _ 0 hc (by omega))))
 
 
-/-- **One phase of the test** follows the visit of the vertex test on stored numbers. -/
-private theorem runs_phase (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
+/-- **The work of a phase** follows the visit of the vertex test on stored numbers, once the visited
+value is in its global register. -/
+private theorem runs_phaseRest (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
     (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂)
-    (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) {u x y Bv nb : ℕ}
-    (hu : u < 2 ^ K) (hx : x < 2 ^ K) (hy : y < 2 ^ K)
-    (hvisit : ∀ (T : VertexCatState B n₀) (s : ℕ), s < 2 →
-      P.Triple word W G Bv (· = (glob B n₀ pre post (.ofState T) 0, [u, s])) (P.body ix.visit)
-        fun z => z.1 = glob B n₀ pre post (.ofState T) 0 ∧ z.2.getD 0 0 = if s = 0 then x else y)
-    (hn : width [u, 0, 1, 0] + 1 + Bv ≤ nb) (p : Fin 64) (T : VertexCatState B n₀) (l : ZMod 2) :
-    P.Runs word W G (vertexEqPhase ix p) (glob B n₀ pre post (.ofState T) 0, [u, 0, l.val, 0]) nb
-      (glob B n₀ pre post (.ofState ((vertexEqProc B n₀).step p
-          (bif decide (p.val % 2 = 1) then y else x) (T, l)).1) 0,
-        [u, 0, ((vertexEqProc B n₀).step p (bif decide (p.val % 2 = 1) then y else x) (T, l)).2.val,
-          0]) := by
+    (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) {u val nb : ℕ}
+    (hu : u < 2 ^ K) (hvK : val < 2 ^ K) (hn : width [u, 0, 1, 0] + 1 ≤ nb) (p : Fin 64)
+    (T : VertexCatState B n₀) (l : ZMod 2) :
+    P.Runs word W G (vertexPhaseRest ix p) (glob B n₀ pre post (.ofState T) val, [u, 0, l.val, 0])
+      nb (glob B n₀ pre post (.ofState ((vertexEqProc B n₀).step p val (T, l)).1) 0,
+        [u, 0, ((vertexEqProc B n₀).step p val (T, l)).2.val, 0]) := by
   set vw := vertexWidths B n₀
-  set val := bif decide (p.val % 2 = 1) then y else x with hval
-  have hvK : val < 2 ^ K := by rw [hval]; cases decide (p.val % 2 = 1) <;> assumption
   have hm := wf_ofState T
   have hl2 : l.val < 2 := ZMod.val_lt l
   have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
@@ -1091,31 +1128,6 @@ private theorem runs_phase (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
     fits_glob hK hpreK hpostK hG hW hm hv (hloc hu hb hc (by omega)) (by simp)
   have hw (c : ℕ) (hc : c < 2) : width [u, 0, c, 0] + 1 ≤ nb := by
     have := width_le_one (u := u) hc; omega
-  -- the visit
-  have hside : (if p.val % 2 = 0 then x else y) = val := by
-    rw [hval]; rcases Nat.mod_two_eq_zero_or_one p.val with h | h <;> simp [h]
-  obtain ⟨⟨g₁, r₁⟩, hr₁, hg₁, hv₁⟩ := hvisit T (p.val % 2) (Nat.mod_lt _ (by norm_num)) _ rfl
-  simp only at hg₁ hv₁
-  subst hg₁
-  rw [hside] at hv₁
-  have hcall : P.Runs word W G (.call 1 ix.visit [.reg 0, .const (p.val % 2)])
-      (glob B n₀ pre post (.ofState T) 0, [u, 0, l.val, 0]) nb
-      (glob B n₀ pre post (.ofState T) 0, [u, val, l.val, 0]) := by
-    have := Runs.call (i := 1) (p := ix.visit) (args := [.reg 0, .const (p.val % 2)]) (n := nb)
-      (hfit hm 0 (by omega) 0 l.val (by omega) (by omega)) hr₁
-      (by rw [hv₁]; exact hfit hm 0 (by omega) val l.val hvK (by omega))
-      (by have := width_le_one (u := u) hl2; omega)
-    rwa [hv₁] at this
-  have hst : write (glob B n₀ pre post (.ofState T) 0) (ix.base + 5) val =
-      glob B n₀ pre post (.ofState T) val := by
-    rw [← hpre, glob, write_append pre _ 5]
-    simp only [glob, vertexBlock, List.cons_append, List.nil_append, write, List.tail_cons,
-      List.headD_cons]
-  have hstore : P.Runs word W G (.store (ix.base + 5) (.reg 1))
-      (glob B n₀ pre post (.ofState T) 0, [u, val, l.val, 0]) nb
-      (glob B n₀ pre post (.ofState T) val, [u, val, l.val, 0]) :=
-    hst ▸ runs_store' rfl (hfit hm 0 (by omega) val l.val hvK (by omega))
-      (hst ▸ hfit hm val hvK val l.val hvK (by omega))
   -- the key test
   set s₁ := VertexMemory.keyStep p (.ofState T, l) with hs₁def
   have hkey : P.Runs word W G (if p.val % 16 = 0 then callKey ix.key (p.val / 16 % 2) else .skip)
@@ -1171,9 +1183,57 @@ private theorem runs_phase (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
       (glob B n₀ pre post m₃ 0, [u, 0, s₁.2.val, 0]) :=
     hst' ▸ runs_store' rfl (hfit hm₃ val hvK 0 _ (by omega) (by omega))
       (hst' ▸ hfit hm₃ 0 (by omega) 0 _ (by omega) (by omega))
-  exact .seq hcall (.seq hstore (.seq (.assign (hfit hm val hvK val l.val hvK (by omega))
-    (hfit hm val hvK 0 l.val (by omega) (by omega)))
-    (.seq hkey (.seq hinner (.seq houter hclear)))))
+  exact .seq hkey (.seq hinner (.seq houter hclear))
+
+/-- **One phase of the test** follows the visit of the vertex test on stored numbers. -/
+private theorem runs_phase (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
+    (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂)
+    (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) {u x y Bv nb : ℕ}
+    (hu : u < 2 ^ K) (hx : x < 2 ^ K) (hy : y < 2 ^ K)
+    (hvisit : ∀ (T : VertexCatState B n₀) (s : ℕ), s < 2 →
+      P.Triple word W G Bv (· = (glob B n₀ pre post (.ofState T) 0, [u, s])) (P.body ix.visit)
+        fun z => z.1 = glob B n₀ pre post (.ofState T) 0 ∧ z.2.getD 0 0 = if s = 0 then x else y)
+    (hn : width [u, 0, 1, 0] + 1 + Bv ≤ nb) (p : Fin 64) (T : VertexCatState B n₀) (l : ZMod 2) :
+    P.Runs word W G (vertexEqPhase ix p) (glob B n₀ pre post (.ofState T) 0, [u, 0, l.val, 0]) nb
+      (glob B n₀ pre post (.ofState ((vertexEqProc B n₀).step p
+          (bif decide (p.val % 2 = 1) then y else x) (T, l)).1) 0,
+        [u, 0, ((vertexEqProc B n₀).step p (bif decide (p.val % 2 = 1) then y else x) (T, l)).2.val,
+          0]) := by
+  set val := bif decide (p.val % 2 = 1) then y else x with hval
+  have hvK : val < 2 ^ K := by rw [hval]; cases decide (p.val % 2 = 1) <;> assumption
+  have hm := wf_ofState T
+  have hl2 : l.val < 2 := ZMod.val_lt l
+  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have hfit (v : ℕ) (hv : v < 2 ^ K) (b : ℕ) (hb : b < 2 ^ K) :
+      Fits W G (glob B n₀ pre post (.ofState T) v, [u, b, l.val, 0]) := by
+    refine fits_glob hK hpreK hpostK hG hW hm hv ?_ (by simp)
+    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl | rfl | rfl) <;> omega
+  -- the visit
+  have hside : (if p.val % 2 = 0 then x else y) = val := by
+    rw [hval]; rcases Nat.mod_two_eq_zero_or_one p.val with h | h <;> simp [h]
+  obtain ⟨⟨g₁, r₁⟩, hr₁, hg₁, hv₁⟩ := hvisit T (p.val % 2) (Nat.mod_lt _ (by norm_num)) _ rfl
+  simp only at hg₁ hv₁
+  subst hg₁
+  rw [hside] at hv₁
+  have hcall : P.Runs word W G (.call 1 ix.visit [.reg 0, .const (p.val % 2)])
+      (glob B n₀ pre post (.ofState T) 0, [u, 0, l.val, 0]) nb
+      (glob B n₀ pre post (.ofState T) 0, [u, val, l.val, 0]) := by
+    have := Runs.call (i := 1) (p := ix.visit) (args := [.reg 0, .const (p.val % 2)]) (n := nb)
+      (hfit 0 (by omega) 0 (by omega)) hr₁ (by rw [hv₁]; exact hfit 0 (by omega) val hvK)
+      (by have := width_le_one (u := u) hl2; omega)
+    rwa [hv₁] at this
+  have hst : write (glob B n₀ pre post (.ofState T) 0) (ix.base + 5) val =
+      glob B n₀ pre post (.ofState T) val := by
+    rw [← hpre, glob, write_append pre _ 5]
+    simp only [glob, vertexBlock, List.cons_append, List.nil_append, write, List.tail_cons,
+      List.headD_cons]
+  have hstore : P.Runs word W G (.store (ix.base + 5) (.reg 1))
+      (glob B n₀ pre post (.ofState T) 0, [u, val, l.val, 0]) nb
+      (glob B n₀ pre post (.ofState T) val, [u, val, l.val, 0]) :=
+    hst ▸ runs_store' rfl (hfit 0 (by omega) val hvK) (hst ▸ hfit val hvK val hvK)
+  exact .seq hcall (.seq hstore (.seq (.assign (hfit val hvK val hvK) (hfit val hvK 0 (by omega)))
+    (runs_phaseRest ix hpre hK hpreK hpostK hG hW hs₁ hs₂ hk hu hvK (by omega) p T l)))
 
 /-- The phases of a list run the vertex test on stored numbers. -/
 private theorem runs_phases (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
@@ -1285,6 +1345,268 @@ theorem vertexEqBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ} (ix
   exact ⟨_, .seq (.assign hfit₀ (hfit u 0 hu (by omega) rfl))
     (.seq hr (.assign (hfit u _ hu hb rfl) (hfit _ _ hb hb rfl))), rfl, rfl⟩
 
+
+/-! ### The test with the phases at the endpoints -/
+
+/-- The key test of a phase adds a bit to the result bit that does not depend on it. -/
+private theorem keyStep_add (p : Fin 64) (m : VertexMemory) (l : ZMod 2) :
+    VertexMemory.keyStep p (m, l) =
+      ((VertexMemory.keyStep p (m, 0)).1, l + (VertexMemory.keyStep p (m, 0)).2) := by
+  unfold VertexMemory.keyStep VertexMemory.key
+  split_ifs <;> simp
+
+/-- A phase of the vertex test adds a bit to the result bit that does not depend on it. -/
+private theorem vertexEqProc_step_add {B n : ℕ} (p : Fin 64) (v : ℕ) (T : VertexCatState B n)
+    (l : ZMod 2) :
+    VertexMemory.ofState ((vertexEqProc B n).step p v (T, l)).1 =
+        VertexMemory.ofState ((vertexEqProc B n).step p v (T, 0)).1 ∧
+      ((vertexEqProc B n).step p v (T, l)).2 = l + ((vertexEqProc B n).step p v (T, 0)).2 := by
+  have h₁ := nativeVertexProc_step B n p v (T, l)
+  have h₀ := nativeVertexProc_step B n p v (T, 0)
+  simp only [nativeVertexProc, VertexMemory.step] at h₁ h₀
+  rw [keyStep_add p _ l] at h₁
+  dsimp only at h₁
+  obtain ⟨a₁, b₁⟩ := Prod.mk.inj h₁
+  obtain ⟨a₀, b₀⟩ := Prod.mk.inj h₀
+  exact ⟨a₁.symm.trans a₀, by rw [← b₁, ← b₀]⟩
+
+section LeafPhase
+
+variable {P : WithCalls} {word : List Bool} {W G K : ℕ} (ix : VertexEqIndex) {B n₀ : ℕ}
+  {pre post : List ℕ}
+
+/-- The selection of the work of a phase runs the work of the selected phase. -/
+private theorem runs_vertexPhaseSwitch {p : ℕ} (hp : p < 64) {g r : List ℕ} (hr : r.getD 0 0 = p)
+    {nb : ℕ} {x' : List ℕ × List ℕ}
+    (h : P.Runs word W G (vertexPhaseRest ix ⟨p, hp⟩) (g, r) nb x') :
+    ∀ k n, k ≤ p → p < k + n → P.Runs word W G (vertexPhaseSwitch ix k n) (g, r) nb x'
+  | _, 0, _, h₂ => by omega
+  | k, n + 1, h₁, h₂ => by
+    by_cases hk : p < k + 1
+    · obtain rfl : k = p := by omega
+      exact .ite_lt (by change r.getD 0 0 < k + 1; omega) (by simpa [hp] using h)
+    · exact .ite_ge (by change k + 1 ≤ r.getD 0 0; omega)
+        (runs_vertexPhaseSwitch hp hr h (k + 1) n (by omega) (by omega))
+
+variable (hpre : pre.length = ix.base) (hK : vertexCatBits B n₀ < K) (hpreK : Bounded K pre)
+  (hpostK : Bounded K post) (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G)
+  (hW : 14 * (2 * K + 1) ≤ W)
+include hpre hK hpreK hpostK hG hW
+
+omit hpre in
+/-- One phase of the test whose visits run the phase at the endpoint. -/
+private theorem runs_leafPhase {u x y Bv nb : ℕ} (hu : u < 2 ^ K)
+    (hvisit : ∀ (T : VertexCatState B n₀) (p : Fin 64),
+      P.Triple word W G Bv (· = (glob B n₀ pre post (.ofState T) 0, [u, p.val % 2, p.val]))
+        (P.body ix.visit) fun z =>
+          z.1 = glob B n₀ pre post (.ofState ((vertexEqProc B n₀).step p
+            (if p.val % 2 = 0 then x else y) (T, 0)).1) 0 ∧
+          z.2.getD 0 0 =
+            ((vertexEqProc B n₀).step p (if p.val % 2 = 0 then x else y) (T, 0)).2.val)
+    (hn : width [u, 0, 1, 0] + 1 + Bv ≤ nb) (p : Fin 64) (T : VertexCatState B n₀) (l : ZMod 2) :
+    P.Runs word W G (vertexEqLeafPhase ix p) (glob B n₀ pre post (.ofState T) 0, [u, 0, l.val, 0])
+      nb (glob B n₀ pre post (.ofState ((vertexEqProc B n₀).step p
+          (bif decide (p.val % 2 = 1) then y else x) (T, l)).1) 0,
+        [u, 0, ((vertexEqProc B n₀).step p (bif decide (p.val % 2 = 1) then y else x) (T, l)).2.val,
+          0]) := by
+  have hside : (if p.val % 2 = 0 then x else y) = bif decide (p.val % 2 = 1) then y else x := by
+    rcases Nat.mod_two_eq_zero_or_one p.val with h | h <;> simp [h]
+  obtain ⟨⟨g₁, r₁⟩, hr₁, hg₁, hv₁⟩ := hvisit T p _ rfl
+  simp only at hg₁ hv₁
+  rw [hside] at hg₁ hv₁
+  set val := bif decide (p.val % 2 = 1) then y else x
+  obtain ⟨e₁, e₂⟩ := vertexEqProc_step_add p val T l
+  rw [e₁, e₂]
+  set s₀ := (vertexEqProc B n₀).step p val (T, 0)
+  subst hg₁
+  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have hb : s₀.2.val < 2 := ZMod.val_lt _
+  have hl : l.val < 2 := ZMod.val_lt _
+  have hlb : (l + s₀.2).val < 2 := ZMod.val_lt _
+  have hfit (T' : VertexCatState B n₀) (a b : ℕ) (ha : a < 2) (hb : b < 2) :
+      Fits W G (glob B n₀ pre post (.ofState T') 0, [u, 0, a, b]) := by
+    refine fits_glob hK hpreK hpostK hG hW (wf_ofState T') (Nat.two_pow_pos K) ?_ (by simp)
+    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl | rfl | rfl) <;> omega
+  have hcall := Runs.call (i := 3) (p := ix.visit)
+    (args := [.reg 0, .const (p.val % 2), .const p.val]) (n := nb) (hfit T _ 0 hl (by omega)) hr₁
+    (by rw [hv₁]; simpa [write] using hfit s₀.1 _ _ hl hb)
+    (by have := width_le_one (u := u) hl; omega)
+  rw [hv₁] at hcall
+  simp only [write, List.tail_cons, List.headD_cons] at hcall
+  have hval : (l.val + s₀.2.val) % 2 = (l + s₀.2).val := (ZMod.val_add l s₀.2).symm
+  refine .seq hcall (.seq (runs_of_eq (.assign (hfit _ _ _ hl hb) ?_) ?_)
+    (runs_of_eq (.assign (hfit s₀.1 _ _ hlb hb) ?_) ?_))
+  · simpa [write, hval] using hfit s₀.1 _ _ hlb hb
+  · simp [write, hval]
+  · simpa [write] using hfit s₀.1 _ _ hlb (by omega : 0 < 2)
+  · simp [write]
+
+omit hpre in
+/-- The phases of a list of the test whose visits run the phase at the endpoint. -/
+private theorem runs_leafPhases {u x y Bv nb : ℕ} (hu : u < 2 ^ K)
+    (hvisit : ∀ (T : VertexCatState B n₀) (p : Fin 64),
+      P.Triple word W G Bv (· = (glob B n₀ pre post (.ofState T) 0, [u, p.val % 2, p.val]))
+        (P.body ix.visit) fun z =>
+          z.1 = glob B n₀ pre post (.ofState ((vertexEqProc B n₀).step p
+            (if p.val % 2 = 0 then x else y) (T, 0)).1) 0 ∧
+          z.2.getD 0 0 =
+            ((vertexEqProc B n₀).step p (if p.val % 2 = 0 then x else y) (T, 0)).2.val)
+    (hn : width [u, 0, 1, 0] + 1 + Bv ≤ nb) (ps : List (Fin 64)) (T : VertexCatState B n₀)
+    (l : ZMod 2) :
+    ∃ (T' : VertexCatState B n₀) (l' : ZMod 2),
+      ps.foldl (fun s p => (nativeVertexProc (vertexWidths B n₀)).step p
+        (bif (nativeVertexProc (vertexWidths B n₀)).side p then y else x) s) (.ofState T, l) =
+        (.ofState T', l') ∧
+      P.Runs word W G (ps.foldr (fun p s => .seq (vertexEqLeafPhase ix p) s) .skip)
+        (glob B n₀ pre post (.ofState T) 0, [u, 0, l.val, 0]) nb
+        (glob B n₀ pre post (.ofState T') 0, [u, 0, l'.val, 0]) := by
+  induction ps generalizing T l with
+  | nil =>
+    refine ⟨T, l, rfl, .skip (fits_glob hK hpreK hpostK hG hW (wf_ofState T)
+      (Nat.two_pow_pos K) ?_ (by simp))⟩
+    have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+    have := ZMod.val_lt l
+    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl | rfl | rfl) <;> omega
+  | cons p ps ih =>
+    obtain ⟨T', l', h, hr⟩ := ih ((vertexEqProc B n₀).step p
+      (bif decide (p.val % 2 = 1) then y else x) (T, l)).1
+      ((vertexEqProc B n₀).step p (bif decide (p.val % 2 = 1) then y else x) (T, l)).2
+    refine ⟨T', l', ?_, .seq (runs_leafPhase ix hK hpreK hpostK hG hW hu hvisit hn p T l) hr⟩
+    rw [List.foldl_cons, ← h]
+    exact congrArg (ps.foldl _) (nativeVertexProc_step B n₀ p _ (T, l))
+
+end LeafPhase
+
+/-- **A phase at an endpoint.** Let the program have the bodies of the passes and the key test at
+the indices `ix`. Called with a phase `p < 64` and a value `v`, while the twelve global registers
+from `ix.base` on hold the stored form of any catalytic state `T`, the procedure
+`Cslib.Catalytic.vertexPhaseBody` returns the bit that phase `p` of the vertex test with visited
+value `v` adds to the result bit, and leaves the stored form of the state after that phase; the
+other global registers are unchanged. The budget covers four local registers. -/
+theorem vertexPhaseBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
+    (ix : VertexEqIndex) {B n₀ : ℕ} {pre post : List ℕ} (hpre : pre.length = ix.base)
+    (hK : vertexCatBits B n₀ < K) (hpreK : Bounded K pre) (hpostK : Bounded K post)
+    (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G) (hW : 14 * (2 * K + 1) ≤ W)
+    (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁) (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂)
+    (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) (p : Fin 64) {v nb : ℕ}
+    (hv : v < 2 ^ K) (hn : width [p.val, 0, 1, 0] + 1 ≤ nb) (T : VertexCatState B n₀) :
+    P.Triple word W G nb
+      (· = (pre ++ (vertexBlock (vertexWidths B n₀) (.ofState T) 0 ++ post), [p.val, v]))
+      (vertexPhaseBody ix) fun z =>
+        z.1 = pre ++ (vertexBlock (vertexWidths B n₀)
+          (.ofState ((vertexEqProc B n₀).step p v (T, 0)).1) 0 ++ post) ∧
+          z.2.getD 0 0 = ((vertexEqProc B n₀).step p v (T, 0)).2.val := by
+  rintro _ rfl
+  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have h64 : 64 ≤ 2 ^ K := by
+    have h₁ : 3 ≤ innerAccBits B n₀ := by
+      have := le_max_left 1 (outerChunkBits B / 2)
+      simp only [innerAccBits, innerChunkBits]; omega
+    have h₂ : 2 ^ 3 ≤ 2 ^ innerAccBits B n₀ := Nat.pow_le_pow_right (by norm_num) h₁
+    have h₃ : 2 ^ innerAccBits B n₀ ≤ vertexCatBits B n₀ := by simp only [vertexCatBits]; omega
+    have h₄ : K < 2 ^ K := Nat.lt_two_pow_self
+    have h₅ : 2 ^ 9 ≤ 2 ^ K := Nat.pow_le_pow_right (by norm_num) (by omega)
+    omega
+  have hp : p.val < 2 ^ K := by have := p.isLt; omega
+  set s₀ := (vertexEqProc B n₀).step p v (T, 0)
+  have hb : s₀.2.val < 2 := ZMod.val_lt _
+  have hfit (T' : VertexCatState B n₀) (a : ℕ) (ha : a < 2 ^ K) {r : List ℕ} (hr : Bounded K r)
+      (hl : r.length ≤ 14) : Fits W G (glob B n₀ pre post (.ofState T') a, r) :=
+    fits_glob hK hpreK hpostK hG hW (wf_ofState T') ha hr hl
+  have hbd {a b c d : ℕ} (ha : a < 2 ^ K) (hb : b < 2 ^ K) (hc : c < 2 ^ K) (hd : d < 2 ^ K) :
+      Bounded K [a, b, c, d] := by
+    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl | rfl | rfl) <;> assumption
+  have hbd₂ : Bounded K [p.val, v] := by
+    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl) <;> assumption
+  have hst : write (glob B n₀ pre post (.ofState T) 0) (ix.base + 5) v =
+      glob B n₀ pre post (.ofState T) v := by
+    rw [← hpre, glob, write_append pre _ 5]
+    simp only [glob, vertexBlock, List.cons_append, List.nil_append, write, List.tail_cons,
+      List.headD_cons]
+  have hrest :=
+    runs_phaseRest (word := word) ix hpre hK hpreK hpostK hG hW hs₁ hs₂ hk hp hv hn p T 0
+  rw [ZMod.val_zero] at hrest
+  have hbK : s₀.2.val < 2 ^ K := by omega
+  have hl₁ : Bounded K [p.val, 0, s₀.2.val, 0] :=
+    hbd hp (Nat.two_pow_pos K) hbK (Nat.two_pow_pos K)
+  have hl₂ : Bounded K [s₀.2.val, 0, s₀.2.val, 0] :=
+    hbd hbK (Nat.two_pow_pos K) hbK (Nat.two_pow_pos K)
+  refine ⟨_, .seq (hst ▸ runs_store' rfl (hfit T 0 (Nat.two_pow_pos K) hbd₂ (by simp))
+      (hst ▸ hfit T v hv hbd₂ (by simp))) <|
+    .seq (runs_of_eq (.assign (hfit T v hv hbd₂ (by simp)) ?_) ?_) <|
+    .seq (runs_of_eq (.assign (hfit T v hv (r := [p.val, 0]) ?_ (by simp)) ?_) ?_) <|
+    .seq (runs_vertexPhaseSwitch ix p.isLt rfl hrest 0 64 (Nat.zero_le _) (by omega))
+      (.assign (hfit _ 0 (Nat.two_pow_pos K) hl₁ (by simp)) ?_), rfl, ?_⟩
+  · simpa [write] using hfit T v hv (r := [p.val, 0]) (by
+      simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+      rintro z (rfl | rfl) <;> omega) (by simp)
+  · simp [write]
+  · simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl) <;> omega
+  · simpa [write] using hfit T v hv (hbd hp (Nat.two_pow_pos K) (Nat.two_pow_pos K)
+      (Nat.two_pow_pos K)) (by simp)
+  · simp [write]
+  · simpa [write] using hfit s₀.1 0 (Nat.two_pow_pos K) hl₂ (by simp)
+  · simp only [write, List.getD_cons_zero]; rfl
+
+/-- **The catalytic vertex test with the phases at the endpoints.** Let the program have the bodies
+of the test at the indices `ix`, and let the visit `ix.visit`, called with `u`, the side `p % 2`
+and a phase `p`, while the twelve global registers after `pre` hold the stored form of any
+catalytic state `T`, return the bit that phase `p` adds to the result bit on the endpoint of the
+side (`x` for side `0`, `y` for side `1`), leave the stored form of the state after the phase, and
+leave the other global registers unchanged. Then the test, called with `u`, returns `1` if `x = y`
+and `0` otherwise, and it restores all global registers. The visit never hands an endpoint back
+to the test: it is to run the phase where it finds the endpoint, by a call of
+`Cslib.Catalytic.vertexPhaseBody` (`Cslib.Catalytic.vertexPhaseBody_triple`). The budget covers
+four local registers and the budget of the visits. -/
+theorem vertexEqLeafBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
+    (ix : VertexEqIndex) {B n₀ : ℕ} {pre post : List ℕ} (hK : vertexCatBits B n₀ < K)
+    (hpreK : Bounded K pre) (hpostK : Bounded K post)
+    (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G) (hW : 14 * (2 * K + 1) ≤ W)
+    {u x y Bv nb : ℕ} (hu : u < 2 ^ K) (hx : x < 2 ^ n₀) (hy : y < 2 ^ n₀)
+    (hvisit : ∀ (T : VertexCatState B n₀) (p : Fin 64),
+      P.Triple word W G Bv
+        (· = (pre ++ (vertexBlock (vertexWidths B n₀) (.ofState T) 0 ++ post),
+          [u, p.val % 2, p.val]))
+        (P.body ix.visit) fun z =>
+          z.1 = pre ++ (vertexBlock (vertexWidths B n₀) (.ofState ((vertexEqProc B n₀).step p
+            (if p.val % 2 = 0 then x else y) (T, 0)).1) 0 ++ post) ∧
+          z.2.getD 0 0 =
+            ((vertexEqProc B n₀).step p (if p.val % 2 = 0 then x else y) (T, 0)).2.val)
+    (hn : width [u, 0, 1, 0] + 1 + Bv ≤ nb) (T : VertexCatState B n₀) :
+    P.Triple word W G nb
+      (· = (pre ++ (vertexBlock (vertexWidths B n₀) (.ofState T) 0 ++ post), [u]))
+      (vertexEqLeafBody ix) fun z =>
+        z.1 = pre ++ (vertexBlock (vertexWidths B n₀) (.ofState T) 0 ++ post) ∧
+          z.2.getD 0 0 = if x = y then 1 else 0 := by
+  rintro _ rfl
+  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  obtain ⟨T', l', h, hr⟩ := runs_leafPhases ix hK hpreK hpostK hG hW hu hvisit hn
+    (List.finRange 64) T 0
+  have hrun := run_nativeVertexProc B n₀ hx hy T 0
+  simp only [ExcursionProc.run, Fin.foldl_eq_finRange_foldl] at hrun
+  rw [hrun] at h
+  obtain ⟨hT, hl⟩ := Prod.mk.inj h
+  rw [← hT, ← hl] at hr
+  have hfit (a c : ℕ) (ha : a < 2 ^ K) (hc : c < 2 ^ K) {r : List ℕ} (hr : r = [a, 0, c, 0]) :
+      Fits W G (pre ++ (vertexBlock (vertexWidths B n₀) (.ofState T) 0 ++ post), r) := by
+    subst hr
+    refine fits_glob hK hpreK hpostK hG hW (wf_ofState T) (Nat.two_pow_pos K) ?_ (by simp)
+    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl | rfl | rfl) <;> omega
+  have hv : ((0 : ZMod 2) + if x = y then 1 else 0).val = if x = y then 1 else 0 := by
+    split <;> rfl
+  rw [hv] at hr
+  have hb : (if x = y then 1 else 0) < 2 ^ K := by split <;> omega
+  have hfit₀ : Fits W G (pre ++ (vertexBlock (vertexWidths B n₀) (.ofState T) 0 ++ post), [u]) :=
+    fits_glob hK hpreK hpostK hG hW (wf_ofState T) (Nat.two_pow_pos K)
+      (by simpa [Bounded] using hu) (by simp)
+  exact ⟨_, .seq (.assign hfit₀ (hfit u 0 hu (by omega) rfl))
+    (.seq hr (.assign (hfit u _ hu hb rfl) (hfit _ _ hb hb rfl))), rfl, rfl⟩
 
 /-! ### In logarithmic space -/
 
