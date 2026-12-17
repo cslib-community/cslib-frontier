@@ -857,6 +857,17 @@ theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ ×
   rw [clauseArm, support_pair] at hp
   simpa [Orthogonal.segment, realPoint, mem_horizontal] using hp
 
+/-- Two clause arms can meet only when they use the same lower or upper port of the same literal. -/
+theorem clauseArm_arm_contact {a c : ℕ} {i j : Fin 3} {upper top : Bool} {p : ℝ × ℝ}
+    (ha : p ∈ support (clauseArm a i upper)) (hc : p ∈ support (clauseArm c j top)) :
+    a = c ∧ i = j ∧ upper = top := by
+  have height : laneHeight (3 * a + i.val) upper = laneHeight (3 * c + j.val) top := by
+    exact_mod_cast (clauseArm_support ha).1.symm.trans (clauseArm_support hc).1
+  obtain ⟨row, sign⟩ := laneHeight_inj height
+  have hi := i.isLt
+  have hj := j.isLt
+  exact ⟨by omega, Fin.ext (by omega), sign⟩
+
 /-- Translate a clause cap into its three lanes to the left of the relay columns. -/
 @[expose] def placedClause (c : ℕ) : Graph.OrthogonalDrawing :=
   ThreeOr.capDrawing.translate (-5, 60 * c)
@@ -909,7 +920,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (ht : p ∈ support r) (ha : p ∈ support (clauseArm c.val literal upper)) :
     k.val = 0 ∧
       (∃ l : Fin ((column F k)[i.val].before).length,
-        ((column F k)[i.val].before)[l.val]? = some (c, literal)) ∧
+        columnLane F k i.val + l.val = 3 * c.val + literal.val) ∧
       p = realPoint (0, laneHeight (3 * c.val + literal.val) upper) := by
   obtain ⟨⟨hxl, _⟩, _⟩ := placedTile_support_bounds F k i hr ht
   obtain ⟨hy, _, hx⟩ := clauseArm_support ha
@@ -921,10 +932,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (Or.inl (by simp [hk, hz]))
   have he : laneHeight (columnLane F k i.val + lane.val) u =
       laneHeight (3 * c.val + literal.val) upper := by exact_mod_cast hu.symm.trans hy
-  have hname : ((column F k)[i.val].before)[lane.val]? = some (c, literal) := by
-    rw [← (column_ports_at F k i lane).1, (laneHeight_inj he).1, hk]
-    exact orderAt_initial_lane F c literal
-  exact ⟨hk, ⟨lane, hname⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
+  exact ⟨hk, ⟨lane, (laneHeight_inj he).1⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
 
 /-- Join the exit of one clause to the entry of the next along the cap boundary. -/
 @[expose] def clauseBridge (c : ℕ) : Route :=
@@ -1009,6 +1017,16 @@ theorem clauseTurn_valid (last : ℕ) :
   · norm_num
   · omega
 
+/-- The upper turn starts at the final cap exit and ends at the first relay entry. -/
+theorem clauseTurn_endpoints (c : ℕ) :
+    (clauseTurn c).head? = some (-1, (laneHeight (3 * c + 2) true : ℤ)) ∧
+      (clauseTurn c).getLast? = some (relayPoint 0 (3 * c + 2) true) := by
+  have h : (laneHeight (3 * c + 2) true : ℤ) = 60 * (c : ℤ) + 51 := by
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
+  simp [clauseTurn, relayPoint, h]
+
 /-- The turn from the last clause to the first column lies in the corridor above that clause. -/
 theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) :
@@ -1031,6 +1049,13 @@ theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
   · exact Or.inr (Or.inr (by
       simpa [Orthogonal.segment, realPoint] using (mem_horizontal.mp hpe).1))
   · exact Or.inr (Or.inl (by simpa [Orthogonal.segment, realPoint] using (mem_vertical.mp hpe).1))
+
+/-- An earlier inter-clause bridge stays below the last clause's turn. -/
+theorem clauseBridge_disjoint_turn {a c : ℕ} (earlier : a < c) :
+    Disjoint (support (clauseBridge a)) (support (clauseTurn c)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    by cast_linarith only [Nat.succ_le_of_lt earlier, (clauseBridge_support hp).2.2,
+      (clauseTurn_support hq).2.2.1]
 
 /-- The transfer above the last clause misses every relay tile. -/
 theorem clauseTurn_disjoint_tile (F : Formula n)
