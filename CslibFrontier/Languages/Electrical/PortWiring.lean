@@ -15,7 +15,8 @@ public import CslibFrontier.Languages.Electrical.PortWiring.PairedCheck
 /-!
 # Wiring netlists at ports
 
-Umbrella module re-exporting the port-wiring formalization across its four submodules:
+Umbrella module re-exporting the port-wiring formalization across its four submodules, for the DC
+port behaviour and for the phasor port behaviour at a complex frequency:
 
 ## Submodules
 
@@ -59,6 +60,11 @@ Umbrella module re-exporting the port-wiring formalization across its four submo
 * `Text.Decomposition.dcPortBehavior_le_seriesConn_of_paired`,
   `Text.Decomposition.dcPortBehavior_le_parallelConn_of_paired`.
 * `Text.Decomposition.paired_of_checkPaired`.
+* The phasor wiring theorems: `Text.Decomposition.phasorPortBehavior_iff_of_paired`,
+  `Text.Decomposition.phasorPaired_of_groundReferenced`,
+  `Text.Decomposition.phasorPortBehavior_cascade_iff`,
+  `Text.Decomposition.phasorPortBehavior_parallel_iff`, and the dynamic certificate
+  `Text.Decomposition.phasorPaired_of_checkPhasorPaired` (Brune's condition at every frequency).
 
 ## References
 
