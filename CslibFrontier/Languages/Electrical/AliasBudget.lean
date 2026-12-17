@@ -13,10 +13,13 @@ public import CslibFrontier.Foundations.Algebra.Order.Round
 /-!
 # Aliasing budget: the attenuation a certified filter gives on the bands that fold onto a target
 
-A signal sampled at the rate `fs` cannot tell the frequency `f` from its **alias**
-`Cslib.distMul f fs`, the distance from `f` to the nearest multiple of `fs`, which lies in
-`[0, fs / 2]`: the samples `cos (2 π f n / fs)` and `cos (2 π (distMul f fs) n / fs)` agree at
-every integer `n` (`Cslib.Electrical.cos_sample_distMul`). An anti-alias filter `H` before the
+Sampled at the rate `fs`, a zero-phase cosine at the frequency `f` cannot be told from the
+zero-phase cosine at its **alias** `Cslib.distMul f fs`, the distance from `f` to the nearest
+multiple of `fs`, which lies in `[0, fs / 2]`: the samples `cos (2 π f n / fs)` and
+`cos (2 π (distMul f fs) n / fs)` agree at every integer `n`
+(`Cslib.Electrical.cos_sample_distMul`). For other phases the folded tone can change phase
+(a sine at `f = 3/4`, `fs = 1` has sample `-1` at `n = 1`, the sine at `1/4` has `1`), but its
+frequency is still `distMul f fs`. An anti-alias filter `H` before the
 sampler must therefore attenuate every frequency that folds onto the band of interest. This module
 states those frequencies as bands and checks the filter's gain on them with
 `Cslib.LinearAlgebra.ParamTF.gainLeBox`.
@@ -45,10 +48,15 @@ for each order `k = 1, …, K`, an upper gain bound on each of the two images
 `Cslib.Electrical.AliasCert.check` runs the checks over a parameter interval `[k₁, k₂]`.
 When it accepts:
 
-* every frequency folding onto the target from outside it, below `(K + 1/2) fs`, has
-  `‖H (2 π i f)‖² ≤ worst`, the largest image bound (`Cslib.Electrical.AliasCert.sq_norm_le_worst`);
-* relative to any frequency `f₀` of the target, `pass · ‖H (f)‖² ≤ worst · ‖H (f₀)‖²`
-  (`Cslib.Electrical.AliasCert.rejection`), the alias rejection `pass / worst` in power.
+* every frequency `f` folding onto the target from outside it, below `(K + 1/2) fs`, has
+  `‖H_κ (2 π i f)‖² ≤ worst` for every `κ ∈ [k₁, k₂]`, where `H_κ` is the filter at the
+  parameter `κ` and `worst` is the largest image bound
+  (`Cslib.Electrical.AliasCert.sq_norm_le_worst`);
+* for such `f` and any frequency `f₀` of the target,
+  `pass · ‖H_κ (2 π i f)‖² ≤ worst · ‖H_κ (2 π i f₀)‖²`
+  (`Cslib.Electrical.AliasCert.rejection`). This cross-multiplied inequality reads as an alias
+  rejection `pass / worst` in power only when `0 < pass` and `0 < worst`, which the check does
+  not establish (`worst []` is `0`); the checked example below has positive bounds.
 
 A tone of amplitude `A` at an image frequency therefore reaches the sampled target band with
 amplitude at most `A √worst`; summing such bounds over tones is the client's.
@@ -66,7 +74,8 @@ through `CslibFrontier.Languages.Electrical.IntegratedNoise`) are not covered.
 
 ## Main results
 
-* `Cslib.Electrical.cos_sample_distMul`: a sampled tone equals its alias at every sample.
+* `Cslib.Electrical.cos_sample_distMul`: a sampled zero-phase cosine equals the zero-phase cosine
+  at its alias at every sample.
 * `Cslib.Electrical.mem_image_of_distMul`: a frequency that folds onto the target lies in an image.
 * `Cslib.Electrical.AliasCert.sq_norm_le_worst`, `Cslib.Electrical.AliasCert.rejection`.
 -/
@@ -79,7 +88,7 @@ namespace Cslib.Electrical
 
 /-! ### Folding -/
 
-/-- **A sampled tone equals its alias.** At the rate `fs ≠ 0`, the samples of `cos (2 π f t)` at
+/-- **A sampled cosine equals its alias.** At the rate `fs ≠ 0`, the samples of `cos (2 π f t)` at
 `t = n / fs` are those of `cos (2 π (distMul f fs) t)`. -/
 theorem cos_sample_distMul {fs : ℝ} (hfs : fs ≠ 0) (f : ℝ) (n : ℤ) :
     Real.cos (2 * Real.pi * distMul f fs * n / fs) = Real.cos (2 * Real.pi * f * n / fs) := by
