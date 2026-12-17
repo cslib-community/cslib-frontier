@@ -8,37 +8,38 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment
-public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
-# Multi-Party Globally Consistent XOR-Homomorphic Bit Commitment (`fMultiHCom`) and Pair Layout
+# Multi-Party Globally Consistent XOR-Homomorphic Bit Commitment (`fMultiHCom`)
 
 This module defines the `n`-party globally consistent (1-to-all) XOR-homomorphic bit-commitment
 ideal functionality `fMultiHCom n cap` for this library's call-bounded, static-corruption,
 pull-based UC execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting
 [Canetti2020], Section 4, and [CanettiFischlin2001], Figure 2; oracle call counts only, with
-unbounded local computation). It also provides the ordered-pair session indexing (`pairList`,
-`pairCount`, `findPair`, `pairRoleOf`), check keys (`CheckKey`, `VerKey`), and disjoint slot layout
-(`multiHComPairCap`, `multiHComDataSlot`, `multiHComMaskSlot`, `multiHComCheckIds`) used to realize
-from pairwise two-party `fHCom2` instances (`MultiHComProtocol.lean`), providing the ideal
-functionality and session/slot indexing for multi-party `fAuthGMW` (`#1212`; simulator, invariant,
-single-step simulation, and full UC security proofs follow in separate PRs).
+unbounded local computation). It also provides the consistency-check keys (`CheckKey`, `VerKey`)
+and disjoint pairwise slot layout (`multiHComPairCap`, `multiHComDataSlot`, `multiHComMaskSlot`,
+`multiHComCheckIds`) used by `MultiHComProtocol.lean` in targeting `fMultiHCom n cap` from
+pairwise two-party `fHCom2` instances (reusing unordered-pair session indexing from
+`CslibFrontier/Crypto/Protocols/UC/PairEmbed.lean`). This module provides the ideal functionality,
+consistency-check keys, and slot layout only; the simulator, invariant proofs, honest-run
+completeness, and UC realization proofs are open and tracked under `#1212`.
 
 ## Boundary cases (`n = 0`, `n = 1`, `n = 2`)
 
 * `n = 0`: `Fin 0` is empty, `pairCount 0 = 0`, and no party or backdoor query can be formed.
-* `n = 1`: `pairCount 1 = 0`; the unique party `0 : Fin 1` has no distinct peer `j ≠ 0`, so
-  `queryCommit` and `queryOpen` always return `none`.
-* `n = 2`: `pairCount 2 = 1` with unique pair `(0, 1)`, matching `fHCom2 cap`.
+* `n = 1`: `pairCount 1 = 0`; the unique party `0 : Fin 1` has no distinct peer `j ≠ 0`, so party
+  inputs `queryCommit` and `queryOpen` (`stepInput`) always return `none`, whereas `stepBackdoor`
+  still inspects bank `0`'s status.
+* `n = 2`: `pairCount 2 = 1` with unique pair `(0, 1)`, making `fMultiHCom 2 cap` analogous to
+  `fHCom2 cap` with `sender`-tagged ports (no formal equivalence theorem is proved here).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.MultiHComInput`, `MultiHComOutput`, `MultiHComBackdoor`,
   `MultiHComBank`, `MultiHComState`, `fMultiHCom`: interface, state, and ideal functionality for
   `n`-party globally consistent XOR-homomorphic bit commitment.
-* `Cslib.Crypto.Protocols.UC.pairList`, `pairCount`, `pairAt`, `pair0`, `pair1`, `findPair`,
-  `pairRoleOf`: canonical indexing of unordered pairs `{p₀, p₁}` (`p₀ < p₁`) in `Fin n`.
 * `Cslib.Crypto.Protocols.UC.CheckKey`, `VerKey`, `multiHComPairCap`, `multiHComDataSlot`,
   `multiHComMaskSlot`, `multiHComCheckIds`: consistency-check keys, capacity schedule, and disjoint
   pairwise slot layout (`κ + 1` check rounds per challenger so `κ = 0` has non-empty verification).
@@ -46,11 +47,9 @@ single-step simulation, and full UC security proofs follow in separate PRs).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.fMultiHCom_polyBounded`: zero-call budget bound for `fMultiHCom`.
-* `Cslib.Crypto.Protocols.UC.pair0_lt_pair1`, `pairEmb_findPair_self`, `pairEmb_findPair_other`,
-  `findPair_comm`, `findPair_of_pairEmb`: pair-indexing soundness and symmetry laws.
 * `Cslib.Crypto.Protocols.UC.multiHComPairCap_polynomiallyBounded`,
   `multiHComDataSlot_ne_maskSlot`, `multiHComCheckIds_ne_map_dataSlot`,
-  `multiHComCheckIds_inj`: polynomial capacity closure and slot/opening disjointness.
+  `multiHComCheckIds_inj`: polynomial capacity closure and slot/opening-key distinctness.
 
 ## References
 
@@ -201,151 +200,6 @@ theorem fMultiHCom_polyBounded (n : ℕ) (cap : ℕ → ℕ) :
   rcases q with ⟨_, _⟩ | _ <;>
     exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)
 
-/-! ### Ordered-pair indexing over `Fin n` -/
-
-/-- Canonical duplicate-free list of all strictly ordered pairs `(i, j)` with `i < j` in `Fin n`. -/
-def pairList (n : ℕ) : List (Fin n × Fin n) :=
-  (List.finRange n).flatMap fun i =>
-    ((List.finRange n).filter fun j => decide (i < j)).map fun j => (i, j)
-
-/-- Number of unordered pairs of distinct parties among `n` parties. -/
-def pairCount (n : ℕ) : ℕ := (pairList n).length
-
-/-- The strictly ordered pair `(p₀, p₁)` at session index `e : Fin (pairCount n)`. -/
-def pairAt {n : ℕ} (e : Fin (pairCount n)) : Fin n × Fin n :=
-  (pairList n)[e.val]'e.isLt
-
-/-- First (smaller) endpoint of pairwise session `e`. -/
-def pair0 {n : ℕ} (e : Fin (pairCount n)) : Fin n := (pairAt e).1
-
-/-- Second (larger) endpoint of pairwise session `e`. -/
-def pair1 {n : ℕ} (e : Fin (pairCount n)) : Fin n := (pairAt e).2
-
-/-- Membership in `pairList n` is equivalent to `p.1 < p.2`. -/
-theorem mem_pairList_iff {n : ℕ} (p : Fin n × Fin n) : p ∈ pairList n ↔ p.1 < p.2 := by
-  simp only [pairList, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map,
-    List.mem_filter, decide_eq_true_eq]
-  constructor
-  · rintro ⟨i, j, hij, h⟩
-    cases h
-    exact hij
-  · intro h
-    exact ⟨p.1, p.2, h, Prod.mk.eta⟩
-
-/-- `pairList n` has no duplicate pairs. -/
-theorem pairList_nodup (n : ℕ) : (pairList n).Nodup := by
-  refine List.nodup_flatMap.mpr ⟨fun i _ => ?_, ?_⟩
-  · exact ((List.nodup_finRange n).filter _).map fun _ _ h => (Prod.mk.inj h).2
-  · refine (List.nodup_finRange n).imp_of_mem fun {i j} _ _ hij => ?_
-    intro x hxi hxj
-    simp only [List.mem_map, List.mem_filter, List.mem_finRange, true_and] at hxi hxj
-    rcases hxi with ⟨_, _, rfl⟩
-    rcases hxj with ⟨_, _, h⟩
-    exact hij (Prod.mk.inj h).1.symm
-
-/-- Every pairwise session `e` has `pair0 e < pair1 e`. -/
-theorem pair0_lt_pair1 {n : ℕ} (e : Fin (pairCount n)) : pair0 e < pair1 e :=
-  (mem_pairList_iff (pairAt e)).mp (List.getElem_mem e.isLt)
-
-/-- Every pairwise session `e` connects two distinct parties (`pair0 e ≠ pair1 e`). -/
-theorem pair0_ne_pair1 {n : ℕ} (e : Fin (pairCount n)) : pair0 e ≠ pair1 e :=
-  ne_of_lt (pair0_lt_pair1 e)
-
-/-- Distinct session indices name distinct ordered pairs. -/
-theorem pairAt_injective {n : ℕ} : Function.Injective (@pairAt n) := fun _ _ h =>
-  (List.nodup_iff_injective_getElem.mp (pairList_nodup n)) h
-
-/-- Canonical ordered pair `(min i j, max i j)` for two distinct parties `i ≠ j`. -/
-def orderedPair {n : ℕ} (i j : Fin n) : Fin n × Fin n :=
-  if i < j then (i, j) else (j, i)
-
-theorem orderedPair_mem_pairList {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
-    orderedPair i j ∈ pairList n := by
-  rw [mem_pairList_iff]
-  dsimp only [orderedPair]
-  split_ifs with h
-  · exact h
-  · exact lt_of_le_of_ne (le_of_not_gt h) hne.symm
-
-/-- Unique pairwise session index connecting two distinct parties `i ≠ j`. -/
-def findPair {n : ℕ} (i j : Fin n) (hne : i ≠ j) : Fin (pairCount n) :=
-  ⟨(pairList n).idxOf (orderedPair i j),
-    List.idxOf_lt_length_of_mem (orderedPair_mem_pairList hne)⟩
-
-/-- Two-party role (`0` or `1`) played by `i` in the pairwise session between `i` and `j`. -/
-def pairRoleOf {n : ℕ} (i j : Fin n) : Fin 2 :=
-  if i < j then 0 else 1
-
-theorem pairAt_findPair {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
-    pairAt (findPair i j hne) = orderedPair i j :=
-  List.getElem_idxOf (List.idxOf_lt_length_of_mem (orderedPair_mem_pairList hne))
-
-/-- Swapping the two distinct parties selects the same pairwise session. -/
-theorem findPair_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
-    findPair j i hne.symm = findPair i j hne := by
-  apply pairAt_injective
-  rw [pairAt_findPair, pairAt_findPair]
-  dsimp only [orderedPair]
-  by_cases h : i < j
-  · simp [h, not_lt.mpr (le_of_lt h)]
-  · have hji : j < i := lt_of_le_of_ne (le_of_not_gt h) hne.symm
-    simp [h, hji]
-
-/-- Swapping `i` and `j` flips `pairRoleOf`. -/
-theorem pairRoleOf_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
-    pairRoleOf j i = 1 - pairRoleOf i j := by
-  dsimp only [pairRoleOf]
-  by_cases h : i < j
-  · simp [h, not_lt.mpr (le_of_lt h)]
-  · have hji : j < i := lt_of_le_of_ne (le_of_not_gt h) hne.symm
-    simp [h, hji]
-
-/-- `pairEmb` on `findPair i j hne` maps `pairRoleOf i j` to `i`. -/
-theorem pairEmb_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
-    let e := findPair i j hne
-    pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pairRoleOf i j) = i := by
-  intro e
-  have hat : pairAt e = orderedPair i j := pairAt_findPair hne
-  have h0 : pair0 e = (orderedPair i j).1 := congrArg Prod.fst hat
-  have h1 : pair1 e = (orderedPair i j).2 := congrArg Prod.snd hat
-  dsimp only [pairRoleOf]
-  split_ifs with h
-  · exact h0.trans (congrArg Prod.fst (ite_eq_left h))
-  · exact h1.trans (congrArg Prod.snd (ite_eq_right h))
-
-/-- `pairEmb` on `findPair i j hne` maps `1 - pairRoleOf i j` to `j`. -/
-theorem pairEmb_findPair_other {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
-    let e := findPair i j hne
-    pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - pairRoleOf i j) = j := by
-  intro e
-  have hat : pairAt e = orderedPair i j := pairAt_findPair hne
-  have h0 : pair0 e = (orderedPair i j).1 := congrArg Prod.fst hat
-  have h1 : pair1 e = (orderedPair i j).2 := congrArg Prod.snd hat
-  dsimp only [pairRoleOf]
-  split_ifs with h
-  · exact h1.trans (congrArg Prod.snd (ite_eq_left h))
-  · exact h0.trans (congrArg Prod.fst (ite_eq_right h))
-
-/-- Recovering `e` from its endpoints `(pair0 e, pair1 e)`. -/
-theorem findPair_pair0_pair1 {n : ℕ} (e : Fin (pairCount n)) :
-    findPair (pair0 e) (pair1 e) (pair0_ne_pair1 e) = e := by
-  apply pairAt_injective
-  rw [pairAt_findPair, orderedPair, ite_eq_left (pair0_lt_pair1 e)]
-  rfl
-
-/-- Recovering `(e, role)` from the embedded pair endpoints of `e`. -/
-theorem findPair_of_pairEmb {n : ℕ} (e : Fin (pairCount n)) (role : Fin 2) :
-    let i := pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role
-    let j := pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - role)
-    ∃ hne : i ≠ j, findPair i j hne = e ∧ pairRoleOf i j = role := by
-  fin_cases role
-  · refine ⟨pair0_ne_pair1 e, findPair_pair0_pair1 e, ?_⟩
-    simp [pairRoleOf, pair0_lt_pair1 e]
-  · refine ⟨(pair0_ne_pair1 e).symm, ?_, ?_⟩
-    · change findPair (pair1 e) (pair0 e) (pair0_ne_pair1 e).symm = e
-      exact (findPair_comm (pair0_ne_pair1 e)).trans (findPair_pair0_pair1 e)
-    · simp [pairRoleOf, not_lt.mpr (le_of_lt (pair0_lt_pair1 e))]
-
 /-! ### Check keys, pairwise `fHCom2` capacity, and disjoint slot layout -/
 
 /-- Identifier for one cross-verifier consistency-check round on `(sender, id)` challenged by
@@ -370,7 +224,8 @@ structure VerKey (n : ℕ) : Type where
   deriving DecidableEq, Repr
 
 /-- Per-pair `fHCom2` slot capacity for `n` parties, logical slot capacity `cap κ`, and `κ + 1`
-consistency-check mask slots per challenger. -/
+consistency-check mask slots per challenger (reserving `n` challenger blocks per logical slot,
+including an unused `k = sender` block). -/
 def multiHComPairCap (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) : ℕ :=
   (n * (κ + 1) + 1) * cap κ
 
@@ -394,79 +249,61 @@ def multiHComCheckIds {n : ℕ} (κ id : ℕ) (k : Fin n) (t : ℕ) (c : Bool) :
   else [multiHComMaskSlot κ id k t]
 
 private theorem maskOffset_lt {n κ t : ℕ} (k : Fin n) (ht : t < κ + 1) :
-    k.val * (κ + 1) + t < n * (κ + 1) := by
-  have hk : k.val + 1 ≤ n := k.isLt
-  calc
-    k.val * (κ + 1) + t < k.val * (κ + 1) + (κ + 1) := Nat.add_lt_add_left ht _
-    _ = (k.val + 1) * (κ + 1) := by ring
-    _ ≤ n * (κ + 1) := Nat.mul_le_mul_right (κ + 1) hk
+    1 + (k.val * (κ + 1) + t) < n * (κ + 1) + 1 := by
+  have h := Nat.mul_add_lt_mul_of_lt_of_lt k.isLt ht
+  simp only [Nat.mul_comm (κ + 1)] at h
+  omega
 
+/-- Every logical slot `id < c` maps strictly below `multiHComPairCap`. -/
 theorem multiHComDataSlot_lt {n κ c id : ℕ} (hid : id < c) :
     multiHComDataSlot n κ id < (n * (κ + 1) + 1) * c := by
-  unfold multiHComDataSlot
-  have h1 : id + 1 ≤ c := hid
-  calc
-    id * (n * (κ + 1) + 1) < (id + 1) * (n * (κ + 1) + 1) := by nlinarith
-    _ ≤ c * (n * (κ + 1) + 1) := Nat.mul_le_mul_right _ h1
-    _ = (n * (κ + 1) + 1) * c := Nat.mul_comm _ _
+  have h := Nat.mul_add_lt_mul_of_lt_of_lt hid (show 0 < n * (κ + 1) + 1 from Nat.succ_pos _)
+  simp only [Nat.mul_comm (n * (κ + 1) + 1), Nat.add_zero] at h
+  rw [Nat.mul_comm (n * (κ + 1) + 1) c]
+  exact h
 
+/-- Every mask slot with `id < c` and `t < κ + 1` maps strictly below `multiHComPairCap`. -/
 theorem multiHComMaskSlot_lt {n κ c id t : ℕ} (hid : id < c) (k : Fin n) (ht : t < κ + 1) :
     multiHComMaskSlot κ id k t < (n * (κ + 1) + 1) * c := by
+  have h := Nat.mul_add_lt_mul_of_lt_of_lt hid (maskOffset_lt k ht)
+  simp only [Nat.mul_comm (n * (κ + 1) + 1)] at h
+  rw [Nat.mul_comm (n * (κ + 1) + 1) c]
   unfold multiHComMaskSlot
-  have hkt := maskOffset_lt k ht
-  have h1 : id + 1 ≤ c := hid
-  calc
-    id * (n * (κ + 1) + 1) + 1 + k.val * (κ + 1) + t
-        < id * (n * (κ + 1) + 1) + (n * (κ + 1) + 1) := by omega
-    _ = (id + 1) * (n * (κ + 1) + 1) := by ring
-    _ ≤ c * (n * (κ + 1) + 1) := Nat.mul_le_mul_right _ h1
-    _ = (n * (κ + 1) + 1) * c := Nat.mul_comm _ _
+  omega
 
+/-- Logical data slots determine `id`. -/
 theorem multiHComDataSlot_inj {n κ id₁ id₂ : ℕ}
     (h : multiHComDataSlot n κ id₁ = multiHComDataSlot n κ id₂) : id₁ = id₂ :=
   Nat.eq_of_mul_eq_mul_right (Nat.succ_pos _) h
 
+/-- Data slots are disjoint from valid mask slots (`t < κ + 1`). -/
 theorem multiHComDataSlot_ne_maskSlot {n κ id₁ id₂ t : ℕ} (k : Fin n) (ht : t < κ + 1) :
     multiHComDataSlot n κ id₁ ≠ multiHComMaskSlot κ id₂ k t := by
-  unfold multiHComDataSlot multiHComMaskSlot
-  have hkt := maskOffset_lt k ht
   intro h
-  have hm := congrArg (· % (n * (κ + 1) + 1)) h
-  have hl : (id₁ * (n * (κ + 1) + 1)) % (n * (κ + 1) + 1) = 0 := Nat.mul_mod_left _ _
-  have hr : (id₂ * (n * (κ + 1) + 1) + 1 + k.val * (κ + 1) + t) % (n * (κ + 1) + 1) =
-      1 + k.val * (κ + 1) + t := by
-    rw [show id₂ * (n * (κ + 1) + 1) + 1 + k.val * (κ + 1) + t =
-        (1 + k.val * (κ + 1) + t) + id₂ * (n * (κ + 1) + 1) by omega,
-      Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
+  have heq : id₁ * (n * (κ + 1) + 1) + 0 =
+      id₂ * (n * (κ + 1) + 1) + (1 + (k.val * (κ + 1) + t)) := by
+    unfold multiHComDataSlot multiHComMaskSlot at h
+    omega
+  have hrem := (Nat.mul_add_inj_right (Nat.succ_pos _) (maskOffset_lt k ht) heq).2
   omega
 
+/-- Valid mask slots (`t < κ + 1`) determine `(id, k, t)`. -/
 theorem multiHComMaskSlot_inj {n κ id₁ id₂ t₁ t₂ : ℕ} {k₁ k₂ : Fin n}
     (ht₁ : t₁ < κ + 1) (ht₂ : t₂ < κ + 1)
     (h : multiHComMaskSlot κ id₁ k₁ t₁ = multiHComMaskSlot κ id₂ k₂ t₂) :
     id₁ = id₂ ∧ k₁ = k₂ ∧ t₁ = t₂ := by
-  unfold multiHComMaskSlot at h
-  have hkt₁ := maskOffset_lt k₁ ht₁
-  have hkt₂ := maskOffset_lt k₂ ht₂
-  have hdiv : ∀ (id : ℕ) (k : Fin n) (t : ℕ), k.val * (κ + 1) + t < n * (κ + 1) →
-      (id * (n * (κ + 1) + 1) + 1 + k.val * (κ + 1) + t) / (n * (κ + 1) + 1) = id := by
-    intro id k t hkt
-    rw [show id * (n * (κ + 1) + 1) + 1 + k.val * (κ + 1) + t =
-        (1 + k.val * (κ + 1) + t) + (n * (κ + 1) + 1) * id by ring,
-      Nat.add_mul_div_left _ _ (Nat.succ_pos _), Nat.div_eq_of_lt (by omega), zero_add]
-  have hid : id₁ = id₂ := by
-    have hq := congrArg (· / (n * (κ + 1) + 1)) h
-    rwa [hdiv id₁ k₁ t₁ hkt₁, hdiv id₂ k₂ t₂ hkt₂] at hq
-  subst hid
-  have hrem : k₁.val * (κ + 1) + t₁ = k₂.val * (κ + 1) + t₂ := by omega
-  have hkdiv := congrArg (· / (κ + 1)) hrem
-  rw [Nat.mul_comm k₁.val (κ + 1), Nat.mul_comm k₂.val (κ + 1),
-    Nat.mul_add_div (Nat.succ_pos κ), Nat.mul_add_div (Nat.succ_pos κ),
-    Nat.div_eq_of_lt ht₁, Nat.div_eq_of_lt ht₂] at hkdiv
-  have hk : k₁ = k₂ := Fin.ext (by omega)
-  subst hk
-  exact ⟨rfl, rfl, by omega⟩
+  have heq : id₁ * (n * (κ + 1) + 1) + (1 + (k₁.val * (κ + 1) + t₁)) =
+      id₂ * (n * (κ + 1) + 1) + (1 + (k₂.val * (κ + 1) + t₂)) := by
+    unfold multiHComMaskSlot at h
+    omega
+  obtain ⟨hid, hrem⟩ := Nat.mul_add_inj_right (maskOffset_lt k₁ ht₁) (maskOffset_lt k₂ ht₂) heq
+  obtain ⟨hk, ht⟩ := Nat.mul_add_inj_right ht₁ ht₂ (by omega : k₁.val * (κ + 1) + t₁ =
+    k₂.val * (κ + 1) + t₂)
+  exact ⟨hid, Fin.ext hk, ht⟩
 
-/-- Every consistency-check linear-opening list is disjoint from every user `ids.map dataSlot`. -/
+/-- Every consistency-check linear-opening list is distinct from every user
+`ids.map (multiHComDataSlot n κ)` (for `c = true` and `ids = [id]`, both still contain
+`multiHComDataSlot n κ id`). -/
 theorem multiHComCheckIds_ne_map_dataSlot {n κ id t : ℕ} (k : Fin n) (ht : t < κ + 1)
     (c : Bool) (ids : List ℕ) :
     multiHComCheckIds κ id k t c ≠ ids.map (multiHComDataSlot n κ) := by

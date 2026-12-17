@@ -10,19 +10,26 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHCom
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
+public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
-# Pairwise `fHCom2`-Hybrid Protocol Realizing `fMultiHCom`
+# Pairwise `fHCom2`-Hybrid Protocol Targeting `fMultiHCom`
 
 This module defines the `n`-party multi-session hybrid protocol `multiHComHybrid n cap` and its
 composition `multiHComProtocol n cap := composeFamily (multiHComHybrid n cap) (multiHComPairSubs n
 cap)` over `pairCount n` pairwise two-party `fHCom2` instances (`(fHCom2 (multiHComPairCap n
 cap)).toProtocol.embedPair`), targeting `fMultiHCom n cap` in this library's call-bounded,
 static-corruption, pull-based UC port model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`,
-adapting [Canetti2020], Section 4 and Theorem 22; oracle call and coin counts only, with unbounded
-local computation). This module establishes the protocol definitions, constant call budgets, and
-closed single-step evaluation laws; the simulator, invariant proofs, single-step simulation,
-and full UC security theorems follow in separate PRs.
+adapting [Canetti2020], Section 4, and using the `MultiSession.lean` fixed-arity `composeFamily` /
+`composeFamily_polyBounded` framework inspired by [Canetti2020], Theorem 22; oracle call and coin
+counts only, with unbounded local computation). This module provides protocol definitions, constant
+call budgets, and closed single-step evaluation laws only; the simulator, invariant proofs,
+cross-verifier consistency bound, honest-run completeness, and UC realization theorems are not
+proved here and remain tracked under `#1212`.
 
 ## Cross-verifier consistency protocol (`κ + 1` rounds per challenger)
 
@@ -40,6 +47,28 @@ and full UC security theorems follow in separate PRs.
    receiver `r ≠ s` accepts `(s, id)` once `pubAckMask` and `pubVer` hold for all `j, k ≠ s` and
    `t < κ + 1`, and accepts `openLin s ids` only after every `id ∈ ids` has been delivered to `r`.
 
+## Inter-party isolation and model scope
+
+Each party's private witness state (`localBit`, `maskBit`, `openReq`, `comDelivered`, `opened`) is
+stored per party in `Fin n → MultiHComPartyState n`; pairwise commitment banks `H_{i, j}` run in
+isolated `fHCom2` sessions via `sessionRouter` (`SSP.parFinDep`). Two synchronous multi-party
+abstractions sit at the hybrid interface as deliberate model boundaries of this `fHCom2`-hybrid
+protocol (not decomposed into explicit `fbc` or point-to-point channels here; replacing this
+broadcast abstraction with explicit `fbc` composition would be tracked under `#1212`):
+
+* **Implicit non-equivocating authenticated broadcast (`MultiHComHybridState.pub`):**
+  `MultiHComPubState` embeds a shared, write-once, globally consistent public control transcript
+  (`pubAckMask`, `challenge`, `response`, `pubVer`) inside the monolithic hybrid state rather than
+  composing `fbc` (`CslibFrontier/Crypto/Protocols/UC/Functionality/Broadcast.lean`). Corrupt
+  parties writing via `ackMask`, `sampleChallenge`, `respondCheck`, and `verifyCheck` latch a
+  single globally visible value, ruling out equivocation (essential for `n ≥ 3` cross-verifier
+  consistency and strictly stronger than pairwise `fHCom2` plus point-to-point channels).
+* **Unconditional synchronous abort (`MultiHComNetQ.abort` / `setAbortAll`):** `abort sender` flips
+  `aborted sender := true` for every honest party `i ∉ C` simultaneously and unconditionally (even
+  when `C = ∅`, matching `fMultiHCom` and `fHCom`'s synchronous-abort convention; already-delivered
+  outputs persist). Pairwise `fHCom2` aborts or failed consistency checks instead suppress
+  `canDeliverCommit` / delivery without setting `aborted`.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.MultiHComPartyState`, `MultiHComPubState`, `MultiHComHybridState`,
@@ -48,7 +77,9 @@ and full UC security theorems follow in separate PRs.
 * `Cslib.Crypto.Protocols.UC.multiHComPairSubs`, `multiHComHybrid`, `multiHComProtocol`: pairwise
   `fHCom2` subroutine family, multi-session hybrid protocol, and composed `n`-party protocol.
 * `Cslib.Crypto.Protocols.UC.applySenderAllPeers`, `pairSubQueryReply`, `multiHComRealNetStep`,
-  `stepPairSubRouted`: pure single-step semantics against pairwise `fHCom2` banks.
+  `stepPairSubRouted`: pure single-step semantics against pairwise `fHCom2` banks
+  (`multiHComRealNetStep` is `noncomputable` `PMF`-valued semantics; `stepPairSubRouted` wraps
+  `routedPure`).
 
 ## Main results
 
@@ -61,7 +92,8 @@ and full UC security theorems follow in separate PRs.
 
 ## References
 
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4 and Theorem 22.
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4 and Theorem 22 (via the
+  fixed-arity `MultiSession.lean` framework).
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001], Figure 2.
 -/
 
@@ -235,6 +267,7 @@ def extractPairOpened (ids : List ℕ) : Option HComOutput → Option Bool
   | some (.openedLin ids' b) => if ids' = ids then some b else none
   | _ => none
 
+/-- Characterization of `allAckMask pub ck = true` across all peer verifiers `j ≠ ck.sender`. -/
 theorem allAckMask_eq_true_iff {n : ℕ} (pub : MultiHComPubState n) (ck : CheckKey n) :
     allAckMask pub ck = true ↔ ∀ j : Fin n, j ≠ ck.sender → pub.pubAckMask ⟨j, ck⟩ = true := by
   simp only [allAckMask, List.all_eq_true, List.mem_finRange, true_implies]
@@ -246,6 +279,8 @@ theorem allAckMask_eq_true_iff {n : ℕ} (pub : MultiHComPubState n) (ck : Check
     · simp [hjs]
     · simp [hjs, h j hjs]
 
+/-- Characterization of `canDeliverCommit κ pub sender id = true` across all peer pairs and
+check rounds `t < κ + 1`. -/
 theorem canDeliverCommit_eq_true_iff {n : ℕ} (κ : ℕ) (pub : MultiHComPubState n) (sender : Fin n)
     (id : ℕ) :
     canDeliverCommit κ pub sender id = true ↔
@@ -409,8 +444,9 @@ def multiHComNetHandle {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (q : MultiHCo
   | .abort sender =>
     pure (.ack, { st with party := setAbortAll C sender st.party })
 
-/-- Multi-session hybrid protocol realizing `fMultiHCom n cap` from `pairCount n` pairwise `fHCom2`
-subroutine sessions. -/
+/-- Multi-session hybrid protocol targeting `fMultiHCom n cap` from `pairCount n` pairwise `fHCom2`
+subroutine sessions, using `MultiHComHybridState.pub` as an implicit non-equivocating authenticated
+broadcast transcript and `setAbortAll` for unconditional synchronous abort. -/
 def multiHComHybrid (n : ℕ) (cap : ℕ → ℕ) :
     MultiHybridProtocol (pairCount n) n (MultiHComInput n) (MultiHComOutput n)
       (MultiHComNetQ n) MultiHComNetR HComInput HComOutput := fun κ C => {
@@ -425,7 +461,8 @@ def multiHComHybrid (n : ℕ) (cap : ℕ → ℕ) :
     | .inr q => multiHComNetHandle κ (cap κ) C q }
 
 /-- Composed `n`-party protocol running `multiHComHybrid n cap` over `pairCount n` pairwise
-`fHCom2` sessions embedded via `Protocol.embedPair`. -/
+`fHCom2` sessions embedded via `Protocol.embedPair` (targeting `fMultiHCom n cap` under the
+`MultiHComHybridState.pub` non-equivocating broadcast boundary). -/
 def multiHComProtocol (n : ℕ) (cap : ℕ → ℕ) :
     Protocol n (MultiHComInput n) (MultiHComOutput n) (MultiHComCompNetQ n) MultiHComCompNetR :=
   composeFamily (multiHComHybrid n cap) (multiHComPairSubs n cap)
@@ -437,27 +474,20 @@ private theorem qb_qPairSub {n : ℕ} (i j : Fin n) (hne : i ≠ j) (x : HComInp
   OracleComp.IsCostBounded.query (spec := probOracleSpec (MultiHComSubSpec n)) (cost := fun _ => 1)
     (Sum.inr ⟨findPair i j hne, i, x⟩)
 
-private theorem qb_foldlM_unit {ι : Type} {S : ι → Type} {α : Type}
-    (f : Unit → α → ProbOracleComp S Unit) (hf : ∀ a, (f () a).IsQueryBounded 1) :
-    ∀ xs : List α, (xs.foldlM f ()).IsQueryBounded xs.length
-  | [] => .pure _ 0
-  | a :: rest => by
-    rw [List.foldlM_cons, List.length_cons]
-    exact ((hf a).bind fun _ => qb_foldlM_unit f hf rest).mono (by omega)
-
 private theorem qb_qAllPeers {n : ℕ} (sender : Fin n) (x : HComInput) :
     OracleComp.IsQueryBounded (qAllPeers sender x) n := by
-  have h := qb_foldlM_unit (fun _ (j : Fin n) =>
-      if h : j ≠ sender then do let _ ← qPairSub sender j h.symm x; pure () else pure ())
-    (fun j => by
+  have hf : ∀ (_ : Unit) (j : Fin n), OracleComp.IsQueryBounded
+      (if h : j ≠ sender then do let _ ← qPairSub sender j h.symm x; pure () else pure ()) 1 :=
+    fun _ j => by
       split_ifs with h
-      · exact ((qb_qPairSub sender j h.symm x).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-      · exact .pure _ 1) (List.finRange n)
-  simpa only [qAllPeers, List.length_finRange] using h
+      · exact (qb_qPairSub sender j h.symm x).bind_pure
+      · exact .pure _ 1
+  simpa only [qAllPeers, Nat.mul_one, List.length_finRange] using
+    OracleComp.IsCostBounded.foldlM hf () (List.finRange n)
 
 private theorem qb_allPeers_pure {n : ℕ} {α : Type} (sender : Fin n) (x : HComInput) (a : α) :
     OracleComp.IsQueryBounded (do qAllPeers sender x; pure a) (n + 2) :=
-  ((qb_qAllPeers sender x).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
+  (qb_qAllPeers sender x).bind_pure.mono (by omega)
 
 private theorem qb_multiHComNetHandle {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
     (q : MultiHComNetQ n) (st : MultiHComHybridState n) :
@@ -477,8 +507,7 @@ private theorem qb_multiHComNetHandle {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)
     dsimp only [multiHComNetHandle]
     split_ifs <;> try exact .pure _ (n + 2)
     exact ((Machine.isQueryBounded_sample unifBool_isQueryBounded).bind (m := n) fun _ =>
-      ((qb_qAllPeers ck.sender _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)).mono
-      (by omega)
+      (qb_qAllPeers ck.sender _).bind_pure).mono (by omega)
   | ackMask vk =>
     dsimp only [multiHComNetHandle]
     split_ifs with hne <;> try exact .pure _ (n + 2)
@@ -488,8 +517,7 @@ private theorem qb_multiHComNetHandle {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)
   | sampleChallenge _ _ =>
     dsimp only [multiHComNetHandle]
     split_ifs <;> try exact .pure _ (n + 2)
-    exact ((Machine.isQueryBounded_sample unifBool_isQueryBounded).bind (m := 0) fun _ =>
-      .pure _ 0).mono (by omega)
+    exact (Machine.isQueryBounded_sample unifBool_isQueryBounded).bind_pure.mono (by omega)
   | respondCheck ck _ =>
     dsimp only [multiHComNetHandle]
     cases st.pub.challenge ck with
@@ -559,30 +587,9 @@ def pairSubQueryReply {n : ℕ} (hm : MultiHComSubState n) (i j : Fin n) (hne : 
     (x : HComInput) : Option HComOutput :=
   ((hm (findPair i j hne)).stepInput (pairRoleOf i j) x).1
 
-theorem pairIndex_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
-    pairIndex (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
-      (pair0_ne_pair1 (findPair i j hne)) i = some (pairRoleOf i j) := by
-  have h := pairIndex_pairEmb (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
-    (pair0_ne_pair1 (findPair i j hne)) (pairRoleOf i j)
-  have hself : pairEmb (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
-      (pair0_ne_pair1 (findPair i j hne)) (pairRoleOf i j) = i :=
-    pairEmb_findPair_self hne
-  rwa [hself] at h
-
-theorem pairEmb_of_pairIndex_some {n : ℕ} (e : Fin (pairCount n)) {i : Fin n}
-    {role : Fin 2} (h : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i = some role) :
-    pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role = i := by
-  dsimp only [pairIndex] at h
-  split_ifs at h with h0 h1
-  · cases h
-    exact h0.symm
-  · cases h
-    exact h1.symm
-
-/-- Pure evaluation of `qPairSub` on a deterministic pairwise `fHCom2` query against
-`sessionRouter`. -/
-theorem closeEval_runFrom_qPairSub {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C) (x : HComInput) (hm : MultiHComSubState n)
+private theorem closeEval_runFrom_qPairSub {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C) (x : HComInput)
+    (hm : MultiHComSubState n)
     (cont : Option HComOutput → ProbOracleComp (MultiHComSubSpec n) α) :
     Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
         (liftMultiParty (qPairSub i j hne x >>= cont)) hm) =
@@ -596,39 +603,24 @@ theorem closeEval_runFrom_qPairSub {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ
   dsimp only [corruptRouter]
   simp only [multiHComPairSubs, Protocol.embedPair, IdealFunctionality.toProtocol, fHCom2,
     pairIndex_findPair_self hne, StateT.run]
-  rw [Machine.closeEval_sample, ProbComp.eval_pure]
+  uc_norm
 
-theorem closeEval_runFrom_qPairSub_queryCommit {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C) (id : ℕ)
-    (hm : MultiHComSubState n)
+private theorem closeEval_runFrom_qPairSub_readOnly {n : ℕ} {α : Type}
+    (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C)
+    (x : HComInput) (hm : MultiHComSubState n)
+    (hpres : ((hm (findPair i j hne)).stepInput (pairRoleOf i j) x).2 = hm (findPair i j hne))
     (cont : Option HComOutput → ProbOracleComp (MultiHComSubSpec n) α) :
     Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-        (liftMultiParty (qPairSub i j hne (.queryCommit id) >>= cont)) hm) =
+        (liftMultiParty (qPairSub i j hne x >>= cont)) hm) =
       Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-        (liftMultiParty (cont (pairSubQueryReply hm i j hne (.queryCommit id)))) hm) := by
-  have h := closeEval_runFrom_qPairSub cap κ C hne hi (.queryCommit id) hm cont
+        (liftMultiParty (cont (pairSubQueryReply hm i j hne x))) hm) := by
+  have h := closeEval_runFrom_qPairSub cap κ C hne hi x hm cont
   have hupd : Function.update hm (findPair i j hne)
-      ((hm (findPair i j hne)).stepInput (pairRoleOf i j) (.queryCommit id)).2 = hm :=
-    Function.update_eq_self _ _
-  exact h.trans (congrArg (fun s => Machine.closeEval
-    ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-      (liftMultiParty (cont (pairSubQueryReply hm i j hne (.queryCommit id)))) s)) hupd)
-
-theorem closeEval_runFrom_qPairSub_queryOpen {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C) (ids : List ℕ)
-    (hm : MultiHComSubState n)
-    (cont : Option HComOutput → ProbOracleComp (MultiHComSubSpec n) α) :
+      ((hm (findPair i j hne)).stepInput (pairRoleOf i j) x).2 = hm := by
+    rw [hpres, Function.update_eq_self]
+  exact h.trans (congrArg (fun hm' =>
     Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-        (liftMultiParty (qPairSub i j hne (.queryOpen ids) >>= cont)) hm) =
-      Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-        (liftMultiParty (cont (pairSubQueryReply hm i j hne (.queryOpen ids)))) hm) := by
-  have h := closeEval_runFrom_qPairSub cap κ C hne hi (.queryOpen ids) hm cont
-  have hupd : Function.update hm (findPair i j hne)
-      ((hm (findPair i j hne)).stepInput (pairRoleOf i j) (.queryOpen ids)).2 = hm :=
-    Function.update_eq_self _ _
-  exact h.trans (congrArg (fun s => Machine.closeEval
-    ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-      (liftMultiParty (cont (pairSubQueryReply hm i j hne (.queryOpen ids)))) s)) hupd)
+      (liftMultiParty (cont (pairSubQueryReply hm i j hne x))) hm')) hupd)
 
 private theorem foldlM_qAllPeers_eval {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
     {sender : Fin n} (hs : sender ∉ C) (x : HComInput) (xs : List (Fin n)) (hnodup : xs.Nodup)
@@ -665,10 +657,9 @@ private theorem foldlM_qAllPeers_eval {n : ℕ} {α : Type} (cap : ℕ → ℕ) 
       cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) j with
       | none => rfl
       | some role =>
-        have hself := pairEmb_of_pairIndex_some e hpi
         have hne : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - role) ≠ j := fun heq => by
-          have hinj := (pairEmb _ _ _).injective (heq.trans hself.symm)
-          fin_cases role <;> simp at hinj
+          rw [← pairEmb_of_pairIndex_eq_some hpi] at heq
+          fin_cases role <;> exact absurd heq (by simp [pair0_ne_pair1 e, (pair0_ne_pair1 e).symm])
         simp only [List.mem_cons, hne, false_or]
     · rw [dite_eq_left hjs, bind_assoc]
       refine (closeEval_runFrom_qPairSub cap κ C (Ne.symm hjs) hs x hm _).trans ?_
@@ -684,29 +675,26 @@ private theorem foldlM_qAllPeers_eval {n : ℕ} {α : Type} (cap : ℕ → ℕ) 
           cases hpi
         exact Function.update_of_ne hne_e _ hm
       | some role =>
-        have hself := pairEmb_of_pairIndex_some e hpi
         by_cases he : e = findPair sender j (Ne.symm hjs)
         · subst he
-          have hrole : role = pairRoleOf sender j :=
-            (pairEmb _ _ _).injective (hself.trans (pairEmb_findPair_self (Ne.symm hjs)).symm)
-          subst hrole
+          rw [pairIndex_findPair_self (Ne.symm hjs)] at hpi
+          obtain rfl := Option.some.inj hpi.symm
           simp only [pairEmb_findPair_other (Ne.symm hjs), List.mem_cons, true_or, ↓reduceIte,
             hnodup.1]
           exact Function.update_self _ _ hm
         · have hne' : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - role) ≠ j := fun heq =>
             let ⟨_, hf, _⟩ := findPair_of_pairEmb e role
-            he (by simpa only [hself, heq] using hf : findPair sender j (Ne.symm hjs) = e).symm
+            he (by simpa only [pairEmb_of_pairIndex_eq_some hpi, heq] using hf :
+              findPair sender j (Ne.symm hjs) = e).symm
           simp only [List.mem_cons, hne', false_or]
           exact congrArg
             (fun v => if pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - role) ∈ rest
               then (v.stepInput role x).2 else v)
             (Function.update_of_ne he _ hm)
 
-/-- Closed evaluation of `qAllPeers sender x` (`sender ∉ C`) against `sessionRouter` updates
-exactly `applySenderAllPeers sender x hm`. -/
-theorem closeEval_runFrom_qAllPeers {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    {sender : Fin n} (hs : sender ∉ C) (x : HComInput) (hm : MultiHComSubState n)
-    (cont : Unit → ProbOracleComp (MultiHComSubSpec n) α) :
+private theorem closeEval_runFrom_qAllPeers {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) {sender : Fin n} (hs : sender ∉ C) (x : HComInput)
+    (hm : MultiHComSubState n) (cont : Unit → ProbOracleComp (MultiHComSubSpec n) α) :
     Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
         (liftMultiParty (qAllPeers sender x >>= cont)) hm) =
       Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
@@ -715,11 +703,8 @@ theorem closeEval_runFrom_qAllPeers {n : ℕ} {α : Type} (cap : ℕ → ℕ) (�
   congr 2
   funext e
   dsimp only [applySenderAllPeers]
-  cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) sender with
-  | none => rfl
-  | some role =>
-    simp only [List.mem_finRange, ↓reduceIte]
-    rfl
+  cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) sender <;>
+    simp only [List.mem_finRange, ↓reduceIte] <;> rfl
 
 /-- Pure single-step probabilistic semantics of `MultiHComNetQ` on `(st, hm)`. -/
 noncomputable def multiHComRealNetStep {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (q : MultiHComNetQ n)
@@ -835,22 +820,16 @@ noncomputable def multiHComRealNetStep {n : ℕ} (κ c : ℕ) (C : Finset (Fin n
   | .abort sender =>
     PMF.pure (.ack, ({ st with party := setAbortAll C sender st.party }, hm))
 
-/-- Pure routed step of one embedded pairwise `fHCom2` session `e`. -/
+/-- Pure routed step of one embedded pairwise `fHCom2` session `e`, defined via `routedPure`. -/
 def stepPairSubRouted {n : ℕ} (C : Finset (Fin n)) (e : Fin (pairCount n))
     (subQ : RoutedNetQ n HComInput HCom2Backdoor) (s : HCom2State) :
     RoutedNetR HComOutput (Option HComOutput) × HCom2State :=
-  match subQ with
-  | .inl (i, x) =>
-    if i ∈ C then
+  routedPure C
+    (fun i x st =>
       match pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i with
-      | some role =>
-        let res := s.stepInput role x
-        (.inl res.1, res.2)
-      | none => (.inl none, s)
-    else (.inl none, s)
-  | .inr bq =>
-    let res := s.stepBackdoor bq
-    (.inr res.1, res.2)
+      | some role => st.stepInput role x
+      | none => (none, st))
+    (fun bq st => st.stepBackdoor bq) subQ s
 
 private theorem closeEval_runFrom_liftMultiParty_pure {n : ℕ} {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin n)) (a : α) (hm : MultiHComSubState n) :
@@ -858,9 +837,18 @@ private theorem closeEval_runFrom_liftMultiParty_pure {n : ℕ} {α : Type} (cap
         (liftMultiParty (pure a)) hm) =
       PMF.pure (a, hm) := by
   rw [liftMultiParty_pure]
-  exact (congrArg Machine.closeEval
-    (Machine.runFrom_pure (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) a hm)).trans
-    (Machine.closeEval_pure _)
+  uc_norm
+
+private theorem closeEval_netRun_sample_bind {n : ℕ} {α β : Type} (cap : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) (p : ProbComp α) (k : α → ProbOracleComp (MultiHComSubSpec n) β)
+    (hm : MultiHComSubState n) :
+    Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
+        (liftMultiParty (ProbOracleComp.sample p >>= k)) hm) =
+      p.eval.bind fun x =>
+        Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
+          (liftMultiParty (k x)) hm) :=
+  closeEval_runFrom_liftMultiParty_sample_bind
+    (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) p k hm
 
 private theorem closeEval_netRun_pure {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
     (r : MultiHComNetR) (st : MultiHComHybridState n) (hm : MultiHComSubState n) :
@@ -868,6 +856,25 @@ private theorem closeEval_netRun_pure {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (
         (liftMultiParty (pure (r, st))) hm) =
       (PMF.pure (r, (st, hm))).map fun p => ((p.1, p.2.1), p.2.2) := by
   rw [closeEval_runFrom_liftMultiParty_pure, PMF.pure_map]
+
+private theorem closeEval_multiHComProtocol_inl {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
+    (i : Fin n) (x : MultiHComInput n) (st : MultiHComHybridState n) (hm : MultiHComSubState n) :
+    Machine.closeEval (((multiHComProtocol n cap κ C).handle (.inl (i, x))).run (st, hm)) =
+      if i ∈ C then PMF.pure (none, (st, hm))
+      else
+        let res := (st.party i).onInput (cap κ) i x
+        PMF.pure (res.1, (st.updParty i res.2, hm)) := by
+  refine (Machine.closeEval_comp_handle (multiHybridWrap (multiHComHybrid n cap κ C))
+    (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) (Sum.inl (i, x)) st hm).trans ?_
+  refine (congrArg (PMF.map _) (congrArg Machine.closeEval (congrArg
+    (fun p => (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom p hm)
+    (multiHybridWrap_handle_inl (multiHComHybrid n cap κ C) (i, x) st)))).trans ?_
+  dsimp only [multiHComHybrid, StateT.run]
+  by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+  · exact (congrArg (PMF.map _) (closeEval_runFrom_liftMultiParty_pure cap κ C _ hm)).trans
+      (PMF.pure_map _ _)
+  · exact (congrArg (PMF.map _) (closeEval_runFrom_liftMultiParty_pure cap κ C _ hm)).trans
+      (PMF.pure_map _ _)
 
 /-- Closed single-step evaluation of `multiHComProtocol` on a party-port input. -/
 theorem closeEval_multiHComReal_party {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
@@ -879,25 +886,10 @@ theorem closeEval_multiHComReal_party {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (
         let res := (st.party i).onInput (cap κ) i x
         PMF.pure (res.1, (st.updParty i res.2, hm)) := by
   by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inl_of_mem C _ hi]
-    exact Machine.closeEval_pure _
-  · simp only [hi, ↓reduceIte]
-    dsimp only [multiHComProtocol, composeFamily]
-    rw [corruptRouter_handle_inl_of_notMem C _ hi]
-    dsimp only [corruptRouter]
-    refine (Machine.closeEval_comp_handle (pkgMultiHybridWrap _ (multiHComHybrid n cap κ C))
-      (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) (.inl (i, x)) st hm).trans ?_
-    have hwrap :
-        ((pkgMultiHybridWrap (NQ := fun _ => RoutedNetQ n HComInput HCom2Backdoor)
-          (multiReplyPkg (pairCount n) HComOutput (Option HComOutput)).inj
-          (multiHComHybrid n cap κ C)).handle (.inl (i, x))).run st =
-          liftMultiParty (((multiHComHybrid n cap κ C).handle (.inl (i, x))).run st) := rfl
-    rw [hwrap]
-    dsimp only [multiHComHybrid, StateT.run]
-    simp only [hi, ↓reduceIte]
-    exact (congrArg (PMF.map _) (closeEval_runFrom_liftMultiParty_pure cap κ C _ hm)).trans
-      (PMF.pure_map _ _)
+  · simp only [hi, ↓reduceIte, corruptRouter]
+    exact Machine.closeEval_pure (none, (st, hm))
+  · simp only [corruptRouter, hi, ↓reduceIte]
+    exact (closeEval_multiHComProtocol_inl cap κ C i x st hm).trans (ite_eq_right hi)
 
 /-- Closed single-step evaluation of `multiHComProtocol` on an adversary-routed party input. -/
 theorem closeEval_multiHComReal_routedParty {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
@@ -906,30 +898,11 @@ theorem closeEval_multiHComReal_routedParty {n : ℕ} (cap : ℕ → ℕ) (κ : 
         (.inr (.inl (i, x)))).run (st, hm)) =
       PMF.pure (.inl none, (st, hm)) := by
   by_cases hi : i ∈ C
-  · dsimp only [multiHComProtocol, composeFamily]
-    rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-    dsimp only [corruptRouter]
-    refine (congrArg Machine.closeEval (StateT.run_map Sum.inl
-      ((pkgComposeHetFamily (multiReplyPkg (pairCount n) HComOutput (Option HComOutput))
-        (multiHComHybrid n cap) (multiHComPairSubs n cap) κ C).handle (.inl (i, x)))
-      (st, hm))).trans ?_
-    rw [Machine.closeEval_map]
-    refine (congrArg (PMF.map (Prod.map Sum.inl id)) (Machine.closeEval_comp_handle
-      (pkgMultiHybridWrap _ (multiHComHybrid n cap κ C))
-      (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) (.inl (i, x)) st hm)).trans ?_
-    have hwrap :
-        ((pkgMultiHybridWrap (NQ := fun _ => RoutedNetQ n HComInput HCom2Backdoor)
-          (multiReplyPkg (pairCount n) HComOutput (Option HComOutput)).inj
-          (multiHComHybrid n cap κ C)).handle (.inl (i, x))).run st =
-          liftMultiParty (((multiHComHybrid n cap κ C).handle (.inl (i, x))).run st) := rfl
-    rw [hwrap]
-    dsimp only [multiHComHybrid, StateT.run]
-    simp only [hi, ↓reduceIte]
-    exact (congrArg (fun p => PMF.map _ (PMF.map _ p))
-      (closeEval_runFrom_liftMultiParty_pure cap κ C (none, st) hm)).trans
-      ((congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _))
-  · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-    exact Machine.closeEval_pure _
+  · refine (closeEval_corruptRouter_inr_inl_mem C (multiHComProtocol n cap κ C) hi x
+      (st, hm)).trans ?_
+    exact (congrArg (PMF.map _) ((closeEval_multiHComProtocol_inl cap κ C i x st hm).trans
+      (ite_eq_left hi))).trans (PMF.pure_map _ _)
+  · exact closeEval_corruptRouter_inr_inl_notMem C (multiHComProtocol n cap κ C) hi _ _
 
 private theorem closeEval_netRun_eq {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
     (q : MultiHComNetQ n) (st : MultiHComHybridState n) (hm : MultiHComSubState n) :
@@ -937,103 +910,65 @@ private theorem closeEval_netRun_eq {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C 
         (liftMultiParty (multiHComNetHandle κ (cap κ) C q st)) hm) =
       (multiHComRealNetStep κ (cap κ) C q st hm).map fun p => ((p.1, p.2.1), p.2.2) := by
   have hp := closeEval_netRun_pure cap κ C
-  cases q with
-  | abort _ => exact hp _ _ _
-  | deliverCommit _ _ _ =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    split_ifs <;> exact hp _ _ _
-  | commitData sender id =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    split_ifs with h <;> try exact hp _ _ _
-    cases (st.party sender).localBit id with
-    | none => exact hp _ _ _
-    | some _ =>
-      have hs : sender ∉ C := by
+  cases q <;> dsimp only [multiHComNetHandle, multiHComRealNetStep]
+  · split_ifs with h <;> try exact hp _ _ _
+    cases (st.party _).localBit _
+    · exact hp _ _ _
+    · rw [closeEval_runFrom_qAllPeers cap κ C (by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-        exact h.1.1
-      rw [closeEval_runFrom_qAllPeers cap κ C hs]
+        exact h.1.1)]
       exact hp _ _ _
-  | commitMask ck =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    split_ifs with h <;> try exact hp _ _ _
-    have hs : ck.sender ∉ C := by
+  · split_ifs with h <;> try exact hp _ _ _
+    rw [closeEval_netRun_sample_bind, PMF.map_comp]
+    refine congrArg (unifBool.eval.bind ·) (funext fun _ => ?_)
+    rw [closeEval_runFrom_qAllPeers cap κ C (by
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      exact h.1.1.1
-    refine (closeEval_runFrom_liftMultiParty_sample_bind
-      (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) unifBool _ hm).trans ?_
-    rw [PMF.map_comp]
-    exact congrArg (unifBool.eval.bind ·) (funext fun _ => by
-      rw [closeEval_runFrom_qAllPeers cap κ C hs]
-      exact closeEval_runFrom_liftMultiParty_pure _ _ _ _ _)
-  | ackMask vk =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
+      exact h.1.1.1)]
+    exact closeEval_runFrom_liftMultiParty_pure cap κ C _ _
+  · rename_i vk
     by_cases hne : vk.verifier ≠ vk.check.sender
     · rw [dite_eq_left hne, dite_eq_left hne]
-      by_cases hv : (vk.check.valid κ (cap κ) && !st.pub.pubAckMask vk) = true
-      · simp only [hv, ↓reduceIte]
-        by_cases hj : vk.verifier ∈ C
-        · simp only [hj, ↓reduceIte]
-          exact hp _ _ _
-        · simp only [hj, ↓reduceIte]
-          rw [closeEval_runFrom_qPairSub_queryCommit cap κ C hne hj,
-            closeEval_runFrom_qPairSub_queryCommit cap κ C hne hj]
-          split_ifs <;> exact hp _ _ _
-      · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-        exact hp _ _ _
+      by_cases hv : (vk.check.valid κ (cap κ) && !st.pub.pubAckMask vk) = true <;>
+        simp only [hv, Bool.false_eq_true, ↓reduceIte] <;> try exact hp _ _ _
+      by_cases hj : vk.verifier ∈ C <;> simp only [hj, ↓reduceIte] <;> try exact hp _ _ _
+      rw [closeEval_runFrom_qPairSub_readOnly cap κ C hne hj _ hm rfl,
+        closeEval_runFrom_qPairSub_readOnly cap κ C hne hj _ hm rfl]
+      split_ifs <;> exact hp _ _ _
     · rw [dite_eq_right hne, dite_eq_right hne]
       exact hp _ _ _
-  | sampleChallenge ck _ =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    split_ifs <;> try exact hp _ _ _
-    refine (closeEval_runFrom_liftMultiParty_sample_bind
-      (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) unifBool _ hm).trans ?_
-    rw [PMF.map_comp]
+  · split_ifs <;> try exact hp _ _ _
+    rw [closeEval_netRun_sample_bind, PMF.map_comp]
     exact congrArg (unifBool.eval.bind ·) (funext fun _ =>
-      closeEval_runFrom_liftMultiParty_pure _ _ _ _ _)
-  | respondCheck ck _ =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    cases st.pub.challenge ck with
-    | none => split_ifs <;> exact hp _ _ _
-    | some _ =>
-      dsimp only
-      split_ifs with _ hs <;> try exact hp _ _ _
+      closeEval_runFrom_liftMultiParty_pure cap κ C _ hm)
+  · cases st.pub.challenge _ <;> dsimp only
+    · split_ifs <;> exact hp _ _ _
+    · split_ifs with _ hs <;> try exact hp _ _ _
       rw [closeEval_runFrom_qAllPeers cap κ C hs]
       exact hp _ _ _
-  | verifyCheck vk =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    cases st.pub.challenge vk.check <;> cases st.pub.response vk.check
-    all_goals dsimp only
-    all_goals try (split_ifs <;> exact hp _ _ _)
+  · rename_i vk
+    cases st.pub.challenge vk.check <;> cases st.pub.response vk.check <;>
+      dsimp only <;> try (split_ifs <;> exact hp _ _ _)
     by_cases hne : vk.verifier ≠ vk.check.sender
     · rw [dite_eq_left hne, dite_eq_left hne]
-      by_cases hv : (vk.check.valid κ (cap κ) && !st.pub.pubVer vk) = true
-      · simp only [hv, ↓reduceIte]
-        by_cases hj : vk.verifier ∈ C
-        · simp only [hj, ↓reduceIte]
-          exact hp _ _ _
-        · simp only [hj, ↓reduceIte]
-          rw [closeEval_runFrom_qPairSub_queryOpen cap κ C hne hj]
-          split_ifs <;> exact hp _ _ _
-      · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-        exact hp _ _ _
+      by_cases hv : (vk.check.valid κ (cap κ) && !st.pub.pubVer vk) = true <;>
+        simp only [hv, Bool.false_eq_true, ↓reduceIte] <;> try exact hp _ _ _
+      by_cases hj : vk.verifier ∈ C <;> simp only [hj, ↓reduceIte] <;> try exact hp _ _ _
+      rw [closeEval_runFrom_qPairSub_readOnly cap κ C hne hj _ hm rfl]
+      split_ifs <;> exact hp _ _ _
     · rw [dite_eq_right hne, dite_eq_right hne]
       exact hp _ _ _
-  | execOpen sender ids =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    split_ifs with h <;> try exact hp _ _ _
-    have hs : sender ∉ C := by
+  · split_ifs <;> exact hp _ _ _
+  · split_ifs with h <;> try exact hp _ _ _
+    rw [closeEval_runFrom_qAllPeers cap κ C (by
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      exact h.1.1.1
-    rw [closeEval_runFrom_qAllPeers cap κ C hs]
+      exact h.1.1.1)]
     exact hp _ _ _
-  | deliverOpen r sender ids =>
-    dsimp only [multiHComNetHandle, multiHComRealNetStep]
-    split_ifs with hne h <;> try exact hp _ _ _
-    have hr : r ∉ C := by
+  · split_ifs with hne h <;> try exact hp _ _ _
+    rw [closeEval_runFrom_qPairSub_readOnly cap κ C hne (by
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      exact h.1.1.1
-    rw [closeEval_runFrom_qPairSub_queryOpen cap κ C hne hr]
+      exact h.1.1.1) _ hm rfl]
     cases extractPairOpened _ _ <;> exact hp _ _ _
+  · exact hp _ _ _
 
 /-- Closed single-step evaluation of `multiHComProtocol` on an outer scheduling query. -/
 theorem closeEval_multiHComReal_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
@@ -1041,70 +976,23 @@ theorem closeEval_multiHComReal_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C 
     Machine.closeEval (((corruptRouter C (multiHComProtocol n cap κ C)).handle
         (.inr (.inr (.outer q)))).run (st, hm)) =
       (multiHComRealNetStep κ (cap κ) C q st hm).map fun p => (.inr (.inl p.1), p.2) := by
-  dsimp only [multiHComProtocol, composeFamily]
-  rw [corruptRouter_handle_inr_inr]
-  dsimp only [corruptRouter]
-  refine (congrArg Machine.closeEval (StateT.run_map Sum.inr
-    ((pkgComposeHetFamily (multiReplyPkg (pairCount n) HComOutput (Option HComOutput))
-      (multiHComHybrid n cap) (multiHComPairSubs n cap) κ C).handle (.inr (.outer q)))
-    (st, hm))).trans ?_
-  rw [Machine.closeEval_map]
-  refine (congrArg (PMF.map (Prod.map Sum.inr id)) (Machine.closeEval_comp_handle
-    (pkgMultiHybridWrap _ (multiHComHybrid n cap κ C))
-    (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C) (.inr (.outer q)) st hm)).trans ?_
-  rw [show ((pkgMultiHybridWrap (multiReplyPkg (pairCount n) HComOutput (Option HComOutput)).inj
-      (multiHComHybrid n cap κ C)).handle (.inr (.outer q))).run st =
-      (fun p => (Sum.inl p.1, p.2)) <$>
-        liftMultiParty (((multiHComHybrid n cap κ C).handle (.inr q)).run st) from
-    multiHybridWrap_handle_inr_outer (multiHComHybrid n cap κ C) q st]
-  have hinner :
-      Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-        ((fun p => (Sum.inl (β := RoutedNetR HComOutput (Option HComOutput)) p.1, p.2)) <$>
-          liftMultiParty (((multiHComHybrid n cap κ C).handle (.inr q)).run st)) hm) =
-        (multiHComRealNetStep κ (cap κ) C q st hm).map fun p =>
-          ((Sum.inl (β := RoutedNetR HComOutput (Option HComOutput)) p.1, p.2.1), p.2.2) := by
-    dsimp only [multiHComHybrid]
-    refine (congrArg Machine.closeEval (Machine.runFrom_map
-      (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C)
-      (fun p : MultiHComNetR × MultiHComHybridState n =>
-        (Sum.inl (β := RoutedNetR HComOutput (Option HComOutput)) p.1, p.2))
-      _ hm)).trans ?_
-    rw [Machine.closeEval_map]
-    refine (congrArg (PMF.map _) (closeEval_netRun_eq cap κ C q st hm)).trans ?_
-    exact PMF.map_comp _ _ _
-  exact (congrArg (fun m => PMF.map (Prod.map Sum.inr id) (PMF.map _ m)) hinner).trans
-    ((congrArg (PMF.map _) (PMF.map_comp _ _ _)).trans (PMF.map_comp _ _ _))
-
-private theorem closeEval_stepPairSubRouted {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    (e : Fin (pairCount n)) (subQ : RoutedNetQ n HComInput HCom2Backdoor)
-    (hm : MultiHComSubState n) :
-    Machine.closeEval (((corruptRouter C (multiHComPairSubs n cap e κ C)).handle
-      (.inr subQ)).run (hm e)) = PMF.pure (stepPairSubRouted C e subQ (hm e)) := by
-  rcases subQ with ⟨i, x⟩ | bq
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      dsimp only [corruptRouter]
-      refine (congrArg Machine.closeEval (StateT.run_map Sum.inl
-        ((multiHComPairSubs n cap e κ C).handle (.inl (i, x))) (hm e))).trans ?_
-      rw [Machine.closeEval_map]
-      simp only [stepPairSubRouted, hi, ↓reduceIte, multiHComPairSubs, Protocol.embedPair,
-        IdealFunctionality.toProtocol, fHCom2, StateT.run]
-      cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i with
-      | none =>
-        exact (congrArg (PMF.map _) (Machine.closeEval_pure (none, hm e))).trans
-          (PMF.pure_map _ _)
-      | some role => rw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]
-    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [stepPairSubRouted, hi, ↓reduceIte]
-      exact Machine.closeEval_pure _
-  · rw [corruptRouter_handle_inr_inr]
-    dsimp only [corruptRouter]
-    refine (congrArg Machine.closeEval (StateT.run_map Sum.inr
-      ((multiHComPairSubs n cap e κ C).handle (.inr bq)) (hm e))).trans ?_
-    rw [Machine.closeEval_map]
-    simp only [stepPairSubRouted, multiHComPairSubs, Protocol.embedPair,
-      IdealFunctionality.toProtocol, fHCom2, StateT.run]
-    rw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]
+  have h1 :
+      Machine.closeEval (((multiHComProtocol n cap κ C).handle (.inr (.outer q))).run (st, hm)) =
+        (multiHComRealNetStep κ (cap κ) C q st hm).map fun p => (Sum.inl p.1, p.2) := by
+    let sr := sessionRouter C fun e' => multiHComPairSubs n cap e' κ C
+    refine (Machine.closeEval_comp_handle (multiHybridWrap (multiHComHybrid n cap κ C))
+      sr (.inr (.outer q)) st hm).trans ?_
+    refine (congrArg (PMF.map _) (congrArg Machine.closeEval (congrArg (fun p => sr.runFrom p hm)
+      (multiHybridWrap_handle_inr_outer (multiHComHybrid n cap κ C) q st)))).trans ?_
+    refine (congrArg (PMF.map _) ((congrArg Machine.closeEval (Machine.runFrom_map sr
+      (fun p => (Sum.inl p.1, p.2))
+      (liftMultiParty (((multiHComHybrid n cap κ C).handle (.inr q)).run st)) hm)).trans
+      ((Machine.closeEval_map _ _).trans (congrArg (PMF.map _) (by
+        dsimp only [multiHComHybrid, StateT.run]
+        exact closeEval_netRun_eq cap κ C q st hm))))).trans ?_
+    exact (PMF.map_comp _ _ _).trans (PMF.map_comp _ _ _)
+  exact (closeEval_corruptRouter_inr_inr C (multiHComProtocol n cap κ C) (.outer q)
+    (st, hm)).trans ((congrArg (PMF.map _) h1).trans (PMF.map_comp _ _ _))
 
 /-- Closed single-step evaluation of `multiHComProtocol` on a direct pairwise `fHCom2` query. -/
 theorem closeEval_multiHComReal_subNet {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
@@ -1114,49 +1002,63 @@ theorem closeEval_multiHComReal_subNet {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) 
         (.inr (.inr (.sub e subQ)))).run (st, hm)) =
       let res := stepPairSubRouted C e subQ (hm e)
       PMF.pure (.inr (.inr res.1), (st, Function.update hm e res.2)) := by
-  dsimp only [multiHComProtocol, composeFamily]
-  rw [corruptRouter_handle_inr_inr]
-  dsimp only [corruptRouter]
-  refine (congrArg Machine.closeEval (StateT.run_map Sum.inr
-    ((pkgComposeHetFamily (multiReplyPkg (pairCount n) HComOutput (Option HComOutput))
-      (multiHComHybrid n cap) (multiHComPairSubs n cap) κ C).handle (.inr (.sub e subQ)))
-    (st, hm))).trans ?_
-  rw [Machine.closeEval_map]
-  refine (congrArg (PMF.map (Prod.map Sum.inr id)) (Machine.closeEval_comp_handle
-    (pkgMultiHybridWrap _ (multiHComHybrid n cap κ C))
-    (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C)
-    (.inr (.sub e subQ)) st hm)).trans ?_
-  have hwrap :
-      ((pkgMultiHybridWrap (NQ := fun _ => RoutedNetQ n HComInput HCom2Backdoor)
-        (multiReplyPkg (pairCount n) HComOutput (Option HComOutput)).inj
-        (multiHComHybrid n cap κ C)).handle (.inr (.sub e subQ))).run st =
-        (fun a => (Sum.inr (α := MultiHComNetR) a, st)) <$>
-          ProbOracleComp.query (spec := hetSessionSpec (m := pairCount n) n _ _ _ _)
-            ⟨e, Sum.inr subQ⟩ :=
-    multiHybridWrap_handle_inr_sub (multiHComHybrid n cap κ C) e subQ st
-  rw [hwrap]
-  have hinner :
-      Machine.closeEval ((sessionRouter C fun e' => multiHComPairSubs n cap e' κ C).runFrom
-        ((fun a => (Sum.inr (α := MultiHComNetR) a, st)) <$>
-          ProbOracleComp.query ⟨e, Sum.inr subQ⟩) hm) =
+  have hsub :
+      Machine.closeEval (((corruptRouter C (multiHComPairSubs n cap e κ C)).handle
+        (.inr subQ)).run (hm e)) = PMF.pure (stepPairSubRouted C e subQ (hm e)) := by
+    have hpe : multiHComPairSubs n cap e =
+        ((fHCom2 (multiHComPairCap n cap)).embedPair (pair0 e) (pair1 e)
+          (pair0_ne_pair1 e)).toProtocol :=
+      (IdealFunctionality.toProtocol_embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
+        (fHCom2 (multiHComPairCap n cap))).symm
+    have hswap (P : Protocol n HComInput HComOutput HCom2Backdoor (Option HComOutput))
+        (hP : P = ((fHCom2 (multiHComPairCap n cap)).embedPair (pair0 e) (pair1 e)
+          (pair0_ne_pair1 e)).toProtocol) :
+        ∀ (s : (P κ C).State) (hS : (P κ C).State = HCom2State),
+          Machine.closeEval (((corruptRouter C (P κ C)).handle (.inr subQ)).run s) =
+            PMF.pure (let r := stepPairSubRouted C e subQ (cast hS s);
+              (r.1, cast hS.symm r.2)) := by
+      subst hP
+      intro s hS
+      have h0 := ((fHCom2 (multiHComPairCap n cap)).embedPair (pair0 e) (pair1 e)
+        (pair0_ne_pair1 e)).corruptRouter_handle_inr_run_pure κ C
+          (onIn := fun i x st =>
+            match pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i with
+            | some role => st.stepInput role x
+            | none => (none, st))
+          (onBack := fun bq st => st.stepBackdoor bq)
+          (fun i x s => by
+            dsimp only [IdealFunctionality.embedPair, fHCom2]
+            cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i <;> rfl)
+          (fun _ _ => rfl) subQ s
+      refine (congrArg Machine.closeEval h0).trans ((Machine.closeEval_pure _).trans ?_)
+      congr 1
+    exact hswap _ hpe (hm e) rfl
+  have h1 :
+      Machine.closeEval (((multiHComProtocol n cap κ C).handle
+          (.inr (.sub e subQ))).run (st, hm)) =
         let res := stepPairSubRouted C e subQ (hm e)
-        PMF.pure ((Sum.inr (α := MultiHComNetR) res.1, st), Function.update hm e res.2) := by
-    refine (congrArg Machine.closeEval (Machine.runFrom_map
-      (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C)
-      (fun a => (Sum.inr (α := MultiHComNetR) a, st)) _ hm)).trans ?_
-    rw [Machine.closeEval_map]
-    refine (congrArg (PMF.map _) (congrArg Machine.closeEval (Machine.runFrom_query
-      (sessionRouter C fun e' => multiHComPairSubs n cap e' κ C)
-      ⟨e, Sum.inr subQ⟩ hm))).trans ?_
-    refine (congrArg (fun m => PMF.map _ (Machine.closeEval m)) (SSP.parFinDep_handle
-      (fun e' => corruptRouter C (multiHComPairSubs n cap e' κ C))
-      e (Sum.inr subQ) hm)).trans ?_
-    rw [Machine.closeEval_map]
-    refine (congrArg (fun m => PMF.map _ (PMF.map _ m))
-      (closeEval_stepPairSubRouted cap κ C e subQ hm)).trans ?_
+        PMF.pure (.inr res.1, (st, Function.update hm e res.2)) := by
+    let sr := sessionRouter C fun e' => multiHComPairSubs n cap e' κ C
+    refine (Machine.closeEval_comp_handle (multiHybridWrap (multiHComHybrid n cap κ C))
+      sr (.inr (.sub e subQ)) st hm).trans ?_
+    refine (congrArg (PMF.map _) (congrArg Machine.closeEval (congrArg (fun p => sr.runFrom p hm)
+      (multiHybridWrap_handle_inr_sub (multiHComHybrid n cap κ C) e subQ st)))).trans ?_
+    refine (congrArg (PMF.map _) ((congrArg Machine.closeEval (Machine.runFrom_map sr
+      (fun a => (Sum.inr a, st))
+      (ProbOracleComp.query (spec := hetSessionSpec (m := pairCount n) n (fun _ => HComInput)
+        (fun _ => HComOutput) (fun _ => RoutedNetQ n HComInput HCom2Backdoor)
+        (fun _ => RoutedNetR HComOutput (Option HComOutput))) ⟨e, Sum.inr subQ⟩) hm)).trans
+      ((Machine.closeEval_map _ _).trans (congrArg (PMF.map _)
+        ((congrArg Machine.closeEval
+          (Machine.runFrom_query sr (Sigma.mk e (Sum.inr subQ)) hm)).trans
+        ((congrArg Machine.closeEval (SSP.parFinDep_handle
+          (fun e' => corruptRouter C (multiHComPairSubs n cap e' κ C))
+          e (Sum.inr subQ) hm)).trans
+        ((Machine.closeEval_map _ _).trans
+          ((congrArg (PMF.map _) hsub).trans (PMF.pure_map _ _))))))))).trans ?_
     exact (congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _)
-  exact (congrArg (fun m => PMF.map (Prod.map Sum.inr id) (PMF.map _ m)) hinner).trans
-    ((congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _))
+  exact (closeEval_corruptRouter_inr_inr C (multiHComProtocol n cap κ C)
+    (.sub e subQ) (st, hm)).trans ((congrArg (PMF.map _) h1).trans (PMF.pure_map _ _))
 
 end Cslib.Crypto.Protocols.UC
 
