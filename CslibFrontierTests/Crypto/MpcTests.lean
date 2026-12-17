@@ -1923,7 +1923,7 @@ private theorem witness_maliciousGMW_phase12_abort :
     rcases ho with ⟨_, _, rfl⟩
     exact fun _ _ => rfl
 
-/-- Witness 3 checks the deterministic two-party identity circuit for `Game.IndistinguishableWithin`,
+/-- Witness 3 checks the two-party identity circuit for `Game.IndistinguishableWithin`,
 `Negligible` decay and error below one at `k = 67` for channel probabilities `1 / 2` and
 `4999 / 10000`. For randomized GMW on a circuit that ignores its coin, it checks threshold two
 in `rabinOTWorld` and instantiates full corruption with `honestAdversary`. -/
