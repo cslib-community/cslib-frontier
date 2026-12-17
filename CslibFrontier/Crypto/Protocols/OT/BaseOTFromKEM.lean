@@ -25,10 +25,11 @@ Constructs a plain-model (no CRS) 2-message Receiver-first `d`-instance 1-out-of
 (`TwoMsgBaseOTScheme`, defined in `CslibFrontier/Crypto/Protocols/OT/BaseOT.lean`) from a key
 encapsulation mechanism with an oblivious public-key sampling interface (`ObliviousKEM`, extending
 `Cslib.Crypto.KEM`), together with concrete per-slot hybrid reductions over arbitrary finite
-`Seed` and `[AddGroup Msg]` (adding `[Fintype Msg]` for receiver privacy). This is an original
-concrete-security formalization grounded in the KEM syntax of [HofheinzHoevelmannsKiltz2017]
-(Section 2.2) following the classical plain-model oblivious-key 2-message semi-honest OT paradigm
-(with no common reference string); it does not claim a numbered theorem of any cited paper.
+`Seed` and `[AddGroup Msg]` (adding `[Fintype Msg]` for corrupted-receiver security, i.e.,
+OT-Sender privacy). This is an original concrete-security formalization grounded in the KEM syntax
+of [HofheinzHoevelmannsKiltz2017] (Section 2.2) following the classical plain-model oblivious-key
+2-message semi-honest OT paradigm (with no common reference string); it does not claim a numbered
+theorem of any cited paper.
 
 In slot `i : Fin d`, the OT receiver holding choice bit `γ i` generates a real key pair
 `(pk, sk) ← kem.keyGen` for branch `γ i` and an oblivious public key `kem.obliviousPk s`

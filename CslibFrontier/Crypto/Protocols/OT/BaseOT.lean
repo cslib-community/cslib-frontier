@@ -21,9 +21,11 @@ provides the schedule-independent batched `d`-instance 1-out-of-2 oblivious tran
 (`BaseOTResult`, `BaseOTScheme`, `BaseOTScheme.corruptSenderAdvantage`,
 `BaseOTScheme.corruptReceiverAdvantage`) and its 2-message Receiver-first specialization
 (`TwoMsgBaseOTReceiverTranscript`, `TwoMsgBaseOTScheme`, `TwoMsgBaseOTScheme.toBaseOTScheme`),
-allowing downstream VOLE and MPC protocols to abstract over 2-message
-KEM-based OTs (`CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM`) and other batched-OT realizations
-without pulling KEM or MPC composition modules into their public import cone.
+allowing downstream VOLE and MPC protocols to abstract over 2-message KEM-based OTs
+(`CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM`) and other batched-OT realizations without
+pulling KEM or MPC composition modules into their public import cone. Its security notions are
+declared-transcript / declared-state semi-honest advantages; existing `MPC.Protocol` /
+`batchOTSpec` consumers require an adapter.
 
 `BaseOTScheme` sits above `MPC.Protocol` rather than replacing it: `MPC.Protocol` fixes up-front
 coin sampling (`sampleCoins`) and deterministic transitions, whereas `Cslib.Crypto.KEM.encaps` is a
@@ -35,9 +37,10 @@ coin sampling (`sampleCoins`) and deterministic transitions, whereas `Cslib.Cryp
   `d`-instance 1-out-of-2 Base-OT interface with general `failProb`
   (`toOuterMeasure_chosen_ne_le`, `advantage_replace_chosen_le`).
 * `Cslib.Crypto.Protocols.OT.BaseOTScheme.corruptSenderAdvantage`,
-  `Cslib.Crypto.Protocols.OT.BaseOTScheme.corruptReceiverAdvantage`: semi-honest distinguishing
-  advantages against a corrupted OT-Sender and a corrupted OT-Receiver, with failure-hop factoring
-  lemmas `corruptSenderAdvantage_le_failProb_add` and `corruptReceiverAdvantage_le_failProb_add`.
+  `Cslib.Crypto.Protocols.OT.BaseOTScheme.corruptReceiverAdvantage`: declared-transcript /
+  declared-state semi-honest distinguishing advantages against a corrupted OT-Sender and a
+  corrupted OT-Receiver, with failure-hop factoring lemmas
+  `corruptSenderAdvantage_le_failProb_add` and `corruptReceiverAdvantage_le_failProb_add`.
 * `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTReceiverTranscript`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme.toBaseOTScheme`: 2-message Receiver-first
@@ -103,8 +106,10 @@ theorem BaseOTScheme.advantage_replace_chosen_le {d : ℕ} {Msg TrS TrR α : Typ
         rw [hgood]).mono (ot.toOuterMeasure_chosen_ne_le m γ)
   exact Game.closeTo_iff_advantage_le.mp (by simpa only [ProbComp.eval_bind] using hct)
 
-/-- Semi-honest distinguishing advantage against a corrupted OT-Sender (`m` known, hiding `γ`)
-relative to the scheme's exposed `senderTranscript` (`TrS`). -/
+/-- Declared-transcript semi-honest distinguishing advantage against a corrupted OT-Sender (`m`
+known, hiding `γ`) relative to the caller-supplied `senderTranscript` type `TrS` (so an abstract
+scheme with degenerate `TrS = Unit` is permitted; concrete schemes must expose the incoming
+protocol transcript). -/
 @[expose] noncomputable def BaseOTScheme.corruptSenderAdvantage {d : ℕ} {Msg TrS TrR : Type}
     (ot : BaseOTScheme d Msg TrS TrR) (simS : (Fin d → Bool → Msg) → ProbComp TrS)
     (m : Fin d → Bool → Msg) (γ : Fin d → Bool)
@@ -206,7 +211,7 @@ incoming flight `Msg1` (omitting the sender's locally generated `sendFlight2` co
 omitted, so this yields declared-state rather than coin-revealing semi-honest security: an abstract
 scheme that generates two real key pairs and drops the unchosen secret key from `StR` would satisfy
 `corruptReceiverAdvantage` without hiding the unchosen branch against a coin-observing receiver). -/
-@[expose] noncomputable def TwoMsgBaseOTScheme.toBaseOTScheme {d : ℕ} {Msg Msg1 StR Msg2 : Type}
+@[expose] def TwoMsgBaseOTScheme.toBaseOTScheme {d : ℕ} {Msg Msg1 StR Msg2 : Type}
     (ot : TwoMsgBaseOTScheme d Msg Msg1 StR Msg2) :
     BaseOTScheme d Msg Msg1 (TwoMsgBaseOTReceiverTranscript Msg1 StR Msg2) where
   exec m γ := do

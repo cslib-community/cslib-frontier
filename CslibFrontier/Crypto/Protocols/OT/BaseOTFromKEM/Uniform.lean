@@ -7,13 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
-public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM
 public import CslibFrontier.Languages.Probabilistic.BitString
-public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.Traverse
@@ -48,11 +45,11 @@ uniformly in the unary security parameter `n : ℕ` against infinite word carrie
   proved distributionally equal to `simOTSender` and `simOTReceiver` under their view encodings
   (`eval_wordSimOTSender_eq`, `eval_wordSimOTReceiver_eq`, `isPPTOn_wordSimOTSender`,
   `isPPTOn_wordSimOTReceiver`), certifying simulator efficiency alongside the security headlines.
-* **Asymptotic headlines (`negligible_corruptSenderAdvantage`,
-  `negligible_corruptReceiverAdvantage`):** deduce `Negligible` corrupted OT-Sender and
-  declared-state corrupted OT-Receiver advantages directly from `Game.Indistinguishable` on the
-  real vs. oblivious public-key games (`obliviousPkRealGame`, `obliviousPkRandGame`) and the real
-  vs. uniform encapsulated-key games (`obliviousEncapsRealGame`, `obliviousEncapsRandGame`), plus
+* **Asymptotic headlines (`negligible_corruptSenderAdvantage_of_obliviousPkInd`,
+  `negligible_corruptReceiverAdvantage_of_obliviousEncapsInd`):** deduce `Negligible` corrupted
+  OT-Sender and declared-state corrupted OT-Receiver advantages from the named primitive
+  assumptions `ObliviousPkInd` (`obliviousPkRealGame` vs. `obliviousPkRandGame`) and
+  `ObliviousEncapsInd` (`obliviousEncapsRealGame` vs. `obliviousEncapsRandGame`), plus
   `Negligible F.failProb`.
 
 ## Scope and model boundaries
@@ -63,20 +60,21 @@ uniformly in the unary security parameter `n : ℕ` against infinite word carrie
   arbitrary `List Bool` values into `BitString (msgLen n)` via `BitString.ofList` (zero-padding
   short lists and truncating longer lists), and out-of-range message indices default to `0` via
   `List.getD`; `obliviousEncapsRealGame` passes raw `F.encaps` keys, so families whose encapsulated
-  keys differ in length from `msgLen n` with non-negligible probability fail the encapsulation game.
+  keys differ in length from `msgLen n` with non-negligible probability fail `ObliviousEncapsInd`.
 * **Declared-state semi-honest views & primitive assumptions:** The asymptotic theorems quantify
-  over polynomial-time input schedules `(m, γ)` (`ComputableInPolyTime`) and uniform strict-PPT
-  distinguishers `D` reading the framed word views (`WordBaseOTSenderView`,
+  over deterministic polynomial-time input schedules `(m, γ)` (`ComputableInPolyTime`) and uniform
+  strict-PPT distinguishers `D` reading the framed word views (`WordBaseOTSenderView`,
   `WordBaseOTReceiverView`). Omitted `sendFlight2` coins/reply and `keyGen` internal coins match
   `BaseOT.lean` and `BaseOTFromKEM.lean` (declared-state semi-honest receiver security, strictly
-  weaker than coin-revealing security). The two `Game.Indistinguishable` premises state original,
-  primitive-specific security notions for `ObliviousKEMFamily`: public-key indistinguishability
-  (`obliviousPkRealGame` vs. `obliviousPkRandGame`) and seed-revealing oblivious-encapsulation
-  pseudorandomness (`obliviousEncapsRealGame` vs. `obliviousEncapsRandGame`). The encapsulation
-  notion is not implied by IND-CPA plus public-key indistinguishability (because the distinguisher
-  receives the oblivious sampling seed `s`), nor does it alone imply either property (as witnessed
-  by `witnessRecvFamily` below); together, the two notions imply IND-CPA of the underlying KEM on
-  real keys.
+  weaker than coin-revealing security; honest-party PPT certificates for `recvFlight1`,
+  `sendFlight2`, `recvFinalize`, polytime `F.decaps`, and any coin-revealing `MPC.Protocol`
+  adapter are deferred under #13167 / #5293). `ObliviousPkInd` and `ObliviousEncapsInd` are
+  primitive-specific assumptions novel to this library (registered in
+  `manual/programs-crypto-and-probability/assumptions.md`). `ObliviousEncapsInd` is not implied by
+  real-key IND-CPA plus `ObliviousPkInd` (because the distinguisher receives the oblivious sampling
+  seed `s`), nor does it alone imply either property (as witnessed by `witnessRecvFamily` below);
+  together, the two notions imply real-key IND-CPA for efficient families (strict-PPT `F.encaps`,
+  polytime `F.obliviousPk`, and unary-polytime `F.msgLen`; not proved here).
 
 ## Main definitions
 
@@ -112,8 +110,10 @@ uniformly in the unary security parameter `n : ℕ` against infinite word carrie
 * `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.obliviousPkRealGame`,
   `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.obliviousPkRandGame`,
   `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.obliviousEncapsRealGame`,
-  `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.obliviousEncapsRandGame`: asymptotic key and
-  seed-revealing encapsulation indistinguishability games.
+  `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.obliviousEncapsRandGame`,
+  `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.ObliviousPkInd`,
+  `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.ObliviousEncapsInd`: asymptotic key and
+  seed-revealing encapsulation games and their named primitive-specific security assumptions.
 * `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.senderRandHybridDist`,
   `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.recvRandHybridDist`,
   `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.wordSimOTSender`,
@@ -132,9 +132,10 @@ uniformly in the unary security parameter `n : ℕ` against infinite word carrie
 * `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.corruptSenderAdvantage_interval_le`,
   `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.corruptReceiverAdvantage_interval_le`: concrete
   randomized-index hybrid bounds carrying the `(2 ^ n)⁻¹` sampler failure term.
-* `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.negligible_corruptSenderAdvantage`,
-  `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.negligible_corruptReceiverAdvantage`: uniform
-  asymptotic semi-honest corrupted OT-Sender and declared-state corrupted OT-Receiver security.
+* `ObliviousKEMFamily.negligible_corruptSenderAdvantage_of_obliviousPkInd`,
+  `ObliviousKEMFamily.negligible_corruptReceiverAdvantage_of_obliviousEncapsInd`: uniform
+  asymptotic semi-honest corrupted OT-Sender and declared-state corrupted OT-Receiver security
+  under `ObliviousPkInd` and `ObliviousEncapsInd`.
 -/
 
 public section
@@ -209,7 +210,7 @@ private structure WordKemOTRecvSlot where
   msg2Slot : WordOTMsg2Slot
   deriving DecidableEq
 
-noncomputable section Encodings
+section Encodings
 
 variable {Seed CT Msg Msg1 StR Msg2 : Type}
 
@@ -269,25 +270,34 @@ abbrev encWordBaseOTRecvTranscript :
 enc_structure encWordBaseOTReceiverView : WordBaseOTReceiverView where
   chosen : (encList encBits), transcript : encWordBaseOTRecvTranscript
 
-/-- Named encoding of word-level `ObliviousEncapsChallenge` (`seed, ct, key` as `encBits`). -/
+/-- Named encoding of word-level `ObliviousEncapsChallenge`: `seed` and `ct` (`encBits`) are
+length-framed via `encObliviousEncapsChallenge`, and `key` (`encBits`) is the trailing field. -/
 abbrev encWordObliviousEncapsChallenge :
     ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool) ↪ List Bool :=
   encObliviousEncapsChallenge encBits encBits encBits
 
-/-- Named encoding of `(1ⁿ, chal)` for word-level oblivious-encapsulation distinguishers. -/
+/-- Named encoding of `(1ⁿ, chal)` for word-level oblivious-encapsulation distinguishers: `n`
+(`encUnary`) is length-framed via `encProd`, and `chal` (`encWordObliviousEncapsChallenge`) is
+trailing. -/
 abbrev encWordObliviousEncapsInput :
     ℕ × ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool) ↪ List Bool :=
   encProd encUnary encWordObliviousEncapsChallenge
 
-/-- Named encoding of `(1ⁿ, view)` for word-level corrupted OT-Sender distinguishers. -/
+/-- Named encoding of `(1ⁿ, view)` for word-level corrupted OT-Sender distinguishers: `n`
+(`encUnary`) is length-framed via `encProd`, and `view` (`encWordBaseOTSenderView`) is
+trailing. -/
 abbrev encWordBaseOTSenderViewInput : ℕ × WordBaseOTSenderView ↪ List Bool :=
   encProd encUnary encWordBaseOTSenderView
 
-/-- Named encoding of `(1ⁿ, view)` for word-level corrupted OT-Receiver distinguishers. -/
+/-- Named encoding of `(1ⁿ, view)` for word-level corrupted OT-Receiver distinguishers: `n`
+(`encUnary`) is length-framed via `encProd`, and `view` (`encWordBaseOTReceiverView`) is
+trailing. -/
 abbrev encWordBaseOTReceiverViewInput : ℕ × WordBaseOTReceiverView ↪ List Bool :=
   encProd encUnary encWordBaseOTReceiverView
 
-/-- Named encoding of `(1ⁿ, γ, chosen)` for the word-level corrupted OT-Receiver simulator. -/
+/-- Named encoding of `(1ⁿ, γ, chosen)` for the word-level corrupted OT-Receiver simulator: `n`
+(`encUnary`) and `γ` (`encBits`) are length-framed via nested `encProd`, and `chosen`
+(`encList encBits`) is trailing. -/
 abbrev encWordBaseOTRecvSimInput : ℕ × List Bool × List (List Bool) ↪ List Bool :=
   encProd encUnary (encProd encBits (encList encBits))
 
@@ -326,7 +336,7 @@ structure ObliviousKEMFamily where
 `BitString (F.seedLen n)` seeds and `BitString (F.msgLen n)` keys/messages. Raw key words returned
 by `F.encaps n` and `F.decaps n` are normalized via `BitString.ofList (F.msgLen n)` (zero-padding
 short words and truncating longer ones). -/
-@[expose] noncomputable def ObliviousKEMFamily.at (F : ObliviousKEMFamily) (n : ℕ) :
+@[expose] def ObliviousKEMFamily.at (F : ObliviousKEMFamily) (n : ℕ) :
     ObliviousKEM (List Bool) (List Bool) (BitString (F.seedLen n)) (List Bool)
       (BitString (F.msgLen n)) where
   keyGen := F.keyGen n
@@ -433,10 +443,7 @@ short words and truncating longer ones). -/
 /-! ## 3. Asymptotic Public-Key and Oblivious-Encapsulation Games -/
 
 /-- Real KEM public-key distinguishing game at parameter `n`: draws `(pk, _) ← F.keyGen n` and
-feeds `pk` to `D n`. Together with `obliviousPkRandGame` under `Game.Indistinguishable`, this
-formalizes the library-specific oblivious-public-key indistinguishability notion for
-`ObliviousKEMFamily` (independent of IND-CPA on real keys; `witnessRecvFamily` below breaks this
-game while satisfying the oblivious-encapsulation game). -/
+feeds `pk` to `D n`. Paired with `obliviousPkRandGame` in `ObliviousPkInd`. -/
 @[expose] noncomputable def ObliviousKEMFamily.obliviousPkRealGame (F : ObliviousKEMFamily)
     (D : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
@@ -445,23 +452,34 @@ game while satisfying the oblivious-encapsulation game). -/
 
 /-- Oblivious KEM public-key distinguishing game at parameter `n`: draws
 `s ← BitString.sampleList (F.seedLen n)` and feeds `F.obliviousPk n s` to `D n`. Paired with
-`obliviousPkRealGame` to state oblivious public-key indistinguishability for
-`ObliviousKEMFamily`. -/
+`obliviousPkRealGame` in `ObliviousPkInd`. -/
 @[expose] noncomputable def ObliviousKEMFamily.obliviousPkRandGame (F : ObliviousKEMFamily)
     (D : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let s ← BitString.sampleList (F.seedLen n)
     D n (F.obliviousPk n s)
 
+/-- Oblivious public-key indistinguishability for an `ObliviousKEMFamily`: honestly generated keys
+from `F.keyGen n` are computationally indistinguishable from obliviously sampled keys
+`F.obliviousPk n s` (`s ←$ BitString (F.seedLen n)`) against uniform strict-PPT distinguishers.
+
+This assumption is novel to this library (no cited source states this uniform bit-string-seed form
+over arbitrary `ObliviousKEMFamily` components). It is independent of real-key KEM IND-CPA: a
+family whose `obliviousPk` matches its honest public-key distribution while `encaps` returns `pk`
+as the key satisfies `ObliviousPkInd` yet breaks real-key IND-CPA, whereas an IND-CPA KEM whose
+`obliviousPk` is constant breaks `ObliviousPkInd`. Together with `ObliviousEncapsInd`, it implies
+real-key IND-CPA for efficient families (strict-PPT `F.encaps`, polytime `F.obliviousPk`, and
+unary-polytime `F.msgLen`; not proved here). It is plausible for KEMs whose honest public keys are
+uniform or pseudorandom in a space samplable from bit strings (such as DDH/ElGamal-style KEMs in
+prime-order groups with uniform public keys, or LWE/MLWE KEMs whose public keys `(A, A s + e)` are
+indistinguishable from uniform `(A, u)` under LWE/MLWE). -/
+@[expose] def ObliviousKEMFamily.ObliviousPkInd (F : ObliviousKEMFamily) : Prop :=
+  Game.Indistinguishable F.obliviousPkRealGame F.obliviousPkRandGame (IsPPT encBool)
+
 /-- Real seed-revealing oblivious-key encapsulation game at parameter `n`: draws
 `s ← BitString.sampleList (F.seedLen n)`, encapsulates `(ct, key) ← F.encaps n (F.obliviousPk n s)`
 (passing the raw word `key` without truncation/padding), and feeds `⟨s, ct, key⟩` to `D n`.
-Together with `obliviousEncapsRandGame` under `Game.Indistinguishable`, this formalizes an
-original, seed-revealing ("enhanced") oblivious-encapsulation pseudorandomness notion. It is not
-implied by IND-CPA plus public-key indistinguishability (setting `obliviousPk s := (keyGen s).1`
-satisfies both yet leaks the secret key through `s`), and alone it implies neither public-key
-indistinguishability nor IND-CPA (`witnessRecvFamily` below satisfies it while breaking both);
-together with public-key indistinguishability, it implies IND-CPA on real keys. -/
+Paired with `obliviousEncapsRandGame` in `ObliviousEncapsInd`. -/
 @[expose] noncomputable def ObliviousKEMFamily.obliviousEncapsRealGame (F : ObliviousKEMFamily)
     (D : ℕ → ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool) → ProbComp Bool)
     (n : ℕ) : Game :=
@@ -484,12 +502,34 @@ length. -/
     let u ← BitString.sampleList (F.msgLen n)
     D n ⟨s, ct, u⟩
 
+/-- Seed-revealing oblivious-encapsulation pseudorandomness for an `ObliviousKEMFamily`: given
+both the oblivious sampling seed `s ←$ BitString (F.seedLen n)` and the ciphertext `ct` produced
+under `F.obliviousPk n s`, the raw encapsulated key is computationally indistinguishable from a
+fresh uniform `F.msgLen n`-bit string against uniform strict-PPT distinguishers.
+
+This assumption is novel to this library (no cited source states this seed-revealing uniform
+word-level form). It is not implied by real-key IND-CPA plus `ObliviousPkInd` (given an IND-CPA KEM
+whose `keyGen` consumes `seedLen n` random bits, setting `obliviousPk` to output the public key
+generated from coins `s` satisfies both yet leaks the secret key through `s`), and alone it implies
+neither `ObliviousPkInd` nor real-key IND-CPA (an `ObliviousKEMFamily` whose `encaps` outputs a
+uniform `msgLen n`-bit key on every oblivious key while `keyGen` returns a distinguishable key and
+`encaps` leaks on real keys satisfies `ObliviousEncapsInd` while violating both). Together with
+`ObliviousPkInd`, it implies real-key IND-CPA for efficient families (strict-PPT `F.encaps`,
+polytime `F.obliviousPk`, and unary-polytime `F.msgLen`; not proved here). It is plausible when
+`F.obliviousPk` maps a uniform seed `s` to a public key without revealing a decryption trapdoor
+(for instance, hashing `s` onto a group element without a known discrete logarithm under
+CDH/hashed-DH, or interpreting `s` as an unstructured LWE public key `(A, u)` without a short
+secret under LWE/Dual-LWE). -/
+@[expose] def ObliviousKEMFamily.ObliviousEncapsInd (F : ObliviousKEMFamily) : Prop :=
+  Game.Indistinguishable F.obliviousEncapsRealGame F.obliviousEncapsRandGame
+    (fun A => IsPPTOn encWordObliviousEncapsInput encBool fun p => A p.1 p.2)
+
 /-! ## 4. Uniform Randomized-Index Reductions and Word-Level Realizations -/
 
 /-- Uniform randomized-index corrupted OT-Sender hybrid reduction: draws `j? ← sampleUniformInterval
 (γ n).length n` and runs `(F.at n).senderHybridDist` at slot `j` (outputting `false` on sampler
 exhaustion). -/
-@[expose] noncomputable def ObliviousKEMFamily.senderRandHybridDist (F : ObliviousKEMFamily)
+noncomputable def ObliviousKEMFamily.senderRandHybridDist (F : ObliviousKEMFamily)
     (m : ℕ → List WordMsgPair) (γ : ℕ → List Bool)
     (D : ℕ → WordBaseOTSenderView → ProbComp Bool) (n : ℕ) (pk : List Bool) : ProbComp Bool := do
   let j? ← ProbComp.sampleUniformInterval (γ n).length n
@@ -505,7 +545,7 @@ exhaustion). -/
 /-- Uniform randomized-index corrupted OT-Receiver hybrid reduction: draws
 `j? ← sampleUniformInterval (γ n).length n` and runs `(F.at n).recvHybridDist` at slot `j`
 (outputting `false` on sampler exhaustion). -/
-@[expose] noncomputable def ObliviousKEMFamily.recvRandHybridDist (F : ObliviousKEMFamily)
+noncomputable def ObliviousKEMFamily.recvRandHybridDist (F : ObliviousKEMFamily)
     (m : ℕ → List WordMsgPair) (γ : ℕ → List Bool)
     (D : ℕ → WordBaseOTReceiverView → ProbComp Bool) (n : ℕ)
     (chal : ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool)) : ProbComp Bool := do
@@ -652,8 +692,9 @@ noncomputable def ObliviousKEMFamily.wordSimOTSender (F : ObliviousKEMFamily)
     (n d : ℕ) : ProbComp (List WordPKPair) :=
   (List.range d).mapM fun _ => wordSenderSlotSim F n
 
-/-- Word-level `List.mapM` implementation of the corrupted OT-Receiver simulator
-`simOTReceiver`. -/
+/-- Word-level `List.mapM` implementation of the corrupted OT-Receiver simulator `simOTReceiver`.
+Out-of-range `chosen` entries default to `[]`, which `BitString.listXor (F.msgLen n)` zero-pads to
+`F.msgLen n` bits. -/
 noncomputable def ObliviousKEMFamily.wordSimOTReceiver (F : ObliviousKEMFamily)
     (n : ℕ) (γ : List Bool) (chosen : List (List Bool)) :
     ProbComp (TwoMsgBaseOTReceiverTranscript (List WordPKPair) WordKemOTReceiverState
@@ -682,6 +723,29 @@ private theorem eval_mapM_range_eq_pi_map {d : ℕ} {α β : Type}
   rw [hpi, PMF.map_comp]
   rfl
 
+private theorem eval_mapM_range_hybrid_eq_pi_update {d j : ℕ} (hj : j < d) {α β : Type}
+    (wSim wChal wReal : ℕ → ProbComp β)
+    (tReal tSim : Fin d → ProbComp α) (tChal : ProbComp α) (enc : α → β)
+    (hSim : ∀ i : Fin d, ProbComp.eval (wSim i.val) = (ProbComp.eval (tSim i)).map enc)
+    (hChal : ProbComp.eval (wChal j) = (ProbComp.eval tChal).map enc)
+    (hReal : ∀ i : Fin d, ProbComp.eval (wReal i.val) = (ProbComp.eval (tReal i)).map enc) :
+    ProbComp.eval ((List.range d).mapM fun i =>
+        if i < j then wSim i else if i = j then wChal i else wReal i) =
+      (ProbComp.eval (OracleComp.pi
+        (Function.update (Game.hybridFamily tReal tSim j) ⟨j, hj⟩ tChal))).map
+          fun f => List.ofFn fun i => enc (f i) := by
+  refine eval_mapM_range_eq_pi_map _ _ enc fun i => ?_
+  by_cases hlt : i.val < j
+  · have hne : i ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
+    simp [hlt, hne, Game.hybridFamily, hSim i]
+  · by_cases heq : i.val = j
+    · have hi : i = ⟨j, hj⟩ := Fin.ext heq
+      subst hi
+      simp [hChal]
+    · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
+      rw [Function.update_of_ne hne]
+      simp [hlt, heq, Game.hybridFamily, hReal i]
+
 private theorem eval_wordSenderSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool) :
     ProbComp.eval (wordSenderSlotReal F n b) =
       (ProbComp.eval ((F.at n).senderSlotReal b)).map encodeWordPKPair := by
@@ -702,8 +766,8 @@ private theorem eval_wordSenderSlotChallenge_eq (F : ObliviousKEMFamily) (n : �
     ProbComp.eval (wordSenderSlotChallenge F n b pk) =
       (ProbComp.eval do
         let sFake ← ProbComp.uniform (BitString (F.seedLen n))
-        return encodeWordPKPair fun b' =>
-          if b' = b then pk else (F.at n).obliviousPk sFake) := by
+        return fun b' =>
+          if b' = b then pk else (F.at n).obliviousPk sFake).map encodeWordPKPair := by
   simp only [wordSenderSlotChallenge, ObliviousKEMFamily.at, encodeWordPKPair, pmf_norm,
     BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
   cases b <;> simp
@@ -749,7 +813,7 @@ private theorem eval_wordRecvSlotChallenge_eq (F : ObliviousKEMFamily) (n : ℕ)
     (pair : WordMsgPair) (b : Bool)
     (chal : ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool)) :
     ProbComp.eval (wordRecvSlotChallenge F n pair b chal) =
-      ProbComp.eval (do
+      (ProbComp.eval do
         let (pkJ, skJ) ← (F.at n).keyGen
         let (realCTJ, realKeyJ) ← (F.at n).encaps pkJ
         let c : ObliviousEncapsChallenge (BitString (F.seedLen n)) (List Bool)
@@ -758,10 +822,12 @@ private theorem eval_wordRecvSlotChallenge_eq (F : ObliviousKEMFamily) (n : ℕ)
             BitString.ofList (F.msgLen n) chal.key⟩
         let mSlot : Bool → BitString (F.msgLen n) :=
           fun b' => BitString.ofList (F.msgLen n) (if b' then pair.m1 else pair.m0)
-        return encodeRecvSlot ⟨skJ, c.seed,
+        return (⟨skJ, c.seed,
           fun b' => if b' = b then pkJ else (F.at n).obliviousPk c.seed,
           fun b' => if b' = b then (realCTJ, mSlot b + realKeyJ)
-            else (c.ct, mSlot (!b) + c.key)⟩) := by
+            else (c.ct, mSlot (!b) + c.key)⟩ :
+          KemOTRecvSlot (List Bool) (List Bool) (BitString (F.seedLen n)) (List Bool)
+            (BitString (F.msgLen n)))).map encodeRecvSlot := by
   simp only [wordRecvSlotChallenge, ObliviousKEMFamily.at, encodeRecvSlot, encodeWordPKPair,
     encodeWordOTMsg2Slot, pmf_norm, listXor_singleton_eq_ofFn, BitString.listXor_pair]
   cases b <;> simp
@@ -793,30 +859,14 @@ private theorem eval_senderWordReduction_eq (F : ObliviousKEMFamily)
     by_cases hj : j < (γ n).length
     · simp only [hj, ↓reduceDIte, ↓reduceIte, ProbComp.eval_bind]
       rw [(F.at n).eval_senderHybridDist_eq_update, ProbComp.eval_bind]
-      rw [eval_mapM_range_eq_pi_map (enc := encodeWordPKPair) (t := Function.update
-        (Game.hybridFamily (fun i => (F.at n).senderSlotReal (typedChoices γ n i))
-          (fun _ => (F.at n).senderSlotSim) j)
-        ⟨j, hj⟩
-        (do
-          let sFake ← ProbComp.uniform (BitString (F.seedLen n))
-          return fun b =>
-            if b = typedChoices γ n ⟨j, hj⟩ then pk else (F.at n).obliviousPk sFake))]
-      · rw [PMF.bind_map, map_chosen_eq_ofFn]
-        rfl
-      · intro i
-        have hget : (γ n).getD i.val false = typedChoices γ n i := by
-          simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
-        by_cases hlt : i.val < j
-        · have hne : i ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
-          simp [hlt, hne, Game.hybridFamily, eval_wordSenderSlotSim_eq]
-        · by_cases heq : i.val = j
-          · have hi : i = ⟨j, hj⟩ := Fin.ext heq
-            subst hi
-            rw [hget]
-            simp [eval_wordSenderSlotChallenge_eq, pmf_norm]
-          · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
-            rw [hget]
-            simp [hlt, heq, hne, Game.hybridFamily, eval_wordSenderSlotReal_eq]
+      have hget : ∀ i : Fin (γ n).length, (γ n).getD i.val false = typedChoices γ n i := fun i => by
+        simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
+      rw [eval_mapM_range_hybrid_eq_pi_update hj
+        (hSim := fun _ => eval_wordSenderSlotSim_eq F n)
+        (hChal := by rw [hget ⟨j, hj⟩]; exact eval_wordSenderSlotChallenge_eq F n _ pk)
+        (hReal := fun i => by rw [hget i]; exact eval_wordSenderSlotReal_eq F n _)]
+      rw [PMF.bind_map, map_chosen_eq_ofFn]
+      rfl
     · simp [hj]
 
 private theorem eval_recvWordReduction_eq (F : ObliviousKEMFamily)
@@ -838,44 +888,25 @@ private theorem eval_recvWordReduction_eq (F : ObliviousKEMFamily)
         ⟨BitString.ofList (F.seedLen n) chal.seed, chal.ct,
           BitString.ofList (F.msgLen n) chal.key⟩
       rw [(F.at n).eval_recvHybridDist_eq_update _ _ _ ⟨j, hj⟩ cT, ProbComp.eval_bind]
-      rw [eval_mapM_range_eq_pi_map (enc := encodeRecvSlot) (t := Function.update
-        (Game.hybridFamily
-          (fun i => (F.at n).recvSlotReal (F.typedMessages m γ n i) (typedChoices γ n i))
-          (fun i => (F.at n).recvSlotSim (typedChoices γ n i)
-            (F.typedMessages m γ n i (typedChoices γ n i))) j)
-        ⟨j, hj⟩
-        (do
-          let (pkJ, skJ) ← (F.at n).keyGen
-          let (realCTJ, realKeyJ) ← (F.at n).encaps pkJ
-          return ⟨skJ, cT.seed,
-            fun b =>
-              if b = typedChoices γ n ⟨j, hj⟩ then pkJ else (F.at n).obliviousPk cT.seed,
-            fun b => if b = typedChoices γ n ⟨j, hj⟩ then
-                (realCTJ, F.typedMessages m γ n ⟨j, hj⟩ (typedChoices γ n ⟨j, hj⟩) + realKeyJ)
-              else (cT.ct,
-                F.typedMessages m γ n ⟨j, hj⟩ (!(typedChoices γ n ⟨j, hj⟩)) + cT.key)⟩))]
-      · rw [PMF.bind_map, map_chosen_eq_ofFn]
-        refine congrArg (PMF.bind _) (funext fun slots => ?_)
-        simp only [Function.comp_def, ObliviousKEMFamily.typedRecvDist, encodeWordReceiverView,
-          typedChoices, packWordRecvTranscript_ofFn (γ n) slots]
-        rfl
-      · intro i
-        have hget : (γ n).getD i.val false = typedChoices γ n i := by
-          simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
-        dsimp only [wordRecvHybridSlot]
-        rw [hget]
-        by_cases hlt : i.val < j
-        · have hne : i ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
-          simp [hlt, hne, Game.hybridFamily, ObliviousKEMFamily.typedMessages,
-            eval_wordRecvSlotSim_eq]
-        · by_cases heq : i.val = j
-          · have hi : i = ⟨j, hj⟩ := Fin.ext heq
-            subst hi
-            simp [cT, ObliviousKEMFamily.typedMessages, eval_wordRecvSlotChallenge_eq, pmf_norm]
-          · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
-            rw [Function.update_of_ne hne]
-            simp only [hlt, heq, ↓reduceIte, Game.hybridFamily, eval_wordRecvSlotReal_eq]
-            rfl
+      have hget : ∀ i : Fin (γ n).length, (γ n).getD i.val false = typedChoices γ n i := fun i => by
+        simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
+      dsimp only [wordRecvHybridSlot]
+      rw [eval_mapM_range_hybrid_eq_pi_update hj
+        (hSim := fun i => by
+          rw [hget i]
+          simpa [ObliviousKEMFamily.typedMessages] using
+            eval_wordRecvSlotSim_eq F n (typedChoices γ n i)
+              (if typedChoices γ n i then ((m n).getD i.val ⟨[], []⟩).m1
+                else ((m n).getD i.val ⟨[], []⟩).m0))
+        (hChal := by rw [hget ⟨j, hj⟩, eval_wordRecvSlotChallenge_eq])
+        (hReal := fun i => by
+          rw [hget i]
+          exact eval_wordRecvSlotReal_eq F n ((m n).getD i.val ⟨[], []⟩) (typedChoices γ n i))]
+      rw [PMF.bind_map, map_chosen_eq_ofFn]
+      refine congrArg (PMF.bind _) (funext fun slots => ?_)
+      simp only [Function.comp_def, ObliviousKEMFamily.typedRecvDist, encodeWordReceiverView,
+        typedChoices, packWordRecvTranscript_ofFn (γ n) slots]
+      rfl
     · simp [hj]
 
 /-- `wordSimOTSender` equals `(F.at n).simOTSender d` pushed forward to word pairs. -/
@@ -919,11 +950,6 @@ private theorem isPPTOn_wordSenderSlotReal {α : Type} {encIn : α ↪ List Bool
     (hparam : ComputableInPolyTime param encIn encUnary)
     (hbit : ComputableInPolyTime bit encIn encBool) :
     IsPPTOn encIn encWordPKPair (fun a => wordSenderSlotReal F (param a) (bit a)) := by
-  have _ := hseedLen
-  have _ := hkeyGen
-  have _ := hobliviousPk
-  have _ := hparam
-  have _ := hbit
   realize_ppt [wordSenderSlotReal]
 
 private theorem isPPTOn_wordSenderSlotSim {α : Type} {encIn : α ↪ List Bool}
@@ -933,9 +959,6 @@ private theorem isPPTOn_wordSenderSlotSim {α : Type} {encIn : α ↪ List Bool}
       (encProd encUnary encBits) encBits)
     {param : α → ℕ} (hparam : ComputableInPolyTime param encIn encUnary) :
     IsPPTOn encIn encWordPKPair (fun a => wordSenderSlotSim F (param a)) := by
-  have _ := hseedLen
-  have _ := hobliviousPk
-  have _ := hparam
   realize_ppt [wordSenderSlotSim]
 
 private theorem isPPTOn_wordSenderSlotChallenge {α : Type} {encIn : α ↪ List Bool}
@@ -948,11 +971,6 @@ private theorem isPPTOn_wordSenderSlotChallenge {α : Type} {encIn : α ↪ List
     (hbit : ComputableInPolyTime bit encIn encBool)
     (hpk : ComputableInPolyTime pk encIn encBits) :
     IsPPTOn encIn encWordPKPair (fun a => wordSenderSlotChallenge F (param a) (bit a) (pk a)) := by
-  have _ := hseedLen
-  have _ := hobliviousPk
-  have _ := hparam
-  have _ := hbit
-  have _ := hpk
   realize_ppt [wordSenderSlotChallenge]
 
 private theorem isPPTOn_wordRecvSlotReal {α : Type} {encIn : α ↪ List Bool}
@@ -969,14 +987,7 @@ private theorem isPPTOn_wordRecvSlotReal {α : Type} {encIn : α ↪ List Bool}
     (hbit : ComputableInPolyTime bit encIn encBool) :
     IsPPTOn encIn encWordKemOTRecvSlot
       (fun a => wordRecvSlotReal F (param a) (pair a) (bit a)) := by
-  have _ := hseedLen
-  have _ := hmsgLen
-  have _ := hkeyGen
   have _ := hencaps.on
-  have _ := hobliviousPk
-  have _ := hparam
-  have _ := hpair
-  have _ := hbit
   realize_ppt [wordRecvSlotReal]
 
 private theorem isPPTOn_wordRecvSlotSim {α : Type} {encIn : α ↪ List Bool}
@@ -993,14 +1004,7 @@ private theorem isPPTOn_wordRecvSlotSim {α : Type} {encIn : α ↪ List Bool}
     (hchosen : ComputableInPolyTime chosen encIn encBits) :
     IsPPTOn encIn encWordKemOTRecvSlot
       (fun a => wordRecvSlotSim F (param a) (bit a) (chosen a)) := by
-  have _ := hseedLen
-  have _ := hmsgLen
-  have _ := hkeyGen
   have _ := hencaps.on
-  have _ := hobliviousPk
-  have _ := hparam
-  have _ := hbit
-  have _ := hchosen
   realize_ppt [wordRecvSlotSim]
 
 private theorem isPPTOn_wordRecvSlotChallenge {α : Type} {encIn : α ↪ List Bool}
@@ -1019,15 +1023,7 @@ private theorem isPPTOn_wordRecvSlotChallenge {α : Type} {encIn : α ↪ List B
     (hchal : ComputableInPolyTime chal encIn encWordObliviousEncapsChallenge) :
     IsPPTOn encIn encWordKemOTRecvSlot
       (fun a => wordRecvSlotChallenge F (param a) (pair a) (bit a) (chal a)) := by
-  have _ := hseedLen
-  have _ := hmsgLen
-  have _ := hkeyGen
   have _ := hencaps.on
-  have _ := hobliviousPk
-  have _ := hparam
-  have _ := hpair
-  have _ := hbit
-  have _ := hchal
   realize_ppt [wordRecvSlotChallenge]
 
 private theorem poly_packWordRecvTranscript {α : Type} {encIn : α ↪ List Bool}
@@ -1036,8 +1032,6 @@ private theorem poly_packWordRecvTranscript {α : Type} {encIn : α ↪ List Boo
     (hslots : ComputableInPolyTime slots encIn (encList encWordKemOTRecvSlot)) :
     ComputableInPolyTime (fun a => packWordRecvTranscript (γ a) (slots a))
       encIn encWordBaseOTRecvTranscript := by
-  have _ := hγ
-  have _ := hslots
   realize_ppt [packWordRecvTranscript]
 
 private theorem isPPT_senderWordReduction {F : ObliviousKEMFamily}
@@ -1052,13 +1046,6 @@ private theorem isPPT_senderWordReduction {F : ObliviousKEMFamily}
     (hγ : ComputableInPolyTime γ encUnary encBits)
     (hD : IsPPTOn encWordBaseOTSenderViewInput encBool fun p => D p.1 p.2) :
     IsPPT encBool (senderWordReduction F m γ D) := by
-  have _ := hseedLen
-  have _ := hmsgLen
-  have _ := hkeyGen
-  have _ := hobliviousPk
-  have _ := hm
-  have _ := hγ
-  have _ := hD
   have _ : IsPPTOn (encProd (encProd encUnary encBits) encUnary) (encList encWordPKPair)
       fun q =>
         (List.range (γ q.1.1).length).mapM fun i =>
@@ -1072,21 +1059,16 @@ private theorem isPPT_senderWordReduction {F : ObliviousKEMFamily}
         else if p.2 = p.1.2 then
           wordSenderSlotChallenge F p.1.1.1 ((γ p.1.1.1).getD p.2 false) p.1.1.2
         else wordSenderSlotReal F p.1.1.1 ((γ p.1.1.1).getD p.2 false) := by
-      have _ := isPPTOn_wordSenderSlotSim hseedLen hobliviousPk
-        (by polytime : ComputableInPolyTime
-          (fun p : ((ℕ × List Bool) × ℕ) × ℕ => p.1.1.1) eLoop encUnary)
-      have _ := isPPTOn_wordSenderSlotChallenge hseedLen hobliviousPk
-        (by polytime : ComputableInPolyTime
-          (fun p : ((ℕ × List Bool) × ℕ) × ℕ => p.1.1.1) eLoop encUnary)
-        (by polytime : ComputableInPolyTime
-          (fun p : ((ℕ × List Bool) × ℕ) × ℕ => (γ p.1.1.1).getD p.2 false) eLoop encBool)
-        (by polytime : ComputableInPolyTime
-          (fun p : ((ℕ × List Bool) × ℕ) × ℕ => p.1.1.2) eLoop encBits)
-      have _ := isPPTOn_wordSenderSlotReal hseedLen hkeyGen hobliviousPk
-        (by polytime : ComputableInPolyTime
-          (fun p : ((ℕ × List Bool) × ℕ) × ℕ => p.1.1.1) eLoop encUnary)
-        (by polytime : ComputableInPolyTime
-          (fun p : ((ℕ × List Bool) × ℕ) × ℕ => (γ p.1.1.1).getD p.2 false) eLoop encBool)
+      have hparam : ComputableInPolyTime (fun p : ((ℕ × List Bool) × ℕ) × ℕ => p.1.1.1)
+          eLoop encUnary := by polytime
+      have hbit : ComputableInPolyTime
+          (fun p : ((ℕ × List Bool) × ℕ) × ℕ => (γ p.1.1.1).getD p.2 false)
+          eLoop encBool := by polytime
+      have hpkIn : ComputableInPolyTime (fun p : ((ℕ × List Bool) × ℕ) × ℕ => p.1.1.2)
+          eLoop encBits := by polytime
+      have _ := isPPTOn_wordSenderSlotSim hseedLen hobliviousPk hparam
+      have _ := isPPTOn_wordSenderSlotChallenge hseedLen hobliviousPk hparam hbit hpkIn
+      have _ := isPPTOn_wordSenderSlotReal hseedLen hkeyGen hobliviousPk hparam hbit
       realize_ppt
     exact hstep.mapMWith (by polytime)
   realize_ppt [senderWordReduction]
@@ -1122,14 +1104,7 @@ private theorem isPPTOn_recvWordReduction {F : ObliviousKEMFamily}
     (hD : IsPPTOn encWordBaseOTReceiverViewInput encBool fun p => D p.1 p.2) :
     IsPPTOn encWordObliviousEncapsInput encBool fun p =>
       recvWordReduction F m γ D p.1 p.2 := by
-  have _ := hseedLen
-  have _ := hmsgLen
-  have _ := hkeyGen
   have _ := hencaps.on
-  have _ := hobliviousPk
-  have _ := hm
-  have _ := hγ
-  have _ := hD
   have _ : IsPPTOn (encProd encWordObliviousEncapsInput encUnary) (encList encWordKemOTRecvSlot)
       fun q =>
         (List.range (γ q.1.1).length).mapM fun i =>
@@ -1385,20 +1360,20 @@ theorem ObliviousKEMFamily.corruptReceiverAdvantage_interval_le (F : ObliviousKE
   simpa only [games, Game.hybridFamily_zero, Game.hybridFamily_self, realS, idealS, D',
     ObliviousKEM.simOTReceiver, pmf_norm] using hHyb
 
-/-- **Uniform asymptotic corrupted OT-Sender security:** when `F`'s real and oblivious public-key
-games are `Game.Indistinguishable` against uniform strict-PPT distinguishers and `F.failProb` is
-`Negligible`, every uniform strict-PPT distinguisher `D` has `Negligible` corrupted OT-Sender
-advantage (against incoming `msg1`, omitting `sendFlight2` coins and reply `msg2`) along every
-polynomial-time input schedule `(m, γ)`. The matching uniform strict-PPT simulator realization is
-certified by `wordSimOTSender` / `eval_wordSimOTSender_eq` / `isPPTOn_wordSimOTSender`. -/
-theorem ObliviousKEMFamily.negligible_corruptSenderAdvantage {F : ObliviousKEMFamily}
+/-- Under `F.ObliviousPkInd` and `Negligible F.failProb`, every uniform strict-PPT distinguisher `D`
+has `Negligible` corrupted OT-Sender advantage (against incoming `msg1`, omitting `sendFlight2`
+coins and reply `msg2`) along every deterministic polynomial-time input schedule `(m, γ)`. The
+matching uniform strict-PPT simulator realization is certified by `wordSimOTSender` /
+`eval_wordSimOTSender_eq` / `isPPTOn_wordSimOTSender`. -/
+theorem ObliviousKEMFamily.negligible_corruptSenderAdvantage_of_obliviousPkInd
+    {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hmsgLen : ComputableInPolyTime F.msgLen encUnary encUnary)
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) F.keyGen)
     (hobliviousPk : ComputableInPolyTime (fun p : ℕ × List Bool => F.obliviousPk p.1 p.2)
       (encProd encUnary encBits) encBits)
     (hfail : Negligible F.failProb)
-    (hpk : Game.Indistinguishable F.obliviousPkRealGame F.obliviousPkRandGame (IsPPT encBool))
+    (hpk : F.ObliviousPkInd)
     {m : ℕ → List WordMsgPair} {γ : ℕ → List Bool}
     {D : ℕ → WordBaseOTSenderView → ProbComp Bool}
     (hm : ComputableInPolyTime m encUnary (encList encWordMsgPair))
@@ -1414,14 +1389,14 @@ theorem ObliviousKEMFamily.negligible_corruptSenderAdvantage {F : ObliviousKEMFa
   have _ := negligible_inv_two_pow
   negligible using F.corruptSenderAdvantage_interval_le m γ D
 
-/-- **Uniform asymptotic declared-state corrupted OT-Receiver security:** when `F`'s real and
-random-key seed-revealing oblivious-encapsulation games are `Game.Indistinguishable` against
-uniform strict-PPT distinguishers and `F.failProb` is `Negligible`, every uniform strict-PPT
+/-- Under `F.ObliviousEncapsInd` and `Negligible F.failProb`, every uniform strict-PPT
 distinguisher `D` has `Negligible` declared-state corrupted OT-Receiver advantage (retaining
 `KemOTReceiverState` and omitting internal `keyGen` coins; see `BaseOT.lean`) along every
-polynomial-time input schedule `(m, γ)`. The matching uniform strict-PPT simulator realization is
-certified by `wordSimOTReceiver` / `eval_wordSimOTReceiver_eq` / `isPPTOn_wordSimOTReceiver`. -/
-theorem ObliviousKEMFamily.negligible_corruptReceiverAdvantage {F : ObliviousKEMFamily}
+deterministic polynomial-time input schedule `(m, γ)`. The matching uniform strict-PPT simulator
+realization is certified by `wordSimOTReceiver` / `eval_wordSimOTReceiver_eq` /
+`isPPTOn_wordSimOTReceiver`. -/
+theorem ObliviousKEMFamily.negligible_corruptReceiverAdvantage_of_obliviousEncapsInd
+    {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hmsgLen : ComputableInPolyTime F.msgLen encUnary encUnary)
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) F.keyGen)
@@ -1429,8 +1404,7 @@ theorem ObliviousKEMFamily.negligible_corruptReceiverAdvantage {F : ObliviousKEM
     (hobliviousPk : ComputableInPolyTime (fun p : ℕ × List Bool => F.obliviousPk p.1 p.2)
       (encProd encUnary encBits) encBits)
     (hfail : Negligible F.failProb)
-    (henc : Game.Indistinguishable F.obliviousEncapsRealGame F.obliviousEncapsRandGame
-      (fun A => IsPPTOn encWordObliviousEncapsInput encBool fun p => A p.1 p.2))
+    (henc : F.ObliviousEncapsInd)
     {m : ℕ → List WordMsgPair} {γ : ℕ → List Bool}
     {D : ℕ → WordBaseOTReceiverView → ProbComp Bool}
     (hm : ComputableInPolyTime m encUnary (encList encWordMsgPair))
@@ -1501,13 +1475,13 @@ private example :
 
 /-- Concrete asymptotic witnesses on growing batch size `d n = n + 1` and growing seed/message
 length `n`, exercising `isPPTOn_wordSimOTSender`, `isPPTOn_wordSimOTReceiver`,
-`negligible_corruptSenderAdvantage` (via `witnessSenderFamily`),
-`negligible_corruptReceiverAdvantage` (via `witnessRecvFamily`), and concrete input-reading
-strict-PPT distinguishers over `WordBaseOTSenderView` and `WordBaseOTReceiverView`.
-`witnessSenderFamily` and `witnessRecvFamily` are intentionally separate unconditional witnesses
-(`witnessSenderFamily` breaks the encapsulation game; `witnessRecvFamily` breaks the public-key
-game), since joint satisfaction with negligible decapsulation failure requires computational
-hardness. -/
+`negligible_corruptSenderAdvantage_of_obliviousPkInd` (via `witnessSenderFamily`),
+`negligible_corruptReceiverAdvantage_of_obliviousEncapsInd` (via `witnessRecvFamily`), and
+concrete input-reading strict-PPT distinguishers over `WordBaseOTSenderView` and
+`WordBaseOTReceiverView`. `witnessSenderFamily` and `witnessRecvFamily` are intentionally separate
+unconditional witnesses (named nonvacuity refutations of `ObliviousPkInd` and `ObliviousEncapsInd`
+are registered in the assumptions inventory), since joint satisfaction with negligible decapsulation
+failure requires computational hardness. -/
 private example :
     let mW : ℕ → List WordMsgPair :=
       fun k => List.replicate (k + 1) ⟨List.replicate k false, List.replicate k true⟩
@@ -1576,65 +1550,24 @@ private example :
   have hdR : IsPPTOn encWordBaseOTReceiverViewInput encBool (fun p => dRecv p.1 p.2) := by
     dsimp only [dRecv]
     realize_ppt
-  have hpk : Game.Indistinguishable witnessSenderFamily.obliviousPkRealGame
-      witnessSenderFamily.obliviousPkRandGame (IsPPT encBool) := by
+  have hpk : witnessSenderFamily.ObliviousPkInd := by
+    unfold ObliviousKEMFamily.ObliviousPkInd
     convert Game.Indistinguishable.refl witnessSenderFamily.obliviousPkRealGame (IsPPT encBool)
     funext D n
     simp [ObliviousKEMFamily.obliviousPkRealGame, ObliviousKEMFamily.obliviousPkRandGame,
       witnessSenderFamily, pmf_norm]
-  have henc : Game.Indistinguishable witnessRecvFamily.obliviousEncapsRealGame
-      witnessRecvFamily.obliviousEncapsRandGame
-      (fun A => IsPPTOn encWordObliviousEncapsInput encBool fun p => A p.1 p.2) := by
+  have henc : witnessRecvFamily.ObliviousEncapsInd := by
+    unfold ObliviousKEMFamily.ObliviousEncapsInd
     convert Game.Indistinguishable.refl witnessRecvFamily.obliviousEncapsRealGame _
     funext A n
     simp [ObliviousKEMFamily.obliviousEncapsRealGame,
       ObliviousKEMFamily.obliviousEncapsRandGame, witnessRecvFamily, pmf_norm, PMF.bind_const]
   exact ⟨hdS, hdR, witnessSenderFamily.isPPTOn_wordSimOTSender hSlen hSobl,
     witnessRecvFamily.isPPTOn_wordSimOTReceiver hRlen hRlen hRkey hRenc hRobl,
-    fun D hD => witnessSenderFamily.negligible_corruptSenderAdvantage hSlen hSlen
+    fun D hD => witnessSenderFamily.negligible_corruptSenderAdvantage_of_obliviousPkInd hSlen hSlen
       hSkey hSobl negligible_zero hpk hm hγ hD,
-    fun D hD => witnessRecvFamily.negligible_corruptReceiverAdvantage hRlen hRlen
-      hRkey hRenc hRobl negligible_zero henc hm hγ hD⟩
-
-/-- Failing-instance checks for the two game pairs: `witnessRecvFamily` violates oblivious
-public-key indistinguishability, and `witnessSenderFamily` violates seed-revealing oblivious
-encapsulation pseudorandomness. -/
-private example :
-    ¬ Game.Indistinguishable witnessRecvFamily.obliviousPkRealGame
-        witnessRecvFamily.obliviousPkRandGame (IsPPT encBool) ∧
-      ¬ Game.Indistinguishable witnessSenderFamily.obliviousEncapsRealGame
-        witnessSenderFamily.obliviousEncapsRandGame
-        (fun A => IsPPTOn encWordObliviousEncapsInput encBool fun p => A p.1 p.2) := by
-  refine ⟨fun hpk => ?_, fun henc => ?_⟩
-  · let D : ℕ → List Bool → ProbComp Bool := fun _ pk => pure (pk.getD 0 false)
-    have hD : IsPPT encBool D := by
-      dsimp only [D]
-      realize_ppt
-    refine not_negligible_const one_ne_zero (negligible_of_le (hpk D hD) fun n => ?_)
-    have hAdv : Game.advantage (witnessRecvFamily.obliviousPkRealGame D n)
-        (witnessRecvFamily.obliviousPkRandGame D n) = 1 := by
-      simp [ObliviousKEMFamily.obliviousPkRealGame, ObliviousKEMFamily.obliviousPkRandGame,
-        witnessRecvFamily, D, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const,
-        Game.succProbability]
-    exact hAdv.ge
-  · let A : ℕ → ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool) → ProbComp Bool :=
-      fun _ c => pure (decide (c.key.length = 1))
-    have hA : IsPPTOn encWordObliviousEncapsInput encBool (fun p => A p.1 p.2) := by
-      dsimp only [A]
-      realize_ppt
-    refine not_negligible_const one_ne_zero (negligible_of_eventually_le (henc A hA)
-      (Filter.eventually_atTop.mpr ⟨2, fun n hn => ?_⟩))
-    have hne : n ≠ 1 := by omega
-    have hRand : witnessSenderFamily.obliviousEncapsRandGame A n = PMF.pure false := by
-      simp [ObliviousKEMFamily.obliviousEncapsRandGame, witnessSenderFamily, A,
-        BitString.eval_sampleList, BitString.uniformList, hne, pmf_norm, PMF.map,
-        Function.comp_def, PMF.bind_const]
-    have hReal : witnessSenderFamily.obliviousEncapsRealGame A n = PMF.pure true := by
-      simp [ObliviousKEMFamily.obliviousEncapsRealGame, witnessSenderFamily, A, pmf_norm,
-        PMF.map, Function.comp_def, PMF.bind_const]
-    dsimp only
-    rw [hReal, hRand]
-    simp [Game.succProbability]
+    fun D hD => witnessRecvFamily.negligible_corruptReceiverAdvantage_of_obliviousEncapsInd
+      hRlen hRlen hRkey hRenc hRobl negligible_zero henc hm hγ hD⟩
 
 end Witness
 
