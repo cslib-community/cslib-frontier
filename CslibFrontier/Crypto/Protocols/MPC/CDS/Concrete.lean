@@ -27,7 +27,7 @@ import CslibFrontier.Tactic.GameHop
 
 This module develops statistical relaxations, resource-indexed concrete games, bidirectional
 `AccessScheme` security transfers, and sharpness separations for Conditional Disclosure of Secrets
-(`CDSScheme` in `CslibFrontier/Crypto/Protocols/MPC/CDS.lean`, Part of #11047):
+(`CDSScheme` in `CslibFrontier/Crypto/Protocols/MPC/CDS.lean`):
 
 1. **Statistical `(δ, ε)` CDS and randomness perturbation (`CloseTo`):**
    * `CDSScheme.IsApproxCorrect` and `CDSScheme.IsStatisticallyPrivate`: `CloseTo` decoding error
@@ -122,9 +122,11 @@ This module develops statistical relaxations, resource-indexed concrete games, b
   `{Resource}` and `Within` without encoded multi-tape Turing-machine or Word-RAM runtime or
   description-size certificates (matching `CslibFrontier/Crypto/Protocols/MPC/PSM/Concrete.lean`
   and `CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Concrete.lean`). Negative
-  separations using `Game.IndistinguishableWithin.not_of_lt` or `Game.SuccWithin.not_of_lt`
-  require the caller to supply a `Within` admissibility witness for the explicit
-  decoder/distinguisher.
+  separations using `Game.IndistinguishableWithin.not_of_lt` or `Game.SuccWithin.not_of_lt` on the
+  authorized-input theorems require the caller to supply a `Within` admissibility witness for the
+  explicit decoder/distinguisher; `exists_cdsOfAccessScheme_advantage_one_of_notMem_sources`
+  quantifies its distinguisher `D` existentially (yielding `Within`-refutations when `Within`
+  admits arbitrary distinguishers).
 * The statistical `(δ, ε)` CDS definitions, `withRandDist` perturbation bounds, concrete game
   transfers, and sharpness separations in this module are original library developments built atop
   the CDS abstraction of [GertnerIshaiKushilevitzMalkin1998] and
@@ -138,7 +140,6 @@ This module develops statistical relaxations, resource-indexed concrete games, b
 * [Y. Gertner, Y. Ishai, E. Kushilevitz, T. Malkin, *Protecting Data Privacy in Private
   Information Retrieval Schemes*][GertnerIshaiKushilevitzMalkin2000], J. Comput. Syst. Sci. 60(3),
   pp. 592–629, 2000.
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 3.11.
 -/
 
 public section
@@ -365,15 +366,16 @@ equality with `s₁` (no machine-cost certificate attached). -/
     (m : ∀ i, M i) : ProbComp Bool :=
   pure (decide (C.dec x m = s₁))
 
-/-- **Authorized-Input Distinguishing Separation**: if `(C n).IsApproxCorrect (P n) (δ n)`,
-`P n (x n)` holds, and `s₀ n ≠ s₁ n`, then `cdsDecodeDistinguisher` achieves `cdsMsgGame`
-advantage at least `1 - 2 * δ n` (`= 1` when `δ n = 0`), refuting any `< 1 - 2 * δ n` bound via
+/-- **Authorized-Input Distinguishing Separation** (pointwise at `n : ℕ`): if
+`(C n).IsApproxCorrect (P n) (δ n)`, `P n (x n)` holds, and `s₀ n ≠ s₁ n`, then
+`cdsDecodeDistinguisher` achieves `cdsMsgGame` advantage at least `1 - 2 * δ n`
+(`= 1` when `δ n = 0`), refuting any `< 1 - 2 * δ n` bound via
 `Game.IndistinguishableWithin.not_of_lt`. -/
 theorem advantage_cdsMsgGame_authorized_ge {ι : ℕ → Type} {X M : ∀ n, ι n → Type}
     {S R : ℕ → Type} (C : ∀ n, CDSScheme (ι n) (X n) (M n) (S n) (R n))
-    (P : ∀ n, (∀ i, X n i) → Prop) {δ : ℕ → ℝ≥0}
-    (hcorr : ∀ n, (C n).IsApproxCorrect (P n) (δ n))
-    (x : ∀ n, ∀ i, X n i) (s₀ s₁ : ∀ n, S n) (n : ℕ) [DecidableEq (S n)]
+    (P : ∀ n, (∀ i, X n i) → Prop) {δ : ℕ → ℝ≥0} (n : ℕ) [DecidableEq (S n)]
+    (hcorr : (C n).IsApproxCorrect (P n) (δ n))
+    (x : ∀ n, ∀ i, X n i) (s₀ s₁ : ∀ n, S n)
     (hx : P n (x n)) (hs : s₀ n ≠ s₁ n) (D : ∀ k, (∀ i, M k i) → Game)
     (hD : ∀ m, D n m = ProbComp.eval (cdsDecodeDistinguisher (C n) (x n) (s₁ n) m)) :
     1 - 2 * δ n ≤ Game.advantage (cdsMsgGame C x s₀ s₁ false D n)
@@ -385,12 +387,12 @@ theorem advantage_cdsMsgGame_authorized_ge {ι : ℕ → Type} {X M : ∀ n, ι 
       funext fun m => by rw [hD m, cdsDecodeDistinguisher, ProbComp.eval_pure, Function.comp_apply]
     rw [hD_comp, PMF.bind_pure_comp, PMF.map_comp, Function.comp_def]
   have h0 : Game.succProbability (cdsMsgGame C x s₀ s₁ false D n) ≤ δ n := by
-    have hadv := Game.advantage_map_le_of_closeTo (hcorr n (x n) (s₀ n) hx)
+    have hadv := Game.advantage_map_le_of_closeTo (hcorr (x n) (s₀ n) hx)
       (fun y => decide (y = s₁ n))
     simpa only [cdsMsgGame, Bool.false_eq_true, ↓reduceIte, heval, PMF.pure_map,
       decide_eq_false hs, Game.advantage_pure_false] using hadv
   have h1 : 1 - δ n ≤ Game.succProbability (cdsMsgGame C x s₀ s₁ true D n) := by
-    have hadv := Game.advantage_map_le_of_closeTo (hcorr n (x n) (s₁ n) hx)
+    have hadv := Game.advantage_map_le_of_closeTo (hcorr (x n) (s₁ n) hx)
       (fun y => decide (y = s₁ n))
     have hfail : Game.failProbability (cdsMsgGame C x s₀ s₁ true D n) ≤ δ n := by
       simpa only [cdsMsgGame, ↓reduceIte, heval, PMF.pure_map, decide_true,
@@ -399,15 +401,16 @@ theorem advantage_cdsMsgGame_authorized_ge {ι : ℕ → Type} {X M : ∀ n, ι 
   rw [show (1 : ℝ≥0) - 2 * δ n = (1 - δ n) - δ n by rw [tsub_tsub, two_mul]]
   exact (Game.tsub_le_advantage_of_le h1 h0).trans_eq (Game.advantage_comm _ _)
 
-/-- **Authorized-Input Secret-Prediction Separation**: if `(C n).IsApproxCorrect (P n) (δ n)`,
-`P n (x n)` holds, and `A n` decodes via `(C n).dec (x n)`, then `A` succeeds in `cdsPredictGame`
-with probability at least `1 - δ n` (`= 1` when `δ n = 0`). -/
+/-- **Authorized-Input Secret-Prediction Separation** (pointwise at `n : ℕ`): if
+`(C n).IsApproxCorrect (P n) (δ n)`, `P n (x n)` holds, and `A n` decodes via `(C n).dec (x n)`,
+then `A` succeeds in `cdsPredictGame` with probability at least `1 - δ n` (`= 1` when
+`δ n = 0`). -/
 theorem succProbability_cdsPredictGame_authorized_ge {ι : ℕ → Type} {X M : ∀ n, ι n → Type}
     {S R : ℕ → Type} [∀ n, Fintype (S n)] [∀ n, Nonempty (S n)] [∀ n, DecidableEq (S n)]
     (C : ∀ n, CDSScheme (ι n) (X n) (M n) (S n) (R n))
-    (P : ∀ n, (∀ i, X n i) → Prop) {δ : ℕ → ℝ≥0}
-    (hcorr : ∀ n, (C n).IsApproxCorrect (P n) (δ n))
-    (x : ∀ n, ∀ i, X n i) (n : ℕ) (hx : P n (x n))
+    (P : ∀ n, (∀ i, X n i) → Prop) {δ : ℕ → ℝ≥0} (n : ℕ)
+    (hcorr : (C n).IsApproxCorrect (P n) (δ n))
+    (x : ∀ n, ∀ i, X n i) (hx : P n (x n))
     (A : ∀ k, (∀ i, M k i) → ProbComp (S k))
     (hA : ∀ m, ProbComp.eval (A n m) = PMF.pure ((C n).dec (x n) m)) :
     1 - δ n ≤ Game.succProbability (cdsPredictGame C x A n) := by
@@ -421,7 +424,7 @@ theorem succProbability_cdsPredictGame_authorized_ge {ι : ℕ → Type} {X M : 
     rw [hA_comp, PMF.bind_pure_comp, PMF.map_comp, Function.comp_def]
   have hfail : Game.failProbability (((C n).msgDist (x n) s).bind fun m =>
       (ProbComp.eval (A n m)).map fun s' => decide (s' = s)) ≤ δ n := by
-    have hadv := Game.advantage_map_le_of_closeTo (hcorr n (x n) s hx)
+    have hadv := Game.advantage_map_le_of_closeTo (hcorr (x n) s hx)
       (fun s' => decide (s' = s))
     simpa only [heq, PMF.pure_map, decide_true, Game.advantage_pure_true] using hadv
   exact Game.one_sub_le_succProbability_of_failProbability_le hfail
@@ -525,9 +528,11 @@ theorem cdsPredictGame_cdsOfAccessScheme_eq {Secret Key Party : ℕ → Type}
   simp only [cdsPredictGame, accessSchemePredictGame, msgDist_cdsOfAccessScheme_eq,
     AccessScheme.viewDist, PMF.bind_map, Function.comp_def]
 
-/-- **Forward Reduction (`AccessScheme` → `CDSScheme`)**: any concrete
-`Game.IndistinguishableWithin` bound on `accessSchemeViewGame` transfers to `cdsMsgGame` on
-`cdsOfAccessScheme` via `Game.IndistinguishableWithin.of_reduction`. -/
+/-- **Conditional Forward Transfer Helper (`AccessScheme` → `CDSScheme`)**: conditioned on an
+`accessSchemeViewGame` bound `hview` and a caller-supplied admissibility premise `hwithin` mapping
+each `TargetWithin` adversary `D` along `cdsLiftView` into `ViewWithin` at resource `mapRes n r`,
+transfers the `Game.IndistinguishableWithin` bound to `cdsMsgGame` on `cdsOfAccessScheme` via
+`Game.IndistinguishableWithin.of_reduction`. -/
 theorem cdsOfAccessScheme_indistinguishableWithin_of_view
     {Secret Key Party : ℕ → Type} {Share : ∀ n, Party n → Type}
     {ViewResource TargetResource : Type*} [∀ n, Fintype (Party n)]
@@ -652,14 +657,9 @@ theorem accessSchemeViewGame_accessSchemeOfCDS_eq {Secret Party R : ℕ → Type
       cdsMsgGame cds (fun k i => decide (i ∈ I k)) s₀ s₁ b
         (fun k m => D k ((I k).restrict m)) n := by
   cases b <;>
-    simp only [accessSchemeViewGame, shareViewGame, cdsMsgGame, Bool.false_eq_true, ↓reduceIte,
-      show AccessStructure.viewDistOf (restrictSupport (cds n).randDist)
-          (accessSchemeOfCDS (A n) (cds n) (bot n) (hsilent n) (hcorr n) (hpriv n)).share
-          (I n) _ =
-        ((cds n).msgDist (fun i => decide (i ∈ I n)) _).map (I n).restrict from
-        viewDist_accessSchemeOfCDS_eq (A n) (cds n) (bot n) (hsilent n) (hcorr n) (hpriv n)
-          (I n) _,
-      PMF.bind_map, Function.comp_def]
+    · simp only [accessSchemeViewGame, shareViewGame, cdsMsgGame, Bool.false_eq_true, ↓reduceIte]
+      rw [← AccessScheme.viewDist, viewDist_accessSchemeOfCDS_eq, PMF.bind_map]
+      rfl
 
 /-- Commutation of `accessSchemePredictGame` on `accessSchemeOfCDS` with `cdsPredictGame` along
 `Finset.restrict`. -/
@@ -681,9 +681,13 @@ theorem accessSchemePredictGame_accessSchemeOfCDS_eq {Secret Party R : ℕ → T
   simp only [accessSchemePredictGame, cdsPredictGame,
     viewDist_accessSchemeOfCDS_eq, PMF.bind_map, Function.comp_def]
 
-/-- **Backward Reduction (`CDSScheme` → `AccessScheme`)**: any concrete
-`Game.IndistinguishableWithin` bound on `cdsMsgGame` transfers across `accessSchemeOfCDS` via
-`Game.IndistinguishableWithin.of_reduction`. -/
+/-- **Conditional Backward Transfer Helper (`CDSScheme` → `AccessScheme`)**: conditioned on a
+`cdsMsgGame` bound `hcds` and a caller-supplied admissibility premise `hwithin` mapping each
+`TargetWithin` adversary `D` along `(I ·).restrict` into `CDSWithin` at resource `mapRes n r`,
+transfers `Game.IndistinguishableWithin` across `accessSchemeOfCDS` via
+`Game.IndistinguishableWithin.of_reduction`. Since `accessSchemeOfCDS` already assumes exact
+`hpriv`, on unauthorized coalitions `accessSchemeView_indistinguishableWithin` directly yields an
+unconditional `0` advantage bound. -/
 theorem accessSchemeView_indistinguishableWithin_of_cdsMsg
     {Secret Party R : ℕ → Type} {M : ∀ n, Party n → Type}
     {CDSResource TargetResource : Type*} [∀ n, Fintype (Party n)] [∀ n, DecidableEq (Party n)]
@@ -716,9 +720,13 @@ theorem accessSchemeView_indistinguishableWithin_of_cdsMsg
       mapRes (fun _ _ => 1) (fun _ _ => 0) hwithin fun n r D _ => by
         simp only [accessSchemeViewGame_accessSchemeOfCDS_eq, one_mul, add_zero, le_refl]
 
-/-- **Backward Prediction Reduction (`CDSScheme` → `AccessScheme`)**: any concrete
-`Game.SuccWithin` prediction bound on `cdsPredictGame` transfers across `accessSchemeOfCDS` via
-`Game.SuccWithin.of_reduction`. -/
+/-- **Conditional Backward Prediction Transfer Helper (`CDSScheme` → `AccessScheme`)**:
+conditioned on a `cdsPredictGame` bound `hcds` and a caller-supplied admissibility premise
+`hwithin` mapping each `TargetWithin` predictor `G` along `(I ·).restrict` into `CDSWithin` at
+resource `mapRes n r`, transfers `Game.SuccWithin` across `accessSchemeOfCDS` via
+`Game.SuccWithin.of_reduction`. Since `accessSchemeOfCDS` already assumes exact `hpriv`, on
+unauthorized coalitions `accessSchemePredict_succWithin` directly yields an unconditional
+`|Secret n|⁻¹` bound. -/
 theorem accessSchemePredict_succWithin_of_cdsPredict
     {Secret Party R : ℕ → Type} {M : ∀ n, Party n → Type}
     {CDSResource TargetResource : Type*} [∀ n, Fintype (Party n)] [∀ n, DecidableEq (Party n)]
@@ -871,7 +879,6 @@ theorem exists_cdsOfAccessScheme_advantage_one_of_notMem_sources :
       sources := SourceClass.singleton (PMF.uniformOfFintype Bool)
       share := fun k s i => if i = 0 then xor s k else k
       reconstruct := fun s v =>
-        open scoped Classical in
         if h : ∀ i : Fin 2, i ∈ s then xor (v ⟨0, h 0⟩) (v ⟨1, h 1⟩) else false
       correct := fun k s coal hcoal => by
         have h01 : ∀ i : Fin 2, i ∈ coal := hcoal
