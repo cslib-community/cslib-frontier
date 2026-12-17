@@ -28,8 +28,8 @@ import Mathlib.Tactic.Ring
 # Finite Bayesian games, Bayesian Nash equilibria, and `k`-resilience
 
 This module formalizes finite **games with incomplete information (Bayesian games)** following
-[TardosVazirani2007], Section 1.6 (pp. 18–19), and [DodisRabin2007], Sections 8.2 and 8.4.1
-(pp. 187–188, 191–192), extending `Cslib.GameTheory.BayesianGame`
+[TardosVazirani2007], Section 1.6 (pp. 18–19), and [DodisRabin2007], Section 8.2 (pp. 187–188),
+extending `Cslib.GameTheory.BayesianGame`
 (`CslibFrontier.GameTheory.Mechanism.Indirect`, which models independent priors and private-value
 utilities) to:
 
@@ -45,12 +45,14 @@ utilities) to:
   games (`Game.ofPayoffGame_isBayesianNash_iff_isMixedNash`), and proved to exist in every finite
   Bayesian game with nonempty action sets (`Game.exists_isBayesianNash`, via Harsanyi's
   agent-normal-form reduction to `CostGame.exists_isMixedNash`).
-* **`k`-resilient Bayesian Nash equilibria** (`Game.IsKResilientBayesianNash`, [DodisRabin2007],
-  Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]): standard strict-all-gain
-  stability against arbitrary correlated type-pooling deviations by nonempty coalitions of
-  cardinality at most `k` (no nonempty coalition of size at most `k` can strictly improve every
-  member), antitone in `k`, closed under pre-type shared randomness, and coinciding with
-  `Game.IsBayesianNash` at `k = 1`.
+* **Strict-all-gain `k`-resilient Bayesian Nash equilibria** (`Game.IsKResilientBayesianNash`,
+  the strict-all-gain variant distinguished in [DodisRabin2007], Section 8.4.1, footnote 3, p. 192
+  from the stronger per-member quantifier `∀ i ∈ C, dev i ≤ honest i` of
+  [AbrahamDolevGonenHalpern2006], Definition 1 and [DodisRabin2007], Section 8.4.1): stability
+  against arbitrary correlated type-pooling deviations by nonempty coalitions of cardinality at
+  most `k` (no nonempty coalition of size at most `k` can strictly improve every member), antitone
+  in `k`, closed under pre-type shared randomness, and coinciding with `Game.IsBayesianNash` at
+  `k = 1`.
 
 ## Main definitions
 
@@ -66,9 +68,10 @@ utilities) to:
 * `Cslib.GameTheory.Bayesian.Game.interimPayoff`,
   `Cslib.GameTheory.Bayesian.Game.IsBayesianNash`: weighted interim payoff and Bayesian Nash
   equilibrium.
-* `Cslib.GameTheory.Bayesian.Game.IsKResilientBayesianNash`: standard strict-all-gain
-  `k`-resilient Bayesian Nash equilibrium against correlated coalitional deviations
-  ([DodisRabin2007], Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]).
+* `Cslib.GameTheory.Bayesian.Game.IsKResilientBayesianNash`: strict-all-gain `k`-resilient
+  Bayesian Nash equilibrium against correlated coalitional deviations (distinguished in
+  [DodisRabin2007], Section 8.4.1, footnote 3, p. 192 from the stronger per-member quantifier of
+  [AbrahamDolevGonenHalpern2006], Definition 1 and [DodisRabin2007], Section 8.4.1).
 
 ## Main results
 
@@ -92,9 +95,11 @@ utilities) to:
 ## References
 
 * [I. Abraham, D. Dolev, R. Gonen, J. Y. Halpern,
-  *Distributed Computing Meets Game Theory*][AbrahamDolevGonenHalpern2006] (secondary/compare)
+  *Distributed Computing Meets Game Theory*][AbrahamDolevGonenHalpern2006], Definition 1
+  (motivation/comparison; uses the stronger per-member `k`-resilience quantifier)
 * [Y. Dodis and T. Rabin, *Cryptography and Game Theory*][DodisRabin2007], Section 8.2
-  (pp. 187–188) and Section 8.4.1 (pp. 191–192)
+  (pp. 187–188) and Section 8.4.1, p. 192 & footnote 3 (motivation/comparison; uses the stronger
+  per-member quantifier and distinguishes strict-all-gain in footnote 3)
 * [J. C. Harsanyi, *Games with incomplete information played by ``Bayesian'' players*][Harsanyi1967]
 * [É. Tardos and V. V. Vazirani, *Basic Solution Concepts and Computational
   Issues*][TardosVazirani2007], Section 1.6 (pp. 18–19)
@@ -352,7 +357,7 @@ theorem behavioralKernel_pureProfile (σ : ∀ i, T i → S i) (t : ∀ j, T j) 
 
 /-- The type-conditioned action-profile kernel when coalition `C` pools its types `t|_C` and plays
 a correlated randomized action strategy `δC`, while outsiders `j ∉ C` play independently according
-to `β` ([DodisRabin2007], Section 8.4.1, p. 192). -/
+to `β` (compare [DodisRabin2007], Section 8.4.1, p. 192). -/
 noncomputable def coalitionKernel [DecidableEq ι] (β : ∀ i, T i → PMF (S i)) (C : Finset ι)
     (δC : (∀ j : C, T j.val) → PMF (∀ j : C, S j.val)) (t : ∀ j, T j) : PMF (∀ j, S j) :=
   (δC fun j : C => t j.val).bind fun sC =>
@@ -834,14 +839,17 @@ theorem exists_isBayesianNash [∀ j, Nonempty (S j)] :
   rw [hexp_eq, hdev_eq c, neg_le_neg_iff] at hle
   exact hle
 
-/-! ### `k`-resilient Bayesian Nash equilibria (§8.4.1, p. 192) -/
+/-! ### Strict-all-gain `k`-resilient Bayesian Nash equilibria (cf. §8.4.1, p. 192 & fn. 3) -/
 
-/-- A behavioral profile `β` is a **`k`-resilient Bayesian Nash equilibrium** of `G`
-([DodisRabin2007], Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]) if no nonempty
-coalition `C` of cardinality at most `k` has a correlated type-pooling deviation
+/-- A behavioral profile `β` is a **strict-all-gain `k`-resilient Bayesian Nash equilibrium** of
+`G` if no nonempty coalition `C` of cardinality at most `k` has a correlated type-pooling deviation
 `δC : (∀ j : C, T j.1) → PMF (∀ j : C, S j.1)` under which every member `i ∈ C` strictly improves
 its ex-ante expected payoff. Because `δC` is already an arbitrary joint distribution given pooled
-types `t|_C`, pre-type shared randomness adds no power (`coalitionKernel_bind`). -/
+types `t|_C`, pre-type shared randomness adds no power (`coalitionKernel_bind`). Note: this
+formalizes the strict-all-gain variant (`¬ ∀ i ∈ C, honest i < dev i`), which [DodisRabin2007],
+Section 8.4.1, footnote 3 (p. 192) distinguishes from the stronger per-member quantifier
+(`∀ i ∈ C, dev i ≤ honest i`) used in [AbrahamDolevGonenHalpern2006], Definition 1 and
+[DodisRabin2007], Section 8.4.1. -/
 @[expose] def IsKResilientBayesianNash (k : ℕ) (β : ∀ i, T i → PMF (S i)) : Prop :=
   ∀ (C : Finset ι), C.Nonempty → C.card ≤ k →
     ∀ (δC : (∀ j : C, T j.val) → PMF (∀ j : C, S j.val)),
@@ -881,7 +889,7 @@ theorem IsKResilientBayesianNash.not_forall_lt_randomized {G : Game ι T S} {k :
   rw [hkern]
   exact h C hCne hC (fun tC => μ.bind fun a => δ a tC)
 
-/-- Standard `1`-resilient Bayesian Nash equilibrium coincides with `IsBayesianNash`. -/
+/-- Strict-all-gain `1`-resilient Bayesian Nash equilibrium coincides with `IsBayesianNash`. -/
 theorem isKResilientBayesianNash_one_iff {β : ∀ i, T i → PMF (S i)} :
     G.IsKResilientBayesianNash 1 β ↔ G.IsBayesianNash β := by
   constructor

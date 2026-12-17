@@ -20,16 +20,18 @@ import Mathlib.Tactic.NormNum
 /-!
 # Mediated games and `k`-resilient correlated equilibria
 
-This module formalizes mediated Bayesian games and standard (strict-all-gain) interim versus
-ex-ante `k`-resilient correlated equilibria ([DodisRabin2007], Sections 8.2 and 8.4.1,
-pp. 187–189, 191–192; compare [AbrahamDolevGonenHalpern2006]):
+This module formalizes mediated Bayesian games ([DodisRabin2007], Section 8.2, pp. 187–189) and
+the **strict-all-gain** variant of interim versus ex-ante `k`-resilient correlated equilibria
+(distinguished in [DodisRabin2007], Section 8.4.1, footnote 3, p. 192 from the stronger per-member
+quantifier `∀ i ∈ C, dev i ≤ honest i` of [AbrahamDolevGonenHalpern2006], Definition 1 and
+[DodisRabin2007], Section 8.4.1):
 
 * **Mediated games** ([DodisRabin2007], Section 8.2, p. 188): a mediator
   `f : Mediator ι T S := (∀ i, Option (T i)) → PMF (∀ i, S i)` receives reported types in
   `Option (T i)` (`none` represents the invalid/refusal symbol `⊥`) and samples a correlated
   action recommendation profile `s : ∀ i, S i`.
 * **Correlated interim vs. ex-ante coalition deviations with pre-mediation shared randomness**
-  ([DodisRabin2007], Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]):
+  (motivated by [DodisRabin2007], Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]):
   - In an **interim** coalition deviation (`InterimCoalitionDev`), a coalition `C` pools its true
     types `t|_C` and uses arbitrary pre-mediation shared randomness to sample a joint pure interim
     strategy `PureInterimDev` (joint reports `report` to the mediator and a joint action rule
@@ -44,32 +46,35 @@ pp. 187–189, 191–192; compare [AbrahamDolevGonenHalpern2006]):
   - Both deviation classes are closed under arbitrary discrete pre-type (`t|_C`-independent) shared
     randomness (`InterimCoalitionDev.bind`, `ExAnteCoalitionDev.bind`), while `dist` itself accepts
     `t|_C`-dependent pre-mediation shared randomness.
-* **Standard `k`-resilient correlated equilibria**:
-  - `Game.IsInterimKResilientCE` and `Game.IsExAnteKResilientCE` formalize **standard
-    strict-all-gain `k`-resilience** ([DodisRabin2007], Section 8.4.1, p. 192; compare
-    [AbrahamDolevGonenHalpern2006]): no nonempty coalition `C` of size at most `k` has a deviation
-    under which *every* member `i ∈ C` strictly gains.
+* **Strict-all-gain `k`-resilient correlated equilibria**:
+  - `Game.IsInterimKResilientCE` and `Game.IsExAnteKResilientCE` formalize **strict-all-gain
+    `k`-resilience**: no nonempty coalition `C` of size at most `k` has a deviation under which
+    *every* member `i ∈ C` strictly gains (`¬ ∀ i ∈ C, honest i < dev i`). As noted in
+    [DodisRabin2007], Section 8.4.1, footnote 3 (p. 192), this variant is strictly weaker for
+    `k ≥ 2` than the per-member quantifier (`∀ i ∈ C, dev i ≤ honest i`) used in
+    [AbrahamDolevGonenHalpern2006], Definition 1 and [DodisRabin2007], Section 8.4.1.
   - Every interim `k`-resilient CE is an ex-ante `k`-resilient CE
     (`IsInterimKResilientCE.toExAnte`), and both notions coincide with
     `CostGame.IsCorrelatedEquilibrium` at `k = 1` on complete-information games
     (`ofPayoffGame_isInterimKResilientCE_one_iff`, `ofPayoffGame_isExAnteKResilientCE_one_iff`).
-* **Sharp standard `2`-resilient ex-ante vs. interim CE separation** (realizing the existence
-  separation discussed in [DodisRabin2007], Section 8.4.1, p. 192 via library-original 3-player
-  8-action witness games):
+* **Library-original strict-all-gain `2`-resilient ex-ante vs. interim CE separations**
+  (motivated by the ex-ante vs. interim discussion in [DodisRabin2007], Section 8.4.1, p. 192,
+  which uses the stronger per-member quantifier; the per-member separation remains open):
   - In the library-original 3-player parity-election game `parityElectionGame` (actions
     `ParityElectionAction`: either `coop b` cooperating with bit `b`, or `elect w b` voting to
     award `3` to `w` while guessing the outsider's bit `b`), the uniform even-parity cooperation
-    distribution `evenParityUniformCoop` is a standard `2`-resilient ex-ante CE
+    distribution `evenParityUniformCoop` is a strict-all-gain `2`-resilient ex-ante CE
     (`evenParityUniformCoop_isExAnte2ResilientCE`) with payoff `1` for every player
     (`expectedPayoff_evenParityUniformCoop_parityElectionGame`), whereas **no** mediator is a
-    standard `2`-resilient interim CE (`not_exists_isInterim2ResilientCE_parityElectionGame`).
+    strict-all-gain `2`-resilient interim CE
+    (`not_exists_isInterim2ResilientCE_parityElectionGame`).
   - Adding an opt-out action (`safeParityElectionGame`, actions `Option ParityElectionAction`)
-    yields a library-original 3-player game in which standard `2`-resilient interim CEs exist
-    (all-`none` is one, `none_isInterim2ResilientCE_safeParityElectionGame`), every standard
-    `2`-resilient interim CE pays `0` to every player
+    yields a library-original 3-player game in which strict-all-gain `2`-resilient interim CEs
+    exist (all-`none` is one, `none_isInterim2ResilientCE_safeParityElectionGame`), every
+    strict-all-gain `2`-resilient interim CE pays `0` to every player
     (`expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame`), and lifting
-    `evenParityUniformCoop` yields a standard `2`-resilient ex-ante CE paying `1 > 0` to every
-    player (`evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame`).
+    `evenParityUniformCoop` yields a strict-all-gain `2`-resilient ex-ante CE paying `1 > 0` to
+    every player (`evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame`).
 
 ## Main definitions
 
@@ -77,44 +82,46 @@ pp. 187–189, 191–192; compare [AbrahamDolevGonenHalpern2006]):
   type-dependent mediators accepting `Option (T i)` (`T_i ∪ {⊥}`) reports.
 * `Cslib.GameTheory.Bayesian.PureInterimDev`, `Cslib.GameTheory.Bayesian.InterimCoalitionDev`,
   `Mediator.pureInterimKernel`, `Mediator.interimDeviateKernel`,
-  `Cslib.GameTheory.Bayesian.Game.IsInterimKResilientCE`: standard strict-all-gain interim
-  `k`-resilient correlated equilibria with pre-mediation shared randomness.
+  `Cslib.GameTheory.Bayesian.Game.IsInterimKResilientCE`: strict-all-gain interim `k`-resilient
+  correlated equilibria with pre-mediation shared randomness.
 * `Cslib.GameTheory.Bayesian.PureExAnteDev`, `Cslib.GameTheory.Bayesian.ExAnteCoalitionDev`,
   `ExAnteCoalitionDev.toInterim`, `Mediator.pureExAnteKernel`, `Mediator.exAnteDeviateKernel`,
-  `Cslib.GameTheory.Bayesian.Game.IsExAnteKResilientCE`: standard strict-all-gain ex-ante
-  `k`-resilient correlated equilibria with pre-mediation shared randomness.
+  `Cslib.GameTheory.Bayesian.Game.IsExAnteKResilientCE`: strict-all-gain ex-ante `k`-resilient
+  correlated equilibria with pre-mediation shared randomness.
 * `Cslib.GameTheory.Bayesian.ParityElectionAction`, `parityElectionGame`, `evenParityUniform`,
   `evenParityUniformCoop`, `safeParityElectionGame`: library-original 3-player finite witness games
-  separating standard `2`-resilient ex-ante and interim correlated equilibria.
+  separating strict-all-gain `2`-resilient ex-ante and interim correlated equilibria.
 
 ## Main results
 
-* `Cslib.GameTheory.Bayesian.Game.IsInterimKResilientCE.toExAnte`: every standard interim
-  `k`-resilient CE is a standard ex-ante `k`-resilient CE.
+* `Cslib.GameTheory.Bayesian.Game.IsInterimKResilientCE.toExAnte`: every strict-all-gain interim
+  `k`-resilient CE is a strict-all-gain ex-ante `k`-resilient CE.
 * `Cslib.GameTheory.Bayesian.Game.IsInterimKResilientCE.not_forall_lt_randomized`,
   `Cslib.GameTheory.Bayesian.Game.IsExAnteKResilientCE.not_forall_lt_randomized`: closure of
-  standard interim and ex-ante `k`-resilient CEs under arbitrary discrete pre-type
+  strict-all-gain interim and ex-ante `k`-resilient CEs under arbitrary discrete pre-type
   (`t|_C`-independent) shared randomness.
 * `Cslib.GameTheory.Bayesian.Game.ofPayoffGame_isInterimKResilientCE_one_iff`,
   `Cslib.GameTheory.Bayesian.Game.ofPayoffGame_isExAnteKResilientCE_one_iff`: exact equivalence
   with `CostGame.IsCorrelatedEquilibrium` on complete-information games at `k = 1`.
 * `Cslib.GameTheory.Bayesian.expectedPayoff_evenParityUniformCoop_parityElectionGame`,
   `Cslib.GameTheory.Bayesian.evenParityUniformCoop_isExAnte2ResilientCE`,
-  `Cslib.GameTheory.Bayesian.not_exists_isInterim2ResilientCE_parityElectionGame`: existence of a
-  standard `2`-resilient ex-ante CE paying `1` to every player in a game with no standard
-  `2`-resilient interim CE.
+  `Cslib.GameTheory.Bayesian.not_exists_isInterim2ResilientCE_parityElectionGame`: library-original
+  existence of a strict-all-gain `2`-resilient ex-ante CE paying `1` to every player in a game with
+  no strict-all-gain `2`-resilient interim CE.
 * `Cslib.GameTheory.Bayesian.none_isInterim2ResilientCE_safeParityElectionGame`,
   `expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame`,
   `evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame`:
-  strict Pareto payoff dominance of a standard `2`-resilient ex-ante CE over every standard
-  `2`-resilient interim CE.
+  library-original strict Pareto payoff dominance of a strict-all-gain `2`-resilient ex-ante CE
+  over every strict-all-gain `2`-resilient interim CE.
 
 ## References
 
 * [I. Abraham, D. Dolev, R. Gonen, J. Y. Halpern,
-  *Distributed Computing Meets Game Theory*][AbrahamDolevGonenHalpern2006] (secondary/compare)
+  *Distributed Computing Meets Game Theory*][AbrahamDolevGonenHalpern2006], Definition 1
+  (motivation/comparison; uses the stronger per-member `k`-resilience quantifier)
 * [Y. Dodis and T. Rabin, *Cryptography and Game Theory*][DodisRabin2007], Section 8.2
-  (pp. 187–189) and Section 8.4.1 (pp. 191–192)
+  (pp. 187–189) and Section 8.4.1, p. 192 & footnote 3 (motivation/comparison; uses the stronger
+  per-member quantifier and distinguishes strict-all-gain in footnote 3)
 -/
 
 public section
@@ -182,21 +189,21 @@ post-mediation action choice applies each member's local switching function inde
   report := d.report
   play sC j := d.switch j (sC j)
 
-/-- An **interim coalition deviation** by coalition `C` in a mediated game ([DodisRabin2007],
-Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]): coalition `C` pools its true
-types `t|_C`, uses arbitrary pre-mediation shared randomness to sample a joint pure interim
-strategy `PureInterimDev T S C`, submits its joint reports to the mediator, observes the full
-vector of recommendations `s|_C`, and executes the sampled joint action rule. -/
+/-- An **interim coalition deviation** by coalition `C` in a mediated game (motivated by
+[DodisRabin2007], Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]): coalition `C`
+pools its true types `t|_C`, uses arbitrary pre-mediation shared randomness to sample a joint pure
+interim strategy `PureInterimDev T S C`, submits its joint reports to the mediator, observes the
+full vector of recommendations `s|_C`, and executes the sampled joint action rule. -/
 structure InterimCoalitionDev {ι : Type*} (T S : ι → Type*) (C : Finset ι) where
   /-- Joint distribution over pure interim strategies given pooled true types `tC`. -/
   dist : (∀ j : C, T j.val) → PMF (PureInterimDev T S C)
 
-/-- An **ex-ante coalition deviation** by coalition `C` in a mediated game ([DodisRabin2007],
-Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]): coalition `C` pools its true
-types `t|_C` *before* contacting the mediator and uses arbitrary pre-mediation shared randomness
-to sample joint reports and correlated per-member local switching rules `PureExAnteDev T S C`, so
-members may correlate their switching functions ex-ante but do not share recommendations after
-receiving them from the mediator. -/
+/-- An **ex-ante coalition deviation** by coalition `C` in a mediated game (motivated by
+[DodisRabin2007], Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]): coalition `C`
+pools its true types `t|_C` *before* contacting the mediator and uses arbitrary pre-mediation
+shared randomness to sample joint reports and correlated per-member local switching rules
+`PureExAnteDev T S C`, so members may correlate their switching functions ex-ante but do not share
+recommendations after receiving them from the mediator. -/
 structure ExAnteCoalitionDev {ι : Type*} (T S : ι → Type*) (C : Finset ι) where
   /-- Joint distribution over pure ex-ante strategies given pooled true types `tC`. -/
   dist : (∀ j : C, T j.val) → PMF (PureExAnteDev T S C)
@@ -396,22 +403,28 @@ variable {ι : Type*} {T S : ι → Type*}
   [Fintype ι] [DecidableEq ι] [∀ j, Fintype (T j)] [∀ j, Fintype (S j)]
   (G : Game ι T S)
 
-/-- A mediator `f` is an **interim `k`-resilient correlated equilibrium** of `G` ([DodisRabin2007],
-Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]) if no nonempty coalition `C` of
-cardinality at most `k` has an interim coalition deviation `dev : InterimCoalitionDev T S C`
-(pooling types, sharing pre-mediation randomness, and sharing mediator recommendations) under which
-every member `i ∈ C` strictly improves its ex-ante expected payoff. -/
+/-- A mediator `f` is a **strict-all-gain interim `k`-resilient correlated equilibrium** of `G` if
+no nonempty coalition `C` of cardinality at most `k` has an interim coalition deviation
+`dev : InterimCoalitionDev T S C` (pooling types, sharing pre-mediation randomness, and sharing
+mediator recommendations) under which every member `i ∈ C` strictly improves its ex-ante expected
+payoff. Note: [DodisRabin2007], Section 8.4.1, footnote 3 (p. 192) distinguishes this
+strict-all-gain quantifier (`¬ ∀ i ∈ C, honest i < dev i`) from the stronger per-member quantifier
+(`∀ i ∈ C, dev i ≤ honest i`) used in [AbrahamDolevGonenHalpern2006], Definition 1 and
+[DodisRabin2007], Section 8.4.1. -/
 @[expose] def IsInterimKResilientCE (k : ℕ) (f : Mediator ι T S) : Prop :=
   ∀ (C : Finset ι), C.Nonempty → C.card ≤ k → ∀ (dev : InterimCoalitionDev T S C),
     ¬ ∀ i ∈ C,
       G.expectedPayoff f.honestKernel i < G.expectedPayoff (f.interimDeviateKernel C dev) i
 
-/-- A mediator `f` is an **ex-ante `k`-resilient correlated equilibrium** of `G` ([DodisRabin2007],
-Section 8.4.1, p. 192; compare [AbrahamDolevGonenHalpern2006]) if no nonempty coalition `C` of
-cardinality at most `k` has an ex-ante coalition deviation `dev : ExAnteCoalitionDev T S C`
-(pooling types and sharing pre-mediation randomness to choose reports and local switching rules,
-without sharing recommendations after mediation) under which every member `i ∈ C` strictly improves
-its ex-ante expected payoff. -/
+/-- A mediator `f` is a **strict-all-gain ex-ante `k`-resilient correlated equilibrium** of `G` if
+no nonempty coalition `C` of cardinality at most `k` has an ex-ante coalition deviation
+`dev : ExAnteCoalitionDev T S C` (pooling types and sharing pre-mediation randomness to choose
+reports and local switching rules, without sharing recommendations after mediation) under which
+every member `i ∈ C` strictly improves its ex-ante expected payoff. Note: [DodisRabin2007],
+Section 8.4.1, footnote 3 (p. 192) distinguishes this strict-all-gain quantifier
+(`¬ ∀ i ∈ C, honest i < dev i`) from the stronger per-member quantifier
+(`∀ i ∈ C, dev i ≤ honest i`) used in [AbrahamDolevGonenHalpern2006], Definition 1 and
+[DodisRabin2007], Section 8.4.1. -/
 @[expose] def IsExAnteKResilientCE (k : ℕ) (f : Mediator ι T S) : Prop :=
   ∀ (C : Finset ι), C.Nonempty → C.card ≤ k → ∀ (dev : ExAnteCoalitionDev T S C),
     ¬ ∀ i ∈ C,
@@ -437,8 +450,8 @@ theorem isExAnteKResilientCE_iff_exists_le {k : ℕ} {f : Mediator ι T S} :
             G.expectedPayoff f.honestKernel i := by
   simp only [IsExAnteKResilientCE, Classical.not_forall, not_lt, exists_prop]
 
-/-- Every interim `k`-resilient correlated equilibrium is an ex-ante `k`-resilient correlated
-equilibrium ([DodisRabin2007], Section 8.4.1, p. 192). -/
+/-- Every strict-all-gain interim `k`-resilient correlated equilibrium is an ex-ante `k`-resilient
+correlated equilibrium (analogous to [DodisRabin2007], Section 8.4.1, p. 192). -/
 theorem IsInterimKResilientCE.toExAnte {G : Game ι T S} {k : ℕ} {f : Mediator ι T S}
     (h : G.IsInterimKResilientCE k f) : G.IsExAnteKResilientCE k f :=
   fun C hCne hC dev => h C hCne hC dev.toInterim
@@ -592,7 +605,7 @@ end MediatedEquilibria
 
 end Game
 
-/-! ### Standard `2`-resilient ex-ante vs. interim CE separation (original witnesses; cf. §8.4.1) -/
+/-! ### Strict-all-gain `2`-resilient ex-ante vs. interim CE separation (library-original) -/
 
 section Separation
 
@@ -624,8 +637,8 @@ private def evenParityTriple (p : Bool × Bool) : Fin 3 → Bool
   | ⟨1, _⟩ => p.2
   | ⟨2, _⟩ => p.1 ^^ p.2
 
-/-- Actions in the library-original 3-player **parity-election game** separating standard
-(strict-all-gain) `2`-resilient ex-ante and interim correlated equilibria:
+/-- Actions in the library-original 3-player **parity-election game** separating strict-all-gain
+`2`-resilient ex-ante and interim correlated equilibria:
 * `coop b`: cooperate with bit `b : Bool`;
 * `elect w b`: vote to award the prize of `3` to player `w : Fin 3` while guessing that the
   outsider's action carries bit `b : Bool`. -/
@@ -665,9 +678,10 @@ player `w`: some outsider `k ≠ w` has both other players playing `.elect w (a 
   | .coop b₀, .coop b₁, .coop b₂ => !(b₀ ^^ b₁ ^^ b₂)
   | _, _, _ => false
 
-/-- Library-original **3-player parity-election game** witnessing the sharp separation between
-standard (strict-all-gain) `2`-resilient ex-ante and `2`-resilient interim correlated equilibria
-(realizing the existence separation discussed in [DodisRabin2007], Section 8.4.1, p. 192):
+/-- Library-original **3-player parity-election game** witnessing a sharp separation between
+strict-all-gain `2`-resilient ex-ante and `2`-resilient interim correlated equilibria (motivated by
+the ex-ante vs. interim discussion in [DodisRabin2007], Section 8.4.1, p. 192, where the stronger
+per-member quantifier is used; the per-member separation remains open):
 * if some outsider `k ≠ i` has both other players playing `.elect i (a k).bit`, player `i` receives
   `3` (and the other two players receive `0`);
 * otherwise, if all three players cooperate (`.coop b_j`) with even XOR parity, every player
@@ -923,9 +937,10 @@ private theorem isExAnte2ResilientCE_of_pure_sum_le {S : Fin 3 → Type*} [∀ m
     simpa [hhonest] using Finset.sum_lt_sum_of_nonempty hCne fun m hm => hall m hm
   exact hsum_le.not_gt hsum_lt
 
-/-- **Ex-ante `2`-resilience of `evenParityUniformCoop`** in `parityElectionGame` (standard
-strict-all-gain notion, including arbitrary pre-mediation shared randomness): no nonempty coalition
-of size at most `2` can strictly improve every member's expected payoff above `1`. -/
+/-- **Ex-ante `2`-resilience of `evenParityUniformCoop`** in `parityElectionGame` (library-original
+separation witness for the strict-all-gain model, including arbitrary pre-mediation shared
+randomness): no nonempty coalition of size at most `2` can strictly improve every member's expected
+payoff above `1`. -/
 theorem evenParityUniformCoop_isExAnte2ResilientCE :
     (Game.ofPayoffGame parityElectionGame).IsExAnteKResilientCE 2
       (Mediator.ofDist evenParityUniformCoop) :=
@@ -1187,11 +1202,12 @@ private theorem interimAttack_refutes_pair {S : Fin 3 → Type*} [∀ m, Fintype
   · simpa [hij] using hlti
   · simpa [hij.symm] using hltj
 
-/-- **Non-existence of standard `2`-resilient interim CE in `parityElectionGame`**
-(library-original witness realizing the existence separation discussed in [DodisRabin2007],
-Section 8.4.1, p. 192): no mediator `f` satisfies `IsInterimKResilientCE 2 f` (standard
-strict-all-gain `2`-resilience). Together with `evenParityUniformCoop_isExAnte2ResilientCE` and
-`expectedPayoff_evenParityUniformCoop_parityElectionGame`, this sharply separates standard
+/-- **Non-existence of strict-all-gain `2`-resilient interim CE in `parityElectionGame`**
+(library-original separation for the strict-all-gain model; motivated by [DodisRabin2007],
+Section 8.4.1, p. 192 & footnote 3, leaving the stronger per-member quantifier open): no mediator
+`f` satisfies `IsInterimKResilientCE 2 f`. Together with
+`evenParityUniformCoop_isExAnte2ResilientCE` and
+`expectedPayoff_evenParityUniformCoop_parityElectionGame`, this sharply separates strict-all-gain
 `2`-resilient ex-ante and interim correlated equilibria. -/
 theorem not_exists_isInterim2ResilientCE_parityElectionGame :
     ¬ ∃ f : Mediator (Fin 3) (fun _ => Unit) (fun _ => ParityElectionAction),
@@ -1213,9 +1229,10 @@ theorem not_exists_isInterim2ResilientCE_parityElectionGame :
   simpa [hzero] using σ.sum_toReal
 
 /-- Library-original **3-player safe parity-election game** (`Option ParityElectionAction` actions)
-witnessing that a standard `2`-resilient ex-ante CE can strictly Pareto-dominate every standard
-`2`-resilient interim CE in a game where standard `2`-resilient interim CEs exist (complementing
-the existence discussion in [DodisRabin2007], Section 8.4.1, p. 192): if every player chooses
+witnessing that a strict-all-gain `2`-resilient ex-ante CE can strictly Pareto-dominate every
+strict-all-gain `2`-resilient interim CE in a game where strict-all-gain `2`-resilient interim CEs
+exist (library-original for the strict-all-gain model; cf. [DodisRabin2007], Section 8.4.1, p. 192
+& footnote 3, leaving the stronger per-member quantifier open): if every player chooses
 `some (a j)`, payoffs match `parityElectionGame`; if any player opts out with `none`, every player
 receives `0`. -/
 @[expose] def safeParityElectionGame :
@@ -1238,7 +1255,7 @@ private theorem safeParityElection_payoff_of_none {s : Fin 3 → Option ParityEl
     (i j : Fin 3) (hj : s j = none) : safeParityElectionGame.payoff i s = 0 := by
   fin_cases j <;> norm_num at hj <;> simp [safeParityElectionGame, hj]
 
-/-- All-`none` is a standard `2`-resilient interim correlated equilibrium of
+/-- All-`none` is a strict-all-gain `2`-resilient interim correlated equilibrium of
 `safeParityElectionGame` (with payoff `0` for every player). -/
 theorem none_isInterim2ResilientCE_safeParityElectionGame :
     (Game.ofPayoffGame safeParityElectionGame).IsInterimKResilientCE 2
@@ -1263,8 +1280,8 @@ theorem none_isInterim2ResilientCE_safeParityElectionGame :
     simp [safeParityElectionGame]
   exact hle.not_gt (hall i hi)
 
-/-- Every standard `2`-resilient interim correlated equilibrium of `safeParityElectionGame` gives
-expected payoff `0` to every player. -/
+/-- Every strict-all-gain `2`-resilient interim correlated equilibrium of `safeParityElectionGame`
+gives expected payoff `0` to every player. -/
 theorem expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame
     {f : Mediator (Fin 3) (fun _ => Unit) (fun _ => Option ParityElectionAction)}
     (hf : (Game.ofPayoffGame safeParityElectionGame).IsInterimKResilientCE 2 f) (i : Fin 3) :
@@ -1328,9 +1345,10 @@ theorem expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame
   exact (honest i).symm.trans (by simp [hzero])
 
 /-- In `safeParityElectionGame`, lifting `evenParityUniformCoop` via `Option.some` gives a
-standard `2`-resilient ex-ante correlated equilibrium with payoff `1` for every player. Together
-with `expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame`, this gives strict
-Pareto dominance over every standard `2`-resilient interim correlated equilibrium. -/
+strict-all-gain `2`-resilient ex-ante correlated equilibrium with payoff `1` for every player.
+Together with `expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame`, this gives
+library-original strict Pareto dominance over every strict-all-gain `2`-resilient interim
+correlated equilibrium. -/
 theorem evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame :
     (Game.ofPayoffGame safeParityElectionGame).IsExAnteKResilientCE 2
       (Mediator.ofDist (evenParityUniformCoop.map fun a j => some (a j))) ∧
