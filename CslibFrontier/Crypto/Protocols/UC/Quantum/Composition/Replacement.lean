@@ -25,7 +25,6 @@ of this library.
 
 * `qExec_compose_dummy` and `qExec_compose_hybridSim` absorb the outer protocol
   into the environment in the real and ideal executions, respectively.
-* `qAdvantage_compose` gives the exact advantage after both absorptions.
 * `QEmulatesWithin.compose` replaces one child under finite wire loans. It charges
   the adversary and the outer protocol to the environment's total call budget.
 * `QRealizesWithin.compose` specializes replacement to an ideal child.
@@ -84,25 +83,6 @@ theorem qExec_compose_hybridSim
   rw [QMachine.run_comp_assoc]
   exact QMachine.run_comp _ _ _ _
 
-/-- The outer advantage equals the child advantage with the adversary and parent absorbed. -/
-theorem qAdvantage_compose {AdvQ AdvR : Type} {LA : ℕ → AdvQ → Type}
-    (ρ : QHybridProtocol n In Out NetQ NetR SubIn SubOut O LS LP LN)
-    (π : QProtocol n SubIn SubOut NQ₁ NR₁ O₁ LS L₁)
-    (φ : QProtocol n SubIn SubOut NQ₂ NR₂ O₂ LS L₂)
-    (S : QExecAdversary n SubIn SubOut NQ₂ NR₂ (RoutedNetQ n SubIn NQ₁)
-      (RoutedNetR SubOut NR₁) LS L₂ (fun k => Sum.elim (LS k) (L₁ k)))
-    (A : QExecAdversary n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ₁)
-      (NetR ⊕ RoutedNetR SubOut NR₁) AdvQ AdvR LP
-      (fun k => Sum.elim (LN k) (Sum.elim (LS k) (L₁ k))) LA)
-    (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR LP LA)
-    (k : ℕ) (z : List Bool) :
-    qAdvantage (QProtocol.compose ρ π) (QProtocol.compose ρ φ) A
-        (qCompSim (qHybridSim LP LN Out NetR S) A) C Z k z =
-      qAdvantage π φ (qDummyAdversary n _ _ _) S C
-        (qAbsorbHybrid C ρ (qAbsorbAdversary C A Z)) k z := by
-  unfold qAdvantage
-  rw [qExec_eq_exec_dummy _ A, qExec_compSim, qExec_compose_dummy, qExec_compose_hybridSim]
-
 open scoped NNReal
 
 /-- A routed port lends the wires of its selected branch, which form a finite type. -/
@@ -137,9 +117,11 @@ theorem QEmulatesWithin.compose
   refine ⟨qCompSim (qHybridSim LP LN Out NetR S) A, pA * (d + 1) + d,
     qCompSim_polyBounded hD hA, simPolyBound_compSim d pA, ?_⟩
   intro C Z pZ hZ k z
-  rw [qAdvantage_compose]
-  exact hchild C _ _
-    (qAbsorbHybrid_polyBounded C hρ (qAbsorbAdversary_polyBounded C hA hZ)) k z
+  have htest := qAbsorbHybrid_polyBounded C hρ (qAbsorbAdversary_polyBounded C hA hZ)
+  have bound := hchild C _ _ htest k z
+  unfold qAdvantage at bound ⊢
+  rw [qExec_eq_exec_dummy _ A, qExec_compSim, qExec_compose_dummy, qExec_compose_hybridSim]
+  exact bound
 
 /-- If the child realizes an ideal functionality, the composed protocol emulates
 the parent with that ideal child at the stated call budgets. -/
