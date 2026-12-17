@@ -82,6 +82,7 @@ bounds, and boundary lower bounds/refutations as original, library-level complem
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFWord_singleChallenge_pseudorandom_of_ddhControlWithin`:
   word-level existential finite-control transfer and asymptotic recovery.
 * `Cslib.Crypto.Protocols.DLEQVRF.isOraclePPT_dleqZeroOutputWordDistinguisher`,
+  `Cslib.Crypto.Protocols.DLEQVRF.isQueryBounded_dleqZeroOutputWordDistinguisher`,
   `Cslib.Crypto.Protocols.DLEQVRF.advantage_dleqZeroOutputWordDistinguisher_ge`,
   `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRFWord_indistinguishableWithin_of_zeroOutput`,
   `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRFWord_pseudorandom_of_order_le`,
@@ -91,8 +92,9 @@ bounds, and boundary lower bounds/refutations as original, library-level complem
 * `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_zk_withinCalls`,
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_honestKey_wrongOutput_soundness_withinQueries`,
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_adaptive_honestKey_wrongOutput_soundness_withinCalls`,
-  `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt`, and
-  `succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq`:
+  `Cslib.Crypto.Protocols.DLEQVRF.isQueryBounded_dleqWrongOutputTrialProver`,
+`Cslib.Crypto.Protocols.DLEQVRF.succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq`
+  and `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt`:
   fixed-group query-bounded concrete security and `Qro`-query wrong-output lower bounds.
 -/
 
@@ -506,7 +508,6 @@ theorem dleqVRF_honestKey_wrongOutput_soundness_withinQueries {q : ℕ → ℕ} 
       (WithinNIZKPlainQueries (fun n => G n × G n × G n) (fun n => G n × G n) C
         (fun n => ZMod (q n)) (fun n => (u n, sk n • g n, γ n)))
       (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0)) := by
-  rw [← Game.indistinguishableWithin_pure_false_iff, Game.indistinguishableWithin_pure_false_iff]
   intro n Qro A hQro
   rw [← NNReal.coe_le_coe]
   push_cast
@@ -532,7 +533,6 @@ theorem dleqVRF_adaptive_honestKey_wrongOutput_soundness_withinCalls {q : ℕ �
       (WithinNIZKSimProverCalls (fun n => ZMod (q n)) (fun n => G n × G n × G n)
         (fun n => G n × G n) C (fun n => ZMod (q n)))
       (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card (C n)) (q n : ℝ≥0)⁻¹) := by
-  rw [← Game.indistinguishableWithin_pure_false_iff, Game.indistinguishableWithin_pure_false_iff]
   intro n r A hA
   refine NNReal.coe_le_coe.mp
     ((dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le (ι := ι n) (hg n)
