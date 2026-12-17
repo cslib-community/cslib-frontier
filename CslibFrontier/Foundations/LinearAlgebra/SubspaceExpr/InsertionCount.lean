@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagLaw
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -23,8 +24,8 @@ For the thresholds `D_1 ⊇ D_2 ⊇ ⋯` of an insertion sum `S` of events `H_1,
   (`Cslib.SubspaceExpr.sum_dim_thresholds`), and the first thresholds do not depend on the
   number of levels (`Cslib.SubspaceExpr.thresholds_val`);
 * coordinate subspaces are in direct sum (`Cslib.SubspaceExpr.dim_addImg_single`);
-* along the Vandermonde curve `v(t) = (1, t, …, t^{b-1})` (`Cslib.SubspaceExpr.vand`), whose
-  retained basis is the standard basis, the polynomial-curve insertion step
+* along the Vandermonde curve `v(t) = (1, t, …, t^{b-1})` (the power vector `Cslib.powVec`),
+  whose retained basis is the standard basis, the polynomial-curve insertion step
   (`Cslib.SubspaceExpr.DimCalculus.insertion`) gives pairwise distinct parameters `t_k` with
   `dim_*(Σ_k v(t_k) H_k) ≥ Σ_{j < b} dim_* D_{j+1} - ε`
   (`Cslib.SubspaceExpr.DimCalculus.vandermonde_insertion`), the Vandermonde `U = 0` case of
@@ -158,16 +159,13 @@ theorem dim_addImg_single {ι : Type} [Fintype ι] [DecidableEq ι] (L : ι → 
 
 /-! ### The Vandermonde curve -/
 
-/-- The Vandermonde column `(1, t, …, t^{b-1})`. -/
-@[expose] def vand {M : Type*} [Monoid M] (b : ℕ) (t : M) : Fin b → M := fun r => t ^ (r : ℕ)
-
 /-- The standard basis vectors as curve coefficients, zero beyond `b`. -/
 private def vandCoef (b h : ℕ) : Fin b → K := fun r => if (r : ℕ) = h then 1 else 0
 
-private theorem vPoly_vandCoef {b : ℕ} (t : K) : vPoly (vandCoef b) (b - 1) t = vand b t := by
+private theorem vPoly_vandCoef {b : ℕ} (t : K) : vPoly (vandCoef b) (b - 1) t = powVec b t := by
   funext r
   have hr : (r : ℕ) ∈ range (b - 1 + 1) := mem_range.mpr (by have := r.isLt; omega)
-  simp [vPoly, vandCoef, vand, Finset.sum_apply, hr]
+  simp [vPoly, vandCoef, powVec, Finset.sum_apply, hr]
 
 private theorem retained_vandCoef (b : ℕ) :
     Retained (vandCoef (K := K) b) fun j : Fin b => (j : ℕ) := by
@@ -191,7 +189,7 @@ theorem DimCalculus.vandermonde_insertion [Infinite K] (b : ℕ) {ι : Type*} [F
     (H : ι → Fin N → PPExpr K J Unit) {ε : ℝ} (hε : 0 < ε) (A : Finset K) :
     ∃ t : Fin N → K, Function.Injective t ∧ (∀ k, t k ∉ A) ∧ ∀ i,
       ∑ j : Fin b, D.dim (thresholds (m := b) (H i) j) - ε ≤
-        D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) (H i) fun k => vand b (t k)) := by
+        D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) (H i) fun k => powVec b (t k)) := by
   obtain ⟨t, ht, hA, hdim⟩ := D.insertion (c := vandCoef b) (d := b - 1)
     (hidx := fun j : Fin b => (j : ℕ)) (fun j => by have := j.isLt; omega) (retained_vandCoef b)
     N (fun _ : ι => PPExpr.zero (Fin b)) H ε hε A
