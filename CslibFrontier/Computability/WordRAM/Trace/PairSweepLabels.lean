@@ -116,14 +116,19 @@ private theorem labels_operand {L : Layout} (order : Fin L.count ≃ CircuitCons
   simp only [ite_eq_right (by omega : a.val ≠ 2), he]
   rw [operandValue, dite_eq_left a.isLt]
 
+private theorem labels_output_port {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
+    (x : BitString n) (j : Fin o) (p : Fin 3) :
+    labels c order x (3 * (n + c.size + j.val) + p.val) =
+      if p.val = 2 then false else c.eval interpretation x j := by
+  have hj := j.isLt
+  rw [labels_port c order x _ _ p.isLt, portValue, dite_eq_right (by omega),
+    dite_eq_right (by omega), dite_eq_left (by omega)]
+  simp only [Nat.add_sub_cancel_left]
+
 private theorem labels_output {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (j : Fin o) :
-    labels c order x (circuitOwner c (.inr j)) = c.eval interpretation x j := by
-  have hj := j.isLt
-  change labels c order x (3 * (n + c.size + j.val) + 0) = _
-  rw [labels_port c order x _ _ (by decide), portValue, dite_eq_right (by omega),
-    dite_eq_right (by omega), dite_eq_left (by omega)]
-  simp only [Nat.add_sub_cancel_left, show (0 : ℕ) ≠ 2 from by decide, ite_false]
+    labels c order x (circuitOwner c (.inr j)) = c.eval interpretation x j :=
+  labels_output_port c order x j 0
 
 /-- The middle port of an input vertex is labelled false. -/
 theorem labels_input_unused {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
@@ -144,21 +149,14 @@ theorem labels_gate_unused {L : Layout} (order : Fin L.count ≃ CircuitConsumer
 /-- The exterior copy port of an output vertex carries the evaluated output. -/
 theorem labels_output_copy {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (j : Fin o) :
-    labels c order x (3 * (n + c.size + j.val) + 1) = c.eval interpretation x j := by
-  have hj := j.isLt
-  rw [labels_port c order x _ _ (by decide), portValue, dite_eq_right (by omega),
-    dite_eq_right (by omega), dite_eq_left (by omega)]
-  simp only [Nat.add_sub_cancel_left]
-  rfl
+    labels c order x (3 * (n + c.size + j.val) + 1) = c.eval interpretation x j :=
+  labels_output_port c order x j 1
 
 /-- The last port of an output vertex is labelled false. -/
 theorem labels_output_unused {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (j : Fin o) :
-    labels c order x (3 * (n + c.size + j.val) + 2) = false := by
-  have hj := j.isLt
-  rw [labels_port c order x _ _ (by decide), portValue, dite_eq_right (by omega),
-    dite_eq_right (by omega), dite_eq_left (by omega)]
-  rfl
+    labels c order x (3 * (n + c.size + j.val) + 2) = false :=
+  labels_output_port c order x j 2
 
 private theorem labels_receiver {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (a : CircuitConsumer c) :
