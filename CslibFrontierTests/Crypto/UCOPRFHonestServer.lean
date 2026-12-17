@@ -33,7 +33,7 @@ Exercises `CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapDH` and
 3. Concrete instantiations of `advantage_oprf_all_corruptions` and
    `advantage_oprf_dummy_all_corruptions` across all four static corruption sets
    `C ∈ {∅, {0}, {1}, {0, 1}}` on `schnorrDecodableGroups` with a nontrivial `2`-query environment
-   `ZProbe`, together with explicit query-budget certificates `isQueryBounded_oprfGapCDHRed`,
+   `zProbe`, together with explicit query-budget certificates `isQueryBounded_oprfGapCDHRed`,
    `isQueryBounded_oprfOMGapDHRed`, and `isCostBounded_omDHEval_oprfOMGapDHRed`, plus a concrete
    `OPRFElemBoundedAt` witness.
 -/
@@ -152,9 +152,22 @@ example (κ : ℕ) (z : List Bool) :
   · exact OracleComp.QueriesSatisfy.pure _
   · cases roV <;> exact OracleComp.QueriesSatisfy.pure _
 
--- Concrete instantiations of `advantage_oprf_dummy_all_corruptions` on all four static corruption
--- sets `∅`, `{0}`, `{1}`, `{0, 1}`, together with explicit query-budget certificates for both
--- honest-server reductions.
+-- Concrete instantiations of `advantage_oprf_all_corruptions` and
+-- `advantage_oprf_dummy_all_corruptions` on all four static corruption sets `∅`, `{0}`, `{1}`,
+-- `{0, 1}`, together with explicit query-budget certificates for both honest-server reductions.
+example (κ : ℕ) (z : List Bool) :
+    advantage (oprfReal schnorrDecodableGroups gen23 out8) (foprf gen23 out8).toProtocol
+        (dummyAdversary 2 _ _) (compSim (oprfSim schnorrDecodableGroups out8)
+          (dummyAdversary 2 _ _)) {1} zProbe κ z ≤
+      schnorrDecodableGroups.oneMoreGapDHAdvantage (fun n => (gen23 n).eval)
+        (oprfOMGapDHRed schnorrDecodableGroups out8 (dummyAdversary 2 _ _) zProbe
+          (fun _ => pure z)) κ +
+        (2 : ℝ≥0) / 2 ^ κ := by
+  have h := advantage_oprf_all_corruptions schnorrDecodableGroups gen23 out8
+    (dummyAdversary 2 _ _) {1} zProbe κ z
+    (by simpa only [absorbAdversary_dummy] using isQueryBounded_zProbe κ z)
+  simpa using h
+
 example (κ : ℕ) (z : List Bool) :
     advantage (oprfReal schnorrDecodableGroups gen23 out8) (foprf gen23 out8).toProtocol
         (dummyAdversary 2 _ _) (oprfSim schnorrDecodableGroups out8) ∅ zProbe κ z ≤

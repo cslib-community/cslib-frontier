@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -31,15 +26,16 @@ import CslibFrontier.Tactic.SuppCases
 # Shared Word Ports, Lazy-Table Helpers, and Absorbing-Win Coupling for UC OPRF Reductions
 
 Shared internal and public infrastructure for the honest-server security reductions of Karn Seth's
-`2HashDH` UC OPRF (`GapCDHReduction.lean`, `OneMoreGapDHReduction.lean`, and
-`HonestServerReduction.lean`):
+`2HashDH` UC OPRF (`GapCDHReduction.lean`, `GapCDHPPT.lean`, `OneMoreGapDHReduction.lean`,
+`OneMoreGapDHPPT.lean`, and `HonestServerReduction.lean`):
 
 * Word-port definitions (`oprfInputPort`, `oprfPartyPort`, `oprfROPort`, `oprfOwnNetPort`,
-  `oprfRealNetPort`, `oprfExecWire`) and uniform reply-length cap `oprfReplyCap`.
-* Dynamic off-group element-length bound `OPRFElemBoundedAt` and lowered-execution equivalence
-  `runWith_lowerWith_eq_of_elemBounded`.
+  `oprfRealNetPort`, `oprfExecWire`), wire-adapter polynomial-time lemmas, payload-length bounds
+  (`oprfExecPayloadLen`), and uniform reply-length cap `oprfReplyCap`.
+* Dynamic off-group element-length bound `OPRFElemBoundedAt` and lowered-execution equivalences
+  (`runWith_lowerWith_eq_of_elemBounded`, `runWith_run_interpret_lowerWith_eq_of_elemBounded`).
 * Association-list lazy table (`stepTableList`) and off-group `H₁(d', x)` (`stepH1OtherList`)
-  samplers with exact/statistical coupling to `stepTableFn` and `stepH1OtherFn`.
+  samplers with exact/statistical coupling and `encList` length-growth bounds.
 * Generic absorbing-win stateful coupling `runWith_bad_le_win_of_closeTo` with per-query TV drift.
 
 Library infrastructure in this library's local pull-based UC word-port model (no cited theorem).
@@ -134,6 +130,16 @@ theorem length_encNat_succ_le (n : ℕ) : (encNat (n + 1)).length ≤ (encNat n)
 theorem length_encNat_le_of_le {a b : ℕ} (h : a ≤ b) : (encNat a).length ≤ (encNat b).length := by
   rw [encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len]
   exact Nat.size_le_size h
+
+/-- Binary `encNat` length never exceeds the represented natural number. -/
+theorem length_encNat_le_self (n : ℕ) : (encNat n).length ≤ n := by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  exact Nat.size_le.mpr Nat.lt_two_pow_self
+
+/-- Adding a constant `c` to a PMF expectation pulls inside the weighted `tsum`. -/
+theorem tsum_pmf_mul_add {α : Type*} (μ : PMF α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) :
+    (∑' x, μ x * f x) + c = ∑' x, μ x * (f x + c) := by
+  simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-- Membership in an association list from `List.lookup`. -/
 theorem mem_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K] {l : List (K × V)}
@@ -261,7 +267,7 @@ theorem closeTo_stepH1OtherList (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     exact ((F.toPrimeOrderGroupFamily.closeTo_sampleNonzeroExp_units κ d').symm).map f
 
 /-- `stepTableList` is uniform strict PPT whenever `outBits` is polynomial-time computable. -/
-theorem isPPTOn_stepTableList {α : Type} {enc : α ↪ List Bool} {outBits : ℕ → ℕ}
+@[fun_prop] theorem isPPTOn_stepTableList {α : Type} {enc : α ↪ List Bool} {outBits : ℕ → ℕ}
     (hout : ComputableInPolyTime outBits encUnary encUnary)
     {κ : α → ℕ} {x : α → List Bool} {tab : α → List (List Bool × ℕ)}
     (hκ : ComputableInPolyTime κ enc encUnary) (hx : ComputableInPolyTime x enc encBits)
@@ -271,7 +277,7 @@ theorem isPPTOn_stepTableList {α : Type} {enc : α ↪ List Bool} {outBits : �
   unfold stepTableList; realize_ppt
 
 /-- `stepH1OtherList` is uniform strict PPT. -/
-theorem isPPTOn_stepH1OtherList (F : DecodablePrimeOrderGroupFamily) {α : Type}
+@[fun_prop] theorem isPPTOn_stepH1OtherList (F : DecodablePrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {κ : α → ℕ} {d' : α → F.Desc} {x : α → List Bool}
     {h1o : α → List ((List Bool × List Bool) × List Bool)}
     (hκ : ComputableInPolyTime κ enc encUnary) (hd' : ComputableInPolyTime d' enc F.encDesc)
@@ -374,6 +380,65 @@ theorem isPPTOn_stepH1OtherList (F : DecodablePrimeOrderGroupFamily) {α : Type}
 abbrev oprfExecWire (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) : WordInterface (OPRFExecSpec F) :=
   WordInterface.exec (oprfPartyPort F descDecoder) (oprfRealNetPort F descDecoder)
+
+/-- `F.encDesc` as a bit-string view is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_encDesc_bits (F : DecodablePrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc}
+    (hd : ComputableInPolyTime d enc F.encDesc) :
+    ComputableInPolyTime (fun a => F.encDesc (d a)) enc encBits :=
+  hd.encoding_comp
+
+/-- `oprfInputEquiv` is polynomial-time computable on `(oprfInputPort F descDecoder).query`. -/
+@[fun_prop] theorem computableInPolyTime_oprfInputEquiv (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → OPRFInput}
+    (hf : ComputableInPolyTime f enc (oprfInputPort F descDecoder).query) :
+    ComputableInPolyTime (fun a => oprfInputEquiv (f a)) enc
+      (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits encUnit)))) :=
+  hf.of_enc_eq fun _ => rfl
+
+/-- `(oprfOutputEquiv F.Desc).symm` is polynomial-time computable into
+`(oprfInputPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfOutputEquiv_symm (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → F.Desc ⊕ ℕ}
+    (hf : ComputableInPolyTime f enc (encSum F.encDesc encNat)) :
+    ComputableInPolyTime (fun a => (oprfOutputEquiv F.Desc).symm (f a)) enc
+      (oprfInputPort F descDecoder).reply :=
+  hf.of_enc_eq fun _ => by simp [oprfInputPort, WordPort.ofEquiv, WordPort.ofDecoder]
+
+/-- `oprfNetQEquiv` is polynomial-time computable on `(oprfOwnNetPort F descDecoder).query`. -/
+@[fun_prop] theorem computableInPolyTime_oprfNetQEquiv (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → OPRFNetQ}
+    (hf : ComputableInPolyTime f enc (oprfOwnNetPort F descDecoder).query) :
+    ComputableInPolyTime (fun a => oprfNetQEquiv (f a)) enc
+      (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit encBits)))) :=
+  hf.of_enc_eq fun _ => rfl
+
+/-- `(oprfNetREquiv F.Desc).symm` is polynomial-time computable into
+`(oprfOwnNetPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfNetREquiv_symm (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool}
+    {f : α → F.Desc ⊕ (Option (List Bool) ⊕ Unit)}
+    (hf : ComputableInPolyTime f enc (encSum F.encDesc (encSum (encOption encBits) encUnit))) :
+    ComputableInPolyTime (fun a => (oprfNetREquiv F.Desc).symm (f a)) enc
+      (oprfOwnNetPort F descDecoder).reply :=
+  hf.of_enc_eq fun _ => by simp [oprfOwnNetPort, WordPort.ofEquiv, WordPort.ofDecoder]
+
+/-- `oprfROQueryEquiv F` is polynomial-time computable on `(oprfROPort F descDecoder).query`. -/
+@[fun_prop] theorem computableInPolyTime_oprfROQueryEquiv (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → OPRFROQuery F}
+    (hf : ComputableInPolyTime f enc (oprfROPort F descDecoder).query) :
+    ComputableInPolyTime (fun a => oprfROQueryEquiv F (f a)) enc
+      (encSum (encProd F.encDesc encBits) (encProd encBits encBits)) :=
+  hf.of_enc_eq fun _ => rfl
+
+/-- `oprfROValueEquiv.symm` is polynomial-time computable into
+`(oprfROPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfROValueEquiv_symm (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → List Bool ⊕ ℕ}
+    (hf : ComputableInPolyTime f enc (encSum encBits encNat)) :
+    ComputableInPolyTime (fun a => oprfROValueEquiv.symm (f a)) enc
+      (oprfROPort F descDecoder).reply :=
+  hf.of_enc_eq fun _ => by simp [oprfROPort, WordPort.ofEquiv, WordPort.ofDecoder]
 
 /-- Uniform reply-length cap for lowering `OPRFExecSpec F` when off-group `H₁(d', x)` queries
 satisfy `F.elemLenBound d' ≤ elemCap κ d`. -/
@@ -539,6 +604,75 @@ theorem runWith_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
     refine PMF.bind_congr_on_support _ _ _ fun x hx =>
       ih x.1 (hstep q s hs hq x hx).1 x.2 (hstep q s hs hq x hx).2
 
+/-- Lowered-interpretation equivalence for stateful `OPRFExecSpec F` reduction handlers: if
+`wordStep` matches `step` after decoding requests and encoding replies through `oprfExecWire`, and
+every supported `step` reply fits within `OPRFReplyFits` while preserving `inv`, then interpreting
+the lowered `OPRFElemBoundedAt` program `P` with `wordStep` has the same law as interpreting `P`
+directly with `step`. -/
+theorem runWith_run_interpret_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
+    (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
+    (κ : ℕ) (d : F.Desc) {α σ Op ExtState : Type}
+    (oracle : Op × List Bool → StateT ExtState PMF (List Bool))
+    (step : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
+      StateT σ (FunctionOracleComp Op) (OPRFExecSpec F q))
+    (wordStep : (oprfExecWire F descDecoder).Channel × List Bool →
+      StateT σ (FunctionOracleComp Op) (List Bool))
+    (hword : ∀ ch w st ext,
+      ProbOracleComp.runWith oracle (wordStep (ch, w) st) ext =
+        ProbOracleComp.runWith oracle
+          ((fun p => ((oprfExecWire F descDecoder).reply
+            ((oprfExecWire F descDecoder).decodeQuery ch w) p.1, p.2)) <$>
+            step ((oprfExecWire F descDecoder).decodeQuery ch w) st) ext)
+    (inv : σ → Prop)
+    (hstep : ∀ q st, inv st → OPRFQueryElemBound F (elemCap κ d) q →
+      ∀ ext rep st' ext',
+        ((rep, st'), ext') ∈ (ProbOracleComp.runWith oracle (step q st) ext).support →
+        OPRFReplyFits F d (elemCap κ d) (outBits κ) q rep ∧ inv st')
+    {P : ProbOracleComp (OPRFExecSpec F) α}
+    (hP : OPRFElemBoundedAt F d (elemCap κ d) (outBits κ) P)
+    (s₀ : σ) (hs₀ : inv s₀) (ext : ExtState) :
+    ProbOracleComp.runWith oracle
+        ((OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            wordStep)
+          (P.lowerWith (oprfExecWire F descDecoder)
+            (oprfReplyCap F outBits elemCap κ d))).run s₀) ext =
+      ProbOracleComp.runWith oracle
+        ((OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            step)
+          P).run s₀) ext := by
+  let I := oprfExecWire F descDecoder
+  let stepO : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
+      StateT (σ × ExtState) PMF (OPRFExecSpec F q) :=
+    fun q state =>
+      (ProbOracleComp.runWith oracle (step q state.1) state.2).map
+        fun ⟨⟨r, st'⟩, ext'⟩ => (r, (st', ext'))
+  have hL : ProbOracleComp.runWith oracle
+      ((OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          wordStep)
+        (P.lowerWith I (oprfReplyCap F outBits elemCap κ d))).run s₀) ext =
+      (ProbOracleComp.runWith (I.encodeOracle stepO)
+        (P.lowerWith I (oprfReplyCap F outBits elemCap κ d)) (s₀, ext)).map
+        fun ⟨a, b, c⟩ => ((a, b), c) := by
+    rw [ProbOracleComp.runWith_run_interpret]
+    refine congrArg (PMF.map _) (congrArg (fun h => ProbOracleComp.runWith h _ _) ?_)
+    funext ⟨ch, w⟩ ⟨st, e⟩
+    rw [WordInterface.encodeOracle_apply]
+    dsimp only [StateT.run, stepO]
+    rw [hword ch w st e, ProbOracleComp.runWith_map, PMF.map_comp, PMF.map_comp]
+    rfl
+  rw [hL, ProbOracleComp.runWith_run_interpret]
+  refine congrArg (PMF.map _) (runWith_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d
+    stepO (fun state => inv state.1) (fun q state hst hq x hx => ?_) hP (s₀, ext) hs₀)
+  simp only [stepO, PMF.mem_support_map_iff] at hx
+  rcases hx with ⟨⟨⟨rep, st'⟩, ext'⟩, hy, rfl⟩
+  exact hstep q state.1 hst hq state.2 rep st' ext' hy
+
 /-- Decoded payload length bound on a single party-channel word request. -/
 @[expose] def oprfPartyReqPayloadLen (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (req : List Bool) : ℕ :=
@@ -547,7 +681,8 @@ theorem runWith_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
   | (_, .eval m) => m.length
   | _ => 0
 
-/-- Decoded payload length bound on a single network-channel word request. -/
+/-- Decoded payload length bound on a single network-channel word request (returning `0` on
+non-RO network requests). -/
 @[expose] noncomputable def oprfNetReqPayloadLen (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (req : List Bool) : ℕ :=
   match (oprfRealNetPort F descDecoder).queryDecoder.decode req with
@@ -557,13 +692,24 @@ theorem runWith_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
   | .inr (.inr (.inr (.hashOut x u))) => x.length + u.length
   | _ => 0
 
+/-- Payload length measure on a decoded `OPRFExecSpec F` query (zero on queries without
+variable-size payloads). -/
+@[expose] noncomputable def oprfExecPayloadLen (F : DecodablePrimeOrderGroupFamily) :
+    (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F) → ℕ
+  | .inl (_, .serverEval m) => m.length
+  | .inl (_, .eval m) => m.length
+  | .inr (.inr (.inr (.inl (_, .hashGroup d' x)))) =>
+      (F.encDesc d').length + x.length + F.elemLenBound d'
+  | .inr (.inr (.inr (.inr (.hashGroup d' x)))) =>
+      (F.encDesc d').length + x.length + F.elemLenBound d'
+  | .inr (.inr (.inr (.inl (_, .hashOut x u)))) => x.length + u.length
+  | .inr (.inr (.inr (.inr (.hashOut x u)))) => x.length + u.length
+  | _ => 0
+
 /-- `oprfPartyReqPayloadLen` is computable in polynomial time (unary output). -/
-theorem computableInPolyTime_oprfPartyReqPayloadLen (F : DecodablePrimeOrderGroupFamily)
+@[fun_prop] theorem computableInPolyTime_oprfPartyReqPayloadLen (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
     ComputableInPolyTime (oprfPartyReqPayloadLen F descDecoder) encBits encUnary := by
-  have _ : ComputableInPolyTime oprfInputEquiv (oprfInputPort F descDecoder).query
-      (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits encUnit)))) :=
-    .of_eq fun _ => rfl
   have h : ComputableInPolyTime
       (fun req =>
         match oprfInputEquiv ((oprfPartyPort F descDecoder).queryDecoder.decode req).2 with
@@ -577,12 +723,9 @@ theorem computableInPolyTime_oprfPartyReqPayloadLen (F : DecodablePrimeOrderGrou
     cases inp <;> rfl
 
 /-- `oprfNetReqPayloadLen` is computable in polynomial time (unary output). -/
-theorem computableInPolyTime_oprfNetReqPayloadLen (F : DecodablePrimeOrderGroupFamily)
+@[fun_prop] theorem computableInPolyTime_oprfNetReqPayloadLen (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
     ComputableInPolyTime (oprfNetReqPayloadLen F descDecoder) encBits encUnary := by
-  have _ : ComputableInPolyTime (oprfROQueryEquiv F) (oprfROPort F descDecoder).query
-      (encSum (encProd F.encDesc encBits) (encProd encBits encBits)) :=
-    .of_eq fun _ => rfl
   have h : ComputableInPolyTime
       (fun req => match (oprfRealNetPort F descDecoder).queryDecoder.decode req with
         | .inr (.inr (.inl (_, roQ))) => match oprfROQueryEquiv F roQ with
@@ -599,6 +742,21 @@ theorem computableInPolyTime_oprfNetReqPayloadLen (F : DecodablePrimeOrderGroupF
       _ | (_ | (⟨_, roQ⟩ | roQ)) <;> try rfl
     · cases roQ <;> rfl
     · cases roQ <;> rfl
+
+/-- The combined party/network request payload length is polynomially bounded in request bit
+length. -/
+theorem polyBounded_oprfReqPayloadLen (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    PolyBounded (fun w : List Bool => w.length)
+      (fun w => oprfPartyReqPayloadLen F descDecoder w + oprfNetReqPayloadLen F descDecoder w) := by
+  have hc : ComputableInPolyTime
+      (fun w : List Bool =>
+        oprfPartyReqPayloadLen F descDecoder w + oprfNetReqPayloadLen F descDecoder w)
+      encBits encUnary := by
+    have _ := computableInPolyTime_oprfPartyReqPayloadLen F descDecoder
+    have _ := computableInPolyTime_oprfNetReqPayloadLen F descDecoder
+    fun_prop
+  simpa only [encBits_apply, encUnary_apply, List.length_replicate] using hc.polyBounded_length
 
 /-! ### Generic absorbing-win coupling with per-query TV drift -/
 
@@ -666,8 +824,7 @@ theorem runWith_bad_le_win_of_closeTo {ι : Type} {Spec : ι → Type} {α S₁ 
     (h₁ : (q : ι) → StateT S₁ PMF (Spec q)) (h₂ : (q : ι) → StateT S₂ PMF (Spec q))
     (proj : S₂ → S₁) (Inv : S₂ → Prop) (bad : S₁ → Bool) (win : S₂ → Bool) (ε : ℝ≥0∞)
     (hwin_of_bad : ∀ s₂, Inv s₂ → bad (proj s₂) = true → win s₂ = true)
-    (hwin_stay : ∀ q s₂, Inv s₂ → win s₂ = true →
-      ∀ x ∈ (h₂ q s₂).support, Inv x.2 ∧ win x.2 = true)
+    (hwin_stay : ∀ q s₂, Inv s₂ → win s₂ = true → ∀ x ∈ (h₂ q s₂).support, win x.2 = true)
     (hstep_inv : ∀ q s₂, Inv s₂ → ∀ x ∈ (h₂ q s₂).support, Inv x.2)
     (hstep_close : ∀ q s₂, Inv s₂ → bad (proj s₂) = false →
       CloseTo (h₁ q (proj s₂)) ((h₂ q s₂).map (Prod.map id proj)) ε)
@@ -683,22 +840,17 @@ theorem runWith_bad_le_win_of_closeTo {ι : Type} {Spec : ι → Type} {α S₁ 
     · simp [hwin_of_bad s₂ hs₂ hb]
   | liftBind q cont m _ ih =>
     rcases q with k | q
-    · have hq : OracleComp.query (Sum.inl k : ℕ ⊕ ι) >>= cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [hq, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.map_bind,
-        PMF.bind_map, PMF.bind_map, PMF.bind_apply, PMF.bind_apply]
-      simp only [Sum.elim_inl, Nat.add_zero, Function.comp_def]
-      have hadd : (∑' r : Fin (k + 1), (ProbComp.unifFin k).eval r *
-            ((ProbOracleComp.runWith h₂ (cont r) s₂).map fun x => win x.2) true) + m * ε =
-          ∑' r : Fin (k + 1), (ProbComp.unifFin k).eval r *
-            (((ProbOracleComp.runWith h₂ (cont r) s₂).map fun x => win x.2) true + m * ε) := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      rw [hadd]
+    · change ((ProbOracleComp.runWith h₁ (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)
+          (proj s₂)).map fun x => bad x.2) true ≤
+        ((ProbOracleComp.runWith h₂ (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)
+          s₂).map fun x => win x.2) true + ((m + 0 : ℕ) : ℝ≥0∞) * ε
+      simp only [Nat.add_zero, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+        PMF.map_bind, PMF.bind_map, PMF.bind_apply, Function.comp_def, tsum_pmf_mul_add]
       exact tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (ih r hs₂) zero_le
-    · have hq : OracleComp.query (Sum.inr q : ℕ ⊕ ι) >>= cont =
-          (ProbOracleComp.query q >>= cont) := rfl
-      rw [hq]; simp only [Sum.elim_inr]
+    · change ((ProbOracleComp.runWith h₁ (ProbOracleComp.query q >>= cont)
+          (proj s₂)).map fun x => bad x.2) true ≤
+        ((ProbOracleComp.runWith h₂ (ProbOracleComp.query q >>= cont)
+          s₂).map fun x => win x.2) true + ((m + 1 : ℕ) : ℝ≥0∞) * ε
       cases hb : bad (proj s₂)
       · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind, PMF.map_bind]
@@ -712,15 +864,7 @@ theorem runWith_bad_le_win_of_closeTo {ι : Type} {Spec : ι → Type} {α S₁ 
             ((h₂ q s₂).bind fun x =>
               (ProbOracleComp.runWith h₂ (cont x.1) x.2).map fun y => win y.2) true +
               (m : ℝ≥0∞) * ε := by
-          rw [PMF.bind_map, PMF.bind_apply, PMF.bind_apply]
-          have hadd : (∑' x : Spec q × S₂, h₂ q s₂ x *
-                ((ProbOracleComp.runWith h₂ (cont x.1) x.2).map fun y => win y.2) true) +
-                (m : ℝ≥0∞) * ε =
-              ∑' x : Spec q × S₂, h₂ q s₂ x *
-                (((ProbOracleComp.runWith h₂ (cont x.1) x.2).map fun y => win y.2) true +
-                  (m : ℝ≥0∞) * ε) := by
-            simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-          rw [hadd]
+          rw [PMF.bind_map, PMF.bind_apply, PMF.bind_apply, tsum_pmf_mul_add]
           refine tsum_le_tsum fun x => ?_
           by_cases hx : x ∈ (h₂ q s₂).support
           · exact mul_le_mul_of_nonneg_left (ih x.1 (hstep_inv q s₂ hs₂ x hx)) zero_le
@@ -730,11 +874,10 @@ theorem runWith_bad_le_win_of_closeTo {ι : Type} {Spec : ι → Type} {α S₁ 
           _ ≤ (((h₂ q s₂).bind fun x =>
                 (ProbOracleComp.runWith h₂ (cont x.1) x.2).map fun y => win y.2) true +
                 (m : ℝ≥0∞) * ε) + ε := add_le_add h2 le_rfl
-          _ = ((h₂ q s₂).bind fun x =>
-                (ProbOracleComp.runWith h₂ (cont x.1) x.2).map fun y => win y.2) true +
-                ((m + 1 : ℕ) : ℝ≥0∞) * ε := by
-              rw [add_assoc, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-      · rw [runWith_win_eq_one h₂ Inv win hwin_stay _ hs₂ (hwin_of_bad s₂ hs₂ hb)]
+          _ = _ := by rw [add_assoc, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+      · rw [runWith_win_eq_one h₂ Inv win
+          (fun r s hi hw x hx => ⟨hstep_inv r s hi x hx, hwin_stay r s hi hw x hx⟩)
+          _ hs₂ (hwin_of_bad s₂ hs₂ hb)]
         exact (PMF.coe_le_one _ _).trans le_self_add
 
 /-- Lowered-program version of `runWith_bad_le_win_of_closeTo`: if the lowered execution of `P`
@@ -755,8 +898,7 @@ theorem runWith_bad_le_win_of_lowered_closeTo {F : DecodablePrimeOrderGroupFamil
     (hfits₂ : ∀ q s₂, Inv₂Fit s₂ → OPRFQueryElemBound F (elemCap κ d) q →
       ∀ x ∈ (h₂ q s₂).support, OPRFReplyFits F d (elemCap κ d) (outBits κ) q x.1 ∧ Inv₂Fit x.2)
     (hwin_of_bad : ∀ s₂, Inv₂ s₂ → bad (proj s₂) = true → win s₂ = true)
-    (hwin_stay : ∀ q s₂, Inv₂ s₂ → win s₂ = true →
-      ∀ x ∈ (h₂ q s₂).support, Inv₂ x.2 ∧ win x.2 = true)
+    (hwin_stay : ∀ q s₂, Inv₂ s₂ → win s₂ = true → ∀ x ∈ (h₂ q s₂).support, win x.2 = true)
     (hstep_inv : ∀ q s₂, Inv₂ s₂ → ∀ x ∈ (h₂ q s₂).support, Inv₂ x.2)
     (hstep_close : ∀ q s₂, Inv₂ s₂ → bad (proj s₂) = false →
       CloseTo (h₁ q (proj s₂)) ((h₂ q s₂).map (Prod.map id proj)) ε)
@@ -1010,43 +1152,56 @@ private theorem unifiedROStep_replyFits (F : DecodablePrimeOrderGroupFamily) (ou
       obtain ⟨hw, hho''⟩ := stepH1OtherFn_fits hs.h1Other hho'
       exact ⟨hw.trans hq, ⟨hs.resp, hs.ready, hho'', hs.h2, hs.table⟩⟩
   | hashOut msg u =>
+    have htab_leaf : ∀ (key : Option (List Bool) × List Bool) (used' : ℕ)
+        (h1' : List Bool → Option (ZMod (F.order d))ˣ) (flag : Bool),
+        x ∈ ((stepTableFn outBits κ key s.table).map (fun p =>
+          (OPRFROValue.digest p.1,
+            ({ s with
+              used := used', h1 := h1',
+              h2 := Function.update s.h2 (msg, u) (some p.1), table := p.2 }, flag)))).support →
+        (match x.1 with
+          | .groupElem w => w.length ≤ B
+          | .digest y => (encNat y).length ≤ outBits κ) ∧
+          UnifiedFits F outBits κ d B x.2.1 := fun _ _ _ _ h => by
+      supp_cases h with ⟨⟨y, tab'⟩, htab, rfl⟩
+      obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
+      exact ⟨hy, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hy, htab'⟩⟩
+    have hdy_leaf : ∀ (h1' : List Bool → Option (ZMod (F.order d))ˣ) (flag : Bool),
+        x ∈ ((dyadicSample outBits κ).eval.map (fun y =>
+          (OPRFROValue.digest y,
+            ({ s with h1 := h1', h2 := Function.update s.h2 (msg, u) (some y) },
+              flag)))).support →
+        (match x.1 with
+          | .groupElem w => w.length ≤ B
+          | .digest y => (encNat y).length ≤ outBits κ) ∧
+          UnifiedFits F outBits κ d B x.2.1 := fun _ _ h => by
+      supp_cases h with ⟨y, hy, rfl⟩
+      have hyl := mem_support_dyadicSample_length outBits κ hy
+      exact ⟨hyl, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hyl, hs.table⟩⟩
     simp only [unifiedROStep] at hx
     cases hlu : s.h2 (msg, u) with
     | some y =>
-      simp only [hlu, PMF.mem_support_pure_iff] at hx
-      subst hx; exact ⟨hs.h2 (msg, u) y hlu, hs⟩
+      supp_cases hx [hlu]; exact ⟨hs.h2 (msg, u) y hlu, hs⟩
     | none =>
       simp only [hlu] at hx
       by_cases h01 : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C
       · rw [ite_eq_left h01] at hx
         split_ifs at hx
-        · supp_cases hx with ⟨⟨t, h1'⟩, -, ⟨y, tab'⟩, htab, rfl⟩
-          obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
-          exact ⟨hy, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hy, htab'⟩⟩
-        · supp_cases hx with ⟨y, hy, rfl⟩
-          have hyl := mem_support_dyadicSample_length outBits κ hy
-          exact ⟨hyl, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hyl, hs.table⟩⟩
+        · rw [PMF.mem_support_bind_iff] at hx
+          rcases hx with ⟨⟨_, h1'⟩, -, hrest⟩
+          exact htab_leaf _ s.used h1' false hrest
+        · exact hdy_leaf s.h1 false hx
       · rw [ite_eq_right h01] at hx
         by_cases h0 : (0 : Fin 2) ∉ C
         · rw [ite_eq_left h0, PMF.mem_support_bind_iff] at hx
-          rcases hx with ⟨⟨t, h1'⟩, -, hrest⟩
+          rcases hx with ⟨⟨_, h1'⟩, -, hrest⟩
           split_ifs at hrest
-          · supp_cases hrest with ⟨⟨y, tab'⟩, htab, rfl⟩
-            obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
-            exact ⟨hy, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hy, htab'⟩⟩
-          · supp_cases hrest with ⟨⟨y, tab'⟩, htab, rfl⟩
-            obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
-            exact ⟨hy, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hy, htab'⟩⟩
-          · supp_cases hrest with ⟨y, hy, rfl⟩
-            have hyl := mem_support_dyadicSample_length outBits κ hy
-            exact ⟨hyl, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hyl, hs.table⟩⟩
-          · supp_cases hrest with ⟨y, hy, rfl⟩
-            have hyl := mem_support_dyadicSample_length outBits κ hy
-            exact ⟨hyl, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hyl, hs.table⟩⟩
+          · exact htab_leaf _ (s.used + 1) h1' false hrest
+          · exact htab_leaf _ s.used h1' true hrest
+          · exact hdy_leaf h1' true hrest
+          · exact hdy_leaf h1' false hrest
         · rw [ite_eq_right h0] at hx
-          supp_cases hx with ⟨y, hy, rfl⟩
-          have hyl := mem_support_dyadicSample_length outBits κ hy
-          exact ⟨hyl, ⟨hs.resp, hs.ready, hs.h1Other, hupd msg u y hyl, hs.table⟩⟩
+          exact hdy_leaf s.h1 false hx
 
 private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (isReal : Bool) (B : ℕ)
@@ -1057,48 +1212,42 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
     {x : OPRFExecSpec F q × (UnifiedState F d × Bool)}
     (hx : x ∈ (unifiedStep F outBits κ C d k isReal q s).support) :
     OPRFReplyFits F d B (outBits κ) q x.1 ∧ UnifiedFits F outBits κ d B x.2.1 := by
+  have hro_fwd : ∀ (roQ : OPRFROQuery F) (hq' : OPRFROElemBound F B roQ)
+      {v : OPRFROValue} {s'' : UnifiedState F d} {b'' : Bool},
+      (v, (s'', b'')) ∈ (unifiedROStep F outBits κ C d k isReal roQ s).support →
+      (match v with | .groupElem w => w.length ≤ B | .digest y => (encNat y).length ≤ outBits κ) ∧
+        UnifiedFits F outBits κ d B s'' := fun roQ hq' _ _ _ hv =>
+    unifiedROStep_replyFits F outBits κ C d k isReal B hB roQ s hs hq' hv
   rcases q with ⟨i, inp⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
   · simp only [unifiedStep] at hx
     split_ifs at hx
     · supp_cases hx
       exact ⟨trivial, hs⟩
     · cases inp with
-      | params =>
-        supp_cases hx
-        exact ⟨rfl, hs⟩
-      | allow =>
-        supp_cases hx
-        exact ⟨trivial, ⟨hs.resp, hs.ready, hs.h1Other, hs.h2, hs.table⟩⟩
       | serverEval msg =>
         supp_cases hx with ⟨⟨_, h1'⟩, -, ⟨y, tab'⟩, htab, rfl⟩
         obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
         exact ⟨hy, ⟨hs.resp, hs.ready, hs.h1Other, hs.h2, htab'⟩⟩
-      | eval _ | poll =>
+      | _ =>
         supp_cases hx
-        exact ⟨trivial, hs⟩
+        first | exact ⟨rfl, hs⟩ | exact ⟨trivial, { hs with }⟩
     · cases inp with
-      | params =>
-        supp_cases hx
-        exact ⟨rfl, hs⟩
       | eval msg =>
         cases hp : s.pending with
         | some _ =>
-          simp only [hp, PMF.mem_support_pure_iff] at hx
-          subst hx
+          supp_cases hx [hp]
           exact ⟨trivial, hs⟩
         | none =>
-          simp only [hp] at hx
-          supp_cases hx with ⟨⟨_, h1'⟩, -, rSim, -, rfl⟩
+          supp_cases hx [hp] with ⟨⟨_, h1'⟩, -, rSim, -, rfl⟩
           exact ⟨trivial, ⟨hs.resp, fun _ h => by simp at h, hs.h1Other, hs.h2, hs.table⟩⟩
       | poll =>
         supp_cases hx
-        refine ⟨?_, hs⟩
-        cases hr : s.ready with
-        | none => simp [OPRFReplyFits]
-        | some y => exact hs.ready y hr
-      | serverEval _ | allow =>
+        exact ⟨by cases hr : s.ready with
+          | none => simp [OPRFReplyFits]
+          | some y => exact hs.ready y hr, hs⟩
+      | _ =>
         supp_cases hx
-        exact ⟨trivial, hs⟩
+        first | exact ⟨rfl, hs⟩ | exact ⟨trivial, { hs with }⟩
   · supp_cases hx [unifiedStep]
     exact ⟨trivial, hs⟩
   · cases nq with
@@ -1107,16 +1256,14 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
       exact ⟨rfl, hs⟩
     | readBlinded =>
       supp_cases hx [unifiedStep]
-      refine ⟨?_, hs⟩
-      cases hp : s.pending with
-      | none => simp [OPRFReplyFits]
-      | some p => exact (F.length_encode_le_elemLenBound d _).trans hB
+      exact ⟨by cases hp : s.pending with
+        | none => simp [OPRFReplyFits]
+        | some p => exact (F.length_encode_le_elemLenBound d _).trans hB, hs⟩
     | readResponse =>
       supp_cases hx [unifiedStep]
-      refine ⟨?_, hs⟩
-      cases hr : s.resp with
-      | none => simp [OPRFReplyFits]
-      | some w => exact hs.resp w hr
+      exact ⟨by cases hr : s.resp with
+        | none => simp [OPRFReplyFits]
+        | some w => exact hs.resp w hr, hs⟩
     | deliverToServer a =>
       simp only [unifiedStep] at hx
       split_ifs at hx with hall
@@ -1125,7 +1272,6 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
           simp only [allowDeliverToServer, Bool.and_eq_true] at hall
           exact hall.2
         refine ⟨trivial, ⟨fun w hw => ?_, hs.ready, hs.h1Other, hs.h2, hs.table⟩⟩
-        dsimp only at hw
         simp only [Option.some.injEq] at hw
         subst hw
         exact (length_smul_le_elemLenBound_of_isElem F hisElem).trans hB
@@ -1135,23 +1281,19 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
       simp only [unifiedStep] at hx
       cases hp : s.pending with
       | none =>
-        simp only [hp, PMF.mem_support_pure_iff] at hx
-        subst hx
+        supp_cases hx [hp]
         exact ⟨trivial, hs⟩
       | some p =>
         simp only [hp] at hx
         split_ifs at hx
         · supp_cases hx with ⟨⟨y, tab'⟩, htab, rfl⟩
           obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
-          refine ⟨trivial, ⟨hs.resp, fun y' hy' => ?_, hs.h1Other, hs.h2, htab'⟩⟩
-          dsimp only at hy'
+          refine ⟨trivial, ⟨hs.resp, fun _ hy' => ?_, hs.h1Other, hs.h2, htab'⟩⟩
           simp only [Option.some.injEq] at hy'
           exact hy' ▸ hy
         · supp_cases hx with ⟨⟨y, tab'⟩, htab, rfl⟩
           obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
-          refine ⟨trivial, ⟨fun _ hw => by simp at hw, fun y' hy' => ?_,
-            hs.h1Other, hs.h2, htab'⟩⟩
-          dsimp only at hy'
+          refine ⟨trivial, ⟨fun _ hw => by simp at hw, fun _ hy' => ?_, hs.h1Other, hs.h2, htab'⟩⟩
           simp only [Option.some.injEq] at hy'
           exact hy' ▸ hy
         · supp_cases hx
@@ -1159,15 +1301,12 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
   · simp only [unifiedStep] at hx
     split_ifs at hx
     · supp_cases hx with ⟨⟨v, s'', b''⟩, hv, rfl⟩
-      have hq' : OPRFROElemBound F B roQ := by cases roQ <;> exact hq
-      have hro := unifiedROStep_replyFits F outBits κ C d k isReal B hB roQ s hs hq' hv
+      have hro := hro_fwd roQ (by cases roQ <;> exact hq) hv
       cases v <;> exact hro
     · supp_cases hx
       exact ⟨trivial, hs⟩
-  · simp only [unifiedStep] at hx
-    supp_cases hx with ⟨⟨v, s'', b''⟩, hv, rfl⟩
-    have hq' : OPRFROElemBound F B roQ := by cases roQ <;> exact hq
-    have hro := unifiedROStep_replyFits F outBits κ C d k isReal B hB roQ s hs hq' hv
+  · supp_cases hx [unifiedStep] with ⟨⟨v, s'', b''⟩, hv, rfl⟩
+    have hro := hro_fwd roQ (by cases roQ <;> exact hq) hv
     cases v <;> exact hro
 
 /-- Every supported transition of `OracleComp.withBadFlag (unifiedStep ...)` preserves `UnifiedFits`
@@ -1232,6 +1371,44 @@ theorem mem_support_stepH1OtherList_fits {F : DecodablePrimeOrderGroupFamily} {�
     have hw : w'' = F.smul (d'', r, F.encode d'' (F.generator d'')) := congrArg Prod.snd heq
     exact hw ▸ hwl
 
+/-- Every output and table entry on the support of `stepTableList` has binary length at most
+`outBits κ`, and the encoded table grows by at most `4 * x.length + 2 * outBits κ + 8` bits. -/
+theorem mem_support_stepTableList_len {outBits : ℕ → ℕ} {κ : ℕ} {x : List Bool}
+    {tab : List (List Bool × ℕ)} (htab : ∀ x' y', (x', y') ∈ tab → (encNat y').length ≤ outBits κ)
+    {p : ℕ × List (List Bool × ℕ)} (hp : p ∈ (stepTableList outBits κ x tab).eval.support) :
+    (encNat p.1).length ≤ outBits κ ∧
+      (∀ x' y', (x', y') ∈ p.2 → (encNat y').length ≤ outBits κ) ∧
+      (encList (encProd encBits encNat) p.2).length ≤
+        (encList (encProd encBits encNat) tab).length + 4 * x.length + 2 * outBits κ + 8 := by
+  obtain ⟨hy, htab'⟩ := mem_support_stepTableList_fits htab hp
+  refine ⟨hy, htab', ?_⟩
+  simp only [stepTableList] at hp
+  cases hlu : tab.lookup x with
+  | some y₀ =>
+    supp_cases hp [hlu]; dsimp only; omega
+  | none =>
+    supp_cases hp [hlu] with ⟨y₀, hy₀, rfl⟩
+    have hyl := mem_support_dyadicSample_length outBits κ hy₀
+    enc_len
+
+/-- Every step of `stepH1OtherList` grows the encoded off-group `H₁` cache by at most
+`8 * (F.encDesc d').length + 4 * x.length + 2 * F.elemLenBound d' + 12` bits. -/
+theorem mem_support_stepH1OtherList_len {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}
+    {d' : F.Desc} {x : List Bool} {ho : List ((List Bool × List Bool) × List Bool)}
+    {p : List Bool × List ((List Bool × List Bool) × List Bool)}
+    (hp : p ∈ (stepH1OtherList F κ d' x ho).eval.support) :
+    (encList (encProd (encProd encBits encBits) encBits) p.2).length ≤
+      (encList (encProd (encProd encBits encBits) encBits) ho).length +
+        8 * (F.encDesc d').length + 4 * x.length + 2 * F.elemLenBound d' + 12 := by
+  simp only [stepH1OtherList] at hp
+  cases hlu : ho.lookup (F.encDesc d', x) with
+  | some w₀ =>
+    supp_cases hp [hlu]; dsimp only; omega
+  | none =>
+    supp_cases hp [hlu] with ⟨r₀, -, rfl⟩
+    have hwl := F.length_smul_encode_le_elemLenBound d' r₀ (F.generator d')
+    enc_len
+
 /-- Party-channel constant of `oprfExecWire`. -/
 @[expose] def oprfPartyCh (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) : (oprfExecWire F descDecoder).Channel :=
@@ -1256,6 +1433,26 @@ theorem oprfNetCh_ne_partyCh (F : DecodablePrimeOrderGroupFamily)
     oprfNetCh F descDecoder ≠ oprfPartyCh F descDecoder :=
   Sum.inr_ne_inl
 
+/-- The decoded query payload length never exceeds the sum of the party and network request payload
+bounds on the raw request word. -/
+theorem oprfExecPayloadLen_decodeQuery_le (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) (ch : (oprfExecWire F descDecoder).Channel) (w : List Bool) :
+    oprfExecPayloadLen F ((oprfExecWire F descDecoder).decodeQuery ch w) ≤
+      oprfPartyReqPayloadLen F descDecoder w + oprfNetReqPayloadLen F descDecoder w := by
+  rcases oprfExecWire_channel_eq F descDecoder ch with rfl | rfl
+  · change oprfExecPayloadLen F (.inl ((oprfPartyPort F descDecoder).queryDecoder.decode w)) ≤ _
+    dsimp only [oprfPartyReqPayloadLen]
+    cases (oprfPartyPort F descDecoder).queryDecoder.decode w; rename_i _ x
+    cases x <;> simp [oprfExecPayloadLen]
+  · change oprfExecPayloadLen F (.inr ((oprfRealNetPort F descDecoder).queryDecoder.decode w)) ≤ _
+    dsimp only [oprfNetReqPayloadLen]
+    rcases (oprfRealNetPort F descDecoder).queryDecoder.decode w with
+      _ | (_ | (⟨_, roQ⟩ | roQ))
+    · simp [oprfExecPayloadLen]
+    · simp [oprfExecPayloadLen]
+    · cases roQ <;> simp [oprfExecPayloadLen]
+    · cases roQ <;> simp [oprfExecPayloadLen]
+
 private def oprfReplyNetParams (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (d : F.Desc) : List Bool :=
   (oprfRealNetPort F descDecoder).reply (.inr (.inl (.params d)))
@@ -1271,11 +1468,6 @@ theorem computableInPolyTime_oprfDummyReply (F : DecodablePrimeOrderGroupFamily)
         I.reply q (oprfDummyReply F x.1 q))
       (encProd F.encDesc (encProd (encFinite (oprfExecWire F descDecoder).Channel) encBits))
       encBits := by
-  have _ : ComputableInPolyTime oprfNetQEquiv (oprfOwnNetPort F descDecoder).query
-      (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit encBits)))) :=
-    .of_eq fun _ => rfl
-  have _ : ComputableInPolyTime (oprfROQueryEquiv F) (oprfROPort F descDecoder).query
-      (encSum (encProd F.encDesc encBits) (encProd encBits encBits)) := .of_eq fun _ => rfl
   classical
   have _ : ComputableInPolyTime (oprfReplyNetParams F descDecoder) F.encDesc encBits := by
     have h1 : ComputableInPolyTime (fun d : F.Desc => (OPRFNetR.params d : OPRFNetR F.Desc))
@@ -1324,6 +1516,20 @@ theorem computableInPolyTime_oprfDummyReply (F : DecodablePrimeOrderGroupFamily)
       · cases nq <;> rfl
       · rfl
       · cases roQ <;> rfl
+
+/-- Composition-form `@[fun_prop]` wrapper for `computableInPolyTime_oprfDummyReply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfDummyReply_comp (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {ch : α → (oprfExecWire F descDecoder).Channel} {w : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hch : ComputableInPolyTime ch enc (encFinite (oprfExecWire F descDecoder).Channel))
+    (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun a =>
+      (oprfExecWire F descDecoder).reply
+        ((oprfExecWire F descDecoder).decodeQuery (ch a) (w a))
+        (oprfDummyReply F (d a) ((oprfExecWire F descDecoder).decodeQuery (ch a) (w a))))
+      enc encBits :=
+  (computableInPolyTime_oprfDummyReply F descDecoder).comp (hd.prod (hch.prod hw))
 
 end Cslib.Crypto.Protocols.UC.OPRF
 

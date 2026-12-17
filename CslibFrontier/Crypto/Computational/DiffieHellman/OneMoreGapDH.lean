@@ -10,15 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -61,8 +54,9 @@ with `dhWord = F.encode d (sk • challenges[challengeIndex])`.
   `(challengeIndex, dhWord)` and its canonical encoding.
 * `Cslib.Crypto.queryOMChallenge`, `Cslib.Crypto.queryOMDHEval`, `Cslib.Crypto.queryOMDDH`:
   bounded-reply oracle-call helpers with uniform strict oracle-PPT certificates.
-* `Cslib.Crypto.omChallengeCost`, `Cslib.Crypto.omDHEvalCost`, `Cslib.Crypto.omDDHCost`:
-  per-channel query cost functions for tracking oracle budgets.
+* `Cslib.Crypto.omDHEvalCost`: query cost function counting `.dhEval` oracle calls.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.oneMoreGapDHPublicInput`: public input
+  `⟨n, d, F.encode d (sk • g)⟩` handed to a `OneMoreGapDH` adversary.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDHState`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDHAdversary`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.oneMoreGapDHOracle`,
@@ -216,21 +210,11 @@ theorem isOraclePPTOn_queryOMDDH {α : Type} {input : α ↪ List Bool} {u v : �
     intro w; cases w <;> rfl
   simp only [queryOMDDH, Functor.map_map, hhead]
 
-/-! ### Per-channel query cost functions and query-budget lemmas -/
-
-/-- Query cost counting `1` per `.challenge` query and `0` on other channels. -/
-@[expose] def omChallengeCost : OneMoreGapDHOp × List Bool → ℕ
-  | (.challenge, _) => 1
-  | _ => 0
+/-! ### `.dhEval` query cost function and query-budget lemmas -/
 
 /-- Query cost counting `1` per `.dhEval` query and `0` on other channels. -/
 @[expose] def omDHEvalCost : OneMoreGapDHOp × List Bool → ℕ
   | (.dhEval, _) => 1
-  | _ => 0
-
-/-- Query cost counting `1` per `.ddh` query and `0` on other channels. -/
-@[expose] def omDDHCost : OneMoreGapDHOp × List Bool → ℕ
-  | (.ddh, _) => 1
   | _ => 0
 
 /-- `queryOMChallenge` makes exactly `1` external query. -/
@@ -258,6 +242,14 @@ theorem isCostBounded_omDHEval_queryOMChallenge (lenBound : ℕ) :
   rw [queryOMChallenge, OracleComp.isCostBounded_map_iff]
   exact (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) omDHEvalCost)
     (Sum.inr (OneMoreGapDHOp.challenge, []))).mono (by simp [omDHEvalCost])
+
+/-- `queryOMDHEval` has `.dhEval` cost `1`. -/
+theorem isCostBounded_omDHEval_queryOMDHEval (lenBound : ℕ) (w : List Bool) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) omDHEvalCost)
+      (queryOMDHEval lenBound w) 1 := by
+  rw [queryOMDHEval, OracleComp.isCostBounded_map_iff]
+  exact (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) omDHEvalCost)
+    (Sum.inr (OneMoreGapDHOp.dhEval, w))).mono (by simp [omDHEvalCost])
 
 /-- `queryOMDDH` has `.dhEval` cost `0`. -/
 theorem isCostBounded_omDHEval_queryOMDDH (u v : List Bool) :
@@ -368,14 +360,19 @@ without modifying the state. -/
     oneMoreGapDHOracle, ddhFunctionOracle_encDDHOracleQuery, PMF.pure_map, Prod.map, id_eq,
     Decoder.bool.decode_enc]
 
+/-- Public input `⟨n, d, F.encode d (sk • F.generator d)⟩` handed to a `OneMoreGapDH` adversary. -/
+abbrev oneMoreGapDHPublicInput (n : ℕ) (d : F.Desc) (sk : ZMod (F.order d)) :
+    OneMoreGapDHInput F.toPrimeOrderGroupFamily :=
+  ⟨n, d, F.encode d (sk • F.generator d)⟩
+
 /-- Single-group One-More Gap Diffie–Hellman experiment for descriptor `d`: sample uniform
-`sk : ZMod (F.order d)`, run `adv ⟨n, d, F.encode d (sk • g)⟩` against `oneMoreGapDHOracle d sk`,
-and evaluate `oneMoreGapDHAccept`. -/
+`sk : ZMod (F.order d)`, run `adv (F.oneMoreGapDHPublicInput n d sk)` against
+`oneMoreGapDHOracle d sk`, and evaluate `oneMoreGapDHAccept`. -/
 @[expose] noncomputable def oneMoreGapDHExperiment (d : F.Desc) (adv : F.OneMoreGapDHAdversary)
     (n : ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
     (ProbOracleComp.runWith (F.oneMoreGapDHOracle d sk)
-      (adv ⟨n, d, F.encode d (sk • F.generator d)⟩) {}).map fun (claims, st) =>
+      (adv (F.oneMoreGapDHPublicInput n d sk)) {}).map fun (claims, st) =>
         F.oneMoreGapDHAccept d sk st claims
 
 /-- Asymptotic One-More Gap Diffie–Hellman game for group setup law `setup`. -/
@@ -404,7 +401,7 @@ gap Diffie–Hellman assumption used for `2HashDH` OPRF security (background con
   `GapCDH.Assumption` (`ddhFunctionOracle`).
 * `setup` is an arbitrary `ℕ → PMF F.Desc` (matching `DiscreteLog`, `CDH`, `DDH`, and `GapCDH`).
 
-**Relation to standard assumptions:** strictly implies `DecodablePrimeOrderGroupFamily.GapCDH`,
+**Relation to standard assumptions:** implies `DecodablePrimeOrderGroupFamily.GapCDH`,
 `PrimeOrderGroupFamily.WordCDH`, `PrimeOrderGroupFamily.CDH`, and
 `PrimeOrderGroupFamily.DiscreteLog` (`OneMoreGapDH.gapCDH`, `OneMoreGapDH.wordCDH`,
 `OneMoreGapDH.cdh`, `OneMoreGapDH.discreteLog`), and implies negligible expected inverse group
@@ -618,30 +615,20 @@ private theorem gapCDH_fixed_b_le_unit_sum (d : F.Desc) (f : ZMod (F.order d) �
       (∑' u : (ZMod (F.order d))ˣ,
         (PMF.uniformOfFintype (ZMod (F.order d))ˣ) u * f (u : ZMod (F.order d))) +
         (F.order d : ℝ≥0∞)⁻¹ := by
-  have hcard : Fintype.card (ZMod (F.order d))ˣ ≤ F.order d := by
-    rw [ZMod.card_units_eq_totient]
-    exact Nat.totient_le _
   have hinv_le : (F.order d : ℝ≥0∞)⁻¹ ≤ (Fintype.card (ZMod (F.order d))ˣ : ℝ≥0∞)⁻¹ :=
-    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr hcard)
-  have hsplit : (∑' a : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) a * f a) =
-      (PMF.uniformOfFintype (ZMod (F.order d))) 0 * f 0 +
-        ∑ u : (ZMod (F.order d))ˣ,
-          (PMF.uniformOfFintype (ZMod (F.order d))) (u : ZMod (F.order d)) *
-            f (u : ZMod (F.order d)) := by
-    rw [tsum_fintype, ← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod (F.order d)))]
-    congr 1
-    symm
-    refine Finset.sum_bij (fun (u : (ZMod (F.order d))ˣ) _ => (u : ZMod (F.order d)))
-      (fun u _ => Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩)
-      (fun _ _ _ _ h => Units.ext h)
-      (fun a ha => ⟨Units.mk0 a (Finset.mem_erase.mp ha).1, Finset.mem_univ _, rfl⟩)
-      (fun _ _ => rfl)
-  rw [hsplit, add_comm]
+    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr
+      (ZMod.card_units_eq_totient (F.order d) ▸ Nat.totient_le _))
+  rw [tsum_fintype, ← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod (F.order d))), add_comm,
+    tsum_fintype]
   refine add_le_add ?_ ?_
-  · rw [tsum_fintype]
-    refine Finset.sum_le_sum fun u _ => ?_
-    simp only [PMF.uniformOfFintype_apply, ZMod.card]
-    exact mul_le_mul_of_nonneg_right hinv_le zero_le
+  · rw [← Finset.sum_bij (fun (u : (ZMod (F.order d))ˣ) _ => (u : ZMod (F.order d)))
+        (fun u _ => Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩)
+        (fun _ _ _ _ h => Units.ext h)
+        (fun a ha => ⟨Units.mk0 a (Finset.mem_erase.mp ha).1, Finset.mem_univ _, rfl⟩)
+        (fun _ _ => rfl)]
+    exact Finset.sum_le_sum fun u _ => by
+      simp only [PMF.uniformOfFintype_apply, ZMod.card]
+      exact mul_le_mul_of_nonneg_right hinv_le zero_le
   · simp only [PMF.uniformOfFintype_apply, ZMod.card]
     exact (mul_le_mul_of_nonneg_left (hf 0) zero_le).trans_eq (mul_one _)
 
@@ -651,12 +638,13 @@ private theorem gapCDHWordGame_le_oneMoreGapDH_ennreal (setup : ℕ → PMF F.De
       F.oneMoreGapDHGame setup (F.gapCDHToOneMoreGapDH adversary) n true +
         F.oneMoreGapDHGame setup F.oneMoreGapDHGuessZero n true := by
   simp only [gapCDHWordGame, Game.withSetup, oneMoreGapDHGame,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_apply]
-  rw [← tsum_add]
+    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, ← tsum_add]
   refine tsum_le_tsum fun d => ?_
   rw [← mul_add, F.oneMoreGapDHExperiment_guessZero_apply_true d n]
   refine mul_le_mul_of_nonneg_left ?_ zero_le
-  simp only [oneMoreGapDHExperiment, PMF.bind_apply]
+  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
+  simp only [oneMoreGapDHExperiment, oneMoreGapDHPublicInput, PMF.bind_apply]
   let g : ZMod (F.order d) → ZMod (F.order d) → ℝ≥0∞ := fun a b =>
     ((adversary ⟨n, d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)⟩).run
       (fun req => pure (F.ddhFunctionOracle d b req.2))).eval.bind
@@ -680,36 +668,23 @@ private theorem gapCDHWordGame_le_oneMoreGapDH_ennreal (setup : ℕ → PMF F.De
       simp only [oneMoreGapDHAccept, List.map_cons, List.map_nil, List.nodup_cons,
         List.not_mem_nil, not_false_eq_true, List.nodup_nil, and_self, List.length_cons,
         List.length_nil, Nat.zero_add, Nat.zero_lt_one, decide_true, List.all_cons, List.all_nil,
-        List.getElem?_cons_zero, Bool.and_true, Bool.true_and,
-        smul_smul, mul_comm sk (u : ZMod (F.order d))]
+        List.getElem?_cons_zero, Bool.and_true, Bool.true_and, smul_smul,
+        mul_comm sk (u : ZMod (F.order d))]
       rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
     simp only [g, Function.comp_def, Prod.map, id_eq, List.nil_append, ← PMF.bind_pure_comp,
       PMF.bind_bind, PMF.pure_bind, Units.smul_def, hacc]
-  have hcomm :
-      (∑' a : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) a *
-        ∑' b : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) b * g a b) =
-      ∑' b : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) b *
-        ∑' a : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) a * g a b := by
-    simp_rw [← ENNReal.tsum_mul_left]
-    rw [tsum_comm]
-    exact tsum_congr fun b => tsum_congr fun a => mul_left_comm _ _ _
   simp_rw [hred]
-  change (∑' a : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) a *
-      ∑' b : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) b * g a b) ≤ _
-  rw [hcomm]
-  have hadd :
-      (∑' b : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) b *
-        (∑' u : (ZMod (F.order d))ˣ,
-          (PMF.uniformOfFintype (ZMod (F.order d))ˣ) u * g (u : ZMod (F.order d)) b)) +
+  rw [show (∑' b : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) b *
+        ∑' u : (ZMod (F.order d))ˣ,
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ) u * g (u : ZMod (F.order d)) b) +
         (F.order d : ℝ≥0∞)⁻¹ =
       ∑' b : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) b *
         ((∑' u : (ZMod (F.order d))ˣ,
           (PMF.uniformOfFintype (ZMod (F.order d))ˣ) u * g (u : ZMod (F.order d)) b) +
-          (F.order d : ℝ≥0∞)⁻¹) := by
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [hadd]
-  refine tsum_le_tsum fun b => mul_le_mul_of_nonneg_left ?_ zero_le
-  exact F.gapCDH_fixed_b_le_unit_sum d (fun a => g a b) (fun _ => PMF.coe_le_one _ _)
+          (F.order d : ℝ≥0∞)⁻¹) by
+    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]]
+  exact tsum_le_tsum fun b => mul_le_mul_of_nonneg_left
+    (F.gapCDH_fixed_b_le_unit_sum d (fun a => g a b) (fun _ => PMF.coe_le_one _ _)) zero_le
 
 /-- Concrete bound reducing word-level `GapCDH` to `OneMoreGapDH` plus the `1 / order` zero-key
 baseline (`oneMoreGapDHGuessZero`). -/

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.GapCDHPPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.OneMoreGapDHPPT
-import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 
 /-!
 # Complete Honest-Server and All-Corruption UC Security for `2HashDH` OPRF
