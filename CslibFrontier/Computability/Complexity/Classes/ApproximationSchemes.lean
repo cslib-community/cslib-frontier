@@ -25,14 +25,17 @@ solution encoding could hide the answer to an undecidable problem.
 instances in polynomial time. The typed model permits zero
 objective values and requires a feasible solution for every instance.
 
-We use [Williamson and Shmoys, Definitions 3.3–3.4][WilliamsonShmoys2011]. A solution at
+We use the accuracy guarantees of [Williamson and Shmoys, Definitions 3.3–3.4][WilliamsonShmoys2011].
+A solution at
 accuracy `1 / k` for positive integer `k` is within the factor `1 + 1 / k` for minimization,
 or achieves at least the fraction `1 - 1 / k` for maximization. Comparing with every
 feasible solution avoids division and also covers zero-valued optima. Reciprocal integer
 accuracies suffice since for any positive error one can choose a reciprocal no larger
 than that error. Both schemes use one machine on the instance paired with unary `k`.
 A `PTAS` allows a separate polynomial bound for each fixed accuracy. An `FPTAS` requires
-a polynomial bound in the full input length.
+a polynomial bound in the full input length. Definition 3.3 describes a family indexed
+by the accuracy. Our uniform PTAS requires a single algorithm even when the degree of
+the polynomial varies with the accuracy. A family alone need not give such an algorithm.
 -/
 
 public section
