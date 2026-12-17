@@ -199,6 +199,111 @@ private theorem injection_two {K' : Type*} [DivisionRing K'] [CharZero K'] (a b 
     Matrix.cons_val_one, Rat.cast_sub, apply_ite (Rat.cast (K := K')), Rat.cast_one, Rat.cast_zero]
   rfl
 
+/-- **The cascade from a join at three nodes**, the step shared by the DC and phasor cascade
+theorems: potentials `Φ` and port currents of two behaviours `P`, `Q` on the ports `(x₁, 0)`,
+`(x₂, 0)` and `(x₂, 0)`, `(x₃, 0)` that balance at every node are their cascade at `(x₁, 0)`,
+`(x₃, 0)`. -/
+private theorem join_iff_cascade {K : Type*} [Field K] [CharZero K] {Nn x₁ x₂ x₃ : ℕ}
+    (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₃ : x₃ ≠ 0) (h₁₂ : x₁ ≠ x₂) (h₁₃ : x₁ ≠ x₃) (h₂₃ : x₂ ≠ x₃)
+    (l₁ : x₁ ≤ Nn) (l₂ : x₂ ≤ Nn) (l₃ : x₃ ≤ Nn) (P Q : (Fin 2 → K) → (Fin 2 → K) → Prop)
+    (V I : Fin 2 → K) :
+    (∃ (Φ : Fin Nn → K) (JA JB : Fin 2 → K),
+      P (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) JA ∧
+      Q (fun j => potential Φ ((![⟨x₂, 0⟩, ⟨x₃, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₂, 0⟩, ⟨x₃, 0⟩] : Fin 2 → Port) j).neg) JB ∧
+      (∀ g : Fin Nn, Port.injection ![⟨x₁, 0⟩, ⟨x₂, 0⟩] JA ((g : ℕ) + 1) +
+        Port.injection ![⟨x₂, 0⟩, ⟨x₃, 0⟩] JB ((g : ℕ) + 1) =
+          Port.injection ![⟨x₁, 0⟩, ⟨x₃, 0⟩] I ((g : ℕ) + 1)) ∧
+      ∀ j, V j = potential Φ ((![⟨x₁, 0⟩, ⟨x₃, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₁, 0⟩, ⟨x₃, 0⟩] : Fin 2 → Port) j).neg) ↔
+      TwoPort.cascade P Q V I := by
+  constructor
+  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
+    have k₁ : JA 0 = I 0 := by
+      simpa [injection_two, h₁.symm, h₁₂.symm, h₁₃.symm] using kcl_at hkcl h₁ l₁
+    have k₂ : JA 1 + JB 0 = 0 := by
+      simpa [injection_two, h₂.symm, h₁₂, h₂₃.symm] using kcl_at hkcl h₂ l₂
+    have k₃ : JB 1 = I 1 := by
+      simpa [injection_two, h₃.symm, h₁₃, h₂₃] using kcl_at hkcl h₃ l₃
+    refine ⟨potential Φ x₂, JA 1, ?_, ?_⟩
+    · convert hJA using 1
+      · ext j
+        fin_cases j <;> simp [hV, Netlist.potential_zero]
+      · ext j
+        fin_cases j <;> simp [k₁]
+    · convert hJB using 1
+      · ext j
+        fin_cases j <;> simp [hV, Netlist.potential_zero]
+      · ext j
+        fin_cases j <;> simp [k₃, eq_neg_of_add_eq_zero_right k₂]
+  · rintro ⟨v, i, hP, hQ⟩
+    obtain ⟨Φ, hΦ⟩ := exists_potential_on Nn [(x₁, V 0), (x₂, v), (x₃, V 1)]
+      (by simp [h₁, h₂, h₃])
+      (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+        exact ⟨l₁, l₂, l₃⟩)
+      (by simp [h₁₂, h₁₃, h₂₃])
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hΦ
+    obtain ⟨p₁, p₂, p₃⟩ := hΦ
+    refine ⟨Φ, ![I 0, i], ![-i, I 1], ?_, ?_, fun g => ?_, fun j => ?_⟩
+    · convert hP using 1
+      ext j
+      fin_cases j <;> simp [p₁, p₂, Netlist.potential_zero]
+    · convert hQ using 1
+      ext j
+      fin_cases j <;> simp [p₂, p₃, Netlist.potential_zero]
+    · simp only [injection_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one]
+      ring
+    · fin_cases j <;> simp [p₁, p₃, Netlist.potential_zero]
+
+/-- **The parallel connection from a join at two nodes**, the step shared by the DC and phasor
+parallel theorems. -/
+private theorem join_iff_parallelConn {K : Type*} [Field K] [CharZero K] {Nn x₁ x₂ : ℕ}
+    (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₁₂ : x₁ ≠ x₂) (l₁ : x₁ ≤ Nn) (l₂ : x₂ ≤ Nn)
+    (P Q : (Fin 2 → K) → (Fin 2 → K) → Prop) (V I : Fin 2 → K) :
+    (∃ (Φ : Fin Nn → K) (JA JB : Fin 2 → K),
+      P (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) JA ∧
+      Q (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) JB ∧
+      (∀ g : Fin Nn, Port.injection ![⟨x₁, 0⟩, ⟨x₂, 0⟩] JA ((g : ℕ) + 1) +
+        Port.injection ![⟨x₁, 0⟩, ⟨x₂, 0⟩] JB ((g : ℕ) + 1) =
+          Port.injection ![⟨x₁, 0⟩, ⟨x₂, 0⟩] I ((g : ℕ) + 1)) ∧
+      ∀ j, V j = potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) ↔
+      parallelConn P Q V I := by
+  constructor
+  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
+    have k₁ : JA 0 + JB 0 = I 0 := by
+      simpa [injection_two, h₁.symm, h₁₂.symm] using kcl_at hkcl h₁ l₁
+    have k₂ : JA 1 + JB 1 = I 1 := by
+      simpa [injection_two, h₂.symm, h₁₂] using kcl_at hkcl h₂ l₂
+    have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V :=
+      funext fun j => (hV j).symm
+    refine ⟨JA, JB, hV' ▸ hJA, hV' ▸ hJB, funext fun j => ?_⟩
+    fin_cases j
+    · exact k₁.symm
+    · exact k₂.symm
+  · rintro ⟨I₁, I₂, hP, hQ, rfl⟩
+    obtain ⟨Φ, hΦ⟩ := exists_potential_on Nn [(x₁, V 0), (x₂, V 1)]
+      (by simp [h₁, h₂])
+      (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+        exact ⟨l₁, l₂⟩)
+      (by simp [h₁₂])
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hΦ
+    obtain ⟨p₁, p₂⟩ := hΦ
+    have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
+        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := by
+      ext j
+      fin_cases j <;> simp [p₁, p₂, Netlist.potential_zero]
+    refine ⟨Φ, I₁, I₂, hV' ▸ hP, hV' ▸ hQ, fun g => ?_, fun j => ?_⟩
+    · simp only [injection_two, Pi.add_apply]
+      ring
+    · rw [← hV']
+
 /-- **The cascade connection of two netlists.** Two parts with ports referenced to the ground, the
 second port of the first (at node `x₂`) wired to the first port of the second: the joined netlist,
 with ports at `x₁` and `x₃`, has the DC port behaviour of the cascade of the parts' behaviours. No
@@ -220,47 +325,9 @@ theorem dcPortBehavior_eq_cascade (h : D.check N = true) (hpq : p ≠ q)
     fin_cases j <;> rcases hx with rfl | rfl <;> first | exact absurd rfl hx0 |
       simp [Fin.exists_fin_two]
   funext V I
-  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB hGt V I).trans ⟨?_, ?_⟩
-  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
-    have k₁ : JA 0 = I 0 := by
-      simpa [injection_two, h₁.symm, h₁₂.symm, h₁₃.symm] using
-        kcl_at hkcl h₁ (le_of_rename h hA 0).1
-    have k₂ : JA 1 + JB 0 = 0 := by
-      simpa [injection_two, h₂.symm, h₁₂, h₂₃.symm] using
-        kcl_at hkcl h₂ (le_of_rename h hA 1).1
-    have k₃ : JB 1 = I 1 := by
-      simpa [injection_two, h₃.symm, h₁₃, h₂₃] using
-        kcl_at hkcl h₃ (le_of_rename h hB 1).1
-    refine ⟨potential Φ x₂, JA 1, ?_, ?_⟩
-    · convert hJA using 1
-      · ext j
-        fin_cases j <;> simp [hV, Netlist.potential_zero]
-      · ext j
-        fin_cases j <;> simp [k₁]
-    · convert hJB using 1
-      · ext j
-        fin_cases j <;> simp [hV, Netlist.potential_zero]
-      · ext j
-        fin_cases j <;> simp <;> linarith
-  · rintro ⟨v, i, hP, hQ⟩
-    obtain ⟨Φ, hΦ⟩ := exists_potential_on N.netlist.nodes [(x₁, V 0), (x₂, v), (x₃, V 1)]
-      (by simp [h₁, h₂, h₃])
-      (by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-        exact ⟨(le_of_rename h hA 0).1, (le_of_rename h hA 1).1, (le_of_rename h hB 1).1⟩)
-      (by simp [h₁₂, h₁₃, h₂₃])
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hΦ
-    obtain ⟨p₁, p₂, p₃⟩ := hΦ
-    refine ⟨Φ, ![I 0, i], ![-i, I 1], ?_, ?_, fun g => ?_, fun j => ?_⟩
-    · convert hP using 1
-      ext j
-      fin_cases j <;> simp [p₁, p₂, Netlist.potential_zero]
-    · convert hQ using 1
-      ext j
-      fin_cases j <;> simp [p₂, p₃, Netlist.potential_zero]
-    · simp only [injection_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one]
-      ring
-    · fin_cases j <;> simp [p₁, p₃, Netlist.potential_zero]
+  exact propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB hGt V I).trans
+    (join_iff_cascade h₁ h₂ h₃ h₁₂ h₁₃ h₂₃ (le_of_rename h hA 0).1 (le_of_rename h hA 1).1
+      (le_of_rename h hB 1).1 _ _ V I)
 
 /-- **The series connection of two netlists, the second turned upside down.** The first part's
 ports are referenced to the ground at their negative terminals (positive terminals `x₁`, `x₂`),
@@ -399,9 +466,8 @@ theorem dcPortBehavior_le_parallelConn_of_paired (h : D.check N = true) (hpq : p
 /-- **The parallel connection of two netlists referenced to a common ground.** Two parts whose
 ports are referenced to the ground, wired terminal to terminal at nodes `x₁` and `x₂`: the joined
 netlist, with its ports at the same nodes, has the DC port behaviour of the parallel connection
-of the parts' behaviours. Brune's condition holds by `paired_of_groundReferenced`, so one
-inclusion is `dcPortBehavior_le_parallelConn_of_paired`; the gluing of the parts' potentials gives
-the other. -/
+of the parts' behaviours. No condition on the parts is needed beyond the ground reference
+(`paired_of_groundReferenced`). -/
 theorem dcPortBehavior_eq_parallelConn (h : D.check N = true) (hpq : p ≠ q)
     (hall : ∀ r, r = p ∨ r = q) {ports : Fin D.parts.length → Fin 2 → Port}
     (hgr : ∀ r, GroundReferenced (D.part r) (ports r)) {x₁ x₂ : ℕ}
@@ -415,34 +481,9 @@ theorem dcPortBehavior_eq_parallelConn (h : D.check N = true) (hpq : p ≠ q)
         ((D.part q).netlist.DCPortBehavior (ports q) ((D.part q).inputSignal (fun _ => u) 0)) := by
   have hGt := endpoints_of_mem (hgr p) (hgr q) hA hB (G := ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
     fun j x hx _ => .inl ⟨j, by simpa [eq_comm] using hx⟩
-  have hxz : (fun j => (⟨![x₁, x₂] j, ![0, 0] j⟩ : Port)) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩] := by
-    funext j
-    fin_cases j <;> rfl
-  have hpaired : Paired (m := fun _ => 2) N D ports (fun j => ⟨![x₁, x₂] j, ![0, 0] j⟩) u :=
-    hxz ▸ paired_of_groundReferenced h hgr hGt
   funext V I
-  refine propext ⟨fun hVI => dcPortBehavior_le_parallelConn_of_paired h hpq hall
-    (fun r => check_of_groundReferenced h (hgr r)) (x := ![x₁, x₂]) (z := ![0, 0]) h₁₂
-    (Fin.forall_fin_two.2 ⟨h₁, h₂⟩)
-    (by simp [Fin.forall_fin_two, h₁, h₂]) (hA.trans hxz.symm) (hB.trans hxz.symm) hpaired V I
-    (hxz ▸ hVI), fun hVI => (dcPortBehavior_iff_two h hpq hall hgr hA hB hGt V I).2 ?_⟩
-  obtain ⟨I₁, I₂, hP, hQ, rfl⟩ := hVI
-  obtain ⟨Φ, hΦ⟩ := exists_potential_on N.netlist.nodes [(x₁, V 0), (x₂, V 1)]
-    (by simp [h₁, h₂])
-    (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-      exact ⟨(le_of_rename h hA 0).1, (le_of_rename h hA 1).1⟩)
-    (by simp [h₁₂])
-  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hΦ
-  obtain ⟨p₁, p₂⟩ := hΦ
-  have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
-      potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := by
-    ext j
-    fin_cases j <;> simp [p₁, p₂, Netlist.potential_zero]
-  refine ⟨Φ, I₁, I₂, hV' ▸ hP, hV' ▸ hQ, fun g => ?_, fun j => ?_⟩
-  · simp only [injection_two, Pi.add_apply]
-    ring
-  · rw [← hV']
+  exact propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB hGt V I).trans
+    (join_iff_parallelConn h₁ h₂ h₁₂ (le_of_rename h hA 0).1 (le_of_rename h hA 1).1 _ _ V I)
 
 /-! ### The phasor semantics -/
 
@@ -497,47 +538,9 @@ theorem phasorPortBehavior_cascade_iff (h : D.check N = true) (hpq : p ≠ q)
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     fin_cases j <;> rcases hx with rfl | rfl <;> first | exact absurd rfl hx0 |
       simp [Fin.exists_fin_two]
-  refine (phasorPortBehavior_iff_two h hpq hall hgr hA hB hGt s V I).trans ⟨?_, ?_⟩
-  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
-    have k₁ : JA 0 = I 0 := by
-      simpa [injection_two, h₁.symm, h₁₂.symm, h₁₃.symm] using
-        kcl_at hkcl h₁ (le_of_rename h hA 0).1
-    have k₂ : JA 1 + JB 0 = 0 := by
-      simpa [injection_two, h₂.symm, h₁₂, h₂₃.symm] using
-        kcl_at hkcl h₂ (le_of_rename h hA 1).1
-    have k₃ : JB 1 = I 1 := by
-      simpa [injection_two, h₃.symm, h₁₃, h₂₃] using
-        kcl_at hkcl h₃ (le_of_rename h hB 1).1
-    refine ⟨potential Φ x₂, JA 1, ?_, ?_⟩
-    · convert hJA using 1
-      · ext j
-        fin_cases j <;> simp [hV, Netlist.potential_zero]
-      · ext j
-        fin_cases j <;> simp [k₁]
-    · convert hJB using 1
-      · ext j
-        fin_cases j <;> simp [hV, Netlist.potential_zero]
-      · ext j
-        fin_cases j <;> simp [k₃, eq_neg_of_add_eq_zero_right k₂]
-  · rintro ⟨v, i, hP, hQ⟩
-    obtain ⟨Φ, hΦ⟩ := exists_potential_on N.netlist.nodes [(x₁, V 0), (x₂, v), (x₃, V 1)]
-      (by simp [h₁, h₂, h₃])
-      (by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-        exact ⟨(le_of_rename h hA 0).1, (le_of_rename h hA 1).1, (le_of_rename h hB 1).1⟩)
-      (by simp [h₁₂, h₁₃, h₂₃])
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hΦ
-    obtain ⟨p₁, p₂, p₃⟩ := hΦ
-    refine ⟨Φ, ![I 0, i], ![-i, I 1], ?_, ?_, fun g => ?_, fun j => ?_⟩
-    · convert hP using 1
-      ext j
-      fin_cases j <;> simp [p₁, p₂, Netlist.potential_zero]
-    · convert hQ using 1
-      ext j
-      fin_cases j <;> simp [p₂, p₃, Netlist.potential_zero]
-    · simp only [injection_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one]
-      ring
-    · fin_cases j <;> simp [p₁, p₃, Netlist.potential_zero]
+  exact (phasorPortBehavior_iff_two h hpq hall hgr hA hB hGt s V I).trans
+    (join_iff_cascade h₁ h₂ h₃ h₁₂ h₁₃ h₂₃ (le_of_rename h hA 0).1 (le_of_rename h hA 1).1
+      (le_of_rename h hB 1).1 _ _ V I)
 
 /-- **The parallel connection of two netlists referenced to a common ground, at every complex
 frequency** (the phasor counterpart of `dcPortBehavior_eq_parallelConn`). -/
@@ -553,35 +556,8 @@ theorem phasorPortBehavior_parallel_iff (h : D.check N = true) (hpq : p ≠ q)
         ((D.part q).netlist.PhasorPortBehavior (ports q) s) V I := by
   have hGt := endpoints_of_mem (hgr p) (hgr q) hA hB (G := ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
     fun j x hx _ => .inl ⟨j, by simpa [eq_comm] using hx⟩
-  refine (phasorPortBehavior_iff_two h hpq hall hgr hA hB hGt s V I).trans ⟨?_, ?_⟩
-  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
-    have k₁ : JA 0 + JB 0 = I 0 := by
-      simpa [injection_two, h₁.symm, h₁₂.symm] using kcl_at hkcl h₁ (le_of_rename h hA 0).1
-    have k₂ : JA 1 + JB 1 = I 1 := by
-      simpa [injection_two, h₂.symm, h₁₂] using kcl_at hkcl h₂ (le_of_rename h hA 1).1
-    have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
-        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := funext fun j => (hV j).symm
-    refine ⟨JA, JB, hV' ▸ hJA, hV' ▸ hJB, funext fun j => ?_⟩
-    fin_cases j
-    · exact k₁.symm
-    · exact k₂.symm
-  · rintro ⟨I₁, I₂, hP, hQ, rfl⟩
-    obtain ⟨Φ, hΦ⟩ := exists_potential_on N.netlist.nodes [(x₁, V 0), (x₂, V 1)]
-      (by simp [h₁, h₂])
-      (by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-        exact ⟨(le_of_rename h hA 0).1, (le_of_rename h hA 1).1⟩)
-      (by simp [h₁₂])
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hΦ
-    obtain ⟨p₁, p₂⟩ := hΦ
-    have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
-        potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := by
-      ext j
-      fin_cases j <;> simp [p₁, p₂, Netlist.potential_zero]
-    refine ⟨Φ, I₁, I₂, hV' ▸ hP, hV' ▸ hQ, fun g => ?_, fun j => ?_⟩
-    · simp only [injection_two, Pi.add_apply]
-      ring
-    · rw [← hV']
+  exact (phasorPortBehavior_iff_two h hpq hall hgr hA hB hGt s V I).trans
+    (join_iff_parallelConn h₁ h₂ h₁₂ (le_of_rename h hA 0).1 (le_of_rename h hA 1).1 _ _ V I)
 
 end TwoParts
 
