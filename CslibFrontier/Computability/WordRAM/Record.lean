@@ -148,25 +148,6 @@ theorem putBits_apply (addr : ℕ) (bits : List Bool) (mem : ℕ → ℕ) (a : �
   · rw [List.getElem?_eq_none (Nat.le_of_not_gt hi)]
     exact writeWords_of_not_owns (by simp only [Block.Owns]; omega)
 
-/-- Appending a bit to the write is equivalent to writing it first at the next address. -/
-theorem putBits_snoc (a : ℕ) (bs : List Bool) (b : Bool) (m : ℕ → ℕ) :
-    putBits a (bs ++ [b]) m = putBits a bs (Function.update m (a + bs.length) b.toNat) := by
-  funext i
-  by_cases hi : i < a
-  · have hne : i ≠ a + bs.length := by omega
-    simp [putBits_apply, hi, Function.update_of_ne hne]
-  · by_cases h : i - a < bs.length
-    · have ht : bs[i - a]? = some bs[i - a] := List.getElem?_eq_getElem h
-      simp [putBits_apply, hi, List.getElem?_append_left h, ht]
-    · have hlen : bs.length ≤ i - a := by omega
-      simp only [putBits_apply, hi, ite_false, List.getElem?_append_right hlen,
-        List.getElem?_eq_none hlen, Option.map_none, Option.getD_none]
-      by_cases he : i = a + bs.length
-      · simp [he]
-      · have hpos : 1 ≤ i - a - bs.length := by omega
-        have hn : ([b] : List Bool).length ≤ i - a - bs.length := hpos
-        simp [List.getElem?_eq_none hn, Function.update_of_ne he]
-
 /-- Writing no bits leaves memory unchanged. -/
 @[simp] theorem putBits_nil (a : ℕ) (m : ℕ → ℕ) : putBits a [] m = m := rfl
 
@@ -193,6 +174,11 @@ theorem putBits_comm (a b : ℕ) (u v : List Bool) (m : ℕ → ℕ) (h : a + u.
   · have ha : ¬ i < a := by omega
     have hlen : u.length ≤ i - a := by omega
     simp [putBits_apply, hi, ha, List.getElem?_eq_none hlen]
+
+/-- Appending a bit to the write is equivalent to writing it first at the next address. -/
+theorem putBits_snoc (a : ℕ) (bs : List Bool) (b : Bool) (m : ℕ → ℕ) :
+    putBits a (bs ++ [b]) m = putBits a bs (Function.update m (a + bs.length) b.toNat) := by
+  rw [putBits_append, ← putBits_comm a _ bs [b] m le_rfl, putBits_cons, putBits_nil]
 
 /-! ## Typed fixed-width record specifications -/
 

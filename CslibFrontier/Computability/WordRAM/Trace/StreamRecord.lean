@@ -40,24 +40,22 @@ namespace Cslib.WordRAM.RegisterTrace.Jobs.Writer
 
 open Reg Algorithms.Lean.Huffman
 
-/-- Append the bits of a payload in order, placing each one in the payload register first. -/
-private def payloadData : List Bool → Data 12 → Data 12
-  | [], x => x
-  | b :: bs, x => payloadData bs (appendData (x.set payload b.toNat))
-
-private theorem payloadData_reg (bits : List Bool) (x : Data 12) (r : Reg)
+private theorem foldPayload_reg (bits : List Bool) (x : Data 12) (r : Reg)
     (hc : r ≠ cursor) (hl : r ≠ len) (hp : r ≠ payload) :
-    (payloadData bits x).regs r = x.regs r := by
+    (bits.foldl (fun y b => appendData (y.set payload b.toNat)) x).regs r = x.regs r := by
   induction bits generalizing x with
   | nil => rfl
-  | cons _ _ ih => rw [payloadData, ih, appendData_reg _ r hc hl, Data.set_regs_of_ne hp]
+  | cons _ _ ih => rw [List.foldl_cons, ih, appendData_reg _ r hc hl, Data.set_regs_of_ne hp]
 
-private theorem payloadData_fields (bits : List Bool) (x : Data 12) :
-    (payloadData bits x).mem = putBits (x.regs cursor) bits x.mem ∧
-    (payloadData bits x).regs cursor = x.regs cursor + bits.length ∧
-    (payloadData bits x).regs len = x.regs len + bits.length := by
+private theorem foldPayload_fields (bits : List Bool) (x : Data 12) :
+    (bits.foldl (fun y b => appendData (y.set payload b.toNat)) x).mem =
+        putBits (x.regs cursor) bits x.mem ∧
+      (bits.foldl (fun y b => appendData (y.set payload b.toNat)) x).regs cursor =
+        x.regs cursor + bits.length ∧
+      (bits.foldl (fun y b => appendData (y.set payload b.toNat)) x).regs len =
+        x.regs len + bits.length := by
   induction bits generalizing x with
-  | nil => simp [payloadData]
+  | nil => simp
   | cons b bs ih =>
     let y := x.set payload b.toNat
     obtain ⟨hm, hc, hl⟩ := appendData_fields y
@@ -66,17 +64,17 @@ private theorem payloadData_fields (bits : List Bool) (x : Data 12) :
     have hyl : y.regs len = x.regs len := Data.set_regs_of_ne (by decide) _
     have hyp : y.regs payload = b.toNat := Data.set_regs_self _ _ _
     refine ⟨?_, ?_, ?_⟩
-    · rw [payloadData, hm', hm, hc, hyc, hyp, putBits_cons]
+    · rw [List.foldl_cons, hm', hm, hc, hyc, hyp, putBits_cons]
       rfl
-    · rw [payloadData, hc', hc, hyc, List.length_cons]
+    · rw [List.foldl_cons, hc', hc, hyc, List.length_cons]
       omega
-    · rw [payloadData, hl', hl, hyl, List.length_cons]
+    · rw [List.foldl_cons, hl', hl, hyl, List.length_cons]
       omega
 
-/-- The state after the effects of opening a record, appending the payload `bits` and closing
-it. -/
-def recordData (bits : List Bool) (x : Data 12) : Data 12 :=
-  closeData (payloadData bits (beginData x))
+/-- The state after the effects of opening a record, appending the payload `bits` (placing each
+bit in the payload register first) and closing it. -/
+@[expose] def recordData (bits : List Bool) (x : Data 12) : Data 12 :=
+  closeData (bits.foldl (fun y b => appendData (y.set payload b.toNat)) (beginData x))
 
 /-- The record's writes amount to installing one literal record at its chosen start cell,
 leaving all other memory untouched. -/
@@ -84,9 +82,9 @@ theorem recordData_mem (bits : List Bool) (x : Data 12) :
     (recordData bits x).mem = putBits (beginAddress x) (records (x.regs width) [bits]) x.mem := by
   have hw := length_bitsOfNat (x.regs width) bits.length
   obtain ⟨hb, hh, hcur, hlen, _⟩ := beginData_fields x
-  obtain ⟨hm, _, hl⟩ := payloadData_fields bits (beginData x)
-  have hheader := payloadData_reg bits (beginData x) header (by decide) (by decide) (by decide)
-  have hwidth := payloadData_reg bits (beginData x) width (by decide) (by decide) (by decide)
+  obtain ⟨hm, _, hl⟩ := foldPayload_fields bits (beginData x)
+  have hheader := foldPayload_reg bits (beginData x) header (by decide) (by decide) (by decide)
+  have hwidth := foldPayload_reg bits (beginData x) width (by decide) (by decide) (by decide)
   rw [beginData_reg x width (by decide) (by decide) (by decide) (by decide) (by decide)]
     at hwidth
   rw [recordData, closeData_mem, hm, hheader, hwidth, hl, hlen, Nat.zero_add, hcur, hb, hh,
@@ -103,18 +101,19 @@ theorem recordData_cursors (bits : List Bool) (x : Data 12) :
     (recordData bits x).regs limit = if x.regs limit < x.regs cursor + x.regs largest then
       x.regs limit + x.regs chunk else x.regs limit := by
   obtain ⟨_, _, hcur, _, hlim⟩ := beginData_fields x
-  have hcur' := (payloadData_fields bits (beginData x)).2.1
-  have hlim' := payloadData_reg bits (beginData x) limit (by decide) (by decide) (by decide)
+  have hcur' := (foldPayload_fields bits (beginData x)).2.1
+  have hlim' := foldPayload_reg bits (beginData x) limit (by decide) (by decide) (by decide)
   exact ⟨(closeData_reg _ cursor (by decide) (by decide) (by decide)).trans
       (hcur'.trans (by rw [hcur])),
     (closeData_reg _ limit (by decide) (by decide) (by decide)).trans (hlim'.trans hlim)⟩
 
 /-- A whole record leaves the chunk size, the largest record size, the header width and the
-constant one unchanged. These are the only registers that none of the three effects writes. -/
+constant one unchanged. These are exactly the registers that a record preserves for every
+payload. -/
 theorem recordData_reg (bits : List Bool) (x : Data 12) {r : Reg}
     (hr : r = chunk ∨ r = width ∨ r = largest ∨ r = one) :
     (recordData bits x).regs r = x.regs r := by
   rcases hr with rfl | rfl | rfl | rfl <;>
-    rw [recordData, closeData_reg, payloadData_reg, beginData_reg] <;> decide
+    rw [recordData, closeData_reg, foldPayload_reg, beginData_reg] <;> decide
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer
