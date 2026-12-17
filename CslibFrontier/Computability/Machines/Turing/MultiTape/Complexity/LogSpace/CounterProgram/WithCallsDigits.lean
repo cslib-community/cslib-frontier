@@ -228,6 +228,15 @@ positive. The local registers from `4` on hold the state. -/
   | _, 0, st => st
   | j, n + 1, st => scanFold f e₁ e₂ (j + 1) n (f j (e₁ j) (e₂ j) st)
 
+theorem scanFold_inv {f : ℕ → ℕ → ℕ → List ℕ → List ℕ} {e₁ e₂ : ℕ → ℕ} {Inv : List ℕ → Prop}
+    (hInv : ∀ i c₁ c₂ st, c₁ ≤ 12 → c₂ ≤ 12 → Inv st → Inv (f i c₁ c₂ st))
+    (he₁ : ∀ i, e₁ i ≤ 12) (he₂ : ∀ i, e₂ i ≤ 12) {st : List ℕ} (hst : Inv st) :
+    ∀ j n, Inv (scanFold f e₁ e₂ j n st) := by
+  intro j n
+  induction n generalizing j st with
+  | zero => exact hst
+  | succ n ih => exact ih (hInv _ _ _ _ (he₁ j) (he₂ j) hst) _
+
 theorem scanFold_succ' (f : ℕ → ℕ → ℕ → List ℕ → List ℕ) (e₁ e₂ : ℕ → ℕ) (j n : ℕ)
     (st : List ℕ) : scanFold f e₁ e₂ j (n + 1) st =
       f (j + n) (e₁ (j + n)) (e₂ (j + n)) (scanFold f e₁ e₂ j n st) := by
@@ -440,7 +449,7 @@ register back to `t` and put `t` in local register `0`. -/
     (.assign 0 (.sub (.reg 0) (.const ahead)))
 
 theorem scanExit_runs {pl ahead J t n : ℕ} {g st : List ℕ} (hR : Room W G pl J g)
-    (ht : t + ahead ≤ J) (hst : st.length ≤ 4) (hst' : ∀ v ∈ st, v ≤ J + 1023) :
+    (ht : t + ahead ≤ J) (hst : st.length ≤ 8) (hst' : ∀ v ∈ st, v ≤ J + 1023) :
     P.Runs w W G (scanExit pl ahead) (write g pl (t + ahead), 0 :: 0 :: 0 :: 0 :: st) n
       (write g pl t, t :: 0 :: 0 :: 0 :: st) := by
   have hb : ∀ a j, a ≤ J → j ≤ J → Fits W G (write g pl j, a :: 0 :: 0 :: 0 :: st) :=
