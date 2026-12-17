@@ -100,7 +100,7 @@ STEPS = (
     Step("lake build",
          ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all "
           "@/checkInitImports @/frontier_lint @mathlib/lint-style",)),
-    Step("lake lint", ("lake lint",)),
+    Step("lake lint", ("lake lint", "lake lint -- CslibFrontierResults.Registry")),
     Step("Test post-build Python tooling",
          ("command -v lake",
           "command -v lean",
@@ -133,7 +133,7 @@ STEPS = (
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
           "python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'")),
-    Step("lake exe lint-style", ("python3 -B scripts/lint_style.py",)),
+    Step("lint-style", ("python3 -B scripts/lint_style.py --no-build",)),
     Step("checkInitImports", ("lake exe checkInitImports",)),
 )
 

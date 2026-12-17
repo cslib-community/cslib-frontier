@@ -15,38 +15,29 @@ including resolved theorem and corollary names, originality flags, explicit revi
 and declaring registry file/line positions.
 
 Because `CslibFrontierResults` is built from a Lake `.submodules` glob without a checked-in
-aggregator barrel, this exporter discovers all `.lean` modules under `CslibFrontierResults/`
-relative to the workspace root (or `--src-dir DIR`) in deterministic sorted order and imports
-their compiled `.olean` outputs directly.
+aggregator barrel, this exporter discovers every `.lean` module under `CslibFrontierResults/`
+relative to the workspace root (or `--src-dir DIR`) via `Lean.forEachModuleInDir` (matching
+`Lake.Glob.submodules`) in deterministic sorted order and imports their compiled `.olean`
+outputs directly.
 -/
 
 open Lean CslibFrontierResults
 
-private def isIdentPart (s : String) : Bool :=
-  !s.isEmpty && s.toList.all fun c => c.isAlphanum || c == '_'
-
-private partial def discoverLeanModules (dir : System.FilePath) (prefixParts : List String)
-    (acc : Array Name := #[]) : IO (Array Name) := do
-  unless ← dir.isDir do return acc
-  let mut out := acc
-  for entry in ← dir.readDir do
-    let name := entry.fileName
-    let p := entry.path
-    if ← p.isDir then
-      if isIdentPart name then
-        out ← discoverLeanModules p (prefixParts ++ [name]) out
-    else if name.endsWith ".lean" then
-      let stem := (name.dropEnd 5).toString
-      if isIdentPart stem then
-        let modName := (prefixParts ++ [stem]).foldl (init := Name.anonymous) Name.str
-        out := out.push modName
-  return out
+private def discoverLeanModules (resultsDir : System.FilePath) : IO (Array Name) := do
+  unless ← resultsDir.isDir do
+    return #[]
+  let modsRef ← IO.mkRef (#[] : Array Name)
+  let root := `CslibFrontierResults
+  Lean.forEachModuleInDir resultsDir fun mod =>
+    modsRef.modify (·.push (root ++ mod))
+  return (← modsRef.get).qsort Name.lt
 
 private def parseArgs (args : List String) : IO (Bool × System.FilePath) := do
   let rec go (pretty : Bool) (srcDir : System.FilePath) : List String → IO (Bool × System.FilePath)
     | [] => pure (pretty, srcDir)
     | "--pretty" :: rest => go true srcDir rest
     | "--src-dir" :: dir :: rest => go pretty dir rest
+    | ["--src-dir"] => throw <| IO.userError "missing directory after --src-dir"
     | arg :: _ => throw <| IO.userError s!"unknown argument: {arg}"
   go false "." args
 
@@ -55,7 +46,7 @@ unsafe def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let resultsDir := srcDir / "CslibFrontierResults"
-  let mods := (← discoverLeanModules resultsDir ["CslibFrontierResults"]).qsort Name.lt
+  let mods ← discoverLeanModules resultsDir
   if mods.isEmpty then
     throw <| IO.userError s!"no Lean modules found under {resultsDir}"
   let imports := mods.map fun m => ({ module := m } : Import)

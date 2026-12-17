@@ -12,7 +12,10 @@ For any requested module that has no checked-in `<Module>.lean` file but has a m
 directory `<Module>/`, this wrapper writes an ephemeral `<Module>.lean` import list inside a
 temporary directory outside the repository, prepends that directory to `LEAN_SRC_PATH`, and runs
 the compiled `lint-style` binary directly from the repository root. Checked-in barrel files (such
-as `CslibFrontier.lean`) are read directly without generating a shadow copy.
+as `CslibFrontier.lean`) are read directly without generating a shadow copy. Note: because
+`Lean.SearchPath.findRootWithExt` matches on a module's root package, do not pass both a
+glob-built root (e.g. `CslibFrontierResults`) and a checked-in submodule under the same root
+in a single invocation.
 """
 
 from __future__ import annotations
@@ -38,10 +41,13 @@ def discover_submodules(root: Path, module: str) -> list[str]:
         raise ValueError(f"invalid module name: {module!r}")
     directory = root.joinpath(*parts)
     if directory.is_symlink() or not directory.is_dir():
-        raise ValueError(f"missing library directory: {directory}")
+        raise ValueError(f"missing or symlinked library directory: {directory}")
+    for entry in sorted(directory.rglob("*")):
+        if entry.is_symlink():
+            raise ValueError(f"symlinked entry under {module}: {entry.relative_to(root)}")
     modules: list[str] = []
     for path in sorted(directory.rglob("*.lean")):
-        if path.is_symlink() or not path.is_file():
+        if not path.is_file():
             continue
         rel_parts = path.relative_to(root).with_suffix("").parts
         if not all(IDENT_PART.fullmatch(part) for part in rel_parts):
@@ -61,7 +67,13 @@ def write_ephemeral_barrels(root: Path, modules: list[str], temp_dir: Path) -> l
             continue
         source_file = root.joinpath(*parts).with_suffix(".lean")
         source_dir = root.joinpath(*parts)
-        if source_file.is_file() or not source_dir.is_dir():
+        if source_file.is_symlink():
+            raise ValueError(f"symlinked barrel file: {source_file}")
+        if source_file.is_file():
+            continue
+        if source_dir.is_symlink():
+            raise ValueError(f"symlinked library directory: {source_dir}")
+        if not source_dir.is_dir():
             continue
         submodules = discover_submodules(root, module)
         barrel = temp_dir.joinpath(*parts).with_suffix(".lean")
@@ -75,37 +87,32 @@ def write_ephemeral_barrels(root: Path, modules: list[str], temp_dir: Path) -> l
 
 
 def resolve_lint_style(root: Path, *, allow_build: bool = True) -> tuple[str, dict[str, str]]:
-    """Return `(lint_style_binary, lake_env)` using `lake env`, building `@mathlib/lint-style` if needed."""
+    """Return `(lint_style_binary, lake_env)` using `lake env`, building `@mathlib/lint-style` when allowed."""
+    if allow_build:
+        subprocess.run(["lake", "build", "@mathlib/lint-style"], cwd=root, check=True)
     probe = (
         "import json, os, shutil; "
         "print(json.dumps({'binary': shutil.which('lint-style'), 'env': dict(os.environ)}))"
     )
-
-    def _capture() -> tuple[str | None, dict[str, str]]:
-        completed = subprocess.run(
-            ["lake", "env", sys.executable, "-c", probe],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        lines = [line for line in completed.stdout.splitlines() if line.strip()]
-        if not lines:
-            raise RuntimeError("`lake env` probe produced no output")
-        data = json.loads(lines[-1])
-        return data["binary"], data["env"]
-
-    binary, env = _capture()
-    if binary:
-        return binary, env
-    if not allow_build:
-        raise RuntimeError(
-            "`lint-style` binary not found in `lake env`; build `@mathlib/lint-style` first"
-        )
-    subprocess.run(["lake", "build", "@mathlib/lint-style"], cwd=root, check=True)
-    binary, env = _capture()
+    completed = subprocess.run(
+        ["lake", "env", sys.executable, "-B", "-P", "-c", probe],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lines = [line for line in completed.stdout.splitlines() if line.strip()]
+    if not lines:
+        raise RuntimeError("`lake env` probe produced no output")
+    data = json.loads(lines[-1])
+    binary, env = data["binary"], data["env"]
     if not binary:
-        raise RuntimeError("`lint-style` binary still not found after `lake build @mathlib/lint-style`")
+        hint = (
+            "after `lake build @mathlib/lint-style`"
+            if allow_build
+            else "in `lake env`; build `@mathlib/lint-style` first"
+        )
+        raise RuntimeError(f"`lint-style` binary not found {hint}")
     return binary, env
 
 
@@ -126,16 +133,17 @@ def run_lint_style(
         flags.append("--fix")
     with tempfile.TemporaryDirectory(prefix="cslib-frontier-lint-style-") as temp:
         temp_dir = Path(temp)
+        run_env = dict(env)
         created = write_ephemeral_barrels(root, modules, temp_dir)
         if created:
-            existing = env.get("LEAN_SRC_PATH", "")
-            env["LEAN_SRC_PATH"] = (
+            existing = run_env.get("LEAN_SRC_PATH", "")
+            run_env["LEAN_SRC_PATH"] = (
                 f"{temp_dir}{os.pathsep}{existing}" if existing else str(temp_dir)
             )
         completed = subprocess.run(
             [binary, *flags, *modules],
             cwd=root,
-            env=env,
+            env=run_env,
         )
         return completed.returncode
 
@@ -162,7 +170,12 @@ def main(argv: list[str] | None = None) -> int:
             fix=args.fix,
             allow_build=not args.no_build,
         )
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or "").strip()
+        suffix = f"\n{detail}" if detail else ""
+        print(f"lint_style: {error}{suffix}", file=sys.stderr)
+        return 1
+    except (OSError, RuntimeError, ValueError) as error:
         print(f"lint_style: {error}", file=sys.stderr)
         return 1
 
