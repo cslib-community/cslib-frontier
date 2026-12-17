@@ -10,6 +10,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Concrete
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
+import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
 import Mathlib.Algebra.Field.ZMod
@@ -561,6 +562,377 @@ example :
   exact ⟨hhalf.trans hrange, hdec_rows, isPPT_primeZeroNoiseFixedDist,
     advantage_primeZeroNoiseFixedDist_eq 0, by linarith, ⟨B1, hB1, hdec 0 (by norm_num)⟩,
     ⟨B2, hB2, hsrch 0 (by norm_num)⟩, hno_search⟩
+
+-- Concrete `(1, 2, 2)` noiseless decompositions, `goodSecretSet` witnesses, average-secret
+-- advantage, and fixed-secret `searchToDecisionWord_sampleLaw` instantiation.
+example :
+    realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0 =
+      (PMF.uniformOfFintype (Fin 1 → ZMod 2)).bind
+        (fixedSecretEnsemble 1 2 2 (PMF.pure 0)) ∧
+    searchGame 1 2 2 (PMF.pure 0) (fun w => pure w) =
+      (PMF.uniformOfFintype (Fin 1 → ZMod 2)).bind (fun s =>
+        searchGameForSecret 1 2 2 (PMF.pure 0) s (fun w => pure w)) ∧
+    (9 / 32 : ℝ) ≤
+      ((goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0) (9 / 32)).card : ℝ) /
+        ((2 : ℝ) ^ 1) ∧
+    (∃ s0 : Fin 1 → ZMod 2,
+      s0 ∈ goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0) (2 : ℝ)⁻¹) := by
+  have hreal := realEnsemble_eq_bind_fixedSecretEnsemble
+    (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0
+  have hsearch_law := searchGameForSecret_eq_sampleLaw 1 2 2 (PMF.pure 0)
+    (fun _ => 0) (fun w => pure w)
+  have hsearch_bind := searchGame_eq_bind_searchGameForSecret 1 2 2 (PMF.pure 0)
+    (fun w => pure w)
+  have havg := advantage_le_avg_fixedSecret 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+  have hsample_law := searchToDecisionWord_sampleLaw (n := 1) (m := 2) (q := 2)
+    (noise := PMF.pure 0) 0 primeZeroNoiseFixedDist (searchAmpTrials 1 2 0 2)
+    (searchAmpWidth 1 2 2 0 (searchAmpTrials 1 2 0 2)) 0
+  have hadv0 : (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0)
+        (primeZeroNoiseFixedDist 0))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+        (primeZeroNoiseFixedDist 0)) : ℝ) = 9 / 16 := by
+    rw [advantage_primeZeroNoiseFixedDist_eq 0]
+    norm_num
+  have hhalf := half_le_goodSecretFraction_of_advantage (n := 1) (m := 2) (q := 2) (PMF.pure 0)
+    (primeZeroNoiseFixedDist 0) (ε := (9 / 16 : ℝ)) (by norm_num) (by linarith)
+  have hgood_theta := goodSecretFraction_ge_of_advantage (n := 1) (m := 2) (q := 2) (PMF.pure 0)
+    (primeZeroNoiseFixedDist 0) (ε := (9 / 16 : ℝ)) (θ := (2 : ℝ)⁻¹) (by norm_num) (by linarith)
+  have hfrac8 : (8 : ℝ)⁻¹ ≤
+      ((goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+        (2 : ℝ)⁻¹).card : ℝ) / ((2 : ℝ) ^ 1) := by
+    norm_num at hgood_theta ⊢
+    exact hgood_theta
+  have hpos_card : 0 < (goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+      (2 : ℝ)⁻¹).card := by
+    by_contra hzero
+    have hcard0 : (goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+        (2 : ℝ)⁻¹).card = 0 := Nat.eq_zero_of_not_pos hzero
+    rw [hcard0] at hfrac8
+    norm_num at hfrac8
+  obtain ⟨s0, hs0⟩ := Finset.card_pos.mp hpos_card
+  have hcheck_avg := havg
+  have hcheck_slaw := hsearch_law
+  have hcheck_word_slaw := hsample_law
+  have hhalf_out : (9 / 32 : ℝ) ≤
+      ((goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0) (9 / 32)).card : ℝ) /
+        ((2 : ℝ) ^ 1) := by
+    norm_num at hhalf ⊢
+    exact hhalf
+  exact ⟨hreal, hsearch_bind, hhalf_out, s0, hs0⟩
+
+-- Concrete `(1, 2, 2)` re-randomization of `primeZeroNoiseFixedDist` and search recovery.
+example :
+    (∀ s : Fin 1 → ZMod 2,
+      (1 / 2 : ℝ) <
+        (Game.advantage
+          (distinguishingGame (fixedSecretEnsemble 1 2 2 (PMF.pure 0) s)
+            (rerandomizeDistinguisherWord 0 1 2 2 10 primeZeroNoiseFixedDist))
+          (distinguishingGame (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+            (rerandomizeDistinguisherWord 0 1 2 2 10 primeZeroNoiseFixedDist)) : ℝ)) ∧
+    (∀ s : Fin 1 → ZMod 2,
+      (1 / 2 : ℝ) <
+        Game.succProbability (searchGameForSecret 1
+          (searchSamples 1 2 (searchAmpTrials 1 2 0 2) 2) 2 (PMF.pure 0) s
+          (rerandomizeSearchWord 1 (searchSamples 1 2 (searchAmpTrials 1 2 0 2) 2) 2 10
+            (reduceSearchToDecisionWord 0 1 2 2 (searchAmpTrials 1 2 0 2)
+              (searchAmpWidth 1 2 2 0 (searchAmpTrials 1 2 0 2))
+              primeZeroNoiseFixedDist)))) := by
+  have hadv0 : (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0)
+        (primeZeroNoiseFixedDist 0))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+        (primeZeroNoiseFixedDist 0)) : ℝ) = 9 / 16 := by
+    rw [advantage_primeZeroNoiseFixedDist_eq 0]
+    norm_num
+  refine ⟨fun s => ?_, fun s => ?_⟩
+  · have hge := advantage_rerandomizeDistinguisherWord_ge (n := 1) (m := 2) (q := 2)
+      (width := 10) 0 (PMF.pure 0) primeZeroNoiseFixedDist s
+    rw [hadv0] at hge
+    norm_num at hge ⊢
+    linarith
+  · have h43 := fortyThreeEightieths_le_searchGame_fixedZeroNoise 0
+    have hge := succProbability_searchGameForSecret_rerandomizeSearchWord
+      (n := 1) (m := searchSamples 1 2 (searchAmpTrials 1 2 0 2) 2) (q := 2) (width := 10)
+      (PMF.pure 0) (reduceSearchToDecisionWord 0 1 2 2 (searchAmpTrials 1 2 0 2)
+        (searchAmpWidth 1 2 2 0 (searchAmpTrials 1 2 0 2)) primeZeroNoiseFixedDist) s
+    simp only [Game.coe_succProbability] at h43 hge ⊢
+    norm_num at hge ⊢
+    linarith
+
+-- Concrete `(1, 2, 2)` amplification bounds (`uniform_le`, `goodSecret_ge`, `exp_bounds`,
+-- `advantage_amplifyDistinguisherWord_ge_of_goodFraction`,
+-- `allSecret_exp_bounds_of_avg_advantage`).
+example :
+    (∃ s0 ∈ goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0) (2 : ℝ)⁻¹,
+      (Game.succProbability (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => ampDistTrials 2 2 * 2) (fun _ => 2) 0)
+          (amplifyDistinguisherWord 0 1 2 2 (ampDistTrials 2 2)
+            (ampDistWidth 1 2 2 (ampDistTrials 2 2) 2) 2 primeZeroNoiseFixedDist)) : ℝ) ≤
+          (1 / 4 : ℝ) ∧
+        (3 / 4 : ℝ) ≤
+          (Game.succProbability (distinguishingGame
+            (fixedSecretEnsemble 1 (ampDistTrials 2 2 * 2) 2 (PMF.pure 0) s0)
+            (amplifyDistinguisherWord 0 1 2 2 (ampDistTrials 2 2)
+              (ampDistWidth 1 2 2 (ampDistTrials 2 2) 2) 2
+              primeZeroNoiseFixedDist)) : ℝ)) ∧
+    (1 / 16 : ℝ) ≤
+      (Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => ampDistTrials 2 10 * 2) (fun _ => 2)
+            (fun _ => PMF.pure 0) 0)
+          (amplifyDistinguisherWord 0 1 2 2 (ampDistTrials 2 10)
+            (ampDistWidth 1 2 2 (ampDistTrials 2 10) 10) 2 primeZeroNoiseFixedDist))
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => ampDistTrials 2 10 * 2) (fun _ => 2) 0)
+          (amplifyDistinguisherWord 0 1 2 2 (ampDistTrials 2 10)
+            (ampDistWidth 1 2 2 (ampDistTrials 2 10) 10) 2
+            primeZeroNoiseFixedDist)) : ℝ) := by
+  have hadv0 : (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0)
+        (primeZeroNoiseFixedDist 0))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+        (primeZeroNoiseFixedDist 0)) : ℝ) = 9 / 16 := by
+    rw [advantage_primeZeroNoiseFixedDist_eq 0]
+    norm_num
+  have hgood_theta := goodSecretFraction_ge_of_advantage (n := 1) (m := 2) (q := 2) (PMF.pure 0)
+    (primeZeroNoiseFixedDist 0) (ε := (9 / 16 : ℝ)) (θ := (2 : ℝ)⁻¹) (by norm_num) (by linarith)
+  have hfrac8 : (8 : ℝ)⁻¹ ≤
+      ((goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+        (2 : ℝ)⁻¹).card : ℝ) / ((2 : ℝ) ^ 1) := by
+    norm_num at hgood_theta ⊢
+    exact hgood_theta
+  have hpos_card : 0 < (goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+      (2 : ℝ)⁻¹).card := by
+    by_contra hzero
+    have hcard0 : (goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+        (2 : ℝ)⁻¹).card = 0 := Nat.eq_zero_of_not_pos hzero
+    rw [hcard0] at hfrac8
+    norm_num at hfrac8
+  obtain ⟨s0, hs0⟩ := Finset.card_pos.mp hpos_card
+  have hunif_amp := amplifyDistinguisherWord_uniform_le (n := 1) (m := 2) (q := 2)
+    (N := ampDistTrials 2 2) (width := ampDistWidth 1 2 2 (ampDistTrials 2 2) 2) (C := 2)
+    0 primeZeroNoiseFixedDist (by decide) (by decide)
+  have hgood_amp := amplifyDistinguisherWord_goodSecret_ge (n := 1) (m := 2) (q := 2)
+    (N := ampDistTrials 2 2) (width := ampDistWidth 1 2 2 (ampDistTrials 2 2) 2) (C := 2)
+    0 (PMF.pure 0) primeZeroNoiseFixedDist (by decide) (by decide) hs0
+  have hexp_amp := amplifyDistinguisherWord_exp_bounds (n := 1) (m := 2) (q := 2) (C := 2) (t := 2)
+    0 (PMF.pure 0) primeZeroNoiseFixedDist (by decide)
+  have hamp_adv := advantage_amplifyDistinguisherWord_ge_of_goodFraction (n := 1) (m := 2) (q := 2)
+    (C_gap := 2) (C_frac := 8) 0 (PMF.pure 0) primeZeroNoiseFixedDist (by decide) (by decide)
+    hfrac8
+  have hall_exp := allSecret_exp_bounds_of_avg_advantage (n := 1) (m := 2) (q := 2) (C := 2)
+    (t := 2) 0 (PMF.pure 0) primeZeroNoiseFixedDist (by decide) (by linarith)
+  have hcheck_unif := hunif_amp
+  have hcheck_good := hgood_amp
+  have hcheck_all := hall_exp.1
+  have hexp_unif : (Game.succProbability (distinguishingGame
+      (uniformEnsemble (fun _ => 1) (fun _ => ampDistTrials 2 2 * 2) (fun _ => 2) 0)
+      (amplifyDistinguisherWord 0 1 2 2 (ampDistTrials 2 2)
+        (ampDistWidth 1 2 2 (ampDistTrials 2 2) 2) 2 primeZeroNoiseFixedDist)) : ℝ) ≤
+      (1 / 4 : ℝ) := by
+    norm_num at hexp_amp ⊢
+    exact hexp_amp.1
+  have hexp_good : (3 / 4 : ℝ) ≤
+      (Game.succProbability (distinguishingGame
+        (fixedSecretEnsemble 1 (ampDistTrials 2 2 * 2) 2 (PMF.pure 0) s0)
+        (amplifyDistinguisherWord 0 1 2 2 (ampDistTrials 2 2)
+          (ampDistWidth 1 2 2 (ampDistTrials 2 2) 2) 2 primeZeroNoiseFixedDist)) : ℝ) := by
+    have hexp_s0 := hexp_amp.2 s0 (by simpa only [Nat.cast_ofNat] using hs0)
+    norm_num at hexp_s0 ⊢
+    exact hexp_s0
+  have h82 : (8 : ℕ) + 2 = 10 := rfl
+  rw [h82] at hamp_adv
+  norm_num at hamp_adv
+  exact ⟨⟨s0, hs0, hexp_unif, hexp_good⟩, hamp_adv⟩
+
+-- Concrete `(1, 2, 2)` Lemma 4.2 worst-case search bounds (`reduceSearchToDecisionWord`
+-- directly and via good-fraction amplification).
+example :
+    (∀ s : Fin 1 → ZMod 2,
+      (3 / 4 : ℝ) ≤
+        Game.succProbability (searchGameForSecret 1
+          (searchSamples 1 2 (searchAmpTrials 1 2 2 2) 2) 2 (PMF.pure 0) s
+          (reduceSearchToDecisionWord 0 1 2 2 (searchAmpTrials 1 2 2 2)
+            (searchAmpWidth 1 2 2 2 (searchAmpTrials 1 2 2 2))
+            primeZeroNoiseFixedDist))) ∧
+    (∀ s : Fin 1 → ZMod 2,
+      (3 / 4 : ℝ) ≤
+        Game.succProbability (searchGameForSecret 1
+          (searchSamples 1 2 (searchAmpTrials 1 2 2 (2 * 8)) (ampDistTrials 2 (8 + 2) * 2)) 2
+          (PMF.pure 0) s
+          (reduceSearchToDecisionWord 0 1 (ampDistTrials 2 (8 + 2) * 2) 2
+            (searchAmpTrials 1 2 2 (2 * 8))
+            (searchAmpWidth 1 (ampDistTrials 2 (8 + 2) * 2) 2 2
+              (searchAmpTrials 1 2 2 (2 * 8)))
+            (fun κ' w => amplifyDistinguisherWord κ' 1 2 2 (ampDistTrials 2 (8 + 2))
+              (ampDistWidth 1 2 2 (ampDistTrials 2 (8 + 2)) (8 + 2)) 2
+              primeZeroNoiseFixedDist w)))) := by
+  have hadv0 : (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0)
+        (primeZeroNoiseFixedDist 0))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+        (primeZeroNoiseFixedDist 0)) : ℝ) = 9 / 16 := by
+    rw [advantage_primeZeroNoiseFixedDist_eq 0]
+    norm_num
+  have hgood_theta := goodSecretFraction_ge_of_advantage (n := 1) (m := 2) (q := 2) (PMF.pure 0)
+    (primeZeroNoiseFixedDist 0) (ε := (9 / 16 : ℝ)) (θ := (2 : ℝ)⁻¹) (by norm_num) (by linarith)
+  have hfrac8 : (8 : ℝ)⁻¹ ≤
+      ((goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist 0)
+        (2 : ℝ)⁻¹).card : ℝ) / ((2 : ℝ) ^ 1) := by
+    norm_num at hgood_theta ⊢
+    exact hgood_theta
+  refine ⟨fun s => ?_, fun s => ?_⟩
+  · have hpow := one_sub_inv_two_pow_le_reduceSearchToDecisionWord (n := 1) (m := 2) (q := 2)
+      (κ := 0) (C := 2) (t := 2) (PMF.pure 0) primeZeroNoiseFixedDist (by decide) (by linarith) s
+    norm_num at hpow ⊢
+    exact hpow
+  · have hpow := one_sub_inv_two_pow_le_reduceSearchFromGoodFractionWord
+      (n := 1) (m := 2) (q := 2) (κ := 0) (C_gap := 2) (C_frac := 8) (t := 2)
+      (PMF.pure 0) primeZeroNoiseFixedDist (by decide) (by decide) hfrac8
+      (fun κ' w => amplifyDistinguisherWord κ' 1 2 2 (ampDistTrials 2 (8 + 2))
+        (ampDistWidth 1 2 2 (ampDistTrials 2 (8 + 2)) (8 + 2)) 2 primeZeroNoiseFixedDist w)
+      rfl s
+    dsimp only at hpow
+    norm_num at hpow ⊢
+    exact hpow
+
+-- Asymptotic PPT witnesses (`isPPT_*` and `isPPTOn_*`) for re-randomizers and amplification.
+example :
+    IsPPT encBool (fun κ w =>
+      rerandomizeDistinguisherWord κ 1 2 2 10 primeZeroNoiseFixedDist w) ∧
+    IsPPT encBits (fun _ w =>
+      rerandomizeSearchWord 1 2 2 10 (fun _ => pure ([] : List Bool)) w) ∧
+    IsPPT encBool (fun κ w =>
+      amplifyDistinguisherWord κ 1 2 2 8 10 2 primeZeroNoiseFixedDist w) := by
+  have hn : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary :=
+    ComputableInPolyTime.const 1
+  have hm : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hq : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hw : ComputableInPolyTime (fun _ : ℕ => 10) encUnary encUnary :=
+    ComputableInPolyTime.const 10
+  have hN : ComputableInPolyTime (fun _ : ℕ => 8) encUnary encUnary :=
+    ComputableInPolyTime.const 8
+  have hC : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hid : ComputableInPolyTime (fun κ : ℕ => κ) encUnary encUnary := by realize_ppt
+  have hw0 : ComputableInPolyTime (fun _ : ℕ => ([] : List Bool)) encUnary encBits :=
+    ComputableInPolyTime.const ([] : List Bool)
+  have htriv : IsPPT encBits (fun (_ : ℕ) (_ : List Bool) => pure ([] : List Bool)) :=
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+  have h1 := isPPTOn_rerandomizeDistinguisherWord
+    hid hn hm hq hw hw0 isPPT_primeZeroNoiseFixedDist
+  have h2 := isPPTOn_rerandomizeSearchWord hid hn hm hq hw hw0 htriv
+  have h3 := isPPTOn_amplifyDistinguisherWord
+    hid hn hm hq hN hw hC hw0 isPPT_primeZeroNoiseFixedDist
+  have hc1 := h1
+  have hc2 := h2
+  have hc3 := h3
+  exact ⟨isPPT_rerandomizeDistinguisherWord hn hm hq hw isPPT_primeZeroNoiseFixedDist,
+    isPPT_rerandomizeSearchWord hn hm hq hw htriv,
+    isPPT_amplifyDistinguisherWord hn hm hq hN hw hC isPPT_primeZeroNoiseFixedDist⟩
+
+-- Asymptotic `exists_worstCaseSearchSolver_*` non-vacuity and contradiction with
+-- `primeDecisionLWE_of_worstCaseSearch` at `(1, 2, 2)` under `PMF.pure 0`.
+example :
+    (∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
+      ∃ W : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits W ∧
+        ∃ᶠ κ : ℕ in Filter.atTop, ∀ s : Fin 1 → ZMod 2,
+          1 - (2 : ℝ) ^ (-(κ : ℤ)) ≤
+            Game.succProbability (searchGameForSecret 1 (M κ) 2 (PMF.pure 0) s (W κ))) ∧
+    ¬ (∀ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary →
+        ∀ W : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits W →
+          ∀ᶠ κ : ℕ in Filter.atTop, ∃ s : Fin 1 → ZMod 2,
+            (Game.succProbability (searchGameForSecret 1 (M κ) 2 (PMF.pure 0) s (W κ)) : ℝ) <
+              1 - (2 : ℝ) ^ (-(κ : ℤ))) := by
+  have hn : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary :=
+    ComputableInPolyTime.const 1
+  have hm : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hq : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hnonnegl : ¬ Negligible fun κ => Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+        (primeZeroNoiseFixedDist κ))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) κ)
+        (primeZeroNoiseFixedDist κ)) := by
+    have heq : (fun κ => Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+          (primeZeroNoiseFixedDist κ))
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) κ)
+          (primeZeroNoiseFixedDist κ))) = fun _ => (9 / 16 : ℝ≥0) :=
+      funext advantage_primeZeroNoiseFixedDist_eq
+    rw [heq]
+    exact not_negligible_const (by norm_num)
+  have hsol_adv := exists_worstCaseSearchSolver_of_nonnegl_advantage
+    (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+    hn hm hq primeZeroNoiseFixedDist isPPT_primeZeroNoiseFixedDist hnonnegl
+  have hsol_not := exists_worstCaseSearchSolver_of_not_primeDecisionLWE
+    (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+    hn hm hq not_primeDecisionLWE_fixedZeroNoise
+  have hc_not := hsol_not
+  exact ⟨hsol_adv, fun hhard => not_primeDecisionLWE_fixedZeroNoise
+    (primeDecisionLWE_of_worstCaseSearch (fun _ => 1) (fun _ => 2) (fun _ => 2)
+      (fun _ => PMF.pure 0) hn hm hq hhard)⟩
+
+-- Asymptotic `exists_worstCaseSearchSolver_of_nonnegl_goodFraction` instantiation at `(1, 2, 2)`.
+example :
+    ∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
+      ∃ W : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits W ∧
+        ∃ᶠ κ : ℕ in Filter.atTop, ∀ s : Fin 1 → ZMod 2,
+          1 - (2 : ℝ) ^ (-(κ : ℤ)) ≤
+            Game.succProbability (searchGameForSecret 1 (M κ) 2 (PMF.pure 0) s (W κ)) := by
+  have hn : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary :=
+    ComputableInPolyTime.const 1
+  have hm : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hq : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hfreq_frac : ∃ᶠ κ : ℕ in Filter.atTop,
+      ((8 : ℕ) : ℝ)⁻¹ ≤
+        ((goodSecretSet 1 2 2 (PMF.pure 0) (primeZeroNoiseFixedDist κ)
+          ((2 : ℕ) : ℝ)⁻¹).card : ℝ) / ((2 : ℝ) ^ 1) := by
+    refine Filter.Frequently.of_forall fun κ => ?_
+    have hadv_k : (9 / 16 : ℝ) ≤ (Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0)
+          (primeZeroNoiseFixedDist κ))
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+          (primeZeroNoiseFixedDist κ)) : ℝ) := by
+      have hk := advantage_primeZeroNoiseFixedDist_eq κ
+      have heq1 :
+          realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0 =
+            realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) κ := rfl
+      have heq2 :
+          uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0 =
+            uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) κ := rfl
+      rw [heq1, heq2, hk]
+      norm_num
+    have hgf := goodSecretFraction_ge_of_advantage (n := 1) (m := 2) (q := 2) (PMF.pure 0)
+      (primeZeroNoiseFixedDist κ) (ε := (9 / 16 : ℝ)) (θ := (2 : ℝ)⁻¹) (by norm_num) hadv_k
+    norm_num at hgf ⊢
+    exact hgf
+  exact exists_worstCaseSearchSolver_of_nonnegl_goodFraction
+    (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+    hn hm hq primeZeroNoiseFixedDist isPPT_primeZeroNoiseFixedDist
+    (p_gap := fun _ => 2) (p_frac := fun _ => 8)
+    (PolynomiallyBounded.const 2) (fun _ => by decide)
+    (PolynomiallyBounded.const 8) (fun _ => by decide) hfreq_frac
 
 end ConcreteTests
 

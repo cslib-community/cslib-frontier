@@ -981,26 +981,6 @@ private theorem eval_reduceSearchToDecisionExact (n m q : ℕ) [Fact (Nat.Prime 
         rw [← Probability.PMF.pi_bind]
         exact congrArg (fun ν : ∀ o, PMF (Fin N → Bool) => (PMF.pi ν).bind _) (funext hK)
 
-private theorem searchGame_reduceSearchToDecisionExact {n m q : ℕ} [Fact (Nat.Prime q)]
-    (κ : ℕ) (noise : PMF (ZMod q)) (adversary : ℕ → List Bool → ProbComp Bool) (N : ℕ) :
-    (PMF.uniformOfFintype (Fin n → ZMod q)).bind (fun s =>
-      (PMF.pi fun o => PMF.pi fun _ : Fin N =>
-        estimatorLaw noise (fun M => adversary κ (encMatrix m (n + 1) q M)) s o).bind fun X =>
-          PMF.pure (decide (∀ j : Fin n,
-            argmaxGuess q (trueCount (X none))
-              (List.ofFn fun g : Fin q => trueCount (X (some (j, (g.val : ZMod q))))) =
-              (s j).val))) =
-      searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecisionExact κ n m q N adversary) := by
-  simp only [searchGame, pmf_norm]
-  refine congrArg _ (funext fun s => ?_)
-  have hev := eval_reduceSearchToDecisionExact n m q κ noise adversary N s
-  have hev_map := congrArg (PMF.map fun w => decide (w = encZModVec n q s)) hev
-  rw [PMF.map_bind, PMF.map_bind] at hev_map
-  simp only [PMF.map, PMF.pure_bind, Function.comp_def, encIntBin_map_ofFn_eq_encZModVec]
-    at hev_map
-  simpa only [sampleLaw, pmf_norm] using hev_map.symm
-
 private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     (noise : PMF (ZMod q)) (D : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
     (N : ℕ) (s : Fin n → ZMod q) :
@@ -1058,31 +1038,42 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
           Fintype.card_fin, ZMod.card, nsmul_eq_mul, B]
         push_cast; ring
 
-/-- Concrete finite-budget success bound for the exact-uniform computable-argmax twin
-`reduceSearchToDecisionExact`. -/
-private theorem searchToDecisionExact {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZMod q)}
-    (κ : ℕ) (adversary : ℕ → List Bool → ProbComp Bool) (N : ℕ) :
+/-- Per-secret concrete search-to-decision bound for `reduceSearchToDecisionWord` at fixed `s`. -/
+theorem searchToDecisionWord_sampleLaw {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZMod q)}
+    (κ : ℕ) (adversary : ℕ → List Bool → ProbComp Bool) (N width : ℕ) (s : Fin n → ZMod q) :
     1 - (n * q + 1) * (2 * Real.exp (-(N * (Game.advantage
-        (distinguishingGame
-          (realEnsemble (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
-          (adversary κ))
-        (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
-          (adversary κ)) : ℝ) ^ 2) / 8)) ≤
-      Game.succProbability (searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecisionExact κ n m q N adversary)) := by
-  set D := fun M : Matrix (Fin m) (Fin (n + 1)) (ZMod q) => adversary κ (encMatrix m (n + 1) q M)
-  set B := (n * q + 1) * (2 * Real.exp (-(N * |(realLaw noise D true).toReal -
+          (distinguishingGame (realEnsemble (fun _ => n) (fun _ => m) (fun _ => q)
+            (fun _ => noise) 0) (adversary κ))
+          (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
+            (adversary κ)) : ℝ) ^ 2) / 8)) -
+        ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
+      Game.succProbability ((sampleLaw n (searchSamples n q N m) q noise s).bind fun P =>
+        (ProbComp.eval (reduceSearchToDecisionWord κ n m q N width adversary
+          (encMatrix _ (n + 1) q P))).map fun w => decide (w = encZModVec n q s)) := by
+  let D := fun M : Matrix (Fin m) (Fin (n + 1)) (ZMod q) => adversary κ (encMatrix m (n + 1) q M)
+  let B := (n * q + 1) * (2 * Real.exp (-(N * |(realLaw noise D true).toReal -
     (uniformLaw D true).toReal| ^ 2) / 8))
-  have hB : 0 ≤ B := by positivity
-  set game := searchGame n (searchSamples n q N m) q noise
-    (reduceSearchToDecisionExact κ n m q N adversary) with hgame
-  simp only [Game.coe_advantage, Game.coe_succProbability, distinguishingGame_eq_bind,
-    realEnsemble, uniformEnsemble, pmf_norm]
-  change 1 - B ≤ (game true).toReal
-  have hfalse : game false ≤ ENNReal.ofReal B := by
-    rw [hgame, ← searchGame_reduceSearchToDecisionExact κ noise adversary N]
-    exact PMF.bind_apply_le_on_support _ fun s _ => searchGame_exact_false_le noise D N s
-  linarith [PMF.toReal_false_eq_one_sub game, ENNReal.toReal_le_of_le_ofReal hB hfalse]
+  have hev := congrArg (PMF.map fun w => decide (w = encZModVec n q s))
+    (eval_reduceSearchToDecisionExact n m q κ noise adversary N s)
+  rw [PMF.map_bind, PMF.map_bind] at hev
+  simp only [PMF.map, PMF.pure_bind, Function.comp_def, encIntBin_map_ofFn_eq_encZModVec] at hev
+  have hexact := ENNReal.toReal_le_of_le_ofReal (by positivity : 0 ≤ B) (by
+    simpa only [PMF.map, Function.comp_def, D, ← hev] using searchGame_exact_false_le noise D N s)
+  rw [PMF.toReal_false_eq_one_sub] at hexact
+  let ε : ℝ := ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width)
+  have hENN : ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width) =
+      ENNReal.ofReal ε := by
+    rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_div_of_pos (pow_pos two_pos width), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
+  have hdiff := (CloseTo.bind_right (sampleLaw n (searchSamples n q N m) q noise s) fun P _ =>
+    hENN ▸ (closeTo_reduceSearchToDecisionExact_word κ n m q N width adversary
+      (encMatrix _ (n + 1) q P)).map fun w => decide (w = encZModVec n q s)).abs_toReal_sub_le
+        (by positivity : 0 ≤ ε) {true}
+  simp only [PMF.toOuterMeasure_apply_singleton, ← Game.coe_succProbability, Game.coe_advantage,
+    distinguishingGame_eq_bind, realEnsemble, uniformEnsemble, B, D, realLaw, uniformLaw,
+    PMF.map, Function.comp_def, pmf_norm] at hexact hdiff ⊢
+  linarith [(abs_le.mp hdiff).right]
 
 /-- Concrete finite-budget search success bound for the computable PPT reduction
 `reduceSearchToDecisionWord`, combining the Hoeffding bound for `reduceSearchToDecisionExact` with
@@ -1098,30 +1089,12 @@ theorem searchToDecisionWord {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZM
         ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
       Game.succProbability (searchGame n (searchSamples n q N m) q noise
         (reduceSearchToDecisionWord κ n m q N width adversary)) := by
-  let ε : ℝ := ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width)
-  have hε : 0 ≤ ε := by positivity
-  have hENN :
-      ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width) =
-        ENNReal.ofReal ε := by
-    dsimp only [ε]
-    rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast,
-      ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast]
-    simp [ENNReal.ofReal_pow]
-  have hclose : CloseTo
-      (searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecisionExact κ n m q N adversary))
-      (searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecisionWord κ n m q N width adversary))
-      (ENNReal.ofReal ε) := by
-    simp only [searchGame, pmf_norm, ← hENN]
-    refine CloseTo.bind_right _ fun s _ => CloseTo.bind_right _ fun A _ =>
-      CloseTo.bind_right _ fun e _ => ?_
-    exact (closeTo_reduceSearchToDecisionExact_word κ n m q N width adversary _).map _
-  have hdiff := hclose.abs_toReal_sub_le hε {true}
-  rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
-    ← Game.coe_succProbability, ← Game.coe_succProbability] at hdiff
-  have hexact := searchToDecisionExact (n := n) (m := m) (q := q) (noise := noise) κ adversary N
-  linarith [(abs_le.mp hdiff).right]
+  rw [searchGame, Game.coe_succProbability,
+    ← ENNReal.ofReal_le_iff_le_toReal (PMF.apply_ne_top _ _)]
+  refine Probability.PMF.le_bind_apply_on_support _ fun s _ => ?_
+  rw [ENNReal.ofReal_le_iff_le_toReal (PMF.apply_ne_top _ _), ← Game.coe_succProbability]
+  simpa only [sampleLaw, PMF.map, pmf_norm] using
+    searchToDecisionWord_sampleLaw κ adversary N width s
 
 private theorem exp_mul_add_le (a b : ℝ) (hb : 4 ≤ b) :
     (a + 1) * (2 * Real.exp (-(a + b))) ≤ 2 / 5 := by

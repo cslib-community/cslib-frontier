@@ -14352,6 +14352,7 @@ public import CslibFrontier.Crypto.Computational.RSASignature
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Batch
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Basic
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessLowerBound
+public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.RowBandwidth
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Decider
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Interpretation
