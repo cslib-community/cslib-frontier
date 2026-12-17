@@ -15,9 +15,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 State-soundness invariants, public-equivalence preservation, and backdoor frame lemmas for
 `HComMulState` supporting single-corrupt-party (`h ∉ C ∧ 1 - h ∈ C`) simulation of
 `authGMW2Protocol` against `fAuthGMW 2` in this library's call-bounded, static-corruption,
-pull-based UC port model (adapting [Canetti2020], Section 4). The full single-corrupt,
-both-honest, full `Realizes`, and completeness proofs are outside this module and tracked by
-#1212.
+pull-based UC port model (adapting [Canetti2020], Section 4). The single-corrupt simulator,
+full `Realizes`, and completeness proofs are outside this module and tracked by #1212.
 
 ## Main definitions
 
@@ -103,31 +102,6 @@ theorem bank_reqMul (hm : HComMulState) (i k : Fin 2) (mId : ℕ) (sp : MulSpec)
     agmwBank (hm.stepInput i (.reqMul mId sp)).2 k = agmwBank hm k := by
   dsimp only [HComMulState.stepInput]; split <;> rfl
 
-private theorem stepInput_commit_eq {hm : HComMulState} {i : Fin 2} {id : ℕ} {b : Bool}
-    (hlt : id < (agmwBank hm i).cap) (hnone : (agmwBank hm i).bits id = none) :
-    (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, HComMulState.setBankBit]
-  simp only [agmwBank] at hlt hnone
-  simp [hlt, hnone]
-
-private theorem stepInput_openLin_eq {hm : HComMulState} {i : Fin 2} {ids : List ℕ}
-    (hall : (agmwBank hm i).allCommitted ids = true) :
-    (hm.stepInput i (.openLin ids)).2 =
-      agmwSetBankOpened hm i ids (xorBits (agmwBank hm i).bits ids) := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, agmwSetBankOpened]
-  simp only [agmwBank] at hall ⊢
-  simp [hall]
-
-private theorem bank_simProveAnd (hm : HComMulState) (i k : Fin 2) (a b d : ℕ) :
-    agmwBank (agmwSimProveAnd i a b d hm) k = agmwBank hm k := by
-  dsimp only [agmwSimProveAnd]; split <;> rfl
-
-private theorem mul_simProveAnd (hm : HComMulState) (i : Fin 2) (a b d : ℕ) :
-    (agmwSimProveAnd i a b d hm).mulSlots = hm.mulSlots := by
-  dsimp only [agmwSimProveAnd]; split <;> rfl
-
 private theorem pick_corruptMulShares {s : HComMulState} {h : Fin 2}
     (hh : h ∉ s.corrupt) (hc : 1 - h ∈ s.corrupt) (a b cs : Bool) :
     agmwPickShare (1 - h) (s.corruptMulShares a b cs) = cs := by
@@ -143,7 +117,7 @@ private theorem stepInput_commit_cases (hm : HComMulState) (i : Fin 2) (id : ℕ
       (id < (agmwBank hm i).cap ∧ (agmwBank hm i).bits id = none ∧
         (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b) := by
   by_cases hc : id < (agmwBank hm i).cap ∧ (agmwBank hm i).bits id = none
-  · exact Or.inr ⟨hc.1, hc.2, stepInput_commit_eq hc.1 hc.2⟩
+  · exact Or.inr ⟨hc.1, hc.2, agmw_stepInput_commit_eq hc.1 hc.2⟩
   · left
     dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
       HCom2State.stepInput, HComState.stepSender]
@@ -156,7 +130,7 @@ private theorem stepInput_openLin_cases (hm : HComMulState) (i : Fin 2) (ids : L
         (hm.stepInput i (.openLin ids)).2 =
           agmwSetBankOpened hm i ids (xorBits (agmwBank hm i).bits ids)) := by
   by_cases ha : (agmwBank hm i).allCommitted ids = true
-  · exact Or.inr ⟨ha, stepInput_openLin_eq ha⟩
+  · exact Or.inr ⟨ha, agmw_stepInput_openLin_eq ha⟩
   · left
     dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
       HCom2State.stepInput, HComState.stepSender]
@@ -320,7 +294,7 @@ theorem HMOutSound.setBankOpened {hm : HComMulState} (h : HMOutSound hm)
 
 theorem HMOutSound.simProveAnd {hm : HComMulState} (h : HMOutSound hm)
     (i : Fin 2) (a b d : ℕ) : HMOutSound (agmwSimProveAnd i a b d hm) := fun mId k hk => by
-  rw [mul_simProveAnd] at hk ⊢; rw [bank_simProveAnd]; exact h mId k hk
+  rw [agmw_mul_simProveAnd] at hk ⊢; rw [agmw_bank_simProveAnd]; exact h mId k hk
 
 private theorem HMOutSound.setMul {hm : HComMulState} (h : HMOutSound hm) (mId : ℕ) (sl : MulSlot)
     (hsl : ∀ k, sl.outCommitted k = true → ∃ sp uv, sl.req 0 = some sp ∧ sl.shares = some uv ∧
@@ -497,6 +471,24 @@ private theorem HMSound.stepInput_reqMul {c : ℕ} {C : Finset (Fin 2)} {hm : HC
       exact ⟨sp', uv, by simpa [hi0] using hr0, hs, h0, h1⟩
   · simp only [ite_eq_right hc]; exact h
 
+private theorem HMSound.and_sound_setAnd {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
+    (h : HMSound c C hm) {i : Fin 2} {idD : ℕ} {slot : AndSlotState}
+    (hnew : ∀ a b, slot = .pending a b ∨ slot = .verified a b →
+      bitsAndHolds (hm.hcomAnd.hcom.bank i).bits a b idD = true) :
+    ∀ k d a b,
+      (hm.hcomAnd.setAnd i idD slot).andSlots k d = .pending a b ∨
+        (hm.hcomAnd.setAnd i idD slot).andSlots k d = .verified a b →
+      bitsAndHolds (hm.hcomAnd.hcom.bank k).bits a b d = true := by
+  intro k d a b hs
+  by_cases hk : k = i <;> by_cases hd : d = idD
+  · subst hk hd
+    simp only [HComAndState.setAnd, Function.update_self] at hs
+    exact hnew a b hs
+  · subst hk; exact h.and_sound k d a b (by simpa [HComAndState.setAnd, hd] using hs)
+  · exact h.and_sound k d a b (by simpa [HComAndState.setAnd, hk] using hs)
+  · exact h.and_sound k d a b (by simpa [HComAndState.setAnd, hk] using hs)
+
+/-- Honest and corrupt party input steps preserve the `HMSound` invariant. -/
 theorem HMSound.stepInput {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
     (h : HMSound c C hm) (i : Fin 2) (x : HComMulInput) :
     HMSound c C (hm.stepInput i x).2 := by
@@ -510,15 +502,9 @@ theorem HMSound.stepInput {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
     dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
     split
     · rename_i hc; simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      refine { h with and_sound := fun k d a b hs => ?_ }
-      by_cases hk : k = i <;> by_cases hd : d = idD
-      · subst hk; subst hd
-        simp only [HComAndState.setAnd, Function.update_self, AndSlotState.pending.injEq,
-          reduceCtorEq, or_false] at hs
-        rcases hs with ⟨rfl, rfl⟩; exact hc.2
-      · subst hk; exact h.and_sound k d a b (by simpa [HComAndState.setAnd, hd] using hs)
-      · exact h.and_sound k d a b (by simpa [HComAndState.setAnd, hk] using hs)
-      · exact h.and_sound k d a b (by simpa [HComAndState.setAnd, hk] using hs)
+      refine { h with and_sound := h.and_sound_setAnd fun a b hs => ?_ }
+      simp only [AndSlotState.pending.injEq, reduceCtorEq, or_false] at hs
+      rcases hs with ⟨rfl, rfl⟩; exact hc.2
     · exact h
   | queryCommit _ => rwa [agmw_stepInput_queryCommit_snd]
   | queryOpen _ => rwa [agmw_stepInput_queryOpen_snd]
@@ -577,17 +563,9 @@ private theorem HMSound.hcomAndBack_andSound {c : ℕ} {C : Finset (Fin 2)} {hm 
       cases ha : hm.hcomAnd.andSlots s d with
       | pending a b =>
         simp only [ha] at hs
-        by_cases hk : k = s <;> by_cases hd : idD = d
-        · subst hk
-          subst hd
-          simp only [HComAndState.setAnd, Function.update_self, reduceCtorEq, false_or,
-            AndSlotState.verified.injEq] at hs
-          rcases hs with ⟨rfl, rfl⟩
-          exact h.and_sound k idD a b (Or.inl ha)
-        · subst hk
-          exact h.and_sound k idD idA idB (by simpa [HComAndState.setAnd, hd] using hs)
-        · exact h.and_sound k idD idA idB (by simpa [HComAndState.setAnd, hk] using hs)
-        · exact h.and_sound k idD idA idB (by simpa [HComAndState.setAnd, hk] using hs)
+        refine h.and_sound_setAnd (fun _ _ h' => ?_) k idD idA idB hs
+        simp only [reduceCtorEq, false_or, AndSlotState.verified.injEq] at h'
+        rcases h' with ⟨rfl, rfl⟩; exact h.and_sound s d a b (Or.inl ha)
       | _ =>
         simp only [ha] at hs
         exact h.and_sound k idD idA idB hs
@@ -601,14 +579,7 @@ private theorem HMSound.hcomAndBack_andSound {c : ℕ} {C : Finset (Fin 2)} {hm 
       exact h.and_sound k idD idA idB hs
     | _ =>
       simp only [ha] at hs
-      by_cases hk : k = s <;> by_cases hd : idD = d
-      · subst hk
-        subst hd
-        simp [HComAndState.setAnd] at hs
-      · subst hk
-        exact h.and_sound k idD idA idB (by simpa [HComAndState.setAnd, hd] using hs)
-      · exact h.and_sound k idD idA idB (by simpa [HComAndState.setAnd, hk] using hs)
-      · exact h.and_sound k idD idA idB (by simpa [HComAndState.setAnd, hk] using hs)
+      exact h.and_sound_setAnd (fun _ _ h' => by simp at h') k idD idA idB hs
 
 private theorem HMSound.hcomAndBack {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
     (h : HMSound c C hm) (bq : HComAndBackdoor) :
@@ -630,6 +601,7 @@ private theorem HMSound.hcomAndBack {c : ℕ} {C : Finset (Fin 2)} {hm : HComMul
       simpa only [agmwBank, HComAndState.stepBackdoor_bits hm.hcomAnd bq 0,
         HComAndState.stepBackdoor_bits hm.hcomAnd bq 1] using h.mul_deliv m k hd⟩
 
+/-- Simulator backdoor queries preserve `HMSound` when at least one party is corrupt. -/
 theorem HMSound.simStepBackdoor {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
     (h : HMSound c C hm) (hC : C ≠ ∅) (q : HComMulBackdoor) :
     HMSound c C (agmwSimStepBackdoor q hm).2 := by
@@ -653,6 +625,7 @@ theorem HMSound.simStepBackdoor {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulStat
     · exact ⟨sp, (u, v), hr0, hsh, hu, hv⟩
     · exact h.mul_deliv mId k (by simpa [hk] using hd)
 
+/-- Backdoor steps preserve non-output honest bank bits and monotonic slot fields. -/
 theorem simStepBackdoor_frame {c : ℕ} {C : Finset (Fin 2)} {h : Fin 2}
     {hm : HComMulState} (hs : HMSound c C hm)
     (hreq : ∀ mId sp, (hm.mulSlots mId).req h = some sp →
@@ -711,7 +684,7 @@ theorem simStepBackdoor_frame {c : ℕ} {C : Finset (Fin 2)} {h : Fin 2}
 
 /-! ### Public equivalence and corrupted-party congruence -/
 
-/-- Agreement of corrupted party `j`'s share in every computed `fHComMul` slot. -/
+/-- Agreement of party `j`'s share across `fHComMul` slots with shares in both states. -/
 @[expose] def CorruptMulEq (j : Fin 2) (s₁ s₂ : HComMulState) : Prop :=
   ∀ mId uv₁ uv₂, (s₁.mulSlots mId).shares = some uv₁ → (s₂.mulSlots mId).shares = some uv₂ →
     agmwPickShare j uv₁ = agmwPickShare j uv₂
@@ -756,7 +729,7 @@ theorem pubEq_setBankOpened {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s
   refine { hp with bank_eq := fun k => ?_ }
   by_cases hk : k = i
   · subst hk; rw [bank_setOpened_self, bank_setOpened_self]; have hb := hp.bank_eq k
-    exact { hb with opened_eq := by dsimp; rw [hb.opened_eq] }
+    exact { hb with opened_eq := by dsimp only; rw [hb.opened_eq] }
   · rw [bank_setOpened_ne _ hk, bank_setOpened_ne _ hk]; exact hp.bank_eq k
 
 theorem pubEq_simProveAnd {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s₂)
@@ -783,35 +756,6 @@ theorem corruptMul_reqMul {j : Fin 2} {s₁ s₂ : HComMulState} (hcm : CorruptM
     · by_cases hm : m = mId <;> simp [HComMulState.setMul, hm]
     · rfl
   intro m u1 u2 h1 h2; rw [hs] at h1 h2; exact hcm m u1 u2 h1 h2
-
-private theorem pubEq_queryCommit {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (id : ℕ) :
-    (s₁.stepInput i (.queryCommit id)).1 = (s₂.stepInput i (.queryCommit id)).1 := by
-  have hb := h.bank_eq (1 - i)
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver]
-  simp only [agmwBank] at hb
-  rw [h.cap_eq, hb.comDeliv_eq, hb.aborted_eq]
-  split_ifs <;> rfl
-
-private theorem pubEq_queryOpen {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (ids : List ℕ) :
-    (s₁.stepInput i (.queryOpen ids)).1 = (s₂.stepInput i (.queryOpen ids)).1 := by
-  have hb := h.bank_eq (1 - i)
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver]
-  simp only [agmwBank] at hb
-  rw [h.cap_eq, hb.openDeliv_eq, hb.opened_eq, hb.aborted_eq]
-  split_ifs <;> rfl
-
-private theorem pubEq_queryAnd {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (idA idB idD : ℕ) :
-    (s₁.stepInput i (.queryAnd idA idB idD)).1 = (s₂.stepInput i (.queryAnd idA idB idD)).1 := by
-  have hb := h.bank_eq (1 - i)
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-  simp only [agmwBank] at hb
-  rw [h.cap_eq, h.and_eq, hb.aborted_eq]
-  cases s₂.hcomAnd.andSlots (1 - i) idD <;> dsimp only <;> split_ifs <;> rfl
 
 private theorem pubEq_queryMul {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
     (i : Fin 2) (hcm : CorruptMulEq i s₁ s₂) (mId : ℕ) :
@@ -863,8 +807,8 @@ private theorem pubEq_corrupt_commit {h : Fin 2} {s₁ s₂ : HComMulState}
     rw [hcb']
   by_cases hc : id < (agmwBank s₁ j).cap ∧ (agmwBank s₁ j).bits id = none
   · have hc2 : id < (agmwBank s₂ j).cap ∧ (agmwBank s₂ j).bits id = none := hcb ▸ hc
-    have e1 := stepInput_commit_eq (b := b) hc.1 hc.2
-    have e2 := stepInput_commit_eq (b := b) hc2.1 hc2.2
+    have e1 := agmw_stepInput_commit_eq (b := b) hc.1 hc.2
+    have e2 := agmw_stepInput_commit_eq (b := b) hc2.1 hc2.2
     rw [e1, e2]
     exact ⟨hfst, pubEq_setBankBit hp j id b b,
       by rw [bank_setBit_self, bank_setBit_self, hcb], hcm, bank_setBit_ne s₁ hne id b,
@@ -890,8 +834,8 @@ private theorem pubEq_corrupt_openLin {h : Fin 2} {s₁ s₂ : HComMulState}
     have hcb' : s₁.hcomAnd.hcom.bank j = s₂.hcomAnd.hcom.bank j := hcb
     rw [hcb']
   by_cases ha : (agmwBank s₁ j).allCommitted ids = true
-  · have e1 := stepInput_openLin_eq ha
-    have e2 := stepInput_openLin_eq (hcb ▸ ha)
+  · have e1 := agmw_stepInput_openLin_eq ha
+    have e2 := agmw_stepInput_openLin_eq (hcb ▸ ha)
     rw [e1, e2, hcb]
     exact ⟨hfst, pubEq_setBankOpened hp j ids _,
       by rw [bank_setOpened_self, bank_setOpened_self, hcb], hcm,
@@ -906,6 +850,7 @@ private theorem pubEq_corrupt_openLin {h : Fin 2} {s₁ s₂ : HComMulState}
       · exact e
       · exact (ha (hcb.symm ▸ h')).elim
 
+/-- Corrupt party input steps preserve public equivalence, corrupt views, and monotonicity. -/
 theorem pubEq_corrupt_stepInput {h : Fin 2} {s₁ s₂ : HComMulState}
     (hp : AGMWMulPubEq s₁ s₂) (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
     (hcm : CorruptMulEq (1 - h) s₁ s₂) (x : HComMulInput) :
@@ -921,13 +866,13 @@ theorem pubEq_corrupt_stepInput {h : Fin 2} {s₁ s₂ : HComMulState}
   have hne : h ≠ j := by fin_cases h <;> decide
   cases x with
   | queryCommit id =>
-    exact corruptStepOk_noop hp hcb hcm _ (pubEq_queryCommit hp j id)
+    exact corruptStepOk_noop hp hcb hcm _ (hp.queryCommit_eq j id)
       (agmw_stepInput_queryCommit_snd ..) (agmw_stepInput_queryCommit_snd ..)
   | queryOpen ids =>
-    exact corruptStepOk_noop hp hcb hcm _ (pubEq_queryOpen hp j ids)
+    exact corruptStepOk_noop hp hcb hcm _ (hp.queryOpen_eq j ids)
       (agmw_stepInput_queryOpen_snd ..) (agmw_stepInput_queryOpen_snd ..)
   | queryAnd a b d =>
-    exact corruptStepOk_noop hp hcb hcm _ (pubEq_queryAnd hp j a b d)
+    exact corruptStepOk_noop hp hcb hcm _ (hp.queryAnd_eq j a b d)
       (agmw_stepInput_queryAnd_snd ..) (agmw_stepInput_queryAnd_snd ..)
   | queryMul mId =>
     exact corruptStepOk_noop hp hcb hcm _ (pubEq_queryMul hp j hcm mId)
@@ -991,12 +936,12 @@ private theorem pubEq_hcomAndBack {j : Fin 2} {s₁ s₂ : HComMulState}
     cases s₂.hcomAnd.andSlots s d <;>
       exact ⟨rfl, { hp with and_eq := by simp [HComAndState.setAnd, hp.and_eq] }, hcb'⟩
 
-private theorem deliverMul_cond_iff {C : Finset (Fin 2)} {h : Fin 2} (hh : h ∉ C) (hc : 1 - h ∈ C)
+private theorem deliverMul_cond_iff {C : Finset (Fin 2)} {h : Fin 2} (hh : h ∉ C)
     {s₁ s₂ : HComMulState} (hcor : s₁.corrupt = C) (hp : AGMWMulPubEq s₁ s₂)
     (ho1 : HMOutSound s₁) (ho2 : HMOutSound s₂)
     (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h)) (hcm : CorruptMulEq (1 - h) s₁ s₂)
     {mId : ℕ} {sp : MulSpec} {u1 v1 u2 v2 : Bool}
-    (hr1 : (s₁.mulSlots mId).req 0 = some sp) (hr2 : (s₂.mulSlots mId).req 0 = some sp)
+    (hr1 : (s₁.mulSlots mId).req 0 = some sp)
     (hs1 : (s₁.mulSlots mId).shares = some (u1, v1))
     (hs2 : (s₂.mulSlots mId).shares = some (u2, v2)) :
     (((0 : Fin 2) ∈ s₁.corrupt ∨ (s₁.mulSlots mId).outCommitted 0 = true) ∧
@@ -1014,37 +959,35 @@ private theorem deliverMul_cond_iff {C : Finset (Fin 2)} {h : Fin 2} (hh : h ∉
       rw [hr] at hr'; rw [hs] at hs'; cases hr'; cases hs'; exact hb'
   have hpk := hcm mId (u1, v1) (u2, v2) hs1 hs2
   have hout := hp.mul_out mId
+  have hr2 : (s₂.mulSlots mId).req 0 = some sp := by rw [← hp.mul_req mId, hr1]
   rw [hcor, show s₂.corrupt = C from hp.corrupt_eq ▸ hcor]
   fin_cases h
-  · dsimp only at hh hc hcb hpk
+  · dsimp only at hh hcb hpk
     simp only [Fin.zero_eta, Fin.isValue, sub_zero, agmwPickShare, Fin.one_eq_zero_iff,
-      OfNat.ofNat_ne_one, ↓reduceIte] at hh hc hcb hpk
-    simp only [hh, hc, false_or, true_or, true_and, hcb, hpk]
+      OfNat.ofNat_ne_one, ↓reduceIte] at hh hcb hpk
+    simp only [hh, false_or, hout, hcb, hpk]
     constructor
-    · rintro ⟨ho, _, hv⟩
-      exact ⟨hout ▸ ho, by simpa [agmwPickShare] using hbit ho2 hr2 hs2 0 (hout ▸ ho), hv⟩
-    · rintro ⟨ho, _, hv⟩
-      exact ⟨hout.symm ▸ ho,
-        by simpa [agmwPickShare] using hbit ho1 hr1 hs1 0 (hout.symm ▸ ho), hv⟩
-  · dsimp only at hh hc hcb hpk
-    simp only [Fin.mk_one, Fin.isValue, sub_self, agmwPickShare, ↓reduceIte] at hh hc hcb hpk
-    simp only [hh, hc, false_or, true_or, true_and, hcb, hpk]
+    · rintro ⟨ho, hc1, _, hv⟩
+      exact ⟨ho, hc1, by simpa [agmwPickShare] using hbit ho2 hr2 hs2 0 ho, hv⟩
+    · rintro ⟨ho, hc1, _, hv⟩
+      exact ⟨ho, hc1, by simpa [agmwPickShare] using hbit ho1 hr1 hs1 0 (hout.symm ▸ ho), hv⟩
+  · dsimp only at hh hcb hpk
+    simp only [Fin.mk_one, Fin.isValue, sub_self, agmwPickShare, ↓reduceIte] at hh hcb hpk
+    simp only [hh, false_or, hout, hcb, hpk]
     constructor
-    · rintro ⟨ho, hu, _⟩
-      exact ⟨hout ▸ ho, hu, by simpa [agmwPickShare] using hbit ho2 hr2 hs2 1 (hout ▸ ho)⟩
-    · rintro ⟨ho, hu, _⟩
-      exact ⟨hout.symm ▸ ho, hu,
-        by simpa [agmwPickShare] using hbit ho1 hr1 hs1 1 (hout.symm ▸ ho)⟩
+    · rintro ⟨hc0, ho, hu, _⟩
+      exact ⟨hc0, ho, hu, by simpa [agmwPickShare] using hbit ho2 hr2 hs2 1 ho⟩
+    · rintro ⟨hc0, ho, hu, _⟩
+      exact ⟨hc0, ho, hu, by simpa [agmwPickShare] using hbit ho1 hr1 hs1 1 (hout.symm ▸ ho)⟩
 
 private theorem pubEq_back_computeMul {C : Finset (Fin 2)} {h : Fin 2}
-    (hh : h ∉ C) (hc : 1 - h ∈ C) {s₁ s₂ : HComMulState} (hcor : s₁.corrupt = C)
+    (hh : h ∉ C) {s₁ s₂ : HComMulState} (hcor : s₁.corrupt = C)
     (hp : AGMWMulPubEq s₁ s₂) (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
     (hcm : CorruptMulEq (1 - h) s₁ s₂) (mId : ℕ) (cs : Bool) :
     let r₁ := agmwSimStepBackdoor (.computeMul mId cs) s₁
     let r₂ := agmwSimStepBackdoor (.computeMul mId cs) s₂
     r₁.1 = r₂.1 ∧ AGMWMulPubEq r₁.2 r₂.2 ∧
       agmwBank r₁.2 (1 - h) = agmwBank r₂.2 (1 - h) ∧ CorruptMulEq (1 - h) r₁.2 r₂.2 := by
-  have hne : C ≠ ∅ := Finset.ne_empty_of_mem hc
   have hcor2 : s₂.corrupt = C := hp.corrupt_eq ▸ hcor
   have hnone_eq : (s₁.mulSlots mId).shares.isNone = (s₂.mulSlots mId).shares.isNone := by
     have := hp.mul_isSome mId
@@ -1073,13 +1016,21 @@ private theorem pubEq_back_computeMul {C : Finset (Fin 2)} {h : Fin 2}
               · exact ⟨rfl, hp, hcb, hcm⟩
               · simp [hb1, hb2] at hi1
               · simp [hb1, hb2] at hi1
-              · simp only [hcor, hcor2, ite_eq_right hne]
-                exact ⟨trivial, pubEq_setMul hp mId rfl rfl (hp.mul_out mId)
-                    (hp.mul_deliv mId) (hp.mul_abort mId), hcb,
-                  hcm.setMul mId fun _ _ h1 h2 => by
-                    cases h1; cases h2
-                    rw [pick_corruptMulShares (hcor ▸ hh) (hcor ▸ hc),
-                      pick_corruptMulShares (hcor2 ▸ hh) (hcor2 ▸ hc)]⟩
+              · by_cases hC : C = ∅
+                · simp only [hcor, hcor2, hC, ↓reduceIte]
+                  exact ⟨trivial, pubEq_setMul hp mId rfl rfl (hp.mul_out mId)
+                      (hp.mul_deliv mId) (hp.mul_abort mId), hcb,
+                    hcm.setMul mId fun _ _ h1 h2 => by cases h1; cases h2; rfl⟩
+                · have hc : 1 - h ∈ C := by
+                    obtain ⟨k, hk⟩ := Finset.ne_empty_iff_nonempty.mp hC
+                    fin_cases h <;> fin_cases k <;> simp_all
+                  simp only [hcor, hcor2, ite_eq_right hC]
+                  exact ⟨trivial, pubEq_setMul hp mId rfl rfl (hp.mul_out mId)
+                      (hp.mul_deliv mId) (hp.mul_abort mId), hcb,
+                    hcm.setMul mId fun _ _ h1 h2 => by
+                      cases h1; cases h2
+                      rw [pick_corruptMulShares (hcor ▸ hh) (hcor ▸ hc),
+                        pick_corruptMulShares (hcor2 ▸ hh) (hcor2 ▸ hc)]⟩
           · simp only [ite_eq_right hsp]; exact ⟨trivial, hp, hcb, hcm⟩
     · simp only [ite_eq_left hlt, ite_eq_right hsh]; exact ⟨trivial, hp, hcb, hcm⟩
   · simp only [ite_eq_right hlt]; exact ⟨trivial, hp, hcb, hcm⟩
@@ -1129,7 +1080,7 @@ private theorem pubEq_back_commitMulOut {h : Fin 2} {s₁ s₂ : HComMulState}
   · simp only [ite_eq_right hlt]; exact ⟨trivial, hp, hcb, hcm⟩
 
 private theorem pubEq_back_deliverMul {C : Finset (Fin 2)} {h : Fin 2}
-    (hh : h ∉ C) (hc : 1 - h ∈ C) {s₁ s₂ : HComMulState} (hcor : s₁.corrupt = C)
+    (hh : h ∉ C) {s₁ s₂ : HComMulState} (hcor : s₁.corrupt = C)
     (hp : AGMWMulPubEq s₁ s₂) (ho1 : HMOutSound s₁) (ho2 : HMOutSound s₂)
     (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
     (hcm : CorruptMulEq (1 - h) s₁ s₂) (mId : ℕ) (i : Fin 2) :
@@ -1154,7 +1105,7 @@ private theorem pubEq_back_deliverMul {C : Finset (Fin 2)} {h : Fin 2}
         · exact ⟨rfl, hp, hcb, hcm⟩
         · simp [hs1, hs2] at his
         · simp [hs1, hs2] at his
-        · have hiff := deliverMul_cond_iff hh hc hcor hp ho1 ho2 hcb hcm hr1 hr2 hs1 hs2
+        · have hiff := deliverMul_cond_iff hh hcor hp ho1 ho2 hcb hcm hr1 hs1 hs2
           dsimp only
           by_cases hd : ((0 : Fin 2) ∈ s₁.corrupt ∨ (s₁.mulSlots mId).outCommitted 0 = true) ∧
               ((1 : Fin 2) ∈ s₁.corrupt ∨ (s₁.mulSlots mId).outCommitted 1 = true) ∧
@@ -1168,8 +1119,9 @@ private theorem pubEq_back_deliverMul {C : Finset (Fin 2)} {h : Fin 2}
     · simp only [ite_eq_left hlt, ite_eq_right had]; exact ⟨trivial, hp, hcb, hcm⟩
   · simp only [ite_eq_right hlt]; exact ⟨trivial, hp, hcb, hcm⟩
 
+/-- Simulator backdoor queries preserve public equivalence and corrupt party views. -/
 theorem pubEq_simStepBackdoor {C : Finset (Fin 2)} {h : Fin 2}
-    (hh : h ∉ C) (hc : 1 - h ∈ C) {s₁ s₂ : HComMulState}
+    (hh : h ∉ C) {s₁ s₂ : HComMulState}
     (hcor : s₁.corrupt = C) (hp : AGMWMulPubEq s₁ s₂)
     (ho1 : HMOutSound s₁) (ho2 : HMOutSound s₂)
     (hcb : agmwBank s₁ (1 - h) = agmwBank s₂ (1 - h))
@@ -1194,8 +1146,8 @@ theorem pubEq_simStepBackdoor {C : Finset (Fin 2)} {h : Fin 2}
             rfl (by simp [hp.mul_abort mId]), hcb, hcm.setMul mId (hcm mId)⟩
       · simp only [ite_eq_left hlt, ite_eq_right hd]; exact ⟨trivial, hp, hcb, hcm⟩
     · simp only [ite_eq_right hlt]; exact ⟨trivial, hp, hcb, hcm⟩
-  | computeMul mId cs => exact pubEq_back_computeMul hh hc hcor hp hcb hcm mId cs
+  | computeMul mId cs => exact pubEq_back_computeMul hh hcor hp hcb hcm mId cs
   | commitMulOut mId i => exact pubEq_back_commitMulOut hp hcb hcm mId i
-  | deliverMul mId i => exact pubEq_back_deliverMul hh hc hcor hp ho1 ho2 hcb hcm mId i
+  | deliverMul mId i => exact pubEq_back_deliverMul hh hcor hp ho1 ho2 hcb hcm mId i
 
 end Cslib.Crypto.Protocols.UC.AuthGMW2OC
