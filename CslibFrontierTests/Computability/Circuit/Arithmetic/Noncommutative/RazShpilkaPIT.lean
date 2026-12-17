@@ -199,4 +199,368 @@ theorem test_mem_P_zmod2 :
       rw [← abpX0X1_poly, ← NoncommABPData.polynomial_toNoncommABP_ofNoncommABP]
       exact h.2)
 
+private def ratZeroABP : NoncommABPRatData where
+  numVars := 2
+  degree := 2
+  widths := [1, 2, 1]
+  weights :=
+    [ [ [[(1 : ℚ) / 2, -1 / 2]], [[0, 0]] ],
+      [ [[0], [0]], [[1], [1]] ] ]
+
+private def ratX0X1ABP : NoncommABPRatData where
+  numVars := 2
+  degree := 2
+  widths := [1, 1, 1]
+  weights := [ [ [[(1 : ℚ) / 2]], [[0]] ], [ [[0]], [[1]] ] ]
+
+private def ratX1X0ABP : NoncommABPRatData where
+  numVars := 2
+  degree := 2
+  widths := [1, 1, 1]
+  weights := [ [ [[0]], [[(1 : ℚ) / 2]] ], [ [[1]], [[0]] ] ]
+
+private def ratGeneralZeroABP : GeneralNoncommABPRatData where
+  numVars := 2
+  inner := 2
+  constRows := [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+  varMats :=
+    [ [[0, 1 / 2, -1 / 2, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+      [[0, 0, 0, 0], [0, 0, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0]] ]
+
+private def ratGeneralX0X1ABP : GeneralNoncommABPRatData where
+  numVars := 2
+  inner := 1
+  constRows := [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  varMats :=
+    [ [[0, 1 / 2, 0], [0, 0, 0], [0, 0, 0]],
+      [[0, 0, 0], [0, 0, 1], [0, 0, 0]] ]
+
+private def ratGeneralX1X0ABP : GeneralNoncommABPRatData where
+  numVars := 2
+  inner := 1
+  constRows := [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  varMats :=
+    [ [[0, 0, 0], [0, 0, 1], [0, 0, 0]],
+      [[0, 1 / 2, 0], [0, 0, 0], [0, 0, 0]] ]
+
+private theorem ratZeroABP_wellFormed : ratZeroABP.WellFormed :=
+  ⟨rfl, rfl, rfl, rfl, fun k hk => by
+    have hk2 : k < 2 := hk
+    rcases k with _ | _ | k
+    · decide
+    · decide
+    · omega⟩
+
+private theorem ratX0X1ABP_wellFormed : ratX0X1ABP.WellFormed :=
+  ⟨rfl, rfl, rfl, rfl, fun k hk => by
+    have hk2 : k < 2 := hk
+    rcases k with _ | _ | k
+    · decide
+    · decide
+    · omega⟩
+
+private theorem ratX1X0ABP_wellFormed : ratX1X0ABP.WellFormed :=
+  ⟨rfl, rfl, rfl, rfl, fun k hk => by
+    have hk2 : k < 2 := hk
+    rcases k with _ | _ | k
+    · decide
+    · decide
+    · omega⟩
+
+private theorem upperTri_three {M : List (List ℚ)} (hlen : M.length = 3)
+    (hrow : ∀ r ∈ M, r.length = 3)
+    (h00 : (M.getD 0 []).getD 0 0 = 0)
+    (h10 : (M.getD 1 []).getD 0 0 = 0) (h11 : (M.getD 1 []).getD 1 0 = 0)
+    (h20 : (M.getD 2 []).getD 0 0 = 0) (h21 : (M.getD 2 []).getD 1 0 = 0)
+    (h22 : (M.getD 2 []).getD 2 0 = 0) :
+    RatUpperTriMat 3 M := by
+  refine ⟨hlen, hrow, fun i j hi hji => ?_⟩
+  rcases i with _ | _ | _ | i
+  · obtain rfl : j = 0 := by omega
+    exact h00
+  · rcases j with _ | _ | j
+    · exact h10
+    · exact h11
+    · omega
+  · rcases j with _ | _ | _ | j
+    · exact h20
+    · exact h21
+    · exact h22
+    · omega
+  · omega
+
+private theorem upperTri_four {M : List (List ℚ)} (hlen : M.length = 4)
+    (hrow : ∀ r ∈ M, r.length = 4)
+    (h00 : (M.getD 0 []).getD 0 0 = 0)
+    (h10 : (M.getD 1 []).getD 0 0 = 0) (h11 : (M.getD 1 []).getD 1 0 = 0)
+    (h20 : (M.getD 2 []).getD 0 0 = 0) (h21 : (M.getD 2 []).getD 1 0 = 0)
+    (h22 : (M.getD 2 []).getD 2 0 = 0)
+    (h30 : (M.getD 3 []).getD 0 0 = 0) (h31 : (M.getD 3 []).getD 1 0 = 0)
+    (h32 : (M.getD 3 []).getD 2 0 = 0) (h33 : (M.getD 3 []).getD 3 0 = 0) :
+    RatUpperTriMat 4 M := by
+  refine ⟨hlen, hrow, fun i j hi hji => ?_⟩
+  rcases i with _ | _ | _ | _ | i
+  · obtain rfl : j = 0 := by omega
+    exact h00
+  · rcases j with _ | _ | j
+    · exact h10
+    · exact h11
+    · omega
+  · rcases j with _ | _ | _ | j
+    · exact h20
+    · exact h21
+    · exact h22
+    · omega
+  · rcases j with _ | _ | _ | _ | j
+    · exact h30
+    · exact h31
+    · exact h32
+    · exact h33
+    · omega
+  · omega
+
+private theorem ratGeneralZeroABP_wellFormed : ratGeneralZeroABP.WellFormed := by
+  refine ⟨upperTri_four rfl (fun r hr => by
+      simp only [ratGeneralZeroABP, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
+    rfl, fun M hM => ?_⟩
+  simp only [ratGeneralZeroABP, List.mem_cons, List.not_mem_nil, or_false] at hM
+  rcases hM with rfl | rfl
+  · exact upperTri_four rfl (fun r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  · exact upperTri_four rfl (fun r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+private theorem ratGeneralX0X1ABP_wellFormed : ratGeneralX0X1ABP.WellFormed := by
+  refine ⟨upperTri_three rfl (fun r hr => by
+      simp only [ratGeneralX0X1ABP, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl,
+    rfl, fun M hM => ?_⟩
+  simp only [ratGeneralX0X1ABP, List.mem_cons, List.not_mem_nil, or_false] at hM
+  rcases hM with rfl | rfl
+  · exact upperTri_three rfl (fun r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl
+  · exact upperTri_three rfl (fun r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl
+
+private theorem ratGeneralX1X0ABP_wellFormed : ratGeneralX1X0ABP.WellFormed := by
+  refine ⟨upperTri_three rfl (fun r hr => by
+      simp only [ratGeneralX1X0ABP, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl,
+    rfl, fun M hM => ?_⟩
+  simp only [ratGeneralX1X0ABP, List.mem_cons, List.not_mem_nil, or_false] at hM
+  rcases hM with rfl | rfl
+  · exact upperTri_three rfl (fun r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl
+  · exact upperTri_three rfl (fun r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl
+      · rfl
+      · rfl
+      · rfl) rfl rfl rfl rfl rfl rfl
+
+private theorem ratX0X1_poly :
+    NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX0X1ABP.toNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) := by
+  let A : NoncommABP ℚ (Fin 2) 2 := ratX0X1ABP.toNoncommABP
+  change A.polynomial = _
+  have hw2 : A.width 2 = 1 := rfl
+  have hw1 : A.width 1 = 1 := rfl
+  have hw0 : A.width 0 = 1 := rfl
+  rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1,
+    NoncommABP.pre_succ, sum_fin_one hw0, NoncommABP.pre_zero, one_mul]
+  simp [A, NoncommABP.edge, ratX0X1ABP, NoncommABPRatData.toNoncommABP, Fin.sum_univ_two]
+
+private theorem ratX1X0_poly :
+    NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX1X0ABP.toNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (1 : Fin 2) * ι ℚ 0)) := by
+  let A : NoncommABP ℚ (Fin 2) 2 := ratX1X0ABP.toNoncommABP
+  change A.polynomial = _
+  have hw2 : A.width 2 = 1 := rfl
+  have hw1 : A.width 1 = 1 := rfl
+  have hw0 : A.width 0 = 1 := rfl
+  rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1,
+    NoncommABP.pre_succ, sum_fin_one hw0, NoncommABP.pre_zero, one_mul]
+  simp [A, NoncommABP.edge, ratX1X0ABP, NoncommABPRatData.toNoncommABP, Fin.sum_univ_two]
+
+private theorem ratZeroABP_poly : ratZeroABP.toNoncommABP.polynomial = 0 := by
+  let A : NoncommABP ℚ (Fin 2) 2 := ratZeroABP.toNoncommABP
+  change A.polynomial = 0
+  have hw2 : A.width 2 = 1 := rfl
+  have hw1 : A.width 1 = 2 := rfl
+  have hw0 : A.width 0 = 1 := rfl
+  rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_two hw1,
+    NoncommABP.pre_succ, NoncommABP.pre_succ, sum_fin_one hw0, sum_fin_one hw0,
+    NoncommABP.pre_zero, one_mul, one_mul]
+  suffices hcancel : (1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) +
+      (-1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) = 0 by
+    simpa [A, NoncommABP.edge, ratZeroABP, NoncommABPRatData.toNoncommABP,
+      Fin.sum_univ_two] using hcancel
+  rw [← add_smul]
+  norm_num
+
+private theorem ratGeneralZeroABP_poly : ratGeneralZeroABP.toGeneralNoncommABP.polynomial = 0 := by
+  let G : GeneralNoncommABP ℚ (Fin 2) := ratGeneralZeroABP.toGeneralNoncommABP
+  change G.polynomial = 0
+  let E : Matrix (Fin 4) (Fin 4) (FreeAlgebra ℚ (Fin 2)) :=
+    GeneralNoncommABP.edgeMatrix (R := ℚ) (X := Fin 2) G
+  have hpoly : G.polynomial = (∑ r ∈ Finset.range 4, E ^ r) 0 (Fin.last 3) := rfl
+  have hE : ∀ i j : Fin 4, E i j =
+      GeneralNoncommABP.edge (R := ℚ) (X := Fin 2) G ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ :=
+    fun _ _ => rfl
+  rw [hpoly, Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_succ,
+    Finset.sum_range_succ, Finset.sum_range_one]
+  simp only [pow_zero, pow_succ, Matrix.one_apply, Matrix.mul_apply, Fin.sum_univ_four,
+    hE, GeneralNoncommABP.edge, G, ratGeneralZeroABP, GeneralNoncommABPRatData.toGeneralNoncommABP,
+    Fin.sum_univ_two]
+  suffices hcancel : (1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) +
+      (-1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) = 0 by
+    simpa using hcancel
+  rw [← add_smul]
+  norm_num
+
+private theorem ratGeneralX0X1_poly :
+    GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralX0X1ABP.toGeneralNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) := by
+  let E : Matrix (Fin 3) (Fin 3) (FreeAlgebra ℚ (Fin 2)) :=
+    GeneralNoncommABP.edgeMatrix (R := ℚ) (X := Fin 2) ratGeneralX0X1ABP.toGeneralNoncommABP
+  have hpoly :
+      GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralX0X1ABP.toGeneralNoncommABP =
+        (∑ r ∈ Finset.range 3, E ^ r) 0 (Fin.last 2) := rfl
+  have hE : ∀ i j : Fin 3, E i j =
+      GeneralNoncommABP.edge (R := ℚ) (X := Fin 2)
+        ratGeneralX0X1ABP.toGeneralNoncommABP ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ :=
+    fun _ _ => rfl
+  rw [hpoly, Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
+  simp [pow_succ, Matrix.mul_apply, Fin.sum_univ_three, hE, GeneralNoncommABP.edge,
+    ratGeneralX0X1ABP, GeneralNoncommABPRatData.toGeneralNoncommABP, Fin.sum_univ_two]
+
+private theorem ratGeneralX1X0_poly :
+    GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralX1X0ABP.toGeneralNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (1 : Fin 2) * ι ℚ 0)) := by
+  let E : Matrix (Fin 3) (Fin 3) (FreeAlgebra ℚ (Fin 2)) :=
+    GeneralNoncommABP.edgeMatrix (R := ℚ) (X := Fin 2) ratGeneralX1X0ABP.toGeneralNoncommABP
+  have hpoly :
+      GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralX1X0ABP.toGeneralNoncommABP =
+        (∑ r ∈ Finset.range 3, E ^ r) 0 (Fin.last 2) := rfl
+  have hE : ∀ i j : Fin 3, E i j =
+      GeneralNoncommABP.edge (R := ℚ) (X := Fin 2)
+        ratGeneralX1X0ABP.toGeneralNoncommABP ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ :=
+    fun _ _ => rfl
+  rw [hpoly, Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
+  simp [pow_succ, Matrix.mul_apply, Fin.sum_univ_three, hE, GeneralNoncommABP.edge,
+    ratGeneralX1X0ABP, GeneralNoncommABPRatData.toGeneralNoncommABP, Fin.sum_univ_two]
+
+private theorem half_x0x1_ne_zero :
+    ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) ≠ 0 := by
+  intro h0
+  have hc := congrArg (coeff (FreeMonoid.of (0 : Fin 2) * FreeMonoid.of 1)) h0
+  rw [map_smul, coeff_mul_mul_of_isHomogeneous _ _ _
+    (by simpa using isHomogeneous_ι (0 : Fin 2)), coeff_ι, coeff_ι, Finsupp.single_eq_same,
+    Finsupp.single_eq_same, mul_one, smul_eq_mul, mul_one, map_zero] at hc
+  norm_num at hc
+
+private theorem half_x0x1_ne_half_x1x0 :
+    ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) ≠ ((1 / 2 : ℚ) • (ι ℚ (1 : Fin 2) * ι ℚ 0)) := by
+  intro heq
+  have hc := congrArg (coeff (FreeMonoid.of (0 : Fin 2) * FreeMonoid.of 1)) heq
+  rw [map_smul, map_smul,
+    coeff_mul_mul_of_isHomogeneous _ _ _ (by simpa using isHomogeneous_ι (0 : Fin 2)),
+    coeff_mul_mul_of_isHomogeneous _ _ _ (by simpa using isHomogeneous_ι (1 : Fin 2)),
+    coeff_ι, coeff_ι, coeff_ι, Finsupp.single_eq_same, Finsupp.single_eq_same,
+    Finsupp.single_eq_of_ne (fun h => absurd (FreeMonoid.of_injective h) (by decide)),
+    mul_one, zero_mul, smul_eq_mul, mul_one, smul_zero] at hc
+  norm_num at hc
+
+private theorem test_rat_mem_P :
+    ratZeroABP ∈ NoncommABPPITRat ∧
+      ratX0X1ABP ∉ NoncommABPPITRat ∧
+      (⟨2, 2, [1, 2, 1], ratZeroABP.weights, [1, 1, 1],
+        [ [ [[(0 : ℚ)]], [[0]] ], [ [[0]], [[0]] ] ]⟩ : NoncommABPRatPairData) ∈
+          NoncommABPEquivRat ∧
+      (⟨2, 2, [1, 1, 1], ratX0X1ABP.weights, [1, 1, 1],
+        ratX1X0ABP.weights⟩ : NoncommABPRatPairData) ∉ NoncommABPEquivRat ∧
+      ratGeneralZeroABP ∈ GeneralNoncommABPPITRat ∧
+      ratGeneralX0X1ABP ∉ GeneralNoncommABPPITRat ∧
+      (⟨2, 1, ratGeneralX0X1ABP.constRows, ratGeneralX0X1ABP.varMats,
+        1, ratGeneralX1X0ABP.constRows, ratGeneralX1X0ABP.varMats⟩ :
+          GeneralNoncommABPRatPairData) ∉ GeneralNoncommABPEquivRat ∧
+      NoncommABPPITRat ∈ Cslib.Complexity.P encNoncommABPRatData ∧
+      NoncommABPEquivRat ∈ Cslib.Complexity.P encNoncommABPRatPairData ∧
+      GeneralNoncommABPPITRat ∈ Cslib.Complexity.P encGeneralNoncommABPRatData ∧
+      GeneralNoncommABPEquivRat ∈ Cslib.Complexity.P encGeneralNoncommABPRatPairData := by
+  let zeroPair : NoncommABPRatPairData :=
+    ⟨2, 2, [1, 2, 1], ratZeroABP.weights, [1, 1, 1],
+      [ [ [[(0 : ℚ)]], [[0]] ], [ [[0]], [[0]] ] ]⟩
+  have hpairZ : zeroPair ∈ NoncommABPEquivRat := by
+    refine ⟨ratZeroABP_wellFormed, ⟨rfl, rfl, rfl, rfl, fun k hk => by
+        have hk2 : k < 2 := hk
+        rcases k with _ | _ | k
+        · decide
+        · decide
+        · omega⟩, ?_⟩
+    change ratZeroABP.toNoncommABP.polynomial = zeroPair.rhs.toNoncommABP.polynomial
+    let B : NoncommABP ℚ (Fin 2) 2 := zeroPair.rhs.toNoncommABP
+    have hB : B.polynomial = 0 := by
+      have hw2 : B.width 2 = 1 := rfl
+      have hw1 : B.width 1 = 1 := rfl
+      rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1]
+      simp [B, NoncommABP.edge, zeroPair, NoncommABPRatPairData.rhs, NoncommABPRatData.toNoncommABP]
+    exact ratZeroABP_poly.trans hB.symm
+  refine ⟨⟨ratZeroABP_wellFormed, ratZeroABP_poly⟩, fun h => half_x0x1_ne_zero ?_, hpairZ,
+    fun h => half_x0x1_ne_half_x1x0 ?_, ⟨ratGeneralZeroABP_wellFormed, ratGeneralZeroABP_poly⟩,
+    fun h => half_x0x1_ne_zero ?_, fun h => half_x0x1_ne_half_x1x0 ?_,
+    noncommABPPITRat_mem_P, noncommABPEquivRat_mem_P,
+    generalNoncommABPPITRat_mem_P, generalNoncommABPEquivRat_mem_P⟩
+  · have h2 : NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2)
+        ratX0X1ABP.toNoncommABP = 0 := h.2
+    rw [ratX0X1_poly] at h2
+    exact h2
+  · have h2 : NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX0X1ABP.toNoncommABP =
+        NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX1X0ABP.toNoncommABP := h.2.2
+    rw [ratX0X1_poly, ratX1X0_poly] at h2
+    exact h2
+  · have h2 : GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2)
+        ratGeneralX0X1ABP.toGeneralNoncommABP = 0 := h.2
+    rw [ratGeneralX0X1_poly] at h2
+    exact h2
+  · have h2 : GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2)
+          ratGeneralX0X1ABP.toGeneralNoncommABP =
+        GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2)
+          ratGeneralX1X0ABP.toGeneralNoncommABP := h.2.2
+    rw [ratGeneralX0X1_poly, ratGeneralX1X0_poly] at h2
+    exact h2
+
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
