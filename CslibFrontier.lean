@@ -17705,6 +17705,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 public import CslibFrontier.Crypto.Primitives.AMDCode
 public import CslibFrontier.Foundations.Algebra.Order.Round
 public import CslibFrontier.Probability.BitString.Parity
+public import CslibFrontier.Languages.Electrical.VNACalibration.Enclosure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Security
 public import CslibFrontier.Foundations.Combinatorics.TuttePolynomialAndStanleyReciprocity.ActivityAndBeta
 public import CslibFrontier.Crypto.Game.Experiment
