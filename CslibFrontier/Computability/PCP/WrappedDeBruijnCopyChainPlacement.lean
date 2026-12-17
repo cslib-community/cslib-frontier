@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnEncodedClause
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 
@@ -21,7 +24,8 @@ The completed copy-chain port table determines the routing switches, and its
 source column selects exactly the routes needed by occupied input pins. These
 wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
 The clause compiler also checks that the designated original wire is true on
-that last layer. Native runtime certification remains under #8457.
+that last layer. The native compiler emits the full encoded clause list in the same
+order as the typed compiler.
 
 ## Main definitions
 
@@ -31,10 +35,18 @@ that last layer. Native runtime certification remains under #8457.
   instance with copy-chain gates and wires to their suppliers.
 * `Cslib.PCP.wrappedDeBruijnCopyChainClauses`: the local clauses of the compiled gate code,
   with a designated label required to be true.
+* `Cslib.PCP.wrappedDeBruijnCopyChainEncodedClauses`: the same ordered clauses with
+  serialized anchors and unary layers.
 * `Cslib.PCP.wrappedDeBruijnCopyChainSegmentWire`: the native query for outgoing wires
   inside the routing segment.
 * `Cslib.PCP.wrappedDeBruijnCopyChainWireBit`: the native wire query including the return
   edges at the routing endpoint.
+* `Cslib.PCP.wrappedDeBruijnCopyChainGateRow`: read a gate row from a raw word of
+  the selected width with zero end bits. The typed placement checks the layer.
+  Use `Cslib.PCP.wrappedDeBruijnCopyChainGateRow_apply` to rewrite a query to
+  the word checks and numeric row lookup.
+* `Cslib.PCP.wrappedDeBruijnCopyChainClausePolarities`: emit the polarities for
+  one queried vertex, with a separate layer for evaluating gates.
 
 ## Main results
 
@@ -53,6 +65,14 @@ that last layer. Native runtime certification remains under #8457.
   time for querying the compiled routing segment.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainWireBit`: native polynomial
   time for querying the complete copy-chain wiring.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainGateRow`: native polynomial
+  time for reading the gate row of a raw word.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainGateValue`: native polynomial
+  time for reading and evaluating a gate at a raw word on two supplied bits.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainClausePolarities`: native
+  compilation of the polarities at one queried vertex.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainEncodedClauses`: native
+  compilation of the full encoded clause list.
 -/
 
 public section
@@ -146,13 +166,8 @@ private theorem copyChainReturnWire_apply {width : ℕ} (pairs : List (ℕ × �
   have hkey : ofBits (BitString.zmodToBits word) =
       (BitString.zmodEquivFin (width + 2) word).val :=
     ofBits_ofFn (fun j => BitString.bitEquiv (word j))
-  have hlast : (BitString.zmodToBits word).getLastD false =
-      BitString.bitEquiv (word (Fin.last (width + 1))) := by
-    rw [BitString.zmodToBits, List.getLastD_eq_getLast?, List.getLast?_eq_getElem?,
-      List.length_ofFn, ← List.getD_eq_getElem?_getD]
-    exact List.getD_ofFn _ (Fin.last (width + 1)) _
   unfold copyChainReturnWire copyChainReturnWireBits
-  rw [hkey, hlast, ZMod.neg_eq_self_mod_two]
+  rw [hkey, BitString.zmodToBits_getLastD, ZMod.neg_eq_self_mod_two]
   split <;> simp_all
 
 private theorem computableInPolyTime_copyChainReturnWireBits :
@@ -341,16 +356,246 @@ private def wrappedDeBruijnCopyChainWire {m : ℕ} (inputs : ℕ) (gates : List 
   let wire := wrappedDeBruijnCopyChainWireBit inputs gates (m - 1)
   fun v => (wire v.layer.val (BitString.zmodToBits v.word)).map BitString.bitEquiv.symm
 
+/-- Read a gate row from a raw vertex word. The word must have the selected label width
+plus two bits, both end bits must be zero, and the little-endian label between them
+must name an occupied row. All other words return `none`. -/
+def wrappedDeBruijnCopyChainGateRow (inputs : ℕ) (gates : List (Op × List ℕ)) :
+    List Bool → Option CopyChainGateRow :=
+  let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+  let rows := copyChainGateRows inputs gates
+  fun word => if decide (word.length = width + 2) && !word.headD false && !word.getLastD false then
+    copyChainGateRowAt inputs rows (ofBits word.dropLast.tail)
+  else none
+
+/-- At the selected width with zero end bits, the interior label indexes the gate table.
+Words of other lengths or with a nonzero end bit return `none`. -/
+theorem wrappedDeBruijnCopyChainGateRow_apply (inputs : ℕ) (gates : List (Op × List ℕ))
+    (word : List Bool) :
+    wrappedDeBruijnCopyChainGateRow inputs gates word =
+      if word.length = wrappedDeBruijnCopyChainWidth inputs gates.length + 2 ∧
+          word.headD false = false ∧ word.getLastD false = false then
+        copyChainGateRowAt inputs (copyChainGateRows inputs gates) (ofBits word.dropLast.tail)
+      else none := by
+  simp [wrappedDeBruijnCopyChainGateRow, Bool.and_assoc]
+
+/-- Read a gate row in native polynomial time from the unary input count, the gate code,
+and a raw vertex word. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainGateRow :
+    ComputableInPolyTime (fun p => wrappedDeBruijnCopyChainGateRow p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary (encList encGate)) encBits)
+      (encSilentOption encCopyChainGateRow) := by
+  let encCircuit := encProd encUnary (encList encGate)
+  have hcircuit := fst encCircuit encBits
+  have hword := snd encCircuit encBits
+  have hwidth := computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
+    (by polytime [encCircuit] : ComputableInPolyTime (fun p => (p.1.1, p.1.2.length))
+      (encProd encCircuit encBits) (encProd encUnary encUnary))
+  have hwidthOK := decide_eq' hword.length_bits_comp (unary_add' hwidth (const 2))
+  have hfirst := (headD (encA := encBool) false).comp hword
+  have hlast := (bitsGetLastD false).comp hword
+  have htag := bool_and' (bool_not.comp hfirst) (bool_not.comp hlast)
+  have hlabel := bitsToNat.comp (bitsTail.comp
+    (ComputableInDegree.bitsDropLast.computableInPolyTime.comp hword))
+  have hrow := computableInPolyTime_copyChainGateRowAt.comp
+    ((unary_to_binary.comp hcircuit.fst').prod
+      ((computableInPolyTime_copyChainGateRows.comp hcircuit).prod hlabel))
+  unfold wrappedDeBruijnCopyChainGateRow
+  simpa only [Bool.and_assoc, Function.comp_def] using
+    (ite (bool_and' hwidthOK htag) hrow (const none))
+
+/-- Read and evaluate a gate from the unary input count, gate code, raw word and two
+supplied input bits. An absent row gives `none`. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainGateValue :
+    ComputableInPolyTime
+      (fun p => (wrappedDeBruijnCopyChainGateRow p.1.1.1 p.1.1.2 p.1.2).map
+        (fun row => row.eval p.2.1 p.2.2))
+      (encProd (encProd (encProd encUnary (encList encGate)) encBits) (encProd encBool encBool))
+      (encSilentOption encBool) := by
+  let encQuery := encProd (encProd encUnary (encList encGate)) encBits
+  let encInputs := encProd encBool encBool
+  let encIn := encProd encQuery encInputs
+  have hrow := computableInPolyTime_wrappedDeBruijnCopyChainGateRow.comp (fst encQuery encInputs)
+  have hargs := (snd encIn encCopyChainGateRow).prod (fst encIn encCopyChainGateRow).snd'
+  exact optionMapWithInput hrow (computableInPolyTime_copyChainGateRowEval.comp hargs)
+
+/-- Evaluate the decoded gate row when the vertex lies on the final layer. -/
+private def wrappedDeBruijnCopyChainGate {m : ℕ}
+    (inputs : ℕ) (gates : List (Op × List ℕ)) :
+    WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m →
+      Option (Bool → Bool → Bool) :=
+  let row := wrappedDeBruijnCopyChainGateRow inputs gates
+  fun v => if v.layer = Fin.last m then
+    (row (BitString.zmodToBits v.word)).map CopyChainGateRow.eval
+  else none
+
+private theorem wrappedDeBruijnCopyChainGate_eq {m : ℕ}
+    (inputs : ℕ) (gates : List (Op × List ℕ)) :
+    let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+    let rows := copyChainGateRows inputs gates
+    let gate := copyChainWordGate (BitString.zmodEquivFin width) inputs rows
+    wrappedDeBruijnCopyChainGate (m := m) inputs gates = wrappedDeBruijnGateAt gate := by
+  intro width rows gate
+  funext v
+  obtain ⟨word, layer⟩ := v
+  let label := Fin.tail (Fin.init word)
+  have hzero (b : ZMod 2) : BitString.bitEquiv b = false ↔ b = 0 := by
+    change BitString.bitEquiv b = BitString.bitEquiv 0 ↔ _
+    exact BitString.bitEquiv.apply_eq_iff_eq
+  have hshape : wrappedDeBruijnGateWord width label = word ↔
+      BitString.bitEquiv (word 0) = false ∧
+        BitString.bitEquiv (word (Fin.last (width + 1))) = false := by
+    simp only [hzero]
+    change (Fin.snoc (Fin.cons 0 label) 0 : Fin (width + 2) → ZMod 2) = word ↔ _
+    constructor
+    · rintro h
+      exact ⟨(congrFun h.symm 0).trans (by rw [Fin.snoc_apply_zero, Fin.cons_zero]),
+        (congrFun h.symm _).trans (Fin.snoc_last ..)⟩
+    · rintro ⟨hfirst, hlast⟩
+      change Fin.init word 0 = 0 at hfirst
+      have hinit : Fin.cons 0 label = Fin.init word :=
+        calc
+          Fin.cons 0 label = Fin.cons (Fin.init word 0) label := by rw [hfirst]
+          _ = Fin.init word := Fin.cons_self_tail _
+      rw [hinit, ← hlast, Fin.snoc_init_self]
+  have hfirst : (BitString.zmodToBits word).headD false = BitString.bitEquiv (word 0) := by
+    rw [BitString.zmodToBits_splitEnds]
+    rfl
+  have hlabel : ofBits (BitString.zmodToBits label) =
+      (BitString.zmodEquivFin width label).val :=
+    ofBits_ofFn (fun i => BitString.bitEquiv (label i))
+  have hdecode : (BitString.zmodToBits word).dropLast.tail = BitString.zmodToBits label := by
+    rw [BitString.zmodToBits_splitEnds, ← List.cons_append, List.dropLast_concat]
+    rfl
+  have hguard : (BitString.zmodToBits word).length =
+        wrappedDeBruijnCopyChainWidth inputs gates.length + 2 ∧
+      (BitString.zmodToBits word).headD false = false ∧
+      (BitString.zmodToBits word).getLastD false = false ↔
+      wrappedDeBruijnGateWord width label = word := by
+    rw [hfirst, BitString.zmodToBits_getLastD, hshape]
+    simp [BitString.length_zmodToBits, width]
+  have hrow : (wrappedDeBruijnCopyChainGateRow inputs gates (BitString.zmodToBits word)).map
+      CopyChainGateRow.eval =
+      if wrappedDeBruijnGateWord width label = word then gate label else none := by
+    simp only [wrappedDeBruijnCopyChainGateRow_apply, hguard, hdecode, hlabel]
+    split <;> rfl
+  apply Option.ext
+  intro f
+  rw [wrappedDeBruijnGateAt_eq_some_iff]
+  have hlabelUnique (g : Fin width → ZMod 2)
+      (h : wrappedDeBruijnGateWord width g = word) : g = label := by
+    change g = Fin.tail (Fin.init word)
+    rw [← h, tail_init_wrappedDeBruijnGateWord]
+  simp only [WrappedDeBruijnVertex.ext_iff]
+  rw [show (∃ g, (wrappedDeBruijnGateWord width g = word ∧ Fin.last m = layer) ∧
+      gate g = some f) ↔ (wrappedDeBruijnGateWord width label = word ∧ Fin.last m = layer) ∧
+      gate label = some f from
+    ⟨fun ⟨g, ⟨h, hl⟩, hf⟩ => hlabelUnique g h ▸ ⟨⟨h, hl⟩, hf⟩,
+      fun ⟨h, hf⟩ => ⟨label, h, hf⟩⟩]
+  by_cases hlayer : Fin.last m = layer
+  · subst layer
+    simp only [wrappedDeBruijnCopyChainGate, ite_eq_left rfl, hrow, and_true]
+    by_cases hword : wrappedDeBruijnGateWord width label = word <;> simp [hword]
+  · simp [wrappedDeBruijnCopyChainGate, hlayer, Ne.symm hlayer]
+
+/-- A constant gate at label zero is found only at the full width with both end bits zero. -/
+private example :
+    let gates : List (Op × List ℕ) := [(.const true, [])]
+    let row := wrappedDeBruijnCopyChainGateRow 0 gates
+    (row (List.replicate 5 false)).isSome ∧
+      row (List.replicate 4 false) = none ∧
+      row (List.replicate 6 false) = none ∧
+      row (true :: List.replicate 4 false) = none ∧
+      row (List.replicate 4 false ++ [true]) = none := by
+  have hwidth : wrappedDeBruijnCopyChainWidth 0 1 = 3 := by decide
+  dsimp only
+  simp [wrappedDeBruijnCopyChainGateRow_apply, hwidth, copyChainGateRowAt, length_copyChainGateRows,
+    List.replicate_succ, ofBits]
+
 /-- Check the compiled wire and gate at the queried vertex. -/
 def wrappedDeBruijnCopyChainAccepts (inputs : ℕ) (gates : List (Op × List ℕ))
     (m : ℕ) :
     WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m →
       (Fin 3 → Bool) → Prop :=
   let width := wrappedDeBruijnCopyChainWidth inputs gates.length
-  let gate := copyChainWordGate (BitString.zmodEquivFin width)
-    inputs (copyChainGateRows inputs gates)
   (wrappedDeBruijnWireGateInstance (width + 1) m (wrappedDeBruijnCopyChainWire inputs gates)
-    (wrappedDeBruijnGateAt gate)).accepts
+    (wrappedDeBruijnCopyChainGate inputs gates)).accepts
+
+private def copyChainAcceptsBits (q : WrappedDeBruijnCopyChainWireQuery) (gateLayer : ℕ)
+    (colors : BitString 3) : Bool :=
+  let wire := wrappedDeBruijnCopyChainWireBit q.inputs q.gates q.steps q.stage q.word
+  let gate := if q.stage = gateLayer then
+    (wrappedDeBruijnCopyChainGateRow q.inputs q.gates q.word).map
+      (fun row => row.eval (colors 1) (colors 2))
+  else none
+  wrappedDeBruijnLocalAccepts (wire.map BitString.bitEquiv.symm) gate colors
+
+private theorem computableInPolyTime_copyChainAcceptsBits :
+    ComputableInPolyTime
+      (fun a => copyChainAcceptsBits a.1.1 a.1.2 a.2)
+      (encProd (encProd encWrappedDeBruijnCopyChainWireQuery encUnary) (encPi encBool))
+      encBool := by
+  let encParams := encProd encWrappedDeBruijnCopyChainWireQuery encUnary
+  let encColors := encPi (Index := Fin 3) encBool
+  let encInputs := encProd encBool encBool
+  have hparams := fst encParams encColors
+  have hquery := hparams.fst'
+  have hcolors := snd encParams encColors
+  have hwire := computableInPolyTime_wrappedDeBruijnCopyChainWireBit.comp hquery
+  have hgateQuery := (encWrappedDeBruijnCopyChainWireQuery_inputs_polyTime hquery).prod
+    (encWrappedDeBruijnCopyChainWireQuery_gates_polyTime hquery)
+  have hword := encWrappedDeBruijnCopyChainWireQuery_word_polyTime hquery
+  have hargs : ComputableInPolyTime (fun c : BitString 3 => (c 1, c 2)) encColors encInputs :=
+    of_finite _
+  have hvalue := computableInPolyTime_wrappedDeBruijnCopyChainGateValue.comp
+    ((hgateQuery.prod hword).prod (hargs.comp hcolors))
+  have hgate := ite (decide_eq'
+    (encWrappedDeBruijnCopyChainWireQuery_stage_polyTime hquery) hparams.snd') hvalue (const none)
+  have haccept : ComputableInPolyTime (fun p : Option Bool × Option Bool × BitString 3 =>
+      wrappedDeBruijnLocalAccepts (p.1.map BitString.bitEquiv.symm) p.2.1 p.2.2)
+      (encProd (encOption encBool) (encProd (encSilentOption encBool) encColors)) encBool :=
+    of_finite _
+  simpa only [copyChainAcceptsBits, Function.comp_def, decide_eq_true_eq] using
+    (haccept.comp (hwire.prod (hgate.prod hcolors)))
+
+/-- Emit the polarities for the requested word and layer. The wire query selects the
+routing segment and its return edge. A gate is evaluated at the supplied gate layer. -/
+def wrappedDeBruijnCopyChainClausePolarities (q : WrappedDeBruijnCopyChainWireQuery)
+    (gateLayer : ℕ) : List (BitString 3) :=
+  wrappedDeBruijnClausePolarities (copyChainAcceptsBits q gateLayer)
+
+/-- The eight local color tests and the resulting clause polarities take native polynomial time
+in the wire query and the unary gate layer. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainClausePolarities :
+    ComputableInPolyTime (fun p => wrappedDeBruijnCopyChainClausePolarities p.1 p.2)
+      (encProd encWrappedDeBruijnCopyChainWireQuery encUnary) (encList (encPi encBool)) :=
+  computableInPolyTime_wrappedDeBruijnClausePolarities computableInPolyTime_copyChainAcceptsBits
+
+private theorem copyChainAcceptsBits_of_vertex {m : ℕ}
+    (inputs : ℕ) (gates : List (Op × List ℕ))
+    (v : WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m)
+    (colors : BitString 3) :
+    copyChainAcceptsBits ⟨inputs, gates, m - 1, v.layer.val, BitString.zmodToBits v.word⟩ m colors =
+      wrappedDeBruijnLocalAccepts (wrappedDeBruijnCopyChainWire inputs gates v)
+        ((wrappedDeBruijnCopyChainGate inputs gates v).map (fun f => f (colors 1) (colors 2)))
+        colors := by
+  have hlayer : v.layer.val = m ↔ v.layer = Fin.last m :=
+    ⟨fun h => Fin.ext h, fun h => congrArg Fin.val h⟩
+  by_cases h : v.layer = Fin.last m <;>
+    simp [copyChainAcceptsBits, wrappedDeBruijnCopyChainWire, wrappedDeBruijnCopyChainGate,
+      hlayer, h, Option.map_map, Function.comp_def]
+
+/-- At a serialized vertex, the local emitter forbids precisely the color triples
+that violate the compiled wire or gate condition. -/
+theorem mem_wrappedDeBruijnCopyChainClausePolarities_iff {m : ℕ}
+    (inputs : ℕ) (gates : List (Op × List ℕ))
+    (v : WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m)
+    (colors : BitString 3) :
+    (fun i => !colors i) ∈ wrappedDeBruijnCopyChainClausePolarities
+      ⟨inputs, gates, m - 1, v.layer.val, BitString.zmodToBits v.word⟩ m ↔
+      ¬wrappedDeBruijnCopyChainAccepts inputs gates m v colors := by
+  rw [wrappedDeBruijnCopyChainClausePolarities, mem_wrappedDeBruijnClausePolarities_iff,
+    Bool.eq_false_iff, copyChainAcceptsBits_of_vertex]
+  exact not_congr (wrappedDeBruijnLocalAccepts_iff _ _ _ _)
 
 /-- Put the copy-chain gates on the last layer and connect every occupied pin
 to its supplier using the compiled permutation table. -/
@@ -412,6 +657,9 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
   have hLayer (p : Port) (s : Fin (d + 1)) : (path (p, s)).layer.val = s.val :=
     val_wrappedDeBruijnRoute_layer_of_zero dir (src p) rfl
       ((Nat.le_of_lt_succ s.isLt).trans hd)
+  simp only [wrappedDeBruijnCopyChainColoring, WrappedDeBruijnColoringInstance.Valid,
+    wrappedDeBruijnCopyChainAccepts]
+  rw [wrappedDeBruijnCopyChainGate_eq (m := m) inputs gates]
   refine wrappedDeBruijnWireGateInstance_gatePorts_iff gate supply hm dir wire
     hend hPathInj ?_ val
   intro v b
@@ -487,8 +735,8 @@ theorem exists_color_wrappedDeBruijnCopyChainProgram_iff {n k m : ℕ}
 
 private def copyChainClauseVertices (k m : ℕ) : List (WrappedDeBruijnVertex k m) :=
   List.ofFn fun i : Fin (2 ^ (k + 1) * (m + 1)) =>
-    let (word, layer) := finProdFinEquiv.symm i
-    ⟨(BitString.zmodEquivFin (k + 1)).symm word, layer⟩
+    let vertex := finProdFinEquiv.symm i
+    ⟨(BitString.zmodEquivFin (k + 1)).symm vertex.1, vertex.2⟩
 
 private theorem mem_copyChainClauseVertices {k m : ℕ} (v : WrappedDeBruijnVertex k m) :
     v ∈ copyChainClauseVertices k m := by
@@ -504,11 +752,200 @@ def wrappedDeBruijnCopyChainClauses (inputs : ℕ) (gates : List (Op × List ℕ
   let width := wrappedDeBruijnCopyChainWidth inputs gates.length
   let index := BitString.zmodEquivFin width
   let word := index.symm (Fin.ofNat _ output)
-  let rows := copyChainGateRows inputs gates
-  let gate := wrappedDeBruijnGateAt (copyChainWordGate index inputs rows)
   let out := ⟨wrappedDeBruijnGateWord width word, Fin.last m⟩
   wrappedDeBruijnWireGateClausesWithOutput (copyChainClauseVertices (width + 1) m)
-    (wrappedDeBruijnCopyChainWire inputs gates) gate out
+    (wrappedDeBruijnCopyChainWire inputs gates) (wrappedDeBruijnCopyChainGate inputs gates) out
+
+/-- The code and output label of a copy-chain circuit and the depth of its wrapped graph. -/
+structure WrappedDeBruijnCopyChainClauseInput where
+  /-- The number of original inputs. -/
+  inputs : ℕ
+  /-- The gates, in order, with their input wire labels. -/
+  gates : List (Op × List ℕ)
+  /-- The label required to be true on the final layer. -/
+  output : ℕ
+  /-- The final layer of the graph. -/
+  depth : ℕ
+
+/-- Frame the unary input count, gate code, binary output label, and unary depth in order. -/
+enc_structure encWrappedDeBruijnCopyChainClauseInput : WrappedDeBruijnCopyChainClauseInput where
+  inputs : encUnary, gates : (encList encGate), output : encNat, depth : encUnary
+
+private def copyChainEncodedAnchors (wordWidth depth : ℕ) : List (List Bool × ℕ) :=
+  (BitString.enumList wordWidth).flatMap fun word => (List.range (depth + 1)).map (word, ·)
+
+private def copyChainOutputWord (width label : ℕ) : List Bool :=
+  false :: (BitString.lowBits width label ++ [false])
+
+private def copyChainAttachPolarities (anchor : List Bool × ℕ) (polarities : List (BitString 3)) :
+    List WrappedDeBruijnEncodedClause :=
+  polarities.map fun p => ⟨anchor.1, anchor.2, p⟩
+
+/-- Compile encoded successor-triple clauses in word-index order, varying the layer inside
+each word, then require the designated output label on the last layer. -/
+def wrappedDeBruijnCopyChainEncodedClauses (q : WrappedDeBruijnCopyChainClauseInput) :
+    List WrappedDeBruijnEncodedClause :=
+  let width := wrappedDeBruijnCopyChainWidth q.inputs q.gates.length
+  let localClauses := (copyChainEncodedAnchors (width + 2) q.depth).flatMap fun anchor =>
+    copyChainAttachPolarities anchor
+      (wrappedDeBruijnCopyChainClausePolarities
+        ⟨q.inputs, q.gates, q.depth - 1, anchor.2, anchor.1⟩ q.depth)
+  localClauses ++ copyChainAttachPolarities (copyChainOutputWord width q.output, q.depth)
+    (wrappedDeBruijnClausePolarities fun c => c 0)
+
+private theorem copyChainEncodedAnchors_eq (k m : ℕ) :
+    copyChainEncodedAnchors (k + 1) m =
+      (copyChainClauseVertices k m).map (fun v => (BitString.zmodToBits v.word, v.layer.val)) := by
+  rw [copyChainEncodedAnchors, copyChainClauseVertices, List.map_ofFn, Function.comp_def]
+  rw [← List.flatMap_ofFn_prod (fun w (l : Fin (m + 1)) =>
+    (BitString.zmodToBits ((BitString.zmodEquivFin (k + 1)).symm w), l.val))]
+  rw [BitString.enumList_eq_ofFn, List.ofFn_eq_map]
+  simp only [List.flatMap_map]
+  congr 1
+  funext j
+  rw [List.map_range_eq_ofFn]
+  rw [BitString.zmodToBits_zmodEquivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm]
+
+private theorem copyChainOutputWord_eq (width label : ℕ) :
+    copyChainOutputWord width label =
+      BitString.zmodToBits
+        (wrappedDeBruijnGateWord width
+          ((BitString.zmodEquivFin width).symm (Fin.ofNat _ label))) := by
+  let i := Fin.ofNat (2 ^ width) label
+  let word := (BitString.zmodEquivFin width).symm i
+  have hmiddle : BitString.zmodToBits word = BitString.lowBits width label := by
+    rw [show word = (BitString.zmodEquivFin width).symm i from rfl,
+      BitString.zmodToBits_zmodEquivFin_symm]
+    exact BitString.lowBits_mod_two_pow width label
+  have hfirst : wrappedDeBruijnGateWord width word 0 = 0 := by
+    change (Fin.snoc (Fin.cons 0 word) 0 : Fin (width + 2) → ZMod 2) 0 = 0
+    rw [Fin.snoc_apply_zero, Fin.cons_zero]
+  have hlast : wrappedDeBruijnGateWord width word (Fin.last (width + 1)) = 0 := by
+    change (Fin.snoc (Fin.cons 0 word) 0 : Fin (width + 2) → ZMod 2) (Fin.last _) = 0
+    exact Fin.snoc_last ..
+  rw [copyChainOutputWord, BitString.zmodToBits_splitEnds, tail_init_wrappedDeBruijnGateWord,
+    hfirst, hlast, hmiddle]
+  rfl
+
+/-- Encoding the typed clause list gives exactly the native compiler's list, in the
+same order and with the same output clauses. -/
+theorem wrappedDeBruijnCopyChainEncodedClauses_eq (q : WrappedDeBruijnCopyChainClauseInput) :
+    wrappedDeBruijnCopyChainEncodedClauses q =
+      (wrappedDeBruijnCopyChainClauses q.inputs q.gates q.output q.depth).map
+        wrappedDeBruijnEncodedClauseOf := by
+  unfold wrappedDeBruijnCopyChainEncodedClauses wrappedDeBruijnCopyChainClauses
+  dsimp only
+  rw [copyChainEncodedAnchors_eq (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length + 1),
+    copyChainOutputWord_eq,
+    wrappedDeBruijnWireGateClausesWithOutput_apply]
+  simp only [List.map_append, List.map_flatMap, List.flatMap_map, List.map_map, Function.comp_def]
+  congr 1
+  apply List.flatMap_congr
+  intro v _
+  have htest : copyChainAcceptsBits
+        ⟨q.inputs, q.gates, q.depth - 1, v.layer.val, BitString.zmodToBits v.word⟩ q.depth =
+      fun colors => wrappedDeBruijnLocalAccepts (wrappedDeBruijnCopyChainWire q.inputs q.gates v)
+        ((wrappedDeBruijnCopyChainGate q.inputs q.gates v).map fun f => f (colors 1) (colors 2))
+        colors :=
+    funext (copyChainAcceptsBits_of_vertex q.inputs q.gates v)
+  simp only [copyChainAttachPolarities, wrappedDeBruijnCopyChainClausePolarities, htest]
+  rfl
+
+private theorem computableInPolyTime_copyChainClauseCounts :
+    ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
+      (q.inputs, q.gates.length)) encWrappedDeBruijnCopyChainClauseInput
+      (encProd encUnary encUnary) := by polytime
+
+private theorem computableInPolyTime_copyChainClauseWidth :
+    ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
+      wrappedDeBruijnCopyChainWidth q.inputs q.gates.length)
+      encWrappedDeBruijnCopyChainClauseInput encUnary :=
+  computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
+    computableInPolyTime_copyChainClauseCounts
+
+private theorem computableInPolyTime_copyChainClauseWords :
+    ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
+      BitString.enumList (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length + 2))
+      encWrappedDeBruijnCopyChainClauseInput (encList encBits) := by
+  have hcapacity := computableInPolyTime_wrappedDeBruijnCopyChainCapacity.comp
+    computableInPolyTime_copyChainClauseCounts
+  apply bitsEnumList_of_polyBounded
+    (unary_add' computableInPolyTime_copyChainClauseWidth (const 2))
+  simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
+    hcapacity.polyBounded_length
+
+private theorem computableInPolyTime_copyChainEncodedAnchors :
+    ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
+      copyChainEncodedAnchors (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length + 2) q.depth)
+      encWrappedDeBruijnCopyChainClauseInput (encList (encProd encBits encUnary)) := by
+  let encInput := encWrappedDeBruijnCopyChainClauseInput
+  let encWordContext := encProd encInput encBits
+  have hdepth := encWrappedDeBruijnCopyChainClauseInput_depth_polyTime
+    (fst encInput encBits)
+  have hrows : ComputableInPolyTime (fun a : WrappedDeBruijnCopyChainClauseInput × List Bool =>
+      (List.range (a.1.depth + 1)).map (a.2, ·)) encWordContext
+      (encList (encProd encBits encUnary)) :=
+    mapWith (id' (encIn := encProd encBits encUnary)) (snd encInput encBits)
+      (range.comp (unary_add' hdepth (const 1)))
+  exact flatMapWithInput (f := fun q word => (List.range (q.depth + 1)).map (word, ·))
+    computableInPolyTime_copyChainClauseWords hrows
+
+private theorem computableInPolyTime_copyChainAttachPolarities :
+    ComputableInPolyTime (fun p => copyChainAttachPolarities p.1 p.2)
+      (encProd (encProd encBits encUnary) (encList (encPi encBool)))
+      (encList WrappedDeBruijnEncodedClause.enc) := by
+  let encAnchor := encProd encBits encUnary
+  let encPolarity := encPi (Index := Fin 3) encBool
+  have han := fst encAnchor encPolarity
+  have hmk := WrappedDeBruijnEncodedClause.enc_mk_polyTime han.fst' han.snd'
+    (snd encAnchor encPolarity)
+  exact mapWith hmk (fst encAnchor (encList encPolarity)) (snd encAnchor (encList encPolarity))
+
+private theorem computableInPolyTime_copyChainLocalEncodedClauses :
+    ComputableInPolyTime (fun p : WrappedDeBruijnCopyChainClauseInput × (List Bool × ℕ) =>
+      copyChainAttachPolarities p.2 (wrappedDeBruijnCopyChainClausePolarities
+        ⟨p.1.inputs, p.1.gates, p.1.depth - 1, p.2.2, p.2.1⟩ p.1.depth))
+      (encProd encWrappedDeBruijnCopyChainClauseInput (encProd encBits encUnary))
+      (encList WrappedDeBruijnEncodedClause.enc) := by
+  let encInput := encWrappedDeBruijnCopyChainClauseInput
+  let encAnchor := encProd encBits encUnary
+  have hx := fst encInput encAnchor
+  have ha := snd encInput encAnchor
+  have hdepth := encWrappedDeBruijnCopyChainClauseInput_depth_polyTime hx
+  have hquery := encWrappedDeBruijnCopyChainWireQuery_mk_polyTime
+    (encWrappedDeBruijnCopyChainClauseInput_inputs_polyTime hx)
+    (encWrappedDeBruijnCopyChainClauseInput_gates_polyTime hx)
+    (unary_sub' hdepth (const 1)) ha.snd' ha.fst'
+  have hpolarity := computableInPolyTime_wrappedDeBruijnCopyChainClausePolarities.comp
+    (hquery.prod hdepth)
+  exact computableInPolyTime_copyChainAttachPolarities.comp (ha.prod hpolarity)
+
+private theorem computableInPolyTime_copyChainOutputWord :
+    ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
+      copyChainOutputWord (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length) q.output)
+      encWrappedDeBruijnCopyChainClauseInput encBits := by
+  have hdecoded := bitsLow computableInPolyTime_copyChainClauseWidth
+    (encWrappedDeBruijnCopyChainClauseInput_output_polyTime id')
+  have hpadded := bitsCons (const false) (bitsAppend hdecoded (const [false]))
+  exact hpadded
+
+/-- Emit the full encoded clause list in native polynomial time from the unary input count,
+gate code, binary designated label and unary depth. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainEncodedClauses :
+    ComputableInPolyTime wrappedDeBruijnCopyChainEncodedClauses
+      encWrappedDeBruijnCopyChainClauseInput (encList WrappedDeBruijnEncodedClause.enc) := by
+  have hlocal := flatMapWithInput
+    (f := fun q anchor => copyChainAttachPolarities anchor
+      (wrappedDeBruijnCopyChainClausePolarities ⟨q.inputs, q.gates, q.depth - 1, anchor.2, anchor.1⟩
+        q.depth))
+    computableInPolyTime_copyChainEncodedAnchors computableInPolyTime_copyChainLocalEncodedClauses
+  have houtput := computableInPolyTime_copyChainAttachPolarities.comp
+    ((computableInPolyTime_copyChainOutputWord.prod
+      (encWrappedDeBruijnCopyChainClauseInput_depth_polyTime id')).prod
+        (const (wrappedDeBruijnClausePolarities fun c => c 0)))
+  unfold wrappedDeBruijnCopyChainEncodedClauses
+  simpa only [Function.comp_def] using
+    ((listAppend WrappedDeBruijnEncodedClause.enc).comp (hlocal.prod houtput))
 
 /-- Compiling a copy-chain program uses at most eight clauses per vertex plus eight for
 the output. -/

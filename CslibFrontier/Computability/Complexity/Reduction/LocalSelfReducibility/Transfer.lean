@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.UnaryHeader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -60,7 +61,7 @@ Lemma 3.3, printed pages 6–7.
   Proposition 2.1, the autoreduction pre-queries the polynomial rectangular grid of all
   `2 ^ ⌈log₂ |f a|⌉ ≤ 2 |f a| + 1` suffixes in the local suffix window (filtering out self-queries)
   and executes the lexicographically decreasing suffix loop in logarithmic space via
-  `Turing.MultiTapeTM.ComputableInSpace.exists_loopWith_of_invariant`.
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.exists_loopWith_of_invariant`.
 * Clauses (2) and (4) are stated at their natural `k`-query generality (`k : ℕ` for `k-tt`, and
   `1 ≤ k` with arbitrary `l : ℕ` for `k * l`-bounded `dtt`/`ctt`), specializing directly to the
   paper's `k = 2` clauses.
@@ -264,38 +265,6 @@ private theorem computableInLogSpace_binaryWord {γ : Type} {encIn : γ ↪ List
     encIn encBits
   logspace
 
-private def firstTrueT : Transducer Bool Bool where
-  q₀ := true
-  step
-    | true, false => (true, [true])
-    | true, true => (false, [])
-    | false, _ => (false, [])
-  final _ := []
-  length_step_le q b := by cases q <;> cases b <;> simp
-  length_final_le _ := by simp
-
-private theorem firstTrueT_run_false (w : List Bool) : firstTrueT.run false w = [] := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simpa [Transducer.run_cons, firstTrueT] using ih
-
-private theorem firstTrueT_run_true (w : List Bool) :
-    firstTrueT.run true w = List.replicate (w.findIdx id) true := by
-  induction w with
-  | nil => rfl
-  | cons b w ih =>
-    rw [Transducer.run_cons]
-    cases b
-    · change [true] ++ firstTrueT.run true w = _
-      simp [ih, List.findIdx_cons, List.replicate_succ]
-    · change [] ++ firstTrueT.run false w = _
-      simp [firstTrueT_run_false, List.findIdx_cons]
-
-@[local fun_prop]
-private theorem computableInLogSpace_findIdx :
-    ComputableInLogSpace (fun w : List Bool => w.findIdx id) encBits encUnary :=
-  firstTrueT.computableInLogSpace fun w => (firstTrueT_run_true w).symm
-
 private def selectNthTrue (p : List Bool × ℕ) : ℕ :=
   ((List.range p.1.length).map fun t => decide (p.2 < (p.1.take (t + 1)).count true)).findIdx id
 
@@ -476,7 +445,7 @@ private theorem word_take_drop_of_suffix_length (w s : List Bool)
 /-- Generic logspace descent along a local self-reduction `(rS, qS)` from `base c`: repeatedly
 moves to the first active local child satisfying `cond (c, child)` until no active child satisfies
 `cond`. Because only the `⌈log₂ |base c|⌉`-bit suffix changes and strictly decreases in
-lexicographic order, `ComputableInSpace.exists_loopWith_of_invariant` executes the loop in
+lexicographic order, `ComputableInSpaceWithOutput.exists_loopWith_of_invariant` executes the loop in
 logarithmic space. -/
 private theorem localDescent_exists_logSpace {γ : Type} {encC : γ ↪ List Bool}
     {base : γ → List Bool} {rS : List Bool → ℕ} {qS : List Bool × ℕ → List Bool}
@@ -563,7 +532,7 @@ private theorem localDescent_exists_logSpace {γ : Type} {encC : γ ↪ List Boo
     simpa [htake_drop] using (binaryValue_lt_iff_lt (hdrop_len.trans hslen.symm)).mpr
       (hwd.2.2 ▸ lex_drop_of_take_eq hloc_take hloc.2.1)
   obtain ⟨finalState, hfinal_sp, hfinal_inv, hfinal_stop⟩ :=
-    ComputableInSpace.exists_loopWith_of_invariant
+    ComputableInSpaceWithOutput.exists_loopWith_of_invariant
       (Inv := fun c m s => Inv₀ c s ∧ m = binaryValue s.suffix)
       (B := fun c => (2 * K + 3) * (Nat.log2 (encC c).length + 1))
       hinit_sp hstep_sp

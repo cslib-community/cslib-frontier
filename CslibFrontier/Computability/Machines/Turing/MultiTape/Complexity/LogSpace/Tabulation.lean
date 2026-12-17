@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 public import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
@@ -25,18 +22,12 @@ import CslibFrontier.Tactic.Space
 /-!
 # Streaming a list of values at successive indices
 
-Polynomially many values of a function on unary parameters can be tabulated using a binary index.
-Each round emits its output directly to the write-only output tape. The fixed parameters fit in
-logarithmic space when encoded in binary. Recomputing the symbols of their unary forms lets the
-emitter accept the ordinary unary encodings, even for tuples of parameters in nested tables.
-
-## Main definitions
-
-* `UnaryTupleEncoding` specifies a unary number or a fixed tuple built from framed pairs.
+A logspace machine can stream the outputs of a binary-indexed computation when
+its parameters fit on the work tape. The last two results bound the space needed
+to supply a unary parameter from a binary input.
 
 ## Main results
 
-* `ComputableInLogSpace.map_range` tabulates a logspace function over a variable range.
 * `ComputableInLogSpace.flatMap_range` emits word chunks indexed by a compact parameter and a
   binary counter.
 * `ComputableInLogSpace.toUnary_of_polyBounded` expands a binary result of polynomial value on
@@ -52,7 +43,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 private def countdown : QueryMachine ℕ where
   init := 0
@@ -146,10 +137,10 @@ private theorem ComputableInTimeAndSpace.flatMap_range_binaryIndex {σ : Type} {
       exact Nat.size_le_size (by omega)
     dsimp only [S]
     omega
-  have hn : ComputableInSpace (@bumpIndex σ) (encProd enc encNat) (encProd enc encNat)
+  have hn : ComputableInSpaceWithOutput (@bumpIndex σ) (encProd enc encNat) (encProd enc encNat)
       (fun p => (encProd enc encNat p).length) := by space [bumpIndex]
   obtain ⟨tn, cn, hn, _⟩ := hn
-  have hf : ComputableInSpace (fun _ : σ × ℕ => ([] : List Bool)) (encProd enc encNat)
+  have hf : ComputableInSpaceWithOutput (fun _ : σ × ℕ => ([] : List Bool)) (encProd enc encNat)
       encBits (fun _ => 0) := constZero []
   obtain ⟨tf, cf, hf, _⟩ := hf
   obtain ⟨C, h⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum hn he hf
@@ -177,14 +168,14 @@ The count is supplied in unary by a logspace computation. -/
 theorem ComputableInLogSpace.flatMap_range {α σ : Type} {encIn : α ↪ List Bool}
     {enc : σ ↪ List Bool} {params : α → σ} {count : α → ℕ} {emit : σ × ℕ → List Bool}
     {t : σ × ℕ → ℕ} {c : ℕ}
-    (hp : ComputableInSpace params encIn enc (fun a => Nat.log2 (encIn a).length))
+    (hp : ComputableInSpaceWithOutput params encIn enc (fun a => Nat.log2 (encIn a).length))
     (hr : ComputableInLogSpace count encIn encUnary)
     (he : ComputableInTimeAndSpace emit (encProd enc encNat) encBits t
       (fun p => c * ((encProd enc encNat p).length + 1))) :
     ComputableInLogSpace (fun a => (List.range (count a)).flatMap fun i => emit (params a, i))
       encIn encBits := by
-  obtain ⟨tp, cp, hp, hplen⟩ := hp
-  have hpf : ComputableInLogSpace params encIn enc := ⟨tp, cp, hp⟩
+  have hpf : ComputableInLogSpace params encIn enc := hp.computableInSpace
+  obtain ⟨_, cp, -, hplen⟩ := hp
   have hargs := ComputableInLogSpace.pair (ComputableInLogSpace.pair hpf
     (ComputableInLogSpace.const (encMid := encNat) 0)) hr
   obtain ⟨_, cr, _, hb⟩ := hr.unaryToBinary_inSpace
@@ -200,119 +191,6 @@ theorem ComputableInLogSpace.flatMap_range {α σ : Type} {encIn : α ↪ List B
     rw [Nat.add_mul, Nat.add_mul, Nat.one_mul]
     omega⟩
   exact h.congr_fun fun _ => by simp
-
-private theorem before_small {α σ β : Type} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {encB : β ↪ List Bool} {g : σ → β} {f : α → σ}
-    (hg : ∃ t, ComputableInBigO g encS encB t fun s => (encS s).length)
-    (hf : ComputableInSpace f encA encS (fun a => (encA a).length)) :
-    ∃ t, ComputableInBigO (g ∘ f) encA encB t fun a => (encA a).length := by
-  obtain ⟨t, hg⟩ := hg
-  obtain ⟨u, hf⟩ := hf.exists_inO
-  exact ⟨_, (hg.comp hf.computableInBigO).weaken (.refl _)
-    (.add (.add (.refl _) hf.length_le) hf.length_le)⟩
-
-private theorem after_expansion {α σ β : Type} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {encB : β ↪ List Bool} {g : σ → β} {f : α → σ}
-    (hf : ∃ t, ComputableInBigO f encA encS t fun a => (encA a).length)
-    (haddr : ∃ K, ∀ a, (encNat ((encS (f a)).length + 1)).length ≤ K * ((encA a).length + 1))
-    (hg : ComputableInLogSpace g encS encB) :
-    ∃ t, ComputableInBigO (g ∘ f) encA encB t fun a => (encA a).length := by
-  obtain ⟨tf, cf, hf⟩ := hf
-  obtain ⟨tg, cg, hg⟩ := hg
-  obtain ⟨K, hK⟩ := haddr
-  obtain ⟨C, h⟩ := hf.comp_space hg
-  refine ⟨_, ComputableInBigO.of_bounds h (.refl _) ⟨C * (cf + cg * K + K + 2), fun a => ?_⟩⟩
-  have ha := hK a
-  have hb := (log2_succ_le_length_encNat _).trans ha
-  have hi : (encNat ((encA a).length + 1)).length ≤ (encA a).length + 1 :=
-    length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-  dsimp only
-  rw [Nat.mul_assoc]
-  apply Nat.mul_le_mul_left
-  have hc := Nat.mul_le_mul_left cg hb
-  clear hb
-  rw [← Nat.mul_assoc] at hc
-  have hL : 1 ≤ (encA a).length + 1 := by omega
-  generalize (encA a).length + 1 = L at *
-  generalize (encNat ((encA a).length + 1)).length = B at *
-  nlinarith
-
-/-- Encodings made from unary natural numbers and framed pairs. Each leaf can be retained on a
-work tape in binary while processing a table indexed by the tuple. -/
-inductive UnaryTupleEncoding : {α : Type} → (α ↪ List Bool) → Prop
-  /-- One unary natural number. -/
-  | unary : UnaryTupleEncoding encUnary
-  /-- A framed pair of recursively encoded tuples. -/
-  | pair {α β : Type} {e : α ↪ List Bool} {e' : β ↪ List Bool} :
-    UnaryTupleEncoding e → UnaryTupleEncoding e' → UnaryTupleEncoding (encProd e e')
-
-private structure Expansion {α : Type} (wide compact : α ↪ List Bool) : Prop where
-  expand : ∃ t, ComputableInBigO id compact wide t fun x => (compact x).length
-  address : ∃ K, ∀ x, (encNat ((wide x).length + 1)).length ≤ K * ((compact x).length + 1)
-
-private structure Reencoding {α : Type} (wide compact : α ↪ List Bool) : Prop
-    extends Expansion wide compact where
-  compress : ComputableInSpace id wide compact (fun x => Nat.log2 (wide x).length)
-
-private theorem unary_reencoding : Reencoding encUnary encNat where
-  compress := ComputableInLogSpace.unaryToBinary_inSpace .id
-  expand := by
-    obtain ⟨t, c, h⟩ := exists_computableInTimeAndSpace_natToUnary
-    exact ⟨_, ComputableInBigO.of_bounds h (.refl _) ⟨c, fun _ => le_rfl⟩⟩
-  address := ⟨3, fun n => by
-    have := length_encNat_add_le_add n 1
-    rw [show (encNat 1).length = 1 by decide] at this
-    enc_len⟩
-
-private theorem Reencoding.compactAfter {α β : Type} {wide compact : α ↪ List Bool}
-    (r : Reencoding wide compact) {e : β ↪ List Bool} {f : β → α}
-    (hf : ComputableInLogSpace f e wide) (hl : ∀ b, (wide (f b)).length ≤ (e b).length) :
-    ComputableInSpace f e compact (fun b => Nat.log2 (e b).length) := by
-  obtain ⟨t, c, hh, hlen⟩ := r.compress
-  have hc : ComputableInLogSpace id wide compact := ⟨t, c, hh⟩
-  apply (hc.comp hf).inSpace_of_length_log
-  exact ⟨c, fun b => (hlen (f b)).trans (Nat.mul_le_mul_left _ (Nat.succ_le_succ
-    (by simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right (b := 2) (hl b))))⟩
-
-private theorem Expansion.pair {α β : Type} {a a' : α ↪ List Bool} {b b' : β ↪ List Bool}
-    (ra : Expansion a a') (rb : Expansion b b') :
-    Expansion (encProd a b) (encProd a' b') where
-  expand := by
-    have hf : ComputableInLogSpace id a (encDelimited a) := .of_delimit fun _ => rfl
-    have hfr := after_expansion ra.expand ra.address hf
-    obtain ⟨_, h₁⟩ := before_small hfr (fst a' b')
-    obtain ⟨_, h₂⟩ := before_small rb.expand (snd a' b')
-    exact ⟨_, (h₁.append h₂ (g := id) (encOut := encProd a b) fun _ => rfl).weaken
-      (.refl _) (.add (.refl _) (.refl _))⟩
-  address := by
-    obtain ⟨ca, hca⟩ := ra.address
-    obtain ⟨cb, hcb⟩ := rb.address
-    refine ⟨2 * ca + cb + 2, fun ⟨x, y⟩ => ?_⟩
-    let u := (a x).length + 1
-    let v := (b y).length + 1
-    have h₁ := length_encNat_add_le_add u u
-    have h₂ := length_encNat_add_le_add (u + u) v
-    have hmono : (encNat ((encProd a b (x, y)).length + 1)).length ≤
-        (encNat (u + u + v)).length := by
-      simp only [encNat_apply, Nat.size_eq_bits_len]
-      apply Nat.size_le_size
-      enc_len [u, v]
-    have hx := hca x
-    have hy := hcb y
-    change (encNat u).length ≤ _ at hx
-    change (encNat v).length ≤ _ at hy
-    have hx' := Nat.mul_le_mul_left ca (Nat.succ_le_succ (length_le_encProd_left a' b' (x, y)))
-    have hy' := Nat.mul_le_mul_left cb (Nat.succ_le_succ (length_le_encProd_right a' b' (x, y)))
-    generalize (encProd a' b' (x, y)).length = L at *
-    nlinarith
-
-private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' : β ↪ List Bool}
-    (ra : Reencoding a a') (rb : Reencoding b b') :
-    Reencoding (encProd a b) (encProd a' b') where
-  toExpansion := ra.toExpansion.pair rb.toExpansion
-  compress := budget_prod
-    (ra.compactAfter (.fst a b) (length_le_encProd_left a b))
-    (rb.compactAfter (.snd a b) (length_le_encProd_right a b))
 
 private theorem length_encNat_two_mul_add_le (n L : ℕ) :
     (encNat (2 * n + L + 2)).length ≤ n.size + L.log2 + 2 := by
@@ -341,7 +219,7 @@ private theorem log2_encProd_nat_le {σ : Type} (e : σ ↪ List Bool) (p : ℕ 
   omega
 
 private theorem expandUnaryPrefix_inBigO {σ : Type} (e : σ ↪ List Bool) :
-    ∃ tL, ComputableInBigO Prod.fst (encProd encNat e) (encDelimited encUnary) tL
+    ∃ tL, ComputableInO Prod.fst (encProd encNat e) (encDelimited encUnary) tL
       (fun p => p.1.size + (e p.2).length.log2) := by
   obtain ⟨_, c1, hnat⟩ := exists_computableInTimeAndSpace_natToUnary
   obtain ⟨_, c2, hdelim⟩ :=
@@ -368,7 +246,7 @@ private theorem expandUnaryPrefix_inBigO {σ : Type} (e : σ ↪ List Bool) :
     (encProd encNat e) encNat (fun p => e p.2) fun _ => rfl
   obtain ⟨c4, hleft⟩ := hfst.comp_space hnatDelim'
   set C1 := c3 * (c1 + c2 + 5)
-  refine ⟨_, ComputableInBigO.of_bounds hleft (.refl _)
+  refine ⟨_, ComputableInO.of_bounds hleft (.refl _)
     (S := fun p : ℕ × σ => p.1.size + (e p.2).length.log2) ⟨c4 * (C1 + 7), fun p => by
       have h1 := log2_encProd_nat_le e p
       have h2 : (encNat ((encNat p.1).length + 1)).length ≤ p.1.size + 1 :=
@@ -387,11 +265,11 @@ in work space `O(n.size + (e x).length.log2 + (encOut (f (n, x))).length)` witho
 theorem ComputableInLogSpace.inSpace_of_unary {σ β : Type} {e : σ ↪ List Bool}
     {encOut : β ↪ List Bool} {f : ℕ × σ → β}
     (hf : ComputableInLogSpace f (encProd encUnary e) encOut) :
-    ComputableInSpace f (encProd encNat e) encOut
+    ComputableInSpaceWithOutput f (encProd encNat e) encOut
       (fun p => p.1.size + (e p.2).length.log2 + (encOut (f p)).length) := by
   obtain ⟨_, hleftB⟩ := expandUnaryPrefix_inBigO e
   obtain ⟨tR, cR, hright⟩ := ComputableInLogSpace.snd encNat e
-  have hrightB : ComputableInBigO Prod.snd (encProd encNat e) e tR
+  have hrightB : ComputableInO Prod.snd (encProd encNat e) e tR
       (fun p => p.1.size + (e p.2).length.log2) := by
     refine ⟨3 * cR + 1, hright.mono (fun p => by nlinarith) fun p => ?_⟩
     have h1 := log2_length_encProd_le encNat e p
@@ -429,31 +307,5 @@ theorem ComputableInLogSpace.binaryParameter {σ : Type} {e : σ ↪ List Bool}
     have := Nat.log2_le_self (e p.2).length
     simp only [length_encProd, length_encNat_eq_size, encBool_apply, List.length_singleton]
     omega⟩ hf.inSpace_of_unary
-
-private theorem UnaryTupleEncoding.reencoding {α : Type} {e : α ↪ List Bool}
-    (h : UnaryTupleEncoding e) : ∃ compact, Reencoding e compact := by
-  induction h with
-  | unary => exact ⟨_, unary_reencoding⟩
-  | pair _ _ ih₁ ih₂ =>
-    obtain ⟨_, ra⟩ := ih₁
-    obtain ⟨_, rb⟩ := ih₂
-    exact ⟨_, ra.pair rb⟩
-
-/-- Tabulate a logspace computation on a fixed tuple of unary parameters paired with each of
-the first `r a` indices. The number of entries is itself supplied in unary in logspace. -/
-theorem ComputableInLogSpace.map_range {α β : Type} {e : α ↪ List Bool} {enc : β ↪ List Bool}
-    (parameters : UnaryTupleEncoding e) {r : α → ℕ} {f : α × ℕ → β}
-    (hr : ComputableInLogSpace r e encUnary)
-    (hf : ComputableInLogSpace f (encProd e encUnary) enc) :
-    ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) e (encList enc) := by
-  obtain ⟨compact, hbase⟩ := parameters.reencoding
-  have hrow := hbase.pair unary_reencoding
-  have hf' := ComputableInLogSpace.delimit.comp hf.encoding_comp
-  obtain ⟨t, c, h⟩ := after_expansion hrow.expand hrow.address hf'
-  have hraw := ComputableInLogSpace.flatMap_range hbase.compress hr h
-  refine hraw.congr fun a => ?_
-  induction List.range (r a) with
-  | nil => rfl
-  | cons i l ih => simp [List.flatMap_cons, encList_cons, ih]
 
 end Turing.MultiTapeTM

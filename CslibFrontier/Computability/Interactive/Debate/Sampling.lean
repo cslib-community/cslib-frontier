@@ -13,16 +13,9 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 
 /-!
@@ -145,14 +138,15 @@ enc_structure encToleranceTestInput : ToleranceTestInput where
   (encNat w.claim).length + (encNat w.grid).length + (encNat w.samples).length +
     (encNat w.k).length
 
-/-- The state of the abort check's loop: the prefix, the increment `B`, the running sum and the
-number of samples left. -/
+/-- The state of the sampling loop shared by the tolerance test and the proposer's count: the
+prefix, the increment, the running sum and the number of samples left. -/
 private structure AbortLoopState where
   /-- The prefix after which the step is sampled. -/
   bits : List Bool
-  /-- The increment `B = 4 d N` added on each `true` reply. -/
+  /-- The increment added on each `true` reply: `k N` for the test at tolerance `1 / k`, `1` for
+  the proposer's count. -/
   inc : ℕ
-  /-- The running sum, `B` times the number of `true` replies so far. -/
+  /-- The running sum, the increment times the number of `true` replies so far. -/
   acc : ℕ
   /-- The number of samples left. -/
   remaining : ℕ
@@ -196,7 +190,7 @@ def toleranceTest (w : ToleranceTestInput) : FunctionOracleComp Unit Bool :=
 
 /-- The abort check: the test `toleranceTest` at `k = 4 d`, from the initial state (the prefix, the
 increment `4 d N`, an empty sum and `r` samples left), `r` rounds of `countdownStep` (query the step
-after `bits`, keep the first bit of the reply, update), then `abortPost`, the comparison
+after `bits`, keep the first bit of the reply, update), then the comparison
 `X < acc + Z ∧ acc < X + Z` with the pair `(X, Z) = (4 d claim r, N r)`. The products are computed
 by the machine. -/
 def abortCheck (v : AbortCheckInput) : FunctionOracleComp Unit Bool :=
@@ -295,23 +289,24 @@ private theorem abortTest_iff {claim N r k c : ℕ} (hN : 0 < N) (hr : 0 < r) (h
   · rintro ⟨h1, h2⟩
     constructor <;> cast_linarith [h1, h2]
 
-open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
+open Turing.MultiTapeTM (ComputableInOWithOutput ComputableInDegree) in
 /-- The update is linear in the framed pair of the old state and the reply. -/
 private theorem abortUpdate_inO :
-    ComputableInO abortUpdate (encProd encAbortLoopState encBits) encAbortLoopState
+    ComputableInOWithOutput abortUpdate (encProd encAbortLoopState encBits) encAbortLoopState
       (fun p => (encProd encAbortLoopState encBits p).length)
       (fun p => (encProd encAbortLoopState encBits p).length) := by
-  have hfst := ComputableInO.fst encAbortLoopState encBits
+  have hfst := ComputableInOWithOutput.fst encAbortLoopState encBits
   have hbits := encAbortLoopState_bits_inO.comp hfst
   have hinc := encAbortLoopState_inc_inO.comp hfst
   have hacc := encAbortLoopState_acc_inO.comp hfst
-  have hrem := (ComputableInO.of_linear ComputableInDegree.natPred).comp
+  have hrem := (ComputableInOWithOutput.of_linear ComputableInDegree.natPred).comp
     (encAbortLoopState_remaining_inO.comp hfst)
-  have hbit := (ComputableInO.of_linear Turing.MultiTapeTM.Internal.DecoderWords.bool_degree).comp
-    (ComputableInO.snd encAbortLoopState encBits)
-  have hadd := (ComputableInO.of_linear ComputableInDegree.natAdd).comp
-    (ComputableInO.prod hacc hinc)
-  have hnew := ComputableInO.ite hbit hadd hacc
+  have hbit :=
+    (ComputableInOWithOutput.of_linear Turing.MultiTapeTM.Internal.DecoderWords.bool_degree).comp
+    (ComputableInOWithOutput.snd encAbortLoopState encBits)
+  have hadd := (ComputableInOWithOutput.of_linear ComputableInDegree.natAdd).comp
+    (ComputableInOWithOutput.prod hacc hinc)
+  have hnew := ComputableInOWithOutput.ite hbit hadd hacc
   have h := encAbortLoopState_mk_inO hbits hinc hnew hrem
   refine h.mono 40 (fun p => ?_) (fun p => ?_)
   all_goals
@@ -343,16 +338,16 @@ private theorem cube_le_of_le {x n : ℕ} (h : x ≤ 8 * (n + 1)) : x ^ 3 ≤ 51
 private theorem length_encNat_four_le : (encNat 4).length ≤ 3 := by
   rw [Turing.MultiTapeTM.length_encNat_eq_size]; decide
 
-open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
+open Turing.MultiTapeTM (ComputableInOWithOutput ComputableInDegree) in
 /-- The initial state within the input's length plus the cube of the numbers' length. -/
 private theorem testPrepare_inO :
-    ComputableInO testPrepare encToleranceTestInput encAbortLoopState
+    ComputableInOWithOutput testPrepare encToleranceTestInput encAbortLoopState
       (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3)
       (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3) := by
-  have hinc := Turing.MultiTapeTM.ComputableInO.natMul.comp
-    (ComputableInO.prod encToleranceTestInput_k_inO encToleranceTestInput_grid_inO)
+  have hinc := Turing.MultiTapeTM.ComputableInOWithOutput.natMul.comp
+    (ComputableInOWithOutput.prod encToleranceTestInput_k_inO encToleranceTestInput_grid_inO)
   have h := encAbortLoopState_mk_inO encToleranceTestInput_bits_inO hinc
-    (ComputableInO.const (encMid := encNat) 0) encToleranceTestInput_samples_inO
+    (ComputableInOWithOutput.const (encMid := encNat) 0) encToleranceTestInput_samples_inO
   refine h.mono 2000 (fun w => ?_) (fun w => ?_)
   all_goals
     obtain ⟨b, c, g, r, k⟩ := w
@@ -363,23 +358,24 @@ private theorem testPrepare_inO :
       cube_le_of_le (by omega)
     omega
 
-open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
+open Turing.MultiTapeTM (ComputableInOWithOutput ComputableInDegree) in
 /-- The framed pair `(X, Z)` within the input's length plus the cube of the numbers' length. -/
 private theorem testKeep_inO :
-    ComputableInO (fun w => delimit (encProd encNat encNat (testKeep w))) encToleranceTestInput
+    ComputableInOWithOutput
+      (fun w => delimit (encProd encNat encNat (testKeep w))) encToleranceTestInput
       encBits
       (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3)
       (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3) := by
-  have hmul := Turing.MultiTapeTM.ComputableInO.natMul
+  have hmul := Turing.MultiTapeTM.ComputableInOWithOutput.natMul
   have hkc := hmul.comp
-    (ComputableInO.prod encToleranceTestInput_k_inO encToleranceTestInput_claim_inO)
-  have hX := hmul.comp (ComputableInO.prod hkc encToleranceTestInput_samples_inO)
+    (ComputableInOWithOutput.prod encToleranceTestInput_k_inO encToleranceTestInput_claim_inO)
+  have hX := hmul.comp (ComputableInOWithOutput.prod hkc encToleranceTestInput_samples_inO)
   have hZ := hmul.comp
-    (ComputableInO.prod encToleranceTestInput_grid_inO encToleranceTestInput_samples_inO)
-  have hpair := (ComputableInO.prod hX hZ).of_enc_eq (encC := encBits)
+    (ComputableInOWithOutput.prod encToleranceTestInput_grid_inO encToleranceTestInput_samples_inO)
+  have hpair := (ComputableInOWithOutput.prod hX hZ).of_enc_eq (encC := encBits)
     (g := fun w => encProd encNat encNat (testKeep w)) fun w => by
       simp only [encBits_apply, id_eq, testKeep, Function.comp_apply]
-  have h := ComputableInO.delimit' hpair
+  have h := ComputableInOWithOutput.delimit' hpair
   refine h.mono 4000 (fun w => ?_) (fun w => ?_)
   all_goals
     obtain ⟨b, c, g, r, k⟩ := w
@@ -398,22 +394,26 @@ private theorem testKeep_inO :
       cube_le_of_le (by omega)
     omega
 
-open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
+open Turing.MultiTapeTM (ComputableInOWithOutput ComputableInDegree) in
 /-- The final comparison is linear in the framed pair of the kept numbers and the final state. -/
 private theorem abortPost_inO :
-    ComputableInO abortPost (encProd (encProd encNat encNat) encAbortLoopState) encBool
+    ComputableInOWithOutput abortPost (encProd (encProd encNat encNat) encAbortLoopState) encBool
       (fun p => (encProd (encProd encNat encNat) encAbortLoopState p).length)
       (fun p => (encProd (encProd encNat encNat) encAbortLoopState p).length) := by
-  have hk := ComputableInO.fst (encProd encNat encNat) encAbortLoopState
-  have hX := (ComputableInO.fst encNat encNat).comp hk
-  have hZ := (ComputableInO.snd encNat encNat).comp hk
+  have hk := ComputableInOWithOutput.fst (encProd encNat encNat) encAbortLoopState
+  have hX := (ComputableInOWithOutput.fst encNat encNat).comp hk
+  have hZ := (ComputableInOWithOutput.snd encNat encNat).comp hk
   have hacc := encAbortLoopState_acc_inO.comp
-    (ComputableInO.snd (encProd encNat encNat) encAbortLoopState)
-  have hadd := ComputableInO.of_linear ComputableInDegree.natAdd
-  have hlt := ComputableInO.of_linear ComputableInDegree.natLt
-  have h1 := hlt.comp (ComputableInO.prod hX (hadd.comp (ComputableInO.prod hacc hZ)))
-  have h2 := hlt.comp (ComputableInO.prod hacc (hadd.comp (ComputableInO.prod hX hZ)))
-  have h := (ComputableInO.ite h1 h2 (ComputableInO.const (encMid := encBool) false)).of_enc_eq
+    (ComputableInOWithOutput.snd (encProd encNat encNat) encAbortLoopState)
+  have hadd := ComputableInOWithOutput.of_linear ComputableInDegree.natAdd
+  have hlt := ComputableInOWithOutput.of_linear ComputableInDegree.natLt
+  have h1 :=
+    hlt.comp (ComputableInOWithOutput.prod hX (hadd.comp (ComputableInOWithOutput.prod hacc hZ)))
+  have h2 :=
+    hlt.comp (ComputableInOWithOutput.prod hacc (hadd.comp (ComputableInOWithOutput.prod hX hZ)))
+  have h :=
+    (ComputableInOWithOutput.ite h1 h2
+    (ComputableInOWithOutput.const (encMid := encBool) false)).of_enc_eq
     (encC := encBool) (g := abortPost) fun ⟨⟨X, Z⟩, z⟩ => by
       simp only [abortPost, Function.comp_apply]
       by_cases a : X < z.acc + Z <;> simp [a]
@@ -521,15 +521,20 @@ private def abortLoopBound (a : AbortLoopState) : ℕ :=
 word, runs the loop of `abortUpdate` from the prepared state and computes its output runs within a
 constant times `read + (r + 1) (7 L + 3) + finish + 1` steps with at most `r` queries, where `r` is
 the prepared counter and `L = abortLoopBound` of the prepared state bounds every state the loop
-reaches. Both the abort check and the proposer's count are such programs. -/
+reaches. The tolerance test, and through it the abort check, and the proposer's count are such
+programs. -/
 private theorem exists_computesOracleInTimeAndQueriesOn_abortLoop {α κ δ : Type}
     {input : α ↪ List Bool} {frame : κ ↪ List Bool} {output : δ ↪ List Bool}
     {prepare : α → AbortLoopState} {keep : α → κ} {post : κ × AbortLoopState → δ}
     {read Sprepare Skeep finish : α → ℕ} {Tp Sp : κ × AbortLoopState → ℕ}
-    (hprepare : Turing.MultiTapeTM.ComputableInO prepare input encAbortLoopState read Sprepare)
-    (hkeep : Turing.MultiTapeTM.ComputableInO (fun a => delimit (frame (keep a))) input encBits
+    (hprepare :
+      Turing.MultiTapeTM.ComputableInOWithOutput prepare input encAbortLoopState read Sprepare)
+    (hkeep :
+      Turing.MultiTapeTM.ComputableInOWithOutput (fun a => delimit (frame (keep a))) input encBits
       read Skeep)
-    (hpost : Turing.MultiTapeTM.ComputableInO post (encProd frame encAbortLoopState) output Tp Sp)
+    (hpost :
+      Turing.MultiTapeTM.ComputableInOWithOutput post
+      (encProd frame encAbortLoopState) output Tp Sp)
     (hfinish : ∀ a s, (encAbortLoopState s).length ≤ abortLoopBound (prepare a) →
       Tp (keep a, s) ≤ finish a) :
     ∃ c, ComputesOracleInTimeAndQueriesOn input output
@@ -546,10 +551,11 @@ private theorem exists_computesOracleInTimeAndQueriesOn_abortLoop {α κ δ : Ty
     rintro a i x hi ⟨h1, h2, h3, h4⟩
     exact length_encAbortLoopState_le h1 h2
       (h3.trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ hi) _)) (by omega)
-  have hrequest := Turing.MultiTapeTM.ComputableInO.prod (encIn := encAbortLoopState)
+  have hrequest := Turing.MultiTapeTM.ComputableInOWithOutput.prod (encIn := encAbortLoopState)
     encAbortLoopState_bits_inO
-    (Turing.MultiTapeTM.ComputableInO.const (encMid := Turing.MultiTapeTM.encUnary) 1)
-  have hzero := Turing.MultiTapeTM.ComputableInO.natIsZero.comp encAbortLoopState_remaining_inO
+    (Turing.MultiTapeTM.ComputableInOWithOutput.const (encMid := Turing.MultiTapeTM.encUnary) 1)
+  have hzero :=
+    Turing.MultiTapeTM.ComputableInOWithOutput.natIsZero.comp encAbortLoopState_remaining_inO
   exact exists_computesOracleInTimeAndQueriesOn_countdown () (state := encAbortLoopState)
     (frame := frame) (output := output) (prepare := prepare) (keep := keep) (post := post)
     (request := AbortLoopState.bits) (limit := fun _ => 1) (update := abortUpdate)
@@ -620,7 +626,8 @@ makes at most `r` queries. The loop is
 `Cslib.Probability.exists_computesOracleInTimeAndQueriesOn_countdown`. In the current prefix model
 each of the `r` samples writes the whole prefix as its query. The cube is the four multiplications
 (`d N`, `d claim`, its product with `r`, and `N r`), charged through
-`Turing.MultiTapeTM.ComputableInO.natMul`. At `Params.figure1 K T` the sample count is at most
+`Turing.MultiTapeTM.ComputableInOWithOutput.natMul`. At `Params.figure1 K T` the sample count is at
+most
 `42000000 K ^ 2 + 1868` (`Params.figure1_verifierSamples_le_mul_sq`) and a prefix has length at most
 `T`, so the clock is a constant times `(K ^ 2 + 1) (T + ℓ + 1) + (ℓ + 1) ^ 3` (a substitution, not
 stated in Lean). -/
@@ -630,14 +637,15 @@ theorem exists_computesOracleInTimeAndQueriesOn_abortCheck : ∃ c,
         (v.numLength + 1) ^ 3))
       (fun v => v.samples) abortCheck := by
   obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_toleranceTest
-  have hprep : Turing.MultiTapeTM.ComputableInO
+  have hprep : Turing.MultiTapeTM.ComputableInOWithOutput
       (fun v : AbortCheckInput => (⟨v.bits, v.claim, v.grid, v.samples, 4 * v.d⟩ :
         ToleranceTestInput)) encAbortCheckInput encToleranceTestInput
       (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3)
       (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3) := by
-    have h4d := Turing.MultiTapeTM.ComputableInO.natMul.comp
-      (Turing.MultiTapeTM.ComputableInO.prod
-        (Turing.MultiTapeTM.ComputableInO.const (encMid := encNat) 4) encAbortCheckInput_d_inO)
+    have h4d := Turing.MultiTapeTM.ComputableInOWithOutput.natMul.comp
+      (Turing.MultiTapeTM.ComputableInOWithOutput.prod
+        (Turing.MultiTapeTM.ComputableInOWithOutput.const (encMid := encNat) 4)
+          encAbortCheckInput_d_inO)
     have h := encToleranceTestInput_mk_inO encAbortCheckInput_bits_inO
       encAbortCheckInput_claim_inO encAbortCheckInput_grid_inO encAbortCheckInput_samples_inO h4d
     refine h.mono 2000 (fun v => ?_) (fun v => ?_)
@@ -744,20 +752,23 @@ theorem exists_computesOracleInTimeAndQueriesOn_proposerCount : ∃ c,
     ComputesOracleInTimeAndQueriesOn encProposerCountInput encNat
       (fun v => c * ((v.samples + 1) * (v.bits.length + (encNat v.samples).length + 1)))
       (fun v => v.samples) proposerCount := by
-  have hprepare : Turing.MultiTapeTM.ComputableInO proposerPrepare encProposerCountInput
+  have hprepare : Turing.MultiTapeTM.ComputableInOWithOutput proposerPrepare encProposerCountInput
       encAbortLoopState (fun v => (encProposerCountInput v).length)
       (fun v => (encProposerCountInput v).length) := by
     have h := encAbortLoopState_mk_inO encProposerCountInput_bits_inO
-      (Turing.MultiTapeTM.ComputableInO.const (encIn := encProposerCountInput) (encMid := encNat) 1)
-      (Turing.MultiTapeTM.ComputableInO.const (encIn := encProposerCountInput) (encMid := encNat) 0)
+      (Turing.MultiTapeTM.ComputableInOWithOutput.const (encIn := encProposerCountInput)
+        (encMid := encNat) 1)
+      (Turing.MultiTapeTM.ComputableInOWithOutput.const (encIn := encProposerCountInput)
+        (encMid := encNat) 0)
       encProposerCountInput_samples_inO
     exact h.mono 4 (fun v => by omega) (fun v => by omega)
   obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_abortLoop hprepare
-    (Turing.MultiTapeTM.ComputableInO.delimit'
-      (Turing.MultiTapeTM.ComputableInO.const (encIn := encProposerCountInput) (encMid := encBits)
+    (Turing.MultiTapeTM.ComputableInOWithOutput.delimit'
+      (Turing.MultiTapeTM.ComputableInOWithOutput.const (encIn := encProposerCountInput)
+        (encMid := encBits)
         (Turing.MultiTapeTM.encUnit ())))
     (encAbortLoopState_acc_inO.comp
-      (Turing.MultiTapeTM.ComputableInO.snd Turing.MultiTapeTM.encUnit encAbortLoopState))
+      (Turing.MultiTapeTM.ComputableInOWithOutput.snd Turing.MultiTapeTM.encUnit encAbortLoopState))
     (keep := fun _ => ()) (post := fun p => p.2.acc)
     (finish := fun v => 4 * (Turing.MultiTapeTM.encUnit ()).length + 4 +
       3 * abortLoopBound (proposerPrepare v))
@@ -849,13 +860,14 @@ theorem exists_computesOracleInTimeAndQueriesOn_challengerAbort : ∃ c,
         (w.numLength + 1) ^ 3))
       (fun w => w.samples) challengerAbort := by
   obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_toleranceTest
-  obtain ⟨dn, en, hneg⟩ := Turing.MultiTapeTM.ComputableInPolyTime.bool_not.exists_degree
-  obtain ⟨cn, hn, -⟩ := hneg.inO
-  refine ⟨2 * c + cn * (2 ^ dn + 1) + 4,
-    (h.map hn (tf' := fun _ => cn * (2 ^ dn + 1)) fun _ _ _ _ _ b _ => by
+  obtain ⟨cn, hn, -⟩ :=
+    Turing.MultiTapeTM.ComputableInOWithOutput.not'
+      (Turing.MultiTapeTM.ComputableInOWithOutput.id' (encMid := encBool))
+  refine ⟨2 * c + cn * 2 + 4,
+    (h.map hn (tf' := fun _ => cn * 2) fun _ _ _ _ _ b _ => by
       cases b <;> simp).mono (fun w => ?_) (fun w => le_rfl)⟩
   generalize hS : (w.samples + 1) * (w.bits.length + w.numLength + 1) + (w.numLength + 1) ^ 3 = S
   have h1 : 1 ≤ S := by rw [← hS]; exact le_add_of_le_right (Nat.one_le_pow _ _ (by omega))
-  nlinarith [Nat.mul_le_mul_left (cn * (2 ^ dn + 1)) h1]
+  nlinarith [Nat.mul_le_mul_left (cn * 2) h1]
 
 end Cslib.Interactive.Debate

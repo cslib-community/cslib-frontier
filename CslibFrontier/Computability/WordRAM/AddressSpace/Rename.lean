@@ -16,14 +16,14 @@ Provides register-view projection (`Cslib.WordRAM.AddressSpace.Data.comap`), fra
 write-back extension (`Cslib.WordRAM.AddressSpace.Data.extend`), syntactic register renaming across
 flat and structured syntax (`Op.rename`, `Instr.rename`, `Program.rename`, `Atom.rename`,
 `Code.rename`), and zero-overhead semantic transport along injective register maps
-`f : Fin r₁ → Fin r₂` (`Op.eval_rename`, `DemonicHaltsPeak.rename`, `CodeExecPeak.rename`,
-`CodeExecPeak.rename_eq`).
+`f : Fin r₁ → Fin r₂` (`Op.eval_rename`, `HaltsPeak.rename`, `CodeExecPeak.rename`,
+`CodeExecPeak.rename_eq`, `DetReach.rename`), plus `embed_replicate_halt_assemble` for placing a
+renamed assembled block inside an enclosing program via zero-shift non-`halt` embedding.
 
 Branch condition renaming reuses `Cslib.WordRAM.Cond.rename`, structured syntax traversal reuses
 `Cslib.Program.Code.map`, and register-extension algebra delegates directly to `Function.extend`.
-This module is original infrastructure for tracking issue `#13293`, stays universe-polymorphic in
-the address space index type `ι`, and stays completely independent of `Cslib.DataStructure` and
-`Cslib.WordRAM.Resizable`.
+This module is original infrastructure, stays universe-polymorphic in the address space index type
+`ι`, and stays independent of `Cslib.DataStructure`.
 
 ## Main definitions
 
@@ -52,11 +52,15 @@ the address space index type `ι`, and stays completely independent of `Cslib.Da
   commutation of renaming with assembly.
 * `Cslib.WordRAM.AddressSpace.Op.eval_rename`: data-instruction evaluation commutes with
   `Data.comap` and `Data.extend` along injective register maps.
-* `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.rename`: flat demonic halting transport preserving
-  the exact postcondition, peak frontiers, and step budget.
+* `Cslib.WordRAM.AddressSpace.HaltsPeak.rename`: flat halting transport preserving the exact
+  postcondition, peak frontiers, and step budget.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.rename`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.rename_eq`: structured demonic execution transport along
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.rename_eq`: structured execution transport along
   injective register embeddings while keeping registers outside `Set.range f` unchanged.
+* `Cslib.WordRAM.AddressSpace.DetReach.rename`: bounded-peak deterministic trace transport along an
+  injective register map and a zero-shift non-`halt` program embedding.
+* `Cslib.WordRAM.AddressSpace.embed_replicate_halt_assemble`: `Contains` and non-`halt` embedding
+  witnesses for a `halt`-padded renamed assembled block inside an enclosing program.
 -/
 
 public section
@@ -164,6 +168,7 @@ variable {σ : AddressSpaceSig ι} {B : Basis}
   | .alu g d args => .alu g (f d) (f ∘ args)
   | .load d t a => .load (f d) t (f a)
   | .store t ht a s => .store t ht (f a) (f s)
+  | .grow d t ht => .grow (f d) t ht
   | .shrink t ht => .shrink t ht
   | .addressSpaceLen d t => .addressSpaceLen (f d) t
   | .addressSpaceWidth d t => .addressSpaceWidth (f d) t
@@ -171,7 +176,6 @@ variable {σ : AddressSpaceSig ι} {B : Basis}
 /-- Rename every register operand of a flat instruction along `f : Fin r₁ → Fin r₂`. -/
 @[expose] def Instr.rename (f : Fin r₁ → Fin r₂) : Instr σ B r₁ → Instr σ B r₂
   | .op o => .op (o.rename f)
-  | .grow d t ht => .grow (f d) t ht
   | .jump target => .jump target
   | .branch c target => .branch (c.rename f) target
   | .halt => .halt
@@ -184,7 +188,6 @@ variable {σ : AddressSpaceSig ι} {B : Basis}
 /-- Rename every register operand of a primitive atom along `f : Fin r₁ → Fin r₂`. -/
 @[expose] def Atom.rename (f : Fin r₁ → Fin r₂) : Atom σ B r₁ → Atom σ B r₂
   | .op o => .op (o.rename f)
-  | .grow d t ht => .grow (f d) t ht
   | .rand dst src => .rand (f dst) (f src)
 
 /-- Rename registers across a structured program via `Cslib.Program.Code.map`. -/
@@ -212,7 +215,7 @@ theorem Instr.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂
   cases i with
   | op o => exact congrArg Instr.op (o.rename_comp f g)
   | branch cd _ => cases cd <;> rfl
-  | grow | jump | halt | rand => rfl
+  | jump | halt | rand => rfl
 
 /-- Composing two register renamings on a flat program renames by `g ∘ f`. -/
 theorem Program.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃)
@@ -224,7 +227,7 @@ theorem Atom.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ 
     (a : Atom σ B r₁) : (a.rename f).rename g = a.rename (g ∘ f) := by
   cases a with
   | op o => exact congrArg Atom.op (o.rename_comp f g)
-  | grow | rand => rfl
+  | rand => rfl
 
 /-- Composing two register renamings on structured code renames by `g ∘ f`. -/
 theorem Code.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃)
@@ -243,7 +246,7 @@ theorem Code.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ 
     (i.rename f).ReadsWidth ↔ i.ReadsWidth := by
   cases i with
   | op o => exact o.readsWidth_rename f
-  | grow | jump | branch | halt | rand => rfl
+  | jump | branch | halt | rand => rfl
 
 /-- Renaming registers does not affect whether a flat program reads CPU register width. -/
 @[simp] theorem Program.readsWidth_rename (f : Fin r₁ → Fin r₂) (p : Program σ B r₁) :
@@ -255,7 +258,7 @@ theorem Code.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ 
     (a.rename f).ReadsWidth ↔ a.ReadsWidth := by
   cases a with
   | op o => exact o.readsWidth_rename f
-  | grow | rand => rfl
+  | rand => rfl
 
 /-- Register renaming on structured code commutes with `Code.assemble`. -/
 theorem Code.assemble_rename (f : Fin r₁ → Fin r₂) (c : Code σ B r₁) (pc : ℕ) :
@@ -301,16 +304,20 @@ theorem Op.eval_rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf : f.Inje
   | load d t a => exact hbind ((x.addressSpaces t).read? (x.regs (f a))) d
   | store _ _ _ _ | shrink _ _ =>
     simp [Op.rename, Op.eval, Option.map_map, Function.comp_def, Data.extend_comap]
+  | grow d t _ =>
+    by_cases hfit : Fits w ((x.addressSpaces t).frontier + 1) <;>
+      simp [Op.rename, Op.eval, hfit, Option.map_map, Function.comp_def, Data.extend_set hf,
+        Data.extend_comap]
   | addressSpaceLen d t => exact hput d (x.addressSpaces t).frontier
   | addressSpaceWidth d t => exact hput d (x.addressSpaces t).width
 
-/-- Lift flat demonic halting along any injective register map `f : Fin r₁ → Fin r₂`, preserving the
-exact step bound `bound` and postcondition on halting address spaces and peak frontiers. -/
-theorem DemonicHaltsPeak.rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf : f.Injective)
+/-- Lift flat halting along any injective register map `f : Fin r₁ → Fin r₂`, preserving the exact
+step bound `bound` and postcondition on halting address spaces and peak frontiers. -/
+theorem HaltsPeak.rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf : f.Injective)
     {w bound pc : ℕ} {p : Program σ B r₁} {x : Data ι r₂}
     {post : AddressSpaceStore ι → (ι → ℕ) → Prop}
-    (h : DemonicHaltsPeak w p ⟨pc, x.comap f⟩ post bound) :
-    DemonicHaltsPeak w (p.rename f) ⟨pc, x⟩ post bound := by
+    (h : HaltsPeak w p ⟨pc, x.comap f⟩ post bound) :
+    HaltsPeak w (p.rename f) ⟨pc, x⟩ post bound := by
   generalize hs : (⟨pc, x.comap f⟩ : State ι r₁) = s at h
   induction h generalizing pc x with
   | halt hpc hp =>
@@ -322,12 +329,6 @@ theorem DemonicHaltsPeak.rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf
       (ih (congrArg (State.mk _) (Data.comap_extend hf u x)))
     rw [Op.eval_rename hf, heval]
     rfl
-  | @grow _ d t ht _ _ hpc hfit _ ih =>
-    cases hs
-    refine .grow (d := f d) (ht := ht) (by simp [Program.rename, hpc, Instr.rename]) hfit
-      fun v t' hpush => ih v t' hpush (congrArg (State.mk _)
-        (Data.ext (funext fun i => by
-          simp [Data.comap, Data.set, Data.setAddressSpace, hf.eq_iff, Function.update]) rfl))
   | jump hpc _ ih =>
     cases hs
     exact .jump (by simp [Program.rename, hpc, Instr.rename]) (ih rfl)
@@ -336,11 +337,11 @@ theorem DemonicHaltsPeak.rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf
     have hcond : (c.rename f).Holds ⟨x.regs, fun _ => 0⟩ ↔
         c.Holds ⟨(x.comap f).regs, fun _ => 0⟩ :=
       Cond.holds_rename c ⟨x.regs, fun _ => 0⟩
-    refine DemonicHaltsPeak.branch (c := c.rename f) (target := target)
+    refine HaltsPeak.branch (c := c.rename f) (target := target)
       (by simp [Program.rename, hpc, Instr.rename]) (ih ?_)
     simp only [hcond]
 
-/-- Lift structured demonic execution along any injective register embedding `f : Fin r₁ → Fin r₂`,
+/-- Lift structured execution along any injective register embedding `f : Fin r₁ → Fin r₂`,
 preserving peak frontiers, the step budget `bound`, and every register outside `Set.range f`. -/
 theorem CodeExecPeak.rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf : f.Injective)
     {w bound : ℕ} {c : Code σ B r₁} {x : Data ι r₂}
@@ -351,8 +352,6 @@ theorem CodeExecPeak.rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf : f
     (fun _ => rfl) (fun _ _ => rfl)
     (fun o a b he => ⟨o.rename f, rfl, by
       rw [Op.eval_rename hf, Data.comap_extend hf, he, Option.map_some, Data.extend_extend]⟩)
-    (fun d t ht => ⟨f d, t, ht, rfl, fun _ => rfl, fun _ _ => by
-      rw [Data.extend_set hf, Data.extend_setAddressSpace]⟩)
     (fun cd a => (Cond.holds_rename cd _).trans
       (Iff.of_eq (congrArg (fun d : Data ι r₁ => cd.Holds ⟨d.regs, fun _ => 0⟩)
         (Data.comap_extend hf a x))))
@@ -366,6 +365,70 @@ theorem CodeExecPeak.rename_eq [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf 
     (h : CodeExecPeak w c (x.comap f) (fun u peak => u = y ∧ peakPost peak) bound) :
     CodeExecPeak w (c.rename f) x (fun z peak => z = y.extend f x ∧ peakPost peak) bound :=
   (h.rename hf).mono (fun _ _ ⟨_, ⟨rfl, hp⟩, hz⟩ => ⟨hz, hp⟩) le_rfl
+
+section NonHaltEmbed
+
+variable {r₃ : ℕ} {f : Fin r₂ → Fin r₃} {p₂ : Program σ B r₂} {p₃ : Program σ B r₃}
+
+/-- Lift a `DetReach` trace along an injective register map `f` and a zero-shift embedding agreeing
+on all non-`halt` instructions, preserving registers outside `Set.range f` via `Data.extend`. -/
+theorem DetReach.rename [DecidableEq ι] (hf : f.Injective)
+    (hp : ∀ (pc : ℕ) (i : Instr σ B r₂),
+      p₂[pc]? = some i → i ≠ .halt → p₃[pc]? = some (i.rename f))
+    {w pc k : ℕ} {pk : ι → ℕ} {x : Data ι r₃} {s' : State ι r₂}
+    (h : DetReach w p₂ pk ⟨pc, x.comap f⟩ s' k) :
+    DetReach w p₃ pk ⟨pc, x⟩ ⟨s'.pc, s'.data.extend f x⟩ k := by
+  have hstep : ∀ {s t : State ι r₂}, AddressSpace.step w p₂ s = .next t →
+      AddressSpace.step w p₃ ⟨s.pc, s.data.extend f x⟩ = .next ⟨t.pc, t.data.extend f x⟩ := by
+    intro s t hs
+    rcases hpc : p₂[s.pc]? with _ | (o | tgt | ⟨cd, tgt⟩ | _ | _) <;>
+      simp only [AddressSpace.step, hpc] at hs
+    all_goals try contradiction
+    · cases hev : o.eval w s.data with
+      | none => simp [hev] at hs
+      | some y =>
+        simp only [hev, Outcome.next.injEq] at hs
+        subst hs
+        simp only [AddressSpace.step, hp s.pc _ hpc (by simp), Instr.rename, Op.eval_rename hf,
+          Data.comap_extend hf, hev, Option.map_some, Data.extend_extend]
+    · cases hs
+      simp [AddressSpace.step, hp s.pc _ hpc (by simp), Instr.rename]
+    · cases hs
+      have hcd : (cd.rename f).Holds ⟨(s.data.extend f x).regs, fun _ => 0⟩ ↔
+          cd.Holds ⟨s.data.regs, fun _ => 0⟩ :=
+        (Cond.holds_rename cd _).trans (iff_of_eq (congrArg
+          (fun d : Data ι r₂ => cd.Holds ⟨d.regs, fun _ => 0⟩) (Data.comap_extend hf s.data x)))
+      simp [AddressSpace.step, hp s.pc _ hpc (by simp), Instr.rename, hcd]
+  have hgo : ∀ {a b : State ι r₂} {n : ℕ}, DetReach w p₂ pk a b n →
+      DetReach w p₃ pk ⟨a.pc, a.data.extend f x⟩ ⟨b.pc, b.data.extend f x⟩ n := by
+    intro a b n hd
+    induction hd with
+    | refl hfr => exact .refl hfr
+    | step hfr hs _ ih => exact .step hfr (hstep hs) ih
+  simpa only [Data.extend_comap] using hgo h
+
+/-- If `p₃` contains `(c.rename f).assemble pc` at `pc`, then the `halt`-padded program
+`List.replicate pc .halt ++ c.assemble pc` contains `c.assemble pc` at `pc` and embeds all of its
+non-`halt` instructions into `p₃` along `Instr.rename f`. -/
+theorem embed_replicate_halt_assemble {c : Code σ B r₂} {pc : ℕ}
+    (hp : Cslib.Program.Contains p₃ pc ((c.rename f).assemble pc)) :
+    Cslib.Program.Contains (List.replicate pc .halt ++ c.assemble pc) pc (c.assemble pc) ∧
+      ∀ (k : ℕ) (i : Instr σ B r₂), (List.replicate pc .halt ++ c.assemble pc)[k]? = some i →
+        i ≠ .halt → p₃[k]? = some (i.rename f) := by
+  refine ⟨⟨List.replicate pc .halt, [], by simp, List.length_replicate⟩, fun k i hk hne => ?_⟩
+  by_cases hlt : k < pc
+  · rw [List.getElem?_append_left (by simp [hlt]), List.getElem?_replicate, ite_eq_left hlt] at hk
+    exact (hne (Option.some.inj hk).symm).elim
+  · have hge : pc ≤ k := Nat.le_of_not_lt hlt
+    rw [List.getElem?_append_right (by simp [hge]), List.length_replicate] at hk
+    obtain ⟨pre, post, rfl, hlen⟩ := hp
+    rw [Code.assemble_rename, Program.rename, List.append_assoc,
+      List.getElem?_append_right (by omega), hlen,
+      List.getElem?_append_left (by simpa using (List.getElem?_eq_some_iff.mp hk).1),
+      List.getElem?_map, hk]
+    rfl
+
+end NonHaltEmbed
 
 end Cslib.WordRAM.AddressSpace
 

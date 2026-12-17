@@ -27,6 +27,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Data.Fintype.Lattice
 
 /-!
 # NP-hardness of Nash equilibrium decision problems
@@ -818,12 +819,6 @@ equivalent for player 2 or either player). -/
     ∃ x y, inst.game.toSymGame.IsNash x y ∧ x ⟨inst.strategy, hs⟩ = 0}
 
 /-! #### Relabeling invariance for symmetric bimatrix games -/
-
-private theorem isMixedStrategy_comp_equiv {α β : Type*} [Fintype α] [Fintype β]
-    (e : α ≃ β) (x : β → ℝ) :
-    IsMixedStrategy (x ∘ e) ↔ IsMixedStrategy x := by
-  simp only [isMixedStrategy_iff, Function.comp_apply, e.forall_congr_left,
-    Equiv.apply_symm_apply, Fintype.sum_equiv e _ _ (fun _ => rfl)]
 
 private theorem payoff₁_relabel {α β : Type*} [Fintype α] [Fintype β]
     {G₁ : BimatrixGame α α} {G₂ : BimatrixGame β β} (e : α ≃ β)
