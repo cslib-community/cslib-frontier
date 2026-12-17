@@ -7,13 +7,14 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -169,33 +170,29 @@ dec_structure encHComWordState hcomWordStateDecoder : HComWordState where
 
 private theorem toHComState_cons_bits (id : ℕ) (b : Bool) (s : HComWordState) :
     ({ s with bits := (id, b) :: s.bits } : HComWordState).toHComState =
-      { s.toHComState with bits := Function.update s.toHComState.bits id (some b) } := by
-  refine HComState.ext rfl (funext fun x => ?_) rfl rfl rfl rfl
-  simp only [HComWordState.toHComState, List.lookup_cons_eq_ite]
-  split_ifs with h <;> simp [Function.update, h]
+      { s.toHComState with bits := Function.update s.toHComState.bits id (some b) } :=
+  HComState.ext rfl (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate id b s.bits)
+    rfl rfl rfl rfl
 
 private theorem toHComState_cons_opened (ids : List ℕ) (v : Bool) (s : HComWordState) :
     ({ s with opened := (ids, v) :: s.opened } : HComWordState).toHComState =
-      { s.toHComState with opened := Function.update s.toHComState.opened ids (some v) } := by
-  refine HComState.ext rfl rfl rfl (funext fun x => ?_) rfl rfl
-  simp only [HComWordState.toHComState, List.lookup_cons_eq_ite]
-  split_ifs with h <;> simp [Function.update, h]
+      { s.toHComState with opened := Function.update s.toHComState.opened ids (some v) } :=
+  HComState.ext rfl rfl rfl
+    (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate ids v s.opened) rfl rfl
 
 private theorem toHComState_cons_comDelivered (id : ℕ) (s : HComWordState) :
     ({ s with comDelivered := id :: s.comDelivered } : HComWordState).toHComState =
       { s.toHComState with
-        comDelivered := Function.update s.toHComState.comDelivered id true } := by
-  refine HComState.ext rfl rfl (funext fun x => ?_) rfl rfl rfl
-  simp only [HComWordState.toHComState, List.contains_cons]
-  by_cases h : x = id <;> simp [Function.update, h, beq_iff_eq]
+        comDelivered := Function.update s.toHComState.comDelivered id true } :=
+  HComState.ext rfl rfl (Cslib.ForMathlib.List.contains_cons_eq_functionUpdate id s.comDelivered)
+    rfl rfl rfl
 
 private theorem toHComState_cons_openDelivered (ids : List ℕ) (s : HComWordState) :
     ({ s with openDelivered := ids :: s.openDelivered } : HComWordState).toHComState =
       { s.toHComState with
-        openDelivered := Function.update s.toHComState.openDelivered ids true } := by
-  refine HComState.ext rfl rfl rfl rfl (funext fun x => ?_) rfl
-  simp only [HComWordState.toHComState, List.contains_cons]
-  by_cases h : x = ids <;> simp [Function.update, h, beq_iff_eq]
+        openDelivered := Function.update s.toHComState.openDelivered ids true } :=
+  HComState.ext rfl rfl rfl rfl
+    (Cslib.ForMathlib.List.contains_cons_eq_functionUpdate ids s.openDelivered) rfl
 
 /-- `HComWordState.stepSender` commutes with `toHComState`. -/
 theorem HComWordState.stepSender_toHComState (x : HComInput) (s : HComWordState) :
@@ -290,24 +287,6 @@ theorem eval_exec_fHComWord_eq (sender : Fin 2) (cap : ℕ → ℕ) {AdvQ AdvR :
 
 /-! ### Polynomial-time transitions and strict-PPT certificate for `fHComWord` -/
 
-private theorem wordStep_isPPTOn {Q R S : Type} {port : WordPort Q R}
-    {encSt : S ↪ List Bool} (decSt : Decoder encSt)
-    (stepFn : Q × S → R × S) (step : Q → StateT S ProbComp R)
-    (hEq : ∀ q s, (step q).run s = pure (stepFn (q, s)))
-    (hPoly : ComputableInPolyTime stepFn (encProd port.query encSt) (encProd port.reply encSt)) :
-    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep port (WordCodec.ofDecoder decSt) step) := by
-  have hW : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (fun r : R × S => (port.reply r.1, encSt r.2))
-          (stepFn (port.queryDecoder.decode p.1, decSt.decode p.2)))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    (hPoly.comp ((port.queryDecoder.computableInPolyTime.comp (.fst encBits encBits)).prod
-      (decSt.computableInPolyTime.comp (.snd encBits encBits)))).of_enc_eq fun _ => rfl
-  exact hW.isPPTOn.congr fun ⟨req, w⟩ => by
-    dsimp only [IdealFunctionality.wordStep]
-    rw [hEq, map_pure]
-
 @[fun_prop]
 private theorem computable_xorBitsWord_with {γ : Type} {encIn : γ ↪ List Bool}
     {bits : γ → List (ℕ × Bool)} {ids : γ → List ℕ}
@@ -396,11 +375,6 @@ private theorem computable_hcomWord_stepBackdoor :
       fun ⟨q, _⟩ => by cases q <;> rfl
   all_goals realize_ppt [HComWordState.stepBackdoor]
 
-private theorem length_encList_cons {α : Type} (enc : α ↪ List Bool) (a : α) (l : List α) :
-    (encList enc (a :: l)).length = (encList enc l).length + 2 * (enc a).length + 1 := by
-  rw [encList_cons]
-  enc_len
-
 private theorem length_encHComWordState (s : HComWordState) :
     (encHComWordState s).length =
       2 * (encNat s.cap).length + 2 * (encList (encProd encNat encBool) s.bits).length +
@@ -417,7 +391,7 @@ private theorem length_encHComWordState_stepSender_le (x : HComInput) (s : HComW
     dsimp only [HComWordState.stepSender]
     split_ifs
     · have hid := length_encNat_commit_le_hcomPartyPort 0 id b
-      rw [length_encHComWordState, length_encHComWordState, length_encList_cons]
+      rw [length_encHComWordState, length_encHComWordState, encList_cons]
       dsimp only
       enc_len
     · dsimp only
@@ -426,7 +400,7 @@ private theorem length_encHComWordState_stepSender_le (x : HComInput) (s : HComW
     dsimp only [HComWordState.stepSender]
     split_ifs
     · have hids := length_encList_openLin_le_hcomPartyPort 0 ids
-      rw [length_encHComWordState, length_encHComWordState, length_encList_cons]
+      rw [length_encHComWordState, length_encHComWordState, encList_cons]
       dsimp only
       enc_len
     · dsimp only
@@ -467,18 +441,18 @@ private theorem length_encHComWordState_stepBackdoor_le (q : HComBackdoor) (s : 
     dsimp only [HComWordState.stepBackdoor]
     split_ifs
     · have hid := length_encNat_deliverCommit_le_hcomBackPort id
-      rw [length_encHComWordState, length_encHComWordState, length_encList_cons]
+      rw [length_encHComWordState, length_encHComWordState, encList_cons]
       dsimp only
-      omega
+      enc_len
     · dsimp only
       omega
   | deliverOpen ids =>
     dsimp only [HComWordState.stepBackdoor]
     split_ifs
     · have hids := length_encList_deliverOpen_le_hcomBackPort ids
-      rw [length_encHComWordState, length_encHComWordState, length_encList_cons]
+      rw [length_encHComWordState, length_encHComWordState, encList_cons]
       dsimp only
-      omega
+      enc_len
     · dsimp only
       omega
 
@@ -497,11 +471,11 @@ theorem fHComWord_isPPT (sender : Fin 2) {cap : ℕ → ℕ}
       dsimp only [fHComWord]
       simp only [map_pure]
       rfl
-    onInput := wordStep_isPPTOn hcomWordStateDecoder
+    onInput := IdealFunctionality.wordStep_isPPTOn hcomWordStateDecoder
       (fun p : (Fin 2 × HComInput) × HComWordState => p.2.stepInput sender p.1.1 p.1.2)
       (fun q => (fHComWord sender cap).onInput q.1 q.2) (fun _ _ => rfl)
       (computable_hcomWord_stepInput sender)
-    onBackdoor := wordStep_isPPTOn hcomWordStateDecoder
+    onBackdoor := IdealFunctionality.wordStep_isPPTOn hcomWordStateDecoder
       (fun p : HComBackdoor × HComWordState => p.2.stepBackdoor p.1)
       (fHComWord sender cap).onBackdoor (fun _ _ => rfl)
       computable_hcomWord_stepBackdoor
