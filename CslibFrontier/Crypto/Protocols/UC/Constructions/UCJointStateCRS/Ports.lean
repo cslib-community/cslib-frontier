@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.SimStep
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
+public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.EncLen
 
@@ -30,11 +31,13 @@ All session-level payloads (`CRSCommitMsg`, `CRSOpenMsg`, `CRSTriple`, `crsCommi
 `CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/SimStep.lean`,
 `CslibFrontier/Crypto/Protocols/UC/Constructions/DualModeCRS.lean`,
 `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`, and
-`CslibFrontier/Crypto/Protocols/UC/Functionality/CRS.lean`.
-Following `WordPort.party`, session
-identifiers `ssid : Fin m` (`m ≥ 1`, `[NeZero m]`) are framed in unary via `WordPort.finDecoder m`
-and reduced modulo `m` on arbitrary malformed words, while simulator state tables `Fin m →
-JucCRSSimSlot` use `encPi` / `Decoder.pi` without `Decoder.finite` truncation.
+`CslibFrontier/Crypto/Protocols/UC/Functionality/CRS.lean`, while the multi-session `fcom` party
+and backdoor ports instantiate the generic wrappers `subSessionInputPort` and
+`subSessionBackdoorPort` (`CslibFrontier/Crypto/Protocols/UC/SubSessionPorts.lean`). Following
+`WordPort.party`, session identifiers `ssid : Fin m` (`m ≥ 1`, `[NeZero m]`) are framed in unary
+via `WordPort.finDecoder m` and reduced modulo `m` on arbitrary malformed words, while simulator
+state tables `Fin m → JucCRSSimSlot` use `encPi` / `Decoder.pi` without `Decoder.finite`
+truncation.
 
 ## Model boundary
 
@@ -130,16 +133,13 @@ end
 
 /-! ### Certified binary word ports for `fcom.multiSession (Fin m)` and `jucCRSProtocol` -/
 
-/-- Certified single-party input word port for `fcom.multiSession (Fin m)`: frames the unary
-session index `j : Fin m` in front of `valComInputPort Decoder.bool` (`WordPort.finDecoder m`). -/
+/-- Certified single-party input word port for `fcom.multiSession (Fin m)`: wraps
+`valComInputPort Decoder.bool` via `subSessionInputPort (WordPort.finDecoder m)`
+(`encSubSessionInput` framing the unary session index `j : Fin m` in front of the
+`CommitmentInput` query). -/
 @[expose] def fcomMultiInputPort (m : ℕ) [NeZero m] :
     WordPort (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput :=
-  let p := valComInputPort Decoder.bool
-  WordPort.ofDecoder
-    ((WordPort.party (n := m) p).queryDecoder.mapEquiv
-      (port_equiv% (SubSessionInput (Fin m) CommitmentInput ≃ Fin m × CommitmentInput)
-        | ⟨j, x⟩ <=> (j, x)))
-    p.replyDecoder
+  subSessionInputPort (WordPort.finDecoder m) (valComInputPort Decoder.bool)
 
 /-- Certified two-party routed party word port for `fcom.multiSession (Fin m)` and
 `jucCRSProtocol F d m`
@@ -149,16 +149,13 @@ abbrev fcomMultiPartyPort (m : ℕ) [NeZero m] :
     WordPort (Fin 2 × SubSessionInput (Fin m) CommitmentInput) (Option CommitmentOutput) :=
   WordPort.party (fcomMultiInputPort m)
 
-/-- Certified backdoor word port for `fcom.multiSession (Fin m)`: frames the unary session index
-`j : Fin m` in front of `fcomBackPort` (`WordPort.finDecoder m`), with reply layout identical to
+/-- Certified backdoor word port for `fcom.multiSession (Fin m)`: wraps `fcomBackPort` via
+`subSessionBackdoorPort (WordPort.finDecoder m)` (`encSubSessionBackdoor` framing the unary session
+index `j : Fin m` in front of `CommitmentBackdoor`), with reply layout identical to
 `fcomBackPort`. -/
 @[expose] def fcomMultiBackPort (m : ℕ) [NeZero m] :
     WordPort (SubSessionBackdoor (Fin m) CommitmentBackdoor) (Option CommitmentOutput) :=
-  WordPort.ofDecoder
-    ((WordPort.party (n := m) fcomBackPort).queryDecoder.mapEquiv
-      (port_equiv% (SubSessionBackdoor (Fin m) CommitmentBackdoor ≃ Fin m × CommitmentBackdoor)
-        | ⟨j, b⟩ <=> (j, b)))
-    fcomBackPort.replyDecoder
+  subSessionBackdoorPort (WordPort.finDecoder m) fcomBackPort
 
 /-- Certified corruption-routed ideal network word port for `(fcom.multiSession (Fin m)).toProtocol`
 via `WordPort.sum (fcomMultiPartyPort m) (fcomMultiBackPort m)` (`false :: _` for routed party
@@ -210,7 +207,8 @@ polynomial time into `(fcomMultiIdealNetPort m).query`. -/
       enc (fcomMultiIdealNetPort m).query :=
   ComputableInPolyTime.sumInl (fcomMultiPartyPort m).query (fcomMultiBackPort m).query |>.comp
     ((ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) i).prod
-      ((hj.prod hinp).of_enc_eq fun _ => rfl))
+      (encSubSessionInput_mk_polyTime (Fin m) CommitmentInput (encFinEnum (Fin m))
+        (valComInputPort Decoder.bool).query hj hinp))
 
 /-- Constructing a multi-session `fcom` backdoor query `.inr ⟨j, bd⟩` is computable in polynomial
 time into `(fcomMultiIdealNetPort m).query`. -/
@@ -221,6 +219,7 @@ time into `(fcomMultiIdealNetPort m).query`. -/
     ComputableInPolyTime (fun a => (Sum.inr ⟨j a, bd a⟩ : JucIdealNetQ m))
       enc (fcomMultiIdealNetPort m).query :=
   ComputableInPolyTime.sumInr (fcomMultiPartyPort m).query (fcomMultiBackPort m).query |>.comp
-    ((hj.prod hbd).of_enc_eq fun _ => rfl)
+    (encSubSessionBackdoor_mk_polyTime (Fin m) CommitmentBackdoor (encFinEnum (Fin m))
+      fcomBackPort.query hj hbd)
 
 end Cslib.Crypto.Protocols.UC.JointStateCRS

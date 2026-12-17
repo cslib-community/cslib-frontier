@@ -19,7 +19,10 @@ This module presents the state of the dummy-adversary simulator `crsCommitSim F 
 certifies its two steps, initialization and one activation, as uniform strict-PPT word programs in
 the model of `CslibFrontier/Crypto/Protocols/UC/PPT.lean` (#8377, #5293). The certificate of the
 simulator is assembled from these facts in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Certificates.lean`.
+`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Certificates.lean`. The
+`CRSCommitmentInternal` section also exports the shared shape tags (`QShape`, `RecShape`,
+`SimTag`, `encSimTag`), real reply encoding `realReplyEnc`, and per-field sanitizer lemmas reused
+by both that module and the joint-state simulator word ports/certificates.
 
 ## Model boundary
 
@@ -225,7 +228,7 @@ theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
         { msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ },
           rand := sc.rand % q })).length ≤
       6 * B + (encNat q).length + 4 := by
-  cases hc : oc with
+  cases oc with
   | none => simp
   | some sc =>
     have h₁ := length_clampWord_le B sc.msg.c₁
@@ -238,7 +241,7 @@ theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
 /-- Encoded length bound for a sanitized simulator receiver record `sanitizeRec B r`. -/
 theorem length_encCRSSimRec_sanitize_le (B : ℕ) (r : CRSSimRec) :
     (encCRSSimRec (sanitizeRec B r)).length ≤ 3 * B + 3 := by
-  rcases hr : r with _ | (_ | c) | _ <;> simp only [sanitizeRec]
+  rcases r with _ | (_ | c) | _ <;> simp only [sanitizeRec]
   · simp only [length_encCRSSimRec]
     omega
   · simp only [length_encCRSSimRec]
