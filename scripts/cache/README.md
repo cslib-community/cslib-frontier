@@ -221,16 +221,13 @@ peaks between samples. Unset the variable to restore the default.
 The `lean-checks` job of a push to `main` runs on the runner named by the repository variable
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
 `merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. A
-`pull_request` run targeting `main` from the same-repo `bump/next` branch (verified via
-`github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'bump/next'`;
-`bump/next` already exists and is update-protected by the `bump branches` ruleset, whereas
-expanding runner routing to arbitrary `bump/*` branches would first require adding GitHub's
-branch-creation restriction rule to that ruleset) and a `workflow_dispatch` run on
-`refs/heads/bump/next` run on the runner named by `BUMP_BUILD_RUNNER` when set (falling back to
-`PR_BUILD_RUNNER` / `ubuntu-24.04` for pull requests when `BUMP_BUILD_RUNNER` is unset). Other
-`pull_request` runs from branches of this repository run on the runner named by `PR_BUILD_RUNNER`
-when set. GitHub does not pass repository variables to `pull_request` runs from forks, so those
-stay on `ubuntu-24.04`. The `docs`
+`pull_request` run from a branch of this repository likewise runs on the runner named by
+`PR_BUILD_RUNNER` when set (all pull requests, including pin-bump PRs from `bump/next`, stay on
+the ordinary PR runner rather than routing to `BUMP_BUILD_RUNNER` because GitHub Actions compares
+strings case-insensitively and no server-side runner restriction enforces exact `bump/next` branch
+identity on `pull_request` runs), and a `workflow_dispatch` run on `refs/heads/bump/next` runs on
+the runner named by `BUMP_BUILD_RUNNER` when set. GitHub does not pass repository variables to
+`pull_request` runs from forks, so those stay on `ubuntu-24.04`. The `docs`
 job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
 --body cslib-ubuntu-24.04-8core`). Pull requests from forks, other manual runs of

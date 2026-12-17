@@ -386,16 +386,12 @@ changes in breakage always update the issue while identical failures stay quiet.
   and Guide chapters; CI refuses pins, workflows, scripts and anything else.
 - **The branch is not the review.** Reaching `main` still takes the bump pull request, its
   adaptation list (next section) and non-author review of the whole change, and the landing
-  procedure for a pin bump. Opening the bump pull request directly from `bump/next` targeting
-  `main` automatically routes `lean-checks` onto `BUMP_BUILD_RUNNER`: `bump/next` already exists
-  and is update-protected by the `bump branches` ruleset (`update`, `deletion`, and
-  `non_fast_forward`), whereas arbitrary new `bump/*` branches are not routed to
-  `BUMP_BUILD_RUNNER` unless branch-creation restriction (`restrict-creations`) is first enabled
-  on that ruleset.
+  procedure for a pin bump.
 
 **What reaches `bump/next` is trusted by `main`.** The daily run on the branch publishes its
-build outputs to a bucket of its own, and the first build of `main` after a bump lands reads
-them, so that it is not a cold build (`scripts/cache/README.md`, "The bump/next bucket"). Lean
+build outputs to a bucket of its own, and pin-changing same-repo PRs into `main`, their
+merge-queue builds, and the first build of `main` after a bump lands read them, so that they are
+not cold builds (`scripts/cache/README.md`, "The bump/next bucket"). Lean
 does not re-check an imported `.olean` file. An output is reused only for a module whose input
 hash matches, so source that was never reviewed cannot enter `main` this way; but Lean code runs
 at build time, so a change on `bump/next` can make its CI publish outputs that do not come from
@@ -476,16 +472,17 @@ diff.
 ### Landing a pin bump
 
 A pin bump invalidates `main`'s build caches, so each catch-up push restarts its PR check and
-`main` keeps moving under it. Open the PR from `bump/next`, reuse the bump bucket, and freeze the
-queue *before* the final catch-up merge so the bump lands cleanly in one sitting:
+`main` keeps moving under it. Reuse the bump bucket and freeze the queue *before* the final
+catch-up merge so the bump lands cleanly in one sitting:
 
-1. **Open the PR directly from `bump/next` targeting `main`.** Same-repo pull requests targeting
-   `main` from `bump/next` (which already exists and is update-protected by the `bump branches`
-   ruleset; expanding runner routing to arbitrary `bump/*` branches requires enabling GitHub's
-   branch-creation restriction rule first) route `lean-checks` to `BUMP_BUILD_RUNNER` instead of
-   `PR_BUILD_RUNNER` (`ubuntu-24.04`). Pin-changing same-repo PRs into `main` (as well as their
-   merge-queue builds and the first `main` push) automatically restore build outputs published by
-   `bump/next` from `BUMP_CACHE_BUCKET` (`scripts/cache/README.md`, "The bump/next bucket").
+1. **Use a same-repo branch into `main` so CI restores the bump bucket.** Pin-changing same-repo
+   PRs into `main` (as well as their merge-queue builds and the first `main` push) automatically
+   restore build outputs published by `bump/next` from `BUMP_CACHE_BUCKET` when normal caches miss
+   (`scripts/cache/README.md`, "The bump/next bucket"). All pull requests stay on the ordinary PR
+   runner (`PR_BUILD_RUNNER` / `ubuntu-24.04`) rather than routing to `BUMP_BUILD_RUNNER`, because
+   GitHub Actions compares strings case-insensitively (whereas GitHub refs distinguish case and the
+   `bump/*` ruleset does not restrict branch creation) and no server-side runner restriction
+   enforces exact `bump/next` branch identity on `pull_request` jobs.
 2. **Check it locally while it waits.** `python3 scripts/validate_bump.py <PR> <head>` merges the
    head into current `main` in a worktree of its own, runs `scripts/check.sh` there and reports
    the commit of `main`, the head and the tree it checked. It changes nothing on GitHub. Use it

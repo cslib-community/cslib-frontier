@@ -309,18 +309,14 @@ jobs:
     needs: [select-checks, cold-cache-gate]
     if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
     # Pushes to `main` run on MAIN_BUILD_RUNNER, merge groups on MERGE_GROUP_RUNNER, pull requests
-    # targeting `main` from the same-repo `bump/next` branch (which already exists and is
-    # update-protected by the `bump branches` ruleset; expanding to arbitrary `bump/*` branches
-    # would require adding a branch-creation restriction rule to that ruleset first) and
-    # `workflow_dispatch` runs on `refs/heads/bump/next` run on BUMP_BUILD_RUNNER when set, and
-    # other pull requests from branches of this repository run on PR_BUILD_RUNNER when set; larger
-    # runners are billed even in public repositories. Pull requests from forks (GitHub passes them
-    # no repository variables, and `head.repo.full_name` also excludes them), other manual runs,
-    # and events whose variable is unset always use the standard runner.
+    # from branches of this repository on PR_BUILD_RUNNER, and `workflow_dispatch` runs on
+    # `refs/heads/bump/next` on BUMP_BUILD_RUNNER when set; larger runners are billed even in
+    # public repositories. Pull requests from forks (GitHub passes them no repository variables),
+    # other manual runs, and events whose variable is unset always use the standard runner.
     # BUMP_BUILD_RUNNER must NOT share `main`'s `cslib-frontier-lake` cache volume because
-    # `bump/next` builds on newer pins. Delete a variable to return to `ubuntu-24.04` without
-    # a commit (scripts/cache/README.md).
-    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'bump/next' && vars.BUMP_BUILD_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}
+    # `bump/next` builds on newer pins. Delete a variable to return to `ubuntu-24.04` without a
+    # commit (scripts/cache/README.md).
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
       # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
