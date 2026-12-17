@@ -9630,6 +9630,7 @@ public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Algorithms.WordRAM.XORSATDense
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.InitFirst
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Certificates
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
@@ -14551,6 +14552,7 @@ public import CslibFrontier.Computability.Communication.QuantumFingerprinting.Fi
 public import CslibFrontier.Computability.Communication.Lifting.Simulation
 public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Realize
 public import CslibFrontier.Tactic.RealizeRand
 public import CslibFrontier.Foundations.NumberTheory.CornacchiaPellPowersHurwitzAndJacobiFourSquares.HurwitzQuaternions
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.Incidences
