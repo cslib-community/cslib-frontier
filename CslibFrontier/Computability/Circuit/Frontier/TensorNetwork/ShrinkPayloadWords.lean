@@ -9,15 +9,14 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridExpansion
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayoutScore
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 
 /-!
 # Legal eight-word payload rows for shrinking
 
 A machine that guesses a motif payload writes it as eight words, one payload length per supply
-wire in the column order `NativeAdmission.supplyOrder`. The row is legal when every word lies in
-the public rectangle and the announced widths pass the energy test. The test is stated over the
-natural numbers: the rational slope is a difference of two natural numerators over a positive
+wire in the column order `supplyOrder`. The row is legal when every word lies in the public
+rectangle and the announced widths pass the energy test. The test is stated over the natural
+numbers: the rational slope is a difference of two natural numerators over a positive
 denominator, and both sides of the rational inequality are cleared of denominators. Legal rows
 are then exactly the admitted payloads of the shrinking grid.
 
@@ -55,8 +54,8 @@ def energyCheck (pos neg den A : ℕ) (old : Demand → ℕ) (w : Supply → ℕ
 private theorem supplyScore_eq (w : Supply → ℕ) :
     (∑ e, (w e : ℚ) ^ 2 / supplyMass e) =
       (31 / 80 : ℚ) * (layoutScore true w + layoutScore false w : ℕ) := by
-  rw [show (Finset.univ : Finset Supply) = {.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm} by decide]
-  norm_num [Finset.sum_insert, layoutScore, groupScore, supplyMass]
+  rw [sum_supply]
+  norm_num [layoutScore, groupScore, supplyMass]
   ring
 
 /-- For a positive denominator, the integer test agrees with the rational admission test at the
@@ -76,7 +75,7 @@ theorem energyCheck_eq_admitsWidths {pos neg den A : ℕ} (hd : 0 < den) (old : 
 /-- The supply widths announced by an eight-word payload row: each word is preceded by a
 selector header of width `u * power`. -/
 def announcedWidth (u power : ℕ) (words : Fin 8 → ℕ) (e : Supply) : ℕ :=
-  u * power + words (NativeAdmission.supplyOrder.symm e)
+  u * power + words (supplyOrder.symm e)
 
 /-- An eight-word payload row is legal when every word is at most `u * bound` and the announced
 widths pass the energy test. -/
@@ -84,16 +83,16 @@ def LegalPayload (pos neg den A u power bound : ℕ) (old : Demand → ℕ) (wor
   (∀ j, words j ≤ u * bound) ∧ energyCheck pos neg den A old (announcedWidth u power words) = true
 
 /-- Admitted payloads and legal eight-word rows are in bijection by reading the payload in the
-column order `NativeAdmission.supplyOrder`. -/
+column order `supplyOrder`. -/
 def payloadWordsEquiv (pos neg den A u power bound : ℕ) (hd : 0 < den) (old : Demand → ℕ) :
     AdmittedPayload old (((pos : ℚ) - neg) / den) A u power bound ≃
       {words : Fin 8 → ℕ // LegalPayload pos neg den A u power bound old words} where
-  toFun p := ⟨fun j => (p.val (NativeAdmission.supplyOrder j)).val, fun j =>
-    Nat.le_of_lt_succ (p.val (NativeAdmission.supplyOrder j)).isLt, by
+  toFun p := ⟨fun j => (p.val (supplyOrder j)).val, fun j =>
+    Nat.le_of_lt_succ (p.val (supplyOrder j)).isLt, by
       rw [energyCheck_eq_admitsWidths hd]
       unfold announcedWidth
       simpa only [Equiv.apply_symm_apply] using p.property⟩
-  invFun s := ⟨fun e => ⟨s.val (NativeAdmission.supplyOrder.symm e),
+  invFun s := ⟨fun e => ⟨s.val (supplyOrder.symm e),
     Nat.lt_succ_of_le (s.property.1 _)⟩, by
     rw [← energyCheck_eq_admitsWidths hd]
     exact s.property.2⟩
