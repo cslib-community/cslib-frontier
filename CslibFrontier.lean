@@ -10456,6 +10456,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Formula
 public import CslibFrontier.Logics.RealArithmetic.CircuitEquationEncoding
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Bounds
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Computability.Communication.ViewProtocol.WeaklyUnbounded
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.ConfigurationGraph
 public import CslibFrontier.Computability.Complexity.FineGrained.ThreeOccurrenceReduction
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
