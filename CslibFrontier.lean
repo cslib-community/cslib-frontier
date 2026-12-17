@@ -5939,6 +5939,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedW
 public import CslibFrontier.Crypto.Negligible.InversePolynomial
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Sparse
 public import CslibFrontier.Foundations.Analysis.ODE.LaplaceTransferFunction
+public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Protocol
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
 public import CslibFrontier.Foundations.Quantum.ZeroBlockPullback
