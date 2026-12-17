@@ -218,9 +218,6 @@ private theorem tile_wall_contacts (tile : ColumnPiece A) (down : Bool)
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, false, rfl⟩
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, true, rfl⟩
 
-private theorem before_pos (p : ColumnPiece A) : 1 ≤ p.before.length := by
-  cases p <;> simp [ColumnPiece.before]
-
 /-- The lower-left corner of a tile in the relay array. -/
 @[expose] def pieceOrigin (F : Formula n) (j : Fin (columns F)) (i : ℕ) : Point :=
   ((47 * j.val : ℕ), (20 * columnLane F j i : ℕ))
@@ -238,7 +235,8 @@ theorem placedTile_planar (F : Formula n) (j : Fin (columns F))
     Graph.IsPlanarOrthogonalDrawing ((column F j)[i.val].tileGraph) (placedTile F j i) :=
   ((column F j)[i.val].tile_planar (j.val % 2 == 0)).translate (pieceOrigin F j i.val)
 
-private theorem translatedTile_bounds (F : Formula n) (j : Fin (columns F))
+/-- The listed vertices and route points occupy the placed tile's column and lane band. -/
+theorem placedTile_point_bounds (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) :
     let d := placedTile F j i
     let x := 47 * j.val
@@ -249,7 +247,7 @@ private theorem translatedTile_bounds (F : Formula n) (j : Fin (columns F))
     (∀ p ∈ d.positions, within p) ∧ ∀ r ∈ d.routes, ∀ p ∈ r, within p := by
   let tile := (column F j)[i.val]
   have ht := tile.tile_fits (j.val % 2 == 0)
-  have hs := before_pos tile
+  have hs := tile.before_length_pos
   have htop : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℤ) =
       (20 * columnLane F j i.val : ℕ) + (20 * tile.before.length - 1 : ℕ) := by
     rw [columnLane_succ]
@@ -288,8 +286,8 @@ theorem placedTile_fits (F : Formula n) (j : Fin (columns F))
       p.2 ≤ ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℤ)) :
       0 ≤ p.1 ∧ p.1 ≤ ((47 * (6 * F.length + 1) : ℕ) : ℤ) ∧
       0 ≤ p.2 ∧ p.2 ≤ ((60 * F.length : ℕ) : ℤ) := by omega
-  exact ⟨fun p hp => fit ((translatedTile_bounds F j i).1 p hp),
-    fun r hr p hp => fit ((translatedTile_bounds F j i).2 r hr p hp)⟩
+  exact ⟨fun p hp => fit ((placedTile_point_bounds F j i).1 p hp),
+    fun r hr p hp => fit ((placedTile_point_bounds F j i).2 r hr p hp)⟩
 
 /-- The support of a placed tile lies in its column and its allocated lane interval. -/
 theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
@@ -298,13 +296,18 @@ theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
       Set.Icc (20 * columnLane F j i.val : ℝ) ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℝ) := by
   apply support_subset_rectangle
   intro p hp
-  obtain ⟨hx, hx', hy, hy'⟩ := (translatedTile_bounds F j i).2 r hr p hp
+  obtain ⟨hx, hx', hy, hy'⟩ := (placedTile_point_bounds F j i).2 r hr p hp
   simp only [Set.mem_prod, Set.mem_Icc, realPoint]
   exact ⟨⟨by exact_mod_cast hx, by exact_mod_cast hx'⟩,
     ⟨by exact_mod_cast hy, by exact_mod_cast hy'⟩⟩
 
 /-- Ordinate of either terminal of a lane, indexed by its lower or upper port. -/
 @[expose] def laneHeight (lane : ℕ) (upper : Bool) : ℕ := 20 * lane + if upper then 11 else 8
+
+/-- A port in the given range of lanes lies below the top of that range. -/
+theorem laneHeight_lt_of_lt {lane lanes : ℕ} (h : lane < lanes) (upper : Bool) :
+    laneHeight lane upper < 20 * lanes := by
+  cases upper <;> simp [laneHeight] <;> omega
 
 private theorem drawingPosition_prefix {G : Graph} {d : Graph.OrthogonalDrawing}
     {count width label : ℕ} {ports : List Point} (vertices : G.vertices = List.range count)
@@ -418,6 +421,15 @@ theorem placedTile_disjoint_of_column_lt (F : Formula n) {j k : Fin (columns F)}
   have hk := (placedTile_support_bounds F k l hs hps).1.1
   cast_linarith [show j.val < k.val from h]
 
+/-- The top of a column piece lies strictly below the bottom of any later piece. -/
+theorem columnPiece_height_separated (F : Formula n) (j : Fin (columns F))
+    {i k : Fin (column F j).length} (h : i < k) :
+    20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
+  have sep := columnLane_separate F j i k h
+  have pos := ((column F j)[i.val]).before_length_pos
+  rw [columnLane_succ]
+  omega
+
 /-- Route supports in distinct pieces of a column are disjoint. -/
 theorem placedTile_disjoint_of_lane_lt (F : Formula n) (j : Fin (columns F))
     {i k : Fin (column F j).length} (h : i < k)
@@ -426,13 +438,9 @@ theorem placedTile_disjoint_of_lane_lt (F : Formula n) (j : Fin (columns F))
   refine Set.disjoint_left.mpr fun p hpr hps => ?_
   have hi := (placedTile_support_bounds F j i hr hpr).2.2
   have hk := (placedTile_support_bounds F j k hs hps).2.1
-  have hsep := columnLane_separate F j i k h
-  have hpos := before_pos ((column F j)[i.val])
-  have hlt : 20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
-    rw [columnLane_succ]
-    omega
   have hlt' : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℝ) <
-      (20 * columnLane F j k.val : ℝ) := by exact_mod_cast hlt
+      (20 * columnLane F j k.val : ℝ) := by
+    exact_mod_cast (columnPiece_height_separated F j h)
   exact (not_lt_of_ge (hk.trans hi)) hlt'
 
 /-- A relay vertex in the gap immediately to the right of column `j`. The Boolean chooses
@@ -482,7 +490,8 @@ private theorem relayArm_gap {j k lane : ℕ} {upper east : Bool} {p : ℝ × �
   · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hl <;> cast_linarith
   · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hr <;> cast_linarith
 
-private theorem laneHeight_inj {a b : ℕ} {u v : Bool}
+/-- A port height determines its lane and whether it is the upper port. -/
+theorem laneHeight_inj {a b : ℕ} {u v : Bool}
     (h : laneHeight a u = laneHeight b v) : a = b ∧ u = v := by
   cases u <;> cases v <;> simp [laneHeight] at h ⊢ <;> omega
 
@@ -727,7 +736,7 @@ theorem relayTurn_disjoint_tile (F : Formula n) (j : ℕ) (down : Bool)
   · cases down
     · have h := columnLane_end_le F k i
       rw [← columnLane_succ] at h
-      have hpos := before_pos ((column F k)[i.val])
+      have hpos := ((column F k)[i.val]).before_length_pos
       have hlt : 20 * columnLane F k (i.val + 1) - 1 < 20 * (3 * F.length) := by
         have hs := columnLane_succ F k i
         omega
@@ -841,11 +850,23 @@ theorem clauseArm_valid (c : ℕ) (literal : Fin 3) (upper : Bool) :
   apply pair_valid
   simp [AxisAligned]
 
-private theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ × ℝ}
+/-- A clause arm stays at its literal port height, between the cap and the first column. -/
+theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseArm c literal upper)) :
     p.2 = (laneHeight (3 * c + literal.val) upper : ℝ) ∧ -1 ≤ p.1 ∧ p.1 ≤ 0 := by
   rw [clauseArm, support_pair] at hp
   simpa [Orthogonal.segment, realPoint, mem_horizontal] using hp
+
+/-- Two clause arms can meet only when they use the same lower or upper port of the same literal. -/
+theorem clauseArm_arm_contact {a c : ℕ} {i j : Fin 3} {upper top : Bool} {p : ℝ × ℝ}
+    (ha : p ∈ support (clauseArm a i upper)) (hc : p ∈ support (clauseArm c j top)) :
+    a = c ∧ i = j ∧ upper = top := by
+  have height : laneHeight (3 * a + i.val) upper = laneHeight (3 * c + j.val) top := by
+    exact_mod_cast (clauseArm_support ha).1.symm.trans (clauseArm_support hc).1
+  obtain ⟨row, sign⟩ := laneHeight_inj height
+  have hi := i.isLt
+  have hj := j.isLt
+  exact ⟨by omega, Fin.ext (by omega), sign⟩
 
 /-- Translate a clause cap into its three lanes to the left of the relay columns. -/
 @[expose] def placedClause (c : ℕ) : Graph.OrthogonalDrawing :=
@@ -899,7 +920,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (ht : p ∈ support r) (ha : p ∈ support (clauseArm c.val literal upper)) :
     k.val = 0 ∧
       (∃ l : Fin ((column F k)[i.val].before).length,
-        ((column F k)[i.val].before)[l.val]? = some (c, literal)) ∧
+        columnLane F k i.val + l.val = 3 * c.val + literal.val) ∧
       p = realPoint (0, laneHeight (3 * c.val + literal.val) upper) := by
   obtain ⟨⟨hxl, _⟩, _⟩ := placedTile_support_bounds F k i hr ht
   obtain ⟨hy, _, hx⟩ := clauseArm_support ha
@@ -911,10 +932,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (Or.inl (by simp [hk, hz]))
   have he : laneHeight (columnLane F k i.val + lane.val) u =
       laneHeight (3 * c.val + literal.val) upper := by exact_mod_cast hu.symm.trans hy
-  have hname : ((column F k)[i.val].before)[lane.val]? = some (c, literal) := by
-    rw [← (column_ports_at F k i lane).1, (laneHeight_inj he).1, hk]
-    exact orderAt_initial_lane F c literal
-  exact ⟨hk, ⟨lane, hname⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
+  exact ⟨hk, ⟨lane, (laneHeight_inj he).1⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
 
 /-- Join the exit of one clause to the entry of the next along the cap boundary. -/
 @[expose] def clauseBridge (c : ℕ) : Route :=
@@ -932,7 +950,8 @@ private theorem clauseBridge_heights (c : ℕ) :
       (laneHeight (3 * (c + 1)) false : ℝ) = 60 * (c : ℝ) + 68 := by
   constructor <;> simp [laneHeight] <;> ring
 
-private theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge c)) :
+/-- A clause bridge stays on the cap wall between the two adjacent port heights. -/
+theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge c)) :
     p.1 = -1 ∧ 60 * (c : ℝ) + 51 ≤ p.2 ∧ p.2 ≤ 60 * (c : ℝ) + 68 := by
   rw [clauseBridge, support_pair, Orthogonal.segment] at hp
   obtain ⟨hlo, hhi⟩ := clauseBridge_heights c
@@ -998,6 +1017,16 @@ theorem clauseTurn_valid (last : ℕ) :
   · norm_num
   · omega
 
+/-- The upper turn starts at the final cap exit and ends at the first relay entry. -/
+theorem clauseTurn_endpoints (c : ℕ) :
+    (clauseTurn c).head? = some (-1, (laneHeight (3 * c + 2) true : ℤ)) ∧
+      (clauseTurn c).getLast? = some (relayPoint 0 (3 * c + 2) true) := by
+  have h : (laneHeight (3 * c + 2) true : ℤ) = 60 * (c : ℤ) + 51 := by
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
+  simp [clauseTurn, relayPoint, h]
+
 /-- The turn from the last clause to the first column lies in the corridor above that clause. -/
 theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) :
@@ -1021,6 +1050,13 @@ theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
       simpa [Orthogonal.segment, realPoint] using (mem_horizontal.mp hpe).1))
   · exact Or.inr (Or.inl (by simpa [Orthogonal.segment, realPoint] using (mem_vertical.mp hpe).1))
 
+/-- An earlier inter-clause bridge stays below the last clause's turn. -/
+theorem clauseBridge_disjoint_turn {a c : ℕ} (earlier : a < c) :
+    Disjoint (support (clauseBridge a)) (support (clauseTurn c)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    by cast_linarith only [Nat.succ_le_of_lt earlier, (clauseBridge_support hp).2.2,
+      (clauseTurn_support hq).2.2.1]
+
 /-- The transfer above the last clause misses every relay tile. -/
 theorem clauseTurn_disjoint_tile (F : Formula n)
     (j : Fin (columns F)) (i : Fin (column F j).length) {r : Route}
@@ -1039,7 +1075,7 @@ theorem clauseTurn_disjoint_tile (F : Formula n)
       cast_linarith
   · have h := columnLane_end_le F j i
     rw [← columnLane_succ] at h
-    have hpos := before_pos ((column F j)[i.val])
+    have hpos := ((column F j)[i.val]).before_length_pos
     have hstep := columnLane_succ F j i
     have nonempty : 0 < F.length := by omega
     have hbound : 20 * columnLane F j (i.val + 1) - 1 < 60 * F.length := by omega
