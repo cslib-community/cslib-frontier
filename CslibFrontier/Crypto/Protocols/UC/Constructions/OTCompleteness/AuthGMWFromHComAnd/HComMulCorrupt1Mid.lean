@@ -30,8 +30,8 @@ lemmas reused by the `sendChal2` soundness step in `HComMulCorrupt1Chal2`.
   intertwining, consuming no `c1Budget`).
 * `Cslib.Crypto.Protocols.UC.c1_step_respondChal1`: `C1Step` for `respondChal1` (proved via exact
   kernel intertwining, consuming no `c1Budget`).
-* `Cslib.Crypto.Protocols.UC.c1_chal_as_der_eq`, `c1_openCheckPair_splitHCom`,
-  `c1_eff_chal_match`, `c1_eff_set_chal_eq`, `c1_chal_expose_undeliv`, `c1_chal_expose_deliv`,
+* `Cslib.Crypto.Protocols.UC.c1_openCheckPair_splitHCom`, `c1_eff_chal_match`,
+  `c1_eff_set_chal_eq`, `c1_chal_expose_undeliv`, `c1_chal_expose_deliv`,
   `c1_simEval_sampleOrDeriveA_undeliv`, `c1_simEval_sampleOrDeriveA_deliv`,
   `c1_inv_setOpenedPairLoop`: shared challenge-opening, simulator-evaluation, and coin-exposure
   helpers.
@@ -131,6 +131,8 @@ private theorem c1_mkReal_parts_congr {c κ : ℕ} {C : Finset (Fin 2)}
 
 /-! ### Action 1: `initR` -/
 
+/-- `C1Step` for honest party-`0` action `initR` (proved via exact kernel intertwining, consuming no
+`c1Budget`). -/
 theorem c1_step_initR {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C) (mId : ℕ)
     {sS : HComMulSimState} {sF : HComMulState} (hInv : C1Inv (cap κ) κ C (sS, sF)) :
@@ -415,6 +417,8 @@ private theorem c1_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h0 : (0
             exact Function.update_of_ne hmm _ _ }
         rfl (hdelEq m) hb0Ext hb1Ext (OptExt.refl _)
 
+/-- `C1Step` for honest party-`0` action `startOT0` (proved via exact kernel intertwining, consuming
+no `c1Budget`). -/
 theorem c1_step_startOT0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C) (mId j : ℕ)
     {sS : HComMulSimState} {sF : HComMulState} (hInv : C1Inv (cap κ) κ C (sS, sF)) :
@@ -574,8 +578,8 @@ private theorem c1_chal_derA_bit (vt v0 c' e r mr : Bool) :
   cases vt <;> cases v0 <;> cases c' <;> cases e <;> cases r <;> cases mr <;> rfl
 
 /-- When OT `⟨sp, mId, j⟩` is delivered with `(c', vs)` and `chal1Data`/`chal2Data` is unset,
-the effective challenge opening `as` equals `derA ys`. -/
-theorem c1_chal_as_der_eq {c κ mId j : ℕ} (p2 : Bool)
+the effective challenge opening `as` equals the derived XOR expression in `ys`. -/
+private theorem c1_chal_as_der_eq {c κ mId j : ℕ} (p2 : Bool)
     (hm : mId < c) (hj : j < mulCheckReps κ)
     {sS : HComMulSimState} (sF : HComMulState) {c' : Bool} {vs : List Bool} (es : List Bool)
     (hcdN : (if p2 then sS.chal2Data mId j else sS.chal1Data mId j) = none)
@@ -796,8 +800,8 @@ private theorem c1_chal_ys_eq {c κ mId j : ℕ} (p2 : Bool)
     · simp [c1EffMR, hm, hj, t.isLt, hcdN]
     · simp [c1EffMR, hm, hj, show ¬ mulCheckReps κ + t.val < mulCheckReps κ by omega, hcdN])
 
-/-- Expose fresh uniform `(ys, as)` coins from `(LR, LU)` when OT `⟨sp, mId, j⟩` is undelivered
-and `chal1Data`/`chal2Data` is unset. -/
+/-- Expose fresh uniform `(ys, as)` coins from `(c1LensR1/c1LensR2, c1LensU1/c1LensU2)` when OT
+`⟨sp, mId, j⟩` is undelivered and `chal1Data`/`chal2Data` is unset. -/
 theorem c1_chal_expose_undeliv {c κ mId j : ℕ} {β : Type*} (p2 : Bool)
     (hm : mId < c) (hj : j < mulCheckReps κ)
     (sS : HComMulSimState) (sF : HComMulState) (es : List Bool)
@@ -861,8 +865,9 @@ theorem c1_chal_expose_undeliv {c κ mId j : ℕ} {β : Type*} (p2 : Bool)
           (c1EffU0_set_sub hm hj (C1SubCoins.u2Lens _) (fun _ _ => rfl) sS sF ω x mId j))
     (fun as ω => G ys as ω) (fun as ω x => hGU ys as ω x)
 
-/-- Expose fresh uniform `ys` from `LR` while substituting derived `as = derA ys` when OT
-`⟨sp, mId, j⟩` is already delivered with `(c', vs)` and `chal1Data`/`chal2Data` is unset. -/
+/-- Expose fresh uniform `ys` from `c1LensR1`/`c1LensR2` while substituting the derived `as` bit
+expression in `ys` when OT `⟨sp, mId, j⟩` is already delivered with `(c', vs)` and
+`chal1Data`/`chal2Data` is unset. -/
 theorem c1_chal_expose_deliv {c κ mId j : ℕ} {β : Type*} (p2 : Bool)
     (hm : mId < c) (hj : j < mulCheckReps κ)
     (sS : HComMulSimState) (sF : HComMulState) (es : List Bool)
@@ -1034,6 +1039,8 @@ private theorem c1_respondChal1_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h0 
         · rw [Function.update_of_ne hkj] at hc
           exact hfr.chal1Imp k e' y' a' hc })
 
+/-- `C1Step` for honest party-`0` action `respondChal1` (proved via exact kernel intertwining,
+consuming no `c1Budget`). -/
 theorem c1_step_respondChal1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C) (mId j : ℕ) (es : List Bool)
     {sS : HComMulSimState} {sF : HComMulState} (hInv : C1Inv (cap κ) κ C (sS, sF)) :

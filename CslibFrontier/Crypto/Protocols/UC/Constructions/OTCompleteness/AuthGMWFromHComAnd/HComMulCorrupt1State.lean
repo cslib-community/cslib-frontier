@@ -496,7 +496,8 @@ private theorem c1Eff_eq_of_sub {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulC
   · rfl
 
 /-- Overwriting a `C1SubCoins` coordinate via `c1LensSub.comp L` preserves `c1Eff` when each
-coordinate unaffected by `L` or masked by `chal1Data`/`chal2Data`/`c1OTDeliv` matches. -/
+coordinate is either left unchanged by `L` or masked by its corresponding
+`chal1Data`/`chal2Data`/`c1OTDeliv` entry. -/
 theorem c1Eff_set_sub {c κ mId j : ℕ} {α : Type*} (hm : mId < c) (hj : j < mulCheckReps κ)
     {sS : HComMulSimState} (sF : HComMulState)
     (L : StateLens (C1SubCoins (mulCheckReps κ)) α)
