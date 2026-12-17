@@ -10,19 +10,33 @@ Usage:
 
 Run BEFORE `git push` / `gh pr create` to verify:
 1. Branch sanity & title/body-vs-diff coherence: non-empty diff since `--base`, clean working
-   tree advisory, and verification that the scope/files/symbols advertised in `--title` and
-   `--body-file` are actually touched by the branch diff (catching mis-pushed branches immediately).
-2. `Quality pass:` (`Q1`–`Q5`) completeness on `--body-file` via `scripts/check_quality_pass.py`.
-3. Scope coherence & stacked-chain limits: flags unrelated top-level `CslibFrontier/` areas with
-   no shared imports in changed files, validates `Depends-on:` syntax (`scripts/queue_depends.py`),
-   and checks stacked-chain depth (`<= 3` layers per `policy/review.md#stacked-chains`).
+   tree advisory, CI conventional-title syntax (`pr-title.yml`), and verification that the
+   scope/files/symbols advertised in `--title` and `--body-file` are touched by the diff
+   (catching mis-pushed branches immediately).
+2. `Quality pass:` (`Q1`–`Q5`) completeness on library PRs via `scripts/check_quality_pass.py`.
+3. Scope coherence & stacked-chain limits: flags unrelated top-level `CslibFrontier/` areas
+   with no direct cross-area `CslibFrontier.<Area>` import from any changed file, validates
+   `Depends-on:` syntax (`scripts/queue_depends.py`), and enforces the `--stack-depth` cap
+   (`<= 3` open layers per `policy/review.md#stacked-chains`).
 4. Parallel chained fast repository checks (`check_hygiene.py`, `check_root_namespaces.py`,
    `check_changed_files.py --source-only`, `check_encoding_readability.py`,
    `check_foundations_layering.py`, `check_hub_impact.py`, `proof_lengths.py`,
    `results_registry.py --from-source`, `check_bib_sources.py --check`, and
    `check_operator_manual.py` when `manual/` files change).
-5. Author/committer identity hygiene and zero leftover merge conflict markers or forbidden Lean
-   constructs (`sorry`, `admit`, `native_decide`, custom `axiom`, `opaque` in `CslibFrontier/`).
+5. Author/committer identity hygiene and zero leftover merge conflict markers or
+   comment/string-masked forbidden Lean constructs (`sorry`, `native_decide`, custom `axiom`,
+   and `opaque` in `CslibFrontier/`, reusing `scripts/check_hygiene.py` and `proof_lengths.masks`).
+
+Scope & limitations:
+- This source-only preflight complements — and never replaces — `lake build`, `lake lint`,
+  `scripts/check.sh`, or full CI (`scripts/full_check.py`).
+- Unlike `scripts/check.sh --pre-push` / `scripts/full_check.py --advisory-only` (which run
+  `check_operator_manual.py`, `test_operator_manual.py`, `proof_copies.py`, `check_pr_names.py`,
+  and compiled-artifact advisories when fresh), this tool focuses on fast parallel source-only
+  blocking ratchets plus pre-push branch/title/body/identity/marker checks and `--json` output.
+  CI `source-checks` also runs `check_timem.py`, `check_hardness_assumptions.py`,
+  `check_reduction_witnesses.py`, `check_docs.py`, and whole-repo `check_hygiene.py`.
+- `--root` executes scripts under `<root>/scripts/`; point `--root` only at trusted checkouts.
 
 Exit codes: 0 when all blocking checks pass, 1 when any blocking check fails, 2 on usage/git error.
 """
@@ -47,15 +61,29 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import check_hub_impact as chi  # noqa: E402
+import check_hygiene as ch  # noqa: E402
+import check_pr_names as cpn  # noqa: E402
 import check_quality_pass as cqp  # noqa: E402
 from proof_lengths import masks  # noqa: E402
 import queue_depends as qd  # noqa: E402
+
+try:
+    from ci.select_checks import is_subtree_agents_md  # noqa: E402
+except ModuleNotFoundError:
+    from scripts.ci.select_checks import is_subtree_agents_md  # noqa: E402
 
 SCHEMA_VERSION = 1
 DEFAULT_MAX_STACK_DEPTH = 3
 LARGE_FILE_COUNT_WARN = 30
 LARGE_LEAN_ADD_LINES_WARN = 3000
 MAX_UNSQUASHED_COMMITS_WARN = 20
+GIT_TIMEOUT_S = 60
+REPO_CHECK_TIMEOUT_S = 120
+
+PREFLIGHT_DISCLAIMER = (
+    "Source-only preflight complements (never replaces) `lake build`, `lake lint`, "
+    "`scripts/check.sh`, and full CI."
+)
 
 # Generic conventional-commit scopes that do not name a specific directory or Lean module path.
 GENERIC_SCOPES = frozenset({
@@ -75,100 +103,101 @@ SCOPE_PATH_ALIASES: dict[str, tuple[str, ...]] = {
     "docbuild": ("docbuild/",),
 }
 
-# Well-known boilerplate or validation tool filenames excluded from body-vs-diff file checks
-# unless the PR itself modifies `scripts/`.
-BOILERPLATE_FILES = frozenset({
+# Policy, documentation, and config filenames commonly cited as context in PR prose;
+# never treated as expected diff targets unless changed, and never scored as missing symbols.
+BOILERPLATE_DOC_AND_CONFIG_FILES = frozenset({
     "AGENTS.md", "CONTRIBUTING.md", "README.md", "ROADMAP.md",
     "review.md", "taste.md", "statements.md", "workflow.md", "build-and-files.md",
+    "pull_request_template.md", "lakefile.toml", "lake-manifest.json", "nolints.json",
+    "Axioms.lean",
+})
+
+# Validation scripts commonly cited in PR prose; excluded from expected diff targets on
+# non-script PRs.
+BOILERPLATE_SCRIPT_FILES = frozenset({
     "check_hygiene.py", "check_root_namespaces.py", "check_changed_files.py",
     "check_encoding_readability.py", "check_foundations_layering.py",
     "check_hub_impact.py", "check_bib_sources.py", "check_operator_manual.py",
     "check_quality_pass.py", "check_docs.py", "check_restack.py",
     "check_reduction_witnesses.py", "check_security_premises.py",
-    "check_hardness_assumptions.py", "proof_lengths.py", "results_registry.py",
-    "parallel_defs.py", "proof_copies.py", "frontier_lint.py", "queue_pr.py",
-    "quick_check.py", "full_check.py", "check.sh", "Axioms.lean",
+    "check_hardness_assumptions.py", "check_pr_names.py", "proof_lengths.py",
+    "results_registry.py", "parallel_defs.py", "proof_copies.py", "frontier_lint.py",
+    "queue_pr.py", "quick_check.py", "full_check.py", "check.sh",
 })
 
-# Common keywords, tactics, axioms, and built-in types excluded from body symbol-vs-diff checks.
-IGNORED_SYMBOLS = frozenset({
-    # Lean keywords & tactics
-    "abbrev", "alias", "axiom", "by", "class", "def", "deriving", "do", "else", "end",
-    "example", "export", "extends", "fun", "have", "if", "import", "in", "inductive",
-    "instance", "lemma", "let", "match", "module", "mutual", "namespace", "noncomputable",
-    "open", "opaque", "private", "protected", "public", "section", "show", "sorry",
-    "structure", "suffices", "then", "theorem", "universe", "variable", "where", "with",
-    "simp", "simp_all", "simp_rw", "dsimp", "grind", "omega", "linarith", "nlinarith",
-    "norm_num", "ring", "ring_nf", "aesop", "decide", "native_decide", "fun_prop",
-    "gcongr", "positivity", "tauto", "exact", "apply", "rfl", "trivial", "cases",
-    "induction", "rintro", "obtain", "rcases", "constructor", "ext", "congr", "rw",
-    "split_ifs", "push_neg", "push_cast", "norm_cast", "field_simp", "fin_cases",
-    "interval_cases", "by_cases", "by_contra", "set_option", "maxHeartbeats", "maxRecDepth",
-    "autoImplicit", "expose", "reducible", "semireducible", "irreducible",
-    "enc_structure", "enc_inductive", "dec_structure", "dec_inductive", "port_equiv",
-    # Standard axioms & core types
+# Universal core types, standard axioms, and package roots that routinely appear in PR prose
+# without appearing verbatim inside a `-U0` diff hunk.
+_AMBIENT_DIFF_IGNORE = frozenset({
     "propext", "Classical.choice", "Quot.sound", "sorryAx",
-    "Type", "Prop", "Sort", "Nat", "Int", "Rat", "Real", "NNReal", "ENNReal", "Bool",
-    "Char", "String", "Unit", "True", "False", "List", "Array", "Option", "Fin", "Set",
-    "Finset", "Fintype", "PMF", "ProbComp", "OracleComp", "Subtype", "Sigma", "Prod",
-    "Sum", "Equiv", "Function", "Decidable", "DecidableEq", "Inhabited", "Nonempty",
+    "Nat", "Int", "Rat", "Real", "NNReal", "ENNReal", "Bool", "Char", "String",
+    "Unit", "True", "False", "List", "Array", "Option", "Fin", "Set", "Finset",
+    "Fintype", "PMF", "ProbComp", "OracleComp", "Subtype", "Sigma", "Prod", "Sum",
+    "Equiv", "Function", "Decidable", "DecidableEq", "Inhabited", "Nonempty",
     "Path", "Json", "Expr", "Name", "Level", "ModuleData", "ConstantInfo",
-    # Common tooling/workflow identifiers
-    "lake", "lean", "mk_all", "lint", "lint-style", "checkInitImports", "runLinter",
-    "CslibFrontier", "CslibFrontierTests", "CslibFrontierResults", "Cslib", "Mathlib",
-    "Batteries", "Std", "Init", "Lean", "HEAD", "main", "origin",
+    "CslibFrontier", "CslibFrontierTests", "CslibFrontierResults",
+    "Cslib", "Mathlib", "Batteries", "Std", "Init", "Lean",
 })
 
+# Exact CI PR-title regex (`.github/workflows/pr-title.yml` & `lean_action_ci.yml`).
+CI_TITLE_RE = re.compile(
+    r"^(?P<type>feat|fix|doc|style|refactor|test|chore|perf|ci)"
+    r"(?:\((?P<scope>[^)]+)\))?: (?P<subject>[^ ].*[^.])$"
+)
+# Loose conventional-commit parser used to still inspect scope when CI format fails.
 CONVENTIONAL_TITLE_RE = re.compile(
     r"^(?P<type>[a-zA-Z]+)(?:\((?P<scope>[^)]+)\))?!?:\s*(?P<subject>.+)$"
 )
-BACKTICK_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+_FILE_SUFFIX_ALT = "|".join(sorted(cpn.FILE_SUFFIXES))
 REPO_PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_./-])"
-    r"((?:CslibFrontier(?:Tests|Results)?|scripts|manual|tools|guide|docbuild|\.github)/"
-    r"[A-Za-z0-9_./-]+\.(?:lean|py|sh|md|json|yml|yaml|toml|bib))"
-    r"(?![A-Za-z0-9_/-])"
+    r"((?:CslibFrontier(?:Tests|Results)?|scripts|manual|tools|guide|docbuild|"
+    r"policy|roadmap|results|\.github)/"
+    rf"[A-Za-z0-9_./-]+\.(?:{_FILE_SUFFIX_ALT}))"
+    r"(?![A-Za-z0-9_/-])",
+    re.I,
 )
-BASENAME_FILE_RE = re.compile(r"^[A-Za-z0-9_.-]+\.(?:lean|py|sh|bib)$")
-IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*$")
-HYPOTHESIS_RE = re.compile(r"^h(?:[a-z]{0,2}[A-Z0-9_']|[a-z]{0,3})$|^this$")
+_ANY_BASENAME_FILE_RE = re.compile(
+    rf"^[A-Za-z0-9_.-]+\.(?P<ext>{_FILE_SUFFIX_ALT})$", re.I
+)
+_TRACKED_BASENAME_SUFFIXES = frozenset({"lean", "py", "sh", "bib"})
+
+_ATX_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 BOILERPLATE_HEADING_RE = re.compile(
-    r"^#{1,6}\s+(?:Validation|AI assistance|Limitations|Testing|Checklist)\b",
-    re.I | re.M,
+    r"^(?:Validation|AI assistance|Limitations|Testing|Checklist)\b",
+    re.I,
 )
 QUALITY_PASS_HEADING_RE = re.compile(
     r"^(?:#{1,6}\s+)?(?:\*\*|`)?Quality\s+pass(?:\s*\([^)]*\))?:?(?:\*\*|`)?\s*$",
-    re.I | re.M,
+    re.I,
 )
 
 EMAIL_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
-DISALLOWED_EMAIL_DOMAINS = (
+_DISALLOWED_EXACT_OR_SUB_DOMAINS = (
     "localhost",
-    ".local",
-    ".internal",
-    ".invalid",
-    ".corp.",
     "example.com",
     "example.org",
     "example.net",
 )
+_DISALLOWED_TLDS = frozenset({"local", "localdomain", "internal", "invalid", "localhost"})
+_DISALLOWED_LABELS = frozenset({"corp", "localhost"})
+_GITHUB_NOREPLY_DOMAIN = "users.noreply.github.com"
+_GITHUB_WEBFLOW_EMAIL = "noreply@github.com"
 
 CONFLICT_OPEN_RE = re.compile(r"^<{7}(?: |$)")
 CONFLICT_CLOSE_RE = re.compile(r"^>{7}(?: |$)")
 CONFLICT_BASE_RE = re.compile(r"^\|{7}(?: |$)")
 CONFLICT_MID_RE = re.compile(r"^={7}$")
-CODE_SUFFIXES = frozenset({
-    ".lean", ".py", ".sh", ".toml", ".json", ".yml", ".yaml", ".bib", ".js", ".ts", ".cjs",
-})
 
-FORBIDDEN_LEAN_TOKEN_RE = re.compile(r"\b(sorry|admit|native_decide)\b")
-CUSTOM_AXIOM_LINE_RE = re.compile(
-    r"^\s*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*"
-    r"(?:(?:public|private|protected|noncomputable|scoped|local)\s+)*axiom\b"
-)
-OPAQUE_LINE_RE = re.compile(
-    r"^\s*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*"
-    r"(?:(?:public|private|protected|noncomputable|scoped|local)\s+)*opaque\b"
+_HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_ZERO_LONG_PROOFS_RE = re.compile(r"(?m)^0 added or lengthened proofs over\b")
+_HUB_IMPACT_HIT_RE = re.compile(r"(?m)^(?:hub-impact|heavy-leaf-import):")
+_HUB_IMPACT_CLEAN_RE = re.compile(r"(?m)^no modified library modules exceed\b")
+_PROOF_LENGTHS_EXTRA_NOTICES = (
+    "compression-pass target",
+    "long unnamed example",
+    "semicolon-packing notice",
+    "single-use private proof-split",
+    "per-file proof-body summary",
 )
 
 
@@ -205,7 +234,7 @@ class CommitInfo:
 
 @dataclass(frozen=True)
 class DiffSnapshot:
-    """Changed files, commit list, and diff text for the branch under preflight."""
+    """Changed files, commit list, and diff text for the branch or commit under preflight."""
 
     base_ref: str
     merge_base: str
@@ -218,6 +247,7 @@ class DiffSnapshot:
     deleted: tuple[str, ...]
     untracked: tuple[str, ...]
     diff_text: str
+    head_sha: str | None = None
 
     @property
     def all_changed(self) -> tuple[str, ...]:
@@ -229,43 +259,85 @@ class DiffSnapshot:
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", "-C", str(root), *args],
-        capture_output=True,
-        text=True,
-    )
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GIT_TIMEOUT_S,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        cmd_hint = " ".join(args[:3])
+        raise PreflightError(f"git command failed ({cmd_hint}): {exc}") from exc
+
+
+def _resolve_commit(root: Path, ref: str, *, label: str) -> str:
+    res = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    if res.returncode != 0:
+        raise PreflightError(f"cannot resolve {label} {ref!r}: {res.stderr.strip()}")
+    return res.stdout.strip()
 
 
 def resolve_merge_base(root: Path, base_ref: str, head_ref: str = "HEAD") -> str:
-    res = _git(root, "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}")
-    if res.returncode != 0:
-        raise PreflightError(f"cannot resolve base ref {base_ref!r}: {res.stderr.strip()}")
-    base_sha = res.stdout.strip()
-    hres = _git(root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}")
-    if hres.returncode != 0:
-        raise PreflightError(f"cannot resolve head ref {head_ref!r}: {hres.stderr.strip()}")
-    mb = _git(root, "merge-base", base_sha, hres.stdout.strip())
+    base_sha = _resolve_commit(root, base_ref, label="base ref")
+    head_sha = _resolve_commit(root, head_ref, label="head ref")
+    mb = _git(root, "merge-base", base_sha, head_sha)
     return mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else base_sha
+
+
+def _read_snapshot_text(root: Path, snap: DiffSnapshot, rel: str) -> str | None:
+    """Read file text from the target commit (`--head`) or working tree."""
+    if snap.head_ref is not None:
+        rev = snap.head_sha or snap.head_ref
+        proc = _git(root, "show", f"{rev}:{rel}")
+        if proc.returncode != 0:
+            return None
+        return proc.stdout.replace("\r\n", "\n").replace("\r", "\n")
+    p = root / rel
+    if not p.is_file():
+        return None
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def collect_diff_snapshot(
     root: Path, base_ref: str, *, head_ref: str | None = None
 ) -> DiffSnapshot:
     """Gather commits, changed files, working-tree status, and unified diff against `base_ref`."""
+    if not root.is_dir():
+        raise PreflightError(f"--root is not a directory: {root}")
+
     target_head = head_ref or "HEAD"
-    mb = resolve_merge_base(root, base_ref, target_head)
+    base_sha = _resolve_commit(root, base_ref, label="base ref")
+    head_sha = _resolve_commit(root, target_head, label="head ref")
+    mb_proc = _git(root, "merge-base", base_sha, head_sha)
+    mb = mb_proc.stdout.strip() if mb_proc.returncode == 0 and mb_proc.stdout.strip() else base_sha
 
-    br = _git(root, "symbolic-ref", "--short", "-q", "HEAD")
-    branch = br.stdout.strip() if br.returncode == 0 and br.stdout.strip() else "(detached)"
+    if head_ref is None or head_ref == "HEAD":
+        br = _git(root, "symbolic-ref", "--short", "-q", "HEAD")
+        branch = br.stdout.strip() if br.returncode == 0 and br.stdout.strip() else "(detached)"
+    else:
+        branch = head_ref
 
-    status_proc = _git(root, "status", "--porcelain")
-    is_dirty = bool(status_proc.stdout.strip()) if head_ref is None else False
+    if head_ref is None:
+        status_proc = _git(root, "-c", "core.quotepath=false", "status", "--porcelain")
+        if status_proc.returncode != 0:
+            raise PreflightError(f"git status failed: {status_proc.stderr.strip()}")
+        is_dirty = bool(status_proc.stdout.strip())
+    else:
+        is_dirty = False
 
     log_proc = _git(
         root,
         "log",
         "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%s%x1e",
-        f"{mb}..{target_head}",
+        f"{mb}..{head_sha}",
     )
     if log_proc.returncode != 0:
         raise PreflightError(f"git log failed: {log_proc.stderr.strip()}")
@@ -278,9 +350,12 @@ def collect_diff_snapshot(
         if len(parts) == 6:
             commits.append(CommitInfo(*parts))
 
-    ns_args = ["diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", mb]
+    ns_args = [
+        "-c", "core.quotepath=false",
+        "diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", mb,
+    ]
     if head_ref is not None:
-        ns_args.append(head_ref)
+        ns_args.append(head_sha)
     ns_args.append("--")
     ns_proc = _git(root, *ns_args)
     if ns_proc.returncode != 0:
@@ -301,16 +376,31 @@ def collect_diff_snapshot(
 
     untracked: set[str] = set()
     if head_ref is None:
-        u_proc = _git(root, "ls-files", "--others", "--exclude-standard", "-z")
-        if u_proc.returncode == 0:
-            for rel in u_proc.stdout.split("\0"):
-                if rel:
-                    untracked.add(rel)
-                    added.add(rel)
+        u_proc = _git(
+            root, "-c", "core.quotepath=false",
+            "ls-files", "--others", "--exclude-standard", "-z",
+        )
+        if u_proc.returncode != 0:
+            raise PreflightError(f"git ls-files failed: {u_proc.stderr.strip()}")
+        for rel in u_proc.stdout.split("\0"):
+            if rel:
+                untracked.add(rel)
+                added.add(rel)
 
-    diff_args = ["diff", "--no-ext-diff", "--no-renames", "-U0", mb]
+    diff_args = [
+        "-c", "core.quotepath=false",
+        "-c", "diff.mnemonicPrefix=false",
+        "-c", "diff.noprefix=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-renames",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "-U0",
+        mb,
+    ]
     if head_ref is not None:
-        diff_args.append(head_ref)
+        diff_args.append(head_sha)
     diff_args.append("--")
     diff_proc = _git(root, *diff_args)
     if diff_proc.returncode != 0:
@@ -328,6 +418,7 @@ def collect_diff_snapshot(
         deleted=tuple(sorted(deleted)),
         untracked=tuple(sorted(untracked)),
         diff_text=diff_proc.stdout,
+        head_sha=head_sha,
     )
 
 
@@ -362,7 +453,9 @@ def check_branch_sanity(snap: DiffSnapshot, *, require_clean: bool = False) -> C
     status = "PASS"
     if snap.branch in ("main", "master") and snap.head_ref is None:
         status = "FAIL" if require_clean else "WARN"
-        details.append(f"Working directly on `{snap.branch}`; create a feature branch before pushing.")
+        details.append(
+            f"Working directly on `{snap.branch}`; create a feature branch before pushing."
+        )
     if snap.is_dirty:
         status = "FAIL" if require_clean else "WARN"
         details.append(
@@ -370,9 +463,14 @@ def check_branch_sanity(snap: DiffSnapshot, *, require_clean: bool = False) -> C
         )
     if not snap.commits and snap.head_ref is None:
         details.append("0 commits ahead of base (changes exist only in working tree).")
+    target_label = (
+        f"at `{snap.branch}` (`{(snap.head_sha or snap.head_ref)[:10]}`)"
+        if snap.head_ref is not None
+        else f"on `{snap.branch}`"
+    )
     summary = (
         f"{len(snap.commits)} commit(s), {len(snap.all_changed)} file(s) "
-        f"(+{len(snap.added)} ~{len(snap.modified)} -{len(snap.deleted)}) on `{snap.branch}`"
+        f"(+{len(snap.added)} ~{len(snap.modified)} -{len(snap.deleted)}) {target_label}"
     )
     return CheckResult(
         name="branch-sanity",
@@ -393,33 +491,21 @@ def _token_matches_paths(token: str, paths: tuple[str, ...]) -> bool:
     aliases = SCOPE_PATH_ALIASES.get(low)
     if aliases:
         return any(p.startswith(aliases) for p in paths)
-    return any(low in p.lower() for p in paths)
-
-
-def _extract_backtick_tokens(text: str) -> list[str]:
-    tokens: list[str] = []
-    for match in BACKTICK_SPAN_RE.finditer(text):
-        tok = match.group(2).strip()
-        if tok and "\n" not in tok and " " not in tok:
-            tokens.append(tok)
-    return tokens
+    norm = low.replace("-", "").replace("_", "")
+    return any(
+        low in p.lower() or (len(norm) >= 3 and norm in p.lower().replace("-", "").replace("_", ""))
+        for p in paths
+    )
 
 
 def _is_candidate_symbol(token: str) -> bool:
-    if token in IGNORED_SYMBOLS or token.startswith("-"):
+    """Reuse `check_pr_names.is_candidate` / `HYPOTHESIS`, filtering ambient core/package names."""
+    if not cpn.is_candidate(token):
         return False
-    if "/" in token or BASENAME_FILE_RE.fullmatch(token):
+    bare = token.lstrip(".").removeprefix("_root_.")
+    if bare in _AMBIENT_DIFF_IGNORE or token in _AMBIENT_DIFF_IGNORE:
         return False
-    if not IDENT_RE.fullmatch(token):
-        return False
-    if HYPOTHESIS_RE.fullmatch(token):
-        return False
-    if token.isupper() and len(token) <= 6:
-        return False
-    # Ignore short bare lowercase prose/variable words without underscore or dot.
-    if token.islower() and "_" not in token and "." not in token:
-        return False
-    if len(token) <= 2:
+    if cpn.HYPOTHESIS.match(bare):
         return False
     return True
 
@@ -429,7 +515,7 @@ def _symbol_in_corpus(symbol: str, corpus: str, paths_blob: str) -> bool:
         return True
     if "." in symbol:
         tail = symbol.rsplit(".", 1)[-1]
-        if len(tail) >= 3 and re.search(rf"(?<![A-Za-z0-9_]){re.escape(tail)}(?![A-Za-z0-9_])", corpus):
+        if len(tail) >= 3 and re.search(rf"(?<![\w'!?]){re.escape(tail)}(?![\w'!?])", corpus):
             return True
     return False
 
@@ -445,46 +531,71 @@ def check_title_alignment(
             duration_s=time.monotonic() - t0,
             summary="no --title provided",
         )
+    stripped = title.strip()
     paths = snap.all_changed
     paths_blob = "\n".join(paths)
     corpus_low = corpus.lower()
     details: list[str] = []
+    format_mismatch = CI_TITLE_RE.match(stripped) is None
+    if format_mismatch:
+        details.append(
+            "Title fails CI format `^(feat|fix|doc|style|refactor|test|chore|perf|ci)"
+            "(\\([^)]+\\))?: [^ ].*[^.]$` (no `docs:` or trailing period)."
+        )
+
     scope_mismatch = False
-    m = CONVENTIONAL_TITLE_RE.match(title.strip())
-    scope_tokens: list[str] = []
+    partial_scope_miss: list[str] = []
+    m = CONVENTIONAL_TITLE_RE.match(stripped)
     if m and m.group("scope"):
         scope_tokens = _extract_scope_tokens(m.group("scope"))
         if scope_tokens:
-            matched_path = [t for t in scope_tokens if _token_matches_paths(t, paths)]
-            matched_diff = [t for t in scope_tokens if t.lower() in corpus_low]
-            if not matched_path and not matched_diff:
+            matched = [
+                t for t in scope_tokens
+                if _token_matches_paths(t, paths) or t.lower() in corpus_low
+            ]
+            if not matched:
                 scope_mismatch = True
                 details.append(
                     f"Title scope `({m.group('scope')})` matches 0 changed files or diff lines "
                     f"(changed: {', '.join(paths[:5])})."
                 )
+            elif "/" in m.group("scope") and len(matched) < len(scope_tokens):
+                partial_scope_miss = [t for t in scope_tokens if t not in matched]
+                details.append(
+                    f"Title sub-scope token(s) not matched in diff: "
+                    + ", ".join(f"`{t}`" for t in partial_scope_miss)
+                )
 
-    title_syms = [t for t in dict.fromkeys(_extract_backtick_tokens(title)) if _is_candidate_symbol(t)]
+    title_syms = [t for t in cpn.extract_tokens(stripped) if _is_candidate_symbol(t)]
     missing_syms = [s for s in title_syms if not _symbol_in_corpus(s, corpus, paths_blob)]
     if missing_syms:
         details.append(
             "Title symbol(s) not touched in diff: " + ", ".join(f"`{s}`" for s in missing_syms)
         )
 
-    if scope_mismatch or (len(title_syms) >= 2 and len(missing_syms) == len(title_syms)):
+    if (
+        format_mismatch
+        or scope_mismatch
+        or (len(title_syms) >= 2 and len(missing_syms) == len(title_syms))
+    ):
+        summary = (
+            "PR title does not match branch diff (possible wrong branch)"
+            if scope_mismatch or (len(title_syms) >= 2 and len(missing_syms) == len(title_syms))
+            else "PR title fails CI conventional-title check (`pr-title.yml`)"
+        )
         return CheckResult(
             name="title-diff-alignment",
             status="FAIL",
             duration_s=time.monotonic() - t0,
-            summary="PR title does not match branch diff (possible wrong branch)",
+            summary=summary,
             details=tuple(details),
         )
-    if missing_syms:
+    if missing_syms or partial_scope_miss:
         return CheckResult(
             name="title-diff-alignment",
             status="WARN",
             duration_s=time.monotonic() - t0,
-            summary=f"{len(missing_syms)} backticked title symbol(s) not found in diff",
+            summary=details[0],
             details=tuple(details),
         )
     return CheckResult(
@@ -496,16 +607,31 @@ def check_title_alignment(
 
 
 def _strip_boilerplate_sections(body: str) -> str:
-    """Remove fenced code, comments, `Quality pass:`, and `## Validation`/`## AI assistance`."""
-    cleaned = cqp.strip_fences_and_comments(body)
-    cut_positions: list[int] = []
-    for pat in (BOILERPLATE_HEADING_RE, QUALITY_PASS_HEADING_RE):
-        match = pat.search(cleaned)
-        if match:
-            cut_positions.append(match.start())
-    if cut_positions:
-        cleaned = cleaned[: min(cut_positions)]
-    return cleaned
+    """Remove fenced code, comments, `Quality pass:`, and boilerplate sections (keeping later
+    substantive headings intact)."""
+    cleaned = cpn.strip_markdown(body)
+    kept: list[str] = []
+    skip_level: int | None = None
+    for line in cleaned.splitlines():
+        atx = _ATX_HEADING_RE.match(line)
+        if atx:
+            level = len(atx.group(1))
+            heading_text = atx.group(2).strip()
+            if skip_level is not None and level <= skip_level:
+                skip_level = None
+            if (
+                BOILERPLATE_HEADING_RE.match(heading_text)
+                or QUALITY_PASS_HEADING_RE.match(line)
+            ):
+                skip_level = level
+                continue
+        elif QUALITY_PASS_HEADING_RE.match(line):
+            # Standalone `Quality pass:` runs until the next ATX heading (or EOF).
+            skip_level = 7
+            continue
+        if skip_level is None:
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def _file_matches_changed(ref: str, changed: tuple[str, ...]) -> bool:
@@ -514,6 +640,15 @@ def _file_matches_changed(ref: str, changed: tuple[str, ...]) -> bool:
     if "/" not in ref:
         return any(Path(p).name == ref for p in changed)
     return any(p == ref or p.endswith("/" + ref) for p in changed)
+
+
+def _is_excluded_boilerplate_file(path_or_name: str, *, touches_scripts: bool) -> bool:
+    name = Path(path_or_name).name
+    if name in BOILERPLATE_DOC_AND_CONFIG_FILES:
+        return True
+    if name in BOILERPLATE_SCRIPT_FILES and not touches_scripts:
+        return True
+    return False
 
 
 def check_body_alignment(
@@ -535,19 +670,23 @@ def check_body_alignment(
     ref_files: list[str] = []
     for match in REPO_PATH_RE.finditer(prose):
         path = match.group(1)
-        if Path(path).name in BOILERPLATE_FILES and not touches_scripts:
+        if _is_excluded_boilerplate_file(path, touches_scripts=touches_scripts):
             continue
         if path not in ref_files:
             ref_files.append(path)
 
     ref_symbols: list[str] = []
-    for tok in dict.fromkeys(_extract_backtick_tokens(prose)):
-        if BASENAME_FILE_RE.fullmatch(tok):
-            if tok in BOILERPLATE_FILES and not touches_scripts:
-                continue
-            if tok not in ref_files:
-                ref_files.append(tok)
-        elif _is_candidate_symbol(tok):
+    for tok in cpn.extract_tokens(prose):
+        file_m = _ANY_BASENAME_FILE_RE.fullmatch(tok)
+        if file_m is not None:
+            ext = file_m.group("ext").lower()
+            if ext in _TRACKED_BASENAME_SUFFIXES and not _is_excluded_boilerplate_file(
+                tok, touches_scripts=touches_scripts
+            ):
+                if tok not in ref_files:
+                    ref_files.append(tok)
+            continue
+        if _is_candidate_symbol(tok):
             ref_symbols.append(tok)
 
     missing_files = [f for f in ref_files if not _file_matches_changed(f, changed)]
@@ -593,7 +732,11 @@ def check_body_alignment(
     high_missing_syms = (
         len(ref_symbols) >= 3 and (len(missing_syms) / len(ref_symbols)) > 0.6
     )
-    if (len(ref_files) >= 1 and matched_files == 0) or unreferenced_missing_files or high_missing_syms:
+    if (
+        (len(ref_files) >= 1 and matched_files == 0)
+        or unreferenced_missing_files
+        or high_missing_syms
+    ):
         return CheckResult(
             name="body-diff-alignment",
             status="WARN",
@@ -632,7 +775,8 @@ def check_quality_pass_gate(
                 duration_s=time.monotonic() - t0,
                 summary="library PR without --body-file (Q1–Q5 not checked)",
                 details=(
-                    "Pass `--body-file <path>` to verify `Quality pass:` (Q1–Q5) before opening PR.",
+                    "Pass `--body-file <path>` to verify `Quality pass:` (Q1–Q5) "
+                    "before opening PR.",
                 ),
             )
         return CheckResult(
@@ -643,12 +787,19 @@ def check_quality_pass_gate(
         )
 
     report = cqp.check_body(body_text)
-    if not is_lib and report.missing_block and not report.format_advisory:
+    if not is_lib:
+        # Align with `policy/review.md` and `scripts/check_quality_pass.py`: non-library PRs are
+        # exempt from `Quality pass:` (including verbatim PR templates or prose mentioning it).
+        summary = (
+            "non-library PR (optional Q1–Q5 complete with template status tags)"
+            if not report.needs_notice
+            else "non-library PR (`Quality pass:` optional per policy/review.md)"
+        )
         return CheckResult(
             name="quality-pass",
             status="PASS",
             duration_s=time.monotonic() - t0,
-            summary="non-library PR (`Quality pass:` optional)",
+            summary=summary,
         )
 
     details: list[str] = []
@@ -656,8 +807,8 @@ def check_quality_pass_gate(
         details.append("Missing standalone `Quality pass:` block (`Q1`–`Q5`).")
     if report.format_advisory:
         details.append(
-            "Non-template `Quality pass` layout detected; use standalone `Quality pass:` with "
-            "`- Q1`..`- Q5` list lines."
+            "Non-template `Quality pass` layout detected (item-level Q1–Q5 checks skipped); "
+            "use standalone `Quality pass:` with `- Q1`..`- Q5` list lines."
         )
     if report.missing_items:
         details.append("Missing items: " + ", ".join(report.missing_items))
@@ -677,12 +828,20 @@ def check_quality_pass_gate(
             summary="incomplete or placeholder `Quality pass:` (Q1–Q5)",
             details=tuple(details),
         )
-    if report.format_advisory or report.missing_status_items:
+    if report.format_advisory:
         return CheckResult(
             name="quality-pass",
             status="WARN",
             duration_s=time.monotonic() - t0,
-            summary="Q1–Q5 present with formatting/status-tag advisory",
+            summary="non-template `Quality pass` layout; item-level Q1–Q5 checks skipped",
+            details=tuple(details),
+        )
+    if report.missing_status_items:
+        return CheckResult(
+            name="quality-pass",
+            status="WARN",
+            duration_s=time.monotonic() - t0,
+            summary="Q1–Q5 present; missing leading template status tag(s)",
             details=tuple(details),
         )
     return CheckResult(
@@ -708,15 +867,16 @@ def _top_library_area(path: str) -> str | None:
 def _connected_area_components(
     root: Path, snap: DiffSnapshot, areas: set[str]
 ) -> list[list[str]]:
+    """Group touched top-level `CslibFrontier/` areas connected by direct imports in changed
+    files."""
     adj: dict[str, set[str]] = {area: set() for area in areas}
     for rel in snap.present_changed:
         src_area = _top_library_area(rel)
         if src_area is None:
             continue
-        p = root / rel
-        if not p.is_file():
+        text = _read_snapshot_text(root, snap, rel)
+        if text is None:
             continue
-        text = p.read_text(encoding="utf-8", errors="replace")
         _, imports = chi.scan_local_imports_text(text)
         for imp in imports:
             parts = imp.module.split(".")
@@ -745,18 +905,65 @@ def _connected_area_components(
     return components
 
 
-def _count_added_lean_lines(diff_text: str, root: Path, untracked: tuple[str, ...]) -> int:
-    total = 0
-    in_lean = False
+def _added_line_numbers_by_file(diff_text: str) -> dict[str, set[int]]:
+    """Map each modified/added file path to the 1-based line numbers added in `diff_text`.
+
+    Tracks hunk old/new line counts so added lines beginning with `++` (which appear as `+++...`
+    in unified diff output) are recorded as content rather than mistaken for file headers.
+    """
+    added: dict[str, set[int]] = defaultdict(set)
+    cur_file: str | None = None
+    cur_line = 0
+    rem_old = 0
+    rem_new = 0
     for line in diff_text.splitlines():
-        if line.startswith("+++ b/"):
-            in_lean = line[6:].endswith(".lean")
-        elif in_lean and line.startswith("+") and not line.startswith("+++"):
-            total += 1
+        if rem_old > 0 or rem_new > 0:
+            if line.startswith("+"):
+                if cur_file is not None:
+                    added[cur_file].add(cur_line)
+                cur_line += 1
+                if rem_new > 0:
+                    rem_new -= 1
+            elif line.startswith("-"):
+                if rem_old > 0:
+                    rem_old -= 1
+            elif line.startswith(" "):
+                cur_line += 1
+                if rem_old > 0:
+                    rem_old -= 1
+                if rem_new > 0:
+                    rem_new -= 1
+            elif line.startswith("\\"):
+                continue
+            elif line.startswith("diff --git "):
+                rem_old = 0
+                rem_new = 0
+                cur_file = None
+            continue
+
+        if line.startswith("diff --git "):
+            cur_file = None
+        elif line.startswith("+++ b/"):
+            cur_file = line[6:].removesuffix("\t")
+        elif line.startswith("+++ /dev/null"):
+            cur_file = None
+        elif cur_file is not None and line.startswith("@@ "):
+            hm = _HUNK_HEADER_RE.match(line)
+            if hm:
+                rem_old = 1 if hm.group(2) is None else int(hm.group(2))
+                cur_line = int(hm.group(3))
+                rem_new = 1 if hm.group(4) is None else int(hm.group(4))
+    return added
+
+
+def _count_added_lean_lines(diff_text: str, root: Path, untracked: tuple[str, ...]) -> int:
+    added_by_file = _added_line_numbers_by_file(diff_text)
+    total = sum(len(lines) for rel, lines in added_by_file.items() if rel.endswith(".lean"))
     for rel in untracked:
         if rel.endswith(".lean") and (root / rel).is_file():
             try:
-                total += len((root / rel).read_text(encoding="utf-8", errors="replace").splitlines())
+                text = (root / rel).read_text(encoding="utf-8", errors="replace")
+                total += len(text.splitlines())
             except OSError:
                 pass
     return total
@@ -783,8 +990,8 @@ def check_scope_coherence(
             groups = ", ".join("[" + "/".join(c) + "]" for c in components)
             details.append(
                 f"Touches {len(areas)} unrelated top-level `CslibFrontier/` areas with no "
-                f"shared imports across changed files: {groups} — consider splitting into "
-                "focused PRs."
+                f"direct cross-area `CslibFrontier.<Area>` import from any changed file: "
+                f"{groups} — consider splitting into focused PRs."
             )
             if strict_scope:
                 has_fail = True
@@ -796,16 +1003,9 @@ def check_scope_coherence(
         if declared.malformed:
             has_fail = True
             for bad in declared.malformed:
-                details.append(f"Malformed `Depends-on:` line (rejected by queue_pr.py): {bad!r}")
-        if len(declared.numbers) > max_stack_depth:
-            details.append(
-                f"PR declares {len(declared.numbers)} `Depends-on:` entries "
-                f"(cap is {max_stack_depth} stacked layers per policy/review.md#stacked-chains)."
-            )
-            if strict_scope:
-                has_fail = True
-            else:
-                has_warn = True
+                details.append(
+                    f"Malformed `Depends-on:` line (rejected by queue_pr.py): {bad!r}"
+                )
 
     if stack_depth is not None and stack_depth > max_stack_depth:
         has_fail = True
@@ -817,11 +1017,13 @@ def check_scope_coherence(
     if len(snap.commits) > MAX_UNSQUASHED_COMMITS_WARN:
         has_warn = True
         details.append(
-            f"{len(snap.commits)} commits since `{snap.base_ref}` — consider squashing noisy WIP commits."
+            f"{len(snap.commits)} commits since `{snap.base_ref}` — "
+            "consider squashing noisy WIP commits."
         )
 
     non_agg = [
-        p for p in snap.all_changed if p not in ("CslibFrontier.lean", "CslibFrontierResults.lean")
+        p for p in snap.all_changed
+        if p not in ("CslibFrontier.lean", "CslibFrontierResults.lean")
     ]
     if len(non_agg) > LARGE_FILE_COUNT_WARN:
         has_warn = True
@@ -837,9 +1039,7 @@ def check_scope_coherence(
         )
 
     status = "FAIL" if has_fail else ("WARN" if has_warn else "PASS")
-    area_note = (
-        f"{len(areas)} library area(s)" if areas else "non-library scope"
-    )
+    area_note = f"{len(areas)} library area(s)" if areas else "non-library scope"
     summary = (
         f"{area_note}, {len(non_agg)} file(s), +{added_lean} Lean line(s)"
         if status == "PASS"
@@ -857,8 +1057,25 @@ def check_scope_coherence(
 # --- Check 5: Identity hygiene & forbidden/conflict markers -------------------------------------
 
 
+def _is_disallowed_domain(domain: str) -> bool:
+    labels = domain.split(".")
+    if any(lbl in _DISALLOWED_LABELS for lbl in labels):
+        return True
+    if labels[-1] in _DISALLOWED_TLDS:
+        return True
+    return any(
+        domain == d or domain.endswith("." + d)
+        for d in _DISALLOWED_EXACT_OR_SUB_DOMAINS
+    )
+
+
 def _validate_identity(
-    label: str, name: str, email: str, *, require_noreply: bool
+    label: str,
+    name: str,
+    email: str,
+    *,
+    require_noreply: bool,
+    allow_github_webflow: bool = False,
 ) -> list[str]:
     issues: list[str] = []
     if not name.strip():
@@ -869,12 +1086,16 @@ def _validate_identity(
         issues.append(f"{label}: invalid email `{em}`")
         return issues
     local, domain = em_low.split("@", 1)
-    if local == "root" or any(
-        domain == d or domain.endswith(d) or d in domain for d in DISALLOWED_EMAIL_DOMAINS
-    ):
+    if local == "root" or _is_disallowed_domain(domain):
         issues.append(f"{label}: local/placeholder/internal email `{em}`")
-    if require_noreply and not domain.endswith("users.noreply.github.com"):
-        issues.append(f"{label}: email `{em}` is not a `@users.noreply.github.com` noreply address")
+    if require_noreply:
+        is_allowed_noreply = domain == _GITHUB_NOREPLY_DOMAIN or (
+            allow_github_webflow and em_low == _GITHUB_WEBFLOW_EMAIL
+        )
+        if not is_allowed_noreply:
+            issues.append(
+                f"{label}: email `{em}` is not a `@{_GITHUB_NOREPLY_DOMAIN}` noreply address"
+            )
     return issues
 
 
@@ -895,13 +1116,21 @@ def check_identity_hygiene(
                 continue
             seen_identities.add(key)
             issues.extend(
-                _validate_identity(f"commit {short} {role}", name, email, require_noreply=require_noreply)
+                _validate_identity(
+                    f"commit {short} {role}",
+                    name,
+                    email,
+                    require_noreply=require_noreply,
+                    allow_github_webflow=(role == "committer"),
+                )
             )
-    if not snap.commits or snap.is_dirty:
+    if (not snap.commits and snap.head_ref is None) or snap.is_dirty:
         cfg_name = _git(root, "config", "user.name").stdout.strip()
         cfg_email = _git(root, "config", "user.email").stdout.strip()
         issues.extend(
-            _validate_identity("git config user", cfg_name, cfg_email, require_noreply=require_noreply)
+            _validate_identity(
+                "git config user", cfg_name, cfg_email, require_noreply=require_noreply
+            )
         )
 
     if issues:
@@ -926,29 +1155,13 @@ def check_identity_hygiene(
     )
 
 
-def _added_line_numbers_by_file(diff_text: str) -> dict[str, set[int]]:
-    """Map each modified/added file path to the 1-based line numbers added in `diff_text`."""
-    added: dict[str, set[int]] = defaultdict(set)
-    cur_file: str | None = None
-    cur_line = 0
-    hunk_re = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
-    for line in diff_text.splitlines():
-        if line.startswith("+++ b/"):
-            cur_file = line[6:]
-            cur_line = 0
-        elif line.startswith("+++ /dev/null"):
-            cur_file = None
-        elif cur_file is not None and line.startswith("@@ "):
-            hm = hunk_re.match(line)
-            if hm:
-                cur_line = int(hm.group(1))
-        elif cur_file is not None and cur_line > 0:
-            if line.startswith("+") and not line.startswith("+++"):
-                added[cur_file].add(cur_line)
-                cur_line += 1
-            elif not line.startswith("-") and not line.startswith("\\"):
-                cur_line += 1
-    return added
+def _match_nonws_line_range(syntax: str, start: int, end: int) -> tuple[int, int]:
+    """Return 1-based `(start_line, end_line)`, skipping leading whitespace in the match."""
+    seg = syntax[start:end]
+    lead = len(seg) - len(seg.lstrip())
+    start_line = syntax.count("\n", 0, start + lead) + 1
+    end_line = syntax.count("\n", 0, end) + 1
+    return start_line, end_line
 
 
 def check_conflict_and_forbidden_markers(root: Path, snap: DiffSnapshot) -> CheckResult:
@@ -959,23 +1172,21 @@ def check_conflict_and_forbidden_markers(root: Path, snap: DiffSnapshot) -> Chec
         p = root / rel
         if p.is_file():
             try:
-                count = len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+                text = p.read_text(encoding="utf-8", errors="replace")
+                count = len(text.splitlines())
                 added_lines[rel] = set(range(1, count + 1))
             except OSError:
                 pass
 
     for rel in snap.present_changed:
-        p = root / rel
-        if not p.is_file():
-            continue
-        try:
-            text = p.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+        text = _read_snapshot_text(root, snap, rel)
+        if text is None:
             continue
         lines = text.splitlines()
         line_set = added_lines.get(rel, set())
-        has_open_marker = any(CONFLICT_OPEN_RE.match(ln) for ln in lines)
-        is_code = Path(rel).suffix.lower() in CODE_SUFFIXES
+        has_conflict_fence = any(
+            CONFLICT_OPEN_RE.match(ln) or CONFLICT_CLOSE_RE.match(ln) for ln in lines
+        )
 
         for lineno, ln in enumerate(lines, 1):
             if lineno not in line_set:
@@ -984,26 +1195,43 @@ def check_conflict_and_forbidden_markers(root: Path, snap: DiffSnapshot) -> Chec
                 CONFLICT_OPEN_RE.match(ln)
                 or CONFLICT_CLOSE_RE.match(ln)
                 or CONFLICT_BASE_RE.match(ln)
-                or (CONFLICT_MID_RE.match(ln) and (is_code or has_open_marker))
+                or (CONFLICT_MID_RE.match(ln) and has_conflict_fence)
             ):
                 findings.append(f"{rel}:{lineno}: leftover merge conflict marker")
 
-        # Forbidden Lean constructs in added lines of library and test Lean files.
+        # Comment/string-masked forbidden Lean constructs in added lines, reusing `check_hygiene`.
         is_lib_lean = rel.startswith("CslibFrontier/") and rel.endswith(".lean")
         is_test_lean = rel.startswith("CslibFrontierTests/") and rel.endswith(".lean")
         if (is_lib_lean or is_test_lean) and line_set:
-            masked, _ = masks(text)
-            for lineno, masked_ln in enumerate(masked.splitlines(), 1):
-                if lineno not in line_set:
-                    continue
-                for m in FORBIDDEN_LEAN_TOKEN_RE.finditer(masked_ln):
-                    findings.append(f"{rel}:{lineno}: forbidden `{m.group(1)}`")
-                if CUSTOM_AXIOM_LINE_RE.match(masked_ln):
-                    findings.append(f"{rel}:{lineno}: forbidden custom `axiom` declaration")
-                if is_lib_lean and OPAQUE_LINE_RE.match(masked_ln):
-                    findings.append(
-                        f"{rel}:{lineno}: forbidden `opaque` declaration in `CslibFrontier/`"
-                    )
+            try:
+                _, syntax = masks(text)
+            except ValueError as exc:
+                findings.append(
+                    f"{rel}: unterminated comment or string while scanning Lean syntax ({exc})"
+                )
+                continue
+
+            if "sorry" in syntax or "native_decide" in syntax:
+                for m in ch.FORBIDDEN_TOKEN_RE.finditer(syntax):
+                    lineno = syntax.count("\n", 0, m.start()) + 1
+                    if lineno in line_set:
+                        findings.append(f"{rel}:{lineno}: forbidden `{m.group(1)}`")
+
+            if "axiom" in syntax:
+                for m in ch.CUSTOM_AXIOM_RE.finditer(syntax):
+                    start_line, end_line = _match_nonws_line_range(syntax, m.start(), m.end())
+                    if any(ln in line_set for ln in range(start_line, end_line + 1)):
+                        findings.append(
+                            f"{rel}:{end_line}: forbidden custom `axiom` declaration"
+                        )
+
+            if is_lib_lean and "opaque" in syntax:
+                for m in ch.OPAQUE_DECL.finditer(syntax):
+                    start_line, end_line = _match_nonws_line_range(syntax, m.start(), m.end())
+                    if any(ln in line_set for ln in range(start_line, end_line + 1)):
+                        findings.append(
+                            f"{rel}:{end_line}: forbidden `opaque` declaration in `CslibFrontier/`"
+                        )
 
     if findings:
         return CheckResult(
@@ -1029,6 +1257,7 @@ class RepoCheckSpec:
     name: str
     cmd: tuple[str, ...]
     advisory: bool = False
+    skip_reason: str | None = None
 
 
 def plan_repo_checks(
@@ -1041,14 +1270,18 @@ def plan_repo_checks(
     changed = snap.all_changed
     present = snap.present_changed
     py = sys.executable
+    is_commit_mode = snap.head_ref is not None
+    head_target = snap.head_sha or snap.head_ref
 
-    changed_lean_lib = [p for p in changed if p.startswith("CslibFrontier/") and p.endswith(".lean")]
+    changed_lean_lib = [
+        p for p in changed if p.startswith("CslibFrontier/") and p.endswith(".lean")
+    ]
     present_lean_hygiene = [
         p
         for p in present
         if (p.startswith("CslibFrontier/") or p.startswith("CslibFrontierTests/"))
         and p.endswith(".lean")
-        and (root / p).is_file()
+        and (is_commit_mode or (root / p).is_file())
     ]
     added_lean_hygiene = [
         p
@@ -1072,22 +1305,56 @@ def plan_repo_checks(
     changed_metadata = any(
         p in ("AGENTS.md", "ROADMAP.md", "references.bib")
         or p.startswith("roadmap/")
-        or p.endswith("/AGENTS.md")
+        or is_subtree_agents_md(p)
         for p in changed
     )
 
     specs: list[RepoCheckSpec] = []
 
-    def add(name: str, script: str, args: list[str], *, advisory: bool = False) -> None:
+    def add(
+        name: str,
+        script: str,
+        args: list[str],
+        *,
+        advisory: bool = False,
+        supports_ref: bool = False,
+    ) -> None:
         script_path = root / "scripts" / script
-        if script_path.is_file():
+        if not script_path.is_file():
             specs.append(
                 RepoCheckSpec(
                     name=name,
-                    cmd=(py, "-B", str(script_path), *args),
+                    cmd=(),
                     advisory=advisory,
+                    skip_reason=f"script not found: scripts/{script}",
                 )
             )
+            return
+        if is_commit_mode and not supports_ref:
+            specs.append(
+                RepoCheckSpec(
+                    name=name,
+                    cmd=(),
+                    advisory=advisory,
+                    skip_reason=(
+                        f"skipped under --head ({snap.head_ref}): "
+                        f"`scripts/{script}` inspects working tree only"
+                    ),
+                )
+            )
+            return
+        cmd_args = list(args)
+        if is_commit_mode and supports_ref and head_target is not None:
+            cmd_args.extend(["--ref", head_target])
+        specs.append(
+            RepoCheckSpec(
+                name=name,
+                cmd=(py, "-B", str(script_path), *cmd_args),
+                advisory=advisory,
+            )
+        )
+
+    base_arg = snap.merge_base
 
     if present_lean_hygiene:
         add("hygiene-changed", "check_hygiene.py", ["--check-simp", *present_lean_hygiene])
@@ -1097,32 +1364,36 @@ def plan_repo_checks(
         add(
             "hygiene-added-lines",
             "check_hygiene.py",
-            ["--added-only", "--base", snap.base_ref, "--max-lines", "2000", "--lines-only"],
+            ["--added-only", "--base", base_arg, "--max-lines", "2000", "--lines-only"],
         )
     if all_checks or changed_lean_lib:
-        add("root-namespaces", "check_root_namespaces.py", ["--base", snap.base_ref])
+        add("root-namespaces", "check_root_namespaces.py", ["--base", base_arg])
     if all_checks or changed_lean_any:
         add(
             "changed-files",
             "check_changed_files.py",
-            ["--base", snap.base_ref, "--source-only"],
+            ["--base", base_arg, "--source-only"],
         )
     if all_checks or changed_lean_lib or changed_enc_base:
-        add(
-            "encoding-readability",
-            "check_encoding_readability.py",
-            ["--base", snap.base_ref],
-        )
+        add("encoding-readability", "check_encoding_readability.py", ["--base", base_arg])
     if all_checks or changed_foundations:
-        add(
-            "foundations-layering",
-            "check_foundations_layering.py",
-            ["--base", snap.base_ref],
-        )
+        add("foundations-layering", "check_foundations_layering.py", ["--base", base_arg])
     if all_checks or changed_lean_lib:
-        add("hub-impact", "check_hub_impact.py", ["--base", snap.base_ref], advisory=True)
+        add(
+            "hub-impact",
+            "check_hub_impact.py",
+            ["--base", base_arg],
+            advisory=True,
+            supports_ref=True,
+        )
     if all_checks or changed_lean_any:
-        add("proof-lengths", "proof_lengths.py", ["--base", snap.base_ref], advisory=True)
+        add(
+            "proof-lengths",
+            "proof_lengths.py",
+            ["--base", base_arg],
+            advisory=True,
+            supports_ref=True,
+        )
     if all_checks or changed_results or changed_bib or changed_lean_lib:
         add("results-registry", "results_registry.py", ["--from-source"])
     if all_checks or changed_bib or changed_results or changed_lean_lib:
@@ -1136,21 +1407,10 @@ def plan_repo_checks(
 def _advisory_has_findings(name: str, output: str) -> bool:
     low = output.lower()
     if name == "hub-impact":
-        return not (
-            "no modified library modules exceed" in low
-            and "cross-topic heavy-leaf" not in low
-        )
+        return bool(_HUB_IMPACT_HIT_RE.search(low)) or not _HUB_IMPACT_CLEAN_RE.search(low)
     if name == "proof-lengths":
-        has_zero_long = "0 added or lengthened proofs over" in low
-        has_extra_notice = any(
-            k in low
-            for k in (
-                "semicolon-packing notice",
-                "single-use private proof-split",
-                "long unnamed example",
-                "compression-pass target",
-            )
-        )
+        has_zero_long = _ZERO_LONG_PROOFS_RE.search(low) is not None
+        has_extra_notice = any(k in low for k in _PROOF_LENGTHS_EXTRA_NOTICES)
         return (not has_zero_long) or has_extra_notice
     return False
 
@@ -1176,14 +1436,52 @@ def _first_meaningful_line(stdout: str, stderr: str) -> str:
     return "ok"
 
 
+def _advisory_summary_line(name: str, stdout: str) -> str:
+    if name == "proof-lengths":
+        low = stdout.lower()
+        if _ZERO_LONG_PROOFS_RE.search(low):
+            lines = stdout.splitlines()
+            for idx, raw in enumerate(lines):
+                if any(k in raw.lower() for k in _PROOF_LENGTHS_EXTRA_NOTICES):
+                    for nxt in lines[idx + 1:]:
+                        s = nxt.strip()
+                        if s and not s.startswith("### "):
+                            return s[:140]
+                    return raw.lstrip("# ").strip()[:140]
+    return _first_meaningful_line(stdout, "")
+
+
 def _run_repo_check(root: Path, spec: RepoCheckSpec) -> CheckResult:
+    if spec.skip_reason is not None:
+        return CheckResult(
+            name=spec.name,
+            status="SKIP",
+            duration_s=0.0,
+            summary=spec.skip_reason,
+            advisory=spec.advisory,
+        )
     t0 = time.monotonic()
-    proc = subprocess.run(
-        spec.cmd,
-        cwd=root,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        proc = subprocess.run(
+            spec.cmd,
+            cwd=root,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=REPO_CHECK_TIMEOUT_S,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        dt = time.monotonic() - t0
+        return CheckResult(
+            name=spec.name,
+            status="FAIL",
+            duration_s=dt,
+            summary=f"execution error: {exc}",
+            details=(str(exc),),
+            advisory=spec.advisory,
+        )
     dt = time.monotonic() - t0
     combined = (proc.stdout + ("\n" + proc.stderr if proc.stderr else "")).strip()
     detail_lines = tuple(line for line in combined.splitlines()[:20] if line.strip())
@@ -1201,7 +1499,7 @@ def _run_repo_check(root: Path, spec: RepoCheckSpec) -> CheckResult:
             name=spec.name,
             status="WARN",
             duration_s=dt,
-            summary=f"advisory notice: {_first_meaningful_line(proc.stdout, '')}",
+            summary=f"advisory notice: {_advisory_summary_line(spec.name, proc.stdout)}",
             details=detail_lines,
             advisory=True,
         )
@@ -1248,10 +1546,20 @@ def render_markdown(
         k: sum(1 for r in results if r.status == k)
         for k in ("PASS", "WARN", "FAIL", "SKIP")
     }
+    if snap.head_ref is not None:
+        head_short = (snap.head_sha or snap.head_ref)[:10]
+        target_line = (
+            f"- **Ref:** `{snap.branch}` (`{head_short}`) "
+            f"against `{snap.base_ref}` (`{snap.merge_base[:10]}`)"
+        )
+    else:
+        target_line = (
+            f"- **Branch:** `{snap.branch}` against `{snap.base_ref}` (`{snap.merge_base[:10]}`)"
+        )
     lines = [
         f"### PR Preflight Check: **{verdict}** ({elapsed_s:.2f}s)",
         "",
-        f"- **Branch:** `{snap.branch}` against `{snap.base_ref}` (`{snap.merge_base[:10]}`)",
+        target_line,
         f"- **Diff:** {len(snap.commits)} commit(s), {len(snap.all_changed)} file(s) "
         f"(+{len(snap.added)} ~{len(snap.modified)} -{len(snap.deleted)})",
         f"- **Summary:** {counts['PASS']} pass, {counts['WARN']} warn, "
@@ -1275,6 +1583,7 @@ def render_markdown(
             if len(r.details) > 12:
                 lines.append(f"  - … +{len(r.details) - 12} more line(s)")
 
+    lines.extend(["", f"_{PREFLIGHT_DISCLAIMER}_"])
     return "\n".join(lines) + "\n"
 
 
@@ -1288,6 +1597,8 @@ def render_json_payload(
         "elapsed_s": round(elapsed_s, 3),
         "base": snap.base_ref,
         "merge_base": snap.merge_base,
+        "head_ref": snap.head_ref,
+        "head_sha": snap.head_sha,
         "branch": snap.branch,
         "is_dirty": snap.is_dirty,
         "commit_count": len(snap.commits),
@@ -1302,19 +1613,23 @@ def render_json_payload(
             "fail": sum(1 for r in results if r.status == "FAIL"),
             "skip": sum(1 for r in results if r.status == "SKIP"),
         },
+        "disclaimer": PREFLIGHT_DISCLAIMER,
         "checks": [r.to_dict() for r in results],
     }
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Fast pre-push preflight gate catching common mechanical REQUEST_CHANGES traps."
+        description=(
+            "Fast pre-push preflight gate catching common mechanical REQUEST_CHANGES traps."
+        ),
+        epilog=PREFLIGHT_DISCLAIMER,
     )
     parser.add_argument(
         "--root",
         type=Path,
         default=ROOT,
-        help="repository root checkout (default: checkout containing this script)",
+        help="trusted repository root checkout (default: checkout containing this script)",
     )
     parser.add_argument(
         "--base",
@@ -1324,12 +1639,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--head",
         default=None,
-        help="optional committed ref to inspect instead of the working tree",
+        help=(
+            "optional committed ref to inspect via git blobs instead of the working tree "
+            "(working-tree-only repo scripts are reported as SKIP)"
+        ),
     )
     parser.add_argument(
         "--title",
         default=None,
-        help="planned PR title to check against the diff (e.g. 'feat(Crypto/McEliece): ...')",
+        help="planned PR title to check against CI format and diff",
     )
     parser.add_argument(
         "--body-file",
@@ -1346,7 +1664,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--require-clean",
         action="store_true",
-        help="fail (instead of warn) on uncommitted working-tree changes or committing on main",
+        help="fail (instead of warn) on uncommitted changes or committing on main",
     )
     parser.add_argument(
         "--require-body",
@@ -1356,7 +1674,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--require-noreply",
         action="store_true",
-        help="require commit author/committer emails to use @users.noreply.github.com",
+        help=(
+            "require author/committer emails to use @users.noreply.github.com "
+            "(allowing GitHub web-flow committer noreply@github.com)"
+        ),
     )
     parser.add_argument(
         "--strict-scope",
@@ -1367,13 +1688,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--stack-depth",
         type=int,
         default=None,
-        help="declared open stacked-PR layer depth (fails if > --max-stack-depth)",
+        help="declared open stacked-PR layer depth (>= 1; fails if > --max-stack-depth)",
     )
     parser.add_argument(
         "--max-stack-depth",
         type=int,
         default=DEFAULT_MAX_STACK_DEPTH,
-        help=f"maximum allowed open stacked layers (default: {DEFAULT_MAX_STACK_DEPTH})",
+        help=f"maximum allowed open stacked layers (>= 1; default: {DEFAULT_MAX_STACK_DEPTH})",
     )
     checks_group = parser.add_mutually_exclusive_group()
     checks_group.add_argument(
@@ -1387,7 +1708,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="run all chained repository checks regardless of which directories changed",
     )
     fmt = parser.add_mutually_exclusive_group()
-    fmt.add_argument("--markdown", action="store_true", help="emit Markdown summary table (default)")
+    fmt.add_argument(
+        "--markdown", action="store_true", help="emit Markdown summary table (default)"
+    )
     fmt.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     parser.add_argument(
         "--output",
@@ -1402,11 +1725,14 @@ def _read_body_file(spec: str | None) -> str | None:
     if spec is None:
         return None
     if spec == "-":
-        return sys.stdin.read()
+        try:
+            return sys.stdin.read()
+        except (OSError, UnicodeDecodeError) as exc:
+            raise PreflightError(f"cannot read --body-file from stdin: {exc}") from exc
     path = Path(spec)
     try:
         return path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise PreflightError(f"cannot read --body-file {spec!r}: {exc}") from exc
 
 
@@ -1415,6 +1741,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
+    if args.stack_depth is not None and args.stack_depth < 1:
+        parser.error("--stack-depth must be at least 1")
+    if args.max_stack_depth < 1:
+        parser.error("--max-stack-depth must be at least 1")
     root = args.root.resolve()
     t_start = time.monotonic()
 
@@ -1451,8 +1781,11 @@ def main(argv: list[str] | None = None) -> int:
             else render_markdown(snap, results, elapsed)
         )
         if args.output is not None:
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(rendered, encoding="utf-8")
+            try:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(rendered, encoding="utf-8")
+            except OSError as exc:
+                raise PreflightError(f"cannot write --output {args.output}: {exc}") from exc
         sys.stdout.write(rendered)
         return 0 if all(r.status != "FAIL" for r in results) else 1
     except PreflightError as exc:
