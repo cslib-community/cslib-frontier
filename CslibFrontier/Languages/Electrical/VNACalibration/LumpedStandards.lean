@@ -240,7 +240,7 @@ separated by `δ > 0` on the band (`sepOn`), then at every frequency `ω` of the
 theorem norm_sub_correct_oslSolve_le_of_sepOn {S : Fin 3 → FreqRatFun} {δ lo : ℚ}
     {hi : Option ℚ} (hsep : ∀ i j, i ≠ j → sepOn (S i) (S j) δ lo hi = true) {ω : ℝ}
     (hω : ω ∈ bandSet lo hi) (hδ : (0 : ℝ) < δ) {e : OnePortError ℂ} {x : Fin 3 → ℂ}
-    (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : ℂ}
+    (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : ℂ}
     (hz : 1 - e.S * z ≠ 0)
     (hd : oslDenom (fun i => (S i).eval ω) (fun i => e.measure (x i)) ≠ 0)
     (hPw : (oslSolve (fun i => (S i).eval ω) fun i => e.measure (x i)).R +
@@ -252,7 +252,7 @@ theorem norm_sub_correct_oslSolve_le_of_sepOn {S : Fin 3 → FreqRatFun} {δ lo 
     (hε : ∀ i, ‖x i - (S i).eval ω‖ ≤ r) (h : 3 * r * ρ < (δ : ℝ) ^ 2) :
     ‖z - (oslSolve (fun i => (S i).eval ω) fun i => e.measure (x i)).correct (e.measure z)‖ ≤
       3 * r * ρ * (ρ + r) / ((δ : ℝ) ^ 2 - 3 * r * ρ) :=
-  norm_sub_correct_oslSolve_le_of_sep hx hS hz hd hPw hδ
+  norm_sub_correct_oslSolve_le_of_sep hS hz hd hPw hδ
     (fun i j hij => (le_norm_sub_of_sepOn (hsep i j hij) hω).2.2) hg hε h
 
 /-! ### Clients -/
