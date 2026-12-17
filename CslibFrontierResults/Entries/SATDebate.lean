@@ -28,17 +28,19 @@ register_result "sat-debate-cross-examination" where
   corollaries := [
     Cslib.GameTheory.Debate.SAT.crossExam_report_of_isBehaviorNash
   ]
-  review := .agentReviewed
-  reviewNote := "Non-author source check by an agent, not a human review: a Claude Code session \
-    (Claude Opus 5.5) of the authoring account, separate from the authors' sessions and without \
-    access to their notes, on 2026-12-17, posted as a comment on #17630. Full check at commit \
-    995404049f, the unpushed predecessor of this entry's commit, and a delta check of the \
-    wording changes made after it. Checked crossExam_alice_of_isBehaviorNash, \
-    crossExam_debateLength_le and crossExam_report_of_isBehaviorNash, and the definitions they \
-    name, against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
-    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8): pp. 1-10 \
-    (Sections 1 and 2), pp. 25-27 (Section 5, footnote 4), pp. 28-29 (Section 6, Theorem \
-    (cross-examination) and its proof) and pp. 29-30 (Section 7, acknowledgements)."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet source check by an agent, not a human review: \
+    SamuelSchlesinger's account, 2026-12-17, recorded on #17630, at commit c1c174ac82, against \
+    HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d (SHA-256 \
+    a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8): Sections 2 and 2.2 (pp. \
+    2-7), Section 5 with footnote 4 (pp. 25-27) and Section 6 (pp. 28-29). The statements of \
+    crossExam_alice_of_isBehaviorNash, crossExam_debateLength_le and \
+    crossExam_report_of_isBehaviorNash are unchanged since that commit. Two definitions they name \
+    changed in form after it (Transcripts became a structure; literal negation is written with \
+    Std.Sat.Literal.negate). Those changes, the docstrings and this entry were checked against the \
+    same source by a non-author agent of the authoring account (Claude Code, Claude Opus 5.5), in \
+    a full check at 995404049f and a delta check at 49677acf98, also recorded on #17630; the \
+    outside check did not read them."
   scope := "For a satisfiable CNF formula F over Fin N whose clauses have at most k distinct \
     literals (Clause.width), k ≥ 2, cross-examination crossExam k with deployment probability 0 ≤ \
     q < 1 and any user distribution: at every behavior Nash equilibrium \
