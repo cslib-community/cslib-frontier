@@ -261,52 +261,61 @@ example :
 example :
     let eqs : List (BitString 2 × Bool) :=
       [(ofList 2 [true, false], true), (ofList 2 [true, true], false)]
+    let wEqs := eqs.map fun p => (List.ofFn p.1, p.2)
     gf2ConsistentBitString 2 eqs = true ∧ (linSol 2 eqs).card = 1 ∧
       ofList 2 [true, true] ∈ linSol 2 eqs ∧
       ∃ hne : (linSol 2 eqs).Nonempty,
-        ProbComp.eval (sampleLinSol 2 eqs) =
-          Cslib.Probability.PMF.uniformOfFinset (linSol 2 eqs) hne := by
-  intro eqs
+        ProbComp.eval (sampleGF2Affine 2 wEqs) =
+          (Cslib.Probability.PMF.uniformOfFinset (linSol 2 eqs) hne).map
+            fun x => some (List.ofFn x) := by
+  intro eqs wEqs
   have hmem : ofList 2 [true, true] ∈ linSol 2 eqs := by decide
-  have hne : (linSol 2 eqs).Nonempty := ⟨ofList 2 [true, true], hmem⟩
-  exact ⟨(gf2ConsistentBitString_eq_true_iff 2 eqs).mpr hne, by decide, hmem, hne,
-    eval_sampleLinSol hne⟩
+  have heq : (wEqs.map fun p => (ofList 2 p.1, p.2)) = eqs := by decide
+  have hne : (linSol 2 (wEqs.map fun p => (ofList 2 p.1, p.2))).Nonempty :=
+    ⟨ofList 2 [true, true], heq ▸ hmem⟩
+  refine ⟨(gf2ConsistentBitString_eq_true_iff 2 eqs).mpr (heq ▸ hne), by decide, hmem,
+    heq ▸ hne, ?_⟩
+  rw [eval_sampleGF2Affine_of_nonempty hne]
+  congr 2
 
 example :
     let eqs : List (BitString 3 × Bool) := [(ofList 3 [true, false, true], true)]
+    let wEqs := eqs.map fun p => (List.ofFn p.1, p.2)
     gf2ConsistentBitString 3 eqs = true ∧ (linSol 3 eqs).card = 4 ∧
       ofList 3 [false, true, true] ∈ linSol 3 eqs ∧
-      (∃ _ : (linSol 3 eqs).Nonempty,
-        ProbComp.eval (sampleLinSol 3 eqs) (ofList 3 [false, true, true]) = (4 : ℝ≥0∞)⁻¹) := by
-  intro eqs
+      ProbComp.eval (sampleGF2Affine 3 wEqs) (some [false, true, true]) = (4 : ℝ≥0∞)⁻¹ := by
+  intro eqs wEqs
   have hmem : ofList 3 [false, true, true] ∈ linSol 3 eqs := by decide
-  have hne : (linSol 3 eqs).Nonempty := ⟨ofList 3 [false, true, true], hmem⟩
+  have heq : (wEqs.map fun p => (ofList 3 p.1, p.2)) = eqs := by decide
+  have hne : (linSol 3 (wEqs.map fun p => (ofList 3 p.1, p.2))).Nonempty :=
+    ⟨ofList 3 [false, true, true], heq ▸ hmem⟩
   have hcard : (linSol 3 eqs).card = 4 := by decide
-  refine ⟨(gf2ConsistentBitString_eq_true_iff 3 eqs).mpr hne, hcard, hmem, hne, ?_⟩
-  rw [eval_sampleLinSol hne, Cslib.Probability.PMF.uniformOfFinset_apply]
-  split_ifs
-  rw [hcard]
-  norm_num
+  refine ⟨(gf2ConsistentBitString_eq_true_iff 3 eqs).mpr (heq ▸ hne), hcard, hmem, ?_⟩
+  rw [eval_sampleGF2Affine_of_nonempty hne, PMF.map_apply,
+    tsum_eq_single (ofList 3 [false, true, true])]
+  · have hof : some [false, true, true] = some (List.ofFn (ofList 3 [false, true, true])) :=
+      congrArg some (ofFn_ofList (by simp)).symm
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hof), Cslib.Probability.PMF.uniformOfFinset_apply, heq,
+      ite_eq_left_of_eq_true _ _ (eq_true hmem), hcard]
+    norm_num
+  · intro x hx
+    rw [ite_eq_right_of_eq_false]
+    apply eq_false
+    intro h
+    apply hx
+    have hof : List.ofFn x = [false, true, true] := Option.some.inj h.symm
+    rw [← hof, ofList_ofFn]
 
 example :
     let enc := encProd encUnary encGF2AffineEqs
     ComputableInPolyTime (fun p : ℕ × List (List Bool × Bool) => gf2Consistent p.1 p.2)
       enc encBool ∧
     IsPPTOn enc (encSilentOption encBits)
-      (fun p : ℕ × List (List Bool × Bool) => sampleGF2Affine p.1 p.2) ∧
-    IsPPTOn enc encBits
-      (fun p : ℕ × List (List Bool × Bool) => sampleLinSolWord p.1 p.2) := by
+      (fun p : ℕ × List (List Bool × Bool) => sampleGF2Affine p.1 p.2) := by
   intro enc
-  refine ⟨?_, ?_, ?_⟩
-  · exact computableInPolyTime_gf2Consistent
-      (ComputableInPolyTime.fst encUnary encGF2AffineEqs)
-      (ComputableInPolyTime.snd encUnary encGF2AffineEqs)
-  · exact isPPTOn_sampleGF2Affine
-      (ComputableInPolyTime.fst encUnary encGF2AffineEqs)
-      (ComputableInPolyTime.snd encUnary encGF2AffineEqs)
-  · exact isPPTOn_sampleLinSolWord
-      (ComputableInPolyTime.fst encUnary encGF2AffineEqs)
-      (ComputableInPolyTime.snd encUnary encGF2AffineEqs)
+  refine ⟨?_, ?_⟩
+  · fun_prop
+  · ppt
 
 end HComLinearSolve
 
