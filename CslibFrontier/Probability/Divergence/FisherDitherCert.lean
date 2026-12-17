@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Divergence.FisherHellinger
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpNegSqTable
-import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.Divergence.FisherBrown
 import CslibFrontier.Probability.Divergence.FisherMixture
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.Data.List.GetD
 
 /-!
 # A kernel-checked Fisher information for a declared dither on a Gaussian floor
@@ -53,13 +51,13 @@ The method is ours. The cell bounds and the use of Brown's identity are explaine
 * `Cslib.Probability.DitherFisherCert.check`: the kernel-evaluable check.
 * `Cslib.Probability.DitherFisherCert.weight`, `Cslib.Probability.DitherFisherCert.offset`: the
   dither law it describes.
+* `Cslib.Probability.DitherFisherCert.weight_def`, `Cslib.Probability.DitherFisherCert.offset_def`,
+  `Cslib.Probability.DitherFisherCert.weight_nonneg`,
+  `Cslib.Probability.DitherFisherCert.sum_weight`: the interface of the dither law, for clients
+  that compose the bound with other results on dithered floors.
 
 ## Main results
 
-* `Cslib.Probability.DitherFisherCert.weight_def`, `Cslib.Probability.DitherFisherCert.offset_def`,
-  `Cslib.Probability.DitherFisherCert.weight_nonneg`,
-  `Cslib.Probability.DitherFisherCert.sum_weight`: the dither law, for clients that compose the
-  bound with other results on dithered floors.
 * `Cslib.Probability.DitherFisherCert.fisherInformation_le`: `J (f) ≤ J_cert`.
 * `Cslib.Probability.DitherFisherCert.abs_measureReal_withDensity_prod_sub_le`: every test on
   `N` dithered samples whose means differ by at most `|a|` has advantage at most
@@ -121,7 +119,8 @@ variable (C : DitherFisherCert)
 /-- The lower table at the far end. -/
 @[expose] def low (i k : ℕ) : ℕ := C.lowTable.getD (far i k) 0
 
-/-- The upper table at the near end (or at its last entry, which is smaller). -/
+/-- The upper table at the near end. Past the table's end it reads the last entry: a smaller
+index, so a larger entry, and still an upper bound since `exp (-y j²)` decreases in `j`. -/
 @[expose] def high (i k : ℕ) : ℕ := C.highTable.getD (min (near i k) (C.highTable.length - 1)) 0
 
 /-- The sums `(∑ a L, ∑ a L k, ∑ a L k², ∑ a U)` of cell `i` over a list of levels, in one
@@ -320,17 +319,11 @@ private theorem cellValue_le_div (i : ℕ) :
   set B := (C.levels.map fun e => e.2 * C.low i e.1 * e.1).sum
   set Q := (C.levels.map fun e => e.2 * C.low i e.1 * e.1 * e.1).sum
   set F := (C.levels.map fun e => e.2 * C.high i e.1).sum
-  have hCS : (B : ℝ) ^ 2 ≤ A * Q := by
-    rw [cast_sum_map, cast_sum_map, cast_sum_map]
-    refine Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul _ (fun t _ => Nat.cast_nonneg _)
-      (fun t _ => Nat.cast_nonneg _) fun t _ => le_of_eq ?_
-    push_cast
-    ring
   have hCSn : B * B ≤ A * Q := by
-    have : ((B * B : ℕ) : ℝ) ≤ ((A * Q : ℕ) : ℝ) := by
-      push_cast
-      nlinarith
-    exact_mod_cast this
+    rw [← sq]
+    simp only [A, B, Q, ← Fin.sum_univ_fun_getElem]
+    exact Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul _ (fun _ _ => Nat.zero_le _)
+      (fun _ _ => Nat.zero_le _) fun _ _ => le_of_eq (by ring)
   have e : C.cellValue i = (A * Q - B * B) * 2 ^ C.precision / F := by
     simp only [cellValue, sums_eq]
     rfl
@@ -473,10 +466,6 @@ theorem fisherInformation_le (hC : C.check = true) {v : ℝ≥0} (hv : (v : ℝ)
   rw [← hv] at hb'
   refine le_trans ?_ hb'
   rw [one_div, pow_add]
-  have hS : (0 : ℝ) ≤ (C.h : ℝ) ^ 3 * C.total C.start C.cells /
-      (C.weightSum * 2 ^ C.scale * 2 ^ C.precision) := by positivity
-  have := mul_le_mul_of_nonneg_right hpeak hS
-  have hv2 : (0 : ℝ) < (v : ℝ) ^ 2 := by positivity
   rw [sub_le_sub_iff_left]
   calc (C.peak : ℝ) * C.h ^ 3 * C.total C.start C.cells /
         (C.weightSum * (2 ^ C.scale * 2 ^ C.precision) * v ^ 2)
