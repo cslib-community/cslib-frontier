@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
+import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.LinearForms
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
@@ -197,7 +197,7 @@ noncomputable def ofCoeffVec (c : MonomialIndex n d → K) : MvPolynomial (Fin n
   rw [Finset.sum_eq_single α]
   · simp
   · intro β _ hβα
-    rw [ite_eq_right fun h => hβα (Subtype.ext h)]
+    rw [ite_eq_right fun h => hβα (Subtype.ext h.symm)]
   · intro hnot
     exact absurd (Finset.mem_univ α) hnot
 
@@ -211,14 +211,14 @@ theorem ofCoeffVec_coeffVec {f : MvPolynomial (Fin n) K} (hf : f.totalDegree ≤
   · rw [Finset.sum_eq_single (⟨β, hβ⟩ : MonomialIndex n d)]
     · simp
     · intro α _ hα
-      rw [ite_eq_right fun h => hα (Subtype.ext h)]
+      rw [ite_eq_right fun h => hα (Subtype.ext h.symm)]
     · intro hnot
       exact absurd (Finset.mem_univ _) hnot
   · have hzero : f.coeff β = 0 :=
       coeff_eq_zero_of_totalDegree_lt (hf.trans_lt (lt_of_not_ge hβ))
     rw [hzero]
     refine Finset.sum_eq_zero fun α _ => ?_
-    rw [ite_eq_right fun (h : α.val = β) => hβ (h ▸ α.property)]
+    rw [ite_eq_right fun (h : β = α.val) => hβ (h.symm ▸ α.property)]
 
 /-- Every polynomial constructed via `ofCoeffVec` has total degree at most `d`. -/
 theorem totalDegree_ofCoeffVec_le (c : MonomialIndex n d → K) :
@@ -433,7 +433,7 @@ theorem not_hasVPSuccinctHittingSets_of_finite {K : Type u} [Field K] [Finite K]
         MvPolynomial.monomial (Finsupp.single α₀ q) 1 := by
       rw [MvPolynomial.X_pow_eq_monomial]
     simp only [D₀, AddMonoidAlgebra.coeff_sub_apply, hpow, MvPolynomial.coeff_monomial, ↓reduceIte,
-      MvPolynomial.coeff_X, hne, sub_zero] at hcoeff
+      MvPolynomial.coeff_X, hne.symm, sub_zero] at hcoeff
     exact one_ne_zero hcoeff
   have hD₀_deg : D₀.totalDegree ≤ 2 * q + 5 := by total_degree
   have hD₀_cw : ComputedWithin D₀ (2 * q + 5) := by
@@ -489,8 +489,8 @@ private theorem coeff_toLaurent_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]
       if 0 ≤ i then q.coeff i else 0 := by
   induction q using LaurentPolynomial.induction_on' with
   | add a b ha hb =>
-    rw [map_add, map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, ha, hb,
-      AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [map_add, map_add, AddMonoidAlgebra.coeff_add, add_apply, ha, hb,
+      AddMonoidAlgebra.coeff_add, add_apply]
     split_ifs <;> simp
   | C_mul_T m r =>
     classical
@@ -502,7 +502,7 @@ private theorem coeff_toLaurent_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]
       by_cases hi : 0 ≤ i
       · rw [ite_eq_left hi]
       · rw [ite_eq_right hi, ite_eq_right (by omega)]
-    · rw [ite_eq_right hm, map_zero, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply,
+    · rw [ite_eq_right hm, map_zero, AddMonoidAlgebra.coeff_zero, zero_apply,
         ← LaurentPolynomial.single_eq_C_mul_T, AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
       by_cases hi : 0 ≤ i
       · rw [ite_eq_left hi, ite_eq_right (by omega)]
@@ -525,7 +525,7 @@ private theorem eval_zero_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]) :
   rw [← Polynomial.coeff_zero_eq_eval_zero]
   induction q using LaurentPolynomial.induction_on' with
   | add a b ha hb =>
-    rw [map_add, Polynomial.coeff_add, ha, hb, AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [map_add, Polynomial.coeff_add, ha, hb, AddMonoidAlgebra.coeff_add, add_apply]
   | C_mul_T m r =>
     classical
     rw [LaurentPolynomial.trunc_C_mul_T, ← LaurentPolynomial.single_eq_C_mul_T,
@@ -536,7 +536,7 @@ private theorem eval_zero_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]) :
       · subst h0
         simp
       · have hne : m.toNat ≠ 0 := by omega
-        simp [h0, hne]
+        simp [Ne.symm h0, hne]
     · rw [ite_eq_right hm, Polynomial.coeff_zero, ite_eq_right (by omega)]
 
 /-- Evaluating a univariate polynomial obtained via `MvPolynomial.aeval p D` at `t` evaluates `D`
@@ -688,7 +688,7 @@ private theorem computedWithin_monomial {K : Type u} [CommSemiring K] {σ : Type
         ext j
         by_cases hj : j = i
         · subst hj
-          simp only [β', Finsupp.add_apply, Finsupp.single_eq_same, Finsupp.tsub_apply]
+          simp only [β', add_apply, Finsupp.single_eq_same, Finsupp.tsub_apply]
           omega
         · simp [β', Ne.symm hj]
       have hsum : β'.sum (fun _ e => e) = k := by
@@ -821,13 +821,13 @@ theorem not_vanishes_on_sparse_of_totalDegree_lt_card
     rw [hDS_eq, coeff_sum, Finset.sum_eq_single m]
     · simp
     · intro k _ hkm
-      rw [coeff_monomial, ite_eq_right hkm]
+      rw [coeff_monomial, ite_eq_right (Ne.symm hkm)]
     · intro hnot
       exact absurd (Finset.mem_filter.2 ⟨hm, Finset.Subset.rfl⟩) hnot
   have hDS0 : DS ≠ 0 := fun h => by
     have h0 : DS.coeff m = (0 : MvPolynomial (MonomialIndex n d) K).coeff m :=
       congrArg (fun p => p.coeff m) h
-    rw [hDS_coeff_m, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at h0
+    rw [hDS_coeff_m, AddMonoidAlgebra.coeff_zero, zero_apply] at h0
     exact mem_support_iff.1 hm h0
   have hDS_deg : DS.totalDegree ≤ D.totalDegree := by total_degree
   obtain ⟨x, -, hx⟩ :=
@@ -1032,41 +1032,6 @@ theorem totalDegree_minorPoly_le
     (minorPoly (d := d) L I J).totalDegree ≤ r := by
   total_degree [minorPoly, Matrix.det_apply, Matrix.of_apply, totalDegree_linearMatrixEntryPoly_le]
 
-/-- Synthesizing `m` linear forms in `N` variables uses at most `1 + m * (3 * N)` gates. -/
-private theorem synthesis_linearForms {N m : ℕ} (c : Fin m → Fin N → K) :
-    Synthesis (arithInterpretationWith K (MvPolynomial.C : K → MvPolynomial (Fin N) K))
-      (inputs N)
-      (Set.range fun k (z : Fin N → MvPolynomial (Fin N) K) =>
-        ∑ j : Fin N, MvPolynomial.C (c k j) * z j)
-      (1 + m * (3 * N)) := by
-  let interp := arithInterpretationWith K (MvPolynomial.C : K → MvPolynomial (Fin N) K)
-  let g : Fin m → (Fin N → MvPolynomial (Fin N) K) → MvPolynomial (Fin N) K :=
-    fun k z => ∑ j : Fin N, MvPolynomial.C (c k j) * z j
-  have hzero : Synthesis interp (inputs N) {fun _ => (0 : MvPolynomial (Fin N) K)} 1 := by
-    simpa only [map_zero] using Synthesis.arith_const (R := MvPolynomial (Fin N) K)
-      (constant := MvPolynomial.C) (s := inputs N) (0 : K)
-  have hg_one (k : Fin m) :
-      Synthesis interp (inputs N ∪ {fun _ => (0 : MvPolynomial (Fin N) K)}) {g k} (3 * N) := by
-    have hsum := Synthesis.arith_sum (constant := MvPolynomial.C)
-      (s := inputs N ∪ {fun _ => (0 : MvPolynomial (Fin N) K)})
-      (Finset.univ : Finset (Fin N))
-      (fun j z => MvPolynomial.C (c k j) * z j)
-      (fun _ => 2)
-      (Or.inr rfl)
-      fun j _ =>
-        Synthesis.combine
-          (Synthesis.arith_const (c k j))
-          (Synthesis.of_mem (I := interp) (Or.inl ⟨j, rfl⟩))
-          (Synthesis.arith_mul (Set.mem_insert _ _) (Set.mem_insert_of_mem _ rfl))
-    refine hsum.mono Set.Subset.rfl Set.Subset.rfl ?_
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    omega
-  have hfam := Synthesis.family g (fun _ => 3 * N) hg_one
-  have hcost : ∑ _k : Fin m, 3 * N = m * (3 * N) := by
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  rw [hcost] at hfam
-  exact hzero.trans hfam
-
 /-- **Polynomial-size arithmetic circuits for rank-method minors** ([Bird2011];
 [GrochowKumarSaksSaraf2017]; [ForbesShpilkaVolk2018]): over every commutative ring `K`, every
 `r × r` minor polynomial of any linear matrix map `L` is computed within
@@ -1076,41 +1041,9 @@ theorem computedWithin_minorPoly
     (I : Fin r → Fin a) (J : Fin r → Fin b) :
     ComputedWithin (minorPoly (d := d) L I J)
       (3 * r ^ 4 + 3 * r ^ 2 * Fintype.card (MonomialIndex n d) +
-        Fintype.card (MonomialIndex n d) + 5) := by
-  set N := Fintype.card (MonomialIndex n d)
-  set e : MonomialIndex n d ≃ Fin N := Fintype.equivFin (MonomialIndex n d)
-  let cEntry : Fin (r * r) → Fin N → K := fun k j =>
-    (L (MvPolynomial.monomial (e.symm j).val 1))
-      (I (finProdFinEquiv.symm k).1) (J (finProdFinEquiv.symm k).2)
-  obtain ⟨cEntries, hcEntries_eval, hcEntries_size⟩ :=
-    (synthesis_linearForms cEntry).exists_circuit_outputs
-  obtain ⟨cDet, hcDet_poly, hcDet_size⟩ := exists_circuit_det (K := K) r
-  refine ⟨N, e.symm, cDet.comp cEntries, ?_, ?_⟩
-  · rw [Circuit.size_comp]
-    have hmul : r * r * (3 * N) = 3 * r ^ 2 * N := by ring
-    nlinarith
-  · have hpoly : (cDet.comp cEntries).polynomial 0 =
-        MvPolynomial.aeval
-          (fun k => ∑ j : Fin N, MvPolynomial.C (cEntry k j) * MvPolynomial.X j)
-          (genericMatrix K r).det := by
-      rw [Circuit.polynomial, Circuit.eval_comp, ← hcDet_poly,
-        ← Circuit.aeval_polynomial_mvPolynomial]
-      exact congrArg (fun x => MvPolynomial.aeval x (cDet.polynomial 0))
-        (hcEntries_eval MvPolynomial.X)
-    rw [hpoly, AlgHom.map_det, AlgHom.map_det, minorPoly]
-    congr 1
-    refine Matrix.ext fun u v => ?_
-    simp only [genericMatrix, AlgHom.mapMatrix_apply, Matrix.map_apply, Matrix.of_apply, aeval_X,
-      linearMatrixEntryPoly]
-    dsimp only [cEntry]
-    simp only [map_sum, map_mul, rename_C, rename_X, Equiv.symm_apply_apply]
-    exact Fintype.sum_equiv e.symm
-      (fun j : Fin N =>
-        MvPolynomial.C ((L (MvPolynomial.monomial (e.symm j).val 1)) (I u) (J v)) *
-          MvPolynomial.X (e.symm j))
-      (fun α : MonomialIndex n d =>
-        MvPolynomial.C ((L (MvPolynomial.monomial α.val 1)) (I u) (J v)) * MvPolynomial.X α)
-      fun _ => rfl
+        Fintype.card (MonomialIndex n d) + 5) :=
+  computedWithin_det_linearForms fun u v (α : MonomialIndex n d) =>
+    (L (MvPolynomial.monomial α.val 1)) (I u) (J v)
 
 /-- Over any field `F`, a finite matrix `A` has rank at least `r` if and only if some `r × r`
 submatrix has nonzero determinant. Reuses `rank_map_evalTest_le_iff_forall_minor_eq_zero` from

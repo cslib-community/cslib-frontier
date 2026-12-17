@@ -44,8 +44,9 @@ Laurent polynomials (`ApproximatedWithin.exists_laurentPolynomial`).
   operations and general polynomial substitution.
 * `Cslib.Circuits.Arithmetic.ApproximatedWithin.of_isAffineProjection`: affine projections cost at
   most a factor five.
-* `Cslib.Circuits.Arithmetic.ApproximatedWithin.exists_laurentPolynomial`: the constants can be
-  taken to be Laurent polynomials.
+* `Cslib.Circuits.Arithmetic.ApproximatedWithin.exists_laurentPolynomial`,
+  `Cslib.Circuits.Arithmetic.ApproximatedWithin.of_laurentPolynomial` show that Laurent
+  polynomial constants suffice, with the same node bound.
 
 ## References
 
@@ -90,6 +91,22 @@ theorem ApproximatedWithin.mono {P : MvPolynomial σ K} {s t : ℕ} (h : Approxi
     (hst : s ≤ t) : ApproximatedWithin P t :=
   let ⟨Q, hQ, hc⟩ := h
   ⟨Q, hQ, hc.mono hst⟩
+
+/-- An approximating circuit has at least one node. -/
+theorem ApproximatedWithin.pos {P : MvPolynomial σ K} {s : ℕ} (h : ApproximatedWithin P s) :
+    0 < s :=
+  let ⟨_, _, hc⟩ := h
+  hc.pos
+
+/-- A polynomial computed within `s` nodes over `K[ε, ε⁻¹]` with no negative powers of `ε` and
+constant term `P` gives an approximating circuit for `P` within `s` nodes. -/
+theorem ApproximatedWithin.of_laurentPolynomial {P : MvPolynomial σ K}
+    {Q : MvPolynomial σ K[T;T⁻¹]} {s : ℕ} (hQ : ComputedWithin Q s)
+    (h : ∀ (d : σ →₀ ℕ) (i : ℤ), i ≤ 0 → (Q.coeff d).coeff i = if i = 0 then P.coeff d else 0) :
+    ApproximatedWithin P s :=
+  ⟨map RingTheory.LaurentSeries.ofLaurentPolynomial Q, fun d i hi => by
+    rw [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial]
+    exact h d i hi, hQ.map _⟩
 
 /-- An affine polynomial over `K` stays affine over `K⸨X⸩`. -/
 private theorem IsAffine.map_C {P : MvPolynomial σ K} (h : IsAffine P) :
@@ -164,7 +181,7 @@ theorem OrdGe.mono {t t' : ℤ} {u : MvPolynomial σ K⸨X⸩} (h : OrdGe t u) (
 theorem OrdGe.add {t : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : OrdGe t u) (hv : OrdGe t v) :
     OrdGe t (u + v) :=
   fun d i hi => by
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, HahnSeries.coeff_add, hu d i hi, hv d i hi,
+    rw [AddMonoidAlgebra.coeff_add, add_apply, HahnSeries.coeff_add, hu d i hi, hv d i hi,
       add_zero]
 
 /-- Multiplying polynomials of order at least `t` and `t'` has order at least `t + t'`. -/
@@ -331,7 +348,7 @@ theorem ApproximatedWithin.exists_laurentPolynomial {P : MvPolynomial σ K} {s :
     cases c.outputs 0 with
     | input j => simp only [wireIndex]; push_cast; nlinarith
     | gate k => simp only [wireIndex]; push_cast; nlinarith [k.isLt]
-  rw [map_rename, e, map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, HahnSeries.coeff_add,
+  rw [map_rename, e, map_add, AddMonoidAlgebra.coeff_add, add_apply, HahnSeries.coeff_add,
     (herr.rename x).mono hbound d i (by omega), add_zero]
   exact hQ d i hi
 
@@ -343,12 +360,12 @@ private theorem approximates_iff_ordGe_sub {Q : MvPolynomial σ K⸨X⸩} {P : M
     Approximates Q P ↔ OrdGe 1 (Q - map (HahnSeries.C : K →+* K⸨X⸩) P) := by
   constructor
   · intro h d i hi
-    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, HahnSeries.coeff_sub, coeff_map,
+    rw [AddMonoidAlgebra.coeff_sub, sub_apply, HahnSeries.coeff_sub, coeff_map,
       HahnSeries.C_apply, HahnSeries.coeff_single, h d i (by omega)]
     split_ifs <;> simp
   · intro h d i hi
     have h0 := h d i (by omega)
-    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, HahnSeries.coeff_sub, coeff_map,
+    rw [AddMonoidAlgebra.coeff_sub, sub_apply, HahnSeries.coeff_sub, coeff_map,
       HahnSeries.C_apply, HahnSeries.coeff_single] at h0
     split_ifs at h0 ⊢ <;> exact sub_eq_zero.mp h0
 

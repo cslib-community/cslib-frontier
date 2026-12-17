@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # Tile arcs in the Plesník grid layout
@@ -472,6 +474,21 @@ theorem mem_directedGraph_tile_source_cases (F : Formula n)
     refine Or.inr ⟨i, Fin.ext ((congrArg Fin.val hj).trans exit), ?_⟩
     simpa only [tag, loc, Function.comp_apply] using hk
 
+/-- The last patch on a slot within a program prefix determines its numbered destination. -/
+theorem numbered_prefix_last_port_dest (F : Formula n)
+    (before after : List (Patch (Name F))) (op : Patch (Name F))
+    (installed : op ∈ routedProgram F) (i : Fin op.portCount)
+    (last : ∀ q ∈ after, op.port i ∉ q.ports) :
+    let g := Base.base F.length (relayNames F).length n
+    let a := Numbering.baseNumbering F.length (relayNames F).length n
+    let ops := before ++ op :: after
+    let out := patchProgram g Base.vertex ops
+    let num := Numbering.program g Base.vertex a ops
+    let t := op.port i
+    (num.encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val =
+      a.size + (before.map Numbering.added).sum + (op.entryOffset i).val :=
+  (routedProgram_port_arcs F before after op installed i).1 last
+
 /-- Two consecutive patches on a slot are joined by the arc from the newer tile's
 exit to the older tile's entry. Instructions between them can replace other slots. -/
 theorem mem_directedGraph_tile_exit_to_entry (F : Formula n)
@@ -486,7 +503,7 @@ theorem mem_directedGraph_tile_exit_to_entry (F : Formula n)
   have ho : older ∈ routedProgram F := by simp [plan]
   have hn : newer ∈ routedProgram F := by simp [plan]
   have edge := (routedProgram_port_arcs F (before ++ older :: between) after newer hn j).2
-  have dest := (routedProgram_port_arcs F before between older ho i).1 adjacent
+  have dest := numbered_prefix_last_port_dest F before between older ho i adjacent
   rw [same, dest] at edge
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
@@ -494,6 +511,22 @@ theorem mem_directedGraph_tile_exit_to_entry (F : Formula n)
     (patchProgram g Base.vertex (routedProgram F)).graph)).edges
   rw [plan]
   exact edge
+
+/-- A prefix that does not use a port retains the original numbered destination of that slot. -/
+theorem numbered_prefix_port_dest (F : Formula n) (before : List (Patch (Name F)))
+    (t : Tag (Name F)) (first : ∀ q ∈ before, t ∉ q.ports) :
+    let g := Base.base F.length (relayNames F).length n
+    let a := Numbering.baseNumbering F.length (relayNames F).length n
+    let out := patchProgram g Base.vertex before
+    let num := Numbering.program g Base.vertex a before
+    (num.encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val =
+      (a.encode (g.dest (Base.vertex t.1) t.2)).val := by
+  let g := Base.base F.length (relayNames F).length n
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  let v : Tag (Base.Vertex F.length (relayNames F).length n) := (Base.vertex t.1, t.2)
+  have keep (q : Patch (Name F)) (hq : q ∈ before) : v ∉ (q.map Base.vertex).ports :=
+    fun h => first q hq ((q.mem_ports_map_iff (fun _ _ e => Base.vertex_inj e) t).mp h)
+  exact Numbering.program_old_dest_of_not_replaced g Base.vertex a before v keep
 
 /-- If no earlier patch uses the port, the first tile's exit reaches the destination
 of the original skeleton slot. -/
@@ -508,18 +541,9 @@ theorem mem_directedGraph_tile_exit_to_base (F : Formula n)
       (a.encode (g.dest (Base.vertex t.1) t.2)).val) ∈ (directedGraph F).edges := by
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
-  let t := op.port i
-  let v : Tag (Base.Vertex F.length (relayNames F).length n) := (Base.vertex t.1, t.2)
-  have keep (q : Patch (Name F)) (hq : q ∈ before) : v ∉ (q.map Base.vertex).ports :=
-    fun h => first q hq ((q.mem_ports_map_iff (fun _ _ e => Base.vertex_inj e) t).mp h)
-  have dest := Numbering.program_old_dest_of_not_replaced g Base.vertex a before v keep
   have hop : op ∈ routedProgram F := by simp [plan]
   have edge := (routedProgram_port_arcs F before after op hop i).2
-  let out := patchProgram g Base.vertex before
-  let num := Numbering.program g Base.vertex a before
-  change ((num.renumber out.graph).dest (num.encode (out.original v.1)) v.2).val = _ at dest
-  simp only [Numbering.renumber, num.left] at dest
-  rw [dest] at edge
+  rw [numbered_prefix_port_dest F before (op.port i) first] at edge
   change _ ∈ (listed ((Numbering.program g Base.vertex a (routedProgram F)).renumber
     (patchProgram g Base.vertex (routedProgram F)).graph)).edges
   rw [plan]
@@ -541,7 +565,7 @@ theorem numbered_base_port_dest (F : Formula n)
   let ops := routedProgram F
   let t := op.port i
   have hop : op ∈ routedProgram F := by simp [plan]
-  have dst := (routedProgram_port_arcs F before after op hop i).1 last
+  have dst := numbered_prefix_last_port_dest F before after op hop i last
   change ((Numbering.program g Base.vertex a ops).encode
     ((patchProgram g Base.vertex ops).graph.dest ((patchProgram g Base.vertex ops).original
       (Base.vertex t.1)) t.2)).val = _
@@ -582,12 +606,7 @@ theorem numbered_base_unpatched_dest (F : Formula n)
       (a.encode (g.dest t.1 t.2)).val := by
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
-  let num := numbering F
-  let out := routedGraph F
-  have dest := Numbering.program_old_dest_of_not_replaced g Base.vertex a (routedProgram F)
-    t unchanged
-  change ((num.renumber out.graph).dest (num.encode (out.original t.1)) t.2).val = _ at dest
-  simpa only [Numbering.renumber, num.left] using dest
+  exact Numbering.program_old_dest_of_not_replaced g Base.vertex a (routedProgram F) t unchanged
 
 /-- A base arc at a slot unused by the routed patches retains both original endpoint labels. -/
 theorem mem_directedGraph_unpatched_slot (F : Formula n)
@@ -713,6 +732,18 @@ theorem directedGraph_source_label_cases (F : Formula n) {x y : ℕ}
     change x = a.size + (before.map Numbering.added).sum + i.val
     omega
 
+private theorem baseClause_internal_dest_label {m r : ℕ} (c : Fin m)
+    (u : Fin 24) (b : Bool) (internal : u ≠ ThreeOr.clauseStation.exit) :
+    let loc := Station.atCell (V := Fin 24) (W := Base.Middle r n) m c
+    let num := Numbering.baseNumbering m r n
+    (num.encode ((Base.base m r n).dest (loc u) b)).val =
+      24 * c.val + (ThreeOr.clauseStation.dest u b).val := by
+  let loc := Station.atCell (V := Fin 24) (W := Base.Middle r n) m c
+  have localDest : (Base.base m r n).dest (loc u) b = loc (ThreeOr.clauseStation.dest u b) :=
+    Station.close_dest_atCell _ _ _ _ _ _ internal
+  dsimp only
+  rw [localDest, Numbering.encode_baseClauseVertex]
+
 /-- An arc internal to the opened clause cap appears at the corresponding clause labels. -/
 theorem mem_directedGraph_clause_cap_arc (F : Formula n) (c : Fin F.length) {u v : Fin 24}
     (arc : v ∈ ThreeOr.capNext u) :
@@ -736,13 +767,93 @@ theorem mem_directedGraph_clause_cap_arc (F : Formula n) (c : Fin F.length) {u v
       have tag_eq : tag = (.literal c i, true) := Prod.ext name bit
       exact tag_eq ▸ htag
     · exact avoid i site
-  have target : g.dest (loc u) b = loc v := by
-    dsimp only [g, loc, Base.base]
-    rw [Station.close_dest_atCell _ _ _ _ _ _ internal, dest]
   have edge := mem_directedGraph_unpatched_slot F (loc u, b) live unchanged
   change (((Numbering.baseNumbering F.length r n).encode (loc u)).val,
     ((Numbering.baseNumbering F.length r n).encode (g.dest (loc u) b)).val) ∈ _ at edge
-  rwa [target, Numbering.encode_baseClauseVertex, Numbering.encode_baseClauseVertex] at edge
+  rwa [Numbering.encode_baseClauseVertex, baseClause_internal_dest_label c u b internal, dest]
+    at edge
+
+private theorem count_listed_arc_eq_one {k : ℕ} (g : SlotGraph (Fin k)) (u v : Fin k)
+    (mem : (u.val, v.val) ∈ (listed g).edges)
+    (unique : ∀ b b', g.enabled u b = true → g.enabled u b' = true →
+      g.dest u b = v → g.dest u b' = v → b = b') :
+    (listed g).edges.countP (· == (u.val, v.val)) = 1 := by
+  change (u.val, v.val) ∈ (arcs g).map (fun ((a, _), z) => (a.val, z.val)) at mem
+  obtain ⟨⟨⟨a, b⟩, z⟩, h, endpoints⟩ := List.mem_map.mp mem
+  have src : a = u := Fin.ext (congrArg Prod.fst endpoints)
+  have dst : z = v := Fin.ext (congrArg Prod.snd endpoints)
+  subst a z
+  have live := (mem_arcs g u v b).mp h
+  have distinct : (arcs g).Nodup :=
+    List.nodup_flatMap_map (List.nodup_finRange _) (fun _ =>
+      (show [false, true].Nodup by decide).filter _) (fun _ _ _ _ eq =>
+      Prod.mk.inj (congrArg Prod.fst eq))
+  rw [listed, List.countP_map]
+  refine List.countP_eq_one_of_unique distinct h (beq_iff_eq.mpr rfl) ?_
+  rintro ⟨⟨a, bit⟩, z⟩ ha hit
+  have eq : (a.val, z.val) = (u.val, v.val) := beq_iff_eq.mp hit
+  have src : a = u := Fin.ext (congrArg Prod.fst eq)
+  have dst : z = v := Fin.ext (congrArg Prod.snd eq)
+  subst a z
+  obtain ⟨enabled, dest⟩ := (mem_arcs g u v bit).mp ha
+  rw [unique bit b enabled live.1 dest live.2]
+
+/-- Each clause-cap arc occurs once in the emitted edge list. -/
+theorem directedGraph_count_clause_cap_arc (F : Formula n) (c : Fin F.length)
+    {u v : Fin 24} (arc : v ∈ ThreeOr.capNext u) :
+    (directedGraph F).edges.countP (· == (24 * c.val + u.val, 24 * c.val + v.val)) = 1 := by
+  let r := (relayNames F).length
+  let loc := Station.atCell (V := Fin 24) (W := Base.Middle r n) F.length c
+  let base := Base.base F.length r n
+  let original := Numbering.baseNumbering F.length r n
+  let out := routedGraph F
+  let num := numbering F
+  let g := numberedGraph F
+  let source := num.encode (out.original (loc u))
+  let target := num.encode (out.original (loc v))
+  have label (w : Fin 24) : (num.encode (out.original (loc w))).val = 24 * c.val + w.val :=
+    (Numbering.program_old_val base Base.vertex original (routedProgram F) (loc w)).trans
+      (Numbering.encode_baseClauseVertex c w)
+  have mem : (source.val, target.val) ∈ (listed g).edges := by
+    rw [label u, label v]
+    exact mem_directedGraph_clause_cap_arc F c arc
+  rw [← label u, ← label v]
+  refine count_listed_arc_eq_one g source target mem fun b b' hb hb' toB toB' => ?_
+  have internal := ((ThreeOr.mem_capNext_iff u v).mp arc).1
+  have recover {bit : Bool} (en : g.enabled source bit = true)
+      (toV : g.dest source bit = target) :
+      ThreeOr.clauseStation.enabled u bit = true ∧ ThreeOr.clauseStation.dest u bit = v := by
+    change out.graph.enabled (num.decode source) bit = true at en
+    change num.encode (out.graph.dest (num.decode source) bit) = target at toV
+    dsimp only [source] at en toV
+    rw [num.left] at en toV
+    have live := (patchProgram_enabled base Base.vertex (routedProgram F) (loc u) bit).symm.trans en
+    have enabled : ThreeOr.clauseStation.enabled u bit = true := by
+      simpa only [base, loc, Base.base, Station.close, Station.enabled_atCell] using live
+    refine ⟨enabled, ?_⟩
+    have bound : target.val < original.size := by
+      rw [label v, Numbering.base_size]
+      have := c.isLt
+      have := v.isLt
+      omega
+    rcases numbered_base_slot_cases F (loc u, bit) with
+      ⟨_, old⟩ | ⟨before, op, after, i, _, _, _, added⟩
+    · have same := (congrArg Fin.val toV).symm.trans
+        (old.trans (baseClause_internal_dest_label (r := r) (n := n) c u bit internal))
+      rw [label v] at same
+      exact Fin.ext (by omega)
+    · have same := (congrArg Fin.val toV).symm.trans added
+      change target.val = original.size + (before.map Numbering.added).sum +
+        (op.entryOffset i).val at same
+      omega
+  obtain ⟨enabled, toV⟩ := recover hb toB
+  obtain ⟨enabled', toV'⟩ := recover hb' toB'
+  have separate : ∀ (station : Fin 24) (zero one : Bool),
+      ThreeOr.clauseStation.enabled station zero = true →
+      ThreeOr.clauseStation.enabled station one = true →
+      ThreeOr.clauseStation.dest station zero = ThreeOr.clauseStation.dest station one →
+      zero = one := by decide +kernel
+  exact separate u b b' enabled enabled' (toV.trans toV'.symm)
 
 /-- An arc leaving a clause vertex stays in its cap, follows the host bridge at the clause exit,
 or follows a literal's bypass into the first-column tile installed on its slot. -/
@@ -782,10 +893,9 @@ theorem mem_directedGraph_clause_source_cases (F : Formula n) (c : Fin F.length)
           exact List.mem_map.mpr ⟨(.literal c i, false), mem, by rw [eq]; rfl⟩
         · exact Or.inl rfl
       let v := ThreeOr.clauseStation.dest u b
-      have target : g.dest (loc u) b = loc v := Station.close_dest_atCell _ _ _ _ _ _ exit
-      change y = (num.encode (g.dest (loc u) b)).val at dest
-      rw [target, Numbering.encode_baseClauseVertex] at dest
-      exact Or.inl ⟨v, (ThreeOr.mem_capNext_iff u v).mpr ⟨exit, b, enabled, rfl, allowed⟩, dest⟩
+      have destLabel := dest.trans (baseClause_internal_dest_label (r := r) (n := n) c u b exit)
+      exact Or.inl ⟨v, (ThreeOr.mem_capNext_iff u v).mpr ⟨exit, b, enabled, rfl, allowed⟩,
+        destLabel⟩
   · obtain ⟨literal, name, site⟩ := Base.vertex_eq_clause (congrArg Prod.fst tag)
     have bit : (op.port i).2 = b := congrArg Prod.snd tag
     have slot : op.port i = (.literal c literal, b) := Prod.ext name bit
