@@ -21,9 +21,10 @@ information-theoretic statistical closeness (`CloseTo`) bound between `hComMulPr
 `dummyAdversary`) and `(fHComMul cap).toProtocol` (with `hComMulSim cap`), with error at most
 `(cap κ : ℝ≥0∞) * (κ + 2 : ℕ) * (2 : ℝ≥0∞)⁻¹ ^ (κ + 1)`, in the `(fHComAnd,
 fotFixedLen.multiSession)`-hybrid, static-corruption, pull-only, call-bounded UC model. This is
-an intermediate theorem toward `#1212`, not full asymptotic `Realizes` (which remains open under
-`#1212` alongside `C = ∅`, `C = {1}`, `PolynomiallyBounded cap`, and `hComMulSim_polyBounded`, while
-computational PPT UC is tracked under `#11047`).
+an intermediate theorem toward `#1212`, not full asymptotic `Realizes`: `C = ∅`, `C = {1}`,
+and the `Realizes` assembly combining them with `hComMulSim_polyBounded` under a
+`PolynomiallyBounded cap` hypothesis remain open under `#1212`, while computational PPT UC is
+tracked under `#11047`.
 
 ## Main results
 
@@ -494,7 +495,7 @@ private theorem c0_step_commitV {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
           rw [simEval_queryCommit 1 sp.idV]
           simp only [bne, backdoor_queryCommit_beq_isSome, hbitV, Option.isSome_none,
             Bool.not_false, ↓reduceIte, hod, simEval_pure]
-        · refine c0_step_p1_abort h0 h1 mId (.commitV mId) sS.hyb.p1 hInv hm
+        · refine c0_step_p1_abort h0 h1 mId (.commitV mId) sS.hyb.p1 hm
             (hs.deliv_false_of_beaverV_none hbvN) rfl rfl (fun _ => rfl) ?_
             (fun ω => by
               rw [closeEval_real_outer, hrealPre ω, hod, realOuterEval_pure]
@@ -693,7 +694,7 @@ private theorem c0_step_finish1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
             (∃ d w, od = some (.openedLin lD d) ∧ ou = some (.openedLin lU w) ∧
               (w == (d && e)) = false)) →
           C0Step cap κ C (.inr (.inr (.outer (.finish1 mId)))) (sS, sF) := fun hcond => by
-        refine c0_step_p1_abort h0 h1 mId (.finish1 mId) sS.hyb.p1 hInv hm hdF rfl rfl
+        refine c0_step_p1_abort h0 h1 mId (.finish1 mId) sS.hyb.p1 hm hdF rfl rfl
           (fun _ => rfl) ?_ (fun ω => ?_) (hInv.abort1 mId)
         · dsimp only [od, ou, lD, lU] at hcond
           erw [closeEval_sim_outer cap κ C _ sS sF rfl]
@@ -816,7 +817,7 @@ private theorem c0_step_abortParty1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (
       simpa [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] using hg
     have hdF : (sF.mulSlots mId).delivered 1 = false :=
       (hInv.sess mId).delivEq.symm.trans (by simp [hosN])
-    refine c0_step_p1_abort h0 h1 mId (.abortParty mId 1) sS.hyb.p1 hInv hm hdF rfl rfl
+    refine c0_step_p1_abort h0 h1 mId (.abortParty mId 1) sS.hyb.p1 hm hdF rfl rfl
       (fun _ => rfl) ?_ (fun ω => ?_) (hInv.abort1 mId)
     · erw [closeEval_sim_outer cap κ C _ sS sF rfl]
       simp only [hComMulSimNetP1, h1, hg, ↓reduceIte]

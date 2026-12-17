@@ -29,6 +29,7 @@ model, as an intermediate step toward `#1212` (not asymptotic `Realizes`).
   `c0HonestIdx` is `some j*`, or full row exposure excluding `c0BadChoices` when it is `none`).
 * `c0_step_sendChal1`: excludes the unique `c0BadChal1` with probability `2⁻ᴷ` when
   `c0BaseOk = false`.
+* `c0_step_p1_abort`: shared party-`1` abort-on-failure transition.
 * `c0_step_verifyChal1`: soundness of Sub-check 1.
 * `c0_step_respondChal2`: soundness and `openB2Pure` agreement for Sub-check 2.
 -/
@@ -77,7 +78,6 @@ private theorem c0_check0Com_pop_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h1
     (hmR : ∀ t < 2 * mulCheckReps κ,
       ((sS.hcom.hcom.bank 0).bits (slotMaskR c κ mId j t)).isSome = true)
     (hmU : ∀ t < mulOTLen κ, ((sS.hcom.hcom.bank 0).bits (slotMaskU c κ mId j t)).isSome = true)
-    (hallNew : allNat (Function.update (sS.hyb.p1.ready0 mId) j true) (mulCheckReps κ) = true)
     (hbadOk : c0HonestIdx c κ sS mId = none →
       ∃ k < mulCheckReps κ, c0BranchOk c κ sS.hcom sS.ot sp mId k (cs.getD k false) = false) :
     let rd' := Function.update sS.hyb.p1.ready0 mId
@@ -401,7 +401,7 @@ theorem c0_step_check0Com {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
             have hy' : y ∈ ((uniformList (mulCheckReps κ)).bind fun cs =>
                 PMF.pure (.inr (.inl .ack), (sSb cs, sF))).support := hsim ▸ hy
             supp_cases hy' with ⟨cs, _, rfl⟩
-            exact ⟨c0_check0Com_pop_inv h1 cs hInv hm hj hrvAll hrdF hreqS hR hmR hmU hallNew
+            exact ⟨c0_check0Com_pop_inv h1 cs hInv hm hj hrvAll hrdF hreqS hR hmR hmU
                 (fun hn => absurd hn (by simp [hhi])),
               (hbudEq cs).le.trans (le_trans le_add_self hbudDrop)⟩
           | none =>
@@ -411,7 +411,7 @@ theorem c0_step_check0Com {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
               exact Bool.eq_false_iff.mpr (List.find?_eq_none.mp hhi k (List.mem_range.mpr hk))
             exact c0Step_uniformList_bad (c0BadChoices (cap κ) κ sS.hcom sS.ot sp mId)
               (c0Budget (cap κ) κ (sSa, sF)) hsim hex hbudDrop fun cs hlen hne =>
-              ⟨c0_check0Com_pop_inv h1 cs hInv hm hj hrvAll hrdF hreqS hR hmR hmU hallNew
+              ⟨c0_check0Com_pop_inv h1 cs hInv hm hj hrvAll hrdF hreqS hR hmR hmU
                   (fun _ => c0BadChoices_ne_imp hlen hnone hne),
                 (hbudEq cs).le⟩
         · have hallNewF : allNat (Function.update (sS.hyb.p1.ready0 mId) j true)
@@ -686,7 +686,7 @@ private theorem c0_verifyChal1_sound {c κ mId j : ℕ} {C : Finset (Fin 2)} (h0
 theorem c0_step_p1_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (mId : ℕ) (q : MulNetQ)
     {sS : HComMulSimState} {sF : HComMulState} (p1Mid : MulP1State)
-    (hInv : C0Inv (cap κ) κ C (sS, sF)) (hm : mId < cap κ)
+    (hm : mId < cap κ)
     (hdF : (sF.mulSlots mId).delivered 1 = false)
     (hrd : p1Mid.ready0 = sS.hyb.p1.ready0) (hch1 : p1Mid.chal1 = sS.hyb.p1.chal1)
     (heff : ∀ ω, c0Eff (cap κ) κ { sS with hyb := { sS.hyb with p1 := { p1Mid with
@@ -718,7 +718,7 @@ theorem c0_step_p1_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     hInv' hbud
   · erw [hsim]
     rw [simEval_qIdealBack_bind simOutTag,
-      stepBackdoor_abortMul_eq (by rw [show sF.cap = cap κ from hInv.hcom.capF 0]; exact hm) hdF]
+      stepBackdoor_abortMul_eq (by rw [show sF.cap = cap κ from hInv'.hcom.capF 0]; exact hm) hdF]
     simp only [ProbComp.eval_pure, PMF.pure_bind, simEval_pure]
     rfl
   · rw [hrealMid ω, heff ω]
@@ -845,7 +845,7 @@ theorem c0_step_verifyChal1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
           let p1Mid := { sS.hyb.p1 with
             check1Ok := Function.update sS.hyb.p1.check1Ok mId
               (Function.update (sS.hyb.p1.check1Ok mId) j (some false)) }
-          refine c0_step_p1_abort h0 h1 mId (.verifyChal1 mId j) p1Mid hInv hm
+          refine c0_step_p1_abort h0 h1 mId (.verifyChal1 mId j) p1Mid hm
             ((hInv.sess mId).deliv_false_of_check1_none hj hckN) rfl rfl (fun _ => rfl)
             ?_ (fun ω => by
               rw [closeEval_real_outer, hrealPre ω]
@@ -1053,7 +1053,7 @@ theorem c0_step_respondChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         let p1Mid := { sS.hyb.p1 with
           check2Ok := Function.update sS.hyb.p1.check2Ok mId
             (Function.update (sS.hyb.p1.check2Ok mId) j (some false)) }
-        refine c0_step_p1_abort h0 h1 mId (.respondChal2 mId j es) p1Mid hInv hm
+        refine c0_step_p1_abort h0 h1 mId (.respondChal2 mId j es) p1Mid hm
           ((hInv.sess mId).deliv_false_of_check2_ne hj (by simp [hck2N])) rfl rfl (fun _ => rfl)
           ?_ (fun ω => by
             rw [closeEval_real_outer, hrealPre ω]

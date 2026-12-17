@@ -29,6 +29,7 @@ complete the remaining honest party-`1` transitions and corrupt-`0` `CloseTo` bo
 ## Main results
 
 * `c0Step_det`, `c0Step_uniformList_bad`, `c0_outer_noop`, `c0_outer_noop_pure`: step constructors.
+* `c0BranchOk_congr_bank0`, `c0HonestIdx_congr`: `bank 0` bit congruence helpers.
 * `c0Inv_update_sess`, `c0Inv_update_p1`, `c0Sess_of_not_allReady`: invariant update helpers.
 * `c0_step_sub0`, `c0_step_inl`, `c0_step_inr_inl`, `c0_step_sub1`, `c0_step_p0_corrupt`:
   universal port and corrupt party-`0` outer transitions.
@@ -254,7 +255,7 @@ theorem c0HonestIdx_congr {c κ : ℕ} {sS₁ sS₂ : HComMulSimState} {m : ℕ}
   simp only [c0HonestIdx, hreq, hot, c0SessHonest, c0BranchOk_congr_bank0 hb0]
 
 /-- Single-session `C0Inv` frame update when only session `mId` of `(p1, sF.mulSlots)` and
-optionally `(hcom, sF.hcomAnd)` change with `bank 1` bits and `(choice, recvV)` domains fixed. -/
+optionally `(hcom, sF.hcomAnd)` change with `bank 1` bits, `choice`, and `recvV` fixed. -/
 theorem c0Inv_update_sess {c κ mId : ℕ} {C : Finset (Fin 2)}
     {sS : HComMulSimState} {sF sF' : HComMulState} {p1' : MulP1State} {hcom' : HComAndState}
     (hInv : C0Inv c κ C (sS, sF)) (hcor : sF'.corrupt = C)
