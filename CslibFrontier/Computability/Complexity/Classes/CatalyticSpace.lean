@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
-import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Deterministic catalytic space (`CSPACE`, `CL`)
@@ -22,7 +21,8 @@ Formalizes deterministic catalytic Turing machines directly on
 
 - Tapes `0, …, k - 1` (`Fin.castSucc`) are **clean** work tapes initialized to blank (`none`),
   with head positions confined to the symmetric window `[-s, s]`
-  (`Cslib.Complexity.CatalyticStep.CleanInWindow`).
+  (`Cslib.Complexity.CatalyticStep.CleanInWindow`), so the machine visits at most
+  `k * (2 * s + 1)` clean cells (`O(s)` clean space).
 - Tape `k` (`Fin.last k`) is an **in-place strictly binary catalytic tape** preloaded with an
   arbitrary initial string `τ : List Bool` of length `c`
   (`Cslib.Complexity.CatalyticStep.catalyticTape`,
@@ -55,8 +55,6 @@ Formalizes deterministic catalytic Turing machines directly on
 ## Main results
 
 * `Cslib.Complexity.CSPACE_mono_space`: monotonicity of `CSPACE` in the clean space bound.
-* `Cslib.Complexity.exists_mul_log2_addr_poly`: every polynomial catalyst length satisfies the
-  `c ≤ 2 ^ s` addressability bound for some logarithmic clean-space constant.
 * `Cslib.Complexity.mem_CSPACE_of_decidableInTimeAndSpace`: adjoining an untouched catalyst tape
   lifts any deterministic space-bounded decider into `CSPACE` for every admissible catalyst
   length `c ≤ 2 ^ s`.
@@ -89,13 +87,11 @@ open _root_.Turing _root_.Turing.MultiTapeTM
   funext z
   simp [catalyticTape]
 
-theorem catalyticTape_injective {τ₁ τ₂ : List Bool} (hlen : τ₁.length = τ₂.length)
+theorem catalyticTape_injective {τ₁ τ₂ : List Bool}
     (h : catalyticTape τ₁ = catalyticTape τ₂) : τ₁ = τ₂ := by
-  refine List.ext_getElem hlen fun i h1 h2 => ?_
+  refine List.ext_getElem? fun i => ?_
   have hz := congrFun h (i : ℤ)
-  simp only [catalyticTape, Int.natCast_nonneg, ↓reduceIte, Int.toNat_natCast,
-    List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2, Option.some.injEq] at hz
-  exact hz
+  simpa only [catalyticTape, Int.natCast_nonneg, ↓reduceIte, Int.toNat_natCast] using hz
 
 /-- Initial configuration of a `(k + 1)`-tape machine with `k` blank clean work tapes and tape
 `Fin.last k` preloaded with the binary catalytic word `τ`. -/
@@ -147,95 +143,11 @@ with output `[decide (a ∈ A)]` while restoring tape `Fin.last k` identically t
       (tm.step^[T] (catalyticInit tm (enc a) τ)).output =
         [open scoped Classical in decide (a ∈ A)]
 
-/-! ### Private bisimulation helpers for `DSPACE` embedding and complementation -/
-
-/-- Append an untouched dummy catalytic tape `Fin.last k` to a `k`-tape machine. -/
-private noncomputable def withDummyCatalytic {k : ℕ} {State : Type*}
-    (tm : MultiTapeTM k Bool State) : MultiTapeTM (k + 1) Bool State :=
-  MultiTapeTM.ofTr tm.q₀ fun q inp work =>
-    let act := tm.tr q inp (fun i => work i.castSucc)
-    { inputTape := act.inputTape
-      workTapes := Fin.lastCases (none, 0) act.workTapes
-      output := act.output
-      state := act.state }
-
-/-- Lockstep bisimulation induction along `MultiTapeTM.step^[t]`. -/
-private theorem step_iterate_rel {k₁ k₂ : ℕ} {State : Type*} {w : List Bool}
-    (tm₁ : MultiTapeTM k₁ Bool State) (tm₂ : MultiTapeTM k₂ Bool State)
-    (R : Cfg k₁ Bool State w → Cfg k₂ Bool State w → Prop)
-    (hstate : ∀ c₁ c₂, R c₁ c₂ → c₂.state = c₁.state)
-    (hstep : ∀ c₁ c₂ q, R c₁ c₂ → c₁.state = some q → c₂.state = some q →
-      R ((tm₁.tr q c₁.inputSymbol c₁.workTapeSymbols).apply c₁)
-        ((tm₂.tr q c₂.inputSymbol c₂.workTapeSymbols).apply c₂))
-    {c₁ : Cfg k₁ Bool State w} {c₂ : Cfg k₂ Bool State w} (h0 : R c₁ c₂) (t : ℕ) :
-    R (tm₁.step^[t] c₁) (tm₂.step^[t] c₂) := by
-  induction t with
-  | zero => exact h0
-  | succ t ih =>
-    simp only [Function.iterate_succ_apply']
-    cases hq : (tm₁.step^[t] c₁).state with
-    | none =>
-      rw [step_of_halt hq, step_of_halt ((hstate _ _ ih).trans hq)]
-      exact ih
-    | some q =>
-      have hq2 := (hstate _ _ ih).trans hq
-      rw [step_of_state hq, step_of_state hq2]
-      exact hstep _ _ q ih hq hq2
-
-private structure DummyRel {k : ℕ} {State : Type*} {w : List Bool} (τ : List Bool)
-    (c : Cfg k Bool State w) (c' : Cfg (k + 1) Bool State w) : Prop where
-  state : c'.state = c.state
-  inputPos : c'.inputPos = c.inputPos
-  workTapes : ∀ i : Fin k, c'.workTapes i.castSucc = c.workTapes i
-  catTape : c'.workTapes (Fin.last k) = catalyticTape τ
-  workTapePos : ∀ i : Fin k, c'.workTapePos i.castSucc = c.workTapePos i
-  catPos : c'.workTapePos (Fin.last k) = 0
-  output : c'.output = c.output
-
-private theorem step_withDummyCatalytic {k : ℕ} {State : Type*}
-    (tm : MultiTapeTM k Bool State) (w τ : List Bool) (t : ℕ) :
-    DummyRel τ (tm.step^[t] (tm.initCfg w))
-      ((withDummyCatalytic tm).step^[t] (catalyticInit (withDummyCatalytic tm) w τ)) := by
-  refine step_iterate_rel tm (withDummyCatalytic tm) (DummyRel τ) (fun _ _ h => h.state)
-    (fun c c' q h _ _ => ?_)
-    ⟨rfl, rfl, fun i => by simp [catalyticInit, MultiTapeNTM.initCfg, Fin.castSucc_ne_last],
-      by simp [catalyticInit], fun _ => rfl, rfl, rfl⟩ t
-  have hinSym : c'.inputSymbol = c.inputSymbol := by simp only [Cfg.inputSymbol, h.inputPos]
-  have hworkSym : (fun i : Fin k => c'.workTapeSymbols i.castSucc) = c.workTapeSymbols :=
-    funext fun i => by simp only [Cfg.workTapeSymbols, h.workTapes i, h.workTapePos i]
-  dsimp only [withDummyCatalytic]
-  rw [tr_ofTr, hinSym, hworkSym]
-  exact ⟨rfl, by simp [Action.apply, h.inputPos],
-    fun i => by simp [Action.apply, Fin.lastCases_castSucc, h.workTapes i, h.workTapePos i],
-    by simp [Action.apply, Fin.lastCases_last, h.catTape],
-    fun i => by simp [Action.apply, Fin.lastCases_castSucc, h.workTapePos i],
-    by simp [Action.apply, Fin.lastCases_last, h.catPos],
-    by simp [Action.apply, h.output]⟩
-
-/-- Negate every emitted output bit without touching any tape or control state. -/
-private noncomputable def negateOutputTM {k : ℕ} {State : Type*}
-    (tm : MultiTapeTM k Bool State) : MultiTapeTM k Bool State :=
-  MultiTapeTM.ofTr tm.q₀ fun q inp work =>
-    let act := tm.tr q inp work
-    { act with output := act.output.map (!·) }
-
-private theorem step_negateOutputTM {k : ℕ} {State : Type*} {w : List Bool}
-    (tm : MultiTapeTM k Bool State) (cfg : Cfg k Bool State w) (t : ℕ) :
-    (negateOutputTM tm).step^[t] { cfg with output := cfg.output.map (!·) } =
-      { tm.step^[t] cfg with output := (tm.step^[t] cfg).output.map (!·) } := by
-  refine step_iterate_rel tm (negateOutputTM tm)
-    (fun c c' => c' = { c with output := c.output.map (!·) })
-    (fun _ _ h => h ▸ rfl) (fun c _ q h _ _ => ?_) rfl t
-  subst h
-  have hinSym : ({ c with output := c.output.map (!·) }).inputSymbol = c.inputSymbol := rfl
-  have hworkSym :
-      ({ c with output := c.output.map (!·) }).workTapeSymbols = c.workTapeSymbols := rfl
-  dsimp only [negateOutputTM]
-  rw [tr_ofTr, hinSym, hworkSym]
-  refine Cfg.ext rfl rfl rfl rfl ?_
-  dsimp only [Action.apply]
-  rw [List.map_append]
-  cases (tm.tr q c.inputSymbol c.workTapeSymbols).output <;> rfl
+/-- Adapter that negates every bit emitted onto the write-only output tape. -/
+private def negateOutputAdapter (k : ℕ) (State : Type) :
+    MultiTapeNTM.Adapter k k Bool State State where
+  read := id
+  action _ a := { a with output := a.output.map (!·) }
 
 end Cslib.Complexity.CatalyticStep
 
@@ -245,10 +157,11 @@ open _root_.Turing _root_.Turing.MultiTapeTM CatalyticStep
 
 variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
-/-- Deterministic catalytic space `CSPACE(s, c)`: clean space `s(|enc a|)` and strictly binary
-in-place catalytic space `c(|enc a|)` subject to the addressability bound `∀ n, c n ≤ 2 ^ s n`
-([BuhrmanCleveKouckyLoffSpeelman2014]; [KouckyMertzPyneSami2025], arXiv:2504.08444v1, §2,
-Definitions 1–3). -/
+/-- Deterministic catalytic space `CSPACE(s, c)` [BuhrmanCleveKouckyLoffSpeelman2014]: each of
+the `k` clean work-tape heads stays within `[-s(|enc a|), s(|enc a|)]` (at most `k * (2 * s + 1)`
+clean cells, `O(s)` clean space), while the strictly binary in-place catalytic tape has length
+`c(|enc a|)` subject to the unscaled addressability bound `∀ n, c n ≤ 2 ^ s n`
+([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §2, Definitions 1–3). -/
 @[expose] def CSPACE (enc : α ↪ List Bool) (s c : ℕ → ℕ) : Set (Set α) :=
   {A | (∀ n, c n ≤ 2 ^ s n) ∧
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM (k + 1) Bool State),
@@ -276,29 +189,6 @@ theorem CSPACE_mono_space {s₁ s₂ c : ℕ → ℕ} (h : ∀ n, s₁ n ≤ s�
   obtain ⟨hclean, hcat, hhalt⟩ := hdec a τ hlen
   exact ⟨fun t i => (hclean t i).trans (h _), hcat, hhalt⟩
 
-/-- Every polynomial catalyst length satisfies the `c ≤ 2 ^ s` addressability bound for some
-logarithmic clean-space constant `d`. -/
-theorem exists_mul_log2_addr_poly (p : Polynomial ℕ) :
-    ∃ d : ℕ, ∀ n, p.eval n ≤ 2 ^ (d * (Nat.log2 n + 1)) := by
-  refine ⟨p.eval 1 + p.natDegree, fun n => ?_⟩
-  have h1 : p.eval n ≤ p.eval 1 * (n + 1) ^ p.natDegree := by
-    rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range, Finset.sum_mul]
-    refine Finset.sum_le_sum fun i hi => ?_
-    rw [one_pow, mul_one]
-    exact Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left (Nat.le_succ n) i).trans
-      (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi))))
-  have h2 : p.eval 1 ≤ 2 ^ (p.eval 1 * (Nat.log2 n + 1)) :=
-    (Nat.le_of_lt Nat.lt_two_pow_self).trans
-      (Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
-  have h3 : (n + 1) ^ p.natDegree ≤ 2 ^ (p.natDegree * (Nat.log2 n + 1)) := by
-    rw [Nat.mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left Nat.lt_log2_self p.natDegree
-  calc p.eval n ≤ p.eval 1 * (n + 1) ^ p.natDegree := h1
-    _ ≤ 2 ^ (p.eval 1 * (Nat.log2 n + 1)) * 2 ^ (p.natDegree * (Nat.log2 n + 1)) :=
-      Nat.mul_le_mul h2 h3
-    _ = 2 ^ ((p.eval 1 + p.natDegree) * (Nat.log2 n + 1)) := by
-      rw [← pow_add, ← Nat.add_mul]
-
 /-- Any problem decidable by an ordinary deterministic machine in space `space` belongs to
 `CSPACE enc space catalystLength` for every admissible catalyst length
 `catalystLength ≤ 2 ^ space`, by adjoining an untouched catalyst tape. -/
@@ -308,10 +198,27 @@ theorem mem_CSPACE_of_decidableInTimeAndSpace {t : α → ℕ} {space catalystLe
     A ∈ CSPACE enc space catalystLength := by
   classical
   obtain ⟨k, State, hFin, tm, htm⟩ := hA
-  refine ⟨haddr, k, State, hFin, withDummyCatalytic tm, fun a τ hτ => ?_⟩
+  refine ⟨haddr, k, State, hFin, tm.extendTapes Fin.castSuccEmb, fun a τ hτ => ?_⟩
   obtain ⟨⟨uHalt, hhalt_u, hout_u⟩, _, hspace⟩ := htm a
+  have hview : viewCfg Fin.castSuccEmb
+      (catalyticInit (tm.extendTapes Fin.castSuccEmb) (enc a) τ) = tm.initCfg (enc a) := by
+    refine Cfg.ext rfl rfl ?_ rfl rfl
+    funext i
+    simp [viewCfg, catalyticInit, MultiTapeNTM.initCfg, Fin.castSucc_ne_last]
+  have hrun (u : ℕ) : (tm.extendTapes Fin.castSuccEmb).step^[u]
+      (catalyticInit (tm.extendTapes Fin.castSuccEmb) (enc a) τ) =
+      ⟨(tm.step^[u] (tm.initCfg (enc a))).state,
+       (tm.step^[u] (tm.initCfg (enc a))).inputPos,
+       Fin.lastCases (catalyticTape τ) (tm.step^[u] (tm.initCfg (enc a))).workTapes,
+       Fin.lastCases 0 (tm.step^[u] (tm.initCfg (enc a))).workTapePos,
+       (tm.step^[u] (tm.initCfg (enc a))).output⟩ := by
+    change (tm.extendTapes Fin.castSuccEmb).runFrom
+      (catalyticInit (tm.extendTapes Fin.castSuccEmb) (enc a) τ) u = _
+    rw [runFrom_extendTapes, embed_castSucc, hview]
+    simp [catalyticInit, MultiTapeTM.runFrom]
   refine ⟨fun u i => ?_, fun u => ?_, uHalt, ?_, ?_, ?_⟩
-  · rw [(step_withDummyCatalytic tm (enc a) τ u).workTapePos i]
+  · rw [hrun u]
+    simp only [Fin.lastCases_castSucc]
     let p : tm.toMultiTapeNTM.ComputationPath (enc a) :=
       ⟨MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg (enc a)) u, rfl⟩
     have hlt := (MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath i
@@ -320,14 +227,15 @@ theorem mem_CSPACE_of_decidableInTimeAndSpace {t : α → ℕ} {space catalystLe
       (Finset.single_le_sum (f := fun j => MultiTapeNTM.RunPath.spaceUsedByTape p.toRunPath j)
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)).trans (hspace p)
     exact (Nat.le_of_lt hlt).trans hle
-  · have hstep := step_withDummyCatalytic tm (enc a) τ u
-    rw [hstep.catTape, hstep.catPos, ← hτ]
+  · rw [hrun u]
+    simp only [Fin.lastCases_last, ← hτ]
     exact isBinaryCatalytic_catalyticTape τ
-  · change ((withDummyCatalytic tm).step^[uHalt] _).state = none
-    rw [(step_withDummyCatalytic tm (enc a) τ uHalt).state]
+  · change ((tm.extendTapes Fin.castSuccEmb).step^[uHalt] _).state = none
+    rw [hrun uHalt]
     exact hhalt_u
-  · exact (step_withDummyCatalytic tm (enc a) τ uHalt).catTape
-  · rw [(step_withDummyCatalytic tm (enc a) τ uHalt).output]
+  · rw [hrun uHalt]
+    simp only [Fin.lastCases_last]
+  · rw [hrun uHalt]
     change (tm.runFrom (tm.initCfg (enc a)) uHalt).output = _
     rw [hout_u]
     simp [MultiTapeTM.indicator]
@@ -358,24 +266,32 @@ theorem compl_mem_CSPACE {s c : ℕ → ℕ} (hA : A ∈ CSPACE enc s c) :
     Aᶜ ∈ CSPACE enc s c := by
   classical
   obtain ⟨haddr, k, State, hFin, tm, hdec⟩ := hA
-  refine ⟨haddr, k, State, hFin, negateOutputTM tm, fun a τ hτ => ?_⟩
+  let tm' := tm.adapt (negateOutputAdapter (k + 1) State)
+  refine ⟨haddr, k, State, hFin, tm', fun a τ hτ => ?_⟩
   obtain ⟨hclean, hcat, T, hhalt, hrest, hout⟩ := hdec a τ hτ
-  have hstep (t : ℕ) : (negateOutputTM tm).step^[t] (catalyticInit (negateOutputTM tm) (enc a) τ) =
-      { tm.step^[t] (catalyticInit tm (enc a) τ) with
-        output := (tm.step^[t] (catalyticInit tm (enc a) τ)).output.map (!·) } :=
-    step_negateOutputTM tm (catalyticInit tm (enc a) τ) t
+  let negateCfg (c : Cfg (k + 1) Bool State (enc a)) : Cfg (k + 1) Bool State (enc a) :=
+    { c with output := c.output.map (!·) }
+  let f : (tm.stepRel (enc a)).Hom (tm'.stepRel (enc a)) :=
+    follows_adapt.stepHom negateCfg (fun _ => Option.map_id_apply) (fun _ => rfl) fun c act => by
+      refine Cfg.ext rfl rfl rfl rfl ?_
+      cases ho : act.output <;> simp [Action.apply, negateOutputAdapter, negateCfg, ho]
+  have hstep (t : ℕ) : tm'.step^[t] (catalyticInit tm' (enc a) τ) =
+      negateCfg (tm.step^[t] (catalyticInit tm (enc a) τ)) := by
+    change tm'.runFrom (f (catalyticInit tm (enc a) τ)) t =
+      f (tm.runFrom (catalyticInit tm (enc a) τ) t)
+    exact runFrom_map f (catalyticInit tm (enc a) τ) t
   refine ⟨fun t i => ?_, fun t => ?_, T, ?_, ?_, ?_⟩
   · rw [hstep]
     exact hclean t i
   · rw [hstep]
     exact hcat t
-  · change ((negateOutputTM tm).step^[T] _).state = none
+  · change (tm'.step^[T] _).state = none
     rw [hstep]
     exact hhalt
   · rw [hstep]
     exact hrest
   · rw [hstep]
-    dsimp only
+    dsimp only [negateCfg]
     rw [hout]
     simp [Set.mem_compl_iff]
 

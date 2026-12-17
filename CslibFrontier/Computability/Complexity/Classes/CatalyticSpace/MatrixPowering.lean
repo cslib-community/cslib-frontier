@@ -66,8 +66,6 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Complexity.CatalyticStep
-
 open _root_.Turing _root_.Turing.CounterProgram _root_.Turing.CounterProgram.Expr
 open Cslib.Catalytic
 open CatalyticCounterProgram (Reaches)

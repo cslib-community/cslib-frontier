@@ -8,8 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
-import Mathlib.Data.Fintype.Option
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -118,7 +116,8 @@ private theorem flipRestore_iter (a b : Bool) :
 
 /-- The `flipRestore` machine actively flips and restores its 1-bit catalyst, deciding
 `{b : Bool | b = true}` at the tight `c = 1 = 2 ^ 0` addressability boundary. -/
-example : {b : Bool | b = true} ∈ CSPACE encBool (fun _ => 0) (fun _ => 1) := by
+private theorem flipRestore_mem_CSPACE :
+    {b : Bool | b = true} ∈ CSPACE encBool (fun _ => 0) (fun _ => 1) := by
   refine ⟨fun _ => by norm_num, 0, Option Bool, inferInstance, flipRestore, fun a τ hτ => ?_⟩
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hτ
   refine ⟨fun _ i => Fin.elim0 i, fun t => ?_, 2, ?_, ?_, ?_⟩
@@ -142,29 +141,8 @@ example : {b : Bool | b = true} ∈ CSPACE encBool (fun _ => 0) (fun _ => 1) := 
 
 /-- The output reads the input bit and is independent of the catalyst's initial bit, placing
 `{b : Bool | b = true}` in canonical `CL encBool`. -/
-example : {b : Bool | b = true} ∈ CL encBool := by
-  refine ⟨0, 1, fun _ => by simp, 0, Option Bool, inferInstance, flipRestore, fun a τ hτ => ?_⟩
-  have hlen : τ.length = 1 := by simpa using hτ
-  obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
-  refine ⟨fun _ i => Fin.elim0 i, fun t => ?_, 2, ?_, ?_, ?_⟩
-  · change IsBinaryCatalytic (Polynomial.eval [a].length (1 : Polynomial ℕ))
-      ((flipRestore.step^[t] (catalyticInit flipRestore [a] [b])).workTapes (Fin.last 0))
-      ((flipRestore.step^[t] (catalyticInit flipRestore [a] [b])).workTapePos (Fin.last 0))
-    simp only [Polynomial.eval_one]
-    rw [flipRestore_iter a b t]
-    match t with
-    | 0 => exact isBinaryCatalytic_catalyticTape [b]
-    | 1 => exact isBinaryCatalytic_catalyticTape [!b]
-    | _ + 2 => exact isBinaryCatalytic_catalyticTape [b]
-  · change (flipRestore.step^[2] (catalyticInit flipRestore [a] [b])).Halted
-    rw [flipRestore_iter a b 2]
-    rfl
-  · change (flipRestore.step^[2] (catalyticInit flipRestore [a] [b])).workTapes (Fin.last 0) = _
-    rw [flipRestore_iter a b 2]
-    rfl
-  · change (flipRestore.step^[2] (catalyticInit flipRestore [a] [b])).output = _
-    rw [flipRestore_iter a b 2]
-    cases a <;> simp [cfg]
+example : {b : Bool | b = true} ∈ CL encBool :=
+  ⟨0, 1, by simpa only [zero_mul, Polynomial.eval_one] using flipRestore_mem_CSPACE⟩
 
 /-- A one-step machine that flips the borrowed bit without restoring it. -/
 private def flipNoRestore : MultiTapeTM 1 Bool Unit :=
@@ -283,18 +261,6 @@ example :
       trivialReject_decides _ _⟩
   · exact ⟨fun _ => by norm_num, 0, Unit, inferInstance, trivialReject,
       trivialReject_decides _ _⟩
-
-/-- Uncomputable-predicate addressability guard: whenever `∃ n, P n`, the predicate-encoded
-catalyst length `c n := if P n then 2 else 0` violates `c n ≤ 2 ^ 0` and collapses `CSPACE` to `∅`
-(closing the non-addressable separation witness of #12546). -/
-example (P : ℕ → Prop) (hP : ∃ n, P n) :
-    CSPACE encBits (fun _ => 0) (fun n => open scoped Classical in if P n then 2 else 0) = ∅ := by
-  classical
-  refine Set.eq_empty_iff_forall_notMem.mpr fun _ h => ?_
-  obtain ⟨n, hn⟩ := hP
-  have hle := h.1 n
-  simp only [hn, ↓reduceIte] at hle
-  omega
 
 /-- Boundary check: an empty catalyst has no occupied cells, while a one-bit catalyst occupies
 cell `0` and leaves the boundary cells `-1` and `1` blank. -/

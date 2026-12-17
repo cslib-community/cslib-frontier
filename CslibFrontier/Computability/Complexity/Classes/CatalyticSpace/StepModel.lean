@@ -19,13 +19,9 @@ import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.RP.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -110,25 +106,20 @@ private theorem step_iterate_core_eq {k : ℕ} {State : Type*} {w : List Bool}
     (tm.step^[d] c₁).inputPos = (tm.step^[d] c₂).inputPos ∧
     (tm.step^[d] c₁).workTapes = (tm.step^[d] c₂).workTapes ∧
     (tm.step^[d] c₁).workTapePos = (tm.step^[d] c₂).workTapePos := by
-  induction d with
-  | zero => exact ⟨hs, hi, ht, hp⟩
-  | succ d ih =>
-    obtain ⟨hs', hi', ht', hp'⟩ := ih
-    simp only [Function.iterate_succ_apply']
-    cases hq : (tm.step^[d] c₁).state with
-    | none =>
-      rw [step_of_halt hq, step_of_halt (hs'.symm.trans hq)]
-      exact ⟨hs', hi', ht', hp'⟩
-    | some q =>
-      have hq2 := hs'.symm.trans hq
-      rw [step_of_state hq, step_of_state hq2]
-      have hin : (tm.step^[d] c₁).inputSymbol = (tm.step^[d] c₂).inputSymbol := by
-        simp only [Cfg.inputSymbol, hi']
-      have hw : (tm.step^[d] c₁).workTapeSymbols = (tm.step^[d] c₂).workTapeSymbols :=
-        funext fun i => by simp only [Cfg.workTapeSymbols, ht', hp']
-      rw [hin, hw]
-      exact ⟨rfl, by simp [Action.apply, hi'], by simp [Action.apply, ht', hp'],
-        by simp [Action.apply, hp']⟩
+  let c₀ : Cfg k Bool State w := { c₁ with output := [] }
+  have h1 : c₁ = c₀.prependOutput c₁.output := Cfg.ext rfl rfl rfl rfl (by simp [c₀])
+  have h2 : c₂ = c₀.prependOutput c₂.output :=
+    Cfg.ext hs.symm hi.symm ht.symm hp.symm (by simp [c₀])
+  have hr1 : tm.step^[d] c₁ = (tm.step^[d] c₀).prependOutput c₁.output := by
+    have h := runFrom_map (tm.toMultiTapeNTM.prependOutputHom c₁.output) c₀ d
+    change tm.step^[d] (c₀.prependOutput c₁.output) = (tm.step^[d] c₀).prependOutput c₁.output at h
+    rwa [← h1] at h
+  have hr2 : tm.step^[d] c₂ = (tm.step^[d] c₀).prependOutput c₂.output := by
+    have h := runFrom_map (tm.toMultiTapeNTM.prependOutputHom c₂.output) c₀ d
+    change tm.step^[d] (c₀.prependOutput c₂.output) = (tm.step^[d] c₀).prependOutput c₂.output at h
+    rwa [← h2] at h
+  rw [hr1, hr2]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem step_iterate_eq_of_halted {k : ℕ} {State : Type*} {w : List Bool}
     (tm : MultiTapeTM k Bool State) {cfg : Cfg k Bool State w} {t₁ t₂ : ℕ}
@@ -274,7 +265,7 @@ private theorem catalytic_markov_fast_count {k : ℕ} {State : Type} [Fintype St
       rw [← Function.iterate_add_apply, ← Function.iterate_add_apply, he1, he2] at hwt_end
       exact hwt_end
     have hτ_eq : τ₁ = τ₂ :=
-      List.ofFn_injective (catalyticTape_injective (by simp) hcat_eq)
+      List.ofFn_injective (catalyticTape_injective hcat_eq)
     subst hτ_eq
     have ht_eq : t₁.val = t₂.val := by have := t₁.isLt; have := t₂.isLt; omega
     exact Sigma.ext rfl (heq_of_eq (Fin.ext ht_eq))

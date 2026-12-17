@@ -37,6 +37,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import Mathlib.Algebra.Polynomial.Eval.Degree
 import Mathlib.Tactic.FinCases
@@ -1279,14 +1280,9 @@ private theorem stepMachine_isBinaryCatalytic_all {σ : Type}
   intro t
   induction t with
   | zero =>
-    intro ht
-    refine ⟨(hpos 0 ht).1, (hpos 0 ht).2, fun z => ?_⟩
-    simp only [Function.iterate_zero_apply, CatalyticStepMachine.initCfg, catalyticTape]
-    split_ifs with h1 h2 h2
-    · rw [List.getElem?_eq_getElem (by omega)]; rfl
-    · omega
-    · rw [List.getElem?_eq_none (by omega)]
-    · rfl
+    intro _
+    simpa only [Function.iterate_zero_apply, CatalyticStepMachine.initCfg, ← hlen] using
+      isBinaryCatalytic_catalyticTape τ
   | succ t ih =>
     intro ht
     have hprev := ih (by omega)
@@ -1870,29 +1866,19 @@ theorem CatalyticStepMachine.mem_CL {α σ : Type} {enc : α ↪ List Bool}
         ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).out =
           some (open scoped Classical in decide (a ∈ A))) :
     A ∈ CL enc := by
-  obtain ⟨d₀, hd₀⟩ := exists_mul_log2_addr_poly p
+  obtain ⟨d₀, hd₀⟩ := (Cslib.PolynomiallyBounded.polynomial_eval p).exists_clog_le_mul_log
   have haddr : ∃ D₀ : ℕ, ∀ n, p.eval n ≤ 2 ^ (D₀ * ((cL + 1) * (Nat.log2 n + 1) + 1)) :=
-    ⟨d₀, fun n => (hd₀ n).trans (Nat.pow_le_pow_right (by omega)
-      (Nat.mul_le_mul_left d₀ (by nlinarith)))⟩
-  have hrun' : ∀ (a : α) (τ : List Bool), τ.length = p.eval (enc a).length →
-      ∃ T,
-        (∀ t < T, ∃ st, ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).state = some st ∧
-          ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).out = none ∧
-          (encS st).length ≤ (cL + 1) * (Nat.log2 (enc a).length + 1)) ∧
-        (∀ t ≤ T,
-          -1 ≤ ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).catPos ∧
-          ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).catPos ≤ p.eval (enc a).length) ∧
-        ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).state = none ∧
-        ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).catTape = catalyticTape τ ∧
-        ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).out =
-          some (open scoped Classical in decide (a ∈ A)) := by
-    intro a τ hτ
-    obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hτ
-    refine ⟨T, fun t ht => ?_, hpos, hhalt, hrest, hout⟩
-    obtain ⟨st, hst, hout_t, hlen⟩ := hpre t ht
-    exact ⟨st, hst, hout_t, hlen.trans (Nat.mul_le_mul_right _ (Nat.le_succ cL))⟩
+    ⟨d₀, fun n => by
+      have hpow : p.eval n ≤ 2 ^ (d₀ * (Nat.log2 n + 1)) := by
+        rw [Nat.log2_eq_log_two]
+        exact (Nat.clog_le_iff_le_pow one_lt_two).1 (hd₀ n)
+      exact hpow.trans (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left d₀ (by nlinarith)))⟩
   obtain ⟨D, hA⟩ := M.mem_CSPACE hstep (fun n => (cL + 1) * (Nat.log2 n + 1))
-    (fun n => p.eval n) haddr hrun'
+    (fun n => p.eval n) haddr fun a τ hτ => by
+      obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hτ
+      refine ⟨T, fun t ht => ?_, hpos, hhalt, hrest, hout⟩
+      obtain ⟨st, hst, hout_t, hlen⟩ := hpre t ht
+      exact ⟨st, hst, hout_t, hlen.trans (Nat.mul_le_mul_right _ (Nat.le_succ cL))⟩
   refine ⟨D * (cL + 2), p, CSPACE_mono_space (fun n => ?_) hA⟩
   nlinarith
 
