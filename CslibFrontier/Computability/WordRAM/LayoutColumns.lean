@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.LayoutGrowth
-public meta import Lean.Elab.Tactic.Basic
 
 /-!
 # Register banks over a subsemiring of layout words
@@ -24,17 +23,14 @@ expressions compute the bank.
 
 * `Word`: a layout word belongs to the chosen subsemiring.
 * `Columns`: every register of a bank belongs to the chosen subsemiring.
-* `layout_arithmetic`: closes `Word`, `Dimension` and `Columns` goals once the concrete bank is
-  unfolded; `layout_column` first reduces a goal about one fixed register to its whole bank.
-* `layout_forms`: closes `Scalar` and `Bank` goals in the same way.
 
 ## Main results
 
 * `Columns.cons`, `Columns.snoc`, `Columns.append` and `Columns.update`: fixed vector assembly
   keeps every register in the subsemiring.
 
-The `Bank` lemmas restate these at `scalars env` with `Scalar` and `Bank` heads, which
-`layout_forms` matches with reducible transparency.
+The `Bank` lemmas restate these at `scalars env` with `Scalar` and `Bank` heads, so that callers
+with `Bank` goals need not write `(A := scalars env)`.
 -/
 
 public section
@@ -43,8 +39,8 @@ namespace Cslib.WordRAM.LayoutExpression
 
 variable {α ι : Type*} {A : Subsemiring (α → ℕ)}
 
-/-- A layout word belongs to the chosen arithmetic. Bank statements and the layout tactics use
-this name for membership. -/
+/-- A layout word belongs to the chosen arithmetic. Bank statements use this name for
+membership. -/
 abbrev Word (A : Subsemiring (α → ℕ)) (f : α → ℕ) : Prop := f ∈ A
 
 /-- Every register of the bank belongs to the same arithmetic. -/
@@ -139,60 +135,5 @@ theorem update [DecidableEq ι] {f : α → ι → ℕ} {g : α → ℕ} (i : ι
   Columns.update (A := scalars env) i hf hg
 
 end Bank
-
-/-- Reduce a goal `Word A (fun x => bank x i)` for a fixed register index `i` to
-`Columns A bank`. The index may be any term not depending on `x`, such as `⟨i.val - 38, h⟩`,
-which is not a higher-order pattern, so `apply` with a lemma `Columns A f → Word A (f · i)` cannot
-find `f`; the elaborator reads `bank` and `i` off the goal instead. -/
-elab (name := layoutColumn) "layout_column" : tactic => Lean.Elab.Tactic.withMainContext do
-  let goal ← Lean.Elab.Tactic.getMainGoal
-  let target ← Lean.instantiateMVars (← goal.getType)
-  unless target.isAppOfArity ``Word 3 do
-    throwError "expected a goal Word A (fun x => bank x i)"
-  let arith := target.getArg! 1
-  let .lam name ty (.app bank idx) info := target.getArg! 2 |
-    throwError "expected a scalar function selecting a fixed register"
-  if idx.hasLooseBVars then throwError "register index depends on the input"
-  let bankType ← Lean.Meta.mkAppM ``Columns #[arith, .lam name ty bank info]
-  let h ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar bankType
-  goal.assign (.app h idx)
-  Lean.Elab.Tactic.replaceMainGoal [h.mvarId!]
-
-/-- Close a `Word`, `Dimension` or `Columns` goal built from hypotheses and literals by
-addition, multiplication and fixed vector assembly, after exposing the concrete bank. -/
-syntax (name := layoutArithmetic) "layout_arithmetic" : tactic
-
-macro_rules
-  | `(tactic| layout_arithmetic) => `(tactic|
-  first
-  | with_reducible assumption
-  | with_reducible apply Word.literal
-  | with_reducible apply Columns.constant
-  | with_reducible apply Word.add <;> layout_arithmetic
-  | with_reducible apply Word.mul <;> layout_arithmetic
-  | with_reducible apply Dimension.literal
-  | with_reducible apply Dimension.add <;> layout_arithmetic
-  | with_reducible apply Dimension.span <;> layout_arithmetic
-  | with_reducible apply Dimension.value <;> with_reducible assumption
-  | with_reducible apply Columns.append <;> layout_arithmetic
-  | with_reducible apply Columns.snoc <;> layout_arithmetic
-  | with_reducible apply Columns.cons <;> layout_arithmetic)
-
-/-- Close a `Scalar` or `Bank` goal built from hypotheses and literals by addition,
-multiplication, powers of two and fixed vector assembly, after exposing the concrete bank. -/
-syntax (name := layoutForms) "layout_forms" : tactic
-
-macro_rules
-  | `(tactic| layout_forms) => `(tactic|
-  first
-  | with_reducible assumption
-  | with_reducible apply Scalar.literal
-  | with_reducible apply Bank.constant
-  | with_reducible apply Scalar.add <;> layout_forms
-  | with_reducible apply Scalar.mul <;> layout_forms
-  | with_reducible apply Scalar.pow2 <;> layout_forms
-  | with_reducible apply Bank.append <;> layout_forms
-  | with_reducible apply Bank.snoc <;> layout_forms
-  | with_reducible apply Bank.cons <;> layout_forms)
 
 end Cslib.WordRAM.LayoutExpression
