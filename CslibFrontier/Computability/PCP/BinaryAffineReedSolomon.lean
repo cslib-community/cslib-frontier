@@ -398,16 +398,19 @@ private theorem exists_affinePairedSubcheck_accept {p : BinaryAffineVerifierInpu
         bound.toReal ≤ ((BitString.uniformList (reedSolomonTapeBudget w)).toOuterMeasure
           {seed | accept seed = false}).toReal) := by
   intro w F B n denominator subcheck verdict bound
-  have hdet (tape : List Bool) : ∃ b, verdict tape = PMF.pure b := by
-    obtain ⟨b, hb⟩ := exists_run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure
-      data original shifted w (BinaryField.powerMulTable (p.modulusTail ++ [true]))
-      (List.ofFn (BinaryField.fieldBits B ∘ B)) tape (n / 8 - cutoff) reply
-    exact ⟨b, (congrArg ProbComp.eval hb).trans (ProbComp.eval_pure _)⟩
-  refine ⟨fun tape => (hdet tape).choose, fun tape => (hdet tape).choose_spec, fun hfar => ?_⟩
-  rw [show {seed | (hdet seed).choose = false} =
-        (fun tape => (hdet tape).choose) ⁻¹' {false} from rfl,
-    ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map,
-    ← show verdict = PMF.pure ∘ _ from funext fun tape => (hdet tape).choose_spec]
+  let table := BinaryField.powerMulTable (p.modulusTail ++ [true])
+  let basis := List.ofFn (BinaryField.fieldBits B ∘ B)
+  let accept (tape : List Bool) :=
+    reedSolomonPairedLeafDecision data original shifted table
+      (reedSolomonEncodedOnTapePlan w table basis tape) (n / 8 - cutoff) reply
+  have haccept : verdict = PMF.pure ∘ accept := by
+    funext tape
+    have h := run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure
+      data original shifted w table basis tape (n / 8 - cutoff) reply
+    exact (congrArg ProbComp.eval h).trans (ProbComp.eval_pure _)
+  refine ⟨accept, congrFun haccept, fun hfar => ?_⟩
+  rw [show {seed | accept seed = false} = accept ⁻¹' ({false} : Set Bool) from rfl,
+    ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map, ← haccept]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   by_contra! hsmall
   obtain ⟨f, hf, herror⟩ := exists_polynomial_close_of_canonicalPairedRejection hw hmod
