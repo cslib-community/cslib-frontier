@@ -107,8 +107,8 @@ concrete UC advantage bounds live in
   domain-separated local random oracle for `H₁`, `H₂`, and `H_chal`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFNetQ`, `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFNetR`,
   `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFProtoState`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.allowDeliverToServer`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.allowDeliverToClient`,
+  `Cslib.Crypto.Protocols.UC.VOPRF.allowVDeliverToServer`,
+  `Cslib.Crypto.Protocols.UC.VOPRF.allowVDeliverToClient`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfHybridHandle`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfHybrid`, `Cslib.Crypto.Protocols.UC.VOPRF.voprfReal`:
   `fro`-hybrid and composed real VOPRF protocols.

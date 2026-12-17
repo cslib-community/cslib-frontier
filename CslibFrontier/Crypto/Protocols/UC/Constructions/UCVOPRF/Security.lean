@@ -464,47 +464,65 @@ private theorem voprfBad_bothCorrupt_eq_zero (F : DecodablePrimeOrderGroupFamily
     cases roQ with
     | hashGroup d' x =>
       by_cases hd : (F.encDesc d' == F.encDesc d) = true <;>
-        · supp_cases hm [voprfUnifiedROStep, hd]; rfl
+        · supp_cases hm [voprfUnifiedROStep, hd]
+          rfl
     | hashChal d' tr =>
       by_cases hd : (F.encDesc d' == F.encDesc d) = true
       · cases htr : st.hChal tr
-        · supp_cases hm [voprfUnifiedROStep, hd, stepVHChalFlagged, htr, h1]; simp
-        · supp_cases hm [voprfUnifiedROStep, hd, stepVHChalFlagged, htr]; rfl
-      · supp_cases hm [voprfUnifiedROStep, hd]; rfl
+        · supp_cases hm [voprfUnifiedROStep, hd, stepVHChalFlagged, htr, h1]
+          simp
+        · supp_cases hm [voprfUnifiedROStep, hd, stepVHChalFlagged, htr]
+          rfl
+      · supp_cases hm [voprfUnifiedROStep, hd]
+        rfl
     | hashOut x u =>
       cases h2 : st.h2 (x, u) with
-      | some _ => supp_cases hm [voprfUnifiedROStep, h2]; rfl
-      | none => supp_cases hm [voprfUnifiedROStep, h2, h0, h1]; rfl
+      | some _ =>
+        supp_cases hm [voprfUnifiedROStep, h2]
+        rfl
+      | none =>
+        supp_cases hm [voprfUnifiedROStep, h2, h0, h1]
+        rfl
   have hstep : ∀ q (st : VOPRFUnifiedState F d) a st' b,
       (a, (st', b)) ∈ (voprfUnifiedStep F outBits κ C d k false q st).support →
       b = false := fun q st a st' b hm => by
     rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
     · by_cases hi : i ∈ C
-      · supp_cases hm [voprfUnifiedStep, hi]; rfl
+      · supp_cases hm [voprfUnifiedStep, hi]
+        rfl
       · fin_cases i
         · exact absurd h0 hi
         · exact absurd h1 hi
-    · supp_cases hm [voprfUnifiedStep]; rfl
+    · supp_cases hm [voprfUnifiedStep]
+      rfl
     · cases netQ with
-      | readParams | readBlinded | readResponse => supp_cases hm [voprfUnifiedStep]; rfl
+      | readParams | readBlinded | readResponse =>
+        supp_cases hm [voprfUnifiedStep]
+        rfl
       | registerKey pk =>
         by_cases hc : (0 : Fin 2) ∈ C ∧ st.committedKey.isNone ∧ F.isElem (d, pk) = true <;>
-          · supp_cases hm [voprfUnifiedStep, hc]; rfl
+          · supp_cases hm [voprfUnifiedStep, hc]
+            rfl
       | deliverToServer a =>
         cases hpk : st.committedKey with
-        | none => supp_cases hm [voprfUnifiedStep, hpk]; rfl
+        | none =>
+          supp_cases hm [voprfUnifiedStep, hpk]
+          rfl
         | some pk =>
-          supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]; rfl
+          supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]
+          rfl
       | deliverToClient resp =>
         cases hpk : st.committedKey <;> cases hp : st.pending <;>
-          · supp_cases hm [voprfUnifiedStep, hpk, hp, allowVDeliverToClient, h1]; rfl
+          · supp_cases hm [voprfUnifiedStep, hpk, hp, allowVDeliverToClient, h1]
+            rfl
     · by_cases hi : i ∈ C
       · simp only [voprfUnifiedStep, hi, ↓reduceIte, PMF.mem_support_map_iff] at hm
         rcases hm with ⟨⟨v, st₁, b₁⟩, hrm, hEq⟩
         rcases Prod.mk.inj hEq with ⟨_, hsb⟩
         rcases Prod.mk.inj hsb with ⟨rfl, rfl⟩
         exact hro roQ st v st₁ b₁ hrm
-      · supp_cases hm [voprfUnifiedStep, hi]; rfl
+      · supp_cases hm [voprfUnifiedStep, hi]
+        rfl
     · simp only [voprfUnifiedStep, PMF.mem_support_map_iff] at hm
       rcases hm with ⟨⟨v, st₁, b₁⟩, hrm, hEq⟩
       rcases Prod.mk.inj hEq with ⟨_, hsb⟩
@@ -766,7 +784,8 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
       P (s, false)).map fun (_, (_, bad)) => bad) true ≤
       (qChal : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
   by_cases h1 : (1 : Fin 2) ∈ C
-  · rw [voprfBad_bothCorrupt_eq_zero F outBits κ h0 h1 d k P s]; exact zero_le
+  · rw [voprfBad_bothCorrupt_eq_zero F outBits κ h0 h1 d k P s]
+    exact zero_le
   · induction hcost generalizing s with
     | pure a n =>
       simp [ProbOracleComp.runWith_pure, PMF.pure_map]
@@ -789,37 +808,45 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
         rcases q₀ with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
         · refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
           by_cases hi : i ∈ C
-          · supp_cases hm [voprfUnifiedStep, hi]; exact ⟨rfl, hs⟩
+          · supp_cases hm [voprfUnifiedStep, hi]
+            exact ⟨rfl, hs⟩
           · fin_cases i
             · exact absurd h0 hi
             · cases x with
               | params | poll | serverEval _ | allow =>
-                supp_cases hm [voprfUnifiedStep, hi]; exact ⟨rfl, hs⟩
+                supp_cases hm [voprfUnifiedStep, hi]
+                exact ⟨rfl, hs⟩
               | eval inp =>
-                cases hp : s.pending with
-                | some _ => supp_cases hm [voprfUnifiedStep, hi, hp]; exact ⟨rfl, hs⟩
-                | none => supp_cases hm [voprfUnifiedStep, hi, hp]; exact ⟨rfl, hs⟩
+                cases hp : s.pending <;>
+                  · supp_cases hm [voprfUnifiedStep, hi, hp]
+                    exact ⟨rfl, hs⟩
         · refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-          supp_cases hm [voprfUnifiedStep]; exact ⟨rfl, hs⟩
+          supp_cases hm [voprfUnifiedStep]
+          exact ⟨rfl, hs⟩
         · cases netQ with
           | deliverToClient resp =>
             exact voprfBad_corruptServer_step_deliverClient_le F outBits κ h0 h1 d k resp cont s
               hs ih
           | readParams | readBlinded | readResponse =>
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-            supp_cases hm [voprfUnifiedStep]; exact ⟨rfl, hs⟩
+            supp_cases hm [voprfUnifiedStep]
+            exact ⟨rfl, hs⟩
           | registerKey pk =>
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
             by_cases hc : (0 : Fin 2) ∈ C ∧ s.committedKey.isNone ∧ F.isElem (d, pk) = true
             · supp_cases hm [voprfUnifiedStep, hc]
-              exact ⟨rfl, fun pk' hpk' => by cases hpk'; exact hc.2.2, hs.2⟩
-            · supp_cases hm [voprfUnifiedStep, hc]; exact ⟨rfl, hs⟩
+              exact ⟨rfl, fun pk' hpk' => Option.some.inj hpk' ▸ hc.2.2, hs.2⟩
+            · supp_cases hm [voprfUnifiedStep, hc]
+              exact ⟨rfl, hs⟩
           | deliverToServer a =>
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
             cases hpk : s.committedKey with
-            | none => supp_cases hm [voprfUnifiedStep, hpk]; exact ⟨rfl, hs⟩
+            | none =>
+              supp_cases hm [voprfUnifiedStep, hpk]
+              exact ⟨rfl, hs⟩
             | some pk =>
-              supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]; exact ⟨rfl, hs⟩
+              supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]
+              exact ⟨rfl, hs⟩
         · by_cases hi : i ∈ C
           · cases roQ with
             | hashChal d' tr =>
@@ -830,7 +857,8 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
             | hashGroup d' x =>
               refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
               by_cases hd : (F.encDesc d' == F.encDesc d) = true <;>
-                · supp_cases hm [voprfUnifiedStep, hi, voprfUnifiedROStep, hd]; exact ⟨rfl, hs⟩
+                · supp_cases hm [voprfUnifiedStep, hi, voprfUnifiedROStep, hd]
+                  exact ⟨rfl, hs⟩
             | hashOut x u =>
               refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
               cases h2 : s.h2 (x, u) with
@@ -842,7 +870,8 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
                   · supp_cases hm [voprfUnifiedStep, hi, voprfUnifiedROStep, h2, h0, h1, he]
                     exact ⟨rfl, hs⟩
           · refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-            supp_cases hm [voprfUnifiedStep, hi]; exact ⟨rfl, hs⟩
+            supp_cases hm [voprfUnifiedStep, hi]
+            exact ⟨rfl, hs⟩
         · cases roQ with
           | hashChal d' tr =>
             exact voprfBad_corruptServer_step_hashChal_le F outBits κ h0 h1 d d' k tr
@@ -852,11 +881,14 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
           | hashGroup d' x =>
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
             by_cases hd : (F.encDesc d' == F.encDesc d) = true <;>
-              · supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, hd]; exact ⟨rfl, hs⟩
+              · supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, hd]
+                exact ⟨rfl, hs⟩
           | hashOut x u =>
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
             cases h2 : s.h2 (x, u) with
-            | some _ => supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, h2]; exact ⟨rfl, hs⟩
+            | some _ =>
+              supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, h2]
+              exact ⟨rfl, hs⟩
             | none =>
               by_cases he : F.isElem (d, u) = true <;>
                 · supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, h2, h0, h1, he]

@@ -867,7 +867,8 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
                    VOPRFUnifiedState F d'))
       · rw [PMF.map_bind]
       · rw [RandomOracle.answerList_bind_answer, PMF.map_bind]
-        congr 1; funext ⟨t, h1₁⟩
+        congr 1
+        funext ⟨t, h1₁⟩
         rw [vIdealUKernel_of_synced F C d' { g with st := { g.st with h1 := h1₁ } } hsb]
         simp only [PMF.map_comp, Function.comp_def]
     | false =>
@@ -904,7 +905,8 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
                    resp := g.st.simResp, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
                    hChal := p.2, roOther := g.st.roOther, table := g.st.table } :
                   VOPRFUnifiedState F d')) := fun h1' => by
-        rw [← stepVHChalFlagged_map_fst F C d' tr g.st.hChal, PMF.map_comp]; rfl
+        rw [← stepVHChalFlagged_map_fst F C d' tr g.st.hChal, PMF.map_comp]
+        rfl
       simp_rw [hfl]
       exact bind_map_eq_bind_vIdealUKernel F C d' _
         (fun p : ZMod (F.order d') × _ => VOPRFROValue.chal p.1.val)
@@ -1539,70 +1541,93 @@ private theorem vIdealU_keep_net (F : DecodablePrimeOrderGroupFamily) (outBits :
     (hnet : (r, st') ∈ (voprfIdealFnNetStep F outBits κ C d netQ st).support) :
     VIdealUInv F C d k st' := by
   cases netQ with
-  | readParams | readBlinded | readResponse => supp_cases hnet [voprfIdealFnNetStep]; exact hinv
+  | readParams | readBlinded | readResponse =>
+    supp_cases hnet [voprfIdealFnNetStep]
+    exact hinv
   | registerKey pk =>
     by_cases hc : (0 : Fin 2) ∈ C ∧ st.committedKey.isNone ∧ F.isElem (d, pk) = true
     · supp_cases hnet [voprfIdealFnNetStep, hc]
       exact ⟨fun h => absurd hc.1 h, hinv.clientCorrupt_pending,
         fun h => absurd hc.1 h.1, hinv.simBlinded_prop⟩
-    · supp_cases hnet [voprfIdealFnNetStep, hc]; exact hinv
+    · supp_cases hnet [voprfIdealFnNetStep, hc]
+      exact hinv
   | deliverToServer a =>
     cases hpk : st.committedKey with
-    | none => supp_cases hnet [voprfIdealFnNetStep, hpk]; exact hinv
+    | none =>
+      supp_cases hnet [voprfIdealFnNetStep, hpk]
+      exact hinv
     | some pk =>
+      have hhonPk : (0 : Fin 2) ∉ C → some pk = some (F.encode d (k • F.generator d)) :=
+        fun h => hpk ▸ hinv.honest_pk h
       by_cases hallow : allowVDeliverToServer F C d st.serverUsed st.allowed st.simResp
           (st.simBlinded.map (·.blindedMsg)) a = true
       · supp_cases hnet [voprfIdealFnNetStep, hpk, hallow] with ⟨cz, sz, _, rfl⟩
         simp only [allowVDeliverToServer, Bool.and_eq_true, decide_eq_true_eq, and_assoc] at hallow
         rcases hallow with ⟨h0', hlt', hauth, -⟩
         by_cases h1 : (1 : Fin 2) ∈ C
-        · exact ⟨fun h => by rw [← hpk]; exact hinv.honest_pk h, hinv.clientCorrupt_pending,
-            fun h => absurd h1 h.2, hinv.simBlinded_prop⟩
+        · exact ⟨hhonPk, hinv.clientCorrupt_pending, fun h => absurd h1 h.2, hinv.simBlinded_prop⟩
         · simp only [h1, ↓reduceIte, Bool.and_eq_true, Option.isNone_iff_eq_none,
             beq_iff_eq] at hauth
           cases hb : st.simBlinded with
           | none => simp [hb] at hauth
           | some sb =>
-            refine ⟨fun h => by rw [← hpk]; exact hinv.honest_pk h, hinv.clientCorrupt_pending,
+            refine ⟨hhonPk, hinv.clientCorrupt_pending,
               fun h01 => ⟨(fun h => nomatch h), fun resp hr => ?_⟩,
-              fun sb' hsb' => by cases hsb'; exact hinv.simBlinded_prop sb hb⟩
-            cases hr
-            exact ⟨by rw [(hinv.honest_resp h01).1 hauth.1], hlt',
-              (hinv.simBlinded_prop sb hb).1, by simp⟩
-      · supp_cases hnet [voprfIdealFnNetStep, hpk, hallow]; exact hinv
+              fun sb' hsb' => ?_⟩
+            · cases hr
+              exact ⟨by rw [(hinv.honest_resp h01).1 hauth.1], hlt',
+                (hinv.simBlinded_prop sb hb).1, by simp⟩
+            · cases hsb'
+              exact hinv.simBlinded_prop sb hb
+      · supp_cases hnet [voprfIdealFnNetStep, hpk, hallow]
+        exact hinv
   | deliverToClient resp =>
     cases hpk : st.committedKey with
-    | none => supp_cases hnet [voprfIdealFnNetStep, hpk]; exact hinv
+    | none =>
+      supp_cases hnet [voprfIdealFnNetStep, hpk]
+      exact hinv
     | some pk =>
+      have hhonPk : (0 : Fin 2) ∉ C → some pk = some (F.encode d (k • F.generator d)) :=
+        fun h => hpk ▸ hinv.honest_pk h
       cases hb : st.simBlinded with
-      | none => supp_cases hnet [voprfIdealFnNetStep, hpk, hb]; exact hinv
+      | none =>
+        supp_cases hnet [voprfIdealFnNetStep, hpk, hb]
+        exact hinv
       | some sb =>
+        have hkeepInv : ∀ hChal',
+            VIdealUInv F C d k
+              { st with committedKey := some pk, simBlinded := some sb, hChal := hChal' } :=
+          fun _ =>
+            ⟨hhonPk, hinv.clientCorrupt_pending,
+              fun h01 => by simpa only [hb] using hinv.honest_resp h01,
+              fun sb' hsb' => Option.some.inj hsb' ▸ hinv.simBlinded_prop sb hb⟩
         by_cases hallow : allowVDeliverToClient F C d st.simResp resp = true
         · have hallow' := hallow
           simp only [allowVDeliverToClient, Bool.and_eq_true, decide_eq_true_eq] at hallow'
           have h1 : (1 : Fin 2) ∉ C := hallow'.1.1
           cases hp : st.pending with
-          | none => have := (hinv.simBlinded_prop sb hb).1; simp [hp] at this
+          | none =>
+            have hsome := (hinv.simBlinded_prop sb hb).1
+            simp [hp] at hsome
           | some inp =>
             supp_cases hnet [voprfIdealFnNetStep, hpk, hb, hallow] with ⟨⟨cz, hChal'⟩, _, hm⟩
             rcases hm with ⟨_, ⟨h0, ⟨_, htab⟩ | ⟨_, rfl, rfl⟩⟩ | ⟨h0, htab⟩⟩ | ⟨_, rfl, rfl⟩
             · supp_cases htab [hp]
               exact ⟨fun h => absurd h0 h, fun h => absurd h h1,
                 fun h => absurd h0 h.1, fun _ h => nomatch h⟩
-            · exact ⟨fun h => by rw [← hpk]; exact hinv.honest_pk h, hinv.clientCorrupt_pending,
-                fun h01 => by simpa only [hb] using hinv.honest_resp h01,
-                fun sb' hsb' => by cases hsb'; exact hinv.simBlinded_prop sb hb⟩
+            · exact hkeepInv hChal'
             · have hresp : st.simResp = some resp := by
-                have hb' := hallow'.1.2; simp only [h0, ↓reduceIte, beq_iff_eq] at hb'; exact hb'
+                have hb' := hallow'.1.2
+                simp only [h0, ↓reduceIte, beq_iff_eq] at hb'
+                exact hb'
               obtain ⟨h1eq, h2le, -⟩ := (hinv.honest_resp ⟨h0, h1⟩).2 resp hresp
               have hlt : st.used < st.allowed := by omega
               supp_cases htab [hp, hlt]
-              exact ⟨fun h => by rw [← hpk]; exact hinv.honest_pk h, fun h => absurd h h1,
+              exact ⟨hhonPk, fun h => absurd h h1,
                 fun _ => ⟨fun _ => h1eq, fun _ h => nomatch h⟩, fun _ h => nomatch h⟩
-            · exact ⟨fun h => by rw [← hpk]; exact hinv.honest_pk h, hinv.clientCorrupt_pending,
-                fun h01 => by simpa only [hb] using hinv.honest_resp h01,
-                fun sb' hsb' => by cases hsb'; exact hinv.simBlinded_prop sb hb⟩
-        · supp_cases hnet [voprfIdealFnNetStep, hpk, hb, hallow]; exact hinv
+            · exact hkeepInv hChal'
+        · supp_cases hnet [voprfIdealFnNetStep, hpk, hb, hallow]
+          exact hinv
 
 private theorem vIdealU_keep_inl (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (i : Fin 2) (x : VOPRFInput)

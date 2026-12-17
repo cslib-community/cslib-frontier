@@ -660,7 +660,8 @@ private theorem runWith_voprfSimHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
       (voprfSimHandleRO F outBits κ C f.toStatus (.hashOut x u) c) f).map
         (fun r => (r.1.1, toVIdealFnCore F d r.1.2 r.2)) =
       voprfIdealFnROStep F outBits κ C d (.hashOut x u) (toVIdealFnCore F d c f) := by
-  have hcd := hc.1; subst hcd
+  have hcd := hc.1
+  subst hcd
   cases hpk : f.committedKey with
   | none =>
     rw [voprfSimHandleRO_hashOut_corruptClient_none F outBits κ h10
@@ -674,8 +675,12 @@ private theorem runWith_voprfSimHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
       (show f.toStatus.committedKey = some pk from hpk) hlk]
     simp only [voprfIdealFnROStep, toVIdealFnCore, RandomOracle.ofList, hlk, h10, false_and,
       not_false_eq_true, and_self, ↓reduceIte, hpk, ProbOracleComp.runWith_bind]
-    have hsc' : f.serverCorrupt = false := by rw [hsc]; exact decide_eq_false h10.1
-    have hcc' : f.clientCorrupt = true := by rw [hcc]; exact decide_eq_true h10.2
+    have hsc' : f.serverCorrupt = false := by
+      rw [hsc]
+      exact decide_eq_false h10.1
+    have hcc' : f.clientCorrupt = true := by
+      rw [hcc]
+      exact decide_eq_true h10.2
     have hstep := runWith_voprfSimEnsureH1 F gen outBits κ C c.desc x c f rfl
     trans ((ProbOracleComp.runWith (fvoprfNetHandler F gen outBits κ C)
         (voprfSimEnsureH1 F x c) f).map
@@ -707,7 +712,8 @@ private theorem runWith_voprfSimHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
           rw [← htab, PMF.map_comp, ← PMF.bind_pure_comp]
           refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ hm => ?_
           rcases VOPRF.evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩
-          simp only [Function.comp_apply, RandomOracle.ofList_cons]; rfl
+          simp only [Function.comp_apply, RandomOracle.ofList_cons]
+          rfl
         · dsimp only [toVIdealFnCore]
           simp only [hlt, ↓reduceIte]
           uc_norm [runWith_norm, fvoprfNetHandler_inl_of_mem F gen outBits κ C h10.2,
@@ -717,7 +723,8 @@ private theorem runWith_voprfSimHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
       · simp only [hu, Bool.false_eq_true, ↓reduceIte]
         exact runWith_voprfSimSampleH2 F gen outBits κ C c.desc x u c₁ f₁
     · rw [hstep, PMF.bind_map]
-      congr 1; funext ⟨t, h1'⟩
+      congr 1
+      funext ⟨t, h1'⟩
       simp only [Function.comp_apply, toVIdealFnCore, hpk, RandomOracle.ofList]
 
 open Classical in
@@ -731,10 +738,12 @@ private theorem runWith_voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily)
       (voprfSimHandleRO F outBits κ C f.toStatus roQ c) f).map
         (fun r => (r.1.1, toVIdealFnCore F d r.1.2 r.2)) =
       voprfIdealFnROStep F outBits κ C d roQ (toVIdealFnCore F d c f) := by
-  have hcd := hc.1; subst hcd
+  have hcd := hc.1
+  subst hcd
   cases roQ with
   | hashGroup d' x =>
-    rw [voprfSimHandleRO_hashGroup]; dsimp only [voprfIdealFnROStep]
+    rw [voprfSimHandleRO_hashGroup]
+    dsimp only [voprfIdealFnROStep]
     by_cases hdd : F.encDesc d' == F.encDesc c.desc
     · simp only [hdd, ↓reduceIte, ProbOracleComp.runWith_bind]
       have hstep := runWith_voprfSimEnsureH1 F gen outBits κ C c.desc x c f rfl
@@ -747,7 +756,8 @@ private theorem runWith_voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily)
         obtain ⟨⟨t, rfl⟩, -, -⟩ := voprfSimEnsureH1_keep F gen outBits κ C c.desc x c f hc hmem
         simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Function.comp_apply,
           blindWord_ofUnit_encode, decodeUnit_ofUnit]
-      · rw [hstep, PMF.map_comp]; rfl
+      · rw [hstep, PMF.map_comp]
+        rfl
     · simp only [hdd, Bool.false_eq_true, ↓reduceIte, stepVROOtherFn]
       cases hlk : c.roOther.lookup (.hashGroup d' x) with
       | some v =>
@@ -757,7 +767,9 @@ private theorem runWith_voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily)
         rw [@RandomOracle.answer_of_none (VOPRFROQuery F) _ _ _ _ (.hashGroup d' x) hlk]
         simp only [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure, voprfROSample,
           pmf_norm]
-        congr 1; funext ⟨_, w⟩; simp [toVIdealFnCore, RandomOracle.ofList_cons]
+        congr 1
+        funext ⟨_, w⟩
+        simp [toVIdealFnCore, RandomOracle.ofList_cons]
   | hashOut x u =>
     cases hlk : c.h2Cache.lookup (x, u) with
     | some y =>
@@ -774,7 +786,8 @@ private theorem runWith_voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily)
             ↓reduceIte]
           exact runWith_voprfSimSampleH2 F gen outBits κ C c.desc x u c f
   | hashChal d' tr =>
-    rw [voprfSimHandleRO_hashChal]; dsimp only [voprfIdealFnROStep]
+    rw [voprfSimHandleRO_hashChal]
+    dsimp only [voprfIdealFnROStep]
     by_cases hdd : F.encDesc d' == F.encDesc c.desc
     · simp only [hdd, ↓reduceIte, ProbOracleComp.runWith_bind]
       have hstep := runWith_voprfSimEnsureHChal F gen outBits κ C c.desc tr c f hc
@@ -787,7 +800,8 @@ private theorem runWith_voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily)
         obtain ⟨hlt, -, -⟩ := voprfSimEnsureHChal_keep F gen outBits κ C c.desc tr c f hc hmem
         simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Function.comp_apply,
           ZMod.val_natCast_of_lt hlt]
-      · rw [hstep, PMF.map_comp]; rfl
+      · rw [hstep, PMF.map_comp]
+        rfl
     · simp only [hdd, Bool.false_eq_true, ↓reduceIte, stepVROOtherFn]
       cases hlk : c.roOther.lookup (.hashChal d' tr) with
       | some v =>
@@ -797,7 +811,9 @@ private theorem runWith_voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily)
         rw [@RandomOracle.answer_of_none (VOPRFROQuery F) _ _ _ _ (.hashChal d' tr) hlk]
         simp only [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure, voprfROSample,
           pmf_norm]
-        congr 1; funext ch; simp [toVIdealFnCore, RandomOracle.ofList_cons]
+        congr 1
+        funext ch
+        simp [toVIdealFnCore, RandomOracle.ofList_cons]
 
 open Classical in
 private theorem runWith_voprfSimHandleNet_deliverServer (F : DecodablePrimeOrderGroupFamily)
@@ -808,13 +824,15 @@ private theorem runWith_voprfSimHandleNet_deliverServer (F : DecodablePrimeOrder
       (voprfSimHandleNet F C f.toStatus (.deliverToServer a) c) f).map
         (fun r => (r.1.1, toVIdealFnCore F d r.1.2 r.2)) =
       voprfIdealFnNetStep F outBits κ C d (.deliverToServer a) (toVIdealFnCore F d c f) := by
-  have hcd := hc.1; subst hcd
+  have hcd := hc.1
+  subst hcd
   cases hpk : f.committedKey with
   | none => simp [voprfSimHandleNet, voprfIdealFnNetStep, toVIdealFnCore, VOPRFState.toStatus, hpk]
   | some pk =>
     have hmap : Option.map (·.blindedMsg) (toVIdealFnCore F c.desc c f).simBlinded =
         Option.map Prod.snd c.simBlinded := by
-      dsimp only [toVIdealFnCore]; cases c.simBlinded <;> rfl
+      dsimp only [toVIdealFnCore]
+      cases c.simBlinded <;> rfl
     simp only [voprfSimHandleNet, voprfIdealFnNetStep, VOPRFState.toStatus, hpk]
     rw [show (toVIdealFnCore F c.desc c f).committedKey = some pk from hpk,
       show (toVIdealFnCore F c.desc c f).serverUsed = c.serverUsed from rfl,
@@ -824,44 +842,45 @@ private theorem runWith_voprfSimHandleNet_deliverServer (F : DecodablePrimeOrder
         (c.simBlinded.map Prod.snd) a = true
     · simp only [ha, ↓reduceIte, ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure,
         ProbComp.eval_uniform, pmf_norm]
-      congr 1; funext cz; congr 1; funext sz
-      congr 1; refine Prod.ext rfl ?_
+      congr 1
+      funext cz
+      congr 1
+      funext sz
+      congr 1
+      refine Prod.ext rfl ?_
       dsimp only [toVIdealFnCore, RandomOracle.ofList]
+      have hchalNone : ∀ tr₀ : DLEQTranscript,
+          (fun tr => Option.map (Nat.cast : ℕ → ZMod (F.order c.desc))
+            (List.lookup tr ((tr₀, cz.val) :: c.hChalCache))) =
+          Function.update
+            (fun tr => Option.map (Nat.cast : ℕ → ZMod (F.order c.desc))
+              (List.lookup tr c.hChalCache))
+            tr₀ (some cz) := fun tr₀ => by
+        funext tr'
+        by_cases ht : tr' = tr₀
+        · subst ht
+          simp [Function.update]
+        · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr ht, Function.update_of_ne ht]
       by_cases h1 : (1 : Fin 2) ∉ C
       · simp only [h1, not_false_eq_true, ↓reduceIte]
         cases hsb : c.simBlinded with
         | none =>
           simp only [Option.map_none, hpk, VOPRFIdealFnState.mk.injEq, true_and, and_true]
-          generalize htr : dleqVerifyTranscript F c.desc pk a _ _ = tr₀
-          cases hlk : c.hChalCache.lookup tr₀ with
+          cases c.hChalCache.lookup _ with
           | some _ => rfl
-          | none =>
-            funext tr'
-            by_cases ht : tr' = tr₀
-            · subst ht; simp [Function.update]
-            · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr ht, Function.update_of_ne ht]
+          | none => exact hchalNone _
         | some p =>
           rcases p with ⟨sc, msg⟩
           obtain ⟨r, rfl⟩ := hc.2.2.2 sc msg hsb
           simp only [Option.map_some, decodeUnit_ofUnit, hpk, VOPRFIdealFnState.mk.injEq,
             true_and, and_true]
-          generalize htr : dleqVerifyTranscript F c.desc pk a _ _ = tr₀
-          cases hlk : c.hChalCache.lookup tr₀ with
+          cases c.hChalCache.lookup _ with
           | some _ => rfl
-          | none =>
-            funext tr'
-            by_cases ht : tr' = tr₀
-            · subst ht; simp [Function.update]
-            · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr ht, Function.update_of_ne ht]
+          | none => exact hchalNone _
       · simp only [h1, ↓reduceIte, hpk, VOPRFIdealFnState.mk.injEq, true_and, and_true]
-        generalize htr : dleqVerifyTranscript F c.desc pk a _ _ = tr₀
-        cases hlk : c.hChalCache.lookup tr₀ with
+        cases c.hChalCache.lookup _ with
         | some _ => rfl
-        | none =>
-          funext tr'
-          by_cases ht : tr' = tr₀
-          · subst ht; simp [Function.update]
-          · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr ht, Function.update_of_ne ht]
+        | none => exact hchalNone _
     · simp [ha]
 
 open Classical in
@@ -1098,19 +1117,24 @@ private theorem voprfSimHandleNet_keep (F : DecodablePrimeOrderGroupFamily)
     VCoreInv F d c' ∧ VFStateInv F κ C d f' := by
   cases netQ with
   | readParams | readBlinded | readResponse =>
-    supp_cases h [voprfSimHandleNet, runWith_norm]; exact ⟨hc, hf⟩
+    supp_cases h [voprfSimHandleNet, runWith_norm]
+    exact ⟨hc, hf⟩
   | registerKey pk =>
     simp only [voprfSimHandleNet] at h
     split_ifs at h
     · supp_cases h [runWith_norm, fvoprfNetHandler_inr] with ⟨⟨_, f₂⟩, hb, h2⟩
       rcases h2 with ⟨⟨rfl, rfl⟩, rfl⟩
-      rcases hb with ⟨⟨_, _⟩, hb', hEq⟩; cases hEq
+      rcases hb with ⟨⟨_, _⟩, hb', hEq⟩
+      cases hEq
       exact ⟨hc, fvoprfOnBackdoor_vfstate_inv F outBits κ C d _ f hf hb'⟩
-    · supp_cases h [runWith_norm]; exact ⟨hc, hf⟩
+    · supp_cases h [runWith_norm]
+      exact ⟨hc, hf⟩
   | deliverToServer a =>
     simp only [voprfSimHandleNet] at h
     cases hpk : f.toStatus.committedKey with
-    | none => supp_cases h [hpk, runWith_norm]; exact ⟨hc, hf⟩
+    | none =>
+      supp_cases h [hpk, runWith_norm]
+      exact ⟨hc, hf⟩
     | some pk =>
       simp only [hpk] at h
       by_cases ha : allowVDeliverToServer F C c.desc c.serverUsed f.toStatus.allowed c.simResp
@@ -1121,21 +1145,33 @@ private theorem voprfSimHandleNet_keep (F : DecodablePrimeOrderGroupFamily)
         refine ⟨⟨hcd, hh1, fun tr' ch' hlu => ?_, hsb⟩, hf⟩
         generalize htr : dleqVerifyTranscript F c.desc pk a _ _ = tr₀ at hlu
         cases hlk : c.hChalCache.lookup tr₀ with
-        | some _ => rw [hlk] at hlu; exact hch tr' ch' hlu
+        | some _ =>
+          rw [hlk] at hlu
+          exact hch tr' ch' hlu
         | none =>
           rw [hlk, List.lookup_cons] at hlu
           by_cases ht : (tr' == tr₀) = true
-          · rw [ht] at hlu; cases hlu; rw [← hcd]; exact cz.val_lt
-          · simp only [Bool.not_eq_true] at ht; rw [ht] at hlu; exact hch tr' ch' hlu
+          · rw [ht] at hlu
+            cases hlu
+            rw [← hcd]
+            exact cz.val_lt
+          · simp only [Bool.not_eq_true] at ht
+            rw [ht] at hlu
+            exact hch tr' ch' hlu
       · simp only [ha, Bool.false_eq_true, ↓reduceIte] at h
-        supp_cases h [runWith_norm]; exact ⟨hc, hf⟩
+        supp_cases h [runWith_norm]
+        exact ⟨hc, hf⟩
   | deliverToClient resp =>
     simp only [voprfSimHandleNet] at h
     cases hpk : f.toStatus.committedKey with
-    | none => supp_cases h [hpk, runWith_norm]; exact ⟨hc, hf⟩
+    | none =>
+      supp_cases h [hpk, runWith_norm]
+      exact ⟨hc, hf⟩
     | some pk =>
       cases hsb : c.simBlinded with
-      | none => supp_cases h [hpk, hsb, runWith_norm]; exact ⟨hc, hf⟩
+      | none =>
+        supp_cases h [hpk, hsb, runWith_norm]
+        exact ⟨hc, hf⟩
       | some p =>
         simp only [hpk, hsb] at h
         by_cases ha : allowVDeliverToClient F C c.desc c.simResp resp = true
@@ -1145,18 +1181,23 @@ private theorem voprfSimHandleNet_keep (F : DecodablePrimeOrderGroupFamily)
           split_ifs at hm2
           · supp_cases hm2 [runWith_norm, fvoprfNetHandler_inr] with ⟨⟨_, f₂⟩, hb, h3⟩
             rcases h3 with ⟨⟨rfl, rfl⟩, rfl⟩
-            rcases hb with ⟨⟨_, _⟩, hb', hEq⟩; cases hEq
-            exact ⟨⟨hc₁.1, hc₁.2.1, hc₁.2.2.1, fun _ _ heq => by cases heq⟩,
+            rcases hb with ⟨⟨_, _⟩, hb', hEq⟩
+            cases hEq
+            exact ⟨⟨hc₁.1, hc₁.2.1, hc₁.2.2.1, fun _ _ heq => nomatch heq⟩,
               fvoprfOnBackdoor_vfstate_inv F outBits κ C d _ f₁ hf hb'⟩
-          · supp_cases hm2 [runWith_norm]; exact ⟨hc₁, hf⟩
+          · supp_cases hm2 [runWith_norm]
+            exact ⟨hc₁, hf⟩
           · supp_cases hm2 [runWith_norm, fvoprfNetHandler_inr] with ⟨⟨_, f₂⟩, hb, h3⟩
             rcases h3 with ⟨⟨rfl, rfl⟩, rfl⟩
-            rcases hb with ⟨⟨_, _⟩, hb', hEq⟩; cases hEq
-            exact ⟨⟨hc₁.1, hc₁.2.1, hc₁.2.2.1, fun _ _ heq => by cases heq⟩,
+            rcases hb with ⟨⟨_, _⟩, hb', hEq⟩
+            cases hEq
+            exact ⟨⟨hc₁.1, hc₁.2.1, hc₁.2.2.1, fun _ _ heq => nomatch heq⟩,
               fvoprfOnBackdoor_vfstate_inv F outBits κ C d _ f₁ hf hb'⟩
-          · supp_cases hm2 [runWith_norm]; exact ⟨hc₁, hf⟩
+          · supp_cases hm2 [runWith_norm]
+            exact ⟨hc₁, hf⟩
         · simp only [ha, Bool.false_eq_true, ↓reduceIte] at h
-          supp_cases h [runWith_norm]; exact ⟨hc, hf⟩
+          supp_cases h [runWith_norm]
+          exact ⟨hc, hf⟩
 
 private theorem voprfSimInitCore_inv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (sim : VOPRFSimState F) (f : VOPRFState F.Desc (List Bool)) (hfd : f.param = d)
