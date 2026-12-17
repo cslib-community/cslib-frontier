@@ -271,7 +271,7 @@ example :
       (∀ i, Q.evalEval (α i) (w i) = 0) ∧
       ∀ Q₀, Sudan.IsInterpolant α w 1 2 Q₀ → Q.natDegree ≤ Q₀.natDegree := by
   intro α w Q
-  have hcard : Fintype.card (Fin 5) < #(Sudan.monomials 1 2) := by decide
+  have hcard : 5 < #(Sudan.monomials 1 2) := by decide
   refine ⟨Sudan.isInterpolant_toBivPoly_interpolantCompute α w (by decide) hcard,
     Sudan.weightedDegreeLE_toBivPoly_interpolantCompute α w 1 2,
     Sudan.evalEval_toBivPoly_interpolantCompute α w 1 2,
@@ -293,8 +293,7 @@ example :
   have hnodup : enumF.Nodup := by decide
   have hfull : ∀ a : ZMod 5, a ∈ enumF := by decide
   have hα : Function.Injective α := by decide
-  have hlt : 2 * (2 - 1) * Fintype.card (Fin 5) < (2 + 1) * (2 + 2) := by decide
-  have hcard : Fintype.card (Fin 5) < #(Sudan.monomials (2 - 1) 2) := by decide
+  have hlt : 2 * (2 - 1) * 5 < (2 + 1) * (2 + 2) := by decide
   have htrim : CoeffList.IsTrimmed ([1, 1] : List (ZMod 5)) :=
     CoeffList.isTrimmed_append_singleton [1] (by decide)
   have hev (i : Fin 5) : (ofCoeffList ([1, 1] : List (ZMod 5))).eval (α i) = 1 + α i := by
@@ -311,12 +310,9 @@ example :
   have hmem : ([1, 1] : List (ZMod 5)) ∈ L :=
     (mem_sudanDecodeCoeffs_iff_of_lt hfull hα (by decide) hlt [1, 1]).mpr
       ⟨htrim, by decide, hagree⟩
-  have hfin1 : (L.map ofCoeffList).toFinset = Cslib.Code.sudan α w 2 2 :=
-    toFinset_map_sudanDecodeCoeffs_eq_sudan hfull hα (by decide) hcard
-  have hfin2 : (L.map ofCoeffList).toFinset = Cslib.Code.sudan α w 2 2 :=
-    toFinset_map_sudanDecodeCoeffs_eq_sudan_of_lt hfull hα (by decide) hlt
   exact ⟨hmem, fun _ hcs => sudanDecodeCoeffs_spec hcs,
-    length_sudanDecodeCoeffs_mul_le hnodup α w 2 2, hfin1.trans (hfin2.symm.trans hfin1),
+    length_sudanDecodeCoeffs_mul_le hnodup α w 2 2,
+    toFinset_map_sudanDecodeCoeffs_eq_sudan hfull hα (by decide),
     mem_sudanDecodeEval_of_mem_reedSolomon hfull hα (by decide) hlt hc_rs hc_agree⟩
 
 example :
@@ -330,7 +326,7 @@ example :
       ∀ Q₀, GuruswamiSudan.IsInterpolant α w 4 1 11 Q₀ → Q.natDegree ≤ Q₀.natDegree := by
   intro α w Q
   let : Fact (Nat.Prime 7) := ⟨by decide⟩
-  have hcard : Fintype.card (Fin 7) * (4 * (4 + 1) / 2) < #(Sudan.monomials 1 11) := by decide
+  have hcard : 7 * (4 * (4 + 1) / 2) < #(Sudan.monomials 1 11) := by decide
   refine ⟨GuruswamiSudan.isInterpolant_toBivPoly_interpolantCompute α w (by decide) hcard,
     GuruswamiSudan.weightedDegreeLE_toBivPoly_interpolantCompute α w 4 1 11,
     GuruswamiSudan.vanishes_toBivPoly_interpolantCompute α w 4 1 11,
@@ -348,16 +344,16 @@ example :
         11 < 4 * #{i : Fin 7 | (ofCoeffList cs).eval (α i) = w i}) ∧
       L.length * (2 - 1) ≤ 11 ∧
       (L.map ofCoeffList).toFinset = Cslib.Code.guruswamiSudan α w 4 2 11 ∧
+      c ∈ guruswamiSudanDecodeEval enumF α w 4 2 11 ∧
+      ([1, 1] : List (ZMod 7)) ∈ L ∧
       c ∈ guruswamiSudanDecodeEval enumF α w 4 2 11 := by
   intro enumF α c w L
   let : Fact (Nat.Prime 7) := ⟨by decide⟩
   have hnodup : enumF.Nodup := by decide
   have hfull : ∀ a : ZMod 7, a ∈ enumF := by decide
   have hα : Function.Injective α := by decide
-  have he : Fintype.card (Fin 7) * (2 - 1) < (Fintype.card (Fin 7) - 4) ^ 2 := by decide
-  have hlt : Fintype.card (Fin 7) * (2 - 1) * 4 * (4 + 1) < (11 + 1) * (11 + 2) := by decide
-  have hcard : Fintype.card (Fin 7) * (4 * (4 + 1) / 2) < #(Sudan.monomials (2 - 1) 11) := by
-    decide
+  have he : 7 * (2 - 1) < (7 - 4) ^ 2 := by decide
+  have hlt : 7 * (2 - 1) * 4 * (4 + 1) < (11 + 1) * (11 + 2) := by decide
   have htrim : CoeffList.IsTrimmed ([1, 1] : List (ZMod 7)) :=
     CoeffList.isTrimmed_append_singleton [1] (by decide)
   have hev (i : Fin 7) : (ofCoeffList ([1, 1] : List (ZMod 7))).eval (α i) = 1 + α i := by
@@ -384,15 +380,10 @@ example :
     mem_guruswamiSudanDecodeEval_johnson_of_mem_reedSolomon hfull hα (by decide) he hc_rs hcdist
   have hc2 : c ∈ guruswamiSudanDecodeEval enumF α w 4 2 11 :=
     mem_guruswamiSudanDecodeEval_of_mem_reedSolomon hfull hα (by decide) hlt hc_rs hagree
-  have hfin1 :=
-    toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan (w := w) hfull hα (by decide) hcard
-  have hfin2 :=
-    toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan_of_lt
-      (w := w) hfull hα (by decide) hlt
-  have hcheck := And.intro hmem1 (And.intro hmem2 (And.intro hc1 hc2))
-  exact ⟨hcheck.2.1, fun _ hcs => guruswamiSudanDecodeCoeffs_spec hcs,
+  exact ⟨hmem1, fun _ hcs => guruswamiSudanDecodeCoeffs_spec hcs,
     length_guruswamiSudanDecodeCoeffs_mul_le hnodup α w 4 2 11,
-    hfin1.trans (hfin2.symm.trans hfin1), hcheck.2.2.2⟩
+    toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan (w := w) hfull hα (by decide),
+    hc1, hmem2, hc2⟩
 
 example :
     let enumF : List (ZMod 5) := [0, 1, 2, 3, 4]

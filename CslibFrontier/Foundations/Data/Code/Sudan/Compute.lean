@@ -11,7 +11,8 @@ public import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 public import CslibFrontier.Foundations.Data.Code.RothRuckenstein
 public import CslibFrontier.Foundations.Data.Code.Sudan
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.Arith
-public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # Computable Sudan and Guruswami–Sudan List Decoding via Elimination and `CoeffList`
@@ -160,19 +161,6 @@ private theorem toBivPoly_trimBivRows {R : Type*} [Semiring R] [DecidableEq R]
       rw [toBivPoly_nil, toBivPoly_cons, hr, hrs, map_zero, mul_zero, add_zero]
     · rw [toBivPoly_cons, toBivPoly_cons, ofCoeffList_trim, ih]
 
-private theorem isTrimmed_of_mem_trimBivRows {R : Type*} [Zero R] [DecidableEq R]
-    {Q : List (List R)} {r : List R} (hr : r ∈ trimBivRows Q) : CoeffList.IsTrimmed r := by
-  induction Q with
-  | nil => simp [trimBivRows] at hr
-  | cons q qs ih =>
-    unfold trimBivRows at hr
-    dsimp only at hr
-    split_ifs at hr with h
-    · simp at hr
-    · rcases List.mem_cons.mp hr with rfl | hr'
-      · exact isTrimmed_trim q
-      · exact ih hr'
-
 private theorem trimBivRows_eq_nil_iff {R : Type*} [Semiring R] [DecidableEq R]
     (Q : List (List R)) : trimBivRows Q = [] ↔ toBivPoly Q = 0 := by
   refine ⟨fun h => by rw [← toBivPoly_trimBivRows, h, toBivPoly_nil], fun h => ?_⟩
@@ -240,176 +228,93 @@ private theorem evalCoeffList_evalZeroBiv {F : Type*} [Field F] (Q : List (List 
     evalCoeffList β (evalZeroBiv Q) = (RothRuckenstein.evalZeroPoly (toBivPoly Q)).eval β := by
   rw [← eval_ofCoeffList, ofCoeffList_evalZeroBiv]
 
-private def trailingZerosList {R : Type*} [Zero R] [DecidableEq R] : List R → ℕ
-  | [] => 0
-  | a :: l => if a = 0 then trailingZerosList l + 1 else 0
+private theorem le_foldl_max_length {R : Type*} :
+    ∀ (Q : List (List R)) (m : ℕ),
+      m ≤ Q.foldl (fun a r => max a r.length) m ∧
+        ∀ r ∈ Q, r.length ≤ Q.foldl (fun a r => max a r.length) m
+  | [], _ => ⟨le_rfl, fun _ h => by simp at h⟩
+  | r :: rs, m =>
+    let ⟨h1, h2⟩ := le_foldl_max_length rs (max m r.length)
+    ⟨(le_max_left m r.length).trans h1, fun q hq => (List.mem_cons.mp hq).elim
+      (fun e => e ▸ (le_max_right m r.length).trans h1) (h2 q)⟩
 
-private theorem getD_trailingZerosList {R : Type*} [Zero R] [DecidableEq R] {r : List R}
-    (ht : CoeffList.IsTrimmed r) (hne : r ≠ []) :
-    r.getD (trailingZerosList r) 0 ≠ 0 ∧ ∀ i < trailingZerosList r, r.getD i 0 = 0 := by
-  induction r with
-  | nil => exact absurd rfl hne
-  | cons a l ih =>
-    unfold trailingZerosList
-    by_cases ha : a = 0
-    · subst ha
-      have hl_ne : l ≠ [] := fun h0 => by
-        subst h0
-        have htr := ht.trim_eq
-        simp [CoeffList.trim_cons] at htr
-      have hl_trim : CoeffList.IsTrimmed l := by
-        obtain ⟨m, c, hc, hm⟩ := ht.exists_append_singleton (List.cons_ne_nil 0 l)
-        cases m with
-        | nil => simp [hl_ne] at hm
-        | cons _ m' =>
-          have hm' : l = m' ++ [c] := (List.cons.inj hm).2
-          exact hm' ▸ CoeffList.isTrimmed_append_singleton m' hc
-      obtain ⟨h1, h2⟩ := ih hl_trim hl_ne
-      simp only [↓reduceIte, List.getD_cons_succ]
-      refine ⟨h1, fun i hi => ?_⟩
-      cases i with
-      | zero => rfl
-      | succ i => exact h2 i (Nat.lt_of_succ_lt_succ hi)
-    · simp [ha]
-
-private def minTrailingZeros {R : Type*} [Zero R] [DecidableEq R] : List (List R) → Option ℕ
-  | [] => none
-  | r :: rs =>
-    if r.isEmpty then minTrailingZeros rs
-    else
-      match minTrailingZeros rs with
-      | none => some (trailingZerosList r)
-      | some m => some (min (trailingZerosList r) m)
-
-private theorem minTrailingZeros_spec {R : Type*} [Zero R] [DecidableEq R] {Q : List (List R)}
-    (ht : ∀ r ∈ Q, CoeffList.IsTrimmed r) :
-    (minTrailingZeros Q = none → ∀ r ∈ Q, r = []) ∧
-      (∀ k, minTrailingZeros Q = some k →
-        (∀ r ∈ Q, ∀ i < k, r.getD i 0 = 0) ∧
-        (∃ r ∈ Q, r.getD k 0 ≠ 0)) := by
-  induction Q with
-  | nil => simp [minTrailingZeros]
-  | cons r rs ih =>
-    have hrs := ih fun q hq => ht q (List.mem_cons_of_mem r hq)
-    unfold minTrailingZeros
-    cases hr : r.isEmpty with
-    | true =>
-      simp only [↓reduceIte]
-      have hr_nil : r = [] := List.isEmpty_iff.mp hr
-      refine ⟨fun h q hq => (List.mem_cons.mp hq).elim (fun e => e ▸ hr_nil) (hrs.1 h q),
-        fun k hk => ?_⟩
-      obtain ⟨hall, hex⟩ := hrs.2 k hk
-      refine ⟨fun q hq i hi => ?_, ?_⟩
-      · rcases List.mem_cons.mp hq with rfl | hq'
-        · simp [hr_nil]
-        · exact hall q hq' i hi
-      · obtain ⟨q, hq, hne⟩ := hex
-        exact ⟨q, List.mem_cons_of_mem r hq, hne⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have hr_ne : r ≠ [] := List.isEmpty_eq_false_iff.mp hr
-      have hr_trim : CoeffList.IsTrimmed r := ht r List.mem_cons_self
-      obtain ⟨hr1, hr2⟩ := getD_trailingZerosList hr_trim hr_ne
-      cases hm : minTrailingZeros rs with
-      | none =>
-        refine ⟨fun h => by simp at h, fun k hk => ?_⟩
-        simp only [Option.some.injEq] at hk
-        subst hk
-        refine ⟨fun q hq i hi => ?_, ⟨r, List.mem_cons_self, hr1⟩⟩
-        rcases List.mem_cons.mp hq with rfl | hq'
-        · exact hr2 i hi
-        · rw [hrs.1 hm q hq']
-          rfl
-      | some m =>
-        refine ⟨fun h => by simp at h, fun k hk => ?_⟩
-        simp only [Option.some.injEq] at hk
-        subst hk
-        obtain ⟨hall, q, hq, hqne⟩ := hrs.2 m hm
-        refine ⟨fun s hs i hi => ?_, ?_⟩
-        · rcases List.mem_cons.mp hs with rfl | hs'
-          · exact hr2 i (lt_of_lt_of_le hi (min_le_left _ _))
-          · exact hall s hs' i (lt_of_lt_of_le hi (min_le_right _ _))
-        · rcases le_total (trailingZerosList r) m with hle | hle
-          · rw [min_eq_left hle]
-            exact ⟨r, List.mem_cons_self, hr1⟩
-          · rw [min_eq_right hle]
-            exact ⟨q, List.mem_cons_of_mem r hq, hqne⟩
-
-private theorem stripX_zero {F : Type*} [Field F] :
-    RothRuckenstein.stripX (0 : F[X][Y]) = 0 := by
-  have hx := RothRuckenstein.C_X_pow_mul_stripX (0 : F[X][Y])
-  have hcx : (C (X ^ RothRuckenstein.xVal (0 : F[X][Y])) : F[X][Y]) ≠ 0 :=
-    Polynomial.C_ne_zero.mpr (pow_ne_zero _ Polynomial.X_ne_zero)
-  exact (mul_eq_zero.mp hx).resolve_left hcx
+private def minXValBiv {R : Type*} [Zero R] [DecidableEq R] (Q : List (List R)) : Option ℕ :=
+  let maxLen := Q.foldl (fun a r => max a r.length) 0
+  (List.range maxLen).find? fun i => Q.any fun r => decide (r.getD i 0 ≠ 0)
 
 private def stripXBiv {R : Type*} [Zero R] [DecidableEq R] (Q : List (List R)) : List (List R) :=
-  let Qt := trimBivRows Q
-  match minTrailingZeros Qt with
+  match minXValBiv Q with
   | none => []
-  | some k => trimBivRows (Qt.map (·.drop k))
+  | some k => trimBivRows (Q.map (·.drop k))
 
 private theorem toBivPoly_stripXBiv {F : Type*} [Field F] [DecidableEq F] (Q : List (List F)) :
     toBivPoly (stripXBiv Q) = RothRuckenstein.stripX (toBivPoly Q) := by
-  by_cases hQ0 : toBivPoly Q = 0
-  · simp [stripXBiv, (trimBivRows_eq_nil_iff Q).mpr hQ0, minTrailingZeros, toBivPoly_nil, hQ0,
-      stripX_zero]
-  obtain ⟨hnone, hsome⟩ := minTrailingZeros_spec (fun r (hr : r ∈ trimBivRows Q) =>
-    isTrimmed_of_mem_trimBivRows hr)
-  cases hm : minTrailingZeros (trimBivRows Q) with
+  unfold stripXBiv minXValBiv
+  dsimp only
+  cases hfind : (List.range (Q.foldl (fun a r => max a r.length) 0)).find?
+      (fun i => Q.any fun r => decide (r.getD i 0 ≠ 0)) with
   | none =>
-    exfalso
-    apply hQ0
-    rw [← toBivPoly_trimBivRows Q]
-    ext j a
-    simp only [coeff_coeff_toBivPoly, Polynomial.coeff_zero, List.getD_eq_getElem?_getD]
-    cases hget : (trimBivRows Q)[j]? with
-    | none => rfl
-    | some r => simp [hnone hm r (List.mem_of_getElem? hget)]
-  | some k =>
-    obtain ⟨hall_lt, r₀, hr₀, hr₀ne⟩ := hsome k hm
-    obtain ⟨j₀, hj₀lt, hj₀eq⟩ := List.getElem_of_mem hr₀
-    have hPQ_k : ((toBivPoly Q).coeff j₀).coeff k ≠ 0 := by
-      rw [← toBivPoly_trimBivRows Q, coeff_coeff_toBivPoly, List.getD_eq_getElem _ _ hj₀lt, hj₀eq]
-      exact hr₀ne
-    have hPQ_lt : ∀ j a, a < k → ((toBivPoly Q).coeff j).coeff a = 0 := by
-      intro j a ha
-      simp only [← toBivPoly_trimBivRows Q, coeff_coeff_toBivPoly, List.getD_eq_getElem?_getD]
-      cases hget : (trimBivRows Q)[j]? with
+    have hQ0 : toBivPoly Q = 0 := by
+      ext b a
+      rw [coeff_coeff_toBivPoly, Polynomial.coeff_zero, Polynomial.coeff_zero,
+        List.getD_eq_getElem?_getD (l := Q)]
+      cases hq : Q[b]? with
       | none => rfl
-      | some r => exact hall_lt r (List.mem_of_getElem? hget) a ha
-    have hmul_k : C (X ^ k) * toBivPoly (stripXBiv Q) = toBivPoly Q := by
-      rw [stripXBiv]
-      dsimp only
-      rw [hm, toBivPoly_trimBivRows, ← toBivPoly_trimBivRows Q]
+      | some r =>
+        by_contra hne
+        rw [Option.getD_some] at hne
+        have hlt : a < Q.foldl (fun a r => max a r.length) 0 :=
+          (Nat.lt_of_not_ge fun hge => hne (List.getD_eq_default _ _ hge)).trans_le
+            ((le_foldl_max_length Q 0).2 r (List.mem_of_getElem? hq))
+        exact absurd (List.any_eq_true.mpr ⟨r, List.mem_of_getElem? hq, decide_eq_true hne⟩)
+          (List.find?_eq_none.mp hfind a (List.mem_range.mpr hlt))
+    have hx := RothRuckenstein.C_X_pow_mul_stripX (0 : F[X][Y])
+    rw [toBivPoly_nil, hQ0]
+    exact ((mul_eq_zero.mp hx).resolve_left
+      (Polynomial.C_ne_zero.mpr (pow_ne_zero _ Polynomial.X_ne_zero))).symm
+  | some k =>
+    obtain ⟨hpk, idx, _, hidx_eq, hmin⟩ := List.find?_eq_some_iff_getElem.mp hfind
+    simp only [List.getElem_range] at hidx_eq hmin
+    subst hidx_eq
+    obtain ⟨r₀, hr₀, hr₀ne⟩ := List.any_eq_true.mp hpk
+    obtain ⟨j₀, hj₀lt, hj₀eq⟩ := List.getElem_of_mem hr₀
+    have hPQ_k : ((toBivPoly Q).coeff j₀).coeff idx ≠ 0 := by
+      simpa only [coeff_coeff_toBivPoly, List.getD_eq_getElem _ _ hj₀lt, hj₀eq] using
+        of_decide_eq_true hr₀ne
+    have hQ0 : toBivPoly Q ≠ 0 := fun h0 => hPQ_k (by simp only [h0, Polynomial.coeff_zero])
+    have hPQ_lt : ∀ j a, a < idx → ((toBivPoly Q).coeff j).coeff a = 0 := fun j a ha => by
+      rw [coeff_coeff_toBivPoly, List.getD_eq_getElem?_getD (l := Q)]
+      cases hget : Q[j]? with
+      | none => rfl
+      | some r =>
+        exact (by simpa only [Bool.not_eq_eq_eq_not, Bool.not_true, List.any_eq_false,
+          decide_eq_true_eq, not_not] using hmin a ha : ∀ s ∈ Q, s.getD a 0 = 0)
+          r (List.mem_of_getElem? hget)
+    have hmul_k : C (X ^ idx) * toBivPoly (trimBivRows (Q.map (·.drop idx))) = toBivPoly Q := by
+      rw [toBivPoly_trimBivRows]
       ext j a
       rw [Polynomial.coeff_C_mul, coeff_toBivPoly, Polynomial.coeff_X_pow_mul']
       split_ifs with hka
       · simp only [coeff_ofCoeffList, coeff_coeff_toBivPoly, List.getD_eq_getElem?_getD,
           List.getElem?_map]
-        cases hget : (trimBivRows Q)[j]? with
-        | none => simp
-        | some r => simp [List.getElem?_drop, Nat.add_sub_of_le hka]
-      · rw [coeff_toBivPoly, coeff_ofCoeffList]
-        simpa only [← toBivPoly_trimBivRows Q, coeff_coeff_toBivPoly] using
+        cases Q[j]? <;> simp [List.getElem?_drop, Nat.add_sub_of_le hka]
+      · simpa only [coeff_toBivPoly, coeff_ofCoeffList, coeff_coeff_toBivPoly] using
           (hPQ_lt j a (Nat.lt_of_not_ge hka)).symm
     have hx := RothRuckenstein.C_X_pow_mul_stripX (toBivPoly Q)
     set x := RothRuckenstein.xVal (toBivPoly Q)
-    have hxk : x ≤ k := Nat.le_of_not_lt fun hlt' => by
-      have h0 := congrArg (fun P : F[X][Y] => (P.coeff j₀).coeff k) hx.symm
-      rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_mul', ite_eq_right (not_le.mpr hlt')]
-        at h0
-      exact hPQ_k h0
-    have hkx : k ≤ x := by
-      have hne_zero := RothRuckenstein.evalZeroPoly_stripX_ne_zero hQ0
-      obtain ⟨j₁, hj₁⟩ : ∃ j, (RothRuckenstein.evalZeroPoly
-          (RothRuckenstein.stripX (toBivPoly Q))).coeff j ≠ 0 := by_contra fun h =>
-        hne_zero (poly_eq_zero_of_coeff_eq_zero fun j => not_not.mp (not_exists.mp h j))
+    have hxk : x ≤ idx := Nat.le_of_not_lt fun hlt' => hPQ_k <| by
+      have h0 := congrArg (fun P : F[X][Y] => (P.coeff j₀).coeff idx) hx.symm
+      rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_mul'] at h0
+      simpa only [not_le.mpr hlt', ↓reduceIte] using h0
+    have hkx : idx ≤ x := by
+      obtain ⟨j₁, hj₁⟩ := not_forall.mp fun h =>
+        RothRuckenstein.evalZeroPoly_stripX_ne_zero hQ0 (poly_eq_zero_of_coeff_eq_zero h)
       have hc := congrArg (fun P : F[X][Y] => (P.coeff j₁).coeff x) hx.symm
       simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_mul', le_refl, ↓reduceIte,
         Nat.sub_self, ← RothRuckenstein.coeff_evalZeroPoly] at hc
       exact Nat.le_of_not_lt fun hgt => (hc ▸ hj₁) (hPQ_lt j₁ x hgt)
     rw [le_antisymm hxk hkx] at hx
-    exact mul_left_cancel₀ (Polynomial.C_ne_zero.mpr (pow_ne_zero k Polynomial.X_ne_zero))
+    exact mul_left_cancel₀ (Polynomial.C_ne_zero.mpr (pow_ne_zero idx Polynomial.X_ne_zero))
       (hmul_k.trans hx.symm)
 
 private theorem toBivPoly_smul_rows {R : Type*} [Semiring R] [DecidableEq R]
@@ -638,73 +543,63 @@ private theorem toBivPoly_bivOfList {R : Type*} [Semiring R] [DecidableEq R]
     ← Fin.sum_univ_def (fun col =>
       Polynomial.monomial cols[col].2 (Polynomial.monomial cols[col].1 (u col)))]
 
-private theorem coeff_coeff_toBivPoly_bivOfList_eq {R : Type*} [Semiring R] [DecidableEq R]
-    (cols : List (ℕ × ℕ)) (u : Fin cols.length → R) (a b : ℕ) :
-    ((toBivPoly (bivOfList cols u)).coeff b).coeff a =
-      ∑ col : Fin cols.length,
-        if cols[col].2 = b ∧ cols[col].1 = a then u col else 0 := by
-  rw [toBivPoly_bivOfList, Polynomial.finsetSum_coeff, Polynomial.finsetSum_coeff]
-  refine Finset.sum_congr rfl fun col _ => ?_
-  rw [Polynomial.coeff_monomial, Finsupp.single_apply]
-  simp only [Fin.getElem_fin]
-  by_cases hb : b = cols[col.val].2
-  · rw [ite_eq_left_iff.mpr (fun h => absurd hb h), Polynomial.coeff_monomial,
-      Finsupp.single_apply]
-    simp only [← hb, true_and, eq_comm]
-  · rw [ite_eq_right_iff.mpr (fun h => absurd h hb), Polynomial.coeff_zero, eq_comm, ite_eq_right]
-    rintro ⟨h1, _⟩
-    exact hb h1.symm
+private def coeffsOfList {R : Type*} [Zero R] (cols : List (ℕ × ℕ))
+    (u : Fin cols.length → R) (m : ℕ × ℕ) : R :=
+  if h : m ∈ cols then u ⟨cols.idxOf m, List.idxOf_lt_length_iff.mpr h⟩ else 0
 
-private theorem coeff_coeff_toBivPoly_bivOfList {R : Type*} [Semiring R] [DecidableEq R]
-    {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup) (u : Fin cols.length → R)
-    (col : Fin cols.length) :
-    ((toBivPoly (bivOfList cols u)).coeff cols[col].2).coeff cols[col].1 = u col := by
-  rw [coeff_coeff_toBivPoly_bivOfList_eq]
-  refine (Finset.sum_eq_single col (fun col' _ hne => ?_)
-    (fun h => absurd (Finset.mem_univ col) h)).trans (by simp)
-  rw [ite_eq_right]
-  rintro ⟨hb, ha⟩
-  exact absurd (List.nodup_iff_injective_getElem.mp hnodup (Prod.ext ha hb)) hne
+private theorem sum_toFinset_coeffsOfList {F : Type*} [Field F] {M : Type*} [AddCommMonoid M]
+    {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup) (u : Fin cols.length → F)
+    (f : ℕ × ℕ → F → M) :
+    ∑ m ∈ cols.toFinset, f m (coeffsOfList cols u m) =
+      ∑ col : Fin cols.length, f cols[col] (u col) := by
+  have himg : cols.toFinset = Finset.univ.image fun col : Fin cols.length => cols[col] := by
+    ext m
+    simp [List.mem_iff_getElem, Fin.exists_iff]
+  rw [himg, Finset.sum_image]
+  · refine Finset.sum_congr rfl fun col _ => ?_
+    simp [coeffsOfList, List.getElem_mem, List.Nodup.idxOf_getElem hnodup]
+  · intro col₁ _ col₂ _ h
+    exact List.nodup_iff_injective_getElem.mp hnodup h
 
-private theorem coeff_coeff_toBivPoly_bivOfList_eq_zero {R : Type*} [Semiring R] [DecidableEq R]
-    (cols : List (ℕ × ℕ)) (u : Fin cols.length → R) {a b : ℕ} (hab : (a, b) ∉ cols) :
-    ((toBivPoly (bivOfList cols u)).coeff b).coeff a = 0 := by
-  rw [coeff_coeff_toBivPoly_bivOfList_eq]
-  refine Finset.sum_eq_zero fun col _ => ?_
-  rw [ite_eq_right]
-  rintro ⟨rfl, rfl⟩
-  exact absurd (List.getElem_mem _) hab
+private theorem toBivPoly_bivOfList_eq_bivariateOf {F : Type*} [Field F] [DecidableEq F]
+    {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup) (u : Fin cols.length → F) :
+    toBivPoly (bivOfList cols u) = Sudan.bivariateOf cols.toFinset (coeffsOfList cols u) := by
+  rw [toBivPoly_bivOfList, Sudan.bivariateOf,
+    sum_toFinset_coeffsOfList hnodup u fun m c =>
+      Polynomial.monomial m.2 (Polynomial.monomial m.1 c)]
 
-private theorem toBivPoly_bivOfList_ne_zero_iff {R : Type*} [Semiring R] [DecidableEq R]
-    {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup) (u : Fin cols.length → R) :
+private theorem toBivPoly_bivOfList_ne_zero_iff {F : Type*} [Field F] [DecidableEq F]
+    {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup) (u : Fin cols.length → F) :
     toBivPoly (bivOfList cols u) ≠ 0 ↔ u ≠ 0 := by
   refine ⟨fun h hu => h ?_, fun hu h0 => hu ?_⟩
   · subst hu
-    simp only [toBivPoly_bivOfList, Pi.zero_apply, Polynomial.monomial_zero_right,
-      Finset.sum_const_zero]
+    simp [toBivPoly_bivOfList]
   · funext col
-    have hc := congrArg (fun P : R[X][Y] => (P.coeff cols[col].2).coeff cols[col].1) h0
-    rw [coeff_coeff_toBivPoly_bivOfList hnodup, Polynomial.coeff_zero, Polynomial.coeff_zero] at hc
-    exact hc
+    have hc := congrArg (fun P : F[X][Y] => (P.coeff cols[col].2).coeff cols[col].1) h0
+    rw [toBivPoly_bivOfList_eq_bivariateOf hnodup, Sudan.coeff_coeff_bivariateOf,
+      Polynomial.coeff_zero, Polynomial.coeff_zero] at hc
+    simpa [coeffsOfList, List.getElem_mem, List.Nodup.idxOf_getElem hnodup] using hc
 
 private theorem weightedDegreeLE_toBivPoly_bivOfList {F : Type*} [Field F] [DecidableEq F]
-    {d D : ℕ} {cols : List (ℕ × ℕ)} (hsub : ∀ m ∈ cols, m.1 + d * m.2 ≤ D)
-    (u : Fin cols.length → F) :
+    {d D : ℕ} {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup)
+    (hsub : ∀ m ∈ cols, m.1 + d * m.2 ≤ D) (u : Fin cols.length → F) :
     Sudan.WeightedDegreeLE d D (toBivPoly (bivOfList cols u)) := by
-  intro a b hne
-  have hmem : (a, b) ∈ cols := by
-    by_contra hnot
-    exact hne (coeff_coeff_toBivPoly_bivOfList_eq_zero cols u hnot)
-  exact hsub (a, b) hmem
+  intro a b hab
+  rw [toBivPoly_bivOfList_eq_bivariateOf hnodup, Sudan.coeff_coeff_bivariateOf] at hab
+  split_ifs at hab with hm
+  · exact hsub (a, b) (List.mem_toFinset.mp hm)
+  · exact absurd rfl hab
 
-private theorem natDegree_toBivPoly_bivOfList_le {R : Type*} [Semiring R] [DecidableEq R]
-    {j : ℕ} {cols : List (ℕ × ℕ)} (hj : ∀ m ∈ cols, m.2 ≤ j)
-    (u : Fin cols.length → R) : (toBivPoly (bivOfList cols u)).natDegree ≤ j := by
+private theorem natDegree_toBivPoly_bivOfList_le {F : Type*} [Field F] [DecidableEq F]
+    {j : ℕ} {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup) (hj : ∀ m ∈ cols, m.2 ≤ j)
+    (u : Fin cols.length → F) : (toBivPoly (bivOfList cols u)).natDegree ≤ j := by
   refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun b hb => ?_
   ext a
-  rw [Polynomial.coeff_zero]
-  refine coeff_coeff_toBivPoly_bivOfList_eq_zero cols u fun hmem => ?_
-  exact absurd (hj (a, b) hmem) (not_le.mpr hb)
+  rw [toBivPoly_bivOfList_eq_bivariateOf hnodup, Sudan.coeff_coeff_bivariateOf,
+    Polynomial.coeff_zero]
+  split_ifs with hm
+  · exact absurd (hj (a, b) (List.mem_toFinset.mp hm)) (not_le.mpr hb)
+  · rfl
 
 private noncomputable def evalBivLinear {R : Type*} [Semiring R] (row : ℕ × ℕ → R)
     (Q : R[X][Y]) : R :=
@@ -753,36 +648,21 @@ private theorem evalBivLinear_eq_sum_of_support_subset {F : Type*} [Field F]
   intro m₁ hm₁ m₂ hm₂ hfst
   exact Prod.ext hfst ((Finset.mem_filter.mp hm₁).2.trans (Finset.mem_filter.mp hm₂).2.symm)
 
+private theorem evalBivLinear_bivariateOf {F : Type*} [Field F] (M : Finset (ℕ × ℕ))
+    (c : ℕ × ℕ → F) (row : ℕ × ℕ → F) :
+    evalBivLinear row (Sudan.bivariateOf M c) = ∑ m ∈ M, c m * row m := by
+  rw [evalBivLinear_eq_sum_of_support_subset row (M := M) fun a b hnz => by
+    rw [Sudan.coeff_coeff_bivariateOf] at hnz
+    exact (ite_ne_right_iff.mp hnz).1]
+  refine Finset.sum_congr rfl fun m hm => ?_
+  simp only [Sudan.coeff_coeff_bivariateOf, hm, ↓reduceIte]
+
 private theorem evalBivLinear_bivOfList {F : Type*} [Field F] [DecidableEq F]
     {cols : List (ℕ × ℕ)} (hnodup : cols.Nodup) (u : Fin cols.length → F) (row : ℕ × ℕ → F) :
     evalBivLinear row (toBivPoly (bivOfList cols u)) =
       ∑ col : Fin cols.length, u col * row cols[col] := by
-  rw [evalBivLinear_eq_sum_of_support_subset row (M := cols.toFinset) fun a b hnz => by
-    rw [List.mem_toFinset]
-    by_contra hnot
-    exact hnz (coeff_coeff_toBivPoly_bivOfList_eq_zero cols u hnot)]
-  refine Finset.sum_bij (s := cols.toFinset) (t := (Finset.univ : Finset (Fin cols.length)))
-    (fun m hm => ⟨cols.idxOf m, List.idxOf_lt_length_iff.mpr (List.mem_toFinset.mp hm)⟩)
-    (fun _ _ => Finset.mem_univ _)
-    (fun m₁ hm₁ m₂ hm₂ h => by
-      have hidx : cols.idxOf m₁ = cols.idxOf m₂ := congrArg Fin.val h
-      calc m₁ = cols[cols.idxOf m₁]'(List.idxOf_lt_length_iff.mpr
-              (List.mem_toFinset.mp hm₁)) :=
-            (List.getElem_idxOf _).symm
-        _ = cols[cols.idxOf m₂]'(List.idxOf_lt_length_iff.mpr
-              (List.mem_toFinset.mp hm₂)) := by simp only [hidx]
-        _ = m₂ := List.getElem_idxOf _)
-    (fun col _ => ⟨cols[col], List.mem_toFinset.mpr (List.getElem_mem _), by
-      ext
-      exact List.Nodup.idxOf_getElem hnodup col.val col.isLt⟩)
-    (fun m hm => by
-      have h1 : cols[cols.idxOf m]'(List.idxOf_lt_length_iff.mpr (List.mem_toFinset.mp hm)) = m :=
-        List.getElem_idxOf _
-      have hco := coeff_coeff_toBivPoly_bivOfList hnodup u
-        ⟨cols.idxOf m, List.idxOf_lt_length_iff.mpr (List.mem_toFinset.mp hm)⟩
-      simp only [Fin.getElem_fin] at hco ⊢
-      conv_lhs => rw [← h1]
-      rw [hco])
+  rw [toBivPoly_bivOfList_eq_bivariateOf hnodup, evalBivLinear_bivariateOf]
+  exact sum_toFinset_coeffsOfList hnodup u fun m c => c * row m
 
 private theorem evalBivLinear_eq_sum_bivariateOf {F : Type*} [Field F] (w : ℕ × ℕ → F)
     (Q : F[X][Y]) :
@@ -830,22 +710,6 @@ private def minDegBivCompute {F : Type*} [Field F] [DecidableEq F]
   ((List.range (searchLimit d D + 1)).map (kernelBivUpTo rows d D)).find?
     (fun Q => !(trimBivRows Q).isEmpty) |>.getD []
 
-private theorem weightedDegreeLE_toBivPoly_minDegBivCompute {F : Type*} [Field F] [DecidableEq F]
-    (rows : List (ℕ × ℕ → F)) (d D : ℕ) :
-    Sudan.WeightedDegreeLE d D (toBivPoly (minDegBivCompute rows d D)) := by
-  unfold minDegBivCompute
-  cases h : ((List.range (searchLimit d D + 1)).map (kernelBivUpTo rows d D)).find?
-      (fun Q => !(trimBivRows Q).isEmpty) with
-  | none =>
-    simp only [Option.getD_none, toBivPoly_nil]
-    exact Sudan.weightedDegreeLE_zero d D
-  | some Q =>
-    simp only [Option.getD_some]
-    obtain ⟨j, _, hjeq⟩ := List.mem_map.mp (List.mem_of_find?_eq_some h)
-    subst hjeq
-    exact weightedDegreeLE_toBivPoly_bivOfList (fun m hm =>
-      (Sudan.mem_monomials.mp (Finset.mem_filter.mp (mem_monomialsUpToList.mp hm)).1).2.2) _
-
 private theorem kernelBivUpTo_ne_zero_of_exists {F : Type*} [Field F] [DecidableEq F]
     (rows : List (ℕ × ℕ → F)) {d D : ℕ} {Q₀ : F[X][Y]} (hQ₀0 : Q₀ ≠ 0)
     (hQ₀wd : Sudan.WeightedDegreeLE d D Q₀) (hd : 1 ≤ d)
@@ -853,15 +717,14 @@ private theorem kernelBivUpTo_ne_zero_of_exists {F : Type*} [Field F] [Decidable
     toBivPoly (kernelBivUpTo rows d D j) ≠ 0 := by
   set cols := monomialsUpToList d D j
   have hnodup := nodup_monomialsUpToList d D j
-  have hsupp : ∀ a b, (Q₀.coeff b).coeff a ≠ 0 → (a, b) ∈ Sudan.monomials d D := fun a b hab =>
-    Sudan.mem_monomials.mpr ⟨Nat.le_trans (Nat.le_add_right a _) (hQ₀wd a b hab),
-      Nat.le_trans (Nat.le_mul_of_pos_left b hd)
-        (Nat.le_trans (Nat.le_add_left _ a) (hQ₀wd a b hab)),
-      hQ₀wd a b hab⟩
   have hsupp_cols : ∀ a b, (Q₀.coeff b).coeff a ≠ 0 → (a, b) ∈ cols := fun a b hab =>
-    mem_monomialsUpToList.mpr (Finset.mem_filter.mpr ⟨hsupp a b hab,
-      (Polynomial.le_natDegree_of_ne_zero fun h =>
-        hab (by rw [h, Polynomial.coeff_zero])).trans hj⟩)
+    mem_monomialsUpToList.mpr (Finset.mem_filter.mpr
+      ⟨Sudan.mem_monomials.mpr ⟨Nat.le_trans (Nat.le_add_right a _) (hQ₀wd a b hab),
+          Nat.le_trans (Nat.le_mul_of_pos_left b hd)
+            (Nat.le_trans (Nat.le_add_left _ a) (hQ₀wd a b hab)),
+          hQ₀wd a b hab⟩,
+        (Polynomial.le_natDegree_of_ne_zero fun h =>
+          hab (by rw [h, Polynomial.coeff_zero])).trans hj⟩)
   rw [kernelBivUpTo, toBivPoly_bivOfList_ne_zero_iff hnodup]
   refine kernelVec_ne_zero _ ⟨fun col => (Q₀.coeff cols[col].2).coeff cols[col].1, ?_, ?_⟩
   · obtain ⟨b, hb⟩ : ∃ b, Q₀.coeff b ≠ 0 :=
@@ -877,41 +740,15 @@ private theorem kernelBivUpTo_ne_zero_of_exists {F : Type*} [Field F] [Decidable
   · funext i
     have hQeq : toBivPoly (bivOfList cols
         (fun col => (Q₀.coeff cols[col].2).coeff cols[col].1)) = Q₀ := by
-      ext b a
-      by_cases hmem : (a, b) ∈ cols
-      · obtain ⟨col, hlt, heq⟩ := List.getElem_of_mem hmem
-        have hco := coeff_coeff_toBivPoly_bivOfList hnodup
-          (fun col => (Q₀.coeff cols[col].2).coeff cols[col].1) ⟨col, hlt⟩
-        simp only [Fin.getElem_fin] at hco
-        rw [heq] at hco
-        exact hco
-      · rw [coeff_coeff_toBivPoly_bivOfList_eq_zero cols _ hmem]
-        by_contra hnz
-        exact hmem (hsupp_cols a b (Ne.symm hnz))
+      rw [toBivPoly_bivOfList_eq_bivariateOf hnodup]
+      refine (Sudan.bivariateOf_congr fun m hm => ?_).trans
+        (Sudan.eq_bivariateOf fun a b hab => List.mem_toFinset.mpr (hsupp_cols a b hab)).symm
+      have hm' := List.mem_toFinset.mp hm
+      simp only [coeffsOfList, hm', ↓reduceDIte, Fin.getElem_fin]
+      rw [List.getElem_idxOf]
     have hl := hQ₀L rows[i] (List.getElem_mem _)
     rw [← hQeq, evalBivLinear_bivOfList hnodup] at hl
     simpa only [Matrix.mulVec, dotProduct, Pi.zero_apply, mul_comm] using hl
-
-private theorem find?_map_lt {α : Type*} {l : List ℕ} (hl : l.Pairwise (· < ·))
-    {f : ℕ → α} {p : α → Bool} {x : α} (hfind : (l.map f).find? p = some x)
-    {k : ℕ} (hk : k ∈ l) (hpk : p (f k) = true) :
-    ∃ j ∈ l, f j = x ∧ p (f j) = true ∧ j ≤ k := by
-  induction l with
-  | nil => simp at hfind
-  | cons a rest ih =>
-    simp only [List.map_cons, List.find?_cons] at hfind
-    rcases List.pairwise_cons.mp hl with ⟨ha_lt, hrest⟩
-    cases hpa : p (f a)
-    · rw [hpa] at hfind
-      rcases List.mem_cons.mp hk with rfl | hk'
-      · exact absurd hpk (by simp [hpa])
-      · exact (ih hrest hfind hk').elim fun j hj =>
-          ⟨j, List.mem_cons_of_mem a hj.1, hj.2⟩
-    · simp only [hpa, Option.some.injEq] at hfind
-      refine ⟨a, List.mem_cons_self, hfind, hpa, ?_⟩
-      rcases List.mem_cons.mp hk with rfl | hk'
-      · exact le_rfl
-      · exact (ha_lt k hk').le
 
 private theorem minDegBivCompute_spec {F : Type*} [Field F] [DecidableEq F]
     (rows : List (ℕ × ℕ → F)) (d D : ℕ) :
@@ -921,52 +758,46 @@ private theorem minDegBivCompute_spec {F : Type*} [Field F] [DecidableEq F]
         (∀ row ∈ rows, evalBivLinear row Q₀ = 0) →
         toBivPoly (minDegBivCompute rows d D) ≠ 0 ∧
           (toBivPoly (minDegBivCompute rows d D)).natDegree ≤ Q₀.natDegree) := by
-  refine ⟨weightedDegreeLE_toBivPoly_minDegBivCompute rows d D, fun row hrow => ?_, ?_⟩
-  · unfold minDegBivCompute
-    cases hfind : ((List.range (searchLimit d D + 1)).map (kernelBivUpTo rows d D)).find?
-        (fun Q => !(trimBivRows Q).isEmpty) with
-    | none =>
-      simp only [Option.getD_none, toBivPoly_nil, evalBivLinear, Polynomial.support_zero,
-        Finset.sum_empty]
-    | some Q =>
-      simp only [Option.getD_some]
-      obtain ⟨j, _, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hfind)
-      obtain ⟨i, hilt, hieq⟩ := List.getElem_of_mem hrow
-      unfold kernelBivUpTo
-      dsimp only
-      rw [evalBivLinear_bivOfList (nodup_monomialsUpToList d D j), ← hieq]
-      have hk := congrFun (mulVec_kernelVec (fun r (col : Fin (monomialsUpToList d D j).length) =>
-        rows[r] (monomialsUpToList d D j)[col])) ⟨i, hilt⟩
-      dsimp only [Matrix.mulVec, dotProduct, Pi.zero_apply] at hk
-      refine Eq.trans ?_ hk
-      exact Finset.sum_congr rfl fun col _ => mul_comm _ _
-  · intro Q₀ hQ₀0 hQ₀wd hd hQ₀L
-    have hdeg0 : Q₀.natDegree ≤ searchLimit d D := natDegree_le_searchLimit hd hQ₀wd
-    have hne0 : trimBivRows (kernelBivUpTo rows d D Q₀.natDegree) ≠ [] :=
-      mt (trimBivRows_eq_nil_iff _).mp
-        (kernelBivUpTo_ne_zero_of_exists rows hQ₀0 hQ₀wd hd hQ₀L le_rfl)
-    have htrue : !(trimBivRows (kernelBivUpTo rows d D Q₀.natDegree)).isEmpty = true := by
-      simp [hne0]
-    cases hfind : ((List.range (searchLimit d D + 1)).map (kernelBivUpTo rows d D)).find?
-        (fun Q => !(trimBivRows Q).isEmpty) with
-    | none =>
-      exfalso
-      have hnone := List.find?_eq_none.mp hfind (kernelBivUpTo rows d D Q₀.natDegree)
-        (List.mem_map.mpr ⟨Q₀.natDegree, List.mem_range.mpr (Nat.lt_succ_of_le hdeg0), rfl⟩)
-      exact hnone htrue
-    | some Q =>
-      obtain ⟨j, _, hjeq, hjp, hjle⟩ := find?_map_lt (List.pairwise_lt_range) hfind
-        (List.mem_range.mpr (Nat.lt_succ_of_le hdeg0)) htrue
-      have hmin_eq : minDegBivCompute rows d D = kernelBivUpTo rows d D j := by
-        simp only [minDegBivCompute, hfind, Option.getD_some, hjeq]
-      rw [hmin_eq]
-      have hne : toBivPoly (kernelBivUpTo rows d D j) ≠ 0 := by
-        have hne_list : trimBivRows (kernelBivUpTo rows d D j) ≠ [] :=
-          List.isEmpty_eq_false_iff.mp (by simpa using hjp)
-        exact mt (trimBivRows_eq_nil_iff _).mpr hne_list
-      refine ⟨hne, ?_⟩
-      refine (natDegree_toBivPoly_bivOfList_le (fun m hm => ?_) _).trans hjle
-      exact (Finset.mem_filter.mp (mem_monomialsUpToList.mp hm)).2
+  unfold minDegBivCompute
+  cases hfind : ((List.range (searchLimit d D + 1)).map (kernelBivUpTo rows d D)).find?
+      (fun Q => !(trimBivRows Q).isEmpty) with
+  | none =>
+    refine ⟨by simp [toBivPoly_nil, Sudan.weightedDegreeLE_zero],
+      fun row _ => by simp [toBivPoly_nil, evalBivLinear],
+      fun Q₀ hQ₀0 hQ₀wd hd hQ₀L => False.elim ?_⟩
+    have hmem : kernelBivUpTo rows d D Q₀.natDegree ∈
+        (List.range (searchLimit d D + 1)).map (kernelBivUpTo rows d D) :=
+      List.mem_map.mpr
+        ⟨Q₀.natDegree, List.mem_range.mpr (Nat.lt_succ_of_le (natDegree_le_searchLimit hd hQ₀wd)),
+          rfl⟩
+    have hf : trimBivRows (kernelBivUpTo rows d D Q₀.natDegree) = [] := by
+      simpa using List.find?_eq_none.mp hfind _ hmem
+    exact kernelBivUpTo_ne_zero_of_exists rows hQ₀0 hQ₀wd hd hQ₀L le_rfl
+      ((trimBivRows_eq_nil_iff _).mp hf)
+  | some Q =>
+    obtain ⟨hjp, j, _, hjeq, hjmin⟩ := List.find?_eq_some_iff_getElem.mp hfind
+    simp only [List.getElem_map, List.getElem_range] at hjeq hjmin
+    subst hjeq
+    simp only [Option.getD_some]
+    refine ⟨weightedDegreeLE_toBivPoly_bivOfList (nodup_monomialsUpToList d D j)
+        (fun m hm => (Sudan.mem_monomials.mp
+          (Finset.mem_filter.mp (mem_monomialsUpToList.mp hm)).1).2.2) _,
+      fun row hrow => ?_, fun Q₀ hQ₀0 hQ₀wd hd hQ₀L => ?_⟩
+    · obtain ⟨i, hilt, hieq⟩ := List.getElem_of_mem hrow
+      rw [kernelBivUpTo, evalBivLinear_bivOfList (nodup_monomialsUpToList d D j), ← hieq]
+      have hk := congrFun (mulVec_kernelVec
+        (fun r (col : Fin (monomialsUpToList d D j).length) =>
+          rows[r] (monomialsUpToList d D j)[col])) ⟨i, hilt⟩
+      simpa only [Matrix.mulVec, dotProduct, Pi.zero_apply, mul_comm, Fin.getElem_fin] using hk
+    · have hjle : j ≤ Q₀.natDegree := Nat.le_of_not_lt fun hlt => by
+        have hf := hjmin Q₀.natDegree hlt
+        simp only [Bool.not_not, List.isEmpty_iff] at hf
+        exact kernelBivUpTo_ne_zero_of_exists rows hQ₀0 hQ₀wd hd hQ₀L le_rfl
+          ((trimBivRows_eq_nil_iff _).mp hf)
+      refine ⟨mt (trimBivRows_eq_nil_iff _).mpr ?_,
+        (natDegree_toBivPoly_bivOfList_le (nodup_monomialsUpToList d D j) (fun m hm =>
+          (Finset.mem_filter.mp (mem_monomialsUpToList.mp hm)).2) _).trans hjle⟩
+      simpa [List.isEmpty_iff] using hjp
 
 end Interpolation
 
@@ -1002,9 +833,9 @@ theorem Sudan.evalEval_toBivPoly_interpolantCompute {F : Type*} [Field F] [Decid
 `toBivPoly (Sudan.interpolantCompute α w d D)` is a Sudan interpolant (`Sudan.IsInterpolant`). -/
 theorem Sudan.isInterpolant_toBivPoly_interpolantCompute {F : Type*} [Field F] [DecidableEq F]
     {n : ℕ} (α w : Fin n → F) {d D : ℕ} (hd : 1 ≤ d)
-    (hn : Fintype.card (Fin n) < #(Sudan.monomials d D)) :
+    (hn : n < #(Sudan.monomials d D)) :
     Sudan.IsInterpolant α w d D (toBivPoly (Sudan.interpolantCompute α w d D)) := by
-  obtain ⟨Q₀, hQ₀⟩ := Sudan.exists_isInterpolant α w hn
+  obtain ⟨Q₀, hQ₀⟩ := Sudan.exists_isInterpolant α w (by simpa only [Fintype.card_fin] using hn)
   have hspec := (minDegBivCompute_spec (sudanRows α w) d D).2.2 Q₀ hQ₀.ne_zero
     hQ₀.weightedDegree_le hd fun row hrow => by
       obtain ⟨i, _, rfl⟩ := List.mem_map.mp hrow
@@ -1075,10 +906,11 @@ theorem GuruswamiSudan.vanishes_toBivPoly_interpolantCompute
 `GuruswamiSudan.IsInterpolant α w m d D`. -/
 theorem GuruswamiSudan.isInterpolant_toBivPoly_interpolantCompute
     {F : Type*} [Field F] [DecidableEq F] {n : ℕ} (α w : Fin n → F) {m d D : ℕ} (hd : 1 ≤ d)
-    (hn : Fintype.card (Fin n) * (m * (m + 1) / 2) < #(Sudan.monomials d D)) :
+    (hn : n * (m * (m + 1) / 2) < #(Sudan.monomials d D)) :
     GuruswamiSudan.IsInterpolant α w m d D
       (toBivPoly (GuruswamiSudan.interpolantCompute α w m d D)) := by
-  obtain ⟨Q₀, hQ₀⟩ := GuruswamiSudan.exists_isInterpolant α w hn
+  obtain ⟨Q₀, hQ₀⟩ :=
+    GuruswamiSudan.exists_isInterpolant α w (by simpa only [Fintype.card_fin] using hn)
   have hspec := (minDegBivCompute_spec (gsRows m α w) d D).2.2 Q₀ hQ₀.ne_zero
     hQ₀.weightedDegree_le hd fun row hrow => by
       obtain ⟨i, _, hrs⟩ := List.mem_flatMap.mp hrow
@@ -1169,12 +1001,12 @@ private theorem countAgreeCoeffList_congr {F : Type*} [Field F] [DecidableEq F] 
     countAgreeCoeffList α w cs₁ = countAgreeCoeffList α w cs₂ := by
   rw [countAgreeCoeffList_eq, countAgreeCoeffList_eq, h]
 
-private theorem natDegree_le_sub_one_of_degree_lt {F : Type*} [Semiring F]
-    {P : F[X]} {k : ℕ} (hdeg : P.degree < k) : P.natDegree ≤ k - 1 := by
-  rcases eq_or_ne P 0 with rfl | hP0
-  · simp
-  · rw [Polynomial.degree_eq_natDegree hP0] at hdeg
-    exact Nat.le_sub_one_of_lt (WithBot.coe_lt_coe.mp hdeg)
+private theorem decodeCoeffsOfBiv_eq_nil_of_toBivPoly_eq_zero {F : Type*} [Field F] [DecidableEq F]
+    (enumF : List F) {Q : List (List F)} (hQ : toBivPoly Q = 0) (k : ℕ) (pred : List F → Bool) :
+    decodeCoeffsOfBiv enumF Q k pred = [] := by
+  have hlev : rrLevelsCompute enumF Q k = [] := by
+    simp [rrLevelsCompute, (trimBivRows_eq_nil_iff Q).mpr hQ]
+  simp [decodeCoeffsOfBiv, RothRuckenstein.rrRootsCompute, hlev]
 
 private theorem ofCoeffList_coeffsBelow_of_degree_lt {F : Type*} [Semiring F]
     {P : F[X]} {k : ℕ} (hdeg : P.degree < k) : ofCoeffList (P.coeffsBelow k) = P := by
@@ -1188,18 +1020,9 @@ private theorem ofCoeffList_coeffsBelow_of_degree_lt {F : Type*} [Semiring F]
 private theorem length_le_of_isTrimmed_of_degree_lt {F : Type*} [Semiring F]
     {c : List F} (hc : CoeffList.IsTrimmed c) {k : ℕ} (hdeg : (ofCoeffList c).degree < k) :
     c.length ≤ k := by
-  rcases eq_or_ne c [] with rfl | hne
-  · simp
-  · obtain ⟨l, a, ha, rfl⟩ := hc.exists_append_singleton hne
-    have hcoeff : (ofCoeffList (l ++ [a])).coeff l.length ≠ 0 := by
-      rw [coeff_ofCoeffList, List.getD_eq_getElem _ _ (by simp)]
-      simpa using ha
-    have hnat := Polynomial.le_natDegree_of_ne_zero hcoeff
-    have hnz : ofCoeffList (l ++ [a]) ≠ 0 := fun h0 => hcoeff (by rw [h0, Polynomial.coeff_zero])
-    rw [Polynomial.degree_eq_natDegree hnz] at hdeg
-    have hlt := WithBot.coe_lt_coe.mp hdeg
-    rw [List.length_append, List.length_singleton]
-    exact Nat.succ_le_of_lt (hnat.trans_lt hlt)
+  classical
+  exact hc.trim_eq ▸ CoeffList.length_trim_le_of_coeff_eq_zero fun _ hm =>
+    Polynomial.coeff_eq_zero_of_degree_lt (hdeg.trans_le (WithBot.coe_le_coe.mpr hm))
 
 private theorem length_decodeCoeffsOfBiv_mul_le {F : Type*} [Field F] [DecidableEq F]
     {enumF : List F} (hnodup : enumF.Nodup) (Q : List (List F)) (d D k : ℕ)
@@ -1259,8 +1082,9 @@ private theorem mem_list_iff_isTrimmed_of_map {F : Type*} [Field F]
     rwa [hc.eq_of_ofCoeffList_eq (htrim c' hc') heq.symm]
 
 /-- **Computable Sudan list decoder** returning canonical trimmed univariate coefficient lists
-(`List F`) of length at most `k` corresponding to all polynomials `P` of degree `< k` agreeing with
-`w` at strictly more than `D` positions. -/
+(`List F`) of length at most `k` that filter for agreement with `w` at strictly more than `D`
+positions (matching all such polynomials `P` of degree `< k` under the interpolation
+hypotheses). -/
 def sudanDecodeCoeffs {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     (enumF : List F) (α w : Fin n → F) (k D : ℕ) : List (List F) :=
   decodeCoeffsOfBiv enumF (Sudan.interpolantCompute α w (k - 1) D) k
@@ -1294,43 +1118,61 @@ theorem length_sudanDecodeCoeffs_mul_le {F : Type*} [Field F] [DecidableEq F] {n
   length_decodeCoeffsOfBiv_mul_le hnodup _ (k - 1) D k
     (Sudan.weightedDegreeLE_toBivPoly_interpolantCompute α w (k - 1) D) _
 
-/-- **Exact refinement of `Cslib.Code.sudan`**: under the Sudan interpolation condition, mapping
-`Polynomial.ofCoeffList` over `sudanDecodeCoeffs` gives the same polynomial `Finset` as
-`Cslib.Code.sudan`. -/
+/-- **Exact refinement of `Cslib.Code.sudan`**: for `k ≥ 2`, mapping `Polynomial.ofCoeffList`
+over `sudanDecodeCoeffs` gives the exact same polynomial `Finset` as `Cslib.Code.sudan`. -/
 theorem toFinset_map_sudanDecodeCoeffs_eq_sudan {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
-    {α w : Fin n → F} (hα : Function.Injective α) {k D : ℕ} (hk : 2 ≤ k)
-    (hn : Fintype.card (Fin n) < #(Sudan.monomials (k - 1) D)) :
+    {α w : Fin n → F} (hα : Function.Injective α) {k D : ℕ} (hk : 2 ≤ k) :
     ((sudanDecodeCoeffs enumF α w k D).map ofCoeffList).toFinset = Cslib.Code.sudan α w k D := by
   have hd : 1 ≤ k - 1 := by omega
-  have hQ := Sudan.isInterpolant_toBivPoly_interpolantCompute α w hd hn
-  ext P
-  rw [List.mem_toFinset, sudanDecodeCoeffs,
-    mem_map_ofCoeffList_decodeCoeffsOfBiv hfull hQ.ne_zero k fun cs₁ cs₂ h => by
-      simp only [countAgreeCoeffList_congr α w h],
-    Cslib.Code.mem_sudan_iff hα hk hn]
-  simp only [decide_eq_true_eq, countAgreeCoeffList_eq]
-  constructor
-  · rintro ⟨hdeg, _, hagree⟩
-    rw [ofCoeffList_coeffsBelow_of_degree_lt hdeg] at hagree
-    exact ⟨hdeg, hagree⟩
-  · rintro ⟨hdeg, hagree⟩
-    refine ⟨hdeg, hQ.eval_eq_zero hα (natDegree_le_sub_one_of_degree_lt hdeg) hagree, ?_⟩
-    rwa [ofCoeffList_coeffsBelow_of_degree_lt hdeg]
-
-/-- **Exact refinement of `Cslib.Code.sudan`** under the explicit arithmetic condition
-`2 * (k - 1) * n < (D + 1) * (D + 2)`. -/
-theorem toFinset_map_sudanDecodeCoeffs_eq_sudan_of_lt {F : Type*} [Field F] [DecidableEq F]
-    {n : ℕ} {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
-    {α w : Fin n → F} (hα : Function.Injective α) {k D : ℕ} (hk : 2 ≤ k)
-    (hlt : 2 * (k - 1) * Fintype.card (Fin n) < (D + 1) * (D + 2)) :
-    ((sudanDecodeCoeffs enumF α w k D).map ofCoeffList).toFinset = Cslib.Code.sudan α w k D :=
-  toFinset_map_sudanDecodeCoeffs_eq_sudan hfull hα hk
-    (by
-      have hlt' : Fintype.card (Fin n) * (k - 1) * 1 * (1 + 1) < (D + 1) * (D + 2) := by
-        ring_nf at hlt ⊢
-        exact hlt
-      simpa using GuruswamiSudan.card_mul_lt_card_monomials_of_lt (by omega) hlt')
+  by_cases hex : ∃ Q₀ : F[X][Y], Sudan.IsInterpolant α w (k - 1) D Q₀
+  · obtain ⟨Q₀, hQ₀⟩ := hex
+    have hQ_comp : Sudan.IsInterpolant α w (k - 1) D
+        (toBivPoly (Sudan.interpolantCompute α w (k - 1) D)) :=
+      ⟨((minDegBivCompute_spec (sudanRows α w) (k - 1) D).2.2 Q₀ hQ₀.ne_zero
+          hQ₀.weightedDegree_le hd fun row hrow => by
+            obtain ⟨i, _, rfl⟩ := List.mem_map.mp hrow
+            rw [evalBivLinear_evalEval]
+            exact hQ₀.evalEval_eq_zero i).1,
+        Sudan.weightedDegreeLE_toBivPoly_interpolantCompute α w (k - 1) D,
+        Sudan.evalEval_toBivPoly_interpolantCompute α w (k - 1) D⟩
+    obtain ⟨h0, hwd, hev⟩ := Sudan.minDegPoly_spec (fun i ab => α i ^ ab.1 * w i ^ ab.2)
+      (fun i Q => Q.evalEval (α i) (w i))
+      (fun M c i => by
+        rw [Sudan.evalEval_bivariateOf]
+        exact Finset.sum_congr rfl fun m _ => mul_assoc _ _ _) hd
+      ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le, hQ₀.evalEval_eq_zero⟩
+    have hQ_spec : Sudan.IsInterpolant α w (k - 1) D (Sudan.interpolant α w (k - 1) D) :=
+      ⟨h0, hwd, hev⟩
+    ext P
+    rw [List.mem_toFinset, sudanDecodeCoeffs,
+      mem_map_ofCoeffList_decodeCoeffsOfBiv hfull hQ_comp.ne_zero k fun cs₁ cs₂ h => by
+        simp only [countAgreeCoeffList_congr α w h]]
+    simp only [decide_eq_true_eq, countAgreeCoeffList_eq, Cslib.Code.sudan, Finset.mem_filter,
+      Multiset.mem_toFinset]
+    constructor
+    · rintro ⟨hdeg, _, hagree⟩
+      rw [ofCoeffList_coeffsBelow_of_degree_lt hdeg] at hagree
+      exact ⟨hQ_spec.mem_roots hα (Polynomial.natDegree_le_pred_of_degree_lt hdeg) hagree,
+        hdeg, hagree⟩
+    · rintro ⟨_, hdeg, hagree⟩
+      refine ⟨hdeg,
+        hQ_comp.eval_eq_zero hα (Polynomial.natDegree_le_pred_of_degree_lt hdeg) hagree, ?_⟩
+      rwa [ofCoeffList_coeffsBelow_of_degree_lt hdeg]
+  · have hQ_comp0 : toBivPoly (Sudan.interpolantCompute α w (k - 1) D) = 0 := by
+      by_contra hne
+      exact hex ⟨_, hne, Sudan.weightedDegreeLE_toBivPoly_interpolantCompute α w (k - 1) D,
+        Sudan.evalEval_toBivPoly_interpolantCompute α w (k - 1) D⟩
+    have hQ_spec0 : Sudan.interpolant α w (k - 1) D = 0 := by
+      by_contra hne
+      refine hex ⟨_, hne, Sudan.weightedDegreeLE_interpolant α w (k - 1) D, fun i => ?_⟩
+      exact Sudan.apply_minDegPoly_eq_zero _ (fun i Q => Q.evalEval (α i) (w i))
+        (fun M c i => by
+          rw [Sudan.evalEval_bivariateOf]
+          exact Finset.sum_congr rfl fun m _ => mul_assoc _ _ _) (k - 1) D i
+    rw [sudanDecodeCoeffs, decodeCoeffsOfBiv_eq_nil_of_toBivPoly_eq_zero _ hQ_comp0,
+      List.map_nil, List.toFinset_nil]
+    simp [Cslib.Code.sudan, hQ_spec0]
 
 /-- **Closed-form completeness and soundness of `sudanDecodeCoeffs`** under
 `2 * (k - 1) * n < (D + 1) * (D + 2)`: a coefficient list `c` is returned if and only if it is
@@ -1338,11 +1180,11 @@ trimmed, has length at most `k`, and agrees with `w` at strictly more than `D` p
 theorem mem_sudanDecodeCoeffs_iff_of_lt {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
     {α w : Fin n → F} (hα : Function.Injective α) {k D : ℕ} (hk : 2 ≤ k)
-    (hlt : 2 * (k - 1) * Fintype.card (Fin n) < (D + 1) * (D + 2)) (c : List F) :
+    (hlt : 2 * (k - 1) * n < (D + 1) * (D + 2)) (c : List F) :
     c ∈ sudanDecodeCoeffs enumF α w k D ↔
       CoeffList.IsTrimmed c ∧ c.length ≤ k ∧
         D < #{i : Fin n | (ofCoeffList c).eval (α i) = w i} := by
-  have hfin := toFinset_map_sudanDecodeCoeffs_eq_sudan_of_lt (w := w) hfull hα hk hlt
+  have hfin := toFinset_map_sudanDecodeCoeffs_eq_sudan (w := w) hfull hα (D := D) hk
   rw [mem_list_iff_isTrimmed_of_map fun _ hc => (sudanDecodeCoeffs_spec hc).1]
   constructor
   · rintro ⟨htrim, hmem⟩
@@ -1351,7 +1193,7 @@ theorem mem_sudanDecodeCoeffs_iff_of_lt {F : Type*} [Field F] [DecidableEq F] {n
     exact ⟨htrim, length_le_of_isTrimmed_of_degree_lt htrim hdeg, hagree⟩
   · rintro ⟨htrim, hlen, hagree⟩
     refine ⟨htrim, List.mem_toFinset.mp (hfin.symm ▸ ?_)⟩
-    rw [Cslib.Code.mem_sudan_iff_of_lt hα hk hlt]
+    rw [Cslib.Code.mem_sudan_iff_of_lt hα hk (by simpa only [Fintype.card_fin] using hlt)]
     exact ⟨(degree_ofCoeffList_lt c).trans_le (by exact_mod_cast hlen), hagree⟩
 
 /-- **Reed–Solomon recovery for `sudanDecodeEval`**: any Reed–Solomon codeword agreeing with `w` at
@@ -1359,11 +1201,12 @@ strictly more than `D` coordinates appears verbatim in `sudanDecodeEval enumF α
 theorem mem_sudanDecodeEval_of_mem_reedSolomon {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
     {α w : Fin n → F} (hα : Function.Injective α) {k D : ℕ} (hk : 2 ≤ k)
-    (hlt : 2 * (k - 1) * Fintype.card (Fin n) < (D + 1) * (D + 2)) {c : Fin n → F}
+    (hlt : 2 * (k - 1) * n < (D + 1) * (D + 2)) {c : Fin n → F}
     (hc : c ∈ Cslib.Code.reedSolomon α k) (hagree : D < #{i : Fin n | c i = w i}) :
     c ∈ sudanDecodeEval enumF α w k D := by
-  obtain ⟨P, hP, rfl⟩ := Cslib.Code.exists_mem_sudan_of_mem_reedSolomon hα hk hlt hc hagree
-  have hfin := toFinset_map_sudanDecodeCoeffs_eq_sudan_of_lt (w := w) hfull hα hk hlt
+  obtain ⟨P, hP, rfl⟩ := Cslib.Code.exists_mem_sudan_of_mem_reedSolomon hα hk
+    (by simpa only [Fintype.card_fin] using hlt) hc hagree
+  have hfin := toFinset_map_sudanDecodeCoeffs_eq_sudan (w := w) hfull hα (D := D) hk
   have hmem : P ∈ (sudanDecodeCoeffs enumF α w k D).map ofCoeffList :=
     List.mem_toFinset.mp (hfin ▸ hP)
   obtain ⟨cs, hcs, rfl⟩ := List.mem_map.mp hmem
@@ -1406,57 +1249,72 @@ theorem length_guruswamiSudanDecodeCoeffs_mul_le {F : Type*} [Field F] [Decidabl
   length_decodeCoeffsOfBiv_mul_le hnodup _ (k - 1) D k
     (GuruswamiSudan.weightedDegreeLE_toBivPoly_interpolantCompute α w m (k - 1) D) _
 
-/-- **Exact refinement of `Cslib.Code.guruswamiSudan`**: under the Guruswami–Sudan monomial
-inequality, mapping `Polynomial.ofCoeffList` over `guruswamiSudanDecodeCoeffs` yields
-`Cslib.Code.guruswamiSudan`. -/
+/-- **Exact refinement of `Cslib.Code.guruswamiSudan`**: for `k ≥ 2`, mapping
+`Polynomial.ofCoeffList` over `guruswamiSudanDecodeCoeffs` yields `Cslib.Code.guruswamiSudan`. -/
 theorem toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan
     {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
-    {α w : Fin n → F} (hα : Function.Injective α) {m k D : ℕ} (hk : 2 ≤ k)
-    (hn : Fintype.card (Fin n) * (m * (m + 1) / 2) < #(Sudan.monomials (k - 1) D)) :
+    {α w : Fin n → F} (hα : Function.Injective α) {m k D : ℕ} (hk : 2 ≤ k) :
     ((guruswamiSudanDecodeCoeffs enumF α w m k D).map ofCoeffList).toFinset =
       Cslib.Code.guruswamiSudan α w m k D := by
   have hd : 1 ≤ k - 1 := by omega
-  have hQ := GuruswamiSudan.isInterpolant_toBivPoly_interpolantCompute α w hd hn
-  ext P
-  rw [List.mem_toFinset, guruswamiSudanDecodeCoeffs,
-    mem_map_ofCoeffList_decodeCoeffsOfBiv hfull hQ.ne_zero k fun cs₁ cs₂ h => by
-      simp only [countAgreeCoeffList_congr α w h],
-    Cslib.Code.mem_guruswamiSudan_iff hα hk hn]
-  simp only [decide_eq_true_eq, countAgreeCoeffList_eq]
-  constructor
-  · rintro ⟨hdeg, _, hagree⟩
-    rw [ofCoeffList_coeffsBelow_of_degree_lt hdeg] at hagree
-    exact ⟨hdeg, hagree⟩
-  · rintro ⟨hdeg, hagree⟩
-    have hroot : P ∈ (toBivPoly (GuruswamiSudan.interpolantCompute α w m (k - 1) D)).roots :=
-      hQ.mem_roots hα (natDegree_le_sub_one_of_degree_lt hdeg) hagree
-    refine ⟨hdeg, (Polynomial.mem_roots hQ.ne_zero).mp hroot, ?_⟩
-    rwa [ofCoeffList_coeffsBelow_of_degree_lt hdeg]
-
-/-- **Exact refinement of `Cslib.Code.guruswamiSudan`** under the explicit arithmetic inequality
-`n * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)`. -/
-theorem toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan_of_lt
-    {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
-    {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
-    {α w : Fin n → F} (hα : Function.Injective α) {m k D : ℕ} (hk : 2 ≤ k)
-    (hlt : Fintype.card (Fin n) * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)) :
-    ((guruswamiSudanDecodeCoeffs enumF α w m k D).map ofCoeffList).toFinset =
-      Cslib.Code.guruswamiSudan α w m k D :=
-  toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan hfull hα hk
-    (GuruswamiSudan.card_mul_lt_card_monomials_of_lt (by omega) hlt)
+  by_cases hex : ∃ Q₀ : F[X][Y], GuruswamiSudan.IsInterpolant α w m (k - 1) D Q₀
+  · obtain ⟨Q₀, hQ₀⟩ := hex
+    have hQ : GuruswamiSudan.IsInterpolant α w m (k - 1) D
+        (toBivPoly (GuruswamiSudan.interpolantCompute α w m (k - 1) D)) :=
+      ⟨((minDegBivCompute_spec (gsRows m α w) (k - 1) D).2.2 Q₀ hQ₀.ne_zero
+          hQ₀.weightedDegree_le hd fun row hrow => by
+            obtain ⟨i, _, hrs⟩ := List.mem_flatMap.mp hrow
+            obtain ⟨rs, hrs_mem, rfl⟩ := List.mem_map.mp hrs
+            rw [evalBivLinear_shift]
+            exact hQ₀.vanishes i rs.1 rs.2
+              (GuruswamiSudan.mem_multPairs.mp (mem_multPairsList.mp hrs_mem))).1,
+        GuruswamiSudan.weightedDegreeLE_toBivPoly_interpolantCompute α w m (k - 1) D,
+        GuruswamiSudan.vanishes_toBivPoly_interpolantCompute α w m (k - 1) D⟩
+    ext P
+    rw [List.mem_toFinset, guruswamiSudanDecodeCoeffs,
+      mem_map_ofCoeffList_decodeCoeffsOfBiv hfull hQ.ne_zero k fun cs₁ cs₂ h => by
+        simp only [countAgreeCoeffList_congr α w h],
+      Cslib.Code.mem_guruswamiSudan_iff_of_exists hα hk ⟨Q₀, hQ₀⟩]
+    simp only [decide_eq_true_eq, countAgreeCoeffList_eq]
+    constructor
+    · rintro ⟨hdeg, _, hagree⟩
+      rw [ofCoeffList_coeffsBelow_of_degree_lt hdeg] at hagree
+      exact ⟨hdeg, hagree⟩
+    · rintro ⟨hdeg, hagree⟩
+      have hroot : P ∈ (toBivPoly (GuruswamiSudan.interpolantCompute α w m (k - 1) D)).roots :=
+        hQ.mem_roots hα (Polynomial.natDegree_le_pred_of_degree_lt hdeg) hagree
+      refine ⟨hdeg, (Polynomial.mem_roots hQ.ne_zero).mp hroot, ?_⟩
+      rwa [ofCoeffList_coeffsBelow_of_degree_lt hdeg]
+  · have hQ_comp0 : toBivPoly (GuruswamiSudan.interpolantCompute α w m (k - 1) D) = 0 := by
+      by_contra hne
+      exact hex ⟨_, hne,
+        GuruswamiSudan.weightedDegreeLE_toBivPoly_interpolantCompute α w m (k - 1) D,
+        GuruswamiSudan.vanishes_toBivPoly_interpolantCompute α w m (k - 1) D⟩
+    have hQ_spec0 : GuruswamiSudan.interpolant α w m (k - 1) D = 0 := by
+      by_contra hne
+      exact hex ⟨_, hne,
+        GuruswamiSudan.weightedDegreeLE_weightedInterpolant α w (fun _ => m) (k - 1) D,
+        GuruswamiSudan.vanishesToOrder_weightedInterpolant α w (fun _ => m) (k - 1) D⟩
+    have hcard0 : #(Cslib.Code.guruswamiSudan α w m k D) = 0 := by
+      have hle := Cslib.Code.card_guruswamiSudan_le_natDegree (α := α) (w := w) (m := m)
+        (k := k) (D := D)
+      rw [hQ_spec0, Polynomial.natDegree_zero] at hle
+      exact Nat.le_zero.mp hle
+    rw [guruswamiSudanDecodeCoeffs, decodeCoeffsOfBiv_eq_nil_of_toBivPoly_eq_zero _ hQ_comp0,
+      List.map_nil, List.toFinset_nil, Finset.card_eq_zero.mp hcard0]
 
 /-- **Closed-form completeness and soundness of `guruswamiSudanDecodeCoeffs`** under
 `n * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)`. -/
 theorem mem_guruswamiSudanDecodeCoeffs_iff_of_lt {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
     {α w : Fin n → F} (hα : Function.Injective α) {m k D : ℕ} (hk : 2 ≤ k)
-    (hlt : Fintype.card (Fin n) * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)) (c : List F) :
+    (hlt : n * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)) (c : List F) :
     c ∈ guruswamiSudanDecodeCoeffs enumF α w m k D ↔
       CoeffList.IsTrimmed c ∧ c.length ≤ k ∧
         D < m * #{i : Fin n | (ofCoeffList c).eval (α i) = w i} := by
-  have hfin := toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan_of_lt
-    (w := w) hfull hα hk hlt
+  have hfin := toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan
+    (w := w) hfull hα (m := m) (D := D) hk
   rw [mem_list_iff_isTrimmed_of_map fun _ hc => (guruswamiSudanDecodeCoeffs_spec hc).1]
   constructor
   · rintro ⟨htrim, hmem⟩
@@ -1466,7 +1324,7 @@ theorem mem_guruswamiSudanDecodeCoeffs_iff_of_lt {F : Type*} [Field F] [Decidabl
     exact ⟨htrim, length_le_of_isTrimmed_of_degree_lt htrim hdeg, hagree⟩
   · rintro ⟨htrim, hlen, hagree⟩
     refine ⟨htrim, List.mem_toFinset.mp (hfin.symm ▸ ?_)⟩
-    rw [Cslib.Code.mem_guruswamiSudan_iff_of_lt hα hk hlt]
+    rw [Cslib.Code.mem_guruswamiSudan_iff_of_lt hα hk (by simpa only [Fintype.card_fin] using hlt)]
     exact ⟨(degree_ofCoeffList_lt c).trans_le (by exact_mod_cast hlen), hagree⟩
 
 /-- **Johnson-radius decoding for `guruswamiSudanDecodeCoeffs`**: whenever
@@ -1476,24 +1334,21 @@ within Hamming distance `e` of `w`. -/
 theorem mem_guruswamiSudanDecodeCoeffs_johnson_iff {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
     {α w : Fin n → F} (hα : Function.Injective α) {k : ℕ} (hk : 2 ≤ k) {e : ℕ}
-    (he : Fintype.card (Fin n) * (k - 1) < (Fintype.card (Fin n) - e) ^ 2)
-    (c : List F) :
-    let m := Fintype.card (Fin n) * (k - 1) /
-      ((Fintype.card (Fin n) - e) ^ 2 - Fintype.card (Fin n) * (k - 1)) + 1
-    let D := m * (Fintype.card (Fin n) - e) - 1
+    (he : n * (k - 1) < (n - e) ^ 2) (c : List F) :
+    let m := n * (k - 1) / ((n - e) ^ 2 - n * (k - 1)) + 1
+    let D := m * (n - e) - 1
     c ∈ guruswamiSudanDecodeCoeffs enumF α w m k D ↔
       CoeffList.IsTrimmed c ∧ c.length ≤ k ∧
         hammingDist (fun i => (ofCoeffList c).eval (α i)) w ≤ e := by
   dsimp only
-  set m := Fintype.card (Fin n) * (k - 1) /
-    ((Fintype.card (Fin n) - e) ^ 2 - Fintype.card (Fin n) * (k - 1)) + 1
-  set D := m * (Fintype.card (Fin n) - e) - 1
-  have hineq := Cslib.Code.guruswamiSudan_johnson_ineq he
-  have hfin := toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan_of_lt (w := w)
-    hfull hα hk hineq.2.2
+  set m := n * (k - 1) / ((n - e) ^ 2 - n * (k - 1)) + 1
+  set D := m * (n - e) - 1
+  have hfin := toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan
+    (w := w) hfull hα (m := m) (D := D) hk
   rw [mem_list_iff_isTrimmed_of_map fun _ hc => (guruswamiSudanDecodeCoeffs_spec hc).1]
-  have hjohn := Cslib.Code.mem_guruswamiSudan_johnson_iff (w := w) (P := ofCoeffList c) hα hk he
-  dsimp only at hjohn
+  have hjohn := Cslib.Code.mem_guruswamiSudan_johnson_iff (w := w) (P := ofCoeffList c) hα hk
+    (by simpa only [Fintype.card_fin] using he)
+  simp only [Fintype.card_fin] at hjohn
   constructor
   · rintro ⟨htrim, hmem⟩
     have hP : ofCoeffList c ∈ Cslib.Code.guruswamiSudan α w m k D :=
@@ -1510,12 +1365,13 @@ theorem mem_guruswamiSudanDecodeEval_of_mem_reedSolomon
     {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
     {α w : Fin n → F} (hα : Function.Injective α) {m k D : ℕ} (hk : 2 ≤ k)
-    (hlt : Fintype.card (Fin n) * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)) {c : Fin n → F}
+    (hlt : n * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)) {c : Fin n → F}
     (hc : c ∈ Cslib.Code.reedSolomon α k) (hagree : D < m * #{i : Fin n | c i = w i}) :
     c ∈ guruswamiSudanDecodeEval enumF α w m k D := by
-  obtain ⟨P, hP, rfl⟩ := Cslib.Code.exists_mem_guruswamiSudan_of_mem_reedSolomon hα hk hlt hc hagree
-  have hfin := toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan_of_lt
-    (w := w) hfull hα hk hlt
+  obtain ⟨P, hP, rfl⟩ := Cslib.Code.exists_mem_guruswamiSudan_of_mem_reedSolomon hα hk
+    (by simpa only [Fintype.card_fin] using hlt) hc hagree
+  have hfin := toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan
+    (w := w) hfull hα (m := m) (D := D) hk
   have hmem : P ∈ (guruswamiSudanDecodeCoeffs enumF α w m k D).map ofCoeffList :=
     List.mem_toFinset.mp (hfin ▸ hP)
   obtain ⟨cs, hcs, rfl⟩ := List.mem_map.mp hmem
@@ -1529,25 +1385,21 @@ theorem mem_guruswamiSudanDecodeEval_johnson_of_mem_reedSolomon
     {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {enumF : List F} (hfull : ∀ a : F, a ∈ enumF)
     {α w : Fin n → F} (hα : Function.Injective α) {k : ℕ} (hk : 2 ≤ k) {e : ℕ}
-    (he : Fintype.card (Fin n) * (k - 1) < (Fintype.card (Fin n) - e) ^ 2)
+    (he : n * (k - 1) < (n - e) ^ 2)
     {c : Fin n → F} (hc : c ∈ Cslib.Code.reedSolomon α k) (hdist : hammingDist c w ≤ e) :
-    let m := Fintype.card (Fin n) * (k - 1) /
-      ((Fintype.card (Fin n) - e) ^ 2 - Fintype.card (Fin n) * (k - 1)) + 1
-    let D := m * (Fintype.card (Fin n) - e) - 1
+    let m := n * (k - 1) / ((n - e) ^ 2 - n * (k - 1)) + 1
+    let D := m * (n - e) - 1
     c ∈ guruswamiSudanDecodeEval enumF α w m k D := by
   dsimp only
-  set m := Fintype.card (Fin n) * (k - 1) /
-    ((Fintype.card (Fin n) - e) ^ 2 - Fintype.card (Fin n) * (k - 1)) + 1
-  set D := m * (Fintype.card (Fin n) - e) - 1
+  set m := n * (k - 1) / ((n - e) ^ 2 - n * (k - 1)) + 1
+  set D := m * (n - e) - 1
   have hineq := Cslib.Code.guruswamiSudan_johnson_ineq he
-  have hpart : #{i : Fin n | c i = w i} + #{i : Fin n | c i ≠ w i} = Fintype.card (Fin n) := by
-    simpa only [ne_eq, Finset.card_univ] using
-      Finset.card_filter_add_card_filter_not (fun i : Fin n => c i = w i) (s := Finset.univ)
-  have hne : #{i : Fin n | c i ≠ w i} = hammingDist c w := rfl
-  have hagree : Fintype.card (Fin n) - e ≤ #{i : Fin n | c i = w i} := by omega
+  have hpart : #{i : Fin n | c i = w i} + hammingDist c w = n := by
+    simpa only [Fintype.card_fin] using card_filter_eq_add_hammingDist c w
+  have hagree : n - e ≤ #{i : Fin n | c i = w i} := by omega
   have hm : D < m * #{i : Fin n | c i = w i} := by
     have hmul := Nat.mul_le_mul_left m hagree
-    have hD : D + 1 = m * (Fintype.card (Fin n) - e) := hineq.2.1
+    have hD : D + 1 = m * (n - e) := hineq.2.1
     omega
   exact mem_guruswamiSudanDecodeEval_of_mem_reedSolomon hfull hα hk hineq.2.2 hc hm
 
