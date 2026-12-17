@@ -128,6 +128,18 @@ private theorem stepInput_openLin_cases (hm : HComMulState) (i : Fin 2) (ids : L
       HCom2State.stepInput, HComState.stepSender]
     simp only [agmwBank] at ha; simp [ha]
 
+private theorem stepInput_reqMul_cases (hm : HComMulState) (i : Fin 2) (mId : ℕ) (sp : MulSpec) :
+    (hm.stepInput i (.reqMul mId sp)).2 = hm ∨
+      (mId < hm.cap ∧ sp.inBounds hm.cap = true ∧ (hm.mulSlots mId).req i = none ∧
+        (hm.stepInput i (.reqMul mId sp)).2 = hm.setMul mId
+          { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) }) := by
+  by_cases hc : mId < hm.cap ∧ sp.inBounds hm.cap = true ∧ (hm.mulSlots mId).req i = none
+  · exact Or.inr ⟨hc.1, hc.2.1, hc.2.2, agmw_stepInput_reqMul_eq hc.1 hc.2.1 hc.2.2⟩
+  · left
+    dsimp only [HComMulState.stepInput]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none, and_assoc] at *
+    simp [hc]
+
 private abbrev SimStepBackdoorCases (s s' : HComMulState) : Prop :=
   s' = s ∨
   (∃ bq, s' = { s with hcomAnd := (s.hcomAnd.stepBackdoor bq).2 }) ∨
@@ -315,14 +327,12 @@ theorem HMOutSound.stepInput {hm : HComMulState} (h : HMOutSound hm)
   | queryAnd _ _ _ => rwa [agmw_stepInput_queryAnd_snd]
   | queryMul _ => rwa [agmw_stepInput_queryMul_snd]
   | reqMul mId sp =>
-    dsimp only [HComMulState.stepInput]; split
-    · rename_i hc
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at hc
-      refine h.setMul mId _ fun k hk => ?_
-      obtain ⟨sp', uv, hr, hs, hb⟩ := h mId k hk
-      have hi0 : (0 : Fin 2) ≠ i := fun e => by rw [← e, hr] at hc; cases hc.2
-      exact ⟨sp', uv, by simpa [hi0] using hr, hs, hb⟩
+    rcases stepInput_reqMul_cases hm i mId sp with he | ⟨_, _, hrn, he⟩ <;> rw [he]
     · exact h
+    · refine h.setMul mId _ fun k hk => ?_
+      obtain ⟨sp', uv, hr, hs, hb⟩ := h mId k hk
+      have hi0 : (0 : Fin 2) ≠ i := fun e => by cases (e ▸ hr).symm.trans hrn
+      exact ⟨sp', uv, by simpa [hi0] using hr, hs, hb⟩
 
 theorem HMOutSound.simStepBackdoor {hm : HComMulState} (h : HMOutSound hm)
     (q : HComMulBackdoor) : HMOutSound (agmwSimStepBackdoor q hm).2 := by
@@ -447,13 +457,9 @@ private theorem HMSound.stepInput_reqMul {c : ℕ} {C : Finset (Fin 2)} {hm : HC
     (h : HMSound c C hm) (i : Fin 2) (mId : ℕ) (sp : MulSpec) :
     HMSound c C (hm.stepInput i (.reqMul mId sp)).2 := by
   have hout := h.mul_out.stepInput i (.reqMul mId sp)
-  dsimp only [HComMulState.stepInput] at hout ⊢
-  by_cases hc : (decide (mId < hm.cap) && sp.inBounds hm.cap &&
-      ((hm.mulSlots mId).req i).isNone) = true
-  · simp only [ite_eq_left hc] at hout ⊢
-    have hrn : (hm.mulSlots mId).req i = none :=
-      Option.isNone_iff_eq_none.mp (Bool.and_eq_true _ _ ▸ hc).2
-    refine h.setMul mId _ hout (fun uv hs => ?_) (fun k hd => ?_)
+  rcases stepInput_reqMul_cases hm i mId sp with he | ⟨_, _, hrn, he⟩ <;> rw [he] at hout ⊢
+  · exact h
+  · refine h.setMul mId _ hout (fun uv hs => ?_) (fun k hd => ?_)
     · obtain ⟨sp', a, b, hr0, hr1, ha, hb, hx⟩ := h.mul_shares mId uv hs
       have h0 : (0 : Fin 2) ≠ i := fun e => by rw [← e, hr0] at hrn; cases hrn
       have h1 : (1 : Fin 2) ≠ i := fun e => by rw [← e, hr1] at hrn; cases hrn
@@ -461,7 +467,6 @@ private theorem HMSound.stepInput_reqMul {c : ℕ} {C : Finset (Fin 2)} {hm : HC
     · obtain ⟨sp', uv, hr0, hs, h0, h1⟩ := h.mul_deliv mId k hd
       have hi0 : (0 : Fin 2) ≠ i := fun e => by rw [← e, hr0] at hrn; cases hrn
       exact ⟨sp', uv, by simpa [hi0] using hr0, hs, h0, h1⟩
-  · simp only [ite_eq_right hc]; exact h
 
 private theorem HMSound.and_sound_setAnd {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
     (h : HMSound c C hm) {i : Fin 2} {idD : ℕ} {slot : AndSlotState}

@@ -56,15 +56,6 @@ private theorem agmw_upd_pt {β : Type} (f : Fin 2 → AGMWPartyState) (i : Fin 
     g (Function.update f i a k) = g (f k) := by
   by_cases hk : k = i <;> simp [hk, h]
 
-private theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
-    (hmId : mId < hm.cap) (hsp : sp.inBounds hm.cap = true)
-    (hnone : (hm.mulSlots mId).req i = none) :
-    (hm.stepInput i (.reqMul mId sp)).2 =
-      hm.setMul mId
-        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } := by
-  dsimp only [HComMulState.stepInput]
-  simp [hmId, hsp, hnone]
-
 private theorem agmw_extractMulShare_some {hm : HComMulState} {i : Fin 2} {mId : ℕ} {b : Bool}
     (h : agmwExtractMulShare (hm.stepInput i (.queryMul mId)).1 = some b) :
     mId < hm.cap ∧ (hm.mulSlots mId).delivered i = true ∧

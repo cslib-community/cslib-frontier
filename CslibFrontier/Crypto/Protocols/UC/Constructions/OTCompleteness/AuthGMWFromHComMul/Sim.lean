@@ -774,6 +774,16 @@ theorem agmw_stepInput_openLin_eq {hm : HComMulState} {i : Fin 2} {ids : List �
   simp only [agmwBank] at hall ⊢
   simp [hall]
 
+/-- Requesting a fresh in-bounds multiplication slot updates `hm` via `HComMulState.setMul`. -/
+theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
+    (hmId : mId < hm.cap) (hsp : sp.inBounds hm.cap = true)
+    (hnone : (hm.mulSlots mId).req i = none) :
+    (hm.stepInput i (.reqMul mId sp)).2 =
+      hm.setMul mId
+        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } := by
+  dsimp only [HComMulState.stepInput]
+  simp [hmId, hsp, hnone]
+
 /-- Querying a commitment produces identical outputs across `AGMWMulPubEq`-equivalent states. -/
 theorem AGMWMulPubEq.queryCommit_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
     (i : Fin 2) (id : ℕ) :
