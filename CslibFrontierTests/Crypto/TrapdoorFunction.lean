@@ -7,17 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Computational.ElGamal.StronglyUnpredictable
 import CslibFrontier.Crypto.Computational.ElGamal.Unpredictable
-import CslibFrontier.Crypto.Computational.Encryption.Unpredictable
 import CslibFrontier.Crypto.Computational.TrapdoorFunction.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontierTests.Crypto.StronglyUnpredictable
 
 set_option linter.privateModule false
@@ -29,27 +22,37 @@ set_option linter.privateModule false
 /-!
 ## Trapdoor function schemes and RSA key exchange: checked instances
 
-Checks for `CslibFrontier/Crypto/Computational/TrapdoorFunction.lean` and
-`CslibFrontier/Crypto/Computational/TrapdoorFunction/RSA.lean`:
+Checks for `CslibFrontier/Crypto/Computational/TrapdoorFunction.lean`,
+`CslibFrontier/Crypto/Computational/TrapdoorFunction/RSA.lean`,
+`CslibFrontier/Crypto/Computational/TrapdoorFunction/Concrete.lean`, and
+`CslibFrontier/Crypto/Computational/KeyExchange/Concrete.lean`:
 
 * `keGuesserToInverter` and `inverterToKEGuesser` are definitionally mutually inverse,
   `encTranscript` has the framed `(pk, y)` bit layout, and `TrapdoorFunction.Inverter` at RSA types
   is definitionally `RSAInverter`.
 * `not_oneWay_idScheme`: the identity scheme on `Bool` is `Correct` and fails
   `TrapdoorFunction.OneWay` (and `KeyExchange.AnonKESecure` for its key exchange).
-* `not_oneWay_hidingScheme`: guessing the sampled input is hard for a constant map, yet it
-  fails `TrapdoorFunction.OneWay` because it is incorrect. Its games `anonKEGame` and
-  `owGame` disagree and `(keyExchange hidingScheme)` fails `AnonKESecure`.
+* `not_oneWay_hidingScheme`: guessing the sampled input is hard for
+  `TrapdoorFunction.hidingTrapdoor`, yet it fails `TrapdoorFunction.OneWay` because it is
+  incorrect. Its games `anonKEGame` and `owGame` disagree and
+  `(keyExchange TrapdoorFunction.hidingTrapdoor)` fails `AnonKESecure`.
 * `RSAPublicKey` shows why `domain_nonempty` quantifies over secret keys rather than all public
   keys.
 * Universal RSA checks: `rsaTrapdoor` evaluates and inverts via `rsaEval` and `rsaInvert`,
   evaluates in polynomial time on encoded transcripts, and for every fixed `desc : RSADesc`,
   `rsaKeyExchange (fun _ => PMF.pure desc)` fails `AnonKESecure` via
   `not_anonKESecure_rsaKeyExchange_of_nonnegl_modulus_inv`.
-* Concrete finite-control checks (`TrapdoorFunction/Concrete.lean`): zero-overhead two-way
-  `Game.SuccWithin` transfers, `hidingTrapdoor` `Correct`-necessity (`1 / 2 ^ n < 1` vs `= 1`),
-  general `(M : ℝ≥0)⁻¹` domain-guessing floors, `prepareControlProfile` RSA transfers, and
-  concrete RSA `anonKEGame` refutations (`rsaZeroInverter`, `e = 1`, `rsaBoundedSearchInverter`).
+* Concrete finite-control checks (`TrapdoorFunction/Concrete.lean` and
+  `KeyExchange/Concrete.lean`): concrete `idScheme` (`M = 2`) domain-guessing floors via
+  `constInverter`, `not_oneWay_controlWithin_of_card_le`,
+  `not_keyExchange_controlWithin_of_card_le`, `succWithin_keyExchange_iff_oneWay`,
+  `oneWay_of_controlWithin`, and `KeyExchange.anonKESecure_of_controlWithin`; `hidingTrapdoor`
+  `Correct`-necessity (`≤ 1 / 2` `owGame` bound at `n = 1` vs `anonKEGame` break); concrete
+  `RSADesc` fixtures (`rsaDesc6`, `rsaDesc15`) exercising
+  `rsaKeyExchange_succWithin_of_rsaOneWay`, `rsaOneWay_succWithin_of_rsaKeyExchange`,
+  `rsaOneWay_of_rsaKeyExchange_controlWithin`, `rsaKeyExchange_anonKESecure_of_rsaControlWithin`,
+  and concrete RSA `anonKEGame` refutations (`rsaZeroInverter` at `N = 6 ≤ 8`, `e = 1`, and
+  `rsaBoundedSearchInverter 15` at `N = 15`).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -131,37 +134,14 @@ example :
     ((TrapdoorFunction.keyExchange_anonKESecure_iff_oneWay (fun _ => idScheme_correct)
       encUnit (fun _ => encBool) (fun _ => encBool)).mp h)
 
-/-! ### Necessity of `Correct`: the hiding scheme -/
-
-private noncomputable def hidingScheme (n : ℕ) :
-    TrapdoorFunction ℕ ℕ (fun k => Fin (2 ^ k)) (fun _ => Unit) where
-  keyGen := PMF.pure n
-  publicKey := id
-  eval _ _ := ()
-  invert k _ := ⟨0, Nat.two_pow_pos k⟩
-  domain_nonempty k := ⟨⟨0, Nat.two_pow_pos k⟩⟩
-
-private theorem succProbability_owGame_hidingScheme (n : ℕ)
-    (step : (k : ℕ) → Unit → ProbComp (Fin (2 ^ k))) :
-    Game.succProbability ((hidingScheme n).owGame step) = ((2 : ℝ≥0) ^ n)⁻¹ := by
-  have h : (hidingScheme n).owGame step =
-      (ProbComp.eval (step n ())).bind fun x' =>
-        (PMF.uniformOfFintype (Fin (2 ^ n))).bind fun x => PMF.pure (decide (x' = x)) := by
-    simp only [TrapdoorFunction.owGame, hidingScheme, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.pure_bind]
-    exact PMF.bind_comm _ _ _
-  rw [Game.succProbability, h, PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_bind_decide_eq_apply_true, ENNReal.tsum_mul_right, PMF.tsum_coe,
-    one_mul, Fintype.card_fin]
-  rw [show ((2 ^ n : ℕ) : ℝ≥0∞) = (((2 : ℝ≥0) ^ n : ℝ≥0) : ℝ≥0∞) by push_cast; rfl,
-    ← ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.toNNReal_coe]
+/-! ### Necessity of `Correct`: `TrapdoorFunction.hidingTrapdoor` -/
 
 theorem not_oneWay_hidingScheme :
-    ¬ TrapdoorFunction.OneWay hidingScheme encNat (fun _ => Fin.valEmbedding.trans encNat)
-      (fun _ => encUnit) := by
+    ¬ TrapdoorFunction.OneWay TrapdoorFunction.hidingTrapdoor encNat
+      (fun _ => Fin.valEmbedding.trans encNat) (fun _ => encUnit) := by
   intro hsec
   have h := hsec.1 1
-  have h1 := h 1 (by simp [hidingScheme]) ⟨1, by decide⟩
+  have h1 := h 1 (by simp [TrapdoorFunction.hidingTrapdoor]) ⟨1, by decide⟩
   exact absurd (congrArg Fin.val h1) (by decide)
 
 private def zeroHidingGuesser :
@@ -169,27 +149,45 @@ private def zeroHidingGuesser :
       (fun t => Fin (2 ^ t.publicKey)) :=
   fun _ t => pure ⟨0, Nat.two_pow_pos t.publicKey⟩
 
-private theorem anonKEGame_hidingScheme_zeroHidingGuesser (n : ℕ) :
-    (TrapdoorFunction.keyExchange hidingScheme).anonKEGame zeroHidingGuesser n =
+private theorem anonKEGame_hidingTrapdoor_zeroHidingGuesser (n : ℕ) :
+    (TrapdoorFunction.keyExchange TrapdoorFunction.hidingTrapdoor).anonKEGame
+        zeroHidingGuesser n =
       PMF.pure true := by
   simp only [KeyExchange.anonKEGame, TrapdoorFunction.keyExchange, Game.withSetup,
-    TrapdoorFunction.keyExchangeExecution, hidingScheme, zeroHidingGuesser, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, eq_self, decide_true, PMF.bind_const]
+    TrapdoorFunction.keyExchangeExecution, TrapdoorFunction.hidingTrapdoor, zeroHidingGuesser,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.bind_bind, PMF.pure_bind, eq_self, decide_true, PMF.bind_const]
 
 /-- Without `Correct`, `anonKEGame` and `owGame` disagree (`1 ≠ 1 / 2` at `n = 1`). -/
 example :
-    (TrapdoorFunction.keyExchange hidingScheme).anonKEGame zeroHidingGuesser 1 ≠
-      (hidingScheme 1).owGame (TrapdoorFunction.keGuesserToInverter zeroHidingGuesser 1) := by
+    (TrapdoorFunction.keyExchange TrapdoorFunction.hidingTrapdoor).anonKEGame
+        zeroHidingGuesser 1 ≠
+      (TrapdoorFunction.hidingTrapdoor 1).owGame
+        (TrapdoorFunction.keGuesserToInverter zeroHidingGuesser 1) := by
   intro heq
   have hprob := congrArg Game.succProbability heq
-  rw [anonKEGame_hidingScheme_zeroHidingGuesser, succProbability_owGame_hidingScheme] at hprob
+  have how : Game.succProbability ((TrapdoorFunction.hidingTrapdoor 1).owGame
+      (TrapdoorFunction.constInverter (fun k _ => ⟨0, Nat.two_pow_pos k⟩) 1)) =
+      ((2 : ℝ≥0) ^ 1)⁻¹ := by
+    rw [TrapdoorFunction.succProbability_owGame_constInverter (TrapdoorFunction.hidingTrapdoor 1)
+      _ (fun _ _ => ⟨⟨0, Nat.two_pow_pos _⟩, fun _ => rfl⟩)]
+    simp only [TrapdoorFunction.hidingTrapdoor, id_eq, Fin.mk_zero', PMF.pure_apply, ite_mul,
+      one_mul, zero_mul, tsum_ite_eq, Nat.reducePow, ENNReal.toNNReal_inv,
+      ENNReal.toNNReal_natCast, pow_one, inv_inj]
+    convert (by exact_mod_cast Fintype.card_fin 2 : (Fintype.card (Fin 2) : ℝ≥0) = 2)
+    exact Fintype.card_congr (Equiv.refl _)
+  change Game.succProbability
+      ((TrapdoorFunction.keyExchange TrapdoorFunction.hidingTrapdoor).anonKEGame
+        zeroHidingGuesser 1) =
+      Game.succProbability ((TrapdoorFunction.hidingTrapdoor 1).owGame
+        (TrapdoorFunction.constInverter (fun k _ => ⟨0, Nat.two_pow_pos k⟩) 1)) at hprob
+  rw [anonKEGame_hidingTrapdoor_zeroHidingGuesser, how] at hprob
   norm_num [Game.succProbability] at hprob
 
 /-- The hiding scheme fails `AnonKESecure` as well. `zeroHidingGuesser`
 guesses Alice's constant-`0` output key with probability `1`. -/
 example :
-    ¬ (TrapdoorFunction.keyExchange hidingScheme).AnonKESecure
+    ¬ (TrapdoorFunction.keyExchange TrapdoorFunction.hidingTrapdoor).AnonKESecure
       (TrapdoorFunction.encTranscript encNat fun _ => encUnit)
       (fun _ => Fin.valEmbedding.trans encNat) := by
   intro h
@@ -200,7 +198,7 @@ example :
     simp only [zeroHidingGuesser, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
     rfl
   have hneg := h.2 zeroHidingGuesser hPPT
-  simp only [anonKEGame_hidingScheme_zeroHidingGuesser, Game.succProbability, PMF.pure_apply,
+  simp only [anonKEGame_hidingTrapdoor_zeroHidingGuesser, Game.succProbability, PMF.pure_apply,
     ite_true, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
 
@@ -255,99 +253,227 @@ example (gen : PMF RSADesc) :
 
 /-! ### Concrete finite-control trapdoor transfers and refutations -/
 
-example {PK SK : Type} {X Y : PK → Type} [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
-    {T : ℕ → TrapdoorFunction PK SK X Y} (hcorr : ∀ n, (T n).Correct)
-    (encPK : PK ↪ List Bool) (encX : (pk : PK) → X pk ↪ List Bool)
-    (encY : (pk : PK) → Y pk ↪ List Bool) (ε : ℕ → ControlProfile → ℝ≥0) :
-    Game.SuccWithin (TrapdoorFunction.keyExchange T).anonKEGame
-        (KeyExchange.WithinKeyGuessControl (TrapdoorFunction.encTranscript encPK encY)
-          fun t => encX t.publicKey) ε ↔
-      Game.SuccWithin (fun inv n => (T n).owGame (inv n))
-        (TrapdoorFunction.WithinTrapdoorControl encPK encX encY) ε :=
-  TrapdoorFunction.succWithin_keyExchange_iff_oneWay hcorr encPK encX encY ε
+private theorem constFalse_polyTime :
+    ComputableInPolyTime
+      (fun _ : ℕ × TrapdoorFunction.Transcript Unit (fun _ => Bool) => encBool false)
+      (encProd encUnary (TrapdoorFunction.encTranscript encUnit fun _ => encBool)) encBits :=
+  ComputableInPolyTime.const (encBool false)
 
-example {PK SK : Type} {X Y : PK → Type} [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
-    {T : ℕ → TrapdoorFunction PK SK X Y} (hcorr : ∀ n, (T n).Correct)
-    {encPK : PK ↪ List Bool} {encX : (pk : PK) → X pk ↪ List Bool}
-    {encY : (pk : PK) → Y pk ↪ List Bool} {ε : ℕ → ControlProfile → ℝ≥0}
-    (how : Game.SuccWithin (fun inv n => (T n).owGame (inv n))
-      (TrapdoorFunction.WithinTrapdoorControl encPK encX encY) ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    (TrapdoorFunction.keyExchange T).AnonKESecure
-      (TrapdoorFunction.encTranscript encPK encY) (fun t => encX t.publicKey) :=
-  KeyExchange.anonKESecure_of_controlWithin
-    (TrapdoorFunction.succWithin_keyExchange_of_oneWay hcorr how) hneg
-
+/-- Concrete `idScheme` (`M = 2`) domain-guessing floor (`= 1 / 2`) and two-way concrete
+`Game.SuccWithin` refutation (`1 / 4 < 1 / 2`) transferred across
+`TrapdoorFunction.succWithin_keyExchange_iff_oneWay`. -/
 example :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      (((2 : ℝ≥0) ^ (1 : ℕ))⁻¹ : ℝ≥0) < 1 ∧
+    Game.succProbability
+        (idScheme.owGame (TrapdoorFunction.constInverter (fun _ _ => false) 0)) =
+        (2 : ℝ≥0)⁻¹ ∧
+      ¬ Game.SuccWithin (fun inv n => idScheme.owGame (inv n))
+          (TrapdoorFunction.WithinTrapdoorControl encUnit (fun _ => encBool) fun _ => encBool)
+          (fun _ _ => (1 : ℝ≥0) / 4) ∧
+      ¬ Game.SuccWithin (TrapdoorFunction.keyExchange fun _ => idScheme).anonKEGame
+          (KeyExchange.WithinKeyGuessControl
+            (TrapdoorFunction.encTranscript encUnit fun _ => encBool)
+            fun _ => encBool)
+          (fun _ _ => (1 : ℝ≥0) / 4) := by
+  have hprob : Game.succProbability
+      (idScheme.owGame (TrapdoorFunction.constInverter (fun _ _ => false) 0)) = (2 : ℝ≥0)⁻¹ := by
+    rw [TrapdoorFunction.succProbability_owGame_constInverter idScheme _
+      (fun _ _ => ⟨false, fun _ => rfl⟩)]
+    simp [idScheme]
+    rfl
+  obtain ⟨B, _, _, hnot⟩ := TrapdoorFunction.not_oneWay_controlWithin_of_card_le
+    (encPK := encUnit) (encX := fun _ => encBool) (encY := fun _ => encBool)
+    (fun _ _ => false) constFalse_polyTime
+  have hnow : ¬ Game.SuccWithin (fun inv n => idScheme.owGame (inv n))
+      (TrapdoorFunction.WithinTrapdoorControl encUnit (fun _ => encBool) fun _ => encBool)
+      (fun _ _ => (1 : ℝ≥0) / 4) :=
+    hnot (fun _ => idScheme) 0 2 (fun _ _ => ⟨false, fun _ => rfl⟩)
+      (fun _ _ => by simp) (by norm_num)
+  refine ⟨hprob, hnow, fun hke => hnow ?_⟩
+  exact (TrapdoorFunction.succWithin_keyExchange_iff_oneWay (fun _ => idScheme_correct)
+    encUnit (fun _ => encBool) (fun _ => encBool) (fun _ _ => (1 : ℝ≥0) / 4)).mp hke
+
+/-- Concrete `B`-dependent `WithinKeyGuessControl` domain-guessing refutation on `idScheme`
+(`M = 2`, `(2 : ℝ≥0)⁻¹ * (B.states / (B.states + 1)) < (2 : ℝ≥0)⁻¹`). -/
+example :
+    ¬ Game.SuccWithin (TrapdoorFunction.keyExchange fun _ => idScheme).anonKEGame
+        (KeyExchange.WithinKeyGuessControl
+          (TrapdoorFunction.encTranscript encUnit fun _ => encBool)
+          fun _ => encBool)
+        (fun _ B => (2 : ℝ≥0)⁻¹ * ((B.states : ℝ≥0) / (B.states + 1))) := by
+  obtain ⟨B, _, _, hnot⟩ := TrapdoorFunction.not_keyExchange_controlWithin_of_card_le
+    (encPK := encUnit) (encX := fun _ => encBool) (encY := fun _ => encBool)
+    (fun _ _ => false) constFalse_polyTime
+  have hlt : (2 : ℝ≥0)⁻¹ * ((B.states : ℝ≥0) / (B.states + 1)) < (2 : ℝ≥0)⁻¹ := by
+    have hfrac : (B.states : ℝ≥0) / (B.states + 1) < 1 :=
+      div_lt_one (by positivity) |>.mpr (by exact_mod_cast Nat.lt_succ_self B.states)
+    simpa only [mul_one] using mul_lt_mul_of_pos_left hfrac (by positivity)
+  exact hnot (fun _ => idScheme) 0 2 idScheme_correct
+    (fun _ _ => ⟨false, fun _ => rfl⟩) (fun _ _ => by simp) hlt
+
+/-- Concrete instantiation of the `#17724`-updated `KeyExchange.anonKESecure_of_controlWithin` and
+`TrapdoorFunction.oneWay_of_controlWithin` recovery lemmas on `idScheme` (refuting negligible
+`((2 : ℝ≥0) ^ n)⁻¹` concrete error). -/
+example :
+    ¬ Game.SuccWithin (TrapdoorFunction.keyExchange fun _ => idScheme).anonKEGame
+        (KeyExchange.WithinKeyGuessControl
+          (TrapdoorFunction.encTranscript encUnit fun _ => encBool) fun _ => encBool)
+        (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) ∧
+      ¬ Game.SuccWithin (fun inv n => idScheme.owGame (inv n))
+        (TrapdoorFunction.WithinTrapdoorControl encUnit (fun _ => encBool) fun _ => encBool)
+        (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) := by
+  refine ⟨fun hKE => ?_, fun how => ?_⟩
+  · have hAnon : (TrapdoorFunction.keyExchange fun _ => idScheme).AnonKESecure
+        (TrapdoorFunction.encTranscript encUnit fun _ => encBool) fun _ => encBool :=
+      KeyExchange.anonKESecure_of_controlWithin
+        ⟨TrapdoorFunction.inverterToKEGuesser idInverter,
+          TrapdoorFunction.isPPT_inverterToKEGuesser isPPT_idInverter⟩
+        hKE fun _ _ => negligible_inv_two_pow
+    exact not_oneWay_idScheme
+      ((TrapdoorFunction.keyExchange_anonKESecure_iff_oneWay (fun _ => idScheme_correct)
+        encUnit (fun _ => encBool) (fun _ => encBool)).mp hAnon)
+  · have hOW : TrapdoorFunction.OneWay (fun _ => idScheme) encUnit (fun _ => encBool)
+        (fun _ => encBool) :=
+      TrapdoorFunction.oneWay_of_controlWithin (fun _ => idScheme_correct)
+        ⟨idInverter, isPPT_idInverter⟩ how fun _ _ => negligible_inv_two_pow
+    exact not_oneWay_idScheme hOW
+
+/-- Concrete `Correct`-necessity separation: `hidingTrapdoor` satisfies concrete `1 / 2`
+`owGame` security at `n = 1`, yet `(keyExchange hidingTrapdoor).anonKEGame` fails every
+`((2 : ℝ≥0) ^ n)⁻¹` `WithinKeyGuessControl` bound. -/
+example :
+    (∀ B inv,
+      TrapdoorFunction.WithinTrapdoorControl encNat
+          (fun _ => Fin.valEmbedding.trans encNat) (fun _ => encUnit) 1 B inv →
+        Game.succProbability ((TrapdoorFunction.hidingTrapdoor 1).owGame (inv 1)) ≤
+          (1 : ℝ≥0) / 2) ∧
       ¬ Game.SuccWithin (TrapdoorFunction.keyExchange TrapdoorFunction.hidingTrapdoor).anonKEGame
           (KeyExchange.WithinKeyGuessControl
             (TrapdoorFunction.encTranscript encNat fun _ => encUnit)
             fun _ => Fin.valEmbedding.trans encNat)
           (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) := by
-  obtain ⟨B, hB, hnot⟩ := TrapdoorFunction.not_keyExchange_controlWithin_hidingTrapdoor
-  exact ⟨B, hB, by norm_num, hnot _ 1 (by norm_num)⟩
+  obtain ⟨_, _, hnot⟩ := TrapdoorFunction.not_keyExchange_controlWithin_hidingTrapdoor
+  refine ⟨fun B inv hw => ?_, hnot _ 1 (by norm_num)⟩
+  simpa using TrapdoorFunction.succWithin_owGame_hidingTrapdoor 1 B inv hw
 
+private def rsaDesc6 : RSADesc where
+  p := 2
+  q := 3
+  e := 1
+  d := 1
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+private def rsaDesc15 : RSADesc where
+  p := 3
+  q := 5
+  e := 3
+  d := 3
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+/-- Concrete `rsaZeroInverter` refutation (`1 / 16 < 1 / 8`) on `rsaDesc6` (`N = 6 ≤ 8`). -/
 example :
-    Game.SuccWithin (fun inv n => (TrapdoorFunction.hidingTrapdoor n).owGame (inv n))
-      (TrapdoorFunction.WithinTrapdoorControl encNat (fun _ => Fin.valEmbedding.trans encNat)
-        fun _ => encUnit)
-      (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) :=
-  TrapdoorFunction.succWithin_owGame_hidingTrapdoor
-
-example (gen : RSAGen) {ε : ℕ → ControlProfile → ℝ≥0}
-    (hRSA : Game.SuccWithin (rsaInversionGame gen) WithinRSAInversionControl ε) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (rsaKeyExchange gen).anonKEGame
+    ¬ Game.SuccWithin (rsaKeyExchange fun _ => PMF.pure rsaDesc6).anonKEGame
         (KeyExchange.WithinKeyGuessControl
           (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
           (fun t => t.publicKey.encResidue))
-        (fun n B => ε n (prepareControlProfile kGlue sGlue c d B)) :=
-  rsaKeyExchange_succWithin_of_rsaOneWay gen hRSA
+        (fun _ _ => (1 : ℝ≥0) / 16) := by
+  obtain ⟨_, _, _, hnot⟩ := not_rsaKeyExchange_controlWithin_of_modulus_le
+  exact hnot _ 0 8 (fun desc hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide) (by norm_num)
 
-example (gen : RSAGen) {ε : ℕ → ControlProfile → ℝ≥0}
-    (hKE : Game.SuccWithin (rsaKeyExchange gen).anonKEGame
+/-- Concrete `B`-dependent `rsaZeroInverter` refutation on `rsaDesc6` (`N = 6 ≤ 8`,
+`(8 : ℝ≥0)⁻¹ * (B.states / (B.states + 1)) < (8 : ℝ≥0)⁻¹`). -/
+example :
+    ¬ Game.SuccWithin (rsaKeyExchange fun _ => PMF.pure rsaDesc6).anonKEGame
+        (KeyExchange.WithinKeyGuessControl
+          (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
+          (fun t => t.publicKey.encResidue))
+        (fun _ B => (8 : ℝ≥0)⁻¹ * ((B.states : ℝ≥0) / (B.states + 1))) := by
+  obtain ⟨B, _, _, hnot⟩ := not_rsaKeyExchange_controlWithin_of_modulus_le
+  have hlt : (8 : ℝ≥0)⁻¹ * ((B.states : ℝ≥0) / (B.states + 1)) < (8 : ℝ≥0)⁻¹ := by
+    have hfrac : (B.states : ℝ≥0) / (B.states + 1) < 1 :=
+      div_lt_one (by positivity) |>.mpr (by exact_mod_cast Nat.lt_succ_self B.states)
+    simpa only [mul_one] using mul_lt_mul_of_pos_left hfrac (by positivity)
+  exact hnot _ 0 8 (fun desc hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide) hlt
+
+/-- Concrete `e = 1` RSA refutation (`1 / 2 < 1`) on `rsaDesc6` (`e = 1`), transferred back
+to `rsaInversionGame` via `rsaKeyExchange_succWithin_of_rsaOneWay`. -/
+example :
+    ¬ Game.SuccWithin (rsaKeyExchange fun _ => PMF.pure rsaDesc6).anonKEGame
+        (KeyExchange.WithinKeyGuessControl
+          (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
+          (fun t => t.publicKey.encResidue))
+        (fun _ _ => (1 : ℝ≥0) / 2) ∧
+      ¬ Game.SuccWithin (rsaInversionGame fun _ => PMF.pure rsaDesc6) WithinRSAInversionControl
+        (fun _ _ => (1 : ℝ≥0) / 2) := by
+  obtain ⟨_, _, _, hnot⟩ := not_rsaKeyExchange_controlWithin_of_e_eq_one
+  have hke : ¬ Game.SuccWithin (rsaKeyExchange fun _ => PMF.pure rsaDesc6).anonKEGame
       (KeyExchange.WithinKeyGuessControl
         (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
-        (fun t => t.publicKey.encResidue)) ε) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (rsaInversionGame gen) WithinRSAInversionControl
-        (fun n B => ε n (prepareControlProfile kGlue sGlue c d B)) :=
-  rsaOneWay_succWithin_of_rsaKeyExchange gen hKE
+        (fun t => t.publicKey.encResidue))
+      (fun _ _ => (1 : ℝ≥0) / 2) :=
+    hnot _ 0 (by simp [rsaDesc6]) (by norm_num)
+  refine ⟨hke, fun hRSA => hke ?_⟩
+  obtain ⟨_, _, _, _, _, _, htrans⟩ := rsaKeyExchange_succWithin_of_rsaOneWay _ hRSA
+  exact htrans
 
-example (gen : RSAGen) (n : ℕ) (hle : ∀ desc ∈ (gen n).support, desc.modulus ≤ 8) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      (((1 : ℝ≥0) / 16 : ℝ≥0) < (8 : ℝ≥0)⁻¹) ∧
-      ¬ Game.SuccWithin (rsaKeyExchange gen).anonKEGame
-          (KeyExchange.WithinKeyGuessControl
-            (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
-            (fun t => t.publicKey.encResidue))
-          (fun _ _ => (1 : ℝ≥0) / 16) := by
-  obtain ⟨B, hB, _, hnot⟩ := not_rsaKeyExchange_controlWithin_of_modulus_le
-  exact ⟨B, hB, by norm_num, hnot gen n 8 hle (by norm_num)⟩
+/-- Concrete bounded-search RSA refutation (`1 / 2 < 1`) on `rsaDesc15` (`N = 15 ≤ 15`). -/
+example :
+    ¬ Game.SuccWithin (rsaKeyExchange fun _ => PMF.pure rsaDesc15).anonKEGame
+        (KeyExchange.WithinKeyGuessControl
+          (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
+          (fun t => t.publicKey.encResidue))
+        (fun _ _ => (1 : ℝ≥0) / 2) := by
+  obtain ⟨_, _, _, hnot⟩ := not_rsaKeyExchange_boundedSearch_controlWithin_of_modulus_le 15
+  exact hnot _ 0 (fun desc hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide) (by norm_num)
 
-example (gen : RSAGen) (n : ℕ) (he : ∀ desc ∈ (gen n).support, desc.e = 1) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ((1 : ℝ≥0) / 2 < 1) ∧
-      ¬ Game.SuccWithin (rsaKeyExchange gen).anonKEGame
-          (KeyExchange.WithinKeyGuessControl
-            (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
-            (fun t => t.publicKey.encResidue))
-          (fun _ _ => (1 : ℝ≥0) / 2) := by
-  obtain ⟨B, hB, _, hnot⟩ := not_rsaKeyExchange_controlWithin_of_e_eq_one
-  exact ⟨B, hB, by norm_num, hnot gen n he (by norm_num)⟩
+/-- Concrete RSA transfers (`rsaOneWay_of_rsaKeyExchange_controlWithin` and
+`rsaKeyExchange_anonKESecure_of_rsaControlWithin`) instantiated on `rsaDesc15` against
+`not_anonKESecure_rsaKeyExchange_const`. -/
+example :
+    ¬ Game.SuccWithin (rsaKeyExchange fun _ => PMF.pure rsaDesc15).anonKEGame
+        (KeyExchange.WithinKeyGuessControl
+          (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
+          (fun t => t.publicKey.encResidue))
+        (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) ∧
+      ¬ Game.SuccWithin (rsaInversionGame fun _ => PMF.pure rsaDesc15) WithinRSAInversionControl
+        (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) := by
+  have hnotKE := not_anonKESecure_rsaKeyExchange_const rsaDesc15
+  have hnotRSA : ¬ RSAOneWay (fun _ => PMF.pure rsaDesc15) :=
+    fun hrsa => hnotKE ((rsaKeyExchange_anonKESecure_iff_rsaOneWay _).mpr hrsa)
+  refine ⟨fun hKE => ?_, fun hRSA => ?_⟩
+  · exact hnotRSA (rsaOneWay_of_rsaKeyExchange_controlWithin hKE fun _ _ => negligible_inv_two_pow)
+  · exact hnotKE (rsaKeyExchange_anonKESecure_of_rsaControlWithin hRSA fun _ _ =>
+      negligible_inv_two_pow)
 
-example (gen : RSAGen) (n : ℕ) (hle : ∀ desc ∈ (gen n).support, desc.modulus ≤ 15) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ((1 : ℝ≥0) / 2 < 1) ∧
-      ¬ Game.SuccWithin (rsaKeyExchange gen).anonKEGame
-          (KeyExchange.WithinKeyGuessControl
-            (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
-            (fun t => t.publicKey.encResidue))
-          (fun _ _ => (1 : ℝ≥0) / 2) := by
-  obtain ⟨B, hB, _, hnot⟩ := not_rsaKeyExchange_boundedSearch_controlWithin_of_modulus_le 15
-  exact ⟨B, hB, by norm_num, hnot gen n hle (by norm_num)⟩
+/-- Concrete `rsaOneWay_succWithin_of_rsaKeyExchange` transfer on `rsaDesc15`, refuted via
+`rsaOneWay_of_controlWithin`. -/
+example :
+    ¬ Game.SuccWithin (rsaKeyExchange fun _ => PMF.pure rsaDesc15).anonKEGame
+        (KeyExchange.WithinKeyGuessControl
+          (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
+          (fun t => t.publicKey.encResidue))
+        (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) := by
+  intro hKE
+  obtain ⟨_, _, _, _, _, _, hRSA⟩ := rsaOneWay_succWithin_of_rsaKeyExchange _ hKE
+  exact not_anonKESecure_rsaKeyExchange_const rsaDesc15
+    ((rsaKeyExchange_anonKESecure_iff_rsaOneWay _).mpr
+      (rsaOneWay_of_controlWithin hRSA fun _ _ => negligible_inv_two_pow))
 
 end CslibFrontierTests.Crypto.TrapdoorFunction
 

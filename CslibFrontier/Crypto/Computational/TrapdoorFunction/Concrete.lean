@@ -1,13 +1,14 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
+public import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
 public import CslibFrontier.Crypto.Computational.TrapdoorFunction.RSA
 public import CslibFrontier.Crypto.Game.Concrete
@@ -27,12 +28,13 @@ Lifts `Cslib.Crypto.TrapdoorFunction` and its RSA instantiation
 pp. 400–405) to concrete finite-control (`ControlTime.ControlProfile`) `Game.SuccWithin` transfers,
 asymptotic recovery, and concrete refutations (`#4088`, `#5285`):
 
-1. **Finite-control predicates and asymptotic recovery (`WithinKeyGuessControl`,
-   `WithinTrapdoorControl`):** specializes `ControlTime.WithinControlProfile` to
-   `KeyExchange.KeyGuesser` and `TrapdoorFunction.Inverter`, recovering asymptotic
-   `KeyExchange.AnonKESecure` (`KeyExchange.anonKESecure_of_controlWithin`) and
-   `TrapdoorFunction.OneWay` (`TrapdoorFunction.oneWay_of_controlWithin`) from negligible
-   finite-control `Game.SuccWithin` error surfaces.
+1. **Finite-control predicate and asymptotic recovery (`WithinTrapdoorControl`):** specializes
+   `ControlTime.WithinControlProfile` to `TrapdoorFunction.Inverter` (complementing
+   `KeyExchange.WithinKeyGuessControl` and `KeyExchange.anonKESecure_of_controlWithin` in
+   `CslibFrontier/Crypto/Computational/KeyExchange/Concrete.lean`), and recovers asymptotic
+   `TrapdoorFunction.OneWay` (`TrapdoorFunction.oneWay_of_controlWithin`) from per-parameter
+   correctness, an inhabited PPT inverter class, and negligible finite-control `Game.SuccWithin`
+   error surfaces.
 2. **Exact two-way concrete equivalence for `TrapdoorFunction.keyExchange`:** because
    `encTranscript` aligns with the `Transcript` input of `keGuesserToInverter` and
    `inverterToKEGuesser`, `TrapdoorFunction.succWithin_keyExchange_iff_oneWay` transfers concrete
@@ -54,8 +56,6 @@ asymptotic recovery, and concrete refutations (`#4088`, `#5285`):
 
 ## Main definitions
 
-* `Cslib.Crypto.KeyExchange.WithinKeyGuessControl`: finite-control `ControlProfile` admissibility
-  for `KeyExchange.KeyGuesser`.
 * `Cslib.Crypto.TrapdoorFunction.WithinTrapdoorControl`: finite-control `ControlProfile`
   admissibility for `TrapdoorFunction.Inverter`.
 * `Cslib.Crypto.TrapdoorFunction.constInverter`: domain-guessing `Inverter` returning a
@@ -69,9 +69,8 @@ asymptotic recovery, and concrete refutations (`#4088`, `#5285`):
 
 ## Main results
 
-* `Cslib.Crypto.KeyExchange.anonKESecure_of_controlWithin`,
-  `Cslib.Crypto.TrapdoorFunction.oneWay_of_controlWithin`: asymptotic recovery from finite-control
-  `Game.SuccWithin` bounds.
+* `Cslib.Crypto.TrapdoorFunction.oneWay_of_controlWithin`: asymptotic recovery from finite-control
+  `Game.SuccWithin` bounds, correctness, and an inhabited PPT inverter class.
 * `Cslib.Crypto.TrapdoorFunction.succWithin_keyExchange_of_oneWay`,
   `Cslib.Crypto.TrapdoorFunction.succWithin_oneWay_of_keyExchange`,
   `Cslib.Crypto.TrapdoorFunction.succWithin_keyExchange_iff_oneWay`: zero-overhead two-way
@@ -107,34 +106,9 @@ namespace Cslib.Crypto
 open Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-namespace KeyExchange
-
-/-- A `KeyGuesser` runs within finite-control profile `B` (`B.tapes`, `B.states`, `B.profile`)
-on `encProd encUnary encT (n, t)`. -/
-@[expose] def WithinKeyGuessControl {T : Type} {K : T → Type} (encT : T ↪ List Bool)
-    (encK : (t : T) → K t ↪ List Bool) (n : ℕ) (B : ControlProfile)
-    (adversary : KeyGuesser T K) : Prop :=
-  WithinControlProfile (encProd encUnary encT) encBits n B fun input =>
-    encK input.2 <$> adversary input.1 input.2
-
-/-- Recover asymptotic `KeyExchange.AnonKESecure` from finite-control `WithinKeyGuessControl`
-`Game.SuccWithin` bounds whose error surface is negligible for every polynomially bounded step
-profile. -/
-theorem anonKESecure_of_controlWithin {T : Type} {K : T → Type} [∀ t, DecidableEq (K t)]
-    {protocol : KeyExchange T K} {encT : T ↪ List Bool} {encK : (t : T) → K t ↪ List Bool}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hconc : Game.SuccWithin protocol.anonKEGame (WithinKeyGuessControl encT encK) ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    protocol.AnonKESecure encT encK := by
-  intro adversary hadv
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hadv
-  exact negligible_of_le (hneg B hB) fun n => hconc n B adversary (hw n)
-
-end KeyExchange
-
 namespace TrapdoorFunction
 
-/-! ### Finite-control predicates and two-way concrete equivalence -/
+/-! ### Finite-control predicate and two-way concrete equivalence -/
 
 /-- A trapdoor-function `Inverter` runs within finite-control profile `B` (`B.tapes`, `B.states`,
 `B.profile`) on `encProd encUnary (encTranscript encPK encY) (n, ⟨pk, y⟩)`. -/
@@ -144,19 +118,20 @@ namespace TrapdoorFunction
   WithinControlProfile (encProd encUnary (encTranscript encPK encY)) encBits n B fun input =>
     encX input.2.publicKey <$> inverter input.1 input.2.publicKey input.2.ciphertext
 
-/-- Recover asymptotic `TrapdoorFunction.OneWay` from finite-control `WithinTrapdoorControl`
-`Game.SuccWithin` bounds whose error surface is negligible for every polynomially bounded step
-profile. -/
+/-- Recover asymptotic `TrapdoorFunction.OneWay` from per-parameter correctness, an inhabited
+PPT inverter class, and finite-control `WithinTrapdoorControl` `Game.SuccWithin` bounds whose
+error surface is negligible for every polynomially bounded step profile. -/
 theorem oneWay_of_controlWithin {PK SK : Type} {X Y : PK → Type}
     [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
-    {T : ℕ → TrapdoorFunction PK SK X Y} {encPK : PK ↪ List Bool}
-    {encX : (pk : PK) → X pk ↪ List Bool} {encY : (pk : PK) → Y pk ↪ List Bool}
-    {ε : ℕ → ControlProfile → ℝ≥0}
+    {T : ℕ → TrapdoorFunction PK SK X Y} (hcorr : ∀ n, (T n).Correct)
+    {encPK : PK ↪ List Bool} {encX : (pk : PK) → X pk ↪ List Bool}
+    {encY : (pk : PK) → Y pk ↪ List Bool} {ε : ℕ → ControlProfile → ℝ≥0}
+    (hex : ∃ inverter : Inverter PK X Y, inverter.IsPPT encPK encX encY)
     (hconc : Game.SuccWithin (fun inv n => (T n).owGame (inv n))
       (WithinTrapdoorControl encPK encX encY) ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     OneWay T encPK encX encY := by
-  intro inverter hinv
+  refine ⟨hcorr, hex, fun inverter hinv => ?_⟩
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hinv
   exact negligible_of_le (hneg B hB) fun n => hconc n B inverter (hw n)
 
@@ -281,8 +256,8 @@ theorem succProbability_owGame_constInverter {PK SK : Type} {X Y : PK → Type}
       (∑' sk : SK, T.keyGen sk * (Fintype.card (X (T.publicKey sk)) : ℝ≥0∞)⁻¹).toNNReal := by
   rw [Game.succProbability, owGame_constInverter_apply_true T x₀ hconst n]
 
-/-- Whenever every supported public key in `(T n).keyGen.support` has domain cardinality at most
-`M`, `constInverter x₀` succeeds in `(T n).owGame` with probability at least `(M : ℝ≥0)⁻¹`. -/
+/-- Whenever every supported public key in `T.keyGen.support` has domain cardinality at most
+`M`, `constInverter x₀` succeeds in `T.owGame` with probability at least `(M : ℝ≥0)⁻¹`. -/
 theorem succProbability_owGame_constInverter_ge {PK SK : Type} {X Y : PK → Type}
     [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
     (T : TrapdoorFunction PK SK X Y) (x₀ : (pk : PK) → Y pk → X pk)
@@ -349,9 +324,10 @@ theorem not_keyExchange_controlWithin_of_card_le {PK SK : Type} {X Y : PK → Ty
   rw [hcorr.anonKEGame_keyExchange (T := T) (inverterToKEGuesser (constInverter x₀))]
   exact lt_of_lt_of_le hε (succProbability_owGame_constInverter_ge (T n) x₀ hconst M hle n)
 
-/-- Constant-range trapdoor function on `Fin (2 ^ k)` ignoring `x`: `OneWay` concretely at error
-`((2 : ℝ≥0) ^ n)⁻¹` (`< 1` for `1 ≤ n`), yet `invert` always outputs `0`, breaking
-`(keyExchange hidingTrapdoor).anonKEGame` with probability `1`. -/
+/-- Constant-range trapdoor function on `Fin (2 ^ k)` ignoring `x`: `(hidingTrapdoor n).owGame`
+satisfies concrete `Game.SuccWithin` bound `((2 : ℝ≥0) ^ n)⁻¹` (`< 1` for `1 ≤ n`), yet `Correct`
+fails and `invert` always outputs `0`, breaking `(keyExchange hidingTrapdoor).anonKEGame` with
+probability `1`. -/
 @[expose] noncomputable def hidingTrapdoor (n : ℕ) :
     TrapdoorFunction ℕ ℕ (fun k => Fin (2 ^ k)) (fun _ => Unit) where
   keyGen := PMF.pure n
@@ -360,8 +336,8 @@ theorem not_keyExchange_controlWithin_of_card_le {PK SK : Type} {X Y : PK → Ty
   invert k _ := ⟨0, Nat.two_pow_pos k⟩
   domain_nonempty k := ⟨⟨0, Nat.two_pow_pos k⟩⟩
 
-/-- `hidingTrapdoor` satisfies concrete `Game.SuccWithin` one-wayness with error
-`((2 : ℝ≥0) ^ n)⁻¹` (strictly `< 1` whenever `1 ≤ n`). -/
+/-- `hidingTrapdoor` satisfies the concrete `Game.SuccWithin` bound `((2 : ℝ≥0) ^ n)⁻¹` on
+`owGame` (strictly `< 1` whenever `1 ≤ n`). -/
 theorem succWithin_owGame_hidingTrapdoor :
     Game.SuccWithin (fun inv n => (hidingTrapdoor n).owGame (inv n))
       (WithinTrapdoorControl encNat (fun _ => Fin.valEmbedding.trans encNat) (fun _ => encUnit))
@@ -383,8 +359,8 @@ theorem succWithin_owGame_hidingTrapdoor :
     ← ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.toNNReal_coe]
 
 /-- **Necessity of `Correct` for concrete `keyExchange`:** despite `hidingTrapdoor` satisfying
-`((2 : ℝ≥0) ^ n)⁻¹` `Game.SuccWithin` one-wayness, `(keyExchange hidingTrapdoor).anonKEGame` fails
-every finite-control bound `ε n B < 1`. -/
+`((2 : ℝ≥0) ^ n)⁻¹` `Game.SuccWithin` `owGame` security, `(keyExchange hidingTrapdoor).anonKEGame`
+fails every finite-control bound `ε n B < 1`. -/
 theorem not_keyExchange_controlWithin_hidingTrapdoor :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       ∀ (ε : ℕ → ControlProfile → ℝ≥0) (n : ℕ), ε n B < 1 →
@@ -538,6 +514,15 @@ theorem rsaKeyExchange_anonKESecure_of_rsaControlWithin {gen : RSAGen}
       (fun t => t.publicKey.encResidue) :=
   (rsaKeyExchange_anonKESecure_iff_rsaOneWay gen).mpr (rsaOneWay_of_controlWithin hRSA hneg)
 
+private theorem isPPT_constZeroKeyGuesser :
+    KeyExchange.KeyGuesser.IsPPT
+      (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
+      (fun t => t.publicKey.encResidue)
+      (fun _ t => pure ⟨0, t.ciphertext.pos⟩) := by
+  refine (ComputableInPolyTime.const (encNat 0)).isPPTOn.congr fun x => ?_
+  simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
 /-- Recover asymptotic `RSAOneWay gen` directly from finite-control `WithinKeyGuessControl` bounds
 on `(rsaKeyExchange gen).anonKEGame`. -/
 theorem rsaOneWay_of_rsaKeyExchange_controlWithin {gen : RSAGen}
@@ -549,7 +534,7 @@ theorem rsaOneWay_of_rsaKeyExchange_controlWithin {gen : RSAGen}
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     RSAOneWay gen :=
   (rsaKeyExchange_anonKESecure_iff_rsaOneWay gen).mp
-    (KeyExchange.anonKESecure_of_controlWithin hKE hneg)
+    (KeyExchange.anonKESecure_of_controlWithin ⟨_, isPPT_constZeroKeyGuesser⟩ hKE hneg)
 
 /-! ### Concrete RSA key-exchange refutations (`0`-guessing, `e = 1`, and bounded modulus) -/
 
@@ -644,14 +629,8 @@ theorem not_anonKESecure_rsaKeyExchange_of_nonnegl_modulus_inv {gen : RSAGen} {M
         (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
         (fun t => t.publicKey.encResidue) := by
   intro hKE
-  obtain ⟨B, hB, hw⟩ :=
-    exists_withinKeyGuessControl_of_isPPT_rsaInverter rsaZeroInverter isPPT_rsaZeroInverter
-  have hPPT : (TrapdoorFunction.inverterToKEGuesser rsaZeroInverter).IsPPT
-      (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
-      (fun t => t.publicKey.encResidue) :=
-    isPPTOn_of_withinControlProfile hB (hw 0)
   refine hnonnegl (negligible_of_eventually_le
-    (hKE (TrapdoorFunction.inverterToKEGuesser rsaZeroInverter) hPPT) ?_)
+    (hKE.2 (TrapdoorFunction.inverterToKEGuesser rsaZeroInverter) isPPT_constZeroKeyGuesser) ?_)
   filter_upwards [hle] with n hn
   exact succProbability_rsaKeyExchange_zero_ge gen n (M n) hn
 
