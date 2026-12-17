@@ -373,7 +373,7 @@ has a profitable one-shot deviation after any finite history. Both predicates ca
 discount-factor condition `0 ≤ δ < 1`. -/
 theorem isSPNE_iff_noOneShotDev {δ : ℝ} (σ₁ σ₂ : PDStrategy) :
     IsSPNE δ σ₁ σ₂ ↔ NoOneShotDev δ σ₁ σ₂ := by
-  refine and_congr Iff.rfl fun hδ => ?_
+  refine and_congr_right fun hδ => ?_
   have hδ₀ : 0 ≤ δ := hδ.1
   have hδ₁ : δ < 1 := hδ.2
   have hmap_inv (h : PDHistory) : (h.map PDRound.swap).map PDRound.swap = h := by
