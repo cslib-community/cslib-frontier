@@ -111,7 +111,8 @@ STEPS = (
           "python3 -B -m unittest scripts/test_check_hardness_assumptions.py",
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py",
-          "python3 -B -m unittest scripts/test_frontier_lint.py")),
+          "python3 -B -m unittest scripts/test_frontier_lint.py",
+          "python3 -B -m unittest scripts/test_check_sig_unchanged.py")),
     Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py --no-build-check",)),
     # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
     # scan finds. Run the command by hand to read that.
@@ -152,9 +153,6 @@ LOCAL_STEPS = (
           "test -d .lake/packages",
           "python3 -B -m unittest scripts/test_tidy_usage.py"),
          env={"TIDY_USAGE_NATIVE": "1"}),
-    Step("Test signature-preserving refactor certifier",
-         ("command -v lean",
-          "python3 -B -m unittest scripts/test_check_sig_unchanged.py")),
     # The local artifact cache restores outputs without their warnings, which `--wfail` and
     # `--iofail` then miss (#4523). CI's remote cache is published only from `main`.
     Step("Re-elaborate root-package files restored from the artifact cache",

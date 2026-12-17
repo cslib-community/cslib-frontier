@@ -798,6 +798,7 @@ jobs:
           python3 -B -m unittest scripts/test_parallel_defs.py
           python3 -B -m unittest scripts/test_check_init_imports.py
           python3 -B -m unittest scripts/test_frontier_lint.py
+          python3 -B -m unittest scripts/test_check_sig_unchanged.py
       # Source hygiene that needs the build outputs: each module's count of public statements that
       # mention tidy computability (#862) must equal its baseline; proofs may use it. See
       # scripts/check_tidy_surface.py.
