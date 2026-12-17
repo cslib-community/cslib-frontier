@@ -107,8 +107,9 @@ row and valid exponent vector, the product of the two witness counts. The codes 
 the count. -/
 theorem card_guessedColumnChoices [Fintype I] {valid : M → Prop} [Fintype (Subtype valid)]
     (rowCode : I ≃ IBit) (expCode : Subtype valid ≃ MBit)
-    (C : I → M → Type*) (E : M → I → I → Type*)
-    [∀ i m, Finite (C i m)] [∀ m i j, Finite (E m i j)] (H₀ H : I) :
+    (C : I → M → Type*) (E : M → I → I → Type*) (H₀ H : I)
+    [∀ i (m : Subtype valid), Finite (C i m.val)]
+    [∀ (m : Subtype valid) i, Finite (E m.val i H)] :
     Nat.card (GuessedColumnChoices valid rowCode expCode C E H₀ H) =
       (if H = H₀ then 1 else 0) +
         ∑ i, ∑ m : Subtype valid, Nat.card (C i m) * Nat.card (E m.val i H) := by
