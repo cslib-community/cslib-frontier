@@ -85,8 +85,10 @@ register_result "kabanets-impagliazzo" where
     unregistered restricted-model intermediate steps in Problems.Permanent.FunctionOracle, \
     KabanetsImpagliazzo.FunctionOracle, KabanetsImpagliazzo.Unrestricted, and PIT.ModPIT cover \
     circuit-free word-returning PWithFunctionOracle / NPWithFunctionOracle equivalences \
-    (intPermanentOracle and zeroOnePermanentOracle, via Goldreich's Proposition 6.22 reduction \
-    intPermanent_computableInPolyTimeWithOracle_zeroOnePermanent), the \
+    (with intPermanentOracle backed by Goldreich's Proposition 6.22 reduction \
+    intPermanent_computableInPolyTimeWithOracle_zeroOnePermanent and zeroOnePermanentOracle \
+    backed directly by zeroOnePermanent_computableInPolyTimeWithOracle \
+    ZeroOnePermanent.mem_SharpP), the \
     PWithFunctionOracle intPermanentOracle ⊆ NP ∩ coNP bridges for encoded-bit-size division-free \
     ℤ and ℚ-division models (under IntPIT ∈ NP) and for division-free unrestricted-constant VP ℤ \
     (under large-prime ModPIT ∈ NP, transferring to zeroOnePermanentOracle via \

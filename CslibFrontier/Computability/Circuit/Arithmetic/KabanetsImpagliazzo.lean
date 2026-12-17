@@ -91,7 +91,7 @@ access to the 0/1 permanent (`bitGraph encBoolTable ZeroOnePermanent`); the comp
 length-delimited signed integer-matrix permanent bit graph
 (`bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))`, plus
 `EncTuringReducible`) by reduction to `ZeroOnePermanent`. Consequently, neither this module nor
-`IntVerification` separates unrestricted `VP ℤ` or unrestricted-constant circuits with division
+`IntVerification` separates unrestricted `VP ℤ` or circuits with division
 (AlgP/poly in [AroraBarak07], Theorems 16.21/16.23, Remark 16.22, and Lemma 16.25; rational
 circuits with division in [KabanetsImpagliazzo2004]). Circuit-free word-returning
 `PWithFunctionOracle` / `NPWithFunctionOracle` equivalences (`intPermanentOracle` and
@@ -202,7 +202,7 @@ polynomial bit size (equivalently, polynomial-size circuits over `arithSignature
 module's collapse uses `bitGraph ZeroOnePermanent` while division-capable AlgP/poly and
 unrestricted `VP ℤ` from `IntPIT` alone remain open (see `KabanetsImpagliazzo.FunctionOracle` for
 the `PWithFunctionOracle intPermanentOracle ⊆ NP ∩ coNP` bridges under `IntPIT` and `ModPIT`, and
-`KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` steps). -/
+`KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` steps)). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨

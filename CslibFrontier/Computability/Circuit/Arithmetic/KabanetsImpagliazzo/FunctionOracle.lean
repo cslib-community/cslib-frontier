@@ -83,9 +83,10 @@ theorem PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ratDiv
   (PWithFunctionOracle_intPermanentOracle_eq enc).subset.trans
     (PWithOracle_bitGraph_zeroOnePermanent_subset_of_ratDiv hPIT hperm enc)
 
-/-- Restricted-model intermediate step ([KabanetsImpagliazzo2004] and [AroraBarak07], Lemma 16.25;
-#16470 and #891 remain open): if large-prime `ModPIT ∈ NP encModPIT` (not `IntPIT`) and
-`permFamily ℤ ∈ VP ℤ` (division-free `ℤ`-circuits with unrestricted integer constants), then
+/-- Restricted-model intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07]
+Lemma 16.25, and not the cited result itself (#16470 and #891 remain open): if large-prime
+`ModPIT ∈ NP encModPIT` (not `IntPIT`) and `permFamily ℤ ∈ VP ℤ` (division-free `ℤ`-circuits with
+unrestricted integer constants), then
 `PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc` for every instance encoding (and
 the same holds for `zeroOnePermanentOracle` via `PWithFunctionOracle_zeroOnePermanentOracle_eq`). -/
 theorem PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ModPIT
