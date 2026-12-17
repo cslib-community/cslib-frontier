@@ -6469,6 +6469,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianFa
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Cleanup
 public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Sampling
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature.CutAndChoose
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCap
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSoundness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Correct
