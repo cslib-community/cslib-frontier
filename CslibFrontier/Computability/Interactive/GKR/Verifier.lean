@@ -106,6 +106,8 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
   `Cslib.Interactive.GKR.mem_IP_uniform`: interactive proof and `IP (encInstance I encI)`
   membership on the general `Instance I` encoding using deterministic primality testing
   (`Cslib.Complexity.primes_mem_P`).
+* `Cslib.Interactive.GKR.queryBounds_verifierWithLineCheck`: query-count and message-length
+  budgets for `verifierWithLineCheck` parameterized by interactive line-checker budgets.
 
 ## References
 
@@ -3461,6 +3463,323 @@ theorem support_runWith_verifierWithLineCheck_historyReply {I : Type}
       PMF.mem_support_pure_iff] at hout
     subst hout
     simp
+
+private theorem mem_support_withTranscript_bind {α β State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (p : FunctionOracleComp Unit α) (k : α → FunctionOracleComp Unit β)
+    {s s' : State} {res : β}
+    {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)}
+    (hmem : (res, s', tr) ∈
+      (ProbOracleComp.runWith (OracleComp.withTranscript oracle) (p >>= k) (s, [])).support) :
+    ∃ a s₁ tr₁ tr₂,
+      (a, s₁, tr₁) ∈
+        (ProbOracleComp.runWith (OracleComp.withTranscript oracle) p (s, [])).support ∧
+      (res, s', tr₂) ∈
+        (ProbOracleComp.runWith (OracleComp.withTranscript oracle) (k a) (s₁, [])).support ∧
+      tr = tr₂ ++ tr₁ := by
+  rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem
+  obtain ⟨⟨a, s₁, tr₁⟩, h₁, h₂⟩ := hmem
+  change (res, s', tr) ∈
+    (ProbOracleComp.runWith (OracleComp.withTranscript oracle) (k a) (s₁, tr₁)).support at h₂
+  rw [ProbOracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at h₂
+  obtain ⟨⟨res', s₂, tr₂⟩, h₂', heq⟩ := h₂
+  simp only [Prod.mk.injEq] at heq
+  rcases heq with ⟨rfl, rfl, rfl⟩
+  exact ⟨a, s₁, tr₁, tr₂, h₁, h₂', rfl⟩
+
+private theorem mem_support_withTranscript_map {α β State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (f : α → β) (p : FunctionOracleComp Unit α) {s s' : State} {res : β}
+    {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)}
+    (hmem : (res, s', tr) ∈
+      (ProbOracleComp.runWith (OracleComp.withTranscript oracle) (f <$> p) (s, [])).support) :
+    ∃ a, f a = res ∧ (a, s', tr) ∈
+      (ProbOracleComp.runWith (OracleComp.withTranscript oracle) p (s, [])).support := by
+  rw [ProbOracleComp.runWith_map, PMF.mem_support_map_iff] at hmem
+  obtain ⟨⟨a, s₁, tr₁⟩, h₁, heq⟩ := hmem
+  simp only [Prod.map, id_eq, Prod.mk.injEq] at heq
+  obtain ⟨hfa, rfl, rfl⟩ := heq
+  exact ⟨a, hfa, h₁⟩
+
+private theorem mem_support_withTranscript_take_query {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (n : ℕ) (req : Unit × List Bool) {s s' : State} {raw : List Bool}
+    {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)}
+    (hmem : (raw, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
+      (List.take n <$> ProbOracleComp.query req) (s, [])).support) :
+    ∃ resp, raw = List.take n resp ∧ tr = [⟨req, resp⟩] := by
+  obtain ⟨resp, hraw, hq⟩ := mem_support_withTranscript_map oracle _ _ hmem
+  simp only [ProbOracleComp.runWith_query, OracleComp.withTranscript,
+    PMF.mem_support_map_iff, Prod.mk.injEq] at hq
+  obtain ⟨x, _, h1, _, h3⟩ := hq
+  exact ⟨x.1, by rw [← hraw, h1], h3.symm⟩
+
+private theorem mem_support_withTranscript_sample {α State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (c : ProbComp α) {s s' : State} {a : α}
+    {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)}
+    (hmem : (a, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
+      (ProbOracleComp.sample c) (s, [])).support) :
+    a ∈ c.eval.support ∧ s' = s ∧ tr = [] := by
+  simp only [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+  obtain ⟨a', ha', rfl, rfl, rfl⟩ := hmem
+  exact ⟨ha', rfl, rfl⟩
+
+private theorem transcript_sumcheck_iterate_bounds {p cw : ℕ} (hp : 0 < p) :
+    ∀ k sc {State : Type} (oracle : Unit × List Bool → StateT State PMF (List Bool))
+      (s s' : State) (res : WordState)
+      (tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)),
+      sc.claim < p → (∀ v ∈ sc.challenges, v < p) →
+      (res, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
+        (OracleComp.iterate k (sumcheckStep p cw) sc) (s, [])).support →
+      res.challenges.length = sc.challenges.length + k ∧
+      (∀ v ∈ res.challenges, v < p) ∧
+      res.claim < p ∧
+      tr.length ≤ 2 * k ∧
+      ∀ e ∈ tr, e.1.2.length ≤ (encNat p).length
+  | 0, sc, _, oracle, s, s', res, tr, hcl, hch, hmem => by
+    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    rcases hmem with ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, hch, hcl, by simp, by simp⟩
+  | k + 1, sc, _, oracle, s, s', res, tr, hcl, hch, hmem => by
+    rw [OracleComp.iterate_succ] at hmem
+    obtain ⟨mid, s₁, tr₁, tr₂, h₁, h₂, rfl⟩ := mem_support_withTranscript_bind oracle _ _ hmem
+    obtain ⟨hmlen, hmch, _, hmtr, hmmsg⟩ :=
+      transcript_sumcheck_iterate_bounds hp k sc oracle s s₁ mid tr₁ hcl hch h₁
+    dsimp only [sumcheckStep] at h₂
+    obtain ⟨raw, s₂, tr_a, tr_b, hq₁, h₂a, rfl⟩ := mem_support_withTranscript_bind oracle _ _ h₂
+    obtain ⟨r, s₃, tr_c, tr_d, hsamp, h₂b, rfl⟩ := mem_support_withTranscript_bind oracle _ _ h₂a
+    obtain ⟨_, s₄, tr_e, tr_f, hq₂, hpure, rfl⟩ := mem_support_withTranscript_bind oracle _ _ h₂b
+    obtain ⟨_, _, rfl⟩ := mem_support_withTranscript_take_query oracle _ _ hq₁
+    obtain ⟨hr, rfl, rfl⟩ := mem_support_withTranscript_sample oracle _ hsamp
+    obtain ⟨_, _, rfl⟩ := mem_support_withTranscript_take_query oracle _ _ hq₂
+    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
+    rcases hpure with ⟨rfl, _, rfl⟩
+    have hr_lt := support_sampleModNat_lt hp hr
+    have hclaim' : evalCoeffListMod p r (decodeResidues p 2 raw) < p := by
+      simpa only [max_eq_left (Nat.succ_le_of_lt hp)] using Polynomial.evalCoeffListMod_lt p r _
+    refine ⟨by simp [Sumcheck.WordState.advance, hmlen]; omega, fun v hv => ?_, hclaim',
+      by simp only [List.length_append, List.length_cons, List.length_nil]; omega,
+      fun e he => ?_⟩
+    · simp only [Sumcheck.WordState.advance, List.mem_append, List.mem_singleton] at hv
+      rcases hv with hv | rfl <;> [exact hmch v hv; exact hr_lt]
+    · simp only [List.append_nil, List.nil_append, List.mem_append, List.mem_singleton] at he
+      rcases he with (rfl | rfl) | he
+      · exact length_encNat_mono hr_lt.le
+      · simp
+      · exact hmmsg e he
+
+private theorem transcript_lineStep_bounds {I : Type}
+    (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (inst : Instance I) (hp : 0 < inst.modulus) (cw qCap mCap : ℕ)
+    (hc : ∀ q : LineEquation I,
+      q.index = inst.index → q.layer < (circuit inst.index).depth → q.modulus = inst.modulus →
+      q.point.length = (circuit inst.index).width (q.layer + 1) →
+      q.left.length ≤ (circuit inst.index).width q.layer →
+      q.right.length ≤ (circuit inst.index).width q.layer →
+      (∀ v ∈ q.point, v < inst.modulus) → (∀ v ∈ q.left, v < inst.modulus) →
+      (∀ v ∈ q.right, v < inst.modulus) →
+      q.claim < inst.modulus → q.atZero < inst.modulus → q.atOne < inst.modulus →
+      (check q).IsQueryBounded qCap ∧ (check q).QueriesSatisfy fun req => req.2.length ≤ mCap)
+    {st : LayerState} {sc : WordState}
+    (hlt : st.remaining - 1 < (circuit inst.index).depth)
+    (hpt : st.point.length = (circuit inst.index).width (st.remaining - 1 + 1))
+    (hv : ∀ v ∈ st.point, v < inst.modulus)
+    (hscch : ∀ v ∈ sc.challenges, v < inst.modulus) (hsccl : sc.claim < inst.modulus)
+    {State : Type} (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    {s s' : State} {res : LayerState}
+    {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)}
+    (hmem : (res, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
+      (lineStepExecWith circuit check inst cw st sc) (s, [])).support) :
+    res.remaining = st.remaining - 1 ∧
+    res.point.length = (circuit inst.index).width res.remaining ∧
+    (∀ v ∈ res.point, v < inst.modulus) ∧
+    res.value < inst.modulus ∧
+    tr.length ≤ 2 + qCap ∧
+    ∀ e ∈ tr, e.1.2.length ≤ max mCap (encNat inst.modulus).length := by
+  dsimp only [lineStepExecWith] at hmem
+  obtain ⟨raw, s₁, tr_a, tr_b, hq₁, hmem₁, rfl⟩ := mem_support_withTranscript_bind oracle _ _ hmem
+  obtain ⟨t, s₂, tr_c, tr_d, hsamp, hmem₂, rfl⟩ := mem_support_withTranscript_bind oracle _ _ hmem₁
+  obtain ⟨_, s₃, tr_e, tr_chk, hq₂, hmap, rfl⟩ := mem_support_withTranscript_bind oracle _ _ hmem₂
+  obtain ⟨_, _, rfl⟩ := mem_support_withTranscript_take_query oracle _ _ hq₁
+  obtain ⟨ht, rfl, rfl⟩ := mem_support_withTranscript_sample oracle _ hsamp
+  obtain ⟨_, _, rfl⟩ := mem_support_withTranscript_take_query oracle _ _ hq₂
+  obtain ⟨lineOk, rfl, hchk⟩ := mem_support_withTranscript_map oracle _ (check _) hmap
+  have ht_lt := support_sampleModNat_lt hp ht
+  set rs := decodeResidues inst.modulus ((circuit inst.index).width (st.remaining - 1)) raw
+  set q : LineEquation I := ⟨inst.index, st.remaining - 1, inst.modulus, st.point,
+    sc.challenges.take ((circuit inst.index).width (st.remaining - 1)),
+    (sc.challenges.drop ((circuit inst.index).width (st.remaining - 1))).take
+      ((circuit inst.index).width (st.remaining - 1)),
+    sc.claim, evalCoeffListMod inst.modulus 0 rs, evalCoeffListMod inst.modulus 1 rs⟩
+  have hq_b := hc q rfl hlt rfl hpt (List.length_take_le _ _) (List.length_take_le _ _) hv
+    (fun v hv' => hscch v (List.mem_of_mem_take hv'))
+    (fun v hv' => hscch v (List.mem_of_mem_drop (List.mem_of_mem_take hv'))) hsccl
+    (by simpa only [max_eq_left (Nat.succ_le_of_lt hp)] using
+      Polynomial.evalCoeffListMod_lt inst.modulus 0 rs)
+    (by simpa only [max_eq_left (Nat.succ_le_of_lt hp)] using
+      Polynomial.evalCoeffListMod_lt inst.modulus 1 rs)
+  have hchk_len := hq_b.1.length_transcript_le oracle hchk
+  have hchk_msg := hq_b.2.forall_mem_transcript oracle hchk
+  have hval' : evalCoeffListMod inst.modulus t rs < inst.modulus := by
+    simpa only [max_eq_left (Nat.succ_le_of_lt hp)] using
+      Polynomial.evalCoeffListMod_lt inst.modulus t rs
+  refine ⟨rfl, length_lineMod .., mem_lineMod_lt hp _ _ _, hval',
+    by simp only [List.length_append, List.length_cons, List.length_nil]; omega, fun e he => ?_⟩
+  simp only [List.append_nil, List.mem_append, List.mem_singleton] at he
+  rcases he with (he | rfl) | rfl
+  · exact (hchk_msg e he).trans (le_max_left _ _)
+  · exact (length_encNat_mono ht_lt.le).trans (le_max_right _ _)
+  · simp
+
+private theorem transcript_layerExecWith_iterate_bounds {I : Type}
+    (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (inst : Instance I) (hp : 0 < inst.modulus) (cw qCap mCap : ℕ)
+    (hc : ∀ q : LineEquation I,
+      q.index = inst.index → q.layer < (circuit inst.index).depth → q.modulus = inst.modulus →
+      q.point.length = (circuit inst.index).width (q.layer + 1) →
+      q.left.length ≤ (circuit inst.index).width q.layer →
+      q.right.length ≤ (circuit inst.index).width q.layer →
+      (∀ v ∈ q.point, v < inst.modulus) → (∀ v ∈ q.left, v < inst.modulus) →
+      (∀ v ∈ q.right, v < inst.modulus) →
+      q.claim < inst.modulus → q.atZero < inst.modulus → q.atOne < inst.modulus →
+      (check q).IsQueryBounded qCap ∧ (check q).QueriesSatisfy fun req => req.2.length ≤ mCap) :
+    ∀ k, k ≤ (circuit inst.index).depth → ∀ st, st.remaining = (circuit inst.index).depth →
+      st.point.length = (circuit inst.index).width st.remaining →
+      (∀ v ∈ st.point, v < inst.modulus) → st.value < inst.modulus →
+      ∀ {State : Type} (oracle : Unit × List Bool → StateT State PMF (List Bool))
+        (s s' : State) (res : LayerState)
+        (tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)),
+        (res, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
+          (OracleComp.iterate k (layerExecWith circuit check inst cw) st) (s, [])).support →
+        res.remaining = (circuit inst.index).depth - k ∧
+        res.point.length = (circuit inst.index).width res.remaining ∧
+        (∀ v ∈ res.point, v < inst.modulus) ∧
+        res.value < inst.modulus ∧
+        tr.length ≤ ∑ i ∈ Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth,
+          (4 * (circuit inst.index).width i + 2 + qCap) ∧
+        ∀ e ∈ tr, e.1.2.length ≤ max mCap (encNat inst.modulus).length
+  | 0, _, st, hrem, hpt, hv, hval, _, oracle, s, s', res, tr, hmem => by
+    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    rcases hmem with ⟨rfl, rfl, rfl⟩
+    exact ⟨hrem, hpt, hv, hval, by simp, by simp⟩
+  | k + 1, hk, st, hrem, hpt, hv, hval, _, oracle, s, s', res, tr, hmem => by
+    rw [OracleComp.iterate_succ] at hmem
+    obtain ⟨mid, s₁, tr₁, tr₂, h₁, h₂, rfl⟩ := mem_support_withTranscript_bind oracle _ _ hmem
+    obtain ⟨hmrem, hmpt, hmv, hmval, hmtr, hmmsg⟩ :=
+      transcript_layerExecWith_iterate_bounds circuit check inst hp cw qCap mCap hc k
+        (by omega) st hrem hpt hv hval oracle s s₁ mid tr₁ h₁
+    have hlayer_lt : mid.remaining - 1 < (circuit inst.index).depth := by omega
+    have hmpt' : mid.point.length = (circuit inst.index).width (mid.remaining - 1 + 1) := by
+      simpa only [show mid.remaining - 1 + 1 = (circuit inst.index).depth - k by omega,
+        ← hmrem] using hmpt
+    dsimp only [layerExecWith] at h₂
+    obtain ⟨scMid, s₂, tr_sc, tr_ln, hsc, hln, rfl⟩ :=
+      mem_support_withTranscript_bind oracle _ _ h₂
+    obtain ⟨_, hscch, hsccl, hsctr, hscmsg⟩ :=
+      transcript_sumcheck_iterate_bounds hp
+        (2 * (circuit inst.index).width (mid.remaining - 1)) ⟨[], mid.value, mid.ok⟩
+        oracle s₁ s₂ scMid tr_sc hmval (by simp) hsc
+    obtain ⟨hlrem, hlpt, hlv, hlval, hlln, hlmsg⟩ :=
+      transcript_lineStep_bounds circuit check inst hp cw qCap mCap hc hlayer_lt hmpt' hmv
+        hscch hsccl oracle hln
+    have hico : Finset.Ico ((circuit inst.index).depth - (k + 1)) (circuit inst.index).depth =
+        insert (mid.remaining - 1)
+          (Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth) := by
+      ext j; simp only [Finset.mem_Ico, Finset.mem_insert]; omega
+    have hsum : ∑ j ∈ Finset.Ico ((circuit inst.index).depth - (k + 1))
+          (circuit inst.index).depth, (4 * (circuit inst.index).width j + 2 + qCap) =
+        (4 * (circuit inst.index).width (mid.remaining - 1) + 2 + qCap) +
+          ∑ j ∈ Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth,
+            (4 * (circuit inst.index).width j + 2 + qCap) := by
+      rw [hico, Finset.sum_insert (by simp; omega)]
+    refine ⟨by omega, hlpt, hlv, hlval, ?_, fun e he => ?_⟩
+    · rw [List.length_append, List.length_append, hsum]
+      omega
+    · simp only [List.mem_append] at he
+      rcases he with (he | he) | he
+      · exact hlmsg e he
+      · exact (hscmsg e he).trans (le_max_right _ _)
+      · exact hmmsg e he
+
+/-- Query-count and query-message-length budgets for `verifierWithLineCheck` against arbitrary
+stateful provers, parameterized by budgets `(qCap, mCap)` on valid `LineEquation` queries sent
+to `check`. -/
+theorem queryBounds_verifierWithLineCheck {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
+    (qCap mCap : ℕ)
+    (hc : ∀ q : LineEquation I,
+      q.index = inst.index → q.layer < (circuit inst.index).depth → q.modulus = inst.modulus →
+      q.point.length = (circuit inst.index).width (q.layer + 1) →
+      q.left.length ≤ (circuit inst.index).width q.layer →
+      q.right.length ≤ (circuit inst.index).width q.layer →
+      (∀ v ∈ q.point, v < inst.modulus) → (∀ v ∈ q.left, v < inst.modulus) →
+      (∀ v ∈ q.right, v < inst.modulus) →
+      q.claim < inst.modulus → q.atZero < inst.modulus → q.atOne < inst.modulus →
+      (check q).IsQueryBounded qCap ∧ (check q).QueriesSatisfy fun req => req.2.length ≤ mCap) :
+    (verifierWithLineCheck circuit check inst).IsQueryBounded
+        (1 + ∑ i ∈ Finset.range (circuit inst.index).depth,
+          (4 * (circuit inst.index).width i + 2 + qCap)) ∧
+      (verifierWithLineCheck circuit check inst).QueriesSatisfy fun req =>
+        req.2.length ≤ max mCap (max 1 ((circuit inst.index).width (circuit inst.index).depth) *
+          (2 * (encNat inst.modulus).length + 1)) := by
+  have htr : ∀ (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool))
+      (s s' : State) (res : Bool)
+      (tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)),
+      (res, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
+        (verifierWithLineCheck circuit check inst) (s, [])).support →
+      tr.length ≤ 1 + ∑ i ∈ Finset.range (circuit inst.index).depth,
+        (4 * (circuit inst.index).width i + 2 + qCap) ∧
+      ∀ e ∈ tr, e.1.2.length ≤ max mCap
+        (max 1 ((circuit inst.index).width (circuit inst.index).depth) *
+          (2 * (encNat inst.modulus).length + 1)) := by
+    intro State oracle s s' res tr hmem
+    by_cases hmin : minModulus (circuit inst.index) ≤ inst.modulus
+    · have hp : 0 < inst.modulus := by
+        have h1 : 1 ≤ layerCost (circuit inst.index) := by simp [layerCost]; omega
+        have h3 : 3 * layerCost (circuit inst.index) ≤ inst.modulus := hmin
+        omega
+      simp only [verifierWithLineCheck, runLayers, hmin, decide_true, ↓reduceIte] at hmem
+      obtain ⟨init, s₁, tr₁, tr₂, h₁, h₂, rfl⟩ := mem_support_withTranscript_bind oracle _ _ hmem
+      dsimp only [outputPrefix] at h₁
+      obtain ⟨r, s₀, tr_r, tr_q, hsamp, h₁a, rfl⟩ := mem_support_withTranscript_bind oracle _ _ h₁
+      obtain ⟨_, s₁', tr_ack, tr_p, hq₁, hpure, rfl⟩ :=
+        mem_support_withTranscript_bind oracle _ _ h₁a
+      obtain ⟨hr, rfl, rfl⟩ := mem_support_withTranscript_sample oracle _ hsamp
+      obtain ⟨_, _, rfl⟩ := mem_support_withTranscript_take_query oracle _ _ hq₁
+      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
+      rcases hpure with ⟨rfl, _, rfl⟩
+      obtain ⟨hr_len, hr_lt⟩ := support_replicate_sampleModNat hp
+        ((circuit inst.index).width (circuit inst.index).depth) r hr
+      obtain ⟨_, _, h₂'⟩ := mem_support_withTranscript_map oracle _ _ h₂
+      obtain ⟨_, _, _, _, hlen, hmsg⟩ := transcript_layerExecWith_iterate_bounds circuit check inst
+        hp (coinBits inst.modulus (challengeCount (circuit inst.index))) qCap mCap hc
+        (circuit inst.index).depth le_rfl _ rfl hr_len hr_lt (evalTableMLEMod_lt hp _ _ _)
+        oracle s₁ s' _ tr₂ h₂'
+      rw [Nat.sub_self, Nat.Ico_zero_eq_range] at hlen
+      refine ⟨by simp only [List.length_append, List.length_cons, List.length_nil]; omega,
+        fun e he => ?_⟩
+      simp only [List.append_nil, List.nil_append, List.mem_append, List.mem_singleton] at he
+      rcases he with he | rfl
+      · have hle := hmsg e he
+        have h1 : 1 ≤ max 1 ((circuit inst.index).width (circuit inst.index).depth) :=
+          le_max_left _ _
+        rcases le_max_iff.mp hle with hle | hle
+        · exact hle.trans (le_max_left _ _)
+        · exact (hle.trans (by nlinarith)).trans (le_max_right _ _)
+      · exact ((length_encList_le_mul encNat hr_len.le fun v hv =>
+          length_encNat_mono (hr_lt v hv).le).trans
+            (Nat.mul_le_mul_right _ (le_max_right _ _))).trans (le_max_right _ _)
+    · simp only [verifierWithLineCheck, runLayers, hmin, decide_false, Bool.false_eq_true,
+        ↓reduceIte, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨_, _, rfl⟩
+      simp
+  exact ⟨ProbOracleComp.isQueryBounded_of_length_transcript_le fun S o s s' res tr hm =>
+      (htr S o s s' res tr hm).1,
+    ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun S o s s' res tr hm =>
+      (htr S o s s' res tr hm).2⟩
 
 end Correctness
 
