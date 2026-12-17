@@ -63,16 +63,16 @@ guard, no `[Finite]` coins). The balanced partition `halfSide m` gives coalition
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.protocolOutQuit_length`, `.protocolOutFailStop_eq`,
-  `.protocol_evalWith_noOracle_eq`, `.stepsExecQuit_ge_length`: equivalence of quit-at-`sc.length`
-  and `sc.length ≤ quitFrom` to honest deterministic execution, no-oracle `evalWith` evaluation,
-  and operational fail-stop to pre- and post-round quit outputs.
+  `.stepsExecQuit_ge_length`, `.stepsExecQuit_false`: equivalence of quit-at-`sc.length`,
+  `sc.length ≤ quitFrom`, and empty corrupt coalitions (`fun _ => false`) to honest
+  deterministic execution, and operational fail-stop to pre- and post-round quit outputs.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_partition_bias`,
   `.mpc_cleve_partition_half_bias`: approximate-agreement bias bounds for any partition `side`.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_half_corrupt_bias`,
   `.mpc_cleve_two_t_bias`: `⌈m / 2⌉`-corruption (`m ≥ 2`) and `n = 2 * t` (`t`-corruption) bounds.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.eval_pi_eq_coalition_bind`,
-  `.card_halfSide_filter`, `.card_corruptCoalition_halfSide_le`: two-coalition factorization of
-  `OracleComp.pi` and coalition sizes of `halfSide m`.
+  `.card_halfSide_filter`: two-coalition factorization of `OracleComp.pi` and coalition sizes of
+  `halfSide m`.
 
 ## References
 
@@ -154,13 +154,14 @@ that bit equals `trigger` or delivers message `t` honestly and quits from round 
   | .oracle (op := op) .. => op.elim
 
 /-- Quitting at or after `sc.length` coincides with honest deterministic transcript execution. -/
-theorem stepsExecQuit_ge_length {m : ℕ} {State Out : Fin m → Type} :
-    ∀ {sc : Schedule m noOracleSpec} (steps : Steps State Out sc) (q : QuitMsgs sc)
-      (corrupt : Fin m → Bool) {quitFrom : ℕ}, sc.length ≤ quitFrom →
-      ∀ (st : (i : Fin m) → State i),
-        stepsExecQuit q corrupt quitFrom steps st = stepsExecDet steps st
+theorem stepsExecQuit_ge_length {m : ℕ} {State Out : Fin m → Type}
+    {sc : Schedule m noOracleSpec} {steps : Steps State Out sc} {q : QuitMsgs sc}
+    {corrupt : Fin m → Bool} {quitFrom : ℕ} {st : (i : Fin m) → State i}
+    (hge : sc.length ≤ quitFrom) :
+    stepsExecQuit q corrupt quitFrom steps st = stepsExecDet steps st :=
+  match sc, steps, q, corrupt, quitFrom, st, hge with
   | _, .done _, (), _, _, _, _ => rfl
-  | _ :: scRest, .message send next, (qMsg, qRest), corrupt, quitFrom, hge, st => by
+  | _ :: scRest, .message send next, (qMsg, qRest), corrupt, quitFrom, st, hge => by
     have hne : quitFrom ≠ 0 := by
       simp only [List.length_cons] at hge
       omega
@@ -169,8 +170,23 @@ theorem stepsExecQuit_ge_length {m : ℕ} {State Out : Fin m → Type} :
       omega
     simp only [stepsExecQuit, stepsExecDet, hne, false_and, ↓reduceIte]
     funext i
-    exact congrArg (_, ·) (congrFun (stepsExecQuit_ge_length next qRest corrupt hge' _) i)
+    exact congrArg (_, ·) (congrFun (stepsExecQuit_ge_length hge') i)
   | _, .oracle (op := op) .., _, _, _, _, _ => op.elim
+
+/-- Executing `stepsExecQuit` with an empty corrupt coalition (`fun _ => false`) coincides with
+honest deterministic execution at any `quitFrom`. -/
+theorem stepsExecQuit_false {m : ℕ} {State Out : Fin m → Type}
+    {sc : Schedule m noOracleSpec} {steps : Steps State Out sc} {q : QuitMsgs sc}
+    {quitFrom : ℕ} {st : (i : Fin m) → State i} :
+    stepsExecQuit q (fun _ => false) quitFrom steps st = stepsExecDet steps st :=
+  match sc, steps, q, quitFrom, st with
+  | [], .done _, (), _, _ => rfl
+  | .message _ _ _ :: _, .message _ next, (_, qRest), quitFrom, _ => by
+    simp only [stepsExecQuit, stepsExecDet, Bool.false_eq_true, and_false, ↓reduceIte]
+    funext i
+    exact Prod.ext rfl (congrFun (stepsExecQuit_false (steps := next) (q := qRest)
+      (quitFrom := quitFrom - 1)) i)
+  | .oracle op _ :: _, .oracle .., _, _, _ => op.elim
 
 private theorem outputAt_stepsExecQuit_zero {m : ℕ} {State Out : Fin m → Type} :
     ∀ {sc : Schedule m noOracleSpec} (steps : Steps State Out sc) (q : QuitMsgs sc)
@@ -261,7 +277,7 @@ theorem protocolOutQuit_length {m : ℕ} {sc : Schedule m noOracleSpec} {Coins :
     protocolOutQuit proto q corrupt sc.length coins i =
       protocolOutDet proto (fun _ => ()) coins i := by
   simp only [protocolOutQuit, protocolOutDet, Protocol.outputOfView, protocolViewDet,
-    stepsExecQuit_ge_length proto.steps q corrupt le_rfl]
+    stepsExecQuit_ge_length le_rfl]
 
 /-- Corrupted coalition `Finset (Fin m)` for strategy `strat` under two-coalition partition
 `side : Fin m → Fin 2`. -/
@@ -408,19 +424,6 @@ theorem eval_pi_eq_coalition_bind :
       cases i using Fin.cases with
       | zero => simp [mergeCoins, hs0, h10]
       | succ j => simp [mergeCoins]
-
-/-- Evaluating a no-oracle `MPC.Protocol` in `noOracleWorld` equals mapping deterministic honest
-views and outputs over `OracleComp.pi proto.sampleCoins`. -/
-theorem protocol_evalWith_noOracle_eq {m : ℕ} {sc : Schedule m noOracleSpec}
-    {Coins : Fin m → Type}
-    (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool)) :
-    proto.evalWith noOracleWorld (fun _ => ()) =
-      (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map fun coins =>
-        (fun i => protocolViewDet proto (fun _ => ()) coins i,
-         fun i => protocolOutDet proto (fun _ => ()) coins i) := by
-  rw [Protocol.evalWith_eq]
-  simp_rw [stepsEvalWith_noOracle_eq_pure, PMF.pure_map]
-  rfl
 
 /-! ### Partition reduction to `TwoPartyCoinFlip sc.length` -/
 
@@ -579,9 +582,7 @@ theorem card_halfSide_filter (m : ℕ) (c : Fin 2) :
       simp [halfSide, not_lt]
     simpa [heq] using Cslib.ForMathlib.Fin.card_filter_le_val (n := m) ((m + 1) / 2)
 
-/-- Every `AbortStrategy` under the balanced `halfSide m` partition corrupts at most `(m + 1) / 2`
-parties. -/
-theorem card_corruptCoalition_halfSide_le {m : ℕ} {sc : Schedule m noOracleSpec}
+private theorem card_corruptCoalition_halfSide_le {m : ℕ} {sc : Schedule m noOracleSpec}
     (strat : AbortStrategy sc.length) :
     (strat.corruptCoalition (halfSide m)).card ≤ (m + 1) / 2 := by
   cases strat <;>

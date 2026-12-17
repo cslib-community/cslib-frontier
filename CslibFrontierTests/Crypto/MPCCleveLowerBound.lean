@@ -1534,9 +1534,10 @@ example {sc : Schedule 3 noOracleSpec} {Coins : Fin 3 → Type}
   exact ⟨hsteps, hfair⟩
 
 /-- Zero-round concrete witness (`zeroRound_indistinguishableWithin_of_honest_coin`,
-`zeroRoundFairProtocol`, `zeroRoundConstProtocol`, `zeroRound_sharp_witnesses`): evaluates `m = 3`
-honest marginals via `ProbComp.eval_pi_eq_piFin` and `PMF.piFin_map_eval` and checks the `r = 0`
-`agree = 1 / 2` vs `agree = 1` witnesses. -/
+`zeroRound_agree_bias_le`, `zeroRoundFairProtocol`, `zeroRoundConstProtocol`,
+`zeroRound_sharp_witnesses`): evaluates `m = 3` honest marginals via `ProbComp.eval_pi_eq_piFin`
+and `PMF.piFin_map_eval`, and checks the `r = 0` `agree = 1 / 2` vs `agree = 1` witnesses and
+bias bound. -/
 example (corrupt : Fin 3 → Bool) (i : Fin 3) :
     Cslib.Crypto.Game.IndistinguishableWithin
         (failStopQuitGame (zeroRoundFairProtocol 3) () corrupt i)
@@ -1544,7 +1545,10 @@ example (corrupt : Fin 3 → Bool) (i : Fin 3) :
       ((((zeroRoundFairProtocol 3).evalWith noOracleWorld (fun _ => ())).map
         fun res => decide (res.2 ⟨0, by decide⟩ = res.2 ⟨1, by decide⟩)) true).toReal = 1 / 2 ∧
       ((((zeroRoundConstProtocol 3 true).evalWith noOracleWorld (fun _ => ())).map
-        fun res => decide (res.2 ⟨0, by decide⟩ = res.2 ⟨1, by decide⟩)) true).toReal = 1 := by
+        fun res => decide (res.2 ⟨0, by decide⟩ = res.2 ⟨1, by decide⟩)) true).toReal = 1 ∧
+      (1 / 2 : ℝ) ≤ Cslib.Crypto.Game.guessingAdvantage
+        (((zeroRoundConstProtocol 3 true).evalWith noOracleWorld (fun _ => ())).map
+          fun res => res.2 ⟨0, by decide⟩) := by
   have hunif : ∀ p : Fin 3,
       ((zeroRoundFairProtocol 3).evalWith noOracleWorld (fun _ => ())).map (fun res => res.2 p) =
         uniformOfFintype Bool := fun p => by
@@ -1554,8 +1558,12 @@ example (corrupt : Fin 3 → Bool) (i : Fin 3) :
     rw [ProbComp.eval_pi_eq_piFin, Cslib.Probability.PMF.piFin_map_eval]
     simp [zeroRoundFairProtocol, ProbComp.eval_uniform]
   have hw := zeroRound_sharp_witnesses (by decide : 2 ≤ 3) true
+  have hbias := (zeroRound_agree_bias_le (zeroRoundConstProtocol 3 true)
+    (by decide : (⟨0, by decide⟩ : Fin 3) ≠ ⟨1, by decide⟩)).1
+  rw [hw.2.2.2.1] at hbias
+  norm_num at hbias
   exact ⟨(zeroRound_indistinguishableWithin_of_honest_coin (zeroRoundFairProtocol 3) ()
-    hunif).2.1 corrupt i, hw.2.2.1, hw.2.2.2.1⟩
+    hunif).2.1 corrupt i, hw.2.2.1, hw.2.2.2.1, hbias⟩
 
 /-- Exact `t = 1 < 3 / 2` vs. `t = 2 = ⌈3 / 2⌉` separation witness on `fairCoin3Protocol`,
 exercising `fairCoin3Schedule`, `fairCoin3Quit`, `fairCoin3Protocol_agree_quit`,

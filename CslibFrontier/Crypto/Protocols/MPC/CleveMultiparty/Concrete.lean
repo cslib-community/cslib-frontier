@@ -24,8 +24,7 @@ import Mathlib.Tactic.NormNum
 This module develops original formalization infrastructure, finite-resource
 `Game.IndistinguishableWithin` security bounds, zero-round characterizations, and an original
 `m = 3` threshold separation witness built on [Cleve1986] over
-`CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty` (`#11047`, with no new `CslibFrontierResults`
-registry entry):
+`CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty`:
 
 1. **Concrete fail-stop security and step-budget lower bounds:** `failStopPartitionGame`,
    `failStopQuitGame`, and `WithinCoalitionStep` lift `mpc_cleve_partition_bias` and
@@ -161,6 +160,21 @@ private theorem coe_advantage_failStopPartitionGame {m : ℕ} {sc : Schedule m n
         (target.succProbability : ℝ)| := by
   rw [Game.coe_advantage, Game.coe_succProbability, failStopPartitionGame]
 
+private theorem halfSide_corruptCoalition_card_le {m : ℕ} {sc : Schedule m noOracleSpec}
+    (strat : AbortStrategy sc.length) :
+    (strat.corruptCoalition (halfSide m)).card ≤ (m + 1) / 2 := by
+  cases strat <;>
+    rw [AbortStrategy.corruptCoalition, card_halfSide_filter] <;> split_ifs <;> omega
+
+private theorem halfSide_zero {m : ℕ} (hm : 2 ≤ m) :
+    halfSide m ⟨0, by omega⟩ = 0 := by
+  simp only [halfSide, ite_eq_left_iff, not_lt]
+  omega
+
+private theorem halfSide_mid {m : ℕ} (hm : 2 ≤ m) :
+    halfSide m ⟨(m + 1) / 2, by omega⟩ = 1 := by
+  simp [halfSide]
+
 /-- Concrete `Game.advantage` lower bound for partitioned fail-stop protocols against any target
 coin distribution `target : Game`. -/
 theorem mpc_cleve_partition_advantage_lower_bound {m : ℕ} {sc : Schedule m noOracleSpec}
@@ -204,17 +218,11 @@ theorem mpc_cleve_half_corrupt_not_indistinguishableWithin {m : ℕ} (hm : 2 ≤
     ¬ Game.IndistinguishableWithin
         (failStopPartitionGame proto q (halfSide m) rep₀ hrep₀ rep₁ hrep₁)
         (fun _ _ => target) (WithinCoalitionStep (halfSide m)) ε := by
-  dsimp only
-  set rep₀ : Fin m := ⟨0, by omega⟩
-  set rep₁ : Fin m := ⟨(m + 1) / 2, by omega⟩
-  have hrep₀ : halfSide m rep₀ = 0 := by
-    simp only [halfSide, rep₀, ite_eq_left_iff, not_lt]
-    omega
-  have hrep₁ : halfSide m rep₁ = 1 := by simp [halfSide, rep₁]
+  intro rep₀ rep₁ hrep₀ hrep₁
   rcases mpc_cleve_partition_advantage_lower_bound proto q (halfSide m) rep₀ hrep₀ rep₁ hrep₁
       target n with ⟨strat, hstrat⟩
   refine Game.IndistinguishableWithin.not_of_lt n ((m + 1) / 2, b) strat
-    ⟨card_corruptCoalition_halfSide_le strat, hb⟩ ?_
+    ⟨halfSide_corruptCoalition_card_le strat, hb⟩ ?_
   exact_mod_cast hε.trans_le hstrat
 
 /-- Concrete step-budget inequality: any fail-stop protocol achieving concrete security with error
@@ -243,16 +251,12 @@ theorem mpc_cleve_half_corrupt_steps_lower_bound {m : ℕ} (hm : 2 ≤ m)
   dsimp only
   set rep₀ : Fin m := ⟨0, by omega⟩
   set rep₁ : Fin m := ⟨(m + 1) / 2, by omega⟩
-  have hrep₀ : halfSide m rep₀ = 0 := by
-    simp only [halfSide, rep₀, ite_eq_left_iff, not_lt]
-    omega
-  have hrep₁ : halfSide m rep₁ = 1 := by simp [halfSide, rep₁]
-  rcases mpc_cleve_partition_advantage_lower_bound proto q (halfSide m) rep₀ hrep₀ rep₁ hrep₁
-      target n with ⟨strat, hstrat⟩
+  rcases mpc_cleve_partition_advantage_lower_bound proto q (halfSide m) rep₀ (halfSide_zero hm) rep₁
+      (halfSide_mid hm) target n with ⟨strat, hstrat⟩
   have hle : (Game.advantage
-      (failStopPartitionGame proto q (halfSide m) rep₀ hrep₀ rep₁ hrep₁ strat n) target : ℝ) ≤
-      (ε n ((m + 1) / 2, b) : ℝ) :=
-    hsec n ((m + 1) / 2, b) strat ⟨card_corruptCoalition_halfSide_le strat, hb⟩
+      (failStopPartitionGame proto q (halfSide m) rep₀ (halfSide_zero hm) rep₁ (halfSide_mid hm)
+        strat n) target : ℝ) ≤ (ε n ((m + 1) / 2, b) : ℝ) :=
+    hsec n ((m + 1) / 2, b) strat ⟨halfSide_corruptCoalition_card_le strat, hb⟩
   have hpos : (0 : ℝ) < 4 * sc.length + 2 := by positivity
   exact (div_le_iff₀ hpos).mp (hstrat.trans hle)
 
@@ -282,14 +286,10 @@ theorem mpc_cleve_half_steps_lower_bound_fair {m : ℕ} (hm : 2 ≤ m)
   dsimp only
   set rep₀ : Fin m := ⟨0, by omega⟩
   set rep₁ : Fin m := ⟨(m + 1) / 2, by omega⟩
-  have hrep₀ : halfSide m rep₀ = 0 := by
-    simp only [halfSide, rep₀, ite_eq_left_iff, not_lt]
-    omega
-  have hrep₁ : halfSide m rep₁ = 1 := by simp [halfSide, rep₁]
   rcases mpc_cleve_half_corrupt_bias hm proto q with ⟨strat, hcard, -, hbias⟩
   have hadv : (Game.advantage
-      (failStopPartitionGame proto q (halfSide m) rep₀ hrep₀ rep₁ hrep₁ strat n)
-      (PMF.uniformOfFintype Bool) : ℝ) ≤ (ε n ((m + 1) / 2, b) : ℝ) :=
+      (failStopPartitionGame proto q (halfSide m) rep₀ (halfSide_zero hm) rep₁ (halfSide_mid hm)
+        strat n) (PMF.uniformOfFintype Bool) : ℝ) ≤ (ε n ((m + 1) / 2, b) : ℝ) :=
     hsec n ((m + 1) / 2, b) strat ⟨hcard, hb⟩
   rw [coe_advantage_failStopPartitionGame, Game.coe_succProbability,
     PMF.uniformOfFintype_bool_apply_toReal] at hadv
@@ -340,7 +340,7 @@ the deterministic honest output. -/
     protocolOutQuit proto q corrupt quitFrom coins i =
       protocolOutDet proto (fun _ => ()) coins i := by
   simp only [protocolOutQuit, protocolOutDet, Protocol.outputOfView, protocolViewDet,
-    stepsExecQuit_ge_length proto.steps q corrupt (Nat.zero_le _)]
+    stepsExecQuit_ge_length (sc := []) (Nat.zero_le _)]
 
 /-- Exact `r = 0` (`sc = []`) operational multiparty trade-off for arbitrary coin spaces: for any
 distinct parties `i ≠ j`, honest agreement satisfies
@@ -687,18 +687,6 @@ private def fairCoin3FlipFirst (p : Fin 3) : (Fin 3 → Bool × Bool) ≃ (Fin 3
   left_inv coins := funext fun k => by by_cases h : k = p <;> simp [h]
   right_inv coins := funext fun k => by by_cases h : k = p <;> simp [h]
 
-private theorem stepsExecQuit_false :
-    ∀ {m : ℕ} {State Out : Fin m → Type} {sc : Schedule m noOracleSpec}
-      (steps : Steps State Out sc) (q : QuitMsgs sc) (quitFrom : ℕ)
-      (st : (i : Fin m) → State i),
-      stepsExecQuit q (fun _ => false) quitFrom steps st = stepsExecDet steps st
-  | _, _, _, [], .done _, _, _, _ => rfl
-  | _, _, _, .message _ _ _ :: _, .message _ next, (_, qRest), quitFrom, st => by
-    simp only [stepsExecQuit, stepsExecDet, Bool.false_eq_true, and_false, ↓reduceIte]
-    funext i
-    exact Prod.ext rfl (congrFun (stepsExecQuit_false next qRest (quitFrom - 1) _) i)
-  | _, _, _, .oracle op _ :: _, .oracle .., _, _, _ => op.elim
-
 private theorem fairCoin3_det_eq (coins : Fin 3 → Bool × Bool) (i : Fin 3) :
     protocolOutDet fairCoin3Protocol (fun _ => ()) coins i = fairCoin3Xor coins := by
   rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
@@ -708,13 +696,14 @@ private theorem fairCoin3_det_eq (coins : Fin 3 → Bool × Bool) (i : Fin 3) :
     (split_ifs <;> try contradiction) <;>
     simp only [Bool.xor_comm, Bool.xor_left_comm, Bool.xor_assoc]
 
-private theorem fairCoin3_quit_c0 (j : Fin 3) (hj : j ≠ 0) {q : ℕ} (hlt : q < 12)
+private theorem fairCoin3_quit_lt6 (c j : Fin 3) (hj : j ≠ c) {q : ℕ} (hlt : q < 6)
     (coins : Fin 3 → Bool × Bool) :
-    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == 0) q coins j =
-      (fairCoin3SingleContrib 0 q (coins 0) ^^
-        (coins (finNext3 0)).1 ^^ (coins (finNext3 0)).2 ^^
-        (coins (finPrev3 0)).1 ^^ (coins (finPrev3 0)).2) := by
-  rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
+    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
+      (fairCoin3SingleContrib c q (coins c) ^^
+        (coins (finNext3 c)).1 ^^ (coins (finNext3 c)).2 ^^
+        (coins (finPrev3 c)).1 ^^ (coins (finPrev3 c)).2) := by
+  rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;>
+    rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
     (try exact absurd rfl hj) <;>
     interval_cases q <;>
     simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit,
@@ -722,33 +711,27 @@ private theorem fairCoin3_quit_c0 (j : Fin 3) (hj : j ≠ 0) {q : ℕ} (hlt : q 
       Steps.outputAt, Round.deliverMessage_apply] <;>
     simp [Bool.xor_comm, Bool.xor_left_comm]
 
-private theorem fairCoin3_quit_c1 (j : Fin 3) (hj : j ≠ 1) {q : ℕ} (hlt : q < 12)
-    (coins : Fin 3 → Bool × Bool) :
-    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == 1) q coins j =
-      (fairCoin3SingleContrib 1 q (coins 1) ^^
-        (coins (finNext3 1)).1 ^^ (coins (finNext3 1)).2 ^^
-        (coins (finPrev3 1)).1 ^^ (coins (finPrev3 1)).2) := by
-  rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
+private theorem fairCoin3_quit_ge6_lt12 (c j : Fin 3) (hj : j ≠ c) {q : ℕ}
+    (hq : 6 ≤ q) (hlt : q < 12) (coins : Fin 3 → Bool × Bool) :
+    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
+      fairCoin3Xor coins := by
+  rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;>
+    rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
     (try exact absurd rfl hj) <;>
     interval_cases q <;>
     simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit,
-      fairCoin3SingleContrib, fairCoin3DecodeParty, finNext3, finPrev3, stepsExecQuit,
-      Steps.outputAt, Round.deliverMessage_apply] <;>
+      fairCoin3DecodeParty, fairCoin3Xor, stepsExecQuit, Steps.outputAt,
+      Round.deliverMessage_apply] <;>
     simp [Bool.xor_comm, Bool.xor_left_comm]
 
-private theorem fairCoin3_quit_c2 (j : Fin 3) (hj : j ≠ 2) {q : ℕ} (hlt : q < 12)
+private theorem fairCoin3_quit_ge6 (c j : Fin 3) (hjc : j ≠ c) {q : ℕ} (hq : 6 ≤ q)
     (coins : Fin 3 → Bool × Bool) :
-    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == 2) q coins j =
-      (fairCoin3SingleContrib 2 q (coins 2) ^^
-        (coins (finNext3 2)).1 ^^ (coins (finNext3 2)).2 ^^
-        (coins (finPrev3 2)).1 ^^ (coins (finPrev3 2)).2) := by
-  rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
-    (try exact absurd rfl hj) <;>
-    interval_cases q <;>
-    simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit,
-      fairCoin3SingleContrib, fairCoin3DecodeParty, finNext3, finPrev3, stepsExecQuit,
-      Steps.outputAt, Round.deliverMessage_apply] <;>
-    simp [Bool.xor_comm, Bool.xor_left_comm]
+    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
+      fairCoin3Xor coins := by
+  rcases Nat.lt_or_ge q 12 with hlt | hge
+  · exact fairCoin3_quit_ge6_lt12 c j hjc hq hlt coins
+  · rw [protocolOutQuit, ← fairCoin3_det_eq coins j, protocolOutDet, Protocol.outputOfView,
+      protocolViewDet, stepsExecQuit_ge_length hge]
 
 private theorem fairCoin3_quit_single_eq (c j : Fin 3) (hjc : j ≠ c) (q : ℕ)
     (coins : Fin 3 → Bool × Bool) :
@@ -756,31 +739,13 @@ private theorem fairCoin3_quit_single_eq (c j : Fin 3) (hjc : j ≠ c) (q : ℕ)
       (fairCoin3SingleContrib c q (coins c) ^^
         (coins (finNext3 c)).1 ^^ (coins (finNext3 c)).2 ^^
         (coins (finPrev3 c)).1 ^^ (coins (finPrev3 c)).2) := by
-  rcases Nat.lt_or_ge q 12 with hlt | hge
-  · rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl
-    · exact fairCoin3_quit_c0 j hjc hlt coins
-    · exact fairCoin3_quit_c1 j hjc hlt coins
-    · exact fairCoin3_quit_c2 j hjc hlt coins
-  · have hlarge :
-        protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
-          fairCoin3Xor coins := by
-      rw [protocolOutQuit, ← fairCoin3_det_eq coins j, protocolOutDet, Protocol.outputOfView,
-        protocolViewDet, stepsExecQuit_ge_length fairCoin3Protocol.steps fairCoin3Quit _ hge]
-    rw [hlarge]
+  rcases Nat.lt_or_ge q 6 with hlt | hge
+  · exact fairCoin3_quit_lt6 c j hjc hlt coins
+  · rw [fairCoin3_quit_ge6 c j hjc hge]
     rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;>
       simp only [fairCoin3SingleContrib, fairCoin3Xor, finNext3, finPrev3] <;>
       (split_ifs <;> try omega) <;>
       simp only [Bool.xor_comm, Bool.xor_left_comm, Bool.xor_assoc]
-
-private theorem fairCoin3_quit_ge6 (c j : Fin 3) (hjc : j ≠ c) {q : ℕ} (hq : 6 ≤ q)
-    (coins : Fin 3 → Bool × Bool) :
-    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
-      fairCoin3Xor coins := by
-  rw [fairCoin3_quit_single_eq c j hjc q]
-  rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;>
-    simp only [fairCoin3SingleContrib, fairCoin3Xor, finNext3, finPrev3] <;>
-    (split_ifs <;> try omega) <;>
-    simp only [Bool.xor_comm, Bool.xor_left_comm, Bool.xor_assoc]
 
 private theorem fairCoin3_quit_single_flipNext (c j : Fin 3) (hjc : j ≠ c) (q : ℕ)
     (coins : Fin 3 → Bool × Bool) :
@@ -886,11 +851,11 @@ theorem fairCoin3Protocol_agree_quit (corrupt : Fin 3 → Bool) (quitFrom : ℕ)
         refine Finset.card_le_one.mpr fun k₁ hk₁ k₂ hk₂ => ?_
         have hk1t : corrupt k₁ = true := (Finset.mem_filter.mp hk₁).2
         have hk2t : corrupt k₂ = true := (Finset.mem_filter.mp hk₂).2
-        rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
-          rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
-          rcases (by omega : k₁ = 0 ∨ k₁ = 1 ∨ k₁ = 2) with rfl | rfl | rfl <;>
-          rcases (by omega : k₂ = 0 ∨ k₂ = 1 ∨ k₂ = 2) with rfl | rfl | rfl <;>
-          simp_all
+        have hk1i : k₁ ≠ i := fun h => by simp [h, hi] at hk1t
+        have hk1j : k₁ ≠ j := fun h => by simp [h, hj] at hk1t
+        have hk2i : k₂ ≠ i := fun h => by simp [h, hi] at hk2t
+        have hk2j : k₂ ≠ j := fun h => by simp [h, hj] at hk2t
+        omega
       by_cases hempty : (Finset.univ.filter fun k => corrupt k) = ∅
       · left
         ext k
@@ -925,7 +890,7 @@ theorem fairCoin3Protocol_agree_quit (corrupt : Fin 3 → Bool) (quitFrom : ℕ)
 
 /-- Static early-quit fairness on `fairCoin3Protocol`: for every corrupt indicator `corrupt`
 (including coalitions of size `2` or `3`) and every party `honest`, every static coin-independent
-cutoff round `quitFrom` produces an exact uniform coin (`0` distinguishing advantage). Adaptive
+cutoff round `quitFrom` produces an exact uniform coin (`0` distinguishing advantage). Conditional
 `AbortStrategy` separation between `t = 1` and `t = 2` is proved in
 `fairCoin3Protocol_fair_le_one_abortStrategy` and
 `fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin`. -/
@@ -1043,7 +1008,8 @@ theorem fairCoin3Protocol_fair_le_one_abortStrategy (side : Fin 3 → Fin 2)
 
 /-- Dishonest-majority (`t = 2 = ⌈3 / 2⌉`) impossibility on `fairCoin3Protocol`: under `halfSide 3`
 (`{0, 1}` vs `{2}`), some fail-stop strategy corrupting at most `2` parties achieves bias
-`≥ 1 / 50`, refuting `Game.IndistinguishableWithin` for any budget `< 1 / 50`. -/
+`≥ 1 / 50`, refuting `Game.IndistinguishableWithin` for any step budget `b ≥ 12` and error bound
+`< 1 / 50`. -/
 theorem fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin
     {ε : ℕ → ℕ × ℕ → ℝ≥0} (n b : ℕ) (hb : 12 ≤ b) (hε : (ε n (2, b) : ℝ) < 1 / 50) :
     let rep₀ : Fin 3 := ⟨0, by decide⟩
