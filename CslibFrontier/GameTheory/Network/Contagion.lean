@@ -279,9 +279,14 @@ private theorem payoff_update_bool [DecidableEq V] (b : Bool) (v : V) (s : V →
   · rw [Function.update_self,
       Function.update_of_ne (G.ne_of_adj ((G.mem_neighborFinset v w).mp hw)).symm]
     cases s w <;> rfl
-  · simp only [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, Bool.not_eq_true,
-      card_filter_neighborFinset_mem_eq_ncard_inter,
-      card_filter_neighborFinset_not_mem_eq_ncard_sdiff]
+  · simp only [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul]
+    rw [card_filter_neighborFinset_mem_eq_ncard_inter (G := G) {w | s w = true} v]
+    have hfalse :
+        ((G.neighborFinset v).filter fun w => s w = false).card =
+          (G.neighborSet v \ {w | s w = true}).ncard := by
+      simpa only [Set.mem_setOf_eq, Bool.not_eq_true] using
+        (card_filter_neighborFinset_not_mem_eq_ncard_sdiff (G := G) {w | s w = true} v)
+    rw [hfalse]
     ring
 
 /-- Evaluating `payoff` when `v` chooses `A` (`false`) against the rest of profile `s` yields
