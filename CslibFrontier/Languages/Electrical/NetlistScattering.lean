@@ -360,12 +360,12 @@ theorem exists_iff {cert : PencilCert K m N n} {P : Matrix (Fin m) (Fin N) K}
       simp only [mulVec_mulVec, hPD, hFD, hGD, zero_mulVec, one_mulVec]
 
 /-- The image of a certificate under a ring homomorphism. -/
-@[expose] def map {L : Type*} [CommRing L] (cert : PencilCert K m N n) (f : K →+* L) :
+private def map {L : Type*} [CommRing L] (cert : PencilCert K m N n) (f : K →+* L) :
     PencilCert L m N n :=
   ⟨cert.dirs.map f, cert.dual.map f⟩
 
 /-- A valid certificate stays valid under a ring homomorphism. -/
-theorem Valid.map {L : Type*} [CommRing L] {cert : PencilCert K m N n}
+private theorem Valid.map {L : Type*} [CommRing L] {cert : PencilCert K m N n}
     {P : Matrix (Fin m) (Fin N) K} {Fr Gr : Matrix (Fin n) (Fin N) K}
     {M : Matrix (Fin n) (Fin n) K} (h : cert.Valid P Fr Gr M) (f : K →+* L) :
     (cert.map f).Valid (P.map f) (Fr.map f) (Gr.map f) (M.map f) := by
@@ -393,7 +393,8 @@ private theorem rows_map {n : ℕ} {ports : Fin n → Port} :
   constructor <;> ext k j <;> simp [portVoltageRows, portCurrentRows, AlgHom.commutes]
 
 /-- The free and dependent signals as rows: `g = M f` on the port behaviour. -/
-private theorem hasPortMatrix_of_valid {n : ℕ} {ports : Fin n → Port} {σ : QuadraticAlgebra ℚ (-1) 0}
+private theorem hasPortMatrix_of_valid {n : ℕ} {ports : Fin n → Port}
+    {σ : QuadraticAlgebra ℚ (-1) 0}
     {Fr Gr : Matrix (Fin n) (Fin (c.withPorts ports).size) (QuadraticAlgebra ℚ (-1) 0)}
     {M : Matrix (Fin n) (Fin n) (QuadraticAlgebra ℚ (-1) 0)}
     {cert : PencilCert (QuadraticAlgebra ℚ (-1) 0) _ _ n}
@@ -534,16 +535,25 @@ private theorem tPad_hasImpedanceAt :
     tPad.HasImpedanceAt tPadPorts (toComplex ⟨0, 1 / 2⟩)
       ((!![⟨125 / 2, 0⟩, ⟨75 / 2, 0⟩; ⟨75 / 2, 0⟩, ⟨125 / 2, 0⟩] :
         Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex) :=
-  hasImpedanceAt_of_pencilCert (cert := ⟨!![⟨125/2, 0⟩, ⟨75/2, 0⟩; ⟨75/2, 0⟩, ⟨125/2, 0⟩; ⟨75/2, 0⟩, ⟨75/2, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 0⟩, ⟨1, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨1, 0⟩, ⟨1, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 0⟩, ⟨1, 0⟩],
-    !![⟨125/2, 0⟩, ⟨75/2, 0⟩, ⟨75/2, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨125/2, 0⟩, ⟨75/2, 0⟩; ⟨75/2, 0⟩, ⟨125/2, 0⟩, ⟨75/2, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨1, 0⟩, ⟨-1, 0⟩, ⟨75/2, 0⟩, ⟨125/2, 0⟩]⟩) (by decide +kernel)
+  hasImpedanceAt_of_pencilCert (cert := ⟨
+    !![⟨125/2, 0⟩, ⟨75/2, 0⟩; ⟨75/2, 0⟩, ⟨125/2, 0⟩; ⟨75/2, 0⟩, ⟨75/2, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 0⟩,
+      ⟨1, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨1, 0⟩, ⟨1, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 0⟩, ⟨1, 0⟩],
+    !![⟨125/2, 0⟩, ⟨75/2, 0⟩, ⟨75/2, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨125/2, 0⟩,
+      ⟨75/2, 0⟩; ⟨75/2, 0⟩, ⟨125/2, 0⟩, ⟨75/2, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨1, 0⟩, ⟨-1, 0⟩,
+      ⟨75/2, 0⟩, ⟨125/2, 0⟩]⟩) (by decide +kernel)
 
 /-- The pad's `ABCD` matrix, certified at `s = i / 2`. -/
 private theorem tPad_hasABCDAt :
     tPad.HasABCDAt (toComplex ⟨0, 1 / 2⟩) tPadPorts
       ((!![⟨5 / 3, 0⟩, ⟨200 / 3, 0⟩; ⟨2 / 75, 0⟩, ⟨5 / 3, 0⟩] :
         Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex) :=
-  hasABCDAt_of_pencilCert (cert := ⟨!![⟨5/3, 0⟩, ⟨200/3, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨1, 0⟩, ⟨25, 0⟩; ⟨2/75, 0⟩, ⟨5/3, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨2/75, 0⟩, ⟨5/3, 0⟩; ⟨0, 0⟩, ⟨1, 0⟩; ⟨2/75, 0⟩, ⟨2/3, 0⟩; ⟨2/75, 0⟩, ⟨5/3, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩],
-    !![⟨0, 0⟩, ⟨-200/3, 0⟩, ⟨-25, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-5/3, 0⟩, ⟨2/3, 0⟩, ⟨0, 0⟩, ⟨-200/3, 0⟩; ⟨-1, 0⟩, ⟨-5/3, 0⟩, ⟨-1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-2/75, 0⟩, ⟨2/75, 0⟩, ⟨-1, 0⟩, ⟨-5/3, 0⟩]⟩) (by decide +kernel)
+  hasABCDAt_of_pencilCert (cert := ⟨
+    !![⟨5/3, 0⟩, ⟨200/3, 0⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨1, 0⟩, ⟨25, 0⟩; ⟨2/75, 0⟩, ⟨5/3, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩;
+      ⟨2/75, 0⟩, ⟨5/3, 0⟩; ⟨0, 0⟩, ⟨1, 0⟩; ⟨2/75, 0⟩, ⟨2/3, 0⟩; ⟨2/75, 0⟩, ⟨5/3, 0⟩; ⟨0, 0⟩,
+      ⟨-1, 0⟩],
+    !![⟨0, 0⟩, ⟨-200/3, 0⟩, ⟨-25, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-5/3, 0⟩, ⟨2/3, 0⟩, ⟨0, 0⟩,
+      ⟨-200/3, 0⟩; ⟨-1, 0⟩, ⟨-5/3, 0⟩, ⟨-1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-2/75, 0⟩, ⟨2/75, 0⟩,
+      ⟨-1, 0⟩, ⟨-5/3, 0⟩]⟩) (by decide +kernel)
 
 /-- The two routes agree: the scattering matrix of the pad's impedance matrix, an inverse the
 kernel never computes, is the closed form `ofABCD` of its `ABCD` matrix, `[[0, 1/3], [1/3, 0]]`
@@ -573,8 +583,11 @@ private example :
     lcSection.HasScatteringAt tPadPorts (toComplex ⟨0, 1 / 2⟩) 50
       (TwoPort.ofABCD 50 ((!![⟨3 / 4, 0⟩, ⟨0, 25⟩; ⟨0, 1 / 100⟩, ⟨1, 0⟩] :
         Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex)) := by
-  refine HasABCDAt.hasScatteringAt (hasABCDAt_of_pencilCert (cert := ⟨!![⟨3/4, 0⟩, ⟨0, 25⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 1/100⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩],
-    !![⟨0, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, -25⟩; ⟨-1, 0⟩, ⟨-1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩]⟩)
+  refine HasABCDAt.hasScatteringAt (hasABCDAt_of_pencilCert (cert := ⟨
+    !![⟨3/4, 0⟩, ⟨0, 25⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩;
+      ⟨0, 1/100⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩],
+    !![⟨0, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, -25⟩; ⟨-1, 0⟩, ⟨-1, 0⟩,
+      ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩]⟩)
     (by decide +kernel)) (by norm_num) ?_
   simp only [map_apply, of_apply, cons_val', cons_val_zero, cons_val_one, empty_val',
     cons_val_fin_one, toComplex_apply]
@@ -595,8 +608,15 @@ private example :
       (((!![⟨5 / 3, 0⟩, ⟨200 / 3, 0⟩; ⟨2 / 75, 0⟩, ⟨5 / 3, 0⟩] *
         !![⟨3 / 4, 0⟩, ⟨0, 25⟩; ⟨0, 1 / 100⟩, ⟨1, 0⟩]) :
         Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex) :=
-  hasABCDAt_of_pencilCert (cert := ⟨!![⟨5/4, 2/3⟩, ⟨200/3, 125/3⟩; ⟨3/4, 0⟩, ⟨0, 25⟩; ⟨3/4, 1/4⟩, ⟨25, 25⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨1/50, 1/60⟩, ⟨5/3, 2/3⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨1/50, 1/60⟩, ⟨5/3, 2/3⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨1/50, 1/150⟩, ⟨2/3, 2/3⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 1/100⟩, ⟨0, 0⟩; ⟨1/50, 1/60⟩, ⟨5/3, 2/3⟩; ⟨0, 0⟩, ⟨-1, 0⟩],
-    !![⟨0, 0⟩, ⟨-200/3, 0⟩, ⟨-25, 0⟩, ⟨-200/3, -125/3⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-5/3, 0⟩, ⟨2/3, 0⟩, ⟨-5/3, 0⟩, ⟨-200/3, -125/3⟩, ⟨0, 0⟩, ⟨-200/3, -125/3⟩; ⟨-1, 0⟩, ⟨-5/3, 0⟩, ⟨-1, 0⟩, ⟨-5/3, -2/3⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-2/75, 0⟩, ⟨2/75, 0⟩, ⟨-2/75, 0⟩, ⟨-5/3, -2/3⟩, ⟨-1, 0⟩, ⟨-5/3, -2/3⟩]⟩) (by decide +kernel)
+  hasABCDAt_of_pencilCert (cert := ⟨
+    !![⟨5/4, 2/3⟩, ⟨200/3, 125/3⟩; ⟨3/4, 0⟩, ⟨0, 25⟩; ⟨3/4, 1/4⟩, ⟨25, 25⟩; ⟨1, 0⟩, ⟨0, 0⟩;
+      ⟨1/50, 1/60⟩, ⟨5/3, 2/3⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨1/50, 1/60⟩, ⟨5/3, 2/3⟩; ⟨0, 1/100⟩, ⟨1, 0⟩;
+      ⟨1/50, 1/150⟩, ⟨2/3, 2/3⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 1/100⟩, ⟨0, 0⟩; ⟨1/50, 1/60⟩, ⟨5/3, 2/3⟩;
+      ⟨0, 0⟩, ⟨-1, 0⟩],
+    !![⟨0, 0⟩, ⟨-200/3, 0⟩, ⟨-25, 0⟩, ⟨-200/3, -125/3⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-5/3, 0⟩,
+      ⟨2/3, 0⟩, ⟨-5/3, 0⟩, ⟨-200/3, -125/3⟩, ⟨0, 0⟩, ⟨-200/3, -125/3⟩; ⟨-1, 0⟩, ⟨-5/3, 0⟩, ⟨-1, 0⟩,
+      ⟨-5/3, -2/3⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-2/75, 0⟩, ⟨2/75, 0⟩, ⟨-2/75, 0⟩, ⟨-5/3, -2/3⟩,
+      ⟨-1, 0⟩, ⟨-5/3, -2/3⟩]⟩) (by decide +kernel)
 
 end Clients
 
