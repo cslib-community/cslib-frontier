@@ -27,6 +27,10 @@ The closing route, inter-clause bridges, and transfers between the clause, relay
 variable regions occur at unique indices and already have the required contacts.
 Clause-cap arcs also have unique indices and the required contacts.
 
+## Main definitions
+
+* `GridInternalRoute`: a listed route contained in one placed tile, indexed by its edge.
+
 ## Main results
 
 * `directedGraph_loopless`: every numbered arc joins distinct vertices.
@@ -296,7 +300,7 @@ private theorem gridDrawing_edge_eq_of_endpoint_lookups (F : Formula n)
 /-- The ordered endpoints of a selected route sourced at an added tile vertex
 determine its edge occurrence. The endpoint lookups determine the numbered labels,
 and the two slots cannot both emit an arc with those labels. -/
-theorem gridDrawing_index_eq_of_added_source (F : Formula n)
+private theorem gridDrawing_index_eq_of_added_source (F : Formula n)
     {i j : Fin (directedGraph F).edges.length}
     (added : (Numbering.baseNumbering F.length (relayNames F).length n).size ≤
       (directedGraph F).edges[i.val].1)
@@ -312,6 +316,10 @@ theorem gridDrawing_index_eq_of_added_source (F : Formula n)
   obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
   exact (unique i (beq_iff_eq.mpr rfl)).trans (unique j (beq_iff_eq.mpr eq)).symm
 
+private abbrev SharedRouteEndpoint (r s : Route) (p : ℝ × ℝ) : Prop :=
+  ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
+    (s.head? = some a ∨ s.getLast? = some a)
+
 /-- If two distinct listed occurrences are drawn by bare tile arcs and the first
 starts at an added vertex, their routes meet only at a shared endpoint. -/
 private theorem gridDrawing_tileArc_contact (F : Formula n)
@@ -323,9 +331,7 @@ private theorem gridDrawing_tileArc_contact (F : Formula n)
     (hr : (gridDrawing F).routes.getD i.val [] = r.route)
     (hs : (gridDrawing F).routes.getD j.val [] = s.route)
     {p : ℝ × ℝ} (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
-    ∃ q : Point, p = realPoint q ∧
-      (r.route.head? = some q ∨ r.route.getLast? = some q) ∧
-      (s.route.head? = some q ∨ s.route.getLast? = some q) := by
+    SharedRouteEndpoint r.route s.route p := by
   have apart : k.val ≠ l.val ∨ (u, v) ≠ (x, y) := by
     by_cases sameTile : k = l
     · subst l
@@ -356,7 +362,7 @@ private theorem gridDrawing_tileArc_contact (F : Formula n)
 
 /-- The selected route of this occurrence is an arc between two internal vertices of
 one placed tile. The source label uses that tile's position in the patch program. -/
-def GridInternalRoute (F : Formula n) (i : Fin (directedGraph F).edges.length) : Prop :=
+@[expose] def GridInternalRoute (F : Formula n) (i : Fin (directedGraph F).edges.length) : Prop :=
   ∃ (before after : List (PlacedPatch (Name F))) (tile : PlacedPatch (Name F)),
     placedPatches F = before ++ tile :: after ∧
     ∃ (u v : Fin (Numbering.added tile.instruction))
@@ -370,11 +376,8 @@ private theorem GridInternalRoute.contact {F : Formula n}
     (hi : GridInternalRoute F i) (hj : GridInternalRoute F j) {p : ℝ × ℝ}
     (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
     (hq : p ∈ support ((gridDrawing F).routes.getD j.val [])) :
-    ∃ q : Point, p = realPoint q ∧
-      (((gridDrawing F).routes.getD i.val []).head? = some q ∨
-        ((gridDrawing F).routes.getD i.val []).getLast? = some q) ∧
-      (((gridDrawing F).routes.getD j.val []).head? = some q ∨
-        ((gridDrawing F).routes.getD j.val []).getLast? = some q) := by
+    SharedRouteEndpoint ((gridDrawing F).routes.getD i.val [])
+      ((gridDrawing F).routes.getD j.val []) p := by
   obtain ⟨before, _, tile, plan, u, _, arc, label, trace⟩ := hi
   obtain ⟨_, _, other, otherPlan, _, _, otherArc, _, otherTrace⟩ := hj
   obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp (show tile ∈ placedPatches F by simp [plan])
@@ -662,10 +665,6 @@ private theorem CheckedRoute.index_eq {F : Formula n} {r : Route}
   | clause a next => exact ofUnique (gridDrawing_existsUnique_clauseBridge F a next)
   | clauseTurn nonempty => exact ofUnique (gridDrawing_existsUnique_clauseTurn F nonempty)
   | cap c k => exact gridDrawing_indices_eq_of_clauseCap F c k hi hj
-
-private abbrev SharedRouteEndpoint (r s : Route) (p : ℝ × ℝ) : Prop :=
-  ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
-    (s.head? = some a ∨ s.getLast? = some a)
 
 private theorem CheckedRoute.contact {F : Formula n} {t : Route}
     (connector : CheckedRoute F t) {u : ℕ} {r : Route}
