@@ -309,16 +309,18 @@ jobs:
     needs: [select-checks, cold-cache-gate]
     if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
     # Pushes to `main` run on MAIN_BUILD_RUNNER, merge groups on MERGE_GROUP_RUNNER, pull requests
-    # targeting `main` from same-repo `bump/*` branches (protected by the `bump branches` ruleset)
-    # and `workflow_dispatch` runs on `refs/heads/bump/next` run on BUMP_BUILD_RUNNER when set,
-    # and other pull requests from branches of this repository run on PR_BUILD_RUNNER when set;
-    # larger runners are billed even in public repositories. Pull requests from forks (GitHub
-    # passes them no repository variables, and `head.repo.full_name` also excludes them), other
-    # manual runs, and events whose variable is unset always use the standard runner.
+    # targeting `main` from the same-repo `bump/next` branch (which already exists and is
+    # update-protected by the `bump branches` ruleset; expanding to arbitrary `bump/*` branches
+    # would require adding a branch-creation restriction rule to that ruleset first) and
+    # `workflow_dispatch` runs on `refs/heads/bump/next` run on BUMP_BUILD_RUNNER when set, and
+    # other pull requests from branches of this repository run on PR_BUILD_RUNNER when set; larger
+    # runners are billed even in public repositories. Pull requests from forks (GitHub passes them
+    # no repository variables, and `head.repo.full_name` also excludes them), other manual runs,
+    # and events whose variable is unset always use the standard runner.
     # BUMP_BUILD_RUNNER must NOT share `main`'s `cslib-frontier-lake` cache volume because
-    # `bump/*` branches build on newer pins. Delete a variable to return to `ubuntu-24.04` without
+    # `bump/next` builds on newer pins. Delete a variable to return to `ubuntu-24.04` without
     # a commit (scripts/cache/README.md).
-    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bump/') && vars.BUMP_BUILD_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'bump/next' && vars.BUMP_BUILD_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
       # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
@@ -587,17 +589,19 @@ jobs:
       # bucket for the newest commits of `bump/next` whose toolchain and lockfile are exactly this
       # checkout's, and downloads the outputs `.lake` lacks. Lake reuses one only for a module
       # whose input hash matches; everything else is compiled below. On `main` pushes it runs only
-      # when no build snapshot matched these pins and no handoff was installed; on `pull_request`
-      # targeting `main` and `merge_group` it runs only when `.lake/packages`, build snapshots, and
-      # handoffs all missed AND `lean-toolchain` or `lake-manifest.json` actually changed relative
-      # to the base commit, so non-bump PRs and merge groups never touch the bump bucket. Fork PRs
-      # receive no repository variables, so `vars.BUMP_CACHE_BUCKET != ''` excludes them. A miss,
-      # a closed bucket (403), a malformed mapping or a timeout whose processes were confirmed
-      # stopped costs time and nothing else: the script exits 0 for all of them. It exits 125 only
-      # when it could not confirm that its downloader stopped; as for the ancestor handoff above,
-      # the step records its exit status and the next step fails the job on 125, so that no
-      # build starts beside a cache writer that may still be running. Any other failure of this
-      # optional step, such as its own timeout, still lets the job continue.
+      # when no build snapshot matched these pins and no handoff was installed; on same-repo
+      # `pull_request` targeting `main` and `merge_group` it runs only when `.lake/packages`,
+      # build snapshots, and handoffs all missed AND `scripts/cache/restore.py --require-pin-change`
+      # confirms `lean-toolchain` or `lake-manifest.json` changed relative to the base commit
+      # (failing closed when the base or `git diff` is unavailable), so non-bump PRs and merge
+      # groups never touch the bump bucket. Fork PRs are excluded explicitly by `head.repo.full_name`
+      # (and receive no repository variables). A miss, a closed bucket (403), a malformed mapping or
+      # a timeout whose processes were confirmed stopped costs time and nothing else: the script
+      # exits 0 for all of them. It exits 125 only when it could not confirm that its downloader
+      # stopped; as for the ancestor handoff above, the step records its exit status and the next
+      # step fails the job on 125, so that no build starts beside a cache writer that may still be
+      # running. Any other failure of this optional step, such as its own timeout, still lets the
+      # job continue.
       # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
       # lookup without a commit (on `main`, merge groups, and bump PRs into `main`). That stops
       # later builds from asking the bump bucket and nothing more: outputs that an earlier
@@ -612,6 +616,7 @@ jobs:
             steps.lake-cache.outputs.cache-matched-key == '' &&
             steps.main-handoff.outputs.restored != 'true') ||
            (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
             steps.packages-cache.outputs.cache-hit != 'true' &&
             steps.lake-cache.outputs.cache-matched-key == '' &&
             steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
@@ -632,26 +637,17 @@ jobs:
           COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
           RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
+          args=(--missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next)
           if [ "$GITHUB_EVENT_NAME" != push ]; then
             BASE=
             if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-              BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+              BASE=$(git cat-file -p HEAD 2>/dev/null | sed -n 's/^parent //p' | head -n 1 || true)
             fi
             BASE=${BASE:-$RECORDED_BASE}
-            if [ -n "$BASE" ]; then
-              if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-                git fetch --quiet --no-tags --depth=1 origin "$BASE" || true
-              fi
-              if git cat-file -e "${BASE}^{commit}" 2>/dev/null &&
-                 git diff --quiet "$BASE" HEAD -- lean-toolchain lake-manifest.json; then
-                echo "Pins unchanged relative to $BASE; skipping bump/next cache."
-                echo "exit-status=0" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-            fi
+            args+=(--require-pin-change="$BASE")
           fi
           status=0
-          python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next || status=$?
+          python3 -B scripts/cache/restore.py "${args[@]}" || status=$?
           echo "exit-status=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
       - name: Stop after an unconfirmed bump-cache shutdown

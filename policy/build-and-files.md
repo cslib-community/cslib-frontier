@@ -386,11 +386,12 @@ changes in breakage always update the issue while identical failures stay quiet.
   and Guide chapters; CI refuses pins, workflows, scripts and anything else.
 - **The branch is not the review.** Reaching `main` still takes the bump pull request, its
   adaptation list (next section) and non-author review of the whole change, and the landing
-  procedure for a pin bump. Cut the bump pull request directly from `bump/next` or from a
-  maintainer-protected `bump/<name>` branch (rather than an unprotected `upgrade/*` branch) so
-  its `lean-checks` job automatically runs on `BUMP_BUILD_RUNNER` and its head stays protected by
-  the `bump branches` ruleset; cutting `bump/<name>` from `bump/next` also keeps the daily
-  `bump-next.yml` job from moving the PR head while it is in review.
+  procedure for a pin bump. Opening the bump pull request directly from `bump/next` targeting
+  `main` automatically routes `lean-checks` onto `BUMP_BUILD_RUNNER`: `bump/next` already exists
+  and is update-protected by the `bump branches` ruleset (`update`, `deletion`, and
+  `non_fast_forward`), whereas arbitrary new `bump/*` branches are not routed to
+  `BUMP_BUILD_RUNNER` unless branch-creation restriction (`restrict-creations`) is first enabled
+  on that ruleset.
 
 **What reaches `bump/next` is trusted by `main`.** The daily run on the branch publishes its
 build outputs to a bucket of its own, and the first build of `main` after a bump lands reads
@@ -475,17 +476,16 @@ diff.
 ### Landing a pin bump
 
 A pin bump invalidates `main`'s build caches, so each catch-up push restarts its PR check and
-`main` keeps moving under it. Use `bump/*` plus the bump bucket and freeze the queue *before* the
-final catch-up merge so the bump lands cleanly in one sitting:
+`main` keeps moving under it. Open the PR from `bump/next`, reuse the bump bucket, and freeze the
+queue *before* the final catch-up merge so the bump lands cleanly in one sitting:
 
-1. **Cut the PR from `bump/next` or `bump/<name>`.** Same-repo pull requests targeting `main`
-   from `bump/*` branches (protected by the `bump branches` ruleset) route `lean-checks` to
-   `BUMP_BUILD_RUNNER` instead of `PR_BUILD_RUNNER` (`ubuntu-24.04`), and pin-changing PRs into
-   `main` (as well as their merge-queue builds and the first `main` push) automatically restore
-   build outputs published by `bump/next` from `BUMP_CACHE_BUCKET`
-   (`scripts/cache/README.md`, "The bump/next bucket"). Prefer a named `bump/<name>` branch cut
-   from `bump/next` when you want the PR head to stay fixed during review without the daily
-   `bump-next.yml` job advancing it.
+1. **Open the PR directly from `bump/next` targeting `main`.** Same-repo pull requests targeting
+   `main` from `bump/next` (which already exists and is update-protected by the `bump branches`
+   ruleset; expanding runner routing to arbitrary `bump/*` branches requires enabling GitHub's
+   branch-creation restriction rule first) route `lean-checks` to `BUMP_BUILD_RUNNER` instead of
+   `PR_BUILD_RUNNER` (`ubuntu-24.04`). Pin-changing same-repo PRs into `main` (as well as their
+   merge-queue builds and the first `main` push) automatically restore build outputs published by
+   `bump/next` from `BUMP_CACHE_BUCKET` (`scripts/cache/README.md`, "The bump/next bucket").
 2. **Check it locally while it waits.** `python3 scripts/validate_bump.py <PR> <head>` merges the
    head into current `main` in a worktree of its own, runs `scripts/check.sh` there and reports
    the commit of `main`, the head and the tree it checked. It changes nothing on GitHub. Use it

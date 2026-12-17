@@ -221,14 +221,16 @@ peaks between samples. Unset the variable to restore the default.
 The `lean-checks` job of a push to `main` runs on the runner named by the repository variable
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
 `merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. A
-`pull_request` run targeting `main` from a same-repo `bump/*` branch (protected by the
-`bump branches` ruleset, e.g., `bump/next` or `bump/<name>`, verified via
-`github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bump/')`)
-and a `workflow_dispatch` run on `refs/heads/bump/next` run on the runner named by
-`BUMP_BUILD_RUNNER` when set (falling back to `PR_BUILD_RUNNER` / `ubuntu-24.04` for pull requests
-when `BUMP_BUILD_RUNNER` is unset). Other `pull_request` runs from branches of this repository run
-on the runner named by `PR_BUILD_RUNNER` when set. GitHub does not pass repository variables to
-`pull_request` runs from forks, so those stay on `ubuntu-24.04`. The `docs`
+`pull_request` run targeting `main` from the same-repo `bump/next` branch (verified via
+`github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'bump/next'`;
+`bump/next` already exists and is update-protected by the `bump branches` ruleset, whereas
+expanding runner routing to arbitrary `bump/*` branches would first require adding GitHub's
+branch-creation restriction rule to that ruleset) and a `workflow_dispatch` run on
+`refs/heads/bump/next` run on the runner named by `BUMP_BUILD_RUNNER` when set (falling back to
+`PR_BUILD_RUNNER` / `ubuntu-24.04` for pull requests when `BUMP_BUILD_RUNNER` is unset). Other
+`pull_request` runs from branches of this repository run on the runner named by `PR_BUILD_RUNNER`
+when set. GitHub does not pass repository variables to `pull_request` runs from forks, so those
+stay on `ubuntu-24.04`. The `docs`
 job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
 --body cslib-ubuntu-24.04-8core`). Pull requests from forks, other manual runs of
@@ -663,10 +665,13 @@ pins at the main origins. The step *Restore build outputs published by bump/next
 
 - a push build of `main` when no build snapshot matched its pins and no merge-group handoff was
   installed;
-- a same-repo `pull_request` targeting `main` or a `merge_group` build when `.lake/packages`,
-  build snapshots, the cache volume (for merge groups), and handoffs all missed **and**
-  `lean-toolchain` or `lake-manifest.json` changed relative to the base commit (fork PRs receive
-  no repository variables, so `vars.BUMP_CACHE_BUCKET != ''` also excludes them).
+- a same-repo `pull_request` targeting `main` (`head.repo.full_name == github.repository`) or a
+  `merge_group` build when `.lake/packages`, build snapshots, the cache volume (for merge groups),
+  and handoffs all missed **and** `scripts/cache/restore.py --require-pin-change` verifies that
+  `lean-toolchain` or `lake-manifest.json` changed relative to the base commit (failing closed
+  with a diagnostic whenever the base commit or `git diff` is unavailable, so non-bump runs never
+  fall through to the bump bucket; fork PRs are excluded both by `head.repo.full_name` and by
+  `vars.BUMP_CACHE_BUCKET != ''`).
 
 It fetches the five newest first-parent commits of `bump/next`, keeps those whose `lean-toolchain`
 and `lake-manifest.json` are byte-identical to the checkout's (a commit that cannot be read is
