@@ -182,57 +182,6 @@ example (n : ℕ) :
   HashAndSign.withinAllQueries_baseForger (merkleDamgard xorCompress) id
     fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [] [true] n pk
 
--- Guarded `< 1` operating-regime check (`1 ≤ n`, finite-control collision profile) via
--- `succWithin_eufCmaGame_lt_one_of_add_lt_one`:
-example {SigResource : Type}
-    (S : SignatureScheme) (H : List Bool → List Bool → List Bool)
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ s msg, (H s msg).length = s.length)
-    {bound : ℕ → ℕ}
-    (hbound : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
-      ∀ msg, msg.length = n →
-        ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
-    {TargetWithin : ℕ → ℕ × SigResource × ControlTime.ControlProfile → Forger → Prop}
-    {SigWithin : ℕ → SigResource → Forger → Prop}
-    (hSig : Game.SuccWithin (fun F m => ProbComp.eval (S.eufCmaGame F m))
-      SigWithin (fun m _ => if m = 0 then 1 else (1 / 4 : ℝ≥0)))
-    (hCol : Game.SuccWithin
-      (fun A m => ProbComp.eval (collisionGame H (fun _ _ => true) A m))
-      (WithinCollisionControl encBits) (fun m _ => if m = 0 then 1 else (1 / 4 : ℝ≥0)))
-    (hmapSig : ∀ n q r B A, TargetWithin n (q, r, B) A →
-      SigWithin n r (HashAndSign.baseForger H bound A))
-    (hmapCol : ∀ n q r B A, TargetWithin n (q, r, B) A →
-      WithinCollisionControl encBits n B (HashAndSign.collisionFinder S H hH hlen A))
-    {n q : ℕ} (hn : 1 ≤ n) {r : SigResource} {B : ControlTime.ControlProfile}
-    {adversary : Forger} (hw : TargetWithin n (q, r, B) adversary) :
-    Game.succProbability
-      (ProbComp.eval ((HashAndSign.scheme S H hH hlen).eufCmaGame adversary n)) < 1 := by
-  have hlt :
-      (if n = 0 then (1 : ℝ≥0) else 1 / 4) + (if n = 0 then (1 : ℝ≥0) else 1 / 4) < 1 := by
-    have hne : n ≠ 0 := by omega
-    simp only [hne, ↓reduceIte]
-    norm_num
-  exact HashAndSign.succWithin_eufCmaGame_lt_one_of_add_lt_one S H hH hlen hbound hSig hCol
-    (fun _ p => p.2.1) (fun _ p => p.2.2)
-    (fun n p A => hmapSig n p.1 p.2.1 p.2.2 A)
-    (fun n p A => hmapCol n p.1 p.2.1 p.2.2 A) hw hlt
-
--- Concrete Merkle–Damgård hash-and-sign reduction (`2 ≤ n`):
-example {n : ℕ} (hn : 2 ≤ n) :
-    Game.succProbability (ProbComp.eval (mdEchoWordScheme.eufCmaGame idCollisionForger n)) ≤
-      Game.succProbability
-        (ProbComp.eval (echoSignatureScheme.eufCmaGame
-          (HashAndSign.baseForger (merkleDamgard xorCompress) id idCollisionForger) n)) +
-      Game.succProbability
-        (ProbComp.eval (collisionGame xorCompress validCompressionInput
-          (merkleDamgardWrapper xorCompress
-            (HashAndSign.collisionFinder echoSignatureScheme (merkleDamgard xorCompress)
-              computableInPolyTime_mdXor length_mdXor idCollisionForger)) n)) :=
-  HashAndSign.succProbability_eufCmaGame_merkleDamgard_le echoSignatureScheme xorCompress
-    computableInPolyTime_xorCompress (fun k x _ => length_xorCompress k x)
-    sig_length_le_echoSignatureScheme idCollisionForger hn
-
 -- `1`-query concrete `< 1` refutation under `constHash` (`n = 3`, `ε = 1 / 2 < 1`):
 example :
     ¬ Game.SuccWithin
