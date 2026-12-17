@@ -2306,11 +2306,31 @@ private theorem columnPatch_port_injective (F : Formula n) (j : Fin (columns F))
   intro u v eq
   exact Fin.ext ((List.Nodup.getElem_inj_iff nodup).mp eq)
 
+private theorem columnPatch_port_lane (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (port : Fin (columnPatch F j i).instruction.portCount) :
+    let piece := (column F j)[i.val]
+    ∃ lane : Fin piece.before.length, ∃ east : Bool,
+      (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east := by
+  let piece := (column F j)[i.val]
+  let tag := (columnPatch F j i).instruction.port port
+  have mem : tag ∈ (pieceOp (j.val % 2 == 0) (spanLink F j) piece).ports :=
+    List.getElem_mem port.isLt
+  have ports := pieceOp_ports_perm (j.val % 2 == 0) (spanLink F j) piece
+  obtain ⟨o, ho, hit⟩ := List.mem_flatMap.mp (ports.mem_iff.mp mem)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+  rcases hit with hit | hit
+  · obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp ho
+    exact ⟨⟨k, hk⟩, false, hit.trans (congrArg (fun a => (spanLink F j a).1) eq).symm⟩
+  · have afterMem (q : ColumnPiece (Occurrence F)) : o ∈ q.before → o ∈ q.after := by
+      cases q <;> simp [ColumnPiece.before, ColumnPiece.after, or_comm]
+    have inAfter := afterMem piece ho
+    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp inAfter
+    refine ⟨⟨k, by rwa [piece.after_length] at hk⟩, true, ?_⟩
+    exact hit.trans (congrArg (fun a => (spanLink F j a).2) eq).symm
+
 /-- The clause-to-column path at a tagged port, in either direction, is a joined wall arm. -/
-theorem ColumnArmJoin.exists_clause (F : Formula n) (j : Fin (columns F)) (first : j.val = 0)
-    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
-    (c : Fin F.length) (literal : Fin 3)
-    (align : columnLane F j i.val + lane.val = 3 * c.val + literal.val)
+theorem ColumnArmJoin.exists_clause (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (c : Fin F.length) (literal : Fin 3)
     (port : Fin (columnPatch F j i).instruction.portCount)
     (tag : (columnPatch F j i).instruction.port port = (.literal c literal, false))
     (exit : Bool) :
@@ -2319,14 +2339,49 @@ theorem ColumnArmJoin.exists_clause (F : Formula n) (j : Fin (columns F)) (first
     ∃ a : ColumnArmJoin F,
       (if exit then (tile.exitArc port).route ++ arm.reverse.tail
         else arm ++ (tile.entryArc port).route.tail) = a.route := by
-  obtain ⟨port', atPort, wall⟩ := columnPatch_clause_port F j first i lane c literal align exit
-  have same := columnPatch_port_injective F j i (atPort.trans tag.symm)
-  subst port'
-  let a : ColumnArmJoin F := ⟨j, i, port, exit, .clause c literal exit, wall⟩
-  refine ⟨a, ?_⟩
-  rw [a.route_eq]
-  dsimp only [a]
-  rw [ColumnArm.route_clause, List.reverse_reverse]
+  obtain ⟨lane, east, atLane⟩ := columnPatch_port_lane F j i port
+  have slot := atLane.symm.trans tag
+  cases east
+  case true =>
+    have relay := columnLaneTag_relay F j j true (by simp) i lane
+    rw [relay] at slot
+    cases slot
+  case false =>
+    let occurrence := ((column F j)[i.val].before)[lane.val]
+    have branch : prior F j occurrence = .literal c literal := congrArg Prod.fst slot
+    have first : j.val = 0 := by
+      by_contra nonzero
+      rw [prior, dite_eq_right nonzero] at branch
+      cases branch
+    rw [prior, dite_eq_left first] at branch
+    have sameOccurrence : occurrence = (c, literal) :=
+      Prod.ext (Base.Branch.literal.inj branch).1 (Base.Branch.literal.inj branch).2
+    have atRow := (column_ports_at F j i lane).1
+    change (orderAt F j.val)[columnLane F j i.val + lane.val]? =
+      ((column F j)[i.val].before)[lane.val]? at atRow
+    rw [first, List.getElem?_eq_getElem lane.isLt] at atRow
+    have atOccurrence := atRow.trans (congrArg some sameOccurrence)
+    have rowLt : columnLane F j i.val + lane.val < (orderAt F 0).length := by
+      rw [orderAt_length]
+      exact columnLane_lt F j i lane
+    have literalLt : 3 * c.val + literal.val < (orderAt F 0).length := by
+      rw [orderAt_length]
+      have := c.isLt
+      have := literal.isLt
+      omega
+    have atLiteral := orderAt_initial_lane F c literal
+    rw [List.getElem?_eq_getElem rowLt] at atOccurrence
+    rw [List.getElem?_eq_getElem literalLt] at atLiteral
+    have align := (List.Nodup.getElem_inj_iff (orderAt_nodup F 0)).mp
+      (Option.some.inj (atOccurrence.trans atLiteral.symm))
+    obtain ⟨port', atPort, wall⟩ := columnPatch_clause_port F j first i lane c literal align exit
+    have same := columnPatch_port_injective F j i (atPort.trans tag.symm)
+    subst port'
+    let a : ColumnArmJoin F := ⟨j, i, port, exit, .clause c literal exit, wall⟩
+    refine ⟨a, ?_⟩
+    rw [a.route_eq]
+    dsimp only [a]
+    rw [ColumnArm.route_clause, List.reverse_reverse]
 
 /-- The relay-to-column path at a tagged port, in either direction, is a joined wall arm. -/
 theorem ColumnArmJoin.exists_relay (F : Formula n) (j k : Fin (columns F)) (east : Bool)
@@ -2770,28 +2825,6 @@ theorem signedVariableSource_draws_arc (F : Formula n) (v : Fin (n + 1))
       exact ⟨_, (hostReturn_valid F).1, (hostReturn_valid F).2,
         start.symm, finish.symm, .returnArc last negative⟩
 
-private theorem columnExit_lane (F : Formula n) (j : Fin (columns F))
-    (i : Fin (column F j).length) (port : Fin (columnPatch F j i).instruction.portCount) :
-    let piece := (column F j)[i.val]
-    ∃ lane : Fin piece.before.length, ∃ east : Bool,
-      (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east := by
-  let piece := (column F j)[i.val]
-  let tag := (columnPatch F j i).instruction.port port
-  have mem : tag ∈ (pieceOp (j.val % 2 == 0) (spanLink F j) piece).ports :=
-    List.getElem_mem port.isLt
-  have ports := pieceOp_ports_perm (j.val % 2 == 0) (spanLink F j) piece
-  obtain ⟨o, ho, hit⟩ := List.mem_flatMap.mp (ports.mem_iff.mp mem)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
-  rcases hit with hit | hit
-  · obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp ho
-    exact ⟨⟨k, hk⟩, false, hit.trans (congrArg (fun a => (spanLink F j a).1) eq).symm⟩
-  · have afterMem (q : ColumnPiece (Occurrence F)) : o ∈ q.before → o ∈ q.after := by
-      cases q <;> simp [ColumnPiece.before, ColumnPiece.after, or_comm]
-    have inAfter := afterMem piece ho
-    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp inAfter
-    refine ⟨⟨k, by rwa [piece.after_length] at hk⟩, true, ?_⟩
-    exact hit.trans (congrArg (fun a => (spanLink F j a).2) eq).symm
-
 /-- A column tile's outgoing routes, indexed by the numbered internal source offset. -/
 inductive ColumnTileSourceRoute (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) :
@@ -2888,7 +2921,7 @@ theorem ColumnArmJoin.contact_internal {F : Formula n} (a : ColumnArmJoin F)
       (patchTerminalCount tile.instruction + v))
     {p : ℝ × ℝ} (hp : p ∈ support a.route) (hq : p ∈ support r.route) :
     ∃ q : Point, p = realPoint q ∧
-      (a.route.head? = some q ∨ a.route.getLast? = some q) ∧
+      (if a.exit then a.route.head? else a.route.getLast?) = some q ∧
       (r.route.head? = some q ∨ r.route.getLast? = some q) := by
   have away : Disjoint (support a.arm.route) (support r.route) := by
     cases h : a.arm with
@@ -2907,10 +2940,7 @@ theorem ColumnArmJoin.contact_internal {F : Formula n} (a : ColumnArmJoin F)
     cases a.exit <;> exact patchTerminal_lt a.port _
   obtain ⟨q, point, internal, ends⟩ := placedPatches_stub_contact_internal F
     (columnPatch_mem F a.col a.piece) mem a.stub a.exit wall r stub hq
-  have atEnd := endpoint.trans internal
-  split at atEnd
-  · exact ⟨q, point, Or.inl atEnd, ends⟩
-  · exact ⟨q, point, Or.inr atEnd, ends⟩
+  exact ⟨q, point, endpoint.trans internal, ends⟩
 
 private theorem columnTileSource_contact_of_relayConnector {F : Formula n}
     {j : Fin (columns F)} {i : Fin (column F j).length}
@@ -3085,7 +3115,7 @@ private theorem columnTileExit_draws_arc (F : Formula n) (j : Fin (columns F))
       route.getLast? = (gridVertexPositions F)[y]? ∧
       ColumnTileSourceRoute F j i (tile.instruction.exitOffset port) route := by
   let tile := columnPatch F j i
-  obtain ⟨lane, east, tag⟩ := columnExit_lane F j i port
+  obtain ⟨lane, east, tag⟩ := columnPatch_port_lane F j i port
   by_cases cap : east = false ∧ j.val = 0
   · obtain ⟨rfl, first⟩ := cap
     let row := columnLane F j i.val + lane.val

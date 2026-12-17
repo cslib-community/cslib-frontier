@@ -27,6 +27,11 @@ The closing route, inter-clause bridges, and transfers between the clause, relay
 variable regions occur at unique indices and already have the required contacts.
 Clause-cap arcs also have unique indices and the required contacts.
 
+## Main definitions
+
+* `CheckedRoute`: route families whose contacts with all listed routes are certified here.
+* `GridRelayVariableRoute`: relay, fan, and signed-station connectors in the remaining cases.
+
 ## Main results
 
 * `directedGraph_loopless`: every numbered arc joins distinct vertices.
@@ -639,12 +644,19 @@ private theorem gridDrawing_indices_eq_of_clauseCap (F : Formula n) (c : Fin F.l
   exact (unique i (beq_iff_eq.mpr (identify i hi))).trans
     (unique j (beq_iff_eq.mpr (identify j hj))).symm
 
-private inductive CheckedRoute (F : Formula n) : Route → Prop
+/-- The closing route, clause bridges and caps, and host transfers whose contacts
+with all other listed routes are already certified. -/
+inductive CheckedRoute (F : Formula n) : Route → Prop
+  /-- The return from the last signed station to the start of the host cycle. -/
   | closing : CheckedRoute F (hostReturn F)
+  /-- The transfer from the last relay to the first signed station. -/
   | transfer (nonempty : F ≠ []) : CheckedRoute F (relayToStations F)
+  /-- A bridge between successive clauses. -/
   | clause (a : Fin F.length) (next : a.val + 1 < F.length) :
       CheckedRoute F (clauseBridge a.val)
+  /-- The turn from the final clause to the first relay. -/
   | clauseTurn (nonempty : F ≠ []) : CheckedRoute F (Layout.clauseTurn (F.length - 1))
+  /-- One of the internal arcs of a clause cap. -/
   | cap (c : Fin F.length) (k : Fin ThreeOr.capGraph.edges.length) :
       CheckedRoute F (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse
 
@@ -691,7 +703,10 @@ private theorem GridInternalRoute.contact_columnArm {F : Formula n}
   have mem : tile ∈ placedPatches F := by simp [plan]
   rw [trace] at hp ⊢
   obtain ⟨q, point, atJoin, atArc⟩ := a.contact_internal mem arc hq hp
-  exact ⟨q, point, atArc, atJoin⟩
+  refine ⟨q, point, atArc, ?_⟩
+  split at atJoin
+  · exact Or.inl atJoin
+  · exact Or.inr atJoin
 
 private theorem gridDrawing_added_of_join (F : Formula n)
     (i : Fin (directedGraph F).edges.length) (a : ColumnArmJoin F)
@@ -786,9 +801,9 @@ private theorem gridDrawing_classify_source (F : Formula n)
       have nonempty := List.length_pos_iff.mp (Nat.zero_lt_of_lt c.isLt)
       have index : F.length - 1 = c.val := by omega
       exact Or.inl (index ▸ CheckedRoute.clauseTurn nonempty)
-    | arm literal j first k lane align port tag _ =>
+    | arm literal j _ k _ _ port tag _ =>
       exact Or.inr (Or.inl (Or.inr
-        (ColumnArmJoin.exists_clause F j first k lane c literal align port tag false)))
+        (ColumnArmJoin.exists_clause F j k c literal port tag false)))
   | relay station exit localRoute =>
     cases localRoute with
     | columnArm j k east adjacent l lane port tag _ =>
@@ -816,9 +831,9 @@ private theorem gridDrawing_classify_source (F : Formula n)
     cases localRoute with
     | internal u v arc =>
       exact Or.inr (Or.inl (Or.inl ⟨before, after, _, plan, u, v, arc, source, route⟩))
-    | clause port lane c literal first align tag _ =>
+    | clause port _ c literal _ _ tag _ =>
       exact Or.inr (Or.inl (Or.inr
-        (ColumnArmJoin.exists_clause F j first l lane c literal align port tag true)))
+        (ColumnArmJoin.exists_clause F j l c literal port tag true)))
     | relay port lane k east adjacent tag _ =>
       exact Or.inr (Or.inl (Or.inr
         (ColumnArmJoin.exists_relay F j k east adjacent l lane port tag true)))
@@ -841,7 +856,8 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
     (hq : p ∈ support ((gridDrawing F).routes.getD j.val [])) :
     let r := (gridDrawing F).routes.getD i.val []
     let s := (gridDrawing F).routes.getD j.val []
-    ((GridRelayVariableRoute F r ∨ GridRelayVariableRoute F s) → SharedRouteEndpoint r s p) →
+    (¬CheckedRoute F r → ¬CheckedRoute F s →
+      (GridRelayVariableRoute F r ∨ GridRelayVariableRoute F s) → SharedRouteEndpoint r s p) →
       SharedRouteEndpoint r s p := by
   intro r s other
   have ir := (gridDrawing_route F i.isLt).2.2.2.2
@@ -861,17 +877,18 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
           · obtain ⟨q, point, atS, atR⟩ := internal'.contact_columnArm arm hq hp
             exact ⟨q, point, atR, atS⟩
           · exact GridColumnArmRoute.contact_of_joined ne arm arm' hp hq
-        · exact other (Or.inr right)
-      · exact other (Or.inl left)
+        · exact other hr hs (Or.inr right)
+      · exact other hr hs (Or.inl left)
 
 /-- A planar drawing follows from the endpoint contacts of distinct route occurrences
 when at least one is a relay, fan, or signed-station connector of the specified kinds.
-The clause caps, outer return, host transfers, internal tile arcs, and joined column
-arms already have the contacts needed for all other pairs. -/
+The premise excludes every pair involving a `CheckedRoute`. Contacts between internal
+tile arcs and joined column arms are also already certified. -/
 theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     (routeContacts : ∀ (i j : Fin (directedGraph F).edges.length), i ≠ j →
       let r := (gridDrawing F).routes.getD i.val []
       let s := (gridDrawing F).routes.getD j.val []
+      ¬CheckedRoute F r → ¬CheckedRoute F s →
       (GridRelayVariableRoute F r ∨ GridRelayVariableRoute F s) →
       ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
         p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
@@ -898,7 +915,7 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     have atEnds : SharedRouteEndpoint r s p := by
       have indices : (⟨i, hi⟩ : Fin G.edges.length) ≠ ⟨j, hj⟩ := fun h => ne (congrArg Fin.val h)
       apply gridDrawing_contact_or_remaining F indices hp hq
-      exact fun unresolved => routeContacts ⟨i, hi⟩ ⟨j, hj⟩ indices unresolved p hp hq
+      exact fun hr hs unresolved => routeContacts ⟨i, hi⟩ ⟨j, hj⟩ indices hr hs unresolved p hp hq
     obtain ⟨a, rfl, hr, hs⟩ := atEnds
     obtain ⟨u, hu, ends, atA⟩ := endpoint hi hr
     obtain ⟨v, hv, ends', atA'⟩ := endpoint hj hs
