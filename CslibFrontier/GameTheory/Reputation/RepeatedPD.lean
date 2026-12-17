@@ -368,16 +368,18 @@ private theorem forall_contPayoff₁_le_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ�
     linarith [le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => hbd n h]
 
 /-- **One-shot deviation principle** for the infinitely repeated Prisoner's Dilemma
-([FriedmanResnickSami2007, §27.2, p. 681]): for `0 ≤ δ < 1`, `(σ₁, σ₂)` is an SPNE if and only if
-neither player has a profitable one-shot deviation after any finite history. -/
-private theorem isSPNE_iff_noOneShotDev_of_bounds {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
-    (σ₁ σ₂ : PDStrategy) :
+([FriedmanResnickSami2007, §27.2, p. 681]): `(σ₁, σ₂)` is an SPNE if and only if neither player
+has a profitable one-shot deviation after any finite history. Both predicates carry the same
+discount-factor condition `0 ≤ δ < 1`. -/
+theorem isSPNE_iff_noOneShotDev {δ : ℝ} (σ₁ σ₂ : PDStrategy) :
     IsSPNE δ σ₁ σ₂ ↔ NoOneShotDev δ σ₁ σ₂ := by
+  refine and_congr Iff.rfl fun hδ => ?_
+  have hδ₀ : 0 ≤ δ := hδ.1
+  have hδ₁ : δ < 1 := hδ.2
   have hmap_inv (h : PDHistory) : (h.map PDRound.swap).map PDRound.swap = h := by
     simp [List.map_map, Function.comp_def]
   have hsw_inv (σ : PDStrategy) : swapStrategy (swapStrategy σ) = σ :=
     funext fun h => congrArg σ (hmap_inv h)
-  refine and_congr Iff.rfl ?_
   refine and_congr (forall_contPayoff₁_le_iff hδ₀ hδ₁ σ₁ σ₂) ?_
   have h2 := forall_contPayoff₁_le_iff hδ₀ hδ₁ (swapStrategy σ₂) (swapStrategy σ₁)
   refine ⟨fun hp2 h b => ?_, fun hosd2 h σ₂' => ?_⟩
@@ -392,16 +394,6 @@ private theorem isSPNE_iff_noOneShotDev_of_bounds {δ : ℝ} (hδ₀ : 0 ≤ δ)
       have := hosd2 (h'.map PDRound.swap) b
       rw [contPayoff₂_eq_contPayoff₁_swap, contPayoff₂_eq_contPayoff₁_swap] at this
       simpa [swapStrategy, hmap_inv, PDRound.swap] using this) _ _
-
-/-- **One-shot deviation principle** with the discount-factor bounds read from either side of the
-equivalence. -/
-theorem isSPNE_iff_noOneShotDev {δ : ℝ} (σ₁ σ₂ : PDStrategy) :
-    IsSPNE δ σ₁ σ₂ ↔ NoOneShotDev δ σ₁ σ₂ := by
-  constructor
-  · intro h
-    exact (isSPNE_iff_noOneShotDev_of_bounds h.1.1 h.1.2 σ₁ σ₂).mp h
-  · intro h
-    exact (isSPNE_iff_noOneShotDev_of_bounds h.1.1 h.1.2 σ₁ σ₂).mpr h
 
 private theorem noOneShotDev_of_swapStrategy {δ : ℝ} {σ₁ σ₂ : PDStrategy}
     (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)

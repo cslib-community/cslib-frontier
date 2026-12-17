@@ -196,33 +196,29 @@ noncomputable def payoffB [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
 
 variable [G.LocallyFinite]
 
+private theorem card_filter_neighborFinset_mem_eq_ncard_inter (S : Set V) (v : V) :
+    ((G.neighborFinset v).filter fun w => w ∈ S).card =
+      (G.neighborSet v ∩ S).ncard := by
+  rw [← Set.ncard_coe_finset]
+  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
+
+private theorem card_filter_neighborFinset_not_mem_eq_ncard_sdiff (S : Set V) (v : V) :
+    ((G.neighborFinset v).filter fun w => w ∉ S).card =
+      (G.neighborSet v \ S).ncard := by
+  rw [← Set.ncard_coe_finset]
+  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
+
 theorem payoffA_def (S : Set V) (v : V) :
     p.payoffA G S v =
       p.uAA * ((G.neighborSet v \ S).ncard : ℝ) + p.uAB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  classical
-  have hnot : ((G.neighborFinset v).filter fun w => w ∉ S).card =
-      (G.neighborSet v \ S).ncard := by
-    rw [← Set.ncard_coe_finset]
-    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-  have hmem : ((G.neighborFinset v).filter fun w => w ∈ S).card =
-      (G.neighborSet v ∩ S).ncard := by
-    rw [← Set.ncard_coe_finset]
-    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-  simp only [payoffA, hnot, hmem]
+  simp only [payoffA, card_filter_neighborFinset_not_mem_eq_ncard_sdiff,
+    card_filter_neighborFinset_mem_eq_ncard_inter]
 
 theorem payoffB_def (S : Set V) (v : V) :
     p.payoffB G S v =
       p.uBA * ((G.neighborSet v \ S).ncard : ℝ) + p.uBB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  classical
-  have hnot : ((G.neighborFinset v).filter fun w => w ∉ S).card =
-      (G.neighborSet v \ S).ncard := by
-    rw [← Set.ncard_coe_finset]
-    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-  have hmem : ((G.neighborFinset v).filter fun w => w ∈ S).card =
-      (G.neighborSet v ∩ S).ncard := by
-    rw [← Set.ncard_coe_finset]
-    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-  simp only [payoffB, hnot, hmem]
+  simp only [payoffB, card_filter_neighborFinset_not_mem_eq_ncard_sdiff,
+    card_filter_neighborFinset_mem_eq_ncard_inter]
 
 @[simp] theorem normalized_payoffA (q : ℝ) (S : Set V) (v : V) :
     (normalized q).payoffA G S v = q * ((G.neighborSet v \ S).ncard : ℝ) := by
@@ -268,18 +264,6 @@ def toCostGame : CostGame V (fun _ => Bool) where
     (p.toCostGame G).cost v s = -(p.payoff G v s) := by
   rfl
 
-private theorem card_filter_neighborFinset_eq_ncard_inter (s : V → Bool) (v : V) :
-    ((G.neighborFinset v).filter (fun w => s w = true)).card =
-      (G.neighborSet v ∩ {w | s w = true}).ncard := by
-  rw [← Set.ncard_coe_finset]
-  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-
-private theorem card_filter_neighborFinset_false_eq_ncard_sdiff (s : V → Bool) (v : V) :
-    ((G.neighborFinset v).filter (fun w => s w = false)).card =
-      (G.neighborSet v \ {w | s w = true}).ncard := by
-  rw [← Set.ncard_coe_finset]
-  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-
 private theorem payoff_update_bool [DecidableEq V] (b : Bool) (v : V) (s : V → Bool) :
     p.payoff G v (Function.update s v b) =
       p.edgePayoff b false * ((G.neighborSet v \ {w | s w = true}).ncard : ℝ) +
@@ -292,7 +276,8 @@ private theorem payoff_update_bool [DecidableEq V] (b : Bool) (v : V) (s : V →
       Function.update_of_ne (G.ne_of_adj ((G.mem_neighborFinset v w).mp hw)).symm]
     cases s w <;> rfl
   · simp only [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, Bool.not_eq_true,
-      card_filter_neighborFinset_eq_ncard_inter, card_filter_neighborFinset_false_eq_ncard_sdiff]
+      card_filter_neighborFinset_mem_eq_ncard_inter,
+      card_filter_neighborFinset_not_mem_eq_ncard_sdiff]
     ring
 
 /-- Evaluating `payoff` when `v` chooses `A` (`false`) against the rest of profile `s` yields

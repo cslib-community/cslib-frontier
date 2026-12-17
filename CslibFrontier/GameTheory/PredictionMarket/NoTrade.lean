@@ -397,9 +397,14 @@ theorem infoWithPrice_eq_combinedPartition_of_isFullyRevealing {π : ι → Seto
 
 variable [Fintype Ω]
 
-/-- A pointwise rational expectations equilibrium has a full-support prior and a clearing
-operator respecting unanimous valuations. The fixed-point equation alone allows a constant
-operator returning the proposed price on every input. -/
+/-- A pointwise rational expectations equilibrium in the sense of
+[PennockSami2007, Definition 26.2, p. 656]. Here `v i` is agent `i`'s state-contingent
+valuation, `clearPrice` maps the agents' posterior valuations to a market-clearing price, and
+`Pstar` is the proposed price function. The `fixed` field is Definition 26.2's fixed-point
+condition. The added `prior` and `fullSupport` fields make every conditional expectation
+well-defined, while `unanimous` rules out a clearing operator that simply echoes `Pstar` on
+every input. With no agents, `unanimous` at two different constants is contradictory, so this
+structure is unsatisfiable when `ι` is empty. -/
 structure IsREE (P : Ω → ℝ) (π : ι → Setoid Ω) (v : ι → Ω → ℝ)
     (clearPrice : (ι → Ω → ℝ) → Ω → ℝ) (Pstar : Ω → ℝ) : Prop where
   /-- The prior is a probability distribution. -/
@@ -424,9 +429,9 @@ theorem condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing (P : Ω → ℝ)
   rw [infoWithPrice_eq_combinedPartition_of_isFullyRevealing hfr i]
 
 /-- **Strong-form efficient market characterization of a fully revealing REE**
-[PennockSami2007, §26.2.2.3, pp. 656–657]: for a common-value security `f` and any clearing
-full-support common prior and a clearing operator that outputs `c` whenever all agents value the
-security at `c`, a fully revealing price
+[PennockSami2007, §26.2.2.3, pp. 656–657]: for a common-value security `f`, a full-support
+common prior, and a clearing operator that outputs `c` whenever all agents value the security at
+`c`, a fully revealing price
 mapping `Pstar` is a rational expectations equilibrium if and only if `Pstar ω` equals the
 omniscient forecast `E[f | π̂(ω)]` in every state `ω`. -/
 theorem isREE_commonValue_iff_omniscient_of_isFullyRevealing {P : Ω → ℝ} {π : ι → Setoid Ω}

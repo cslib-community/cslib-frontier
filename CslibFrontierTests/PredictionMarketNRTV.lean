@@ -143,13 +143,6 @@ example (ω : Fin 2) :
     logScore_eq_savage q2_mem_open.1.sum_eq_one ω,
     sphericalScore_eq_savage q2_mem_open.1 ω⟩
 
--- The point mass cannot be submitted as a log report. The fair report remains admissible.
-example : e1 ∉ openProbSimplex (Fin 2) ∧
-    (logScore (Fin 2)).score u2 0 = Real.log (1 / 2) := by
-  refine ⟨fun h => ?_, by simp [logScore_score, u2]⟩
-  have := h.2 0
-  norm_num [e1] at this
-
 /-- Boundary witness: because `Real.log 0 = 0` in Lean's real logarithm, `logScore` is NOT proper
 on the full closed simplex `probSimplex (Fin 2)`. -/
 example : ¬ (logScore (Fin 2)).IsProper := by

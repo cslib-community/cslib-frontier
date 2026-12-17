@@ -27,8 +27,7 @@ distributions when `1 < α`). Writing the summand as `p x * (p x / q x) ^ (α - 
 `q x * (p x / q x) ^ α` ensures that for `1 < α`, any off-support atom (`p x ≠ 0` and `q x = 0`)
 contributes `p x * ⊤ = ⊤` instead of vanishing under `0 * ⊤ = 0`.
 
-For discrete probability distributions `p, q : PMF X` and `hα : 1 < α`,
-`PMF.renyiDiv α p q : ℝ≥0∞` is
+For discrete probability distributions `p, q : PMF X` and `1 < α`, `PMF.renyiDiv α p q : ℝ≥0∞` is
 the Rényi divergence `D_α(p ‖ q) = log (renyiMoment α p q) / (α - 1)` in natural logarithms
 [Renyi1961, §3, eq. (3.3), p. 554; Mironov2017, Definition 3] (where [Renyi1961] states the finite
 positive-reference formula in `log₂`), taking the value `⊤` when `renyiMoment α p q = ⊤` (matching
@@ -161,18 +160,17 @@ theorem renyiMoment_eq_efDiv {α : ℝ} (hα : 1 < α) (p q : PMF X) :
 distributions `p, q : PMF X` for orders `1 < α`, valued in `ℝ≥0∞` (equal to `⊤` when
 `renyiMoment α p q = ⊤`) [Renyi1961, §3, eq. (3.3), p. 554; Mironov2017, Definition 3].
 
-The public definition exposes the order explicitly. The divergence bounds require
-`1 < α`, which in particular excludes division by zero at `α = 1`. For order one,
-`InformationTheory.klDiv` in `CslibFrontier.Probability.RelativeEntropy` is a separate
-Kullback–Leibler definition (no `α → 1` limit theorem or `α = ∞` max-divergence endpoint is proved
-here). -/
+This finite-order formula applies to `1 < α`: at `α = 1`, `renyiMoment 1 p q = 1` and division by
+`α - 1 = 0` evaluates to `0`, whereas `InformationTheory.klDiv` in
+`CslibFrontier.Probability.RelativeEntropy` is a separate Kullback–Leibler definition (no `α → 1`
+limit theorem or `α = ∞` max-divergence endpoint is proved here). -/
 noncomputable def renyiDiv (α : ℝ) (p q : PMF X) : ℝ≥0∞ :=
   open Classical in
   if renyiMoment α p q = ⊤ then ⊤
   else ENNReal.ofReal (Real.log (renyiMoment α p q).toReal / (α - 1))
 
 /-- `renyiDiv α p q` is infinite if and only if `renyiMoment α p q` is infinite. -/
-@[simp] theorem renyiDiv_eq_top_iff {α : ℝ} (p q : PMF X) :
+@[simp] theorem renyiDiv_eq_top_iff (α : ℝ) (p q : PMF X) :
     renyiDiv α p q = ⊤ ↔ renyiMoment α p q = ⊤ := by
   classical
   simp [renyiDiv]
@@ -192,7 +190,7 @@ theorem one_le_renyiMoment {α : ℝ} (hα : 1 < α) (p q : PMF X) :
     efDiv_ge_ofReal_one (isFDivGen_rpow hα.le) p q
 
 /-- A distribution has zero Rényi divergence from itself. -/
-@[simp] theorem renyiDiv_self {α : ℝ} (p : PMF X) : renyiDiv α p p = 0 := by
+@[simp] theorem renyiDiv_self (α : ℝ) (p : PMF X) : renyiDiv α p p = 0 := by
   have hmom : renyiMoment α p p = 1 := by
     rw [renyiMoment, ← p.tsum_coe]
     refine tsum_congr fun x => ?_
