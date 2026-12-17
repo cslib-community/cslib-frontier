@@ -15,16 +15,24 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
-# Both-Honest Exact Security for `authGMW2Protocol`
+# Both-Honest Exact Zero-Error Simulation for `authGMW2Protocol`
 
-Proves exact zero-error UC simulation of `authGMW2Protocol cap` by `authGMW2Sim cap` against
-`fAuthGMW 2 cap` when `0 ∉ C` and `1 ∉ C`, in the call-bounded static-corruption pull-based UC
-port model ([Canetti2020], Sec. 4) via `Machine.eval_run_eq_of_kernel` (`AuthGMW2BH.kernel`,
-`AuthGMW2BH.Inv`), `PMF.bind_uniformOfFintype_update`, and `eval_unifBool_bind_xor_left`.
+Proves exact zero-error UC execution equality between `authGMW2Protocol cap` (in the
+`fHComMul`-hybrid model against `dummyAdversary`) and `(fAuthGMW 2 cap).toProtocol` (with
+`authGMW2Sim cap`) when both parties are honest (`0 ∉ C` and `1 ∉ C`), in this library's
+call-bounded, static-corruption, pull-based UC port model (adapting [Canetti2020], Section 4;
+budgets count oracle calls and private coin draws only, with unbounded local computation, and
+no `Adversary.IsPPT`, `Computational.EmulatesOn`, or polynomial-time ITM UC implication is
+claimed, not yet `Realizes` or `Emulates`). The proof uses `Machine.eval_run_eq_of_kernel`
+(`AuthGMW2BH.kernel`, `AuthGMW2BH.Inv`), `PMF.bind_uniformOfFintype_update`, and
+`eval_unifBool_bind_xor_left`. The remaining corruption regimes (`C = {0}`, `C = {1}`), full
+`Realizes`, and honest-run completeness are not proved in the library yet and are tracked by
+#1212.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.eval_exec_authGMW2_bothHonest`: exact real/ideal equality (`0, 1 ∉ C`).
+* `Cslib.Crypto.Protocols.UC.eval_exec_authGMW2_bothHonest`: exact real/ideal execution equality
+  (`0, 1 ∉ C`).
 
 ## References
 
@@ -185,39 +193,6 @@ private theorem slotOcc_congr_upd {pt : Fin 2 → AGMWPartyState} {i : Fin 2} {p
     (agmw_upd_pt pt i p' AGMWPartyState.started hst)
     (agmw_upd_pt pt i p' AGMWPartyState.wireCmd hcmd) hout
 
-private theorem inv_same_wire_party {c : ℕ} {C : Finset (Fin 2)}
-    {sS : AGMWSimState} {sF sF' : AuthGMWState 2} (hI : Inv c C (sS, sF))
-    {pt' : Fin 2 → AGMWPartyState} {hm' : HComMulState}
-    (hcor : hm'.corrupt = sS.hm.corrupt)
-    (hcap : ∀ k, (agmwBank hm' k).cap = 6 * c + 1)
-    (hbf : ∀ k id b, (agmwBank hm' k).bits id = some b → b = false)
-    (hf_base : sF'.cap = sF.cap ∧ sF'.wireCmd = sF.wireCmd ∧
-      sF'.inputVal = sF.inputVal ∧ sF'.wires = sF.wires ∧ sF'.openVote = sF.openVote)
-    (hpt_base : ∀ k, (pt' k).wireCmd = (sS.party k).wireCmd ∧
-      (pt' k).started = (sS.party k).started ∧
-      (pt' k).shareCommitted = (sS.party k).shareCommitted ∧
-      (pt' k).ready = (sS.party k).ready)
-    (hms : ∀ m, (hm'.mulSlots m).shares = (sS.hm.mulSlots m).shares ∧
-      (hm'.mulSlots m).outCommitted = (sS.hm.mulSlots m).outCommitted ∧
-      (hm'.mulSlots m).delivered = (sS.hm.mulSlots m).delivered)
-    (hf_op : ∀ k w, ((pt' k).opened w).isSome = sF'.opened w k)
-    (hf_opw : ∀ k w, sF'.opened w k = true → (sF'.wires w).isSome = true)
-    (hf_ab : ∀ k, (pt' k).aborted = sF'.aborted)
-    (hp_os : ∀ k w r, (pt' k).openStarted w r = true →
-      (sS.party k).ready w = true ∧ sF.openVote w r k = true ∧ (pt' k).zeroCommitted = true)
-    (hp_sent : ∀ k w r, (pt' k).openSent w r = true →
-      k = 1 - r ∧ (pt' k).openStarted w r = true ∧
-        (sS.hm.mulSlots (agmwMulPad w r)).delivered k = true)
-    (hp_ol : ∀ k w r, ((agmwBank hm' k).opened (agmwLinOpen w r)).isSome = (pt' k).openSent w r)
-    (hb_occ : ∀ k id, ((agmwBank hm' k).bits id).isSome = slotOcc pt' hm' k id)
-    (hm_req : ∀ k m, (hm'.mulSlots m).req k = mulReq (pt' k) m)
-    (hm_sr : ∀ m, (sS.hm.mulSlots m).shares.isSome = true →
-      ∃ sp, (hm'.mulSlots m).req 0 = some sp ∧ (hm'.mulSlots m).req 1 = some sp) :
-    Inv c C (⟨pt', hm'⟩, sF') :=
-  hI.of_same_wire hcor hcap hbf hf_base.1 hf_base.2.1 hf_base.2.2.1 hf_base.2.2.2.1 hf_base.2.2.2.2
-    (fun k => (hpt_base k).1) (fun k => (hpt_base k).2.1) (fun k => (hpt_base k).2.2.1)
-    (fun k => (hpt_base k).2.2.2) hms hf_op hf_opw hf_ab hp_os hp_sent hp_ol hb_occ hm_req hm_sr
-
 private theorem inv_same_wire_upd {c : ℕ} {C : Finset (Fin 2)}
     {sS : AGMWSimState} {sF : AuthGMWState 2} (hI : Inv c C (sS, sF))
     {i : Fin 2} {p' : AGMWPartyState} {hm' : HComMulState}
@@ -245,11 +220,12 @@ private theorem inv_same_wire_upd {c : ℕ} {C : Finset (Fin 2)}
     (hm_req : ∀ k m, (hm'.mulSlots m).req k = mulReq (Function.update sS.party i p' k) m)
     (hm_sr : ∀ m, (sS.hm.mulSlots m).shares.isSome = true →
       ∃ sp, (hm'.mulSlots m).req 0 = some sp ∧ (hm'.mulSlots m).req 1 = some sp) :
-    Inv c C (⟨Function.update sS.party i p', hm'⟩, sF) := inv_same_wire_party hI hcor hcap hbf
-    ⟨rfl, rfl, rfl, rfl, rfl⟩
-    (fun k => ⟨agmw_upd_pt sS.party i p' _ hp_base.1 k, agmw_upd_pt sS.party i p' _ hp_base.2.1 k,
-      agmw_upd_pt sS.party i p' _ hp_base.2.2.1 k, agmw_upd_pt sS.party i p' _ hp_base.2.2.2.1 k⟩)
-    hms
+    Inv c C (⟨Function.update sS.party i p', hm'⟩, sF) :=
+  hI.of_same_wire hcor hcap hbf rfl rfl rfl rfl rfl
+    (fun k => agmw_upd_pt sS.party i p' _ hp_base.1 k)
+    (fun k => agmw_upd_pt sS.party i p' _ hp_base.2.1 k)
+    (fun k => agmw_upd_pt sS.party i p' _ hp_base.2.2.1 k)
+    (fun k => agmw_upd_pt sS.party i p' _ hp_base.2.2.2.1 k) hms
     (fun k w => (agmw_upd_pt sS.party i p' AGMWPartyState.opened hp_base.2.2.2.2.1 k).symm ▸
       hI.f_opened k w)
     hI.f_opened_wire
@@ -280,10 +256,12 @@ private theorem inv_same_wire_open {c : ℕ} {C : Finset (Fin 2)}
     (hp_ol : ∀ k w r, ((agmwBank hm' k).opened (agmwLinOpen w r)).isSome =
       (Function.update sS.party i p' k).openSent w r) :
     Inv c C (⟨Function.update sS.party i p', hm'⟩, sF') :=
-  inv_same_wire_party hI hcor hcap hbf
-    ⟨hf_base.1, hf_base.2.1, hf_base.2.2.1, hf_base.2.2.2.1, hf_base.2.2.2.2.1⟩
-    (fun k => ⟨agmw_upd_pt sS.party i p' _ hp_keep.1 k, agmw_upd_pt sS.party i p' _ hp_keep.2.1 k,
-      agmw_upd_pt sS.party i p' _ hp_keep.2.2.1 k, agmw_upd_pt sS.party i p' _ hp_keep.2.2.2.1 k⟩)
+  hI.of_same_wire hcor hcap hbf
+    hf_base.1 hf_base.2.1 hf_base.2.2.1 hf_base.2.2.2.1 hf_base.2.2.2.2.1
+    (fun k => agmw_upd_pt sS.party i p' _ hp_keep.1 k)
+    (fun k => agmw_upd_pt sS.party i p' _ hp_keep.2.1 k)
+    (fun k => agmw_upd_pt sS.party i p' _ hp_keep.2.2.1 k)
+    (fun k => agmw_upd_pt sS.party i p' _ hp_keep.2.2.2.1 k)
     (fun _ => by simp [hm_keep.1]) hf_op hf_opw
     (fun k => (agmw_upd_pt sS.party i p' AGMWPartyState.aborted hp_keep.2.2.2.2.2.2 k).trans
       ((hI.f_aborted k).trans hf_base.2.2.2.2.2.symm))
@@ -515,14 +493,14 @@ private theorem inv_acc_xor {c : ℕ} {C : Finset (Fin 2)} {sI : AGMWIdealState}
         Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ← hx₁]
       cases (a w₁).1 <;> cases (a w₁).2 <;> rfl
     · rcases h₁ : sI.2.wires w₁ with _ | v₁ <;> rcases h₂ : sI.2.wires w₂ with _ | v₂ <;>
-        simp [AuthGMWState.evalWireOp, h₁, h₂] at hev
+        simp only [AuthGMWState.evalWireOp, h₁, h₂, Option.some.injEq, reduceCtorEq] at hev
       have hx₁ := hdep w₁ (by simp [AuthGMWWireOp.deps]) v₁ h₁
       have hx₂ := hdep w₂ (by simp [AuthGMWWireOp.deps]) v₂ h₂
       simp only [evalShareI, agmwAsAnd, agmwLocalShare, agmwPickShare, ↓reduceIte,
         Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ← hx₁, ← hx₂, ← hev]
       cases (a w₁).1 <;> cases (a w₁).2 <;> cases (a w₂).1 <;> cases (a w₂).2 <;> rfl
     · rcases h₁ : sI.2.wires w₁ with _ | v₁ <;> rcases h₂ : sI.2.wires w₂ with _ | v₂ <;>
-        simp [AuthGMWState.evalWireOp, h₁, h₂] at hev
+        simp only [AuthGMWState.evalWireOp, h₁, h₂, Option.some.injEq, reduceCtorEq] at hev
       have hx₁ := hdep w₁ (by simp [AuthGMWWireOp.deps]) v₁ h₁
       have hx₂ := hdep w₂ (by simp [AuthGMWWireOp.deps]) v₂ h₂
       simp only [evalShareI, agmwAsAnd, ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one,
@@ -1716,7 +1694,9 @@ private theorem sendOpen_pt {c : ℕ} {C : Finset (Fin 2)} {sS : AGMWSimState}
     have hr : 1 - r = s := rfl
     simp only [mkHM, hsb_eq]
     simp only [agmwBank, agmwSimSendOpenState, agmwSetBankOpened, hr]
-    by_cases hk : k = s <;> simp [hk] <;> rfl
+    by_cases hk : k = s
+    · subst hk; simp only [Function.update_self]; rfl
+    · simp only [Function.update_of_ne hk]; rfl
 
 private theorem step_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) {sS : AGMWSimState} {sF : AuthGMWState 2}
@@ -1909,8 +1889,9 @@ private theorem step_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
   have hpt : ∀ k, pt' k = { sS.party k with aborted := true } := fun k => by
     simp [pt', agmwSetAbort, hall k]
   have hInv' : Inv c C (⟨pt', sS.hm⟩, { sF with aborted := true }) :=
-    inv_same_wire_party hI rfl hI.hm_cap hI.hm_bits_false ⟨rfl, rfl, rfl, rfl, rfl⟩
-      (fun k => ⟨by simp [hpt], by simp [hpt], by simp [hpt], by simp [hpt]⟩)
+    hI.of_same_wire rfl hI.hm_cap hI.hm_bits_false rfl rfl rfl rfl rfl
+      (fun k => by simp [hpt]) (fun k => by simp [hpt])
+      (fun k => by simp [hpt]) (fun k => by simp [hpt])
       (fun _ => ⟨rfl, rfl, rfl⟩)
       (fun k w => by simpa [hpt] using hI.f_opened k w) hI.f_opened_wire (fun k => by simp [hpt])
       (fun k w r ho => by simpa [hpt] using hI.p_openStarted k w r (by simpa [hpt] using ho))
@@ -1959,8 +1940,10 @@ private theorem step_all (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
         rfl)) hI
   · exact step_backdoor h0 h1 hI bq
 
-/-- Exact zero-error simulation of `authGMW2Protocol cap` when both parties are honest
-(`0 ∉ C ∧ 1 ∉ C`). -/
+/-- Exact zero-error information-theoretic `PMF` execution equality between the `fHComMul`-hybrid
+protocol `authGMW2Protocol cap` (with `dummyAdversary`) and `(fAuthGMW 2 cap).toProtocol` (with
+`authGMW2Sim cap`) when both parties are honest (`0 ∉ C ∧ 1 ∉ C`), in this library's
+call-bounded, static-corruption, pull-based UC port model, as an intermediate step toward #1212. -/
 theorem eval_exec_authGMW2_bothHonest (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
     (Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR) (z : List Bool) :
