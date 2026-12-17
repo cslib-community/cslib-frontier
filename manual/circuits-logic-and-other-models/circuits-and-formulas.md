@@ -136,42 +136,6 @@ Oracle circuits can make adaptive choices. [Oracle/Selection.lean](../../CslibFr
 
 Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam measure the oracle gates of a device by their quantity (how many there are), their locality (the largest fan-in of an oracle gate) and their adaptivity (the most oracle gates on a path) [chenhiraharaoliveirapichrajgopalsanthanam2020][chenhiraharaoliveirapichrajgopalsanthanam2020]. Their class `[q, ℓ, a]–C[S]` (Definition 11, p. 13) is [OracleModel.LocalClass](../../CslibFrontier/Computability/Circuit/Boolean/Oracle/LocalClass.lean), stated once for any `OracleModel`, a family of devices with a size and the three measures, and for promise problems. A single oracle language serves every input length. `LocalClass.mono` and `LocalClass.anti` are the monotonicity lemmas. `LocalClass.of_two_pow` handles promise problems on truth tables, whose instances have power-of-two length, so a *separating* device is needed only at the lengths `2 ^ n`; any device within the bounds serves elsewhere. Oracle formulas are `formulaModel`, with `LocalFormulaClass` its class. Oracle circuits are `circuitModel` in [Oracle/LocalCircuit.lean](../../CslibFrontier/Computability/Circuit/Boolean/Oracle/LocalCircuit.lean), with `LocalCircuitClass` its class. For circuits, size is `Circuit.size` (every gate, including NOT and constant gates) and quantity is the cost under `OracleOp.queryWeight`. Locality is `Circuit.QueryArityAtMost`, which bounds only the fan-in of oracle gates; `FanInAtMost` implies it (`QueryArityAtMost.of_fanInAtMost`). Adaptivity is `depthWith OracleOp.queryWeight`. It also counts paths that start at constants, so it can only overstate the source's adaptivity, and a bound on it is a bound in the source's sense. A circuit with no inputs needs a gate for its output, so `LocalCircuitClass.of_two_pow` assumes `1 ≤ S 0`. Formula size counts input leaves only, which lets the formula classes be larger than the source's at a fixed `S`. The [checked client](../../CslibFrontierTests/OracleLocalClass.lean) evaluates the circuit measures on single gates and puts every language in `[1, m, 1]–Circuit[1]` with one oracle gate. It also checks that `LocalFormulaClass` unfolds to its explicit statement. Of their circuit bullets of Proposition 63 (p. 52), the Gap-MCSP `[OPS19]` bullet is `localCircuitClass_gapMCSP` in [Magnification/AntiChecker.lean](../../CslibFrontier/Computability/MCSP/Magnification/AntiChecker.lean) (see [anti-checkers](metacomplexity-and-methods.md#anti-checkers)), and the MCSP `[MMW19]` bullet is `localCircuitClass_MCSP` in [MergeTree/Locality.lean](../../CslibFrontier/Computability/MCSP/Magnification/MergeTree/Locality.lean).
 
-## Prefix locality and indexing
-
-An address of `d` bits selects one of `N = 2^d` data bits. Both the table and the
-address are inputs. In the [prefix-local model](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Basic.lean)
-(namespace `Cslib.BitString.PrefixLocal`), a gate may use every earlier wire. Starting
-with independent uniform inputs, each new joint trace must maximize entropy among laws
-with the same marginals on at most `K` wires. [`Extends.step_iff_isKLocal`](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Semantics.lean)
-proves that this requirement is equivalent to a degree-`K` penalty selecting the
-correct continuation on every reachable past.
-
-For each fixed order `K ≥ 2`, the optimal cost is `Θ_K(N^(1/(K−1)))`, with hidden
-constants depending on `K`. Orders two, three and four therefore give linear,
-square-root and cube-root costs. The original
-[indexing hierarchy](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Index.lean)
-uses `K = k + 2` and counts `s` intermediate gates, one output gate and `g` guess bits.
-The guesses are independent uniform inputs for the locality test. The verifier
-accepts an input if at least one guess makes its output true.
-
-* `index_hierarchy` gives a deterministic exact construction and a matching lower
-  bound for every existential verifier. The [construction](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/IndexUpper.lean)
-  splits the address into `K−1` nearly equal blocks and decodes each block once.
-* `index_tradeoff` keeps the gate count separate from the guess count. At order two
-  the bound on gates alone is linear in the table size, even with free guesses.
-* `index_lower_of_advantage` allows success at least `1/2 + 1/(2(m+1))` for any fixed
-  natural `m`. For each table `x`, a [certificate](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Simulation.lean)
-  fixes the verifier's answers for every address and guess simultaneously.
-  Flipping an uncertified data bit leaves the answer unchanged. Pairing the two
-  tables bounds the advantage on a uniform table and address.
-* `index_separation` shows that for every fixed factor and all sufficiently large
-  address lengths, an exact order-`K+1` circuit beats every order-`K` verifier
-  attaining the prescribed advantage by that factor.
-
-The gates are deterministic. Except for the order-2 gate-only bound in `index_tradeoff`,
-the lower bounds charge both guesses and gates, and make no claim about stochastic
-transitions or the time needed to find a certificate.
-
 ## Exact advice length and one-bit undecidability
 
 Import [Classes.Advice](../../CslibFrontier/Computability/Complexity/Classes/Advice.lean) for
