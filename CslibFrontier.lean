@@ -4680,6 +4680,7 @@ public import CslibFrontier.DataStructure.CellProbe.OfWordRAM
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.BuhrmanFortnowThierauf
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsificationUniform
 public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Query
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCorrupt0
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.MixedCrossover
@@ -14473,6 +14474,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muro
 public import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
 public import CslibFrontier.Foundations.Combinatorics.Expander.HittingProduct
 public import CslibFrontier.Computability.Interactive.Sequential
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCorrupt0Mid
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RpowAbsSum
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.NonStraddlingPullback
