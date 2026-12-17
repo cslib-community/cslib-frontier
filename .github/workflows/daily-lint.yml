@@ -82,7 +82,7 @@ jobs:
       # lean_action_ci.yml, so this build does not pass `--wfail`.
       - name: "lake build"
         id: build
-        run: lake build @cslib-frontier
+        run: lake build @cslib-frontier CslibFrontierResults
       - name: "lake lint"
         run: lake lint
       # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails

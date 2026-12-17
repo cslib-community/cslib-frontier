@@ -235,8 +235,8 @@ class InventoryTests(unittest.TestCase):
              mock.patch.object(lo.subprocess, "run", side_effect=AssertionError("Lake ran")):
             self.assertFalse(lo.lake_outputs_current())
 
-    def test_default_inventory_covers_results_aggregate_and_sources(self) -> None:
-        modules = ("CslibFrontier", "CslibFrontierTests.Client", "CslibFrontierResults",
+    def test_default_inventory_covers_results_glob_sources(self) -> None:
+        modules = ("CslibFrontier", "CslibFrontierTests.Client",
                    "CslibFrontierResults.Registry", "CslibFrontierResults.Entries")
         for module in modules:
             source = self.root / (module.replace(".", "/") + ".lean")

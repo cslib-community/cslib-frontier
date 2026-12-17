@@ -29,7 +29,7 @@ ROOTS = ("CslibFrontier", "CslibFrontierTests")
 ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
-GLOB_ROOTS = ("CslibFrontierTests",)
+GLOB_ROOTS = ("CslibFrontierTests", "CslibFrontierResults")
 # The test library.
 TEST_ROOTS = ("CslibFrontierTests",)
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"

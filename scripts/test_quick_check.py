@@ -1860,8 +1860,9 @@ class RepositoryLayoutTests(unittest.TestCase):
         # An unsupported library layout in the real lakefile sends every quick check to the full
         # check; #1729's `defaultFacets = []` once did so unnoticed.
         modules, aggregates, roots = quick.source_modules(REPO)
-        self.assertEqual(aggregates, {"CslibFrontier", "CslibFrontierResults"})
+        self.assertEqual(aggregates, {"CslibFrontier"})
         self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
+        self.assertIn("CslibFrontierResults.Registry", modules)
         self.assertIn("CslibFrontierTests.Axioms", modules)
         self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
         # The KiCad exports read with `include_str` live inside `CslibFrontierTests` without
@@ -1873,11 +1874,10 @@ class RepositoryLayoutTests(unittest.TestCase):
         # Another lint driver or invalid default targets would send every quick check to the full
         # check; the default libraries' modules are linted and the tests are not, as in CI.
         lint = quick.lint_scope(
-            REPO, {"CslibFrontier", "CslibFrontierResults"},
+            REPO, {"CslibFrontier"},
             {"CslibFrontier.A", "CslibFrontierResults.B", "CslibFrontierTests.C"},
             quick.defaultdict(set))
-        self.assertEqual(lint, {"CslibFrontier.A": ["CslibFrontier.A"],
-                                "CslibFrontierResults.B": ["CslibFrontierResults.B"]})
+        self.assertEqual(lint, {"CslibFrontier.A": ["CslibFrontier.A"]})
 
     def test_repository_executables_have_no_unindexed_local_helpers(self):
         # An unindexed local helper in a repository executable disables `--focused` deferral of
