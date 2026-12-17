@@ -16,6 +16,28 @@ A direct setup call lends the caller's wires to a shared resource. The execution
 places the resource below the corruption router and both communication ports,
 as in the classical global execution. In particular a direct environment call
 leaves the protocol and adversary states untouched.
+
+## Main definitions
+
+* `QGlobalSetup` has persistent classical state and operates only on borrowed wires.
+  Its initialization is independent of the corruption set.
+* `QGlobalProtocol`, `QGlobalExecAdversary` and `QGlobalEnvironment` give each
+  participant access to the same setup. Only the environment supplies initial advice.
+* `QMachine.shareRight` exposes the setup alongside the routed protocol.
+  `QMachine.gLiftAdversary` forwards party and setup requests and uses
+  `liftNetImportsWithG` to route the adversary's own requests.
+* `qgExecMachine` links the participants to one setup. `qgExec` gives the output law.
+
+## Main results
+
+* `qgExecMachine_init` describes initialization of the three linked machines.
+* `qgExecMachine_host_setup` and `qgExecMachine_host_adv` describe direct setup
+  calls and adversary activations with their ordered wire loans.
+* `qgExecMachine_host_party_of_notMem` routes an honest party's input.
+  `qgExecMachine_host_party_of_mem` returns no reply and leaves the state unchanged
+  on a disabled party port.
+
+These laws describe execution with static corruptions. They make no security claim.
 -/
 
 public section
