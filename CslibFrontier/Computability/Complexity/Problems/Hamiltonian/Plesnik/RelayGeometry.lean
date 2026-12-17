@@ -31,6 +31,7 @@ Columns use width 45 with two units of clearance for the relay vertices.
 * `placedTile` and `placedClause` draw the patches and the opened clause caps.
 * `relayArm`, `relayBridge`, `relayTurn`, `clauseArm`, `clauseBridge` and `clauseTurn`
   connect their terminals.
+* `ColumnArm` orients a clause or relay arm from the column wall to its outer endpoint.
 
 ## Main results
 
@@ -218,9 +219,6 @@ private theorem tile_wall_contacts (tile : ColumnPiece A) (down : Bool)
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, false, rfl⟩
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, true, rfl⟩
 
-private theorem before_pos (p : ColumnPiece A) : 1 ≤ p.before.length := by
-  cases p <;> simp [ColumnPiece.before]
-
 /-- The lower-left corner of a tile in the relay array. -/
 @[expose] def pieceOrigin (F : Formula n) (j : Fin (columns F)) (i : ℕ) : Point :=
   ((47 * j.val : ℕ), (20 * columnLane F j i : ℕ))
@@ -250,7 +248,7 @@ theorem placedTile_point_bounds (F : Formula n) (j : Fin (columns F))
     (∀ p ∈ d.positions, within p) ∧ ∀ r ∈ d.routes, ∀ p ∈ r, within p := by
   let tile := (column F j)[i.val]
   have ht := tile.tile_fits (j.val % 2 == 0)
-  have hs := before_pos tile
+  have hs := tile.before_length_pos
   have htop : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℤ) =
       (20 * columnLane F j i.val : ℕ) + (20 * tile.before.length - 1 : ℕ) := by
     rw [columnLane_succ]
@@ -306,6 +304,11 @@ theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
 
 /-- Ordinate of either terminal of a lane, indexed by its lower or upper port. -/
 @[expose] def laneHeight (lane : ℕ) (upper : Bool) : ℕ := 20 * lane + if upper then 11 else 8
+
+/-- A port in the given range of lanes lies below the top of that range. -/
+theorem laneHeight_lt_of_lt {lane lanes : ℕ} (h : lane < lanes) (upper : Bool) :
+    laneHeight lane upper < 20 * lanes := by
+  cases upper <;> simp [laneHeight] <;> omega
 
 private theorem drawingPosition_prefix {G : Graph} {d : Graph.OrthogonalDrawing}
     {count width label : ℕ} {ports : List Point} (vertices : G.vertices = List.range count)
@@ -424,7 +427,7 @@ theorem columnPiece_height_separated (F : Formula n) (j : Fin (columns F))
     {i k : Fin (column F j).length} (h : i < k) :
     20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
   have sep := columnLane_separate F j i k h
-  have pos := before_pos ((column F j)[i.val])
+  have pos := ((column F j)[i.val]).before_length_pos
   rw [columnLane_succ]
   omega
 
@@ -734,7 +737,7 @@ theorem relayTurn_disjoint_tile (F : Formula n) (j : ℕ) (down : Bool)
   · cases down
     · have h := columnLane_end_le F k i
       rw [← columnLane_succ] at h
-      have hpos := before_pos ((column F k)[i.val])
+      have hpos := ((column F k)[i.val]).before_length_pos
       have hlt : 20 * columnLane F k (i.val + 1) - 1 < 20 * (3 * F.length) := by
         have hs := columnLane_succ F k i
         omega
@@ -855,6 +858,17 @@ theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ ×
   rw [clauseArm, support_pair] at hp
   simpa [Orthogonal.segment, realPoint, mem_horizontal] using hp
 
+/-- Two clause arms can meet only when they use the same lower or upper port of the same literal. -/
+theorem clauseArm_arm_contact {a c : ℕ} {i j : Fin 3} {upper top : Bool} {p : ℝ × ℝ}
+    (ha : p ∈ support (clauseArm a i upper)) (hc : p ∈ support (clauseArm c j top)) :
+    a = c ∧ i = j ∧ upper = top := by
+  have height : laneHeight (3 * a + i.val) upper = laneHeight (3 * c + j.val) top := by
+    exact_mod_cast (clauseArm_support ha).1.symm.trans (clauseArm_support hc).1
+  obtain ⟨row, sign⟩ := laneHeight_inj height
+  have hi := i.isLt
+  have hj := j.isLt
+  exact ⟨by omega, Fin.ext (by omega), sign⟩
+
 /-- Translate a clause cap into its three lanes to the left of the relay columns. -/
 @[expose] def placedClause (c : ℕ) : Graph.OrthogonalDrawing :=
   ThreeOr.capDrawing.translate (-5, 60 * c)
@@ -907,7 +921,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (ht : p ∈ support r) (ha : p ∈ support (clauseArm c.val literal upper)) :
     k.val = 0 ∧
       (∃ l : Fin ((column F k)[i.val].before).length,
-        ((column F k)[i.val].before)[l.val]? = some (c, literal)) ∧
+        columnLane F k i.val + l.val = 3 * c.val + literal.val) ∧
       p = realPoint (0, laneHeight (3 * c.val + literal.val) upper) := by
   obtain ⟨⟨hxl, _⟩, _⟩ := placedTile_support_bounds F k i hr ht
   obtain ⟨hy, _, hx⟩ := clauseArm_support ha
@@ -919,10 +933,152 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (Or.inl (by simp [hk, hz]))
   have he : laneHeight (columnLane F k i.val + lane.val) u =
       laneHeight (3 * c.val + literal.val) upper := by exact_mod_cast hu.symm.trans hy
-  have hname : ((column F k)[i.val].before)[lane.val]? = some (c, literal) := by
-    rw [← (column_ports_at F k i lane).1, (laneHeight_inj he).1, hk]
-    exact orderAt_initial_lane F c literal
-  exact ⟨hk, ⟨lane, hname⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
+  exact ⟨hk, ⟨lane, (laneHeight_inj he).1⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
+
+/-- A horizontal extension from a column wall to a clause or relay vertex.
+The relay form records the side of the gap containing the extension. -/
+inductive ColumnArm (F : Formula n)
+  /-- A first-column arm to a literal pin on the clause cap. -/
+  | clause (c : Fin F.length) (literal : Fin 3) (upper : Bool)
+  /-- An arm in a relay gap, on the specified side of the relay vertex. -/
+  | relay (gap : Fin (columns F)) (lane : ℕ) (upper east : Bool)
+
+namespace ColumnArm
+
+variable {F : Formula n}
+
+/-- The endpoint on the tile wall. -/
+@[expose] def wall : ColumnArm F → Point
+  | .clause c literal upper => (0, laneHeight (3 * c.val + literal.val) upper)
+  | .relay gap lane upper east => relayWall gap.val lane upper east
+
+/-- The endpoint at the clause cap or relay vertex. -/
+def outer : ColumnArm F → Point
+  | .clause c literal upper => (-1, laneHeight (3 * c.val + literal.val) upper)
+  | .relay gap lane upper _ => relayPoint gap.val lane upper
+
+/-- The two-point route directed away from the tile wall. -/
+def route (a : ColumnArm F) : Route := [a.wall, a.outer]
+
+/-- In the wall-to-literal orientation, the arm is the reverse of the clause arm. -/
+theorem route_clause (c : Fin F.length) (literal : Fin 3) (upper : Bool) :
+    (ColumnArm.clause c literal upper).route = (clauseArm c.val literal upper).reverse := by
+  simp [route, wall, outer, clauseArm]
+
+/-- In a relay gap, the arm is oriented from the wall to the relay vertex. -/
+theorem route_relay (gap : Fin (columns F)) (lane : ℕ) (upper east : Bool) :
+    (ColumnArm.relay gap lane upper east).route = relayArm gap.val lane upper east := by
+  rw [route, wall, outer, relayArm]
+
+/-- The wall-to-outer orientation has the two designated endpoints. -/
+theorem route_endpoints (a : ColumnArm F) :
+    a.route.head? = some a.wall ∧ a.route.getLast? = some a.outer := ⟨rfl, rfl⟩
+
+/-- The wall-to-outer arm is a simple orthogonal route. -/
+theorem route_valid (a : ColumnArm F) : IsOrthogonal a.route ∧ IsSimple a.route := by
+  cases a with
+  | clause c literal upper =>
+    rw [route_clause]
+    obtain ⟨ortho, simple⟩ := clauseArm_valid c.val literal upper
+    exact ⟨(isOrthogonal_reverse_iff _).mpr ortho, (isSimple_reverse_iff _).mpr simple⟩
+  | relay gap lane upper east =>
+    rw [route_relay]
+    exact relayArm_valid gap.val lane upper east
+
+private theorem relayWall_x_pos (gap lane : ℕ) (upper east : Bool) :
+    0 < (relayWall gap lane upper east).1 := by
+  cases east <;> simp only [relayWall, ite_true, Bool.false_eq_true, ite_false] <;> omega
+
+/-- The wall endpoint identifies the whole arm, including the port height and gap side. -/
+theorem wall_injective : Function.Injective (wall (F := F)) := by
+  intro a b eq
+  have hx := congrArg Prod.fst eq
+  have hy := congrArg Prod.snd eq
+  cases a with
+  | clause c literal upper =>
+    cases b with
+    | clause d other top =>
+      simp only [wall] at hy
+      have height : laneHeight (3 * c.val + literal.val) upper =
+          laneHeight (3 * d.val + other.val) top := by exact_mod_cast hy
+      obtain ⟨row, sameUpper⟩ := laneHeight_inj height
+      have hl := literal.isLt
+      have ho := other.isLt
+      have sameClause : c = d := Fin.ext (by omega)
+      have sameLiteral : literal = other := Fin.ext (by omega)
+      subst d other top
+      rfl
+    | relay gap lane top east =>
+      exact ((relayWall_x_pos gap.val lane top east).ne hx).elim
+  | relay gap lane upper east =>
+    cases b with
+    | clause c literal top => exact ((relayWall_x_pos gap.val lane upper east).ne' hx).elim
+    | relay k row top right =>
+      have column : gap = k ∧ east = right := by
+        simp only [wall, relayWall] at hx
+        cases east <;> cases right <;>
+          simp only [ite_true, Bool.false_eq_true, ite_false] at hx
+        · exact ⟨Fin.ext (by omega), rfl⟩
+        · omega
+        · omega
+        · exact ⟨Fin.ext (by omega), rfl⟩
+      simp only [wall, relayWall] at hy
+      have height : laneHeight lane upper = laneHeight row top := by exact_mod_cast hy
+      obtain ⟨rfl, rfl⟩ := laneHeight_inj height
+      obtain ⟨rfl, rfl⟩ := column
+      rfl
+
+/-- Arms with different wall endpoints can meet only at a common outer endpoint. -/
+theorem contact_of_wall_ne (a b : ColumnArm F) (different : a.wall ≠ b.wall)
+    {p : ℝ × ℝ} (hp : p ∈ support a.route) (hq : p ∈ support b.route) :
+    p = realPoint a.outer ∧ a.outer = b.outer := by
+  have cross {a c : ℕ} {literal : Fin 3} {upper top east : Bool} {lane : ℕ}
+      (clause : p ∈ support (clauseArm c literal upper))
+      (relay : p ∈ support (relayArm a lane top east)) : False := by
+    have right := (clauseArm_support clause).2.2
+    have left := (relayArm_bounds relay).1
+    cases east <;> simp only [ite_true, Bool.false_eq_true, ite_false] at left <;>
+      linarith [Nat.cast_nonneg (α := ℝ) a]
+  cases a with
+  | clause c literal upper =>
+    rw [route_clause, support_reverse] at hp
+    cases b with
+    | clause d other top =>
+      rw [route_clause, support_reverse] at hq
+      obtain ⟨cEq, rfl, rfl⟩ := clauseArm_arm_contact hp hq
+      have same : c = d := Fin.ext cEq
+      subst d
+      exact (different rfl).elim
+    | relay gap lane top east => exact (cross hp hq).elim
+  | relay gap lane upper east =>
+    cases b with
+    | clause c literal top =>
+      rw [route_clause, support_reverse] at hq
+      exact (cross hq hp).elim
+    | relay k row top right =>
+      obtain ⟨valEq, rfl, rfl, meeting⟩ := relayArm_arm_contact hp hq
+      have same : gap = k := Fin.ext valEq
+      subst k
+      rcases meeting with side | point
+      · subst right
+        exact (different rfl).elim
+      · exact ⟨point, rfl⟩
+
+-- Left and right arms of the same lane touch at their common relay, despite distinct walls.
+private example (gap : Fin (columns F)) :
+    let a := ColumnArm.relay gap 0 false false
+    let b := ColumnArm.relay gap 0 false true
+    a.wall ≠ b.wall ∧ realPoint a.outer ∈ support a.route ∩ support b.route := by
+  dsimp only
+  constructor
+  · intro eq
+    have x := congrArg Prod.fst eq
+    simp only [wall, relayWall, ite_true, Bool.false_eq_true, ite_false] at x
+    omega
+  · exact ⟨Or.inl ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩,
+      Or.inl ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩⟩
+
+end ColumnArm
 
 /-- Join the exit of one clause to the entry of the next along the cap boundary. -/
 @[expose] def clauseBridge (c : ℕ) : Route :=
@@ -1007,6 +1163,16 @@ theorem clauseTurn_valid (last : ℕ) :
   · norm_num
   · omega
 
+/-- The upper turn starts at the final cap exit and ends at the first relay entry. -/
+theorem clauseTurn_endpoints (c : ℕ) :
+    (clauseTurn c).head? = some (-1, (laneHeight (3 * c + 2) true : ℤ)) ∧
+      (clauseTurn c).getLast? = some (relayPoint 0 (3 * c + 2) true) := by
+  have h : (laneHeight (3 * c + 2) true : ℤ) = 60 * (c : ℤ) + 51 := by
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
+  simp [clauseTurn, relayPoint, h]
+
 /-- The turn from the last clause to the first column lies in the corridor above that clause. -/
 theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) :
@@ -1030,6 +1196,13 @@ theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
       simpa [Orthogonal.segment, realPoint] using (mem_horizontal.mp hpe).1))
   · exact Or.inr (Or.inl (by simpa [Orthogonal.segment, realPoint] using (mem_vertical.mp hpe).1))
 
+/-- An earlier inter-clause bridge stays below the last clause's turn. -/
+theorem clauseBridge_disjoint_turn {a c : ℕ} (earlier : a < c) :
+    Disjoint (support (clauseBridge a)) (support (clauseTurn c)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    by cast_linarith only [Nat.succ_le_of_lt earlier, (clauseBridge_support hp).2.2,
+      (clauseTurn_support hq).2.2.1]
+
 /-- The transfer above the last clause misses every relay tile. -/
 theorem clauseTurn_disjoint_tile (F : Formula n)
     (j : Fin (columns F)) (i : Fin (column F j).length) {r : Route}
@@ -1048,7 +1221,7 @@ theorem clauseTurn_disjoint_tile (F : Formula n)
       cast_linarith
   · have h := columnLane_end_le F j i
     rw [← columnLane_succ] at h
-    have hpos := before_pos ((column F j)[i.val])
+    have hpos := ((column F j)[i.val]).before_length_pos
     have hstep := columnLane_succ F j i
     have nonempty : 0 < F.length := by omega
     have hbound : 20 * columnLane F j (i.val + 1) - 1 < 60 * F.length := by omega

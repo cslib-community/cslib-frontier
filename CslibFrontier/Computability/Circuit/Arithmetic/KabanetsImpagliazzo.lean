@@ -90,11 +90,28 @@ access to the 0/1 permanent (`bitGraph encBoolTable ZeroOnePermanent`); the comp
 `CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification` handles the
 length-delimited signed integer-matrix permanent bit graph
 (`bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))`, plus
-`EncTuringReducible`) by reduction to `ZeroOnePermanent`. Consequently, neither module separates
-unrestricted `VP ℤ` or circuits with division (AlgP/poly in [AroraBarak07], Theorems 16.21/16.23,
-Remark 16.22, and Lemma 16.25; rational circuits with division in [KabanetsImpagliazzo2004]), nor
-does `IntVerification` bridge a word-returning `PWithFunctionOracle` integer-matrix permanent
-oracle; those circuit-model and oracle bridges remain open.
+`EncTuringReducible`) by reduction to `ZeroOnePermanent`. Consequently, neither this module nor
+`IntVerification` separates unrestricted `VP ℤ` or circuits with division
+(AlgP/poly in [AroraBarak07], Theorems 16.21/16.23, Remark 16.22, and Lemma 16.25; rational
+circuits with division in [KabanetsImpagliazzo2004]). Circuit-free word-returning
+`PWithFunctionOracle` / `NPWithFunctionOracle` equivalences (`intPermanentOracle` and
+`zeroOnePermanentOracle`) live in
+`CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle`,
+`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.FunctionOracle` bridges
+`PWithFunctionOracle intPermanentOracle` (and `zeroOnePermanentOracle` via
+`Problems.Permanent.FunctionOracle`) to `NP ∩ coNP` for encoded bit-size division-free `ℤ` and
+`ℚ`-division circuits (`IntPIT`) as well as division-free unrestricted-constant `VP ℤ` (`ModPIT`,
+via `CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted`), while
+`KabanetsImpagliazzo.Unrestricted` provides unregistered restricted-model intermediate steps (via
+`bitGraph encBoolTable ZeroOnePermanent`) for division-free unrestricted-constant `VP ℤ` and
+`PolynomialFamily.HasSubexpSizeCircuits` from large-prime `ModPIT`, `coRP ⊆ NSUBEXP`,
+`coRP ⊆ NP`, and `BPP = P` (no separate `coRP`/`BPP` word-returning oracle wrappers are packaged;
+registering the `ModPIT`/`VP ℤ` steps and removing or demoting this module's three weaker
+bounded-bit-size `coRP`/`BPP` corollaries remain deferred under #16470 until the source-checked
+registry update). Unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, unrestricted delimited
+`bitGraph` `IntPermanent`, and unrestricted-constant division circuits (`VPDiv ℚ` / `AlgP/poly`,
+plus word-returning permanent oracles over them; encoded-bit-size rational division lives in
+`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`) remain open.
 
 This module does not import any `Circuit/Arithmetic/Separation/*` module.
 
@@ -182,8 +199,10 @@ theorem exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP
 division-free integer polynomial identity testing lies in `NSUBEXP`, then either `NEXP` is not
 contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
 polynomial bit size (equivalently, polynomial-size circuits over `arithSignature SignType`; this
-module's collapse uses `bitGraph ZeroOnePermanent` while division-capable AlgP/poly,
-unrestricted `VP ℤ`, and word-returning `PWithFunctionOracle` bridges remain open). -/
+module's collapse uses `bitGraph ZeroOnePermanent` while division-capable AlgP/poly and
+unrestricted `VP ℤ` from `IntPIT` alone remain open (see `KabanetsImpagliazzo.FunctionOracle` for
+the `PWithFunctionOracle intPermanentOracle ⊆ NP ∩ coNP` bridges under `IntPIT` and `ModPIT`, and
+`KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` steps)). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -198,7 +217,8 @@ theorem kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 division-free rational polynomial identity testing lies in `NSUBEXP`, then either `NEXP` is not
 contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
-polynomial bit size (unrestricted `VP ℤ` and AlgP/poly with division remain open). -/
+polynomial bit size (unrestricted `VP ℤ` from `PIT` alone and AlgP/poly with division remain
+open; see `KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` step). -/
 theorem kabanets_impagliazzo_of_PIT_mem_NSUBEXP
     (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -209,7 +229,8 @@ theorem kabanets_impagliazzo_of_PIT_mem_NSUBEXP
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 division-free integer polynomial identity testing lies in `NP`, then either `NEXP` is not
 contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
-subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` remain open). -/
+subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` from `IntPIT` alone
+remain open; see `KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` step). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_NP
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -224,7 +245,8 @@ theorem kabanets_impagliazzo_of_IntPIT_mem_NP
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 division-free rational polynomial identity testing lies in `NP`, then either `NEXP` is not
 contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
-subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` remain open). -/
+subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` from `PIT` alone remain
+open; see `KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` step). -/
 theorem kabanets_impagliazzo_of_PIT_mem_NP
     (hPIT : PIT ∈ NP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -235,8 +257,9 @@ theorem kabanets_impagliazzo_of_PIT_mem_NP
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 deterministic polynomial time decides division-free integer polynomial identity testing, then either
 `NEXP` is not contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic
-circuits of subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` remain
-open). -/
+circuits of subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` from
+`IntPIT` alone remain open; see `KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT`
+step). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_P
     (hPIT : IntPIT ∈ P (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -247,7 +270,8 @@ theorem kabanets_impagliazzo_of_IntPIT_mem_P
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 division-free rational polynomial identity testing lies in `P`, then either `NEXP` is not
 contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
-subexponential bit size (AlgP/poly with division and unrestricted `VP ℤ` remain open). -/
+subexponential bit size (AlgP/poly with division and unrestricted `VP ℤ` from `PIT` alone remain
+open; see `KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` step). -/
 theorem kabanets_impagliazzo_of_PITInP (hPIT : PITInP) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
@@ -402,8 +426,10 @@ theorem PITInP_of_coRP_subset_P (h : coRP encBits ⊆ P encBits) : PITInP :=
 /-- **Restricted-model Kabanets–Impagliazzo theorem (`coRP ⊆ NSUBEXP` regime)**
 ([KabanetsImpagliazzo2004], [AroraBarak07]): if `coRP` on raw bit strings is contained in
 `NSUBEXP`, then either `NEXP` is not contained in `P/poly` or `(permFamily ℤ)` has no
-division-free integer arithmetic circuits of polynomial bit size (AlgP/poly with division and
-unrestricted `VP ℤ` remain open). -/
+division-free integer arithmetic circuits of polynomial bit size. A stronger unregistered
+division-free unrestricted-constant step (`kabanets_impagliazzo_VP_of_coRP_subset_NSUBEXP`) lives in
+`KabanetsImpagliazzo.Unrestricted`; removing or demoting this weaker corollary is deferred under
+#16470 until the source-checked registry update, and AlgP/poly with division remains open. -/
 theorem kabanets_impagliazzo_of_coRP_subset_NSUBEXP (h : coRP encBits ⊆ NSUBEXP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
@@ -413,8 +439,10 @@ theorem kabanets_impagliazzo_of_coRP_subset_NSUBEXP (h : coRP encBits ⊆ NSUBEX
 /-- **Restricted-model Kabanets–Impagliazzo theorem (`coRP ⊆ NP` regime)**
 ([KabanetsImpagliazzo2004], [AroraBarak07]): if `coRP` on raw bit strings is contained in `NP`,
 then either `NEXP` is not contained in `P/poly` or `(permFamily ℤ)` has no division-free integer
-arithmetic circuits of subexponential bit size (AlgP/poly with division and unrestricted `VP ℤ`
-remain open). -/
+arithmetic circuits of subexponential bit size. A stronger unregistered division-free
+unrestricted-constant step (`kabanets_impagliazzo_subexp_of_coRP_subset_NP`) lives in
+`KabanetsImpagliazzo.Unrestricted`; removing or demoting this weaker corollary is deferred under
+#16470 until the source-checked registry update, and AlgP/poly with division remains open. -/
 theorem kabanets_impagliazzo_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
@@ -425,9 +453,14 @@ theorem kabanets_impagliazzo_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits)
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 `BPP = P` on raw bit strings, then either `NEXP` is not contained in `P/poly` or `(permFamily ℤ)`
 has no division-free integer arithmetic circuits of subexponential bit size (and in particular none
-of polynomial bit size). This module's collapse uses `bitGraph ZeroOnePermanent`;
-division-capable AlgP/poly, unrestricted `VP ℤ`, and word-returning `PWithFunctionOracle` bridges
-remain open. -/
+of polynomial bit size). This module's collapse uses `bitGraph ZeroOnePermanent`. A stronger
+unregistered division-free unrestricted-constant step (`kabanets_impagliazzo_subexp_of_BPP_eq_P`,
+with `VP ℤ` corollary `kabanets_impagliazzo_VP_of_BPP_eq_P`) lives in
+`KabanetsImpagliazzo.Unrestricted`; removing or demoting this weaker corollary is deferred under
+#16470 until the source-checked registry update. Division-capable AlgP/poly, unrestricted `VP ℤ`
+from `IntPIT`/`PIT` alone, and unrestricted-constant division word-oracle bridges remain open (the
+`PWithFunctionOracle intPermanentOracle ⊆ NP ∩ coNP` bridges under `IntPIT` and large-prime
+`ModPIT` live in `KabanetsImpagliazzo.FunctionOracle`). -/
 theorem kabanets_impagliazzo_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=

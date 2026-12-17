@@ -136,25 +136,6 @@ private theorem haltsPeak_evalRand_eq {w k N : ℕ} {p : Program σ B r} {P : (�
     runRand_eq_pure_halted_iff.mpr (h.mono (fun _ _ h' => h'.1) hk)
   rw [evalRand, hrun, ProbComp.eval_pure]
 
-private theorem haltsPeak_safeWithin {w k : ℕ} {p : Program σ B r} {pk : ι → ℕ}
-    {s : State ι r} {post : AddressSpaceStore ι → (ι → ℕ) → Prop}
-    (h : HaltsPeak w p s post k) (hpk : ∀ fin q, post fin q → q ≤ pk) (N : ℕ) :
-    SafeWithin w p s pk N := by
-  induction k generalizing s post N with
-  | zero => cases h
-  | succ k ih =>
-    rcases h.step_cases with ⟨hh, hp⟩ | ⟨s', hs, hrest⟩
-    · have hfr : frontierOf s ≤ pk := hpk _ _ hp
-      rintro (_ | t) _ cfg hcfg
-      · exact (by simpa [evalRand, runRand] using hcfg : cfg = .next s) ▸ hfr
-      · rw [evalRand, runRand, stepRand_of_step_ne_fault hh (by simp), pure_bind, runRand_halted,
-          ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
-        exact hcfg ▸ hfr
-    · obtain ⟨_, _, hq⟩ := hrest.exists_post
-      have hfr : frontierOf s ≤ pk := fun t => (Nat.le_max_left _ _).trans (hpk _ _ hq t)
-      exact safeWithin_of_pure hfr (stepRand_of_step_ne_fault hs (by simp)) fun m _ =>
-        ih hrest (fun _ _ hq' t => (Nat.le_max_right _ _).trans (hpk _ _ hq' t)) m
-
 private theorem detReach_expectedTime_le {w k : ℕ} {p : Program σ B r} {pk : ι → ℕ}
     {s s' : State ι r} (h : DetReach w p pk s s' k) :
     expectedTime w p s ≤ (k : ℝ≥0∞) + expectedTime w p s' := by
@@ -404,7 +385,7 @@ private theorem StepSim.safeWithin (S : StepSim w₁ w₂ p₁ p₂) {pk₁ : ι
           ⟨dst, src, hpc, hfit⟩
       · exact (hs₁ 1 (by omega) .fault (by simp [evalRand, runRand, hf])).elim
       · obtain ⟨_, hhp, _⟩ := S.halt_step hrel hh (S.peakOk_anti hfr₁ hok)
-        exact haltsPeak_safeWithin hhp (fun _ _ ⟨_, hq⟩ => hq.trans (S.peakMap_mono hfr₁)) (N + 1)
+        exact fun t _ => hhp.peakFrontierLe (fun _ _ ⟨_, hq⟩ => hq.trans (S.peakMap_mono hfr₁)) t
       · have hs₁' : SafeWithin w₁ p₁ s₁' pk₁ N := fun t ht cfg hc =>
           hs₁ (t + 1) (Nat.succ_le_succ ht) cfg (mem_evalRand_succ (by simp [hsr]) hc)
         have hsup := sup_le hfr₁ hs₁'.frontier_le
@@ -1086,10 +1067,10 @@ theorem StepSim.tail_of_q_le_half (S : StepSim w₁ w₂ p₁ p₂) (hq : S.q �
   calc (2 : ℝ≥0∞) ^ T * (2 * S.q / (1 + S.q)) ^ (2 * T + k + 1)
       ≤ 2 ^ T * (2 / 3 : ℝ≥0∞) ^ (2 * T + (k + 1)) := by
         rw [← add_assoc]
-        exact mul_le_mul_right (pow_le_pow_left' hbase _) _
+        exact mul_le_mul_right (pow_le_pow_left hbase _) _
     _ = (2 * (2 / 3 : ℝ≥0∞) ^ 2) ^ T * (2 / 3 : ℝ≥0∞) ^ (k + 1) := by
         rw [pow_add, pow_mul, mul_pow, mul_assoc]
-    _ ≤ 1 ^ T * (2 / 3 : ℝ≥0∞) ^ (k + 1) := mul_le_mul_left (pow_le_pow_left' h89 T) _
+    _ ≤ 1 ^ T * (2 / 3 : ℝ≥0∞) ^ (k + 1) := mul_le_mul_left (pow_le_pow_left h89 T) _
     _ = (2 / 3 : ℝ≥0∞) ^ (k + 1) := by rw [one_pow, one_mul]
 
 /-- Closed-form exponential tail bound at horizon `S.c * (2 * T + k) + S.cHalt` with
@@ -1129,7 +1110,7 @@ theorem StepSim.tail_two_mul (S : StepSim w₁ w₂ p₁ p₂) (T k : ℕ)
       refine (S.tail_mgf T (T + k) h1 hlt hrel hpk hok hE).trans (add_le_add le_rfl ?_)
       rw [div_eq_mul_inv, ENNReal.inv_pow, inv_inv, show T + k + 1 = T + (k + 1) by omega,
         pow_add, ← mul_assoc, ← mul_pow]
-      exact (mul_le_mul_left (pow_le_pow_left' h4q T) _).trans_eq (by rw [one_pow, one_mul])
+      exact (mul_le_mul_left (pow_le_pow_left h4q T) _).trans_eq (by rw [one_pow, one_mul])
     · exact (toOuterMeasure_le_one _ _).trans
         ((one_le_pow₀ (le_of_not_ge hqh)).trans le_add_self)
 

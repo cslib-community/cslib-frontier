@@ -11,20 +11,35 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierThreshold
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierIsomorphism
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierPlacement
 import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ColumnDeterminant
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierTransport
 
 /-!
-# Fixed-degree exterior sectors of a matrix
+# Exterior sectors and the exterior value of a matrix
 
-A column and the line it spans give equivalent local input spaces for the exterior form
+A column and the subspace it spans give equivalent local input spaces for the exterior form
 under tensor restriction. At each party the subsets of the copies of the prescribed
 cardinality give a basis. Encoding every subset as a Boolean word pads that basis by zero
 on the words of the wrong weight.
 
+So at every copy count and degree vector, the sector of the matrix and the sector of its
+column spans have the same spectral price. Taking suprema over the nonzero sectors, the
+exterior value of a matrix with spanning columns is the placed supplier value of its column
+spans.
+
+## Main results
+
+* `Cslib.Circuits.supplierSector_equiv_exteriorSector`: the supplier sector of the column spans
+  and the matrix exterior sector restrict to each other.
+* `Cslib.Circuits.exteriorValue_eq_supplierValue`: for spanning columns, the exterior value of
+  the matrix is the placed supplier value of its column spans.
+
 ## References
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Equation (8.1)][OpenAI2026HamiltonianPermanent]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 8,
+  “Exterior tensors at a prescribed placement”, Equation (8.1) and the paragraph after it
+  (p. 36)][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -39,27 +54,14 @@ private theorem supplierSector_equiv_columnMap (C : Matrix (Fin k) (Fin n) K) (p
     (vol : ⋀[K]^(finrank K (Fin h → Fin k → K)) (Fin h → Fin k → K) ≃ₗ[K] K) :
     AntisymmRel (· ≤ ·) (supplierSector (colSub C) h p vol)
       (exteriorSectorTensor (copiedColumn C h) p vol) := by
-  let M := copiedColumn C h
-  let inc (i : Fin n) := LinearMap.piMap fun _ : Fin h => (colSub C i).subtype
-  let column (i : Fin n) : colSub C i := ⟨fun r => C r i, Submodule.mem_span_singleton_self _⟩
-  let f (i : Fin n) := LinearMap.piMap fun _ : Fin h =>
-    LinearMap.toSpanSingleton K (colSub C i) (column i)
-  have hfactor (i : Fin n) : (inc i).comp (f i) = M i := by
-    apply LinearMap.ext
-    intro v
-    funext e r
-    exact (copiedColumn_apply C i v e r).symm
-  have hsurj (i : Fin n) : Function.Surjective (f i) := by
-    intro x
-    choose v hv using fun e => Submodule.mem_span_singleton.mp (x e).property
-    refine ⟨v, funext fun e => Subtype.ext (hv e)⟩
-  choose g hg using fun i => (f i).exists_rightInverse_of_surjective
-    (LinearMap.range_eq_top.mpr (hsurj i))
-  have hsection (i : Fin n) : (M i).comp (g i) = inc i := by
-    rw [← hfactor, LinearMap.comp_assoc, hg, LinearMap.comp_id]
-  change AntisymmRel (· ≤ ·) (exteriorSectorTensor inc p vol) _
-  exact ⟨by simpa only [hsection] using exteriorSectorTensor_comp_le M g p vol,
-    by simpa only [hfactor] using exteriorSectorTensor_comp_le inc f p vol⟩
+  have hc : copiedColumn C h =
+      fun i => (LinearMap.toSpanSingleton K _ fun r => C r i).compLeft (Fin h) := by
+    funext i
+    ext v e r
+    simp [mul_comm]
+  rw [hc]
+  exact (exteriorSectorTensor_compLeft_equiv_supplierSector _ _
+    (fun i => (LinearMap.span_singleton_eq_range K _ _).symm) h p vol).symm
 
 private def wordSupport (x : Fin h → Bool) : Finset (Fin h) := univ.filter fun e => x e
 
@@ -123,9 +125,53 @@ private theorem exteriorSector_equiv_columnMap [Nonempty (Fin n)] (C : Matrix (F
 
 /-- The supplier sector of the column spans and the matrix exterior sector restrict to each
 other at every copy count and local degree vector. -/
-theorem supplierSector_equiv_exteriorSector [Nonempty (Fin n)] (C : Matrix (Fin k) (Fin n) K)
-    (h : ℕ) (p : Fin n → ℕ) : AntisymmRel (· ≤ ·)
-      (supplierSector (colSub C) h p (topVolume K (Fin h → Fin k → K))) (exteriorSector C h p) :=
-  (supplierSector_equiv_columnMap C p _).trans (exteriorSector_equiv_columnMap C p _)
+theorem supplierSector_equiv_exteriorSector (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
+    (p : Fin n → ℕ) : AntisymmRel (· ≤ ·)
+      (supplierSector (colSub C) h p (topVolume K (Fin h → Fin k → K))) (exteriorSector C h p) := by
+  obtain rfl | hn := eq_or_ne n 0
+  · refine antisymmRel_of_equiv (fun i => i.elim0) fun x => ?_
+    rw [supplierSector_entry_fin_zero]
+    simp only [exteriorSector, IsEmpty.forall_iff, ↓reduceIte, Module.finrank_fin_fun]
+    split_ifs with hz
+    · have : IsEmpty (Fin (h * k)) := hz ▸ inferInstance
+      rw [C.exteriorForm_eq_det_of_strictMono _ (by simpa using hz.symm) isEmptyElim isEmptyElim
+        isEmptyElim, Matrix.det_isEmpty]
+    · exact (C.exteriorForm_eq_zero_of_degree _ (by simpa using Ne.symm hz)).symm
+  · have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (Nat.pos_of_ne_zero hn)
+    exact (supplierSector_equiv_columnMap C p _).trans (exteriorSector_equiv_columnMap C p _)
+
+variable {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
+
+/-- For spanning columns, the exterior value of the matrix equals the placed supplier value of
+its column spans, each span placed at the site and with the bias of its column. -/
+theorem exteriorValue_eq_supplierValue (S : SpectralSpace K X)
+    (C : Matrix (Fin k) (Fin n) K) (hC : ⨆ i, colSub C i = ⊤) (y : Fin n → X) (θ : Fin n → ℝ) :
+    exteriorValue S.toPricedSpace C y θ =
+      (S.supplierValue (colSub C) (fun i => (y i, θ i)) : EReal) := by
+  let F := S.point y
+  let r := S.delta (univ.image y)
+  rw [S.supplierValue_eq_enumeration (Equiv.refl _)]
+  change _ = (supplierExteriorValue (colSub C) F r θ : EReal)
+  have he := supplierSector_equiv_exteriorSector C
+  have hprice (w : SupplierSectorIndex (colSub C)) :
+      S.toPricedSpace.price y (exteriorSector C w.copies w.degree) =
+        r * Real.log (F w.tensor) :=
+    S.toPricedSpace.price_congr y (he w.copies w.degree).symm
+  apply le_antisymm
+  · refine exteriorValue_le fun h hh p x hx => ?_
+    let w : SupplierSectorIndex (colSub C) :=
+      ⟨h, hh, p, ((CoveredBy.single (he h p).2).exists_entry_ne_zero hx).choose_spec⟩
+    have hw : w.score F r θ ≤ _ := w.score_le_value (colSub C) F θ
+    rw [SupplierSectorIndex.score, ← hprice w] at hw
+    exact EReal.coe_le_coe hw
+  · by_contra! hlt
+    obtain ⟨t, ht, htv⟩ := EReal.exists_between_coe_real hlt
+    have := SupplierSectorIndex.nonempty_of_spanning hC
+    apply (EReal.coe_lt_coe_iff.mp htv).not_ge
+    refine ciSup_le fun w => EReal.coe_le_coe_iff.mp (le_trans ?_ ht.le)
+    have hn := ((CoveredBy.single (he w.copies w.degree).1).exists_entry_ne_zero
+      w.nonzero.choose_spec).choose_spec
+    have hle := le_exteriorValue S.toPricedSpace C y θ w.copies_pos hn
+    rwa [hprice w] at hle
 
 end Cslib.Circuits
