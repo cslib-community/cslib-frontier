@@ -41,9 +41,10 @@ open Finset Real MeasureTheory Cslib.Algorithms.Lean.Submodular
 
 variable {V : Type*} [DecidableEq V] {N k : ℕ} {xs : List V}
 
-private theorem card_select (hx : k ≤ xs.toFinset.card) (ω : Fin N → Finset V) :
-    (submodularGreedy (rrCoverage ω) xs k).card = k :=
-  (card_submodularGreedy_eq_min _ _ _).trans (min_eq_left hx)
+private theorem select_mem (hx : k ≤ xs.toFinset.card) (ω : Fin N → Finset V) :
+    submodularGreedy (rrCoverage ω) xs k ∈ xs.toFinset.powersetCard k :=
+  mem_powersetCard.mpr ⟨submodularGreedy_subset_toFinset _ _ _,
+    (card_submodularGreedy_eq_min _ _ _).trans (min_eq_left hx)⟩
 
 variable [Fintype V]
 
@@ -84,33 +85,27 @@ variable [MeasurableSpace (Finset V)] [MeasurableSingletonClass (Finset V)]
   {μ : PMF (Finset V)}
 
 omit [DecidableEq V] [MeasurableSingletonClass (Finset V)] in
-private theorem any_competitor {E : Finset V → Set (Fin N → Finset V)}
+private theorem any_competitor {C : Finset V} {E : Finset V → Set (Fin N → Finset V)}
     {a : ℝ} (hkn : k ≤ Fintype.card V)
-    (h : ∀ S, S.card = k →
+    (h : ∀ S ∈ C.powersetCard k,
       (Measure.pi (fun _ : Fin N => μ.toMeasure)).real (E S) ≤
         exp (-(log (4 * (Fintype.card V).choose k) + a))) :
     (Measure.pi (fun _ : Fin N => μ.toMeasure)).real
-      {ω | ∃ S, S.card = k ∧ ω ∈ E S} ≤ exp (-a) / 4 := by
-  classical
-  let F := (univ : Finset V).powersetCard k
-  have mem (S : Finset V) : S ∈ F ↔ S.card = k := by simp [F]
-  have hF : F.card = (Fintype.card V).choose k := by simp [F]
+      (⋃ S ∈ C.powersetCard k, E S) ≤ exp (-a) / 4 := by
   have hc : 0 < (Fintype.card V).choose k := Nat.choose_pos hkn
-  refine (measureReal_mono (μ := Measure.pi (fun _ : Fin N => μ.toMeasure))
-    (s₂ := ⋃ S ∈ F, E S) ?_ (measure_ne_top _ _)).trans
-    ((measureReal_biUnion_finset_le _ _).trans
-      ((sum_le_sum fun S hS => h S ((mem S).mp hS)).trans ?_))
-  · rintro ω ⟨S, hS, hω⟩
-    exact Set.mem_iUnion₂.mpr ⟨S, (mem S).mpr hS, hω⟩
-  · rw [sum_const, nsmul_eq_mul, hF, neg_add, exp_add, exp_neg, exp_log (by positivity)]
-    exact le_of_eq (by field_simp)
+  refine (measureReal_biUnion_finset_le _ _).trans ((sum_le_sum h).trans ?_)
+  rw [sum_const, nsmul_eq_mul, card_powersetCard]
+  refine (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr
+    (Nat.choose_le_choose k (card_le_univ C))) (exp_pos _).le).trans ?_
+  rw [neg_add, exp_add, exp_neg, exp_log (by positivity)]
+  exact le_of_eq (by field_simp)
 
 -- A bound on the *first* passing test, without conditioning on earlier failures.
 private theorem measure_overestimate {P : Schedule} {a q : ℝ}
     (hx : k ≤ xs.toFinset.card) (hk : 0 < k)
     (hkn : k < Fintype.card V) (ha : 0 ≤ a)
-    (hq : 1 / (Fintype.card V : ℝ) ≤ q) (hq' : q ≤ 1)
-    (hp : ∀ S : Finset V, S.card = k → hit μ S ≤ q)
+    (hq : 1 / (Fintype.card V : ℝ) ≤ q)
+    (hp : ∀ S ∈ xs.toFinset.powersetCard k, hit μ S ≤ q)
     (hd : 0 < P.d) (hd' : P.d ≤ 3)
     (hprobe : P.pilot = probeScale
       (log (((Fintype.card V).choose k : ℝ) * logb 2 (Fintype.card V)) + a) P.d) :
@@ -121,29 +116,27 @@ private theorem measure_overestimate {P : Schedule} {a q : ℝ}
   let L : ℝ := n.choose k
   let u := max q (1 / (2 : ℝ) ^ rounds n)
   have hu : 0 < u := lt_max_of_lt_right (by positivity)
-  have hu' : u ≤ 1 := max_le hq' (one_div_le_one_div_of_le zero_lt_one
-    (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2)) |>.trans (by norm_num))
   let E := fun (S : Finset V) => {ω : Fin N → Finset V | ∃ (t : ℕ) (ht : t ≤ N),
     log (4 * L) + a ≤ log (1 + P.d) * rrCoverage (Fin.take t ht ω) S -
       t * log (1 + u * (exp (log (1 + P.d)) - 1))}
   have hexp : exp (log (1 + P.d)) - 1 = P.d := by rw [exp_log (by positivity), add_sub_cancel_left]
-  have hE := any_competitor (μ := μ) (E := E) (a := a) hkn.le fun S hS =>
+  have hE := any_competitor (C := xs.toFinset) (μ := μ) (E := E) (a := a) hkn.le fun S hS =>
     measure_rrCoverage_ville μ S (v := u) (mul_nonpos_of_nonpos_of_nonneg
       (sub_nonpos.mpr ((hp S hS).trans (le_max_left _ _))) (hexp.ge.trans' hd.le))
-  refine le_trans (measureReal_mono ?_) hE
+  refine le_trans (measureReal_mono ?_ (measure_ne_top _ _)) hE
   intro ω hω
   obtain ⟨ht, hj, hc⟩ := probe_hits hd hq hω
   obtain ⟨hh, h8, h3, h4⟩ := probe_lower hk hkn (h := h) rfl hj
   have h8' : log 8 ≤ log (L * h) + a := h8.trans (le_add_of_nonneg_right ha)
   rw [hprobe] at hc
-  refine ⟨_, card_select hx (Fin.take _ ht ω), _, ht, ?_⟩
+  refine Set.mem_iUnion₂.mpr ⟨_, select_mem hx (Fin.take _ ht ω), _, ht, ?_⟩
   rw [hexp]
   have hL : 0 < L := Nat.cast_pos.mpr (Nat.choose_pos hkn.le)
   have hh0 : 0 < h := lt_of_lt_of_le (by norm_num) hh
   rw [show log (4 * L) + a = log (L * h) + a + log (4 / h) by
     rw [log_mul (by norm_num) hL.ne', log_mul hL.ne' hh0.ne', log_div (by norm_num) hh0.ne']
     ring]
-  exact probe_exponent hh hu hu' hd hd' ((log_nonneg (by norm_num)).trans h8')
+  exact probe_exponent hh hu hd hd' ((log_nonneg (by norm_num)).trans h8')
     (fun H => ⟨(h3 H).trans (le_max_right _ _), h8'⟩)
     (fun H => ⟨(h4 H).trans (le_max_right _ _), h8'⟩) hc
 
@@ -169,7 +162,7 @@ private theorem measure_bad_prefix {a ε q A B : ℝ} {O : Finset V}
   let E := fun (S : Finset V) => {ω : Fin N → Finset V | hit μ S < r * q ∧
     ∃ (t : ℕ) (ht : t ≤ N), finalScale A B ε ≤ t * q ∧
       Y * (t * q) ≤ rrCoverage (Fin.take t ht ω) S}
-  have hu := any_competitor (E := E) (a := a) (μ := μ) hkn
+  have hu := any_competitor (C := xs.toFinset) (E := E) (a := a) (μ := μ) hkn
   have hL' : 0 < ((Fintype.card V).choose k : ℝ) := by exact_mod_cast Nat.choose_pos hkn
   have hlog : log (4 * (Fintype.card V).choose k) + a = B + log 2 := by
     rw [hB, log_mul (by norm_num : (4 : ℝ) ≠ 0) hL'.ne',
@@ -183,7 +176,7 @@ private theorem measure_bad_prefix {a ε q A B : ℝ} {O : Finset V}
     · refine le_trans (measureReal_mono ?_) (measure_high (μ := μ) (S := S) hS.le hr0 hy.le)
       rintro ω ⟨_, t, ht, hT, hω⟩
       exact ⟨t, ht, hhi.trans (mul_le_mul_of_nonneg_right hT
-        (by change 0 ≤ (Y-r)^2/(2*Y); positivity)), hω⟩
+        (by change 0 ≤ (Y - r) ^ 2 / (2 * Y); positivity)), hω⟩
     · have hempty : E S = ∅ := Set.eq_empty_of_forall_notMem fun _ h => hS h.1
       rw [hempty, measureReal_empty]
       exact (exp_pos _).le)
@@ -196,7 +189,8 @@ private theorem measure_bad_prefix {a ε q A B : ℝ} {O : Finset V}
   let samples := Fin.take t ht ω
   rcases le_total (rrCoverage samples O) ((1 - η) * (t * q)) with h | h
   · exact .inl ⟨t, ht, hlo.trans (mul_le_mul_of_nonneg_right hT (by positivity)), h⟩
-  · refine .inr ⟨_, card_select (hO.symm.le.trans (card_le_card hxs)) samples, hbad, t, ht, hT, ?_⟩
+  · have hmem := select_mem (hO.symm.le.trans (card_le_card hxs)) samples
+    refine .inr (Set.mem_iUnion₂.mpr ⟨_, hmem, hbad, t, ht, hT, ?_⟩)
     change g * (1 - η) * _ ≤ _
     rw [mul_assoc]
     exact (mul_le_mul_of_nonneg_left h hg).trans
@@ -227,13 +221,13 @@ private theorem enough_samples [Nonempty V] {P : Schedule} {q : ℝ} {ω : Fin N
   exact (P.target_lt_required_mul _ hl0).le.trans
     (mul_le_mul_of_nonneg_left hl (Nat.cast_nonneg _))
 
-/-- Failure probability relative to a best size-`k` comparator. The bound applies to
-the actual tape-dependent sample count including all the records used for the tests.
-It suffices that the candidates include the comparator and the tape can supply
-the final target at its true hit probability. -/
+/-- Failure probability relative to any size-`k` comparator in the candidate list.
+Assume `k ≤ n * hit μ S` for every size-`k` set `S`, as for RR sets with a uniform root,
+and that the tape can supply the final target at the comparator's hit probability.
+The bound covers the sample count chosen by IMM, including all records reused from the tests. -/
 theorem measure_failure {O : Finset V} {ε ℓ : ℝ}
     (hxs : O ⊆ xs.toFinset) (he : 0 < ε) (hl : 0 ≤ ℓ)
-    (hO : O.card = k) (hmax : ∀ S : Finset V, S.card = k → hit μ S ≤ hit μ O)
+    (hO : O.card = k)
     (hcard : ∀ S : Finset V, S.card = k → (k : ℝ) ≤ Fintype.card V * hit μ S) :
     let n := Fintype.card V
     let P := schedule n k ε ℓ
@@ -272,16 +266,23 @@ theorem measure_failure {O : Finset V} {ε ℓ : ℝ}
     have hB := (entropy_le hk hr hkn h).trans (le_add_of_nonneg_right ha)
     have he' : ε ≤ 1 := by unfold r at hr; linarith [exp_pos (-1)]
     obtain ⟨hd, hd'⟩ := schedule_slack n k ℓ he he'
-    have h₁ := measure_overestimate (N := N) (P := P) hx hk hlt ha hq hq1 hmax hd
+    -- A global maximizer need not be available to greedy on this candidate list.
+    have hmem : O ∈ xs.toFinset.powersetCard k := mem_powersetCard.mpr ⟨hxs, hO⟩
+    obtain ⟨S, hS, hmax⟩ := exists_max_image _ (hit μ) ⟨O, hmem⟩
+    have hqS := hmax O hmem
+    obtain ⟨hsub, hcardS⟩ := mem_powersetCard.mp hS
+    have h₁ := measure_overestimate (N := N) (P := P) hx hk hlt ha (hq.trans hqS) hmax hd
       (hd'.trans (by norm_num)) rfl
-    have h₂ := measure_bad_prefix (N := N) (μ := μ) (q := q) (a := a)
-      hxs hk hO rfl he (sub_pos.mp hr) rfl rfl hA hB
+    have h₂ := measure_bad_prefix (N := N) (μ := μ) (a := a)
+      hsub hk hcardS rfl he (sub_pos.mp hr) rfl rfl hA hB
     refine le_trans (measureReal_mono ?_) ((measureReal_union_le _ _).trans
       ((add_le_add h₁ h₂).trans (le_of_eq (by change _ = exp (-a); ring))))
     intro ω hω
-    rcases lt_or_ge q (P.lower xs k ω) with hbad | hgood
+    rcases lt_or_ge (hit μ S) (P.lower xs k ω) with hbad | hgood
     · exact .inl hbad
-    · exact .inr ⟨_, min_le_right _ _, enough_samples hN hgood, hω⟩
+    · have htarget := hN.trans (mul_le_mul_of_nonneg_left hqS (Nat.cast_nonneg N))
+      exact .inr ⟨_, min_le_right _ _, enough_samples htarget hgood,
+        lt_of_lt_of_le hω (mul_le_mul_of_nonneg_left hqS hr.le)⟩
   · have hempty : {ω : Fin N → Finset V | hit μ (P.seeds xs k ω) < r * q} = ∅ := by
       refine Set.eq_empty_of_forall_notMem fun ω hω => ?_
       exact hsmall ((hcard _ ((P.card_seeds xs k ω).trans (min_eq_left hx))).trans_lt

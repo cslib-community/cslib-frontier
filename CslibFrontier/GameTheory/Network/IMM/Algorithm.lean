@@ -137,9 +137,11 @@ theorem Schedule.required_le {i j : ℕ} {a b : ℝ} (hij : i ≤ j) (hb : 0 < b
 theorem Schedule.stop_le : P.stop xs k ω ≤ rounds (Fintype.card V) :=
   min'_le _ _ (mem_insert_self _ _)
 
-theorem Schedule.stop_le_of_pass {i : ℕ} (hi : 1 ≤ i) (hj : i ≤ rounds (Fintype.card V))
-    (h : 1 / (2 : ℝ) ^ i ≤ P.estimate xs k ω i) : P.stop xs k ω ≤ i :=
-  min'_le _ _ (mem_insert_of_mem (mem_filter.mpr ⟨mem_Icc.mpr ⟨hi, hj⟩, h⟩))
+theorem Schedule.stop_le_of_pass {i : ℕ} (hi : 1 ≤ i)
+    (h : 1 / (2 : ℝ) ^ i ≤ P.estimate xs k ω i) : P.stop xs k ω ≤ i := by
+  rcases le_total i (rounds (Fintype.card V)) with hj | hj
+  · exact min'_le _ _ (mem_insert_of_mem (mem_filter.mpr ⟨mem_Icc.mpr ⟨hi, hj⟩, h⟩))
+  · exact (P.stop_le xs k ω).trans hj
 
 theorem Schedule.stop_pass (h : P.stop xs k ω < rounds (Fintype.card V)) :
     0 < P.stop xs k ω ∧ 1 / (2 : ℝ) ^ P.stop xs k ω ≤ P.estimate xs k ω (P.stop xs k ω) := by

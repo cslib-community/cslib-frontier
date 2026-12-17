@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Lower
 import CslibFrontier.Probability.BennettStep
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -114,7 +113,7 @@ private theorem probe_scale_mul_rate {A u d : ℝ} (hu : 0 < u) (hu' : u ≤ 1)
 
 /-- At a successful test whose estimate exceeds the optimum, the exponential
 process exceeds the same threshold, independently of the number of prior tests. -/
-theorem probe_exponent {A d u t c h : ℝ} (hh : 2 ≤ h) (hu : 0 < u) (hu' : u ≤ 1)
+theorem probe_exponent {A d u t c h : ℝ} (hh : 2 ≤ h) (hu : 0 < u)
     (hd : 0 < d) (hd' : d ≤ 3) (hA : 0 ≤ A)
     (hsmall : h < 3 → 1 / 2 ≤ u ∧ log 8 ≤ A)
     (hmid : h < 4 → 1 / 4 ≤ u ∧ log 8 ≤ A)
@@ -122,15 +121,23 @@ theorem probe_exponent {A d u t c h : ℝ} (hh : 2 ≤ h) (hu : 0 < u) (hu' : u 
     A + log (4 / h) ≤ log (1 + d) * c - t * log (1 + u * d) := by
   let m := max (t * u) (probeScale A d)
   have hm : t * u ≤ m := le_max_left _ _
-  have hm0 : 0 ≤ m := le_trans (show 0 ≤ probeScale A d by unfold probeScale; positivity)
-    (le_max_right _ _)
+  have hb : 0 ≤ probeScale A d := by unfold probeScale; positivity
+  have hm0 : 0 ≤ m := hb.trans (le_max_right _ _)
+  -- Only the lower bound on the rate needs a parameter at most one.
+  let v := min u 1
+  have hv : 0 < v := lt_min hu zero_lt_one
+  have hrate : v * d ^ 2 / (2 * (1 + v * d)) ≤ u * d ^ 2 / (2 * (1 + u * d)) := by
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    linarith only [mul_le_mul_of_nonneg_right (min_le_left u 1) (sq_nonneg d)]
   calc
-    A + log (4 / h) ≤ A + A * (u / (1 + u)) := by
-      gcongr
-      exact log_four_div_le hh hu hA hsmall hmid
-    _ ≤ _ := probe_scale_mul_rate hu hu' hd hd' hA
+    A + log (4 / h) ≤ A + A * (v / (1 + v)) :=
+      add_le_add_right (log_four_div_le hh hv hA
+        (fun H => ⟨le_min (hsmall H).1 (by norm_num), (hsmall H).2⟩)
+        (fun H => ⟨le_min (hmid H).1 (by norm_num), (hmid H).2⟩)) _
+    _ ≤ _ := probe_scale_mul_rate hv (min_le_right _ _) hd hd' hA
     _ ≤ m * (log (1 + d) * (1 + d) - log (1 + u * d) / u) :=
-      mul_le_mul (le_max_right _ _) (probe_rate hu hd) (by positivity) hm0
+      mul_le_mul (le_max_right _ _) ((add_le_add_right hrate _).trans (probe_rate hu hd))
+        (by positivity) hm0
     _ = log (1 + d) * ((1 + d) * m) - m / u * log (1 + u * d) := by ring
     _ ≤ log (1 + d) * c - t * log (1 + u * d) := by
       exact sub_le_sub (mul_le_mul_of_nonneg_left hc (log_nonneg (le_add_of_nonneg_right hd.le)))

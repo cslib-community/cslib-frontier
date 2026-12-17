@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogRatio
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -67,45 +68,6 @@ private theorem split_error {A B ε α : ℝ} (hA : 0 < A) (hB : 0 < B)
     rw [hg, div_pow, mul_pow, sq_sqrt (by positivity : 0 ≤ α * B)]
     field_simp
 
-private theorem greedy_slack {k : ℕ} (hk : 0 < k) :
-    let α := 1 - exp (-1)
-    let αk := 1 - (1 - 1 / (k : ℝ)) ^ k
-    1 ≤ 2 * exp 1 * k * (αk - α) := by
-  intro α αk
-  have hid : exp 1 * exp (-1) = 1 := by rw [← exp_add, add_neg_cancel, exp_zero]
-  rcases eq_or_lt_of_le (Nat.succ_le_of_lt hk) with h | h
-  · unfold αk α
-    rw [← h]
-    norm_num
-    linarith
-  have hk' : (1 : ℝ) < k := by exact_mod_cast h
-  have hk0 : 0 < (k : ℝ) := by positivity
-  have ht : 0 < 2 * (k : ℝ) - 1 := by linarith
-  have hp : 0 < (k : ℝ) - 1 := sub_pos.mpr hk'
-  have hlog : log ((1 - 1 / (k : ℝ)) ^ k) ≤ -1 - 1 / (2 * k - 1) := by
-    rw [show 1 - 1 / (k : ℝ) = ((k : ℝ) - 1) / k by field_simp,
-      log_pow, log_div hp.ne' hk0.ne']
-    have hx := two_mul_sub_le_mul_log_div hp (by linarith : (k : ℝ) - 1 ≤ k)
-    rw [log_div hk0.ne' hp.ne'] at hx
-    rw [← sub_nonneg, ← mul_nonneg_iff_of_pos_left ht]
-    field_simp
-    linarith [mul_le_mul_of_nonneg_left hx hk0.le]
-  have hratio : (1 - 1 / (k : ℝ)) ^ k ≤ exp (-1) * ((2 * (k : ℝ) - 1) / (2 * k)) := by
-    refine (le_exp_of_log_le hlog).trans ?_
-    rw [exp_sub, div_eq_mul_inv]
-    apply mul_le_mul_of_nonneg_left _ (exp_pos _).le
-    rw [inv_le_iff_one_le_mul₀ (exp_pos _), mul_comm]
-    have he := Real.add_one_le_exp (1 / (2 * (k : ℝ) - 1))
-    calc
-      1 = (1 / (2 * (k : ℝ) - 1) + 1) * ((2 * k - 1) / (2 * k)) := by field_simp; ring
-      _ ≤ _ := mul_le_mul_of_nonneg_right he (by positivity)
-  unfold αk α
-  rw [sub_sub_sub_cancel_left]
-  have hq := mul_le_mul_of_nonneg_left hratio (by positivity : 0 ≤ 2 * exp 1 * k)
-  rw [← mul_assoc, show 2 * exp 1 * (k : ℝ) * exp (-1) = 2 * k by
-      linarith [congrArg (· * (k : ℝ)) hid], mul_div_cancel₀ _ (by positivity)] at hq
-  linarith [congrArg (· * (k : ℝ)) hid]
-
 -- A fixed numerical margin in the upper-tail exponent, uniform in the influence ratio.
 private theorem log_margin {r : ℝ} (hr : 0 < r) (hr' : r < 1 - exp (-1)) :
     let α := 1 - exp (-1)
@@ -145,7 +107,11 @@ private theorem budget_slack {r B : ℝ} {k : ℕ} (hk : 0 < k)
   have ha : 0 < α := hr.trans hr'
   have hrα : 0 < α - r := sub_pos.mpr hr'
   have hlog2 : 0 < log 2 := log_pos (by norm_num)
-  have hs : 1 ≤ 2 * exp 1 * k * (αk - α) := greedy_slack hk
+  have hs : 1 ≤ 2 * exp 1 * k * (αk - α) := by
+    have h := one_sub_one_div_pow_le_exp_neg_one_mul hk
+    simp only [αk, α, exp_neg] at h ⊢
+    field_simp at h ⊢
+    linarith only [h]
   have hd := pos_of_mul_pos_right (zero_lt_one.trans_le hs) (by positivity)
   refine ⟨hd, ?_⟩
   calc

@@ -97,7 +97,7 @@ theorem Schedule.length_le_cap {V : Type*} [DecidableEq V] [Fintype V] {N : ℕ}
     (hi : 0 < j)
     (hj : j ≤ rounds (Fintype.card V)) (pass : 1 / (2 : ℝ) ^ j ≤ P.estimate xs k ω j) :
     P.length xs k ω ≤ P.required j (1 / 2 ^ j) := by
-  have hstop := P.stop_le_of_pass xs k ω hi hj pass
+  have hstop := P.stop_le_of_pass xs k ω hi pass
   have hpass : 0 < P.stop xs k ω ∧
       1 / (2 : ℝ) ^ P.stop xs k ω ≤ P.estimate xs k ω (P.stop xs k ω) := by
     rcases hstop.eq_or_lt with heq | hlt

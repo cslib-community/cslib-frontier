@@ -887,7 +887,7 @@ private example :
     rw [hg _ _ (.inl hp), hh _ _ hp, hp]
     norm_num [P]
   have hs : P.stop xs 1 ω = 1 := by
-    have hl := P.stop_le_of_pass xs 1 ω (le_refl 1) (by decide) (by rw [he, pow_one])
+    have hl := P.stop_le_of_pass xs 1 ω (le_refl 1) (by rw [he, pow_one])
     exact le_antisymm hl (P.stop_pass xs 1 ω (hl.trans_lt (by decide))).1
   have ht : P.length xs 1 ω = 7 := by
     rw [Schedule.length, Schedule.lower, hs]

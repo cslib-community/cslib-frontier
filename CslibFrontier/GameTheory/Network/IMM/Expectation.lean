@@ -15,13 +15,15 @@ import CslibFrontier.GameTheory.Network.IMM.Work
 import CslibFrontier.Foundations.Data.Nat.Choose.Lower
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
 # Applying an IMM delay bound to the expected scan volume
 
-The small-influence case needs no probability estimate. Otherwise a single failed probe
+For small influence, or a full seed budget with ℓ < 1, a deterministic bound
+on all prefix lengths suffices. Otherwise a single failed probe
 accounts for all paths that exceed a deterministic scan bound. The constant in
 `integral_volume` is `256 * (128 + 1)`. The first term uses the mean RR cost up to
 the cutoff, and the second uses the worst-case cost with probability at most `1/n`.
@@ -35,69 +37,30 @@ open MeasureTheory Real
 
 /-- The fixed probe beyond the analysis threshold rarely fails. This event can
 be tested on the common tape even on paths that terminate before reaching it. -/
-private theorem measure_late {V : Type*} [Fintype V] [DecidableEq V]
+private theorem measure_late {V : Type*} [Fintype V] [Nonempty V] [DecidableEq V]
     [MeasurableSpace (Finset V)] [MeasurableSingletonClass (Finset V)]
-    {xs : List V} {k N : ℕ} {ε ℓ q : ℝ} {μ : PMF (Finset V)} {O : Finset V}
-    (hxs : O ⊆ xs.toFinset) (hn : 2 ≤ Fintype.card V)
-    (hk : 0 < k) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ)
-    (hO : O.card = k) (hp : hit μ O = q)
-    (hkq : (k : ℝ) ≤ Fintype.card V * q) :
+    {xs : List V} {k N : ℕ} {ε ℓ : ℝ} {μ : PMF (Finset V)} {O : Finset V}
+    (hxs : O ⊆ xs.toFinset) (he : 0 < ε) (he' : ε ≤ 1) (hO : O.card = k) :
     let n := Fintype.card V
     let P := schedule n k ε ℓ
-    P.probe (rounds n) ≤ N → ∀ j : ℕ, 0 < j → j ≤ rounds n → 16 ≤ (2 : ℝ) ^ j * q →
+    log n ≤ log ((n.choose k : ℝ) * logb 2 n) + ℓ * log (2 * n) →
+    P.probe (rounds n) ≤ N → ∀ j : ℕ, 0 < j → j ≤ rounds n → 16 ≤ (2 : ℝ) ^ j * hit μ O →
       (Measure.pi (fun _ : Fin N => μ.toMeasure)).real
         {ω | P.estimate xs k ω j < 1 / (2 : ℝ) ^ j} ≤ 1 / (n : ℝ) := by
-  intro n P hN j hj hj' hq
-  have hkn := hO.symm.le.trans (Finset.card_le_univ O)
-  have hn' : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  have hn0 : (0 : ℝ) < n := by linarith
-  have hlog : 0 < log n := log_pos (by linarith)
-  have hlogb : 1 ≤ logb 2 n := by
-    exact (logb_self_eq_one (by norm_num : (1 : ℝ) < 2)).symm.trans_le
-      (logb_le_logb_of_le (by norm_num) (by norm_num) hn')
-  let A := log ((n.choose k : ℝ) * logb 2 n) + ℓ * log (2 * n)
-  have ha : 0 ≤ ℓ * log (2 * n) := mul_nonneg hl (log_nonneg (by linarith))
+  intro n P hA hN j hj hj' hq
   obtain ⟨hd, hd'⟩ := schedule_slack n k ℓ he he'
-  let η := P.d / (1 + P.d)
-  have hη : 0 < η := div_pos hd (by positivity)
   have ht : P.probe j ≤ N := (P.probe_mono hj').trans hN
-  have ht0 := P.probe_pos hj
-  have low (ω : Fin N → Finset V) (hω : P.estimate xs k ω j < 1 / (2 : ℝ) ^ j) :
-      A ≤ P.probe j * q * (η ^ 2 / 2) ∧
-        rrCoverage (Fin.take _ ht ω) O ≤ (1 - η) * (P.probe j * q) := by
-    apply delay_threshold P hd hd' rfl hj hq
-    have hg := one_sub_exp_neg_one_mul_le_greedy_rrCoverage (Fin.take _ ht ω) hxs hO.le
-    rw [Schedule.estimate, dite_eq_left ht] at hω
-    exact (div_le_div_of_nonneg_right hg (by positivity)).trans_lt hω
+  have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr Fintype.card_pos
   rw [one_div (n : ℝ), ← exp_log hn0, ← exp_neg]
-  rcases hkn.lt_or_eq with hlt | heq
-  · have hnA : log n ≤ A := by
-      refine le_trans (log_le_log hn0 ?_) (le_add_of_nonneg_right ha)
-      have hnL : (n : ℝ) ≤ n.choose k := by
-        exact_mod_cast ForMathlib.Nat.le_choose_of_pos_of_lt hk hlt
-      exact hnL.trans (le_mul_of_one_le_right (Nat.cast_nonneg _) hlogb)
-    refine le_trans (measureReal_mono ?_) (measure_low (a := log n) hp hη.le)
-    intro ω hω
-    exact ⟨_, ht, hnA.trans (low ω hω).1, (low ω hω).2⟩
-  -- A full seed budget implies certain hits. Use the exact normalizer at v = 1.
-  have hq1 : q = 1 := by
-    refine le_antisymm (hp ▸ Cslib.Probability.PMF.toOuterMeasure_toReal_le_one μ _) ?_
-    rw [heq] at hkq
-    exact (mul_le_mul_iff_right₀ hn0).mp (by rw [mul_one]; exact hkq)
-  let s := log n / η
-  have hs : 0 < s := div_pos hlog hη
-  refine le_trans (measureReal_mono ?_) (measure_rrCoverage_ville μ O (a := log n) (s := -s)
-    (v := 1) (by rw [hp, hq1, sub_self, zero_mul]))
+  refine le_trans (measureReal_mono ?_) (measure_low (μ := μ) (S := O) (a := log n)
+    (η := P.d / (1 + P.d)) rfl (by positivity))
   intro ω hω
-  refine ⟨_, ht, ?_⟩
-  rw [one_mul, ← add_sub_assoc, add_sub_cancel_left, log_exp]
-  have hlow := (low ω hω).2
-  rw [hq1, mul_one] at hlow
-  have hone : (1 : ℝ) ≤ P.probe j := by exact_mod_cast ht0
-  have hgap : η ≤ P.probe j - rrCoverage (Fin.take _ ht ω) O := by
-    linarith only [hlow, le_mul_of_one_le_right hη.le hone]
-  linarith only [mul_le_mul_of_nonneg_left hgap hs.le,
-    show s * η = log n from div_mul_cancel₀ _ hη.ne']
+  have hg := one_sub_exp_neg_one_mul_le_greedy_rrCoverage (Fin.take _ ht ω) hxs hO.le
+  change P.estimate xs k ω j < 1 / (2 : ℝ) ^ j at hω
+  rw [Schedule.estimate, dite_eq_left ht] at hω
+  obtain ⟨hsize, hlow⟩ := delay_threshold P hd hd' (A := log ((n.choose k : ℝ) * logb 2 n) +
+    ℓ * log (2 * n)) rfl hj hq ((div_le_div_of_nonneg_right hg (by positivity)).trans_lt hω)
+  exact ⟨_, ht, hA.trans hsize, hlow⟩
 
 /-- If a sufficiently large fixed probe fails with probability at most `1/n`, then
 the expected scan volume is bounded by a constant times `w (k + ℓ) log n / ε²`,
@@ -111,10 +74,11 @@ private theorem expected_volume {V : Type*} [Fintype V] [DecidableEq V]
     let n := Fintype.card V
     let P := schedule n k ε ℓ
     let ν := Measure.pi (fun _ : Fin N => μ.toMeasure)
+    (2 : ℝ) ^ rounds n ≤ n →
     (∀ j : ℕ, 0 < j → j ≤ rounds n → 16 ≤ (2 : ℝ) ^ j * q →
       ν.real {ω | P.estimate xs k ω j < 1 / (2 : ℝ) ^ j} ≤ 1 / (n : ℝ)) →
     (∫ ω, P.volume cost xs k ω ∂ν) ≤ 33024 * w * (((k : ℝ) + ℓ) * Real.log n / ε ^ 2) := by
-  intro n P ν hdelay
+  intro n P ν hp hdelay
   let : Nonempty V := Fintype.card_pos_iff.mp (by omega)
   have hmean := (integral_nonneg fun _ => Nat.cast_nonneg _).trans hm
   let K := ((k : ℝ) + ℓ) * Real.log n / ε ^ 2
@@ -122,9 +86,6 @@ private theorem expected_volume {V : Type*} [Fintype V] [DecidableEq V]
   have hw0 : 0 ≤ w := (Nat.cast_nonneg _).trans (hw ∅)
   obtain ⟨hK, _, hB, hF⟩ := schedule_size hn hk hkn he he' hl
   have hK0 : 0 ≤ K := by change 1 ≤ 2 * K at hK; linarith
-  have hp : (2 : ℝ) ^ rounds n ≤ n := by
-    exact_mod_cast (pow_le_pow_right₀ (by decide : 1 ≤ (2 : ℕ)) (Nat.sub_le (Nat.log 2 n) 1)).trans
-      (Nat.pow_log_le_self 2 Fintype.card_ne_zero)
   have hall (ω : Fin N → Finset V) :
       P.length xs k ω ≤ P.horizon n ∧ P.stop xs k ω ≤ rounds n := by
     exact ⟨P.length_le xs k ω, P.stop_le xs k ω⟩
@@ -137,7 +98,7 @@ private theorem expected_volume {V : Type*} [Fintype V] [DecidableEq V]
       exact ⟨n, ∅, hp, hsmall, by rw [measureReal_empty]; positivity, fun ω _ => hall ω⟩
     · refine ⟨2 ^ j, _, le_rfl, by linarith, hdelay j hi hj hlarge, fun ω hω => ?_⟩
       have hpass : 1 / (2 : ℝ) ^ j ≤ P.estimate xs k ω j := le_of_not_gt hω
-      exact ⟨P.length_le_cap xs k ω hi hj hpass, P.stop_le_of_pass xs k ω hi hj hpass⟩
+      exact ⟨P.length_le_cap xs k ω hi hj hpass, P.stop_le_of_pass xs k ω hi hpass⟩
   obtain ⟨z, D, hz, hzq, hD, hgood⟩ := bounds
   refine (P.integral_volume_le cost xs k μ hw hm hgood (fun ω _ => hall ω)).trans ?_
   calc
@@ -157,19 +118,68 @@ theorem integral_volume {V : Type*} [Fintype V] [DecidableEq V]
     {μ : PMF (Finset V)} {O : Finset V}
     (hxs : O ⊆ xs.toFinset) (hn : 2 ≤ Fintype.card V)
     (hk : 0 < k) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ)
-    (hO : O.card = k) (hkq : (k : ℝ) ≤ Fintype.card V * hit μ O)
-    (hs : ∀ v, hit μ {v} ≤ hit μ O) :
+    (hO : O.card = k) (hs : ∀ v, hit μ {v} ≤ hit μ O) :
     let n := Fintype.card V
     let P := schedule n k ε ℓ
     P.probe (rounds n) ≤ N →
     (∫ ω, P.volume (rrCost incoming) xs k ω ∂Measure.pi (fun _ : Fin N => μ.toMeasure)) ≤
       33024 * rrCost incoming Finset.univ * (((k : ℝ) + ℓ) * log n / ε ^ 2) := by
   intro n P hN
-  refine expected_volume hn hk (hO.symm.le.trans (Finset.card_le_univ O)) he he' hl
-    (Cslib.Probability.PMF.toOuterMeasure_toReal_le_one μ _)
-    (fun R => Nat.cast_le.mpr (rrCost_le_univ incoming R)) ?_
-    (measure_late hxs hn hk he he' hl hO rfl hkq hN)
-  rw [integral_rrCost_eq_sum, rrCost, Nat.cast_sum, Finset.sum_mul]
-  exact Finset.sum_le_sum fun v _ => mul_le_mul_of_nonneg_left (hs v) (Nat.cast_nonneg _)
+  let : Nonempty V := Fintype.card_pos_iff.mp (by omega)
+  have hkn := hO.symm.le.trans (Finset.card_le_univ O)
+  have hn' : (2 : ℝ) ≤ n := by exact_mod_cast hn
+  have hn0 : (0 : ℝ) < n := by positivity
+  have hlogb : 1 ≤ logb 2 n := (logb_self_eq_one (by norm_num : (1 : ℝ) < 2)).symm.trans_le
+    (logb_le_logb_of_le (by norm_num) (by norm_num) hn')
+  have hp : (2 : ℝ) ^ rounds n ≤ n := by
+    exact_mod_cast (pow_le_pow_right₀ (by decide : 1 ≤ (2 : ℕ)) (Nat.sub_le (Nat.log 2 n) 1)).trans
+      (Nat.pow_log_le_self 2 Fintype.card_ne_zero)
+  let w : ℝ := rrCost incoming Finset.univ
+  have hw (R) : (rrCost incoming R : ℝ) ≤ w := Nat.cast_le.mpr (rrCost_le_univ incoming R)
+  have hm : (∫ R, (rrCost incoming R : ℝ) ∂μ.toMeasure) ≤ w * hit μ O := by
+    unfold w
+    rw [integral_rrCost_eq_sum, rrCost, Nat.cast_sum, Finset.sum_mul]
+    exact Finset.sum_le_sum fun v _ => mul_le_mul_of_nonneg_left (hs v) (Nat.cast_nonneg _)
+  have hq : hit μ O ≤ 1 := Cslib.Probability.PMF.toOuterMeasure_toReal_le_one μ _
+  by_cases h : k < n ∨ 1 ≤ ℓ
+  · refine expected_volume hn hk hkn he he' hl hq hw hm hp (measure_late hxs he he' hO ?_ hN)
+    rcases h with hlt | hl'
+    · refine le_trans (log_le_log hn0 ?_) (le_add_of_nonneg_right
+        (mul_nonneg hl (log_nonneg (by linarith))))
+      have hnL : (n : ℝ) ≤ n.choose k := by
+        exact_mod_cast ForMathlib.Nat.le_choose_of_pos_of_lt hk hlt
+      exact hnL.trans (le_mul_of_one_le_right (Nat.cast_nonneg _) hlogb)
+    · have hc : (1 : ℝ) ≤ n.choose k := by exact_mod_cast Nat.choose_pos hkn
+      refine le_trans ?_ (le_add_of_nonneg_left
+        (log_nonneg (one_le_mul_of_one_le_of_one_le hc hlogb)))
+      exact (log_le_log hn0 (by linarith)).trans
+        (le_mul_of_one_le_left (log_nonneg (by linarith)) hl')
+  -- For k = n and ℓ < 1, both scales are bounded by those for a single seed.
+  push Not at h
+  have heq : k = n := le_antisymm hkn h.1
+  have hc : (n.choose k : ℝ) ≤ n.choose 1 := by
+    rw [heq, Nat.choose_self, Nat.choose_one_right, Nat.cast_one]
+    linarith
+  obtain ⟨hK, -, hB, hF⟩ := schedule_size (n := n) hn (by decide : 0 < 1) (by omega) he he' hl
+  rw [Nat.cast_one] at hK hB hF
+  have hlog : 0 < log n := log_pos (by linarith)
+  have hb : 0 < logb 2 n := zero_lt_one.trans_le hlogb
+  have hc0 : (0 : ℝ) < n.choose k := Nat.cast_pos.mpr (Nat.choose_pos hkn)
+  have hα : 0 < 1 - exp (-1) := sub_pos.mpr (exp_lt_one_iff.mpr (by norm_num))
+  have hall (ω : Fin N → Finset V) := And.intro (P.length_le xs k ω) (P.stop_le xs k ω)
+  refine (P.integral_volume_le _ xs k μ hw hm (D := ∅) (fun ω _ => hall ω)
+    (fun ω _ => hall ω)).trans ?_
+  rw [measureReal_empty, zero_mul, add_zero, mul_right_comm (33024 : ℝ)]
+  have hw0 : 0 ≤ w := Nat.cast_nonneg _
+  refine (mul_le_mul (P.cap_size hK (le_trans ?_ hB) (le_trans ?_ hF) hp)
+    (mul_le_of_le_one_right hw0 hq) (mul_nonneg hw0 ENNReal.toReal_nonneg)
+    (by positivity)).trans (mul_le_mul_of_nonneg_right ?_ hw0)
+  · simp only [P, schedule, probeScale]
+    gcongr
+  · simp only [P, schedule, finalScale]
+    gcongr
+  · rw [heq]
+    field_simp
+    nlinarith [h.2]
 
 end Cslib.GameTheory.Network.IMM

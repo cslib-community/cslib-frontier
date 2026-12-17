@@ -107,7 +107,7 @@ theorem Schedule.run_eq :
       rw [next]
       split
       · rename_i hp
-        have heq := le_antisymm (P.stop_le_of_pass xs k ω (Nat.succ_pos i) (by omega) hp) hs
+        have heq := le_antisymm (P.stop_le_of_pass xs k ω (Nat.succ_pos i) hp) hs
         simp only [lower, heq, ite_eq_left (And.intro (Nat.succ_pos i) hp)]
       · rename_i hf'
         exact ih (i + 1) (by omega) hs fun h => hf' h.2

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Network.IMM.Execution
 public import CslibFrontier.GameTheory.Network.IMM.Parameters
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.ReachabilityCost
 public import CslibFrontier.GameTheory.Network.TriggeringModel
 import CslibFrontier.GameTheory.Network.IMM.Approximation
 import CslibFrontier.GameTheory.Network.IMM.Online
@@ -21,10 +22,13 @@ import Mathlib.Tactic.Positivity
 /-!
 # Influence maximization by martingales under the triggering model
 
-This module proves a step toward [TangShiXiao2015], Theorem 4, p. 1545.
-The machine running time remains open. Algorithm 3 keeps the samples used to estimate
-the lower bound in Algorithm 2. The proof controls all eligible prefixes simultaneously,
-including the one chosen by the algorithm.
+This module proves a step toward [TangShiXiao2015], Theorem 4, p. 1545. The expected
+machine running time remains open.
+[Issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903)
+tracks triggering-set sampling, threshold arithmetic and greedy selection on the Word-RAM.
+
+Algorithm 3 keeps the samples used to estimate the lower bound in Algorithm 2. The proof
+controls all eligible prefixes simultaneously, including the one chosen by the algorithm.
 
 ## Main definitions
 
@@ -32,6 +36,8 @@ including the one chosen by the algorithm.
 
 ## Main results
 
+* `TriggeringModel.imm_eq_map_run` identifies the joint law of the seeds, sample count,
+  probe count and charge with the law of `Schedule.run` on a finite independent tape.
 * `TriggeringModel.imm_approx_and_expected_work` proves the approximation guarantee
   and bounds the expected charge of the same run. A record has weight equal to
   the sum of `max 1 (inDegree v)` over its vertices, as in `TriggeringModel.cost_rrDraw`.
@@ -71,12 +77,22 @@ noncomputable def imm (xs : List V) (k : ℕ) (ε ℓ : ℝ) : PMF (Result V) :=
   let incoming := fun v => (G.inNeighbors v).toList
   evalWith M.rrHandler (P.online (rrCost incoming) xs k (rrDraw G) (P.horizon n))
 
+/-- Running IMM online has the same joint output law as running on an independent
+tape of RR sets. This identity needs no accuracy or sample size assumptions. -/
+theorem imm_eq_map_run (xs : List V) (k : ℕ) (ε ℓ : ℝ) :
+    let n := Fintype.card V
+    let P := schedule n k ε ℓ
+    let incoming := fun v => (G.inNeighbors v).toList
+    M.imm xs k ε ℓ =
+      (PMF.pi (fun _ : Fin (P.horizon n) => M.rrLaw)).map (P.run (rrCost incoming) xs k) := by
+  unfold imm
+  simp only [Schedule.evalWith_online, M.evalWith_rrDraw]
+
 omit [Nonempty V] in
 private theorem integral_charges [MeasurableSpace (Finset V)] [MeasurableSingletonClass (Finset V)]
     (hxs : O ⊆ xs.toFinset) (hn : 2 ≤ Fintype.card V)
     (hk : 0 < k) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ)
-    (hO : O.card = k) (hkq : (k : ℝ) ≤ Fintype.card V * hit μ O)
-    (hs : ∀ v, hit μ {v} ≤ hit μ O) :
+    (hO : O.card = k) (hs : ∀ v, hit μ {v} ≤ hit μ O) :
     let n := Fintype.card V
     let P := schedule n k ε ℓ
     let incoming := fun v => (G.inNeighbors v).toList
@@ -96,7 +112,7 @@ private theorem integral_charges [MeasurableSpace (Finset V)] [MeasurableSinglet
     unfold W
     exact_mod_cast rows
   have hvol : (∫ ω, vol ω ∂ν) ≤ 33024 * W * K :=
-    (integral_volume incoming hxs hn hk he he' hl hO hkq hs hN).trans
+    (integral_volume incoming hxs hn hk he he' hl hO hs hN).trans
       (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hw (by norm_num)) hK0)
   have hpoint (ω : Fin N → Finset V) :
       P.charges (rrCost incoming) xs k ω ≤ 2 * vol ω + 2 * K * W := by
@@ -134,12 +150,15 @@ private theorem confidence {n : ℕ} (hn : 2 ≤ n) (hl : 0 ≤ ℓ) :
   exact exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right
     (log_le_log hn0 (by linarith)) hl))
 
-/-- A step toward [TangShiXiao2015], Theorem 4. The machine running time remains open.
+/-- A step toward [TangShiXiao2015], Theorem 4. The expected running time of a concrete
+machine implementation remains open. The Word-RAM target is tracked in
+[issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903).
 On any finite triggering model on `n ≥ 2` vertices with `1 ≤ k ≤ n`, `0 < ε ≤ 1`
 and `ℓ ≥ 0`, Algorithm 3 selects exactly `k` seeds. With probability at least
 `1 - n^(-ℓ)` they achieve a `1 - 1/e - ε` fraction of the best influence.
-The confidence bound is informative for `ℓ > 0`. The expectation bounds the abstract
-`Schedule.charges` for generation, all selections and candidate slots. -/
+The confidence bound is informative for `ℓ > 0` and the approximation factor is positive
+for `ε < 1 - exp (-1)`. The expectation bounds the abstract `Schedule.charges` for
+generation, all selections and candidate slots. -/
 theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fintype.card V)
     (hk : 0 < k) (hkn : k ≤ Fintype.card V) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ) :
     let n := Fintype.card V
@@ -153,7 +172,7 @@ theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fint
         66050 * ((n : ℝ) + ∑ v, (G.inDegree v : ℝ)) * (((k : ℝ) + ℓ) * log n / ε ^ 2) := by
   intro n
   let P := schedule n k ε ℓ
-  simp only [imm, Schedule.evalWith_online, M.evalWith_rrDraw]
+  rw [M.imm_eq_map_run]
   let μ := M.rrLaw
   have hhit (S : Finset V) : M.influence S = n * hit μ S := M.influence_eq_card_mul_rr_hit S
   let : MeasurableSpace (Finset V) := ⊤
@@ -185,8 +204,7 @@ theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fint
         (show 0 < 1 / (n : ℝ) by positivity)).le.trans ?_
       exact mul_le_mul_of_nonneg_left ((div_le_iff₀' hn0).mpr
         ((show (1 : ℝ) ≤ k by exact_mod_cast hk).trans (hbase O hO))) (Nat.cast_nonneg _)
-    have fail := measure_failure (N := N) (μ := μ) hx he hl hO
-      (fun S h => hq S h.le) hbase ht
+    have fail := measure_failure (N := N) (μ := μ) hx he hl hO hbase ht
     let E := {ω : Fin N → Finset V | hit μ (P.seeds xs k ω) < (1 - exp (-1) - ε) * hit μ O}
     have good : 1 - 1 / (n : ℝ) ^ ℓ ≤ ν.real Eᶜ := by
       rw [measureReal_compl (Set.toFinite _).measurableSet, probReal_univ]
@@ -206,7 +224,7 @@ theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fint
     exact mul_le_mul_of_nonneg_left (le_of_not_gt hω) hn0.le
   · rw [PMF.tsum_map_toReal_mul _ (Set.toFinite _), tsum_fintype]
     have hh := integral_charges (G := G) (μ := μ) (N := N) hx hn hk he he' hl hO
-      (hbase O hO) (fun v => hq {v} (by rw [card_singleton]; exact hk)) (le_max_left _ _)
+      (fun v => hq {v} (by rw [card_singleton]; exact hk)) (le_max_left _ _)
     rw [← PMF.toMeasure_pi, _root_.PMF.integral_eq_sum] at hh
     simpa only [smul_eq_mul, Schedule.run_eq] using hh
 
