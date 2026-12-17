@@ -59,13 +59,18 @@ on `.decaps`, and `0` during extraction:
 * `advantage_twinDHKEMCCAWordGame_le`, `advantage_twinDHKEMCCAWordGame_le_expected_inv_order`,
   `advantage_twinDHKEMCCAWordGame_le_cdhWordGame`, `advantage_twinDHKEMCCAWordGame_le_cdhGame`:
   concrete `Q`-query reductions to `StrongTwinDH`, `WordCDH`, and `CDH`.
-* `StrongTwinDH.twinDHKEMROMINDCCA`, `WordCDH.twinDHKEMROMINDCCA`, `CDH.twinDHKEMROMINDCCA`:
-  asymptotic ROM IND-CCA theorems.
+* `WordCDH.twinDHKEMROMINDCCA`, `CDH.twinDHKEMROMINDCCA`: asymptotic ROM IND-CCA theorems (the
+  intermediate `StrongTwinDH` asymptotic step stays `private` while `StrongTwinDH` remains
+  unregistered in `manual/programs-crypto-and-probability/assumptions.md` pending primary-source
+  locator verification under #11843).
 
 ## Scope
 
-* Unregistered formalization tracked in #11843; primary-source Cash–Kiltz–Shoup version/locator
-  verification and `CslibFrontierResults/` registration remain deferred to #11843.
+* Unregistered formalization tracked in #11843; the `StrongTwinDH`-premised asymptotic step stays
+  `private` while `StrongTwinDH` remains unregistered in
+  `manual/programs-crypto-and-probability/assumptions.md` pending primary-source locator
+  verification under #11843 (matching `CslibFrontier/Crypto/Computational/TwinDH/Strong.lean`),
+  and `CslibFrontierResults/` registration remains deferred to #11843.
 
 ## Main definitions & results
 
@@ -83,7 +88,7 @@ on `.decaps`, and `0` during extraction:
 * Security reductions: `advantage_twinDHKEMCCAWordGame_le`,
   `advantage_twinDHKEMCCAWordGame_le_expected_inv_order`,
   `advantage_twinDHKEMCCAWordGame_le_cdhWordGame`, `advantage_twinDHKEMCCAWordGame_le_cdhGame`,
-  `StrongTwinDH.twinDHKEMROMINDCCA`, `WordCDH.twinDHKEMROMINDCCA`, `CDH.twinDHKEMROMINDCCA`
+  `WordCDH.twinDHKEMROMINDCCA`, `CDH.twinDHKEMROMINDCCA`
 
 ## References
 
@@ -1808,9 +1813,7 @@ private theorem strongTwinDHWordExperiment_eq_bind (keyLen : ℕ → ℕ)
             F.strongTwinDHWordAt keyLen adversary n d x₁ x₂ y := by
   simp only [strongTwinDHWordExperiment, twinDHKEMToStrongTwinDHWord, strongTwinDHWordAt,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
-    ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_bind, PMF.pure_bind, BitString.uniformList, BitString, PMF.bind_map,
-    Function.comp_def]
+    BitString.eval_sampleList, ProbComp.eval_uniform, BitString.uniformList, BitString, pmf_norm]
 
 private theorem advantage_twinDHKEMCCAWordIdealGame_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
     (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool) (n : ℕ) :
@@ -1950,8 +1953,8 @@ theorem advantage_twinDHKEMCCAWordGame_le_cdhGame (setup : ℕ → PMF F.Desc) (
       F.isQueryBounded_twinDHKEMToStrongTwinDHWord keyLen adversary _ (hQ d hd x₁ x₂ y))
     le_rfl).trans_eq (by ring_nf))
 
-/-- Asymptotic ROM IND-CCA security from `StrongTwinDH`. -/
-theorem StrongTwinDH.twinDHKEMROMINDCCA {F : DecodablePrimeOrderGroupFamily}
+/-- Asymptotic ROM IND-CCA step from the unregistered intermediate `StrongTwinDH` notion. -/
+private theorem twinDHKEMROMINDCCA_of_strongTwinDH {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {keyLen : ℕ → ℕ} (hStrong : F.StrongTwinDH setup)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     F.TwinDHKEMROMINDCCA setup keyLen := by
@@ -1968,7 +1971,7 @@ theorem WordCDH.twinDHKEMROMINDCCA {F : DecodablePrimeOrderGroupFamily}
     (hDesc : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ L n)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     F.TwinDHKEMROMINDCCA setup keyLen :=
-  StrongTwinDH.twinDHKEMROMINDCCA (WordCDH.strongTwinDH hWordCDH hL hDesc) hkeyLen
+  twinDHKEMROMINDCCA_of_strongTwinDH (WordCDH.strongTwinDH hWordCDH hL hDesc) hkeyLen
 
 /-- Asymptotic ROM IND-CCA security from `CDH` under poly-bounded `encDesc`. -/
 theorem CDH.twinDHKEMROMINDCCA {F : DecodablePrimeOrderGroupFamily}
@@ -1977,6 +1980,6 @@ theorem CDH.twinDHKEMROMINDCCA {F : DecodablePrimeOrderGroupFamily}
     (hDesc : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ L n)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     F.TwinDHKEMROMINDCCA setup keyLen :=
-  StrongTwinDH.twinDHKEMROMINDCCA (CDH.strongTwinDH hCDH hL hDesc) hkeyLen
+  twinDHKEMROMINDCCA_of_strongTwinDH (CDH.strongTwinDH hCDH hL hDesc) hkeyLen
 
 end Cslib.Crypto.DecodablePrimeOrderGroupFamily
