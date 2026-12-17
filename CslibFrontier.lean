@@ -5304,6 +5304,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CriticalSystem
 public import CslibFrontier.Foundations.Data.MvPolynomial.WeightedHomogeneous
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Input
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializerBounds
+public import CslibFrontier.Crypto.Computational.TwinDH.HashedElGamal
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoefficientEvaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.CallRecursion
 public import CslibFrontier.Computability.Circuit.Boolean.Nechiporuk
