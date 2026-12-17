@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.MetricSpace.Lipschitz
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 /-!
 # Smooth switches with Lipschitz roots
@@ -111,7 +110,7 @@ private theorem exists_lipschitzWith_comp {g : ℝ → ℝ}
   refine (hK.dist_le_mul _ (projIcc 0 1 _ x).property _ (projIcc 0 1 _ y).property).trans ?_
   rw [Subtype.dist_eq] at hproj
   simp only [NNReal.coe_one, one_mul] at hproj
-  exact mul_le_mul_of_nonneg_left hproj K.property
+  exact mul_le_mul_of_nonneg_left hproj K.val_nonneg
 
 /-- Every positive power of the smooth transition is Lipschitz. -/
 theorem exists_lipschitzWith_rpow {p : ℝ} (hp : 0 < p) :
