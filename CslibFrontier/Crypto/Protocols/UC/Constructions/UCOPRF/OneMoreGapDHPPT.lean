@@ -468,7 +468,8 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
     cases hlu : st.table.lookup m with
     | some y₀ =>
       simp only [hlu, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨rfl, rfl⟩; omega
+      rcases hm with ⟨rfl, rfl⟩
+      omega
     | none =>
       simp only [hlu, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
         PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
@@ -507,7 +508,8 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
           cases hlu : st.h1Other.lookup (F.encDesc d', x) with
           | some w₀ =>
             simp only [hlu, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hho
-            rcases hho with ⟨rfl, rfl⟩; omega
+            rcases hho with ⟨rfl, rfl⟩
+            omega
           | none =>
             simp only [hlu, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
               PMF.mem_support_pure_iff, Prod.mk.injEq] at hho
@@ -552,11 +554,14 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
   simp only [oprfOMStep] at hstep
   split_ifs at hstep
   · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-    subst hstep; exact ⟨hinv_same, Nat.le_add_right _ _⟩
+    subst hstep
+    exact ⟨hinv_same, Nat.le_add_right _ _⟩
   · rcases q with ⟨i, xq⟩ | (_ | (netQ | (⟨i, roQ⟩ | roQ)))
-    · dsimp only at hstep; split_ifs at hstep
+    · dsimp only at hstep
+      split_ifs at hstep
       · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-        subst hstep; exact ⟨hinv_same, Nat.le_add_right _ _⟩
+        subst hstep
+        exact ⟨hinv_same, Nat.le_add_right _ _⟩
       · cases xq with
         | allow =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
@@ -573,12 +578,15 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
           exact ⟨⟨hni', hh1Inv, htabInv⟩, by enc_len [encOMRedState_apply, omExecPayloadLen]⟩
         | _ =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-          subst hstep; exact ⟨hinv_same, Nat.le_add_right _ _⟩
+          subst hstep
+          exact ⟨hinv_same, Nat.le_add_right _ _⟩
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-      subst hstep; exact ⟨hinv_same, Nat.le_add_right _ _⟩
+      subst hstep
+      exact ⟨hinv_same, Nat.le_add_right _ _⟩
     · cases netQ with
       | deliverToServer msg =>
-        dsimp only at hstep; split_ifs at hstep
+        dsimp only at hstep
+        split_ifs at hstep
         · simp only [queryOMDHEval, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
             ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_map, Prod.map,
             id_eq, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
@@ -588,11 +596,14 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
             List.length_take_le _ _
           exact ⟨hinv_same, by enc_len [encOMRedState_apply, omExecPayloadLen]⟩
         · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-          subst hstep; exact ⟨hinv_same, Nat.le_add_right _ _⟩
+          subst hstep
+          exact ⟨hinv_same, Nat.le_add_right _ _⟩
       | _ =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-        subst hstep; exact ⟨hinv_same, Nat.le_add_right _ _⟩
-    · dsimp only at hstep; split_ifs at hstep
+        subst hstep
+        exact ⟨hinv_same, Nat.le_add_right _ _⟩
+    · dsimp only at hstep
+      split_ifs at hstep
       · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
           PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
         rcases hstep with ⟨⟨⟨v, st''⟩, ext1⟩, hro, rfl⟩
@@ -600,7 +611,8 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
         refine ⟨hinv', hlen'.trans ?_⟩
         cases roQ <;> simp [omExecPayloadLen]
       · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-        subst hstep; exact ⟨hinv_same, Nat.le_add_right _ _⟩
+        subst hstep
+        exact ⟨hinv_same, Nat.le_add_right _ _⟩
     · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
       rcases hstep with ⟨⟨⟨v, st''⟩, ext1⟩, hro, rfl⟩

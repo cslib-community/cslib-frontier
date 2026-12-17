@@ -1060,20 +1060,32 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
   rcases q with ⟨i, inp⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
   · simp only [unifiedStep] at hx
     split_ifs at hx
-    · supp_cases hx; exact ⟨trivial, hs⟩
+    · supp_cases hx
+      exact ⟨trivial, hs⟩
     · cases inp with
-      | params => supp_cases hx; exact ⟨rfl, hs⟩
-      | allow => supp_cases hx; exact ⟨trivial, ⟨hs.resp, hs.ready, hs.h1Other, hs.h2, hs.table⟩⟩
+      | params =>
+        supp_cases hx
+        exact ⟨rfl, hs⟩
+      | allow =>
+        supp_cases hx
+        exact ⟨trivial, ⟨hs.resp, hs.ready, hs.h1Other, hs.h2, hs.table⟩⟩
       | serverEval msg =>
         supp_cases hx with ⟨⟨_, h1'⟩, -, ⟨y, tab'⟩, htab, rfl⟩
         obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
         exact ⟨hy, ⟨hs.resp, hs.ready, hs.h1Other, hs.h2, htab'⟩⟩
-      | eval _ | poll => supp_cases hx; exact ⟨trivial, hs⟩
+      | eval _ | poll =>
+        supp_cases hx
+        exact ⟨trivial, hs⟩
     · cases inp with
-      | params => supp_cases hx; exact ⟨rfl, hs⟩
+      | params =>
+        supp_cases hx
+        exact ⟨rfl, hs⟩
       | eval msg =>
         cases hp : s.pending with
-        | some _ => simp only [hp, PMF.mem_support_pure_iff] at hx; subst hx; exact ⟨trivial, hs⟩
+        | some _ =>
+          simp only [hp, PMF.mem_support_pure_iff] at hx
+          subst hx
+          exact ⟨trivial, hs⟩
         | none =>
           simp only [hp] at hx
           supp_cases hx with ⟨⟨_, h1'⟩, -, rSim, -, rfl⟩
@@ -1084,10 +1096,15 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
         cases hr : s.ready with
         | none => simp [OPRFReplyFits]
         | some y => exact hs.ready y hr
-      | serverEval _ | allow => supp_cases hx; exact ⟨trivial, hs⟩
-  · supp_cases hx [unifiedStep]; exact ⟨trivial, hs⟩
+      | serverEval _ | allow =>
+        supp_cases hx
+        exact ⟨trivial, hs⟩
+  · supp_cases hx [unifiedStep]
+    exact ⟨trivial, hs⟩
   · cases nq with
-    | readParams => supp_cases hx [unifiedStep]; exact ⟨rfl, hs⟩
+    | readParams =>
+      supp_cases hx [unifiedStep]
+      exact ⟨rfl, hs⟩
     | readBlinded =>
       supp_cases hx [unifiedStep]
       refine ⟨?_, hs⟩
@@ -1105,35 +1122,48 @@ private theorem unifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
       split_ifs at hx with hall
       · supp_cases hx
         have hisElem : F.isElem (d, a) = true := by
-          simp only [allowDeliverToServer, Bool.and_eq_true] at hall; exact hall.2
+          simp only [allowDeliverToServer, Bool.and_eq_true] at hall
+          exact hall.2
         refine ⟨trivial, ⟨fun w hw => ?_, hs.ready, hs.h1Other, hs.h2, hs.table⟩⟩
-        dsimp only at hw; simp only [Option.some.injEq] at hw; subst hw
+        dsimp only at hw
+        simp only [Option.some.injEq] at hw
+        subst hw
         exact (length_smul_le_elemLenBound_of_isElem F hisElem).trans hB
-      · supp_cases hx; exact ⟨trivial, hs⟩
+      · supp_cases hx
+        exact ⟨trivial, hs⟩
     | deliverToClient b =>
       simp only [unifiedStep] at hx
       cases hp : s.pending with
-      | none => simp only [hp, PMF.mem_support_pure_iff] at hx; subst hx; exact ⟨trivial, hs⟩
+      | none =>
+        simp only [hp, PMF.mem_support_pure_iff] at hx
+        subst hx
+        exact ⟨trivial, hs⟩
       | some p =>
         simp only [hp] at hx
         split_ifs at hx
         · supp_cases hx with ⟨⟨y, tab'⟩, htab, rfl⟩
           obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
           refine ⟨trivial, ⟨hs.resp, fun y' hy' => ?_, hs.h1Other, hs.h2, htab'⟩⟩
-          dsimp only at hy'; simp only [Option.some.injEq] at hy'; exact hy' ▸ hy
+          dsimp only at hy'
+          simp only [Option.some.injEq] at hy'
+          exact hy' ▸ hy
         · supp_cases hx with ⟨⟨y, tab'⟩, htab, rfl⟩
           obtain ⟨hy, htab'⟩ := stepTableFn_fits hs.table htab
           refine ⟨trivial, ⟨fun _ hw => by simp at hw, fun y' hy' => ?_,
             hs.h1Other, hs.h2, htab'⟩⟩
-          dsimp only at hy'; simp only [Option.some.injEq] at hy'; exact hy' ▸ hy
-        · supp_cases hx; exact ⟨trivial, hs⟩
+          dsimp only at hy'
+          simp only [Option.some.injEq] at hy'
+          exact hy' ▸ hy
+        · supp_cases hx
+          exact ⟨trivial, hs⟩
   · simp only [unifiedStep] at hx
     split_ifs at hx
     · supp_cases hx with ⟨⟨v, s'', b''⟩, hv, rfl⟩
       have hq' : OPRFROElemBound F B roQ := by cases roQ <;> exact hq
       have hro := unifiedROStep_replyFits F outBits κ C d k isReal B hB roQ s hs hq' hv
       cases v <;> exact hro
-    · supp_cases hx; exact ⟨trivial, hs⟩
+    · supp_cases hx
+      exact ⟨trivial, hs⟩
   · simp only [unifiedStep] at hx
     supp_cases hx with ⟨⟨v, s'', b''⟩, hv, rfl⟩
     have hq' : OPRFROElemBound F B roQ := by cases roQ <;> exact hq

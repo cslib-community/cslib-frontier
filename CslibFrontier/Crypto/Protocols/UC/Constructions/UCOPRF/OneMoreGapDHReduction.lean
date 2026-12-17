@@ -542,9 +542,11 @@ theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits :
     · trivial
     · cases roQ <;> simp [oprfDummyReply, OPRFReplyFits, encNat]
   · rcases q with ⟨i, qi⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
-    · dsimp only at hx; split_ifs at hx
+    · dsimp only at hx
+      split_ifs at hx
       · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-        subst hx; exact ⟨hst, trivial⟩
+        subst hx
+        exact ⟨hst, trivial⟩
       · cases qi with
         | serverEval msg =>
           simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
@@ -556,22 +558,28 @@ theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits :
           exact ⟨⟨hst.resp, hh1', hst.h1Other, hst.h2, htab'⟩, hy⟩
         | params =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨hst, rfl⟩
+          subst hx
+          exact ⟨hst, rfl⟩
         | allow =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨⟨hst.resp, hst.h1, hst.h1Other, hst.h2, hst.table⟩, trivial⟩
+          subst hx
+          exact ⟨⟨hst.resp, hst.h1, hst.h1Other, hst.h2, hst.table⟩, trivial⟩
         | _ =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨hst, trivial⟩
+          subst hx
+          exact ⟨hst, trivial⟩
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-      subst hx; exact ⟨hst, trivial⟩
+      subst hx
+      exact ⟨hst, trivial⟩
     · cases nq with
       | readParams =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-        subst hx; exact ⟨hst, rfl⟩
+        subst hx
+        exact ⟨hst, rfl⟩
       | readBlinded =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-        subst hx; exact ⟨hst, trivial⟩
+        subst hx
+        exact ⟨hst, trivial⟩
       | readResponse =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
         subst hx
@@ -580,7 +588,8 @@ theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits :
         | none => trivial
         | some w => exact hst.resp w hr
       | deliverToServer a =>
-        dsimp only at hx; split_ifs at hx
+        dsimp only at hx
+        split_ifs at hx
         · simp only [queryOMDHEval, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
             ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_map,
             Function.comp_def, Prod.map, id_eq, PMF.mem_support_bind_iff,
@@ -588,14 +597,18 @@ theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits :
           rcases hx with ⟨⟨w, ext1⟩, -, rfl⟩
           have hw : (List.take (F.elemLenBound inp.groupParameters) w).length ≤ B :=
             (List.length_take_le _ _).trans hB
-          exact ⟨⟨fun _ heq => by cases heq; exact hw, hst.h1, hst.h1Other, hst.h2, hst.table⟩,
-            trivial⟩
+          exact ⟨⟨fun _ heq => by
+            cases heq
+            exact hw, hst.h1, hst.h1Other, hst.h2, hst.table⟩, trivial⟩
         · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨hst, trivial⟩
+          subst hx
+          exact ⟨hst, trivial⟩
       | deliverToClient _ =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-        subst hx; exact ⟨hst, trivial⟩
-    · dsimp only at hx; split_ifs at hx
+        subst hx
+        exact ⟨hst, trivial⟩
+    · dsimp only at hx
+      split_ifs at hx
       · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
           PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hx
         rcases hx with ⟨⟨⟨v, st'⟩, ext1⟩, hro, rfl⟩
@@ -603,7 +616,8 @@ theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits :
           (by cases roQ <;> exact hq) oracle ext hro
         exact ⟨hst', by cases v <;> exact hv⟩
       · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-        subst hx; exact ⟨hst, trivial⟩
+        subst hx
+        exact ⟨hst, trivial⟩
     · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hx
       rcases hx with ⟨⟨⟨v, st'⟩, ext1⟩, hro, rfl⟩
@@ -998,13 +1012,16 @@ private theorem omStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : �
   by_cases hwon : st.won = true
   · simp only [hwon, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
       Prod.mk.injEq] at hrun
-    rcases hrun with ⟨⟨_, rfl⟩, rfl⟩; exact hinv
+    rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
+    exact hinv
   · have hwf : st.won = false := Bool.eq_false_iff.mpr hwon
     simp only [hwf, Bool.false_eq_true, ↓reduceIte] at hrun
     rcases q with ⟨i, qi⟩ | (_ | (nq | (⟨i, roQ⟩ | roQ)))
-    · dsimp only at hrun; split_ifs at hrun
+    · dsimp only at hrun
+      split_ifs at hrun
       · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
-        rcases hrun with ⟨⟨_, rfl⟩, rfl⟩; exact hinv
+        rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
+        exact hinv
       · cases qi with
         | allow =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
@@ -1033,9 +1050,11 @@ private theorem omStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : �
             fun hw => by simp at hw⟩
         | _ =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
-          rcases hrun with ⟨⟨_, rfl⟩, rfl⟩; exact hinv
+          rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
+          exact hinv
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
-      rcases hrun with ⟨⟨_, rfl⟩, rfl⟩; exact hinv
+      rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
+      exact hinv
     · cases nq with
       | deliverToServer a =>
         by_cases hall : (decide (st.serverUsed < st.allowed) && F.isElem (d, a)) = true
@@ -1046,7 +1065,8 @@ private theorem omStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : �
             F.runWith_queryOMDHEval_of_isElem d k le_rfl ha, ProbOracleComp.runWith_pure,
             PMF.pure_bind, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
           rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
-          have hev := hinv.evalCount_eq; dsimp only at hev
+          have hev := hinv.evalCount_eq
+          dsimp only at hev
           exact {
             nextIdx_eq := hinv.nextIdx_eq
             evalCount_eq := by simp [hev]
@@ -1061,17 +1081,21 @@ private theorem omStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : �
             won_accept := fun hw => by simp at hw }
         · simp only [hall, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
             PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
-          rcases hrun with ⟨⟨_, rfl⟩, rfl⟩; exact hinv
+          rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
+          exact hinv
       | _ =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
-        rcases hrun with ⟨⟨_, rfl⟩, rfl⟩; exact hinv
-    · dsimp only at hrun; split_ifs at hrun
+        rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
+        exact hinv
+    · dsimp only at hrun
+      split_ifs at hrun
       · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
           PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
         rcases hrun with ⟨⟨⟨v, st1⟩, om1⟩, hro, ⟨_, rfl⟩, rfl⟩
         exact omROStep_inv F outBits κ d k roQ st om hinv hwf hro
       · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
-        rcases hrun with ⟨⟨_, rfl⟩, rfl⟩; exact hinv
+        rcases hrun with ⟨⟨_, rfl⟩, rfl⟩
+        exact hinv
     · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrun
       rcases hrun with ⟨⟨⟨v, st1⟩, om1⟩, hro, ⟨_, rfl⟩, rfl⟩

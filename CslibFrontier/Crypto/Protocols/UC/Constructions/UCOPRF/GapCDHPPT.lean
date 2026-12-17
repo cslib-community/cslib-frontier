@@ -504,7 +504,8 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
   simp only [oprfGapStep] at hstep
   split_ifs at hstep
   · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-    subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+    subst hstep
+    exact ⟨hst, Nat.le_add_right _ _⟩
   · have hlen_ensure : ∀ (m : List Bool) (r : ℕ) (h1' : List (List Bool × ℕ)),
         (r, h1') ∈ (ensureGapH1 F κ d m st.h1).eval.support →
         (encList (encProd encBits encNat) h1').length ≤
@@ -515,7 +516,8 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
       cases hlu : st.h1.lookup m with
       | some r₀ =>
         simp only [hlu, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨rfl, rfl⟩; omega
+        rcases hm with ⟨rfl, rfl⟩
+        omega
       | none =>
         simp only [hlu, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
           PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
@@ -538,7 +540,8 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
       cases hlu : st.table.lookup m with
       | some y₀ =>
         simp only [hlu, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨rfl, rfl⟩; omega
+        rcases hm with ⟨rfl, rfl⟩
+        omega
       | none =>
         simp only [hlu, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
           PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
@@ -546,7 +549,8 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
         have hyl := mem_support_dyadicSample_length outBits κ hy₀
         enc_len
     rcases q with ⟨i, xq⟩ | (_ | (netQ | (_ | roQ)))
-    · dsimp only at hstep; split_ifs at hstep
+    · dsimp only at hstep
+      split_ifs at hstep
       · cases xq with
         | allow =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
@@ -563,13 +567,15 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
           exact ⟨htabInv, by enc_len [encGapRedState_apply, oprfExecPayloadLen]⟩
         | _ =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-          subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+          subst hstep
+          exact ⟨hst, Nat.le_add_right _ _⟩
       · cases xq with
         | eval msg =>
           cases hp : st.pending with
           | some _ =>
             simp only [hp, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-            subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+            subst hstep
+            exact ⟨hst, Nat.le_add_right _ _⟩
           | none =>
             simp only [hp, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
               ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def,
@@ -582,17 +588,21 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
             exact ⟨hst, by enc_len [encGapRedState_apply, oprfExecPayloadLen, hp]⟩
         | _ =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-          subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+          subst hstep
+          exact ⟨hst, Nat.le_add_right _ _⟩
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-      subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+      subst hstep
+      exact ⟨hst, Nat.le_add_right _ _⟩
     · cases netQ with
       | deliverToServer msg =>
         cases hp : st.pending with
         | none =>
           simp only [hp, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-          subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+          subst hstep
+          exact ⟨hst, Nat.le_add_right _ _⟩
         | some p =>
-          simp only [hp] at hstep; split_ifs at hstep
+          simp only [hp] at hstep
+          split_ifs at hstep
           · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
             subst hstep
             have hsucc := length_encNat_succ_le st.serverUsed
@@ -601,14 +611,17 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
               length_smul_le_elemLenBound_of_isElem F (a := p.2) hlr.2
             exact ⟨hst, by enc_len [encGapRedState_apply, oprfExecPayloadLen, hp]⟩
           · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-            subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+            subst hstep
+            exact ⟨hst, Nat.le_add_right _ _⟩
       | deliverToClient msg =>
         cases hp : st.pending with
         | none =>
           simp only [hp, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-          subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+          subst hstep
+          exact ⟨hst, Nat.le_add_right _ _⟩
         | some p =>
-          simp only [hp] at hstep; split_ifs at hstep
+          simp only [hp] at hstep
+          split_ifs at hstep
           · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
               ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def,
               PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
@@ -616,15 +629,19 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
             obtain ⟨hy, htabInv, htabL⟩ := hlen_tab p.1 y tab' htab
             have hpend : 2 * p.1.length ≤
                 (encOption (encProd encBits encNat) st.pending).length := by
-              rw [hp]; enc_len
+              rw [hp]
+              enc_len
             exact ⟨htabInv, by enc_len [encGapRedState_apply, oprfExecPayloadLen]⟩
           · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-            subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+            subst hstep
+            exact ⟨hst, Nat.le_add_right _ _⟩
       | _ =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-        subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+        subst hstep
+        exact ⟨hst, Nat.le_add_right _ _⟩
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hstep
-      subst hstep; exact ⟨hst, Nat.le_add_right _ _⟩
+      subst hstep
+      exact ⟨hst, Nat.le_add_right _ _⟩
     · rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hstep
       rcases hstep with ⟨⟨⟨v, st''⟩, ext1⟩, hro, hpure⟩
       simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hpure
@@ -652,7 +669,8 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
             cases hlu : st.h1Other.lookup (F.encDesc d', x) with
             | some w₀ =>
               simp only [hlu, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hho
-              rcases hho with ⟨rfl, rfl⟩; omega
+              rcases hho with ⟨rfl, rfl⟩
+              omega
             | none =>
               simp only [hlu, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
                 PMF.mem_support_pure_iff, Prod.mk.injEq] at hho
@@ -665,7 +683,8 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
         cases hlu : st.h2.lookup (x, w) with
         | some y =>
           simp only [hlu, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hro
-          cases hro; exact ⟨hst, Nat.le_add_right _ _⟩
+          cases hro
+          exact ⟨hst, Nat.le_add_right _ _⟩
         | none =>
           simp only [hlu, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
             ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def,
@@ -688,7 +707,8 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
                   (a := powMod (F.order inp.groupParameters) r (F.order inp.groupParameters - 2))
                   ((Bool.and_eq_true _ _).mp hcond).2
               enc_len
-            · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; enc_len
+            · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+              enc_len
           exact ⟨hst, by enc_len [encGapRedState_apply, oprfExecPayloadLen]⟩
 
 private theorem gapWordHandler_preserve (F : DecodablePrimeOrderGroupFamily)

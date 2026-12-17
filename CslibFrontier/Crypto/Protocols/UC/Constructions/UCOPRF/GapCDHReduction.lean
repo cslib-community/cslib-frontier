@@ -387,16 +387,20 @@ theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits 
   simp only [oprfGapStep] at hx
   split_ifs at hx
   · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-    subst hx; exact ⟨oprfReplyFits_dummy F inp.groupParameters B (outBits inp.secParam) q, hst⟩
+    subst hx
+    exact ⟨oprfReplyFits_dummy F inp.groupParameters B (outBits inp.secParam) q, hst⟩
   · rcases q with ⟨i, xq⟩ | (_ | (nq | (_ | roQ)))
-    · dsimp only at hx; split_ifs at hx
+    · dsimp only at hx
+      split_ifs at hx
       · cases xq with
         | params =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨rfl, hst⟩
+          subst hx
+          exact ⟨rfl, hst⟩
         | allow =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨trivial, ⟨hst.resp, hst.ready, hst.h1Other, hst.h2, hst.table⟩⟩
+          subst hx
+          exact ⟨trivial, ⟨hst.resp, hst.ready, hst.h1Other, hst.h2, hst.table⟩⟩
         | serverEval msg =>
           simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
             ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
@@ -406,16 +410,19 @@ theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits 
           exact ⟨hy, ⟨hst.resp, hst.ready, hst.h1Other, hst.h2, htab'⟩⟩
         | eval _ | poll =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨trivial, hst⟩
+          subst hx
+          exact ⟨trivial, hst⟩
       · cases xq with
         | params =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨rfl, hst⟩
+          subst hx
+          exact ⟨rfl, hst⟩
         | eval msg =>
           cases hp : st.pending with
           | some _ =>
             simp only [hp, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-            subst hx; exact ⟨trivial, hst⟩
+            subst hx
+            exact ⟨trivial, hst⟩
           | none =>
             simp only [hp, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
               ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def,
@@ -431,13 +438,16 @@ theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits 
           | some y => exact hst.ready y hry
         | serverEval _ | allow =>
           simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨trivial, hst⟩
+          subst hx
+          exact ⟨trivial, hst⟩
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-      subst hx; exact ⟨trivial, hst⟩
+      subst hx
+      exact ⟨trivial, hst⟩
     · cases nq with
       | readParams =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-        subst hx; exact ⟨rfl, hst⟩
+        subst hx
+        exact ⟨rfl, hst⟩
       | readBlinded =>
         simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
         subst hx
@@ -456,22 +466,27 @@ theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits 
         cases hp : st.pending with
         | none =>
           simp only [hp, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨trivial, hst⟩
+          subst hx
+          exact ⟨trivial, hst⟩
         | some p =>
           simp only [hp] at hx
           split_ifs at hx
           · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
             subst hx
             refine ⟨trivial, ⟨fun w hw => ?_, hst.ready, hst.h1Other, hst.h2, hst.table⟩⟩
-            dsimp only at hw; simp only [Option.some.injEq] at hw; subst hw
+            dsimp only at hw
+            simp only [Option.some.injEq] at hw
+            subst hw
             exact (length_smul_le_elemLenBound_of_isElem F hr).trans hB
           · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-            subst hx; exact ⟨trivial, hst⟩
+            subst hx
+            exact ⟨trivial, hst⟩
       | deliverToClient b =>
         cases hp : st.pending with
         | none =>
           simp only [hp, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact ⟨trivial, hst⟩
+          subst hx
+          exact ⟨trivial, hst⟩
         | some p =>
           simp only [hp] at hx
           split_ifs at hx
@@ -482,11 +497,15 @@ theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits 
             obtain ⟨hy, htab'⟩ := mem_support_stepTableList_fits hst.table htab
             refine ⟨trivial, ⟨fun _ h => by simp at h, fun y' hy' => ?_,
               hst.h1Other, hst.h2, htab'⟩⟩
-            dsimp only at hy'; simp only [Option.some.injEq] at hy'; exact hy' ▸ hy
+            dsimp only at hy'
+            simp only [Option.some.injEq] at hy'
+            exact hy' ▸ hy
           · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-            subst hx; exact ⟨trivial, hst⟩
+            subst hx
+            exact ⟨trivial, hst⟩
     · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-      subst hx; exact ⟨trivial, hst⟩
+      subst hx
+      exact ⟨trivial, hst⟩
     · rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hx
       rcases hx with ⟨⟨⟨v, st'⟩, ext'⟩, hv, hpure⟩
       simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hpure
@@ -605,9 +624,11 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
   simp only [gapStepEval, oprfGapStep] at hx
   split_ifs at hx
   · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-    subst hx; exact hinv
+    subst hx
+    exact hinv
   · rcases q with ⟨i, inp⟩ | (_ | (nq | (_ | roQ)))
-    · dsimp only at hx; split_ifs at hx
+    · dsimp only at hx
+      split_ifs at hx
       · cases inp with
         | serverEval msg =>
           simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
@@ -617,14 +638,16 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
           exact ⟨(mem_support_ensureGapH1 hinv.1 hr).2, hinv.2.1, hinv.2.2⟩
         | _ =>
           simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact hinv
+          subst hx
+          exact hinv
       · cases inp with
         | eval msg =>
           cases hp : st.pending with
           | some _ =>
             simp only [hp, ProbOracleComp.run_pure, ProbComp.eval_pure,
               PMF.mem_support_pure_iff] at hx
-            subst hx; exact hinv
+            subst hx
+            exact hinv
           | none =>
             simp only [hp, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
               ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -632,34 +655,43 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
             rcases hx with ⟨⟨r, h1'⟩, hr, rSim, hrSim, rfl⟩
             exact ⟨(mem_support_ensureGapH1 hinv.1 hr).2,
               fun _ _ heq => by
-                cases heq; exact F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hrSim,
+                cases heq
+                exact F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hrSim,
               hinv.2.2⟩
         | _ =>
           simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-          subst hx; exact hinv
+          subst hx
+          exact hinv
     · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-      subst hx; exact hinv
+      subst hx
+      exact hinv
     · cases nq with
       | deliverToServer _ =>
         cases hp : st.pending with
         | none =>
           simp only [hp, ProbOracleComp.run_pure, ProbComp.eval_pure,
             PMF.mem_support_pure_iff] at hx
-          subst hx; exact hinv
+          subst hx
+          exact hinv
         | some _ =>
-          simp only [hp] at hx; split_ifs at hx
+          simp only [hp] at hx
+          split_ifs at hx
           · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-            subst hx; exact ⟨hinv.1, fun x r h => hinv.2.1 x r (hp.trans h), hinv.2.2⟩
+            subst hx
+            exact ⟨hinv.1, fun x r h => hinv.2.1 x r (hp.trans h), hinv.2.2⟩
           · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-            subst hx; exact hinv
+            subst hx
+            exact hinv
       | deliverToClient _ =>
         cases hp : st.pending with
         | none =>
           simp only [hp, ProbOracleComp.run_pure, ProbComp.eval_pure,
             PMF.mem_support_pure_iff] at hx
-          subst hx; exact hinv
+          subst hx
+          exact hinv
         | some _ =>
-          simp only [hp] at hx; split_ifs at hx
+          simp only [hp] at hx
+          split_ifs at hx
           · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
               ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
               PMF.mem_support_pure_iff] at hx
@@ -667,15 +699,19 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
             exact ⟨hinv.1, fun _ _ h => by simp at h, hinv.2.2⟩
           · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure,
               PMF.mem_support_pure_iff] at hx
-            subst hx; exact hinv
+            subst hx
+            exact hinv
       | _ =>
         simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-        subst hx; exact hinv
+        subst hx
+        exact hinv
     · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-      subst hx; exact hinv
+      subst hx
+      exact hinv
     · cases roQ with
       | hashGroup d' msg =>
-        simp only [oprfGapROStep] at hx; split_ifs at hx
+        simp only [oprfGapROStep] at hx
+        split_ifs at hx
         · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
             ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
             PMF.mem_support_pure_iff] at hx
@@ -686,25 +722,30 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
             ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
             PMF.mem_support_pure_iff] at hx
           rcases hx with ⟨⟨v, st'⟩, ⟨⟨w, ho'⟩, -, he1⟩, rfl⟩
-          cases he1; exact hinv
+          cases he1
+          exact hinv
       | hashOut msg w =>
         simp only [oprfGapROStep] at hx
         cases hlu : st.h2.lookup (msg, w) with
         | some _ =>
           simp only [hlu, ProbOracleComp.run_bind, ProbOracleComp.run_pure, ProbComp.eval_bind,
             ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hx
-          rcases hx with ⟨⟨v, st'⟩, he1, rfl⟩; cases he1; exact hinv
+          rcases hx with ⟨⟨v, st'⟩, he1, rfl⟩
+          cases he1
+          exact hinv
         | none =>
           simp only [hlu, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
             ProbOracleComp.run_pure, F.run_queryDDHWord, ProbComp.eval_bind, ProbComp.eval_pure,
             PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hx
           rcases hx with ⟨⟨v, st'⟩, ⟨⟨r, h1'⟩, hr, isDH, hisDH, y, -, he1⟩, rfl⟩
-          cases hisDH; cases he1
+          cases hisDH
+          cases he1
           obtain ⟨⟨hr1, hrlt⟩, hh1'⟩ := mem_support_ensureGapH1 hinv.1 hr
           refine ⟨hh1', hinv.2.1, fun w' hw' => ?_⟩
           by_cases hddh : (F.ddhOraclePred d b
               (F.smul (d, r, F.encode d (a • F.generator d))) w && F.isElem (d, w)) = true
-          · simp only [hddh, ↓reduceIte, Option.some.injEq] at hw'; subst hw'
+          · simp only [hddh, ↓reduceIte, Option.some.injEq] at hw'
+            subst hw'
             have hpred := ((Bool.and_eq_true _ _).mp hddh).1
             rw [F.smul_encode, Units.smul_def, smul_smul] at hpred
             obtain ⟨U, hU1, hU2⟩ := (F.ddhOraclePred_eq_true_iff d b _ w).mp hpred
@@ -1117,7 +1158,8 @@ private theorem bad_empty_le_gapCDH_from_step_bound (F : DecodablePrimeOrderGrou
     exact (PMF.coe_le_one _ _).trans le_self_add
   · let au : (ZMod (F.order d))ˣ := Units.mk0 a ha
     have hne0 : (F.encode d (a • F.generator d) == F.encode d 0) = false := by
-      rw [beq_eq_false_iff_ne]; intro h0
+      rw [beq_eq_false_iff_ne]
+      intro h0
       exact (smul_eq_zero.mp (F.encode_injective d h0)).elim ha (F.generator_ne_zero d)
     have hinv0 : GapInv F d au b {} :=
       ⟨fun _ _ h => by simp at h, fun _ _ h => by simp at h, fun _ h => by simp at h⟩
@@ -1144,7 +1186,8 @@ private theorem bad_empty_le_gapCDH_from_step_bound (F : DecodablePrimeOrderGrou
             PMF.pure (decide (res.2.solution.getD [] =
               F.encode d ((a * b) • F.generator d)))) true = _
       rw [show a • F.generator d = au • F.generator d from rfl,
-        eval_run_gapStep_eq_runWith F outBits κ d au b, ← PMF.bind_pure_comp]; rfl
+        eval_run_gapStep_eq_runWith F outBits κ d au b, ← PMF.bind_pure_comp]
+      rfl
     have hwin_le :
         ((ProbOracleComp.runWith (gapStepEval F outBits κ d au b)
           (absorbAdversary ∅ A Z κ z) {}).map fun x => x.2.solution.isSome) true ≤
@@ -1161,8 +1204,11 @@ private theorem bad_empty_le_gapCDH_from_step_bound (F : DecodablePrimeOrderGrou
           (absorbAdversary ∅ A Z κ z) {}).support
       · cases hsol : x.2.solution with
         | none => simp
-        | some w => have hw := (hinvAll x.1 x.2 hx).2.2 w hsol; simp [hw, au]
-      · rw [PMF.mem_support_iff, not_not] at hx; simp [hx]
+        | some w =>
+          have hw := (hinvAll x.1 x.2 hx).2.2 w hsol
+          simp [hw, au]
+      · rw [PMF.mem_support_iff, not_not] at hx
+        simp [hx]
     rw [hred_eq]
     exact (hstep au).trans (add_le_add hwin_le le_rfl)
 

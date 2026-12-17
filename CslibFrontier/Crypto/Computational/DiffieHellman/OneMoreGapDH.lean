@@ -81,7 +81,7 @@ with `dhWord = F.encode d (sk • challenges[challengeIndex])`.
 * `Cslib.Crypto.isOraclePPTOn_queryOMChallenge`, `Cslib.Crypto.isOraclePPTOn_queryOMDHEval`,
   `Cslib.Crypto.isOraclePPTOn_queryOMDDH`: strict oracle-PPT certificates for oracle helpers.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.runWith_queryOMChallenge`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.runWith_queryOMDHEval`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.runWith_queryOMDHEval_of_isElem`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.runWith_queryOMDDH`: exact oracle step laws.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.oneMoreGapDHAdvantage_guessZero`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDH.negligible_expected_inv_order`:
