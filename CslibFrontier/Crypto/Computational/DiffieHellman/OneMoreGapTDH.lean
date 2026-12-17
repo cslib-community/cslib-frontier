@@ -16,20 +16,19 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # One-More Gap Tweaked-Inversion Diffie–Hellman (`OneMoreGapTDH`)
 
 This module formalizes the interactive word-level One-More Gap Tweaked-Inversion Diffie–Hellman
-(`OneMoreGapTDH`) oracle game and its algebraic, self-reduction, query-conservation, and
-single-challenge Gap-Inversion-DH reduction properties over a `DecodablePrimeOrderGroupFamily`,
-matching the oracle and encoding conventions of
-`CslibFrontier/Crypto/Computational/DiffieHellman/GapCDH/Assumption.lean`.
+(`OneMoreGapTDH`) oracle game and its self-reduction, conservation, and single-challenge
+reduction properties over a `DecodablePrimeOrderGroupFamily`, matching the oracle and encoding
+conventions of `CslibFrontier/Crypto/Computational/DiffieHellman/GapCDH/Assumption.lean`.
 
-## Game specification
+## Game specification and relation to OM-Gap-SDHI
 
 Given a group-parameter generator `gen : ℕ → PMF F.Desc`, `oneMoreGapTDHGame F gen adv κ` samples
 `d ← gen κ` and a uniform secret key `sk ← ZMod (F.order d)`, exposes the public key
@@ -57,8 +56,22 @@ The adversary outputs `out : Output` consisting of a target tweak `t* = (out.tar
   and `(sk + t*) • Z = st.challenges[i]`, and
 * `(distinctValidIndices F d sk t* st.challenges out.solutions).card > st.evalCount t*`.
 
-This module defines the interactive game and concrete advantage `oneMoreGapTDHAdvantage` without
-declaring a registered asymptotic `Prop` hardness assumption.
+This game models the interactive one-more gap tweaked-inversion setting behind the `3HashSDHI`
+POPRF construction and one-more gap strong Diffie–Hellman inversion (OM-Gap-SDHI) assumption of
+Tyagi et al. (EUROCRYPT 2022 / ePrint 2021/864, locator not verified), adopted in IETF RFC 9497
+POPRF mode `0x02` under the name `3HashTDH` (locator not verified). Explicit modeling choices and
+potential deviations from the paper figure (whose exact specification was not verified here):
+
+* Challenges are sampled uniformly from nonzero (unit) multiples `(ZMod (F.order d))ˣ • g`
+  rather than all of `F.Carrier d` (excluding the identity element `0`).
+* The secret key `sk` is sampled uniformly over all of `ZMod (F.order d)` (including `0`);
+  whenever `sk + t = 0`, `tweakEval` returns `none` without incrementing `st.evalCount`,
+  `tweakDDH` returns `false`, and `oneMoreGapTDHAccept` rejects.
+* Per-tweak evaluation counters `st.evalCount` are keyed on `ZMod (F.order d)`, so natural-number
+  tweak representatives congruent modulo `F.order d` share one counter; malformed wire payloads and
+  out-of-subgroup words return `none`/`false` without incrementing `st.evalCount`.
+* This module defines the interactive game and concrete advantage `oneMoreGapTDHAdvantage` without
+  declaring a registered asymptotic `Prop` hardness assumption.
 
 ## Main definitions
 
@@ -85,33 +98,27 @@ declaring a registered asymptotic `Prop` hardness assumption.
   `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHAccept`,
   `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHExperiment`,
   `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHGame`,
-  `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHAdvantage`,
-  `Cslib.Crypto.OneMoreGapTDH.trivAdversary`:
-  challenger state, stateful oracle, acceptance predicate, interactive game, concrete advantage,
-  and trivial empty-output adversary.
+  `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHAdvantage`:
+  challenger state, stateful oracle, acceptance predicate, interactive game, and concrete advantage.
 * `Cslib.Crypto.OneMoreGapTDH.shiftAdversary`: black-box tweak-shift self-reduction shifting
   `sk ↦ sk + t₀` and `t ↦ t - t₀`.
 * `Cslib.Crypto.OneMoreGapTDH.gapInvDHExperiment`, `Cslib.Crypto.OneMoreGapTDH.gapInvDHGame`,
   `Cslib.Crypto.OneMoreGapTDH.gapInvDHAdvantage`,
   `Cslib.Crypto.OneMoreGapTDH.zeroQueryTDHToGapInvDH`,
   `Cslib.Crypto.OneMoreGapTDH.gapInvDHToOneMoreGapTDH`:
-  single-challenge Gap-Inversion-DH experiment and certified bidirectional reductions with the
-  single-challenge, zero-`tweakEval`, `t* = 0` specialization of `OneMoreGapTDH`.
+  single-challenge gap divisible-DH experiment (the gap form of `SolvesDivDH` from
+  `CslibFrontier/Crypto/Computational/DiffieHellman/Equivalents.lean`: given `(u • g, sk • g)` and
+  fixed-base DDH oracle `ddhFunctionOracle`, output `sk⁻¹ • (u • g)`) and certified bidirectional
+  reductions with the single-challenge, zero-`tweakEval`, `t* = 0` specialization of
+  `OneMoreGapTDH`.
 
 ## Main results
 
-* `Cslib.Crypto.OneMoreGapTDH.tweakDDH_iff_inv_smul`: algebraic equivalence
-  `(sk + t) • b = a ↔ b = (sk + t)⁻¹ • a` whenever `sk + t ≠ 0`.
 * `Cslib.Crypto.OneMoreGapTDH.tweakEvalReply_eq_some_iff_tweakDDHPred`: exact word-level
   agreement between `tweakEvalReply` and `tweakDDHPred`.
-* `Cslib.Crypto.OneMoreGapTDH.evalCount_le_totalQueries`,
-  `Cslib.Crypto.OneMoreGapTDH.challenges_length_le_totalQueries`,
-  `Cslib.Crypto.OneMoreGapTDH.distinctValidIndices_card_le_challenges_length`,
-  `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHAccept_implies_evalCount_lt_challenges_length`,
-  `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDH_win_le_one`,
-  `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDH_eq_zero_of_no_challenges`,
-  `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDH_trivAdversary_eq_zero`:
-  concrete query-budget and conservation invariants.
+* `Cslib.Crypto.OneMoreGapTDH.distinctValidIndices_card_le_challenges_length`,
+  `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHAccept_implies_evalCount_lt_challenges_length`:
+  distinct-index conservation invariants for `oneMoreGapTDHAccept`.
 * `Cslib.Crypto.OneMoreGapTDH.isOraclePPTOn_shiftAdversary`,
   `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDH_tweak_shift_equiv`,
   `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDHGame_shiftAdversary`,
@@ -120,19 +127,20 @@ declaring a registered asymptotic `Prop` hardness assumption.
 * `Cslib.Crypto.OneMoreGapTDH.isOraclePPTOn_zeroQueryTDHToGapInvDH`,
   `Cslib.Crypto.OneMoreGapTDH.oneMoreGapTDH_zeroQuery_reduces_to_gapInvDH`,
   `Cslib.Crypto.OneMoreGapTDH.isOraclePPTOn_gapInvDHToOneMoreGapTDH`,
-  `Cslib.Crypto.OneMoreGapTDH.gapInvDH_reduces_to_oneMoreGapTDH`,
-  `Cslib.Crypto.OneMoreGapTDH.invDH_eq_cdh_rebased`:
+  `Cslib.Crypto.OneMoreGapTDH.gapInvDHToOneMoreGapTDH_queryBounds`,
+  `Cslib.Crypto.OneMoreGapTDH.gapInvDH_reduces_to_oneMoreGapTDH`:
   exact zero-loss equivalence between single-challenge `evalCount = 0`, `t* = 0` `OneMoreGapTDH`
-  and `gapInvDHGame` (with generator-rebasing algebraic equivalence to `GapCDH`).
+  and `gapInvDHGame`.
 
 ## References
 
 * N. Tyagi, S. Celi, T. Ristenpart, N. Sullivan, S. Tessaro, and C. A. Wood, *A Fast and Simple
   Partially Oblivious PRF, with Applications*, EUROCRYPT 2022 / ePrint 2021/864 (locator not
-  verified): background for `3HashTDH` POPRF and tweaked-inversion one-more gap Diffie–Hellman.
+  verified): introduces the `3HashSDHI` POPRF construction and the one-more gap strong
+  Diffie–Hellman inversion (OM-Gap-SDHI) assumption.
 * A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
   (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023 (locator not verified):
-  background for POPRF mode `0x02` tweaked-key inversion `(sk + t)⁻¹`.
+  adopts the POPRF mode `0x02` tweaked-key inversion `(sk + t)⁻¹` under the name `3HashTDH`.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], 3rd edition,
   §12.4.4, p. 434 (`GapCDH` and fixed-base DDH oracle `ddhFunctionOracle`).
 -/
@@ -321,25 +329,7 @@ theorem isOraclePPTOn_queryTweakDDH {α : Type} {input : α ↪ List Bool} {t : 
   | (.tweakDDH, _) => 1
   | _ => 0
 
-/-! ### Tweaked-inversion algebra and word-level predicates -/
-
-/-- **Algebraic tweaked-inversion equivalence:** whenever `sk + t ≠ 0` in the prime field
-`ZMod (F.order d)`, `(sk + t) • b = a` holds in `F.Carrier d` if and only if
-`b = (sk + t)⁻¹ • a`. -/
-theorem tweakDDH_iff_inv_smul {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
-    {sk t : ZMod (F.order d)} (h : sk + t ≠ 0) (a b : F.Carrier d) :
-    (sk + t) • b = a ↔ b = (sk + t)⁻¹ • a := by
-  constructor
-  · intro hab
-    calc b = (1 : ZMod (F.order d)) • b := (one_smul _ _).symm
-      _ = ((sk + t)⁻¹ * (sk + t)) • b := by rw [inv_mul_cancel₀ h]
-      _ = (sk + t)⁻¹ • ((sk + t) • b) := mul_smul _ _ _
-      _ = (sk + t)⁻¹ • a := by rw [hab]
-  · intro hba
-    calc (sk + t) • b = (sk + t) • ((sk + t)⁻¹ • a) := by rw [hba]
-      _ = ((sk + t) * (sk + t)⁻¹) • a := (mul_smul _ _ _).symm
-      _ = (1 : ZMod (F.order d)) • a := by rw [mul_inv_cancel₀ h]
-      _ = a := one_smul _ _
+/-! ### Word-level tweaked-inversion predicates -/
 
 /-- Word-level tweaked-inversion reply: returns `some (F.encode d ((sk + t)⁻¹ • x))` when
 `sk + t ≠ 0` and `F.decode d w = some x` (equivalently `F.isElem (d, w) = true`), and aborts
@@ -429,11 +419,11 @@ theorem tweakEvalReply_eq_some_iff_tweakDDHPred (F : DecodablePrimeOrderGroupFam
       simp only [Option.map_some, Option.some.injEq]
       constructor
       · intro hb
-        refine ⟨A, (sk + t)⁻¹ • A, ha, hb.symm, (tweakDDH_iff_inv_smul hne A _).mpr rfl⟩
+        refine ⟨A, (sk + t)⁻¹ • A, ha, hb.symm, (eq_inv_smul_iff₀ hne).mp rfl⟩
       · rintro ⟨A', B, ha', rfl, hmul⟩
         have hA : A' = A := F.encode_injective d (ha'.symm.trans ha)
         subst hA
-        exact congrArg (F.encode d) ((tweakDDH_iff_inv_smul hne A' B).mp hmul).symm
+        exact congrArg (F.encode d) ((eq_inv_smul_iff₀ hne).mpr hmul).symm
   · simp [tweakEvalReply, hne]
 
 /-! ### Challenger state, stateful oracle, acceptance predicate, and game -/
@@ -498,6 +488,17 @@ theorem runWith_queryChallenge (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   funext u
   rw [List.take_of_length_le ((F.length_encode_le_elemLenBound d _).trans hlen)]
 
+private theorem take_encSilentOption_tweakEvalReply {F : DecodablePrimeOrderGroupFamily}
+    {d : F.Desc} {sk t : ZMod (F.order d)} {w z : List Bool} {lenBound : ℕ}
+    (hlen : F.elemLenBound d ≤ lenBound) (hrep : tweakEvalReply F d sk t w = some z) :
+    List.take (lenBound + 1) (encSilentOption encBits (some z)) =
+      encSilentOption encBits (some z) := by
+  obtain ⟨_, _, B, _, rfl, _⟩ := (tweakDDHPred_eq_true_iff F d sk t w z).mp
+    ((tweakEvalReply_eq_some_iff_tweakDDHPred F d sk t w z).mp hrep)
+  have hB := F.length_encode_le_elemLenBound d B
+  apply List.take_of_length_le
+  enc_len
+
 /-- Executing `queryTweakEval lenBound t w` against `oneMoreGapTDHOracle` when
 `F.elemLenBound d ≤ lenBound` returns `tweakEvalReply F d sk t w` and increments `st.evalCount t`
 exactly when the reply is `some _`. -/
@@ -518,16 +519,8 @@ theorem runWith_queryTweakEval (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   | none =>
     simp [PMF.pure_map, encSilentOption, Decoder.option]
   | some z =>
-    have hzlen : z.length ≤ F.elemLenBound d := by
-      have hddh := (tweakEvalReply_eq_some_iff_tweakDDHPred F d sk _ w z).mp hrep
-      obtain ⟨_, _, B, _, rfl, _⟩ := (tweakDDHPred_eq_true_iff F d sk _ w z).mp hddh
-      exact F.length_encode_le_elemLenBound d B
-    have htake : List.take (lenBound + 1) (encSilentOption encBits (some z)) =
-        encSilentOption encBits (some z) := by
-      apply List.take_of_length_le
-      simp only [encSilentOption_some, encBits_apply, List.length_cons]
-      omega
-    simp only [PMF.pure_map, Prod.map, id_eq, htake, (Decoder.option Decoder.bits).decode_enc]
+    simp only [PMF.pure_map, Prod.map, id_eq, take_encSilentOption_tweakEvalReply hlen hrep,
+      (Decoder.option Decoder.bits).decode_enc]
 
 /-- Executing `queryTweakDDH t a b` against `oneMoreGapTDHOracle` decides `tweakDDHPred` without
 modifying `st`. -/
@@ -613,110 +606,7 @@ and evaluate `oneMoreGapTDHAccept`. -/
     (gen : ℕ → PMF F.Desc) (adv : Adversary F) (κ : ℕ) : ℝ≥0 :=
   Game.succProbability (oneMoreGapTDHGame F gen adv κ)
 
-/-- Trivial zero-query adversary outputting target tweak `0` and an empty solution list. -/
-@[expose] def trivAdversary (F : DecodablePrimeOrderGroupFamily) : Adversary F :=
-  fun _ => pure ⟨0, []⟩
-
-/-! ### Query-budget and conservation invariants -/
-
-private theorem evalCount_step_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (sk t : ZMod (F.order d)) (q : OneMoreGapTDHOp × List Bool) (st : State F d)
-    (res : List Bool) (st' : State F d)
-    (hmem : (res, st') ∈ (oneMoreGapTDHOracle F d sk q st).support) :
-    st'.evalCount t ≤ st.evalCount t + tweakEvalCost q := by
-  rcases q with ⟨op, w⟩
-  cases op with
-  | challenge =>
-    simp only [oneMoreGapTDHOracle, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, _, _, rfl⟩
-    simp [tweakEvalCost]
-  | tweakEval =>
-    simp only [oneMoreGapTDHOracle] at hmem
-    split_ifs at hmem with hcan
-    · cases hrep : tweakEvalReply F d sk ((tweakEvalQueryDecoder.decode w).tweak : ZMod (F.order d))
-          (tweakEvalQueryDecoder.decode w).word with
-      | none =>
-        simp only [hrep, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        simp [tweakEvalCost]
-      | some z =>
-        simp only [hrep, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        by_cases ht : t = ((tweakEvalQueryDecoder.decode w).tweak : ZMod (F.order d))
-        · simp [ht, tweakEvalCost]
-        · simp [ht, tweakEvalCost]
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨_, rfl⟩
-      simp [tweakEvalCost]
-  | tweakDDH =>
-    simp only [oneMoreGapTDHOracle, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, rfl⟩
-    simp [tweakEvalCost]
-
-private theorem challenges_length_step_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (sk : ZMod (F.order d)) (q : OneMoreGapTDHOp × List Bool) (st : State F d)
-    (res : List Bool) (st' : State F d)
-    (hmem : (res, st') ∈ (oneMoreGapTDHOracle F d sk q st).support) :
-    st'.challenges.length ≤ st.challenges.length + challengeCost q := by
-  rcases q with ⟨op, w⟩
-  cases op with
-  | challenge =>
-    simp only [oneMoreGapTDHOracle, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, _, _, rfl⟩
-    simp [challengeCost]
-  | tweakEval =>
-    simp only [oneMoreGapTDHOracle] at hmem
-    split_ifs at hmem with hcan
-    · cases hrep : tweakEvalReply F d sk ((tweakEvalQueryDecoder.decode w).tweak : ZMod (F.order d))
-          (tweakEvalQueryDecoder.decode w).word with
-      | none =>
-        simp only [hrep, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        simp [challengeCost]
-      | some z =>
-        simp only [hrep, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        simp [challengeCost]
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨_, rfl⟩
-      simp [challengeCost]
-  | tweakDDH =>
-    simp only [oneMoreGapTDHOracle, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, rfl⟩
-    simp [challengeCost]
-
-/-- Any program making at most `totalQueries` external oracle queries leaves `st.evalCount t ≤
-totalQueries` on every supported execution for every tweak `t`. -/
-theorem evalCount_le_totalQueries {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
-    {sk : ZMod (F.order d)} {α : Type} {prog : FunctionOracleComp OneMoreGapTDHOp α}
-    {totalQueries : ℕ} (hq : prog.IsQueryBounded totalQueries) {a : α} {st : State F d}
-    (hm : (a, st) ∈ (ProbOracleComp.runWith (oneMoreGapTDHOracle F d sk) prog {}).support)
-    (t : ZMod (F.order d)) :
-    st.evalCount t ≤ totalQueries := by
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) tweakEvalCost) prog totalQueries :=
-    hq.of_le fun q => by
-      rcases q with _ | ⟨op, _⟩
-      · simp
-      · cases op <;> simp [tweakEvalCost]
-  have hle := ProbOracleComp.IsCostBounded.measure_runWith_le hcost (oneMoreGapTDHOracle F d sk)
-    (fun s => s.evalCount t) (evalCount_step_le F d sk t) hm
-  simpa using hle
-
-/-- Any program making at most `totalQueries` external oracle queries draws at most `totalQueries`
-challenges (`st.challenges.length ≤ totalQueries`) on every supported execution. -/
-theorem challenges_length_le_totalQueries {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
-    {sk : ZMod (F.order d)} {α : Type} {prog : FunctionOracleComp OneMoreGapTDHOp α}
-    {totalQueries : ℕ} (hq : prog.IsQueryBounded totalQueries) {a : α} {st : State F d}
-    (hm : (a, st) ∈ (ProbOracleComp.runWith (oneMoreGapTDHOracle F d sk) prog {}).support) :
-    st.challenges.length ≤ totalQueries := by
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) challengeCost) prog totalQueries :=
-    hq.of_le fun q => by
-      rcases q with _ | ⟨op, _⟩
-      · simp
-      · cases op <;> simp [challengeCost]
-  have hle := ProbOracleComp.IsCostBounded.measure_runWith_le hcost (oneMoreGapTDHOracle F d sk)
-    (fun s => s.challenges.length) (challenges_length_step_le F d sk) hm
-  simpa using hle
+/-! ### Conservation invariants -/
 
 /-- Every index in `distinctValidIndices` lies below `challenges.length`, so
 `distinctValidIndices.card ≤ challenges.length`. -/
@@ -743,47 +633,6 @@ theorem oneMoreGapTDHAccept_implies_evalCount_lt_challenges_length
   exact lt_of_lt_of_le hacc.2.2
     (distinctValidIndices_card_le_challenges_length F d sk _ st.challenges out.solutions)
 
-/-- The `OneMoreGapTDH` advantage (winning probability) is always at most `1`. -/
-theorem oneMoreGapTDH_win_le_one (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → PMF F.Desc) (adv : Adversary F) (κ : ℕ) :
-    oneMoreGapTDHAdvantage F gen adv κ ≤ 1 :=
-  Game.succProbability_le_one _
-
-/-- Any adversary making `0` `.challenge` queries wins `oneMoreGapTDHGame` with probability `0`. -/
-theorem oneMoreGapTDH_eq_zero_of_no_challenges {F : DecodablePrimeOrderGroupFamily}
-    (gen : ℕ → PMF F.Desc) (adv : Adversary F)
-    (hNoChal : ∀ inp : Input F.toPrimeOrderGroupFamily,
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) challengeCost) (adv inp) 0) (κ : ℕ) :
-    oneMoreGapTDHAdvantage F gen adv κ = 0 := by
-  have hgame : oneMoreGapTDHGame F gen adv κ = PMF.pure false := by
-    simp only [oneMoreGapTDHGame, oneMoreGapTDHExperiment]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun d _ => ?_).trans
-      (PMF.bind_const _ _)
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun sk _ => ?_).trans
-      (PMF.bind_const _ _)
-    rw [← PMF.bind_pure_comp]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun ⟨out, st⟩ hm => ?_).trans
-      (PMF.bind_const _ _)
-    have hlen : st.challenges.length ≤ 0 := by
-      simpa using ProbOracleComp.IsCostBounded.measure_runWith_le
-        (hNoChal ⟨κ, d, F.encode d (sk • F.generator d)⟩)
-        (oneMoreGapTDHOracle F d sk) (fun s => s.challenges.length)
-        (challenges_length_step_le F d sk) hm
-    have hfalse : oneMoreGapTDHAccept F d sk st out = false := by
-      by_contra hne
-      have htrue : oneMoreGapTDHAccept F d sk st out = true := Bool.eq_true_of_not_eq_false hne
-      have hlt := oneMoreGapTDHAccept_implies_evalCount_lt_challenges_length htrue
-      omega
-    simp [hfalse]
-  simp [oneMoreGapTDHAdvantage, hgame, Game.succProbability]
-
-/-- The trivial zero-query, empty-output adversary wins `oneMoreGapTDHGame` with probability `0`. -/
-theorem oneMoreGapTDH_trivAdversary_eq_zero (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → PMF F.Desc) (κ : ℕ) :
-    oneMoreGapTDHAdvantage F gen (trivAdversary F) κ = 0 :=
-  oneMoreGapTDH_eq_zero_of_no_challenges gen (trivAdversary F)
-    (fun _ => OracleComp.IsCostBounded.pure _ 0) κ
-
 /-! ### Tweak-shift self-reducibility (`sk ↦ sk + t₀`, `t ↦ t - t₀`) -/
 
 /-- Natural-number representative of `-(t : ZMod q)` in `{0, …, q - 1}` (for `0 < q`). -/
@@ -798,6 +647,11 @@ private theorem natCast_modNeg {q : ℕ} (hq : 0 < q) (t : ℕ) :
 private theorem natCast_add_modNeg {q : ℕ} (hq : 0 < q) (t t₀ : ℕ) :
     (((t + modNeg q t₀) % q : ℕ) : ZMod q) = (t : ZMod q) - (t₀ : ZMod q) := by
   rw [ZMod.natCast_mod, Nat.cast_add, natCast_modNeg hq, sub_eq_add_neg]
+
+private theorem add_shift_tweak {q : ℕ} (hq : 0 < q) (sk : ZMod q) (t t₀ : ℕ) :
+    (sk + (t₀ : ZMod q)) + (((t + modNeg q t₀) % q : ℕ) : ZMod q) = sk + (t : ZMod q) := by
+  rw [natCast_add_modNeg hq]
+  ring
 
 private theorem computableInPolyTime_modNeg {α : Type} {enc : α ↪ List Bool} {q t : α → ℕ}
     (hq : ComputableInPolyTime q enc encNat) (ht : ComputableInPolyTime t enc encNat) :
@@ -855,24 +709,26 @@ theorem isOraclePPTOn_shiftAdversary {F : DecodablePrimeOrderGroupFamily}
     (hA : IsOraclePPTOn (encInput F.toPrimeOrderGroupFamily) encOutput adv) :
     IsOraclePPTOn (encInput F.toPrimeOrderGroupFamily) encOutput (shiftAdversary F t₀ adv) := by
   let encIn := encInput F.toPrimeOrderGroupFamily
-  let encCall := encStatelessHandlerCall encIn (encFinite OneMoreGapTDHOp)
-  have hsec : ComputableInPolyTime (fun x : Input F.toPrimeOrderGroupFamily => x.secParam)
-      encIn encUnary := by fun_prop
   have hd : ComputableInPolyTime (fun x : Input F.toPrimeOrderGroupFamily => x.groupParameters)
       encIn F.encDesc := by fun_prop
-  have hpk : ComputableInPolyTime (fun x : Input F.toPrimeOrderGroupFamily => x.publicKey)
-      encIn encBits := by fun_prop
   have hord := F.computableInPolyTime_order_comp hd
   have hneg := computableInPolyTime_modNeg hord (ht₀.comp hd)
-  have hpk0 := F.computableInPolyTime_add_comp hd hpk
-    (F.computableInPolyTime_smul_comp hd hneg (F.computableInPolyTime_encode_generator hd))
-  have hprep := encInput_mk_polyTime F.toPrimeOrderGroupFamily hsec hd hpk0
+  have hprep : ComputableInPolyTime
+      (fun x : Input F.toPrimeOrderGroupFamily =>
+        (⟨x.secParam, x.groupParameters,
+          F.add (x.groupParameters, x.publicKey,
+            F.smul (x.groupParameters, modNeg (F.order x.groupParameters) (t₀ x.groupParameters),
+              F.encode x.groupParameters (F.generator x.groupParameters)))⟩ :
+          Input F.toPrimeOrderGroupFamily))
+      encIn encIn :=
+    encInput_mk_polyTime F.toPrimeOrderGroupFamily (by fun_prop) hd
+      (F.computableInPolyTime_add_comp hd (by fun_prop)
+        (F.computableInPolyTime_smul_comp hd hneg (F.computableInPolyTime_encode_generator hd)))
+  have hsnd := ComputableInPolyTime.snd encIn (encProd (encFinite OneMoreGapTDHOp) encBits)
   have hdCall := hd.comp
     (ComputableInPolyTime.fst encIn (encProd (encFinite OneMoreGapTDHOp) encBits))
-  have hreqCall := (ComputableInPolyTime.snd (encFinite OneMoreGapTDHOp) encBits).comp
-    (ComputableInPolyTime.snd encIn (encProd (encFinite OneMoreGapTDHOp) encBits))
-  have hopCall := (ComputableInPolyTime.fst (encFinite OneMoreGapTDHOp) encBits).comp
-    (ComputableInPolyTime.snd encIn (encProd (encFinite OneMoreGapTDHOp) encBits))
+  have hreqCall := (ComputableInPolyTime.snd (encFinite OneMoreGapTDHOp) encBits).comp hsnd
+  have hopCall := (ComputableInPolyTime.fst (encFinite OneMoreGapTDHOp) encBits).comp hsnd
   have hordCall := F.computableInPolyTime_order_comp hdCall
   have hnegCall := computableInPolyTime_modNeg hordCall (ht₀.comp hdCall)
   have hlenCall := F.computableInPolyTime_elemLenBound hdCall
@@ -886,35 +742,30 @@ theorem isOraclePPTOn_shiftAdversary {F : DecodablePrimeOrderGroupFamily}
         (ComputableInPolyTime.const []) hlenCall
     · have hdec := tweakEvalQueryDecoder.computableInPolyTime.comp hreqCall
       have ht' := ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_add'
-          (encTweakEvalQuery_tweak_polyTime hdec) hnegCall) hordCall
-      have hq' := (encTweakEvalQuery_mk_polyTime ht'
-        (encTweakEvalQuery_word_polyTime hdec)).encoding_comp
+        (ComputableInPolyTime.binary_add' (encTweakEvalQuery_tweak_polyTime hdec) hnegCall) hordCall
       exact IsOraclePPTOn.cond (hdec.encoding_comp.beq hreqCall)
-        (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakEval hq'
+        (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakEval
+          (encTweakEvalQuery_mk_polyTime ht' (encTweakEvalQuery_word_polyTime hdec)).encoding_comp
           (hlenCall.unary_add' (ComputableInPolyTime.const 1)))
         (ComputableInPolyTime.const (encSilentOption encBits none)).isOraclePPTOn
     · have hdec := tweakDDHQueryDecoder.computableInPolyTime.comp hreqCall
       have ht' := ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_add'
-          (encTweakDDHQuery_tweak_polyTime hdec) hnegCall) hordCall
-      have hq' := (encTweakDDHQuery_mk_polyTime ht'
-        (encTweakDDHQuery_elemWord_polyTime hdec)
-        (encTweakDDHQuery_invWord_polyTime hdec)).encoding_comp
+        (ComputableInPolyTime.binary_add' (encTweakDDHQuery_tweak_polyTime hdec) hnegCall) hordCall
       exact IsOraclePPTOn.cond (hdec.encoding_comp.beq hreqCall)
-        (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakDDH hq' (ComputableInPolyTime.const 1))
+        (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakDDH
+          (encTweakDDHQuery_mk_polyTime ht' (encTweakDDHQuery_elemWord_polyTime hdec)
+            (encTweakDDHQuery_invWord_polyTime hdec)).encoding_comp (ComputableInPolyTime.const 1))
         (ComputableInPolyTime.const (encBool false)).isOraclePPTOn
   have hsim := hA.interpret_preprocess_open
     (handler := fun inp req => shiftHandler F t₀ inp.groupParameters req)
     (operationEncoding := encFinite OneMoreGapTDHOp) hprep hhandler
-  have hpost := encOutput_mk_polyTime
+  exact hsim.map_with (encOutput_mk_polyTime
     (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_add'
         (encOutput_targetTweak_polyTime (ComputableInPolyTime.snd encIn encOutput))
         (hneg.comp (ComputableInPolyTime.fst encIn encOutput)))
       (hord.comp (ComputableInPolyTime.fst encIn encOutput)))
-    (encOutput_solutions_polyTime (ComputableInPolyTime.snd encIn encOutput))
-  exact hsim.map_with hpost
+    (encOutput_solutions_polyTime (ComputableInPolyTime.snd encIn encOutput)))
 
 private def shiftState {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
     (t₀ : ZMod (F.order d)) (st : State F d) : State F d :=
@@ -932,86 +783,49 @@ private theorem runWith_shiftHandler (F : DecodablePrimeOrderGroupFamily) (d : F
             (shiftHandler F t₀ d)) prog)
         (shiftState (t₀ d : ZMod (F.order d)) st) := by
   have hpos : 0 < F.order d := (F.prime_order d).pos
-  let t0 : ZMod (F.order d) := (t₀ d : ZMod (F.order d))
   rw [ProbOracleComp.runWith_interpret_sumHandler]
   refine ProbOracleComp.runWith_map_state (oneMoreGapTDHOracle F d sk)
-    (fun q s => ProbOracleComp.runWith (oneMoreGapTDHOracle F d (sk + t0))
+    (fun q s => ProbOracleComp.runWith (oneMoreGapTDHOracle F d (sk + (t₀ d : ZMod (F.order d))))
       (shiftHandler F t₀ d q) s)
-    (shiftState t0) (fun q s => ?_) prog st
-  rcases q with ⟨op, req⟩
+    (shiftState (t₀ d : ZMod (F.order d))) (fun ⟨op, req⟩ s => ?_) prog st
   cases op with
   | challenge =>
     simp only [oneMoreGapTDHOracle, shiftHandler, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def, Prod.map, id_eq]
-    congr 1
-    funext u
-    have htake : List.take (F.elemLenBound d) (F.encode d (u • F.generator d)) =
-        F.encode d (u • F.generator d) :=
-      List.take_of_length_le (F.length_encode_le_elemLenBound d _)
-    simp [shiftState, htake]
+    refine congrArg (PMF.map · _) (funext fun u => ?_)
+    simp [shiftState, List.take_of_length_le (F.length_encode_le_elemLenBound d _)]
   | tweakEval =>
     simp only [oneMoreGapTDHOracle, shiftHandler]
     set q := tweakEvalQueryDecoder.decode req
     by_cases hcan : (encTweakEvalQuery q == req) = true
     · simp only [hcan, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
         oneMoreGapTDHOracle, tweakEvalQueryDecoder.decode_enc, beq_self_eq_true]
-      have hkey : (sk + t0) + (((q.tweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) :
-          ZMod (F.order d)) = sk + (q.tweak : ZMod (F.order d)) := by
-        rw [natCast_add_modNeg hpos]
-        ring
-      have hrep_eq :
-          tweakEvalReply F d (sk + t0)
-              (((q.tweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) : ZMod (F.order d)) q.word =
-            tweakEvalReply F d sk (q.tweak : ZMod (F.order d)) q.word := by
-        simp only [tweakEvalReply, hkey]
-      rw [hrep_eq]
+      rw [show tweakEvalReply F d (sk + (t₀ d : ZMod (F.order d)))
+            (((q.tweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) : ZMod (F.order d)) q.word =
+          tweakEvalReply F d sk (q.tweak : ZMod (F.order d)) q.word by
+        simp only [tweakEvalReply, add_shift_tweak hpos]]
       cases hrep : tweakEvalReply F d sk (q.tweak : ZMod (F.order d)) q.word with
-      | none =>
-        simp [PMF.pure_map, encSilentOption]
+      | none => simp [PMF.pure_map, encSilentOption]
       | some z =>
-        have hzlen : z.length ≤ F.elemLenBound d := by
-          have hddh := (tweakEvalReply_eq_some_iff_tweakDDHPred F d sk _ q.word z).mp hrep
-          obtain ⟨_, _, B, _, rfl, _⟩ := (tweakDDHPred_eq_true_iff F d sk _ q.word z).mp hddh
-          exact F.length_encode_le_elemLenBound d B
-        have htake : List.take (F.elemLenBound d + 1) (encSilentOption encBits (some z)) =
-            encSilentOption encBits (some z) := by
-          apply List.take_of_length_le
-          simp only [encSilentOption_some, encBits_apply, List.length_cons]
-          omega
-        simp only [PMF.pure_map, Prod.map, id_eq, htake]
+        simp only [PMF.pure_map, Prod.map, id_eq, take_encSilentOption_tweakEvalReply le_rfl hrep]
         congr 1
         refine Prod.ext rfl ?_
         simp only [shiftState, State.mk.injEq, true_and]
         funext u
-        rw [natCast_add_modNeg hpos]
-        have hiff : u = (q.tweak : ZMod (F.order d)) - t0 ↔ u + t0 = (q.tweak : ZMod (F.order d)) :=
-          ⟨fun h => by rw [h, sub_add_cancel], fun h => by rw [← h, add_sub_cancel_right]⟩
-        by_cases hu : u + t0 = (q.tweak : ZMod (F.order d))
-        · have hu' : u = (q.tweak : ZMod (F.order d)) - t0 := hiff.mpr hu
-          rw [hu, Function.update_self, hu', Function.update_self, sub_add_cancel]
-        · have hu' : u ≠ (q.tweak : ZMod (F.order d)) - t0 := fun h => hu (hiff.mp h)
-          rw [Function.update_of_ne hu, Function.update_of_ne hu']
+        rw [natCast_add_modNeg hpos, sub_add_cancel]
+        simpa [Function.comp_def, sub_eq_add_neg] using
+          Function.update_apply_equiv_apply s.evalCount
+            (Equiv.addRight (t₀ d : ZMod (F.order d))) (q.tweak : ZMod (F.order d)) _ u
     · simp only [hcan, Bool.false_eq_true, ↓reduceIte, PMF.pure_map, ProbOracleComp.runWith_pure]
   | tweakDDH =>
     simp only [oneMoreGapTDHOracle, shiftHandler]
     set q := tweakDDHQueryDecoder.decode req
     by_cases hcan : (encTweakDDHQuery q == req) = true
-    · have hkey : (sk + t0) + (((q.tweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) :
-          ZMod (F.order d)) = sk + (q.tweak : ZMod (F.order d)) := by
-        rw [natCast_add_modNeg hpos]
-        ring
-      have hpred : tweakDDHPred F d (sk + t0)
-          (((q.tweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) : ZMod (F.order d))
-          q.elemWord q.invWord =
-          tweakDDHPred F d sk (q.tweak : ZMod (F.order d)) q.elemWord q.invWord := by
-        simp only [tweakDDHPred, hkey]
-      have hlen1 : (encBool (tweakDDHPred F d sk (q.tweak : ZMod (F.order d))
-          q.elemWord q.invWord)).length = 1 := by
-        simp [encBool]
+    · have hlen1 : ∀ b, (encBool b).length ≤ 1 := fun b => by simp [encBool]
       simp only [hcan, Bool.true_and, ↓reduceIte, ProbOracleComp.runWith_map,
         ProbOracleComp.runWith_query, oneMoreGapTDHOracle, tweakDDHQueryDecoder.decode_enc,
-        beq_self_eq_true, hpred, PMF.pure_map, Prod.map, id_eq,
-        List.take_of_length_le hlen1.le]
+        beq_self_eq_true, tweakDDHPred, add_shift_tweak hpos, PMF.pure_map, Prod.map, id_eq,
+        List.take_of_length_le (hlen1 _)]
     · simp only [hcan, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
         ProbOracleComp.runWith_pure]
 
@@ -1023,41 +837,30 @@ theorem oneMoreGapTDH_tweak_shift_equiv (F : DecodablePrimeOrderGroupFamily) (d 
     oneMoreGapTDHExperiment F d (shiftAdversary F t₀ adv) κ =
       oneMoreGapTDHExperiment F d adv κ := by
   have hpos : 0 < F.order d := (F.prime_order d).pos
-  let t0 : ZMod (F.order d) := (t₀ d : ZMod (F.order d))
   unfold oneMoreGapTDHExperiment
-  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addRight t0)]
+  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addRight (t₀ d : ZMod (F.order d)))]
   refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (F.order d)))) (funext fun sk => ?_)
   have hpk :
-      F.add (d, F.encode d ((sk + t0) • F.generator d),
+      F.add (d, F.encode d ((sk + (t₀ d : ZMod (F.order d))) • F.generator d),
         F.smul (d, modNeg (F.order d) (t₀ d), F.encode d (F.generator d))) =
       F.encode d (sk • F.generator d) := by
     rw [F.smul_encode, F.add_encode, natCast_modNeg hpos, ← add_smul, add_assoc,
       add_neg_cancel, add_zero]
   simp only [Equiv.coe_addRight, shiftAdversary, hpk, ProbOracleComp.runWith_map]
-  have hrun := runWith_shiftHandler F d t₀ sk
-    (adv ⟨κ, d, F.encode d (sk • F.generator d)⟩) {}
-  have hinit : shiftState t0 ({} : State F d) = {} := rfl
-  rw [hinit] at hrun
+  have hrun := runWith_shiftHandler F d t₀ sk (adv ⟨κ, d, F.encode d (sk • F.generator d)⟩) {}
+  rw [show shiftState (t₀ d : ZMod (F.order d)) ({} : State F d) = {} from rfl] at hrun
   rw [← hrun, PMF.map_comp, PMF.map_comp]
   refine congrArg (fun f => PMF.map f _) (funext fun ⟨out, st⟩ => ?_)
-  have hkey : (sk + t0) + (((out.targetTweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) :
-      ZMod (F.order d)) = sk + (out.targetTweak : ZMod (F.order d)) := by
-    rw [natCast_add_modNeg hpos]
-    ring
-  have hcnt : st.evalCount
-      ((((out.targetTweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) : ZMod (F.order d)) +
-        (t₀ d : ZMod (F.order d))) =
-      st.evalCount (out.targetTweak : ZMod (F.order d)) := by
-    rw [natCast_add_modNeg hpos, sub_add_cancel]
+  have hkey := add_shift_tweak hpos sk out.targetTweak (t₀ d)
   have hvalid :
-      isValidSolution F d (sk + t0)
+      isValidSolution F d (sk + (t₀ d : ZMod (F.order d)))
         (((out.targetTweak + modNeg (F.order d) (t₀ d)) % F.order d : ℕ) : ZMod (F.order d))
         st.challenges =
-      isValidSolution F d sk (out.targetTweak : ZMod (F.order d)) st.challenges := by
-    funext sol
-    simp only [isValidSolution, hkey]
+      isValidSolution F d sk (out.targetTweak : ZMod (F.order d)) st.challenges :=
+    funext fun sol => by simp only [isValidSolution, hkey]
   simp only [Function.comp_apply, Prod.map, id_eq, oneMoreGapTDHAccept, distinctValidIndices,
-    shiftState, hkey, hvalid, hcnt]
+    shiftState, hkey, hvalid]
+  rw [natCast_add_modNeg hpos, sub_add_cancel]
   rfl
 
 /-- Tweak-shift invariance lifted to the `gen`-averaged `oneMoreGapTDHGame`. -/
@@ -1074,12 +877,14 @@ theorem oneMoreGapTDHAdvantage_shiftAdversary (F : DecodablePrimeOrderGroupFamil
       oneMoreGapTDHAdvantage F gen adv κ :=
   congrArg Game.succProbability (oneMoreGapTDHGame_shiftAdversary F gen t₀ adv κ)
 
-/-! ### Single-challenge zero-query specialization and Gap-Inversion-DH -/
+/-! ### Single-challenge zero-query specialization and Gap Divisible-DH (`gapInvDHGame`) -/
 
-/-- Single-group Gap-Inversion-DH experiment for descriptor `d`: sample uniform `sk : ZMod q`
-and uniform unit `u : (ZMod q)ˣ`, give `adv` the `GapCDHInput` `(κ, d, u • g, sk • g)` with
-fixed-base DDH oracle `F.ddhFunctionOracle d sk`, and accept when `sk ≠ 0` and the output word
-equals `F.encode d (sk⁻¹ • (u • g))`. -/
+/-- Single-group gap divisible-DH experiment for descriptor `d` (the gap form of `SolvesDivDH`
+from `CslibFrontier/Crypto/Computational/DiffieHellman/Equivalents.lean`, rather than
+single-input `SolvesInvDH`): sample uniform `sk : ZMod q` and uniform unit `u : (ZMod q)ˣ`, give
+`adv` the `GapCDHInput` `(κ, d, u • g, sk • g)` with fixed-base DDH oracle
+`F.ddhFunctionOracle d sk`, and accept when `sk ≠ 0` and the output word equals
+`F.encode d (sk⁻¹ • (u • g))`. -/
 @[expose] noncomputable def gapInvDHExperiment (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (adv : F.GapCDHAdversary) (κ : ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
@@ -1088,7 +893,7 @@ equals `F.encode d (sk⁻¹ • (u • g))`. -/
         fun req => pure (F.ddhFunctionOracle d sk req.2)).eval.map fun guess =>
           decide (sk ≠ 0 ∧ guess = F.encode d (sk⁻¹ • (u • F.generator d)))
 
-/-- Asymptotic Gap-Inversion-DH game for group-parameter generator `gen`. -/
+/-- Asymptotic gap divisible-DH game (`gapInvDHExperiment` averaged over `gen κ`). -/
 @[expose] noncomputable def gapInvDHGame (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → PMF F.Desc) (adv : F.GapCDHAdversary) (κ : ℕ) : Game :=
   (gen κ).bind fun d => gapInvDHExperiment F d adv κ
@@ -1099,11 +904,12 @@ equals `F.encode d (sk⁻¹ • (u • g))`. -/
   Game.succProbability (gapInvDHGame F gen adv κ)
 
 /-- Stateless oracle handler embedding a zero-`tweakEval`, single-challenge `OneMoreGapTDH`
-adversary into `GapInvDH` using only the fixed-base DDH oracle `F.ddhFunctionOracle d sk`:
-* `.challenge` returns the given Gap-Inversion-DH challenge word `chal`;
+adversary into `gapInvDHGame` using only the fixed-base DDH oracle `F.ddhFunctionOracle d sk`:
+* `.challenge` returns the given challenge word `chal`;
 * `.tweakEval` returns `none` (never reached by zero-`tweakEval` adversaries);
 * `.tweakDDH t a b` tests `pk ≠ (-t) • g` (i.e., `sk + t ≠ 0`) and valid group membership of
-  `a, b`, then queries `O_sk(b, a - t • b)` using `(sk + t) • B = A ↔ sk • B = A - t • B`. -/
+  `a, b`, then queries `F.ddhFunctionOracle d sk` on `(b, a - t • b)` using
+  `(sk + t) • B = A ↔ sk • B = A - t • B`. -/
 @[expose] noncomputable def zeroQueryHandler (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (chal pk : List Bool) :
     OneMoreGapTDHOp × List Bool → FunctionOracleComp Unit (List Bool)
@@ -1123,7 +929,7 @@ adversary into `GapInvDH` using only the fixed-base DDH oracle `F.ddhFunctionOra
         pure (encBool false)
 
 /-- Certified reduction converting a single-challenge, zero-`tweakEval` `OneMoreGapTDH` adversary
-into a `GapInvDH` adversary using `F.ddhFunctionOracle d sk`. -/
+into a `gapInvDHGame` (`F.GapCDHAdversary`) adversary using `F.ddhFunctionOracle d sk`. -/
 @[expose] noncomputable def zeroQueryTDHToGapInvDH (F : DecodablePrimeOrderGroupFamily)
     (adv : Adversary F) : F.GapCDHAdversary := fun inp =>
   (fun out : Output => (out.solutions.headD ⟨0, []⟩).solutionWord) <$>
@@ -1139,9 +945,6 @@ theorem isOraclePPTOn_zeroQueryTDHToGapInvDH {F : DecodablePrimeOrderGroupFamily
     IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits
       (zeroQueryTDHToGapInvDH F adv) := by
   let encGap := encGapCDHInput F.toPrimeOrderGroupFamily
-  let encCall := encStatelessHandlerCall encGap (encFinite OneMoreGapTDHOp)
-  have hsec : ComputableInPolyTime (fun x : GapCDHInput F.toPrimeOrderGroupFamily => x.secParam)
-      encGap encUnary := by fun_prop
   have hd : ComputableInPolyTime
       (fun x : GapCDHInput F.toPrimeOrderGroupFamily => x.groupParameters) encGap F.encDesc := by
     fun_prop
@@ -1149,12 +952,14 @@ theorem isOraclePPTOn_zeroQueryTDHToGapInvDH {F : DecodablePrimeOrderGroupFamily
       encGap encBits := by fun_prop
   have hpk : ComputableInPolyTime (fun x : GapCDHInput F.toPrimeOrderGroupFamily => x.rightPublic)
       encGap encBits := by fun_prop
-  have hprep := encInput_mk_polyTime F.toPrimeOrderGroupFamily hsec hd hpk
+  have hprep : ComputableInPolyTime
+      (fun x : GapCDHInput F.toPrimeOrderGroupFamily =>
+        (⟨x.secParam, x.groupParameters, x.rightPublic⟩ : Input F.toPrimeOrderGroupFamily))
+      encGap (encInput F.toPrimeOrderGroupFamily) :=
+    encInput_mk_polyTime F.toPrimeOrderGroupFamily (by fun_prop) hd hpk
   have hfst := ComputableInPolyTime.fst encGap (encProd (encFinite OneMoreGapTDHOp) encBits)
   have hsnd := ComputableInPolyTime.snd encGap (encProd (encFinite OneMoreGapTDHOp) encBits)
   have hdCall := hd.comp hfst
-  have hchalCall := hL.comp hfst
-  have hpkCall := hpk.comp hfst
   have hopCall := (ComputableInPolyTime.fst (encFinite OneMoreGapTDHOp) encBits).comp hsnd
   have hreqCall := (ComputableInPolyTime.snd (encFinite OneMoreGapTDHOp) encBits).comp hsnd
   have hhandler : IsOraclePPTOn
@@ -1165,25 +970,25 @@ theorem isOraclePPTOn_zeroQueryTDHToGapInvDH {F : DecodablePrimeOrderGroupFamily
         zeroQueryHandler F p.1.groupParameters p.1.leftPublic p.1.rightPublic (op, p.2.2)) ?_).congr
       fun _ _ _ _ => rfl
     rintro (_ | _ | _)
-    · exact hchalCall.isOraclePPTOn
+    · exact (hL.comp hfst).isOraclePPTOn
     · exact (ComputableInPolyTime.const (encSilentOption encBits none)).isOraclePPTOn
     · have hdec := tweakDDHQueryDecoder.computableInPolyTime.comp hreqCall
-      have ht := encTweakDDHQuery_tweak_polyTime hdec
       have ha := encTweakDDHQuery_elemWord_polyTime hdec
       have hb := encTweakDDHQuery_invWord_polyTime hdec
-      have hneg := computableInPolyTime_modNeg (F.computableInPolyTime_order_comp hdCall) ht
+      have hneg := computableInPolyTime_modNeg (F.computableInPolyTime_order_comp hdCall)
+        (encTweakDDHQuery_tweak_polyTime hdec)
       have hnegGen := F.computableInPolyTime_smul_comp hdCall hneg
         (F.computableInPolyTime_encode_generator hdCall)
-      have hcond1 := ComputableInPolyTime.bool_and.comp
-        ((hdec.encoding_comp.beq hreqCall).prod
-          (ComputableInPolyTime.bool_not.comp (hpkCall.beq hnegGen)))
-      have hcond2 := ComputableInPolyTime.bool_and.comp
-        (hcond1.prod (F.computableInPolyTime_isElem_app hdCall ha))
       have hcond := ComputableInPolyTime.bool_and.comp
-        (hcond2.prod (F.computableInPolyTime_isElem_app hdCall hb))
-      have hshifted := F.computableInPolyTime_add_comp hdCall ha
-        (F.computableInPolyTime_smul_comp hdCall hneg hb)
-      have hddhReq := (encDDHOracleQuery_mk_polyTime hb hshifted).encoding_comp
+        ((ComputableInPolyTime.bool_and.comp
+          ((ComputableInPolyTime.bool_and.comp
+            ((hdec.encoding_comp.beq hreqCall).prod
+              (ComputableInPolyTime.bool_not.comp ((hpk.comp hfst).beq hnegGen)))).prod
+            (F.computableInPolyTime_isElem_app hdCall ha))).prod
+          (F.computableInPolyTime_isElem_app hdCall hb))
+      have hddhReq := (encDDHOracleQuery_mk_polyTime hb
+        (F.computableInPolyTime_add_comp hdCall ha
+          (F.computableInPolyTime_smul_comp hdCall hneg hb))).encoding_comp
       exact IsOraclePPTOn.cond hcond
         (IsOraclePPTOn.query_take () hddhReq (ComputableInPolyTime.const 1))
         (ComputableInPolyTime.const (encBool false)).isOraclePPTOn
@@ -1191,11 +996,10 @@ theorem isOraclePPTOn_zeroQueryTDHToGapInvDH {F : DecodablePrimeOrderGroupFamily
     (handler := fun inp req =>
       zeroQueryHandler F inp.groupParameters inp.leftPublic inp.rightPublic req)
     (operationEncoding := encFinite OneMoreGapTDHOp) hprep hhandler
-  have hpost := encSolution_solutionWord_polyTime
+  exact hsim.map (encSolution_solutionWord_polyTime
     (ComputableInPolyTime.listHeadDWithInput
       (encOutput_solutions_polyTime (ComputableInPolyTime.id' (encIn := encOutput)))
-      (ComputableInPolyTime.const (⟨0, []⟩ : Solution)))
-  exact hsim.map hpost
+      (ComputableInPolyTime.const (⟨0, []⟩ : Solution))))
 
 /-- First-challenge pre-sampled step oracle: draws the first challenge from `draw` and subsequent
 challenges uniformly from `(ZMod (F.order d))ˣ • g`. -/
@@ -1239,90 +1043,36 @@ private theorem runWith_presample_firstChal (F : DecodablePrimeOrderGroupFamily)
   let dR : PMF (F.Carrier d) :=
     (PMF.uniformOfFintype (ZMod (F.order d))ˣ).map (· • F.generator d)
   let read : State F d → Option (F.Carrier d) := fun st => st.challenges[0]?
-  let oracle₂ : OneMoreGapTDHOp × List Bool →
-      StateT (State F d × F.Carrier d) PMF (List Bool) :=
-    fun q p => (firstChalOracle F d sk (PMF.pure p.2) q p.1).map fun x => (x.1, (x.2, p.2))
-  have hstep : ∀ q (s : State F d),
-      (oneMoreGapTDHOracle F d sk q s).bind
-          (fun p => (ProbOracleComp.presampleRelate dR read p.2).map (p.1, ·)) =
-        (ProbOracleComp.presampleRelate dR read s).bind (oracle₂ q) := by
-    intro q s
-    rw [← firstChalOracle_eq_oracle F d sk]
-    rcases q with ⟨op, req⟩
-    cases op with
-    | challenge =>
-      cases hch : s.challenges with
-      | nil =>
-        simp only [firstChalOracle, oracle₂, ProbOracleComp.presampleRelate, read, hch,
-          List.isEmpty_nil, ↓reduceIte, List.getElem?_nil, List.getElem?_cons_zero,
-          PMF.bind_map, PMF.pure_map, PMF.map_comp, Function.comp_def]
-        dsimp only [dR]
-        rw [PMF.bind_map]
-        rfl
-      | cons h tl =>
-        refine ProbOracleComp.presample_indep_step _ (fun _ s' hm => ?_) (fun r => ?_)
-        · simp only [firstChalOracle, hch, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-            PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-          rcases hm with ⟨_, _, _, rfl⟩
-          simp [read, hch]
-        · simp [oracle₂, firstChalOracle, hch]
-    | tweakEval =>
-      refine ProbOracleComp.presample_indep_step _ (fun _ s' hm => ?_) (fun r => rfl)
-      simp only [firstChalOracle, oneMoreGapTDHOracle] at hm
-      split_ifs at hm with hcan
-      · cases hrep : tweakEvalReply F d sk ((tweakEvalQueryDecoder.decode req).tweak :
-            ZMod (F.order d)) (tweakEvalQueryDecoder.decode req).word with
-        | none =>
-          simp only [hrep, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          rcases hm with ⟨_, rfl⟩; rfl
-        | some z =>
-          simp only [hrep, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          rcases hm with ⟨_, rfl⟩; rfl
-      · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨_, rfl⟩; rfl
-    | tweakDDH =>
-      refine ProbOracleComp.presample_indep_step _ (fun _ s' hm => ?_) (fun r => rfl)
-      simp only [firstChalOracle, oneMoreGapTDHOracle, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hm
-      rcases hm with ⟨_, rfl⟩; rfl
-  have hsim := ProbOracleComp.runWith_simulation (oneMoreGapTDHOracle F d sk) oracle₂
-    (ProbOracleComp.presampleRelate dR read) hstep prog {}
-  have hproj := congrArg (PMF.map fun x : α × (State F d × F.Carrier d) => (x.1, x.2.1)) hsim
-  have hlhs :
-      ((ProbOracleComp.runWith (oneMoreGapTDHOracle F d sk) prog {}).bind
-          fun p => (ProbOracleComp.presampleRelate dR read p.2).map (p.1, ·)).map
-          (fun x => (x.1, x.2.1)) =
-        ProbOracleComp.runWith (oneMoreGapTDHOracle F d sk) prog {} := by
-    rw [PMF.map_bind]
-    have hinner : ∀ p : α × State F d,
-        ((ProbOracleComp.presampleRelate dR read p.2).map (p.1, ·)).map
-            (fun x => (x.1, x.2.1)) = PMF.pure p := by
-      intro p
-      rw [PMF.map_comp, ← PMF.bind_pure_comp]
-      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure p) fun ⟨s', r⟩ hm => ?_).trans
-        (PMF.bind_const _ _)
-      have hs' := ProbOracleComp.presampleRelate_fst_eq hm
-      simp [hs']
-    simp only [hinner, PMF.bind_pure]
-  rw [hlhs] at hproj
-  rw [hproj]
-  have hinit : ProbOracleComp.presampleRelate dR read {} = dR.map ({}, ·) := by
-    simp [ProbOracleComp.presampleRelate, read]
-  rw [hinit, PMF.bind_map, PMF.map_bind, PMF.bind_map]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (F.order d))ˣ)) (funext fun u₀ => ?_)
-  exact ProbOracleComp.runWith_map_state_of_invariant oracle₂
-    (firstChalOracle F d sk (PMF.pure (u₀ • F.generator d))) Prod.fst
-    (fun p => p.2 = u₀ • F.generator d)
-    (fun q p hp _ p' hm => by
-      simp only [oracle₂, PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, _, _, rfl⟩
-      exact hp)
-    (fun q ⟨s, h⟩ hp => by
-      dsimp only at hp
-      subst hp
-      simp only [oracle₂, PMF.map_comp, Function.comp_def]
-      exact PMF.map_id _)
-    prog ({}, u₀ • F.generator d) rfl
+  rw [← firstChalOracle_eq_oracle F d sk,
+    ProbOracleComp.runWith_presample_state (firstChalOracle F d sk) dR read {} rfl ?_ prog,
+    PMF.bind_map]
+  · rfl
+  rintro ⟨op, req⟩ s
+  cases op with
+  | challenge =>
+    cases hch : s.challenges with
+    | nil =>
+      simpa only [firstChalOracle, hch, List.isEmpty_nil, ↓reduceIte] using
+        ProbOracleComp.presample_draw_step (dR := dR) (read := read) (s := s)
+          (out := fun h => (F.encode d h, { s with challenges := [h] }))
+          (by simp [read, hch]) (fun _ => rfl) (fun _ => by simp [hch, PMF.pure_map])
+    | cons h tl =>
+      simpa only [firstChalOracle, hch, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte] using
+        ProbOracleComp.presample_map_indep (d₀ := dR) (s := s) read
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ) (fun u => F.encode d (u • F.generator d))
+          (fun u st => { st with challenges := st.challenges ++ [u • F.generator d] })
+          (fun _ => by simp [read, hch]) (fun _ => by simp [hch])
+  | tweakEval =>
+    refine ProbOracleComp.presample_indep_step _ (fun _ s' hm => ?_) (fun _ => rfl)
+    simp only [firstChalOracle, oneMoreGapTDHOracle] at hm
+    split_ifs at hm
+    · cases hrep : tweakEvalReply F d sk ((tweakEvalQueryDecoder.decode req).tweak :
+          ZMod (F.order d)) (tweakEvalQueryDecoder.decode req).word <;>
+        simp only [hrep] at hm <;> supp_cases hm <;> rfl
+    · supp_cases hm; rfl
+  | tweakDDH =>
+    exact ProbOracleComp.presample_pure_step rfl
+      (fun _ => by simp [firstChalOracle, oneMoreGapTDHOracle, PMF.pure_map])
 
 private theorem run_zeroQueryHandler_tweakDDH (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (sk : ZMod (F.order d)) (chal : List Bool) (req : List Bool) :
@@ -1332,74 +1082,53 @@ private theorem run_zeroQueryHandler_tweakDDH (F : DecodablePrimeOrderGroupFamil
       tweakDDHPred F d sk ((tweakDDHQueryDecoder.decode req).tweak : ZMod (F.order d))
         (tweakDDHQueryDecoder.decode req).elemWord (tweakDDHQueryDecoder.decode req).invWord)) := by
   have hpos : 0 < F.order d := (F.prime_order d).pos
+  dsimp only [zeroQueryHandler]
   set q := tweakDDHQueryDecoder.decode req
   set neg := modNeg (F.order d) q.tweak
-  have hnegGen : F.smul (d, neg, F.encode d (F.generator d)) =
-      F.encode d ((-(q.tweak : ZMod (F.order d))) • F.generator d) := by
-    rw [F.smul_encode, natCast_modNeg hpos]
   have hne_iff :
       (!(F.encode d (sk • F.generator d) == F.smul (d, neg, F.encode d (F.generator d)))) =
         decide (sk + (q.tweak : ZMod (F.order d)) ≠ 0) := by
-    rw [hnegGen, Bool.eq_iff_iff]
+    rw [F.smul_encode, natCast_modNeg hpos, Bool.eq_iff_iff]
     simp only [Bool.not_eq_true', beq_eq_false_iff_ne, ne_eq, decide_eq_true_eq]
     rw [not_iff_not, (F.encode_injective d).eq_iff, (F.smul_generator_injective d).eq_iff]
     exact ⟨fun h => by rw [h, neg_add_cancel], fun h => eq_neg_of_add_eq_zero_left h⟩
-  dsimp only [zeroQueryHandler]
   split_ifs with hcond
-  · have hcond' := hcond
-    simp only [Bool.and_eq_true] at hcond'
-    obtain ⟨⟨⟨hcan, hneB⟩, hAelem⟩, hBelem⟩ := hcond'
+  · obtain ⟨⟨⟨hcan, hneB⟩, hAelem⟩, hBelem⟩ :
+        (((encTweakDDHQuery q == req) = true ∧
+          (!F.encode d (sk • F.generator d) == F.smul (d, neg, F.encode d (F.generator d))) =
+            true) ∧ F.isElem (d, q.elemWord) = true) ∧ F.isElem (d, q.invWord) = true := by
+      simpa only [Bool.and_eq_true] using hcond
     have hne : sk + (q.tweak : ZMod (F.order d)) ≠ 0 := by
-      rw [show (!F.encode d (sk • F.generator d) ==
-          F.smul (d, modNeg (F.order d) (tweakDDHQueryDecoder.decode req).tweak,
-            F.encode d (F.generator d))) =
-          decide (sk + (q.tweak : ZMod (F.order d)) ≠ 0) from hne_iff,
-        decide_eq_true_eq] at hneB
-      exact hneB
+      simpa only [hne_iff, decide_eq_true_eq] using hneB
     obtain ⟨A, -, hAenc⟩ := F.exists_decode_eq_some_of_isElem hAelem
     obtain ⟨B, -, hBenc⟩ := F.exists_decode_eq_some_of_isElem hBelem
-    have hshift :
-        F.add (d, q.elemWord, F.smul (d, neg, q.invWord)) =
-          F.encode d (A - (q.tweak : ZMod (F.order d)) • B) := by
+    have hshift : F.add (d, q.elemWord, F.smul (d, neg, q.invWord)) =
+        F.encode d (A - (q.tweak : ZMod (F.order d)) • B) := by
       rw [← hAenc, ← hBenc, F.smul_encode, natCast_modNeg hpos, F.add_encode, neg_smul,
         sub_eq_add_neg]
-    simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
-      ProbComp.eval_pure, DecodablePrimeOrderGroupFamily.ddhFunctionOracle_encDDHOracleQuery]
-    rw [show F.add (d, (tweakDDHQueryDecoder.decode req).elemWord,
-          F.smul (d, modNeg (F.order d) (tweakDDHQueryDecoder.decode req).tweak,
-            (tweakDDHQueryDecoder.decode req).invWord)) =
-        F.encode d (A - (q.tweak : ZMod (F.order d)) • B) from hshift]
-    rw [show (tweakDDHQueryDecoder.decode req).invWord = F.encode d B from hBenc.symm,
-      F.ddhOraclePred_encode, ← hAenc, tweakDDHPred_encode]
-    have hiff : A - (q.tweak : ZMod (F.order d)) • B = sk • B ↔
-        (sk + (q.tweak : ZMod (F.order d))) • B = A := by
-      rw [add_smul, sub_eq_iff_eq_add, eq_comm]
-    rw [show (encTweakDDHQuery q == req) = true from hcan]
-    simp [hne, hiff]
+    simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure, ProbComp.eval_pure,
+      DecodablePrimeOrderGroupFamily.ddhFunctionOracle_encDDHOracleQuery]
+    rw [hshift, ← hBenc, F.ddhOraclePred_encode, ← hAenc, tweakDDHPred_encode, hcan, Bool.true_and,
+      List.take_of_length_le (by simp [encBool] : (encBool _).length ≤ 1)]
+    congr 2
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq, add_smul, sub_eq_iff_eq_add,
+      eq_comm]
+    simp [hne]
   · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure]
-    have hfalse :
-        (encTweakDDHQuery q == req &&
-          tweakDDHPred F d sk (q.tweak : ZMod (F.order d)) q.elemWord q.invWord) = false := by
-      by_contra hne
-      have htrue := Bool.eq_true_of_not_eq_false hne
-      simp only [Bool.and_eq_true] at htrue
-      obtain ⟨hcan, hddh⟩ := htrue
-      obtain ⟨hskt, A, B, hA, hB, _⟩ := (tweakDDHPred_eq_true_iff F d sk _ _ _).mp hddh
-      have hall :
-          (encTweakDDHQuery q == req &&
-            !(F.encode d (sk • F.generator d) == F.smul (d, neg, F.encode d (F.generator d))) &&
-            F.isElem (d, q.elemWord) && F.isElem (d, q.invWord)) = true := by
-        rw [hcan, hne_iff]
-        simp [hskt, hA, hB]
-      exact hcond hall
-    rw [hfalse]
+    congr 2
+    rw [eq_comm, Bool.eq_false_iff]
+    intro htrue
+    simp only [Bool.and_eq_true, tweakDDHPred_eq_true_iff] at htrue
+    rcases htrue with ⟨hcan, hskt, A, B, hA, hB, _⟩
+    exact hcond (by
+      simp only [hcan, hne_iff, hskt, hA, hB, F.isElem_encode, ne_eq, not_false_eq_true,
+        decide_true, Bool.and_self])
 
 private theorem runWith_firstChal_zeroQuery_eq {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
     {sk : ZMod (F.order d)} {h₀ : F.Carrier d} {α : Type}
     (prog : FunctionOracleComp OneMoreGapTDHOp α) :
     ∀ (nChal : ℕ) (st : State F d),
       st.challenges.length + nChal ≤ 1 →
-      (∀ t, st.evalCount t = 0) →
       (∀ h ∈ st.challenges, h = h₀) →
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) challengeCost) prog nChal →
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) tweakEvalCost) prog 0 →
@@ -1410,93 +1139,82 @@ private theorem runWith_firstChal_zeroQuery_eq {F : DecodablePrimeOrderGroupFami
           fun req => pure (F.ddhFunctionOracle d sk req.2)).eval ∧
       ∀ a st', (a, st') ∈ (ProbOracleComp.runWith (firstChalOracle F d sk (PMF.pure h₀))
           prog st).support →
-        st'.challenges.length ≤ 1 ∧ (∀ t, st'.evalCount t = 0) ∧
-          (∀ h ∈ st'.challenges, h = h₀) := by
+        ∀ h ∈ st'.challenges, h = h₀ := by
+  let f1 := firstChalOracle F d sk (PMF.pure h₀)
+  let sim := OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
+    (zeroQueryHandler F d (F.encode d h₀) (F.encode d (sk • F.generator d)))
+  let P (p : FunctionOracleComp OneMoreGapTDHOp α) (st : State F d) : Prop :=
+    (ProbOracleComp.runWith f1 p st).map Prod.fst =
+      ((OracleComp.interpret sim p).run fun req => pure (F.ddhFunctionOracle d sk req.2)).eval ∧
+    ∀ a st', (a, st') ∈ (ProbOracleComp.runWith f1 p st).support → ∀ h ∈ st'.challenges, h = h₀
+  change ∀ nChal st, _ → _ → _ → _ → P prog st
   induction prog using OracleComp.induction with
   | pure a =>
-    intro nChal st hlen heval hmem _ _
-    refine ⟨by simp [ProbOracleComp.runWith_pure, ProbOracleComp.run_pure], ?_⟩
-    intro a' st' hm
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    rcases hm with ⟨_, rfl⟩
-    exact ⟨by omega, heval, hmem⟩
+    intro nChal st _ hmem _ _
+    refine ⟨by simp [f1, sim, ProbOracleComp.runWith_pure, ProbOracleComp.run_pure],
+      fun a' st' hm => ?_⟩
+    simp only [ProbOracleComp.runWith_pure] at hm
+    supp_cases hm
+    exact hmem
   | query_bind q cont ih =>
-    intro nChal st hlen heval hmem hChal hEval
+    intro nChal st hlen hmem hChal hEval
     have ⟨hleC, hcontC⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hChal
     have ⟨hleE, hcontE⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hEval
     rcases q with m | ⟨op, req⟩
     · simp only [Sum.elim_inl, Nat.sub_zero] at hcontC hcontE
-      have hih := fun x => ih x nChal st hlen heval hmem (hcontC x) (hcontE x)
-      constructor
-      · simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind,
-          OracleComp.interpret_query, OracleComp.sumHandler, ProbOracleComp.runWith_bind,
-          ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
-          ProbComp.eval_unifFin, PMF.map_bind]
-        rw [show OracleComp.query (Sum.inl m) = ProbOracleComp.sample (ProbComp.unifFin m) from rfl,
-          ProbOracleComp.runWith_sample, ProbComp.eval_unifFin, PMF.bind_map]
-        exact congrArg (PMF.bind (PMF.uniformOfFintype (Fin (m + 1)))) (funext fun x => (hih x).1)
-      · intro a' st' hm
+      have hih := fun x => ih x nChal st hlen hmem (hcontC x) (hcontE x)
+      have hrun : ProbOracleComp.runWith f1
+            (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont) st =
+          (PMF.uniformOfFintype (Fin (m + 1))).bind fun x =>
+            ProbOracleComp.runWith f1 (cont x) st := by
         rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_bind,
           show OracleComp.query (Sum.inl m) = ProbOracleComp.sample (ProbComp.unifFin m) from rfl,
-          ProbOracleComp.runWith_sample, ProbComp.eval_unifFin, PMF.bind_map,
-          PMF.mem_support_bind_iff] at hm
-        rcases hm with ⟨x, _, hmx⟩
+          ProbOracleComp.runWith_sample, ProbComp.eval_unifFin, PMF.bind_map]
+        rfl
+      refine ⟨?_, fun a' st' hm => ?_⟩
+      · rw [hrun]
+        simp only [sim, PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind,
+          OracleComp.interpret_query, OracleComp.sumHandler, ProbOracleComp.run_bind,
+          ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind]
+        exact congrArg (PMF.bind _) (funext fun x => (hih x).1)
+      · rw [hrun] at hm
+        supp_cases hm with ⟨x, hmx⟩
         exact (hih x).2 a' st' hmx
-    · cases op with
+    · have hpure : ∀ {ans : List Bool} {st' : State F d}, f1 (op, req) st = PMF.pure (ans, st') →
+          ((zeroQueryHandler F d (F.encode d h₀) (F.encode d (sk • F.generator d)) (op, req)).run
+            fun r => pure (F.ddhFunctionOracle d sk r.2)).eval = PMF.pure ans →
+          P (cont ans) st' →
+          P (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (op, req))) cont) st := by
+        intro ans st' hstep hsim hcont
+        have hrun : ProbOracleComp.runWith f1
+              (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (op, req))) cont) st =
+            ProbOracleComp.runWith f1 (cont ans) st' := by
+          rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_bind,
+            show (OracleComp.query (Sum.inr (op, req)) : FunctionOracleComp OneMoreGapTDHOp _) =
+              ProbOracleComp.query (op, req) from rfl, ProbOracleComp.runWith_query, hstep,
+            PMF.pure_bind]
+        refine ⟨?_, fun a' s' hm => hcont.2 a' s' (hrun ▸ hm)⟩
+        rw [hrun]
+        simp only [sim, PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind,
+          show (OracleComp.query (Sum.inr (op, req)) : FunctionOracleComp OneMoreGapTDHOp _) =
+            ProbOracleComp.query (op, req) from rfl, ProbOracleComp.interpret_query,
+          ProbOracleComp.run_bind, ProbComp.eval_bind, hsim, PMF.pure_bind]
+        exact hcont.1
+      cases op with
       | challenge =>
         simp only [Sum.elim_inr, challengeCost, tweakEvalCost, Nat.sub_zero] at hleC hcontC hcontE
-        have hst0 : st.challenges = [] := by
-          cases hch : st.challenges with
-          | nil => rfl
-          | cons _ _ => simp [hch] at hlen; omega
-        let st1 : State F d := { st with challenges := [h₀] }
-        have hih1 := ih (F.encode d h₀) 0 st1 (by simp [st1]) heval
-          (fun h hh => by simpa [st1] using hh)
-          ((hcontC _).mono (by omega)) (hcontE _)
-        have hstep : firstChalOracle F d sk (PMF.pure h₀) (.challenge, req) st =
-            PMF.pure (F.encode d h₀, st1) := by
-          simp [firstChalOracle, hst0, st1]
-        have hqEq :
-            (OracleComp.query (Sum.inr (OneMoreGapTDHOp.challenge, req)) :
-              FunctionOracleComp OneMoreGapTDHOp (List Bool)) =
-              ProbOracleComp.query (OneMoreGapTDHOp.challenge, req) := rfl
-        constructor
-        · simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind,
-            ProbOracleComp.runWith_bind, hqEq, ProbOracleComp.interpret_query, zeroQueryHandler,
-            ProbOracleComp.runWith_query, hstep, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
-            ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-          exact hih1.1
-        · intro a' st' hm
-          rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_bind, hqEq,
-            ProbOracleComp.runWith_query, hstep, PMF.pure_bind] at hm
-          exact hih1.2 a' st' hm
+        have hst0 : st.challenges = [] := by cases hch : st.challenges <;> simp_all; omega
+        exact hpure (by simp [f1, firstChalOracle, hst0]) (by simp [zeroQueryHandler])
+          (ih (F.encode d h₀) 0 { st with challenges := [h₀] } (by simp) (by simp)
+            ((hcontC _).mono (by omega)) (hcontE _))
       | tweakEval =>
-        simp only [Sum.elim_inr, tweakEvalCost] at hleE
-        omega
+        simp only [Sum.elim_inr, tweakEvalCost] at hleE; omega
       | tweakDDH =>
         simp only [Sum.elim_inr, challengeCost, tweakEvalCost, Nat.sub_zero] at hcontC hcontE
-        let ans : List Bool := encBool (encTweakDDHQuery (tweakDDHQueryDecoder.decode req) == req &&
-          tweakDDHPred F d sk ((tweakDDHQueryDecoder.decode req).tweak : ZMod (F.order d))
-            (tweakDDHQueryDecoder.decode req).elemWord (tweakDDHQueryDecoder.decode req).invWord)
-        have hihA := ih ans nChal st hlen heval hmem (hcontC ans) (hcontE ans)
-        have hstep : firstChalOracle F d sk (PMF.pure h₀) (.tweakDDH, req) st =
-            PMF.pure (ans, st) := rfl
-        have hqEq :
-            (OracleComp.query (Sum.inr (OneMoreGapTDHOp.tweakDDH, req)) :
-              FunctionOracleComp OneMoreGapTDHOp (List Bool)) =
-              ProbOracleComp.query (OneMoreGapTDHOp.tweakDDH, req) := rfl
-        constructor
-        · simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind,
-            ProbOracleComp.runWith_bind, hqEq, ProbOracleComp.interpret_query,
-            ProbOracleComp.runWith_query, hstep, ProbOracleComp.run_bind, ProbComp.eval_bind,
-            run_zeroQueryHandler_tweakDDH, PMF.pure_bind]
-          exact hihA.1
-        · intro a' st' hm
-          rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_bind, hqEq,
-            ProbOracleComp.runWith_query, hstep, PMF.pure_bind] at hm
-          exact hihA.2 a' st' hm
+        exact hpure rfl (run_zeroQueryHandler_tweakDDH F d sk (F.encode d h₀) req)
+          (ih _ nChal st hlen hmem (hcontC _) (hcontE _))
 
-/-- **Single-challenge zero-`tweakEval` specialization reduces to Gap-Inversion-DH:** any
+/-- **Single-challenge zero-`tweakEval` specialization reduces to `gapInvDHGame`:** any
 `OneMoreGapTDH` adversary making at most `1` `.challenge` query, `0` `.tweakEval` queries, and
 targeting tweak `0 (mod F.order d)` reduces with zero probability loss to `gapInvDHGame` via the
 certified reduction `zeroQueryTDHToGapInvDH` using only `F.ddhFunctionOracle d sk`. -/
@@ -1523,8 +1241,7 @@ theorem oneMoreGapTDH_zeroQuery_reduces_to_gapInvDH {F : DecodablePrimeOrderGrou
   let h₀ : F.Carrier d := u₀ • F.generator d
   have hcouple := runWith_firstChal_zeroQuery_eq
     (F := F) (d := d) (sk := sk) (h₀ := h₀)
-    (adv ⟨κ, d, F.encode d (sk • F.generator d)⟩) 1 {} (by simp) (fun _ => rfl) (by simp)
-    (hChal _) (hEval _)
+    (adv ⟨κ, d, F.encode d (sk • F.generator d)⟩) 1 {} (by simp) (by simp) (hChal _) (hEval _)
   have hred :
       (((zeroQueryTDHToGapInvDH F adv
           ⟨κ, d, F.encode d h₀, F.encode d (sk • F.generator d)⟩).run
@@ -1535,42 +1252,26 @@ theorem oneMoreGapTDH_zeroQuery_reduces_to_gapInvDH {F : DecodablePrimeOrderGrou
           decide (sk ≠ 0 ∧ (out.solutions.headD ⟨0, []⟩).solutionWord =
             F.encode d (sk⁻¹ • h₀)) := by
     simp only [zeroQueryTDHToGapInvDH, ProbOracleComp.run_map, ProbComp.eval_map, PMF.map_comp]
-    rw [← hcouple.1, PMF.map_comp]
-    rfl
+    rw [← hcouple.1, PMF.map_comp]; rfl
   rw [hred, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
   refine PMF.bind_apply_mono_on_support _ _ fun ⟨out, st⟩ hm => ?_
   by_cases hacc : oneMoreGapTDHAccept F d sk st out = true
-  · have hmOrig : (out, st) ∈ (ProbOracleComp.runWith (oneMoreGapTDHOracle F d sk)
-        (adv ⟨κ, d, F.encode d (sk • F.generator d)⟩) {}).support := by
-      rw [runWith_presample_firstChal, PMF.mem_support_bind_iff]
-      exact ⟨u₀, PMF.mem_support_uniformOfFintype u₀, hm⟩
-    have ht0 : (out.targetTweak : ZMod (F.order d)) = 0 := hTarget κ d sk out st hmOrig
-    have hprops := hcouple.2 out st hm
-    have hacc' := (oneMoreGapTDHAccept_eq_true_iff F d sk st out).mp hacc
-    dsimp only at hacc'
-    rw [ht0, add_zero] at hacc'
-    obtain ⟨hsk, hall, hcard⟩ := hacc'
-    have hne : out.solutions ≠ [] := by
-      intro hnil
-      simp [hnil, distinctValidIndices] at hcard
-    cases hsols : out.solutions with
-    | nil => exact absurd hsols hne
-    | cons sol rest =>
-      have hsolValid : isValidSolution F d sk 0 st.challenges sol = true :=
-        hall sol (by simp [hsols])
-      obtain ⟨h, hget, z, hdec, hmul⟩ := (isValidSolution_eq_true_iff F d sk 0 st.challenges sol).mp
-        hsolValid
-      have hh0 : h = h₀ := hprops.2.2 h (List.mem_of_getElem? hget)
-      subst hh0
-      have hz : z = sk⁻¹ • h₀ := by
-        have h' : (sk + 0) • z = h₀ := by simpa using hmul
-        simpa using (tweakDDH_iff_inv_smul (t := 0) (by simpa using hsk) h₀ z).mp h'
-      have hword : sol.solutionWord = F.encode d (sk⁻¹ • h₀) := by
-        rw [F.encode_eq_of_decode_eq_some hdec, hz]
-      simp [hacc, hsk, hsols, hword]
+  · have ht0 : (out.targetTweak : ZMod (F.order d)) = 0 :=
+      hTarget κ d sk out st (by
+        rw [runWith_presample_firstChal, PMF.mem_support_bind_iff]
+        exact ⟨u₀, PMF.mem_support_uniformOfFintype u₀, hm⟩)
+    obtain ⟨hsk, hall, hcard⟩ := by
+      simpa [oneMoreGapTDHAccept_eq_true_iff, ht0] using hacc
+    rcases hsols : out.solutions with _ | ⟨sol, rest⟩
+    · simp [hsols, distinctValidIndices] at hcard
+    · obtain ⟨h, hget, z, hdec, hmul⟩ := (isValidSolution_eq_true_iff F d sk 0 st.challenges sol).mp
+        (hall sol (by simp [hsols]))
+      have hh0 : h = h₀ := hcouple.2 out st hm h (List.mem_of_getElem? hget)
+      have hz : z = sk⁻¹ • h₀ := (eq_inv_smul_iff₀ hsk).mpr (by simpa [hh0] using hmul)
+      simp [hacc, hsk, hsols, F.encode_eq_of_decode_eq_some hdec, hz]
   · simp [hacc]
 
-/-- Certified converse reduction lifting any `GapInvDH` (`F.GapCDHAdversary`) adversary into a
+/-- Certified converse reduction lifting any `gapInvDHGame` (`F.GapCDHAdversary`) adversary into a
 single-challenge, zero-`tweakEval`, `t* = 0` `OneMoreGapTDH` adversary. -/
 @[expose] noncomputable def gapInvDHToOneMoreGapTDH (F : DecodablePrimeOrderGroupFamily)
     (adv : F.GapCDHAdversary) : Adversary F := fun inp => do
@@ -1595,38 +1296,18 @@ theorem isOraclePPTOn_gapInvDHToOneMoreGapTDH {F : DecodablePrimeOrderGroupFamil
     IsOraclePPTOn (encInput F.toPrimeOrderGroupFamily) encOutput
       (gapInvDHToOneMoreGapTDH F adv) := by
   let encTDH := encInput F.toPrimeOrderGroupFamily
-  have hd : ComputableInPolyTime
-      (fun inp : Input F.toPrimeOrderGroupFamily => inp.groupParameters) encTDH F.encDesc := by
-    fun_prop
   have hchal : IsOraclePPTOn encTDH encBits
       (fun inp => queryChallenge (F.elemLenBound inp.groupParameters)) :=
-    isOraclePPTOn_queryChallenge (F.computableInPolyTime_elemLenBound hd)
+    isOraclePPTOn_queryChallenge (F.computableInPolyTime_elemLenBound (by fun_prop))
   have hprep : ComputableInPolyTime
       (fun p : Input F.toPrimeOrderGroupFamily × List Bool =>
         (⟨p.1.secParam, p.1.groupParameters, p.2, p.1.publicKey⟩ :
           GapCDHInput F.toPrimeOrderGroupFamily))
-      (encProd encTDH encBits) (encGapCDHInput F.toPrimeOrderGroupFamily) := by
-    have hsec : ComputableInPolyTime
-        (fun p : Input F.toPrimeOrderGroupFamily × List Bool => p.1.secParam)
-        (encProd encTDH encBits) encUnary := by fun_prop
-    have hd' : ComputableInPolyTime
-        (fun p : Input F.toPrimeOrderGroupFamily × List Bool => p.1.groupParameters)
-        (encProd encTDH encBits) F.encDesc := by fun_prop
-    have hch : ComputableInPolyTime
-        (fun p : Input F.toPrimeOrderGroupFamily × List Bool => p.2)
-        (encProd encTDH encBits) encBits := by fun_prop
-    have hpk : ComputableInPolyTime
-        (fun p : Input F.toPrimeOrderGroupFamily × List Bool => p.1.publicKey)
-        (encProd encTDH encBits) encBits := by fun_prop
-    exact encGapCDHInput_mk_polyTime F.toPrimeOrderGroupFamily hsec hd' hch hpk
-  have hreq : ComputableInPolyTime
-      (fun req : Unit × List Bool => req.2) (encProd encUnit encBits) encBits :=
-    ComputableInPolyTime.snd encUnit encBits
+      (encProd encTDH encBits) (encGapCDHInput F.toPrimeOrderGroupFamily) :=
+    encGapCDHInput_mk_polyTime F.toPrimeOrderGroupFamily
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  have hreq := ComputableInPolyTime.snd encUnit encBits
   have hdec := ddhOracleQueryDecoder.computableInPolyTime.comp hreq
-  have hcan := hdec.encoding_comp.beq hreq
-  have htdhReq := (encTweakDDHQuery_mk_polyTime (ComputableInPolyTime.const 0)
-    (encDDHOracleQuery_target_polyTime hdec)
-    (encDDHOracleQuery_base_polyTime hdec)).encoding_comp
   have hfwd : IsOraclePPTOn (encProd encUnit encBits) encBits
       (fun req : Unit × List Bool =>
         let q := ddhOracleQueryDecoder.decode req.2
@@ -1636,31 +1317,28 @@ theorem isOraclePPTOn_gapInvDHToOneMoreGapTDH {F : DecodablePrimeOrderGroupFamil
               (.tweakDDH, encTweakDDHQuery ⟨0, q.target, q.base⟩)
         else
           pure (encBool false)) :=
-    IsOraclePPTOn.cond hcan
-      (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakDDH htdhReq (ComputableInPolyTime.const 1))
+    IsOraclePPTOn.cond (hdec.encoding_comp.beq hreq)
+      (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakDDH
+        (encTweakDDHQuery_mk_polyTime (ComputableInPolyTime.const 0)
+          (encDDHOracleQuery_target_polyTime hdec)
+          (encDDHOracleQuery_base_polyTime hdec)).encoding_comp
+        (ComputableInPolyTime.const 1))
       (ComputableInPolyTime.const (encBool false)).isOraclePPTOn
-  have hstep := hfwd.preprocess
-    (ComputableInPolyTime.snd (encProd encTDH encBits) (encProd encUnit encBits))
-  have hsim : IsOraclePPTOn (encProd encTDH encBits) encBits (fun p =>
-      OracleComp.interpret
-        (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
-          (fun req : Unit × List Bool =>
-            let q := ddhOracleQueryDecoder.decode req.2
-            if encDDHOracleQuery q == req.2 then
-              List.take 1 <$>
-                ProbOracleComp.query (spec := fun _ : OneMoreGapTDHOp × List Bool => List Bool)
-                  (.tweakDDH, encTweakDDHQuery ⟨0, q.target, q.base⟩)
-            else
-              pure (encBool false)))
-        (adv ⟨p.1.secParam, p.1.groupParameters, p.2, p.1.publicKey⟩)) :=
-    hA.interpret_preprocess_open hprep hstep
-  have hwrap : ComputableInPolyTime
-      (fun w : List Bool => (⟨0, [⟨0, w⟩]⟩ : Output)) encBits encOutput :=
-    encOutput_mk_polyTime (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.cons'
-        (encSolution_mk_polyTime (ComputableInPolyTime.const 0) ComputableInPolyTime.id')
-        (ComputableInPolyTime.const ([] : List Solution)))
-  exact hchal.bind_with (hsim.map hwrap)
+  have hsim := hA.interpret_preprocess_open
+    (operationEncoding := encUnit)
+    (handler := fun (_ : Input F.toPrimeOrderGroupFamily × List Bool) (req : Unit × List Bool) =>
+      let q := ddhOracleQueryDecoder.decode req.2
+      if encDDHOracleQuery q == req.2 then
+        List.take 1 <$>
+          ProbOracleComp.query (spec := fun _ : OneMoreGapTDHOp × List Bool => List Bool)
+            (.tweakDDH, encTweakDDHQuery ⟨0, q.target, q.base⟩)
+      else
+        pure (encBool false)) hprep
+    (hfwd.preprocess (ComputableInPolyTime.snd (encProd encTDH encBits) (encProd encUnit encBits)))
+  exact hchal.bind_with (hsim.map (encOutput_mk_polyTime (ComputableInPolyTime.const 0)
+    (ComputableInPolyTime.cons'
+      (encSolution_mk_polyTime (ComputableInPolyTime.const 0) ComputableInPolyTime.id')
+      (ComputableInPolyTime.const ([] : List Solution)))))
 
 /-- `gapInvDHToOneMoreGapTDH` makes at most `1` `.challenge` query, `0` `.tweakEval` queries, and
 always outputs `targetTweak = 0` (non-vacuity witness for
@@ -1713,27 +1391,21 @@ theorem gapInvDHToOneMoreGapTDH_queryBounds (F : DecodablePrimeOrderGroupFamily)
         · exact ((OracleComp.IsCostBounded.pure _ 0).bind fun x => by simpa using ih x).mono
             (by omega)
   refine ⟨fun inp => ?_, fun inp => ?_, fun κ d sk out st hm => ?_⟩
-  · have hq1 : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) challengeCost)
-        (queryChallenge (F.elemLenBound inp.groupParameters)) 1 := by
-      rw [queryChallenge, OracleComp.isCostBounded_map_iff]
-      exact OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) challengeCost)
-        (Sum.inr (.challenge, []))
-    refine (hq1.bind (m := 0) fun chal => ?_).mono (by omega)
+  · refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) challengeCost)
+        (Sum.inr (.challenge, [])))).bind (m := 0) fun chal => ?_).mono (by simp [challengeCost])
     rw [OracleComp.isCostBounded_map_iff]
     simpa using hfwdCost challengeCost (fun _ => rfl)
       (adv ⟨inp.secParam, inp.groupParameters, chal, inp.publicKey⟩)
-  · have hq0 : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) tweakEvalCost)
-        (queryChallenge (F.elemLenBound inp.groupParameters)) 0 := by
-      rw [queryChallenge, OracleComp.isCostBounded_map_iff]
-      exact (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) tweakEvalCost)
-        (Sum.inr (.challenge, []))).mono (by simp [tweakEvalCost])
-    refine (hq0.bind (m := 0) fun chal => ?_).mono (by omega)
+  · refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) tweakEvalCost)
+        (Sum.inr (.challenge, [])))).bind (m := 0) fun chal => ?_).mono (by simp [tweakEvalCost])
     rw [OracleComp.isCostBounded_map_iff]
     simpa using hfwdCost tweakEvalCost (fun _ => rfl)
       (adv ⟨inp.secParam, inp.groupParameters, chal, inp.publicKey⟩)
-  · simp only [gapInvDHToOneMoreGapTDH, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hm
-    rcases hm with ⟨_, _, _, _, ⟨rfl, _⟩⟩
+  · simp only [gapInvDHToOneMoreGapTDH, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_map] at hm
+    supp_cases hm
     simp
 
 private theorem runWith_forwardGapDDHToTweakZero (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
@@ -1788,8 +1460,8 @@ private theorem runWith_forwardGapDDHToTweakZero (F : DecodablePrimeOrderGroupFa
           ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind,
           ProbOracleComp.run, ProbComp.eval_bind, ProbComp.eval_pure, hfo, ih]
 
-/-- **Converse exact embedding of `GapInvDH` into `OneMoreGapTDH`:** any `GapInvDH` adversary
-achieves the exact same winning probability in `oneMoreGapTDHGame` via
+/-- **Converse exact embedding of `gapInvDHGame` into `OneMoreGapTDH`:** any `gapInvDHGame`
+adversary achieves the exact same winning probability in `oneMoreGapTDHGame` via
 `gapInvDHToOneMoreGapTDH`. -/
 theorem gapInvDH_reduces_to_oneMoreGapTDH (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → PMF F.Desc) (adv : F.GapCDHAdversary) (κ : ℕ) :
@@ -1801,20 +1473,15 @@ theorem gapInvDH_reduces_to_oneMoreGapTDH (F : DecodablePrimeOrderGroupFamily)
     congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (F.order d)))) (funext fun sk => ?_))
   by_cases hsk : sk = 0
   · subst hsk
-    have hlhs :
-        ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u =>
-          ((adv ⟨κ, d, F.encode d (u • F.generator d), F.encode d ((0 : ZMod (F.order d)) •
-            F.generator d)⟩).run fun req =>
-              pure (F.ddhFunctionOracle d 0 req.2)).eval.map fun guess =>
-                decide ((0 : ZMod (F.order d)) ≠ 0 ∧
-                  guess = F.encode d ((0 : ZMod (F.order d))⁻¹ • (u • F.generator d)))) =
-        PMF.pure false := by
-      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun u _ => ?_).trans
-        (PMF.bind_const _ _)
-      rw [← PMF.bind_pure_comp]
-      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun _ _ => ?_).trans
-        (PMF.bind_const _ _)
-      simp
+    have hlhs : ∀ u : (ZMod (F.order d))ˣ,
+        (((adv ⟨κ, d, F.encode d (u • F.generator d),
+            F.encode d ((0 : ZMod (F.order d)) • F.generator d)⟩).run
+          fun req => pure (F.ddhFunctionOracle d 0 req.2)).eval.map fun guess =>
+            decide ((0 : ZMod (F.order d)) ≠ 0 ∧
+              guess = F.encode d ((0 : ZMod (F.order d))⁻¹ • (u • F.generator d)))) =
+        PMF.pure false := fun _ => by
+      simp only [ne_eq, not_true_eq_false, false_and, decide_false]
+      exact PMF.map_const _ false
     have hrhs :
         ((ProbOracleComp.runWith (oneMoreGapTDHOracle F d 0)
           (gapInvDHToOneMoreGapTDH F adv
@@ -1823,63 +1490,29 @@ theorem gapInvDH_reduces_to_oneMoreGapTDH (F : DecodablePrimeOrderGroupFamily)
       rw [← PMF.bind_pure_comp]
       refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun ⟨out, st⟩ hm => ?_).trans
         (PMF.bind_const _ _)
-      have ht0 := (gapInvDHToOneMoreGapTDH_queryBounds F adv).2.2 κ d 0 out st hm
-      simp [oneMoreGapTDHAccept, ht0]
-    rw [hlhs, hrhs]
+      simp [oneMoreGapTDHAccept, (gapInvDHToOneMoreGapTDH_queryBounds F adv).2.2 κ d 0 out st hm]
+    simp only [hlhs, PMF.bind_const, hrhs]
   · simp only [gapInvDHToOneMoreGapTDH, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
       runWith_queryChallenge F d sk le_rfl, PMF.bind_map, PMF.map_bind, PMF.map_comp,
       Function.comp_def, Prod.map, id_eq, List.nil_append]
     refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (F.order d))ˣ)) (funext fun u => ?_)
     rw [runWith_forwardGapDDHToTweakZero F d hsk, PMF.map_comp]
-    congr 1
-    funext guess
-    have hacc :
-        oneMoreGapTDHAccept F d sk
-            { challenges := [u • F.generator d], evalCount := fun _ => 0 }
-            ⟨0, [⟨0, guess⟩]⟩ =
-          decide (sk ≠ 0 ∧ guess = F.encode d (sk⁻¹ • (u • F.generator d))) := by
-      rw [Bool.eq_iff_iff, oneMoreGapTDHAccept_eq_true_iff, decide_eq_true_eq]
-      simp only [Nat.cast_zero, add_zero, List.mem_singleton, forall_eq,
-        isValidSolution_eq_true_iff, List.getElem?_cons_zero, Option.some.injEq, exists_eq_left']
-      constructor
-      · rintro ⟨hsk', ⟨z, hdec, hmul⟩, _⟩
-        refine ⟨hsk', ?_⟩
-        have hz : z = sk⁻¹ • (u • F.generator d) := by
-          simpa using (tweakDDH_iff_inv_smul (t := 0) (by simpa using hsk') _ z).mp
-            (by simpa using hmul)
-        rw [F.encode_eq_of_decode_eq_some hdec, hz]
-      · rintro ⟨hsk', rfl⟩
-        have hmul0 : (sk + 0) • (sk⁻¹ • (u • F.generator d)) = u • F.generator d := by
-          rw [add_zero, smul_smul, mul_inv_cancel₀ hsk', one_smul]
-        have hval : isValidSolution F d sk 0 [u • F.generator d]
-            ⟨0, F.encode d (sk⁻¹ • (u • F.generator d))⟩ = true := by
-          rw [isValidSolution_eq_true_iff]
-          exact ⟨u • F.generator d, rfl, sk⁻¹ • (u • F.generator d), F.decode_encode d _, hmul0⟩
-        refine ⟨hsk', ?_, ?_⟩
-        · exact ⟨sk⁻¹ • (u • F.generator d), F.decode_encode d _, by simpa using hmul0⟩
-        · simp [distinctValidIndices, hval]
-    exact hacc.symm
-
-/-- **Algebraic generator-rebasing equivalence between `GapInvDH` and `GapCDH`:** for any nonzero
-secret key `sk ≠ 0` and exponent `u`, rebasing the generator to `g' := sk • F.generator d` with
-exponents `a' := u * sk⁻¹` and `b' := sk⁻¹` maps the `GapInvDH` instance `(sk • g, u • g)` and
-inversion target `sk⁻¹ • (u • g)` to the `GapCDH` instance `(a' • g', b' • g') = (u • g, g)` and
-DH target `(a' * b') • g' = sk⁻¹ • (u • g)`, while the fixed-base DDH oracle `O_{b'}(U, V)`
-coincides with `O_sk(V, U)`. -/
-theorem invDH_eq_cdh_rebased {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
-    {sk : ZMod (F.order d)} (hsk : sk ≠ 0) (u : ZMod (F.order d)) :
-    let g := F.generator d
-    let g' := sk • g
-    let a' := u * sk⁻¹
-    let b' := sk⁻¹
-    a' • g' = u • g ∧
-      b' • g' = g ∧
-      (a' * b') • g' = sk⁻¹ • (u • g) ∧
-      ∀ U V : F.Carrier d, V = b' • U ↔ U = sk • V := by
-  refine ⟨?_, ?_, ?_, fun U V => ?_⟩
-  · rw [smul_smul, mul_assoc, inv_mul_cancel₀ hsk, mul_one]
-  · rw [smul_smul, inv_mul_cancel₀ hsk, one_smul]
-  · rw [smul_smul, smul_smul, mul_assoc, mul_assoc, inv_mul_cancel₀ hsk, mul_one, mul_comm]
-  · simpa [eq_comm] using (tweakDDH_iff_inv_smul (t := 0) (by simpa using hsk) U V).symm
+    refine congrArg (PMF.map · _) (funext fun guess => Eq.symm ?_)
+    dsimp only [Function.comp_apply]
+    rw [Bool.eq_iff_iff, oneMoreGapTDHAccept_eq_true_iff, decide_eq_true_eq]
+    simp only [Nat.cast_zero, add_zero, List.mem_singleton, forall_eq, isValidSolution_eq_true_iff,
+      List.getElem?_cons_zero, Option.some.injEq, exists_eq_left']
+    constructor
+    · rintro ⟨hsk', ⟨z, hdec, hmul⟩, _⟩
+      exact ⟨hsk', by rw [F.encode_eq_of_decode_eq_some hdec, (eq_inv_smul_iff₀ hsk').mpr hmul]⟩
+    · rintro ⟨hsk', rfl⟩
+      have hmul0 : (sk + 0) • (sk⁻¹ • (u • F.generator d)) = u • F.generator d := by
+        rw [add_zero, smul_inv_smul₀ hsk']
+      have hval : isValidSolution F d sk 0 [u • F.generator d]
+          ⟨0, F.encode d (sk⁻¹ • (u • F.generator d))⟩ = true :=
+        (isValidSolution_eq_true_iff _ _ _ _ _ _).mpr
+          ⟨u • F.generator d, rfl, sk⁻¹ • (u • F.generator d), F.decode_encode d _, hmul0⟩
+      exact ⟨hsk', ⟨sk⁻¹ • (u • F.generator d), F.decode_encode d _, by simpa using hmul0⟩,
+        by simp [distinctValidIndices, hval]⟩
 
 end Cslib.Crypto.OneMoreGapTDH
