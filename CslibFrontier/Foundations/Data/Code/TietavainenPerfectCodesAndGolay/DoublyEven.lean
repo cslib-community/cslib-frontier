@@ -13,7 +13,9 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 public import Mathlib.LinearAlgebra.Span.Defs
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Doubly-even spans
@@ -48,15 +50,8 @@ open Finset
 
 private lemma zmod2_dotProduct_eq_zero_iff {m : ℕ} (x y : Fin m → ZMod 2) :
     dotProduct x y = 0 ↔ 2 ∣ (univ.filter fun i : Fin m => x i ≠ 0 ∧ y i ≠ 0).card := by
-  have hsum : dotProduct x y =
-      ((univ.filter fun i : Fin m => x i ≠ 0 ∧ y i ≠ 0).card : ZMod 2) := by
-    unfold dotProduct
-    rw [Finset.card_filter, Nat.cast_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rcases ZMod.eq_zero_or_one (x i) with hx | hx <;>
-      rcases ZMod.eq_zero_or_one (y i) with hy | hy <;>
-      rw [hx, hy] <;> decide
-  rw [hsum, ZMod.natCast_eq_zero_iff]
+  rw [dotProduct, ForMathlib.sum_zmodTwo_eq_card_filter, ZMod.natCast_eq_zero_iff]
+  simp only [mul_ne_zero_iff]
 
 /-- The sum of two orthogonal binary words of weight divisible by `4` has weight divisible by
 `4`. -/
