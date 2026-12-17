@@ -71,8 +71,7 @@ A client of `Composition.ForallChallenge`, `composeRoundEnvProg`, `Protocol.real
   exercising `SeqBatchOTSubRealPPT`, `seqBatchOTSubEnv`, `isPPT_seqBatchOTSubEnv`,
   `eval_seqBatchOTSubEnv_eq`, `advantage_seqBatchOT_le_mul`,
   `ProtocolFamily.SemiHonestSecure.seqBatchOT`, `SeqBatchOTSystem` (and its family/encoding
-  projections), `SeqBatchOTSystem.Encoding.componentsPPT`,
-  `SeqBatchOTSystem.composeSeqBatchOTRoundEnvToSubEnv`,
+  projections), `SeqBatchOTSystem.composeSeqBatchOTRoundEnvToSubEnv`,
   `SeqBatchOTSystem.isPPT_composeSeqBatchOTRoundEnvToSubEnv`,
   `SeqBatchOTSystem.eval_composeSeqBatchOTRoundEnvToSubEnv_eq`,
   `SeqBatchOTSystem.advantage_compose_seqBatchOT_le_add_sum_subEnv`, and
@@ -1081,12 +1080,6 @@ private theorem unitSeqBatchOTOuterCoins : ∀ i : Fin 2, IsPPTOn
     dsimp only [unitSeqBatchOTSystem, unitSeqBatchOTEnc]
     simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
     rfl
-
-private theorem unitSeqBatchOTCompPPT :
-    unitSeqBatchOTSystem.toCompositionSystem.ComponentsPPT unitSeqBatchOTEnc.toCompositionEncoding
-      (fun _ _ => noOracleWorld) (fun _ => unitSeqBatchOTSystem.idealBatchFunc) :=
-  unitSeqBatchOTEnc.componentsPPT (fun _ _ => noOracleWorld) unitSeqBatchOTOuterCoins
-    unitOTSubRealPPT
 
 private noncomputable def unitSeqBatchOTOuterSim :
     SimulatorFamily unitSeqBatchOTSystem.outerFamily {1} :=
