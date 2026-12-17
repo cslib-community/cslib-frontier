@@ -9,14 +9,23 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete fail-stop operational MPC bounds, `r = 0`, and honest-majority separation
 
-This module develops finite-resource `Game.IndistinguishableWithin` security bounds, zero-round
-characterizations, and exact threshold separations for the operational `MPC.Protocol` fail-stop
-coin-flipping model in `CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty`:
+This module develops original formalization infrastructure, finite-resource
+`Game.IndistinguishableWithin` security bounds, zero-round characterizations, and an original
+`m = 3` threshold separation witness built on [Cleve1986] over
+`CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty` (`#11047`, with no new `CslibFrontierResults`
+registry entry):
 
 1. **Concrete fail-stop security and step-budget lower bounds:** `failStopPartitionGame`,
    `failStopQuitGame`, and `WithinCoalitionStep` lift `mpc_cleve_partition_bias` and
@@ -25,41 +34,53 @@ coin-flipping model in `CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty`:
    (`mpc_cleve_partition_advantage_lower_bound`,
    `mpc_cleve_half_corrupt_not_indistinguishableWithin`,
    `mpc_cleve_half_corrupt_steps_lower_bound`, `mpc_cleve_half_steps_lower_bound_fair`).
-2. **Exact `r = 0` (`sc = []`) operational multiparty characterization:** over arbitrary `Coins`
-   types (without `[Finite (Coins i)]`), zero-round protocols have independent party outputs
+2. **Operational `r = 0` (`sc = []`) multiparty bounds:** over arbitrary `Coins` types (without
+   `[Finite (Coins i)]`), zero-round protocols have independent party outputs
    (`zeroRound_agree_sub_half`), forcing every party individually to suffer at least the
-   honest-agreement advantage (`zeroRound_agree_bias_le`), while honest fair coins achieve exact
-   `0`-error fail-stop security alongside `agree = 1 / 2`
-   (`zeroRound_indistinguishableWithin_of_honest_coin`).
-3. **Honest-majority vs. dishonest-majority separation on one protocol (`m = 3`):**
-   `fairCoin3Protocol` (`12` point-to-point rounds, no oracles) achieves exact `100%` honest
-   agreement (even under early abort) and `0`-error fail-stop fairness against every coalition of
-   size `≤ 1 < 3 / 2` (`fairCoin3Protocol_agree_le_one_quit`, `fairCoin3Protocol_fair_le_one_quit`,
-   `fairCoin3Protocol_fair_le_one_failStop`), while `mpc_cleve_half_corrupt_bias` forces bias
-   `≥ 1 / 50` against `t = 2 = ⌈3 / 2⌉` corruptions on the same protocol
+   honest-agreement advantage (`zeroRound_agree_bias_le`), while honest fair coins are
+   sufficient for `0`-error `Game.IndistinguishableWithin` against `PMF.uniformOfFintype Bool`
+   alongside `agree = 1 / 2` (`zeroRound_indistinguishableWithin_of_honest_coin`,
+   `zeroRound_sharp_witnesses`).
+3. **Honest-majority vs. dishonest-majority `AbortStrategy` separation (`m = 3`):**
+   `fairCoin3Protocol` (`12` point-to-point rounds, no oracles, `FairCoin3Phase2Msg`) achieves
+   exact `100%` honest agreement (and `protocolOutQuit` agreement at every static cutoff via
+   `fairCoin3Protocol_agree_quit`), exact uniform output under any static coin-independent
+   early-quit coalition (`fairCoin3Protocol_fair_quit`, holding even for `t = 2, 3`), and `0`-error
+   information-theoretic security against every Cleve `AbortStrategy 12` corrupting at most
+   `1 < 3 / 2` party (`fairCoin3Protocol_fair_le_one_abortStrategy`), whereas for `t = 2 = ⌈3 / 2⌉`
+   `mpc_cleve_half_corrupt_not_indistinguishableWithin` (via
+   `mpc_cleve_partition_advantage_lower_bound` and `mpc_cleve_partition_bias`) forces bias
+   `≥ 1 / 50` on the same protocol
    (`fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin`).
 
-## Scope and gaps
+## Scope and model
 
-* Leaves `CslibFrontier/Crypto/Protocols/MPC/CleveMultiparty.lean` untouched and imposes no
-  `[Finite (Coins i)]` hypothesis on general `MPC.Protocol` results (`CleveMultiparty`'s concrete
-  `Game.IndistinguishableWithin` bounds remain distinct from the Turing-machine computational
-  bounds in `CslibFrontier/Crypto/Protocols/MPC/CleveComputational/Concrete.lean`).
-* Honest-majority fairness on `fairCoin3Protocol` is proved for `m = 3, t = 1` over `Bool × Bool`
-  pairwise coin shares (`12` rounds), contrasting with `t = 2` on the exact same schedule.
+* Imposes no `[Finite (Coins i)]` hypothesis on general `MPC.Protocol` results (`CleveMultiparty`
+  is purely information-theoretic over oracle-free `MPC.Protocol` schedules with no runtime or
+  machine-size bounds or `IsPPT` certificate;
+  `CslibFrontier/Crypto/Protocols/MPC/CleveComputational/Concrete.lean` models Turing-machine
+  PPT reductions separately).
+* `failStopPartitionGame`, `failStopQuitGame`, and `WithinCoalitionStep` ignore `n : ℕ` (lifting
+  a fixed-parameter `proto` to a constant-in-`n` family).
+* Adversary-class boundary on `fairCoin3Protocol`: `fairCoin3Protocol_fair_le_one_abortStrategy`
+  quantifies over static partitions and Cleve's `26`-element `AbortStrategy 12` family
+  (`.abortInitial` and `.condAbort` branching solely on `stepsLocalDefaultOut = trigger`), rather
+  than arbitrary view-dependent or randomized fail-stop stopping rules, adaptive corruptions, or
+  malicious deviations (where a malicious Phase-2 party can alter its announced XOR or relayed
+  shares to bias outputs or break agreement); `fairCoin3Protocol_agree_quit` is stated for
+  static-cutoff `protocolOutQuit` rather than directly for `stepsExecCondAbort`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.failStopPartitionGame`, `.failStopQuitGame`:
-  concrete `Game` experiments for partitioned fail-stop strategies and fixed early-quit coalitions.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.WithinCoalitionStep`: admissibility predicate
-  bounding corrupt coalition size and schedule length.
+  concrete `Game` experiments for partitioned fail-stop strategies and static early-quit coalitions.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.WithinCoalitionStep`: information-theoretic
+  admissibility predicate bounding corrupt coalition size and schedule length.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.zeroRoundFairProtocol`, `.zeroRoundConstProtocol`:
-  zero-round witness protocols realizing `0`-error fairness (`agree = 1 / 2`) and constant
-  `agree = 1`.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.fairCoin3Schedule`, `.fairCoin3Protocol`,
-  `.fairCoin3Quit`: `3`-party `12`-round secret-shared coin-flipping protocol with honest-relay
-  reconstruction.
+  zero-round witness protocols giving `0`-error fairness (`agree = 1 / 2`) and constant `agree = 1`.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.FairCoin3Phase2Msg`, `.fairCoin3Schedule`,
+  `.fairCoin3Quit`, `.fairCoin3Protocol`: `3`-party `12`-round secret-shared coin-flipping
+  protocol and message record with honest-relay reconstruction.
 
 ## Main results
 
@@ -68,14 +89,20 @@ coin-flipping model in `CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty`:
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_half_corrupt_not_indistinguishableWithin`,
   `.mpc_cleve_half_corrupt_steps_lower_bound`, `.mpc_cleve_half_steps_lower_bound_fair`:
   concrete `Game.IndistinguishableWithin` refutation and step-budget lower bounds at `t = ⌈m / 2⌉`.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.zeroRound_agree_sub_half`,
-  `.zeroRound_agree_bias_le`, `.zeroRound_indistinguishableWithin_of_honest_coin`: exact `r = 0`
-  operational multiparty trade-off and `0`-error fairness sufficiency.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.protocolOutQuit_nil`, `.zeroRound_agree_sub_half`,
+  `.zeroRound_agree_bias_le`, `.zeroRound_indistinguishableWithin_of_honest_coin`,
+  `.zeroRound_sharp_witnesses`: `r = 0` quit invariance, operational multiparty trade-off, `0`-error
+  fairness sufficiency, and sharp witnesses.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.fairCoin3Protocol_agree_det`,
-  `.fairCoin3Protocol_agree_le_one_quit`, `.fairCoin3Protocol_fair_le_one_quit`,
-  `.fairCoin3Protocol_fair_le_one_failStop`,
-  `.fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin`: sharp `t = 1` vs `t = 2`
-  threshold separation on `fairCoin3Protocol`.
+  `.fairCoin3Protocol_agree_quit`, `.fairCoin3Protocol_fair_quit`,
+  `.fairCoin3Protocol_fair_le_one_abortStrategy`,
+  `.fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin`: `t ≤ 1` vs `t = 2`
+  separation on `fairCoin3Protocol`.
+
+## References
+
+* [R. Cleve, *Limits on the Security of Coin Flips when Half the Processors Are Faulty*][Cleve1986],
+  Sections 2.2 and 3.1–3.2, pp. 365–368.
 -/
 
 public section
@@ -88,7 +115,9 @@ open scoped ENNReal NNReal
 section ConcreteFailStopBounds
 
 /-- Concrete fail-stop coin-flip experiment induced by running `proto` under
-`protocolOutFailStop` for partition `side : Fin m → Fin 2` and representatives `(rep₀, rep₁)`. -/
+`protocolOutFailStop` for static partition `side : Fin m → Fin 2` and representatives
+`(rep₀, rep₁)`. Note that `n : ℕ` is ignored (fixed-parameter `proto` lifted to a constant-in-`n`
+family). -/
 @[expose] noncomputable def failStopPartitionGame {m : ℕ} {sc : Schedule m noOracleSpec}
     {Coins : Fin m → Type}
     (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
@@ -100,7 +129,8 @@ section ConcreteFailStopBounds
       (protocolOutFailStop proto q side rep₀ hrep₀ rep₁ hrep₁ strat)
 
 /-- Concrete early-quit fail-stop experiment for a fixed corrupt indicator `corrupt : Fin m → Bool`
-and honest party `honestParty : Fin m`, indexed by cutoff round `quitFrom : ℕ`. -/
+and target party `honestParty : Fin m`, indexed by static coin-independent cutoff `quitFrom : ℕ`.
+Note that `n : ℕ` is ignored and no `corrupt honestParty = false` precondition is enforced. -/
 @[expose] noncomputable def failStopQuitGame {m : ℕ} {sc : Schedule m noOracleSpec}
     {Coins : Fin m → Type}
     (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
@@ -110,18 +140,13 @@ and honest party `honestParty : Fin m`, indexed by cutoff round `quitFrom : ℕ`
     (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map fun coins =>
       protocolOutQuit proto q corrupt quitFrom coins honestParty
 
-/-- Admissibility predicate bounding the fail-stop corrupt coalition cardinality (`≤ budget.1`)
-and the protocol schedule length (`≤ budget.2`). -/
+/-- Information-theoretic admissibility predicate bounding the fail-stop corrupt coalition
+cardinality (`≤ budget.1`) and the protocol schedule length (`≤ budget.2`). Note that `n : ℕ` is
+ignored, no runtime or machine-size bound is imposed, and `WithinCoalitionStep` admits no strategy
+(so `Game.IndistinguishableWithin` holds vacuously) whenever `budget.2 < sc.length`. -/
 @[expose] def WithinCoalitionStep {m : ℕ} {sc : Schedule m noOracleSpec} (side : Fin m → Fin 2) :
     ℕ → ℕ × ℕ → AbortStrategy sc.length → Prop :=
   fun _ budget strat => (strat.corruptCoalition side).card ≤ budget.1 ∧ sc.length ≤ budget.2
-
-/-- Fair-coin success probability equals `1 / 2`. -/
-@[simp] theorem succProbability_uniform_bool :
-    Game.succProbability (PMF.uniformOfFintype Bool) = 1 / 2 := by
-  apply NNReal.eq
-  rw [Game.coe_succProbability, PMF.uniformOfFintype_apply]
-  norm_num
 
 private theorem coe_advantage_failStopPartitionGame {m : ℕ} {sc : Schedule m noOracleSpec}
     {Coins : Fin m → Type}
@@ -135,11 +160,6 @@ private theorem coe_advantage_failStopPartitionGame {m : ℕ} {sc : Schedule m n
           (protocolOutFailStop proto q side rep₀ hrep₀ rep₁ hrep₁ strat)) true).toReal -
         (target.succProbability : ℝ)| := by
   rw [Game.coe_advantage, Game.coe_succProbability, failStopPartitionGame]
-
-private theorem card_corruptCoalition_halfSide_le {m : ℕ} {sc : Schedule m noOracleSpec}
-    (strat : AbortStrategy sc.length) :
-    (strat.corruptCoalition (halfSide m)).card ≤ (m + 1) / 2 := by
-  cases strat <;> rw [AbortStrategy.corruptCoalition, card_halfSide_filter] <;> split_ifs <;> omega
 
 /-- Concrete `Game.advantage` lower bound for partitioned fail-stop protocols against any target
 coin distribution `target : Game`. -/
@@ -271,8 +291,8 @@ theorem mpc_cleve_half_steps_lower_bound_fair {m : ℕ} (hm : 2 ≤ m)
       (failStopPartitionGame proto q (halfSide m) rep₀ hrep₀ rep₁ hrep₁ strat n)
       (PMF.uniformOfFintype Bool) : ℝ) ≤ (ε n ((m + 1) / 2, b) : ℝ) :=
     hsec n ((m + 1) / 2, b) strat ⟨hcard, hb⟩
-  rw [coe_advantage_failStopPartitionGame, succProbability_uniform_bool] at hadv
-  push_cast at hadv
+  rw [coe_advantage_failStopPartitionGame, Game.coe_succProbability,
+    PMF.uniformOfFintype_bool_apply_toReal] at hadv
   have hpos : (0 : ℝ) < 2 * sc.length + 1 := by positivity
   have hmul : (((proto.evalWith noOracleWorld (fun _ => ())).map
       fun res => decide (res.2 rep₀ = res.2 rep₁)) true).toReal - 1 / 2 ≤
@@ -289,93 +309,27 @@ end ConcreteFailStopBounds
 
 section ZeroRoundCharacterization
 
-private theorem eval_pi_map_single :
-    ∀ {m : ℕ} {Coins : Fin m → Type} {α : Type} (samp : (k : Fin m) → ProbComp (Coins k))
-      (i : Fin m) (f : Coins i → α),
-      (ProbComp.eval (OracleComp.pi samp)).map (fun c => f (c i)) =
-        (ProbComp.eval (samp i)).map f
-  | 0, _, _, _, i, _ => i.elim0
-  | k + 1, Coins, α, samp, i, f => by
-    rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
-    · rw [OracleComp.pi_succ, ProbComp.eval_bind, PMF.map_bind]
-      simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def, Fin.cons_zero]
-      have hconst : ∀ a : Coins 0,
-          (ProbComp.eval (OracleComp.pi fun i : Fin k => samp i.succ)).map (fun _ => f a) =
-            PMF.pure (f a) := fun a => by
-        change (ProbComp.eval _).map (Function.const _ (f a)) = _
-        exact PMF.map_const _ _
-      simp_rw [hconst]
-      exact (PMF.bind_pure_comp f (ProbComp.eval (samp 0))).symm
-    · rw [OracleComp.pi_succ, ProbComp.eval_bind, PMF.map_bind]
-      have hconst : ∀ c₀ : Coins 0,
-          ((ProbComp.eval ((fun b => Fin.cons c₀ b) <$>
-            OracleComp.pi fun a : Fin k => samp a.succ)).map
-            (fun rest => f (rest j.succ))) =
-            (ProbComp.eval (samp j.succ)).map f := fun c₀ => by
-        rw [ProbComp.eval_map, PMF.map_comp]
-        simpa [Function.comp_def, Fin.cons_succ] using
-          eval_pi_map_single (fun a : Fin k => samp a.succ) j f
-      simp only [hconst, PMF.bind_const]
+private theorem eval_pi_map_single {m : ℕ} {Coins : Fin m → Type} {α : Type}
+    (samp : (k : Fin m) → ProbComp (Coins k)) (i : Fin m) (f : Coins i → α) :
+    (ProbComp.eval (OracleComp.pi samp)).map (fun c => f (c i)) =
+      (ProbComp.eval (samp i)).map f := by
+  change (ProbComp.eval (OracleComp.pi samp)).map (f ∘ fun c : (k : Fin m) → Coins k => c i) = _
+  rw [← PMF.map_comp, ProbComp.eval_pi_eq_piFin, PMF.piFin_map_eval]
 
-private theorem eval_pi_map_pair :
-    ∀ {m : ℕ} {Coins : Fin m → Type} {α β : Type} (samp : (k : Fin m) → ProbComp (Coins k))
-      {i j : Fin m}, i ≠ j → ∀ (f : Coins i → α) (g : Coins j → β),
-      (ProbComp.eval (OracleComp.pi samp)).map (fun c => (f (c i), g (c j))) =
-        ((ProbComp.eval (samp i)).map f).bind fun a =>
-          ((ProbComp.eval (samp j)).map g).map (a, ·)
-  | 0, _, _, _, _, i, _, _, _, _ => i.elim0
-  | k + 1, Coins, α, β, samp, i, j, hij, f, g => by
-    rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨i', rfl⟩
-    · obtain ⟨j', rfl⟩ := Fin.eq_succ_of_ne_zero (Ne.symm hij)
-      rw [OracleComp.pi_succ, ProbComp.eval_bind, PMF.map_bind, ← PMF.bind_pure_comp,
-        PMF.bind_bind]
-      refine congrArg (PMF.bind (ProbComp.eval (samp 0))) (funext fun c₀ => ?_)
-      rw [Function.comp_def, PMF.pure_bind, ProbComp.eval_map, PMF.map_comp]
-      have h1 := eval_pi_map_single (fun a : Fin k => samp a.succ) j' (fun c => (f c₀, g c))
-      have h1' : (ProbComp.eval (OracleComp.pi fun a : Fin k => samp a.succ)).map
-          ((fun c => (f (c 0), g (c j'.succ))) ∘ Fin.cons c₀) =
-          (ProbComp.eval (samp j'.succ)).map (fun c => (f c₀, g c)) := by
-        simpa [Function.comp_def, Fin.cons_zero, Fin.cons_succ] using h1
-      rw [h1', PMF.map_comp]
-      rfl
-    · rcases Fin.eq_zero_or_eq_succ j with rfl | ⟨j', rfl⟩
-      · rw [OracleComp.pi_succ, ProbComp.eval_bind, PMF.map_bind]
-        have hstep : ∀ c₀ : Coins 0,
-            ((ProbComp.eval ((fun b => Fin.cons c₀ b) <$>
-              OracleComp.pi fun a : Fin k => samp a.succ)).map
-              (fun rest => (f (rest i'.succ), g (rest 0)))) =
-              ((ProbComp.eval (samp i'.succ)).map f).bind fun a =>
-                PMF.pure (a, g c₀) := fun c₀ => by
-          rw [ProbComp.eval_map, PMF.map_comp]
-          have h1 := eval_pi_map_single (fun a : Fin k => samp a.succ) i' (fun c => (f c, g c₀))
-          have h1' : (ProbComp.eval (OracleComp.pi fun a : Fin k => samp a.succ)).map
-              ((fun rest => (f (rest i'.succ), g (rest 0))) ∘ Fin.cons c₀) =
-              (ProbComp.eval (samp i'.succ)).map (fun c => (f c, g c₀)) := by
-            simpa [Function.comp_def, Fin.cons_succ, Fin.cons_zero] using h1
-          rw [h1']
-          change (ProbComp.eval (samp i'.succ)).map ((fun a => (a, g c₀)) ∘ f) = _
-          rw [← PMF.map_comp]
-          exact (PMF.bind_pure_comp (fun a => (a, g c₀))
-            ((ProbComp.eval (samp i'.succ)).map f)).symm
-        simp_rw [hstep]
-        rw [PMF.bind_comm]
-        refine congrArg (PMF.bind ((ProbComp.eval (samp i'.succ)).map f)) (funext fun a => ?_)
-        change (ProbComp.eval (samp 0)).bind (fun x => PMF.pure (a, g x)) =
-          PMF.map (a, ·) (PMF.map g (ProbComp.eval (samp 0)))
-        rw [PMF.map_comp]
-        exact (PMF.bind_pure_comp (fun x => (a, g x)) (ProbComp.eval (samp 0))).symm
-      · have hne' : i' ≠ j' := fun h => hij (congrArg Fin.succ h)
-        rw [OracleComp.pi_succ, ProbComp.eval_bind, PMF.map_bind]
-        have hstep : ∀ c₀ : Coins 0,
-            ((ProbComp.eval ((fun b => Fin.cons c₀ b) <$>
-              OracleComp.pi fun a : Fin k => samp a.succ)).map
-              (fun rest => (f (rest i'.succ), g (rest j'.succ)))) =
-              ((ProbComp.eval (samp i'.succ)).map f).bind fun a =>
-                ((ProbComp.eval (samp j'.succ)).map g).map (a, ·) := fun c₀ => by
-          rw [ProbComp.eval_map, PMF.map_comp]
-          simpa [Function.comp_def, Fin.cons_succ] using
-            eval_pi_map_pair (fun a : Fin k => samp a.succ) hne' f g
-        simp_rw [hstep, PMF.bind_const]
+private theorem eval_pi_map_pair {m : ℕ} {Coins : Fin m → Type} {α β : Type}
+    (samp : (k : Fin m) → ProbComp (Coins k)) {i j : Fin m} (hij : i ≠ j)
+    (f : Coins i → α) (g : Coins j → β) :
+    (ProbComp.eval (OracleComp.pi samp)).map (fun c => (f (c i), g (c j))) =
+      ((ProbComp.eval (samp i)).map f).bind fun a =>
+        ((ProbComp.eval (samp j)).map g).map (a, ·) := by
+  rw [← ProbComp.eval_bind_pi_update samp i, PMF.map_bind, ← PMF.bind_pure_comp, PMF.bind_bind]
+  refine congrArg (PMF.bind (ProbComp.eval (samp i))) (funext fun t => ?_)
+  have hfn : ((fun c => (f (c i), g (c j))) ∘ fun r : (k : Fin m) → Coins k =>
+      Function.update r i t) = (fun x => (f t, g x)) ∘ (fun r => r j) :=
+    funext fun r => by simp [Function.update_self, Function.update_of_ne hij.symm]
+  rw [Function.comp_def, PMF.pure_bind, PMF.map_comp, hfn, ← PMF.map_comp,
+    ProbComp.eval_pi_eq_piFin, PMF.piFin_map_eval, PMF.map_comp]
+  rfl
 
 /-- For a zero-round protocol (`sc = []`), quitting is a no-op: every coalition and cutoff yields
 the deterministic honest output. -/
@@ -385,26 +339,8 @@ the deterministic honest output. -/
     (coins : (i : Fin m) → Coins i) (i : Fin m) :
     protocolOutQuit proto q corrupt quitFrom coins i =
       protocolOutDet proto (fun _ => ()) coins i := by
-  have hsteps : ∀ (steps : Steps (fun i => Unit × Coins i) (fun _ => Bool) [])
-      (q' : QuitMsgs ([] : Schedule m noOracleSpec)) (st : (i : Fin m) → Unit × Coins i),
-      stepsExecQuit q' corrupt quitFrom steps st = fun _ => () := by
-    intro steps q' _
-    cases steps
-    cases q'
-    rfl
   simp only [protocolOutQuit, protocolOutDet, Protocol.outputOfView, protocolViewDet,
-    hsteps proto.steps q]
-
-private theorem evalWith_nil_eq_map {m : ℕ} {Coins : Fin m → Type}
-    (proto : Protocol m noOracleSpec [] (fun _ => Unit) Coins (fun _ => Bool))
-    (output : (i : Fin m) → Unit × Coins i → Bool)
-    (hsteps : proto.steps = .done output) {α : Type} (h : ((i : Fin m) → Bool) → α) :
-    ((proto.evalWith noOracleWorld (fun _ => ())).map fun res => h res.2) =
-      (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map
-        fun coins => h fun i => output i ((), coins i) := by
-  rw [Protocol.evalWith_eq]
-  simp only [Protocol.outputOfView, hsteps, Steps.evalWith_done, Steps.outputAt, pmf_norm]
-  rfl
+    stepsExecQuit_ge_length proto.steps q corrupt (Nat.zero_le _)]
 
 /-- Exact `r = 0` (`sc = []`) operational multiparty trade-off for arbitrary coin spaces: for any
 distinct parties `i ≠ j`, honest agreement satisfies
@@ -423,24 +359,32 @@ theorem zeroRound_agree_sub_half {m : ℕ} {Coins : Fin m → Type}
     let μᵢ : Game := (ProbComp.eval (proto.sampleCoins i)).map (fun c => output i ((), c))
     let μⱼ : Game := (ProbComp.eval (proto.sampleCoins j)).map (fun c => output j ((), c))
     have hi : ((proto.evalWith noOracleWorld (fun _ => ())).map fun res => res.2 i) = μᵢ := by
-      rw [evalWith_nil_eq_map proto output hsteps (fun out => out i)]
-      exact eval_pi_map_single proto.sampleCoins i (fun c => output i ((), c))
+      rw [protocol_evalWith_noOracle_eq, PMF.map_comp]
+      simpa only [Function.comp_def, protocolOutDet, Protocol.outputOfView, protocolViewDet,
+        hsteps, Steps.outputAt] using
+        eval_pi_map_single proto.sampleCoins i (fun c => output i ((), c))
     have hj : ((proto.evalWith noOracleWorld (fun _ => ())).map fun res => res.2 j) = μⱼ := by
-      rw [evalWith_nil_eq_map proto output hsteps (fun out => out j)]
-      exact eval_pi_map_single proto.sampleCoins j (fun c => output j ((), c))
+      rw [protocol_evalWith_noOracle_eq, PMF.map_comp]
+      simpa only [Function.comp_def, protocolOutDet, Protocol.outputOfView, protocolViewDet,
+        hsteps, Steps.outputAt] using
+        eval_pi_map_single proto.sampleCoins j (fun c => output j ((), c))
     have hag : ((proto.evalWith noOracleWorld (fun _ => ())).map
         fun res => decide (res.2 i = res.2 j)) =
         μᵢ.bind fun a => μⱼ.map fun b => decide (a = b) := by
-      rw [evalWith_nil_eq_map proto output hsteps (fun out => decide (out i = out j))]
+      rw [protocol_evalWith_noOracle_eq, PMF.map_comp]
       have hpair := eval_pi_map_pair proto.sampleCoins hij
         (fun c => output i ((), c)) (fun c => output j ((), c))
       calc (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map
-            (fun coins => decide (output i ((), coins i) = output j ((), coins j)))
+            ((fun res : ((k : Fin m) → PartyView (fun _ => Unit) Coins [] k) ×
+                ((k : Fin m) → Bool) => decide (res.2 i = res.2 j)) ∘
+              fun coins => (fun k => protocolViewDet proto (fun _ => ()) coins k,
+                fun k => protocolOutDet proto (fun _ => ()) coins k))
           = PMF.map (fun p : Bool × Bool => decide (p.1 = p.2))
               ((ProbComp.eval (OracleComp.pi proto.sampleCoins)).map
                 (fun c => (output i ((), c i), output j ((), c j)))) := by
               rw [PMF.map_comp]
-              rfl
+              simp only [Function.comp_def, protocolOutDet, Protocol.outputOfView, protocolViewDet,
+                hsteps, Steps.outputAt]
         _ = PMF.map (fun p : Bool × Bool => decide (p.1 = p.2))
               (μᵢ.bind fun a => μⱼ.map (a, ·)) := congrArg (PMF.map _) hpair
         _ = μᵢ.bind fun a => μⱼ.map fun b => decide (a = b) := by
@@ -450,19 +394,9 @@ theorem zeroRound_agree_sub_half {m : ℕ} {Coins : Fin m → Type}
       rw [PMF.map_apply, tsum_eq_single false] <;> simp
     have htrue : ((μⱼ.map fun b => decide (true = b)) true) = μⱼ true := by
       rw [PMF.map_apply, tsum_eq_single true] <;> simp
-    rw [hfalse, htrue, ENNReal.toReal_add (ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-        (PMF.apply_ne_top _ _)) (ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-        (PMF.apply_ne_top _ _)),
-      ENNReal.toReal_mul, ENNReal.toReal_mul]
-    have hi_sum : (μᵢ true).toReal + (μᵢ false).toReal = 1 := by
-      simpa [Game.coe_succProbability, Game.coe_failProbability] using
-        congrArg (fun x : ℝ≥0 => (x : ℝ)) (Game.succProbability_add_failProbability μᵢ)
-    have hj_sum : (μⱼ true).toReal + (μⱼ false).toReal = 1 := by
-      simpa [Game.coe_succProbability, Game.coe_failProbability] using
-        congrArg (fun x : ℝ≥0 => (x : ℝ)) (Game.succProbability_add_failProbability μⱼ)
-    have hfi : (μᵢ false).toReal = 1 - (μᵢ true).toReal := by linarith
-    have hfj : (μⱼ false).toReal = 1 - (μⱼ true).toReal := by linarith
-    rw [hfi, hfj]
+    rw [hfalse, htrue]
+    ennreal_to_real
+    rw [PMF.toReal_false_eq_one_sub μᵢ, PMF.toReal_false_eq_one_sub μⱼ]
     ring
 
 /-- Without any corruption (`r = 0`), every distinct party pair `(i, j)` forces party `i`'s honest
@@ -478,39 +412,36 @@ theorem zeroRound_agree_bias_le {m : ℕ} {Coins : Fin m → Type}
   let μᵢ : Game := eval.map fun res => res.2 i
   let μⱼ : Game := eval.map fun res => res.2 j
   have hid := zeroRound_agree_sub_half proto hij
-  have hi_le : (μᵢ true).toReal ≤ 1 := by
-    rw [← Game.coe_succProbability]
-    exact Game.succProbability_le_one μᵢ
-  have hj_le : (μⱼ true).toReal ≤ 1 := by
-    rw [← Game.coe_succProbability]
-    exact Game.succProbability_le_one μⱼ
+  have hi_le : (μᵢ true).toReal ≤ 1 := PMF.toReal_apply_le_one μᵢ true
+  have hj_le : (μⱼ true).toReal ≤ 1 := PMF.toReal_apply_le_one μⱼ true
   have hi_nn : (0 : ℝ) ≤ (μᵢ true).toReal := ENNReal.toReal_nonneg
   have hj_nn : (0 : ℝ) ≤ (μⱼ true).toReal := ENNReal.toReal_nonneg
   have hbi : |(μᵢ true).toReal - 1 / 2| ≤ 1 / 2 := abs_le.mpr ⟨by linarith, by linarith⟩
   have hbj : |(μⱼ true).toReal - 1 / 2| ≤ 1 / 2 := abs_le.mpr ⟨by linarith, by linarith⟩
+  have hbound :
+      ((eval.map fun res => decide (res.2 i = res.2 j)) true).toReal - 1 / 2 ≤
+        2 * |(μᵢ true).toReal - 1 / 2| * |(μⱼ true).toReal - 1 / 2| :=
+    calc _ ≤ |2 * ((μᵢ true).toReal - 1 / 2) * ((μⱼ true).toReal - 1 / 2)| :=
+          hid ▸ le_abs_self _
+      _ = 2 * |(μᵢ true).toReal - 1 / 2| * |(μⱼ true).toReal - 1 / 2| := by
+        rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num)]
   change _ ≤ (Game.guessingAdvantage μᵢ : ℝ) ∧ _ ≤ (Game.guessingAdvantage μⱼ : ℝ)
   rw [Game.coe_guessingAdvantage, Game.coe_guessingAdvantage, Game.coe_succProbability,
     Game.coe_succProbability]
-  refine ⟨?_, ?_⟩
-  · calc _ ≤ |2 * ((μᵢ true).toReal - 1 / 2) * ((μⱼ true).toReal - 1 / 2)| :=
-          hid ▸ le_abs_self _
-      _ = 2 * |(μᵢ true).toReal - 1 / 2| * |(μⱼ true).toReal - 1 / 2| := by
-        rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num)]
-      _ ≤ 2 * |(μᵢ true).toReal - 1 / 2| * (1 / 2) :=
-        mul_le_mul_of_nonneg_left hbj (by positivity)
+  refine ⟨hbound.trans ?_, hbound.trans ?_⟩
+  · calc 2 * |(μᵢ true).toReal - 1 / 2| * |(μⱼ true).toReal - 1 / 2|
+        ≤ 2 * |(μᵢ true).toReal - 1 / 2| * (1 / 2) :=
+          mul_le_mul_of_nonneg_left hbj (by positivity)
       _ = _ := by ring
-  · calc _ ≤ |2 * ((μᵢ true).toReal - 1 / 2) * ((μⱼ true).toReal - 1 / 2)| :=
-          hid ▸ le_abs_self _
-      _ = 2 * |(μᵢ true).toReal - 1 / 2| * |(μⱼ true).toReal - 1 / 2| := by
-        rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num)]
-      _ ≤ 2 * (1 / 2) * |(μⱼ true).toReal - 1 / 2| :=
-        mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hbi (by norm_num)) (abs_nonneg _)
+  · calc 2 * |(μᵢ true).toReal - 1 / 2| * |(μⱼ true).toReal - 1 / 2|
+        ≤ 2 * (1 / 2) * |(μⱼ true).toReal - 1 / 2| :=
+          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hbi (by norm_num)) (abs_nonneg _)
       _ = _ := by ring
 
-/-- Exact `r = 0` (`sc = []`) fail-stop sufficiency: when every party's honest local computation
-produces `PMF.uniformOfFintype Bool`, BOTH the partitioned fail-stop game and the fixed early-quit
-game equal `PMF.uniformOfFintype Bool` (`0` distinguishing advantage against every coalition and
-strategy), while honest agreement is `1 / 2` between any two distinct parties. -/
+/-- One-way `r = 0` (`sc = []`) fail-stop sufficiency: when every party's honest local computation
+has distribution `PMF.uniformOfFintype Bool`, both `failStopPartitionGame` and `failStopQuitGame`
+achieve `0`-error `Game.IndistinguishableWithin` against `PMF.uniformOfFintype Bool`, while honest
+agreement is `1 / 2` between any two distinct parties. -/
 theorem zeroRound_indistinguishableWithin_of_honest_coin {m : ℕ} {Coins : Fin m → Type}
     (proto : Protocol m noOracleSpec [] (fun _ => Unit) Coins (fun _ => Bool))
     (q : QuitMsgs ([] : Schedule m noOracleSpec))
@@ -530,52 +461,43 @@ theorem zeroRound_indistinguishableWithin_of_honest_coin {m : ℕ} {Coins : Fin 
     (∀ {i j : Fin m}, i ≠ j →
       (((proto.evalWith noOracleWorld (fun _ => ())).map
         fun res => decide (res.2 i = res.2 j)) true).toReal = 1 / 2) := by
-  cases hsteps : proto.steps with
-  | done output =>
-    have hmarg (k : Fin m) :
-        (ProbComp.eval (proto.sampleCoins k)).map (fun c => output k ((), c)) =
-          PMF.uniformOfFintype Bool := by
-      have h := hunif k
-      rw [evalWith_nil_eq_map proto output hsteps (fun out => out k),
-        eval_pi_map_single proto.sampleCoins k (fun c => output k ((), c))] at h
-      exact h
-    have hdet (k : Fin m) :
-        (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map
-          (fun coins => protocolOutDet proto (fun _ => ()) coins k) =
-          PMF.uniformOfFintype Bool := by
-      have heq : (fun coins => protocolOutDet proto (fun _ => ()) coins k) =
-          fun coins => output k ((), coins k) := funext fun coins => by
-        simp [protocolOutDet, Protocol.outputOfView, hsteps, Steps.outputAt, protocolViewDet]
-      rw [heq]
-      exact (eval_pi_map_single proto.sampleCoins k _).trans (hmarg k)
-    refine ⟨?_, ?_, ?_⟩
-    · intro side rep₀ hrep₀ rep₁ hrep₁ n _ strat _
-      have hlaw : failStopPartitionGame proto q side rep₀ hrep₀ rep₁ hrep₁ strat n =
-          PMF.uniformOfFintype Bool := by
-        cases strat with
-        | abortInitial c =>
-          cases c using Fin.cases with
-          | zero => exact hdet rep₁
-          | succ c' =>
-            obtain rfl : c' = 0 := Subsingleton.elim _ _
-            exact hdet rep₀
-        | condAbort t _ => exact Fin.elim0 t
-      change Game.advantage (failStopPartitionGame proto q side rep₀ hrep₀ rep₁ hrep₁ strat n) _ ≤ 0
-      rw [hlaw, Game.advantage_self]
-    · intro corrupt honest n _ quitFrom _
-      have hlaw : failStopQuitGame proto q corrupt honest quitFrom n =
-          PMF.uniformOfFintype Bool := by
-        simp [failStopQuitGame, hdet]
-      change Game.advantage (failStopQuitGame proto q corrupt honest quitFrom n) _ ≤ 0
-      rw [hlaw, Game.advantage_self]
-    · intro i j hij
-      have hsub := zeroRound_agree_sub_half proto hij
-      dsimp only at hsub
-      rw [hunif i] at hsub
-      have hp : ((PMF.uniformOfFintype Bool) true).toReal = 1 / 2 := by
-        simp [PMF.uniformOfFintype_apply]
-      rw [hp] at hsub
-      linarith
+  have hdet (k : Fin m) :
+      (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map
+        (fun coins => protocolOutDet proto (fun _ => ()) coins k) =
+        PMF.uniformOfFintype Bool := by
+    have hk := hunif k
+    rw [protocol_evalWith_noOracle_eq, PMF.map_comp] at hk
+    exact hk
+  refine ⟨?_, ?_, ?_⟩
+  · intro side rep₀ hrep₀ rep₁ hrep₁ n _ strat _
+    have hlaw : failStopPartitionGame proto q side rep₀ hrep₀ rep₁ hrep₁ strat n =
+        PMF.uniformOfFintype Bool := by
+      cases strat with
+      | abortInitial c =>
+        cases c using Fin.cases with
+        | zero =>
+          change (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map (fun coins =>
+            protocolOutFailStop proto q side rep₀ hrep₀ rep₁ hrep₁ (.abortInitial 0) coins) = _
+          simpa only [protocolOutFailStop, protocolOutQuit_nil] using hdet rep₁
+        | succ c' =>
+          obtain rfl : c' = 0 := Subsingleton.elim _ _
+          change (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map (fun coins =>
+            protocolOutFailStop proto q side rep₀ hrep₀ rep₁ hrep₁ (.abortInitial 1) coins) = _
+          simpa only [protocolOutFailStop, protocolOutQuit_nil] using hdet rep₀
+      | condAbort t _ => exact Fin.elim0 t
+    change Game.advantage (failStopPartitionGame proto q side rep₀ hrep₀ rep₁ hrep₁ strat n) _ ≤ 0
+    rw [hlaw, Game.advantage_self]
+  · intro corrupt honest n _ quitFrom _
+    have hlaw : failStopQuitGame proto q corrupt honest quitFrom n =
+        PMF.uniformOfFintype Bool := by
+      simp [failStopQuitGame, hdet]
+    change Game.advantage (failStopQuitGame proto q corrupt honest quitFrom n) _ ≤ 0
+    rw [hlaw, Game.advantage_self]
+  · intro i j hij
+    have hsub := zeroRound_agree_sub_half proto hij
+    dsimp only at hsub
+    rw [hunif i, PMF.uniformOfFintype_bool_apply_toReal] at hsub
+    linarith
 
 /-- Zero-round (`r = 0`) independent-fair-coin `m`-party witness. -/
 @[expose] noncomputable def zeroRoundFairProtocol (m : ℕ) :
@@ -599,6 +521,10 @@ theorem zeroRound_sharp_witnesses {m : ℕ} (hm : 2 ≤ m) (b : Bool) :
         (failStopPartitionGame (zeroRoundFairProtocol m) () side rep₀ hrep₀ rep₁ hrep₁)
         (fun _ _ => PMF.uniformOfFintype Bool)
         (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    (∀ corrupt honest,
+      Game.IndistinguishableWithin (failStopQuitGame (zeroRoundFairProtocol m) () corrupt honest)
+        (fun _ _ => PMF.uniformOfFintype Bool)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
     ((((zeroRoundFairProtocol m).evalWith noOracleWorld (fun _ => ())).map
       fun res => decide (res.2 ⟨0, by omega⟩ = res.2 ⟨1, by omega⟩)) true).toReal = 1 / 2 ∧
     ((((zeroRoundConstProtocol m b).evalWith noOracleWorld (fun _ => ())).map
@@ -610,20 +536,25 @@ theorem zeroRound_sharp_witnesses {m : ℕ} (hm : 2 ≤ m) (b : Bool) :
   have hunif (k : Fin m) :
       (((zeroRoundFairProtocol m).evalWith noOracleWorld (fun _ => ())).map
         fun res => res.2 k) = PMF.uniformOfFintype Bool := by
-    rw [evalWith_nil_eq_map (zeroRoundFairProtocol m) (fun _ (_, c) => c) rfl (fun out => out k),
-      eval_pi_map_single (zeroRoundFairProtocol m).sampleCoins k (fun c => c)]
-    simp only [zeroRoundFairProtocol, ProbComp.eval_uniform]
-    exact PMF.map_id _
+    rw [protocol_evalWith_noOracle_eq, PMF.map_comp]
+    change (ProbComp.eval (OracleComp.pi (zeroRoundFairProtocol m).sampleCoins)).map
+        (fun c => c k) = _
+    rw [ProbComp.eval_pi_eq_piFin, PMF.piFin_map_eval]
+    simp [zeroRoundFairProtocol, ProbComp.eval_uniform]
   rcases zeroRound_indistinguishableWithin_of_honest_coin (zeroRoundFairProtocol m) () hunif with
-    ⟨hpart, -, hagree⟩
+    ⟨hpart, hquit, hagree⟩
   have h01 : (⟨0, by omega⟩ : Fin m) ≠ ⟨1, by omega⟩ := fun h => by
     have hval := congrArg Fin.val h
     simp at hval
-  refine ⟨hpart, hagree h01, ?_, ?_⟩
-  · rw [evalWith_nil_eq_map (zeroRoundConstProtocol m b) (fun _ _ => b) rfl
-      (fun out => decide (out ⟨0, by omega⟩ = out ⟨1, by omega⟩))]
-    have hc : (fun _ : Fin m → Unit => decide (b = b)) = Function.const _ true :=
-      funext fun _ => by simp
+  refine ⟨hpart, hquit, hagree h01, ?_, ?_⟩
+  · rw [protocol_evalWith_noOracle_eq, PMF.map_comp]
+    have hc : ((fun res : ((k : Fin m) → PartyView (fun _ => Unit) (fun _ => Unit) [] k) ×
+          ((k : Fin m) → Bool) => decide (res.2 ⟨0, by omega⟩ = res.2 ⟨1, by omega⟩)) ∘
+        fun coins => (fun k => protocolViewDet (zeroRoundConstProtocol m b) (fun _ => ()) coins k,
+          fun k => protocolOutDet (zeroRoundConstProtocol m b) (fun _ => ()) coins k)) =
+        Function.const _ true := funext fun _ => by
+      simp [protocolOutDet, Protocol.outputOfView, protocolViewDet, zeroRoundConstProtocol,
+        Steps.outputAt]
     rw [hc, PMF.map_const]
     simp
   · intro side rep₀ hrep₀ rep₁ hrep₁ n _ strat _
@@ -648,8 +579,16 @@ end ZeroRoundCharacterization
 section HonestMajoritySeparation
 
 /-- Phase-2 relay payload sent by party `d` to both peers: its coin XOR `(coins d).1 ^^ (coins d).2`
-together with the shares `u_{d+1 → d}` and `u_{d+2 → d}` it received in Phase 1. -/
-abbrev FairCoin3Phase2Msg := Bool × Option Bool × Option Bool
+together with the shares `fromNext` (`u_{d+1 → d}`) and `fromPrev` (`u_{d+2 → d}`) received in
+Phase 1. -/
+structure FairCoin3Phase2Msg : Type where
+  /-- Party `d`'s local share XOR `(coins d).1 ^^ (coins d).2`. -/
+  shareXor : Bool
+  /-- Phase-1 share received from `(d + 1) mod 3`. -/
+  fromNext : Option Bool
+  /-- Phase-1 share received from `(d + 2) mod 3`. -/
+  fromPrev : Option Bool
+  deriving DecidableEq
 
 /-- `12`-round point-to-point schedule for `fairCoin3Protocol` (`6` Phase-1 share distributions,
 followed by `6` Phase-2 coin/relay broadcasts). -/
@@ -671,17 +610,16 @@ followed by `6` Phase-2 coin/relay broadcasts). -/
 @[expose] def fairCoin3Quit : QuitMsgs fairCoin3Schedule :=
   (none, none, none, none, none, none, none, none, none, none, none, none, ())
 
-/-- Local output decoder used by every party in `fairCoin3Protocol`. -/
-@[expose] def fairCoin3DecodeParty (own : Bool × Bool) (uNext uPrev : Option Bool)
+private def fairCoin3DecodeParty (own : Bool × Bool) (uNext uPrev : Option Bool)
     (pNext pPrev : Option FairCoin3Phase2Msg) : Bool :=
   let (own0, own1) := own
   let shareSelf := own0 ^^ own1
   let shareNext := match pNext with
-    | some (s, _, _) => s
-    | none => uNext.getD false ^^ (pPrev.bind fun (_, _, rPrev) => rPrev).getD false
+    | some msg => msg.shareXor
+    | none => uNext.getD false ^^ (pPrev.bind (·.fromPrev)).getD false
   let sharePrev := match pPrev with
-    | some (s, _, _) => s
-    | none => uPrev.getD false ^^ (pNext.bind fun (_, rNext, _) => rNext).getD false
+    | some msg => msg.shareXor
+    | none => uPrev.getD false ^^ (pNext.bind (·.fromNext)).getD false
   shareSelf ^^ shareNext ^^ sharePrev
 
 private def fairCoin3Steps :
@@ -693,17 +631,17 @@ private def fairCoin3Steps :
   .message (fun (((((_, own), _), _), _), _) => some own.1) <|
   .message (fun ((((((_, own), _), _), _), _), _) => some own.2) <|
   .message (fun (((((((_, own), _), _), _), u10), u20), _) =>
-    some (own.1 ^^ own.2, u10 rfl, u20 rfl)) <|
+    some ⟨own.1 ^^ own.2, u10 rfl, u20 rfl⟩) <|
   .message (fun ((((((((_, own), _), _), _), u10), u20), _), _) =>
-    some (own.1 ^^ own.2, u10 rfl, u20 rfl)) <|
+    some ⟨own.1 ^^ own.2, u10 rfl, u20 rfl⟩) <|
   .message (fun (((((((((_, own), u01), _), _), _), _), u21), _), _) =>
-    some (own.1 ^^ own.2, u21 rfl, u01 rfl)) <|
+    some ⟨own.1 ^^ own.2, u21 rfl, u01 rfl⟩) <|
   .message (fun ((((((((((_, own), u01), _), _), _), _), u21), _), _), _) =>
-    some (own.1 ^^ own.2, u21 rfl, u01 rfl)) <|
+    some ⟨own.1 ^^ own.2, u21 rfl, u01 rfl⟩) <|
   .message (fun (((((((((((_, own), _), u02), u12), _), _), _), _), _), _), _) =>
-    some (own.1 ^^ own.2, u02 rfl, u12 rfl)) <|
+    some ⟨own.1 ^^ own.2, u02 rfl, u12 rfl⟩) <|
   .message (fun ((((((((((((_, own), _), u02), u12), _), _), _), _), _), _), _), _) =>
-    some (own.1 ^^ own.2, u02 rfl, u12 rfl)) <|
+    some ⟨own.1 ^^ own.2, u02 rfl, u12 rfl⟩) <|
   .done fun i st =>
     let (((((((((((((_, own), u01), u02), u12), u10), u20), u21), p01), p02), p12), p10),
       p20), p21) := st
@@ -715,16 +653,17 @@ private def fairCoin3Steps :
       have h2 : i = 2 := by omega
       fairCoin3DecodeParty own (u02 h2) (u12 h2) (p02 h2) (p12 h2)
 
-/-- Three-party secret-shared coin-flipping protocol along `fairCoin3Schedule` with `0`-error
-fail-stop security against `t = 1 < 3 / 2` corruptions. -/
+/-- Three-party secret-shared coin-flipping protocol along `fairCoin3Schedule`, achieving
+`0`-error information-theoretic fairness against every static-partition `AbortStrategy` corrupting
+at most `t = 1 < 3 / 2` party (and against any static coin-independent cutoff `quitFrom`; malicious
+Phase-2 deviations and adaptive stopping rules beyond `AbortStrategy` are out of scope). -/
 noncomputable def fairCoin3Protocol :
     Protocol 3 noOracleSpec fairCoin3Schedule (fun _ => Unit) (fun _ => Bool × Bool)
       (fun _ => Bool) where
   sampleCoins _ := ProbComp.uniform (Bool × Bool)
   steps := fairCoin3Steps
 
-/-- Target fair coin computed honestly by `fairCoin3Protocol`: XOR of all six independent bits. -/
-@[expose] def fairCoin3Xor (coins : Fin 3 → Bool × Bool) : Bool :=
+private def fairCoin3Xor (coins : Fin 3 → Bool × Bool) : Bool :=
   (coins 0).1 ^^ (coins 0).2 ^^ (coins 1).1 ^^ (coins 1).2 ^^ (coins 2).1 ^^ (coins 2).2
 
 private def finNext3 : Fin 3 → Fin 3
@@ -742,55 +681,11 @@ private def fairCoin3SingleContrib (c : Fin 3) (q : ℕ) (pair : Bool × Bool) :
   else if q ≤ 2 * c.val + 1 then pair.1
   else pair.1 ^^ pair.2
 
-private def fairCoin3FlipNext (c : Fin 3) : (Fin 3 → Bool × Bool) ≃ (Fin 3 → Bool × Bool) where
-  toFun coins k := if k = finNext3 c then (!(coins k).1, (coins k).2) else coins k
-  invFun coins k := if k = finNext3 c then (!(coins k).1, (coins k).2) else coins k
-  left_inv coins := funext fun k => by by_cases h : k = finNext3 c <;> simp [h]
-  right_inv coins := funext fun k => by by_cases h : k = finNext3 c <;> simp [h]
-
-private theorem eval_pi_uniform {α : Type} [Fintype α] [Nonempty α] :
-    ∀ {m : ℕ},
-      ProbComp.eval (OracleComp.pi fun _ : Fin m => ProbComp.uniform α) =
-        PMF.uniformOfFintype (Fin m → α)
-  | 0 => by
-    ext x
-    simp only [OracleComp.pi_zero, ProbComp.eval_pure, PMF.pure_apply,
-      PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, pow_zero, Nat.cast_one,
-      inv_one, ite_eq_left_iff]
-    exact fun h => (h (Subsingleton.elim _ _)).elim
-  | k + 1 => by
-    classical
-    have ih := eval_pi_uniform (α := α) (m := k)
-    ext x
-    rw [OracleComp.pi_succ, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply]
-    have hinner : ∀ a : α,
-        (ProbComp.eval ((fun b => Fin.cons a b) <$>
-          OracleComp.pi fun _ : Fin k => ProbComp.uniform α)) x =
-        if a = x 0 then (Fintype.card (Fin k → α) : ℝ≥0∞)⁻¹ else 0 := fun a => by
-      rw [ProbComp.eval_map, ih, PMF.map_apply]
-      by_cases ha : a = x 0
-      · subst ha
-        rw [tsum_eq_single (Fin.tail x)]
-        · simp [PMF.uniformOfFintype_apply, Fin.cons_self_tail]
-        · intro r hr
-          have hne : x ≠ Fin.cons (x 0) r := fun h => hr (funext fun j => by
-            simpa [Fin.tail] using congrFun h.symm j.succ)
-          simp [hne]
-      · simp only [ha, ↓reduceIte]
-        exact tsum_eq_zero_iff.mpr fun r => by
-          simp only [show x ≠ Fin.cons a r from fun h =>
-            ha (by simpa only [Fin.cons_zero] using congrFun h.symm 0), ↓reduceIte]
-    simp_rw [hinner, PMF.uniformOfFintype_apply, mul_ite, mul_zero]
-    rw [tsum_ite_eq (x 0)
-      (fun _ => (Fintype.card α : ℝ≥0∞)⁻¹ * (Fintype.card (Fin k → α) : ℝ≥0∞)⁻¹)]
-    simp only [Fintype.card_fun, Fintype.card_fin, pow_succ',
-      Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-        (Or.inl (ENNReal.natCast_ne_top _))]
-
-private theorem fairCoin3_eval_pi :
-    ProbComp.eval (OracleComp.pi fairCoin3Protocol.sampleCoins) =
-      PMF.uniformOfFintype (Fin 3 → Bool × Bool) :=
-  eval_pi_uniform (α := Bool × Bool) (m := 3)
+private def fairCoin3FlipFirst (p : Fin 3) : (Fin 3 → Bool × Bool) ≃ (Fin 3 → Bool × Bool) where
+  toFun coins k := if k = p then (!(coins k).1, (coins k).2) else coins k
+  invFun coins k := if k = p then (!(coins k).1, (coins k).2) else coins k
+  left_inv coins := funext fun k => by by_cases h : k = p <;> simp [h]
+  right_inv coins := funext fun k => by by_cases h : k = p <;> simp [h]
 
 private theorem stepsExecQuit_false :
     ∀ {m : ℕ} {State Out : Fin m → Type} {sc : Schedule m noOracleSpec}
@@ -804,34 +699,9 @@ private theorem stepsExecQuit_false :
     exact Prod.ext rfl (congrFun (stepsExecQuit_false next qRest (quitFrom - 1) _) i)
   | _, _, _, .oracle op _ :: _, .oracle .., _, _, _ => op.elim
 
-private theorem stepsExecQuit_ge_length' {m : ℕ} {State Out : Fin m → Type}
-    {sc : Schedule m noOracleSpec} (steps : Steps State Out sc) (q : QuitMsgs sc)
-    (corrupt : Fin m → Bool) {quitFrom : ℕ} (hge : sc.length ≤ quitFrom)
-    (st : (i : Fin m) → State i) :
-    stepsExecQuit q corrupt quitFrom steps st = stepsExecDet steps st := by
-  induction steps generalizing quitFrom with
-  | done _ =>
-    cases q
-    rfl
-  | message send next ih =>
-    rcases q with ⟨qMsg, qRest⟩
-    cases quitFrom with
-    | zero => simp at hge
-    | succ q' =>
-      simp only [stepsExecQuit, stepsExecDet, Nat.succ_ne_zero, false_and, ↓reduceIte]
-      funext i
-      exact Prod.ext rfl (congrFun (ih qRest (by
-        simp at hge
-        omega) _) i)
-  | oracle => cases ‹noOracleSpec.Op›
-
-private theorem fin3_cases {P : Fin 3 → Prop} (h0 : P 0) (h1 : P 1) (h2 : P 2) (x : Fin 3) :
-    P x := by
-  fin_cases x <;> assumption
-
 private theorem fairCoin3_det_eq (coins : Fin 3 → Bool × Bool) (i : Fin 3) :
     protocolOutDet fairCoin3Protocol (fun _ => ()) coins i = fairCoin3Xor coins := by
-  cases i using fin3_cases <;>
+  rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
     simp only [protocolOutDet, Protocol.outputOfView, protocolViewDet, fairCoin3Protocol,
       fairCoin3Steps, Steps.outputAt, fairCoin3DecodeParty, fairCoin3Xor,
       Round.deliverMessage_apply, stepsExecDet] <;>
@@ -844,7 +714,7 @@ private theorem fairCoin3_quit_c0 (j : Fin 3) (hj : j ≠ 0) {q : ℕ} (hlt : q 
       (fairCoin3SingleContrib 0 q (coins 0) ^^
         (coins (finNext3 0)).1 ^^ (coins (finNext3 0)).2 ^^
         (coins (finPrev3 0)).1 ^^ (coins (finPrev3 0)).2) := by
-  cases j using fin3_cases <;>
+  rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
     (try exact absurd rfl hj) <;>
     interval_cases q <;>
     simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit,
@@ -858,7 +728,7 @@ private theorem fairCoin3_quit_c1 (j : Fin 3) (hj : j ≠ 1) {q : ℕ} (hlt : q 
       (fairCoin3SingleContrib 1 q (coins 1) ^^
         (coins (finNext3 1)).1 ^^ (coins (finNext3 1)).2 ^^
         (coins (finPrev3 1)).1 ^^ (coins (finPrev3 1)).2) := by
-  cases j using fin3_cases <;>
+  rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
     (try exact absurd rfl hj) <;>
     interval_cases q <;>
     simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit,
@@ -872,24 +742,13 @@ private theorem fairCoin3_quit_c2 (j : Fin 3) (hj : j ≠ 2) {q : ℕ} (hlt : q 
       (fairCoin3SingleContrib 2 q (coins 2) ^^
         (coins (finNext3 2)).1 ^^ (coins (finNext3 2)).2 ^^
         (coins (finPrev3 2)).1 ^^ (coins (finPrev3 2)).2) := by
-  cases j using fin3_cases <;>
+  rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
     (try exact absurd rfl hj) <;>
     interval_cases q <;>
     simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit,
       fairCoin3SingleContrib, fairCoin3DecodeParty, finNext3, finPrev3, stepsExecQuit,
       Steps.outputAt, Round.deliverMessage_apply] <;>
     simp [Bool.xor_comm, Bool.xor_left_comm]
-
-private theorem fairCoin3_quit_single_aux (c j : Fin 3) (hjc : j ≠ c) {q : ℕ} (hlt : q < 12)
-    (coins : Fin 3 → Bool × Bool) :
-    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
-      (fairCoin3SingleContrib c q (coins c) ^^
-        (coins (finNext3 c)).1 ^^ (coins (finNext3 c)).2 ^^
-        (coins (finPrev3 c)).1 ^^ (coins (finPrev3 c)).2) := by
-  cases c using fin3_cases
-  · exact fairCoin3_quit_c0 j hjc hlt coins
-  · exact fairCoin3_quit_c1 j hjc hlt coins
-  · exact fairCoin3_quit_c2 j hjc hlt coins
 
 private theorem fairCoin3_quit_single_eq (c j : Fin 3) (hjc : j ≠ c) (q : ℕ)
     (coins : Fin 3 → Bool × Bool) :
@@ -898,145 +757,179 @@ private theorem fairCoin3_quit_single_eq (c j : Fin 3) (hjc : j ≠ c) (q : ℕ)
         (coins (finNext3 c)).1 ^^ (coins (finNext3 c)).2 ^^
         (coins (finPrev3 c)).1 ^^ (coins (finPrev3 c)).2) := by
   rcases Nat.lt_or_ge q 12 with hlt | hge
-  · exact fairCoin3_quit_single_aux c j hjc hlt coins
+  · rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl
+    · exact fairCoin3_quit_c0 j hjc hlt coins
+    · exact fairCoin3_quit_c1 j hjc hlt coins
+    · exact fairCoin3_quit_c2 j hjc hlt coins
   · have hlarge :
         protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
           fairCoin3Xor coins := by
       rw [protocolOutQuit, ← fairCoin3_det_eq coins j, protocolOutDet, Protocol.outputOfView,
-        protocolViewDet]
-      rw [stepsExecQuit_ge_length' fairCoin3Protocol.steps fairCoin3Quit _ hge]
+        protocolViewDet, stepsExecQuit_ge_length fairCoin3Protocol.steps fairCoin3Quit _ hge]
     rw [hlarge]
-    cases c using fin3_cases <;>
+    rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;>
       simp only [fairCoin3SingleContrib, fairCoin3Xor, finNext3, finPrev3] <;>
       (split_ifs <;> try omega) <;>
       simp only [Bool.xor_comm, Bool.xor_left_comm, Bool.xor_assoc]
 
+private theorem fairCoin3_quit_ge6 (c j : Fin 3) (hjc : j ≠ c) {q : ℕ} (hq : 6 ≤ q)
+    (coins : Fin 3 → Bool × Bool) :
+    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j =
+      fairCoin3Xor coins := by
+  rw [fairCoin3_quit_single_eq c j hjc q]
+  rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;>
+    simp only [fairCoin3SingleContrib, fairCoin3Xor, finNext3, finPrev3] <;>
+    (split_ifs <;> try omega) <;>
+    simp only [Bool.xor_comm, Bool.xor_left_comm, Bool.xor_assoc]
+
 private theorem fairCoin3_quit_single_flipNext (c j : Fin 3) (hjc : j ≠ c) (q : ℕ)
     (coins : Fin 3 → Bool × Bool) :
-    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q (fairCoin3FlipNext c coins)
-        j =
+    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q
+        (fairCoin3FlipFirst (finNext3 c) coins) j =
       !(protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k == c) q coins j) := by
   rw [fairCoin3_quit_single_eq c j hjc q, fairCoin3_quit_single_eq c j hjc q]
-  fin_cases c <;>
-    simp [fairCoin3FlipNext, finNext3, finPrev3]
+  rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;>
+    simp [fairCoin3FlipFirst, finNext3, finPrev3]
 
 private theorem fairCoin3_cond_flipNext (c : Fin 3) (q : ℕ) (hq : q < 6)
     (coins : Fin 3 → Bool × Bool) :
-    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k != c) q (fairCoin3FlipNext c coins)
-        c =
+    protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k != c) q
+        (fairCoin3FlipFirst (finNext3 c) coins) c =
       protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun k => k != c) q coins c := by
-  fin_cases c <;> interval_cases q <;>
+  rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl <;> interval_cases q <;>
     simp [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps,
-      fairCoin3Quit, fairCoin3DecodeParty, fairCoin3FlipNext, finNext3, stepsExecQuit,
+      fairCoin3Quit, fairCoin3DecodeParty, fairCoin3FlipFirst, finNext3, stepsExecQuit,
       Steps.outputAt, Round.deliverMessage_apply]
 
-private theorem fairCoin3_xor_flipNext (c : Fin 3) (coins : Fin 3 → Bool × Bool) :
-    fairCoin3Xor (fairCoin3FlipNext c coins) = !(fairCoin3Xor coins) := by
-  fin_cases c <;>
-    simp [fairCoin3Xor, fairCoin3FlipNext, finNext3]
+private theorem fairCoin3_xor_flipFirst (p : Fin 3) (coins : Fin 3 → Bool × Bool) :
+    fairCoin3Xor (fairCoin3FlipFirst p coins) = !(fairCoin3Xor coins) := by
+  rcases (by omega : p = 0 ∨ p = 1 ∨ p = 2) with rfl | rfl | rfl <;>
+    simp [fairCoin3Xor, fairCoin3FlipFirst]
 
-private theorem pmf_map_eq_uniform_bool_of_invol {α : Type*}
-    (μ : PMF α) (e : α ≃ α) (f : α → Bool) (hinv : μ.map e = μ)
-    (hflip : ∀ a, f (e a) = !(f a)) :
-    μ.map f = PMF.uniformOfFintype Bool := by
-  have hnot : (μ.map f).map Bool.not = μ.map f := by
-    rw [PMF.map_comp]
-    have hcomp : Bool.not ∘ f = f ∘ e := funext fun a => (hflip a).symm
-    rw [hcomp, ← PMF.map_comp, hinv]
-  have htf : (μ.map f) true = (μ.map f) false := by
-    have h0 := congrArg (fun ν : PMF Bool => ν true) hnot
-    simpa [PMF.map_apply, tsum_bool] using h0.symm
-  have hsum : (μ.map f) true + (μ.map f) false = 1 := by
-    simpa [tsum_bool] using (μ.map f).tsum_coe
-  have htwo : (2 : ℝ≥0∞) * (μ.map f) true = 1 := by
-    rw [two_mul]
-    conv_rhs => rw [← hsum]
-    rw [htf]
-  have hhalf : (μ.map f) true = (2 : ℝ≥0∞)⁻¹ := by
-    have hmul := congrArg ((2 : ℝ≥0∞)⁻¹ * ·) htwo
-    rw [← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul, mul_one] at hmul
-    exact hmul
-  ext b
-  cases b <;> simp [PMF.uniformOfFintype_apply, ← htf, hhalf]
+private theorem fairCoin3DecodeParty_flipFirst_ite {pN pP : Prop} [Decidable pN] [Decidable pP]
+    {own : Bool × Bool} {uN uP : Option Bool} {xN xP : Bool}
+    {fnN fpN fpN' fnP fnP' fpP : Option Bool} :
+    fairCoin3DecodeParty (!own.1, own.2) uN uP
+        (if pN then none else some ⟨xN, fnN, fpN⟩)
+        (if pP then none else some ⟨xP, fnP, fpP⟩) =
+      !(fairCoin3DecodeParty own uN uP
+        (if pN then none else some ⟨xN, fnN, fpN'⟩)
+        (if pP then none else some ⟨xP, fnP', fpP⟩)) := by
+  by_cases hN : pN <;> by_cases hP : pP <;>
+    simp [fairCoin3DecodeParty, hN, hP]
 
-private theorem corrupt_le_one_cases {m : ℕ} (corrupt : Fin m → Bool)
-    (hcard : (Finset.univ.filter fun k => corrupt k).card ≤ 1) :
-    (corrupt = fun _ => false) ∨ (∃ c : Fin m, corrupt = fun k => k == c) := by
-  by_cases hempty : (Finset.univ.filter fun k => corrupt k) = ∅
-  · left
-    ext k
-    have hk : k ∉ Finset.univ.filter fun j => corrupt j := hempty ▸ Finset.notMem_empty k
-    simpa using hk
-  · right
-    obtain ⟨c, hc⟩ := Finset.ne_empty_iff_nonempty.mp hempty
-    refine ⟨c, funext fun k => ?_⟩
-    have hc' : corrupt c = true := (Finset.mem_filter.mp hc).2
-    by_cases hkc : k = c
-    · subst hkc
-      simp [hc']
-    · by_contra hne
-      have hkt : corrupt k = true := by cases h : corrupt k <;> simp [h, hkc] at hne ⊢
-      have hkmem : k ∈ Finset.univ.filter fun j => corrupt j := by simp [hkt]
-      have h2 : 1 < (Finset.univ.filter fun j => corrupt j).card :=
-        Finset.one_lt_card.mpr ⟨c, hc, k, hkmem, Ne.symm hkc⟩
-      omega
+private theorem fairCoin3_quit_flipOwn (corrupt : Fin 3 → Bool) (q : ℕ) (honest : Fin 3)
+    (coins : Fin 3 → Bool × Bool) :
+    protocolOutQuit fairCoin3Protocol fairCoin3Quit corrupt q
+        (fairCoin3FlipFirst honest coins) honest =
+      !(protocolOutQuit fairCoin3Protocol fairCoin3Quit corrupt q coins honest) := by
+  rcases (by omega : honest = 0 ∨ honest = 1 ∨ honest = 2) with rfl | rfl | rfl
+  · simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit, stepsExecQuit,
+      Steps.outputAt, Round.deliverMessage_apply, fairCoin3FlipFirst, ↓reduceDIte]
+    exact fairCoin3DecodeParty_flipFirst_ite
+  · simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit, stepsExecQuit,
+      Steps.outputAt, Round.deliverMessage_apply, fairCoin3FlipFirst, ↓reduceDIte,
+      dite_eq_right (by decide : (1 : Fin 3) ≠ 0)]
+    exact fairCoin3DecodeParty_flipFirst_ite
+  · simp only [protocolOutQuit, fairCoin3Protocol, fairCoin3Steps, fairCoin3Quit, stepsExecQuit,
+      Steps.outputAt, Round.deliverMessage_apply, fairCoin3FlipFirst,
+      dite_eq_right (by decide : (2 : Fin 3) ≠ 0), dite_eq_right (by decide : (2 : Fin 3) ≠ 1)]
+    exact fairCoin3DecodeParty_flipFirst_ite
 
-private theorem fairCoin3_evalWith_map {α : Type} (h : (Fin 3 → Bool) → α) :
-    ((fairCoin3Protocol.evalWith noOracleWorld (fun _ => ())).map fun res => h res.2) =
-      (ProbComp.eval (OracleComp.pi fairCoin3Protocol.sampleCoins)).map
-        fun coins => h fun i => protocolOutDet fairCoin3Protocol (fun _ => ()) coins i := by
-  rw [Protocol.evalWith_eq]
-  simp only [stepsEvalWith_noOracle_eq_pure, protocolOutDet, protocolViewDet, pmf_norm]
-  rfl
+private theorem uniformOfFintype_map_eq_uniform_bool_of_invol {α : Type*} [Fintype α] [Nonempty α]
+    (e : α ≃ α) (f : α → Bool) (hflip : ∀ a, f (e a) = !(f a)) :
+    (PMF.uniformOfFintype α).map f = PMF.uniformOfFintype Bool := by
+  have hfin := PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv f Finset.univ
+    Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun y₁ _ y₂ _ => by
+      by_cases hy : y₁ = y₂
+      · subst hy
+        exact ⟨Equiv.refl α, fun _ => Iff.rfl⟩
+      · refine ⟨e, fun ω => ?_⟩
+        rw [hflip]
+        cases y₁ <;> cases y₂ <;> cases f ω <;> simp_all
+  refine hfin.trans (PMF.ext fun b => ?_)
+  simp [PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply]
 
 /-- Honest execution of `fairCoin3Protocol` achieves exact `100%` agreement across all parties;
-uniformity is established separately by `fairCoin3Protocol_fair_le_one_quit`. -/
+uniformity is proved separately by `fairCoin3Protocol_fair_quit`. -/
 theorem fairCoin3Protocol_agree_det (i j : Fin 3) :
     (((fairCoin3Protocol.evalWith noOracleWorld (fun _ => ())).map
       fun res => decide (res.2 i = res.2 j)) true).toReal = 1 := by
   have heq : ((fairCoin3Protocol.evalWith noOracleWorld (fun _ => ())).map
       fun res => decide (res.2 i = res.2 j)) = PMF.pure true := by
-    rw [fairCoin3_evalWith_map (fun out => decide (out i = out j))]
-    have hcongr : (fun coins : Fin 3 → Bool × Bool =>
-        decide (protocolOutDet fairCoin3Protocol (fun _ => ()) coins i =
-          protocolOutDet fairCoin3Protocol (fun _ => ()) coins j)) = Function.const _ true :=
-      funext fun coins => by
-        rw [fairCoin3_det_eq, fairCoin3_det_eq]
-        simp
+    rw [protocol_evalWith_noOracle_eq, PMF.map_comp]
+    have hcongr : ((fun res : ((k : Fin 3) →
+            PartyView (fun _ => Unit) (fun _ => Bool × Bool) fairCoin3Schedule k) ×
+          ((k : Fin 3) → Bool) => decide (res.2 i = res.2 j)) ∘
+        fun coins => (fun k => protocolViewDet fairCoin3Protocol (fun _ => ()) coins k,
+          fun k => protocolOutDet fairCoin3Protocol (fun _ => ()) coins k)) =
+        Function.const _ true := funext fun coins => by
+      simp [fairCoin3_det_eq]
     rw [hcongr, PMF.map_const]
   rw [heq]
   simp
 
-/-- Honest-majority early-abort agreement (`t ≤ 1 < 3 / 2`): under every early-quit coalition
-of cardinality at most `1`, all honest parties output the exact same bit at every cutoff round. -/
-theorem fairCoin3Protocol_agree_le_one_quit (corrupt : Fin 3 → Bool)
-    (hcard : (Finset.univ.filter fun k => corrupt k).card ≤ 1) (quitFrom : ℕ)
+/-- Static early-quit agreement on `fairCoin3Protocol`: for any corrupt indicator `corrupt` and
+any two honest parties `i, j` (`corrupt i = false`, `corrupt j = false`, which forces at most one
+corrupt party when `i ≠ j`), `protocolOutQuit` outputs equal bits at every cutoff round `quitFrom`
+(stated for static `protocolOutQuit`, not directly for `stepsExecCondAbort`). -/
+theorem fairCoin3Protocol_agree_quit (corrupt : Fin 3 → Bool) (quitFrom : ℕ)
     (coins : Fin 3 → Bool × Bool) {i j : Fin 3} (hi : corrupt i = false)
     (hj : corrupt j = false) :
     protocolOutQuit fairCoin3Protocol fairCoin3Quit corrupt quitFrom coins i =
       protocolOutQuit fairCoin3Protocol fairCoin3Quit corrupt quitFrom coins j := by
-  rcases corrupt_le_one_cases corrupt hcard with rfl | ⟨c, rfl⟩
-  · have hnone (p : Fin 3) :
-        protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun _ => false) quitFrom coins p =
-          fairCoin3Xor coins := by
-      rw [← fairCoin3_det_eq coins p, protocolOutQuit, protocolOutDet, Protocol.outputOfView,
-        protocolViewDet, stepsExecQuit_false]
-    rw [hnone i, hnone j]
-  · have hic : i ≠ c := fun h => by
-      subst h
-      simp at hi
-    have hjc : j ≠ c := fun h => by
-      subst h
-      simp at hj
-    rw [fairCoin3_quit_single_eq c i hic quitFrom coins,
-      fairCoin3_quit_single_eq c j hjc quitFrom coins]
+  by_cases hij : i = j
+  · subst hij
+    rfl
+  · have hcases : (corrupt = fun _ => false) ∨ (∃ c : Fin 3, corrupt = fun k => k == c) := by
+      have hcard : (Finset.univ.filter fun k => corrupt k).card ≤ 1 := by
+        refine Finset.card_le_one.mpr fun k₁ hk₁ k₂ hk₂ => ?_
+        have hk1t : corrupt k₁ = true := (Finset.mem_filter.mp hk₁).2
+        have hk2t : corrupt k₂ = true := (Finset.mem_filter.mp hk₂).2
+        rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
+          rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;>
+          rcases (by omega : k₁ = 0 ∨ k₁ = 1 ∨ k₁ = 2) with rfl | rfl | rfl <;>
+          rcases (by omega : k₂ = 0 ∨ k₂ = 1 ∨ k₂ = 2) with rfl | rfl | rfl <;>
+          simp_all
+      by_cases hempty : (Finset.univ.filter fun k => corrupt k) = ∅
+      · left
+        ext k
+        simpa using (hempty ▸ Finset.notMem_empty k : k ∉ Finset.univ.filter fun j => corrupt j)
+      · right
+        obtain ⟨c, hc⟩ := Finset.ne_empty_iff_nonempty.mp hempty
+        refine ⟨c, funext fun k => ?_⟩
+        by_cases hkc : k = c
+        · subst hkc
+          simp [(Finset.mem_filter.mp hc).2]
+        · have hkmem : k ∉ Finset.univ.filter fun j => corrupt j := fun hm =>
+            hkc (Finset.card_le_one.mp hcard k hm c hc)
+          cases hk : corrupt k
+          · simp [hkc]
+          · exfalso
+            exact hkmem (by simp [hk])
+    rcases hcases with rfl | ⟨c, rfl⟩
+    · have hnone (p : Fin 3) :
+          protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun _ => false) quitFrom coins p =
+            fairCoin3Xor coins := by
+        rw [← fairCoin3_det_eq coins p, protocolOutQuit, protocolOutDet, Protocol.outputOfView,
+          protocolViewDet, stepsExecQuit_false]
+      rw [hnone i, hnone j]
+    · have hic : i ≠ c := fun h => by
+        subst h
+        simp at hi
+      have hjc : j ≠ c := fun h => by
+        subst h
+        simp at hj
+      rw [fairCoin3_quit_single_eq c i hic quitFrom coins,
+        fairCoin3_quit_single_eq c j hjc quitFrom coins]
 
-/-- Honest-majority early-quit fairness (`t ≤ 1 < 3 / 2`): against every coalition `corrupt` of size
-at most `1` and every honest party `honest`, every cutoff round `quitFrom` produces an exact
-uniform coin (`0` distinguishing advantage). -/
-theorem fairCoin3Protocol_fair_le_one_quit (corrupt : Fin 3 → Bool)
-    (hcard : (Finset.univ.filter fun k => corrupt k).card ≤ 1)
-    {honest : Fin 3} (hhonest : corrupt honest = false) :
+/-- Static early-quit fairness on `fairCoin3Protocol`: for every corrupt indicator `corrupt`
+(including coalitions of size `2` or `3`) and every party `honest`, every static coin-independent
+cutoff round `quitFrom` produces an exact uniform coin (`0` distinguishing advantage). Adaptive
+`AbortStrategy` separation between `t = 1` and `t = 2` is proved in
+`fairCoin3Protocol_fair_le_one_abortStrategy` and
+`fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin`. -/
+theorem fairCoin3Protocol_fair_quit (corrupt : Fin 3 → Bool) (honest : Fin 3) :
     (∀ quitFrom n,
       failStopQuitGame fairCoin3Protocol fairCoin3Quit corrupt honest quitFrom n =
         PMF.uniformOfFintype Bool) ∧
@@ -1045,128 +938,26 @@ theorem fairCoin3Protocol_fair_le_one_quit (corrupt : Fin 3 → Bool)
       (fun (_ : ℕ) (_ : Unit) (_ : ℕ) => True) (fun _ _ => 0) := by
   have hlaw : ∀ quitFrom n,
       failStopQuitGame fairCoin3Protocol fairCoin3Quit corrupt honest quitFrom n =
-        PMF.uniformOfFintype Bool := by
-    intro quitFrom _
-    rw [failStopQuitGame, fairCoin3_eval_pi]
-    rcases corrupt_le_one_cases corrupt hcard with rfl | ⟨c, rfl⟩
-    · refine pmf_map_eq_uniform_bool_of_invol _ (fairCoin3FlipNext 0) _
-        (PMF.uniformOfFintype_map_equiv _) fun coins => ?_
-      have heq (coins' : Fin 3 → Bool × Bool) :
-          protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun _ => false) quitFrom coins' honest =
-            fairCoin3Xor coins' := by
-        rw [← fairCoin3_det_eq coins' honest, protocolOutQuit, protocolOutDet,
-          Protocol.outputOfView, protocolViewDet, stepsExecQuit_false]
-      rw [heq, heq, fairCoin3_xor_flipNext]
-    · have hhc : honest ≠ c := fun h => by
-        subst h
-        simp at hhonest
-      exact pmf_map_eq_uniform_bool_of_invol _ (fairCoin3FlipNext c) _
-        (PMF.uniformOfFintype_map_equiv _)
-        (fairCoin3_quit_single_flipNext c honest hhc quitFrom)
+        PMF.uniformOfFintype Bool := fun quitFrom _ => by
+    rw [failStopQuitGame]
+    dsimp only [fairCoin3Protocol]
+    rw [ProbComp.eval_pi_uniform]
+    exact uniformOfFintype_map_eq_uniform_bool_of_invol (fairCoin3FlipFirst honest) _
+      (fairCoin3_quit_flipOwn corrupt quitFrom honest)
   refine ⟨hlaw, fun n _ quitFrom _ => ?_⟩
   rw [hlaw quitFrom n, Game.advantage_self]
 
-private theorem fairCoin3_failStop_condAbort_lt6 (side : Fin 3 → Fin 2)
-    (rep₀ : Fin 3) (hrep₀ : side rep₀ = 0) (rep₁ : Fin 3) (hrep₁ : side rep₁ = 1)
-    (t : Fin fairCoin3Schedule.length) (trigger : Bool) (ht6 : t.val < 6)
-    (huniq : ∀ i : Fin 3, side i = side (roundSender (fairCoin3Schedule.get t)) ↔
-      i = roundSender (fairCoin3Schedule.get t)) :
-    (PMF.uniformOfFintype (Fin 3 → Bool × Bool)).map
-        (protocolOutFailStop fairCoin3Protocol fairCoin3Quit side rep₀ hrep₀ rep₁ hrep₁
-          (.condAbort t trigger)) =
-      PMF.uniformOfFintype Bool := by
-  set c : Fin 3 := roundSender (fairCoin3Schedule.get t)
-  refine pmf_map_eq_uniform_bool_of_invol _ (fairCoin3FlipNext c) _
-    (PMF.uniformOfFintype_map_equiv _) fun coins => ?_
-  rw [protocolOutFailStop_eq, protocolOutFailStop_eq]
-  by_cases hs : side c = 0
-  · have hneq : rep₁ ≠ c := fun h => by
-      have h01 := h ▸ hrep₁
-      omega
-    have h0eq : (fun i => side i == 0) = fun i => i == c := funext fun i =>
-      Bool.eq_iff_iff.mpr (by
-        simp only [beq_iff_eq]
-        rw [← huniq i, hs])
-    have h1eq : (fun i => side i == 1) = fun i => i != c := funext fun i =>
-      Bool.eq_iff_iff.mpr (by
-        have h2 : side i = 0 ∨ side i = 1 := by omega
-        simp only [bne_iff_ne, ne_eq, beq_iff_eq]
-        rw [← huniq i, hs]
-        omega)
-    have hrep0c : rep₀ = c := (huniq rep₀).mp (hs ▸ hrep₀)
-    have hs' : side (roundSender (fairCoin3Schedule.get t)) = 0 := hs
-    simp only [hs', ↓reduceIte]
-    rw [h0eq, h1eq, hrep0c, fairCoin3_cond_flipNext c t.val ht6]
-    split_ifs <;> exact fairCoin3_quit_single_flipNext c rep₁ hneq _ coins
-  · have hs1 : side c = 1 := by omega
-    have hneq : rep₀ ≠ c := fun h => by
-      have h10 := h ▸ hrep₀
-      omega
-    have h1eq : (fun i => side i == 1) = fun i => i == c := funext fun i =>
-      Bool.eq_iff_iff.mpr (by
-        simp only [beq_iff_eq]
-        rw [← huniq i, hs1])
-    have h0eq : (fun i => side i == 0) = fun i => i != c := funext fun i =>
-      Bool.eq_iff_iff.mpr (by
-        have h2 : side i = 0 ∨ side i = 1 := by omega
-        simp only [bne_iff_ne, ne_eq, beq_iff_eq]
-        rw [← huniq i, hs1]
-        omega)
-    have hrep1c : rep₁ = c := (huniq rep₁).mp (hs1 ▸ hrep₁)
-    have hs' : ¬ side (roundSender (fairCoin3Schedule.get t)) = 0 := hs
-    simp only [hs', ↓reduceIte]
-    rw [h0eq, h1eq, hrep1c, fairCoin3_cond_flipNext c t.val ht6]
-    split_ifs <;> exact fairCoin3_quit_single_flipNext c rep₀ hneq _ coins
-
-private theorem fairCoin3_failStop_condAbort_ge6 (side : Fin 3 → Fin 2)
-    (rep₀ : Fin 3) (hrep₀ : side rep₀ = 0) (rep₁ : Fin 3) (hrep₁ : side rep₁ = 1)
-    (t : Fin fairCoin3Schedule.length) (trigger : Bool) (ht6 : 6 ≤ t.val)
-    (huniq : ∀ i : Fin 3, side i = side (roundSender (fairCoin3Schedule.get t)) ↔
-      i = roundSender (fairCoin3Schedule.get t)) :
-    (PMF.uniformOfFintype (Fin 3 → Bool × Bool)).map
-        (protocolOutFailStop fairCoin3Protocol fairCoin3Quit side rep₀ hrep₀ rep₁ hrep₁
-          (.condAbort t trigger)) =
-      PMF.uniformOfFintype Bool := by
-  set c : Fin 3 := roundSender (fairCoin3Schedule.get t)
-  have hconst : ∀ coins, protocolOutFailStop fairCoin3Protocol fairCoin3Quit side rep₀ hrep₀
-      rep₁ hrep₁ (.condAbort t trigger) coins = fairCoin3Xor coins := fun coins => by
-    rw [protocolOutFailStop_eq]
-    have hbig : ∀ (c' j : Fin 3) (_ : j ≠ c') (q : ℕ), 6 ≤ q →
-        protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun i => i == c') q coins j =
-          fairCoin3Xor coins := fun c' j hjc q hq => by
-      rw [fairCoin3_quit_single_eq c' j hjc q]
-      cases c' using fin3_cases <;>
-        simp only [fairCoin3SingleContrib, fairCoin3Xor, finNext3, finPrev3] <;>
-        (split_ifs <;> try omega) <;>
-        simp only [Bool.xor_comm, Bool.xor_left_comm, Bool.xor_assoc]
-    by_cases hs : side c = 0
-    · have hneq : rep₁ ≠ c := fun h => by
-        have h01 := h ▸ hrep₁
-        omega
-      have h0eq : (fun i => side i == 0) = fun i => i == c := funext fun i =>
-        Bool.eq_iff_iff.mpr (by
-          simp only [beq_iff_eq]
-          rw [← huniq i, hs])
-      have hs' : side (roundSender (fairCoin3Schedule.get t)) = 0 := hs
-      simp only [hs', ↓reduceIte]
-      rw [h0eq]
-      split_ifs <;> exact hbig c rep₁ hneq _ (by omega)
-    · have hs1 : side c = 1 := by omega
-      have hneq : rep₀ ≠ c := fun h => by
-        have h10 := h ▸ hrep₀
-        omega
-      have h1eq : (fun i => side i == 1) = fun i => i == c := funext fun i =>
-        Bool.eq_iff_iff.mpr (by
-          simp only [beq_iff_eq]
-          rw [← huniq i, hs1])
-      have hs' : ¬ side (roundSender (fairCoin3Schedule.get t)) = 0 := hs
-      simp only [hs', ↓reduceIte]
-      rw [h1eq]
-      split_ifs <;> exact hbig c rep₀ hneq _ (by omega)
-  rw [show protocolOutFailStop fairCoin3Protocol fairCoin3Quit side rep₀ hrep₀ rep₁ hrep₁
-      (.condAbort t trigger) = fairCoin3Xor from funext hconst]
-  exact pmf_map_eq_uniform_bool_of_invol _ (fairCoin3FlipNext 0) _
-    (PMF.uniformOfFintype_map_equiv _) (fairCoin3_xor_flipNext 0)
+private theorem fairCoin3_uniq_side_sets (side : Fin 3 → Fin 2) (c : Fin 3)
+    (huniq : ∀ i : Fin 3, side i = side c ↔ i = c) (s₀ s₁ : Fin 2) (hs : side c = s₀)
+    (hne : s₁ ≠ s₀) :
+    (fun i => side i == s₀) = (fun i => i == c) ∧
+      (fun i => side i == s₁) = (fun i => i != c) := by
+  refine ⟨funext fun i => Bool.eq_iff_iff.mpr ?_, funext fun i => Bool.eq_iff_iff.mpr ?_⟩
+  · simp only [beq_iff_eq]
+    rw [← huniq i, hs]
+  · simp only [bne_iff_ne, ne_eq, beq_iff_eq]
+    rw [← huniq i, hs]
+    constructor <;> intro h <;> omega
 
 private theorem fairCoin3_failStop_condAbort (side : Fin 3 → Fin 2)
     (rep₀ : Fin 3) (hrep₀ : side rep₀ = 0) (rep₁ : Fin 3) (hrep₁ : side rep₁ = 1)
@@ -1179,19 +970,50 @@ private theorem fairCoin3_failStop_condAbort (side : Fin 3 → Fin 2)
   set c : Fin 3 := roundSender (fairCoin3Schedule.get t)
   have hcard' : (Finset.univ.filter fun i => side i = side c).card ≤ 1 := by
     simpa [AbortStrategy.corruptCoalition, c] using hcard
-  have huniq : ∀ i : Fin 3, side i = side c ↔ i = c := fun i => ⟨fun hi => by
-    by_contra hic
-    have h2 : 1 < (Finset.univ.filter fun k => side k = side c).card :=
-      Finset.one_lt_card.mpr ⟨c, by simp, i, by simp [hi], Ne.symm hic⟩
-    omega, fun hi => hi ▸ rfl⟩
+  have huniq : ∀ i : Fin 3, side i = side c ↔ i = c := fun i =>
+    ⟨fun hi => Finset.card_le_one.mp hcard' i (by simp [hi]) c (by simp), fun hi => hi ▸ rfl⟩
+  let honest : Fin 3 := if side c = 0 then rep₁ else rep₀
+  have hhon : honest ≠ c := by
+    by_cases hs : side c = 0 <;> simp only [honest, hs, ↓reduceIte] <;> intro h <;>
+      have := h ▸ hs <;> omega
+  have htarget (coins : Fin 3 → Bool × Bool) :
+      protocolOutFailStop fairCoin3Protocol fairCoin3Quit side rep₀ hrep₀ rep₁ hrep₁
+        (.condAbort t trigger) coins =
+      if protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun i => i != c) t.val coins c =
+          trigger then
+        protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun i => i == c) t.val coins honest
+      else
+        protocolOutQuit fairCoin3Protocol fairCoin3Quit (fun i => i == c) (t.val + 1) coins
+          honest := by
+    rw [protocolOutFailStop_eq]
+    by_cases hs : side c = 0
+    · obtain ⟨h0, h1⟩ := fairCoin3_uniq_side_sets side c huniq 0 1 hs (by decide)
+      have hs' : side (roundSender (fairCoin3Schedule.get t)) = 0 := hs
+      simp only [honest, hs, hs', ↓reduceIte]
+      rw [(huniq rep₀).mp (hs ▸ hrep₀), h0, h1]
+    · have hs1 : side c = 1 := by omega
+      obtain ⟨h0, h1⟩ := fairCoin3_uniq_side_sets side c huniq 1 0 hs1 (by decide)
+      have hs' : ¬ side (roundSender (fairCoin3Schedule.get t)) = 0 := hs
+      simp only [honest, hs, hs', ↓reduceIte]
+      rw [(huniq rep₁).mp (hs1 ▸ hrep₁), h0, h1]
   rcases Nat.lt_or_ge t.val 6 with ht6 | ht6
-  · exact fairCoin3_failStop_condAbort_lt6 side rep₀ hrep₀ rep₁ hrep₁ t trigger ht6 huniq
-  · exact fairCoin3_failStop_condAbort_ge6 side rep₀ hrep₀ rep₁ hrep₁ t trigger ht6 huniq
+  · refine uniformOfFintype_map_eq_uniform_bool_of_invol (fairCoin3FlipFirst (finNext3 c)) _
+      fun coins => ?_
+    rw [htarget, htarget, fairCoin3_cond_flipNext c t.val ht6]
+    split_ifs <;> exact fairCoin3_quit_single_flipNext c honest hhon _ coins
+  · have hconst : protocolOutFailStop fairCoin3Protocol fairCoin3Quit side rep₀ hrep₀ rep₁ hrep₁
+        (.condAbort t trigger) = fairCoin3Xor := funext fun coins => by
+      rw [htarget]
+      split_ifs <;> exact fairCoin3_quit_ge6 c honest hhon (by omega) coins
+    rw [hconst]
+    exact uniformOfFintype_map_eq_uniform_bool_of_invol (fairCoin3FlipFirst 0) _
+      (fairCoin3_xor_flipFirst 0)
 
-/-- Honest-majority adaptive fail-stop fairness (`t ≤ 1 < 3 / 2`): for every coalition partition
-`side : Fin 3 → Fin 2` and every `AbortStrategy` corrupting at most `1` party,
-`failStopPartitionGame` yields an exact uniform coin (`0`-error `Game.IndistinguishableWithin`). -/
-theorem fairCoin3Protocol_fair_le_one_failStop (side : Fin 3 → Fin 2)
+/-- Information-theoretic honest-majority `AbortStrategy` fairness (`t ≤ 1 < 3 / 2`): for every
+static partition `side : Fin 3 → Fin 2` and every Cleve strategy `strat : AbortStrategy 12`
+corrupting at most `1` party, `failStopPartitionGame` produces an exact uniform coin (`0`-error
+`Game.IndistinguishableWithin`). -/
+theorem fairCoin3Protocol_fair_le_one_abortStrategy (side : Fin 3 → Fin 2)
     (rep₀ : Fin 3) (hrep₀ : side rep₀ = 0) (rep₁ : Fin 3) (hrep₁ : side rep₁ = 1) :
     (∀ strat : AbortStrategy fairCoin3Schedule.length,
       (strat.corruptCoalition side).card ≤ 1 → ∀ n,
@@ -1205,49 +1027,16 @@ theorem fairCoin3Protocol_fair_le_one_failStop (side : Fin 3 → Fin 2)
       (strat.corruptCoalition side).card ≤ 1 → ∀ n,
         failStopPartitionGame fairCoin3Protocol fairCoin3Quit side rep₀ hrep₀ rep₁ hrep₁ strat n =
           PMF.uniformOfFintype Bool := by
-    intro strat hcard _
-    rw [failStopPartitionGame, fairCoin3_eval_pi]
+    intro strat hcard n
     cases strat with
     | abortInitial s =>
-      have hcard' : (Finset.univ.filter fun i => side i == s).card ≤ 1 := by
-        simpa [AbortStrategy.corruptCoalition] using hcard
-      have hne : (Finset.univ.filter fun i => side i == s).Nonempty := by
-        fin_cases s
-        · exact ⟨rep₀, by simp [hrep₀]⟩
-        · exact ⟨rep₁, by simp [hrep₁]⟩
-      rcases corrupt_le_one_cases (fun i => side i == s) hcard' with h0 | ⟨c, hc⟩
-      · obtain ⟨w, hw⟩ := hne
-        have hwt : (side w == s) = true := (Finset.mem_filter.mp hw).2
-        have hwf := congrFun h0 w
-        simp [hwt] at hwf
-      · revert hc
-        cases s using Fin.cases with
-        | zero =>
-          intro hc
-          have hne' : rep₁ ≠ c := fun h => by
-            have h01 := congrFun hc rep₁
-            subst h
-            simp [hrep₁] at h01
-          refine pmf_map_eq_uniform_bool_of_invol _ (fairCoin3FlipNext c) _
-            (PMF.uniformOfFintype_map_equiv _) fun coins => ?_
-          simp only [protocolOutFailStop]
-          rw [hc]
-          exact fairCoin3_quit_single_flipNext c rep₁ hne' 0 coins
-        | succ s' =>
-          obtain rfl : s' = 0 := Subsingleton.elim _ _
-          have h1 : (Fin.succ 0 : Fin 2) = 1 := rfl
-          intro hc
-          rw [h1] at hc
-          have hne' : rep₀ ≠ c := fun h => by
-            have h10 := congrFun hc rep₀
-            subst h
-            simp [hrep₀] at h10
-          refine pmf_map_eq_uniform_bool_of_invol _ (fairCoin3FlipNext c) _
-            (PMF.uniformOfFintype_map_equiv _) fun coins => ?_
-          simp only [protocolOutFailStop, h1]
-          rw [hc]
-          exact fairCoin3_quit_single_flipNext c rep₀ hne' 0 coins
+      rcases (by omega : s = 0 ∨ s = 1) with rfl | rfl
+      · exact (fairCoin3Protocol_fair_quit (fun i => side i == 0) rep₁).1 0 n
+      · exact (fairCoin3Protocol_fair_quit (fun i => side i == 1) rep₀).1 0 n
     | condAbort t trigger =>
+      rw [failStopPartitionGame]
+      dsimp only [fairCoin3Protocol]
+      rw [ProbComp.eval_pi_uniform]
       exact fairCoin3_failStop_condAbort side rep₀ hrep₀ rep₁ hrep₁ t trigger hcard
   refine ⟨hlaw, fun n b strat ⟨hcard, _⟩ => ?_⟩
   rw [hlaw strat hcard n, Game.advantage_self]
@@ -1267,19 +1056,18 @@ theorem fairCoin3Protocol_dishonest_majority_not_indistinguishableWithin
   dsimp only
   have hdis : (((fairCoin3Protocol.evalWith noOracleWorld (fun _ => ())).map
       fun res => decide (res.2 ⟨0, by decide⟩ ≠ res.2 ⟨2, by decide⟩)) true).toReal = 0 := by
-    rw [fairCoin3_evalWith_map (fun out => decide (out ⟨0, by decide⟩ ≠ out ⟨2, by decide⟩))]
-    have h0 : (fun coins : Fin 3 → Bool × Bool =>
-        decide (protocolOutDet fairCoin3Protocol (fun _ => ()) coins ⟨0, by decide⟩ ≠
-          protocolOutDet fairCoin3Protocol (fun _ => ()) coins ⟨2, by decide⟩)) =
-        Function.const _ false := funext fun coins => by
-      rw [fairCoin3_det_eq, fairCoin3_det_eq]
-      simp
-    rw [h0, PMF.map_const]
-    simp
+    have hnot : (fun res : ((k : Fin 3) →
+          PartyView (fun _ => Unit) (fun _ => Bool × Bool) fairCoin3Schedule k) ×
+          ((k : Fin 3) → Bool) => decide (res.2 ⟨0, by decide⟩ ≠ res.2 ⟨2, by decide⟩)) =
+        (! ·) ∘ fun res => decide (res.2 (0 : Fin 3) = res.2 (2 : Fin 3)) :=
+      funext fun res => by by_cases h : res.2 (0 : Fin 3) = res.2 (2 : Fin 3) <;> simp [h]
+    rw [hnot, ← PMF.map_comp, PMF.map_apply, tsum_bool]
+    simp only [Bool.not_false, Bool.not_true, Bool.true_eq_false, ↓reduceIte, add_zero]
+    rw [PMF.toReal_false_eq_one_sub, fairCoin3Protocol_agree_det 0 2, sub_self]
   have hgoal := mpc_cleve_half_corrupt_not_indistinguishableWithin (by decide : 2 ≤ 3)
     fairCoin3Protocol fairCoin3Quit (PMF.uniformOfFintype Bool) (ε := ε) n b hb
   dsimp only at hgoal
-  rw [hdis, succProbability_uniform_bool] at hgoal
+  rw [hdis, Game.coe_succProbability, PMF.uniformOfFintype_bool_apply_toReal] at hgoal
   apply hgoal
   norm_num [fairCoin3Schedule] at hε ⊢
   exact hε
