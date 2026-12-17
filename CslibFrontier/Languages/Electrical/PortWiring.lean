@@ -62,12 +62,13 @@ port behaviour and for the phasor port behaviour at a complex frequency:
 * `Text.Decomposition.paired_of_checkPaired`.
 * The phasor wiring theorems: `Text.Decomposition.phasorPortBehavior_iff_of_paired`,
   `Text.Decomposition.phasorPaired_of_groundReferenced`,
-  `Text.Decomposition.phasorPortBehavior_cascade_iff`,
-  `Text.Decomposition.phasorPortBehavior_parallel_iff`, and the dynamic certificate
+  `Text.Decomposition.phasorPortBehavior_iff_cascade`,
+  `Text.Decomposition.phasorPortBehavior_iff_parallelConn`, and the dynamic certificate
   `Text.Decomposition.phasorPaired_of_checkPhasorPaired` (Brune's condition at every frequency).
 
 ## References
 
 * [Sommariva2014], §I (p. 249) and §IV (p. 251).
-* [HorrocksNightingale1976], p. 84, Fig. 3: test case in `CslibFrontierTests.PortWiring`.
+* [HorrocksNightingale1976], p. 84, Fig. 3: test case in `CslibFrontierTests.PortWiring`, and
+  its RC form in `CslibFrontier.Languages.Electrical.PortWiring.PairedCheck`.
 -/

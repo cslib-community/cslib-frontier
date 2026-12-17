@@ -49,7 +49,6 @@ frequency. Ground-referenced parts satisfy it at every `s`
 * The phasor counterparts: `Text.Decomposition.exists_isPhasorPortSolution_of_parts`,
   `Text.Decomposition.phasorPortBehavior_iff_of_paired`,
   `Text.Decomposition.phasorPaired_of_groundReferenced`,
-  `Text.Decomposition.phasorPortBehavior_part`,
   `Text.Decomposition.phasorPortBehavior_iff_of_groundReferenced`.
 -/
 
@@ -403,6 +402,63 @@ private theorem exists_glued_potential (h : D.check N = true) {α : Type*} [Zero
       by omega]
     exact (hf.extend_apply (fun ⟨⟨r, k⟩, _⟩ => ψ r k) (potential Φ) ⟨⟨r, k⟩, hk⟩).symm
 
+/-- The argument shared by `dcPortBehavior_iff_of_groundReferenced` and
+`phasorPortBehavior_iff_of_groundReferenced`, for any scalars: if each part's port behaviour `Beh r`
+is the existence of a port solution `Sol r` with the port voltages, then for ground-referenced
+parts, port solutions of the parts at the global potentials `Φ` may be replaced by port
+behaviours with the voltages of the renamed ports under `Φ`. -/
+private theorem exists_parts_iff_of_groundReferenced {K : Type*} [Field K] (h : D.check N = true)
+    {G : Fin n → Port}
+    (hGt : ∀ j, ∀ x ∈ [(G j).pos, (G j).neg], x ≠ 0 →
+      ∃ q, ∃ t ∈ (D.part q).terminals, (D.part q).node t = x)
+    {ports : ∀ r, Fin (m r) → Port} (hgr : ∀ r, GroundReferenced (D.part r) (ports r))
+    (Sol : ∀ r, (Fin (D.part r).netlist.nodes → K) →
+      (Fin (D.part r).netlist.branches.length → K) → (Fin (m r) → K) → Prop)
+    (Beh : ∀ r, (Fin (m r) → K) → (Fin (m r) → K) → Prop)
+    (hBeh : ∀ r V J, Beh r V J ↔ ∃ φ i, Sol r φ i J ∧
+      ∀ k, V k = potential φ (ports r k).pos - potential φ (ports r k).neg)
+    (V I : Fin n → K) :
+    (∃ (Φ : Fin N.netlist.nodes → K) (J : ∀ r, Fin (m r) → K),
+      (∀ r, ∃ i, Sol r (fun k => potential Φ ((D.part r).node ((k : ℕ) + 1))) i (J r)) ∧
+      (∀ g : Fin N.netlist.nodes, ∑ r, Port.injection
+        (fun j => (ports r j).rename (D.part r).node) (J r) ((g : ℕ) + 1) =
+          Port.injection G I ((g : ℕ) + 1)) ∧
+      ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg) ↔
+    ∃ (Φ : Fin N.netlist.nodes → K) (J : ∀ r, Fin (m r) → K),
+      (∀ r, Beh r (fun j => potential Φ ((ports r j).rename (D.part r).node).pos -
+          potential Φ ((ports r j).rename (D.part r).node).neg) (J r)) ∧
+      (∀ g : Fin N.netlist.nodes, ∑ r, Port.injection
+        (fun j => (ports r j).rename (D.part r).node) (J r) ((g : ℕ) + 1) =
+          Port.injection G I ((g : ℕ) + 1)) ∧
+      ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
+  classical
+  constructor
+  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
+    exact ⟨Φ, J, fun r => (hJ r).elim fun _ hi => (hBeh r _ _).2
+      ⟨_, _, hi, fun j => by simp only [Port.rename, potential_part]⟩, hkcl, hV⟩
+  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
+    have hJ' := fun r => (hBeh r _ _).1 (hJ r)
+    choose ψ ip hip hψ using hJ'
+    obtain ⟨Φ', hψΦ, hpot⟩ := exists_glued_potential h ψ Φ fun r k hk => by
+      obtain ⟨j, hj⟩ := (hgr r).2 _ hk
+      obtain ⟨hz, -, -⟩ := (hgr r).1 j
+      have e := hψ r j
+      simp only [Port.rename] at e
+      rcases hj with hj | hj <;> rcases hz with hz | hz <;>
+        simp only [hj, hz, Netlist.potential_succ, Part.node_zero, Netlist.potential_zero,
+          sub_zero, zero_sub, neg_inj] at e <;> first | omega | exact e.symm
+    refine ⟨Φ', J, fun r => ⟨ip r, ?_⟩, hkcl, fun j => ?_⟩
+    · have := hip r
+      rwa [hψΦ r] at this
+    have hend : ∀ x ∈ [(G j).pos, (G j).neg], potential Φ' x = potential Φ x := by
+      intro x hx
+      by_cases hx0 : x = 0
+      · subst hx0
+        rfl
+      obtain ⟨q, t, ht, hq⟩ := hGt j x hx hx0
+      exact hpot x fun r k hk => hq ▸ (node_ne_of_mem_terminals h hk ht).symm
+    rw [hV j, hend _ (by simp), hend _ (by simp)]
+
 /-- **Wiring parts referenced to the common ground.** If every part of a checked decomposition of
 the joined netlist `N` is referenced to the ground by its ports (`GroundReferenced`), and every
 non-ground terminal of a port of `N` is the image of a terminal of a part, then the DC port
@@ -423,36 +479,15 @@ theorem dcPortBehavior_iff_of_groundReferenced (h : D.check N = true) {G : Fin n
         (fun j => (ports r j).rename (D.part r).node) (J r) ((g : ℕ) + 1) =
           Port.injection G I ((g : ℕ) + 1)) ∧
       ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
-  classical
   rw [dcPortBehavior_iff_of_paired h (check_of_mem_terminals h hGt)
     (paired_of_groundReferenced h hgr hGt)]
-  have hports := fun r => check_of_groundReferenced h (hgr r)
-  constructor
-  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
-    exact ⟨Φ, J, fun r => (hJ r).elim fun _ hi => dcPortBehavior_part h r (hports r) hi, hkcl, hV⟩
-  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
-    have hc : ∀ r, (D.part r).netlist.check = true := fun r =>
+  exact exists_parts_iff_of_groundReferenced h hGt hgr
+    (fun r => (D.part r).netlist.IsPortOperatingPoint (ports r)
+      ((D.part r).inputSignal (fun _ => u) 0))
+    (fun r => (D.part r).netlist.DCPortBehavior (ports r) ((D.part r).inputSignal (fun _ => u) 0))
+    (fun r _ _ => Netlist.dcPortBehavior_iff_isPortOperatingPoint
       (netlist_check_of_check h _ (List.getElem_mem r.isLt)).1
-    have hJ' := fun r => (Netlist.dcPortBehavior_iff_isPortOperatingPoint (hc r) (hports r)).1
-      (hJ r)
-    choose ψ ip hip hψ using hJ'
-    obtain ⟨Φ', hψΦ, hpot⟩ := exists_glued_potential h ψ Φ fun r k hk => by
-      obtain ⟨j, hj⟩ := (hgr r).2 _ hk
-      obtain ⟨hz, -, -⟩ := (hgr r).1 j
-      have e := hψ r j
-      simp only [Port.rename] at e
-      rcases hj with hj | hj <;> rcases hz with hz | hz <;>
-        simp only [hj, hz, Netlist.potential_succ, Part.node_zero, Netlist.potential_zero,
-          sub_zero, zero_sub, neg_inj] at e <;> first | omega | linarith
-    refine ⟨Φ', J, fun r => ⟨ip r, hψΦ r ▸ hip r⟩, hkcl, fun j => ?_⟩
-    have hend : ∀ x ∈ [(G j).pos, (G j).neg], potential Φ' x = potential Φ x := by
-      intro x hx
-      by_cases hx0 : x = 0
-      · subst hx0
-        rfl
-      obtain ⟨q, t, ht, hq⟩ := hGt j x hx hx0
-      exact hpot x fun r k hk => hq ▸ (node_ne_of_mem_terminals h hk ht).symm
-    rw [hV j, hend _ (by simp), hend _ (by simp)]
+      (check_of_groundReferenced h (hgr r))) V I
 
 /-! ### The phasor semantics
 
@@ -544,7 +579,7 @@ theorem phasorPortBehavior_iff_of_paired (h : D.check N = true) {G : Fin n → P
         (fun j => (ports r j).rename (D.part r).node) (J r) ((g : ℕ) + 1) =
           Port.injection G I ((g : ℕ) + 1)) ∧
       ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
-  rw [Netlist.phasorPortBehavior_iff (check_netlist_of_check h) hG]
+  rw [Netlist.phasorPortBehavior_iff_isPhasorPortSolution (check_netlist_of_check h) hG]
   constructor
   · rintro ⟨Φ, i, hop, hV⟩
     choose J hJ using hpaired Φ i I hop
@@ -567,22 +602,6 @@ theorem phasorPaired_of_groundReferenced (h : D.check N = true) {G : Fin n → P
     PhasorPaired N D ports G s := fun _ _ _ hop =>
   exists_injection_of_groundReferenced h hgr hGt hop.kcl
 
-/-- A phasor port solution of part `r` yields a phasor port behaviour of the part. -/
-theorem phasorPortBehavior_part (h : D.check N = true) (r : Fin D.parts.length)
-    {ports : Fin (m r) → Port} (hports : ∀ j, (ports j).check (D.part r).netlist = true) {s : ℂ}
-    {Φ : Fin N.netlist.nodes → ℂ} {J : Fin (m r) → ℂ}
-    {i : Fin (D.part r).netlist.branches.length → ℂ}
-    (hi : (D.part r).netlist.IsPhasorPortSolution ports s (D.restrictPot (fun _ => Φ) r 0) i J) :
-    (D.part r).netlist.PhasorPortBehavior ports s
-      (fun j => potential Φ ((ports j).rename (D.part r).node).pos -
-        potential Φ ((ports j).rename (D.part r).node).neg) J := by
-  have hc : (D.part r).netlist.check = true :=
-    (netlist_check_of_check h _ (List.getElem_mem r.isLt)).1
-  rw [Netlist.phasorPortBehavior_iff hc hports]
-  exact ⟨_, _, hi, fun j => by
-    simp only [Port.rename, (D.part r).potential_eq (φ := D.restrictPot (fun _ => Φ) r 0)
-      fun _ => rfl]⟩
-
 /-- **Wiring parts referenced to the common ground, at the complex frequency `s`** (the phasor
 counterpart of `dcPortBehavior_iff_of_groundReferenced`): the phasor port behaviour of `N` at `s`
 consists of the port voltages of complex potentials `Φ` and the port currents `I` such that every
@@ -602,38 +621,14 @@ theorem phasorPortBehavior_iff_of_groundReferenced (h : D.check N = true) {G : F
         (fun j => (ports r j).rename (D.part r).node) (J r) ((g : ℕ) + 1) =
           Port.injection G I ((g : ℕ) + 1)) ∧
       ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
-  classical
   rw [phasorPortBehavior_iff_of_paired h (check_of_mem_terminals h hGt)
     (phasorPaired_of_groundReferenced h hgr hGt s)]
-  have hports := fun r => check_of_groundReferenced h (hgr r)
-  constructor
-  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
-    exact ⟨Φ, J, fun r => (hJ r).elim fun _ hi => phasorPortBehavior_part h r (hports r) hi,
-      hkcl, hV⟩
-  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
-    have hc : ∀ r, (D.part r).netlist.check = true := fun r =>
+  exact exists_parts_iff_of_groundReferenced h hGt hgr
+    (fun r => (D.part r).netlist.IsPhasorPortSolution (ports r) s)
+    (fun r => (D.part r).netlist.PhasorPortBehavior (ports r) s)
+    (fun r _ _ => Netlist.phasorPortBehavior_iff_isPhasorPortSolution
       (netlist_check_of_check h _ (List.getElem_mem r.isLt)).1
-    have hJ' := fun r => (Netlist.phasorPortBehavior_iff (hc r) (hports r)).1 (hJ r)
-    choose ψ ip hip hψ using hJ'
-    obtain ⟨Φ', hψΦ, hpot⟩ := exists_glued_potential h ψ Φ fun r k hk => by
-      obtain ⟨j, hj⟩ := (hgr r).2 _ hk
-      obtain ⟨hz, -, -⟩ := (hgr r).1 j
-      have e := hψ r j
-      simp only [Port.rename] at e
-      rcases hj with hj | hj <;> rcases hz with hz | hz <;>
-        simp only [hj, hz, Netlist.potential_succ, Part.node_zero, Netlist.potential_zero,
-          sub_zero, zero_sub, neg_inj] at e <;> first | omega | exact e.symm
-    refine ⟨Φ', J, fun r => ⟨ip r, ?_⟩, hkcl, fun j => ?_⟩
-    · have := hip r
-      rwa [hψΦ r] at this
-    have hend : ∀ x ∈ [(G j).pos, (G j).neg], potential Φ' x = potential Φ x := by
-      intro x hx
-      by_cases hx0 : x = 0
-      · subst hx0
-        rfl
-      obtain ⟨q, t, ht, hq⟩ := hGt j x hx hx0
-      exact hpot x fun r k hk => hq ▸ (node_ne_of_mem_terminals h hk ht).symm
-    rw [hV j, hend _ (by simp), hend _ (by simp)]
+      (check_of_groundReferenced h (hgr r))) V I
 
 end Text.Decomposition
 

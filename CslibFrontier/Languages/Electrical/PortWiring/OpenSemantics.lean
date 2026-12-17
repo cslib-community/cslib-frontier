@@ -31,8 +31,8 @@ solutions whose terminal currents are the injected port currents.
   is the existence of an operating point whose terminal currents equal the injected port currents.
 * `Netlist.isPortOperatingPoint_iff_isOpenTrajectoryOn`: `IsPortOperatingPoint` agrees with the
   open semantics `Netlist.IsOpenTrajectoryOn` when the ports' non-ground endpoints lie in `T`.
-* `Netlist.isPhasor_withPorts_iff`, `Netlist.phasorPortBehavior_iff`: the same for the phasor
-  port behaviour at a complex frequency.
+* `Netlist.isPhasor_withPorts_iff`, `Netlist.phasorPortBehavior_iff_isPhasorPortSolution`: the
+  same for the phasor port behaviour at a complex frequency.
 -/
 
 public section
@@ -171,6 +171,34 @@ private theorem terminalCurrent_eq_zero_of_check {K : Type*} [DivisionRing K] (h
     (i : Fin c.branches.length → K) {x : ℕ} (hx : c.nodes < x) : c.terminalCurrent i x = 0 :=
   Finset.sum_eq_zero fun b _ => by rw [incidence_eq_zero_of_check hc b hx]; simp
 
+private theorem branch_check_of_check (hc : c.check = true) (b : Fin c.branches.length) :
+    (c.branches.get b).pos ≤ c.nodes ∧ (c.branches.get b).neg ≤ c.nodes ∧
+      (c.branches.get b).elem.check c.nodes c.inputs := by
+  simp only [check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
+  obtain ⟨⟨h1, h2⟩, h3⟩ := hc (c.branches.get b) (List.get_mem c.branches b)
+  exact ⟨h1, h2, h3⟩
+
+/-- Kirchhoff's current law of `c.withPorts ports` is that of `c` with the port currents
+injected, over any scalars (shared by the DC and the phasor semantics). -/
+private theorem kcl_withPorts_iff {K : Type*} [DivisionRing K] (hc : c.check = true)
+    {ports : Fin n → Port} (hp : ∀ k, (ports k).check c = true)
+    (i : Fin (c.withPorts ports).branches.length → K) :
+    (∀ k : Fin (c.withPorts ports).nodes,
+      (c.withPorts ports).terminalCurrent i ((k : ℕ) + 1) = 0) ↔
+      ∀ k : Fin c.nodes, c.terminalCurrent (innerCurrents ports i) ((k : ℕ) + 1) =
+        Port.injection ports (portCurrents ports i) ((k : ℕ) + 1) := by
+  constructor
+  · intro h k
+    have := h (Fin.castAdd n k)
+    rw [terminalCurrent_withPorts] at this
+    simpa [sub_eq_zero] using this
+  · intro hk k
+    rw [terminalCurrent_withPorts, sub_eq_zero]
+    by_cases hk' : (k : ℕ) < c.nodes
+    · exact hk ⟨k, hk'⟩
+    · rw [terminalCurrent_eq_zero_of_check hc _ (by omega),
+        injection_eq_zero_of_check hp _ (by omega)]
+
 /-- **Operating points of the netlist with its ports driven**, split into the branches of `c` and
 the port branches: the potentials are `Fin.append φ I`, with `I` the port currents on the port
 nodes, and the currents of the port branches are `I`. -/
@@ -179,12 +207,7 @@ theorem isOperatingPoint_withPorts_iff (hc : c.check = true) {ports : Fin n → 
     {I : Fin n → ℝ} {i : Fin (c.withPorts ports).branches.length → ℝ} :
     (c.withPorts ports).IsOperatingPoint u (Fin.append φ I) i ↔
       c.IsPortOperatingPoint ports u φ (innerCurrents ports i) I ∧ portCurrents ports i = I := by
-  have hc' : ∀ b : Fin c.branches.length, (c.branches.get b).pos ≤ c.nodes ∧
-      (c.branches.get b).neg ≤ c.nodes ∧ (c.branches.get b).elem.check c.nodes c.inputs := by
-    intro b
-    simp only [check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨h1, h2⟩, h3⟩ := hc (c.branches.get b) (List.get_mem c.branches b)
-    exact ⟨h1, h2, h3⟩
+  have hc' := branch_check_of_check hc
   have hlaw : ∀ t, (∀ b, ((c.withPorts ports).branches.get b).elem.Law
       (fun _ => potential (Fin.append φ I) ((c.withPorts ports).branches.get b).pos -
         potential (Fin.append φ I) ((c.withPorts ports).branches.get b).neg)
@@ -208,19 +231,10 @@ theorem isOperatingPoint_withPorts_iff (hc : c.check = true) {ports : Fin n → 
   · rintro ⟨hkcl, hl⟩
     obtain ⟨hl', hr⟩ := (hlaw 0).1 (hl 0 (mem_univ _))
     subst hr
-    refine ⟨⟨fun t => ((hlaw t).1 (hl t (mem_univ _))).1, fun k => ?_⟩, rfl⟩
-    have := hkcl 0 (mem_univ _) (Fin.castAdd n k)
-    change (c.withPorts ports).terminalCurrent i _ = 0 at this
-    rw [terminalCurrent_withPorts] at this
-    simpa [sub_eq_zero] using this
+    exact ⟨⟨fun t => ((hlaw t).1 (hl t (mem_univ _))).1,
+      (kcl_withPorts_iff hc hp i).1 (hkcl 0 (mem_univ _))⟩, rfl⟩
   · rintro ⟨⟨hl, hk⟩, rfl⟩
-    refine ⟨fun t _ k => ?_, fun t _ => ((hlaw t).2 ⟨hl t, rfl⟩)⟩
-    change (c.withPorts ports).terminalCurrent i _ = 0
-    rw [terminalCurrent_withPorts, sub_eq_zero]
-    by_cases hk' : (k : ℕ) < c.nodes
-    · exact hk ⟨k, hk'⟩
-    · rw [terminalCurrent_eq_zero_of_check hc _ (by omega),
-        injection_eq_zero_of_check hp _ (by omega)]
+    exact ⟨fun t _ => (kcl_withPorts_iff hc hp i).2 hk, fun t _ => ((hlaw t).2 ⟨hl t, rfl⟩)⟩
 
 /-- Branch currents of `c` and port currents combine into branch currents of
 `c.withPorts ports`. -/
@@ -238,36 +252,53 @@ theorem exists_withPorts_currents {α : Type*} (ports : Fin n → Port)
   · funext j
     simp [portCurrents]
 
+/-- The argument shared by `dcPortBehavior_iff_isPortOperatingPoint` and
+`phasorPortBehavior_iff_isPhasorPortSolution`, for any scalars: if the solutions `Sol` of
+`c.withPorts ports` split into port solutions `PSol` of `c` and the port currents (as in
+`isOperatingPoint_withPorts_iff`), then the port behaviour read off `Sol` is the existence of a
+port solution with the port voltages. -/
+private theorem portBehavior_iff_of_withPorts_iff {K : Type*} [AddGroup K] {ports : Fin n → Port}
+    (hp : ∀ k, (ports k).check c = true)
+    (Sol : (Fin (c.withPorts ports).nodes → K) → (Fin (c.withPorts ports).branches.length → K) →
+      Prop)
+    (PSol : (Fin c.nodes → K) → (Fin c.branches.length → K) → (Fin n → K) → Prop)
+    (hS : ∀ (φ : Fin c.nodes → K) (I : Fin n → K) i,
+      Sol (Fin.append φ I) i ↔ PSol φ (innerCurrents ports i) I ∧ portCurrents ports i = I)
+    {V I : Fin n → K} :
+    (∃ φ i, Sol φ i ∧ ∀ k, V k = potential φ (ports k).pos - potential φ (ports k).neg ∧
+      I k = potential φ (c.portNode k)) ↔
+      ∃ φ i, PSol φ i I ∧ ∀ k, V k = potential φ (ports k).pos - potential φ (ports k).neg := by
+  have hpos : ∀ k, (ports k).pos ≤ c.nodes ∧ (ports k).neg ≤ c.nodes := fun k => by
+    simpa [Port.check] using hp k
+  constructor
+  · rintro ⟨φ', i, hop, hk⟩
+    obtain ⟨φ, ψ, rfl⟩ : ∃ (φ : Fin c.nodes → K) (ψ : Fin n → K), φ' = Fin.append φ ψ :=
+      ⟨_, _, Fin.append_castAdd_natAdd.symm⟩
+    obtain rfl : ψ = I := funext fun j => by
+      rw [(hk j).2, portNode]
+      exact (potential_append_right φ ψ j).symm
+    refine ⟨φ, _, ((hS _ _ _).1 hop).1, fun k => ?_⟩
+    rw [(hk k).1]
+    exact congrArg₂ (· - ·) (potential_append_left φ ψ (hpos k).1)
+      (potential_append_left φ ψ (hpos k).2)
+  · rintro ⟨φ, i, h, hV⟩
+    obtain ⟨i', hl, hr⟩ := exists_withPorts_currents (c := c) ports i I
+    refine ⟨Fin.append φ I, i', (hS _ _ _).2 ⟨hl ▸ h, hr⟩, fun k => ⟨?_, ?_⟩⟩
+    · rw [hV k]
+      exact (congrArg₂ (· - ·) (potential_append_left φ I (hpos k).1)
+        (potential_append_left φ I (hpos k).2)).symm
+    · rw [portNode]
+      exact (potential_append_right φ I k).symm
+
 /-- **The DC port behaviour is the open semantics with the port currents injected**: the port
 voltages `V` and currents `I` are a DC port behaviour exactly when the netlist has an operating
 point whose terminal currents are the currents that `I` injects. -/
 theorem dcPortBehavior_iff_isPortOperatingPoint (hc : c.check = true) {ports : Fin n → Port}
     (hp : ∀ k, (ports k).check c = true) {u : Fin c.inputs → ℝ} {V I : Fin n → ℝ} :
     c.DCPortBehavior ports u V I ↔ ∃ φ i, c.IsPortOperatingPoint ports u φ i I ∧
-      ∀ k, V k = potential φ (ports k).pos - potential φ (ports k).neg := by
-  have hpos : ∀ k, (ports k).pos ≤ c.nodes ∧ (ports k).neg ≤ c.nodes := fun k => by
-    simpa [Port.check] using hp k
-  constructor
-  · rintro ⟨φ', i, hop, hk⟩
-    obtain ⟨φ, ψ, rfl⟩ : ∃ (φ : Fin c.nodes → ℝ) (ψ : Fin n → ℝ), φ' = Fin.append φ ψ :=
-      ⟨_, _, Fin.append_castAdd_natAdd.symm⟩
-    obtain rfl : ψ = I := funext fun j => by
-      rw [(hk j).2, portNode]
-      exact (potential_append_right φ ψ j).symm
-    obtain ⟨h, -⟩ := (isOperatingPoint_withPorts_iff hc hp).1 hop
-    refine ⟨_, _, h, fun k => ?_⟩
-    rw [(hk k).1]
-    exact congrArg₂ (· - ·) (potential_append_left φ ψ (hpos k).1)
-      (potential_append_left φ ψ (hpos k).2)
-  · rintro ⟨φ, i, h, hV⟩
-    obtain ⟨i', hl, hr⟩ := exists_withPorts_currents (c := c) ports i I
-    refine ⟨Fin.append φ I, i', (isOperatingPoint_withPorts_iff hc hp).2 ⟨hl ▸ h, hr⟩,
-      fun k => ⟨?_, ?_⟩⟩
-    · rw [hV k]
-      exact (congrArg₂ (· - ·) (potential_append_left φ I (hpos k).1)
-        (potential_append_left φ I (hpos k).2)).symm
-    · rw [portNode]
-      exact (potential_append_right φ I k).symm
+      ∀ k, V k = potential φ (ports k).pos - potential φ (ports k).neg :=
+  portBehavior_iff_of_withPorts_iff hp (fun φ i => (c.withPorts ports).IsOperatingPoint u φ i)
+    (c.IsPortOperatingPoint ports u) fun _ _ _ => isOperatingPoint_withPorts_iff hc hp
 
 /-- **Port operating points in the open semantics** (`Netlist.IsOpenTrajectoryOn`): if every
 non-ground terminal of a port is in `T`, an operating point with injected port currents is an
@@ -320,12 +351,7 @@ theorem isPhasor_withPorts_iff (hc : c.check = true) {ports : Fin n → Port}
     {i : Fin (c.withPorts ports).branches.length → ℂ} :
     (c.withPorts ports).IsPhasor s 0 (Fin.append φ I) i ↔
       c.IsPhasorPortSolution ports s φ (innerCurrents ports i) I ∧ portCurrents ports i = I := by
-  have hc' : ∀ b : Fin c.branches.length, (c.branches.get b).pos ≤ c.nodes ∧
-      (c.branches.get b).neg ≤ c.nodes ∧ (c.branches.get b).elem.check c.nodes c.inputs := by
-    intro b
-    simp only [check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨h1, h2⟩, h3⟩ := hc (c.branches.get b) (List.get_mem c.branches b)
-    exact ⟨h1, h2, h3⟩
+  have hc' := branch_check_of_check hc
   have hlaw : (∀ b, ((c.withPorts ports).branches.get b).elem.PhasorLaw s
       ((c.withPorts ports).branchVoltage (Fin.append φ I) b) (i b) (Fin.append φ I)
         (0 : Fin c.inputs → ℂ)) ↔
@@ -349,48 +375,18 @@ theorem isPhasor_withPorts_iff (hc : c.check = true) {ports : Fin n → Port}
   constructor
   · rintro ⟨hkcl, hl⟩
     obtain ⟨hl', rfl⟩ := hlaw.1 hl
-    refine ⟨⟨hl', fun k => ?_⟩, rfl⟩
-    have := hkcl (Fin.castAdd n k)
-    change (c.withPorts ports).terminalCurrent i _ = 0 at this
-    rw [terminalCurrent_withPorts] at this
-    simpa [sub_eq_zero] using this
+    exact ⟨⟨hl', (kcl_withPorts_iff hc hp i).1 hkcl⟩, rfl⟩
   · rintro ⟨⟨hl, hk⟩, rfl⟩
-    refine ⟨fun k => ?_, hlaw.2 ⟨hl, rfl⟩⟩
-    change (c.withPorts ports).terminalCurrent i _ = 0
-    rw [terminalCurrent_withPorts, sub_eq_zero]
-    by_cases hk' : (k : ℕ) < c.nodes
-    · exact hk ⟨k, hk'⟩
-    · rw [terminalCurrent_eq_zero_of_check hc _ (by omega),
-        injection_eq_zero_of_check hp _ (by omega)]
+    exact ⟨(kcl_withPorts_iff hc hp i).2 hk, hlaw.2 ⟨hl, rfl⟩⟩
 
 /-- **The phasor port behaviour is the existence of a phasor port solution** (the phasor
 counterpart of `Netlist.dcPortBehavior_iff_isPortOperatingPoint`). -/
-theorem phasorPortBehavior_iff (hc : c.check = true) {ports : Fin n → Port}
+theorem phasorPortBehavior_iff_isPhasorPortSolution (hc : c.check = true) {ports : Fin n → Port}
     (hp : ∀ k, (ports k).check c = true) {s : ℂ} {V I : Fin n → ℂ} :
     c.PhasorPortBehavior ports s V I ↔ ∃ φ i, c.IsPhasorPortSolution ports s φ i I ∧
-      ∀ k, V k = potential φ (ports k).pos - potential φ (ports k).neg := by
-  have hpos : ∀ k, (ports k).pos ≤ c.nodes ∧ (ports k).neg ≤ c.nodes := fun k => by
-    simpa [Port.check] using hp k
-  constructor
-  · rintro ⟨φ', i, hop, hk⟩
-    obtain ⟨φ, ψ, rfl⟩ : ∃ (φ : Fin c.nodes → ℂ) (ψ : Fin n → ℂ), φ' = Fin.append φ ψ :=
-      ⟨_, _, Fin.append_castAdd_natAdd.symm⟩
-    obtain rfl : ψ = I := funext fun j => by
-      rw [(hk j).2, portNode]
-      exact (potential_append_right φ ψ j).symm
-    refine ⟨φ, _, ((isPhasor_withPorts_iff hc hp).1 hop).1, fun k => ?_⟩
-    rw [(hk k).1]
-    exact congrArg₂ (· - ·) (potential_append_left φ ψ (hpos k).1)
-      (potential_append_left φ ψ (hpos k).2)
-  · rintro ⟨φ, i, h, hV⟩
-    obtain ⟨i', hl, hr⟩ := exists_withPorts_currents (c := c) ports i I
-    refine ⟨Fin.append φ I, i', (isPhasor_withPorts_iff hc hp).2 ⟨hl ▸ h, hr⟩,
-      fun k => ⟨?_, ?_⟩⟩
-    · rw [hV k]
-      exact (congrArg₂ (· - ·) (potential_append_left φ I (hpos k).1)
-        (potential_append_left φ I (hpos k).2)).symm
-    · rw [portNode]
-      exact (potential_append_right φ I k).symm
+      ∀ k, V k = potential φ (ports k).pos - potential φ (ports k).neg :=
+  portBehavior_iff_of_withPorts_iff hp (fun φ i => (c.withPorts ports).IsPhasor s 0 φ i)
+    (c.IsPhasorPortSolution ports s) fun _ _ _ => isPhasor_withPorts_iff hc hp
 
 end Netlist
 

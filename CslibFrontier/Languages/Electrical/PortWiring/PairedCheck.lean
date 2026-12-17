@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.PortWiring.GroundReferenced
 import CslibFrontier.Languages.Electrical.PortWiring.TwoPort
+import CslibFrontier.Languages.Electrical.LosslessModes
 
 /-!
 # Direct rational certificate check for Brune's condition
@@ -39,9 +40,11 @@ netlist should be sparse and checked per subcircuit. The generator
 `Text.Decomposition.phasorPairedCert` (untrusted) solves for chains of a given length.
 
 Clients: two RC sections in cascade, where the check accepts the generated chains and the phasor
-port behaviour is the cascade of the sections' at every `s`; and the RC form of Horrocks and
-Nightingale's pair (Int. J. Circuit Theory Appl. 4(1), 1976, p. 84, Fig. 3), where Brune's
-condition fails at `s = 1`.
+port behaviour is the cascade of the sections' at every `s`; a series RC and a series CR branch
+in parallel between two floating nodes, which are not referenced to the ground and whose
+circulating-current row is not zero, where the check accepts the generated chains; and the RC
+form of Horrocks and Nightingale's pair ([HorrocksNightingale1976], p. 84, Fig. 3), where
+Brune's condition fails at `s = 1`.
 
 ## Main definitions
 
@@ -50,7 +53,7 @@ condition fails at `s = 1`.
   `Cslib.Electrical.Text.Decomposition.residualRow`.
 * `Cslib.Electrical.Text.Decomposition.checkPaired`,
   `Cslib.Electrical.Text.Decomposition.pairedCert`.
-* `Cslib.Electrical.Text.Decomposition.rowComb`, `Text.Decomposition.checkChainTail`,
+* `Cslib.Electrical.Text.Decomposition.checkChainTail`,
   `Text.Decomposition.checkChain`, `Text.Decomposition.checkPhasorPaired`,
   `Text.Decomposition.phasorPairedCert`.
 
@@ -240,11 +243,6 @@ theorem paired_of_checkPaired (hN : N.netlist.check = true)
 
 /-! ### The dynamic certificate: Brune's condition at every frequency -/
 
-/-- Column `j` of the combination `Σ_{r < n} w_r M_{r j}` of the rows of `M` with the multipliers
-`w`. -/
-@[expose] def rowComb (n : ℕ) (M : ℕ → ℕ → ℚ) (w : List ℚ) (j : ℕ) : ℚ :=
-  ((List.range n).map fun r => w.getD r 0 * M r j).sum
-
 /-- The conditions of a multiplier chain `w₀, …, w_d` after its head: `w_k F = w_{k-1} E` for
 `1 ≤ k ≤ d`, and `w_d E = 0`, on the columns `j < n`. -/
 @[expose] def checkChainTail (n : ℕ) (E F : ℕ → ℕ → ℚ) : List (List ℚ) → Bool
@@ -265,7 +263,8 @@ variable (N D) in
 /-- **The dynamic check of Brune's condition.** For every part `r` and every local node `k + 1`,
 the certificate gives a multiplier chain (`checkChain`) for the row of the circulating current
 over the pencil `s E - F` of the joined netlist with its ports driven. Then the circulating
-current vanishes at every phasor solution, at every complex frequency (`phasorPaired_of_check`). -/
+current vanishes at every phasor solution, at every complex frequency
+(`phasorPaired_of_checkPhasorPaired`). -/
 @[expose] def checkPhasorPaired (ports : ∀ r, Fin (m r) → Port) (G : Fin n → Port)
     (W : List (List (List (List ℚ)))) : Bool :=
   (List.finRange D.parts.length).all fun r => (List.finRange (D.part r).netlist.nodes).all fun k =>
@@ -292,33 +291,20 @@ Gaussian elimination (`Cslib.LinearAlgebra.ratSolve`). -/
       if eq < sz then -row.getD eq 0 else 0⟩).solution).getD []
     (List.range (d + 1)).map fun e => (w.drop (e * sz)).take sz
 
-private theorem rowComb_eq (n : ℕ) (M : ℕ → ℕ → ℚ) (w : List ℚ) (j : ℕ) :
-    rowComb n M w j = ∑ r : Fin n, w.getD r 0 * M r j := by
-  rw [rowComb, Fin.sum_univ_eq_sum_range (fun r => w.getD r 0 * M r j), ← List.sum_toFinset]
-  · simp [List.toFinset_range]
-  · exact List.nodup_range
-
-/-- At a phasor solution with zero input, every row of the pencil `s E - F` vanishes. -/
+/-- At a phasor solution with zero input, every row of the pencil `s E - F` vanishes: the rows
+are those of `Netlist.pencilAt` (`Netlist.pencilAt_mulVec_castAdd`,
+`Netlist.pencilAt_mulVec_natAdd`). -/
 private theorem sum_pencil_row_eq_zero {c : Netlist} {s : ℂ} {φ : Fin c.nodes → ℂ}
     {i : Fin c.branches.length → ℂ} (h : c.IsPhasor s 0 φ i) (r : Fin c.size) :
     ∑ j : Fin c.size, (s * (c.eEntry r j : ℂ) - (c.fEntry r j : ℂ)) * Fin.append φ i j = 0 := by
+  rw [show ∑ j : Fin c.size, (s * (c.eEntry r j : ℂ) - (c.fEntry r j : ℂ)) * Fin.append φ i j =
+      (c.pencilAt s *ᵥ Fin.append φ i) r by simp only [mulVec, dotProduct, Netlist.pencilAt_apply]]
   refine Fin.addCases (fun k => ?_) (fun b => ?_) r
-  · rw [← h.kcl k, Fin.sum_univ_add, Finset.sum_eq_zero, zero_add]
-    · refine Finset.sum_congr rfl fun b _ => ?_
-      simp [Netlist.eEntry, Netlist.fEntry, Netlist.branch_eq]
-    · intro j _
-      have : ¬ c.nodes ≤ j.val := by omega
-      simp [Netlist.eEntry, Netlist.fEntry, this]
-  · have hl := h.law b
-    simp only [sub_mul, Finset.sum_sub_distrib, mul_assoc, ← Finset.mul_sum]
-    simp only [Netlist.eEntry, Netlist.fEntry, Fin.val_natAdd,
-      show ¬ (c.nodes + b.val < c.nodes) by omega, ↓reduceIte, Nat.add_sub_cancel_left,
-      Netlist.branch_eq, Rat.cast_add, Rat.cast_mul, add_mul, Finset.sum_add_distrib, mul_assoc,
-      ← Finset.mul_sum, sum_vrow, sum_crow]
-    change _ = (0 : ℂ)
-    simp only [Netlist.branchVoltage, List.get_eq_getElem] at hl
-    simp only [List.get_eq_getElem] at hl ⊢
-    cases he : c.branches[(b : ℕ)].elem <;> rw [he] at hl <;>
+  · rw [Netlist.pencilAt_mulVec_castAdd]
+    exact h.kcl k
+  · rw [Netlist.pencilAt_mulVec_natAdd]
+    have hl := h.law b
+    cases he : (c.branches.get b).elem <;> rw [he] at hl <;>
       simp only [Element.PhasorLaw, inputValue_zero] at hl <;>
       simp only [Element.stamp, Rat.cast_zero, Rat.cast_one, Rat.cast_neg] <;>
       first | linear_combination hl | linear_combination -hl
@@ -330,7 +316,7 @@ private theorem sum_rowComb_mul {c : Netlist} {s : ℂ} {z : Fin c.size → ℂ}
     s * ∑ j : Fin c.size, (rowComb c.size c.eEntry w j : ℂ) * z j =
       ∑ j : Fin c.size, (rowComb c.size c.fEntry w j : ℂ) * z j := by
   rw [← sub_eq_zero, Finset.mul_sum, ← Finset.sum_sub_distrib]
-  simp only [rowComb_eq, Rat.cast_sum, Rat.cast_mul, Finset.sum_mul, Finset.mul_sum,
+  simp only [rowComb_eq_sum, Rat.cast_sum, Rat.cast_mul, Finset.sum_mul, Finset.mul_sum,
     ← Finset.sum_sub_distrib]
   rw [Finset.sum_comm]
   refine Finset.sum_eq_zero fun r _ => ?_
@@ -420,13 +406,13 @@ private def rcCascadeDec : Decomposition where
 private theorem rcCascadeDec_check : rcCascadeDec.check rcCascade = true := by decide +kernel
 
 /-- **The RC–RC cascade at every complex frequency**: the phasor port behaviour of the joined
-netlist is the cascade of the sections' (`phasorPortBehavior_cascade_iff`). -/
+netlist is the cascade of the sections' (`phasorPortBehavior_iff_cascade`). -/
 private example (s : ℂ) (V I : Fin 2 → ℂ) :
     rcCascade.netlist.PhasorPortBehavior ![⟨1, 0⟩, ⟨3, 0⟩] s V I ↔
       TwoPort.cascade (rcSection.PhasorPortBehavior ![⟨1, 0⟩, ⟨2, 0⟩] s)
         (rcSection.PhasorPortBehavior ![⟨1, 0⟩, ⟨2, 0⟩] s) V I :=
-  phasorPortBehavior_cascade_iff (D := rcCascadeDec) rcCascadeDec_check (p := ⟨0, by decide⟩)
-    (q := ⟨1, by decide⟩) (by decide) (by decide) (ports := fun _ => ![⟨1, 0⟩, ⟨2, 0⟩])
+  phasorPortBehavior_iff_cascade (D := rcCascadeDec) rcCascadeDec_check (p := ⟨0, by decide⟩)
+    (q := ⟨1, by decide⟩) (by decide) (ports := fun _ => ![⟨1, 0⟩, ⟨2, 0⟩])
     (by decide +kernel) (x₁ := 1) (x₂ := 2) (x₃ := 3) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by funext j; fin_cases j <;> rfl)
     (by funext j; fin_cases j <;> rfl) s V I
@@ -440,8 +426,49 @@ private example (s : ℂ) : PhasorPaired (m := fun _ => 2) rcCascade rcCascadeDe
     phasorPairedCert rcCascade rcCascadeDec (fun _ => ![⟨1, 0⟩, ⟨2, 0⟩]) ![⟨1, 0⟩, ⟨3, 0⟩] 0)
     (by decide +kernel) s
 
-/-- Horrocks and Nightingale's network `N_I` (Int. J. Circuit Theory Appl. 4(1), 1976, p. 84,
-Fig. 3, terminal 4 as the ground) with its conductance between terminals 1 and 2 replaced by a
+/-- A series RC branch between terminals 1 and 2, through the internal node 3. -/
+private def rcSeries : Netlist :=
+  { nodes := 3, inputs := 0, branches := [⟨1, 3, .resistor 1⟩, ⟨3, 2, .capacitor 1⟩] }
+
+/-- A series CR branch between terminals 1 and 2, through the internal node 3. -/
+private def crSeries : Netlist :=
+  { nodes := 3, inputs := 0, branches := [⟨1, 3, .capacitor 1⟩, ⟨3, 2, .resistor 1⟩] }
+
+/-- `rcSeries` and `crSeries` in parallel between nodes 1 and 2 (their internal nodes are 3 and
+4), with no connection to the ground. -/
+private def rcBridge : ParsedNetlist :=
+  ⟨{ nodes := 4, inputs := 0, branches := rcSeries.branches ++
+    [⟨1, 4, .capacitor 1⟩, ⟨4, 2, .resistor 1⟩] }, [], [], []⟩
+
+/-- `rcBridge` split into its two branches, each with the floating port `(1, 2)`. -/
+private def rcBridgeDec : Decomposition where
+  parts := [⟨⟨rcSeries, [1, 2], [1, 2, 3], []⟩, [0, 1]⟩,
+    ⟨⟨crSeries, [1, 2], [1, 2, 4], []⟩, [2, 3]⟩]
+  probes := []
+
+/-- The parts of `rcBridge` are not referenced to the ground, so
+`phasorPaired_of_groundReferenced` does not apply. -/
+private example : ¬ GroundReferenced (rcBridgeDec.part ⟨0, by decide⟩) ![⟨1, 2⟩] := by decide
+
+/-- The circulating current of `rcSeries` at its terminal 2 is not zero as a row: it is the
+current of the resistor minus that of the capacitor, which vanishes on the solutions only by
+Kirchhoff's current law at the internal node. -/
+private example :
+    (residualRow rcBridge.netlist ![⟨1, 2⟩] (rcBridgeDec.parts.get ⟨0, by decide⟩) ![⟨1, 2⟩]
+      2).any (· ≠ 0) = true := by
+  decide +kernel
+
+/-- **The dynamic check accepts a wiring that is not referenced to the ground**, with the
+generated chains (the row is not zero, so neither are the chains): the port currents of the
+two branches of `rcBridge` stay paired at every complex frequency. -/
+private example (s : ℂ) : PhasorPaired (m := fun _ => 1) rcBridge rcBridgeDec
+    (fun _ => ![⟨1, 2⟩]) ![⟨1, 2⟩] s :=
+  phasorPaired_of_checkPhasorPaired (by decide +kernel) (by decide) (W :=
+    phasorPairedCert rcBridge rcBridgeDec (fun _ => ![⟨1, 2⟩]) ![⟨1, 2⟩] 0)
+    (by decide +kernel) s
+
+/-- Horrocks and Nightingale's network `N_I` ([HorrocksNightingale1976], p. 84, Fig. 3,
+terminal 4 as the ground) with its conductance between terminals 1 and 2 replaced by a
 `1 F` capacitor: `1 Ω` from 3 to the ground and a current `v₂` from 1 to the ground. -/
 private def hnRC : Netlist :=
   { nodes := 3, inputs := 0,

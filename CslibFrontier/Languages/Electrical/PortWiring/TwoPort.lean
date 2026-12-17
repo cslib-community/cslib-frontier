@@ -28,8 +28,8 @@ Connects `Text.Decomposition.dcPortBehavior_iff_of_groundReferenced` and
 * `Cslib.Electrical.Text.Decomposition.dcPortBehavior_le_seriesConn_of_paired` and
   `Cslib.Electrical.Text.Decomposition.dcPortBehavior_le_parallelConn_of_paired`: containment under
   `Paired`.
-* `Cslib.Electrical.Text.Decomposition.phasorPortBehavior_cascade_iff` and
-  `Cslib.Electrical.Text.Decomposition.phasorPortBehavior_parallel_iff`: the cascade and the
+* `Cslib.Electrical.Text.Decomposition.phasorPortBehavior_iff_cascade` and
+  `Cslib.Electrical.Text.Decomposition.phasorPortBehavior_iff_parallelConn`: the cascade and the
   parallel connection of ground-referenced two-ports for the phasor port behaviour, at every
   complex frequency.
 -/
@@ -62,6 +62,41 @@ private theorem exists_terminal (P : Part) {ports : Fin 2 → Port}
   obtain ⟨j, hj | hj⟩ := h <;> dsimp only [Port.rename] at hj
   · exact ⟨_, (hgr.1 j).2.1 fun h0 => hx (by rw [← hj, h0, Part.node_zero]), hj⟩
   · exact ⟨_, (hgr.1 j).2.2 fun h0 => hx (by rw [← hj, h0, Part.node_zero]), hj⟩
+
+/-- The argument shared by `dcPortBehavior_iff_two` and `phasorPortBehavior_iff_two`, for any
+scalars and any port behaviours `Beh r` of the parts: with exactly the two parts `p ≠ q`, a family
+of part port currents balancing at every node is a pair `JA`, `JB`. -/
+private theorem exists_two_iff {K : Type*} [Field K] (hpq : p ≠ q) (hall : ∀ r, r = p ∨ r = q)
+    {ports : Fin D.parts.length → Fin 2 → Port}
+    (Beh : Fin D.parts.length → (Fin 2 → K) → (Fin 2 → K) → Prop) {A B : Fin 2 → Port}
+    (hA : (fun j => (ports p j).rename (D.part p).node) = A)
+    (hB : (fun j => (ports q j).rename (D.part q).node) = B) {G : Fin n → Port}
+    (V I : Fin n → K) :
+    (∃ (Φ : Fin N.netlist.nodes → K) (J : Fin D.parts.length → Fin 2 → K),
+      (∀ r, Beh r (fun j => potential Φ ((ports r j).rename (D.part r).node).pos -
+          potential Φ ((ports r j).rename (D.part r).node).neg) (J r)) ∧
+      (∀ g : Fin N.netlist.nodes, ∑ r, Port.injection
+        (fun j => (ports r j).rename (D.part r).node) (J r) ((g : ℕ) + 1) =
+          Port.injection G I ((g : ℕ) + 1)) ∧
+      ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg) ↔
+    ∃ (Φ : Fin N.netlist.nodes → K) (JA JB : Fin 2 → K),
+      Beh p (fun j => potential Φ (A j).pos - potential Φ (A j).neg) JA ∧
+      Beh q (fun j => potential Φ (B j).pos - potential Φ (B j).neg) JB ∧
+      (∀ g : Fin N.netlist.nodes, Port.injection A JA ((g : ℕ) + 1) +
+        Port.injection B JB ((g : ℕ) + 1) = Port.injection G I ((g : ℕ) + 1)) ∧
+      ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
+  subst hA hB
+  constructor
+  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
+    refine ⟨Φ, J p, J q, hJ p, hJ q, fun g => ?_, hV⟩
+    rw [← hkcl g, sum_two hpq hall]
+  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
+    refine ⟨Φ, fun r => if r = p then JA else JB, fun r => ?_, fun g => ?_, hV⟩
+    · rcases hall r with rfl | rfl
+      · simpa using hJA
+      · simpa [Ne.symm hpq] using hJB
+    · rw [sum_two hpq hall]
+      simpa [Ne.symm hpq] using hkcl g
 
 /-- Under Brune's condition, a DC port behaviour of a joined netlist of two parts comes from global
 potentials and part port currents that balance at every node. -/
@@ -107,18 +142,9 @@ private theorem dcPortBehavior_iff_two (h : D.check N = true) (hpq : p ≠ q)
         Port.injection B JB ((g : ℕ) + 1) = Port.injection G I ((g : ℕ) + 1)) ∧
       ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
   rw [dcPortBehavior_iff_of_groundReferenced (m := fun _ => 2) h hGt hgr]
-  subst hA hB
-  constructor
-  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
-    refine ⟨Φ, J p, J q, hJ p, hJ q, fun g => ?_, hV⟩
-    rw [← hkcl g, sum_two hpq hall]
-  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
-    refine ⟨Φ, fun r => if r = p then JA else JB, fun r => ?_, fun g => ?_, hV⟩
-    · rcases hall r with rfl | rfl
-      · simpa using hJA
-      · simpa [Ne.symm hpq] using hJB
-    · rw [sum_two hpq hall]
-      simpa [Ne.symm hpq] using hkcl g
+  exact exists_two_iff hpq hall
+    (fun r => (D.part r).netlist.DCPortBehavior (ports r) ((D.part r).inputSignal (fun _ => u) 0))
+    hA hB V I
 
 /-- If every non-ground endpoint of the joined ports `G` is an endpoint of `A` or `B`, then it is
 the image of a terminal of a part. -/
@@ -505,18 +531,8 @@ private theorem phasorPortBehavior_iff_two (h : D.check N = true) (hpq : p ≠ q
         Port.injection B JB ((g : ℕ) + 1) = Port.injection G I ((g : ℕ) + 1)) ∧
       ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
   rw [phasorPortBehavior_iff_of_groundReferenced (m := fun _ => 2) h hGt hgr]
-  subst hA hB
-  constructor
-  · rintro ⟨Φ, J, hJ, hkcl, hV⟩
-    refine ⟨Φ, J p, J q, hJ p, hJ q, fun g => ?_, hV⟩
-    rw [← hkcl g, sum_two hpq hall]
-  · rintro ⟨Φ, JA, JB, hJA, hJB, hkcl, hV⟩
-    refine ⟨Φ, fun r => if r = p then JA else JB, fun r => ?_, fun g => ?_, hV⟩
-    · rcases hall r with rfl | rfl
-      · simpa using hJA
-      · simpa [Ne.symm hpq] using hJB
-    · rw [sum_two hpq hall]
-      simpa [Ne.symm hpq] using hkcl g
+  exact exists_two_iff hpq hall (fun r => (D.part r).netlist.PhasorPortBehavior (ports r) s) hA hB
+    V I
 
 /-- **The cascade connection of two netlists, at every complex frequency** (the phasor counterpart
 of `dcPortBehavior_eq_cascade`). Two parts with ports referenced to the ground, the second port
@@ -524,7 +540,7 @@ of the first (at node `x₂`) wired to the first port of the second: at every `s
 netlist, with ports at `x₁` and `x₃`, has the phasor port behaviour of the cascade of the parts'
 phasor port behaviours. Brune's condition holds at every `s` by the ground reference
 (`phasorPaired_of_groundReferenced`). -/
-theorem phasorPortBehavior_cascade_iff (h : D.check N = true) (hpq : p ≠ q)
+theorem phasorPortBehavior_iff_cascade (h : D.check N = true)
     (hall : ∀ r, r = p ∨ r = q) {ports : Fin D.parts.length → Fin 2 → Port}
     (hgr : ∀ r, GroundReferenced (D.part r) (ports r)) {x₁ x₂ x₃ : ℕ}
     (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₃ : x₃ ≠ 0) (h₁₂ : x₁ ≠ x₂) (h₁₃ : x₁ ≠ x₃) (h₂₃ : x₂ ≠ x₃)
@@ -534,6 +550,11 @@ theorem phasorPortBehavior_cascade_iff (h : D.check N = true) (hpq : p ≠ q)
     N.netlist.PhasorPortBehavior ![⟨x₁, 0⟩, ⟨x₃, 0⟩] s V I ↔
       TwoPort.cascade ((D.part p).netlist.PhasorPortBehavior (ports p) s)
         ((D.part q).netlist.PhasorPortBehavior (ports q) s) V I := by
+  have hpq : p ≠ q := by
+    rintro rfl
+    have := congrFun (hA.symm.trans hB) 0
+    simp only [Matrix.cons_val_zero, Port.mk.injEq, and_true] at this
+    exact h₁₂ this
   have hGt := endpoints_of_mem (hgr p) (hgr q) hA hB (G := ![⟨x₁, 0⟩, ⟨x₃, 0⟩]) fun j x hx hx0 => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     fin_cases j <;> rcases hx with rfl | rfl <;> first | exact absurd rfl hx0 |
@@ -544,7 +565,7 @@ theorem phasorPortBehavior_cascade_iff (h : D.check N = true) (hpq : p ≠ q)
 
 /-- **The parallel connection of two netlists referenced to a common ground, at every complex
 frequency** (the phasor counterpart of `dcPortBehavior_eq_parallelConn`). -/
-theorem phasorPortBehavior_parallel_iff (h : D.check N = true) (hpq : p ≠ q)
+theorem phasorPortBehavior_iff_parallelConn (h : D.check N = true) (hpq : p ≠ q)
     (hall : ∀ r, r = p ∨ r = q) {ports : Fin D.parts.length → Fin 2 → Port}
     (hgr : ∀ r, GroundReferenced (D.part r) (ports r)) {x₁ x₂ : ℕ}
     (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₁₂ : x₁ ≠ x₂)
