@@ -196,44 +196,6 @@ a unary sparsity bound `s`. -/
     C.2.productDepth ≤ Δ ∧ C.2.polynomial.support.card ≤ s ∧ C.2.polynomial ≠ 0}
   disjoint := Set.disjoint_left.2 fun _ hy hn => hn.2.2 hy.2
 
-private theorem wireCount_eq_sum_map_code {n : ℕ} (C : SPCircuit ℚ n) :
-    C.wireCount = (C.code.1.map fun g => g.2.length).sum := by
-  unfold SPCircuit.wireCount Circuit.code
-  rw [Program.code_eq_ofFn_lines, List.map_ofFn, List.sum_ofFn]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  simp [Line.code]
-
-private theorem sum_length_snd_add_length_le_encList {Op : Type} (encOp : Op ↪ List Bool)
-    (gates : List (Op × List ℕ)) :
-    gates.length + (gates.map fun g => g.2.length).sum ≤
-      (encList (Circuit.encGate encOp) gates).length := by
-  induction gates with
-  | nil => simp
-  | cons g rest ih =>
-    have hw : g.2.length ≤ (encList encNat g.2).length :=
-      SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
-    have hgate : (encList encNat g.2).length ≤ (Circuit.encGate encOp g).length := by
-      enc_len [Circuit.encGate]
-    have hcons : (Circuit.encGate encOp g).length + 1 +
-        (encList (Circuit.encGate encOp) rest).length ≤
-        (encList (Circuit.encGate encOp) (g :: rest)).length := by
-      enc_len
-    simp only [List.length_cons, List.map_cons, List.sum_cons]
-    omega
-
-private theorem wireSize_le_length_encRatSPCircuit (C : Σ n, SPCircuit ℚ n) :
-    C.2.wireSize ≤ (encRatSPCircuit C).length := by
-  rcases C with ⟨n, C⟩
-  rw [SPCircuit.wireSize, wireCount_eq_sum_map_code, ← Circuit.length_code_fst C]
-  have h1 := sum_length_snd_add_length_le_encList (SigmaPiOp.encoding encRat) C.code.1
-  have h2 : n ≤ (encUnary n).length := by enc_len
-  have h3 : (encUnary n).length + (encList (Circuit.encGate (SigmaPiOp.encoding encRat))
-      C.code.1).length ≤ (encRatSPCircuit ⟨n, C⟩).length := by
-    rw [encRatSPCircuit, Circuit.encCircuit_apply]
-    enc_len [Circuit.encCode]
-  dsimp only at *
-  omega
-
 private def decideSparseCircuitPIT (Δ : ℕ) (C : Σ n, SPCircuit ℚ n) (s : ℕ) : Bool :=
   decide (C.2.productDepth ≤ Δ) &&
     (genSparsePitHittingSet C.1 ((encRatSPCircuit C).length ^ Δ) s).all fun pt =>
@@ -295,7 +257,8 @@ theorem sparseBoundedProductDepthCircuitPITPromise_mem_PromiseP (Δ : ℕ) :
     have hdeg : C.2.polynomial.totalDegree ≤ (encRatSPCircuit C).length ^ Δ := by
       refine (SPCircuit.totalDegree_polynomial_le_wireSize_pow_productDepth C.2).trans ?_
       exact (Nat.pow_le_pow_right C.2.wireSize_pos hΔ).trans
-        (Nat.pow_le_pow_left (wireSize_le_length_encRatSPCircuit C) Δ)
+        (Nat.pow_le_pow_left
+          ((Nat.le_succ _).trans (wireSize_add_one_le_length_encRatSPCircuit C)) Δ)
     obtain ⟨pt, hpt, -, heval⟩ := exists_mem_genSparsePitHittingSet_eval_ne_zero hdeg hsp hne
     simp only [decideSparseCircuitPIT, Bool.and_eq_false_iff]
     right
