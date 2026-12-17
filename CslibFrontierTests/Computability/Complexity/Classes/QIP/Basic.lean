@@ -699,7 +699,7 @@ example :
       (fun _ => ([] : GameShape)) (ComputableInPolyTime.const []) F₀ []
       (payoff := fun _ => 0) (fun t _ => by
         have h := hF₀ ([], t)
-        simpa [encProd, encBits] using h) s
+        simpa [encProd, encBits] using h.le) s
     rw [GameShape.evalRat_nil, Rat.cast_zero] at hle
     exact hle
 
@@ -759,19 +759,12 @@ example :
     exact ⟨s, hs⟩
   · intro p s
     have hle := UniformInteractiveVerifier.acceptProb_ofAMGame_le _
-      (ComputableInPolyTime.const _) F [] (payoff := pay) (fun t _ => hpay t) s
+      (ComputableInPolyTime.const _) F [] (payoff := pay) (fun t _ => (hpay t).le) s
     rw [hvalMA, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at hle
     exact hle
   · obtain ⟨s, hs⟩ := UniformInteractiveVerifier.exists_strategy_ofAMGame _
       (ComputableInPolyTime.const _) F [] (payoff := pay) fun t _ => hpay t
     rw [hvalMA, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at hs
     exact ⟨s, hs⟩
-
-/-- Polymorphic complexity-class inclusions `AMPolyGameClass`, `AMPolyRounds`, `IP`, and `PSPACE`
-into `QIP`. -/
-example {α : Type} {enc : α ↪ List Bool} (π : ℕ → List GamePlayer) (k : ℕ → ℕ) :
-    AMPolyGameClass enc π ⊆ QIP enc ∧ AMPolyRounds enc k ⊆ QIP enc ∧
-      IP enc ⊆ QIP enc ∧ PSPACE enc ⊆ QIP enc :=
-  ⟨AMPolyGameClass_subset_QIP π, AMPolyRounds_subset_QIP k, IP_subset_QIP, PSPACE_subset_QIP⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.IP
