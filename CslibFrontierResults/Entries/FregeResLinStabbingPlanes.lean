@@ -100,17 +100,17 @@ register_result "bounded-depth-frege-grid-tseitin" where
     multi-switching is not formalized here; paywalled/print-only sources remain unverified."
 
 register_result "res-lin-tseitin-and-separations" where
-  title := "Res(lin_R) simulation of Resolution, polynomial Res(⊕) Tseitin refutations, and \
+  title := "Res(lin_R) line simulation of Resolution, Res(⊕) Tseitin bounds, and \
     symbol-count separations"
   topic := "proof complexity"
   sources := [
     { paper := RazTzameret2008,
-      theorem := "Section 3.2, Claim 1 (linear Resolution simulation, generalized here to \
-        Res(lin_R))",
+      theorem := "Section 3.2, Claim 1 (Resolution simulation over ℤ, adapted here to \
+        line counts over nontrivial commutative rings)",
       locator := "arXiv:0708.1529v1, §3.2 p. 10" },
     { paper := PartTzameret2020,
       theorem := "Section 3.2, Theorem 16 (p = 2, DAG-like weakening of tree-like Res(lin_{𝔽₂}) \
-        Tseitin upper bound, under Section 3 Res(lin_R) bit-size)",
+        Tseitin upper bound, adapted to a sparse symbol count)",
       locator := "LIPIcs ITCS 2020 vol. 151, Art. 19, §3 pp. 19:13–19:14, §3.2 p. 19:19" }
   ]
   theorems := [
@@ -129,21 +129,16 @@ register_result "res-lin-tseitin-and-separations" where
     Definition 5 citation (width, not rules/bit-size) and verified all 4 Lean declarations \
     (DAG-like p = 2 weakening of Thm. 16). APAL 2008 journal pagination was not inspected \
     directly."
-  scope := "Full contraction-enabled DAG-like Res(lin_R) with syntactic weakening over an \
-    arbitrary commutative ring R (and Res(⊕) at R = ZMod 2), measured in symbols by \
-    ResXorRefutableInSymbols (summing 1 + ∑ e ∈ C, (1 + e.coeff.support.card) across clauses C, \
-    matching Part–Tzameret ITCS 2020 §3 prose pp. 19:13–19:14): linearly simulates Resolution, \
-    refutes odd-charge Tseitin CNFs of max degree Δ in symbols ≤ (|V| * (7 * 2^Δ + 2) + 2) * \
-    ((|V| + 2) * Δ + 5) (and 3-CNF grid3TseitinCNF in polynomial symbols, matching \
-    Part–Tzameret ITCS 2020 §3.2 Theorem 16 at p = 2 in DAG-like Res(lin_{ZMod 2}) and analogous \
-    to Raz–Tzameret arXiv:0708.1529v1 §6.2 Theorem 19 in R⁰(lin) over ℤ), and unconditionally \
-    separates Res(⊕) in symbol count from both Resolution (on expanders) and \
-    bounded-depth Hilbert AC⁰-Frege (on 3-CNF grid3TseitinCNF). Related work not formalized \
-    here: Part–Tzameret Proposition 6 also states implicational completeness (only soundness is \
-    proved here), Part–Tzameret ITCS 2020 Theorem 16 proves the strictly stronger tree-like \
-    mod-p Tseitin upper bound for general primes p, and Itsykson–Sokolov (2020) studies the \
-    semantic-weakening Res(⊕) variant (where these syntactic-weakening upper bounds hold a \
-    fortiori)."
+  scope := "Canonical Resolution without weakening on s lines gives at most 2s DAG Res(lin_R) \
+    lines over a nontrivial commutative ring. Claim 1 treats total size over ℤ with unary \
+    coefficients and weakening. Our system uses set contraction, syntactic weakening and \
+    extra rules tautZero and scaleContract (the latter trivial over 𝔽₂). For Res(⊕) we \
+    charge one symbol per line plus 1 + support size per equation. Odd-charge Tseitin CNFs \
+    on n vertices of maximum non-loop degree Δ need at most (n * (7 * 2^Δ + 2) + 2) * \
+    ((n + 2) * Δ + 5) symbols, polynomial for fixed Δ. This DAG bound for p = 2 falls \
+    short of the tree-like all-primes result of Part–Tzameret Theorem 16. No polynomial \
+    in these symbols bounds Resolution lines on expanders or fixed-alternation Hilbert \
+    AC⁰-Frege symbols on the 3-CNF grid family."
 
 register_result "res-lin-subset-sum-bit-size" where
   title := "Exponential DAG Res(lin_ℚ) coefficient cost lower bound for Binary Value \
@@ -175,8 +170,7 @@ register_result "res-lin-subset-sum-bit-size" where
     (Theorem 18); that clause-count lower bound remains open."
 
 register_result "stabbing-planes-tseitin-quasipoly" where
-  title := "Stabbing Planes: simulation of Cutting Planes/Resolution and quasipolynomial Tseitin \
-    refutations"
+  title := "Stabbing Planes node and depth bounds for Cutting Planes, Resolution and Tseitin"
   topic := "proof complexity"
   sources := [
     { paper := BeameEtAl2018StabbingPlanes,
@@ -198,14 +192,14 @@ register_result "stabbing-planes-tseitin-quasipoly" where
     declarations StabbingPlanes.Tree, FarkasCert, of_cuttingPlanes, of_resolution, \
     exists_tseitin_quasipoly, and exists_tseitinExpander_sp_quasipoly_vs_pc_and_res. Confirmed \
     faithful."
-  scope := "Stabbing Planes binary decision trees (StabbingPlanes.Tree) with full multi-clause \
-    integer [0, 1]^V-Farkas leaf infeasibility certificates (FarkasCert): linearly simulates \
-    Cutting Planes in nodes and depth, and simulates Resolution in these measures with a \
-    factor linear in the number of occurring variables. These bounds exclude certificate \
-    encoding length and translator time. Refutes odd-charge Tseitin CNFs on \
-    arbitrary finite multigraphs with unit coefficients (maxCoeff ≤ 1) in quasipolynomial size \
-    and O(log² |V|) depth, and separates unit-coefficient quasipolynomial SP from linear PC \
-    degree and exponential Resolution size on expanders."
+  scope := "For CNFs, s Cutting Planes lines give a Stabbing Planes tree with at most 2s+1 \
+    nodes and depth at most s. For s Resolution lines and k occurring variables replace s \
+    by (8k+1)s. These bounds concern lines and nodes, without rank preservation, encoded bit \
+    length or translation time. For odd-charge Tseitin on n vertices and m edges with maximum \
+    non-loop degree Δ, unit-coefficient queries give at most (m+1)^(2⌈log₂ n⌉)·2^(Δ+1) nodes \
+    and depth at most 2⌈log₂ n⌉⌈log₂(m+1)⌉+Δ. For bounded Δ and polynomial m in n this gives \
+    quasipolynomial node count and O(log² n) depth. The expander family has linear Polynomial \
+    Calculus degree in characteristic other than two and exponential Resolution line count."
 
 register_result "stabbing-planes-communication-depth-lb" where
   title := "Stabbing Planes clause-search real communication extraction and unit-shared-support \

@@ -74,8 +74,9 @@ trees into real and deterministic communication protocols.
 * `Cslib.Logic.PL.StabbingPlanes.of_resolution`: node bound from Resolution via
   `CNF.RefutableInSize.cuttingPlanes` and `of_cuttingPlanes`.
 * `Cslib.Logic.PL.StabbingPlanes.exists_tseitin_quasipoly`: unit-coefficient (`maxCoeff ≤ 1`)
-  quasi-polynomial `SP` refutations of `CNF.tseitinFormula` on arbitrary finite multigraphs with
-  odd total charge [BeameEtAl2018StabbingPlanes].
+  `SP` refutations of `CNF.tseitinFormula` for odd total charge [BeameEtAl2018StabbingPlanes].
+  The node bound is quasi-polynomial in the vertex count for bounded non-loop degree and
+  polynomially many edges.
 * `Cslib.Logic.PL.StabbingPlanes.exists_tseitinExpander_sp_quasipoly_vs_pc_and_res`: explicit
   separation on `Tseitin.exists_expander_tseitinFormula` between unit-coefficient quasi-polynomial
   `SP` and linear `PC` degree (over every field of characteristic `≠ 2`), linear Resolution width,
@@ -793,7 +794,7 @@ theorem of_resolution {V : Type*} [DecidableEq V] {φ : CNF V} {s : ℕ}
   obtain ⟨T, hsz, hdp, -, -⟩ := of_cuttingPlanes hproof hcontra
   exact ⟨T, hsz.trans (by omega), hdp.trans hlen⟩
 
-/-! ### Part 5: Unit-coefficient quasi-polynomial `Tseitin` refutations -/
+/-! ### Part 5: Unit-coefficient `Tseitin` refutations -/
 
 private def indVec {E : Type*} (A : Finset E) : E →₀ ℤ :=
   ∑ e ∈ A, Finsupp.single e (1 : ℤ)
@@ -1371,13 +1372,14 @@ private theorem tseitin_rec {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E
           _ = 2 * (C + 1) * Nat.clog 2 M + Δ := by ring
           _ = 2 * Nat.clog 2 k * Nat.clog 2 M + Δ := by rw [hC_succ]
 
-/-- **Unit-coefficient quasi-polynomial Stabbing Planes refutations of Tseitin formulas**
+/-- **Unit-coefficient Stabbing Planes refutations of Tseitin formulas**
 [BeameEtAl2018StabbingPlanes]: for every nonempty finite multigraph `ends : E → Sym2 V` of maximum
 non-loop degree `Δ` and every odd-charge function `χ : V → Bool` (`parityOn univ χ = true`),
 `CNF.tseitinFormula ends χ` admits a Stabbing Planes refutation with all internal hyperplane
 coefficients in `{-1, 0, 1}` (`T.maxCoeff ≤ 1`), depth
 `≤ 2 * Nat.clog 2 |V| * Nat.clog 2 (|E| + 1) + Δ`, and size
-`≤ (|E| + 1) ^ (2 * Nat.clog 2 |V|) * 2 ^ (Δ + 1)`. -/
+`≤ (|E| + 1) ^ (2 * Nat.clog 2 |V|) * 2 ^ (Δ + 1)`. For bounded `Δ` and polynomially many edges
+in `|V|`, this gives quasi-polynomially many nodes and depth `O(log² |V|)`. -/
 theorem exists_tseitin_quasipoly {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
     [DecidableEq E] [Nonempty V] (ends : E → Sym2 V) {χ : V → Bool}
     (hodd : parityOn univ χ = true) {Δ : ℕ}

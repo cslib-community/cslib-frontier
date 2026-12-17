@@ -62,12 +62,13 @@ coefficient bit-lengths, rather than the clause-count theorem of
      scalar contraction (`scaleContract`).
    - Proves soundness over every `[CommRing R]` (`IsProof.holds`, `RefutableInSize.not_satisfiable`)
      and linear-line simulation of canonical Resolution (`ResLin.toResLin_of_resolution`).
-2. **Polynomial symbol-count `Res(⊕)` (`R = ZMod 2`) refutations of Tseitin formulas
+2. **Polynomial symbol-count `Res(⊕)` (`R = ZMod 2`) refutations of bounded-degree Tseitin formulas
    and separations from Resolution and `AC⁰`-Frege:**
    - `proofXorSymbols` measures the total symbol count of a `Res(⊕)` proof,
-     summing `1 + ∑ e ∈ C, (1 + e.coeff.support.card)` across all lines `C` (matching
-     [PartTzameret2020], ITCS 2020 §3 p. 19:14, where `Res(lin_R)` size sums variable occurrences
-     and coefficient sizes across all clauses).
+     summing `1 + ∑ e ∈ C, (1 + e.coeff.support.card)` across all lines `C`. Compare
+     [PartTzameret2020], ITCS 2020 §3 pp. 19:13–14, which counts variable occurrences and
+     coefficient sizes. Our sparse count charges one symbol per line and one per equation
+     in addition to the support sizes.
    - Every odd-charge multigraph `ends : E → Sym2 V` with max incidence degree `Δ` admits a
      `Res(⊕)` refutation of `CNF.tseitinFormula ends χ` of symbol count at most
      `(|V| * (7 * 2 ^ Δ + 2) + 2) * ((|V| + 2) * Δ + 5)`
@@ -77,7 +78,8 @@ coefficient bit-lengths, rather than the clause-count theorem of
      that system); [PartTzameret2020] Proposition 6 also states implicational completeness (only
      soundness is formalized here); and [PartTzameret2020] Theorem 16 proves the strictly stronger
      tree-like mod-`p` Tseitin upper bound for general primes `p` (whereas here we formalize
-     DAG-like `p = 2`, matching [RazTzameret2008] Theorem 19 at `p = 2`).
+     DAG-like `p = 2`). [RazTzameret2008] Theorem 19 is an analogy involving integer
+     `R⁰(lin)` and one-hot labels on directed edges.
    - Instantiating on `grid3TseitinCNF n` (`3-CNF`, max degree `≤ 3`) and constant-degree expanders
      (`RotationMap.expander`) yields superpolynomial separations of symbol-count
      `Res(⊕)` over both canonical Resolution
@@ -332,7 +334,7 @@ theorem holds_clauseToLinClause_iff {V R : Type*} [DecidableEq V] [Ring R] [Deci
   {C | ∃ c ∈ φ, C = clauseToLinClause c}
 
 /-- **Canonical full contraction-enabled DAG-like `Res(lin_R)` proof system**
-([RazTzameret2008] Def. 3.1; [PartTzameret2020] ITCS 2020 §3 Def. 5; cf. the semantic-weakening
+([RazTzameret2008] Def. 3.1; [PartTzameret2020] ITCS 2020 §3 pp. 19:13–14; cf. semantic-weakening
 `𝔽₂` variant of [ItsyksonSokolov2020]): listed from last line to first.
 Exact set contraction is built into `Finset` union, alongside scalar contraction (`scaleContract`),
 arbitrary `R`-linear combination (`linComb`), nonzero-constant simplification (`simplify`),
@@ -375,7 +377,7 @@ inductive IsProof {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
 
 /-- Symbol count of a `ZMod 2` linear equation `e : LinEq V (ZMod 2)`:
 `1` symbol for the constant term plus `1` symbol for each nonzero variable coefficient
-([PartTzameret2020], ITCS 2020 §3 p. 19:14). -/
+(our sparse convention, cf. [PartTzameret2020], ITCS 2020 §3 before Definition 5). -/
 @[expose] noncomputable def linEqXorSymbols {V : Type*} (e : LinEq V (ZMod 2)) : ℕ :=
   1 + e.coeff.support.card
 
@@ -398,9 +400,10 @@ theorem length_le_proofXorSymbols {V : Type*} (ls : List (LinClause V (ZMod 2)))
     omega
 
 /-- `Res(⊕)` refutability in symbol count at most `s`: canonical specialization of
-`Res(lin_R)` to `R = ZMod 2` (matching [PartTzameret2020] ITCS 2020 §3 Def. 5 p. 19:14; using
-syntactic weakening `C ⊆ D` rather than the semantic weakening of [ItsyksonSokolov2020], so upper
-bounds hold *a fortiori* in the semantic-weakening system). Implies line-count
+`Res(lin_R)` to `R = ZMod 2` with the line and equation charges of `proofXorSymbols`
+(cf. [PartTzameret2020] ITCS 2020 §3 before Definition 5). We use syntactic weakening
+`C ⊆ D`. Upper bounds hold *a fortiori* with the semantic weakening of [ItsyksonSokolov2020].
+Implies line-count
 refutability `RefutableInSize` (`length_le_proofXorSymbols`). -/
 @[expose] def ResXorRefutableInSymbols {V : Type*} [DecidableEq V] (φ : CNF V) (s : ℕ) : Prop :=
   ∃ ls : List (LinClause V (ZMod 2)),
@@ -1012,8 +1015,8 @@ private theorem sum_incidence_eq_ofConst_one {V E : Type*} [Fintype V] [Decidabl
         cases χ v <;> cases parityOn T χ <;> decide
     rw [hpar_zmod, hodd]; rfl
 
-/-- **Polynomial symbol-count `Res(⊕)` refutation of any odd-charge Tseitin formula**
-([RazTzameret2008] Theorem 19 at `p = 2`; cf. [PartTzameret2020] Theorem 16 for the stronger
+/-- **Symbol bound for odd-charge Tseitin in `Res(⊕)`, polynomial for fixed degree**
+(cf. [PartTzameret2020] Theorem 16 for the stronger
 tree-like mod-`p` upper bound and [ItsyksonSokolov2020] for semantic-weakening `Res(⊕)`): for any
 multigraph `ends : E → Sym2 V` with max incidence degree at most `Δ` and odd total charge `χ`,
 `Res(⊕)` refutes `CNF.tseitinFormula ends χ` in total symbol count (`proofXorSymbols`) at
@@ -1132,7 +1135,7 @@ theorem refutableInSymbols_resXor_grid3Tseitin (n : ℕ) :
 
 /-- **Unconditional superpolynomial separation `AC⁰-Frege ⊉ Res(⊕)` on a 3-CNF Tseitin family**,
 from the stretched-exponential `Frege.exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation`
-([RazTzameret2008] Theorem 19 at `p = 2`; [BenSasson2002]): for every fixed alternation depth `d`,
+([BenSasson2002]): for every fixed alternation depth `d`,
 no `PolynomiallyBounded` function simulates symbol-count `Res(⊕)`
 (`ResXorRefutableInSymbols`) in depth-`d` Hilbert `Frege` (`Frege.proofSize`) on the 3-CNF family
 `Tseitin.grid3TseitinCNF n`. -/
@@ -1174,8 +1177,8 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
 
 /-- **Superpolynomial separation `Resolution ⊊ Res(⊕)`**, from the `exp (n / (960 * 36000 ^ 2))`
 Resolution lower bound on `n`-vertex expanders (`Tseitin.exp_div_le_of_refutableInSize`)
-([RazTzameret2008] Prop. 1 & Theorem 19 at `p = 2`; [Urquhart1987]; [BenSassonWigderson2001]):
-`Res(⊕)` linearly simulates Resolution (`toResLin_of_resolution`) and refutes bounded-degree
+([Urquhart1987]; [BenSassonWigderson2001]):
+`Res(⊕)` uses ≤ 2 lines per Resolution line (`toResLin_of_resolution`) and refutes bounded-degree
 expander Tseitin formulas in quadratic symbol count (`refutableInSymbols_resXor_tseitin`),
 whereas canonical Resolution requires exponential line count—no `PolynomiallyBounded` function
 simulates symbol-count `Res(⊕)` (`ResXorRefutableInSymbols`) in Resolution. -/
