@@ -33,6 +33,7 @@ by self-answering reads.
 ## Main results
 
 * `capDescent_budgeted`: the digits of the descent are paid by the budgets.
+* `capDescent_valid`: the descent is valid on the cursors below `P`.
 * `capDescent_hyp`: the tour of the descent meets `Tour.Hyp`.
 * `mem_expTour_marks_iff`: the starts in the tree of the end at `y` are the exposed ports with
   final position `y`.
@@ -130,6 +131,20 @@ theorem capDescent_bounded [NeZero N] (root : DescentRow P) :
   · have := hle hw
     omega
 
+/-- The descent with its starts below `K` is valid on the cursors below `P`: the starts do not
+change the routes, the lines or the start test. -/
+theorem capDescent_valid [NeZero N] (hbaseV : base.Valid tokens (· < P))
+    (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens)
+    (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
+    (root : DescentRow P) :
+    (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).Valid root
+      (· < P) :=
+  have h := cappedDescent_valid (read := read) (p := p) (N := N) (ζBits := ζBits)
+    (ηBits := ηBits) (c := c) (margin := margin)
+    base low M₀ tokens admits hbaseV hlowV hN hadm root
+  ⟨h.route_back, h.route_inl, h.route_inr, h.down_up, h.child_up, h.postBack_post, h.admits,
+    h.cursor_up, h.cursor_post⟩
+
 /-- **The tour of the descent meets the facts used by the search of its predecessors**, with
 cursors below `P`, starts at the ports below `K` and the end of the root row as the sink. -/
 theorem capDescent_hyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
@@ -140,14 +155,7 @@ theorem capDescent_hyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
     (D.tour root).Hyp (D.Legal root (· < P)) (· < P) .start (.done []) PositionDescent.port K 5
       (D.height (groups root.budget) (descCount concreteParams.m p.walk N (root.budget + 1))
         root.budget) :=
-  have hv : (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).Valid root
-      (· < P) :=
-    have h := cappedDescent_valid (read := read) (p := p) (N := N) (ζBits := ζBits)
-      (ηBits := ηBits) (c := c) (margin := margin)
-      base low M₀ tokens admits hbaseV hlowV hN hadm root
-    ⟨h.route_back, h.route_inl, h.route_inr, h.down_up, h.child_up, h.postBack_post, h.admits,
-      h.cursor_up, h.cursor_post⟩
-  PositionDescent.hyp hv (capDescent_bounded root)
+  PositionDescent.hyp (capDescent_valid hbaseV hlowV hN hadm root) (capDescent_bounded root)
 
 end Tour
 
