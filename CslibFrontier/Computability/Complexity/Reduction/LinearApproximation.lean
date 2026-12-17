@@ -241,7 +241,7 @@ theorem ptas (r : LReduction A B) (h : B.PTAS) : A.PTAS := by
     (hmap.comp (ComputableInPolyTime.snd encUnary encI₁))
   obtain ⟨di, _, hi'⟩ := hi.exists_degree
   obtain ⟨dr, _, hr⟩ := r.computableInPolyTime_recover.exists_degree
-  have hpair := (ComputableInO.snd encUnary encI₁).prod (hsolve.comp hi'.inO)
+  have hpair := (ComputableInOWithOutput.snd encUnary encI₁).prod (hsolve.comp hi'.inO)
   refine ⟨_, _, hr.inO.comp hpair, fun k => ?_, fun k hk a => ?_⟩
   · have hp : ComputableInPolyTime (fun a => (k, a)) encI₁ (encProd encUnary encI₁) :=
       (ComputableInPolyTime.const k).prod ComputableInPolyTime.id'

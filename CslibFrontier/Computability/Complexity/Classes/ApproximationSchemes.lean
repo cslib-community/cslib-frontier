@@ -87,7 +87,7 @@ with constants and degree allowed to depend on the accuracy. Correctness only co
 positive inverse accuracies. -/
 @[expose] def PTAS : Prop :=
   ∃ (solve : ℕ × α → β) (T : ℕ × α → ℕ),
-    ComputableInO solve (encProd encUnary encI) encS T T ∧
+    ComputableInOWithOutput solve (encProd encUnary encI) encS T T ∧
     (∀ k, PolyBounded (fun a => (encI a).length) fun a => T (k, a)) ∧
     ∀ k : ℕ, 0 < k → ∀ a, problem.IsApproximate k a (solve (k, a))
 
