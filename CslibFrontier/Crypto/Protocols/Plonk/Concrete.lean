@@ -117,10 +117,11 @@ recovery and sharpness / non-vacuity witnesses:
   `Cslib.Crypto.Protocols.Plonk.plonkKZGEscapeGame`: KZG prover strategy interface, honest KZG
   strategy/prover, extraction predicate, and compiled verification, cheating, trapdoor-extraction,
   batch-collision, and escape `Game`s.
-* `Cslib.Crypto.Protocols.Plonk.plonkKZGSrsShortStrategy`,
+* `Cslib.Crypto.Protocols.Plonk.plonkPermQuot`,
+  `Cslib.Crypto.Protocols.Plonk.plonkKZGSrsShortStrategy`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGAdaptiveStrategy`,
-  `Cslib.Crypto.Protocols.Plonk.plonkKZGExtractWitnessStrategy`: explicit non-computable cheating
-  and trapdoor-extraction witness strategies.
+  `Cslib.Crypto.Protocols.Plonk.plonkKZGExtractWitnessStrategy`: explicit quadratic permutation
+  quotient polynomial and non-computable cheating / trapdoor-extraction witness strategies.
 
 ## Main results
 
@@ -810,12 +811,13 @@ theorem succProbability_plonkKZGCheatGame_le_escape_add_extract (P : PairingGrou
   · right; exact decide_eq_true hext
   · left; exact decide_eq_true ⟨hcheat.1, hcheat.2, hext⟩
 
-/-- **Probability-level KZG PLONK extraction trichotomy:** whenever `N m - 1 ≤ tSrs m`, every
-supported group description `desc` has primitive `ω m desc` and injective tags `tag (k m desc)
-(ω m desc)`, and every strategy `st` in `prover`'s support has `WithinDegree`,
-`SRSDegreeBounded (tSrs m)`, and `FaithfulCommitments`, cheating probability is bounded by the
-ideal PIOP soundness bound `(7 * N m + 2) * E[1 / order]` plus the concrete extraction and
-batch-collision probabilities on the *same* `prover`. -/
+/-- **Known-polynomial algebraic-step PLONK extraction trichotomy:** in the known-polynomial
+algebraic prover model (explicit strategy polynomials matching commitments via `SRSDegreeBounded`
+and `FaithfulCommitments`, not full AGM knowledge extraction or computational `q`-SDH security),
+whenever `N m - 1 ≤ tSrs m` and every supported group description `desc` has primitive `ω m desc`
+and injective tags `tag (k m desc) (ω m desc)`, cheating probability is bounded by
+`(7 * N m + 2) * E[1 / order]` plus the concrete extraction and batch-collision probabilities on
+the *same* `prover`. -/
 theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
@@ -882,11 +884,14 @@ theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingG
   refine (add_le_add hsplit le_rfl).trans ?_
   exact (add_le_add (add_le_add hpiop le_rfl) le_rfl).trans_eq (by ring)
 
-/-- **Concrete KZG-compiled PLONK escape-probability bound:** when `3 * N m ≤ tSrs m`, every
-supported group description `desc` has primitive `ω m desc` and injective coset tags
-`tag (k m desc) (ω m desc)`, and every strategy in `prover`'s support has `WithinDegree`,
-`FaithfulCommitments`, and `CommitBeforeBatch`, winning `plonkKZGEscapeGame` has probability at
-most `(7 * N m + 3 : ℝ≥0)` times `(∑' desc, setup m desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal`. -/
+/-- **Known-polynomial algebraic-step PLONK escape-probability bound:** in the known-polynomial
+algebraic prover model (strategy-supplied polynomials matching commitments via
+`FaithfulCommitments`, not full AGM extraction or computational `q`-SDH security), when
+`3 * N m ≤ tSrs m`, every supported group description `desc` has primitive `ω m desc` and
+injective coset tags `tag (k m desc) (ω m desc)`, and every strategy in `prover`'s support has
+`WithinDegree`, `FaithfulCommitments`, and `CommitBeforeBatch`, winning `plonkKZGEscapeGame`
+(which excludes `plonkKZGExtractOk`) has probability at most `(7 * N m + 3 : ℝ≥0)` times
+`(∑' desc, setup m desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal`. -/
 theorem succWithin_plonkKZGEscapeGame (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
@@ -936,11 +941,13 @@ theorem succWithin_plonkKZGEscapeGame (P : PairingGroupFamily)
         (fun ch => (hfc ch 0).1) (fun ch => (hfc ch 0).2.1) (fun ch => (hfc ch 0).2.2.1)
         (fun ch => (hfc ch 0).2.2.2.1) (fun ch => (hfc ch 0).2.2.2.2) hsat
 
-/-- **Asymptotic recovery for `plonkKZGEscapeGame`:** when every `Admissible` prover eventually
-produces strategies satisfying `WithinDegree`, `FaithfulCommitments`, and `CommitBeforeBatch`
-over supported group descriptions with primitive roots and injective coset tags (while
-`3 * N m ≤ tSrs m`), `N` is polynomially bounded, and the expected inverse group order is
-negligible, `plonkKZGEscapeGame` is `Game.Indistinguishable` from `PMF.pure false`. -/
+/-- **Asymptotic recovery for `plonkKZGEscapeGame` in the known-polynomial algebraic-step model:**
+for known-polynomial algebraic provers whose supported strategies satisfy `WithinDegree`,
+`FaithfulCommitments`, and `CommitBeforeBatch` over supported group descriptions with primitive
+roots and injective coset tags (with `3 * N m ≤ tSrs m`, not full AGM extraction or computational
+`q`-SDH security), when `N` is polynomially bounded and the expected inverse group order is
+negligible, `plonkKZGEscapeGame` (excluding `plonkKZGExtractOk`) is `Game.Indistinguishable` from
+`PMF.pure false`. -/
 theorem indistinguishable_plonkKZGEscapeGame (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
@@ -1000,12 +1007,6 @@ private theorem eval_permSigPoly_one_id {F : Type*} [Field F] {n : ℕ} (hn : n 
   rw [permSigPoly_one hn hω]
   simp [tag]
 
-private theorem eval_sum_smul {F : Type*} [CommRing F] {ι : Type*} (s : Finset ι)
-    (r : ι → F) (p : ι → F[X]) (ζ : F) :
-    (∑ i ∈ s, r i • p i).eval ζ = ∑ i ∈ s, r i * (p i).eval ζ := by
-  change evalRingHom ζ (∑ i ∈ s, r i • p i) = _
-  simp [map_sum, smul_eq_C_mul]
-
 private theorem toOuterMeasure_uniformOfFintype_not_mem_list_le {α : Type*} [Fintype α]
     [Nonempty α] (targets : List α) (hle : targets.length ≤ Fintype.card α) :
     ((Fintype.card α - targets.length : ℕ) : ℝ≥0∞) / Fintype.card α ≤
@@ -1059,8 +1060,9 @@ private abbrev permPDiff {F : Type*} [Ring F] (k : Fin 3 → F) (ch : GrandProdC
   (ch.β * (k 0 * ch.ζ) + ch.γ) * (ch.β * (k 1 * ch.ζ) + ch.γ) * (ch.β * (k 2 * ch.ζ) + ch.γ) -
     (ch.β * k 0 + ch.γ) * (ch.β * k 1 + ch.γ) * (ch.β * k 2 + ch.γ)
 
-/-- Explicit quadratic polynomial satisfying `(ζ - 1) * eval ζ (plonkPermQuot k β γ) =
-`permPDiff k ⟨β, γ, α, ζ⟩` for `n = 1, ω = 1, σ = 1`. -/
+/-- Explicit quadratic polynomial satisfying `(ζ - 1) * eval ζ (plonkPermQuot k β γ)` equals
+`(β * (k 0 * ζ) + γ) * (β * (k 1 * ζ) + γ) * (β * (k 2 * ζ) + γ) -`
+`(β * k 0 + γ) * (β * k 1 + γ) * (β * k 2 + γ)` for `n = 1, ω = 1, σ = 1`. -/
 noncomputable def plonkPermQuot {F : Type*} [CommRing F] (k : Fin 3 → F) (β γ : F) : F[X] :=
   C (β ^ 3 * k 0 * k 1 * k 2) * (X ^ 2 + X + 1) +
     C (β ^ 2 * γ * (k 0 * k 1 + k 0 * k 2 + k 1 * k 2)) * (X + 1) +
@@ -1185,8 +1187,8 @@ theorem not_succWithin_plonkPIOPSoundnessGame_of_not_injective {F : ℕ → Type
 
 /-- **Witness-degree sharpness (`ha`):** dropping `a.natDegree ≤ n - 1` over `ZMod (q m₀)` allows
 `a = 1 - (X - 1)^(q m₀ - 1)` with `tStrat β γ α = C α * plonkPermQuot (k m₀) β γ` (degree
-`≤ 2 ≤ 3 * 1`) on `N m₀ = 1, ω m₀ = 1, qL = 1`, keeping `hω`, `hinj`, `hb`, `hc`, `hZ`, and `ht`
-satisfied for arbitrary `k m₀` while winning `plonkPIOPSoundnessGame` with probability at least
+`≤ 2 ≤ 3 * 1`) on `N m₀ = 1, ω m₀ = 1, qL = 1`, keeping `hω`, `hinj` (for injective `k m₀`), `hb`,
+`hc`, `hZ`, and `ht` satisfied while winning `plonkPIOPSoundnessGame` with probability at least
 `(q m₀ - 1) / q m₀` (exceeding `(7 * 1 + 2) / q m₀` whenever `q m₀ ≥ 11`). -/
 theorem not_succWithin_plonkPIOPSoundnessGame_of_degreeExceeded {Resource : Type*} (q : ℕ → ℕ)
     [∀ m, Fact (Nat.Prime (q m))] {N : ℕ → ℕ} [∀ m, NeZero (N m)]
@@ -1217,8 +1219,8 @@ theorem not_succWithin_plonkPIOPSoundnessGame_of_degreeExceeded {Resource : Type
 /-- **Quotient-degree sharpness (`ht`):** dropping `tStrat.natDegree ≤ 3 * n` over `ZMod (q m₀)`
 with `qC = 1` on `N m₀ = 1, ω m₀ = 1` allows
 `tStrat β γ α = (X - 1)^(q m₀ - 2) + C α * plonkPermQuot (k m₀) β γ` (degree `q m₀ - 2 > 3` for
-`q m₀ ≥ 7`), keeping `hω`, `hinj`, `ha`, `hb`, `hc`, and `hZ` satisfied for arbitrary `k m₀` while
-winning `plonkPIOPSoundnessGame` with probability at least `(q m₀ - 1) / q m₀` (exceeding
+`q m₀ ≥ 7`), keeping `hω`, `hinj` (for injective `k m₀`), `ha`, `hb`, `hc`, and `hZ` satisfied
+while winning `plonkPIOPSoundnessGame` with probability at least `(q m₀ - 1) / q m₀` (exceeding
 `(7 * 1 + 2) / q m₀` whenever `q m₀ ≥ 11`). -/
 theorem not_succWithin_plonkPIOPSoundnessGame_of_quotDegreeExceeded {Resource : Type*} (q : ℕ → ℕ)
     [∀ m, Fact (Nat.Prime (q m))] {N : ℕ → ℕ} [∀ m, NeZero (N m)]
@@ -1289,7 +1291,9 @@ theorem toOuterMeasure_plonkQuot_Z_degree_sharp (q : ℕ) [Fact (Nat.Prime q)] :
 unbounded strategy recovering ideal trapdoor `τ` from `srs.g0Pow 1` via `Classical.choose` on
 `P.G₀.smul_generator_surjective` (not an efficient attacker), committing honestly to `tStrat = X^3`
 (which truncates to `0` under a degree-`2` SRS), and setting
-`evalT = (1 + α * permPDiff k ch) * (ζ - 1)⁻¹` while forging `πζ` against the truncated
+`evalT = (1 + α * Δ) * (ζ - 1)⁻¹` where `Δ` is the `n = 1, ω = 1, σ = 1` permutation polynomial
+difference `(β * (k 0 * ζ) + γ) * (β * (k 1 * ζ) + γ) * (β * (k 2 * ζ) + γ) -`
+`(β * k 0 + γ) * (β * k 1 + γ) * (β * k 2 + γ)` while forging `πζ` against the truncated
 commitment. -/
 noncomputable def plonkKZGSrsShortStrategy {P : PairingGroupFamily} {desc : P.G₀.Desc}
     {n tSrs : ℕ} (ht : 1 ≤ tSrs) (srs : KZGSRS P desc tSrs)
@@ -1416,7 +1420,10 @@ private theorem plonkKZGSrsShort_verify {P : PairingGroupFamily} {desc : P.G₀.
     simp_rw [← smul_smul, ← smul_sub, hcomm]
     rw [Finset.sum_eq_single (4 : Fin 13) (fun i _ hi => by fin_cases i <;>
       first | exact absurd rfl hi | simp [plonkKZGEvals, plonkKZGSrsShortStrategy]) (by simp)]
-    conv_lhs => simp [plonkKZGEvals, plonkKZGSrsShortStrategy, hζ1, smul_smul]
+    conv_lhs => simp only [Fin.isValue, Fin.reduceEq, or_self, ↓reduceIte, zero_smul, plonkKZGEvals,
+      plonkKZGSrsShortStrategy, map_one, mul_ite, mul_zero, ite_mul, zero_mul, neg_smul, ite_smul,
+      hζ1, false_or, zero_sub, smul_neg, smul_smul, map_neg, map_smul, LinearMap.neg_apply,
+      LinearMap.smul_apply]
     simp only [plonkKZGSrsShortStrategy, hζ1]
     rw [hτeq]
     simp only [hζτ.symm, or_self, ↓reduceIte, srs, KZGSRS.setup, ← sub_smul]
@@ -1440,7 +1447,8 @@ private theorem plonkKZGSrsShort_no_extract {P : PairingGroupFamily} {desc : P.G
   simp only [plonkKZGExtract, show (st.pf ch r).evalZω = (st.zStrat ch.β ch.γ).eval (1 * ch.ζ) by
     simp [st, plonkKZGSrsShortStrategy], ne_eq, not_true_eq_false, ↓reduceIte] at hext
   split_ifs at hext with hne
-  simp only [Option.some.injEq, Prod.mk.injEq] at hext; rcases hext with ⟨rfl, rfl⟩
+  simp only [Option.some.injEq, Prod.mk.injEq] at hext
+  rcases hext with ⟨rfl, rfl⟩
   let p3 : (ZMod (P.G₀.order desc))[X] := X ^ 3
   let polys := plonkKZGPolys circ k 1 st.a st.b st.c
     (st.zStrat ch.β ch.γ) (st.tStrat ch.β ch.γ ch.α)
@@ -1450,34 +1458,32 @@ private theorem plonkKZGSrsShort_no_extract {P : PairingGroupFamily} {desc : P.G
     rw [show polys i = _ from plonkKZGPolys_C1_ne hn k _ hi]
     fin_cases i <;> first | exact absurd rfl hi | simp [plonkKZGEvals, st, plonkKZGSrsShortStrategy]
   have hqdeg : (kzgQuotient p3 ch.ζ).natDegree ≤ tSrs := by
-    by_cases h0 : kzgQuotient p3 ch.ζ = 0
-    · simp [h0]
-    · have hm := natDegree_mul h0 (X_sub_C_ne_zero ch.ζ)
-      rw [kzgQuotient_mul_X_sub_C, natDegree_X_sub_C, natDegree_sub_C] at hm
-      have : p3.natDegree ≤ 3 := by dsimp [p3]; compute_degree!
-      omega
+    rw [kzgQuotient, ← Polynomial.divByMonic_eq_div _ (monic_X_sub_C ch.ζ),
+      Polynomial.natDegree_divByMonic _ (monic_X_sub_C ch.ζ), natDegree_sub_C,
+      natDegree_X_sub_C, show p3.natDegree = 3 from natDegree_X_pow 3]
+    omega
   have hopen : (kzgOpenSingle srs comb ch.ζ).proof =
       (r 4 * (kzgQuotient p3 ch.ζ).eval τ) • P.G₀.generator desc := by
     rw [kzgOpenSingle_sum_smul_proof, Finset.sum_eq_single 4 (fun i _ hi => by
-      rw [hpoly i hi]; simp [kzgOpenSingle, kzgQuotient, kzgCommit_zero]) (by simp)]
+      simp [hpoly i hi, kzgOpenSingle, kzgQuotient, kzgCommit_zero]) (by simp)]
     simpa [kzgOpenSingle, polys, plonkKZGPolys, st, plonkKZGSrsShortStrategy, smul_smul] using
       congrArg (r 4 • ·) (kzgCommit_setup (P := P) (desc := desc) (d := tSrs) (τ := τ) hqdeg)
   have hdiff : comb.eval ch.ζ - ∑ i, r i * plonkKZGEvals (st.pf ch r) i =
       r 4 * (ch.ζ ^ 3 - eT) := by
-    rw [eval_sum_smul, ← Finset.sum_sub_distrib]
+    rw [Polynomial.eval_finsetSum, ← Finset.sum_sub_distrib]
     refine (Finset.sum_eq_single 4 (fun i _ hi => by simp [hpoly i hi]) (by simp)).trans ?_
     simp [polys, plonkKZGPolys, plonkKZGEvals, st, plonkKZGSrsShortStrategy, hζ1, mul_sub, eT,
-      permPDiff]
+      permPDiff, Polynomial.eval_smul]
   have hne_d : comb.eval ch.ζ - ∑ i, r i * plonkKZGEvals (st.pf ch r) i ≠ 0 :=
     sub_ne_zero.mpr (Ne.symm hne)
   have hpi : (st.pf ch r).πζ = (-(r 4 * eT * (τ - ch.ζ)⁻¹)) • P.G₀.generator desc := by
-    simp only [st, plonkKZGSrsShortStrategy, hτeq, hζ1, hζτ.symm, or_self, ↓reduceIte]; rfl
-  rw [kzgExtractTrapdoor, hopen, hpi] at hw; simp only [smul_smul, ← sub_smul] at hw
+    simp only [st, plonkKZGSrsShortStrategy, hτeq, hζ1, hζτ.symm, or_self, ↓reduceIte]
+    rfl
+  rw [kzgExtractTrapdoor, hopen, hpi] at hw
+  simp only [smul_smul, ← sub_smul] at hw
   replace hw := P.G₀.smul_generator_injective desc hw
   have hq3 : (τ - ch.ζ) * (kzgQuotient p3 ch.ζ).eval τ = τ ^ 3 - ch.ζ ^ 3 := by
-    have hm := congrArg (eval τ) (kzgQuotient_mul_X_sub_C p3 ch.ζ)
-    simp only [p3, eval_mul, eval_sub, eval_C, eval_pow, eval_X] at hm
-    linear_combination hm
+    simpa [p3, mul_comm] using congrArg (eval τ) (kzgQuotient_mul_X_sub_C p3 ch.ζ)
   field_simp [hne_d, sub_ne_zero.mpr hζτ.symm] at hw
   exact pow_ne_zero 3 hτ0 ((mul_eq_zero.mp (show r 4 * τ ^ 3 = 0 by
     linear_combination -hw - hdiff - r 4 * hq3)).resolve_left fun hr0 =>
@@ -1518,7 +1524,8 @@ theorem not_succWithin_plonkKZGEscapeGame_of_srsShort {P : PairingGroupFamily}
         (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {τ : ZMod q | τ ≠ 0} by
       simpa [ZMod.card, q] using toOuterMeasure_uniformOfFintype_not_mem_list_le
         [(0 : ZMod q)] Fintype.card_pos) (zero_le : (0 : ℝ≥0∞) ≤ ((q - 2 : ℕ) : ℝ≥0∞) / q))
-    dsimp only [q]; push_cast
+    dsimp only [q]
+    push_cast
     rw [div_eq_mul_inv, div_eq_mul_inv, div_eq_mul_inv, sq, ENNReal.mul_inv
       (Or.inl (Nat.cast_ne_zero.mpr (P.G₀.prime_order desc₀).ne_zero))
       (Or.inl (ENNReal.natCast_ne_top _))]
@@ -1530,13 +1537,15 @@ theorem not_succWithin_plonkKZGEscapeGame_of_srsShort {P : PairingGroupFamily}
       simp only [Set.mem_ofPred_eq, decide_eq_true_classical, hω₀, hC₀]
       exact ⟨plonkKZGSrsShort_verify hN₀ (by omega : 1 ≤ tSrs m₀) τ (k m₀ desc₀) hζ'.1 hζ'.2 r,
         fun ⟨hg, _⟩ => by
-          have h0 := hg ⟨0, hN₀.symm ▸ Nat.zero_lt_one⟩
-          simp [PlonkPIOPStrategy.witness, plonkKZGSrsShortStrategy] at h0,
+          simpa [PlonkPIOPStrategy.witness, plonkKZGSrsShortStrategy] using
+            hg ⟨0, hN₀.symm ▸ Nat.zero_lt_one⟩,
         plonkKZGSrsShort_no_extract hN₀ ht₀ τ hτ (k m₀ desc₀) hζ'.1 hζ'.2 r⟩
 
 /-- **Adaptive pre-batching cheating strategy (`CommitBeforeBatch` dropped):** chooses circuit
 `qC = 1` on `n = 1` with `a = b = c = 0, Z = C 1, t = 0`, forges `evalQC = 0` and
-`evalT = α * permPDiff k ch * (ζ - 1)⁻¹`, and compensates in
+`evalT = α * Δ * (ζ - 1)⁻¹` where `Δ` is the `n = 1, ω = 1, σ = 1` permutation polynomial
+difference `(β * (k 0 * ζ) + γ) * (β * (k 1 * ζ) + γ) * (β * (k 2 * ζ) + γ) -`
+`(β * k 0 + γ) * (β * k 1 + γ) * (β * k 2 + γ)`, and compensates in
 `evalQL := (r 5)⁻¹ * (r 9 - r 4 * evalT)` after seeing `r` (killed by `evalA = 0`). -/
 noncomputable def plonkKZGAdaptiveStrategy {P : PairingGroupFamily} {desc : P.G₀.Desc}
     {n : ℕ} (k : Fin 3 → ZMod (P.G₀.order desc)) : PlonkKZGStrategy P desc n where
@@ -1759,7 +1768,7 @@ theorem not_succWithin_plonkKZGEscapeGame_of_adaptive {P : PairingGroupFamily}
         (∑ i : Fin 13, r i • plonkKZGPolys
           (⟨0, 0, 0, 0, fun _ => 1, 1⟩ : PlonkCircuit _ (N m₀)) (k m₀ desc₀) 1
           st.a st.b st.c (st.zStrat ch.β ch.γ) (st.tStrat ch.β ch.γ ch.α) i).eval ch.ζ := by
-      rw [eval_sum_smul]
+      simp only [Polynomial.eval_finsetSum, Polynomial.eval_smul, smul_eq_mul]
       exact not_not.mpr hbv.2.2.symm
     dsimp only [st] at hZeq hceq
     dsimp only at hext
