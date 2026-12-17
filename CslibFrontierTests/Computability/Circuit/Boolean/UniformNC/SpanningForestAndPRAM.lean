@@ -319,6 +319,31 @@ private def andFirstTwoCREW : UniformBoolCREWFamily 0 where
       (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
         by_cases h : 2 ≤ s.inputLen <;> simp [h]
 
+-- Cell n starts true, so the write can fire on either value of the input bit.
+private def notFirstCREW : UniformBoolCREWFamily 0 :=
+  { andFirstTwoCREW with
+    scratchInit := true
+    condCell := fun n _ _ => n
+    valOp := fun _ _ _ => .not
+    cells_lt := by
+      intro n t p ht hp
+      dsimp only [andFirstTwoCREW]
+      split_ifs <;> omega
+    inSpace_condCell :=
+      encCREWIndex_inputLen_budget (ComputableInSpaceWithOutput.budget_id (.refl _))
+    inSpace_valOp := ComputableInSpaceWithOutput.budget_const (encB := encOp) Op.not }
+
+example : notFirstCREW.language ∈ LogspaceUniformNC 1 ∧
+    [false] ∈ notFirstCREW.language ∧ [true] ∉ notFirstCREW.language := by
+  refine ⟨mem_LUniformNC_succ_of_uniformBoolCREWFamily notFirstCREW ?_, ?_, ?_⟩
+  · intro _ _ _ _ p₁ p₂ hp₁ hp₂ _ _ _ _ _
+    dsimp only [notFirstCREW, andFirstTwoCREW] at hp₁ hp₂
+    omega
+  · change notFirstCREW.evalMem _ 1 1 = true
+    decide
+  · change ¬ (notFirstCREW.evalMem _ 1 1 = true)
+    decide
+
 private theorem andFirstTwoCREW_disjoint : andFirstTwoCREW.DisjointWrites := by
   intro _ _ _ _ p₁ p₂ hp₁ hp₂ _ _ _ _ _
   dsimp only [andFirstTwoCREW] at hp₁ hp₂
@@ -347,7 +372,7 @@ exercising nontrivial runtime `DisjointWrites` on a shared target cell:
 - Stage `1`: BOTH `p = 0` (guarded by cell `n`) and `p = 1` (guarded by cell `n + 1`) target the
   **same** `writeCell = n + 2`, writing `x[2]` and `x[3]` respectively. Write-conflict freedom
   holds genuinely from runtime mutual exclusivity of `x[1]` and `!x[1]`, deciding the guarded
-  2-to-1 mux `{w | w.getD 0 false = true ∧
+  2-to-1 mux `{w | 4 ≤ w.length ∧ w.getD 0 false = true ∧
     if w.getD 1 false then w.getD 2 false else w.getD 3 false}`. -/
 private def muxCREW : UniformBoolCREWFamily 0 where
   memCells n := n + 4
@@ -521,13 +546,15 @@ compilation exercising nontrivial runtime `DisjointWrites` on a shared `writeCel
 (`x[1] = false`) selecting and separating true/false inputs. -/
 example :
     muxCREW.language ∈ LogspaceUniformNC 1 ∧
+    [true, true, true] ∉ muxCREW.language ∧
     [true, true, true, false] ∈ muxCREW.language ∧
     [true, true, false, true] ∉ muxCREW.language ∧
     [true, false, false, true] ∈ muxCREW.language ∧
     [true, false, true, false] ∉ muxCREW.language ∧
     [false, true, true, true] ∉ muxCREW.language := by
   refine ⟨mem_LUniformNC_succ_of_uniformBoolCREWFamily muxCREW muxCREW_disjoint,
-    ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · change ¬ (muxCREW.evalMem _ 2 5 = true); decide
   · change muxCREW.evalMem _ 2 6 = true; decide
   · change ¬ (muxCREW.evalMem _ 2 6 = true); decide
   · change muxCREW.evalMem _ 2 6 = true; decide
