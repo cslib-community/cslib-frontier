@@ -44,9 +44,6 @@ import Mathlib.Data.List.OfFn
 * `List.lookup_eq_map_find?`: `List.lookup` is the value of the first entry with a matching key.
 * `List.lookup_cons_eq_ite`, `List.lookup_filter_not_contains`: looking up in an association list
   extended by an entry, or with the entries of some keys removed.
-* `Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate`,
-  `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`: extending an association list or list at
-  the head updates `List.lookup` or `List.contains` via `Function.update`.
 -/
 
 public section
@@ -263,17 +260,3 @@ theorem List.lookup_filter_not_contains {α β : Type*} [BEq α] [LawfulBEq α] 
       · subst h
         simp [hk]
       · simp [beq_eq_false_iff_ne.mpr h]
-
-/-- Looking up in an association list extended by an entry equals a `Function.update`. -/
-theorem Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate {α β : Type*} [BEq α] [LawfulBEq α]
-    [DecidableEq α] (k : α) (b : β) (l : List (α × β)) :
-    (fun x => ((k, b) :: l).lookup x) = Function.update (fun x => l.lookup x) k (some b) := by
-  funext x
-  simp [List.lookup_cons_eq_ite, Function.update]
-
-/-- Containment in a list extended by an entry equals a `Function.update` to `true`. -/
-theorem Cslib.ForMathlib.List.contains_cons_eq_functionUpdate {α : Type*} [BEq α] [LawfulBEq α]
-    [DecidableEq α] (k : α) (l : List α) :
-    (fun x => (k :: l).contains x) = Function.update (fun x => l.contains x) k true := by
-  funext x
-  by_cases h : x = k <;> simp [Function.update, h]

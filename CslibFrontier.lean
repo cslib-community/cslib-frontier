@@ -45,6 +45,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Port
 public import CslibFrontier.Foundations.Analysis.Brouwer
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Weight
 public import CslibFrontier.Computability.Complexity.Problems.SPACETM
+public import CslibFrontier.Foundations.Data.List.LookupUpdate
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannelConcrete
 public import CslibFrontier.Computability.Catalytic.VertexEqualitySpace

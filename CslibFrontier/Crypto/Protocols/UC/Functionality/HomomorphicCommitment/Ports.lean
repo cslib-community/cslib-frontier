@@ -60,20 +60,23 @@ open Turing.MultiTapeTM
 
 /-! ### Codecs and total decoders for `fHCom` wire types -/
 
-/-- Right-nested sum encoding, total decoder, and sum equivalence for `HComInput`. -/
+/-- Binary `encNat` / framed `encList encNat` sum encoding, total decoder, and equivalence for
+`HComInput`. -/
 dec_inductive encHComInput hcomInputDecoder hcomInputEquiv : HComInput where
   | commit : Decoder.nat, Decoder.bool
   | openLin : (Decoder.list Decoder.nat)
   | queryCommit : Decoder.nat
   | queryOpen : (Decoder.list Decoder.nat)
 
-/-- Right-nested sum encoding, total decoder, and sum equivalence for `HComOutput`. -/
+/-- Binary `encNat` / framed `encList encNat` sum encoding, total decoder, and equivalence for
+`HComOutput`. -/
 dec_inductive encHComOutput hcomOutputDecoder hcomOutputEquiv : HComOutput where
   | committed : Decoder.nat
   | openedLin : (Decoder.list Decoder.nat), Decoder.bool
   | aborted
 
-/-- Right-nested sum encoding, total decoder, and sum equivalence for `HComBackdoor`. -/
+/-- Binary `encNat` / framed `encList encNat` sum encoding, total decoder, and equivalence for
+`HComBackdoor`. -/
 dec_inductive encHComBackdoor hcomBackdoorDecoder hcomBackdoorEquiv : HComBackdoor where
   | queryCommit : Decoder.nat
   | queryOpen : (Decoder.list Decoder.nat)

@@ -15,20 +15,40 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Association-List Word State and Strict-PPT Certificate for `fHCom`
+# Association-List Word State and Strict-PPT Certificate for `fHComWord`
 
-`HComState` in `HomomorphicCommitment.lean` stores total function fields (`ℕ → Option Bool`,
-`List ℕ → Option Bool`), so it is uncountable and cannot directly carry a `WordCodec` for
-`IdealFunctionality.IsPPT`.
+Strict-PPT certificate and word-state counterpart (`fHComWord`) of `fHCom`: `HComState` in
+`HomomorphicCommitment.lean` stores total function fields (`ℕ → Option Bool`, `List ℕ → Option
+Bool`), so it is uncountable and cannot directly carry a `WordCodec` for `IdealFunctionality.IsPPT`.
 
 This module defines the association-list word-state counterpart `HComWordState` using binary
 `encNat` slot indices and framed `encList encNat` linear-combination keys (no `Decoder.finite`
 cutoff), together with `fHComWord` (#1212, #5293, #8377, #11047).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.HComWordState`, `encHComWordState`, `hcomWordStateDecoder`: framed
+  association-list state and total decoder.
+* `Cslib.Crypto.Protocols.UC.HComWordState.toHComState`, `HComWordState.init`, `xorBitsWord`,
+  `HComWordState.allCommitted`: interpretation into `HComState`, initial state, and query checks.
+* `Cslib.Crypto.Protocols.UC.HComWordState.stepSender`, `HComWordState.stepReceiver`,
+  `HComWordState.stepInput`, `HComWordState.stepBackdoor`, `fHComWord`: deterministic
+  word-state transitions and ideal functionality counterpart of `fHCom`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.HComWordState.toHComState_init`,
+  `Cslib.Crypto.Protocols.UC.HComWordState.stepSender_toHComState`,
+  `Cslib.Crypto.Protocols.UC.HComWordState.stepReceiver_toHComState`,
+  `Cslib.Crypto.Protocols.UC.HComWordState.stepInput_toHComState`,
+  `Cslib.Crypto.Protocols.UC.HComWordState.stepBackdoor_toHComState`: exact simulation laws.
+* `Cslib.Crypto.Protocols.UC.eval_exec_fHComWord_eq`: exact UC execution equivalence with `fHCom`.
+* `Cslib.Crypto.Protocols.UC.fHComWord_isPPT`: uniform strict-PPT certificate for `fHComWord`.
 
 ## Scope and guarantees
 
@@ -72,7 +92,9 @@ structure HComWordState : Type where
   aborted : Bool := false
   deriving DecidableEq, Repr
 
-/-- Framed tuple encoding and total decoder for `HComWordState`. -/
+/-- Framed tuple encoding `(cap, bits, comDelivered, opened, openDelivered, aborted)` (binary
+`encNat`, framed `encList encNat`, five framed fields, trailing unframed `aborted : encBool`) and
+total decoder for `HComWordState`. -/
 dec_structure encHComWordState hcomWordStateDecoder : HComWordState where
   cap : Decoder.nat,
   bits : (Decoder.list (Decoder.nat.pair Decoder.bool)),
@@ -287,39 +309,30 @@ theorem eval_exec_fHComWord_eq (sender : Fin 2) (cap : ℕ → ℕ) {AdvQ AdvR :
 
 /-! ### Polynomial-time transitions and strict-PPT certificate for `fHComWord` -/
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computable_xorBitsWord_with {γ : Type} {encIn : γ ↪ List Bool}
     {bits : γ → List (ℕ × Bool)} {ids : γ → List ℕ}
     (hb : ComputableInPolyTime bits encIn (encList (encProd encNat encBool)))
     (hi : ComputableInPolyTime ids encIn (encList encNat)) :
     ComputableInPolyTime (fun x => xorBitsWord (bits x) (ids x)) encIn encBool := by
-  have hx : ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-      (encProd encBool encBool) encBool := .of_finite _
-  have hg : ComputableInPolyTime (fun o : Option Bool => o.getD false)
-      (encSilentOption encBool) encBool := .of_finite _
   have hstep : ComputableInPolyTime
       (fun p : (List (ℕ × Bool) × Bool) × ℕ => p.1.2 ^^ (p.1.1.lookup p.2).getD false)
-      (encProd (encProd (encList (encProd encNat encBool)) encBool) encNat) encBool :=
-    hx.comp (((ComputableInPolyTime.snd _ _).comp (.fst _ _)).prod
-      (hg.comp (ComputableInPolyTime.listLookup_with
-        ((ComputableInPolyTime.fst _ _).comp (.fst _ _)) (.snd _ _))))
-  have hfold : ComputableInPolyTime (fun p : List (ℕ × Bool) × List ℕ => xorBitsWord p.1 p.2)
-      (encProd (encList (encProd encNat encBool)) (encList encNat)) encBool :=
-    ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encBool)
-      (par := Prod.fst) (list := Prod.snd) (init := fun _ => false)
-      (step := fun (bits : List (ℕ × Bool)) acc id => acc ^^ (bits.lookup id).getD false)
-      (.fst _ _) (.snd _ _) (.const false) hstep
-      (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
-      (size := fun _ => 1) (.const 1) (fun _ (b : Bool) _ => by cases b <;> rfl)
-  exact hfold.comp (hb.prod hi)
+      (encProd (encProd (encList (encProd encNat encBool)) encBool) encNat) encBool := by
+    realize_ppt
+  exact ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encBool)
+    (par := bits) (list := ids) (init := fun _ => false)
+    (step := fun (bits : List (ℕ × Bool)) acc id => acc ^^ (bits.lookup id).getD false)
+    hb hi (.const false) hstep
+    (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
+    (size := fun _ => 1) (.const 1) (fun _ (b : Bool) _ => by cases b <;> rfl)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computable_hcomWord_allCommitted :
     ComputableInPolyTime (fun p : HComWordState × List ℕ => p.1.allCommitted p.2)
       (encProd encHComWordState (encList encNat)) encBool := by
   realize_ppt [HComWordState.allCommitted]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computable_hcomWord_stepSender :
     ComputableInPolyTime (fun p : HComWordState × HComInput => p.1.stepSender p.2)
       (encProd encHComWordState encHComInput)
@@ -332,7 +345,7 @@ private theorem computable_hcomWord_stepSender :
     ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
   all_goals realize_ppt [HComWordState.stepSender]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computable_hcomWord_stepReceiver :
     ComputableInPolyTime (fun p : HComWordState × HComInput => p.1.stepReceiver p.2)
       (encProd encHComWordState encHComInput)
@@ -345,7 +358,6 @@ private theorem computable_hcomWord_stepReceiver :
     ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
   all_goals realize_ppt [HComWordState.stepReceiver]
 
-@[fun_prop]
 private theorem computable_hcomWord_stepInput (sender : Fin 2) :
     ComputableInPolyTime
       (fun p : (Fin 2 × HComInput) × HComWordState => p.2.stepInput sender p.1.1 p.1.2)
@@ -358,7 +370,6 @@ private theorem computable_hcomWord_stepInput (sender : Fin 2) :
     (encProd (encSilentOption encHComOutput) encHComWordState)
   realize_ppt [HComWordState.stepInput]
 
-@[fun_prop]
 private theorem computable_hcomWord_stepBackdoor :
     ComputableInPolyTime (fun p : HComBackdoor × HComWordState => p.2.stepBackdoor p.1)
       (encProd hcomBackPort.query encHComWordState)
@@ -456,8 +467,9 @@ private theorem length_encHComWordState_stepBackdoor_le (q : HComBackdoor) (s : 
     · dsimp only
       omega
 
-/-- `fHComWord sender cap` is uniform strict PPT whenever `cap` is computable in polynomial time
-from unary `κ`. -/
+/-- In the word-port UC model over `(hcomPartyPort, hcomBackPort)`, `fHComWord sender cap` is
+uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
+`encNat`. -/
 theorem fHComWord_isPPT (sender : Fin 2) {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     (fHComWord sender cap).IsPPT hcomPartyPort hcomBackPort := by
