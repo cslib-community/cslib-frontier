@@ -25,7 +25,8 @@ solution encoding could hide the answer to an undecidable problem.
 instances in polynomial time. The typed model permits zero
 objective values and requires a feasible solution for every instance.
 
-We use the accuracy guarantees of [Williamson and Shmoys, Definitions 3.3–3.4][WilliamsonShmoys2011].
+We use the accuracy guarantees of
+[Williamson and Shmoys, Definitions 3.3–3.4][WilliamsonShmoys2011].
 A solution at
 accuracy `1 / k` for positive integer `k` is within the factor `1 + 1 / k` for minimization,
 or achieves at least the fraction `1 - 1 / k` for maximization. Comparing with every
