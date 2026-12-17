@@ -26,9 +26,13 @@ union by rank) the bound matches the upper bound `UnionFind.tarjan_run_two_param
 [Seidel2006]; [CLRS2009]), so its worst-case cost is `Θ(m · α(m, n))`. Here `α` is
 `Nat.inverseAckermannTwo`, a constant-shift variant of Tarjan's function.
 
-The range of `m` and `n` is that of [Tarjan1977], Theorem 5.4, but the model is narrower. That
-theorem covers all separable reference machines, including ones with auxiliary node state or
-restructuring that is not ancestor rewiring; it is not proved here and remains open in this library.
+The range `m ≥ n ≥ 1` matches [Tarjan1977], Theorem 5.4, but both the model and the meaning of
+`m` differ. Tarjan's hard instance performs `m` finds intermixed with `n - 1` unions and counts
+reference-machine instructions under the separated-record conditions (which allow auxiliary node
+state and non-ancestor restructuring); that theorem is not proved here and remains open in this
+library. Here the memoryless ancestor-rewiring policy (`AdversaryPolicy`) is fixed first,
+`nl + q = m` counts total links and finds, and the lower bound charges `q + c` find-path node
+visits.
 
 1. **Colored pointer forests (`ColoredForest`):** full path compression, path halving and path
    splitting, with the pointwise coarsened-color star-lift lemma.
@@ -307,9 +311,11 @@ and `q` finds, whose finds visit `q + c` nodes in total with
 `m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c)`. Every node has its own color, so `c` counts all
 parent pointers traversed.
 
-This is an analogue of [Tarjan1977], Theorem 5.4, for a narrower model, not that theorem: policies
-with auxiliary node state or non-ancestor restructuring, which separable reference machines allow,
-are not covered. -/
+This is an analogue of [Tarjan1977], Theorem 5.4, for a narrower model, not that theorem:
+Tarjan's hard instance has `m` finds and `n - 1` intermixed unions and counts reference-machine
+instructions under the separated-record conditions (allowing auxiliary node state and non-ancestor
+restructuring), whereas here `nl + q = m` counts total links and finds and `q + c` counts find-path
+node visits. -/
 theorem exists_rankedForestExec_omega_inverseAckermann {m n : ℕ} (hn : 1 ≤ n) (hm : n ≤ m)
     (pol : AdversaryPolicy n n) :
     ∃ (F₁ : ColoredPointerForest n n) (grk₁ : Fin n → ℕ) (nl q c : ℕ),
@@ -395,10 +401,11 @@ theorem pathHalving_and_pathSplitting_omega_inverseAckermann {m n : ℕ} (hn : 1
 /-! ### Two-parameter `UnionFind.run` pincer, superlinearity, and pure-query contrast -/
 
 /-- **Two-parameter `Θ(m · α(m, n))` worst case of `UnionFind.run` (full path compression, union by
-rank) at all `m ≥ n ≥ 1`:** some client on `n` elements of length exactly `m` forces
+rank) at all `m ≥ n ≥ 1`:** some client on `n` elements of total history length `m` (links and
+finds combined, rather than `m` finds plus `n - 1` unions) forces
 `m * Nat.inverseAckermannTwo m n ≤ 8 * steps`, while
-`steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2)`. The upper bound holds for every client
-(`UnionFind.tarjan_run_two_param`, [Tarjan1975]). -/
+`steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2)`. The universal upper bound for every client of
+history length `m` is supplied separately by `UnionFind.tarjan_run_two_param` ([Tarjan1975]). -/
 theorem unionFind_twoParam_inverseAckermann_pincer {m n : ℕ} (hn : 1 ≤ n) (hm : n ≤ m) :
     ∃ client : (spec n).Client PUnit,
       ((spec n).clientHistory (Partition.discrete n) client).length = m ∧

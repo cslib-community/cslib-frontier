@@ -154,20 +154,28 @@ register_result "disjoint-set-two-param-inverse-ackermann-lower-bound" where
     Cslib.DataStructure.DisjointSet.LowerBound.runSameList_total_le_linear
   ]
   review := .recorded
-  reviewNote := "Source inspected 2026-12-11: Tarjan1977 Stanford CS-TR-77-603 (48 pp., SHA-256 \
-    472af3b45c910aa0, §5 pp. 25–32 [PDF pp. 27–34]) and Seidel2006 EWCG 2006 slides (SHA-256 \
-    14d93e998f6d8fb7, upper bounds only; dropped from sources). The theorems were later extended \
-    from Ackermann-sparse sizes to all m ≥ n ≥ 1; the new statements have not been independently \
-    checked against the source. Kept at .recorded under Faithful Headlines Rule 2: AdversaryPolicy \
-    is memoryless strict-ancestor rewiring, not Tarjan1977's separable reference machines, so \
-    Theorem 5.4 itself stays open."
+  reviewNote := "Prior source check (2026-12-11): Tarjan1977 Stanford CS-TR-77-603 (48 pp., \
+    SHA-256 472af3b45c910aa0, §5 pp. 25–32 [PDF pp. 27–34]) and Seidel2006 EWCG 2006 slides \
+    (SHA-256 14d93e998f6d8fb7, upper bounds only; dropped from sources). Outside-authoring-fleet \
+    agent source delta check (not human review) by reviewer-codex-edemaine-17773 at \
+    66b757e5738dc0ef917daf6ff733f981a751edbb in \
+    https://github.com/cslib-community/cslib-frontier/pull/17773#pullrequestreview-6387161669 \
+    verified the locator and all-m ≥ n ≥ 1 analogue against Tarjan1977 §3 and §5 Theorem 5.4, \
+    noting the two meanings of m (total links and finds vs. m finds plus n - 1 intermixed unions) \
+    now recorded in scope and docstrings (no statement or proof changes after 66b757e573). Kept \
+    at .recorded under Faithful Headlines Rule 2: AdversaryPolicy is memoryless strict-ancestor \
+    rewiring, not Tarjan1977's separable reference machines, so Theorem 5.4 itself stays open."
   scope := "For every AdversaryPolicy (linking rule and strict-ancestor find-path rewiring that \
     depend only on the current forest, with no auxiliary node state) and all m ≥ n ≥ 1, some \
-    execution of m links and finds on n singletons visits at least m * Nat.inverseAckermannTwo m n \
-    / 8 nodes on find paths. This covers full path compression, path halving and path splitting \
-    (algorithms of TarjanVanLeeuwen1984). For array-backed UnionFind.run (UnionFind.init n) some \
-    client of length m has m * Nat.inverseAckermannTwo m n ≤ 8 * steps, and every client has \
-    steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2) (UnionFind.tarjan_run_two_param). \
+    execution with nl + q = m total links and finds on n singletons charges q + c find-path node \
+    visits with m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c). By contrast, Tarjan1977 §5 \
+    Theorem 5.4 has m finds intermixed with n - 1 unions and counts reference-machine instructions \
+    under the separated-record conditions. This covers full path compression, path halving and \
+    path splitting (algorithms of TarjanVanLeeuwen1984). For array-backed UnionFind.run \
+    (UnionFind.init n), unionFind_twoParam_inverseAckermann_pincer exhibits a client of total \
+    history length m with m * Nat.inverseAckermannTwo m n ≤ 8 * steps and the matching upper \
+    bound, while the universal upper bound steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2) for \
+    every client of length m is supplied separately by UnionFind.tarjan_run_two_param. \
     Nat.inverseAckermannTwo is a constant-shift variant of Tarjan's α. Also registered: \
     superlinearity at every density q : ℕ and a linear 4 * qs.length + n pure-query contrast \
     (CLRS2009). Open and not claimed: the bound for general separable reference machines \
