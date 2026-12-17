@@ -152,6 +152,9 @@ LOCAL_STEPS = (
           "test -d .lake/packages",
           "python3 -B -m unittest scripts/test_tidy_usage.py"),
          env={"TIDY_USAGE_NATIVE": "1"}),
+    Step("Test signature-preserving refactor certifier",
+         ("command -v lean",
+          "python3 -B -m unittest scripts/test_check_sig_unchanged.py")),
     # The local artifact cache restores outputs without their warnings, which `--wfail` and
     # `--iofail` then miss (#4523). CI's remote cache is published only from `main`.
     Step("Re-elaborate root-package files restored from the artifact cache",
