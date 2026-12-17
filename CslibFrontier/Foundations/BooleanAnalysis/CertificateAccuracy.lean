@@ -80,6 +80,6 @@ theorem two_mul_correctCount_le {r : (ι → Bool) → ι → Bool} {q : ℕ}
       _ ≤ _ := by simpa [sum_add_distrib, ← card_filter] using hS
   have ht := sum_le_sum (s := univ) (fun x _ => hpair x)
   simp only [sum_add_distrib, hflip] at ht
-  simpa [two_mul, mul_add, correctCount, hit] using ht
+  simpa [Nat.two_mul, Nat.mul_add, correctCount, hit] using ht
 
 end Cslib.BitString
