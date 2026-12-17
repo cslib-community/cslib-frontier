@@ -434,54 +434,67 @@ private theorem env_get_lift {S : SortInterp B} {Γ Δ : List (Ty B)} {u : Ty B}
   | _, .zero => rfl
   | _, .succ v => hρ v
 
-private theorem expr_cast_size {O : OpSig B} (opSz : O.Op → ℕ) {Γ : List (Ty B)} {t₁ t₂ : Ty B}
+/-- Transporting an `Expr` along a type equality preserves `Expr.size`. -/
+theorem expr_cast_size {O : OpSig B} (opSz : O.Op → ℕ) {Γ : List (Ty B)} {t₁ t₂ : Ty B}
     (h : t₁ = t₂) (e : Expr O Γ t₁) : (h ▸ e).size opSz = e.size opSz := by cases h; rfl
 
-private theorem expr_cast_cost {O : OpSig B} {Γ : List (Ty B)} {t₁ t₂ : Ty B}
+/-- Transporting an `Expr` along a type equality preserves `Expr.cost`. -/
+theorem expr_cast_cost {O : OpSig B} {Γ : List (Ty B)} {t₁ t₂ : Ty B}
     (h : t₁ = t₂) (e : Expr O Γ t₁) : (h ▸ e).cost = e.cost := by cases h; rfl
 
-private theorem expr_cast_isStatic {O : OpSig B} {Γ : List (Ty B)} {t₁ t₂ : Ty B}
+/-- Transporting an `Expr` along a type equality preserves `Expr.IsStatic`. -/
+theorem expr_cast_isStatic {O : OpSig B} {Γ : List (Ty B)} {t₁ t₂ : Ty B}
     (h : t₁ = t₂) (e : Expr O Γ t₁) : (h ▸ e).IsStatic ↔ e.IsStatic := by cases h; rfl
 
-private theorem expr_cast_eval {S : SortInterp B} {O : OpSig B} (OI : OpsInterp S O)
+/-- Transporting an `Expr` along a type equality commutes with `Expr.eval`. -/
+theorem expr_cast_eval {S : SortInterp B} {O : OpSig B} (OI : OpsInterp S O)
     {Γ : List (Ty B)} {t₁ t₂ : Ty B} (h : t₁ = t₂) (e : Expr O Γ t₁) (ρ : Env S Γ) :
     (h ▸ e).eval OI ρ = h ▸ e.eval OI ρ := by cases h; rfl
 
-private theorem expr_cast_costAt {S : SortInterp B} {O : OpSig B} (OI : OpsInterp S O)
+/-- Transporting an `Expr` along a type equality preserves `Expr.costAt`. -/
+theorem expr_cast_costAt {S : SortInterp B} {O : OpSig B} (OI : OpsInterp S O)
     {Γ : List (Ty B)} {t₁ t₂ : Ty B} (h : t₁ = t₂) (e : Expr O Γ t₁) (ρ : Env S Γ) :
     (h ▸ e).costAt OI ρ = e.costAt OI ρ := by cases h; rfl
 
-private theorem comp_cast_size {O : OpSig B} {I : IfaceSig B} (opSz : O.Op → ℕ)
+/-- Transporting a `Comp` along a type equality preserves `Comp.size`. -/
+theorem comp_cast_size {O : OpSig B} {I : IfaceSig B} (opSz : O.Op → ℕ)
     {Γ : List (Ty B)} {t₁ t₂ : Ty B} (h : t₁ = t₂) (c : Comp O I Γ t₁) :
     (h ▸ c).size opSz = c.size opSz := by cases h; rfl
 
-private theorem comp_cast_cost {O : OpSig B} {I : IfaceSig B} {Γ : List (Ty B)} {t₁ t₂ : Ty B}
+/-- Transporting a `Comp` along a type equality preserves `Comp.cost`. -/
+theorem comp_cast_cost {O : OpSig B} {I : IfaceSig B} {Γ : List (Ty B)} {t₁ t₂ : Ty B}
     (h : t₁ = t₂) (c : Comp O I Γ t₁) : (h ▸ c).cost = c.cost := by cases h; rfl
 
-private theorem comp_cast_queries {O : OpSig B} {I : IfaceSig B}
+/-- Transporting a `Comp` along a type equality preserves `Comp.queries`. -/
+theorem comp_cast_queries {O : OpSig B} {I : IfaceSig B}
     (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ) {Γ : List (Ty B)} {t₁ t₂ : Ty B}
     (h : t₁ = t₂) (c : Comp O I Γ t₁) : (h ▸ c).queries w ws = c.queries w ws := by cases h; rfl
 
-private theorem comp_cast_isStatic {O : OpSig B} {I : IfaceSig B} {Γ : List (Ty B)}
+/-- Transporting a `Comp` along a type equality preserves `Comp.IsStatic`. -/
+theorem comp_cast_isStatic {O : OpSig B} {I : IfaceSig B} {Γ : List (Ty B)}
     {t₁ t₂ : Ty B} (h : t₁ = t₂) (c : Comp O I Γ t₁) :
     (h ▸ c).IsStatic ↔ c.IsStatic := by cases h; rfl
 
-private theorem comp_cast_eval {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
+/-- Transporting a `Comp` along a type equality commutes with `Comp.eval`. -/
+theorem comp_cast_eval {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
     {ι : Type} {T : OracleSpec ι} (OI : OpsInterp S O) (II : IfaceInterp S I T)
     {Γ : List (Ty B)} {t₁ t₂ : Ty B} (h : t₁ = t₂) (c : Comp O I Γ t₁) (ρ : Env S Γ) :
     (h ▸ c).eval OI II ρ = h ▸ c.eval OI II ρ := by cases h; rfl
 
-private theorem comp_cast_pureEval? {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
+/-- Transporting a `Comp` along a type equality commutes with `Comp.pureEval?`. -/
+theorem comp_cast_pureEval? {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
     (OI : OpsInterp S O) {Γ : List (Ty B)} {t₁ t₂ : Ty B} (h : t₁ = t₂)
     (c : Comp O I Γ t₁) (ρ : Env S Γ) :
     (h ▸ c).pureEval? OI ρ = h ▸ c.pureEval? OI ρ := by cases h; rfl
 
-private theorem comp_cast_costAt {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
+/-- Transporting a `Comp` along a type equality preserves `Comp.costAt`. -/
+theorem comp_cast_costAt {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
     (OI : OpsInterp S O) {Γ : List (Ty B)} {t₁ t₂ : Ty B} (h : t₁ = t₂)
     (c : Comp O I Γ t₁) (ρ : Env S Γ) :
     (h ▸ c).costAt OI ρ = c.costAt OI ρ := by cases h; rfl
 
-private theorem comp_cast_queriesAt {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
+/-- Transporting a `Comp` along a type equality preserves `Comp.queriesAt`. -/
+theorem comp_cast_queriesAt {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
     (OI : OpsInterp S O) (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ) {Γ : List (Ty B)} {t₁ t₂ : Ty B}
     (h : t₁ = t₂) (c : Comp O I Γ t₁) (ρ : Env S Γ) :
     (h ▸ c).queriesAt OI w ws ρ = c.queriesAt OI w ws ρ := by cases h; rfl
