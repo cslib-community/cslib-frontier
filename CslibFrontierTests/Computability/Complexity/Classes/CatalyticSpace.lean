@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Catalytic.TransparentProgram
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
-import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 import CslibFrontier.Computability.Complexity.Problems.STCON
 
 /-!
