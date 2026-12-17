@@ -10,6 +10,8 @@ module
 import CslibFrontier.Computability.BSS.OrderedTree
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.Data.Polynomial.Countable
+import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum
 
@@ -319,8 +321,8 @@ example (c : ℕ → ℚ) :
   exact ⟨hf, FP_BSS_poly_subset_FP_OrdBSS_poly ℚ hf,
     FP_BSS_poly_subset_SumFP_BSS_poly ℚ hf,
     SumFP_BSS_poly_subset_SumFP_OrdBSS_poly ℚ (FP_BSS_poly_subset_SumFP_BSS_poly ℚ hf),
-    hL, P_BSS_poly_subset_ADT_poly .zero (by simp) hL,
-    hL_ord, P_BSS_poly_subset_ADT_poly .pos (by simp) hL_ord⟩
+    hL, P_BSS_poly_subset_ADT_poly ℚ hL,
+    hL_ord, P_BSS_poly_subset_ADT_poly ℚ hL_ord⟩
 
 private def sqTree {m : ℕ} {β : Type} :
     (steps : ℕ) → {j : ℕ} → AlgArg ℚ (Fin m) j → AlgTree ℚ (Fin m) (AlgArg ℚ (Fin m)) β j
@@ -396,7 +398,7 @@ private theorem hasCircuit_totalDegree_le {n s : ℕ} {p : MvPolynomial (Fin n) 
 
 /-- Input-dimension time bound and strict separation witness (`f.dim n = Nat.log2 (n + 1) + 1`):
 `x₀ ^ (2 ^ (2 ^ Nat.log2 (n + 1)))` lies in both `FP_ADT_poly ℚ` and `FP_OrdADT_poly ℚ`,
-but requires `2 ^ |x|` steps in the input dimension `|x| = f.dim n`, so it lies outside
+but requires `Ω(2 ^ |x|)` steps in the input dimension `|x| = f.dim n`, so it lies outside
 `FP_OrdBSS_poly ℚ`, `FP_BSS_poly ℚ`, `FP_OrdBSS ℚ`, and `FP_BSS ℚ` (via
 `FP_BSS_poly.exists_algTree` and `OrdAlgTree.exists_rational_repr`). -/
 example :
@@ -475,11 +477,6 @@ private def zmod2TreeAux {n : ℕ} {α : ℕ → Type*} (leafFn : (Fin n → ZMo
         (zmod2TreeAux leafFn m (k + 1) (by omega) (by omega) (ext 0))
         (zmod2TreeAux leafFn m (k + 1) (by omega) (by omega) (ext 1))
 
-private theorem zmod2_eq_one_of_ne_zero {y : ZMod 2} (h : y ≠ 0) : y = 1 := by
-  fin_cases y
-  · exact absurd rfl h
-  · rfl
-
 private theorem zmod2TreeAux_depth {n : ℕ} {α : ℕ → Type*} (leafFn : (Fin n → ZMod 2) → α 0) :
     ∀ (m k : ℕ) (hk : k ≤ n) (hm : m = n - k) (pref : (i : Fin n) → i.val < k → ZMod 2),
       (zmod2TreeAux leafFn m k hk hm pref).depth ≤ m
@@ -505,7 +502,7 @@ private theorem zmod2TreeAux_runFrom {n : ℕ} {α : ℕ → Type*} (leafFn : (F
         · have hi_eq : i = ⟨k, by omega⟩ := Fin.ext heq
           simpa [heq, hi_eq] using hxk
         · simpa [heq] using hpref i (by omega)
-    · have h1 : x ⟨k, by omega⟩ = 1 := zmod2_eq_one_of_ne_zero hxk
+    · have h1 : x ⟨k, by omega⟩ = 1 := ZMod.eq_one_of_ne_zero hxk
       exact zmod2TreeAux_runFrom leafFn m (k + 1) (by omega) (by omega) _ x fun i hi => by
         by_cases heq : i.val = k
         · have hi_eq : i = ⟨k, by omega⟩ := Fin.ext heq
@@ -626,18 +623,6 @@ private theorem countable_zmod2SumParam : Countable ZMod2SumParam := by
       rcases Sigma.mk.inj_iff.1 (eq_of_heq h1) with ⟨rfl, h2⟩
       exact congrArg (BSSMachine.mk nw₁ ni₁)
         ((List.map_injective_iff.2 encodeInstrZMod2_injective) (eq_of_heq h2))
-  have : Countable (Polynomial ℕ) := Function.Injective.countable
-    (f := fun p : Polynomial ℕ => List.ofFn fun i : Fin (p.natDegree + 1) => p.coeff i)
-    fun p q h => by
-      have hlen : p.natDegree = q.natDegree := by
-        simpa only [List.length_ofFn, Nat.add_right_cancel_iff] using congrArg List.length h
-      ext k
-      by_cases hk : k < p.natDegree + 1
-      · have hget := congrArg (fun l => l[k]?) h
-        simp only [List.getElem?_ofFn, hk, hlen ▸ hk, ↓reduceDIte] at hget
-        exact Option.some.inj hget
-      · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega),
-          Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)]
   exact Function.Injective.countable
     (f := fun p : ZMod2SumParam => (p.w, p.machine, p.cAdv, p.dAdv, p.cTime, p.dTime))
     fun ⟨_, _, _, _, _, _⟩ ⟨_, _, _, _, _, _⟩ h => by
@@ -700,7 +685,7 @@ example :
       ⟨hdim, M, adv, T, a, hadv, hT, fun n x => ?_⟩)
     by_cases h1 : f.eval n x = 1
     · simpa only [h1] using (hdec n x).1 h1
-    · simpa only [not_ne_iff.1 fun hne => h1 (zmod2_eq_one_of_ne_zero hne)] using (hdec n x).2 h1
+    · simpa only [ZMod.ne_one_iff_eq_zero.1 h1] using (hdec n x).2 h1
   have hL_adt : L ∈ ADT_poly (ZMod 2) :=
     ⟨Cslib.PolynomiallyBounded.id, id, Cslib.PolynomiallyBounded.id, fun n =>
       ⟨zmod2Tree fun x => decide (x ∈ L.mem n), zmod2TreeAux_depth .., fun x => by
@@ -713,6 +698,28 @@ example :
           AlgArg.eval_const]⟩⟩
   exact ⟨⟨L, hL_adt, hL_not⟩, ⟨f, hf_adt, FP_ADT_poly_subset_SumFP_ADT_poly (ZMod 2) hf_adt,
     fun hf => hf_not_sum (FP_BSS_poly_subset_SumFP_BSS_poly (ZMod 2) hf), hf_not_sum⟩⟩
+
+/-- Branchless `P_BSS_poly_subset_ADT_poly` witness (`β = Empty`): over `ZMod 2`, the language
+`L n = {x : Fin 1 → ZMod 2 | x 0 = 1}` is decided without any branch instructions by loading and
+returning `x 0`, so `P_BSS_poly_subset_ADT_poly` places `L` in `ADT_poly (ZMod 2) Empty`. -/
+example :
+    letI : BranchSem Empty (ZMod 2) := ⟨fun e _ => e.elim⟩
+    let L : AlgLanguage (ZMod 2) := ⟨fun _ => 1, fun _ => {x | x 0 = 1}⟩
+    L ∈ P_BSS_poly (ZMod 2) Empty ∧ L ∈ ADT_poly (ZMod 2) Empty := by
+  let : BranchSem Empty (ZMod 2) := ⟨fun e _ => e.elim⟩
+  intro L
+  let M : BSSMachine (ZMod 2) Empty := ⟨1, 1, [.idxZero 0, .load 0 0, .halt 0]⟩
+  have hL : L ∈ P_BSS_poly (ZMod 2) Empty := by
+    refine ⟨Cslib.PolynomiallyBounded.const 1, M, fun _ => 0, fun _ => 3, fun _ => Fin.elim0,
+      Cslib.PolynomiallyBounded.const 0, Cslib.PolynomiallyBounded.const 3, fun n x => ?_⟩
+    dsimp only [L] at x ⊢
+    have hrun : M.run 3 (Fin.append x (Fin.elim0 : Fin 0 → ZMod 2)) = .halted (x 0) := by
+      dsimp [M, BSSMachine.run, BSSMachine.runFrom, BSSMachine.step, BSSMachine.initState,
+        BSSInstr.exec]
+      simp [Function.update, Fin.append, Fin.addCases]
+    exact ⟨fun hx => hrun.trans (congrArg BSSOutcome.halted hx),
+      fun hx => hrun.trans (congrArg BSSOutcome.halted (ZMod.ne_one_iff_eq_zero.1 hx))⟩
+  exact ⟨hL, P_BSS_poly_subset_ADT_poly (ZMod 2) hL⟩
 
 end CslibTests.BSS.AlgTree
 
