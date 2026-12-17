@@ -475,7 +475,6 @@ theorem fHComWord_isPPT (sender : Fin 2) {cap : ℕ → ℕ}
     (fHComWord sender cap).IsPPT hcomPartyPort hcomBackPort := by
   have hinit : ComputableInPolyTime (fun p : ℕ × Finset (Fin 2) => HComWordState.init (cap p.1))
       (encProd encUnary (encFinite (Finset (Fin 2)))) encHComWordState := by
-    have hCap := hcap
     realize_ppt [HComWordState.init]
   refine ⟨{
     stateCodec := WordCodec.ofDecoder hcomWordStateDecoder
