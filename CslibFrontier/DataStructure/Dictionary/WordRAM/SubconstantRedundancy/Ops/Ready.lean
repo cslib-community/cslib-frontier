@@ -35,7 +35,8 @@ preconditions and readiness certificates needed by downstream Word-RAM dictionar
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.idBits_anti_of_le`,
-  `two_mul_two_pow_idBits_lt_univ`: schedule monotonicity and per-level ID universe bounds.
+  `two_mul_two_pow_idBits_lt_univ`, `two_mul_routerRightUniv_zero_lt_univ`: schedule monotonicity
+  and per-level universe/right-factor bounds.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_seedEvalReady`,
   `canonical_rootForestEnvValid`, `canonical_levelDescFieldsLt`, `canonical_dfsProbePre`:
   canonical Word-RAM readiness certificates over `canonicalSchedule h` and `canonicalTreeLayout`.
@@ -169,7 +170,9 @@ private theorem canonical_four_mul_idUniv1_le_univ {U V n R p_min q_min p_max q_
     exact Nat.mul_le_mul_left _ (by decide : 4 ≤ 2 ^ 7)
   exact ⟨hpow.trans ((Nat.pow_le_pow_right Nat.two_pos (by omega)).trans h2_le_U), hB8⟩
 
-private theorem two_mul_routerRightUniv_zero_lt_univ {U V n R p_min q_min p_max q_max : ℕ}
+/-- Canonical top-level router right-universe gap bound `2 * routerRightUniv 0 < U` across
+`ValidRegime`. -/
+theorem two_mul_routerRightUniv_zero_lt_univ {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     2 * (canonicalSchedule h).routerRightUniv 0 < U := by
   obtain ⟨h4I_le_U, hB8⟩ := canonical_four_mul_idUniv1_le_univ h
