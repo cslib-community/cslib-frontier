@@ -29,33 +29,35 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Concrete finite-control security, recovery, and weak-KDF separation for plain-model Yao
 
-This module establishes finite-control concrete security (`ProtocolFamily.SemiHonestWithin`) for
-the plain-model two-party protocol family `Yao.kdfDDHProbFamily` (Yao's garbled-circuit protocol
-over `seqBatchOT`, `maskedOT`, and `F.ddhOTProbProtocol`) against static semi-honest corruptions
-of `∅`, `{0}`, and `{1}`, together with concrete-to-asymptotic recovery to
-`ProtocolFamily.SemiHonestSecure`, explicit overhead-record reduction lifts, and a concrete
-weak-KDF separation (`Yao.zeroKDF`).
+Adds concrete finite-control bounds (`ProtocolFamily.SemiHonestWithin`), explicit
+environment-independent overhead records (`Yao.PlainYaoPrvOverhead`, `Yao.RoundDistOverhead`),
+concrete-to-asymptotic evaluator recovery
+(`Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal`), and a concrete weak-KDF
+separation (`Yao.zeroKDF`) for plain-model two-party Yao garbled circuits
+(`Yao.kdfDDHProbFamily`).
 
 ## Scope and limitations
 
 * **Original concrete steps (#6045, #11047):** These theorems are concrete finite-control bounds
-  paired with `kdfDDHProbFamily_semiHonestSecure_evaluator_of_controlWithin`, not Theorem 7 of
+  paired with `kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal`, not Theorem 7 of
   [LindellPinkas2009] or Theorem 14 of [BellareHoangRogaway2012]; both #6045 and #11047 remain
   open.
 * **Stand-alone, uniform deterministic circuit family, static semi-honest coalitions:** Results
   target stand-alone execution with a deterministic uniform circuit family `c : ℕ → Params Gs` and
   cover static coalitions `∅`, `{0}`, and `{1}` (`Finset.univ` is not covered).
-* **Universal `prv.sim` simulator:** The `{1}` security theorems fix a single universal `prv.sim`
-  simulator `S : ℕ → PrvSimulator Λ` (the concrete analogue of `Scheme.PrvSimSecureUniversal`),
-  rather than `[BellareHoangRogaway2012]`'s per-adversary `∀ A ∃ S` `PrvSimSecure` quantifier order;
-  `hPrv` is instantiated directly at the reduction state `KDFDDHProbPrvSimState F`.
+* **Universal `prv.sim` simulator (novel assumption):** The `{1}` security theorems fix a single
+  universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ` (the concrete analogue of the **novel**
+  `Garbling.Scheme.PrvSimSecureUniversal`, `manual/programs-crypto-and-probability/assumptions.md`)
+  over arbitrary side information `Φ`, rather than `[BellareHoangRogaway2012]`'s per-adversary
+  `∀ A ∃ S` `PrvSimSecure` quantifier order; `hPrv` is instantiated directly at the reduction state
+  `KDFDDHProbPrvSimState F`.
 * **Weak-KDF separation scope:** Section 5 proves a separation only against a degenerate all-zero
-  key-derivation function `zeroKDF n F` (which matches length `m + 2` only at `m = n`); no
-  weak-DDH or weak-garbling separation is proved here.
+  key-derivation function `zeroKDF n F` (which satisfies `hH_len` for `msgLen m = m + 2` only at
+  `m = n`); no weak-DDH or weak-garbling separation is proved here.
 * **Helper facts excluded from `Main results`:** Zero-state impossibilities for
   `WithinPlainYaoEnvControl` (`not_withinPlainYaoEnvControl_choose_zero_states`,
-  `not_withinPlainYaoEnvControl_guess_zero_states`) and the arithmetic `{0}` regime check
-  `garbler_bound_lt_one` are supporting lemmas rather than main security theorems.
+  `not_withinPlainYaoEnvControl_guess_zero_states`) are supporting lemmas rather than main
+  security theorems.
 
 ## Main definitions
 
@@ -68,7 +70,11 @@ weak-KDF separation (`Yao.zeroKDF`).
   `Cslib.Crypto.Protocols.MPC.Yao.PlainYaoPrvOverhead.controlBudget`,
   `Cslib.Crypto.Protocols.MPC.Yao.RoundDistOverhead`,
   `Cslib.Crypto.Protocols.MPC.Yao.RoundDistOverhead.controlProfile`: explicit environment- and
-  `n`-independent overhead records and closed-form budget/profile maps for the `{1}` reductions.
+  `n`-independent overhead records and budget/profile maps for the `{1}` reductions, closed-form
+  in `ov`, `B.choose`, `B.guess.tapes`, and `B.guess.states` up to the
+  `(B.guess.coeff, B.guess.degree)`-indexed `Classical.choose` terms
+  `ControlTime.clockPrepareTapes`, `ControlTime.clockPrepareStates`,
+  `ControlTime.clockPrepareCoeff`, and `ControlTime.clockPrepareDegree`.
 * `Cslib.Crypto.Protocols.MPC.Yao.andGateCircuit`,
   `Cslib.Crypto.Protocols.MPC.Yao.andGateParams`, `Cslib.Crypto.Protocols.MPC.Yao.zeroKDF`,
   `Cslib.Crypto.Protocols.MPC.Yao.zeroKDFEnv`: concrete two-input AND witness, all-zero
@@ -88,11 +94,11 @@ weak-KDF separation (`Yao.zeroKDF`).
   `Cslib.Crypto.Protocols.MPC.Yao.exists_roundEnvToKDF_withinKDFControl`,
   `Cslib.Crypto.Protocols.MPC.Yao.exists_roundEnvToDDH_withinDDHControl`: explicit overhead-record
   control-profile lifts into `TwoStageControlWithin`, `WithinKDFControl`, and `WithinDDHControl`.
-* `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestWithin_evaluator`,
-  `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_controlWithin`:
-  concrete finite-control `{1}` security with explicit overhead records
-  `(ovPrv, ovKDF, ovDDH)` hoisted outside the simulator, side-information map, and primitive error
-  bounds `(εPrv, εKDF, εDDH)`, and asymptotic recovery.
+* `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal`,
+  `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal`:
+  concrete finite-control `{1}` security under the novel universal `prv.sim` assumption with
+  explicit overhead records `(ovPrv, ovKDF, ovDDH)` hoisted outside the simulator, side-information
+  map, and primitive error bounds `(εPrv, εKDF, εDDH)`, and asymptotic recovery.
 * `Cslib.Crypto.Protocols.MPC.Yao.isPPT_zeroKDFEnv`,
   `Cslib.Crypto.Protocols.MPC.Yao.realGame_zeroKDFEnv_eq_pure_true`,
   `Cslib.Crypto.Protocols.MPC.Yao.idealGame_zeroKDFEnv_eq_uniformBool`,
@@ -214,8 +220,9 @@ theorem isPPT_kdfDDHProbGarblerSim {Fn : Type} {Gs : Scheme Fn} {encFn : Fn ↪ 
   isPPT_kdfDDHProbSim_garbler F H c _ _ _ hc hinLen hcoins
     (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl)
 
-/-- Unconditional statistical concrete security of `Yao.kdfDDHProbFamily` against static
-semi-honest garbler corruption (`{0}`) over arbitrary `(Resource, Within)` whenever `0 < n`. -/
+/-- Original finite-control step toward #6045 / #11047 (not Theorem 7 of [LindellPinkas2009]):
+unconditional statistical concrete security of `Yao.kdfDDHProbFamily` against static semi-honest
+garbler corruption (`{0}`) over arbitrary `(Resource, Within)` whenever `0 < n`. -/
 theorem indistinguishableWithin_kdfDDHProbFamily_garbler {Fn : Type} {Gs : Scheme Fn}
     (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
@@ -236,7 +243,8 @@ theorem indistinguishableWithin_kdfDDHProbFamily_garbler {Fn : Type} {Gs : Schem
     _ _ _ Z hn (dite_eq_left rfl) (fun _ => dite_eq_left rfl) (fun _ => dite_eq_left rfl)
     (hH n hn) (hlabel n hn)
 
-/-- Concrete `ProtocolFamily.SemiHonestWithin` against `{0}` for `Yao.kdfDDHProbFamily`. -/
+/-- Original finite-control step toward #6045 / #11047 (not Theorem 7 of [LindellPinkas2009]):
+concrete `ProtocolFamily.SemiHonestWithin` against `{0}` for `Yao.kdfDDHProbFamily`. -/
 theorem kdfDDHProbFamily_semiHonestWithin_garbler {Fn : Type} {Gs : Scheme Fn}
     {encFn : Fn ↪ List Bool} (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
@@ -255,8 +263,9 @@ theorem kdfDDHProbFamily_semiHonestWithin_garbler {Fn : Type} {Gs : Scheme Fn}
     isPPT_kdfDDHProbGarblerSim F H c hc hinLen hcoins,
     indistinguishableWithin_kdfDDHProbFamily_garbler F setup H msgLen c hproj hcorrect hH hlabel⟩
 
-/-- Exact `0` concrete `ProtocolFamily.SemiHonestWithin` against `∅` for `Yao.kdfDDHProbFamily`
-across arbitrary `E`, `(Resource, Within)`, whenever `0 < n` (via
+/-- Original finite-control step toward #6045 / #11047: exact `0` concrete
+`ProtocolFamily.SemiHonestWithin` against `∅` for `Yao.kdfDDHProbFamily` across arbitrary `E`,
+`(Resource, Within)`, whenever `0 < n` (via
 `Yao.advantage_realGame_idealGame_kdfDDHProbFamily_empty_eq_zero`). -/
 theorem kdfDDHProbFamily_semiHonestWithin_empty {Fn : Type} {Gs : Scheme Fn}
     (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
@@ -273,15 +282,6 @@ theorem kdfDDHProbFamily_semiHonestWithin_empty {Fn : Type} {Gs : Scheme Fn}
   ⟨SimulatorFamily.empty _, SimulatorFamily.isPPT_empty _, fun _ _ Z ⟨hn, _⟩ =>
     (advantage_realGame_idealGame_kdfDDHProbFamily_empty_eq_zero hproj hcorrect F setup H msgLen c
       _ hn (hH _ hn) (hlabel _ hn) Z).le⟩
-
-/-- Non-vacuous `< 1` operating regime for the unconditional `{0}` bound: whenever
-`2 * (c n).evaluatorLen < 2 ^ n`, `(c n).evaluatorLen * (2 / 2 ^ n) < 1`. -/
-theorem garbler_bound_lt_one {Fn : Type} {Gs : Scheme Fn} (c : ℕ → Params Gs) {n : ℕ}
-    (hreg : 2 * (c n).evaluatorLen < 2 ^ n) :
-    ((c n).evaluatorLen : ℝ≥0) * (2 / (2 : ℝ≥0) ^ n) < 1 := by
-  have hpos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := by positivity
-  rw [mul_div_assoc', div_lt_one hpos]
-  exact_mod_cast (by omega : (c n).evaluatorLen * 2 < 2 ^ n)
 
 end GarblerAndEmpty
 
@@ -341,9 +341,11 @@ structure PlainYaoPrvOverhead where
     ov.dChooseSamp (ControlTime.wrapControlProfile ov.kChooseWrap ov.sChooseWrap
       ov.cChooseWrap ov.dChooseWrap B.choose)
 
-/-- Closed-form `TwoStageControlBudget` produced by `PlainYaoPrvOverhead` at security parameter `n`
-from `B : PlainYaoEnvControlProfile`, isolating stage-2 polynomial-clock dependence to
-`factorBoolClockBudget B.guess`. -/
+/-- `TwoStageControlBudget` produced by `PlainYaoPrvOverhead` at security parameter `n` from
+`B : PlainYaoEnvControlProfile`, closed-form in `ov`, `B.choose`, `B.guess.tapes`, and
+`B.guess.states` up to the `(B.guess.coeff, B.guess.degree)`-indexed `Classical.choose` terms
+`ControlTime.clockPrepareTapes`, `ControlTime.clockPrepareStates`, `ControlTime.clockPrepareCoeff`,
+and `ControlTime.clockPrepareDegree`. -/
 @[expose] noncomputable def PlainYaoPrvOverhead.controlBudget (ov : PlainYaoPrvOverhead)
     (n : ℕ) (B : PlainYaoEnvControlProfile) : TwoStageControlBudget where
   choose := ⟨(ov.chooseProfile B).tapes, (ov.chooseProfile B).states,
@@ -502,8 +504,10 @@ structure RoundDistOverhead where
 @[expose] def RoundDistOverhead.Valid (ov : RoundDistOverhead) : Prop :=
   1 ≤ ov.cFactor ∧ 1 ≤ ov.dFactor ∧ 1 ≤ ov.cWrap ∧ 1 ≤ ov.dWrap
 
-/-- Closed-form `ControlProfile` produced by `RoundDistOverhead` from `B`, isolating stage-2
-polynomial-clock dependence to `factorBoolClockBudget B.guess`. -/
+/-- `ControlProfile` produced by `RoundDistOverhead` from `B`, closed-form in `ov`, `B.choose`,
+`B.guess.tapes`, and `B.guess.states` up to the `(B.guess.coeff, B.guess.degree)`-indexed
+`Classical.choose` terms `ControlTime.clockPrepareTapes`, `ControlTime.clockPrepareStates`,
+`ControlTime.clockPrepareCoeff`, and `ControlTime.clockPrepareDegree`. -/
 @[expose] noncomputable def RoundDistOverhead.controlProfile (ov : RoundDistOverhead)
     (B : PlainYaoEnvControlProfile) : ControlProfile :=
   Encryption.twoStageWrapperControlProfile ov.kWrap ov.sWrap ov.cWrap ov.dWrap
@@ -515,7 +519,7 @@ polynomial-clock dependence to `factorBoolClockBudget B.guess`. -/
 theorem RoundDistOverhead.polynomiallyBounded_profile (ov : RoundDistOverhead)
     {B : PlainYaoEnvControlProfile} (hB : PolynomiallyBounded B.choose.profile) :
     PolynomiallyBounded (ov.controlProfile B).profile :=
-  Encryption.polynomiallyBounded_twoStageWrapperSteps hB (polynomiallyBounded_polyControlBudget _)
+  Encryption.polynomiallyBounded_twoStageWrapperSteps hB (polynomiallyBounded_gluePoly _ _)
 
 /-- Convert `(encProd encX (encProd (encDPi E.input.enc) encBits))` to `encPi encBits` input
 expected by `kdfDDHDrawnTransfer{KDF,DDH}Glue`. -/
@@ -706,17 +710,21 @@ private noncomputable def kdfDDHProbEvaluatorSim {Fn Λ : Type} (Gs : Scheme Fn)
     (Simulators.Internal.evaluatorS₂ F)
     {1}
 
-/-- Concrete `{1}` advantage bound and `ProtocolFamily.SemiHonestWithin` theorem for
-`Yao.kdfDDHProbFamily`, hoisting environment- and `n`-independent finite-control overhead records
-`(ovPrv, ovKDF, ovDDH)` with explicit validity and closed-form budget/profile maps
-(`ovPrv.controlBudget`, `ovKDF.controlProfile`, `ovDDH.controlProfile`) outside `{Λ, Φ, S}` and
-primitive error bounds `(εPrv, εKDF, εDDH)`.
+/-- Original finite-control step toward #6045 / #11047 (not Theorem 7 of [LindellPinkas2009] or
+Theorem 14 of [BellareHoangRogaway2012]): concrete `{1}` advantage bound and
+`ProtocolFamily.SemiHonestWithin` theorem for `Yao.kdfDDHProbFamily` under the **novel** universal
+`prv.sim` assumption, hoisting environment- and `n`-independent overhead records
+`(ovPrv, ovKDF, ovDDH)` (with budget/profile maps `ovPrv.controlBudget`, `ovKDF.controlProfile`,
+and `ovDDH.controlProfile` closed-form in `(ovPrv, ovKDF, ovDDH)`, `B.choose`, `B.guess.tapes`, and
+`B.guess.states` up to the `(B.guess.coeff, B.guess.degree)`-indexed `Classical.choose` clock
+terms) outside `{Λ, Φ, S}` and primitive error bounds `(εPrv, εKDF, εDDH)`.
 
-Note: this fixes a single universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ` (concrete analogue
-of `Garbling.Scheme.PrvSimSecureUniversal`) instantiated at `KDFDDHProbPrvSimState F` rather than
-quantifying `∀ A ∃ S`, and is an original finite-control step toward #6045 / #11047 rather than
-Theorem 7 of [LindellPinkas2009] or Theorem 14 of [BellareHoangRogaway2012]. -/
-theorem kdfDDHProbFamily_semiHonestWithin_evaluator {Fn : Type} {Gs : Scheme Fn}
+Note: fixes a single universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ` (the concrete analogue
+of the **novel** `Garbling.Scheme.PrvSimSecureUniversal`,
+`manual/programs-crypto-and-probability/assumptions.md`) instantiated at `KDFDDHProbPrvSimState F`
+over arbitrary side information `Φ`, rather than quantifying `∀ A ∃ S`. -/
+theorem kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal
+    {Fn : Type} {Gs : Scheme Fn}
     {encFn : Fn ↪ List Bool} (F : PrimeOrderGroupFamily)
     (setup : ℕ → ProbComp F.Desc) (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
     (c : ℕ → Params Gs) (L : ℕ → ℕ)
@@ -802,15 +810,18 @@ theorem kdfDDHProbFamily_semiHonestWithin_evaluator {Fn : Type} {Gs : Scheme Fn}
               (εDDH n (ovDDH.controlProfile B) + 18 / 2 ^ n)) := by
           gcongr
 
-/-- Concrete-to-asymptotic recovery for evaluator corruption (`{1}`) from
-`kdfDDHProbFamily_semiHonestWithin_evaluator` via
-`ProtocolFamily.SemiHonestWithin.semiHonestSecure_of_schedule`. Derives the logarithmic transfer
+/-- Original concrete-to-asymptotic recovery step toward #6045 / #11047 (not Theorem 7 of
+[LindellPinkas2009] or Theorem 14 of [BellareHoangRogaway2012]) under the **novel** universal
+`prv.sim` assumption: lifts `kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal` via
+`ProtocolFamily.SemiHonestWithin.semiHonestSecure_of_schedule`, deriving the logarithmic transfer
 width `L n := Nat.log 2 (c n).evaluatorLen + 1` via `evaluatorLen_log_poly_bounds`.
 
-Note: inherits the universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ` (instantiated at
-`KDFDDHProbPrvSimState F`), stand-alone uniform-deterministic-`c`, and static `{1}` scope of
-`kdfDDHProbFamily_semiHonestWithin_evaluator`. -/
-theorem kdfDDHProbFamily_semiHonestSecure_evaluator_of_controlWithin {Fn Λ : Type} {Gs : Scheme Fn}
+Note: inherits the **novel** universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ` (instantiated
+at `KDFDDHProbPrvSimState F` over arbitrary side information `Φ`), stand-alone
+uniform-deterministic-`c`, and static `{1}` scope of
+`kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal`. -/
+theorem kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal
+    {Fn Λ : Type} {Gs : Scheme Fn}
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} (F : PrimeOrderGroupFamily)
     (setup : ℕ → ProbComp F.Desc) (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
     (c : ℕ → Params Gs) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
@@ -856,7 +867,7 @@ theorem kdfDDHProbFamily_semiHonestSecure_evaluator_of_controlWithin {Fn Λ : Ty
   let L : ℕ → ℕ := fun n => Nat.log 2 (c n).evaluatorLen + 1
   obtain ⟨hL_pt, hL_le, hL_pb⟩ := evaluatorLen_log_poly_bounds hc hinLen
   obtain ⟨ovPrv, ovKDF, ovDDH, -, -, -, hwithin⟩ :=
-    kdfDDHProbFamily_semiHonestWithin_evaluator F setup H msgLen c L
+    kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal F setup H msgLen c L
       hproj hcorrect hsamp hc hinLen hcoins hgb hev heval hdec hH hmsgLen hL_pt hH_len hlabel
   refine (hwithin hside hS hPrv hKDF hDDH).semiHonestSecure_of_schedule
     (fun B => (∀ n, B n = B 0) ∧ PolynomiallyBounded (B 0).choose.profile)
@@ -1000,73 +1011,41 @@ private lemma receivedWords_kdfDDH_andGate_one (F : PrimeOrderGroupFamily)
     (encView_kdfDDHProbEncoding_singleton F (zeroKDF n F) c n d 1 x coins₁ rMsg subCoins
       r_seq rOut))
   change (kdfDDHProbViewWords Gs F (zeroKDF n F) c n d 1 _).received = _ at houter
-  have hseq : Schedule.receivedWords (i := (1 : Fin 2))
-      (Schedule.compose (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-        (maskedOTSchedule (F.Carrier d) (List Bool))) (seqBatchOTSchedule 1 (List Bool)))
-      (seqBatchOTMessageEncodings (otMsgEnc F d) 1)
-      (r_seq ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩) =
-      Schedule.receivedWords (ddhOTSchedule (F.Carrier d)) (ddhOTMessageEncodings F d)
-          (r_ddh ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩) ++
-        [encProd encBits encBits pair] := by
-    rw [hr_seq]
-    refine (Schedule.receivedWords_append
-      (sc₁ := (Schedule.compose _ _).map (Round.embed (Function.Embedding.refl (Fin 2))))
-      (Schedule.MessageEncodings.embed _ _ _) _ _ _).trans ?_
-    rw [Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
-      (subCoalition (Function.Embedding.refl (Fin 2)) {1})
-      ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩ 1 rfl, hmot]
-    have hmot_rw :
-        Schedule.receivedWords (i := (1 : Fin 2))
-          (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-            (maskedOTSchedule (F.Carrier d) (List Bool)))
-          (otMsgEnc F d)
-          (Schedule.Received.append
-            (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2))
-              (subCoalition (Function.Embedding.refl (Fin 2)) {1})
-              (ddhOTSchedule (F.Carrier d)) r_ddh
-              ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩)
-            ((fun _ => pair), ())) =
-          Schedule.receivedWords (ddhOTSchedule (F.Carrier d)) (ddhOTMessageEncodings F d)
-              (r_ddh ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩) ++
-            [encProd encBits encBits pair] := by
+  dsimp only [inputEncoding] at houter
+  have hseq := (congrArg (Schedule.receivedWords (i := (1 : Fin 2)) _
+      (seqBatchOTMessageEncodings (otMsgEnc F d) 1)) hr_seq).trans
+    (show _ = Schedule.receivedWords (ddhOTSchedule (F.Carrier d)) (ddhOTMessageEncodings F d)
+        (r_ddh ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩) ++
+      [encProd encBits encBits pair] from by
       refine (Schedule.receivedWords_append
-        (sc₁ := (ddhOTSchedule (F.Carrier d)).map (Round.embed (Function.Embedding.refl (Fin 2))))
+        (sc₁ := (Schedule.compose _ _).map (Round.embed (Function.Embedding.refl (Fin 2))))
         (Schedule.MessageEncodings.embed _ _ _) _ _ _).trans ?_
-      refine congrArg (· ++ [encProd encBits encBits pair]) ?_
-      exact Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
+      rw [Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
         (subCoalition (Function.Embedding.refl (Fin 2)) {1})
-        ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩ 1 rfl _ _ r_ddh
-    rw [hmot_rw]
-    simp [Schedule.receivedWords]
+        ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩ 1 rfl, hmot]
+      refine (congrArg (· ++ _) (Schedule.receivedWords_append
+        (sc₁ := (ddhOTSchedule (F.Carrier d)).map (Round.embed (Function.Embedding.refl (Fin 2))))
+        (Schedule.MessageEncodings.embed _ _ _) _ _ _)).trans ?_
+      rw [Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
+        (subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩ 1 rfl]
+      simp only [↓reduceDIte, List.replicate_zero, Schedule.compose,
+        Schedule.MessageEncodings.compose, Schedule.receivedWords, List.append_nil])
   have hlen2 : (Schedule.receivedWords (ddhOTSchedule (F.Carrier d)) (ddhOTMessageEncodings F d)
       (r_ddh ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩)).length = 2 := by
-    simp [ddhOTMessageEncodings, Schedule.receivedWords]
-  generalize hlddh : Schedule.receivedWords (ddhOTSchedule (F.Carrier d))
-      (ddhOTMessageEncodings F d)
-      (r_ddh ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩) = lddh at hlen2 hseq
-  rcases lddh with _ | ⟨w₁, _ | ⟨w₂, _ | _⟩⟩ <;> simp at hlen2
-  dsimp only [inputEncoding] at houter
-  have hwords :
-      (kdfDDHProbViewWords Gs F (zeroKDF n F) c n d 1
-        ⟨x,
-          (coins₁,
-            pushTupleRestrict (Function.Embedding.refl (Fin 2)) {1} subCoins
-              ⟨1, Finset.mem_singleton_self 1⟩, ()),
-          (rMsg,
-            Schedule.Received.append
-              (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) {1} _ r_seq
-                ⟨1, Finset.mem_singleton_self 1⟩)
-              (rOut, ()))⟩).received =
-        (if h : (1 : Fin 2) = 1 then [encMessage (rMsg h)] else []) ++
-          ([w₁, w₂] ++ [encProd encBits encBits pair]) ++
-          (if h : (1 : Fin 2) = 0 then [rOut h] else []) :=
-    houter.trans (congrArg (fun mid =>
-      (if h : (1 : Fin 2) = 1 then [encMessage (rMsg h)] else []) ++ mid ++
-        (if h : (1 : Fin 2) = 0 then [rOut h] else [])) hseq)
-  exact (congrArg (zeroKDFOut family) hwords).trans (by
-    simp only [zeroKDFOut, ↓reduceDIte, List.nil_append, List.cons_append,
-      List.headD_cons, List.drop_succ_cons, List.drop_zero, messageDecoder.decode_enc,
-      Decoder.decode_enc])
+    dsimp only [ddhOTMessageEncodings, Schedule.receivedWords]
+    rfl
+  have hdrop : (encMessage (rMsg rfl) :: (Schedule.receivedWords (ddhOTSchedule (F.Carrier d))
+      (ddhOTMessageEncodings F d) (r_ddh ⟨1, mem_subCoalition.2 (Finset.mem_singleton_self 1)⟩) ++
+      [encProd encBits encBits pair])).drop 3 = [encProd encBits encBits pair] := by
+    rw [← List.cons_append]
+    exact List.drop_left' (by rw [List.length_cons, hlen2])
+  exact (congrArg (zeroKDFOut family) (houter.trans (congrArg (fun mid =>
+    (if h : (1 : Fin 2) = 1 then [encMessage (rMsg h)] else []) ++ mid ++
+      (if h : (1 : Fin 2) = 0 then [rOut h] else [])) hseq))).trans (by
+    simp only [↓reduceDIte, dite_eq_right (by decide : (1 : Fin 2) ≠ 0), List.nil_append,
+      List.append_nil, List.cons_append, zeroKDFOut, hdrop, List.headD_cons,
+      messageDecoder.decode_enc, Decoder.decode_enc])
 
 private lemma mem_support_kernelRun_seqOTSteps_one {spec₂ : MultiOracleSpec}
     {sc₂ : (op : (otSpec (List Bool)).Op) → Schedule 2 spec₂}
@@ -1097,6 +1076,17 @@ private lemma mem_support_kernelRun_seqOTSteps_one {spec₂ : MultiOracleSpec}
   rw [seqOTSteps.eq_def, kernelRun.eq_def, PMF.pure_map, PMF.mem_support_pure_iff] at htail
   dsimp only at htail
   exact ⟨r_mot, hr_mot, htail⟩
+
+private lemma ev_andGateCircuit (family : List Bool → List Bool → List Bool) (b₁ b₂ : Bool) :
+    (PointPermute.scheme family).ev (andGateParams family).fn
+      (circuitInput (Fin.cases (motive := fun i => Input (andGateParams family) i)
+        (fun _ => b₁) (fun _ _ => b₂))) = [b₁ && b₂] := by
+  have hci : circuitInput (Fin.cases (motive := fun i => Input (andGateParams family) i)
+      (fun _ => b₁) (fun _ _ => b₂)) = [b₁, b₂] :=
+    rfl
+  rw [hci]
+  dsimp only [PointPermute.scheme, andGateParams, andGateCircuit]
+  cases b₁ <;> cases b₂ <;> decide
 
 private lemma realGame_support_zeroKDFEnv (F : PrimeOrderGroupFamily)
     (family : List Bool → List Bool → List Bool) {n : ℕ} (hn : 0 < n) (b : Bool) (d : F.Desc)
@@ -1142,31 +1132,15 @@ private lemma realGame_support_zeroKDFEnv (F : PrimeOrderGroupFamily)
       (garblerOffer (PointPermute.scheme family) n (andGateParams family) (r_coins 0)
         ⟨0, Nat.zero_lt_one⟩ true)) =
       fun j : Fin 1 => garblerOffer (PointPermute.scheme family) n (andGateParams family)
-        (r_coins 0) j true := by
-    funext j
-    have hj : j = ⟨0, Nat.zero_lt_one⟩ := Fin.ext (Nat.lt_one_iff.mp j.isLt)
-    rw [hj]
-    exact kdfMask_zeroKDF F d n c_mot.2 _ hlen
+        (r_coins 0) j true :=
+    funext fun j => (Fin.eq_zero j).symm ▸ kdfMask_zeroKDF F d n c_mot.2 _ hlen
   have hrun := runOutput_eq (G := PointPermute.scheme family) rfl
     (PointPermute.scheme_isValid family).correct hn (andGateParams family)
     (Fin.cases (motive := fun i => Input (andGateParams family) i)
       (fun _ => b) (fun _ _ => true)) hcoins_len
-  have hev : (PointPermute.scheme family).ev (andGateParams family).fn
-      (circuitInput (Fin.cases (motive := fun i => Input (andGateParams family) i)
-        (fun _ => b) (fun _ _ => true))) = [b] := by
-    have hci : circuitInput (Fin.cases (motive := fun i => Input (andGateParams family) i)
-        (fun _ => b) (fun _ _ => true)) = [b, true] := by
-      simp only [circuitInput, andGateParams, andGateCircuit, PointPermute.scheme,
-        Params.evaluatorLen]
-      rfl
-    rw [hci]
-    dsimp only [PointPermute.scheme, andGateParams, andGateCircuit]
-    cases b <;> decide
   dsimp only [runOutput] at hrun
-  rw [hev] at hrun
-  change evaluatorOutput (PointPermute.scheme family)
-      (garblerMessage (PointPermute.scheme family) n (andGateParams family)
-        (fun _ => b) (r_coins 0))
+  rw [ev_andGateCircuit, Bool.and_true] at hrun
+  change evaluatorOutput _ _
       (fun _ : Fin 1 => F.kdfMask (zeroKDF n F) d c_mot.2
         (garblerOffer (PointPermute.scheme family) n (andGateParams family) (r_coins 0)
           ⟨0, Nat.zero_lt_one⟩ true)) = [b]
@@ -1400,14 +1374,7 @@ theorem idealGame_zeroKDFEnv_eq_uniformBool (F : PrimeOrderGroupFamily)
         (circuitInput (Fin.cases (motive := fun i => Input (andGateParams family) i)
           (fun _ => b) (fun _ _ => false)))) = a0 := by
       funext _
-      have hci : circuitInput (Fin.cases (motive := fun i => Input (andGateParams family) i)
-          (fun _ => b) (fun _ _ => false)) = [b, false] := by
-        simp only [circuitInput, andGateParams, andGateCircuit, PointPermute.scheme,
-          Params.evaluatorLen]
-        rfl
-      rw [hci]
-      dsimp only [PointPermute.scheme, andGateParams, andGateCircuit, a0]
-      cases b <;> decide
+      rw [ev_andGateCircuit, Bool.and_false]
     rw [hq, ha]
   simp only [ProtocolFamily.idealGame, eval_idealJoint, functionality,
     Functionality.ofDeterministic, zeroKDFEnv, ProbComp.eval_pure, ProbComp.eval_uniform,
@@ -1423,9 +1390,9 @@ theorem idealGame_zeroKDFEnv_eq_uniformBool (F : PrimeOrderGroupFamily)
   simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using hswap
 
 /-- **Concrete KDF-necessity separation for `kdfDDHProbFamily` (arbitrary resource class):**
-when the key-derivation function is replaced by `zeroKDF n F` (`n > 0`), no simulator achieves
-concrete security bound `ε n r < 2⁻¹` for any admissibility predicate `Within` covering
-`zeroKDFEnv F family n`. -/
+when the key-derivation function is replaced by `zeroKDF n F` (which satisfies `hH_len` for
+`msgLen m = m + 2` only at `m = n`, with `n > 0`), no simulator achieves concrete security bound
+`ε n r < 2⁻¹` for any admissibility predicate `Within` covering `zeroKDFEnv F family n`. -/
 theorem not_semiHonestWithin_kdfDDHProbFamily_zeroKDF (F : PrimeOrderGroupFamily)
     (family : List Bool → List Bool → List Bool) (setup : ℕ → PMF F.Desc)
     {n : ℕ} (hn : 0 < n) {Resource : Type*}
@@ -1451,9 +1418,9 @@ theorem not_semiHonestWithin_kdfDDHProbFamily_zeroKDF (F : PrimeOrderGroupFamily
 /-- **Finite-control KDF-necessity separation for `kdfDDHProbFamily`:** whenever `family` is
 polynomial-time computable, there exists a single fixed `B : PlainYaoEnvControlProfile` (with
 polynomially bounded stage-1 step profile) such that for every `n > 0` and every bound
-`ε n B < 2⁻¹`, replacing the KDF by `zeroKDF n F` violates `SemiHonestWithin` under the `{1}`
-guarded admissibility predicate `0 < m ∧ (c m).evaluatorLen ≤ 2 ^ L m ∧ WithinPlainYaoEnvControl`.
--/
+`ε n B < 2⁻¹`, replacing the KDF by `zeroKDF n F` (which satisfies `hH_len` for `msgLen m = m + 2`
+only at `m = n`) violates `SemiHonestWithin` under the `{1}` guarded admissibility predicate
+`0 < m ∧ (c m).evaluatorLen ≤ 2 ^ L m ∧ WithinPlainYaoEnvControl`. -/
 theorem not_semiHonestWithin_kdfDDHProbFamily_zeroKDF_control (F : PrimeOrderGroupFamily)
     {family : List Bool → List Bool → List Bool}
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)

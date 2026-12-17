@@ -1028,7 +1028,7 @@ variable {Fn : Type} {Gs : Scheme Fn}
   else garblerS₂ F n d J
 
 /-- Environment-independent second-stage preparation for `Yao.kdfDDHProbEnvToPrvSim`. -/
-@[expose] noncomputable def kdfDDHProbEnvToPrvSimGuessPrep (F : PrimeOrderGroupFamily)
+noncomputable def kdfDDHProbEnvToPrvSimGuessPrep (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
     (p : ℕ × KDFDDHProbPrvSimState F × Option PrvView) :
     ProbComp (ℕ × F.Desc × List Bool × List Bool × List Bool) :=
@@ -1059,7 +1059,7 @@ theorem isPPTOn_kdfDDHProbEnvToPrvSimGuessPrep {encFn : Fn ↪ List Bool}
     (encSilentOption encPrvView)).comp (ComputableInPolyTime.snd encUnary _)
   have hV : ComputableInPolyTime (fun p : ℕ × KDFDDHProbPrvSimState F × Option PrvView =>
       p.2.2.getD ⟨[], [], []⟩) eIn encPrvView := by
-    have := @encPrvView_mk_polyTime
+    have henc := @encPrvView_mk_polyTime
     polytime
   let hk := (encParams_evaluatorLen_polyTime hc hinLen).comp p₀
   let hx₁ := ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsAppend

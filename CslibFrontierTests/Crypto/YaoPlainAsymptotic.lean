@@ -270,9 +270,8 @@ example (family : List Bool → List Bool → List Bool) (F : PrimeOrderGroupFam
 /-! ### Concrete bounds, operating regimes, and KDF-necessity separation -/
 
 /-- Non-vacuity of concrete `{0}` and `∅` bounds (`Yao.kdfDDHProbFamily_semiHonestWithin_garbler`,
-`Yao.kdfDDHProbFamily_semiHonestWithin_empty`), asymptotic recovery
-(`Yao.kdfDDHProbFamily_semiHonestSecure_garbler`), and a nontrivial `< 1` operating regime
-(`Yao.garbler_bound_lt_one`) at `n = 2`. -/
+`Yao.kdfDDHProbFamily_semiHonestWithin_empty`) and a nontrivial `< 1` `{0}` operating regime at
+`n = 2`. -/
 example (family : List Bool → List Bool → List Bool)
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -290,8 +289,7 @@ example (family : List Bool → List Bool → List Bool)
       (fun n _ => (c n).evaluatorLen * (2 / 2 ^ n)) ∧
     P.SemiHonestWithin (fun _ _ => noOracleWorld) f (fun n => PMF.pure (d n)) ∅ E
       (fun n (_ : Unit) _ => 0 < n ∧ True)
-      (fun _ _ => 0) ∧
-    P.SemiHonestSecure (fun _ _ => noOracleWorld) f (fun n => PMF.pure (d n)) {0} E := by
+      (fun _ _ => 0) := by
   have heff := PointPermute.scheme_isEfficient hf
   let H : F.Desc × List Bool → List Bool := fun (d', _) =>
     List.replicate (Function.invFun d d' + 2) false
@@ -301,9 +299,10 @@ example (family : List Bool → List Bool → List Bool)
     intro n d' hd' _
     obtain rfl : d' = d n := by simpa only [PMF.support_pure, Set.mem_singleton_iff] using hd'
     simp only [H, List.length_replicate, Function.leftInverse_invFun hd n]
-  exact ⟨Yao.garbler_bound_lt_one c (by
-      simp [c, Yao.andGateParams, Yao.andGateCircuit, PointPermute.scheme,
-        Yao.Params.evaluatorLen] : 2 * (c 2).evaluatorLen < 2 ^ 2),
+  exact ⟨by
+      simp only [Yao.andGateParams, Yao.andGateCircuit, PointPermute.scheme,
+        Yao.Params.evaluatorLen]
+      norm_num,
     Yao.kdfDDHProbFamily_semiHonestWithin_garbler (encFn := encValidCircuit) F
       (fun n => PMF.pure (d n)) H (fun n => n + 2) c (Yao.WithinPlainYaoEnvControl F H c)
       rfl (PointPermute.scheme_isValid family).correct (.const _) heff.inLen heff.coins
@@ -313,15 +312,12 @@ example (family : List Bool → List Bool → List Bool)
       (fun n => n + 2) c (Yao.kdfDDHProbEncoding (PointPermute.scheme family) F H c)
       (fun _ (_ : Unit) _ => True) rfl (PointPermute.scheme_isValid family).correct
       (fun n _ d' hd' r => hH n d' hd' r)
-      (fun n _ => hasTokenLength_pointPermute family n Yao.andGateCircuit),
-    Yao.kdfDDHProbFamily_semiHonestSecure_garbler (encFn := encValidCircuit) rfl
-      (PointPermute.scheme_isValid family).correct F (fun n => PMF.pure (d n)) H
-      (fun n => n + 2) c (.const _) heff.inLen heff.coins (fun n d' hd' r => hH n d' hd' r)
-      (fun n => hasTokenLength_pointPermute family n Yao.andGateCircuit)⟩
+      (fun n _ => hasTokenLength_pointPermute family n Yao.andGateCircuit)⟩
 
 /-- Non-vacuity of the concrete `{1}` operating regime, concrete bound
-(`Yao.kdfDDHProbFamily_semiHonestWithin_evaluator` with explicit overhead records), and asymptotic
-recovery (`Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_controlWithin`). -/
+(`Yao.kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal` with explicit overhead
+records), and asymptotic recovery
+(`Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal`). -/
 example (family : List Bool → List Bool → List Bool)
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -384,13 +380,13 @@ example (family : List Bool → List Bool → List Bool)
   have hmsg : ComputableInPolyTime (fun n => n + 2) encUnary encUnary :=
     ComputableInPolyTime.unary_add.comp (ComputableInPolyTime.id'.prod (.const 2))
   refine ⟨by norm_num,
-    Yao.kdfDDHProbFamily_semiHonestWithin_evaluator F setup H (fun n => n + 2)
+    Yao.kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal F setup H (fun n => n + 2)
       (fun _ => Yao.andGateParams family) (fun _ => 0) rfl
       (PointPermute.scheme_isValid family).correct hsetup (.const _) heff.inLen heff.coins
       heff.gb heff.ev heff.evalGarbled heff.decode hH_pt hmsg (.const 0)
       (fun n _ d' hd' r => hH_len n d' hd' r)
       (fun n _ => hasTokenLength_pointPermute family n Yao.andGateCircuit),
-    Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_controlWithin F setup H
+    Yao.kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal F setup H
       (fun n => n + 2) (fun _ => Yao.andGateParams family) phiTopo S εPrv εKDF εDDH rfl
       (PointPermute.scheme_isValid family).correct hsetup (.const _) heff.inLen heff.coins
       heff.gb heff.ev heff.evalGarbled heff.decode hH_pt hmsg hS phiTopo_polyTime

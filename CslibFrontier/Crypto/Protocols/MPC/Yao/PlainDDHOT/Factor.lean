@@ -82,8 +82,8 @@ private noncomputable def ddhChallengeSample (F : PrimeOrderGroupFamily) (n : â„
 private theorem isPPTOn_ddhChallengeSample {F : PrimeOrderGroupFamily} : IsPPTOn
     (encProd encUnary F.encDesc) (encProd (encProd encBits encBits)
       (encProd encBits (encProd encBits encBits))) (fun p => ddhChallengeSample F p.1 p.2) := by
-  have := @F.isPPTOn_kdfPadsProb
-  have := @F.isPPTOn_sampleExpBits
+  have hkdf := @F.isPPTOn_kdfPadsProb
+  have hexp := @F.isPPTOn_sampleExpBits
   realize_ppt [ddhChallengeSample]
 
 /-- Environment-independent KDF-reduction middle glue for `kdfDDHDrawnTransferEnv`. -/
