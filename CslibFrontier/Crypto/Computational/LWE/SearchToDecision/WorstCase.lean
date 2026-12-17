@@ -89,7 +89,7 @@ This module develops two classical prime-modulus steps modeled after `[Regev2009
   `Cslib.Crypto.PrimeLWE.advantage_le_avg_fixedSecret`,
   `Cslib.Crypto.PrimeLWE.goodSecretFraction_ge_of_advantage`,
   `Cslib.Crypto.PrimeLWE.half_le_goodSecretFraction_of_advantage`: fixed-secret decomposition and
-  Markov good-secret averaging (`[Regev2009]` Lemma 4.1 averaging step).
+  Markov good-secret averaging (averaging step after `[Regev2009]` Lemma 4.1).
 * `Cslib.Crypto.PrimeLWE.amplifyDistinguisherWord_congr`,
   `Cslib.Crypto.PrimeLWE.isPPTOn_amplifyDistinguisherWord`,
   `Cslib.Crypto.PrimeLWE.isPPT_amplifyDistinguisherWord`,
@@ -223,7 +223,7 @@ theorem advantage_le_avg_fixedSecret (n m q : ℕ) [Fact (Nat.Prime q)] (noise :
   ennreal_to_real
   simp only [Nat.cast_pow, ← Finset.mul_sum, div_eq_inv_mul]
 
-/-- Markov good-secret averaging (`[Regev2009]` Lemma 4.1 averaging step): if the average-case
+/-- Markov good-secret averaging (after `[Regev2009]` Lemma 4.1): if the average-case
 distinguishing advantage is at least `ε` and `θ < 1`, then at least a `(ε - θ) / (1 - θ)` fraction
 of secrets `s : Fin n → ZMod q` have per-secret distinguishing advantage at least `θ`. -/
 theorem goodSecretFraction_ge_of_advantage {n m q : ℕ} [Fact (Nat.Prime q)]
@@ -370,9 +370,9 @@ private theorem inv_two_mul_le_goodFrac_amp {C_frac : ℕ} (hCf : 0 < C_frac) :
     push_cast; field_simp; ring
   linarith
 
-/-! ### Regev Lemma 4.1: Certified PPT distinguisher amplification -/
+/-! ### Certified PPT distinguisher amplification (after `[Regev2009]` Lemma 4.1) -/
 
-/-- Certified uniform strict-PPT amplified distinguisher (`[Regev2009]` Lemma 4.1):
+/-- Certified uniform strict-PPT amplified distinguisher (after `[Regev2009]` Lemma 4.1):
 given `N * m` encoded rows split into `N` disjoint `m`-row blocks, counts how many blocks
 `adversary κ` accepts (`cIn`), draws `N` independent approximate uniform `m`-row blocks via
 `ProbComp.sampleModNat width q` to obtain `cU`, and accepts iff `N ≤ 2 * C * countDist cIn cU`. -/
@@ -1109,7 +1109,7 @@ theorem allSecret_exp_bounds_of_avg_advantage {n m q C t : ℕ} [Fact (Nat.Prime
   rw [hcongr, hcongr]
   exact hhalf.trans (by linarith)
 
-/-! ### Worst-case-to-average-case search self-reduction and Regev Lemma 4.2 -/
+/-! ### Worst-case-to-average-case search self-reduction (after `[Regev2009]` Lemma 4.2) -/
 
 /-- Certified uniform strict-PPT worst-case-to-average-case search self-reduction:
 re-randomizes the secret of `word` by an approximate uniform `s'` via `shiftRerandomizeRows`,

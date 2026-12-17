@@ -817,7 +817,7 @@ private theorem succProbability_searchGame_uniformNoise_le (n m : ℕ)
     ENNReal.toReal_ofNat, Nat.cast_pow, Nat.cast_ofNat] using hreal
 
 -- Two-sided non-vacuity of asymptotic `exists_worstCaseSolver_of_nonnegl_advantage`:
--- (1) at `(1, 1, 2, 2, PMF.pure 0)`, `not_primeDecisionLWE_const` yields an overwhelming PPT
+-- (1) at `(1, 1, 2, 2, PMF.pure 0)`, `posGapDistinguisher` yields an overwhelming PPT
 --     worst-case solver succeeding with probability `≥ 1 - 2 ^ (-2)` for infinitely many `κ`;
 -- (2) at growing dimension `n κ = κ, q κ = 2, t κ = κ` with uniform noise, NO uniform PPT solver
 --     can succeed with probability `≥ 1 - 2 ^ (-κ)` across all `s` for infinitely many `κ`,
