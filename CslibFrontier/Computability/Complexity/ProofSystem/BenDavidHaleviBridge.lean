@@ -278,7 +278,7 @@ theorem exists_sigma2Form_ne_nil_of_isComputable {f : ℕ × ℕ → Bool}
     exists_congr hfib⟩
 
 private theorem isComputable_natToUnary : IsComputable (fun n : ℕ => n) encNat encUnary :=
-  let ⟨_, h, _⟩ := ComputableInO.natToUnary
+  let ⟨_, h, _⟩ := ComputableInOWithOutput.natToUnary
   h.isComputable
 
 private def pi1TrivEmpty : Pi1Form :=
@@ -2416,7 +2416,7 @@ theorem diagonal_notMem_blockIO_DTIME {d_H : Universal.Desc} (htot : IsTotalGrow
     (hexp : ∀ k, 2 ^ k ≤ clockedGrowth d_H htot k) (C : ℕ) :
     {x | diagonal x = true} ∉ BlockInfinitelyOften encBits (clockedGrowth d_H htot)
       (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse d_H n + 1)))) := by
-  rintro ⟨B, ⟨c₁, c₂, s, hB⟩, hblk⟩
+  rintro ⟨B, ⟨c₁, c₂, hB⟩, hblk⟩
   obtain ⟨g, ⟨kM, State, hfinS, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hB
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
@@ -2717,7 +2717,7 @@ private theorem linear_two_pow_quarter_le {c₁ c₂ n : ℕ}
 increasing `H`. -/
 theorem jekyllHydeLanguage_notMem_DTIME {H : ℕ → ℕ} (hInc : StrictMono H) :
     jekyllHydeLanguage H ∉ DTIME encBits (fun n => 2 ^ (n / 4)) := by
-  rintro ⟨c₁, c₂, s, hA⟩
+  rintro ⟨c₁, c₂, hA⟩
   obtain ⟨g, ⟨kM, State, hfinS, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hA
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
@@ -2852,12 +2852,13 @@ theorem jekyllHydeLanguage_linear_mem_EXP :
       exact decide_eq' hval hn
     exact anyWithInput (range.comp (unary_add' id' (.const 1))) htest
   have htd := computableInO_timeDiagonal timeConstructible_two_pow
-  have hspO : ∃ d, ComputableInO (fun x : List Bool => isSpike x.length) encBits encBool
+  have hspO : ∃ d, ComputableInOWithOutput (fun x : List Bool => isSpike x.length) encBits encBool
       (fun x => (x.length + 1) ^ d) (fun x => (x.length + 1) ^ d) :=
     (hisSpike_poly.comp length_bits).exists_computableInO_pow
   obtain ⟨d, hd⟩ := hspO
   have hpair := hd.prod htd
-  have hand : ComputableInO (fun x : List Bool => isSpike x.length && timeDiagonal (2 ^ ·) x)
+  have hand :
+    ComputableInOWithOutput (fun x : List Bool => isSpike x.length && timeDiagonal (2 ^ ·) x)
       encBits encBool
       (fun x => (x.length + 1) ^ d + (x.length + 1) ^ 5 * (2 ^ x.length + 1) ^ 3 + 1)
       (fun x => (x.length + 1) ^ d + (x.length + 1) ^ 5 * (2 ^ x.length + 1) ^ 3 + 1) := by
