@@ -1818,6 +1818,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkP
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
 public import CslibFrontier.Crypto.Primitives.SDitH.ExpandSeed
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
+public import CslibFrontier.Languages.Electrical.VNACalibration.LumpedStandards
 public import CslibFrontier.Crypto.Protocols.BBS04GroupSig.Security
 public import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 public import CslibFrontier.DataStructure.SplayTree.Geometry.Greedy
