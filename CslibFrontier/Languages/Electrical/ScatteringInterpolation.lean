@@ -29,6 +29,7 @@ classes in use:
   (`Cslib.Electrical.passive_riInterp_of_passivityVerdict`).
 * **Magnitude and phase, linearly** (`Cslib.Electrical.maInterp`, angles in radians): the entry
   `m e^{iθ}` interpolates `m` and `θ` separately. This does **not** preserve passivity
+  even for valid (nonnegative) magnitudes
   (`Cslib.Electrical.exists_maInterp_not_passive`): the two-port with `|S₁₁| = |S₂₂| = 1/2`,
   `|S₂₁| = |S₁₂| = 7/10`, reflection phase `0` and transmission phase `+90°` at `f₀` and
   `-90°` at `f₁` has `1 - Sᴴ S = (13/50) 1` at both points (passive with margin), but at the
@@ -149,16 +150,19 @@ private theorem one_sub_cex (c : ℂ) (hc : c * conj c = 1) (hr : conj c = -c) :
     | linear_combination (-(7 / 20 : ℂ)) * hr
 
 /-- **Magnitude/phase interpolation does not preserve passivity.** There are two listed points,
-passive with margin (`1 - Sᴴ S = (13/50) 1` at both), whose magnitude/phase interpolant is not
-passive at the midpoint. -/
+with entrywise nonnegative magnitudes and passive with margin (`1 - Sᴴ S = (13/50) 1` at both),
+whose magnitude/phase interpolant is not passive at the midpoint. -/
 theorem exists_maInterp_not_passive :
-    ∃ M₀ M₁ Θ₀ Θ₁ : Matrix (Fin 2) (Fin 2) ℝ,
+    ∃ M₀ M₁ Θ₀ Θ₁ : Matrix (Fin 2) (Fin 2) ℝ, (∀ i j, 0 ≤ M₀ i j) ∧ (∀ i j, 0 ≤ M₁ i j) ∧
       1 - (maInterp 0 2 M₀ M₁ Θ₀ Θ₁ 0)ᴴ * maInterp 0 2 M₀ M₁ Θ₀ Θ₁ 0 =
           (13 / 50 : ℂ) • (1 : Matrix (Fin 2) (Fin 2) ℂ) ∧
         1 - (maInterp 0 2 M₀ M₁ Θ₀ Θ₁ 2)ᴴ * maInterp 0 2 M₀ M₁ Θ₀ Θ₁ 2 =
           (13 / 50 : ℂ) • (1 : Matrix (Fin 2) (Fin 2) ℂ) ∧
         ¬ (1 - (maInterp 0 2 M₀ M₁ Θ₀ Θ₁ 1)ᴴ * maInterp 0 2 M₀ M₁ Θ₀ Θ₁ 1).PosSemidef := by
-  refine ⟨cexM, cexM, cexΘ₀, cexΘ₁, ?_, ?_, ?_⟩
+  have hM : ∀ i j, 0 ≤ cexM i j := by
+    intro i j
+    fin_cases i <;> fin_cases j <;> norm_num [cexM]
+  refine ⟨cexM, cexM, cexΘ₀, cexΘ₁, hM, hM, ?_, ?_, ?_⟩
   · have e : maInterp 0 2 cexM cexM cexΘ₀ cexΘ₁ 0 = !![1 / 2, 7 / 10 * I; 7 / 10 * I, 1 / 2] := by
       ext i j
       fin_cases i <;> fin_cases j <;> simp [maInterp, cexM, cexΘ₀, cexΘ₁, exp_pi_div_two_mul_I]
