@@ -1764,6 +1764,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
 public import CslibFrontier.Probability.PMF.WithoutReplacement
 public import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
 public import CslibFrontier.DataStructure.Stack.Native
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Reciprocal
 public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LocalLookup
 public import CslibFrontier.Languages.Electrical.NetlistPrint.Value
