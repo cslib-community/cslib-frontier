@@ -862,12 +862,6 @@ def vbaReadGenProg (d : VBAParams × ℕ) : Memory.Prog ℕ := do
     readSubChunkGenProg ⟨vp.frp, words.1, words.2, d.2 % vp.G⟩
   else pure 0
 
-private theorem frValid_of_frontier_le {p : FRTablesParams} {f₁ f₂ : ℕ}
-    (hv : p.Valid f₁) (hfr : f₁ ≤ f₂) : p.Valid f₂ :=
-  ⟨hv.two_le_b, hv.b_even, hv.four_b_lt_w, hv.powB_eq, hv.powBHalf_eq,
-    hv.pop_in_bounds.trans hfr, hv.sel_in_bounds.trans hfr, hv.kick_in_bounds.trans hfr,
-    hv.disj_pop_sel, hv.disj_pop_kick, hv.disj_sel_kick⟩
-
 /-- Frontier-bounded `RealizesBounded .exact` (`¬ReadsWidth`) certificate for `vbaReadGenProg`. -/
 theorem realizesBounded_vbaReadGen :
     RealizesBounded .exact vbaReadGenProg
@@ -888,7 +882,7 @@ theorem realizesBounded_vbaReadGen :
     simp only [Fits] at *
   all_goals first
     | exact h
-    | (refine frValid_of_frontier_le hv_frp ?_
+    | (refine hv_frp.mono ?_
        iterate 5 try refine le_trans ?_ (Memory.frontier_le_clientState (w := 0) _ _)
        exact le_rfl)
     | omega
@@ -1328,7 +1322,7 @@ private theorem vba_witness_base {b powB powBH rExp regW offPop ell w k389 k390 
     ((((Nat.mul_two (2 ^ (3 * ell))).symm.trans (Nat.pow_succ 2 (3 * ell)).symm)).le.trans
       (Nat.pow_le_pow_right Nat.two_pos (by omega))))
   have hv0 : frp.Valid (offPop + p1 + p2 + p3) := by
-    refine ⟨?_, ?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
+    refine ⟨?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
     all_goals dsimp only [frp]
     all_goals omega
   have henv : VBAEnv w vp := vba_witness_env hb hrExp hreg hell hw hk389 hk390 hpg_le
