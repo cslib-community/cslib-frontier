@@ -14,16 +14,23 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 /-!
 # A fixed checked dispatcher for the job writer
 
-One fixed exact-basis block runs on every public tick of the job stream. It reads the opcode of
-the emitted command: an ordinary slot leaves the writer untouched, and the three job commands
-call the record handlers of `StreamWriter` in a nineteen-register bank. A nested start, an
-unmatched close, a nonbinary payload word or a payload past the per-job limit sets a sticky
-failure flag instead, so malformed job sequences are rejected by the same code for every public
-description.
+One fixed exact-basis block handles a single public tick of the job stream. It reads the opcode
+of the emitted command: an ordinary slot leaves the writer untouched, and the three job commands
+call the record handlers of `StreamWriter` in a nineteen-register bank. A start while
+`active ≠ 0`, an append or close while `active ≠ 1`, a nonbinary payload word, a payload past
+the per-job limit or an opcode of four or more sets the failure flag instead. No branch clears
+the flag, but it does not suppress later writes: a valid command after a rejection still runs
+its handler.
+
+Only one tick is verified here. Looping over a stream, checking `active = 0` at halt, agreement
+with `Jobs.decode`, preserving `HandlerBounds` and the record capacity invariants
+`1 + width + cap ≤ largest` and `cap < 2 ^ width` between ticks, and zero-padding unused chunk
+space are duties of the caller in #8623.
 
 ## Main definitions
 
 * `bank`: the writer's twelve registers inside the dispatcher's nineteen.
+* `DispatchReg`: the dispatcher's opcode, status, cap and literal registers.
 * `commandTag`: the opcode word of an optional public command.
 * `dispatchCode`: the fixed checked dispatcher.
 * `dispatchData`: its exact state change, built from `openData`, `bitData` and `endData`.
@@ -31,10 +38,14 @@ description.
 
 ## Main results
 
-* `dispatchCode_exec`: the dispatcher computes `dispatchData` within a bound linear in the
-  header width.
-* `dispatchData_command`: the state change on the opcode and payload of an emitted command.
+* `dispatchCode_exec`: one tick of the dispatcher computes `dispatchData` within a bound linear
+  in the header width.
 * `dispatchData_external`: registers outside the writer and its two status flags are preserved.
+
+## API
+
+* `dispatchData_command`: `dispatchData` evaluated on the opcode and payload of an emitted
+  command.
 
 ## References
 
@@ -94,8 +105,9 @@ private def checkedAppend : Code .exact 19 :=
 private def checkedClose : Code .exact 19 :=
   .branch (.eq active (bank Reg.one)) (.seq callClose (.op (.const active 0))) rejectCommand
 
-/-- One fixed instruction block dispatches the emitted action. It rejects nested starts,
-unmatched closes, invalid payload words and payloads extending past the per-job limit. -/
+/-- One fixed instruction block dispatches the emitted action for a single tick. It sets the
+failure flag on a start while a record is open, an append or close while none is, an invalid
+payload word, a payload past the per-job limit and an opcode of four or more. -/
 def dispatchCode : Code .exact 19 :=
   .branch (.eq mode zero) .skip <|
     .branch (.eq mode (bank Reg.one)) checkedBegin <|
@@ -153,7 +165,7 @@ private theorem HandlerBounds.fits_one {w : ℕ} {x : Data 19} (h : HandlerBound
     Fits w 1 := by
   fits [h.nextLength]
 
-/-- The next payload cell lies below the end of the next chunk. -/
+/-- The address of the cell after the cursor fits in a word. -/
 private theorem HandlerBounds.nextCell {w : ℕ} {x : Data 19} (h : HandlerBounds w x) :
     Fits w (x.regs (bank Reg.cursor) + 1) := by
   fits [h.pointer, h.marker, h.reservation, h.nextChunk]
@@ -238,8 +250,7 @@ theorem dispatchData_command (x : Data 19) (command : Option Command)
     cases c with
     | beginJob => simp [dispatchData, htag, commandTag]
     | bit b =>
-      have hb : b.toNat < 2 := (Bool.toNat_le b).trans_lt (by decide)
-      simp [dispatchData, htag, commandTag, hbit b rfl, hb]
+      simp [dispatchData, htag, commandTag, hbit b rfl, Bool.toNat_lt b]
     | endJob => simp [dispatchData, htag, commandTag]
 
 /-- The dispatch bank leaves all original registers outside its writer state untouched. -/
@@ -249,5 +260,19 @@ theorem dispatchData_external (x : Data 19) {i : Fin 19}
   unfold dispatchData
   split_ifs <;> simp [openData, bitData, endData, Function.update_of_ne, ha, hf,
     Data.extend_regs_of_notMem _ _ hi]
+
+-- A word-bounded state at `w = 3` with a one-bit header and per-job cap one, appending its
+-- first payload bit.
+private example :
+    let x : Data 19 :=
+      ⟨![2, 3, 3, 3, 1, 0, 1, 1, 0, 1, 0, 0, 2, 1, 1, 0, 0, 2, 3], fun _ => 0⟩
+    HandlerBounds 3 x ∧ x.Bounded 3 ∧ ExecWithin 3 dispatchCode x (dispatchData x) 22 ∧
+      dispatchData x = bitData x := by
+  intro x
+  have h : HandlerBounds 3 x := ⟨by decide, by decide, by decide, by decide, by decide,
+    by decide, rfl, rfl, rfl, rfl⟩
+  refine ⟨h, ⟨by decide, fun _ => fits_zero 3⟩, dispatchCode_exec 3 x h, ?_⟩
+  rw [dispatchData, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide),
+    ite_eq_left (by decide)]
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer
