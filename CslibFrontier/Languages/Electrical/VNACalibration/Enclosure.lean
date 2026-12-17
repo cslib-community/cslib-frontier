@@ -46,10 +46,12 @@ rationals. `oslDisk c m w r` is the disk with center the corrected value `g` (co
 `ℚ(i)`) and radius `oslRadius c r g`, the bound of `norm_oslErr_le` at nodes `c` and point `g`
 with every modulus `|κᵢ(g)|`, `|ℓᵢ(g)|` replaced by the rational upper bound `Cslib.sqrtAbove` of
 its square. `oslDiskCheck` checks, by evaluation, that the solve and the correction are
-nonsingular, that the disks `‖xᵢ - cᵢ‖ ≤ rᵢ` are pairwise disjoint, and that the denominator of
-the bound is positive. If it accepts, then (`oslDisk_contains`) for **every** error box `e` over
-`ℂ`, every choice of true standards `xᵢ` within `rᵢ` of `cᵢ` and every load `z` whose readings
-through `e` are `m` and `w`, the true load `z` lies in the disk. A tolerance on the load
+nonsingular, that the definitions are pairwise distinct, that the tolerances are nonnegative, and
+that the denominator of the bound is positive. The tolerance disks `‖xᵢ - cᵢ‖ ≤ rᵢ` may overlap:
+two equal true standards would send the correction to the third definition, where the
+denominator condition fails. If it accepts, then (`oslDisk_contains`) for **every** error box
+`e` over `ℂ`, every choice of true standards `xᵢ` within `rᵢ` of `cᵢ` and every load `z` whose
+readings through `e` are `m` and `w`, the true load `z` lies in the disk. A tolerance on the load
 `|l_c| ≤ ρ` is the case `c 2 = 0`, `r 2 = ρ`.
 
 This is the one-port part of milestone 3 of #10005; interval enclosures of the full two-port
@@ -187,6 +189,37 @@ private theorem correct_oslSolve_of_eq {c m : Fin 3 → 𝕜} {w : 𝕜} (hd : o
   rw [OnePortError.correct_eq, hD, hS, hR, zero_add]
   field_simp [right_ne_zero_of_mul hPw]
 
+/-- At the third node `x (i + 2)`, the node factors of the nodes `i` and `i + 1` both have modulus
+`1 / ‖x i - x (i + 1)‖`, so their weighted sum bounds `(r i + r (i + 1)) / ‖x i - x (i + 1)‖`. -/
+private theorem add_div_le_sum_nodeFactor {x : Fin 3 → 𝕜} {r : Fin 3 → ℝ} (hr : ∀ l, 0 ≤ r l)
+    (hx : ∀ a b, a ≠ b → x a ≠ x b) (i : Fin 3) :
+    (r i + r (i + 1)) / ‖x i - x (i + 1)‖ ≤ ∑ l, r l * ‖nodeFactor x (x (i + 2)) l‖ := by
+  obtain ⟨h1, h2⟩ := ne_add_one_and_two i
+  have h12 : i + 1 ≠ i + 2 := by fin_cases i <;> decide
+  have e1 : i + 1 + 1 = i + 2 := by fin_cases i <;> rfl
+  have e2 : i + 1 + 2 = i := by fin_cases i <;> rfl
+  have hn1 : ‖x i - x (i + 1)‖ ≠ 0 := norm_ne_zero_iff.2 (sub_ne_zero.2 (hx _ _ h1))
+  have hn2 : ‖x i - x (i + 2)‖ ≠ 0 := norm_ne_zero_iff.2 (sub_ne_zero.2 (hx _ _ h2))
+  have hn12 : ‖x (i + 1) - x (i + 2)‖ ≠ 0 := norm_ne_zero_iff.2 (sub_ne_zero.2 (hx _ _ h12))
+  have a : ‖nodeFactor x (x (i + 2)) i‖ = ‖x i - x (i + 1)‖⁻¹ := by
+    unfold nodeFactor
+    rw [norm_div, norm_mul, norm_sub_rev (x (i + 2)) (x i)]
+    field_simp
+  have b : ‖nodeFactor x (x (i + 2)) (i + 1)‖ = ‖x i - x (i + 1)‖⁻¹ := by
+    unfold nodeFactor
+    rw [e1, e2, norm_div, norm_mul, norm_sub_rev (x (i + 2)) (x (i + 1)),
+      norm_sub_rev (x (i + 1)) (x i)]
+    field_simp
+  calc (r i + r (i + 1)) / ‖x i - x (i + 1)‖ =
+        r i * ‖nodeFactor x (x (i + 2)) i‖ + r (i + 1) * ‖nodeFactor x (x (i + 2)) (i + 1)‖ := by
+        rw [a, b]
+        ring
+    _ = ∑ l ∈ {i, i + 1}, r l * ‖nodeFactor x (x (i + 2)) l‖ :=
+        (Finset.sum_pair (f := fun l => r l * ‖nodeFactor x (x (i + 2)) l‖) h1).symm
+    _ ≤ ∑ l, r l * ‖nodeFactor x (x (i + 2)) l‖ :=
+        Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun l _ _ =>
+          mul_nonneg (hr l) (norm_nonneg _)
+
 /-- **A posteriori OSL error bound in terms of the separation of the definitions.** In the
 setting of `sub_correct_oslSolve`, let `g` be the corrected value. If the defined standards `c'`
 are pairwise at distance at least `δ > 0`, `g` is within `ρ` of each of them, the definitions are
@@ -251,6 +284,10 @@ private theorem map_nodeFactor (x : Fin 3 → K) (z : K) (i : Fin 3) :
     f (nodeFactor x z i) = nodeFactor (fun j => f (x j)) (f z) i := by
   simp [nodeFactor, map_div₀]
 
+private theorem map_lagrangeFactor (x : Fin 3 → K) (z : K) (i : Fin 3) :
+    f (lagrangeFactor x z i) = lagrangeFactor (fun j => f (x j)) (f z) i := by
+  simp [lagrangeFactor, map_div₀]
+
 private theorem map_oslDenom (c m : Fin 3 → K) :
     f (oslDenom c m) = oslDenom (fun i => f (c i)) fun i => f (m i) := by
   simp [oslDenom]
@@ -301,36 +338,18 @@ definitions `c` and the readings `m` of the standards, with radius `oslRadius` f
   ⟨(oslSolve c m).correct w, oslRadius c r ((oslSolve c m).correct w)⟩
 
 /-- The check of `oslDisk_contains`: the solve is nonsingular, the correction of `w` has a
-nonzero denominator, the tolerance disks `‖xᵢ - cᵢ‖ ≤ rᵢ` are pairwise disjoint (by
-`(rᵢ + rⱼ)² < |cᵢ - cⱼ|²`), and `oslNodeBound < 1`. -/
+nonzero denominator, the definitions `cᵢ` are pairwise distinct, the tolerances are nonnegative,
+and `oslNodeBound < 1`. The tolerance disks `‖xᵢ - cᵢ‖ ≤ rᵢ` may overlap: `oslNodeBound < 1`
+already keeps the true standards apart (`oslDisk_contains`). -/
 @[expose] def oslDiskCheck (c m : Fin 3 → ℚi) (w : ℚi) (r : Fin 3 → ℚ) : Bool :=
   decide (oslDenom c m ≠ 0) &&
     decide ((oslSolve c m).R + (oslSolve c m).S * (w - (oslSolve c m).D) ≠ 0) &&
-    decide (∀ i j : Fin 3, i ≠ j → (r i + r j) ^ 2 < QuadraticAlgebra.norm (c i - c j)) &&
+    decide (∀ i j : Fin 3, i ≠ j → c i ≠ c j) && decide (∀ i, 0 ≤ r i) &&
     decide (oslNodeBound c r ((oslSolve c m).correct w) < 1)
 
 private theorem norm_toComplex_le_sqrtAbove (q : ℚi) :
     ‖toComplex q‖ ≤ sqrtAbove (QuadraticAlgebra.norm q) :=
   le_sqrtAbove (by rw [Complex.sq_norm, normSq_toComplex])
-
-/-- If the tolerance disks around `c i` and `c j` are disjoint, points in them are distinct. -/
-private theorem ne_of_disjoint {c : Fin 3 → ℚi} {r : Fin 3 → ℚ} {x : Fin 3 → ℂ}
-    (hx : ∀ i, ‖x i - toComplex (c i)‖ ≤ r i) {i j : Fin 3}
-    (h : (r i + r j) ^ 2 < QuadraticAlgebra.norm (c i - c j)) :
-    x i ≠ x j ∧ toComplex (c i) ≠ toComplex (c j) := by
-  have hlt : (r i + r j : ℝ) < ‖toComplex (c i) - toComplex (c j)‖ := by
-    refine lt_of_pow_lt_pow_left₀ 2 (norm_nonneg _) ?_
-    rw [← map_sub, Complex.sq_norm, normSq_toComplex]
-    exact_mod_cast h
-  have hri : (0 : ℝ) ≤ r i := (norm_nonneg _).trans (hx i)
-  have hrj : (0 : ℝ) ≤ r j := (norm_nonneg _).trans (hx j)
-  refine ⟨fun hij => ?_, fun hij => ?_⟩
-  · have h3 := norm_sub_le_norm_sub_add_norm_sub (toComplex (c i)) (x i) (toComplex (c j))
-    have ha : ‖toComplex (c i) - x i‖ ≤ r i := by rw [norm_sub_rev]; exact hx i
-    have hb : ‖x i - toComplex (c j)‖ ≤ r j := by rw [hij]; exact hx j
-    linarith
-  · rw [hij, sub_self, norm_zero] at hlt
-    linarith
 
 /-- **The OSL disk is sound.** If `oslDiskCheck c m w r` accepts, then for every error box `e`
 over `ℂ`, all true standards `xᵢ` within `rᵢ` of the definitions `cᵢ`, and every load `z`, if
@@ -342,39 +361,68 @@ theorem oslDisk_contains {c m : Fin 3 → ℚi} {w : ℚi} {r : Fin 3 → ℚ}
     (hz : 1 - e.S * z ≠ 0) (hm : ∀ i, e.measure (x i) = toComplex (m i))
     (hw : e.measure z = toComplex w) : (oslDisk c m w r).Contains z := by
   simp only [oslDiskCheck, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hd, hPw⟩, hsep⟩, h1⟩ := h
+  obtain ⟨⟨⟨⟨hd, hPw⟩, hc⟩, -⟩, h1⟩ := h
   have hmx : (fun i => e.measure (x i)) = fun i => toComplex (m i) := funext hm
-  have hne (i j : Fin 3) (hij : i ≠ j) := ne_of_disjoint hx (hsep i j hij)
+  have hcC (i j : Fin 3) (hij : i ≠ j) : toComplex (c i) ≠ toComplex (c j) := fun he =>
+    hc i j hij (toComplex.toRingHom.injective he)
   have hd' : oslDenom (fun i => toComplex (c i)) (fun i => e.measure (x i)) ≠ 0 := by
     rw [hmx, ← map_oslDenom]
     exact (map_ne_zero toComplex).2 hd
   have hPw' := (map_ne_zero toComplex).2 hPw
   rw [map_correctDen, ← hw, ← hmx] at hPw'
-  have key := norm_sub_correct_oslSolve_le
-    ⟨(hne 0 1 (by decide)).1, (hne 1 2 (by decide)).1, (hne 2 0 (by decide)).1⟩
-    ⟨(hne 0 1 (by decide)).2, (hne 1 2 (by decide)).2, (hne 2 0 (by decide)).2⟩
-    hS hz hd' hPw' (r := fun i => (r i : ℝ)) hx
   set g := (oslSolve c m).correct w with hg
   have hgC : (oslSolve (fun i => toComplex (c i)) fun i => e.measure (x i)).correct (e.measure z) =
       toComplex g := by
     rw [hmx, hw, hg, map_correct_oslSolve]
-  simp only [hgC, ← map_nodeFactor toComplex] at key
   have hr (i : Fin 3) : (0 : ℝ) ≤ r i := (norm_nonneg _).trans (hx i)
-  have hK (i : Fin 3) := norm_toComplex_le_sqrtAbove (nodeFactor c g i)
-  have hs : ∑ i, (r i : ℝ) * ‖toComplex (nodeFactor c g i)‖ ≤ (oslNodeBound c r g : ℝ) := by
+  have hK (i : Fin 3) : ‖nodeFactor (fun j => toComplex (c j)) (toComplex g) i‖ ≤
+      sqrtAbove (QuadraticAlgebra.norm (nodeFactor c g i)) := by
+    rw [← map_nodeFactor]
+    exact norm_toComplex_le_sqrtAbove _
+  have hs : ∑ i, (r i : ℝ) * ‖nodeFactor (fun j => toComplex (c j)) (toComplex g) i‖ ≤
+      (oslNodeBound c r g : ℝ) := by
     rw [oslNodeBound]
     push_cast
     exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hK i) (hr i)
   have h1' : (oslNodeBound c r g : ℝ) < 1 := by exact_mod_cast h1
+  -- Two equal true standards `x i = x (i + 1)` would send the correction to `c (i + 2)`, where
+  -- the node factors give `(r i + r (i + 1)) / |cᵢ - c (i+1)| ≤ oslNodeBound < 1`, while the
+  -- triangle inequality gives `|cᵢ - c (i+1)| ≤ r i + r (i + 1)`.
+  have hxne (i : Fin 3) : x i ≠ x (i + 1) := by
+    intro hxi
+    have hcyc : (i, i + 1, i + 2) = (0, 1, 2) ∨ (i, i + 1, i + 2) = (1, 2, 0) ∨
+        (i, i + 1, i + 2) = (2, 0, 1) := by
+      fin_cases i <;> decide
+    have hk := correct_oslSolve_of_eq hd' hPw' hcyc (by simp only [hxi])
+    rw [hgC] at hk
+    have hlow := add_div_le_sum_nodeFactor (x := fun j => toComplex (c j))
+      (r := fun j => (r j : ℝ)) hr hcC i
+    beta_reduce at hk hlow
+    rw [← hk] at hlow
+    have hpos : 0 < ‖toComplex (c i) - toComplex (c (i + 1))‖ :=
+      norm_pos_iff.2 (sub_ne_zero.2 (hcC _ _ (ne_add_one_and_two i).1))
+    have hlt := (hlow.trans hs).trans_lt h1'
+    rw [div_lt_one hpos] at hlt
+    have htri : ‖toComplex (c i) - toComplex (c (i + 1))‖ ≤
+        ‖x i - toComplex (c i)‖ + ‖x (i + 1) - toComplex (c (i + 1))‖ := by
+      calc ‖toComplex (c i) - toComplex (c (i + 1))‖ =
+            ‖-(x i - toComplex (c i)) + (x (i + 1) - toComplex (c (i + 1)))‖ := by
+            rw [hxi]
+            congr 1
+            ring
+        _ ≤ _ := (norm_add_le _ _).trans (by rw [norm_neg])
+    linarith [hx i, hx (i + 1)]
+  have key := norm_sub_correct_oslSolve_le
+    ⟨hxne 0, hxne 1, by simpa using hxne 2⟩
+    ⟨hcC 0 1 (by decide), hcC 1 2 (by decide), hcC 2 0 (by decide)⟩
+    hS hz hd' hPw' (r := fun i => (r i : ℝ)) hx
+  rw [hgC] at key
   have hb := key (hs.trans_lt h1')
   rw [RatDisk.contains_iff]
   refine hb.trans ?_
   have hA (i : Fin 3) : ‖lagrangeFactor (fun j => toComplex (c j)) (toComplex g) i‖ ≤
       sqrtAbove (QuadraticAlgebra.norm (lagrangeFactor c g i)) := by
-    have hlag : toComplex (lagrangeFactor c g i) =
-        lagrangeFactor (fun j => toComplex (c j)) (toComplex g) i := by
-      simp [lagrangeFactor, map_div₀]
-    rw [← hlag]
+    rw [← map_lagrangeFactor]
     exact norm_toComplex_le_sqrtAbove _
   change _ ≤ ((oslRadius c r g : ℚ) : ℝ)
   rw [oslRadius, Rat.cast_div, Rat.cast_sub, Rat.cast_one]
@@ -425,15 +473,31 @@ private example :
         21 / 100 := by
   decide +kernel
 
+/-- The tolerance disks need not be disjoint: with definitions `-1`, `-0.9`, `0`, tolerances
+`0.06`, `0.06`, `0.01` (the first two disks overlap) and readings through the identity error box,
+the check accepts. -/
+private example :
+    oslDiskCheck ![⟨-1, 0⟩, ⟨-0.9, 0⟩, 0] ![⟨-1, 0⟩, ⟨-0.9, 0⟩, 0] ⟨-0.95, 0⟩ ![0.06, 0.06, 0.01] =
+        true ∧
+      QuadraticAlgebra.norm ((⟨-1, 0⟩ : ℚi) - ⟨-0.9, 0⟩) < (0.06 + 0.06) ^ 2 := by
+  decide +kernel
+
 /-- True standards within the tolerances of `nearShort`, all passive (`|xᵢ| ≤ 1`). -/
 private def nearShortTrue : Fin 3 → ℚi := ![⟨-0.997, -0.004⟩, ⟨-0.99, 0.11⟩, ⟨-0.02, 0⟩]
 
 /-- **The ill-conditioned set is a real failure, not a loose bound**: with true standards within
 the tolerances of `nearShort` (and passive), the corrected value of the device is off by more
-than `0.15`, almost four times the radius certified for the well-separated set. -/
+than `0.15`, almost four times the radius certified for the well-separated set. The solve, the
+correction and the readings are nonsingular, so this is not a division by zero. -/
 private example :
     (∀ i, QuadraticAlgebra.norm (nearShortTrue i - nearShort i) ≤ tol i ^ 2 ∧
-        QuadraticAlgebra.norm (nearShortTrue i) ≤ 1) ∧
+        QuadraticAlgebra.norm (nearShortTrue i) ≤ 1 ∧ 1 - box.S * nearShortTrue i ≠ 0) ∧
+      1 - box.S * dut ≠ 0 ∧
+      oslDenom nearShort (fun i => box.measure (nearShortTrue i)) ≠ 0 ∧
+      (oslSolve nearShort fun i => box.measure (nearShortTrue i)).R +
+          (oslSolve nearShort fun i => box.measure (nearShortTrue i)).S *
+            (box.measure dut - (oslSolve nearShort fun i => box.measure (nearShortTrue i)).D) ≠
+        0 ∧
       (3 / 20 : ℚ) ^ 2 < QuadraticAlgebra.norm
         ((oslSolve nearShort fun i => box.measure (nearShortTrue i)).correct (box.measure dut) -
           dut) := by
