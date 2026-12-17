@@ -8521,6 +8521,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.MXCircuit
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
 public import CslibFrontier.Languages.Electrical.LosslessModes
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Input
+public import CslibFrontier.Languages.Electrical.AliasBudget
 public import CslibFrontier.Foundations.Algebra.Negacyclic.Monomial
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordListDecoder
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayRemoveStep
