@@ -367,7 +367,7 @@ SITE_SHELL_CSS = """/* cslib-frontier shared site shell, search palette, homepag
   gap: 6px;
   flex: none;
 }
-.csf-search-btn, .csf-theme-btn {
+.csf-search-btn, .csf-cite-btn, .csf-theme-btn {
   appearance: none;
   border: 1px solid var(--csf-line);
   background: var(--csf-plane);
@@ -382,7 +382,7 @@ SITE_SHELL_CSS = """/* cslib-frontier shared site shell, search palette, homepag
   gap: 6px;
   white-space: nowrap;
 }
-.csf-search-btn:hover, .csf-theme-btn:hover {
+.csf-search-btn:hover, .csf-cite-btn:hover, .csf-theme-btn:hover {
   color: var(--csf-ink);
   border-color: var(--csf-axis);
 }
@@ -395,7 +395,7 @@ SITE_SHELL_CSS = """/* cslib-frontier shared site shell, search palette, homepag
   padding: 1px 4px;
 }
 @media (max-width: 640px) {
-  .csf-search-label, .csf-search-btn kbd { display: none; }
+  .csf-search-label, .csf-cite-label, .csf-search-btn kbd { display: none; }
 }
 .csf-topbar a:focus-visible, .csf-topbar button:focus-visible,
 .csf-modal button:focus-visible, .csf-modal a:focus-visible, .csf-modal input:focus-visible {
@@ -1361,11 +1361,50 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     updateThemeLabel();
   }
 
+  let citeLoader = null;
+
+  function openCiteModal(triggerEl) {
+    closePalette();
+    const opts = {
+      root,
+      sha: (bar && bar.getAttribute("data-csf-sha")) || "",
+      buildDate: (bar && bar.getAttribute("data-csf-date")) || "",
+      triggerEl: triggerEl || document.activeElement,
+    };
+    if (window.__csfCite && typeof window.__csfCite.open === "function") {
+      window.__csfCite.open(opts);
+      return;
+    }
+    if (!citeLoader) {
+      citeLoader = new Promise((resolve, reject) => {
+        const sc = document.createElement("script");
+        sc.src = new URL(resolveUrl("site-cite.js"), document.baseURI).href;
+        sc.onload = () => resolve();
+        sc.onerror = () => {
+          citeLoader = null;
+          reject(new Error("site-cite.js unavailable"));
+        };
+        (document.head || document.documentElement).appendChild(sc);
+      });
+    }
+    citeLoader.then(() => {
+      if (window.__csfCite && typeof window.__csfCite.open === "function") {
+        window.__csfCite.open(opts);
+      }
+    }).catch(() => {});
+  }
+
   document.addEventListener("click", (ev) => {
     const t = ev.target && ev.target.closest && ev.target.closest("[data-csf-toggle-theme]");
     if (t) {
       ev.preventDefault();
       applyTheme(effectiveDark() ? "light" : "dark", true);
+      return;
+    }
+    const c = ev.target && ev.target.closest && ev.target.closest("[data-csf-open-cite]");
+    if (c) {
+      ev.preventDefault();
+      openCiteModal(c);
       return;
     }
     const s = ev.target && ev.target.closest && ev.target.closest("[data-csf-open-search]");
@@ -1710,6 +1749,9 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
   }
 
   function openPalette() {
+    if (window.__csfCite && typeof window.__csfCite.close === "function") {
+      window.__csfCite.close();
+    }
     ensureModal();
     lastFocused = document.activeElement;
     backdrop.hidden = false;
@@ -1742,6 +1784,709 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       closePalette();
     }
   }, true);
+})();
+"""
+
+
+SITE_CITE_JS = r"""// cslib-frontier client-side BibTeX citation generator and modal (lazy-loaded on demand).
+(function () {
+  "use strict";
+  if (window.__csfCite) return;
+
+  const DEFAULT_META = {
+    title: "cslib-frontier",
+    author: "The cslib-frontier contributors",
+    siteUrl: "https://www.cslib.io/cslib-frontier/",
+    repoUrl: "https://github.com/cslib-community/cslib-frontier",
+    sha: "",
+    buildDate: "",
+  };
+
+  const TEXT_MAP = {
+    "\\": "\\textbackslash{}",
+    "{": "\\{",
+    "}": "\\}",
+    "&": "\\&",
+    "%": "\\%",
+    "$": "\\$",
+    "#": "\\#",
+    "_": "\\_",
+    "^": "\\^{}",
+    "~": "\\~{}",
+    "\u2013": "--",
+    "\u2014": "---",
+    "\u2018": "`",
+    "\u2019": "'",
+    "\u201c": "``",
+    "\u201d": "''",
+    "\u00b7": "--",
+  };
+
+  const MATH_MAP = {
+    "\u2286": "\\subseteq ",
+    "\u228a": "\\subsetneq ",
+    "\u2282": "\\subset ",
+    "\u2260": "\\neq ",
+    "\u2264": "\\leq ",
+    "\u2265": "\\geq ",
+    "\u2229": "\\cap ",
+    "\u222a": "\\cup ",
+    "\u2192": "\\to ",
+    "\u2295": "\\oplus ",
+    "\u00d7": "\\times ",
+    "\u00ac": "\\neg ",
+    "\u2200": "\\forall ",
+    "\u2203": "\\exists ",
+    "\u03a3": "\\Sigma",
+    "\u03a0": "\\Pi",
+    "\u0394": "\\Delta",
+    "\u03bb": "\\lambda",
+    "\u03b5": "\\varepsilon",
+    "\u2080": "_0",
+    "\u2081": "_1",
+    "\u2082": "_2",
+    "\u2083": "_3",
+    "\u2097": "_k",
+    "\u1d56": "^p",
+    "\u2070": "^0",
+    "\u00b9": "^1",
+    "\u00b2": "^2",
+    "\u00b3": "^3",
+  };
+
+  const CITE_STYLE_CSS = `
+.csf-cite-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: rgba(0, 0, 0, 0.46);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 14px 20px;
+  font: 14px/1.45 var(--csf-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--csf-ink, var(--text-color, #111111));
+}
+.csf-cite-backdrop[hidden] { display: none !important; }
+.csf-cite-modal {
+  width: min(680px, 100%);
+  max-height: 82vh;
+  background: var(--csf-raised, var(--body-bg, #ffffff));
+  color: var(--csf-ink, var(--text-color, #111111));
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  border-radius: 12px;
+  box-shadow: var(--csf-shadow, 0 8px 32px rgba(0, 0, 0, 0.28));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.csf-cite-modal *, .csf-cite-modal *::before, .csf-cite-modal *::after { box-sizing: border-box; }
+.csf-cite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--csf-line, rgba(128, 128, 128, 0.28));
+}
+.csf-cite-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 640;
+  color: var(--csf-ink, var(--text-color, #111111));
+}
+.csf-cite-close {
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+  color: var(--csf-ink2, var(--text-color, #444444));
+  border-radius: 5px;
+  padding: 3px 8px;
+  font: 11.5px/1.2 var(--csf-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  cursor: pointer;
+}
+.csf-cite-scopes {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--csf-line, rgba(128, 128, 128, 0.25));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+}
+.csf-cite-scopes[hidden] { display: none !important; }
+.csf-cite-scope-btn {
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: var(--csf-ink2, var(--text-color, #444444));
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: 12.5px/1.35 var(--csf-font, system-ui, -apple-system, sans-serif);
+  cursor: pointer;
+}
+.csf-cite-scope-btn[aria-pressed="true"] {
+  background: var(--csf-hover, rgba(128, 128, 128, 0.14));
+  color: var(--csf-ink, var(--text-color, #111111));
+  border-color: var(--csf-axis, rgba(128, 128, 128, 0.55));
+  font-weight: 620;
+}
+.csf-cite-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  flex: 1;
+}
+.csf-cite-note {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--csf-ink2, var(--text-color, #52514e));
+}
+.csf-cite-note[hidden] { display: none !important; }
+.csf-cite-pre {
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.28));
+  background: var(--csf-code-bg, var(--code-bg, #f3f3f3));
+  color: var(--csf-ink, var(--text-color, #111111));
+  font: 12.5px/1.5 var(--csf-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  overflow-x: auto;
+  white-space: pre;
+  user-select: all;
+}
+.csf-cite-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.csf-cite-act {
+  appearance: none;
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+  color: var(--csf-ink, var(--text-color, #111111));
+  border-radius: 6px;
+  padding: 5px 11px;
+  font: 13px/1.3 var(--csf-font, system-ui, -apple-system, sans-serif);
+  font-weight: 560;
+  cursor: pointer;
+}
+.csf-cite-act-primary {
+  background: var(--csf-link, var(--link-color, #256abf));
+  border-color: var(--csf-link, var(--link-color, #256abf));
+  color: #ffffff;
+}
+.csf-cite-act:hover { filter: brightness(0.96); }
+.csf-cite-status {
+  font-size: 12.5px;
+  color: var(--csf-ink2, var(--text-color, #52514e));
+}
+.csf-cite-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-top: 1px solid var(--csf-line, rgba(128, 128, 128, 0.25));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+  font-size: 12px;
+  color: var(--csf-muted, var(--text-color, #666666));
+}
+.csf-cite-foot a {
+  color: var(--csf-link, var(--link-color, #256abf));
+  text-decoration: none;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.csf-cite-foot a:hover { text-decoration: underline; }
+.csf-cite-modal button:focus-visible, .csf-cite-modal a:focus-visible {
+  outline: 2px solid var(--csf-focus, #2a78d6);
+  outline-offset: 2px;
+}
+`;
+
+  function escapeBibTeX(raw) {
+    const text = String(raw || "").replace(/\s+/g, " ").trim();
+    let out = "";
+    let inMath = false;
+    for (const ch of text) {
+      if (Object.prototype.hasOwnProperty.call(MATH_MAP, ch)) {
+        if (!inMath) { out += "$"; inMath = true; }
+        out += MATH_MAP[ch];
+      } else {
+        if (inMath) {
+          out = out.replace(/ +$/, "") + "$";
+          inMath = false;
+        }
+        out += Object.prototype.hasOwnProperty.call(TEXT_MAP, ch) ? TEXT_MAP[ch] : ch;
+      }
+    }
+    if (inMath) out = out.replace(/ +$/, "") + "$";
+    return out;
+  }
+
+  function sanitizeBibUrl(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/\s+/g, "%20")
+      .replace(/\{/g, "%7B")
+      .replace(/\}/g, "%7D")
+      .replace(/\\/g, "%5C");
+  }
+
+  function makeKey(prefix, suffix) {
+    const clean = (s) =>
+      String(s || "")
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Za-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .toLowerCase();
+    const p = clean(prefix) || "cslib_frontier";
+    const trimmed = String(suffix || "").replace(/^cslib(?:frontier)?\./i, "");
+    const s = clean(trimmed).slice(0, 48).replace(/_+$/g, "");
+    return s ? p + "_" + s : p;
+  }
+
+  function todayIso() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function extractGhSha() {
+    const a = document.querySelector(".gh_nav_link a[href]");
+    if (!a) return "";
+    const m = String(a.getAttribute("href") || "").match(
+      /github\.com\/[^/]+\/[^/]+\/blob\/([0-9a-f]{7,40})\//i
+    );
+    return m ? m[1] : "";
+  }
+
+  function cleanPageTitle(raw, siteTitle) {
+    let t = String(raw || "").replace(/\s+/g, " ").trim();
+    const escTitle = String(siteTitle || "cslib-frontier").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.replace(new RegExp("\\s*(?:[\u00b7\u2014\u2013|\\-])\\s*" + escTitle + "\\s*$", "i"), "");
+    t = t.replace(new RegExp("^" + escTitle + "\\s*(?:[\u00b7\u2014\u2013|\\-])\\s*", "i"), "");
+    return t.trim();
+  }
+
+  function canonicalUrl(root, siteUrl, hashOverride) {
+    const baseHref = String(siteUrl || DEFAULT_META.siteUrl).replace(/\/+$/, "") + "/";
+    let cur;
+    try {
+      cur = new URL(window.location.href);
+    } catch (_) {
+      return baseHref;
+    }
+    if (hashOverride !== undefined) {
+      cur.hash = hashOverride
+        ? (String(hashOverride).startsWith("#") ? String(hashOverride) : "#" + String(hashOverride))
+        : "";
+    }
+    const isLocal =
+      cur.protocol === "file:" ||
+      cur.hostname === "" ||
+      cur.hostname === "localhost" ||
+      cur.hostname === "127.0.0.1" ||
+      cur.hostname === "[::1]";
+    let out = cur.href;
+    if (isLocal) {
+      try {
+        const rootUrl = new URL(root || "./", document.baseURI);
+        const rootBase = rootUrl.origin + rootUrl.pathname.replace(/\/?$/, "/");
+        const curFull = cur.origin + cur.pathname;
+        let rel = "";
+        if (curFull.startsWith(rootBase)) {
+          rel = curFull.slice(rootBase.length);
+        } else if (curFull + "/" === rootBase) {
+          rel = "";
+        } else {
+          rel = cur.pathname.replace(/^\/+/, "");
+        }
+        if (rel === "index.html") rel = "";
+        out = baseHref + rel + cur.search + cur.hash;
+      } catch (_) {
+        out = baseHref + cur.search + cur.hash;
+      }
+    } else if (out === baseHref + "index.html") {
+      out = baseHref;
+    }
+    return out;
+  }
+
+  function buildBibTeX(entry, meta) {
+    const m = Object.assign({}, DEFAULT_META, meta || {});
+    const today = todayIso();
+    const buildDate = /^\d{4}-\d{2}-\d{2}$/.test(String(m.buildDate || "")) ? String(m.buildDate) : "";
+    const year = buildDate ? buildDate.slice(0, 4) : today.slice(0, 4);
+    const sha = /^[0-9a-f]{7,40}$/i.test(String(m.sha || "")) ? String(m.sha) : "";
+    const shortSha = sha ? sha.slice(0, 12) : "";
+    const url = sanitizeBibUrl(entry.url || m.siteUrl);
+    const noteParts = [];
+    if (shortSha) {
+      noteParts.push("Commit " + shortSha + (buildDate ? " (built " + buildDate + ")" : ""));
+    } else if (buildDate) {
+      noteParts.push("Built " + buildDate);
+    }
+    noteParts.push("accessed " + today);
+    let note = escapeBibTeX(noteParts.join(", "));
+    if (entry.sourceUrl) {
+      note += "; source: \\url{" + sanitizeBibUrl(entry.sourceUrl) + "}";
+    } else if (entry.scope === "library" && m.repoUrl) {
+      note += "; repository: \\url{" + sanitizeBibUrl(m.repoUrl) + "}";
+    }
+    const key = entry.key || makeKey("cslib_frontier", "");
+    return [
+      "@misc{" + key + ",",
+      "  author       = {{" + escapeBibTeX(entry.author || m.author) + "}},",
+      "  title        = {{" + escapeBibTeX(entry.title || m.title) + "}},",
+      "  howpublished = {\\url{" + url + "}},",
+      "  url          = {" + url + "},",
+      "  year         = {" + year + "},",
+      "  urldate      = {" + today + "},",
+      "  note         = {" + note + "}",
+      "}",
+    ].join("\n");
+  }
+
+  function detectEntries(meta, opts) {
+    const root = (opts && opts.root) || "./";
+    const siteTitle = meta.title || DEFAULT_META.title;
+    const isHome = document.documentElement.getAttribute("data-site-shell") === "home";
+    const entries = [];
+
+    let custom = null;
+    if (typeof window.__csfCiteContext === "function") {
+      try {
+        custom = window.__csfCiteContext();
+      } catch (_) {
+        custom = null;
+      }
+    }
+
+    const modHeaderEl = document.querySelector("header .header_filename");
+    const modName = modHeaderEl ? modHeaderEl.textContent.replace(/\s+/g, "").trim() : "";
+    const ghNavA = document.querySelector(".gh_nav_link a[href]");
+    const modSourceUrl = ghNavA ? ghNavA.href : "";
+
+    let declId = (opts && opts.declId) || "";
+    let declSourceUrl = (opts && opts.declSourceUrl) || "";
+    if (!declId && !custom && window.location.hash && window.location.hash.length > 1) {
+      let hashId = window.location.hash.slice(1);
+      try { hashId = decodeURIComponent(hashId); } catch (_) {}
+      const el = document.getElementById(hashId);
+      if (el && el.classList && el.classList.contains("decl")) {
+        declId = hashId;
+        const link = el.querySelector(".gh_link a[href]");
+        if (link) declSourceUrl = link.href;
+      }
+    }
+
+    if (declId) {
+      entries.push({
+        scope: "decl",
+        label: "This declaration",
+        key: makeKey("cslib_frontier", declId),
+        title: declId + (modName ? " (" + modName + ", " + siteTitle + ")" : " (" + siteTitle + ")"),
+        url: canonicalUrl(root, meta.siteUrl, declId),
+        sourceUrl: declSourceUrl || modSourceUrl,
+        disclaimer: "",
+      });
+    }
+
+    if (custom && custom.title) {
+      const pageUrl = custom.url
+        ? String(custom.url)
+        : canonicalUrl(root, meta.siteUrl, custom.hash);
+      const t = cleanPageTitle(custom.title, siteTitle) || String(custom.title);
+      entries.push({
+        scope: "page",
+        label: custom.label || "This entry",
+        key: makeKey("cslib_frontier", custom.keySuffix || t),
+        title: t + " (" + siteTitle + ")",
+        url: pageUrl,
+        sourceUrl: custom.sourceUrl || "",
+        disclaimer: custom.disclaimer || "",
+      });
+    } else if (!isHome) {
+      let pageTitle = "";
+      let keyHint = "";
+      let hashOverride = undefined;
+      if (modName) {
+        pageTitle = modName;
+        keyHint = modName;
+        hashOverride = "";
+      } else {
+        const h1 = document.querySelector("main h1");
+        pageTitle = cleanPageTitle(
+          (h1 && h1.textContent) || document.title || window.location.pathname,
+          siteTitle
+        );
+        keyHint = pageTitle || window.location.pathname.replace(/\/index\.html$/, "").split("/").filter(Boolean).slice(-2).join("_");
+      }
+      if (pageTitle) {
+        entries.push({
+          scope: "page",
+          label: modName ? "This module" : "This page",
+          key: makeKey("cslib_frontier", keyHint),
+          title: pageTitle + " (" + siteTitle + ")",
+          url: canonicalUrl(root, meta.siteUrl, hashOverride),
+          sourceUrl: modSourceUrl,
+          disclaimer: "",
+        });
+      }
+    }
+
+    entries.push({
+      scope: "library",
+      label: "Whole library",
+      key: makeKey("cslib_frontier", ""),
+      title: siteTitle,
+      url: String(meta.siteUrl || DEFAULT_META.siteUrl).replace(/\/+$/, "") + "/",
+      sourceUrl: "",
+      disclaimer: "",
+    });
+
+    return entries;
+  }
+
+  let metaCache = null;
+  let metaPromise = null;
+
+  function resolveMeta(opts) {
+    const bar = document.getElementById("csf-topbar");
+    const syncSha =
+      (opts && opts.sha) ||
+      (bar && bar.getAttribute("data-csf-sha")) ||
+      extractGhSha() ||
+      "";
+    const syncDate =
+      (opts && opts.buildDate) ||
+      (bar && bar.getAttribute("data-csf-date")) ||
+      "";
+    return Object.assign(
+      {},
+      DEFAULT_META,
+      metaCache || {},
+      syncSha && !(metaCache && metaCache.sha) ? { sha: syncSha } : {},
+      syncDate && !(metaCache && metaCache.buildDate) ? { buildDate: syncDate } : {}
+    );
+  }
+
+  function loadSiteMeta(root) {
+    if (metaCache) return Promise.resolve(metaCache);
+    if (!metaPromise) {
+      let url = "";
+      try {
+        url = new URL("site-meta.json", new URL(root || "./", document.baseURI)).href;
+      } catch (_) {
+        return Promise.resolve(null);
+      }
+      if (url.startsWith("file:")) return Promise.resolve(null);
+      metaPromise = fetch(url)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && typeof data === "object") metaCache = data;
+          return metaCache;
+        })
+        .catch(() => null);
+    }
+    return metaPromise;
+  }
+
+  let backdrop = null;
+  let scopesEl = null;
+  let noteEl = null;
+  let codeEl = null;
+  let statusEl = null;
+  let cffLinkEl = null;
+  let closeBtnEl = null;
+  let copyBtnEl = null;
+  let dlBtnEl = null;
+  let lastFocused = null;
+  let curOpts = null;
+  let curEntries = [];
+  let activeScope = "";
+  let curBibtex = "";
+  let curKey = "cslib_frontier";
+
+  function ensureStyle() {
+    if (document.getElementById("csf-cite-style")) return;
+    const st = document.createElement("style");
+    st.id = "csf-cite-style";
+    st.textContent = CITE_STYLE_CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function ensureModal() {
+    ensureStyle();
+    if (backdrop) return;
+    backdrop = document.createElement("div");
+    backdrop.className = "csf-cite-backdrop";
+    backdrop.hidden = true;
+    backdrop.innerHTML =
+      '<div class="csf-cite-modal" role="dialog" aria-modal="true" aria-labelledby="csf-cite-heading">' +
+        '<div class="csf-cite-head">' +
+          '<h2 id="csf-cite-heading" class="csf-cite-title">Cite in BibTeX</h2>' +
+          '<button type="button" class="csf-cite-close" aria-label="Close citation dialog">Esc</button>' +
+        '</div>' +
+        '<div class="csf-cite-scopes" role="group" aria-label="Citation scope" hidden></div>' +
+        '<div class="csf-cite-body">' +
+          '<p class="csf-cite-note" hidden></p>' +
+          '<pre class="csf-cite-pre"><code class="csf-cite-code"></code></pre>' +
+          '<div class="csf-cite-actions">' +
+            '<button type="button" class="csf-cite-act csf-cite-act-primary" data-csf-cite-copy>Copy BibTeX</button>' +
+            '<button type="button" class="csf-cite-act" data-csf-cite-download>Download .bib</button>' +
+            '<span class="csf-cite-status" role="status" aria-live="polite"></span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="csf-cite-foot">' +
+          '<span>Check file <code>Authors:</code> headers &amp; <code>NOTICE</code> for module-level credit.</span>' +
+          '<a class="csf-cite-cff" href="' + DEFAULT_META.repoUrl + '/blob/main/CITATION.cff" target="_blank" rel="noopener">CITATION.cff ↗</a>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(backdrop);
+    scopesEl = backdrop.querySelector(".csf-cite-scopes");
+    noteEl = backdrop.querySelector(".csf-cite-note");
+    codeEl = backdrop.querySelector(".csf-cite-code");
+    statusEl = backdrop.querySelector(".csf-cite-status");
+    cffLinkEl = backdrop.querySelector(".csf-cite-cff");
+    closeBtnEl = backdrop.querySelector(".csf-cite-close");
+    copyBtnEl = backdrop.querySelector("[data-csf-cite-copy]");
+    dlBtnEl = backdrop.querySelector("[data-csf-cite-download]");
+
+    closeBtnEl.addEventListener("click", close);
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) close();
+    });
+    copyBtnEl.addEventListener("click", copyCurrent);
+    dlBtnEl.addEventListener("click", downloadCurrent);
+  }
+
+  function renderModal() {
+    if (!backdrop) return;
+    const meta = resolveMeta(curOpts);
+    curEntries = detectEntries(meta, curOpts);
+    if (!curEntries.some((e) => e.scope === activeScope)) {
+      activeScope = curEntries[0].scope;
+    }
+    const chosen = curEntries.find((e) => e.scope === activeScope) || curEntries[0];
+    curKey = chosen.key;
+    curBibtex = buildBibTeX(chosen, meta);
+
+    if (curEntries.length > 1) {
+      scopesEl.hidden = false;
+      scopesEl.innerHTML = "";
+      curEntries.forEach((entry) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "csf-cite-scope-btn";
+        b.setAttribute("data-scope", entry.scope);
+        b.setAttribute("aria-pressed", entry.scope === chosen.scope ? "true" : "false");
+        b.textContent = entry.label;
+        b.addEventListener("click", () => {
+          activeScope = entry.scope;
+          statusEl.textContent = "";
+          renderModal();
+        });
+        scopesEl.appendChild(b);
+      });
+    } else {
+      scopesEl.hidden = true;
+      scopesEl.innerHTML = "";
+    }
+
+    if (chosen.disclaimer) {
+      noteEl.hidden = false;
+      noteEl.textContent = chosen.disclaimer;
+    } else {
+      noteEl.hidden = true;
+      noteEl.textContent = "";
+    }
+
+    codeEl.textContent = curBibtex;
+    const shaRef = /^[0-9a-f]{7,40}$/i.test(String(meta.sha || "")) ? meta.sha : "main";
+    const repoBase = String(meta.repoUrl || DEFAULT_META.repoUrl).replace(/\/+$/, "");
+    cffLinkEl.href = repoBase + "/blob/" + shaRef + "/CITATION.cff";
+  }
+
+  function copyCurrent() {
+    const finish = (ok) => {
+      statusEl.textContent = ok ? "Copied BibTeX to clipboard." : "Copy failed — select and copy manually.";
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(curBibtex).then(() => finish(true), () => fallbackCopy(finish));
+    } else {
+      fallbackCopy(finish);
+    }
+  }
+
+  function fallbackCopy(finish) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = curBibtex;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      finish(!!ok);
+    } catch (_) {
+      finish(false);
+    }
+  }
+
+  function downloadCurrent() {
+    const filename = (curKey || "cslib_frontier") + ".bib";
+    try {
+      const blob = new Blob([curBibtex + "\n"], { type: "application/x-bibtex;charset=utf-8" });
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      statusEl.textContent = "Downloaded " + filename + ".";
+    } catch (_) {
+      statusEl.textContent = "Download unavailable — use Copy BibTeX.";
+    }
+  }
+
+  function open(opts) {
+    ensureModal();
+    curOpts = opts || {};
+    activeScope = "";
+    lastFocused = (curOpts && curOpts.triggerEl) || document.activeElement;
+    statusEl.textContent = "";
+    renderModal();
+    backdrop.hidden = false;
+    copyBtnEl.focus();
+    loadSiteMeta(curOpts.root || "./").then((loaded) => {
+      if (loaded && backdrop && !backdrop.hidden) renderModal();
+    });
+  }
+
+  function close() {
+    if (!backdrop || backdrop.hidden) return;
+    backdrop.hidden = true;
+    if (lastFocused && typeof lastFocused.focus === "function") {
+      try { lastFocused.focus(); } catch (_) {}
+    }
+  }
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && backdrop && !backdrop.hidden) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      close();
+    }
+  }, true);
+
+  window.__csfCite = { open, close, buildBibTeX, escapeBibTeX, makeKey, sanitizeBibUrl };
 })();
 """
 
@@ -2861,17 +3606,26 @@ def detect_surface(rel_page: str, text: str) -> str:
     return "subsite"
 
 
-def render_topbar(root: str, nav_items: list[tuple[str, str, str]], active: str) -> str:
+def render_topbar(
+    root: str,
+    nav_items: list[tuple[str, str, str]],
+    active: str,
+    *,
+    sha: str = "",
+    build_date: str = "",
+) -> str:
     home_cur = ' aria-current="page"' if active == "home" else ""
     links = "".join(
         f'<a href="{esc(root + url)}"'
         f'{" aria-current=\"page\"" if key == active else ""}>{esc(label)}</a>'
         for key, label, url in nav_items
     )
+    sha_attr = f' data-csf-sha="{esc(sha)}"' if sha else ""
+    date_attr = f' data-csf-date="{esc(build_date)}"' if build_date else ""
     return (
         f"{SHELL_BAR_START}"
         f'<div id="csf-topbar" class="csf-topbar" role="navigation" '
-        f'aria-label="cslib-frontier site" data-csf-root="{esc(root)}">'
+        f'aria-label="cslib-frontier site" data-csf-root="{esc(root)}"{sha_attr}{date_attr}>'
         '<div class="csf-topbar-inner">'
         f'<a class="csf-brand" href="{esc(root)}"{home_cur}>cslib-frontier</a>'
         f'<div class="csf-links">{links}</div>'
@@ -2880,6 +3634,9 @@ def render_topbar(root: str, nav_items: list[tuple[str, str, str]], active: str)
         'aria-label="Search site (Command or Control K)">'
         '<span aria-hidden="true">⌕</span><span class="csf-search-label">Search</span>'
         '<kbd data-csf-kbd>⌘K</kbd></button>'
+        '<button type="button" class="csf-cite-btn" data-csf-open-cite '
+        'aria-label="Cite this page (BibTeX)" title="Cite this page (BibTeX)">'
+        '<span aria-hidden="true">❝</span><span class="csf-cite-label">Cite</span></button>'
         '<button type="button" class="csf-theme-btn" data-csf-toggle-theme '
         'aria-label="Switch light or dark theme">◐</button>'
         "</div></div></div>"
@@ -2904,7 +3661,12 @@ def render_head_injection(root: str) -> str:
 
 
 def inject_shell_into_page(
-    page: Path, docs: Path, nav_items: list[tuple[str, str, str]],
+    page: Path,
+    docs: Path,
+    nav_items: list[tuple[str, str, str]],
+    *,
+    sha: str = "",
+    build_date: str = "",
 ) -> bool:
     """Inject (or idempotently refresh) the global top bar and shell assets in `page`."""
     rel_page = page.relative_to(docs).as_posix()
@@ -2928,7 +3690,7 @@ def inject_shell_into_page(
 
     updated = re.sub(r"<html\b[^>]*>", set_html_surface, cleaned, count=1, flags=re.IGNORECASE)
     head_block = render_head_injection(root)
-    bar_block = render_topbar(root, nav_items, active)
+    bar_block = render_topbar(root, nav_items, active, sha=sha, build_date=build_date)
     updated = re.sub(r"</head>", lambda _: head_block + "</head>", updated, count=1, flags=re.IGNORECASE)
     updated = re.sub(
         r"<body\b[^>]*>",
@@ -3745,6 +4507,7 @@ def render_homepage(
         ("workflows/agent-operations.html", "Agent operations"),
     ])
 
+    cff_ref = quote(sha) if re.fullmatch(r"[0-9a-f]{7,40}", sha) else "main"
     return (
         "<!doctype html>\n"
         '<html lang="en" data-site-shell="home" data-csf-surface="home"><head>\n'
@@ -3804,7 +4567,8 @@ def render_homepage(
         "</div>\n"
         "</main>\n"
         '<footer class="csf-footer">'
-        f"<span>Built from commit {commit_link}{when_note} · Apache 2.0 license.</span>"
+        f"<span>Built from commit {commit_link}{when_note} · Apache 2.0 license · "
+        f'<a href="{esc(repo_url)}/blob/{esc(cff_ref)}/CITATION.cff">CITATION.cff</a>.</span>'
         f'<a class="csf-footer-badge" href="{esc(NAMESPACE_URL)}">'
         f'<img src="{esc(NAMESPACE_BADGE_URL)}" alt="CI powered by Namespace" height="20"></a>'
         f'<span><a href="{esc(repo_url)}">cslib-community/cslib-frontier</a> · '
@@ -3847,6 +4611,42 @@ def collect_shell_target_pages(docs: Path) -> list[Path]:
     return targets
 
 
+def load_citation_meta(repo: Path) -> dict[str, str]:
+    """Read title, collective author, site URL and repository URL from `CITATION.cff` if present."""
+    meta = {
+        "title": "cslib-frontier",
+        "author": "The cslib-frontier contributors",
+        "siteUrl": API_DOCS_URL,
+        "repoUrl": DEFAULT_REPO_URL,
+    }
+    cff_path = repo / "CITATION.cff"
+    if not cff_path.is_file():
+        return meta
+    in_authors = False
+    for raw_line in cff_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        if not raw_line[0].isspace():
+            in_authors = raw_line.startswith("authors:")
+            m = re.match(r"^(title|url|repository-code):\s*(.+?)\s*$", raw_line)
+            if m:
+                val = m.group(2).strip().strip("'\"")
+                if m.group(1) == "title" and val:
+                    meta["title"] = val
+                elif m.group(1) == "url" and val:
+                    meta["siteUrl"] = val.rstrip("/") + "/"
+                elif m.group(1) == "repository-code" and val:
+                    meta["repoUrl"] = val.rstrip("/")
+        elif in_authors:
+            m = re.match(r"^\s*-\s+name:\s*(.+?)\s*$", raw_line)
+            if m:
+                val = m.group(1).strip().strip("'\"")
+                if val:
+                    meta["author"] = val
+                    in_authors = False
+    return meta
+
+
 def build_site_shell(
     docs: Path,
     *,
@@ -3865,6 +4665,7 @@ def build_site_shell(
     # Write shared static shell assets first so link checks see them immediately.
     (docs / "site-shell.css").write_text(SITE_SHELL_CSS, encoding="utf-8")
     (docs / "site-shell.js").write_text(SITE_SHELL_JS, encoding="utf-8")
+    (docs / "site-cite.js").write_text(SITE_CITE_JS, encoding="utf-8")
 
     decl_links, decl_counts = load_declaration_index(docs)
     bib_keys = load_bibliography_keys(docs, repo)
@@ -3886,6 +4687,24 @@ def build_site_shell(
         assumptions=assumptions,
         bib_keys=bib_keys,
         fallback_sha=fallback_sha,
+    )
+
+    cite_meta = load_citation_meta(repo)
+    raw_sha = str(metrics["sha"])
+    clean_sha = raw_sha if re.fullmatch(r"[0-9a-f]{7,40}", raw_sha) else ""
+    raw_date = str(metrics["build_date"]).split()[0] if metrics["build_date"] else ""
+    clean_date = raw_date if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date) else ""
+    site_meta_payload = {
+        "title": cite_meta["title"],
+        "author": cite_meta["author"],
+        "siteUrl": cite_meta["siteUrl"],
+        "repoUrl": str(metrics["repo_url"]) or cite_meta["repoUrl"],
+        "sha": clean_sha,
+        "buildDate": clean_date,
+    }
+    (docs / "site-meta.json").write_text(
+        json.dumps(site_meta_payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
     )
 
     workflow_items = build_workflows(
@@ -3941,7 +4760,13 @@ def build_site_shell(
         textbooks_index_path.unlink()
 
     targets = collect_shell_target_pages(docs)
-    injected = sum(1 for page in targets if inject_shell_into_page(page, docs, nav_items))
+    injected = sum(
+        1
+        for page in targets
+        if inject_shell_into_page(
+            page, docs, nav_items, sha=clean_sha, build_date=clean_date,
+        )
+    )
     return {
         "pages_with_shell": len(targets),
         "pages_updated": injected,

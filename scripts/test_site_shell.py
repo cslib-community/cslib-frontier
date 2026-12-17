@@ -944,6 +944,74 @@ class SiteShellTests(unittest.TestCase):
         self.assertEqual(rebuild["textbook_search_entries"], 0)
         self.assertFalse((self.docs / "site-search-textbooks.json").exists())
 
+    def test_citation_metadata_topbar_button_and_bibtex_exporter(self):
+        sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
+        self.write(
+            self.root / "CITATION.cff",
+            (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8"),
+        )
+        self.write(self.docs / "index.html", "<html><head><title>Index</title></head><body></body></html>")
+        self.write(self.docs / "search.html", "<html><head><title>Search</title></head><body></body></html>")
+        self.write(
+            self.docs / "viz/index.html",
+            '<!doctype html><html><head><title>Viz</title></head><body>'
+            '<script id="data" type="application/json">'
+            + json.dumps({
+                "meta": {"sha": sha, "time": 1795921600, "repoUrl": site_shell.DEFAULT_REPO_URL},
+                "headline": {"theorems": 100, "definitions": 50},
+            })
+            + "</script></body></html>",
+        )
+        self.write(self.docs / "guide/SQL/index.html", "<html><head><title>SQL</title></head><body><main><h1>SQL Query Semantics</h1></main></body></html>")
+
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+
+        meta = json.loads((self.docs / "site-meta.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["title"], "cslib-frontier")
+        self.assertEqual(meta["author"], "The cslib-frontier contributors")
+        self.assertEqual(meta["siteUrl"], "https://www.cslib.io/cslib-frontier/")
+        self.assertEqual(meta["repoUrl"], "https://github.com/cslib-community/cslib-frontier")
+        self.assertEqual(meta["sha"], sha)
+        self.assertRegex(meta["buildDate"], r"^\d{4}-\d{2}-\d{2}$")
+
+        home = (self.docs / "index.html").read_text(encoding="utf-8")
+        self.assertIn("data-csf-open-cite", home)
+        self.assertIn(f'data-csf-sha="{sha}"', home)
+        self.assertIn(f'data-csf-date="{meta["buildDate"]}"', home)
+        self.assertIn(f'/blob/{sha}/CITATION.cff">CITATION.cff</a>', home)
+
+        guide = (self.docs / "guide/SQL/index.html").read_text(encoding="utf-8")
+        self.assertIn("data-csf-open-cite", guide)
+        self.assertIn(f'data-csf-sha="{sha}"', guide)
+
+        css = (self.docs / "site-shell.css").read_text(encoding="utf-8")
+        self.assertIn(".csf-cite-btn", css)
+        self.assertIn(".csf-cite-label", css)
+
+        shell_js = (self.docs / "site-shell.js").read_text(encoding="utf-8")
+        self.assertIn("site-cite.js", shell_js)
+        self.assertIn("data-csf-open-cite", shell_js)
+
+        cite_js = (self.docs / "site-cite.js").read_text(encoding="utf-8")
+        self.assertIn("window.__csfCite =", cite_js)
+        self.assertIn("application/x-bibtex;charset=utf-8", cite_js)
+        self.assertIn("author       = {{", cite_js)
+        self.assertIn('"_": "\\\\_"', cite_js)
+        self.assertIn(r'"\u2286": "\\subseteq "', cite_js)
+        self.assertIn("window.__csfCiteContext", cite_js)
+
+        # Re-running build_site_shell is byte-for-byte idempotent.
+        before = {
+            p.relative_to(self.docs).as_posix(): p.read_bytes()
+            for p in sorted(self.docs.rglob("*")) if p.is_file()
+        }
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+        after = {
+            p.relative_to(self.docs).as_posix(): p.read_bytes()
+            for p in sorted(self.docs.rglob("*")) if p.is_file()
+        }
+        self.assertEqual(after, before)
+
 
 if __name__ == "__main__":
     unittest.main()

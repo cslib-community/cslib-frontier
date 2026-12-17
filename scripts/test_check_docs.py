@@ -1496,6 +1496,12 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         js_once = (self.docs / "jump-src.js").read_text()
         self.assertEqual(js_once.count(check_docs.COMPACT_JS_MARKER), 1)
         self.assertIn("\n;(() => {", js_once)
+        self.assertIn("site-cite.js", js_once)
+        self.assertIn("data-csf-cite-decl", js_once)
+        self.assertNotIn("data-csf-cite-decl", compacted)
+        css_once = (self.docs / "style.css").read_text()
+        self.assertIn(".csf-docgen-cite-btn", css_once)
+        self.assertIn(".csf-decl-cite", css_once)
         check_docs.check_internal_links(self.docs)
 
         # Missing external target encoded via data-m is still caught by check_internal_links.
@@ -1528,6 +1534,10 @@ class CheckConfigTests(unittest.TestCase):
         (self.root / "references.bib").write_text(bibliography)
         (self.root / "docbuild/docs").mkdir(parents=True)
         (self.root / "docbuild/docs/references.bib").write_text(bibliography)
+        (self.root / "CITATION.cff").write_text(
+            (Path(__file__).resolve().parents[1] / "CITATION.cff").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
         (self.root / "guide").mkdir()
         self.manifests = {
             "": [self.package("cslib", "a")],
@@ -1652,6 +1662,42 @@ class CheckConfigTests(unittest.TestCase):
                 redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             check_docs.main()
         self.assertEqual(raised.exception.code, 2)
+
+    def test_citation_cff_validation(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        check_docs.check_citation_cff(repo_root)
+
+        # Stdlib-only path (when PyYAML is absent) validates the real file cleanly.
+        with patch.dict(sys.modules, {"yaml": None}):
+            check_docs.check_citation_cff(repo_root)
+
+        # Missing CITATION.cff fails check_config.
+        cff = self.root / "CITATION.cff"
+        valid_text = cff.read_text(encoding="utf-8")
+        cff.unlink()
+        self.assert_failure("Missing CITATION.cff at repository root")
+
+        # Tab indentation is rejected.
+        cff.write_text(valid_text.replace("  - name:", "\t- name:"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "tab indentation"):
+            self.check()
+
+        # Wrong cff-version is rejected.
+        cff.write_text(valid_text.replace("cff-version: 1.2.0", "cff-version: 1.1.0"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "cff-version"):
+            self.check()
+
+        # Missing upstream CSLib reference is rejected.
+        cff.write_text(
+            valid_text.replace("https://github.com/leanprover/cslib", "https://example.org/other"),
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "leanprover/cslib"):
+            self.check()
+
+        # Restoring valid CFF passes again.
+        cff.write_text(valid_text, encoding="utf-8")
+        self.check()
 
 
 class DocsCachePreparationTests(unittest.TestCase):
