@@ -8,7 +8,9 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
+import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseGenerator
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.Sparse
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SparseAllCharInterpolation -- shake: keep
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -437,7 +439,7 @@ and hits a nonzero `3`-sparse rational polynomial. -/
 example :
     let fQ : MvPolynomial (Fin 3) ℚ :=
       C (3 / 2 : ℚ) * X 0 ^ 2 * X 2 + C (-5 / 7 : ℚ) * X 1 * X 2 ^ 2 + C 4
-    ((genSparsePitHittingSet 1 1 2).map (sparsePointToVec ℚ 1)).toFinset =
+    ((genSparsePitHittingSet 1 1 2).map (pointToVec ℚ 1)).toFinset =
       sparsePitQuerySet 1 1 2 (Nat.cast : ℕ → ℚ) ∧
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun p : ℕ × ℕ × ℕ => genSparsePitHittingSet p.1 p.2.1 p.2.2)
@@ -446,7 +448,7 @@ example :
       ksPrimeUpperBound 2 2 2 * (2 * ksPrimeUpperBound 2 2 2 + 1) ∧
     (∀ pt ∈ genSparsePitHittingSet 0 3 2, pt = []) ∧
     (∃ pt ∈ genSparsePitHittingSet 3 3 3, pt.length = 3 ∧
-      MvPolynomial.eval (sparsePointToVec ℚ 3 pt) fQ ≠ 0) := by
+      MvPolynomial.eval (pointToVec ℚ 3 pt) fQ ≠ 0) := by
   intro fQ
   set mA : Fin 3 →₀ ℕ := Finsupp.single 0 2 + Finsupp.single 2 1
   set mB : Fin 3 →₀ ℕ := Finsupp.single 1 1 + Finsupp.single 2 2

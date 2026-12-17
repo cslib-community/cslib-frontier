@@ -24,7 +24,17 @@ This module implements a native multi-tape polynomial-time hitting-set generator
 `genSparsePitHittingSet n d s` for `s`-sparse `n`-variate polynomials of total degree at most `d`,
 matching `sparsePitQuerySet n d s Nat.cast` from
 `CslibFrontier/Computability/Circuit/Arithmetic/PIT/SparseAllCharInterpolation.lean`
+and casting points via `Cslib.Circuits.Arithmetic.pointToVec` from
+`CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/Encoding.lean`
 ([KlivansSpielman2001]).
+
+## Relation to the literature
+
+This delivers an intermediate step toward #891, certifying the deterministic polynomial-time
+sparse hitting-set generator underlying the black-box sparse PIT pipeline of [KlivansSpielman2001]
+over fields of characteristic zero (with natural-number points casting uniformly into every
+semiring). Primary-source section/theorem locator verification and `CslibFrontierResults`
+registration remain open under #891.
 
 ## Encoding and scope
 
@@ -40,7 +50,6 @@ directly in deterministic polynomial time (`computableInPolyTime_genSparsePitHit
 
 * `Cslib.Circuits.Arithmetic.encSparseParams`: unary encoding of `(n, d, s)`.
 * `Cslib.Circuits.Arithmetic.genSparsePitHittingSet`: computable hitting-set point list.
-* `Cslib.Circuits.Arithmetic.sparsePointToVec`: casts a generated `List ℕ` point to `Fin n → F`.
 
 ## Main results
 
@@ -70,12 +79,18 @@ open Turing.MultiTapeTM SparseAllCharInterp
 
 /-! ### Encodings and computable generator -/
 
-/-- Unary encoding of a sparse hitting-set parameter triple `(n, d, s)`. -/
+/-- Unary encoding of a sparse hitting-set parameter triple `(n, d, s)` as a right-nested `encProd`
+of `encUnary` encodings (`n` and `d` framed, `s` unframed). -/
 abbrev encSparseParams : (ℕ × ℕ × ℕ) ↪ List Bool :=
   encProd encUnary (encProd encUnary encUnary)
 
 private def genSparsePitPrimes (n d s : ℕ) : List ℕ :=
   (List.range (ksPrimeUpperBound n d s + 1)).filter fun q => decide q.Prime
+
+private theorem mem_genSparsePitPrimes_iff {n d s q : ℕ} :
+    q ∈ genSparsePitPrimes n d s ↔ q ∈ ksPrimePool n d s := by
+  simp only [genSparsePitPrimes, List.mem_filter, List.mem_range, decide_eq_true_eq,
+    ksPrimePool, Nat.mem_primesLE, Nat.lt_succ_iff, and_comm]
 
 private def genSparsePitPoint (n d q j : ℕ) : List ℕ :=
   (List.range n).map fun i => j ^ ((d + 1) ^ i % q)
@@ -86,11 +101,6 @@ def genSparsePitHittingSet (n d s : ℕ) : List (List ℕ) :=
   (genSparsePitPrimes n d s).flatMap fun q =>
     (List.range (d * (q - 1) + 1)).map fun j =>
       genSparsePitPoint n d q j
-
-/-- Cast a generated `List ℕ` point to `Fin n → F` over any semiring `F` (zero-padding
-out-of-range coordinates). -/
-@[expose] def sparsePointToVec (F : Type*) [Semiring F] (n : ℕ) (pt : List ℕ) : Fin n → F :=
-  fun i => (pt.getD i.val 0 : F)
 
 /-! ### Length bounds and exact bridge to `sparsePitQuerySet` -/
 
@@ -107,16 +117,11 @@ theorem length_genSparsePitHittingSet_le (n d s : ℕ) :
       ksPrimeUpperBound n d s * (d * ksPrimeUpperBound n d s + 1) := by
   have hnodup : (genSparsePitPrimes n d s).Nodup :=
     List.Nodup.filter _ List.nodup_range
-  have hsub : (genSparsePitPrimes n d s).toFinset ⊆ Finset.Icc 1 (ksPrimeUpperBound n d s) := by
-    intro q hq
-    simp only [List.mem_toFinset, genSparsePitPrimes, List.mem_filter, List.mem_range,
-      decide_eq_true_eq] at hq
-    exact Finset.mem_Icc.mpr ⟨hq.2.one_le, Nat.lt_succ_iff.mp hq.1⟩
   have hplen : (genSparsePitPrimes n d s).length ≤ ksPrimeUpperBound n d s := by
-    calc (genSparsePitPrimes n d s).length
-        = (genSparsePitPrimes n d s).toFinset.card := (List.toFinset_card_of_nodup hnodup).symm
-      _ ≤ (Finset.Icc 1 (ksPrimeUpperBound n d s)).card := Finset.card_le_card hsub
-      _ = ksPrimeUpperBound n d s := by rw [Nat.card_Icc, Nat.add_sub_cancel]
+    rw [← List.toFinset_card_of_nodup hnodup]
+    have hsub : (genSparsePitPrimes n d s).toFinset ⊆ ksPrimePool n d s := fun q hq =>
+      mem_genSparsePitPrimes_iff.mp (List.mem_toFinset.mp hq)
+    exact (Finset.card_le_card hsub).trans (Nat.card_primesLE_le _)
   rw [genSparsePitHittingSet, List.length_flatMap]
   calc ((genSparsePitPrimes n d s).map fun q =>
           ((List.range (d * (q - 1) + 1)).map fun j => genSparsePitPoint n d q j).length).sum
@@ -130,15 +135,10 @@ theorem length_genSparsePitHittingSet_le (n d s : ℕ) :
     _ ≤ ksPrimeUpperBound n d s * (d * ksPrimeUpperBound n d s + 1) :=
         Nat.mul_le_mul_right _ hplen
 
-private theorem mem_genSparsePitPrimes_iff {n d s q : ℕ} :
-    q ∈ genSparsePitPrimes n d s ↔ q ∈ ksPrimePool n d s := by
-  simp only [genSparsePitPrimes, List.mem_filter, List.mem_range, decide_eq_true_eq,
-    ksPrimePool, Nat.mem_primesLE, Nat.lt_succ_iff, and_comm]
-
-private theorem sparsePointToVec_genSparsePitPoint {F : Type*} [Semiring F] (n d q j : ℕ) :
-    sparsePointToVec F n (genSparsePitPoint n d q j) = sparsePitPoint d q (j : F) := by
+private theorem pointToVec_genSparsePitPoint {F : Type*} [Semiring F] (n d q j : ℕ) :
+    pointToVec F n (genSparsePitPoint n d q j) = sparsePitPoint d q (j : F) := by
   funext i
-  simp only [sparsePointToVec, List.getD_eq_getElem?_getD, genSparsePitPoint,
+  simp only [pointToVec, List.getD_eq_getElem?_getD, genSparsePitPoint,
     List.getElem?_map, List.getElem?_range i.isLt, Option.map_some, Option.getD_some,
     Nat.cast_pow, sparsePitPoint, ksWeight]
 
@@ -147,21 +147,21 @@ private theorem sparsePointToVec_genSparsePitPoint {F : Type*} [Semiring F] (n d
 theorem mem_sparsePitQuerySet_iff_exists_mem_genSparsePitHittingSet {F : Type*} [Semiring F]
     [DecidableEq F] {n d s : ℕ} {v : Fin n → F} :
     v ∈ sparsePitQuerySet n d s (Nat.cast : ℕ → F) ↔
-      ∃ pt ∈ genSparsePitHittingSet n d s, sparsePointToVec F n pt = v := by
+      ∃ pt ∈ genSparsePitHittingSet n d s, pointToVec F n pt = v := by
   simp only [sparsePitQuerySet, genSparsePitHittingSet, Finset.mem_biUnion, Finset.mem_image,
     Finset.mem_range, List.mem_flatMap, List.mem_map, List.mem_range, mem_genSparsePitPrimes_iff]
   constructor
   · rintro ⟨q, hq, j, hj, rfl⟩
     exact ⟨genSparsePitPoint n d q j, ⟨q, hq, j, hj, rfl⟩,
-      sparsePointToVec_genSparsePitPoint n d q j⟩
+      pointToVec_genSparsePitPoint n d q j⟩
   · rintro ⟨pt, ⟨q, hq, j, hj, rfl⟩, rfl⟩
-    exact ⟨q, hq, j, hj, (sparsePointToVec_genSparsePitPoint n d q j).symm⟩
+    exact ⟨q, hq, j, hj, (pointToVec_genSparsePitPoint n d q j).symm⟩
 
 /-- Over any semiring `F`, casting `genSparsePitHittingSet n d s` into `Fin n → F` reproduces
 `sparsePitQuerySet n d s (Nat.cast : ℕ → F)` verbatim. -/
 theorem toFinset_map_genSparsePitHittingSet (F : Type*) [Semiring F] [DecidableEq F]
     (n d s : ℕ) :
-    ((genSparsePitHittingSet n d s).map (sparsePointToVec F n)).toFinset =
+    ((genSparsePitHittingSet n d s).map (pointToVec F n)).toFinset =
       sparsePitQuerySet n d s (Nat.cast : ℕ → F) := by
   ext v
   simp only [List.mem_toFinset, List.mem_map,
@@ -173,7 +173,7 @@ injective on `Finset.range (d * ksPrimeUpperBound n d s + 1)`, the generated lis
 theorem isHittingSet_genSparsePitHittingSet_of_injOn (F : Type*) [Field F] [DecidableEq F]
     (n d s : ℕ)
     (hv : Set.InjOn (Nat.cast : ℕ → F) (Finset.range (d * ksPrimeUpperBound n d s + 1))) :
-    IsHittingSet (((genSparsePitHittingSet n d s).map (sparsePointToVec F n)).toFinset)
+    IsHittingSet (((genSparsePitHittingSet n d s).map (pointToVec F n)).toFinset)
       {f : MvPolynomial (Fin n) F | f.totalDegree ≤ d ∧ f.support.card ≤ s} := by
   rw [toFinset_map_genSparsePitHittingSet]
   exact isHittingSet_sparsePitQuerySet n d s hv
@@ -183,7 +183,7 @@ theorem isHittingSet_genSparsePitHittingSet_of_injOn (F : Type*) [Field F] [Deci
 f.support.card ≤ s}`. -/
 theorem isHittingSet_genSparsePitHittingSet (F : Type*) [Field F] [CharZero F] [DecidableEq F]
     (n d s : ℕ) :
-    IsHittingSet (((genSparsePitHittingSet n d s).map (sparsePointToVec F n)).toFinset)
+    IsHittingSet (((genSparsePitHittingSet n d s).map (pointToVec F n)).toFinset)
       {f : MvPolynomial (Fin n) F | f.totalDegree ≤ d ∧ f.support.card ≤ s} :=
   isHittingSet_genSparsePitHittingSet_of_injOn F n d s Nat.cast_injective.injOn
 
@@ -194,7 +194,7 @@ theorem exists_mem_genSparsePitHittingSet_eval_ne_zero {F : Type*} [Field F] [Ch
     {n d s : ℕ} {f : MvPolynomial (Fin n) F} (hdeg : f.totalDegree ≤ d)
     (hsp : f.support.card ≤ s) (hf0 : f ≠ 0) :
     ∃ pt ∈ genSparsePitHittingSet n d s,
-      pt.length = n ∧ MvPolynomial.eval (sparsePointToVec F n pt) f ≠ 0 := by
+      pt.length = n ∧ MvPolynomial.eval (pointToVec F n pt) f ≠ 0 := by
   classical
   have hmem := isHittingSet_genSparsePitHittingSet F n d s f ⟨hdeg, hsp⟩ hf0
   obtain ⟨v, hv, hne⟩ := hmem
@@ -287,7 +287,7 @@ private example (d s : ℕ) :
 private example :
     ∃ pt ∈ genSparsePitHittingSet 1 1 2,
       pt.length = 1 ∧
-        MvPolynomial.eval (sparsePointToVec ℚ 1 pt)
+        MvPolynomial.eval (pointToVec ℚ 1 pt)
           ((MvPolynomial.X 0 : MvPolynomial (Fin 1) ℚ) - 1) ≠ 0 := by
   set f : MvPolynomial (Fin 1) ℚ := (MvPolynomial.X 0 : MvPolynomial (Fin 1) ℚ) - 1
   have hf : f = MvPolynomial.monomial (Finsupp.single (0 : Fin 1) 1) (1 : ℚ) +

@@ -7,20 +7,19 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseGenerator
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPiEncoding
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
+import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseGenerator
 import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
-import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Foundations.Data.Nat.Min
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -33,6 +32,13 @@ This module combines the Klivans–Spielman sparse hitting-set generator
 polynomial-time rational evaluation (`SigmaPiEncoding.lean`)
 to establish deterministic `PromiseP` and `P` membership results for sparse PIT over `ℚ`
 ([KlivansSpielman2001]).
+
+## Relation to the literature
+
+This delivers an intermediate deterministic polynomial-time (`PromiseP` and `P`) sparse PIT step
+over `ℚ` toward #891, combining the hitting-set generator of [KlivansSpielman2001] with exact
+rational formula and bounded-product-depth circuit evaluation. Primary-source section/theorem
+locator verification and `CslibFrontierResults` registration remain open under #891.
 
 ## Main definitions and scope
 
@@ -52,7 +58,8 @@ to establish deterministic `PromiseP` and `P` membership results for sparse PIT 
 * `Cslib.Circuits.Arithmetic.SPFormula.monomialBound`,
   `Cslib.Circuits.Arithmetic.MonomialBoundedFormulaPIT`: unpromised decision problem in `P` for
   formulas whose syntactic expansion bound `F.monomialBound` is at most `F.nodeCount ^ k` (for any
-  fixed `k : ℕ`, covering `ΣΠ` and bounded-product-fanin `ΣΠ^{[k]}Σ` formulas).
+  fixed `k : ℕ`, covering `ΣΠ` and bounded-product-fanin `ΣΠ^{[k]}Σ` formulas for `k ≥ 1`; at
+  `k = 0`, `nodeCount ^ 0 = 1` excludes sums of two or more terms).
 
 ## Main results
 
@@ -100,13 +107,8 @@ private def decideSparseFormulaPIT (F : Σ n, SPFormula ℚ n) (s : ℕ) : Bool 
 @[local fun_prop]
 private theorem computableInPolyTime_spFormula_arity {α : Type} {encIn : α ↪ List Bool}
     {F : α → Σ n, SPFormula ℚ n} (hF : ComputableInPolyTime F encIn encRatSPFormula) :
-    ComputableInPolyTime (fun a => (F a).1) encIn encUnary := by
-  have harity : ComputableInPolyTime (fun F : Σ n, SPFormula ℚ n => F.1)
-      encRatSPFormula encUnary := by
-    unfold encRatSPFormula
-    exact (ComputableInPolyTime.sigmaView encUnary (encList encRatSPToken)
-      (fun _ (F : SPFormula ℚ _) => F.toRPN) fun _ _ => rfl).fst'
-  exact harity.comp hF
+    ComputableInPolyTime (fun a => (F a).1) encIn encUnary :=
+  computableInPolyTime_spFormula_arity_rpn.fst'.comp hF
 
 @[local fun_prop]
 private theorem computableInPolyTime_spFormula_nodeCount' {α : Type} {encIn : α ↪ List Bool}
@@ -126,25 +128,26 @@ private theorem computableInPolyTime_genSparsePitHittingSet_comp {α : Type}
     polytime
   exact computableInPolyTime_genSparsePitHittingSet.comp hp
 
+private theorem computableInPolyTime_allPointsZero {α : Type} {encIn : α ↪ List Bool}
+    {pts : α → List (List ℕ)} {evalFn : α → List ℕ → ℚ}
+    (hpts : ComputableInPolyTime pts encIn encNatPointList)
+    (heval : ComputableInPolyTime (fun q : α × List ℕ => evalFn q.1 q.2)
+      (encProd encIn (encList encNat)) encRat) :
+    ComputableInPolyTime (fun a => (pts a).all fun pt => decide (evalFn a pt = 0))
+      encIn encBool :=
+  ComputableInPolyTime.allWithInput hpts (ComputableInPolyTime.rat_isZero' heval)
+
 @[local fun_prop]
 private theorem computableInPolyTime_decideSparseFormulaPIT :
     ComputableInPolyTime
       (fun p : (Σ n, SPFormula ℚ n) × ℕ => decideSparseFormulaPIT p.1 p.2)
       (encProd encRatSPFormula encUnary) encBool := by
-  have hpts : ComputableInPolyTime
-      (fun p : (Σ n, SPFormula ℚ n) × ℕ => genSparsePitHittingSet p.1.1 p.1.2.nodeCount p.2)
-      (encProd encRatSPFormula encUnary) encNatPointList := by
+  have harg : ComputableInPolyTime
+      (fun q : ((Σ n, SPFormula ℚ n) × ℕ) × List ℕ => (q.1.1, q.2))
+      (encProd (encProd encRatSPFormula encUnary) (encList encNat)) encRatSPFormulaInput := by
     polytime
-  have heval : ComputableInPolyTime
-      (fun q : ((Σ n, SPFormula ℚ n) × ℕ) × List ℕ =>
-        decide (q.1.1.2.eval (sigmaPiInterpretation ℚ) (fun i => (q.2.getD i.val 0 : ℚ)) = 0))
-      (encProd (encProd encRatSPFormula encUnary) (encList encNat)) encBool := by
-    have harg : ComputableInPolyTime
-        (fun q : ((Σ n, SPFormula ℚ n) × ℕ) × List ℕ => (q.1.1, q.2))
-        (encProd (encProd encRatSPFormula encUnary) (encList encNat)) encRatSPFormulaInput := by
-      polytime
-    exact ComputableInPolyTime.rat_isZero' (computableInPolyTime_evalSPFormula.comp harg)
-  exact (ComputableInPolyTime.allWithInput hpts heval).of_enc_eq fun _ => rfl
+  exact (computableInPolyTime_allPointsZero (by polytime)
+    (computableInPolyTime_evalSPFormula.comp harg)).of_enc_eq fun _ => rfl
 
 private theorem decideSparseFormulaPIT_solvedBy_yes {F : Σ n, SPFormula ℚ n} {s : ℕ}
     (h0 : F.2.polynomial = 0) : decideSparseFormulaPIT F s = true := by
@@ -231,29 +234,10 @@ private theorem wireSize_le_length_encRatSPCircuit (C : Σ n, SPCircuit ℚ n) :
   dsimp only at *
   omega
 
-@[local fun_prop]
-private theorem unary_pow_const {α : Type} {encIn : α ↪ List Bool} (Δ : ℕ)
-    {x : α → ℕ} (hx : ComputableInPolyTime x encIn encUnary) :
-    ComputableInPolyTime (fun a => x a ^ Δ) encIn encUnary := by
-  induction Δ with
-  | zero =>
-    simp only [pow_zero]
-    polytime
-  | succ k ih =>
-    simp only [pow_succ]
-    polytime
-
 private def decideSparseCircuitPIT (Δ : ℕ) (C : Σ n, SPCircuit ℚ n) (s : ℕ) : Bool :=
   decide (C.2.productDepth ≤ Δ) &&
     (genSparsePitHittingSet C.1 ((encRatSPCircuit C).length ^ Δ) s).all fun pt =>
       decide (evalSPCircuitBounded Δ C pt = 0)
-
-@[local fun_prop]
-private theorem computableInPolyTime_spCircuit_arity {α : Type} {encIn : α ↪ List Bool}
-    {C : α → Σ n, SPCircuit ℚ n} (hC : ComputableInPolyTime C encIn encRatSPCircuit) :
-    ComputableInPolyTime (fun a => (C a).1) encIn encUnary :=
-  (Circuit.computableInPolyTime_arity_code (σ := sigmaPiSignature ℚ)
-    (SigmaPiOp.encoding encRat) 1).fst'.comp hC
 
 @[local fun_prop]
 private theorem computableInPolyTime_encRatSPCircuit_length {α : Type} {encIn : α ↪ List Bool}
@@ -271,30 +255,29 @@ private theorem computableInPolyTime_decideSparseCircuitPIT (Δ : ℕ) :
     ComputableInPolyTime
       (fun p : (Σ n, SPCircuit ℚ n) × ℕ => decideSparseCircuitPIT Δ p.1 p.2)
       (encProd encRatSPCircuit encUnary) encBool := by
+  have _ : ComputableInPolyTime
+      (fun p : (Σ n, SPCircuit ℚ n) × ℕ => (encRatSPCircuit p.1).length ^ Δ)
+      (encProd encRatSPCircuit encUnary) encUnary :=
+    (ComputableInPolyTime.unary_pow Δ).comp (by polytime)
   have hpd : ComputableInPolyTime
       (fun p : (Σ n, SPCircuit ℚ n) × ℕ => decide (p.1.2.productDepth ≤ Δ))
-      (encProd encRatSPCircuit encUnary) encBool := by
-    have hpair : ComputableInPolyTime
-        (fun p : (Σ n, SPCircuit ℚ n) × ℕ => (p.1.2.productDepth, Δ))
-        (encProd encRatSPCircuit encUnary) (encProd encUnary encUnary) := by
-      polytime
-    exact ComputableInPolyTime.unary_le.comp hpair
-  have hpts : ComputableInPolyTime
-      (fun p : (Σ n, SPCircuit ℚ n) × ℕ =>
-        genSparsePitHittingSet p.1.1 ((encRatSPCircuit p.1).length ^ Δ) p.2)
-      (encProd encRatSPCircuit encUnary) encNatPointList := by
+      (encProd encRatSPCircuit encUnary) encBool :=
+    ComputableInPolyTime.unary_le.comp
+      (show ComputableInPolyTime
+          (fun p : (Σ n, SPCircuit ℚ n) × ℕ => (p.1.2.productDepth, Δ))
+          (encProd encRatSPCircuit encUnary) (encProd encUnary encUnary) by polytime)
+  have harg : ComputableInPolyTime
+      (fun q : ((Σ n, SPCircuit ℚ n) × ℕ) × List ℕ => (q.1.1, q.2))
+      (encProd (encProd encRatSPCircuit encUnary) (encList encNat)) encRatSPCircuitInput := by
     polytime
-  have heval : ComputableInPolyTime
-      (fun q : ((Σ n, SPCircuit ℚ n) × ℕ) × List ℕ =>
-        decide (evalSPCircuitBounded Δ q.1.1 q.2 = 0))
-      (encProd (encProd encRatSPCircuit encUnary) (encList encNat)) encBool := by
-    have harg : ComputableInPolyTime
-        (fun q : ((Σ n, SPCircuit ℚ n) × ℕ) × List ℕ => (q.1.1, q.2))
-        (encProd (encProd encRatSPCircuit encUnary) (encList encNat)) encRatSPCircuitInput := by
-      polytime
-    exact ComputableInPolyTime.rat_isZero' ((computableInPolyTime_evalSPCircuitBounded Δ).comp harg)
-  exact (ComputableInPolyTime.bool_and.comp
-    (hpd.prod (ComputableInPolyTime.allWithInput hpts heval))).of_enc_eq fun _ => rfl
+  have hall : ComputableInPolyTime
+      (fun p : (Σ n, SPCircuit ℚ n) × ℕ =>
+        (genSparsePitHittingSet p.1.1 ((encRatSPCircuit p.1).length ^ Δ) p.2).all fun pt =>
+          decide (evalSPCircuitBounded Δ p.1 pt = 0))
+      (encProd encRatSPCircuit encUnary) encBool :=
+    computableInPolyTime_allPointsZero (by polytime)
+      ((computableInPolyTime_evalSPCircuitBounded Δ).comp harg)
+  exact (ComputableInPolyTime.bool_and.comp (hpd.prod hall)).of_enc_eq fun _ => rfl
 
 /-- **Sparse bounded-product-depth `SPCircuit` PIT over `ℚ` lies in `PromiseP`:** for every
 fixed `Δ : ℕ`, unbounded-fan-in rational DAGs of product-depth at most `Δ` paired with unary
@@ -368,7 +351,8 @@ theorem SPFormula.card_support_polynomial_le_monomialBound {K : Type*} [CommSemi
 
 /-- Unpromised **monomial-bounded sparse formula PIT** over `ℚ`: rational formulas whose syntactic
 expansion bound `F.2.monomialBound` is at most `F.2.nodeCount ^ k` (for a fixed `k : ℕ`, covering
-`ΣΠ` and bounded-product-fanin `ΣΠ^{[k]}Σ` formulas) and whose formal polynomial is `0`. -/
+`ΣΠ` and bounded-product-fanin `ΣΠ^{[k]}Σ` formulas for `k ≥ 1`; at `k = 0`, `nodeCount ^ 0 = 1`
+excludes sums of two or more terms) and whose formal polynomial is `0`. -/
 @[expose] def MonomialBoundedFormulaPIT (k : ℕ) : Set (Σ n, SPFormula ℚ n) :=
   {F | F.2.monomialBound ≤ F.2.nodeCount ^ k ∧ F.2.polynomial = 0}
 
@@ -378,15 +362,6 @@ private def cappedAdd (c : ℕ) (l : List ℕ) : ℕ :=
 private def cappedMul (c : ℕ) (l : List ℕ) : ℕ :=
   l.foldl (fun acc x => min c (acc * x)) (min c 1)
 
-private theorem min_min_mul (c a x : ℕ) : min c (min c a * x) = min c (a * x) := by
-  by_cases hx : x = 0
-  · simp [hx]
-  · by_cases ha : c ≤ a
-    · have hx1 : 1 ≤ x := Nat.pos_of_ne_zero hx
-      rw [min_eq_left ha, min_eq_left (Nat.le_mul_of_pos_right c hx1),
-        min_eq_left (ha.trans (Nat.le_mul_of_pos_right a hx1))]
-    · rw [min_eq_right (Nat.lt_of_not_ge ha).le]
-
 private theorem cappedAdd_eq (c : ℕ) (l : List ℕ) : cappedAdd c l = min c l.sum := by
   have hgen : ∀ (l : List ℕ) (acc : ℕ),
       l.foldl (fun a x => min c (a + x)) (min c acc) = min c (acc + l.sum) := by
@@ -395,8 +370,7 @@ private theorem cappedAdd_eq (c : ℕ) (l : List ℕ) : cappedAdd c l = min c l.
     | nil => simp
     | cons x rest ih =>
       intro acc
-      rw [List.foldl_cons, show min c (min c acc + x) = min c (acc + x) by omega, ih,
-        List.sum_cons, Nat.add_assoc]
+      rw [List.foldl_cons, Nat.min_min_add, ih, List.sum_cons, Nat.add_assoc]
   simpa [cappedAdd] using hgen l 0
 
 private theorem cappedMul_eq (c : ℕ) (l : List ℕ) : cappedMul c l = min c l.prod := by
@@ -407,7 +381,7 @@ private theorem cappedMul_eq (c : ℕ) (l : List ℕ) : cappedMul c l = min c l.
     | nil => simp
     | cons x rest ih =>
       intro acc
-      rw [List.foldl_cons, min_min_mul, ih, List.prod_cons, Nat.mul_assoc]
+      rw [List.foldl_cons, Cslib.ForMathlib.Nat.min_min_mul, ih, List.prod_cons, Nat.mul_assoc]
   simpa [cappedMul] using hgen l 1
 
 private theorem min_map_sum (c : ℕ) (l : List ℕ) : min c (l.map (min c)).sum = min c l.sum := by
@@ -415,9 +389,7 @@ private theorem min_map_sum (c : ℕ) (l : List ℕ) : min c (l.map (min c)).sum
   | nil => simp
   | cons a rest ih =>
     simp only [List.map_cons, List.sum_cons]
-    have h1 : min c (min c a + (rest.map (min c)).sum) = min c (a + (rest.map (min c)).sum) := by
-      omega
-    rw [h1, Nat.add_comm a, Nat.add_comm a rest.sum]
+    rw [Nat.min_min_add, Nat.add_comm a, Nat.add_comm a rest.sum]
     omega
 
 private theorem min_map_prod (c : ℕ) (l : List ℕ) : min c (l.map (min c)).prod = min c l.prod := by
@@ -425,7 +397,9 @@ private theorem min_map_prod (c : ℕ) (l : List ℕ) : min c (l.map (min c)).pr
   | nil => simp
   | cons a rest ih =>
     simp only [List.map_cons, List.prod_cons]
-    rw [min_min_mul, Nat.mul_comm a, ← min_min_mul c _ a, ih, min_min_mul, Nat.mul_comm _ a]
+    rw [Cslib.ForMathlib.Nat.min_min_mul, Nat.mul_comm a,
+      ← Cslib.ForMathlib.Nat.min_min_mul c _ a, ih, Cslib.ForMathlib.Nat.min_min_mul,
+      Nat.mul_comm _ a]
 
 private def monomialBoundRPNStep (cap : ℕ) (st : List ℕ) (tok : ℕ ⊕ SigmaPiOp ℚ) : List ℕ :=
   match tok with
@@ -434,15 +408,6 @@ private def monomialBoundRPNStep (cap : ℕ) (st : List ℕ) (tok : ℕ ⊕ Sigm
   | .inr (.add m _) => cappedAdd (cap + 1) (st.take m) :: st.drop m
   | .inr (.mul m) => cappedMul (cap + 1) (st.take (min st.length m)) :: st.drop (min st.length m)
 
-private theorem foldl_flatMap_push {ι α β : Type*} (step : List β → α → List β)
-    (toks : ι → List α) (val : ι → β)
-    (ht : ∀ (i : ι) (s : List β), (toks i).foldl step s = val i :: s)
-    (xs : List ι) (s : List β) :
-    (xs.flatMap toks).foldl step s = (xs.map val).reverse ++ s := by
-  induction xs generalizing s with
-  | nil => simp
-  | cons x rest ih => simp [List.flatMap_cons, List.foldl_append, ht x s, ih]
-
 private theorem foldl_monomialBoundRPNStep {n : ℕ} (cap : ℕ) (F : SPFormula ℚ n) (s : List ℕ) :
     (SPFormula.toRPN F).foldl (monomialBoundRPNStep cap) s =
       min (cap + 1) F.monomialBound :: s := by
@@ -450,7 +415,7 @@ private theorem foldl_monomialBoundRPNStep {n : ℕ} (cap : ℕ) (F : SPFormula 
   | input i => rfl
   | gate op args ih =>
     rw [SPFormula.toRPN, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      foldl_flatMap_push (monomialBoundRPNStep cap) (fun j => SPFormula.toRPN (args j))
+      SPFormula.foldl_flatMap_push (monomialBoundRPNStep cap) (fun j => SPFormula.toRPN (args j))
         (fun j => min (cap + 1) (SPFormula.monomialBound (args j))) ih
         (List.finRange op.arity) s, ← List.ofFn_eq_map]
     have hlen :
@@ -474,41 +439,35 @@ private theorem foldl_monomialBoundRPNStep {n : ℕ} (cap : ℕ) (F : SPFormula 
         ← List.map_ofFn, min_map_prod, List.prod_ofFn]
       rfl
 
+private theorem computableInPolyTime_cappedFold (op : ℕ → ℕ → ℕ)
+    (hstep : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => min q.1.1 (op q.1.2 q.2))
+      (encProd (encProd encUnary encUnary) encUnary) encUnary)
+    {init : ℕ → ℕ} (hinit : ComputableInPolyTime init encUnary encUnary)
+    (hinit_le : ∀ c, init c ≤ c) :
+    ComputableInPolyTime
+      (fun p : ℕ × List ℕ => p.2.foldl (fun acc x => min p.1 (op acc x)) (init p.1))
+      (encProd encUnary (encList encUnary)) encUnary := by
+  have hfst : ComputableInPolyTime (fun p : ℕ × List ℕ => p.1)
+      (encProd encUnary (encList encUnary)) encUnary := by
+    polytime
+  exact ComputableInPolyTime.foldlWith_inv (encB := encUnary)
+    (step := fun c acc x => min c (op acc x))
+    hfst (by polytime) (hinit.comp hfst) hstep
+    (fun p acc => acc ≤ p.1) (fun p => hinit_le p.1) (fun _ _ _ _ _ => min_le_left _ _)
+    (ComputableInPolyTime.polyBounded_length hfst)
+    fun _ _ h => by simpa [encUnary_apply] using Nat.succ_le_succ h
+
+@[local fun_prop]
 private theorem computableInPolyTime_cappedAdd :
     ComputableInPolyTime (fun p : ℕ × List ℕ => cappedAdd p.1 p.2)
-      (encProd encUnary (encList encUnary)) encUnary := by
-  unfold cappedAdd
-  have hstep : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => min q.1.1 (q.1.2 + q.2))
-      (encProd (encProd encUnary encUnary) encUnary) encUnary := by
-    polytime
-  have hbd : PolyBounded (fun p : ℕ × List ℕ => (encProd encUnary (encList encUnary) p).length)
-      (fun p => (encUnary p.1).length) :=
-    ComputableInPolyTime.polyBounded_length (.fst encUnary (encList encUnary))
-  exact ComputableInPolyTime.foldlWith_inv (encB := encUnary)
-    (step := fun c acc x => min c (acc + x))
-    (.fst _ _) (.snd _ _) (.const 0) hstep
-    (fun p acc => acc ≤ p.1) (fun _ => Nat.zero_le _) (fun _ _ _ _ _ => min_le_left _ _)
-    hbd fun _ _ h => by simpa [encUnary_apply] using Nat.succ_le_succ h
+      (encProd encUnary (encList encUnary)) encUnary :=
+  computableInPolyTime_cappedFold (· + ·) (by polytime) (.const 0) Nat.zero_le
 
+@[local fun_prop]
 private theorem computableInPolyTime_cappedMul :
     ComputableInPolyTime (fun p : ℕ × List ℕ => cappedMul p.1 p.2)
-      (encProd encUnary (encList encUnary)) encUnary := by
-  unfold cappedMul
-  have hinit : ComputableInPolyTime (fun p : ℕ × List ℕ => min p.1 1)
       (encProd encUnary (encList encUnary)) encUnary :=
-    ComputableInPolyTime.unary_min.comp
-      ((ComputableInPolyTime.fst encUnary (encList encUnary)).prod (.const 1))
-  have hstep : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => min q.1.1 (q.1.2 * q.2))
-      (encProd (encProd encUnary encUnary) encUnary) encUnary := by
-    polytime
-  have hbd : PolyBounded (fun p : ℕ × List ℕ => (encProd encUnary (encList encUnary) p).length)
-      (fun p => (encUnary p.1).length) :=
-    ComputableInPolyTime.polyBounded_length (.fst encUnary (encList encUnary))
-  exact ComputableInPolyTime.foldlWith_inv (encB := encUnary)
-    (step := fun c acc x => min c (acc * x))
-    (.fst _ _) (.snd _ _) hinit hstep
-    (fun p acc => acc ≤ p.1) (fun _ => min_le_left _ _) (fun _ _ _ _ _ => min_le_left _ _)
-    hbd fun _ _ h => by simpa [encUnary_apply] using Nat.succ_le_succ h
+  computableInPolyTime_cappedFold (· * ·) (by polytime) (by polytime) fun _ => min_le_left _ _
 
 private theorem computableInPolyTime_monomialBoundRPNStep :
     ComputableInPolyTime
@@ -517,65 +476,43 @@ private theorem computableInPolyTime_monomialBoundRPNStep :
   let encSt := encProd encUnary (encList encUnary)
   let encOp := SigmaPiOp.encoding encRat
   let encInOp := encProd encSt encOp
-  have _ := computableInPolyTime_cappedAdd
-  have _ := computableInPolyTime_cappedMul
-  have hraw : ComputableInPolyTime (fun p : (ℕ × List ℕ) × SigmaPiOp ℚ => SigmaPiOp.equivSum p.2)
-      encInOp (encSum (encList encRat) (encSum encNat encRat)) :=
-    (ComputableInPolyTime.snd encSt encOp).of_enc_eq fun _ => rfl
-  have hmuc : ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × SigmaPiOp ℚ) × (ℕ ⊕ ℚ) =>
-        q.2.elim
-          (fun m => cappedMul (q.1.1.1 + 1) (q.1.1.2.take (min q.1.1.2.length m)) ::
-            q.1.1.2.drop (min q.1.1.2.length m))
-          (fun _ => min (q.1.1.1 + 1) 1 :: q.1.1.2))
-      (encProd encInOp (encSum encNat encRat)) (encList encUnary) :=
-    ComputableInPolyTime.sumElimWithInput (.snd encInOp _) (by polytime) (by polytime)
   have hop : ComputableInPolyTime
       (fun p : (ℕ × List ℕ) × SigmaPiOp ℚ => monomialBoundRPNStep p.1.1 p.1.2 (.inr p.2))
       encInOp (encList encUnary) := by
-    refine (ComputableInPolyTime.sumElimWithInput hraw
-      (left := fun q cs =>
-        cappedAdd (q.1.1 + 1) (q.1.2.take cs.length) :: q.1.2.drop cs.length)
-      (right := fun q nr =>
-        nr.elim
-          (fun m => cappedMul (q.1.1 + 1) (q.1.2.take (min q.1.2.length m)) ::
-            q.1.2.drop (min q.1.2.length m))
-          (fun _ => min (q.1.1 + 1) 1 :: q.1.2))
-      (by polytime) hmuc).of_enc_eq ?_
+    refine (sum3ElimWithInput
+      (show ComputableInPolyTime (fun p : (ℕ × List ℕ) × SigmaPiOp ℚ => SigmaPiOp.equivSum p.2)
+        encInOp (encSum (encList encRat) (encSum encNat encRat)) from
+        (ComputableInPolyTime.snd encSt encOp).of_enc_eq fun _ => rfl)
+      (fA := fun q =>
+        cappedAdd (q.1.1.1 + 1) (q.1.1.2.take q.2.length) :: q.1.1.2.drop q.2.length)
+      (fB := fun q =>
+        let k := min q.1.1.2.length q.2
+        cappedMul (q.1.1.1 + 1) (q.1.1.2.take k) :: q.1.1.2.drop k)
+      (fD := fun q => min (q.1.1.1 + 1) 1 :: q.1.1.2)
+      (by polytime) (by polytime) (by polytime)).of_enc_eq ?_
     rintro ⟨⟨cap, st⟩, op⟩
     cases op
     · simp only [SigmaPiOp.equivSum, Equiv.coe_fn_mk, Sum.elim_inl, monomialBoundRPNStep,
         List.length_ofFn]
     · rfl
     · rfl
-  have hop' : ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × (ℕ ⊕ SigmaPiOp ℚ)) × SigmaPiOp ℚ =>
-        monomialBoundRPNStep q.1.1.1 q.1.1.2 (.inr q.2))
-      (encProd (encProd encSt encRatSPToken) encOp) (encList encUnary) :=
-    hop.comp
-      (((ComputableInPolyTime.fst encSt encRatSPToken).comp (.fst _ _)).prod (.snd _ _))
   refine (ComputableInPolyTime.sumElimWithInput (eg := encProd encSt encRatSPToken)
     (ea := encNat) (eb := encOp) (value := Prod.snd)
     (left := fun p _ => min (p.1.1 + 1) 1 :: p.1.2)
     (right := fun p op => monomialBoundRPNStep p.1.1 p.1.2 (.inr op))
-    (by polytime) (by polytime) hop').of_enc_eq ?_
+    (by polytime) (by polytime)
+    (hop.comp (((ComputableInPolyTime.fst encSt encRatSPToken).comp (.fst _ _)).prod
+      (.snd _ _)))).of_enc_eq ?_
   rintro ⟨⟨cap, st⟩, i | op⟩ <;> rfl
 
 @[local fun_prop]
 private theorem computableInPolyTime_cappedMonomialBound :
     ComputableInPolyTime (fun p : (Σ n, SPFormula ℚ n) × ℕ => min (p.2 + 1) p.1.2.monomialBound)
       (encProd encRatSPFormula encUnary) encUnary := by
-  have harityRPN : ComputableInPolyTime
-      (fun F : Σ n, SPFormula ℚ n => (F.1, SPFormula.toRPN F.2))
-      encRatSPFormula (encProd encUnary (encList encRatSPToken)) := by
-    unfold encRatSPFormula
-    exact ComputableInPolyTime.sigmaView encUnary (encList encRatSPToken)
-      (fun _ F => SPFormula.toRPN F) fun _ _ => rfl
-  have hrpn : ComputableInPolyTime
-      (fun p : (Σ n, SPFormula ℚ n) × ℕ => SPFormula.toRPN p.1.2)
-      (encProd encRatSPFormula encUnary) (encList encRatSPToken) :=
-    harityRPN.snd'.comp (by polytime)
-  have hfold := (ComputableInPolyTime.foldlWith_spec (.snd _ _) hrpn (.const ([] : List ℕ))
+  have hfold := (ComputableInPolyTime.foldlWith_spec (.snd _ _)
+    (computableInPolyTime_spFormula_arity_rpn.snd'.comp
+      (show ComputableInPolyTime (fun p : (Σ n, SPFormula ℚ n) × ℕ => p.1) _ _ by polytime))
+    (.const ([] : List ℕ))
     computableInPolyTime_monomialBoundRPNStep
     (invariant := fun p consumed st => st.length ≤ consumed.length ∧ ∀ v ∈ st, v ≤ p.2 + 1)
     (fun _ => ⟨le_rfl, by simp⟩)
@@ -601,16 +538,13 @@ private theorem computableInPolyTime_cappedMonomialBound :
     (fun p consumed st hpre hinv => by
       have hc : consumed.length ≤ (encProd encRatSPFormula encUnary p).length :=
         hpre.length_le.trans (by
+          dsimp only [Function.comp_def]
           rw [SPFormula.length_toRPN]
           exact (nodeCount_le_length_encRatSPFormula p.1).trans (by enc_len))
       have hb : p.2 + 1 ≤ (encProd encRatSPFormula encUnary p).length + 1 := by enc_len
       exact length_encList_unary_le (hinv.1.trans hc) fun v hv => (hinv.2 v hv).trans hb)).1
   exact (ComputableInPolyTime.listHeadDWithInput hfold (.const 0)).of_enc_eq fun p => by
     simp [foldl_monomialBoundRPNStep]
-
-private theorem min_succ_le_self_iff (a b : ℕ) : min (a + 1) b ≤ a ↔ b ≤ a := by
-  rw [min_le_iff]
-  constructor <;> omega
 
 /-- **Unpromised polynomial-time sparse PIT over `ℚ`:** for every fixed `k : ℕ`, deciding
 whether `F : Σ n, SPFormula ℚ n` satisfies `F.2.monomialBound ≤ F.2.nodeCount ^ k` and
@@ -634,7 +568,8 @@ theorem monomialBoundedFormulaPIT_mem_P (k : ℕ) :
         encRatSPFormula (encProd encUnary encUnary) := by
       polytime
     exact (ComputableInPolyTime.unary_le.comp hcmp).of_enc_eq fun F =>
-      congrArg encBool (decide_eq_decide.2 (min_succ_le_self_iff _ _).symm)
+      congrArg encBool (decide_eq_decide.2 ⟨fun h => min_le_of_right_le h,
+        fun h => (min_le_iff.1 h).resolve_left (Nat.not_succ_le_self _)⟩)
   have _ : ComputableInPolyTime
       (fun F : Σ n, SPFormula ℚ n => decideSparseFormulaPIT F (F.2.nodeCount ^ k))
       encRatSPFormula encBool :=
