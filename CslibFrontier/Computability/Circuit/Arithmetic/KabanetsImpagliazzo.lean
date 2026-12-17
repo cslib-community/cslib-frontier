@@ -98,20 +98,20 @@ circuits with division in [KabanetsImpagliazzo2004]). Circuit-free word-returnin
 `zeroOnePermanentOracle`) live in
 `CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle`,
 `CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.FunctionOracle` bridges
-`PWithFunctionOracle intPermanentOracle` to `NP ∩ coNP` for encoded bit-size division-free `ℤ`
-and `ℚ`-division circuits (`IntPIT`), and
-`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted` extends both
-bit-graph verification and word-returning `PWithFunctionOracle` / `NPWithFunctionOracle`
-`intPermanentOracle` (with `zeroOnePermanentOracle` equivalent via
-`Problems.Permanent.FunctionOracle`) to division-free unrestricted-constant `VP ℤ` and
+`PWithFunctionOracle intPermanentOracle` (and `zeroOnePermanentOracle` via
+`Problems.Permanent.FunctionOracle`) to `NP ∩ coNP` for encoded bit-size division-free `ℤ` and
+`ℚ`-division circuits (`IntPIT`) as well as division-free unrestricted-constant `VP ℤ` (`ModPIT`,
+via `CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted`), while
+`KabanetsImpagliazzo.Unrestricted` provides unregistered restricted-model intermediate steps (via
+`bitGraph encBoolTable ZeroOnePermanent`) for division-free unrestricted-constant `VP ℤ` and
 `PolynomialFamily.HasSubexpSizeCircuits` from large-prime `ModPIT`, `coRP ⊆ NSUBEXP`,
-`coRP ⊆ NP`, and `BPP = P` (unregistered steps deferred under #16470 until the source-checked
-registry update; removing or demoting this module's three weaker bounded-bit-size `coRP`/`BPP`
-corollaries is likewise deferred). Unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, unrestricted
-delimited `bitGraph` `IntPermanent`, and unrestricted-constant division circuits (`VPDiv ℚ` /
-`AlgP/poly`, plus word-returning permanent oracles over them; encoded-bit-size rational division
-lives in `CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`) remain
-open.
+`coRP ⊆ NP`, and `BPP = P` (no separate `coRP`/`BPP` word-returning oracle wrappers are packaged;
+registering the `ModPIT`/`VP ℤ` steps and removing or demoting this module's three weaker
+bounded-bit-size `coRP`/`BPP` corollaries remain deferred under #16470 until the source-checked
+registry update). Unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, unrestricted delimited
+`bitGraph` `IntPermanent`, and unrestricted-constant division circuits (`VPDiv ℚ` / `AlgP/poly`,
+plus word-returning permanent oracles over them; encoded-bit-size rational division lives in
+`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`) remain open.
 
 This module does not import any `Circuit/Arithmetic/Separation/*` module.
 
@@ -201,8 +201,8 @@ contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithme
 polynomial bit size (equivalently, polynomial-size circuits over `arithSignature SignType`; this
 module's collapse uses `bitGraph ZeroOnePermanent` while division-capable AlgP/poly and
 unrestricted `VP ℤ` from `IntPIT` alone remain open (see `KabanetsImpagliazzo.FunctionOracle` for
-the encoded-bit-size `IntPIT` `PWithFunctionOracle` bridge and `KabanetsImpagliazzo.Unrestricted`
-for the large-prime `ModPIT` steps). -/
+the `PWithFunctionOracle intPermanentOracle ⊆ NP ∩ coNP` bridges under `IntPIT` and `ModPIT`, and
+`KabanetsImpagliazzo.Unrestricted` for the large-prime `ModPIT` steps). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -455,12 +455,12 @@ theorem kabanets_impagliazzo_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits)
 has no division-free integer arithmetic circuits of subexponential bit size (and in particular none
 of polynomial bit size). This module's collapse uses `bitGraph ZeroOnePermanent`. A stronger
 unregistered division-free unrestricted-constant step (`kabanets_impagliazzo_subexp_of_BPP_eq_P`,
-with `VP ℤ` corollary `kabanets_impagliazzo_VP_of_BPP_eq_P`, and word-returning
-`PWithFunctionOracle intPermanentOracle` bridges) lives in `KabanetsImpagliazzo.Unrestricted`;
-removing or demoting this weaker corollary is deferred under #16470 until the source-checked
-registry update. Division-capable AlgP/poly, unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, and
-unrestricted-constant division word-oracle bridges remain open (the encoded-bit-size `IntPIT`
-`PWithFunctionOracle` bridge lives in `KabanetsImpagliazzo.FunctionOracle`). -/
+with `VP ℤ` corollary `kabanets_impagliazzo_VP_of_BPP_eq_P`) lives in
+`KabanetsImpagliazzo.Unrestricted`; removing or demoting this weaker corollary is deferred under
+#16470 until the source-checked registry update. Division-capable AlgP/poly, unrestricted `VP ℤ`
+from `IntPIT`/`PIT` alone, and unrestricted-constant division word-oracle bridges remain open (the
+`PWithFunctionOracle intPermanentOracle ⊆ NP ∩ coNP` bridges under `IntPIT` and large-prime
+`ModPIT` live in `KabanetsImpagliazzo.FunctionOracle`). -/
 theorem kabanets_impagliazzo_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
