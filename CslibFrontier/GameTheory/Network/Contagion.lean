@@ -20,7 +20,6 @@ import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Networked Coordination Games and Morris's 1/2 Contagion Threshold
@@ -181,13 +180,21 @@ section SetPayoffs
 
 variable {V : Type*} (p : CoordinationPayoffs) (G : SimpleGraph V)
 
-/-- Payoff to vertex `v` from choosing old behavior `A` when the set of `B`-adopters is `S`. -/
-noncomputable def payoffA (S : Set V) (v : V) : ℝ :=
+/-- Payoff to vertex `v` in a locally finite graph `G` from choosing old behavior `A` when the set
+of `B`-adopters is `S`. -/
+-- Local finiteness restricts the public domain; `Set.ncard` itself does not require it.
+@[nolint unusedArguments]
+noncomputable def payoffA [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
   p.uAA * ((G.neighborSet v \ S).ncard : ℝ) + p.uAB * ((G.neighborSet v ∩ S).ncard : ℝ)
 
-/-- Payoff to vertex `v` from choosing new behavior `B` when the set of `B`-adopters is `S`. -/
-noncomputable def payoffB (S : Set V) (v : V) : ℝ :=
+/-- Payoff to vertex `v` in a locally finite graph `G` from choosing new behavior `B` when the set
+of `B`-adopters is `S`. -/
+-- Local finiteness restricts the public domain; `Set.ncard` itself does not require it.
+@[nolint unusedArguments]
+noncomputable def payoffB [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
   p.uBA * ((G.neighborSet v \ S).ncard : ℝ) + p.uBB * ((G.neighborSet v ∩ S).ncard : ℝ)
+
+variable [G.LocallyFinite]
 
 theorem payoffA_def (S : Set V) (v : V) :
     p.payoffA G S v =

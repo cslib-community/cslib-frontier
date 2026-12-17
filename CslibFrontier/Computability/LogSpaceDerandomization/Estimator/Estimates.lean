@@ -27,10 +27,11 @@ except that a stage-zero reward reads the base reward at any positive budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  Matrix.FourthRootHierarchyParams.NormalizedRow
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 variable {P : ℕ} {HP : FourthRootHierarchyParams 16 1 16 32 8}
@@ -258,7 +259,8 @@ variable (p : EstimatorParams) (B : HierarchyBase HP) (e₀ : ZMod P → ℝ) (E
   | _, true => fun x _ q => polynomialPrepCutoff4 HP.θ x * HP.ρ q
   | _, false => entryOutput HP τ.entryFn p.ζ
 
-/-- Whether a table is supported on the usage mask. -/
+/-- Whether a table is supported on the usage mask. These are also the tasks with a preparation:
+every task but a score or a preparation itself. -/
 @[expose] def RowTask.masked (τ : RowTask P HP) : Bool :=
   match τ.kind, τ.prep with
   | .score _, _ => false
@@ -402,4 +404,4 @@ theorem estimates_eq (M : ℕ) : estimates p B e₀ M =
 
 end Estimate
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
