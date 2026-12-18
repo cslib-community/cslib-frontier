@@ -61,11 +61,11 @@ correction (with the through's loss as an interval) are not treated here.
 
 At the end of the file, at one frequency with an error box typical of a low-cost vector network
 analyzer (values made up for the example, not taken from a measurement or from LibreVNA): with
-well-separated definitions (short `-1`, open `0.985 + 0.17 i`, load `0`) and tolerances `0.005`, `0.01`, `0.02`, the
-certified radius is at most `0.04`. With an open defined as `-0.99 + 0.1 i`, close to the short (as
-at a frequency where the open's offset delay turns it by nearly half a turn), the same tolerances
-give a radius at most `0.21`, and the bound is not loose: true standards within the tolerances, all
-passive, give a corrected value off by more than `0.15`.
+well-separated definitions (short `-1`, open `0.985 + 0.17 i`, load `0`) and tolerances `0.005`,
+`0.01`, `0.02`, the certified radius is at most `0.04`. With an open defined as `-0.99 + 0.1 i`,
+close to the short (as at a frequency where the open's offset delay turns it by nearly half a turn),
+the same tolerances give a radius at most `0.21`, and the bound is not loose: true standards within
+the tolerances, all passive, give a corrected value off by more than `0.15`.
 
 ## Main definitions
 
