@@ -1238,6 +1238,17 @@ theorem variableBridge_emptyStation_contact (F : Formula n) (rank station : ℕ)
   exact (variableBridge_stationBand_contact F rank station hp lower upper).imp
     And.comm.mp And.comm.mp
 
+private theorem stationTerminal_mem_band (F : Formula n) {rank other : ℕ} (exit : Bool)
+    (lo : ((variableRailPoint F rank false).2 : ℝ) ≤ (variableRailPoint F other exit).2)
+    (hi : ((variableRailPoint F other exit).2 : ℝ) ≤ (variableRailPoint F rank true).2) :
+    other = rank := by
+  rcases lt_trichotomy other rank with lt | eq | gt
+  · have sep := variableRailPoint_lt F lt exit false
+    cast_linarith only [sep, lo]
+  · exact eq
+  · have sep := variableRailPoint_lt F gt true exit
+    cast_linarith only [sep, hi]
+
 /-- An empty station's occurrence slot meets a complement tile only at that station's ports. -/
 theorem emptyStationRoute_complement_contact (F : Formula n) (rank : ℕ) (v : Fin (n + 1))
     {r : Route} (hr : r ∈ (variableComplement F v).routes) {p : ℝ × ℝ}
@@ -1251,11 +1262,7 @@ theorem emptyStationRoute_complement_contact (F : Formula n) (rank : ℕ) (v : F
     ((variableRailPoint F k exit).2 : ℝ) at hlo
   change ((variableRailPoint F k exit).2 : ℝ) ≤
     ((variableRailPoint F rank true).2 : ℝ) at hhi
-  have hk : k = rank := by
-    rcases lt_trichotomy k rank with h | h | h
-    · exact ((variableRailPoint_lt F h exit false).not_ge (by exact_mod_cast hlo)).elim
-    · exact h
-    · exact ((variableRailPoint_lt F h true exit).not_ge (by exact_mod_cast hhi)).elim
+  have hk := stationTerminal_mem_band F exit hlo hhi
   change realPoint (variableRailPoint F k exit) = _ ∨ realPoint (variableRailPoint F k exit) = _
   rw [hk]
   cases exit <;> simp
@@ -1835,21 +1842,7 @@ theorem hostReturn_disjoint_stationFanConnector (F : Formula n)
     exact hostReturn_outside F hp hF hx0 (by cast_linarith only [bottom, win.1, hlo])
       (by cast_linarith only [top, win.2, hhi])
 
--- Both signs of variable zero are absent, but each still reserves one lane.
-private example :
-    let F : Formula 2 := [fun _ => (1, true)]
-    fanHeight F ⟨0, by decide⟩ false = 69 := by decide +kernel
-
--- With no clauses or variables, the host cycle still reserves both stations of the spare pair.
-private example : (variableComplement ([] : Formula 0) 0).positions.take 4 =
-    [(92, 8), (92, 16), (92, 28), (92, 36)] := by
-  have empty : grouped ([] : Formula 0) = [] :=
-    List.length_eq_zero_iff.mp (by simp [grouped_length])
-  rw [variableComplement, ExclusiveOr.complementDrawing_terminals]
-  simp [fanRight, fanLeft, relayPoint, lastCol, columns_eq, variableRailPoint,
-    variableBaseHeight, lanesBefore, empty]
-
-/-- The displayed variable station occupies the indicated part of its reserve. -/
+/-- Both station terminals lie in the reserve, excluding its lower boundary. -/
 theorem variableRailPoint_between_reserves (F : Formula n) (rank : ℕ) (exit : Bool) :
     (variableBaseHeight F rank : ℤ) < (variableRailPoint F rank exit).2 ∧
       (variableRailPoint F rank exit).2 ≤ (variableBaseHeight F (rank + 1) : ℤ) := by
@@ -1866,21 +1859,9 @@ theorem placedFanTile_stationBand (F : Formula n) (lane : Fin (grouped F).length
   obtain ⟨lower, upper⟩ := placedFanTile_between_variables F lane hr hp
   refine ⟨?_, upper⟩
   change ((variableBaseHeight F (bucketRank (target F (grouped F)[lane.val])) + 8 : ℕ) : ℝ) ≤ p.2
-  push_cast
-  linarith only [lower]
+  cast_linarith only [lower]
 
-private theorem stationTerminal_mem_band (F : Formula n) {rank other : ℕ} (exit : Bool)
-    (lo : ((variableRailPoint F rank false).2 : ℝ) ≤ (variableRailPoint F other exit).2)
-    (hi : ((variableRailPoint F other exit).2 : ℝ) ≤ (variableRailPoint F rank true).2) :
-    other = rank := by
-  rcases lt_trichotomy other rank with lt | eq | gt
-  · have sep := variableRailPoint_lt F lt exit false
-    cast_linarith only [sep, lo]
-  · exact eq
-  · have sep := variableRailPoint_lt F gt true exit
-    cast_linarith only [sep, hi]
-
-/-- A link between two consecutive fan lanes of one station lies strictly between
+/-- The rail between ordered fan lanes of one station stays strictly between
 that station's entry and exit vertices. -/
 theorem fanRail_stationBand (F : Formula n) (a b : Fin (grouped F).length)
     (lt : a < b) (same : target F (grouped F)[a.val] = target F (grouped F)[b.val])
@@ -1948,5 +1929,19 @@ theorem stationFanConnector_complement_contact (F : Formula n) (lane : Fin (grou
       (fanHeight F lane false : ℝ) at hi
     cast_linarith only [hi, heights.2]
   · rfl
+
+-- Both signs of variable zero are absent, but each still reserves one lane.
+private example :
+    let F : Formula 2 := [fun _ => (1, true)]
+    fanHeight F ⟨0, by decide⟩ false = 69 := by decide +kernel
+
+-- With no clauses or variables, the host cycle still reserves both stations of the spare pair.
+private example : (variableComplement ([] : Formula 0) 0).positions.take 4 =
+    [(92, 8), (92, 16), (92, 28), (92, 36)] := by
+  have empty : grouped ([] : Formula 0) = [] :=
+    List.length_eq_zero_iff.mp (by simp [grouped_length])
+  rw [variableComplement, ExclusiveOr.complementDrawing_terminals]
+  simp [fanRight, fanLeft, relayPoint, lastCol, columns_eq, variableRailPoint,
+    variableBaseHeight, lanesBefore, empty]
 
 end Cslib.Complexity.Plesnik.Layout

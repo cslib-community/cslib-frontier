@@ -811,7 +811,6 @@ private theorem GridRelayConnector.at_relayExit {F : Formula n} {r : Route}
       omega
     exact ⟨station, _, label.symm ▸ edge, label.symm ▸ head.symm, last.symm⟩
 
-
 private theorem GridRelayConnector.index_eq {F : Formula n} {r : Route}
     (kind : GridRelayConnector F r) {i j : Fin (directedGraph F).edges.length}
     (hi : (gridDrawing F).routes.getD i.val [] = r)

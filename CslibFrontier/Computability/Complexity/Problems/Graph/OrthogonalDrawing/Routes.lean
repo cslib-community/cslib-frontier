@@ -19,6 +19,7 @@ Normalize each actual route from the second listed graph endpoint to the first. 
 normalization preserves its complete real support, point and segment counts, wire cost,
 proper orthogonality and continuous simplicity. Generic endpoint and exit-direction facts
 are shared by the positive SAT drawing compiler and the polygonal embedding transport.
+`SharedRouteEndpoint` states that a real point is an endpoint of both routes in either orientation.
 
 These are the original finite-route normalization proofs extracted from the SAT compiler;
 the graph and drawing representations, raw fallbacks and computations are unchanged.

@@ -974,12 +974,11 @@ theorem directedGraph_count_arc_to_added (F : Formula n) {x y : ℕ}
       ((congrArg Prod.snd same).trans (congrArg Prod.snd port'))
   · exact directedGraph_count_added_arc F (Nat.le_of_not_gt old) mem
 
-/-- A base-to-base arc occurs once when its source's other slot is patched. -/
+/-- An outgoing arc from a base vertex occurs once when the other slot is patched. -/
 theorem directedGraph_count_base_arc_of_other_port (F : Formula n)
     (u : Base.Vertex F.length (relayNames F).length n) (bit : Bool)
     (patched : ∃ op ∈ routedProgram F, (u, !bit) ∈ (op.map Base.vertex).ports)
     {y : ℕ}
-    (old : y < (Numbering.baseNumbering F.length (relayNames F).length n).size)
     (mem : ((Numbering.baseNumbering F.length (relayNames F).length n).encode u |>.val, y) ∈
       (directedGraph F).edges) :
     (directedGraph F).edges.countP
@@ -987,6 +986,9 @@ theorem directedGraph_count_base_arc_of_other_port (F : Formula n)
       1 := by
   let base := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
+  by_cases added : a.size ≤ y
+  · exact directedGraph_count_arc_to_added F added mem
+  have old : y < a.size := Nat.lt_of_not_ge added
   let out := routedGraph F
   let num := numbering F
   let g := numberedGraph F

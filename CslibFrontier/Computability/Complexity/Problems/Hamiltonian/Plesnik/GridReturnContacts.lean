@@ -282,9 +282,7 @@ private theorem fanTileSource_disjoint_hostReturn {F : Formula n}
 private theorem complementArc_hostReturn_contact (F : Formula n) (v : Fin (n + 1))
     {u w : ℕ} (arc : (complementPatch F v).Arc u w) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F)) (hq : p ∈ support arc.route) :
-    ∃ k < 4, (k = u ∨ k = w) ∧ ∃ a : Point, p = realPoint a ∧
-      (arc.route.head? = some a ∨ arc.route.getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    ∃ k < 4, (k = u ∨ k = w) ∧ SharedRouteEndpoint arc.route (hostReturn F) p := by
   obtain ⟨r, hr, trace⟩ := arc.supporting_route
   have incident {k : ℕ} (hk : k < 4) {a : Point}
       (pos : ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k = a)
@@ -311,10 +309,7 @@ private theorem complementStation_hostReturn_contact (F : Formula n) (v : Fin (n
     (positive exit : Bool) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F))
     (hq : p ∈ support (complementStationRoute F v positive exit)) :
-    ∃ a : Point, p = realPoint a ∧
-      ((complementStationRoute F v positive exit).head? = some a ∨
-        (complementStationRoute F v positive exit).getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    SharedRouteEndpoint (complementStationRoute F v positive exit) (hostReturn F) p := by
   cases exit
   · exact (complementArc_hostReturn_contact F v
       ((complementPatch F v).entryArc (complementPort F v positive)) hp hq).elim
@@ -325,9 +320,7 @@ private theorem complementStation_hostReturn_contact (F : Formula n) (v : Fin (n
 
 private theorem rail_hostReturn_contact (F : Formula n) {rank : ℕ} (hr : rank ≤ 2 * n + 1)
     {p : ℝ × ℝ} (hp : p ∈ support (hostReturn F)) (hq : p ∈ support (emptyStationRoute F rank)) :
-    ∃ a : Point, p = realPoint a ∧
-      ((emptyStationRoute F rank).head? = some a ∨ (emptyStationRoute F rank).getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    SharedRouteEndpoint (emptyStationRoute F rank) (hostReturn F) p := by
   rcases hostReturn_emptyStation_contact F hr hp hq with ⟨rfl, atA⟩ | ⟨empty, rfl, atA⟩
   · exact ⟨_, atA, Or.inr rfl, Or.inl (hostReturn_endpoints F).1⟩
   · exact ⟨_, atA, Or.inl rfl, Or.inr (by simpa only [empty, ite_true] using

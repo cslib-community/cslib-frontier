@@ -4065,10 +4065,10 @@ theorem GridVariableConnector.contact_bridge {F : Formula n} {r : Route}
     · exact (ne (congrArg (Layout.variableBridge F) eq)).elim
     · exact (Set.disjoint_left.mp (variableBridge_disjoint F gt) hq hp).elim
 
-private def slabStubLabels (relay exit : Bool) : ℕ × ℕ :=
+private def slabStubLabels (firstPort exit : Bool) : ℕ × ℕ :=
   let op : Patch Unit := .single (((), false), ((), true))
-  let port : Fin op.portCount := ⟨if relay then 0 else 1, by
-    change (if relay then 0 else 1 : ℕ) < 2
+  let port : Fin op.portCount := ⟨if firstPort then 0 else 1, by
+    change (if firstPort then 0 else 1 : ℕ) < 2
     split <;> decide⟩
   let terminal := 2 * port.val + exit.toNat
   let inner := patchTerminalCount op +
@@ -4086,12 +4086,12 @@ private theorem slabStubLabels_disjoint {portA portB exitA exitB : Bool}
     | rintro k (rfl | rfl) (h | h) <;> exact (show ¬ _ by decide) h
 
 private def fanStub (F : Formula n) (lane : Fin (grouped F).length) (relay exit : Bool) :
-    (fanPatch F lane).Arc (slabStubLabels relay exit).1 (slabStubLabels relay exit).2 := by
-  cases relay <;> cases exit
-  · exact (fanPatch F lane).entryArc (fanVariablePort F lane)
-  · exact (fanPatch F lane).exitArc (fanVariablePort F lane)
-  · exact (fanPatch F lane).entryArc (fanRelayPort F lane)
-  · exact (fanPatch F lane).exitArc (fanRelayPort F lane)
+    (fanPatch F lane).Arc (slabStubLabels relay exit).1 (slabStubLabels relay exit).2 :=
+  match relay, exit with
+  | false, false => (fanPatch F lane).entryArc (fanVariablePort F lane)
+  | false, true => (fanPatch F lane).exitArc (fanVariablePort F lane)
+  | true, false => (fanPatch F lane).entryArc (fanRelayPort F lane)
+  | true, true => (fanPatch F lane).exitArc (fanRelayPort F lane)
 
 private theorem fanStub_disjoint (F : Formula n) {a b : Fin (grouped F).length}
     {relayA relayB exitA exitB : Bool} (apart : a ≠ b ∨ relayA ≠ relayB ∨ exitA ≠ exitB) :
@@ -4224,8 +4224,6 @@ theorem emptyStationRoute_arc_count (F : Formula n) (v : Fin (n + 1)) (positive 
     let u := Numbering.branchNumber name
     (directedGraph F).edges.countP (· == (u, u + 1)) = 1 := by
   let name : Name F := Base.signedVariable v positive
-  let u := Numbering.branchNumber name
-  let base := Numbering.baseNumbering F.length (relayNames F).length n
   let op := (complementPatch F v).instruction
   have patched : ∃ patch ∈ routedProgram F,
       (Base.vertex name, !true) ∈ (patch.map Base.vertex).ports := by
@@ -4241,13 +4239,8 @@ theorem emptyStationRoute_arc_count (F : Formula n) (v : Fin (n + 1)) (positive 
     rw [op.mem_ports_map_iff (fun _ _ e => Base.vertex_inj e) (name, false)]
     rw [← complementPort_tag F v positive]
     exact List.getElem_mem (complementPort F v positive).isLt
-  have below : u + 1 < base.size := by
-    have bit : (!positive).toNat ≤ 1 := by cases positive <;> decide
-    have index := v.isLt
-    dsimp only [u, name]
-    rw [Numbering.branchNumber_signedVariable, Numbering.base_size]
-    omega
-  have count := directedGraph_count_base_arc_of_other_port F (Base.vertex name) true patched below
+  have count := directedGraph_count_base_arc_of_other_port F (Base.vertex name) true patched
+    (y := Numbering.branchNumber name + 1)
   rw [Numbering.encode_baseVertex] at count
   exact count (emptyStationRoute_draws_arc F v positive empty).1
 
@@ -4407,12 +4400,12 @@ private theorem emptyStationRoute_stationBand (F : Formula n) (rank : ℕ)
 
 private def complementStub (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
     (complementPatch F v).Arc
-      (slabStubLabels positive exit).1 (slabStubLabels positive exit).2 := by
-  cases positive <;> cases exit
-  · exact (complementPatch F v).entryArc (complementPort F v false)
-  · exact (complementPatch F v).exitArc (complementPort F v false)
-  · exact (complementPatch F v).entryArc (complementPort F v true)
-  · exact (complementPatch F v).exitArc (complementPort F v true)
+      (slabStubLabels positive exit).1 (slabStubLabels positive exit).2 :=
+  match positive, exit with
+  | false, false => (complementPatch F v).entryArc (complementPort F v false)
+  | false, true => (complementPatch F v).exitArc (complementPort F v false)
+  | true, false => (complementPatch F v).entryArc (complementPort F v true)
+  | true, true => (complementPatch F v).exitArc (complementPort F v true)
 
 private theorem complementStub_route (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
     (complementStub F v positive exit).route = complementStationRoute F v positive exit := by
