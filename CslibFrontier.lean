@@ -761,6 +761,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkB
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Allocation
 public import CslibFrontier.Computability.Probabilistic.AffineHash
+public import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL
 public import CslibFrontier.Foundations.Quantum.SubsystemCode
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.BoundedHalting

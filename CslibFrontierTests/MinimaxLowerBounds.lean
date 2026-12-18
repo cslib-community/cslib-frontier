@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Probability.Minimax.Assouad
 import CslibFrontier.Probability.Minimax.Fano
 import CslibFrontier.Probability.Minimax.LeCam
@@ -26,6 +27,13 @@ concrete finite instances and model boundaries:
    `fano_randomized_minimax_risk_ge_of_klDiv_center` giving strictly positive risk `≥ 1 / 4`.
 4. Concrete `Fin 3`, `n = 4` high-dimensional product-Bernoulli checks of Assouad's lemma
    (`≥ 1 / 96` in squared `ℓ₂` and `≥ 1 / 8` in `ℓ₁`), plus the `Fin 0` empty-cube boundary.
+5. Pure differential privacy KL divergence and mutual-information bounds
+   (`CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds`): concrete `coin (3 / 4)` vs.
+   `coin (1 / 4)` (`ε = ln 3 > 1`) checks of `klDiv_le_of_apply_le`, `klDiv_add_klDiv_le_of_le_mul`,
+   `DifferentiallyPrivate.klDiv_add_klDiv_le_of_pure`, and `DifferentiallyPrivate.klDiv_le_of_pure`,
+   plus `Fin 1 → Bool` and `Fin 0 → Bool` mutual-information bounds
+   (`DifferentiallyPrivate.mutualInfo_le_div_log_two_of_pure`,
+   `DifferentiallyPrivate.mutualInfo_le_of_pure`) with non-vacuous `< 1` bit bound at `ε = 1 / 4`.
 -/
 
 set_option linter.privateModule false
@@ -193,5 +201,76 @@ theorem assouad_fin0_boundary_checked (est : (Fin 1 → Fin 0 → Bool) → (Fin
     (by decide) est
   rw [Fintype.card_fin, Nat.cast_zero, zero_div] at hp
   exact ⟨p, hp⟩
+
+/-! ### 5. Pure DP KL divergence and mutual-information bounds (`Privacy.InformationBounds`) -/
+
+private noncomputable def rrBool (p : I) : Bool → PMF Bool :=
+  fun b => if b then coin p else coin (unitInterval.symm p)
+
+theorem dp_klDiv_and_mutualInfo_checked :
+    let p34 : I := ⟨3 / 4, by norm_num⟩
+    let p59 : I := ⟨5 / 9, by norm_num⟩
+    let _ : MeasurableSpace Bool := ⊤
+    have _ : MeasurableSingletonClass Bool := ⟨fun _ => trivial⟩
+    klDiv (coin p34).toMeasure (coin (unitInterval.symm p34)).toMeasure ≤
+      ENNReal.ofReal (Real.log 3) ∧
+    klDiv (coin p34).toMeasure (coin (unitInterval.symm p34)).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 ^ 2) ∧
+    klDiv (coin p34).toMeasure (coin (unitInterval.symm p34)).toMeasure +
+      klDiv (coin (unitInterval.symm p34)).toMeasure (coin p34).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 * (1 - Real.exp (-Real.log 3))) ∧
+    mutualInfo ((PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (rrBool p59 (x 0)).map (x, ·)) ≤ (1 / 4) / Real.log 2 ∧
+    mutualInfo ((PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (rrBool p59 (x 0)).map (x, ·)) ≤ (3 / 2) * (1 / 4) * 1 ∧
+    mutualInfo ((PMF.uniformOfFintype (Fin 0 → Bool)).bind fun x =>
+      (PMF.pure true).map (x, ·)) ≤ 0 := by
+  intro p34 p59 _ _
+  have hdp3 : Cslib.Privacy.DifferentiallyPrivate (fun _ _ : Bool => True)
+      (rrBool p34) (Real.log 3) 0 := by
+    refine Cslib.Privacy.DifferentiallyPrivate.of_apply_le fun x y _ b => ?_
+    rw [Real.exp_log (by norm_num)]
+    cases x <;> cases y <;> cases b <;>
+      simp only [rrBool, coin_apply, ↓reduceIte, Bool.false_eq_true, p34,
+        unitInterval.coe_symm_eq] <;>
+      rw [← ENNReal.ofReal_mul (by norm_num : (0 : ℝ) ≤ 3)] <;>
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+  have hkl1 : klDiv (coin p34).toMeasure (coin (unitInterval.symm p34)).toMeasure ≤
+      ENNReal.ofReal (Real.log 3) :=
+    Cslib.Privacy.klDiv_le_of_apply_le
+      (Cslib.Privacy.DifferentiallyPrivate.iff_apply_le.mp hdp3 (x := true) (y := false) trivial)
+  have hkl2 : klDiv (coin p34).toMeasure (coin (unitInterval.symm p34)).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 ^ 2) :=
+    hdp3.klDiv_le_of_pure (fun _ _ _ => trivial) (x := true) (y := false) trivial
+  have hkl_sum : klDiv (coin p34).toMeasure (coin (unitInterval.symm p34)).toMeasure +
+      klDiv (coin (unitInterval.symm p34)).toMeasure (coin p34).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 * (1 - Real.exp (-Real.log 3))) :=
+    hdp3.klDiv_add_klDiv_le_of_pure (fun _ _ _ => trivial) (x := true) (y := false) trivial
+  have hdp_small : Cslib.Privacy.DifferentiallyPrivate Cslib.Privacy.HammingAdjacent
+      (fun x : Fin 1 → Bool => rrBool p59 (x 0)) (1 / 4) 0 := by
+    have h54 : (5 / 4 : ℝ) ≤ Real.exp (1 / 4) := by linarith [Real.add_one_le_exp (1 / 4 : ℝ)]
+    refine Cslib.Privacy.DifferentiallyPrivate.of_apply_le fun x y _ b => ?_
+    cases hx : x 0 <;> cases hy : y 0 <;> cases b <;>
+      simp only [rrBool, coin_apply, ↓reduceIte, Bool.false_eq_true, p59,
+        unitInterval.coe_symm_eq] <;>
+      rw [← ENNReal.ofReal_mul (Real.exp_pos _).le] <;>
+      exact ENNReal.ofReal_le_ofReal (by nlinarith)
+  have hmi_sharp : mutualInfo ((PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (rrBool p59 (x 0)).map (x, ·)) ≤ (1 / 4) / Real.log 2 := by
+    simpa only [Fintype.card_fin, Nat.cast_one, one_mul] using
+      hdp_small.mutualInfo_le_div_log_two_of_pure (PMF.uniformOfFintype (Fin 1 → Bool))
+  have hmi1 : mutualInfo ((PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (rrBool p59 (x 0)).map (x, ·)) ≤ (3 / 2) * (1 / 4) * 1 := by
+    simpa only [Fintype.card_fin, Nat.cast_one] using
+      hdp_small.mutualInfo_le_of_pure (PMF.uniformOfFintype (Fin 1 → Bool))
+  have hmi0 : mutualInfo ((PMF.uniformOfFintype (Fin 0 → Bool)).bind fun x =>
+      (PMF.pure true).map (x, ·)) ≤ 0 := by
+    have hconst : Cslib.Privacy.DifferentiallyPrivate Cslib.Privacy.HammingAdjacent
+        (fun _ : Fin 0 → Bool => PMF.pure true) 0 0 :=
+      Cslib.Privacy.DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by
+        simp only [Real.exp_zero, ENNReal.ofReal_one, one_mul, le_rfl]
+    simpa only [Fintype.card_fin, Nat.cast_zero, mul_zero] using
+      hconst.mutualInfo_le_of_pure (PMF.uniformOfFintype (Fin 0 → Bool))
+  exact ⟨hkl1, hkl2, hkl_sum, hmi_sharp, hmi1, hmi0⟩
 
 end CslibFrontierTests.MinimaxLowerBounds
