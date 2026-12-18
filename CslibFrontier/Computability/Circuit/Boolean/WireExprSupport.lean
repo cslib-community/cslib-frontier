@@ -38,17 +38,17 @@ def intervalUnion (a b : ℕ × ℕ) : ℕ × ℕ :=
 def shiftInterval (c : ℕ) (r : ℕ × ℕ) : ℕ × ℕ :=
   if r.2 ≤ r.1 then (0, 0) else (c + r.1, c + r.2)
 
-theorem mem_intervalUnion_left {a b : ℕ × ℕ} {x : ℕ} (h1 : a.1 ≤ x) (h2 : x < a.2) :
+private theorem mem_intervalUnion_left {a b : ℕ × ℕ} {x : ℕ} (h1 : a.1 ≤ x) (h2 : x < a.2) :
     (intervalUnion a b).1 ≤ x ∧ x < (intervalUnion a b).2 := by
   unfold intervalUnion
   split_ifs <;> omega
 
-theorem mem_intervalUnion_right {a b : ℕ × ℕ} {x : ℕ} (h1 : b.1 ≤ x) (h2 : x < b.2) :
+private theorem mem_intervalUnion_right {a b : ℕ × ℕ} {x : ℕ} (h1 : b.1 ≤ x) (h2 : x < b.2) :
     (intervalUnion a b).1 ≤ x ∧ x < (intervalUnion a b).2 := by
   unfold intervalUnion
   split_ifs <;> omega
 
-theorem mem_shiftInterval {c : ℕ} {r : ℕ × ℕ} {x : ℕ} (h1 : r.1 ≤ x) (h2 : x < r.2) :
+private theorem mem_shiftInterval {c : ℕ} {r : ℕ × ℕ} {x : ℕ} (h1 : r.1 ≤ x) (h2 : x < r.2) :
     (shiftInterval c r).1 ≤ c + x ∧ c + x < (shiftInterval c r).2 := by
   unfold shiftInterval
   split_ifs <;> omega
@@ -141,6 +141,12 @@ theorem inputImage_spec : ∀ (f : WireExpr) {m lo hi j : ℕ},
   | table _, m, lo, hi, j, hjm, hlo, hhi => by
     simp only [inputImage, ite_eq_right (show ¬ hi ≤ lo by omega)]
     exact ⟨Nat.zero_le _, hjm⟩
+
+-- A constant map hits the lower endpoint and misses the exclusive upper endpoint.
+private example :
+    (affine 0 2).inputImage 3 2 3 = (0, 3) ∧
+    (affine 0 2).inputImage 3 1 2 = (0, 0) := by
+  decide
 
 end WireExpr
 
