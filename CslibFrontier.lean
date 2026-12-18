@@ -5623,6 +5623,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
 public import CslibFrontier.Foundations.Analysis.Convex.Ellipsoid
 public import CslibFrontier.Foundations.Algebra.Star.FreeSelfAdjoint
+public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplaceHistogram
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NarrowTruth
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.RedCrossover
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
