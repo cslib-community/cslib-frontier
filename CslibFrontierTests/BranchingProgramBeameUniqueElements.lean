@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.BranchingProgram.BeameUniqueElements
+import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for `CslibFrontier.Computability.BranchingProgram.BeameUniqueElements`

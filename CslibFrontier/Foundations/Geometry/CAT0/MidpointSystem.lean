@@ -102,7 +102,8 @@ namespace MidpointGrid
 
 variable [Fintype A]
 
-private theorem uniform_sum {I : Type*} [Fintype I] [Nonempty I] :
+/-- Uniform weights on a nonempty finite set have total mass one. -/
+theorem uniform_sum {I : Type*} [Fintype I] [Nonempty I] :
     (∑ _ : I, (Fintype.card I : ℝ≥0)⁻¹) = 1 := by
   simp [nsmul_eq_mul, Fintype.card_ne_zero]
 
@@ -386,7 +387,7 @@ theorem PowerRealizable.exists_minimizing_midpointSystem [Fintype A] (h : M.Powe
       _ ≤ (1 / 2 : ℝ) ^ n * (n * C) := mul_le_mul_of_nonneg_left (hb n (μ n)).2 (by positivity)
       _ = _ := by ring
   have cont (n : ℕ) : Continuous (F n) := continuous_const.mul
-    ((ProbabilityMeasure.continuous_integral_continuousMap (pairVariance n :
+    ((ProbabilityMeasure.continuous_integral_of_compactSpace (pairVariance n :
       C(G n, ℝ))).comp (continuous_apply n))
   have summableF (μ) : Summable (fun n => F n μ) :=
     hsum.of_norm_bounded (fun n => hbnd n μ)

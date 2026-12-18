@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
+import CslibFrontier.Foundations.FieldTheory.Finite.Extension
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
@@ -28,7 +29,6 @@ import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -274,31 +274,6 @@ theorem exists_largeField_density_le {F : Type*} [Field F] [Fintype F] [Decidabl
 
 /-! ### Section 3: Finite Field Extensions and Nonzero `F`-Linear Functionals -/
 
-private theorem exists_finField_extension (F : Type*) [Field F] [Fintype F] {e : ℕ} (he : 0 < e) :
-    ∃ (K : Type) (_ : Field K) (_ : Fintype K) (_ : Algebra F K),
-      Fintype.card K = Fintype.card F ^ e := by
-  obtain ⟨p, hp⟩ := CharP.exists F
-  have : CharP F p := hp
-  obtain ⟨m, hprime, hcardF⟩ := FiniteField.card F p
-  have : Fact p.Prime := ⟨hprime⟩
-  let : Algebra (ZMod p) F := ZMod.algebra F p
-  let K : Type := GaloisField p (m.val * e)
-  have : Fintype K := Fintype.ofFinite K
-  have hme_ne : m.val * e ≠ 0 := Nat.mul_ne_zero m.ne_zero he.ne'
-  have hrankF : Module.finrank (ZMod p) F = m.val := by
-    have hpow := FiniteField.pow_finrank_eq_card p F
-    rw [hcardF] at hpow
-    exact Nat.pow_right_injective hprime.one_lt hpow
-  have hrankK : Module.finrank (ZMod p) K = m.val * e :=
-    GaloisField.finrank p hme_ne
-  have hdvd : Module.finrank (ZMod p) F ∣ Module.finrank (ZMod p) K := by
-    rw [hrankF, hrankK]
-    exact dvd_mul_right _ _
-  obtain ⟨φ⟩ := FiniteField.nonempty_algHom_of_finrank_dvd (F := ZMod p) (K := F) (L := K) hdvd
-  let : Algebra F K := φ.toRingHom.toAlgebra
-  refine ⟨K, inferInstance, inferInstance, inferInstance, ?_⟩
-  rw [Fintype.card_eq_nat_card, GaloisField.card p (m.val * e) hme_ne, pow_mul, hcardF]
-
 private theorem exists_nonzero_linearForm (F K : Type*) [Field F] [Field K] [Algebra F K] :
     ∃ τ : K →ₗ[F] F, τ ≠ 0 := by
   let b := Module.Basis.ofVectorSpace F K
@@ -370,17 +345,17 @@ private theorem coeff_prod_sum_X_pow {n : ℕ} {A : Type*} [CommSemiring A]
         have hmj : m j - k = 0 := by simpa using h2 j hj
         refine ⟨by omega, fun i hi => ?_, fun i hi => ?_⟩
         · have hij : j ≠ i := fun h => hj (h ▸ hi)
-          simpa [hij] using h1 i hi
+          simpa [hij.symm] using h1 i hi
         · simp only [mem_insert, not_or] at hi
-          simpa [Ne.symm hi.1] using h2 i hi.2
+          simpa [hi.1] using h2 i hi.2
       · rintro ⟨rfl, h1, h2⟩
         refine ⟨le_rfl, fun i hi => ?_, fun i hi => ?_⟩
         · have hij : j ≠ i := fun h => hj (h ▸ hi)
-          simpa [hij] using h1 i hi
+          simpa [hij.symm] using h1 i hi
         · by_cases hij : j = i
           · subst hij
             simp
-          · simpa [hij] using h2 i (by simp [Ne.symm hij, hi])
+          · simpa [Ne.symm hij] using h2 i (by simp [Ne.symm hij, hi])
     have hterm (k : ℕ) :
         (MvPolynomial.monomial (Finsupp.single j k) (f j k) * Ps).coeff m =
           if k = m j then
@@ -698,7 +673,7 @@ private theorem card_units_mvDiffDir_ne_zero_of_pPow_dvd {F : Type*} [Field F] [
         hsum ▸ Finset.single_le_sum (f := fun i => α i - mstar i) (fun _ _ => Nat.zero_le _)
           (mem_univ j)
       refine mem_image.2 ⟨j, mem_univ j, Finsupp.ext fun i => ?_⟩
-      simp only [Finsupp.add_apply, Finsupp.single_apply]
+      simp only [add_apply, Finsupp.single_apply]
       by_cases hij : j = i
       · subst hij
         have := hle j
@@ -708,7 +683,7 @@ private theorem card_units_mvDiffDir_ne_zero_of_pPow_dvd {F : Type*} [Field F] [
           (Finset.sum_le_sum_of_subset (f := fun k => α k - mstar k)
             (subset_univ ({j, i} : Finset (Fin n))))
         have := hle i
-        simp only [hij, ↓reduceIte, add_zero]
+        simp only [Ne.symm hij, ↓reduceIte, add_zero]
         omega
     have hsum_eq : ∑ α ∈ P.support, term α = ∑ α ∈ T, term α :=
       (Finset.sum_subset Finset.subset_union_left fun α _ hna => by
@@ -722,10 +697,10 @@ private theorem card_units_mvDiffDir_ne_zero_of_pPow_dvd {F : Type*} [Field F] [
     rw [hsum_eq, Finset.sum_image hinj, _root_.sum_pow_char_pow]
     refine sum_congr rfl fun j _ => ?_
     rw [show term _ = _ from ite_eq_left
-      ⟨fun i => by simp [Finsupp.add_apply], by simp [Finsupp.add_apply, Finsupp.single_apply]⟩,
-      Finset.prod_eq_single j (fun i _ hij => by simp [Finsupp.add_apply, Ne.symm hij])
+      ⟨fun i => by simp [add_apply], by simp [add_apply, Finsupp.single_apply]⟩,
+      Finset.prod_eq_single j (fun i _ hij => by simp [add_apply, Ne.symm hij])
         (fun h => absurd (mem_univ j) h)]
-    simp only [Finsupp.add_apply, Finsupp.single_eq_same, Nat.add_sub_cancel_left, mul_pow, hb' j]
+    simp only [add_apply, Finsupp.single_eq_same, Nat.add_sub_cancel_left, mul_pow, hb' j]
     ring
   have hH_eval0 : H.eval 0 = 0 := (eval_coeff_shift_scale_X w P mstar 0).trans <| by
     simp [mvDiffDir, MvPolynomial.shift, MvPolynomial.aeval_X_left_apply]
@@ -795,7 +770,7 @@ private theorem exists_linearForm_for_mvDiffDir {F : Type*} [Field F] [Fintype F
     hc₀_eq ▸ Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero fun h => hc₀_ndvd (h ▸ dvd_zero p))
   let mstar : Fin n →₀ ℕ := αstar - Finsupp.single i₀ (p ^ t)
   have hmstar_add : mstar + Finsupp.single i₀ (p ^ t) = αstar := Finsupp.ext fun i => by
-    simp only [mstar, Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+    simp only [mstar, add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
     split_ifs with h
     · subst h
       exact Nat.sub_add_cancel hpt_le_αstar
@@ -803,7 +778,7 @@ private theorem exists_linearForm_for_mvDiffDir {F : Type*} [Field F] [Fintype F
   have hmstar_dvd (i : Fin n) : p ^ t ∣ mstar i := by
     simp only [mstar, Finsupp.tsub_apply, Finsupp.single_apply]
     split_ifs with h
-    · subst h
+    · subst i
       exact Nat.dvd_sub (ht_dvd αstar hαstar_top i₀) (dvd_refl _)
     · simpa using ht_dvd αstar hαstar_top i
   have hmstar_sum : ∑ i : Fin n, mstar i = r - p ^ t := by
@@ -811,7 +786,7 @@ private theorem exists_linearForm_for_mvDiffDir {F : Type*} [Field F] [Fintype F
       have hα : ∑ i : Fin n, αstar i = r :=
         (Finsupp.sum_fintype αstar (fun _ e => e) (fun _ => rfl)).symm.trans
           (mem_filter.1 hαstar_top).2
-      simpa only [← hmstar_add, Finsupp.add_apply] using hα
+      simpa only [← hmstar_add, add_apply] using hα
     rw [Finset.sum_add_distrib] at hadd
     have hsing : ∑ i : Fin n, (Finsupp.single i₀ (p ^ t)) i = p ^ t := by
       simp [Finsupp.single_apply]
@@ -822,7 +797,7 @@ private theorem exists_linearForm_for_mvDiffDir {F : Type*} [Field F] [Fintype F
     dsimp only [b]
     rw [hmstar_add]
     have h1 : mstar i₀ + p ^ t = αstar i₀ := by
-      simpa [Finsupp.add_apply] using congrArg (· i₀) hmstar_add
+      simpa [add_apply] using congrArg (· i₀) hmstar_add
     have hch : (((mstar i₀ + p ^ t).choose (mstar i₀) : ℕ) : F) = (c₀ : F) := by
       rw [h1, show mstar i₀ = αstar i₀ - p ^ t by omega, Nat.choose_symm hpt_le_αstar, hc₀_eq]
       exact choose_pow_char_mul_cast p t c₀
@@ -1251,7 +1226,7 @@ theorem exists_largeField_lowDegree_hsg (F : Type*) [Field F] [Fintype F] [Decid
   set e := largeFieldExtDeg q n
   set k := largeFieldNumDirs q d t
   have he_pos : 0 < e := lt_of_lt_of_le zero_lt_one (le_max_left 1 _)
-  obtain ⟨K, _, _, _, hK_card⟩ := exists_finField_extension F he_pos
+  obtain ⟨K, _, _, _, hK_card⟩ := Cslib.exists_finField_extension F he_pos
   obtain ⟨τ, hτ⟩ := exists_nonzero_linearForm F K
   have hK_ge : 2 * n ≤ Fintype.card K := by
     rw [hK_card]

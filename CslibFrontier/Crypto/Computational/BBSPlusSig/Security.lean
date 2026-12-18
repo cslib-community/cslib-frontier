@@ -19,11 +19,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
@@ -44,6 +42,8 @@ vector length `r`, and proves asymptotic adaptive EUF-CMA security (`bbsVectorEu
 
 ## Main definitions
 
+* `Cslib.Crypto.BBSPlusSig.bbsPKUpper`: polynomial upper bound on encoded `(d, pkWord)` input
+  lengths.
 * `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaFixed`: fixed-group adaptive EUF-CMA experiment for
   word-level BBS+ signatures over canonical `r`-message vectors.
 * `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaGame`: setup-randomized adaptive EUF-CMA security game.
@@ -54,6 +54,9 @@ vector length `r`, and proves asymptotic adaptive EUF-CMA security (`bbsVectorEu
 
 * `Cslib.Crypto.BBSPlusSig.isPPT_bbsToQSDHAdversary`: strict-PPT witness for
   `bbsToQSDHAdversary` at each fixed arity `r`.
+* `Cslib.Crypto.BBSPlusSig.bbsPKWord_length_le`: bit-length bound for encoded `(d, pkWord)` inputs.
+* `Cslib.Crypto.BBSPlusSig.bbsVectorEufCma_mass_le`: concrete per-parameter `ℝ≥0∞` EUF-CMA mass
+  bound against query-bounded forgers.
 * `Cslib.Crypto.BBSPlusSig.bbsVectorEufCma_of_qsdhHard`: adaptive EUF-CMA security of word-level
   BBS+ vector signatures under `BonehBoyenSig.QSDHHard` (for fixed `r`, uniform in the security
   parameter `n` and adversary/query-bound polynomial).
@@ -557,29 +560,34 @@ theorem isPPT_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ) (ad
 
 /-! ### Length bounds and algebraic extraction lemmas -/
 
-private def bbsPKUpper (c₀ c₁ d₀ d₁ r L : ℕ) : ℕ :=
+/-- Polynomial upper bound on the encoded BBS+ public-key length as a function of encoding
+parameters `(c₀, c₁, d₀, d₁)`, message-vector arity `r`, and group-description length `L`. -/
+@[expose] def bbsPKUpper (c₀ c₁ d₀ d₁ r L : ℕ) : ℕ :=
   let B₀ := c₀ * (L + 1) ^ d₀
   let B₁ := c₁ * (L + 1) ^ d₁
   2 * L + 2 + (2 * (2 * B₀ + 2 * (2 * B₀ + r * (2 * B₀ + 1) + 2) + 2) + B₁ + 2)
 
-private theorem bbsPKWord_length_le (P : PairingGroupFamily) {c₀ c₁ d₀ d₁ : ℕ}
-    (hbound₀ : ∀ d : P.G₀.Desc, ∀ u : P.G₀.Carrier d,
+/-- Length upper bound on an encoded `(d, pkWord)` pair fed to a BBS+ forger when group
+element encodings at descriptor `d` satisfy polynomial bounds `(c₀, d₀)` and `(c₁, d₁)`. -/
+theorem bbsPKWord_length_le (P : PairingGroupFamily) {c₀ c₁ d₀ d₁ : ℕ}
+    (d : P.G₀.Desc)
+    (hbound₀ : ∀ u : P.G₀.Carrier d,
       (P.G₀.encode d u).length ≤ c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀)
-    (hbound₁ : ∀ d : P.G₀.Desc, ∀ u : P.G₁.Carrier d,
+    (hbound₁ : ∀ u : P.G₁.Carrier d,
       (P.G₁.encode d u).length ≤ c₁ * ((P.G₀.encDesc d).length + 1) ^ d₁)
-    (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
+    (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
     (pk₁ : P.G₁.Carrier d) :
     (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
         List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk₁⟩)).length ≤
       bbsPKUpper c₀ c₁ d₀ d₁ r (P.G₀.encDesc d).length := by
   let B₀ := c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀
-  have hg₀ := hbound₀ d g₀
-  have hh₀ := hbound₀ d h₀
-  have hpk := hbound₁ d pk₁
+  have hg₀ := hbound₀ g₀
+  have hh₀ := hbound₀ h₀
+  have hpk := hbound₁ pk₁
   have hh := length_encList_le encBits (List.ofFn fun i : Fin r => P.G₀.encode d (h i)) (b := B₀)
     fun w hw => by
       rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-      exact hbound₀ d (h i)
+      exact hbound₀ (h i)
   simp only [List.length_ofFn] at hh
   unfold bbsPKUpper
   dsimp only [B₀] at hh
@@ -966,37 +974,6 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
 
 /-! ### Statistical oracle hops and tape equivalence -/
 
-private theorem closeTo_eval_replicateFin_sampleExp (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) (r : ℕ) :
-    CloseTo (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)))
-      ((ProbComp.eval (OracleComp.replicateFin r (P.G₀.sampleExp n d))).map
-        fun v i => (v i : ZMod (P.G₀.order d)))
-      (((r : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have hunif : Probability.PMF.piFin (fun _ : Fin r => PMF.uniformOfFintype (ZMod (P.G₀.order d))) =
-      PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)) := by
-    simpa only [ProbComp.eval_uniform] using
-      (ProbComp.eval_pi_eq_piFin
-        (fun _ : Fin r => ProbComp.uniform (ZMod (P.G₀.order d)))).symm.trans
-        ProbComp.eval_pi_uniform
-  have hmap : ((ProbComp.eval (OracleComp.replicateFin r (P.G₀.sampleExp n d))).map
-      fun v i => (v i : ZMod (P.G₀.order d))) =
-      Probability.PMF.piFin fun _ : Fin r =>
-        (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)) := by
-    rw [OracleComp.replicateFin_eq_pi,
-      ← ProbComp.eval_pi_map (fun _ : Fin r => P.G₀.sampleExp n d)
-        (fun _ (u : ℕ) => (u : ZMod (P.G₀.order d))),
-      ProbComp.eval_pi_eq_piFin]
-    exact congrArg Probability.PMF.piFin (funext fun i => ProbComp.eval_map _ _)
-  rw [← hunif, hmap]
-  have hcomp : ∀ _ : Fin r,
-      CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
-        ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-        ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := fun _ => by
-    simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-      ENNReal.coe_ofNat] using P.G₀.closeTo_uniform_sampleExp n d
-  simpa only [Fintype.card_fin, nsmul_eq_mul, ← ENNReal.coe_natCast, ← ENNReal.coe_mul,
-    mul_one_div] using CloseTo.piFin hcomp
-
 private noncomputable def bbsUniformFunctionOracle (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ)
     (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
@@ -1175,7 +1152,7 @@ private theorem bbsVectorEufCmaFixed_closeTo_uniform (P : DecodablePairingGroupF
         (ProbComp.eval (OracleComp.replicateFin (r + 3) (P.G₀.sampleExp n d)))).bind cont)
       ((((r + 3 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     simpa only [add_zero] using
-      (closeTo_eval_replicateFin_sampleExp P n d (r + 3)).bind (fun v _ => CloseTo.refl (cont v))
+      (P.G₀.closeTo_replicateFin_sampleExp n d (r + 3)).bind (fun v _ => CloseTo.refl (cont v))
   have hrhs : ((PMF.map (fun v i => (v i : ZMod q))
         (ProbComp.eval (OracleComp.replicateFin (r + 3) (P.G₀.sampleExp n d)))).bind cont) =
       bbsVectorEufCmaFixed P d r adversary n := by
@@ -1915,7 +1892,7 @@ private theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r 
   rw [hlhs, hrhs]
   peel_binds
   simpa only [add_zero] using
-    (closeTo_eval_replicateFin_sampleExp P n d (qMax + 2 * r + 4)).bind
+    (P.G₀.closeTo_replicateFin_sampleExp n d (qMax + 2 * r + 4)).bind
       (fun v _ => CloseTo.refl (runVec x b jStar v))
 
 private theorem qsdhIdealVecGame_two_mul_apply_true (P : DecodablePairingGroupFamily)
@@ -1959,10 +1936,7 @@ private theorem decodeMsgVector_eq_some_iff_natList {q r : ℕ} [Fact q.Prime] (
       rw [← (natListDecoder.decode_eq_some_iff w mNats).mp hdec, hmList]; rfl
     exact ⟨m, by rw [hw]; exact decodeMsgVector_encode m, hmList, hw⟩
   · rintro ⟨m, _, rfl, rfl⟩
-    refine ⟨natListDecoder.decode_enc _, List.length_ofFn, ?_⟩
-    simp only [List.all_eq_true, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
-      decide_eq_true_eq]
-    exact fun i => ZMod.val_lt (m i)
+    exact ⟨natListDecoder.decode_enc _, List.length_ofFn, list_ofFn_zmodVal_all_lt m⟩
 
 private noncomputable def bbsStateProj (q : ℕ) (st : List (ℕ × List ℕ)) :
     List (ZMod q × List Bool) :=
@@ -4897,75 +4871,42 @@ private theorem bbsVectorEufCmaFixed_apply_true_le (P : DecodablePairingGroupFam
   simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
   ring
 
-private theorem bbsVectorEufCmaFixed_apply_true_le_upper (P : DecodablePairingGroupFamily)
-    {c₀ c₁ d₀ d₁ : ℕ}
-    (hbound₀ : ∀ d : P.G₀.Desc, ∀ u : P.G₀.Carrier d,
-      (P.G₀.encode d u).length ≤ c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀)
-    (hbound₁ : ∀ d : P.G₀.Desc, ∀ u : P.G₁.Carrier d,
-      (P.G₁.encode d u).length ≤ c₁ * ((P.G₀.encDesc d).length + 1) ^ d₁)
-    (r cq dq : ℕ) (upper : ℕ → ℕ)
-    (adversary : Forger)
-    (hqb : ∀ n inp, (adversary n inp).IsQueryBounded (cq * (n + inp.length + 2) ^ dq))
-    (n : ℕ) (d : P.G₀.Desc) (hdesc : (P.G₀.encDesc d).length ≤ upper n) :
-    let Qn : ℕ := cq * (n + bbsPKUpper c₀ c₁ d₀ d₁ r (upper n) + 2) ^ dq
-    (bbsVectorEufCmaFixed P d r adversary n) true ≤
-      ((4 * Qn + 6 : ℕ) : ℝ≥0∞) *
-        (qsdhExperimentAt P.toPairingGroupFamily d Qn (bbsToQSDHAdversary P r adversary) n) true +
-      ((Qn * Qn + 6 * Qn + 2 : ℕ) : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ +
-      ((((2 * Qn + r + 3 + (4 * Qn + 6) * (Qn + 2 * r + 4) : ℕ) : ℝ≥0) /
-        2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  intro Qn
-  have hQ : ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (x : ZMod (P.G₀.order d)),
+/-- Concrete per-security-parameter probability bound for fixed-arity vector BBS+ EUF-CMA
+against any query-bounded forger (`qMax` signing-oracle queries on every supported group and valid
+public key): the win probability reduces to `(4 * qMax + 6)` times the `(qMax + 1)`-SDH experiment
+with the extracted reduction `bbsToQSDHAdversary`, plus the explicit guess-order and `2⁻ⁿ` slack
+terms. -/
+theorem bbsVectorEufCma_mass_le (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
+    (hQ : ∀ d ∈ (setup n).support, ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
+      (x : ZMod (P.G₀.order d)),
       (adversary n (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀,
         P.G₀.encode d h₀, List.ofFn fun i => P.G₀.encode d (h i)⟩,
-        P.G₁.encode d (x • P.G₁.generator d)⟩))).IsQueryBounded Qn := by
-    intro g₀ h₀ h x
-    have hlen := bbsPKWord_length_le P.toPairingGroupFamily hbound₀ hbound₁ d r g₀ h₀ h
-      (x • P.G₁.generator d)
-    have hup : bbsPKUpper c₀ c₁ d₀ d₁ r (P.G₀.encDesc d).length ≤
-        bbsPKUpper c₀ c₁ d₀ d₁ r (upper n) := by
-      dsimp only [bbsPKUpper]
-      gcongr
-    exact (hqb n _).mono (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
-  exact bbsVectorEufCmaFixed_apply_true_le P d r n Qn adversary hQ
-
-private theorem bbsVectorEufCma_mass_le (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) {c₀ c₁ d₀ d₁ : ℕ}
-    (hbound₀ : ∀ d : P.G₀.Desc, ∀ u : P.G₀.Carrier d,
-      (P.G₀.encode d u).length ≤ c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀)
-    (hbound₁ : ∀ d : P.G₀.Desc, ∀ u : P.G₁.Carrier d,
-      (P.G₁.encode d u).length ≤ c₁ * ((P.G₀.encDesc d).length + 1) ^ d₁)
-    (cq dq : ℕ) (upper : ℕ → ℕ)
-    (hupper : ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
-    (adversary : Forger)
-    (hqb : ∀ n inp, (adversary n inp).IsQueryBounded (cq * (n + inp.length + 2) ^ dq))
-    (n : ℕ) :
-    let polyQ := cq * (n + bbsPKUpper c₀ c₁ d₀ d₁ r (upper n) + 2) ^ dq
+        P.G₁.encode d (x • P.G₁.generator d)⟩))).IsQueryBounded qMax) :
     let red := bbsToQSDHAdversary P r adversary
     (bbsVectorEufCmaGame P setup r adversary n) true ≤
-      ((4 * polyQ + 6 : ℕ) : ℝ≥0∞) *
-        (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => polyQ + 1) setup red n) true +
-      ((polyQ * polyQ + 6 * polyQ + 2 : ℕ) : ℝ≥0∞) *
+      ((4 * qMax + 6 : ℕ) : ℝ≥0∞) *
+        (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => qMax + 1) setup red n) true +
+      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0∞) *
         (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (BonehBoyenSig.qsdhGuessGen P.toPairingGroupFamily) n) true +
-      ((((2 * polyQ + r + 3 + (4 * polyQ + 6) * (polyQ + 2 * r + 4) : ℕ) : ℝ≥0) /
+      ((((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
         2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  intro polyQ red
+  intro red
   have hconst (c : ℝ≥0∞) : c = ∑' d : P.G₀.Desc, setup n d * c := by
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [BonehBoyenSig.qsdhGame_qsdhGuessGen_apply_true, bbsVectorEufCmaGame,
     BonehBoyenSig.qsdhGame]
   simp only [PMF.monad_bind_eq_bind]
   rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left,
-    hconst ((((2 * polyQ + r + 3 + (4 * polyQ + 6) * (polyQ + 2 * r + 4) : ℕ) : ℝ≥0) /
+    hconst ((((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
       2 ^ n : ℝ≥0) : ℝ≥0∞), ← tsum_add, ← tsum_add]
   refine tsum_le_tsum fun d => ?_
   by_cases hd : d ∈ (setup n).support
-  · have henn := bbsVectorEufCmaFixed_apply_true_le_upper P hbound₀ hbound₁ r cq dq upper
-      adversary hqb n d (hupper n d hd)
-    have hqeq : qsdhExperimentAt P.toPairingGroupFamily d polyQ red n =
+  · have henn := bbsVectorEufCmaFixed_apply_true_le P d r n qMax adversary (hQ d hd)
+    have hqeq : qsdhExperimentAt P.toPairingGroupFamily d qMax red n =
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (fun x =>
-          (ProbComp.eval (red n ⟨d, P.G₀.powerTable d (polyQ + 1) x,
+          (ProbComp.eval (red n ⟨d, P.G₀.powerTable d (qMax + 1) x,
             P.G₁.encode d (x • P.G₁.generator d)⟩)).bind
             fun (c, σWord) => PMF.pure (decide (x + (c : ZMod (P.G₀.order d)) ≠ 0 ∧
               σWord = P.G₀.encode d ((x + (c : ZMod (P.G₀.order d)))⁻¹ •
@@ -4976,7 +4917,6 @@ private theorem bbsVectorEufCma_mass_le (P : DecodablePairingGroupFamily)
     rw [hqeq] at henn
     refine (mul_le_mul_of_nonneg_left henn zero_le).trans_eq ?_
     simp only [mul_add, mul_left_comm (setup n d), PMF.monad_pure_eq_pure]
-    rfl
   · simp [(PMF.apply_eq_zero_iff _ _).mpr hd]
 
 /-- Fixed-arity word-level adaptive EUF-CMA security of vector BBS+ signatures under the
@@ -5021,8 +4961,21 @@ theorem bbsVectorEufCma_of_qsdhHard (P : DecodablePairingGroupFamily)
           (BonehBoyenSig.qsdhGuessGen P.toPairingGroupFamily) n) : ℝ) +
       ((2 * polyQ n + r + 3 + (4 * polyQ n + 6) * (polyQ n + 2 * r + 4) : ℕ) : ℝ) / 2 ^ n := by
     intro n
-    have hcoe := bbsVectorEufCma_mass_le P setup r hbound₀ hbound₁ cq dq upper hupper
-      adversary (fun k inp => (hqb k inp).1) n
+    have hQ : ∀ d ∈ (setup n).support, ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
+        (x : ZMod (P.G₀.order d)),
+        (adversary n (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀,
+          P.G₀.encode d h₀, List.ofFn fun i => P.G₀.encode d (h i)⟩,
+          P.G₁.encode d (x • P.G₁.generator d)⟩))).IsQueryBounded (polyQ n) := by
+      intro d hd g₀ h₀ h x
+      have hlen := bbsPKWord_length_le P.toPairingGroupFamily d (hbound₀ d) (hbound₁ d) r
+        g₀ h₀ h (x • P.G₁.generator d)
+      have hdesc := hupper n d hd
+      have hup : bbsPKUpper c₀ c₁ d₀ d₁ r (P.G₀.encDesc d).length ≤
+          bbsPKUpper c₀ c₁ d₀ d₁ r (upper n) := by
+        dsimp only [bbsPKUpper]
+        gcongr
+      exact ((hqb n _).1).mono (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
+    have hcoe := bbsVectorEufCma_mass_le P setup r n (polyQ n) adversary hQ
     simp only [← Game.coe_succProbability_ennreal] at hcoe
     ennreal_to_real at hcoe
     exact_mod_cast hcoe
