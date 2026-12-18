@@ -14,11 +14,13 @@ import CslibFrontier.Crypto.Protocols.TLog.Security
 -/
 
 register_result "c2sp-tlog-inclusion-forgery-crhf" where
-  title := "RFC 6962 / c2sp.org/tlog-proof inclusion-proof unforgeability from collision resistance"
+  title := "RFC 6962 / RFC 9162 / c2sp.org/tlog-proof inclusion-proof unforgeability from CRHF"
   topic := "cryptography"
   sources := [
     { paper := RFC6962, theorem := "Merkle Audit Paths (Section 2.1.1)",
       locator := "RFC 6962 (June 2013), Sections 2.1 and 2.1.1" },
+    { paper := RFC9162, theorem := "Verifying an Inclusion Proof (Section 2.1.3.2)",
+      locator := "RFC 9162 (December 2021), Section 2.1.3.2" },
     { paper := C2SPTLogProof, theorem := "Record inclusion proof verification",
       locator := "c2sp.org/tlog-proof (commit 036496465e60816d209d67dbf550e5f3d7c79d81), \
         \"Format\" and \"Verifying a tlog proof\"" },
@@ -37,29 +39,33 @@ register_result "c2sp-tlog-inclusion-forgery-crhf" where
   review := .recorded
   reviewNote := "Recorded from TLog.Security and TLog.MerkleLog docstrings; independent \
     statement-to-source review pending."
-  scope := "Zero-loss probabilistic reduction from RFC 6962 / c2sp.org/tlog-proof inclusion-proof \
-    forgery (tlogInclusionForgeryGame, TLogInclusionUnforgeable) to setup-parameterized collision \
-    resistance (CollisionResistantForOn). (1) Adversary class: uniform classical strict-PPT Turing \
-    machines (IsPPTOn over encProd encUnary encParam and encInclusionForgeryOutput, with byte \
-    strings serialized via 8-bit big-endian encBytes and leaf indices encoded in unary). \
-    (2) Reduction: explicit inclusionForgerToCollisionFinder running extractInclusionCollision, \
-    certified uniform strict PPT (isPPTOn_inclusionForgerToCollisionFinder) whenever H and \
-    toBytes are ComputableInPolyTime and H's encoded digests are polynomially bounded in \
-    (encParam d).length. (3) Assumption: standard CollisionResistantForOn on a domain valid \
-    eventually containing all byte-aligned words encBytes xs, plus digest pair-concatenation \
-    injectivity hpair. (4) Limitations: omits textual/HTTP wire formats, signed checkpoints, and \
-    witness cosignatures; uses unary target indices (covering polynomially bounded logs) rather \
-    than binary-indexed super-polynomial logs."
+  scope := "Zero-loss probabilistic reduction from RFC 6962 / RFC 9162 / c2sp.org/tlog-proof \
+    inclusion-proof forgery (tlogInclusionForgeryGame, TLogInclusionUnforgeable) to \
+    setup-parameterized collision resistance (CollisionResistantForOn). (1) Adversary class: \
+    uniform classical strict-PPT Turing machines (IsPPTOn over encProd encUnary encParam and \
+    encInclusionForgeryOutput, with byte strings serialized via 8-bit big-endian encBytes and \
+    leaf indices encoded in unary). (2) Reduction: explicit inclusionForgerToCollisionFinder \
+    running extractInclusionCollision, certified uniform strict PPT \
+    (isPPTOn_inclusionForgerToCollisionFinder) whenever H and toBytes are ComputableInPolyTime \
+    and H's encoded digests are polynomially bounded in (encParam d).length. (3) Assumption: \
+    standard CollisionResistantForOn on a domain valid eventually containing all byte-aligned \
+    words encBytes xs, plus digest pair-concatenation injectivity hpair. (4) Digest-type scope \
+    and limitations: fixed-length RFC 6962 digests (e.g. 32-byte SHA-256) instantiate the \
+    concrete zero-loss bound succProbability_tlogInclusionForgeryGame_le_collisionGameFor, \
+    whereas the asymptotic theorem inclusionUnforgeable_of_collisionResistantForOn over a \
+    parameter-independent digest type D with global hpair requires a variable-length digest \
+    family with self-delimiting toBytes (e.g. delimitedToBytes). Omits textual/HTTP wire \
+    formats, signed checkpoints, and witness cosignatures; uses unary indices (covering \
+    polynomially bounded logs) rather than binary-indexed super-polynomial logs."
 
 register_result "c2sp-tlog-consistency-equivocation-crhf" where
-  title := "RFC 6962 / c2sp.org/tlog-proof append-only consistency soundness from CRHF"
+  title := "RFC 6962 / RFC 9162 append-only consistency soundness from CRHF"
   topic := "cryptography"
   sources := [
     { paper := RFC6962, theorem := "Merkle Consistency Proofs (Section 2.1.2)",
       locator := "RFC 6962 (June 2013), Sections 2.1 and 2.1.2" },
-    { paper := C2SPTLogProof, theorem := "Tree consistency proof verification",
-      locator := "c2sp.org/tlog-proof (commit 036496465e60816d209d67dbf550e5f3d7c79d81), \
-        \"Format\" and \"Verifying a tlog proof\"" },
+    { paper := RFC9162, theorem := "Verifying Consistency between Two Tree Heads (Section 2.1.4.2)",
+      locator := "RFC 9162 (December 2021), Section 2.1.4.2" },
     { paper := BonehShoup2023, theorem := "Attack Game 8.1 and Definitions 8.1–8.2",
       locator := "Version 0.6, Section 8.1.1, printed pp. 290–291" }
   ]
@@ -75,8 +81,8 @@ register_result "c2sp-tlog-consistency-equivocation-crhf" where
   review := .recorded
   reviewNote := "Recorded from TLog.Security and TLog.MerkleLog docstrings; independent \
     statement-to-source review pending."
-  scope := "Zero-loss probabilistic reduction from RFC 6962 / c2sp.org/tlog-proof append-only \
-    consistency equivocation (tlogConsistencyEquivocationGame, TLogConsistencySound) to \
+  scope := "Zero-loss probabilistic reduction from RFC 6962 / RFC 9162 append-only consistency \
+    equivocation (tlogConsistencyEquivocationGame, TLogConsistencySound) to \
     CollisionResistantForOn. (1) Adversary class: uniform strict-PPT ConsistencyEquivocator \
     (IsPPTOn over encProd encUnary encParam and encConsistencyEquivocationOutput). \
     (2) Reduction: explicit consistencyEquivocatorToCollisionFinder running \
@@ -85,8 +91,13 @@ register_result "c2sp-tlog-consistency-equivocation-crhf" where
     ComputableInPolyTime and H's encoded digests are polynomially bounded in (encParam d).length. \
     (3) Assumption: standard CollisionResistantForOn on a domain valid eventually containing all \
     byte-aligned words encBytes xs, plus digest pair-concatenation injectivity hpair. \
-    (4) Limitations: models explicit leaf sequences L₁, L₂ in the split-view game (omitting \
-    checkpoint signatures and witness gossip protocols)."
+    (4) Digest-type scope and limitations: fixed-length RFC 6962 digests (e.g. 32-byte SHA-256) \
+    instantiate the concrete zero-loss bound \
+    succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor, whereas the asymptotic \
+    theorem consistencySound_of_collisionResistantForOn over a parameter-independent digest type \
+    D with global hpair requires a variable-length digest family with self-delimiting toBytes \
+    (e.g. delimitedToBytes). Models explicit leaf sequences L₁, L₂ in the split-view game \
+    (omitting checkpoint signatures and witness gossip protocols)."
 
 register_result "c2sp-tlog-tiles-root-collision-crhf" where
   title := "c2sp.org/tlog-tiles multi-level tiled-log equivalence and root collision resistance"
@@ -122,5 +133,10 @@ register_result "c2sp-tlog-tiles-root-collision-crhf" where
     (isPPTOn_tiledCollisionFinderToHashCollision) whenever H and toBytes are ComputableInPolyTime \
     and H's encoded digests are polynomially bounded in (encParam d).length. (3) Assumption: \
     standard CollisionResistantForOn on a domain valid eventually containing all byte-aligned \
-    words encBytes xs, plus digest pair-concatenation injectivity hpair. (4) Limitations: omits \
-    HTTP tile path encoding and static tile storage/caching."
+    words encBytes xs, plus digest pair-concatenation injectivity hpair. (4) Digest-type scope \
+    and limitations: fixed-length RFC 6962 digests (e.g. 32-byte SHA-256) instantiate the \
+    concrete zero-loss bound succProbability_tlogTiledCollisionGame_le_collisionGameFor, whereas \
+    the asymptotic theorem tiledRootCollisionResistant_of_collisionResistantForOn over a \
+    parameter-independent digest type D with global hpair requires a variable-length digest \
+    family with self-delimiting toBytes (e.g. delimitedToBytes). Omits HTTP tile path encoding \
+    and static tile storage/caching."

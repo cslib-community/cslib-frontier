@@ -16,10 +16,10 @@ import Mathlib.Logic.Function.Iterate
 This module formalizes RFC 6962 recursive Merkle audit path (`PATH`) and consistency proof
 (`PROOF`/`SUBPROOF`) generators ([RFC6962], Sections 2.1.1–2.1.2), the iterative bottom-up
 `(fn, sn)` inclusion and consistency verification algorithms of Certificate Transparency v2.0
-(RFC 9162, Sections 2.1.3.2 & 2.1.4.2; [C2SPTLogProof]), and explicit deterministic collision
-extraction reducing inclusion forgery and log equivocation to hash collisions. Unpadded RFC 6962
-`MTH`, domain separation, tree-root collision extraction, and `c2sp.org/tlog-tiles`
-height-`tileHeight` subtree tiling are defined in and re-exported from
+([RFC9162], Sections 2.1.3.2 & 2.1.4.2, with inclusion proofs also profiled by [C2SPTLogProof]),
+and explicit deterministic collision extraction reducing inclusion forgery and log equivocation to
+hash collisions. Unpadded RFC 6962 `MTH`, domain separation, tree-root collision extraction, and
+`c2sp.org/tlog-tiles` height-`tileHeight` subtree tiling are defined in and re-exported from
 `CslibFrontier.Crypto.Protocols.TLog.MerkleLog.Tree`.
 
 **Model and scope.** All operations are parameterized by an arbitrary digest type `D`, a hash
@@ -37,13 +37,13 @@ cosignatures) are out of scope.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.TLog.inclusionProof`, `Cslib.Crypto.Protocols.TLog.verifyInclusion`:
-  RFC 6962 Section 2.1.1 inclusion proof generation (`PATH`) and RFC 9162 Section 2.1.3.2 /
+  RFC 6962 Section 2.1.1 inclusion proof generation (`PATH`) and [RFC9162] Section 2.1.3.2 /
   [C2SPTLogProof] bottom-up inclusion verification.
 * `Cslib.Crypto.Protocols.TLog.consistencySubproof`,
   `Cslib.Crypto.Protocols.TLog.consistencyProof`,
   `Cslib.Crypto.Protocols.TLog.verifyConsistency`: RFC 6962 Section 2.1.2 append-only consistency
-  proof generation (`SUBPROOF`/`PROOF`) and RFC 9162 Section 2.1.4.2 / [C2SPTLogProof] bottom-up
-  consistency verification.
+  proof generation (`SUBPROOF`/`PROOF`) and [RFC9162] Section 2.1.4.2 bottom-up consistency
+  verification.
 * `Cslib.Crypto.Protocols.TLog.extractInclusionCollision`,
   `Cslib.Crypto.Protocols.TLog.extractConsistencyRootCollision`,
   `Cslib.Crypto.Protocols.TLog.extractConsistencyCollision`: explicit deterministic hash-collision
@@ -69,6 +69,8 @@ cosignatures) are out of scope.
 
 * [B. Laurie, A. Langley, E. Kasper, *Certificate Transparency*, RFC 6962][RFC6962],
   Sections 2.1, 2.1.1, 2.1.2, and 2.1.3.
+* [B. Laurie, E. Messeri, R. Stradling, *Certificate Transparency Version 2.0*,
+  RFC 9162][RFC9162], Sections 2.1.3.2 and 2.1.4.2.
 * [Community Cryptography Specification Project, *Tiled Transparency Logs*][C2SPTLogTiles],
   "Merkle Tree" and "Partial Tiles".
 * [Community Cryptography Specification Project, *Transparency Log Proofs*][C2SPTLogProof],
@@ -86,7 +88,6 @@ private theorem largestPowerOfTwoLt_of_gt {m n : ℕ} (hmn : m < n)
   rw [largestPowerOfTwoLt_eq_two_pow_log h2] at hkm h2k ⊢
   exact largestPowerOfTwoLt_eq_of_pow hkm (by omega)
 
-
 private theorem mth_take_split_of_gt {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
     {leaves : List (List UInt8)} {m : ℕ} (hmn : m < leaves.length)
     (hkm : largestPowerOfTwoLt leaves.length < m) :
@@ -101,7 +102,6 @@ private theorem mth_take_split_of_gt {D : Type*} (H : List UInt8 → D) (toBytes
     omega
   rw [mth_of_two_le H toBytes (by omega), htake_len, largestPowerOfTwoLt_of_gt hmn hkm,
     List.take_take, Nat.min_eq_left hkm.le, List.drop_take]
-
 
 /-! ### Bit-stepping helpers shared by inclusion and consistency verification -/
 
@@ -315,8 +315,8 @@ private theorem shiftTrailingOnes_add_two_pow {j fn sn : ℕ} (hfn : fn < 2 ^ j 
     hfn (by omega) hsn
 
 /-- Direction sequence (`true` = sibling on the left, `false` = sibling on the right) generated
-by the Certificate Transparency v2.0 (RFC 9162, Sections 2.1.3.2 & 2.1.4.2) and [C2SPTLogProof]
-bottom-up `(fn, sn)` bit-stepping machine. -/
+by the Certificate Transparency v2.0 ([RFC9162], Sections 2.1.3.2 & 2.1.4.2) bottom-up `(fn, sn)`
+bit-stepping machine. -/
 private def pathDirs (fn sn : ℕ) : List Bool :=
   if sn = 0 then
     []
@@ -592,7 +592,7 @@ Merkle root (or `none` on malformed proof length). -/
 
 /-- Verify a Merkle inclusion proof binding `leaf` at zero-based position `index` in a log of
 `size` entries to `root`, using the bottom-up `(fn, sn)` verification algorithm of Certificate
-Transparency v2.0 (RFC 9162, Section 2.1.3.2) and [C2SPTLogProof]. -/
+Transparency v2.0 ([RFC9162], Section 2.1.3.2) and [C2SPTLogProof]. -/
 @[expose] def verifyInclusion {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (index size : ℕ) (leaf : List UInt8) (proof : List D)
     (root : D) : Bool :=
@@ -893,7 +893,7 @@ first `first` entries of `leaves` form a prefix of `leaves`. -/
 /-- Verify a Merkle consistency proof certifying that a log of size `first` with root `firstRoot`
 is an append-only prefix of a log of size `second` with root `secondRoot` (`0 < first ≤ second`),
 using the bottom-up `(fn, sn)` verification algorithm of Certificate Transparency v2.0
-(RFC 9162, Section 2.1.4.2) and [C2SPTLogProof]. -/
+([RFC9162], Section 2.1.4.2). -/
 @[expose] def verifyConsistency {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (first second : ℕ) (firstRoot secondRoot : D)
     (proof : List D) : Bool :=
@@ -1299,7 +1299,6 @@ private theorem collision_ite_step {D : Type*} [DecidableEq D] {H : List UInt8 �
   · rw [ite_eq_right huv]
     obtain ⟨hl, hr⟩ := nodeHashInput_inj hpair (not_not.mp huv)
     exact hrec hl hr
-
 
 private def extractInclusionCollisionFuel {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) :
@@ -1857,7 +1856,6 @@ theorem extractConsistencyCollision_spec {D : Type*} [DecidableEq D] {H : List U
     exact extractMthCollision_spec hpair hne hroot
   · rw [ite_eq_right hroot]
     exact extractConsistencyRootCollision_spec hpair hver hroot
-
 
 /-! ### Checked concrete witnesses -/
 

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.CollisionResistant
-public import CslibFrontier.Crypto.Protocols.TLog.PolyTime
+public import CslibFrontier.Crypto.Protocols.TLog.PolyTime.Core
+import CslibFrontier.Crypto.Protocols.TLog.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -64,7 +65,11 @@ with byte strings serialized via `encBytes` and indices in unary (`encUnary`), m
 `CollisionResistantForOn` and `MerklePositionBinding`. The reductions assume only the standard
 assumption `CollisionResistantForOn`, polynomial-time computability of `H` and `toBytes`, a
 polynomial bound on `H`'s encoded digest length in `(encParam d).length`, digest pair-concatenation
-injectivity `hpair`, and membership of byte-aligned inputs in `valid`.
+injectivity `hpair`, and membership of byte-aligned inputs in `valid`. Fixed-length RFC 6962 digests
+(e.g., 32-byte SHA-256) directly instantiate the concrete zero-loss bounds
+`succProbability_*_le_collisionGameFor`, whereas the asymptotic `*_of_collisionResistantForOn`
+theorems over a parameter-independent digest type `D` with global `hpair` require a variable-length
+digest family with self-delimiting `toBytes` (e.g., `delimitedToBytes`).
 
 ## Main definitions
 
@@ -95,24 +100,32 @@ injectivity `hpair`, and membership of byte-aligned inputs in `valid`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.TLog.succProbability_tlogInclusionForgeryGame_le_collisionGameFor`,
+* `Cslib.Crypto.Protocols.TLog.TLogInclusionUnforgeable.negligible`,
+  `Cslib.Crypto.Protocols.TLog.TLogInclusionUnforgeable.of_negligible`,
+  `Cslib.Crypto.Protocols.TLog.succProbability_tlogInclusionForgeryGame_le_collisionGameFor`,
   `Cslib.Crypto.Protocols.TLog.isPPTOn_inclusionForgerToCollisionFinder`,
-  `Cslib.Crypto.Protocols.TLog.inclusionUnforgeable_of_collisionResistantForOn`: zero-loss,
-  certified PPT reduction from log inclusion forgery to `CollisionResistantForOn`.
-* `Cslib.Crypto.Protocols.TLog.succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor`,
+  `Cslib.Crypto.Protocols.TLog.inclusionUnforgeable_of_collisionResistantForOn`: inclusion-forgery
+  API and zero-loss, certified PPT reduction to `CollisionResistantForOn`.
+* `Cslib.Crypto.Protocols.TLog.TLogConsistencySound.negligible`,
+  `Cslib.Crypto.Protocols.TLog.TLogConsistencySound.of_negligible`,
+  `Cslib.Crypto.Protocols.TLog.succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor`,
   `Cslib.Crypto.Protocols.TLog.isPPTOn_consistencyEquivocatorToCollisionFinder`,
-  `Cslib.Crypto.Protocols.TLog.consistencySound_of_collisionResistantForOn`: zero-loss, certified
-  PPT reduction from append-only consistency equivocation to `CollisionResistantForOn`.
-* `Cslib.Crypto.Protocols.TLog.succProbability_tlogTiledCollisionGame_le_collisionGameFor`,
+  `Cslib.Crypto.Protocols.TLog.consistencySound_of_collisionResistantForOn`: append-only consistency
+  API and zero-loss, certified PPT reduction to `CollisionResistantForOn`.
+* `Cslib.Crypto.Protocols.TLog.TLogTiledRootCollisionResistant.negligible`,
+  `Cslib.Crypto.Protocols.TLog.TLogTiledRootCollisionResistant.of_negligible`,
+  `Cslib.Crypto.Protocols.TLog.succProbability_tlogTiledCollisionGame_le_collisionGameFor`,
   `Cslib.Crypto.Protocols.TLog.isPPTOn_tiledCollisionFinderToHashCollision`,
-  `Cslib.Crypto.Protocols.TLog.tiledRootCollisionResistant_of_collisionResistantForOn`: zero-loss,
-  certified PPT reduction from tiled-log root collisions (`1 ≤ tileHeight`) to
+  `Cslib.Crypto.Protocols.TLog.tiledRootCollisionResistant_of_collisionResistantForOn`: tiled-log
+  root-collision API and zero-loss, certified PPT reduction (`1 ≤ tileHeight`) to
   `CollisionResistantForOn`.
 
 ## References
 
 * [B. Laurie, A. Langley, E. Kasper, *Certificate Transparency*, RFC 6962][RFC6962],
   Sections 2.1, 2.1.1, and 2.1.2.
+* [B. Laurie, E. Messeri, R. Stradling, *Certificate Transparency Version 2.0*,
+  RFC 9162][RFC9162], Sections 2.1.3.2 and 2.1.4.2.
 * [Community Cryptography Specification Project, *Transparency Log Proofs*][C2SPTLogProof],
   "Format" and "Verifying a tlog proof".
 * [Community Cryptography Specification Project, *Tiled Transparency Logs*][C2SPTLogTiles],
@@ -208,17 +221,18 @@ theorem isInclusionForgery_eq_true_iff {D : Type} [DecidableEq D] {H : List UInt
 
 /-- **Log inclusion-forgery security game**: draw `d ← setup n`, run `adversary n d`, and accept
 when its output satisfies `isInclusionForgery` under `byteHash H d`. -/
-noncomputable def tlogInclusionForgeryGame {Param D : Type} [DecidableEq D]
+@[expose] noncomputable def tlogInclusionForgeryGame {Param D : Type} [DecidableEq D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (adversary : InclusionForger Param D) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
     let out ← adversary n d
     return isInclusionForgery (byteHash H d) toBytes out
 
-/-- Asymptotic inclusion unforgeability of RFC 6962 transparency logs under `H` and `setup`: every
-uniform strict-PPT `InclusionForger` wins `tlogInclusionForgeryGame` with negligible probability.
--/
-def TLogInclusionUnforgeable {Param D : Type} [DecidableEq D]
+/-- Asymptotic inclusion unforgeability of RFC 6962 transparency logs under `H` and `setup`,
+a notion novel to this library: every uniform strict-PPT `InclusionForger` wins
+`tlogInclusionForgeryGame` with negligible probability. Follows from `CollisionResistantForOn` via
+`inclusionUnforgeable_of_collisionResistantForOn`. -/
+@[expose] def TLogInclusionUnforgeable {Param D : Type} [DecidableEq D]
     (encParam : Param ↪ List Bool) (encD : D ↪ List Bool)
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8) : Prop :=
   Game.Indistinguishable
@@ -227,6 +241,33 @@ def TLogInclusionUnforgeable {Param D : Type} [DecidableEq D]
     (fun adversary =>
       IsPPTOn (encProd encUnary encParam) (encInclusionForgeryOutput D encD)
         (fun p => adversary p.1 p.2))
+
+section InclusionUnforgeableAPI
+
+variable {Param D : Type} [DecidableEq D] {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
+  {setup : ℕ → PMF Param} {H : Param → List Bool → D} {toBytes : D → List UInt8}
+
+/-- Inclusion unforgeability yields negligible winning probability for every strict PPT forger. -/
+theorem TLogInclusionUnforgeable.negligible
+    (h : TLogInclusionUnforgeable encParam encD setup H toBytes)
+    (adversary : InclusionForger Param D)
+    (hAdv : IsPPTOn (encProd encUnary encParam) (encInclusionForgeryOutput D encD)
+      (fun p => adversary p.1 p.2)) :
+    Negligible (fun n =>
+      Game.succProbability (tlogInclusionForgeryGame setup H toBytes adversary n)) :=
+  Game.Indistinguishable.negligible_succProbability h adversary hAdv
+
+/-- Establish inclusion unforgeability by bounding every strict PPT forger's winning probability. -/
+theorem TLogInclusionUnforgeable.of_negligible
+    (h : ∀ adversary : InclusionForger Param D,
+      IsPPTOn (encProd encUnary encParam) (encInclusionForgeryOutput D encD)
+        (fun p => adversary p.1 p.2) →
+      Negligible (fun n =>
+        Game.succProbability (tlogInclusionForgeryGame setup H toBytes adversary n))) :
+    TLogInclusionUnforgeable encParam encD setup H toBytes :=
+  Game.Indistinguishable.of_negligible_succProbability h
+
+end InclusionUnforgeableAPI
 
 /-- Explicit collision-finding reduction from an `InclusionForger`: run `adversary n d` and invoke
 `extractInclusionCollision`, serializing any extracted byte collision via `encBytes`. -/
@@ -319,8 +360,7 @@ theorem inclusionUnforgeable_of_collisionResistantForOn {Param D : Type} [Decida
 /-! ### Game 2: Log append-only consistency equivocation (split-view) security -/
 
 /-- Output of a transparency-log consistency-equivocation adversary: an earlier log `firstLeaves`,
-a later log `secondLeaves`, and a claimed RFC 6962 / `c2sp.org/tlog-proof` consistency proof
-`proof`. -/
+a later log `secondLeaves`, and a claimed RFC 6962 / RFC 9162 consistency proof `proof`. -/
 @[ext]
 structure ConsistencyEquivocationOutput (D : Type) where
   /-- Claimed earlier log sequence `L₁`. -/
@@ -365,7 +405,7 @@ theorem isConsistencyEquivocation_eq_true_iff {D : Type} [DecidableEq D] {H : Li
 
 /-- **Log append-only consistency equivocation game**: draw `d ← setup n`, run `adversary n d`,
 and accept when its output satisfies `isConsistencyEquivocation` under `byteHash H d`. -/
-noncomputable def tlogConsistencyEquivocationGame {Param D : Type} [DecidableEq D]
+@[expose] noncomputable def tlogConsistencyEquivocationGame {Param D : Type} [DecidableEq D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (adversary : ConsistencyEquivocator Param D) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -373,9 +413,10 @@ noncomputable def tlogConsistencyEquivocationGame {Param D : Type} [DecidableEq 
     return isConsistencyEquivocation (byteHash H d) toBytes out
 
 /-- Asymptotic append-only consistency soundness of RFC 6962 transparency logs under `H` and
-`setup`: every uniform strict-PPT `ConsistencyEquivocator` wins
-`tlogConsistencyEquivocationGame` with negligible probability. -/
-def TLogConsistencySound {Param D : Type} [DecidableEq D]
+`setup`, a notion novel to this library: every uniform strict-PPT `ConsistencyEquivocator` wins
+`tlogConsistencyEquivocationGame` with negligible probability. Follows from
+`CollisionResistantForOn` via `consistencySound_of_collisionResistantForOn`. -/
+@[expose] def TLogConsistencySound {Param D : Type} [DecidableEq D]
     (encParam : Param ↪ List Bool) (encD : D ↪ List Bool)
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8) : Prop :=
   Game.Indistinguishable
@@ -384,6 +425,35 @@ def TLogConsistencySound {Param D : Type} [DecidableEq D]
     (fun adversary =>
       IsPPTOn (encProd encUnary encParam) (encConsistencyEquivocationOutput D encD)
         (fun p => adversary p.1 p.2))
+
+section ConsistencySoundAPI
+
+variable {Param D : Type} [DecidableEq D] {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
+  {setup : ℕ → PMF Param} {H : Param → List Bool → D} {toBytes : D → List UInt8}
+
+/-- Append-only consistency soundness yields negligible winning probability for every strict PPT
+equivocator. -/
+theorem TLogConsistencySound.negligible
+    (h : TLogConsistencySound encParam encD setup H toBytes)
+    (adversary : ConsistencyEquivocator Param D)
+    (hAdv : IsPPTOn (encProd encUnary encParam) (encConsistencyEquivocationOutput D encD)
+      (fun p => adversary p.1 p.2)) :
+    Negligible (fun n =>
+      Game.succProbability (tlogConsistencyEquivocationGame setup H toBytes adversary n)) :=
+  Game.Indistinguishable.negligible_succProbability h adversary hAdv
+
+/-- Establish append-only consistency soundness by bounding every strict PPT equivocator's winning
+probability. -/
+theorem TLogConsistencySound.of_negligible
+    (h : ∀ adversary : ConsistencyEquivocator Param D,
+      IsPPTOn (encProd encUnary encParam) (encConsistencyEquivocationOutput D encD)
+        (fun p => adversary p.1 p.2) →
+      Negligible (fun n =>
+        Game.succProbability (tlogConsistencyEquivocationGame setup H toBytes adversary n))) :
+    TLogConsistencySound encParam encD setup H toBytes :=
+  Game.Indistinguishable.of_negligible_succProbability h
+
+end ConsistencySoundAPI
 
 /-- Explicit collision-finding reduction from a `ConsistencyEquivocator`: run `adversary n d` and
 invoke `extractConsistencyCollision`, serializing any extracted byte collision via `encBytes`. -/
@@ -512,7 +582,7 @@ theorem isTiledCollision_eq_true_iff {D : Type*} [DecidableEq D] {H : List UInt8
 
 /-- **Tiled-log root-collision game**: draw `d ← setup n`, run `adversary n d`, and accept when
 its two distinct logs yield the same height-`tileHeight` `tiledMth` root under `byteHash H d`. -/
-noncomputable def tlogTiledCollisionGame {Param D : Type} [DecidableEq D]
+@[expose] noncomputable def tlogTiledCollisionGame {Param D : Type} [DecidableEq D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (tileHeight : ℕ) (adversary : TiledCollisionFinder Param) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -520,9 +590,11 @@ noncomputable def tlogTiledCollisionGame {Param D : Type} [DecidableEq D]
     return isTiledCollision (byteHash H d) toBytes tileHeight out
 
 /-- Asymptotic root collision resistance of `c2sp.org/tlog-tiles` height-`tileHeight` tiled logs
-under `H` and `setup`: every uniform strict-PPT `TiledCollisionFinder` wins
-`tlogTiledCollisionGame` with negligible probability. -/
-def TLogTiledRootCollisionResistant {Param D : Type} [DecidableEq D]
+under `H` and `setup`, a notion novel to this library: every uniform strict-PPT
+`TiledCollisionFinder` wins `tlogTiledCollisionGame` with negligible probability. Follows from
+`CollisionResistantForOn` (for `1 ≤ tileHeight`) via
+`tiledRootCollisionResistant_of_collisionResistantForOn`. -/
+@[expose] def TLogTiledRootCollisionResistant {Param D : Type} [DecidableEq D]
     (encParam : Param ↪ List Bool) (setup : ℕ → PMF Param)
     (H : Param → List Bool → D) (toBytes : D → List UInt8) (tileHeight : ℕ) : Prop :=
   Game.Indistinguishable
@@ -531,6 +603,35 @@ def TLogTiledRootCollisionResistant {Param D : Type} [DecidableEq D]
     (fun adversary =>
       IsPPTOn (encProd encUnary encParam) encTiledCollisionOutput
         (fun p => adversary p.1 p.2))
+
+section TiledCollisionAPI
+
+variable {Param D : Type} [DecidableEq D] {encParam : Param ↪ List Bool}
+  {setup : ℕ → PMF Param} {H : Param → List Bool → D} {toBytes : D → List UInt8} {tileHeight : ℕ}
+
+/-- Tiled-log root collision resistance yields negligible winning probability for every strict PPT
+collision finder. -/
+theorem TLogTiledRootCollisionResistant.negligible
+    (h : TLogTiledRootCollisionResistant encParam setup H toBytes tileHeight)
+    (adversary : TiledCollisionFinder Param)
+    (hAdv : IsPPTOn (encProd encUnary encParam) encTiledCollisionOutput
+      (fun p => adversary p.1 p.2)) :
+    Negligible (fun n =>
+      Game.succProbability (tlogTiledCollisionGame setup H toBytes tileHeight adversary n)) :=
+  Game.Indistinguishable.negligible_succProbability h adversary hAdv
+
+/-- Establish tiled-log root collision resistance by bounding every strict PPT finder's winning
+probability. -/
+theorem TLogTiledRootCollisionResistant.of_negligible
+    (h : ∀ adversary : TiledCollisionFinder Param,
+      IsPPTOn (encProd encUnary encParam) encTiledCollisionOutput
+        (fun p => adversary p.1 p.2) →
+      Negligible (fun n =>
+        Game.succProbability (tlogTiledCollisionGame setup H toBytes tileHeight adversary n))) :
+    TLogTiledRootCollisionResistant encParam setup H toBytes tileHeight :=
+  Game.Indistinguishable.of_negligible_succProbability h
+
+end TiledCollisionAPI
 
 /-- Explicit collision-finding reduction from a `TiledCollisionFinder`: run `adversary n d` and
 invoke `extractMthCollision`, serializing any extracted byte collision via `encBytes`. -/
@@ -677,7 +778,11 @@ private example (A₁ : InclusionForger Unit (List Bool))
     Game.succProbability (tlogConsistencyEquivocationGame setup H delimitedToBytes A₂ n) = 0 ∧
     Game.succProbability (tlogTiledCollisionGame setup H delimitedToBytes 8 A₃ n) = 0 ∧
     Game.succProbability (collisionGameFor (Digest := fun _ => List Bool) setup H valid
-      (inclusionForgerToCollisionFinder H delimitedToBytes A₁) n) < 1 := by
+      (inclusionForgerToCollisionFinder H delimitedToBytes A₁) n) < 1 ∧
+    Game.succProbability (collisionGameFor (Digest := fun _ => List Bool) setup H valid
+      (consistencyEquivocatorToCollisionFinder H delimitedToBytes A₂) n) < 1 ∧
+    Game.succProbability (collisionGameFor (Digest := fun _ => List Bool) setup H valid
+      (tiledCollisionFinderToHashCollision H delimitedToBytes A₃) n) < 1 := by
   intro setup H valid
   have hcol0 : ∀ F : CollisionFinderFor Unit,
       Game.succProbability (collisionGameFor (Digest := fun _ => List Bool) setup H valid F n) =
@@ -707,11 +812,7 @@ private example (A₁ : InclusionForger Unit (List Bool))
       ((succProbability_tlogTiledCollisionGame_le_collisionGameFor setup H delimitedToBytes valid
         (by decide) delimitedToBytes_pair_injective A₃ n (fun _ _ _ => rfl)).trans (hcol0 _).le)
       bot_le
-  have h4 : Game.succProbability (collisionGameFor (Digest := fun _ => List Bool) setup H valid
-      (inclusionForgerToCollisionFinder H delimitedToBytes A₁) n) < 1 := by
-    rw [hcol0]
-    exact zero_lt_one
-  exact ⟨h1, h2, h3, h4⟩
+  refine ⟨h1, h2, h3, ?_, ?_, ?_⟩ <;> (rw [hcol0]; exact zero_lt_one)
 
 -- Satisfiability witness (constant hash): on `H () _ = (0 : UInt8)` with `toBytes b = [b]`,
 -- concrete adversaries win all three games with probability `1` and all three reductions extract
