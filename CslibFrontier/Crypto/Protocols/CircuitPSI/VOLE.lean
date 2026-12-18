@@ -434,7 +434,9 @@ variable {ID F CSeed SeedBase SeedProg : Type} [DecidableEq ID] [CommRing F] [Fi
   [DecidableEq F] {p : CuckooParams} {nS C' mBase mProg : ℕ}
 
 omit [DecidableEq ID] [Fintype F] in
-private theorem unpack_rsOpprfIdealOut_eq_opprfAnsFn
+/-- Unpacking `OPPRF.rsOpprfIdealOut` on `circuitPSIVoleSenderIn` and packed fallback values
+recovers `opprfAnsFn`. -/
+theorem unpack_rsOpprfIdealOut_eq_opprfAnsFn
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
     (seed : CSeed) (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (hLen : senderIn.length = nS) (dummies : Fin p.numBins → F)
@@ -485,7 +487,9 @@ private theorem unpack_rsOpprfIdealOut_eq_opprfAnsFn
         Option.getD_some, Equiv.symm_apply_apply]
 
 omit [DecidableEq ID] [Fintype F] [DecidableEq F] in
-private theorem circuitPSIVoleSenderIn_keys_injective
+/-- Under duplicate-free sender keys and query-key injectivity on `senderIn ∪ recvIn`, the packed
+OPPRF sender keys `circuitPSIVoleSenderIn.keys` are injective. -/
+theorem circuitPSIVoleSenderIn_keys_injective
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
     (seed : CSeed) (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (hNodup : (senderIn.map Prod.fst).Nodup) (hLen : senderIn.length = nS)
@@ -578,7 +582,9 @@ private theorem toOuterMeasure_receiverQueryKeys_not_injective_le
         zero_le]
 
 omit [DecidableEq ID] [DecidableEq F] in
-private theorem peel_good_cuckoo_closeTo {β : Type}
+/-- Peels the shared Cuckoo placement, query-key injectivity, empty-bin dummy disjointness, and
+receiver bin-injectivity setup events in one union bound. -/
+theorem peel_good_cuckoo_closeTo {β : Type}
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (hrNodup : recvIn.Nodup) (hrLen : recvIn.length ≤ S.maxItems) {keyCollErr ε : ℝ≥0∞}
@@ -627,14 +633,16 @@ private theorem peel_good_cuckoo_closeTo {β : Type}
         (add_le_add (S.cuckooPlace_fail_le recvIn hrNodup hrLen) hColl)) le_rfl) le_rfl) le_rfl
 
 omit [DecidableEq ID] [CommRing F] [DecidableEq F] in
-private theorem uniform_packOpprfBinAns [Nonempty F] :
+/-- Packing a uniform per-bin `(tag, payload)` table yields a uniform `(C' + 1)`-column table. -/
+theorem uniform_packOpprfBinAns [Nonempty F] :
     PMF.uniformOfFintype (Fin p.numBins → Fin (C' + 1) → F) =
       (PMF.uniformOfFintype (Fin p.numBins → F × (Fin C' → F))).map packOpprfBinAns :=
   (PMF.uniformOfFintype_map_equiv
     (Equiv.piCongrRight fun _ : Fin p.numBins => binAnsEquiv F C')).symm
 
 omit [DecidableEq ID] [Fintype F] in
-private theorem packOpprfBinAns_opprfAnsFn
+/-- Packing `opprfAnsFn` agrees with `OPPRF.rsOpprfIdealOut` on `circuitPSIVoleSenderIn`. -/
+theorem packOpprfBinAns_opprfAnsFn
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
     (seed : CSeed) (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (hLen : senderIn.length = nS) (dummies : Fin p.numBins → F)
@@ -650,7 +658,9 @@ private theorem packOpprfBinAns_opprfAnsFn
   funext b
   exact (binAnsEquiv F C').apply_symm_apply _
 
-private def badEqMuxOut (S : CuckooScheme ID CSeed p) (seed : CSeed)
+/-- Bad event for `idealEqMuxDist`: an unpacked OPPRF answer either flips the equality bit or
+fails to unmask the ideal payload on a matched bin. -/
+@[expose] def badEqMuxOut (S : CuckooScheme ID CSeed p) (seed : CSeed)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (rTag : Fin p.numBins → F) (rPay : Fin p.numBins → Fin C' → F)
     (outR : Fin p.numBins → Fin (C' + 1) → F) : Prop :=
@@ -660,7 +670,8 @@ private def badEqMuxOut (S : CuckooScheme ID CSeed p) (seed : CSeed)
     decide (a.1 = rTag b) ≠ tgt.1 ∨ (tgt.1 = true ∧ rPay b + a.2 ≠ tgt.2)
 
 omit [Fintype F] in
-private theorem eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad
+/-- Outside `badEqMuxOut`, the equality-mux receiver output share equals `idealOut1Fn`. -/
+theorem eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad
     (S : CuckooScheme ID CSeed p) (seed : CSeed)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (rTag : Fin p.numBins → F) (rPay : Fin p.numBins → Fin C' → F)
