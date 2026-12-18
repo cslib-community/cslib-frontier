@@ -39,23 +39,26 @@ strictly smaller than `n`, separate empty (`[]`), leaf (`0x00 || x`), and interi
 * `Cslib.Crypto.Protocols.TLog.extractMthCollision`: explicit deterministic hash-collision
   extractor for distinct leaf lists sharing the same `mth`.
 * `Cslib.Crypto.Protocols.TLog.tileEntry`, `Cslib.Crypto.Protocols.TLog.tileHashes`,
-  `Cslib.Crypto.Protocols.TLog.tiledMth`: height-`tileHeight` subtree tile entries, per-tile hash
-  slices (full and partial rightmost tiles), and level-`level` tiled root reconstruction
-  ([C2SPTLogTiles]).
+  `Cslib.Crypto.Protocols.TLog.tiledMth`: height-`tileHeight` subtree tile entries, spec-compliant
+  per-tile hash slices (full and partial rightmost tiles, never hashing partial tiles into the next
+  level), and multi-level tiled root reconstruction ([C2SPTLogTiles]).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.TLog.leafHashInput_ne_nodeHashInput`,
   `Cslib.Crypto.Protocols.TLog.nodeHashInput_injective`,
+  `Cslib.Crypto.Protocols.TLog.nodeHashInput_inj`,
   `Cslib.Crypto.Protocols.TLog.injective_append_toBytes_of_fixed_length`: domain separation
   between empty, leaf, and interior hash inputs and injectivity under fixed-length digests.
 * `Cslib.Crypto.Protocols.TLog.extractMthCollision_spec`: any two distinct leaf lists (of equal or
   different lengths) with equal `mth` explicitly yield an `H`-collision.
-* `Cslib.Crypto.Protocols.TLog.length_tileHashes_of_full`: a full height-`tileHeight` tile
-  contains `2 ^ tileHeight` hashes (`256` for `tileHeight = 8` in [C2SPTLogTiles]).
-* `Cslib.Crypto.Protocols.TLog.mthFromHashes_tileHashes`,
-  `Cslib.Crypto.Protocols.TLog.tiledMth_eq_mth`: exact equivalence between height-`tileHeight`
-  tiled subtree hashing (including partial rightmost tiles) and unpadded binary `mth`.
+* `Cslib.Crypto.Protocols.TLog.length_tileHashes_of_full`,
+  `Cslib.Crypto.Protocols.TLog.length_tileHashes_rightmost`,
+  `Cslib.Crypto.Protocols.TLog.tileHashes_prefix_append`: exact full and partial tile widths
+  (`⌊s / B ^ l⌋ mod B`) and prefix-immutability under log append ([C2SPTLogTiles]).
+* `Cslib.Crypto.Protocols.TLog.mthFromHashes_tileHashes_full`,
+  `Cslib.Crypto.Protocols.TLog.tiledMth_eq_mth`: full-tile hierarchy equivalence and exact
+  multi-level root reconstruction from spec-compliant partial tiles.
 
 ## References
 
@@ -202,6 +205,14 @@ theorem nodeHashInput_injective {D : Type*} {toBytes : D → List UInt8}
     (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2)) :
     Function.Injective (fun p : D × D => nodeHashInput toBytes p.1 p.2) :=
   fun _ _ h => hpair (List.tail_eq_of_cons_eq h)
+
+/-- Unbundled injectivity of `nodeHashInput`: equal interior node preimages have equal left and
+right child digests whenever digest pair concatenation is injective. -/
+theorem nodeHashInput_inj {D : Type*} {toBytes : D → List UInt8}
+    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    {l₁ r₁ l₂ r₂ : D} (h : nodeHashInput toBytes l₁ r₁ = nodeHashInput toBytes l₂ r₂) :
+    l₁ = l₂ ∧ r₁ = r₂ :=
+  Prod.mk.inj (nodeHashInput_injective hpair (a₁ := (l₁, r₁)) (a₂ := (l₂, r₂)) h)
 
 /-- Any fixed-length injective digest serializer makes pair concatenation
 `(l, r) ↦ toBytes l ++ toBytes r` injective (covering e.g. 32-byte SHA-256 digests). -/
@@ -428,12 +439,10 @@ private theorem extractMthCollisionFuel_eq_of_le {D : Type*} [DecidableEq D]
     ∀ (f₁ f₂ : ℕ) (L₁ L₂ : List (List UInt8)), L₁.length ≤ f₁ → L₁.length ≤ f₂ →
       extractMthCollisionFuel H toBytes f₁ L₁ L₂ = extractMthCollisionFuel H toBytes f₂ L₁ L₂
   | 0, f₂, L₁, L₂, h₁, _ => by
-    have hnil : L₁ = [] := List.eq_nil_of_length_eq_zero (by omega)
-    subst hnil
+    obtain rfl : L₁ = [] := List.eq_nil_of_length_eq_zero (by omega)
     cases f₂ <;> rfl
   | f₁ + 1, 0, L₁, L₂, _, h₂ => by
-    have hnil : L₁ = [] := List.eq_nil_of_length_eq_zero (by omega)
-    subst hnil
+    obtain rfl : L₁ = [] := List.eq_nil_of_length_eq_zero (by omega)
     rfl
   | f₁ + 1, f₂ + 1, L₁, L₂, h₁, h₂ => by
     unfold extractMthCollisionFuel
@@ -446,112 +455,20 @@ private theorem extractMthCollisionFuel_eq_of_le {D : Type*} [DecidableEq D]
         match L₁, L₂ with
         | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
           dsimp only
-          have hlen : 2 ≤ (x₁ :: y₁ :: rest₁).length := by simp
-          have hlt := largestPowerOfTwoLt_lt (n := (x₁ :: y₁ :: rest₁).length) (by omega)
-          have hpos := largestPowerOfTwoLt_pos hlen
+          have hlt := largestPowerOfTwoLt_lt (by simp : 1 ≤ (x₁ :: y₁ :: rest₁).length)
+          have hpos := largestPowerOfTwoLt_pos (by simp : 2 ≤ (x₁ :: y₁ :: rest₁).length)
           split_ifs
-          · refine extractMthCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _ ?_ ?_
-            · rw [List.length_take]
-              omega
-            · rw [List.length_take]
-              omega
-          · refine extractMthCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _ ?_ ?_
-            · rw [List.length_drop]
-              omega
-            · rw [List.length_drop]
-              omega
-        | [], _ => rfl
-        | [_], _ => rfl
-        | _ :: _ :: _, [] => rfl
-        | _ :: _ :: _, [_] => rfl
+          · exact extractMthCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _
+              (by rw [List.length_take]; omega) (by rw [List.length_take]; omega)
+          · exact extractMthCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _
+              (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
+        | [], _ | [_], _ | _ :: _ :: _, [] | _ :: _ :: _, [_] => rfl
 
 /-- Deterministically extract a hash collision `(u, v)` (`u ≠ v ∧ H u = H v`) from two distinct
 leaf lists `L₁ ≠ L₂` that have the same RFC 6962 Merkle tree hash. -/
-@[expose] def extractMthCollision {D : Type*} [DecidableEq D] (H : List UInt8 → D)
+def extractMthCollision {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (L₁ L₂ : List (List UInt8)) : Option (List UInt8 × List UInt8) :=
-  let inp : List (List UInt8) → List UInt8 := fun
-    | [] => []
-    | [x] => leafHashInput x
-    | x :: y :: rest =>
-      let l := x :: y :: rest
-      let k := largestPowerOfTwoLt l.length
-      nodeHashInput toBytes (mth H toBytes (l.take k)) (mth H toBytes (l.drop k))
-  Nat.rec (motive := fun _ => List (List UInt8) → List (List UInt8) →
-      Option (List UInt8 × List UInt8))
-    (fun A B =>
-      if mth H toBytes A ≠ mth H toBytes B then none
-      else
-        let u := inp A
-        let v := inp B
-        if u ≠ v then some (u, v) else none)
-    (fun _ ih A B =>
-      if mth H toBytes A ≠ mth H toBytes B then none
-      else
-        let u := inp A
-        let v := inp B
-        if u ≠ v then some (u, v)
-        else
-          match A, B with
-          | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
-            let l₁ := x₁ :: y₁ :: rest₁
-            let l₂ := x₂ :: y₂ :: rest₂
-            let k₁ := largestPowerOfTwoLt l₁.length
-            let k₂ := largestPowerOfTwoLt l₂.length
-            if l₁.take k₁ ≠ l₂.take k₂ then ih (l₁.take k₁) (l₂.take k₂)
-            else ih (l₁.drop k₁) (l₂.drop k₂)
-          | _, _ => none)
-    L₁.length L₁ L₂
-
-private theorem extractMthCollision_eq_fuel {D : Type*} [DecidableEq D] (H : List UInt8 → D)
-    (toBytes : D → List UInt8) (L₁ L₂ : List (List UInt8)) :
-    extractMthCollision H toBytes L₁ L₂ = extractMthCollisionFuel H toBytes L₁.length L₁ L₂ := by
-  suffices h : ∀ fuel A B,
-      Nat.rec (motive := fun _ => List (List UInt8) → List (List UInt8) →
-          Option (List UInt8 × List UInt8))
-        (fun A B =>
-          if mth H toBytes A ≠ mth H toBytes B then none
-          else if mthInput H toBytes A ≠ mthInput H toBytes B then
-            some (mthInput H toBytes A, mthInput H toBytes B)
-          else none)
-        (fun _ ih A B =>
-          if mth H toBytes A ≠ mth H toBytes B then none
-          else if mthInput H toBytes A ≠ mthInput H toBytes B then
-            some (mthInput H toBytes A, mthInput H toBytes B)
-          else
-            match A, B with
-            | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
-              let l₁ := x₁ :: y₁ :: rest₁
-              let l₂ := x₂ :: y₂ :: rest₂
-              let k₁ := largestPowerOfTwoLt l₁.length
-              let k₂ := largestPowerOfTwoLt l₂.length
-              if l₁.take k₁ ≠ l₂.take k₂ then ih (l₁.take k₁) (l₂.take k₂)
-              else ih (l₁.drop k₁) (l₂.drop k₂)
-            | _, _ => none)
-        fuel A B = extractMthCollisionFuel H toBytes fuel A B from h L₁.length L₁ L₂
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro _ _
-    rfl
-  | succ f ih =>
-    intro A B
-    change (if mth H toBytes A ≠ mth H toBytes B then none else _) =
-      extractMthCollisionFuel H toBytes (f + 1) A B
-    unfold extractMthCollisionFuel
-    by_cases h1 : mth H toBytes A ≠ mth H toBytes B
-    · rw [ite_eq_left h1, ite_eq_left h1]
-    · rw [ite_eq_right h1, ite_eq_right h1]
-      by_cases h2 : mthInput H toBytes A ≠ mthInput H toBytes B
-      · rw [ite_eq_left h2, ite_eq_left h2]
-      · rw [ite_eq_right h2, ite_eq_right h2]
-        match A, B with
-        | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
-          dsimp only
-          split_ifs <;> exact ih _ _
-        | [], _ => rfl
-        | [_], _ => rfl
-        | _ :: _ :: _, [] => rfl
-        | _ :: _ :: _, [_] => rfl
+  extractMthCollisionFuel H toBytes L₁.length L₁ L₂
 
 /-- **Tree-root collision extraction**: any two distinct leaf lists `L₁ ≠ L₂` (of equal or
 different lengths) with `mth L₁ = mth L₂` yield an explicit `H`-collision via `extractMthCollision`.
@@ -564,7 +481,7 @@ theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 →
     ∃ u v, extractMthCollision H toBytes L₁ L₂ = some (u, v) ∧ u ≠ v ∧ H u = H v := by
   induction hn : L₁.length using Nat.strong_induction_on generalizing L₁ L₂ with
   | ind n ih =>
-    rw [extractMthCollision_eq_fuel]
+    rw [extractMthCollision]
     by_cases huv : mthInput H toBytes L₁ ≠ mthInput H toBytes L₂
     · refine ⟨mthInput H toBytes L₁, mthInput H toBytes L₂, ?_, huv, ?_⟩
       · cases hn' : L₁.length <;> simp [extractMthCollisionFuel, heq, huv]
@@ -593,8 +510,7 @@ theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 →
           rw [List.length_drop]
           omega
         simp only [mthInput] at huv_eq
-        obtain ⟨hl_eq, hr_eq⟩ := Prod.mk.inj
-          (nodeHashInput_injective hpair (a₁ := (_, _)) (a₂ := (_, _)) huv_eq)
+        obtain ⟨hl_eq, hr_eq⟩ := nodeHashInput_inj hpair huv_eq
         have hcons_len : (y₁ :: rest₁).length + 1 = n := hn
         rw [List.length_cons]
         unfold extractMthCollisionFuel
@@ -604,12 +520,10 @@ theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 →
             (x₁ :: y₁ :: rest₁).take (largestPowerOfTwoLt (x₁ :: y₁ :: rest₁).length) ≠
               (x₂ :: y₂ :: rest₂).take (largestPowerOfTwoLt (x₂ :: y₂ :: rest₂).length)
         · rw [ite_eq_left htake,
-            extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _ (by omega) le_rfl,
-            ← extractMthCollision_eq_fuel]
+            extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _ (by omega) le_rfl]
           exact ih _ hlt₁ htake hl_eq rfl
         · rw [ite_eq_right htake,
-            extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _ (by omega) le_rfl,
-            ← extractMthCollision_eq_fuel]
+            extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _ (by omega) le_rfl]
           have hdrop :
               (x₁ :: y₁ :: rest₁).drop (largestPowerOfTwoLt (x₁ :: y₁ :: rest₁).length) ≠
                 (x₂ :: y₂ :: rest₂).drop (largestPowerOfTwoLt (x₂ :: y₂ :: rest₂).length) :=
@@ -625,24 +539,35 @@ theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 →
 
 /-- The `index`-th subtree hash at tile level `level` for tile height `tileHeight`: `mth` of the
 contiguous slice of `2 ^ (level * tileHeight)` leaves starting at
-`index * 2 ^ (level * tileHeight)`, truncated at `leaves.length` for the rightmost partial slice
-([C2SPTLogTiles], "Merkle Tree"). -/
+`index * 2 ^ (level * tileHeight)` ([C2SPTLogTiles], "Merkle Tree"). In `tileHashes`, this is
+evaluated exclusively on complete `2 ^ (level * tileHeight)`-leaf subtrees. -/
 @[expose] def tileEntry {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
     (tileHeight : ℕ) (leaves : List (List UInt8)) (level index : ℕ) : D :=
   let span := 2 ^ (level * tileHeight)
   mth H toBytes ((leaves.drop (index * span)).take span)
 
 /-- The level-`level` subtree hashes belonging to tile `(level, tileIndex)` of height `tileHeight`:
-`2 ^ tileHeight` hashes for a full tile, fewer for the rightmost partial tile, and `[]` past the
-end of `leaves` ([C2SPTLogTiles], "Merkle Tree" and "Partial Tiles"). -/
+`2 ^ tileHeight` hashes for a full tile, `⌊s / (2 ^ tileHeight) ^ level⌋ mod 2 ^ tileHeight` hashes
+for the rightmost partial tile, and `[]` past the end of `leaves` ([C2SPTLogTiles], "Merkle Tree"
+and "Partial Tiles"). Uses floor division so every entry hashes a complete lower-level subtree and
+partial tiles are never hashed into the level above. -/
 @[expose] def tileHashes {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
     (tileHeight : ℕ) (leaves : List (List UInt8)) (level tileIndex : ℕ) : List D :=
   let span := 2 ^ (level * tileHeight)
   let tileSpan := 2 ^ ((level + 1) * tileHeight)
   let sliceLen := min tileSpan (leaves.length - tileIndex * tileSpan)
-  let count := (sliceLen + span - 1) / span
+  let count := sliceLen / span
   (List.range count).map fun i =>
     tileEntry H toBytes tileHeight leaves level (tileIndex * 2 ^ tileHeight + i)
+
+private theorem two_pow_succ_mul (l H : ℕ) :
+    2 ^ ((l + 1) * H) = 2 ^ H * 2 ^ (l * H) := by
+  rw [Nat.add_mul, Nat.one_mul, Nat.pow_add, Nat.mul_comm]
+
+private theorem sub_div_mul_eq_mod (a b : ℕ) : a - a / b * b = a % b := by
+  have h := Nat.div_add_mod a b
+  rw [Nat.mul_comm] at h
+  omega
 
 /-- A full tile at `(level, tileIndex)` contains exactly `2 ^ tileHeight` hashes (`256` for
 `tileHeight = 8` in [C2SPTLogTiles]). -/
@@ -656,22 +581,86 @@ theorem length_tileHashes_of_full {D : Type*} (H : List UInt8 → D) (toBytes : 
       leaves.length - tileIndex * 2 ^ ((level + 1) * tileHeight) := by
     rw [Nat.add_mul, Nat.one_mul] at hfull
     omega
-  rw [Nat.min_eq_left hle]
-  have hmul : 2 ^ ((level + 1) * tileHeight) = 2 ^ tileHeight * 2 ^ (level * tileHeight) := by
-    rw [Nat.add_mul, Nat.one_mul, Nat.pow_add, Nat.mul_comm]
-  have hpos : 0 < 2 ^ (level * tileHeight) := Nat.two_pow_pos _
-  rw [hmul, show 2 ^ tileHeight * 2 ^ (level * tileHeight) + 2 ^ (level * tileHeight) - 1 =
-    (2 ^ (level * tileHeight) - 1) + 2 ^ tileHeight * 2 ^ (level * tileHeight) by omega,
-    Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+  rw [Nat.min_eq_left hle, two_pow_succ_mul, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
 
-/-- The top-level Merkle root reconstructed solely from the level-`level` tile entries of height
-`tileHeight` (including the truncated rightmost partial slice when `2 ^ (level * tileHeight)` does
-not divide `leaves.length`). -/
+/-- Exact width of the rightmost tile at `level` for a log of size `leaves.length`:
+`⌊leaves.length / (2 ^ tileHeight) ^ level⌋ mod 2 ^ tileHeight`
+([C2SPTLogTiles], "Partial Tiles"). -/
+@[simp, scoped grind =]
+theorem length_tileHashes_rightmost {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (tileHeight : ℕ) (leaves : List (List UInt8)) (level : ℕ) :
+    (tileHashes H toBytes tileHeight leaves level
+      (leaves.length / 2 ^ ((level + 1) * tileHeight))).length =
+      (leaves.length / 2 ^ (level * tileHeight)) % 2 ^ tileHeight := by
+  simp only [tileHashes, List.length_map, List.length_range, sub_div_mul_eq_mod]
+  rw [Nat.min_eq_right (Nat.mod_lt _ (Nat.two_pow_pos _)).le, two_pow_succ_mul,
+    Nat.mul_comm (2 ^ tileHeight), Nat.mod_mul_right_div_self]
+
+/-- **Prefix-immutability under log append** ([C2SPTLogTiles], "Merkle Tree" and "Partial Tiles"):
+appending entries to a log only extends tiles with new rightmost entries and never alters
+already-published tile hashes. -/
+theorem tileHashes_prefix_append {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (tileHeight : ℕ) (L₁ L₂ : List (List UInt8)) (level tileIndex : ℕ) :
+    tileHashes H toBytes tileHeight L₁ level tileIndex <+:
+      tileHashes H toBytes tileHeight (L₁ ++ L₂) level tileIndex := by
+  simp only [tileHashes, tileEntry]
+  set span := 2 ^ (level * tileHeight)
+  set tileSpan := 2 ^ ((level + 1) * tileHeight)
+  set c₁ := min tileSpan (L₁.length - tileIndex * tileSpan) / span
+  set c₂ := min tileSpan ((L₁ ++ L₂).length - tileIndex * tileSpan) / span
+  have hc : c₁ ≤ c₂ := Nat.div_le_div_right (by simp only [List.length_append]; omega)
+  have hmul : tileSpan = 2 ^ tileHeight * span := by
+    change 2 ^ ((level + 1) * tileHeight) = 2 ^ tileHeight * 2 ^ (level * tileHeight)
+    rw [Nat.add_mul, Nat.one_mul, Nat.pow_add, Nat.mul_comm]
+  refine ⟨(List.range (c₂ - c₁)).map fun i =>
+    mth H toBytes
+      ((List.drop ((tileIndex * 2 ^ tileHeight + (c₁ + i)) * span) (L₁ ++ L₂)).take span), ?_⟩
+  rw [show List.range c₂ = List.range c₁ ++ (List.range (c₂ - c₁)).map (c₁ + ·) by
+      conv_lhs => rw [show c₂ = c₁ + (c₂ - c₁) by omega, List.range_add],
+    List.map_append, List.map_map]
+  congr 1
+  refine List.map_congr_left fun i hi => ?_
+  have hi_lt : i < c₁ := List.mem_range.mp hi
+  have hbound : (i + 1) * span ≤ L₁.length - tileIndex * tileSpan :=
+    (Nat.mul_le_mul_right span hi_lt).trans
+      ((Nat.div_mul_le_self _ _).trans (Nat.min_le_right _ _))
+  have hle_len : tileIndex * tileSpan ≤ L₁.length := by
+    by_contra hgt
+    have : c₁ = 0 := by simp [c₁, show L₁.length - tileIndex * tileSpan = 0 by omega]
+    omega
+  have hstart : (tileIndex * 2 ^ tileHeight + i) * span + span ≤ L₁.length := by
+    rw [Nat.add_mul, Nat.mul_assoc, ← hmul]
+    rw [Nat.add_mul, Nat.one_mul] at hbound
+    omega
+  rw [List.drop_append_of_le_length (Nat.le_of_add_right_le hstart),
+    List.take_append_of_le_length (by rw [List.length_drop]; exact Nat.le_sub_of_add_le' hstart)]
+
+/-- Reconstruct the top-level Merkle root solely from spec-compliant [C2SPTLogTiles] rightmost
+partial tiles across levels `0, 1, ..., leaves.length.log2 / tileHeight`, never hashing a partial
+tile into a higher-level tile. Returns `H []` when `leaves = []`. -/
 @[expose] def tiledMth {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
-    (tileHeight : ℕ) (leaves : List (List UInt8)) (level : ℕ) : D :=
-  let span := 2 ^ (level * tileHeight)
-  let count := (leaves.length + span - 1) / span
-  mthFromHashes H toBytes ((List.range count).map (tileEntry H toBytes tileHeight leaves level))
+    (tileHeight : ℕ) (leaves : List (List UInt8)) : D :=
+  let levels := leaves.length.log2 / tileHeight + 1
+  let acc := Nat.rec (motive := fun _ => Option D) none
+    (fun l acc =>
+      let t := tileHashes H toBytes tileHeight leaves l
+        (leaves.length / 2 ^ ((l + 1) * tileHeight))
+      let xs := match acc with | none => t | some r => t ++ [r]
+      if xs.isEmpty then none else some (mthFromHashes H toBytes xs))
+    levels
+  acc.getD (H [])
+
+private theorem ceil_div_mul_add {d r s : ℕ} (hs : 0 < s) (hr : r < s) :
+    (d * s + r + s - 1) / s = if r = 0 then d else d + 1 := by
+  split_ifs with hr0
+  · subst hr0
+    cases d with
+    | zero => exact Nat.div_eq_of_lt (by omega)
+    | succ d' =>
+      rw [show (d' + 1) * s + 0 + s - 1 = (s - 1) + (d' + 1) * s by omega,
+        Nat.add_mul_div_right _ _ hs, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+  · rw [show d * s + r + s - 1 = (r - 1) + (d + 1) * s by rw [Nat.add_mul, Nat.one_mul]; omega,
+      Nat.add_mul_div_right _ _ hs, Nat.div_eq_of_lt (by omega), Nat.zero_add]
 
 private theorem largestPowerOfTwoLt_of_ceil_div_two_pow {n b : ℕ} (hgt : 2 ^ b < n) :
     largestPowerOfTwoLt n = largestPowerOfTwoLt ((n + 2 ^ b - 1) / 2 ^ b) * 2 ^ b := by
@@ -753,9 +742,8 @@ private theorem mthFromHashes_blocks_eq_mth {D : Type*} (H : List UInt8 → D)
             Nat.mul_le_mul_right (2 ^ b) (List.mem_range.mp hi)
           rw [Nat.add_mul, Nat.one_mul] at hbound
           rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
-        · rw [List.length_take, Nat.min_eq_left hKB_lt.le,
-            show K * 2 ^ b + 2 ^ b - 1 = (2 ^ b - 1) + K * 2 ^ b by omega,
-            Nat.add_mul_div_right _ _ hB, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+        · rw [List.length_take, Nat.min_eq_left hKB_lt.le]
+          simpa using ceil_div_mul_add (d := K) (r := 0) hB hB
       · refine (congrArg (mthFromHashes H toBytes) ?_).trans
           (ih (m - K) (by omega) (leaves.drop (K * 2 ^ b)) ?_)
         · rw [map_drop_range]
@@ -769,56 +757,152 @@ private theorem mthFromHashes_blocks_eq_mth {D : Type*} (H : List UInt8 → D)
           rw [Nat.sub_add_cancel (by omega)] at hdiv
           omega
 
-/-- **Exact tile-hierarchy equivalence** ([C2SPTLogTiles], "Merkle Tree" and "Partial Tiles"):
-hashing the entries of tile `(level, tileIndex)` via `mthFromHashes` yields `tileEntry` at
-`(level + 1, tileIndex)`, uniformly for full tiles, partial rightmost tiles, and out-of-range
-indices. -/
-theorem mthFromHashes_tileHashes {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
-    (tileHeight : ℕ) (leaves : List (List UInt8)) (level tileIndex : ℕ) :
+/-- **Full-tile hierarchy equivalence** ([C2SPTLogTiles], "Merkle Tree"): hashing the
+`2 ^ tileHeight` entries of a full tile `(level, tileIndex)` via `mthFromHashes` yields
+`tileEntry` at `(level + 1, tileIndex)`. -/
+theorem mthFromHashes_tileHashes_full {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (tileHeight : ℕ) (leaves : List (List UInt8)) (level tileIndex : ℕ)
+    (hfull : (tileIndex + 1) * 2 ^ ((level + 1) * tileHeight) ≤ leaves.length) :
     mthFromHashes H toBytes (tileHashes H toBytes tileHeight leaves level tileIndex) =
       tileEntry H toBytes tileHeight leaves (level + 1) tileIndex := by
-  let span := 2 ^ (level * tileHeight)
-  let tileSpan := 2 ^ ((level + 1) * tileHeight)
-  let slice := (leaves.drop (tileIndex * tileSpan)).take tileSpan
+  simp only [tileHashes, tileEntry]
+  set span := 2 ^ (level * tileHeight)
+  set tileSpan := 2 ^ ((level + 1) * tileHeight)
+  set slice := (leaves.drop (tileIndex * tileSpan)).take tileSpan
   have hmul : tileSpan = 2 ^ tileHeight * span := by
     change 2 ^ ((level + 1) * tileHeight) = 2 ^ tileHeight * 2 ^ (level * tileHeight)
     rw [Nat.add_mul, Nat.one_mul, Nat.pow_add, Nat.mul_comm]
-  have hslice_len : slice.length = min tileSpan (leaves.length - tileIndex * tileSpan) := by
-    simp [slice]
+  have hle : tileSpan ≤ leaves.length - tileIndex * tileSpan := by
+    rw [Nat.add_mul, Nat.one_mul] at hfull
+    omega
+  have hslice_len : slice.length = tileSpan := by simp [slice, Nat.min_eq_left hle]
+  have hspan_pos : 0 < span := Nat.two_pow_pos _
+  have hceil : (tileSpan + span - 1) / span = 2 ^ tileHeight := by
+    rw [hmul]
+    simpa using ceil_div_mul_add (d := 2 ^ tileHeight) (r := 0) hspan_pos hspan_pos
   have hblocks := mthFromHashes_blocks_eq_mth H toBytes slice (level * tileHeight)
-  rw [hslice_len] at hblocks
-  rw [tileEntry, ← hblocks]
+  rw [hslice_len, hceil] at hblocks
+  rw [← hblocks]
   congr 1
+  rw [Nat.min_eq_left hle, hmul, Nat.mul_div_cancel _ hspan_pos]
   refine List.map_congr_left fun i hi => ?_
-  have hi_lt : i < (min tileSpan (leaves.length - tileIndex * tileSpan) + span - 1) / span :=
-    List.mem_range.mp hi
-  have hi_bound : i * span + span ≤ tileSpan := by
+  have hi_bound : (i + 1) * span ≤ tileSpan := by
+    rw [hmul]
+    exact Nat.mul_le_mul_right span (List.mem_range.mp hi)
+  rw [Nat.add_mul, Nat.one_mul] at hi_bound
+  simp only [slice, List.drop_take, List.drop_drop, List.take_take]
+  have hi_bound' : i * 2 ^ (level * tileHeight) + 2 ^ (level * tileHeight) ≤ tileSpan := hi_bound
+  rw [Nat.min_eq_left (by omega), Nat.add_mul, Nat.mul_assoc, ← hmul]
+
+private theorem tiledMthAcc_eq {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (tileHeight : ℕ) (leaves : List (List UInt8)) (levels : ℕ) :
+    Nat.rec (motive := fun _ => Option D) none
+      (fun l acc =>
+        let t := tileHashes H toBytes tileHeight leaves l
+          (leaves.length / 2 ^ ((l + 1) * tileHeight))
+        let xs := match acc with | none => t | some r => t ++ [r]
+        if xs.isEmpty then none else some (mthFromHashes H toBytes xs))
+      levels =
+      let rem := leaves.drop ((leaves.length / 2 ^ (levels * tileHeight)) *
+        2 ^ (levels * tileHeight))
+      if rem.isEmpty then none else some (mth H toBytes rem) := by
+  induction levels with
+  | zero => simp
+  | succ l ih =>
+    dsimp only
+    rw [ih]
+    set span := 2 ^ (l * tileHeight)
+    set tileSpan := 2 ^ ((l + 1) * tileHeight)
+    set q := leaves.length / tileSpan
+    set rem_l := leaves.drop ((leaves.length / span) * span)
+    set rem := leaves.drop (q * tileSpan)
+    set d := (leaves.length / span) % 2 ^ tileHeight
     have hspan_pos : 0 < span := Nat.two_pow_pos _
-    have hle_min : (min tileSpan (leaves.length - tileIndex * tileSpan) + span - 1) / span ≤
-        2 ^ tileHeight := by
-      have h1 : min tileSpan (leaves.length - tileIndex * tileSpan) ≤ 2 ^ tileHeight * span := by
-        rw [← hmul]
-        exact Nat.min_le_left _ _
-      rw [Nat.div_le_iff_le_mul_add_pred hspan_pos, Nat.mul_comm span (2 ^ tileHeight)]
+    have hmul : tileSpan = 2 ^ tileHeight * span := two_pow_succ_mul l tileHeight
+    have hsplit : q * tileSpan + d * span = leaves.length / span * span := by
+      have hq : q = leaves.length / span / 2 ^ tileHeight := by
+        simp only [q, hmul, Nat.mul_comm (2 ^ tileHeight) span, Nat.div_div_eq_div_mul]
+      rw [hmul, ← Nat.mul_assoc, ← Nat.add_mul, hq, Nat.mul_comm _ (2 ^ tileHeight),
+        Nat.div_add_mod]
+    have hrem_l_lt : rem_l.length < span :=
+      (List.length_drop ..).trans_lt
+        ((sub_div_mul_eq_mod ..).trans_lt (Nat.mod_lt _ hspan_pos))
+    have hrem_len : rem.length = d * span + rem_l.length := by
+      have := Nat.div_mul_le_self leaves.length span
+      simp only [rem, rem_l, List.length_drop]
       omega
-    have h2 : (i + 1) * span ≤ 2 ^ tileHeight * span := Nat.mul_le_mul_right span (by omega)
-    rw [Nat.add_mul, Nat.one_mul, ← hmul] at h2
-    exact h2
-  have hmin : min span (tileSpan - i * span) = span := Nat.min_eq_left (by omega)
-  simp only [tileEntry, slice, List.drop_take, List.drop_drop, List.take_take]
-  change mth H toBytes
-      (List.take span (List.drop ((tileIndex * 2 ^ tileHeight + i) * span) leaves)) =
-    mth H toBytes (List.take (min span (tileSpan - i * span))
-      (List.drop (tileIndex * tileSpan + i * span) leaves))
-  rw [hmin, Nat.add_mul, Nat.mul_assoc, ← hmul]
+    have ht_eq : tileHashes H toBytes tileHeight leaves l q =
+        (List.range d).map fun i => mth H toBytes ((rem.drop (i * span)).take span) := by
+      have hlen_t := length_tileHashes_rightmost H toBytes tileHeight leaves l
+      simp only [tileHashes, List.length_map, List.length_range] at hlen_t ⊢
+      rw [hlen_t]
+      refine List.map_congr_left fun i _ => ?_
+      simp only [tileEntry, rem, List.drop_drop, Nat.add_mul, Nat.mul_assoc, hmul, span]
+    have hceil := hrem_len ▸ ceil_div_mul_add (d := d) hspan_pos hrem_l_lt
+    have hxs : (match if rem_l.isEmpty = true then none else some (mth H toBytes rem_l) with
+          | none => tileHashes H toBytes tileHeight leaves l q
+          | some r => tileHashes H toBytes tileHeight leaves l q ++ [r]) =
+        (List.range ((rem.length + span - 1) / span)).map fun i =>
+          mth H toBytes ((rem.drop (i * span)).take span) := by
+      by_cases hrl : rem_l.isEmpty = true
+      · rw [ite_eq_left hrl, ht_eq, hceil, ite_eq_left (List.isEmpty_iff_length_eq_zero.mp hrl)]
+      · have hlast : (rem.drop (d * span)).take span = rem_l := by
+          rw [show rem.drop (d * span) = rem_l by simp only [rem, rem_l, List.drop_drop, hsplit],
+            List.take_of_length_le hrem_l_lt.le]
+        rw [ite_eq_right hrl, ht_eq, hceil,
+          ite_eq_right (mt List.isEmpty_iff_length_eq_zero.mpr hrl), List.range_succ,
+          List.map_append, List.map_singleton, hlast]
+    have hempty : ((List.range ((rem.length + span - 1) / span)).map fun i =>
+          mth H toBytes ((rem.drop (i * span)).take span)).isEmpty = rem.isEmpty := by
+      rw [Bool.eq_iff_iff]
+      simp only [List.isEmpty_iff_length_eq_zero, List.length_map, List.length_range,
+        Nat.div_eq_zero_iff, hspan_pos.ne', false_or]
+      omega
+    rw [hxs, hempty, mthFromHashes_blocks_eq_mth]
 
-/-- **Exact tiling equivalence** ([C2SPTLogTiles]): for any tile height `tileHeight`, any log
-`leaves`, and any tile level `level`, the root reconstructed from the level-`level` tiles
-(including the truncated rightmost partial slice) is identically equal to `mth leaves`. -/
+/-- **Exact multi-level tiling equivalence** ([C2SPTLogTiles], "Merkle Tree" and "Partial Tiles"):
+for every tile height `1 ≤ tileHeight` and every log `leaves`, folding the rightmost partial tiles
+across levels `0, 1, ..., leaves.length.log2 / tileHeight` via `tiledMth` produces the exact
+RFC 6962 root `mth leaves`. -/
 theorem tiledMth_eq_mth {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
-    (tileHeight : ℕ) (leaves : List (List UInt8)) (level : ℕ) :
-    tiledMth H toBytes tileHeight leaves level = mth H toBytes leaves :=
-  mthFromHashes_blocks_eq_mth H toBytes leaves (level * tileHeight)
+    {tileHeight : ℕ} (hH : 1 ≤ tileHeight) (leaves : List (List UInt8)) :
+    tiledMth H toBytes tileHeight leaves = mth H toBytes leaves := by
+  have hlt : leaves.length < 2 ^ ((leaves.length.log2 / tileHeight + 1) * tileHeight) := by
+    cases hn : leaves.length with
+    | zero => exact Nat.two_pow_pos _
+    | succ k =>
+      have hdm := Nat.div_add_mod (k + 1).log2 tileHeight
+      have hmod := Nat.mod_lt (k + 1).log2 hH
+      have hexp : (k + 1).log2 + 1 ≤ ((k + 1).log2 / tileHeight + 1) * tileHeight := by
+        rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]
+        omega
+      have h1 : k + 1 < 2 ^ ((k + 1).log2 + 1) := by
+        rw [Nat.log2_eq_log_two]
+        exact Nat.lt_pow_succ_log_self Nat.one_lt_two (k + 1)
+      exact h1.trans_le (Nat.pow_le_pow_right Nat.two_pos hexp)
+  refine (congrArg (Option.getD · (H []))
+    (tiledMthAcc_eq H toBytes tileHeight leaves (leaves.length.log2 / tileHeight + 1))).trans ?_
+  simp only [Nat.div_eq_of_lt hlt, Nat.zero_mul, List.drop_zero]
+  cases leaves <;> rfl
 
+/-! ### Checked concrete witnesses -/
+
+section TreeWitnesses
+
+-- Executable `extractMthCollision` witness under a constant hash (`H _ = 0`) on two distinct logs
+-- of equal and unequal lengths.
+private example :
+    let H : List UInt8 → UInt8 := fun _ => 0
+    let L₁ : List (List UInt8) := [[0x10], [0x20], [0x99]]
+    let L₂ : List (List UInt8) := [[0x10], [0x20], [0x30]]
+    (match extractMthCollision H (fun b => [b]) L₁ L₂ with
+      | some (u, v) => u != v && H u == H v
+      | none => false) = true ∧
+    (match extractMthCollision H (fun b => [b]) L₁ [[0x10]] with
+      | some (u, v) => u != v && H u == H v
+      | none => false) = true := by
+  decide
+
+end TreeWitnesses
 
 end Cslib.Crypto.Protocols.TLog
