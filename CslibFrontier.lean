@@ -3298,6 +3298,7 @@ public import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric.Basic
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
+public import CslibFrontier.Computability.Languages.Code.SyntacticMonoid
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerifyExt
 public import CslibFrontier.Foundations.Data.Code.Sudan
@@ -12323,6 +12324,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.GuessVerify
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
+public import CslibFrontier.Computability.Languages.Code.OmegaCodes
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 public import CslibFrontier.Computability.Complexity.Classes.IP.Reduction
 public import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
@@ -14301,6 +14303,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchSch
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepInit
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootBTree.Base
+public import CslibFrontier.Computability.Languages.Code.Synchronization
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedScanCode
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Sponge
 public import CslibFrontier.Computability.TreeEval.Reader.Size
