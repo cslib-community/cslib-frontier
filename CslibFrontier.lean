@@ -7879,6 +7879,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 public import CslibFrontier.Probability.Divergence.FisherDitherCert
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.Computability.Complexity.Problems.XorChoice.TriangleUnion
+public import CslibFrontier.Crypto.Protocols.Hash.SequenceHash
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Concrete
 public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 public import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
@@ -11023,6 +11024,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FixedBa
 public import CslibFrontier.Crypto.Computational.SIS.Module.MatrixSampling
 public import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 public import CslibFrontier.Foundations.Combinatorics.Expander.PathInterpolation
+public import CslibFrontier.Crypto.Protocols.Hash.Blake3Tree
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.Basic
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.AmpGeneratorDeMorgan
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime
