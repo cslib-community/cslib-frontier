@@ -192,6 +192,7 @@ theorem unitaryEquiv_pureState (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace �
     conjTranspose_apply, star_sum, star_mul']
 
 omit [DecidableEq ι] [DecidableEq κ] in
+/-- Reindexing a vector commutes with `pureState` via submatrix indexing by `e.symm`. -/
 theorem pureState_reindexVec (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι) :
     pureState (reindexVec e ψ) = (pureState ψ).submatrix e.symm e.symm := by
   ext k k'
@@ -295,6 +296,8 @@ theorem exists_unitary_of_inner_eq {α : Type*} [Finite α]
   simpa only [unitaryEquiv_apply, Matrix.mulVec, dotProduct, Matrix.of_apply, A, B] using hq
 
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] [Fintype τ] [DecidableEq τ] in
+/-- The trace of `M * (pureState (ket a₀) ⊗ₖ σ)` equals the trace of the `(a₀, a₀)` block of
+`M` multiplied by `σ`. -/
 theorem trace_mul_pureState_ket_kronecker {α β : Type*} [Fintype α] [Fintype β]
     [DecidableEq α] (M : Matrix (α × β) (α × β) ℂ) (a₀ : α) (σ : Matrix β β ℂ) :
     (M * (pureState (ket a₀) ⊗ₖ σ)).trace =
