@@ -2110,6 +2110,7 @@ public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChildError
 public import CslibFrontier.MachineLearning.Rademacher.Contraction
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
+public import CslibFrontier.Crypto.Protocols.AEAD.SIV.ChaCha20Poly1305SIV
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Layout
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentPermutation
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
@@ -3249,6 +3250,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.JacobianFiberDeg
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Security
 public import CslibFrontier.Crypto.Computational.Lattice.TorusEntropy
+public import CslibFrontier.Crypto.Protocols.AEAD.SIV
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Integral
 public import CslibFrontier.Foundations.Quantum.Algebra.LinearityTest
@@ -10317,6 +10319,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Eval
 public import CslibFrontier.Probability.AntiConcentration.BallCubeSlicing
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
 public import CslibFrontier.Algorithms.ThreeSum.Convolution
+public import CslibFrontier.Crypto.Protocols.AEAD.SIV.Efficiency
 public import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification
