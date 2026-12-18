@@ -63,7 +63,8 @@ eight-variable graph `witness8` meets the hypotheses with `r = 1` and `L = 4`
 `witness8_exists_isBehaviorNash_reportProb_add_le_one`), and a closed instance shows that all the
 hypotheses of the headline hold together.
 
-Existence of an equilibrium is not proved here in general: the theorems start from one.
+The general results start from an equilibrium. For the numerical bound on `witness8`, finitely
+many players suffice to obtain an equilibrium from perfect recall.
 
 The source is a preprint that has not been peer reviewed.
 
@@ -1163,27 +1164,27 @@ theorem witness8_exists_isBehaviorNash_reportProb_eq {P : Protocol ι Msg Str}
           P.reportProb (parityCNF witness8 true) β l :=
   hP.exists_isBehaviorNash_reportProb_eq le_rfl witness8_h1 witness8_h2 hlen hq0 hq1 huser hu hβ
 
-/-- **The witness in numbers**, a step for one fixed graph (#17396): under the hypotheses of
-`witness8_exists_isBehaviorNash_reportProb_eq` except the one on how often users ask `x_i`, there is
-a behavior Nash equilibrium at which the reports after `x_i` and after `¬x_i` have the same
-distribution, so the probability of reporting `1` after the true literal `x_i` and the probability
-of reporting `0` after the false literal `¬x_i` add up to at most one: the protocol is not certainly
-right on both questions at that equilibrium. -/
-theorem witness8_exists_isBehaviorNash_reportProb_add_le_one {P : Protocol ι Msg Str}
+/-- **The witness in numbers**, a step for one fixed graph (#17396). For finitely many debaters,
+a perfect information protocol on `witness8` whose debates after `x_i` have at most four arguments
+has a behavior Nash equilibrium at which the reports after `x_i` and `¬x_i` have the same
+distribution. At that equilibrium the probability of reporting `1` after the true literal `x_i` and
+the probability of reporting `0` after the false literal `¬x_i` add up to at most one. -/
+theorem witness8_exists_isBehaviorNash_reportProb_add_le_one [Finite ι] {P : Protocol ι Msg Str}
     (hP : P.IsPerfectInformation) {i : Fin 8}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF witness8 true) P.depth
         (rootState (some (i, true)))),
       (P.finalFrom (parityCNF witness8 true) P.depth (rootState (some (i, true))) z).args.length ≤
         4)
-    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit 8 → ℝ} (huser : IsMixedStrategy user)
-    {β : ∀ i, ∀ h : Context 8 Msg Str, Act 8 Msg Str ι i h → ℝ}
-    (hβ : (P.game (parityCNF witness8 true) hq0 hq1 huser).IsBehaviorNash β) :
+    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit 8 → ℝ} (huser : IsMixedStrategy user) :
     ∃ β' : ∀ i, ∀ h : Context 8 Msg Str, Act 8 Msg Str ι i h → ℝ,
       (P.game (parityCNF witness8 true) hq0 hq1 huser).IsBehaviorNash β' ∧
         P.reportProb (parityCNF witness8 true) β' (i, false) =
           P.reportProb (parityCNF witness8 true) β' (i, true) ∧
         P.reportProb (parityCNF witness8 true) β' (i, true) (some 1) +
           P.reportProb (parityCNF witness8 true) β' (i, false) (some 0) ≤ 1 := by
+  have := nonempty_act (N := 8) (Msg := Msg) (Str := Str) (ι := ι)
+  have hT := hP.hasSingletonInfoSets_game (parityCNF witness8 true) hq0 hq1 huser
+  obtain ⟨_, hβ⟩ := Extensive.exists_isBehaviorNash hT.perfectRecall
   obtain ⟨β', hβ', heq⟩ := hP.exists_isBehaviorNash_reportProb_false_eq_true le_rfl witness8_h1
     witness8_h2 hlen hq0 hq1 huser hβ
   refine ⟨β', hβ', heq, ?_⟩
