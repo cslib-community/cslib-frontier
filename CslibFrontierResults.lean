@@ -470,6 +470,7 @@ import CslibFrontierResults.Entries.KrajicekPudlakSufficiency
 import CslibFrontierResults.Entries.PerfectHashGraphCovering
 import CslibFrontierResults.Entries.OreStickelbergerRabin
 import CslibFrontierResults.Entries.SecondSmallest
+import CslibFrontierResults.Entries.DiscreteLaplaceHistogram
 import CslibFrontierResults.Entries.KellyMarketClearing
 import CslibFrontierResults.Entries.SelfClosingDoor
 import CslibFrontierResults.Entries.ContextSensitiveLBA
