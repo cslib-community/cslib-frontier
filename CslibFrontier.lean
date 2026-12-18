@@ -14429,6 +14429,7 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Computability.Kolmogorov.PrefixSymmetry
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorMotifInput
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Ensure
 public import CslibFrontier.Crypto.Computational.RSASignature
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Batch
