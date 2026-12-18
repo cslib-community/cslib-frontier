@@ -32,8 +32,7 @@ components leak independently: component `i` with view `u` leaks with density `f
 (`Cslib.Probability.compDensity`). The hypothesis is **component-level first-order security**: the
 marginal law `π i` of every single component's view is the same for every secret. This is what a
 domain-oriented masked gadget is designed to satisfy under glitches (each cone sees at most one
-share of every secret, or values refreshed by fresh randomness); `Probability/MaskingJoint` is the
-case of two components.
+share of every secret, or values refreshed by fresh randomness).
 
 **Only pairs and larger sets of components leak.** With `f̄ i = ∑ u, π i u · f i u`, expand
 `∏ i, f i (v i) = ∏ i, (f̄ i + (f i (v i) - f̄ i))` over the subsets `T` of components. Under the
@@ -107,7 +106,7 @@ variable {P P' : (∀ i, U i) → ℝ} {π : ∀ i, U i → ℝ}
 private theorem sq_sum_sub_mul_le {κ : Type*} [Fintype κ] {P P' : κ → ℝ} (hP : ∀ w, 0 ≤ P w)
     (hP' : ∀ w, 0 ≤ P' w) (h1 : ∑ w, P w = 1) (h1' : ∑ w, P' w = 1) (a : κ → ℝ) :
     (∑ w, (P w - P' w) * a w) ^ 2 ≤ 2 * ∑ w, (P w + P' w) * a w ^ 2 := by
-  have hcs := Finset.sq_sum_mul_mul_le univ (fun w => P w - P' w) (fun _ => 1) a
+  have hcs := Cslib.ForMathlib.Finset.sq_sum_mul_mul_le univ (fun w => P w - P' w) (fun _ => 1) a
   simp only [one_mul, one_pow, mul_one] at hcs
   have habs (w : κ) : |P w - P' w| ≤ P w + P' w := by
     rw [abs_le]; constructor <;> linarith [hP w, hP' w]
