@@ -17,8 +17,11 @@ public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime
 
 This umbrella module re-exports generic subkey-derivation nonce extension over
 `Cslib.Crypto.NonceCipher` (used by `c2sp.org/XAES-256-GCM` [C2SPXAES256GCM] and similar
-nonce-extending AEAD modes), organized into four focused submodules so probabilistic consumers
-do not pull in Turing-machine encodings:
+nonce-extending AEAD modes), organized into four focused submodules separating the probabilistic
+security reductions (`Basic`, `CPA`, `IntCtxt`) from the direct Turing-machine encodings and
+strict oracle-PPT certificates (`PolyTime`) (note that `Basic` transitively imports
+`CslibFrontier.Crypto.Computational.Encryption.NonceBased`'s `INDCPA` dependencies via
+`Cslib.Crypto.NonceCipher`):
 
 1. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic`: nonce-based ciphertext integrity
    (`NonceCipher.intCtxtExperiment`, `NonceCipher.intCtxtAdvantage`), concrete CPA advantage

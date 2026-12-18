@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -17,9 +18,10 @@ import CslibFrontier.Probability.PMF.Bind
 # Multi-prefix IND-CPA reduction for subkey-derivation nonce extension
 
 This module proves concrete left-or-right chosen-plaintext (`IND-CPA`) security of
-`extendNonceCipher kdf E` over `Cslib.Crypto.NonceCipher`, using only the lightweight foundations
-in `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic` (no Turing-machine or encoding
-dependencies).
+`extendNonceCipher kdf E` over `Cslib.Crypto.NonceCipher` on top of
+`CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic`, leaving direct Turing-machine
+encodings and strict oracle-PPT certificates to
+`CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime`.
 
 For any adaptive adversary `A` touching at most `q₁` distinct prefixes `n₁`
 (`PrefixBudgeted cpaQueryPrefix (fun _ => none) [] q₁ A`):

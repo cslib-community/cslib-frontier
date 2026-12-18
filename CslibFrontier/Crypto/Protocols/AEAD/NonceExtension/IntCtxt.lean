@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -18,8 +19,9 @@ import CslibFrontier.Probability.PMF.Bind
 
 This module proves concrete nonce-based ciphertext-integrity (`INT-CTXT`, [BonehShoup2023],
 Section 9.5, Attack Game 9.3, printed p. 379) security of `extendNonceCipher kdf E` over
-`Cslib.Crypto.NonceCipher`, using only `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic`
-(no Turing-machine or encoding dependencies).
+`Cslib.Crypto.NonceCipher` on top of `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic`,
+leaving direct Turing-machine encodings and strict oracle-PPT certificates to
+`CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime`.
 
 For any adaptive adversary `A` touching at most `q₁` distinct prefixes `n₁` across its encryption
 queries and candidate forgery (`PrefixBudgeted encQueryPrefix forgeryPrefix [] q₁ A`):
@@ -457,6 +459,70 @@ private noncomputable def preKeyIntCtxtOracle [DecidableEq N₁] [DecidableEq N�
     else
       PMF.pure (none, ⟨false, st.seen, st.log, st.cache⟩)
 
+private theorem lazyIntCtxtOracle_apply [DecidableEq N₁] [DecidableEq N₂]
+    (E : NonceCipher K' M D C N₂) (validMsg : M → Bool) (validN₁ : N₁ → Bool)
+    (validN₂ : N₂ → Bool) (keyLaw : PMF K') (q : NonceCipher.EncQuery M D (N₁ × N₂))
+    (st : KdfIntCtxtState C D N₁ N₂ K') :
+    lazyIntCtxtOracle E validMsg validN₁ validN₂ keyLaw q st =
+      if st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
+          decide ((q.nonce.1, q.nonce.2) ∉ st.seen) then
+        match lookupSlot st.cache q.nonce.1 with
+        | some (_, k') =>
+          let c := E.encrypt k' q.msg q.ad q.nonce.2
+          PMF.pure (some c,
+            ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
+              ⟨c, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log, st.cache⟩)
+        | none =>
+          keyLaw.map fun k' =>
+            let c := E.encrypt k' q.msg q.ad q.nonce.2
+            (some c,
+              ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
+                ⟨c, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log, (q.nonce.1, k') :: st.cache⟩)
+      else
+        PMF.pure (none, ⟨false, st.seen, st.log, st.cache⟩) := rfl
+
+private theorem preKeyIntCtxtOracle_apply [DecidableEq N₁] [DecidableEq N₂]
+    (E : NonceCipher K' M D C N₂) (validMsg : M → Bool) (validN₁ : N₁ → Bool)
+    (validN₂ : N₂ → Bool) (keyLaw : PMF K') (j : ℕ) (kStar : K')
+    (q : NonceCipher.EncQuery M D (N₁ × N₂)) (st : KdfIntCtxtState C D N₁ N₂ K') :
+    preKeyIntCtxtOracle E validMsg validN₁ validN₂ keyLaw j kStar q st =
+      if st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
+          decide ((q.nonce.1, q.nonce.2) ∉ st.seen) then
+        match lookupSlot st.cache q.nonce.1 with
+        | some (_, k') =>
+          let c := E.encrypt k' q.msg q.ad q.nonce.2
+          PMF.pure (some c,
+            ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
+              ⟨c, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log, st.cache⟩)
+        | none =>
+          if st.cache.length = j then
+            let c := E.encrypt kStar q.msg q.ad q.nonce.2
+            PMF.pure (some c,
+              ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
+                ⟨c, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log, (q.nonce.1, kStar) :: st.cache⟩)
+          else
+            keyLaw.map fun k' =>
+              let c := E.encrypt k' q.msg q.ad q.nonce.2
+              (some c,
+                ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
+                  ⟨c, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log, (q.nonce.1, k') :: st.cache⟩)
+      else
+        PMF.pure (none, ⟨false, st.seen, st.log, st.cache⟩) := rfl
+
+private theorem lookupSlot_cons_slot_key [DecidableEq N₁] {cache : List (N₁ × K')} {j : ℕ}
+    {p : N₁} {k' kStar : K'}
+    (hhead : cache.length = j → k' = kStar)
+    (htail : ∀ x y, lookupSlot cache x = some (j, y) → y = kStar) :
+    ∀ x y, lookupSlot ((p, k') :: cache) x = some (j, y) → y = kStar := by
+  intro x y hxy
+  by_cases hx : x = p
+  · subst hx
+    rw [lookupSlot_cons_self] at hxy
+    cases hxy
+    exact hhead rfl
+  · rw [lookupSlot_cons_ne hx] at hxy
+    exact htail x y hxy
+
 private noncomputable def lazyIntCtxtWinSlot [DecidableEq C] [DecidableEq D] [DecidableEq N₁]
     [DecidableEq N₂] (E : NonceCipher K' M D C N₂) (validN₁ : N₁ → Bool) (validN₂ : N₂ → Bool)
     (keyLaw : PMF K') (out : Option (NonceCipher.Forgery C D (N₁ × N₂)))
@@ -546,10 +612,8 @@ private theorem runWith_preKeyIntCtxt_eq_of_gt [DecidableEq C] [DecidableEq D] [
     exact congrArg (PMF.bind _) (funext fun r => ih r st hgt hk)
   | query_bind q _ ih =>
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, PMF.map_bind, PMF.bind_bind, PMF.map_bind]
-    conv_lhs => arg 1; unfold preKeyIntCtxtOracle
-    conv_rhs => arg 1; unfold lazyIntCtxtOracle
-    dsimp only
+      ProbOracleComp.runWith_query, PMF.map_bind, PMF.bind_bind, PMF.map_bind,
+      preKeyIntCtxtOracle_apply, lazyIntCtxtOracle_apply]
     by_cases hcond : (st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
         decide ((q.nonce.1, q.nonce.2) ∉ st.seen)) = true
     · simp only [hcond, ↓reduceIte]
@@ -560,17 +624,11 @@ private theorem runWith_preKeyIntCtxt_eq_of_gt [DecidableEq C] [DecidableEq D] [
       | none =>
         have hne : st.cache.length ≠ j := Nat.ne_of_gt hgt
         simp only [hne, ↓reduceIte, PMF.bind_map, Function.comp_def]
-        refine congrArg (PMF.bind keyLaw) (funext fun k' =>
+        exact congrArg (PMF.bind keyLaw) (funext fun k' =>
           ih _ ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
             ⟨E.encrypt k' q.msg q.ad q.nonce.2, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log,
-            (q.nonce.1, k') :: st.cache⟩ (Nat.lt_succ_of_lt hgt) fun x y hxy => ?_)
-        by_cases hx : x = q.nonce.1
-        · subst hx
-          rw [lookupSlot_cons_self] at hxy
-          cases hxy
-          exact absurd rfl hne
-        · rw [lookupSlot_cons_ne hx] at hxy
-          exact hk x y hxy
+            (q.nonce.1, k') :: st.cache⟩ (Nat.lt_succ_of_lt hgt)
+            (lookupSlot_cons_slot_key (fun h => absurd h hne) hk))
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
       exact ih _ _ hgt hk
 
@@ -634,27 +692,12 @@ private theorem bind_preKeyIntCtxt_eq_lazyIntCtxt [DecidableEq C] [DecidableEq D
     refine congrArg (PMF.bind _) (funext fun r => ?_)
     rw [← PMF.map_bind]
     exact ih r st hle
-  | query_bind q cont ih =>
-    have hstepL (kStar : K') :
-        (ProbOracleComp.runWith (preKeyIntCtxtOracle E validMsg validN₁ validN₂ keyLaw j kStar)
-          (ProbOracleComp.query q >>= cont) st).map
-          (fun (out, st') => preKeyWinsAtSlot E validN₁ validN₂ j kStar out st') =
-        (preKeyIntCtxtOracle E validMsg validN₁ validN₂ keyLaw j kStar q st).bind fun res =>
-          (ProbOracleComp.runWith (preKeyIntCtxtOracle E validMsg validN₁ validN₂ keyLaw j kStar)
-            (cont res.1) res.2).map
-            (fun (out, st') => preKeyWinsAtSlot E validN₁ validN₂ j kStar out st') := by
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-    simp_rw [hstepL]
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind, PMF.map_bind]
+  | query_bind q _ ih =>
     conv_lhs =>
-      arg 2
-      ext kStar
-      arg 1
-      unfold preKeyIntCtxtOracle
-    conv_rhs =>
-      arg 1
-      unfold lazyIntCtxtOracle
-    dsimp only
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind,
+        preKeyIntCtxtOracle_apply]
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind, PMF.map_bind,
+      lazyIntCtxtOracle_apply]
     by_cases hcond : (st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
         decide ((q.nonce.1, q.nonce.2) ∉ st.seen)) = true
     · simp only [hcond, ↓reduceIte]
@@ -665,19 +708,13 @@ private theorem bind_preKeyIntCtxt_eq_lazyIntCtxt [DecidableEq C] [DecidableEq D
       | none =>
         by_cases heq : st.cache.length = j
         · simp only [heq, ↓reduceIte, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-          refine congrArg (PMF.bind keyLaw) (funext fun kStar => ?_)
-          refine runWith_preKeyIntCtxt_eq_of_gt E validMsg validN₁ validN₂ keyLaw j kStar _
-            ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
-              ⟨E.encrypt kStar q.msg q.ad q.nonce.2, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log,
-              (q.nonce.1, kStar) :: st.cache⟩
-            (by simp [heq]) fun x y hxy => ?_
-          by_cases hx : x = q.nonce.1
-          · subst hx
-            rw [lookupSlot_cons_self] at hxy
-            cases hxy
-            rfl
-          · rw [lookupSlot_cons_ne hx] at hxy
-            exact absurd (lookupSlot_lt hxy) (by omega)
+          exact congrArg (PMF.bind keyLaw) (funext fun kStar =>
+            runWith_preKeyIntCtxt_eq_of_gt E validMsg validN₁ validN₂ keyLaw j kStar _
+              ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
+                ⟨E.encrypt kStar q.msg q.ad q.nonce.2, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log,
+                (q.nonce.1, kStar) :: st.cache⟩ (by simp [heq])
+              (lookupSlot_cons_slot_key (fun _ => rfl) fun _ _ h =>
+                absurd (lookupSlot_lt h) (by omega)))
         · have hltj : st.cache.length < j := Nat.lt_of_le_of_ne hle heq
           simp only [heq, ↓reduceIte, PMF.bind_map, Function.comp_def]
           rw [PMF.bind_comm]
@@ -1014,28 +1051,6 @@ private theorem lazyIntCtxtWinSlot_eq_kdfFinish [DecidableEq C] [DecidableEq D] 
           cases heq
     · simp only [hc, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
       simp
-
-private theorem lazyIntCtxtOracle_apply [DecidableEq N₁] [DecidableEq N₂]
-    (E : NonceCipher K' M D C N₂) (validMsg : M → Bool) (validN₁ : N₁ → Bool)
-    (validN₂ : N₂ → Bool) (keyLaw : PMF K') (q : NonceCipher.EncQuery M D (N₁ × N₂))
-    (st : KdfIntCtxtState C D N₁ N₂ K') :
-    lazyIntCtxtOracle E validMsg validN₁ validN₂ keyLaw q st =
-      if st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
-          decide ((q.nonce.1, q.nonce.2) ∉ st.seen) then
-        match lookupSlot st.cache q.nonce.1 with
-        | some (_, k') =>
-          let c := E.encrypt k' q.msg q.ad q.nonce.2
-          PMF.pure (some c,
-            ⟨true, (q.nonce.1, q.nonce.2) :: st.seen, ⟨c, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log,
-              st.cache⟩)
-        | none =>
-          keyLaw.map fun k' =>
-            let c := E.encrypt k' q.msg q.ad q.nonce.2
-            (some c,
-              ⟨true, (q.nonce.1, q.nonce.2) :: st.seen,
-                ⟨c, q.ad, (q.nonce.1, q.nonce.2)⟩ :: st.log, (q.nonce.1, k') :: st.cache⟩)
-      else
-        PMF.pure (none, ⟨false, st.seen, st.log, st.cache⟩) := rfl
 
 private theorem kdfIntCtxtHandler_apply [DecidableEq N₁] [DecidableEq N₂]
     (E : NonceCipher K' M D C N₂) (validMsg : M → Bool) (validN₁ : N₁ → Bool)

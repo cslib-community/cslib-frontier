@@ -110,6 +110,9 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
   IND-CPA security reduction for `xaes256GcmCipher`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.intCtxtAdvantage_xaes256GcmCipher_le`: end-to-end 192-bit
   INT-CTXT security reduction for `xaes256GcmCipher`.
+* `Cslib.Crypto.Protocols.AEAD.XAES256GCM.bitVecPolyCodec_decodeReply_encodeReply`,
+  `Cslib.Crypto.Protocols.AEAD.XAES256GCM.bitVecPolyCodec_length_encodeReply_le`: reply
+  round-trip and length-cap interface lemmas for `bitVecPolyCodec`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.isOraclePPTOn_xaesKdfToBlockCipher`: fixed-parameter
   strict oracle-PPT certificate for `xaesKdfToBlockCipher`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.isOraclePPTOn_splitNonceCPAAdversary`: fixed-parameter
@@ -310,30 +313,36 @@ last 12 bytes `N[12:]` (low 96 bits) ([C2SPXAES256GCM], Steps 3–6). -/
 @[expose] def joinNonce (p : BitVec 96 × BitVec 96) : BitVec 192 :=
   p.1 ++ p.2
 
+private def bitVecAppendEquiv (n m : ℕ) : BitVec (n + m) ≃ BitVec n × BitVec m where
+  toFun x := (x.extractLsb' m n, x.extractLsb' 0 m)
+  invFun p := p.1 ++ p.2
+  left_inv x := by
+    apply BitVec.eq_of_getElem_eq
+    intro i hi
+    rw [BitVec.getElem_append (x := x.extractLsb' m n) (y := x.extractLsb' 0 m) (i := i) hi]
+    split_ifs with hm
+    · simp only [BitVec.getElem_extractLsb', Nat.zero_add, BitVec.getLsbD_eq_getElem hi]
+    · have hadd : m + (i - m) = i := by omega
+      simp only [BitVec.getElem_extractLsb', hadd, BitVec.getLsbD_eq_getElem hi]
+  right_inv := fun ⟨a, b⟩ => by
+    apply Prod.ext <;> apply BitVec.eq_of_getElem_eq <;> intro i hi
+    · simp only [BitVec.getElem_extractLsb',
+        BitVec.getLsbD_eq_getElem (by omega : m + i < n + m),
+        BitVec.getElem_append (x := a) (y := b) (i := m + i) (by omega),
+        show ¬(m + i < m) by omega, ↓reduceDIte, Nat.add_sub_cancel_left]
+    · simp only [BitVec.getElem_extractLsb', Nat.zero_add,
+        BitVec.getLsbD_eq_getElem (by omega : i < n + m),
+        BitVec.getElem_append (x := a) (y := b) (i := i) (by omega), hi, ↓reduceDIte]
+
 /-- Splitting a joined `(N[:12], N[12:])` pair recovers the original pair. -/
 @[simp, scoped grind =]
-theorem splitNonce_joinNonce (p : BitVec 96 × BitVec 96) : splitNonce (joinNonce p) = p := by
-  rcases p with ⟨n₁, n₂⟩
-  apply Prod.ext <;> apply BitVec.eq_of_getElem_eq <;> intro i hi
-  · simp only [splitNonce, joinNonce, BitVec.getElem_extractLsb',
-      BitVec.getLsbD_eq_getElem (by omega : 96 + i < 96 + 96),
-      BitVec.getElem_append (x := n₁) (y := n₂) (i := 96 + i) (by omega),
-      show ¬(96 + i < 96) by omega, ↓reduceDIte, Nat.add_sub_cancel_left]
-  · simp only [splitNonce, joinNonce, BitVec.getElem_extractLsb', Nat.zero_add,
-      BitVec.getLsbD_eq_getElem (by omega : i < 96 + 96),
-      BitVec.getElem_append (x := n₁) (y := n₂) (i := i) (by omega), hi, ↓reduceDIte]
+theorem splitNonce_joinNonce (p : BitVec 96 × BitVec 96) : splitNonce (joinNonce p) = p :=
+  (bitVecAppendEquiv 96 96).right_inv p
 
 /-- Rejoining the split halves of a 192-bit nonce recovers the original nonce. -/
 @[simp, scoped grind =]
-theorem joinNonce_splitNonce (n : BitVec 192) : joinNonce (splitNonce n) = n := by
-  apply BitVec.eq_of_getElem_eq
-  intro i hi
-  simp only [joinNonce, splitNonce]
-  rw [BitVec.getElem_append (x := n.extractLsb' 96 96) (y := n.extractLsb' 0 96) (i := i) hi]
-  split_ifs with h96
-  · simp only [BitVec.getElem_extractLsb', Nat.zero_add, BitVec.getLsbD_eq_getElem hi]
-  · have hadd : 96 + (i - 96) = i := by omega
-    simp only [BitVec.getElem_extractLsb', hadd, BitVec.getLsbD_eq_getElem hi]
+theorem joinNonce_splitNonce (n : BitVec 192) : joinNonce (splitNonce n) = n :=
+  (bitVecAppendEquiv 96 96).left_inv n
 
 /-- Bijection between 192-bit flat nonces and `(N[:12], N[12:])` pairs. -/
 @[expose] def nonceEquiv : BitVec 192 ≃ BitVec 96 × BitVec 96 where
@@ -504,27 +513,7 @@ private theorem eval_staticKdfProg_ideal (A : PRF.Adversary (BitVec 96) (BitVec 
   have h1 := (RandomOracle.uniform_interpret_prob_eq_lazy (staticKdfProg A)).symm
   simp only [PMF.monad_bind_eq_bind] at h1
   rw [h1, PRF.eval_idealExperiment]
-  let pairEquiv : (BitVec 128 × BitVec 128) ≃ BitVec 256 :=
-    { toFun := fun p => p.1 ++ p.2
-      invFun := fun y => (y.extractLsb' 128 128, y.extractLsb' 0 128)
-      left_inv := fun ⟨a, b⟩ => by
-        apply Prod.ext <;> apply BitVec.eq_of_getElem_eq <;> intro i hi
-        · simp only [BitVec.getElem_extractLsb',
-            BitVec.getLsbD_eq_getElem (by omega : 128 + i < 128 + 128),
-            BitVec.getElem_append (x := a) (y := b) (i := 128 + i) (by omega),
-            show ¬(128 + i < 128) by omega, ↓reduceDIte, Nat.add_sub_cancel_left]
-        · simp only [BitVec.getElem_extractLsb', Nat.zero_add,
-            BitVec.getLsbD_eq_getElem (by omega : i < 128 + 128),
-            BitVec.getElem_append (x := a) (y := b) (i := i) (by omega), hi, ↓reduceDIte]
-      right_inv := fun y => by
-        apply BitVec.eq_of_getElem_eq
-        intro i hi
-        rw [BitVec.getElem_append (x := y.extractLsb' 128 128) (y := y.extractLsb' 0 128)
-          (i := i) hi]
-        split_ifs with h128
-        · simp only [BitVec.getElem_extractLsb', Nat.zero_add, BitVec.getLsbD_eq_getElem hi]
-        · have hadd : 128 + (i - 128) = i := by omega
-          simp only [BitVec.getElem_extractLsb', hadd, BitVec.getLsbD_eq_getElem hi] }
+  let pairEquiv : (BitVec 128 × BitVec 128) ≃ BitVec 256 := (bitVecAppendEquiv 128 128).symm
   let packEquiv : (BitVec 96 × Bool → BitVec 128) ≃ (BitVec 96 → BitVec 256) :=
     { toFun := fun g n₁ => pairEquiv (g (n₁, false), g (n₁, true))
       invFun := fun h p => if p.2 then (pairEquiv.symm (h p.1)).2 else (pairEquiv.symm (h p.1)).1
@@ -1090,11 +1079,17 @@ private theorem computableInPolyTime_ofBits (w : ℕ) :
 
 /-- Concrete fixed-width `PolyCodec` over `encBitVec`: accepts `wIn`-bit word queries and decodes
 `wOut`-bit word replies on the single word channel `Unit`. -/
-def bitVecPolyCodec (wIn wOut : ℕ) :
+@[expose] def bitVecPolyCodec (wIn wOut : ℕ) :
     PolyCodec (BitVec wIn) (BitVec wOut) (encBitVec wIn) (encBitVec wOut) where
   codec :=
     { encodeQuery := fun q => ((), encBitVec wIn q)
-      decodeQuery := fun req => if req.2.length = wIn then some (ofBits wIn req.2) else none
+      decodeQuery := fun req =>
+        if req.2.length = wIn then
+          let pad := (req.2 ++ List.replicate wIn false).take wIn
+          some ((BitVec.ofBoolListBE pad).cast (by
+            simp only [pad, List.length_take, List.length_append, List.length_replicate]
+            omega))
+        else none
       decodeQuery_eq_some_iff := by
         rintro ⟨⟨⟩, bits⟩ q
         by_cases hlen : bits.length = wIn
@@ -1123,14 +1118,32 @@ def bitVecPolyCodec (wIn wOut : ℕ) :
         (encProd (encFinEnum Unit) encBits) (encSilentOption (encBitVec wIn)) := by
       realize_ppt
     refine (hCond.ite hSome hNone).of_enc_eq fun p => ?_
-    by_cases hlen : p.2.length = wIn <;> simp [hlen]
-  hEncodeQuery := (ComputableInPolyTime.const ()).prod (encBitVec_toBits wIn)
-  hEncodeReply := (encBitVec_toBits wOut).comp (ComputableInPolyTime.snd _ _)
+    by_cases hlen : p.2.length = wIn <;> simp [hlen, ofBits]
+  hEncodeQuery := by exact (ComputableInPolyTime.const ()).prod (encBitVec_toBits wIn)
+  hEncodeReply := by exact (encBitVec_toBits wOut).comp (ComputableInPolyTime.snd _ _)
   replyCap := fun _ => wOut
-  decodeReply := fun _ bits => ofBits wOut bits
+  decodeReply := fun _ bits =>
+    let pad := (bits ++ List.replicate wOut false).take wOut
+    (BitVec.ofBoolListBE pad).cast (by
+      simp only [pad, List.length_take, List.length_append, List.length_replicate]
+      omega)
   hReplyCap := ComputableInPolyTime.const wOut
-  hDecodeReply := (computableInPolyTime_ofBits wOut).comp (ComputableInPolyTime.snd _ _)
+  hDecodeReply := by exact (computableInPolyTime_ofBits wOut).comp (ComputableInPolyTime.snd _ _)
   defaultQuery := 0#wIn
+
+/-- Decoding an encoded reply under `bitVecPolyCodec` recovers the original bitvector. -/
+@[simp, scoped grind =]
+theorem bitVecPolyCodec_decodeReply_encodeReply (wIn wOut : ℕ) (q : BitVec wIn) (r : BitVec wOut) :
+    (bitVecPolyCodec wIn wOut).decodeReply q ((bitVecPolyCodec wIn wOut).codec.encodeReply q r) =
+      r :=
+  ofBits_encBitVec wOut r
+
+/-- Every encoded fixed-width reply under `bitVecPolyCodec` fits within `replyCap`. -/
+@[simp]
+theorem bitVecPolyCodec_length_encodeReply_le (wIn wOut : ℕ) (q : BitVec wIn) (r : BitVec wOut) :
+    ((bitVecPolyCodec wIn wOut).codec.encodeReply q r).length ≤
+      (bitVecPolyCodec wIn wOut).replyCap q :=
+  le_of_eq (length_encBitVec wOut r)
 
 private theorem computableInPolyTime_bitVec_binOp {n m k : ℕ}
     (op : BitVec n → BitVec m → BitVec k) (listOp : List Bool → List Bool → List Bool)
@@ -1333,7 +1346,7 @@ theorem isOraclePPTOn_splitNonceCPAAdversary {M D C : Type}
     (pcIn : PolyCodec (MessagePair M × D × BitVec 192) (Option C)
       (encProd (encMessagePair encM) (encProd encD (encBitVec 192))) (encSilentOption encC))
     (pcOut : PolyCodec (MessagePair M × D × (BitVec 96 × BitVec 96)) (Option C)
-      (encProd (encMessagePair encM) (encProd encD (encProd (encBitVec 96) (encBitVec 96))))
+      (encExtCPAQuery encM encD (encBitVec 96) (encBitVec 96))
       (encSilentOption encC))
     (AWord : FunctionOracleComp Unit Bool) (hA : IsOraclePPTOn encUnit encBool fun _ => AWord) :
     IsOraclePPTOn encUnit encBool fun _ =>
@@ -1341,7 +1354,7 @@ theorem isOraclePPTOn_splitNonceCPAAdversary {M D C : Type}
         (splitNonceCPAAdversary (pcIn.codec.adapt AWord)) := by
   have hSplit := computableInPolyTime_splitNonce
   have hQWord : IsOraclePPTOn
-      (encProd (encMessagePair encM) (encProd encD (encProd (encBitVec 96) (encBitVec 96))))
+      (encExtCPAQuery encM encD (encBitVec 96) (encBitVec 96))
       (encSilentOption encC)
       (fun q => pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply q) :=
     IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
@@ -1448,14 +1461,22 @@ private example :
   refine ⟨rfl, rfl, rfl, blockM1_ne_blockM2 _ _, rfl, rfl, by decide, by decide⟩
 
 /-- Concrete instantiation of `isOraclePPTOn_xaesKdfToBlockCipher` on `bitVecPolyCodec`, witnessing
-that `PolyCodec` is concretely inhabited on `encBitVec`. -/
+that `PolyCodec` is concretely inhabited on `encBitVec` and round-trips through
+`OracleCodec.adapt_toWord`. -/
 private example (AWord : FunctionOracleComp Unit Bool)
-    (hA : IsOraclePPTOn encUnit encBool fun _ => AWord) :
-    IsOraclePPTOn encUnit encBool fun _ =>
+    (hA : IsOraclePPTOn encUnit encBool fun _ => AWord)
+    (P : PRF.Adversary (BitVec 128) (BitVec 128)) :
+    IsOraclePPTOn encUnit encBool (fun _ =>
       (bitVecPolyCodec 128 128).codec.toWord (bitVecPolyCodec 128 128).replyCap
         (bitVecPolyCodec 128 128).decodeReply
-        (xaesKdfToBlockCipher ((bitVecPolyCodec 96 256).codec.adapt AWord)) :=
-  isOraclePPTOn_xaesKdfToBlockCipher (bitVecPolyCodec 96 256) (bitVecPolyCodec 128 128) AWord hA
+        (xaesKdfToBlockCipher ((bitVecPolyCodec 96 256).codec.adapt AWord))) ∧
+    (bitVecPolyCodec 128 128).codec.adapt
+      ((bitVecPolyCodec 128 128).codec.toWord (bitVecPolyCodec 128 128).replyCap
+        (bitVecPolyCodec 128 128).decodeReply P) = P :=
+  ⟨isOraclePPTOn_xaesKdfToBlockCipher (bitVecPolyCodec 96 256) (bitVecPolyCodec 128 128) AWord hA,
+    OracleCodec.adapt_toWord (bitVecPolyCodec 128 128).codec
+      (bitVecPolyCodec_length_encodeReply_le 128 128)
+      (bitVecPolyCodec_decodeReply_encodeReply 128 128) P⟩
 
 private def witnessPerm : BitVec 256 → Equiv.Perm (BitVec 128) :=
   fun _ => Equiv.refl (BitVec 128)

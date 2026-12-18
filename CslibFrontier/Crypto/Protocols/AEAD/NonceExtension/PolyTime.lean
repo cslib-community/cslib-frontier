@@ -15,13 +15,14 @@ public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.IntCtxt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict oracle-PPT efficiency certificates for subkey-derivation nonce extension
 
-This module isolates the Turing-machine encodings and fixed-parameter strict oracle-PPT
+This module defines the direct Turing-machine encodings and fixed-parameter strict oracle-PPT
 (`IsOraclePPTOn`) certificates for the four generic reductions in
 `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA` and `IntCtxt`:
 
@@ -212,15 +213,6 @@ private theorem polyCodec_reply_len_le {Q R : Type} {encQ : Q ↪ List Bool} {en
     _ = cd * (2 + cr + 2) ^ dd * ((encQ q).length + 1) ^ ((dr + 1) * dd) := by
         rw [Nat.mul_pow, ← Nat.pow_mul, mul_assoc]
 
-private theorem lookup_eq_find? {N₁ V : Type} [DecidableEq N₁] (slots : List (N₁ × V)) (n₁ : N₁) :
-    slots.lookup n₁ = (slots.find? fun e => n₁ == e.1).map Prod.snd := by
-  induction slots with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨p, w⟩
-    simp only [List.lookup_cons, List.find?_cons]
-    by_cases h : (n₁ == p) = true <;> simp [h, ih]
-
 private theorem lookupSlot_eq_find? {N₁ V : Type} [DecidableEq N₁] (slots : List (N₁ × V))
     (n₁ : N₁) :
     lookupSlot slots n₁ =
@@ -241,7 +233,7 @@ private theorem computableInPolyTime_lookup {N₁ V : Type} [DecidableEq N₁]
       (encProd (encList (encProd encN₁ encV)) encN₁) (encSilentOption encV) := by
   have heq : (fun p : List (N₁ × V) × N₁ => p.1.lookup p.2) =
       fun p => (p.1.find? fun e => p.2 == e.1).map Prod.snd :=
-    funext fun ⟨l, n₁⟩ => lookup_eq_find? l n₁
+    funext fun ⟨l, n₁⟩ => List.lookup_eq_map_find? n₁ l
   rw [heq]
   realize_ppt
 
@@ -409,6 +401,130 @@ private enc_structure encSlotIntCtxtState (encC : C ↪ List Bool) (encD : D ↪
   log : (encList (NonceCipher.encForgery encC encD (encProd encN₁ encN₂))),
   slots : (encList (encProd encN₁ (encSilentOption encK')))
 
+private theorem isOraclePPTOn_kdfHandler_step {In Out N₁ K' : Type} [DecidableEq N₁]
+    {encIn : In ↪ List Bool} {encOut : Out ↪ List Bool}
+    {encN₁ : N₁ ↪ List Bool} {encK' : K' ↪ List Bool}
+    (pcOut : PolyCodec N₁ K' encN₁ encK')
+    (guard : In → Bool) (cacheOf : In → List (N₁ × K')) (prefixOf : In → N₁)
+    (onHit : In → K' → Out) (onMiss : In → K' → Out) (onFail : In → Out)
+    (hGuard : ComputableInPolyTime guard encIn encBool)
+    (hCache : ComputableInPolyTime cacheOf encIn (encList (encProd encN₁ encK')))
+    (hPrefix : ComputableInPolyTime prefixOf encIn encN₁)
+    (hHit : ComputableInPolyTime (fun q : In × K' => onHit q.1 q.2) (encProd encIn encK') encOut)
+    (hMiss : ComputableInPolyTime (fun q : In × K' => onMiss q.1 q.2) (encProd encIn encK') encOut)
+    (hFail : ComputableInPolyTime onFail encIn encOut) :
+    IsOraclePPTOn encIn encOut fun p =>
+      pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
+        (if guard p then
+          match (cacheOf p).lookup (prefixOf p) with
+          | some k' => pure (onHit p k')
+          | none => onMiss p <$> ProbOracleComp.query (spec := fun _ : N₁ => K') (prefixOf p)
+        else pure (onFail p)) := by
+  have hQueryWord :=
+    IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
+  have hLook : ComputableInPolyTime (fun p : In => (cacheOf p).lookup (prefixOf p))
+      encIn (encSilentOption encK') :=
+    (computableInPolyTime_lookup (encN₁ := encN₁) (encV := encK')).comp (hCache.prod hPrefix)
+  have hNone : IsOraclePPTOn encIn encOut fun p =>
+      onMiss p <$> pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (prefixOf p) :=
+    (hQueryWord.preprocess hPrefix).map_with hMiss
+  refine (IsOraclePPTOn.cond hGuard
+    (IsOraclePPTOn.optionElim hLook
+      (onSome := fun p k' => pure (onHit p k'))
+      hNone hHit.isOraclePPTOn) hFail.isOraclePPTOn).of_eq fun p => ?_
+  by_cases hcond : guard p = true
+  · simp only [hcond, ↓reduceIte]
+    cases (cacheOf p).lookup (prefixOf p) <;>
+      simp [Option.elim, OracleCodec.toWord_pure, OracleCodec.toWord_map, OracleCodec.toWord_query]
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleCodec.toWord_pure]
+
+private theorem isOraclePPTOn_slotHandler_step {In Out Q₂ R₂ N₁ K' : Type} [DecidableEq N₁]
+    {encIn : In ↪ List Bool} {encOut : Out ↪ List Bool}
+    {encQ₂ : Q₂ ↪ List Bool} {encR₂ : R₂ ↪ List Bool}
+    {encN₁ : N₁ ↪ List Bool} {encK' : K' ↪ List Bool}
+    (pcOut : PolyCodec Q₂ R₂ encQ₂ encR₂) (sampleKey' : ProbComp K') (j : ℕ)
+    (guard : In → Bool) (slotsOf : In → List (N₁ × Option K')) (prefixOf : In → N₁)
+    (queryOf : In → Q₂)
+    (onHit : In → ℕ → K' → Out) (onSlotQuery : In → R₂ → Out)
+    (onNewQuery : In → R₂ → Out) (onNewSample : In → K' → Out) (onFail : In → Out)
+    (hGuard : ComputableInPolyTime guard encIn encBool)
+    (hSlots : ComputableInPolyTime slotsOf encIn (encList (encProd encN₁ (encSilentOption encK'))))
+    (hPrefix : ComputableInPolyTime prefixOf encIn encN₁)
+    (hQuery : ComputableInPolyTime queryOf encIn encQ₂)
+    (hSample : IsPPTOn encUnit encK' fun _ => sampleKey')
+    (hHit : ComputableInPolyTime (fun r : In × ℕ × K' => onHit r.1 r.2.1 r.2.2)
+      (encProd encIn (encProd encUnary encK')) encOut)
+    (hSlotQuery : ComputableInPolyTime (fun r : In × R₂ => onSlotQuery r.1 r.2)
+      (encProd encIn encR₂) encOut)
+    (hNewQuery : ComputableInPolyTime (fun r : In × R₂ => onNewQuery r.1 r.2)
+      (encProd encIn encR₂) encOut)
+    (hNewSample : ComputableInPolyTime (fun r : In × K' => onNewSample r.1 r.2)
+      (encProd encIn encK') encOut)
+    (hFail : ComputableInPolyTime onFail encIn encOut) :
+    IsOraclePPTOn encIn encOut fun p =>
+      pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
+        (if guard p then
+          match lookupSlot (slotsOf p) (prefixOf p) with
+          | some (idx, some k') => pure (onHit p idx k')
+          | some (_, none) =>
+            onSlotQuery p <$> ProbOracleComp.query (spec := fun _ : Q₂ => R₂) (queryOf p)
+          | none =>
+            if (slotsOf p).length = j then
+              onNewQuery p <$> ProbOracleComp.query (spec := fun _ : Q₂ => R₂) (queryOf p)
+            else do
+              let k' ← ProbOracleComp.sample sampleKey'
+              return onNewSample p k'
+        else pure (onFail p)) := by
+  have hQueryWord :=
+    IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
+  have hLook : ComputableInPolyTime (fun p : In => lookupSlot (slotsOf p) (prefixOf p))
+      encIn (encSilentOption (encProd encUnary (encSilentOption encK'))) :=
+    (computableInPolyTime_lookupSlot (encN₁ := encN₁) (encV := encSilentOption encK')).comp
+      (hSlots.prod hPrefix)
+  have hNewEq : IsOraclePPTOn encIn encOut fun p =>
+      onNewQuery p <$> pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (queryOf p) :=
+    (hQueryWord.preprocess hQuery).map_with hNewQuery
+  have hNewNe : IsOraclePPTOn encIn encOut fun p =>
+      onNewSample p <$> ProbOracleComp.sample sampleKey' :=
+    ((hSample.isOraclePPTOn (Operation := Unit)).preprocess (.const ())).map_with hNewSample
+  have hNone := IsOraclePPTOn.cond
+    (by realize_ppt : ComputableInPolyTime (fun p : In => decide ((slotsOf p).length = j))
+      encIn encBool)
+    hNewEq hNewNe
+  have hSomeNone : IsOraclePPTOn (encProd encIn (encProd encUnary (encSilentOption encK'))) encOut
+      fun q => onSlotQuery q.1 <$>
+        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (queryOf q.1) :=
+    ((hQueryWord.preprocess hQuery).map_with hSlotQuery).preprocess (ComputableInPolyTime.fst _ _)
+  have hSomeSome : IsOraclePPTOn (Operation := Unit)
+      (encProd (encProd encIn (encProd encUnary (encSilentOption encK'))) encK') encOut
+      fun r => pure (onHit r.1.1 r.1.2.1 r.2) :=
+    (hHit.comp (g := fun r : (In × (ℕ × Option K')) × K' => (r.1.1, r.1.2.1, r.2))
+      (by realize_ppt)).isOraclePPTOn
+  have hSome := IsOraclePPTOn.optionElim
+    (opt := fun q : In × (ℕ × Option K') => q.2.2) (by realize_ppt)
+    (onSome := fun q k' => pure (onHit q.1 q.2.1 k')) hSomeNone hSomeSome
+  refine (IsOraclePPTOn.cond hGuard
+    (IsOraclePPTOn.optionElim hLook
+      (onSome := fun p v => v.2.elim
+        (onSlotQuery p <$> pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (queryOf p))
+        (fun k' => pure (onHit p v.1 k')))
+      hNone hSome) hFail.isOraclePPTOn).of_eq fun p => ?_
+  by_cases hcond : guard p = true
+  · simp only [hcond, ↓reduceIte]
+    cases lookupSlot (slotsOf p) (prefixOf p) with
+    | some val =>
+      rcases val with ⟨idx, _ | k'⟩ <;>
+        simp [Option.elim, OracleCodec.toWord_pure, OracleCodec.toWord_map,
+          OracleCodec.toWord_query]
+    | none =>
+      by_cases hj : (slotsOf p).length = j
+      · simp only [Option.elim, hj, ↓reduceIte, decide_true, OracleCodec.toWord_map,
+          OracleCodec.toWord_query]
+      · simp only [Option.elim, hj, ↓reduceIte, decide_false, Bool.false_eq_true,
+          OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_pure,
+          map_eq_bind_pure_comp, Function.comp_def]
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleCodec.toWord_pure]
+
 private theorem isOraclePPTOn_kdfCPAHandler [DecidableEq N₁] [DecidableEq N₂]
     {encK' : K' ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
     {encC : C ↪ List Bool} {encN₁ : N₁ ↪ List Bool} {encN₂ : N₂ ↪ List Bool}
@@ -426,52 +542,25 @@ private theorem isOraclePPTOn_kdfCPAHandler [DecidableEq N₁] [DecidableEq N₂
       (encProd (encSilentOption encC) (encKdfCPAState encN₁ encN₂ encK'))
       fun p => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
         (kdfCPAHandler E valid validN₁ validN₂ b p.2.1 p.2.2) := by
-  have hLookup := computableInPolyTime_lookup (encN₁ := encN₁) (encV := encK')
-  have hQueryWord :=
-    IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
-  let encIn := encProd encUnit
-    (encProd (encExtCPAQuery encM encD encN₁ encN₂) (encKdfCPAState encN₁ encN₂ encK'))
-  let encOut := encProd (encSilentOption encC) (encKdfCPAState encN₁ encN₂ encK')
   have hGuard := computableInPolyTime_cpaGuard (encD := encD)
     (encSt := encKdfCPAState encN₁ encN₂ encK')
     KdfCPAState.ok KdfCPAState.seen hValid hValidN₁ hValidN₂ (by realize_ppt) (by realize_ppt)
-  have hLook : ComputableInPolyTime
-      (fun p : Unit × (MessagePair M × D × (N₁ × N₂)) × KdfCPAState N₁ N₂ K' =>
-        p.2.2.cache.lookup p.2.1.2.2.1) encIn (encSilentOption encK') :=
-    hLookup.comp
-      (g := fun p : Unit × (MessagePair M × D × (N₁ × N₂)) × KdfCPAState N₁ N₂ K' =>
-        (p.2.2.cache, p.2.1.2.2.1))
-      (by realize_ppt)
-  have hNone : IsOraclePPTOn encIn encOut fun p =>
-      (fun k' => (some (E.encrypt k' (if b then p.2.1.1.msg₁ else p.2.1.1.msg₀)
-        p.2.1.2.1 p.2.1.2.2.2),
-        ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen, (p.2.1.2.2.1, k') :: p.2.2.cache⟩)) <$>
-        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply p.2.1.2.2.1 :=
-    (hQueryWord.preprocess (by realize_ppt)).map_with (by realize_ppt)
-  have hSome : IsOraclePPTOn (Operation := Unit) (encProd encIn encK') encOut fun q =>
-      pure (some (E.encrypt q.2 (if b then q.1.2.1.1.msg₁ else q.1.2.1.1.msg₀)
-        q.1.2.1.2.1 q.1.2.1.2.2.2),
-        ⟨true, (q.1.2.1.2.2.1, q.1.2.1.2.2.2) :: q.1.2.2.seen, q.1.2.2.cache⟩) := by
-    realize_ppt
-  have hElse : IsOraclePPTOn (Operation := Unit) encIn encOut fun p =>
-      pure (none, ⟨false, p.2.2.seen, p.2.2.cache⟩) := by
-    realize_ppt
-  refine (IsOraclePPTOn.cond hGuard
-    (IsOraclePPTOn.optionElim hLook
-      (onSome := fun p k' =>
-        pure (some (E.encrypt k' (if b then p.2.1.1.msg₁ else p.2.1.1.msg₀)
-          p.2.1.2.1 p.2.1.2.2.2),
-          ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen, p.2.2.cache⟩))
-      hNone hSome) hElse).of_eq ?_
+  refine (isOraclePPTOn_kdfHandler_step pcOut
+    (guard := fun p : Unit × (MessagePair M × D × (N₁ × N₂)) × KdfCPAState N₁ N₂ K' =>
+      p.2.2.ok && valid p.2.1.1.msg₀ p.2.1.1.msg₁ && validN₁ p.2.1.2.2.1 &&
+        validN₂ p.2.1.2.2.2 && decide ((p.2.1.2.2.1, p.2.1.2.2.2) ∉ p.2.2.seen))
+    (cacheOf := fun p => p.2.2.cache) (prefixOf := fun p => p.2.1.2.2.1)
+    (onHit := fun p k' => (some (E.encrypt k' (if b then p.2.1.1.msg₁ else p.2.1.1.msg₀)
+      p.2.1.2.1 p.2.1.2.2.2), ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen, p.2.2.cache⟩))
+    (onMiss := fun p k' => (some (E.encrypt k' (if b then p.2.1.1.msg₁ else p.2.1.1.msg₀)
+      p.2.1.2.1 p.2.1.2.2.2),
+      ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen, (p.2.1.2.2.1, k') :: p.2.2.cache⟩))
+    (onFail := fun p => (none, ⟨false, p.2.2.seen, p.2.2.cache⟩))
+    hGuard (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt)).of_eq ?_
   rintro ⟨_, ⟨pair, d, n₁, n₂⟩, st⟩
-  dsimp only [kdfCPAHandler, MessagePair.select]
-  by_cases hcond : (st.ok && valid pair.msg₀ pair.msg₁ && validN₁ n₁ && validN₂ n₂ &&
-      decide ((n₁, n₂) ∉ st.seen)) = true
-  · simp only [hcond, ↓reduceIte]
-    cases st.cache.lookup n₁ <;>
-      simp [Option.elim, Bool.cond_eq_ite, OracleCodec.toWord_pure, OracleCodec.toWord_map,
-        OracleCodec.toWord_query]
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleCodec.toWord_pure]
+  simp only [kdfCPAHandler, MessagePair.select, Bool.cond_eq_ite]
+  rfl
 
 /-- **Fixed-parameter strict oracle-PPT certificate for `kdfCPAReduction`**: given polynomial-time
 encryption/validity checks and word codecs for the extended-nonce CPA oracle (`pcIn`) and PRF
@@ -560,96 +649,34 @@ private theorem isOraclePPTOn_hybridCPAHandler [DecidableEq N₁] [DecidableEq N
       (encProd (encSilentOption encC) (encHybridCPAState encN₁ encN₂ encK'))
       fun p => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
         (hybridCPAHandler E valid validN₁ validN₂ sampleKey' j p.2.1 p.2.2) := by
-  have hLookup := computableInPolyTime_lookupSlot (encN₁ := encN₁) (encV := encSilentOption encK')
-  have hQueryWord :=
-    IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
-  let encIn := encProd encUnit
-    (encProd (encExtCPAQuery encM encD encN₁ encN₂) (encHybridCPAState encN₁ encN₂ encK'))
-  let encOut := encProd (encSilentOption encC) (encHybridCPAState encN₁ encN₂ encK')
   have hGuard := computableInPolyTime_cpaGuard (encD := encD)
     (encSt := encHybridCPAState encN₁ encN₂ encK')
     HybridCPAState.ok HybridCPAState.seen hValid hValidN₁ hValidN₂ (by realize_ppt) (by realize_ppt)
-  have hLook : ComputableInPolyTime
-      (fun p : Unit × (MessagePair M × D × (N₁ × N₂)) × HybridCPAState N₁ N₂ K' =>
-        lookupSlot p.2.2.slots p.2.1.2.2.1)
-      encIn (encSilentOption (encProd encUnary (encSilentOption encK'))) :=
-    hLookup.comp
-      (g := fun p : Unit × (MessagePair M × D × (N₁ × N₂)) × HybridCPAState N₁ N₂ K' =>
-        (p.2.2.slots, p.2.1.2.2.1))
-      (by realize_ppt)
-  have hNewEq : IsOraclePPTOn encIn encOut fun p =>
-      (fun reply => (reply, ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen,
-        (p.2.1.2.2.1, none) :: p.2.2.slots⟩)) <$>
-        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply
-          (p.2.1.1, p.2.1.2.1, p.2.1.2.2.2) :=
-    (hQueryWord.preprocess (by realize_ppt)).map_with (by realize_ppt)
-  have hNewNe : IsOraclePPTOn encIn encOut fun p =>
-      (fun k' => (some (E.encrypt k'
-        (if p.2.2.slots.length < j then p.2.1.1.msg₁ else p.2.1.1.msg₀)
+  refine (isOraclePPTOn_slotHandler_step pcOut sampleKey' j
+    (guard := fun p : Unit × (MessagePair M × D × (N₁ × N₂)) × HybridCPAState N₁ N₂ K' =>
+      p.2.2.ok && valid p.2.1.1.msg₀ p.2.1.1.msg₁ && validN₁ p.2.1.2.2.1 &&
+        validN₂ p.2.1.2.2.2 && decide ((p.2.1.2.2.1, p.2.1.2.2.2) ∉ p.2.2.seen))
+    (slotsOf := fun p => p.2.2.slots) (prefixOf := fun p => p.2.1.2.2.1)
+    (queryOf := fun p => (p.2.1.1, p.2.1.2.1, p.2.1.2.2.2))
+    (onHit := fun p idx k' =>
+      (some (E.encrypt k' (if idx < j then p.2.1.1.msg₁ else p.2.1.1.msg₀)
+        p.2.1.2.1 p.2.1.2.2.2), ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen, p.2.2.slots⟩))
+    (onSlotQuery := fun p reply =>
+      (reply, ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen, p.2.2.slots⟩))
+    (onNewQuery := fun p reply =>
+      (reply, ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen,
+        (p.2.1.2.2.1, none) :: p.2.2.slots⟩))
+    (onNewSample := fun p k' =>
+      (some (E.encrypt k' (if p.2.2.slots.length < j then p.2.1.1.msg₁ else p.2.1.1.msg₀)
         p.2.1.2.1 p.2.1.2.2.2),
         ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen,
-          (p.2.1.2.2.1, some k') :: p.2.2.slots⟩)) <$>
-        ProbOracleComp.sample sampleKey' :=
-    ((hSample.isOraclePPTOn (Operation := Unit)).preprocess (.const ())).map_with (by realize_ppt)
-  have hNone := IsOraclePPTOn.cond
-    (by realize_ppt : ComputableInPolyTime (fun p => decide (p.2.2.slots.length = j))
-      encIn encBool)
-    hNewEq hNewNe
-  have hSomeNone : IsOraclePPTOn (encProd encIn (encProd encUnary (encSilentOption encK')))
-      encOut fun q =>
-      (fun reply => (reply, ⟨true, (q.1.2.1.2.2.1, q.1.2.1.2.2.2) :: q.1.2.2.seen,
-        q.1.2.2.slots⟩)) <$>
-        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply
-          (q.1.2.1.1, q.1.2.1.2.1, q.1.2.1.2.2.2) :=
-    (hQueryWord.preprocess (by realize_ppt)).map_with (by realize_ppt)
-  have hSomeSome : IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd encIn (encProd encUnary (encSilentOption encK'))) encK') encOut fun r =>
-      pure (some (E.encrypt r.2 (if r.1.2.1 < j then r.1.1.2.1.1.msg₁ else r.1.1.2.1.1.msg₀)
-        r.1.1.2.1.2.1 r.1.1.2.1.2.2.2),
-        ⟨true, (r.1.1.2.1.2.2.1, r.1.1.2.1.2.2.2) :: r.1.1.2.2.seen, r.1.1.2.2.slots⟩) := by
-    realize_ppt
-  have hSome := IsOraclePPTOn.optionElim
-    (opt := fun q : (Unit × (MessagePair M × D × (N₁ × N₂)) × HybridCPAState N₁ N₂ K') ×
-      (ℕ × Option K') => q.2.2) (by realize_ppt)
-    (onSome := fun q k' =>
-      pure (some (E.encrypt k' (if q.2.1 < j then q.1.2.1.1.msg₁ else q.1.2.1.1.msg₀)
-        q.1.2.1.2.1 q.1.2.1.2.2.2),
-        ⟨true, (q.1.2.1.2.2.1, q.1.2.1.2.2.2) :: q.1.2.2.seen, q.1.2.2.slots⟩))
-    hSomeNone hSomeSome
-  have hElse : IsOraclePPTOn (Operation := Unit) encIn encOut fun p =>
-      pure (none, ⟨false, p.2.2.seen, p.2.2.slots⟩) := by
-    realize_ppt
-  refine (IsOraclePPTOn.cond hGuard
-    (IsOraclePPTOn.optionElim hLook
-      (onSome := fun p v =>
-        v.2.elim
-          ((fun reply => (reply, ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen,
-            p.2.2.slots⟩)) <$>
-            pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply
-              (p.2.1.1, p.2.1.2.1, p.2.1.2.2.2))
-          (fun k' =>
-            pure (some (E.encrypt k' (if v.1 < j then p.2.1.1.msg₁ else p.2.1.1.msg₀)
-              p.2.1.2.1 p.2.1.2.2.2),
-              ⟨true, (p.2.1.2.2.1, p.2.1.2.2.2) :: p.2.2.seen, p.2.2.slots⟩)))
-      hNone hSome) hElse).of_eq ?_
+          (p.2.1.2.2.1, some k') :: p.2.2.slots⟩))
+    (onFail := fun p => (none, ⟨false, p.2.2.seen, p.2.2.slots⟩))
+    hGuard (by realize_ppt) (by realize_ppt) (by realize_ppt) hSample
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_eq ?_
   rintro ⟨_, ⟨pair, d, n₁, n₂⟩, st⟩
-  dsimp only [hybridCPAHandler, MessagePair.select]
-  by_cases hcond : (st.ok && valid pair.msg₀ pair.msg₁ && validN₁ n₁ && validN₂ n₂ &&
-      decide ((n₁, n₂) ∉ st.seen)) = true
-  · simp only [hcond, ↓reduceIte]
-    cases lookupSlot st.slots n₁ with
-    | some val =>
-      rcases val with ⟨idx, _ | k'⟩ <;>
-        simp [Option.elim, Bool.cond_eq_ite, OracleCodec.toWord_pure, OracleCodec.toWord_map,
-          OracleCodec.toWord_query]
-    | none =>
-      by_cases hj : st.slots.length = j
-      · simp only [Option.elim, hj, ↓reduceIte, decide_true, OracleCodec.toWord_map,
-          OracleCodec.toWord_query]
-      · simp only [Option.elim, hj, ↓reduceIte, decide_false, Bool.false_eq_true,
-          Bool.cond_eq_ite, decide_eq_true_eq, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-          OracleCodec.toWord_pure, map_eq_bind_pure_comp, Function.comp_def]
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleCodec.toWord_pure]
+  simp only [hybridCPAHandler, MessagePair.select, Bool.cond_eq_ite, decide_eq_true_eq]
+  rfl
 
 /-- **Fixed-parameter strict oracle-PPT certificate for `hybridCPAReduction`**: given
 polynomial-time encryption/validity checks, an `IsPPTOn` subkey sampler `sampleKey'`, and word
@@ -750,58 +777,28 @@ private theorem isOraclePPTOn_kdfIntCtxtHandler [DecidableEq N₁] [DecidableEq 
       (encProd (encSilentOption encC) (encKdfIntCtxtState encC encD encN₁ encN₂ encK'))
       fun p => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
         (kdfIntCtxtHandler E validMsg validN₁ validN₂ p.2.1 p.2.2) := by
-  have hLookup := computableInPolyTime_lookup (encN₁ := encN₁) (encV := encK')
-  have hQueryWord :=
-    IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
-  let encIn := encProd encUnit
-    (encProd (NonceCipher.encEncQuery encM encD (encProd encN₁ encN₂))
-      (encKdfIntCtxtState encC encD encN₁ encN₂ encK'))
-  let encOut := encProd (encSilentOption encC) (encKdfIntCtxtState encC encD encN₁ encN₂ encK')
   have hGuard := computableInPolyTime_intCtxtGuard (encD := encD)
     (encSt := encKdfIntCtxtState encC encD encN₁ encN₂ encK')
     KdfIntCtxtState.ok KdfIntCtxtState.seen hValidMsg hValidN₁ hValidN₂
     (by realize_ppt) (by realize_ppt)
-  have hLook : ComputableInPolyTime
-      (fun p : Unit × NonceCipher.EncQuery M D (N₁ × N₂) × KdfIntCtxtState C D N₁ N₂ K' =>
-        p.2.2.cache.lookup p.2.1.nonce.1) encIn (encSilentOption encK') :=
-    hLookup.comp
-      (g := fun p : Unit × NonceCipher.EncQuery M D (N₁ × N₂) × KdfIntCtxtState C D N₁ N₂ K' =>
-        (p.2.2.cache, p.2.1.nonce.1))
-      (by realize_ppt)
-  have hNone : IsOraclePPTOn encIn encOut fun p =>
-      (fun k' =>
-        let c := E.encrypt k' p.2.1.msg p.2.1.ad p.2.1.nonce.2
-        (some c, ⟨true, (p.2.1.nonce.1, p.2.1.nonce.2) :: p.2.2.seen,
-          ⟨c, p.2.1.ad, (p.2.1.nonce.1, p.2.1.nonce.2)⟩ :: p.2.2.log,
-          (p.2.1.nonce.1, k') :: p.2.2.cache⟩)) <$>
-        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply p.2.1.nonce.1 :=
-    (hQueryWord.preprocess (by realize_ppt)).map_with (by realize_ppt)
-  have hSome : IsOraclePPTOn (Operation := Unit) (encProd encIn encK') encOut fun q =>
-      let c := E.encrypt q.2 q.1.2.1.msg q.1.2.1.ad q.1.2.1.nonce.2
-      pure (some c, ⟨true, (q.1.2.1.nonce.1, q.1.2.1.nonce.2) :: q.1.2.2.seen,
-        ⟨c, q.1.2.1.ad, (q.1.2.1.nonce.1, q.1.2.1.nonce.2)⟩ :: q.1.2.2.log,
-        q.1.2.2.cache⟩) := by
-    realize_ppt
-  have hElse : IsOraclePPTOn (Operation := Unit) encIn encOut fun p =>
-      pure (none, ⟨false, p.2.2.seen, p.2.2.log, p.2.2.cache⟩) := by
-    realize_ppt
-  refine (IsOraclePPTOn.cond hGuard
-    (IsOraclePPTOn.optionElim hLook
-      (onSome := fun p k' =>
-        let c := E.encrypt k' p.2.1.msg p.2.1.ad p.2.1.nonce.2
-        pure (some c, ⟨true, (p.2.1.nonce.1, p.2.1.nonce.2) :: p.2.2.seen,
-          ⟨c, p.2.1.ad, (p.2.1.nonce.1, p.2.1.nonce.2)⟩ :: p.2.2.log,
-          p.2.2.cache⟩))
-      hNone hSome) hElse).of_eq ?_
-  rintro ⟨_, q, st⟩
-  dsimp only [kdfIntCtxtHandler]
-  by_cases hcond : (st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
-      decide ((q.nonce.1, q.nonce.2) ∉ st.seen)) = true
-  · simp only [hcond, ↓reduceIte]
-    cases st.cache.lookup q.nonce.1 <;>
-      simp [Option.elim, OracleCodec.toWord_pure, OracleCodec.toWord_map,
-        OracleCodec.toWord_query]
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleCodec.toWord_pure]
+  refine (isOraclePPTOn_kdfHandler_step pcOut
+    (encOut := encProd (encSilentOption encC) (encKdfIntCtxtState encC encD encN₁ encN₂ encK'))
+    (guard := fun p : Unit × NonceCipher.EncQuery M D (N₁ × N₂) × KdfIntCtxtState C D N₁ N₂ K' =>
+      p.2.2.ok && validMsg p.2.1.msg && validN₁ p.2.1.nonce.1 && validN₂ p.2.1.nonce.2 &&
+        decide ((p.2.1.nonce.1, p.2.1.nonce.2) ∉ p.2.2.seen))
+    (cacheOf := fun p => p.2.2.cache) (prefixOf := fun p => p.2.1.nonce.1)
+    (onHit := fun p k' =>
+      let c := E.encrypt k' p.2.1.msg p.2.1.ad p.2.1.nonce.2
+      (some c, ⟨true, (p.2.1.nonce.1, p.2.1.nonce.2) :: p.2.2.seen,
+        ⟨c, p.2.1.ad, (p.2.1.nonce.1, p.2.1.nonce.2)⟩ :: p.2.2.log, p.2.2.cache⟩))
+    (onMiss := fun p k' =>
+      let c := E.encrypt k' p.2.1.msg p.2.1.ad p.2.1.nonce.2
+      (some c, ⟨true, (p.2.1.nonce.1, p.2.1.nonce.2) :: p.2.2.seen,
+        ⟨c, p.2.1.ad, (p.2.1.nonce.1, p.2.1.nonce.2)⟩ :: p.2.2.log,
+        (p.2.1.nonce.1, k') :: p.2.2.cache⟩))
+    (onFail := fun p => (none, ⟨false, p.2.2.seen, p.2.2.log, p.2.2.cache⟩))
+    hGuard (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt)).of_eq fun ⟨_, _, _⟩ => rfl
 
 private theorem isOraclePPTOn_kdfIntCtxtFinish [DecidableEq C] [DecidableEq D] [DecidableEq N₁]
     [DecidableEq N₂]
@@ -818,60 +815,26 @@ private theorem isOraclePPTOn_kdfIntCtxtFinish [DecidableEq C] [DecidableEq D] [
         (encKdfIntCtxtState encC encD encN₁ encN₂ encK')) encBool
       fun p => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
         (kdfIntCtxtFinish E validN₁ validN₂ p.1 p.2) := by
-  have hLookup := computableInPolyTime_lookup (encN₁ := encN₁) (encV := encK')
-  have hQueryWord :=
-    IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
   let encFP := encProd (encSilentOption (NonceCipher.encForgery encC encD (encProd encN₁ encN₂)))
     (encKdfIntCtxtState encC encD encN₁ encN₂ encK')
-  let encFS := encProd encFP (NonceCipher.encForgery encC encD (encProd encN₁ encN₂))
-  have hFGuard : ComputableInPolyTime
-      (fun q : (Option (NonceCipher.Forgery C D (N₁ × N₂)) × KdfIntCtxtState C D N₁ N₂ K') ×
-        NonceCipher.Forgery C D (N₁ × N₂) =>
-        q.1.2.ok && validN₁ q.2.nonce.1 && validN₂ q.2.nonce.2 && decide (q.2 ∉ q.1.2.log))
-      encFS encBool := by
-    realize_ppt
-  have hFLook : ComputableInPolyTime
-      (fun q : (Option (NonceCipher.Forgery C D (N₁ × N₂)) × KdfIntCtxtState C D N₁ N₂ K') ×
-        NonceCipher.Forgery C D (N₁ × N₂) => q.1.2.cache.lookup q.2.nonce.1)
-      encFS (encSilentOption encK') :=
-    hLookup.comp
-      (g := fun q : (Option (NonceCipher.Forgery C D (N₁ × N₂)) ×
-        KdfIntCtxtState C D N₁ N₂ K') × NonceCipher.Forgery C D (N₁ × N₂) =>
-        (q.1.2.cache, q.2.nonce.1))
-      (by realize_ppt)
-  have hFNone : IsOraclePPTOn encFS encBool fun q =>
-      (fun k' => (E.decrypt k' q.2.ct q.2.ad q.2.nonce.2).isSome) <$>
-        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply q.2.nonce.1 :=
-    (hQueryWord.preprocess (by realize_ppt)).map_with (by realize_ppt)
-  have hFSome : IsOraclePPTOn (Operation := Unit) (encProd encFS encK') encBool fun r =>
-      pure (E.decrypt r.2 r.1.2.ct r.1.2.ad r.1.2.nonce.2).isSome := by
-    realize_ppt
-  have hFElse : IsOraclePPTOn (Operation := Unit) encFS encBool fun _ => pure false := by
-    realize_ppt
-  have hSomeBranch := IsOraclePPTOn.cond hFGuard
-    (IsOraclePPTOn.optionElim hFLook
-      (onSome := fun q k' => pure (E.decrypt k' q.2.ct q.2.ad q.2.nonce.2).isSome)
-      hFNone hFSome) hFElse
+  have hSomeBranch := isOraclePPTOn_kdfHandler_step pcOut
+    (encIn := encProd encFP (NonceCipher.encForgery encC encD (encProd encN₁ encN₂)))
+    (encOut := encBool)
+    (guard := fun q =>
+      q.1.2.ok && validN₁ q.2.nonce.1 && validN₂ q.2.nonce.2 && decide (q.2 ∉ q.1.2.log))
+    (cacheOf := fun q => q.1.2.cache) (prefixOf := fun q => q.2.nonce.1)
+    (onHit := fun q k' => (E.decrypt k' q.2.ct q.2.ad q.2.nonce.2).isSome)
+    (onMiss := fun q k' => (E.decrypt k' q.2.ct q.2.ad q.2.nonce.2).isSome)
+    (onFail := fun _ => false)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
   refine (IsOraclePPTOn.optionElim (opt := fun p => p.1) (by realize_ppt)
     (onSome := fun p f =>
-      if (p.2.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ p.2.log)) = true then
-        (p.2.cache.lookup f.nonce.1).elim
-          ((fun k' => (E.decrypt k' f.ct f.ad f.nonce.2).isSome) <$>
-            pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply f.nonce.1)
-          (fun k' => pure (E.decrypt k' f.ct f.ad f.nonce.2).isSome)
-      else pure false)
+      pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
+        (kdfIntCtxtFinish E validN₁ validN₂ (some f) p.2))
     (by realize_ppt : IsOraclePPTOn (Operation := Unit) encFP encBool fun _ => pure false)
-    hSomeBranch).of_eq ?_
-  rintro ⟨out, st⟩
-  cases out with
-  | none => simp [Option.elim, kdfIntCtxtFinish, OracleCodec.toWord_pure]
-  | some f =>
-    dsimp only [Option.elim, kdfIntCtxtFinish]
-    by_cases hc : (st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)) = true
-    · simp only [hc, ↓reduceIte]
-      cases st.cache.lookup f.nonce.1 <;>
-        simp [OracleCodec.toWord_pure, OracleCodec.toWord_map, OracleCodec.toWord_query]
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte, OracleCodec.toWord_pure]
+    hSomeBranch).of_eq fun ⟨out, st⟩ => ?_
+  cases out <;> simp [Option.elim, kdfIntCtxtFinish, OracleCodec.toWord_pure]
 
 /-- **Fixed-parameter strict oracle-PPT certificate for `kdfIntCtxtReduction`**: given
 polynomial-time encryption/decryption/validity checks and word codecs for the extended-nonce
@@ -995,23 +958,15 @@ private theorem isOraclePPTOn_slotIntCtxtHandler [DecidableEq N₁] [DecidableEq
       (encProd (encSilentOption encC) (encSlotIntCtxtState encC encD encN₁ encN₂ encK'))
       fun p => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
         (slotIntCtxtHandler E validMsg validN₁ validN₂ sampleKey' j p.2.1 p.2.2) := by
-  have hLookup := computableInPolyTime_lookupSlot (encN₁ := encN₁) (encV := encSilentOption encK')
-  have hQueryWord :=
-    IsOraclePPTOn.queryWord pcOut.codec pcOut.hEncodeQuery pcOut.hReplyCap pcOut.hDecodeReply
   let QSt := NonceCipher.EncQuery M D (N₁ × N₂) × SlotIntCtxtState C D N₁ N₂ K'
   let encQSt := encProd (NonceCipher.encEncQuery encM encD (encProd encN₁ encN₂))
     (encSlotIntCtxtState encC encD encN₁ encN₂ encK')
   let encSlots := encList (encProd encN₁ (encSilentOption encK'))
-  let encIn := encProd encUnit encQSt
   let encOut := encProd (encSilentOption encC) (encSlotIntCtxtState encC encD encN₁ encN₂ encK')
   have hGuard := computableInPolyTime_intCtxtGuard (encD := encD)
     (encSt := encSlotIntCtxtState encC encD encN₁ encN₂ encK')
     SlotIntCtxtState.ok SlotIntCtxtState.seen hValidMsg hValidN₁ hValidN₂
     (by realize_ppt) (by realize_ppt)
-  let In := Unit × QSt
-  have hLook : ComputableInPolyTime (fun p : In => lookupSlot p.2.2.slots p.2.1.nonce.1)
-      encIn (encSilentOption (encProd encUnary (encSilentOption encK'))) :=
-    hLookup.comp (g := fun p : In => (p.2.2.slots, p.2.1.nonce.1)) (by realize_ppt)
   have hUpd : ComputableInPolyTime
       (fun p : QSt × List (N₁ × Option K') × Option C =>
         slotIntCtxtReplyUpdate p.1.1 p.1.2 p.2.1 p.2.2)
@@ -1024,77 +979,37 @@ private theorem isOraclePPTOn_slotIntCtxtHandler [DecidableEq N₁] [DecidableEq
       (encProd encQSt (encProd encSlots encK')) encOut := by
     unfold slotIntCtxtEncryptStep
     realize_ppt
-  have hNewEq : IsOraclePPTOn encIn encOut fun p : In =>
-      slotIntCtxtReplyUpdate p.2.1 p.2.2 ((p.2.1.nonce.1, none) :: p.2.2.slots) <$>
-        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply
-          ⟨p.2.1.msg, p.2.1.ad, p.2.1.nonce.2⟩ :=
-    (hQueryWord.preprocess (by realize_ppt)).map_with (hUpd.comp
-      (g := fun r : In × Option C => ((r.1.2.1, r.1.2.2),
-        (r.1.2.1.nonce.1, none) :: r.1.2.2.slots, r.2))
-      (by realize_ppt))
-  have hNewNe : IsOraclePPTOn encIn encOut fun p : In =>
-      (fun k' => slotIntCtxtEncryptStep E p.2.1 p.2.2 ((p.2.1.nonce.1, some k') :: p.2.2.slots) k')
-        <$> ProbOracleComp.sample sampleKey' :=
-    ((hSample.isOraclePPTOn (Operation := Unit)).preprocess (.const ())).map_with (hEncStep.comp
-      (g := fun r : In × K' => ((r.1.2.1, r.1.2.2),
-        (r.1.2.1.nonce.1, some r.2) :: r.1.2.2.slots, r.2))
-      (by realize_ppt))
-  have hNone := IsOraclePPTOn.cond
-    (by realize_ppt : ComputableInPolyTime (fun p : In => decide (p.2.2.slots.length = j))
-      encIn encBool)
-    hNewEq hNewNe
-  have hSomeNone : IsOraclePPTOn (encProd encIn (encProd encUnary (encSilentOption encK')))
-      encOut fun q : In × (ℕ × Option K') =>
-      slotIntCtxtReplyUpdate q.1.2.1 q.1.2.2 q.1.2.2.slots <$>
-        pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply
-          ⟨q.1.2.1.msg, q.1.2.1.ad, q.1.2.1.nonce.2⟩ :=
-    (hQueryWord.preprocess (by realize_ppt)).map_with (hUpd.comp
-      (g := fun r : (In × (ℕ × Option K')) × Option C =>
-        ((r.1.1.2.1, r.1.1.2.2), r.1.1.2.2.slots, r.2))
-      (by realize_ppt))
-  have hSomeSome : IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd encIn (encProd encUnary (encSilentOption encK'))) encK') encOut
-      fun r : (In × (ℕ × Option K')) × K' =>
-      pure (slotIntCtxtEncryptStep E r.1.1.2.1 r.1.1.2.2 r.1.1.2.2.slots r.2) :=
+  refine (isOraclePPTOn_slotHandler_step pcOut sampleKey' j
+    (guard := fun p : Unit × QSt =>
+      p.2.2.ok && validMsg p.2.1.msg && validN₁ p.2.1.nonce.1 && validN₂ p.2.1.nonce.2 &&
+        decide ((p.2.1.nonce.1, p.2.1.nonce.2) ∉ p.2.2.seen))
+    (slotsOf := fun p => p.2.2.slots) (prefixOf := fun p => p.2.1.nonce.1)
+    (queryOf := fun p => ⟨p.2.1.msg, p.2.1.ad, p.2.1.nonce.2⟩)
+    (onHit := fun p _ k' => slotIntCtxtEncryptStep E p.2.1 p.2.2 p.2.2.slots k')
+    (onSlotQuery := fun p reply => slotIntCtxtReplyUpdate p.2.1 p.2.2 p.2.2.slots reply)
+    (onNewQuery := fun p reply =>
+      slotIntCtxtReplyUpdate p.2.1 p.2.2 ((p.2.1.nonce.1, none) :: p.2.2.slots) reply)
+    (onNewSample := fun p k' =>
+      slotIntCtxtEncryptStep E p.2.1 p.2.2 ((p.2.1.nonce.1, some k') :: p.2.2.slots) k')
+    (onFail := fun p => (none, ⟨false, p.2.2.seen, p.2.2.log, p.2.2.slots⟩))
+    hGuard (by realize_ppt) (by realize_ppt) (by realize_ppt) hSample
     (hEncStep.comp
-      (g := fun r : (In × (ℕ × Option K')) × K' =>
-        ((r.1.1.2.1, r.1.1.2.2), r.1.1.2.2.slots, r.2))
-      (by realize_ppt)).isOraclePPTOn
-  have hSome := IsOraclePPTOn.optionElim
-    (opt := fun q : In × (ℕ × Option K') => q.2.2) (by realize_ppt)
-    (onSome := fun q k' => pure (slotIntCtxtEncryptStep E q.1.2.1 q.1.2.2 q.1.2.2.slots k'))
-    hSomeNone hSomeSome
-  have hElse : IsOraclePPTOn (Operation := Unit) encIn encOut fun p =>
-      pure (none, ⟨false, p.2.2.seen, p.2.2.log, p.2.2.slots⟩) := by
-    realize_ppt
-  refine (IsOraclePPTOn.cond hGuard
-    (IsOraclePPTOn.optionElim hLook
-      (onSome := fun p v => v.2.elim
-        (slotIntCtxtReplyUpdate p.2.1 p.2.2 p.2.2.slots <$>
-          pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply
-            ⟨p.2.1.msg, p.2.1.ad, p.2.1.nonce.2⟩)
-        (fun k' => pure (slotIntCtxtEncryptStep E p.2.1 p.2.2 p.2.2.slots k')))
-      hNone hSome) hElse).of_eq ?_
+      (g := fun r : (Unit × QSt) × ℕ × K' => ((r.1.2.1, r.1.2.2), r.1.2.2.slots, r.2.2))
+      (by realize_ppt))
+    (hUpd.comp
+      (g := fun r : (Unit × QSt) × Option C => ((r.1.2.1, r.1.2.2), r.1.2.2.slots, r.2))
+      (by realize_ppt))
+    (hUpd.comp
+      (g := fun r : (Unit × QSt) × Option C =>
+        ((r.1.2.1, r.1.2.2), (r.1.2.1.nonce.1, none) :: r.1.2.2.slots, r.2))
+      (by realize_ppt))
+    (hEncStep.comp
+      (g := fun r : (Unit × QSt) × K' =>
+        ((r.1.2.1, r.1.2.2), (r.1.2.1.nonce.1, some r.2) :: r.1.2.2.slots, r.2))
+      (by realize_ppt))
+    (by realize_ppt)).of_eq ?_
   rintro ⟨_, q, st⟩
-  dsimp only [slotIntCtxtHandler, slotIntCtxtReplyUpdate, slotIntCtxtEncryptStep]
-  by_cases hcond : (st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
-      decide ((q.nonce.1, q.nonce.2) ∉ st.seen)) = true
-  · simp only [hcond, ↓reduceIte]
-    cases lookupSlot st.slots q.nonce.1 with
-    | some val =>
-      rcases val with ⟨_, _ | k'⟩
-      · simp only [Option.elim, OracleCodec.toWord_map, OracleCodec.toWord_query]
-        rfl
-      · simp only [Option.elim, OracleCodec.toWord_pure]
-    | none =>
-      by_cases hj : st.slots.length = j
-      · simp only [Option.elim, hj, ↓reduceIte, decide_true, OracleCodec.toWord_map,
-          OracleCodec.toWord_query]
-        rfl
-      · simp only [Option.elim, hj, ↓reduceIte, decide_false, Bool.false_eq_true,
-          OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_pure,
-          map_eq_bind_pure_comp, Function.comp_def]
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleCodec.toWord_pure]
+  rfl
 
 private theorem computableInPolyTime_slotIntCtxtFinish [DecidableEq C] [DecidableEq D]
     [DecidableEq N₁] [DecidableEq N₂]

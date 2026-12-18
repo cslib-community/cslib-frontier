@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased
-public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Init
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
@@ -17,8 +17,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 # Foundations for extended-nonce AEAD via subkey derivation
 
 This module supplies the core definitions and shared lemmas for subkey-derivation nonce extension
-over `Cslib.Crypto.NonceCipher`, isolated from Turing-machine encoding and polynomial-time
-dependencies:
+over `Cslib.Crypto.NonceCipher`, leaving direct Turing-machine encodings and strict oracle-PPT
+certificates to `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime` (while importing
+`Cslib.Crypto.NonceCipher` from `CslibFrontier.Crypto.Computational.Encryption.NonceBased`):
 
 1. **Nonce-based ciphertext integrity (`NonceCipher.EncQuery`, `NonceCipher.Forgery`,
    `NonceCipher.IntCtxtState`, `NonceCipher.intCtxtOracle`, `NonceCipher.intCtxtExperiment`,
@@ -543,7 +544,7 @@ end PrefixSlots
 namespace NonceExtension.Internal
 
 /-- A key found by `List.lookup` belongs to the first-projection list `l.map Prod.fst`. -/
-theorem mem_fst_of_lookup_eq_some {α β : Type} [DecidableEq α]
+private theorem mem_fst_of_lookup_eq_some {α β : Type} [DecidableEq α]
     {l : List (α × β)} {a : α} {b : β} (h : l.lookup a = some b) : a ∈ l.map Prod.fst := by
   obtain ⟨_, _, hlist, _⟩ := List.lookup_eq_some_iff.mp h
   exact List.mem_map.mpr ⟨(a, b), by simp [hlist], rfl⟩
@@ -622,7 +623,7 @@ theorem lookup_cons_eq_g {N₁ K' : Type} [DecidableEq N₁] {cache : List (N₁
     exact hinv x y hxy
 
 /-- Unfolding `StateT.run` of `OracleComp.interpret` on a private uniform coin draw. -/
-theorem run_interpret_sample_bind {Q₁ Q₂ S α : Type}
+private theorem run_interpret_sample_bind {Q₁ Q₂ S α : Type}
     {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type}
     (h : (q : Q₁) → StateT S (ProbOracleComp spec₂) (spec₁ q))
     (m : ℕ) (cont : Fin (m + 1) → ProbOracleComp spec₁ α) (s : S) :
@@ -638,7 +639,7 @@ theorem run_interpret_sample_bind {Q₁ Q₂ S α : Type}
   simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
 
 /-- Unfolding `StateT.run` of `OracleComp.interpret` on an external oracle query. -/
-theorem run_interpret_query_bind {Q₁ Q₂ S α : Type}
+private theorem run_interpret_query_bind {Q₁ Q₂ S α : Type}
     {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type}
     (h : (q : Q₁) → StateT S (ProbOracleComp spec₂) (spec₁ q))
     (q : Q₁) (cont : spec₁ q → ProbOracleComp spec₁ α) (s : S) :
