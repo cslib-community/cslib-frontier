@@ -1,0 +1,77 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.Combinatorics.Analytic.SingularityAnalysis
+import CslibFrontier.Foundations.Combinatorics.Analytic.SingularityApplications
+
+/-! # Singularity analysis and Flajolet–Odlyzko transfer theorems -/
+
+register_result "flajolet-sedgewick-standard-scale" where
+  title := "Standard algebraic singularity scale asymptotics"
+  topic := "combinatorics"
+  sources := [
+    { paper := FlajoletSedgewick2009, theorem := "Theorem VI.1",
+      locator := "Chapter VI, Section VI.2, Theorem VI.1, p. 381" }
+  ]
+  theorems := [
+    Cslib.Combinatorics.Analytic.standardScale_isEquivalent
+  ]
+  review := .recorded
+  scope := "Formalizes the leading-term asymptotic equivalence for the standard algebraic scale \
+    (1 - z) ^ (-α): for every α ∈ ℂ \\ {0, -1, -2, …}, the n-th Taylor coefficient \
+    Ring.choose (α + n - 1) n satisfies Ring.choose (α + n - 1) n ~ n ^ (α - 1) / Γ(α) as \
+    n → ∞. The full descending asymptotic expansion in powers of 1 / n and the logarithmic \
+    standard scale (Theorem VI.2) are not included in this entry."
+
+register_result "flajolet-odlyzko-transfer" where
+  title := "Flajolet–Odlyzko Big-O and little-o transfer theorems"
+  topic := "combinatorics"
+  sources := [
+    { paper := FlajoletSedgewick2009, theorem := "Theorem VI.3 (i)-(ii)",
+      locator := "Chapter VI, Section VI.3, Theorem VI.3, p. 390" }
+  ]
+  theorems := [
+    Cslib.Combinatorics.Analytic.singularity_transfer_isBigO,
+    Cslib.Combinatorics.Analytic.singularity_transfer_isLittleO
+  ]
+  review := .recorded
+  scope := "Formalizes the Big-O and little-o Flajolet–Odlyzko transfer theorems on the \
+    algebraic scale (β = 0, without logarithmic factors) for functions holomorphic on a Δ-domain \
+    deltaDomain R φ (Section VI.3, Definition VI.1, p. 389) with 1 < R and φ < π / 2: if \
+    f z = O(‖1 - z‖ ^ (-α)) (respectively o(‖1 - z‖ ^ (-α))) as z → 1 within deltaDomain R φ, \
+    then its Taylor coefficients at 0 satisfy p.coeff n = O(n ^ (α - 1)) (respectively \
+    o(n ^ (α - 1))) as n → ∞. The lower-angle bound 0 < φ from Definition VI.1 is relaxed to \
+    φ < π / 2 since deltaDomain R (max φ (π / 4)) ⊆ deltaDomain R φ. The logarithmic scale \
+    (log (1 / (1 - z))) ^ β (β ≠ 0) and iterated logarithms are not part of this entry."
+
+register_result "flajolet-odlyzko-dominant-singularity-transfer" where
+  title := "Flajolet–Odlyzko dominant-singularity transfer theorem"
+  topic := "combinatorics"
+  sources := [
+    { paper := FlajoletSedgewick2009, theorem := "Corollary VI.1 and Theorem VI.4",
+      locator := "Chapter VI, Section VI.3, Corollary VI.1 (p. 392) and \
+        Section VI.4, Theorem VI.4 (p. 393)" }
+  ]
+  theorems := [
+    Cslib.Combinatorics.Analytic.singularity_transfer_isEquivalent
+  ]
+  corollaries := [
+    Cslib.Combinatorics.Analytic.centralBinom_isEquivalent,
+    Cslib.Combinatorics.Analytic.catalan_isEquivalent
+  ]
+  review := .recorded
+  scope := "Formalizes dominant-singularity asymptotic transfer for a single algebraic \
+    singularity at ρ ≠ 0: if f is holomorphic on the scaled Δ-domain (ρ * ·) '' deltaDomain R φ \
+    (1 < R, φ < π / 2) and f z ~ c * (1 - z / ρ) ^ (-α) as z → ρ within that domain with c ≠ 0 \
+    and α ∈ ℂ \\ {0, -1, -2, …}, then its Taylor coefficients at 0 satisfy \
+    p.coeff n ~ c * ρ⁻¹ ^ n * (n ^ (α - 1) / Γ(α)) as n → ∞. Corollaries apply this theorem to \
+    central binomial coefficients ((2 * n).choose n ~ 4 ^ n / √(π * n), Section VI.2, Figure VI.5, \
+    p. 388) and Catalan numbers (catalan n ~ 4 ^ n / (√π * n ^ (3 / 2)), Section VI.2, \
+    Figure VI.3, p. 384 and Figure VI.5, p. 388). Logarithmic scales, O-remainders, and multiple \
+    dominant singularities (Theorem VI.5) are not part of this entry."
