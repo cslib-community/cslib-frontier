@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.ClassIntersection
 public import CslibFrontier.Probability.LampChart.PowerPorts
-import Mathlib.Order.Zorn
 
 /-!
 # A minimal Hadamard subclass without ports
