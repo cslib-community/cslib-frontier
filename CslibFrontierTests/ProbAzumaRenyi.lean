@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.MachineLearning.Replicable.BiasEstimation
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
-import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
+import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Renyi
@@ -32,12 +32,25 @@ Concrete checked instances for:
 2. `Cslib.Probability.renyiMoment` and `Cslib.Probability.PMF.renyiDiv`: exact order-`2` value
    `log (7 / 3)` on Bernoulli `(3 / 4, 1 / 4)` vs `(1 / 4, 3 / 4)` via `renyiDiv_of_ne_top`,
    off-support `⊤` behavior via `renyiDiv_eq_top_iff`, data processing (`renyiDiv_bind_le`,
-   `renyiDiv_map_le`), adaptive two-stage composition (`renyiDiv_bind_pair_le`),
-   `hockeyStick_le_of_renyiDiv_le` conversion, order boundary `¬ RenyiDifferentiallyPrivate … 1 ε`
-   on `PMF.pure`, and `Cslib.Privacy.RenyiDifferentiallyPrivate` on `randomizedResponseLaw` (for
+   `renyiDiv_map_le`, `renyiDiv_map_of_injective`), definiteness (`renyiDiv_eq_zero_iff`),
+   order monotonicity (`renyiDiv_mono`), pointwise ratio bound (`renyiDiv_le_of_apply_le`),
+   adaptive two-stage composition (`renyiDiv_bind_pair_le`), sharp and Markov hockey-stick
+   conversions (`hockeyStick_le_of_renyiDiv_le_sharp`, `hockeyStick_le_of_renyiDiv_le_sharp_eps`,
+   `hockeyStick_le_of_renyiDiv_le`), order boundary `¬ RenyiDifferentiallyPrivate … 1 ε` on
+   `PMF.pure`, and `Cslib.Privacy.RenyiDifferentiallyPrivate` on `randomizedResponseLaw` (for
    general `p ∈ (0, 1)` including `p = 2 / 3`, `p = 1 / 3`, `p = 1 / 2`, predicate composition,
    sharpness below the optimal budget, and endpoint failure at `p = 0, 1`), `randomizedResponse`,
-   and `randomizedResponseSurvey`.
+   and `randomizedResponseSurvey`, plus sharp RDP-to-DP conversions
+   (`RenyiDifferentiallyPrivate.differentiallyPrivate_sharp`,
+   `RenyiDifferentiallyPrivate.differentiallyPrivate_sharp_eps`).
+3. `Cslib.Privacy.ZeroConcentratedDP`: boundary checks (`ρ < 0`, `PMF.pure`, `0`-zCDP
+   `eq_of_zero`), `const`, `mono`, `mono_adj`, `comp`, `bind`, `map`, `bind_pair`, `prod`,
+   `adaptiveComposition`, `pi`, pure-DP to zCDP
+   (`DifferentiallyPrivate.zeroConcentratedDP_of_pure`),
+   sharp CKS20 conversion (`zcdpDelta`, `zcdpDelta_le`, `zcdpDelta_mono_left`,
+   `zcdpDelta_anti_right`, `zcdpDelta_le_exp_sub_one`, `zcdpDelta_le_exp_sq`,
+   `differentiallyPrivate_sharp`), loose Bun–Steinke conversion (`differentiallyPrivate`), and
+   inverse calibration (`zcdpBudgetOfApproxDP`, `differentiallyPrivate_of_zcdpBudgetOfApproxDP`).
 -/
 
 set_option linter.privateModule false
@@ -346,27 +359,24 @@ example :
       ENNReal.ofReal (2 * Real.log (7 / 3)) ∧
     hockeyStick (14 / 3) (coin threeQuarterProb) (coin quarterProb) ≤ 1 / 2 := by
   have hbase := renyiDiv_bernoulli_exact_and_off_support.2.1
+  have hswap : coin quarterProb = (coin threeQuarterProb).map Bool.not := by
+    ext b
+    rw [_root_.PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+    cases b <;>
+      simp only [coin_apply, quarterProb, threeQuarterProb, Bool.not_true, Bool.not_false,
+        Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
+      ennreal_to_real <;> norm_num
+  have hswap2 : coin threeQuarterProb = (coin quarterProb).map Bool.not := by
+    rw [hswap, _root_.PMF.map_comp, show Bool.not ∘ Bool.not = id by ext b; simp,
+      _root_.PMF.map_id]
   have hrev : renyiDiv 2 (coin quarterProb) (coin threeQuarterProb) =
       ENNReal.ofReal (Real.log (7 / 3)) := by
-    have hswap : coin quarterProb = (coin threeQuarterProb).map Bool.not := by
-      ext b
-      rw [_root_.PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-      cases b <;>
-        simp only [coin_apply, quarterProb, threeQuarterProb, Bool.not_true, Bool.not_false,
-          Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
-        ennreal_to_real <;> norm_num
-    have hswap2 : coin threeQuarterProb = (coin quarterProb).map Bool.not := by
-      ext b
-      rw [_root_.PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-      cases b <;>
-        simp only [coin_apply, quarterProb, threeQuarterProb, Bool.not_true, Bool.not_false,
-          Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
-        ennreal_to_real <;> norm_num
-    apply le_antisymm
-    · have hm := renyiDiv_map_le one_lt_two (coin threeQuarterProb) (coin quarterProb) Bool.not
-      rwa [← hswap, ← hswap2, hbase] at hm
-    · have hm := renyiDiv_map_le one_lt_two (coin quarterProb) (coin threeQuarterProb) Bool.not
-      rwa [← hswap2, ← hswap, hbase] at hm
+    calc renyiDiv 2 (coin quarterProb) (coin threeQuarterProb)
+        = renyiDiv 2 ((coin threeQuarterProb).map Bool.not) ((coin quarterProb).map Bool.not) := by
+          rw [← hswap, ← hswap2]
+      _ = renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) :=
+          renyiDiv_map_of_injective 2 _ _ (Function.Involutive.injective Bool.not_not)
+      _ = ENNReal.ofReal (Real.log (7 / 3)) := hbase
   have hlog_nn : 0 ≤ Real.log (7 / 3) := Real.log_nonneg (by norm_num)
   refine ⟨fun K => (renyiDiv_bind_le one_lt_two _ _ K).trans_eq hbase, ?_, ?_, ?_⟩
   · change renyiDiv 2 ((coin threeQuarterProb).map (Function.const Bool (0 : ℕ)))
@@ -390,6 +400,59 @@ example :
       norm_num
     have hd : ENNReal.ofReal (1 / 2 : ℝ) = 1 / 2 := by ennreal_to_real
     rwa [hc, hd] at hhs
+
+example :
+    hockeyStick (7 / 6) (coin threeQuarterProb) (coin quarterProb) ≤ 1 / 2 ∧
+    hockeyStick 1 (coin threeQuarterProb) (coin quarterProb) ≤ 7 / 12 ∧
+    renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) ≠ 0 ∧
+    renyiDiv (3 / 2) (coin threeQuarterProb) (coin quarterProb) ≤
+      ENNReal.ofReal (Real.log (7 / 3)) ∧
+    (∀ α : ℝ, 1 < α →
+      renyiDiv α (coin threeQuarterProb) (coin quarterProb) ≤ ENNReal.ofReal (Real.log 3)) := by
+  have hbase := renyiDiv_bernoulli_exact_and_off_support.2.1
+  have hlog_nn : 0 ≤ Real.log (7 / 3) := Real.log_nonneg (by norm_num)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have hsharp := hockeyStick_le_of_renyiDiv_le_sharp_eps one_lt_two hlog_nn
+      (by norm_num : (0 : ℝ) < 1 / 2) hbase.le
+    have hc :
+        ENNReal.ofReal (Real.exp (Real.log (7 / 3) +
+          (Real.log (1 / (1 / 2)) + (2 - 1) * Real.log (1 - 1 / 2) - Real.log 2) / (2 - 1))) =
+          (7 / 6 : ℝ≥0∞) := by
+      rw [show (1 : ℝ) / (1 / 2) = 2 by norm_num, show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num,
+        show (2 : ℝ) - 1 = 1 by norm_num, one_mul, div_one,
+        show Real.log (7 / 3) + (Real.log 2 + Real.log (1 / 2) - Real.log 2) =
+          Real.log (7 / 3) + Real.log (1 / 2) by ring,
+        Real.exp_add, Real.exp_log (by norm_num), Real.exp_log (by norm_num)]
+      ennreal_to_real
+      norm_num
+    have hd : ENNReal.ofReal (1 / 2 : ℝ) = 1 / 2 := by ennreal_to_real
+    rwa [hc, hd] at hsharp
+  · have hsharp := hockeyStick_le_of_renyiDiv_le_sharp one_lt_two hlog_nn 0 hbase.le
+    have hc : ENNReal.ofReal (Real.exp 0) = 1 := by simp
+    have hd : ENNReal.ofReal (Real.exp ((2 - 1) * (Real.log (7 / 3) - 0)) / (2 - 1) *
+        (1 - 1 / 2) ^ (2 : ℝ)) = (7 / 12 : ℝ≥0∞) := by
+      rw [sub_zero, show (2 : ℝ) - 1 = 1 by norm_num, one_mul, div_one, Real.exp_log (by norm_num),
+        show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, Real.rpow_two]
+      ennreal_to_real
+      norm_num
+    rwa [hc, hd] at hsharp
+  · intro h0
+    have htrue := congrArg (fun m : PMF Bool => m true)
+      ((renyiDiv_eq_zero_iff one_lt_two _ _).mp h0)
+    simp only [coin_apply, ↓reduceIte, threeQuarterProb, quarterProb] at htrue
+    have hreal := congrArg ENNReal.toReal htrue
+    norm_num at hreal
+  · exact (renyiDiv_mono (by norm_num) (by norm_num : (3 / 2 : ℝ) ≤ 2) _ _).trans_eq hbase
+  · intro α hα
+    refine renyiDiv_le_of_apply_le hα fun b => ?_
+    rw [Real.exp_log (by norm_num)]
+    cases b
+    · simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, threeQuarterProb, quarterProb]
+      ennreal_to_real
+      norm_num
+    · simp only [coin_apply, ↓reduceIte, threeQuarterProb, quarterProb]
+      ennreal_to_real
+      norm_num
 
 /- Boundary checks: `RenyiDifferentiallyPrivate` rejects orders `α ≤ 1` (in particular `α = 1`,
 where the finite-order ratio formula on `PMF.pure` would otherwise collapse to `0`), rejects
@@ -535,5 +598,165 @@ example {α : ℝ} (hα : 1 < α) (ε : ℝ) :
       simp [randomizedResponseLaw_apply, ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
     rw [htop, top_le_iff] at hle
     exact ENNReal.ofReal_ne_top hle
+
+/-! ### 3. Sharp RDP-to-DP and `ZeroConcentratedDP` (`Privacy.DifferentialPrivacy`) -/
+
+/- Mechanism-level CKS20 Proposition 12 sharp conversions on `randomizedResponse` (`α = 2`,
+budget `log (7 / 3)`): at `ε' = 0` gives non-vacuous slack `7 / 12 < 1`, and at `δ = 1 / 2` gives
+`ε = log (7 / 6)` (improving on Mironov's `log (14 / 3)`). -/
+example :
+    DifferentiallyPrivate (fun _ _ => True)
+      (fun b => ProbComp.eval (randomizedResponse b)) 0 (7 / 12) ∧
+    DifferentiallyPrivate (fun _ _ => True)
+      (fun b => ProbComp.eval (randomizedResponse b)) (Real.log (7 / 6)) (1 / 2) := by
+  have hrdp : RenyiDifferentiallyPrivate (fun _ _ => True)
+      (fun b => ProbComp.eval (randomizedResponse b)) 2 (Real.log (7 / 3)) :=
+    (renyiDifferentiallyPrivate_randomizedResponse one_lt_two).mono (le_of_eq (by norm_num))
+  refine ⟨?_, ?_⟩
+  · have h := hrdp.differentiallyPrivate_sharp 0
+    have hd : ENNReal.ofReal (Real.exp ((2 - 1) * (Real.log (7 / 3) - 0)) / (2 - 1) *
+        (1 - 1 / 2) ^ (2 : ℝ)) = (7 / 12 : ℝ≥0∞) := by
+      rw [sub_zero, show (2 : ℝ) - 1 = 1 by norm_num, one_mul, div_one,
+        Real.exp_log (by norm_num), show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, Real.rpow_two]
+      ennreal_to_real
+      norm_num
+    rwa [hd] at h
+  · have h := hrdp.differentiallyPrivate_sharp_eps (by norm_num : (0 : ℝ) < 1 / 2)
+    have heps : Real.log (7 / 3) +
+        (Real.log (1 / (1 / 2)) + (2 - 1) * Real.log (1 - 1 / 2) - Real.log 2) / (2 - 1) =
+        Real.log (7 / 6) := by
+      rw [show (1 : ℝ) / (1 / 2) = 2 by norm_num, show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num,
+        show (2 : ℝ) - 1 = 1 by norm_num, one_mul, div_one,
+        show Real.log (7 / 3) + (Real.log 2 + Real.log (1 / 2) - Real.log 2) =
+          Real.log (7 / 3) + Real.log (1 / 2) by ring,
+        ← Real.log_mul (by norm_num) (by norm_num)]
+      norm_num
+    have hd : ENNReal.ofReal (1 / 2 : ℝ) = 1 / 2 := by ennreal_to_real
+    rwa [heps, hd] at h
+
+/- Boundary checks for `ZeroConcentratedDP`: rejects negative `ρ` even on constant mechanisms,
+rejects `PMF.pure` for all `ρ`, and `0`-zCDP holds for `const` while rejecting biased randomized
+response via `eq_of_zero`. -/
+example {ρ : ℝ} (hρ : ρ < 0) :
+    ¬ ZeroConcentratedDP (fun _ _ : Bool => True) (fun _ => _root_.PMF.pure true) ρ ∧
+    ZeroConcentratedDP (fun _ _ : Bool => True) (fun _ => _root_.PMF.pure true) 0 ∧
+    (∀ ρ' : ℝ, ¬ ZeroConcentratedDP (fun _ _ : Bool => True) _root_.PMF.pure ρ') ∧
+    ¬ ZeroConcentratedDP (fun _ _ => True)
+      (randomizedResponseLaw ⟨2 / 3, by norm_num, by norm_num⟩) 0 := by
+  refine ⟨fun h => not_le_of_gt hρ h.nonneg, ZeroConcentratedDP.const _, fun ρ' h => ?_, ?_⟩
+  · have hle := h.bound (x := true) (y := false) trivial one_lt_two
+    have htop : renyiDiv 2 (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
+      rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
+      simp
+    rw [htop, top_le_iff] at hle
+    exact ENNReal.ofReal_ne_top hle
+  · intro h0
+    have heq := congrArg (fun m : PMF Bool => m true)
+      (h0.eq_of_zero (x := true) (y := false) trivial)
+    simp only [randomizedResponseLaw_apply, ↓reduceIte] at heq
+    have hreal := congrArg ENNReal.toReal heq
+    norm_num at hreal
+
+/- Pure-DP to zCDP and closure properties (`mono`, `mono_adj`, `comp`, `bind`, `map`,
+`bind_pair`, `prod`, `adaptiveComposition`, `pi`) on `randomizedResponse`. -/
+example (n k : ℕ) :
+    ZeroConcentratedDP (fun _ _ => True)
+      (fun b => ProbComp.eval (randomizedResponse b)) (Real.log 3 ^ 2 / 2) ∧
+    ZeroConcentratedDP (fun b₁ b₂ : Bool => b₁ ≠ b₂)
+      (fun b => (ProbComp.eval (randomizedResponse b)).bind fun r => _root_.PMF.pure (!r))
+      (Real.log 3 ^ 2 / 2 + 1) ∧
+    ZeroConcentratedDP (fun _ _ => True)
+      (fun b => do
+        let r₁ ← ProbComp.eval (randomizedResponse b)
+        let r₂ ← ProbComp.eval (randomizedResponse b)
+        return (r₁, r₂))
+      (Real.log 3 ^ 2 / 2 + Real.log 3 ^ 2 / 2) ∧
+    ZeroConcentratedDP HammingAdjacent
+      (fun x : Fin n → Bool => Probability.PMF.pi fun i => ProbComp.eval (randomizedResponse (x i)))
+      (Real.log 3 ^ 2 / 2) ∧
+    ZeroConcentratedDP (fun _ _ => True)
+      (Privacy.adaptiveComposition
+        (fun (_ : List Bool) b => ProbComp.eval (randomizedResponse b)) k)
+      (k * (Real.log 3 ^ 2 / 2)) ∧
+    ZeroConcentratedDP HammingAdjacent
+      (fun x : Fin 3 → Bool => (ProbComp.eval (randomizedResponse (x 0))).map Bool.not)
+      (Real.log 3 ^ 2 / 2) := by
+  have hpure : DifferentiallyPrivate (fun _ _ => True)
+      (fun b => ProbComp.eval (randomizedResponse b)) (Real.log 3) 0 :=
+    differentiallyPrivate_randomizedResponse
+  have hz : ZeroConcentratedDP (fun _ _ => True)
+      (fun b => ProbComp.eval (randomizedResponse b)) (Real.log 3 ^ 2 / 2) :=
+    hpure.zeroConcentratedDP_of_pure fun _ _ _ => trivial
+  have hnn : 0 ≤ Real.log 3 ^ 2 / 2 := hz.nonneg
+  have hbind : ZeroConcentratedDP (fun b₁ b₂ : Bool => b₁ ≠ b₂)
+      (fun b => (ProbComp.eval (randomizedResponse b)).bind fun r => _root_.PMF.pure (!r))
+      (Real.log 3 ^ 2 / 2 + 1) :=
+    ((hz.bind fun r => _root_.PMF.pure (!r)).mono (by linarith)).mono_adj fun _ _ _ => trivial
+  have hprod := hz.prod hz
+  have _hpair := hz.bind_pair hnn fun _ => hz
+  have hpi := ZeroConcentratedDP.pi hnn fun (_ : Fin n) => hz
+  have hcomp : ZeroConcentratedDP (fun _ _ => True)
+      (Privacy.adaptiveComposition
+        (fun (_ : List Bool) b => ProbComp.eval (randomizedResponse b)) k)
+      (k * (Real.log 3 ^ 2 / 2)) := by
+    have h := ZeroConcentratedDP.adaptiveComposition (ρ := fun _ => Real.log 3 ^ 2 / 2)
+      k (fun _ _ => hnn) (fun _ _ => hz)
+    simpa only [Finset.sum_const, Finset.card_range, nsmul_eq_mul] using h
+  have hmap : ZeroConcentratedDP HammingAdjacent
+      (fun x : Fin 3 → Bool => (ProbComp.eval (randomizedResponse (x 0))).map Bool.not)
+      (Real.log 3 ^ 2 / 2) :=
+    (hz.map Bool.not).comp (fun x : Fin 3 → Bool => x 0) fun _ _ _ => trivial
+  exact ⟨hz, hbind, hprod, hpi, hcomp, hmap⟩
+
+/- Sharp `zcdpDelta` bounds (`zcdpDelta (1 / 2) 1 ≤ 1 / 4 < 1`, monotonicity/antitonicity,
+eq. (15) `exp (-1)` bound, and eq. (16) `exp (-1 / 8)` & `ε = ρ` bounds), loose Bun–Steinke
+conversion, and exact inverse calibration (`zcdpBudgetOfApproxDP 3 (exp (-1)) = 1`). -/
+example {M : Bool → PMF Bool} (h12 : ZeroConcentratedDP (fun _ _ => True) M (1 / 2))
+    (h1 : ZeroConcentratedDP (fun _ _ => True) M 1) :
+    DifferentiallyPrivate (fun _ _ => True) M 1 (1 / 4) ∧
+    zcdpDelta (1 / 2) 1 ≤ ENNReal.ofReal (Real.exp (-1)) ∧
+    zcdpDelta (1 / 4) 2 ≤ zcdpDelta (1 / 2) 1 ∧
+    zcdpDelta (1 / 2) 1 ≤ ENNReal.ofReal (Real.exp (-1 / 8)) ∧
+    zcdpDelta (1 / 2) (1 / 2) ≤ 1 ∧
+    DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) ∧
+    zcdpBudgetOfApproxDP 3 (Real.exp (-1)) = 1 := by
+  have hsharp : DifferentiallyPrivate (fun _ _ => True) M 1 (1 / 4) := by
+    refine (h12.differentiallyPrivate_sharp 1).mono le_rfl ?_
+    refine (zcdpDelta_le one_lt_two (1 / 2) 1).trans_eq ?_
+    rw [show (2 : ℝ) - 1 = 1 by norm_num, show (2 : ℝ) * (1 / 2) - 1 = 0 by norm_num,
+      mul_zero, Real.exp_zero, div_one, one_mul,
+      show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, Real.rpow_two]
+    ennreal_to_real
+    norm_num
+  have hexp1 : zcdpDelta (1 / 2) 1 ≤ ENNReal.ofReal (Real.exp (-1)) := by
+    refine (zcdpDelta_le_exp_sub_one (1 / 2) 1).trans ((iInf₂_le (2 : ℝ) one_lt_two).trans_eq ?_)
+    congr 1
+    norm_num
+  have hmono : zcdpDelta (1 / 4) 2 ≤ zcdpDelta (1 / 2) 1 :=
+    (zcdpDelta_mono_left (by norm_num) 2).trans (zcdpDelta_anti_right (1 / 2) (by norm_num))
+  have hsq : zcdpDelta (1 / 2) 1 ≤ ENNReal.ofReal (Real.exp (-1 / 8)) := by
+    simpa only [show -((1 - 1 / 2 : ℝ) ^ 2 / (4 * (1 / 2))) = -1 / 8 by norm_num] using
+      zcdpDelta_le_exp_sq (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (1 / 2 : ℝ) ≤ 1)
+  have hsq_eq : zcdpDelta (1 / 2) (1 / 2) ≤ 1 := by
+    simpa using zcdpDelta_le_exp_sq (by norm_num : (0 : ℝ) < 1 / 2) le_rfl
+  have hexp_le1 : Real.exp (-1) ≤ 1 := Real.exp_le_one_iff.mpr (by norm_num)
+  have hdp_loose :
+      DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) := by
+    have h := h1.differentiallyPrivate (Real.exp_pos _) hexp_le1
+    have hlog : Real.log (1 / Real.exp (-1)) = 1 := by
+      rw [one_div, ← Real.exp_neg, neg_neg, Real.log_exp]
+    rw [hlog, mul_one, Real.sqrt_one] at h
+    exact h.mono (le_of_eq (by norm_num)) le_rfl
+  have hcal : zcdpBudgetOfApproxDP 3 (Real.exp (-1)) = 1 := by
+    unfold zcdpBudgetOfApproxDP
+    rw [one_div, ← Real.exp_neg, neg_neg, Real.log_exp]
+    have h4 : Real.sqrt (3 + 1 : ℝ) = 2 := by
+      rw [show (3 + 1 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+    rw [h4, Real.sqrt_one]
+    norm_num
+  have _hdp_cal : DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) :=
+    ZeroConcentratedDP.differentiallyPrivate_of_zcdpBudgetOfApproxDP
+      (by norm_num) (Real.exp_pos _) hexp_le1 (hcal.symm ▸ h1)
+  exact ⟨hsharp, hexp1, hmono, hsq, hsq_eq, hdp_loose, hcal⟩
 
 end CslibFrontierTests.ProbAzumaRenyi
