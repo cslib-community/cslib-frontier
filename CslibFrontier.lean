@@ -539,6 +539,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredCallback
 public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator
+public import CslibFrontier.Crypto.Protocols.TLog.MerkleLog
 public import CslibFrontier.Probability.LampChart.LampClass
 public import CslibFrontier.Algorithms.CommunityDetection.IntegerCentering
 public import CslibFrontier.MachineLearning.PACLearning.Compression.MoranYehudayoff
@@ -3914,6 +3915,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabels
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.TypedLayout
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
 public import CslibFrontier.Computability.Circuit.Encoding.Check
+public import CslibFrontier.Crypto.Protocols.TLog.MerkleLog.Tree
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 public import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
