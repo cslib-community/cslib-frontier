@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import CslibFrontier.Languages.Electrical.PolarEnclosure
-public import CslibFrontier.Languages.Electrical.VNACalibration.Sensitivity
+public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Sensitivity
 
 /-!
 # Certified OSL sensitivity: separation bounds and rational disks
@@ -17,8 +17,8 @@ public import CslibFrontier.Languages.Electrical.VNACalibration.Sensitivity
 A one-port OSL calibration uses three standards (short, open, load) whose reflection
 coefficients are known only up to a tolerance: the open's fringing capacitance is known to some
 `± ΔC`, the load's reflection only up to `|l_c| ≤ ρ`.
-`CslibFrontier.Languages.Electrical.VNACalibration.Sensitivity` gives the exact error of the
-corrected value when the definitions are wrong,
+`CslibFrontier.Languages.Electrical.ReflectometerCalibration.Sensitivity` gives the exact error of
+the corrected value when the definitions are wrong,
 `z - g = oslErrNum c' (x - c') g / oslErrDen c' (x - c') g` for the corrected value `g`, true
 standards `x` and definitions `c'` (`sub_correct_oslSolve`), and a norm bound on it
 (`norm_oslErr_le`). This file makes that bound usable in two ways.
@@ -59,9 +59,9 @@ correction (with the through's loss as an interval) are not treated here.
 
 ## Clients
 
-At the end of the file, at one frequency with a typical low-cost VNA error box (values made up
-for the example, not taken from a measurement or from LibreVNA): with well-separated definitions
-(short `-1`, open `0.985 + 0.17 i`, load `0`) and tolerances `0.005`, `0.01`, `0.02`, the
+At the end of the file, at one frequency with an error box typical of a low-cost vector network
+analyzer (values made up for the example, not taken from a measurement or from LibreVNA): with
+well-separated definitions (short `-1`, open `0.985 + 0.17 i`, load `0`) and tolerances `0.005`, `0.01`, `0.02`, the
 certified radius is at most `0.04`. With an open defined as `-0.99 + 0.1 i`, close to the short (as
 at a frequency where the open's offset delay turns it by nearly half a turn), the same tolerances
 give a radius at most `0.21`, and the bound is not loose: true standards within the tolerances, all
@@ -69,23 +69,24 @@ passive, give a corrected value off by more than `0.15`.
 
 ## Main definitions
 
-* `Cslib.Electrical.VNA.oslNodeBound`, `Cslib.Electrical.VNA.oslRadius`,
-  `Cslib.Electrical.VNA.oslDisk`, `Cslib.Electrical.VNA.oslDiskCheck`.
+* `Cslib.Electrical.Reflectometer.oslNodeBound`, `Cslib.Electrical.Reflectometer.oslRadius`,
+  `Cslib.Electrical.Reflectometer.oslDisk`, `Cslib.Electrical.Reflectometer.oslDiskCheck`.
 
 ## Main results
 
-* `Cslib.Electrical.VNA.norm_nodeFactor_le`, `Cslib.Electrical.VNA.norm_lagrangeFactor_le`.
-* `Cslib.Electrical.VNA.norm_oslErr_le_of_sep`,
-  `Cslib.Electrical.VNA.norm_sub_correct_oslSolve_le_of_sep`: the closed-form bound in terms of
-  the separation.
-* `Cslib.Electrical.VNA.oslDisk_contains`: soundness of the rational disk.
+* `Cslib.Electrical.Reflectometer.norm_nodeFactor_le`,
+  `Cslib.Electrical.Reflectometer.norm_lagrangeFactor_le`.
+* `Cslib.Electrical.Reflectometer.norm_oslErr_le_of_sep`,
+  `Cslib.Electrical.Reflectometer.norm_sub_correct_oslSolve_le_of_sep`: the closed-form bound in
+  terms of the separation.
+* `Cslib.Electrical.Reflectometer.oslDisk_contains`: soundness of the rational disk.
 
 The proofs do not follow a source.
 -/
 
 public section
 
-namespace Cslib.Electrical.VNA
+namespace Cslib.Electrical.Reflectometer
 
 open Cslib.LinearAlgebra (toComplex normSq_toComplex)
 
@@ -505,4 +506,4 @@ private example :
 
 end Disk
 
-end Cslib.Electrical.VNA
+end Cslib.Electrical.Reflectometer

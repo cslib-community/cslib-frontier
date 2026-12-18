@@ -617,6 +617,15 @@ Here [25] is Indyk–Motwani, STOC 1998 ([indykmotwani98](#indykmotwani98)), and
 The same page takes `L = Θ(n^ρ)` with `ρ = ln(1/P₁)/ln(1/P₂)`.
 Cited as an exposition of the rule that stops the LSH query after `3L` candidates; the rule itself is credited to [25, 19].
 
+<a id="andre2011"></a>
+## andre2011
+
+Yves André.
+"On nef and semistable hermitian lattices, and their behaviour under tensor product."
+*Tohoku Mathematical Journal* (Series 2) 63(4), 629–649, 2011 (bibliography key `Andre2011`). https://doi.org/10.2748/tmj/1325886284 ; preprint arXiv:1008.1553 [math.NT].
+Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean) and [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean).
+
 <a id="andreev1989"></a>
 ## andreev1989
 
@@ -646,6 +655,15 @@ An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib
 §6, p. 79: `B(n)` is the number of basis partitions of `n` and `p_k(n)` the number of partitions of `n` with no part divisible by `k`, and the paper asks whether `B(n)` and `p_3(n)` satisfy an inequality (OEIS A350636 cites this page).
 §6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated as `Nat.Partition.AndrewsConjecture` and proved as `Nat.Partition.andrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean); the paper gives no proof, and the library's proof is original.
 [Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) proves eq. (3.6) from the definition of basis partitions in [nolansavagewilf1998](#nolansavagewilf1998) as `Nat.Partition.hasSum_basisPartitions`.
+
+<a id="andrewsaskeyroy1999"></a>
+## andrewsaskeyroy1999
+
+George E. Andrews, Richard Askey, and Ranjan Roy.
+*Special Functions.*
+Encyclopedia of Mathematics and its Applications 71, Cambridge University Press, 1999 (bibliography key `AndrewsAskeyRoy1999`, ISBN 978-0-521-62321-6).
+For [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean), only bibliographic metadata (`references.bib`) was inspected locally and no internal theorem or page locators are claimed yet (tracked in #17961).
+Cited in [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean) for the classical algebraic theory of Gegenbauer (ultraspherical) polynomials (`gegenbauer`, derivative and differential identities, Christoffel–Darboux formulas, and Jacobi matrices).
 
 <a id="andrewswigderson2024"></a>
 ## andrewswigderson2024
@@ -2232,6 +2250,22 @@ Prosenjit Bose, Hua Guo, Evangelos Kranakis, Anil Maheshwari, Pat Morin, Jason M
 Checked firsthand against the preprint on 2026-12-11 UTC: Section 1 (preprint pp. 1–2) states Bloom's formula `p_k = (1 - (1 - 1/m)^(kn))^k`, the counterexample `n = 1`, `k = 2`, `m = 2` with false-positive rate `5/8` against `p_k = 9/16`, and contribution 3 (for every `k ≥ 2`, `p_k` is a strict lower bound on the false-positive rate); published pagination was taken from the bibliographic record.
 Cited by [ApproximateMembership/BloomFilter.lean](../CslibFrontier/DataStructure/ApproximateMembership/BloomFilter.lean) for the Section 1 counterexample (`BloomFilter.textbook_lt_fp_prob`); the general strict lower bound (contribution 3) is not formalized.
 
+<a id="bost1994"></a>
+## bost1994
+
+Jean-Benoît Bost.
+"Semi-stability and heights of cycles."
+*Inventiones Mathematicae* 118(2), 223–253, 1994 (bibliography key `Bost1994`). https://doi.org/10.1007/BF01231533 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean) and [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean).
+
+<a id="bost2001"></a>
+## bost2001
+
+Jean-Benoît Bost.
+"Algebraic leaves of algebraic foliations over number fields."
+*Publications Mathématiques de l'IHÉS* 93, 161–221, 2001 (bibliography key `Bost2001`). https://doi.org/10.1007/s10240-001-8191-3 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean) and [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean).
+
 <a id="bouillaguetetal25"></a>
 ## bouillaguetetal25
 
@@ -2442,6 +2476,24 @@ Mark Braverman, Anup Rao, Ran Raz, and Amir Yehudayoff.
 *SIAM Journal on Computing* 43(3), 973–986, 2014 (bibliography key `BRRY2014`). https://doi.org/10.1137/120875673 ; ECCC TR10-035 https://eccc.weizmann.ac.il/report/2010/035/ . Checked firsthand on 2026-12-07 UTC against ECCC TR10-035 (SHA-256 `540369dd9cd47919cb108ab44f95af73b062d295d043b9f38148a64dc8c8f801`): Section 4, Lemma 4 (p. 6), Theorem 5 (p. 7), and Theorem 6 (p. 9) for the recursive small-bias PRG fooling regular read-once branching programs.
 Cited in [BRRY.lean](../CslibFrontier/Crypto/Primitives/PRG/BRRY.lean).
 
+<a id="brualdischneider1983"></a>
+## brualdischneider1983
+
+Richard A. Brualdi and Hans Schneider.
+"Determinantal identities: Gauss, Schur, Cauchy, Sylvester, Kronecker, Jacobi, Binet, Laplace, Muir, and Cayley."
+*Linear Algebra and its Applications* 52–53, 769–791, 1983 (bibliography key `BrualdiSchneider1983`; https://doi.org/10.1016/0024-3795(83)80049-4 ).
+Bibliographic metadata and article topic scope verified against ScienceDirect summary metadata on 2026-12-17 UTC; the full article was not inspected locally in this pass and no internal theorem or equation numbers are attributed here.
+Cited at topic level in [JacobiMinors.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/JacobiMinors.lean) for Schur, Sylvester, and Jacobi determinantal identities (primary-source check and registration tracked in [#17970](https://github.com/cslib-community/cslib-frontier/issues/17970)).
+
+<a id="brun1919"></a>
+## brun1919
+
+Viggo Brun.
+"La série $1/5 + 1/7 + 1/11 + 1/13 + 1/17 + 1/19 + 1/29 + 1/31 + \dots$, où les dénominateurs sont «nombres premiers jumeaux» est convergente ou finie."
+*Bulletin des Sciences Mathématiques*, 2e série, vol. 43, pp. 100–104 and 124–128, 1919 (bibliography key `Brun1919`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not a registered endpoint) for lower-member twin-prime reciprocal summability (`Cslib.NumberTheory.SelbergSieve.summable_inv_lowerTwinPrimes`; `#17942`).
+
 <a id="bs23"></a>
 ## bs23
 
@@ -2491,7 +2543,7 @@ Cited (`Budish2011`) for the `EF1` (envy-free up to one good) fairness notion (`
 Harry Buhrman, Richard Cleve, Michal Koucký, Bruno Loff and Florian Speelman.
 "Computing with a Full Memory: Catalytic Space."
 *Proceedings of the 46th Annual ACM Symposium on Theory of Computing (STOC '14)*, 857–866, ACM, 2014 (bibliography key `BuhrmanCleveKouckyLoffSpeelman2014`). https://doi.org/10.1145/2591796.2591874 . Bibliographic metadata and main results (catalytic logspace `CL`, transparent register-program matrix powering, and inclusions `NL ⊆ CL`, `coNL ⊆ CL`, `PL ⊆ CL`, `BPL ⊆ CL`, `RL ⊆ CL`, `C=L ⊆ CL`, `coC=L ⊆ CL`) checked via DOI and secondary author summaries on 2026-12-07 UTC; the published proceedings PDF was not inspected firsthand on disk, so no internal theorem or page locators are asserted.
-Cited by [MatrixPowering.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/MatrixPowering.lean), [Closure.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/Closure.lean), and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean).
+Cited by [CatalyticSpace.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace.lean), [StepModel.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/StepModel.lean), [MatrixPowering.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/MatrixPowering.lean), [Closure.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/Closure.lean), [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean), and [SymCircuitValue.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/SymCircuitValue.lean).
 
 <a id="bulowklemperer96"></a>
 ## bulowklemperer96
@@ -3552,7 +3604,15 @@ Mayur Datar, Nicole Immorlica, Piotr Indyk and Vahab S. Mirrokni.
 Harold Davenport.
 *Multiplicative Number Theory*. 3rd edition, revised by Hugh L. Montgomery, Graduate Texts in Mathematics 74, Springer, 2000, ISBN 978-0-387-95097-6 (bibliography key `Davenport2000`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
-Cited in [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Dirichlet character orthogonality, primitive Gauss sums, and the multiplicative large sieve, and in [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background for discrete Fourier and conductor-reduction character-sum bounds (tracked under `#17957`).
+Cited in [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Dirichlet character orthogonality, primitive Gauss sums, and the multiplicative large sieve, in [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background for discrete Fourier and conductor-reduction character-sum bounds (tracked under `#17957`), and in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean) and its submodules [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity, divisor moments, and bilinear exponential sums over `Λ` and `μ` (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
+
+<a id="davidsonfazhernandezsullivanwood2023"></a>
+## davidsonfazhernandezsullivanwood2023
+
+Alex Davidson, Armando Faz-Hernandez, Nick Sullivan, and Christopher A. Wood.
+*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023, https://doi.org/10.17487/RFC9497 , https://www.rfc-editor.org/rfc/rfc9497 (bibliography key `DavidsonFazHernandezSullivanWood2023`).
+Bibliographic metadata only (`references.bib`); the full RFC text was not inspected locally in this pass and no section or page locators are verified here.
+Cited in [BatchedDLEQ.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/BatchedDLEQ.lean) and [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/Spec.lean) for RFC 9497 `OPRF`/`VOPRF`/`POPRF` modes, domain separation, and batched Chaum–Pedersen DLEQ proofs (`#17987`).
 
 <a id="dawargradelkullmannpago2025"></a>
 ## dawargradelkullmannpago2025
@@ -3662,6 +3722,14 @@ Daniel Demmler, Thomas Schneider, and Michael Zohner.
 *22nd Annual Network and Distributed System Security Symposium (NDSS 2015)*, 2015 (bibliography key `DemmlerSchneiderZohner2015`). https://doi.org/10.14722/ndss.2015.23113 . ENCRYPTO authors' PDF (`DSZ15.pdf`, 15 pp.): https://www.encrypto.de/papers/DSZ15.pdf (SHA-256 `59962676cbd6f50a4fb5b5b9cd6325e25a21abf3900e585c2cb433bbefb71455`).
 Inspected on 2026-12-09 UTC (all page numbers below are printed PDF pages 1–15): §II-B–D (p. 4, semi-honest model, notation, 1-out-of-2 OT), §III-A1 (p. 5, Arithmetic sharing over `ℤ_{2^ℓ}`), §III-B1 (p. 6, Boolean sharing), §III-C1 (p. 6, Yao sharing with point-and-permute colour bits), Table I (p. 7), §IV-A (`Y2B`, p. 7), §IV-B (`B2Y`, p. 7), §IV-C (`A2Y`, p. 7), §IV-D (`A2B = Y2B ∘ A2Y`, p. 7), §IV-E (`B2A`, p. 7; noting the prose swaps `s_{i,0}` and `s_{i,1}` relative to the receiver formula), and §IV-F (`Y2A`, p. 8, prior garbled subtraction and ABY's `B2A ∘ Y2B`).
 Cited in [ABY.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY.lean), [Basic.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/Basic.lean), [OTConversions.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/OTConversions.lean), [GarbledAdder.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/GarbledAdder.lean), [RippleCircuit.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/RippleCircuit.lean), [GarbledConversions.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/GarbledConversions.lean), and registered in [ABYResults](../CslibFrontierResults/Entries/ABY.lean) (`aby-2pc-ot-conversions`; per-instance garbled-circuit conversions in `GarbledConversions.lean` are not registered as asymptotic headlines, tracked in #13261).
+
+<a id="deshalitparzanchevski2012"></a>
+## deshalitparzanchevski2012
+
+Ehud de Shalit and Ori Parzanchevski.
+"On tensor products of semistable lattices."
+Preprint arXiv:1211.3454 [math.MG], 2012 (bibliography key `deShalitParzanchevski2012`). https://arxiv.org/abs/1211.3454 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean) and [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean).
 
 <a id="desimone90"></a>
 ## desimone90
@@ -4672,7 +4740,7 @@ The Dilworth module credits this note with the reduction of Dilworth's theorem t
 William Fulton.
 *Young Tableaux: With Applications to Representation Theory and Geometry*.
 London Mathematical Society Student Texts, vol. 35, Cambridge University Press, 1997 (bibliography key `Fulton1997`). https://doi.org/10.1017/CBO9780511626241 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
-Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean).
+Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean) and [PluckerEmbeddingAndGrassmannian.lean](../CslibFrontier/Foundations/AlgebraicGeometry/PluckerEmbeddingAndGrassmannian.lean).
 
 <a id="fulton1998"></a>
 ## fulton1998
@@ -4794,6 +4862,15 @@ Serge Gaspers.
 Relevant numbered statements in arXiv:2611.05146v1: Theorem 1.1(a) (bounded degree, §1.1, p. 1 / PDF p. 3: `pw(G) ≤ c₃ n + o(n)` for `Δ(G) ≤ 3`, proved as Theorem 8.1 in §8, p. 45 / PDF p. 47) and Corollary 1.2 (bisection width and cutwidth, §1.1, p. 1 / PDF p. 3: `bw(G) ≤ cw(G) ≤ c₃ n + o(n)`), where `c₃ = (3 / (4π)) arccos(5 / 6) ≈ 0.139822`.
 Scope note: this library adapts the certificate-free `CubicPathwidth.C3` geometry, bipartite connector lemma, and switched interval-bag decomposition into `CslibFrontier/Computability/Circuit/Frontier/Layouts/Switched/` and formalizes existential (non-constructive) edge-cut and bisection bounds on finite loopless 3-regular multigraphs (`exists_width_le_switchedCoefficient`, `exists_ncard_edgeCut_le`, parallel edges allowed) plus the cycle-rank bound `LayoutBound 3 (2 * c₃)` for subcubic multigraphs (`layoutBound_switched`); the paper's `n^{2+o(1)}` deterministic algorithms (Theorem 1.5, p. 4 / PDF p. 6; Corollary 10.2, §10, p. 71 / PDF p. 73) and mixed-degree / `Δ ≤ 4, 5` / exact exponential algorithm results are not formalized here.
 The numerical coefficient bounds in `Coefficient.lean`, the direct cubic-multigraph interval-to-cutwidth bridge `exists_width_le_of_intervals`, the concentration proof via `unitKernelRow`, and all downstream frontier lower-bound instantiations (`FanInTwo`, `Nondeterministic`, `Ledger/Unconditional`, `Correlation`, `Linear/Unconditional`) are original to this library.
+
+<a id="gaudronremond2013"></a>
+## gaudronremond2013
+
+Éric Gaudron and Gaël Rémond.
+"Minima, pentes et algèbre tensorielle."
+*Israel Journal of Mathematics* 195, 565–591, 2013 (bibliography key `GaudronRemond2013`). https://doi.org/10.1007/s11856-012-0109-x ; preprint arXiv:1109.2812 [math.NT].
+Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean) and [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean).
 
 <a id="gavinskykempekerenidisrazdewolf2007"></a>
 ## gavinskykempekerenidisrazdewolf2007
@@ -5489,6 +5566,15 @@ Robin Hanson.
 *The Journal of Prediction Markets* 1(1), 3–15, 2007 (bibliography key `Hanson2007`). https://doi.org/10.5750/jpm.v1i1.417 . Bibliographic metadata checked via DOI/catalogue records and cross-referenced in [pennocksami07](#pennocksami07), §26.4.1; the journal full text was not directly inspected, so internal theorem and page locators are marked `unverified` in the results registry.
 Cited at paper level in [LMSR.lean](../CslibFrontier/GameTheory/PredictionMarket/LMSR.lean) for Hanson's logarithmic market scoring rule cost-function formulation (`lmsrCost`, `lmsrPrice`) and `b * log |Ω|` worst-case loss bound.
 
+<a id="hardywright2008"></a>
+## hardywright2008
+
+Godfrey Harold Hardy and Edward Maitland Wright.
+*An Introduction to the Theory of Numbers*, 6th edition, Oxford University Press, Oxford, 2008 (bibliography key `HardyWright2008`).
+Bibliographic metadata only (`references.bib`).
+The full text was not inspected locally in this pass, so no internal theorem, section, or page locators are claimed.
+Cited at topic level in [Mertens.lean](../CslibFrontier/Foundations/NumberTheory/Mertens.lean) as supporting background (unregistered supporting steps toward `#18008`, not yet registered cited endpoints; including explicit constants `1, 2, 4, 5, exp (-9), 3`, coarse product corollary `mertens_third_bounds`, and `ℕ`-indexed asymptotic forms).
+
 <a id="harpeledindykmotwani12"></a>
 ## harpeledindykmotwani12
 
@@ -5498,6 +5584,14 @@ Sariel Har-Peled, Piotr Indyk, Rajeev Motwani.
 Cited for the `(r, cr, p₁, p₂)` form of locality-sensitive families, for the LSH `(c, r)`-near-neighbour structure with exponent `ρ = log (1/p₁) / log (1/p₂)` (locator Theorem 3.4, from secondary summaries; not checked against the text).
 According to those summaries, Theorem 3.4 is stated for a fully dynamic structure with `p₁, p₂ ∈ (0, 1)`, and the library formalizes only the static structure.
 Also cited for `ρ ≤ 1/c` for bit sampling in Hamming space (locator Section 3.2.1, from secondary summaries; not checked against the text).
+
+<a id="harris1992"></a>
+## harris1992
+
+Joe Harris.
+*Algebraic Geometry: A First Course*.
+Graduate Texts in Mathematics, vol. 133, Springer-Verlag, New York, 1992 (bibliography key `Harris1992`, ISBN `978-0-387-97716-4`). https://doi.org/10.1007/978-1-4757-2189-8 . Bibliographic metadata checked via catalog records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [PluckerEmbeddingAndGrassmannian.lean](../CslibFrontier/Foundations/AlgebraicGeometry/PluckerEmbeddingAndGrassmannian.lean) for the Plücker embedding of Grassmannians, quadratic Plücker relations, and the Klein quadric.
 
 <a id="hartline21"></a>
 ## hartline21
@@ -5565,6 +5659,15 @@ Johan Håstad and Avi Wigderson.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for composed universal-relation communication bounds.
 
+<a id="hausdorff1919"></a>
+## hausdorff1919
+
+Felix Hausdorff.
+"Der Wertvorrat einer Bilinearform."
+*Mathematische Zeitschrift* 3, 314–316, 1919 (bibliography key `Hausdorff1919`). https://gdz.sub.uni-goettingen.de/id/PPN266833020_0003 (GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PID=PPN266833020_0003|LOG_0030`, 4 PDF pages: GDZ cover plus pp. 314–316, SHA-256 `471b646aac1071e40ecebdb037f42e7736dbe826a0ddb331bf44cf3827e9d960`).
+Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: main convexity statement in the opening paragraph (p. 314, PDF p. 2) and conclusion (p. 316, PDF p. 4), Hermitian decomposition `C = A + i B` (p. 314), definition of the numerical range `W` as the values of `C(x, x̄) = ∑ c_{αβ} x_α x̄_β` subject to eq. (1) `∑ x_α x̄_α = 1` (pp. 314–315, PDF pp. 2–3), and path-connectedness proof of the slice `A(x, x̄) = u_0` after unitary diagonalization of `A` followed by rotation `e^{i φ} C` (pp. 315–316, PDF pp. 3–4).
+Cited in [ToeplitzHausdorff.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ToeplitzHausdorff.lean) for convexity of the numerical range (`Cslib.ForMathlib.InnerProductSpace.convex_numericalRange` and `Cslib.ForMathlib.Matrix.convex_numericalRange`, generalized to arbitrary seminormed inner product spaces over an `RCLike` scalar field `K` (in particular `ℂ` and `ℝ`) and arbitrary linear endomorphisms via the direct normalized-segment and intermediate-value proof rather than finite-dimensional diagonalization).
+
 <a id="healkunreuther07"></a>
 ## healkunreuther07
 
@@ -5598,6 +5701,14 @@ The reductions compile closed, well-typed plane words into loop-free graphs with
 David Heath.
 "Efficient Arithmetic in Garbled Circuits."
 *Advances in Cryptology – EUROCRYPT 2024*, Lecture Notes in Computer Science 14655, 3–31, 2024. https://doi.org/10.1007/978-3-031-58740-5_1 . Full version: Cryptology ePrint Archive, Paper 2024/139, https://eprint.iacr.org/2024/139 . Locators follow the ePrint full version: §2.1 Definition 1 (circular correlation robustness), §3.2 Definitions 4 and 6 (switch systems and legality), §3.3 Construction 1 and Figure 2 (switch-system garbling and evaluation), §4 (pp. 13–14) and §4.1 `bin-to-hot` (p. 14, single-ciphertext binary-to-one-hot conversion, halving the material of Heath–Kolesnikov CCS 2021), and Appendix A, Theorem 4 and Figure 4 (obliviousness and its hybrids).
+
+<a id="heathbrown1982"></a>
+## heathbrown1982
+
+D. R. Heath-Brown.
+"Prime numbers in short intervals and a generalized Vaughan identity."
+*Canadian Journal of Mathematics* 34(6), 1365–1377, 1982 (bibliography key `HeathBrown1982`). https://doi.org/10.4153/CJM-1982-095-9 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean) and [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean) as background for Heath-Brown's generalized polynomial-truncation identity (`heathBrown_moebius_eq`, `heathBrown_vonMangoldt_eq`), foundational steps tracked in [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963).
 
 <a id="heilmannlieb1972"></a>
 ## heilmannlieb1972
@@ -5929,6 +6040,7 @@ Roger A. Horn and Charles R. Johnson.
 Cambridge University Press, 2013 (ISBN 978-0-521-54823-6, bibliography key `HornJohnson2013`).
 Bibliographic metadata and Section 4.4 topic (unitary congruence and Takagi factorization of complex symmetric matrices) checked against reference summaries; the print book was not inspected locally in this pass and internal proposition or corollary numbers are not attributed here.
 Cited in [AutonneTakagi.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/AutonneTakagi.lean) for Autonne–Takagi factorization and its singular-value and quadratic-form corollaries.
+Also cited at topic level (Section 0.8, checked only via bibliographic and reference summaries without inspecting the print book locally) in [JacobiMinors.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/JacobiMinors.lean) for block Schur-complement, Jacobi complementary-minor, and Sylvester determinant identities (primary-source check and registration tracked in [#17970](https://github.com/cslib-community/cslib-frontier/issues/17970)).
 
 <a id="hosseini2026gaphamming"></a>
 ## hosseini2026gaphamming
@@ -6229,7 +6341,8 @@ Henryk Iwaniec and Emmanuel Kowalski.
 Colloquium Publications 53, American Mathematical Society, 2004, ISBN 0-8218-3633-1 (bibliography key `IwaniecKowalski2004`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/HilbertInequality.lean), [Additive.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Additive.lean), [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean), [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean), and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Hilbert's inequalities, the additive, multiplicative, and arithmetic large sieve inequalities, and the prime-level large-sieve inequality `|S| * (1 + |P| / 2) ≤ N + Q ^ 2`.
-Also cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve (`#17942`).
+Also cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve, denominator lower bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and twin-prime sieve bounds (`#17942`).
+Also cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean) and its submodules [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity, divisor moments, and bilinear Type I/II exponential-sum estimates (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
 
 <a id="jainklaucksantha2010"></a>
 ## jainklaucksantha2010
@@ -6907,6 +7020,14 @@ Annals of Mathematics (2) 59(3), 379–407, 1954. https://doi.org/10.2307/196970
 The manual attributes to it, following the customary attribution, the existence of two Turing-incomparable sets below `0′` by the finite extension method.
 No section or theorem locator is claimed.
 
+<a id="kleimanlaksov1972"></a>
+## kleimanlaksov1972
+
+Steven L. Kleiman and Dan Laksov.
+"Schubert Calculus."
+*The American Mathematical Monthly* 79(10), 1061–1082, 1972 (bibliography key `KleimanLaksov1972`). https://doi.org/10.1080/00029890.1972.11993188 . Bibliographic metadata checked via bibliographic records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [PluckerEmbeddingAndGrassmannian.lean](../CslibFrontier/Foundations/AlgebraicGeometry/PluckerEmbeddingAndGrassmannian.lean) for exterior-algebra Grassmannians and Plücker relations.
+
 <a id="klein2000"></a>
 ## klein2000
 
@@ -7159,7 +7280,7 @@ Cited in [NovaFolding.lean](../CslibFrontier/Crypto/Protocols/NovaFolding.lean) 
 Michal Koucký, Ian Mertz, Edward Pyne and Sasha Sami.
 "Collapsing Catalytic Classes."
 Preprint arXiv:2504.08444v1, 2025 (bibliography key `KouckyMertzPyneSami2025`). https://arxiv.org/abs/2504.08444 . Section 2, Definitions 1–4 define deterministic, nondeterministic, bounded-error randomized, and unbounded-error randomized catalytic space classes (`CSPACE`, `CNSPACE`, `coCNSPACE`, `CBPSPACE`, `CPrSPACE`, `CL`, `CNL`, `coCNL`, `CBPL`, `CPrL`) with arbitrary binary initial catalyst, `c ≤ 2^s` addressability, branchwise halting, and exact catalyst restoration; Section 1.3, Theorems 1–2 establish the catalytic logspace collapses `CL = CPrL` and `CL = CNL = coCNL` (and hence `CL = CBPL`).
-`CatalyticSpace.lean` (`Cslib.Complexity.{CSPACE, CL}`) uses the `Cslib.Catalytic.ValidRun` model, while `CatalyticSpace/{CNL,CBPL,CPrL,CompressOrCompute}.lean` (`Cslib.Complexity.CatalyticStep.{CNSPACE, coCNSPACE, CNL, coCNL, CBPSPACE, CBPL, CPrSPACE, CPrL}` and the compress-or-compute collapses `CL = CPrL = CNL = coCNL = CBPL`) use the `CatalyticSpace/StepModel.lean` `CleanInWindow` / `IsBinaryCatalytic` model and enforce `c ≤ 2^s` on `CNSPACE`, `coCNSPACE`, `CBPSPACE`, and `CPrSPACE` (model unification is tracked in #12546).
+`CatalyticSpace.lean` (`Cslib.Complexity.{CSPACE, CL}`) and `CatalyticSpace/{StepModel,CNL,CBPL,CPrL,CompressOrCompute}.lean` (`Cslib.Complexity.{CNSPACE, coCNSPACE, CNL, coCNL, CBPSPACE, CBPL, CPrSPACE, CPrL}` and the compress-or-compute collapses `CL = CPrL = CNL = coCNL = CBPL`) share one unified `CleanInWindow` / `IsBinaryCatalytic` catalytic-step model and enforce `c ≤ 2^s` uniformly across `CSPACE`, `CNSPACE`, `coCNSPACE`, `CBPSPACE`, and `CPrSPACE`.
 Cited by [CatalyticSpace.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace.lean), [CatalyticSpace/CNL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CNL.lean), [CatalyticSpace/CBPL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CBPL.lean), [CatalyticSpace/CPrL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CPrL.lean), [CatalyticSpace/EulerTour.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/EulerTour.lean), [CatalyticSpace/PTMForest.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PTMForest.lean), [CatalyticSpace/KMPSStep.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/KMPSStep.lean), and [CatalyticSpace/CompressOrCompute.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/CompressOrCompute.lean).
 
 <a id="koumarkowskyberman1981"></a>
@@ -8326,6 +8447,17 @@ DOI: [10.1145/359460.359473](https://doi.org/10.1145/359460.359473).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no numbered result is claimed.
 Cited by [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean) and [Concrete.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Concrete.lean) (unregistered milestones toward `#13735`: random-oracle-model tag/key birthday-collision formulation — distinct from Merkle 1978's original symmetric-cipher puzzle construction — as an explicit `ROMKeyAgreement` protocol with honest agreement bound `≥ 1 / 2` for `N ≤ q ^ 2`, `≤ t / N` transcript-aware ROR security in `Game.IndistinguishableWithin`, dyadic asymptotic recovery, rate sharpness, and `q^2`-query break refutations; citation metadata only).
 
+<a id="mertens1874"></a>
+## mertens1874
+
+Franz Mertens.
+"Ein Beitrag zur analytischen Zahlentheorie."
+*Journal für die reine und angewandte Mathematik* 78, 46–62, 1874 (bibliography key `Mertens1874`).
+DOI: [10.1515/crll.1874.78.46](https://doi.org/10.1515/crll.1874.78.46).
+Bibliographic metadata only (`references.bib`).
+The 1874 journal text was not inspected locally in this pass, so no internal equation, section, or page locators are claimed.
+Cited at topic level in [Mertens.lean](../CslibFrontier/Foundations/NumberTheory/Mertens.lean) as supporting background for unregistered intermediate steps toward `#18008` (not yet the registered cited endpoints: `sum_vonMangoldt_mul_div_eq_log_factorial`, `abs_sum_vonMangoldt_div_sub_log_le`, `abs_sum_primesLE_log_div_sub_log_le`, `abs_sum_primesLE_inv_sub_log_log_sub_constant_le`, `tendsto_sum_primesLE_inv_sub_log_log`, `mertens_third_log`, coarse explicit product corollary `mertens_third_bounds`, and `tendsto_log_mul_prod_primesLE_one_sub_inv`).
+
 <a id="metcalfburton2011"></a>
 ## metcalfburton2011
 
@@ -8564,7 +8696,7 @@ Hugh L. Montgomery.
 *Ten Lectures on the Interface Between Analytic Number Theory and Harmonic Analysis*.
 CBMS Regional Conference Series in Mathematics, Vol. 84, American Mathematical Society, 1994 (ISBN 978-0-8218-0737-8; bibliography key `Montgomery1994`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), and [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean).
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean), [SecondMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/SecondMainTheorem.lean), and [Applications.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/Applications.lean).
 
 <a id="montgomeryvaughan1974"></a>
 ## montgomeryvaughan1974
@@ -8582,8 +8714,9 @@ Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/Larg
 Hugh L. Montgomery and Robert C. Vaughan.
 *Multiplicative Number Theory I: Classical Theory*, Cambridge Studies in Advanced Mathematics 97, Cambridge University Press, Cambridge, 2007 (ISBN 978-0-521-84903-6; bibliography key `MontgomeryVaughan2007`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, section, or page locators are asserted.
-Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`).
-Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve (`#17942`).
+Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`), and in [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean) as background for divisor summation and arithmetic moment bounds (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
+Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ sieve, harmonic/logarithmic denominator bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and lower-member twin-prime reciprocal summability (`#17942`).
+Cited at topic level in [Mertens.lean](../CslibFrontier/Foundations/NumberTheory/Mertens.lean) as supporting background on the analytic `ζ(s)` and Abel-summation treatment of Mertens' estimates and `meisselMertensConstant` (unregistered supporting steps toward `#18008`, not yet registered cited endpoints).
 
 <a id="moore05"></a>
 ## moore05
@@ -10203,6 +10336,15 @@ Cited as background motivation by [ICSignature.lean](../CslibFrontier/Crypto/Pro
 [Reveal.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean) formalizes Definition 1 (`DefinesSecret`), Phase 2 public disclosure outcomes and committed pieces (Remark, p. 78), Phase 3's acceptance and `t + 1`-vote disqualification rule, corrupt-dealer binding and its `|H| * (|H| - 1) / C(2k, k)` failure bound (WSS Property 2, pp. 77–79), and deterministic honest-dealer non-disqualification given no forged IC acceptance.
 The probabilistic honest-dealer unforgeability bound, sharing-phase privacy and Lemma 3, polynomial-time complexity, VSS, and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
 
+<a id="rademacher1959"></a>
+## rademacher1959
+
+Hans Rademacher.
+"On the Phragmén–Lindelöf theorem and some applications."
+*Mathematische Zeitschrift* 72, 192–204, 1959 (bibliography key `Rademacher1959`). https://doi.org/10.1007/BF01162949 ; GDZ scan http://resolver.sub.uni-goettingen.de/purl?PPN266833020_0072 (`PPN266833020_0072` / `LOG_0029`, 14 PDF pages, printed pp. 192–204 on PDF pp. 2–14, 1,046,292 B, SHA-256 `4a665740901fa6534818e9428d5dc54748f95910969e9074a099bee1eb7ecad6`).
+Checked firsthand against the GDZ PDF on 2026-12-18 UTC across pp. 192–198 (PDF pp. 2–8): §2 Theorem 1 (pp. 192–194, eqs. (2.1)–(2.33)) constructs an auxiliary analytic strip function `φ(s; Q)` satisfying `|φ(a + it; Q)| = |Q + a + it|^γ`, `|φ(b + it; Q)| = |Q + b + it|^δ`, and `|φ(s; Q)| ≥ |Q + s|^l(σ)` for `-Q < a < b` and `γ ≤ δ` (noting on p. 193 that `φ(s; Q) = (Q + s)^γ` when `γ = δ`), §3 Theorem 2 (p. 195, eqs. (3.1)–(3.4)) proves the Phragmén–Lindelöf strip convexity interpolation bound for `α ≥ β` under `|f(s)| < C exp(|t|^c)`, §4 Theorem 2a (pp. 196–197, eqs. (4.1)–(4.7)) handles `α < β` with factor `M_Q^2`, and §5 Lemmas 1–3 (pp. 197–198) apply Theorem 2 to `Γ`-quotients on `S(-1/2, 1/2)`.
+Cited in [PhragmenLindelofStrip.lean](../CslibFrontier/Foundations/Analysis/Complex/PhragmenLindelofStrip.lean) (`norm_le_on_closed_strip_of_norm_add_pow_le` proves only the equal-exponent integer-power case `k : ℕ` under quadratic-exponential growth directly via `PhragmenLindelof.vertical_strip` and `(s + Q) ^ k`, without unequal-exponent interpolation `α ≥ β`, and `norm_le_on_closed_strip_of_polynomial_boundary` deduces the `(r + |s.im|) ^ k` strip bound).
+
 <a id="radhakrishnan97"></a>
 ## radhakrishnan97
 
@@ -10926,7 +11068,7 @@ Atle Selberg.
 "On an elementary method in the theory of primes."
 *Forhandlinger utgitt av Kongelige Norske Videnskabers Selskab*, Trondhjem, vol. 19, no. 18, pp. 64–67, 1947 (bibliography key `Selberg1947`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve step infrastructure (`#17942`).
+Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve framework and its arithmetic steps (`#17942`).
 
 <a id="sergeev2013additivemultiplicative"></a>
 ## sergeev2013additivemultiplicative
@@ -11376,6 +11518,14 @@ Perspectives in Mathematical Logic, Springer, 1987. https://doi.org/10.1007/978-
 It is cited as a standard reference for oracle computations, the use principle and finite extension constructions.
 No chapter or theorem locator is claimed.
 
+<a id="sosturan1955"></a>
+## sosturan1955
+
+V. T. Sós and P. Turán.
+"On some new theorems in the theory of Diophantine approximations."
+*Acta Mathematica Academiae Scientiarum Hungaricae* 6(3–4), 241–255, 1955 (bibliography key `SosTuran1955`). https://doi.org/10.1007/BF02024389 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean) and [SecondMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/SecondMainTheorem.lean).
+
 <a id="spalek2008"></a>
 ## spalek2008
 
@@ -11562,6 +11712,14 @@ Tibor Szabó and Emo Welzl.
 "Unique Sink Orientations of Cubes."
 *Proceedings of the 42nd IEEE Symposium on Foundations of Computer Science (FOCS 2001)*, 547–555, 2001 (bibliography key `SzaboWelzl2001`). https://doi.org/10.1109/SFCS.2001.959931 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique sink orientations of the `n`-cube (the module proves the reflected-Gray complementary-basis sign formula `murtyBasicVal_gray_neg_iff` without defining a separate USO structure).
+
+<a id="szego1975"></a>
+## szego1975
+
+Gábor Szegő.
+*Orthogonal Polynomials.* 4th edition, American Mathematical Society Colloquium Publications 23, American Mathematical Society, 1975 (bibliography key `Szego1975`, ISBN 978-0-8218-1023-1).
+For [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean), only bibliographic metadata (`references.bib`) was inspected locally and no internal theorem or page locators are claimed yet (tracked in #17961).
+Cited in [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean) as background on ultraspherical polynomials, Christoffel–Darboux identities, and Jacobi matrices, and separately in [MarkovKreinHermiteSandwich.lean](../CslibFrontier/Foundations/Probability/Gaussian/MarkovKreinHermiteSandwich.lean) (`§3.3`, `§3.41`).
 
 <a id="szekely1997"></a>
 ## szekely1997
@@ -11839,6 +11997,15 @@ Seinosuke Toda.
 *SIAM Journal on Computing* 20(5), 865–877 (1991).
 Publisher abstract inspected 2026-11-01: https://doi.org/10.1137/0220053.
 
+<a id="toeplitz1918"></a>
+## toeplitz1918
+
+Otto Toeplitz.
+"Das algebraische Analogon zu einem Satze von Fejér."
+*Mathematische Zeitschrift* 2, 187–197, 1918 (bibliography key `Toeplitz1918`). https://gdz.sub.uni-goettingen.de/id/PPN266833020_0002 (GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PPN266833020_0002`, `LOG_0016`, 12 PDF pages: GDZ cover plus pp. 187–197, SHA-256 `c8c975f664d76ba025df6f1c1135877cef699f292abbc02c0931670c96d07fd8`).
+Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: §1 definition of the numerical range (*Wertvorrat*) as the values of `C(x, x̄) = ∑ c_{αβ} x_α x̄_β` subject to `∑ x_α x̄_α = 1` and Satz 4 (eigenvalue containment, p. 190, PDF p. 5); §3 Satz 7 (`2 × 2` bilinear form `x_1 y_2`, whose numerical range is the closed disk of radius `1 / 2` centered at `0` while both eigenvalues are `0`, p. 193, PDF p. 8); §4 Satz 8 (convexity of the outer boundary, pp. 194–195, PDF pp. 9–10); and §5 Satz 10 (binary case `n = 2`, solid ellipse with the eigenvalues as foci, p. 196, PDF p. 11).
+Cited in [ToeplitzHausdorff.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ToeplitzHausdorff.lean) for the definition of the numerical range, the non-normal `2 × 2` nilpotent witness (`Satz 7`), and the finite-dimensional background to the Toeplitz–Hausdorff convexity theorem.
+
 <a id="tomiyama1983"></a>
 ## tomiyama1983
 
@@ -11898,7 +12065,7 @@ Pál Turán.
 *On a New Method of Analysis and Its Applications*.
 Pure and Applied Mathematics, John Wiley & Sons, 1984 (ISBN 978-0-471-89255-7; bibliography key `Turan1984`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), and [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean).
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean), [SecondMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/SecondMainTheorem.lean), and [Applications.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/Applications.lean).
 
 <a id="turpincoan1984"></a>
 ## turpincoan1984
@@ -11933,6 +12100,15 @@ Helge Tverberg.
 "A generalization of Radon's theorem II."
 *Bulletin of the Australian Mathematical Society* 24(3), 321–325, 1981 (bibliography key `Tverberg1981`). https://doi.org/10.1017/S0004972700004858 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="tyagiceliristenpartsullivantessarowood2022"></a>
+## tyagiceliristenpartsullivantessarowood2022
+
+Nirvan Tyagi, Sofía Celi, Thomas Ristenpart, Nick Sullivan, Stefano Tessaro, and Christopher A. Wood.
+"A Fast and Simple Partially Oblivious PRF, with Applications."
+*Advances in Cryptology -- EUROCRYPT 2022*, Springer, 2022; IACR Cryptology ePrint Archive Report 2021/864, https://eprint.iacr.org/2021/864 (bibliography key `TyagiCeliRistenpartSullivanTessaroWood2022`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no section or theorem locators are verified here.
+Cited in [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/Spec.lean) for the `3HashTDH` partially oblivious PRF (`POPRF`, RFC 9497 mode `0x02`, `#17987`).
 
 <a id="uov26"></a>
 ## uov26
@@ -12130,6 +12306,24 @@ Hal R. Varian.
 "Equity, Envy, and Efficiency."
 *Journal of Economic Theory* 9(1), 63–91, 1974 (library key `Varian1974`). https://doi.org/10.1016/0022-0531(74)90075-1 . Bibliographic metadata only; the journal PDF was not directly inspected, so no internal theorem, lemma or page locators are claimed.
 Cited in [Welfare.lean](../CslibFrontier/GameTheory/Market/Welfare.lean) for Fisher-market equal-budget envy-freeness (`FisherMarket.IsEquilibrium.utility_le_of_budget_le`, `LinearFisherMarket.IsEquilibrium.envyFree_of_budget_eq`), budget-weighted envy-freeness (`LinearFisherMarket.IsEquilibrium.budget_mul_utility_le`), and proportional-share guarantees (`FisherMarket.IsEquilibrium.utility_budgetShare_supply_le`, `LinearFisherMarket.IsEquilibrium.proportional_share`), steps toward [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+
+<a id="vaughan1977"></a>
+## vaughan1977
+
+R. C. Vaughan.
+"Sommes trigonométriques sur les nombres premiers."
+*Comptes Rendus Hebdomadaires des Séances de l'Académie des Sciences.
+Série A* 285(16), 981–983, 1977 (bibliography key `Vaughan1977`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean), [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity for `Λ` and Type I/II exponential-sum bounds (`vaughan_vonMangoldt_eq`, `norm_sum_vonMangoldt_fourierChar_le`), foundational steps tracked in [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963).
+
+<a id="vaughan1997"></a>
+## vaughan1997
+
+R. C. Vaughan.
+*The Hardy–Littlewood Method*, 2nd edition, Cambridge Tracts in Mathematics 125, Cambridge University Press, 1997 (bibliography key `Vaughan1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean), [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity and circle-method minor-arc exponential-sum bounds over primes (`vaughan_vonMangoldt_eq`, `norm_sum_vonMangoldt_fourierChar_le`), foundational steps tracked in [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963).
 
 <a id="vavasisye1996"></a>
 ## vavasisye1996
@@ -12423,6 +12617,15 @@ Jake Wellens.
 The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
 [`AddressComposition.lean`](../CslibFrontier/Computability/QueryComplexity/AddressComposition.lean) uses an even address length and replaces the single bit at each address in the construction on p. 17 by an independent copy of a monotone function.
 Its formula for sensitivity and the resulting four-bit example are derived here.
+
+<a id="weyl1912"></a>
+## weyl1912
+
+Hermann Weyl.
+"Das asymptotische Verteilungsgesetz der Eigenwerte linearer partieller Differentialgleichungen (mit einer Anwendung auf die Theorie der Hohlraumstrahlung)."
+*Mathematische Annalen* 71(4), 441–479, 1912 (bibliography key `Weyl1912`). https://doi.org/10.1007/BF01456804 ; GDZ digitized scan `PPN235181684_0071` / `LOG_0053`, http://resolver.sub.uni-goettingen.de/purl?PPN235181684_0071 (40 PDF pages including cover sheet, SHA-256 `14fa4fc5cdf3a659b70e74ae1e86f37922f245c59fd83c4a9da8d454ef6fe907`).
+Checked firsthand visually against PDF pp. 1–10 (journal pp. 441–449) on 2026-12-18 UTC: § 1 (pp. 443–448) treats symmetric square-integrable integral kernels `K(s, t) = K(t, s)` with eigenvalues `1 / κ_h` ordered by `|κ_1| ≥ |κ_2| ≥ ...`, separating nonnegative reciprocal eigenvalues `κ_1^+ ≥ κ_2^+ ≥ ...` and nonpositive ones `κ_1^-, κ_2^-, ...` (p. 444); the unnumbered Lemma (pp. 444–445, PDF pp. 5–6) proves via a unit linear combination of the first `n + 1` eigenfunctions orthogonal to `Φ_1, ..., Φ_n` that subtracting a symmetric bilinear combination `k_n` of `n` functions preserves a positive reciprocal eigenvalue at least `κ_{n+1}^+(K)`; Satz I (pp. 445–446, PDF pp. 6–7) proves for `K = K' + K''` the additive inequalities `(1) κ_{m+n+1}^+ ≤ κ_{m+1}^{+'} + κ_{n+1}^{+''}`, `(2) κ_{m+n+1}^- ≥ κ_{m+1}^{-'} + κ_{n+1}^{-''}`, and `(3) |κ_{m+n+1}| ≤ |κ_{m+1}'| + |κ_{n+1}''|`; and the remark on p. 447 (PDF p. 8) obtains continuous dependence / perturbation bounds by taking `K' = K_α`, `K'' = K_{α'} - K_α`, and `n = 0` in Satz I (while footnote `*` on pp. 446–447 notes that Schmidt's low-rank approximation theorem transfers immediately to unsymmetric kernels).
+Weyl proves these variational and perturbation inequalities for symmetric integral kernels rather than directly for rectangular matrix singular values; the rectangular singular-value minimax characterization, additive inequality `σ_{i+j}(A + B) ≤ σ_i(A) + σ_j(B)`, and operator-norm/Frobenius perturbation bounds in [SingularValueWeyl.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/SingularValueWeyl.lean) are standard finite-dimensional corollaries over `[RCLike K]` obtained via `A.conjTranspose * A` and subspace intersection from [CauchyInterlacing.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CauchyInterlacing.lean) (which also cites `Weyl1912`).
 
 <a id="weyl1946"></a>
 ## weyl1946
