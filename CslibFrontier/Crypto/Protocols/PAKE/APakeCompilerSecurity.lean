@@ -18,38 +18,45 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # PAKE-to-aPAKE (`PC` Password Confirmation) Compiler Security
 
-Original concrete finite-type and random-oracle-model (ROM) formalization of the
-symmetric-PAKE-to-aPAKE Password Confirmation (`PC`) compiler, following
-`draft-vos-cfrg-pqpake.md` (commit `b07674277361`), §7.1 (`apake-transform`, `pwconf`), §10.5
-(`verifier-compromise`), and §A.3 (`params-oquakeplus`). No correspondence to a numbered theorem
-of uninspected background papers is claimed.
+Original concrete single-session finite-type and lazy-ROM formalization of the symmetric-PAKE-to-
+aPAKE Password Confirmation (`PC`) compiler, following `draft-vos-cfrg-pqpake.md` (commit
+`b07674277361`), §8.1 (`§8.1.1` Offline Registration, `§8.1.2` Password Confirmation `PC`), §11.5
+(`verifier-compromise`), §11.6 (`timing-attacks`), and §A.3 (`params-oquakeplus`). No mapping to
+numbered theorems of uninspected papers is claimed.
 
-* **`PC` exchange (§7.1.1–§7.1.2):** `SeededKEM` models deterministic
-  `KEM.DeriveKeyPair(DeriveKEMSeed(seed, kem_blind))` on `Cslib.Crypto.KEM`, with
-  `pcEncryptPayload`/`pcDecryptPayload` masking `(ct, kem_blind)` via XOR (`+`) and
-  `pcChallenge`, `pcRespond`, `pcVerify` satisfying exact completeness (`pc_honest_complete`).
+* **`PC` exchange (§8.1.1–§8.1.2):** `SeededKEM` models deterministic
+  `KEM.DeriveKeyPair(DeriveKEMSeed(seed, kem_blind))` over `Cslib.Crypto.KEM`, with
+  `pcEncryptPayload`/`pcDecryptPayload`, `pcChallengeOfEnc`/`pcChallenge`, `pcRespond`, and
+  `pcVerify` satisfying exact completeness (`pc_honest_complete`).
 * **Exact OTP masking (`pc_encC_uniform_of_uniform_otp`):** Under a uniform OTP mask from
-  `KDF(SK, "OTP")`, `enc_c = (ct || kem_blind) ⊕ r` is identically uniform independently of
-  `(ct, kem_blind)` (§7.1.2).
-* **Pre-compromise security (ideal uniform `SK ← U(BitString bSk)`):** In a domain-separated lazy
-  ROM (`tagOtp`, `tagPc`, `bCt + bBlind ≤ w`, `bKc + bKc + bKey ≤ w`), session-key
-  indistinguishability holds with advantage `≤ qMax / 2 ^ bSk` (`apake_preCompromise_keyInd_le`),
-  and forging `client_confirm` or `server_confirm` succeeds with probability
-  `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc` (`apake_preCompromise_auth_le`; `(qMax + 1) / 2 ^ bKc` when
-  `bKc ≤ bSk`).
-* **Post-compromise security (stolen server verifier `(v, pk, kem_blind)` and known `SK`, §7.1 &
-  §10.5):** Even with the full verifier leaked and `SK` completely known, session-key secrecy
-  reduces to confirmation KEM `IND-CPA` (`apake_postCompromise_keyInd_le`:
-  `Adv ≤ indCpaAdvantage + qMax / |K|`) and client impersonation (`server_confirm` forgery)
-  succeeds with probability `≤ indCpaAdvantage + qMax / |K| + 1 / 2 ^ bKc`
-  (`apake_postCompromise_clientAuth_le`), both with uniform strict-PPT certificates. Multi-session
-  UC/QROM extraction is outside scope.
+  `KDF(SK, "OTP")`, `enc_c = (ct || kem_blind) ⊕ r` is identically uniform, hiding both `ct` and
+  `kem_blind` (§8.1.2, §11.6).
+* **Pre-compromise security (ideal uniform `SK ← U(BitString bSk)`, §8.1.2):** In a
+  domain-separated lazy ROM (`tagOtp`, `tagPc`), session-key indistinguishability holds with
+  advantage `≤ qMax / 2 ^ bSk` (`apake_preCompromise_keyInd_le`), server-impersonation
+  (`client_confirm` forgery against `pcRespond`) succeeds with probability
+  `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc` (`apake_preCompromise_clientConfirm_auth_le`), and
+  client-impersonation (`server_confirm` forgery after observing `PC.Challenge`, checked by
+  `pcVerify`) succeeds with probability `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc`
+  (`apake_preCompromise_serverConfirm_auth_le`).
+* **Post-compromise security (stolen verifier `(v, pk, kem_blind)` and known `SK`, §8.1 & §11.5):**
+  Single-session `IND-CPA` reductions for session-key secrecy (`apake_postCompromise_keyInd_le`:
+  `Adv ≤ indCpaAdvantage + qMax / |K|`) and client impersonation
+  (`apake_postCompromise_clientAuth_le`: `≤ indCpaAdvantage + qMax / |K| + 1 / 2 ^ bKc`), with
+  fixed-parameter `IsPPTOn` certificates (`isPPTOn_apakeKemDistinguisher`,
+  `isPPTOn_apakeKemForgeDistinguisher`).
+* **Scope caveats:** (1) Post-compromise reductions are single-session `IND-CPA` without a client
+  `PC.Respond` decapsulation oracle (§11.5 requires `IND-CCA` when a decapsulation oracle is
+  exposed); (2) post-compromise games fix `v` independently of `sampleSeed` (reflecting an
+  uninverted KSF as in §11.5); (3) §8.1.2's public deterministic output transcript hash
+  `th_out = TH("PC", ...)` is omitted from the simplified ROM games; (4) family-uniform `IsPPTOn`
+  lifting over a security parameter `n : ℕ` and multi-session UC/QROM extraction remain open in
+  `#18075`.
 
 ## References
 
-* `draft-vos-cfrg-pqpake.md` (commit `b07674277361`), §7.1, §10.5, §A.3.
-* Background literature: `TEMPO` (locator not verified), `LLH24` (locator not verified), `Gu24`
-  (locator not verified), `ABJ25` (locator not verified).
+* `draft-vos-cfrg-pqpake.md` (commit `b07674277361`), §8.1 (§8.1.1, §8.1.2), §11.5, §11.6, §A.3.
+* Background: `TEMPO`, `LLH24`, `Gu24`, `ABJ25` (all locators not verified).
 -/
 
 @[expose] public section
@@ -60,9 +67,9 @@ open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.PAKE.OQUAKE
 open scoped ENNReal NNReal
 
-/-! ### Section 1: Seeded Confirmation KEM and `PC` Exchange (§7.1) -/
+/-! ### Section 1: Seeded Confirmation KEM and `PC` Exchange (§8.1) -/
 
-/-- Deterministically seeded KEM (§7.1.1–§7.1.2) supporting
+/-- Deterministically seeded KEM (§8.1.1–§8.1.2) supporting
 `KEM.DeriveKeyPair(DeriveKEMSeed(seed, kem_blind))`. -/
 structure SeededKEM (Seed Blind PK SK CT K : Type) where
   /-- Derive a KEM seed from client `seed` and `kem_blind` (`DeriveKEMSeed`). -/
@@ -76,7 +83,7 @@ structure SeededKEM (Seed Blind PK SK CT K : Type) where
 
 namespace SeededKEM
 
-/-- View a `SeededKEM` at fixed `kemBlind` and `sampleSeed` as a `Cslib.Crypto.KEM` (§7.1.1). -/
+/-- View a `SeededKEM` at fixed `kemBlind` and `sampleSeed` as a `Cslib.Crypto.KEM` (§8.1.1). -/
 def toKEMForBlind {Seed Blind PK SK CT K : Type} (S : SeededKEM Seed Blind PK SK CT K)
     (sampleSeed : ProbComp Seed) (kemBlind : Blind) : KEM PK SK CT K where
   keyGen := (fun seed => S.deriveKeyPair (S.deriveKemSeed seed kemBlind)) <$> sampleSeed
@@ -91,7 +98,7 @@ def CorrectFor {Seed Blind PK SK CT K : Type} (S : SeededKEM Seed Blind PK SK CT
 
 end SeededKEM
 
-/-- Registered server verifier `(v, pk, kem_blind)` (§7.1.1). -/
+/-- Registered server verifier `(v, pk, kem_blind)` (§8.1.1). -/
 structure Verifier (V PK : Type) (bBlind : ℕ) where
   /-- Symmetric PAKE verifier `v`. -/
   v : V
@@ -100,7 +107,8 @@ structure Verifier (V PK : Type) (bBlind : ℕ) where
   /-- Blinding value `kem_blind`. -/
   kemBlind : BitString bBlind
 
-/-- Password confirmation challenge `(enc_c, client_confirm)` sent by server (`PC.Challenge`). -/
+/-- Password confirmation challenge `(enc_c, client_confirm)` sent by server (`PC.Challenge`,
+§8.1.2). -/
 structure PCChallenge (bCt bBlind bKc : ℕ) where
   /-- OTP-encrypted `(ct || kem_blind)`. -/
   encC : BitString (bCt + bBlind)
@@ -109,7 +117,7 @@ structure PCChallenge (bCt bBlind bKc : ℕ) where
   deriving DecidableEq
 
 /-- Opaque server state `(server_confirm, server_key)` held between `PC.Challenge` and
-`PC.Verify` (§7.1.2). -/
+`PC.Verify` (§8.1.2). -/
 structure PCServerState (bKc bKey : ℕ) where
   /-- Expected client confirmation tag `server_confirm`. -/
   serverConfirm : BitString bKc
@@ -117,7 +125,7 @@ structure PCServerState (bKc bKey : ℕ) where
   serverKey : BitString bKey
   deriving DecidableEq
 
-/-- Client output `(client_key, server_confirm)` of `PC.Respond` (§7.1.2). -/
+/-- Client output `(client_key, server_confirm)` of `PC.Respond` (§8.1.2). -/
 structure PCClientOutput (bKc bKey : ℕ) where
   /-- Client output session key `client_key`. -/
   clientKey : BitString bKey
@@ -143,18 +151,31 @@ def pcDecryptPayload {bCt bBlind : ℕ} (encC otpPad : BitString (bCt + bBlind))
   simp only [pcDecryptPayload, pcEncryptPayload, BitString.add_cancel_right,
     BitString.fstBits_append, BitString.sndBits_append]
 
-/-- `PC.Challenge` (§7.1.2) evaluated with explicit OTP pad `otpPad` and confirmation KDF. -/
+/-- Split a raw ROM digest `rawPc` into `(client_confirm, server_confirm, session_key)` (§8.1.2). -/
+def pcKdfSplit {bKc bKey : ℕ} (rawPc : List Bool) :
+    BitString bKc × BitString bKc × BitString bKey :=
+  (BitString.ofList bKc rawPc, BitString.ofList bKc (rawPc.drop bKc),
+    BitString.ofList bKey (rawPc.drop (bKc + bKc)))
+
+/-- Deterministic `PC.Challenge` computation (§8.1.2) from an encapsulation output `(ct, k)`,
+`kem_blind`, OTP pad `otpPad`, and confirmation KDF `kdfPc`. -/
+def pcChallengeOfEnc {K : Type} {bCt bBlind bKc bKey : ℕ}
+    (enc : BitString bCt × K) (kemBlind : BitString bBlind) (otpPad : BitString (bCt + bBlind))
+    (kdfPc : BitString (bCt + bBlind) → K → BitString bKc × BitString bKc × BitString bKey) :
+    PCServerState bKc bKey × PCChallenge bCt bBlind bKc :=
+  let encC := pcEncryptPayload enc.1 kemBlind otpPad
+  let (clientConfirm, serverConfirm, serverKey) := kdfPc encC enc.2
+  (⟨serverConfirm, serverKey⟩, ⟨encC, clientConfirm⟩)
+
+/-- `PC.Challenge` (§8.1.2) evaluated with explicit OTP pad `otpPad` and confirmation KDF. -/
 def pcChallenge {Seed PK SK K : Type} {bCt bBlind bKc bKey : ℕ}
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (pk : PK) (kemBlind : BitString bBlind) (otpPad : BitString (bCt + bBlind))
     (kdfPc : BitString (bCt + bBlind) → K → BitString bKc × BitString bKc × BitString bKey) :
-    ProbComp (PCServerState bKc bKey × PCChallenge bCt bBlind bKc) := do
-  let enc ← S.encaps pk
-  let encC := pcEncryptPayload enc.1 kemBlind otpPad
-  let (clientConfirm, serverConfirm, serverKey) := kdfPc encC enc.2
-  return (⟨serverConfirm, serverKey⟩, ⟨encC, clientConfirm⟩)
+    ProbComp (PCServerState bKc bKey × PCChallenge bCt bBlind bKc) :=
+  (fun enc => pcChallengeOfEnc enc kemBlind otpPad kdfPc) <$> S.encaps pk
 
-/-- `PC.Respond` (§7.1.2): decrypts `(ct, kem_blind)`, re-derives `sk`, decapsulates `ct`, checks
+/-- `PC.Respond` (§8.1.2): decrypts `(ct, kem_blind)`, re-derives `sk`, decapsulates `ct`, checks
 `client_confirm`, and returns `some (client_key, server_confirm)` or `none` on abort. -/
 def pcRespond {Seed PK SK K : Type} {bCt bBlind bKc bKey : ℕ}
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
@@ -169,14 +190,20 @@ def pcRespond {Seed PK SK K : Type} {bCt bBlind bKc bKey : ℕ}
     let (clientConfirm, serverConfirm, clientKey) := kdfPc ch.encC k
     if clientConfirm = ch.clientConfirm then some ⟨clientKey, serverConfirm⟩ else none
 
-/-- `PC.Verify` (§7.1.2): checks `state.serverConfirm = serverConfirmTarget` before releasing
+/-- `PC.Verify` (§8.1.2): checks `state.serverConfirm = serverConfirmTarget` before releasing
 `state.serverKey`. -/
 def pcVerify {bKc bKey : ℕ} (st : PCServerState bKc bKey) (serverConfirmTarget : BitString bKc) :
     Option (BitString bKey) :=
   if st.serverConfirm = serverConfirmTarget then some st.serverKey else none
 
-/-- Exact honest completeness of `PC.Challenge` → `PC.Respond` → `PC.Verify`: under KEM correctness,
-both parties accept and output the identical session key. -/
+@[simp, scoped grind =] theorem isSome_pcVerify {bKc bKey : ℕ} (st : PCServerState bKc bKey)
+    (target : BitString bKc) :
+    (pcVerify st target).isSome = decide (st.serverConfirm = target) := by
+  unfold pcVerify
+  split_ifs with h <;> simp [h]
+
+/-- Exact honest completeness of `PC.Challenge` → `PC.Respond` → `PC.Verify` (§8.1.2): under KEM
+correctness, both parties accept and output the identical session key. -/
 theorem pc_honest_complete {Seed PK SK K : Type} {bCt bBlind bKc bKey : ℕ}
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (seed : Seed) (kemBlind : BitString bBlind) (hcorr : S.CorrectFor seed kemBlind)
@@ -189,7 +216,7 @@ theorem pc_honest_complete {Seed PK SK K : Type} {bCt bBlind bKc bKey : ℕ}
     ∃ out : PCClientOutput bKc bKey,
       pcRespond S seed otpPad kdfPc ch = some out ∧
       pcVerify st out.serverConfirm = some out.clientKey := by
-  simp only [pcChallenge, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
+  simp only [pcChallenge, pcChallengeOfEnc, pmf_norm, PMF.mem_support_map_iff] at hmem
   obtain ⟨⟨ct, k⟩, hsupp, hpair⟩ := hmem
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
   have hdec := hcorr ct k hsupp
@@ -198,9 +225,9 @@ theorem pc_honest_complete {Seed PK SK K : Type} {bCt bBlind bKc bKey : ℕ}
   · simp only [pcRespond, pcDecryptPayload_pcEncryptPayload, hdec, hkdf, ↓reduceIte]
   · simp only [pcVerify, ↓reduceIte]
 
-/-! ### Section 2: Exact OTP Masking of `(ct, kem_blind)` (§7.1.2) -/
+/-! ### Section 2: Exact OTP Masking of `(ct, kem_blind)` (§8.1.2, §11.6) -/
 
-/-- **Exact OTP masking (§7.1.2):** when `otpPad` is uniform on `BitString (bCt + bBlind)`,
+/-- **Exact OTP masking (§8.1.2, §11.6):** when `otpPad` is uniform on `BitString (bCt + bBlind)`,
 `enc_c = (ct || kem_blind) ⊕ otpPad` is identically uniform, hiding both `ct` and `kem_blind`. -/
 theorem pc_encC_uniform_of_uniform_otp {bCt bBlind : ℕ}
     (ct : BitString bCt) (kemBlind : BitString bBlind) :
@@ -208,22 +235,14 @@ theorem pc_encC_uniform_of_uniform_otp {bCt bBlind : ℕ}
       PMF.uniformOfFintype (BitString (bCt + bBlind)) :=
   PMF.uniformOfFintype_map_add_left (Fin.append ct kemBlind)
 
-/-- Distinct `(ct, kem_blind)` pairs induce identical `enc_c` distributions under a uniform OTP
-mask (preventing offline KEM-key-derivation timing attacks, §7.1.2). -/
-theorem pc_encC_indep_of_payload {bCt bBlind : ℕ}
-    (ct₀ ct₁ : BitString bCt) (blind₀ blind₁ : BitString bBlind) :
-    (PMF.uniformOfFintype (BitString (bCt + bBlind))).map (pcEncryptPayload ct₀ blind₀) =
-      (PMF.uniformOfFintype (BitString (bCt + bBlind))).map (pcEncryptPayload ct₁ blind₁) := by
-  rw [pc_encC_uniform_of_uniform_otp, pc_encC_uniform_of_uniform_otp]
+/-! ### Section 3: Domain-Separated ROM and Pre-Compromise `PC` Security (§8.1.2) -/
 
-/-! ### Section 3: Domain-Separated ROM and Pre-Compromise `PC` Security (§7.1) -/
-
-/-- Domain-separation tag for `KDF(SK, "OTP")` (§7.1.2). -/
+/-- Domain-separation tag for `KDF(SK, "OTP")` (§8.1.2). -/
 def tagOtp : List Bool := [false]
-/-- Domain-separation tag for `KDF(SK, "PC" || th || enc_c || k)` (§7.1.2). -/
+/-- Domain-separation tag for `KDF(SK, "PC" || th || enc_c || k)` (§8.1.2). -/
 def tagPc : List Bool := [true]
 
-/-- Input tuple `(SK, th, enc_c, k)` for the `PC` confirmation/key KDF query (§7.1.2). -/
+/-- Input tuple `(SK, th, enc_c, k)` for the `PC` confirmation/key KDF query (§8.1.2). -/
 structure PCQuery (bSk bCt bBlind : ℕ) (Th K : Type) where
   /-- Symmetric PAKE key `SK`. -/
   sk : BitString bSk
@@ -333,9 +352,7 @@ def pcConfirmKey {bSk bCt bBlind : ℕ} {Th K : Type} (encTh : Th ↪ List Bool)
   unfold pcEncryptPayload
   fun_prop
 
-/-- Projecting a uniform `w`-bit list to three disjoint slices `(0..a)`, `(a..a+b)`, `(a+b..a+b+c)`
-(when `a + b + c ≤ w`) yields independent uniform `BitString a × BitString b × BitString c`. -/
-theorem map_split3Bits_uniformList {a b c w : ℕ} (habcw : a + b + c ≤ w) :
+private theorem map_split3Bits_uniformList {a b c w : ℕ} (habcw : a + b + c ≤ w) :
     (BitString.uniformList w).map (fun raw =>
         (BitString.ofList a raw, BitString.ofList b (raw.drop a),
           BitString.ofList c (raw.drop (a + b)))) =
@@ -370,19 +387,20 @@ section PreCompromise
 variable {bSk bCt bBlind bKc bKey w : ℕ} {Seed PK SK Th K : Type}
 
 /-- Real pre-compromise `PC` execution over an ideal uniform symmetric PAKE key `SK ← U(BitString
-bSk)` (§7.1.2). -/
+bSk)` (§8.1.2), forming `(st, ch)` directly via `pcChallengeOfEnc`. -/
 noncomputable def pcPreCompRealGame (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (pk : PK) (kemBlind : BitString bBlind)
     (th : Th) (A : PCView bCt bBlind bKc bKey → FunctionOracleComp Unit Bool) : Experiment := do
   let sk ← sampleBits bSk
   let enc ← S.encaps pk
   let rawOtp ← BitString.sampleList w
-  let encC := pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
   let rawPc ← BitString.sampleList w
+  let (st, ch) := pcChallengeOfEnc enc kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+    (fun _ _ => pcKdfSplit rawPc)
   let initCache : List (List Bool × List Bool) :=
-    [(pcConfirmKey encTh encK sk th encC enc.2, rawPc), (pcOtpKey sk, rawOtp)]
-  let out ← ((A ⟨encC, BitString.ofList bKc rawPc, BitString.ofList bKc (rawPc.drop bKc),
-    BitString.ofList bKey (rawPc.drop (bKc + bKc))⟩).runState (roHandler w)).run initCache
+    [(pcConfirmKey encTh encK sk th ch.encC enc.2, rawPc), (pcOtpKey sk, rawOtp)]
+  let out ← ((A ⟨ch.encC, ch.clientConfirm, st.serverConfirm, st.serverKey⟩).runState
+    (roHandler w)).run initCache
   return out.1
 
 /-- Ideal pre-compromise `PC` game: uniform `(enc_c, client_confirm, server_confirm, session_key)`
@@ -396,20 +414,19 @@ noncomputable def pcPreCompIdealGame
   let out ← ((A ⟨encC, cc, sc, key⟩).runState (roHandler w)).run []
   return out.1
 
-/-- Rewriting `pcPreCompIdealGame` in terms of uniform `(rawOtp, rawPc)` via OTP hiding and
-3-way bit-string splitting. -/
-theorem eval_pcPreCompIdealGame (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
+private theorem eval_pcPreCompIdealGame
+    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (pk : PK) (kemBlind : BitString bBlind) (hbOtp : bCt + bBlind ≤ w) (hbPc : bKc + bKc + bKey ≤ w)
     (A : PCView bCt bBlind bKc bKey → FunctionOracleComp Unit Bool) :
     ProbComp.eval (pcPreCompIdealGame (w := w) A) =
       (ProbComp.eval (S.encaps pk)).bind fun enc =>
       (BitString.uniformList w).bind fun rawOtp => (BitString.uniformList w).bind fun rawPc =>
-      let encC := pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+      let (st, ch) := pcChallengeOfEnc enc kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+        (fun _ _ => pcKdfSplit rawPc)
       (ProbOracleComp.runWith (roDistHandler w)
-        (A ⟨encC, BitString.ofList bKc rawPc, BitString.ofList bKc (rawPc.drop bKc),
-          BitString.ofList bKey (rawPc.drop (bKc + bKc))⟩) []).map Prod.fst := by
-  simp only [pcPreCompIdealGame, ProbOracleComp.eval_runState, eval_roHandler, eval_sampleBits,
-    pmf_norm]
+        (A ⟨ch.encC, ch.clientConfirm, st.serverConfirm, st.serverKey⟩) []).map Prod.fst := by
+  simp only [pcPreCompIdealGame, pcChallengeOfEnc, pcKdfSplit, ProbOracleComp.eval_runState,
+    eval_roHandler, eval_sampleBits, pmf_norm]
   have hinner (enc : BitString bCt × K) :
       ((BitString.uniformList w).bind fun rawOtp => (BitString.uniformList w).bind fun rawPc =>
         (ProbOracleComp.runWith (roDistHandler w)
@@ -438,7 +455,7 @@ theorem eval_pcPreCompIdealGame (S : SeededKEM Seed (BitString bBlind) PK SK (Bi
     simpa only [pmf_norm, Function.comp_def] using h2
   simp_rw [hinner, PMF.bind_const, PMF.map, Function.comp_def]
 
-/-- **Pre-compromise session-key & transcript indistinguishability (§7.1.2):** given an ideal
+/-- **Pre-compromise session-key & transcript indistinguishability (§8.1.2):** given an ideal
 uniform symmetric-PAKE key `SK ← U(BitString bSk)`, any `qMax`-query ROM adversary distinguishes
 real `PC` execution from independent uniform transcript and session key with advantage
 `≤ qMax / 2 ^ bSk`. -/
@@ -457,17 +474,18 @@ theorem apake_preCompromise_keyInd_le
       (ProbComp.eval (S.encaps pk)).bind fun enc =>
       (BitString.uniformList w).bind fun rawOtp => (BitString.uniformList w).bind fun rawPc =>
       (PMF.uniformOfFintype (BitString bSk)).bind fun sk =>
-      let encC := pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+      let (st, ch) := pcChallengeOfEnc enc kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+        (fun _ _ => pcKdfSplit rawPc)
       (ProbOracleComp.runWith (roDistHandler w)
-        (A ⟨encC, BitString.ofList bKc rawPc, BitString.ofList bKc (rawPc.drop bKc),
-          BitString.ofList bKey (rawPc.drop (bKc + bKc))⟩)
-        [(pcConfirmKey encTh encK sk th encC enc.2, rawPc), (pcOtpKey sk, rawOtp)]).map Prod.fst :=
-    by
+        (A ⟨ch.encC, ch.clientConfirm, st.serverConfirm, st.serverKey⟩)
+        [(pcConfirmKey encTh encK sk th ch.encC enc.2, rawPc), (pcOtpKey sk, rawOtp)]).map
+        Prod.fst := by
     simp only [pcPreCompRealGame, ProbOracleComp.eval_runState, eval_roHandler, eval_sampleBits,
       BitString.eval_sampleList, pmf_norm]
     pmf_swap
   rw [Experiment.advantage, hreal, eval_pcPreCompIdealGame S pk kemBlind hbOtp hbPc A,
     ← Game.closeTo_iff_advantage_le, coe_nat_div_pow_eq_mul_inv]
+  dsimp only [pcChallengeOfEnc, pcKdfSplit]
   peel_binds enc rawOtp rawPc
   simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
     closeTo_drop_two_cache_entries (α := BitString bSk) w
@@ -482,51 +500,267 @@ theorem apake_preCompromise_keyInd_le
         simp [pcConfirmKey, pcOtpKey, tagPc, tagOtp] at ht)
       rawPc rawOtp _ (hQ _)
 
-/-- Pre-compromise mutual-authentication forgery game (§7.1.2): against uniform secret `SK`, a
-`qMax`-query adversary `F` outputs `(enc_c, k, tag)` and wins if `tag` matches `client_confirm`
-(`isServerConfirm = false`) or `server_confirm` (`isServerConfirm = true`). -/
-noncomputable def pcPreCompForgeGame (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (th : Th)
-    (isServerConfirm : Bool)
-    (F : FunctionOracleComp Unit (BitString (bCt + bBlind) × K × BitString bKc)) : Game :=
+/-- Pre-compromise server-impersonation (`client_confirm` forgery) experiment (§8.1.2): against
+uniform `SK`, the adversary speaks first with `ch : PCChallenge`, and the honest client runs
+`pcRespond` using lazy-RO `KDF(SK, "OTP")` and `KDF(SK, "PC" || ...)` queries, accepting iff
+`pcRespond` returns `some _`. -/
+noncomputable def pcPreCompClientConfirmForgeGame
+    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
+    (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (seed : Seed) (th : Th)
+    (F : FunctionOracleComp Unit (PCChallenge bCt bBlind bKc)) : Game :=
   (PMF.uniformOfFintype (BitString bSk)).bind fun sk =>
-  (ProbOracleComp.runWith (roDistHandler w) F []).bind fun ((encC, k, tag), cache) =>
-  (roDistHandler w ((), pcConfirmKey encTh encK sk th encC k) cache).map fun (raw, _) =>
-    decide (tag = BitString.ofList bKc (raw.drop (if isServerConfirm then bKc else 0)))
+  (ProbOracleComp.runWith (roDistHandler w) F []).bind fun (ch, cache) =>
+  (roDistHandler w ((), pcOtpKey sk) cache).bind fun (rawOtp, cache₁) =>
+  let otpPad := BitString.ofList (bCt + bBlind) rawOtp
+  let (ct, kemBlind) := pcDecryptPayload ch.encC otpPad
+  let keys := S.deriveKeyPair (S.deriveKemSeed seed kemBlind)
+  match S.decaps keys.2 ct with
+  | none => PMF.pure (pcRespond S seed otpPad (fun _ _ => pcKdfSplit (bKey := 0) []) ch).isSome
+  | some k =>
+    (roDistHandler w ((), pcConfirmKey encTh encK sk th ch.encC k) cache₁).map fun (rawPc, _) =>
+      (pcRespond S seed otpPad (fun _ _ => pcKdfSplit (bKey := 0) rawPc) ch).isSome
 
-/-- **Pre-compromise mutual authentication bound (§7.1.2):** without knowing uniform `SK`, forging
-either `client_confirm` or `server_confirm` succeeds with probability
+private theorem succProbability_le_add_advantage (g₁ g₂ : Game) :
+    Game.succProbability g₁ ≤ Game.succProbability g₂ + Game.advantage g₁ g₂ := by
+  rw [Game.advantage, NNReal.nnDist_eq]
+  exact tsub_le_iff_left.mp (le_max_left _ _)
+
+private theorem succProbability_rawPc_verify_eq {α : Type} {bKc bKey w : ℕ} (hbKc : bKc + bKc ≤ w)
+    (μ : PMF α) (run : α → BitString bKc → PMF (BitString bKc)) :
+    Game.succProbability (μ.bind fun a => (BitString.uniformList w).bind fun rawPc =>
+        (run a (BitString.ofList bKc rawPc)).map fun sc' =>
+          (pcVerify (bKey := bKey) ⟨BitString.ofList bKc (rawPc.drop bKc),
+            BitString.ofList bKey (rawPc.drop (bKc + bKc))⟩ sc').isSome) =
+      (2 ^ bKc : ℝ≥0)⁻¹ := by
+  have hg : (μ.bind fun a => (BitString.uniformList w).bind fun rawPc =>
+        (run a (BitString.ofList bKc rawPc)).map fun sc' =>
+          (pcVerify (bKey := bKey) ⟨BitString.ofList bKc (rawPc.drop bKc),
+            BitString.ofList bKey (rawPc.drop (bKc + bKc))⟩ sc').isSome) =
+      (μ.bind fun a => (PMF.uniformOfFintype (BitString bKc)).map fun cc => (a, cc)).bind
+        fun st => (PMF.uniformOfFintype (BitString bKc)).bind fun sc =>
+          (run st.1 st.2).map fun sc' => decide (sc' = sc) := by
+    have hv (sc sc' : BitString bKc) (key : BitString bKey) :
+        (pcVerify ⟨sc, key⟩ sc').isSome = decide (sc' = sc) := by
+      simp only [isSome_pcVerify, eq_comm]
+    simp only [hv, pmf_norm]
+    refine congrArg _ (funext fun a => ?_)
+    have hsp := congrArg (fun ν => ν.bind fun p : BitString bKc × BitString bKc =>
+      (run a p.1).map fun sc' => decide (sc' = p.2)) (map_splitBits_uniformList hbKc)
+    simpa only [pmf_norm, Function.comp_def] using hsp
+  rw [hg, Game.succProbability_bind_uniformOfFintype_decide_eq, BitString.card, Nat.cast_pow,
+    Nat.cast_ofNat]
+
+private theorem pc_tag_disj (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
+    (sk₁ sk₂ : BitString bSk) (th : Th) (encC : BitString (bCt + bBlind)) (k : K) :
+    pcOtpKey sk₁ ≠ pcConfirmKey encTh encK sk₂ th encC k := fun he => by
+  have ht := congrArg (List.take 1) he
+  simp [pcOtpKey, pcConfirmKey, tagOtp, tagPc] at ht
+
+private theorem pcClientConfirm_miss_le
+    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
+    (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (seed : Seed) (th : Th) (hbKc : bKc ≤ w)
+    (sk : BitString bSk) (ch : PCChallenge bCt bBlind bKc) (pre : List (List Bool × List Bool))
+    (hpre : ∀ e ∈ pre, ¬ (e.1 = pcOtpKey sk ∨
+      ∃ (th' : Th) (encC' : BitString (bCt + bBlind)) (k' : K),
+        e.1 = pcConfirmKey (bCt := bCt) (bBlind := bBlind) encTh encK sk th' encC' k')) :
+    ((roDistHandler w ((), pcOtpKey sk) pre).bind fun (rawOtp, cache₁) =>
+      let otpPad := BitString.ofList (bCt + bBlind) rawOtp
+      let (ct, kemBlind) := pcDecryptPayload ch.encC otpPad
+      let keys := S.deriveKeyPair (S.deriveKemSeed seed kemBlind)
+      match S.decaps keys.2 ct with
+      | none =>
+        PMF.pure (pcRespond S seed otpPad (fun _ _ => pcKdfSplit (bKey := 0) []) ch).isSome
+      | some k =>
+        (roDistHandler w ((), pcConfirmKey encTh encK sk th ch.encC k) cache₁).map
+          fun (rawPc, _) =>
+            (pcRespond S seed otpPad (fun _ _ => pcKdfSplit (bKey := 0) rawPc) ch).isSome)
+      true ≤ (2 ^ bKc : ℝ≥0∞)⁻¹ := by
+  have hlkO : pre.lookup (pcOtpKey sk) = none :=
+    List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun hq => hpre e he (Or.inl hq.symm)
+  dsimp only [roDistHandler]
+  rw [Cslib.memoize_of_none _ _ _ hlkO]
+  simp only [pmf_norm, PMF.bind_apply]
+  calc _ ≤ ∑' rawOtp, BitString.uniformList w rawOtp * (2 ^ bKc : ℝ≥0∞)⁻¹ := by
+        refine tsum_le_tsum fun rawOtp => mul_le_mul_of_nonneg_left ?_ zero_le
+        set otpPad := BitString.ofList (bCt + bBlind) rawOtp
+        cases hdec : S.decaps (S.deriveKeyPair
+            (S.deriveKemSeed seed (pcDecryptPayload ch.encC otpPad).2)).2
+            (pcDecryptPayload ch.encC otpPad).1 with
+        | none => simp [pcRespond, hdec]
+        | some k =>
+          have hlkP : pre.lookup (pcConfirmKey encTh encK sk th ch.encC k) = none :=
+            List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun hq =>
+              hpre e he (Or.inr ⟨th, ch.encC, k, hq.symm⟩)
+          have hlkC : ((pcOtpKey sk, rawOtp) :: pre).lookup
+              (pcConfirmKey encTh encK sk th ch.encC k) = none := by
+            simp [List.lookup_cons,
+              beq_eq_false_iff_ne.mpr (pc_tag_disj encTh encK sk sk th ch.encC k).symm, hlkP]
+          dsimp only
+          rw [Cslib.memoize_of_none _ _ _ hlkC]
+          simp only [pmf_norm]
+          have hresp : (fun v => (pcRespond S seed otpPad
+              (fun _ _ => pcKdfSplit (bKey := 0) v) ch).isSome) =
+              (fun x => decide (x = ch.clientConfirm)) ∘ BitString.ofList bKc := by
+            funext v
+            simp only [Function.comp_apply, pcRespond, pcKdfSplit, hdec]
+            split_ifs with heq <;> simp [heq]
+          change ((BitString.uniformList w).map fun v => (pcRespond S seed otpPad
+            (fun _ _ => pcKdfSplit (bKey := 0) v) ch).isSome) true ≤ _
+          rw [hresp, ← PMF.map_comp, map_ofList_uniformList hbKc, PMF.map_apply,
+            tsum_eq_single ch.clientConfirm]
+          · simp [PMF.uniformOfFintype_apply]
+          · intro x hx
+            simp [hx]
+    _ = (2 ^ bKc : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
+/-- **Pre-compromise server-impersonation (`client_confirm` forgery) bound (§8.1.2):** without
+knowing uniform `SK`, forging a `PCChallenge` accepted by `pcRespond` succeeds with probability
 `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc`. -/
-theorem apake_preCompromise_auth_le (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (th : Th)
-    (isServerConfirm : Bool) (hbKc : bKc + bKc ≤ w)
-    (F : FunctionOracleComp Unit (BitString (bCt + bBlind) × K × BitString bKc))
+theorem apake_preCompromise_clientConfirm_auth_le
+    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
+    (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (seed : Seed) (th : Th) (hbKc : bKc ≤ w)
+    (F : FunctionOracleComp Unit (PCChallenge bCt bBlind bKc))
     {qMax : ℕ} (hQ : F.IsQueryBounded qMax) :
-    Game.succProbability (pcPreCompForgeGame (bSk := bSk) (w := w) encTh encK th isServerConfirm
-        F) ≤
+    Game.succProbability (pcPreCompClientConfirmForgeGame (bSk := bSk) (w := w) S encTh encK
+        seed th F) ≤
       (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) + (2 ^ bKc : ℝ≥0)⁻¹ := by
-  have hoff : (if isServerConfirm then bKc else 0) + bKc ≤ w := by
-    cases isServerConfirm <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-  let ext (y : BitString (bCt + bBlind) × K × BitString bKc) :
-      Option (BitString bKc × (BitString bSk → List Bool)) :=
-    match y with
-    | (encC, k, tag) => some (tag, fun sk => pcConfirmKey encTh encK sk th encC k)
-  refine ro_forge_prob_le_of_injective hoff F hQ ext ?_
-  intro y h tgt hxt
-  rcases y with ⟨encC, k, tag⟩
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (Option.some.inj hxt)
-  exact fun _ _ he => congrArg PCQuery.sk
-    ((encPCQuery encTh encK).injective (List.append_cancel_left he))
+  let pred (key : List Bool) (sk : BitString bSk) : Prop :=
+    key = pcOtpKey sk ∨
+    ∃ (th' : Th) (encC' : BitString (bCt + bBlind)) (k' : K),
+      key = pcConfirmKey (bCt := bCt) (bBlind := bBlind) encTh encK sk th' encC' k'
+  have hsub : ∀ key, {sk : BitString bSk | pred key sk}.Subsingleton := by
+    intro key
+    rintro s₁ (h₁ | ⟨t₁, e₁, k₁, h₁⟩) s₂ (h₂ | ⟨t₂, e₂, k₂, h₂⟩)
+    · exact (encBitString bSk).injective (List.append_cancel_left (h₁.symm.trans h₂))
+    · exact (pc_tag_disj encTh encK s₁ s₂ t₂ e₂ k₂ (h₁.symm.trans h₂)).elim
+    · exact (pc_tag_disj encTh encK s₂ s₁ t₁ e₁ k₁ (h₂.symm.trans h₁)).elim
+    · exact congrArg PCQuery.sk
+        ((encPCQuery encTh encK).injective (List.append_cancel_left (h₁.symm.trans h₂)))
+  refine ENNReal.coe_le_coe.mp ?_
+  rw [Game.coe_succProbability_ennreal, ENNReal.coe_add, coe_nat_div_pow_eq_mul_inv,
+    ENNReal.coe_inv (pow_ne_zero bKc two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat]
+  simpa only [pcPreCompClientConfirmForgeGame, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+    ro_bind_check_le_with_init (α := BitString bSk) w (fun _ => [])
+      (fun sk ch cache =>
+        (roDistHandler w ((), pcOtpKey sk) cache).bind fun (rawOtp, cache₁) =>
+        let otpPad := BitString.ofList (bCt + bBlind) rawOtp
+        let (ct, kemBlind) := pcDecryptPayload ch.encC otpPad
+        let keys := S.deriveKeyPair (S.deriveKemSeed seed kemBlind)
+        match S.decaps keys.2 ct with
+        | none =>
+          PMF.pure (pcRespond S seed otpPad (fun _ _ => pcKdfSplit (bKey := 0) []) ch).isSome
+        | some k =>
+          (roDistHandler w ((), pcConfirmKey encTh encK sk th ch.encC k) cache₁).map
+            fun (rawPc, _) =>
+              (pcRespond S seed otpPad (fun _ _ => pcKdfSplit (bKey := 0) rawPc) ch).isSome)
+      pred hsub (fun _ _ h => (List.not_mem_nil h).elim)
+      (fun sk ch pre hpre => by
+        rw [List.append_nil]
+        exact pcClientConfirm_miss_le S encTh encK seed th hbKc sk ch pre hpre)
+      F hQ
 
-/-- Specialization when `bKc ≤ bSk`: forging either confirmation tag succeeds with probability at
-most `(qMax + 1) / 2 ^ bKc`. -/
-theorem apake_preCompromise_auth_le_of_le (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
-    (th : Th) (isServerConfirm : Bool) (hbKc : bKc + bKc ≤ w) (hKle : bKc ≤ bSk)
-    (F : FunctionOracleComp Unit (BitString (bCt + bBlind) × K × BitString bKc))
-    {qMax : ℕ} (hQ : F.IsQueryBounded qMax) :
-    Game.succProbability (pcPreCompForgeGame (bSk := bSk) (w := w) encTh encK th isServerConfirm
-        F) ≤
+/-- Pre-compromise client-impersonation (`server_confirm` forgery) experiment (§8.1.2): honest
+server runs `pcChallengeOfEnc` over uniform `SK`, populates `H("OTP", SK)` and
+`H("PC", SK, th, enc_c, k)` in the lazy RO, sends `ch : PCChallenge` to `F`, and accepts iff
+`pcVerify st out.1` succeeds. -/
+noncomputable def pcPreCompServerConfirmForgeGame
+    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
+    (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (pk : PK) (kemBlind : BitString bBlind)
+    (th : Th)
+    (F : PCChallenge bCt bBlind bKc → FunctionOracleComp Unit (BitString bKc)) : Experiment := do
+  let sk ← sampleBits bSk
+  let enc ← S.encaps pk
+  let rawOtp ← BitString.sampleList w
+  let rawPc ← BitString.sampleList w
+  let (st, ch) := pcChallengeOfEnc enc kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+    (fun _ _ => pcKdfSplit (bKey := 0) rawPc)
+  let initCache : List (List Bool × List Bool) :=
+    [(pcConfirmKey encTh encK sk th ch.encC enc.2, rawPc), (pcOtpKey sk, rawOtp)]
+  let out ← ((F ch).runState (roHandler w)).run initCache
+  return (pcVerify st out.1).isSome
+
+/-- **Pre-compromise client-impersonation (`server_confirm` forgery) bound (§8.1.2):** after
+observing `PC.Challenge` under uniform `SK`, any `qMax`-query ROM forger passes `pcVerify` with
+probability `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc`. -/
+theorem apake_preCompromise_serverConfirm_auth_le
+    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
+    (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (pk : PK) (kemBlind : BitString bBlind)
+    (th : Th) (hbKc : bKc + bKc ≤ w)
+    (F : PCChallenge bCt bBlind bKc → FunctionOracleComp Unit (BitString bKc))
+    {qMax : ℕ} (hQ : ∀ ch, (F ch).IsQueryBounded qMax) :
+    Game.succProbability (ProbComp.eval
+        (pcPreCompServerConfirmForgeGame (bSk := bSk) (w := w) S encTh encK pk kemBlind th F)) ≤
+      (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) + (2 ^ bKc : ℝ≥0)⁻¹ := by
+  let mk (enc : BitString bCt × K) (rawOtp rawPc : List Bool) :=
+    pcChallengeOfEnc enc kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+      (fun _ _ => pcKdfSplit (bKc := bKc) (bKey := 0) rawPc)
+  let gDrop : Game :=
+    (ProbComp.eval (S.encaps pk)).bind fun enc =>
+    (BitString.uniformList w).bind fun rawOtp => (BitString.uniformList w).bind fun rawPc =>
+    ((ProbOracleComp.runWith (roDistHandler w) (F (mk enc rawOtp rawPc).2) []).map Prod.fst).map
+      fun sc' => (pcVerify (mk enc rawOtp rawPc).1 sc').isSome
+  have hhop : Game.advantage (ProbComp.eval
+      (pcPreCompServerConfirmForgeGame (bSk := bSk) (w := w) S encTh encK pk kemBlind th F)) gDrop ≤
+      (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) := by
+    have hreal : ProbComp.eval (pcPreCompServerConfirmForgeGame (bSk := bSk) (w := w) S encTh encK
+        pk kemBlind th F) =
+        (ProbComp.eval (S.encaps pk)).bind fun enc =>
+        (BitString.uniformList w).bind fun rawOtp => (BitString.uniformList w).bind fun rawPc =>
+        let p := mk enc rawOtp rawPc
+        ((PMF.uniformOfFintype (BitString bSk)).bind fun sk =>
+          (ProbOracleComp.runWith (roDistHandler w) (F p.2)
+            [(pcConfirmKey encTh encK sk th p.2.encC enc.2, rawPc), (pcOtpKey sk, rawOtp)]).map
+            Prod.fst).map fun sc' => (pcVerify p.1 sc').isSome := by
+      simp only [pcPreCompServerConfirmForgeGame, mk, ProbOracleComp.eval_runState, eval_roHandler,
+        eval_sampleBits, BitString.eval_sampleList, pmf_norm]
+      pmf_swap
+    rw [hreal, ← Game.closeTo_iff_advantage_le, coe_nat_div_pow_eq_mul_inv]
+    dsimp only [gDrop]
+    peel_binds enc rawOtp rawPc
+    simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+      (closeTo_drop_two_cache_entries (α := BitString bSk) w
+        (fun sk => pcConfirmKey encTh encK sk th (mk enc rawOtp rawPc).2.encC enc.2)
+        (pcOtpKey (bSk := bSk))
+        (fun _ _ he => congrArg PCQuery.sk
+          ((encPCQuery encTh encK).injective (List.append_cancel_left he)))
+        (fun _ _ he => (encBitString bSk).injective (List.append_cancel_left he))
+        (fun _ _ he => (pc_tag_disj encTh encK _ _ _ _ _ he.symm).elim)
+        rawPc rawOtp _ (hQ _)).map _
+  have hguess : Game.succProbability gDrop = (2 ^ bKc : ℝ≥0)⁻¹ := by
+    have hg : gDrop =
+        ((ProbComp.eval (S.encaps pk)).bind fun enc =>
+          (BitString.uniformList w).map fun rawOtp =>
+            pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp)).bind
+          fun encC => (BitString.uniformList w).bind fun rawPc =>
+          ((ProbOracleComp.runWith (roDistHandler w)
+            (F ⟨encC, BitString.ofList bKc rawPc⟩) []).map Prod.fst).map fun sc' =>
+            (pcVerify (bKey := 0) ⟨BitString.ofList bKc (rawPc.drop bKc),
+              BitString.ofList 0 (rawPc.drop (bKc + bKc))⟩ sc').isSome := by
+      simp only [gDrop, mk, pcChallengeOfEnc, pcKdfSplit, pmf_norm, Function.comp_def]
+    rw [hg]
+    exact succProbability_rawPc_verify_eq (bKey := 0) hbKc _
+      (fun encC cc => (ProbOracleComp.runWith (roDistHandler w) (F ⟨encC, cc⟩) []).map Prod.fst)
+  calc _ ≤ Game.succProbability gDrop + Game.advantage (ProbComp.eval
+        (pcPreCompServerConfirmForgeGame (bSk := bSk) (w := w) S encTh encK pk kemBlind th F))
+        gDrop := succProbability_le_add_advantage _ _
+    _ ≤ (2 ^ bKc : ℝ≥0)⁻¹ + (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) := by
+        rw [hguess]
+        gcongr
+    _ = (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) + (2 ^ bKc : ℝ≥0)⁻¹ := add_comm _ _
+
+/-- Specialization of `apake_preCompromise_serverConfirm_auth_le` when `bKc ≤ bSk`: forging
+`server_confirm` succeeds with probability at most `(qMax + 1) / 2 ^ bKc`. -/
+theorem apake_preCompromise_serverConfirm_auth_le_of_le
+    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
+    (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (pk : PK) (kemBlind : BitString bBlind)
+    (th : Th) (hbKc : bKc + bKc ≤ w) (hKle : bKc ≤ bSk)
+    (F : PCChallenge bCt bBlind bKc → FunctionOracleComp Unit (BitString bKc))
+    {qMax : ℕ} (hQ : ∀ ch, (F ch).IsQueryBounded qMax) :
+    Game.succProbability (ProbComp.eval
+        (pcPreCompServerConfirmForgeGame (bSk := bSk) (w := w) S encTh encK pk kemBlind th F)) ≤
       ((qMax + 1 : ℕ) : ℝ≥0) / (2 ^ bKc : ℝ≥0) := by
-  have h := apake_preCompromise_auth_le (bSk := bSk) (w := w) encTh encK th isServerConfirm hbKc
-    F hQ
+  have h := apake_preCompromise_serverConfirm_auth_le (bSk := bSk) (w := w) S encTh encK pk
+    kemBlind th hbKc F hQ
   have hpow : (2 ^ bKc : ℝ≥0) ≤ (2 ^ bSk : ℝ≥0) := by
     exact_mod_cast Nat.pow_le_pow_right (by decide : 0 < 2) hKle
   have hdiv : (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) ≤ (qMax : ℝ≥0) / (2 ^ bKc : ℝ≥0) :=
@@ -539,28 +773,31 @@ theorem apake_preCompromise_auth_le_of_le (encTh : Th ↪ List Bool) (encK : K �
 
 end PreCompromise
 
-/-! ### Section 4: Post-Compromise (Stolen Verifier) Security Reductions (§7.1, §10.5) -/
+/-! ### Section 4: Post-Compromise (Stolen Verifier) Security Reductions (§8.1, §11.5) -/
 
 section PostCompromise
 variable {bSk bCt bBlind bKc bKey w : ℕ} {Seed V PK SK Th K : Type}
 
-/-- Explicit KEM `IND-CPA` reduction for post-compromise session-key indistinguishability. -/
+/-- Explicit single-session KEM `IND-CPA` reduction for post-compromise session-key
+indistinguishability (§8.1, §11.5), forming `(st, chPc)` directly via `pcChallengeOfEnc`. -/
 noncomputable def apakeKemDistinguisher (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
     (v : V) (kemBlind : BitString bBlind) (sk : BitString bSk) (th : Th)
     (A : PCPostCompView bCt bBlind bKc bKey V PK → FunctionOracleComp Unit Bool)
     (ch : KEM.Challenge PK (BitString bCt) K) : Experiment := do
   let rawOtp ← BitString.sampleList w
   let rawPc ← BitString.sampleList w
-  let encC := pcEncryptPayload ch.ct kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+  let (st, chPc) := pcChallengeOfEnc (ch.ct, ch.key) kemBlind
+    (BitString.ofList (bCt + bBlind) rawOtp) (fun _ _ => pcKdfSplit rawPc)
   let initCache : List (List Bool × List Bool) :=
-    [(pcConfirmKey encTh encK sk th encC ch.key, rawPc), (pcOtpKey sk, rawOtp)]
-  let out ← ((A ⟨⟨v, ch.pk, kemBlind⟩, ⟨encC, BitString.ofList bKc rawPc,
-    BitString.ofList bKc (rawPc.drop bKc),
-    BitString.ofList bKey (rawPc.drop (bKc + bKc))⟩⟩).runState (roHandler w)).run initCache
+    [(pcConfirmKey encTh encK sk th chPc.encC ch.key, rawPc), (pcOtpKey sk, rawOtp)]
+  let out ← ((A ⟨⟨v, ch.pk, kemBlind⟩,
+    ⟨chPc.encC, chPc.clientConfirm, st.serverConfirm, st.serverKey⟩⟩).runState
+    (roHandler w)).run initCache
   return out.1
 
-/-- Real post-compromise passive `PC` game (§7.1, §10.5): adversary receives stolen verifier
-`(v, pk, kem_blind)`, knows `SK` and `th`, and observes the `PC` transcript and session key. -/
+/-- Real post-compromise passive `PC` game (§8.1, §11.5): adversary receives stolen verifier
+`(v, pk, kem_blind)` (with `v` fixed independently of `sampleSeed`, reflecting an uninverted KSF),
+knows `SK` and `th`, and observes the `PC` transcript and session key (`th_out` omitted). -/
 noncomputable def pcPostCompRealGame
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (sampleSeed : ProbComp Seed) (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
@@ -587,7 +824,8 @@ noncomputable def pcPostCompIdealGame
     [(pcOtpKey sk, rawOtp)]
   return out.1
 
-/-- Uniform strict-PPT certificate for `apakeKemDistinguisher`. -/
+/-- Fixed-parameter strict-PPT (`IsPPTOn`) certificate for `apakeKemDistinguisher` (at fixed bit
+widths; family-uniform lifting over a security parameter `n : ℕ` is tracked in `#18075`). -/
 theorem isPPTOn_apakeKemDistinguisher (encV : V ↪ List Bool) (encPK : PK ↪ List Bool)
     (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
     (v : V) (kemBlind : BitString bBlind) (sk : BitString bSk) (th : Th)
@@ -608,11 +846,10 @@ theorem isPPTOn_apakeKemDistinguisher (encV : V ↪ List Bool) (encPK : PK ↪ L
           [(pcConfirmKey encTh encK sk th encC ch.key, rawPc), (pcOtpKey sk, rawOtp)])) := by
     realize_ppt [pcConfirmKey, pcOtpKey, tagPc, tagOtp]
   exact (hprep.bind hrun).congr fun ch => by
-    simp only [apakeKemDistinguisher, pmf_norm, PMF.map, Function.comp_def]
+    simp only [apakeKemDistinguisher, pcChallengeOfEnc, pcKdfSplit, pmf_norm, PMF.map,
+      Function.comp_def]
 
-/-- Dropping `pcConfirmKey` from the post-compromise RO cache over `k ← U(K)` shifts any
-`qMax`-query program's visible output by at most `qMax / |K|`. -/
-theorem closeTo_drop_pcConfirmKey [Fintype K] [Nonempty K] {α : Type}
+private theorem closeTo_drop_pcConfirmKey [Fintype K] [Nonempty K] {α : Type}
     (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
     (sk : BitString bSk) (th : Th) (encC : BitString (bCt + bBlind)) (rawPc rawOtp : List Bool)
     (prog : FunctionOracleComp Unit α) {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
@@ -625,9 +862,10 @@ theorem closeTo_drop_pcConfirmKey [Fintype K] [Nonempty K] {α : Type}
   closeTo_drop_cache_entry w _ (fun _ _ h => congrArg PCQuery.k
     ((encPCQuery encTh encK).injective (List.append_cancel_left h))) _ _ _ hQ
 
-/-- **Post-compromise session-key indistinguishability (§7.1, §10.5):** even with stolen server
-verifier `(v, pk, kem_blind)` and known `SK`, session-key secrecy reduces to the confirmation KEM's
-`IND-CPA` advantage plus `qMax / |K|`. -/
+/-- **Single-session post-compromise session-key indistinguishability (§8.1, §11.5):** with stolen
+server verifier `(v, pk, kem_blind)` (`v` independent of `sampleSeed`) and known `SK`, without a
+client `PC.Respond` decapsulation oracle, session-key secrecy reduces to confirmation KEM `IND-CPA`
+plus `qMax / |K|`. -/
 theorem apake_postCompromise_keyInd_le [Fintype K] [Nonempty K]
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (sampleSeed : ProbComp Seed) (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
@@ -659,8 +897,8 @@ theorem apake_postCompromise_keyInd_le [Fintype K] [Nonempty K]
           [(pcConfirmKey encTh encK sk th encC k, rawPc), (pcOtpKey sk, rawOtp)]).map Prod.fst :=
       by
       simp only [KEM.cpaExperiment, D, E, SeededKEM.toKEMForBlind, apakeKemDistinguisher,
-        ↓reduceIte, hsampleKey, ProbOracleComp.eval_runState, eval_roHandler,
-        BitString.eval_sampleList, pmf_norm]
+        pcChallengeOfEnc, pcKdfSplit, ↓reduceIte, hsampleKey, ProbOracleComp.eval_runState,
+        eval_roHandler, BitString.eval_sampleList, pmf_norm]
       pmf_swap
     have hrhs : ProbComp.eval (pcPostCompIdealGame (w := w) S sampleSeed v kemBlind sk A) =
         (ProbComp.eval E.keyGen).bind fun keys => (ProbComp.eval (S.encaps keys.1)).bind fun enc =>
@@ -695,24 +933,25 @@ theorem apake_postCompromise_keyInd_le [Fintype K] [Nonempty K]
   simp only [Experiment.advantage, indCpaAdvantage, hreal]
   game_trans [ProbComp.eval (E.cpaExperiment sampleKey D true)] using [le_rfl, hhop]
 
-/-- Explicit KEM `IND-CPA` reduction for post-compromise client impersonation (`server_confirm`
-forgery). -/
+/-- Explicit single-session KEM `IND-CPA` reduction for post-compromise client impersonation
+(`server_confirm` forgery), using `pcChallengeOfEnc` and `pcVerify` directly. -/
 noncomputable def apakeKemForgeDistinguisher (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
     (v : V) (kemBlind : BitString bBlind) (sk : BitString bSk) (th : Th)
     (F : PCForgeView bCt bBlind bKc V PK → FunctionOracleComp Unit (BitString bKc))
     (ch : KEM.Challenge PK (BitString bCt) K) : Experiment := do
   let rawOtp ← BitString.sampleList w
   let rawPc ← BitString.sampleList w
-  let encC := pcEncryptPayload ch.ct kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+  let (st, chPc) := pcChallengeOfEnc (ch.ct, ch.key) kemBlind
+    (BitString.ofList (bCt + bBlind) rawOtp) (fun _ _ => pcKdfSplit (bKey := 0) rawPc)
   let initCache : List (List Bool × List Bool) :=
-    [(pcConfirmKey encTh encK sk th encC ch.key, rawPc), (pcOtpKey sk, rawOtp)]
-  let out ← ((F ⟨⟨v, ch.pk, kemBlind⟩, ⟨encC, BitString.ofList bKc rawPc⟩⟩).runState
-    (roHandler w)).run initCache
-  return decide (out.1 = BitString.ofList bKc (rawPc.drop bKc))
+    [(pcConfirmKey encTh encK sk th chPc.encC ch.key, rawPc), (pcOtpKey sk, rawOtp)]
+  let out ← ((F ⟨⟨v, ch.pk, kemBlind⟩, chPc⟩).runState (roHandler w)).run initCache
+  return (pcVerify st out.1).isSome
 
-/-- Post-compromise client-impersonation experiment (§7.1, §10.5 `verifier-compromise`): adversary
-holds the full server verifier `(v, pk, kem_blind)` and knows `SK`, receives `(enc_c,
-client_confirm)`, queries `H`, and attempts to forge `server_confirm`. -/
+/-- Single-session post-compromise client-impersonation experiment (§8.1, §11.5): adversary holds
+stolen verifier `(v, pk, kem_blind)` (`v` fixed independently of `sampleSeed`) and known `SK`,
+receives `PC.Challenge` `(enc_c, client_confirm)` (without a client `PC.Respond` decapsulation
+oracle), queries `H`, and attempts to pass `pcVerify`. -/
 noncomputable def pcPostCompForgeGame
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (sampleSeed : ProbComp Seed) (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
@@ -723,55 +962,44 @@ noncomputable def pcPostCompForgeGame
   let enc ← S.encaps keys.1
   apakeKemForgeDistinguisher (w := w) encTh encK v kemBlind sk th F ⟨keys.1, enc.1, enc.2⟩
 
-/-- Intermediate post-compromise forgery game after dropping `pcConfirmKey` from the RO cache. -/
-noncomputable def pcPostCompForgeDropGame
+private noncomputable def pcPostCompForgeDropGame
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (sampleSeed : ProbComp Seed) (v : V) (kemBlind : BitString bBlind) (sk : BitString bSk)
     (F : PCForgeView bCt bBlind bKc V PK → FunctionOracleComp Unit (BitString bKc)) : Game :=
   (ProbComp.eval (S.toKEMForBlind sampleSeed kemBlind).keyGen).bind fun keys =>
   (ProbComp.eval (S.encaps keys.1)).bind fun enc =>
   (BitString.uniformList w).bind fun rawOtp => (BitString.uniformList w).bind fun rawPc =>
-  let encC := pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
-  ((ProbOracleComp.runWith (roDistHandler w)
-    (F ⟨⟨v, keys.1, kemBlind⟩, ⟨encC, BitString.ofList bKc rawPc⟩⟩)
-    [(pcOtpKey sk, rawOtp)]).map Prod.fst).map fun sc' =>
-    decide (sc' = BitString.ofList bKc (rawPc.drop bKc))
+  let (st, chPc) := pcChallengeOfEnc enc kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+    (fun _ _ => pcKdfSplit (bKey := 0) rawPc)
+  ((ProbOracleComp.runWith (roDistHandler w) (F ⟨⟨v, keys.1, kemBlind⟩, chPc⟩)
+    [(pcOtpKey sk, rawOtp)]).map Prod.fst).map fun sc' => (pcVerify st sc').isSome
 
-/-- Once `pcConfirmKey` is dropped from the cache, `server_confirm` is independent and uniform, so
-`pcPostCompForgeDropGame` succeeds with exact probability `(2 ^ bKc)⁻¹`. -/
-theorem succProbability_pcPostCompForgeDropGame
+private theorem succProbability_pcPostCompForgeDropGame
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
     (sampleSeed : ProbComp Seed) (v : V) (kemBlind : BitString bBlind) (sk : BitString bSk)
     (hbKc : bKc + bKc ≤ w)
     (F : PCForgeView bCt bBlind bKc V PK → FunctionOracleComp Unit (BitString bKc)) :
     Game.succProbability (pcPostCompForgeDropGame (w := w) S sampleSeed v kemBlind sk F) =
       (2 ^ bKc : ℝ≥0)⁻¹ := by
+  let run (p : PK × BitString (bCt + bBlind) × List Bool) (cc : BitString bKc) :
+      PMF (BitString bKc) :=
+    let (pk, encC, rawOtp) := p
+    (ProbOracleComp.runWith (roDistHandler w) (F ⟨⟨v, pk, kemBlind⟩, ⟨encC, cc⟩⟩)
+      [(pcOtpKey sk, rawOtp)]).map Prod.fst
   have hg : pcPostCompForgeDropGame (w := w) S sampleSeed v kemBlind sk F =
       ((ProbComp.eval (S.toKEMForBlind sampleSeed kemBlind).keyGen).bind fun keys =>
         (ProbComp.eval (S.encaps keys.1)).bind fun enc =>
-        (BitString.uniformList w).bind fun rawOtp =>
-        (PMF.uniformOfFintype (BitString bKc)).map fun cc =>
-          ((⟨⟨v, keys.1, kemBlind⟩,
-            ⟨pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp), cc⟩⟩ :
-            PCForgeView bCt bBlind bKc V PK), [(pcOtpKey sk, rawOtp)])).bind fun st =>
-      (PMF.uniformOfFintype (BitString bKc)).bind fun sc =>
-        ((ProbOracleComp.runWith (roDistHandler w) (F st.1) st.2).map Prod.fst).map
-          fun sc' => decide (sc' = sc) := by
-    dsimp only [pcPostCompForgeDropGame]
-    simp only [pmf_norm]
-    refine congrArg _ (funext fun keys => congrArg _ (funext fun enc =>
-      congrArg _ (funext fun rawOtp => ?_)))
-    have hsp := congrArg (fun μ => μ.bind fun p : BitString bKc × BitString bKc =>
-      ((ProbOracleComp.runWith (roDistHandler w)
-        (F ⟨⟨v, keys.1, kemBlind⟩,
-          ⟨pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp), p.1⟩⟩)
-        [(pcOtpKey sk, rawOtp)]).map Prod.fst).map fun sc' => decide (sc' = p.2))
-      (map_splitBits_uniformList hbKc)
-    simpa only [pmf_norm, Function.comp_def] using hsp
-  rw [hg, Game.succProbability_bind_uniformOfFintype_decide_eq, BitString.card, Nat.cast_pow,
-    Nat.cast_ofNat]
+        (BitString.uniformList w).map fun rawOtp =>
+          (keys.1, pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp),
+            rawOtp)).bind fun p => (BitString.uniformList w).bind fun rawPc =>
+        (run p (BitString.ofList bKc rawPc)).map fun sc' =>
+          (pcVerify (bKey := 0) ⟨BitString.ofList bKc (rawPc.drop bKc),
+            BitString.ofList 0 (rawPc.drop (bKc + bKc))⟩ sc').isSome := by
+    simp only [pcPostCompForgeDropGame, run, pcChallengeOfEnc, pcKdfSplit, pmf_norm,
+      Function.comp_def]
+  rw [hg]
+  exact succProbability_rawPc_verify_eq hbKc _ run
 
-/-- Internal state bundle for certifying `apakeKemForgeDistinguisher` without nested pairs. -/
 private structure PCForgeRunInput (bCt bBlind bKc : ℕ) (V PK : Type) where
   view : PCForgeView bCt bBlind bKc V PK
   cache : List (List Bool × List Bool)
@@ -783,7 +1011,8 @@ private enc_structure encPCForgeRunInput (encV : V ↪ List Bool) (encPK : PK �
   cache : (encMemoCache encBits encBits),
   expectedConfirm : (encBitString bKc)
 
-/-- Uniform strict-PPT certificate for `apakeKemForgeDistinguisher`. -/
+/-- Fixed-parameter strict-PPT (`IsPPTOn`) certificate for `apakeKemForgeDistinguisher` (at fixed
+bit widths; family-uniform lifting over a security parameter `n : ℕ` is tracked in `#18075`). -/
 theorem isPPTOn_apakeKemForgeDistinguisher (encV : V ↪ List Bool) (encPK : PK ↪ List Bool)
     (encTh : Th ↪ List Bool) (encK : K ↪ List Bool)
     (v : V) (kemBlind : BitString bBlind) (sk : BitString bSk) (th : Th)
@@ -792,7 +1021,7 @@ theorem isPPTOn_apakeKemForgeDistinguisher (encV : V ↪ List Bool) (encPK : PK 
     IsPPTOn (encKemChallenge encPK (encBitString bCt) encK) encBool
       (apakeKemForgeDistinguisher (w := w) encTh encK v kemBlind sk th F) := by
   have hrun : IsPPTOn (encPCForgeRunInput encV encPK) encBool
-      (fun inp => (fun out => decide (out.1 = inp.expectedConfirm)) <$>
+      (fun inp => (fun out => decide (inp.expectedConfirm = out.1)) <$>
         ((F inp.view).runState (roHandler w)).run inp.cache) :=
     (isPPTOn_runState_roHandler w hF
       (prepare := PCForgeRunInput.view) (initial := PCForgeRunInput.cache)
@@ -807,11 +1036,13 @@ theorem isPPTOn_apakeKemForgeDistinguisher (encV : V ↪ List Bool) (encPK : PK 
           BitString.ofList bKc (rawPc.drop bKc)⟩) := by
     realize_ppt [pcConfirmKey, pcOtpKey, tagPc, tagOtp]
   exact (hprep.bind hrun).congr fun ch => by
-    simp only [apakeKemForgeDistinguisher, pmf_norm, PMF.map, Function.comp_def]
+    simp only [apakeKemForgeDistinguisher, pcChallengeOfEnc, pcKdfSplit, isSome_pcVerify,
+      pmf_norm, PMF.map, Function.comp_def]
 
-/-- **Post-compromise client-impersonation resistance (§7.1, §10.5):** even after complete
-server-verifier compromise (`(v, pk, kem_blind)` leaked and `SK` known to the adversary), forging
-`server_confirm` succeeds with probability at most
+/-- **Single-session post-compromise client-impersonation resistance (§8.1, §11.5):** with stolen
+server verifier `(v, pk, kem_blind)` (`v` independent of `sampleSeed`) and known `SK`, without a
+client `PC.Respond` decapsulation oracle (§11.5 requires `IND-CCA` when a decapsulation oracle is
+exposed), passing `pcVerify` succeeds with probability at most
 `indCpaAdvantage + qMax / |K| + 1 / 2 ^ bKc`. -/
 theorem apake_postCompromise_clientAuth_le [Fintype K] [Nonempty K]
     (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
@@ -834,35 +1065,32 @@ theorem apake_postCompromise_clientAuth_le [Fintype K] [Nonempty K]
     have hlhs : gIndT =
         (ProbComp.eval E.keyGen).bind fun keys => (ProbComp.eval (S.encaps keys.1)).bind fun enc =>
         (BitString.uniformList w).bind fun rawOtp => (BitString.uniformList w).bind fun rawPc =>
-        let encC := pcEncryptPayload enc.1 kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+        let (st, chPc) := pcChallengeOfEnc enc kemBlind (BitString.ofList (bCt + bBlind) rawOtp)
+          (fun _ _ => pcKdfSplit (bKey := 0) rawPc)
         ((PMF.uniformOfFintype K).bind fun k =>
-          (ProbOracleComp.runWith (roDistHandler w)
-            (F ⟨⟨v, keys.1, kemBlind⟩, ⟨encC, BitString.ofList bKc rawPc⟩⟩)
-            [(pcConfirmKey encTh encK sk th encC k, rawPc), (pcOtpKey sk, rawOtp)]).map
-            Prod.fst).map fun sc' => decide (sc' = BitString.ofList bKc (rawPc.drop bKc)) := by
+          (ProbOracleComp.runWith (roDistHandler w) (F ⟨⟨v, keys.1, kemBlind⟩, chPc⟩)
+            [(pcConfirmKey encTh encK sk th chPc.encC k, rawPc), (pcOtpKey sk, rawOtp)]).map
+            Prod.fst).map fun sc' => (pcVerify st sc').isSome := by
       simp only [gIndT, KEM.cpaExperiment, D, E, SeededKEM.toKEMForBlind,
-        apakeKemForgeDistinguisher, ↓reduceIte, hsampleKey, ProbOracleComp.eval_runState,
-        eval_roHandler, BitString.eval_sampleList, pmf_norm]
+        apakeKemForgeDistinguisher, pcChallengeOfEnc, pcKdfSplit, ↓reduceIte, hsampleKey,
+        ProbOracleComp.eval_runState, eval_roHandler, BitString.eval_sampleList, pmf_norm]
       pmf_swap
     rw [hlhs, ← Game.closeTo_iff_advantage_le, coe_nat_div_eq_mul_inv Fintype.card_ne_zero]
     dsimp only [gDrop, pcPostCompForgeDropGame]
     peel_binds keys enc rawOtp rawPc
     exact (closeTo_drop_pcConfirmKey encTh encK sk th _ rawPc rawOtp _ (hQ _)).map _
-  have hle (g₁ g₂ : Game) : Game.succProbability g₁ ≤
-      Game.succProbability g₂ + Game.advantage g₁ g₂ := by
-    rw [Game.advantage, NNReal.nnDist_eq]
-    exact tsub_le_iff_left.mp (le_max_left _ _)
   have hguess := succProbability_pcPostCompForgeDropGame (w := w) S sampleSeed v kemBlind sk hbKc F
   rw [show ProbComp.eval (pcPostCompForgeGame (w := w) S sampleSeed encTh encK v kemBlind sk th F) =
     ProbComp.eval (E.cpaExperiment sampleKey D false) by
     simp only [KEM.cpaExperiment, pcPostCompForgeGame, E, D, SeededKEM.toKEMForBlind,
       Bool.false_eq_true, ↓reduceIte, pmf_norm]]
   calc Game.succProbability (ProbComp.eval (E.cpaExperiment sampleKey D false))
-      ≤ Game.succProbability gIndT + indCpaAdvantage E sampleKey D := hle _ _
+      ≤ Game.succProbability gIndT + indCpaAdvantage E sampleKey D :=
+        succProbability_le_add_advantage _ _
     _ ≤ (Game.succProbability gDrop + Game.advantage gIndT gDrop) +
           indCpaAdvantage E sampleKey D := by
         gcongr
-        exact hle _ _
+        exact succProbability_le_add_advantage _ _
     _ ≤ ((2 ^ bKc : ℝ≥0)⁻¹ + (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0)) +
           indCpaAdvantage E sampleKey D := by
         rw [hguess]
@@ -881,67 +1109,121 @@ private noncomputable def toySeededKEM :
     where
   deriveKemSeed seed blind := seed + blind
   deriveKeyPair s := (s, s)
-  encaps _ := do let ct ← sampleBits 8; let k ← sampleBits 8; return (ct, k)
+  encaps _ := do let k ← sampleBits 8; return (k, k)
   decaps _ ct := some ct
 
-private example :
-    let z8 : BitString 8 := fun _ => false
-    let A : PCView 8 8 8 8 → FunctionOracleComp Unit Bool := fun _ => pure false
-    let F : FunctionOracleComp Unit (BitString 16 × BitString 8 × BitString 8) :=
-      pure (fun _ => false, z8, z8)
-    Experiment.advantage
-        (pcPreCompRealGame (bSk := 8) (w := 24) toySeededKEM (encBitString 8) (encBitString 8)
-          z8 z8 z8 A)
-        (pcPreCompIdealGame (w := 24) A) ≤ (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
-    Game.succProbability
-        (pcPreCompForgeGame (bSk := 8) (bCt := 8) (bBlind := 8) (bKc := 8) (w := 24)
-          (encBitString 8) (encBitString 8) z8 true F) ≤
-      ((1 + 1 : ℕ) : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
-    ((1 + 1 : ℕ) : ℝ≥0) / (2 ^ 8 : ℝ≥0) < 1 := by
-  intro z8 A F
-  have h1 := apake_preCompromise_keyInd_le (bSk := 8) (w := 24) toySeededKEM (encBitString 8)
-    (encBitString 8) z8 z8 z8 (by decide) (by decide) A (fun _ => .pure false 1)
-  have h2 := apake_preCompromise_auth_le_of_le (bSk := 8) (bCt := 8) (bBlind := 8) (bKc := 8)
-    (w := 24) (encBitString 8) (encBitString 8) z8 true (by decide) (by decide) F (.pure _ 1)
-  exact ⟨by simpa only [Nat.cast_one] using h1, h2, by norm_num⟩
+private theorem toySeededKEM_correctFor (seed blind : BitString 8) :
+    toySeededKEM.CorrectFor seed blind := by
+  intro ct k hmem
+  simp only [toySeededKEM, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
+  obtain ⟨x, _, hx⟩ := hmem
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hx
+  rfl
+
+private example (seed blind : BitString 8) (otpPad : BitString 16)
+    (kdfPc : BitString 16 → BitString 8 → BitString 8 × BitString 8 × BitString 8)
+    (st : PCServerState 8 8) (ch : PCChallenge 8 8 8)
+    (hmem : (st, ch) ∈ (ProbComp.eval (pcChallenge toySeededKEM
+      (toySeededKEM.deriveKeyPair (toySeededKEM.deriveKemSeed seed blind)).1 blind otpPad
+      kdfPc)).support) :
+    ∃ out : PCClientOutput 8 8,
+      pcRespond toySeededKEM seed otpPad kdfPc ch = some out ∧
+      pcVerify st out.serverConfirm = some out.clientKey :=
+  pc_honest_complete toySeededKEM seed blind (toySeededKEM_correctFor seed blind) otpPad kdfPc st ch
+    hmem
 
 private example :
     let z8 : BitString 8 := fun _ => false
-    let A : PCPostCompView 8 8 8 8 (BitString 8) (BitString 8) → FunctionOracleComp Unit Bool :=
-      fun _ => pure false
-    let F : PCForgeView 8 8 8 (BitString 8) (BitString 8) → FunctionOracleComp Unit (BitString 8) :=
-      fun _ => pure z8
+    let A1 : PCView 8 8 8 8 → FunctionOracleComp Unit Bool :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
+    let Fcc : FunctionOracleComp Unit (PCChallenge 8 8 8) :=
+      ProbOracleComp.query ((), []) >>= fun _ => pure ⟨fun _ => false, z8⟩
+    let Fsc : PCChallenge 8 8 8 → FunctionOracleComp Unit (BitString 8) :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure z8
+    Experiment.advantage
+        (pcPreCompRealGame (bSk := 8) (w := 24) toySeededKEM (encBitString 8) (encBitString 8)
+          z8 z8 z8 A1)
+        (pcPreCompIdealGame (w := 24) A1) ≤ (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
+    Game.succProbability
+        (pcPreCompClientConfirmForgeGame (bSk := 8) (w := 24) toySeededKEM (encBitString 8)
+          (encBitString 8) z8 z8 Fcc) ≤
+      (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (2 ^ 8 : ℝ≥0)⁻¹ ∧
+    Game.succProbability (ProbComp.eval
+        (pcPreCompServerConfirmForgeGame (bSk := 8) (w := 24) toySeededKEM (encBitString 8)
+          (encBitString 8) z8 z8 z8 Fsc)) ≤
+      ((1 + 1 : ℕ) : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
+    ((1 + 1 : ℕ) : ℝ≥0) / (2 ^ 8 : ℝ≥0) < 1 := by
+  intro z8 A1 Fcc Fsc
+  have hQ1 : ∀ v, (A1 v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
+  have hQFcc : Fcc.IsQueryBounded 1 :=
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure _ 0
+  have hQFsc : ∀ ch, (Fsc ch).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure z8 0
+  have h1 := apake_preCompromise_keyInd_le (bSk := 8) (w := 24) toySeededKEM (encBitString 8)
+    (encBitString 8) z8 z8 z8 (by decide) (by decide) A1 hQ1
+  have h2 := apake_preCompromise_clientConfirm_auth_le (bSk := 8) (w := 24) toySeededKEM
+    (encBitString 8) (encBitString 8) z8 z8 (by decide) Fcc hQFcc
+  have h3 := apake_preCompromise_serverConfirm_auth_le_of_le (bSk := 8) (w := 24) toySeededKEM
+    (encBitString 8) (encBitString 8) z8 z8 z8 (by decide) (by decide) Fsc hQFsc
+  exact ⟨by simpa only [Nat.cast_one] using h1, by simpa only [Nat.cast_one] using h2, h3,
+    by norm_num⟩
+
+private example :
+    let z8 : BitString 8 := fun _ => false
+    let A1 : PCPostCompView 8 8 8 8 (BitString 8) (BitString 8) → FunctionOracleComp Unit Bool :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
+    let F1 : PCForgeView 8 8 8 (BitString 8) (BitString 8) →
+        FunctionOracleComp Unit (BitString 8) :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure z8
     Experiment.advantage
         (pcPostCompRealGame (w := 24) toySeededKEM (sampleBits 8) (encBitString 8) (encBitString 8)
-          z8 z8 z8 z8 A)
-        (pcPostCompIdealGame (w := 24) toySeededKEM (sampleBits 8) z8 z8 z8 A) ≤
+          z8 z8 z8 z8 A1)
+        (pcPostCompIdealGame (w := 24) toySeededKEM (sampleBits 8) z8 z8 z8 A1) ≤
       (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
     Game.succProbability (ProbComp.eval
         (pcPostCompForgeGame (w := 24) toySeededKEM (sampleBits 8) (encBitString 8) (encBitString 8)
-          z8 z8 z8 z8 F)) ≤
+          z8 z8 z8 z8 F1)) ≤
       (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (2 ^ 8 : ℝ≥0)⁻¹ ∧
     (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (2 ^ 8 : ℝ≥0)⁻¹ < 1 := by
-  intro z8 A F
+  intro z8 A1 F1
+  have hQ1 : ∀ v, (A1 v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
+  have hQF1 : ∀ v, (F1 v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure z8 0
   have h1 := apake_postCompromise_keyInd_le (w := 24) toySeededKEM (sampleBits 8) (encBitString 8)
-    (encBitString 8) z8 z8 z8 z8 (eval_sampleBits 8) (by decide) A (fun _ => .pure false 1)
+    (encBitString 8) z8 z8 z8 z8 (eval_sampleBits 8) (by decide) A1 hQ1
   have h2 := apake_postCompromise_clientAuth_le (w := 24) toySeededKEM (sampleBits 8)
-    (encBitString 8) (encBitString 8) z8 z8 z8 z8 (eval_sampleBits 8) (by decide) F
-    (fun _ => .pure z8 1)
+    (encBitString 8) (encBitString 8) z8 z8 z8 z8 (eval_sampleBits 8) (by decide) F1 hQF1
   have hind1 : indCpaAdvantage (toySeededKEM.toKEMForBlind (sampleBits 8) z8) (sampleBits 8)
-      (apakeKemDistinguisher (w := 24) (encBitString 8) (encBitString 8) z8 z8 z8 z8 A) = 0 := by
+      (apakeKemDistinguisher (w := 24) (encBitString 8) (encBitString 8) z8 z8 z8 z8 A1) = 0 := by
     simp only [indCpaAdvantage, Experiment.advantage, KEM.cpaExperiment, SeededKEM.toKEMForBlind,
-      toySeededKEM, Bool.false_eq_true, ↓reduceIte, eval_sampleBits, pmf_norm, PMF.bind_const,
-      Game.advantage_self]
+      toySeededKEM, apakeKemDistinguisher, A1, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, eval_roHandler, pmf_norm, PMF.bind_const, Game.advantage_self]
   have hind2 : indCpaAdvantage (toySeededKEM.toKEMForBlind (sampleBits 8) z8) (sampleBits 8)
-      (apakeKemForgeDistinguisher (w := 24) (encBitString 8) (encBitString 8) z8 z8 z8 z8 F) =
+      (apakeKemForgeDistinguisher (w := 24) (encBitString 8) (encBitString 8) z8 z8 z8 z8 F1) =
       0 := by
     simp only [indCpaAdvantage, Experiment.advantage, KEM.cpaExperiment, SeededKEM.toKEMForBlind,
-      toySeededKEM, Bool.false_eq_true, ↓reduceIte, eval_sampleBits, pmf_norm, PMF.bind_const,
-      Game.advantage_self]
+      toySeededKEM, apakeKemForgeDistinguisher, pcChallengeOfEnc, pcKdfSplit, F1,
+      Bool.false_eq_true, ↓reduceIte, ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, eval_roHandler, pmf_norm,
+      PMF.bind_const, Game.advantage_self]
   rw [hind1, zero_add, BitString.card] at h1
   rw [hind2, zero_add, BitString.card] at h2
   exact ⟨by simpa only [Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat] using h1,
     by simpa only [Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat] using h2, by norm_num⟩
+
+private example :
+    let enc8 := encBitString 8
+    let z8 : BitString 8 := fun _ => false
+    let A0 : PCPostCompView 8 8 8 8 (BitString 8) (BitString 8) → FunctionOracleComp Unit Bool :=
+      fun _ => pure false
+    IsPPTOn (encKemChallenge enc8 enc8 enc8) encBool
+      (apakeKemDistinguisher (w := 24) enc8 enc8 z8 z8 z8 z8 A0) :=
+  isPPTOn_apakeKemDistinguisher (encBitString 8) (encBitString 8) (encBitString 8) (encBitString 8)
+    (fun _ => false) (fun _ => false) (fun _ => false) (fun _ => false)
+    ((ComputableInPolyTime.const false).isOraclePPTOn)
 
 private example (ct blind : BitString 8) (pad : BitString 16) :
     pcDecryptPayload (pcEncryptPayload ct blind pad) pad = (ct, blind) := by
