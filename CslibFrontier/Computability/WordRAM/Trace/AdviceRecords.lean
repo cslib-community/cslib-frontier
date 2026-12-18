@@ -57,11 +57,12 @@ theorem readProbe_probeBits {a w : ℕ} (b : Bool) (addr : Fin (2 ^ a)) (v : Fin
 @[expose] def adviceMemory {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) : ℕ → ℕ :=
   advice.foldl (fun m e => Function.update m e.1.val e.2.val) fun _ => 0
 
-private theorem replay_advice {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
-    (m : ℕ → ℕ) :
-    replayMemory (advice.map fun e => write e.1.val e.2.val) m =
-      some (advice.foldl (fun z e => Function.update z e.1.val e.2.val) m) := by
-  induction advice generalizing m with
+/-- A list of writes always replays. Later entries overwrite earlier values at the
+same address, independently of the representation of each entry. -/
+theorem replay_writes {α : Type*} (ws : List α) (addr val : α → ℕ) (m : ℕ → ℕ) :
+    replayMemory (ws.map fun e => write (addr e) (val e)) m =
+      some (ws.foldl (fun z e => Function.update z (addr e) (val e)) m) := by
+  induction ws generalizing m with
   | nil => rfl
   | cons e es ih => exact ih _
 
@@ -90,7 +91,8 @@ private theorem replay_prefix {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 
   simp only [adviceRows, List.map_append, List.map_replicate, readProbe_probeBits,
     Bool.false_eq_true,
     ↓reduceIte, Fin.val_zero, List.map_map, Function.comp_def, replayMemory_append, hpad,
-    Option.bind_some, replay_advice, adviceMemory]
+    Option.bind_some, adviceMemory]
+  exact replay_writes advice (fun e => e.1.val) (fun e => e.2.val) _
 
 private def prefixSources {r n N : ℕ} (pre : List (BitString r)) (h : pre.length + n = N) :
     Fin (N * r) → Fin (n * r) ⊕ Bool :=

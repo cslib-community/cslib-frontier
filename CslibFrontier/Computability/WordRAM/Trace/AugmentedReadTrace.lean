@@ -53,7 +53,8 @@ def augmentedReadCheck (a w u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (
   (adviceTraceCheck a (w + 1) (u + n) advice).comp
     (substituteCircuit (readTracePins addr))
 
-private theorem readHigh_eq_bit {w : ℕ} (b : Bool) :
+/-- A single bit in the least significant position decodes to its natural value. -/
+theorem readHigh_eq_bit {w : ℕ} (b : Bool) :
     (readHigh (fun j : Fin (w + 1) => if j = Fin.last w then b else false) : ℕ) = b.toNat := by
   have h : b.toNat < 2 ^ (w + 1) := by
     cases b
