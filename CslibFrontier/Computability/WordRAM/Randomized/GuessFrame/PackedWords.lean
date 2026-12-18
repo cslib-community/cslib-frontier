@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
 public import CslibFrontier.Computability.WordRAM.ScratchInput
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.Product
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.FinCases
