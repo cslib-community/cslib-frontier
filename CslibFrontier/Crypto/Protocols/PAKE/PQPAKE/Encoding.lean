@@ -17,11 +17,11 @@ message wire codecs, and recommended message-size parameter sets of the CFRG PQ-
 (`chris-wood/draft-pqpake`, `draft-vos-cfrg-pqpake.md`, commit `b07674277361`) over
 `List Cslib.Crypto.Byte`.
 
-General 2-byte big-endian length-prefixed framing (`lv_encode`), streaming decoding, multi-field
-length-prefixed concatenation, and ASCII label encoding reuse
-`Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.{lenPrefixed, parseLenPrefixed, frameFields, asciiBytes}`
-(built on `Cslib.Crypto.{i2osp, os2ip}` in
-`CslibFrontier.Crypto.Primitives.ByteString.BigEndian`). This module extends them:
+General 2-byte big-endian length-prefixed framing (`lv_encode`) and streaming decoding directly
+reuse `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.{lenPrefixed, parseLenPrefixed}` (built on
+`Cslib.Crypto.{i2osp, os2ip}` in `CslibFrontier.Crypto.Primitives.ByteString.BigEndian`), while
+publicly re-exporting `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.{frameFields, asciiBytes}` for
+downstream protocol specs. This module extends them:
 
 1. **Optional-input and whole-string `lv` helpers (§3.1):** `lvEncodeOpt` mapping `none` to
    `lenPrefixed [] = some [0x00, 0x00]` and `lvDecodeExact` requiring the entire byte string to
@@ -340,8 +340,9 @@ theorem xorByte_assoc (a b c : Byte) : xorByte (xorByte a b) c = xorByte a (xorB
     xorByte a (xorByte a b) = b := by
   rw [← xorByte_assoc, xorByte_self, xorByte_zero_left]
 
-/-- Element-wise XOR of two byte lists (`XOR(a, b)` in §3.1 of `draft-vos-cfrg-pqpake.md`). When
-the lists have equal length, the output has that same length. -/
+/-- Element-wise XOR of two byte lists (`XOR(a, b)` in §3.1 of `draft-vos-cfrg-pqpake.md`).
+Implemented via `List.zipWith xorByte`, so unequal-length inputs truncate to
+`min a.length b.length`; on equal-length inputs the output preserves that length. -/
 @[expose] def xorBytes (a b : List Byte) : List Byte :=
   List.zipWith xorByte a b
 
@@ -995,7 +996,8 @@ structure CPaceOquakePlusSizes where
 @[expose] def CPaceOquakePlusSizes.msg3Size (p : CPaceOquakePlusSizes) : ℕ :=
   p.bua.nCt + p.nKc
 
-/-- Size in bytes of `CPaceOQUAKE+` `msg4` (`enc_c || client_confirm`, Appendix D.1). -/
+/-- Size in bytes of `CPaceOQUAKE+` `msg4` (`enc_c || client_confirm`, Appendix D.1), where
+`enc_c = XOR(c || kem_blind, mask)` adds the 32-byte `kem_blind` to `kemNCt`. -/
 @[expose] def CPaceOquakePlusSizes.msg4Size (p : CPaceOquakePlusSizes) : ℕ :=
   p.kemNCt + 32 + p.nKc
 
@@ -1037,12 +1039,18 @@ private example : lvDecodeExact [0x00, 0x03, 0x00, 0x01, 0x02] = some [0x00, 0x0
 private example : lvDecodeExact [0xff, 0xff, 0x00] = none := by decide
 private example : lvDecodeExact [0x00, 0x01, 0xaa, 0xbb] = none := by decide
 
--- Appendix C.1 `EncodePublicContext` empty, populated, and > 65535-byte output rejection checks.
+-- Appendix C.1 `EncodePublicContext` empty, populated, and 65535/65536-byte boundary checks.
 private example :
     encodePublicContext {} = some [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00] := rfl
 private example :
     decodePublicContext [0x00, 0x01, 0xaa, 0x00, 0x00, 0x00, 0x02, 0xbb, 0xcc, 0x00, 0x00] =
       some { sid := [0xaa], serverID := [0xbb, 0xcc] } := by decide
+private example :
+    (encodePublicContext
+      { sid := List.replicate 32768 0, clientID := List.replicate 32759 0 }).isSome := by
+  rw [encodePublicContext_isSome_iff]
+  simp only [List.length_replicate, List.length_nil]
+  omega
 private example :
     encodePublicContext { sid := List.replicate 32768 0, clientID := List.replicate 32760 0 } =
       none := by

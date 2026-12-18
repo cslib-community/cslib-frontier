@@ -51,6 +51,7 @@ are tracked separately under `#18075`.
 * `Cslib.Crypto.Protocols.PAKE.PQPAKE.OquakeConfig`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.OquakeState`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.oquakeEffectivePRS`,
+  `Cslib.Crypto.Protocols.PAKE.PQPAKE.oquakeTPad`, `Cslib.Crypto.Protocols.PAKE.PQPAKE.oquakeSPad`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.oquakeInit`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.oquakeRespond`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.oquakeFinish`: `OQUAKE` (§6).
@@ -181,12 +182,13 @@ structure KEMSpec where
   /-- Every ciphertext produced by `encaps` has length `nCt`. -/
   encaps_ct_length : ∀ pk r k ct, encaps pk r = some (k, ct) → ct.length = nCt
 
-/-- Perfect (`δ = 0`) correctness predicate for `KEMSpec`. Real lattice KEMs such as FIPS 203
-ML-KEM have nonzero decryption failure probability `δ ≤ 2⁻¹³⁸` (Appendix A.2–A.3) and instantiate
-`KEMSpec` without inhabiting `IsPerfectlyCorrect`. -/
+/-- Perfect (`δ = 0`) correctness predicate for `KEMSpec`: encapsulation succeeds on every honestly
+derived public key and decapsulation recovers the identical shared secret. Real lattice KEMs such
+as FIPS 203 ML-KEM have nonzero decryption failure probability `δ ≤ 2⁻¹³⁸` (Appendix A.2–A.3) and
+instantiate `KEMSpec` without inhabiting `IsPerfectlyCorrect`. -/
 @[expose] def KEMSpec.IsPerfectlyCorrect (kem : KEMSpec) : Prop :=
-  ∀ seed r k ct, seed.length = kem.nSeed →
-    kem.encaps (kem.deriveKeyPair seed).2 r = some (k, ct) →
+  ∀ seed r, seed.length = kem.nSeed →
+    ∃ k ct, kem.encaps (kem.deriveKeyPair seed).2 r = some (k, ct) ∧
       kem.decaps ct (kem.deriveKeyPair seed).1 = some k
 
 /-- Splittable binary UPK-ANO-KEM (`BUA-sKEM`) interface used by `OQUAKE` (§4.2 of
@@ -244,7 +246,8 @@ structure SessionOutput where
   /-- Established session key (`Nkey` bytes for `OQUAKE`, `CPaceOQUAKE`, `OQUAKE+`, and
   `CPaceOQUAKE+`; Stage-1 hash output length for CPace `ISK` per Appendix B). -/
   key : List Byte
-  /-- Transcript hash (`KDF.Nx` bytes). -/
+  /-- Transcript hash (`KDF.Nx` bytes for `OQUAKE`, `CPaceOQUAKE`, `OQUAKE+`, and `CPaceOQUAKE+`;
+  Stage-1 `SymmetricPAKEInterface` outputs use `nTh` bytes). -/
   th : List Byte
   deriving DecidableEq, Repr
 
@@ -325,11 +328,12 @@ structure OquakeState where
 
 /-- Output of `OQUAKE.Respond`: responder message, session key, and transcript hash (§6.2). -/
 structure OquakeRespOutput where
-  /-- Responder protocol message `(ct, h)`. -/
+  /-- Responder protocol message `(ct, confirm)`. -/
   msg : OquakeRespMsg
   /-- Responder session key (`Nkey` bytes). -/
   key : List Byte
-  /-- Transcript hash (`KDF.Nx` bytes). -/
+  /-- Transcript hash (`KDF.Nx` bytes for `OQUAKE`, `CPaceOQUAKE`, `OQUAKE+`, and `CPaceOQUAKE+`;
+  Stage-1 `SymmetricPAKEInterface` outputs use `nTh` bytes). -/
   th : List Byte
   deriving DecidableEq, Repr
 
@@ -1044,20 +1048,6 @@ private def toyKSF : KSFSpec where
   stretch msg salt L := toyFill (toySum 4 msg + toySum 4 salt * 7) L
   stretch_length _ _ _ := List.length_replicate
 
-private def toyKEM : KEMSpec :=
-  { EncRand := List Byte, nSeed := 4, nCt := 4, nPk := 4
-    deriveKeyPair := fun seed => (seed, seed.map (xorByte 0x5a))
-    encaps := fun pk r => if pk.length = 4 ∧ r.length = 4 then some (xorBytes pk r, r) else none
-    decaps := fun ct sk =>
-      if ct.length = 4 ∧ sk.length = 4 then some (xorBytes (sk.map (xorByte 0x5a)) ct) else none
-    deriveKeyPair_pk_length := fun _ hs => by simp only [List.length_map, hs]
-    encaps_ct_length := fun _ _ _ _ h => by
-      split at h
-      · next hlen =>
-        cases h
-        exact hlen.2
-      · cases h }
-
 private def toyPad : ℕ → List Byte → List Byte
   | 0, _ => []
   | n + 1, [] => 0 :: toyPad n []
@@ -1067,6 +1057,20 @@ private theorem toyPad_length (n : ℕ) (bs : List Byte) : (toyPad n bs).length 
   induction n generalizing bs with
   | zero => rfl
   | succ n ih => cases bs <;> simp only [toyPad, List.length_cons, ih]
+
+private def toyKEM : KEMSpec :=
+  { EncRand := List Byte, nSeed := 4, nCt := 4, nPk := 4
+    deriveKeyPair := fun seed => (seed, seed.map (xorByte 0x5a))
+    encaps := fun pk r =>
+      if pk.length = 4 then let ct := toyPad 4 r; some (xorBytes pk ct, ct) else none
+    decaps := fun ct sk =>
+      if ct.length = 4 ∧ sk.length = 4 then some (xorBytes (sk.map (xorByte 0x5a)) ct) else none
+    deriveKeyPair_pk_length := fun _ hs => by simp only [List.length_map, hs]
+    encaps_ct_length := fun _ _ _ _ h => by
+      split at h
+      · cases h
+        exact toyPad_length _ _
+      · cases h }
 
 private def toyBUA : BUASkemSpec where
   KeyGenRand := List Byte
@@ -1091,16 +1095,14 @@ private def toyBUA : BUASkemSpec where
     Prod.ext (by rw [← hut, List.take_left]) (by rw [← hut, List.drop_left])
   encaps_ct_length _ _ _ := toyPad_length _ _
 
--- `toyKEM`/`toyBUA` inhabit `IsPerfectlyCorrect`, while `KEMSpec`/`BUASkemSpec` also admit
--- imperfect (`δ > 0`) instances modeling lattice decryption failures (Appendix A.2–A.3).
+-- `toyKEM`/`toyBUA` inhabit `IsPerfectlyCorrect`; always-failing `encaps` does not; and both
+-- `KEMSpec`/`BUASkemSpec` admit partially failing (`0 < δ < 1`) decaps instances (App. A.2–A.3).
 private example : toyKEM.IsPerfectlyCorrect := by
-  intro seed r k ct hseed henc
-  dsimp only [toyKEM] at hseed henc ⊢
-  split at henc
-  · next hlen =>
-    cases henc
-    simp only [hlen.2, hseed, and_self, ↓reduceIte]
-  · cases henc
+  intro seed (r : List Byte) hseed
+  dsimp only [toyKEM] at hseed ⊢
+  refine ⟨xorBytes (seed.map (xorByte 0x5a)) (toyPad 4 r), toyPad 4 r, ?_, ?_⟩
+  · simp only [List.length_map, hseed, ↓reduceIte]
+  · simp only [toyPad_length, hseed, and_self, ↓reduceIte]
 
 private example : toyBUA.IsPerfectlyCorrect := by
   intro kgRand (encRand : List Byte)
@@ -1108,16 +1110,32 @@ private example : toyBUA.IsPerfectlyCorrect := by
   simp only [toyPad_length, ↓reduceIte]
 
 private example :
-    (∃ kem : KEMSpec, ¬ kem.IsPerfectlyCorrect) ∧
-    (∃ bua : BUASkemSpec, ¬ bua.IsPerfectlyCorrect) := by
-  refine ⟨⟨{ toyKEM with decaps := fun _ _ => none }, fun h => ?_⟩,
-    ⟨{ toyBUA with decaps := fun _ _ => none }, fun h => ?_⟩⟩
-  · have h0 := h [1, 2, 3, 4] [5, 6, 7, 8]
-      (xorBytes ([1, 2, 3, 4].map (xorByte 0x5a)) [5, 6, 7, 8]) [5, 6, 7, 8] rfl (by decide)
-    dsimp only at h0
-    cases h0
-  · have h0 := h [1, 2, 3, 4, 5, 6] [5, 6, 7, 8]
-    dsimp only at h0
+    ¬ ({ toyKEM with encaps := fun _ _ => none
+                     encaps_ct_length := fun _ _ _ _ h => nomatch h }).IsPerfectlyCorrect := by
+  intro h
+  obtain ⟨_, _, henc, _⟩ := h [1, 2, 3, 4] [5, 6, 7, 8] rfl
+  dsimp only at henc
+  cases henc
+
+private example :
+    (∃ kem : KEMSpec, ¬ kem.IsPerfectlyCorrect ∧
+      (kem.decaps [5, 6, 7, 8] [1, 2, 3, 4]).isSome) ∧
+    (∃ bua : BUASkemSpec, ¬ bua.IsPerfectlyCorrect ∧
+      (bua.decaps [5, 6, 7, 8] [1, 2, 3, 4, 5, 6]).isSome) := by
+  refine ⟨⟨{ toyKEM with
+      decaps := fun ct sk => if ct = [0, 0, 0, 0] then none else toyKEM.decaps ct sk },
+      fun h => ?_, by decide⟩,
+    ⟨{ toyBUA with
+      decaps := fun ct sk => if ct = [0, 0, 0, 0] then none else toyBUA.decaps ct sk },
+      fun h => ?_, by decide⟩⟩
+  · obtain ⟨_, _, henc, hdec⟩ := h [1, 2, 3, 4] [0, 0, 0, 0] rfl
+    dsimp only [toyKEM, toyPad] at henc hdec
+    cases henc
+    simp only [↓reduceIte] at hdec
+    cases hdec
+  · have h0 := h [1, 2, 3, 4, 5, 6] [0, 0, 0, 0]
+    dsimp only [toyBUA, toyPad] at h0
+    simp only [↓reduceIte] at h0
     cases h0
 
 private structure ToyStage1State where
@@ -1176,7 +1194,7 @@ private example :
       some (fin.key == resp.key && fin.th == resp.th && msg1.t != msg1'.t &&
         badFin.key == toyFb)) = some true := by decide
 
--- Witness 2: `CPaceOQUAKE` honest agreement.
+-- Witness 2: `CPaceOQUAKE` honest agreement, tampered-confirm fallback, and wrong-password check.
 private example :
     (do
       let (ctx1, msg1) := cpaceOquakeInit toyCPaceOquakeCfg [0xaa, 0xbb] toyPubCtx none [0x11, 0x22]
@@ -1185,7 +1203,18 @@ private example :
       let cOut ← cpaceOquakeInitiatorFinish toyCPaceOquakeCfg [0xaa, 0xbb] toyPubCtx ctx1 msg2
         toyEnc
       let sOut ← cpaceOquakeResponderFinish toyCPaceOquakeCfg rSt cOut.msg [0, 0, 0, 0]
-      some (sOut.key == cOut.key && sOut.th == cOut.th)) = some true := by decide
+      let badMsg3 : OquakeRespMsg :=
+        { ct := cOut.msg.ct, confirm := xorBytes cOut.msg.confirm [1, 0, 0, 0] }
+      let badOut ← cpaceOquakeResponderFinish toyCPaceOquakeCfg rSt badMsg3 toyFb
+      let (wCtx1, wMsg1) :=
+        cpaceOquakeInit toyCPaceOquakeCfg [0xaa, 0xbc] toyPubCtx none [0x11, 0x22]
+      let (wRSt, wMsg2) ← cpaceOquakeRespond toyCPaceOquakeCfg [0xaa, 0xbb] toyPubCtx none wMsg1
+        [0x33, 0x44] toyKg toyR
+      let wCOut ← cpaceOquakeInitiatorFinish toyCPaceOquakeCfg [0xaa, 0xbc] toyPubCtx wCtx1 wMsg2
+        toyEnc
+      let wSOut ← cpaceOquakeResponderFinish toyCPaceOquakeCfg wRSt wCOut.msg toyFb
+      some (sOut.key == cOut.key && sOut.th == cOut.th &&
+        badOut.key != cOut.key && wSOut.key != wCOut.key)) = some true := by decide
 
 -- Witness 3: `OQUAKE+` honest agreement, tamper rejection, and wrong-password rejection.
 private example :
