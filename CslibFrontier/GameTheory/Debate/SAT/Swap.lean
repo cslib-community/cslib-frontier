@@ -80,9 +80,9 @@ noncomputable def parityCNF [Fintype κ] [DecidableEq V] (b : Bool) : CNF V :=
 variable {G}
 
 /-- **Consistent swaps extend** (after [HeckettCostaWaldchen2026, Section 3.5, and Section 4.1,
-Lemma 1]): if every set of more than `r` and at most `2 r` constraints has an odd boundary of at
-least `L` variables, a consistent swap on fewer than `L` variables extends to any further
-variable. -/
+Lemma 1]). The source uses its graph `G` and bound `N/100`. Here any graph and bound `L` suffice
+if every set of more than `r` and at most `2 r` constraints has an odd boundary of at least `L`
+variables. A consistent swap on fewer than `L` variables then extends to any further variable. -/
 theorem ConsistentSwap.exists_extend {r L : ℕ}
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
     {σ : V → Bool} [DecidableEq V] {W : Finset V} (hσ : ConsistentSwap G r σ W) (hW : #W < L)
@@ -163,8 +163,8 @@ noncomputable def consistentSwapStrategy [Fintype κ] [DecidableEq V] (r L : ℕ
     exact hA hpar
 
 /-- The position that swaps one variable `i` belongs to the strategy, when no set of at most `r`
-constraints has an odd boundary of exactly one variable and `1 ≤ L`. This gives `ψ((i)) = (1)`
-after [HeckettCostaWaldchen2026, Section 3.5]. -/
+constraints has an odd boundary of exactly one variable and `1 ≤ L`. This is the requirement
+`ψ((i)) = (1)` of [HeckettCostaWaldchen2026, Section 3.5]. -/
 theorem consistentSwapStrategy_mem_single [Fintype κ] [DecidableEq V] {r L : ℕ} (hr : 1 ≤ r)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
     (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1) (hL : 1 ≤ L) (i : V) :
@@ -235,7 +235,8 @@ theorem revSwap_suffix (S : CNF.DuplicatorStrategy φ L) {r₀ : List V} :
 /-- **Coherent swaps** (after [HeckettCostaWaldchen2026, Section 3.4]) from any Duplicator strategy
 with `L` pebbles that contains the one-variable swap of `i`: to every sequence of variables starting
 at `i` with at most `L` terms, a position of the strategy on its variables that swaps `i`, chosen
-coherently along prefixes. -/
+coherently along prefixes. Here sequences may contain repeats. The source removes duplicates
+before applying `ψ`. -/
 theorem exists_prefixSwap (S : CNF.DuplicatorStrategy φ L) {i : V}
     (hi : S.Mem (fun _ => true) {i}) :
     ∃ ψ : List V → V → Bool,

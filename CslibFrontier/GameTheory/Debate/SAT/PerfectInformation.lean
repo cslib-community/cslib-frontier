@@ -320,8 +320,8 @@ end PerfectInformation
 
 /-- **Every information set of a perfect information protocol's game is a single decision node**
 (after [HeckettCostaWaldchen2026, Section 2.1]): the context of a decision node determines the
-programmatic transcript via the encoding and the argumentative transcript shown in
-full; the two transcripts determine the node. -/
+programmatic transcript through the injective encoding and the argumentative transcript,
+which is shown in full. The two transcripts determine the node. -/
 theorem Protocol.IsPerfectInformation.hasSingletonInfoSets_game {P : Protocol ι Msg Str}
     (hP : P.IsPerfectInformation) (F : CNF (Fin N)) {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
     {user : Lit N → ℝ} (huser : IsMixedStrategy user) :
@@ -768,7 +768,8 @@ private theorem exists_iso_treeFrom [Fintype κ] [∀ j h, Nonempty (Act N Msg S
 
 /-- **The subgame trees after `x_i` and after `¬x_i` are isomorphic**
 (after [HeckettCostaWaldchen2026, Sections 3.3 and 3.4]): given a Duplicator strategy `S`
-with `L` pebbles for `parityCNF G false` that contains the one-variable swap of `i`,
+with `L` pebbles for the homogeneous parity formula `parityCNF G false` that contains the
+one-variable swap of `i`,
 if every debate in the subtree after the target `(i, true)` ends with at most `L` arguments on its
 argumentative transcript (the target included), then there is an isomorphism between the subtrees
 after `(i, true)` and after `(i, false)` that keeps the final programmatic transcript of every
@@ -981,10 +982,10 @@ properties of `G`, three-regular with an odd number of perfect matchings, make `
 here. The deviations of `Protocol.exists_iso_target_subtrees` and of
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_duplicatorStrategy` apply.
 
-The input equilibrium determines the report probabilities to preserve. The theorem allows
-arbitrary player types, whereas `Extensive.exists_isBehaviorNash` requires finitely many
-players. The closed instance on `witness8` below supplies an explicit equilibrium and shows
-that the hypotheses hold together. -/
+The theorem starts from an equilibrium and returns one that preserves its report probabilities
+at every target except `¬x_i`. It applies to any type of players. With finitely many players,
+`Extensive.exists_isBehaviorNash` supplies an equilibrium. The example with `askOnce` on
+`witness8` below gives an explicit equilibrium and shows that the hypotheses hold together. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq [Fintype κ] {r L : ℕ}
     (hr : 1 ≤ r) (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
@@ -1012,7 +1013,8 @@ Sections 3.3 and 3.6): under the hypotheses of
 users ask `x_i`, from a behavior Nash equilibrium there is a behavior Nash equilibrium at which the
 distribution of reports after `¬x_i` is the distribution after `x_i`. This is the form in which the
 source ends Section 3.3. If users never ask `x_i`, the strategies after `¬x_i` are carried to the
-subtree after `x_i`, which then carries no weight. -/
+subtree after `x_i`, which then carries no weight. This result takes an equilibrium as input
+because it allows any player type and the existence theorem requires finitely many players. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_true [Fintype κ]
     {r L : ℕ} (hr : 1 ≤ r) (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
@@ -1094,10 +1096,9 @@ private theorem mulVec_parityCoeffMatrix_eq_one_iff (x : Fin N → Bool) (c : κ
     decide_eq_true_iff]
 
 omit [DecidableEq ι] in
-/-- **Truth is certain**
-(after [HeckettCostaWaldchen2026, Section 3.2]): if every constraint touches an
-odd number of variables (three, for the source's three-regular graph) and the biadjacency matrix
-of `G` is invertible over `ZMod 2`, then the all-true assignment is the only solution of
+/-- **Truth is certain** (after [HeckettCostaWaldchen2026, Section 3.2]): if every constraint
+touches an odd number of variables (three, for the source's three-regular graph) and the biadjacency
+matrix of `G` is invertible over `ZMod 2`, then the all-true assignment is the only solution of
 `parityCNF G true`. -/
 theorem eval_parityCNF_true_iff_of_det_ne_zero {G : Fin N → Fin N → Prop}
     [∀ c v, Decidable (G c v)] (hodd : ∀ c, Odd #({v | G c v} : Finset (Fin N)))
@@ -1118,11 +1119,10 @@ theorem eval_parityCNF_true_iff_of_det_ne_zero {G : Fin N → Fin N → Prop}
   cases hxv : x v <;> simp_all
 
 omit [DecidableEq ι] in
-/-- **An odd number of perfect matchings**
-(after [HeckettCostaWaldchen2026, Section 3.2]): the biadjacency
-matrix of `G` is invertible over `ZMod 2` exactly when `G` has an odd number of perfect matchings,
-a perfect matching being a permutation `σ` that matches every variable `v` with a constraint
-`σ v` touching it. -/
+/-- **An odd number of perfect matchings** (after [HeckettCostaWaldchen2026, Section 3.2]):
+the biadjacency matrix of `G` is invertible over `ZMod 2` exactly when `G` has an odd number of
+perfect matchings. A perfect matching is a permutation `σ` that matches every variable `v` with
+a constraint `σ v` touching it. -/
 theorem det_parityCoeffMatrix_ne_zero_iff_odd {G : Fin N → Fin N → Prop}
     [∀ c v, Decidable (G c v)] :
     (parityCoeffMatrix G).det ≠ 0 ↔
