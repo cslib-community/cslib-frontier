@@ -84,17 +84,19 @@ example : blockInputs noIdentifierEncoder 12 ident (zeros ++ ones) =
       (blockInputs noIdentifierEncoder 12 ones (ones ++ ones)).drop 1 := by
   decide
 
+open Probability in
 /-- The concrete bound applies to any adversary with at most `Q` signing queries. -/
 example (M : MACScheme) (A : BlockwiseMACAdversary) (n Q : ℕ)
     (hA : ProbOracleComp.IsQueryBounded (A n) Q) :
-    ProbComp.eval (M.blockwiseGame fullEncoder A n) true ≤
-      ProbComp.eval (M.eufCmaGame (M.blockwiseReduction fullEncoder A) n) true +
-        ((∑ i ∈ Finset.range Q, i : ℕ) : ENNReal) / 2 ^ fieldWidth (M.msgLen n) :=
+    Pr[M.blockwiseGame fullEncoder A n] ≤
+      Pr[M.eufCmaGame (M.blockwiseReduction fullEncoder A) n] +
+        ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / 2 ^ fieldWidth (M.msgLen n) :=
   M.blockwiseGame_le A n Q hA
 
+open Probability in
 /-- At `L = 12` the separations apply, since `fieldWidth 12 = 3`. -/
 example (M : MACScheme) (n : ℕ) (hL : M.msgLen n = 12) :
-    ProbComp.eval (M.blockwiseGame noIndexEncoder M.swapBlocksAdversary n) true = 1 :=
+    Pr[M.blockwiseGame noIndexEncoder M.swapBlocksAdversary n] = 1 :=
   M.blockwiseGame_noIndex n (by rw [hL]; decide)
 
 open Probability Turing.MultiTapeTM in
@@ -437,19 +439,18 @@ example : IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (ascendingHash sh
 example : ∀ k : ZMod 5, ascendingHash flippedLength k empty =
     ascendingHash flippedLength k (letter 1) := by decide
 
-theorem two_fifths_lt_one : (2 / 5 : ENNReal) < 1 :=
-  (ENNReal.div_lt_iff (by norm_num) (by norm_num)).2 (by norm_num)
+theorem two_fifths_lt_one : (2 / 5 : NNReal) < 1 := by norm_num
 
 example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (fixedTopHash flippedLength)
-    (2 / 5) :=
+    ((2 / 5 : NNReal) : ENNReal) :=
   not_isDeltaUniversalHash_fixedTopHash (by norm_num) flippedLength_one two_fifths_lt_one
 
 example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (ascendingHash flippedLength)
-    (2 / 5) :=
+    ((2 / 5 : NNReal) : ENNReal) :=
   not_isDeltaUniversalHash_ascendingHash (by norm_num) flippedLength_one two_fifths_lt_one
 
 example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5))
-    (constantTermHash shiftedLength) (2 / 5) :=
+    (constantTermHash shiftedLength) ((2 / 5 : NNReal) : ENNReal) :=
   not_isDeltaUniversalHash_constantTermHash shiftedLength (by norm_num) two_fifths_lt_one
 
 end CslibFrontierTests.Crypto.WeakPRFAndPolyMAC
