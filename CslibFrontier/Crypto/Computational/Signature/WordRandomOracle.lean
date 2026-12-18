@@ -65,6 +65,8 @@ certify their native realization or the complete forking reduction.
 * `Cslib.Crypto.Protocols.ROMSignature.runWith_runLogged_routeWordProgram`: running
   `runLoggedForger (routeWordProgram digestEncoding prog)` in `forgerWorldImpl` agrees with running
   `prog` directly under `wordLoggedHandler`.
+* `Cslib.Crypto.Protocols.ROMSignature.isCostBounded_routeWord`: preserves a query bound `B` across
+  `routeWordProgram` separately on the signing and random-oracle channels.
 * `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedRawWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedWordReplay`: native efficiency of the
   full guarded, truncated (and decoded) replay input.
@@ -561,6 +563,39 @@ theorem isQueryBounded_wordQuery (digestEncoding : Digest ↪ List Bool) (op : B
   cases op with
   | false => exact IsCostBounded.query _
   | true => exact (isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query _)
+
+private theorem isCostBounded_routeWord_aux {Query α : Type} (emb : Query ↪ List Bool)
+    {prog : FunctionOracleComp Bool α} {B : ℕ} (hb : ProbOracleComp.IsQueryBounded prog B)
+    (cost : ℕ ⊕ (List Bool ⊕ List Bool) → ℕ)
+    (hcoin : ∀ k : ℕ, cost (Sum.inl k) = 0)
+    (hsig : ∀ w : List Bool, cost (Sum.inr (Sum.inl w)) ≤ 1)
+    (hro : ∀ w : List Bool, cost (Sum.inr (Sum.inr w)) ≤ 1) :
+    (routeWordProgram emb prog).IsCostBounded cost B := by
+  have hc : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog B := hb
+  clear hb
+  induction hc with
+  | pure a n => exact .pure _ _
+  | liftBind q cont n _ ih =>
+    rcases q with k | ⟨op, word⟩
+    · exact ((OracleComp.IsCostBounded.query (Sum.inl k)).bind fun _ => ih _).mono
+        (by simp [hcoin k])
+    · cases op
+      · exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl word))).bind fun _ => ih _).mono
+          (by have := hsig word; simp only [Sum.elim_inr]; omega)
+      · simp only [routeWordProgram, wordQuery]
+        exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inr word))).bind fun _ => ih _).mono
+          (by have := hro word; simp only [Sum.elim_inr]; omega)
+
+/-- Routing a `B`-query-bounded word program via `routeWordProgram` produces a typed program with
+cost at most `B` on the signing channel alone and at most `B` on the random-oracle channel alone. -/
+theorem isCostBounded_routeWord {Query α : Type} (emb : Query ↪ List Bool)
+    {prog : FunctionOracleComp Bool α} {B : ℕ} (hb : ProbOracleComp.IsQueryBounded prog B) :
+    (routeWordProgram emb prog).IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) B ∧
+      (routeWordProgram emb prog).IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) B :=
+  ⟨isCostBounded_routeWord_aux emb hb _ (fun _ => rfl) (fun _ => le_rfl) (fun _ => Nat.zero_le 1),
+   isCostBounded_routeWord_aux emb hb _ (fun _ => rfl) (fun _ => Nat.zero_le 1) (fun _ => le_rfl)⟩
 
 /-- The fixed-coin forger has uniform signing and hash budgets for every key and every tape. -/
 theorem callBounded_savedCoinForger {k : ℕ} {Control : Type}

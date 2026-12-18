@@ -59,6 +59,8 @@ transcript/error and an extractor's implementation require separate proofs.
   `Cslib.ProbComp.eval_sampleUniformInterval_some_toReal`: the full interval law.
 * `Cslib.ProbComp.le_eval_sampleUniformInterval_some`: each valid index has mass at least
   `(1 - (1 / 2) ^ attempts) / bound`.
+* `Cslib.ProbComp.le_bind_sampleUniformInterval`: lower bound for a Boolean test after sampling
+  via `sampleUniformInterval`.
 * `Cslib.ProbComp.eval_sampleUniformIntervalRetry`,
   `Cslib.ProbComp.expectedCost_sampleUniformIntervalRetry_le`: early stopping keeps the law and
   draws at most `2 * bound.size` fair bits in expectation.
@@ -264,6 +266,37 @@ theorem le_eval_sampleUniformInterval_some {bound : ℕ} (hbound : 0 < bound) (a
     eval_sampleUniformInterval_some_toReal hbound, ite_eq_left hvalue]
   have hhalf : (intervalFailure bound : ℝ) ≤ 1 / 2 := mod_cast intervalFailure_le_half hbound
   gcongr
+
+/-- Replacing a uniform `Fin m` index by `sampleUniformInterval m a` (defaulting `none` to `0`)
+retains at least a `1 - (1 / 2) ^ a` fraction of any Boolean test's acceptance probability. -/
+theorem le_bind_sampleUniformInterval {m a : ℕ} [NeZero m] (test : ℕ → PMF Bool) :
+    ENNReal.ofReal (1 - (1 / 2 : ℝ) ^ a) *
+        ((PMF.uniformOfFintype (Fin m)).bind (fun j => test j.val)) true ≤
+      ((sampleUniformInterval m a).eval.bind (fun opt => test (opt.getD 0))) true := by
+  have hm : 0 < m := Nat.pos_of_ne_zero (NeZero.ne m)
+  rw [PMF.bind_apply, PMF.bind_apply, tsum_fintype, Finset.mul_sum]
+  calc
+    ∑ j : Fin m, ENNReal.ofReal (1 - (1 / 2 : ℝ) ^ a) *
+        ((PMF.uniformOfFintype (Fin m)) j * test j.val true)
+      = ∑ j : Fin m, ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ a) / m) * test j.val true := by
+        refine Finset.sum_congr rfl fun j _ => ?_
+        rw [PMF.uniformOfFintype_apply, Fintype.card_fin, ← mul_assoc,
+          ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr hm), ENNReal.ofReal_natCast]
+        simp only [div_eq_mul_inv]
+    _ ≤ ∑ j : Fin m, (sampleUniformInterval m a).eval (some j.val) * test j.val true := by
+        refine Finset.sum_le_sum fun j _ => ?_
+        gcongr
+        exact le_eval_sampleUniformInterval_some hm a j.isLt
+    _ ≤ ∑' opt : Option ℕ, (sampleUniformInterval m a).eval opt * test (opt.getD 0) true := by
+        let f : Fin m ↪ Option ℕ :=
+          ⟨fun j => some j.val, fun _ _ h => Fin.ext (Option.some.inj h)⟩
+        have hmap : ∑ j : Fin m, (sampleUniformInterval m a).eval (some j.val) * test j.val true =
+            ∑ opt ∈ Finset.univ.map f,
+              (sampleUniformInterval m a).eval opt * test (opt.getD 0) true := by
+          rw [Finset.sum_map]
+          rfl
+        rw [hmap]
+        exact sum_le_tsum _
 
 /-! ### Early stopping -/
 
