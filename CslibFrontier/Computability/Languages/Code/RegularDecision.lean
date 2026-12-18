@@ -255,7 +255,8 @@ private theorem mem_accepts_pairDFA {z : List (α × Bool × Bool)} :
     DFA.accepts_comap, DFA.accepts_comap, hd, and_assoc]
   rfl
 
-instance [DecidableEq σ] : DecidablePred (· ∈ (pairDFA M).accept) :=
+/-- Acceptance in `pairDFA M` is decidable when state equality in `M` is decidable. -/
+instance instDecidableMemAcceptPairDFA [DecidableEq σ] : DecidablePred (· ∈ (pairDFA M).accept) :=
   fun ((s₁, s₂), differs) => inferInstanceAs
     (Decidable ((s₁ = some none ∧ s₂ = some none) ∧ differs = (⟨true⟩ : ULift.{v} Bool)))
 
