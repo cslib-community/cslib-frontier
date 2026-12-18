@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagLaw
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
+import Mathlib.LinearAlgebra.StdBasis
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -23,6 +26,12 @@ For the thresholds `D_1 ⊇ D_2 ⊇ ⋯` of an insertion sum `S` of events `H_1,
   (`Cslib.SubspaceExpr.sum_dim_thresholds`), and the first thresholds do not depend on the
   number of levels (`Cslib.SubspaceExpr.thresholds_val`);
 * coordinate subspaces are in direct sum (`Cslib.SubspaceExpr.dim_addImg_single`);
+* along the Vandermonde curve `v(t) = (1, t, …, t^{b-1})` (the power vector `Cslib.powVec`),
+  whose retained basis is the standard basis, the polynomial-curve insertion step
+  (`Cslib.SubspaceExpr.DimCalculus.insertion`) gives pairwise distinct parameters `t_k` with
+  `dim_*(Σ_k v(t_k) H_k) ≥ Σ_{j < b} dim_* D_{j+1} - ε`
+  (`Cslib.SubspaceExpr.DimCalculus.vandermonde_insertion`), the Vandermonde `U = 0` case of
+  that step toward [OpenAI2026HamiltonianPermanent, Lemma 9.4];
 * in the law of the integer flag (`Cslib.SubspaceExpr.Flag.expect_intFlag`), the excess above `b`
   is `𝔼 (S - b)₊ = Σ_{j ≥ b} dim_* D_{j+1}` and the shortfall below `b` is
   `𝔼 (b - S)₊ = b dim_* X - Σ_{j < b} dim_* D_{j+1}`, with `D_{j+1} = 0` for `j ≥ m`
@@ -31,7 +40,7 @@ For the thresholds `D_1 ⊇ D_2 ⊇ ⋯` of an insertion sum `S` of events `H_1,
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Sections 9.4 and
-  10.3][OpenAI2026HamiltonianPermanent]
+  10.3, Lemma 9.4][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -109,46 +118,53 @@ theorem thresholds_val {m₁ m₂ : ℕ} :
       have h₂' : j - 1 < m₂ := by omega
       rw [thresholds_val (Fin.init H) (j - 1) h₁' h₂']
 
-/-- **Coordinate subspaces are in direct sum**: `dim_*(Σ_j e_j L_j) = Σ_j dim_* L_j`. -/
+/-- **Coordinate subspaces are in direct sum**: `dim_*(Σ_j e_j L_j) = Σ_j dim_* L_j`, the
+standard-basis case of `dim_addImg_zero_eq_sum_of_linearIndependent`. -/
 theorem dim_addImg_single {ι : Type} [Fintype ι] [DecidableEq ι] (L : ι → PPExpr K J Unit) :
-    D.dim (PPExpr.addImg (PPExpr.zero ι) L fun j => Pi.single j 1) = ∑ j, D.dim (L j) := by
-  classical
-  let R : Matrix ι (Σ _ : ι, Unit) K := fun r x => if x.1 = r then 1 else 0
-  let R' : Matrix (Σ _ : ι, Unit) ι K := fun x r => if x.1 = r then 1 else 0
-  have hR : R' * R = 1 := by
-    ext x y
-    obtain ⟨i, ⟨⟩⟩ := x
-    obtain ⟨i', ⟨⟩⟩ := y
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    simp only [R, R', Sigma.mk.injEq, heq_eq_eq, and_true, mul_ite, mul_one, mul_zero]
-    by_cases h : i = i'
-    · subst h
-      simp
-    · simp [h]
-  rw [← D.dim_dsum (fun j : ι => L j), ← D.dim_image_of_leftInverse hR]
-  refine D.dim_eq_of_eval_eq fun N _ _ S => ?_
-  ext w
-  rw [PPExpr.mem_eval_addImg, PPExpr.eval_image, Submodule.mem_map]
-  constructor
-  · rintro ⟨u, hu, x, hx, rfl⟩
-    rw [PPExpr.eval_zero, Submodule.mem_bot] at hu
-    subst hu
-    refine ⟨fun y => x y.1, (PPExpr.mem_eval_dsum _ S _).mpr fun i => ?_, ?_⟩
-    · have := hx i
-      rw [PPExpr.MemOne] at this
-      convert this using 1
-    · funext r
-      rw [Matrix.matMap_apply, Fintype.sum_sigma]
-      simp [R, Pi.single_apply, ite_smul, Finset.sum_apply]
-  · rintro ⟨v, hv, rfl⟩
-    refine ⟨0, by rw [PPExpr.eval_zero]; exact Submodule.zero_mem _, fun k => v ⟨k, ()⟩,
-      fun k => ?_, ?_⟩
-    · have := (PPExpr.mem_eval_dsum _ S _).mp hv k
-      rw [PPExpr.MemOne]
-      convert this using 1
-    · funext r
-      rw [Matrix.matMap_apply, Fintype.sum_sigma]
-      simp [R, Pi.single_apply, ite_smul, Finset.sum_apply]
+    D.dim (PPExpr.addImg (PPExpr.zero ι) L fun j => Pi.single j 1) = ∑ j, D.dim (L j) :=
+  dim_addImg_zero_eq_sum_of_linearIndependent D L (Pi.linearIndependent_single_one ι K)
+
+/-! ### The Vandermonde curve -/
+
+/-- The standard basis vectors as curve coefficients, zero beyond `b`. -/
+private def vandCoef (b h : ℕ) : Fin b → K := fun r => if (r : ℕ) = h then 1 else 0
+
+private theorem vPoly_vandCoef {b : ℕ} (t : K) : vPoly (vandCoef b) (b - 1) t = powVec b t := by
+  funext r
+  have hr : (r : ℕ) ∈ range (b - 1 + 1) := mem_range.mpr (by have := r.isLt; omega)
+  simp [vPoly, vandCoef, powVec, Finset.sum_apply, hr]
+
+private theorem retained_vandCoef (b : ℕ) :
+    Retained (vandCoef (K := K) b) fun j : Fin b => (j : ℕ) := by
+  intro j h hh
+  have hb : h < b := hh.trans j.isLt
+  refine ⟨Pi.single ⟨h, hb⟩ 1, fun i hi => ?_, ?_⟩
+  · have : (⟨h, hb⟩ : Fin b) ≠ i := fun he => by
+      rw [← he] at hi
+      exact absurd (Fin.le_def.mp hi) (by simp; omega)
+    simp [Ne.symm this]
+  · rw [Finset.sum_eq_single ⟨h, hb⟩ (fun i _ hi => by simp [hi]) (by simp)]
+    simp
+
+/-- **Insertion along the Vandermonde curve**, the Vandermonde case `U = 0` of the
+polynomial-curve insertion step (`DimCalculus.insertion`) toward
+[OpenAI2026HamiltonianPermanent, Lemma 9.4], for an abstract dimension calculus. For finitely many
+tests `H_i`, `ε > 0` and a finite set `A`, some pairwise distinct parameters `t_k` outside `A`
+satisfy `dim_*(Σ_k v(t_k) H_{i,k}) ≥ Σ_{j < b} dim_* D_{i,j+1} - ε` for every test, where
+`v(t) = (1, t, …, t^{b-1})` and `D_i` are the thresholds of inserting `H_{i,1}, …, H_{i,N}`. -/
+theorem DimCalculus.vandermonde_insertion [Infinite K] (b : ℕ) {ι : Type*} [Finite ι] (N : ℕ)
+    (H : ι → Fin N → PPExpr K J Unit) {ε : ℝ} (hε : 0 < ε) (A : Finset K) :
+    ∃ t : Fin N → K, Function.Injective t ∧ (∀ k, t k ∉ A) ∧ ∀ i,
+      ∑ j : Fin b, D.dim (thresholds (m := b) (H i) j) - ε ≤
+        D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) (H i) fun k => powVec b (t k)) := by
+  obtain ⟨t, ht, hA, hdim⟩ := D.insertion (c := vandCoef b) (d := b - 1)
+    (hidx := fun j : Fin b => (j : ℕ)) (fun j => by have := j.isLt; omega) (retained_vandCoef b)
+    N (fun _ : ι => PPExpr.zero (Fin b)) H ε hε A
+  refine ⟨t, ht, hA, fun i => ?_⟩
+  have hc : (fun j : Fin b => vandCoef (K := K) b j) = fun j => Pi.single j 1 := by
+    funext j r
+    simp [vandCoef, Pi.single_apply, Fin.ext_iff, eq_comm]
+  simpa only [vPoly_vandCoef, hc, dim_addImg_single] using hdim i
 
 omit [Field K] in
 /-- Summation by parts. -/
