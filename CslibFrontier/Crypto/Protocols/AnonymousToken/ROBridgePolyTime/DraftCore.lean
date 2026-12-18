@@ -1371,6 +1371,27 @@ theorem isOraclePPT_extractedDraftAdversaryWordOfROM
           dsimp only [DraftROPolyConsts.qDecMax]
           gcongr B.dc * ?_ ^ B.dd
           enc_len [encBits_apply])
+      have hVerifyKeep : ∀ (stmt : List Bool) (prf : WordVOLEITHProof)
+          (vRes : Bool × WordVOLETraceState d),
+          stmt.length ≤ B.stmtMax a → (encWordVOLEITHProof prf).length ≤ B.qDecMax a →
+          vRes ∈ (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normDraftStmt
+            checkRel a.1 (wordPairDecoder.decode a.2).2 stmt prf roSt).eval.support →
+          WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt a.1 vRes.2 ∧
+            (encWordVOLETraceState d vRes.2).length ≤
+              (encWordVOLETraceState d roSt).length + B.verMax d a ∧
+            (inv a (k + 1) (vRes.2, sh) ∧
+              (encSt (vRes.2, sh)).length ≤ (encSt (roSt, sh)).length + B.maxOut d a) := by
+        intro stmt prf vRes hstmtLen hprfLen hvMem
+        obtain ⟨hroInv', hroLen'⟩ := voleithVerifyWord_support_growth d sdLen comLen rowLen
+          chalLen expand chalToIdx normDraftStmt normDraftStmt_idem checkRel a.1
+          (wordPairDecoder.decode a.2).2 stmt prf roSt hroInv hvMem
+        have hvg := draftRO_verifyGrowth_le B d hsdN hcomN hchN hfsBound a hstmtLen hprfLen
+        refine ⟨hroInv', hroLen'.trans (Nat.add_le_add_left hvg _), ⟨hroInv', hpendMem⟩, ?_⟩
+        dsimp only [encSt, DraftROPolyConsts.maxOut]
+        rw [length_encProd (enc₁ := encWordVOLETraceState d),
+          length_encProd (enc₁ := encWordVOLETraceState d)]
+        dsimp only
+        omega
       cases hq : wordROMDraftQueryDecoder.decode arg with
       | agreeIssue ctx hint =>
         simp only [hq, encWordROMDraftQuery, wordROMDraftQueryEquiv,
@@ -1428,35 +1449,17 @@ theorem isOraclePPT_extractedDraftAdversaryWordOfROM
                 encWordROMDraftIssueRequest_apply] at htickA hqdec ⊢
             have hprfLen : (encWordVOLEITHProof ireq.proof).length ≤ B.qDecMax a := by
               enc_len [encWordROMDraftIssueRequest_apply] at hqdec ⊢
-            obtain ⟨hroInv', hroLen'⟩ := voleithVerifyWord_support_growth d sdLen comLen rowLen
-              chalLen expand chalToIdx normDraftStmt normDraftStmt_idem checkRel a.1
-              (wordPairDecoder.decode a.2).2
-              (wordDraftStmt (wordPairDecoder.decode a.2).1
-                (.issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩))
-              ireq.proof roSt hroInv hvMem
-            have hvg : voleithVerifyWordGrowth d sdLen comLen rowLen chalLen normDraftStmt a.1
-                (wordDraftStmt (wordPairDecoder.decode a.2).1
-                  (.issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩))
-                ireq.proof ≤ B.verMax d a :=
-              draftRO_verifyGrowth_le B d hsdN hcomN hchN hfsBound a hstmtLen hprfLen
-            have hkeep : inv a (k + 1) (vRes.2, sh) ∧
-                (encSt (vRes.2, sh)).length ≤ (encSt (roSt, sh)).length + B.maxOut d a := by
-              refine ⟨⟨hroInv', hpendMem⟩, ?_⟩
-              dsimp only [encSt, DraftROPolyConsts.maxOut]
-              rw [length_encProd (enc₁ := encWordVOLETraceState d),
-                length_encProd (enc₁ := encWordVOLETraceState d)]
-              dsimp only
-              omega
+            obtain ⟨hroInv', hroLen', hkeep⟩ := hVerifyKeep _ ireq.proof vRes hstmtLen hprfLen hvMem
             rcases hcont with ⟨_, hcont⟩ | ⟨_, rfl⟩
             · dsimp only [draftIssueExtractWord] at hcont
               cases hw : wordROMConservationWitnessDecoder.decode
                   (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
                     a.1 roSt.1 ireq.proof) with
-              | spend ws =>
+              | spend _ =>
                 rw [hw] at hcont
                 supp_cases hcont [OracleComp.support]
                 exact hkeep
-              | issue wi =>
+              | issue _ =>
                 rw [hw] at hcont
                 supp_cases hcont [OracleComp.support] with ⟨resp, hresp, hfin⟩
                 rcases hresp with ⟨raw, _, rfl⟩
@@ -1476,7 +1479,7 @@ theorem isOraclePPT_extractedDraftAdversaryWordOfROM
                     romConservationQueryEquiv, Function.Embedding.trans_apply,
                     Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inl,
                     encROMIssueStatement_apply, encAgreedTicket_apply,
-                    encWordROMDraftIssueRequest_apply] at htickA hqdec happ hroLen' hvg ⊢
+                    encWordROMDraftIssueRequest_apply] at htickA hqdec happ hroLen' ⊢
             · exact hkeep
           · supp_cases hres [OracleComp.support]
             exact ⟨⟨hroInv, hpendMem⟩, Nat.le_add_right _ _⟩
@@ -1500,35 +1503,17 @@ theorem isOraclePPT_extractedDraftAdversaryWordOfROM
               encWordROMDraftSpendRequest_apply] at hqdec ⊢
           have hprfLen : (encWordVOLEITHProof sreq.proof).length ≤ B.qDecMax a := by
             enc_len [encWordROMDraftSpendRequest_apply] at hqdec ⊢
-          obtain ⟨hroInv', hroLen'⟩ := voleithVerifyWord_support_growth d sdLen comLen rowLen
-            chalLen expand chalToIdx normDraftStmt normDraftStmt_idem checkRel a.1
-            (wordPairDecoder.decode a.2).2
-            (wordDraftStmt (wordPairDecoder.decode a.2).1
-              (.spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, sreq.changeCommitment⟩))
-            sreq.proof roSt hroInv hvMem
-          have hvg : voleithVerifyWordGrowth d sdLen comLen rowLen chalLen normDraftStmt a.1
-              (wordDraftStmt (wordPairDecoder.decode a.2).1
-                (.spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, sreq.changeCommitment⟩))
-              sreq.proof ≤ B.verMax d a :=
-            draftRO_verifyGrowth_le B d hsdN hcomN hchN hfsBound a hstmtLen hprfLen
-          have hkeep : inv a (k + 1) (vRes.2, sh) ∧
-              (encSt (vRes.2, sh)).length ≤ (encSt (roSt, sh)).length + B.maxOut d a := by
-            refine ⟨⟨hroInv', hpendMem⟩, ?_⟩
-            dsimp only [encSt, DraftROPolyConsts.maxOut]
-            rw [length_encProd (enc₁ := encWordVOLETraceState d),
-              length_encProd (enc₁ := encWordVOLETraceState d)]
-            dsimp only
-            omega
+          obtain ⟨hroInv', hroLen', hkeep⟩ := hVerifyKeep _ sreq.proof vRes hstmtLen hprfLen hvMem
           rcases hcont with ⟨_, hcont⟩ | ⟨_, rfl⟩
           · dsimp only [draftSpendExtractWord] at hcont
             cases hw : wordROMConservationWitnessDecoder.decode
                 (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
                   a.1 roSt.1 sreq.proof) with
-            | issue wi =>
+            | issue _ =>
               rw [hw] at hcont
               supp_cases hcont [OracleComp.support]
               exact hkeep
-            | spend ws =>
+            | spend _ =>
               rw [hw] at hcont
               supp_cases hcont [OracleComp.support] with ⟨resp, hresp, hfin⟩
               rcases hresp with ⟨raw, _, rfl⟩
@@ -1558,7 +1543,7 @@ theorem isOraclePPT_extractedDraftAdversaryWordOfROM
                   romConservationQueryEquiv, Function.Embedding.trans_apply,
                   Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inr,
                   encROMSpendStatement_apply, encSpendReply_apply,
-                  encWordROMDraftSpendRequest_apply] at hqdec hspLen happ hroLen' hvg ⊢
+                  encWordROMDraftSpendRequest_apply] at hqdec hspLen happ hroLen' ⊢
           · exact hkeep
         · supp_cases hres [OracleComp.support]
           exact ⟨⟨hroInv, hpendMem⟩, Nat.le_add_right _ _⟩

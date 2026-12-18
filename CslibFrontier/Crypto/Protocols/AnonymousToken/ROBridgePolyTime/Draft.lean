@@ -420,6 +420,91 @@ private noncomputable def romDraftToExtractedRhsStep {State : Type}
               (bound n) pk qTyped).run s.1) s.2))
       (romDraftWordToTypedHandler d sdLen comLen rowLen chalLen n q) ((roSt, sh), extSt)
 
+/-- Straight-line witness decoding matches `extractWitnessFromTrace` under `wordConsDecWitBit`. -/
+private theorem wordROMConservationWitness_extract_eq (d : ℕ)
+    (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand decWit : ℕ → List Bool → List Bool) (n : ℕ)
+    (roSt : WordVOLETraceState d) (prf : WordVOLEITHProof) :
+    wordROMConservationWitnessDecoder.decode
+        (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n roSt.1 prf) =
+      Protocols.VOLE.extractWitnessFromTrace (wordExpandBit sdLen rowLen expand n)
+        (wordConsDecWitBit rowLen decWit n)
+        (repWordVOLETraceState d sdLen comLen rowLen chalLen
+          wordROMDraftStmtDecoder.decode n roSt).1
+        (wordProofToTyped d (comLen n) (rowLen n) prf) := by
+  simpa only [repWordVOLETraceState, Protocols.VOLE.extractWitnessFromTrace,
+    wordDecWitBit, wordConsDecWitBit, encBitString_apply] using
+    congrArg wordROMConservationWitnessDecoder.decode
+      (extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n roSt.1 prf)
+
+/-- Shared verify-then-branch bisimulation and invariant-preservation step used by both the
+`.issue` and `.spend` branches of `eval_runWith_romDraftToExtracted_eq`. -/
+private theorem draftVerifyBranch_bisim {State : Type}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (n : ℕ) (ck : List Bool)
+    (stmt : ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
+    (prf : WordVOLEITHProof) (roSt : WordVOLETraceState d)
+    (extInvNext : State → Prop)
+    (hroInv : WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n roSt)
+    (lhs : Bool × WordVOLETraceState d →
+      PMF ((List Bool × WordVOLETraceState d ×
+          ROMDraftShadowState (List Bool) (List Bool) (List Bool)) × State))
+    (rhs : Bool × Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
+        (ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
+        (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) →
+      PMF (List Bool ×
+        (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
+            (ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
+            (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) ×
+          ROMDraftShadowState (List Bool) (List Bool) (List Bool)) × State))
+    (hEq : ∀ vRes,
+      PMF.map (fun x => (x.1.1,
+          (repWordVOLETraceState d sdLen comLen rowLen chalLen
+            wordROMDraftStmtDecoder.decode n x.1.2.1, x.1.2.2), x.2)) (lhs vRes) =
+      rhs (vRes.1, repWordVOLETraceState d sdLen comLen rowLen chalLen
+        wordROMDraftStmtDecoder.decode n vRes.2))
+    (hInv : ∀ vRes a ro' sh' ext',
+      WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n vRes.2 →
+      ((a, ro', sh'), ext') ∈ (lhs vRes).support →
+      WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n ro' ∧ extInvNext ext') :
+    ((voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normDraftStmt
+        checkRel n ck (encWordROMDraftStmt stmt) prf roSt).eval.bind fun vRes =>
+          PMF.map (fun x => (x.1.1,
+              (repWordVOLETraceState d sdLen comLen rowLen chalLen
+                wordROMDraftStmtDecoder.decode n x.1.2.1, x.1.2.2), x.2)) (lhs vRes)) =
+      ((Protocols.VOLE.voleithVerifyROM (wordExpandBit sdLen rowLen expand n)
+          (wordChalToIdxBit d chalLen chalToIdx n)
+          (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck)
+          stmt (wordProofToTyped d (comLen n) (rowLen n) prf)).runState
+        Protocols.VOLE.voleithMemoizeProg
+        (repWordVOLETraceState d sdLen comLen rowLen chalLen
+          wordROMDraftStmtDecoder.decode n roSt)).eval.bind rhs ∧
+      ∀ a st', (a, st') ∈
+        ((voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normDraftStmt
+          checkRel n ck (encWordROMDraftStmt stmt) prf roSt).eval.bind fun vRes =>
+            PMF.map (fun x => (x.1.1, x.1.2, x.2)) (lhs vRes)).support →
+        WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n st'.1.1 ∧
+          extInvNext st'.2 := by
+  have hv := eval_voleithVerifyWord_draftStmt_eq d sdLen comLen rowLen chalLen expand
+    chalToIdx checkRel n ck stmt prf roSt hroInv
+  dsimp only [StateT.run] at hv
+  constructor
+  · rw [← hv]
+    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    refine PMF.bind_congr_on_support _ _ _ fun vRes _ => ?_
+    simpa only [PMF.map, Function.comp_def] using hEq vRes
+  · intro a ⟨⟨ro', sh'⟩, ext'⟩ hm
+    simp only [PMF.mem_support_map_iff, PMF.mem_support_bind_iff] at hm
+    rcases hm with ⟨vRes, hvMem, ⟨⟨⟨a₁, ro₁, sh₁⟩, ext₁⟩, hcont, hEq'⟩⟩
+    simp only [Prod.mk.injEq] at hEq'
+    rcases hEq' with ⟨rfl, ⟨rfl, rfl⟩, rfl⟩
+    have hro1 := (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
+      normDraftStmt normDraftStmt_idem checkRel n ck _ prf roSt hroInv hvMem).1
+    exact hInv vRes a₁ ro₁ sh₁ ext₁ hro1 hcont
+
 /-- Exact simulation equality at bit-string word instances: for any query-bounded
 `WordROMDraftConservationAdversary` `A` and any external `DraftQuery` oracle whose supported
 replies along invariant states fit within `replyBound n`, running
@@ -551,46 +636,22 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
         | some agreed =>
           dsimp only
           split_ifs with hcond
-          · have hv := eval_voleithVerifyWord_draftStmt_eq d sdLen comLen rowLen chalLen expand
-              chalToIdx checkRel n ck
-              ⟨pk, .issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩⟩ ireq.proof roSt hroInv
-            dsimp only [draftVerifyStep, wordDraftStmt, StateT.run] at hv ⊢
-            simp only [runWith_norm, pmf_norm]
-            have hStep : ∀ vRes : Bool × WordVOLETraceState d,
-                vRes ∈ (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx
-                  normDraftStmt checkRel n ck
-                  (encWordROMDraftStmt ⟨pk, .issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩⟩)
-                  ireq.proof roSt).eval.support →
-                WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n vRes.2 :=
-              fun vRes hm =>
-                (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
-                  normDraftStmt normDraftStmt_idem checkRel n ck _ ireq.proof roSt hroInv hm).1
-            constructor
-            · rw [← hv]
-              simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-              refine PMF.bind_congr_on_support _ _ _ fun vRes _ => ?_
-              by_cases hok : vRes.1 = true
+          · dsimp only [draftVerifyStep, wordDraftStmt, StateT.run]
+            simp only [runWith_norm, pmf_norm, PMF.map_bind]
+            refine draftVerifyBranch_bisim d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+              n ck ⟨pk, .issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩⟩ ireq.proof roSt
+              (extInv (k + 1)) hroInv _ _
+              (fun vRes => ?_) (fun vRes a ro' sh' ext' hro1 hcont => ?_)
+            · by_cases hok : vRes.1 = true
               · simp only [hok, ↓reduceIte]
-                have hwit : wordROMConservationWitnessDecoder.decode
-                    (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
-                      roSt.1 ireq.proof) =
-                    Protocols.VOLE.extractWitnessFromTrace (wordExpandBit sdLen rowLen expand n)
-                      (wordConsDecWitBit rowLen decWit n)
-                      (repWordVOLETraceState d sdLen comLen rowLen chalLen
-                        wordROMDraftStmtDecoder.decode n roSt).1
-                      (wordProofToTyped d (comLen n) (rowLen n) ireq.proof) := by
-                  simpa only [repWordVOLETraceState, Protocols.VOLE.extractWitnessFromTrace,
-                    wordDecWitBit, wordConsDecWitBit, encBitString_apply] using
-                    congrArg wordROMConservationWitnessDecoder.decode
-                      (extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n
-                        roSt.1 ireq.proof)
-                rw [← hwit]
+                rw [← wordROMConservationWitness_extract_eq d sdLen comLen rowLen chalLen expand
+                  decWit n roSt ireq.proof]
                 cases wordROMConservationWitnessDecoder.decode
                     (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
                       roSt.1 ireq.proof) with
-                | spend _ => simp only [runWith_norm, pmf_norm, Prod.map, id_eq]
+                | spend _ => simp only [runWith_norm, pmf_norm]
                 | issue w =>
-                  simp only [runWith_norm, pmf_norm]
+                  simp only [runWith_norm, pmf_norm, PMF.map, Function.comp_def]
                   rw [draftQueryDecoder.decode_enc]
                   simp only [encDraftReplyFor, pmf_norm]
                   refine PMF.bind_congr_on_support _ _ _ fun ⟨ans, ext'⟩ hmO => ?_
@@ -599,14 +660,8 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
                   dsimp only [draftReply] at ans hlen ⊢
                   rw [List.take_of_length_le hlen, (Decoder.option Decoder.bits).decode_enc]
                   cases ans <;> simp only [runWith_norm, pmf_norm]
-              · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm,
-                  Prod.map, id_eq]
-            · intro a ⟨⟨ro', sh'⟩, ext'⟩ hm
-              simp only [PMF.mem_support_map_iff, PMF.mem_support_bind_iff] at hm
-              rcases hm with ⟨vRes, hvMem, ⟨⟨⟨a₁, ro₁, sh₁⟩, ext₁⟩, hcont, hEq⟩⟩
-              cases hEq
-              have hro1 := hStep vRes hvMem
-              by_cases hok : vRes.1 = true
+              · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm]
+            · by_cases hok : vRes.1 = true
               · simp only [hok, ↓reduceIte] at hcont
                 cases hw : wordROMConservationWitnessDecoder.decode
                     (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
@@ -644,47 +699,22 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
         simp only [consDraftToExtractedInner, encROMDraftReplyFor, StateT.run,
           runWith_norm, pmf_norm]
         split_ifs with hcond
-        · have hv := eval_voleithVerifyWord_draftStmt_eq d sdLen comLen rowLen chalLen expand
-            chalToIdx checkRel n ck
-            ⟨pk, .spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, sreq.changeCommitment⟩⟩
-            sreq.proof roSt hroInv
-          dsimp only [draftVerifyStep, wordDraftStmt, StateT.run] at hv ⊢
-          simp only [runWith_norm, pmf_norm]
-          have hStep : ∀ vRes : Bool × WordVOLETraceState d,
-              vRes ∈ (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx
-                normDraftStmt checkRel n ck
-                (encWordROMDraftStmt
-                  ⟨pk, .spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, sreq.changeCommitment⟩⟩)
-                sreq.proof roSt).eval.support →
-              WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n vRes.2 := fun vRes hm =>
-            (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
-              normDraftStmt normDraftStmt_idem checkRel n ck _ sreq.proof roSt hroInv hm).1
-          constructor
-          · rw [← hv]
-            simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-            refine PMF.bind_congr_on_support _ _ _ fun vRes _ => ?_
-            by_cases hok : vRes.1 = true
+        · dsimp only [draftVerifyStep, wordDraftStmt, StateT.run]
+          simp only [runWith_norm, pmf_norm, PMF.map_bind]
+          refine draftVerifyBranch_bisim d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+            n ck ⟨pk, .spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, sreq.changeCommitment⟩⟩
+            sreq.proof roSt (extInv (k + 1)) hroInv _ _
+            (fun vRes => ?_) (fun vRes a ro' sh' ext' hro1 hcont => ?_)
+          · by_cases hok : vRes.1 = true
             · simp only [hok, ↓reduceIte]
-              have hwit : wordROMConservationWitnessDecoder.decode
-                  (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
-                    roSt.1 sreq.proof) =
-                  Protocols.VOLE.extractWitnessFromTrace (wordExpandBit sdLen rowLen expand n)
-                    (wordConsDecWitBit rowLen decWit n)
-                    (repWordVOLETraceState d sdLen comLen rowLen chalLen
-                      wordROMDraftStmtDecoder.decode n roSt).1
-                    (wordProofToTyped d (comLen n) (rowLen n) sreq.proof) := by
-                simpa only [repWordVOLETraceState, Protocols.VOLE.extractWitnessFromTrace,
-                  wordDecWitBit, wordConsDecWitBit, encBitString_apply] using
-                  congrArg wordROMConservationWitnessDecoder.decode
-                    (extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n
-                      roSt.1 sreq.proof)
-              rw [← hwit]
+              rw [← wordROMConservationWitness_extract_eq d sdLen comLen rowLen chalLen expand
+                decWit n roSt sreq.proof]
               cases wordROMConservationWitnessDecoder.decode
                   (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
                     roSt.1 sreq.proof) with
-              | issue _ => simp only [runWith_norm, pmf_norm, Prod.map, id_eq]
+              | issue _ => simp only [runWith_norm, pmf_norm]
               | spend w =>
-                simp only [runWith_norm, pmf_norm]
+                simp only [runWith_norm, pmf_norm, PMF.map, Function.comp_def]
                 rw [draftQueryDecoder.decode_enc]
                 simp only [encDraftReplyFor, pmf_norm]
                 refine PMF.bind_congr_on_support _ _ _ fun ⟨ans, ext'⟩ hmO => ?_
@@ -696,14 +726,8 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
                 dsimp only [draftReply] at ans hlen ⊢
                 rw [List.take_of_length_le hlen, (Decoder.option spendReplyDecoder).decode_enc]
                 cases ans <;> simp only [runWith_norm, pmf_norm]
-            · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm,
-                Prod.map, id_eq]
-          · intro a ⟨⟨ro', sh'⟩, ext'⟩ hm
-            simp only [PMF.mem_support_map_iff, PMF.mem_support_bind_iff] at hm
-            rcases hm with ⟨vRes, hvMem, ⟨⟨⟨a₁, ro₁, sh₁⟩, ext₁⟩, hcont, hEq⟩⟩
-            cases hEq
-            have hro1 := hStep vRes hvMem
-            by_cases hok : vRes.1 = true
+            · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm]
+          · by_cases hok : vRes.1 = true
             · simp only [hok, ↓reduceIte] at hcont
               cases hw : wordROMConservationWitnessDecoder.decode
                   (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
@@ -860,12 +884,11 @@ private theorem exists_draftReply_polyBound
     simpa only [encUnary_apply, List.length_replicate] using hnat
   obtain ⟨RB_C, RB_D, hRB⟩ := hrawPoly.exists_le
   let replyBound : ℕ → ℕ := fun n => RB_C * (n + 1) ^ RB_D
-  have hreplyPoly : ComputableInPolyTime replyBound encUnary encUnary :=
-    ComputableInPolyTime.unary_mul' (.const RB_C)
-      ((ComputableInPolyTime.unary_pow RB_D).comp
-        (ComputableInPolyTime.unary_add' .id' (.const 1)))
-  have hrawLe : ∀ n, rawReply n ≤ replyBound n := fun n => by
-    simpa [encUnary_apply, replyBound] using hRB n
+  have hreplyPoly : ComputableInPolyTime replyBound encUnary encUnary := by
+    dsimp only [replyBound]
+    fun_prop
+  have hrawLe : ∀ n, rawReply n ≤ replyBound n :=
+    fun n => by simpa [encUnary_apply, replyBound] using hRB n
   have hpk : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support → pk.length ≤ pkBound n := by
     intro n pk sk hm
     have hle := hpkRaw n (pk, sk) hm
@@ -877,25 +900,22 @@ private theorem exists_draftReply_polyBound
     simpa [WordSignatureScheme.toSignatureScheme_keyGen, WordSignatureScheme.toSignatureScheme_sign]
       using hsigRaw n (pk, sk) hm msg sig hsigm
   have encNat_len_le : ∀ m : ℕ, (encNat m).length ≤ m := fun m => by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact Nat.size_le.mpr Nat.lt_two_pow_self
+    simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le.mpr Nat.lt_two_pow_self
   have hsigLe : ∀ n m, m ≤ tagOutMax n → sigBound n m ≤ sigOutMax n := by
     intro n m hm
-    have hb := hsigBoundPoly (n, m)
-    simp only [encUnary_apply, List.length_replicate] at hb
-    dsimp only [encNatPair, sigOutMax] at hb ⊢
+    have hb : sigBound n m ≤ sC * ((encNatPair (n, m)).length + 1) ^ sD := by
+      simpa only [encUnary_apply, List.length_replicate] using hsigBoundPoly (n, m)
     refine hb.trans ?_
+    dsimp only [encNatPair, sigOutMax]
     gcongr sC * ?_ ^ sD
     have hbin : (encNat m).length ≤ m + 1 := (encNat_len_le m).trans (Nat.le_succ m)
     enc_len [encUnary_apply]
   refine ⟨pkBound, Q, argDecBound, pStep, replyBound, hreplyPoly, hpk, ?_, ?_, ?_⟩
   · intro n pk ck hpkL hckL
-    have hin : n + (encWordPair (pk, ck)).length + 2 ≤ inLenMax n := by
-      dsimp only [encWordPair, inLenMax]
-      enc_len
     have hQle : qC * (n + (encWordPair (pk, ck)).length + 2) ^ qD ≤ Q n := by
-      dsimp only [Q]
+      dsimp only [Q, encWordPair, inLenMax]
       gcongr
+      enc_len
     obtain ⟨hq1, hq2⟩ := hqb n (encWordPair (pk, ck))
     exact ⟨hq1.mono hQle, hq2.mono fun _ h => h.trans hQle⟩
   · intro n w hw
@@ -905,30 +925,40 @@ private theorem exists_draftReply_polyBound
     enc_len [encBits_apply]
   · intro n pk sk ck pst₀ hkeys hckL hpst₀ k ist hk hpstK hpenK
     have hpst0Len : (encP pst₀).length ≤ initMax n := by
-      have h0 := hinitLen (n, ck) pst₀ hpst₀
-      dsimp only [encParamInput, initMax] at h0 ⊢
-      refine h0.trans ?_
+      refine (hinitLen (n, ck) pst₀ hpst₀).trans ?_
+      dsimp only [encParamInput, initMax]
       gcongr iC * ?_ ^ iD
       enc_len [encUnary_apply]
-    have hpstBound : (encP ist.policyState).length ≤ pstMax n := by
-      have hm := Nat.mul_le_mul_right (pStep n) hk.le
-      dsimp only [pstMax]
-      omega
+    have hpstBound : (encP ist.policyState).length ≤ pstMax n :=
+      hpstK.trans (Nat.add_le_add hpst0Len (Nat.mul_le_mul_right _ hk.le))
     have hstepBound : ∀ w : List Bool, w.length ≤ argDecBound n →
         policyGrowth n w ≤ pStep n := fun w hw => by
       refine (hpgBound (n, w)).trans ?_
       dsimp only [pStep]
       gcongr gC * ?_ ^ gD
       enc_len [encUnary_apply]
+    have hnoneLe : ∀ {α : Type} (enc : α ↪ List Bool),
+        (encSilentOption enc none).length ≤ replyBound n := fun enc =>
+      Nat.le_trans (by simp [encSilentOption, rawReply]) (hrawLe n)
+    have hnextPst : ∀ {m : ℕ}, m ≤ (encP ist.policyState).length + pStep n →
+        m ≤ (encP pst₀).length + (k + 1) * pStep n := fun hm => by
+      rw [Nat.succ_mul]
+      omega
+    have htagOut : ∀ (c : List Bool) (r : ℕ), c.length ≤ argDecBound n →
+        (encNat r).length ≤ rfOutMax n + 1 →
+        (Conservation.wordTag c r).length ≤ tagOutMax n := fun c r hc hr => by
+      refine (htagLen (c, r)).trans ?_
+      dsimp only [tagOutMax, tagInMax, Conservation.encTagPair]
+      gcongr tC * ?_ ^ tD
+      enc_len
     refine ⟨?_, ?_, ?_⟩
     · intro com b ctx hint ans ist' hch hmem
       rw [run_draftIssuerOracle_agreeIssue] at hmem
       supp_cases hmem with ⟨⟨amt?, pst'⟩, hpol, hfin⟩
       have hpg := hpolicy.agreeIssue_state_le n ck ctx hint ist.policyState (amt?, pst') hpol
       have hg := hstepBound _ hch
-      have hout := hagreeLen ((n, ck), (ctx, hint), ist.policyState) (amt?, pst') hpol
       have houtLe : (encProd (encSilentOption encNat) encP (amt?, pst')).length ≤ agOutMax n := by
-        refine hout.trans ?_
+        refine (hagreeLen ((n, ck), (ctx, hint), ist.policyState) (amt?, pst') hpol).trans ?_
         dsimp only [agOutMax, polInMax, encParamInput]
         gcongr aC * ?_ ^ aD
         enc_len [encUnary_apply] at hch ⊢
@@ -936,13 +966,14 @@ private theorem exists_draftReply_polyBound
       cases amt? with
       | none =>
         cases hfin
-        refine ⟨⟨by dsimp only; rw [Nat.succ_mul]; omega, by simp; omega⟩, ?_⟩
-        refine le_trans ?_ (hrawLe n)
-        dsimp only [rawReply]
-        simp [encSilentOption]
+        dsimp only
+        exact ⟨⟨hnextPst (by omega), by omega⟩, hnoneLe encIssueAgreement⟩
       | some amt =>
         cases hfin
-        refine ⟨⟨by dsimp only; rw [Nat.succ_mul]; omega, by simp; omega⟩, ?_⟩
+        dsimp only
+        refine ⟨⟨hnextPst (by omega), ?_⟩, ?_⟩
+        · simp only [List.length_append, List.length_singleton]
+          omega
         refine le_trans ?_ (hrawLe n)
         have hlenTick : (encNat ist.pending.length).length ≤ Q n + 1 :=
           (encNat_len_le _).trans (by omega)
@@ -954,10 +985,7 @@ private theorem exists_draftReply_polyBound
       | none =>
         rw [hacc] at hmem
         supp_cases hmem
-        refine ⟨⟨by rw [Nat.succ_mul]; omega, by omega⟩, ?_⟩
-        refine le_trans ?_ (hrawLe n)
-        dsimp only [rawReply]
-        simp [encSilentOption]
+        exact ⟨⟨hnextPst (by omega), by omega⟩, hnoneLe encBits⟩
       | some creq =>
         rw [hacc] at hmem
         have hmsg : creq.signedMessage Prod.mk = (ireq.commitment, 0) := by
@@ -965,23 +993,16 @@ private theorem exists_draftReply_polyBound
           cases hpen : ist.pending[ireq.ticket]? with
           | none => simp [hpen] at hacc
           | some agreed =>
-            rw [hpen] at hacc
-            dsimp only at hacc
+            simp only [hpen] at hacc
             split_ifs at hacc
             cases Option.some.inj hacc
             rfl
         supp_cases hmem [Conservation.pairScheme, hmsg, commitDraftIssue] with ⟨sig, hsigM, hfin⟩
         cases hfin
-        have hsigL := hsig n pk sk hkeys _ sig hsigM
-        have htagL : (Conservation.wordTag ireq.commitment 0).length ≤ tagOutMax n := by
-          refine (htagLen (ireq.commitment, 0)).trans ?_
-          dsimp only [tagOutMax, tagInMax, Conservation.encTagPair]
-          gcongr tC * ?_ ^ tD
-          have h0 : (encNat 0).length ≤ 1 := (encNat_len_le 0).trans (Nat.zero_le 1)
-          enc_len
-        have hsigOut := hsigL.trans (hsigLe n _ htagL)
-        refine ⟨⟨by dsimp only; rw [Nat.succ_mul]; omega, by dsimp only; omega⟩, ?_⟩
-        refine le_trans ?_ (hrawLe n)
+        dsimp only
+        have hsigOut := (hsig n pk sk hkeys _ sig hsigM).trans
+          (hsigLe n _ (htagOut ireq.commitment 0 hcomL ((encNat_len_le 0).trans (Nat.zero_le _))))
+        refine ⟨⟨hnextPst (by omega), by omega⟩, le_trans ?_ (hrawLe n)⟩
         dsimp only [rawReply]
         enc_len [encBits_apply]
     · intro com b sreq ans ist' hspL hmem
@@ -995,11 +1016,10 @@ private theorem exists_draftReply_polyBound
         have hpg := hpolicy.chooseRefund_state_le n ck sreq.ctx sreq.nullifier sreq.debit
           sreq.changeCommitment ist.policyState (ref?, pst') hpol
         have hg := hstepBound _ hspL
-        have hout := hrefundLen ((n, ck), (sreq.ctx, sreq.nullifier, sreq.debit,
-          sreq.changeCommitment), ist.policyState) (ref?, pst') hpol
         have houtLe : (encProd (encSilentOption encNat) encP (ref?, pst')).length ≤
             rfOutMax n := by
-          refine hout.trans ?_
+          refine (hrefundLen ((n, ck), (sreq.ctx, sreq.nullifier, sreq.debit,
+            sreq.changeCommitment), ist.policyState) (ref?, pst') hpol).trans ?_
           dsimp only [rfOutMax, polInMax, encParamInput]
           gcongr rC * ?_ ^ rD
           enc_len [encUnary_apply] at hspL ⊢
@@ -1007,38 +1027,26 @@ private theorem exists_draftReply_polyBound
         cases ref? with
         | none =>
           supp_cases hfin
-          refine ⟨⟨by dsimp only; rw [Nat.succ_mul]; omega, by dsimp only; omega⟩, ?_⟩
-          refine le_trans ?_ (hrawLe n)
-          dsimp only [rawReply]
-          simp [encSilentOption]
+          dsimp only
+          exact ⟨⟨hnextPst (by omega), by omega⟩, hnoneLe encSpendReply⟩
         | some ref =>
           dsimp only at hfin
           split_ifs at hfin with hlt
           · supp_cases hfin [Conservation.pairScheme, Conservation.Request.signedMessage,
               DraftSpendRequest.toSpendRequest, commitDraftSpend] with ⟨sig, hsigM, hEq⟩
             cases hEq
-            have hsigL := hsig n pk sk hkeys _ sig hsigM
-            have htagL : (Conservation.wordTag sreq.changeCommitment ref).length ≤
-                tagOutMax n := by
-              refine (htagLen (sreq.changeCommitment, ref)).trans ?_
-              dsimp only [tagOutMax, tagInMax, Conservation.encTagPair]
-              gcongr tC * ?_ ^ tD
-              enc_len at hspL houtLe ⊢
-            have hsigOut := hsigL.trans (hsigLe n _ htagL)
-            refine ⟨⟨by dsimp only; rw [Nat.succ_mul]; omega, by dsimp only; omega⟩, ?_⟩
-            refine le_trans ?_ (hrawLe n)
+            dsimp only
+            have hsigOut := (hsig n pk sk hkeys _ sig hsigM).trans
+              (hsigLe n _ (htagOut sreq.changeCommitment ref
+                (by enc_len at hspL ⊢) (by enc_len at houtLe ⊢)))
+            refine ⟨⟨hnextPst (by omega), by omega⟩, le_trans ?_ (hrawLe n)⟩
             dsimp only [rawReply]
             enc_len [encSpendReply_apply, encBits_apply] at houtLe ⊢
           · supp_cases hfin
-            refine ⟨⟨by dsimp only; rw [Nat.succ_mul]; omega, by dsimp only; omega⟩, ?_⟩
-            refine le_trans ?_ (hrawLe n)
-            dsimp only [rawReply]
-            simp [encSilentOption]
+            dsimp only
+            exact ⟨⟨hnextPst (by omega), by omega⟩, hnoneLe encSpendReply⟩
       · supp_cases hmem
-        refine ⟨⟨by rw [Nat.succ_mul]; omega, by omega⟩, ?_⟩
-        refine le_trans ?_ (hrawLe n)
-        dsimp only [rawReply]
-        simp [encSilentOption]
+        exact ⟨⟨hnextPst (by omega), by omega⟩, hnoneLe encSpendReply⟩
 
 /-- Conditional single-repetition transfer bound (not the cited end-to-end VOLE-ACT security
 theorem): if `S` is EUF-CMA, `H` is collision resistant and poly-time, `policy` and `bound` are
