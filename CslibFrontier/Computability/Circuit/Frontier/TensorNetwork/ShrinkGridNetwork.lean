@@ -16,7 +16,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkT
 
 For each admitted joint payload, use the same public geometry, layout, and slots
 as in the wire-tensor expansion. Sum each old tensor and all its incident half-wires
-inside its packed vertex. The scalar entries are the fixed grid's actual entries.
+inside its packed vertex. Both the wire identity and the vertex expansion use
+`targetSlicesAt` and `packedLocalEntry` to read the same labels at each party.
 
 ## Main results
 
@@ -38,10 +39,8 @@ def partyEntryLabels {u : ℕ} (old : Demand → ℕ) (z : Demand → Fin (S.res
     (input : SourceFields (fun e => u * S.power + (v e).val) p) :
     Option (Fin u → EntryIndex (S.shape z).width (fun e => S.power * (z e).val)) :=
   let base e := S.power * (z e).val
-  let payload e := (v e).val
-  let slices := sliceFields (fun _ : Fin u => targetWidth base p) (BitString.zeroExtend x)
-  localEntry (S.shape z).width base p payload
-    (fun e => (SelectorField.equivBits u S.power (payload e.val)).symm (input e)) slices
+  packedLocalEntry (s := S.power) (S.shape z).width base (fun e => (v e).val) p
+    (targetSlicesAt (u := u) old base p x) input
 
 variable [CommSemiring K]
 
@@ -78,7 +77,6 @@ theorem Expands.network (hexp : S.Expands O w) :
             ∏ v, packedTensor O w widths h next original
               (fun m => S.partyEntry (old m) (z m) (k m).val) v
               (fun a => bits a.val) := by
-  classical
   obtain ⟨z, hz, fits, hwire⟩ := hexp
   refine ⟨z, hz, fits, ?_⟩
   dsimp only
