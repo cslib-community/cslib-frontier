@@ -12,7 +12,6 @@ import CslibFrontier.Computability.WordRAM.Trace.ChunkWitnesses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Counting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ClockedVerifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.UnaryPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 import CslibFrontier.Tactic.Degree
 
