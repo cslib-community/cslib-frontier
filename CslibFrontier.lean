@@ -8454,6 +8454,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
 public import CslibFrontier.Computability.Circuit.Bird
 public import CslibFrontier.Computability.Communication.OneOut
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePoint
 public import CslibFrontier.Computability.PCP.Encoded.Count
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.ClawReduction
 public import CslibFrontier.Computability.Complexity.Classes.Measure.Basic
@@ -14927,6 +14928,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Vars
 public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.QueryTree
 public import CslibFrontier.GameTheory.Strategic.Stability
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePointApplications
 public import CslibFrontier.Foundations.LinearAlgebra.ImageSparsification
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafCheck
 public import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier

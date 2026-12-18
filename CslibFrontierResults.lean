@@ -366,6 +366,7 @@ import CslibFrontierResults.Entries.SplitZetaPartialMatch
 import CslibFrontierResults.Entries.MuchnikOnlineMatcher
 import CslibFrontierResults.Entries.RegularSubstitution
 import CslibFrontierResults.Entries.AMDCode
+import CslibFrontierResults.Entries.AnalyticCombinatoricsSaddlePoint
 import CslibFrontierResults.Entries.SturmReduced
 import CslibFrontierResults.Entries.SmallBiasFooling
 import CslibFrontierResults.Entries.DominanceSymmetric
