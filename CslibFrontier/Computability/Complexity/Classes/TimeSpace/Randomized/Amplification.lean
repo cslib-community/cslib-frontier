@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.Verdict
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
 import CslibFrontier.Foundations.Analysis.ENNRealFraction
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
@@ -434,7 +434,7 @@ private theorem inputPos_runClosedConfigFromCoins_le (machine : MultiTapePTM k B
   | b :: l, c => by
     have h1 := inputPos_runClosedConfigFromCoins_le machine l ((machine.withCoin b).step c)
     have h2 : ((machine.withCoin b).step c).tapes.inputPos.val ≤ c.tapes.inputPos.val + 1 := by
-      rw [step_withCoin_tapes_eq]
+      rw [step_toTM]
       simpa only [MultiTapeTM.runFrom_one] using
         MultiTapeTM.inputPos_runFrom_le (machine.withCoin b).toTM c.tapes 1
     simp only [runClosedConfigFromCoins, List.foldl_cons, List.length_cons] at h1 ⊢
@@ -674,11 +674,11 @@ private theorem majReach_step {m : ℕ} (machine : MultiTapePTM k Bool State) (t
           simp [majConfig, majEmbed, hcs, hlt]
         rw [show ((repeatMajority machine m threshold hm).withCoin bit).step
             (majConfig threshold W P trial acc c) = majConfig threshold W P trial acc c by
-          rw [Config.eq_iff_tapes_eq, step_withCoin_tapes_eq, MultiTapeTM.step_of_halt hst']]
+          rw [Config.eq_iff_tapes_eq, step_toTM, MultiTapeTM.step_of_halt hst']]
         exact ⟨hwin, Or.inr (Or.inr hst')⟩
   · exact majReach_step_rewind machine threshold hm trial acc moved p W P hple hP hblank bit
   · rw [show ((repeatMajority machine m threshold hm).withCoin bit).step d = d by
-      rw [Config.eq_iff_tapes_eq, step_withCoin_tapes_eq, MultiTapeTM.step_of_halt hst]]
+      rw [Config.eq_iff_tapes_eq, step_toTM, MultiTapeTM.step_of_halt hst]]
     exact ⟨hwin, Or.inr (Or.inr hst)⟩
 
 /-- `repeatMajority` preserves work space up to the constant factor `(m * k) * (2 * S + 1)`. -/

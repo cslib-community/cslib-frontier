@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.Verdict
+public import Cslib.Computability.Encoding.Delimit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
@@ -480,7 +482,7 @@ private theorem step_streamSimCfg (machine : MultiTapePTM k Bool State) (w : Lis
       c.workTapeSymbols := funext fun i => by simp [Cfg.workTapeSymbols, streamSimCfg]
   rw [MultiTapeTM.step_of_state (q := .sim q (OutputSummary.ofList c.output))
       (by simp [streamSimCfg, hs]),
-    ← step_withCoin_tapes_eq machine (w.getD j false) ⟨c, Empty.elim⟩,
+    ← step_toTM (machine.withCoin (w.getD j false)) ⟨c, Empty.elim⟩,
     step_withCoin_of_state machine (c := ⟨c, Empty.elim⟩) hs (w.getD j false)]
   simp only [streamReplay, MultiTapeTM.tr_ofTr, streamSimAction, streamSimCfg_inputSymbol_getD,
     streamSimCfg_vsym, hwork]

@@ -16,7 +16,9 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Nondeterm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.StreamReplay
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.Verdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
 import CslibFrontier.Foundations.Analysis.ENNRealFraction
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import Mathlib.Tactic.Linarith
@@ -241,7 +243,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 with two-sided error `≤ 1 / 3` by one finite-state binary read-once fair-coin machine simultaneously
 within time `c₁ * t n + c₂` and work space `c₁ * s n + c₂` on inputs whose encoding under `enc` has
 length `n`. -/
-@[expose] def BPTISP (enc : α ↪ List Bool) (t s : ℕ → ℕ) : Set (Set α) :=
+def BPTISP (enc : α ↪ List Bool) (t s : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ c₁ c₂ : ℕ, ∃ (k : ℕ) (State : Type) (_ : Finite State)
     (machine : MultiTapePTM k Bool State),
       machine.DecidesWithBoundedErrorInTimeAndSpace enc A
@@ -252,7 +254,7 @@ problems with a finite-state binary fair-coin verifier on framed pairs `encProd 
 clocked in the instance length `n = |enc a|` (time `c₁ * t n + c₂`, work space `c₁ * s n + c₂` on
 every witness `w`) that accepts some witness `w` of length `≤ c₁ * g n + c₂` with probability
 `≥ 2 / 3` when `a ∈ A` and rejects every witness `w` with probability `≥ 2 / 3` when `a ∉ A`. -/
-@[expose] def ExistsBPTISP (enc : α ↪ List Bool) (g t s : ℕ → ℕ) : Set (Set α) :=
+def ExistsBPTISP (enc : α ↪ List Bool) (g t s : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ c₁ c₂ : ℕ, ∃ (k : ℕ) (State : Type) (_ : Finite State)
     (machine : MultiTapePTM k Bool State),
       machine.VerifiesWithBoundedErrorInTimeAndSpace enc A
