@@ -111,7 +111,7 @@ noise of variance `V`. -/
     (g h : C → Fin q → W → Fin d → ℝ) (V : ℝ≥0) : Measure (Fin q → Fin d → ℝ) :=
   (ν.prod ((Measure.pi fun _ : Fin q => μ).prod
     (Measure.pi fun _ : Fin q => Measure.pi fun _ : Fin d => gaussianReal 0 V))).map
-      fun p j k => g p.1 j (p.2.1 j) k + h p.1 (j - 1) (p.2.1 (j - 1)) k + p.2.2 j k
+      fun ⟨c, w, z⟩ j k => g c j (w j) k + h c (j - 1) (w (j - 1)) k + z j k
 
 /-- **Given the separating randomness, a record with spill-over.** The record is the `ν`-mixture
 of `spillRecord μ (g c) (h c) V` over `c`. -/
