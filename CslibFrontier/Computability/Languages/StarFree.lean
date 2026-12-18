@@ -240,6 +240,18 @@ theorem isRegular {L : _root_.Language α} (h : IsStarFree L) : L.IsRegular :=
   let ⟨e, he⟩ := h
   he ▸ e.isRegular_matches'
 
+/-- The words containing the letter `a` form a star-free language over any alphabet. -/
+theorem setOf_mem (a : α) : IsStarFree {w : List α | a ∈ w} := by
+  suffices (⊤ * ({[a]} : _root_.Language α) * ⊤) = {w : List α | a ∈ w} from
+    this ▸ (top.mul (char a)).mul top
+  refine _root_.Language.ext fun w => ?_
+  constructor
+  · rintro ⟨_, ⟨u, -, _, rfl, rfl⟩, v, -, rfl⟩
+    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _))
+  · intro h
+    obtain ⟨u, v, rfl⟩ := List.append_of_mem h
+    exact ⟨u ++ [a], ⟨u, trivial, [a], rfl, rfl⟩, v, trivial, by simp⟩
+
 /-- Over a finite alphabet, the words all of whose letters satisfy `p` form a star-free language. -/
 theorem setOf_forall_mem [Finite α] (p : α → Prop) :
     IsStarFree {w : List α | ∀ a ∈ w, p a} := by
