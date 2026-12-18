@@ -112,11 +112,6 @@ private theorem flatten_length_le {α : Type*} {ll : List (List α)} {a b : ℕ}
       rw [List.flatten_cons, List.length_append, Nat.succ_mul]
       omega
 
-private theorem bound_of_encRat_le {q : ℚ} {L : ℕ} (h : (encRat q).length ≤ L) :
-    q.num.natAbs ≤ 2 ^ L ∧ q.den ≤ 2 ^ L :=
-  ⟨(natAbs_num_lt_two_pow_length_encRat q).le.trans (Nat.pow_le_pow_right (by omega) h),
-   (den_lt_two_pow_length_encRat q).le.trans (Nat.pow_le_pow_right (by omega) h)⟩
-
 private theorem getD_mem_of_lt {α : Type*} {l : List α} {i : ℕ} (d : α) (hi : i < l.length) :
     l.getD i d ∈ l := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
@@ -606,7 +601,7 @@ private theorem entryList_clearing_setup {entries : List ℚ} {L : ℕ}
       (∀ q ∈ entries, q.den ∣ listDenProd entries) ∧
       (∀ q ∈ entries, q.num.natAbs ≤ 2 ^ L ∧ q.den ≤ 2 ^ L) :=
   ⟨listDenProd_pos entries, fun _ hq => den_dvd_listDenProd hq,
-    fun _ hq => bound_of_encRat_le (hq_len _ hq)⟩
+    fun _ hq => num_den_le_of_length_encRat_le (hq_len _ hq)⟩
 
 private theorem layered_clearing_witness {D : NoncommABPRatData} (hwf : D.WellFormed)
     (w : FreeMonoid (Fin D.numVars)) :

@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ZMod
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -258,18 +259,6 @@ private theorem length_encList_unary_le (l : List ℕ) {m : ℕ} (hm : ∀ k ∈
     ((encList encUnary) l).length ≤ l.length * (2 * m + 1) := by
   refine length_encList_le encUnary l fun k hk => ?_
   simpa [encUnary_apply] using hm k hk
-
-private theorem nat_le_length_encList_unary_of_mem {l : List ℕ} {k : ℕ} (hk : k ∈ l) :
-    k ≤ ((encList encUnary) l).length := by
-  have h := length_le_encList_of_mem encUnary hk
-  simpa [encUnary_apply] using h
-
-private theorem getD_nat_le_length_encList_unary (l : List ℕ) (idx : ℕ) :
-    l.getD idx 0 ≤ ((encList encUnary) l).length := by
-  by_cases h : idx < l.length
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-    exact nat_le_length_encList_unary_of_mem (List.getElem_mem h)
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]
 
 private theorem length_encBasisVec_le (b : BasisVec (ZMod p)) {m k normLen invLen : ℕ}
     (hpiv : b.pivCol ≤ m) (hrow : b.rowIdx ≤ k)

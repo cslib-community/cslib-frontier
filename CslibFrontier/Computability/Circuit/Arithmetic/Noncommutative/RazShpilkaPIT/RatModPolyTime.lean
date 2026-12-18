@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
@@ -925,14 +926,6 @@ private theorem razShpilkaNatTransitionRows_polyTime {α : Type} {encIn : α ↪
       encIn encUnaryMat := by
   polytime [razShpilkaNatTransitionRows]
 
-private theorem getD_unary_le_encList {l : List ℕ} {i : ℕ} :
-    l.getD i 0 ≤ (encList encUnary l).length := by
-  by_cases hlt : i < l.length
-  · have h1 := length_le_encList_of_mem encUnary (List.getElem_mem hlt)
-    simp only [encUnary_apply, List.length_replicate] at h1
-    simpa [List.getD_eq_getElem?_getD, hlt] using h1
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hlt)]
-
 /-- Polynomial-time computability of the runtime-`p` modular layered Raz–Shpilka decider
 `razShpilkaNatIsZero`. -/
 theorem razShpilkaNatIsZero_polyTime {α : Type} {encIn : α ↪ List Bool}
@@ -982,7 +975,7 @@ theorem razShpilkaNatIsZero_polyTime {α : Type} {encIn : α ↪ List Bool}
         have hlen : rows.length = q.1.2.1.getD (k + 1) 0 := by
           simp [rows, razShpilkaNatTransitionRows]
         rw [hlen]
-        exact getD_unary_le_encList.trans (by enc_len [L, encTop, encPar])
+        exact (getD_nat_le_length_encList_unary _ _).trans (by enc_len [L, encTop, encPar])
       obtain ⟨hb1, hb2, hb3, hb4⟩ := basisReduceNat_spec.2 q.1.1.1 (st.1.length * q.1.1.2) rows
       exact ⟨hb1.trans (hrows_le.trans (Nat.le_succ _)),
         fun i hi => (hb2 i hi).trans hrows_le,
