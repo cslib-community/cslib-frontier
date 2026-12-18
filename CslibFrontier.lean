@@ -3044,6 +3044,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicali.
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftUp
 public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.GameTheory.SocialChoice.May
+public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RowIndex
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Flexible
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
@@ -4472,6 +4473,7 @@ public import CslibFrontier.Computability.Communication.Asymmetric.RoundElim
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates.Coprime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Bounds
 public import CslibFrontier.Logics.Propositional.Resolution.CDCL
+public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformBase
 public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust.Concrete
 public import CslibFrontier.Crypto.Computational.Pairing.BDN.Concrete
 public import CslibFrontier.GameTheory.Reputation.RankingSystems
@@ -11902,6 +11904,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Immune
 public import CslibFrontier.Foundations.Data.Nat.OfDigits
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash
 public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.Quintics
+public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE
 public import CslibFrontier.Tactic.NatLog
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseIntegerRootLabel
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Scaling
