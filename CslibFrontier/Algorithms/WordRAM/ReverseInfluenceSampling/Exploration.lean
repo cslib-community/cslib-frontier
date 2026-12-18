@@ -801,16 +801,6 @@ private theorem posterior_next (u : Fin n) (hi : i < (rrRow rows u).length)
   have hmod : (bump true z a % 2 == 1) = a := by cases a <;> simp [bump]
   rw [posterior, hdiv, hmod, List.getElem?_eq_getElem hi, Option.getD_some]
 
--- Expose the membership bit before entering a recursive visit. All remaining
--- membership choices stay distributed according to the conditional law.
-private theorem reveal {α β : Type} (p : PMF α) (f : α → Bool) (k : Bool → α → PMF β) :
-    p.bind (fun r => k (f r) r) =
-      (p.map f).bind fun a =>
-        (PMF.conditionalSnd (p.map fun r => (f r, r)) a).bind (k a) := by
-  have eq := congrArg (fun q : PMF (Bool × α) => q.bind fun t => k t.1 t.2)
-    (PMF.bind_conditionalSnd (p.map fun r => (f r, r)))
-  simpa only [PMF.map_fst_map_prodMk, PMF.bind_bind, PMF.bind_map, Function.comp_def] using eq.symm
-
 private noncomputable def lawOf [DecidableRel G.Adj]
     (hrows : rows = fun v => (G.inNeighbors v).toList)
     (hs : csrOffset (rrRow rows) n < stride) :
@@ -839,15 +829,20 @@ private noncomputable def lawOf [DecidableRel G.Adj]
       evalWith M.trigger ((vs.filter (fun v => live u v r)).foldlM visit t)
     let step (a : Bool) := if a then evalWith M.trigger (visit s (rrRow rows u)[i]) else PMF.pure s
     rw [trial M rows hs u hi]
-    refine Eq.trans ?_ ((reveal (posterior M rows u i z) f fun a r =>
-      (step a).bind (tail r)).trans ?_)
+    -- Reveal the bit, then resume the row under its conditional law after the visit.
+    have reveal := congrArg (fun q : PMF (PMF (SearchState n)) => q.bind id)
+      (PMF.bind_pure_eq_bind_conditionalSnd_map (posterior M rows u i z) f
+        fun a r => (step a).bind (tail r))
+    simp only [PMF.bind_bind, PMF.pure_bind, id_eq] at reveal
+    refine Eq.trans ?_ (reveal.trans ?_)
     · apply congrArg (PMF.bind _)
       funext r
       simp only [List.filter_cons, step, f, tail, visit]
       split <;> simp only [List.foldlM_cons, evalWith_bind, PMF.pure_bind]
     · apply congrArg (PMF.bind _)
       funext a
-      rw [posterior_next M rows u hi, PMF.bind_comm]
+      rw [PMF.bind_map, posterior_next M rows u hi, PMF.bind_comm]
+      rfl
 
 /-- A uniform root followed by indexed conditional edge trials realizes an
 arbitrary triggering law. The width covers a binary history for one row and

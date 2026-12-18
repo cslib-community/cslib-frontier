@@ -11538,7 +11538,8 @@ The clock runs from the first load through the first halt and includes runs miss
 Each execution takes at most 256 times the corresponding abstract charge.
 The sum of the probabilities of still waiting for a halt gives the expected time.
 The deterministic bound `immClock` suffices to observe the output law.
-Each uniform root draw and each indexed Bernoulli edge trial costs one instruction.
+The [indexed Bernoulli extension](../CslibFrontier/Computability/WordRAM/Randomized/Bernoulli.lean) charges one instruction for a uniform root draw and one for a fresh bit at an indexed exact real bias.
+Simulating these operations from fair bits is outside the bound.
 The code appends only missing samples, reinitializes header flags as it indexes the records and sums the winning residual degrees to count hits.
 
 As in §2.2 (p. 1541), the graph is preprocessed.
@@ -11550,11 +11551,12 @@ For maximum padded in-degree $d$, the bias address space can reach $B2^d$, even 
 `immWordBound` accounts for these addresses and the intermediate products.
 
 The input also supplies four integer ratios representing the pilot scale, $2-\epsilon'$, the target times $1+\epsilon'$, and the target.
-For each coefficient $x$, one sufficient choice is a denominator $q$ maximizing $\lfloor xq\rfloor/q$ over $1\le q\le n+N+1$, where $N$ is the tape capacity.
+For each coefficient $x$, [`Cslib.ForMathlib.Nat.exists_den_floor_mul`](../CslibFrontier/Foundations/Data/Nat/FloorMul.lean) supplies a common denominator for all relevant multiples.
+One sufficient choice is a denominator $q$ maximizing $\lfloor xq\rfloor/q$ over $1\le q\le n+N+1$, where $N$ is the tape capacity.
 For nonnegative $x$ this lower approximation preserves the floor of every product $xt$ with integer $0\le t\le n+N$, since $t$ itself is a candidate whenever $t>0$.
 The machine constructs the probe table and fallback size with integer operations, using $3t-\lfloor(2-\epsilon')t\rfloor$ for $\lceil(1+\epsilon')t\rceil$.
 Building the bias table, converting real parameters to this finite representation and decoding the output externally are outside the clock.
-[Issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903) tracks the implementation and its input assumptions.
+The [result entry](../CslibFrontierResults/Entries/IMM.lean) records Theorem 4 under these input and instruction conventions ([issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903)).
 
 <a id="tao2010"></a>
 ## tao2010

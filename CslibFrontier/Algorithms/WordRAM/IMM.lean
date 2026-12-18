@@ -14,10 +14,10 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Foundations.Data.Nat.FloorMul
 import CslibFrontier.GameTheory.Network.IMM.Online
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Algebra.Order.Floor.Semifield
 import Mathlib.Data.List.GetD
 
 /-!
@@ -30,8 +30,10 @@ the entire last prefix in place.
 
 The input supplies four rational coefficients and the graph in incoming CSR order.
 The program computes every threshold, including equality cases, with integer arithmetic.
-The indexed coins use the preprocessed conditional probabilities of the triggering
-sets. Neither the preprocessing nor the encoding of real parameters is timed.
+Each uniform root draw and each indexed Bernoulli trial costs one instruction.
+The latter uses an exact real bias from a preprocessed table of conditional probabilities.
+The clock excludes graph and table preparation, conversion of real parameters to ratios,
+simulation of the random instructions from fair bits and external output decoding.
 
 ## Main result
 
@@ -57,43 +59,16 @@ private noncomputable def cut (P : Schedule) (i : ℕ) :=
 private noncomputable def scale (P : Schedule) (i : ℕ) :=
   ⌊P.target * ((1 + P.d) * P.probe i)⌋₊
 
--- An extremal lower rational preserves *all* products rounded down up to B.
--- Each candidate witnesses the lower bound for its own multiplier. The largest
--- one therefore works simultaneously, including when a product is integral.
-private theorem exact_denominator (x : ℝ) (B : ℕ) :
-    ∃ q ∈ Icc 1 (B + 1), ∀ t ≤ B, ⌊x * q⌋₊ * t / q = ⌊x * t⌋₊ := by
-  obtain ⟨q, hq, best⟩ := exists_max_image (Icc 1 (B + 1))
-    (fun i : ℕ => (⌊x * i⌋₊ : ℝ) / i) (nonempty_Icc.mpr (Nat.succ_pos B))
-  have hq' : 0 < q := (mem_Icc.mp hq).1
-  refine ⟨q, hq, fun t ht => ?_⟩
-  rcases t.eq_zero_or_pos with rfl | ht'
-  · simp
-  have hqR : 0 < (q : ℝ) := by positivity
-  apply le_antisymm
-  · rcases le_total x 0 with hx | hx
-    · rw [Nat.floor_of_nonpos (mul_nonpos_of_nonpos_of_nonneg hx (Nat.cast_nonneg _))]
-      simp
-    have eq := Nat.floor_div_natCast ((⌊x * q⌋₊ * t : ℕ) : ℝ) q
-    rw [Nat.floor_natCast] at eq
-    rw [← eq, Nat.cast_mul]
-    apply Nat.floor_mono
-    rw [mul_div_right_comm]
-    exact mul_le_mul_of_nonneg_right ((div_le_iff₀ hqR).mpr (Nat.floor_le (by positivity)))
-      (Nat.cast_nonneg _)
-  · have h := (div_le_div_iff₀ (Nat.cast_pos.mpr ht') hqR).mp
-      (best t (mem_Icc.mpr ⟨ht', Nat.le_succ_of_le ht⟩))
-    rw [Nat.le_div_iff_mul_le hq']
-    exact_mod_cast h
-
-private noncomputable def den (x : ℝ) (B : ℕ) := (exact_denominator x B).choose
+private noncomputable def den (x : ℝ) (B : ℕ) :=
+  (ForMathlib.Nat.exists_den_floor_mul x B).choose
 private noncomputable def num (x : ℝ) (B : ℕ) := ⌊x * den x B⌋₊
 
 private theorem den_pos (x : ℝ) (B : ℕ) : 1 ≤ den x B :=
-  (mem_Icc.mp (exact_denominator x B).choose_spec.1).1
+  (mem_Icc.mp (ForMathlib.Nat.exists_den_floor_mul x B).choose_spec.1).1
 
 private theorem ratio_eq (x : ℝ) {B t : ℕ} (ht : t ≤ B) :
     num x B * t / den x B = ⌊x * t⌋₊ :=
-  (exact_denominator x B).choose_spec.2 t ht
+  (ForMathlib.Nat.exists_den_floor_mul x B).choose_spec.2 t ht
 
 private theorem cut_eq (d : ℝ) (hd : d ≤ 2) (t b : ℕ) (hb : 0 < b) :
     (3 * t - ⌊(2 - d) * t⌋₊ + b - 1) / b = ⌈(1 + d) * t / (b : ℝ)⌉₊ := by
@@ -162,18 +137,6 @@ private theorem Input.frame {a b : ℕ → ℕ} (h : Input incoming P a)
   rw [hf _ (by wram_omega), hf (_ + 1) (by wram_omega), hf (_ + 2) (by wram_omega)]
   exact h.table j hj
 
--- A zero-length suffix handles selection. A singleton handles a fresh draw.
-private theorem extendPacked {a b : ℕ → ℕ} {l e endPos : ℕ} {rows extra : List (List (Fin n))}
-    (h : Packed a l e rows) (hf : ∀ j, l ≤ j → j < e → b j = a j)
-    (suffix : Packed b e endPos extra) : Packed b l endPos (rows ++ extra) := by
-  induction h with
-  | nil => exact suffix
-  | @cons l e row rows nd len body tail ih =>
-    have := tail.layout.1
-    exact .cons nd ((hf l le_rfl (by omega)).trans len)
-      (fun j hj => (hf _ (by omega) (by omega)).trans (body j hj))
-      (ih (fun j hj => hf j (by omega)) suffix)
-
 private structure Buffer (incoming : Fin n → List (Fin n)) (P : Schedule) (ω : Tape n P)
     (m e : ℕ) (a : ℕ → ℕ) : Prop where
   valid : m ≤ P.horizon n
@@ -189,7 +152,7 @@ private theorem Buffer.frame {a b : ℕ → ℕ} {e : ℕ} (h : Buffer incoming 
     (hf : ∀ j, j < e → b j = a j) : Buffer incoming P ω m e b := by
   obtain ⟨ls, hp, hr⟩ := h.rows
   refine { h with rows := ⟨ls, ?_, hr⟩ }
-  simpa using extendPacked hp (fun j _ hj => hf j hj) (.nil _)
+  simpa using hp.append_of_eqOn (fun j _ hj => hf j hj) (.nil _)
 
 private theorem scans_step (cost : Finset (Fin n) → ℕ) (ω : Tape n P) (hm : m < P.horizon n)
     (Z : Finset (Fin n)) :
@@ -221,7 +184,7 @@ private theorem Buffer.push {a b : ℕ → ℕ} {e : ℕ} (h : Buffer incoming P
       (e - base incoming) + (1 + L.length) by omega, Nat.cast_add, mul_add]
     exact add_le_add h.volume (by exact_mod_cast hc)
   · obtain ⟨ls, hp, hr⟩ := h.rows
-    refine ⟨ls ++ [L], extendPacked hp hf (.cons hL hlen hdata (.nil _)), ?_⟩
+    refine ⟨ls ++ [L], hp.append_of_eqOn hf (.cons hL hlen hdata (.nil _)), ?_⟩
     rw [List.map_append, hr, List.ofFn_succ', List.concat_eq_append]
     congr 1
     · congr 1
@@ -1046,13 +1009,17 @@ private theorem run_bounds (rows : Fin n → List (Fin n)) (k : ℕ) (P : Schedu
   unfold V at hv
   linarith only [hv, hprobes, hc]
 
-/-- Word-RAM implementation of Algorithms 2–3 and the bounds of Theorem 4 of
-[TangShiXiao2015], pp. 1544–1545, with the four coefficients encoded by `immInput`.
-The bound counts flat word-RAM instructions from the initial state through the halt,
-averaged over all executions, including those that miss the approximation guarantee.
-Preprocessed conditional probabilities are supplied by `immBias`. At every sufficiently late
-clock the machine has halted and the joint law of seeds, samples and probes agrees
-with the online algorithm. The expected bound concerns the first halt. -/
+/-- Algorithms 2–3 and the bounds of Theorem 4 of [TangShiXiao2015], pp. 1544–1545,
+on the indexed Bernoulli word RAM. Each uniform root draw and each trial at an exact
+conditional bias costs one instruction. Following §2.2, the graph is preprocessed.
+`immWordBound` covers the bias addresses, potentially exponential in the maximum in-degree.
+`immInput` encodes the parameters by four floor-preserving ratios. The program builds its
+threshold table. Graph and bias preparation, conversion of the real parameters, simulation
+from fair bits and external decoding are outside the clock.
+
+The expectation counts instructions through the first halt, including executions that
+miss the approximation target. At every clock at least `immClock`, all runs have halted
+and the seeds, sample count and probe count have the online algorithm's joint law. -/
 public theorem immRun_spec {ε ℓ : ℝ} (hn : 2 ≤ n) (hk : 0 < k) (hkn : k ≤ n)
     (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ) :
     let rows := fun v => (G.inNeighbors v).toList
