@@ -52,6 +52,7 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal SlotGraph
+open Graph.OrthogonalDrawing (SharedRouteEndpoint)
 
 variable {V : Type} {n : ℕ}
 
@@ -3754,8 +3755,7 @@ private theorem placedPatches_port_contact_internal (F : Formula n)
       (if exit then (other.exitArc port).route.head? else (other.entryArc port).route.getLast?))
     (hit : p ∈ if exit then support (other.exitArc port).route
       else support (other.entryArc port).route) :
-    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
-      (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+    SharedRouteEndpoint r arc.route p := by
   cases exit
   · obtain ⟨q, point, atStub, atArc⟩ := placedPatches_stub_contact_internal F installed
       mem (other.entryArc port) false (patchTerminal_lt port false) arc hit hq
@@ -3853,8 +3853,7 @@ theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
     (arc : tile.Arc (patchTerminalCount tile.instruction + u)
       (patchTerminalCount tile.instruction + v))
     {p : ℝ × ℝ} (hp : p ∈ support r) (hq : p ∈ support arc.route) :
-    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
-      (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+    SharedRouteEndpoint r arc.route p := by
   have fromPort {other : PlacedPatch (Name F)} (installed : other ∈ placedPatches F)
       (port : Fin other.instruction.portCount) (exit : Bool) :=
     placedPatches_port_contact_internal F installed mem port exit arc hq (r := r)
@@ -4017,7 +4016,7 @@ theorem GridVariableConnector.contact_bridge {F : Formula n} {r : Route}
     · exact (ne (congrArg (Layout.variableBridge F) eq)).elim
     · exact (Set.disjoint_left.mp (variableBridge_disjoint F gt) hq hp).elim
 
-private def fanStubLabels (relay exit : Bool) : ℕ × ℕ :=
+private def slabStubLabels (relay exit : Bool) : ℕ × ℕ :=
   let op : Patch Unit := .single (((), false), ((), true))
   let port : Fin op.portCount := ⟨if relay then 0 else 1, by
     change (if relay then 0 else 1 : ℕ) < 2
@@ -4027,8 +4026,18 @@ private def fanStubLabels (relay exit : Bool) : ℕ × ℕ :=
     (if exit then (op.exitOffset port).val else (op.entryOffset port).val)
   if exit then (inner, terminal) else (terminal, inner)
 
+private theorem slabStubLabels_disjoint {portA portB exitA exitB : Bool}
+    (apart : ¬(portA = portB ∧ exitA = exitB)) :
+    ∀ k, (k = (slabStubLabels portA exitA).1 ∨ k = (slabStubLabels portA exitA).2) →
+      (k = (slabStubLabels portB exitB).1 ∨ k = (slabStubLabels portB exitB).2) → False := by
+  cases portA <;> cases portB <;> cases exitA <;> cases exitB
+  all_goals
+    first
+    | exact (apart ⟨rfl, rfl⟩).elim
+    | rintro k (rfl | rfl) (h | h) <;> exact (show ¬ _ by decide) h
+
 private def fanStub (F : Formula n) (lane : Fin (grouped F).length) (relay exit : Bool) :
-    (fanPatch F lane).Arc (fanStubLabels relay exit).1 (fanStubLabels relay exit).2 := by
+    (fanPatch F lane).Arc (slabStubLabels relay exit).1 (slabStubLabels relay exit).2 := by
   cases relay <;> cases exit
   · exact (fanPatch F lane).entryArc (fanVariablePort F lane)
   · exact (fanPatch F lane).exitArc (fanVariablePort F lane)
@@ -4042,11 +4051,8 @@ private theorem fanStub_disjoint (F : Formula n) {a b : Fin (grouped F).length}
   rcases lt_trichotomy a b with lt | rfl | gt
   · exact fanArc_disjoint_of_lt F lt _ _
   · apply PlacedPatch.Arc.disjoint_of_endpoints
-    cases relayA <;> cases relayB <;> cases exitA <;> cases exitB
-    all_goals
-      first
-      | exact (apart.elim (fun h => h rfl) (fun h => h.elim (fun h => h rfl) (fun h => h rfl))).elim
-      | rintro k (rfl | rfl) (h | h) <;> exact (show ¬ _ by decide) h
+    exact slabStubLabels_disjoint (fun ⟨port, exit⟩ =>
+      apart.elim (fun ne => ne rfl) (fun h => h.elim (fun ne => ne port) (fun ne => ne exit)))
   · exact (fanArc_disjoint_of_lt F gt _ _).symm
 
 private theorem fanJog_disjoint_stub (F : Formula n) (a b : Fin (grouped F).length)
@@ -4159,6 +4165,412 @@ theorem GridVariableConnector.disjoint_fanRelay {F : Formula n} {r : Route}
     exact pairRail (variableRail_realX F _ false) (variableRail_realX F _ true)
   | variableBridge v positive _ =>
     exact pairRail (variableRail_realX F _ true) (variableRail_realX F _ false)
+
+/-- The direct unused-station arc has a unique occurrence even though its
+source also has an edge into the complement tile. -/
+theorem emptyStationRoute_arc_count (F : Formula n) (v : Fin (n + 1)) (positive : Bool)
+    (empty : ∀ o ∈ grouped F, (Base.signedVariable v positive : Name F) ≠
+      .variable (target F o).1 (target F o).2) :
+    let name : Name F := Base.signedVariable v positive
+    let u := Numbering.branchNumber name
+    (directedGraph F).edges.countP (· == (u, u + 1)) = 1 := by
+  let name : Name F := Base.signedVariable v positive
+  let u := Numbering.branchNumber name
+  let base := Numbering.baseNumbering F.length (relayNames F).length n
+  let op := (complementPatch F v).instruction
+  have patched : ∃ patch ∈ routedProgram F,
+      (Base.vertex name, !true) ∈ (patch.map Base.vertex).ports := by
+    obtain ⟨_, _, plan, _⟩ := placedPatches_split_complement F v
+    have installed : complementPatch F v ∈ placedPatches F := by
+      rw [plan]
+      exact List.mem_append_right _ List.mem_cons_self
+    have inProgram : op ∈ routedProgram F := by
+      rw [← placedPatches_instructions]
+      exact List.mem_map_of_mem installed
+    refine ⟨op, inProgram, ?_⟩
+    change (Base.vertex name, false) ∈ (op.map Base.vertex).ports
+    rw [op.mem_ports_map_iff (fun _ _ e => Base.vertex_inj e) (name, false)]
+    rw [← complementPort_tag F v positive]
+    exact List.getElem_mem (complementPort F v positive).isLt
+  have below : u + 1 < base.size := by
+    have bit : (!positive).toNat ≤ 1 := by cases positive <;> decide
+    have index := v.isLt
+    dsimp only [u, name]
+    rw [Numbering.branchNumber_signedVariable, Numbering.base_size]
+    omega
+  have count := directedGraph_count_base_arc_of_other_port F (Base.vertex name) true patched below
+  rw [Numbering.encode_baseVertex] at count
+  exact count (emptyStationRoute_draws_arc F v positive empty).1
+
+/-- A joined link between two consecutive fan tiles starts at an added vertex. -/
+theorem fanTileLinkRoute_internal_endpoint_lookup (F : Formula n) (a b : Fin (grouped F).length)
+    (adjacent : a.val + 1 = b.val) :
+    ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+      (fanTileLinkRoute F a b).head? = (gridVertexPositions F)[v]? ∧
+      v < (gridVertexPositions F).length := by
+  obtain ⟨before, after, plan⟩ := placedPatches_adjacent_fan F a b adjacent
+  let tile := fanPatch F a
+  let offset := tile.instruction.exitOffset (fanVariablePort F a)
+  obtain ⟨v, bound, pos, hv⟩ :=
+    gridVertexPositions_added_lookup F (before ++ [fanPatch F b]) after tile plan offset
+  exact ⟨v, bound, (fanTileLinkRoute_valid F a b adjacent).1.trans pos.symm, hv⟩
+
+/-- The endpoint of a station join in its fan tile reads an added grid vertex. -/
+theorem stationFanLinkRoute_internal_endpoint_lookup (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+      (if exit then (stationFanLinkRoute F lane exit).head?
+        else (stationFanLinkRoute F lane exit).getLast?) = (gridVertexPositions F)[v]? ∧
+      v < (gridVertexPositions F).length := by
+  obtain ⟨before, after, plan, _, _⟩ := placedPatches_split_fan F lane
+  let tile := fanPatch F lane
+  let port := fanVariablePort F lane
+  let offset := if exit then tile.instruction.exitOffset port else tile.instruction.entryOffset port
+  obtain ⟨v, bound, pos, hv⟩ := gridVertexPositions_added_lookup F before after tile plan offset
+  refine ⟨v, bound, ?_, hv⟩
+  rw [pos]
+  have ends := (stationFanLinkRoute_join F lane exit).2.2
+  cases exit
+  · exact ends.2.1.trans (fanVariableEntryArc F lane).finish
+  · exact ends.1.trans (fanVariableExitArc F lane).start
+
+/-- The endpoint of a complement route in its tile reads an added grid vertex. -/
+theorem complementStationRoute_internal_endpoint_lookup (F : Formula n) (v : Fin (n + 1))
+    (positive exit : Bool) :
+    ∃ i, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ i ∧
+      (if exit then (complementStationRoute F v positive exit).head?
+        else (complementStationRoute F v positive exit).getLast?) = (gridVertexPositions F)[i]? ∧
+      i < (gridVertexPositions F).length := by
+  obtain ⟨before, after, plan, _⟩ := placedPatches_split_complement F v
+  let tile := complementPatch F v
+  let port := complementPort F v positive
+  let offset := if exit then tile.instruction.exitOffset port else tile.instruction.entryOffset port
+  obtain ⟨i, bound, pos, hi⟩ := gridVertexPositions_added_lookup F before after tile plan offset
+  refine ⟨i, bound, ?_, hi⟩
+  rw [pos]
+  cases exit
+  · exact (tile.entryArc port).finish
+  · exact (tile.exitArc port).start
+
+private abbrev InStationBand (F : Formula n) (rank : ℕ) (p : ℝ × ℝ) : Prop :=
+  ((variableRailPoint F rank false).2 : ℝ) ≤ p.2 ∧
+    p.2 ≤ (variableBaseHeight F (rank + 1) : ℝ)
+
+private theorem InStationBand.disjoint {F : Formula n} {a b : ℕ} {p : ℝ × ℝ}
+    (left : InStationBand F a p) (right : InStationBand F b p) (apart : a ≠ b) : False := by
+  have mono : Monotone (variableBaseHeight F) :=
+    (strictMono_nat_of_lt_succ fun i => by have := variableBaseHeight_succ F i; omega).monotone
+  have separate {j k : ℕ} (lt : j < k) (one : InStationBand F j p)
+      (two : InStationBand F k p) : False := by
+    have bound := mono (Nat.succ_le_of_lt lt)
+    have gap := (variableRailPoint_between_reserves F k false).1
+    exact (by cast_linarith only [bound, gap, one.2, two.1])
+  exact (lt_or_gt_of_ne apart).elim (fun h => separate h left right)
+    (fun h => separate h right left)
+
+private theorem fanArc_stationBand (F : Formula n) (lane : Fin (grouped F).length) {u v : ℕ}
+    (arc : (fanPatch F lane).Arc u v) {p : ℝ × ℝ} (hp : p ∈ support arc.route) :
+    InStationBand F (bucketRank (target F (grouped F)[lane.val])) p := by
+  obtain ⟨_, listed, trace⟩ := arc.supporting_route
+  exact placedFanTile_stationBand F lane listed (trace ▸ hp)
+
+private theorem fanTileLinkRoute_stationBand (F : Formula n) (a b : Fin (grouped F).length)
+    (adjacent : a.val + 1 = b.val)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val])
+    {p : ℝ × ℝ} (hp : p ∈ support (fanTileLinkRoute F a b)) :
+    InStationBand F (bucketRank (target F (grouped F)[a.val])) p := by
+  rw [fanTileLinkRoute_support] at hp
+  rcases hp with (atA | rail) | atB
+  · exact fanArc_stationBand F a (fanVariableExitArc F a) atA
+  · have lt : a < b := by change a.val < b.val; omega
+    obtain ⟨lo, hi⟩ := fanRail_stationBand F a b lt same rail
+    have band := (variableRailPoint_between_reserves F (bucketRank (target F (grouped F)[a.val]))
+      true).2
+    exact ⟨lo.le, hi.le.trans (by exact_mod_cast band)⟩
+  · exact (congrArg bucketRank same).symm ▸ fanArc_stationBand F b (fanVariableEntryArc F b) atB
+
+private theorem stationFanLinkRoute_stationBand (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool)
+    {p : ℝ × ℝ} (hp : p ∈ support (stationFanLinkRoute F lane exit)) :
+    InStationBand F (bucketRank (target F (grouped F)[lane.val])) p := by
+  rw [stationFanLinkRoute_support] at hp
+  rcases hp with rail | atTile
+  · obtain ⟨lo, hi⟩ := stationFanConnector_stationBand F lane exit rail
+    have band := (variableRailPoint_between_reserves F (bucketRank (target F (grouped F)[lane.val]))
+      true).2
+    exact ⟨lo, hi.trans (by exact_mod_cast band)⟩
+  · cases exit
+    · exact fanArc_stationBand F lane (fanVariableEntryArc F lane) atTile
+    · exact fanArc_stationBand F lane (fanVariableExitArc F lane) atTile
+
+private theorem fanTileLinkRoute_disjoint_stationLink (F : Formula n)
+    (a b lane : Fin (grouped F).length) (exit : Bool)
+    (adjacent : a.val + 1 = b.val)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val])
+    (extreme : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+      if exit then j ≤ lane else lane ≤ j) :
+    Disjoint (support (fanTileLinkRoute F a b)) (support (stationFanLinkRoute F lane exit)) := by
+  by_cases h : bucketRank (target F (grouped F)[a.val]) =
+      bucketRank (target F (grouped F)[lane.val])
+  · have key := bucketRank_injective h
+    cases exit
+    · exact (stationFanLinkRoute_entry_disjoint_fanLink F (extreme a key) adjacent extreme).symm
+    · exact fanLink_disjoint_stationFanLinkRoute_exit F
+        (extreme b (same.symm.trans key)) adjacent extreme
+  · exact Set.disjoint_left.mpr fun _ hp hq =>
+      (fanTileLinkRoute_stationBand F a b adjacent same hp).disjoint
+        (stationFanLinkRoute_stationBand F lane exit hq) h
+
+private theorem stationFanLinkRoute_eq_or_disjoint (F : Formula n)
+    (a b : Fin (grouped F).length) (exitA exitB : Bool)
+    (extremeA : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[a.val] →
+      if exitA then j ≤ a else a ≤ j)
+    (extremeB : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[b.val] →
+      if exitB then j ≤ b else b ≤ j) :
+    stationFanLinkRoute F a exitA = stationFanLinkRoute F b exitB ∨
+      Disjoint (support (stationFanLinkRoute F a exitA))
+        (support (stationFanLinkRoute F b exitB)) := by
+  by_cases h : bucketRank (target F (grouped F)[a.val]) = bucketRank (target F (grouped F)[b.val])
+  · have key := bucketRank_injective h
+    have orderA := extremeA b key.symm
+    have orderB := extremeB a key
+    cases exitA <;> cases exitB
+    · obtain rfl : a = b := le_antisymm orderA orderB
+      exact Or.inl rfl
+    · exact Or.inr (stationFanLinkRoute_disjoint F orderA extremeA extremeB)
+    · exact Or.inr (stationFanLinkRoute_disjoint F orderB extremeB extremeA).symm
+    · obtain rfl : a = b := le_antisymm orderB orderA
+      exact Or.inl rfl
+  · exact Or.inr (Set.disjoint_left.mpr fun _ hp hq =>
+      (stationFanLinkRoute_stationBand F a exitA hp).disjoint
+        (stationFanLinkRoute_stationBand F b exitB hq) h)
+
+private theorem emptyStationRank_ne_fan (F : Formula n) (v : Fin (n + 1)) (positive : Bool)
+    (empty : ∀ o ∈ grouped F, (Base.signedVariable v positive : Name F) ≠
+      .variable (target F o).1 (target F o).2) (lane : Fin (grouped F).length) :
+    2 * v.val + (!positive).toNat ≠ bucketRank (target F (grouped F)[lane.val]) := by
+  revert empty
+  refine Fin.lastCases ?_ (fun x => ?_) v
+  · intro _ rank
+    have bound := bucketRank_lt (target F (grouped F)[lane.val])
+    simp only [Fin.val_last] at rank
+    omega
+  · intro empty rank
+    have form : bucketRank (x, positive) = 2 * x.castSucc.val + (!positive).toNat := by
+      cases positive <;> rfl
+    have key := bucketRank_injective (form.trans rank)
+    have none := empty (grouped F)[lane.val] (List.getElem_mem lane.isLt)
+    rw [Base.signedVariable, Fin.lastCases_castSucc, ← key] at none
+    exact none rfl
+
+private theorem emptyStationRoute_stationBand (F : Formula n) (rank : ℕ)
+    {p : ℝ × ℝ} (hp : p ∈ support (emptyStationRoute F rank)) : InStationBand F rank p := by
+  obtain ⟨_, lo, hi⟩ := emptyStationRoute_support F rank hp
+  exact ⟨lo, hi.trans (by exact_mod_cast (variableRailPoint_between_reserves F rank true).2)⟩
+
+private def complementStub (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
+    (complementPatch F v).Arc
+      (slabStubLabels positive exit).1 (slabStubLabels positive exit).2 := by
+  cases positive <;> cases exit
+  · exact (complementPatch F v).entryArc (complementPort F v false)
+  · exact (complementPatch F v).exitArc (complementPort F v false)
+  · exact (complementPatch F v).entryArc (complementPort F v true)
+  · exact (complementPatch F v).exitArc (complementPort F v true)
+
+private theorem complementStub_route (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
+    (complementStub F v positive exit).route = complementStationRoute F v positive exit := by
+  cases positive <;> cases exit <;> rfl
+
+private theorem fanArc_disjoint_complement (F : Formula n) (lane : Fin (grouped F).length)
+    (v : Fin (n + 1)) (positive exit : Bool) {u w : ℕ} (arc : (fanPatch F lane).Arc u w) :
+    Disjoint (support arc.route) (support (complementStationRoute F v positive exit)) := by
+  obtain ⟨_, fan, fanTrace⟩ := arc.supporting_route
+  obtain ⟨_, complement, compTrace⟩ := (complementStub F v positive exit).supporting_route
+  rw [complementStub_route] at compTrace
+  rw [fanTrace, compTrace]
+  exact (variableComplement_disjoint_fanTile F v lane complement fan).symm
+
+private theorem fanTileLinkRoute_disjoint_complement (F : Formula n) (a b : Fin (grouped F).length)
+    (adjacent : a.val + 1 = b.val)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val])
+    (v : Fin (n + 1)) (positive exit : Bool) :
+    Disjoint (support (fanTileLinkRoute F a b))
+      (support (complementStationRoute F v positive exit)) := by
+  have lt : a < b := by change a.val < b.val; omega
+  obtain ⟨_, listed, trace⟩ := (complementStub F v positive exit).supporting_route
+  rw [complementStub_route] at trace
+  rw [fanTileLinkRoute_support, Set.disjoint_union_left, Set.disjoint_union_left]
+  refine ⟨⟨fanArc_disjoint_complement F a v positive exit (fanVariableExitArc F a), ?_⟩,
+    fanArc_disjoint_complement F b v positive exit (fanVariableEntryArc F b)⟩
+  rw [trace]
+  exact fanRail_disjoint_complement F a b lt same v listed
+
+private theorem complementStationRoute_eq_or_disjoint (F : Formula n) {u v : Fin (n + 1)}
+    {signA signB exitA exitB : Bool} :
+    complementStationRoute F u signA exitA = complementStationRoute F v signB exitB ∨
+      Disjoint (support (complementStationRoute F u signA exitA))
+        (support (complementStationRoute F v signB exitB)) := by
+  have separate {a b : Fin (n + 1)} (lt : a < b) (pa pb ea eb : Bool) :
+      Disjoint (support (complementStationRoute F a pa ea))
+        (support (complementStationRoute F b pb eb)) := by
+    obtain ⟨_, ha, ta⟩ := (complementStub F a pa ea).supporting_route
+    obtain ⟨_, hb, tb⟩ := (complementStub F b pb eb).supporting_route
+    rw [complementStub_route] at ta tb
+    rw [ta, tb]
+    exact variableComplement_disjoint F lt ha hb
+  rcases lt_trichotomy u v with lt | rfl | gt
+  · exact Or.inr (separate lt signA signB exitA exitB)
+  · by_cases h : signA = signB ∧ exitA = exitB
+    · obtain ⟨rfl, rfl⟩ := h
+      exact Or.inl rfl
+    · apply Or.inr
+      rw [← complementStub_route F u signA exitA, ← complementStub_route F u signB exitB]
+      exact PlacedPatch.Arc.disjoint_of_endpoints _ _ (slabStubLabels_disjoint h)
+  · exact Or.inr (separate gt signB signA exitB exitA).symm
+
+private theorem stationFanLinkRoute_complement_contact (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) (v : Fin (n + 1))
+    (positive out : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (stationFanLinkRoute F lane exit))
+    (hq : p ∈ support (complementStationRoute F v positive out)) :
+    SharedRouteEndpoint (stationFanLinkRoute F lane exit)
+      (complementStationRoute F v positive out) p := by
+  rw [stationFanLinkRoute_support] at hp
+  rcases hp with onRail | stub
+  · obtain ⟨_, listed, trace⟩ := (complementStub F v positive out).supporting_route
+    rw [complementStub_route] at trace
+    have point := stationFanConnector_complement_contact F lane exit v listed onRail (trace ▸ hq)
+    have x := (congrArg Prod.fst point).trans (variableRail_realX F _ exit)
+    obtain ⟨q, point', endComp⟩ := complementStationRoute_contact_rail F v positive out hq x
+    have same := realPoint_injective (point.symm.trans point')
+    have ends := (stationFanLinkRoute_join F lane exit).2.2
+    refine ⟨q, point', ?_, endComp⟩
+    cases exit
+    · exact Or.inl (same ▸ ends.1)
+    · exact Or.inr (same ▸ ends.2.1)
+  · cases exit
+    · exact (Set.disjoint_left.mp
+        (fanArc_disjoint_complement F lane v positive out (fanVariableEntryArc F lane))
+        stub hq).elim
+    · exact (Set.disjoint_left.mp
+        (fanArc_disjoint_complement F lane v positive out (fanVariableExitArc F lane)) stub hq).elim
+
+private theorem emptyStationRoute_contact_complement (F : Formula n) (rank : ℕ)
+    (v : Fin (n + 1)) (positive exit : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (emptyStationRoute F rank))
+    (hq : p ∈ support (complementStationRoute F v positive exit)) :
+    SharedRouteEndpoint (emptyStationRoute F rank)
+      (complementStationRoute F v positive exit) p := by
+  obtain ⟨_, listed, trace⟩ := (complementStub F v positive exit).supporting_route
+  rw [complementStub_route] at trace
+  have x := (emptyStationRoute_support F rank hp).1.trans (variableRail_realX F rank false)
+  obtain ⟨q, point, ends⟩ := complementStationRoute_contact_rail F v positive exit hq x
+  refine ⟨q, point, ?_, ends⟩
+  rcases emptyStationRoute_complement_contact F rank v listed hp (trace ▸ hq) with start | finish
+  · have same := realPoint_injective (start.symm.trans point)
+    exact Or.inl (same ▸ rfl)
+  · have same := realPoint_injective (finish.symm.trans point)
+    exact Or.inr (same ▸ rfl)
+
+private theorem fanTileLinkRoute_eq_or_disjoint (F : Formula n) (a b c d : Fin (grouped F).length)
+    (ab : a.val + 1 = b.val) (cd : c.val + 1 = d.val) :
+    fanTileLinkRoute F a b = fanTileLinkRoute F c d ∨
+      Disjoint (support (fanTileLinkRoute F a b)) (support (fanTileLinkRoute F c d)) := by
+  rcases lt_trichotomy a c with lt | rfl | gt
+  · exact Or.inr (fanTileLinkRoute_disjoint F ab cd lt)
+  · have eq : b = d := Fin.ext (ab.symm.trans cd)
+    subst d
+    exact Or.inl rfl
+  · exact Or.inr (fanTileLinkRoute_disjoint F cd ab gt).symm
+
+private theorem disjoint_or_eq_contact {r s : Route} {p : ℝ × ℝ}
+    (kind : r = s ∨ Disjoint (support r) (support s))
+    (hp : p ∈ support r) (hq : p ∈ support s) : r = s ∨ SharedRouteEndpoint r s p := by
+  rcases kind with same | away
+  · exact Or.inl same
+  · exact (Set.disjoint_left.mp away hp hq).elim
+
+private theorem GridVariableConnector.contact_or_eq_fanRelay {F : Formula n} {s : Route}
+    (right : GridVariableConnector F s) (a : Fin (grouped F).length) (exit : Bool)
+    {p : ℝ × ℝ} (hp : p ∈ support (fanRelayLinkRoute F a exit)) (hq : p ∈ support s) :
+    fanRelayLinkRoute F a exit = s ∨ SharedRouteEndpoint (fanRelayLinkRoute F a exit) s p := by
+  by_cases same : fanRelayLinkRoute F a exit = s
+  · exact Or.inl same
+  · exact (Set.disjoint_left.mp (right.disjoint_fanRelay a exit same) hp hq).elim
+
+private theorem GridVariableConnector.contact_or_eq_bridge {F : Formula n} {s : Route}
+    (right : GridVariableConnector F s) (rank : ℕ) {p : ℝ × ℝ}
+    (hp : p ∈ support (Layout.variableBridge F rank)) (hq : p ∈ support s) :
+    Layout.variableBridge F rank = s ∨
+      SharedRouteEndpoint (Layout.variableBridge F rank) s p := by
+  by_cases same : Layout.variableBridge F rank = s
+  · exact Or.inl same
+  · exact Or.inr (right.contact_bridge rank same hp hq)
+
+/-- The supports of variable connectors can meet only at a shared endpoint,
+unless the two connectors are the same route. -/
+theorem GridVariableConnector.contact_or_eq {F : Formula n} {r s : Route}
+    (left : GridVariableConnector F r) (right : GridVariableConnector F s) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support s) :
+    r = s ∨ SharedRouteEndpoint r s p := by
+  revert hp hq
+  exact match left, right with
+  | .fanRelay lane exit, other => fun hp hq => other.contact_or_eq_fanRelay lane exit hp hq
+  | other, .fanRelay lane exit => fun hp hq =>
+      (other.contact_or_eq_fanRelay lane exit hq hp).imp Eq.symm SharedRouteEndpoint.symm
+  | .variableBridge v positive _, other => fun hp hq => other.contact_or_eq_bridge _ hp hq
+  | other, .variableBridge v positive _ => fun hp hq =>
+      (other.contact_or_eq_bridge _ hq hp).imp Eq.symm SharedRouteEndpoint.symm
+  | .fanNext a b ab _, .fanNext c d cd _ => fun hp hq =>
+      disjoint_or_eq_contact (fanTileLinkRoute_eq_or_disjoint F a b c d ab cd) hp hq
+  | .fanNext a b ab same, .fanStation lane exit extreme => fun hp hq =>
+      (Set.disjoint_left.mp
+        (fanTileLinkRoute_disjoint_stationLink F a b lane exit ab same extreme) hp hq).elim
+  | .fanStation lane exit extreme, .fanNext a b ab same => fun hp hq =>
+      (Set.disjoint_left.mp
+        (fanTileLinkRoute_disjoint_stationLink F a b lane exit ab same extreme) hq hp).elim
+  | .fanNext a b ab same, .complement v positive exit => fun hp hq =>
+      (Set.disjoint_left.mp (fanTileLinkRoute_disjoint_complement F a b ab same v positive exit)
+        hp hq).elim
+  | .complement v positive exit, .fanNext a b ab same => fun hp hq =>
+      (Set.disjoint_left.mp (fanTileLinkRoute_disjoint_complement F a b ab same v positive exit)
+        hq hp).elim
+  | .fanNext a b ab same, .emptyStation v positive empty => fun hp hq =>
+      ((emptyStationRoute_stationBand F _ hq).disjoint
+        (fanTileLinkRoute_stationBand F a b ab same hp)
+        (emptyStationRank_ne_fan F v positive empty a)).elim
+  | .emptyStation v positive empty, .fanNext a b ab same => fun hp hq =>
+      ((emptyStationRoute_stationBand F _ hp).disjoint
+        (fanTileLinkRoute_stationBand F a b ab same hq)
+        (emptyStationRank_ne_fan F v positive empty a)).elim
+  | .fanStation a ea aa, .fanStation b eb bb => fun hp hq =>
+      disjoint_or_eq_contact (stationFanLinkRoute_eq_or_disjoint F a b ea eb aa bb) hp hq
+  | .fanStation lane exit _, .complement v positive out => fun hp hq =>
+      Or.inr (stationFanLinkRoute_complement_contact F lane exit v positive out hp hq)
+  | .complement v positive out, .fanStation lane exit _ => fun hp hq =>
+      Or.inr (stationFanLinkRoute_complement_contact F lane exit v positive out hq hp).symm
+  | .fanStation lane exit _, .emptyStation v positive empty => fun hp hq =>
+      ((emptyStationRoute_stationBand F _ hq).disjoint
+        (stationFanLinkRoute_stationBand F lane exit hp)
+        (emptyStationRank_ne_fan F v positive empty lane)).elim
+  | .emptyStation v positive empty, .fanStation lane exit _ => fun hp hq =>
+      ((emptyStationRoute_stationBand F _ hp).disjoint
+        (stationFanLinkRoute_stationBand F lane exit hq)
+        (emptyStationRank_ne_fan F v positive empty lane)).elim
+  | .complement _ _ _, .complement _ _ _ => fun hp hq =>
+      disjoint_or_eq_contact (complementStationRoute_eq_or_disjoint F) hp hq
+  | .emptyStation _ _ _, .complement v positive exit => fun hp hq =>
+      Or.inr (emptyStationRoute_contact_complement F _ v positive exit hp hq)
+  | .complement v positive exit, .emptyStation _ _ _ => fun hp hq =>
+      Or.inr (emptyStationRoute_contact_complement F _ v positive exit hq hp).symm
+  | .emptyStation v a _, .emptyStation w b _ => fun hp hq => by
+      by_cases same : 2 * v.val + (!a).toNat = 2 * w.val + (!b).toNat
+      · exact Or.inl (congrArg (emptyStationRoute F) same)
+      · exact ((emptyStationRoute_stationBand F _ hp).disjoint
+          (emptyStationRoute_stationBand F _ hq) same).elim
 
 /-- A concrete route in the layout, indexed by its source label in the numbered graph. -/
 inductive GridSourceRoute (F : Formula n) : ℕ → Route → Prop

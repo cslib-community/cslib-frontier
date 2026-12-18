@@ -37,7 +37,7 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal
-open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec)
+open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec SharedRouteEndpoint)
 
 variable {n : ℕ}
 
@@ -338,8 +338,7 @@ including when the host cycle starts at a variable station for an empty formula.
 theorem GridSourceRoute.hostReturn_contact {F : Formula n} {u : ℕ} {r : Route}
     (kind : GridSourceRoute F u r) (ne : r ≠ hostReturn F) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F)) (hq : p ∈ support r) :
-    ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    SharedRouteEndpoint r (hostReturn F) p := by
   cases kind with
   | clause _ _ route =>
     obtain ⟨finish, atA, ends⟩ := route.hostReturn_contact hp hq

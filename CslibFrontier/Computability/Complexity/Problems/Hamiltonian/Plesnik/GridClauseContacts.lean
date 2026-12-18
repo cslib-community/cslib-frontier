@@ -35,7 +35,7 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal
-open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec)
+open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec SharedRouteEndpoint)
 
 variable {n : ℕ}
 
@@ -232,8 +232,7 @@ theorem GridSourceRoute.clauseBridge_contact {F : Formula n} (a : Fin F.length)
     (next : a.val + 1 < F.length) {u : ℕ} {r : Route}
     (kind : GridSourceRoute F u r) (distinct : r ≠ clauseBridge a.val)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge a.val)) (hq : p ∈ support r) :
-    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
-      ((clauseBridge a.val).head? = some q ∨ (clauseBridge a.val).getLast? = some q) := by
+    SharedRouteEndpoint r (clauseBridge a.val) p := by
   cases kind with
   | clause _ _ route => exact clauseBridge_clauseSource_contact a next route distinct hp hq
   | relay _ _ route =>
@@ -491,8 +490,7 @@ theorem GridSourceRoute.clauseTurn_contact {F : Formula n} (a : Fin F.length)
     (last : a.val + 1 = F.length) {u : ℕ} {r : Route}
     (kind : GridSourceRoute F u r) (distinct : r ≠ clauseTurn a.val)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseTurn a.val)) (hq : p ∈ support r) :
-    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
-      ((clauseTurn a.val).head? = some q ∨ (clauseTurn a.val).getLast? = some q) := by
+    SharedRouteEndpoint r (clauseTurn a.val) p := by
   cases kind with
   | clause _ _ route => exact clauseTurn_clauseSource_contact a last route distinct hp hq
   | relay _ _ route => exact clauseTurn_relaySource_contact a last route hp hq
