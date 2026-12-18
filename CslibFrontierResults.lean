@@ -93,6 +93,7 @@ import CslibFrontierResults.Entries.HopcroftPaulValiant
 import CslibFrontierResults.Entries.DigammaSeries
 import CslibFrontierResults.Entries.MCSPAC0LowerBound
 import CslibFrontierResults.Entries.RangeAvoidance
+import CslibFrontierResults.Entries.ThresholdVSSBeacon
 import CslibFrontierResults.Entries.SubsetSumPC
 import CslibFrontierResults.Entries.QuantumLLL
 import CslibFrontierResults.Entries.DirectSum
