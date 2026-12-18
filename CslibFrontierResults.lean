@@ -202,6 +202,7 @@ import CslibFrontierResults.Entries.StateComplexityQuotient
 import CslibFrontierResults.Entries.BollobasSubgraphThreshold
 import CslibFrontierResults.Entries.StateComplexityReverse
 import CslibFrontierResults.Entries.GapHammingCompletions
+import CslibFrontierResults.Entries.C2SPTLogSecurity
 import CslibFrontierResults.Entries.ChenTellBootstrapping
 import CslibFrontierResults.Entries.IngletonConeFour
 import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse

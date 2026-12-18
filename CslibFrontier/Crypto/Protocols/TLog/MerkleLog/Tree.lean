@@ -388,7 +388,9 @@ theorem mth_of_two_le {D : Type*} (H : List UInt8 → D) (toBytes : D → List U
 
 /-! ### Tree-root collision extraction -/
 
-private def mthInput {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
+/-- Top-level RFC 6962 Section 2.1 hash preimage for `leaves`: `[]` for empty, `0x00 || x` for
+singleton `[x]`, and `0x01 || toBytes (mth (take k)) || toBytes (mth (drop k))` for length `≥ 2`. -/
+@[expose] def mthInput {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
     List (List UInt8) → List UInt8
   | [] => []
   | [x] => leafHashInput x
@@ -469,6 +471,59 @@ leaf lists `L₁ ≠ L₂` that have the same RFC 6962 Merkle tree hash. -/
 def extractMthCollision {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (L₁ L₂ : List (List UInt8)) : Option (List UInt8 × List UInt8) :=
   extractMthCollisionFuel H toBytes L₁.length L₁ L₂
+
+/-- One-step recursive unfolding equation for `extractMthCollision`. -/
+theorem extractMthCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (L₁ L₂ : List (List UInt8)) :
+    extractMthCollision H toBytes L₁ L₂ =
+      if mth H toBytes L₁ ≠ mth H toBytes L₂ then none
+      else
+        let u := mthInput H toBytes L₁
+        let v := mthInput H toBytes L₂
+        if u ≠ v then some (u, v)
+        else
+          match L₁, L₂ with
+          | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
+            let l₁ := x₁ :: y₁ :: rest₁
+            let l₂ := x₂ :: y₂ :: rest₂
+            let k₁ := largestPowerOfTwoLt l₁.length
+            let k₂ := largestPowerOfTwoLt l₂.length
+            if l₁.take k₁ ≠ l₂.take k₂ then
+              extractMthCollision H toBytes (l₁.take k₁) (l₂.take k₂)
+            else
+              extractMthCollision H toBytes (l₁.drop k₁) (l₂.drop k₂)
+          | _, _ => none := by
+  simp only [extractMthCollision]
+  match L₁, L₂ with
+  | [], L₂ => rfl
+  | [x₁], L₂ =>
+    simp [extractMthCollisionFuel]
+  | x₁ :: y₁ :: rest₁, [] =>
+    simp [extractMthCollisionFuel]
+  | x₁ :: y₁ :: rest₁, [x₂] =>
+    simp [extractMthCollisionFuel]
+  | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
+    rw [List.length_cons, extractMthCollisionFuel]
+    by_cases hne : mth H toBytes (x₁ :: y₁ :: rest₁) ≠ mth H toBytes (x₂ :: y₂ :: rest₂)
+    · rw [ite_eq_left hne, ite_eq_left hne]
+    · rw [ite_eq_right hne, ite_eq_right hne]
+      by_cases huv : mthInput H toBytes (x₁ :: y₁ :: rest₁) ≠ mthInput H toBytes (x₂ :: y₂ :: rest₂)
+      · rw [ite_eq_left huv, ite_eq_left huv]
+      · rw [ite_eq_right huv, ite_eq_right huv]
+        dsimp only
+        have hlt := largestPowerOfTwoLt_lt (by simp : 1 ≤ (x₁ :: y₁ :: rest₁).length)
+        have hpos := largestPowerOfTwoLt_pos (by simp : 2 ≤ (x₁ :: y₁ :: rest₁).length)
+        split_ifs
+        · exact extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _
+            (by
+              rw [List.length_take]
+              simp only [List.length_cons] at hlt ⊢
+              omega) le_rfl
+        · exact extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _
+            (by
+              rw [List.length_drop]
+              simp only [List.length_cons] at hpos ⊢
+              omega) le_rfl
 
 /-- **Tree-root collision extraction**: any two distinct leaf lists `L₁ ≠ L₂` (of equal or
 different lengths) with `mth L₁ = mth L₂` yield an explicit `H`-collision via `extractMthCollision`.

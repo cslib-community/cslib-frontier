@@ -28,10 +28,11 @@ and tiling equivalence require no assumptions on `H` or `toBytes`. Soundness (ex
 extraction) requires pair-concatenation injectivity
 `Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2)`, which follows immediately
 whenever `toBytes` is injective and constant-length (e.g., 32-byte SHA-256 digests;
-`injective_append_toBytes_of_fixed_length`). As a deliberate model boundary, this module states
-deterministic collision extraction rather than asymptotic PPT machine-costed reductions (cf.
-`CslibFrontier.Crypto.Computational.CollisionResistant`), and omits textual/HTTP serialization
-formats (base64, tile URL paths, signed checkpoints, and witness cosignatures).
+`injective_append_toBytes_of_fixed_length`). This module states deterministic completeness and
+collision extraction; asymptotic uniform strict-PPT probabilistic security games and reductions to
+`Cslib.Crypto.CollisionResistantForOn` live in `CslibFrontier.Crypto.Protocols.TLog.Security`.
+Textual/HTTP serialization formats (base64, tile URL paths, signed checkpoints, and witness
+cosignatures) are out of scope.
 
 ## Main definitions
 
@@ -574,6 +575,21 @@ theorem inclusionProof_eq {D : Type*} (H : List UInt8 → D) (toBytes : D → Li
       exact inclusionProofFuel_eq_of_le H toBytes f _ _ _
         (by rw [List.length_drop]; omega) le_rfl
 
+/-- Bottom-up RFC 9162 Section 2.1.3.2 `(fn, sn)` inclusion proof fold returning the candidate
+Merkle root (or `none` on malformed proof length). -/
+@[expose] def foldInclusion {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
+    ℕ → ℕ → D → List D → Option D
+  | _, sn, r, [] => if sn = 0 then some r else none
+  | fn, sn, r, p :: rest =>
+    if sn = 0 then
+      none
+    else if fn % 2 = 1 ∨ fn = sn then
+      let q := (fun x : ℕ × ℕ =>
+        if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn)
+      foldInclusion H toBytes (q.1 / 2) (q.2 / 2) (nodeHash H toBytes p r) rest
+    else
+      foldInclusion H toBytes (fn / 2) (sn / 2) (nodeHash H toBytes r p) rest
+
 /-- Verify a Merkle inclusion proof binding `leaf` at zero-based position `index` in a log of
 `size` entries to `root`, using the bottom-up `(fn, sn)` verification algorithm of Certificate
 Transparency v2.0 (RFC 9162, Section 2.1.3.2) and [C2SPTLogProof]. -/
@@ -583,18 +599,7 @@ Transparency v2.0 (RFC 9162, Section 2.1.3.2) and [C2SPTLogProof]. -/
   if size ≤ index then
     false
   else
-    List.rec (motive := fun _ => ℕ → ℕ → D → Option D)
-      (fun _ sn r => if sn = 0 then some r else none)
-      (fun p _ ih fn sn r =>
-        if sn = 0 then
-          none
-        else if fn % 2 = 1 ∨ fn = sn then
-          let q := (fun x : ℕ × ℕ =>
-            if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn)
-          ih (q.1 / 2) (q.2 / 2) (nodeHash H toBytes p r)
-        else
-          ih (fn / 2) (sn / 2) (nodeHash H toBytes r p))
-      proof index (size - 1) (leafHash H leaf) == some root
+    foldInclusion H toBytes index (size - 1) (leafHash H leaf) proof == some root
 
 /-- Inclusion verification rejects any index out of bounds (`size ≤ index`), including `size = 0`.
 -/
@@ -605,47 +610,12 @@ theorem verifyInclusion_of_le {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     verifyInclusion H toBytes index size leaf proof root = false := by
   simp only [verifyInclusion, h, ↓reduceIte]
 
-private def foldInclusion {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ℕ → ℕ → D → List D → Option D
-  | _, sn, r, [] => if sn = 0 then some r else none
-  | fn, sn, r, p :: rest =>
-    if sn = 0 then
-      none
-    else if fn % 2 = 1 ∨ fn = sn then
-      let q := shiftTrailingZeros fn sn
-      foldInclusion H toBytes (q.1 / 2) (q.2 / 2) (nodeHash H toBytes p r) rest
-    else
-      foldInclusion H toBytes (fn / 2) (sn / 2) (nodeHash H toBytes r p) rest
-
 private theorem verifyInclusion_eq_foldInclusion {D : Type*} [DecidableEq D]
     (H : List UInt8 → D) (toBytes : D → List UInt8) (index size : ℕ) (leaf : List UInt8)
     (proof : List D) (root : D) :
     verifyInclusion H toBytes index size leaf proof root =
       if size ≤ index then false
-      else foldInclusion H toBytes index (size - 1) (leafHash H leaf) proof == some root := by
-  suffices h : ∀ ps fn sn r,
-      List.rec (motive := fun _ => ℕ → ℕ → D → Option D)
-        (fun _ sn r => if sn = 0 then some r else none)
-        (fun p _ ih fn sn r =>
-          if sn = 0 then none
-          else if fn % 2 = 1 ∨ fn = sn then
-            let q := (fun x : ℕ × ℕ =>
-              if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn)
-            ih (q.1 / 2) (q.2 / 2) (nodeHash H toBytes p r)
-          else
-            ih (fn / 2) (sn / 2) (nodeHash H toBytes r p))
-        ps fn sn r = foldInclusion H toBytes fn sn r ps by
-    simp only [verifyInclusion, h]
-  intro ps
-  induction ps with
-  | nil =>
-    intro _ _ _
-    rfl
-  | cons p rest ih =>
-    intro fn sn r
-    change (if sn = 0 then none else _) = foldInclusion H toBytes fn sn r (p :: rest)
-    rw [foldInclusion]
-    split_ifs <;> [rfl; exact ih _ _ _; exact ih _ _ _]
+      else foldInclusion H toBytes index (size - 1) (leafHash H leaf) proof == some root := rfl
 
 private def foldWithDirs {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
     D → List Bool → List D → Option D
@@ -905,6 +875,21 @@ first `first` entries of `leaves` form a prefix of `leaves`. -/
     (leaves : List (List UInt8)) (first : ℕ) : List D :=
   consistencySubproof H toBytes first leaves true
 
+/-- Bottom-up RFC 9162 Section 2.1.4.2 `(fn, sn)` consistency-subproof fold. -/
+@[expose] def foldConsistency {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
+    ℕ → ℕ → D → D → List D → Option (D × D)
+  | _, sn, fr, sr, [] => if sn = 0 then some (fr, sr) else none
+  | fn, sn, fr, sr, c :: rest =>
+    if sn = 0 then
+      none
+    else if fn % 2 = 1 ∨ fn = sn then
+      let q := (fun x : ℕ × ℕ =>
+        if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn)
+      foldConsistency H toBytes (q.1 / 2) (q.2 / 2)
+        (nodeHash H toBytes c fr) (nodeHash H toBytes c sr) rest
+    else
+      foldConsistency H toBytes (fn / 2) (sn / 2) fr (nodeHash H toBytes sr c) rest
+
 /-- Verify a Merkle consistency proof certifying that a log of size `first` with root `firstRoot`
 is an append-only prefix of a log of size `second` with root `secondRoot` (`0 < first ≤ second`),
 using the bottom-up `(fn, sn)` verification algorithm of Certificate Transparency v2.0
@@ -923,18 +908,7 @@ using the bottom-up `(fn, sn)` verification algorithm of Certificate Transparenc
     | c :: rest =>
       let p := (fun x : ℕ × ℕ =>
         if x.1 % 2 = 1 then (x.1 / 2, x.2 / 2) else x)^[first - 1] (first - 1, second - 1)
-      List.rec (motive := fun _ => ℕ → ℕ → D → D → Option (D × D))
-        (fun _ sn fr sr => if sn = 0 then some (fr, sr) else none)
-        (fun h _ ih fn sn fr sr =>
-          if sn = 0 then
-            none
-          else if fn % 2 = 1 ∨ fn = sn then
-            let q := (fun x : ℕ × ℕ =>
-              if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn)
-            ih (q.1 / 2) (q.2 / 2) (nodeHash H toBytes h fr) (nodeHash H toBytes h sr)
-          else
-            ih (fn / 2) (sn / 2) fr (nodeHash H toBytes sr h))
-        rest p.1 p.2 c c == some (firstRoot, secondRoot)
+      foldConsistency H toBytes p.1 p.2 c c rest == some (firstRoot, secondRoot)
 
 /-- Consistency verification requires `first > 0`. -/
 @[simp, scoped grind =]
@@ -959,19 +933,6 @@ theorem verifyConsistency_self {D : Type*} [DecidableEq D] (H : List UInt8 → D
     verifyConsistency H toBytes n n r₁ r₂ proof = (proof.isEmpty && decide (r₁ = r₂)) := by
   have hne : n ≠ 0 := by omega
   simp [verifyConsistency, hne, BEq.beq]
-
-private def foldConsistency {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ℕ → ℕ → D → D → List D → Option (D × D)
-  | _, sn, fr, sr, [] => if sn = 0 then some (fr, sr) else none
-  | fn, sn, fr, sr, c :: rest =>
-    if sn = 0 then
-      none
-    else if fn % 2 = 1 ∨ fn = sn then
-      let q := shiftTrailingZeros fn sn
-      foldConsistency H toBytes (q.1 / 2) (q.2 / 2)
-        (nodeHash H toBytes c fr) (nodeHash H toBytes c sr) rest
-    else
-      foldConsistency H toBytes (fn / 2) (sn / 2) fr (nodeHash H toBytes sr c) rest
 
 private def foldConsistencyWithDirs {D : Type*} (H : List UInt8 → D)
     (toBytes : D → List UInt8) : D → D → List Bool → List D → Option (D × D)
@@ -1020,6 +981,24 @@ private theorem foldConsistencyWithDirs_nil_of_ne_nil {D : Type*} (H : List UInt
   | nil => exact absurd rfl h
   | cons d _ => cases d <;> rfl
 
+/-- Bottom-up RFC 9162 Section 2.1.4.2 `(fn, sn)` consistency-subproof evaluator returning the
+reconstructed `(firstRoot, secondRoot)` pair (or `none` on malformed proof). -/
+@[expose] def evalConsistency {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (first second : ℕ) (complete : Bool) (firstRoot : D) (proof : List D) : Option (D × D) :=
+  if first = 0 ∨ second < first then
+    none
+  else if first = second then
+    if complete then match proof with | [] => some (firstRoot, firstRoot) | _ => none
+    else match proof with | [c] => some (c, c) | _ => none
+  else
+    let proof' := if complete && isPowerOfTwo first then firstRoot :: proof else proof
+    match proof' with
+    | [] => none
+    | c :: rest =>
+      let p := (fun x : ℕ × ℕ =>
+        if x.1 % 2 = 1 then (x.1 / 2, x.2 / 2) else x)^[first - 1] (first - 1, second - 1)
+      foldConsistency H toBytes p.1 p.2 c c rest
+
 /-- Unified evaluation of a consistency subproof `(first, second, complete)` via the Certificate
 Transparency v2.0 (RFC 9162, Section 2.1.4.2) bottom-up bit-stepping fold. -/
 private def evalConsistencySubproof {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
@@ -1043,34 +1022,30 @@ private def evalConsistencySubproof {D : Type*} (H : List UInt8 → D) (toBytes 
       let p := shiftTrailingOnes (first - 1) (second - 1)
       foldConsistencyWithDirs H toBytes c c (pathDirs p.1 p.2) rest
 
+private theorem evalConsistencySubproof_eq_evalConsistency {D : Type*} (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (first second : ℕ) (complete : Bool) (firstRoot : D)
+    (proof : List D) :
+    evalConsistencySubproof H toBytes first second complete firstRoot proof =
+      evalConsistency H toBytes first second complete firstRoot proof := by
+  unfold evalConsistencySubproof evalConsistency
+  by_cases h1 : first = 0 ∨ second < first
+  · simp [h1]
+  · simp only [h1, ↓reduceIte]
+    by_cases h2 : first = second
+    · simp only [h2, ↓reduceIte]
+      cases complete <;> rcases proof with _ | ⟨_, _ | _⟩ <;> rfl
+    · simp only [h2, ↓reduceIte]
+      cases (if (complete && isPowerOfTwo first) = true then firstRoot :: proof else proof) with
+      | nil => rfl
+      | cons c rest =>
+        exact (foldConsistency_eq_foldConsistencyWithDirs H toBytes _ _ c c rest).symm
+
 private theorem verifyConsistency_eq_true_iff {D : Type*} [DecidableEq D]
     (H : List UInt8 → D) (toBytes : D → List UInt8) (first second : ℕ)
     (firstRoot secondRoot : D) (proof : List D) :
     verifyConsistency H toBytes first second firstRoot secondRoot proof = true ↔
       evalConsistencySubproof H toBytes first second true firstRoot proof =
         some (firstRoot, secondRoot) := by
-  have hfold : ∀ rest fn sn fr sr,
-      List.rec (motive := fun _ => ℕ → ℕ → D → D → Option (D × D))
-        (fun _ sn fr sr => if sn = 0 then some (fr, sr) else none)
-        (fun h _ ih fn sn fr sr =>
-          if sn = 0 then none
-          else if fn % 2 = 1 ∨ fn = sn then
-            let q := (fun x : ℕ × ℕ =>
-              if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn)
-            ih (q.1 / 2) (q.2 / 2) (nodeHash H toBytes h fr) (nodeHash H toBytes h sr)
-          else
-            ih (fn / 2) (sn / 2) fr (nodeHash H toBytes sr h))
-        rest fn sn fr sr = foldConsistency H toBytes fn sn fr sr rest := by
-    intro rest
-    induction rest with
-    | nil =>
-      intro _ _ _ _
-      rfl
-    | cons c cs ih =>
-      intro fn sn fr sr
-      change (if sn = 0 then none else _) = foldConsistency H toBytes fn sn fr sr (c :: cs)
-      rw [foldConsistency]
-      split_ifs <;> [rfl; exact ih _ _ _ _; exact ih _ _ _ _]
   unfold verifyConsistency evalConsistencySubproof
   by_cases h1 : first = 0 ∨ second < first
   · simp [h1]
@@ -1086,10 +1061,10 @@ private theorem verifyConsistency_eq_true_iff {D : Type*} [DecidableEq D]
       cases hpf : (if isPowerOfTwo first = true then firstRoot :: proof else proof) with
       | nil => simp
       | cons c rest =>
-        change (List.rec _ _ rest (shiftTrailingOnes (first - 1) (second - 1)).1
-          (shiftTrailingOnes (first - 1) (second - 1)).2 c c == some (firstRoot, secondRoot)) =
+        change (foldConsistency H toBytes (shiftTrailingOnes (first - 1) (second - 1)).1
+          (shiftTrailingOnes (first - 1) (second - 1)).2 c c rest == some (firstRoot, secondRoot)) =
           true ↔ _
-        rw [hfold, foldConsistency_eq_foldConsistencyWithDirs, beq_iff_eq]
+        rw [foldConsistency_eq_foldConsistencyWithDirs, beq_iff_eq]
 
 private theorem evalConsistencySubproof_split_le_eq {D : Type*} (H : List UInt8 → D)
     (toBytes : D → List UInt8) {m n j : ℕ} (hmn : m < n) (hk : largestPowerOfTwoLt n = 2 ^ j)
@@ -1420,6 +1395,83 @@ def extractInclusionCollision {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (leaf' : List UInt8) (proof : List D) : Option (List UInt8 × List UInt8) :=
   extractInclusionCollisionFuel H toBytes leaves.length leaves index leaf' proof
 
+/-- One-step recursive unfolding equation for `extractInclusionCollision`. -/
+theorem extractInclusionCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (leaves : List (List UInt8)) (index : ℕ)
+    (leaf' : List UInt8) (proof : List D) :
+    extractInclusionCollision H toBytes leaves index leaf' proof =
+      if leaves.length ≤ index then none
+      else match leaves with
+        | [] => none
+        | [x] =>
+          if leaf' ≠ x ∧ leafHash H leaf' = leafHash H x then
+            some (leafHashInput leaf', leafHashInput x)
+          else none
+        | x :: y :: restLeaves =>
+          let l := x :: y :: restLeaves
+          let k := largestPowerOfTwoLt l.length
+          match proof.reverse with
+          | [] => none
+          | sib :: revRest =>
+            let ps := revRest.reverse
+            let v := nodeHashInput toBytes (mth H toBytes (l.take k)) (mth H toBytes (l.drop k))
+            if index < k then
+              match foldInclusion H toBytes index (k - 1) (leafHash H leaf') ps with
+              | none => none
+              | some l' =>
+                let u := nodeHashInput toBytes l' sib
+                if u ≠ v then if H u = H v then some (u, v) else none
+                else extractInclusionCollision H toBytes (l.take k) index leaf' ps
+            else
+              match foldInclusion H toBytes (index - k) (l.length - k - 1)
+                  (leafHash H leaf') ps with
+              | none => none
+              | some r' =>
+                let u := nodeHashInput toBytes sib r'
+                if u ≠ v then if H u = H v then some (u, v) else none
+                else extractInclusionCollision H toBytes (l.drop k) (index - k) leaf' ps := by
+  simp only [extractInclusionCollision]
+  match leaves with
+  | [] => simp [extractInclusionCollisionFuel]
+  | [x] =>
+    simp [extractInclusionCollisionFuel]
+  | x :: y :: restLeaves =>
+    conv_lhs => rw [List.length_cons, extractInclusionCollisionFuel]
+    by_cases hle : (x :: y :: restLeaves).length ≤ index
+    · simp only [hle, ↓reduceIte]
+    · simp only [hle, ↓reduceIte]
+      have hlt := largestPowerOfTwoLt_lt (by simp : 1 ≤ (x :: y :: restLeaves).length)
+      have hpos := largestPowerOfTwoLt_pos (by simp : 2 ≤ (x :: y :: restLeaves).length)
+      cases proof.reverse with
+      | nil => rfl
+      | cons sib revRest =>
+        dsimp only
+        by_cases hik : index < largestPowerOfTwoLt (x :: y :: restLeaves).length
+        · rw [ite_eq_left hik, ite_eq_left hik]
+          cases foldInclusion H toBytes index _ _ _ with
+          | none => rfl
+          | some l' =>
+            dsimp only
+            split_ifs <;> first
+              | rfl
+              | exact extractInclusionCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _
+                  (by
+                    rw [List.length_take]
+                    simp only [List.length_cons] at hlt ⊢
+                    omega) le_rfl
+        · rw [ite_eq_right hik, ite_eq_right hik]
+          cases foldInclusion H toBytes _ _ _ _ with
+          | none => rfl
+          | some r' =>
+            dsimp only
+            split_ifs <;> first
+              | rfl
+              | exact extractInclusionCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _
+                  (by
+                    rw [List.length_drop]
+                    simp only [List.length_cons] at hpos ⊢
+                    omega) le_rfl
+
 /-- **Soundness of inclusion proofs** ([RFC6962], Section 2.1.1; [C2SPTLogProof]): given any
 accepted inclusion proof opening `leaves[index]` to `leaf' ≠ leaves[index]` against `mth leaves`,
 `extractInclusionCollision` explicitly constructs a collision `(u, v)` of `H`. -/
@@ -1574,12 +1626,89 @@ private theorem extractConsistencySubproofCollisionFuel_eq_of_le {D : Type*} [De
               | exact extractConsistencySubproofCollisionFuel_eq_of_le H toBytes f₁ f₂
                   _ _ _ _ _ (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
 
-private def extractConsistencySubproofCollision {D : Type*} [DecidableEq D]
+/-- Deterministically extract a hash collision `(u, v)` (`u ≠ v ∧ H u = H v`) from a verified
+consistency subproof (`complete = true` for top-level roots, `complete = false` for internal
+right-subtree recursive calls). -/
+def extractConsistencySubproofCollision {D : Type*} [DecidableEq D]
     (H : List UInt8 → D) (toBytes : D → List UInt8)
     (first : ℕ) (leaves : List (List UInt8)) (complete : Bool)
     (firstRoot : D) (proof : List D) : Option (List UInt8 × List UInt8) :=
   extractConsistencySubproofCollisionFuel H toBytes leaves.length first leaves complete
     firstRoot proof
+
+/-- One-step recursive unfolding equation for `extractConsistencySubproofCollision`. -/
+theorem extractConsistencySubproofCollision_eq {D : Type*} [DecidableEq D]
+    (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (first : ℕ) (leaves : List (List UInt8)) (complete : Bool)
+    (firstRoot : D) (proof : List D) :
+    extractConsistencySubproofCollision H toBytes first leaves complete firstRoot proof =
+      if first = 0 ∨ leaves.length ≤ first then none
+      else
+        let k := largestPowerOfTwoLt leaves.length
+        match proof.reverse with
+        | [] => none
+        | sib :: revRest =>
+          let ps := revRest.reverse
+          let v := nodeHashInput toBytes (mth H toBytes (leaves.take k))
+            (mth H toBytes (leaves.drop k))
+          if first ≤ k then
+            match evalConsistency H toBytes first k complete firstRoot ps with
+            | none => none
+            | some (_, s') =>
+              let u := nodeHashInput toBytes s' sib
+              if u ≠ v then if H u = H v then some (u, v) else none
+              else extractConsistencySubproofCollision H toBytes first (leaves.take k)
+                complete firstRoot ps
+          else
+            match evalConsistency H toBytes (first - k) (leaves.length - k) false firstRoot ps with
+            | none => none
+            | some (_, s') =>
+              let u := nodeHashInput toBytes sib s'
+              if u ≠ v then if H u = H v then some (u, v) else none
+              else extractConsistencySubproofCollision H toBytes (first - k) (leaves.drop k)
+                false firstRoot ps := by
+  simp only [extractConsistencySubproofCollision]
+  cases leaves with
+  | nil => simp [extractConsistencySubproofCollisionFuel]
+  | cons x tl =>
+    conv_lhs => rw [List.length_cons, extractConsistencySubproofCollisionFuel]
+    by_cases hbad : first = 0 ∨ (x :: tl).length ≤ first
+    · simp only [hbad, ↓reduceIte]
+    · simp only [hbad, ↓reduceIte, evalConsistencySubproof_eq_evalConsistency]
+      have hlen : 2 ≤ (x :: tl).length := by
+        simp only [List.length_cons] at hbad ⊢
+        omega
+      have hlt := largestPowerOfTwoLt_lt (by omega : 1 ≤ (x :: tl).length)
+      have hpos := largestPowerOfTwoLt_pos hlen
+      cases proof.reverse with
+      | nil => rfl
+      | cons sib revRest =>
+        dsimp only
+        by_cases hmk : first ≤ largestPowerOfTwoLt (x :: tl).length
+        · rw [ite_eq_left hmk, ite_eq_left hmk]
+          cases evalConsistency H toBytes first _ complete firstRoot _ with
+          | none => rfl
+          | some p =>
+            dsimp only
+            split_ifs <;> first
+              | rfl
+              | exact extractConsistencySubproofCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _ _
+                  (by
+                    rw [List.length_take]
+                    simp only [List.length_cons] at hlt ⊢
+                    omega) le_rfl
+        · rw [ite_eq_right hmk, ite_eq_right hmk]
+          cases evalConsistency H toBytes _ _ false firstRoot _ with
+          | none => rfl
+          | some p =>
+            dsimp only
+            split_ifs <;> first
+              | rfl
+              | exact extractConsistencySubproofCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _ _
+                  (by
+                    rw [List.length_drop]
+                    simp only [List.length_cons] at hpos ⊢
+                    omega) le_rfl
 
 private theorem evalConsistencySubproof_eq_of_eq {D : Type*} {H : List UInt8 → D}
     {toBytes : D → List UInt8} {n : ℕ} {complete : Bool} {firstRoot f s : D} {proof : List D}
@@ -1668,6 +1797,14 @@ def extractConsistencyRootCollision {D : Type*} [DecidableEq D] (H : List UInt8 
     (proof : List D) : Option (List UInt8 × List UInt8) :=
   extractConsistencySubproofCollision H toBytes first L₂ true firstRoot proof
 
+/-- Unfolding `extractConsistencyRootCollision` into `extractConsistencySubproofCollision`. -/
+theorem extractConsistencyRootCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (L₂ : List (List UInt8)) (first : ℕ) (firstRoot : D)
+    (proof : List D) :
+    extractConsistencyRootCollision H toBytes L₂ first firstRoot proof =
+      extractConsistencySubproofCollision H toBytes first L₂ true firstRoot proof := by
+  rfl
+
 /-- **Root-level soundness of consistency proofs**: if a consistency proof from `(first, firstRoot)`
 to `(L₂.length, mth L₂)` verifies while `firstRoot ≠ mth (L₂.take first)`, then
 `extractConsistencyRootCollision` explicitly constructs an `H`-collision. -/
@@ -1691,6 +1828,16 @@ def extractConsistencyCollision {D : Type*} [DecidableEq D] (H : List UInt8 → 
     extractMthCollision H toBytes L₁ (L₂.take L₁.length)
   else
     extractConsistencyRootCollision H toBytes L₂ L₁.length (mth H toBytes L₁) proof
+
+/-- Unfolding equation for `extractConsistencyCollision`. -/
+theorem extractConsistencyCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (L₁ L₂ : List (List UInt8)) (proof : List D) :
+    extractConsistencyCollision H toBytes L₁ L₂ proof =
+      if mth H toBytes L₁ = mth H toBytes (L₂.take L₁.length) then
+        extractMthCollision H toBytes L₁ (L₂.take L₁.length)
+      else
+        extractConsistencyRootCollision H toBytes L₂ L₁.length (mth H toBytes L₁) proof := by
+  rfl
 
 /-- **Append-only consistency soundness** ([RFC6962], Section 2.1.2): if `verifyConsistency` accepts
 a proof from `(L₁.length, mth L₁)` to `(L₂.length, mth L₂)` while `L₁ ≠ L₂.take L₁.length`, then
