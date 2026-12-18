@@ -682,6 +682,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Pla
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.IndependentSet
 public import CslibFrontier.Crypto.Computational.Encryption.NonceCTR
 public import CslibFrontier.Algorithms.WordRAM.IMM
+public import CslibFrontier.Languages.Electrical.ImmittanceReciprocal
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 public import CslibFrontier.Computability.WordRAM.Procedure.Frames
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
