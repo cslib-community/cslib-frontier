@@ -104,18 +104,6 @@ private theorem real_exp_le_one_add_add_sq {u : ℝ} (hu : u ≤ 1) :
   simpa only [g, one_mul, mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero,
     mul_one] using hmul
 
-private theorem isHermitian_eigenvalues_abs_le_opNorm {M : Matrix ι ι ℂ} (hM : M.IsHermitian)
-    (i : ι) : |hM.eigenvalues i| ≤ ‖M‖ := by
-  let v : EuclideanSpace ℂ ι := hM.eigenvectorBasis i
-  have hv_norm : ‖v‖ = 1 := hM.eigenvectorBasis.orthonormal.1 i
-  have hop : ‖WithLp.toLp 2 (M *ᵥ v.ofLp)‖ ≤ ‖M‖ := by
-    simpa only [hv_norm, mul_one] using Matrix.l2_opNorm_mulVec M v
-  have heig : M *ᵥ v.ofLp = ((hM.eigenvalues i : ℝ) : ℂ) • v.ofLp := by
-    simpa [v, RCLike.algebraMap_eq_ofReal] using hM.mulVec_eigenvectorBasis i
-  have hnorm : ‖WithLp.toLp 2 (M *ᵥ v.ofLp)‖ = |hM.eigenvalues i| := by
-    rw [heig, WithLp.toLp_smul, norm_smul, Complex.norm_real, Real.norm_eq_abs, hv_norm, mul_one]
-  exact hnorm ▸ hop
-
 /-- For Hermitian `M` and `0 ≤ r`, `‖M‖ ≤ r` in the `L2Operator` norm holds iff
 `-(r • 1) ≤ M ∧ M ≤ r • 1` in the Loewner order. -/
 theorem l2_opNorm_le_iff_loewner {M : Matrix ι ι ℂ} (hM : M.IsHermitian) {r : ℝ} (hr : 0 ≤ r) :
@@ -128,7 +116,7 @@ theorem l2_opNorm_le_iff_loewner {M : Matrix ι ι ℂ} (hM : M.IsHermitian) {r 
     refine forall_congr' fun i => ?_
     rw [abs_le]
   rw [← heig_iff]
-  refine ⟨fun h i => (isHermitian_eigenvalues_abs_le_opNorm hM i).trans h, fun h => ?_⟩
+  refine ⟨fun h i => (hM.abs_eigenvalues_le_opNorm i).trans h, fun h => ?_⟩
   conv_lhs => rw [← cfc_id ℝ M hM.isSelfAdjoint]
   refine norm_cfc_le hr fun x hx => ?_
   obtain ⟨i, rfl⟩ := hM.spectrum_real_eq_range_eigenvalues ▸ hx
@@ -190,7 +178,7 @@ private theorem hermitian_exp_loewner_lower {H : Matrix ι ι ℂ} (hH : H.IsHer
         simpa using (hH.cfc_affine (Real.exp (-r)) 0).symm
       rw [haff]
       refine hH.cfc_le_cfc_iff.mpr fun i => Real.exp_le_exp.mpr ?_
-      exact (abs_le.mp ((isHermitian_eigenvalues_abs_le_opNorm hH i).trans hHr)).1
+      exact (abs_le.mp ((hH.abs_eigenvalues_le_opNorm i).trans hHr)).1
     rw [← hcfc] at hle
     exact hH.posSemidef_exp.isHermitian.smul_one_le_iff_le_eigenvalues.mp hle
   exact hH.posSemidef_exp.isHermitian.smul_one_le_iff_le_eigenvalues.mpr heig
@@ -318,7 +306,7 @@ private theorem exp_smul_le_one_add_sq_add_smul {M : Matrix ι ι ℂ} (hM : M.I
     (hM.cfc_affine (1 + ε ^ 2) ε).symm
   rw [hcfc_exp, hcfc_rhs, hM.cfc_le_cfc_iff]
   intro i
-  have habs : |hM.eigenvalues i| ≤ 1 := (isHermitian_eigenvalues_abs_le_opNorm hM i).trans hMn
+  have habs : |hM.eigenvalues i| ≤ 1 := (hM.abs_eigenvalues_le_opNorm i).trans hMn
   have hxlo : -1 ≤ hM.eigenvalues i := (abs_le.mp habs).1
   have hxhi : hM.eigenvalues i ≤ 1 := (abs_le.mp habs).2
   have hu : ε * hM.eigenvalues i ≤ 1 :=

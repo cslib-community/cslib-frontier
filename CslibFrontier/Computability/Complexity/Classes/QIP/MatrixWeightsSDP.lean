@@ -197,23 +197,6 @@ theorem l2_opNorm_qip3InitChannelAdjoint_le_one (V : QIPVerifier 3 VReg MReg)
   exact (l2_opNorm_le_iff_loewner (isHermitian_qip3InitChannelAdjoint V hY) zero_le_one).mpr
     ⟨hlo, hhi⟩
 
-private theorem trace_mul_pureState_ket_kronecker {α β : Type*} [Fintype α] [Fintype β]
-    [DecidableEq α] (M : Matrix (α × β) (α × β) ℂ) (a₀ : α) (σ : Matrix β β ℂ) :
-    (M * (pureState (ket a₀) ⊗ₖ σ)).trace =
-      (M.submatrix (Prod.mk a₀) (Prod.mk a₀) * σ).trace := by
-  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Fintype.sum_prod_type,
-    kroneckerMap_apply, pureState_apply, ket_apply, Matrix.submatrix_apply]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  rw [Finset.sum_eq_single a₀]
-  · simp only [↓reduceIte, star_one]
-    rw [Finset.sum_eq_single a₀]
-    · simp
-    · intro x _ hx; simp [hx]
-    · intro h; exact absurd (Finset.mem_univ a₀) h
-  · intro x _ hx; simp [hx]
-  · intro h; exact absurd (Finset.mem_univ a₀) h
-
 /-- Trace duality `Tr(Φ₁ᴴ(Y) σ) = Tr(Y Φ₁(σ))`. -/
 theorem trace_qip3InitChannelAdjoint_mul (V : QIPVerifier 3 VReg MReg)
     (Y : Matrix VReg VReg ℂ) (σ : Matrix MReg MReg ℂ) :
@@ -256,13 +239,6 @@ private theorem partialTraceRight_partialTraceRight_eq {ι κ τ : Type*}
   ext i₁ i₂
   simp only [partialTraceRight_apply, Matrix.submatrix_apply, Equiv.prodAssoc_symm_apply]
   rw [Fintype.sum_prod_type]
-
-omit [Fintype PReg] [DecidableEq PReg] in
-private theorem pureState_reindexVec' {ι κ : Type*} [Fintype ι] [Fintype κ] (e : ι ≃ κ)
-    (ψ : EuclideanSpace ℂ ι) :
-    pureState (reindexVec e ψ) = (pureState ψ).submatrix e.symm e.symm := by
-  ext k k'
-  simp only [pureState_apply, reindexVec_apply, Matrix.submatrix_apply]
 
 private theorem qip3_acceptOp_eq (V : QIPVerifier 3 VReg MReg)
     (ψ : EuclideanSpace ℂ ((VReg × MReg) × PReg)) :
@@ -499,7 +475,7 @@ theorem exists_prover_of_nearFeasible (V : QIPVerifier 3 VReg MReg)
     simpa only [ψ₀_V, LinearIsometryEquiv.norm_map] using P₀.norm_stateAfter 0 (by decide)
   have hψ₀_V_tr : partialTraceRight (pureState ψ₀_V) = qip3Channel1 V σ := by
     rw [show pureState ψ₀_V = (pureState ψ₀).submatrix e.symm e.symm from
-        pureState_reindexVec' e ψ₀,
+        pureState_reindexVec e ψ₀,
       ← partialTraceRight_partialTraceRight_eq, partialTraceRight_stateAfter_zero V P₀,
       partialTraceRight_pad_initState hφσ_tr V.v0 V.m0]
     rfl
