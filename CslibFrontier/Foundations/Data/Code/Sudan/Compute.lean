@@ -134,12 +134,6 @@ private theorem coeff_coeff_toBivPoly {R : Type*} [Semiring R] (Q : List (List R
     ((toBivPoly Q).coeff b).coeff a = (Q.getD b []).getD a 0 := by
   rw [coeff_toBivPoly, coeff_ofCoeffList]
 
-private theorem polyOfCoeffs_eq_ofCoeffList {R : Type*} [Semiring R] (cs : List R) :
-    RothRuckenstein.polyOfCoeffs cs = ofCoeffList cs := by
-  induction cs with
-  | nil => rw [RothRuckenstein.polyOfCoeffs_nil, ofCoeffList_nil]
-  | cons c cs ih => rw [RothRuckenstein.polyOfCoeffs_cons, ofCoeffList_cons, ih]
-
 private def trimBivRows {R : Type*} [Zero R] [DecidableEq R] : List (List R) → List (List R)
   | [] => []
   | r :: rs =>
@@ -1056,14 +1050,14 @@ private theorem mem_map_ofCoeffList_decodeCoeffsOfBiv {F : Type*} [Field F] [Dec
         RothRuckenstein.rrRootsCompute_eq_rrRoots] at hc
       obtain ⟨cs, ⟨hrr, _⟩, rfl⟩ := hc
       rw [RothRuckenstein.mem_rrRoots_iff hfull hQ0] at hrr
-      rw [ofCoeffList_trim, ← polyOfCoeffs_eq_ofCoeffList]
+      rw [ofCoeffList_trim, ← RothRuckenstein.polyOfCoeffs_eq_ofCoeffList]
       exact hrr.2
     · rwa [hpred ((ofCoeffList c).coeffsBelow k) c (ofCoeffList_coeffsBelow_of_degree_lt hdeg)]
   · rintro ⟨hdeg, heval, hp⟩
     have hrr : P.coeffsBelow k ∈ RothRuckenstein.rrRoots enumF (toBivPoly Q) k := by
       rw [RothRuckenstein.mem_rrRoots_iff hfull hQ0]
       refine ⟨P.length_coeffsBelow k, ?_⟩
-      rw [polyOfCoeffs_eq_ofCoeffList, ofCoeffList_coeffsBelow_of_degree_lt hdeg]
+      rw [RothRuckenstein.polyOfCoeffs_eq_ofCoeffList, ofCoeffList_coeffsBelow_of_degree_lt hdeg]
       exact heval
     refine List.mem_map.mpr ⟨CoeffList.trim (P.coeffsBelow k), ?_, ?_⟩
     · simp only [decodeCoeffsOfBiv, List.mem_map, List.mem_filter,

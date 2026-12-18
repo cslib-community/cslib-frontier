@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Algebra.Polynomial.Bivariate
+public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Init
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
@@ -139,6 +140,11 @@ noncomputable def xVal (Q : F[X][Y]) : ℕ :=
   if h : Q.support.Nonempty then
     (Q.support.image fun j => (Q.coeff j).natTrailingDegree).min' (h.image _)
   else 0
+
+@[simp]
+theorem xVal_zero : xVal (0 : F[X][Y]) = 0 := by
+  classical
+  simp [xVal]
 
 private theorem xVal_le_natTrailingDegree {Q : F[X][Y]} {j : ℕ} (hj : Q.coeff j ≠ 0) :
     xVal Q ≤ (Q.coeff j).natTrailingDegree := by
@@ -303,6 +309,13 @@ theorem polyOfCoeffs_nil : polyOfCoeffs ([] : List R) = 0 := by rfl
 @[simp]
 theorem polyOfCoeffs_cons (c : R) (cs : List R) :
     polyOfCoeffs (c :: cs) = Polynomial.C c + Polynomial.X * polyOfCoeffs cs := by rfl
+
+/-- `Cslib.Code.RothRuckenstein.polyOfCoeffs` coincides with `Polynomial.ofCoeffList`. -/
+theorem polyOfCoeffs_eq_ofCoeffList (cs : List R) :
+    polyOfCoeffs cs = Polynomial.ofCoeffList cs := by
+  induction cs with
+  | nil => rw [polyOfCoeffs_nil, Polynomial.ofCoeffList_nil]
+  | cons c cs ih => rw [polyOfCoeffs_cons, Polynomial.ofCoeffList_cons, ih]
 
 private theorem polyOfCoeffs_append (cs₁ cs₂ : List R) :
     polyOfCoeffs (cs₁ ++ cs₂) =
