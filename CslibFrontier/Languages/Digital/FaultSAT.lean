@@ -246,7 +246,9 @@ private theorem faultyValue_eq_node (F : List Fault) (σ : ℕ → Bool) (h0 : �
       dite_eq_left (by omega), ite_eq_right h1, ite_eq_left h2]
     simp only [Nat.add_sub_cancel' (not_lt.1 h1)]
     rcases t with _ | t
-    · simp [List.getD_eq_getElem?_getD, show j - N.inputs < N.regs by omega]
+    · simp only [↓reduceIte, List.getD_eq_getElem?_getD, List.length_ofFn,
+        show j - N.inputs < N.regs by omega, getElem?_pos, List.getElem_ofFn, Option.getD_some,
+        List.map_nil]
       rfl
     · simp only [Nat.add_one_ne_zero, ite_false, List.map_cons, List.map_nil, List.getD_cons_zero]
       have := hlit (N.next.getD (j - N.inputs) 0) (Nat.succ_pos t)
