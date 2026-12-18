@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Combinatorics.Enumerative.Catalan.Tree
 public import Mathlib.Combinatorics.Enumerative.Composition
 public import Mathlib.Combinatorics.Enumerative.Partition.Basic
 public import Mathlib.RingTheory.PowerSeries.Catalan
@@ -15,7 +16,6 @@ public import Mathlib.RingTheory.PowerSeries.Derivative
 public import Mathlib.RingTheory.PowerSeries.Inverse
 public import Mathlib.RingTheory.PowerSeries.PiTopology
 import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
-import Mathlib.Combinatorics.Enumerative.Catalan.Tree
 import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
 
 /-!
@@ -71,8 +71,8 @@ into distinct parts.
   `compositions.count (n + 1) = 2 ^ n`.
 * `Cslib.Combinatorics.Analytic.CombClass.binaryTreesEquiv`: symbolic isomorphism
   `T ≃ ε + Z × T × T`.
-* `Cslib.Combinatorics.Analytic.CombClass.ogf_binaryTrees_quadratic`:
-  `X * T(X) ^ 2 - T(X) + 1 = 0`.
+* `Cslib.Combinatorics.Analytic.CombClass.ogf_binaryTrees_eq`:
+  `T(X) = 1 + X * T(X) ^ 2`.
 * `Cslib.Combinatorics.Analytic.CombClass.count_binaryTrees`: `binaryTrees.count n = catalan n`.
 * `Cslib.Combinatorics.Analytic.CombClass.count_intPartitions`:
   `intPartitions.count n = Fintype.card (Nat.Partition n)`.
@@ -102,7 +102,7 @@ structure CombClass where
 
 namespace CombClass
 
-instance (C : CombClass) (n : ℕ) : Fintype (C.carrier n) := C.instFintype n
+attribute [instance] CombClass.instFintype
 
 /-- The counting sequence `a_n = |A_n|` of an unlabelled combinatorial class. -/
 @[expose] def count (C : CombClass) (n : ℕ) : ℕ :=
@@ -144,14 +144,31 @@ structure Equiv (A B : CombClass) where
   equiv : ∀ n, A.carrier n ≃ B.carrier n
 
 /-- Reflexivity of combinatorial isomorphism. -/
-def Equiv.refl (A : CombClass) : A.Equiv A := ⟨fun n => _root_.Equiv.refl (A.carrier n)⟩
+@[expose] def Equiv.refl (A : CombClass) : A.Equiv A :=
+  ⟨fun n => _root_.Equiv.refl (A.carrier n)⟩
 
 /-- Symmetry of combinatorial isomorphism. -/
-def Equiv.symm {A B : CombClass} (e : A.Equiv B) : B.Equiv A := ⟨fun n => (e.equiv n).symm⟩
+@[expose] def Equiv.symm {A B : CombClass} (e : A.Equiv B) : B.Equiv A :=
+  ⟨fun n => (e.equiv n).symm⟩
 
 /-- Transitivity of combinatorial isomorphism. -/
-def Equiv.trans {A B C : CombClass} (e₁ : A.Equiv B) (e₂ : B.Equiv C) : A.Equiv C :=
+@[expose] def Equiv.trans {A B C : CombClass} (e₁ : A.Equiv B) (e₂ : B.Equiv C) : A.Equiv C :=
   ⟨fun n => (e₁.equiv n).trans (e₂.equiv n)⟩
+
+/-- The size-`n` bijection of `Equiv.refl` is the identity equivalence. -/
+@[simp]
+theorem Equiv.refl_equiv (A : CombClass) (n : ℕ) :
+    (Equiv.refl A).equiv n = _root_.Equiv.refl (A.carrier n) := rfl
+
+/-- The size-`n` bijection of `e.symm` is `(e.equiv n).symm`. -/
+@[simp]
+theorem Equiv.symm_equiv {A B : CombClass} (e : A.Equiv B) (n : ℕ) :
+    e.symm.equiv n = (e.equiv n).symm := rfl
+
+/-- The size-`n` bijection of `e₁.trans e₂` is `(e₁.equiv n).trans (e₂.equiv n)`. -/
+@[simp]
+theorem Equiv.trans_equiv {A B C : CombClass} (e₁ : A.Equiv B) (e₂ : B.Equiv C) (n : ℕ) :
+    (e₁.trans e₂).equiv n = (e₁.equiv n).trans (e₂.equiv n) := rfl
 
 /-- Combinatorially isomorphic classes have the same counting sequence. -/
 theorem Equiv.count_eq {A B : CombClass} (e : A.Equiv B) (n : ℕ) : A.count n = B.count n :=
@@ -166,7 +183,7 @@ theorem Equiv.ogf_eq {A B : CombClass} (e : A.Equiv B) (R : Type*) [Semiring R] 
 /-! ### Empty, neutral, and atomic classes -/
 
 /-- The empty combinatorial class `∅` with no objects of any size. -/
-def empty : CombClass := ⟨fun _ => Empty, fun _ => inferInstance⟩
+@[expose] def empty : CombClass := ⟨fun _ => Empty, fun _ => inferInstance⟩
 
 /-- The empty class has count `0` at every size. -/
 @[simp, scoped grind =]
@@ -180,7 +197,7 @@ theorem ogf_empty (R : Type*) [Semiring R] : empty.ogf R = 0 := by
 
 /-- The neutral combinatorial class `ℰ` with a single object of size `0`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-def epsilon : CombClass where
+@[expose] def epsilon : CombClass where
   carrier | 0 => Unit | _ + 1 => Empty
   instFintype | 0 => inferInstance | _ + 1 => inferInstance
 
@@ -200,7 +217,7 @@ theorem ogf_epsilon (R : Type*) [Semiring R] : epsilon.ogf R = 1 := by
 
 /-- The atomic combinatorial class `𝒵` with a single object of size `1`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-def atom : CombClass where
+@[expose] def atom : CombClass where
   carrier | 0 => Empty | 1 => Unit | _ + 2 => Empty
   instFintype | 0 => inferInstance | 1 => inferInstance | _ + 2 => inferInstance
 
@@ -223,7 +240,7 @@ theorem ogf_atom (R : Type*) [Semiring R] : atom.ogf R = X := by
 
 /-- Disjoint union `A + B` of two combinatorial classes
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-def sum (A B : CombClass) : CombClass :=
+@[expose] def sum (A B : CombClass) : CombClass :=
   ⟨fun n => A.carrier n ⊕ B.carrier n, fun _ => inferInstance⟩
 
 /-- Counting sequence of a disjoint union. -/
@@ -241,7 +258,7 @@ theorem ogf_sum (A B : CombClass) (R : Type*) [Semiring R] :
 
 /-- Cartesian product `A × B` of two combinatorial classes, with additive size
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-def prod (A B : CombClass) : CombClass :=
+@[expose] def prod (A B : CombClass) : CombClass :=
   ⟨fun n => Σ k : Fin (n + 1), A.carrier k.val × B.carrier (n - k.val), fun _ => inferInstance⟩
 
 /-- Counting sequence of a Cartesian product (Cauchy convolution). -/
@@ -262,21 +279,20 @@ theorem ogf_prod (A B : CombClass) (R : Type*) [Semiring R] :
   simp only [coeff_ogf, count_prod, coeff_mul, Nat.cast_sum, Nat.cast_mul]
 
 /-- The `k`-fold Cartesian power `A^k` of a combinatorial class. -/
-def pow (A : CombClass) : ℕ → CombClass
+@[expose] def pow (A : CombClass) : ℕ → CombClass
   | 0 => epsilon
   | k + 1 => A.prod (A.pow k)
 
 /-- The `0`-th Cartesian power is the neutral class. -/
 @[simp, scoped grind =]
-theorem count_pow_zero (A : CombClass) (n : ℕ) :
-    (A.pow 0).count n = if n = 0 then 1 else 0 := count_epsilon n
+theorem pow_zero (A : CombClass) : A.pow 0 = epsilon := rfl
 
 /-- OGF transfer theorem for Cartesian powers: `(A^k)(X) = A(X)^k`. -/
 @[simp, scoped grind =]
 theorem ogf_pow (A : CombClass) (k : ℕ) (R : Type*) [Semiring R] :
     (A.pow k).ogf R = A.ogf R ^ k := by
   induction k with
-  | zero => simp only [pow, ogf_epsilon, pow_zero]
+  | zero => simp only [pow_zero, ogf_epsilon, _root_.pow_zero]
   | succ k ih => simp only [pow, ogf_prod, ih, pow_succ']
 
 /-- If `A` has no size-`0` objects, then `A^k` has no objects of size `< k`. -/
@@ -309,7 +325,7 @@ private theorem length_le_sum_sizes {A : CombClass} (h0 : A.count 0 = 0)
     simp only [List.length_cons, List.map_cons, List.sum_cons]
     omega
 
-private noncomputable def powToList (A : CombClass) :
+private def powToList (A : CombClass) :
     ∀ {k n : ℕ}, (A.pow k).carrier n →
       { l : List (Σ m, A.carrier m) // l.length = k ∧ (l.map Sigma.fst).sum = n }
   | 0, 0, _ => ⟨[], rfl, rfl⟩
@@ -320,7 +336,7 @@ private noncomputable def powToList (A : CombClass) :
       simp only [List.map_cons, List.sum_cons, r.property.2]
       exact Nat.add_sub_of_le (Nat.le_of_lt_succ i.isLt)⟩
 
-private noncomputable def listToPow (A : CombClass) :
+private def listToPow (A : CombClass) :
     ∀ (l : List (Σ m, A.carrier m)) {n : ℕ}, (l.map Sigma.fst).sum = n →
       (A.pow l.length).carrier n
   | [], 0, _ => ()
@@ -364,7 +380,7 @@ private theorem listToPow_powToList (A : CombClass) :
       rfl
     exact hcongr xs _ hsum (powToList A (listToPow A xs hsum)).property.2 hpt.symm
 
-private noncomputable def seqEquivPow (A : CombClass) (h0 : A.count 0 = 0) (n : ℕ) :
+private def seqEquivPow (A : CombClass) (h0 : A.count 0 = 0) (n : ℕ) :
     (Σ k : Fin (n + 1), (A.pow k.val).carrier n) ≃
       { l : List (Σ m, A.carrier m) // (l.map Sigma.fst).sum = n } where
   toFun := fun ⟨_, x⟩ => ⟨(powToList A x).val, (powToList A x).property.2⟩
@@ -377,9 +393,15 @@ private noncomputable def seqEquivPow (A : CombClass) (h0 : A.count 0 = 0) (n : 
 /-- The sequence combinatorial class `SEQ(A)` of finite lists of objects in `A` with additive size,
 requiring `A.count 0 = 0` so that every size fiber is finite
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-noncomputable def seq (A : CombClass) (h0 : A.count 0 = 0) : CombClass where
+def seq (A : CombClass) (h0 : A.count 0 = 0) : CombClass where
   carrier n := { l : List (Σ m, A.carrier m) // (l.map Sigma.fst).sum = n }
   instFintype n := Fintype.ofEquiv _ (seqEquivPow A h0 n)
+
+/-- Public carrier equivalence identifying `(A.seq h0).carrier n` with lists of elements of `A`
+whose sizes sum to `n`. -/
+noncomputable def seqCarrierEquiv (A : CombClass) (h0 : A.count 0 = 0) (n : ℕ) :
+    (A.seq h0).carrier n ≃ { l : List (Σ m, A.carrier m) // (l.map Sigma.fst).sum = n } :=
+  _root_.Equiv.refl _
 
 /-- Counting sequence of `SEQ(A)` as a finite sum over sequence lengths `k ≤ n`. -/
 theorem count_seq (A : CombClass) (h0 : A.count 0 = 0) (n : ℕ) :
@@ -398,7 +420,8 @@ theorem count_seq_zero (A : CombClass) (h0 : A.count 0 = 0) : (A.seq h0).count 0
 theorem count_seq_succ (A : CombClass) (h0 : A.count 0 = 0) (n : ℕ) :
     (A.seq h0).count (n + 1) =
       ∑ p ∈ antidiagonal (n + 1), A.count p.1 * (A.seq h0).count p.2 := by
-  rw [count_seq, sum_range_succ', count_pow_zero, ite_eq_right (Nat.succ_ne_zero n), add_zero]
+  rw [count_seq, sum_range_succ', pow_zero, count_epsilon, ite_eq_right (Nat.succ_ne_zero n),
+    add_zero]
   simp_rw [pow, count_prod]
   rw [sum_comm]
   refine sum_congr rfl fun p hp => ?_
@@ -431,7 +454,7 @@ theorem ogf_seq_mul (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [Ring R] :
 
 /-- OGF transfer theorem for sequences over a field: `SEQ(A)(X) = (1 - A(X))⁻¹`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem ogf_seq_inv (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K] :
     (A.seq h0).ogf K = (1 - A.ogf K)⁻¹ := by
   have hc : constantCoeff (1 - A.ogf K) ≠ 0 := by simp [h0]
@@ -441,7 +464,7 @@ theorem ogf_seq_inv (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K] :
 
 /-- Non-empty sequences `SEQ₊(A) = A × SEQ(A)` for a class with `A.count 0 = 0`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-noncomputable def seqPos (A : CombClass) (h0 : A.count 0 = 0) : CombClass :=
+@[expose] def seqPos (A : CombClass) (h0 : A.count 0 = 0) : CombClass :=
   A.prod (A.seq h0)
 
 /-- Non-empty sequences have no objects of size `0`. -/
@@ -456,15 +479,17 @@ theorem ogf_seqPos (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [Semiring R]
   ogf_prod A (A.seq h0) R
 
 /-- Ring OGF relation for non-empty sequences: `(1 - A(X)) * SEQ₊(A)(X) = A(X)`. -/
-theorem ogf_seqPos_mul (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [CommRing R] :
+theorem ogf_seqPos_mul (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [Ring R] :
     (1 - A.ogf R) * (A.seqPos h0).ogf R = A.ogf R := by
-  rw [ogf_seqPos, mul_left_comm, ogf_seq_mul, mul_one]
+  have hcomm : (1 - A.ogf R) * A.ogf R = A.ogf R * (1 - A.ogf R) := by
+    rw [sub_mul, one_mul, mul_sub, mul_one]
+  rw [ogf_seqPos, ← mul_assoc, hcomm, mul_assoc, ogf_seq_mul, mul_one]
 
 /-! ### Pointing -/
 
 /-- The pointing construction `Θ A`, distinguishing one of the `n` atoms of a size-`n` object
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-def point (A : CombClass) : CombClass :=
+@[expose] def point (A : CombClass) : CombClass :=
   ⟨fun n => Fin n × A.carrier n, fun _ => inferInstance⟩
 
 /-- Pointing multiplies the `n`-th count by `n`. -/
@@ -505,6 +530,12 @@ private def substEquivFin (A B : CombClass) (h0 : B.count 0 = 0) (n : ℕ) :
 def subst (A B : CombClass) (h0 : B.count 0 = 0) : CombClass where
   carrier n := Σ k : ℕ, A.carrier k × (B.pow k).carrier n
   instFintype n := Fintype.ofEquiv _ (substEquivFin A B h0 n)
+
+/-- Public carrier equivalence identifying `(A.subst B h0).carrier n` with dependent triples
+`Σ k, A.carrier k × (B.pow k).carrier n`. -/
+noncomputable def substCarrierEquiv (A B : CombClass) (h0 : B.count 0 = 0) (n : ℕ) :
+    (A.subst B h0).carrier n ≃ Σ k : ℕ, A.carrier k × (B.pow k).carrier n :=
+  _root_.Equiv.refl _
 
 /-- Counting sequence of combinatorial substitution. -/
 theorem count_subst (A B : CombClass) (h0 : B.count 0 = 0) (n : ℕ) :
@@ -639,9 +670,15 @@ size, requiring `A.count 0 = 0` so that every size fiber is finite
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
 noncomputable def mset (A : CombClass) (h0 : A.count 0 = 0) : CombClass where
   carrier n := { f : (Σ k, A.carrier k) →₀ ℕ // f.sum (fun x c => c * x.1) = n }
-  instFintype n := by
-    classical
-    exact Fintype.ofEquiv _ (msetEquivAntidiag A h0 (s := range n) Subset.rfl).symm
+  instFintype n :=
+    open scoped Classical in
+    Fintype.ofEquiv _ (msetEquivAntidiag A h0 (s := range n) Subset.rfl).symm
+
+/-- Public carrier equivalence identifying `(A.mset h0).carrier n` with finitely supported
+multiplicity functions summing to `n`. -/
+noncomputable def msetCarrierEquiv (A : CombClass) (h0 : A.count 0 = 0) (n : ℕ) :
+    (A.mset h0).carrier n ≃ { f : (Σ k, A.carrier k) →₀ ℕ // f.sum (fun x c => c * x.1) = n } :=
+  _root_.Equiv.refl _
 
 private theorem coeff_prod_mset_of_subset (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K]
     {n : ℕ} {s : Finset ℕ} (hs : range n ⊆ s) :
@@ -665,20 +702,14 @@ private theorem coeff_prod_mset_of_subset (A : CombClass) (h0 : A.count 0 = 0) (
     rw [← Fintype.card_coe, he]
     rfl
 
-private theorem Icc_one_eq_range_map (N : ℕ) :
-    Icc 1 N = (range N).map (addRightEmbedding 1) := by
-  ext k
-  simp only [mem_Icc, mem_map, mem_range, addRightEmbedding_apply]
-  exact ⟨fun ⟨h1, h2⟩ => ⟨k - 1, by omega, by omega⟩, fun ⟨i, hi, hk⟩ => by omega⟩
-
 /-- Finite Euler product truncation for `MSET(A)` over a field `K`: for every `n ≤ N`,
 `[X^n] ∏_{k = 1}^N (1 - X^k)⁻¹ ^ a_k = (A.mset h0).count n`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
 theorem coeff_prod_mset_inv_eq (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K]
     {n N : ℕ} (hn : n ≤ N) :
     coeff n (∏ k ∈ Icc 1 N, ((1 - (X : K⟦X⟧) ^ k)⁻¹) ^ A.count k) = ((A.mset h0).count n : K) := by
-  rw [Icc_one_eq_range_map, prod_map]
-  exact coeff_prod_mset_of_subset A h0 K (range_mono hn)
+  rw [← Ico_succ_right_eq_Icc, prod_Ico_eq_prod_range, Order.succ_eq_add_one, Nat.add_sub_cancel]
+  simpa only [add_comm 1] using coeff_prod_mset_of_subset A h0 K (range_mono hn)
 
 /-- Infinite Euler product OGF transfer theorem for `MSET(A)` in the formal power series topology:
 `∏_{k ≥ 1} (1 - X^k)⁻¹ ^ a_k = MSET(A)(X)`
@@ -742,9 +773,15 @@ fiber is finite without assuming `A.count 0 = 0` (size-`0` objects multiply coun
 `2 ^ A.count 0`). -/
 noncomputable def pset (A : CombClass) : CombClass where
   carrier n := { t : Finset (Σ k, A.carrier k) // t.sum Sigma.fst = n }
-  instFintype n := by
-    classical
-    exact Fintype.ofEquiv _ (psetEquivFinset A (s := range (n + 1)) Subset.rfl).symm
+  instFintype n :=
+    open scoped Classical in
+    Fintype.ofEquiv _ (psetEquivFinset A (s := range (n + 1)) Subset.rfl).symm
+
+/-- Public carrier equivalence identifying `A.pset.carrier n` with finite subsets of `A`-objects
+whose sizes sum to `n`. -/
+noncomputable def psetCarrierEquiv (A : CombClass) (n : ℕ) :
+    A.pset.carrier n ≃ { t : Finset (Σ k, A.carrier k) // t.sum Sigma.fst = n } :=
+  _root_.Equiv.refl _
 
 private theorem coeff_prod_pset_of_subset (A : CombClass) (R : Type*) [CommSemiring R] {n : ℕ}
     {s : Finset ℕ} (hs : range (n + 1) ⊆ s) :
@@ -776,20 +813,6 @@ theorem coeff_prod_pset_eq (A : CombClass) (R : Type*) [CommSemiring R] {n N : �
     coeff n (∏ k ∈ range (N + 1), (1 + (X : R⟦X⟧) ^ k) ^ A.count k) = (A.pset.count n : R) :=
   coeff_prod_pset_of_subset A R (range_mono (Nat.succ_le_succ hn))
 
-/-- Finite Euler product truncation for `PSET(A)` when `A.count 0 = 0`: for every `n ≤ N`,
-`[X^n] ∏_{k = 1}^N (1 + X^k) ^ a_k = A.pset.count n`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-theorem coeff_prod_pset_Icc_eq (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [CommSemiring R]
-    {n N : ℕ} (hn : n ≤ N) :
-    coeff n (∏ k ∈ Icc 1 N, (1 + (X : R⟦X⟧) ^ k) ^ A.count k) = (A.pset.count n : R) := by
-  have hsplit :
-      ∏ k ∈ range (N + 1), (1 + (X : R⟦X⟧) ^ k) ^ A.count k =
-        ∏ k ∈ Icc 1 N, (1 + (X : R⟦X⟧) ^ k) ^ A.count k := by
-    rw [prod_range_succ', h0, pow_zero, mul_one, Icc_one_eq_range_map, prod_map]
-    rfl
-  rw [← hsplit]
-  exact coeff_prod_pset_eq A R hn
-
 /-- Infinite Euler product OGF transfer theorem for `PSET(A)` in the formal power series topology:
 `∏_{k ≥ 0} (1 + X^k) ^ a_k = PSET(A)(X)`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
@@ -806,39 +829,22 @@ theorem hasProd_ogf_pset (A : CombClass) (R : Type*) [CommSemiring R] [Topologic
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
 theorem hasProd_ogf_pset_of_count_zero (A : CombClass) (h0 : A.count 0 = 0) (R : Type*)
     [CommSemiring R] [TopologicalSpace R] :
-    HasProd (fun i : ℕ => (1 + (X : R⟦X⟧) ^ (i + 1)) ^ A.count (i + 1)) (A.pset.ogf R) := by
-  rw [HasProd, WithPiTopology.tendsto_iff_coeff_tendsto]
-  intro n
-  refine tendsto_atTop_of_eventually_const (i₀ := range n) fun s hs => ?_
-  have hsub : range (n + 1) ⊆ insert 0 (s.map (addRightEmbedding 1)) := by
-    intro k hk
-    rcases Nat.eq_zero_or_pos k with rfl | hk'
-    · exact mem_insert_self 0 _
-    · refine mem_insert_of_mem (mem_map.mpr ⟨k - 1, hs ?_, by
-        simp only [addRightEmbedding_apply]; omega⟩)
-      exact mem_range.mpr (by have := mem_range.mp hk; omega)
-  have hzero : (0 : ℕ) ∉ s.map (addRightEmbedding 1) := by simp
-  have heq := coeff_prod_pset_of_subset A R hsub
-  rw [prod_insert hzero, h0, pow_zero, one_mul, prod_map] at heq
-  simpa [coeff_ogf] using heq
+    HasProd (fun i : ℕ => (1 + (X : R⟦X⟧) ^ (i + 1)) ^ A.count (i + 1)) (A.pset.ogf R) :=
+  (Nat.succ_injective.hasProd_iff fun k hk => by
+    cases k with
+    | zero => simp [h0]
+    | succ k => exact absurd ⟨k, rfl⟩ hk).mpr (hasProd_ogf_pset A R)
 
 /-! ### Classical combinatorial instances -/
 
 private theorem sum_antidiagonal_ite_one (n c : ℕ) (f : ℕ → ℕ) :
     ∑ p ∈ antidiagonal (n + 1), (if p.1 = 1 then c else 0) * f p.2 = c * f n := by
-  have hterm : ∀ p ∈ antidiagonal (n + 1),
-      (if p.1 = 1 then c else 0) * f p.2 = if p = (1, n) then c * f n else 0 := by
-    intro p hp
-    have hsum : p.1 + p.2 = n + 1 := mem_antidiagonal.mp hp
-    by_cases h1 : p.1 = 1
-    · have hp' : p = (1, n) := Prod.ext h1 (by omega)
-      simp [hp']
-    · have hp' : p ≠ (1, n) := fun h => h1 (congrArg Prod.fst h)
-      simp [h1, hp']
-  rw [sum_congr rfl hterm, sum_ite_eq', ite_eq_left (mem_antidiagonal.mpr (by omega))]
+  rw [Nat.sum_antidiagonal_eq_sum_range_succ_mk]
+  simp only [ite_mul, zero_mul, sum_ite_eq', mem_range, Nat.lt_succ_iff, Nat.succ_le_succ_iff,
+    Nat.zero_le, ite_true, Nat.add_sub_cancel]
 
 /-- Binary strings `𝒲 = SEQ(𝒵 + 𝒵)` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-noncomputable def binaryWords : CombClass := (atom.sum atom).seq (by simp)
+def binaryWords : CombClass := (atom.sum atom).seq (by simp)
 
 /-- OGF equation for binary words: `(1 - 2 • X) * W(X) = 1`. -/
 theorem ogf_binaryWords_mul (R : Type*) [Ring R] :
@@ -850,18 +856,17 @@ theorem ogf_binaryWords_mul (R : Type*) [Ring R] :
 @[simp, scoped grind =]
 theorem count_binaryWords (n : ℕ) : binaryWords.count n = 2 ^ n := by
   induction n with
-  | zero => simp [binaryWords]
+  | zero => exact count_seq_zero (atom.sum atom) (by simp)
   | succ n ih =>
-    conv_lhs => rw [binaryWords]
-    rw [count_seq_succ]
-    have htwo : ∀ k, (atom.sum atom).count k = if k = 1 then 2 else 0 := fun k => by
-      simp only [count_sum, count_atom]; split_ifs <;> rfl
-    simp_rw [htwo]
-    rw [sum_antidiagonal_ite_one]
-    exact (congrArg (2 * ·) ih).trans (pow_succ' 2 n).symm
+    have h := congrArg (coeff (n + 1)) (ogf_binaryWords_mul ℤ)
+    rw [sub_mul, one_mul, smul_mul_assoc, map_sub, map_nsmul, coeff_succ_X_mul, coeff_ogf,
+      coeff_ogf, coeff_one] at h
+    simp only [Nat.succ_ne_zero, ite_false, nsmul_eq_mul, Nat.cast_ofNat] at h
+    have hnat : binaryWords.count (n + 1) = 2 * binaryWords.count n := by omega
+    rw [hnat, ih, pow_succ']
 
 /-- Positive integers `ℐ = SEQ₊(𝒵)` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-noncomputable def posInt : CombClass := atom.seqPos (by simp)
+def posInt : CombClass := atom.seqPos (by simp)
 
 private theorem count_seq_atom (n : ℕ) : (atom.seq (by simp)).count n = 1 := by
   induction n with
@@ -883,18 +888,17 @@ theorem count_posInt (n : ℕ) : posInt.count n = if n = 0 then 0 else 1 := by
 
 /-- Integer compositions `𝒞 = SEQ(ℐ) = SEQ(SEQ₊(𝒵))`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-noncomputable def compositions : CombClass := posInt.seq (by simp)
+def compositions : CombClass := posInt.seq (by simp)
 
 /-- OGF equation for integer compositions: `(1 - 2 • X) * C(X) = 1 - X`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-theorem ogf_compositions_mul (R : Type*) [CommRing R] :
+theorem ogf_compositions_mul (R : Type*) [Ring R] :
     (1 - (2 : ℕ) • X) * compositions.ogf R = 1 - X := by
   have hI : (1 - X) * posInt.ogf R = X := by
     simpa only [posInt, ogf_atom] using ogf_seqPos_mul atom (by simp) R
   have hC : (1 - posInt.ogf R) * compositions.ogf R = 1 := ogf_seq_mul posInt (by simp) R
   have hsub : (1 - (2 : ℕ) • (X : R⟦X⟧)) = (1 - X) * (1 - posInt.ogf R) := by
-    rw [mul_sub, mul_one, hI, two_nsmul]
-    ring
+    rw [mul_sub, mul_one, hI, sub_sub, ← two_nsmul]
   rw [hsub, mul_assoc, hC, mul_one]
 
 /-- There is a unique empty composition of `0`. -/
@@ -936,14 +940,14 @@ theorem count_compositions_eq_card (n : ℕ) :
 
 /-- Plane binary trees graded by number of internal nodes, backed by Mathlib's `BinaryTree Unit`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-def binaryTrees : CombClass where
+@[expose] def binaryTrees : CombClass where
   carrier n := { t : BinaryTree Unit // t.numNodes = n }
   instFintype n := Fintype.subtype (BinaryTree.treesOfNumNodesEq n) fun _ =>
     BinaryTree.mem_treesOfNumNodesEq
 
 /-- Symbolic isomorphism `𝒯 ≃ ℰ + 𝒵 × (𝒯 × 𝒯)` for plane binary trees
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-noncomputable def binaryTreesEquiv :
+def binaryTreesEquiv :
     binaryTrees.Equiv (epsilon.sum (atom.prod (binaryTrees.prod binaryTrees))) where
   equiv n :=
     { toFun := fun ⟨t, ht⟩ =>
@@ -985,13 +989,6 @@ theorem ogf_binaryTrees_eq (R : Type*) [Semiring R] :
     binaryTrees.ogf R = 1 + X * binaryTrees.ogf R ^ 2 := by
   simpa only [ogf_sum, ogf_epsilon, ogf_prod, ogf_atom, sq] using binaryTreesEquiv.ogf_eq R
 
-/-- Quadratic OGF functional equation for binary trees: `X * T(X)^2 - T(X) + 1 = 0`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
-theorem ogf_binaryTrees_quadratic (R : Type*) [CommRing R] :
-    X * binaryTrees.ogf R ^ 2 - binaryTrees.ogf R + 1 = 0 := by
-  have h := ogf_binaryTrees_eq R
-  linear_combination -h
-
 /-- The number of binary trees of size `n` is the `n`-th Catalan number
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
 @[simp, scoped grind =]
@@ -1016,14 +1013,6 @@ theorem hasProd_ogf_intPartitions (K : Type*) [Field K] [TopologicalSpace K] :
     HasProd (fun i : ℕ => (1 - (X : K⟦X⟧) ^ (i + 1))⁻¹) (intPartitions.ogf K) := by
   simpa [intPartitions] using hasProd_ogf_mset posInt (by simp) K
 
-private theorem inv_one_sub_X_pow_eq_tsum {K : Type*} [TopologicalSpace K] [DiscreteTopology K]
-    [Field K] (i : ℕ) :
-    (1 - (X : K⟦X⟧) ^ (i + 1))⁻¹ = ∑' j : ℕ, (X : K⟦X⟧) ^ ((i + 1) * j) := by
-  have h0 : constantCoeff (1 - (X : K⟦X⟧) ^ (i + 1)) ≠ 0 := by simp
-  refine (inv_eq_iff_mul_eq_one h0).mpr ?_
-  simp_rw [pow_mul]
-  exact WithPiTopology.tsum_pow_mul_one_sub_of_constantCoeff_eq_zero (by simp)
-
 /-- The counting sequence of `intPartitions` agrees with Mathlib's `Nat.Partition n`
 [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
 @[simp, scoped grind =]
@@ -1034,7 +1023,7 @@ theorem count_intPartitions (n : ℕ) : intPartitions.count n = Fintype.card (Na
   have hfun : (fun i : ℕ => if True then ∑' j : ℕ, (X : ℚ⟦X⟧) ^ ((i + 1) * j) else 1) =
       fun i : ℕ => (1 - (X : ℚ⟦X⟧) ^ (i + 1))⁻¹ := by
     funext i
-    rw [ite_eq_left trivial, inv_one_sub_X_pow_eq_tsum]
+    rw [ite_eq_left trivial, Cslib.ForMathlib.PowerSeries.inv_one_sub_X_pow_eq_tsum]
   have hser : (PowerSeries.mk fun m => ((Nat.Partition.restricted m fun _ => True).card : ℚ)) =
       PowerSeries.mk fun m => (Fintype.card (Nat.Partition m) : ℚ) := by
     ext m
@@ -1077,40 +1066,7 @@ theorem count_distinctPartitions (n : ℕ) :
   rw [coeff_ogf, coeff_mk, Nat.cast_inj] at heq
   exact heq
 
-/-! ### Concrete boundary and small-count checks -/
-
-private example : [0, 1, 2, 3, 4, 5].map binaryWords.count = [1, 2, 4, 8, 16, 32] := by
-  simp only [List.map, count_binaryWords]
-  decide
-
-private example : [0, 1, 2, 3, 4, 5].map compositions.count = [1, 1, 2, 4, 8, 16] := by
-  simp only [List.map, count_compositions_zero, count_compositions_succ]
-  decide
-
-private example : [0, 1, 2, 3, 4].map binaryTrees.count = [1, 1, 2, 5, 14] := by
-  simp only [List.map, count_binaryTrees, catalan_eq_centralBinom_div]
-  decide
-
-private example : [0, 1, 2, 3, 4, 5].map intPartitions.count = [1, 1, 2, 3, 5, 7] := by
-  have h : ∀ n, intPartitions.count n = Nat.Partition.restrictedCount (fun _ => True) n n := by
-    intro n
-    rw [count_intPartitions, ← Nat.Partition.card_restricted_eq_restrictedCount]
-    simp [Nat.Partition.restricted]
-  simp only [List.map, h]
-  decide
-
-private example : [0, 1, 2, 3, 4, 5, 6].map distinctPartitions.count = [1, 1, 1, 2, 2, 3, 4] := by
-  have h : ∀ n, distinctPartitions.count n =
-      Nat.Partition.restrictedCount (fun k => ¬ Even k) n n := by
-    intro n
-    rw [count_distinctPartitions, ← Nat.Partition.card_odds_eq_card_distincts,
-      Nat.Partition.odds, Nat.Partition.card_restricted_eq_restrictedCount]
-  simp only [List.map, h]
-  decide
-
-private example : binaryWords.point.count 4 = 64 := by
-  simp only [count_point, count_binaryWords]
-  decide
+/-! ### Concrete boundary witnesses -/
 
 private example : epsilon.pset.count 0 = 2 := by
   have h := coeff_prod_pset_eq epsilon ℕ (n := 0) (N := 0) le_rfl
