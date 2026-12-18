@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Relay
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
@@ -26,8 +27,8 @@ and tags the reply. Both paths use the child's state codec and private wire layo
 
 The certificate needs a polynomial-time algorithm for the number of wires lent on a decoded
 request. It also needs the child to decode the empty reply as rejection, since the reply cap
-can cut off the routing bits. Bounds on state growth, reply length and imported calls are
-separate properties of the child and transfer independently.
+can cut off the routing bits. The state growth and reply bounds transfer independently
+of the imported call bound in `ImportedBound.qHybridSimMachine`.
 
 ## Main definitions
 
@@ -37,8 +38,6 @@ separate properties of the child and transfer independently.
 
 * `ReplacementQPT.lift_growth` preserves a common polynomial bound on state growth.
 * `ReplacementQPT.lift_reply` bounds encoded replies by a polynomial in the public parameters.
-* `ImportedBound.qHybridSimMachine` bounds imported calls per activation by the maximum
-  of one and the child's bound.
 -/
 
 public noncomputable section
@@ -68,11 +67,6 @@ private theorem norm_eq (r : List Bool) :
     (party.sum (net.sum a)).reply
       (outerReply ((party.sum (net.sum b)).replyDecoder.decode r)) = outerNorm party net a r := by
   rcases r with _ | ⟨_ | _, _ | ⟨_ | _, t⟩⟩ <;> rfl
-
-private theorem cap_ppt :
-    ComputableInPolyTime (fun x : Input n Unit => x.1.replyBound) (inputEnc n Unit) encUnary := by
-  unfold inputEnc encHandlerCall
-  realize_ppt
 
 end
 
@@ -223,21 +217,6 @@ private theorem handle_ppt (hz : b.replyDecoder.decode [] = .inl none) :
   · exact (forward_eq party net lp ln cert _ _ _ h).symm
   · exact (child_eq party net lp ln cert hz _ _ _ h).symm
 
-private theorem lift_elementary {k : ℕ} {V α : Type}
-    {program : ProbOracleComp (QPorts V (L₂ k)
-      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))) α}
-    (h : OracleComp.QueriesSatisfy IsElementaryReq program) :
-    OracleComp.QueriesSatisfy IsElementaryReq
-      (ProbOracleComp.simulate (liftChild (LP k) (LN k) Out NetR) program) := by
-  refine ProbOracleComp.QueriesSatisfy.simulate (handler := liftChild _ _ _ _) h ?_
-  rintro (op | ⟨g, e⟩) hq
-  · rw [liftChild]
-    rcases op with ⟨_, _, _ | _⟩ <;> exact ProbOracleComp.QueriesSatisfy.query hq
-  · rw [liftChild]
-    unfold ProbOracleComp.QueriesSatisfy
-    erw [OracleComp.queriesSatisfy_map_iff]
-    exact OracleComp.QueriesSatisfy.query trivial
-
 /-- Lift a uniform strict-QPT certificate to the composed simulator. Forwarding uses no
 additional private state, wires or gates. Only child activations use the growth allowance. -/
 def liftCert (hz : b.replyDecoder.decode [] = .inl none) (width : HasLendCard n
@@ -280,15 +259,21 @@ def liftCert (hz : b.replyDecoder.decode [] = .inl none) (width : HasLendCard n
     rintro k C (x | q | j) s
     case inr.inr =>
       erw [OracleComp.queriesSatisfy_map_iff]
-      exact lift_elementary (cert.elementary k C j s)
+      refine queriesSatisfy_simulate_forward (handler := liftChild (LP k) (LN k) Out NetR)
+        (cert.elementary k C j s) (fun _ => rfl) ?_
+      intro i e
+      rw [liftChild, OracleComp.queriesSatisfy_map_iff]
+      exact OracleComp.QueriesSatisfy.query trivial
     all_goals
       erw [StateT.run_lift, bind_pure_comp, OracleComp.queriesSatisfy_map_iff,
         OracleComp.queriesSatisfy_map_iff]
       exact OracleComp.QueriesSatisfy.query trivial
 
-include hc in
 /-- A bound on the child's state growth across typed requests also bounds the lift. -/
-theorem lift_growth (hz : b.replyDecoder.decode [] = .inl none) (h : cert.BoundedGrowth) :
+theorem lift_growth (hz : b.replyDecoder.decode [] = .inl none)
+    (hc : HasLendCard n (.const (WordInterface.net (party.sum (net.sum a))))
+      (fun k => Sum.elim (cp k) (Sum.elim (cn k) (c₁ k))))
+    (h : cert.BoundedGrowth) :
     (liftCert party net lp ln cert hz hc).BoundedGrowth := by
   obtain ⟨g, hg, hb⟩ := h
   refine ⟨g, hg, ?_⟩
@@ -341,47 +326,6 @@ theorem lift_reply (hz : b.replyDecoder.decode [] = .inl none)
     exact ht
 
 end ReplacementQPT
-
-/-! ### Calls to imported ports -/
-
-open OracleComp (IsCostBounded)
-
-variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
-  {LP : Fin n × In → Type} {LN : NetQ → Type}
-  {L₁ : RoutedNetQ n SubIn NQ₁ → Type} {L₂ : RoutedNetQ n SubIn NQ₂ → Type}
-
-private theorem lift_cost {V α : Type}
-    {program : ProbOracleComp (QPorts V L₂
-      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))) α}
-    {m : ℕ} (h : IsCostBounded (portCost (WZ := V) (fun _ => 1)) program m) :
-    IsCostBounded (portCost (WZ := V) (fun _ => 1))
-      (ProbOracleComp.simulate (liftChild LP LN Out NetR) program) m := by
-  let spec := probOracleSpec (QPorts V (Sum.elim LP (Sum.elim LN L₂))
-    (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))))
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine h.interpret fun q => ?_
-  rcases q with i | op | ⟨q, e⟩
-  · exact IsCostBounded.query (spec := spec) (.inl i)
-  · exact IsCostBounded.query (spec := spec) (.inr (.inl op))
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (IsCostBounded.query (spec := spec) (.inr (.inr ⟨.inr (.inr q), e⟩)))
-
-/-- An outer request makes one imported call. A child request uses the child's bound
-even if its computation makes private samples or device queries. -/
-theorem ImportedBound.qHybridSimMachine {D : Type}
-    {S : QMachine D L₂ (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
-      L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))}
-    {m : ℕ} (h : ImportedBound S m) :
-    ImportedBound (qHybridSimMachine LP LN Out NetR S) (max m 1) := by
-  rintro (x | q | j) s
-  case inr.inr =>
-    erw [OracleComp.isCostBounded_map_iff]
-    exact (lift_cost (h j s)).mono (le_max_left _ _)
-  all_goals
-    erw [StateT.run_lift, bind_pure_comp, OracleComp.isCostBounded_map_iff,
-      OracleComp.isCostBounded_map_iff]
-    exact (IsCostBounded.query _).mono (le_max_right _ _)
 
 end Cslib.Crypto.Protocols.UC.Quantum
 end
