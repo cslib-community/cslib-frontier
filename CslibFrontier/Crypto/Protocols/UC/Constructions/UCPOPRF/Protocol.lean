@@ -154,7 +154,8 @@ Diffie–Hellman inversion (`OM-Gap-SDHI`) are not proved here** and remain trac
   safety when `sk + H₃(d, info) = 0`.
 * `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_reject_invalid_proof`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_reject_none_challenge`: invalid-DLEQ-proof
-  and missing-challenge (`cOpt = none`) rejection on `deliverToClient`.
+  and missing/mismatched-challenge (`cOpt ≠ some (.scalar π.challenge)`) rejection on
+  `deliverToClient`.
 * `Cslib.Crypto.Protocols.UC.POPRF.poprfRO_polyBounded`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfReal_polyBounded`: constant-polynomial call budgets.
@@ -419,7 +420,8 @@ inductive POPRFNetQ : Type
   | readPK
   /-- Honest server (`0 ∉ C`) publishes its committed public key `sk • g` once (write-once). -/
   | publishPK
-  /-- Corrupted server (`0 ∈ C`) registers its committed public key once (requiring `F.isElem`). -/
+  /-- Corrupted server (`0 ∈ C`) registers its committed public key once (requiring
+  `F.isElem (d, pk) ∧ pk ≠ F.encode d 0`). -/
   | registerPK (pk : List Bool)
   /-- Read the honest client's pending `(info, a)`. -/
   | readBlinded
@@ -1088,35 +1090,59 @@ theorem poprfHybridHandle_reject_invalid_proof (F : DecodablePrimeOrderGroupFami
         ProbOracleComp.runWith_pure]
   · simp only [hallow, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
 
-/-- **Missing-challenge rejection (`cOpt = none`):** if the random oracle returns `none` on
-`hashChal` (for instance, an out-of-domain or aborted foreign RO), `deliverToClient` rejects
-cleanly and leaves the client state unchanged — even when `π.challenge = 0`. -/
+/-- **Invalid/missing-challenge rejection (`cOpt ≠ some (.scalar π.challenge)`):** if every
+reply in the support of `ro` on `hashChal` differs from `some (.scalar π.challenge)` (for
+instance, an out-of-domain, stateful, or randomized foreign RO returning `none` or a wrong-variant
+reply), `deliverToClient` rejects cleanly and leaves the state unchanged — even when
+`π.challenge = 0` and regardless of whether `clientPending` or `serverPK` is populated. -/
 theorem poprfHybridHandle_reject_none_challenge (F : DecodablePrimeOrderGroupFamily)
-    {σ : Type} (ro : (Fin 2 × POPRFROQuery F) → σ → PMF (Option POPRFROValue × σ))
+    {σ : Type*} (ro : (Fin 2 × POPRFROQuery F) → σ → PMF (Option POPRFROValue × σ))
     (st : σ) (C : Finset (Fin 2)) (b : List Bool) (π : DLEQProof) (s : POPRFProtoState F)
-    {sess : POPRFClientSession} {pk : List Bool}
-    (hp : s.clientPending = some sess) (hpk : s.serverPK = some pk)
-    (hnone : ∀ (st' : σ) (y b' a' t1 t2 : List Bool),
-      ro (1, .hashChal s.desc y b' a' t1 t2) st' = PMF.pure (none, st')) :
+    (hnone : ∀ (st' : σ) (y b' a' t1 t2 : List Bool) (p : Option POPRFROValue × σ),
+      p ∈ (ro (1, .hashChal s.desc y b' a' t1 t2) st').support →
+        p.1 ≠ some (.scalar π.challenge)) :
     (ProbOracleComp.runWith ro (poprfHybridHandle F C (.inr (.deliverToClient b π)) s) st).map
         Prod.fst =
       PMF.pure (.ack, s) := by
   dsimp only [poprfHybridHandle]
-  rw [hp]
-  dsimp only
-  by_cases hallow : allowDeliverToClient F C s.desc s.serverPK s.serverResp sess.info b π = true
-  · simp only [hallow, ↓reduceIte]
-    rw [hpk]
+  cases s.clientPending with
+  | none => simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
+  | some sess =>
     dsimp only
-    simp only [callPOPRFRO, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-    refine (congrArg (PMF.bind _) (funext fun ⟨mOpt, st'⟩ => ?_)).trans (PMF.bind_const _ _)
-    by_cases htw :
-        (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt) == F.encode s.desc 0) = true
-    · simp only [htw, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
-    · simp only [htw, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, hnone, PMF.pure_bind, beq_iff_eq, reduceCtorEq,
-        ProbOracleComp.runWith_pure, PMF.pure_map]
-  · simp only [hallow, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
+    by_cases hallow : allowDeliverToClient F C s.desc s.serverPK s.serverResp sess.info b π = true
+    · simp only [hallow, ↓reduceIte]
+      cases s.serverPK with
+      | none => simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
+      | some pk =>
+        dsimp only
+        simp only [callPOPRFRO, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          PMF.map_bind]
+        refine (congrArg (PMF.bind _) (funext fun ⟨mOpt, st'⟩ => ?_)).trans (PMF.bind_const _ _)
+        by_cases htw :
+            (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt) == F.encode s.desc 0) = true
+        · simp only [htw, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
+        · simp only [htw, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_query, PMF.map_bind]
+          trans (ro (1, .hashChal s.desc
+              (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) b sess.blindedMsg
+              (dleqRecomputeT1 F s.desc (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) π)
+              (dleqRecomputeT2 F s.desc b sess.blindedMsg π)) st').bind
+            (fun _ => PMF.pure (.ack, s))
+          · ext z
+            simp only [PMF.bind_apply]
+            refine tsum_congr fun ⟨cOpt, st''⟩ => ?_
+            by_cases hmem :
+                (cOpt, st'') ∈ (ro (1, .hashChal s.desc
+                  (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) b sess.blindedMsg
+                  (dleqRecomputeT1 F s.desc (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) π)
+                  (dleqRecomputeT2 F s.desc b sess.blindedMsg π)) st').support
+            · have hne := hnone st' _ _ _ _ _ _ hmem
+              simp only [beq_false_of_ne hne, Bool.false_eq_true, ↓reduceIte,
+                ProbOracleComp.runWith_pure, PMF.pure_map]
+            · simp only [PMF.mem_support_iff, not_not] at hmem
+              simp only [hmem, zero_mul]
+          · exact PMF.bind_const _ _
+    · simp only [hallow, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
 
 /-! ### Protocol call budgets -/
 

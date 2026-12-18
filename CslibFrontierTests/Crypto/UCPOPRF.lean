@@ -371,8 +371,10 @@ example :
       (poprfHybridHandle schnorrDecodableGroups {0}
         (.inr (.deliverToClient (gElem 5) ⟨0, 4⟩)) s0) ()).map Prod.fst =
       PMF.pure (.ack, s0) := by
-  exact poprfHybridHandle_reject_none_challenge schnorrDecodableGroups _ () {0} (gElem 5) ⟨0, 4⟩ _
-    rfl rfl (fun _ _ _ _ _ _ => rfl)
+  refine poprfHybridHandle_reject_none_challenge schnorrDecodableGroups _ () {0} (gElem 5)
+    ⟨0, 4⟩ _ fun _ _ _ _ _ _ p hp => ?_
+  simp only [PMF.support_pure, Set.mem_singleton_iff] at hp
+  simp [hp]
 
 -- Uncommitted-key (`serverPK = none`) and identity-element (`encode 0`) rejection boundaries on
 -- `allowDeliverToServer` and `allowDeliverToClient`.
