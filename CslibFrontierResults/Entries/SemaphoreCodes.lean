@@ -63,12 +63,12 @@ register_result "solid-codes-unique-error-decomposition" where
     Cslib.Language.IsSolid.preimage
   ]
   review := .recorded
-  scope := "Over an arbitrary alphabet, a language K : Set (List α) without the empty word is \
-    a solid code (an infix code that is overlap-free: no nonempty u₁, u₂, u₃ with u₁u₂ ∈ K and \
-    u₂u₃ ∈ K) iff every finite word w has exactly one error decomposition \
-    w = u₀k₁u₁⋯kₙuₙ with all kᵢ ∈ K and no word of K an infix of any uᵢ. Every word has an \
-    error decomposition over any language of nonempty words, and preimages of solid codes \
-    under non-erasing morphisms are solid codes. The chapter states Theorem 11.1 for finite \
-    and infinite word schemata; only finite words are covered. The second part of Theorem \
-    11.6 (when direct images of solid codes are solid) is the entry \
-    solid-codes-morphic-images."
+  scope := "Over an arbitrary alphabet, an arbitrary language K : Set (List α) is a solid code \
+    (an infix code of nonempty words that is overlap-free: [] ∉ K and no nonempty u₁, u₂, u₃ \
+    with u₁u₂ ∈ K and u₂u₃ ∈ K) iff every finite word w has exactly one error decomposition \
+    w = u₀k₁u₁⋯kₙuₙ with all kᵢ ∈ K and no word of K an infix of any uᵢ (both sides are false \
+    when [] ∈ K). Every word has an error decomposition over any language of nonempty words, \
+    and preimages of solid codes under non-erasing morphisms are solid codes. \
+    Theorem 11.1 concerns finite words. The extension in Theorem 11.2 is omitted. \
+    The second part of Theorem 11.6 (when direct images of solid codes are solid) is not \
+    formalized."
