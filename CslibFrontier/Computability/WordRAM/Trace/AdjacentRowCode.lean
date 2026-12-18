@@ -15,6 +15,15 @@ import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 
 /-!
 # Exact local gate order for sorted adjacent-row probe predicates
+
+A `Fragment` records the emitted gates and the only output wire. The compiler
+`compile` shifts the circuit of a scalar formula past an earlier block of gates.
+The plan `row` computes the corresponding list and output by arithmetic on indices.
+
+## Main results
+
+* `shiftCode_eq_compile` identifies the shifted code, including its singleton output list.
+* `row_exact` computes the fragment of the adjacent-row predicate at any offset.
 -/
 
 public section
@@ -44,6 +53,12 @@ private theorem shift_zero (n : ℕ) : Circuit.shiftCodeWire n 0 = id := by
 private theorem once {n : ℕ} (f : Formula signature n) :
     f.toCircuit.code.2 = [(f.toCircuit.outputs 0).toNat] := by
   simp [Circuit.code, List.ofFn_succ]
+
+/-- A shifted scalar circuit has the compiled gates and exactly one output wire. -/
+theorem shiftCode_eq_compile {n : ℕ} (f : Formula signature n) (off : ℕ) :
+    Circuit.shiftCode n off f.toCircuit.code =
+      ((compile f off).gates, [(compile f off).output]) := by
+  simp [compile, codeFragment, Circuit.shiftCode, once]
 
 /-- Append a gate after the gates of its operand fragments. -/
 @[expose] def binary (op : Circuits.Boolean.Op) (frontier : ℕ) (a b : Fragment) : Fragment :=
@@ -78,7 +93,7 @@ private theorem negate_raw {n : ℕ} (f : Formula signature n) :
     Circuit.compCode, Circuit.compCodeWire, once, List.getD_eq_getElem?_getD]
 
 /-- The scalar fragment schedule preserves the original left-to-right gate order. -/
-theorem compile_binary {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity op = 2)
+private theorem compile_binary {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity op = 2)
     (a b : Formula signature n) (off : ℕ) :
     compile (Formula.gate₂ op h a b) off =
       binary op (n + off) (compile a off) (compile b (off + (compile a off).gates.length)) := by
@@ -92,14 +107,14 @@ theorem compile_binary {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity
     List.map_map, once, Function.comp_def, hs, hg, Nat.add_assoc]
 
 /-- Negation appends one gate after the exact operand fragment. -/
-theorem compile_not {n : ℕ} (f : Formula signature n) (off : ℕ) :
+private theorem compile_not {n : ℕ} (f : Formula signature n) (off : ℕ) :
     compile f.not off = negate (n + off) (compile f off) := by
   have hshift (i : ℕ) : ¬ n + i < n := by omega
   simp [compile, negate, negate_raw, Circuit.shiftCode, codeFragment, once,
     Circuit.shiftCodeWire, hshift, Nat.add_left_comm, Nat.add_comm, Nat.add_assoc]
 
-/-- Equality scanners have the same forward and reverse gate order at every frontier. -/
-theorem compile_equalBits {n k : ℕ} (a b : Fin k → Fin n) (off : ℕ) :
+/-- Shift the equality scanner to start at wire `n + off`. -/
+private theorem compile_equalBits {n k : ℕ} (a b : Fin k → Fin n) (off : ℕ) :
     compile (Formula.equalBits a b) off =
       ⟨EqualBitsCode.gates (n + off) (fun i => (a i).val) (fun i => (b i).val),
         n + off + 6 * k⟩ := by
