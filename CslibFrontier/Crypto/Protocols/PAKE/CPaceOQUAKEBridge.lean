@@ -44,16 +44,18 @@ CFRG CPace draft (`cfrg/draft-irtf-cfrg-cpace`, commit
    (`bridgedCPaceOquakePlus_honest_correctness`) without assuming transition success as a premise.
 3. **Draft §9 domain separation, cross-stage disjointness, and missing-binding counterexample:**
    Proves `cpaceOquake_ci_domain_separation` (for equal-length outermost `DST`s such as §9's
-   32-byte tags), `cpaceOquake_ci_domain_separation_lenPrefixed` (for `lv_encode`-framed tags),
-   `cpaceOquake_th_domain_separation` (unconditional joint `(dst, fields)` injectivity of
-   `PQPAKE.transcriptHash` KDF inputs for any fixed label), and
-   `cpaceOquake_th_cross_stage_separation` (pairwise separation across `"CPace"`, `"OQUAKE"`, and
-   `"PC"`), paired with a checked negative theorem (`missingDstBinding_collision`) and concrete
-   `ZMod 7` witnesses showing exact Stage-1 key/transcript collisions when outermost `DST` binding
-   is omitted or unframed variable-length `DST`s collide in `CI`.
+   32-byte tags), `cpaceOquake_th_domain_separation` (unconditional joint `(dst, fields)`
+   injectivity of `PQPAKE.transcriptHash` KDF inputs for any fixed label), and
+   `cpaceOquake_th_cross_stage_separation` (unconditional pairwise disjointness of Stage-1
+   `"CPace"` (3 fields), Stage-2 `"OQUAKE"` (6 fields), and `"PC"` (4 fields) `KDF.Extract` salts
+   and `frameFields` IKM byte strings, even for variable-length `DST`s), paired with a checked
+   negative theorem (`missingDstBinding_collision`) and concrete `ZMod 7` witnesses showing exact
+   Stage-1 key/transcript collisions when outermost `DST` binding is omitted or unframed
+   variable-length `DST`s collide in `CI`.
 4. **Prime-order `SequentialCombiner` bridge (`CPaceStage1Transcript`, `cpaceStage1`):**
    Instantiates `SequentialCombiner.StagePAKE` with prime-order Appendix B CPace over exact
-   `FixedBytes nISK` keys (`|K₁| = 256 ^ nISK`), proves honest correctness (`cpaceStage1_correct`),
+   `FixedBytes nISK` keys (`|K₁| = 256 ^ nISK`), exposes its full execution law
+   (`cpaceStage1_eval_execute`), proves honest correctness (`cpaceStage1_correct`),
    agreement with `cpaceSymmetricPAKE` (`cpaceStage1_matches_cpaceSymmetricPAKE`), exact passive
    transcript law (`cpaceStage1_transcriptLaw_eq`), and unconditional password hiding
    (`cpaceStage1_isUnconditionallyPasswordHiding`, lifted from
@@ -101,19 +103,19 @@ and uniform unit scalars in `(ZMod q)ˣ`). Active sessions, multi-session UC rea
   constructive end-to-end honest-run correctness for Stage-1 CPace, `CPaceOQUAKE`, and
   `CPaceOQUAKE+`.
 * `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_ci_domain_separation`,
-  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_ci_domain_separation_lenPrefixed`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_th_domain_separation`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_th_cross_stage_separation`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.missingDstBinding_collision`: Draft §9
   `CI`/`TH` domain separation and missing-binding collision theorem.
-* `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_correct`,
+* `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_eval_execute`,
+  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_correct`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_matches_cpaceSymmetricPAKE`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_transcriptLaw_eq`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_isUnconditionallyPasswordHiding`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_seqCombine_passwordHiding`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_seqCombine_passiveKeyInd_adv_le_min`:
-  prime-order `SequentialCombiner` correctness, unconditional Stage-1 password hiding, and
-  passive combiner security bounds.
+  prime-order `SequentialCombiner` execution law, correctness, unconditional Stage-1 password
+  hiding, and passive combiner security bounds.
 
 ## References
 
@@ -770,21 +772,6 @@ theorem cpaceOquake_ci_domain_separation
   obtain ⟨hdst, hsec⟩ := List.append_inj hci hdstLen
   exact ⟨hdsi, hprs, hdst, hsec, hsid⟩
 
-/-- **Stage-1 `CI` and `generatorString` domain separation for 2-byte length-prefixed `DST`s:**
-when outermost `DST`s are framed with `Wire.lenPrefixed` (`lv_encode`), `CI = f_dst ++ sec` and
-`CPace.generatorString` are jointly injective in `(DSI, PRS, DST, secret_context, sid)` without
-requiring equal `DST` lengths. -/
-theorem cpaceOquake_ci_domain_separation_lenPrefixed
-    {dsi₁ dsi₂ prs₁ prs₂ dst₁ dst₂ f₁ f₂ sec₁ sec₂ sid₁ sid₂ : List Byte} {s₁ s₂ : ℕ}
-    (hf₁ : OPRF.RFC9497.Wire.lenPrefixed dst₁ = some f₁)
-    (hf₂ : OPRF.RFC9497.Wire.lenPrefixed dst₂ = some f₂)
-    (h : CPace.generatorString dsi₁ prs₁ (f₁ ++ sec₁) sid₁ s₁ =
-      CPace.generatorString dsi₂ prs₂ (f₂ ++ sec₂) sid₂ s₂) :
-    dsi₁ = dsi₂ ∧ prs₁ = prs₂ ∧ dst₁ = dst₂ ∧ sec₁ = sec₂ ∧ sid₁ = sid₂ := by
-  obtain ⟨hdsi, hprs, hci, hsid⟩ := CPace.generatorString_injective h
-  obtain ⟨hdst, hsec⟩ := OPRF.RFC9497.Wire.lenPrefixed_append_inj hf₁ hf₂ hci
-  exact ⟨hdsi, hprs, hdst, hsec, hsid⟩
-
 /-- **Draft §9 `TH` KDF-input injectivity for a fixed stage label** (`draft-vos-cfrg-pqpake.md`,
 §5 and §9): for any fixed label (in particular Stage-1 `"CPace"`), the `KDF.Extract` salt
 `dst ++ "TH-" ++ label` and `lv_encode`-framed input `frameFields fields` of
@@ -806,18 +793,47 @@ theorem cpaceOquake_th_domain_separation {dst₁ dst₂ : List Byte} {label : St
     (OPRF.RFC9497.Wire.frameFields_append_inj (r₁ := []) (r₂ := []) h₁ h₂ hlen rfl).1
   exact ⟨hdst, hfields⟩
 
-/-- **Cross-stage `TH` KDF-input separation** (`draft-vos-cfrg-pqpake.md`, §§5–9): for
-equal-length outermost `DST`s, `KDF.Extract` salts `dst ++ "TH-" ++ label` are jointly injective
-in `(dst, asciiBytes label)`, and Stage-1 `"CPace"` (3 fields), Stage-2 `"OQUAKE"` (6 fields), and
-`"PC"` (4 fields) have pairwise disjoint salts and pairwise disjoint `frameFields` IKM inputs. -/
-theorem cpaceOquake_th_cross_stage_separation {dst₁ dst₂ : List Byte} {label₁ label₂ : String}
-    (hdstLen : dst₁.length = dst₂.length)
-    (hsalt : dst₁ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes label₁ =
-      dst₂ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes label₂) :
-    dst₁ = dst₂ ∧ OPRF.RFC9497.Wire.asciiBytes label₁ = OPRF.RFC9497.Wire.asciiBytes label₂ := by
-  simp only [List.append_assoc] at hsalt
-  obtain ⟨hdst, htail⟩ := List.append_inj hsalt hdstLen
-  exact ⟨hdst, List.append_cancel_left htail⟩
+/-- **Cross-stage `TH` KDF-input separation** (`draft-vos-cfrg-pqpake.md`, §§5–9): unconditionally
+for arbitrary (even variable-length) outermost tags `dst₁, dst₂`, Stage-1 `"CPace"` (3 fields),
+Stage-2 `"OQUAKE"` (6 fields), and `"PC"` (4 fields) have pairwise disjoint `KDF.Extract` salts
+`dst ++ "TH-" ++ label` (their final bytes are `0x65`, `0x45`, and `0x43`) and pairwise disjoint
+`lv_encode`-framed `frameFields` IKM byte strings. -/
+theorem cpaceOquake_th_cross_stage_separation (dst₁ dst₂ : List Byte)
+    {fCPace fOquake fPC : List (List Byte)}
+    (hLenCPace : fCPace.length = 3) (hLenOquake : fOquake.length = 6) (hLenPC : fPC.length = 4) :
+    let salt (dst : List Byte) (label : String) : List Byte :=
+      dst ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes label
+    salt dst₁ "CPace" ≠ salt dst₂ "OQUAKE" ∧
+    salt dst₁ "CPace" ≠ salt dst₂ "PC" ∧
+    salt dst₁ "OQUAKE" ≠ salt dst₂ "PC" ∧
+    (∀ b₁ b₂, OPRF.RFC9497.Wire.frameFields fCPace = some b₁ →
+      OPRF.RFC9497.Wire.frameFields fOquake = some b₂ → b₁ ≠ b₂) ∧
+    (∀ b₁ b₂, OPRF.RFC9497.Wire.frameFields fCPace = some b₁ →
+      OPRF.RFC9497.Wire.frameFields fPC = some b₂ → b₁ ≠ b₂) ∧
+    (∀ b₁ b₂, OPRF.RFC9497.Wire.frameFields fOquake = some b₁ →
+      OPRF.RFC9497.Wire.frameFields fPC = some b₂ → b₁ ≠ b₂) := by
+  have hSaltNe : ∀ (l₁ l₂ : String),
+      (OPRF.RFC9497.Wire.asciiBytes l₁).getLast? ≠ (OPRF.RFC9497.Wire.asciiBytes l₂).getLast? →
+      OPRF.RFC9497.Wire.asciiBytes l₁ ≠ [] →
+      OPRF.RFC9497.Wire.asciiBytes l₂ ≠ [] →
+      dst₁ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes l₁ ≠
+        dst₂ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes l₂ := by
+    intro l₁ l₂ hlast hne₁ hne₂ heq
+    have h := congrArg List.getLast? heq
+    rw [List.getLast?_append_of_ne_nil _ hne₁, List.getLast?_append_of_ne_nil _ hne₂] at h
+    exact hlast h
+  refine ⟨hSaltNe "CPace" "OQUAKE" (by decide) (by decide) (by decide),
+    hSaltNe "CPace" "PC" (by decide) (by decide) (by decide),
+    hSaltNe "OQUAKE" "PC" (by decide) (by decide) (by decide), ?_, ?_, ?_⟩
+  · intro b₁ b₂ h₁ h₂ heq
+    subst heq
+    exact OPRF.RFC9497.Wire.frameFields_ne_of_length_ne (s := []) h₁ h₂ (by omega) rfl
+  · intro b₁ b₂ h₁ h₂ heq
+    subst heq
+    exact OPRF.RFC9497.Wire.frameFields_ne_of_length_ne (s := []) h₁ h₂ (by omega) rfl
+  · intro b₁ b₂ h₁ h₂ heq
+    subst heq
+    exact OPRF.RFC9497.Wire.frameFields_ne_of_length_ne (s := []) h₁ h₂ (by omega) rfl
 
 /-- **Negative separation result — why omitting Draft §9 Stage-1 `DST` binding breaks cross-protocol
 isolation:** if two `CPaceOquakeConfig` instances carry distinct outermost tags `dst₁ ≠ dst₂` on
@@ -955,6 +971,59 @@ private theorem fixedBytes_ofListExact_eq {n : ℕ} {xs ys : List Byte}
   subst h
   rfl
 
+/-- **Public execution law for `cpaceStage1`:** equates `ProbComp.eval ((cpaceStage1 ...).execute
+pwC pwS)` directly to independent uniform sampling of `ya, yb ← (ZMod q)ˣ` mapped to the passive
+transcript `(Ya, Yb, th₁)` and exact `FixedBytes nISK` client/server `ISK` keys, exposing the full
+semantics of opaque `cpaceStage1` to external `module` clients without internal `Option.get`
+plumbing. -/
+theorem cpaceStage1_eval_execute [NeZero q] [DecidableEq G]
+    (cpace : CPace.CPaceParams q G) (nISK : ℕ)
+    (hashISK_length : ∀ x, (cpace.hashISK x).length = nISK)
+    (kdf : KDFSpec) (dst pubCtx : List Byte) (secCtx : Option (List Byte))
+    {PW : Type} (toPRS : PW → List Byte)
+    (hNonzero : ∀ pw : PW,
+      CPace.calcGenerator cpace ⟨toPRS pw, dst ++ secCtx.getD [], pubCtx⟩ ≠ 0)
+    (pwC pwS : PW) :
+    ProbComp.eval ((cpaceStage1 cpace nISK hashISK_length kdf dst pubCtx secCtx PW toPRS
+        hNonzero).execute pwC pwS) =
+      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun ya =>
+        (PMF.uniformOfFintype (ZMod q)ˣ).map fun yb =>
+          let inpC : CPace.CPaceInputs := ⟨toPRS pwC, dst ++ secCtx.getD [], pubCtx⟩
+          let inpS : CPace.CPaceInputs := ⟨toPRS pwS, dst ++ secCtx.getD [], pubCtx⟩
+          let yaB := CPace.publicShare cpace inpC ya
+          let ybB := CPace.publicShare cpace inpS yb
+          let tr : CPaceStage1Transcript :=
+            ⟨yaB, ybB, transcriptHash kdf dst "CPace" [pubCtx, yaB, ybB]⟩
+          ⟨tr, tr,
+            FixedBytes.ofListExact
+              (cpace.hashISK (CPace.iskInput cpace.dsi pubCtx
+                (cpace.encodeShared (ya • (yb • CPace.calcGenerator cpace inpS)))
+                (CPace.transcriptIR yaB [] ybB []))) (hashISK_length _),
+            FixedBytes.ofListExact
+              (cpace.hashISK (CPace.iskInput cpace.dsi pubCtx
+                (cpace.encodeShared (yb • (ya • CPace.calcGenerator cpace inpC)))
+                (CPace.transcriptIR yaB [] ybB []))) (hashISK_length _)⟩ := by
+  simp only [cpaceStage1, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine congrArg (PMF.bind _) (funext fun ya => ?_)
+  rw [PMF.map]
+  refine congrArg (PMF.bind _) (funext fun yb => ?_)
+  have hr := cpaceWrapperRespond_eq_some_of_ne_zero (cpaceWrapperParams cpace kdf dst)
+    (toPRS pwC) (toPRS pwS) pubCtx (secCtx.getD []) ya yb (hNonzero pwC)
+  have hf := cpaceWrapperFinish_eq_some_of_ne_zero (cpaceWrapperParams cpace kdf dst)
+    (toPRS pwC) (toPRS pwS) pubCtx (secCtx.getD []) ya yb (hNonzero pwS)
+  refine congrArg PMF.pure ?_
+  congr 1
+  · simp only [hr, Option.get_some]
+    rfl
+  · simp only [hr, Option.get_some]
+    rfl
+  · exact fixedBytes_ofListExact_eq (by
+      simp only [hr, Option.get_some, hf]
+      rfl)
+  · exact fixedBytes_ofListExact_eq (by
+      simp only [hr, Option.get_some]
+      rfl)
+
 /-- **Stage-1 honest-run correctness for `cpaceStage1`:** on matching passwords with nonzero
 derived CPace generators, every execution in the support agrees on both the passive transcript
 `(Ya, Yb, th₁)` and the `nISK`-byte intermediate session key `ISK`. -/
@@ -1043,21 +1112,13 @@ theorem cpaceStage1_matches_cpaceSymmetricPAKE [NeZero q] [DecidableEq G]
   refine ⟨_, _, ⟨⟨yaB, ybB, some th⟩, ⟨yaB, ybB, some th⟩,
       FixedBytes.ofListExact kC (hashISK_length _), FixedBytes.ofListExact kS (hashISK_length _)⟩,
     hr, hf, ?_, rfl, FixedBytes.toList_ofListExact _ _, FixedBytes.toList_ofListExact _ _⟩
-  simp only [S₁, cpaceStage1, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  rw [cpaceStage1_eval_execute]
+  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
   refine ⟨ya, by simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply],
     yb, by simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply], ?_⟩
-  congr 1
-  · simp only [hwResp, Option.get_some]
-    exact congrArg (CPaceStage1Transcript.mk yaB ybB) hth.symm
-  · simp only [hwResp, Option.get_some]
-    exact congrArg (CPaceStage1Transcript.mk yaB ybB) hth.symm
-  · exact fixedBytes_ofListExact_eq (by
-      simp only [hwResp, Option.get_some, hwFin]
-      rfl)
-  · exact fixedBytes_ofListExact_eq (by
-      simp only [hwResp, Option.get_some]
-      rfl)
+  rw [show transcriptHash kdf dst "CPace"
+    [pubCtx, CPace.publicShare cpace ⟨toPRS pwC, dst ++ secCtx.getD [], pubCtx⟩ ya,
+      CPace.publicShare cpace ⟨toPRS pwS, dst ++ secCtx.getD [], pubCtx⟩ yb] = some th from hth]
 
 /-- **Exact passive transcript distribution of `cpaceStage1`:** the marginal distribution of
 `StageOutcome.clientTranscript` equals `CPace.passiveTranscriptLaw` pushed forward by pairing
@@ -1073,15 +1134,8 @@ theorem cpaceStage1_transcriptLaw_eq [NeZero q] [DecidableEq G]
         hNonzero).execute pw pw)).map StageOutcome.clientTranscript =
       (CPace.passiveTranscriptLaw cpace ⟨toPRS pw, dst ++ secCtx.getD [], pubCtx⟩).map
         fun p => ⟨p.1, p.2, transcriptHash kdf dst "CPace" [pubCtx, p.1, p.2]⟩ := by
-  simp only [cpaceStage1, CPace.passiveTranscriptLaw, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.map_comp, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun ya => ?_)
-  rw [PMF.map]
-  refine congrArg (PMF.bind _) (funext fun yb => ?_)
-  have hr := cpaceWrapperRespond_eq_some_of_ne_zero (cpaceWrapperParams cpace kdf dst)
-    (toPRS pw) (toPRS pw) pubCtx (secCtx.getD []) ya yb (hNonzero pw)
-  simp only [hr, Option.get_some]
-  rfl
+  rw [cpaceStage1_eval_execute]
+  simp only [CPace.passiveTranscriptLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
 
 /-- **Unconditional Stage-1 password hiding for prime-order Appendix B CPace**
 (`draft-vos-cfrg-pqpake.md`, §§7 and 11.3): in any prime-order group `G` (`Fact q.Prime`,
