@@ -14,23 +14,24 @@ public import CslibFrontier.Computability.Languages.Code.Semaphore
 # Maximal p-infix codes are the right semaphore codes
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, Theorem 10.3, pp. 583–584] collect
-results relating maximality in different classes of codes. This module proves three of them for
-p-infix codes and right semaphore codes (`Cslib.Language.IsPInfix`,
-`Cslib.Language.IsRightSemaphore`):
-
-* (h) every nonempty right semaphore code is a maximal prefix code
-  (`IsRightSemaphore.isMaximalPrefixCode`);
-* (i) the maximal p-infix codes are exactly the nonempty right semaphore codes
-  (`isMaximalPInfix_iff`);
-* (g) a language is a maximal p-infix code iff it is a p-infix code and a maximal prefix code
-  (`isMaximalPInfix_iff_isPInfix_and_isMaximalPrefixCode`).
-
-The statements for s-infix codes and left semaphore codes are dual and are not formalized here.
+results relating maximality in different classes of codes. This module proves three of them,
+parts (g), (h) and (i), for p-infix codes and right semaphore codes (`Cslib.Language.IsPInfix`,
+`Cslib.Language.IsRightSemaphore`). The statements for s-infix codes and left semaphore codes are
+dual and are not formalized here.
 
 ## Main definitions
 
 * `Cslib.Language.IsMaximalPInfix`: a p-infix code of nonempty words to which no nonempty word
   can be added without losing the p-infix property.
+
+## Main results
+
+* `Cslib.Language.IsRightSemaphore.isMaximalPrefixCode`: Theorem 10.3(h), every nonempty right
+  semaphore code is a maximal prefix code.
+* `Cslib.Language.isMaximalPInfix_iff`: Theorem 10.3(i), over a nonempty alphabet the maximal
+  p-infix codes are exactly the nonempty right semaphore codes.
+* `Cslib.Language.isMaximalPInfix_iff_isPInfix_and_isMaximalPrefixCode`: Theorem 10.3(g), a
+  language is a maximal p-infix code iff it is a p-infix code and a maximal prefix code.
 
 ## References
 
@@ -42,20 +43,12 @@ The statements for s-infix codes and left semaphore codes are dual and are not f
 
 namespace Cslib.Language
 
-open InformationTheory
-
 variable {α : Type*} {K : Set (List α)}
 
 /-- A *maximal p-infix code*: a p-infix code of nonempty words to which no nonempty word can be
 added without losing the p-infix property. -/
 def IsMaximalPInfix (K : Set (List α)) : Prop :=
   IsPInfix K ∧ [] ∉ K ∧ ∀ w ∉ K, w ≠ [] → ¬ IsPInfix (insert w K)
-
-/-- Every p-infix code is a prefix code. -/
-theorem IsPInfix.isPrefixFree (hK : IsPInfix K) : IsPrefixFree K := by
-  rintro v hv w hw ⟨t, rfl⟩
-  have := hK v hv [] t (by simpa using hw)
-  simp [this]
 
 /-- Jürgensen–Konstantinidis, Theorem 10.3(h): every nonempty right semaphore code is a maximal
 prefix code. -/
