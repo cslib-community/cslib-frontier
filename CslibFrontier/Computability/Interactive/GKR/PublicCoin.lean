@@ -23,8 +23,10 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Native public-coin (`AMPolyRounds`) certificate for GKR on `DSPACE(s)`
 
-Instantiates the native public-coin repeated-squaring GKR protocol
-(`Cslib.Interactive.GKR.MatrixPower.exists_publicCoin_of_family`) on the bit-local configuration
+Instantiates the native public-coin repeated-squaring GKR protocol from
+`Cslib.Interactive.GKR.MatrixPower` (`publicCoinShape`, `publicCoinVerify`, `publicCoinProver`,
+`evalNatWithProver_publicCoin`, `publicCoinVerify_sound`, packaged in `exists_publicCoin_of_family`)
+on the bit-local configuration
 transition matrix of a deterministic multi-tape Turing machine
 (`Cslib.Interactive.GKR.configFamily`, `Cslib.Interactive.GKR.configInstance`), yielding an explicit
 two-player public-coin extensive-form game (`Cslib.Complexity.GameShape`,
@@ -84,7 +86,6 @@ private theorem roundBudget_ge (k : ℕ) (State : Type) [Fintype State] (c n sn 
     let m := configBits k State n (c * (sn + 1))
     m * (m + 1) ≤ K0 ^ 2 * (sn + Nat.log2 (n + 2) + 1) ^ 2 := by
   intro K0 m
-  have hcb := configBits_le k State n (c * (sn + 1))
   have hm_le : m + 1 ≤ K0 * (sn + Nat.log2 (n + 2) + 1) := by
     have hcb' := configBits_le k State n (c * (sn + 1))
     rw [← Nat.mul_assoc] at hcb'
@@ -300,25 +301,24 @@ theorem exists_publicCoin_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
   have hiff (a : α) :
       (configInstance tm (ι a)).Holds (configFamily tm) ↔ a ∈ A :=
     (configInstance_holds_iff tm (hdecS.1 a).1).trans (hdecS.1 a).2.symm
+  have hcomp : ∀ a ∈ A, evalNatWithProver (P a) (g (enc a).length) 0 []
+      (fun t => (V (a, t)).toNat) = 2 ^ verifierBits (g (enc a).length) := fun a ha =>
+    hgs a ▸ evalNatWithProver_publicCoin _ _ (hK a) ((hiff a).mpr ha)
+  have hsound : ∀ a ∉ A, 4 * evalNat (g (enc a).length) (fun t => (V (a, t)).toNat) ≤
+      2 ^ verifierBits (g (enc a).length) := fun a ha =>
+    hgs a ▸ publicCoinVerify_sound _ _ (hK a) (configFamily_rowSum tm _)
+      fun h => ha ((hiff a).mp h)
   refine ⟨g, V, P, C, Dg, Dv, Dp,
     fun n => by
       rw [Nat.mul_assoc]
       exact publicCoinShape_map_fst _ _ _,
     hgO, hVO, hPO,
     fun a => hgs a ▸ length_publicCoinProver_le _ _ (hK a),
-    fun a => ⟨fun ha => ?_, fun ha => ?_⟩,
-    fun a ha => hgs a ▸ evalNatWithProver_publicCoin _ _ (hK a) ((hiff a).mpr ha),
-    fun a ha => hgs a ▸ publicCoinVerify_sound _ _ (hK a) (configFamily_rowSum tm _)
-      fun h => ha ((hiff a).mp h)⟩
-  · have h1 : evalNatWithProver (P a) (g (enc a).length) 0 [] (fun t => (V (a, t)).toNat) =
-        2 ^ verifierBits (g (enc a).length) :=
-      hgs a ▸ evalNatWithProver_publicCoin _ _ (hK a) ((hiff a).mpr ha)
+    fun a => ⟨fun ha => ?_, fun ha => ?_⟩, hcomp, hsound⟩
+  · have h1 := hcomp a ha
     have h2 := evalNatWithProver_le (P a) (g (enc a).length) 0 [] (fun t => (V (a, t)).toNat)
     omega
-  · have h1 : 4 * evalNat (g (enc a).length) (fun t => (V (a, t)).toNat) ≤
-        2 ^ verifierBits (g (enc a).length) :=
-      hgs a ▸ publicCoinVerify_sound _ _ (hK a) (configFamily_rowSum tm _)
-        fun h => ha ((hiff a).mp h)
+  · have h1 := hsound a ha
     omega
 
 /-- **Polynomial-time public-coin GKR specialization** (intermediate step): when `s` is unary

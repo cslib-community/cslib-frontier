@@ -688,6 +688,9 @@ end ConfigProtocol
 
 section RuntimeComposition
 
+/- Domain-general `MultiTapeTM`/`BigO` helpers kept here to avoid hub rebuild churn; candidate
+for future extraction to `Computability.Machines.Turing.MultiTape.Complexity.BigO`. -/
+
 /-- Upgrade a `ComputableInO` unary bound with output `f a ≤ B a` to `ComputableInOWithOutput`. -/
 theorem computableInO_unary_of_bigO {α : Type} {enc : α ↪ List Bool}
     {f : α → ℕ} {B : α → ℕ} {d : ℕ}
@@ -744,66 +747,26 @@ theorem computableInO_of_polyTime_bound {α : Type} {enc : α ↪ List Bool}
     omega
   exact ⟨d, (hfO.mono 1 hstep hstep).computableInO⟩
 
-private theorem configExp_pointwise_le {α β R : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encR : R ↪ List Bool} (k : ℕ) (State : Type) [Fintype State] {s : α → ℕ}
-    {c dS Cf Df dp cL : ℕ} {prep : ConfigIndex × β → R} {dimFn : R → ℕ}
-    (hL : ∀ q : ConfigIndex × β,
-      (encR (prep q)).length ≤ cL * (((encProd encConfigIndex encB q).length + 1) ^ dp + 1))
-    (hdimEq : ∀ (w : List Bool) (S : ℕ) (b : β),
-      dimFn (prep ((w, S), b)) = configBits k State w.length S)
-    (x : α × β) :
-    let E := encProd enc encB
-    let D1 := max (dS + 1) (max dp (Df + dp * Df))
-    let D := D1 + Df * (48 * k + 16) * c
-    let A := 2 ^ (stateBits State + (30 * k + 15) + 1) * 2 ^ ((48 * k + 16) * c)
-    let Kr := cL * (16 + 4 * c) ^ dp + cL + 1
-    Cf * 2 ^ (Df * dimFn (prep ((enc x.1, c * (s x.1 + 1)), x.2))) *
-        ((encR (prep ((enc x.1, c * (s x.1 + 1)), x.2))).length + 1) ^ Df ≤
-      Cf * A ^ Df * Kr ^ Df * (2 ^ (D * s x.1) * ((E x).length + 1) ^ D) := by
-  intro E D1 D A Kr
-  let X := (E x).length + s x.1 + 1
-  have hP : (encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1 ≤
-      (16 + 4 * c) * X := by
-    simp only [encConfigIndex, E, length_encProd, encBits_apply, encUnary_apply,
-      List.length_replicate, X]
-    nlinarith
-  have hlp := hL ((enc x.1, c * (s x.1 + 1)), x.2)
-  have hp := (Nat.pow_le_pow_left hP dp).trans_eq (Nat.mul_pow ..)
-  have h1 : 1 ≤ X ^ dp := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have hR : (encR (prep ((enc x.1, c * (s x.1 + 1)), x.2))).length + 1 ≤ Kr * X ^ dp := by
-    dsimp only [Kr]
-    nlinarith
-  have hpow : (48 * k + 16) * (c * (s x.1 + 1)) =
-      (48 * k + 16) * c + (48 * k + 16) * c * s x.1 := by ring
-  have hlen := length_le_encProd_left enc encB x
-  have hlen_le : (enc x.1).length + 1 ≤ X := by
-    dsimp only [X, E]
-    omega
-  have hcb : 2 ^ configBits k State (enc x.1).length (c * (s x.1 + 1)) ≤
-      A * 2 ^ ((48 * k + 16) * c * s x.1) * X := by
-    simpa only [hpow, pow_add, A, mul_assoc] using
-      (two_pow_configBits_le k State (enc x.1).length (c * (s x.1 + 1))).trans
-        (Nat.mul_le_mul_left _ hlen_le)
-  have hXD : X ^ (Df + dp * Df) ≤ 2 ^ (D1 * s x.1) * ((E x).length + 1) ^ D :=
-    (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans
-      ((add_add_one_pow_le_two_pow_mul _ _ _).trans (Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _))))
-  rw [hdimEq _ _ _, Nat.mul_comm Df _, pow_mul]
-  calc Cf * (2 ^ configBits k State (enc x.1).length (c * (s x.1 + 1))) ^ Df *
-        ((encR (prep ((enc x.1, c * (s x.1 + 1)), x.2))).length + 1) ^ Df
-      ≤ Cf * (A * 2 ^ ((48 * k + 16) * c * s x.1) * X) ^ Df * (Kr * X ^ dp) ^ Df :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left Cf (Nat.pow_le_pow_left hcb Df))
-          (Nat.pow_le_pow_left hR Df)
-    _ = Cf * A ^ Df * Kr ^ Df *
-          (2 ^ (Df * (48 * k + 16) * c * s x.1) * X ^ (Df + dp * Df)) := by
-        simp only [Nat.mul_pow, ← pow_mul, pow_add]
-        ring
-    _ ≤ Cf * A ^ Df * Kr ^ Df * (2 ^ (Df * (48 * k + 16) * c * s x.1) *
-          (2 ^ (D1 * s x.1) * ((E x).length + 1) ^ D)) :=
-        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hXD)
-    _ = Cf * A ^ Df * Kr ^ Df * (2 ^ (D * s x.1) * ((E x).length + 1) ^ D) := by
-        simp only [D, Nat.add_mul, pow_add]
-        ring
+private theorem length_encProd_encConfigIndex_le {α β : Type} (enc : α ↪ List Bool)
+    (encB : β ↪ List Bool) (c : ℕ) (s : α → ℕ) (x : α × β) :
+    (encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1 ≤
+      (16 + 4 * c) * ((encProd enc encB x).length + s x.1 + 1) := by
+  simp only [encConfigIndex, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
+  nlinarith
+
+private theorem computableInOWithOutput_configArg {α β : Type} (enc : α ↪ List Bool)
+    (encB : β ↪ List Bool) {s : α → ℕ} (c dS : ℕ)
+    (hSO : ComputableInOWithOutput (fun a => c * (s a + 1)) enc encUnary
+      (fun a => ((enc a).length + s a + 1) ^ dS) (fun a => ((enc a).length + s a + 1) ^ dS)) :
+    ComputableInOWithOutput (fun x : α × β => ((enc x.1, c * (s x.1 + 1)), x.2))
+      (encProd enc encB) (encProd encConfigIndex encB)
+      (fun x => 3 * (encProd enc encB x).length + ((enc x.1).length + s x.1 + 1) ^ dS)
+      (fun x => 3 * (encProd enc encB x).length + ((enc x.1).length + s x.1 + 1) ^ dS) :=
+  ((((ComputableInOWithOutput.of_eq (f := enc) (encIn := enc) (encMid := encBits)
+    fun _ => rfl).comp_linear (ComputableInOWithOutput.fst enc encB)).prod
+    (hSO.comp (ComputableInOWithOutput.fst enc encB))).prod
+    (ComputableInOWithOutput.snd enc encB)).weaken
+    (BigOLe.of_le fun _ => by omega) (BigOLe.of_le fun _ => by omega)
 
 /-- Compose a `2 ^ (Df * configBits ...) * poly(|encR (prep q)|)` native runtime bound through
 `prep : ConfigIndex × β → R` and `q := ((enc a, c * (s a + 1)), b)`. -/
@@ -826,58 +789,61 @@ theorem computableInO_configExp_comp {α β R Out : Type} {enc : α ↪ List Boo
       (fun x => 2 ^ (D * s x.1) * ((encProd enc encB x).length + 1) ^ D)
       (fun x => 2 ^ (D * s x.1) * ((encProd enc encB x).length + 1) ^ D) := by
   let E := encProd enc encB
-  let EZ := encProd encConfigIndex encB
-  let h0 : α × β → ConfigIndex × β := fun x => ((enc x.1, c * (s x.1 + 1)), x.2)
-  have h0O : ComputableInOWithOutput h0 E EZ
-      (fun x => 3 * (E x).length + ((enc x.1).length + s x.1 + 1) ^ dS)
-      (fun x => 3 * (E x).length + ((enc x.1).length + s x.1 + 1) ^ dS) :=
-    ((((ComputableInOWithOutput.of_eq (f := enc) (encIn := enc) (encMid := encBits)
-      fun _ => rfl).comp_linear (ComputableInOWithOutput.fst enc encB)).prod
-      (hSO.comp (ComputableInOWithOutput.fst enc encB))).prod
-      (ComputableInOWithOutput.snd enc encB)).weaken
-      (BigOLe.of_le fun _ => by
-        dsimp only [E]
-        omega)
-      (BigOLe.of_le fun _ => by
-        dsimp only [E]
-        omega)
+  let arg (x : α × β) := ((enc x.1, c * (s x.1 + 1)), x.2)
+  have h0O := computableInOWithOutput_configArg enc encB c dS hSO
   obtain ⟨dp, hprepO⟩ := hprep_pt.exists_computableInO_pow
   obtain ⟨cL, hL⟩ := hprepO.length_le
   let D1 := max (dS + 1) (max dp (Df + dp * Df))
   let D := D1 + Df * (48 * k + 16) * c
   let X (x : α × β) := (E x).length + s x.1 + 1
   let G (x : α × β) := 2 ^ (D * s x.1) * ((E x).length + 1) ^ D
+  have hXD {e} (he : e ≤ D1) (x : α × β) : X x ^ e ≤ 2 ^ (D1 * s x.1) * ((E x).length + 1) ^ D :=
+    (Nat.pow_le_pow_right (Nat.succ_pos _) he).trans ((add_add_one_pow_le_two_pow_mul _ _ _).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _))))
   have hX {e} (he : e ≤ D1) : (fun x => X x ^ e) ≼ G := BigOLe.of_le fun x =>
-    ((Nat.pow_le_pow_right (Nat.succ_pos _) he).trans
-      ((add_add_one_pow_le_two_pow_mul _ _ _).trans (Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _))))).trans
-      (Nat.mul_le_mul_right _
-        (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))))
-  have hP (x : α × β) : (EZ (h0 x)).length + 1 ≤ (16 + 4 * c) * X x := by
-    simp only [EZ, encConfigIndex, E, length_encProd, encBits_apply, encUnary_apply,
-      List.length_replicate, h0, X]
-    nlinarith
+    (hXD he x).trans (Nat.mul_le_mul_right _
+      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))))
   let A := 2 ^ (stateBits State + (30 * k + 15) + 1) * 2 ^ ((48 * k + 16) * c)
   let Kr := cL * (16 + 4 * c) ^ dp + cL + 1
-  have hmain : (fun x => Cf * 2 ^ (Df * dimFn (prep (h0 x))) *
-      ((encR (prep (h0 x))).length + 1) ^ Df) ≼ G :=
-    (BigOLe.of_le fun x => configExp_pointwise_le k State (s := s) (c := c) (dS := dS)
-      hL hdimEq x).trans ((BigOLe.refl G).const_mul (Cf * A ^ Df * Kr ^ Df))
+  have hmain : (fun x => Cf * 2 ^ (Df * dimFn (prep (arg x))) *
+      ((encR (prep (arg x))).length + 1) ^ Df) ≼ G := by
+    refine (BigOLe.of_le fun x => ?_).trans ((BigOLe.refl G).const_mul (Cf * A ^ Df * Kr ^ Df))
+    have hR : (encR (prep (arg x))).length + 1 ≤ Kr * X x ^ dp := by
+      have h1 : 1 ≤ X x ^ dp := Nat.one_le_pow _ _ (Nat.succ_pos _)
+      have hlp := hL (arg x)
+      have hp := (Nat.pow_le_pow_left
+        (length_encProd_encConfigIndex_le enc encB c s x) dp).trans_eq (Nat.mul_pow ..)
+      dsimp only [Kr, X, E, arg] at hlp h1 ⊢
+      nlinarith
+    have hcb : 2 ^ dimFn (prep (arg x)) ≤ A * 2 ^ ((48 * k + 16) * c * s x.1) * X x :=
+      (le_of_eq (by rw [hdimEq])).trans
+        ((two_pow_configBits_le k State (enc x.1).length (c * (s x.1 + 1))).trans
+          ((Nat.mul_le_mul_left _ (Nat.add_le_add_right ((length_le_encProd_left enc encB x).trans
+            (Nat.le_add_right _ (s x.1))) 1)).trans_eq (by
+            simp only [A, X, E, pow_add]
+            ring)))
+    rw [Nat.mul_comm Df _, pow_mul]
+    have hbd := Nat.mul_le_mul_left (Cf * A ^ Df * Kr ^ Df) (Nat.mul_le_mul_left
+      (2 ^ (Df * (48 * k + 16) * c * s x.1)) (hXD (e := Df + dp * Df) (by omega) x))
+    refine (Nat.mul_le_mul (Nat.mul_le_mul_left Cf (Nat.pow_le_pow_left hcb Df))
+      (Nat.pow_le_pow_left hR Df)).trans ((le_of_eq (by
+        simp only [Nat.mul_pow, ← pow_mul, pow_add]
+        ring)).trans (hbd.trans_eq (by
+        simp only [G, D, Nat.add_mul, pow_add]
+        ring)))
   have hdom : (fun x => 3 * (E x).length + ((enc x.1).length + s x.1 + 1) ^ dS +
-      (((EZ (h0 x)).length + 1) ^ dp +
-      Cf * 2 ^ (Df * dimFn (prep (h0 x))) * ((encR (prep (h0 x))).length + 1) ^ Df)) ≼ G := by
-    have h1 : (fun x => (E x).length) ≼ G :=
-      (BigOLe.of_le fun x => by
-        simp only [X, pow_one]
-        omega).trans (hX (e := 1) (by omega))
-    have h2 : (fun x => ((enc x.1).length + s x.1 + 1) ^ dS) ≼ G :=
-      (BigOLe.of_le fun x => Nat.pow_le_pow_left (by
-        have := length_le_encProd_left enc encB x
-        dsimp only [X, E]
-        omega) dS).trans (hX (e := dS) (by omega))
-    have h3 : (fun x => ((EZ (h0 x)).length + 1) ^ dp) ≼ G :=
-      (BigOLe.of_le fun x => (Nat.pow_le_pow_left (hP x) dp).trans_eq (Nat.mul_pow ..)).trans
-        ((hX (e := dp) (by omega)).const_mul ((16 + 4 * c) ^ dp))
+      (((encProd encConfigIndex encB (arg x)).length + 1) ^ dp +
+      Cf * 2 ^ (Df * dimFn (prep (arg x))) * ((encR (prep (arg x))).length + 1) ^ Df)) ≼ G := by
+    have h1 : (fun x => (E x).length) ≼ G := (BigOLe.of_le fun x =>
+      ((Nat.le_add_right _ _).trans (Nat.le_succ _)).trans_eq (pow_one _).symm).trans
+      (hX (by omega))
+    have h2 : (fun x => ((enc x.1).length + s x.1 + 1) ^ dS) ≼ G := (BigOLe.of_le fun x =>
+      Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add_right
+        (length_le_encProd_left enc encB x) _) _) dS).trans (hX (by omega))
+    have h3 : (fun x => ((encProd encConfigIndex encB (arg x)).length + 1) ^ dp) ≼ G :=
+      (BigOLe.of_le fun x => (Nat.pow_le_pow_left
+        (length_encProd_encConfigIndex_le enc encB c s x) dp).trans_eq (Nat.mul_pow ..)).trans
+        ((hX (by omega)).const_mul ((16 + 4 * c) ^ dp))
     bigO
   exact ⟨D, ((hfO.comp hprepO).comp h0O).weaken hdom hdom⟩
 
@@ -895,10 +861,7 @@ theorem computableInO_configPoly_comp {α β Out : Type} {enc : α ↪ List Bool
       (fun x => ((encProd enc encB x).length + s x.1 + 1) ^ Dv)
       (fun x => ((encProd enc encB x).length + s x.1 + 1) ^ Dv) := by
   let E := encProd enc encB
-  let h0O := ((ComputableInOWithOutput.of_eq (f := enc) (encIn := enc) (encMid := encBits)
-    fun _ => rfl).comp_linear (ComputableInOWithOutput.fst enc encB)).prod
-    (hSO.comp (ComputableInOWithOutput.fst enc encB))
-    |>.prod (ComputableInOWithOutput.snd enc encB)
+  have h0O := computableInOWithOutput_configArg enc encB c dS hSO
   have hraw_pt : ComputableInPolyTime
       (fun q : ConfigIndex × β => f (configInstance tm q.1, q.2))
       (encProd encConfigIndex encB) encOut :=
@@ -916,15 +879,11 @@ theorem computableInO_configPoly_comp {α β Out : Type} {enc : α ↪ List Bool
         have := length_le_encProd_left enc encB x
         dsimp only [E, X]
         omega) dS).trans (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-    have hhl : (encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1 ≤
-        (16 + 4 * c) * X x := by
-      simp only [encConfigIndex, E, X, length_encProd, encBits_apply, encUnary_apply,
-        List.length_replicate]
-      nlinarith
     have hX3 : ((encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1) ^ dv ≤
         (16 + 4 * c) ^ dv * X x ^ Dv :=
-      (Nat.pow_le_pow_left hhl dv).trans ((Nat.mul_pow ..).trans_le
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))))
+      (Nat.pow_le_pow_left (length_encProd_encConfigIndex_le enc encB c s x) dv).trans
+        ((Nat.mul_pow ..).trans_le
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))))
     dsimp only [Function.comp_apply, encConfigIndex, E, X] at hX1 hX2 hX3 ⊢
     calc _ ≤ (4 + (16 + 4 * c) ^ dv) * ((encProd enc encB x).length + s x.1 + 1) ^ Dv := by
           rw [Nat.add_mul]
@@ -1214,6 +1173,9 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Typ
   exact ⟨V, answer, limit,
     isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mpr ⟨tV, hPB_tV, htV⟩,
     hlimO.computableInPolyTime hPB_lim hPB_lim, hlim, ⟨D, hans'⟩, hcomp, hsound⟩
+
+/- Domain-general `DSPACE`/`BigO` helpers kept here to avoid hub rebuild churn; candidate for
+future extraction to `Computability.Complexity.Classes.Space`. -/
 
 /-- Witness `ComputableInSpaceWithOutput` for `A ∈ DSPACE enc s`. -/
 theorem exists_computableInSpace_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}

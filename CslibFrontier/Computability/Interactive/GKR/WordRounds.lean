@@ -585,6 +585,17 @@ theorem vecOfList_drop_natAdd {p k : ℕ} (xs : List ℕ) :
   simp [vecOfList, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt j.isLt,
     List.getElem?_drop, Nat.add_comm]
 
+/-- Splitting `vecOfList p (k + l) (xs ++ ys)` at `k` gives `Fin.append` of the two halves. -/
+theorem vecOfList_append {p k l : ℕ} {xs : List ℕ} (hxs : xs.length = k) (ys : List ℕ) :
+    vecOfList p (k + l) (xs ++ ys) = Fin.append (vecOfList p k xs) (vecOfList p l ys) := by
+  funext j
+  refine Fin.addCases (fun j => ?_) (fun j => ?_) j
+  · simp only [vecOfList, Fin.append_left, Fin.val_castAdd, List.getD_eq_getElem?_getD,
+      List.getElem?_append_left (show (j : ℕ) < xs.length by omega)]
+  · simp only [vecOfList, Fin.append_right, Fin.val_natAdd, List.getD_eq_getElem?_getD,
+      List.getElem?_append_right (show xs.length ≤ k + (j : ℕ) by omega), hxs,
+      Nat.add_sub_cancel_left]
+
 private theorem sumcheck_round_outputOn {p n j : ℕ} [Fact p.Prime]
     (P : MvPolynomial (Fin n) (ZMod p)) (x : Sumcheck.Claim (ZMod p) j) (g : Polynomial (ZMod p))
     (z : ZMod p) :

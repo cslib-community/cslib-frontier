@@ -186,12 +186,10 @@ private theorem publicCoinShape_eq_pairsFrom (m t K : ℕ) :
       have htail : (List.range (2 * n)).map (((fun i => f (2 * a + 1 + i)) ∘ Nat.succ) ∘ Nat.succ) =
           (List.range (2 * n)).map (fun i => f (2 * (a + 1) + 1 + i)) :=
         List.map_congr_left fun i _ => congrArg f (by omega)
-      have h2' : f (2 * a + 1 + Nat.succ 0) =
-          if a < t * (m + 1) then (.verifier, cw) else (.verifier, 0) := h2
       simp only [pairsFrom, pairAt]
-      change f (2 * a + 1 + 0) :: f (2 * a + 1 + Nat.succ 0) ::
+      change f (2 * a + 1 + 0) :: f (2 * a + 1 + (0 + 1)) ::
           (List.range (2 * n)).map (((fun i => f (2 * a + 1 + i)) ∘ Nat.succ) ∘ Nat.succ) = _
-      rw [h1, h2', htail, ih (a + 1)]
+      rw [h1, h2, htail, ih (a + 1)]
       split_ifs <;> rfl
   change (List.range (2 * K + 1)).map f = _
   rw [List.range_succ_eq_map, List.map_cons, List.map_map]
@@ -500,9 +498,7 @@ private lemma scLoop_pt {γ : Type} {encIn : γ ↪ List Bool}
     (hnil : ∀ x, (init x).ws.challenges = []) :
     ComputableInPolyTime
       (fun x => (List.range (m x)).foldl (fun s _ => scRound (p x) (cw x) s) (init x))
-      encIn encSCState ∧
-    ∀ x, ((List.range (m x)).foldl (fun s _ => scRound (p x) (cw x) s) (init x)).rem.length ≤
-      (init x).rem.length := by
+      encIn encSCState := by
   have _hP := hp.polyBounded_length
   have _hQ := (binary_max' hp (const 1)).polyBounded_length
   have _hM := hm.polyBounded_length
@@ -549,7 +545,7 @@ private lemma scLoop_pt {γ : Type} {encIn : γ ↪ List Bool}
         Sumcheck.encWordStateFields, length_encProd, encBits_apply, encBool_apply,
         List.length_singleton]
       omega)
-  exact ⟨hspec.1, fun x => (hspec.2 x).2.2.2⟩
+  exact hspec.1
 
 private lemma levelRound_pt :
     ComputableInPolyTime
@@ -563,8 +559,8 @@ private lemma levelRound_pt :
     by polytime
   have hcw : ComputableInPolyTime (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => u.1.1.2) E encUnary :=
     by polytime
-  have hsc := (scLoop_pt hp hm hcw
-    (init := fun u => ⟨⟨[], u.1.2.value, u.1.2.ok⟩, u.1.2.rem⟩) (by polytime) (fun _ => rfl)).1
+  have hsc := scLoop_pt hp hm hcw
+    (init := fun u => ⟨⟨[], u.1.2.value, u.1.2.ok⟩, u.1.2.rem⟩) (by polytime) (fun _ => rfl)
   have hpw := (show ComputableInPolyTime
       (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => u.1.1.1.2 + u.1.1.1.2 + 1) E encUnary by
     polytime).unary_mul' (elemWidth_pt hp)
@@ -1223,15 +1219,9 @@ theorem publicCoinVerify_sound (F : Family I) (a : Instance I) {K : ℕ}
       have : Fact p.Prime := ⟨hprime⟩
       have hbad : eval (vecOfList p (m + m) ((a.row ++ a.col).map Bool.toNat))
           (multilinearExtension (table (baseMod F a.index p ^ 2 ^ t))) ≠ ((1 : ℕ) : ZMod p) := by
-        have hle := (Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-          (Finset.mem_univ (ofList m a.col))).trans
-          (sum_pow_apply_le_one hrow (2 ^ t) (ofList m a.row))
-        have hne : (F.matrix a.index ^ 2 ^ t) (ofList m a.row) (ofList m a.col) ≠ 1 :=
-          fun h => ha ⟨hlen.1, hlen.2, h⟩
         rw [vecOfList_startState p a hlen.1 hlen.2, eval_multilinearExtension, table_append,
           baseMod_pow_apply, Nat.cast_one,
-          show (F.matrix a.index ^ 2 ^ t) (ofList m a.row) (ofList m a.col) = 0 by omega,
-          Nat.cast_zero]
+          Instance.pow_entry_eq_zero_of_not_holds hrow ha hlen.1 hlen.2, Nat.cast_zero]
         exact zero_ne_one
       have hev : evalRat true (publicCoinShape m t K)
             (fun tr => ((publicCoinVerify F a tr).toNat : ℚ)) =
@@ -1317,7 +1307,7 @@ private theorem prefixHistory_spec (p m cw : ℕ) (pref : List Bool) :
       simp only [prefixHistory, List.range_succ, List.flatMap_append, List.flatMap_singleton]
     rw [hstep]
     refine ⟨by
-      simp [hl]
+      simp only [List.length_append, List.length_cons, List.length_nil, hl]
       omega, ?_⟩
     rw [historyChallenges_append_pair _ ⟨Q, by omega⟩, hc, Decoder.nat.decode_enc,
       List.range_succ, List.map_append, List.map_singleton]
@@ -1341,20 +1331,20 @@ private theorem coinOffset_step_le {p m cw ℓ k q : ℕ} (hk : k ≤ m) (hq : q
       Nat.mul_le_mul_right _ ha
     rw [Nat.add_mul, one_mul] at hmul
     split_ifs with hbm
-    · have : (b + 1) * (3 * elemWidth p + cw) ≤ m * (3 * elemWidth p + cw) :=
+    · have hb1 : (b + 1) * (3 * elemWidth p + cw) ≤ m * (3 * elemWidth p + cw) :=
         Nat.mul_le_mul_right _ hbm
-      rw [Nat.add_mul, one_mul] at this
+      rw [Nat.add_mul, one_mul] at hb1
       omega
-    · have : b * (3 * elemWidth p + cw) ≤ m * (3 * elemWidth p + cw) :=
+    · have hb0 : b * (3 * elemWidth p + cw) ≤ m * (3 * elemWidth p + cw) :=
         Nat.mul_le_mul_right _ hb
       omega
   · have haeq : a = ℓ := by nlinarith
     subst haeq
     have hbk : b < k := by omega
     rw [ite_eq_left (by omega : b < m)]
-    have : (b + 1) * (3 * elemWidth p + cw) ≤ k * (3 * elemWidth p + cw) :=
+    have hb1' : (b + 1) * (3 * elemWidth p + cw) ≤ k * (3 * elemWidth p + cw) :=
       Nat.mul_le_mul_right _ hbk
-    rw [Nat.add_mul, one_mul] at this
+    rw [Nat.add_mul, one_mul] at hb1'
     omega
 
 private theorem map_coinAt_append_round {p m cw ℓ k : ℕ} (hp : 0 < p) (hk : k ≤ m)
@@ -1368,7 +1358,7 @@ private theorem map_coinAt_append_round {p m cw ℓ k : ℕ} (hp : 0 < p) (hk : 
     have hle := coinOffset_step_le (p := p) (m := m) (cw := cw) hk (List.mem_range.mp hq)
     simp only [coinAt]
     rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by
-      simp
+      rw [List.length_drop]
       omega)]
   · have hqdiv : ((m + 1) * ℓ + k) / (m + 1) = ℓ := by
       rw [Nat.mul_add_div (Nat.succ_pos m), Nat.div_eq_of_lt (by omega), add_zero]
