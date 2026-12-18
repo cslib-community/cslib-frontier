@@ -653,11 +653,13 @@ theorem wordDleqVerifyProof_eq_batchedVerifyProof (F : DecodablePrimeOrderGroupF
   have hM : (computeComposites stmt (hashes.weights stmt)).M =
       ∑ i : Fin k, (wFn i : ZMod (F.order d)) • cs i :=
     hsum cs (fun i => stmt.Cs[i]) fun i => by
-      simp only [stmt, Fin.getElem_fin, List.getElem_ofFn]; rfl
+      simp only [stmt, Fin.getElem_fin, List.getElem_ofFn]
+      rfl
   have hZ : (computeComposites stmt (hashes.weights stmt)).Z =
       ∑ i : Fin k, (wFn i : ZMod (F.order d)) • ds i :=
     hsum ds (fun i => stmt.Ds[i.cast stmt.length_eq]) fun i => by
-      simp only [stmt, Fin.getElem_fin, List.getElem_ofFn, Fin.val_cast]; rfl
+      simp only [stmt, Fin.getElem_fin, List.getElem_ofFn, Fin.val_cast]
+      rfl
   have hCompEq : computeComposites stmt (hashes.weights stmt) =
       ⟨∑ i : Fin k, (wFn i : ZMod (F.order d)) • cs i,
        ∑ i : Fin k, (wFn i : ZMod (F.order d)) • ds i⟩ :=
@@ -1404,9 +1406,11 @@ theorem toOuterMeasure_composite_collision_le (F : PrimeOrderGroupFamily) (d : F
       simp [hf i, eqv, Equiv.piCongrLeft'_apply, e]
     simp only [computeComposites,
       hsum cs (fun i => stmt.Cs[i]) (fun i => by
-        simp only [stmt, Fin.getElem_fin, List.getElem_ofFn]; rfl),
+        simp only [stmt, Fin.getElem_fin, List.getElem_ofFn]
+        rfl),
       hsum ds (fun i => stmt.Ds[i.cast stmt.length_eq]) (fun i => by
-        simp only [stmt, Fin.getElem_fin, List.getElem_ofFn, Fin.val_cast]; rfl)]
+        simp only [stmt, Fin.getElem_fin, List.getElem_ofFn, Fin.val_cast]
+        rfl)]
   have heq :
       (PMF.uniformOfFintype (Fin k → ZMod (F.order d))).toOuterMeasure
           {c : Fin k → ZMod (F.order d) | ∑ i, c i • ds i = sk • ∑ i, c i • cs i} =

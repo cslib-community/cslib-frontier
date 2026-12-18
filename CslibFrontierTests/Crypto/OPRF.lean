@@ -480,7 +480,9 @@ example {optSt : Option OPRF1BlindState}
       true :=
   wordProtocolFinalize_wordProtocolBlindEvaluate_wordProtocolBlind schnorrDecodableGroups
     (d23Cfg .poprf) d23H 3 [1] [1, 2] (schnorrDecodableGroups.generator_ne_zero d23) rfl
-    (by decide) (fun _ => by decide) (fun _ _ => by simp only; decide) (d23_hSer .poprf)
+    (by decide) (fun _ => by decide) (fun _ _ => by
+      simp only
+      decide) (d23_hSer .poprf)
     (fun _ => d23_hSeedLen) hSt hEval
 
 /-- Concrete `d23` checks of individual mode correctness theorems (`wordProtocol_correct_oprf`,
@@ -599,30 +601,38 @@ example :
         okSt [false, true] (some ⟨0, 0⟩) = none ∧
       wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .poprf) d23H [false, true] [1] [1, 2]
         okSt [false, true] (some ⟨0, 0⟩) = none := by
-  refine ⟨wordProtocolBlind_eq_pure_none_of_wordCheckNonzero_false 4
-      (by simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]; decide),
+  refine ⟨wordProtocolBlind_eq_pure_none_of_wordCheckNonzero_false 4 (by
+      simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+      decide),
     wordProtocolBlindEvaluate_poprf_eq_none_of_zero_tweak 4 rfl 8 _ _ rfl (by decide),
     wordProtocolBlindEvaluateBatch_poprf_eq_none_of_zero_tweak 4 rfl 8 _ [] rfl (by decide),
     wordProtocolFinalize_eq_none_of_request_wordCheckNonzero_false (d23Cfg .oprf) _ _ _ _ _ _ _
-      (by simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]; decide),
+      (by
+        simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+        decide),
     by
       have h1 := wordProtocolFinalizeBatch_singleton schnorrDecodableGroups d23 (d23Cfg .oprf) d23H
         [false, true] [1] [] ⟨1, [true]⟩ [false, true] none
       rw [wordProtocolFinalize_eq_none_of_request_wordCheckNonzero_false (d23Cfg .oprf) _ _ _ _ _ _
-        _ (by simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]; decide)] at h1
+        _ (by
+          simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+          decide)] at h1
       exact h1,
-    wordProtocolFinalize_eq_none_of_wordCheckNonzero_false (d23Cfg .oprf) _ _ _ _ _ _
-      (by simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]; decide),
-    wordProtocolFinalize_voprf_eq_none_of_pk_wordCheckNonzero_false rfl _ _ _ _ _ _
-      (by simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]; decide),
+    wordProtocolFinalize_eq_none_of_wordCheckNonzero_false (d23Cfg .oprf) _ _ _ _ _ _ (by
+      simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+      decide),
+    wordProtocolFinalize_voprf_eq_none_of_pk_wordCheckNonzero_false rfl _ _ _ _ _ _ (by
+      simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+      decide),
     by
       simp only [wordProtocolFinalizeBatch, d23Cfg, GroupWireConfig.ofI2osp, List.length_nil,
         List.map_nil, List.all_nil, WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
       decide,
     wordProtocolFinalize_voprf_eq_none_of_bad_proof rfl _ _ _ _ _ _ _ (fun _ h => by cases h),
-    wordProtocolFinalize_poprf_eq_none_of_tpk_wordCheckNonzero_false rfl _ _ _ rfl _ _ _
-      (by simp only [WordPPT.wordCheckNonzero, WordPPT.wordPoprfTweakedPK,
-          schnorrDecodableGroups_isElem]; decide),
+    wordProtocolFinalize_poprf_eq_none_of_tpk_wordCheckNonzero_false rfl _ _ _ rfl _ _ _ (by
+      simp only [WordPPT.wordCheckNonzero, WordPPT.wordPoprfTweakedPK,
+        schnorrDecodableGroups_isElem]
+      decide),
     wordProtocolFinalize_poprf_eq_none_of_bad_proof rfl _ _ _ rfl _ _ _ (fun _ h => by
       cases h
       cases hv : wordDleqVerifyProof schnorrDecodableGroups d23 (d23Cfg .poprf) d23H
@@ -731,10 +741,18 @@ example {pk₂ : schnorrDecodableGroups.Carrier d23}
   have h := wordDleq_wire_challengeInput_injective
     (schnorrDecodableGroups.isElem_encode d23 (schnorrDecodableGroups.generator d23))
     (schnorrDecodableGroups.isElem_encode d23 pk₂)
-    (by rw [schnorrDecodableGroups_isElem]; decide) hm₂
-    (by rw [schnorrDecodableGroups_isElem]; decide) hz₂
-    (by rw [schnorrDecodableGroups_isElem]; decide) ht2₂
-    (by rw [schnorrDecodableGroups_isElem]; decide) ht3₂ h₁ h₂
+    (by
+      rw [schnorrDecodableGroups_isElem]
+      decide) hm₂
+    (by
+      rw [schnorrDecodableGroups_isElem]
+      decide) hz₂
+    (by
+      rw [schnorrDecodableGroups_isElem]
+      decide) ht2₂
+    (by
+      rw [schnorrDecodableGroups_isElem]
+      decide) ht3₂ h₁ h₂
   exact ⟨schnorrDecodableGroups.encode_injective d23 h.1, h.2⟩
 
 /-- Concrete `d23` lazy-ROM completeness (`wordDleqRomVerify_complete`), ROM invalid-scalar
