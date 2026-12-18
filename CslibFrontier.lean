@@ -12790,7 +12790,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MirrorSets
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Dependent
 public import CslibFrontier.Crypto.Protocols.BulletproofRange
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
-public import CslibFrontier.Computability.WordRAM.Trace.RegisterDispatch
 public import CslibFrontier.Computability.Circuit.Frontier.Rectangle
 public import CslibFrontier.Probability.RankDecoder
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic

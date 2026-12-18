@@ -21,7 +21,8 @@ import CslibFrontier.Computability.Circuit.Simps
 Inputs and outputs are arranged in consecutive blocks. A family of circuits runs its members on
 disjoint blocks and adds their gate counts and arbitrary weighted costs exactly. Replication is
 the constant family: it preserves sharing between the outputs of each copy, and multiplies both
-gate count and arbitrary weighted cost exactly.
+gate count and arbitrary weighted cost exactly. `Circuit.mapBatch` feeds each replica one
+output block of a shared circuit paired with a separate input block.
 Keeping a positive initial batch requires only input and output wiring. The resulting minimum
 cost is monotone even at zero copies, where a separate empty circuit suffices.
 A family on shared inputs can also be concatenated at the sum of its members' complexities,
@@ -175,6 +176,41 @@ theorem cost_program_replicate (c : Circuit σ n m) (k : ℕ) (cost : σ.Op → 
 @[simp] theorem size_replicate (c : Circuit σ n m) (k : ℕ) :
     (c.replicate k).size = k * c.size := by
   simpa only [Program.cost_const, one_mul] using c.cost_program_replicate k (fun _ => 1)
+
+/-- Interleave one batch row and its auxiliary input block at each time slot. -/
+def batchPins (t q n : ℕ) : Fin (t * (q + n)) → Fin (t * q + t * n) :=
+  fun ij =>
+    let pair := finProdFinEquiv.symm ij
+    Fin.addCases (fun i => Fin.castAdd _ (finProdFinEquiv (pair.1, i)))
+      (fun i => Fin.natAdd _ (finProdFinEquiv (pair.1, i))) pair.2
+
+/-- Feed one shared batch and each slot's auxiliary bits into a replicated circuit. -/
+def mapBatch {a q n m : ℕ} (t : ℕ) (batch : Circuit σ (t * a) (t * q))
+    (c : Circuit σ (q + n) m) : Circuit σ (t * a + t * n) (t * m) :=
+  (c.replicate t).comp ((Circuit.wiring σ (batchPins t q n)).comp
+    ((batch.comp (Circuit.wiring σ (Fin.castAdd _))).append
+      (Circuit.wiring σ (Fin.natAdd (t * a)))))
+
+/-- Interleaving slots costs only the shared circuit and the replicated per-row gates. -/
+@[simp] theorem size_mapBatch {a q n m : ℕ} (t : ℕ) (batch : Circuit σ (t * a) (t * q))
+    (c : Circuit σ (q + n) m) :
+    (mapBatch t batch c).size = batch.size + t * c.size := by simp [mapBatch]
+
+/-- The interleaving feeds each batch row and the corresponding auxiliary block together. -/
+theorem block_mapBatch {a q n m : ℕ} (t : ℕ) (batch : Circuit σ (t * a) (t * q))
+    (c : Circuit σ (q + n) m) (I : Interpretation σ U)
+    (x : Fin (t * a) → U) (xs : Fin (t * n) → U)
+    (j : Fin t) :
+    BitString.block ((mapBatch t batch c).eval I (Fin.append x xs)) j =
+      c.eval I (Fin.append (BitString.block (batch.eval I x) j)
+        (BitString.block xs j)) := by
+  simp only [mapBatch, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring,
+    Circuit.eval_replicate, block_blockMap, Function.comp_def, Fin.append_left, Fin.append_right]
+  apply congrArg (c.eval I)
+  funext i
+  refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;>
+    simp only [BitString.block_apply, batchPins, Equiv.symm_apply_apply, Fin.addCases_left,
+      Fin.addCases_right, Fin.append_left, Fin.append_right]
 
 /-- Single-output copies, with one output per input block. -/
 def replicateScalar (c : Circuit σ n 1) (k : ℕ) : Circuit σ (k * n) k :=
