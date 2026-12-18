@@ -919,7 +919,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaHorner
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Walk
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.ListOps
-public import CslibFrontier.Probability.MaskingChiSquare
 public import CslibFrontier.Foundations.Analysis.Lattice.TensorProductRankTwo
 public import CslibFrontier.Computability.Complexity.Classes.IP.PerfectSoundness
 public import CslibFrontier.Foundations.Analysis.RateExponent
@@ -13474,7 +13473,6 @@ public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Closure
 public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
 public import CslibFrontier.Computability.Complexity.ExplicitRamsey
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
-public import CslibFrontier.Probability.MaskingJoint
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
