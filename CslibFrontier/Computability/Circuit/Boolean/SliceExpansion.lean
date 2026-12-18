@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Foundations.Data.BitString.Counter
 
 /-!
@@ -78,6 +76,15 @@ theorem eval_expand (n words k : ℕ) (s : ℕ → Slice) (x : BitString n) (i :
       ((s (i.val / k)).value (List.ofFn x)).testBit (i.val % k) := by
   rw [expand, eval_substituteCircuit]
   exact pin_eq ..
+
+-- Only bit two remains in the input. The field pads it with two zeros,
+-- then the zero-width descriptor emits the literal six, least significant bit first.
+private example :
+    let s : ℕ → Slice := fun i => if i = 0 then ⟨2, 3, 0⟩ else ⟨0, 0, 6⟩
+    let x : BitString 3 := fun i => decide (i.val = 2)
+    List.ofFn ((expand 3 2 3 s).eval interpretation x) =
+      [true, false, false, false, true, true] := by
+  decide
 
 /-- Compute every output reference in native polynomial time from the arities and the
 offset, width and value of each numbered output field. -/
