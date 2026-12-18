@@ -6010,6 +6010,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTellBoot
 public import CslibFrontier.Probability.JohnsonLindenstrauss.Modular
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Liveness
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailBound
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VariableWidthNetwork
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 public import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
