@@ -96,6 +96,15 @@ theorem readCut_rawCut {outside hidden size : ℕ} (f : FieldRef outside hidden 
   | exterior s => exact congrArg (· ++ List.replicate padding false) (list_read_slice s exterior)
   | internal s => exact congrArg (· ++ List.replicate padding false) (list_read_slice s guess)
 
+-- The hidden slice ends at the tape boundary. The empty slice emits only padding.
+private example :
+    let last : FieldRef 2 2 1 := .internal ⟨1, by decide⟩
+    let empty : FieldRef 2 2 0 := .exterior ⟨2, by decide⟩
+    let tapes := ([true, false], [false, true])
+    readCut (last.rawCut 1, tapes) = [true, false] ∧
+      readCut (empty.rawCut 2, tapes) = [false, false] := by
+  decide
+
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 
 end
