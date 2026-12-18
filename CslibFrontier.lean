@@ -4080,6 +4080,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityInput
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.CorruptSender
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck.Core
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConvexHull
 public import CslibFrontier.Foundations.BooleanAnalysis.Unate
 public import CslibFrontier.Foundations.Data.Finset.PowerSum
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
@@ -7059,7 +7060,6 @@ public import CslibFrontier.Foundations.Data.BitString.HeavyCover
 public import CslibFrontier.Probability.KWiseIndependent.Coupling
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.KwProtocol
 public import CslibFrontier.Computability.Languages.PrefixFractional
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TriangleDiagonal
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveSigningSimulation
 public import CslibFrontier.Computability.WordRAM.ArrayCompare
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation
