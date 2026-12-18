@@ -283,6 +283,42 @@ private theorem gridDrawing_edge_eq_of_endpoint_lookups (F : Formula n)
     (gridDrawing_position_inj F onV hv
       (Option.some.inj (finish.symm.trans (last.trans (gridDrawing_position_lookup F hv)))))
 
+private theorem gridDrawing_indices_eq_of_endpoint_lookups (F : Formula n)
+    {i j : Fin (directedGraph F).edges.length} {u v : ℕ}
+    (edge : (u, v) ∈ (directedGraph F).edges)
+    {test : ℕ × ℕ → Bool} (count : (directedGraph F).edges.countP test = 1)
+    (accept : test (u, v) = true)
+    (head : ((gridDrawing F).routes.getD i.val []).head? = (gridDrawing F).positions[u]?)
+    (last : ((gridDrawing F).routes.getD i.val []).getLast? = (gridDrawing F).positions[v]?)
+    (sameHead : ((gridDrawing F).routes.getD i.val []).head? =
+      ((gridDrawing F).routes.getD j.val []).head?)
+    (sameLast : ((gridDrawing F).routes.getD i.val []).getLast? =
+      ((gridDrawing F).routes.getD j.val []).getLast?) : i = j := by
+  have ei := gridDrawing_edge_eq_of_endpoint_lookups F i.isLt edge head last
+  have ej := gridDrawing_edge_eq_of_endpoint_lookups F j.isLt edge
+    (sameHead.symm.trans head) (sameLast.symm.trans last)
+  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
+  refine (unique i ?_).trans (unique j ?_).symm
+  · change test (directedGraph F).edges[i.val] = true
+    rwa [ei]
+  · change test (directedGraph F).edges[j.val] = true
+    rwa [ej]
+
+private theorem gridDrawing_indices_eq_of_drawn (F : Formula n)
+    {r : Route} {u v : ℕ} (edge : (u, v) ∈ (directedGraph F).edges)
+    (head : r.head? = (gridVertexPositions F)[u]?)
+    (last : r.getLast? = (gridVertexPositions F)[v]?)
+    {test : ℕ × ℕ → Bool} (count : (directedGraph F).edges.countP test = 1)
+    (accept : test (u, v) = true)
+    {i j : Fin (directedGraph F).edges.length}
+    (hi : (gridDrawing F).routes.getD i.val [] = r)
+    (hj : (gridDrawing F).routes.getD j.val [] = r) : i = j := by
+  rw [← gridDrawing_positions] at head last
+  have same := hi.trans hj.symm
+  exact gridDrawing_indices_eq_of_endpoint_lookups F edge count accept
+    ((congrArg List.head? hi).trans head) ((congrArg List.getLast? hi).trans last)
+    (congrArg List.head? same) (congrArg List.getLast? same)
+
 /-- If either endpoint is an added tile vertex, the ordered endpoints of a
 selected route determine its edge occurrence. -/
 private theorem gridDrawing_index_eq_of_added_endpoint (F : Formula n)
@@ -296,12 +332,10 @@ private theorem gridDrawing_index_eq_of_added_endpoint (F : Formula n)
       ((gridDrawing F).routes.getD j.val []).getLast?) : i = j := by
   have edge := List.getElem_mem i.isLt
   obtain ⟨_, _, start, finish, _⟩ := gridDrawing_route F i.isLt
-  have eq := gridDrawing_edge_eq_of_endpoint_lookups F j.isLt edge
-    (head.symm.trans start) (last.symm.trans finish)
   have count := added.elim (fun src => directedGraph_count_added_arc F src edge)
     (fun dst => directedGraph_count_arc_to_added F dst edge)
-  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
-  exact (unique i (beq_iff_eq.mpr rfl)).trans (unique j (beq_iff_eq.mpr eq)).symm
+  exact gridDrawing_indices_eq_of_endpoint_lookups F edge count (beq_iff_eq.mpr rfl)
+    start finish head last
 
 /-- If two distinct listed occurrences are drawn by bare tile arcs and the first
 starts at an added vertex, their routes meet only at a shared endpoint. -/
@@ -611,7 +645,6 @@ private theorem gridDrawing_indices_eq_of_clauseCap (F : Formula n) (c : Fin F.l
   let e := ThreeOr.capGraph.edges[k.val]
   let u := 24 * c.val + e.1
   let v := 24 * c.val + e.2
-  let cap := (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse
   have listedCap : e ∈ ThreeOr.capGraph.edges := List.getElem_mem k.isLt
   rw [ThreeOr.capGraph_edges] at listedCap
   obtain ⟨a, _, ha⟩ := List.mem_flatMap.mp listedCap
@@ -620,16 +653,8 @@ private theorem gridDrawing_indices_eq_of_clauseCap (F : Formula n) (c : Fin F.l
     dsimp only [u, v]
     rw [← he]
     exact directedGraph_count_clause_cap_arc F c hb
-  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
   obtain ⟨edge, _, _, head, last, _⟩ := clauseCapRoute_draws_arc F c k
-  rw [← gridDrawing_positions] at head last
-  have identify (t : Fin (directedGraph F).edges.length)
-      (atCap : (gridDrawing F).routes.getD t.val [] = cap) :
-      (directedGraph F).edges[t.val] = (u, v) :=
-    gridDrawing_edge_eq_of_endpoint_lookups F t.isLt edge
-      ((congrArg List.head? atCap).trans head) ((congrArg List.getLast? atCap).trans last)
-  exact (unique i (beq_iff_eq.mpr (identify i hi))).trans
-    (unique j (beq_iff_eq.mpr (identify j hj))).symm
+  exact gridDrawing_indices_eq_of_drawn F edge head last count (beq_iff_eq.mpr rfl) hi hj
 
 /-- The closing route, clause bridges and caps, and host transfers whose contacts
 with all other listed routes are already certified. -/
@@ -786,24 +811,6 @@ private theorem GridRelayConnector.at_relayExit {F : Formula n} {r : Route}
       omega
     exact ⟨station, _, label.symm ▸ edge, label.symm ▸ head.symm, last.symm⟩
 
-private theorem gridDrawing_indices_eq_of_drawn (F : Formula n)
-    {r : Route} {u v : ℕ} (edge : (u, v) ∈ (directedGraph F).edges)
-    (head : r.head? = (gridVertexPositions F)[u]?)
-    (last : r.getLast? = (gridVertexPositions F)[v]?)
-    {test : ℕ × ℕ → Bool} (count : (directedGraph F).edges.countP test = 1)
-    (accept : test (u, v) = true)
-    {i j : Fin (directedGraph F).edges.length}
-    (hi : (gridDrawing F).routes.getD i.val [] = r)
-    (hj : (gridDrawing F).routes.getD j.val [] = r) : i = j := by
-  rw [← gridDrawing_positions] at head last
-  have selected (k : Fin (directedGraph F).edges.length)
-      (atRoute : (gridDrawing F).routes.getD k.val [] = r) :
-      test (directedGraph F).edges[k.val] = true := by
-    rw [gridDrawing_edge_eq_of_endpoint_lookups F k.isLt edge
-      ((congrArg List.head? atRoute).trans head) ((congrArg List.getLast? atRoute).trans last)]
-    exact accept
-  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
-  exact (unique i (selected i hi)).trans (unique j (selected j hj)).symm
 
 private theorem GridRelayConnector.index_eq {F : Formula n} {r : Route}
     (kind : GridRelayConnector F r) {i j : Fin (directedGraph F).edges.length}
@@ -986,10 +993,10 @@ private theorem GridVariableConnector.index_eq {F : Formula n} {r : Route}
       (congrArg List.head? same) (congrArg List.getLast? same)
   cases kind with
   | fanRelay lane exit => exact withTile (fanRelayLinkRoute_internal_endpoint_lookup F lane exit)
-  | fanNext a b adjacent _ =>
-    exact withTile (exit := true) (fanTileLinkRoute_internal_endpoint_lookup F a b adjacent)
-  | fanStation lane exit _ =>
-    exact withTile (stationFanLinkRoute_internal_endpoint_lookup F lane exit)
+  | fanNext a b adjacent same =>
+    exact withTile (exit := true) (fanTileLinkRoute_internal_endpoint_lookup F a b adjacent same)
+  | fanStation lane exit extreme =>
+    exact withTile (stationFanLinkRoute_internal_endpoint_lookup F lane exit extreme)
   | complement v positive exit =>
     exact withTile (complementStationRoute_internal_endpoint_lookup F v positive exit)
   | emptyStation v positive empty =>

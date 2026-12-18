@@ -1775,10 +1775,7 @@ private theorem gridVertexPositions_fanStation (F : Formula n)
   have h := gridVertexPositions_signedVariable F key.1.castSucc key.2 exit
   simpa only [Base.signedVariable, Fin.lastCases_castSucc, rank] using h
 
-/-- A station join at the first or last occurrence of a signed variable draws
-the corresponding boundary arc of the numbered compiler output. An entering link
-identifies the source and the installed destination of its alternate slot. -/
-theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
+private theorem stationFanLinkRoute_numbered_arc (F : Formula n) (lane : Fin (grouped F).length)
     (exit : Bool)
     (extreme : ∀ j : Fin (grouped F).length,
       target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
@@ -1788,6 +1785,8 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
     let name : Name F := .variable key.1 key.2
     ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[v]? = r.getLast? ∧
+      (Numbering.baseNumbering F.length (relayNames F).length n).size ≤
+        (if exit then u else v) ∧
       (exit = false → u = Numbering.branchNumber name ∧
         let out := routedGraph F
         ((numbering F).encode (out.graph.dest (out.original (Base.vertex name)) true)).val =
@@ -1809,21 +1808,45 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
     rw [tag, Numbering.encode_baseVertex] at edge
     rw [tag] at dest
     have valid := stationFanLinkRoute_entry_valid F lane extreme
-    refine ⟨_, _, edge, ?_, ?_, fun _ => ⟨rfl, dest⟩⟩
+    refine ⟨_, _, edge, ?_, ?_, ?_, fun _ => ⟨rfl, dest⟩⟩
     · rw [valid.1]
       exact gridVertexPositions_fanStation F lane false
     · rw [valid.2.1]
       exact gridVertexPositions_patch_internal F before after tile plan (op.entryOffset port)
+    · change _ ≤ _ + _ + _
+      omega
   · have edge := mem_directedGraph_tile_exit_to_base F _ _ op program port
       (instructions_avoid (beforeAway extreme))
     dsimp only at edge
     rw [tag, Numbering.encode_baseVariable_dest] at edge
     have valid := stationFanLinkRoute_exit_valid F lane extreme
-    refine ⟨_, _, edge, ?_, ?_, fun h => by contradiction⟩
+    refine ⟨_, _, edge, ?_, ?_, ?_, fun h => by contradiction⟩
     · rw [valid.1]
       exact gridVertexPositions_patch_internal F before after tile plan (op.exitOffset port)
     · rw [valid.2.1]
       exact gridVertexPositions_fanStation F lane true
+    · change _ ≤ _ + _ + _
+      omega
+
+/-- A station join at the first or last occurrence of a signed variable draws
+the corresponding boundary arc of the numbered compiler output. An entering link
+identifies the source and the installed destination of its alternate slot. -/
+theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool)
+    (extreme : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+      if exit then j ≤ lane else lane ≤ j) :
+    let r := stationFanLinkRoute F lane exit
+    let key := target F (grouped F)[lane.val]
+    let name : Name F := .variable key.1 key.2
+    ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[v]? = r.getLast? ∧
+      (exit = false → u = Numbering.branchNumber name ∧
+        let out := routedGraph F
+        ((numbering F).encode (out.graph.dest (out.original (Base.vertex name)) true)).val =
+          v) := by
+  obtain ⟨u, w, arc, head, last, _, dest⟩ := stationFanLinkRoute_numbered_arc F lane exit extreme
+  exact ⟨u, w, arc, head, last, dest⟩
 
 /-- A signed station with no occurrence tile retains its alternate slot.
 The straight rail route draws that arc, also for either spare station, and the
@@ -1910,15 +1933,14 @@ private theorem complementStationRoute_exit_end (F : Formula n) (v : Fin (n + 1)
     ((congrArg some (complementTerminal F v positive true)).trans
       (gridVertexPositions_signedVariable F v positive true).symm)
 
-/-- The complement boundary route draws the basic slot's entry or exit arc in the
-numbered output, including for either branch of the spare pair. An entering route
-identifies the source and installed destination of the basic slot. -/
-theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
+private theorem complementStationRoute_numbered_arc (F : Formula n) (v : Fin (n + 1))
     (positive exit : Bool) :
     let r := complementStationRoute F v positive exit
     let name : Name F := Base.signedVariable v positive
     ∃ u w, (u, w) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[w]? = r.getLast? ∧
+      (Numbering.baseNumbering F.length (relayNames F).length n).size ≤
+        (if exit then u else w) ∧
       (exit = false → u = Numbering.branchNumber name ∧
         let out := routedGraph F
         ((numbering F).encode (out.graph.dest (out.original (Base.vertex name)) false)).val =
@@ -1944,7 +1966,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
     dsimp only at edge dest
     rw [tag, Numbering.encode_baseVertex] at edge
     rw [tag] at dest
-    refine ⟨_, _, edge, ?_, ?_, fun _ => ⟨rfl, dest⟩⟩
+    refine ⟨_, _, edge, ?_, ?_, ?_, fun _ => ⟨rfl, dest⟩⟩
     · change _ = arc.route.head?
       rw [arc.start]
       exact (gridVertexPositions_signedVariable F v positive false).trans
@@ -1952,16 +1974,36 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
     · change _ = arc.route.getLast?
       rw [arc.finish]
       exact gridVertexPositions_patch_internal F before after tile plan (op.entryOffset i)
+    · change _ ≤ _ + _ + _
+      omega
   · let arc := tile.exitArc i
     have edge := mem_directedGraph_tile_exit_to_base F _ _ op program i
       (avoidance fun _ hp => List.mem_append_left _ hp)
     dsimp only at edge
     rw [tag, Numbering.encode_baseSignedVariable_dest] at edge
-    refine ⟨_, _, edge, ?_, ?_, fun h => by contradiction⟩
+    refine ⟨_, _, edge, ?_, ?_, ?_, fun h => by contradiction⟩
     · change _ = arc.route.head?
       rw [arc.start]
       exact gridVertexPositions_patch_internal F before after tile plan (op.exitOffset i)
     · exact (complementStationRoute_exit_end F v positive).symm
+    · change _ ≤ _ + _ + _
+      omega
+
+/-- The complement boundary route draws the basic slot's entry or exit arc in the
+numbered output, including for either branch of the spare pair. An entering route
+identifies the source and installed destination of the basic slot. -/
+theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
+    (positive exit : Bool) :
+    let r := complementStationRoute F v positive exit
+    let name : Name F := Base.signedVariable v positive
+    ∃ u w, (u, w) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[w]? = r.getLast? ∧
+      (exit = false → u = Numbering.branchNumber name ∧
+        let out := routedGraph F
+        ((numbering F).encode (out.graph.dest (out.original (Base.vertex name)) false)).val =
+          w) := by
+  obtain ⟨u, w, arc, head, last, _, dest⟩ := complementStationRoute_numbered_arc F v positive exit
+  exact ⟨u, w, arc, head, last, dest⟩
 
 private theorem firstStationFanLane (F : Formula n) (name : Name F)
     (used : ∃ o ∈ grouped F, name = .variable (target F o).1 (target F o).2) :
@@ -3826,6 +3868,21 @@ private theorem fanRoute_disjoint_internal {F : Formula n} (lane : Fin (grouped 
     push_cast at bound
     linarith only [lower, bound]
 
+private theorem internal_endpoint_lookup_of_numbered_arc (F : Formula n)
+    (exit : Bool) {r : Route} {u v : ℕ} (edge : (u, v) ∈ (directedGraph F).edges)
+    (head : (gridVertexPositions F)[u]? = r.head?)
+    (last : (gridVertexPositions F)[v]? = r.getLast?)
+    (added : (Numbering.baseNumbering F.length (relayNames F).length n).size ≤
+      (if exit then u else v)) :
+    ∃ k, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ k ∧
+      (if exit then r.head? else r.getLast?) = (gridVertexPositions F)[k]? ∧
+      k < (gridVertexPositions F).length := by
+  have ⟨hu, hv⟩ := directedGraph_endpoints_declared F edge
+  rw [length_gridVertexPositions]
+  cases exit
+  · exact ⟨v, added, last.symm, mem_listed_vertex.mp hv⟩
+  · exact ⟨u, added, head.symm, mem_listed_vertex.mp hu⟩
+
 /-- The internal endpoint of a final-relay fan connector reads an added grid vertex. -/
 theorem fanRelayLinkRoute_internal_endpoint_lookup (F : Formula n)
     (lane : Fin (grouped F).length) (exit : Bool) :
@@ -3835,15 +3892,7 @@ theorem fanRelayLinkRoute_internal_endpoint_lookup (F : Formula n)
       v < (gridVertexPositions F).length := by
   obtain ⟨_, _, _, internal, edge, start, finish, added, _⟩ :=
     fanRelayLinkRoute_numbered_arc F lane exit
-  have declared := directedGraph_endpoints_declared F edge
-  refine ⟨internal, added, ?_, ?_⟩
-  · cases exit
-    · exact finish.symm
-    · exact start.symm
-  · rw [length_gridVertexPositions]
-    cases exit
-    · exact mem_listed_vertex.mp declared.2
-    · exact mem_listed_vertex.mp declared.1
+  cases exit <;> exact internal_endpoint_lookup_of_numbered_arc F _ edge start finish added
 
 /-- A variable connector and a wholly internal tile arc can meet only at
 a common internal endpoint. -/
@@ -4202,37 +4251,30 @@ theorem emptyStationRoute_arc_count (F : Formula n) (v : Fin (n + 1)) (positive 
   rw [Numbering.encode_baseVertex] at count
   exact count (emptyStationRoute_draws_arc F v positive empty).1
 
-/-- A joined link between two consecutive fan tiles starts at an added vertex. -/
+/-- A numbered link between consecutive fan tiles starts at an added vertex. -/
 theorem fanTileLinkRoute_internal_endpoint_lookup (F : Formula n) (a b : Fin (grouped F).length)
-    (adjacent : a.val + 1 = b.val) :
+    (adjacent : a.val + 1 = b.val)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val]) :
     ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
       (fanTileLinkRoute F a b).head? = (gridVertexPositions F)[v]? ∧
       v < (gridVertexPositions F).length := by
-  obtain ⟨before, after, plan⟩ := placedPatches_adjacent_fan F a b adjacent
-  let tile := fanPatch F a
-  let offset := tile.instruction.exitOffset (fanVariablePort F a)
-  obtain ⟨v, bound, pos, hv⟩ :=
-    gridVertexPositions_added_lookup F (before ++ [fanPatch F b]) after tile plan offset
-  exact ⟨v, bound, (fanTileLinkRoute_valid F a b adjacent).1.trans pos.symm, hv⟩
+  obtain ⟨_, _, _, edge, head, last⟩ := fanTileLinkRoute_draws_arc F a b adjacent same
+  exact internal_endpoint_lookup_of_numbered_arc F true edge head last (by
+    change _ ≤ _ + _ + _
+    omega)
 
-/-- The endpoint of a station join in its fan tile reads an added grid vertex. -/
+/-- The endpoint of a numbered station join in its fan tile reads an added grid vertex. -/
 theorem stationFanLinkRoute_internal_endpoint_lookup (F : Formula n)
-    (lane : Fin (grouped F).length) (exit : Bool) :
+    (lane : Fin (grouped F).length) (exit : Bool)
+    (extreme : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+      if exit then j ≤ lane else lane ≤ j) :
     ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
       (if exit then (stationFanLinkRoute F lane exit).head?
         else (stationFanLinkRoute F lane exit).getLast?) = (gridVertexPositions F)[v]? ∧
       v < (gridVertexPositions F).length := by
-  obtain ⟨before, after, plan, _, _⟩ := placedPatches_split_fan F lane
-  let tile := fanPatch F lane
-  let port := fanVariablePort F lane
-  let offset := if exit then tile.instruction.exitOffset port else tile.instruction.entryOffset port
-  obtain ⟨v, bound, pos, hv⟩ := gridVertexPositions_added_lookup F before after tile plan offset
-  refine ⟨v, bound, ?_, hv⟩
-  rw [pos]
-  have ends := (stationFanLinkRoute_join F lane exit).2.2
-  cases exit
-  · exact ends.2.1.trans (fanVariableEntryArc F lane).finish
-  · exact ends.1.trans (fanVariableExitArc F lane).start
+  obtain ⟨_, _, edge, head, last, added, _⟩ := stationFanLinkRoute_numbered_arc F lane exit extreme
+  exact internal_endpoint_lookup_of_numbered_arc F exit edge head last added
 
 /-- The endpoint of a complement route in its tile reads an added grid vertex. -/
 theorem complementStationRoute_internal_endpoint_lookup (F : Formula n) (v : Fin (n + 1))
@@ -4241,16 +4283,8 @@ theorem complementStationRoute_internal_endpoint_lookup (F : Formula n) (v : Fin
       (if exit then (complementStationRoute F v positive exit).head?
         else (complementStationRoute F v positive exit).getLast?) = (gridVertexPositions F)[i]? ∧
       i < (gridVertexPositions F).length := by
-  obtain ⟨before, after, plan, _⟩ := placedPatches_split_complement F v
-  let tile := complementPatch F v
-  let port := complementPort F v positive
-  let offset := if exit then tile.instruction.exitOffset port else tile.instruction.entryOffset port
-  obtain ⟨i, bound, pos, hi⟩ := gridVertexPositions_added_lookup F before after tile plan offset
-  refine ⟨i, bound, ?_, hi⟩
-  rw [pos]
-  cases exit
-  · exact (tile.entryArc port).finish
-  · exact (tile.exitArc port).start
+  obtain ⟨_, _, edge, head, last, added, _⟩ := complementStationRoute_numbered_arc F v positive exit
+  exact internal_endpoint_lookup_of_numbered_arc F exit edge head last added
 
 private abbrev InStationBand (F : Formula n) (rank : ℕ) (p : ℝ × ℝ) : Prop :=
   ((variableRailPoint F rank false).2 : ℝ) ≤ p.2 ∧
