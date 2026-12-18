@@ -8,13 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
-public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.InsertionCount
+public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import CslibFrontier.Probability.FlagInsertion
-import Mathlib.LinearAlgebra.Vandermonde
-public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.InsertionCount
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
 # One Vandermonde matrix with small integrated rank loss
@@ -51,7 +53,8 @@ average integrated losses, and some order is no worse than the average.
 
 ## Main results
 
-* `Cslib.SubspaceExpr.exists_vandermonde_rankLoss_le`.
+* `Cslib.SubspaceExpr.exists_vandermonde_rankLoss_le` bounds both losses on the central window.
+* `Cslib.SubspaceExpr.exists_vandermonde_rankLoss_le_of_tails` extends the bound to larger windows.
 
 ## References
 
@@ -62,6 +65,8 @@ average integrated losses, and some order is no worse than the average.
 public section
 
 open Finset MeasureTheory Set
+open Cslib.ForMathlib.Real (max_sub_zero_le_sq_div)
+open Cslib.ForMathlib.AntitoneOn (intervalIntegrable_of_ici)
 open scoped BigOperators
 
 namespace Cslib.SubspaceExpr
@@ -71,7 +76,7 @@ private theorem intervalIntegral_le_of_exp_tail {K : ℝ → ℝ} {M D T : ℝ}
     (hM : 0 ≤ M) (hD : 0 ≤ D) (hT : 2 * M ≤ T)
     (hK : AntitoneOn K (Ici 0)) (htail : ∀ t, 2 * M ≤ t → K t ≤ D * Real.exp (M - t)) :
     ∫ t in 2 * M..T, K t ≤ D * Real.exp (-M) := by
-  have hint := AntitoneOn.intervalIntegrable_of_ici hK (by positivity : 0 ≤ 2 * M) hT
+  have hint := intervalIntegrable_of_ici hK (by positivity : 0 ≤ 2 * M) hT
   calc ∫ t in 2 * M..T, K t ≤ ∫ t in 2 * M..T, D * Real.exp (M - t) :=
         intervalIntegral.integral_mono_on hT hint
           (Continuous.intervalIntegrable (by fun_prop) _ _)
@@ -206,7 +211,7 @@ private theorem dyadic_rank_gap_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 
     have shift : σ * (x + N * c - b) = σ * x - v := by
       rw [offset]
       linear_combination -v * hsq
-    simpa only [g, shift, mul_pow, hsq, one_mul] using Real.max_sub_zero_le_sq_div (σ * x) hv
+    simpa only [g, shift, mul_pow, hsq, one_mul] using max_sub_zero_le_sq_div (σ * x) hv
   have per (π : Equiv.Perm (Fin N)) :
       (if positive then ∑ i, D.dim (H i) else (b : ℝ)) - rank π ≤
         1 + (Flag.prefixFlag H π c N le_rfl).expect D g := by
@@ -340,8 +345,8 @@ theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
   have hsplit : ∀ {K' : ℝ → ℝ}, AntitoneOn K' (Ici 0) →
       ∫ s in (0 : ℝ)..T, K' s = (∫ s in (0 : ℝ)..2 * M, K' s) + ∫ s in 2 * M..T, K' s :=
     fun hK => (intervalIntegral.integral_add_adjacent_intervals
-      (AntitoneOn.intervalIntegrable_of_ici hK le_rfl h2M)
-      (AntitoneOn.intervalIntegrable_of_ici hK h2M hT)).symm
+      (intervalIntegrable_of_ici hK le_rfl h2M)
+      (intervalIntegrable_of_ici hK h2M hT)).symm
   have hNnn : (0 : ℝ) ≤ N := Nat.cast_nonneg N
   have hbnn : (0 : ℝ) ≤ b := Nat.cast_nonneg b
   have hrk0 : ∀ s, 0 ≤ vandRank D b H t s := fun s => D.dim_nonneg _
