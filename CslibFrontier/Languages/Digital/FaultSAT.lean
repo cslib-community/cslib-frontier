@@ -125,16 +125,22 @@ def node (t j : ℕ) : List ℕ × (List Bool → Bool) :=
         g.2[a.val]?.elim 0 fun w => if w < j then N.sigVar P t w else 0,
       fun bs => interpretation g.1 fun a => bs.getD a false)
 
-/-- The clauses of signal `j` at cycle `t`: for each row of its operands' values, its faulty value
-is its value at the row, changed by the selected fault at `(j, t)`, if any. -/
-def nodeClauses (t j : ℕ) : CNF ℕ :=
-  let n := N.node P us x t j
-  let G := P.allowed.zipIdx.filter fun p => p.1.loc == j && p.1.cycle == t
+/-- The clauses of signal `j` at cycle `t` with the node `n` and the allowed faults `G` there,
+with their indices: for each row of the operands' values, the faulty value is the value at the row,
+changed by the selected fault of `G`, if any. -/
+def nodeClausesWith (t j : ℕ) (n : List ℕ × (List Bool → Bool)) (G : List (Fault × ℕ)) :
+    CNF ℕ :=
   (rows n.1.length).flatMap fun α =>
     (mismatch n.1 α ++ G.map (fun p => (1 + P.horizon + p.2, true)) ++
         [(N.sigVar P t j, n.2 α)]) ::
       G.map fun p => mismatch n.1 α ++
         [(1 + P.horizon + p.2, false), (N.sigVar P t j, p.1.effect.apply (n.2 α))]
+
+/-- The clauses of signal `j` at cycle `t`: for each row of its operands' values, its faulty value
+is its value at the row, changed by the selected fault at `(j, t)`, if any. -/
+def nodeClauses (t j : ℕ) : CNF ℕ :=
+  N.nodeClausesWith P t j (N.node P us x t j)
+    (P.allowed.zipIdx.filter fun p => p.1.loc == j && p.1.cycle == t)
 
 /-- The silence clauses: an observed signal differs from its fault-free value at the chosen cycle,
 and the alert is not raised at that cycle or before. -/
@@ -447,7 +453,7 @@ theorem satisfiable_faultCNF {F : List Fault} (hF : Admissible P k F) (hS : Sile
     have hval := faultyValue_eq_node (N := N) (us := us) (x := x) P F σ h0 hj (hsig t ht)
       (fun w h => hlit (t - 1) (by omega) w)
     rw [Fault.tamper_eq_first] at hval
-    simp only [nodeClauses, List.mem_flatMap, List.mem_cons, List.mem_map] at hc
+    simp only [nodeClauses, nodeClausesWith, List.mem_flatMap, List.mem_cons, List.mem_map] at hc
     obtain ⟨α, hα, hc⟩ := hc
     set n := N.node P us x t j
     by_cases hm : ∃ l ∈ mismatch n.1 α, σ l.1 = l.2

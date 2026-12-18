@@ -404,8 +404,7 @@ private example (b : Bool) :
     FaultReleaseSafe (N := tmr) tmrSpec (fun _ _ => false) (fun _ => b) (fun _ => true)
       (fun f => (f 0, f 1, f 2)) (fun _ _ => false) 1 := by
   refine FaultDetected.faultReleaseSafe _ _ _ (fun _ _ _ => rfl) (fun f g h => ?_) ?_
-  · simp [tmrSpec] at h
-    simp [h]
+  · rw [h 0 (by simp [tmrSpec]), h 1 (by simp [tmrSpec]), h 2 (by simp [tmrSpec])]
   · rw [← checkSingle_iff]
     revert b
     decide +kernel

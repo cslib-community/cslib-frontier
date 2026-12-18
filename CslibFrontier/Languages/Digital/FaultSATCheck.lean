@@ -194,21 +194,6 @@ end Lanes
 variable (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs) (x : BitString N.regs)
   (k : ℕ)
 
-/-- The clauses of signal `j` at cycle `t`, from its node `n` and the allowed faults `G` there
-with their indices, as `Cslib.Digital.Netlist.nodeClauses` writes them. -/
-def nodeClausesWith (t j : ℕ) (n : List ℕ × (List Bool → Bool)) (G : List (Fault × ℕ)) :
-    CNF ℕ :=
-  (rows n.1.length).flatMap fun α =>
-    (mismatch n.1 α ++ G.map (fun p => (1 + P.horizon + p.2, true)) ++
-        [(N.sigVar P t j, n.2 α)]) ::
-      G.map fun p => mismatch n.1 α ++
-        [(1 + P.horizon + p.2, false), (N.sigVar P t j, p.1.effect.apply (n.2 α))]
-
-/-- The node clauses are written from the node and the allowed faults there. -/
-theorem nodeClauses_eq_with (t j : ℕ) : N.nodeClauses P us x t j =
-    N.nodeClausesWith P t j (N.node P us x t j)
-      (P.allowed.zipIdx.filter fun p => p.1.loc == j && p.1.cycle == t) := rfl
-
 /-- The depth of the tables of a list of `n` entries: about one entry per bucket. -/
 def tableDepth (n : ℕ) : ℕ := n.log2
 
@@ -313,7 +298,7 @@ theorem nodeFast_eq {t j : ℕ} : N.nodeFast P us x t j = N.node P us x t j := b
 /-- **The clauses of a node by lookup** are its clauses. -/
 theorem nodeClausesFast_eq (t j : ℕ) :
     N.nodeClausesFast P us x t j = N.nodeClauses P us x t j := by
-  rw [nodeClausesFast, nodeClauses_eq_with, nodeFast_eq, faultTable,
+  rw [nodeClausesFast, nodeClauses, nodeFast_eq, faultTable,
     Buckets.filter_get_build _ _ _ _ fun p hp => ?_]
   simp only [Bool.and_eq_true, beq_iff_eq] at hp
   rw [faultKey, faultKey, hp.1, hp.2]
