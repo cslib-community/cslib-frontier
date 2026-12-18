@@ -205,6 +205,16 @@ deriving DecidableEq
 abbrev DDHOTCoins (q : ℕ) : Fin 2 → Type :=
   TwoPartyFamily (DDHOTSenderCoins q) (ZMod q)
 
+/-- Sample the sender's five exponents independently from `sampleExp`. -/
+@[expose] noncomputable def sampleDDHOTSenderCoinsWith {q : ℕ}
+    (sampleExp : ProbComp (ZMod q)) : ProbComp (DDHOTSenderCoins q) := do
+  let a ← sampleExp
+  let r₀ ← sampleExp
+  let s₀ ← sampleExp
+  let r₁ ← sampleExp
+  let s₁ ← sampleExp
+  return ⟨a, r₀, s₀, r₁, s₁⟩
+
 /-- Sample the sender's five exponents uniformly from `ZMod q`. -/
 @[expose] noncomputable def sampleDDHOTSenderCoins (q : ℕ) [NeZero q] :
     ProbComp (DDHOTSenderCoins q) := do
@@ -704,29 +714,33 @@ abbrev ddhOTReductionWithCoins {q : ℕ} [Module (ZMod q) G] (g : G)
     (b r s : ZMod q) (u u' w_ddh : G) : ProbComp Bool :=
   ddhOTReductionWithCoinsOf g id x D b r s u u' w_ddh
 
-/-- DDH reduction for receiver privacy under receiver coin sampler `sample₁` and projection
-`proj₁`: draws `raw₁ ← sample₁` and uniform `r, s : ZMod q`, then runs
-`ddhOTReductionWithCoinsOf`. -/
+/-- DDH reduction for receiver privacy under receiver coin sampler `sample₁`, projection `proj₁`,
+and chosen-branch exponent sampler `sampleExp` (defaulting to exact uniform on `ZMod q`): draws
+`raw₁ ← sample₁` and `r, s ← sampleExp`, then runs `ddhOTReductionWithCoinsOf`. -/
 @[expose] noncomputable def ddhOTReductionOf (g : G) (q : ℕ) [NeZero q] [Module (ZMod q) G]
     {C₀ C₁ : Type} (sample₁ : ProbComp C₁) (proj₁ : C₁ → ZMod q)
     (x : (i : Fin 2) → OTIn G i)
     (D : ((i : ({1} : Finset (Fin 2))) →
         PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i) ×
       ((i : Fin 2) → OTOut G i) → ProbComp Bool)
-    (u u' w_ddh : G) : ProbComp Bool := do
-  let raw₁ ← sample₁
-  let r ← ProbComp.uniform (ZMod q)
-  let s ← ProbComp.uniform (ZMod q)
-  ddhOTReductionWithCoinsOf g proj₁ x D raw₁ r s u u' w_ddh
+    (sampleExp : ProbComp (ZMod q) := ProbComp.uniform (ZMod q)) :
+    G → G → G → ProbComp Bool :=
+  fun u u' w_ddh => do
+    let raw₁ ← sample₁
+    let r ← sampleExp
+    let s ← sampleExp
+    ddhOTReductionWithCoinsOf g proj₁ x D raw₁ r s u u' w_ddh
 
-/-- DDH reduction for receiver privacy with uniform `ZMod q` coins. -/
+/-- DDH reduction for receiver privacy under exponent sampler `sampleExp` (defaulting to exact
+uniform `ZMod q` coins). -/
 noncomputable abbrev ddhOTReduction (g : G) (q : ℕ) [NeZero q] [Module (ZMod q) G]
     (x : (i : Fin 2) → OTIn G i)
     (D : ((i : ({1} : Finset (Fin 2))) →
         PartyView (OTIn G) (DDHOTCoins q) (ddhOTSchedule G) i) ×
       ((i : Fin 2) → OTOut G i) → ProbComp Bool)
-    (u u' w_ddh : G) : ProbComp Bool :=
-  ddhOTReductionOf g q (ProbComp.uniform (ZMod q)) id x D u u' w_ddh
+    (sampleExp : ProbComp (ZMod q) := ProbComp.uniform (ZMod q)) :
+    G → G → G → ProbComp Bool :=
+  ddhOTReductionOf g q sampleExp id x D sampleExp
 
 /-- For independent uniform `r, s : ZMod q`, `r + a * s` is uniform on `ZMod q`. -/
 private theorem uniform_bind_add_mul {q : ℕ} [NeZero q] {α : Type} (a : ZMod q)
