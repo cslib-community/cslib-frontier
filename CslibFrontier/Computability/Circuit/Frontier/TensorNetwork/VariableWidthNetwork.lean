@@ -112,6 +112,19 @@ theorem energy_reindex [Fintype E] [Fintype E'] :
   rw [← Fintype.card_congr edges]
   exact congrArg (_ * ·) (edges.symm.sum_comp (fun e => (N.width e : ℝ) ^ 2))
 
+-- The two loops have widths zero and one. The empty field has a unique assignment,
+-- while the bit on the other loop contributes either 2 or 3. Swap the two darts.
+private example :
+    let endpoint : Bool → Unit := fun _ => ()
+    let net : WidthNetwork endpoint endpoint ℕ := ofLocal (fun e => if e then 1 else 0)
+      (fun _ x => if x ⟨true, Or.inl rfl⟩ ⟨0, Nat.zero_lt_one⟩ then 3 else 2)
+    let swapped := net.reindex (src' := endpoint) (dst' := endpoint)
+      (Equiv.refl Unit) (Equiv.swap false true) (fun _ => rfl) (fun _ => rfl)
+    net.value = 5 ∧ swapped.width false = 1 ∧ swapped.width true = 0 ∧ swapped.value = 5 := by
+  dsimp only
+  rw [value_eq_evaluate, value_eq_evaluate]
+  decide
+
 end WidthNetwork
 
 namespace Geometry
@@ -129,7 +142,9 @@ def incidentSlot : Dart X T L d → Fin d
 theorem incident_eq (e : Dart X T L d) (u : OldPosition X T L d)
     (h : oldPosition e = u) : incidentDart u (incidentSlot e) = e := h ▸ rfl
 
-/-- Reconstruct the old dart assignment from the vertex's two lists of incident fields. -/
+/-- Reconstruct the old dart assignment from the vertex's two lists of incident fields.
+On a loop, use the outgoing field even when the two arguments differ.
+The old network's equality indicator forces the fields to agree in contributing terms. -/
 def oldAssignment [DecidableEq X] [DecidableEq T] [DecidableEq L] (w : Dart X T L d → ℕ)
     (u : OldPosition X T L d) (a : G.OldArgs w u) : (e : Dart X T L d) → BitString (w e) :=
   fun e =>
