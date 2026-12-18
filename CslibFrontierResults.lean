@@ -472,6 +472,7 @@ import CslibFrontierResults.Entries.SecondSmallest
 import CslibFrontierResults.Entries.KellyMarketClearing
 import CslibFrontierResults.Entries.SelfClosingDoor
 import CslibFrontierResults.Entries.ContextSensitiveLBA
+import CslibFrontierResults.Entries.ODonnellChapter1Exercises
 import CslibFrontierResults.Entries.LangeMcKenzieTapp
 import CslibFrontierResults.Entries.EvolutionaryRoutingDynamics
 import CslibFrontierResults.Entries.AlternatingTimeSpace
