@@ -1238,7 +1238,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(
                 names,
                 {"index.html", "modules.html", "results.html", "textbooks.html",
-                 "areas.html", "atlas.html", "search-index.json"},
+                 "standards.html", "areas.html", "atlas.html", "search-index.json"},
             )
             load_payload = lambda fn: json.loads(
                 re.search(r'<script id="data" type="application/json">(.*?)</script>',
@@ -1249,6 +1249,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(idx_p["tokei"]["totals"]["code"], 13)
             self.assertEqual(idx_p["tokei"]["totals"]["lines"], 25)
             self.assertEqual(idx_p["headline"]["results"], 2)
+            self.assertEqual(idx_p["headline"]["standards"], 0)
 
             # Verify results: signatures (with nested `:=` intact!), api-docs.db docstring,
             # bib, guide, test, review, model, and module-import fallback DAG.
@@ -1749,6 +1750,167 @@ class PlotAndVizHardening(unittest.TestCase):
                 self.assertTrue((out_dir / "lean-history.json").exists())
                 hist = json.loads((out_dir / "lean-history.json").read_text())
                 self.assertEqual(len(hist["entries"]), 1)
+
+
+class StandardsExplorerTests(unittest.TestCase):
+    """Parsing, payload assembly, cross-linking, and search-index checks for `viz/standards.html`."""
+
+    def test_parse_catalog_and_end_to_end_pages_build(self):
+        import json
+        import re
+        import pages
+        import standards
+        import style
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir) / "repo"
+            out = Path(tmpdir) / "site"
+            (repo / "CslibFrontier/Crypto/Protocols/OPRF").mkdir(parents=True)
+            (repo / "CslibFrontierTests/Crypto").mkdir(parents=True)
+            (repo / "CslibFrontierResults/Entries").mkdir(parents=True)
+            (repo / "manual/programs-crypto-and-probability").mkdir(parents=True)
+            (repo / "results").mkdir(parents=True)
+
+            (repo / "CslibFrontier/Crypto/Protocols/OPRF/Spec.lean").write_text(
+                "namespace Cslib.Crypto.OPRF\n"
+                "/-- Honest OPRF correctness. -/\n"
+                "theorem oprf_correct : True := trivial\n"
+                "end Cslib.Crypto.OPRF\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontierTests/Crypto/OPRF.lean").write_text(
+                "-- test vectors\n",
+                encoding="utf-8",
+            )
+            (repo / "manual/programs-crypto-and-probability/assumptions.md").write_text(
+                "# Assumptions inventory\n\n"
+                "## Group-based assumptions\n\n"
+                "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+                "|---|---|---|---|---|\n"
+                "| `DecodablePrimeOrderGroupFamily.GapCDH` | standard | [KatzLindell2020] §12.4.4 | Any setup law. | — |\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-ietf-cfrg.md").write_text(
+                "# IETF & IRTF-CFRG Standards\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **RFC 9497** — OPRF (https://www.rfc-editor.org/rfc/rfc9497) | OPRF · Spec & security | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | [OPRF.lean](../CslibFrontierTests/Crypto/OPRF.lean) (RFC KAT) | Honest correctness & `oprf-res` | `DecodablePrimeOrderGroupFamily.GapCDH` (standard) | Test Vectors, Security Proof, Asymptotic PPT, UC |\n\n"
+                "## Spec-Author Review Guide\n\n"
+                "1. **Pinned spec & test vectors:** Check `CslibFrontierTests/` vectors.\n"
+                "2. **Canonical security game:** Inspect the Lean game.\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-nist.md").write_text(
+                "# NIST Standards\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **NIST FIPS 203** — ML-KEM (https://doi.org/10.6028/NIST.FIPS.203) | KEM · K-PKE & FO | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | — | IND-CPA | — | Security Proof, QROM |\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontierResults/Entries/OPRF.lean").write_text(
+                'register_result "oprf-res" where\n'
+                '  title := "OPRF correctness"\n'
+                '  topic := "cryptography"\n'
+                '  original := true\n'
+                '  sources := []\n'
+                '  theorems := [Cslib.Crypto.OPRF.oprf_correct]\n'
+                '  scope := "Test."\n',
+                encoding="utf-8",
+            )
+
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            H = h.History(repo, "HEAD")
+            reg_rows = [{
+                "id": "oprf-res",
+                "title": "OPRF correctness",
+                "topic": "cryptography",
+                "module": "CslibFrontier.Crypto.Protocols.OPRF.Spec",
+                "theorems": ["Cslib.Crypto.OPRF.oprf_correct"],
+                "corollaries": [],
+                "sources": [],
+                "original": True,
+                "review": "recorded",
+                "review_note": "",
+                "scope": "Test.",
+                "registry_file": "CslibFrontierResults/Entries/OPRF.lean",
+                "registry_line": 1,
+            }]
+            style.setup(style.LIGHT)
+            with mock.patch("lean_census.registered_results", return_value=reg_rows):
+                written = pages.build(out, H, None, [], [], "https://github.com/o/r")
+
+            self.assertIn("standards.html", {p.name for p in written})
+            load_payload = lambda fn: json.loads(
+                re.search(r'<script id="data" type="application/json">(.*?)</script>',
+                          (out / fn).read_text(encoding="utf-8"), re.S).group(1)
+            )
+            idx_p = load_payload("index.html")
+            self.assertEqual(idx_p["headline"]["standards"], 2)
+            self.assertEqual(idx_p["headline"]["standards_test_vectors"], 1)
+            self.assertEqual(idx_p["headline"]["standards_security_proofs"], 2)
+
+            std_p = load_payload("standards.html")["standards"]
+            self.assertEqual(std_p["schema_version"], 1)
+            self.assertEqual(std_p["counts"]["total"], 2)
+            self.assertEqual(std_p["counts"]["by_body"], {"ietf-cfrg": 1, "nist": 1})
+            self.assertEqual(len(std_p["review_guide"]), 2)
+            self.assertEqual(std_p["review_guide"][0]["title"], "Pinned spec & test vectors")
+
+            by_id = {s["id"]: s for s in std_p["standards"]}
+            oprf = by_id["ietf-cfrg-rfc-9497"]
+            self.assertEqual(oprf["spec_urls"], ["https://www.rfc-editor.org/rfc/rfc9497"])
+            self.assertEqual(oprf["primitive"], "OPRF")
+            self.assertEqual(oprf["coverage"], "Spec & security")
+            self.assertEqual(oprf["modules"], ["Crypto.Protocols.OPRF.Spec"])
+            self.assertEqual(oprf["tests"], ["CslibFrontierTests/Crypto/OPRF.lean"])
+            self.assertEqual(
+                oprf["decls"],
+                [["oprf_correct", "CslibFrontier.Crypto.Protocols.OPRF.Spec",
+                  "Cslib.Crypto.OPRF.oprf_correct", 3]],
+            )
+            self.assertEqual(len(oprf["assumptions"]), 1)
+            self.assertEqual(
+                std_p["assumptions"][oprf["assumptions"][0]]["name"],
+                "DecodablePrimeOrderGroupFamily.GapCDH",
+            )
+            self.assertEqual(oprf["results"], [["oprf-res", "OPRF correctness"]])
+            self.assertIn("Test Vectors", oprf["badges"])
+            self.assertIn("UC", oprf["badges"])
+
+            sidx = json.loads((out / "search-index.json").read_text(encoding="utf-8"))
+            by_url = {row["url"]: row for row in sidx}
+            self.assertIn("viz/standards.html", by_url)
+            self.assertEqual(by_url["viz/standards.html"]["kind"], "Page")
+            deep_url = "viz/standards.html#s=ietf-cfrg-rfc-9497"
+            self.assertIn(deep_url, by_url)
+            self.assertEqual(by_url[deep_url]["kind"], "standard")
+            self.assertIn("RFC 9497", by_url[deep_url]["title"])
+
+    def test_repository_standards_catalogs_are_valid(self):
+        import standards
+
+        repo = Path(__file__).resolve().parents[2]
+        payload = standards.build_payload(repo)
+        self.assertGreaterEqual(payload["counts"]["total"], 25)
+        self.assertEqual(
+            {b["key"] for b in payload["bodies"]},
+            {"ietf-cfrg", "nist", "c2sp"},
+        )
+        self.assertGreaterEqual(len(payload["review_guide"]), 5)
+        for s in payload["standards"]:
+            self.assertTrue(s["spec_id"], s)
+            self.assertTrue(s["title"], s)
+            self.assertTrue(s["badges"], s)
+            for mod in s["modules"]:
+                rel = Path("CslibFrontier") / (mod.replace(".", "/") + ".lean")
+                self.assertTrue((repo / rel).is_file(), f"{s['id']}: missing {rel}")
+            for tp in s["tests"]:
+                self.assertTrue((repo / tp).is_file(), f"{s['id']}: missing {tp}")
 
 
 if __name__ == "__main__":

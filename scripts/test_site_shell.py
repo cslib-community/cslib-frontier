@@ -340,6 +340,67 @@ class SiteShellTests(unittest.TestCase):
             '<!doctype html><html lang="en"><head><title>Modules</title>'
             '<link rel="stylesheet" href="viz.css"></head><body><main></main></body></html>',
         )
+        standards_payload = {
+            "meta": viz_meta,
+            "standards": {
+                "schema_version": 1,
+                "counts": {
+                    "total": 2,
+                    "by_body": {"ietf-cfrg": 1, "nist": 1},
+                    "by_badge": {"Test Vectors": 1, "Security Proof": 2, "Asymptotic PPT": 1},
+                },
+                "standards": [
+                    {
+                        "id": "ietf-cfrg-rfc-9497",
+                        "body": "ietf-cfrg",
+                        "body_label": "IETF / IRTF-CFRG",
+                        "spec_id": "RFC 9497",
+                        "title": "RFC 9497 — OPRF, VOPRF & POPRF",
+                        "primitive": "OPRF / VOPRF / POPRF",
+                        "modules": ["Crypto.DH"],
+                        "badges": ["Test Vectors", "Security Proof", "Asymptotic PPT"],
+                        "assumptions_text": "GapCDH",
+                    },
+                    {
+                        "id": "nist-fips-203",
+                        "body": "nist",
+                        "body_label": "NIST",
+                        "spec_id": "NIST FIPS 203",
+                        "title": "NIST FIPS 203 — ML-KEM",
+                        "primitive": "KEM",
+                        "modules": ["Crypto.DH"],
+                        "badges": ["Security Proof"],
+                        "assumptions_text": "DecisionModuleLWEWith",
+                    },
+                ],
+            },
+        }
+        self.write(
+            viz_src / "standards.html",
+            '<!doctype html><html lang="en"><head><title>Standards</title>'
+            '<link rel="stylesheet" href="viz.css"></head><body><main></main>'
+            f'<script id="data" type="application/json">{json.dumps(standards_payload)}</script>'
+            "</body></html>",
+        )
+        self.write(
+            viz_src / "search-index.json",
+            json.dumps([
+                {
+                    "title": "Cryptographic Standards Explorer",
+                    "kind": "Page",
+                    "subtitle": "2 standards across IETF / IRTF-CFRG, NIST",
+                    "url": "viz/standards.html",
+                    "keywords": "standards rfc fips",
+                },
+                {
+                    "title": "RFC 9497 — OPRF, VOPRF & POPRF",
+                    "kind": "standard",
+                    "subtitle": "IETF / IRTF-CFRG · OPRF / VOPRF / POPRF",
+                    "url": "viz/standards.html#s=ietf-cfrg-rfc-9497",
+                    "keywords": "RFC 9497 OPRF GapCDH",
+                },
+            ]),
+        )
 
         stats_src = self.root / "tools/stats/_site"
         self.write(stats_src / "style.css", "")
@@ -468,6 +529,10 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn("11,200", home)
         self.assertIn("Verified Playgrounds", home)
         self.assertIn("Interactive CS Maps", home)
+        self.assertIn("Crypto Standards", home)
+        self.assertIn("Explore Results, Books &amp; Standards", home)
+        self.assertIn('href="./viz/standards.html"', home)
+        self.assertIn("Cryptographic standards", home)
         self.assertIn("Cook–Levin: SAT is NP-complete", home)
         self.assertIn("CslibFrontier/Current.html#Cslib.Complexity.CookLevin.SAT_npComplete", home)
         self.assertIn("API Reference · cslib-frontier", api)
@@ -477,6 +542,8 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn('data-csf-root="./"', home)
         self.assertIn('data-csf-root="./"', api)
         self.assertIn('data-csf-root="../"', (self.docs / "viz/results.html").read_text())
+        self.assertIn('data-csf-root="../"', (self.docs / "viz/standards.html").read_text())
+        self.assertEqual(site_shell.active_nav_key("viz/standards.html"), "standards")
         self.assertIn('data-csf-root="../"', (self.docs / "class-inclusions/index.html").read_text())
         self.assertIn('data-csf-root="../"', (self.docs / "stats/index.html").read_text())
         self.assertIn('data-csf-root="../"', (self.docs / "workflows/index.html").read_text())
@@ -495,6 +562,7 @@ class SiteShellTests(unittest.TestCase):
             './api.html"',
             './guide/"',
             './viz/results.html"',
+            './viz/standards.html"',
             './class-inclusions/"',
             './maps/"',
             './playground/"',
@@ -525,6 +593,23 @@ class SiteShellTests(unittest.TestCase):
         self.assertEqual(by_title["cslib-frontier Home"]["url"], "")
         self.assertIn('<link rel="icon" href="../favicon.svg">', gs_html)
         self.assertEqual(by_title["Cook–Levin: SAT is NP-complete"]["kind"], "Result")
+        self.assertEqual(by_title["RFC 9497 — OPRF, VOPRF & POPRF"]["kind"], "Result")
+        self.assertEqual(
+            by_title["RFC 9497 — OPRF, VOPRF & POPRF"]["url"],
+            "viz/standards.html#s=ietf-cfrg-rfc-9497",
+        )
+        self.assertEqual(by_title["NIST FIPS 203 — KEM"]["kind"], "Result")
+        self.assertEqual(
+            by_title["NIST FIPS 203 — KEM"]["url"],
+            "viz/standards.html#s=nist-fips-203",
+        )
+        # No duplicate entry for RFC 9497 (from both viz/search-index.json and viz/standards.html)
+        self.assertEqual(
+            sum(1 for row in search_entries if row["url"] == "viz/standards.html#s=ietf-cfrg-rfc-9497"),
+            1,
+        )
+        # No duplicate page entry for viz/standards.html
+        self.assertNotIn("Cryptographic Standards Explorer", by_title)
         self.assertEqual(by_title["SQL Query Semantics"]["kind"], "Guide")
         self.assertEqual(by_title["NP"]["kind"], "Class")
         self.assertEqual(
