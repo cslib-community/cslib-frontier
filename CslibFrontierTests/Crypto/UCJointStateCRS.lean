@@ -8,9 +8,9 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
@@ -1067,7 +1067,7 @@ example :
         some (cs.stepBackdoor .deliverOpen).2) := by
   simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
 
--- Word-port and codec checks for `UCJointStateCRS.Ports`.
+-- Word-port, codec, and strict-PPT certificate checks for `UCJointStateCRS.Ports` & `Certificates`.
 example :
     let sl : JucCRSSimSlot :=
       { simCommit := some { msg := { c₁ := [true, false], c₂ := [true] }, rand := 2049 }
@@ -1092,5 +1092,25 @@ example :
     (jucCRSRealNetPort 2).queryDecoder.decode ((jucCRSRealNetPort 2).query rq) = rq ∧
       (jucCRSRealNetPort 2).replyDecoder.decode ((jucCRSRealNetPort 2).reply rr) = rr :=
   ⟨rfl, rfl⟩
+
+example (m : ℕ) [NeZero m] {Q R : Type} (ctl : WordPort Q R)
+    (A : ExecAdversary 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+      (JucCRSFullNetQ m) CRSCommitFullNetR Q R)
+    (hA : A.IsPPT (jucCRSRealNetPort m) ctl) (C : Finset (Fin 2))
+    (Z : Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+      (JucCRSRoutedQ m) JucCRSRoutedR)
+    (hZ : Z.IsPPT (fcomMultiPartyPort m) (jucCRSRealNetPort m)) :
+    (jucCRSSim schnorrGroups constD23 m).IsPPT (fcomMultiIdealNetPort m) (jucCRSRealNetPort m) ∧
+      (compSim (jucCRSSim schnorrGroups constD23 m) A).IsPPT (fcomMultiIdealNetPort m) ctl ∧
+      (jucCRSSource m (jucCRSRealNetPort m)).Eligible (jucCRSRealNetPort m)
+        (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) ∧
+      (jucCRSSource m (jucCRSRealNetPort m)).Tests (fcomMultiPartyPort m) (jucCRSRealNetPort m)
+        (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) C Z ∧
+      (jucCRSTarget m (JucCRSRoutedQ m) JucCRSRoutedR).Eligible (jucCRSRealNetPort m)
+        (jucCRSSim schnorrGroups constD23 m) :=
+  ⟨jucCRSSim_isPPT schnorrGroups m (.const d23),
+    compSim_jucCRSSim_isPPT schnorrGroups m (.const d23) ctl hA,
+    jucCRSSource_eligible_dummy m, jucCRSSource_tests_dummy m C hZ,
+    jucCRSSim_isPPT schnorrGroups m (.const d23), trivial⟩
 
 end CslibFrontierTests.Crypto.UCJointStateCRS
