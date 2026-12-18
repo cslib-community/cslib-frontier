@@ -20,22 +20,26 @@ import CslibFrontier.Tactic.UniformRelabel
 
 This module formalizes the CPace balanced PAKE protocol over an additive prime-order `ZMod q`-module
 `G` following the CFRG CPace specification (`cfrg/draft-irtf-cfrg-cpace`, commit
-`8fb4056e1b9201927d9f651b9970d9d5660c7892`, Sections 5–8) and the initiator–responder CPace wrapper
-specified as Stage 1 of `CPaceOQUAKE` (`chris-wood/draft-pqpake`, `draft-vos-cfrg-pqpake.md`,
-commit `b07674277361`, Sections 5, 7, 11.3, and Appendix B):
+`8fb4056e1b9201927d9f651b9970d9d5660c7892`, rendered Sections 6–9) and the initiator–responder
+CPace wrapper specified as Stage 1 of `CPaceOQUAKE` (`chris-wood/draft-pqpake`,
+`draft-vos-cfrg-pqpake.md`, commit `b07674277361`, Sections 5, 7, 11.3, and Appendix B):
 
 1. **Group environment and verification (`CPaceParams`, `calcGenerator`, `scalarMultVfy`):**
-   Models prime-order group abstractions (such as Ristretto255/Decaf448 in Section 7.3 and
-   Short-Weierstrass prime-order groups in Section 7.4) with explicit wire encoding/decoding
-   (`encode`, `decode`, `decode_encode`), generator derivation via `generatorString` (Section 7.1),
-   and `scalarMultVfy` returning `none` (modeling `G.I` / abort) whenever the peer share fails to
-   decode, decodes to the neutral element `0`, or multiplies to `0` (Sections 5.1, 6.2, and 8).
+   Models prime-order group abstractions (such as Ristretto255/Decaf448 in rendered Section 8.3 and
+   Short-Weierstrass prime-order groups in rendered Section 8.4) with explicit public-share wire
+   encoding/decoding (`encode`, `decode`, `decode_encode`), separate shared-secret encoding
+   (`encodeShared`, matching full-point encoding in Section 8.3 and big-endian x-coordinate
+   `FE2OSP(x(P))` in Sections 8.4 and 8.4.3), generator derivation via `generatorString`
+   (Section 8.1), and `scalarMultVfy` returning `none` (modeling `G.I` / abort) whenever the peer
+   share fails to decode, decodes to the neutral element `0`, or multiplies to `0` (rendered
+   Sections 6.1, 7.2, and 9).
 2. **Symmetric and initiator–responder modes (`initiate`, `finishSymmetric`, `respond`, `finish`):**
    Formalizes both the role-free symmetric protocol using `transcriptOC` and the
-   initiator–responder protocol using `transcriptIR` (Section 6.2), together with the PQ-PAKE
-   Appendix B wrapper (`CPaceWrapperParams`, `cpaceWrapperInit`, `cpaceWrapperRespond`,
-   `cpaceWrapperFinish`) binding `CI = dst || secretContext`, `sid = publicContext`, empty
-   associated data `ADa = ADb = []`, and transcript hash `th`.
+   initiator–responder protocol using `transcriptIR` (rendered Section 7.2), together with the
+   PQ-PAKE Appendix B wrapper (`CPaceWrapperParams`, `WrapperInitState`, `cpaceWrapperInit`,
+   `cpaceWrapperRespond`, `cpaceWrapperFinish`) binding `CI = dst || secretContext`,
+   `sid = publicContext`, structural empty associated data `ADa = ADb = []`, and transcript hash
+   `th`.
 3. **Key agreement and abort boundaries:** Proves exact honest-run key agreement for
    initiator–responder mode (`respond_eq_some_of_ne_zero`, `finish_eq_some_of_ne_zero`,
    `finish_respond_eq`), symmetric mode (`symmetric_key_agreement`,
@@ -49,19 +53,20 @@ commit `b07674277361`, Sections 5, 7, 11.3, and Appendix B):
    (`publicShareGroup_uniform_nonzero`, `publicShare_uniform_nonzero`), making both the first
    message (`publicShare_distrib_eq_of_ne_zero`) and the full two-message passive transcript
    (`passiveTranscript_uniform_nonzero`, `passiveTranscript_distrib_eq_of_ne_zero`) statistically
-   independent of `(PRS, CI, sid)` — the exact unconditional password-hiding property required by
-   the sequential hybrid PAKE combiner `CPaceOQUAKE` (`draft-vos-cfrg-pqpake.md`, Sections 7 and
-   11.3).
-5. **Preimage separation:** Distinct transcripts or distinct Diffie–Hellman shared group elements
-   yield distinct `iskInput` preimages (`iskInput_ne_of_transcript_ne`, `iskInput_ne_of_dh_ne`).
+   independent of `(PRS, CI, sid)` — the prime-order algebraic core of the unconditional
+   password-hiding property used by `CPaceOQUAKE` (conditioned on nonzero derived generators;
+   `draft-vos-cfrg-pqpake.md`, Sections 7 and 11.3).
 
 ## Scope
 
-This module covers prime-order additive group environments with unit scalars `(ZMod q)ˣ` (matching
-Sections 7.3 and 7.4.3), deterministic protocol correctness, exact abort boundaries, and
-information-theoretic passive-transcript password hiding. Cofactor Montgomery ladders (Section 7.2),
-random-oracle / sCDH / sSDH computational reductions (Haase–Labrique 2019, Abdalla–Haase–Hesse
-2021; locators not verified), and UC realization against `F_PAKE` are left to subsequent milestones.
+This module covers prime-order additive group environments with uniform unit scalars in `(ZMod q)ˣ`,
+modeling the uniform `[1, q - 1]` scalar sampler (rendered Section 8.3 alternative and Section
+8.4.3; note that Section 8.3's recommended bit-clearing sampler includes `0` with negligible
+probability), deterministic protocol correctness, exact abort boundaries, and information-theoretic
+passive-transcript password hiding. Single-coordinate Montgomery cofactor ladders (rendered
+Section 8.2), random-oracle / sCDH / sSDH computational reductions (Haase–Labrique 2019,
+Abdalla–Haase–Hesse, IACR ePrint 2021/114; locators not verified), and UC realization against
+`F_PAKE` are left to subsequent milestones.
 
 ## Main definitions
 
@@ -82,6 +87,7 @@ random-oracle / sCDH / sSDH computational reductions (Haase–Labrique 2019, Abd
   `Cslib.Crypto.Protocols.PAKE.CPace.finish`: symmetric and initiator–responder CPace protocol
   steps.
 * `Cslib.Crypto.Protocols.PAKE.CPace.CPaceWrapperParams`,
+  `Cslib.Crypto.Protocols.PAKE.CPace.WrapperInitState`,
   `Cslib.Crypto.Protocols.PAKE.CPace.WrapperRespondOutput`,
   `Cslib.Crypto.Protocols.PAKE.CPace.WrapperResult`,
   `Cslib.Crypto.Protocols.PAKE.CPace.cpaceWrapperInit`,
@@ -108,21 +114,20 @@ random-oracle / sCDH / sSDH computational reductions (Haase–Labrique 2019, Abd
   `Cslib.Crypto.Protocols.PAKE.CPace.passiveTranscript_distrib_eq_of_ne_zero`,
   `Cslib.Crypto.Protocols.PAKE.CPace.passiveTranscriptLaw_swap`: uniformity on `G \ {0}` and
   unconditional password hiding of CPace public shares and passive transcripts.
-* `Cslib.Crypto.Protocols.PAKE.CPace.iskInput_ne_of_transcript_ne`,
-  `Cslib.Crypto.Protocols.PAKE.CPace.iskInput_ne_of_dh_ne`: transcript-mismatch and shared-point
-  key-preimage separation.
 
 ## References
 
 * M. Abdalla, B. Haase, and J. Hesse, *CPace, a balanced composable PAKE*,
-  `cfrg/draft-irtf-cfrg-cpace` (commit `8fb4056e1b9201927d9f651b9970d9d5660c7892`), Sections 5–8.
+  `cfrg/draft-irtf-cfrg-cpace` (commit `8fb4056e1b9201927d9f651b9970d9d5660c7892`), rendered
+  Sections 4.1 ("CPace inputs"), 6 ("Definitions and notation"), 7 ("The CPace protocol"),
+  8 ("Implementation of recommended CPace cipher suites"), and 9 ("Implementation verification").
 * J. Vos, S. Jarecki, and C. A. Wood, *Hybrid Post-Quantum Password Authenticated Key Exchange*,
   `chris-wood/draft-pqpake` (`draft-vos-cfrg-pqpake.md`, commit `b07674277361`), Sections 5, 7,
   11.3, and Appendix B.
 * B. Haase and B. Labrique, *AuCPace: Efficient Verifier-Based PAKE Protocol Tailored for the
   IIoT*, TCHES 2019 (locator not verified).
-* M. Abdalla, B. Haase, and J. Hesse, *Security Analysis of CPace*, EUROCRYPT 2021 (locator not
-  verified).
+* M. Abdalla, B. Haase, and J. Hesse, *Security Analysis of CPace*, IACR ePrint 2021/114
+  (locator not verified).
 -/
 
 public section
@@ -134,27 +139,38 @@ open Cslib.Probability
 
 /-! ### Prime-order CPace environment, inputs, and messages -/
 
-/-- Prime-order additive CPace group and hash environment (`draft-irtf-cfrg-cpace`, Sections 5.1,
-5.2, 7.1, 7.3, and 7.4). The group carrier `G` is an additive `ZMod q`-module with neutral element
-`0`, wire encoding `encode`, and validating decoder `decode`. -/
+/-- Prime-order additive CPace group and hash environment (`draft-irtf-cfrg-cpace`, rendered
+Sections 6.1, 6.2, 8.1, 8.3, and 8.4). The group carrier `G` is an additive `ZMod q`-module with
+neutral element `0`, public wire encoding `encode`, validating decoder `decode`, and shared-secret
+encoding `encodeShared` (allowing full-point encoding as in Section 8.3 or x-coordinate-only
+`FE2OSP(x(P))` encoding as in Sections 8.4 and 8.4.3). -/
 structure CPaceParams (q : ℕ) (G : Type*) [AddCommGroup G] [Module (ZMod q) G] where
-  /-- Domain-separation identifier `G.DSI` (Section 5.1). -/
+  /-- Domain-separation identifier `G.DSI` (rendered Section 6.1). -/
   dsi : List Byte
-  /-- Input block size `H.s_in_bytes` of the hash function `H` (Sections 5.2 and 7.1). -/
+  /-- Input block size `H.s_in_bytes` of the hash function `H` (rendered Sections 6.2 and 8.1). -/
   sInBytes : ℕ
   /-- Deterministic map from `generatorString` octets to a group element in `G`
-  (Sections 7.2–7.4). -/
+  (rendered Sections 8.2–8.4). -/
   mapToGroup : List Byte → G
-  /-- Public octet-string encoding of a group element (Sections 5.1 and 7.3). -/
+  /-- Public wire encoding of a group element used by `G.scalar_mult` (rendered Sections 6.1, 8.3,
+  and 8.4.3 — e.g., canonical Ristretto255/Decaf448 encodings or SEC1 uncompressed full-point
+  encodings for Short-Weierstrass curves). -/
   encode : G → List Byte
-  /-- Validating octet-string decoder returning `none` on invalid encodings (Sections 7.3–7.4). -/
+  /-- Shared-secret octet-string encoding used by `G.scalar_mult_vfy` (rendered Sections 6.1, 8.3,
+  and 8.4.3): equal to `encode` for Ristretto255/Decaf448 (Section 8.3), and the big-endian
+  x-coordinate `FE2OSP(x(P))` (which is 2-to-1 since `x(P) = x(-P)`) for Short-Weierstrass
+  prime-order curves such as P-256, P-384, and P-521 (Sections 8.4 and 8.4.3). -/
+  encodeShared : G → List Byte
+  /-- Validating octet-string decoder returning `none` on invalid encodings
+  (rendered Sections 8.3–8.4). -/
   decode : List Byte → Option G
   /-- Every encoded group element decodes back to itself. -/
   decode_encode : ∀ x : G, decode (encode x) = some x
-  /-- Hash function `H.hash` used to derive `ISK` (Sections 5.2 and 6.2). -/
+  /-- Hash function `H.hash` used to derive `ISK` (rendered Sections 6.2 and 7.2). -/
   hashISK : List Byte → List Byte
 
-/-- Shared session inputs provisioned to each CPace party (`draft-irtf-cfrg-cpace`, Section 3.1). -/
+/-- Shared session inputs provisioned to each CPace party (`draft-irtf-cfrg-cpace`, rendered
+Section 4.1). -/
 structure CPaceInputs where
   /-- Password-related string `PRS`. -/
   prs : List Byte
@@ -164,7 +180,8 @@ structure CPaceInputs where
   sid : List Byte
   deriving DecidableEq
 
-/-- On-the-wire CPace message `(Y, AD)` sent by a party (`draft-irtf-cfrg-cpace`, Section 6). -/
+/-- On-the-wire CPace message `(Y, AD)` sent by a party (`draft-irtf-cfrg-cpace`, rendered
+Section 7). -/
 structure CPaceMessage where
   /-- Encoded ephemeral public share `Ya` or `Yb`. -/
   share : List Byte
@@ -173,7 +190,7 @@ structure CPaceMessage where
   deriving DecidableEq
 
 /-- Local state stored by a party after sending its CPace message (`draft-irtf-cfrg-cpace`,
-Section 6.2; `draft-vos-cfrg-pqpake.md`, Appendix B.1). -/
+rendered Section 7.2). -/
 structure InitState (q : ℕ) where
   /-- Ephemeral secret scalar `ya` or `yb` in `(ZMod q)ˣ`. -/
   scalar : (ZMod q)ˣ
@@ -181,7 +198,7 @@ structure InitState (q : ℕ) where
   msg : CPaceMessage
 
 /-- Output of the CPace responder in initiator–responder mode: derived `ISK` and reply message
-`(Yb, ADb)` (`draft-irtf-cfrg-cpace`, Section 6.2). -/
+`(Yb, ADb)` (`draft-irtf-cfrg-cpace`, rendered Section 7.2). -/
 structure RespondOutput where
   /-- Established intermediate session key `ISK`. -/
   isk : List Byte
@@ -198,8 +215,9 @@ theorem encode_injective (p : CPaceParams q G) : Function.Injective p.encode := 
   intro x y h
   exact Option.some.inj (by rw [← p.decode_encode x, ← p.decode_encode y, h])
 
-/-- `G.calculate_generator(H, PRS, CI, sid)` (`draft-irtf-cfrg-cpace`, Sections 5.1 and 7.1):
-hashes `generatorString p.dsi inp.prs inp.ci inp.sid p.sInBytes` into a group element of `G`. -/
+/-- `G.calculate_generator(H, PRS, CI, sid)` (`draft-irtf-cfrg-cpace`, rendered Sections 6.1 and
+8.1): hashes `generatorString p.dsi inp.prs inp.ci inp.sid p.sInBytes` into a group element of `G`.
+-/
 @[expose] def calcGenerator (p : CPaceParams q G) (inp : CPaceInputs) : G :=
   p.mapToGroup (generatorString p.dsi inp.prs inp.ci inp.sid p.sInBytes)
 
@@ -208,20 +226,21 @@ hashes `generatorString p.dsi inp.prs inp.ci inp.sid p.sInBytes` into a group el
   y • calcGenerator p inp
 
 /-- Wire-encoded ephemeral public share `G.scalar_mult(y, g)` (`draft-irtf-cfrg-cpace`,
-Sections 5.1 and 6.2). -/
+rendered Sections 6.1 and 7.2). -/
 @[expose] def publicShare (p : CPaceParams q G) (inp : CPaceInputs) (y : (ZMod q)ˣ) : List Byte :=
   p.encode (publicShareGroup p inp y)
 
-/-- `G.scalar_mult_vfy(y, X)` with abort check (`draft-irtf-cfrg-cpace`, Sections 5.1, 6.2, 7.3,
-and 7.4.3): decodes `peerBytes`, computes `k = y • x`, and returns `none` (modeling `G.I` / abort)
-whenever decoding fails, `x = 0`, or `k = 0`. -/
+/-- `G.scalar_mult_vfy(y, X)` with abort check (`draft-irtf-cfrg-cpace`, rendered Sections 6.1,
+7.2, 8.3, and 8.4.3): decodes `peerBytes`, computes `k = y • x`, and returns `none` (modeling
+`G.I` / abort) whenever decoding fails, `x = 0`, or `k = 0`; otherwise returns `p.encodeShared k`.
+-/
 @[expose] def scalarMultVfy [DecidableEq G] (p : CPaceParams q G)
     (y : (ZMod q)ˣ) (peerBytes : List Byte) : Option (List Byte) :=
   match p.decode peerBytes with
   | none => none
   | some x =>
     let k := y • x
-    if x = 0 ∨ k = 0 then none else some (p.encode k)
+    if x = 0 ∨ k = 0 then none else some (p.encodeShared k)
 
 /-- Multiplication by a unit in `(ZMod q)ˣ` vanishes iff the group element is `0`. -/
 private theorem units_smul_eq_zero_iff (y : (ZMod q)ˣ) (x : G) : y • x = 0 ↔ x = 0 := by
@@ -248,28 +267,29 @@ neutral element `0`. -/
   simp [scalarMultVfy_eq_none_iff, p.decode_encode]
 
 /-- On the valid encoding of any nonzero element `x ≠ 0`, `scalarMultVfy` returns
-`some (p.encode (y • x))`. -/
+`some (p.encodeShared (y • x))`. -/
 theorem scalarMultVfy_encode_of_ne_zero [DecidableEq G] (p : CPaceParams q G) (y : (ZMod q)ˣ)
     {x : G} (hx : x ≠ 0) :
-    scalarMultVfy p y (p.encode x) = some (p.encode (y • x)) := by
+    scalarMultVfy p y (p.encode x) = some (p.encodeShared (y • x)) := by
   have hne : y • x ≠ 0 := fun h => hx ((units_smul_eq_zero_iff y x).mp h)
   simp [scalarMultVfy, p.decode_encode, hx, hne]
 
 /-- First protocol step shared by symmetric and initiator–responder CPace (`draft-irtf-cfrg-cpace`,
-Section 6.2): computes `g`, `Y = encode (y • g)`, and stores `(y, ⟨Y, ad⟩)`. -/
+rendered Section 7.2): computes `g`, `Y = encode (y • g)`, and stores `(y, ⟨Y, ad⟩)`. -/
 @[expose] def initiate (p : CPaceParams q G) (inp : CPaceInputs) (ad : List Byte)
     (y : (ZMod q)ˣ) : InitState q :=
   ⟨y, ⟨publicShare p inp y, ad⟩⟩
 
-/-- Symmetric CPace completion (`draft-irtf-cfrg-cpace`, Sections 5.3 and 6.2): verifies the peer's
-share and derives `ISK` using the role-free ordered transcript `transcriptOC`. -/
+/-- Symmetric CPace completion (`draft-irtf-cfrg-cpace`, rendered Sections 6.3 and 7.2): verifies
+the peer's share and derives `ISK` using the role-free ordered transcript `transcriptOC`. -/
 @[expose] def finishSymmetric [DecidableEq G] (p : CPaceParams q G) (st : InitState q)
     (sid : List Byte) (peer : CPaceMessage) : Option (List Byte) :=
   (scalarMultVfy p st.scalar peer.share).map fun k =>
     p.hashISK (iskInput p.dsi sid k (transcriptOC st.msg.share st.msg.ad peer.share peer.ad))
 
-/-- Initiator–responder CPace responder step (`draft-irtf-cfrg-cpace`, Section 6.2): computes the
-responder share `Yb = encode (yb • g)`, verifies `Ya`, and derives `ISK` using `transcriptIR`. -/
+/-- Initiator–responder CPace responder step (`draft-irtf-cfrg-cpace`, rendered Section 7.2):
+computes the responder share `Yb = encode (yb • g)`, verifies `Ya`, and derives `ISK` using
+`transcriptIR`. -/
 @[expose] def respond [DecidableEq G] (p : CPaceParams q G) (inp : CPaceInputs)
     (peer : CPaceMessage) (adb : List Byte) (yb : (ZMod q)ˣ) : Option RespondOutput :=
   let msgB : CPaceMessage := ⟨publicShare p inp yb, adb⟩
@@ -277,8 +297,8 @@ responder share `Yb = encode (yb • g)`, verifies `Ya`, and derives `ISK` using
     ⟨p.hashISK (iskInput p.dsi inp.sid k (transcriptIR peer.share peer.ad msgB.share msgB.ad)),
       msgB⟩
 
-/-- Initiator–responder CPace initiator completion (`draft-irtf-cfrg-cpace`, Section 6.2): verifies
-the responder's share `Yb` and derives `ISK` using `transcriptIR`. -/
+/-- Initiator–responder CPace initiator completion (`draft-irtf-cfrg-cpace`, rendered Section 7.2):
+verifies the responder's share `Yb` and derives `ISK` using `transcriptIR`. -/
 @[expose] def finish [DecidableEq G] (p : CPaceParams q G) (st : InitState q)
     (sid : List Byte) (peer : CPaceMessage) : Option (List Byte) :=
   (scalarMultVfy p st.scalar peer.share).map fun k =>
@@ -322,7 +342,7 @@ theorem respond_eq_some_of_ne_zero [DecidableEq G] (p : CPaceParams q G) (inp : 
     (ada adb : List Byte) (ya yb : (ZMod q)ˣ) (hg : calcGenerator p inp ≠ 0) :
     respond p inp (initiate p inp ada ya).msg adb yb =
       some ⟨p.hashISK (iskInput p.dsi inp.sid
-          (p.encode ((ya * yb) • calcGenerator p inp))
+          (p.encodeShared ((ya * yb) • calcGenerator p inp))
           (transcriptIR (publicShare p inp ya) ada (publicShare p inp yb) adb)),
         ⟨publicShare p inp yb, adb⟩⟩ := by
   have hya : ya • calcGenerator p inp ≠ 0 :=
@@ -335,7 +355,7 @@ theorem finish_eq_some_of_ne_zero [DecidableEq G] (p : CPaceParams q G) (inp : C
     (ada adb : List Byte) (ya yb : (ZMod q)ˣ) (hg : calcGenerator p inp ≠ 0) :
     finish p (initiate p inp ada ya) inp.sid ⟨publicShare p inp yb, adb⟩ =
       some (p.hashISK (iskInput p.dsi inp.sid
-        (p.encode ((ya * yb) • calcGenerator p inp))
+        (p.encodeShared ((ya * yb) • calcGenerator p inp))
         (transcriptIR (publicShare p inp ya) ada (publicShare p inp yb) adb))) := by
   have hyb : yb • calcGenerator p inp ≠ 0 :=
     fun h => hg ((units_smul_eq_zero_iff yb _).mp h)
@@ -343,8 +363,9 @@ theorem finish_eq_some_of_ne_zero [DecidableEq G] (p : CPaceParams q G) (inp : C
     scalarMultVfy_encode_of_ne_zero p ya hyb, Option.map_some, ← mul_smul]
 
 /-- **Exact honest-run key agreement (initiator–responder mode, `draft-irtf-cfrg-cpace`,
-Section 6.2):** whenever `calcGenerator p inp ≠ 0` and both parties hold matching `(PRS, CI, sid)`,
-the responder succeeds with `some out` and the initiator's `finish` returns `some out.isk`. -/
+rendered Section 7.2):** whenever `calcGenerator p inp ≠ 0` and both parties hold matching
+`(PRS, CI, sid)`, the responder succeeds with `some out` and the initiator's `finish` returns
+`some out.isk`. -/
 theorem finish_respond_eq [DecidableEq G] (p : CPaceParams q G) (inp : CPaceInputs)
     (ada adb : List Byte) (ya yb : (ZMod q)ˣ) (hg : calcGenerator p inp ≠ 0) :
     ∃ out : RespondOutput,
@@ -359,17 +380,18 @@ theorem finishSymmetric_eq_some_of_ne_zero [DecidableEq G] (p : CPaceParams q G)
     (hg : calcGenerator p inp ≠ 0) :
     finishSymmetric p (initiate p inp ada ya) inp.sid (initiate p inp adb yb).msg =
       some (p.hashISK (iskInput p.dsi inp.sid
-        (p.encode ((ya * yb) • calcGenerator p inp))
+        (p.encodeShared ((ya * yb) • calcGenerator p inp))
         (transcriptOC (publicShare p inp ya) ada (publicShare p inp yb) adb))) := by
   have hyb : yb • calcGenerator p inp ≠ 0 :=
     fun h => hg ((units_smul_eq_zero_iff yb _).mp h)
   simp only [finishSymmetric, initiate, publicShare, publicShareGroup,
     scalarMultVfy_encode_of_ne_zero p ya hyb, Option.map_some, ← mul_smul]
 
-/-- **Exact honest-run key agreement (symmetric mode, `draft-irtf-cfrg-cpace`, Section 6.2):**
-with matching `(PRS, CI, sid)`, both parties always produce identical `Option (List Byte)` outputs
-(`some isk` when `calcGenerator p inp ≠ 0` by `finishSymmetric_eq_some_of_ne_zero`, and `none`
-when `calcGenerator p inp = 0`), by DH commutativity and `transcriptOC_comm`. -/
+/-- **Exact honest-run key agreement (symmetric mode, `draft-irtf-cfrg-cpace`, rendered
+Section 7.2):** with matching `(PRS, CI, sid)`, both parties always produce identical
+`Option (List Byte)` outputs (`some isk` when `calcGenerator p inp ≠ 0` by
+`finishSymmetric_eq_some_of_ne_zero`, and `none` when `calcGenerator p inp = 0`), by DH
+commutativity and `transcriptOC_comm`. -/
 theorem symmetric_key_agreement [DecidableEq G] (p : CPaceParams q G) (inp : CPaceInputs)
     (ada adb : List Byte) (ya yb : (ZMod q)ˣ) :
     finishSymmetric p (initiate p inp ada ya) inp.sid (initiate p inp adb yb).msg =
@@ -387,8 +409,8 @@ theorem symmetric_key_agreement [DecidableEq G] (p : CPaceParams q G) (inp : CPa
 /-! ### PQ-PAKE Appendix B CPace wrapper (`CPaceOQUAKE` Stage 1) -/
 
 /-- Configuration parameters for the CPace wrapper of `draft-vos-cfrg-pqpake.md`, Appendix B:
-binds `CI = dst || secretContext`, `sid = publicContext`, empty associated data `ADa = ADb = []`,
-and transcript hash `th = TH("CPace", public_context, Ya, Yb)`. -/
+binds `CI = dst || secretContext`, `sid = publicContext`, structural empty associated data
+`ADa = ADb = []`, and transcript hash `th = TH("CPace", public_context, Ya, Yb)`. -/
 structure CPaceWrapperParams (q : ℕ) (G : Type*) [AddCommGroup G] [Module (ZMod q) G] where
   /-- Underlying CPace group and hash environment. -/
   cpace : CPaceParams q G
@@ -397,6 +419,15 @@ structure CPaceWrapperParams (q : ℕ) (G : Type*) [AddCommGroup G] [Module (ZMo
   /-- Transcript hash `TH("CPace", public_context, Ya, Yb)` (`draft-vos-cfrg-pqpake.md`,
   Section 5 and Appendix B). -/
   transcriptHash : List Byte → List Byte → List Byte → List Byte
+
+/-- Local initiator state `State(ya, Ya)` returned by `CPace.Init` (`draft-vos-cfrg-pqpake.md`,
+Appendix B.1). Omitting associated data from the wrapper state makes `ADa = []` structural across
+`cpaceWrapperInit` and `cpaceWrapperFinish`. -/
+structure WrapperInitState (q : ℕ) where
+  /-- Ephemeral secret scalar `ya` in `(ZMod q)ˣ`. -/
+  scalar : (ZMod q)ˣ
+  /-- Transmitted initiator public share `Ya`. -/
+  ya : List Byte
 
 /-- Output of `CPace.Respond` in `draft-vos-cfrg-pqpake.md`, Appendix B.2. -/
 structure WrapperRespondOutput where
@@ -417,10 +448,12 @@ structure WrapperResult where
   deriving DecidableEq
 
 /-- `CPace.Init(PRS, public_context, secret_context)` (`draft-vos-cfrg-pqpake.md`,
-Appendix B.1): sets `CI = dst || secretContext`, `sid = publicContext`, and `ADa = []`. -/
+Appendix B.1): sets `CI = dst || secretContext`, `sid = publicContext`, and returns
+`State(ya, Ya)` with structural `ADa = []`. -/
 @[expose] def cpaceWrapperInit (w : CPaceWrapperParams q G)
-    (prs publicContext secretContext : List Byte) (ya : (ZMod q)ˣ) : InitState q :=
-  initiate w.cpace ⟨prs, w.dst ++ secretContext, publicContext⟩ [] ya
+    (prs publicContext secretContext : List Byte) (ya : (ZMod q)ˣ) : WrapperInitState q :=
+  let st := initiate w.cpace ⟨prs, w.dst ++ secretContext, publicContext⟩ [] ya
+  ⟨st.scalar, st.msg.share⟩
 
 /-- `CPace.Respond(PRS, public_context, secret_context, Ya)` (`draft-vos-cfrg-pqpake.md`,
 Appendix B.2): runs initiator–responder CPace with `CI = dst || secretContext`,
@@ -432,12 +465,12 @@ Appendix B.2): runs initiator–responder CPace with `CI = dst || secretContext`
     ⟨out.isk, out.msg.share, w.transcriptHash publicContext ya out.msg.share⟩
 
 /-- `CPace.Finish(state, public_context, Yb)` (`draft-vos-cfrg-pqpake.md`, Appendix B.3): finishes
-initiator–responder CPace with `sid = publicContext` and `ADb = []`, outputting `(ISK, th)` or
-aborting with `none`. -/
+initiator–responder CPace with `sid = publicContext` and structural `ADa = ADb = []`, outputting
+`(ISK, th)` or aborting with `none`. -/
 @[expose] def cpaceWrapperFinish [DecidableEq G] (w : CPaceWrapperParams q G)
-    (st : InitState q) (publicContext yb : List Byte) : Option WrapperResult :=
-  (finish w.cpace st publicContext ⟨yb, []⟩).map fun isk =>
-    ⟨isk, w.transcriptHash publicContext st.msg.share yb⟩
+    (st : WrapperInitState q) (publicContext yb : List Byte) : Option WrapperResult :=
+  (finish w.cpace ⟨st.scalar, ⟨st.ya, []⟩⟩ publicContext ⟨yb, []⟩).map fun isk =>
+    ⟨isk, w.transcriptHash publicContext st.ya yb⟩
 
 /-- **Exact honest-run key and transcript-hash agreement for the PQ-PAKE Appendix B CPace wrapper**
 (`draft-vos-cfrg-pqpake.md`, Appendix B.1–B.3): whenever the derived generator is nonzero,
@@ -448,23 +481,26 @@ theorem cpaceWrapper_key_agreement [DecidableEq G] (w : CPaceWrapperParams q G)
     (hg : calcGenerator w.cpace ⟨prs, w.dst ++ secretContext, publicContext⟩ ≠ 0) :
     ∃ out : WrapperRespondOutput,
       cpaceWrapperRespond w prs publicContext secretContext
-          (cpaceWrapperInit w prs publicContext secretContext ya).msg.share yb = some out ∧
+          (cpaceWrapperInit w prs publicContext secretContext ya).ya yb = some out ∧
         cpaceWrapperFinish w (cpaceWrapperInit w prs publicContext secretContext ya)
           publicContext out.yb = some ⟨out.isk, out.th⟩ := by
   let inp : CPaceInputs := ⟨prs, w.dst ++ secretContext, publicContext⟩
-  obtain ⟨rOut, hr, hf⟩ := finish_respond_eq w.cpace inp [] [] ya yb hg
-  have hmsg : (initiate w.cpace inp [] ya).msg = ⟨(initiate w.cpace inp [] ya).msg.share, []⟩ := rfl
-  refine ⟨⟨rOut.isk, rOut.msg.share,
-    w.transcriptHash publicContext (initiate w.cpace inp [] ya).msg.share rOut.msg.share⟩, ?_, ?_⟩
+  refine ⟨⟨w.cpace.hashISK (iskInput w.cpace.dsi publicContext
+      (w.cpace.encodeShared ((ya * yb) • calcGenerator w.cpace inp))
+      (transcriptIR (publicShare w.cpace inp ya) [] (publicShare w.cpace inp yb) [])),
+    publicShare w.cpace inp yb,
+    w.transcriptHash publicContext (publicShare w.cpace inp ya)
+      (publicShare w.cpace inp yb)⟩, ?_, ?_⟩
   · simp only [cpaceWrapperRespond, cpaceWrapperInit]
-    rw [← hmsg, hr]
+    rw [show (⟨(initiate w.cpace inp [] ya).msg.share, []⟩ : CPaceMessage) =
+      (initiate w.cpace inp [] ya).msg from rfl,
+      respond_eq_some_of_ne_zero w.cpace inp [] [] ya yb hg]
     rfl
-  · have hrout : rOut.msg = ⟨rOut.msg.share, []⟩ := by
-      have hresp := respond_eq_some_of_ne_zero w.cpace inp [] [] ya yb hg
-      have heq := Option.some.inj (hr.symm.trans hresp)
-      simp [heq]
-    simp only [cpaceWrapperFinish, cpaceWrapperInit]
-    rw [← hrout, hf]
+  · simp only [cpaceWrapperFinish, cpaceWrapperInit]
+    rw [show (⟨(initiate w.cpace inp [] ya).scalar,
+        ⟨(initiate w.cpace inp [] ya).msg.share, []⟩⟩ : InitState q) =
+      initiate w.cpace inp [] ya from rfl,
+      finish_eq_some_of_ne_zero w.cpace inp [] [] ya yb hg]
     rfl
 
 /-! ### Uniform public-share and passive-transcript password hiding -/
@@ -559,27 +595,14 @@ theorem passiveTranscript_distrib_eq_of_ne_zero [Fact q.Prime] [Fintype G]
   rw [passiveTranscript_uniform_nonzero hcard p hg₁,
     passiveTranscript_uniform_nonzero hcard p hg₂]
 
-/-! ### Transcript-mismatch and DH-mismatch preimage separation -/
-
-/-- Distinct transcripts always yield distinct `iskInput` hash preimages. -/
-theorem iskInput_ne_of_transcript_ne {dsi₁ dsi₂ sid₁ sid₂ k₁ k₂ tr₁ tr₂ : List Byte}
-    (htr : tr₁ ≠ tr₂) :
-    iskInput dsi₁ sid₁ k₁ tr₁ ≠ iskInput dsi₂ sid₂ k₂ tr₂ := fun h =>
-  htr (iskInput_injective h).2.2.2
-
-/-- Distinct Diffie–Hellman shared group elements `x₁ ≠ x₂` always yield distinct `iskInput` hash
-preimages under `p.encode`. -/
-theorem iskInput_ne_of_dh_ne (p : CPaceParams q G)
-    {dsi₁ dsi₂ sid₁ sid₂ tr₁ tr₂ : List Byte} {x₁ x₂ : G} (hx : x₁ ≠ x₂) :
-    iskInput dsi₁ sid₁ (p.encode x₁) tr₁ ≠ iskInput dsi₂ sid₂ (p.encode x₂) tr₂ := fun h =>
-  hx (encode_injective p (iskInput_injective h).2.2.1)
-
 end Protocol
 
 /-! ### Concrete `ZMod 7` protocol boundary witnesses -/
 
 private example :
     let encodeZ7 (x : ZMod 7) : List Byte := [⟨x.val, by have := x.val_lt; omega⟩]
+    let encodeSharedZ7 (x : ZMod 7) : List Byte :=
+      [⟨min x.val (7 - x.val), by have := x.val_lt; omega⟩]
     let decodeZ7 : List Byte → Option (ZMod 7)
       | [b] => if b.val < 7 then some (b.val : ZMod 7) else none
       | _ => none
@@ -592,6 +615,7 @@ private example :
         sInBytes := 16
         mapToGroup := mapZ7
         encode := encodeZ7
+        encodeShared := encodeSharedZ7
         decode := decodeZ7
         decode_encode := hdec
         hashISK := id }
@@ -610,7 +634,7 @@ private example :
     (∃ out, respond p inp1 stA.msg (asciiBytes "ADb") yb = some out ∧
       finish p stA inp1.sid out.msg = some out.isk) ∧
     (∃ wOut, cpaceWrapperRespond w (asciiBytes "pw1") (asciiBytes "sid") (asciiBytes "i")
-        (cpaceWrapperInit w (asciiBytes "pw1") (asciiBytes "sid") (asciiBytes "i") ya).msg.share
+        (cpaceWrapperInit w (asciiBytes "pw1") (asciiBytes "sid") (asciiBytes "i") ya).ya
         yb = some wOut ∧
       cpaceWrapperFinish w
         (cpaceWrapperInit w (asciiBytes "pw1") (asciiBytes "sid") (asciiBytes "i") ya)
@@ -621,12 +645,12 @@ private example :
       finish p stA inp1.sid ⟨p.encode 0, []⟩ = none ∧
       finish p stA inp1.sid ⟨[0x07], []⟩ = none ∧
       finishSymmetric p stA inp1.sid ⟨[], []⟩ = none) ∧
-    (iskInput p.dsi inp1.sid (p.encode ((ya * yb) • calcGenerator p inp1))
+    (iskInput p.dsi inp1.sid (p.encodeShared ((ya * yb) • calcGenerator p inp1))
         (transcriptIR stA.msg.share (asciiBytes "ADa") stB.msg.share (asciiBytes "ADb")) ≠
-      iskInput p.dsi inp1.sid (p.encode ((ya * yb) • calcGenerator p inp1))
+      iskInput p.dsi inp1.sid (p.encodeShared ((ya * yb) • calcGenerator p inp1))
         (transcriptIR stA.msg.share (asciiBytes "ADx") stB.msg.share (asciiBytes "ADb"))) ∧
     (passiveTranscriptLaw p inp1 = passiveTranscriptLaw p inp2) := by
-  intro encodeZ7 decodeZ7 hdec mapZ7 p inp1 inp2 ya yb stA stB w
+  intro encodeZ7 encodeSharedZ7 decodeZ7 hdec mapZ7 p inp1 inp2 ya yb stA stB w
   have hg1 : calcGenerator p inp1 ≠ 0 := by
     dsimp only [calcGenerator, p, mapZ7, inp1]
     decide
@@ -648,9 +672,9 @@ private example :
   · simp [finish_eq_none_iff, p.decode_encode]
   · simp [finish_eq_none_iff, p, decodeZ7]
   · simp [finishSymmetric_eq_none_iff, p, decodeZ7]
-  · exact iskInput_ne_of_transcript_ne fun htr => by
-      have hbad := (transcriptIR_injective htr).2.1
-      revert hbad
-      decide
+  · intro h
+    have hbad := (transcriptIR_injective (iskInput_injective h).2.2.2).2.1
+    revert hbad
+    decide
 
 end Cslib.Crypto.Protocols.PAKE.CPace

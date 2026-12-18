@@ -15,32 +15,32 @@ public import Mathlib.Data.Nat.Log
 
 This module formalizes the byte-level framing, string ordering, generator-string padding, and
 transcript construction of the CFRG CPace balanced PAKE specification
-(`cfrg/draft-irtf-cfrg-cpace`, commit `8fb4056e1b9201927d9f651b9970d9d5660c7892`, Sections 5.3,
-6.2, 7.1, 9.2, and Appendices A.1–A.3) over `List Cslib.Crypto.Byte`:
+(`cfrg/draft-irtf-cfrg-cpace`, commit `8fb4056e1b9201927d9f651b9970d9d5660c7892`, rendered Sections
+6.3, 7.2, 8.1, 10.2, and Appendices A.1–A.3, B.1) over `List Cslib.Crypto.Byte`:
 
 1. **Unsigned LEB128 (`leb128Encode`, `leb128Decode`):** 7-bit little-endian variable-length
-   integer encoding (Section 5.3, Appendix A.1.1) paired with its canonical decoder (rejecting
+   integer encoding (Section 6.3, Appendix A.1.1) paired with its canonical decoder (rejecting
    truncated inputs and non-canonical zero continuations), proving exact round-trip decoding
    (`leb128Decode_encode_append`, `leb128Decode_eq_some_iff`), prefix-free injectivity
    (`leb128Encode_append_inj`, `leb128Encode_injective`), non-emptiness (`leb128Encode_ne_nil`),
    and the exact encoded byte length `(leb128Encode n).length = Nat.log 128 n + 1`
    (`leb128Encode_length`, `leb128Encode_length_le_iff`).
 2. **Length-prefixed framing (`prependLen`, `parsePrependLen`, `lvCat`):** Exact `prepend_len`
-   and `lv_cat` functions (Section 5.3, Appendices A.1.1 and A.1.3) with prefix-free parsing and
+   and `lv_cat` functions (Section 6.3, Appendices A.1.1 and A.1.3) with prefix-free parsing and
    injectivity (`parsePrependLen_append`, `prependLen_append_inj`, `lvCat_append_inj`,
-   `lvCat_injective_of_length_eq`).
+   `lvCat_injective`).
 3. **Lexicographic ordering and ordered concatenation (`lexGreater`, `oCat`):** Exact byte-string
    comparison (`lexiographically_larger`, Appendix A.3.1) and role-free ordered concatenation
-   (`o_cat`, Section 5.3 and Appendix A.3.2), proving strict-total-order axioms
+   (`o_cat`, Section 6.3 and Appendix A.3.2), proving strict-total-order axioms
    (`lexGreater_irrefl`, `lexGreater_asymm`, `lexGreater_trans`, `lexGreater_or_eq_or_symm`),
    unconditional commutativity (`oCat_comm`), and unordered-pair recovery on prefix-free inputs
    (`oCat_eq_iff_of_append_inj`).
 4. **Protocol transcripts, generator string, and ISK input (`transcriptIR`, `transcriptOC`,
    `zpadLen`, `generatorString`, `iskInput`):** Initiator–responder and symmetric transcripts
-   (Section 5.3, Appendices A.3.4 and A.3.6), zero-padded generator input (Section 7.1,
-   Appendix A.2), and session-key hash preimage (Section 6.2), proving symmetric commutativity
+   (Section 6.3, Appendices A.3.4 and A.3.6), zero-padded generator input (Section 8.1,
+   Appendix A.2), and session-key hash preimage (Section 7.2), proving symmetric commutativity
    (`transcriptOC_comm`), exact unordered-pair and joint injectivity (`transcriptIR_injective`,
-   `transcriptOC_eq_iff`, `generatorString_injective`, `iskInput_injective`), and Section 7.1's
+   `transcriptOC_eq_iff`, `generatorString_injective`, `iskInput_injective`), and Section 8.1's
    first-block zero-padding length guarantees (`generatorString_prefix_length_ge`,
    `generatorString_prefix_length_eq`, `generatorString_length_eq`).
 
@@ -73,7 +73,7 @@ transcript construction of the CFRG CPace balanced PAKE specification
 * `Cslib.Crypto.Protocols.PAKE.CPace.parsePrependLen_append`,
   `Cslib.Crypto.Protocols.PAKE.CPace.prependLen_append_inj`,
   `Cslib.Crypto.Protocols.PAKE.CPace.lvCat_append_inj`,
-  `Cslib.Crypto.Protocols.PAKE.CPace.lvCat_injective_of_length_eq`: unambiguous parsing and
+  `Cslib.Crypto.Protocols.PAKE.CPace.lvCat_injective`: unambiguous parsing and unconditional
   injectivity of `prependLen` and `lvCat`.
 * `Cslib.Crypto.Protocols.PAKE.CPace.lexGreater_irrefl`,
   `Cslib.Crypto.Protocols.PAKE.CPace.lexGreater_asymm`,
@@ -94,8 +94,10 @@ transcript construction of the CFRG CPace balanced PAKE specification
 ## References
 
 * M. Abdalla, B. Haase, and J. Hesse, *CPace, a balanced composable PAKE*,
-  `cfrg/draft-irtf-cfrg-cpace` (commit `8fb4056e1b9201927d9f651b9970d9d5660c7892`), Sections 5.3,
-  6.2, 7.1, 9.2, and Appendices A.1–A.3 and B.1.
+  `cfrg/draft-irtf-cfrg-cpace` (commit `8fb4056e1b9201927d9f651b9970d9d5660c7892`), rendered
+  Sections 6.3 ("Notation for string operations"), 7.2 ("CPace protocol instructions"), 8.1
+  ("Common function for computing generators"), 10.2 ("Hashing protocol transcripts"), and
+  Appendices A.1–A.3 and B.1.
 -/
 
 public section
@@ -111,7 +113,7 @@ modulo `256` (used for CPace ASCII literals such as `b"oc"` and `b"_ISK"`). -/
 @[expose] def asciiBytes (s : String) : List Byte :=
   s.toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩
 
-/-- `zero_bytes(n)` (`draft-irtf-cfrg-cpace`, Section 5.3): `n` zero octets. -/
+/-- `zero_bytes(n)` (`draft-irtf-cfrg-cpace`, Section 6.3): `n` zero octets. -/
 abbrev zeroBytes (n : ℕ) : List Byte :=
   List.replicate n (0 : Byte)
 
@@ -124,7 +126,7 @@ abbrev zeroBytes (n : ℕ) : List Byte :=
     if h : m < 128 then [⟨m, by omega⟩]
     else ⟨m % 128 + 128, by omega⟩ :: leb128EncodeAux fuel (m / 128)
 
-/-- Unsigned LEB128 encoding of a natural number (`draft-irtf-cfrg-cpace`, Section 5.3 and
+/-- Unsigned LEB128 encoding of a natural number (`draft-irtf-cfrg-cpace`, Section 6.3 and
 Appendix A.1.1): emits 7 bits per byte starting from the least-significant bits, setting bit 7
 whenever nonzero high bits remain. -/
 @[expose] def leb128Encode (n : ℕ) : List Byte :=
@@ -289,10 +291,14 @@ theorem leb128Encode_injective : Function.Injective leb128Encode := by
 
 /-! ### Length-prefixed framing (`prependLen` and `lvCat`) -/
 
-/-- `prepend_len(data)` (`draft-irtf-cfrg-cpace`, Section 5.3 and Appendix A.1.1): prepends the
+/-- `prepend_len(data)` (`draft-irtf-cfrg-cpace`, Section 6.3 and Appendix A.1.1): prepends the
 unsigned LEB128 encoding of `data.length` to `data`. -/
 @[expose] def prependLen (data : List Byte) : List Byte :=
   leb128Encode data.length ++ data
+
+/-- `prependLen data` is always non-empty. -/
+@[simp] theorem prependLen_ne_nil (data : List Byte) : prependLen data ≠ [] := by
+  simp [prependLen]
 
 /-- Byte length of `prependLen data`. -/
 @[simp, scoped grind =] theorem prependLen_length (data : List Byte) :
@@ -357,7 +363,7 @@ theorem prependLen_injective : Function.Injective prependLen := by
   intro a b h
   exact (prependLen_append_inj (r₁ := []) (r₂ := []) (by simpa only [List.append_nil] using h)).1
 
-/-- `lv_cat(a₀, a₁, ...)` (`draft-irtf-cfrg-cpace`, Section 5.3 and Appendix A.1.3): concatenates
+/-- `lv_cat(a₀, a₁, ...)` (`draft-irtf-cfrg-cpace`, Section 6.3 and Appendix A.1.3): concatenates
 the `prependLen` encodings of every field in `fields`. -/
 @[expose] def lvCat : List (List Byte) → List Byte
   | [] => []
@@ -397,11 +403,26 @@ theorem lvCat_append_inj {xs ys : List (List Byte)} {r₁ r₂ : List Byte}
       obtain ⟨rfl, rfl⟩ := ih hlen hrest
       exact ⟨rfl, rfl⟩
 
-/-- `lvCat` is injective on field lists of equal length. -/
-theorem lvCat_injective_of_length_eq {xs ys : List (List Byte)}
-    (hlen : xs.length = ys.length) (h : lvCat xs = lvCat ys) :
-    xs = ys :=
-  (lvCat_append_inj hlen (r₁ := []) (r₂ := []) (by simpa only [List.append_nil] using h)).1
+/-- `lvCat` is unconditionally injective on lists of byte strings (no equal-arity hypothesis is
+needed because every `prependLen` field is non-empty and prefix-free). -/
+theorem lvCat_injective : Function.Injective lvCat := by
+  intro xs ys h
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons y ys =>
+      simp only [lvCat_nil, lvCat_cons] at h
+      exact absurd (List.append_eq_nil_iff.mp h.symm).1 (prependLen_ne_nil y)
+  | cons x xs ih =>
+    cases ys with
+    | nil =>
+      simp only [lvCat_cons, lvCat_nil] at h
+      exact absurd (List.append_eq_nil_iff.mp h).1 (prependLen_ne_nil x)
+    | cons y ys =>
+      simp only [lvCat_cons] at h
+      obtain ⟨rfl, hrest⟩ := prependLen_append_inj h
+      exact congrArg (x :: ·) (ih hrest)
 
 /-- Two-field prefix-free injectivity corollary for `lvCat [a, b] ++ rest`. -/
 theorem lvCat_pair_append_inj {a₁ b₁ a₂ b₂ r₁ r₂ : List Byte}
@@ -418,14 +439,6 @@ theorem lvCat_triple_append_inj {a₁ b₁ c₁ a₂ b₂ c₂ r₁ r₂ : List 
   obtain ⟨hlist, hr⟩ := lvCat_append_inj (by rfl) h
   simp only [List.cons.injEq, and_true] at hlist
   exact ⟨hlist.1, hlist.2.1, hlist.2.2, hr⟩
-
-/-- Five-field injectivity corollary for `lvCat [a, b, c, d, e]`. -/
-theorem lvCat_five_inj {a₁ b₁ c₁ d₁ e₁ a₂ b₂ c₂ d₂ e₂ : List Byte}
-    (h : lvCat [a₁, b₁, c₁, d₁, e₁] = lvCat [a₂, b₂, c₂, d₂, e₂]) :
-    a₁ = a₂ ∧ b₁ = b₂ ∧ c₁ = c₂ ∧ d₁ = d₂ ∧ e₁ = e₂ := by
-  have hlist := lvCat_injective_of_length_eq (by rfl) h
-  simp only [List.cons.injEq, and_true] at hlist
-  exact hlist
 
 /-! ### Lexicographic byte-string ordering and ordered concatenation (`oCat`) -/
 
@@ -517,7 +530,7 @@ theorem lexGreater_or_eq_or_symm (a b : List Byte) :
         · exact .inr (.inr (by simp [lexGreater, h]))
       · exact .inr (.inr (by simp [lexGreater, hxy]))
 
-/-- `o_cat(a, b)` (`draft-irtf-cfrg-cpace`, Section 5.3 and Appendix A.3.2): prepends `b"oc"` and
+/-- `o_cat(a, b)` (`draft-irtf-cfrg-cpace`, Section 6.3 and Appendix A.3.2): prepends `b"oc"` and
 concatenates the lexicographically larger byte string before the smaller one. -/
 @[expose] def oCat (a b : List Byte) : List Byte :=
   if lexGreater a b then
@@ -558,12 +571,12 @@ theorem oCat_eq_iff_of_append_inj {α : Type*} {f : α → List Byte}
 
 /-! ### Protocol transcripts, generator string, and ISK hash input -/
 
-/-- `transcript_ir(Ya, ADa, Yb, ADb)` (`draft-irtf-cfrg-cpace`, Section 5.3 and Appendix A.3.4):
+/-- `transcript_ir(Ya, ADa, Yb, ADb)` (`draft-irtf-cfrg-cpace`, Section 6.3 and Appendix A.3.4):
 `lv_cat(Ya, ADa) || lv_cat(Yb, ADb)` for initiator–responder mode. -/
 @[expose] def transcriptIR (ya ada yb adb : List Byte) : List Byte :=
   lvCat [ya, ada] ++ lvCat [yb, adb]
 
-/-- `transcript_oc(Ya, ADa, Yb, ADb)` (`draft-irtf-cfrg-cpace`, Section 5.3 and Appendix A.3.6):
+/-- `transcript_oc(Ya, ADa, Yb, ADb)` (`draft-irtf-cfrg-cpace`, Section 6.3 and Appendix A.3.6):
 `o_cat(lv_cat(Ya, ADa), lv_cat(Yb, ADb))` for symmetric role-free mode. -/
 @[expose] def transcriptOC (ya ada yb adb : List Byte) : List Byte :=
   oCat (lvCat [ya, ada]) (lvCat [yb, adb])
@@ -597,17 +610,17 @@ theorem transcriptOC_eq_iff {ya₁ ada₁ yb₁ adb₁ ya₂ ada₂ yb₂ adb₂
     (c := (ya₂, ada₂)) (d := (yb₂, adb₂))
   simpa only [transcriptOC, f, Prod.mk.injEq, and_assoc] using hiff
 
-/-- Zero-padding length `len_zpad` for `generator_string` (`draft-irtf-cfrg-cpace`, Section 7.1
+/-- Zero-padding length `len_zpad` for `generator_string` (`draft-irtf-cfrg-cpace`, Section 8.1
 and Appendix A.2): `max(0, s_in_bytes - 1 - len(prepend_len(PRS)) - len(prepend_len(DSI)))`. -/
 @[expose] def zpadLen (dsi prs : List Byte) (sInBytes : ℕ) : ℕ :=
   sInBytes - 1 - (prependLen prs).length - (prependLen dsi).length
 
-/-- `generator_string(DSI, PRS, CI, sid, s_in_bytes)` (`draft-irtf-cfrg-cpace`, Section 7.1 and
+/-- `generator_string(DSI, PRS, CI, sid, s_in_bytes)` (`draft-irtf-cfrg-cpace`, Section 8.1 and
 Appendix A.2): `lv_cat(DSI, PRS, zero_bytes(len_zpad), CI, sid)`. -/
 @[expose] def generatorString (dsi prs ci sid : List Byte) (sInBytes : ℕ) : List Byte :=
   lvCat [dsi, prs, zeroBytes (zpadLen dsi prs sInBytes), ci, sid]
 
-/-- First-block padding lower bound (`draft-irtf-cfrg-cpace`, Section 7.1): the prefix
+/-- First-block padding lower bound (`draft-irtf-cfrg-cpace`, Section 8.1): the prefix
 `lv_cat(DSI, PRS, zero_bytes(len_zpad))` unconditionally has length at least `s_in_bytes`, so
 `CI` and `sid` never enter the first hash compression block containing `PRS`. -/
 theorem generatorString_prefix_length_ge (dsi prs : List Byte) (sInBytes : ℕ) :
@@ -617,7 +630,7 @@ theorem generatorString_prefix_length_ge (dsi prs : List Byte) (sInBytes : ℕ) 
     List.length_replicate, zpadLen] at hpos ⊢
   omega
 
-/-- Exact first-block fill (`draft-irtf-cfrg-cpace`, Section 7.1): whenever `DSI` and `PRS` fit
+/-- Exact first-block fill (`draft-irtf-cfrg-cpace`, Section 8.1): whenever `DSI` and `PRS` fit
 inside the first block and `len_zpad < 128` (a single LEB128 length byte, covering all standard
 `SHA-256`/`SHA-512` and short-`PRS` `SHAKE-256` cipher suites), the padded prefix has length
 exactly `s_in_bytes`. -/
@@ -632,7 +645,7 @@ theorem generatorString_prefix_length_eq {dsi prs : List Byte} {sInBytes : ℕ}
   omega
 
 /-- Constant total `generatorString` length in the first-block regime (`draft-irtf-cfrg-cpace`,
-Section 7.1): for short `PRS`, `(generatorString dsi prs ci sid sInBytes).length` depends only on
+Section 8.1): for short `PRS`, `(generatorString dsi prs ci sid sInBytes).length` depends only on
 `sInBytes`, `ci`, and `sid`, making the hashed byte count independent of `prs.length`. -/
 theorem generatorString_length_eq {dsi prs ci sid : List Byte} {sInBytes : ℕ}
     (hfit : (prependLen dsi).length + (prependLen prs).length + 1 ≤ sInBytes)
@@ -651,11 +664,13 @@ sizes `s₁, s₂`). -/
 theorem generatorString_injective {dsi₁ dsi₂ prs₁ prs₂ ci₁ ci₂ sid₁ sid₂ : List Byte} {s₁ s₂ : ℕ}
     (h : generatorString dsi₁ prs₁ ci₁ sid₁ s₁ = generatorString dsi₂ prs₂ ci₂ sid₂ s₂) :
     dsi₁ = dsi₂ ∧ prs₁ = prs₂ ∧ ci₁ = ci₂ ∧ sid₁ = sid₂ := by
-  obtain ⟨hdsi, hprs, _, hci, hsid⟩ := lvCat_five_inj h
+  have hlist := lvCat_injective h
+  simp only [List.cons.injEq, and_true] at hlist
+  obtain ⟨hdsi, hprs, _, hci, hsid⟩ := hlist
   exact ⟨hdsi, hprs, hci, hsid⟩
 
 /-- Hash preimage for CPace's intermediate session key `ISK` (`draft-irtf-cfrg-cpace`,
-Section 6.2): `lv_cat(DSI || b"_ISK", sid, K) || transcript`. -/
+Section 7.2): `lv_cat(DSI || b"_ISK", sid, K) || transcript`. -/
 @[expose] def iskInput (dsi sid sharedKey transcript : List Byte) : List Byte :=
   lvCat [dsi ++ asciiBytes "_ISK", sid, sharedKey] ++ transcript
 
@@ -759,5 +774,66 @@ private example :
   refine ⟨hz, ?_, ?_⟩
   · simp [generatorString, hz, lvCat_cons, prependLen_length, hdsi, hprs, hci, hsid]
   · simp [generatorString, hz, lvCat_cons, prependLen, hdsi, hprs, hci, hsid, List.append_assoc]
+
+-- Appendices B.1.5 and B.1.6: X25519 + SHA-512 `ISK` hash preimage (IR len 137, OC len 139).
+private example :
+    let dsi := asciiBytes "CPace255"
+    let sid : List Byte :=
+      [0x7e, 0x4b, 0x47, 0x91, 0xd6, 0xa8, 0xef, 0x01,
+       0x9b, 0x93, 0x6c, 0x79, 0xfb, 0x7f, 0x2c, 0x57]
+    let k : List Byte :=
+      [0x5b, 0x06, 0x7e, 0xff, 0xbd, 0xc0, 0xb2, 0xa0,
+       0xe1, 0xd9, 0x07, 0xb2, 0x1e, 0xbb, 0x25, 0xcf,
+       0xed, 0xb9, 0x6a, 0x85, 0x21, 0x79, 0xa8, 0x47,
+       0xc3, 0x7e, 0x43, 0xee, 0x71, 0x32, 0x2c, 0x6b]
+    let ya : List Byte :=
+      [0x1d, 0x13, 0xc8, 0x92, 0x78, 0xcd, 0xad, 0xd8,
+       0x26, 0xf6, 0xd8, 0xd7, 0xf8, 0x87, 0x70, 0x14,
+       0x30, 0xf8, 0x38, 0x0d, 0xdc, 0x17, 0x61, 0x1c,
+       0xdd, 0x6d, 0xc9, 0x89, 0xce, 0x0c, 0x9f, 0x32]
+    let yb : List Byte :=
+      [0x24, 0x8c, 0xcc, 0xf6, 0xd5, 0xcd, 0xc3, 0x64,
+       0x6f, 0x0a, 0xd5, 0x93, 0xf9, 0xe6, 0xce, 0xf4,
+       0xe6, 0x9d, 0x49, 0x45, 0xf8, 0x37, 0x2e, 0x62,
+       0x35, 0x12, 0xec, 0xea, 0x32, 0x18, 0x56, 0x23]
+    let ada := asciiBytes "ADa"
+    let adb := asciiBytes "ADb"
+    let trIR := transcriptIR ya ada yb adb
+    let trOC := transcriptOC ya ada yb adb
+    (iskInput dsi sid k trIR).length = 137 ∧
+    iskInput dsi sid k trIR =
+      [0x0c] ++ asciiBytes "CPace255_ISK" ++ [0x10] ++ sid ++ [0x20] ++ k ++
+        [0x20] ++ ya ++ [0x03] ++ ada ++ [0x20] ++ yb ++ [0x03] ++ adb ∧
+    (iskInput dsi sid k trOC).length = 139 ∧
+    iskInput dsi sid k trOC =
+      [0x0c] ++ asciiBytes "CPace255_ISK" ++ [0x10] ++ sid ++ [0x20] ++ k ++
+        [0x6f, 0x63, 0x20] ++ yb ++ [0x03] ++ adb ++ [0x20] ++ ya ++ [0x03] ++ ada := by
+  intro dsi sid k ya yb ada adb trIR trOC
+  have hdsi : (dsi ++ asciiBytes "_ISK").length = 12 := rfl
+  have hsid : sid.length = 16 := rfl
+  have hk : k.length = 32 := rfl
+  have hya : ya.length = 32 := rfl
+  have hyb : yb.length = 32 := rfl
+  have hada : ada.length = 3 := rfl
+  have hadb : adb.length = 3 := rfl
+  have hlex : lexGreater (lvCat [ya, ada]) (lvCat [yb, adb]) = false := by
+    have ha : lvCat [ya, ada] = [0x20] ++ ya ++ [0x03] ++ ada := by
+      simp [lvCat_cons, prependLen, hya, hada, List.append_assoc]
+    have hb : lvCat [yb, adb] = [0x20] ++ yb ++ [0x03] ++ adb := by
+      simp [lvCat_cons, prependLen, hyb, hadb, List.append_assoc]
+    rw [ha, hb]
+    simp [ya, yb, lexGreater]
+  have htrIR : trIR = [0x20] ++ ya ++ [0x03] ++ ada ++ [0x20] ++ yb ++ [0x03] ++ adb := by
+    simp [trIR, transcriptIR, lvCat_cons, prependLen, hya, hada, hyb, hadb, List.append_assoc]
+  have htrOC : trOC =
+      [0x6f, 0x63, 0x20] ++ yb ++ [0x03] ++ adb ++ [0x20] ++ ya ++ [0x03] ++ ada := by
+    dsimp only [trOC, transcriptOC, oCat]
+    rw [hlex]
+    simp [lvCat_cons, prependLen, hya, hada, hyb, hadb, asciiBytes, List.append_assoc]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [iskInput, htrIR, lvCat_cons, prependLen_length, hdsi, hsid, hk, hya, hada, hyb, hadb]
+  · simp [iskInput, htrIR, lvCat_cons, prependLen, hsid, hk, dsi, asciiBytes, List.append_assoc]
+  · simp [iskInput, htrOC, lvCat_cons, prependLen_length, hdsi, hsid, hk, hya, hada, hyb, hadb]
+  · simp [iskInput, htrOC, lvCat_cons, prependLen, hsid, hk, dsi, asciiBytes, List.append_assoc]
 
 end Cslib.Crypto.Protocols.PAKE.CPace
