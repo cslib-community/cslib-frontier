@@ -29,6 +29,9 @@ word-level BLS signature scheme `DecodablePairingGroupFamily.blsNativeROMScheme`
 oracle-PPT word forgers (`ROMSignature.EUFCMA` and `ROMSignature.SUFCMA`) under the
 co-Computational Diffie–Hellman assumption `PrimeOrderGroupFamily.CoCDH`:
 
+* `Cslib.Crypto.DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh`:
+  existential saved-coin Coron co-CDH bound for any uniform oracle-PPT word forger against
+  `blsNativeROMScheme`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`: existential
   unforgeability under chosen message attack in the random-oracle model.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.sufCma_blsNativeROMScheme`: strong existential
@@ -940,6 +943,107 @@ private theorem coCdhGame_blsBankedCoCDHAdversary_eq
   rw [PMF.pure_bind]
   exact P.coCdhExperiment_blsBankedCoCDHAdversary_eq (description n) machine c e keyC keyD n
 
+/-- Concrete saved-coin Coron co-CDH bound for `P.blsNativeROMScheme n (description n)` in terms
+of the certified word-level adversary `P.blsBankedCoCDHAdversary`. -/
+theorem succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
+    (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    [∀ n, Fintype (P.G₀.Carrier (description n))]
+    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
+    (c e keyC keyD n : ℕ) :
+    let d := description n
+    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+    let budget := savedCoinBudget c e keyC keyD n
+    let K := budget + budget + 1
+    let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD
+    (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d)
+      (savedCoinForger machine digestEnc c e keyC keyD n)) : ℝ) ≤
+      3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+        ((Game.succProbability
+          (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
+          (K : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
+  intro d digestEnc budget K adv
+  let Aword := savedCoinForger machine digestEnc c e keyC keyD n
+  let A := blsDecodedForger P d Aword
+  let coin := ProbComp.eval (ProbComp.sampleDyadicCoin budget 1)
+  have hcoin : (coin true).toReal = (dyadicSize budget : ℝ)⁻¹ := by
+    simp [coin, ProbComp.eval_sampleDyadicCoin_true_toReal,
+      Nat.min_eq_right (dyadicSize_pos budget), one_div]
+  have hcoron := P.toPairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
+    d A (P.callBounded_blsDecodedForger d
+      (ROMSignature.callBounded_savedCoinForger machine digestEnc c e keyC keyD n))
+    coin hcoin (by exact_mod_cast lt_dyadicSize budget)
+    ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
+    (P.G₀.closeTo_uniform_sampleExp n d)
+  rw [← P.coCdhGame_blsBankedCoCDHAdversary_eq description machine c e keyC keyD n] at hcoron
+  have hK_eq :
+      ((savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1 : ℕ) : ℝ) =
+        (K : ℝ) := by simp [K, budget]
+  rw [hK_eq, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
+    mul_one_div] at hcoron
+  have hdy : (dyadicSize budget : ℝ) ≤ (2 * (budget + 1) : ℕ) := by
+    exact_mod_cast dyadicSize_le budget
+  calc (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ)
+      ≤ (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d) A) : ℝ) +
+          1 / 2 ^ n := P.succProbability_eufCmaGame_blsNativeROMScheme_le n d Aword
+    _ ≤ 2.72 * (dyadicSize budget : ℝ) *
+          ((Game.succProbability
+            (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
+            (K : ℝ) / 2 ^ n) + 1 / 2 ^ n := add_le_add hcoron le_rfl
+    _ ≤ 3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+          ((Game.succProbability
+            (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
+            (K : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
+          gcongr
+          norm_num
+
+/-- **Existential saved-coin Coron co-CDH bound for `P.blsNativeROMScheme`**: for every
+polynomial-length group description schedule `description` and uniform strict oracle-PPT word
+forger `program`, compiles `program` once into a saved-coin native machine `(k, Control, machine)`
+with polynomial parameters `(c, e, keyC, keyD)` so that `wordEufCmaGame` obeys the pointwise Coron
+inequality of `succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh` against
+`P.blsBankedCoCDHAdversary machine c e keyC keyD` at every `n`
+([BonehShoup2023], Section 15.5.1, Theorem 15.1, pp. 627–629). -/
+theorem exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh
+    (P : DecodablePairingGroupFamily)
+    {description : ℕ → P.G₀.Desc}
+    [∀ n, Fintype (P.G₀.Carrier (description n))]
+    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length)
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
+      ∀ n : ℕ,
+        let budget := savedCoinBudget c e keyC keyD n
+        (Game.succProbability (ROMSignature.wordEufCmaGame
+          ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
+          (P.blsNativeROMScheme n (description n)) (program n)) : ℝ) ≤
+          3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+            ((Game.succProbability
+              (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))
+                (P.blsBankedCoCDHAdversary machine c e keyC keyD) n) : ℝ) +
+              ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
+  obtain ⟨keyC, keyD, hkeyBound⟩ :=
+    exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescription
+  have hgen : ∀ n keys,
+      keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support →
+        keys.1.length ≤ keyC * (n + 1) ^ keyD := by
+    intro n keys hkeys
+    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
+    dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys
+    obtain ⟨α, _, rfl⟩ := hkeys
+    exact hkeyBound n (α • P.G₁.generator (description n))
+  obtain ⟨k, Control, hfinite, machine, c, e, -, hgame⟩ :=
+    exists_eufCmaGame_savedCoinForger
+      (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n))
+      hgen hprogram
+  refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD, fun n => ?_⟩
+  let d := description n
+  let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+  obtain ⟨-, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
+  rw [heqGame]
+  exact P.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
+    description machine c e keyC keyD n
+
 end DecodablePairingGroupFamily
 
 namespace PrimeOrderGroupFamily
@@ -962,71 +1066,14 @@ theorem CoCDH.eufCma_blsNativeROMScheme (P : DecodablePairingGroupFamily)
       (fun n => ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩)
       (fun n => P.blsNativeROMScheme n (description n)) := by
   refine ROMSignature.EUFCMA.of_negligible fun program hprogram => ?_
-  obtain ⟨keyC, keyD, hkeyBound⟩ :=
-    exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescription
-  have hgen : ∀ n keys,
-      keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support →
-        keys.1.length ≤ keyC * (n + 1) ^ keyD := by
-    intro n keys hkeys
-    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
-    dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys
-    obtain ⟨α, _, rfl⟩ := hkeys
-    exact hkeyBound n (α • P.G₁.generator (description n))
-  obtain ⟨k, Control, hfinite, machine, c, e, -, hgame⟩ :=
-    exists_eufCmaGame_savedCoinForger
-      (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n))
-      hgen hprogram
-  let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD
+  obtain ⟨k, Control, _, machine, c, e, keyC, keyD, hle⟩ :=
+    P.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh hdescription hprogram
   have hbreak : Negligible fun n =>
-      Game.succProbability (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) :=
-    hCoCDH adv (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
-  let budget := savedCoinBudget c e keyC keyD
-  let K (n : ℕ) := budget n + budget n + 1
-  have hbudget : PolynomiallyBounded budget := polynomiallyBounded_savedCoinBudget c e keyC keyD
-  have hle (n : ℕ) :
-      (Game.succProbability (ROMSignature.wordEufCmaGame
-        ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
-        (P.blsNativeROMScheme n (description n)) (program n)) : ℝ) ≤
-      3 * ((2 * (budget n + 1) : ℕ) : ℝ) *
-        ((Game.succProbability
-          (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
-          (K n : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
-    let d := description n
-    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-    let Aword := savedCoinForger machine digestEnc c e keyC keyD n
-    obtain ⟨hcb, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
-    rw [heqGame]
-    let A := blsDecodedForger P d Aword
-    let coin := ProbComp.eval (ProbComp.sampleDyadicCoin (budget n) 1)
-    have hcoin : (coin true).toReal = (dyadicSize (budget n) : ℝ)⁻¹ := by
-      simp [coin, ProbComp.eval_sampleDyadicCoin_true_toReal,
-        Nat.min_eq_right (dyadicSize_pos (budget n)), one_div]
-    have hcoron := P.toPairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
-      d A (P.callBounded_blsDecodedForger d hcb) coin hcoin
-      (by exact_mod_cast lt_dyadicSize (budget n))
-      ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-      (P.G₀.closeTo_uniform_sampleExp n d)
-    rw [← P.coCdhGame_blsBankedCoCDHAdversary_eq description machine c e keyC keyD n] at hcoron
-    have hK_eq :
-        ((savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1 : ℕ) : ℝ) =
-          (K n : ℝ) := by simp [K, budget]
-    rw [hK_eq, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
-      mul_one_div] at hcoron
-    have hdy : (dyadicSize (budget n) : ℝ) ≤ (2 * (budget n + 1) : ℕ) := by
-      exact_mod_cast dyadicSize_le (budget n)
-    calc (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ)
-        ≤ (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d) A) : ℝ) +
-            1 / 2 ^ n := P.succProbability_eufCmaGame_blsNativeROMScheme_le n d Aword
-      _ ≤ 2.72 * (dyadicSize (budget n) : ℝ) *
-            ((Game.succProbability
-              (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
-              (K n : ℝ) / 2 ^ n) + 1 / 2 ^ n := add_le_add hcoron le_rfl
-      _ ≤ 3 * ((2 * (budget n + 1) : ℕ) : ℝ) *
-            ((Game.succProbability
-              (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
-              (K n : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
-            gcongr
-            norm_num
+      Game.succProbability (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))
+        (P.blsBankedCoCDHAdversary machine c e keyC keyD) n) :=
+    hCoCDH _ (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
+  have hbudget : PolynomiallyBounded (savedCoinBudget c e keyC keyD) :=
+    polynomiallyBounded_savedCoinBudget c e keyC keyD
   negligible using hle
 
 /-- **Asymptotic SUF-CMA security of native BLS signatures from co-CDH** (`[BonehShoup2023]`,

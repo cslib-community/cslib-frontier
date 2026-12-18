@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.BulletproofIPA
+public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Tactic.UniformRelabel
@@ -46,7 +47,8 @@ in #13446; the Fiat–Shamir transform and running time are outside this model.
 
 ## Main definitions
 
-* `IsBitDecomp`, `bits`, `powVec`: the three range equations, binary digits, and `yⁿ`.
+* `IsBitDecomp`, `bits`: the three range equations and binary digits; the geometric vector `yⁿ`
+  is the power vector `Cslib.powVec n y`.
 * `delta`, `lVec`, `rVec`, `t0`, `t1`, `t2`: the verifier's offset `δ(y, z)` and the polynomials
   `l(X)`, `r(X)`, and `t(X)`.
 * `Params`, `Coins`, `Challenges`, `Proof`, `prove`, `Verifies`: the protocol, with
@@ -85,9 +87,6 @@ open BulletproofIPA Matrix
 section Encoding
 
 variable {F : Type*} [Field F] {n : ℕ}
-
-/-- The geometric vector `yⁿ = (1, y, y², …, y ^ (n - 1))`. -/
-@[expose] def powVec (n : ℕ) (y : F) : Fin n → F := fun i => y ^ (i : ℕ)
 
 /-- Little-endian binary digits of `v` as field elements: entry `i` is `⌊v / 2 ^ i⌋ mod 2`. -/
 @[expose] def bits (n v : ℕ) : Fin n → F := fun i => ((v / 2 ^ (i : ℕ) % 2 : ℕ) : F)
@@ -807,7 +806,8 @@ private theorem eq_of_disc_eq_zero {o : ASOpening F k} {y : Fˣ} {z x μ : F}
   ![x 1 * x 2 / ((x 0 - x 1) * (x 0 - x 2)), x 0 * x 2 / ((x 1 - x 0) * (x 1 - x 2)),
     x 0 * x 1 / ((x 2 - x 0) * (x 2 - x 1))]
 
-private theorem lagrange_sums {x : Fin 3 → F} (hx : Function.Injective x) :
+/-- Standard Lagrange interpolation identities at three distinct nodes. -/
+theorem lagrange_sums {x : Fin 3 → F} (hx : Function.Injective x) :
     lagrange x 0 + lagrange x 1 + lagrange x 2 = 1 ∧
       lagrange x 0 * x 0 + lagrange x 1 * x 1 + lagrange x 2 * x 2 = 0 ∧
       lagrange x 0 * x 0 ^ 2 + lagrange x 1 * x 1 ^ 2 + lagrange x 2 * x 2 ^ 2 = 0 := by

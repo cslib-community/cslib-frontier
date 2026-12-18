@@ -18,7 +18,7 @@ register_result "maximal-bifix-codes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Theorem 10.3(j), Lemma 10.1, and Theorem 10.1 (d3) ⇒ (d1)",
+      theorem := "Theorem 10.3(j) and three bifix instances of Lemma 10.1",
       locator := "Section 10, pp. 582–584" }
   ]
   theorems := [
@@ -27,16 +27,13 @@ register_result "maximal-bifix-codes" where
   corollaries := [
     Cslib.Language.IsMaximalPrefixCode.isMaximalBifixCode,
     Cslib.Language.IsMaximalSuffixCode.isMaximalBifixCode,
-    Cslib.Language.IsMaximalCode.isMaximalBifixCode,
-    Cslib.Language.IsMaximalPrefixCode.isMaximalBifixCode_of_isMaximalSuffixCode,
-    Cslib.Language.IsPrefixFree.insert_append,
-    Cslib.Language.IsSuffixFree.insert_append
+    Cslib.Language.IsMaximalCode.isMaximalBifixCode
   ]
   review := .recorded
   scope := "Defines maximal suffix codes and maximal bifix codes (maximality among suffix-free, \
     respectively prefix- and suffix-free, sets of nonempty words, under insertion of a nonempty \
     word) over an arbitrary alphabet, alongside the existing `IsMaximalPrefixCode` and \
     `IsMaximalCode`. Proves Theorem 10.3(j) (a maximal bifix code is a maximal prefix code or a \
-    maximal suffix code), the instances of Lemma 10.1 for bifix codes, and the implication \
-    (d3) ⇒ (d1) of Theorem 10.1, which needs no thinness hypothesis. The converse directions of \
+    maximal suffix code) and the instances of Lemma 10.1 for bifix codes (which in particular \
+    yield (d3) ⇒ (d1) of Theorem 10.1 without thinness). The converse directions of \
     Theorem 10.1(d), which need thinness, are not formalized."
