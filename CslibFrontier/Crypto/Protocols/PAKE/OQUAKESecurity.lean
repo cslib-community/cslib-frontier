@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -30,23 +31,32 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Splittable KEM (`BUA-sKEM`) and Uniform-`effective_PRS` OQUAKE 2-Round Feistel ROM Security
+# Splittable KEM (`BUA-sKEM`) and OQUAKE 2-Round Feistel ROM Security
 
 Original concrete single-session finite-type and lazy-ROM formalization of splittable KEMs and
 2-round Feistel `OQUAKE` following `draft-vos-cfrg-pqpake.md` (commit `b07674277361`), §§4.1–4.2,
 §6 (§§6.1–6.3), and §A.2. No mapping to numbered theorems of uninspected papers is claimed.
 
-* **Scope:** Passive secrecy (`oquake_uniformEprs_passive_keyInd_le`) and active responder-tag
-  forgery (`oquake_uniformEprs_forged_confirm_prob_le`) are proved under **uniform high-entropy
-  `effective_PRS`** (matching Stage 2 of `CPaceOQUAKE` when Stage 1 supplies high-entropy
-  `secret_context`). Standalone low-entropy-password OQUAKE (requiring `ANO` and online-guess
-  accounting) and multi-session UC/QROM extraction remain open in `#18075`.
+* **Scope:** `oquake_uniformEprs_passive_keyInd_le` and `oquake_uniformEprs_forged_confirm_prob_le`
+  cover single-session ROM security under **uniform hidden `effective_PRS`** (matching Stage 2 of
+  `CPaceOQUAKE` when Stage 1 supplies high-entropy `secret_context`), while
+  `oquake_knownEprs_passive_keyInd_le` proves passive key secrecy under fixed adversary-known
+  `effective_PRS` by reduction to KEM `IND-CPA`. Standalone low-entropy-password OQUAKE (requiring
+  `ANO` and online-guess accounting), session-identifier/label/AD fields (`sid`, `label`, `AD`) in
+  oracle inputs, family-uniform `IsPPTOn` lifting over `n : ℕ`, and multi-session UC/QROM
+  extraction remain open in `#18075`.
+
+## Main results
+
 * `SplittableKEM` (`§§4.1–4.2`), `upkAdvantage`, and `indCpaAdvantage` over `Cslib.Crypto.KEM`.
 * `feistelInitMsg`, `feistelRecover`, `feistelRecover_feistelInitMsg`, and
   `oquake_initMsg_uniform_of_uniform_pads`: 2-round Feistel inversion and uniformity (§§6.1–6.2).
-* `oquake_uniformEprs_passive_keyInd_le`: passive ROM secrecy under uniform `effective_PRS`, with
-  fixed-parameter `IsPPTOn` reduction certificates (`isPPTOn_oquakeUpkDistinguisher`,
-  `isPPTOn_oquakeIndDistinguisher`).
+* `oquake_uniformEprs_passive_keyInd_le`: sharp passive ROM secrecy under uniform hidden
+  `effective_PRS` (`≤ upkAdvantage + qMax / 2 ^ bEprs`, minimal hypotheses without KEM `IND-CPA`),
+  with fixed-parameter `IsPPTOn` certificate `isPPTOn_oquakeUpkDistinguisher`.
+* `oquake_knownEprs_passive_keyInd_le`: passive ROM key secrecy at fixed adversary-known
+  `effective_PRS` (`≤ indCpaAdvantage + qMax / |K|`), with fixed-parameter `IsPPTOn` certificate
+  `isPPTOn_oquakeKnownEprsIndDistinguisher`.
 * `oquakeFinish`, `oquakeFinish_reject_key_uniform`, `oquake_uniformEprs_forged_confirm_prob_le`:
   implicit rejection and active responder-tag forgery bound `qMax / 2 ^ bEprs + 1 / 2 ^ bKc`
   (§§6.1–6.3, §A.2).
@@ -258,18 +268,6 @@ private theorem runWith_roDistHandler_eq_answer (w : ℕ) {α : Type}
   have hfst : Prod.fst ∘ Prod.map (@id α) cacheOfList = Prod.fst := rfl
   simpa only [PMF.map_comp, hfst] using congrArg (PMF.map Prod.fst) hmap
 
-private theorem toOuterMeasure_subsingleton_le {α : Type} [Fintype α] [Nonempty α]
-    {S : Set α} (hS : S.Subsingleton) :
-    (PMF.uniformOfFintype α).toOuterMeasure S ≤ (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  rcases hS.eq_empty_or_singleton with rfl | ⟨a₀, rfl⟩
-  · simp
-  · rw [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
-
-private theorem toOuterMeasure_preimage_eq_le {α β : Type} [Fintype α] [Nonempty α]
-    (f : α → β) (hf : Function.Injective f) (y : β) :
-    (PMF.uniformOfFintype α).toOuterMeasure {a | f a = y} ≤ (Fintype.card α : ℝ≥0∞)⁻¹ :=
-  toOuterMeasure_subsingleton_le fun _ ha _ hb => hf (ha.trans hb.symm)
-
 /-- Coercion of `q / d` in `ℝ≥0` to `ℝ≥0∞` as `q * d⁻¹` for nonzero `d : ℕ`. -/
 theorem coe_nat_div_eq_mul_inv {q d : ℕ} (hd : d ≠ 0) :
     (((q : ℝ≥0) / (d : ℝ≥0) : ℝ≥0) : ℝ≥0∞) = (q : ℝ≥0∞) * (d : ℝ≥0∞)⁻¹ := by
@@ -282,6 +280,30 @@ theorem coe_nat_div_pow_eq_mul_inv (q k : ℕ) :
   simpa only [Nat.cast_pow, Nat.cast_ofNat] using
     coe_nat_div_eq_mul_inv (q := q) (d := 2 ^ k) (pow_ne_zero k two_ne_zero)
 
+/-- Dropping a secret-keyed batch `entries a` (`a ← U(α)`) prepended to `base` shifts any
+`qMax`-query program's visible output by at most `qMax / |α|`, provided each key appears in
+`entries a` for at most one `a : α`. -/
+theorem closeTo_drop_cache_entries {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
+    (entries : α → List (List Bool × List Bool))
+    (hsub : ∀ k, {a : α | ∃ e ∈ entries a, e.1 = k}.Subsingleton)
+    (base : List (List Bool × List Bool)) (prog : FunctionOracleComp Unit β)
+    {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
+    CloseTo
+      ((PMF.uniformOfFintype α).bind fun a =>
+        (ProbOracleComp.runWith (roDistHandler w) prog (entries a ++ base)).map Prod.fst)
+      ((ProbOracleComp.runWith (roDistHandler w) prog base).map Prod.fst)
+      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) := by
+  simp_rw [runWith_roDistHandler_eq_answer]
+  refine RandomOracle.closeTo_runWith_answer_of_hit_le (fun _ => BitString.uniformList w)
+    (PMF.uniformOfFintype α) (fun a => cacheOfList (entries a ++ base)) (cacheOfList base)
+    (fun a => {q | ∃ e ∈ entries a, e.1 = q.2}) (Fintype.card α : ℝ≥0∞)⁻¹ ?_ ?_ prog hQ
+  · intro a _ q hq
+    have hnone : (entries a).lookup q.2 = none :=
+      List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun h => hq ⟨e, he, h.symm⟩
+    simp [cacheOfList, List.lookup_append, hnone]
+  · intro q
+    exact PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton (hsub q.2)
+
 /-- Dropping one secret-keyed entry `(tgt a, v)` (`a ← U(α)`) from a lazy-RO cache shifts any
 `qMax`-query program's visible output by at most `qMax / |α|`. -/
 theorem closeTo_drop_cache_entry {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
@@ -292,44 +314,34 @@ theorem closeTo_drop_cache_entry {α β : Type} [Fintype α] [Nonempty α] (w : 
       ((PMF.uniformOfFintype α).bind fun a =>
         (ProbOracleComp.runWith (roDistHandler w) prog ((tgt a, v) :: base)).map Prod.fst)
       ((ProbOracleComp.runWith (roDistHandler w) prog base).map Prod.fst)
-      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) := by
-  simp_rw [runWith_roDistHandler_eq_answer]
-  refine RandomOracle.closeTo_runWith_answer_of_hit_le (fun _ => BitString.uniformList w)
-    (PMF.uniformOfFintype α) (fun a => cacheOfList ((tgt a, v) :: base)) (cacheOfList base)
-    (fun a => {((), tgt a)}) (Fintype.card α : ℝ≥0∞)⁻¹ ?_ ?_ prog hQ
-  · intro a _ q hq
-    simp [cacheOfList, List.lookup_cons, beq_eq_false_iff_ne.mpr (fun he => hq (Prod.ext rfl he))]
-  · intro q
-    simpa only [Set.mem_singleton_iff, eq_comm] using
-      toOuterMeasure_preimage_eq_le (fun a => ((), tgt a))
-        (fun _ _ h => hinj (congrArg Prod.snd h)) q
+      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) :=
+  closeTo_drop_cache_entries w (fun a => [(tgt a, v)])
+    (fun _ a₁ ⟨_, h₁, e₁⟩ a₂ ⟨_, h₂, e₂⟩ => by
+      simp only [List.mem_singleton] at h₁ h₂
+      exact hinj ((h₁ ▸ e₁).trans (h₂ ▸ e₂).symm))
+    base prog hQ
 
-/-- Dropping two disjoint secret-keyed entries `[(k₁ a, v₁), (k₂ a, v₂)]` (`a ← U(α)`) from an
-empty lazy-RO cache shifts any `qMax`-query program's visible output by at most `qMax / |α|`. -/
+/-- Dropping two disjoint secret-keyed entries `[(k₁ a, v₁), (k₂ a, v₂)]` (`a ← U(α)`) prepended to
+`base` shifts any `qMax`-query program's visible output by at most `qMax / |α|`. -/
 theorem closeTo_drop_two_cache_entries {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
     (k₁ k₂ : α → List Bool) (h₁ : Function.Injective k₁) (h₂ : Function.Injective k₂)
-    (hdisj : ∀ a₁ a₂, k₁ a₁ ≠ k₂ a₂) (v₁ v₂ : List Bool) (prog : FunctionOracleComp Unit β)
-    {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
+    (hdisj : ∀ a₁ a₂, k₁ a₁ ≠ k₂ a₂) (v₁ v₂ : List Bool) (base : List (List Bool × List Bool))
+    (prog : FunctionOracleComp Unit β) {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
     CloseTo
       ((PMF.uniformOfFintype α).bind fun a =>
-        (ProbOracleComp.runWith (roDistHandler w) prog [(k₁ a, v₁), (k₂ a, v₂)]).map Prod.fst)
-      ((ProbOracleComp.runWith (roDistHandler w) prog []).map Prod.fst)
-      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) := by
-  simp_rw [runWith_roDistHandler_eq_answer]
-  refine RandomOracle.closeTo_runWith_answer_of_hit_le (fun _ => BitString.uniformList w)
-    (PMF.uniformOfFintype α) (fun a => cacheOfList [(k₁ a, v₁), (k₂ a, v₂)]) (cacheOfList [])
-    (fun a => {((), k₁ a), ((), k₂ a)}) (Fintype.card α : ℝ≥0∞)⁻¹ ?_ ?_ prog hQ
-  · intro a _ q hq
-    simp [cacheOfList, List.lookup_cons,
-      beq_eq_false_iff_ne.mpr (fun he => hq (Or.inl (Prod.ext rfl he))),
-      beq_eq_false_iff_ne.mpr (fun he => hq (Or.inr (Prod.ext rfl he)))]
-  · intro q
-    refine toOuterMeasure_subsingleton_le ?_
-    rintro a₁ (ha₁ | ha₁) a₂ (ha₂ | ha₂)
-    · exact h₁ ((congrArg Prod.snd ha₁).symm.trans (congrArg Prod.snd ha₂))
-    · exact (hdisj a₁ a₂ ((congrArg Prod.snd ha₁).symm.trans (congrArg Prod.snd ha₂))).elim
-    · exact (hdisj a₂ a₁ ((congrArg Prod.snd ha₂).symm.trans (congrArg Prod.snd ha₁))).elim
-    · exact h₂ ((congrArg Prod.snd ha₁).symm.trans (congrArg Prod.snd ha₂))
+        (ProbOracleComp.runWith (roDistHandler w) prog
+          ((k₁ a, v₁) :: (k₂ a, v₂) :: base)).map Prod.fst)
+      ((ProbOracleComp.runWith (roDistHandler w) prog base).map Prod.fst)
+      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) :=
+  closeTo_drop_cache_entries w (fun a => [(k₁ a, v₁), (k₂ a, v₂)])
+    (fun _ a₁ ⟨_, hm₁, e₁⟩ a₂ ⟨_, hm₂, e₂⟩ => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm₁ hm₂
+      rcases hm₁ with rfl | rfl <;> rcases hm₂ with rfl | rfl
+      · exact h₁ (e₁.trans e₂.symm)
+      · exact (hdisj a₁ a₂ (e₁.trans e₂.symm)).elim
+      · exact (hdisj a₂ a₁ (e₂.trans e₁.symm)).elim
+      · exact h₂ (e₁.trans e₂.symm))
+    base prog hQ
 
 private theorem tsum_avg_bind_le {α ι : Type} (ν : PMF α) (d : PMF ι) (f : ι → α → ℝ≥0∞)
     {B : ℝ≥0∞} (hf : ∀ i, ∑' a, ν a * f i a ≤ B) :
@@ -342,24 +354,27 @@ private theorem tsum_avg_bind_le {α ι : Type} (ν : PMF α) (d : PMF ι) (f : 
     _ = B := by rw [ENNReal.tsum_mul_right, d.tsum_coe, one_mul]
 
 open Classical in
+private noncomputable def roCheckVal {α β : Type} (w : ℕ)
+    (init : α → List (List Bool × List Bool)) (check : α → β → List (List Bool × List Bool) → Game)
+    (pred : List Bool → α → Prop) (prog : FunctionOracleComp Unit β)
+    (pre : List (List Bool × List Bool)) (a : α) : ℝ≥0∞ :=
+  if ∃ e ∈ pre, pred e.1 a then 0
+  else ((ProbOracleComp.runWith (roDistHandler w) prog (pre ++ init a)).bind
+    fun (y, c) => check a y c) true
+
+open Classical in
 private theorem ro_bind_check_step_le {α β : Type} (w : ℕ)
     (init : α → List (List Bool × List Bool)) (check : α → β → List (List Bool × List Bool) → Game)
     (pred : List Bool → α → Prop) (hinit : ∀ a, ∀ e ∈ init a, pred e.1 a)
     (cont : List Bool → FunctionOracleComp Unit β) (xq : List Bool)
     (pre : List (List Bool × List Bool)) (a : α) :
-    let g (p : List (List Bool × List Bool)) (v : List Bool) : ℝ≥0∞ :=
-      if ∃ e ∈ p, pred e.1 a then (0 : ℝ≥0∞)
-      else ((ProbOracleComp.runWith (roDistHandler w) (cont v) (p ++ init a)).bind
-        fun (y, c) => check a y c) true
-    (if ∃ e ∈ pre, pred e.1 a then (0 : ℝ≥0∞)
-      else ((ProbOracleComp.runWith (roDistHandler w)
-        (OracleComp.query (.inr ((), xq)) >>= cont) (pre ++ init a)).bind
-        fun (y, c) => check a y c) true) ≤
+    roCheckVal w init check pred (OracleComp.query (.inr ((), xq)) >>= cont) pre a ≤
       (if pred xq a then (1 : ℝ≥0∞) else 0) +
         match pre.lookup xq with
-        | some v => g pre v
-        | none => ∑' v, BitString.uniformList w v * g ((xq, v) :: pre) v := by
-  intro g
+        | some v => roCheckVal w init check pred (cont v) pre a
+        | none => ∑' v, BitString.uniformList w v *
+            roCheckVal w init check pred (cont v) ((xq, v) :: pre) a := by
+  dsimp only [roCheckVal]
   by_cases hpre : ∃ e ∈ pre, pred e.1 a
   · simp [hpre]
   · by_cases hhit : pred xq a
@@ -367,7 +382,7 @@ private theorem ro_bind_check_step_le {α β : Type} (w : ℕ)
       exact (PMF.coe_le_one _ _).trans le_self_add
     · simp only [hpre, hhit, ↓reduceIte, zero_add]
       have hlki : (init a).lookup xq = none :=
-        List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun hxq => hhit (hxq ▸ hinit a e he)
+        List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun h => hhit (h ▸ hinit a e he)
       have hlk : (pre ++ init a).lookup xq = pre.lookup xq := by
         rw [List.lookup_append, hlki, Option.or_none]
       change ((ProbOracleComp.runWith (roDistHandler w) (ProbOracleComp.query ((), xq) >>= cont)
@@ -377,17 +392,13 @@ private theorem ro_bind_check_step_le {α β : Type} (w : ℕ)
       cases hl : pre.lookup xq with
       | some v =>
         rw [Cslib.memoize_of_some _ _ _ v (hlk.trans hl)]
-        simp only [g, hpre, ↓reduceIte, pmf_norm, le_rfl]
+        simp only [pmf_norm, le_rfl]
       | none =>
         rw [Cslib.memoize_of_none _ _ _ (hlk.trans hl)]
         simp only [pmf_norm, PMF.bind_apply]
         exact tsum_le_tsum fun v => by
-          have hcons : ¬ ∃ e ∈ (xq, v) :: pre, pred e.1 a := by
-            rintro ⟨e, he, hp⟩
-            rcases List.mem_cons.mp he with rfl | he'
-            · exact hhit hp
-            · exact hpre ⟨e, he', hp⟩
-          simp only [g, hcons, ↓reduceIte, List.cons_append, PMF.bind_apply, le_rfl]
+          have hcons : ¬ ∃ e ∈ (xq, v) :: pre, pred e.1 a := by simp [hhit, hpre]
+          simp only [hcons, ↓reduceIte, List.cons_append, le_rfl]
 
 open Classical in
 private theorem ro_bind_check_le_with_init_aux {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
@@ -397,21 +408,17 @@ private theorem ro_bind_check_le_with_init_aux {α β : Type} [Fintype α] [None
     (hmiss : ∀ a y pre, (∀ e ∈ pre, ¬ pred e.1 a) → check a y (pre ++ init a) true ≤ p₀)
     {prog : FunctionOracleComp Unit β} {qMax : ℕ} (hQ : prog.IsQueryBounded qMax)
     (pre : List (List Bool × List Bool)) :
-    ∑' a, PMF.uniformOfFintype α a *
-      (if ∃ e ∈ pre, pred e.1 a then (0 : ℝ≥0∞)
-       else ((ProbOracleComp.runWith (roDistHandler w) prog (pre ++ init a)).bind
-         fun (y, c) => check a y c) true) ≤
+    ∑' a, PMF.uniformOfFintype α a * roCheckVal w init check pred prog pre a ≤
       (qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀ := by
   induction hQ generalizing pre with
   | pure y n =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    calc _ ≤ ∑' a, PMF.uniformOfFintype α a * p₀ := tsum_le_tsum fun a =>
-            mul_le_mul_of_nonneg_left (by
-              split_ifs with h
-              · exact zero_le
-              · exact hmiss a y pre fun e he hp => h ⟨e, he, hp⟩) zero_le
-      _ = p₀ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      _ ≤ _ := le_add_self
+    simp only [roCheckVal, ProbOracleComp.runWith_pure, PMF.pure_bind]
+    refine (tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (by
+      split_ifs with h
+      · exact zero_le
+      · exact hmiss a y pre fun e he hp => h ⟨e, he, hp⟩) zero_le).trans ?_
+    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    exact le_add_self
   | liftBind q cont k _ ih =>
     rcases q with n | ⟨⟨⟩, xq⟩
     · simp only [Sum.elim_inl, add_zero]
@@ -420,42 +427,32 @@ private theorem ro_bind_check_le_with_init_aux {α β : Type} [Fintype α] [None
         (tsum_avg_bind_le (PMF.uniformOfFintype α) (ProbComp.eval (ProbComp.unifFin n)) _
           fun i => ih i pre)
       by_cases h : ∃ e ∈ pre, pred e.1 a
-      · simp [h]
-      · simp only [h, ↓reduceIte, ProbOracleComp.runWith_sample_bind, PMF.bind_bind, PMF.bind_apply]
+      · simp [roCheckVal, h]
+      · simp only [roCheckVal, h, ↓reduceIte, ProbOracleComp.runWith_sample_bind, PMF.bind_bind,
+          PMF.bind_apply]
     · simp only [Sum.elim_inr]
-      let g (p : List (List Bool × List Bool)) (v : List Bool) (a : α) : ℝ≥0∞ :=
-        if ∃ e ∈ p, pred e.1 a then (0 : ℝ≥0∞)
-        else ((ProbOracleComp.runWith (roDistHandler w) (cont v) (p ++ init a)).bind
-          fun (y, c) => check a y c) true
-      let tail (a : α) : ℝ≥0∞ := match pre.lookup xq with
-        | some v => g pre v a
-        | none => ∑' v, BitString.uniformList w v * g ((xq, v) :: pre) v a
-      have htail : ∑' a, PMF.uniformOfFintype α a * tail a ≤
+      have htail : ∑' a, PMF.uniformOfFintype α a * (match pre.lookup xq with
+          | some v => roCheckVal w init check pred (cont v) pre a
+          | none => ∑' v, BitString.uniformList w v *
+              roCheckVal w init check pred (cont v) ((xq, v) :: pre) a) ≤
           (k : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀ := by
         cases hl : pre.lookup xq with
-        | some v => simpa only [tail, hl, g] using ih v pre
+        | some v => exact ih v pre
         | none =>
-          simpa only [tail, hl] using tsum_avg_bind_le (PMF.uniformOfFintype α)
-            (BitString.uniformList w) (fun v a => g ((xq, v) :: pre) v a)
+          exact tsum_avg_bind_le (PMF.uniformOfFintype α) (BitString.uniformList w)
+            (fun v a => roCheckVal w init check pred (cont v) ((xq, v) :: pre) a)
             fun v => ih v ((xq, v) :: pre)
       have hhit : ∑' a, PMF.uniformOfFintype α a * (if pred xq a then (1 : ℝ≥0∞) else 0) ≤
           (Fintype.card α : ℝ≥0∞)⁻¹ := by
-        have heq : (∑' a, PMF.uniformOfFintype α a * (if pred xq a then (1 : ℝ≥0∞) else 0)) =
-            (PMF.uniformOfFintype α).toOuterMeasure {a | pred xq a} := by
-          simp only [PMF.toOuterMeasure_apply, Set.indicator, Set.mem_ofPred_eq]
-          exact tsum_congr fun a => by split_ifs <;> simp
-        exact heq.trans_le (toOuterMeasure_subsingleton_le (hsub xq))
-      calc _ ≤ ∑' a, (PMF.uniformOfFintype α a * (if pred xq a then (1 : ℝ≥0∞) else 0) +
-              PMF.uniformOfFintype α a * tail a) := tsum_le_tsum fun a => by
-            rw [← mul_add]
-            exact mul_le_mul_of_nonneg_left
-              (ro_bind_check_step_le w init check pred hinit cont xq pre a) zero_le
-        _ ≤ (Fintype.card α : ℝ≥0∞)⁻¹ + ((k : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀) := by
-            rw [tsum_add]
-            exact add_le_add hhit htail
-        _ = ((k + 1 : ℕ) : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀ := by
-            rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, ← add_assoc,
-              add_comm (Fintype.card α : ℝ≥0∞)⁻¹]
+        convert PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton (hsub xq) using 1
+        simp only [PMF.toOuterMeasure_apply, Set.indicator, Set.mem_ofPred_eq]
+        exact tsum_congr fun a => by split_ifs <;> simp
+      refine (tsum_le_tsum fun a => ?_).trans ((tsum_add.trans_le (add_le_add hhit htail)).trans_eq
+        (by rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, ← add_assoc,
+          add_comm (Fintype.card α : ℝ≥0∞)⁻¹]))
+      rw [← mul_add]
+      exact mul_le_mul_of_nonneg_left
+        (ro_bind_check_step_le w init check pred hinit cont xq pre a) zero_le
 
 /-- Forgery/postprocessing bound in the lazy ROM with secret-keyed initial entries `init a`: if
 every entry of `init a` satisfies `pred · a`, each key satisfies `pred` for at most one `a : α`,
@@ -471,7 +468,7 @@ theorem ro_bind_check_le_with_init {α β : Type} [Fintype α] [Nonempty α] (w 
     ((PMF.uniformOfFintype α).bind fun a =>
       (ProbOracleComp.runWith (roDistHandler w) prog (init a)).bind fun (y, c) => check a y c)
         true ≤ (qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀ := by
-  simpa only [PMF.bind_apply, List.not_mem_nil, false_and, exists_false, ↓reduceIte,
+  simpa only [roCheckVal, PMF.bind_apply, List.not_mem_nil, false_and, exists_false, ↓reduceIte,
     List.nil_append] using
     ro_bind_check_le_with_init_aux w init check pred hsub hinit hmiss hQ []
 
@@ -538,7 +535,8 @@ def tagS : List Bool := [false, true]
 /-- Domain-separation tag for `H_sk(effective_PRS, s, T, rho, pk, ct, k)` (§§6.2–6.3). -/
 def tagSk : List Bool := [true, false]
 
-/-- Input tuple `(effective_PRS, rho, val)` for `H_T` (`val = r`) and `H_s` (`val = T`). -/
+/-- Input tuple `(effective_PRS, rho, val)` for `H_T` (`val = r`) and `H_s` (`val = T`);
+omits session-identifier/label/AD fields from the simplified single-session model (§6.1). -/
 structure OquakeFeistelQuery (bEprs bVal : ℕ) (Rho : Type) where
   /-- Effective password-related string. -/
   ePRS : BitString bEprs
@@ -547,7 +545,8 @@ structure OquakeFeistelQuery (bEprs bVal : ℕ) (Rho : Type) where
   /-- Randomness `r` (`H_T`) or masked key share `T` (`H_s`). -/
   val : BitString bVal
 
-/-- Input tuple for the `H_sk` oracle query `(effective_PRS, s, T, rho, pk, ct, k)`. -/
+/-- Input tuple for the `H_sk` oracle query `(effective_PRS, s, T, rho, pk, ct, k)`; omits
+session-identifier/label/AD fields from the simplified single-session model (§§6.2–6.3). -/
 structure OquakeSkQuery (bEprs bR bT : ℕ) (PK CT K Rho : Type) where
   /-- Effective password-related string. -/
   ePRS : BitString bEprs
@@ -613,43 +612,98 @@ def oquakeSkKey (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool) (encK : K 
   tagSk ++ encOquakeSkQuery encPK encCT encK encRho ⟨ePRS, s, T, rho, pk, ct, k⟩
 end EncodingsAndKeys
 
+private theorem oquake_eprs_subsingleton {bEprs bR bT : ℕ} {PK CT K Rho : Type}
+    (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool) (encK : K ↪ List Bool)
+    (encRho : Rho ↪ List Bool) (msg : OquakeInitMsg bR bT Rho) (r : BitString bR) (pk : PK)
+    (key : List Bool) :
+    {ePRS : BitString bEprs |
+      key = oquakeSKey encRho ePRS msg.rho msg.T ∨
+      key = oquakeTKey encRho ePRS msg.rho r ∨
+      ∃ ct' k', key = oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct' k'
+    }.Subsingleton := by
+  rintro e₁ (h₁ | h₁ | ⟨_, _, h₁⟩) e₂ (h₂ | h₂ | ⟨_, _, h₂⟩) <;>
+    have h12 := h₁.symm.trans h₂ <;>
+    first
+    | (have ht := congrArg (List.take 2) h12
+       simp only [oquakeSKey, oquakeTKey, oquakeSkKey, tagS, tagT, tagSk, List.take_left',
+         List.length_cons, List.length_nil, Nat.reduceAdd, List.cons.injEq, Bool.false_eq_true,
+         Bool.true_eq_false, and_false, false_and] at ht
+       done)
+    | exact congrArg OquakeFeistelQuery.ePRS
+        ((encOquakeFeistelQuery encRho).injective (List.append_cancel_left h12))
+    | exact congrArg OquakeSkQuery.ePRS
+        ((encOquakeSkQuery encPK encCT encK encRho).injective (List.append_cancel_left h12))
+
 section PassiveSecurity
 variable {bEprs bR bT bKc bKey w : ℕ} {PK SK CT K Rho : Type}
 variable (S : SplittableKEM PK SK CT K (BitString bT) Rho)
 variable (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool) (encK : K ↪ List Bool)
 variable (encRho : Rho ↪ List Bool)
 
-/-- Explicit KEM `IND-CPA` reduction for passive OQUAKE under uniform `effective_PRS` (§6),
-forming the initiator message directly via `feistelInitMsg`. -/
-noncomputable def oquakeIndDistinguisher
+/-- Explicit KEM `IND-CPA` reduction for passive OQUAKE at fixed adversary-known `effective_PRS`
+(§6): `H_T` and `H_s` stay consistent with the known `ePRS`, while `H_sk` uses the KEM challenge
+key `ch.key`, forming the initiator message via `feistelInitMsg`. -/
+noncomputable def oquakeKnownEprsIndDistinguisher (ePRS : BitString bEprs)
     (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool)
     (ch : KEM.Challenge PK CT K) : Experiment := do
-  let r ← sampleBits bR; let rawT ← BitString.sampleList w; let rawS ← BitString.sampleList w
-  let rawSk ← BitString.sampleList w; let ePRS ← sampleBits bEprs
+  let r ← sampleBits bR
+  let rawT ← BitString.sampleList w
+  let rawS ← BitString.sampleList w
+  let rawSk ← BitString.sampleList w
   let msg := feistelInitMsg (S.split ch.pk).1 (S.split ch.pk).2 r
     (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
   let initCache : List (List Bool × List Bool) :=
     [(oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho ch.pk ch.ct ch.key, rawSk),
-     (oquakeSKey encRho ePRS msg.rho msg.T, rawS), (oquakeTKey encRho ePRS msg.rho r, rawT)]
+     (oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+     (oquakeTKey encRho ePRS msg.rho r, rawT)]
   let out ← ((A ⟨msg.s, msg.T, msg.rho, ch.ct, BitString.ofList bKc rawSk,
     BitString.ofList bKey (rawSk.drop bKc)⟩).runState (roHandler w)).run initCache
   return out.1
 
-/-- Real passive OQUAKE execution under uniform `effective_PRS` in the domain-separated lazy ROM
-(§6). -/
-noncomputable def oquakeRealGame
+/-- Real passive OQUAKE execution at fixed adversary-known `effective_PRS` in the lazy ROM (§6). -/
+noncomputable def oquakeKnownEprsRealGame (ePRS : BitString bEprs)
     (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool) : Experiment := do
   let keys ← S.toKEM.keyGen
   let enc ← S.toKEM.encaps (S.combine (S.split keys.1))
-  oquakeIndDistinguisher (bEprs := bEprs) (w := w) S encPK encCT encK encRho A
+  oquakeKnownEprsIndDistinguisher (w := w) S encPK encCT encK encRho ePRS A
     ⟨keys.1, enc.1, enc.2⟩
+
+/-- Ideal passive OQUAKE execution at fixed adversary-known `effective_PRS`: real `OQUAKE.Init`
+transcript and `H_T`/`H_s` cache entries, but independent uniform `(h, key)` with `H_sk`
+unprogrammed (§6). -/
+noncomputable def oquakeKnownEprsIdealGame (ePRS : BitString bEprs)
+    (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool) : Experiment := do
+  let keys ← S.toKEM.keyGen
+  let enc ← S.toKEM.encaps keys.1
+  let r ← sampleBits bR
+  let rawT ← BitString.sampleList w
+  let rawS ← BitString.sampleList w
+  let h ← sampleBits bKc
+  let key ← sampleBits bKey
+  let msg := feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+    (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
+  let initCache : List (List Bool × List Bool) :=
+    [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+     (oquakeTKey encRho ePRS msg.rho r, rawT)]
+  let out ← ((A ⟨msg.s, msg.T, msg.rho, enc.1, h, key⟩).runState (roHandler w)).run initCache
+  return out.1
+
+/-- Real passive OQUAKE execution under uniform hidden `effective_PRS` in the domain-separated
+lazy ROM (§6). -/
+noncomputable def oquakeRealGame
+    (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool) : Experiment := do
+  let ePRS ← sampleBits bEprs
+  oquakeKnownEprsRealGame (w := w) S encPK encCT encK encRho ePRS A
 
 /-- Explicit UPK reduction for passive OQUAKE (§6). -/
 noncomputable def oquakeUpkDistinguisher
     (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool) (pk : PK) :
     Experiment := do
-  let s ← sampleBits bR; let T ← sampleBits bT; let enc ← S.toKEM.encaps pk
-  let h ← sampleBits bKc; let key ← sampleBits bKey
+  let s ← sampleBits bR
+  let T ← sampleBits bT
+  let enc ← S.toKEM.encaps pk
+  let h ← sampleBits bKc
+  let key ← sampleBits bKey
   let out ← ((A ⟨s, T, (S.split pk).2, enc.1, h, key⟩).runState (roHandler w)).run []
   return out.1
 
@@ -674,27 +728,33 @@ theorem isPPTOn_oquakeUpkDistinguisher
     (isPPTOn_runState_roHandler w hA (by fun_prop) (ComputableInPolyTime.const [])).map
       (by fun_prop)
   have hview : IsPPTOn encPK (encOquakeView encCT encRho) (fun pk => do
-      let s ← sampleBits bR; let T ← sampleBits bT; let enc ← S.toKEM.encaps pk
-      let h ← sampleBits bKc; let key ← sampleBits bKey
+      let s ← sampleBits bR
+      let T ← sampleBits bT
+      let enc ← S.toKEM.encaps pk
+      let h ← sampleBits bKc
+      let key ← sampleBits bKey
       return ⟨s, T, (S.split pk).2, enc.1, h, key⟩) := by realize_ppt
   exact (hview.bind hrun).congr fun pk => by
     simp only [oquakeUpkDistinguisher, pmf_norm, PMF.map, Function.comp_def]
 
-/-- Fixed-parameter strict-PPT (`IsPPTOn`) certificate for `oquakeIndDistinguisher` (at fixed bit
-widths; family-uniform lifting over a security parameter `n : ℕ` is tracked in `#18075`). -/
-theorem isPPTOn_oquakeIndDistinguisher
+/-- Fixed-parameter strict-PPT (`IsPPTOn`) certificate for `oquakeKnownEprsIndDistinguisher` (at
+fixed bit widths; family-uniform lifting over a security parameter `n : ℕ` is tracked in
+`#18075`). -/
+theorem isPPTOn_oquakeKnownEprsIndDistinguisher (ePRS : BitString bEprs)
     (hsplit : ComputableInPolyTime S.split encPK (encProd (encBitString bT) encRho))
     {A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool}
     (hA : IsOraclePPTOn (encOquakeView encCT encRho) encBool A) :
     IsPPTOn (encKemChallenge encPK encCT encK) encBool
-      (oquakeIndDistinguisher (bEprs := bEprs) (w := w) S encPK encCT encK encRho A) := by
+      (oquakeKnownEprsIndDistinguisher (w := w) S encPK encCT encK encRho ePRS A) := by
   have hrun : IsPPTOn (encProd (encOquakeView encCT encRho) (encMemoCache encBits encBits)) encBool
       (fun p => Prod.fst <$> ((A p.1).runState (roHandler w)).run p.2) :=
     (isPPTOn_runState_roHandler w hA (by fun_prop) (by fun_prop)).map (by fun_prop)
   have hprep : IsPPTOn (encKemChallenge encPK encCT encK)
       (encProd (encOquakeView encCT encRho) (encMemoCache encBits encBits)) (fun ch => do
-        let r ← sampleBits bR; let rawT ← BitString.sampleList w; let rawS ← BitString.sampleList w
-        let rawSk ← BitString.sampleList w; let ePRS ← sampleBits bEprs
+        let r ← sampleBits bR
+        let rawT ← BitString.sampleList w
+        let rawS ← BitString.sampleList w
+        let rawSk ← BitString.sampleList w
         let T := (S.split ch.pk).1 + BitString.ofList bT rawT
         let s := r + BitString.ofList bR rawS
         return (⟨s, T, (S.split ch.pk).2, ch.ct, BitString.ofList bKc rawSk,
@@ -705,7 +765,8 @@ theorem isPPTOn_oquakeIndDistinguisher
            (oquakeTKey encRho ePRS (S.split ch.pk).2 r, rawT)])) :=
     by realize_ppt [oquakeSkKey, oquakeSKey, oquakeTKey, tagSk, tagS, tagT]
   exact (hprep.bind hrun).congr fun ch => by
-    simp only [oquakeIndDistinguisher, feistelInitMsg, pmf_norm, PMF.map, Function.comp_def]
+    simp only [oquakeKnownEprsIndDistinguisher, feistelInitMsg, pmf_norm, PMF.map,
+      Function.comp_def]
 
 private noncomputable abbrev oquakeRun
     (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool)
@@ -715,118 +776,61 @@ private noncomputable abbrev oquakeRun
     (A ⟨s, T, rho, ct, BitString.ofList bKc rawSk, BitString.ofList bKey (rawSk.drop bKc)⟩) c).map
     Prod.fst
 
-private noncomputable def oquakeCachedGame
-    (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool)
-    (mkCache : PK → BitString bEprs → BitString bR → List Bool → List Bool →
-      List (List Bool × List Bool)) : Game :=
-  (ProbComp.eval S.toKEM.keyGen).bind fun keys => (ProbComp.eval (S.toKEM.encaps keys.1)).bind
-  fun enc => (PMF.uniformOfFintype (BitString bR)).bind fun r =>
+private noncomputable def oquakeEmptyGame
+    (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool) : Game :=
+  (ProbComp.eval S.toKEM.keyGen).bind fun keys =>
+  (ProbComp.eval (S.toKEM.encaps keys.1)).bind fun enc =>
+  (PMF.uniformOfFintype (BitString bR)).bind fun r =>
   (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).bind fun rawS =>
-  (BitString.uniformList w).bind fun rawSk => (PMF.uniformOfFintype (BitString bEprs)).bind
-  fun ePRS => oquakeRun (w := w) A (r + BitString.ofList bR rawS) ((S.split keys.1).1 +
-    BitString.ofList bT rawT) (S.split keys.1).2 enc.1 rawSk (mkCache keys.1 ePRS r rawT rawS)
-
-private abbrev oquakeSTCache (pk : PK) (ePRS : BitString bEprs) (r : BitString bR)
-    (rawT rawS : List Bool) : List (List Bool × List Bool) :=
-  [(oquakeSKey encRho ePRS (S.split pk).2 ((S.split pk).1 + BitString.ofList bT rawT), rawS),
-   (oquakeTKey encRho ePRS (S.split pk).2 r, rawT)]
-
-private theorem oquake_hop_drop_sk [Fintype K] [Nonempty K]
-    {sampleKey : ProbComp K} (hsampleKey : ProbComp.eval sampleKey = PMF.uniformOfFintype K)
-    (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool)
-    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
-    Game.advantage (ProbComp.eval (S.toKEM.cpaExperiment sampleKey
-        (oquakeIndDistinguisher (bEprs := bEprs) (w := w) S encPK encCT encK encRho A) true))
-      (oquakeCachedGame (bEprs := bEprs) (w := w) S A (oquakeSTCache S encRho)) ≤
-      (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0) := by
-  rw [← Game.closeTo_iff_advantage_le, coe_nat_div_eq_mul_inv Fintype.card_ne_zero]
-  simp only [KEM.cpaExperiment, oquakeIndDistinguisher, feistelInitMsg, oquakeCachedGame,
-    oquakeSTCache, oquakeRun, ↓reduceIte, hsampleKey, ProbOracleComp.eval_runState, eval_roHandler,
-    eval_sampleBits, BitString.eval_sampleList, pmf_norm]
-  peel_binds keys enc
-  let body (r : BitString bR) (rawT rawS rawSk : List Bool) (ePRS : BitString bEprs) (k : K) :=
-    oquakeRun (w := w) A (r + BitString.ofList bR rawS) ((S.split keys.1).1 +
-      BitString.ofList bT rawT) (S.split keys.1).2 enc.1 rawSk ((oquakeSkKey encPK encCT encK
-      encRho ePRS (r + BitString.ofList bR rawS) ((S.split keys.1).1 + BitString.ofList bT rawT)
-      (S.split keys.1).2 keys.1 enc.1 k, rawSk) :: oquakeSTCache S encRho keys.1 ePRS r rawT rawS)
-  let lhs := (PMF.uniformOfFintype K).bind fun k => (PMF.uniformOfFintype (BitString bR)).bind
-    fun r => (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).bind fun rawS =>
-    (BitString.uniformList w).bind fun rawSk => (PMF.uniformOfFintype (BitString bEprs)).bind
-    fun ePRS => body r rawT rawS rawSk ePRS k
-  change CloseTo lhs _ _
-  rw [show lhs = ((PMF.uniformOfFintype (BitString bR)).bind fun r => (BitString.uniformList w).bind
-      fun rawT => (BitString.uniformList w).bind fun rawS => (BitString.uniformList w).bind
-      fun rawSk => (PMF.uniformOfFintype (BitString bEprs)).bind fun ePRS =>
-      (PMF.uniformOfFintype K).bind fun k => body r rawT rawS rawSk ePRS k) by pmf_swap]
-  peel_binds r rawT rawS rawSk ePRS
-  exact closeTo_drop_cache_entry w _ (fun _ _ h => congrArg OquakeSkQuery.k
-    ((encOquakeSkQuery encPK encCT encK encRho).injective (List.append_cancel_left h))) _ _ _ (hQ _)
-
-private theorem oquake_hop_drop_s_t
-    (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool)
-    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
-    Game.advantage
-      (oquakeCachedGame (bEprs := bEprs) (w := w) S A (oquakeSTCache S encRho))
-      (oquakeCachedGame (bEprs := bEprs) (w := w) S A fun _ _ _ _ _ => []) ≤
-      (qMax : ℝ≥0) / (2 ^ bEprs : ℝ≥0) := by
-  rw [← Game.closeTo_iff_advantage_le, coe_nat_div_pow_eq_mul_inv]
-  dsimp only [oquakeCachedGame, oquakeSTCache, oquakeRun]
-  peel_binds keys enc r rawT rawS rawSk
-  rw [PMF.bind_const]
-  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    closeTo_drop_two_cache_entries (α := BitString bEprs) w
-      (fun e =>
-        oquakeSKey encRho e (S.split keys.1).2 ((S.split keys.1).1 + BitString.ofList bT rawT))
-      (fun e => oquakeTKey encRho e (S.split keys.1).2 r)
-      (fun _ _ he => congrArg OquakeFeistelQuery.ePRS
-        ((encOquakeFeistelQuery encRho).injective (List.append_cancel_left he)))
-      (fun _ _ he => congrArg OquakeFeistelQuery.ePRS
-        ((encOquakeFeistelQuery encRho).injective (List.append_cancel_left he)))
-      (fun _ _ he => by
-        have ht := congrArg (List.take 2) he
-        simp [oquakeSKey, oquakeTKey, tagS, tagT] at ht)
-      rawS rawT _ (hQ _)
+  (BitString.uniformList w).bind fun rawSk =>
+  let msg := feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+    (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
+  oquakeRun (w := w) A msg.s msg.T msg.rho enc.1 rawSk []
 
 private theorem oquake_emptyRO_eq_upk_false (samplePK : ProbComp PK)
     (hbT : bT ≤ w) (hbR : bR ≤ w) (hbKcKey : bKc + bKey ≤ w)
     (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool) :
-    oquakeCachedGame (bEprs := bEprs) (w := w) S A (fun _ _ _ _ _ => []) =
+    oquakeEmptyGame (w := w) S A =
       ProbComp.eval
         (upkExperiment S.toKEM samplePK (oquakeUpkDistinguisher (w := w) S A) false) := by
-  simp only [oquakeCachedGame, oquakeRun, upkExperiment, oquakeUpkDistinguisher, Bool.false_eq_true,
-    ↓reduceIte, ProbOracleComp.eval_runState, eval_roHandler, eval_sampleBits, pmf_norm,
-    PMF.bind_const]
+  simp only [oquakeEmptyGame, oquakeRun, upkExperiment, oquakeUpkDistinguisher, Bool.false_eq_true,
+    ↓reduceIte, ProbOracleComp.eval_runState, eval_roHandler, eval_sampleBits, pmf_norm]
   refine congrArg _ (funext fun keys => ?_)
-  trans ((ProbComp.eval (S.toKEM.encaps keys.1)).bind fun enc =>
-    ((PMF.uniformOfFintype (BitString bR)).bind fun r =>
-      (PMF.uniformOfFintype (BitString bT)).bind fun tPad =>
-      (PMF.uniformOfFintype (BitString bR)).map fun sPad =>
-        feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r (fun _ => tPad)
-          (fun _ => sPad)).bind fun msg =>
-    ((BitString.uniformList w).map fun rawSk =>
-      (BitString.ofList bKc rawSk, BitString.ofList bKey (rawSk.drop bKc))).bind fun hk =>
-      (ProbOracleComp.runWith (roDistHandler w)
-        (A ⟨msg.s, msg.T, msg.rho, enc.1, hk.1, hk.2⟩) []).map Prod.fst)
-  · refine congrArg _ (funext fun enc => ?_)
-    simp only [pmf_norm, feistelInitMsg]
+  have hfeist : ((PMF.uniformOfFintype (BitString bR)).bind fun r =>
+      (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).map fun rawS =>
+        feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+          (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)) =
+      (PMF.uniformOfFintype (BitString bR)).bind fun s =>
+        (PMF.uniformOfFintype (BitString bT)).map fun T => ⟨s, T, (S.split keys.1).2⟩ := by
+    rw [← oquake_initMsg_uniform_of_uniform_pads (S.split keys.1).1 (S.split keys.1).2
+      (PMF.uniformOfFintype (BitString bR))]
     refine congrArg _ (funext fun r => ?_)
     rw [← map_ofList_uniformList hbT, PMF.bind_map]
     refine congrArg _ (funext fun rawT => ?_)
     dsimp only [Function.comp_apply]
-    rw [← map_ofList_uniformList hbR, PMF.bind_map]
-    simp only [Function.comp_def]
-  · simp_rw [oquake_initMsg_uniform_of_uniform_pads, map_splitBits_uniformList hbKcKey]
-    simp only [pmf_norm, PMF.map, Function.comp_def]
-    pmf_swap
+    rw [← map_ofList_uniformList hbR, PMF.map_comp]
+    rfl
+  have hinner (enc : CT × K) := congrArg (fun μ => μ.bind fun msg =>
+      (BitString.uniformList w).bind fun rawSk =>
+        (ProbOracleComp.runWith (roDistHandler w)
+          (A ⟨msg.s, msg.T, msg.rho, enc.1, BitString.ofList bKc rawSk,
+            BitString.ofList bKey (rawSk.drop bKc)⟩) []).map Prod.fst) hfeist
+  have hsk (s : BitString bR) (T : BitString bT) (enc : CT × K) :=
+    congrArg (fun μ => μ.bind fun hk : BitString bKc × BitString bKey =>
+      (ProbOracleComp.runWith (roDistHandler w)
+        (A ⟨s, T, (S.split keys.1).2, enc.1, hk.1, hk.2⟩) []).map Prod.fst)
+      (map_splitBits_uniformList hbKcKey)
+  simp only [pmf_norm, PMF.map, Function.comp_def] at hinner hsk ⊢
+  simp_rw [hinner, hsk]
+  pmf_swap
 
-/-- **Passive ROM session-key secrecy for OQUAKE under uniform high-entropy `effective_PRS`** (§6,
-§A.2): against any `qMax`-query passive adversary `A` without knowledge of uniform `effective_PRS`
-(as in Stage 2 of `CPaceOQUAKE`), distinguishing `oquakeRealGame` from `oquakeIdealGame` (which
-models uniform-public-key simulation when `samplePK` is uniform on `PK`) has advantage
-`≤ upkAdvantage + indCpaAdvantage + qMax / 2 ^ bEprs + qMax / |K|`. Standalone low-entropy-password
-OQUAKE remains open in `#18075`. -/
-theorem oquake_uniformEprs_passive_keyInd_le [Fintype K] [Nonempty K] (samplePK : ProbComp PK)
-    {sampleKey : ProbComp K} (hsampleKey : ProbComp.eval sampleKey = PMF.uniformOfFintype K)
+/-- **Passive ROM session-key secrecy for OQUAKE under uniform hidden `effective_PRS`** (§6, §A.2):
+against any `qMax`-query passive adversary `A` without knowledge of uniform `effective_PRS` (as in
+Stage 2 of `CPaceOQUAKE`), distinguishing `oquakeRealGame` from `oquakeIdealGame` (modeling
+uniform-public-key simulation when `samplePK` is uniform on `PK`) has advantage
+`≤ upkAdvantage + qMax / 2 ^ bEprs`, requiring no KEM `IND-CPA` assumption. Standalone
+low-entropy-password OQUAKE remains open in `#18075`. -/
+theorem oquake_uniformEprs_passive_keyInd_le (samplePK : ProbComp PK)
     (hbT : bT ≤ w) (hbR : bR ≤ w) (hbKcKey : bKc + bKey ≤ w)
     (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool)
     {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
@@ -834,32 +838,124 @@ theorem oquake_uniformEprs_passive_keyInd_le [Fintype K] [Nonempty K] (samplePK 
         (oquakeRealGame (bEprs := bEprs) (w := w) S encPK encCT encK encRho A)
         (oquakeIdealGame (w := w) S samplePK A) ≤
       upkAdvantage S.toKEM samplePK (oquakeUpkDistinguisher (w := w) S A) +
-        indCpaAdvantage S.toKEM sampleKey
-          (oquakeIndDistinguisher (bEprs := bEprs) (w := w) S encPK encCT encK encRho A) +
-        (qMax : ℝ≥0) / (2 ^ bEprs : ℝ≥0) + (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0) := by
-  let D := oquakeIndDistinguisher (bEprs := bEprs) (w := w) S encPK encCT encK encRho A
-  let U := oquakeUpkDistinguisher (w := w) S A
-  have h1 := oquake_hop_drop_sk (bEprs := bEprs) (w := w) S encPK encCT encK encRho hsampleKey A hQ
-  have h2 := oquake_hop_drop_s_t (bEprs := bEprs) (w := w) S encRho A hQ
-  have h3 := oquake_emptyRO_eq_upk_false (bEprs := bEprs) (w := w) S samplePK hbT hbR hbKcKey A
-  simp only [Experiment.advantage, upkAdvantage, indCpaAdvantage,
-    show ProbComp.eval (oquakeRealGame (bEprs := bEprs) (w := w) S encPK encCT encK encRho A) =
-      ProbComp.eval (S.toKEM.cpaExperiment sampleKey D false) by
-        simp only [KEM.cpaExperiment, oquakeRealGame, D, S.combine_split, Bool.false_eq_true,
-          ↓reduceIte, pmf_norm],
+        (qMax : ℝ≥0) / (2 ^ bEprs : ℝ≥0) := by
+  have hdrop : Game.advantage (ProbComp.eval (oquakeRealGame (bEprs := bEprs) (w := w) S encPK
+      encCT encK encRho A)) (oquakeEmptyGame (w := w) S A) ≤ (qMax : ℝ≥0) / (2 ^ bEprs : ℝ≥0) := by
+    rw [show ProbComp.eval (oquakeRealGame (bEprs := bEprs) (w := w) S encPK encCT encK encRho A) =
+        (ProbComp.eval S.toKEM.keyGen).bind fun keys =>
+        (ProbComp.eval (S.toKEM.encaps keys.1)).bind fun enc =>
+        (PMF.uniformOfFintype (BitString bR)).bind fun r =>
+        (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).bind fun rawS =>
+        (BitString.uniformList w).bind fun rawSk =>
+        (PMF.uniformOfFintype (BitString bEprs)).bind fun ePRS =>
+        let msg := feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+          (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
+        oquakeRun (w := w) A msg.s msg.T msg.rho enc.1 rawSk
+          [(oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho keys.1 enc.1 enc.2,
+            rawSk),
+           (oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+           (oquakeTKey encRho ePRS msg.rho r, rawT)] by
+        simp only [oquakeRealGame, oquakeKnownEprsRealGame, oquakeKnownEprsIndDistinguisher,
+          oquakeRun, S.combine_split, ProbOracleComp.eval_runState, eval_roHandler, eval_sampleBits,
+          BitString.eval_sampleList, pmf_norm]
+        pmf_swap,
+      ← Game.closeTo_iff_advantage_le, coe_nat_div_pow_eq_mul_inv]
+    dsimp only [oquakeEmptyGame]
+    peel_binds keys enc r rawT rawS rawSk
+    let msg := feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+      (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
+    simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, List.append_nil] using
+      closeTo_drop_cache_entries (α := BitString bEprs) w
+        (fun ePRS =>
+          [(oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho keys.1 enc.1 enc.2,
+            rawSk),
+           (oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+           (oquakeTKey encRho ePRS msg.rho r, rawT)])
+        (fun key => (oquake_eprs_subsingleton encPK encCT encK encRho msg r keys.1 key).anti
+          fun ePRS ⟨e, he, hkey⟩ => by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+            rcases he with rfl | rfl | rfl
+            · exact Or.inr (Or.inr ⟨enc.1, enc.2, hkey.symm⟩)
+            · exact Or.inl hkey.symm
+            · exact Or.inr (Or.inl hkey.symm))
+        [] _ (hQ _)
+  simp only [Experiment.advantage, upkAdvantage,
     show ProbComp.eval (oquakeIdealGame (w := w) S samplePK A) =
-      ProbComp.eval (upkExperiment S.toKEM samplePK U true) by
-        simp only [oquakeIdealGame, upkExperiment, U, ↓reduceIte, pmf_norm]]
-  let gReal := ProbComp.eval (S.toKEM.cpaExperiment sampleKey D false)
-  let gIndT := ProbComp.eval (S.toKEM.cpaExperiment sampleKey D true)
-  let gDropSk := oquakeCachedGame (bEprs := bEprs) (w := w) S A (oquakeSTCache S encRho)
-  let gEmpty := oquakeCachedGame (bEprs := bEprs) (w := w) S A fun _ _ _ _ _ => []
-  let gIdeal := ProbComp.eval (upkExperiment S.toKEM samplePK U true)
-  rw [← h3, show Game.advantage gEmpty gIdeal + Game.advantage gReal gIndT +
-      (qMax : ℝ≥0) / (2 ^ bEprs : ℝ≥0) + (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0) =
-      Game.advantage gReal gIndT + (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0) +
-      (qMax : ℝ≥0) / (2 ^ bEprs : ℝ≥0) + Game.advantage gEmpty gIdeal by ring]
-  game_trans [gIndT, gDropSk, gEmpty] using [le_rfl, h1, h2, le_rfl]
+      ProbComp.eval (upkExperiment S.toKEM samplePK (oquakeUpkDistinguisher (w := w) S A) true) by
+        simp only [oquakeIdealGame, upkExperiment, ↓reduceIte, pmf_norm]]
+  rw [← oquake_emptyRO_eq_upk_false S samplePK hbT hbR hbKcKey A, add_comm]
+  game_trans [oquakeEmptyGame (w := w) S A] using [hdrop, le_rfl]
+
+/-- **Passive ROM session-key secrecy for OQUAKE at fixed adversary-known `effective_PRS`** (§6,
+§A.2): even when `ePRS` is completely known to `A` (so `H_T`/`H_s` stay real in the lazy RO),
+distinguishing `oquakeKnownEprsRealGame` from `oquakeKnownEprsIdealGame` reduces to confirmation
+KEM `IND-CPA` plus `qMax / |K|`. -/
+theorem oquake_knownEprs_passive_keyInd_le [Fintype K] [Nonempty K] (ePRS : BitString bEprs)
+    {sampleKey : ProbComp K} (hsampleKey : ProbComp.eval sampleKey = PMF.uniformOfFintype K)
+    (hbKcKey : bKc + bKey ≤ w)
+    (A : OquakeView bR bT bKc bKey CT Rho → FunctionOracleComp Unit Bool)
+    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
+    Experiment.advantage
+        (oquakeKnownEprsRealGame (w := w) S encPK encCT encK encRho ePRS A)
+        (oquakeKnownEprsIdealGame (w := w) S encRho ePRS A) ≤
+      indCpaAdvantage S.toKEM sampleKey
+        (oquakeKnownEprsIndDistinguisher (w := w) S encPK encCT encK encRho ePRS A) +
+        (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0) := by
+  let D := oquakeKnownEprsIndDistinguisher (w := w) S encPK encCT encK encRho ePRS A
+  have hhop : Game.advantage (ProbComp.eval (S.toKEM.cpaExperiment sampleKey D true))
+      (ProbComp.eval (oquakeKnownEprsIdealGame (w := w) S encRho ePRS A)) ≤
+      (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0) := by
+    have hlhs : ProbComp.eval (S.toKEM.cpaExperiment sampleKey D true) =
+        (ProbComp.eval S.toKEM.keyGen).bind fun keys =>
+        (ProbComp.eval (S.toKEM.encaps keys.1)).bind fun enc =>
+        (PMF.uniformOfFintype (BitString bR)).bind fun r =>
+        (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).bind fun rawS =>
+        (BitString.uniformList w).bind fun rawSk => (PMF.uniformOfFintype K).bind fun k =>
+        let msg := feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+          (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
+        oquakeRun (w := w) A msg.s msg.T msg.rho enc.1 rawSk
+          ((oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho keys.1 enc.1 k, rawSk) ::
+           [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+            (oquakeTKey encRho ePRS msg.rho r, rawT)]) := by
+      simp only [KEM.cpaExperiment, D, oquakeKnownEprsIndDistinguisher, oquakeRun, ↓reduceIte,
+        hsampleKey, ProbOracleComp.eval_runState, eval_roHandler, eval_sampleBits,
+        BitString.eval_sampleList, pmf_norm]
+      pmf_swap
+    have hrhs : ProbComp.eval (oquakeKnownEprsIdealGame (w := w) S encRho ePRS A) =
+        (ProbComp.eval S.toKEM.keyGen).bind fun keys =>
+        (ProbComp.eval (S.toKEM.encaps keys.1)).bind fun enc =>
+        (PMF.uniformOfFintype (BitString bR)).bind fun r =>
+        (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).bind fun rawS =>
+        (BitString.uniformList w).bind fun rawSk =>
+        let msg := feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+          (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
+        oquakeRun (w := w) A msg.s msg.T msg.rho enc.1 rawSk
+          [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+           (oquakeTKey encRho ePRS msg.rho r, rawT)] := by
+      simp only [oquakeKnownEprsIdealGame, oquakeRun, ProbOracleComp.eval_runState, eval_roHandler,
+        eval_sampleBits, BitString.eval_sampleList, pmf_norm]
+      refine congrArg _ (funext fun keys => congrArg _ (funext fun enc => congrArg _ (funext fun r
+        => congrArg _ (funext fun rawT => congrArg _ (funext fun rawS => ?_)))))
+      let msg := feistelInitMsg (S.split keys.1).1 (S.split keys.1).2 r
+        (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
+      have hsp := congrArg (fun μ => μ.bind fun p : BitString bKc × BitString bKey =>
+        (ProbOracleComp.runWith (roDistHandler w)
+          (A ⟨msg.s, msg.T, msg.rho, enc.1, p.1, p.2⟩)
+          [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+           (oquakeTKey encRho ePRS msg.rho r, rawT)]).map Prod.fst)
+        (map_splitBits_uniformList hbKcKey)
+      simpa only [pmf_norm, PMF.map, PMF.pure_bind, Function.comp_def] using hsp.symm
+    rw [hlhs, hrhs, ← Game.closeTo_iff_advantage_le, coe_nat_div_eq_mul_inv Fintype.card_ne_zero]
+    peel_binds keys enc r rawT rawS rawSk
+    exact closeTo_drop_cache_entry w _ (fun _ _ h => congrArg OquakeSkQuery.k
+      ((encOquakeSkQuery encPK encCT encK encRho).injective (List.append_cancel_left h))) _ _ _
+      (hQ _)
+  have hreal : ProbComp.eval (oquakeKnownEprsRealGame (w := w) S encPK encCT encK encRho ePRS A) =
+      ProbComp.eval (S.toKEM.cpaExperiment sampleKey D false) := by
+    simp only [KEM.cpaExperiment, oquakeKnownEprsRealGame, D, S.combine_split, Bool.false_eq_true,
+      ↓reduceIte, pmf_norm]
+  simp only [Experiment.advantage, indCpaAdvantage, hreal]
+  game_trans [ProbComp.eval (S.toKEM.cpaExperiment sampleKey D true)] using [le_rfl, hhop]
 end PassiveSecurity
 
 /-! ### Section 5: `OQUAKE.Finish` Rejection & Responder-Tag Forgery (§§6.1–6.3, §A.2) -/
@@ -922,9 +1018,10 @@ private theorem eval_oquakeFinish_accepted (E : KEM PK SK CT K) (sk : SK) (ct : 
         PMF.bind_bind, PMF.pure_bind, PMF.bind_const]
 
 /-- Active responder-tag forgery experiment under uniform high-entropy `effective_PRS` (§§6.1–6.3):
-the initiator runs `OQUAKE.Init` (`feistelInitMsg` with `H_T`/`H_s` cached in the lazy ROM), sends
-`msg = (s, T, rho)` to `F`, and runs `oquakeFinish` on `F`'s reply `(ct, h)` against the updated RO
-cache; `F` wins iff `OquakeFinishResult.accepted = true`. -/
+for any fixed `(pk, sk)` (even adversary-known), the initiator runs `OQUAKE.Init` (`feistelInitMsg`
+with `H_T`/`H_s` cached in the lazy ROM), sends `msg = (s, T, rho)` to `F`, and runs `oquakeFinish`
+on `F`'s reply `(ct, h)` against the updated RO cache; `F` wins iff `OquakeFinishResult.accepted =
+true`. Realistic instantiations also pair `bT ≤ w` and `bR ≤ w`. -/
 noncomputable def oquakeForgeGame (S : SplittableKEM PK SK CT K (BitString bT) Rho)
     (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool) (encK : K ↪ List Bool)
     (encRho : Rho ↪ List Bool) (pk : PK) (sk : SK)
@@ -946,28 +1043,16 @@ noncomputable def oquakeForgeGame (S : SplittableKEM PK SK CT K (BitString bT) R
       (ProbComp.eval (oquakeFinish (bKey := 0) S.toKEM sk ct h fun _ => raw)).map
         OquakeFinishResult.accepted
 
-private theorem oquakeForge_pred_subsingleton (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool)
-    (encK : K ↪ List Bool) (encRho : Rho ↪ List Bool) (msg : OquakeInitMsg bR bT Rho)
-    (r : BitString bR) (pk : PK) (key : List Bool) :
-    {ePRS : BitString bEprs |
-      key = oquakeSKey encRho ePRS msg.rho msg.T ∨
-      key = oquakeTKey encRho ePRS msg.rho r ∨
-      ∃ ct' k', key = oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct' k'
-    }.Subsingleton := by
-  rintro e₁ (h₁ | h₁ | ⟨_, _, h₁⟩) e₂ (h₂ | h₂ | ⟨_, _, h₂⟩) <;>
-    have h12 := h₁.symm.trans h₂
-  · exact congrArg OquakeFeistelQuery.ePRS
-      ((encOquakeFeistelQuery encRho).injective (List.append_cancel_left h12))
-  · simp [oquakeSKey, oquakeTKey, tagS, tagT] at h12
-  · simp [oquakeSKey, oquakeSkKey, tagS, tagSk] at h12
-  · simp [oquakeTKey, oquakeSKey, tagT, tagS] at h12
-  · exact congrArg OquakeFeistelQuery.ePRS
-      ((encOquakeFeistelQuery encRho).injective (List.append_cancel_left h12))
-  · simp [oquakeTKey, oquakeSkKey, tagT, tagSk] at h12
-  · simp [oquakeSkKey, oquakeSKey, tagSk, tagS] at h12
-  · simp [oquakeSkKey, oquakeTKey, tagSk, tagT] at h12
-  · exact congrArg OquakeSkQuery.ePRS
-      ((encOquakeSkQuery encPK encCT encK encRho).injective (List.append_cancel_left h12))
+private noncomputable def oquakeForgeCheck (S : SplittableKEM PK SK CT K (BitString bT) Rho)
+    (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool) (encK : K ↪ List Bool)
+    (encRho : Rho ↪ List Bool) (pk : PK) (sk : SK) (msg : OquakeInitMsg bR bT Rho)
+    (ePRS : BitString bEprs) (y : CT × BitString bKc) (cache : List (List Bool × List Bool)) :
+    Game :=
+  match S.toKEM.decaps sk y.1 with
+  | none => PMF.pure false
+  | some k =>
+    (roDistHandler w ((), oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk y.1 k)
+      cache).map fun (raw, _) => decide (y.2 = BitString.ofList bKc raw)
 
 private theorem oquakeForge_fixed_le (S : SplittableKEM PK SK CT K (BitString bT) Rho)
     (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool) (encK : K ↪ List Bool)
@@ -978,70 +1063,52 @@ private theorem oquakeForge_fixed_le (S : SplittableKEM PK SK CT K (BitString bT
     let msg := feistelInitMsg (S.split pk).1 (S.split pk).2 r
       (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
     ((PMF.uniformOfFintype (BitString bEprs)).bind fun ePRS =>
-      let initCache := [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
-        (oquakeTKey encRho ePRS msg.rho r, rawT)]
-      (ProbOracleComp.runWith (roDistHandler w) (F msg) initCache).bind fun ((ct, h), cache) =>
-        match S.toKEM.decaps sk ct with
-        | none => PMF.pure false
-        | some k =>
-          (roDistHandler w ((), oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct
-            k) cache).map fun (raw, _) => decide (h = BitString.ofList bKc raw)) true ≤
+      (ProbOracleComp.runWith (roDistHandler w) (F msg)
+        [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+         (oquakeTKey encRho ePRS msg.rho r, rawT)]).bind fun (y, cache) =>
+        oquakeForgeCheck (w := w) S encPK encCT encK encRho pk sk msg ePRS y cache) true ≤
       (qMax : ℝ≥0∞) * (2 ^ bEprs : ℝ≥0∞)⁻¹ + (2 ^ bKc : ℝ≥0∞)⁻¹ := by
   intro msg
-  let pred (key : List Bool) (ePRS : BitString bEprs) : Prop :=
-    key = oquakeSKey encRho ePRS msg.rho msg.T ∨
-    key = oquakeTKey encRho ePRS msg.rho r ∨
-    ∃ ct' k', key = oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct' k'
   simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
     ro_bind_check_le_with_init (α := BitString bEprs) w
       (fun ePRS => [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
         (oquakeTKey encRho ePRS msg.rho r, rawT)])
-      (fun ePRS (y : CT × BitString bKc) c => match S.toKEM.decaps sk y.1 with
-        | none => PMF.pure false
-        | some k => (roDistHandler w ((), oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T
-            msg.rho pk y.1 k) c).map fun (raw, _) => decide (y.2 = BitString.ofList bKc raw))
-      pred (oquakeForge_pred_subsingleton encPK encCT encK encRho msg r pk)
+      (oquakeForgeCheck (w := w) S encPK encCT encK encRho pk sk msg) _
+      (oquake_eprs_subsingleton encPK encCT encK encRho msg r pk)
       (fun ePRS e he => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl
         · exact Or.inl rfl
         · exact Or.inr (Or.inl rfl))
       (fun ePRS ⟨ct, h⟩ pre hpre => by
+        dsimp only [oquakeForgeCheck]
         cases S.toKEM.decaps sk ct with
         | none => simp
         | some k =>
-          have hlkP : pre.lookup (oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk
-              ct k) = none :=
-            List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun hq =>
-              hpre e he (Or.inr (Or.inr ⟨ct, k, hq.symm⟩))
-          have hlkI : [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
-              (oquakeTKey encRho ePRS msg.rho r, rawT)].lookup
-              (oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct k) = none :=
-            List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun hq => by
-              have h1 := congrArg (List.take 2) hq
-              simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-              rcases he with rfl | rfl <;>
-                simp [oquakeSkKey, oquakeSKey, oquakeTKey, tagSk, tagS, tagT] at h1
           have hlk : (pre ++ [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
               (oquakeTKey encRho ePRS msg.rho r, rawT)]).lookup
-              (oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct k) = none := by
-            rw [List.lookup_append, hlkP, hlkI, Option.none_or]
+              (oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct k) = none :=
+            List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun hq => by
+              rcases List.mem_append.mp he with hp | hi
+              · exact hpre e hp (Or.inr (Or.inr ⟨ct, k, hq.symm⟩))
+              · simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
+                rcases hi with rfl | rfl <;>
+                  simp [oquakeSkKey, oquakeSKey, oquakeTKey, tagSk, tagS, tagT] at hq
           dsimp only [roDistHandler]
           rw [Cslib.memoize_of_none _ _ _ hlk]
-          simp only [pmf_norm]
+          simp only [pmf_norm, eq_comm (a := h)]
           change ((BitString.uniformList w).map
-            ((fun x => decide (h = x)) ∘ BitString.ofList bKc)) true ≤ _
-          rw [← PMF.map_comp, map_ofList_uniformList hbKc, PMF.map_apply, tsum_eq_single h]
-          · simp [PMF.uniformOfFintype_apply]
-          · intro x hx
-            simp [Ne.symm hx])
+            ((fun x => decide (x = h)) ∘ BitString.ofList bKc)) true ≤ _
+          simp only [← PMF.map_comp, map_ofList_uniformList hbKc, PMF.map_decide_eq_apply_true,
+            PMF.uniformOfFintype_apply, BitString.card, Nat.cast_pow, Nat.cast_ofNat, le_rfl])
       (F msg) (hQ msg)
 
 /-- **Active responder-tag forgery bound under uniform high-entropy `effective_PRS`** (§§6.1–6.3,
-§A.2): against any `qMax`-query active forger `F` observing the real `OQUAKE.Init` message
-`(s, T, rho)` with cached `H_T`/`H_s` entries, passing `oquakeFinish`'s confirmation check succeeds
-with probability `≤ qMax / 2 ^ bEprs + 1 / 2 ^ bKc`. Standalone low-entropy-password OQUAKE remains
-open in `#18075`. -/
+§A.2): for any fixed `(pk, sk)` (even adversary-known) and any `qMax`-query active forger `F`
+observing the real `OQUAKE.Init` message `(s, T, rho)` with cached `H_T`/`H_s` entries, passing
+`oquakeFinish`'s confirmation check succeeds with probability `≤ qMax / 2 ^ bEprs + 1 / 2 ^ bKc`
+(realistic instantiations also pair `bT ≤ w` and `bR ≤ w`). Standalone low-entropy-password OQUAKE
+remains open in `#18075`. -/
 theorem oquake_uniformEprs_forged_confirm_prob_le (S : SplittableKEM PK SK CT K (BitString bT) Rho)
     (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool) (encK : K ↪ List Bool)
     (encRho : Rho ↪ List Bool) (hbKc : bKc ≤ w) (pk : PK) (sk : SK)
@@ -1053,49 +1120,30 @@ theorem oquake_uniformEprs_forged_confirm_prob_le (S : SplittableKEM PK SK CT K 
   have hg : oquakeForgeGame (bEprs := bEprs) (w := w) S encPK encCT encK encRho pk sk F =
       (PMF.uniformOfFintype (BitString bR)).bind fun r =>
       (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).bind fun rawS =>
-      (PMF.uniformOfFintype (BitString bEprs)).bind fun ePRS =>
       let msg := feistelInitMsg (S.split pk).1 (S.split pk).2 r
         (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
-      let initCache := [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
-        (oquakeTKey encRho ePRS msg.rho r, rawT)]
-      (ProbOracleComp.runWith (roDistHandler w) (F msg) initCache).bind fun ((ct, h), cache) =>
-        match S.toKEM.decaps sk ct with
-        | none => PMF.pure false
-        | some k =>
-          (roDistHandler w ((), oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct
-            k) cache).map fun (raw, _) => decide (h = BitString.ofList bKc raw) := by
-    have hfin (ct : CT) (h : BitString bKc) (raw : List Bool) (k : K)
-        (hdec : S.toKEM.decaps sk ct = some k) :
-        (ProbComp.eval (oquakeFinish (bKey := 0) S.toKEM sk ct h fun _ => raw)).map
-          OquakeFinishResult.accepted = PMF.pure (decide (h = BitString.ofList bKc raw)) := by
-      rw [eval_oquakeFinish_accepted, hdec]
-    have hnone (ct : CT) (h : BitString bKc) (hdec : S.toKEM.decaps sk ct = none) :
-        (ProbComp.eval (oquakeFinish (bKey := 0) S.toKEM sk ct h fun _ => [])).map
-          OquakeFinishResult.accepted = PMF.pure false := by
-      rw [eval_oquakeFinish_accepted, hdec]
+      (PMF.uniformOfFintype (BitString bEprs)).bind fun ePRS =>
+      (ProbOracleComp.runWith (roDistHandler w) (F msg)
+        [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+         (oquakeTKey encRho ePRS msg.rho r, rawT)]).bind fun (y, cache) =>
+        oquakeForgeCheck (w := w) S encPK encCT encK encRho pk sk msg ePRS y cache := by
     unfold oquakeForgeGame
     trans ((PMF.uniformOfFintype (BitString bEprs)).bind fun ePRS =>
       (PMF.uniformOfFintype (BitString bR)).bind fun r =>
       (BitString.uniformList w).bind fun rawT => (BitString.uniformList w).bind fun rawS =>
       let msg := feistelInitMsg (S.split pk).1 (S.split pk).2 r
         (fun _ => BitString.ofList bT rawT) (fun _ => BitString.ofList bR rawS)
-      let initCache := [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
-        (oquakeTKey encRho ePRS msg.rho r, rawT)]
-      (ProbOracleComp.runWith (roDistHandler w) (F msg) initCache).bind fun ((ct, h), cache) =>
-        match S.toKEM.decaps sk ct with
-        | none => PMF.pure false
-        | some k =>
-          (roDistHandler w ((), oquakeSkKey encPK encCT encK encRho ePRS msg.s msg.T msg.rho pk ct
-            k) cache).map fun (raw, _) => decide (h = BitString.ofList bKc raw))
-    · refine congrArg _ (funext fun ePRS => congrArg _ (funext fun r =>
-        congrArg _ (funext fun rawT => congrArg _ (funext fun rawS => ?_))))
+      (ProbOracleComp.runWith (roDistHandler w) (F msg)
+        [(oquakeSKey encRho ePRS msg.rho msg.T, rawS),
+         (oquakeTKey encRho ePRS msg.rho r, rawT)]).bind fun (y, cache) =>
+        oquakeForgeCheck (w := w) S encPK encCT encK encRho pk sk msg ePRS y cache)
+    · refine congrArg _ (funext fun ePRS => congrArg _ (funext fun r => congrArg _ (funext fun
+        rawT => congrArg _ (funext fun rawS => ?_))))
       dsimp only
       refine congrArg _ (funext fun ⟨⟨ct, h⟩, cache⟩ => ?_)
-      cases hdec : S.toKEM.decaps sk ct with
-      | none => exact hnone ct h hdec
-      | some k =>
-        simp only [PMF.map, Function.comp_def]
-        exact congrArg _ (funext fun ⟨raw, _⟩ => hfin ct h raw k hdec)
+      cases hdec : S.toKEM.decaps sk ct <;>
+        simp only [oquakeForgeCheck, eval_oquakeFinish_accepted, hdec]
+      rfl
     · pmf_swap
   refine ENNReal.coe_le_coe.mp ?_
   rw [Game.coe_succProbability_ennreal, ENNReal.coe_add, coe_nat_div_pow_eq_mul_inv,
@@ -1114,16 +1162,27 @@ private noncomputable def toySplittableKEM :
     SplittableKEM (BitString 8 × BitString 8) Unit (BitString 8) (BitString 8)
       (BitString 8) (BitString 8) where
   toKEM :=
-    { keyGen := do let ut ← sampleBits 8; let rho ← sampleBits 8; return ((ut, rho), ())
-      encaps := fun _ => do let k ← sampleBits 8; return (k, k)
+    { keyGen := do
+        let ut ← sampleBits 8
+        let rho ← sampleBits 8
+        return ((ut, rho), ())
+      encaps := fun _ => do
+        let k ← sampleBits 8
+        return (k, k)
       decaps := fun _ ct => some ct }
-  split := id; combine := id; combine_split _ := rfl; split_combine _ := rfl
+  split := id
+  combine := id
+  combine_split _ := rfl
+  split_combine _ := rfl
 
 private example :
-    let enc8 := encBitString 8; let encPK := encProd enc8 enc8
+    let enc8 := encBitString 8
+    let encPK := encProd enc8 enc8
     let z8 : BitString 8 := fun _ => false
-    let samplePK : ProbComp (BitString 8 × BitString 8) :=
-      do let ut ← sampleBits 8; let rho ← sampleBits 8; return (ut, rho)
+    let samplePK : ProbComp (BitString 8 × BitString 8) := do
+      let ut ← sampleBits 8
+      let rho ← sampleBits 8
+      return (ut, rho)
     let A1 : OquakeView 8 8 8 8 (BitString 8) (BitString 8) → FunctionOracleComp Unit Bool :=
       fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
     let F1 : OquakeInitMsg 8 8 (BitString 8) →
@@ -1132,50 +1191,65 @@ private example :
     Experiment.advantage
         (oquakeRealGame (bEprs := 8) (w := 16) toySplittableKEM encPK enc8 enc8 enc8 A1)
         (oquakeIdealGame (w := 16) toySplittableKEM samplePK A1) ≤
-      ((1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) ∧
+      (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
+    Experiment.advantage
+        (oquakeKnownEprsRealGame (w := 16) toySplittableKEM encPK enc8 enc8 enc8 z8 A1)
+        (oquakeKnownEprsIdealGame (w := 16) toySplittableKEM enc8 z8 A1) ≤
+      (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
     Game.succProbability (oquakeForgeGame (bEprs := 8) (w := 16) toySplittableKEM
         encPK enc8 enc8 enc8 (z8, z8) () F1) ≤
       (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (2 ^ 8 : ℝ≥0)⁻¹ ∧
-    ((1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) < 1 := by
+    (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (2 ^ 8 : ℝ≥0)⁻¹ < 1 := by
   intro enc8 encPK z8 samplePK A1 F1
   have hQ1 : ∀ v, (A1 v).IsQueryBounded 1 := fun _ =>
     (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
   have hQF1 : ∀ m, (F1 m).IsQueryBounded 1 := fun _ =>
     (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure (z8, z8) 0
   have hbound := oquake_uniformEprs_passive_keyInd_le (bEprs := 8) (w := 16) toySplittableKEM
-    encPK enc8 enc8 enc8 samplePK (eval_sampleBits 8) (by decide) (by decide) (by decide) A1 hQ1
+    encPK enc8 enc8 enc8 samplePK (by decide) (by decide) (by decide) A1 hQ1
+  have hknown := oquake_knownEprs_passive_keyInd_le (w := 16) toySplittableKEM encPK enc8 enc8 enc8
+    z8 (eval_sampleBits 8) (by decide) A1 hQ1
   have hupk : upkAdvantage toySplittableKEM.toKEM samplePK
       (oquakeUpkDistinguisher (w := 16) toySplittableKEM A1) = 0 := by
     simp only [upkAdvantage, Experiment.advantage, upkExperiment, toySplittableKEM, samplePK,
       Bool.false_eq_true, ↓reduceIte, pmf_norm, Game.advantage_self]
   have hind : indCpaAdvantage toySplittableKEM.toKEM (sampleBits 8)
-      (oquakeIndDistinguisher (bEprs := 8) (w := 16) toySplittableKEM encPK enc8 enc8 enc8 A1) =
+      (oquakeKnownEprsIndDistinguisher (w := 16) toySplittableKEM encPK enc8 enc8 enc8 z8 A1) =
       0 := by
     simp only [indCpaAdvantage, Experiment.advantage, KEM.cpaExperiment, toySplittableKEM,
-      oquakeIndDistinguisher, A1, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.eval_runState,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      eval_roHandler, pmf_norm, PMF.bind_const, Game.advantage_self]
+      oquakeKnownEprsIndDistinguisher, A1, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, eval_roHandler, pmf_norm, PMF.bind_const, Game.advantage_self]
   have hf := oquake_uniformEprs_forged_confirm_prob_le (bEprs := 8) (w := 16) toySplittableKEM
     encPK enc8 enc8 enc8 (by decide) (z8, z8) () F1 hQF1
-  rw [hupk, hind, zero_add, zero_add, BitString.card] at hbound
-  exact ⟨by simpa only [Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat] using hbound,
+  rw [hupk, zero_add] at hbound
+  rw [hind, zero_add, BitString.card] at hknown
+  exact ⟨by simpa only [Nat.cast_one] using hbound,
+    by simpa only [Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat] using hknown,
     by simpa only [Nat.cast_one] using hf, by norm_num⟩
 
 private example :
-    let enc8 := encBitString 8; let encPK := encProd enc8 enc8
+    let enc8 := encBitString 8
+    let encPK := encProd enc8 enc8
+    let z8 : BitString 8 := fun _ => false
     let A0 : OquakeView 8 8 8 8 (BitString 8) (BitString 8) → FunctionOracleComp Unit Bool :=
       fun _ => pure false
+    IsPPTOn encPK encBool (oquakeUpkDistinguisher (w := 16) toySplittableKEM A0) ∧
     IsPPTOn (encKemChallenge encPK enc8 enc8) encBool
-      (oquakeIndDistinguisher (bEprs := 8) (w := 16) toySplittableKEM encPK enc8 enc8 enc8 A0) :=
-  isPPTOn_oquakeIndDistinguisher toySplittableKEM (encProd (encBitString 8) (encBitString 8))
-    (encBitString 8) (encBitString 8) (encBitString 8)
-    (by
-      change ComputableInPolyTime (fun x => x) _ _
-      fun_prop)
-    ((ComputableInPolyTime.const false).isOraclePPTOn)
-
-private example (ut rho r : BitString 8) (hT hS : BitString 8 → BitString 8) :
-    feistelRecover (feistelInitMsg ut rho r hT hS) hS hT = (r, ut) := by
-  simp only [feistelRecover_feistelInitMsg]
+      (oquakeKnownEprsIndDistinguisher (w := 16) toySplittableKEM encPK enc8 enc8 enc8 z8 A0) := by
+  intro enc8 encPK z8 A0
+  refine ⟨isPPTOn_oquakeUpkDistinguisher toySplittableKEM encPK enc8 enc8 enc8
+      (by
+        change ComputableInPolyTime Prod.snd _ _
+        fun_prop)
+      (((isPPTOn_sampleBits (enc := encPK) 8).map (f := fun k => (k, k)) (by fun_prop)).congr
+        fun _ => by
+          simp only [toySplittableKEM, pmf_norm, PMF.map, Function.comp_def])
+      ((ComputableInPolyTime.const false).isOraclePPTOn),
+    isPPTOn_oquakeKnownEprsIndDistinguisher toySplittableKEM encPK enc8 enc8 enc8 z8
+      (by
+        change ComputableInPolyTime (fun x => x) _ _
+        fun_prop)
+      ((ComputableInPolyTime.const false).isOraclePPTOn)⟩
 end Witnesses
 end Cslib.Crypto.Protocols.PAKE.OQUAKE
