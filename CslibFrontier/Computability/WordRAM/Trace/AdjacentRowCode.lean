@@ -191,14 +191,9 @@ private theorem init_val {n : ℕ} (a w : ℕ) (i : Fin n) (j : Fin w) :
   simp [initPin, rowPin, finProdFinEquiv_apply_val, -Fin.natAdd_eq_addNat]
   omega
 
-/-- The original adjacency formula for one sorted probe row. -/
-def rowFormula {n : ℕ} (a w : ℕ) (i : Fin n) :
-    Formula signature (n * ((a + (w + w)) + 1)) := rowCheck a w i
-
 /-- The exact numbered gates of an individual sorted probe check. -/
 theorem row_exact {n : ℕ} (a w : ℕ) (i : Fin n) (off : ℕ) :
-    compile (rowFormula a w i) off = row a w i.val (n * ((a + (w + w)) + 1) + off) := by
-  unfold rowFormula
+    compile (rowCheck a w i) off = row a w i.val (n * ((a + (w + w)) + 1) + off) := by
   by_cases h : 0 < i.val
   · simp only [rowCheck, dite_eq_left h, row, show i.val ≠ 0 by omega, ite_false]
     have ht (j : ℕ) := (compile_input (rowPin a w i 0) j).trans
