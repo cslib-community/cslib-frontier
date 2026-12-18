@@ -7,7 +7,9 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.PAKE.OQUAKESecurity
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Crypto.Computational.Encryption.KEM
+public import CslibFrontier.Crypto.Game.ROBitString
 import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
@@ -62,8 +64,7 @@ parameter `n : ℕ` and multi-session UC/QROM extraction remain open in `#18075`
 
 namespace Cslib.Crypto.Protocols.PAKE.APakeCompiler
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open Cslib.Crypto.Protocols.PAKE.OQUAKE
+open Cslib Cslib.Crypto Cslib.Crypto.ROBitString Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 /-! ### Section 1: Seeded Confirmation KEM and `PC` Exchange (§8.1) -/
@@ -324,23 +325,6 @@ def pcConfirmKey {bSk bCt bBlind : ℕ} {Th K : Type} (encTh : Th ↪ List Bool)
     (sk : BitString bSk) (th : Th) (encC : BitString (bCt + bBlind)) (k : K) : List Bool :=
   tagPc ++ encPCQuery encTh encK ⟨sk, th, encC, k⟩
 
-/-- Polynomial-time concatenation `Fin.append` on `BitString`. -/
-@[fun_prop] theorem computable_bitString_append {α : Type} {enc : α ↪ List Bool} {m n : ℕ}
-    {f : α → BitString m} {g : α → BitString n}
-    (hf : ComputableInPolyTime f enc (encBitString m))
-    (hg : ComputableInPolyTime g enc (encBitString n)) :
-    ComputableInPolyTime (fun a => Fin.append (f a) (g a)) enc (encBitString (m + n)) := by
-  have hf' : ComputableInPolyTime (fun a => List.ofFn (f a)) enc encBits :=
-    hf.of_enc_eq fun a => by simp only [encBitString_apply, encBits_apply]
-  have hg' : ComputableInPolyTime (fun a => List.ofFn (g a)) enc encBits :=
-    hg.of_enc_eq fun a => by simp only [encBitString_apply, encBits_apply]
-  refine (ComputableInPolyTime.bitsAppend hf' hg').of_enc_eq fun a => ?_
-  simp only [encBitString_apply, encBits_apply]
-  apply List.ext_getElem (by simp only [List.length_ofFn, List.length_append])
-  intro i hi _
-  simp only [List.getElem_append, List.length_ofFn, List.getElem_ofFn, Fin.append]
-  split_ifs with hlt <;> simp [Fin.addCases, hlt]
-
 /-- Polynomial-time OTP payload encryption `pcEncryptPayload`. -/
 @[fun_prop] theorem computable_pcEncryptPayload {α : Type} {enc : α ↪ List Bool} {bCt bBlind : ℕ}
     {fct : α → BitString bCt} {fb : α → BitString bBlind} {fpad : α → BitString (bCt + bBlind)}
@@ -359,29 +343,32 @@ private theorem map_split3Bits_uniformList {a b c w : ℕ} (habcw : a + b + c �
       (PMF.uniformOfFintype (BitString a)).bind fun x =>
         (PMF.uniformOfFintype (BitString b)).bind fun y =>
           (PMF.uniformOfFintype (BitString c)).map fun z => (x, y, z) := by
-  have hcomp : (fun raw : List Bool =>
-      (BitString.ofList a raw, BitString.ofList b (raw.drop a),
-        BitString.ofList c (raw.drop (a + b)))) =
-      (fun p : BitString (a + b) × BitString c =>
-        (BitString.fstBits p.1, BitString.sndBits p.1, p.2)) ∘
-      (fun raw => (BitString.ofList (a + b) raw, BitString.ofList c (raw.drop (a + b)))) := by
+  have htake : (fun raw : List Bool => (BitString.ofList a raw, BitString.ofList b (raw.drop a),
+      BitString.ofList c (raw.drop (a + b)))) =
+      (fun u : List Bool => (BitString.ofList a (u.take a),
+        BitString.ofList b ((u.drop a).take b), BitString.ofList c ((u.drop a).drop b))) ∘
+        List.take (a + (b + c)) := by
     funext raw
-    refine Prod.ext (funext fun i => ?_) (Prod.ext (funext fun i => ?_) rfl)
-    · simp [BitString.ofList, BitString.fstBits]
-    · simp [BitString.ofList, BitString.sndBits, List.getD_eq_getElem?_getD, List.getElem?_drop]
-  rw [hcomp, ← PMF.map_comp, map_splitBits_uniformList habcw]
-  have heq : (PMF.uniformOfFintype (BitString (a + b))).map (Fin.appendEquiv a b).symm =
-      (PMF.uniformOfFintype (BitString a)).bind fun x =>
-        (PMF.uniformOfFintype (BitString b)).map (x, ·) := by
-    rw [PMF.uniformOfFintype_map_equiv, PMF.uniformOfFintype_prod]
-  have hfst : (PMF.uniformOfFintype (BitString (a + b))) =
-      ((PMF.uniformOfFintype (BitString a)).bind fun x =>
-        (PMF.uniformOfFintype (BitString b)).map (x, ·)).map (Fin.appendEquiv a b) := by
-    rw [← heq, PMF.map_comp, show (Fin.appendEquiv a b ∘ (Fin.appendEquiv a b).symm) = id from
-      funext (Fin.appendEquiv a b).apply_symm_apply, PMF.map_id]
-  rw [hfst]
-  simp only [pmf_norm, Function.comp_def, BitString.fstBits, BitString.sndBits,
-    Equiv.symm_apply_apply]
+    refine Prod.ext (funext fun i => ?_) (Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+    · simp only [Function.comp_apply, BitString.ofList, List.getD_eq_getElem?_getD,
+        List.getElem?_take_of_lt i.isLt,
+        List.getElem?_take_of_lt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right a (b + c)))]
+    · simp only [Function.comp_apply, BitString.ofList, List.getD_eq_getElem?_getD,
+        List.getElem?_drop, List.getElem?_take_of_lt i.isLt,
+        List.getElem?_take_of_lt (Nat.add_lt_add_left
+          (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right b c)) a)]
+    · simp only [Function.comp_apply, BitString.ofList, List.getD_eq_getElem?_getD,
+        List.getElem?_drop, Nat.add_assoc,
+        List.getElem?_take_of_lt (Nat.add_lt_add_left (Nat.add_lt_add_left i.isLt b) a)]
+  rw [htake, ← PMF.map_comp, BitString.uniformList_take (by omega : a + (b + c) ≤ w)]
+  simp only [PMF.map, Function.comp_def]
+  rw [BitString.uniformList_bind_split (next := fun u v =>
+      PMF.pure (BitString.ofList a u, BitString.ofList b (v.take b),
+        BitString.ofList c (v.drop b)))]
+  have hinner (u : List Bool) := BitString.uniformList_bind_split (first := b) (second := c)
+    (next := fun v z => PMF.pure (BitString.ofList a u, BitString.ofList b v, BitString.ofList c z))
+  simp_rw [hinner]
+  simp only [BitString.uniformList, PMF.bind_map, Function.comp_def, BitString.ofList_ofFn]
 
 section PreCompromise
 variable {bSk bCt bBlind bKc bKey w : ℕ} {Seed PK SK Th K : Type}
@@ -539,11 +526,6 @@ private noncomputable def pcClientConfirmCheck
   | some k =>
     (roDistHandler w ((), pcConfirmKey encTh encK sk th ch.encC k) cache₁).map fun (rawPc, _) =>
       (pcRespond S seed otpPad (fun _ _ => pcKdfSplit (bKey := 0) rawPc) ch).isSome
-
-private theorem succProbability_le_add_advantage (g₁ g₂ : Game) :
-    Game.succProbability g₁ ≤ Game.succProbability g₂ + Game.advantage g₁ g₂ := by
-  rw [Game.advantage, NNReal.nnDist_eq]
-  exact tsub_le_iff_left.mp (le_max_left _ _)
 
 private theorem succProbability_rawPc_verify_eq {α : Type} {bKc bKey w : ℕ} (hbKc : bKc + bKc ≤ w)
     (μ : PMF α) (run : α → BitString bKc → PMF (BitString bKc)) :
@@ -729,36 +711,7 @@ theorem apake_preCompromise_serverConfirm_auth_le
     rw [hg]
     exact succProbability_rawPc_verify_eq (bKey := 0) hbKc _
       (fun encC cc => (ProbOracleComp.runWith (roDistHandler w) (F ⟨encC, cc⟩) []).map Prod.fst)
-  calc _ ≤ Game.succProbability gDrop + Game.advantage (ProbComp.eval
-        (pcPreCompServerConfirmForgeGame (bSk := bSk) (w := w) S encTh encK pk kemBlind th F))
-        gDrop := succProbability_le_add_advantage _ _
-    _ ≤ (2 ^ bKc : ℝ≥0)⁻¹ + (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) := by
-        rw [hguess]
-        gcongr
-    _ = (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) + (2 ^ bKc : ℝ≥0)⁻¹ := add_comm _ _
-
-/-- Specialization of `apake_preCompromise_serverConfirm_auth_le` when `bKc ≤ bSk`: forging
-`server_confirm` succeeds with probability at most `(qMax + 1) / 2 ^ bKc`. -/
-theorem apake_preCompromise_serverConfirm_auth_le_of_le
-    (S : SeededKEM Seed (BitString bBlind) PK SK (BitString bCt) K)
-    (encTh : Th ↪ List Bool) (encK : K ↪ List Bool) (pk : PK) (kemBlind : BitString bBlind)
-    (th : Th) (hbKc : bKc + bKc ≤ w) (hKle : bKc ≤ bSk)
-    (F : PCChallenge bCt bBlind bKc → FunctionOracleComp Unit (BitString bKc))
-    {qMax : ℕ} (hQ : ∀ ch, (F ch).IsQueryBounded qMax) :
-    Game.succProbability (ProbComp.eval
-        (pcPreCompServerConfirmForgeGame (bSk := bSk) (w := w) S encTh encK pk kemBlind th F)) ≤
-      ((qMax + 1 : ℕ) : ℝ≥0) / (2 ^ bKc : ℝ≥0) := by
-  have h := apake_preCompromise_serverConfirm_auth_le (bSk := bSk) (w := w) S encTh encK pk
-    kemBlind th hbKc F hQ
-  have hpow : (2 ^ bKc : ℝ≥0) ≤ (2 ^ bSk : ℝ≥0) := by
-    exact_mod_cast Nat.pow_le_pow_right (by decide : 0 < 2) hKle
-  have hdiv : (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) ≤ (qMax : ℝ≥0) / (2 ^ bKc : ℝ≥0) :=
-    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (pow_pos two_pos _) hpow
-  calc _ ≤ (qMax : ℝ≥0) / (2 ^ bSk : ℝ≥0) + (2 ^ bKc : ℝ≥0)⁻¹ := h
-    _ ≤ (qMax : ℝ≥0) / (2 ^ bKc : ℝ≥0) + 1 / (2 ^ bKc : ℝ≥0) := by
-        rw [one_div]
-        gcongr
-    _ = ((qMax + 1 : ℕ) : ℝ≥0) / (2 ^ bKc : ℝ≥0) := by rw [Nat.cast_add, Nat.cast_one, add_div]
+  simpa only [hguess, add_comm] using Game.succProbability_le_add_of_advantage_le hhop
 
 end PreCompromise
 
@@ -1075,17 +1028,15 @@ theorem apake_postCompromise_clientAuth_le [Fintype K] [Nonempty K]
       Bool.false_eq_true, ↓reduceIte, pmf_norm]]
   calc Game.succProbability (ProbComp.eval (E.cpaExperiment sampleKey D false))
       ≤ Game.succProbability gIndT + indCpaAdvantage E sampleKey D :=
-        succProbability_le_add_advantage _ _
-    _ ≤ (Game.succProbability gDrop + Game.advantage gIndT gDrop) +
+        Game.succProbability_le_add_of_advantage_le le_rfl
+    _ ≤ (Game.succProbability gDrop + (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0)) +
           indCpaAdvantage E sampleKey D := by
         gcongr
-        exact succProbability_le_add_advantage _ _
-    _ ≤ ((2 ^ bKc : ℝ≥0)⁻¹ + (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0)) +
-          indCpaAdvantage E sampleKey D := by
-        rw [hguess]
-        gcongr
+        exact Game.succProbability_le_add_of_advantage_le hhop
     _ = indCpaAdvantage E sampleKey D + (qMax : ℝ≥0) / (Fintype.card K : ℝ≥0) +
-          (2 ^ bKc : ℝ≥0)⁻¹ := by ring
+          (2 ^ bKc : ℝ≥0)⁻¹ := by
+        rw [hguess]
+        ring
 
 end PostCompromise
 
@@ -1142,8 +1093,8 @@ private example :
     Game.succProbability (ProbComp.eval
         (pcPreCompServerConfirmForgeGame (bSk := 8) (w := 24) toySeededKEM (encBitString 8)
           (encBitString 8) z8 z8 z8 Fsc)) ≤
-      ((1 + 1 : ℕ) : ℝ≥0) / (2 ^ 8 : ℝ≥0) ∧
-    ((1 + 1 : ℕ) : ℝ≥0) / (2 ^ 8 : ℝ≥0) < 1 := by
+      (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (2 ^ 8 : ℝ≥0)⁻¹ ∧
+    (1 : ℝ≥0) / (2 ^ 8 : ℝ≥0) + (2 ^ 8 : ℝ≥0)⁻¹ < 1 := by
   intro z8 A1 Fcc Fsc
   have hQ1 : ∀ v, (A1 v).IsQueryBounded 1 := fun _ =>
     (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
@@ -1155,10 +1106,10 @@ private example :
     (encBitString 8) z8 z8 z8 (by decide) (by decide) A1 hQ1
   have h2 := apake_preCompromise_clientConfirm_auth_le (bSk := 8) (w := 24) toySeededKEM
     (encBitString 8) (encBitString 8) z8 z8 (by decide) Fcc hQFcc
-  have h3 := apake_preCompromise_serverConfirm_auth_le_of_le (bSk := 8) (w := 24) toySeededKEM
-    (encBitString 8) (encBitString 8) z8 z8 z8 (by decide) (by decide) Fsc hQFsc
-  exact ⟨by simpa only [Nat.cast_one] using h1, by simpa only [Nat.cast_one] using h2, h3,
-    by norm_num⟩
+  have h3 := apake_preCompromise_serverConfirm_auth_le (bSk := 8) (w := 24) toySeededKEM
+    (encBitString 8) (encBitString 8) z8 z8 z8 (by decide) Fsc hQFsc
+  exact ⟨by simpa only [Nat.cast_one] using h1, by simpa only [Nat.cast_one] using h2,
+    by simpa only [Nat.cast_one] using h3, by norm_num⟩
 
 private example :
     let z8 : BitString 8 := fun _ => false

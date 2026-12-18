@@ -17442,6 +17442,7 @@ public import CslibFrontier.Foundations.GroupTheory.Calibration.Affine
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentNumbers
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
+public import CslibFrontier.Crypto.Game.ROBitString
 public import CslibFrontier.Computability.PolyTime.BitGateSchedule
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.BEST
 public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Basic

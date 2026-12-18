@@ -7,27 +7,13 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
-public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Languages.Probabilistic.BitString
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-public import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+public import CslibFrontier.Crypto.Game.ROBitString
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -48,7 +34,8 @@ Original concrete single-session finite-type and lazy-ROM formalization of split
 
 ## Main results
 
-* `SplittableKEM` (`§§4.1–4.2`), `upkAdvantage`, and `indCpaAdvantage` over `Cslib.Crypto.KEM`.
+* `SplittableKEM`, `upkExperiment`, and `upkAdvantage`: splittable KEM syntax and uniform-public-key
+  game over `Cslib.Crypto.KEM` (§§4.1–4.2).
 * `feistelInitMsg`, `feistelRecover`, `feistelRecover_feistelInitMsg`, and
   `oquake_initMsg_uniform_of_uniform_pads`: 2-round Feistel inversion and uniformity (§§6.1–6.2).
 * `oquake_uniformEprs_passive_keyInd_le`: sharp passive ROM secrecy under uniform hidden
@@ -68,7 +55,7 @@ Original concrete single-session finite-type and lazy-ROM formalization of split
 
 @[expose] public section
 namespace Cslib.Crypto.Protocols.PAKE.OQUAKE
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.ROBitString Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 /-! ### Section 1: Splittable Binary KEM (`BUA-sKEM`, §§4.1–4.2) -/
@@ -99,11 +86,6 @@ def upkExperiment (samplePK : ProbComp PK) (D : PK → Experiment) (b : Bool) : 
 /-- Concrete uniform public key (UPK) distinguishing advantage. -/
 noncomputable abbrev upkAdvantage (samplePK : ProbComp PK) (D : PK → Experiment) : ℝ≥0 :=
   Experiment.advantage (upkExperiment E samplePK D false) (upkExperiment E samplePK D true)
-
-/-- Concrete KEM `IND-CPA` advantage reusing `Cslib.Crypto.KEM.cpaExperiment` (§4.1). -/
-noncomputable abbrev indCpaAdvantage (sampleKey : ProbComp K)
-    (D : KEM.Challenge PK CT K → Experiment) : ℝ≥0 :=
-  Experiment.advantage (E.cpaExperiment sampleKey D false) (E.cpaExperiment sampleKey D true)
 end BuaSkemGames
 
 /-! ### Section 2: 2-Round Feistel Masking and Uniformity (§§6.1–6.2) -/
@@ -169,364 +151,7 @@ theorem oquake_initMsg_uniform_of_uniform_pads {bR bT : ℕ} {Rho : Type}
         (fun T s => PMF.pure (⟨s, T, rho⟩ : OquakeInitMsg bR bT Rho))
   · exact PMF.bind_const _ _
 
-/-! ### Section 3: Shared Random-Oracle, BitString, and PPT Helpers -/
-
-/-- Sample a uniform `m`-bit string `BitString m` using `m` independent fair coins. -/
-noncomputable def sampleBits (m : ℕ) : ProbComp (BitString m) :=
-  BitString.ofList m <$> BitString.sampleList m
-
-/-- `sampleBits m` has the exact uniform distribution on `BitString m`. -/
-@[simp] theorem eval_sampleBits (m : ℕ) :
-    ProbComp.eval (sampleBits m) = PMF.uniformOfFintype (BitString m) := by
-  simp only [sampleBits, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
-    PMF.map_comp]
-  rw [show BitString.ofList m ∘ List.ofFn = id from funext BitString.ofList_ofFn, PMF.map_id]
-
-/-- Projecting a uniform `w`-bit list to its first `m` bits (`m ≤ w`) gives `U(BitString m)`. -/
-theorem map_ofList_uniformList {m w : ℕ} (hmw : m ≤ w) :
-    (BitString.uniformList w).map (BitString.ofList m) = PMF.uniformOfFintype (BitString m) := by
-  rw [show BitString.ofList m = BitString.ofList m ∘ List.take m from
-      funext fun l => (BitString.ofList_take m l).symm,
-    ← PMF.map_comp, BitString.uniformList_take hmw, BitString.uniformList, PMF.map_comp,
-    show BitString.ofList m ∘ List.ofFn = id from funext BitString.ofList_ofFn, PMF.map_id]
-
-/-- Projecting a uniform `w`-bit list to `(0..a)` and `(a..a+b)` (`a + b ≤ w`) yields independent
-uniform `BitString a × BitString b`. -/
-theorem map_splitBits_uniformList {a b w : ℕ} (habw : a + b ≤ w) :
-    (BitString.uniformList w).map
-        (fun raw => (BitString.ofList a raw, BitString.ofList b (raw.drop a))) =
-      (PMF.uniformOfFintype (BitString a)).bind fun x =>
-        (PMF.uniformOfFintype (BitString b)).map (x, ·) := by
-  have htake : (fun raw : List Bool => (BitString.ofList a raw, BitString.ofList b (raw.drop a))) =
-      (fun u : List Bool => (BitString.ofList a (u.take a), BitString.ofList b (u.drop a))) ∘
-        List.take (a + b) := by
-    funext raw
-    ext i
-    · simp only [Function.comp_apply, BitString.ofList, List.getD_eq_getElem?_getD,
-        List.getElem?_take_of_lt i.isLt,
-        List.getElem?_take_of_lt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right a b))]
-    · simp only [Function.comp_apply, BitString.ofList, List.getD_eq_getElem?_getD,
-        List.getElem?_drop, List.getElem?_take_of_lt (Nat.add_lt_add_left i.isLt a)]
-  rw [htake, ← PMF.map_comp, BitString.uniformList_take habw]
-  simp only [PMF.map, Function.comp_def]
-  rw [BitString.uniformList_bind_split (next := fun u v =>
-      PMF.pure (BitString.ofList a u, BitString.ofList b v))]
-  simp only [BitString.uniformList, PMF.bind_map, Function.comp_def, BitString.ofList_ofFn]
-
-/-- Lazy random-oracle handler returning uniform `w`-bit replies memoized in a list cache. -/
-noncomputable def roHandler (w : ℕ) (req : Unit × List Bool) :
-    StateT (List (List Bool × List Bool)) ProbComp (List Bool) :=
-  cachedSamplerOracle (fun _ => true) (BitString.sampleList w) req.2
-
-/-- Distribution-level counterpart of `roHandler w`. -/
-noncomputable def roDistHandler (w : ℕ) (req : Unit × List Bool) :
-    StateT (List (List Bool × List Bool)) PMF (List Bool) :=
-  memoize (fun _ => BitString.uniformList w) req.2
-
-/-- Evaluating `roHandler w` gives `roDistHandler w`. -/
-@[simp] theorem eval_roHandler (w : ℕ) (req : Unit × List Bool)
-    (cache : List (List Bool × List Bool)) :
-    ProbComp.eval (roHandler w req cache) = roDistHandler w req cache := by
-  simp only [roHandler, roDistHandler, eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte,
-    BitString.eval_sampleList]
-
-private def cacheOfList (c : List (List Bool × List Bool)) :
-    RandomOracle.Cache (fun _ : Unit × List Bool => List Bool) :=
-  fun q => c.lookup q.2
-
-private theorem runWith_roDistHandler_eq_answer (w : ℕ) {α : Type}
-    (prog : FunctionOracleComp Unit α) (c : List (List Bool × List Bool)) :
-    (ProbOracleComp.runWith (roDistHandler w) prog c).map Prod.fst =
-      (ProbOracleComp.runWith
-        (RandomOracle.answer fun _ : Unit × List Bool => BitString.uniformList w)
-        prog (cacheOfList c)).map Prod.fst := by
-  have hmap : (ProbOracleComp.runWith (roDistHandler w) prog c).map (Prod.map id cacheOfList) =
-      ProbOracleComp.runWith
-        (RandomOracle.answer fun _ : Unit × List Bool => BitString.uniformList w)
-        prog (cacheOfList c) := by
-    refine ProbOracleComp.runWith_map_state (roDistHandler w)
-      (RandomOracle.answer fun _ : Unit × List Bool => BitString.uniformList w) cacheOfList
-      (fun q cache => ?_) prog c
-    dsimp only [roDistHandler]
-    cases h : cache.lookup q.2 with
-    | none =>
-      rw [Cslib.memoize_of_none _ _ _ h, RandomOracle.answer_of_none _ (cacheOfList cache) q h]
-      change ((BitString.uniformList w).map fun v => (v, (q.2, v) :: cache)).map _ = _
-      rw [PMF.map_comp]
-      congr 1
-      funext v
-      refine Prod.ext rfl (funext fun q' => ?_)
-      by_cases hq : q' = q
-      · subst hq
-        simp [cacheOfList]
-      · simp [cacheOfList, List.lookup_cons,
-          beq_eq_false_iff_ne.mpr (fun h2 => hq (Prod.ext rfl h2)), Function.update_of_ne hq]
-    | some v =>
-      rw [Cslib.memoize_of_some _ _ _ _ h,
-        RandomOracle.answer_of_some _ (cacheOfList cache) q v h]
-      simp only [pure, PMF.pure_map]
-  have hfst : Prod.fst ∘ Prod.map (@id α) cacheOfList = Prod.fst := rfl
-  simpa only [PMF.map_comp, hfst] using congrArg (PMF.map Prod.fst) hmap
-
-/-- Coercion of `q / d` in `ℝ≥0` to `ℝ≥0∞` as `q * d⁻¹` for nonzero `d : ℕ`. -/
-theorem coe_nat_div_eq_mul_inv {q d : ℕ} (hd : d ≠ 0) :
-    (((q : ℝ≥0) / (d : ℝ≥0) : ℝ≥0) : ℝ≥0∞) = (q : ℝ≥0∞) * (d : ℝ≥0∞)⁻¹ := by
-  rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr hd), ENNReal.coe_natCast, ENNReal.coe_natCast,
-    div_eq_mul_inv]
-
-/-- Coercion of `q / 2 ^ k` in `ℝ≥0` to `ℝ≥0∞` as `q * (2 ^ k)⁻¹`. -/
-theorem coe_nat_div_pow_eq_mul_inv (q k : ℕ) :
-    (((q : ℝ≥0) / (2 ^ k : ℝ≥0) : ℝ≥0) : ℝ≥0∞) = (q : ℝ≥0∞) * (2 ^ k : ℝ≥0∞)⁻¹ := by
-  simpa only [Nat.cast_pow, Nat.cast_ofNat] using
-    coe_nat_div_eq_mul_inv (q := q) (d := 2 ^ k) (pow_ne_zero k two_ne_zero)
-
-/-- Dropping a secret-keyed batch `entries a` (`a ← U(α)`) prepended to `base` shifts any
-`qMax`-query program's visible output by at most `qMax / |α|`, provided each key appears in
-`entries a` for at most one `a : α`. -/
-theorem closeTo_drop_cache_entries {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
-    (entries : α → List (List Bool × List Bool))
-    (hsub : ∀ k, {a : α | ∃ e ∈ entries a, e.1 = k}.Subsingleton)
-    (base : List (List Bool × List Bool)) (prog : FunctionOracleComp Unit β)
-    {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
-    CloseTo
-      ((PMF.uniformOfFintype α).bind fun a =>
-        (ProbOracleComp.runWith (roDistHandler w) prog (entries a ++ base)).map Prod.fst)
-      ((ProbOracleComp.runWith (roDistHandler w) prog base).map Prod.fst)
-      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) := by
-  simp_rw [runWith_roDistHandler_eq_answer]
-  refine RandomOracle.closeTo_runWith_answer_of_hit_le (fun _ => BitString.uniformList w)
-    (PMF.uniformOfFintype α) (fun a => cacheOfList (entries a ++ base)) (cacheOfList base)
-    (fun a => {q | ∃ e ∈ entries a, e.1 = q.2}) (Fintype.card α : ℝ≥0∞)⁻¹ ?_ ?_ prog hQ
-  · intro a _ q hq
-    have hnone : (entries a).lookup q.2 = none :=
-      List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun h => hq ⟨e, he, h.symm⟩
-    simp [cacheOfList, List.lookup_append, hnone]
-  · intro q
-    exact PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton (hsub q.2)
-
-/-- Dropping one secret-keyed entry `(tgt a, v)` (`a ← U(α)`) from a lazy-RO cache shifts any
-`qMax`-query program's visible output by at most `qMax / |α|`. -/
-theorem closeTo_drop_cache_entry {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
-    (tgt : α → List Bool) (hinj : Function.Injective tgt) (v : List Bool)
-    (base : List (List Bool × List Bool)) (prog : FunctionOracleComp Unit β)
-    {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
-    CloseTo
-      ((PMF.uniformOfFintype α).bind fun a =>
-        (ProbOracleComp.runWith (roDistHandler w) prog ((tgt a, v) :: base)).map Prod.fst)
-      ((ProbOracleComp.runWith (roDistHandler w) prog base).map Prod.fst)
-      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) :=
-  closeTo_drop_cache_entries w (fun a => [(tgt a, v)])
-    (fun _ a₁ ⟨_, h₁, e₁⟩ a₂ ⟨_, h₂, e₂⟩ => by
-      simp only [List.mem_singleton] at h₁ h₂
-      exact hinj ((h₁ ▸ e₁).trans (h₂ ▸ e₂).symm))
-    base prog hQ
-
-/-- Dropping two disjoint secret-keyed entries `[(k₁ a, v₁), (k₂ a, v₂)]` (`a ← U(α)`) prepended to
-`base` shifts any `qMax`-query program's visible output by at most `qMax / |α|`. -/
-theorem closeTo_drop_two_cache_entries {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
-    (k₁ k₂ : α → List Bool) (h₁ : Function.Injective k₁) (h₂ : Function.Injective k₂)
-    (hdisj : ∀ a₁ a₂, k₁ a₁ ≠ k₂ a₂) (v₁ v₂ : List Bool) (base : List (List Bool × List Bool))
-    (prog : FunctionOracleComp Unit β) {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
-    CloseTo
-      ((PMF.uniformOfFintype α).bind fun a =>
-        (ProbOracleComp.runWith (roDistHandler w) prog
-          ((k₁ a, v₁) :: (k₂ a, v₂) :: base)).map Prod.fst)
-      ((ProbOracleComp.runWith (roDistHandler w) prog base).map Prod.fst)
-      ((qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹) :=
-  closeTo_drop_cache_entries w (fun a => [(k₁ a, v₁), (k₂ a, v₂)])
-    (fun _ a₁ ⟨_, hm₁, e₁⟩ a₂ ⟨_, hm₂, e₂⟩ => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm₁ hm₂
-      rcases hm₁ with rfl | rfl <;> rcases hm₂ with rfl | rfl
-      · exact h₁ (e₁.trans e₂.symm)
-      · exact (hdisj a₁ a₂ (e₁.trans e₂.symm)).elim
-      · exact (hdisj a₂ a₁ (e₂.trans e₁.symm)).elim
-      · exact h₂ (e₁.trans e₂.symm))
-    base prog hQ
-
-private theorem tsum_avg_bind_le {α ι : Type} (ν : PMF α) (d : PMF ι) (f : ι → α → ℝ≥0∞)
-    {B : ℝ≥0∞} (hf : ∀ i, ∑' a, ν a * f i a ≤ B) :
-    ∑' a, ν a * (∑' i, d i * f i a) ≤ B := by
-  calc _ = ∑' i, d i * ∑' a, ν a * f i a := by
-        simp_rw [← ENNReal.tsum_mul_left]
-        rw [tsum_comm]
-        exact tsum_congr fun _ => tsum_congr fun _ => mul_left_comm _ _ _
-    _ ≤ ∑' i, d i * B := tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (hf i) zero_le
-    _ = B := by rw [ENNReal.tsum_mul_right, d.tsum_coe, one_mul]
-
-open Classical in
-private noncomputable def roCheckVal {α β : Type} (w : ℕ)
-    (init : α → List (List Bool × List Bool)) (check : α → β → List (List Bool × List Bool) → Game)
-    (pred : List Bool → α → Prop) (prog : FunctionOracleComp Unit β)
-    (pre : List (List Bool × List Bool)) (a : α) : ℝ≥0∞ :=
-  if ∃ e ∈ pre, pred e.1 a then 0
-  else ((ProbOracleComp.runWith (roDistHandler w) prog (pre ++ init a)).bind
-    fun (y, c) => check a y c) true
-
-open Classical in
-private theorem ro_bind_check_step_le {α β : Type} (w : ℕ)
-    (init : α → List (List Bool × List Bool)) (check : α → β → List (List Bool × List Bool) → Game)
-    (pred : List Bool → α → Prop) (hinit : ∀ a, ∀ e ∈ init a, pred e.1 a)
-    (cont : List Bool → FunctionOracleComp Unit β) (xq : List Bool)
-    (pre : List (List Bool × List Bool)) (a : α) :
-    roCheckVal w init check pred (OracleComp.query (.inr ((), xq)) >>= cont) pre a ≤
-      (if pred xq a then (1 : ℝ≥0∞) else 0) +
-        match pre.lookup xq with
-        | some v => roCheckVal w init check pred (cont v) pre a
-        | none => ∑' v, BitString.uniformList w v *
-            roCheckVal w init check pred (cont v) ((xq, v) :: pre) a := by
-  dsimp only [roCheckVal]
-  by_cases hpre : ∃ e ∈ pre, pred e.1 a
-  · simp [hpre]
-  · by_cases hhit : pred xq a
-    · simp only [hpre, hhit, ↓reduceIte]
-      exact (PMF.coe_le_one _ _).trans le_self_add
-    · simp only [hpre, hhit, ↓reduceIte, zero_add]
-      have hlki : (init a).lookup xq = none :=
-        List.lookup_eq_none_iff.2 fun e he => bne_iff_ne.2 fun h => hhit (h ▸ hinit a e he)
-      have hlk : (pre ++ init a).lookup xq = pre.lookup xq := by
-        rw [List.lookup_append, hlki, Option.or_none]
-      change ((ProbOracleComp.runWith (roDistHandler w) (ProbOracleComp.query ((), xq) >>= cont)
-        (pre ++ init a)).bind fun (y, c) => check a y c) true ≤ _
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind,
-        roDistHandler]
-      cases hl : pre.lookup xq with
-      | some v =>
-        rw [Cslib.memoize_of_some _ _ _ v (hlk.trans hl)]
-        simp only [pmf_norm, le_rfl]
-      | none =>
-        rw [Cslib.memoize_of_none _ _ _ (hlk.trans hl)]
-        simp only [pmf_norm, PMF.bind_apply]
-        exact tsum_le_tsum fun v => by
-          have hcons : ¬ ∃ e ∈ (xq, v) :: pre, pred e.1 a := by simp [hhit, hpre]
-          simp only [hcons, ↓reduceIte, List.cons_append, le_rfl]
-
-open Classical in
-private theorem ro_bind_check_le_with_init_aux {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
-    (init : α → List (List Bool × List Bool)) (check : α → β → List (List Bool × List Bool) → Game)
-    (pred : List Bool → α → Prop) (hsub : ∀ k, {a : α | pred k a}.Subsingleton)
-    (hinit : ∀ a, ∀ e ∈ init a, pred e.1 a) {p₀ : ℝ≥0∞}
-    (hmiss : ∀ a y pre, (∀ e ∈ pre, ¬ pred e.1 a) → check a y (pre ++ init a) true ≤ p₀)
-    {prog : FunctionOracleComp Unit β} {qMax : ℕ} (hQ : prog.IsQueryBounded qMax)
-    (pre : List (List Bool × List Bool)) :
-    ∑' a, PMF.uniformOfFintype α a * roCheckVal w init check pred prog pre a ≤
-      (qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀ := by
-  induction hQ generalizing pre with
-  | pure y n =>
-    simp only [roCheckVal, ProbOracleComp.runWith_pure, PMF.pure_bind]
-    refine (tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (by
-      split_ifs with h
-      · exact zero_le
-      · exact hmiss a y pre fun e he hp => h ⟨e, he, hp⟩) zero_le).trans ?_
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    exact le_add_self
-  | liftBind q cont k _ ih =>
-    rcases q with n | ⟨⟨⟩, xq⟩
-    · simp only [Sum.elim_inl, add_zero]
-      rw [← ProbOracleComp.sample_unifFin]
-      refine (tsum_congr fun a => ?_).trans_le
-        (tsum_avg_bind_le (PMF.uniformOfFintype α) (ProbComp.eval (ProbComp.unifFin n)) _
-          fun i => ih i pre)
-      by_cases h : ∃ e ∈ pre, pred e.1 a
-      · simp [roCheckVal, h]
-      · simp only [roCheckVal, h, ↓reduceIte, ProbOracleComp.runWith_sample_bind, PMF.bind_bind,
-          PMF.bind_apply]
-    · simp only [Sum.elim_inr]
-      have htail : ∑' a, PMF.uniformOfFintype α a * (match pre.lookup xq with
-          | some v => roCheckVal w init check pred (cont v) pre a
-          | none => ∑' v, BitString.uniformList w v *
-              roCheckVal w init check pred (cont v) ((xq, v) :: pre) a) ≤
-          (k : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀ := by
-        cases hl : pre.lookup xq with
-        | some v => exact ih v pre
-        | none =>
-          exact tsum_avg_bind_le (PMF.uniformOfFintype α) (BitString.uniformList w)
-            (fun v a => roCheckVal w init check pred (cont v) ((xq, v) :: pre) a)
-            fun v => ih v ((xq, v) :: pre)
-      have hhit : ∑' a, PMF.uniformOfFintype α a * (if pred xq a then (1 : ℝ≥0∞) else 0) ≤
-          (Fintype.card α : ℝ≥0∞)⁻¹ := by
-        convert PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton (hsub xq) using 1
-        simp only [PMF.toOuterMeasure_apply, Set.indicator, Set.mem_ofPred_eq]
-        exact tsum_congr fun a => by split_ifs <;> simp
-      refine (tsum_le_tsum fun a => ?_).trans ((tsum_add.trans_le (add_le_add hhit htail)).trans_eq
-        (by rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, ← add_assoc,
-          add_comm (Fintype.card α : ℝ≥0∞)⁻¹]))
-      rw [← mul_add]
-      exact mul_le_mul_of_nonneg_left
-        (ro_bind_check_step_le w init check pred hinit cont xq pre a) zero_le
-
-/-- Forgery/postprocessing bound in the lazy ROM with secret-keyed initial entries `init a`: if
-every entry of `init a` satisfies `pred · a`, each key satisfies `pred` for at most one `a : α`,
-and `check a y (pre ++ init a)` accepts with probability `≤ p₀` whenever no entry of `pre` satisfies
-`pred · a`, then running a `qMax`-query program from `init a` and applying `check a` accepts with
-probability `≤ qMax / |α| + p₀`. -/
-theorem ro_bind_check_le_with_init {α β : Type} [Fintype α] [Nonempty α] (w : ℕ)
-    (init : α → List (List Bool × List Bool)) (check : α → β → List (List Bool × List Bool) → Game)
-    (pred : List Bool → α → Prop) (hsub : ∀ k, {a : α | pred k a}.Subsingleton)
-    (hinit : ∀ a, ∀ e ∈ init a, pred e.1 a) {p₀ : ℝ≥0∞}
-    (hmiss : ∀ a y pre, (∀ e ∈ pre, ¬ pred e.1 a) → check a y (pre ++ init a) true ≤ p₀)
-    (prog : FunctionOracleComp Unit β) {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
-    ((PMF.uniformOfFintype α).bind fun a =>
-      (ProbOracleComp.runWith (roDistHandler w) prog (init a)).bind fun (y, c) => check a y c)
-        true ≤ (qMax : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ + p₀ := by
-  simpa only [roCheckVal, PMF.bind_apply, List.not_mem_nil, false_and, exists_false, ↓reduceIte,
-    List.nil_append] using
-    ro_bind_check_le_with_init_aux w init check pred hsub hinit hmiss hQ []
-
-/-- Polynomial-time view of a bit list as a fixed-width `BitString m`. -/
-@[fun_prop] theorem computable_ofList {α : Type} {enc : α ↪ List Bool} (m : ℕ) {f : α → List Bool}
-    (hf : ComputableInPolyTime f enc encBits) :
-    ComputableInPolyTime (fun a => BitString.ofList m (f a)) enc (encBitString m) :=
-  (ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsAppend hf (ComputableInPolyTime.const (List.replicate m false)))
-    (ComputableInPolyTime.const m)).of_enc_eq fun a => by
-    simp only [encBitString_apply, encBits_apply, BitString.ofFn_ofList_eq_take]
-
-/-- Polynomial-time coordinatewise XOR (`+`) on `BitString m`. -/
-@[fun_prop] theorem computable_bitString_add {α : Type} {enc : α ↪ List Bool} {m : ℕ}
-    {f g : α → BitString m} (hf : ComputableInPolyTime f enc (encBitString m))
-    (hg : ComputableInPolyTime g enc (encBitString m)) :
-    ComputableInPolyTime (fun a => f a + g a) enc (encBitString m) := by
-  have hf' : ComputableInPolyTime (List.ofFn ∘ f) enc encBits := hf.of_enc_eq fun _ => rfl
-  have hg' : ComputableInPolyTime (List.ofFn ∘ g) enc encBits := hg.of_enc_eq fun _ => rfl
-  refine (ComputableInPolyTime.bitsZipWithInput Bool.xor hf' hg').of_enc_eq fun a => ?_
-  simp only [encBitString_apply, encBits_apply]
-  apply List.ext_getElem (by
-    simp only [Function.comp_apply, List.length_ofFn, List.length_zipWith, min_self])
-  intro i hi _
-  simp only [Function.comp_apply, List.getElem_zipWith, List.getElem_ofFn]
-  rfl
-
-/-- Fixed-parameter strict-PPT certificate for `sampleBits m`. -/
-@[fun_prop] theorem isPPTOn_sampleBits {α : Type} {enc : α ↪ List Bool} (m : ℕ) :
-    IsPPTOn enc (encBitString m) (fun _ : α => sampleBits m) :=
-  (ComputableInPolyTime.const m).sampleList.map (by fun_prop)
-
-/-- Fixed-parameter strict-PPT realization of running an oracle-PPT program against `roHandler w`.
--/
-theorem isPPTOn_runState_roHandler {Caller α β : Type}
-    {input : Caller ↪ List Bool} {source : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → FunctionOracleComp Unit β} {prepare : Caller → α}
-    {initial : Caller → List (List Bool × List Bool)} (w : ℕ)
-    (hprogram : IsOraclePPTOn source output program)
-    (hprepare : ComputableInPolyTime prepare input source)
-    (hinitial : ComputableInPolyTime initial input (encMemoCache encBits encBits)) :
-    IsPPTOn input (encProd output (encMemoCache encBits encBits)) (fun a =>
-      ((program (prepare a)).runState (roHandler w)).run (initial a)) := by
-  obtain ⟨cS, dS, hlenS⟩ := ((ComputableInPolyTime.const (encIn := input) w).sampleList).length_le
-  refine hprogram.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
-    (entryEncoding := encProd encBits encBits)
-    (entryBound := fun a query => 2 * query.length + cS * ((input a).length + 1) ^ dS + 1)
-    hprepare (isPPTOn_cachedSamplerOracle (valid := fun _ _ => true)
-      (sampleReply := fun _ => BitString.sampleList w) (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.const w).sampleList (by polytime) (by polytime))
-    hinitial (by growth_poly) fun a request cache result hresult => ?_
-  simp only [roHandler, cachedSamplerOracle, ↓reduceIte, ProbComp.eval_memoize] at hresult
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hresult with ⟨_, heq⟩ | ⟨_, hval, heq⟩
-  · exact Or.inl heq
-  · have hlen := hlenS a result.1 hval
-    exact Or.inr ⟨(request.2, result.1), heq, by enc_len at hlen ⊢⟩
-
-/-! ### Section 4: Uniform-`effective_PRS` Passive OQUAKE ROM Security (§6, §A.2) -/
+/-! ### Section 3: Uniform-`effective_PRS` Passive OQUAKE ROM Security (§6, §A.2) -/
 
 /-- Domain-separation tag for `H_T(effective_PRS, rho, r)` (§6.1). -/
 def tagT : List Bool := [false, false]
@@ -595,10 +220,6 @@ enc_structure encOquakeView (encCT : CT ↪ List Bool) (encRho : Rho ↪ List Bo
     OquakeView bR bT bKc bKey CT Rho where
   s : (encBitString bR), T : (encBitString bT), rho : encRho,
   ct : encCT, h : (encBitString bKc), key : (encBitString bKey)
-/-- Framed tuple encoding of `KEM.Challenge`. -/
-enc_structure encKemChallenge (encPK : PK ↪ List Bool) (encCT : CT ↪ List Bool)
-    (encK : K ↪ List Bool) : KEM.Challenge PK CT K where
-  pk : encPK, ct : encCT, key : encK
 /-- Domain-tagged `H_T` query word. -/
 def oquakeTKey (encRho : Rho ↪ List Bool) (ePRS : BitString bEprs) (rho : Rho)
     (r : BitString bR) : List Bool := tagT ++ encOquakeFeistelQuery encRho ⟨ePRS, rho, r⟩
@@ -958,7 +579,7 @@ theorem oquake_knownEprs_passive_keyInd_le [Fintype K] [Nonempty K] (ePRS : BitS
   game_trans [ProbComp.eval (S.toKEM.cpaExperiment sampleKey D true)] using [le_rfl, hhop]
 end PassiveSecurity
 
-/-! ### Section 5: `OQUAKE.Finish` Rejection & Responder-Tag Forgery (§§6.1–6.3, §A.2) -/
+/-! ### Section 4: `OQUAKE.Finish` Rejection & Responder-Tag Forgery (§§6.1–6.3, §A.2) -/
 
 /-- Instrumented output of `OQUAKE.Finish` (§6.3): the protocol itself intentionally returns only
 `key` (omitting any acceptance flag so callers cannot distinguish failure from a random fallback
@@ -1149,14 +770,13 @@ theorem oquake_uniformEprs_forged_confirm_prob_le (S : SplittableKEM PK SK CT K 
   rw [Game.coe_succProbability_ennreal, ENNReal.coe_add, coe_nat_div_pow_eq_mul_inv,
     ENNReal.coe_inv (pow_ne_zero bKc two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat, hg]
   simp only [PMF.bind_apply]
-  refine (tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (tsum_le_tsum fun rawT =>
-    mul_le_mul_of_nonneg_left (tsum_le_tsum fun rawS => mul_le_mul_of_nonneg_left
-      (oquakeForge_fixed_le S encPK encCT encK encRho hbKc pk sk r rawT rawS F hQ) zero_le)
-      zero_le) zero_le).trans_eq ?_
-  simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  exact PMF.tsum_mul_le_of_forall_le _ fun r =>
+    PMF.tsum_mul_le_of_forall_le _ fun rawT =>
+      PMF.tsum_mul_le_of_forall_le _ fun rawS =>
+        oquakeForge_fixed_le S encPK encCT encK encRho hbKc pk sk r rawT rawS F hQ
 end FinishAndForge
 
-/-! ### Section 6: Concrete Non-Vacuity Witnesses -/
+/-! ### Section 5: Concrete Non-Vacuity Witnesses -/
 section Witnesses
 private noncomputable def toySplittableKEM :
     SplittableKEM (BitString 8 × BitString 8) Unit (BitString 8) (BitString 8)
