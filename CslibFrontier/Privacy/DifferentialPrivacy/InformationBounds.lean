@@ -16,7 +16,6 @@ import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
