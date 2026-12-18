@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+public import CslibFrontier.Foundations.Data.List.LookupUpdate
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -84,8 +86,7 @@ not proved here** and remains tracked in `#18075`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.PAKE.partner`, `Cslib.Crypto.Protocols.UC.PAKE.upsertAssoc`: partner
-  involution on `Fin 2` and order-preserving in-place association-list update.
+* `Cslib.Crypto.Protocols.UC.PAKE.partner`: partner involution on `Fin 2`.
 * `Cslib.Crypto.Protocols.UC.PAKE.PAKESessionId`, `Cslib.Crypto.Protocols.UC.PAKE.PAKEStatus`,
   `Cslib.Crypto.Protocols.UC.PAKE.PAKEPartyRecord`, `Cslib.Crypto.Protocols.UC.PAKE.PAKEPartyView`,
   `Cslib.Crypto.Protocols.UC.PAKE.PAKESessionKey`, `Cslib.Crypto.Protocols.UC.PAKE.PAKEState`,
@@ -111,8 +112,7 @@ not proved here** and remains tracked in `#18075`.
   parties with distinct passwords receive independent keys drawn from `sampleKey`.
 * `Cslib.Crypto.Protocols.UC.PAKE.fpake_interrupted_key_independent`: an `interrupted` session
   draws an independent fresh key from its `fresh` partner even when passwords match.
-* `Cslib.Crypto.Protocols.UC.PAKE.backdoor_runWith_indist`,
-  `Cslib.Crypto.Protocols.UC.PAKE.fpake_backdoor_hides_password`: any adaptive probabilistic
+* `Cslib.Crypto.Protocols.UC.PAKE.fpake_backdoor_hides_password`: any adaptive probabilistic
   backdoor program making no `testPwd` queries has identical output distribution across
   `ViewEquiv` states (including `listSessions`, `readSession`, and `newKey`).
 
@@ -131,6 +131,7 @@ namespace Cslib.Crypto.Protocols.UC.PAKE
 
 open Polynomial Probability
 open Cslib.Crypto.Protocols.UC
+open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc map_upsertAssoc)
 
 /-- Partner of party `p` in a two-party protocol (`0 ↦ 1`, `1 ↦ 0`). -/
 @[expose] def partner (p : Fin 2) : Fin 2 := 1 - p
@@ -152,66 +153,6 @@ open Cslib.Crypto.Protocols.UC
 /-- Symmetric form of `partner_ne`. -/
 @[simp] theorem ne_partner (p : Fin 2) : p ≠ partner p :=
   (partner_ne p).symm
-
-/-- Upsert `(k, v)` into an association list in place: replaces the first entry with key `k`,
-or appends `(k, v)` at the end when `k` is absent. Preserves insertion order without growing
-duplicates on updates. -/
-@[expose] def upsertAssoc {α β : Type} [DecidableEq α] (k : α) (v : β) :
-    List (α × β) → List (α × β)
-  | [] => [(k, v)]
-  | (k', v') :: rest => if k' = k then (k, v) :: rest else (k', v') :: upsertAssoc k v rest
-
-/-- Lookup law for `upsertAssoc`. -/
-@[simp, scoped grind =] theorem lookup_upsertAssoc {α β : Type} [DecidableEq α]
-    (k k' : α) (v : β) (xs : List (α × β)) :
-    (upsertAssoc k v xs).lookup k' = if k' = k then some v else xs.lookup k' := by
-  induction xs with
-  | nil =>
-    simp only [upsertAssoc, List.lookup_cons, List.lookup_nil]
-    by_cases h : k' = k
-    · subst h
-      simp only [beq_self_eq_true, ↓reduceIte]
-    · simp only [beq_false_of_ne h, h, ↓reduceIte]
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    simp only [upsertAssoc]
-    by_cases ha : a = k
-    · subst ha
-      simp only [↓reduceIte, List.lookup_cons]
-      by_cases hk : k' = a
-      · subst hk
-        simp only [beq_self_eq_true, ↓reduceIte]
-      · simp only [beq_false_of_ne hk, hk, ↓reduceIte]
-    · simp only [ha, ↓reduceIte, List.lookup_cons]
-      by_cases hka : k' = a
-      · subst hka
-        simp only [beq_self_eq_true, ha, ↓reduceIte]
-      · simp only [beq_false_of_ne hka, ih]
-
-/-- Lookup commutes with mapping a projection over the values of an association list. -/
-@[simp] theorem lookup_map_snd {α β γ : Type} [BEq α]
-    (f : β → γ) (k : α) (xs : List (α × β)) :
-    (xs.map (fun e => (e.1, f e.2))).lookup k = (xs.lookup k).map f := by
-  induction xs with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    simp only [List.map_cons, List.lookup_cons]
-    cases (k == a)
-    · exact ih
-    · rfl
-
-/-- Value projection commutes with `upsertAssoc`. -/
-@[simp] theorem map_upsertAssoc {α β γ : Type} [DecidableEq α]
-    (f : β → γ) (k : α) (v : β) (xs : List (α × β)) :
-    (upsertAssoc k v xs).map (fun e => (e.1, f e.2)) =
-      upsertAssoc k (f v) (xs.map (fun e => (e.1, f e.2))) := by
-  induction xs with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    simp only [upsertAssoc, List.map_cons]
-    split_ifs <;> simp only [List.map_cons, ih]
 
 /-- Session identifier for a two-party PAKE execution. -/
 structure PAKESessionId : Type where
@@ -383,8 +324,7 @@ structure PAKEState (Key : Type) : Type where
 theorem PAKEState.getView_eq_lookup {Key : Type} (s : PAKEState Key) (p : Fin 2)
     (sid : PAKESessionId) :
     s.getView p sid = s.sessionViews.lookup { party := p, sid := sid } :=
-  (lookup_map_snd PAKEPartyRecord.toView ({ party := p, sid := sid } : PAKESessionKey)
-    s.sessions).symm
+  (List.lookup_map_snd s.sessions PAKEPartyRecord.toView { party := p, sid := sid }).symm
 
 /-- `setRecord` updates `sessionViews` in place via `upsertAssoc`. -/
 @[simp, scoped grind =] theorem PAKEState.sessionViews_setRecord {Key : Type} (s : PAKEState Key)
@@ -843,61 +783,7 @@ theorem fpake_interrupted_key_independent {Key : Type} (sampleKey : ℕ → Prob
     simp only [fpakeOnInput, PAKEState.isCorrupt_setRecord, hp, hq, Bool.false_eq_true,
       PAKEState.getRecord_setRecord, partner_ne, false_and, and_self, ↓reduceIte, Option.map_some]
 
-/-! ### Generic backdoor indistinguishability and password hiding (without `testPwd`) -/
-
-private theorem pmf_bind_eq_of_support_const {α β : Type} (μ₁ μ₂ : PMF α) (f : α → PMF β)
-    (h : ∀ x ∈ μ₁.support, ∀ y ∈ μ₂.support, f x = f y) :
-    μ₁.bind f = μ₂.bind f := by
-  obtain ⟨x₀, hx₀⟩ := μ₁.support_nonempty
-  obtain ⟨y₀, hy₀⟩ := μ₂.support_nonempty
-  rw [Probability.PMF.bind_congr_on_support μ₁ f (fun _ => f y₀) (fun x hx => h x hx y₀ hy₀),
-    PMF.bind_const,
-    Probability.PMF.bind_congr_on_support μ₂ f (fun _ => f x₀) (fun y hy => (h x₀ hx₀ y hy).symm),
-    PMF.bind_const, h x₀ hx₀ y₀ hy₀]
-
-/-- Generic adaptive backdoor-indistinguishability lifting lemma: if a state relation `R` is
-preserved by every permitted backdoor query `q` with identical replies across all support outcomes,
-then any adaptive probabilistic backdoor program issuing only permitted queries produces identical
-`PMF` output distributions from `R`-related states. -/
-theorem backdoor_runWith_indist {State BackQ BackR α : Type}
-    (handler : BackQ → State → ProbComp (BackR × State))
-    (allow : BackQ → Bool) (R : State → State → Prop)
-    (hstep : ∀ q, allow q = true → ∀ {s₁ s₂}, R s₁ s₂ →
-      ∀ res₁ ∈ (handler q s₁).eval.support, ∀ res₂ ∈ (handler q s₂).eval.support,
-        res₁.1 = res₂.1 ∧ R res₁.2 res₂.2)
-    (prog : ProbOracleComp (netSpec BackQ BackR) α)
-    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun q => allow q = true)) prog)
-    {s₁ s₂ : State} (hR : R s₁ s₂) :
-    (ProbOracleComp.runWith (fun q s => (handler q s).eval) prog s₁).map Prod.fst =
-    (ProbOracleComp.runWith (fun q s => (handler q s).eval) prog s₂).map Prod.fst := by
-  induction prog using OracleComp.induction generalizing s₁ s₂ with
-  | pure a => simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind] at hprog ⊢
-    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_bind]
-    rcases q with k | bq
-    · have hq₁ := OracleComp.runWith_query
-        (OracleComp.sumHandler (m := fun α => State → PMF (α × State))
-          (fun n state => (ProbComp.unifOracle n).map (·, state))
-          (fun q s => (handler q s).eval)) (Sum.inl k) s₁
-      have hq₂ := OracleComp.runWith_query
-        (OracleComp.sumHandler (m := fun α => State → PMF (α × State))
-          (fun n state => (ProbComp.unifOracle n).map (·, state))
-          (fun q s => (handler q s).eval)) (Sum.inl k) s₂
-      change ((OracleComp.runWith _ (OracleComp.query (Sum.inl k)) s₁).bind _) =
-        ((OracleComp.runWith _ (OracleComp.query (Sum.inl k)) s₂).bind _)
-      rw [hq₁, hq₂]
-      dsimp only [OracleComp.sumHandler]
-      rw [PMF.bind_map, PMF.bind_map]
-      congr 1
-      funext a
-      exact ih a (hcont a) hR
-    · erw [ProbOracleComp.runWith_query, ProbOracleComp.runWith_query]
-      refine pmf_bind_eq_of_support_const _ _ _ fun res₁ hres₁ res₂ hres₂ => ?_
-      obtain ⟨hrEq, hR'⟩ := hstep bq hq hR res₁ hres₁ res₂ hres₂
-      rw [hrEq]
-      exact ih res₂.1 (hcont res₂.1) hR'
+/-! ### Backdoor password hiding (without `testPwd`) -/
 
 /-- Equivalence of `PAKEState` up to passwords and session keys: two states agree on `secParam`,
 corruption flags, and their insertion-ordered `sessionViews` snapshot. -/
@@ -988,7 +874,8 @@ theorem fpake_backdoor_hides_password {Key α : Type} (sampleKey : ℕ → ProbC
       Prod.fst =
     (ProbOracleComp.runWith (fun q s => (fpakeOnBackdoor sampleKey q s).eval) prog s₂).map
       Prod.fst := by
-  refine backdoor_runWith_indist (fpakeOnBackdoor sampleKey) (fun q => !q.isTestPwd)
+  refine ProbOracleComp.runWith_map_fst_eq_of_rel_of_queries
+    (fun q s => (fpakeOnBackdoor sampleKey q s).eval) (fun q => !q.isTestPwd)
     PAKEState.ViewEquiv (fun q hq {a₁ a₂} hEq res₁ h₁ res₂ h₂ => ?_) prog hno heq
   cases q with
   | listSessions =>
