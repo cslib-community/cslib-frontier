@@ -287,6 +287,7 @@ import CslibFrontierResults.Entries.ContextFreePushdown
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.MarkovChainIsing
+import CslibFrontierResults.Entries.LLLReduction
 import CslibFrontierResults.Entries.ProjectiveNormGraphRectifier
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.MacWilliamsGleasonAndMDS
@@ -487,6 +488,7 @@ import CslibFrontierResults.Entries.StateComplexityConcat
 import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.TorusEntropy
 import CslibFrontierResults.Entries.PotentialPolymatrix
+import CslibFrontierResults.Entries.MP12TrapdoorSampling
 import CslibFrontierResults.Entries.DualComposition
 import CslibFrontierResults.Entries.ImperfectRandomnessSharing
 import CslibFrontierResults.Entries.SatTimeSpace
