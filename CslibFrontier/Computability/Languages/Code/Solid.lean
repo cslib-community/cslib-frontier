@@ -24,10 +24,11 @@ error decomposition over `K` (`isSolid_iff_existsUnique_errorDecomposition`). Ev
 error decomposition over any language of nonempty words
 (`ErrorDecomposition.exists_isValid`), solid codes are codes (`IsSolid.isUniquelyDecodable`),
 and preimages of solid codes under non-erasing morphisms are solid codes (`IsSolid.preimage`,
-the first part of Theorem 11.6).
+the first part of Theorem 11.6, p. 591).
 
-The chapter states Theorem 11.1 for finite and infinite word schemata; only finite words are
-covered here.
+Theorem 11.1 concerns finite words (`S(X*)`, pp. 519, 586) and assumes `K ⊆ X⁺`. The Lean
+equivalence also covers `[] ∈ K`, when neither side holds. The extension to infinite word
+schemata in Theorem 11.2 is outside this module.
 
 ## Main definitions
 
@@ -103,8 +104,7 @@ theorem length_fst_le_length_word {d : ErrorDecomposition α} {p : List α × Li
     unfold word
     exact (List.infix_of_mem_flatten (List.mem_map_of_mem (f := fun p : List α × List α =>
       p.1 ++ p.2) hp)).trans (List.suffix_append _ _).isInfix
-  have := ((List.prefix_append p.1 p.2).isInfix.trans h).length_le
-  exact this
+  exact ((List.prefix_append p.1 p.2).isInfix.trans h).length_le
 
 /-- Every word has an error decomposition over a language of nonempty words. -/
 theorem exists_isValid (hK : [] ∉ K) (w : List α) :
@@ -208,15 +208,18 @@ theorem IsSolid.errorDecomposition_unique (hK : IsSolid K) {d d' : ErrorDecompos
     obtain ⟨rfl, rfl⟩ := this
     rfl
 
-/-- **Jürgensen–Konstantinidis, Theorem 11.1 (finite words).** A language of nonempty words is a
-solid code iff every word has exactly one error decomposition over it. -/
-theorem isSolid_iff_existsUnique_errorDecomposition (hK : [] ∉ K) :
+/-- **Jürgensen–Konstantinidis, Theorem 11.1 (finite words).** A language is a solid code iff
+every word has exactly one error decomposition over it. -/
+theorem isSolid_iff_existsUnique_errorDecomposition :
     IsSolid K ↔ ∀ w : List α, ∃! d : ErrorDecomposition α, d.IsValid K ∧ d.word = w := by
   constructor
   · intro hS w
-    obtain ⟨d, hd, rfl⟩ := ErrorDecomposition.exists_isValid hK w
+    obtain ⟨d, hd, rfl⟩ := ErrorDecomposition.exists_isValid hS.1 w
     exact ⟨d, ⟨hd, rfl⟩, fun d' hd' => hS.errorDecomposition_unique hd'.1 hd hd'.2⟩
   intro huniq
+  have hK : [] ∉ K := by
+    obtain ⟨d, ⟨hd, -⟩, -⟩ := huniq []
+    exact fun h => hd.1 [] h ⟨[], d.head, rfl⟩
   have hnil : (⟨[], []⟩ : ErrorDecomposition α).IsValid K := ⟨fun v hv h => hK (by
     simpa [List.eq_nil_of_infix_nil h] using hv), by simp⟩
   have uniq : ∀ d d' : ErrorDecomposition α, d.IsValid K → d'.IsValid K →

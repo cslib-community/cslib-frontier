@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Duality
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Norm
 
 /-!
@@ -80,13 +80,13 @@ theorem exists_width_cover {K : Type} [Field K]
     · simpa using Real.one_le_rpow (show (1 : ℝ) ≤ 2 by norm_num) (mul_nonneg hε.le n.cast_nonneg)
     · simp
     · simpa using mul_nonneg (sq_nonneg (n : ℝ)) hB
-    · refine ⟨fun _ p => isEmptyElim p, fun x => ?_⟩
+    · refine ⟨fun _ => ⟨fun p => isEmptyElim p⟩, fun x => ?_⟩
       have power {E : Type} [Fintype E] [DecidableEq E] [IsEmpty E] (a b : E → I)
           (w : E → ℕ) (y : ∀ i, ((binaryWireProduct K a b w) ^ n).Index i) :
           ((binaryWireProduct K a b w) ^ n).entry y = 1 := by
         change (PartyTensor.prod fun _ : Fin n => binaryWireProduct K a b w).entry y = 1
         simp [binaryWireProduct, wires, PartyTensor.prod]
-      simp [localApply, power, prod_entry]
+      simp [LocalMap.eval, power, prod_entry]
   have hfin : {w : S → ℕ | ∑ e, (w e : ℝ) ^ 2 / q e ≤ B}.Finite := by
     rw [← Set.finite_coe_iff]
     simpa only [Loads, loadNorm, Real.sqrt_le_sqrt_iff hB] using! finite_loads q hq (Real.sqrt B)
@@ -98,7 +98,7 @@ theorem exists_width_cover {K : Type} [Field K]
       ∃ w : W, F (binaryWireProduct K demandSrc demandTgt b) ≤ F (A w) := by
     obtain ⟨w, hprice, henergy⟩ := hc F
     refine ⟨⟨w, (hmem w).mpr henergy⟩, ?_⟩
-    simp only [A, binaryWireProduct, apply_wires_two_pow]
+    simp only [A, SpectralPoint.apply_wires_two_pow]
     exact Real.rpow_le_rpow_of_exponent_le one_le_two hprice
   obtain ⟨N, hN⟩ := exists_coveredBy_pow_of_forall_le (A := A)
     (binaryWireProduct_ne_zero K demandSrc demandTgt b)
