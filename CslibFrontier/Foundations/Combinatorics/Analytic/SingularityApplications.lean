@@ -13,13 +13,11 @@ public import Mathlib.Analysis.Analytic.OfScalars
 public import Mathlib.Analysis.Asymptotics.AsymptoticEquivalent
 public import Mathlib.Analysis.SpecialFunctions.Pow.Complex
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Combinatorics.Enumerative.Catalan.Basic
-public import Mathlib.Data.Nat.Choose.Central
 
 import CslibFrontier.Foundations.Combinatorics.Analytic.SingularityAnalysis
 import Mathlib.Analysis.Complex.RemovableSingularity
-import Mathlib.Analysis.SpecialFunctions.Gamma.Beta
+import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -31,8 +29,9 @@ import Mathlib.Tactic.Ring
 
 This leaf module applies the Flajolet–Odlyzko dominant-singularity transfer theorem from
 `CslibFrontier.Foundations.Combinatorics.Analytic.SingularityAnalysis` to two flagship algebraic
-generating functions (`[FlajoletSedgewick2009, Chapter VI, Section VI.2, Figure VI.3 (p. 384) and
-Figure VI.5 (p. 388)]`):
+generating functions (`[FlajoletSedgewick2009, Chapter I, Section I.5, Example I.13 (p. 67);
+Chapter VI, Section VI.1, Eq. (1) (p. 377), Section VI.2, Figure VI.3 (p. 384) and Figure VI.5
+(p. 388)]`):
 
 * **Central binomial coefficients** `(2 * n).choose n`: proves the analytic generating function
   `(1 - 4 * z) ^ (-1 / 2) = ∑ (2 * n).choose n * z ^ n` on `Metric.eball 0 (1 / 4)`
@@ -56,8 +55,8 @@ Figure VI.5 (p. 388)]`):
 
 ## References
 
-* `[FlajoletSedgewick2009]`, Chapter VI: Section VI.2, Figure VI.3 (p. 384) and Figure VI.5
-  (p. 388).
+* `[FlajoletSedgewick2009]`, Chapter I: Section I.5, Example I.13 (p. 67); Chapter VI: Section VI.1,
+  Eq. (1) (p. 377), Section VI.2, Figure VI.3 (p. 384) and Figure VI.5 (p. 388).
 -/
 
 public section
@@ -93,66 +92,27 @@ private lemma gamma_neg_one_half_eq :
 private lemma enorm_quarter : ‖(1 / 4 : ℂ)‖ₑ = ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
   rw [eNorm_eq_nnNorm, nnNorm_div, nnNorm_one, Complex.nnNorm_ofNat]
 
-/-- Exact identity `Ring.choose (1 / 2 + n - 1) n * 4 ^ n = (2 * n).choose n` via Legendre's
-duplication formula for `Complex.Gamma`. -/
+/-- Exact identity `Ring.choose (1 / 2 + n - 1) n * 4 ^ n = (2 * n).choose n` by induction via
+`Nat.succ_mul_centralBinom_succ`. -/
 private lemma choose_half_mul_four_pow (n : ℕ) :
     Ring.choose ((1 / 2 : ℂ) + n - 1) n * (4 : ℂ) ^ n = ((2 * n).choose n : ℂ) := by
-  rw [choose_add_sub_one_eq_gamma_div half_ne_neg_nat, gamma_one_half_eq_sqrt_pi]
-  have hdup := Complex.Gamma_mul_Gamma_add_half ((n : ℂ) + 1)
-  have hgn1 : Complex.Gamma ((n : ℂ) + 1) = (n.factorial : ℂ) := Complex.Gamma_nat_eq_factorial n
-  have hg2n : Complex.Gamma (2 * ((n : ℂ) + 1)) = (((2 * n + 1).factorial : ℕ) : ℂ) := by
-    rw [show (2 : ℂ) * ((n : ℂ) + 1) = (((2 * n + 1 : ℕ) : ℂ) + 1) by push_cast; ring,
-      Complex.Gamma_nat_eq_factorial]
-  have hgh : Complex.Gamma ((n : ℂ) + 1 + 1 / 2) =
-      ((n : ℂ) + 1 / 2) * Complex.Gamma (1 / 2 + (n : ℂ)) := by
-    have hne : (1 / 2 : ℂ) + (n : ℂ) ≠ 0 := by
-      intro h; have hre := congrArg Complex.re h
-      simp only [add_re, div_ofNat_re, one_re, natCast_re, zero_re] at hre
-      linarith [Nat.cast_nonneg (α := ℝ) n]
-    rw [show (n : ℂ) + 1 + 1 / 2 = (1 / 2 + (n : ℂ)) + 1 by ring, Complex.Gamma_add_one _ hne]
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have hstep := Ring.choose_add_smul_choose ((1 / 2 : ℂ) + n - 1) n 1
+    rw [Nat.choose_one_right, Ring.choose_one_right, nsmul_eq_mul, Nat.cast_one, sub_add_cancel]
+      at hstep
+    have hrec : ((n + 1 : ℕ) : ℂ) * Ring.choose ((1 / 2 : ℂ) + (n + 1 : ℕ) - 1) (n + 1) =
+        ((1 / 2 : ℂ) + n) * Ring.choose ((1 / 2 : ℂ) + n - 1) n := by
+      rw [show (1 / 2 : ℂ) + (n + 1 : ℕ) - 1 = (1 / 2 : ℂ) + n by push_cast; ring, hstep]
+    have hcb : ((n + 1 : ℕ) : ℂ) * ((2 * (n + 1)).choose (n + 1) : ℂ) =
+        2 * (2 * (n : ℂ) + 1) * ((2 * n).choose n : ℂ) := by
+      have h := Nat.succ_mul_centralBinom_succ n
+      simp only [Nat.centralBinom_eq_two_mul_choose] at h
+      exact_mod_cast h
+    apply mul_left_cancel₀ (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero n) : ((n + 1 : ℕ) : ℂ) ≠ 0)
+    rw [hcb, ← ih, ← mul_assoc, hrec, pow_succ]
     ring
-  have hpow2 : (2 : ℂ) ^ (1 - 2 * ((n : ℂ) + 1)) = (2 : ℂ)⁻¹ * ((4 : ℂ) ^ n)⁻¹ := by
-    rw [show (1 : ℂ) - 2 * ((n : ℂ) + 1) = (-1 : ℂ) + (-((2 * n : ℕ) : ℂ)) by push_cast; ring,
-      Complex.cpow_add _ _ (by norm_num), Complex.cpow_neg_one, Complex.cpow_neg,
-      Complex.cpow_natCast, pow_mul, show (2 : ℂ) ^ 2 = 4 by norm_num]
-  have hchoose : ((2 * n).choose n : ℂ) * (n.factorial : ℂ) * (n.factorial : ℂ) =
-      ((2 * n).factorial : ℂ) := by
-    have hnat := Nat.choose_mul_factorial_mul_factorial (show n ≤ 2 * n by omega)
-    rw [show 2 * n - n = n by omega] at hnat
-    exact_mod_cast hnat
-  have hfac2 : (((2 * n + 1).factorial : ℕ) : ℂ) =
-      (2 * (n : ℂ) + 1) * ((2 * n).factorial : ℂ) := by rw [Nat.factorial_succ]; push_cast; ring
-  rw [hgn1, hgh, hg2n, hfac2, hpow2] at hdup
-  have hfac_ne : (n.factorial : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero n)
-  have h4_ne : (4 : ℂ) ^ n ≠ 0 := pow_ne_zero _ (by norm_num)
-  have hpi_ne : (Real.sqrt Real.pi : ℂ) ≠ 0 :=
-    Complex.ofReal_ne_zero.mpr (Real.sqrt_pos.mpr Real.pi_pos).ne'
-  have h2n1_ne : (2 : ℂ) * (n : ℂ) + 1 ≠ 0 := by
-    intro h; have hre := congrArg Complex.re h
-    simp only [add_re, mul_re, re_ofNat, natCast_re, im_ofNat, natCast_im, mul_zero, sub_zero,
-      one_re, zero_re] at hre
-    linarith [Nat.cast_nonneg (α := ℝ) n]
-  rw [div_mul_eq_mul_div, div_eq_iff (mul_ne_zero hpi_ne hfac_ne)]
-  apply mul_left_cancel₀ h2n1_ne
-  apply mul_right_cancel₀ hfac_ne
-  have hdup' : (2 : ℂ) * ((n.factorial : ℂ) * (((n : ℂ) + 1 / 2) * Complex.Gamma (1 / 2 + n))) *
-      (4 : ℂ) ^ n = (2 * (n : ℂ) + 1) * ((2 * n).factorial : ℂ) * (Real.sqrt Real.pi : ℂ) := by
-    have h1 := congrArg (fun x => (2 : ℂ) * x * (4 : ℂ) ^ n) hdup
-    rw [h1]; field_simp [h4_ne]
-  have hrearr : (2 * (n : ℂ) + 1) * (((2 * n).choose n : ℂ) *
-      ((Real.sqrt Real.pi : ℂ) * (n.factorial : ℂ))) * (n.factorial : ℂ) =
-      (2 * (n : ℂ) + 1) * (((2 * n).choose n : ℂ) * (n.factorial : ℂ) * (n.factorial : ℂ)) *
-        (Real.sqrt Real.pi : ℂ) := by ring
-  rw [hrearr, hchoose, ← hdup']
-  ring
-
-/-- Descends asymptotic equivalence `~[l]` from `ℂ` back to `ℝ` for real-valued sequences. -/
-private lemma isEquivalent_of_ofReal {ι : Type*} {l : Filter ι} {u v : ι → ℝ}
-    (h : (fun i => (u i : ℂ)) ~[l] fun i => (v i : ℂ)) : u ~[l] v := by
-  rw [Asymptotics.IsEquivalent, Asymptotics.isLittleO_iff] at h ⊢
-  intro c hc
-  filter_upwards [h hc] with i hi
-  simpa only [Pi.sub_apply, ← Complex.ofReal_sub, Complex.norm_real] using hi
 
 /-- Holomorphicity of `(1 - 4 * z) ^ s` on the scaled `Δ`-domain `(1 / 4) * Δ(2, π / 4)`. -/
 private lemma differentiableOn_one_sub_four_mul_cpow (s : ℂ) :
@@ -181,7 +141,8 @@ theorem hasFPowerSeriesOnBall_centralBinom :
     ring
 
 /-- **Central binomial asymptotic equivalence**
-(`[FlajoletSedgewick2009, Section VI.2, Figure VI.5, p. 388]`):
+(`[FlajoletSedgewick2009, Section VI.1, Eq. (1), p. 377]` and
+`[FlajoletSedgewick2009, Section VI.2, Figure VI.5, p. 388]`):
 `((2 * n).choose n : ℝ) ~ 4 ^ n / √(π * n)` as `n → ∞`, proved via the Flajolet–Odlyzko
 dominant-singularity transfer theorem `singularity_transfer_isEquivalent`. -/
 theorem centralBinom_isEquivalent :
@@ -194,10 +155,9 @@ theorem centralBinom_isEquivalent :
       dsimp only; rw [one_mul]; congr 1; ring
   have htrans := singularity_transfer_isEquivalent (R := 2) (φ := Real.pi / 4)
     (ρ := (1 / 4 : ℂ)) (c := 1) (α := (1 / 2 : ℂ))
-    (by norm_num) (by linarith [Real.pi_pos]) (by norm_num) one_ne_zero half_ne_neg_nat
+    (by norm_num) (by linarith [Real.pi_pos]) (by norm_num) half_ne_neg_nat
     (differentiableOn_one_sub_four_mul_cpow _) hasFPowerSeriesOnBall_centralBinom.hasFPowerSeriesAt
     hasymp
-  refine isEquivalent_of_ofReal ?_
   have hleft : (fun n : ℕ => (((2 * n).choose n : ℝ) : ℂ)) =ᶠ[atTop]
       fun n => (FormalMultilinearSeries.ofScalars ℂ fun m => ((2 * m).choose m : ℂ)).coeff n :=
     Eventually.of_forall fun n => by
@@ -215,7 +175,9 @@ theorem centralBinom_isEquivalent :
       Real.sqrt_mul Real.pi_pos.le]
     push_cast
     ring
-  exact hleft.trans_isEquivalent (htrans.trans hright.isEquivalent)
+  have hC := (hleft.trans_isEquivalent (htrans.trans hright.isEquivalent)).isLittleO
+  exact Complex.isLittleO_ofReal_right.mp <| Complex.isLittleO_ofReal_left.mp <|
+    hC.congr' (.of_forall fun _ => by simp only [Pi.sub_apply, Complex.ofReal_sub]) .rfl
 
 /-- The complex generating function of the Catalan numbers, with the removable singularity at `0`
 filled by its limit `1`. -/
@@ -227,29 +189,21 @@ private noncomputable def catalanGF (z : ℂ) : ℂ :=
 private lemma catalan_coeff_eq (n : ℕ) :
     -(1 / 2 : ℂ) * (Ring.choose (-(1 / 2 : ℂ) + (n + 1 : ℕ) - 1) (n + 1) * (4 : ℂ) ^ (n + 1)) =
       (catalan n : ℂ) := by
-  rw [choose_add_sub_one_eq_gamma_div neg_half_ne_neg_nat]
-  have hgn : Complex.Gamma (-(1 / 2 : ℂ) + (n + 1 : ℕ)) = Complex.Gamma ((1 / 2 : ℂ) + n) := by
-    congr 1; push_cast; ring
-  have hcb := choose_half_mul_four_pow n
-  rw [choose_add_sub_one_eq_gamma_div half_ne_neg_nat, gamma_one_half_eq_sqrt_pi] at hcb
-  have hcat : (catalan n : ℂ) * ((n : ℂ) + 1) = ((2 * n).choose n : ℂ) := by
-    have hdvd := Nat.succ_dvd_centralBinom n
-    have hnat : catalan n * (n + 1) = (2 * n).choose n := by
-      rw [catalan_eq_centralBinom_div, Nat.centralBinom_eq_two_mul_choose,
-        Nat.div_mul_cancel (Nat.centralBinom_eq_two_mul_choose n ▸ hdvd)]
-    exact_mod_cast hnat
-  have hn1 : (n : ℂ) + 1 ≠ 0 := by exact_mod_cast Nat.succ_ne_zero n
-  have hfac : (n.factorial : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero n)
-  have hpi : (Real.sqrt Real.pi : ℂ) ≠ 0 :=
-    Complex.ofReal_ne_zero.mpr (Real.sqrt_pos.mpr Real.pi_pos).ne'
-  rw [hgn, gamma_neg_one_half_eq, Nat.factorial_succ, pow_succ]
-  push_cast
-  apply mul_right_cancel₀ hn1
-  rw [hcat, ← hcb]
-  field_simp [hn1, hfac, hpi]
-  ring
+  have hstep := Ring.choose_smul_choose ((1 / 2 : ℂ) + n - 1) (show n ≤ n + 1 by omega)
+  rw [Nat.choose_succ_self_right, Nat.add_sub_cancel_left, Ring.choose_one_right,
+    nsmul_eq_mul] at hstep
+  have hrec : ((n + 1 : ℕ) : ℂ) * Ring.choose (-(1 / 2 : ℂ) + (n + 1 : ℕ) - 1) (n + 1) =
+      Ring.choose ((1 / 2 : ℂ) + n - 1) n * (-(1 / 2 : ℂ)) := by
+    rw [show -(1 / 2 : ℂ) + (n + 1 : ℕ) - 1 = (1 / 2 : ℂ) + n - 1 by push_cast; ring, hstep]
+    congr 1; ring
+  have hcat : ((n + 1 : ℕ) : ℂ) * (catalan n : ℂ) = ((2 * n).choose n : ℂ) := by
+    exact_mod_cast (Nat.centralBinom_eq_two_mul_choose n ▸ succ_mul_catalan_eq_centralBinom n)
+  apply mul_left_cancel₀ (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero n) : ((n + 1 : ℕ) : ℂ) ≠ 0)
+  rw [hcat, ← choose_half_mul_four_pow n, pow_succ]
+  linear_combination -(1 / 2 : ℂ) * (4 : ℂ) ^ n * 4 * hrec
 
-/-- **Analytic OGF of Catalan numbers**:
+/-- **Analytic OGF of Catalan numbers**
+(`[FlajoletSedgewick2009, Section I.5, Example I.13, p. 67]`):
 `(1 - (1 - 4 * z) ^ (1 / 2)) / (2 * z) = ∑ catalan n * z ^ n` on `Metric.eball 0 (1 / 4)`
 (with the removable singularity at `z = 0` taking value `1`). -/
 theorem hasFPowerSeriesOnBall_catalan :
@@ -275,9 +229,7 @@ theorem hasFPowerSeriesOnBall_catalan :
           ((1 - 4 * z) ^ (1 / 2 : ℂ)) := by
         convert hbase.hasSum hz using 1
         · ext n
-          simp only [FormalMultilinearSeries.ofScalars, smul_apply,
-            ContinuousMultilinearMap.mkPiAlgebraFin_apply, List.prod_ofFn, Finset.prod_const,
-            Finset.card_univ, Fintype.card_fin, smul_eq_mul,
+          rw [FormalMultilinearSeries.ofScalars_apply_eq, smul_eq_mul,
             show ((1 / 4 : ℂ)⁻¹) = (4 : ℂ) by norm_num]
         · rw [zero_add, neg_neg]
           congr 1
@@ -295,25 +247,17 @@ theorem hasFPowerSeriesOnBall_catalan :
         ring
   have hrad_le : ((1 / 4 : ℝ≥0) : ℝ≥0∞) ≤ pcat.radius := by
     refine pcat.le_radius_of_bound 1 (r := 1 / 4) fun n => ?_
-    have hnorm : ‖pcat n‖ = (catalan n : ℝ) := by
-      simp only [pcat, FormalMultilinearSeries.ofScalars, norm_smul, Complex.norm_natCast,
-        ContinuousMultilinearMap.norm_mkPiAlgebraFin, mul_one]
     have hcat_le : (catalan n : ℝ) ≤ (4 : ℝ) ^ n := by
       exact_mod_cast (catalan_eq_centralBinom_div n ▸ Nat.div_le_self _ _).trans
         (Nat.centralBinom_le_four_pow n)
-    rw [hnorm]
+    rw [FormalMultilinearSeries.ofScalars_norm, Complex.norm_natCast]
     calc (catalan n : ℝ) * (((1 / 4 : ℝ≥0) : ℝ)) ^ n ≤ (4 : ℝ) ^ n * (1 / 4 : ℝ) ^ n := by
-          push_cast
-          gcongr
-      _ = 1 := by
-          rw [← mul_pow]
-          norm_num
+          push_cast; gcongr
+      _ = 1 := by rw [← mul_pow]; norm_num
   refine ⟨hrad_le, by norm_num, fun {z} hz => ?_⟩
   convert hsum_all z hz using 1
   · ext n
-    simp only [FormalMultilinearSeries.ofScalars, smul_apply,
-      ContinuousMultilinearMap.mkPiAlgebraFin_apply, List.prod_ofFn, Finset.prod_const,
-      Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    rw [FormalMultilinearSeries.ofScalars_apply_eq, smul_eq_mul]
   · rw [zero_add]
 
 /-- Holomorphicity of `catalanGF` on `(1 / 4) * Δ(2, π / 4)`, handling the removable singularity at
@@ -333,15 +277,11 @@ private lemma differentiableOn_catalanGF :
     by_cases hz : z = 0
     · subst hz
       simp only [dslope_same, catalanGF, ↓reduceIte]
-      have hderiv : HasDerivAt g 1 0 := by
-        have h1 : HasDerivAt (fun w : ℂ => 1 - 4 * w) (-4) 0 := by
-          simpa using ((hasDerivAt_id (0 : ℂ)).const_mul (4 : ℂ)).const_sub 1
-        have h2 : HasDerivAt (fun w : ℂ => (1 - 4 * w) ^ ((1 / 2 : ℂ)))
-            ((1 / 2 : ℂ) * (1 - 4 * 0) ^ ((1 / 2 : ℂ) - 1) * (-4)) 0 :=
-          h1.cpow_const (by simp [Complex.mem_slitPlane_iff])
-        convert (h2.const_sub 1).div_const 2 using 1
-        norm_num
-      exact hderiv.deriv
+      have h1 : HasDerivAt (fun w : ℂ => 1 - 4 * w) (-4) 0 := by
+        simpa using ((hasDerivAt_id (0 : ℂ)).const_mul (4 : ℂ)).const_sub 1
+      have h2 := ((h1.cpow_const (c := (1 / 2 : ℂ)) (by simp [Complex.mem_slitPlane_iff])).const_sub
+        1).div_const 2
+      exact (h2.congr_deriv (by norm_num)).deriv
     · simp only [dslope_of_ne _ hz, slope_def_field, catalanGF, hz, ↓reduceIte, g, mul_zero,
         sub_zero, Complex.one_cpow, sub_self, zero_div]
       ring
@@ -356,61 +296,41 @@ private lemma catalanGF_sub_two_isEquivalent :
   set D : Set ℂ := ((1 / 4 : ℂ) * ·) '' deltaDomain 2 (Real.pi / 4)
   have hρ : (1 / 4 : ℂ) ≠ 0 := by norm_num
   have hne : ∀ᶠ z in nhdsWithin (1 / 4) D,
-      (-2 : ℂ) * (1 - z / (1 / 4 : ℂ)) ^ (-(-(1 / 2 : ℂ))) ≠ 0 := by
-    refine eventually_nhdsWithin_of_forall fun z hz => ?_
-    rcases hz with ⟨w, hw, rfl⟩
-    rw [mul_div_cancel_left₀ _ hρ, neg_neg]
-    exact mul_ne_zero (by norm_num) (cpow_ne_zero_iff.mpr (Or.inl (sub_ne_zero.mpr hw.2.1.symm)))
+      (-2 : ℂ) * (1 - z / (1 / 4 : ℂ)) ^ (-(-(1 / 2 : ℂ))) ≠ 0 :=
+    eventually_nhdsWithin_of_forall fun _ ⟨w, hw, hz⟩ => by
+      subst hz; rw [mul_div_cancel_left₀ _ hρ, neg_neg]
+      exact mul_ne_zero (by norm_num) (cpow_ne_zero_iff.mpr (Or.inl (sub_ne_zero.mpr hw.2.1.symm)))
   rw [Asymptotics.isEquivalent_iff_tendsto_one hne]
-  have h1w_ne : ∀ w ∈ deltaDomain 2 (Real.pi / 4), 1 - 4 * ((1 / 4 : ℂ) * w) ≠ 0 := fun w hw => by
-    rw [← mul_assoc, show (4 : ℂ) * (1 / 4) = 1 by norm_num, one_mul]
-    exact sub_ne_zero.mpr hw.2.1.symm
-  have hsqrt_tend : Tendsto (fun z : ℂ => (1 - 4 * z) ^ ((1 / 2 : ℂ))) (nhdsWithin (1 / 4) D)
-      (𝓝 0) := by
-    rw [tendsto_zero_iff_norm_tendsto_zero]
-    have hcont : Continuous fun z : ℂ => ‖1 - 4 * z‖ ^ (1 / 2 : ℝ) :=
-      (continuous_const.sub (continuous_const.mul continuous_id)).norm.rpow_const
-        fun _ => Or.inr (by norm_num)
-    have h14 : Tendsto (fun z : ℂ => ‖1 - 4 * z‖ ^ (1 / 2 : ℝ)) (nhdsWithin (1 / 4) D) (𝓝 0) := by
-      have ht := (hcont.continuousAt (x := (1 / 4 : ℂ))).tendsto.mono_left
+  have h4z : Tendsto (fun z : ℂ => 4 * z) (nhdsWithin (1 / 4) D) (𝓝 1) := by
+    simpa only [show (4 : ℂ) * (1 / 4) = 1 by norm_num] using
+      ((continuous_const_mul (4 : ℂ)).continuousAt (x := (1 / 4 : ℂ))).tendsto.mono_left
         (nhdsWithin_le_nhds (s := D))
-      simpa only [show (1 : ℂ) - 4 * (1 / 4) = 0 by norm_num, norm_zero,
-        Real.zero_rpow (by norm_num : (1 / 2 : ℝ) ≠ 0)] using ht
-    refine h14.congr' (eventually_nhdsWithin_of_forall fun z hz => ?_)
-    rcases hz with ⟨w, hw, rfl⟩
-    dsimp only
-    rw [Complex.norm_cpow_of_ne_zero (h1w_ne w hw)]
-    simp only [div_ofNat_re, one_re, div_ofNat_im, one_im, zero_div, mul_zero, Real.exp_zero,
-      div_one]
-  have h4z_tend : Tendsto (fun z : ℂ => 4 * z) (nhdsWithin (1 / 4) D) (𝓝 1) := by
-    have ht := ((continuous_const_mul (4 : ℂ)).continuousAt (x := (1 / 4 : ℂ))).tendsto.mono_left
-      (nhdsWithin_le_nhds (s := D))
-    simpa only [show (4 : ℂ) * (1 / 4) = 1 by norm_num] using ht
+  have hsqrt : Tendsto (fun z : ℂ => (1 - 4 * z) ^ ((1 / 2 : ℂ))) (nhdsWithin (1 / 4) D) (𝓝 0) := by
+    simpa only [Function.comp_def, Complex.zero_cpow (by norm_num : (1 / 2 : ℂ) ≠ 0)] using
+      (Complex.continuousAt_cpow_const_of_re_pos (z := (0 : ℂ)) (w := (1 / 2 : ℂ))
+        (Or.inl le_rfl) (by norm_num)).tendsto.comp
+        (sub_self (1 : ℂ) ▸ (tendsto_const_nhds (x := (1 : ℂ))).sub h4z)
   have hlim : Tendsto (fun z : ℂ => (1 - (1 - 4 * z) ^ ((1 / 2 : ℂ))) / (4 * z))
       (nhdsWithin (1 / 4) D) (𝓝 1) := by
-    have ht := (tendsto_const_nhds (x := (1 : ℂ)).sub hsqrt_tend).div h4z_tend one_ne_zero
-    rw [sub_zero, div_one] at ht
-    exact ht
+    have ht := (tendsto_const_nhds (x := (1 : ℂ)).sub hsqrt).div h4z one_ne_zero
+    rwa [sub_zero, div_one] at ht
   refine hlim.congr' ?_
-  have hne0 : ∀ᶠ z in nhdsWithin (1 / 4) D, z ≠ 0 :=
-    nhdsWithin_le_nhds (isOpen_ne.mem_nhds (by norm_num : (1 / 4 : ℂ) ≠ 0))
-  filter_upwards [hne0, self_mem_nhdsWithin] with z hz0 hzD
+  filter_upwards [nhdsWithin_le_nhds (isOpen_ne.mem_nhds hρ), self_mem_nhdsWithin] with z hz0 hzD
   rcases hzD with ⟨w, hw, rfl⟩
-  have h1w : 1 - 4 * ((1 / 4 : ℂ) * w) ≠ 0 := h1w_ne w hw
-  have hsq : ((1 - 4 * ((1 / 4 : ℂ) * w)) ^ ((1 / 2 : ℂ))) ^ 2 = 1 - 4 * ((1 / 4 : ℂ) * w) := by
+  have h1w : 1 - w ≠ 0 := sub_ne_zero.mpr hw.2.1.symm
+  have hsq : ((1 - w) ^ ((1 / 2 : ℂ))) ^ 2 = 1 - w := by
     rw [sq, ← Complex.cpow_add _ _ h1w]; norm_num
-  have hs_ne : (1 - 4 * ((1 / 4 : ℂ) * w)) ^ ((1 / 2 : ℂ)) ≠ 0 :=
-    cpow_ne_zero_iff.mpr (Or.inl h1w)
-  have hw0 : w ≠ 0 := right_ne_zero_of_mul hz0
+  have hs_ne : (1 - w) ^ ((1 / 2 : ℂ)) ≠ 0 := cpow_ne_zero_iff.mpr (Or.inl h1w)
   dsimp only [Pi.div_apply]
-  rw [catalanGF, ite_eq_right_iff.mpr fun h => absurd h hz0, neg_neg, mul_div_cancel_left₀ _ hρ]
-  have h4w : 4 * ((1 / 4 : ℂ) * w) = w := by ring
-  rw [h4w] at hsq hs_ne ⊢
-  field_simp [hz0, hw0, hs_ne]
+  rw [catalanGF, ite_eq_right_iff.mpr fun h => absurd h hz0, neg_neg, mul_div_cancel_left₀ _ hρ,
+    show (4 : ℂ) * ((1 / 4 : ℂ) * w) = w by ring]
+  field_simp [hz0, right_ne_zero_of_mul hz0, hs_ne]
   linear_combination -4 * hsq
 
 /-- **Catalan number asymptotic equivalence**
-(`[FlajoletSedgewick2009, Section VI.2, Figure VI.3 (p. 384) and Figure VI.5 (p. 388)]`):
+(`[FlajoletSedgewick2009, Section I.5, Example I.13, p. 67]`,
+`[FlajoletSedgewick2009, Section VI.2, Figure VI.3, p. 384]` and
+`[FlajoletSedgewick2009, Section VI.2, Figure VI.5, p. 388]`):
 `(catalan n : ℝ) ~ 4 ^ n / (√π * n ^ (3 / 2))` as `n → ∞`, proved by applying
 `singularity_transfer_isEquivalent` to `catalanGF z - 2`. -/
 theorem catalan_isEquivalent :
@@ -422,20 +342,18 @@ theorem catalan_isEquivalent :
     hasFPowerSeriesOnBall_catalan.hasFPowerSeriesAt.sub (hasFPowerSeriesAt_const (c := (2 : ℂ)))
   have htrans := singularity_transfer_isEquivalent (R := 2) (φ := Real.pi / 4)
     (ρ := (1 / 4 : ℂ)) (c := -2) (α := -(1 / 2 : ℂ))
-    (by norm_num) (by linarith [Real.pi_pos]) (by norm_num) (by norm_num) neg_half_ne_neg_nat
+    (by norm_num) (by linarith [Real.pi_pos]) (by norm_num) neg_half_ne_neg_nat
     (differentiableOn_catalanGF.sub (differentiableOn_const 2)) hp_sub
     catalanGF_sub_two_isEquivalent
-  refine isEquivalent_of_ofReal ?_
   have hleft : (fun n : ℕ => ((catalan n : ℝ) : ℂ)) =ᶠ[atTop] fun n =>
       (FormalMultilinearSeries.ofScalars ℂ (fun m => (catalan m : ℂ)) -
         constFormalMultilinearSeries ℂ ℂ (2 : ℂ)).coeff n := by
     filter_upwards [eventually_ge_atTop 1] with n hn
-    have hn0 : n ≠ 0 := by omega
     change ((catalan n : ℝ) : ℂ) =
       (FormalMultilinearSeries.ofScalars ℂ (fun m => (catalan m : ℂ))).coeff n -
         (constFormalMultilinearSeries ℂ ℂ (2 : ℂ)).coeff n
     rw [FormalMultilinearSeries.coeff_ofScalars, FormalMultilinearSeries.coeff,
-      constFormalMultilinearSeries_apply_of_ne_zero hn0]
+      constFormalMultilinearSeries_apply_of_ne_zero (by omega)]
     simp
   have hright : (fun n : ℕ => (-2 : ℂ) * (1 / 4 : ℂ)⁻¹ ^ n *
         ((n : ℂ) ^ (-(1 / 2 : ℂ) - 1) / Complex.Gamma (-(1 / 2 : ℂ)))) =ᶠ[atTop]
@@ -446,12 +364,11 @@ theorem catalan_isEquivalent :
       rw [show -(1 / 2 : ℂ) - 1 = -((3 / 2 : ℝ) : ℂ) by push_cast; norm_num, Complex.cpow_neg,
         ← Complex.ofReal_natCast, ← Complex.ofReal_cpow hn_pos.le, Complex.ofReal_inv]
     rw [show ((1 / 4 : ℂ)⁻¹) = (4 : ℂ) by norm_num, gamma_neg_one_half_eq, hpow]
-    have hpi_ne : (Real.sqrt Real.pi : ℂ) ≠ 0 :=
-      Complex.ofReal_ne_zero.mpr (Real.sqrt_pos.mpr Real.pi_pos).ne'
-    have hn32_ne : (((n : ℝ) ^ (3 / 2 : ℝ) : ℝ) : ℂ) ≠ 0 :=
-      Complex.ofReal_ne_zero.mpr (Real.rpow_pos_of_pos hn_pos _).ne'
     push_cast
-    field_simp [hpi_ne, hn32_ne]
-  exact hleft.trans_isEquivalent (htrans.trans hright.isEquivalent)
+    field_simp [Complex.ofReal_ne_zero.mpr (Real.sqrt_pos.mpr Real.pi_pos).ne',
+      Complex.ofReal_ne_zero.mpr (Real.rpow_pos_of_pos hn_pos _).ne']
+  have hC := (hleft.trans_isEquivalent (htrans.trans hright.isEquivalent)).isLittleO
+  exact Complex.isLittleO_ofReal_right.mp <| Complex.isLittleO_ofReal_left.mp <|
+    hC.congr' (.of_forall fun _ => by simp only [Pi.sub_apply, Complex.ofReal_sub]) .rfl
 
 end Cslib.Combinatorics.Analytic

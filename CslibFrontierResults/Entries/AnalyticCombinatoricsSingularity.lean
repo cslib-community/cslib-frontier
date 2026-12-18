@@ -66,12 +66,14 @@ register_result "flajolet-odlyzko-dominant-singularity-transfer" where
     Cslib.Combinatorics.Analytic.catalan_isEquivalent
   ]
   review := .recorded
-  scope := "Formalizes dominant-singularity asymptotic transfer for a single algebraic \
-    singularity at ρ ≠ 0: if f is holomorphic on the scaled Δ-domain (ρ * ·) '' deltaDomain R φ \
-    (1 < R, φ < π / 2) and f z ~ c * (1 - z / ρ) ^ (-α) as z → ρ within that domain with c ≠ 0 \
-    and α ∈ ℂ \\ {0, -1, -2, …}, then its Taylor coefficients at 0 satisfy \
+  scope := "Formalizes Corollary VI.1 scaled to ρ ≠ 0 (i.e., the single-term o-remainder case of \
+    Theorem VI.4): if f is holomorphic on the scaled Δ-domain (ρ * ·) '' deltaDomain R φ \
+    (1 < R, φ < π / 2) and f z ~ c * (1 - z / ρ) ^ (-α) as z → ρ within that domain with \
+    α ∈ ℂ \\ {0, -1, -2, …} (for arbitrary c ∈ ℂ), then its Taylor coefficients at 0 satisfy \
     p.coeff n ~ c * ρ⁻¹ ^ n * (n ^ (α - 1) / Γ(α)) as n → ∞. Corollaries apply this theorem to \
-    central binomial coefficients ((2 * n).choose n ~ 4 ^ n / √(π * n), Section VI.2, Figure VI.5, \
-    p. 388) and Catalan numbers (catalan n ~ 4 ^ n / (√π * n ^ (3 / 2)), Section VI.2, \
-    Figure VI.3, p. 384 and Figure VI.5, p. 388). Logarithmic scales, O-remainders, and multiple \
-    dominant singularities (Theorem VI.5) are not part of this entry."
+    central binomial coefficients ((2 * n).choose n ~ 4 ^ n / √(π * n), Section VI.1, Eq. (1), \
+    p. 377 and Section VI.2, Figure VI.5, p. 388) and Catalan numbers \
+    (catalan n ~ 4 ^ n / (√π * n ^ (3 / 2)), OGF in Section I.5, Example I.13, p. 67; asymptotics \
+    in Section VI.2, Figure VI.3, p. 384 and Figure VI.5, p. 388). Multi-term singular linear \
+    combinations σ of Theorem VI.4, logarithmic scales, O-remainders, and multiple dominant \
+    singularities (Theorem VI.5) are not part of this entry."
