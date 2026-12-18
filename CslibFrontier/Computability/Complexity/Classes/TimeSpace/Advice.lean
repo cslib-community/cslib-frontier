@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SublinearPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.DelimitedInput
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Tactic.EncLen
@@ -31,11 +32,11 @@ Input-length-clocked advice-bounded complexity classes over `Turing.MultiTapeTM`
 `Turing.MultiTapeNTM`: `TISPWithAdvice`, `DTIMEWithBoundedAdvice`, `NTIMEWithAdvice`, and
 `SigmaTwoTIMEWithAdvice`.
 
-Following the Karp–Lipton bounded-length convention [KarpLipton1980]
-([Arora and Barak, Definition 6.3][AroraBarak09]), an advice family `adv : ℕ → List Bool`
-satisfies `(adv n).length ≤ a n`, giving unconditional monotonicity in `a` (cf.
-`CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison`) while agreeing with
-exact-length advice at `a = 0`. (Compare `Cslib.Complexity.DTIMEWithAdvice` in
+Following Karp–Lipton's bounded-length advice convention `(adv n).length ≤ a n` [KarpLipton1980]
+(in contrast to exact-length advice `α_n ∈ {0, 1}^{a(n)}` as in
+[Arora and Barak, Chapter 6][AroraBarak09]), bounding advice length yields unconditional
+monotonicity in `a` (cf. `CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison`)
+while agreeing with exact-length advice at `a = 0`. (Compare `Cslib.Complexity.DTIMEWithAdvice` in
 `CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime`, which uses exact-length
 advice on `List Bool`.) Every class places the framed instance (or instance-certificate triple)
 **before** the unframed advice string (`encAdvicePair`, `encAdviceCertTriple`), clocking resources
@@ -75,7 +76,8 @@ advice never inflates bounds, matching `Cslib.Complexity.PWithInputClockedAdvice
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, §§5.4 & 6.3][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*,
+  §5.4 & Chapter 6][AroraBarak09]
 * [R. M. Karp, R. J. Lipton, *Some connections between nonuniform and uniform complexity
   classes*][KarpLipton1980]
 -/
@@ -328,17 +330,15 @@ theorem TISPWithAdvice_subset_DTIMEWithBoundedAdvice {t s a : ℕ → ℕ} :
     TISPWithAdvice enc t s a ⊆ DTIMEWithBoundedAdvice enc t a := by
   rintro A ⟨adv, hadv, c₁, c₂, B, hB, hmem⟩
   obtain ⟨k, hk⟩ := ComputableInTimeAndSpace.exists_space_linear hB
-  refine ⟨adv, hadv, (k + 1) * c₁, (k + 1) * c₂ + k, B, hk.mono (fun p => ?_) (fun p => ?_), hmem⟩
-  · have h1 : (k + 1) * c₁ * t (enc p.1).length =
-        k * (c₁ * t (enc p.1).length) + c₁ * t (enc p.1).length := by ring
-    have h2 : (k + 1) * c₂ = k * c₂ + c₂ := by ring
-    omega
-  · have h1 : (k + 1) * c₁ * t (enc p.1).length =
-        k * (c₁ * t (enc p.1).length) + c₁ * t (enc p.1).length := by ring
-    have h2 : (k + 1) * c₂ = k * c₂ + c₂ := by ring
-    have h3 : k * (c₁ * t (enc p.1).length + c₂) =
-        k * (c₁ * t (enc p.1).length) + k * c₂ := by ring
-    omega
+  refine ⟨adv, hadv, (k + 1) * c₁, (k + 1) * c₂ + k, B,
+    hk.mono (fun _ => Nat.add_le_add
+        (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ (Nat.succ_pos k))) (by nlinarith))
+      (fun _ => by
+        rw [Nat.mul_add, ← Nat.mul_assoc, Nat.add_assoc]
+        exact Nat.add_le_add
+          (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.le_succ k)))
+          (Nat.add_le_add_right (Nat.mul_le_mul_right _ (Nat.le_succ k)) k)),
+    hmem⟩
 
 /-- Every deterministic advice-bounded machine is a nondeterministic one. -/
 theorem DTIMEWithBoundedAdvice_subset_NTIMEWithAdvice {t a : ℕ → ℕ} :
@@ -538,19 +538,9 @@ private lemma computableInO_adviceCert_block (second : Bool) :
 private lemma checkChoices_advicePair_take {k : ℕ} {State : Type} [Finite State]
     (ntm : MultiTapeNTM k Bool State) (x : α) (w blk : List Bool) :
     ntm.checkChoices encBits (delimit (enc x) ++ w.take blk.length, blk) =
-      ntm.checkChoices (encAdvicePair enc) ((x, w), blk) := by
-  simp only [MultiTapeNTM.checkChoices, encBits_apply, encAdvicePair, encProd_apply]
-  congr 1
-  rcases le_or_gt w.length blk.length with hle | hlt
-  · rw [List.take_of_length_le hle]
-  · have hcat : delimit (enc x) ++ w =
-        (delimit (enc x) ++ w.take blk.length) ++ w.drop blk.length := by
-      rw [List.append_assoc, List.take_append_drop]
-    have hEq := MultiTapePTM.runClosedCoins_append_of_length_le ntm.choiceTable
-      (delimit (enc x) ++ w.take blk.length) (w.drop blk.length) blk (by
-        simp only [List.length_append, List.length_take_of_le hlt.le]
-        omega)
-    rw [hcat, hEq]
+      ntm.checkChoices (encAdvicePair enc) ((x, w), blk) :=
+  congrArg (fun l => decide (l = [true]))
+    (ntm.choiceTable.runClosedCoins_append_take blk (delimit (enc x)) w)
 
 private lemma mul_add_le_of_mul_sum {M c₁ c₂ n L : ℕ}
     (hL : M * (c₁ + c₂) * n + M * (c₁ + c₂) ≤ L) : M * (c₁ * n + c₂) ≤ L := by
@@ -633,26 +623,18 @@ private lemma adviceSub_windowed_bound {t s a m B τ : ℕ → ℕ} {C : ℕ}
       (B (enc p.val.1).length + 1) * ((B (enc p.val.1).length).size + 1) ≤
       (2 * C) * τ (enc p.val.1).length + (2 * C) := by
   rcases p with ⟨⟨x, w⟩, hw⟩
-  dsimp only at hw ⊢
+  dsimp only at hw
   set n := (enc x).length
   have hlen : (encAdvicePair enc (x, w)).length ≤ 2 * (n + a n) + 1 := by enc_len
-  have hsz : (encAdvicePair enc (x, w)).length.size ≤ (n + a n).size + 1 := by
-    refine (Nat.size_le_size hlen).trans ?_
-    rw [Nat.size_le, pow_succ']
-    have := Nat.lt_size_self (n + a n)
-    omega
-  have hmul : (m n + 1) *
-      (min (s n) (t n) + min (encAdvicePair enc (x, w)).length.size (t n).size + 2) ≤
-      2 * ((m n + 1) * (min (s n) (t n) + min (n + a n).size (t n).size + 2)) := by
-    have h1 : min (s n) (t n) + min (encAdvicePair enc (x, w)).length.size (t n).size + 2 ≤
-        2 * (min (s n) (t n) + min (n + a n).size (t n).size + 2) := by omega
-    calc (m n + 1) * _
-        ≤ (m n + 1) * (2 * (min (s n) (t n) + min (n + a n).size (t n).size + 2)) :=
-          Nat.mul_le_mul_left _ h1
-      _ = 2 * ((m n + 1) * (min (s n) (t n) + min (n + a n).size (t n).size + 2)) := by ring
-  have hCn := hC n
-  have h2C : 2 * C * τ n + 2 * C = 2 * (C * τ n + C) := by ring
-  omega
+  have hsz : (encAdvicePair enc (x, w)).length.size ≤ (n + a n).size + 1 :=
+    (Nat.size_le_size hlen).trans (Nat.size_le.mpr (by
+      rw [pow_succ']
+      have := Nat.lt_size_self (n + a n)
+      omega))
+  have hmul := Nat.mul_le_mul_left (m n + 1)
+    (show min (s n) (t n) + min (encAdvicePair enc (x, w)).length.size (t n).size + 2 ≤
+        2 * (min (s n) (t n) + min (n + a n).size (t n).size + 2) by omega)
+  nlinarith [hC n]
 
 /-- **Advice-preserving windowed speedup with arbitrary block split `(m, B)`.** If `t n ≤ m n * B n`
 and `a n + (m n + 1) · (min (s n) (t n) + min (log (n + a n)) (log (t n)) + 2) + (B n + 1) ·`
@@ -674,36 +656,28 @@ theorem TISPWithAdvice_subset_SigmaTwoTIMEWithAdvice_of_split {t s a m B τ : �
       (encAdvicePair enc)
   let Bβ : Set β := Subtype.val ⁻¹' Bset
   have hBβ : ComputableInOWithOutput (indicator Bβ) encβ encBool
-      (fun p => t (enc p.val.1).length) (fun p => s (enc p.val.1).length) := by
-    have hind : indicator Bβ = indicator Bset ∘ Subtype.val := by
-      funext p
-      by_cases hp : p.val ∈ Bset <;> simp [Bβ, indicator, hp]
-    exact hind ▸ hB.of_encIn_eq Subtype.val fun _ => rfl
+      (fun p => t (enc p.val.1).length) (fun p => s (enc p.val.1).length) :=
+    (show indicator Bβ = indicator Bset ∘ Subtype.val from
+      funext fun p => by by_cases hp : p.val ∈ Bset <;> simp [Bβ, indicator, hp]) ▸
+    hB.of_encIn_eq Subtype.val fun _ => rfl
   obtain ⟨V, cv, hV, hVmem⟩ := exists_windowedSpeedup_verifier (enc := encβ) hBβ
     (fun p => hsplit (enc p.val.1).length) ⟨2 * C, adviceSub_windowed_bound hC⟩
   obtain ⟨g, hg, hgV⟩ := hV.exists_linear_words_eq_of_time_le 1
-  have hVadv : ComputableInOWithOutput
-      (fun z : (α × (List Bool × List Bool)) × List Bool =>
-        g (encCertTriple (encAdvicePair enc) ((z.1.1, z.2.take z.1.2.1.length), z.1.2)))
-      (encAdviceCertTriple enc) encBool
-      (fun z => (encCertTriple enc z.1).length) (fun z => (encCertTriple enc z.1).length) :=
-    hg.comp_linear ((ComputableInOWithOutput.of_eq (encMid := encBits) fun _ => rfl).comp_linear
-      computableInO_adviceCertTriple_cut)
-  refine ⟨adv, hadv, _, max cv C, hVadv, fun x L hL => ?_⟩
+  refine ⟨adv, hadv,
+    fun z => g (encCertTriple (encAdvicePair enc) ((z.1.1, z.2.take z.1.2.1.length), z.1.2)),
+    max cv C, hg.comp_linear ((ComputableInOWithOutput.of_eq (encMid := encBits)
+      fun _ => rfl).comp_linear computableInO_adviceCertTriple_cut), fun x L hL => ?_⟩
   have hcv : cv * τ (enc x).length + cv ≤ L := by nlinarith [le_max_left cv C]
-  have haL : (adv (enc x).length).length ≤ L := by
-    have h1 := hadv (enc x).length
-    have h2 := hC (enc x).length
-    have h3 := Nat.mul_le_mul_right (τ (enc x).length) (le_max_right cv C)
-    have h4 := le_max_right cv C
-    omega
+  have haL : (adv (enc x).length).length ≤ L :=
+    ((hadv _).trans ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (hC _)))).trans
+      ((Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_right cv C)) (le_max_right cv C)).trans hL)
   let px : β := ⟨(x, adv (enc x).length), hadv (enc x).length⟩
   rw [hmem x, show ((x, adv (enc x).length) ∈ Bset) ↔ px ∈ Bβ from Iff.rfl, hVmem px L hcv]
   refine exists_congr fun u => and_congr_right fun hu => forall_congr' fun v =>
     forall_congr' fun _ => ?_
+  dsimp only
   rw [hu, List.take_of_length_le haL]
-  have heq := hgV (px, (u, v)) (by omega)
-  exact heq ▸ Iff.rfl
+  exact (hgV (px, (u, v)) (by omega)) ▸ Iff.rfl
 
 /-- **Balanced advice-preserving windowed speedup:** balancing `m = ⌊√((t + 1) / W)⌋ + 1` blocks
 of `B = ⌈t / m⌉` steps with checkpoint width `W = min s t + min (log (n + a)) (log t) + 2` gives

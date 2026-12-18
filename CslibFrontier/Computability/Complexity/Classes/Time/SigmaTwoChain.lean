@@ -677,10 +677,9 @@ private theorem chainTest_complete {π σ : Type} {eP : π ↪ List Bool} {eS : 
       cvVerdict rG
         ((List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten)
         (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) = true := by
+  have hLD : D * tVal + D ≤ L := by nlinarith
   have hL2 : 2 * (D * tVal + D + 1) ≤ L := by nlinarith
-  have hLD : D * tVal + D ≤ L := by omega
-  have hLt : tVal ≤ L := by nlinarith
-  set f := step a bw with hf
+  set f := step a bw
   set l := (List.range m).map fun i => f^[i + 1] s₀ with hl
   simp only [length_encProd, encBits_apply] at hpre
   set u := delimit bw ++ (delimit (encList eS l) ++
@@ -699,17 +698,14 @@ private theorem chainTest_complete {π σ : Type} {eP : π ↪ List Bool} {eS : 
   rcases rest with _ | ⟨w', r⟩
   · have him : leadingTrues v = m := by
       by_contra hne
-      have hlt : leadingTrues v + 1 < ((List.range (m + 1)).map fun i => eS (f^[i] s₀)).length := by
-        simp only [List.length_map, List.length_range]
-        omega
-      exact nomatch hr.trans (List.drop_eq_getElem_cons hlt)
-    let clk := (List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten
-    have hg := heqG clk (P a, f^[m] s₀)
-      (mul_succ_le_clock hTg (hlen ▸ hLt) (by enc_len))
-    simp only [encProd_apply, encBool_apply, hgoalm] at hg
+      exact nomatch hr.trans (List.drop_eq_getElem_cons (by simp; omega))
+    have hg := heqG
+      ((List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten)
+      (P a, f^[m] s₀) (mul_succ_le_clock hTg (hlen ▸ (by nlinarith : tVal ≤ L)) (by enc_len))
     rw [cvVerdict_single hR, hw, him]
-    change decide ((rG (clk, delimit (eP (P a)) ++ eS (f^[m] s₀))).take 2 = [true]) = true
-    simp [hg]
+    exact show decide ((rG (_, encProd eP eS (P a, f^[m] s₀))).take 2 = [true]) = true by
+      rw [hg, hgoalm]
+      rfl
   · obtain ⟨hi', hw', -⟩ := drop_map_range_eq_cons hr.symm
     rw [cvVerdict_cons_cons hR]
     exact htst u v (hlen ▸ hLD) (hv.trans hlen.symm) hu₁ (by omega) ⟨r, by rw [hR, hw, hw']⟩
@@ -719,7 +715,7 @@ every universal block `v` of length `L`, then its framed entries are the honest 
 final iterate satisfies `goal`. -/
 private theorem chainTest_sound {π σ : Type} {eP : π ↪ List Bool} {eS : σ ↪ List Bool}
     {A : Set α} {P : α → π} {s₀ : σ} {step : α → List Bool → σ → σ} {goal : π × σ → Bool}
-    {rG : List Bool × List Bool → List Bool} {cG D c₀ : ℕ}
+    {rG : List Bool × List Bool → List Bool} {c₀ : ℕ} {clk : List Bool}
     {test : VerifierInput (α × List Bool) → Bool}
     (hpreG : ∀ clk x, rG (clk, encProd eP eS x) <+: encBool (goal x))
     (hsound : ∀ a bw m, goal (P a, (step a bw)^[m] s₀) = true → a ∈ A)
@@ -734,13 +730,11 @@ private theorem chainTest_sound {π σ : Type} {eP : π ↪ List Bool} {eS : σ 
       w' = eS ((step a (undelimit u))^[k + 1] s₀))
     {u : List Bool} (hu : u.length = L)
     (hV : ∀ v : List Bool, v.length = L →
-      cvVerdict rG
-        ((List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten)
-        (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) = true) :
+      cvVerdict rG clk (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) = true) :
     a ∈ A := by
-  set bw := undelimit u with hbw
-  set E := undelimit (dropDelimited u) with hE
-  set f := step a bw with hf
+  set bw := undelimit u
+  set E := undelimit (dropDelimited u)
+  set f := step a bw
   have hEL : 2 * E.length ≤ L := by
     have := length_undelimit_add_dropDelimited_le (dropDelimited u)
     have := length_dropDelimited_le u
@@ -752,27 +746,22 @@ private theorem chainTest_sound {π σ : Type} {eP : π ↪ List Bool} {eS : σ 
     induction k with
     | zero => rfl
     | succ k ih =>
-      have ihk := ih (by omega)
       obtain ⟨w', r, hwr⟩ : ∃ w' r, (frames E).drop k = w' :: r :=
         ⟨_, _, List.drop_eq_getElem_cons (by omega)⟩
-      rw [hwr] at ihk
+      have ihk := hwr ▸ ih (by omega)
       have hbound := add_two_mul_length_le_of_drop_frames hwr
-      have hw' : w' = eS (f^[k + 1] s₀) := by
-        refine hstep u (hu.symm ▸ hL₀) k w' r ihk (by omega) fun v hv hk => ?_
-        have h := hV v (hv.trans hu)
-        have hR : cvRest (eS s₀) u v = eS (f^[k] s₀) :: w' :: r := by rwa [cvRest, hk]
-        rwa [cvVerdict_cons_cons hR] at h
+      have hw' : w' = eS (f^[k + 1] s₀) :=
+        hstep u (hu.symm ▸ hL₀) k w' r ihk (by omega) fun v hv hk => by
+          have h := hV v (hv.trans hu)
+          rwa [cvVerdict_cons_cons (by rwa [cvRest, hk] : cvRest (eS s₀) u v = _)] at h
       rw [← List.tail_drop, ihk, List.tail_cons, hw', ← List.tail_drop, hwr, List.tail_cons]
-  set m := (frames E).length with hm
+  set m := (frames E).length
   have hR : cvRest (eS s₀) u (pick m 0 L) = [eS (f^[m] s₀)] := by
     rw [cvRest, pick, leadingTrues_pickCert, hchain m le_rfl, List.drop_length]
-  have hmE := length_frames_le E
-  have hlast := hV (pick m 0 L) (length_pick (by omega))
+  have hlast := hV (pick m 0 L) (length_pick (by have := length_frames_le E; omega))
   simp only [cvVerdict_single hR, decide_eq_true_iff] at hlast
-  let clk := (List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten
-  have hpre := hpreG clk (P a, f^[m] s₀)
-  simp only [encProd_apply, encBool_apply] at hpre
-  change (rG (clk, delimit (eP (P a)) ++ eS (f^[m] s₀))).take 2 = [true] at hlast
+  have hpre : rG (clk, delimit (eP (P a)) ++ eS (f^[m] s₀)) <+: [goal (P a, f^[m] s₀)] :=
+    hpreG clk (P a, f^[m] s₀)
   rw [List.take_of_length_le (hpre.length_le.trans (by simp))] at hlast
   obtain ⟨r, hr⟩ := hlast ▸ hpre
   exact hsound a bw m (List.cons.inj hr).1.symm
@@ -826,18 +815,15 @@ private theorem exists_chainTest_verifier {π σ : Type} {eP : π ↪ List Bool}
     ((ComputableInOWithOutput.snd encBits encBits).comp_linear (ComputableInOWithOutput.snd enc _))
   obtain ⟨g, hg, hgV⟩ := (hframe.comp' hinput).exists_linear_eq_of_time_le (3 * K + 8)
   refine ⟨g, 2 * D + 10 + c₀, hg, fun a L hL => ?_⟩
-  have hT : ∀ u v : List Bool, u.length = L → v.length = L →
+  have hT (u v : List Bool) (hu : u.length = L) (hv : v.length = L) :
       g (a, (u, v)) = cvVerdict rG
         ((List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten)
         (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) := by
-    intro u v hu hv
     refine hgV (a, (u, v)) ?_
     obtain ⟨hTP, hPlen⟩ := hK a
-    have ht : t a ≤ L :=
-      (Nat.le_mul_of_pos_left _ (by omega)).trans ((Nat.le_add_right _ _).trans hL)
-    have hX : (enc a).length + t a ≤
-        (encProd enc (encProd encBits encBits) (a, (u, v))).length := by enc_len
-    have hKX := Nat.mul_le_mul_left K hX
+    have ht : t a ≤ L := by nlinarith
+    have hKX := Nat.mul_le_mul_left K (by enc_len :
+      (enc a).length + t a ≤ (encProd enc (encProd encBits encBits) (a, (u, v))).length)
     rw [Nat.add_mul, Nat.mul_assoc]
     enc_len [eV_apply, Function.comp_apply, Function.Embedding.toFun_eq_coe] at hKX ⊢
   refine ⟨fun ha => ?_, fun ⟨u, hu, hV⟩ => ?_⟩
