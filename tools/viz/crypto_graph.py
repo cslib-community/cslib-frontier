@@ -141,17 +141,17 @@ _DECL_HEADER_RE = re.compile(
 )
 _SCOPE_RE = re.compile(r"^(namespace|section|end)(?:\s+([A-Za-z_][\w.'₀-₉]*))?\s*(?:--.*)?$")
 _THM_HEAD_RE = re.compile(
-    r"^(?:(?:private|protected|public|noncomputable|scoped|local)\s+)*(?:theorem|lemma)\b"
+    r"^(?:@\[[^\]\n]*\]\s*)*"
+    r"(?:(?:private|protected|public|noncomputable|scoped|local)\s+)*"
+    r"(?:theorem|lemma)\s+(?:«([^»]+)»|([A-Za-z_][\w.'₀-₉⁰-⁹ₐ-ₜ!?]*))"
 )
-_CERT_THM_RE = re.compile(
-    r"^(?:(?:private|protected|public|noncomputable|scoped|local)\s+)*(?:theorem|lemma)\s+"
-    r"(?:[\w.']*\.)?((?:isPPT|isOraclePPT|isTidyOraclePPT|computableIn|computableTidilyIn|"
-    r"isPolyTime|isEfficient|efficient)[\w.']*)\b",
-    re.M | re.I,
+_NEXT_DECL_RE = re.compile(
+    r"(?:@\[|(?:private|protected|public|noncomputable|scoped|local)\b|"
+    r"(?:theorem|lemma|def|abbrev|opaque|structure|inductive|class|instance|namespace|section|end)\b)"
 )
-_CERT_CONCLUSION_RE = re.compile(
-    r"\b(?:IsPPT|IsPPTOn|IsOraclePPT|IsOraclePPTOn|IsTidyOraclePPT|ComputableIn|"
-    r"ComputableTidilyIn|IsPolyTime|IsEfficient)\b"
+_CERT_HEAD_RE = re.compile(
+    r"^(?:[\w.']*\.)?(?:IsPPT(?!Test\b)|IsOraclePPT|IsTidyOraclePPT|"
+    r"ComputableIn|ComputableTidilyIn|IsPolyTime|IsEfficient|Efficient)[\w']*"
 )
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.']*")
 _WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_']*")
@@ -178,6 +178,256 @@ _SECURITY_TEST_RE = re.compile(
     r"not_[a-zA-Z0-9_]+_const|broken|counterexample|soundness)",
     re.I,
 )
+
+
+def _strip_lean_comments(text: str) -> str:
+    """Strip `--` line comments and nested `/- ... -/` block comments while preserving newlines."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    block = 0
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if block > 0:
+            if text.startswith("/-", i):
+                block += 1
+                out.append("  ")
+                i += 2
+            elif text.startswith("-/", i):
+                block -= 1
+                out.append("  ")
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+            continue
+        if in_str:
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i : i + 2])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+        if text.startswith("--", i):
+            nl = text.find("\n", i)
+            if nl < 0:
+                break
+            out.append("\n")
+            i = nl + 1
+            continue
+        if text.startswith("/-", i):
+            block = 1
+            out.append("  ")
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _extract_final_conclusion(type_expr: str) -> str:
+    """Extract the head conclusion expression after peeling top-level `∀ ...,` and `→` arrows."""
+    s = type_expr.strip()
+    while s.startswith("(") and s.endswith(")"):
+        depth = 0
+        balanced = True
+        for idx, ch in enumerate(s):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and idx < len(s) - 1:
+                    balanced = False
+                    break
+        if balanced and depth == 0:
+            s = s[1:-1].strip()
+        else:
+            break
+    paren = brack = brace = angle = 0
+    in_str = False
+    in_forall = False
+    last_sep = 0
+    i, n = 0, len(s)
+    while i < n:
+        ch = s[i]
+        if in_str:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            i += 1
+            continue
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "[":
+            brack += 1
+        elif ch == "]":
+            brack = max(0, brack - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "⟨":
+            angle += 1
+        elif ch == "⟩":
+            angle = max(0, angle - 1)
+        elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
+            if ch == "∀" or (
+                s.startswith("forall", i)
+                and (i == 0 or not (s[i - 1].isalnum() or s[i - 1] == "_"))
+                and (i + 6 >= n or not (s[i + 6].isalnum() or s[i + 6] == "_"))
+            ):
+                in_forall = True
+            elif in_forall and ch == ",":
+                in_forall = False
+                last_sep = i + 1
+            elif ch == "→":
+                last_sep = i + 1
+            elif s.startswith("->", i):
+                last_sep = i + 2
+                i += 2
+                continue
+        i += 1
+    tail = s[last_sep:].strip()
+    if not tail or tail.startswith("¬"):
+        return ""
+    paren = brack = brace = angle = 0
+    in_str = False
+    for idx, ch in enumerate(tail):
+        if in_str:
+            if ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+            continue
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "[":
+            brack += 1
+        elif ch == "]":
+            brack = max(0, brack - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "⟨":
+            angle += 1
+        elif ch == "⟩":
+            angle = max(0, angle - 1)
+        elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
+            if ch in ("↔", "=") or tail.startswith("<->", idx):
+                return ""
+    return tail
+
+
+def _extract_theorem_signatures(clean_text: str) -> list[tuple[str, str, str]]:
+    """Return `(name, full_sig, final_conclusion)` for top-level theorems/lemmas in `clean_text`."""
+    out: list[tuple[str, str, str]] = []
+    lines = clean_text.splitlines(keepends=True)
+    offsets: list[int] = []
+    pos = 0
+    for ln in lines:
+        offsets.append(pos)
+        pos += len(ln)
+    n = len(clean_text)
+    for idx, ln in enumerate(lines):
+        if not ln or ln[0] in (" ", "\t", "\n", "\r"):
+            continue
+        m = _THM_HEAD_RE.match(ln)
+        if not m:
+            continue
+        name = (m.group(1) or m.group(2) or "").strip()
+        start = offsets[idx]
+        i = start + m.end()
+        limit = min(n, start + 6000)
+        paren = brack = brace = angle = 0
+        in_str = False
+        colon_pos = -1
+        end = limit
+        while i < limit:
+            ch = clean_text[i]
+            if in_str:
+                if ch == "\\" and i + 1 < limit:
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_str = False
+                i += 1
+                continue
+            if ch == '"':
+                in_str = True
+                i += 1
+                continue
+            if ch == "(":
+                paren += 1
+            elif ch == ")":
+                paren = max(0, paren - 1)
+            elif ch == "[":
+                brack += 1
+            elif ch == "]":
+                brack = max(0, brack - 1)
+            elif ch == "{":
+                brace += 1
+            elif ch == "}":
+                brace = max(0, brace - 1)
+            elif ch == "⟨":
+                angle += 1
+            elif ch == "⟩":
+                angle = max(0, angle - 1)
+            elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
+                if clean_text.startswith(":=", i):
+                    end = i
+                    break
+                if (
+                    ch == ":"
+                    and colon_pos < 0
+                    and not clean_text.startswith("::", i)
+                    and (i == 0 or clean_text[i - 1] != ":")
+                ):
+                    colon_pos = i
+                if (
+                    clean_text.startswith("where", i)
+                    and (i == 0 or not (clean_text[i - 1].isalnum() or clean_text[i - 1] == "_"))
+                    and (i + 5 >= limit or not (clean_text[i + 5].isalnum() or clean_text[i + 5] == "_"))
+                ):
+                    end = i
+                    break
+                if (
+                    clean_text.startswith("by", i)
+                    and (i == 0 or not (clean_text[i - 1].isalnum() or clean_text[i - 1] == "_"))
+                    and (i + 2 >= limit or not (clean_text[i + 2].isalnum() or clean_text[i + 2] == "_"))
+                ):
+                    end = i
+                    break
+                if ch == "\n" and i + 1 < limit and clean_text[i + 1] not in (" ", "\t", "\r", "\n", "|"):
+                    if _NEXT_DECL_RE.match(clean_text, i + 1):
+                        end = i
+                        break
+            i += 1
+        full_sig = clean_text[start:end]
+        concl = ""
+        if 0 <= colon_pos < end:
+            concl = _extract_final_conclusion(clean_text[colon_pos + 1 : end])
+        out.append((name, full_sig, concl))
+    return out
 
 
 def _md_cells(line: str) -> list[str]:
@@ -864,9 +1114,10 @@ def _scan_crypto_tests(repo_root: Path, crypto_mods: set[str], extra_files: set[
     for tf in test_files:
         rel = tf.relative_to(repo_root).as_posix()
         txt = tf.read_text(encoding="utf-8", errors="replace")
+        clean_txt = _strip_lean_comments(txt)
         imps = [
             m.removeprefix("CslibFrontier.")
-            for m in _LEAN_IMPORT_RE.findall(txt)
+            for m in _LEAN_IMPORT_RE.findall(clean_txt)
             if m.startswith("CslibFrontier.Crypto")
         ]
         # Skip top-level umbrella drivers that re-export the entire test suite.
@@ -939,6 +1190,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         rel = fpath.relative_to(repo_root).as_posix()
         short_mod = rel[len("CslibFrontier/") : -5].replace("/", ".")
         text = fpath.read_text(encoding="utf-8", errors="replace")
+        clean_text = _strip_lean_comments(text)
         heading, doc = _extract_module_doc(text)
         decls = _scan_decls(text)
         for full, _, _, is_priv in decls:
@@ -950,27 +1202,23 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
 
         imps = [
             m.removeprefix("CslibFrontier.")
-            for m in _LEAN_IMPORT_RE.findall(text)
+            for m in _LEAN_IMPORT_RE.findall(clean_text)
             if m.startswith("CslibFrontier.Crypto")
         ]
         raw_import_edges += len(imps)
 
-        # Detect direct source-level PPT certification theorems.
-        direct_certs = list(dict.fromkeys(_CERT_THM_RE.findall(text)))
-        lines = text.splitlines()
+        # Parse comment-stripped theorem/lemma signatures and inspect ONLY conclusions
+        # after top-level `:` (and after top-level `∀`/`→`) for direct PPT certificates.
+        thm_sigs = _extract_theorem_signatures(clean_text)
+        direct_certs: list[str] = []
         sig_chunks: list[str] = []
-        for idx, ln in enumerate(lines):
-            if _THM_HEAD_RE.match(ln):
-                chunk = "\n".join(lines[idx : idx + 8])
-                sig_chunks.append(chunk)
-                if not direct_certs and _CERT_CONCLUSION_RE.search(chunk):
-                    dm = _DECL_HEADER_RE.match(ln)
-                    if dm:
-                        nm = (dm.group(3) or dm.group(4) or "").strip()
-                        if nm and nm not in direct_certs:
-                            direct_certs.append(nm)
+        for nm, full_sig, final_concl in thm_sigs:
+            sig_chunks.append(full_sig)
+            if final_concl and _CERT_HEAD_RE.match(final_concl):
+                if nm and nm not in direct_certs:
+                    direct_certs.append(nm)
 
-        # Match explicit assumption references inside theorem/lemma signatures.
+        # Match explicit assumption references inside parsed theorem/lemma signatures.
         assump_refs: set[str] = set()
         if sig_chunks and assumptions_raw:
             sig_blob = "\n".join(sig_chunks)
@@ -989,7 +1237,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
                     cands = leaf_to_assumps.get(parts[-1])
                     if cands:
                         if file_words is None:
-                            file_words = set(_WORD_RE.findall(text))
+                            file_words = set(_WORD_RE.findall(clean_text))
                         for owner, aname in cands:
                             if owner and owner in file_words:
                                 assump_refs.add(aname)
@@ -1001,7 +1249,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
                             assump_refs.add(aname)
                         else:
                             if file_words is None:
-                                file_words = set(_WORD_RE.findall(text))
+                                file_words = set(_WORD_RE.findall(clean_text))
                             if owner in file_words:
                                 assump_refs.add(aname)
 
@@ -1104,22 +1352,30 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
     nodes_by_id: dict[str, dict] = {}
     comp_direct_assumps: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     comp_witness_assumps: dict[str, set[str]] = defaultdict(set)
+    comp_witness_via_assumps: dict[str, set[str]] = defaultdict(set)
+    comp_witness_gap_assumps: dict[str, set[str]] = defaultdict(set)
 
-    # Connect witness headlines/reasons to named assumptions too.
+    # Connect witness headlines/reasons to named assumptions too, preserving witness kind.
     for wdecl, winfo in witnesses.items():
         ck = winfo["componentId"].removeprefix("component:") if winfo["componentId"] else ""
         if not ck:
             continue
+        wkind = winfo["kind"]
         hay = f"{winfo['headline']} {winfo['why']}"
+        matched_a: set[str] = set()
         for tok in _IDENT_RE.findall(hay):
             if tok in exact_to_assump:
-                for aname in exact_to_assump[tok]:
-                    comp_witness_assumps[ck].add(aname)
+                matched_a.update(exact_to_assump[tok])
             elif "." in tok:
                 two = ".".join(tok.split(".")[-2:])
                 if two in exact_to_assump:
-                    for aname in exact_to_assump[two]:
-                        comp_witness_assumps[ck].add(aname)
+                    matched_a.update(exact_to_assump[two])
+        for aname in matched_a:
+            comp_witness_assumps[ck].add(aname)
+            if wkind == "via_certified_program":
+                comp_witness_via_assumps[ck].add(aname)
+            elif wkind == "gap":
+                comp_witness_gap_assumps[ck].add(aname)
 
     direct_certified_module_total = 0
     for ck in sorted(comp_mods):
@@ -1292,17 +1548,24 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         if dst_id not in valid_ids:
             continue
         dst_node = nodes_by_id[dst_id]
-        w_assumps = comp_witness_assumps.get(ck, set())
+        w_via_assumps = comp_witness_via_assumps.get(ck, set())
+        w_gap_assumps = comp_witness_gap_assumps.get(ck, set())
         for aname in sorted(comp_direct_assumps[ck]):
             src_id = f"assumption:{aname}"
             if src_id not in valid_ids:
                 continue
+            src_node = nodes_by_id[src_id]
             ev_mods = sorted(comp_direct_assumps[ck][aname])
-            ekind = (
-                "reduction"
-                if (aname in w_assumps or dst_node["pptStatus"] in ("certified", "gap"))
-                else "assumes"
-            )
+            is_vocab = src_node.get("assumptionStatus") == "vocabulary"
+            has_colocated_cert = any(bool(mod_info[m]["directCerts"]) for m in ev_mods if m in mod_info)
+            if is_vocab:
+                ekind = "assumes"
+            elif aname in w_gap_assumps or (dst_node["pptStatus"] == "gap" and (has_colocated_cert or dst_node["pptStats"]["gap"] > 0)):
+                ekind = "reduction-gap"
+            elif aname in w_via_assumps or has_colocated_cert:
+                ekind = "reduction"
+            else:
+                ekind = "assumes"
             edges_list.append({
                 "source": src_id,
                 "target": dst_id,
@@ -1444,8 +1707,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             aid for aid in exact_set
             if nodes_by_id[aid].get("assumptionStatus") != "vocabulary"
         )
-        if non_vocab_exact:
-            nd["exactAssumptions"] = non_vocab_exact
+        nd["exactAssumptions"] = non_vocab_exact
         for aid in exact_set:
             exact_dep_counts[aid] += 1
 
@@ -1752,8 +2014,9 @@ and downstream dependents.</p>
       <span class="cg-legend-item"><span class="cg-swatch" style="background:var(--s1)"></span>Primitive</span>
       <span class="cg-legend-item"><span class="cg-swatch" style="background:var(--s3)"></span>Protocol</span>
       <span class="cg-legend-item"><span class="cg-swatch" style="background:var(--s4)"></span>Standard / Spec</span>
-      <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--s7)"></span>Assumes</span>
-      <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--good)"></span>PPT reduction</span>
+      <span class="cg-legend-item"><span class="cg-line-swatch" style="border-top:2px dashed var(--s7);background:transparent;height:0"></span>Assumes</span>
+      <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--good)"></span>Certified PPT reduction</span>
+      <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--critical)"></span>PPT gap reduction</span>
       <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--axis)"></span>Module import</span>
     </div>
   </section>
@@ -1796,15 +2059,11 @@ def write_crypto_graph_page(
     repo_root = Path(repo_root).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Always keep crypto-graph.js fresh; copy shared viz.css / viz.js if missing.
-    cg_js = ASSETS / "crypto-graph.js"
-    if cg_js.is_file():
-        shutil.copyfile(cg_js, out_dir / "crypto-graph.js")
-    for shared in ("viz.css", "viz.js"):
-        src = ASSETS / shared
-        dst = out_dir / shared
-        if src.is_file() and not dst.exists():
-            shutil.copyfile(src, dst)
+    # Always keep crypto-graph.js and shared viz.css / viz.js fresh (matching pages.build).
+    for asset in ("crypto-graph.js", "viz.css", "viz.js"):
+        src = ASSETS / asset
+        if src.is_file():
+            shutil.copyfile(src, out_dir / asset)
 
     head_sha, head_ts = _git_head_meta(repo_root)
     meta = {

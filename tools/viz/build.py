@@ -219,6 +219,8 @@ def main() -> int:
         ap.error("--fetch-agent-activity needs --fetch-prs with a GitHub token")
 
     if args.only == ["crypto_graph"]:
+        if args.ref != "HEAD":
+            ap.error("--only crypto_graph reads the working tree and requires --ref HEAD")
         t0 = time.time()
         repo_root = crypto_graph.resolve_repo_root(args.repo)
         out_html = crypto_graph.write_crypto_graph_page(
@@ -342,11 +344,17 @@ def main() -> int:
     written = pages.build(args.out, H, census, charts, SECTIONS, args.repo_url, pr_recs, agents,
                           stats_data=stats_data)
     head = H.commits[-1]
+    if args.ref != "HEAD":
+        print("warning: crypto-graph.html scans the working tree; stamping working-tree HEAD",
+              file=sys.stderr, flush=True)
+        cg_sha, cg_time = None, None
+    else:
+        cg_sha, cg_time = head.sha, head.time
     cg_path = crypto_graph.write_crypto_graph_page(
         args.out,
         H.repo,
-        sha=head.sha,
-        timestamp=head.time,
+        sha=cg_sha,
+        timestamp=cg_time,
         repo_url=args.repo_url,
         lean=bool(census),
         prs=pr_recs is not None,

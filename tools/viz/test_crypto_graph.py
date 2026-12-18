@@ -109,7 +109,7 @@ Defines DDH over prime-order group families.
 -/
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 def DDH : Prop := True
-theorem isPPT_dhHelper : True := trivial
+theorem isPPT_dhHelper (hA : IsPPT A) : IsPPT (dhHelper A) := trivial
 end Cslib.Crypto.PrimeOrderGroupFamily
 """,
     )
@@ -149,8 +149,10 @@ import CslibFrontier.Crypto.Primitives.Hash.Keccak
 Implements RFC 9497 blind evaluation and proves security from DDH.
 -/
 namespace Cslib.Crypto.ToyOPRF
-theorem isOraclePPT_oprfToDDHWord : True := trivial
-theorem rfc9497_secure (h : Cslib.Crypto.PrimeOrderGroupFamily.DDH) : True := trivial
+theorem isOraclePPT_oprfToDDHWord (hA : IsOraclePPT A) :
+    IsOraclePPT (oprfToDDHWord A) := trivial
+theorem rfc9497_secure (h : Cslib.Crypto.PrimeOrderGroupFamily.DDH)
+    (hv : Cslib.Crypto.Game.Indistinguishable) : True := trivial
 end Cslib.Crypto.ToyOPRF
 """,
     )
@@ -288,6 +290,50 @@ class TestCryptoGraphRealRepo(unittest.TestCase):
         self.assertIn("assumption:DecodablePrimeOrderGroupFamily.GapCDH", dhkem_exact)
         self.assertIn("assumption:PrimeOrderGroupFamily.CDH", dhkem_exact)
 
+        # Every component node emits explicit `exactAssumptions` (including `[]`) so zero-assumption
+        # components never leak quotient-graph assumptions.
+        for nd in self.data["nodes"]:
+            if nd["tier"] != "assumption":
+                self.assertIn("exactAssumptions", nd, f"Missing exactAssumptions on {nd['id']}")
+                self.assertIsInstance(nd["exactAssumptions"], list)
+        for zero_cid in (
+            "component:Crypto.Protocols.PAKE.PQPAKE",
+            "component:Crypto.Protocols.FROST",
+            "component:Crypto.Primitives.HQC",
+            "component:Crypto.Protocols.MuSig",
+            "component:Crypto.Computational.RLWE.RNSArithmetic",
+        ):
+            self.assertEqual(by_id[zero_cid]["exactAssumptions"], [], msg=f"Leakage on {zero_cid}")
+
+    def test_honest_ppt_certification_and_edge_classification(self) -> None:
+        by_id = {n["id"]: n for n in self.data["nodes"]}
+
+        # Modules mentioning `IsPPT` only in comments/docstrings, hypotheses, or `↔` equivalences
+        # must NOT be falsely marked `pptStatus = "certified"`.
+        for non_cert_cid in (
+            "component:Crypto.Protocols.MPC.CleveMultiparty",
+            "component:Crypto.Computational.Basic",
+        ):
+            self.assertNotEqual(by_id[non_cert_cid]["pptStatus"], "certified", msg=non_cert_cid)
+            self.assertEqual(by_id[non_cert_cid]["pptStats"]["directModules"], 0, msg=non_cert_cid)
+
+        # Vocabulary assumptions must never be labeled as `reduction` or `reduction-gap`.
+        for e in self.data["edges"]:
+            if e["kind"] in ("reduction", "reduction-gap"):
+                src = by_id[e["source"]]
+                self.assertNotEqual(src.get("assumptionStatus"), "vocabulary", msg=f"Bad edge {e}")
+
+        # ML-DSA gap component emits `reduction-gap` for concrete assumptions and `assumes` for vocabulary.
+        mldsa_kinds = {
+            e["source"]: e["kind"]
+            for e in self.data["edges"]
+            if e["target"] == "component:Crypto.Computational.MLDSA"
+            and e["source"].startswith("assumption:")
+        }
+        self.assertEqual(mldsa_kinds.get("assumption:DecisionModuleLWEWith"), "reduction-gap")
+        self.assertEqual(mldsa_kinds.get("assumption:HermiteModuleSIS"), "reduction-gap")
+        self.assertEqual(mldsa_kinds.get("assumption:Game.IndistinguishableWithin"), "assumes")
+
     def test_deterministic_json_output(self) -> None:
         again = cg.build_crypto_graph_data(REPO_ROOT)
         self.assertEqual(
@@ -338,7 +384,25 @@ class TestCryptoGraphSyntheticFixtures(unittest.TestCase):
             self.assertEqual(keccak["tier"], "standard")
             self.assertIn("FIPS 202", keccak["standardTags"])
 
-            # End-to-end HTML write + XSS breakout escaping + idempotency.
+            # Check edge classification: certified concrete -> reduction, gap concrete -> reduction-gap,
+            # vocabulary -> assumes even into a certified component.
+            edge_kinds = {(e["source"], e["target"]): e["kind"] for e in data["edges"]}
+            self.assertEqual(
+                edge_kinds[("assumption:PrimeOrderGroupFamily.DDH", "component:Crypto.Protocols.OPRF.RFC9497")],
+                "reduction",
+            )
+            self.assertEqual(
+                edge_kinds[("assumption:Game.Indistinguishable", "component:Crypto.Protocols.OPRF.RFC9497")],
+                "assumes",
+            )
+            self.assertEqual(
+                edge_kinds[("assumption:ToyScheme.NovelHard", "component:Crypto.Protocols.ToyProto")],
+                "reduction-gap",
+            )
+
+            # End-to-end HTML write + XSS breakout escaping + asset refresh + idempotency.
+            _write(out / "viz.css", "/* stale */")
+            _write(out / "viz.js", "// stale")
             html_path = cg.write_crypto_graph_page(
                 out, root, sha="abcdef123456", timestamp=1700000000
             )
@@ -346,11 +410,14 @@ class TestCryptoGraphSyntheticFixtures(unittest.TestCase):
             self.assertTrue((out / "crypto-graph.js").is_file())
             self.assertTrue((out / "viz.css").is_file())
             self.assertTrue((out / "viz.js").is_file())
+            self.assertNotEqual((out / "viz.css").read_text(encoding="utf-8"), "/* stale */")
+            self.assertNotEqual((out / "viz.js").read_text(encoding="utf-8"), "// stale")
 
             first_html = html_path.read_text(encoding="utf-8")
             self.assertIn('<link rel="stylesheet" href="viz.css">', first_html)
             self.assertIn('<script src="viz.js"></script>', first_html)
             self.assertIn('<script src="crypto-graph.js"></script>', first_html)
+            self.assertIn("PPT gap reduction", first_html)
             # Ensure literal `</script>` inside docstring was escaped as `\u003c/script>`.
             m = DATA_SCRIPT_RE.search(first_html)
             self.assertIsNotNone(m)
@@ -362,6 +429,90 @@ class TestCryptoGraphSyntheticFixtures(unittest.TestCase):
             # Second write produces byte-identical HTML.
             cg.write_crypto_graph_page(out, root, sha="abcdef123456", timestamp=1700000000)
             self.assertEqual(first_html, html_path.read_text(encoding="utf-8"))
+
+    def test_zero_assumption_quotient_isolation_and_comment_parsing(self) -> None:
+        """Regression tests for:
+        1. Component with 0 exact assumptions importing a shared component whose sibling uses DDH.
+        2. Hypotheses `(hA : IsPPT A)`, `↔` equivalences, `:= by have : IsPPT`, and docstrings
+           saying `without IsPPT certification` must NOT trigger `pptStatus = "certified"`.
+        3. Docstring/comment `import CslibFrontier.Crypto.*` must NOT create spurious import edges.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            _seed_synthetic_repo(root)
+
+            # Shared utility file inside `DiffieHellman` (same component as `Basic.lean`, which
+            # defines `DDH` and has an `IsPPT` theorem), plus a sibling that references `DDH`.
+            _write(
+                root / "CslibFrontier/Crypto/Computational/DiffieHellman/Helper.lean",
+                """/-!
+# Pure helper without assumptions
+-/
+namespace Cslib.Crypto.DiffieHellman
+def pureConst : Nat := 7
+end Cslib.Crypto.DiffieHellman
+""",
+            )
+            _write(
+                root / "CslibFrontier/Crypto/Computational/DiffieHellman/UseDDH.lean",
+                """import CslibFrontier.Crypto.Computational.DiffieHellman.Basic
+namespace Cslib.Crypto.PrimeOrderGroupFamily
+theorem uses_ddh (h : DDH) : True := trivial
+end Cslib.Crypto.PrimeOrderGroupFamily
+""",
+            )
+            # Zero-assumption protocol importing ONLY `Helper.lean`, with false-positive traps.
+            _write(
+                root / "CslibFrontier/Crypto/Protocols/ZeroProto/Spec.lean",
+                """import CslibFrontier.Crypto.Computational.DiffieHellman.Helper
+/-!
+# Unconditional protocol without IsPPT certification
+
+Illustrative example (not a real import):
+import CslibFrontier.Crypto.Primitives.Hash.Keccak
+-/
+-- import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec
+namespace Cslib.Crypto.ZeroProto
+/-- Unconditional bound without `IsPPT` certification. -/
+theorem bound_with_hyp (hA : IsPPT A) : True := by
+  have hlocal : IsPPT A := hA
+  trivial
+
+theorem isPPTTest_iff : IsPPTTest x ↔ IsPPT y := by
+  trivial
+
+theorem arrow_hyp : IsPPT A → True := fun _ => trivial
+end Cslib.Crypto.ZeroProto
+""",
+            )
+
+            data = cg.build_crypto_graph_data(root)
+            by_id = {n["id"]: n for n in data["nodes"]}
+            zp = by_id["component:Crypto.Protocols.ZeroProto"]
+            # Must explicitly emit empty exactAssumptions (zero quotient leakage from DiffieHellman).
+            self.assertIn("exactAssumptions", zp)
+            self.assertEqual(zp["exactAssumptions"], [])
+            # Must NOT be marked certified from hypotheses, iff, proof body, or docstring prose.
+            self.assertEqual(zp["pptStatus"], "unmapped")
+            self.assertEqual(zp["pptStats"]["directModules"], 0)
+            # Must NOT have spurious import edges from commented/docstring `import` lines.
+            zp_in = {e["source"] for e in data["edges"] if e["target"] == zp["id"]}
+            self.assertIn("component:Crypto.Computational.DiffieHellman", zp_in)
+            self.assertNotIn("component:Crypto.Primitives.Hash.Keccak", zp_in)
+            self.assertNotIn("component:Crypto.Protocols.OPRF.RFC9497", zp_in)
+
+    def test_frontend_js_invariants(self) -> None:
+        js = (HERE / "site/crypto-graph.js").read_text(encoding="utf-8")
+        # P0: never fall back to quotient BFS `up.set` for component exactAssumptions.
+        self.assertNotIn('[...up.set].filter((id) => id.startsWith("assumption:"))', js)
+        # P1: restoreHash validates enums and resets state; bfsNodes is uncapped.
+        self.assertIn("VALID_TIERS", js)
+        self.assertIn("VALID_PPTS", js)
+        self.assertIn("VALID_TESTS", js)
+        self.assertIn("maxNodes = NODES.length + 1", js)
+        # P2: viewport-centered zoom and empty astatus handling.
+        self.assertIn("function zoomAtCenter(", js)
+        self.assertIn("if (state.astatus.size === 0) return false;", js)
 
     def test_crypto_graph_standalone_cli(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

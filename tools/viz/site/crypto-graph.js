@@ -101,7 +101,7 @@
     searchHay.set(n.id, hay);
   });
 
-  function bfsNodes(startId, adjMap, maxNodes = 800) {
+  function bfsNodes(startId, adjMap, maxNodes = NODES.length + 1) {
     const visited = new Set();
     const dist = new Map([[startId, 0]]);
     const queue = [startId];
@@ -228,12 +228,26 @@
     });
   }
 
+  const VALID_TIERS = new Set(["all", "standards_protocols", "standard", "protocol", "primitive", "assumption"]);
+  const VALID_PPTS = new Set(["all", "certified", "gap", "exempt", "unmapped"]);
+  const VALID_TESTS = new Set(["all", "vectors", "tested", "untested"]);
+
   function restoreHash() {
     const h = V.getHash();
-    if (h.q) { state.q = h.q; qInput.value = h.q; }
-    if (h.tier) state.tier = h.tier;
-    if (h.ppt) { state.ppt = h.ppt; pptSel.value = h.ppt; }
-    if (h.tests) { state.tests = h.tests; testsSel.value = h.tests; }
+    state.q = "";
+    state.tier = "all";
+    state.ppt = "all";
+    state.tests = "all";
+    state.astatus = new Set(["standard", "novel"]);
+    state.view = "dag";
+    state.focus = true;
+    state.vertical = false;
+    state.selected = null;
+
+    if (typeof h.q === "string" && h.q) state.q = h.q;
+    if (h.tier && VALID_TIERS.has(h.tier)) state.tier = h.tier;
+    if (h.ppt && VALID_PPTS.has(h.ppt)) state.ppt = h.ppt;
+    if (h.tests && VALID_TESTS.has(h.tests)) state.tests = h.tests;
     if (h.view === "table") state.view = "table";
     if (h.focus === "0") state.focus = false;
     if (h.dir === "tb") state.vertical = true;
@@ -244,6 +258,9 @@
         state.astatus.add(selNode.assumptionStatus);
       }
     }
+    qInput.value = state.q;
+    pptSel.value = state.ppt;
+    testsSel.value = state.tests;
   }
 
   function syncControlsUi() {
@@ -289,22 +306,23 @@
     } else if (state.tier !== "all" && n.tier !== state.tier) {
       return false;
     }
+    const terms = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (n.tier === "assumption") {
-      // Allow explicit query matches to surface vocabulary assumptions even if unchecked.
-      if (!state.q && state.astatus.size && !state.astatus.has(n.assumptionStatus)) {
-        return false;
-      }
-      if (state.q && state.astatus.size && !state.astatus.has(n.assumptionStatus) && state.selected !== n.id) {
-        // Still allow if user explicitly typed the assumption name.
-        const hay = searchHay.get(n.id) || "";
-        if (!hay.includes(state.q.toLowerCase())) return false;
+      if (state.astatus.size === 0) return false;
+      if (!state.astatus.has(n.assumptionStatus)) {
+        if (!terms.length && state.selected !== n.id) return false;
+        if (terms.length && state.selected !== n.id) {
+          const hay = searchHay.get(n.id) || "";
+          for (let i = 0; i < terms.length; i++) {
+            if (!hay.includes(terms[i])) return false;
+          }
+        }
       }
     }
     if (state.ppt !== "all" && n.pptStatus !== state.ppt) return false;
     if (state.tests !== "all" && n.testCoverage !== state.tests) return false;
-    if (state.q) {
+    if (terms.length) {
       const hay = searchHay.get(n.id) || "";
-      const terms = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
       for (let i = 0; i < terms.length; i++) {
         if (!hay.includes(terms[i])) return false;
       }
@@ -351,10 +369,13 @@
 
     if (state.selected && nodeById.has(state.selected) && state.focus) {
       const sel = nodeById.get(state.selected);
-      const up = bfsNodes(sel.id, revAcyclic, 450);
-      const down = bfsNodes(sel.id, fwdAcyclic, 450);
-      const exactSet = sel.tier !== "assumption" && Array.isArray(sel.exactAssumptions)
-        ? new Set([...(sel.directAssumptions || []), ...sel.exactAssumptions])
+      const up = bfsNodes(sel.id, revAcyclic);
+      const down = bfsNodes(sel.id, fwdAcyclic);
+      const exactSet = sel.tier !== "assumption"
+        ? new Set([
+            ...(sel.directAssumptions || []),
+            ...(Array.isArray(sel.exactAssumptions) ? sel.exactAssumptions : []),
+          ])
         : null;
       const coneIds = new Set([sel.id, ...up.set, ...down.set]);
       if (exactSet) {
@@ -368,7 +389,7 @@
         if (!nd) return false;
         if (nd.tier === "assumption") {
           if (exactSet && !exactSet.has(id)) return false;
-          if (state.astatus.size && !state.astatus.has(nd.assumptionStatus)) return false;
+          if (!state.astatus.has(nd.assumptionStatus)) return false;
         } else if (sel.tier === "assumption") {
           // For an assumption node, restrict downstream components to those truly referencing it.
           const hasExact = Array.isArray(nd.exactAssumptions) && nd.exactAssumptions.includes(sel.id);
@@ -429,8 +450,8 @@
       if (state.selected && nodeById.has(state.selected)) {
         const sel = nodeById.get(state.selected);
         if (!displayNodes.some((n) => n.id === sel.id)) displayNodes.push(sel);
-        const up = bfsNodes(sel.id, revAcyclic, 450);
-        const down = bfsNodes(sel.id, fwdAcyclic, 450);
+        const up = bfsNodes(sel.id, revAcyclic);
+        const down = bfsNodes(sel.id, fwdAcyclic);
         hiSet = new Set([sel.id, ...up.set, ...down.set]);
       }
       if (omitted > 0) {
@@ -440,6 +461,31 @@
 
     const displaySet = new Set(displayNodes.map((n) => n.id));
     const displayEdges = EDGES.filter((e) => e.acyclic !== false && displaySet.has(e.source) && displaySet.has(e.target));
+    if (state.selected && nodeById.has(state.selected) && state.focus) {
+      const sel = nodeById.get(state.selected);
+      const hasOut = new Set(displayEdges.map((e) => e.source));
+      const hasIn = new Set(displayEdges.map((e) => e.target));
+      // Include cycle-broken back-edges inside focus mode if needed to keep nodes connected.
+      EDGES.forEach((e) => {
+        if (e.acyclic === false && displaySet.has(e.source) && displaySet.has(e.target)) {
+          if (!hasOut.has(e.source) || !hasIn.has(e.target)) {
+            displayEdges.push(e);
+            hasOut.add(e.source);
+            hasIn.add(e.target);
+          }
+        }
+      });
+      // Ensure exact assumptions shown in focus mode never float disconnected when an
+      // intermediate component was capped or connected only via a back-edge.
+      if (sel.tier !== "assumption") {
+        displayNodes.forEach((nd) => {
+          if (nd.tier === "assumption" && !hasOut.has(nd.id)) {
+            displayEdges.push({ source: nd.id, target: sel.id, kind: "transitive", synthetic: true });
+            hasOut.add(nd.id);
+          }
+        });
+      }
+    }
     return { displayNodes, displayEdges, hiSet, note };
   }
 
@@ -542,14 +588,16 @@
       let stroke = "var(--axis)";
       let marker = "url(#cg-arr-imp)";
       let dash = "";
-      if (e.kind === "reduction") {
-        const tgt = nodeById.get(e.target);
-        stroke = tgt && tgt.pptStatus === "gap" ? "var(--critical)" : "var(--good)";
-        marker = tgt && tgt.pptStatus === "gap" ? "url(#cg-arr-gap)" : "url(#cg-arr-red)";
-      } else if (e.kind === "assumes") {
+      if (e.kind === "reduction-gap") {
+        stroke = "var(--critical)";
+        marker = "url(#cg-arr-gap)";
+      } else if (e.kind === "reduction") {
+        stroke = "var(--good)";
+        marker = "url(#cg-arr-red)";
+      } else if (e.kind === "assumes" || e.kind === "transitive") {
         stroke = "var(--s7)";
         marker = "url(#cg-arr-ass)";
-        dash = ' stroke-dasharray="4 3"';
+        dash = e.kind === "transitive" ? ' stroke-dasharray="2 4"' : ' stroke-dasharray="4 3"';
       }
 
       let d = "";
@@ -762,14 +810,13 @@
     }
 
     const n = nodeById.get(state.selected);
-    const up = bfsNodes(n.id, revAcyclic, 600);
-    const down = bfsNodes(n.id, fwdAcyclic, 600);
+    const down = bfsNodes(n.id, fwdAcyclic);
 
     const directAssumps = (n.directAssumptions || []).map((id) => nodeById.get(id)).filter(Boolean);
     const directSet = new Set(n.directAssumptions || []);
-    const exactList = Array.isArray(n.exactAssumptions)
+    const exactList = n.tier !== "assumption" && Array.isArray(n.exactAssumptions)
       ? n.exactAssumptions
-      : [...up.set].filter((id) => id.startsWith("assumption:"));
+      : [];
     const transAssumps = exactList
       .filter((id) => !directSet.has(id))
       .map((id) => nodeById.get(id))
@@ -1042,14 +1089,20 @@
     applyViewportTransform();
   }, { passive: false });
 
-  document.getElementById("cg-zoom-in").onclick = () => {
-    state.zoom = Math.min(2.8, state.zoom * 1.2);
+  function zoomAtCenter(factor) {
+    const rect = dagWrap.getBoundingClientRect();
+    const cx = (rect.width || 720) / 2;
+    const cy = (rect.height || 620) / 2;
+    const nextZoom = Math.max(0.2, Math.min(2.8, state.zoom * factor));
+    const ratio = nextZoom / state.zoom;
+    state.panX = cx - (cx - state.panX) * ratio;
+    state.panY = cy - (cy - state.panY) * ratio;
+    state.zoom = nextZoom;
     applyViewportTransform();
-  };
-  document.getElementById("cg-zoom-out").onclick = () => {
-    state.zoom = Math.max(0.2, state.zoom / 1.2);
-    applyViewportTransform();
-  };
+  }
+
+  document.getElementById("cg-zoom-in").onclick = () => zoomAtCenter(1.2);
+  document.getElementById("cg-zoom-out").onclick = () => zoomAtCenter(1 / 1.2);
   document.getElementById("cg-zoom-fit").onclick = () => fitViewport();
 
   // ---- Control Event Wiring ----------------------------------------------------------------
