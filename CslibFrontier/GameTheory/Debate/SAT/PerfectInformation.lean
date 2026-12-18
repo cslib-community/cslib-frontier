@@ -9,9 +9,14 @@ module
 
 public import CslibFrontier.GameTheory.Debate.SAT.Protocol
 public import CslibFrontier.GameTheory.Debate.SAT.Witness
-public import CslibFrontier.GameTheory.Extensive.NashTransport
+public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
+public import CslibFrontier.GameTheory.Extensive.TreeIso
 public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import CslibFrontier.GameTheory.Extensive.BehaviorValue
+import CslibFrontier.GameTheory.Extensive.NashTransport
+import CslibFrontier.GameTheory.Extensive.SubgamePerfect
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Perfect information protocols cannot tell a variable from its negation
