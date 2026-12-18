@@ -14,10 +14,11 @@ public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Enclos
 /-!
 # Calibration standards with lumped models, and certified separation on a band
 
-The calibration kit of a reflectometer (a vector network analyzer is the usual instance) defines
-its standards by lumped models. The open is a fringing capacitance `C (ω)`, a polynomial in the frequency (LibreVNA's `C0 + C1 f + C2 f² + C3 f³`,
-`calstandard.cpp`, line 188), the short an inductance `L (ω)`, and the load a resistance with a
-series inductance. With reference impedance `Z₀`, their reflection coefficients are
+The calibration kit of a reflectometer (a vector network analyzer is the usual instance) defines its
+standards by lumped models. The open is a fringing capacitance `C (ω)`, a polynomial in the
+frequency (LibreVNA's `C0 + C1 f + C2 f² + C3 f³`, `calstandard.cpp`, line 188), the short an
+inductance `L (ω)`, and the load a resistance with a series inductance. With reference impedance
+`Z₀`, their reflection coefficients are
 
 * open: `Γ = (1 - i X) / (1 + i X)` with `X = ω Z₀ C (ω)` (`FreqRatFun.openStd`);
 * short: `Γ = (i Y - 1) / (i Y + 1)` with `Y = ω L (ω) / Z₀` (`FreqRatFun.shortStd`);
