@@ -394,6 +394,7 @@ import CslibFrontierResults.Entries.ExpansionRank
 import CslibFrontierResults.Entries.RandomOracleSeparations
 import CslibFrontierResults.Entries.OracleBQP
 import CslibFrontierResults.Entries.CostScalingMinCostFlow
+import CslibFrontierResults.Entries.BabenkoBeckner
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
