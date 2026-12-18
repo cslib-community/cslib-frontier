@@ -223,6 +223,80 @@ def _parse_badges(cell: str) -> list[str]:
     return out
 
 
+def _extract_paired_decls(mod_cell: str) -> list[tuple[str, str]]:
+    """Extract `(decl_ident, paired_full_module)` pairs from a modules-and-declarations cell.
+
+    Preserves the pairing between each `[File.lean](../CslibFrontier/...)` link and the
+    backticked Lean identifiers listed immediately after it (before the next link).
+    """
+    links: list[tuple[int, int, str]] = []
+    for start, end, _, target in iter_md_links(mod_cell, allow_ws=False):
+        if target.startswith(("http://", "https://", "#")):
+            continue
+        rel = _normalize_repo_rel(target)
+        if rel.startswith("CslibFrontier/"):
+            links.append((start, end, f"CslibFrontier.{_module_from_path(rel)}"))
+
+    segments: list[tuple[int, int, str]] = []
+    if not links:
+        segments.append((0, len(mod_cell), ""))
+    else:
+        if links[0][0] > 0:
+            segments.append((0, links[0][0], ""))
+        for i, (_, end, full_mod) in enumerate(links):
+            nxt = links[i + 1][0] if i + 1 < len(links) else len(mod_cell)
+            segments.append((end, nxt, full_mod))
+
+    out: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for seg_start, seg_end, paired_mod in segments:
+        for cm in _CODE_SPAN_RE.finditer(mod_cell, seg_start, seg_end):
+            ident = cm.group(1).strip()
+            if _IDENT_RE.match(ident) and (ident, paired_mod) not in seen:
+                seen.add((ident, paired_mod))
+                out.append((ident, paired_mod))
+    return out
+
+
+def _resolve_decl_for_standard(
+    lib_meta,
+    ident: str,
+    paired_mod: str,
+    hint_full_mods: list[str],
+) -> tuple[str, str, int] | None:
+    """Resolve `ident`, preferring `tail_map` matches in `paired_mod`, then `hint_full_mods`.
+
+    Checks `tail_map` inside the paired module and row hint modules before falling back to
+    global `decl_map`, preventing short names like `State` or `sbox` from binding to unrelated
+    root-namespace or sibling-module declarations.
+    """
+    tail = ident.rsplit(".", 1)[-1]
+    suffix = "." + ident
+    cands = lib_meta.tail_map.get(tail, ())
+    matching = list(dict.fromkeys(
+        (m, fn) for m, fn in cands if fn == ident or fn.endswith(suffix)
+    ))
+
+    def _line_for(mod: str, full_name: str) -> int:
+        dm = lib_meta.decl_map.get(full_name)
+        return dm[2] if dm is not None and dm[0] == mod else 0
+
+    if paired_mod:
+        in_paired = [(m, fn) for m, fn in matching if m == paired_mod]
+        if in_paired:
+            in_paired.sort(key=lambda pair: (pair[1].count("."), pair[1]))
+            m, fn = in_paired[0]
+            return m, fn, _line_for(m, fn)
+    if hint_full_mods:
+        hint_order = {m: i for i, m in enumerate(hint_full_mods)}
+        in_hint = [(m, fn) for m, fn in matching if m in hint_order]
+        if in_hint:
+            in_hint.sort(key=lambda pair: (hint_order[pair[0]], pair[1].count("."), pair[1]))
+            m, fn = in_hint[0]
+            return m, fn, _line_for(m, fn)
+    return lib_meta.resolve_decl(ident, hint_modules=hint_full_mods, require_unique=True)
+
+
 def available_catalogs(repo: Path) -> list[StandardCatalog]:
     """Catalogs whose Markdown file exists under `repo`."""
     return [c for c in CATALOGS if (repo / c.path).is_file()]
@@ -291,13 +365,7 @@ def parse_catalog(
                 lib_paths.append(extra_p)
         modules = [_module_from_path(p) for p in lib_paths]
 
-        raw_decls: list[str] = []
-        seen_decls: set[str] = set()
-        for cm in _CODE_SPAN_RE.finditer(mod_cell):
-            ident = cm.group(1).strip()
-            if _IDENT_RE.match(ident) and ident not in seen_decls:
-                seen_decls.add(ident)
-                raw_decls.append(ident)
+        raw_decls = _extract_paired_decls(mod_cell)
 
         test_paths = _extract_repo_paths(test_cell, "CslibFrontierTests/")
         tests_note = _clean_text(test_cell)
@@ -420,12 +488,12 @@ def build_payload(
         for e in raw_entries:
             hint_full_mods = [f"CslibFrontier.{m}" for m in e["modules"]]
             resolved_decls: list[list] = []
-            for d in e["raw_decls"]:
+            for d, paired_mod in e["raw_decls"]:
                 full_mod = ""
                 full_name = d
                 line = 0
                 if lib_meta is not None:
-                    hit = lib_meta.resolve_decl(d, hint_modules=hint_full_mods)
+                    hit = _resolve_decl_for_standard(lib_meta, d, paired_mod, hint_full_mods)
                     if hit is not None:
                         full_mod, full_name, line = hit
                 resolved_decls.append([d, full_mod, full_name, line])

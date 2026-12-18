@@ -1891,26 +1891,89 @@ class StandardsExplorerTests(unittest.TestCase):
             self.assertEqual(by_url[deep_url]["kind"], "standard")
             self.assertIn("RFC 9497", by_url[deep_url]["title"])
 
+    def test_paired_module_decl_resolution_beats_global_and_sibling_clashes(self):
+        import repo_meta as rm
+        import standards
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "CslibFrontier/Unrelated").mkdir(parents=True)
+            (repo / "CslibFrontier/Crypto/AES").mkdir(parents=True)
+            (repo / "CslibFrontier/Crypto/DRBG").mkdir(parents=True)
+            (repo / "results").mkdir(parents=True)
+
+            # Root-namespace `State` in an unrelated module + `sbox` in two sibling AES modules.
+            (repo / "CslibFrontier/Unrelated/GlobalState.lean").write_text(
+                "structure State where\n  x : Nat\n", encoding="utf-8",
+            )
+            (repo / "CslibFrontier/Crypto/DRBG/Basic.lean").write_text(
+                "namespace Cslib.CtrDrbg\nstructure State where\n  k : Nat\nend Cslib.CtrDrbg\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier/Crypto/AES/SBox.lean").write_text(
+                "namespace Cslib.Crypto.AES\ndef sbox (x : Nat) : Nat := x\nend Cslib.Crypto.AES\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier/Crypto/AES/Canright.lean").write_text(
+                "namespace Cslib.Crypto.AES.Canright\ndef sbox (x : Nat) : Nat := x\n"
+                "theorem sbox_eq : True := trivial\nend Cslib.Crypto.AES.Canright\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-nist.md").write_text(
+                "# NIST Standards\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **NIST SP 800-90A** — CTR_DRBG | DRBG · State | [Basic.lean](../CslibFrontier/Crypto/DRBG/Basic.lean) (`State`) | — | — | — | Spec & Wire |\n"
+                "| **NIST FIPS 197** — AES | S-Box · Equivalence | [SBox.lean](../CslibFrontier/Crypto/AES/SBox.lean) (`sbox`), [Canright.lean](../CslibFrontier/Crypto/AES/Canright.lean) (`sbox_eq`) | — | — | — | Spec & Wire |\n",
+                encoding="utf-8",
+            )
+            lib_paths = sorted(str(p.relative_to(repo)) for p in (repo / "CslibFrontier").rglob("*.lean"))
+            lib = rm.LibraryIndex(repo, lib_paths)
+            payload = standards.build_payload(repo, ctx={"lib": lib, "assumptions": []})
+            by_id = {s["id"]: s for s in payload["standards"]}
+            drbg_decl = by_id["nist-nist-sp-800-90a"]["decls"][0]
+            self.assertEqual(drbg_decl[:3], ["State", "CslibFrontier.Crypto.DRBG.Basic", "Cslib.CtrDrbg.State"])
+            aes_sbox = by_id["nist-nist-fips-197"]["decls"][0]
+            self.assertEqual(aes_sbox[:3], ["sbox", "CslibFrontier.Crypto.AES.SBox", "Cslib.Crypto.AES.sbox"])
+
     def test_repository_standards_catalogs_are_valid(self):
+        import repo_meta as rm
         import standards
 
         repo = Path(__file__).resolve().parents[2]
-        payload = standards.build_payload(repo)
-        self.assertGreaterEqual(payload["counts"]["total"], 25)
+        raw_payload = standards.build_payload(repo)
+        self.assertGreaterEqual(raw_payload["counts"]["total"], 25)
         self.assertEqual(
-            {b["key"] for b in payload["bodies"]},
+            {b["key"] for b in raw_payload["bodies"]},
             {"ietf-cfrg", "nist", "c2sp"},
         )
-        self.assertGreaterEqual(len(payload["review_guide"]), 5)
-        for s in payload["standards"]:
+        self.assertGreaterEqual(len(raw_payload["review_guide"]), 5)
+
+        referenced_paths: set[str] = set()
+        for s in raw_payload["standards"]:
             self.assertTrue(s["spec_id"], s)
             self.assertTrue(s["title"], s)
             self.assertTrue(s["badges"], s)
             for mod in s["modules"]:
                 rel = Path("CslibFrontier") / (mod.replace(".", "/") + ".lean")
                 self.assertTrue((repo / rel).is_file(), f"{s['id']}: missing {rel}")
+                referenced_paths.add(rel.as_posix())
             for tp in s["tests"]:
                 self.assertTrue((repo / tp).is_file(), f"{s['id']}: missing {tp}")
+
+        # Verify EVERY listed declaration resolves to one of that row's listed modules!
+        lib = rm.LibraryIndex(repo, sorted(referenced_paths))
+        payload = standards.build_payload(repo, ctx={"lib": lib, "assumptions": rm.parse_assumptions(repo)})
+        for s in payload["standards"]:
+            row_mods = {f"CslibFrontier.{m}" for m in s["modules"]}
+            for raw_decl, full_mod, full_name, line in s["decls"]:
+                self.assertTrue(full_mod, f"{s['id']}: unresolved declaration `{raw_decl}`")
+                self.assertIn(
+                    full_mod,
+                    row_mods,
+                    f"{s['id']}: `{raw_decl}` resolved to `{full_mod}` ({full_name}:{line}), "
+                    f"which is not among this row's modules {sorted(row_mods)}",
+                )
 
 
 if __name__ == "__main__":

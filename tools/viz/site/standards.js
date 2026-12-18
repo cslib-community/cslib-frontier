@@ -43,8 +43,8 @@
 
   function renderBadge(label, small = false) {
     const bm = badgeMeta.get(label) || { icon: "·", cls: "tb-muted", desc: "" };
-    return `<span class="tbadge ${bm.cls}${small ? " tbadge-sm" : ""}"` +
-      `${bm.desc ? ` data-tip="${esc(bm.desc)}"` : ""}>${bm.icon} ${esc(label)}</span>`;
+    return `<span class="tbadge ${esc(bm.cls)}${small ? " tbadge-sm" : ""}"` +
+      `${bm.desc ? ` data-tip="${esc(bm.desc)}"` : ""}>${esc(bm.icon)} ${esc(label)}</span>`;
   }
 
   // Precompute rich search haystack per standard.
@@ -150,7 +150,7 @@
     const active = BADGE_DEFS.filter(([, label]) => (byBadge[label] || 0) > 0);
     badgesEl.innerHTML = active.map(([slug, label, icon, , desc]) =>
       `<button type="button" class="chip" data-badge="${esc(label)}" data-slug="${esc(slug)}" aria-pressed="false" data-tip="${esc(desc)}">` +
-      `${icon} ${esc(label)} <span class="muted num" style="margin-left:4px">${int(byBadge[label] || 0)}</span></button>`
+      `${esc(icon)} ${esc(label)} <span class="muted num" style="margin-left:4px">${int(byBadge[label] || 0)}</span></button>`
     ).join("");
     badgesEl.querySelectorAll("button[data-badge]").forEach((btn) => {
       btn.onclick = () => {

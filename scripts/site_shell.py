@@ -3689,8 +3689,12 @@ def render_homepage(
                 else "viz/textbooks.html"
             ),
             "Inspect registered theorems alongside their source citations, explicit scope notes, "
-            "and transitive declaration cones, track chapter-by-chapter formalization status "
-            "across textbooks, or browse IETF/CFRG, NIST, and C2SP cryptographic standards.",
+            "and transitive declaration cones, or track chapter-by-chapter formalization status "
+            + (
+                "across textbooks and browse IETF/CFRG, NIST, and C2SP cryptographic standards."
+                if has_standards
+                else "across textbooks."
+            ),
             [
                 ("viz/results.html", "Registered results"),
                 ("viz/textbooks.html", "Textbook coverage"),

@@ -30,10 +30,12 @@ register_result "mldsa-fips204-verification-extraction" where
     solves_extract_of_verify proves that any byte forgery accepted by FIPS204.verify yields a \
     compressed SelfTargetMSIS solution on the expanded matrix from the published 32-byte seed; \
     succProbability_verify_le_seededSelfTarget bounds the finite key-only forgery success \
-    probability by the extracted seeded self-target game; selfTarget_digest_fork extracts a \
-    short Module-SIS vector from two distinct accepting challenges sharing the same commitment \
-    digest. Replacing the seeded matrix law by uniform-matrix hardness and full EUF-CMA with \
-    signing queries remain separate steps."
+    probability by the extracted seeded self-target game; selfTarget_digest_fork bounds the \
+    classical self-target success probability over the three FIPS parameter sets via a forking \
+    inequality in terms of the Module-SIS reduction success plus collisionMass (expandDigest s) \
+    (for which the library currently gives only the trivial bound of 1). Replacing the seeded \
+    matrix law by uniform-matrix hardness and full EUF-CMA with signing queries remain separate \
+    steps."
 
 register_result "mldsa-response-binding-hermite-msis" where
   title := "ML-DSA response-collision resistance reduces to Hermite Module-SIS"

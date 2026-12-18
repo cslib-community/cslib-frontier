@@ -993,6 +993,8 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn("11,606", home)
         self.assertIn("2.66M lines of Lean code", home)
         self.assertIn("1,000/1,001 formalizable textbook items covered", home)
+        self.assertIn("Explore Results &amp; Books", home)
+        self.assertNotIn("IETF/CFRG, NIST, and C2SP cryptographic standards", home)
 
         entries = json.loads((self.docs / "site-search.json").read_text(encoding="utf-8"))
         titles = [r["title"] for r in entries]
