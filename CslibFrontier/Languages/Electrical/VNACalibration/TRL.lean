@@ -438,7 +438,9 @@ private theorem rest_data (h : m.Regular) [NeZero (2 : K)] :
   ext i j
   fin_cases i <;> fin_cases j <;>
   · simp only [Matrix.smul_apply, Matrix.mul_apply, Fin.sum_univ_two, smul_eq_mul]
-    simp
+    simp only [Fin.isValue, inv_div, Fin.zero_eta, Fin.mk_one, Matrix.of_apply, Matrix.cons_val',
+      Matrix.cons_val_zero, Matrix.cons_val_fin_one, Matrix.cons_val_one, mul_one, mul_neg,
+      neg_mul]
     field_simp
     ring
 
@@ -492,7 +494,9 @@ theorem TRLData.solve_data {m : TRLModel K} (h : m.Regular) [NeZero (2 : K)] :
     ext i j
     fin_cases i <;> fin_cases j <;>
     · simp only [Matrix.mul_apply, Fin.sum_univ_two]
-      simp [TRLModel.normalize]
+      simp only [Fin.isValue, Fin.zero_eta, Fin.mk_one, Matrix.of_apply, Matrix.cons_val',
+        Matrix.cons_val_zero, Matrix.cons_val_fin_one, Matrix.cons_val_one, mul_one, mul_zero,
+        add_zero, zero_add, one_mul, TRLModel.normalize, Matrix.smul_apply, smul_eq_mul]
       field_simp
   · rw [solve, hκ, TRLModel.rest_data h]
     ext i j
