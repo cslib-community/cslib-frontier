@@ -522,7 +522,8 @@ def WordTraceLenInv (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (∀ q delta, (q, delta) ∈ roSt.2 →
       q = canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q ∧ delta.length = chalLen n)
 
-private theorem isPPTOn_memoizeLeafWord (d : ℕ) {sdLen comLen : ℕ → ℕ}
+/-- `memoizeLeafWord` is uniform strict PPT whenever `sdLen` and `comLen` are unary poly-time. -/
+theorem isPPTOn_memoizeLeafWord (d : ℕ) {sdLen comLen : ℕ → ℕ}
     (hsd : ComputableInPolyTime sdLen encUnary encUnary)
     (hcom : ComputableInPolyTime comLen encUnary encUnary) :
     IsPPTOn (encProd encUnary (encProd (encWordLeafQuery d) (encWordLeafTrace d)))
@@ -530,7 +531,9 @@ private theorem isPPTOn_memoizeLeafWord (d : ℕ) {sdLen comLen : ℕ → ℕ}
       (fun p => memoizeLeafWord d sdLen comLen p.1 p.2.1 p.2.2) := by
   realize_ppt [memoizeLeafWord]
 
-private theorem isPPTOn_memoizeFSWord (d : ℕ) {comLen rowLen chalLen : ℕ → ℕ}
+/-- `memoizeFSWord` is uniform strict PPT whenever `comLen`, `rowLen`, `chalLen`, and `normStmt`
+are poly-time. -/
+theorem isPPTOn_memoizeFSWord (d : ℕ) {comLen rowLen chalLen : ℕ → ℕ}
     {normStmt : List Bool → List Bool}
     (hcom : ComputableInPolyTime comLen encUnary encUnary)
     (hrow : ComputableInPolyTime rowLen encUnary encUnary)
@@ -555,7 +558,8 @@ private theorem canonicalizeFSQuery_idem (d comLen rowLen : ℕ)
     simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
       Option.getD_some, BitString.ofList_ofFn]
 
-private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
+/-- Support invariant, output bit-widths, and encoded trace-growth bound for `memoizeLeafWord`. -/
+theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
     (n : ℕ) (q : LeafQuery d (List Bool) (List Bool)) (tr₁ : WordLeafTrace d)
     (hinv : ∀ q' sd' com', (q', (sd', com')) ∈ tr₁ → sd'.length = sdLen n ∧ com'.length = comLen n)
     {out : List Bool × List Bool} {tr₁' : WordLeafTrace d}
@@ -586,7 +590,8 @@ private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
     4 * (encWordLeafQuery d q).length + 2 * (2 * sdLen n + 1 + comLen n) + 3 at hsize
   omega
 
-private theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ → ℕ)
+/-- Support invariant, challenge bit-width, and encoded trace-growth bound for `memoizeFSWord`. -/
+theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ → ℕ)
     (normStmt : List Bool → List Bool) (hnormIdem : ∀ w, normStmt (normStmt w) = normStmt w)
     (n : ℕ) (q : WordFSQuery) (tr₂ : WordFSTrace)
     (hinv : ∀ q' d', (q', d') ∈ tr₂ →
@@ -986,6 +991,12 @@ def repWordFSTrace {Stmt : Type} (d comLen rowLen chalLen : ℕ)
       (repWordLeafTrace d (sdLen n) (comLen n) tr₁,
         repWordFSTrace d (comLen n) (rowLen n) (chalLen n) decStmt tr₂)
 
+/-- The empty word-level VOLE trace state represents the empty typed trace state. -/
+@[simp] theorem repWordVOLETraceState_nil {Stmt : Type} (d : ℕ)
+    (sdLen comLen rowLen chalLen : ℕ → ℕ) (decStmt : List Bool → Stmt) (n : ℕ) :
+    repWordVOLETraceState d sdLen comLen rowLen chalLen decStmt n ([], []) = ([], []) := by
+  simp [repWordVOLETraceState, repWordLeafTrace, repWordFSTrace]
+
 /-- Convert a `WordVOLEITHProof` into a typed `Protocols.VOLE.VOLEITHProof`. -/
 def wordProofToTyped (d comLen rowLen : ℕ) (prf : WordVOLEITHProof) :
     Protocols.VOLE.VOLEITHProof d comLen rowLen (List Bool) (List Bool) (List Bool) where
@@ -1073,12 +1084,14 @@ private theorem repWordFSTrace_lookup {Stmt : Type} {encStmt : Stmt ↪ List Boo
     · exact ih htl
     · rfl
 
-private theorem eval_memoizeLeafWord_eq (d : ℕ) (sdLen comLen : ℕ → ℕ) (n : ℕ)
+/-- Exact distributional correspondence between `memoizeLeafWord` and typed leaf memoization. -/
+theorem eval_memoizeLeafWord_eq (d : ℕ) (sdLen comLen : ℕ → ℕ) (n : ℕ)
     (q : Protocols.VOLE.LeafQuery d (List Bool) (List Bool)) (tr₁ : WordLeafTrace d) :
     PMF.map
         (fun x : (List Bool × List Bool) × WordLeafTrace d =>
-          (⟨BitString.ofList (sdLen n) x.1.1, BitString.ofList (comLen n) x.1.2⟩,
-            repWordLeafTrace d (sdLen n) (comLen n) x.2))
+          let (out, tr') := x
+          (⟨BitString.ofList (sdLen n) out.1, BitString.ofList (comLen n) out.2⟩,
+            repWordLeafTrace d (sdLen n) (comLen n) tr'))
         (memoizeLeafWord d sdLen comLen n q tr₁).eval =
       (Cslib.memoize (fun _ => ProbComp.uniform (Protocols.VOLE.LeafOutput (sdLen n) (comLen n))) q
         (repWordLeafTrace d (sdLen n) (comLen n) tr₁)).eval := by
@@ -1102,7 +1115,8 @@ private theorem eval_memoizeLeafWord_eq (d : ℕ) (sdLen comLen : ℕ → ℕ) (
       eval_uniform_leafOutput, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     rfl
 
-private theorem eval_memoizeFSWord_eq {Stmt : Type} {encStmt : Stmt ↪ List Bool}
+/-- Exact distributional correspondence between `memoizeFSWord` and typed FS memoization. -/
+theorem eval_memoizeFSWord_eq {Stmt : Type} {encStmt : Stmt ↪ List Bool}
     (D : Decoder encStmt) (d : ℕ) (comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
     [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
     [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]

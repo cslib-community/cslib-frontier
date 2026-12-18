@@ -153,6 +153,18 @@ abbrev encDraftQuery :
     draftQueryEquiv.symm draftQueryEquiv draftQueryEquiv.left_inv
     (fun s => by rcases s with p | req | req <;> rfl)
 
+/-- Total decoder for `encIssueAgreement`. -/
+@[expose] def issueAgreementDecoder : Decoder encIssueAgreement :=
+  (Decoder.pair Decoder.nat Decoder.nat).map
+    (fun (t, a) => ⟨t, a⟩) (fun r => (r.ticket, r.amount))
+    (fun _ => rfl) (fun (t, a) => (encIssueAgreement_apply ⟨t, a⟩).symm)
+
+/-- Total decoder for `encSpendReply`. -/
+@[expose] def spendReplyDecoder : Decoder encSpendReply :=
+  (Decoder.pair Decoder.nat Decoder.bits).map
+    (fun (r, s) => ⟨r, s⟩) (fun x => (x.refund, x.signature))
+    (fun _ => rfl) (fun (r, s) => (encSpendReply_apply ⟨r, s⟩).symm)
+
 /-- Encode each dependent `draftReply` variant as an encoded option word. -/
 @[expose] def encDraftReplyFor :
     (q : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
@@ -383,17 +395,18 @@ private theorem computableInPolyTime_requestSpend :
 attribute [local fun_prop] computableInPolyTime_toSpendRequest computableInPolyTime_requestIssue
   computableInPolyTime_requestSpend
 
-private theorem isOraclePPTOn_draftQueryCases {Caller β : Type}
+/-- Case split an `IsOraclePPTOn` oracle computation over a polynomial-time `DraftQuery`. -/
+theorem isOraclePPTOn_draftQueryCases {Caller β Operation : Type} [DecidableEq Operation]
     {encIn : Caller ↪ List Bool} {encOut : β ↪ List Bool}
     {q : Caller →
       DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     (hq : ComputableInPolyTime q encIn encDraftQuery)
-    {onAgree : Caller → List Bool → List Bool → FunctionOracleComp Unit β}
+    {onAgree : Caller → List Bool → List Bool → FunctionOracleComp Operation β}
     {onIssue : Caller → DraftIssueRequest (List Bool) (List Bool) (List Bool) →
-      FunctionOracleComp Unit β}
+      FunctionOracleComp Operation β}
     {onSpend : Caller →
       DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-      FunctionOracleComp Unit β}
+      FunctionOracleComp Operation β}
     (hAgree : IsOraclePPTOn (encProd encIn (encProd encBits encBits)) encOut
       (fun p => onAgree p.1 p.2.1 p.2.2))
     (hIssue : IsOraclePPTOn (encProd encIn encDraftIssueRequest) encOut (fun p => onIssue p.1 p.2))
@@ -419,14 +432,17 @@ variable {PolicyState : Type} {encP : PolicyState ↪ List Bool}
   (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
   (policy : WordIssuerPolicy PolicyState encP) (bound : ℕ → ℕ)
 
-private theorem computableInPolyTime_acceptDraftIssue
+/-- `acceptDraftIssue` runs in plain polynomial time whenever `com` and `bound` do. -/
+theorem computableInPolyTime_acceptDraftIssue
     (hcom : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × Conservation.ComInput =>
         com p.1.1 p.1.2 p.2.nullifier p.2.context p.2.credit p.2.opening)
       Conservation.encComArgs encBits)
     (hbound : ComputableInPolyTime bound encUnary encNat) :
     ComputableInPolyTime
-      (fun p : IssueCall PolicyState =>
+      (fun p : ((ℕ × List Bool) ×
+          IssuerState (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) PolicyState) ×
+          DraftIssueRequest (List Bool) (List Bool) (List Bool) =>
         acceptDraftIssue (com p.1.1.1 p.1.1.2) (bound p.1.1.1) p.2 p.1.2)
       (encProd (encProd encParamInput (encIssuerState encP)) encDraftIssueRequest)
       (encSilentOption Conservation.encWordRequest) := by
