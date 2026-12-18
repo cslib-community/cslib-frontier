@@ -16,7 +16,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 
 /-!
-# Nonce-based symmetric encryption and chosen-plaintext security
+# Nonce-based symmetric encryption, chosen-plaintext security, and ciphertext integrity
 
 A nonce-based cipher ([BonehShoup2023], Section 5.5, printed pp. 201–202) consists of deterministic
 encryption `c = E(k, m, N)` and deterministic decryption `m = D(k, c, N)` taking an explicit nonce
@@ -61,12 +61,14 @@ word codec `NonceCipher.unitCPACodec`, which encodes `(pair, (), nonce)` as
 `encSilentOption encBits`. Fixing the codec avoids free codec parameters whose padding could make
 runtime budgets vacuous.
 
-This module provides definitions, the canonical word codec, and the `ProbOracleComp.runWith`
-evaluation equation for `cpaExperiment`. Nonce-based counter mode, Theorem 5.6, and the
+This module provides the cipher syntax, the typed Attack Game 5.3 CPA experiment
+(`NonceCipher.cpaExperiment`) with its `ProbOracleComp.runWith` evaluation equation and canonical
+word codec (`NonceCipher.unitCPACodec`, `NonceCipher.INDCPA`), and the typed Attack Game 9.3
+single-chunk ciphertext-integrity experiment (`NonceCipher.ciOracle`, `NonceCipher.ciExperiment`,
+[BonehShoup2023], Section 9.5, printed p. 379). Nonce-based counter mode, Theorem 5.6, and the
 counter-overlap separation for unscaled nonces are in
-`CslibFrontier.Crypto.Computational.Encryption.NonceCTR` (#5793); nonce-based ciphertext integrity
-and AEAD (Attack Game 9.3, Definitions 9.8–9.9, printed p. 379) are deferred to their first
-consumer in #5865.
+`CslibFrontier.Crypto.Computational.Encryption.NonceCTR` (#5793); asymptotic word-level AEAD /
+INT-CTXT security definitions (Definitions 9.8–9.9, printed p. 379) remain deferred to #5865.
 
 ## Main definitions
 
@@ -74,6 +76,10 @@ consumer in #5865.
 * `Cslib.Crypto.NonceCipher.Correct`: decryption inverts encryption on all inputs.
 * `Cslib.Crypto.NonceCipher.cpaOracle`, `Cslib.Crypto.NonceCipher.cpaExperiment`: stateful
   left-or-right CPA challenger and experiment.
+* `Cslib.Crypto.NonceCipher.AEADRecord`, `Cslib.Crypto.NonceCipher.NonceCIQuery`,
+  `Cslib.Crypto.NonceCipher.NonceCIState`, `Cslib.Crypto.NonceCipher.ciOracle`,
+  `Cslib.Crypto.NonceCipher.ciExperiment`: typed nonce-based ciphertext-integrity record, query,
+  challenger state, encryption oracle, and experiment (Attack Game 9.3).
 * `Cslib.Crypto.NonceCipher.decodeFramed`, `Cslib.Crypto.NonceCipher.unitCPACodec`: total
   frame-prefix parser and canonical word codec for `D = Unit` CPA queries.
 * `Cslib.Crypto.NonceCipher.INDCPA`: asymptotic uniform CPA security for word-level nonce-based
@@ -83,7 +89,8 @@ consumer in #5865.
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 5.5 (syntax, Attack Game 5.3, Definition 5.3, and equation (5.30), printed pp. 201–202)
-  and Section 9.5 (associated-data syntax and Definition 9.7, printed p. 378).
+  and Section 9.5 (associated-data syntax, Definition 9.7, and Attack Game 9.3, printed
+  pp. 378–379).
 -/
 
 public section
@@ -171,6 +178,71 @@ theorem eval_cpaExperiment [DecidableEq N] (E : NonceCipher K M D C N)
   refine congrArg (PMF.bind (ProbComp.eval sampleKey)) (funext fun k => ?_)
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, PMF.map]
   rfl
+
+/-- An AEAD ciphertext record bundling the nonce, associated data, and ciphertext. -/
+structure AEADRecord (N D C : Type) where
+  /-- AEAD nonce. -/
+  nonce : N
+  /-- AEAD associated data. -/
+  ad : D
+  /-- AEAD ciphertext. -/
+  ct : C
+  deriving DecidableEq
+
+/-- Query submitted to the nonce-based INT-CTXT encryption oracle. -/
+structure NonceCIQuery (M D N : Type) where
+  /-- Plaintext message to encrypt. -/
+  msg : M
+  /-- Associated data. -/
+  ad : D
+  /-- Nonce (must be fresh and valid). -/
+  nonce : N
+
+/-- Challenger state for the nonce-based INT-CTXT experiment. -/
+structure NonceCIState (N D C : Type) where
+  /-- Whether all encryption queries so far respected nonce validity and uniqueness. -/
+  ok : Bool
+  /-- Nonces already used by the encryption oracle. -/
+  seenNonces : List N
+  /-- Honest `(nonce, ad, ct)` records emitted by the encryption oracle. -/
+  records : List (AEADRecord N D C)
+
+/-- Stateful encryption oracle for nonce-based ciphertext integrity ([BonehShoup2023],
+Section 9.5, Attack Game 9.3, printed p. 379). On state `st`:
+* if `st.ok`, `validNonce q.nonce`, and `decide (q.nonce ∉ st.seenNonces)` hold, encrypt `q.msg`
+  under `(q.ad, q.nonce)`, record the nonce and `(q.nonce, q.ad, c)` tuple, and return `some c`;
+* otherwise set `ok := false` and return `none` without invoking `E.encrypt`. -/
+@[expose]
+def ciOracle [DecidableEq N] (E : NonceCipher K M D C N)
+    (validNonce : N → Bool) (k : K) (q : NonceCIQuery M D N) :
+    StateT (NonceCIState N D C) ProbComp (Option C)
+  | st =>
+    if st.ok && validNonce q.nonce && decide (q.nonce ∉ st.seenNonces) then
+      let c := E.encrypt k q.msg q.ad q.nonce
+      pure (some c, ⟨true, q.nonce :: st.seenNonces, ⟨q.nonce, q.ad, c⟩ :: st.records⟩)
+    else
+      pure (none, ⟨false, st.seenNonces, st.records⟩)
+
+/-- Typed nonce-based ciphertext-integrity experiment ([BonehShoup2023], Section 9.5,
+Attack Game 9.3, printed p. 379): sample `k ← sampleKey`, run `adversary` against `E.ciOracle`
+with distinct valid nonces, and accept an optional forged `AEADRecord` when the adversary never
+violated nonce uniqueness and its forgery is fresh (`∉ st.records`), uses a valid nonce, and
+decrypts under `E`. -/
+@[expose]
+def ciExperiment [DecidableEq N] [DecidableEq D] [DecidableEq C]
+    (E : NonceCipher K M D C N) (sampleKey : ProbComp K) (validNonce : N → Bool)
+    (adversary : ProbOracleComp (fun _ : NonceCIQuery M D N => Option C)
+      (Option (AEADRecord N D C))) : ProbComp Bool := do
+  let k ← sampleKey
+  let (forge?, st) ←
+    (OracleComp.interpret
+      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+        (E.ciOracle validNonce k))
+      adversary).run ⟨true, [], []⟩
+  return st.ok && match forge? with
+    | none => false
+    | some r => validNonce r.nonce && decide (r ∉ st.records) &&
+        (E.decrypt k r.ct r.ad r.nonce).isSome
 
 end Typed
 

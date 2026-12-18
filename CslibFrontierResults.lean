@@ -212,6 +212,7 @@ import CslibFrontierResults.Entries.ConstantDepthAllFields
 import CslibFrontierResults.Entries.BrzozowskiDerivatives
 import CslibFrontierResults.Entries.LowDegreePartition
 import CslibFrontierResults.Entries.NonShannonInformation
+import CslibFrontierResults.Entries.C2SPChunkedAEAD
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut
 import CslibFrontierResults.Entries.StateComplexityStar

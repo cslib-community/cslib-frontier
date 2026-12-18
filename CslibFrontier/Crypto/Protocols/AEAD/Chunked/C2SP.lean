@@ -27,7 +27,9 @@ specifications:
 1. **`c2sp.org/age` STREAM payload & header MAC ([C2SPAge], §§Header and Payload):**
    12-byte ChaCha20-Poly1305 chunk nonces (`ageStreamNonce`: 11-byte big-endian chunk counter
    `i < 2^88` followed by `0x00`/`0x01`), the empty-final-chunk rule (`ageStreamChunkValid`),
-   exact nonce injectivity (`ageStreamNonce_injective`), canonical ABNF header-body serialization
+   exact nonce injectivity (`ageStreamNonce_injective`), concrete single-key chunked INT-CTXT and
+   IND-CPA reductions (`eval_chunkCIExperiment_ageStream_true_le`,
+   `eval_chunkCPAExperiment_ageStream_eq_cpaExperiment`), canonical ABNF header-body serialization
    (`encodeAgeHeaderBody`, `encodeAgeHeaderBody_injective`), a typed `forgeExperiment` reduction
    (`eval_ageHeaderForgeExperiment_true_le`), and a certified `IsOraclePPT` fixed-total-length
    prefix/suffix word-framing reduction from `MACScheme.EUFCMA`
@@ -36,8 +38,10 @@ specifications:
    Message chunking, AEAD usage, Security analysis):** 96-bit XOR counter nonces
    (`cobblestoneNonce`, `cobblestoneNonce_injective`, `cobblestoneNonce_prefix_invariant`),
    16 KiB chunking with strictly short final chunks (`cobblestoneConfig`, `cobblestoneChunk`,
-   `cobblestoneChunk_unique`), unconditional rejection of unmodified truncated prefixes, and
-   injective HKDF-Expand `info` framing (`cobblestoneHKDFInfo_injective`).
+   `cobblestoneChunk_unique`), concrete single-key chunked INT-CTXT and IND-CPA reductions
+   (`eval_chunkCIExperiment_cobblestone_true_le`,
+   `eval_chunkCPAExperiment_cobblestone_eq_cpaExperiment`), unconditional rejection of unmodified
+   truncated prefixes, and injective HKDF-Expand `info` framing (`cobblestoneHKDFInfo_injective`).
 3. **`c2sp.org/FLOE` ([C2SPFLOE], §Implementation):** 9-byte segment AAD (`floeAAD`: 8-byte
    big-endian segment position followed by `0x00`/`0x01`), exact injectivity (`floeAAD_injective`),
    and single-epoch framing-injective `floeConfig` (modeling segment AAD, plaintext-length bounds,
@@ -69,7 +73,7 @@ truncation and reordering rejection.
   and typed plus fixed-length word-framing header-MAC unforgeability games and reductions.
 * `Cslib.Crypto.Protocols.AEAD.cobblestoneChunkSize`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneMaxChunks`,
-  `Cslib.Crypto.Protocols.AEAD.xorFixedBytes`, `Cslib.Crypto.Protocols.AEAD.cobblestoneNonce`,
+  `Cslib.Crypto.Protocols.AEAD.cobblestoneNonce`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneChunkValid`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneConfig`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneChunk`,
@@ -84,8 +88,11 @@ truncation and reordering rejection.
 
 * `Cslib.Crypto.Protocols.AEAD.ageStreamNonce_injective`,
   `Cslib.Crypto.Protocols.AEAD.ageStreamConfig_framingInjective`,
-  `Cslib.Crypto.Protocols.AEAD.ageStreamConfig_validChunks_nonempty_last`: `age` STREAM nonce
-  injectivity, framing separation, and multi-chunk non-empty final chunk invariant.
+  `Cslib.Crypto.Protocols.AEAD.ageStreamConfig_validChunks_nonempty_last`,
+  `Cslib.Crypto.Protocols.AEAD.eval_chunkCIExperiment_ageStream_true_le`,
+  `Cslib.Crypto.Protocols.AEAD.eval_chunkCPAExperiment_ageStream_eq_cpaExperiment`: `age` STREAM
+  nonce injectivity, framing separation, multi-chunk non-empty final chunk invariant, and concrete
+  single-key chunked INT-CTXT and IND-CPA reductions.
 * `Cslib.Crypto.Protocols.AEAD.encodeAgeHeaderBody_injective`,
   `Cslib.Crypto.Protocols.AEAD.eval_ageHeaderForgeExperiment_true_le`,
   `Cslib.Crypto.Protocols.AEAD.isOraclePPT_ageHeaderToMACForger`,
@@ -97,11 +104,14 @@ truncation and reordering rejection.
   `Cslib.Crypto.Protocols.AEAD.cobblestoneNonce_prefix_invariant`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneConfig_indexInjective`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneConfig_finalityDisjoint`,
+  `Cslib.Crypto.Protocols.AEAD.eval_chunkCIExperiment_cobblestone_true_le`,
+  `Cslib.Crypto.Protocols.AEAD.eval_chunkCPAExperiment_cobblestone_eq_cpaExperiment`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneChunk_flatten`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneChunk_validChunks`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneChunk_unique`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneHKDFInfo_injective`: Cobblestone nonce injectivity,
-  7-byte prefix invariance, unique canonical 16 KiB chunking, and HKDF-Expand info injectivity.
+  7-byte prefix invariance, concrete single-key chunked INT-CTXT and IND-CPA reductions, unique
+  canonical 16 KiB chunking, and HKDF-Expand info injectivity.
 * `Cslib.Crypto.Protocols.AEAD.floeAAD_injective`,
   `Cslib.Crypto.Protocols.AEAD.floeConfig_framingInjective`: FLOE segment AAD injectivity and
   framing separation.
@@ -115,7 +125,8 @@ truncation and reordering rejection.
 * [Snowflake and C2SP Contributors, *Fast Lightweight Online Encryption (FLOE)*][C2SPFLOE],
   Sections "Parameters", "FLOE Ciphertext Layout", and "Implementation".
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 6.1 (Attack Game 6.1 and Definition 6.2, printed pp. 218–219).
+  Section 5.5 (Attack Game 5.3, printed p. 202), Section 6.1 (Attack Game 6.1 and Definition 6.2,
+  printed pp. 218–219), and Section 9.5 (Attack Game 9.3, printed p. 379).
 -/
 
 public section
@@ -211,8 +222,9 @@ def ageStreamConfig : ChunkConfig (List Byte) Unit (FixedBytes 12) where
   validChunk := ageStreamChunkValid
   maxChunks := ageMaxChunks
 
-/-- `ageStreamConfig` is `FramingInjective`, directly discharging the multi-chunk INT-CTXT,
-truncation, reordering, duplication, and extension reductions. -/
+/-- `ageStreamConfig` is `FramingInjective`, directly discharging deterministic forgery extraction
+for truncation, reordering, duplication, and extension, and the per-message framing hypothesis of
+`eval_chunkCIExperiment_true_le_of_framingInjective`. -/
 theorem ageStreamConfig_framingInjective : ageStreamConfig.FramingInjective :=
   fun _ _ _ _ h₁ h₂ hn _ => ageStreamNonce_injective h₁ h₂ hn
 
@@ -230,6 +242,48 @@ theorem ageStreamConfig_validChunks_nonempty_last {chunks : List (List Byte)}
     Bool.or_eq_true, decide_eq_true_eq, hne0, false_or, Bool.not_eq_true',
     List.isEmpty_eq_false_iff] at hlast
   exact hlast.2
+
+/-- **Single-key `c2sp.org/age` STREAM ciphertext-integrity reduction ([C2SPAge], §Payload):** for
+any `NonceCipher` over 12-byte nonces (such as ChaCha20-Poly1305) whose `validNonce` accepts every
+`ageStreamNonce`, any chunked INT-CTXT adversary's forgery probability under
+`MultiChunkConfig.single ageStreamConfig` is bounded 1-to-1 by the single-chunk forgery probability
+of `chunkCIToSingleCI (MultiChunkConfig.single ageStreamConfig) adversary` in `E.ciExperiment`. -/
+theorem eval_chunkCIExperiment_ageStream_true_le {K C : Type} [DecidableEq C]
+    {E : NonceCipher K (List Byte) Unit C (FixedBytes 12)} {sampleKey : ProbComp K}
+    {validNonce : FixedBytes 12 → Bool}
+    (hValidN : ∀ i < ageMaxChunks, ∀ b, validNonce (ageStreamNonce i b) = true)
+    (adversary : ProbOracleComp (fun _ : ChunkCIQuery Unit (List Byte) => Option (List C))
+      (Option (ChunkCiphertext Unit C))) :
+    (ProbComp.eval (chunkCIExperiment E sampleKey (MultiChunkConfig.single ageStreamConfig)
+        adversary)) true ≤
+      (ProbComp.eval (E.ciExperiment sampleKey validNonce
+        (chunkCIToSingleCI (MultiChunkConfig.single ageStreamConfig) adversary))) true :=
+  eval_chunkCIExperiment_true_le_of_framingInjective
+    (MultiChunkConfig.single_crossMsgNonceInjective fun _ _ _ _ h₁ h₂ hn =>
+      (ageStreamNonce_injective h₁ h₂ hn).1)
+    (fun _ _ => ageStreamConfig_framingInjective)
+    (fun _ _ => hValidN) adversary
+
+/-- **Single-key `c2sp.org/age` STREAM chosen-plaintext reduction ([C2SPAge], §Payload):** under
+`MultiChunkConfig.single ageStreamConfig`, `chunkCPAExperiment` has the exact same output
+distribution as `E.cpaExperiment` run on
+`chunkCPAToSingleCPA (MultiChunkConfig.single ageStreamConfig) valid adversary` for both challenge
+bits `b = false` and `b = true`. -/
+theorem eval_chunkCPAExperiment_ageStream_eq_cpaExperiment {K C : Type}
+    (E : NonceCipher K (List Byte) Unit C (FixedBytes 12)) (sampleKey : ProbComp K)
+    (valid : List Byte → List Byte → Bool) (validNonce : FixedBytes 12 → Bool)
+    (hValidN : ∀ i < ageMaxChunks, ∀ b, validNonce (ageStreamNonce i b) = true)
+    (adversary : ProbOracleComp (fun _ : ChunkCPAQuery Unit (List Byte) => Option (List C)) Bool)
+    (b : Bool) :
+    ProbComp.eval (chunkCPAExperiment E sampleKey (MultiChunkConfig.single ageStreamConfig)
+        valid adversary b) =
+      ProbComp.eval (E.cpaExperiment sampleKey valid validNonce
+        (chunkCPAToSingleCPA (MultiChunkConfig.single ageStreamConfig) valid adversary) b) :=
+  eval_chunkCPAExperiment_eq_cpaExperiment E sampleKey
+    (MultiChunkConfig.single ageStreamConfig) valid validNonce
+    (MultiChunkConfig.single_crossMsgNonceInjective fun _ _ _ _ h₁ h₂ hn =>
+      (ageStreamNonce_injective h₁ h₂ hn).1)
+    (fun _ _ => hValidN) adversary b
 
 /-! #### `c2sp.org/age` ABNF header serialization and header-MAC EUF-CMA binding -/
 
@@ -574,13 +628,6 @@ appends a fixed footer prefix (such as `"---"`) to a recipient-stanza word. -/
 def frameHeaderWord (hdrPrefix hdrSuffix : ℕ → List Bool) (n : ℕ) (body : List Bool) : List Bool :=
   hdrPrefix n ++ body ++ hdrSuffix n
 
-/-- `frameHeaderWord` is unconditionally injective in the header body. -/
-theorem frameHeaderWord_injective (hdrPrefix hdrSuffix : ℕ → List Bool) (n : ℕ) :
-    Function.Injective (frameHeaderWord hdrPrefix hdrSuffix n) := by
-  intro a b h
-  simp only [frameHeaderWord, List.append_assoc] at h
-  exact List.append_cancel_right (List.append_cancel_left h)
-
 /-- Fixed-total-length (`M.msgLen n`) prefix/suffix word-framing unforgeability game over a
 `MACScheme`: the forger queries stanza-body bit words `body` framed via
 `frameHeaderWord hdrPrefix hdrSuffix n` and wins by outputting a fresh `(body, tag)` whose framed
@@ -681,7 +728,9 @@ theorem eval_ageHeaderWordGame_eq_eufCmaGame (M : MACScheme)
       (frameHeaderWord hdrPrefix hdrSuffix n body) = log.contains body := by
     rw [Bool.eq_iff_iff]
     simp only [List.contains_iff_mem, List.mem_map]
-    exact ⟨fun ⟨b, hb, heq⟩ => (frameHeaderWord_injective hdrPrefix hdrSuffix n heq) ▸ hb,
+    exact ⟨fun ⟨b, hb, heq⟩ =>
+        (List.append_cancel_right (List.append_cancel_left
+          (by simpa only [frameHeaderWord, List.append_assoc] using heq))) ▸ hb,
       fun h => ⟨body, h, rfl⟩⟩
   simp only [Function.comp_def, Prod.map_apply, id_eq, hmem]
 
@@ -714,30 +763,12 @@ abbrev cobblestoneChunkSize : ℕ := 16384
 /-- Maximum Cobblestone chunk count (`2 ^ 38`, [C2SPChunkedEncryption], §Message chunking). -/
 abbrev cobblestoneMaxChunks : ℕ := 2 ^ 38
 
-/-- Bytewise XOR of two fixed-length byte strings. -/
-@[expose]
-def xorFixedBytes {n : ℕ} (a b : FixedBytes n) : FixedBytes n := fun j =>
-  ⟨(a j).val ^^^ (b j).val, Nat.xor_lt_two_pow (a j).isLt (b j).isLt⟩
-
-/-- Bytewise XOR cancels its own left operand. -/
-@[simp, scoped grind =]
-theorem xorFixedBytes_cancel_left {n : ℕ} (a b : FixedBytes n) :
-    xorFixedBytes a (xorFixedBytes a b) = b := by
-  funext j
-  apply Fin.ext
-  simp [xorFixedBytes, ← Nat.xor_assoc]
-
-/-- Right cancellation for `xorFixedBytes`. -/
-@[simp, scoped grind =]
-theorem xorFixedBytes_inj_right {n : ℕ} (a x y : FixedBytes n) :
-    xorFixedBytes a x = xorFixedBytes a y ↔ x = y :=
-  ⟨fun h => by simpa using congrArg (xorFixedBytes a) h, fun h => h ▸ rfl⟩
-
 /-- 96-bit Cobblestone chunk nonce ([C2SPChunkedEncryption], §AEAD usage): the XOR of `baseNonce`
 with `chunkIndex` encoded as a 12-byte big-endian unsigned integer. -/
 @[expose]
-def cobblestoneNonce (baseNonce : FixedBytes 12) (chunkIndex : ℕ) : FixedBytes 12 :=
-  xorFixedBytes baseNonce (natToFixedBytesBE 12 chunkIndex)
+def cobblestoneNonce (baseNonce : FixedBytes 12) (chunkIndex : ℕ) : FixedBytes 12 := fun j =>
+  let ctr := natToFixedBytesBE 12 chunkIndex j
+  ⟨(baseNonce j).val ^^^ ctr.val, Nat.xor_lt_two_pow (baseNonce j).isLt ctr.isLt⟩
 
 /-- Exact injectivity of `cobblestoneNonce baseNonce` across all 96-bit chunk indices (and hence
 all valid Cobblestone indices `< 2 ^ 38`, [C2SPChunkedEncryption], §AEAD usage). -/
@@ -745,8 +776,12 @@ theorem cobblestoneNonce_injective (baseNonce : FixedBytes 12) {i₁ i₂ : ℕ}
     (h₁ : i₁ < 2 ^ 96) (h₂ : i₂ < 2 ^ 96)
     (heq : cobblestoneNonce baseNonce i₁ = cobblestoneNonce baseNonce i₂) :
     i₁ = i₂ := by
-  have hbe : natToFixedBytesBE 12 i₁ = natToFixedBytesBE 12 i₂ :=
-    (xorFixedBytes_inj_right baseNonce _ _).mp heq
+  have hbe : natToFixedBytesBE 12 i₁ = natToFixedBytesBE 12 i₂ := by
+    funext j
+    have hj := congrArg Fin.val (congrFun heq j)
+    simp only [cobblestoneNonce] at hj
+    apply Fin.ext
+    simpa [← Nat.xor_assoc] using congrArg ((baseNonce j).val ^^^ ·) hj
   have hos := congrArg (fun x : FixedBytes 12 => os2ip x.toList) hbe
   simp only [os2ip_natToFixedBytesBE] at hos
   have hpow : (256 : ℕ) ^ 12 = 2 ^ 96 := by decide
@@ -790,7 +825,7 @@ theorem cobblestoneNonce_prefix_invariant (baseNonce : FixedBytes 12) {i : ℕ}
       ↓reduceDIte, List.getElem?_replicate, hj, ↓reduceIte, Option.some.injEq] at hget
     exact hget
   apply Fin.ext
-  simp [cobblestoneNonce, xorFixedBytes, hbyte0]
+  simp [cobblestoneNonce, hbyte0]
 
 /-- Plaintext chunk validity rule for Cobblestone ([C2SPChunkedEncryption], §Message chunking):
 non-final chunks have exact length `16384` (16 KiB), and the final chunk has strictly shorter
@@ -825,6 +860,55 @@ theorem cobblestoneConfig_finalityDisjoint (baseNonce : FixedBytes 12) :
   simp only [cobblestoneConfig, cobblestoneChunkValid, Bool.false_eq_true, ↓reduceIte, beq_iff_eq,
     decide_eq_true_eq] at hfalse htrue
   omega
+
+/-- **Single-key Cobblestone (`c2sp.org/chunked-encryption`) ciphertext-integrity reduction
+([C2SPChunkedEncryption], §§Message chunking and AEAD usage):** for any correct `NonceCipher` over
+12-byte nonces whose `validNonce` accepts every Cobblestone chunk nonce, any chunked INT-CTXT
+adversary's forgery probability under `MultiChunkConfig.single (cobblestoneConfig baseNonce)` is
+bounded 1-to-1 by
+`chunkCIToSingleCI (MultiChunkConfig.single (cobblestoneConfig baseNonce)) adversary` in
+`E.ciExperiment`. -/
+theorem eval_chunkCIExperiment_cobblestone_true_le {K C : Type} [DecidableEq C]
+    {E : NonceCipher K (List Byte) Unit C (FixedBytes 12)} (hE : E.Correct)
+    {sampleKey : ProbComp K} {validNonce : FixedBytes 12 → Bool}
+    (baseNonce : FixedBytes 12)
+    (hValidN : ∀ i < cobblestoneMaxChunks, validNonce (cobblestoneNonce baseNonce i) = true)
+    (adversary : ProbOracleComp (fun _ : ChunkCIQuery Unit (List Byte) => Option (List C))
+      (Option (ChunkCiphertext Unit C))) :
+    (ProbComp.eval (chunkCIExperiment E sampleKey
+        (MultiChunkConfig.single (cobblestoneConfig baseNonce)) adversary)) true ≤
+      (ProbComp.eval (E.ciExperiment sampleKey validNonce
+        (chunkCIToSingleCI (MultiChunkConfig.single (cobblestoneConfig baseNonce))
+          adversary))) true :=
+  eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint hE
+    (MultiChunkConfig.single_crossMsgNonceInjective fun _ _ _ _ h₁ h₂ hn =>
+      cobblestoneConfig_indexInjective baseNonce h₁ h₂ hn rfl)
+    (fun _ _ => cobblestoneConfig_finalityDisjoint baseNonce)
+    (fun _ _ i hi _ => hValidN i hi) adversary
+
+/-- **Single-key Cobblestone (`c2sp.org/chunked-encryption`) chosen-plaintext reduction
+([C2SPChunkedEncryption], §AEAD usage):** under
+`MultiChunkConfig.single (cobblestoneConfig baseNonce)`, `chunkCPAExperiment` has the exact same
+output distribution as `E.cpaExperiment` run on
+`chunkCPAToSingleCPA (MultiChunkConfig.single (cobblestoneConfig baseNonce)) valid adversary` for
+both challenge bits `b = false` and `b = true`. -/
+theorem eval_chunkCPAExperiment_cobblestone_eq_cpaExperiment {K C : Type}
+    (E : NonceCipher K (List Byte) Unit C (FixedBytes 12)) (sampleKey : ProbComp K)
+    (valid : List Byte → List Byte → Bool) (validNonce : FixedBytes 12 → Bool)
+    (baseNonce : FixedBytes 12)
+    (hValidN : ∀ i < cobblestoneMaxChunks, validNonce (cobblestoneNonce baseNonce i) = true)
+    (adversary : ProbOracleComp (fun _ : ChunkCPAQuery Unit (List Byte) => Option (List C)) Bool)
+    (b : Bool) :
+    ProbComp.eval (chunkCPAExperiment E sampleKey
+        (MultiChunkConfig.single (cobblestoneConfig baseNonce)) valid adversary b) =
+      ProbComp.eval (E.cpaExperiment sampleKey valid validNonce
+        (chunkCPAToSingleCPA (MultiChunkConfig.single (cobblestoneConfig baseNonce))
+          valid adversary) b) :=
+  eval_chunkCPAExperiment_eq_cpaExperiment E sampleKey
+    (MultiChunkConfig.single (cobblestoneConfig baseNonce)) valid validNonce
+    (MultiChunkConfig.single_crossMsgNonceInjective fun _ _ _ _ h₁ h₂ hn =>
+      cobblestoneConfig_indexInjective baseNonce h₁ h₂ hn rfl)
+    (fun _ _ i hi _ => hValidN i hi) adversary b
 
 /-- Canonical Cobblestone 16 KiB chunking ([C2SPChunkedEncryption], §Message chunking): splits
 `msg` into full `16384`-byte chunks followed by a single strictly shorter (`< 16384`, possibly
@@ -1072,8 +1156,7 @@ private example :
   have hget : (cobblestoneNonce witnessBaseNonce 0x0102).toList[i]? =
       ([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0a, 0x0e] :
         List Byte)[i]? := by
-    simp only [FixedBytes.toList, List.getElem?_ofFn, hi12, ↓reduceDIte, cobblestoneNonce,
-      xorFixedBytes]
+    simp only [FixedBytes.toList, List.getElem?_ofFn, hi12, ↓reduceDIte, cobblestoneNonce]
     interval_cases i <;> simp_all
   exact Option.some.inj (by simpa [hi12] using hget)
 
