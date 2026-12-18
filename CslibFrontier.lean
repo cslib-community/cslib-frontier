@@ -17538,6 +17538,7 @@ public import CslibFrontier.Probability.LampChart.ChainLaw
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 public import CslibFrontier.Computability.Languages.OmegaLanguage
+public import CslibFrontier.Foundations.Data.List.PrevIdx
 public import CslibFrontier.Computability.WordRAM.Procedure.Dispatch
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.MultiStep
 public import CslibFrontier.Computability.WordRAM.BoundedExec
