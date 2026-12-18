@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MAC
-public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Protocols.AEAD.Chunked
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -28,8 +29,9 @@ specifications:
    `i < 2^88` followed by `0x00`/`0x01`), the empty-final-chunk rule (`ageStreamChunkValid`),
    exact nonce injectivity (`ageStreamNonce_injective`), canonical ABNF header-body serialization
    (`encodeAgeHeaderBody`, `encodeAgeHeaderBody_injective`), a typed `forgeExperiment` reduction
-   (`eval_ageHeaderForgeExperiment_true_le`), and a certified `IsOraclePPT` word-level reduction
-   from `MACScheme.EUFCMA` (`ageHeaderWordUnforgeable_of_eufCma`).
+   (`eval_ageHeaderForgeExperiment_true_le`), and a certified `IsOraclePPT` fixed-total-length
+   prefix/suffix word-framing reduction from `MACScheme.EUFCMA`
+   (`ageHeaderWordUnforgeable_of_eufCma`).
 2. **`c2sp.org/chunked-encryption` (Cobblestone, [C2SPChunkedEncryption], §§Key derivation,
    Message chunking, AEAD usage, Security analysis):** 96-bit XOR counter nonces
    (`cobblestoneNonce`, `cobblestoneNonce_injective`, `cobblestoneNonce_prefix_invariant`),
@@ -38,10 +40,13 @@ specifications:
    injective HKDF-Expand `info` framing (`cobblestoneHKDFInfo_injective`).
 3. **`c2sp.org/FLOE` ([C2SPFLOE], §Implementation):** 9-byte segment AAD (`floeAAD`: 8-byte
    big-endian segment position followed by `0x00`/`0x01`), exact injectivity (`floeAAD_injective`),
-   and framing-injective `floeConfig` independent of the underlying segment nonce schedule.
+   and single-epoch framing-injective `floeConfig` (modeling segment AAD, plaintext-length bounds,
+   and the `2^40` segment cap; omitting `FLOE_HEADER`, `FLOE_KDF` / per-`2^20`-segment key
+   rotation, 4-byte length headers, and randomized per-segment `aead_iv = RND(12)`).
 
-Inline `private example` witnesses at the bottom check concrete nonce/AAD layouts, empty-payload
-vs. empty-final-chunk boundaries, truncation and reordering rejection, and header-body injectivity.
+Inline `private example` witnesses at the bottom check concrete nonce/AAD/header wire-byte layouts,
+negative `AgeStanza.valid` rejections, empty-payload vs. empty-final-chunk boundaries, and
+truncation and reordering rejection.
 
 ## Main definitions
 
@@ -50,7 +55,9 @@ vs. empty-final-chunk boundaries, truncation and reordering rejection, and heade
   `Cslib.Crypto.Protocols.AEAD.ageStreamChunkValid`,
   `Cslib.Crypto.Protocols.AEAD.ageStreamConfig`: `c2sp.org/age` STREAM payload parameters, 12-byte
   nonce schedule, empty-last-chunk policy, and Layer-A configuration.
-* `Cslib.Crypto.Protocols.AEAD.AgeStanza`, `Cslib.Crypto.Protocols.AEAD.AgeStanza.valid`,
+* `Cslib.Crypto.Protocols.AEAD.AgeStanza`, `Cslib.Crypto.Protocols.AEAD.AgeStanza.isVChar`,
+  `Cslib.Crypto.Protocols.AEAD.AgeStanza.isBase64Char`,
+  `Cslib.Crypto.Protocols.AEAD.AgeStanza.valid`,
   `Cslib.Crypto.Protocols.AEAD.AgeHeaderBody`, `Cslib.Crypto.Protocols.AEAD.AgeHeaderBody.valid`,
   `Cslib.Crypto.Protocols.AEAD.encodeAgeStanza`,
   `Cslib.Crypto.Protocols.AEAD.encodeAgeHeaderBody`,
@@ -59,11 +66,9 @@ vs. empty-final-chunk boundaries, truncation and reordering rejection, and heade
   `Cslib.Crypto.Protocols.AEAD.frameHeaderWord`,
   `Cslib.Crypto.Protocols.AEAD.ageHeaderWordGame`,
   `Cslib.Crypto.Protocols.AEAD.ageHeaderToMACForger`: `c2sp.org/age` v1 header ABNF serialization
-  and typed plus word-level header-MAC unforgeability games and reductions.
+  and typed plus fixed-length word-framing header-MAC unforgeability games and reductions.
 * `Cslib.Crypto.Protocols.AEAD.cobblestoneChunkSize`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneMaxChunks`,
-  `Cslib.Crypto.Protocols.AEAD.cobblestoneSaltLen`,
-  `Cslib.Crypto.Protocols.AEAD.cobblestoneCommitmentLen`,
   `Cslib.Crypto.Protocols.AEAD.xorFixedBytes`, `Cslib.Crypto.Protocols.AEAD.cobblestoneNonce`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneChunkValid`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneConfig`,
@@ -73,7 +78,7 @@ vs. empty-final-chunk boundaries, truncation and reordering rejection, and heade
   XOR nonce schedule, canonical 16 KiB chunking, and HKDF-Expand info framing.
 * `Cslib.Crypto.Protocols.AEAD.floeMaxSegments`, `Cslib.Crypto.Protocols.AEAD.floeAAD`,
   `Cslib.Crypto.Protocols.AEAD.floeConfig`: `c2sp.org/FLOE` 9-byte segment AAD schedule and
-  Layer-A configuration.
+  single-epoch Layer-A configuration.
 
 ## Main results
 
@@ -83,11 +88,11 @@ vs. empty-final-chunk boundaries, truncation and reordering rejection, and heade
   injectivity, framing separation, and multi-chunk non-empty final chunk invariant.
 * `Cslib.Crypto.Protocols.AEAD.encodeAgeHeaderBody_injective`,
   `Cslib.Crypto.Protocols.AEAD.eval_ageHeaderForgeExperiment_true_le`,
-  `Cslib.Crypto.Protocols.AEAD.frameHeaderWord_injective`,
   `Cslib.Crypto.Protocols.AEAD.isOraclePPT_ageHeaderToMACForger`,
   `Cslib.Crypto.Protocols.AEAD.eval_ageHeaderWordGame_eq_eufCmaGame`,
   `Cslib.Crypto.Protocols.AEAD.ageHeaderWordUnforgeable_of_eufCma`: `age` header ABNF
-  injectivity, typed MAC forgery binding, and certified `EUFCMA` word-level integrity binding.
+  injectivity, typed MAC forgery binding, and certified fixed-length word-framing `EUFCMA`
+  integrity binding.
 * `Cslib.Crypto.Protocols.AEAD.cobblestoneNonce_injective`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneNonce_prefix_invariant`,
   `Cslib.Crypto.Protocols.AEAD.cobblestoneConfig_indexInjective`,
@@ -107,8 +112,8 @@ vs. empty-final-chunk boundaries, truncation and reordering rejection, and heade
   Sections "Header" and "Payload".
 * [F. Valsorda and C2SP Contributors, *Chunked Encryption*][C2SPChunkedEncryption],
   Sections "Key derivation", "Message chunking", "AEAD usage", and "Security analysis".
-* [E. Gregory, Snowflake, and C2SP Contributors, *Fast Lightweight Online Encryption (FLOE)*]
-  [C2SPFLOE], Sections "Parameters", "FLOE Ciphertext Layout", and "Implementation".
+* [Snowflake and C2SP Contributors, *Fast Lightweight Online Encryption (FLOE)*][C2SPFLOE],
+  Sections "Parameters", "FLOE Ciphertext Layout", and "Implementation".
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 6.1 (Attack Game 6.1 and Definition 6.2, printed pp. 218–219).
 -/
@@ -239,25 +244,50 @@ structure AgeStanza where
   finalLine : List Byte
   deriving DecidableEq
 
-/-- Well-formedness of an `AgeStanza` under the [C2SPAge] §Header ABNF grammar. -/
+/-- RFC 5234 Appendix B.1 visible ASCII character (`VCHAR = %x21-7E`, [C2SPAge], §Header ABNF). -/
+@[expose]
+def AgeStanza.isVChar (b : Byte) : Bool :=
+  decide (0x21 ≤ b.val ∧ b.val ≤ 0x7E)
+
+/-- `[C2SPAge]` §Header ABNF base64 character (`base64char = ALPHA / DIGIT / "+" / "/"`). -/
+@[expose]
+def AgeStanza.isBase64Char (b : Byte) : Bool :=
+  decide ((0x41 ≤ b.val ∧ b.val ≤ 0x5A) ∨ (0x61 ≤ b.val ∧ b.val ≤ 0x7A) ∨
+    (0x30 ≤ b.val ∧ b.val ≤ 0x39) ∨ b.val = 0x2B ∨ b.val = 0x2F)
+
+/-- Well-formedness of an `AgeStanza` under the [C2SPAge] §Header ABNF production rules: non-empty
+`args` of `1*VCHAR` (`%x21-7E`), 64-character `base64char` full body lines, and a `< 64`-character
+`base64char` final body line. Canonical RFC 4648 §3.5 unpadded base64 trailing-bit checks sit
+outside the ABNF production rules. -/
 @[expose]
 def AgeStanza.valid (s : AgeStanza) : Bool :=
   !s.args.isEmpty &&
-  s.args.all (fun a => !a.isEmpty && !a.contains 0x20 && !a.contains 0x0A) &&
-  s.fullLines.all (fun l => l.length == 64 && !l.contains 0x0A) &&
-  decide (s.finalLine.length < 64) && !s.finalLine.contains 0x0A
+  s.args.all (fun a => !a.isEmpty && a.all AgeStanza.isVChar) &&
+  s.fullLines.all (fun l => l.length == 64 && l.all AgeStanza.isBase64Char) &&
+  decide (s.finalLine.length < 64) && s.finalLine.all AgeStanza.isBase64Char
 
 /-- Propositional unfolding of `AgeStanza.valid`. -/
 @[simp, scoped grind =]
 theorem AgeStanza.valid_eq_true (s : AgeStanza) :
     s.valid = true ↔
       s.args ≠ [] ∧
-      (∀ a ∈ s.args, a ≠ [] ∧ (0x20 : Byte) ∉ a ∧ (0x0A : Byte) ∉ a) ∧
-      (∀ l ∈ s.fullLines, l.length = 64 ∧ (0x0A : Byte) ∉ l) ∧
-      s.finalLine.length < 64 ∧ (0x0A : Byte) ∉ s.finalLine := by
+      (∀ a ∈ s.args, a ≠ [] ∧ ∀ b ∈ a, AgeStanza.isVChar b = true) ∧
+      (∀ l ∈ s.fullLines, l.length = 64 ∧ ∀ b ∈ l, AgeStanza.isBase64Char b = true) ∧
+      s.finalLine.length < 64 ∧ ∀ b ∈ s.finalLine, AgeStanza.isBase64Char b = true := by
   simp only [AgeStanza.valid, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
-    List.all_eq_true, beq_iff_eq, decide_eq_true_eq]
-  simp only [Bool.eq_false_iff, ne_eq, List.contains_iff_mem, and_assoc]
+    List.all_eq_true, beq_iff_eq, decide_eq_true_eq, and_assoc]
+
+private theorem not_mem_sp_of_all_isVChar {a : List Byte}
+    (h : ∀ b ∈ a, AgeStanza.isVChar b = true) : (0x20 : Byte) ∉ a :=
+  fun hm => absurd (h _ hm) (by decide)
+
+private theorem not_mem_lf_of_all_isVChar {a : List Byte}
+    (h : ∀ b ∈ a, AgeStanza.isVChar b = true) : (0x0A : Byte) ∉ a :=
+  fun hm => absurd (h _ hm) (by decide)
+
+private theorem not_mem_lf_of_all_isBase64Char {l : List Byte}
+    (h : ∀ b ∈ l, AgeStanza.isBase64Char b = true) : (0x0A : Byte) ∉ l :=
+  fun hm => absurd (h _ hm) (by decide)
 
 /-- The authenticated body of a `c2sp.org/age` v1 header ([C2SPAge], §Header): version line
 `age-encryption.org/v1\n`, one or more recipient stanzas, and the footer prefix `---`. -/
@@ -278,59 +308,58 @@ theorem AgeHeaderBody.valid_eq_true (h : AgeHeaderBody) :
   simp only [AgeHeaderBody.valid, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
     List.all_eq_true]
 
-private def asciiBytes (s : String) : List Byte :=
-  s.toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩
-
-private def joinSpace : List (List Byte) → List Byte
-  | [] => []
-  | [a] => a
-  | a :: b :: rest => a ++ (0x20 : Byte) :: joinSpace (b :: rest)
-
-private theorem lf_not_mem_joinSpace {xs : List (List Byte)}
-    (h : ∀ a ∈ xs, (0x0A : Byte) ∉ a) : (0x0A : Byte) ∉ joinSpace xs := by
+private theorem lf_not_mem_intercalate_sp {xs : List (List Byte)}
+    (h : ∀ a ∈ xs, (0x0A : Byte) ∉ a) : (0x0A : Byte) ∉ List.intercalate [(0x20 : Byte)] xs := by
   match xs with
-  | [] => simp [joinSpace]
-  | [a] => exact h a List.mem_cons_self
+  | [] => simp
+  | [a] => simpa using h a List.mem_cons_self
   | a :: b :: rest =>
-    simp only [joinSpace, List.mem_append, List.mem_cons, not_or]
-    refine ⟨h a List.mem_cons_self, by decide,
-      lf_not_mem_joinSpace fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
+    have hrec := lf_not_mem_intercalate_sp fun x hx => h x (List.mem_cons_of_mem _ hx)
+    simp only [List.intercalate, List.intersperse_cons_cons, List.flatten_cons, List.mem_append,
+      List.mem_singleton, not_or]
+    exact ⟨h a List.mem_cons_self, by decide, hrec⟩
 
-private theorem joinSpace_inj {xs ys : List (List Byte)}
+private theorem intercalate_sp_inj {xs ys : List (List Byte)}
     (hxs : xs ≠ []) (hys : ys ≠ [])
     (hx : ∀ a ∈ xs, (0x20 : Byte) ∉ a) (hy : ∀ b ∈ ys, (0x20 : Byte) ∉ b)
-    (heq : joinSpace xs = joinSpace ys) : xs = ys := by
+    (heq : List.intercalate [(0x20 : Byte)] xs = List.intercalate [(0x20 : Byte)] ys) :
+    xs = ys := by
   match xs, ys with
   | [], _ => exact absurd rfl hxs
   | _, [] => exact absurd rfl hys
-  | [a], [b] => simpa [joinSpace] using heq
+  | [a], [b] => simpa using heq
   | [a], b :: c :: rest =>
     exfalso
-    have hmem : (0x20 : Byte) ∈ joinSpace [a] := heq ▸ by simp [joinSpace]
-    exact hx a List.mem_cons_self hmem
+    have hmem : (0x20 : Byte) ∈ List.intercalate [(0x20 : Byte)] [a] :=
+      heq ▸ by simp [List.intercalate]
+    exact hx a List.mem_cons_self (by simpa using hmem)
   | a :: c :: rest, [b] =>
     exfalso
-    have hmem : (0x20 : Byte) ∈ joinSpace [b] := heq.symm ▸ by simp [joinSpace]
-    exact hy b List.mem_cons_self hmem
+    have hmem : (0x20 : Byte) ∈ List.intercalate [(0x20 : Byte)] [b] :=
+      heq.symm ▸ by simp [List.intercalate]
+    exact hy b List.mem_cons_self (by simpa using hmem)
   | a :: c :: r₁, b :: d :: r₂ =>
-    simp only [joinSpace] at heq
+    simp only [List.intercalate, List.intersperse_cons_cons, List.flatten_cons,
+      List.singleton_append] at heq
     obtain ⟨rfl, htail⟩ := append_delim_inj (hx a List.mem_cons_self) (hy b List.mem_cons_self) heq
-    have hrec := joinSpace_inj (List.cons_ne_nil c r₁) (List.cons_ne_nil d r₂)
+    have hrec := intercalate_sp_inj (List.cons_ne_nil c r₁) (List.cons_ne_nil d r₂)
       (fun x h => hx x (List.mem_cons_of_mem _ h))
       (fun y h => hy y (List.mem_cons_of_mem _ h)) htail
     exact congrArg (a :: ·) hrec
 
 /-- Serialize one `AgeStanza` to its exact wire bytes (`"-> " || args || "\n" || body`). -/
+@[expose]
 def encodeAgeStanza (s : AgeStanza) : List Byte :=
-  asciiBytes "-> " ++ joinSpace s.args ++ [0x0A] ++
+  ([0x2D, 0x3E, 0x20] : List Byte) ++ List.intercalate [0x20] s.args ++ [0x0A] ++
     (s.fullLines.flatMap fun l => l ++ [0x0A]) ++ s.finalLine ++ [0x0A]
 
 /-- Serialize an `AgeHeaderBody` to the exact byte prefix authenticated by the `age` header MAC:
 `"age-encryption.org/v1\n"` followed by every stanza and `"---"` ([C2SPAge], §Header MAC). Its
 canonical injectivity is proved by `encodeAgeHeaderBody_injective`. -/
+@[expose]
 def encodeAgeHeaderBody (h : AgeHeaderBody) : List Byte :=
-  asciiBytes "age-encryption.org/v1\n" ++
-    (h.stanzas.flatMap encodeAgeStanza) ++ asciiBytes "---"
+  ("age-encryption.org/v1\n".toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩) ++
+    (h.stanzas.flatMap encodeAgeStanza) ++ ([0x2D, 0x2D, 0x2D] : List Byte)
 
 private theorem encodeBodyLines_append_inj {f₁ f₂ : List (List Byte)} {fin₁ fin₂ r₁ r₂ : List Byte}
     (hf₁ : ∀ l ∈ f₁, l.length = 64 ∧ (0x0A : Byte) ∉ l)
@@ -373,20 +402,20 @@ private theorem encodeBodyLines_append_inj {f₁ f₂ : List (List Byte)} {fin�
 
 private theorem encodeAgeStanzas_inj {ss₁ ss₂ : List AgeStanza}
     (h₁ : ∀ s ∈ ss₁, s.valid = true) (h₂ : ∀ s ∈ ss₂, s.valid = true)
-    (heq : ss₁.flatMap encodeAgeStanza ++ asciiBytes "---" =
-      ss₂.flatMap encodeAgeStanza ++ asciiBytes "---") : ss₁ = ss₂ := by
+    (heq : ss₁.flatMap encodeAgeStanza ++ ([0x2D, 0x2D, 0x2D] : List Byte) =
+      ss₂.flatMap encodeAgeStanza ++ ([0x2D, 0x2D, 0x2D] : List Byte)) : ss₁ = ss₂ := by
   induction ss₁ generalizing ss₂ with
   | nil =>
     cases ss₂ with
     | nil => rfl
     | cons s₂ _ =>
       have h1 := congrArg (fun l => l[1]?) heq
-      simp [encodeAgeStanza, asciiBytes] at h1
+      simp [encodeAgeStanza] at h1
   | cons s₁ rest₁ ih =>
     cases ss₂ with
     | nil =>
       have h1 := congrArg (fun l => l[1]?) heq
-      simp [encodeAgeStanza, asciiBytes] at h1
+      simp [encodeAgeStanza] at h1
     | cons s₂ rest₂ =>
       have hv₁ := (AgeStanza.valid_eq_true s₁).mp (h₁ s₁ List.mem_cons_self)
       have hv₂ := (AgeStanza.valid_eq_true s₂).mp (h₂ s₂ List.mem_cons_self)
@@ -394,12 +423,17 @@ private theorem encodeAgeStanzas_inj {ss₁ ss₂ : List AgeStanza}
       have hstrip := List.append_cancel_left heq
       simp only [List.singleton_append] at hstrip
       obtain ⟨hargsEq, hbody⟩ := append_delim_inj
-        (lf_not_mem_joinSpace fun a h => (hv₁.2.1 a h).2.2)
-        (lf_not_mem_joinSpace fun a h => (hv₂.2.1 a h).2.2) hstrip
-      have hargs : s₁.args = s₂.args := joinSpace_inj hv₁.1 hv₂.1
-        (fun a h => (hv₁.2.1 a h).2.1) (fun a h => (hv₂.2.1 a h).2.1) hargsEq
-      obtain ⟨hfull, hfin, hrest⟩ := encodeBodyLines_append_inj hv₁.2.2.1 hv₂.2.2.1
-        hv₁.2.2.2 hv₂.2.2.2 (by simpa [List.append_assoc] using hbody)
+        (lf_not_mem_intercalate_sp fun a h => not_mem_lf_of_all_isVChar (hv₁.2.1 a h).2)
+        (lf_not_mem_intercalate_sp fun a h => not_mem_lf_of_all_isVChar (hv₂.2.1 a h).2) hstrip
+      have hargs : s₁.args = s₂.args := intercalate_sp_inj hv₁.1 hv₂.1
+        (fun a h => not_mem_sp_of_all_isVChar (hv₁.2.1 a h).2)
+        (fun a h => not_mem_sp_of_all_isVChar (hv₂.2.1 a h).2) hargsEq
+      obtain ⟨hfull, hfin, hrest⟩ := encodeBodyLines_append_inj
+        (fun l hl => ⟨(hv₁.2.2.1 l hl).1, not_mem_lf_of_all_isBase64Char (hv₁.2.2.1 l hl).2⟩)
+        (fun l hl => ⟨(hv₂.2.2.1 l hl).1, not_mem_lf_of_all_isBase64Char (hv₂.2.2.1 l hl).2⟩)
+        ⟨hv₁.2.2.2.1, not_mem_lf_of_all_isBase64Char hv₁.2.2.2.2⟩
+        ⟨hv₂.2.2.2.1, not_mem_lf_of_all_isBase64Char hv₂.2.2.2.2⟩
+        (by simpa [List.append_assoc] using hbody)
       have hsEq : s₁ = s₂ := by cases s₁; cases s₂; simp_all
       subst hsEq
       exact congrArg (s₁ :: ·) (ih (fun s h => h₁ s (List.mem_cons_of_mem _ h))
@@ -547,11 +581,14 @@ theorem frameHeaderWord_injective (hdrPrefix hdrSuffix : ℕ → List Bool) (n :
   simp only [frameHeaderWord, List.append_assoc] at h
   exact List.append_cancel_right (List.append_cancel_left h)
 
-/-- Word-level `age` header-MAC unforgeability game over a `MACScheme`: the forger queries stanza
-bodies `body` (framed by `frameHeaderWord hdrPrefix hdrSuffix n`) and wins by outputting a fresh
-`(body, tag)` whose framed header verifies under `M.verify`. -/
+/-- Fixed-total-length (`M.msgLen n`) prefix/suffix word-framing unforgeability game over a
+`MACScheme`: the forger queries stanza-body bit words `body` framed via
+`frameHeaderWord hdrPrefix hdrSuffix n` and wins by outputting a fresh `(body, tag)` whose framed
+word has length `M.msgLen n` and verifies under `M.verify`. Non-vacuous when
+`(hdrPrefix n).length + (hdrSuffix n).length ≤ M.msgLen n`; this models fixed-length prefix/suffix
+word framing rather than variable-length ABNF parsing or HKDF key derivation. -/
 @[expose]
-noncomputable def ageHeaderWordGame (M : MACScheme) (hdrPrefix hdrSuffix : ℕ → List Bool)
+def ageHeaderWordGame (M : MACScheme) (hdrPrefix hdrSuffix : ℕ → List Bool)
     (adversary : Forger) (n : ℕ) : Experiment := do
   let sk ← M.keyGen n
   let out ← (OracleComp.interpret
@@ -648,9 +685,10 @@ theorem eval_ageHeaderWordGame_eq_eufCmaGame (M : MACScheme)
       fun h => ⟨body, h, rfl⟩⟩
   simp only [Function.comp_def, Prod.map_apply, id_eq, hmem]
 
-/-- **Certified asymptotic `age` header-MAC integrity binding:** under `MACScheme.EUFCMA` and
-polynomial-time header/footer framing, every strict oracle-PPT adversary has negligible forgery
-probability in `ageHeaderWordGame`. -/
+/-- **Certified fixed-total-length prefix/suffix word-framing EUF-CMA binding:** under
+`MACScheme.EUFCMA` and polynomial-time header/footer framing, every strict oracle-PPT adversary has
+negligible forgery probability in `ageHeaderWordGame` (which authenticates framed words of exact
+length `M.msgLen n`, rather than variable-length ABNF parsing or HKDF header-key derivation). -/
 theorem ageHeaderWordUnforgeable_of_eufCma {M : MACScheme} (hMAC : M.EUFCMA)
     {hdrPrefix hdrSuffix : ℕ → List Bool}
     (hpre : ComputableInPolyTime hdrPrefix encUnary encBits)
@@ -675,13 +713,6 @@ abbrev cobblestoneChunkSize : ℕ := 16384
 
 /-- Maximum Cobblestone chunk count (`2 ^ 38`, [C2SPChunkedEncryption], §Message chunking). -/
 abbrev cobblestoneMaxChunks : ℕ := 2 ^ 38
-
-/-- Cobblestone salt length in bytes (`24` bytes, [C2SPChunkedEncryption], §Key derivation). -/
-abbrev cobblestoneSaltLen : ℕ := 24
-
-/-- Cobblestone key-commitment length in bytes (`32` bytes, [C2SPChunkedEncryption],
-§Key derivation). -/
-abbrev cobblestoneCommitmentLen : ℕ := 32
 
 /-- Bytewise XOR of two fixed-length byte strings. -/
 @[expose]
@@ -728,11 +759,11 @@ private theorem os2ip_replicate_zero (k : ℕ) : os2ip (List.replicate k (0 : By
   | succ k ih => simp [List.replicate_succ, ih]
 
 /-- **7-byte base-nonce prefix invariance ([C2SPChunkedEncryption], §§AEAD usage and Security
-analysis):** for every valid chunk index `i < 2 ^ 38`, the high 7 bytes of `cobblestoneNonce
-baseNonce i` agree with `baseNonce` (so only the final 5 bytes are XOR'd with the 38-bit
-counter). -/
+analysis):** for every chunk index `i < 2 ^ 40` (in particular every valid Cobblestone index
+`i < cobblestoneMaxChunks = 2 ^ 38`), the high 7 bytes of `cobblestoneNonce baseNonce i` agree with
+`baseNonce` (so only the final 5 bytes are XOR'd with the counter). -/
 theorem cobblestoneNonce_prefix_invariant (baseNonce : FixedBytes 12) {i : ℕ}
-    (hi : i < cobblestoneMaxChunks) (j : Fin 12) (hj : j.val < 7) :
+    (hi : i < 2 ^ 40) (j : Fin 12) (hj : j.val < 7) :
     cobblestoneNonce baseNonce i j = baseNonce j := by
   let bs := (natToFixedBytesBE 12 i).toList
   have hlen : bs.length = 12 := FixedBytes.length_toList _
@@ -742,7 +773,7 @@ theorem cobblestoneNonce_prefix_invariant (baseNonce : FixedBytes 12) {i : ℕ}
   have hdropLen : (bs.drop 7).length = 5 := by simp [List.length_drop, hlen]
   have happ := os2ip_append (bs.take 7) (bs.drop 7)
   rw [hsplit, hos, hdropLen] at happ
-  have hlt5 : i < 256 ^ 5 := lt_of_lt_of_le hi (by decide)
+  have hlt5 : i < 256 ^ 5 := by simpa only [show (256 : ℕ) ^ 5 = 2 ^ 40 by decide] using hi
   have htake0 : os2ip (bs.take 7) = 0 := by
     by_contra hne
     have hpos : 1 ≤ os2ip (bs.take 7) := Nat.pos_of_ne_zero hne
@@ -897,28 +928,31 @@ theorem cobblestoneChunk_unique (baseNonce : FixedBytes 12) {chunks : List (List
 
 /-- Fixed HKDF-Expand domain-separation prefix for Cobblestone ([C2SPChunkedEncryption],
 §Key derivation): `"c2sp.org/chunked-encryption@v1+"`. -/
+@[expose]
 def cobblestoneHKDFPrefix : List Byte :=
-  asciiBytes "c2sp.org/chunked-encryption@v1+"
+  "c2sp.org/chunked-encryption@v1+".toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩
 
 /-- Cobblestone HKDF-Expand `info` parameter ([C2SPChunkedEncryption], §Key derivation):
-`"c2sp.org/chunked-encryption@v1+" || aead || 0x00 || salt || context`. -/
+`"c2sp.org/chunked-encryption@v1+" || aead || 0x00 || salt || context` (where Cobblestone uses a
+fixed 24-byte `salt`). -/
 @[expose]
 def cobblestoneHKDFInfo (aead salt context : List Byte) : List Byte :=
   cobblestoneHKDFPrefix ++ aead ++ [0x00] ++ salt ++ context
 
 /-- **Injectivity of Cobblestone HKDF-Expand `info` framing ([C2SPChunkedEncryption],
-§Security analysis):** for null-free IANA AEAD names and 24-byte salts, `cobblestoneHKDFInfo`
-uniquely determines `(aead, salt, context)`. -/
+§Security analysis):** for null-free IANA AEAD names and equal-length salts (in particular
+Cobblestone's fixed 24-byte salts), `cobblestoneHKDFInfo` uniquely determines
+`(aead, salt, context)`. -/
 theorem cobblestoneHKDFInfo_injective {aead₁ aead₂ salt₁ salt₂ ctx₁ ctx₂ : List Byte}
     (ha₁ : (0x00 : Byte) ∉ aead₁) (ha₂ : (0x00 : Byte) ∉ aead₂)
-    (hs₁ : salt₁.length = cobblestoneSaltLen) (hs₂ : salt₂.length = cobblestoneSaltLen)
+    (hs : salt₁.length = salt₂.length)
     (heq : cobblestoneHKDFInfo aead₁ salt₁ ctx₁ = cobblestoneHKDFInfo aead₂ salt₂ ctx₂) :
     aead₁ = aead₂ ∧ salt₁ = salt₂ ∧ ctx₁ = ctx₂ := by
   simp only [cobblestoneHKDFInfo, List.append_assoc] at heq
   have h1 := List.append_cancel_left heq
   simp only [List.singleton_append] at h1
   obtain ⟨rfl, hrest⟩ := append_delim_inj ha₁ ha₂ h1
-  obtain ⟨rfl, rfl⟩ := List.append_inj hrest (hs₁.trans hs₂.symm)
+  obtain ⟨rfl, rfl⟩ := List.append_inj hrest hs
   exact ⟨rfl, rfl, rfl⟩
 
 /-! ### Concrete instantiation 3: `c2sp.org/FLOE` segment AAD framing -/
@@ -956,8 +990,11 @@ theorem floeAAD_injective {p₁ p₂ : ℕ} {b₁ b₂ : Bool}
   rw [hpow, Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] at hos
   exact ⟨hos, hb⟩
 
-/-- Layer-A `ChunkConfig` for `c2sp.org/FLOE` parameterized by segment plaintext capacity
-`segPlaintextLen` and per-segment nonce schedule `nonce`. -/
+/-- Single-epoch Layer-A `ChunkConfig` for `c2sp.org/FLOE` parameterized by segment plaintext
+capacity `segPlaintextLen` and per-segment nonce schedule `nonce`. This models FLOE's 9-byte
+segment AAD (`floeAAD`), segment plaintext-length bounds, and `2 ^ 40` segment cap over a
+single-epoch deterministic `NonceCipher` — omitting `FLOE_HEADER`, `FLOE_KDF` / per-`2 ^ 20`-segment
+key rotation, 4-byte segment length headers, and randomized per-segment `aead_iv = RND(12)`. -/
 @[expose]
 def floeConfig {N : Type} (segPlaintextLen : ℕ) (nonce : ℕ → Bool → N) :
     ChunkConfig (List Byte) (FixedBytes 9) N where
@@ -1014,22 +1051,54 @@ private example :
   · have hiEq : i = 11 := by omega
     subst hiEq; rfl
 
--- Cobblestone XOR nonce injectivity and 7-byte prefix invariance on a concrete non-zero base nonce.
+-- Cobblestone XOR nonce: concrete 12-byte big-endian XOR output and 7-byte prefix invariance.
 private example :
-    cobblestoneNonce witnessBaseNonce 0 ≠ cobblestoneNonce witnessBaseNonce 1 ∧
-    cobblestoneNonce witnessBaseNonce 1 ≠ cobblestoneNonce witnessBaseNonce 256 ∧
-    cobblestoneNonce witnessBaseNonce 256 ⟨0, by decide⟩ = witnessBaseNonce ⟨0, by decide⟩ ∧
-    cobblestoneNonce witnessBaseNonce 256 ⟨6, by decide⟩ = witnessBaseNonce ⟨6, by decide⟩ :=
-  ⟨fun h => by have := cobblestoneNonce_injective witnessBaseNonce (by decide) (by decide) h; omega,
-   fun h => by have := cobblestoneNonce_injective witnessBaseNonce (by decide) (by decide) h; omega,
-   cobblestoneNonce_prefix_invariant witnessBaseNonce (by decide) ⟨0, by decide⟩ (by decide),
-   cobblestoneNonce_prefix_invariant witnessBaseNonce (by decide) ⟨6, by decide⟩ (by decide)⟩
+    (cobblestoneNonce witnessBaseNonce 0x0102).toList =
+      [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0a, 0x0e] ∧
+    cobblestoneNonce witnessBaseNonce 0 ≠ cobblestoneNonce witnessBaseNonce 1 := by
+  refine ⟨?_, fun h => by
+    have := cobblestoneNonce_injective witnessBaseNonce (by decide) (by decide) h; omega⟩
+  have hbase : witnessBaseNonce.toList =
+      [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c] :=
+    Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
+  have hctr : (natToFixedBytesBE 12 0x0102).toList =
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x02] :=
+    Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
+  refine List.ext_getElem (by simp [FixedBytes.length_toList]) fun i hi _ => ?_
+  have hi12 : i < 12 := by simpa using hi
+  have hb := congrArg (fun l => l[i]?) hbase
+  have hc := congrArg (fun l => l[i]?) hctr
+  simp only [FixedBytes.toList, List.getElem?_ofFn, hi12, ↓reduceDIte] at hb hc
+  have hget : (cobblestoneNonce witnessBaseNonce 0x0102).toList[i]? =
+      ([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0a, 0x0e] :
+        List Byte)[i]? := by
+    simp only [FixedBytes.toList, List.getElem?_ofFn, hi12, ↓reduceDIte, cobblestoneNonce,
+      xorFixedBytes]
+    interval_cases i <;> simp_all
+  exact Option.some.inj (by simpa [hi12] using hget)
 
--- FLOE 9-byte segment AAD injectivity on concrete boundaries.
+-- FLOE 9-byte segment AAD: concrete big-endian position + finality byte layout.
 private example :
-    floeAAD 0 false ≠ floeAAD 0 true ∧ floeAAD 0 true ≠ floeAAD 1 false :=
-  ⟨fun h => Bool.noConfusion (floeAAD_injective (by decide) (by decide) h).2,
-   fun h => Bool.noConfusion (floeAAD_injective (by decide) (by decide) h).2⟩
+    (floeAAD 0x0102 true).toList = [0, 0, 0, 0, 0, 0, 1, 2, 1] ∧
+    (floeAAD 0x0102 false).toList = [0, 0, 0, 0, 0, 0, 1, 2, 0] := by
+  have h8 : (natToFixedBytesBE 8 0x0102).toList = [0, 0, 0, 0, 0, 0, 1, 2] :=
+    Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
+  have hfloe (b : Bool) : (floeAAD 0x0102 b).toList =
+      [0, 0, 0, 0, 0, 0, 1, 2, if b then 1 else 0] := by
+    refine List.ext_getElem (by simp [FixedBytes.length_toList]) fun i hi _ => ?_
+    have hi9 : i < 9 := by simpa using hi
+    by_cases h8i : i < 8
+    · have hget := congrArg (fun l => l[i]?) h8
+      simp only [FixedBytes.toList, List.getElem?_ofFn, h8i, ↓reduceDIte] at hget
+      have hget' : (floeAAD 0x0102 b).toList[i]? =
+          ([0, 0, 0, 0, 0, 0, 1, 2, if b then 1 else 0] : List Byte)[i]? := by
+        simp only [FixedBytes.toList, List.getElem?_ofFn, hi9, ↓reduceDIte, floeAAD, h8i]
+        rw [hget]
+        interval_cases i <;> rfl
+      exact Option.some.inj (by simpa [hi9] using hget')
+    · have hiEq : i = 8 := by omega
+      subst hiEq; cases b <;> rfl
+  exact ⟨hfloe true, hfloe false⟩
 
 -- Empty-payload vs. empty-final-chunk boundary contrast between `age` STREAM and Cobblestone.
 private example :
@@ -1088,22 +1157,27 @@ private example :
   refine ⟨chunkDecrypt_chunkEncrypt witnessNonceCipher_correct cfg () hvalid,
     chunkDecrypt_take_eq_none_of_finalityDisjoint witnessNonceCipher_correct
       (cobblestoneConfig_finalityDisjoint witnessBaseNonce)
-      (fun _ _ => ⟨rfl, rfl⟩) hvalid (by decide) (by decide), ?_⟩
+      (fun _ _ => ⟨rfl, rfl⟩) hvalid (by decide), ?_⟩
   have hneq : cobblestoneNonce witnessBaseNonce 1 ≠ cobblestoneNonce witnessBaseNonce 0 :=
     fun h => by have := cobblestoneNonce_injective witnessBaseNonce (by decide) (by decide) h; omega
   simp [csCob, chunkEncrypt, chunkDecrypt, chunkDecryptAt, cfg, cobblestoneConfig,
     witnessNonceCipher, hneq]
 
--- Concrete `AgeHeaderBody` ABNF serialization injectivity witness.
+private def witnessAscii (s : String) : List Byte :=
+  s.toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩
+
+-- Concrete `AgeHeaderBody` ABNF wire-byte serialization and negative `AgeStanza.valid` rejections.
 private example :
-    let s₁ : AgeStanza := ⟨[asciiBytes "X25519", asciiBytes "abc"], [], asciiBytes "body1"⟩
-    let s₂ : AgeStanza := ⟨[asciiBytes "X25519", asciiBytes "abd"], [], asciiBytes "body1"⟩
-    encodeAgeHeaderBody ⟨[s₁]⟩ ≠ encodeAgeHeaderBody ⟨[s₂]⟩ := by
-  intro s₁ s₂ heq
-  have hv₁ : AgeHeaderBody.valid ⟨[s₁]⟩ = true := by decide
-  have hv₂ : AgeHeaderBody.valid ⟨[s₂]⟩ = true := by decide
-  have hEq := encodeAgeHeaderBody_injective hv₁ hv₂ heq
-  have hneq : (⟨[s₁]⟩ : AgeHeaderBody) ≠ ⟨[s₂]⟩ := by decide
-  exact hneq hEq
+    let s₁ : AgeStanza := ⟨[witnessAscii "X25519", witnessAscii "abc"], [], witnessAscii "body1"⟩
+    let s₂ : AgeStanza := ⟨[witnessAscii "X25519", witnessAscii "abd"], [], witnessAscii "body1"⟩
+    encodeAgeHeaderBody ⟨[s₁]⟩ =
+      witnessAscii "age-encryption.org/v1\n-> X25519 abc\nbody1\n---" ∧
+    encodeAgeHeaderBody ⟨[s₁]⟩ ≠ encodeAgeHeaderBody ⟨[s₂]⟩ ∧
+    AgeHeaderBody.valid ⟨[s₁]⟩ = true ∧
+    (AgeStanza.mk [witnessAscii "bad arg"] [] []).valid = false ∧
+    (AgeStanza.mk [witnessAscii "bad\narg"] [] []).valid = false ∧
+    (AgeStanza.mk [[0x7F]] [] []).valid = false ∧
+    (AgeStanza.mk [witnessAscii "X25519"] [] (witnessAscii "bad=")).valid = false := by
+  decide
 
 end Cslib.Crypto.Protocols.AEAD

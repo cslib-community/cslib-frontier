@@ -71,8 +71,7 @@ Section 5.5, Attack Game 5.3, printed p. 202).
 * `Cslib.Crypto.Protocols.AEAD.MultiChunkConfig`,
   `Cslib.Crypto.Protocols.AEAD.MultiChunkConfig.single`,
   `Cslib.Crypto.Protocols.AEAD.MultiChunkConfig.CrossMsgNonceInjective`,
-  `Cslib.Crypto.Protocols.AEAD.MultiChunkConfig.CrossMsgFramingInjective`,
-  `Cslib.Crypto.Protocols.AEAD.MultiChunkConfig.CrossMsgIndexInjective`: multi-message chunk
+  `Cslib.Crypto.Protocols.AEAD.MultiChunkConfig.CrossMsgFramingInjective`: multi-message chunk
   schedule and cross-message separation predicates.
 * `Cslib.Crypto.Protocols.AEAD.NonceCIQuery`, `Cslib.Crypto.Protocols.AEAD.NonceCIState`,
   `Cslib.Crypto.Protocols.AEAD.nonceCIOracle`, `Cslib.Crypto.Protocols.AEAD.nonceCIExperiment`,
@@ -113,8 +112,8 @@ Section 5.5, Attack Game 5.3, printed p. 202).
 * [F. Valsorda and C2SP Contributors, *age: File Encryption Format*][C2SPAge], Section "Payload".
 * [F. Valsorda and C2SP Contributors, *Chunked Encryption*][C2SPChunkedEncryption], Sections
   "Message chunking" and "AEAD usage".
-* [E. Gregory, Snowflake, and C2SP Contributors, *Fast Lightweight Online Encryption (FLOE)*]
-  [C2SPFLOE], Section "Implementation".
+* [Snowflake and C2SP Contributors, *Fast Lightweight Online Encryption (FLOE)*][C2SPFLOE],
+  Section "Implementation".
 -/
 
 public section
@@ -144,7 +143,8 @@ structure ChunkConfig (M D N : Type) where
   ad : ℕ → Bool → D
   /-- Plaintext validity predicate for chunk index `i` and finality flag `isFinal`. -/
   validChunk : ℕ → Bool → M → Bool := fun _ _ _ => true
-  /-- Strict upper bound on the number of chunks in a single message. -/
+  /-- Inclusive upper bound on the number of chunks in a single message (strict upper bound on
+  0-based chunk indices `i < maxChunks`). -/
   maxChunks : ℕ
 
 section LayerA
@@ -529,29 +529,31 @@ theorem forged_last_chunk_of_truncation {E : NonceCipher K M D C N} {cfg : Chunk
 
 /-- **Unconditional rejection of unmodified truncated prefixes under finality-disjoint schedules
 (Cobblestone):** when `(nonce, ad)` is finality-independent and `cfg.FinalityDisjoint` holds, any
-proper prefix `(chunkEncrypt E cfg k chunks).take m` (`0 < m < chunks.length`) of a valid
-ciphertext is deterministically rejected whenever `E.Correct` holds. -/
+proper prefix `(chunkEncrypt E cfg k chunks).take m` (`m < chunks.length`, including `m = 0`) of a
+valid ciphertext is deterministically rejected whenever `E.Correct` holds. -/
 theorem chunkDecrypt_take_eq_none_of_finalityDisjoint {E : NonceCipher K M D C N}
     (hE : E.Correct) {cfg : ChunkConfig M D N} (hdisj : cfg.FinalityDisjoint)
     (hconst : ∀ i < cfg.maxChunks, cfg.nonce i true = cfg.nonce i false ∧
       cfg.ad i true = cfg.ad i false)
     {k : K} {chunks : List M} (hvalid : cfg.validChunks chunks = true)
-    {m : ℕ} (hm0 : 0 < m) (hmlt : m < chunks.length) :
+    {m : ℕ} (hmlt : m < chunks.length) :
     chunkDecrypt E cfg k ((chunkEncrypt E cfg k chunks).take m) = none := by
-  by_contra hne
-  obtain ⟨ms', hdec⟩ := Option.ne_none_iff_exists'.mp hne
-  obtain ⟨_, hle, hall⟩ := (cfg.validChunks_eq_true chunks).mp hvalid
-  obtain ⟨hmsLen, _, hdecLast, hvalLast⟩ := chunkDecrypt_take_last hm0 hmlt hdec
-  have hfinFalse : (m - 1 + 1 == chunks.length) = false := by
-    simp only [beq_eq_false_iff_ne]; omega
-  obtain ⟨hnEq, haEq⟩ := hconst (m - 1) (by omega)
-  have hdec' := hE k chunks[m - 1] (cfg.ad (m - 1) false) (cfg.nonce (m - 1) false)
-  have hgetMs : ms'[m - 1]? = some (ms'[m - 1]'(by omega)) := List.getElem?_eq_getElem (by omega)
-  simp only [getElem_chunkEncrypt, hfinFalse, hnEq, haEq, hdec', hgetMs,
-    Option.some.injEq] at hdecLast
-  have horig := hall (m - 1) (by omega)
-  simp only [hfinFalse] at horig
-  exact hdisj (m - 1) chunks[m - 1] ⟨horig, hdecLast ▸ hvalLast (by omega)⟩
+  by_cases hm0 : 0 < m
+  · by_contra hne
+    obtain ⟨ms', hdec⟩ := Option.ne_none_iff_exists'.mp hne
+    obtain ⟨_, hle, hall⟩ := (cfg.validChunks_eq_true chunks).mp hvalid
+    obtain ⟨hmsLen, _, hdecLast, hvalLast⟩ := chunkDecrypt_take_last hm0 hmlt hdec
+    have hfinFalse : (m - 1 + 1 == chunks.length) = false := by
+      simp only [beq_eq_false_iff_ne]; omega
+    obtain ⟨hnEq, haEq⟩ := hconst (m - 1) (by omega)
+    have hdec' := hE k chunks[m - 1] (cfg.ad (m - 1) false) (cfg.nonce (m - 1) false)
+    have hgetMs : ms'[m - 1]? = some (ms'[m - 1]'(by omega)) := List.getElem?_eq_getElem (by omega)
+    simp only [getElem_chunkEncrypt, hfinFalse, hnEq, haEq, hdec', hgetMs,
+      Option.some.injEq] at hdecLast
+    have horig := hall (m - 1) (by omega)
+    simp only [hfinFalse] at horig
+    exact hdisj (m - 1) chunks[m - 1] ⟨horig, hdecLast ▸ hvalLast (by omega)⟩
+  · simp [Nat.eq_zero_of_not_pos hm0]
 
 private theorem exists_mismatch_or_proper_prefix {E : NonceCipher K M D C N}
     {cfg : ChunkConfig M D N} {k : K} {chunks : List M} {cs' : List C}
@@ -720,37 +722,11 @@ def MultiChunkConfig.CrossMsgFramingInjective {MsgN M D N : Type}
     (mcfg.atMsg m₁).ad i₁ b₁ = (mcfg.atMsg m₂).ad i₂ b₂ →
     m₁ = m₂ ∧ i₁ = i₂ ∧ b₁ = b₂
 
-/-- Cross-message index injectivity: `(nonce, ad)` uniquely determines `(msgNonce, chunkIndex)`
-across all valid messages. -/
-@[expose]
-def MultiChunkConfig.CrossMsgIndexInjective {MsgN M D N : Type}
-    (mcfg : MultiChunkConfig MsgN M D N) : Prop :=
-  ∀ ⦃m₁ m₂ : MsgN⦄ ⦃i₁ i₂ : ℕ⦄ ⦃b₁ b₂ : Bool⦄,
-    mcfg.validMsgNonce m₁ = true → mcfg.validMsgNonce m₂ = true →
-    i₁ < (mcfg.atMsg m₁).maxChunks → i₂ < (mcfg.atMsg m₂).maxChunks →
-    (mcfg.atMsg m₁).nonce i₁ b₁ = (mcfg.atMsg m₂).nonce i₂ b₂ →
-    (mcfg.atMsg m₁).ad i₁ b₁ = (mcfg.atMsg m₂).ad i₂ b₂ →
-    m₁ = m₂ ∧ i₁ = i₂
-
-/-- Cross-message framing injectivity implies cross-message index injectivity. -/
-theorem MultiChunkConfig.CrossMsgFramingInjective.indexInjective {MsgN M D N : Type}
-    {mcfg : MultiChunkConfig MsgN M D N} (h : mcfg.CrossMsgFramingInjective) :
-    mcfg.CrossMsgIndexInjective :=
-  fun _ _ _ _ _ _ hm₁ hm₂ hi₁ hi₂ hn ha => let r := h hm₁ hm₂ hi₁ hi₂ hn ha; ⟨r.1, r.2.1⟩
-
 /-- A framing-injective single-message configuration lifts to a cross-message framing-injective
 `MultiChunkConfig.single`. -/
 theorem MultiChunkConfig.single_crossMsgFramingInjective {M D N : Type}
     {cfg : ChunkConfig M D N} (h : cfg.FramingInjective) :
     (MultiChunkConfig.single cfg).CrossMsgFramingInjective := by
-  intro m₁ m₂ i₁ i₂ b₁ b₂ _ _ hi₁ hi₂ hn ha
-  cases m₁; cases m₂; exact ⟨rfl, h hi₁ hi₂ hn ha⟩
-
-/-- An index-injective single-message configuration lifts to a cross-message index-injective
-`MultiChunkConfig.single`. -/
-theorem MultiChunkConfig.single_crossMsgIndexInjective {M D N : Type}
-    {cfg : ChunkConfig M D N} (h : cfg.IndexInjective) :
-    (MultiChunkConfig.single cfg).CrossMsgIndexInjective := by
   intro m₁ m₂ i₁ i₂ b₁ b₂ _ _ hi₁ hi₂ hn ha
   cases m₁; cases m₂; exact ⟨rfl, h hi₁ hi₂ hn ha⟩
 
@@ -806,7 +782,7 @@ Attack Game 9.3, printed p. 379): the adversary queries `nonceCIOracle` with dis
 and outputs an optional forged `AEADRecord`, winning when it never violated nonce uniqueness and
 its forgery is fresh (`∉ st.records`), uses a valid nonce, and decrypts under `E`. -/
 @[expose]
-noncomputable def nonceCIExperiment [DecidableEq N] [DecidableEq D] [DecidableEq C]
+def nonceCIExperiment [DecidableEq N] [DecidableEq D] [DecidableEq C]
     (E : NonceCipher K M D C N) (sampleKey : ProbComp K) (validNonce : N → Bool)
     (adversary : ProbOracleComp (fun _ : NonceCIQuery M D N => Option C)
       (Option (AEADRecord N D C))) : Experiment := do
@@ -864,7 +840,7 @@ with distinct valid message nonces and outputs an optional forged `ChunkCipherte
 it never violated query rules and outputs a fresh `(msgNonce, cs)` that decrypts under
 `chunkDecrypt`. -/
 @[expose]
-noncomputable def chunkCIExperiment [DecidableEq MsgN] [DecidableEq C]
+def chunkCIExperiment [DecidableEq MsgN] [DecidableEq C]
     (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
     (mcfg : MultiChunkConfig MsgN M D N)
     (adversary : ProbOracleComp (fun _ : ChunkCIQuery MsgN M => Option (List C))
@@ -1332,17 +1308,16 @@ theorem eval_chunkCIExperiment_true_le_of_framingInjective
         exact ⟨i, hi, hnotChunk⟩)
       hvM hnot hdec hn hQ hO) adversary
 
-/-- **Multi-message chunked INT-CTXT reduction (index-injective, finality-disjoint schedules:
-Cobblestone):** when `(msgNonce, chunkIndex)` is determined by `(nonce, ad)`, nonces are
-cross-message distinct, each message configuration is `FinalityDisjoint`, and `E.Correct` holds,
-any adversary's chunked forgery probability is bounded 1-to-1 by `chunkCIToSingleCI mcfg adversary`
-in `nonceCIExperiment`. -/
+/-- **Multi-message chunked INT-CTXT reduction (nonce-injective, finality-disjoint schedules:
+Cobblestone):** when nonces uniquely determine `(msgNonce, chunkIndex)` across valid messages,
+each message configuration is `FinalityDisjoint`, and `E.Correct` holds, any adversary's chunked
+forgery probability is bounded 1-to-1 by `chunkCIToSingleCI mcfg adversary` in
+`nonceCIExperiment`. -/
 theorem eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint
     [DecidableEq MsgN] [DecidableEq N] [DecidableEq D] [DecidableEq C]
     {E : NonceCipher K M D C N} (hE : E.Correct) {sampleKey : ProbComp K} {validNonce : N → Bool}
     {mcfg : MultiChunkConfig MsgN M D N}
     (hNonceInj : mcfg.CrossMsgNonceInjective)
-    (hIdx : mcfg.CrossMsgIndexInjective)
     (hDisj : ∀ m, mcfg.validMsgNonce m = true → (mcfg.atMsg m).FinalityDisjoint)
     (hValidN : ∀ m, mcfg.validMsgNonce m = true →
       ∀ i < (mcfg.atMsg m).maxChunks, ∀ b, validNonce ((mcfg.atMsg m).nonce i b) = true)
@@ -1352,10 +1327,10 @@ theorem eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint
       (ProbComp.eval (nonceCIExperiment E sampleKey validNonce
         (chunkCIToSingleCI mcfg adversary))) true :=
   eval_chunkCIExperiment_true_le_core hNonceInj hValidN (fun _ _ _ _ _ hvM hnot hdec hn hQ hO =>
-    findForgedChunk_isSome_multi (fun h₁ h₂ hi₁ hi₂ hne ha => (hIdx h₁ h₂ hi₁ hi₂ hne ha).1)
+    findForgedChunk_isSome_multi (fun h₁ h₂ hi₁ hi₂ hne _ => (hNonceInj h₁ h₂ hi₁ hi₂ hne).1)
       (fun hvM' hvc hdiff hdec' => by
         have hidx1 : (mcfg.atMsg _).IndexInjective :=
-          fun _ _ _ _ hi₁ hi₂ hn ha => (hIdx hvM' hvM' hi₁ hi₂ hn ha).2
+          fun _ _ _ _ hi₁ hi₂ hn _ => (hNonceInj hvM' hvM' hi₁ hi₂ hn).2
         obtain ⟨i, hi, hnotChunk, _⟩ :=
           exists_forged_chunk_of_indexInjective_finalityDisjoint hE hidx1 (hDisj _ hvM')
             hvc hdiff hdec'
@@ -1394,7 +1369,7 @@ def chunkCPAOracle [DecidableEq MsgN] (E : NonceCipher K M D C N)
 /-- Multi-message chunked left-or-right IND-CPA experiment: samples `k ← sampleKey`, runs
 `adversary` against `chunkCPAOracle`, and returns `ok && guess`. -/
 @[expose]
-noncomputable def chunkCPAExperiment [DecidableEq MsgN] (E : NonceCipher K M D C N)
+def chunkCPAExperiment [DecidableEq MsgN] (E : NonceCipher K M D C N)
     (sampleKey : ProbComp K) (mcfg : MultiChunkConfig MsgN M D N) (valid : M → M → Bool)
     (adversary : ProbOracleComp (fun _ : ChunkCPAQuery MsgN M => Option (List C)) Bool)
     (b : Bool) : Experiment := do
