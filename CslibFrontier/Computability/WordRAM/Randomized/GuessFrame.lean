@@ -180,6 +180,15 @@ theorem memoryLaw_eq_map_installPrefix (r : ℕ) (pins : List Pin) (mem : ℕ �
   funext i
   cases i <;> rfl
 
+-- With one pin at base zero the frame occupies cells 0 and 1. Cell 2 still holds
+-- its original word, but a read of cell 0 sees the count just written there.
+private example :
+    let mem : ℕ → ℕ := fun a => a + 5
+    let counted := Function.update mem 0 1
+    writePins [.read 2] [] counted 1 1 = 7 ∧ wordsOfPins [.read 2] [] mem = [7] ∧
+    writePins [.read 0] [] counted 1 1 = 1 ∧ wordsOfPins [.read 0] [] mem = [5] := by
+  decide
+
 end Cslib.WordRAM.GuessFrame
 
 end
