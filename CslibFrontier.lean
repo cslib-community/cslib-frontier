@@ -294,6 +294,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeModularColumn
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetExtractor
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature
