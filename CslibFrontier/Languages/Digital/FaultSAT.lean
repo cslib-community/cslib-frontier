@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Digital.Fault
 public import CslibFrontier.Logics.Propositional.CNF.LRATKernel
 import CslibFrontier.Foundations.Data.List.GetD
-import Mathlib.Data.List.Basic
 import Mathlib.Data.List.GetD
 
 /-!
@@ -62,7 +61,11 @@ in all.
 
 ## Main results
 
+* `Cslib.Digital.Netlist.faultyValue_eq_node`: the node of a signal gives its faulty value.
+* `Cslib.Digital.Netlist.counterClauses_eval`: the sequential counter is sound.
 * `Cslib.Digital.Netlist.satisfiable_faultCNF`: a silent witness satisfies the formula.
+* `Cslib.Digital.Netlist.faultDetected_of_not_satisfiable`: an unsatisfiable formula proves that
+  `k` faults are detected.
 * `Cslib.Digital.Netlist.faultDetected_of_checkLRATKernel`: an accepted LRAT certificate proves
   that `k` faults are detected.
 
@@ -79,11 +82,11 @@ open Cslib.Logic.PL
 
 /-- The first fault of `F` at signal `j` and cycle `t`, whose effect `Cslib.Digital.Fault.tamper`
 applies. -/
-def Fault.first (F : List Fault) (t j : ℕ) : Option Fault :=
+private def Fault.first (F : List Fault) (t j : ℕ) : Option Fault :=
   F.find? fun f => f.loc == j && f.cycle == t
 
 /-- The faults change a value by the effect of their first fault there. -/
-theorem Fault.tamper_eq_first (F : List Fault) (t j : ℕ) (v : Bool) :
+private theorem Fault.tamper_eq_first (F : List Fault) (t j : ℕ) (v : Bool) :
     Fault.tamper F t j v = match Fault.first F t j with
       | some f => f.effect.apply v
       | none => v := rfl
@@ -233,7 +236,7 @@ private theorem faultyValue_of_le (F : List Fault) {t j : ℕ} (hj : N.signalCou
 
 /-- **The node gives the faulty value**: under an assignment that is false at `0` and holds the
 faulty values of the signals at cycle `t` and of the flip-flop inputs at cycle `t - 1`. -/
-private theorem faultyValue_eq_node (F : List Fault) (σ : ℕ → Bool) (h0 : σ 0 = false)
+theorem faultyValue_eq_node (F : List Fault) (σ : ℕ → Bool) (h0 : σ 0 = false)
     {t j : ℕ} (hj : j < N.signalCount)
     (hsig : ∀ w < N.signalCount, σ (N.sigVar P t w) = N.faultyValue F us x t w)
     (hlit : ∀ w, 0 < t → σ (N.lit P (t - 1) w) = N.faultyValue F us x (t - 1) w) :
@@ -244,22 +247,16 @@ private theorem faultyValue_eq_node (F : List Fault) (σ : ℕ → Bool) (h0 : �
         N.inputs + N.regs := by simp
   unfold faultyValue faultySignals node
   by_cases h1 : j < N.inputs
-  · rw [getD_foldl_faultyGate_of_lt _ _ _ (by omega), List.getD_ofFn_append, dite_eq_left h1,
-      ite_eq_left h1]
+  · rw [getD_foldl_faultyGate_of_lt _ _ _ (by omega), List.getD_ofFn_append]
     simp [List.getD_eq_getElem?_getD, h1]
   by_cases h2 : j < N.inputs + N.regs
-  · rw [getD_foldl_faultyGate_of_lt _ _ _ (by omega), List.getD_ofFn_append, dite_eq_right h1,
-      dite_eq_left (by omega), ite_eq_right h1, ite_eq_left h2]
-    simp only [Nat.add_sub_cancel' (not_lt.1 h1)]
+  · rw [getD_foldl_faultyGate_of_lt _ _ _ (by omega), List.getD_ofFn_append]
+    have h3 : j - N.inputs < N.regs := by omega
     rcases t with _ | t
-    · simp only [↓reduceIte, List.getD_eq_getElem?_getD, List.length_ofFn,
-        show j - N.inputs < N.regs by omega, getElem?_pos, List.getElem_ofFn, Option.getD_some,
-        List.map_nil]
-      rfl
-    · simp only [Nat.add_one_ne_zero, ite_false, List.map_cons, List.map_nil, List.getD_cons_zero]
-      have := hlit (N.next.getD (j - N.inputs) 0) (Nat.succ_pos t)
-      simp only [Nat.add_sub_cancel] at this ⊢
-      rw [this]
+    · simp [List.getD_eq_getElem?_getD, h1, h2, h3, Nat.add_sub_cancel' (not_lt.1 h1), faultyRun]
+    · have := hlit (N.next.getD (j - N.inputs) 0) t.succ_pos
+      simp only [h1, h2, h3, dite_false, dite_true, ite_false, ite_true, Nat.add_one_ne_zero,
+        Nat.add_sub_cancel' (not_lt.1 h1), List.map_cons, List.map_nil, List.getD_cons_zero, this]
       rfl
   · obtain ⟨i, rfl⟩ : ∃ i, j = N.inputs + N.regs + i := ⟨j - (N.inputs + N.regs), by omega⟩
     have hi : i < N.gates.length := by simp only [signalCount] at hj; omega
@@ -283,13 +280,13 @@ private theorem faultyValue_eq_node (F : List Fault) (σ : ℕ → Bool) (h0 : �
 
 /-- The allowed index `i` is selected for the faults `F`: its fault is the first fault of `F` at
 its signal and cycle, and `i` is its first index in the allowed list. -/
-def selected (F : List Fault) (i : ℕ) : Bool :=
+private def selected (F : List Fault) (i : ℕ) : Bool :=
   match P.allowed[i]? with
   | some a => Fault.first F a.cycle a.loc == some a && P.allowed.idxOf a == i
   | none => false
 
 /-- The number of selected indices below `i`. -/
-def selCount (F : List Fault) (i : ℕ) : ℕ := (List.range i).countP (selected P F)
+private def selCount (F : List Fault) (i : ℕ) : ℕ := (List.range i).countP (selected P F)
 
 /-- The assignment of the faults `F` corrupting the observations at cycle `t₀`. -/
 private def witness (F : List Fault) (t₀ n : ℕ) : Bool :=
@@ -348,10 +345,6 @@ private theorem witness_cntVar (F : List Fault) (t₀ : ℕ) {i c : ℕ} (hc : c
     Nat.add_sub_cancel_left, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt hc,
     Nat.zero_add, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hc]
 
-private theorem selCount_succ (F : List Fault) (i : ℕ) :
-    selCount P F (i + 1) = selCount P F i + if selected P F i then 1 else 0 := by
-  simp [selCount, List.range_succ, List.countP_append]
-
 private theorem selCount_le_length (F : List Fault) (i : ℕ) :
     selCount P F i ≤ F.length := by
   classical
@@ -377,12 +370,6 @@ private theorem selCount_le (F : List Fault) (hF : Admissible P k F) (i : ℕ) :
     selCount P F i ≤ k :=
   (selCount_le_length F i).trans hF.1
 
-private theorem selCount_mono (F : List Fault) {i i' : ℕ} (h : i ≤ i') :
-    selCount P F i ≤ selCount P F i' := by
-  induction h with
-  | refl => exact le_rfl
-  | step _ ih => rw [selCount_succ]; omega
-
 /-- The selected faults at signal `j` and cycle `t`: the first fault of `F` there, at its first
 index, if `F` has one, and none otherwise. -/
 private theorem selected_iff (F : List Fault) (hF : ∀ f ∈ F, f ∈ P.allowed) {t j : ℕ} :
@@ -405,6 +392,49 @@ private theorem selected_iff (F : List Fault) (hF : ∀ f ∈ F, f ∈ P.allowed
     refine ⟨(f, P.allowed.idxOf f), ?_, rfl, ?_⟩
     · simp [List.mem_zipIdx_iff_getElem?, List.getElem?_idxOf hfa, hlj]
     · simp [selected, List.getElem?_idxOf hfa, hlj, hf]
+
+/-! ### The sequential counter -/
+
+private theorem countP_range_succ (sel : ℕ → Bool) (i : ℕ) :
+    (List.range (i + 1)).countP sel = (List.range i).countP sel + if sel i then 1 else 0 := by
+  simp [List.range_succ, List.countP_append]
+
+/-- **The sequential counter is sound** [Sinz2005]: if the selector of each allowed index `i` is
+`sel i`, at most `k` of these are `true`, and the counter variable `N.cntVar P k i c` says that at
+least `c + 1` of the first `i` are, then the counter clauses hold. -/
+theorem counterClauses_eval {sel : ℕ → Bool} (hk : (List.range P.allowed.length).countP sel ≤ k)
+    {σ : ℕ → Bool} (hsel : ∀ i < P.allowed.length, σ (1 + P.horizon + i) = sel i)
+    (hcnt : ∀ i, ∀ c < k, σ (N.cntVar P k i c) = decide (c + 1 ≤ (List.range i).countP sel)) :
+    (N.counterClauses P k).eval σ = true := by
+  have hC {i c : ℕ} {b : Bool} {cl : Clause ℕ} (hm : (N.cntVar P k i c, b) ∈ cl) (hc : c < k)
+      (hb : decide (c + 1 ≤ (List.range i).countP sel) = b) : ∃ l ∈ cl, σ l.1 = l.2 :=
+    ⟨_, hm, (hcnt i c hc).trans hb⟩
+  refine (CNF.eval_eq_true_iff _ _).2 fun cl hc => (Clause.eval_eq_true_iff _ _).2 ?_
+  simp only [counterClauses, List.mem_append, List.mem_map, List.mem_range, List.mem_flatMap,
+    List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with ⟨c, hc, rfl⟩ | ⟨i, hi, rfl | ⟨c, hc, rfl | rfl⟩⟩
+  · exact hC (List.mem_singleton_self _) hc (by simp)
+  · cases hs : sel i
+    · exact ⟨_, List.mem_cons_self .., (hsel i hi).trans hs⟩
+    have h1 := countP_range_succ sel i
+    have h2 : (List.range (i + 1)).countP sel ≤ k := (List.range_sublist.2 hi).countP_le.trans hk
+    rw [ite_eq_left hs] at h1
+    rcases k with _ | k
+    · omega
+    · exact hC (i := i) (c := k) (b := false) (by simp) (by omega) (by simp; omega)
+  · have : (List.range i).countP sel ≤ (List.range (i + 1)).countP sel :=
+      (List.range_sublist.2 (Nat.le_add_right i 1)).countP_le
+    by_cases h : c + 1 ≤ (List.range i).countP sel
+    · exact hC (i := i + 1) (b := true) (by simp) hc (by simp; omega)
+    · exact hC (i := i) (b := false) (by simp) hc (by simpa using h)
+  · cases hs : sel i
+    · exact ⟨_, List.mem_cons_self .., (hsel i hi).trans hs⟩
+    have h1 := countP_range_succ sel i
+    rw [ite_eq_left hs] at h1
+    by_cases h : c ≤ (List.range i).countP sel
+    · exact hC (i := i + 1) (b := true) (by simp) hc (by simp; omega)
+    · obtain ⟨c, rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
+      exact hC (i := i) (c := c) (b := false) (by simp) (by omega) (by simp; omega)
 
 /-! ### Soundness -/
 
@@ -429,125 +459,58 @@ private theorem length_of_mem_rows : ∀ {n : ℕ} {α : List Bool}, α ∈ rows
 theorem satisfiable_faultCNF {F : List Fault} (hF : Admissible P k F) (hS : Silent P us x F) :
     (N.faultCNF P us x k).Satisfiable := by
   obtain ⟨t₀, ht₀, ⟨j₀, hj₀, hne⟩, hna⟩ := hS
-  obtain ⟨σ, hσ⟩ : ∃ σ, σ = witness (N := N) (us := us) (x := x) P k F t₀ := ⟨_, rfl⟩
-  have h0 : σ 0 = false := by rw [hσ]; rfl
-  have htime : ∀ t < P.horizon, σ (1 + t) = (t == t₀) := fun t ht => by
-    rw [hσ]; exact witness_time F t₀ ht
-  have hsel : ∀ i < P.allowed.length, σ (1 + P.horizon + i) = selected P F i := fun i hi => by
-    rw [hσ]; exact witness_sel F t₀ hi
-  have hsig : ∀ t < P.horizon, ∀ j < N.signalCount,
-      σ (N.sigVar P t j) = N.faultyValue F us x t j := fun t ht j hj => by
-    rw [hσ]; exact witness_sigVar F t₀ ht hj
-  have hlit : ∀ t < P.horizon, ∀ j, σ (N.lit P t j) = N.faultyValue F us x t j :=
-    fun t ht j => by rw [hσ]; exact witness_lit F t₀ ht j
-  have hcnt : ∀ i, ∀ c < k, σ (N.cntVar P k i c) = decide (c + 1 ≤ selCount P F i) :=
-    fun i c hc => by rw [hσ]; exact witness_cntVar F t₀ hc
-  clear hσ
-  have hoff : ∀ t < P.horizon, t ≠ t₀ → σ (1 + t) = false := fun t ht h => by
-    rw [htime t ht]; simpa using h
+  let σ := witness (N := N) (us := us) (x := x) P k F t₀
   refine ⟨σ, (CNF.eval_eq_true_iff _ _).2 fun c hc => (Clause.eval_eq_true_iff _ _).2 ?_⟩
   simp only [faultCNF, List.mem_cons, List.mem_append, List.mem_flatMap, List.mem_range] at hc
   rcases hc with rfl | ((⟨t, ht, j, hj, hc⟩ | hc) | hc)
-  · exact ⟨(0, false), List.mem_singleton_self _, h0⟩
-  · -- the node clauses
-    have hval := faultyValue_eq_node (N := N) (us := us) (x := x) P F σ h0 hj (hsig t ht)
-      (fun w h => hlit (t - 1) (by omega) w)
-    rw [Fault.tamper_eq_first] at hval
+  · exact ⟨(0, false), List.mem_singleton_self _, rfl⟩
+  · -- the node clauses: split on the clause, then on the selected fault at `(j, t)`
+    have hval := faultyValue_eq_node (N := N) (us := us) (x := x) P F σ rfl hj
+      (fun w hw => witness_sigVar F t₀ ht hw) (fun w h => witness_lit F t₀ (by omega) w)
     simp only [nodeClauses, nodeClausesWith, List.mem_flatMap, List.mem_cons, List.mem_map] at hc
     obtain ⟨α, hα, hc⟩ := hc
     set n := N.node P us x t j
     by_cases hm : ∃ l ∈ mismatch n.1 α, σ l.1 = l.2
     · obtain ⟨l, hl, hσl⟩ := hm
-      refine ⟨l, ?_, hσl⟩
-      rcases hc with rfl | ⟨p, -, rfl⟩ <;> simp [hl]
+      exact ⟨l, by rcases hc with rfl | ⟨p, -, rfl⟩ <;> simp [hl], hσl⟩
     obtain rfl := eq_map_of_mismatch σ _ _ (length_of_mem_rows hα) hm
     obtain ⟨hsel1, hsel2⟩ := selected_iff F hF.2 (t := t) (j := j)
     have hpi : ∀ p ∈ P.allowed.zipIdx.filter (fun p => p.1.loc == j && p.1.cycle == t),
         p.2 < P.allowed.length := fun p hp => by
       simp only [List.mem_filter, List.mem_zipIdx_iff_getElem?] at hp
       exact (List.getElem?_eq_some_iff.1 hp.1).1
-    rcases hfirst : Fault.first F t j with _ | f <;> rw [hfirst] at hval <;> dsimp only at hval
-    · rcases hc with rfl | ⟨p, hp, rfl⟩
-      · exact ⟨(N.sigVar P t j, n.2 (n.1.map σ)), by simp, (hsig t ht j hj).trans hval⟩
-      · refine ⟨(1 + P.horizon + p.2, false), by simp, (hsel _ (hpi p hp)).trans ?_⟩
-        cases hs : selected P F p.2
-        · rfl
-        · simpa [hfirst] using hsel1 p hp hs
-    · obtain ⟨p₀, hp₀, rfl, hs₀⟩ := hsel2 _ hfirst
-      rcases hc with rfl | ⟨p, hp, rfl⟩
-      · refine ⟨(1 + P.horizon + p₀.2, true), ?_, (hsel _ (hpi _ hp₀)).trans hs₀⟩
-        simp only [List.mem_append, List.mem_map]
-        exact Or.inl (Or.inr ⟨p₀, hp₀, rfl⟩)
-      · cases hs : selected P F p.2
-        · exact ⟨(1 + P.horizon + p.2, false), by simp, (hsel _ (hpi p hp)).trans hs⟩
-        · have he := hsel1 p hp hs
-          rw [hfirst, Option.some.injEq] at he
-          refine ⟨(N.sigVar P t j, p.1.effect.apply (n.2 (n.1.map σ))), by simp, ?_⟩
-          rw [hsig t ht j hj, hval, he]
-  · -- the silence clauses
+    rcases hc with rfl | ⟨p, hp, rfl⟩
+    · rcases hfirst : Fault.first F t j with _ | f
+      · refine ⟨_, List.mem_append_right _ (List.mem_singleton_self _),
+          (witness_sigVar F t₀ ht hj).trans ?_⟩
+        rw [hval, Fault.tamper_eq_first, hfirst]
+      · obtain ⟨p₀, hp₀, rfl, hs₀⟩ := hsel2 _ hfirst
+        exact ⟨_, List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hp₀)),
+          (witness_sel F t₀ (hpi _ hp₀)).trans hs₀⟩
+    · cases hs : selected P F p.2
+      · exact ⟨(1 + P.horizon + p.2, false), by simp, (witness_sel F t₀ (hpi p hp)).trans hs⟩
+      · refine ⟨(N.sigVar P t j, p.1.effect.apply (n.2 (n.1.map σ))), by simp,
+          (witness_sigVar F t₀ ht hj).trans ?_⟩
+        rw [hval, Fault.tamper_eq_first, hsel1 p hp hs]
+  · -- the silence clauses: off the observed cycle, the cycle literal holds
     simp only [silenceClauses, List.mem_cons, List.mem_flatMap, List.mem_range, List.mem_map]
       at hc
-    rcases hc with rfl | ⟨t, ht, rfl | ⟨s, hs, rfl⟩⟩
+    rcases hc with rfl | ⟨t, ht, hc⟩
     · exact ⟨(1 + t₀, true), List.mem_map.2 ⟨t₀, List.mem_range.2 ht₀, rfl⟩,
-        (htime t₀ ht₀).trans (by simp)⟩
-    · by_cases htt : t = t₀
-      · subst htt
-        refine ⟨(N.lit P t j₀, !N.value us x t j₀),
-          List.mem_cons_of_mem _ (List.mem_map.2 ⟨j₀, hj₀, rfl⟩), ?_⟩
-        rw [hlit t ht]
+        (witness_time F t₀ ht₀).trans (by simp)⟩
+    by_cases htt : t = t₀
+    · subst htt
+      rcases hc with rfl | ⟨s, hs, rfl⟩
+      · refine ⟨(N.lit P t j₀, !N.value us x t j₀),
+          List.mem_cons_of_mem _ (List.mem_map.2 ⟨j₀, hj₀, rfl⟩), (witness_lit F t ht j₀).trans ?_⟩
         cases h : N.value us x t j₀ <;> simp_all
-      · exact ⟨(1 + t, false), List.mem_cons_self .., hoff t ht htt⟩
-    · by_cases htt : t = t₀
-      · subst htt
-        refine ⟨(N.lit P s P.alert, false), by simp, ?_⟩
-        rw [hlit s (by omega)]
-        simpa [Alerted] using hna s (by omega)
-      · exact ⟨(1 + t, false), List.mem_cons_self .., hoff t ht htt⟩
-  · -- the counter clauses
-    have hle := selCount_le F hF
-    simp only [counterClauses, List.mem_append, List.mem_map, List.mem_range, List.mem_flatMap,
-      List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with ⟨c, hc, rfl⟩ | ⟨i, hi, rfl | ⟨c, hc, rfl | rfl⟩⟩
-    · refine ⟨(N.cntVar P k 0 c, false), List.mem_singleton_self _, ?_⟩
-      rw [hcnt 0 c hc]
-      simp [selCount]
-    · cases hs : selected P F i
-      · exact ⟨(1 + P.horizon + i, false), List.mem_cons_self .., (hsel i hi).trans hs⟩
-      · have h1 := selCount_succ (P := P) F i
-        have h2 := hle (i + 1)
-        rw [ite_eq_left hs] at h1
-        rcases k with _ | k
-        · omega
-        · refine ⟨(N.cntVar P (k + 1) i k, false), by simp, ?_⟩
-          rw [hcnt i k (by omega)]
-          simp only [decide_eq_false_iff_not]
-          omega
-    · have hmono := selCount_mono (P := P) F (Nat.le_add_right i 1)
-      by_cases h : c + 1 ≤ selCount P F i
-      · refine ⟨(N.cntVar P k (i + 1) c, true), by simp, ?_⟩
-        rw [hcnt (i + 1) c hc]
-        simp only [decide_eq_true_eq]
-        omega
-      · refine ⟨(N.cntVar P k i c, false), by simp, ?_⟩
-        rw [hcnt i c hc]
-        simpa using h
-    · cases hs : selected P F i
-      · exact ⟨(1 + P.horizon + i, false), List.mem_cons_self .., (hsel i hi).trans hs⟩
-      · have h1 := selCount_succ (P := P) F i
-        rw [ite_eq_left hs] at h1
-        rcases c with _ | c
-        · refine ⟨(N.cntVar P k (i + 1) 0, true), by simp, ?_⟩
-          rw [hcnt (i + 1) 0 hc]
-          simp only [decide_eq_true_eq]
-          omega
-        · by_cases h : c + 1 ≤ selCount P F i
-          · refine ⟨(N.cntVar P k (i + 1) (c + 1), true), by simp, ?_⟩
-            rw [hcnt (i + 1) (c + 1) hc]
-            simp only [decide_eq_true_eq]
-            omega
-          · refine ⟨(N.cntVar P k i c, false), by simp, ?_⟩
-            rw [hcnt i c (by omega)]
-            simpa using h
+      · exact ⟨(N.lit P s P.alert, false), by simp, (witness_lit F t (by omega) _).trans
+          (by simpa [Alerted] using hna s (by omega))⟩
+    · exact ⟨(1 + t, false), by rcases hc with rfl | ⟨s, -, rfl⟩ <;> simp,
+        (witness_time F t₀ ht).trans (by simpa using htt)⟩
+  · exact (Clause.eval_eq_true_iff _ _).1 ((CNF.eval_eq_true_iff _ _).1
+      (counterClauses_eval (sel := selected P F) (selCount_le F hF _) (fun _ => witness_sel F t₀)
+        fun _ _ => witness_cntVar F t₀) _ hc)
 
 /-- An unsatisfiable formula proves that `k` faults are detected. -/
 theorem faultDetected_of_not_satisfiable (h : ¬(N.faultCNF P us x k).Satisfiable) :
