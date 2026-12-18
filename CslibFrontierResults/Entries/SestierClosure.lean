@@ -1,0 +1,78 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.ContextualGrammar.SestierClosure
+
+/-!
+# Collected results: the string–context Galois connection and the Sestier closure
+-/
+
+register_result "string-context-galois-connection-sestier-closure" where
+  title := "Strings and contexts form a Galois connection whose Sestier closure is a closure \
+    operator"
+  topic := "formal languages"
+  sources := [
+    { paper := Marcus1997,
+      theorem := "Galois connection between strings and contexts; Sestier closure is a closure \
+        operator (via Ore's theorem); X is closed iff φ(X) = X",
+      locator := "pp. 218–219 and 222" }
+  ]
+  theorems := [
+    Cslib.Language.galoisConnection_contexts_strings,
+    Cslib.Language.sestierClosure_idem,
+    Cslib.Language.isClosed_sestierClosure_iff
+  ]
+  corollaries := [
+    Cslib.Language.subset_contexts_iff,
+    Cslib.Language.contexts_anti,
+    Cslib.Language.strings_anti,
+    Cslib.Language.subset_sestierClosure,
+    Cslib.Language.sestierClosure_mono,
+    Cslib.Language.contexts_sestierClosure
+  ]
+  review := .recorded
+  scope := "For a fixed language L, contexts L X is the set of contexts (u, v) accepting all \
+    strings of X, and strings L Y is the set of strings accepted by all contexts of Y. Proves \
+    that both maps are antitone and form a Galois connection (stated through OrderDual on \
+    contexts), and packages s ∘ c as a Mathlib ClosureOperator. It is extensive, monotone and \
+    idempotent, and X is the Sestier closure of some set iff φ(X) = X. Marcus's extra \
+    requirement γ(∅) = ∅ from Ward's definition is not claimed; it fails in general."
+
+register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
+  title := "Kunze categories equal Sestier closures, grammatical categories are contained in \
+    them, and every Sestier closure is a grammatical category"
+  topic := "formal languages"
+  sources := [
+    { paper := Marcus1997,
+      theorem := "Theorems on gc, Kunze category and Sestier closure (from Marcus [38]); \
+        G(G(X)) = G(X)",
+      locator := "pp. 220–222" }
+  ]
+  theorems := [
+    Cslib.Language.kunzeCategory_eq_sestierClosure,
+    Cslib.Language.grammaticalCategory_subset_sestierClosure,
+    Cslib.Language.grammaticalCategory_distributionalClass,
+    Cslib.Language.grammaticalCategory_sestierClosure,
+    Cslib.Language.exists_grammaticalCategory_not_closed
+  ]
+  corollaries := [
+    Cslib.Language.grammaticalCategory_idem,
+    Cslib.Language.exists_eq_grammaticalCategory_iff,
+    Cslib.Language.grammaticalCategory_subset_kunzeCategory,
+    Cslib.Language.Dominates.trans
+  ]
+  review := .recorded
+  scope := "Formalizes Dobrushin's domination (every context accepting x accepts y), \
+    distributional classes, Marcus's grammatical category G(X) (X plus the strings dominated \
+    by some string of X; Marcus says 'by any string', read here as 'by some string') and \
+    Kunze's category K(X). Proves K(X) = φ(X), G(X) ⊆ K(X) with equality on distributional \
+    classes, G(G(X)) = G(X), and that every Sestier closure is a grammatical category. For \
+    'the converse is not true' it gives an explicit witness: in {ap, aq, bq, br, zq} the set \
+    {a, b} is a grammatical category whose Sestier closure also contains z (Marcus's German \
+    {ich, du} example is only described informally)."

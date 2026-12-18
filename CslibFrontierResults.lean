@@ -159,6 +159,7 @@ import CslibFrontierResults.Entries.RoutingBeckmann
 import CslibFrontierResults.Entries.UnrestrictedThreeSumWordRAM
 import CslibFrontierResults.Entries.EditDistance
 import CslibFrontierResults.Entries.PCRProjection
+import CslibFrontierResults.Entries.LyndonCommutation
 import CslibFrontierResults.Entries.MonotoneRealCliqueColoring
 import CslibFrontierResults.Entries.SignedHypercontractivity
 import CslibFrontierResults.Entries.SaksWigdersonAndOrTree
@@ -488,6 +489,7 @@ import CslibFrontierResults.Entries.ODonnellCondorcet
 import CslibFrontierResults.Entries.BayesianPrivacy
 import CslibFrontierResults.Entries.InformationTransfer
 import CslibFrontierResults.Entries.LocalityBoundedDegree
+import CslibFrontierResults.Entries.IndianParallelGrammars
 import CslibFrontierResults.Entries.ParallelPPRF
 import CslibFrontierResults.Entries.TagCHK
 import CslibFrontierResults.Entries.CodeSyntacticMonoid
@@ -523,6 +525,7 @@ import CslibFrontierResults.Entries.PartialSynthesis
 import CslibFrontierResults.Entries.XORGameGrothendieck
 import CslibFrontierResults.Entries.GapMKtPLocality
 import CslibFrontierResults.Entries.CheckedAnswerInformation
+import CslibFrontierResults.Entries.KGrammars
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.SubsetQRAC
 import CslibFrontierResults.Entries.KriegerEmbedding
@@ -531,10 +534,12 @@ import CslibFrontierResults.Entries.DescartesWronskianSPS
 import CslibFrontierResults.Entries.BernoulliSubset
 import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.LearningDistinguishers
+import CslibFrontierResults.Entries.SestierClosure
 import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ReverseInfluenceSampling
 import CslibFrontierResults.Entries.ValiantSeparation
 import CslibFrontierResults.Entries.ExternalRegret
+import CslibFrontierResults.Entries.SimpleHSystems
 import CslibFrontierResults.Entries.MinimalDFANerodeClasses
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
@@ -573,6 +578,7 @@ import CslibFrontierResults.Entries.AdaptiveHybridsDistinguisher
 import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.NormalizedDet
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
+import CslibFrontierResults.Entries.KuichStarIdentities
 import CslibFrontierResults.Entries.MillerRabin
 import CslibFrontierResults.Entries.VinodchandranPP
 import CslibFrontierResults.Entries.PaulTarjanCeloni
