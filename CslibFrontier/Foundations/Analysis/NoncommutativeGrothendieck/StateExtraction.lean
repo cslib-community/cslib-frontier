@@ -268,7 +268,8 @@ private theorem isOpen_posDef_sub_herm {m : Type*} [Finite m] [DecidableEq m] [N
       Matrix.star_eq_conjTranspose]
     have hdiag : (diagonal (fun i => ((δ - hKH.eigenvalues i : ℝ) : ℂ))).PosDef :=
       Matrix.posDef_diagonal_iff.mpr fun i => Complex.zero_lt_real.mpr <| sub_pos.mpr <|
-        (le_abs_self _).trans_lt ((hKH.abs_eigenvalues_le_opNorm i).trans_lt hdist)
+        (le_abs_self _).trans_lt
+          ((Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hKH i).trans_lt hdist)
     refine hdiag.mul_mul_conjTranspose_same fun v₁ v₂ hv => ?_
     have h1 := congrArg (· ᵥ* star (hKH.eigenvectorUnitary : Matrix m m ℂ)) hv
     simpa only [Matrix.vecMul_vecMul, Unitary.mul_star_self_of_mem hKH.eigenvectorUnitary.property,

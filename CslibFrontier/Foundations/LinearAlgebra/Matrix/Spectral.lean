@@ -28,7 +28,7 @@ and `Mathlib.Analysis.Matrix.Order`.
   `Matrix.IsHermitian.cfc_le_cfc_iff`, `Matrix.IsHermitian.posDef_cfc_iff`,
   `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`,
   `Matrix.IsHermitian.smul_one_le_iff_le_eigenvalues`,
-  `Matrix.IsHermitian.abs_eigenvalues_le_opNorm`.
+  `Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm`.
 * **Hermitian trace and Frobenius bounds:** `Matrix.IsHermitian.ofReal_re_trace`,
   `Matrix.IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero`,
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
@@ -243,8 +243,8 @@ open scoped Matrix.Norms.L2Operator
 
 /-- Every eigenvalue of a complex Hermitian matrix has absolute value at most its `L2Operator`
 norm. -/
-theorem IsHermitian.abs_eigenvalues_le_opNorm {m : Type*} [Fintype m] [DecidableEq m]
-    {H : Matrix m m ℂ} (hH : H.IsHermitian) (i : m) :
+theorem _root_.Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm
+    {m : Type*} [Fintype m] [DecidableEq m] {H : Matrix m m ℂ} (hH : H.IsHermitian) (i : m) :
     |hH.eigenvalues i| ≤ ‖H‖ :=
   Real.norm_eq_abs _ ▸ spectrum.norm_le_norm_of_mem (hH.eigenvalues_mem_spectrum_real i)
 

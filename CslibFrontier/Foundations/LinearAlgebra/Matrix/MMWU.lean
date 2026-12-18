@@ -116,7 +116,9 @@ theorem l2_opNorm_le_iff_loewner {M : Matrix ι ι ℂ} (hM : M.IsHermitian) {r 
     refine forall_congr' fun i => ?_
     rw [abs_le]
   rw [← heig_iff]
-  refine ⟨fun h i => (hM.abs_eigenvalues_le_opNorm i).trans h, fun h => ?_⟩
+  refine ⟨fun h i =>
+      (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hM i).trans h,
+    fun h => ?_⟩
   conv_lhs => rw [← cfc_id ℝ M hM.isSelfAdjoint]
   refine norm_cfc_le hr fun x hx => ?_
   obtain ⟨i, rfl⟩ := hM.spectrum_real_eq_range_eigenvalues ▸ hx
@@ -178,7 +180,8 @@ private theorem hermitian_exp_loewner_lower {H : Matrix ι ι ℂ} (hH : H.IsHer
         simpa using (hH.cfc_affine (Real.exp (-r)) 0).symm
       rw [haff]
       refine hH.cfc_le_cfc_iff.mpr fun i => Real.exp_le_exp.mpr ?_
-      exact (abs_le.mp ((hH.abs_eigenvalues_le_opNorm i).trans hHr)).1
+      exact (abs_le.mp
+        ((Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH i).trans hHr)).1
     rw [← hcfc] at hle
     exact hH.posSemidef_exp.isHermitian.smul_one_le_iff_le_eigenvalues.mp hle
   exact hH.posSemidef_exp.isHermitian.smul_one_le_iff_le_eigenvalues.mpr heig
@@ -306,7 +309,8 @@ private theorem exp_smul_le_one_add_sq_add_smul {M : Matrix ι ι ℂ} (hM : M.I
     (hM.cfc_affine (1 + ε ^ 2) ε).symm
   rw [hcfc_exp, hcfc_rhs, hM.cfc_le_cfc_iff]
   intro i
-  have habs : |hM.eigenvalues i| ≤ 1 := (hM.abs_eigenvalues_le_opNorm i).trans hMn
+  have habs : |hM.eigenvalues i| ≤ 1 :=
+    (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hM i).trans hMn
   have hxlo : -1 ≤ hM.eigenvalues i := (abs_le.mp habs).1
   have hxhi : hM.eigenvalues i ≤ 1 := (abs_le.mp habs).2
   have hu : ε * hM.eigenvalues i ≤ 1 :=
