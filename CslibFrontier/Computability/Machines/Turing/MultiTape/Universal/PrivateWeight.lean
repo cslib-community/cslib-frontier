@@ -10,37 +10,16 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 
 /-!
-# Products of accepting counts for private job lists
+# Enumerating private jobs by vertices and addresses
 
-One public branch supplies a list of private input strings. Two equal strings still contribute
-two independent factors. The signed replay controller computes their product when there are
-at most `n` jobs and each gets a budget of `n ^ 20` simulated transitions.
-
-## Main results
-
-* For `2 ≤ n`, `count_private_machine` gives the simulated controller count for at most `n` jobs.
-* `privateWeight_univ` and `privateWeight_ofFn` give the two enumerations used for graph labels.
+`privateWeight_univ` and `privateWeight_ofFn` factor the weight of a job list over the
+vertices or addresses that produced it. Equal job strings still contribute independent
+factors. Neither enumeration needs the controller bound on the number of jobs.
 -/
 
 public section
 
 namespace Turing.SignedReplay.PrivateBatch
-
-/-- The number of private completions for the jobs of one public branch. Each job
-occurrence chooses its own path of the native multitape transition system. -/
-@[expose] def privateWeight (n : ℕ) (d : MultiTapeTM.Universal.Desc) (js : List (List Bool)) : ℤ :=
-  (js.map fun j => count (accepting (MultiTapeTM.Universal.Signed.move d
-    (j.map MultiTapeTM.Universal.eBit))) (n ^ 20) (MultiTapeTM.Universal.Signed.initial d)).prod
-
-/-- With no jobs there is exactly one private completion. -/
-theorem privateWeight_nil (n : ℕ) (d : MultiTapeTM.Universal.Desc) : privateWeight n d [] = 1 := by
-  simp [privateWeight]
-
-/-- A single job contributes its signed accepting count at the private clock. -/
-theorem privateWeight_singleton (n : ℕ) (d : MultiTapeTM.Universal.Desc) (j : List Bool) :
-    privateWeight n d [j] = count (accepting (MultiTapeTM.Universal.Signed.move d
-      (j.map MultiTapeTM.Universal.eBit))) (n ^ 20) (MultiTapeTM.Universal.Signed.initial d) := by
-  simp [privateWeight]
 
 /-- Private choices for different occurrences are independent, even for repeated jobs. -/
 private theorem privateWeight_eq_prod_singleton (n : ℕ) (d : MultiTapeTM.Universal.Desc)
