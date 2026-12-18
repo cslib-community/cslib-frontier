@@ -349,6 +349,7 @@ import CslibFrontierResults.Entries.MuchnikOnlineMatcher
 import CslibFrontierResults.Entries.RegularSubstitution
 import CslibFrontierResults.Entries.AMDCode
 import CslibFrontierResults.Entries.SturmReduced
+import CslibFrontierResults.Entries.RegularFreenessDecidability
 import CslibFrontierResults.Entries.SmallBiasFooling
 import CslibFrontierResults.Entries.DominanceSymmetric
 import CslibFrontierResults.Entries.MedianFive
