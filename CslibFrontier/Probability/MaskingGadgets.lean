@@ -25,9 +25,9 @@ the secret (`Cslib.Probability.viewLaw_marginal`), and the Gaussian bound of
 `c = componentCost n A σsq` of second order in the components' signal-to-noise ratios
 (`Cslib.Probability.pairwiseClose_pi_gaussianMixture_gadget`).
 
-**The multipliers of OpenTitan's masked AES S-box** (OpenTitan, `hw/ip/aes/rtl/aes_sbox_dom.sv`,
-modules `aes_dom_indep_mul_gf2pn` and `aes_dom_dep_mul_gf2pn`, read 2026-12-10), over any finite
-ring (the hardware uses `GF(2⁴)` and `GF(2²)`; the equidistribution holds over any ring):
+**DOM multipliers** (Gross, Mangard and Korak [GrossMangardKorak2016]), as used in masked AES
+S-boxes over `GF(2⁴)` and `GF(2²)`, here over any finite ring (the equidistribution holds over any
+ring):
 * **DOM-independent** (`domIndepView`): shares `(x₀, x - x₀)`, `(y₀, y - y₀)`, cross products
   reshared by `z`; four components (the two domains with their inner products and stored reshared
   cross terms, and the two cross-domain cones). Each view is a permutation of `(x₀, y₀, z)`
@@ -61,6 +61,11 @@ DOM-independent bound for leakage with values in `[0, 1]`.
 * `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domIndep`,
   `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domIndep_prev`,
   `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domDep`.
+
+## References
+
+* [H. Gross, S. Mangard, T. Korak, *Domain-Oriented Masking: Compact Masked Hardware
+  Implementations with Arbitrary Protection Order*][GrossMangardKorak2016]
 -/
 
 public section
