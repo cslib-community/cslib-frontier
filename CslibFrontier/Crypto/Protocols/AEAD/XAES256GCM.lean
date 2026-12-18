@@ -13,6 +13,7 @@ public import Mathlib.Data.BitVec
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Uniform
@@ -27,8 +28,7 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
 
 1. **Exact specification framing (`GF(2^128)` doubling and SP 800-108r1 blocks):**
    - `dbl` implements the AES-CMAC `K1` doubling in `GF(2^128)` modulo `x^128 + x^7 + x^2 + x + 1`
-     (polynomial constant `dblConst = 0x87#128`), with explicit inverse `undbl` and equivalence
-     `dblEquiv`.
+     (polynomial constant `dblConst = 0x87#128`), with explicit inverse `undbl`.
    - `blockM1 n₁ = 0x00015800#32 ++ n₁` and `blockM2 n₁ = 0x00025800#32 ++ n₁` encode the two
      16-byte single-block NIST SP 800-108r1 counter-KDF inputs for 96-bit nonce prefix `n₁`.
    - `splitNonce` and `joinNonce` split and reassemble 192-bit nonces `(N[:12], N[12:])`, giving
@@ -49,22 +49,23 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
      `Cslib.RandomOracle.closeTo_runWith_answer_of_hit_le`.
 
 3. **End-to-end 192-bit-nonce IND-CPA and INT-CTXT bounds and strict oracle-PPT witnesses:**
-   - `cpaAdvantage_xaes256GcmCipher_le`, `cpaAdvantage_xaes256GcmCipher_le_of_bounds`,
-     `intCtxtAdvantage_xaes256GcmCipher_le`, and `intCtxtAdvantage_xaes256GcmCipher_le_of_bounds`
-     compose `prfAdvantage_xaesSubkey_le` with the Layer-A multi-prefix reductions from
-     `NonceExtension.lean` across the 192-bit nonce split.
-   - `isOraclePPTOn_xaesKdfToBlockCipher`, `isOraclePPTOn_splitNonceCPAAdversary`, and
-     `isOraclePPTOn_splitNonceIntCtxtAdversary` provide direct fixed-parameter strict oracle-PPT
-     certificates under the big-endian bit-list encoding `encBitVec`.
-   - Checked examples verify both official [C2SPXAES256GCM] test vectors (`MSB₁(L) = 0` and
-     `MSB₁(L) = 1`) and a concrete finite-regime non-vacuity instantiation.
+   - `cpaAdvantage_xaes256GcmCipher_le` and `intCtxtAdvantage_xaes256GcmCipher_le` compose
+     `prfAdvantage_xaesSubkey_le` with the Layer-A multi-prefix reductions from
+     `NonceExtension` across the 192-bit nonce split.
+   - `bitVecPolyCodec`, `isOraclePPTOn_xaesKdfToBlockCipher`,
+     `isOraclePPTOn_splitNonceCPAAdversary`, and `isOraclePPTOn_splitNonceIntCtxtAdversary`
+     provide direct fixed-parameter strict oracle-PPT certificates under the big-endian bit-list
+     encoding `encBitVec`.
+   - Checked examples verify both official [C2SPXAES256GCM] test vectors (including full
+     `xaesSubkey` outputs `Kₓ` on both `MSB₁(L) = 0` and `MSB₁(L) = 1`), instantiate
+     `isOraclePPTOn_xaesKdfToBlockCipher` on `bitVecPolyCodec`, and witness non-vacuity of the
+     explicit reductions on a concrete finite parameter regime.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.dblConst`: CMAC doubling reduction constant `0x87#128`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.dbl`: `GF(2^128)` CMAC `K1` doubling map.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.undbl`: explicit inverse of `dbl`.
-* `Cslib.Crypto.Protocols.AEAD.XAES256GCM.dblEquiv`: bijection `BitVec 128 ≃ BitVec 128` for `dbl`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.m1Header`: 4-byte SP 800-108r1 header `0x00015800#32`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.m2Header`: 4-byte SP 800-108r1 header `0x00025800#32`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.blockM1`: first 16-byte KDF input block `M1(n₁)`.
@@ -86,6 +87,8 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
   INT-CTXT adversary adapter.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.encBitVec`: big-endian fixed-width bit-list encoding of
   `BitVec w`.
+* `Cslib.Crypto.Protocols.AEAD.XAES256GCM.bitVecPolyCodec`: concrete fixed-width `PolyCodec`
+  instance over `encBitVec`.
 
 ## Main results
 
@@ -105,12 +108,8 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
   for `xaesSubkey`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.cpaAdvantage_xaes256GcmCipher_le`: end-to-end 192-bit
   IND-CPA security reduction for `xaes256GcmCipher`.
-* `Cslib.Crypto.Protocols.AEAD.XAES256GCM.cpaAdvantage_xaes256GcmCipher_le_of_bounds`: uniform-bound
-  192-bit IND-CPA corollary.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.intCtxtAdvantage_xaes256GcmCipher_le`: end-to-end 192-bit
   INT-CTXT security reduction for `xaes256GcmCipher`.
-* `Cslib.Crypto.Protocols.AEAD.XAES256GCM.intCtxtAdvantage_xaes256GcmCipher_le_of_bounds`:
-  uniform-bound 192-bit INT-CTXT corollary.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.isOraclePPTOn_xaesKdfToBlockCipher`: fixed-parameter
   strict oracle-PPT certificate for `xaesKdfToBlockCipher`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.isOraclePPTOn_splitNonceCPAAdversary`: fixed-parameter
@@ -120,8 +119,9 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
 
 ## References
 
-* [F. Valsorda, *The XAES-256-GCM extended-nonce AEAD*][C2SPXAES256GCM], C2SP specification,
-  Sections "Overview", "Detailed key derivation algorithm", and "Test vectors".
+* [F. Valsorda, C2SP Contributors, *The XAES-256-GCM Extended-Nonce AEAD*][C2SPXAES256GCM]
+  (2026, commit `036496465e60816d209d67dbf550e5f3d7c79d81`), Sections "Overview",
+  "Detailed key derivation algorithm", and "Test vectors".
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 4.4.3
   (Theorem 4.4) and Section 9.5 (Attack Game 9.3).
 -/
@@ -151,19 +151,23 @@ with `0x87` when the most significant bit is `1`. -/
 @[expose] def undbl (y : BitVec 128) : BitVec 128 :=
   if y.getLsbD 0 then ((y ^^^ dblConst) >>> 1) ||| (1#128 <<< 127) else y >>> 1
 
+/-- Doubling a block whose MSB is `false` is a plain 1-bit left shift. -/
 @[simp, scoped grind =]
 theorem dbl_msb_false {L : BitVec 128} (h : L.msb = false) : dbl L = L <<< 1 := by
   simp [dbl, h]
 
+/-- Doubling a block whose MSB is `true` shifts left by 1 bit and XORs with `dblConst`. -/
 @[simp, scoped grind =]
 theorem dbl_msb_true {L : BitVec 128} (h : L.msb = true) : dbl L = (L <<< 1) ^^^ dblConst := by
   simp [dbl, h]
 
+/-- The least significant bit of `dbl L` records the most significant bit of `L`. -/
 @[scoped grind =]
 theorem getLsbD_dbl_zero (L : BitVec 128) : (dbl L).getLsbD 0 = L.msb := by
   unfold dbl dblConst
   cases h : L.msb <;> simp
 
+/-- `undbl` is a left inverse of `dbl` on `BitVec 128`. -/
 @[simp, scoped grind =]
 theorem undbl_dbl (L : BitVec 128) : undbl (dbl L) = L := by
   apply BitVec.eq_of_getElem_eq
@@ -189,6 +193,7 @@ theorem undbl_dbl (L : BitVec 128) : undbl (dbl L) = L := by
       have hlt : i < 127 := by omega
       simp [h1, hlt, BitVec.getLsbD_eq_getElem hi]
 
+/-- `undbl` is a right inverse of `dbl` on `BitVec 128`. -/
 @[simp, scoped grind =]
 theorem dbl_undbl (y : BitVec 128) : dbl (undbl y) = y := by
   apply BitVec.eq_of_getElem_eq
@@ -232,14 +237,6 @@ theorem dbl_injective : Function.Injective dbl :=
 theorem dbl_bijective : Function.Bijective dbl :=
   ⟨dbl_injective, Function.RightInverse.surjective dbl_undbl⟩
 
-/-- Explicit equivalence witnessing that `GF(2^128)` CMAC doubling `dbl` is a permutation of
-`BitVec 128`. -/
-@[expose] def dblEquiv : BitVec 128 ≃ BitVec 128 where
-  toFun := dbl
-  invFun := undbl
-  left_inv := undbl_dbl
-  right_inv := dbl_undbl
-
 /-- 4-byte SP 800-108r1 header `0x00 || 0x01 || 'X' || 0x00` for KDF block `M1`
 ([C2SPXAES256GCM], Step 3). -/
 @[expose] def m1Header : BitVec 32 := 0x00015800#32
@@ -262,9 +259,11 @@ theorem dbl_bijective : Function.Bijective dbl :=
 @[expose] def kdfBlock (p : BitVec 96 × Bool) : BitVec 128 :=
   if p.2 then blockM2 p.1 else blockM1 p.1
 
+/-- Index `false` selects the first KDF input block `blockM1 n₁`. -/
 @[simp, scoped grind =]
 theorem kdfBlock_false (n₁ : BitVec 96) : kdfBlock (n₁, false) = blockM1 n₁ := rfl
 
+/-- Index `true` selects the second KDF input block `blockM2 n₁`. -/
 @[simp, scoped grind =]
 theorem kdfBlock_true (n₁ : BitVec 96) : kdfBlock (n₁, true) = blockM2 n₁ := rfl
 
@@ -311,6 +310,7 @@ last 12 bytes `N[12:]` (low 96 bits) ([C2SPXAES256GCM], Steps 3–6). -/
 @[expose] def joinNonce (p : BitVec 96 × BitVec 96) : BitVec 192 :=
   p.1 ++ p.2
 
+/-- Splitting a joined `(N[:12], N[12:])` pair recovers the original pair. -/
 @[simp, scoped grind =]
 theorem splitNonce_joinNonce (p : BitVec 96 × BitVec 96) : splitNonce (joinNonce p) = p := by
   rcases p with ⟨n₁, n₂⟩
@@ -323,6 +323,7 @@ theorem splitNonce_joinNonce (p : BitVec 96 × BitVec 96) : splitNonce (joinNonc
       BitVec.getLsbD_eq_getElem (by omega : i < 96 + 96),
       BitVec.getElem_append (x := n₁) (y := n₂) (i := i) (by omega), hi, ↓reduceDIte]
 
+/-- Rejoining the split halves of a 192-bit nonce recovers the original nonce. -/
 @[simp, scoped grind =]
 theorem joinNonce_splitNonce (n : BitVec 192) : joinNonce (splitNonce n) = n := by
   apply BitVec.eq_of_getElem_eq
@@ -358,6 +359,7 @@ algorithm"): splits the 192-bit nonce `n` via `splitNonce`, derives the 256-bit 
   encrypt k m d n := (extendNonceCipher (xaesSubkey E) baseAead).encrypt k m d (splitNonce n)
   decrypt k c d n := (extendNonceCipher (xaesSubkey E) baseAead).decrypt k c d (splitNonce n)
 
+/-- Encryption under `xaes256GcmCipher` splits `n`, derives the subkey, and calls `baseAead`. -/
 @[simp, scoped grind =]
 theorem xaes256GcmCipher_encrypt {M D C : Type} (E : BitVec 256 → BitVec 128 → BitVec 128)
     (baseAead : NonceCipher (BitVec 256) M D C (BitVec 96)) (k : BitVec 256) (m : M) (d : D)
@@ -365,6 +367,7 @@ theorem xaes256GcmCipher_encrypt {M D C : Type} (E : BitVec 256 → BitVec 128 �
     (xaes256GcmCipher E baseAead).encrypt k m d n =
       baseAead.encrypt (xaesSubkey E k (splitNonce n).1) m d (splitNonce n).2 := rfl
 
+/-- Decryption under `xaes256GcmCipher` splits `n`, derives the subkey, and calls `baseAead`. -/
 @[simp, scoped grind =]
 theorem xaes256GcmCipher_decrypt {M D C : Type} (E : BitVec 256 → BitVec 128 → BitVec 128)
     (baseAead : NonceCipher (BitVec 256) M D C (BitVec 96)) (k : BitVec 256) (c : C) (d : D)
@@ -463,23 +466,10 @@ private theorem eval_realExperiment_xaesSubkey (E : BitVec 256 → BitVec 128 �
 private theorem card_bitVec_eq (w : ℕ) : Fintype.card (BitVec w) = 2 ^ w :=
   FinEnum.card_eq_fintypeCard.symm.trans (FinEnum.card_bitVec w)
 
-private theorem runWith_simulate_query {Q₁ Q₂ σ α R : Type}
-    (h : Q₂ → σ → PMF (R × σ)) (f : Q₁ → Q₂)
-    (P : ProbOracleComp (fun _ : Q₁ => R) α) (s : σ) :
-    ProbOracleComp.runWith h
-      (ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := fun _ : Q₂ => R) (f q)) P)
-      s =
-    ProbOracleComp.runWith (fun q s => h (f q) s) P s := by
-  induction P using ProbOracleComp.induction generalizing s with
-  | pure _ => simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
-  | sample_bind _ _ ih =>
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-      ProbOracleComp.runWith_sample_bind]
-    exact congrArg (PMF.bind _) (funext fun r => ih r s)
-  | query_bind q _ ih =>
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-    exact congrArg (PMF.bind _) (funext fun ⟨r, s'⟩ => ih r s')
+private theorem runWith_query_eq {Q : Type} {R : Q → Type} {σ : Type}
+    (o : (q : Q) → σ → PMF (R q × σ)) (q : Q) :
+    ProbOracleComp.runWith o (ProbOracleComp.query (spec := R) q) = o q :=
+  funext fun s => ProbOracleComp.runWith_query o q s
 
 private theorem runWith_answer_xorShift (K1 : BitVec 128)
     (P : PRF.Adversary (BitVec 128) (BitVec 128))
@@ -490,7 +480,8 @@ private theorem runWith_answer_xorShift (K1 : BitVec 128)
       cache).map (fun (out, c') => (out, fun u => c' (u ^^^ K1))) =
     ProbOracleComp.runWith (RandomOracle.answer fun _ => PMF.uniformOfFintype (BitVec 128))
       P (fun u => cache (u ^^^ K1)) := by
-  rw [runWith_simulate_query]
+  rw [ProbOracleComp.runWith_simulate]
+  simp only [runWith_query_eq]
   refine ProbOracleComp.runWith_map_state _ _ (fun c u => c (u ^^^ K1)) (fun q c => ?_) P cache
   unfold RandomOracle.answer
   cases h : c (q ^^^ K1) with
@@ -797,7 +788,8 @@ private theorem cpaAdvantage_xaes256GcmCipher_eq
         (splitNonceCPAAdversary A) b) := by
     simp only [NonceCipher.eval_cpaExperiment]
     refine congrArg (PMF.bind _) (funext fun k => ?_)
-    rw [splitNonceCPAAdversary, runWith_simulate_query]
+    rw [splitNonceCPAAdversary, ProbOracleComp.runWith_simulate]
+    simp only [runWith_query_eq]
     have hmap := congrArg (PMF.map fun (g, ok, _) => ok && g) <|
       ProbOracleComp.runWith_map_state
         (fun q s => ProbComp.eval ((xaes256GcmCipher E baseAead).cpaOracle valid
@@ -844,8 +836,9 @@ private theorem intCtxtAdvantage_xaes256GcmCipher_eq [DecidableEq C] [DecidableE
       cases h.1
       cases h.2.1
       rw [nonceEquiv.injective h.2.2]
-    rw [splitNonceIntCtxtAdversary, ProbOracleComp.runWith_map, runWith_simulate_query,
+    rw [splitNonceIntCtxtAdversary, ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate,
       PMF.map_comp]
+    simp only [runWith_query_eq]
     have hmap := ProbOracleComp.runWith_map_state
       (fun q s => ProbComp.eval ((xaes256GcmCipher E baseAead).intCtxtOracle validMsg
         (fun n => validNoncePair validN₁ validN₂ (splitNonce n)) k q s))
@@ -928,46 +921,6 @@ theorem cpaAdvantage_xaes256GcmCipher_le (E : BitVec 256 → Equiv.Perm (BitVec 
     ring
   exact add_le_add hsum le_rfl
 
-/-- Uniform-bound corollary of `cpaAdvantage_xaes256GcmCipher_le`: if `E` has `(2 * q₁ + 1)`-query
-PRP advantage at most `εPRP` and `baseAead` has `Q`-query single-user IND-CPA advantage at most
-`εCPA`, then any `Q`-query 192-bit adversary touching at most `q₁` distinct prefixes has advantage
-at most `2 * εPRP + 2 * ((2 * q₁ + 1).choose 2 / 2 ^ 128 + (2 * q₁) / 2 ^ 128) + q₁ * εCPA`. -/
-theorem cpaAdvantage_xaes256GcmCipher_le_of_bounds (E : BitVec 256 → Equiv.Perm (BitVec 128))
-    (baseAead : NonceCipher (BitVec 256) M D C (BitVec 96))
-    (valid : M → M → Bool) (validN₁ validN₂ : BitVec 96 → Bool)
-    {sampleKey' : ProbComp (BitVec 256)}
-    (hSample : ProbComp.eval sampleKey' = PMF.uniformOfFintype (BitVec 256))
-    {Q q₁ : ℕ} {εPRP εCPA : ℝ≥0}
-    (hPRP : ∀ D : PRF.Adversary (BitVec 128) (BitVec 128),
-      D.IsQueryBounded (2 * q₁ + 1) → PRP.advantage E D ≤ εPRP)
-    (hCPA : ∀ B : ProbOracleComp (fun _ : MessagePair M × D × BitVec 96 => Option C) Bool,
-      B.IsQueryBounded Q → baseAead.cpaAdvantage sampleKey' valid validN₂ B ≤ εCPA)
-    {A : ProbOracleComp (fun _ : MessagePair M × D × BitVec 192 => Option C) Bool}
-    (hQ : A.IsQueryBounded Q)
-    (hA : PrefixBudgeted xaesCPAQueryPrefix (fun _ => none) [] q₁ A) :
-    (xaes256GcmCipher (fun k => ⇑(E k)) baseAead).cpaAdvantage (ProbComp.uniform (BitVec 256))
-        valid (fun n => validNoncePair validN₁ validN₂ (splitNonce n)) A ≤
-      2 * εPRP + 2 * (((2 * q₁ + 1).choose 2 : ℝ≥0) / 2 ^ 128 + (2 * q₁ : ℝ≥0) / 2 ^ 128) +
-        (q₁ : ℝ≥0) * εCPA := by
-  have hbud := prefixBudgeted_splitNonceCPAAdversary hA
-  have hQ' := isQueryBounded_splitNonceCPAAdversary hQ
-  have h1 := cpaAdvantage_xaes256GcmCipher_le E baseAead valid validN₁ validN₂ hSample hA
-  have hF := hPRP _ (isQueryBounded_xaesKdfToBlockCipher
-    (isQueryBounded_kdfCPAReduction baseAead valid validN₁ validN₂ false hbud))
-  have hT := hPRP _ (isQueryBounded_xaesKdfToBlockCipher
-    (isQueryBounded_kdfCPAReduction baseAead valid validN₁ validN₂ true hbud))
-  have hS : ∑ j ∈ Finset.range q₁, baseAead.cpaAdvantage sampleKey' valid validN₂
-      (hybridCPAReduction baseAead valid validN₁ validN₂ sampleKey' j
-        (splitNonceCPAAdversary A)) ≤ (q₁ : ℝ≥0) * εCPA := by
-    calc ∑ j ∈ Finset.range q₁, _
-        ≤ ∑ _j ∈ Finset.range q₁, εCPA :=
-          Finset.sum_le_sum fun j _ =>
-            hCPA _ (isQueryBounded_hybridCPAReduction baseAead valid validN₁ validN₂
-              sampleKey' j hQ')
-      _ = (q₁ : ℝ≥0) * εCPA := by simp
-  refine h1.trans (add_le_add (add_le_add ?_ le_rfl) hS)
-  simpa only [two_mul] using add_le_add hF hT
-
 /-- **End-to-end 192-bit-nonce INT-CTXT security reduction for `xaes256GcmCipher`**
 ([C2SPXAES256GCM]): for any block cipher `E : BitVec 256 → Equiv.Perm (BitVec 128)`, any
 96-bit-nonce base AEAD `baseAead`, and any adaptive adversary `A` touching at most `q₁` distinct
@@ -1002,47 +955,6 @@ theorem intCtxtAdvantage_xaes256GcmCipher_le [DecidableEq C] [DecidableEq D]
     (isQueryBounded_kdfIntCtxtReduction baseAead validMsg validN₁ validN₂ hbud)
   exact hbase.trans (add_le_add hprf le_rfl)
 
-/-- Uniform-bound corollary of `intCtxtAdvantage_xaes256GcmCipher_le`: if `E` has
-`(2 * q₁ + 1)`-query PRP advantage at most `εPRP` and `baseAead` has `Q`-query single-user
-INT-CTXT forgery probability at most `εINT`, then any `Q`-query 192-bit adversary touching at most
-`q₁` distinct prefixes has forgery probability at most
-`εPRP + (2 * q₁ + 1).choose 2 / 2 ^ 128 + (2 * q₁) / 2 ^ 128 + q₁ * εINT`. -/
-theorem intCtxtAdvantage_xaes256GcmCipher_le_of_bounds [DecidableEq C] [DecidableEq D]
-    (E : BitVec 256 → Equiv.Perm (BitVec 128))
-    (baseAead : NonceCipher (BitVec 256) M D C (BitVec 96))
-    (validMsg : M → Bool) (validN₁ validN₂ : BitVec 96 → Bool)
-    {sampleKey' : ProbComp (BitVec 256)}
-    (hSample : ProbComp.eval sampleKey' = PMF.uniformOfFintype (BitVec 256))
-    {Q q₁ : ℕ} {εPRP εINT : ℝ≥0}
-    (hPRP : ∀ D : PRF.Adversary (BitVec 128) (BitVec 128),
-      D.IsQueryBounded (2 * q₁ + 1) → PRP.advantage E D ≤ εPRP)
-    (hINT : ∀ B : ProbOracleComp (fun _ : NonceCipher.EncQuery M D (BitVec 96) => Option C)
-        (Option (NonceCipher.Forgery C D (BitVec 96))),
-      B.IsQueryBounded Q → baseAead.intCtxtAdvantage sampleKey' validMsg validN₂ B ≤ εINT)
-    {A : ProbOracleComp (fun _ : NonceCipher.EncQuery M D (BitVec 192) => Option C)
-      (Option (NonceCipher.Forgery C D (BitVec 192)))}
-    (hQ : A.IsQueryBounded Q)
-    (hA : PrefixBudgeted xaesEncQueryPrefix xaesForgeryPrefix [] q₁ A) :
-    (xaes256GcmCipher (fun k => ⇑(E k)) baseAead).intCtxtAdvantage (ProbComp.uniform (BitVec 256))
-        validMsg (fun n => validNoncePair validN₁ validN₂ (splitNonce n)) A ≤
-      εPRP + ((2 * q₁ + 1).choose 2 : ℝ≥0) / 2 ^ 128 + (2 * q₁ : ℝ≥0) / 2 ^ 128 +
-        (q₁ : ℝ≥0) * εINT := by
-  have hbud := prefixBudgeted_splitNonceIntCtxtAdversary hA
-  have hQ' := isQueryBounded_splitNonceIntCtxtAdversary hQ
-  have h1 := intCtxtAdvantage_xaes256GcmCipher_le E baseAead validMsg validN₁ validN₂ hSample hA
-  have hP := hPRP _ (isQueryBounded_xaesKdfToBlockCipher
-    (isQueryBounded_kdfIntCtxtReduction baseAead validMsg validN₁ validN₂ hbud))
-  have hS : ∑ j ∈ Finset.range q₁, baseAead.intCtxtAdvantage sampleKey' validMsg validN₂
-      (slotIntCtxtReduction baseAead validMsg validN₁ validN₂ sampleKey' j
-        (splitNonceIntCtxtAdversary A)) ≤ (q₁ : ℝ≥0) * εINT := by
-    calc ∑ j ∈ Finset.range q₁, _
-        ≤ ∑ _j ∈ Finset.range q₁, εINT :=
-          Finset.sum_le_sum fun j _ =>
-            hINT _ (isQueryBounded_slotIntCtxtReduction baseAead validMsg validN₁ validN₂
-              sampleKey' j hQ')
-      _ = (q₁ : ℝ≥0) * εINT := by simp
-  exact h1.trans (add_le_add (add_le_add (add_le_add hP le_rfl) le_rfl) hS)
-
 end EndToEnd
 
 /-! ### 4. Fixed-parameter strict oracle-PPT certificates -/
@@ -1060,10 +972,12 @@ matching the wire byte order of [C2SPXAES256GCM]). -/
     have hget := congrArg (·[i]?) h
     simpa [hi] using hget⟩
 
+/-- Unfolding `encBitVec` to its MSB-first `List.ofFn` representation. -/
 @[scoped grind =]
 theorem encBitVec_apply (w : ℕ) (x : BitVec w) :
     encBitVec w x = List.ofFn fun i : Fin w => x.getMsbD i.val := rfl
 
+/-- Every `encBitVec w` codeword has exact length `w`. -/
 @[simp, scoped grind =]
 theorem length_encBitVec (w : ℕ) (x : BitVec w) : (encBitVec w x).length = w := by
   simp only [encBitVec_apply, List.length_ofFn]
@@ -1141,40 +1055,109 @@ private theorem encBitVec_splitNonce_snd (n : BitVec 192) :
       BitVec.getMsbD, hi, h192, decide_true, Bool.true_and, BitVec.getLsbD_extractLsb',
       Nat.zero_add, heq, hlt]
 
+private def ofBits (w : ℕ) (bits : List Bool) : BitVec w :=
+  let pad := (bits ++ List.replicate w false).take w
+  (BitVec.ofBoolListBE pad).cast (by
+    simp only [pad, List.length_take, List.length_append, List.length_replicate]
+    omega)
+
+private theorem encBitVec_ofBits (w : ℕ) (bits : List Bool) :
+    encBitVec w (ofBits w bits) = (bits ++ List.replicate w false).take w := by
+  apply List.ext_getElem
+  · simp only [length_encBitVec, List.length_take, List.length_append, List.length_replicate]
+    omega
+  · intro i h1 h2
+    simp only [encBitVec_apply, ofBits, List.getElem_ofFn, BitVec.getMsbD_cast,
+      BitVec.getMsbD_ofBoolListBE, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2,
+      Option.getD_some]
+
+private theorem encBitVec_ofBits_of_length {w : ℕ} {bits : List Bool} (hlen : bits.length = w) :
+    encBitVec w (ofBits w bits) = bits := by
+  rw [encBitVec_ofBits, List.take_append_of_le_length (le_of_eq hlen.symm),
+    List.take_of_length_le (le_of_eq hlen)]
+
+private theorem ofBits_encBitVec (w : ℕ) (x : BitVec w) : ofBits w (encBitVec w x) = x :=
+  (encBitVec w).injective (encBitVec_ofBits_of_length (length_encBitVec w x))
+
+private theorem computableInPolyTime_ofBits (w : ℕ) :
+    ComputableInPolyTime (ofBits w) encBits (encBitVec w) := by
+  have h : ComputableInPolyTime (fun bits : List Bool => (bits ++ List.replicate w false).take w)
+      encBits encBits := by
+    have hL : ComputableInPolyTime (fun bits : List Bool => bits) encBits (encList encBool) :=
+      ComputableInPolyTime.bitsToList
+    exact ComputableInPolyTime.listToBits.comp (by realize_ppt)
+  exact h.of_enc_eq (encBitVec_ofBits w)
+
+/-- Concrete fixed-width `PolyCodec` over `encBitVec`: accepts `wIn`-bit word queries and decodes
+`wOut`-bit word replies on the single word channel `Unit`. -/
+def bitVecPolyCodec (wIn wOut : ℕ) :
+    PolyCodec (BitVec wIn) (BitVec wOut) (encBitVec wIn) (encBitVec wOut) where
+  codec :=
+    { encodeQuery := fun q => ((), encBitVec wIn q)
+      decodeQuery := fun req => if req.2.length = wIn then some (ofBits wIn req.2) else none
+      decodeQuery_eq_some_iff := by
+        rintro ⟨⟨⟩, bits⟩ q
+        by_cases hlen : bits.length = wIn
+        · simp only [hlen, ↓reduceIte, Option.some.injEq, Prod.mk.injEq, true_and]
+          exact ⟨fun h => h ▸ encBitVec_ofBits_of_length hlen,
+            fun h => h ▸ ofBits_encBitVec wIn q⟩
+        · simp only [hlen, ↓reduceIte, reduceCtorEq, false_iff, Prod.mk.injEq, true_and]
+          rintro rfl
+          exact hlen (length_encBitVec wIn q)
+      encodeReply := fun _ => encBitVec wOut }
+  hDecodeQuery := by
+    have hBits : ComputableInPolyTime (fun p : Unit × List Bool => p.2)
+        (encProd (encFinEnum Unit) encBits) (encList encBool) :=
+      ComputableInPolyTime.bitsToList.comp (ComputableInPolyTime.snd _ _)
+    have hCond : ComputableInPolyTime (fun p : Unit × List Bool => decide (p.2.length = wIn))
+        (encProd (encFinEnum Unit) encBits) encBool := by
+      realize_ppt
+    have hOf := (computableInPolyTime_ofBits wIn).comp
+      (ComputableInPolyTime.snd (encFinEnum Unit) encBits)
+    have hSome : ComputableInPolyTime
+        (fun p : Unit × List Bool => (some (ofBits wIn p.2) : Option (BitVec wIn)))
+        (encProd (encFinEnum Unit) encBits) (encSilentOption (encBitVec wIn)) := by
+      realize_ppt
+    have hNone : ComputableInPolyTime
+        (fun _ : Unit × List Bool => (none : Option (BitVec wIn)))
+        (encProd (encFinEnum Unit) encBits) (encSilentOption (encBitVec wIn)) := by
+      realize_ppt
+    refine (hCond.ite hSome hNone).of_enc_eq fun p => ?_
+    by_cases hlen : p.2.length = wIn <;> simp [hlen]
+  hEncodeQuery := (ComputableInPolyTime.const ()).prod (encBitVec_toBits wIn)
+  hEncodeReply := (encBitVec_toBits wOut).comp (ComputableInPolyTime.snd _ _)
+  replyCap := fun _ => wOut
+  decodeReply := fun _ bits => ofBits wOut bits
+  hReplyCap := ComputableInPolyTime.const wOut
+  hDecodeReply := (computableInPolyTime_ofBits wOut).comp (ComputableInPolyTime.snd _ _)
+  defaultQuery := 0#wIn
+
+private theorem computableInPolyTime_bitVec_binOp {n m k : ℕ}
+    (op : BitVec n → BitVec m → BitVec k) (listOp : List Bool → List Bool → List Bool)
+    (hList : ComputableInPolyTime (fun p : List Bool × List Bool => listOp p.1 p.2)
+      (encProd (encList encBool) (encList encBool)) (encList encBool))
+    (hEnc : ∀ x y, encBitVec k (op x y) = listOp (encBitVec n x) (encBitVec m y)) :
+    ComputableInPolyTime (fun p : BitVec n × BitVec m => op p.1 p.2)
+      (encProd (encBitVec n) (encBitVec m)) (encBitVec k) := by
+  have h1 : ComputableInPolyTime (fun p : BitVec n × BitVec m => encBitVec n p.1)
+      (encProd (encBitVec n) (encBitVec m)) (encList encBool) :=
+    ComputableInPolyTime.bitsToList.comp ((encBitVec_toBits n).comp (ComputableInPolyTime.fst _ _))
+  have h2 : ComputableInPolyTime (fun p : BitVec n × BitVec m => encBitVec m p.2)
+      (encProd (encBitVec n) (encBitVec m)) (encList encBool) :=
+    ComputableInPolyTime.bitsToList.comp ((encBitVec_toBits m).comp (ComputableInPolyTime.snd _ _))
+  exact (ComputableInPolyTime.listToBits.comp (hList.comp (h1.prod h2))).of_enc_eq
+    fun ⟨x, y⟩ => hEnc x y
+
 private theorem computableInPolyTime_bitVec_append (n m k : ℕ) (hk : n + m = k) :
     ComputableInPolyTime (fun p : BitVec n × BitVec m => (p.1 ++ p.2).cast hk)
       (encProd (encBitVec n) (encBitVec m)) (encBitVec k) := by
   subst hk
-  have h : ComputableInPolyTime (fun p : BitVec n × BitVec m =>
-      (encBitVec n p.1) ++ (encBitVec m p.2))
-      (encProd (encBitVec n) (encBitVec m)) encBits := by
-    have h1 : ComputableInPolyTime (fun p : BitVec n × BitVec m => encBitVec n p.1)
-        (encProd (encBitVec n) (encBitVec m)) (encList encBool) :=
-      ComputableInPolyTime.bitsToList.comp
-        ((encBitVec_toBits n).comp (ComputableInPolyTime.fst _ _))
-    have h2 : ComputableInPolyTime (fun p : BitVec n × BitVec m => encBitVec m p.2)
-        (encProd (encBitVec n) (encBitVec m)) (encList encBool) :=
-      ComputableInPolyTime.bitsToList.comp
-        ((encBitVec_toBits m).comp (ComputableInPolyTime.snd _ _))
-    exact ComputableInPolyTime.listToBits.comp (by realize_ppt)
-  exact h.of_enc_eq fun ⟨x, y⟩ => encBitVec_append x y
+  exact computableInPolyTime_bitVec_binOp (· ++ ·) (· ++ ·) (by realize_ppt) encBitVec_append
 
 private theorem computableInPolyTime_bitVec_xor (w : ℕ) :
     ComputableInPolyTime (fun p : BitVec w × BitVec w => p.1 ^^^ p.2)
-      (encProd (encBitVec w) (encBitVec w)) (encBitVec w) := by
-  have h : ComputableInPolyTime (fun p : BitVec w × BitVec w =>
-      List.zipWith xor (encBitVec w p.1) (encBitVec w p.2))
-      (encProd (encBitVec w) (encBitVec w)) encBits := by
-    have h1 : ComputableInPolyTime (fun p : BitVec w × BitVec w => encBitVec w p.1)
-        (encProd (encBitVec w) (encBitVec w)) (encList encBool) :=
-      ComputableInPolyTime.bitsToList.comp
-        ((encBitVec_toBits w).comp (ComputableInPolyTime.fst _ _))
-    have h2 : ComputableInPolyTime (fun p : BitVec w × BitVec w => encBitVec w p.2)
-        (encProd (encBitVec w) (encBitVec w)) (encList encBool) :=
-      ComputableInPolyTime.bitsToList.comp
-        ((encBitVec_toBits w).comp (ComputableInPolyTime.snd _ _))
-    exact ComputableInPolyTime.listToBits.comp (by realize_ppt)
-  exact h.of_enc_eq fun ⟨x, y⟩ => encBitVec_xor x y
+      (encProd (encBitVec w) (encBitVec w)) (encBitVec w) :=
+  computableInPolyTime_bitVec_binOp (· ^^^ ·) (List.zipWith xor) (by realize_ppt) encBitVec_xor
 
 private theorem computableInPolyTime_dbl :
     ComputableInPolyTime dbl (encBitVec 128) (encBitVec 128) := by
@@ -1431,66 +1414,116 @@ end Efficiency
 section TestVectorsAndWitness
 
 /-- Official [C2SPXAES256GCM] Test Vector 1 (`MSB₁(L) = 0`) and Test Vector 2 (`MSB₁(L) = 1`):
-verifies `splitNonce`, `blockM1`, `blockM2`, `blockM1 ≠ blockM2`, and `dbl` on both carry branches.
--/
+verifies `splitNonce`, `blockM1`, `blockM2`, `blockM1 ≠ blockM2`, `dbl` on both carry branches,
+and the complete `xaesSubkey` output `Kₓ` on 3-point stub block ciphers matching AES-256-ECB on
+`0#128`, `M1 ⊕ K1`, and `M2 ⊕ K1`. -/
 private example :
     let N : BitVec 192 := 0x4142434445464748494a4b4c4d4e4f505152535455565758#192
+    let E₁ : BitVec 256 → BitVec 128 → BitVec 128 := fun _ x =>
+      if x = 0#128 then 0x7298caa565031eadc6ce23d23ea66378#128
+      else if x = 0xe530cd4a8b447e1fc8da00ec34068dbc#128 then
+        0xc8612c9ed53fe43e8e005b828a1631a0#128
+      else if x = 0xe533cd4a8b447e1fc8da00ec34068dbc#128 then
+        0xbbcb6ab2f46514ec4f439fcfd0fa969b#128
+      else 0#128
+    let E₂ : BitVec 256 → BitVec 128 → BitVec 128 := fun _ x =>
+      if x = 0#128 then 0x91c08762876dccf9ba204a33768fa5fe#128
+      else if x = 0x238056c54f99dab73106d32ea4550037#128 then
+        0xe9c621d4cdd9b11b00a6427ad7e559ae#128
+      else if x = 0x238356c54f99dab73106d32ea4550037#128 then
+        0xedd66b3857646677748f8ca796cb3fd8#128
+      else 0#128
     splitNonce N = (0x4142434445464748494a4b4c#96, 0x4d4e4f505152535455565758#96) ∧
     blockM1 (splitNonce N).1 = 0x000158004142434445464748494a4b4c#128 ∧
     blockM2 (splitNonce N).1 = 0x000258004142434445464748494a4b4c#128 ∧
     blockM1 (splitNonce N).1 ≠ blockM2 (splitNonce N).1 ∧
     dbl 0x7298caa565031eadc6ce23d23ea66378#128 = 0xe531954aca063d5b8d9c47a47d4cc6f0#128 ∧
-    dbl 0x91c08762876dccf9ba204a33768fa5fe#128 = 0x23810ec50edb99f374409466ed1f4b7b#128 := by
-  refine ⟨rfl, rfl, rfl, blockM1_ne_blockM2 _ _, rfl, rfl⟩
+    dbl 0x91c08762876dccf9ba204a33768fa5fe#128 = 0x23810ec50edb99f374409466ed1f4b7b#128 ∧
+    xaesSubkey E₁ 0x0101010101010101010101010101010101010101010101010101010101010101#256
+        (splitNonce N).1 =
+      0xc8612c9ed53fe43e8e005b828a1631a0bbcb6ab2f46514ec4f439fcfd0fa969b#256 ∧
+    xaesSubkey E₂ 0x0303030303030303030303030303030303030303030303030303030303030303#256
+        (splitNonce N).1 =
+      0xe9c621d4cdd9b11b00a6427ad7e559aeedd66b3857646677748f8ca796cb3fd8#256 := by
+  refine ⟨rfl, rfl, rfl, blockM1_ne_blockM2 _ _, rfl, rfl, by decide, by decide⟩
+
+/-- Concrete instantiation of `isOraclePPTOn_xaesKdfToBlockCipher` on `bitVecPolyCodec`, witnessing
+that `PolyCodec` is concretely inhabited on `encBitVec`. -/
+private example (AWord : FunctionOracleComp Unit Bool)
+    (hA : IsOraclePPTOn encUnit encBool fun _ => AWord) :
+    IsOraclePPTOn encUnit encBool fun _ =>
+      (bitVecPolyCodec 128 128).codec.toWord (bitVecPolyCodec 128 128).replyCap
+        (bitVecPolyCodec 128 128).decodeReply
+        (xaesKdfToBlockCipher ((bitVecPolyCodec 96 256).codec.adapt AWord)) :=
+  isOraclePPTOn_xaesKdfToBlockCipher (bitVecPolyCodec 96 256) (bitVecPolyCodec 128 128) AWord hA
+
+private def witnessPerm : BitVec 256 → Equiv.Perm (BitVec 128) :=
+  fun _ => Equiv.refl (BitVec 128)
+
+private def witnessOtp256 :
+    NonceCipher (BitVec 256) (BitVec 256) Unit (BitVec 256) (BitVec 96) where
+  encrypt k m _ _ := m ^^^ k
+  decrypt k c _ _ := some (c ^^^ k)
 
 /-- Concrete finite-parameter non-vacuity witness exercising `correct_xaes256GcmCipher`,
-`prfAdvantage_xaesSubkey_le`, `cpaAdvantage_xaes256GcmCipher_le_of_bounds`, and
-`intCtxtAdvantage_xaes256GcmCipher_le_of_bounds` with strictly nontrivial (`< 1`) security bounds
-for `q₁ = 1`. -/
+`prfAdvantage_xaesSubkey_le`, `cpaAdvantage_xaes256GcmCipher_le`, and
+`intCtxtAdvantage_xaes256GcmCipher_le` on a 256-bit XOR one-time pad base cipher, verifying that
+the concrete switching and mask-collision overhead is strictly `< 1`. -/
 private example :
-    let E : BitVec 256 → Equiv.Perm (BitVec 128) := fun _ => Equiv.refl (BitVec 128)
-    let base : NonceCipher (BitVec 256) Bool Unit (Bool × BitVec 256) (BitVec 96) :=
-      { encrypt := fun k m _ _ => (m, k)
-        decrypt := fun k c _ _ => if c.2 == k then some c.1 else none }
-    (xaes256GcmCipher (fun k => ⇑(E k)) base).Correct ∧
-    (2 * (((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + (2 * 1 : ℝ≥0) / 2 ^ 128) < 1) ∧
-    (∀ (A : ProbOracleComp (fun _ : MessagePair Bool × Unit × BitVec 192 =>
-        Option (Bool × BitVec 256)) Bool),
+    (xaes256GcmCipher (fun k => ⇑(witnessPerm k)) witnessOtp256).Correct ∧
+    (((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128 < 1) ∧
+    (2 * (((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128) < 1) ∧
+    (∀ (D : PRF.Adversary (BitVec 96) (BitVec 256)), D.IsQueryBounded 1 →
+      PRF.advantage (xaesSubkey (fun k => ⇑(witnessPerm k))) D ≤
+        PRP.advantage witnessPerm (xaesKdfToBlockCipher D) +
+          ((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128) ∧
+    (∀ (A : ProbOracleComp (fun _ : MessagePair (BitVec 256) × Unit × BitVec 192 =>
+        Option (BitVec 256)) Bool),
       A.IsQueryBounded 1 →
-      (xaes256GcmCipher (fun k => ⇑(E k)) base).cpaAdvantage (ProbComp.uniform (BitVec 256))
-          (fun _ _ => true) (fun n => validNoncePair (fun _ => true) (fun _ => true)
-            (splitNonce n)) A ≤
-        2 * 1 + 2 * (((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + (2 * 1 : ℝ≥0) / 2 ^ 128) +
-          (1 : ℝ≥0) * 1) ∧
-    (∀ (A : ProbOracleComp (fun _ : NonceCipher.EncQuery Bool Unit (BitVec 192) =>
-        Option (Bool × BitVec 256)) (Option (NonceCipher.Forgery (Bool × BitVec 256) Unit
-        (BitVec 192)))),
+      (xaes256GcmCipher (fun k => ⇑(witnessPerm k)) witnessOtp256).cpaAdvantage
+          (ProbComp.uniform (BitVec 256)) (fun _ _ => true)
+          (fun n => validNoncePair (fun _ => true) (fun _ => true) (splitNonce n)) A ≤
+        PRP.advantage witnessPerm (xaesKdfToBlockCipher
+            (kdfCPAReduction witnessOtp256 (fun _ _ => true) (fun _ => true) (fun _ => true) false
+              (splitNonceCPAAdversary A))) +
+          PRP.advantage witnessPerm (xaesKdfToBlockCipher
+            (kdfCPAReduction witnessOtp256 (fun _ _ => true) (fun _ => true) (fun _ => true) true
+              (splitNonceCPAAdversary A))) +
+          2 * (((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128) +
+          ∑ j ∈ Finset.range 1,
+            witnessOtp256.cpaAdvantage (ProbComp.uniform (BitVec 256)) (fun _ _ => true)
+              (fun _ => true)
+              (hybridCPAReduction witnessOtp256 (fun _ _ => true) (fun _ => true) (fun _ => true)
+                (ProbComp.uniform (BitVec 256)) j (splitNonceCPAAdversary A))) ∧
+    (∀ (A : ProbOracleComp (fun _ : NonceCipher.EncQuery (BitVec 256) Unit (BitVec 192) =>
+        Option (BitVec 256)) (Option (NonceCipher.Forgery (BitVec 256) Unit (BitVec 192)))),
       A.IsQueryBounded 1 →
-      (xaes256GcmCipher (fun k => ⇑(E k)) base).intCtxtAdvantage (ProbComp.uniform (BitVec 256))
-          (fun _ => true) (fun n => validNoncePair (fun _ => true) (fun _ => true)
-            (splitNonce n)) A ≤
-        1 + ((2 * 2 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + (2 * 2 : ℝ≥0) / 2 ^ 128 +
-          (2 : ℝ≥0) * 1) := by
-  intro E base
-  have hcorr : base.Correct := fun k m _ _ => by simp [base]
-  refine ⟨correct_xaes256GcmCipher hcorr, ?_, fun A hQ => ?_, fun A hQ => ?_⟩
-  · have hch : (2 * 1 + 1).choose 2 = 3 := by decide
-    rw [hch]
-    norm_num
-  · simpa only [Nat.cast_one] using
-      cpaAdvantage_xaes256GcmCipher_le_of_bounds E base (fun _ _ => true) (fun _ => true)
-        (fun _ => true) (ProbComp.eval_uniform (BitVec 256)) (Q := 1) (q₁ := 1) (εPRP := 1)
-        (εCPA := 1)
-        (fun D _ => Game.advantage_le_one _ _)
-        (fun B _ => Game.advantage_le_one _ _)
-        hQ (PrefixBudgeted.of_isQueryBounded xaesCPAQueryPrefix hQ)
-  · simpa only [Nat.cast_ofNat] using
-      intCtxtAdvantage_xaes256GcmCipher_le_of_bounds E base (fun _ => true) (fun _ => true)
-        (fun _ => true) (ProbComp.eval_uniform (BitVec 256)) (Q := 1) (q₁ := 2) (εPRP := 1)
-        (εINT := 1)
-        (fun D _ => Game.advantage_le_one _ _)
-        (fun B _ => Game.succProbability_le_one _)
-        hQ (PrefixBudgeted.of_isQueryBounded_succ xaesEncQueryPrefix xaesForgeryPrefix hQ)
+      (xaes256GcmCipher (fun k => ⇑(witnessPerm k)) witnessOtp256).intCtxtAdvantage
+          (ProbComp.uniform (BitVec 256)) (fun _ => true)
+          (fun n => validNoncePair (fun _ => true) (fun _ => true) (splitNonce n)) A ≤
+        PRP.advantage witnessPerm (xaesKdfToBlockCipher
+            (kdfIntCtxtReduction witnessOtp256 (fun _ => true) (fun _ => true) (fun _ => true)
+              (splitNonceIntCtxtAdversary A))) +
+          ((2 * 2 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((2 : ℕ) : ℝ≥0) / 2 ^ 128 +
+          ∑ j ∈ Finset.range 2,
+            witnessOtp256.intCtxtAdvantage (ProbComp.uniform (BitVec 256)) (fun _ => true)
+              (fun _ => true)
+              (slotIntCtxtReduction witnessOtp256 (fun _ => true) (fun _ => true) (fun _ => true)
+                (ProbComp.uniform (BitVec 256)) j (splitNonceIntCtxtAdversary A))) := by
+  have hcorr : witnessOtp256.Correct := fun k m _ _ => by simp [witnessOtp256, BitVec.xor_assoc]
+  have hch : (2 * 1 + 1).choose 2 = 3 := by decide
+  have hlt1 : ((3 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128 < 1) := by
+    exact_mod_cast (by norm_num : (3 : ℝ) / 2 ^ 128 + 2 * (1 : ℝ) / 2 ^ 128 < 1)
+  have hlt2 : (2 * ((3 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128) < 1) := by
+    exact_mod_cast (by norm_num : 2 * ((3 : ℝ) / 2 ^ 128 + 2 * (1 : ℝ) / 2 ^ 128) < 1)
+  refine ⟨correct_xaes256GcmCipher hcorr, hch ▸ hlt1, hch ▸ hlt2,
+    fun D hD => prfAdvantage_xaesSubkey_le witnessPerm hD, fun A hQ => ?_, fun A hQ => ?_⟩
+  · exact cpaAdvantage_xaes256GcmCipher_le witnessPerm witnessOtp256 (fun _ _ => true)
+      (fun _ => true) (fun _ => true) (ProbComp.eval_uniform (BitVec 256))
+      (PrefixBudgeted.of_isQueryBounded xaesCPAQueryPrefix hQ)
+  · exact intCtxtAdvantage_xaes256GcmCipher_le witnessPerm witnessOtp256 (fun _ => true)
+      (fun _ => true) (fun _ => true) (ProbComp.eval_uniform (BitVec 256))
+      (PrefixBudgeted.of_isQueryBounded_succ xaesEncQueryPrefix xaesForgeryPrefix hQ)
 
 end TestVectorsAndWitness
 
