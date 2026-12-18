@@ -254,6 +254,7 @@ import CslibFrontierResults.Entries.CarryChain
 import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.ClosedSubgroupUnitary
 import CslibFrontierResults.Entries.KabanetsImpagliazzo
+import CslibFrontierResults.Entries.SATDebate
 import CslibFrontierResults.Entries.LogCFLUnambiguity
 import CslibFrontierResults.Entries.DirectProductDiscrepancy
 import CslibFrontierResults.Entries.AndrewsConjecture
