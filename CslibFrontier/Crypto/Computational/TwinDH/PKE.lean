@@ -628,16 +628,23 @@ private theorem eval_twinDHKEMCCAWordGame_toKEMHiddenBit (setup : ℕ → PMF F.
     simp only [twinDHPKEToKEMHiddenBit, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
       ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
       PMF.map_bind]
-    simp_rw [PMF.bind_comm _ (PMF.uniformOfFintype Bool)]
+    pmf_hoist (PMF.uniformOfFintype Bool)
     rfl
-  refine (congrArg (PMF.bind (setup n)) (funext hAt)).trans ?_
-  rw [PMF.bind_comm]
-  simp only [PMF.map_bind]
+  calc
+    (setup n).bind (fun d => F.twinDHKEMCCAWordGameAt keyLen
+        (twinDHPKEToKEMHiddenBit E keyLen post adversary) kemBit n d) =
+      (setup n).bind fun d => (PMF.uniformOfFintype Bool).bind fun b =>
+        (F.twinDHKEMCCAWordGameAt keyLen
+          (twinDHPKEToKEM E keyLen post adversary b) kemBit n d).map fun guess => guess ^^ b := by
+      peel_binds d
+      exact hAt d
+    _ = (PMF.uniformOfFintype Bool).bind fun b =>
+        ((setup n).bind fun d => F.twinDHKEMCCAWordGameAt keyLen
+          (twinDHPKEToKEM E keyLen post adversary b) kemBit n d).map fun guess => guess ^^ b := by
+      rw [PMF.bind_comm]
+      simp only [PMF.map_bind]
 
-@[local fun_prop]
-private theorem computableInPolyTime_decodeOptionBits :
-    ComputableInPolyTime (Decoder.option Decoder.bits).decode encBits (encOption encBits) :=
-  (Decoder.option Decoder.bits).computableInPolyTime
+attribute [local fun_prop] Decoder.computableInPolyTime
 
 @[local fun_prop]
 private theorem computableInPolyTime_kemFieldsDecoder :
@@ -1561,7 +1568,7 @@ include hsetup hkeyLen hpost hlaw
 
 /-- **ROM KEM–DEM composition for Twin-DH PKE:** `TwinDHKEMROMINDCCA` combined with
 `E.OneTimeINDCCA` implies `TwinDHPKEROMINDCCA`. -/
-theorem TwinDHKEMROMINDCCA.twinDHPKEROMINDCCA
+private theorem TwinDHKEMROMINDCCA.twinDHPKEROMINDCCA
     (hkem : F.TwinDHKEMROMINDCCA (fun n => ProbComp.eval (setupProb n)) keyLen)
     (hdem : E.OneTimeINDCCA) :
     F.TwinDHPKEROMINDCCA E keyLen post (fun n => ProbComp.eval (setupProb n)) := by
