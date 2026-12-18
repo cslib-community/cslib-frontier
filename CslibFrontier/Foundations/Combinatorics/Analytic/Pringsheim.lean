@@ -31,20 +31,26 @@ import Mathlib.Tactic.Ring
 # Cauchy Coefficient Bounds, Exponential Growth, and Pringsheim's Theorem
 
 This module develops complex-analytic foundations for coefficient asymptotics of generating
-functions, following `[FlajoletSedgewick2009, Chapter IV (locator not verified)]`:
+functions, following `[FlajoletSedgewick2009, Section IV.3, pp. 240–246]`:
 
-* **Cauchy's coefficient inequality** (`Cslib.Combinatorics.Analytic.norm_coeff_le_div_pow`,
-  `Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow`), deriving explicit `M / r ^ n` and
-  `O(r⁻¹ ^ n)` bounds on Taylor coefficients `p.coeff n` from holomorphicity on `Metric.ball 0 r`
-  and continuity on `Metric.closedBall 0 r`.
-* **Exponential Growth Formula**
-  (`Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius`), expressing the real-valued
-  Cauchy–Hadamard identity `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹` via Mathlib's
-  `FormalMultilinearSeries.radius_inv_eq_limsup`.
-* **Pringsheim's Theorem** (`Cslib.Combinatorics.Analytic.pringsheim_no_analytic_continuation`,
-  `Cslib.Combinatorics.Analytic.pringsheim_not_analyticAt`): a power series with nonnegative real
-  coefficients and finite positive radius of convergence `R` has no analytic continuation across
-  the positive real point `R`.
+* **Pringsheim's Theorem** (`[FlajoletSedgewick2009, Section IV.3, Theorem IV.6, p. 240]`):
+  `Cslib.Combinatorics.Analytic.pringsheim_no_analytic_continuation` and
+  `Cslib.Combinatorics.Analytic.pringsheim_not_analyticAt` prove that a power series with
+  nonnegative real coefficients and finite positive radius of convergence `R` admits no analytic
+  continuation across the positive real point `R` (using the derived recentered-coefficient lower
+  bound `Cslib.Combinatorics.Analytic.le_norm_changeOrigin_ofScalars`, corresponding to Note IV.13,
+  pp. 240–241).
+* **Exponential Growth Formula** (`[FlajoletSedgewick2009, Section IV.3, Theorem IV.7 & Eq. (17),
+  p. 244]`): `Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius` establishes the
+  radius-of-convergence form `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹` from Mathlib's
+  `FormalMultilinearSeries.radius_inv_eq_limsup` (taking `p.radius = ENNReal.ofReal R` directly
+  rather than defining `R` as the supremum radius of analytic continuation).
+* **Derived Cauchy / saddle-point coefficient bounds** (`[FlajoletSedgewick2009, Section IV.3,
+  Proposition IV.1 Eq. (18), p. 246]`): `Cslib.Combinatorics.Analytic.norm_coeff_le_div_pow` proves
+  the individual-circle bound `‖p.coeff n‖ ≤ M / r ^ n` for `DiffContOnCl ℂ f (Metric.ball 0 r)`
+  (omitting the infimum over `r` and the nonnegative specialization Eq. (19)), and
+  `Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow` deduces `p.coeff n = O(r⁻¹ ^ n)` by
+  compactness of `Metric.sphere 0 r`.
 
 ## Main results
 
@@ -63,7 +69,8 @@ functions, following `[FlajoletSedgewick2009, Chapter IV (locator not verified)]
 
 ## References
 
-* `[FlajoletSedgewick2009, Chapter IV (locator not verified)]`
+* `[FlajoletSedgewick2009, Section IV.3, Theorem IV.6 (p. 240), Theorem IV.7 & Eq. (17) (p. 244),
+  and Proposition IV.1 Eq. (18) (p. 246)]`
 -/
 
 public section

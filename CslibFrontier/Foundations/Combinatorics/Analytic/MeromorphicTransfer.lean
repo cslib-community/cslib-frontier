@@ -28,33 +28,40 @@ import Mathlib.Tactic.Ring
 /-!
 # Rational and Meromorphic Dominant-Pole Transfer Theorems
 
-This module formalizes rational and meromorphic coefficient-extraction transfer theorems and the
-supercritical sequence schema, following `[FlajoletSedgewick2009, Chapters IV–V (locator not
-verified)]`:
+This module formalizes meromorphic coefficient-extraction transfer theorems and the univariate
+supercritical sequence schema, following `[FlajoletSedgewick2009, Section IV.5.2 (pp. 258–259),
+Section IV.6 (pp. 266–267), and Section V.2.2 (pp. 294–295)]`:
 
-* **Negative-binomial pole expansion**
-  (`Cslib.Combinatorics.Analytic.hasFPowerSeriesOnBall_one_div_one_sub_div_pow`):
-  `(1 - z / ρ) ^ (-(m + 1)) = ∑ C(n + m, m) * ρ⁻¹ ^ n * z ^ n` on `Metric.eball 0 ‖ρ‖ₑ`.
-* **Meromorphic dominant-pole transfer**
-  (`Cslib.Combinatorics.Analytic.meromorphic_poles_isBigO`,
-  `Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isBigO`,
-  `Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isEquivalent`):
-  subtracting principal parts at poles whose remainder extends to `DiffContOnCl ℂ g (ball 0 r)`
-  yields an `O(r⁻¹ ^ n)` error bound (and asymptotic equivalence `~` for a unique simple dominant
-  pole inside `Metric.ball 0 r`).
-* **Quotient transfer and supercritical sequence schema**
+* **Meromorphic dominant-pole transfer** (`[FlajoletSedgewick2009, Section IV.5.2, Theorem IV.10
+  & Proof (i) "Subtracted singularities", Eq. (29)–(31), pp. 258–259]`):
+  `Cslib.Combinatorics.Analytic.meromorphic_poles_isBigO` proves the subtracted-singularities
+  coefficient expansion `p.coeff n - ∑_{i ∈ s} (∑_{j < m i} c i j * C(n + j, j)) * (ρ i)⁻¹ ^ n =
+  O(r⁻¹ ^ n)` given an explicit polar principal-part decomposition whose remainder extends to
+  `DiffContOnCl ℂ g (Metric.ball 0 r)`. Derived coefficient estimates specialize this via
+  `Cslib.Combinatorics.Analytic.hasFPowerSeriesOnBall_one_div_one_sub_div_pow` to a single simple
+  pole (`Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isBigO`,
+  `Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isEquivalent`) and to a holomorphic
+  quotient `A / B` at a simple zero `ρ` of `B`
   (`Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isBigO`,
-  `Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isEquivalent`,
-  `Cslib.Combinatorics.Analytic.ne_one_on_closedBall_of_aperiodic`,
-  `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO_of_ne_one`,
-  `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO`,
-  `Cslib.Combinatorics.Analytic.supercritical_seq_isEquivalent`):
-  explicit simple-pole asymptotics for `A(z) / B(z)` and for `(1 - G(z))⁻¹` when `G` has
-  nonnegative Taylor coefficients, `G(ρ) = 1`, and is aperiodic (note: while the combinatorial
-  `SEQ(G)` schema assumes `G(0) = 0`, the analytic theorems hold without requiring `G(0) = 0`).
+  `Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isEquivalent`).
+* **Supercritical sequence schema** (`[FlajoletSedgewick2009, Section V.2.2, Definition V.1 &
+  Theorem V.1, pp. 294–295]`):
+  `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO` and the `r`-free first-order equivalence
+  `Cslib.Combinatorics.Analytic.supercritical_seq_isEquivalent` formalize the univariate
+  coefficient asymptotic `[z^n] (1 - G(z))⁻¹ = (ρ * deriv G ρ)⁻¹ * ρ⁻¹ ^ n + O(r⁻¹ ^ n)` (for some
+  `r ∈ (ρ, R')`) without requiring `G(0) = 0` and taking the positive root `ρ ∈ (0, R')` of
+  `G(ρ) = 1` as input; the bivariate mean/variance estimates of Theorem V.1 (pp. 294–295) are not
+  formalized here. Supporting steps are the explicit-radius variant
+  `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO_of_ne_one` and
+  `Cslib.Combinatorics.Analytic.ne_one_on_closedBall_of_aperiodic`, which uses strong aperiodicity
+  (`gcd {n | g n ≠ 0} = 1`, `[FlajoletSedgewick2009, Definition V.1, p. 294]`)—stronger than the
+  shift-aperiodicity (`gcd (Supp - Supp) = 1`) of the Daffodil Lemma (`[FlajoletSedgewick2009,
+  Section IV.6, Definition IV.5 & Lemma IV.1, pp. 266–267]`)—to prove `G z ≠ 1` on
+  `Metric.closedBall 0 ρ \ {ρ}`.
 
-Concrete combinatorial applications (ordered Bell / surjection EGF and derangement EGF) live in the
-leaf module `CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicApplications`.
+Concrete combinatorial applications (ordered Bell / surjection EGF and derangement EGF) are
+separated into the leaf module
+`CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicApplications`.
 
 ## Main results
 
@@ -83,7 +90,9 @@ leaf module `CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicApplica
 
 ## References
 
-* `[FlajoletSedgewick2009, Chapters IV–V (locator not verified)]`
+* `[FlajoletSedgewick2009, Section IV.5.2, Theorem IV.10 (pp. 258–259); Section IV.6,
+  Definition IV.5 & Lemma IV.1 (pp. 266–267); Section V.2.2, Definition V.1 & Theorem V.1
+  (pp. 294–295)]`
 -/
 
 public section
@@ -387,10 +396,12 @@ private lemma deriv_ne_zero_of_nonneg_series {g : ℕ → ℝ} (hg_nn : ∀ n, 0
 `∀ ζ, ‖ζ‖ = 1 → (∀ n, g n ≠ 0 → ζ ^ n = 1) → ζ = 1` (i.e., `gcd {n | g n ≠ 0} = 1`), then
 `G z ≠ 1` for every `z ∈ Metric.closedBall 0 ρ` with `z ≠ ρ`.
 
-This differs from Flajolet–Sedgewick's Daffodil lemma
-(`[FlajoletSedgewick2009, Chapter IV (locator not verified)]`), which assumes shift-aperiodicity
-and concludes the strict modulus inequality `‖G z‖ < G ‖z‖`. Unlike the combinatorial `SEQ(G)`
-schema, no `G 0 = 0` hypothesis is needed here. -/
+This differs from Flajolet–Sedgewick's Daffodil Lemma
+(`[FlajoletSedgewick2009, Section IV.6, Definition IV.5 & Lemma IV.1, pp. 266–267]`), which assumes
+shift-aperiodicity (`gcd (Supp - Supp) = 1`) and concludes the strict modulus inequality
+`‖G z‖ < G ‖z‖`. Instead, this matches the strong aperiodicity premise of
+`[FlajoletSedgewick2009, Section V.2.2, Definition V.1, p. 294]` (`gcd (Supp) = 1`, equivalently
+unit-circle character triviality) and concludes `G z ≠ 1`, without requiring `G 0 = 0`. -/
 theorem ne_one_on_closedBall_of_aperiodic {g : ℕ → ℝ} (hg_nn : ∀ n, 0 ≤ g n)
     {G : ℂ → ℂ} {R' ρ : ℝ} (hρ : 0 < ρ) (hρR' : ρ < R')
     (hG : HasFPowerSeriesOnBall G (FormalMultilinearSeries.ofScalars ℂ fun n => (g n : ℂ)) 0
@@ -451,8 +462,8 @@ nonnegative Taylor coefficients on `ball 0 R'`, `G ρ = 1` for `0 < ρ < R'`, an
 `closedBall 0 r \ {ρ}` (`0 < r < R'`), then the coefficients `p.coeff n` of `(1 - G(z))⁻¹` satisfy
 `p.coeff n - (ρ * deriv G ρ)⁻¹ * ρ⁻¹ ^ n = O(r⁻¹ ^ n)`.
 
-Unlike the combinatorial `SEQ(G)` schema (`[FlajoletSedgewick2009, Chapter V (locator not
-verified)]`), no `G 0 = 0` hypothesis or `ρ < r` lower bound is required. -/
+Unlike the combinatorial `SEQ(G)` schema (`[FlajoletSedgewick2009, Section V.2.2, Definition V.1 &
+Theorem V.1, pp. 294–295]`), no `G 0 = 0` hypothesis or `ρ < r` lower bound is required. -/
 theorem supercritical_seq_isBigO_of_ne_one {g : ℕ → ℝ} (hg_nn : ∀ n, 0 ≤ g n)
     {G : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ} {R' ρ r : ℝ}
     (hρ : 0 < ρ) (hr : 0 < r) (hρR' : ρ < R') (hrR' : r < R')

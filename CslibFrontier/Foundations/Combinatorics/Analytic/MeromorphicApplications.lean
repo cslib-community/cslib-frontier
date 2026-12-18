@@ -33,18 +33,19 @@ import Mathlib.Tactic.Ring
 
 This leaf module applies the meromorphic dominant-pole and supercritical sequence transfer theorems
 from `CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicTransfer` to two classical
-combinatorial exponential generating functions (`[FlajoletSedgewick2009, Chapters IV–V (locator not
-verified)]`):
+combinatorial exponential generating functions (`[FlajoletSedgewick2009, Section IV.5.2, Examples
+IV.7 & IV.9 (pp. 259–261), and Section V.2.3, Example V.1 (p. 296)]`):
 
 * **Ordered Bell / surjection numbers** `∑ k ∈ Finset.range (n + 1), k! * Nat.stirlingSecond n k`
-  (counting all surjective maps from `Fin n` onto `Fin k` over `k ≤ n`, equivalently ordered set
-  partitions of `Fin n`): proves the Dobinski-type series identity
+  (`[FlajoletSedgewick2009, Section IV.5.2, Example IV.7 & Eq. (32), pp. 259–260; Section V.2.3,
+  Example V.1, p. 296]`): proves the Dobinski-type series identity
   `∑' m, m ^ n / 2 ^ (m + 1) = ∑ k ≤ n, k! * Nat.stirlingSecond n k`, the analytic EGF
   `(2 - exp z)⁻¹` on `Metric.ball 0 (Real.log 2)`, the sharp error bound `O(r⁻¹ ^ n)` for every
   `0 < r < √((log 2) ^ 2 + (2 * π) ^ 2)` via `supercritical_seq_isBigO_of_ne_one`, and the
   `r`-free asymptotic equivalence `~ (2 * log 2)⁻¹ * (log 2)⁻¹ ^ n` via
   `supercritical_seq_isEquivalent`.
-* **Derangements** `numDerangements n`: proves the analytic EGF identity `exp (-z) / (1 - z)` on
+* **Derangements** `numDerangements n` (`[FlajoletSedgewick2009, Section IV.5.2, Example IV.9
+  (k = 1 case of Eq. (33)), p. 261]`): proves the analytic EGF identity `exp (-z) / (1 - z)` on
   `Metric.ball 0 1` and super-exponential convergence
   `numDerangements n / n! - exp (-1) = O(r⁻¹ ^ n)` for every `0 < r` via
   `meromorphic_div_simple_pole_isBigO`.
@@ -68,7 +69,8 @@ verified)]`):
 
 ## References
 
-* `[FlajoletSedgewick2009, Chapters IV–V (locator not verified)]`
+* `[FlajoletSedgewick2009, Section IV.5.2, Example IV.7 (pp. 259–260) & Example IV.9 (p. 261);
+  Section V.2.3, Example V.1 (p. 296)]`
 -/
 
 public section
