@@ -602,6 +602,7 @@ import CslibFrontierResults.Entries.HardTruthTable
 import CslibFrontierResults.Entries.SparseObstruction
 import CslibFrontierResults.Entries.ODonnellLevelK
 import CslibFrontierResults.Entries.AdaptiveLinearStorage
+import CslibFrontierResults.Entries.ThresholdECDSA
 import CslibFrontierResults.Entries.KrylovWiedemann
 import CslibFrontierResults.Entries.ODonnellBiasedFourier
 import CslibFrontierResults.Entries.LonelyFactoringPPA
