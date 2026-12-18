@@ -22,13 +22,24 @@ semaphore code and a p-infix code. The proof combines:
 * a p-infix code that is a maximal prefix code equals the right semaphore code
   `X* K \ X* K X⁺` it generates, hence is a right semaphore code (the direction of
   Theorem 10.3(g), (i) needed here), and dually for s-infix codes and maximal suffix codes.
+
+## Main results
+
+* `Cslib.Language.IsMaximalBifixCode.isRightSemaphore_or_isLeftSemaphore`: Theorem 10.3(k) of
+  [JurgensenKonstantinidis1997].
+* `Cslib.Language.IsPInfix.isRightSemaphore_of_isMaximalPrefixCode`,
+  `Cslib.Language.IsSInfix.isLeftSemaphore_of_isMaximalSuffixCode`: the proof steps above, i.e.
+  the direction of Theorem 10.3(g), (i) used for part (k).
+
+## References
+
+* [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
+  Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
 public section
 
 namespace Cslib.Language
-
-open InformationTheory
 
 variable {α : Type*} {K : Set (List α)}
 
