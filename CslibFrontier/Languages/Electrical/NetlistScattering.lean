@@ -11,8 +11,9 @@ public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate
 public import CslibFrontier.Languages.Electrical.FosterReactance
 public import CslibFrontier.Languages.Electrical.LosslessModes
-public import CslibFrontier.Languages.Electrical.PortWiring.TwoPort
+public import CslibFrontier.Languages.Electrical.PortWiring.GroundReferenced
 public import CslibFrontier.Languages.Electrical.Scattering
+import CslibFrontier.Languages.Electrical.PortWiring.TwoPort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
