@@ -13880,6 +13880,7 @@ public import CslibFrontier.Foundations.RingTheory.RootsOfUnity.SeparatedSums
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Game.Mixture
 public import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
+public import CslibFrontier.Computability.Circuit.Boolean.SliceExpansion
 public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 public import CslibFrontier.Probability.PMF.TwoBranch
