@@ -18,29 +18,20 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.No
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RawControllerNeed
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.Log2
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabelsCorrect
-import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
 import CslibFrontier.Computability.TreeEval.Ary.Packed.ParametersSpace
 import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
 import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
 import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerPoint
-import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
 import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerZero
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -72,8 +63,7 @@ unbounded-fan-in `{NOT, AND, OR, XOR}` circuit (`Unbounded.extSignature`,
     `UnboundedXorCircuitValue ∈ DSPACE encUnboundedXorCircuitValue (fun L => √(L · (⌊log₂ L⌋ + 1)))`
     bound.
   - `computableInSpace_eval_circuitValue` and `circuitValue_mem_DSPACE_sqrt`: fan-in-2 De Morgan
-    `CircuitValue` corollaries via logspace transducer gate remapping
-    (`Transducer.computableInLogSpace`) following [Shalunov2025].
+    `CircuitValue` corollaries via logspace gate remapping following [Shalunov2025].
 * **Scope**: block width (`BalancedParameters.blockWidth`), packed Cook–Mertz parameters
   (`RawController.Query`), and `QueryMachine` constants are formalization choices; this module
   handles `{NOT, AND, OR, XOR}` and De Morgan circuits (not arbitrary non-commutative unbounded
@@ -112,10 +102,10 @@ namespace Cslib.Complexity.UnboundedCircuitSpace
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString Cslib.Complexity
 open Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed
 open scoped RawController RawController.Query
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.MultiTapePTM.BlockComputation
 
-/-! ### 1. Auxiliary `ComputableInSpace` lemmas and `evalBlockStep` congruence -/
+/-! ### 1. Auxiliary `ComputableInSpaceWithOutput` lemmas and `evalBlockStep` congruence -/
 
 private def nodeCoordsStep (ji : ℕ × ℕ) (c : ℕ) : ℕ × ℕ :=
   (if c = 0 then ji.1 else ji.2 - 1, ji.2 - 1)
@@ -133,11 +123,11 @@ private theorem nodeCoords_foldl_le (j : ℕ) (l : List ℕ) (a b : ℕ) (ha : a
     exact ih _ _ (by split_ifs <;> omega) (by omega)
 
 private theorem nodeCoords_inSpace :
-    ComputableInSpace (fun q : ℕ × List ℕ => nodeCoords q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × List ℕ => nodeCoords q.1 q.2)
       (encProd encNat (encList encNat)) (encProd encNat encNat)
       fun q => (encProd encNat (encList encNat) q).length := by
   let encIn := encProd encNat (encList encNat)
-  have hstep : ComputableInSpace (fun q : (ℕ × ℕ) × ℕ => nodeCoordsStep q.1 q.2)
+  have hstep : ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × ℕ => nodeCoordsStep q.1 q.2)
       (encProd (encProd encNat encNat) encNat) (encProd encNat encNat)
       fun q => (encProd (encProd encNat encNat) encNat q).length := by
     space [nodeCoordsStep]
@@ -158,7 +148,7 @@ private theorem nodeCoords_inSpace :
     dsimp only [encIn] at hs ⊢
     rw [length_encProd, length_encProd] at hs
     enc_len
-  have hfold := ComputableInSpace.foldl (step := nodeCoordsStep)
+  have hfold := ComputableInSpaceWithOutput.foldl (step := nodeCoordsStep)
     (Q := fun q => 8 * ((encIn q).length + 1)) (B := fun q => 2 * (encIn q).length + 1)
     (snd encNat (encList encNat))
     (budget_prod (fst encNat (encList encNat)) (fst encNat (encList encNat)))
@@ -256,26 +246,28 @@ attribute [local fun_prop] blockEvalInit_inSpace blockEvalQM_query_inSpace
   blockEvalQM_next_inSpace blockEvalQM_halted_inSpace
 
 private theorem leafInit_inSpace :
-    ComputableInSpace (fun q : BlockEvalParams × ℕ × ℕ => leafInit q.1 q.2.1 q.2.2)
+    ComputableInSpaceWithOutput (fun q : BlockEvalParams × ℕ × ℕ => leafInit q.1 q.2.1 q.2.2)
       (encProd encBlockEvalParams (encProd encNat encNat)) encLeafState
       fun q => (encProd encBlockEvalParams (encProd encNat encNat) q).length := by
   space [leafInit]
 
 private theorem leafQM_query_inSpace :
-    ComputableInSpace leafQM.query encLeafState encNat fun s => (encLeafState s).length := by
+    ComputableInSpaceWithOutput leafQM.query encLeafState encNat fun s => (encLeafState s).length :=
+      by
   space [leafQM]
 
 private theorem leafQM_next_inSpace :
-    ComputableInSpace leafQM.next (QueryMachine.encStateRead encLeafState) encLeafState
+    ComputableInSpaceWithOutput leafQM.next (QueryMachine.encStateRead encLeafState) encLeafState
       fun p => (QueryMachine.encStateRead encLeafState p).length := by
   space [leafQM]
 
 private theorem leafQM_halted_inSpace :
-    ComputableInSpace leafQM.halted encLeafState encBool fun s => (encLeafState s).length := by
+    ComputableInSpaceWithOutput leafQM.halted encLeafState encBool fun s =>
+      (encLeafState s).length := by
   space [leafQM]
 
 private theorem leafAnswer_inSpace :
-    ComputableInSpace leafAnswer encLeafState RawController.encReply
+    ComputableInSpaceWithOutput leafAnswer encLeafState RawController.encReply
       fun s => (encLeafState s).length := by
   space [leafAnswer]
 
@@ -475,17 +467,18 @@ private theorem chunkCalleeQM_runFrom (w : List Bool) (ac : ℕ × ℕ) (st : Bl
 attribute [local fun_prop] gridDigit_inSpace
 
 private theorem chunkCalleeQM_query_inSpace :
-    ComputableInSpace chunkCalleeQM.query encChunkCallee encNat
+    ComputableInSpaceWithOutput chunkCalleeQM.query encChunkCallee encNat
       fun s => (encChunkCallee s).length := by
   space [chunkCalleeQM]
 
 private theorem chunkCalleeQM_next_inSpace :
-    ComputableInSpace chunkCalleeQM.next (QueryMachine.encStateRead encChunkCallee) encChunkCallee
+    ComputableInSpaceWithOutput chunkCalleeQM.next
+      (QueryMachine.encStateRead encChunkCallee) encChunkCallee
       fun p => (QueryMachine.encStateRead encChunkCallee p).length := by
   space [chunkCalleeQM]
 
 private theorem chunkCalleeQM_halted_inSpace :
-    ComputableInSpace chunkCalleeQM.halted encChunkCallee encBool
+    ComputableInSpaceWithOutput chunkCalleeQM.halted encChunkCallee encBool
       fun s => (encChunkCallee s).length := by
   space [chunkCalleeQM]
 
@@ -497,15 +490,15 @@ attribute [local fun_prop]
   NormalizePoint.encArgs_mk_budget
 
 private theorem chunkCalleeAnswer_inSpace :
-    ComputableInSpace chunkCalleeAnswer encChunkCallee encNat
+    ComputableInSpaceWithOutput chunkCalleeAnswer encChunkCallee encNat
       fun s => (encChunkCallee s).length := by
   exact (budget_comp_linear gridDigit_inSpace (f := fun s : (ℕ × ℕ) × BlockEvalState =>
     ((s.1.1, s.2.outMask), s.1.2)) (by space)).of_enc_eq fun _ => rfl
 
 private theorem chunkStart_inSpace :
-    ComputableInSpace chunkStart (QueryGate.encState encInterpCtx) encChunkCallee
+    ComputableInSpaceWithOutput chunkStart (QueryGate.encState encInterpCtx) encChunkCallee
       fun s => (QueryGate.encState encInterpCtx s).length := by
-  have hinit : ComputableInSpace
+  have hinit : ComputableInSpaceWithOutput
       (fun s : QueryGate.State InterpCtx =>
         blockEvalInit ⟨s.params.context.n, s.params.context.g, s.params.context.circLen,
           s.params.context.b, s.params.context.m, s.params.context.r, s.params.context.j,
@@ -516,29 +509,33 @@ private theorem chunkStart_inSpace :
   space [chunkStart]
 
 private theorem interpQM_query_inSpace :
-    ComputableInSpace interpQM.query encInterpState encNat fun s => (encInterpState s).length :=
+    ComputableInSpaceWithOutput interpQM.query encInterpState encNat fun s =>
+      (encInterpState s).length :=
   QueryGate.machine_query_inSpace encInterpCtx encChunkCallee interpTemplate chunkCalleeQM
     chunkStart chunkCalleeAnswer chunkCalleeQM_query_inSpace chunkStart_inSpace
 
 private theorem interpQM_next_inSpace :
-    ComputableInSpace interpQM.next (QueryMachine.encStateRead encInterpState) encInterpState
+    ComputableInSpaceWithOutput interpQM.next
+      (QueryMachine.encStateRead encInterpState) encInterpState
       fun p => (QueryMachine.encStateRead encInterpState p).length :=
   QueryGate.machine_next_inSpace encInterpCtx encChunkCallee interpTemplate chunkCalleeQM
     chunkStart chunkCalleeAnswer chunkCalleeQM_next_inSpace chunkCalleeQM_halted_inSpace
     chunkStart_inSpace chunkCalleeAnswer_inSpace
 
 private theorem interpQM_halted_inSpace :
-    ComputableInSpace interpQM.halted encInterpState encBool fun s => (encInterpState s).length :=
+    ComputableInSpaceWithOutput interpQM.halted encInterpState encBool fun s =>
+      (encInterpState s).length :=
   QueryGate.machine_halted_inSpace encInterpCtx encChunkCallee interpTemplate chunkCalleeQM
     chunkStart chunkCalleeAnswer
 
 private theorem interpInitial_inSpace :
-    ComputableInSpace interpInitial (QueryGate.encParams encInterpCtx) encInterpState
+    ComputableInSpaceWithOutput interpInitial (QueryGate.encParams encInterpCtx) encInterpState
       fun q => (QueryGate.encParams encInterpCtx q).length := by
   space [interpInitial, QueryGate.initial]
 
 private theorem interpAnswer_inSpace :
-    ComputableInSpace interpAnswer encInterpState encNat fun s => (encInterpState s).length :=
+    ComputableInSpaceWithOutput interpAnswer encInterpState encNat fun s =>
+      (encInterpState s).length :=
   sumElim (QueryGate.encState_acc_budget encInterpCtx (budget_id (.refl _)))
     (budget_const (encB := encNat) 0)
 
@@ -702,7 +699,7 @@ private def gateVecAnswer : GateVecState → RawController.Reply :=
 attribute [local fun_prop] interpInitial_inSpace interpAnswer_inSpace
 
 private theorem setInterpChunk_inSpace :
-    ComputableInSpace (fun a : QueryGate.Params InterpCtx × ℕ => setInterpChunk a.1 a.2)
+    ComputableInSpaceWithOutput (fun a : QueryGate.Params InterpCtx × ℕ => setInterpChunk a.1 a.2)
       (encProd (QueryGate.encParams encInterpCtx) encNat) (QueryGate.encParams encInterpCtx)
       fun a => (encProd (QueryGate.encParams encInterpCtx) encNat a).length := by
   have hq := fst (QueryGate.encParams encInterpCtx) encNat
@@ -720,15 +717,15 @@ private theorem setInterpChunk_inSpace :
 attribute [local fun_prop] setInterpChunk_inSpace
 
 private theorem gateVecStart_inSpace :
-    ComputableInSpace gateVecStart encGateVecCaller encInterpState
+    ComputableInSpaceWithOutput gateVecStart encGateVecCaller encInterpState
       fun s => (encGateVecCaller s).length := by
   space [gateVecStart]
 
 private theorem gateVecResume_inSpace :
-    ComputableInSpace (fun a : GateVecCaller × InterpState => gateVecResume a.1 a.2)
+    ComputableInSpaceWithOutput (fun a : GateVecCaller × InterpState => gateVecResume a.1 a.2)
       (encProd encGateVecCaller encInterpState) encGateVecCaller
       fun a => (encProd encGateVecCaller encInterpState a).length := by
-  have hmod : ComputableInSpace
+  have hmod : ComputableInSpaceWithOutput
       (fun a : GateVecCaller × InterpState => a.1.1.1.grid.modulus)
       (encProd encGateVecCaller encInterpState) encNat
       fun a => (encProd encGateVecCaller encInterpState a).length :=
@@ -737,47 +734,48 @@ private theorem gateVecResume_inSpace :
   space [gateVecResume]
 
 private theorem gateVecRequest_inSpace :
-    ComputableInSpace gateVecRequest encGateVecCaller (encOption encInterpState)
+    ComputableInSpaceWithOutput gateVecRequest encGateVecCaller (encOption encInterpState)
       fun s => (encGateVecCaller s).length := by
-  have hSome : ComputableInSpace (fun s => some (gateVecStart s)) encGateVecCaller
+  have hSome : ComputableInSpaceWithOutput (fun s => some (gateVecStart s)) encGateVecCaller
       (encOption encInterpState) fun s => (encGateVecCaller s).length :=
     budget_comp_linear
       (of_inO (ComputableInDegree.optionSome (enc₁ := encInterpState)).inO_one)
       gateVecStart_inSpace
-  have hlt : ComputableInSpace (fun s : GateVecCaller => decide (s.2.1 < s.1.2))
+  have hlt : ComputableInSpaceWithOutput (fun s : GateVecCaller => decide (s.2.1 < s.1.2))
       encGateVecCaller encBool fun s => (encGateVecCaller s).length := by space
   refine (budget_ite hlt hSome (budget_const none)).of_enc_eq fun s => ?_
   by_cases h : s.2.1 < s.1.2 <;> simp [gateVecRequest, h]
 
 private theorem gateVecCaller_halted_inSpace :
-    ComputableInSpace gateVecCaller.halted encGateVecCaller encBool
+    ComputableInSpaceWithOutput gateVecCaller.halted encGateVecCaller encBool
       fun s => (encGateVecCaller s).length := by
   space [gateVecCaller]
 
 private theorem gateVecQM_query_inSpace :
-    ComputableInSpace gateVecQM.query encGateVecState encNat
+    ComputableInSpaceWithOutput gateVecQM.query encGateVecState encNat
       fun s => (encGateVecState s).length :=
   QueryMachine.withCalls_query_inSpace _ _ _ _ _ _ (budget_const 0) interpQM_query_inSpace
     gateVecRequest_inSpace
 
 private theorem gateVecQM_next_inSpace :
-    ComputableInSpace gateVecQM.next (QueryMachine.encStateRead encGateVecState) encGateVecState
+    ComputableInSpaceWithOutput gateVecQM.next
+      (QueryMachine.encStateRead encGateVecState) encGateVecState
       fun p => (QueryMachine.encStateRead encGateVecState p).length :=
   QueryMachine.withCalls_next_inSpace _ _ _ _ _ _ (fst _ _) interpQM_next_inSpace
     interpQM_halted_inSpace gateVecRequest_inSpace gateVecResume_inSpace
 
 private theorem gateVecQM_halted_inSpace :
-    ComputableInSpace gateVecQM.halted encGateVecState encBool
+    ComputableInSpaceWithOutput gateVecQM.halted encGateVecState encBool
       fun s => (encGateVecState s).length :=
   QueryMachine.withCalls_halted_inSpace _ _ _ _ _ _ gateVecCaller_halted_inSpace
 
 private theorem gateVecInitial_inSpace :
-    ComputableInSpace gateVecInitial encGateVecParams encGateVecState
+    ComputableInSpaceWithOutput gateVecInitial encGateVecParams encGateVecState
       fun p => (encGateVecParams p).length := by
   space [gateVecInitial]
 
 private theorem gateVecAnswer_inSpace :
-    ComputableInSpace gateVecAnswer encGateVecState RawController.encReply
+    ComputableInSpaceWithOutput gateVecAnswer encGateVecState RawController.encReply
       fun s => (encGateVecState s).length := by
   space [gateVecAnswer]
 
@@ -968,16 +966,16 @@ attribute [local fun_prop] nodeCoords_inSpace leafInit_inSpace gateVecInitial_in
   NormalizePoint.normalize_inSpace leafQM_next_inSpace gateVecQM_next_inSpace
 
 private theorem supplierStart_inSpace :
-    ComputableInSpace supplierStart (RawController.Query.encRequestArgs encEvalContext)
+    ComputableInSpaceWithOutput supplierStart (RawController.Query.encRequestArgs encEvalContext)
       encSupplierState fun a => (RawController.Query.encRequestArgs encEvalContext a).length := by
   let encA := RawController.Query.encRequestArgs encEvalContext
-  have hnorm : ComputableInSpace
+  have hnorm : ComputableInSpaceWithOutput
       (fun a : RawController.Query.RequestArgs EvalContext =>
         NormalizePoint.normalize a.params.modulus a.need.point)
       encA (encList encNat) fun a => (encA a).length :=
     budget_comp_linear NormalizePoint.normalize_inSpace
       (NormalizePoint.encArgs_mk_budget (by space) (by space))
-  have hq : ComputableInSpace
+  have hq : ComputableInSpaceWithOutput
       (fun a : RawController.Query.RequestArgs EvalContext =>
         let ctx := a.reader; let p := a.params.modulus; let d := a.params.fanIn
         let r := a.params.width
@@ -993,22 +991,23 @@ private theorem supplierStart_inSpace :
   space [supplierStart]
 
 private theorem supplierQM_query_inSpace :
-    ComputableInSpace supplierQM.query encSupplierState encNat
+    ComputableInSpaceWithOutput supplierQM.query encSupplierState encNat
       fun s => (encSupplierState s).length :=
   sumElim (budget_const 0) (sumElim leafQM_query_inSpace gateVecQM_query_inSpace)
 
 private theorem supplierQM_next_inSpace :
-    ComputableInSpace supplierQM.next (QueryMachine.encStateRead encSupplierState) encSupplierState
+    ComputableInSpaceWithOutput supplierQM.next
+      (QueryMachine.encStateRead encSupplierState) encSupplierState
       fun p => (QueryMachine.encStateRead encSupplierState p).length := by
   space [supplierQM]
 
 private theorem supplierQM_halted_inSpace :
-    ComputableInSpace supplierQM.halted encSupplierState encBool
+    ComputableInSpaceWithOutput supplierQM.halted encSupplierState encBool
       fun s => (encSupplierState s).length :=
   sumElim (budget_const true) (sumElim leafQM_halted_inSpace gateVecQM_halted_inSpace)
 
 private theorem supplierAnswer_inSpace :
-    ComputableInSpace supplierAnswer encSupplierState RawController.encReply
+    ComputableInSpaceWithOutput supplierAnswer encSupplierState RawController.encReply
       fun s => (encSupplierState s).length :=
   sumElim (of_inO ComputableInDegree.id'.inO_one)
     (sumElim leafAnswer_inSpace gateVecAnswer_inSpace)
@@ -1050,39 +1049,40 @@ private def topQM : QueryMachine TopState where
       (fun _ => [false]))
 
 private theorem topQM_query_inSpace :
-    ComputableInSpace topQM.query encTopState encNat fun s => (encTopState s).length :=
+    ComputableInSpaceWithOutput topQM.query encTopState encNat fun s => (encTopState s).length :=
   sumElim (fst encNat (encProd encBool encBool))
     (RawController.Query.machine_query_inSpace encEvalContext encSupplierState rawTemplate
       supplierQM supplierStart supplierAnswer supplierQM_query_inSpace supplierStart_inSpace)
 
 private theorem topQM_next_inSpace :
-    ComputableInSpace topQM.next (QueryMachine.encStateRead encTopState) encTopState
+    ComputableInSpaceWithOutput topQM.next (QueryMachine.encStateRead encTopState) encTopState
       fun p => (QueryMachine.encStateRead encTopState p).length := by
   have hraw := RawController.Query.machine_next_inSpace encEvalContext encSupplierState rawTemplate
     supplierQM supplierStart supplierAnswer supplierQM_next_inSpace supplierQM_halted_inSpace
     supplierStart_inSpace supplierAnswer_inSpace
-  have hleft_step : ComputableInSpace
+  have hleft_step : ComputableInSpaceWithOutput
       (fun p : DirectState × Option Bool => (p.1.1, true, p.2.getD false))
       (QueryMachine.encStateRead encDirectState) encDirectState
       fun p => (QueryMachine.encStateRead encDirectState p).length := by space
   have hleft := budget_comp_linear
-    (of_inO (ComputableInO.inl encDirectState encRawEvalState)) hleft_step
+    (of_inO (ComputableInOWithOutput.inl encDirectState encRawEvalState)) hleft_step
   have hright := budget_comp_linear
-    (of_inO (ComputableInO.inr encDirectState encRawEvalState)) hraw
+    (of_inO (ComputableInOWithOutput.inr encDirectState encRawEvalState)) hraw
   exact sumElimFst hleft hright
 
 private theorem topQM_halted_inSpace :
-    ComputableInSpace topQM.halted encTopState encBool fun s => (encTopState s).length :=
+    ComputableInSpaceWithOutput topQM.halted encTopState encBool fun s => (encTopState s).length :=
   sumElim (fst' (snd encNat (encProd encBool encBool)))
     (RawController.Query.machine_halted_inSpace encEvalContext encSupplierState rawTemplate
       supplierQM supplierStart supplierAnswer)
 
 private theorem topQM_finish_inSpace :
-    ComputableInSpace topQM.finish encTopState encBits fun s => (encTopState s).length := by
-  have hdir : ComputableInSpace (fun s : DirectState => [s.2.2]) encDirectState encBits
+    ComputableInSpaceWithOutput topQM.finish encTopState encBits fun s => (encTopState s).length :=
+      by
+  have hdir : ComputableInSpaceWithOutput (fun s : DirectState => [s.2.2]) encDirectState encBits
       fun s => (encDirectState s).length :=
     (snd' (snd encNat (encProd encBool encBool))).of_enc_eq fun _ => rfl
-  have hbit : ComputableInSpace
+  have hbit : ComputableInSpaceWithOutput
       (fun q : RawController.Query.Context EvalContext =>
         RawController.Output.bit
           ⟨⟨q.reader.b, q.reader.m, q.params.modulus, q.params.width, 0⟩, q.state.bank⟩
@@ -1110,19 +1110,21 @@ private def startStateOfHeader (h : HeaderInfo) : TopState :=
     .inr (.inl ⟨ctx, ⟨p, 2, r⟩, ⟨bank, [], some (1, 0)⟩⟩)
 
 private theorem startStateOfHeader_inSpace :
-    ComputableInSpace startStateOfHeader encHeaderInfo encTopState
+    ComputableInSpaceWithOutput startStateOfHeader encHeaderInfo encTopState
       fun h => BalancedParameters.blockWidth h.numGates + (encHeaderInfo h).length + 1 := by
   let B := fun h : HeaderInfo =>
     BalancedParameters.blockWidth h.numGates + (encHeaderInfo h).length + 1
   have hin : (fun h => (encHeaderInfo h).length) ≼ B :=
     .of_le fun h => by dsimp only [B]; omega
-  have hself : ComputableInSpace (fun h : HeaderInfo => h) encHeaderInfo encHeaderInfo B :=
+  have hself :
+    ComputableInSpaceWithOutput (fun h : HeaderInfo => h) encHeaderInfo encHeaderInfo B :=
     (of_inO ComputableInDegree.id'.inO_one).weaken hin
   have hn := encHeaderInfo_numInputs_budget hself
   have hg := encHeaderInfo_numGates_budget hself
   have hout := encHeaderInfo_outWire_budget hself
   have hcl := encHeaderInfo_circLen_budget hself
-  have hb : ComputableInSpace (fun h : HeaderInfo => BalancedParameters.blockWidth h.numGates)
+  have hb :
+    ComputableInSpaceWithOutput (fun h : HeaderInfo => BalancedParameters.blockWidth h.numGates)
       encHeaderInfo encNat B :=
     budget_comp_linear BalancedParameters.blockWidth_inSpace hg
   have hpar := budget_comp_linear Packed.parameters_inSpace (budget_prod (budget_const 2) hb)
@@ -1130,7 +1132,7 @@ private theorem startStateOfHeader_inSpace :
   have hr := hpar.snd'.fst'
   have halph := hpar.snd'.snd'.fst'
   have hp := hpar.snd'.snd'.snd'
-  have hlimit : ComputableInSpace
+  have hlimit : ComputableInSpaceWithOutput
       (fun h : HeaderInfo => (2 ^ chunkWidth 2 (BalancedParameters.blockWidth h.numGates)) ^
         (2 * chunkCount 2 (BalancedParameters.blockWidth h.numGates)))
       encHeaderInfo encNat B := by
@@ -1152,12 +1154,12 @@ private theorem startStateOfHeader_inSpace :
     dsimp only [B, Packed.parameters]
     rw [halph_len]
     omega
-  have hbank : ComputableInSpace
+  have hbank : ComputableInSpaceWithOutput
       (fun h : HeaderInfo =>
         List.replicate (3 * chunkCount 2 (BalancedParameters.blockWidth h.numGates))
           (fieldModulus 2 (BalancedParameters.blockWidth h.numGates)))
       encHeaderInfo (encList encNat) B := by
-    refine budget_comp ComputableInSpace.replicate
+    refine budget_comp ComputableInSpaceWithOutput.replicate
       (budget_prod (budget_natMul (budget_const 3) hr) hp)
       (.of_le_linear 4096 4096 fun h => ?_)
     set b := BalancedParameters.blockWidth h.numGates
@@ -1176,7 +1178,7 @@ private theorem startStateOfHeader_inSpace :
     dsimp only [B, Packed.parameters]
     simp only [length_encProd, length_encNat_eq_size] at *
     nlinarith
-  have hctx : ComputableInSpace
+  have hctx : ComputableInSpaceWithOutput
       (fun h : HeaderInfo =>
         let gOut := h.outWire - h.numInputs
         let b := BalancedParameters.blockWidth h.numGates
@@ -1191,17 +1193,17 @@ private theorem startStateOfHeader_inSpace :
   have hrawCtx := RawController.Query.encContext_mk_budget encEvalContext hctx
     (RawController.encParams_mk_budget hp (budget_const (encB := encNat) 2) hr) hrawState
   have htree := budget_comp_linear
-    (of_inO (ComputableInO.inr encDirectState encRawEvalState))
+    (of_inO (ComputableInOWithOutput.inr encDirectState encRawEvalState))
     (budget_comp_linear
-      (of_inO (ComputableInO.inl (RawController.Query.encContext encEvalContext)
+      (of_inO (ComputableInOWithOutput.inl (RawController.Query.encContext encEvalContext)
         (encProd (RawController.Query.encContext encEvalContext) encSupplierState)))
       hrawCtx)
-  have hdir : ComputableInSpace
+  have hdir : ComputableInSpaceWithOutput
       (fun h : HeaderInfo =>
         (Sum.inl (2 * h.circLen + 1 + h.outWire, false, false) : TopState))
       encHeaderInfo encTopState B := by space
   refine (budget_ite
-    (by space : ComputableInSpace (fun h : HeaderInfo => decide (h.outWire < h.numInputs))
+    (by space : ComputableInSpaceWithOutput (fun h : HeaderInfo => decide (h.outWire < h.numInputs))
       encHeaderInfo encBool B) hdir htree).of_enc_eq fun h => ?_
   by_cases hlt : h.outWire < h.numInputs <;> simp [startStateOfHeader, hlt, Packed.parameters]
 
@@ -1829,7 +1831,7 @@ theorem computableInSpace_eval_unboundedXorCircuit :
   let S (x : UnboundedXorCircuitValueInstance) : ℕ :=
     BalancedParameters.blockWidth x.circuit.size +
       Nat.log2 (encUnboundedXorCircuitValue x).length + 1
-  have hinit : ComputableInSpace (fun x => startStateOfHeader (headerInfoOf x))
+  have hinit : ComputableInSpaceWithOutput (fun x => startStateOfHeader (headerInfoOf x))
       encUnboundedXorCircuitValue encTopState S := by
     refine budget_comp startStateOfHeader_inSpace
       (computableInSpace_headerInfo.weaken (.of_le fun x => by dsimp only [S]; omega))
@@ -1905,232 +1907,6 @@ theorem unboundedXorCircuitValue_mem_DSPACE_sqrt :
 
 Following [Shalunov2025]. -/
 
-private inductive ParseOpQ where
-  | expectT (j : Fin 5)
-  | afterT (j : Fin 5)
-  | inBlock1 (j : Fin 5)
-  | inBlock2 (j : Fin 5)
-  | copyPair
-  | copyBit
-
-private instance : Finite ParseOpQ :=
-  Finite.of_injective
-    (fun q => match q with
-      | .expectT j => (0, j)
-      | .afterT j => (1, j)
-      | .inBlock1 j => (2, j)
-      | .inBlock2 j => (3, j)
-      | .copyPair => (4, 0)
-      | .copyBit => (5, 0) : ParseOpQ → Fin 6 × Fin 5)
-    (by rintro (j | j | j | j | _ | _) (k | k | k | k | _ | _) h <;> simp_all)
-
-private def midOpBits : Boolean.Op → List Bool
-  | .const false => [false, false]
-  | .const true => [false, true]
-  | .not => [true, false]
-  | .and => [true, true, true, true, true, false]
-  | .or => [true, true, true, true, true, true]
-
-private def parseOpStep : ParseOpQ → Bool → ParseOpQ × List Bool
-  | .expectT j, _ => (.afterT j, [])
-  | .afterT j, false =>
-    (.copyPair, if j = 0 then [false, false] else if j = 1 then [false, true]
-      else if j = 2 then [true, false] else if j = 3 then [false] else [])
-  | .afterT j, true =>
-    (.inBlock1 j, if j = 2 then [true, true] else if j = 3 then [true] else [])
-  | .inBlock1 j, _ => (.inBlock2 j, if j = 2 then [true, true] else [])
-  | .inBlock2 j, _ =>
-    (.expectT ⟨(j.val + 1) % 5, Nat.mod_lt _ (by decide)⟩, if j = 2 then [true] else [])
-  | .copyPair, true => (.copyBit, [true])
-  | .copyPair, false => (.expectT 0, [false])
-  | .copyBit, b => (.copyPair, [b])
-
-/-- Transducer 1: parses each doubly-framed unary De Morgan opcode in `encList Boolean.encGate`
-into its compact prefix code `midOpBits` while copying the framed wire list verbatim. -/
-private def parseOpT : Transducer Bool ParseOpQ where
-  q₀ := .expectT 0
-  step := parseOpStep
-  final _ := []
-  length_step_le q b := by
-    cases q with
-    | copyPair => cases b <;> decide
-    | copyBit => cases b <;> decide
-    | expectT j => cases b <;> fin_cases j <;> decide
-    | afterT j => cases b <;> fin_cases j <;> decide
-    | inBlock1 j => cases b <;> fin_cases j <;> decide
-    | inBlock2 j => cases b <;> fin_cases j <;> decide
-  length_final_le _ := by decide
-
-private def decodeOpStep : Fin 9 → Bool → Fin 9 × List Bool
-  | ⟨0, _⟩, false => (1, [true])
-  | ⟨0, _⟩, true => (2, [])
-  | ⟨1, _⟩, false => (7, [true, false])
-  | ⟨1, _⟩, true => (7, [false])
-  | ⟨2, _⟩, false => (7, [false])
-  | ⟨2, _⟩, true => (3, [true, true])
-  | ⟨3, _⟩, _ => (4, [true, true])
-  | ⟨4, _⟩, _ => (5, [true, true])
-  | ⟨5, _⟩, _ => (6, [true])
-  | ⟨6, _⟩, false => (7, [false])
-  | ⟨6, _⟩, true => (7, [true, false])
-  | ⟨7, _⟩, true => (8, [true])
-  | ⟨7, _⟩, false => (0, [false])
-  | ⟨8, _⟩, b => (7, [b])
-
-/-- Transducer 2: expands each `midOpBits op` into
-`List.replicate (deMorganToUnboundedXor op).toNat true ++ [false]`
-while copying the framed wire list verbatim. -/
-private def decodeOpT : Transducer Bool (Fin 9) where
-  q₀ := 0
-  step := decodeOpStep
-  final _ := []
-  length_step_le q b := by fin_cases q <;> cases b <;> decide
-  length_final_le _ := by decide
-
-private def expandUnaryStep (endBits : List Bool) : Fin 3 → Bool → Fin 3 × List Bool
-  | ⟨0, _⟩, true => (0, [true, true])
-  | ⟨0, _⟩, false => (1, endBits)
-  | ⟨1, _⟩, true => (2, [true])
-  | ⟨1, _⟩, false => (0, [false])
-  | ⟨2, _⟩, b => (1, [b])
-
-/-- Transducer 3/4: doubles the leading `true` run of each gate, replaces its `false` terminator
-with `endBits`, and copies the framed wire list verbatim. -/
-private def expandUnaryT (endBits : List Bool) (hend : endBits.length ≤ 2) :
-    Transducer Bool (Fin 3) where
-  q₀ := 0
-  step := expandUnaryStep endBits
-  final _ := []
-  length_step_le q b := by
-    fin_cases q <;> cases b <;> simp [expandUnaryStep, hend]
-  length_final_le _ := by decide
-
-private theorem parseOpT_step : parseOpT.step = parseOpStep := rfl
-
-private theorem decodeOpT_step : decodeOpT.step = decodeOpStep := rfl
-
-private theorem expandUnaryT_step (endBits : List Bool) (hend : endBits.length ≤ 2) :
-    (expandUnaryT endBits hend).step = expandUnaryStep endBits := rfl
-
-private theorem parseOpT_run_copy (bs tail : List Bool) :
-    parseOpT.run .copyPair (delimit bs ++ tail) = delimit bs ++ parseOpT.run (.expectT 0) tail := by
-  induction bs with
-  | nil => simp [delimit_nil, parseOpT_step, parseOpStep]
-  | cons b rest ih => simp [delimit_cons, parseOpT_step, parseOpStep, ih]
-
-private theorem decodeOpT_run_copy (bs tail : List Bool) :
-    decodeOpT.run 7 (delimit bs ++ tail) = delimit bs ++ decodeOpT.run 0 tail := by
-  induction bs with
-  | nil => simp [delimit_nil, decodeOpT_step, decodeOpStep]
-  | cons b rest ih => simp [delimit_cons, decodeOpT_step, decodeOpStep, ih]
-
-private theorem expandUnaryT_run_copy (endBits : List Bool) (hend : endBits.length ≤ 2)
-    (bs tail : List Bool) :
-    (expandUnaryT endBits hend).run 1 (delimit bs ++ tail) =
-      delimit bs ++ (expandUnaryT endBits hend).run 0 tail := by
-  induction bs with
-  | nil => simp [delimit_nil, expandUnaryT_step, expandUnaryStep]
-  | cons b rest ih => simp [delimit_cons, expandUnaryT_step, expandUnaryStep, ih]
-
-private theorem expandUnaryT_run_gate (endBits : List Bool) (hend : endBits.length ≤ 2)
-    (m : ℕ) (rest tail : List Bool) :
-    (expandUnaryT endBits hend).run 0 (List.replicate m true ++ [false] ++ delimit rest ++ tail) =
-      List.replicate (2 * m) true ++ endBits ++
-        delimit rest ++ (expandUnaryT endBits hend).run 0 tail := by
-  induction m with
-  | zero =>
-    simp [expandUnaryT_step, expandUnaryStep, expandUnaryT_run_copy, List.append_assoc]
-  | succ m ih =>
-    simp only [List.replicate_succ, List.cons_append, Transducer.run_cons, expandUnaryT_step,
-      expandUnaryStep, ih]
-    rw [show 2 * (m + 1) = 2 * m + 1 + 1 by omega, List.replicate_succ, List.replicate_succ]
-    simp only [List.cons_append, List.nil_append, List.append_assoc]
-
-private theorem delimit_delimit_encUnary (m : ℕ) (rest : List Bool) :
-    delimit (delimit (encUnary m) ++ rest) =
-      List.replicate (4 * m) true ++ [true, false] ++ delimit rest := by
-  induction m with
-  | zero => simp [encUnary_apply, delimit_nil, delimit_cons]
-  | succ m ih =>
-    rw [show 4 * (m + 1) = 4 * m + 1 + 1 + 1 + 1 by omega]
-    simp only [encUnary_apply, List.replicate_succ, delimit_cons, List.cons_append,
-      List.append_assoc] at ih ⊢
-    exact congrArg (true :: true :: true :: true :: ·) ih
-
-private theorem computableInLogSpace_mapDeMorganGates :
-    ComputableInLogSpace
-      (fun gs : List (Boolean.Op × List ℕ) =>
-        gs.map fun g => (deMorganToUnboundedXor g.1, g.2))
-      (encList Boolean.encGate) (encList (Circuit.encGate Unbounded.encExtOp)) := by
-  let t3 := expandUnaryT [false] (by decide)
-  let t4 := expandUnaryT [true, false] (by decide)
-  have h1 : ComputableInLogSpace (parseOpT.run parseOpT.q₀) encBits encBits :=
-    parseOpT.computableInLogSpace fun _ => rfl
-  have h2 : ComputableInLogSpace (decodeOpT.run decodeOpT.q₀) encBits encBits :=
-    decodeOpT.computableInLogSpace fun _ => rfl
-  have h3 : ComputableInLogSpace (t3.run t3.q₀) encBits encBits :=
-    t3.computableInLogSpace fun _ => rfl
-  have h4 : ComputableInLogSpace (t4.run t4.q₀) encBits encBits :=
-    t4.computableInLogSpace fun _ => rfl
-  have hrun1 (gs : List (Boolean.Op × List ℕ)) :
-      parseOpT.run (.expectT 0) (encList Boolean.encGate gs) =
-        gs.flatMap fun g => midOpBits g.1 ++ delimit (encList encNat g.2) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rcases g with ⟨op, wires⟩
-      rw [encList_cons, List.flatMap_cons, ← ih]
-      change parseOpT.run (.expectT 0)
-        (delimit (delimit (encUnary op.toNat) ++ encList encNat wires) ++ _) = _
-      rcases op with (_ | _) | _ | _ | _ <;>
-        simp [Boolean.Op.toNat, encUnary_apply, delimit_cons, delimit_nil, parseOpT_step,
-          parseOpStep, midOpBits, parseOpT_run_copy]
-  have hrun2 (gs : List (Boolean.Op × List ℕ)) :
-      decodeOpT.run 0 (gs.flatMap fun g => midOpBits g.1 ++ delimit (encList encNat g.2)) =
-        gs.flatMap fun g => List.replicate (deMorganToUnboundedXor g.1).toNat true ++ [false] ++
-          delimit (encList encNat g.2) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rcases g with ⟨op, wires⟩
-      rw [List.flatMap_cons, List.flatMap_cons, List.append_assoc, ← ih]
-      rcases op with (_ | _) | _ | _ | _ <;>
-        (simp only [midOpBits, List.cons_append, List.nil_append, Transducer.run_cons,
-          decodeOpT_step, decodeOpStep, decodeOpT_run_copy, List.append_assoc]; rfl)
-  have hrun3 (gs : List (Boolean.Op × List ℕ)) :
-      t3.run 0 (gs.flatMap fun g => List.replicate (deMorganToUnboundedXor g.1).toNat true ++
-          [false] ++ delimit (encList encNat g.2)) =
-        gs.flatMap fun g => List.replicate (2 * (deMorganToUnboundedXor g.1).toNat) true ++
-          [false] ++ delimit (encList encNat g.2) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rw [List.flatMap_cons, List.flatMap_cons, ← ih]
-      exact expandUnaryT_run_gate [false] (by decide)
-        (deMorganToUnboundedXor g.1).toNat (encList encNat g.2) _
-  have hrun4 (gs : List (Boolean.Op × List ℕ)) :
-      t4.run 0 (gs.flatMap fun g => List.replicate (2 * (deMorganToUnboundedXor g.1).toNat) true ++
-          [false] ++ delimit (encList encNat g.2)) =
-        encList (Circuit.encGate Unbounded.encExtOp)
-          (gs.map fun g => (deMorganToUnboundedXor g.1, g.2)) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rw [List.flatMap_cons, List.map_cons, encList_cons, ← ih,
-        expandUnaryT_run_gate [true, false] (by decide)
-          (2 * (deMorganToUnboundedXor g.1).toNat) (encList encNat g.2) _,
-        show 2 * (2 * (deMorganToUnboundedXor g.1).toNat) =
-          4 * (deMorganToUnboundedXor g.1).toNat by omega]
-      change _ = delimit (delimit (encUnary (deMorganToUnboundedXor g.1).toNat) ++
-        encList encNat g.2) ++ _
-      rw [delimit_delimit_encUnary]
-  have hcomp := (((h4.comp h3).comp h2).comp h1).comp
-    (ComputableInLogSpace.of_eq (encIn := encList Boolean.encGate) (encMid := encBits) fun _ => rfl)
-  refine hcomp.congr fun gs => ?_
-  change encList (Circuit.encGate Unbounded.encExtOp) _ =
-    t4.run 0 (t3.run 0 (decodeOpT.run 0 (parseOpT.run (.expectT 0) (encList Boolean.encGate gs))))
-  rw [hrun1, hrun2, hrun3, hrun4]
-
 /-- Mapping a De Morgan circuit instance into `UnboundedXorCircuitValueInstance` preserves output
 and exact gate count. -/
 @[expose] def embedDeMorganInstance (x : CircuitValueInstance) :
@@ -2155,13 +1931,14 @@ private theorem computableInLogSpace_embedDeMorganInstance :
       encCircuitValue
       (encProd (encProd encUnary (encProd (encList Boolean.encGate) (encList encNat))) encBits) :=
     ComputableInLogSpace.of_eq fun _ => rfl
-  have _ := computableInLogSpace_mapDeMorganGates
+  have hop : ComputableInLogSpace (fun op => deMorganToUnboundedXor op)
+      Boolean.encOp Unbounded.encExtOp := .of_finite _
   have hinner : ComputableInLogSpace
       (fun p : (ℕ × (List (Boolean.Op × List ℕ) × List ℕ)) × List Bool =>
         ((p.1.1, (p.1.2.1.map fun g => (deMorganToUnboundedXor g.1, g.2), p.1.2.2)), p.2))
       (encProd (encProd encUnary (encProd (encList Boolean.encGate) (encList encNat))) encBits)
       (encProd (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) encBits) := by
-    logspace
+    fun_prop
   refine (hinner.comp hunpack).congr fun x => ?_
   change encProd (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) encBits
     ((x.arity, (x.circuit.mapOp deMorganToUnboundedXor).code), List.ofFn x.input) = _

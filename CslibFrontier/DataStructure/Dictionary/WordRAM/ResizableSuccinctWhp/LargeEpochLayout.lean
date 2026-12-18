@@ -114,7 +114,10 @@ bridge theorems connecting `FastEpochLayout.Valid` to `BlockPoolLayout.Valid`,
 
 Non-vacuity concrete instance helpers `FastEpochLayout.exists_valid_witness` and
 `FastEpochLayout.exists_ready_wellFormed_witness` are kept public for downstream witness examples
-across the realization stack.
+across the realization stack. Supporting layout facts `FastEpochLayout.Valid.two_pow_ge_2048`,
+`FastEpochLayout.Valid.fits_of_lt_2048`, `FastEpochLayout.Valid.trie_valid_w`,
+`FastEpochLayout.Valid.mp_footprint_bounds`, `FastEpochLayout.trie_owns`, and
+`trie_inFrontier` are factored here for downstream large-epoch operation modules.
 
 ## References
 
@@ -483,6 +486,16 @@ theorem w_ge_eleven {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) : 1
   have hlog := (largeEpoch_param_bounds hv.thresh_le (hv.fits_U.of_le hv.N_le_U)).2.1
   omega
 
+/-- Lower bound `2048 ≤ 2 ^ w` derived from `FastEpochLayout.Valid.w_ge_eleven`. -/
+theorem two_pow_ge_2048 {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
+    2048 ≤ 2 ^ w :=
+  (by decide : 2048 = 2 ^ 11) ▸ Nat.pow_le_pow_right (by decide) hv.w_ge_eleven
+
+/-- Word-fit `Fits w k` for any small constant `k < 2048` under `FastEpochLayout.Valid`. -/
+theorem fits_of_lt_2048 {fl : FastEpochLayout} {w fr k : ℕ} (hv : fl.Valid w fr)
+    (hk : k < 2048) : Fits w k :=
+  hk.trans_le hv.two_pow_ge_2048
+
 private theorem offBktMeta_ge_36 (c w N : ℕ) : 36 ≤ offBktMeta c w N := by
   wram_omega
 
@@ -522,7 +535,9 @@ private theorem tailOwner_packed_le (w N : ℕ) :
     exact Nat.mul_le_mul_left 16 (Nat.le_add_right _ 4)
   exact packedWords_mono hcap le_rfl
 
-private theorem mp_footprint_bounds {fl : FastEpochLayout} {w fr addr : ℕ}
+/-- Any address in `fl.mp.footprint` lies in either `[metaBase + 10, metaBase + 18)` or
+`[metaBase + offBktMeta, metaBase + offBTreeMeta)`. -/
+theorem mp_footprint_bounds {fl : FastEpochLayout} {w fr addr : ℕ}
     (hv : fl.Valid w fr) (ha : addr ∈ fl.mp.footprint) :
     (fl.metaBase + 10 ≤ addr ∧ addr < fl.metaBase + 18) ∨
       (fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ addr ∧
@@ -711,6 +726,11 @@ theorem trie_valid {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
       change fl.metaBase + offTrieItem fl.c fl.w fl.N 1 + trieItemWords fl.w fl.N ≤ _
       omega)
 
+/-- Derives `(fl.trieL.toBufRt role).Valid w` from `FastEpochLayout.Valid`. -/
+theorem trie_valid_w {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) (role : ℕ) :
+    (fl.trieL.toBufRt role).Valid w :=
+  hv.w_eq ▸ EpochTrieLayout.toBufRt_valid hv.trie_valid role
+
 /-- Parameter and frontier bounds for both `FeistelHashLayout` seeds (`bktHash` and `fpHash`). -/
 theorem hash_bounds {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     0 < w0Whp fl.U ∧ w0Whp fl.U ≤ w ∧
@@ -803,7 +823,36 @@ theorem sys_owns {fl : FastEpochLayout} {w fr addr : ℕ} (hv : fl.Valid w fr)
 
 end Valid
 
+/-- Every address owned by `fl.trieL.toBufRt role` lies within `fl.OwnsFastAddr`. -/
+theorem trie_owns (fl : FastEpochLayout) (role addr : ℕ)
+    (ha : addr ∈ (fl.trieL.toBufRt role).ownedSet) : fl.OwnsFastAddr addr := by
+  simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
+    BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
+    EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_union,
+    Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
+  split_ifs at ha
+  all_goals
+    rcases ha with ((ha | ha) | ha) | ha
+    · rcases ha with rfl | rfl
+      all_goals exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+    all_goals
+      dsimp only [offTrieChild, offTrieNode, offTrieItem] at ha
+      exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
+
 end FastEpochLayout
+
+/-- Frontier bound for `(fl.trieL.toBufRt role)` derived from `fl.Valid w fr`. -/
+theorem trie_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
+    (hv : fl.Valid w fr) (role : ℕ) : (fl.trieL.toBufRt role).inFrontier fr := by
+  have hend := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
+  have hmf := hv.meta_frontier
+  rw [← hend] at hmf
+  have hle := EpochTrieLayout.toBufRt_endAddr_le
+    (L := fl.trieL) (Nat.le_of_add_right_le hv.trie_valid.hi0_le_i1) role
+  refine hle.trans ?_
+  dsimp only [EpochTrieLayout.endAddr, EpochTrieLayout.itemsWords, FastEpochLayout.trieL,
+    epochTrieLayout]
+  wram_omega
 
 /-- Runtime readiness invariant for `RealizesBounded .exact` on `FastEpoch` programs: combines
 `fl.Valid w s.frontier`, `fl.ParamTable s.mem`, and valid Stage-1 odd-multiplier bounds at both
@@ -1075,8 +1124,7 @@ private example :
   have hr : FastLayoutReady w fl s :=
     ⟨hv, fun k hk => by simp only [s, hp, Nat.zero_add, hk, ↓reduceIte], hs0 hbkt, hs0 hfp⟩
   exact ⟨w, fl, s, ⟨fl, rfl, hr⟩, hv.sys_valid, hv.fb_valid, hv.bt_valid, hv.trie_valid,
-    hv.w_eq ▸ EpochTrieLayout.toBufRt_valid hv.trie_valid 0,
-    hv.w_eq ▸ EpochTrieLayout.toBufRt_valid hv.trie_valid 1,
+    hv.trie_valid_w 0, hv.trie_valid_w 1,
     EpochTrieLayout.toBufRt_disjoint hv.trie_valid (by decide) (by decide) (by decide)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
