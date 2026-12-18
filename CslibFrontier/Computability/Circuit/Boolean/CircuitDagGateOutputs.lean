@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagConsumer
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagRealizes
-import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
 import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 
@@ -102,11 +101,10 @@ theorem argWires_appendCode (n : ℕ) (c d : List (Op × List ℕ) × List ℕ) 
 
 theorem argWires_dagParallelCode (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
     argWires (parallelCode n p a b) =
-      (argWires a).map (dagParLeft n p) ++
-        (argWires b).map (shiftCodeWire (n + p) a.1.length ∘ dagParRight n p) := by
-  rw [dagParallelCode_eq, argWires_appendCode, argWires_map_dagRelabel, argWires_map_dagRelabel,
-    List.length_map, List.map_map]
-  rfl
+      (argWires a).map (shiftCodeWire n p) ++
+        (argWires b).map (shiftCodeWire (n + p) a.1.length ∘ shiftCodeWire 0 n) := by
+  rw [parallelCode_eq_shift, argWires_appendCode]
+  simp only [shiftCode, argWires, List.flatMap_map, List.map_flatMap, List.length_map, List.map_map]
 
 theorem argWires_replicateCode (n k : ℕ) (c : List (Op × List ℕ) × List ℕ) :
     argWires (Circuit.replicateCode n k c) =
@@ -320,13 +318,13 @@ theorem allGates_spec {D : Dag W S F}
         intro w hw
         simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
         obtain ⟨han, hbp⟩ := hPar i n p a b hx
-        simp only [DagNode.eval, dagParallelCode_eq, Circuit.appendCode, List.mem_append,
-          List.mem_map, DagNode.inputs] at hw ⊢
+        simp only [DagNode.eval, parallelCode_eq_shift, shiftCode, Circuit.appendCode,
+          List.mem_append, List.mem_map, DagNode.inputs] at hw ⊢
         rcases hw with ⟨u, hu, rfl⟩ | ⟨u, ⟨v, hv, rfl⟩, rfl⟩
         · have := han ▸ ih' a (by simp [DagNode.children]) h.1 u hu
-          simp [dagParLeft, show ¬ u < n by omega]
+          simp [shiftCodeWire, show ¬ u < n by omega]; omega
         · have := hbp ▸ ih' b (by simp [DagNode.children]) h.2 v hv
-          simp [dagParRight, shiftCodeWire, show ¬ v < p by omega]; omega
+          simp only [shiftCodeWire]; split_ifs <;> omega
       | wire | subst =>
         simp only [DagNode.allGatesStep, beq_iff_eq] at h
         subst h
