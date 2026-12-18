@@ -14,6 +14,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.WireExpr
 
 The interval computations use the syntax of the wire expression. They may return a larger
 interval than the actual support, which is sufficient for pruning a search for a wire.
+An interval with upper endpoint at most its lower endpoint is empty. In particular, the
+lower endpoint of an empty interval can exceed the input length.
 
 ## Main results
 
@@ -48,10 +50,14 @@ private theorem mem_intervalUnion_right {a b : ℕ × ℕ} {x : ℕ} (h1 : b.1 �
   unfold intervalUnion
   split_ifs <;> omega
 
-private theorem mem_shiftInterval {c : ℕ} {r : ℕ × ℕ} {x : ℕ} (h1 : r.1 ≤ x) (h2 : x < r.2) :
-    (shiftInterval c r).1 ≤ c + x ∧ c + x < (shiftInterval c r).2 := by
-  unfold shiftInterval
-  split_ifs <;> omega
+private theorem mem_shifted_right {a b : ℕ × ℕ} {c j : ℕ} (hc : c ≤ j)
+    (h : b.1 ≤ j - c ∧ j - c < b.2) :
+    (intervalUnion a (shiftInterval c b)).1 ≤ j ∧ j < (intervalUnion a (shiftInterval c b)).2 := by
+  apply mem_intervalUnion_right
+  · unfold shiftInterval
+    split <;> omega
+  · unfold shiftInterval
+    split <;> omega
 
 namespace WireExpr
 
@@ -74,6 +80,7 @@ def inputImage : WireExpr → ℕ → ℕ → ℕ → ℕ × ℕ
     intervalUnion (loE.inputImage (min c m) lo hi) (shiftInterval c (hiE.inputImage (m - c) lo hi))
   | _, m, lo, hi => if hi ≤ lo then (0, 0) else (0, m)
 
+/-- Every index mapped into the requested interval lies in the computed preimage bound. -/
 theorem inputImage_spec : ∀ (f : WireExpr) {m lo hi j : ℕ},
     j < m → lo ≤ f.eval j → f.eval j < hi →
     (f.inputImage m lo hi).1 ≤ j ∧ j < (f.inputImage m lo hi).2
@@ -106,32 +113,19 @@ theorem inputImage_spec : ∀ (f : WireExpr) {m lo hi j : ℕ},
         apply (Nat.div_le_iff_le_mul_add_pred ha).2
         have : lo - (b + loE.rangeBound R) ≤ a * (j / R) := by omega
         omega
-      have hqHi : j / R < (hi - b + a - 1) / a := by
-        have hle : j / R + 1 ≤ (hi - b + a - 1) / a :=
-          (Nat.le_div_iff_mul_le ha).2 (by rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]; omega)
-        omega
-      refine ⟨?_, lt_min hjm ?_⟩
-      · calc (lo - (b + loE.rangeBound R)) / a * R ≤ (j / R) * R :=
-              Nat.mul_le_mul_right R hqLo
-          _ ≤ j := Nat.div_mul_le_self j R
-      · have hstep : j / R + 1 ≤ (hi - b + a - 1) / a := hqHi
-        have hdm := Nat.div_add_mod' j R
-        have hmod := Nat.mod_lt j hR
-        calc j = j / R * R + j % R := by omega
-          _ < (j / R + 1) * R := by rw [Nat.add_mul, Nat.one_mul]; omega
-          _ ≤ (hi - b + a - 1) / a * R := Nat.mul_le_mul_right R hstep
+      have hqHi : j / R < (hi - b + a - 1) / a :=
+        (Nat.le_div_iff_mul_le ha).2 (by rw [Nat.succ_mul, Nat.mul_comm]; omega)
+      refine ⟨(Nat.mul_le_mul_right R hqLo).trans (Nat.div_mul_le_self j R), lt_min hjm ?_⟩
+      exact (Nat.div_lt_iff_lt_mul hR).mp hqHi
   | cond 0 c loE hiE, m, lo, hi, j, hjm, hlo, hhi => by
     simp only [inputImage]
     by_cases hc : j < c
     · rw [eval_cond_zero_of_lt hc] at hlo hhi
       have h := inputImage_spec loE (lt_min hc hjm) hlo hhi
       exact mem_intervalUnion_left h.1 h.2
-    · have hsub : j = c + (j - c) := by omega
-      rw [hsub, eval_cond_zero_add] at hlo hhi
-      have h := inputImage_spec hiE (show j - c < m - c by omega) hlo hhi
-      have hs := mem_shiftInterval (c := c) h.1 h.2
-      rw [← hsub] at hs
-      exact mem_intervalUnion_right hs.1 hs.2
+    · rw [eval_cond, Nat.mod_zero, ite_eq_right hc] at hlo hhi
+      apply mem_shifted_right (by omega)
+      exact inputImage_spec hiE (show j - c < m - c by omega) hlo hhi
   | digits R (digits ..) loE, m, lo, hi, j, hjm, hlo, hhi
   | digits R (cond ..) loE, m, lo, hi, j, hjm, hlo, hhi
   | digits R (comp ..) loE, m, lo, hi, j, hjm, hlo, hhi
@@ -148,6 +142,12 @@ private example :
     (affine 0 2).inputImage 3 1 2 = (0, 0) := by
   decide
 
+-- At a positive radix the upper endpoint remains exclusive after scaling by the radix.
+private example :
+    (affine 2 0).inputImage 10 3 7 = (1, 4) ∧
+    (digits 2 (affine 2 0) (affine 1 0)).inputImage 10 0 4 = (0, 4) := by
+  decide
+
 end WireExpr
 
 namespace SubstExpr
@@ -162,6 +162,7 @@ def constSupport : SubstExpr → ℕ → Bool → ℕ × ℕ
   | cond (_ + 1) _ _ _, m, _ => (0, m)
   | bind _ _, m, _ => (0, m)
 
+/-- Every occurrence of the specified constant lies in the computed support interval. -/
 theorem constSupport_spec : ∀ (s : SubstExpr) {m j : ℕ} {b : Bool},
     j < m → s.eval j = .inr b →
     (s.constSupport m b).1 ≤ j ∧ j < (s.constSupport m b).2
@@ -178,12 +179,9 @@ theorem constSupport_spec : ∀ (s : SubstExpr) {m j : ℕ} {b : Bool},
     · rw [eval_cond_zero_of_lt hc] at h
       have h1 := constSupport_spec lo (lt_min hc hjm) h
       exact mem_intervalUnion_left h1.1 h1.2
-    · have hsub : j = c + (j - c) := by omega
-      rw [hsub, eval_cond_zero_add] at h
-      have h2 := constSupport_spec hi (show j - c < m - c by omega) h
-      have hs := mem_shiftInterval (c := c) h2.1 h2.2
-      rw [← hsub] at hs
-      exact mem_intervalUnion_right hs.1 hs.2
+    · rw [eval_cond, Nat.mod_zero, ite_eq_right hc] at h
+      apply mem_shifted_right (by omega)
+      exact constSupport_spec hi (show j - c < m - c by omega) h
   | cond (_ + 1) _ _ _, _, _, _, hjm, _ => ⟨Nat.zero_le _, hjm⟩
   | bind _ _, _, _, _, hjm, _ => ⟨Nat.zero_le _, hjm⟩
 
@@ -196,11 +194,12 @@ def inputImage : SubstExpr → ℕ → ℕ → ℕ → ℕ × ℕ
   | cond 0 c loE hiE, m, lo, hi =>
     intervalUnion (loE.inputImage (min c m) lo hi) (shiftInterval c (hiE.inputImage (m - c) lo hi))
   | cond (_ + 1) c loE hiE, m, lo, hi =>
-    intervalUnion (loE.inputImage m lo hi) (shiftInterval c (hiE.inputImage m lo hi))
+    intervalUnion (loE.inputImage m lo hi) (shiftInterval c (hiE.inputImage (m - c) lo hi))
   | bind s t, m, lo, hi =>
     let r := t.inputImage (s.rangeBound m) lo hi
     s.inputImage m r.1 r.2
 
+/-- Every input-valued substitution hit lies in the computed preimage bound. -/
 theorem inputImage_spec : ∀ (s : SubstExpr) {m lo hi j p : ℕ},
     j < m → s.eval j = .inl p → lo ≤ p → p < hi →
     (s.inputImage m lo hi).1 ≤ j ∧ j < (s.inputImage m lo hi).2
@@ -217,12 +216,9 @@ theorem inputImage_spec : ∀ (s : SubstExpr) {m lo hi j p : ℕ},
     · rw [eval_cond_zero_of_lt hc] at h
       have h1 := inputImage_spec loE (lt_min hc hjm) h hlo hhi
       exact mem_intervalUnion_left h1.1 h1.2
-    · have hsub : j = c + (j - c) := by omega
-      rw [hsub, eval_cond_zero_add] at h
-      have h2 := inputImage_spec hiE (show j - c < m - c by omega) h hlo hhi
-      have hs := mem_shiftInterval (c := c) h2.1 h2.2
-      rw [← hsub] at hs
-      exact mem_intervalUnion_right hs.1 hs.2
+    · rw [eval_cond, Nat.mod_zero, ite_eq_right hc] at h
+      apply mem_shifted_right (by omega)
+      exact inputImage_spec hiE (show j - c < m - c by omega) h hlo hhi
   | cond (R + 1) c loE hiE, m, lo, hi, j, p, hjm, h, hlo, hhi => by
     simp only [inputImage]
     rw [eval_cond] at h
@@ -230,11 +226,7 @@ theorem inputImage_spec : ∀ (s : SubstExpr) {m lo hi j p : ℕ},
     · have h1 := inputImage_spec loE hjm h hlo hhi
       exact mem_intervalUnion_left h1.1 h1.2
     · have hj : c ≤ j := le_trans (by omega) (Nat.mod_le j (R + 1))
-      have hsub : j = c + (j - c) := by omega
-      have h2 := inputImage_spec hiE (show j - c < m by omega) h hlo hhi
-      have hs := mem_shiftInterval (c := c) h2.1 h2.2
-      rw [← hsub] at hs
-      exact mem_intervalUnion_right hs.1 hs.2
+      exact mem_shifted_right hj (inputImage_spec hiE (by omega) h hlo hhi)
   | bind s t, m, lo, hi, j, p, hjm, h, hlo, hhi => by
     simp only [inputImage]
     rw [eval_bind] at h
@@ -243,6 +235,13 @@ theorem inputImage_spec : ∀ (s : SubstExpr) {m lo hi j p : ℕ},
       have h2 := inputImage_spec t hq h hlo hhi
       exact inputImage_spec s hjm hs h2.1 h2.2
     · cases h
+
+-- The high branch starts at three and can use only the remaining input positions.
+private example :
+    let s := cond 4 3 (const false) (inp (.affine 0 5))
+    s.inputImage 10 5 6 = (3, 10) ∧ s.inputImage 2 5 6 = (0, 0) ∧
+      (cond 0 3 (const false) (const true)).constSupport 5 true = (3, 5) := by
+  decide
 
 end SubstExpr
 
