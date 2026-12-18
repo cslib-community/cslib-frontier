@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.StreamReadback
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Fixed read slots in a public memory trace
