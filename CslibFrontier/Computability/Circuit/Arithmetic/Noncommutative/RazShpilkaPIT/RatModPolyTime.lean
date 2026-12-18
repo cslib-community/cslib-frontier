@@ -31,10 +31,10 @@ certificates backing deterministic rational non-commutative PIT and equivalence 
 * **Rational modular reduction**: `ratToZMod`, `cleared_rat_facts`,
   `natCast_cleared_eq_mul_ratToZMod`, `ratModNat`, `natCast_ratModNat`, and
   `ratModNat_polyTime`.
-* **Runtime-`p` modular basis reduction and layered/general PIT helpers**: `natModAdd`,
-  `natModMul`, `razShpilkaNatIsZero`, `matMulNat`, `constClosureNat`, `generalLayerWidthsNat`,
-  and `generalLayerWeightsNat`, operating on unary integers `< max p 1` with `ComputableInPolyTime`
-  certificates and exact `ZMod p` correspondence.
+* **Runtime-`p` modular basis reduction and layered/general PIT helpers**: `razShpilkaNatIsZero`,
+  `matMulNat`, `constClosureNat`, `generalLayerWidthsNat`, and `generalLayerWeightsNat`, operating
+  on unary integers `< max p 1` with `ComputableInPolyTime` certificates and exact `ZMod p`
+  correspondence.
 -/
 
 public section
@@ -90,8 +90,9 @@ theorem cleared_rat_facts {D : ℕ} (hD : 0 < D) {z : ℤ} {q : ℚ} (hq : (D : 
 
 /-- Relating cleared integer `(S : ℤ)`-scaled rational `m` and `ratToZMod p q` when `¬ p ∣ S`. -/
 theorem natCast_cleared_eq_mul_ratToZMod {p S : ℕ} [Fact p.Prime] {m : ℤ} {q : ℚ}
-    (hS : 0 < S) (hpS : ¬ p ∣ S) (hm : (S : ℚ) * q = (m : ℚ)) :
+    (hpS : ¬ p ∣ S) (hm : (S : ℚ) * q = (m : ℚ)) :
     (m : ZMod p) = (S : ZMod p) * ratToZMod p q := by
+  have hS : 0 < S := Nat.pos_of_ne_zero fun h => hpS (h ▸ dvd_zero p)
   obtain ⟨_, hden, _⟩ := cleared_rat_facts hS hm
   have hpden : (q.den : ZMod p) ≠ 0 := den_ne_zero_zmod fun h => hpS (h.trans hden)
   have hqeq : (S : ℤ) * q.num = m * (q.den : ℤ) := by
@@ -104,7 +105,7 @@ theorem natCast_cleared_eq_mul_ratToZMod {p S : ℕ} [Fact p.Prime] {m : ℤ} {q
 
 /-- Modular inverse on unary `ℕ` by linear search in `List.range p`. -/
 private def natModInv (p a : ℕ) : ℕ :=
-  ((List.range p).find? fun x => decide (a * x % p == 1 % p)).getD 0
+  ((List.range p).find? fun x => a * x % p == 1 % p).getD 0
 
 /-- Modular reduction of a rational `q : ℚ` to a canonical representative
 in `{0, …, max p 1 - 1}`. -/
@@ -119,7 +120,7 @@ theorem ratModNat_zero (p : ℕ) : ratModNat p 0 = 0 := by
 /-- Every `natModInv (max p 1) a` is at most `p`. -/
 private theorem natModInv_max_le (p a : ℕ) : natModInv (max p 1) a ≤ p := by
   dsimp only [natModInv]
-  cases hf : (List.range (max p 1)).find? (fun x => decide (a * x % max p 1 == 1 % max p 1)) with
+  cases hf : (List.range (max p 1)).find? (fun x => a * x % max p 1 == 1 % max p 1) with
   | none => simp
   | some x =>
     have hx : x < max p 1 := List.mem_range.mp (List.mem_of_find?_eq_some hf)
@@ -137,10 +138,9 @@ private theorem natCast_natModInv {p : ℕ} [Fact p.Prime] {a : ℕ} (ha : a % p
     dsimp only [invVal]
     rw [← ZMod.natCast_eq_natCast_iff', Nat.cast_mul, Nat.cast_one,
       ZMod.natCast_zmod_val, mul_inv_cancel₀ haz]
-  have hp1 : max p 1 = p := Nat.max_eq_left (Fact.out : p.Prime).one_lt.le
-  have hsome : ∃ x, (List.range p).find? (fun y => decide (a * y % p = 1 % p)) = some x := by
+  have hsome : ∃ x, (List.range p).find? (fun y => a * y % p == 1 % p) = some x := by
     by_contra hnone
-    cases hf : (List.range p).find? (fun y => decide (a * y % p = 1 % p)) with
+    cases hf : (List.range p).find? (fun y => a * y % p == 1 % p) with
     | some x => exact hnone ⟨x, hf⟩
     | none =>
       have hbad := List.find?_eq_none.mp hf invVal (List.mem_range.mpr hinv_lt)
@@ -148,7 +148,7 @@ private theorem natCast_natModInv {p : ℕ} [Fact p.Prime] {a : ℕ} (ha : a % p
   obtain ⟨x, hx⟩ := hsome
   have heq_mod : a * x % p = 1 % p := by
     have := List.find?_some hx
-    simpa only [decide_eq_true_eq] using this
+    simpa only [beq_iff_eq] using this
   have hmul : (a : ZMod p) * (x : ZMod p) = 1 := by
     have hz : ((a * x : ℕ) : ZMod p) = ((1 : ℕ) : ZMod p) :=
       (ZMod.natCast_eq_natCast_iff' _ _ _).mpr heq_mod
@@ -181,7 +181,6 @@ private theorem natModInv_polyTime :
   unfold natModInv
   polytime
 
-@[local fun_prop]
 private theorem natModInv_polyTime' {α : Type} {encIn : α ↪ List Bool} {p a : α → ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
     (ha : ComputableInPolyTime a encIn encUnary) :
@@ -406,41 +405,21 @@ private theorem reduceOneRowNat_eq {p : ℕ} [Fact p.Prime] (m : ℕ) (basis : L
     (natRowToZMod p res.1, natRowToZMod p res.2) =
       reduceOneRow (K := ZMod p) m (basis.map (basisVecNatToZMod p)) (natRowToZMod p v) := by
   dsimp only [reduceOneRowNat, reduceOneRow]
-  have hlen : (basis.map (basisVecNatToZMod p)).length = basis.length := by simp
-  rw [hlen, List.foldl_map]
+  rw [List.length_map, List.foldl_map]
   have hinit : (natRowToZMod p ((List.range m).map fun col => v.getD col 0 % max p 1),
       natRowToZMod p (List.replicate basis.length 0)) =
       ((List.range m).map fun col => (natRowToZMod p v).getD col 0,
         List.replicate basis.length (0 : ZMod p)) := by
-    refine Prod.ext ?_ ?_
-    · rw [natRowToZMod, List.map_map]
-      refine List.map_congr_left fun col _ => ?_
-      dsimp only [Function.comp_apply]
-      rw [Nat.max_eq_left (Fact.out : p.Prime).one_lt.le, ZMod.natCast_mod, getD_natRowToZMod]
-    · simp [natRowToZMod, List.map_replicate]
-  have hgen : ∀ (bs : List BasisVecNat) (acc : List ℕ × List ℕ)
-      (zacc : List (ZMod p) × List (ZMod p)),
-      (natRowToZMod p acc.1, natRowToZMod p acc.2) = zacc →
-      let res := bs.foldl (reduceOneRowNatStep p m basis.length) acc
-      (natRowToZMod p res.1, natRowToZMod p res.2) =
-        bs.foldl (fun z (b : BasisVecNat) =>
-          let zb := basisVecNatToZMod p b
-          let α := z.1.getD zb.pivCol 0
-          (vecSubScale m z.1 α zb.normRow, vecAddScale basis.length z.2 α zb.invCoord))
-          zacc := by
-    intro bs
-    induction bs with
-    | nil =>
-      intro _ _ h
-      exact h
-    | cons b bs ih =>
-      intro acc zacc h
-      simp only [List.foldl_cons]
-      refine ih _ _ ?_
-      obtain ⟨h1, h2⟩ := Prod.mk.inj h
+    refine Prod.ext ?_ (by simp [natRowToZMod, List.map_replicate])
+    rw [natRowToZMod, List.map_map]
+    refine List.map_congr_left fun col _ => ?_
+    dsimp only [Function.comp_apply]
+    rw [Nat.max_eq_left (Fact.out : p.Prime).one_lt.le, ZMod.natCast_mod, getD_natRowToZMod]
+  rw [← hinit]
+  exact (List.foldl_hom (fun acc : List ℕ × List ℕ => (natRowToZMod p acc.1, natRowToZMod p acc.2))
+    fun acc b => by
       dsimp only [reduceOneRowNatStep, basisVecNatToZMod]
-      rw [← h1, ← h2, getD_natRowToZMod, natRowToZMod_vecSubScale, natRowToZMod_vecAddScale]
-  exact hgen basis _ _ hinit
+      rw [getD_natRowToZMod, natRowToZMod_vecSubScale, natRowToZMod_vecAddScale]).symm
 
 private theorem basisReduceNatStep_eq {p : ℕ} [Fact p.Prime] (m : ℕ) (st : BasisStateNat)
     (vp : List ℕ × ℕ) :
@@ -504,37 +483,18 @@ private theorem basisReduceNat_eq {p : ℕ} [Fact p.Prime] (m : ℕ) (rows : Lis
       rows.zipIdx.map fun vp => (natRowToZMod p vp.1, vp.2) := by
     induction rows using List.reverseRecOn with
     | nil => simp
-    | append_singleton rs r ih =>
-      simp [List.zipIdx_append, List.map_append, ih]
+    | append_singleton rs r ih => simp [List.zipIdx_append, List.map_append, ih]
   rw [hzip, List.foldl_map]
-  have hfold : ∀ (l : List (List ℕ × ℕ)) (st : BasisStateNat),
-      basisStateNatToZMod p (l.foldl (basisReduceNatStep p m) st) =
-        l.foldl (fun zst vp => basisReduceStep m zst (natRowToZMod p vp.1, vp.2))
-          (basisStateNatToZMod p st) := by
-    intro l
-    induction l with
-    | nil =>
-      intro st
-      rfl
-    | cons vp l ih =>
-      intro st
-      simp only [List.foldl_cons]
-      rw [ih, basisReduceNatStep_eq]
-  have hres := hfold rows.zipIdx ([], [])
-  have h0 : basisStateNatToZMod p ([], []) = ⟨[], []⟩ := rfl
-  rw [h0] at hres
-  have hb : (rows.zipIdx.foldl (basisReduceNatStep p m) ([], [])).1.map (basisVecNatToZMod p) =
-      (List.foldl (fun zst vp => basisReduceStep m zst (natRowToZMod p vp.1, vp.2))
-        ⟨[], []⟩ rows.zipIdx).basis :=
-    congrArg BasisState.basis hres
-  have hrc := congrArg BasisState.rowCoords hres
-  refine ⟨?_, hrc⟩
-  have hmap : (rows.zipIdx.foldl (basisReduceNatStep p m) ([], [])).1.map (fun b => b.1.2) =
-      ((rows.zipIdx.foldl (basisReduceNatStep p m) ([], [])).1.map
-        (basisVecNatToZMod p)).map BasisVec.rowIdx := by
-    rw [List.map_map]
-    rfl
-  rw [hmap, hb]
+  have hres := (List.foldl_hom (basisStateNatToZMod p)
+    (g₁ := basisReduceNatStep p m)
+    (g₂ := fun zst vp => basisReduceStep m zst (natRowToZMod p vp.1, vp.2))
+    (fun st vp => (basisReduceNatStep_eq m st vp).symm) (init := ([], [])) (l := rows.zipIdx)).symm
+  rw [show basisStateNatToZMod p ([], []) = ⟨[], []⟩ from rfl] at hres
+  refine ⟨?_, congrArg BasisState.rowCoords hres⟩
+  rw [← congrArg (List.map BasisVec.rowIdx) (congrArg BasisState.basis hres)]
+  dsimp only [basisStateNatToZMod]
+  rw [List.map_map]
+  rfl
 
 /-- `razShpilkaNatIsZero` matches `razShpilkaIsZero A` for any `NoncommABP (ZMod p) (Fin numVars)
 degree` whose widths and weights match `widths` and `weights` mod `p`. -/
@@ -577,34 +537,29 @@ theorem razShpilkaNatIsZero_eq {p numVars degree : ℕ} [Fact p.Prime] (widths :
         have hx_lt : x < numVars := List.mem_range.mp hx
         dsimp only [Function.comp_apply, transEntryNat]
         simp only [hj_lt, hx_lt, ↓reduceDIte, ← hw t (Nat.le_of_lt ht)]
-        have hstep_cast : ∀ (n : ℕ) (hn : n ≤ A.width t) (acc0 : ℕ) (zacc0 : ZMod p),
-            (acc0 : ZMod p) = zacc0 →
+        have hstep_cast : ∀ (n : ℕ), n ≤ A.width t →
             (((List.range n).foldl (fun acc l => natModAdd p acc
               (natModMul p ((st.2.getD l []).getD a 0)
-                ((((weights.getD t []).getD x []).getD l []).getD j 0))) acc0 : ℕ) : ZMod p) =
+                ((((weights.getD t []).getD x []).getD l []).getD j 0))) 0 : ℕ) : ZMod p) =
             (List.range n).foldl (fun zacc l =>
               if hl : l < A.width t then
                 zacc + (zst.2.getD l []).getD a 0 * A.weight t ⟨x, hx_lt⟩ ⟨l, hl⟩ ⟨j, hj_lt⟩
-              else zacc) zacc0 := by
+              else zacc) 0 := by
           intro n
           induction n with
-          | zero =>
-            intro _ _ _ h
-            exact h
+          | zero => exact fun _ => Nat.cast_zero
           | succ n ihn =>
-            intro hn acc0 zacc0 h
+            intro hn
             have hn_lt : n < A.width t := hn
             simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
               hn_lt, ↓reduceDIte]
-            rw [natCast_natModAdd, natCast_natModMul, ihn (Nat.le_of_lt hn_lt) acc0 zacc0 h,
+            rw [natCast_natModAdd, natCast_natModMul, ihn (Nat.le_of_lt hn_lt),
               ← h2, getD_map_natRowToZMod, hwt t ht ⟨x, hx_lt⟩ ⟨n, hn_lt⟩ ⟨j, hj_lt⟩]
-        exact hstep_cast (A.width t) le_rfl 0 0 Nat.cast_zero
+        exact hstep_cast (A.width t) le_rfl
       have hbr := basisReduceNat_eq (p := p) (st.1.length * numVars)
         (razShpilkaNatTransitionRows p numVars widths weights t st.1.length st.2)
-      rw [hrows, show basisReduce (st.1.length * numVars)
-        (razShpilkaTransitionRows A t zst.1.length zst.2) = basisReduce (zst.1.length * numVars)
-        (razShpilkaTransitionRows A t zst.1.length zst.2) by rw [h1]] at hbr
-      exact hbr
+      rw [hrows] at hbr
+      simpa only [h1] using hbr
   dsimp only [razShpilkaNatIsZero, razShpilkaIsZero, razShpilkaLayers, razShpilkaLayerAt]
   exact congrArg List.isEmpty (hfold degree le_rfl).1
 
@@ -1084,11 +1039,13 @@ def matMulNat (p m : ℕ) (A B : List (List ℕ)) : List (List ℕ) :=
 private def constClosureStepNat (p m : ℕ) (C T : List (List ℕ)) (_ : ℕ) : List (List ℕ) :=
   matAddNat p m (matIdNat p m) (matMulNat p m C T)
 
-/-- Runtime-`p` modular constant-path closure `I + C + … + C^(m - 1)` on an `m × m` matrix. -/
+/-- Runtime-`p` modular constant-path closure `I + C + … + C^(m - 1)` on an `m × m` matrix
+(for `m = 0`, returns the empty `0 × 0` matrix `[]`). -/
 def constClosureNat (p m : ℕ) (C : List (List ℕ)) : List (List ℕ) :=
   (List.range m).foldl (constClosureStepNat p m C) (matZeroNat m)
 
-/-- Homogenized degree-`d` layer width schedule `[1, inner, …, inner, 1]` for general ABPs. -/
+/-- Homogenized degree-`d` layer width schedule `[1, inner, …, inner, 1]` for general ABPs
+(for `d = 0`, returns `[1]`). -/
 def generalLayerWidthsNat (inner d : ℕ) : List ℕ :=
   (List.range (d + 1)).map fun k => if (k == 0) || (k == d) then 1 else inner
 

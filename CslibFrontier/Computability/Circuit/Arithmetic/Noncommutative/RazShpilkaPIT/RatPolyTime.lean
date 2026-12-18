@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.GeneralABP
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Layered
-public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
-public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.RatModPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.RatModPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.NumberTheory.PrimeAvoidance
@@ -129,25 +128,21 @@ private theorem getD_map_of_zero {α β : Type*} (f : α → β) (a₀ : α) (b�
   · simp [List.getD_eq_getElem?_getD, h]
   · simp [List.getD_eq_getElem?_getD, Nat.not_lt.mp h, hf]
 
-private theorem clear_rat_of_dvd {S M : ℕ} (hS : 0 < S) {q : ℚ}
-    (hq_dvd : q.den ∣ S) (hM : q.num.natAbs ≤ M) :
-    ∃ zq : ℤ, (S : ℚ) * q = (zq : ℚ) ∧ zq.natAbs ≤ S * M ∧
-      (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S → (zq : ZMod p) = (S : ZMod p) * ratToZMod p q) := by
-  obtain ⟨c, hc⟩ := hq_dvd
-  have hzq : (S : ℚ) * q = ((q.num * (c : ℤ) : ℤ) : ℚ) := by
-    have hS_eq : (S : ℚ) = (c : ℚ) * (q.den : ℚ) := by
-      exact_mod_cast hc.trans (mul_comm _ _)
-    rw [hS_eq, mul_assoc, Rat.den_mul_eq_num]
-    push_cast
-    ring
-  have hbnd : (q.num * (c : ℤ)).natAbs ≤ S * M := by
-    rw [Int.natAbs_mul, Int.natAbs_natCast]
-    have hc_le : c ≤ S := by
-      have := q.pos
-      nlinarith
-    exact (Nat.mul_le_mul hM hc_le).trans (Nat.mul_comm M S).le
-  exact ⟨q.num * (c : ℤ), hzq, hbnd,
-    fun p _ hpS => natCast_cleared_eq_mul_ratToZMod hS hpS hzq⟩
+private def clearInt (S : ℕ) (q : ℚ) : ℤ :=
+  q.num * ((S / q.den : ℕ) : ℤ)
+
+private theorem clearInt_spec {S M : ℕ} {q : ℚ} (hq_dvd : q.den ∣ S) (hM : q.num.natAbs ≤ M) :
+    (S : ℚ) * q = (clearInt S q : ℚ) ∧ (clearInt S q).natAbs ≤ S * M ∧
+      (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S →
+        (clearInt S q : ZMod p) = (S : ZMod p) * ratToZMod p q) := by
+  have hS_eq : (S : ℚ) = ((S / q.den : ℕ) : ℚ) * (q.den : ℚ) := by
+    exact_mod_cast (Nat.div_mul_cancel hq_dvd).symm
+  have hzq : (S : ℚ) * q = (clearInt S q : ℚ) := by
+    rw [hS_eq, mul_assoc, Rat.den_mul_eq_num, clearInt, Int.cast_mul, Int.cast_natCast, mul_comm]
+  have hbnd : (clearInt S q).natAbs ≤ S * M := by
+    rw [clearInt, Int.natAbs_mul, Int.natAbs_natCast]
+    exact (Nat.mul_le_mul hM (Nat.div_le_self S q.den)).trans (Nat.mul_comm M S).le
+  exact ⟨hzq, hbnd, fun p _ hpS => natCast_cleared_eq_mul_ratToZMod hpS hzq⟩
 
 private theorem clear_mul_eq {S Sr a b : ℚ} {z1 z2 : ℤ}
     (h1 : S * a = (z1 : ℚ)) (h2 : Sr * b = (z2 : ℚ)) :
@@ -242,7 +237,7 @@ private theorem coeff_ofList_cons {R : Type*} [CommSemiring R] {X : Type*}
     · intro i hi_mem hi
       have hi_lt : i < xs.length + 2 := Finset.mem_range.mp hi_mem
       rw [(isHomogeneous_ι x).coeff_eq_zero (by
-        simp
+        simp only [List.length_take, List.length_cons]
         omega), zero_mul]
     · intro h
       exact absurd (Finset.mem_range.mpr (by omega)) h
@@ -256,7 +251,7 @@ private theorem coeff_ofList_cons {R : Type*} [CommSemiring R] {X : Type*}
       change Finsupp.single (FreeMonoid.of y) (1 : R) (FreeMonoid.of x) * _ = 0
       rw [Finsupp.single_eq_of_ne (FreeMonoid.of_injective.ne hy.symm), zero_mul]
     · rw [(isHomogeneous_ι y).coeff_eq_zero (by
-        simp
+        simp only [List.length_take, List.length_cons]
         omega), zero_mul]
 
 private theorem coeff_one_const_var_mul {R : Type*} [CommSemiring R] {X : Type*} [Fintype X]
@@ -538,7 +533,7 @@ private theorem layered_entry_mem_entryList {D : NoncommABPRatData} (hwf : D.Wel
     getD_mem_of_lt 0 hj_len⟩
 
 private theorem layered_clearing {D : NoncommABPRatData} (hwf : D.WellFormed)
-    (S : ℕ) (hS_pos : 0 < S) (hS_dvd : ∀ q ∈ D.entryList, q.den ∣ S)
+    (S : ℕ) (hS_dvd : ∀ q ∈ D.entryList, q.den ∣ S)
     {M : ℕ} (hM : ∀ q ∈ D.entryList, q.num.natAbs ≤ M ∧ q.den ≤ M)
     {W : ℕ} (hW : ∀ k ≤ D.degree, D.toNoncommABP.width k ≤ W) :
     ∀ k (_ : k ≤ D.degree) (w : FreeMonoid (Fin D.numVars)) (l : Fin (D.toNoncommABP.width k)),
@@ -579,9 +574,8 @@ private theorem layered_clearing {D : NoncommABPRatData} (hwf : D.WellFormed)
         obtain ⟨z_pre, hz_pre, hb_pre, hmod_pre⟩ := ih hk.le w' i
         set q := (((D.weights.getD k []).getD x.val []).getD i.val []).getD l.val 0
         have hq_mem : q ∈ D.entryList := layered_entry_mem_entryList hwf hk x i l
-        obtain ⟨zq, hz_q, hq_bound, hz_qm⟩ :=
-          clear_rat_of_dvd hS_pos (hS_dvd q hq_mem) (hM q hq_mem).1
-        refine ⟨zq * z_pre, ?_, ?_, fun p _ hpS => ?_⟩
+        obtain ⟨hz_q, hq_bound, hz_qm⟩ := clearInt_spec (hS_dvd q hq_mem) (hM q hq_mem).1
+        refine ⟨clearInt S q * z_pre, ?_, ?_, fun p _ hpS => ?_⟩
         · rw [pow_succ', mul_comm (coeff w' _)]
           exact clear_mul_eq hz_q hz_pre
         · rw [Int.natAbs_mul]
@@ -626,7 +620,7 @@ private theorem layered_clearing_witness {D : NoncommABPRatData} (hwf : D.WellFo
   set L := (encNoncommABPRatData D).length
   obtain ⟨hlen_e, hq_len⟩ := entryList_props D hwf
   set S := listDenProd D.entryList
-  obtain ⟨hS_pos, hS_dvd, hM⟩ := entryList_clearing_setup hq_len
+  obtain ⟨_, hS_dvd, hM⟩ := entryList_clearing_setup hq_len
   have hW : ∀ k ≤ D.degree, D.toNoncommABP.width k ≤ L + 1 := fun k hk => by
     dsimp only [NoncommABPRatData.toNoncommABP]
     split_ifs
@@ -637,7 +631,7 @@ private theorem layered_clearing_witness {D : NoncommABPRatData} (hwf : D.WellFo
       simp only [encUnary_apply, List.length_replicate] at h1
       enc_len [L, encNoncommABPRatData_apply, encNoncommABPRatDataFields]
   obtain ⟨z, hz_eq, hz_bnd, hz_mod⟩ :=
-    layered_clearing hwf S hS_pos hS_dvd hM hW D.degree le_rfl w
+    layered_clearing hwf S hS_dvd hM hW D.degree le_rfl w
       ⟨0, D.toNoncommABP.width_deg.symm ▸ Nat.zero_lt_one⟩
   have hS_pow : S ≤ 2 ^ ((L + 1) ^ 5) :=
     (listDenProd_le_two_pow hq_len).trans (Nat.pow_le_pow_right (by omega)
@@ -983,8 +977,9 @@ enc_structure encGeneralNoncommABPRatPairData : GeneralNoncommABPRatPairData whe
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])] encGeneralNoncommABPRatData_mk_polyTime
 
-/-- Interpret `GeneralNoncommABPRatData` as `GeneralNoncommABP ℚ (Fin G.numVars)`. Off-diagonal
-entries are zeroed out so strict upper-triangularity holds unconditionally. -/
+/-- Interpret `GeneralNoncommABPRatData` as `GeneralNoncommABP ℚ (Fin G.numVars)`. Entries on and
+below the main diagonal (`j ≤ i`) are zeroed out so strict upper-triangularity holds
+unconditionally. -/
 @[expose] def GeneralNoncommABPRatData.toGeneralNoncommABP (G : GeneralNoncommABPRatData) :
     GeneralNoncommABP ℚ (Fin G.numVars) where
   inner := G.inner
@@ -1163,173 +1158,166 @@ private theorem general_var_mem_entryList {G : GeneralNoncommABPRatData} (hwf : 
     ⟨_, List.mem_flatten.mpr ⟨_, getD_mem_of_lt [] hx_len, getD_mem_of_lt [] hi_len⟩,
       getD_mem_of_lt 0 hj_len⟩)
 
-private theorem general_entry_clear {G : GeneralNoncommABPRatData}
-    {S M : ℕ} (hS_pos : 0 < S) (hS_dvd : ∀ q ∈ G.entryList, q.den ∣ S)
-    (hM : ∀ q ∈ G.entryList, q.num.natAbs ≤ M ∧ q.den ≤ M)
-    {mat : List (List ℚ)}
-    (hmem : ∀ i k : Fin (G.inner + 2), (mat.getD i.val []).getD k.val 0 ∈ G.entryList)
-    (i k : Fin (G.inner + 2)) :
-    ∃ z : ℤ,
-      (S : ℚ) * (if i.val < k.val then (mat.getD i.val []).getD k.val 0 else 0) = (z : ℚ) ∧
-      z.natAbs ≤ S * M ∧
-      (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S →
-        (z : ZMod p) = (S : ZMod p) *
-          (if i.val < k.val then ratToZMod p ((mat.getD i.val []).getD k.val 0) else 0)) := by
-  by_cases hik : i.val < k.val
-  · have hm := hmem i k
-    obtain ⟨z, hzq, hzb, hzm⟩ := clear_rat_of_dvd hS_pos (hS_dvd _ hm) (hM _ hm).1
-    refine ⟨z, ?_, hzb, fun p _ hpS => ?_⟩
-    · simp only [hik, ↓reduceIte, hzq]
-    · simp only [hik, ↓reduceIte, hzm p hpS]
-  · refine ⟨0, by simp [hik], Nat.zero_le _, fun p _ _ => by simp [hik]⟩
+private def intFreeAlgebraMap (R : Type*) [CommRing R] {X : Type*} :
+    FreeAlgebra ℤ X →+* FreeAlgebra R X :=
+  (FreeAlgebra.lift ℤ (ι R)).toRingHom
 
-private theorem edgeMatrix_entry {R X : Type*} [CommRing R] [Fintype X]
-    (A : GeneralNoncommABP R X) (i k : Fin (A.inner + 2)) :
-    A.edgeMatrix i k =
-      algebraMap R (FreeAlgebra R X) (A.constWeight i k) + ∑ x : X, A.varWeight x i k • ι R x :=
-  rfl
+private theorem intFreeAlgebraMap_algebraMap {R : Type*} [CommRing R] {X : Type*} (z : ℤ) :
+    intFreeAlgebraMap R (algebraMap ℤ (FreeAlgebra ℤ X) z) =
+      algebraMap R (FreeAlgebra R X) (z : R) := by
+  rw [intFreeAlgebraMap, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, AlgHom.commutes,
+    eq_intCast, map_intCast]
 
-private theorem general_clearing_pow_cons {G : GeneralNoncommABPRatData} (hwf : G.WellFormed)
-    {S M r : ℕ} (hS_pos : 0 < S) (hS_dvd : ∀ q ∈ G.entryList, q.den ∣ S)
-    (hM : ∀ q ∈ G.entryList, q.num.natAbs ≤ M ∧ q.den ≤ M)
-    (ih : ∀ w : FreeMonoid (Fin G.numVars), ∀ i j : Fin (G.inner + 2),
-      ∃ z : ℤ, (S ^ r : ℚ) * coeff w ((G.toGeneralNoncommABP.edgeMatrix ^ r) i j) = (z : ℚ) ∧
-        z.natAbs ≤ (2 * (G.inner + 2) * S * M) ^ r ∧
-        (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S →
-          (z : ZMod p) = (S : ZMod p) ^ r *
-            coeff w (((G.toGeneralNoncommABPMod p).edgeMatrix ^ r) i j)))
-    (x : Fin G.numVars) (xs : List (Fin G.numVars)) (i j k : Fin (G.inner + 2)) :
-    ∃ z_k : ℤ,
-      (S ^ (r + 1) : ℚ) * coeff (FreeMonoid.ofList (x :: xs))
-        (G.toGeneralNoncommABP.edgeMatrix i k *
-          (G.toGeneralNoncommABP.edgeMatrix ^ r) k j) = (z_k : ℚ) ∧
-      z_k.natAbs ≤ 2 * S * M * (2 * (G.inner + 2) * S * M) ^ r ∧
-      (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S →
-        (z_k : ZMod p) = (S : ZMod p) ^ (r + 1) *
-          coeff (FreeMonoid.ofList (x :: xs)) ((G.toGeneralNoncommABPMod p).edgeMatrix i k *
-            ((G.toGeneralNoncommABPMod p).edgeMatrix ^ r) k j)) := by
-  obtain ⟨zc, hzc_eq, hzc_b, hzc_m⟩ :=
-    general_entry_clear hS_pos hS_dvd hM (general_const_mem_entryList hwf) i k
-  obtain ⟨zv, hzv_eq, hzv_b, hzv_m⟩ :=
-    general_entry_clear hS_pos hS_dvd hM (general_var_mem_entryList hwf x) i k
-  obtain ⟨zb1, hzb1_eq, hzb1_b, hzb1_m⟩ := ih (FreeMonoid.ofList (x :: xs)) k j
-  obtain ⟨zb2, hzb2_eq, hzb2_b, hzb2_m⟩ := ih (FreeMonoid.ofList xs) k j
-  refine ⟨zc * zb1 + zv * zb2, ?_, ?_, fun p _ hpS => ?_⟩
-  · erw [edgeMatrix_entry G.toGeneralNoncommABP i k]
-    rw [coeff_ofList_cons, mul_add, pow_succ']
-    erw [clear_mul_eq hzc_eq hzb1_eq, clear_mul_eq hzv_eq hzb2_eq]
-    rw [Int.cast_add]
-  · refine (Int.natAbs_add_le _ _).trans ?_
-    rw [Int.natAbs_mul, Int.natAbs_mul]
-    have h1 := Nat.mul_le_mul hzc_b hzb1_b
-    have h2 := Nat.mul_le_mul hzv_b hzb2_b
-    nlinarith
-  · erw [edgeMatrix_entry (G.toGeneralNoncommABPMod p) i k]
-    rw [coeff_ofList_cons, Int.cast_add, Int.cast_mul, Int.cast_mul]
-    erw [hzc_m p hpS, hzv_m p hpS, hzb1_m p hpS, hzb2_m p hpS]
-    have hcw : (G.toGeneralNoncommABPMod p).constWeight i k =
-        if i.val < k.val then ratToZMod p ((G.constRows.getD i.val []).getD k.val 0) else 0 := rfl
-    have hvw : (G.toGeneralNoncommABPMod p).varWeight x i k =
-        if i.val < k.val then
-          ratToZMod p (((G.varMats.getD x.val []).getD i.val []).getD k.val 0)
-        else 0 := rfl
-    rw [pow_succ', hcw, hvw]
-    ring
+private theorem coeff_intFreeAlgebraMap {R : Type*} [CommRing R] {X : Type*}
+    (w : FreeMonoid X) (a : FreeAlgebra ℤ X) :
+    coeff w (intFreeAlgebraMap R a) = ((coeff w a : ℤ) : R) := by
+  induction a using FreeAlgebra.induction generalizing w with
+  | grade0 z =>
+    rw [intFreeAlgebraMap_algebraMap, Algebra.algebraMap_eq_smul_one,
+      Algebra.algebraMap_eq_smul_one, map_smul, map_smul, coeff_one, coeff_one]
+    by_cases hw : (1 : FreeMonoid X) = w <;> simp [hw]
+  | grade1 x =>
+    rw [show intFreeAlgebraMap R (ι ℤ x) = ι R x from FreeAlgebra.lift_ι_apply _ _,
+      coeff_ι, coeff_ι]
+    by_cases hw : FreeMonoid.of x = w <;> simp [hw]
+  | mul a b iha ihb =>
+    rw [map_mul, FreeAlgebra.coeff_mul, FreeAlgebra.coeff_mul, Int.cast_sum]
+    exact Finset.sum_congr rfl fun i _ => by rw [Int.cast_mul, iha, ihb]
+  | add a b iha ihb =>
+    rw [map_add, map_add, map_add, Int.cast_add, iha, ihb]
 
-private theorem general_clearing_pow_sum {N S M r : ℕ} {P : Fin N → ℚ}
-    {Pmod : ∀ p : ℕ, Fin N → ZMod p}
-    (hterm : ∀ k : Fin N, ∃ zk : ℤ, (S ^ (r + 1) : ℚ) * P k = (zk : ℚ) ∧
-      zk.natAbs ≤ 2 * S * M * (2 * N * S * M) ^ r ∧
-      (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S → (zk : ZMod p) = (S : ZMod p) ^ (r + 1) * Pmod p k)) :
-    ∃ z : ℤ, (S ^ (r + 1) : ℚ) * (∑ k : Fin N, P k) = (z : ℚ) ∧
-      z.natAbs ≤ (2 * N * S * M) ^ (r + 1) ∧
-      (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S →
-        (z : ZMod p) = (S : ZMod p) ^ (r + 1) * (∑ k : Fin N, Pmod p k)) := by
-  choose zk hzk_eq hzk_b hzk_m using hterm
-  refine ⟨∑ k : Fin N, zk k, ?_, ?_, fun p _ hpS => ?_⟩
-  · rw [Finset.mul_sum, Int.cast_sum]
-    exact Finset.sum_congr rfl fun k _ => hzk_eq k
-  · refine (Int.natAbs_sum_le _ _).trans ((Finset.sum_le_sum fun k _ => hzk_b k).trans ?_)
-    rw [Finset.sum_const, Finset.card_fin, smul_eq_mul, pow_succ']
-    exact le_of_eq (by ring)
-  · rw [Int.cast_sum, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun k _ => hzk_m k p hpS
+private theorem matrix_map_pow_smul {N : ℕ} {A B : Type*} [Semiring A] [Semiring B]
+    (f : A →+* B) (M : Matrix (Fin N) (Fin N) A) (E : Matrix (Fin N) (Fin N) B) (s : B)
+    (hs : ∀ b, s * b = b * s) (hM : ∀ i j, f (M i j) = s * E i j) (r : ℕ) (i j : Fin N) :
+    f ((M ^ r) i j) = s ^ r * (E ^ r) i j := by
+  induction r generalizing i j with
+  | zero =>
+    rw [pow_zero, pow_zero, one_mul]
+    by_cases h : i = j <;> simp [Matrix.one_apply, h]
+  | succ r ih =>
+    rw [pow_succ' M, pow_succ' s, pow_succ' E, Matrix.mul_apply, Matrix.mul_apply, map_sum,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    have hsr : s ^ r * E i k = E i k * s ^ r := (Commute.pow_left (hs _) r).eq
+    rw [map_mul, hM i k, ih k j, mul_assoc, ← mul_assoc (E i k), ← hsr, mul_assoc, ← mul_assoc]
 
-private theorem coeff_pow_succ_matrix {R X : Type*} [CommSemiring R]
-    {N : ℕ} (M : Matrix (Fin N) (Fin N) (FreeAlgebra R X)) (r : ℕ)
-    (w : FreeMonoid X) (i j : Fin N) :
-    coeff w ((M ^ (r + 1)) i j) = ∑ k : Fin N, coeff w (M i k * (M ^ r) k j) := by
-  rw [pow_succ']
-  erw [Matrix.mul_apply]
-  rw [map_sum]
+private def GeneralNoncommABPRatData.toGeneralNoncommABPInt (G : GeneralNoncommABPRatData)
+    (S : ℕ) : GeneralNoncommABP ℤ (Fin G.numVars) where
+  inner := G.inner
+  constWeight := Matrix.of fun i j =>
+    if i.val < j.val then clearInt S ((G.constRows.getD i.val []).getD j.val 0) else 0
+  varWeight x := Matrix.of fun i j =>
+    if i.val < j.val then clearInt S (((G.varMats.getD x.val []).getD i.val []).getD j.val 0)
+    else 0
+  constWeight_eq_zero i j hji := by simp [not_lt.mpr hji]
+  varWeight_eq_zero x i j hji := by simp [not_lt.mpr hji]
 
-private theorem general_clearing_pow {G : GeneralNoncommABPRatData} (hwf : G.WellFormed)
-    (S : ℕ) (hS_pos : 0 < S) (hS_dvd : ∀ q ∈ G.entryList, q.den ∣ S)
-    {M : ℕ} (hM : ∀ q ∈ G.entryList, q.num.natAbs ≤ M ∧ q.den ≤ M) :
-    ∀ r : ℕ, ∀ w : FreeMonoid (Fin G.numVars), ∀ i j : Fin (G.inner + 2),
-      ∃ z : ℤ, (S ^ r : ℚ) * coeff w ((G.toGeneralNoncommABP.edgeMatrix ^ r) i j) = (z : ℚ) ∧
-        z.natAbs ≤ (2 * (G.inner + 2) * S * M) ^ r ∧
-        (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S →
-          (z : ZMod p) = (S : ZMod p) ^ r *
-            coeff w (((G.toGeneralNoncommABPMod p).edgeMatrix ^ r) i j)) := by
+private theorem intEdgeMatrix_map_pow {R : Type*} [CommRing R]
+    {G : GeneralNoncommABPRatData} {S : ℕ}
+    {E : Matrix (Fin (G.inner + 2)) (Fin (G.inner + 2)) (FreeAlgebra R (Fin G.numVars))}
+    (hE : ∀ i j, intFreeAlgebraMap R ((G.toGeneralNoncommABPInt S).edgeMatrix i j) =
+      algebraMap R (FreeAlgebra R (Fin G.numVars)) (S : R) * E i j)
+    (r : ℕ) (w : FreeMonoid (Fin G.numVars)) (i j : Fin (G.inner + 2)) :
+    ((coeff w (((G.toGeneralNoncommABPInt S).edgeMatrix ^ r) i j) : ℤ) : R) =
+      (S : R) ^ r * coeff w ((E ^ r) i j) := by
+  have h := congrArg (coeff w) (matrix_map_pow_smul (intFreeAlgebraMap R)
+    (G.toGeneralNoncommABPInt S).edgeMatrix E
+    (algebraMap R (FreeAlgebra R (Fin G.numVars)) (S : R))
+    (fun b => Algebra.commutes (S : R) b) hE r i j)
+  rw [coeff_intFreeAlgebraMap, ← map_pow, ← Algebra.smul_def, map_smul, smul_eq_mul] at h
+  exact h
+
+private theorem general_int_edge_map {R : Type*} [CommRing R] {G : GeneralNoncommABPRatData}
+    {S : ℕ} (f : ℚ → R) (hf : ∀ q ∈ G.entryList, (clearInt S q : R) = (S : R) * f q)
+    (hwf : G.WellFormed)
+    {E : Matrix (Fin (G.inner + 2)) (Fin (G.inner + 2)) (FreeAlgebra R (Fin G.numVars))}
+    (hE : ∀ i j, E i j =
+      algebraMap R _ (if i.val < j.val then f ((G.constRows.getD i.val []).getD j.val 0) else 0) +
+      ∑ x : Fin G.numVars,
+        (if i.val < j.val then f (((G.varMats.getD x.val []).getD i.val []).getD j.val 0) else 0) •
+          ι R x)
+    (i j : Fin (G.inner + 2)) :
+    intFreeAlgebraMap R ((G.toGeneralNoncommABPInt S).edgeMatrix i j) =
+      algebraMap R (FreeAlgebra R (Fin G.numVars)) (S : R) * E i j := by
+  have hentry : ∀ q, q ∈ G.entryList →
+      ((if i.val < j.val then clearInt S q else 0 : ℤ) : R) =
+        (S : R) * (if i.val < j.val then f q else 0) := fun q hq => by
+    split_ifs
+    · exact hf q hq
+    · simp
+  rw [hE i j]
+  change intFreeAlgebraMap R (algebraMap ℤ _ (if i.val < j.val then
+        clearInt S ((G.constRows.getD i.val []).getD j.val 0) else 0) +
+      ∑ x : Fin G.numVars, (if i.val < j.val then
+        clearInt S (((G.varMats.getD x.val []).getD i.val []).getD j.val 0) else 0) • ι ℤ x) = _
+  rw [map_add, map_sum, mul_add, Finset.mul_sum]
+  congr 1
+  · rw [intFreeAlgebraMap_algebraMap, hentry _ (general_const_mem_entryList hwf i j), map_mul]
+  · refine Finset.sum_congr rfl fun x _ => ?_
+    rw [zsmul_eq_mul, map_mul, map_intCast,
+      ← map_intCast (algebraMap R (FreeAlgebra R (Fin G.numVars))),
+      show intFreeAlgebraMap R (ι ℤ x) = ι R x from FreeAlgebra.lift_ι_apply _ _,
+      hentry _ (general_var_mem_entryList hwf x i j), map_mul, Algebra.smul_def, mul_assoc]
+
+private theorem general_int_pow_natAbs_le {G : GeneralNoncommABPRatData} (hwf : G.WellFormed)
+    {S M : ℕ} (hS_dvd : ∀ q ∈ G.entryList, q.den ∣ S)
+    (hM : ∀ q ∈ G.entryList, q.num.natAbs ≤ M ∧ q.den ≤ M) :
+    ∀ r w i j,
+      (coeff w (((G.toGeneralNoncommABPInt S).edgeMatrix ^ r) i j)).natAbs ≤
+        (2 * (G.inner + 2) * S * M) ^ r := by
+  have hcw : ∀ i k : Fin (G.inner + 2),
+      ((G.toGeneralNoncommABPInt S).constWeight i k).natAbs ≤ S * M := fun i k => by
+    change (if i.val < k.val then clearInt S ((G.constRows.getD i.val []).getD k.val 0)
+      else 0).natAbs ≤ S * M
+    split_ifs
+    · have hm := general_const_mem_entryList hwf i k
+      exact (clearInt_spec (hS_dvd _ hm) (hM _ hm).1).2.1
+    · exact Nat.zero_le _
+  have hvw : ∀ x i k,
+      ((G.toGeneralNoncommABPInt S).varWeight x i k).natAbs ≤ S * M := fun x i k => by
+    change (if i.val < k.val then
+      clearInt S (((G.varMats.getD x.val []).getD i.val []).getD k.val 0) else 0).natAbs ≤ S * M
+    split_ifs
+    · have hm := general_var_mem_entryList hwf x i k
+      exact (clearInt_spec (hS_dvd _ hm) (hM _ hm).1).2.1
+    · exact Nat.zero_le _
   intro r
   induction r with
   | zero =>
     intro w i j
-    have hone : ∀ p : ℕ, ((G.toGeneralNoncommABPMod p).edgeMatrix ^ 0) i j =
-        if i = j then 1 else 0 := fun p => by
-      rw [pow_zero]
-      erw [Matrix.one_apply]
-      rfl
     rw [pow_zero, pow_zero]
-    erw [Matrix.one_apply]
-    by_cases hij : i = j
-    · subst hij
-      simp only [↓reduceIte, coeff_one]
-      by_cases hw : w = 1
-      · subst hw
-        refine ⟨1, by simp, by simp, fun p _ _ => by
-          rw [hone p]
-          simp [coeff_one]⟩
-      · refine ⟨0, by simp [Ne.symm hw], by simp, fun p _ _ => by
-          rw [hone p]
-          simp [coeff_one, hw]⟩
-    · refine ⟨0, by simp [hij], by simp, fun p _ _ => by
-        rw [hone p]
-        simp [hij]⟩
+    by_cases h : i = j
+    · by_cases hw : (1 : FreeMonoid (Fin G.numVars)) = w <;>
+        simp [Matrix.one_apply, h, coeff_one, hw]
+    · simp only [Matrix.one_apply_ne h, map_zero, Int.natAbs_zero, Nat.zero_le]
   | succ r ih =>
     intro w i j
-    have hlhs := coeff_pow_succ_matrix G.toGeneralNoncommABP.edgeMatrix r w i j
-    have hrhs : ∀ p : ℕ,
-        coeff w (((G.toGeneralNoncommABPMod p).edgeMatrix ^ (r + 1)) i j) =
-          ∑ k : Fin (G.inner + 2), coeff w ((G.toGeneralNoncommABPMod p).edgeMatrix i k *
-            ((G.toGeneralNoncommABPMod p).edgeMatrix ^ r) k j) :=
-      fun p => coeff_pow_succ_matrix (G.toGeneralNoncommABPMod p).edgeMatrix r w i j
-    simp_rw [hlhs, hrhs]
-    rcases hlist : w.toList with _ | ⟨x, xs⟩
-    · obtain rfl : w = 1 :=
-        (FreeMonoid.ofList_toList w).symm.trans (congrArg FreeMonoid.ofList hlist)
-      refine general_clearing_pow_sum fun k => ?_
-      obtain ⟨zc, hzc_eq, hzc_b, hzc_m⟩ :=
-        general_entry_clear hS_pos hS_dvd hM (general_const_mem_entryList hwf) i k
-      obtain ⟨zb, hzb_eq, hzb_b, hzb_m⟩ := ih 1 k j
-      refine ⟨zc * zb, ?_, ?_, fun p _ hpS => ?_⟩
-      · erw [edgeMatrix_entry G.toGeneralNoncommABP i k]
-        rw [coeff_one_const_var_mul, pow_succ']
-        erw [clear_mul_eq hzc_eq hzb_eq]
-      · rw [Int.natAbs_mul]
-        exact (Nat.mul_le_mul hzc_b hzb_b).trans (Nat.mul_le_mul_right _ (by nlinarith))
-      · erw [edgeMatrix_entry (G.toGeneralNoncommABPMod p) i k]
-        rw [coeff_one_const_var_mul, Int.cast_mul]
-        erw [hzc_m p hpS, hzb_m p hpS]
-        have hcw : (G.toGeneralNoncommABPMod p).constWeight i k =
-            if i.val < k.val then ratToZMod p ((G.constRows.getD i.val []).getD k.val 0) else 0 :=
-          rfl
-        rw [pow_succ', hcw]
-        ring
-    · rw [(FreeMonoid.ofList_toList w).symm.trans (congrArg FreeMonoid.ofList hlist)]
-      exact general_clearing_pow_sum
-        (general_clearing_pow_cons hwf hS_pos hS_dvd hM ih x xs i j)
+    rw [pow_succ', Matrix.mul_apply, map_sum]
+    refine (Int.natAbs_sum_le _ _).trans ((Finset.sum_le_sum (g := fun _ =>
+      2 * S * M * (2 * (G.inner + 2) * S * M) ^ r) fun k _ => ?_).trans ?_)
+    · set c := (G.toGeneralNoncommABPInt S).constWeight i k
+      set v := fun y => (G.toGeneralNoncommABPInt S).varWeight y i k
+      set b := ((G.toGeneralNoncommABPInt S).edgeMatrix ^ r) k j
+      change (coeff w ((algebraMap ℤ _ c + ∑ y, v y • ι ℤ y) * b)).natAbs ≤
+        2 * S * M * (2 * (G.inner + 2) * S * M) ^ r
+      rcases hlist : w.toList with _ | ⟨x, xs⟩
+      · rw [(FreeMonoid.ofList_toList w).symm.trans (congrArg FreeMonoid.ofList hlist),
+          show FreeMonoid.ofList ([] : List (Fin G.numVars)) = 1 from rfl,
+          show coeff 1 ((algebraMap ℤ _ c + ∑ y, v y • ι ℤ y) * b) = c * coeff 1 b from
+            coeff_one_const_var_mul c v b, Int.natAbs_mul]
+        exact (Nat.mul_le_mul (hcw i k) (ih 1 k j)).trans (Nat.mul_le_mul_right _ (by nlinarith))
+      · rw [(FreeMonoid.ofList_toList w).symm.trans (congrArg FreeMonoid.ofList hlist),
+          show coeff (FreeMonoid.ofList (x :: xs)) ((algebraMap ℤ _ c + ∑ y, v y • ι ℤ y) * b) =
+            c * coeff (FreeMonoid.ofList (x :: xs)) b + v x * coeff (FreeMonoid.ofList xs) b from
+            coeff_ofList_cons x xs c v b]
+        refine (Int.natAbs_add_le _ _).trans ?_
+        rw [Int.natAbs_mul, Int.natAbs_mul]
+        have h1 := Nat.mul_le_mul (hcw i k) (ih (FreeMonoid.ofList (x :: xs)) k j)
+        have h2 := Nat.mul_le_mul (hvw x i k) (ih (FreeMonoid.ofList xs) k j)
+        nlinarith
+    · rw [Finset.sum_const, Finset.card_fin, smul_eq_mul, pow_succ']
+      dsimp only [GeneralNoncommABPRatData.toGeneralNoncommABPInt]
+      exact le_of_eq (by ring)
 
 private theorem general_clearing_arith_bound {L inner S : ℕ} (hS : S ≤ 2 ^ ((L + 2) ^ 4))
     (hi : inner ≤ L) :
@@ -1372,6 +1360,26 @@ private theorem general_clearing_arith_bound {L inner S : ℕ} (hS : S ≤ 2 ^ (
     (Nat.mul_le_mul_right _ (by omega : 2 ≤ L + 2)).trans (le_of_eq (pow_succ' (L + 2) 4).symm)
   exact htot_le.trans_lt (Nat.pow_lt_pow_right (by omega) (by omega))
 
+private theorem general_clearing_sum_eq {R : Type*} [CommRing R] {G : GeneralNoncommABPRatData}
+    {S : ℕ} (A : GeneralNoncommABP R (Fin G.numVars))
+    (E : Matrix (Fin (G.inner + 2)) (Fin (G.inner + 2)) (FreeAlgebra R (Fin G.numVars)))
+    (hpoly : A.polynomial = (∑ r ∈ Finset.range (G.inner + 2), E ^ r) 0 (Fin.last (G.inner + 1)))
+    (hE : ∀ i j, intFreeAlgebraMap R ((G.toGeneralNoncommABPInt S).edgeMatrix i j) =
+      algebraMap R (FreeAlgebra R (Fin G.numVars)) (S : R) * E i j)
+    (w : FreeMonoid (Fin G.numVars)) :
+    ((∑ r : Fin (G.inner + 2), ((S ^ (G.inner + 1 - r.val) : ℕ) : ℤ) *
+        coeff w (((G.toGeneralNoncommABPInt S).edgeMatrix ^ r.val) 0
+          (Fin.last (G.inner + 1))) : ℤ) : R) =
+      (S : R) ^ (G.inner + 1) * coeff w A.polynomial := by
+  rw [hpoly, Matrix.sum_apply, Finset.sum_range, map_sum, Finset.mul_sum, Int.cast_sum]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  have hr_le : r.val ≤ G.inner + 1 := Nat.lt_succ_iff.mp r.isLt
+  rw [Int.cast_mul, Int.cast_natCast]
+  exact (congrArg (((S ^ (G.inner + 1 - r.val) : ℕ) : R) * ·)
+    (intEdgeMatrix_map_pow hE r.val w 0 (Fin.last (G.inner + 1)))).trans
+      (by rw [← mul_assoc, ← Nat.cast_pow, ← Nat.cast_pow, ← Nat.cast_mul, ← pow_add,
+        Nat.sub_add_cancel hr_le])
+
 private theorem general_clearing_witness {G : GeneralNoncommABPRatData} (hwf : G.WellFormed)
     (w : FreeMonoid (Fin G.numVars)) :
     ∃ z : ℤ,
@@ -1392,49 +1400,29 @@ private theorem general_clearing_witness {G : GeneralNoncommABPRatData} (hwf : G
       ((Nat.mul_le_mul hlen_e (by omega : L ≤ L + 2)).trans (le_of_eq (by ring))))
   have hi_le : G.inner ≤ L := by
     enc_len [L, encGeneralNoncommABPRatData_apply, encGeneralNoncommABPRatDataFields]
-  have hterm : ∀ r : Fin (G.inner + 2), ∃ zr : ℤ,
-      (S ^ (G.inner + 1) : ℚ) *
-        coeff w ((G.toGeneralNoncommABP.edgeMatrix ^ r.val) 0 (Fin.last (G.inner + 1))) =
-          (zr : ℚ) ∧
-      zr.natAbs ≤ S ^ (G.inner + 1) * (2 * (G.inner + 2) * S * 2 ^ L) ^ (G.inner + 1) ∧
-      (∀ (p : ℕ) [Fact p.Prime], ¬ p ∣ S →
-        (zr : ZMod p) = (S : ZMod p) ^ (G.inner + 1) *
-          coeff w (((G.toGeneralNoncommABPMod p).edgeMatrix ^ r.val) 0
-            (Fin.last (G.inner + 1)))) := by
-    intro r
-    have hr_le : r.val ≤ G.inner + 1 := Nat.lt_succ_iff.mp r.isLt
-    obtain ⟨zr, hzr_eq, hzr_b, hzr_m⟩ :=
-      general_clearing_pow hwf S hS_pos hS_dvd hM r.val w 0 (Fin.last (G.inner + 1))
-    refine ⟨((S ^ (G.inner + 1 - r.val) : ℕ) : ℤ) * zr, ?_, ?_, fun p _ hpS => ?_⟩
-    · rw [show (S ^ (G.inner + 1) : ℚ) = ((S ^ (G.inner + 1 - r.val) : ℕ) : ℚ) * (S ^ r.val : ℚ)
-        by rw [← Nat.cast_pow, ← Nat.cast_pow, ← Nat.cast_mul, ← pow_add,
-          Nat.sub_add_cancel hr_le], mul_assoc]
-      erw [hzr_eq]
-      push_cast
-      ring
-    · rw [Int.natAbs_mul, Int.natAbs_natCast]
+  refine ⟨∑ r : Fin (G.inner + 2), ((S ^ (G.inner + 1 - r.val) : ℕ) : ℤ) *
+      coeff w (((G.toGeneralNoncommABPInt S).edgeMatrix ^ r.val) 0 (Fin.last (G.inner + 1))),
+    (general_clearing_sum_eq G.toGeneralNoncommABP G.toGeneralNoncommABP.edgeMatrix rfl
+      (general_int_edge_map id (fun q hq => (clearInt_spec (hS_dvd q hq) (hM q hq).1).1.symm)
+        hwf (fun _ _ => rfl)) w).symm,
+    fun p _ hpS => general_clearing_sum_eq (G.toGeneralNoncommABPMod p)
+      (G.toGeneralNoncommABPMod p).edgeMatrix rfl
+      (general_int_edge_map (ratToZMod p)
+        (fun q hq => (clearInt_spec (hS_dvd q hq) (hM q hq).1).2.2 p hpS) hwf (fun _ _ => rfl)) w,
+    ?_⟩
+  have hz_b1 : (∑ r : Fin (G.inner + 2), ((S ^ (G.inner + 1 - r.val) : ℕ) : ℤ) *
+        coeff w (((G.toGeneralNoncommABPInt S).edgeMatrix ^ r.val) 0
+          (Fin.last (G.inner + 1)))).natAbs ≤
+      (G.inner + 2) * (S ^ (G.inner + 1) * (2 * (G.inner + 2) * S * 2 ^ L) ^ (G.inner + 1)) := by
+    refine (Int.natAbs_sum_le _ _).trans ((Finset.sum_le_sum (g := fun _ =>
+      S ^ (G.inner + 1) * (2 * (G.inner + 2) * S * 2 ^ L) ^ (G.inner + 1)) fun r _ => ?_).trans ?_)
+    · have hr_le : r.val ≤ G.inner + 1 := Nat.lt_succ_iff.mp r.isLt
+      rw [Int.natAbs_mul, Int.natAbs_natCast]
       exact Nat.mul_le_mul (Nat.pow_le_pow_right hS_pos (Nat.sub_le _ _))
-        (hzr_b.trans (Nat.pow_le_pow_right (by positivity) hr_le))
-    · rw [show (S ^ (G.inner + 1) : ZMod p) =
-          ((S ^ (G.inner + 1 - r.val) : ℕ) : ZMod p) * (S ^ r.val : ZMod p) by
-        rw [← Nat.cast_pow, ← Nat.cast_pow, ← Nat.cast_mul, ← pow_add, Nat.sub_add_cancel hr_le],
-        mul_assoc]
-      erw [← hzr_m p hpS]
-      push_cast
-      ring
-  choose z_r hz_req hz_rb hz_rm using hterm
-  refine ⟨∑ r : Fin (G.inner + 2), z_r r, ?_, fun p _ hpS => ?_, ?_⟩
-  · rw [GeneralNoncommABP.polynomial, GeneralNoncommABP.pathSum, Matrix.sum_apply,
-      Finset.sum_range, map_sum, Finset.mul_sum, Int.cast_sum]
-    exact Finset.sum_congr rfl fun r _ => hz_req r
-  · rw [GeneralNoncommABP.polynomial, GeneralNoncommABP.pathSum, Matrix.sum_apply,
-      Finset.sum_range, map_sum, Finset.mul_sum, Int.cast_sum]
-    exact Finset.sum_congr rfl fun r _ => hz_rm r p hpS
-  · have hz_b1 : (∑ r : Fin (G.inner + 2), z_r r).natAbs ≤ (G.inner + 2) *
-        (S ^ (G.inner + 1) * (2 * (G.inner + 2) * S * 2 ^ L) ^ (G.inner + 1)) := by
-      refine (Int.natAbs_sum_le _ _).trans ((Finset.sum_le_sum fun r _ => hz_rb r).trans ?_)
-      simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
-    exact (Nat.mul_le_mul_left S hz_b1).trans_lt (general_clearing_arith_bound hS_pow hi_le)
+        ((general_int_pow_natAbs_le hwf hS_dvd hM r.val w 0 (Fin.last _)).trans
+          (Nat.pow_le_pow_right (by positivity) hr_le))
+    · simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
+  exact (Nat.mul_le_mul_left S hz_b1).trans_lt (general_clearing_arith_bound hS_pow hi_le)
 
 private def generalConstNat (p : ℕ) (G : GeneralNoncommABPRatData) : List (List ℕ) :=
   G.constRows.map fun row => row.map fun q => ratModNat p q
@@ -1477,26 +1465,28 @@ def razShpilkaGeneralRatDataIsZero (G : GeneralNoncommABPRatData) : Bool :=
   (List.range (generalCutoff (encGeneralNoncommABPRatData G).length)).all fun p =>
     razShpilkaGeneralRatModStep G p
 
+private theorem ratUpperTriMat_modNat_entry {m p : ℕ} [Fact p.Prime] {mat : List (List ℚ)}
+    (htri : RatUpperTriMat m mat)
+    (hcop : ∀ u v : Fin m, ((mat.getD u.val []).getD v.val 0).den % p ≠ 0) (u v : Fin m) :
+    ((((mat.map fun row => row.map (ratModNat p)).getD u.val []).getD v.val 0 : ℕ) : ZMod p) =
+      if u.val < v.val then ratToZMod p ((mat.getD u.val []).getD v.val 0) else 0 := by
+  rw [getD_map_of_zero _ [] [] rfl, getD_map_of_zero _ 0 0 (ratModNat_zero p)]
+  by_cases huv : u.val < v.val
+  · simp only [huv, ↓reduceIte]
+    exact natCast_ratModNat (hcop u v)
+  · simp only [huv, ↓reduceIte, htri.strictUpperTri u.val v.val u.isLt (Nat.not_lt.mp huv),
+      ratModNat_zero, Nat.cast_zero]
+
 private theorem constClosureNat_apply {G : GeneralNoncommABPRatData} (hwf : G.WellFormed)
     {p : ℕ} [Fact p.Prime] (hcop : G.checkDenCoprime p = true)
     (i j : Fin (G.inner + 2)) :
     (((constClosureNat p (G.inner + 2) (generalConstNat p G)).getD i.val []).getD j.val 0 :
         ZMod p) =
-      (G.toGeneralNoncommABPMod p).constClosure i j := by
-  refine constClosureNat_entry (m := G.inner + 2) (fun u v => ?_) i j
-  have hget : ((generalConstNat p G).getD u.val []).getD v.val 0 =
-      ratModNat p ((G.constRows.getD u.val []).getD v.val 0) := by
-    dsimp only [generalConstNat]
-    rw [getD_map_of_zero _ [] [] rfl, getD_map_of_zero _ 0 0 (ratModNat_zero p)]
-  rw [hget]
-  dsimp only [GeneralNoncommABPRatData.toGeneralNoncommABPMod, Matrix.of_apply]
-  by_cases huv : u.val < v.val
-  · simp only [huv, ↓reduceIte]
-    exact natCast_ratModNat
-      ((checkDenCoprime_general_iff p G).mp hcop _ (general_const_mem_entryList hwf u v))
-  · have h0 : (G.constRows.getD u.val []).getD v.val 0 = 0 :=
-      hwf.constRows_upperTri.strictUpperTri u.val v.val u.isLt (Nat.not_lt.mp huv)
-    simp only [huv, ↓reduceIte, h0, ratModNat_zero, Nat.cast_zero]
+      (G.toGeneralNoncommABPMod p).constClosure i j :=
+  constClosureNat_entry (m := G.inner + 2) (fun u v =>
+    ratUpperTriMat_modNat_entry hwf.constRows_upperTri
+      (fun a b => (checkDenCoprime_general_iff p G).mp hcop _ (general_const_mem_entryList hwf a b))
+      u v) i j
 
 private theorem razShpilkaGeneralNatMod_layer_eq {G : GeneralNoncommABPRatData}
     {p : ℕ} [Fact p.Prime] {stepMats lastMats : List (List (List ℕ))}
@@ -1514,33 +1504,25 @@ private theorem razShpilkaGeneralNatMod_layer_eq {G : GeneralNoncommABPRatData}
       (generalLayerWeightsNat G.numVars G.inner (m + 1) stepMats lastMats) = true ↔
       ((G.toGeneralNoncommABPMod p).toNoncommABP (m + 1) (Nat.succ_pos m)).polynomial = 0 := by
   set A := G.toGeneralNoncommABPMod p
-  cases m with
-  | zero =>
-    rw [razShpilkaNatIsZero_eq (A := A.toNoncommABP 1 (Nat.succ_pos 0))
-      (generalLayerWidthsNat G.inner 1)
-      (generalLayerWeightsNat G.numVars G.inner 1 stepMats lastMats)
-      (fun k hk => by
-        rw [generalLayerWidthsNat_getD _ _ _ hk]
-        rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with rfl | rfl <;> rfl)
-      (fun k hk x l j => by
-        have hk0 : k = 0 := Nat.lt_one_iff.mp hk
-        subst hk0
+  rw [razShpilkaNatIsZero_eq (A := A.toNoncommABP (m + 1) (Nat.succ_pos m))
+    (generalLayerWidthsNat G.inner (m + 1))
+    (generalLayerWeightsNat G.numVars G.inner (m + 1) stepMats lastMats)
+    (fun k hk => by
+      rw [generalLayerWidthsNat_getD _ _ _ hk]
+      cases m with
+      | zero => rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with rfl | rfl <;> rfl
+      | succ m => rfl)
+    (fun k hk x l j => by
+      cases m with
+      | zero =>
+        obtain rfl : k = 0 := Nat.lt_one_iff.mp hk
         have hl0 : l.val = 0 := Nat.lt_one_iff.mp l.isLt
         have hj0 : j.val = 0 := Nat.lt_one_iff.mp j.isLt
         rw [generalLayerWeightsNat_entry stepMats lastMats hk x.isLt
           (by simp [hl0]) (by simp [hj0]), hl0, hj0]
         simp only [↓reduceIte]
-        exact (hlastM x 0 (Fin.last (G.inner + 1))).trans (by congr 1)) ]
-    change (razShpilkaLayerAt (A.toNoncommABP 1 (Nat.succ_pos 0)) 1).1.isEmpty = true ↔ _
-    exact (razShpilka_inv _ _).pivots_isEmpty_iff_polynomial_eq_zero
-  | succ m =>
-    rw [razShpilkaNatIsZero_eq (A := A.toNoncommABP (m + 2) (Nat.succ_pos _))
-      (generalLayerWidthsNat G.inner (m + 2))
-      (generalLayerWeightsNat G.numVars G.inner (m + 2) stepMats lastMats)
-      (fun k hk => by
-        rw [generalLayerWidthsNat_getD _ _ _ hk]
-        rfl)
-      (fun k hk x l j => by
+        exact (hlastM x 0 (Fin.last (G.inner + 1))).trans (by congr 1)
+      | succ m =>
         have hl' : l.val < if k = 0 ∨ k = m + 2 then 1 else G.inner := l.isLt
         have hj' : j.val < if k + 1 = 0 ∨ k + 1 = m + 2 then 1 else G.inner := j.isLt
         rw [generalLayerWeightsNat_entry stepMats lastMats hk x.isLt hl' hj']
@@ -1548,7 +1530,6 @@ private theorem razShpilkaGeneralNatMod_layer_eq {G : GeneralNoncommABPRatData}
         have hm_ne : m + 2 ≠ 1 := by omega
         by_cases hk0 : k = 0
         · subst hk0
-          have hl0 : l.val = 0 := Nat.lt_one_iff.mp (by simpa using hl')
           have hj_lt : j.val < G.inner := by simpa [hm_ne] using hj'
           simp only [hm_ne, ↓reduceIte, ↓reduceDIte]
           erw [Matrix.of_apply, hstepM x 0 ⟨j.val + 1, by omega⟩]
@@ -1568,10 +1549,9 @@ private theorem razShpilkaGeneralNatMod_layer_eq {G : GeneralNoncommABPRatData}
             have hj_lt : j.val < G.inner := by simpa [hkm_ne] using hj'
             simp only [hm_ne, hk0, hkl, hkm_ne, hk_lt, ↓reduceIte, ↓reduceDIte]
             erw [Matrix.of_apply, hstepM x ⟨l.val + 1, by omega⟩ ⟨j.val + 1, by omega⟩]
-            rfl) ]
-    change (razShpilkaLayerAt (A.toNoncommABP (m + 2) (Nat.succ_pos _)) (m + 2)).1.isEmpty =
-      true ↔ _
-    exact (razShpilka_inv _ _).pivots_isEmpty_iff_polynomial_eq_zero
+            rfl)]
+  change (razShpilkaLayerAt (A.toNoncommABP (m + 1) (Nat.succ_pos m)) (m + 1)).1.isEmpty = true ↔ _
+  exact (razShpilka_inv _ _).pivots_isEmpty_iff_polynomial_eq_zero
 
 private theorem razShpilkaGeneralNatMod_eq {G : GeneralNoncommABPRatData} (hwf : G.WellFormed)
     {p : ℕ} [Fact p.Prime] (hcop : G.checkDenCoprime p = true) :
@@ -1581,21 +1561,14 @@ private theorem razShpilkaGeneralNatMod_eq {G : GeneralNoncommABPRatData} (hwf :
   have hV : ∀ (x : Fin G.numVars) (u v : Fin (G.inner + 2)),
       ((((generalVarNat p G).getD x.val []).getD u.val []).getD v.val 0 : ZMod p) =
         A.varWeight x u v := fun x u v => by
-    have hget : (((generalVarNat p G).getD x.val []).getD u.val []).getD v.val 0 =
-        ratModNat p (((G.varMats.getD x.val []).getD u.val []).getD v.val 0) := by
-      dsimp only [generalVarNat]
-      rw [getD_map_of_zero _ [] [] rfl, getD_map_of_zero _ [] [] rfl,
-        getD_map_of_zero _ 0 0 (ratModNat_zero p)]
-    rw [hget]
-    dsimp only [A, GeneralNoncommABPRatData.toGeneralNoncommABPMod, Matrix.of_apply]
-    by_cases huv : u.val < v.val
-    · simp only [huv, ↓reduceIte]
-      exact natCast_ratModNat
-        ((checkDenCoprime_general_iff p G).mp hcop _ (general_var_mem_entryList hwf x u v))
-    · have htri := hwf.varMats_upperTri _
-        (getD_mem_of_lt [] (Nat.lt_of_lt_of_eq x.isLt hwf.varMats_length.symm))
-      simp only [huv, ↓reduceIte,
-        htri.strictUpperTri u.val v.val u.isLt (Nat.not_lt.mp huv), ratModNat_zero, Nat.cast_zero]
+    dsimp only [generalVarNat]
+    rw [getD_map_of_zero _ [] [] rfl]
+    exact ratUpperTriMat_modNat_entry
+      (hwf.varMats_upperTri _
+        (getD_mem_of_lt [] (Nat.lt_of_lt_of_eq x.isLt hwf.varMats_length.symm)))
+      (fun a b => (checkDenCoprime_general_iff p G).mp hcop _
+        (general_var_mem_entryList hwf x a b))
+      u v
   have hstepM : ∀ (x : Fin G.numVars) (u v : Fin (G.inner + 2)),
       ((((generalStepMatsNat p G).getD x.val []).getD u.val []).getD v.val 0 : ZMod p) =
         (A.constClosure * A.varWeight x) u v := fun x u v => by
@@ -1645,11 +1618,7 @@ theorem razShpilkaGeneralRatDataIsZero_eq_true_iff (G : GeneralNoncommABPRatData
   dsimp only [razShpilkaGeneralRatDataIsZero, razShpilkaGeneralRatModStep,
     GeneralNoncommABPPITRat, Set.mem_ofPred_eq]
   rw [Bool.and_eq_true, G.checkWellFormed_eq_true_iff, rat_all_primes_eq_true_iff]
-  constructor
-  · rintro ⟨hwf, hall⟩
-    exact ⟨hwf, (razShpilkaGeneralRatDataIsZero_correct G hwf).mp hall⟩
-  · rintro ⟨hwf, h0⟩
-    exact ⟨hwf, (razShpilkaGeneralRatDataIsZero_correct G hwf).mpr h0⟩
+  exact and_congr_right (razShpilkaGeneralRatDataIsZero_correct G)
 
 @[local fun_prop]
 private theorem generalConstNat_polyTime {α : Type} {encIn : α ↪ List Bool}
@@ -1862,15 +1831,9 @@ theorem razShpilkaGeneralRatDataEquiv_eq_true_iff (P : GeneralNoncommABPRatPairD
   dsimp only [razShpilkaGeneralRatDataEquiv, GeneralNoncommABPEquivRat, Set.mem_ofPred_eq]
   rw [Bool.and_eq_true, Bool.and_eq_true, P.lhs.checkWellFormed_eq_true_iff,
     P.rhs.checkWellFormed_eq_true_iff, razShpilkaGeneralRatDataIsZero_eq_true_iff,
-    GeneralNoncommABPPITRat, Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨⟨hL, hR⟩, _, hzero⟩
-    rw [toGeneralNoncommABP_subData_poly P] at hzero
-    exact ⟨hL, hR, hzero⟩
-  · rintro ⟨hL, hR, heq⟩
-    refine ⟨⟨hL, hR⟩, subDataGeneralRat_wellFormed P, ?_⟩
-    rw [toGeneralNoncommABP_subData_poly P]
-    exact heq
+    GeneralNoncommABPPITRat, Set.mem_ofPred_eq, toGeneralNoncommABP_subData_poly P]
+  exact ⟨fun ⟨⟨hL, hR⟩, _, hzero⟩ => ⟨hL, hR, hzero⟩,
+    fun ⟨hL, hR, heq⟩ => ⟨⟨hL, hR⟩, subDataGeneralRat_wellFormed P, heq⟩⟩
 
 @[local fun_prop]
 private theorem subMatRat_polyTime {α : Type} {encIn : α ↪ List Bool}

@@ -35,11 +35,12 @@ arbitrary fields (`RazShpilkaPIT.Minimization`):
   theorem is stated for binary structural encodings.
 * **Encoding and complexity scope (`*Rat_mem_P`, `ℚ`)**: in all four rational serialized
   encodings (`encNoncommABPRatData`, `encNoncommABPRatPairData`, `encGeneralNoncommABPRatData`,
-  `encGeneralNoncommABPRatPairData`), structural `ℕ` fields (`numVars`, `degree`, `widths`, `inner`,
-  `lhsInner`, `rhsInner`) are encoded in **unary** via `encUnary`, while rational matrix weights
-  (`ℚ`) are encoded in **binary** via `encRat`. These theorems certify `∈ Cslib.Complexity.P`
-  without Theorem 4's explicit `O(s^5 + s · n^4)` arithmetic operation count or binary structural
-  encodings; rational non-commutative formulas are left for a follow-up.
+  `encGeneralNoncommABPRatPairData`), structural `ℕ` fields (`numVars`, `degree`, `widths`,
+  `lhsWidths`, `rhsWidths`, `inner`, `lhsInner`, `rhsInner`) are encoded in **unary** via
+  `encUnary`, while rational matrix weights (`ℚ`) are encoded in **binary** via `encRat`. These
+  theorems certify `∈ Cslib.Complexity.P` without explicit polynomial arithmetic operation-count
+  bounds from [RazShpilka2005] or binary structural encodings; rational non-commutative formulas
+  are left for a follow-up.
 * **Minimization scope (`minimizeNoncommABP_*`)**: correctness and [Nisan1991NonCommutative]
   optimality are proved over arbitrary fields; no running-time or `P` complexity certificate is
   proved for minimization.
