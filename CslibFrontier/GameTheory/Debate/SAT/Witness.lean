@@ -8,6 +8,7 @@ module
 -- upstream: local-only (private preparation for milestone 3, not yet proposed)
 
 public import CslibFrontier.GameTheory.Debate.SAT.Swap
+import Mathlib.Data.Fintype.Powerset
 
 /-!
 # A graph meeting the hypotheses of Section 3.6 with eight variables
