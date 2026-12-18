@@ -52,11 +52,11 @@ not verified firsthand).
   verifier time and deterministic `poly(w.length)` prover work for every `lang ∈
   Boolean.LogspaceUniformNCAll`.
 * **Remaining gaps (`#892`):** the supplied `D` certificates avoid computing general Boolean DAG
-  depth in logarithmic space, verifier runtime is certified on
-  `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` without `d · polylog S` round-count or
-  two-way communication bounds, sublinear verifier work space and public-coin transcripts remain
-  open here (`DSPACE(s)` matrix-power protocols live in
-  `CslibFrontier/Computability/Interactive/GKR/DSPACE.lean`).
+  depth in logarithmic space; while `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` now
+  certifies `(d + 1) · polylog S` round-count and honest-prover two-way communication bounds,
+  carrying them through the public Boolean wrapper remains part of `#16480` / `#892`, and sublinear
+  verifier work space and public-coin transcripts remain open here (`DSPACE(s)` matrix-power
+  protocols live in `CslibFrontier/Computability/Interactive/GKR/DSPACE.lean`).
 
 ## Main results
 
