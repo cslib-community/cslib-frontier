@@ -23,7 +23,7 @@ import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
 
 This module formalizes the symbolic method for unlabelled combinatorial classes and their
 ordinary generating functions (OGFs) from Flajolet and Sedgewick, *Analytic Combinatorics*
-[FlajoletSedgewick2009, Chapter I (locator not verified)].
+[FlajoletSedgewick2009, Chapter I, §§I.1–I.3, I.5–I.6, pp. 16–48, 65–67, 86–88].
 
 An unlabelled combinatorial class (`CombClass`) is a size-graded family of finite types
 `carrier : ℕ → Type`, with counting sequence `count n = Fintype.card (carrier n)` and formal
@@ -35,6 +35,15 @@ disjoint union (`sum`), Cartesian product (`prod`), finite powers (`pow`), seque
 together with their OGF transfer theorems, and apply them to classical combinatorial families:
 binary words, integer compositions, binary (Catalan) trees, integer partitions, and partitions
 into distinct parts.
+
+In Flajolet–Sedgewick, the constructions `SEQ(B)`, `MSET(B)`, `PSET(B)`, and `CYC(B)` assume
+`B_0 = ∅` (§I.2.1, p. 25; Theorem I.1, p. 27), and substitution `A ∘ B` assumes `B_0 = ∅`
+(Appendix A.5, p. 731), ensuring finite size fibers and formal power series convergence. In this
+module, that guard appears explicitly as `h0 : A.count 0 = 0` on `seq`, `seqPos`, and `mset`, and
+`h0 : B.count 0 = 0` on `subst`. For `pset`, finite subsets of a finite size-`0` fiber `A_0` remain
+finite (multiplying every count by `2 ^ A.count 0`), so `pset` and `hasProd_ogf_pset` omit the
+guard and `hasProd_ogf_pset_of_count_zero` recovers the book's `k ≥ 1` Euler product under
+`A.count 0 = 0`. The cycle construction (`CYC`) and Pólya `exp`–`log` forms are not formalized here.
 
 ## Main definitions
 
@@ -81,8 +90,8 @@ into distinct parts.
 
 ## References
 
-* [P. Flajolet and R. Sedgewick, *Analytic Combinatorics*][FlajoletSedgewick2009], Chapter I
-  (locator not verified).
+* [P. Flajolet and R. Sedgewick, *Analytic Combinatorics*][FlajoletSedgewick2009], Chapter I,
+  §§I.1–I.3, I.5–I.6 (pp. 16–48, 65–67, 86–88) and Appendix A.5 (p. 731).
 -/
 
 public section
@@ -92,7 +101,7 @@ open scoped PowerSeries.WithPiTopology
 
 namespace Cslib.Combinatorics.Analytic
 
-/-- An unlabelled combinatorial class [FlajoletSedgewick2009, Chapter I (locator not verified)]:
+/-- An unlabelled combinatorial class [FlajoletSedgewick2009, §I.1, Definition I.1, p. 16]:
 a family of finite types indexed by nonnegative integer size `n : ℕ`. -/
 structure CombClass where
   /-- Objects of size `n`. -/
@@ -104,12 +113,13 @@ namespace CombClass
 
 attribute [instance] CombClass.instFintype
 
-/-- The counting sequence `a_n = |A_n|` of an unlabelled combinatorial class. -/
+/-- The counting sequence `a_n = |A_n|` of an unlabelled combinatorial class
+[FlajoletSedgewick2009, §I.1, Definition I.2, p. 16]. -/
 @[expose] def count (C : CombClass) (n : ℕ) : ℕ :=
   Fintype.card (C.carrier n)
 
 /-- The ordinary generating function (OGF) `∑_{n ≥ 0} a_n X^n` of a combinatorial class over a
-semiring `R` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+semiring `R` [FlajoletSedgewick2009, §I.1, Definition I.4, Eq. (7), p. 19]. -/
 @[expose] noncomputable def ogf (C : CombClass) (R : Type*) [Semiring R] : R⟦X⟧ :=
   PowerSeries.mk fun n => (C.count n : R)
 
@@ -138,7 +148,7 @@ theorem ogf_eq_iff_count_eq {A B : CombClass} (R : Type*) [Semiring R] [CharZero
   simp only [PowerSeries.ext_iff, coeff_ogf, Nat.cast_inj]
 
 /-- Size-preserving bijection (combinatorial isomorphism) between two combinatorial classes
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.1, Definition I.3, p. 19]. -/
 structure Equiv (A B : CombClass) where
   /-- Size-wise bijection between objects of size `n`. -/
   equiv : ∀ n, A.carrier n ≃ B.carrier n
@@ -196,7 +206,7 @@ theorem ogf_empty (R : Type*) [Semiring R] : empty.ogf R = 0 := by
   simp only [coeff_ogf, count_empty, Nat.cast_zero, map_zero]
 
 /-- The neutral combinatorial class `ℰ` with a single object of size `0`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.2.1, p. 24; §I.2.2, Theorem I.1, p. 28]. -/
 @[expose] def epsilon : CombClass where
   carrier | 0 => Unit | _ + 1 => Empty
   instFintype | 0 => inferInstance | _ + 1 => inferInstance
@@ -216,7 +226,7 @@ theorem ogf_epsilon (R : Type*) [Semiring R] : epsilon.ogf R = 1 := by
   split_ifs <;> simp
 
 /-- The atomic combinatorial class `𝒵` with a single object of size `1`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.2.1, p. 24; §I.2.2, Theorem I.1, p. 28]. -/
 @[expose] def atom : CombClass where
   carrier | 0 => Empty | 1 => Unit | _ + 2 => Empty
   instFintype | 0 => inferInstance | 1 => inferInstance | _ + 2 => inferInstance
@@ -239,7 +249,7 @@ theorem ogf_atom (R : Type*) [Semiring R] : atom.ogf R = X := by
 /-! ### Disjoint union, Cartesian product, and finite powers -/
 
 /-- Disjoint union `A + B` of two combinatorial classes
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.2.1, p. 25]. -/
 @[expose] def sum (A B : CombClass) : CombClass :=
   ⟨fun n => A.carrier n ⊕ B.carrier n, fun _ => inferInstance⟩
 
@@ -249,7 +259,7 @@ theorem count_sum (A B : CombClass) (n : ℕ) : (A.sum B).count n = A.count n + 
   Fintype.card_sum
 
 /-- OGF transfer theorem for disjoint union: `(A + B)(X) = A(X) + B(X)`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.2.2, Theorem I.1 (Sum), p. 27]. -/
 @[simp, scoped grind =]
 theorem ogf_sum (A B : CombClass) (R : Type*) [Semiring R] :
     (A.sum B).ogf R = A.ogf R + B.ogf R := by
@@ -257,7 +267,7 @@ theorem ogf_sum (A B : CombClass) (R : Type*) [Semiring R] :
   simp only [coeff_ogf, count_sum, Nat.cast_add, map_add]
 
 /-- Cartesian product `A × B` of two combinatorial classes, with additive size
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.1, Definition I.6, Eqs. (11)–(12), p. 23; §I.2.1, p. 25]. -/
 @[expose] def prod (A B : CombClass) : CombClass :=
   ⟨fun n => Σ k : Fin (n + 1), A.carrier k.val × B.carrier (n - k.val), fun _ => inferInstance⟩
 
@@ -271,14 +281,15 @@ theorem count_prod (A B : CombClass) (n : ℕ) :
     Nat.sum_antidiagonal_eq_sum_range_succ_mk]
 
 /-- OGF transfer theorem for Cartesian product: `(A × B)(X) = A(X) * B(X)`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.1, Eq. (14), p. 23; §I.2.2, Theorem I.1 (Cartesian product), p. 27]. -/
 @[simp, scoped grind =]
 theorem ogf_prod (A B : CombClass) (R : Type*) [Semiring R] :
     (A.prod B).ogf R = A.ogf R * B.ogf R := by
   ext n
   simp only [coeff_ogf, count_prod, coeff_mul, Nat.cast_sum, Nat.cast_mul]
 
-/-- The `k`-fold Cartesian power `A^k` of a combinatorial class. -/
+/-- The `k`-fold Cartesian power `A^k` of a combinatorial class
+[FlajoletSedgewick2009, §I.2.2, Eq. (26), p. 30]. -/
 @[expose] def pow (A : CombClass) : ℕ → CombClass
   | 0 => epsilon
   | k + 1 => A.prod (A.pow k)
@@ -287,7 +298,8 @@ theorem ogf_prod (A B : CombClass) (R : Type*) [Semiring R] :
 @[simp, scoped grind =]
 theorem pow_zero (A : CombClass) : A.pow 0 = epsilon := rfl
 
-/-- OGF transfer theorem for Cartesian powers: `(A^k)(X) = A(X)^k`. -/
+/-- OGF transfer theorem for Cartesian powers: `(A^k)(X) = A(X)^k`
+[FlajoletSedgewick2009, §I.2.2, Eq. (27), p. 31]. -/
 @[simp, scoped grind =]
 theorem ogf_pow (A : CombClass) (k : ℕ) (R : Type*) [Semiring R] :
     (A.pow k).ogf R = A.ogf R ^ k := by
@@ -390,9 +402,12 @@ private def seqEquivPow (A : CombClass) (h0 : A.count 0 = 0) (n : ℕ) :
     Sigma.ext (Fin.ext (powToList A x).property.1) (Sigma.mk.inj (listToPow_powToList A x)).2.symm
   right_inv := fun ⟨l, hl⟩ => Subtype.ext (powToList_listToPow A l hl)
 
-/-- The sequence combinatorial class `SEQ(A)` of finite lists of objects in `A` with additive size,
-requiring `A.count 0 = 0` so that every size fiber is finite
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- The sequence combinatorial class `SEQ(A)` of finite lists of objects in `A` with additive size
+[FlajoletSedgewick2009, §I.2.1, pp. 25–26; §I.2.2, Theorem I.1, p. 27]. The guard
+`h0 : A.count 0 = 0` corresponds directly to the book's well-definedness and admissibility
+assumption `B_0 = ∅` (pp. 25, 27), which is necessary and sufficient for every size fiber of
+`SEQ(A)` to be finite and for the quasi-inverse `(1 - A(X))⁻¹` to converge formally
+(p. 28; Appendix A.5, p. 731). -/
 def seq (A : CombClass) (h0 : A.count 0 = 0) : CombClass where
   carrier n := { l : List (Σ m, A.carrier m) // (l.map Sigma.fst).sum = n }
   instFintype n := Fintype.ofEquiv _ (seqEquivPow A h0 n)
@@ -444,16 +459,18 @@ theorem ogf_seq_eq (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [Semiring R]
     simp only [coeff_ogf, map_add, coeff_one, ite_eq_right (Nat.succ_ne_zero n),
       zero_add, coeff_mul, count_seq_succ, Nat.cast_sum, Nat.cast_mul]
 
-/-- OGF transfer theorem for sequences over a ring: `(1 - A(X)) * SEQ(A)(X) = 1`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- OGF transfer theorem for sequences over a ring: `(1 - A(X)) * SEQ(A)(X) = 1`, where
+`h0 : A.count 0 = 0` is the source's admissibility condition `B_0 = ∅`
+[FlajoletSedgewick2009, §I.2.2, Theorem I.1 (Sequence), pp. 27–28; Appendix A.5, p. 731]. -/
 @[simp, scoped grind =]
 theorem ogf_seq_mul (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [Ring R] :
     (1 - A.ogf R) * (A.seq h0).ogf R = 1 := by
   rw [sub_mul, one_mul]
   exact sub_eq_of_eq_add (ogf_seq_eq A h0 R)
 
-/-- OGF transfer theorem for sequences over a field: `SEQ(A)(X) = (1 - A(X))⁻¹`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- OGF transfer theorem for sequences over a field: `SEQ(A)(X) = (1 - A(X))⁻¹`, where
+`h0 : A.count 0 = 0` is the source's admissibility condition `B_0 = ∅`
+[FlajoletSedgewick2009, §I.2.2, Theorem I.1 (Sequence), pp. 27–28]. -/
 @[scoped grind =]
 theorem ogf_seq_inv (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K] :
     (A.seq h0).ogf K = (1 - A.ogf K)⁻¹ := by
@@ -462,8 +479,8 @@ theorem ogf_seq_inv (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K] :
   rw [mul_comm]
   exact ogf_seq_mul A h0 K
 
-/-- Non-empty sequences `SEQ₊(A) = A × SEQ(A)` for a class with `A.count 0 = 0`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- Non-empty sequences `SEQ₊(A) = A × SEQ(A)` for a class satisfying the admissibility guard
+`A.count 0 = 0` (`B_0 = ∅`) [FlajoletSedgewick2009, §I.2.2, Eq. (26), p. 30]. -/
 @[expose] def seqPos (A : CombClass) (h0 : A.count 0 = 0) : CombClass :=
   A.prod (A.seq h0)
 
@@ -488,7 +505,7 @@ theorem ogf_seqPos_mul (A : CombClass) (h0 : A.count 0 = 0) (R : Type*) [Ring R]
 /-! ### Pointing -/
 
 /-- The pointing construction `Θ A`, distinguishing one of the `n` atoms of a size-`n` object
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.6.2, Definition I.14, p. 86]. -/
 @[expose] def point (A : CombClass) : CombClass :=
   ⟨fun n => Fin n × A.carrier n, fun _ => inferInstance⟩
 
@@ -499,7 +516,7 @@ theorem count_point (A : CombClass) (n : ℕ) : A.point.count n = n * A.count n 
   exact (Fintype.card_prod _ _).trans (by simp [count])
 
 /-- OGF transfer theorem for pointing: `(Θ A)(X) = X * A'(X)`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.6.2, Theorem I.4 (Pointing), p. 87]. -/
 @[simp, scoped grind =]
 theorem ogf_point (A : CombClass) (R : Type*) [CommSemiring R] :
     A.point.ogf R = X * derivative (A.ogf R) := by
@@ -526,7 +543,10 @@ private def substEquivFin (A B : CombClass) (h0 : B.count 0 = 0) (n : ℕ) :
   right_inv _ := rfl
 
 /-- Combinatorial substitution `A ∘ B`, replacing each of the `k` atoms of an `A`-object by a
-`B`-object when `B.count 0 = 0` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+`B`-object [FlajoletSedgewick2009, §I.6.2, Definition I.14, p. 87; Appendix A.5, p. 731]. The guard
+`h0 : B.count 0 = 0` enforces the source's size-zero exclusion `C_0 = ∅` (`[z^0] C(z) = 0`),
+guaranteeing finite size fibers (`k ≤ n`) for arbitrary infinite `A` and well-defined formal power
+series composition `A(B(X))`. -/
 def subst (A B : CombClass) (h0 : B.count 0 = 0) : CombClass where
   carrier n := Σ k : ℕ, A.carrier k × (B.pow k).carrier n
   instFintype n := Fintype.ofEquiv _ (substEquivFin A B h0 n)
@@ -546,8 +566,9 @@ theorem count_subst (A B : CombClass) (h0 : B.count 0 = 0) (n : ℕ) :
   simp only [Fintype.card_prod]
   exact Fin.sum_univ_eq_sum_range (fun k => A.count k * (B.pow k).count n) (n + 1)
 
-/-- OGF transfer theorem for substitution: `(A ∘ B)(X) = A(B(X))`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- OGF transfer theorem for substitution: `(A ∘ B)(X) = A(B(X))`, where `h0 : B.count 0 = 0` is
+the formal-composition guard `[z^0] B(z) = 0` (`C_0 = ∅`)
+[FlajoletSedgewick2009, §I.6.2, Theorem I.4 (Substitution), p. 87; Appendix A.5, p. 731]. -/
 @[simp, scoped grind =]
 theorem ogf_subst (A B : CombClass) (h0 : B.count 0 = 0) (R : Type*) [CommRing R] :
     (A.subst B h0).ogf R = (A.ogf R).subst (B.ogf R) := by
@@ -666,8 +687,10 @@ private noncomputable def msetEquivAntidiag (A : CombClass) (h0 : A.count 0 = 0)
   right_inv := fun ⟨_, hl⟩ => Subtype.ext (msetEquivAntidiag_right_inv hl)
 
 /-- The multiset combinatorial class `MSET(A)` of finite multisets of objects in `A` with additive
-size, requiring `A.count 0 = 0` so that every size fiber is finite
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+size [FlajoletSedgewick2009, §I.2.1, p. 26; §I.2.2, Theorem I.1 (Multiset), pp. 27, 29]. The guard
+`h0 : A.count 0 = 0` corresponds directly to the book's admissibility assumption `B_0 = ∅`
+(pp. 27, 29), without which arbitrary repetitions of a size-`0` object make nonempty size fibers
+infinite and the Euler factor `(1 - X^0)⁻¹` is undefined. -/
 noncomputable def mset (A : CombClass) (h0 : A.count 0 = 0) : CombClass where
   carrier n := { f : (Σ k, A.carrier k) →₀ ℕ // f.sum (fun x c => c * x.1) = n }
   instFintype n :=
@@ -704,7 +727,7 @@ private theorem coeff_prod_mset_of_subset (A : CombClass) (h0 : A.count 0 = 0) (
 
 /-- Finite Euler product truncation for `MSET(A)` over a field `K`: for every `n ≤ N`,
 `[X^n] ∏_{k = 1}^N (1 - X^k)⁻¹ ^ a_k = (A.mset h0).count n`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.2.2, Eq. (25), pp. 29–30]. -/
 theorem coeff_prod_mset_inv_eq (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K]
     {n N : ℕ} (hn : n ≤ N) :
     coeff n (∏ k ∈ Icc 1 N, ((1 - (X : K⟦X⟧) ^ k)⁻¹) ^ A.count k) = ((A.mset h0).count n : K) := by
@@ -712,8 +735,9 @@ theorem coeff_prod_mset_inv_eq (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) 
   simpa only [add_comm 1] using coeff_prod_mset_of_subset A h0 K (range_mono hn)
 
 /-- Infinite Euler product OGF transfer theorem for `MSET(A)` in the formal power series topology:
-`∏_{k ≥ 1} (1 - X^k)⁻¹ ^ a_k = MSET(A)(X)`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+`∏_{k ≥ 1} (1 - X^k)⁻¹ ^ a_k = MSET(A)(X)`, where `h0 : A.count 0 = 0` is the source's
+admissibility assumption `B_0 = ∅` (Euler-product form; Pólya `exp`–`log` form deferred)
+[FlajoletSedgewick2009, §I.2.2, Theorem I.1 (Multiset), p. 27; Eq. (25), pp. 29–30]. -/
 theorem hasProd_ogf_mset (A : CombClass) (h0 : A.count 0 = 0) (K : Type*) [Field K]
     [TopologicalSpace K] :
     HasProd (fun i : ℕ => ((1 - (X : K⟦X⟧) ^ (i + 1))⁻¹) ^ A.count (i + 1))
@@ -768,9 +792,12 @@ private noncomputable def psetEquivFinset (A : CombClass) {n : ℕ} {s : Finset 
   right_inv := fun ⟨_, _⟩ => Subtype.ext (by ext x; simp)
 
 /-- The powerset combinatorial class `PSET(A)` of finite subsets of objects in `A` with additive
-size [FlajoletSedgewick2009, Chapter I (locator not verified)]. Unlike `seq` and `mset`, every size
-fiber is finite without assuming `A.count 0 = 0` (size-`0` objects multiply counts by
-`2 ^ A.count 0`). -/
+size [FlajoletSedgewick2009, §I.2.1, p. 26; §I.2.2, Theorem I.1 (Powerset), pp. 27–29]. Theorem I.1
+(p. 27) assumes `B_0 = ∅` uniformly for `SEQ`, `PSET`, `MSET`, and `CYC` (needed for the
+`k ≥ 1`-indexed product and the Pólya `exp`–`log` expansion), whereas the finite-subset carrier
+remains finite without `A.count 0 = 0` because finite subsets of `A_0` multiply every count by
+`2 ^ A.count 0` (`(1 + X^0) ^ A.count 0`). Restricting via `A.count 0 = 0` recovers the book's
+`k ≥ 1` Euler product in `hasProd_ogf_pset_of_count_zero`. -/
 noncomputable def pset (A : CombClass) : CombClass where
   carrier n := { t : Finset (Σ k, A.carrier k) // t.sum Sigma.fst = n }
   instFintype n :=
@@ -808,14 +835,15 @@ private theorem coeff_prod_pset_of_subset (A : CombClass) (R : Type*) [CommSemir
 
 /-- Finite Euler product truncation for `PSET(A)` over any commutative semiring `R`: for every
 `n ≤ N`, `[X^n] ∏_{k = 0}^N (1 + X^k) ^ a_k = A.pset.count n`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.2.2, Eq. (22), pp. 28–29]. -/
 theorem coeff_prod_pset_eq (A : CombClass) (R : Type*) [CommSemiring R] {n N : ℕ} (hn : n ≤ N) :
     coeff n (∏ k ∈ range (N + 1), (1 + (X : R⟦X⟧) ^ k) ^ A.count k) = (A.pset.count n : R) :=
   coeff_prod_pset_of_subset A R (range_mono (Nat.succ_le_succ hn))
 
 /-- Infinite Euler product OGF transfer theorem for `PSET(A)` in the formal power series topology:
-`∏_{k ≥ 0} (1 + X^k) ^ a_k = PSET(A)(X)`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+`∏_{k ≥ 0} (1 + X^k) ^ a_k = PSET(A)(X)` (generalizing Theorem I.1's `B_0 = ∅` product by retaining
+the `k = 0` factor `2 ^ A.count 0`)
+[FlajoletSedgewick2009, §I.2.2, Theorem I.1 (Powerset), p. 27; Eq. (22), pp. 28–29]. -/
 theorem hasProd_ogf_pset (A : CombClass) (R : Type*) [CommSemiring R] [TopologicalSpace R] :
     HasProd (fun k : ℕ => (1 + (X : R⟦X⟧) ^ k) ^ A.count k) (A.pset.ogf R) := by
   rw [HasProd, WithPiTopology.tendsto_iff_coeff_tendsto]
@@ -824,9 +852,10 @@ theorem hasProd_ogf_pset (A : CombClass) (R : Type*) [CommSemiring R] [Topologic
   rw [coeff_ogf]
   exact coeff_prod_pset_of_subset A R hs
 
-/-- Infinite Euler product for `PSET(A)` indexed over positive sizes when `A.count 0 = 0`:
-`∏_{k ≥ 1} (1 + X^k) ^ a_k = PSET(A)(X)`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- Infinite Euler product for `PSET(A)` indexed over positive sizes under the book's
+admissibility condition `h0 : A.count 0 = 0` (`B_0 = ∅`):
+`∏_{k ≥ 1} (1 + X^k) ^ a_k = PSET(A)(X)` (Euler-product form; Pólya `exp`–`log` form deferred)
+[FlajoletSedgewick2009, §I.2.2, Theorem I.1 (Powerset), p. 27; Eq. (22), pp. 28–29]. -/
 theorem hasProd_ogf_pset_of_count_zero (A : CombClass) (h0 : A.count 0 = 0) (R : Type*)
     [CommSemiring R] [TopologicalSpace R] :
     HasProd (fun i : ℕ => (1 + (X : R⟦X⟧) ^ (i + 1)) ^ A.count (i + 1)) (A.pset.ogf R) :=
@@ -843,7 +872,8 @@ private theorem sum_antidiagonal_ite_one (n c : ℕ) (f : ℕ → ℕ) :
   simp only [ite_mul, zero_mul, sum_ite_eq', mem_range, Nat.lt_succ_iff, Nat.succ_le_succ_iff,
     Nat.zero_le, ite_true, Nat.add_sub_cancel]
 
-/-- Binary strings `𝒲 = SEQ(𝒵 + 𝒵)` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- Binary strings `𝒲 = SEQ(𝒵 + 𝒵)`
+[FlajoletSedgewick2009, §I.1, Example I.1, p. 16; §I.2.3, pp. 31, 34]. -/
 def binaryWords : CombClass := (atom.sum atom).seq (by simp)
 
 /-- OGF equation for binary words: `(1 - 2 • X) * W(X) = 1`. -/
@@ -865,7 +895,8 @@ theorem count_binaryWords (n : ℕ) : binaryWords.count n = 2 ^ n := by
     have hnat : binaryWords.count (n + 1) = 2 * binaryWords.count n := by omega
     rw [hnat, ih, pow_succ']
 
-/-- Positive integers `ℐ = SEQ₊(𝒵)` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+/-- Positive integers `ℐ = SEQ₊(𝒵)`
+[FlajoletSedgewick2009, §I.2.1, Note I.5, p. 27; §I.3.1, Eq. (35), p. 40]. -/
 def posInt : CombClass := atom.seqPos (by simp)
 
 private theorem count_seq_atom (n : ℕ) : (atom.seq (by simp)).count n = 1 := by
@@ -887,11 +918,11 @@ theorem count_posInt (n : ℕ) : posInt.count n = if n = 0 then 0 else 1 := by
     rw [sum_antidiagonal_ite_one, one_mul, count_seq_atom, ite_eq_right (Nat.succ_ne_zero n)]
 
 /-- Integer compositions `𝒞 = SEQ(ℐ) = SEQ(SEQ₊(𝒵))`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.3.1, Definition I.9, p. 39; Eq. (36), p. 40; Figure I.9, p. 47]. -/
 def compositions : CombClass := posInt.seq (by simp)
 
 /-- OGF equation for integer compositions: `(1 - 2 • X) * C(X) = 1 - X`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.3.1, Eq. (36), p. 40; Proposition I.1 (`T = ℐ`), p. 42]. -/
 theorem ogf_compositions_mul (R : Type*) [Ring R] :
     (1 - (2 : ℕ) • X) * compositions.ogf R = 1 - X := by
   have hI : (1 - X) * posInt.ogf R = X := by
@@ -906,7 +937,7 @@ theorem ogf_compositions_mul (R : Type*) [Ring R] :
 theorem count_compositions_zero : compositions.count 0 = 1 := count_seq_zero posInt (by simp)
 
 /-- There are `2 ^ n` integer compositions of `n + 1`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.3.1, Eq. (37), p. 41]. -/
 @[simp, scoped grind =]
 theorem count_compositions_succ (n : ℕ) : compositions.count (n + 1) = 2 ^ n := by
   have hrec : ∀ k : ℕ, (compositions.count (k + 1) : ℤ) - 2 * (compositions.count k : ℤ) =
@@ -939,14 +970,14 @@ theorem count_compositions_eq_card (n : ℕ) :
   cases n <;> simp
 
 /-- Plane binary trees graded by number of internal nodes, backed by Mathlib's `BinaryTree Unit`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.5, Figure I.13, p. 65; §I.5.1, Example I.13, p. 67]. -/
 @[expose] def binaryTrees : CombClass where
   carrier n := { t : BinaryTree Unit // t.numNodes = n }
   instFintype n := Fintype.subtype (BinaryTree.treesOfNumNodesEq n) fun _ =>
     BinaryTree.mem_treesOfNumNodesEq
 
 /-- Symbolic isomorphism `𝒯 ≃ ℰ + 𝒵 × (𝒯 × 𝒯)` for plane binary trees
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.5, Figure I.13, p. 65; §I.5.1, Example I.13, p. 67]. -/
 def binaryTreesEquiv :
     binaryTrees.Equiv (epsilon.sum (atom.prod (binaryTrees.prod binaryTrees))) where
   equiv n :=
@@ -984,13 +1015,13 @@ def binaryTreesEquiv :
           · exact Empty.elim a }
 
 /-- Semiring OGF functional equation for binary trees: `T(X) = 1 + X * T(X)^2`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.5, Figure I.13, p. 65; §I.5.1, Example I.13, p. 67]. -/
 theorem ogf_binaryTrees_eq (R : Type*) [Semiring R] :
     binaryTrees.ogf R = 1 + X * binaryTrees.ogf R ^ 2 := by
   simpa only [ogf_sum, ogf_epsilon, ogf_prod, ogf_atom, sq] using binaryTreesEquiv.ogf_eq R
 
 /-- The number of binary trees of size `n` is the `n`-th Catalan number
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.5, Figure I.13, p. 65; §I.5.1, Example I.13, p. 67]. -/
 @[simp, scoped grind =]
 theorem count_binaryTrees (n : ℕ) : binaryTrees.count n = catalan n := by
   rw [count, ← BinaryTree.treesOfNumNodesEq_card_eq_catalan]
@@ -1004,17 +1035,18 @@ theorem ogf_binaryTrees_eq_catalanSeries : binaryTrees.ogf ℕ = catalanSeries :
   simp
 
 /-- Integer partitions `𝒫 = MSET(ℐ) = MSET(SEQ₊(𝒵))`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.3.1, Definition I.9, p. 39; Eq. (38), p. 41; Figure I.9, p. 47]. -/
 noncomputable def intPartitions : CombClass := posInt.mset (by simp)
 
 /-- Infinite Euler product for integer partitions:
-`∏_{k ≥ 1} (1 - X^k)⁻¹ = P(X)` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+`∏_{k ≥ 1} (1 - X^k)⁻¹ = P(X)`
+[FlajoletSedgewick2009, §I.3.1, Eq. (39), p. 41; Proposition I.1 (`T = ℐ`), p. 42]. -/
 theorem hasProd_ogf_intPartitions (K : Type*) [Field K] [TopologicalSpace K] :
     HasProd (fun i : ℕ => (1 - (X : K⟦X⟧) ^ (i + 1))⁻¹) (intPartitions.ogf K) := by
   simpa [intPartitions] using hasProd_ogf_mset posInt (by simp) K
 
 /-- The counting sequence of `intPartitions` agrees with Mathlib's `Nat.Partition n`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.3.1, Definition I.9, p. 39; Eq. (39), p. 41]. -/
 @[simp, scoped grind =]
 theorem count_intPartitions (n : ℕ) : intPartitions.count n = Fintype.card (Nat.Partition n) := by
   let _ : TopologicalSpace ℚ := ⊥
@@ -1035,17 +1067,17 @@ theorem count_intPartitions (n : ℕ) : intPartitions.count n = Fintype.card (Na
   exact heq
 
 /-- Partitions into distinct parts `𝒫_d = PSET(ℐ) = PSET(SEQ₊(𝒵))`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.3.1, Figure I.9, p. 47; p. 48]. -/
 noncomputable def distinctPartitions : CombClass := posInt.pset
 
 /-- Infinite Euler product for partitions into distinct parts:
-`∏_{k ≥ 1} (1 + X^k) = P_d(X)` [FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+`∏_{k ≥ 1} (1 + X^k) = P_d(X)` [FlajoletSedgewick2009, §I.3.1, Eq. (49), p. 48]. -/
 theorem hasProd_ogf_distinctPartitions (R : Type*) [CommSemiring R] [TopologicalSpace R] :
     HasProd (fun i : ℕ => 1 + (X : R⟦X⟧) ^ (i + 1)) (distinctPartitions.ogf R) := by
   simpa [distinctPartitions] using hasProd_ogf_pset_of_count_zero posInt (by simp) R
 
 /-- The counting sequence of `distinctPartitions` agrees with Mathlib's `Nat.Partition.distincts n`
-[FlajoletSedgewick2009, Chapter I (locator not verified)]. -/
+[FlajoletSedgewick2009, §I.3.1, Eq. (49), p. 48]. -/
 @[simp, scoped grind =]
 theorem count_distinctPartitions (n : ℕ) :
     distinctPartitions.count n = (Nat.Partition.distincts n).card := by

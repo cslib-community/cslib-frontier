@@ -147,6 +147,7 @@ import CslibFrontierResults.Entries.PermutationAllWidth
 import CslibFrontierResults.Entries.ODonnellBribery
 import CslibFrontierResults.Entries.NoncommutativeFormula
 import CslibFrontierResults.Entries.NetworkFormation
+import CslibFrontierResults.Entries.AnalyticCombinatoricsOGF
 import CslibFrontierResults.Entries.SaksZhouLogSpace
 import CslibFrontierResults.Entries.BranchingProgramBNS
 import CslibFrontierResults.Entries.SubmodularOptimization
