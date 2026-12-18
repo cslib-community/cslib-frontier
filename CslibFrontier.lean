@@ -11863,6 +11863,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Foundations.Quantum.Algebra.PauliFamily
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORWalsh
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
+public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Enclosure
 public import CslibFrontier.Computability.Communication.GapHamming
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Parts
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmPopNeighbors
@@ -17934,7 +17935,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 public import CslibFrontier.Crypto.Primitives.AMDCode
 public import CslibFrontier.Foundations.Algebra.Order.Round
 public import CslibFrontier.Probability.BitString.Parity
-public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Enclosure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Security
 public import CslibFrontier.Foundations.Combinatorics.TuttePolynomialAndStanleyReciprocity.ActivityAndBeta
 public import CslibFrontier.Crypto.Game.Experiment
