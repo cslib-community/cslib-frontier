@@ -17392,7 +17392,6 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized
 public import CslibFrontier.Computability.QueryComplexity.Connectivity
 public import CslibFrontier.Computability.Circuit.Boolean.Metric
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingLinearity
-public import CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
 public import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AdjacentIdentification
 public import CslibFrontier.Computability.Communication.RealProtocol.DecisionTree
