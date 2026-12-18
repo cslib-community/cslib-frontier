@@ -22,10 +22,10 @@ whether `M.accepts` is prefix-free, suffix-free or infix-free. These predicates 
 
 Each property fails exactly when some pattern of states can be reached, so the decision
 procedures quantify over the finitely many states and use decidable reachability
-(`DFA.ReachesFrom`). For instance, `M.accepts` is prefix-free exactly when no accepting state
-that can be reached from the start state can reach an accepting state again through a nonempty
-word (`isPrefixFree_accepts_iff`). Suffix and infix conditions run two copies of `M` in parallel
-(`DFA.evalFrom_inter`).
+(`Cslib.ForMathlib.DFA.ReachesFrom`). For instance, `M.accepts` is prefix-free exactly when no
+accepting state that can be reached from the start state can reach an accepting state again
+through a nonempty word (`isPrefixFree_accepts_iff`). Suffix and infix conditions run two copies
+of `M` in parallel (`Cslib.ForMathlib.DFA.evalFrom_inter`).
 
 ## Main results
 
@@ -46,6 +46,7 @@ public section
 namespace Cslib.Language
 
 open InformationTheory DFA
+open Cslib.ForMathlib.DFA (ReachesFrom evalFrom_inter)
 
 variable {α : Type*} {σ : Type*} (M : DFA α σ)
 
@@ -55,8 +56,8 @@ private theorem eval_append' (x y : List α) : M.eval (x ++ y) = M.evalFrom (M.e
 /-- `M.accepts` is prefix-free iff no accepting state reachable from the start state reaches an
 accepting state through a nonempty word. -/
 theorem isPrefixFree_accepts_iff :
-    IsPrefixFree M.accepts ↔ ∀ q : σ, M.ReachesFrom M.start (· = q) → q ∈ M.accept →
-      ∀ a : α, ¬ M.ReachesFrom (M.step q a) (· ∈ M.accept) := by
+    IsPrefixFree M.accepts ↔ ∀ q : σ, ReachesFrom M M.start (· = q) → q ∈ M.accept →
+      ∀ a : α, ¬ ReachesFrom M (M.step q a) (· ∈ M.accept) := by
   constructor
   · rintro h _ ⟨u, rfl⟩ hu a ⟨v, hv⟩
     have hy : u ++ a :: v ∈ M.accepts := by
@@ -74,8 +75,8 @@ theorem isPrefixFree_accepts_iff :
 /-- `M.accepts` is suffix-free iff no state `p` reachable through a nonempty word has a word that
 leads both the start state and `p` to accepting states. -/
 theorem isSuffixFree_accepts_iff :
-    IsSuffixFree M.accepts ↔ ∀ a : α, ∀ p : σ, M.ReachesFrom (M.step M.start a) (· = p) →
-      ¬ (M.inter M).ReachesFrom (M.start, p) (fun s => s.1 ∈ M.accept ∧ s.2 ∈ M.accept) := by
+    IsSuffixFree M.accepts ↔ ∀ a : α, ∀ p : σ, ReachesFrom M (M.step M.start a) (· = p) →
+      ¬ ReachesFrom (M.inter M) (M.start, p) (fun s => s.1 ∈ M.accept ∧ s.2 ∈ M.accept) := by
   constructor
   · rintro h a _ ⟨u, rfl⟩ ⟨x, hx⟩
     rw [evalFrom_inter] at hx
@@ -99,9 +100,9 @@ after a nonempty prefix of another accepted word. The latter condition is tested
 copies of `M` on the occurrence and checking whether the later copy can still reach acceptance. -/
 theorem isInfixFree_accepts_iff :
     IsInfixFree M.accepts ↔ IsPrefixFree M.accepts ∧
-      ∀ a : α, ∀ p : σ, M.ReachesFrom (M.step M.start a) (· = p) →
-        ¬ (M.inter M).ReachesFrom (M.start, p)
-          (fun (first, second) => first ∈ M.accept ∧ M.ReachesFrom second (· ∈ M.accept)) := by
+      ∀ a : α, ∀ p : σ, ReachesFrom M (M.step M.start a) (· = p) →
+        ¬ ReachesFrom (M.inter M) (M.start, p)
+          (fun (first, second) => first ∈ M.accept ∧ ReachesFrom M second (· ∈ M.accept)) := by
   constructor
   · intro h
     refine ⟨h.isBiprefix.1, ?_⟩
