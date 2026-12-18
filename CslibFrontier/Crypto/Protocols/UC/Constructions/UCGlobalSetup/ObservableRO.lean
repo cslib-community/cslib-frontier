@@ -7,97 +7,90 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Notation
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableRO
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators -- shake: keep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 
 /-!
-# Canonical Global Random Oracle Interface (`G_RO`, `G_oRO`, `G_pRO`)
+# Observable Non-Programmable Global Random Oracle Setup (`ObservableRO`)
 
-This module provides the canonical reusable Global Random Oracle (`G_RO`) interface for GUC
-protocol formalizations, unifying the library's existing global random-oracle setups without
-duplicating them:
+This module defines the authenticated, observable, non-programmable global random oracle
+`ObservableRO.obsResource` (`G_oRO`), built directly on `ProgrammableRO.Position`,
+`ProgrammableRO.State`, `ProgrammableRO.read`, and `GlobalPort.Stamped` so authenticated session
+positions and lazy uniform sampling are shared with zero duplication.
 
-1. **Non-programmable bitstring `G_RO`** (`Cslib.Crypto.Protocols.UC.gRO`, re-exported from
-   `CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO`), equipped here with
-   structured domain-separated queries (`DomainQuery`), cache-immutability
-   (`gRO_runFrom_preserves_cached`), cross-domain non-interference
-   (`gRO_lookup_ne_of_mem_support`, `gRO_runFrom_lookup_preserved_of_ne`), and query-budget
-   cache-growth bounds (`gRO_runFrom_cache_length_le`).
-2. **Observable non-programmable `G_oRO`** (`GlobalRO.obsResource`), built directly on
-   `ProgrammableRO.Position`, `ProgrammableRO.State`, `ProgrammableRO.read`, and
-   `GlobalPort.Stamped` so authenticated session positions and lazy uniform sampling are shared
-   with zero duplication. Every `.hash sid x` query delegates to `ProgrammableRO.read sid x` and
-   records `⟨x, v⟩` in session `sid`'s observation log whenever `shouldLog c sid = true` (with
-   canonical policies `crossSessionLog` for cross-session logging and `nonFuncLog` also capturing
-   direct corrupt-party `GlobalPort.access` calls). Only the session functionality position
-   `.component ⟨sid, none⟩` can read `some (s.obsLog sid)` via `.observe`; all other callers,
-   including corrupted parties under `GlobalPort.access`, receive `none`.
-3. **Authenticated programmable `G_pRO`** (`ProgrammableRO.resource`, re-exported from
-   `CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableRO`), linked to
-   `G_oRO` by passive-observation erasure (`obsResource_run_hashOnly_eq_progResource` and
-   `advantage_obsResource_progResource_hashOnly`): hash-only programs induce identical output
-   distributions (`Adv[...] = 0`) under `G_oRO` and `G_pRO`.
+Every `.hash sid x` query delegates to `ProgrammableRO.read sid x` and records `⟨x, v⟩` in session
+`sid`'s observation log whenever `shouldLog c sid = true` (with canonical policies
+`crossSessionLog` for cross-session logging and `nonFuncLog` also capturing direct corrupt-party
+`GlobalPort.access` calls). Only the session functionality position `.component ⟨sid, none⟩` can
+read `some (s.obsLog sid)` via `.observe`; all other callers, including corrupted parties under
+`GlobalPort.access`, receive `none`.
+
+Passive-observation erasure (`obsResource_run_hashOnly_eq_progResource`) links `ObservableRO` to
+`ProgrammableRO.resource`: hash-only programs induce identical output distributions under both
+global setups.
+
+## Planned downstream consumer
+
+This setup supports tracking issue `#18075` (Milestones 5–6): the `(fpake, G_RO)`-hybrid
+PAKE-to-aPAKE and CPace/OQUAKE global-UC security reductions immediately consume
+`ObservableRO.obsResource`, its access-control and log-consistency invariants, and its hash-cost
+query bounds.
 
 ## Model and scope
 
 All definitions and theorems in this module are original library infrastructure in CSLib's
 statistical, call-bounded, static-corruption global-setup UC port model (`#6043`, `#11047`).
-Call budgets (`Machine.IsBounded`, `OracleComp.IsQueryBounded`) count external oracle calls and
+Call budgets (`Machine.IsBounded`, `OracleComp.IsCostBounded`) count external oracle calls and
 private random samples only, leaving local computation unbounded.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.GlobalRO.DomainQuery`: structured `(sid, tag, input)` query for
-  domain-separated global random-oracle calls.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.ObsRequest`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.ObsReply`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.ObsState`: request, reply, and joint cache-plus-log state
-  for the observable global random oracle `G_oRO`.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.crossSessionLog`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.nonFuncLog`: canonical illegitimate-query logging policies.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.obsQuery`, `Cslib.Crypto.Protocols.UC.GlobalRO.obsObserve`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource`: the observable non-programmable global random
-  oracle `GlobalSetup`.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.HashQuery`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.HashOnlySpec`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.liftHashToObs`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.liftHashToProg`: read/hash-only query structure, interface,
-  and embeddings into `G_oRO` and `G_pRO`.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.ObsRequest`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.ObsReply`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.ObsState`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.ObsState.empty`: request, reply, and joint
+  cache-plus-log state for `ObservableRO`.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.crossSessionLog`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.nonFuncLog`: canonical illegitimate-query logging
+  policies.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.obsObserve`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsQuery`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource`: the observable non-programmable global
+  random oracle `GlobalSetup`.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.obsROHashCost`: per-query cost charging `1` on `.hash`
+  and `0` on `.observe`.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.HashQuery`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.HashOnlySpec`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.liftHashToObs`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.liftHashToProg`: read/hash-only query structure,
+  interface, and embeddings into `ObservableRO.obsResource` and `ProgrammableRO.resource`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.GlobalRO.gRO_mem_support_closeEval_handle`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.gRO_lookup_ne_of_mem_support`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.gRO_runFrom_preserves_cached`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.gRO_runFrom_lookup_preserved_of_ne`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.gRO_runFrom_cache_length_le`: freshness, immutability,
-  cross-domain independence, and cache-growth laws for `UC.gRO`.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.obsObserve_isSome_iff`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsObserve_access`: authenticated observation access control.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_isBounded`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_handle_isCostBounded_observe`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_runFrom_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_run_isQueryBounded`: tight factor-`1` call-budget
-  certificates for `G_oRO`.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.obsQuery_hit`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsQuery_miss`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsQuery_map_ro`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsQuery_logged_of_shouldLog`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_preserves_cached`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_obsLog_suffix`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_obsLog_consistent`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_obsLog_length_le`: freshness, non-programmability,
-  log monotonicity, log-cache soundness, and log-size bounds for `G_oRO`.
-* `Cslib.Crypto.Protocols.UC.GlobalRO.obsResource_run_hashOnly_eq_progResource`,
-  `Cslib.Crypto.Protocols.UC.GlobalRO.advantage_obsResource_progResource_hashOnly`: passive
-  observation erasure unifying `G_oRO` and `G_pRO`.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.obsObserve_isSome_iff`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsObserve_access`: authenticated observation access
+  control.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_isBounded`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_handle_isCostBounded_observe`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_runFrom_isQueryBounded_of_hashCost`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_run_isQueryBounded_of_hashCost`: tight
+  factor-`1` call-budget certificates charging `1` per `.hash` and `0` per `.observe`.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.obsQuery_hit`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsQuery_miss`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsQuery_map_ro`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsQuery_logged_of_shouldLog`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_preserves_cached`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_obsLog_suffix`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_obsLog_consistent`,
+  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_obsLog_length_le`: freshness,
+  non-programmability, log monotonicity, log-cache soundness, and hash-only log-size bounds.
+* `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_run_hashOnly_eq_progResource`: passive
+  observation erasure unifying `ObservableRO.obsResource` and `ProgrammableRO.resource`.
 
 ## References
 
@@ -109,180 +102,18 @@ private random samples only, leaving local computation unbounded.
 
 public section
 
-namespace Cslib.Crypto.Protocols.UC.GlobalRO
+namespace Cslib.Crypto.Protocols.UC.ObservableRO
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.GlobalPort
 open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
 open Probability
-open scoped NNReal
 
-/-! ### 1. Domain-separated queries and `UC.gRO` freshness / immutability laws -/
-
-/-- Structured domain-separated query `(sid, tag, input)` for global random-oracle calls. -/
-structure DomainQuery (Sid Tag X : Type) where
-  /-- Session identifier isolating protocol sessions sharing one global random oracle. -/
-  sid : Sid
-  /-- Domain-separation tag distinguishing hash sub-oracles within a session. -/
-  tag : Tag
-  /-- Payload input within `(sid, tag)`. -/
-  input : X
-  deriving DecidableEq
-
-namespace DomainQuery
-
-variable {Sid Tag X : Type}
-
-/-- Domain-separated queries from distinct sessions are distinct. -/
-theorem ne_of_sid_ne {q₁ q₂ : DomainQuery Sid Tag X} (h : q₁.sid ≠ q₂.sid) : q₁ ≠ q₂ :=
-  fun he => h (congrArg DomainQuery.sid he)
-
-/-- Domain-separated queries with distinct tags are distinct. -/
-theorem ne_of_tag_ne {q₁ q₂ : DomainQuery Sid Tag X} (h : q₁.tag ≠ q₂.tag) : q₁ ≠ q₂ :=
-  fun he => h (congrArg DomainQuery.tag he)
-
-/-- Any injective bitstring encoder preserves session separation. -/
-theorem encode_ne_of_sid_ne {enc : DomainQuery Sid Tag X → List Bool}
-    (henc : Function.Injective enc) {q₁ q₂ : DomainQuery Sid Tag X} (h : q₁.sid ≠ q₂.sid) :
-    enc q₁ ≠ enc q₂ :=
-  fun he => ne_of_sid_ne h (henc he)
-
-/-- Any injective bitstring encoder preserves tag separation. -/
-theorem encode_ne_of_tag_ne {enc : DomainQuery Sid Tag X → List Bool}
-    (henc : Function.Injective enc) {q₁ q₂ : DomainQuery Sid Tag X} (h : q₁.tag ≠ q₂.tag) :
-    enc q₁ ≠ enc q₂ :=
-  fun he => ne_of_tag_ne h (henc he)
-
-end DomainQuery
-
-section NonProgrammableGRO
-
-/-- Every supported single-step transition `(v, cache')` of `UC.gRO` is either a cache hit leaving
-`cache` unchanged or a cache miss drawing a length-`outLen κ` digest and prepending `(q, v)`. -/
-theorem gRO_mem_support_closeEval_handle (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
-    (cache : List (List Bool × List Bool)) (res : List Bool × List (List Bool × List Bool)) :
-    res ∈ (Machine.closeEval (((gRO outLen κ).handle q).run cache)).support ↔
-      (cache.lookup q = some res.1 ∧ res.2 = cache) ∨
-        (cache.lookup q = none ∧ res.1.length = outLen κ ∧ res.2 = (q, res.1) :: cache) := by
-  have hmem :
-      res ∈ (memoize (fun _ => BitString.uniformList (outLen κ)) q cache).support ↔
-        (cache.lookup q = some res.1 ∧ res.2 = cache) ∨
-          (cache.lookup q = none ∧ res.1.length = outLen κ ∧ res.2 = (q, res.1) :: cache) := by
-    rw [RandomOracle.mem_support_memoize_iff]
-    simp only [BitString.mem_support_uniformList_iff]
-  have hsupp :
-      (Machine.closeEval (((gRO outLen κ).handle q).run cache)).support =
-        (memoize (fun _ => BitString.uniformList (outLen κ)) q cache).support :=
-    congrArg PMF.support (closeEval_gRO_handle outLen κ q cache)
-  exact (Iff.of_eq (congrArg (res ∈ ·) hsupp)).trans hmem
-
-/-- Querying `UC.gRO` at `q₁` preserves `cache.lookup q₂` for every `q₂ ≠ q₁`. -/
-theorem gRO_lookup_ne_of_mem_support (outLen : ℕ → ℕ) (κ : ℕ) {q₁ q₂ : List Bool}
-    (hne : q₁ ≠ q₂) (cache : List (List Bool × List Bool))
-    {v : List Bool} {cache' : List (List Bool × List Bool)}
-    (h : (v, cache') ∈ (Machine.closeEval (((gRO outLen κ).handle q₁).run cache)).support) :
-    cache'.lookup q₂ = cache.lookup q₂ := by
-  rcases (gRO_mem_support_closeEval_handle outLen κ q₁ cache (v, cache')).mp h with
-    ⟨_, hEq⟩ | ⟨_, _, hEq⟩
-  · dsimp only at hEq
-    rw [hEq]
-  · dsimp only at hEq
-    rw [hEq]
-    have hbeq : (q₂ == q₁) = false := beq_false_of_ne (Ne.symm hne)
-    simp [List.lookup, hbeq]
-
-/-- Every previously cached answer in `UC.gRO` is immutable across any single activation. -/
-theorem gRO_lookup_some_preserved (outLen : ℕ → ℕ) (κ : ℕ) (q q' : List Bool)
-    (cache : List (List Bool × List Bool)) {v v' : List Bool}
-    {cache' : List (List Bool × List Bool)}
-    (hcached : cache.lookup q = some v)
-    (h : (v', cache') ∈ (Machine.closeEval (((gRO outLen κ).handle q').run cache)).support) :
-    cache'.lookup q = some v := by
-  rcases eq_or_ne q' q with rfl | hne
-  · rcases (gRO_mem_support_closeEval_handle outLen κ q' cache (v', cache')).mp h with
-      ⟨_, hEq⟩ | ⟨hnone, _, _⟩
-    · dsimp only at hEq
-      rw [hEq]
-      exact hcached
-    · exact absurd (hcached.symm.trans hnone) (by simp)
-  · rw [gRO_lookup_ne_of_mem_support outLen κ hne cache h, hcached]
-
-/-- **Non-programmability / immutability of `UC.gRO`**: any adaptive program running against `gRO`
-preserves every previously cached key-value pair. -/
-theorem gRO_runFrom_preserves_cached (outLen : ℕ → ℕ) (κ : ℕ) {α : Type}
-    (prog : ProbOracleComp (netSpec (List Bool) (List Bool)) α)
-    (cache : List (List Bool × List Bool)) {a : α} {cache' : List (List Bool × List Bool)}
-    (h : (a, cache') ∈ (Machine.closeEval ((gRO outLen κ).runFrom prog cache)).support) :
-    ∀ q v, cache.lookup q = some v → cache'.lookup q = some v := by
-  have hrun : (a, cache') ∈ (ProbOracleComp.runWith
-      (fun q st => Machine.closeEval (((gRO outLen κ).handle q).run st)) prog cache).support := by
-    rwa [← Machine.closeEval_runFrom (gRO outLen κ) prog cache]
-  exact ProbOracleComp.runWith_invariant
-    (fun q st => Machine.closeEval (((gRO outLen κ).handle q).run st))
-    (fun st => ∀ q v, cache.lookup q = some v → st.lookup q = some v)
-    (fun q' st hst v' st' hstep q v hqv =>
-      gRO_lookup_some_preserved outLen κ q q' st (hst q v hqv) hstep)
-    prog cache (fun _ _ hqv => hqv) a cache' hrun
-
-/-- **Cross-domain freshness for `UC.gRO`**: if every external query made by `prog` avoids `target`
-(for example, all queries lie in a different session or domain tag), then `cache.lookup target` is
-unchanged across the entire run. -/
-theorem gRO_runFrom_lookup_preserved_of_ne (outLen : ℕ → ℕ) (κ : ℕ) {α : Type}
-    (target : List Bool) (prog : ProbOracleComp (netSpec (List Bool) (List Bool)) α)
-    (hne : ProbOracleComp.QueriesSatisfy (fun q => q ≠ target) prog)
-    (cache : List (List Bool × List Bool)) {a : α} {cache' : List (List Bool × List Bool)}
-    (h : (a, cache') ∈ (Machine.closeEval ((gRO outLen κ).runFrom prog cache)).support) :
-    cache'.lookup target = cache.lookup target := by
-  induction prog using ProbOracleComp.induction generalizing cache with
-  | pure x =>
-    rcases Machine.mem_support_closeEval_pure.mp h with ⟨rfl, rfl⟩
-    rfl
-  | sample_bind n cont ih =>
-    have hcont : ∀ i, ProbOracleComp.QueriesSatisfy (fun q => q ≠ target) (cont i) := by
-      intro i
-      rw [ProbOracleComp.sample_unifFin] at hne
-      exact (OracleComp.QueriesSatisfy.liftBind_iff.mp hne).2 i
-    have hs : (a, cache') ∈ ((ProbComp.unifFin n).eval.bind
-        fun i => Machine.closeEval ((gRO outLen κ).runFrom (cont i) cache)).support := by
-      rwa [← Machine.closeEval_runFrom_sample_bind (gRO outLen κ) (ProbComp.unifFin n) cont cache]
-    obtain ⟨i, _, hi⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs
-    exact ih i (hcont i) cache hi
-  | query_bind q cont ih =>
-    have hq_cont := OracleComp.QueriesSatisfy.liftBind_iff.mp hne
-    have hs : (a, cache') ∈ ((Machine.closeEval (((gRO outLen κ).handle q).run cache)).bind
-        fun x => Machine.closeEval ((gRO outLen κ).runFrom (cont x.1) x.2)).support := by
-      rwa [← Machine.closeEval_runFrom_query_bind (gRO outLen κ) q cont cache]
-    obtain ⟨⟨v, cache₁⟩, hstep, hrest⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs
-    exact (ih v (hq_cont.2 v) cache₁ hrest).trans
-      (gRO_lookup_ne_of_mem_support outLen κ hq_cont.1 cache hstep)
-
-/-- Running a `b`-query-bounded program against `UC.gRO` adds at most `b` entries to the cache. -/
-theorem gRO_runFrom_cache_length_le (outLen : ℕ → ℕ) (κ : ℕ) {α : Type}
-    (prog : ProbOracleComp (netSpec (List Bool) (List Bool)) α) {b : ℕ}
-    (hb : OracleComp.IsQueryBounded prog b) (cache : List (List Bool × List Bool))
-    {a : α} {cache' : List (List Bool × List Bool)}
-    (h : (a, cache') ∈ (Machine.closeEval ((gRO outLen κ).runFrom prog cache)).support) :
-    cache'.length ≤ cache.length + b := by
-  refine Machine.count_le_of_mem_support_closeEval_runFrom (gRO outLen κ) List.length
-    (fun q st v st' hstep => ?_) prog hb cache h
-  rcases (gRO_mem_support_closeEval_handle outLen κ q st (v, st')).mp hstep with
-    ⟨_, hEq⟩ | ⟨_, _, hEq⟩
-  · dsimp only at hEq
-    rw [hEq]
-    exact Nat.le_succ _
-  · dsimp only at hEq
-    rw [hEq]
-    exact le_rfl
-
-end NonProgrammableGRO
-
-/-! ### 2. Observable non-programmable Global Random Oracle (`G_oRO`) -/
-
-section ObservableRO
+section Definitions
 
 variable {Sid X : Type} {V : X → Type} {n : ℕ}
 
-/-- Requests to the observable non-programmable global random oracle `G_oRO`: hash `(sid, x)` in
-any session, or observe the logged queries of the caller's own session functionality. -/
+/-- Requests to the observable non-programmable global random oracle: hash `(sid, x)` in any
+session, or observe the logged queries of the caller's own session functionality. -/
 inductive ObsRequest (Sid X : Type) where
   | hash (sid : Sid) (x : X)
   | observe
@@ -293,7 +124,7 @@ inductive ObsRequest (Sid X : Type) where
   | .hash _ x => V x
   | .observe => Option (List (Sigma V))
 
-/-- Joint state of `G_oRO`: the lazily sampled per-session random-oracle cache (reusing
+/-- Joint state of `ObservableRO`: the lazily sampled per-session random-oracle cache (reusing
 `ProgrammableRO.State`) together with a per-session log of observable queries (newest first). -/
 structure ObsState (Sid : Type) {X : Type} (V : X → Type) where
   /-- Lazily sampled per-session random-oracle answers, shared with `ProgrammableRO`. -/
@@ -301,7 +132,8 @@ structure ObsState (Sid : Type) {X : Type} (V : X → Type) where
   /-- Per-session list of logged `(x, v)` queries, newest first. -/
   obsLog : Sid → List (Sigma V)
 
-/-- Initial empty state of `G_oRO`: empty cache and empty observation log in every session. -/
+/-- Initial empty state of `ObservableRO`: empty cache and empty observation log in every session.
+-/
 @[expose] def ObsState.empty : ObsState Sid V :=
   ⟨ProgrammableRO.empty, fun _ => []⟩
 
@@ -425,6 +257,23 @@ theorem obsObserve_access (D : Set (Position Sid n)) (C : Finset (Fin n))
       (no_access_of_unowned (owner := Position.party) (i := ⟨i, none⟩) rfl D C)
   · rfl
 
+/-- Per-query cost charging `1` on `.hash` and `0` on `.observe` (since `.observe` draws no private
+coins and appends no log entries). -/
+@[expose] def obsROHashCost :
+    Caller (Position Sid n) × ObsRequest Sid X → ℕ
+  | (_, .hash _ _) => 1
+  | (_, .observe) => 0
+
+/-- `.hash` queries have hash-cost `1`. -/
+@[simp, scoped grind =]
+theorem obsROHashCost_hash (c : Caller (Position Sid n)) (sid : Sid) (x : X) :
+    obsROHashCost (n := n) (c, .hash sid x) = 1 := rfl
+
+/-- `.observe` queries have hash-cost `0`. -/
+@[simp, scoped grind =]
+theorem obsROHashCost_observe (c : Caller (Position Sid n)) :
+    obsROHashCost (n := n) (Sid := Sid) (X := X) (c, .observe) = 0 := rfl
+
 section StatefulOps
 
 variable [DecidableEq Sid] [DecidableEq X] [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
@@ -440,8 +289,8 @@ whenever `shouldLog c sid = true`. -/
     else s.obsLog
     (r.1, ⟨r.2, log'⟩)) <$> ProgrammableRO.read sid x s.ro
 
-/-- Canonical observable non-programmable global random oracle `G_oRO` as an authenticated
-`GlobalSetup`. -/
+/-- Canonical observable non-programmable global random oracle as an authenticated `GlobalSetup`.
+-/
 @[expose] noncomputable def obsResource (n : ℕ) (Sid : Type) [DecidableEq Sid]
     {X : Type} [DecidableEq X] (V : X → Type) [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
     (shouldLog : Caller (Position Sid n) → Sid → Bool) :
@@ -501,8 +350,8 @@ theorem obsQuery_hit (shouldLog : Caller (Position Sid n) → Sid → Bool)
         Function.update s.obsLog sid (⟨x, v⟩ :: s.obsLog sid) else s.obsLog⟩) := by
   simp [obsQuery, ProgrammableRO.read_hit sid x s.ro v h]
 
-/-- On a cache miss `s.ro.cells sid x = none`, `obsQuery` draws `v ← $ᵗ V x`, commits `[⟨x, v⟩]`
-to session `sid`, and logs `⟨x, v⟩` iff `shouldLog c sid = true`. -/
+/-- On a cache miss `s.ro.cells sid x = none`, `obsQuery` draws `v ← ProbComp.uniform (V x)`,
+commits `[⟨x, v⟩]` to session `sid`, and logs `⟨x, v⟩` iff `shouldLog c sid = true`. -/
 @[scoped grind =]
 theorem obsQuery_miss (shouldLog : Caller (Position Sid n) → Sid → Bool)
     (c : Caller (Position Sid n)) (sid : Sid) (x : X) (s : ObsState Sid V)
@@ -594,28 +443,36 @@ theorem obsResource_isBounded (shouldLog : Caller (Position Sid n) → Sid → B
   · exact (obsResource_handle_isCostBounded_observe (fun _ => 1) shouldLog κ c s).mono
       (Nat.zero_le 1)
 
-/-- Tight factor-`1` query-budget preservation under `Machine.runFrom` for `obsResource`. -/
-theorem obsResource_runFrom_isQueryBounded (shouldLog : Caller (Position Sid n) → Sid → Bool)
-    (κ : ℕ) {α : Type} (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α)
-    {m : ℕ} (hm : OracleComp.IsQueryBounded prog m) (s : ObsState Sid V) :
+/-- Tight factor-`1` coin-call bound under `Machine.runFrom` for programs bounded by `m` private
+samples plus `.hash` queries (charging `0` per `.observe`). -/
+theorem obsResource_runFrom_isQueryBounded_of_hashCost
+    (shouldLog : Caller (Position Sid n) → Sid → Bool) (κ : ℕ) {α : Type}
+    (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α) {m : ℕ}
+    (hm : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 1) (obsROHashCost (n := n) (Sid := Sid) (X := X))) prog m)
+    (s : ObsState Sid V) :
     OracleComp.IsQueryBounded ((obsResource n Sid V shouldLog κ).runFrom prog s) m := by
   refine OracleComp.IsCostBounded.run_interpret (fun q st => ?_) hm s
-  rcases q with k | q₀
+  rcases q with k | ⟨c, ⟨sid, x⟩ | _⟩
   · change OracleComp.IsQueryBounded
       ((StateT.lift (OracleComp.query (spec := probOracleSpec OracleSpec.empty) (.inl k))).run st) 1
     rw [StateT.run_lift, bind_pure_comp]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-  · exact (obsResource_isBounded (n := n) (Sid := Sid) (V := V) shouldLog κ).2 q₀ st
+  · exact (obsResource_isBounded (n := n) (Sid := Sid) (V := V) shouldLog κ).2 (c, .hash sid x) st
+  · exact obsResource_handle_isCostBounded_observe (fun _ => 1) shouldLog κ c st
 
-/-- Tight factor-`1` query-budget preservation under `Machine.run` for `obsResource`. -/
-theorem obsResource_run_isQueryBounded (shouldLog : Caller (Position Sid n) → Sid → Bool)
-    (κ : ℕ) {α : Type} (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α)
-    {m : ℕ} (hm : OracleComp.IsQueryBounded prog m) :
+/-- Tight factor-`1` coin-call bound under `Machine.run` for programs bounded by `m` private samples
+plus `.hash` queries (charging `0` per `.observe`). -/
+theorem obsResource_run_isQueryBounded_of_hashCost
+    (shouldLog : Caller (Position Sid n) → Sid → Bool) (κ : ℕ) {α : Type}
+    (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α) {m : ℕ}
+    (hm : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 1) (obsROHashCost (n := n) (Sid := Sid) (X := X))) prog m) :
     OracleComp.IsQueryBounded ((obsResource n Sid V shouldLog κ).run prog) m := by
   refine Machine.isQueryBounded_closeProgram ?_
   uc_norm [Machine.link]
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (obsResource_runFrom_isQueryBounded shouldLog κ prog hm ObsState.empty)
+    (obsResource_runFrom_isQueryBounded_of_hashCost shouldLog κ prog hm ObsState.empty)
 
 /-! #### Invariants: non-programmability, log monotonicity, log-cache soundness, and size -/
 
@@ -644,8 +501,8 @@ private theorem closeEval_obsResource_runFrom (shouldLog : Caller (Position Sid 
     (fun h => @ProbOracleComp.runWith _ (Stamped (Position Sid n) (ObsReply Sid V))
       (ObsState Sid V) α h) hker) prog) s
 
-/-- **Non-programmability of `G_oRO`**: every adaptive execution preserves all previously cached
-entries across every session. -/
+/-- **Non-programmability of `ObservableRO`**: every adaptive execution preserves all previously
+cached entries across every session. -/
 theorem obsResource_preserves_cached (shouldLog : Caller (Position Sid n) → Sid → Bool)
     (κ : ℕ) {α : Type} (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α)
     (s : ObsState Sid V) {a : α} {s' : ObsState Sid V}
@@ -661,8 +518,8 @@ theorem obsResource_preserves_cached (shouldLog : Caller (Position Sid n) → Si
   · have heq : st' = st := congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)
     exact heq ▸ hst u y v hv
 
-/-- **Log monotonicity of `G_oRO`**: across any adaptive execution, the initial observation log of
-every session remains a suffix of the final observation log. -/
+/-- **Log monotonicity of `ObservableRO`**: across any adaptive execution, the initial observation
+log of every session remains a suffix of the final observation log. -/
 theorem obsResource_obsLog_suffix (shouldLog : Caller (Position Sid n) → Sid → Bool)
     (κ : ℕ) {α : Type} (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α)
     (s : ObsState Sid V) {a : α} {s' : ObsState Sid V}
@@ -685,8 +542,8 @@ theorem obsResource_obsLog_suffix (shouldLog : Caller (Position Sid n) → Sid �
   · have heq : st' = st := congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)
     exact heq ▸ hst
 
-/-- **Log-cache soundness of `G_oRO`**: starting from `ObsState.empty` (or any consistent state),
-every logged query-reply pair `⟨x, v⟩ ∈ s'.obsLog u` matches the live oracle cache
+/-- **Log-cache soundness of `ObservableRO`**: starting from `ObsState.empty` (or any consistent
+state), every logged query-reply pair `⟨x, v⟩ ∈ s'.obsLog u` matches the live oracle cache
 `s'.ro.cells u x = some v`. -/
 theorem obsResource_obsLog_consistent (shouldLog : Caller (Position Sid n) → Sid → Bool)
     (κ : ℕ) {α : Type} (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α)
@@ -716,43 +573,35 @@ theorem obsResource_obsLog_consistent (shouldLog : Caller (Position Sid n) → S
   · have heq : st' = st := congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)
     exact heq ▸ hst u e (heq ▸ he)
 
-/-- Running a `b`-query-bounded program against `G_oRO` grows any session's observation log by at
-most `b` entries. -/
+/-- Running a program making at most `b` `.hash` queries (with arbitrary private coin draws and
+arbitrary `.observe` calls) grows any session's observation log by at most `b` entries. -/
 theorem obsResource_obsLog_length_le (shouldLog : Caller (Position Sid n) → Sid → Bool)
     (κ : ℕ) {α : Type} (prog : ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α)
-    {b : ℕ} (hb : OracleComp.IsQueryBounded prog b) (s : ObsState Sid V)
-    {a : α} {s' : ObsState Sid V}
+    {b : ℕ}
+    (hb : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (obsROHashCost (n := n) (Sid := Sid) (X := X))) prog b)
+    (s : ObsState Sid V) {a : α} {s' : ObsState Sid V}
     (h : (a, s') ∈ (Machine.closeEval ((obsResource n Sid V shouldLog κ).runFrom prog s)).support)
     (u : Sid) :
     (s'.obsLog u).length ≤ (s.obsLog u).length + b := by
-  refine Machine.count_le_of_mem_support_closeEval_runFrom (obsResource n Sid V shouldLog κ)
-    (fun st => (st.obsLog u).length) (fun q st ans st' hstep => ?_) prog hb s h
-  have hstepK : (ans, (st' : ObsState Sid V)) ∈ (obsKernel shouldLog q st).support := by
-    have hker :
-        Machine.closeEval (((obsResource n Sid V shouldLog κ).handle q).run st) =
-          obsKernel shouldLog q st := by
-      rcases q with ⟨c, ⟨sid, x⟩ | _⟩
-      · exact Machine.closeEval_sample _
-      · exact Machine.closeEval_pure _
-    rwa [← hker]
+  have hrun : (a, s') ∈ (ProbOracleComp.runWith (obsKernel shouldLog) prog s).support := by
+    rwa [← closeEval_obsResource_runFrom shouldLog κ prog s]
+  refine ProbOracleComp.IsCostBounded.measure_runWith_le hb (obsKernel shouldLog)
+    (fun st => (st.obsLog u).length) (fun q st ans st' hstep => ?_) hrun
   rcases q with ⟨c, ⟨sid, x⟩ | _⟩
-  · change (st'.obsLog u).length ≤ (st.obsLog u).length + 1
-    rw [(mem_support_obsQuery_eval hstepK).2]
+  · rw [(mem_support_obsQuery_eval hstep).2, obsROHashCost_hash]
     split_ifs
     · rcases eq_or_ne u sid with rfl | hne
       · simp
       · rw [Function.update_of_ne hne]
         exact Nat.le_succ _
     · exact Nat.le_succ _
-  · have heq : (st' : ObsState Sid V) = st :=
-      congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstepK)
-    change (st'.obsLog u).length ≤ (st.obsLog u).length + 1
-    rw [heq]
-    exact Nat.le_succ _
+  · have heq : st' = st := congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)
+    rw [heq, obsROHashCost_observe, Nat.add_zero]
 
-/-! ### 3. Passive-observation erasure unifying `G_oRO` and `G_pRO` -/
+/-! #### Passive-observation erasure unifying `ObservableRO` and `ProgrammableRO` -/
 
-/-- Stamped read/hash-only query shared by `G_oRO` and `G_pRO`. -/
+/-- Stamped read/hash-only query shared by `ObservableRO` and `ProgrammableRO`. -/
 structure HashQuery (n : ℕ) (Sid X : Type) where
   /-- Authenticated caller origin. -/
   caller : Caller (Position Sid n)
@@ -767,7 +616,7 @@ abbrev HashOnlySpec (n : ℕ) (Sid : Type) {X : Type} (V : X → Type) :
     HashQuery n Sid X → Type :=
   fun q => V q.input
 
-/-- Embed a hash-only program into `G_oRO` (`obsResource`). -/
+/-- Embed a hash-only program into `ObservableRO.obsResource`. -/
 @[expose] def liftHashToObs {α : Type}
     (prog : ProbOracleComp (HashOnlySpec n Sid V) α) :
     ProbOracleComp (Stamped (Position Sid n) (ObsReply Sid V)) α :=
@@ -775,7 +624,7 @@ abbrev HashOnlySpec (n : ℕ) (Sid : Type) {X : Type} (V : X → Type) :
     (fun (r : HashQuery n Sid X) => ProbOracleComp.query
       (spec := Stamped (Position Sid n) (ObsReply Sid V)) (r.caller, .hash r.sid r.input)) prog
 
-/-- Embed a hash-only program into `G_pRO` (`ProgrammableRO.resource`). -/
+/-- Embed a hash-only program into `ProgrammableRO.resource`. -/
 @[expose] def liftHashToProg {α : Type}
     (prog : ProbOracleComp (HashOnlySpec n Sid V) α) :
     ProbOracleComp (Stamped (Position Sid n) (ProgrammableRO.Reply Sid V)) α :=
@@ -785,82 +634,67 @@ abbrev HashOnlySpec (n : ℕ) (Sid : Type) {X : Type} (V : X → Type) :
       (r.caller, .read r.sid r.input))
     prog
 
-/-- **Passive-observation erasure (`G_oRO` ↔ `G_pRO`)**: any hash-only program induces the exact
-same output distribution whether run against the observable `obsResource` or against the
-authenticated programmable `ProgrammableRO.resource`. -/
+private theorem closeEval_runFrom_simulate {Q Q' : Type} {S : Q → Type} {S' : Q' → Type}
+    {α : Type} (M : Machine OracleSpec.empty S')
+    (sim : (q : Q) → ProbOracleComp S' (S q))
+    (ker : (q : Q) → StateT M.State PMF (S q))
+    (hker : ∀ q s, ProbOracleComp.runWith
+        (fun q' st => Machine.closeEval ((M.handle q').run st)) (sim q) s = ker q s)
+    (prog : ProbOracleComp S α) (s : M.State) :
+    Machine.closeEval (M.runFrom (ProbOracleComp.simulate sim prog) s) =
+      ProbOracleComp.runWith ker prog s := by
+  rw [Machine.closeEval_runFrom, ProbOracleComp.runWith_simulate]
+  congr 1
+  funext q st
+  exact hker q st
+
+/-- **Passive-observation erasure (`ObservableRO` ↔ `ProgrammableRO`)**: any hash-only program
+induces the exact same output distribution whether run against `obsResource` or against
+`ProgrammableRO.resource`. -/
 theorem obsResource_run_hashOnly_eq_progResource
     (shouldLog : Caller (Position Sid n) → Sid → Bool) (κ : ℕ) {α : Type}
     (prog : ProbOracleComp (HashOnlySpec n Sid V) α) :
     ((obsResource n Sid V shouldLog κ).run (liftHashToObs prog)).eval =
       ((ProgrammableRO.resource n Sid V κ).run (liftHashToProg prog)).eval := by
-  let hObs : (r : HashQuery n Sid X) →
-      StateT (ObsState Sid V) PMF (HashOnlySpec n Sid V r) :=
-    fun r s => (obsQuery shouldLog r.caller r.sid r.input s).eval
-  let hProg : (r : HashQuery n Sid X) →
-      StateT (ProgrammableRO.State Sid V) PMF (HashOnlySpec n Sid V r) :=
-    fun r s => (ProgrammableRO.read r.sid r.input s).eval
-  have hobs :
-      Machine.closeEval
-          ((obsResource n Sid V shouldLog κ).runFrom (liftHashToObs prog) ObsState.empty) =
-        ProbOracleComp.runWith hObs prog ObsState.empty :=
-    (closeEval_obsResource_runFrom shouldLog κ (liftHashToObs prog) ObsState.empty).trans <|
-      (ProbOracleComp.runWith_simulate (obsKernel shouldLog)
-        (fun (r : HashQuery n Sid X) => ProbOracleComp.query
-          (spec := Stamped (Position Sid n) (ObsReply Sid V)) (r.caller, .hash r.sid r.input))
-        prog ObsState.empty).trans <|
-      congrFun (congrFun (congrArg
-        (fun h => @ProbOracleComp.runWith _ (HashOnlySpec n Sid V) (ObsState Sid V) α h)
-        (funext fun r => funext fun s =>
-          ProbOracleComp.runWith_query (obsKernel shouldLog) (r.caller, .hash r.sid r.input) s))
-        prog) ObsState.empty
-  have hprog :
-      Machine.closeEval
-          ((ProgrammableRO.resource n Sid V κ).runFrom (liftHashToProg prog)
-            ProgrammableRO.empty) =
-        ProbOracleComp.runWith hProg prog ProgrammableRO.empty :=
-    (Machine.closeEval_runFrom (ProgrammableRO.resource n Sid V κ) (liftHashToProg prog)
-        ProgrammableRO.empty).trans <|
-      (ProbOracleComp.runWith_simulate
-        (fun q st => Machine.closeEval (((ProgrammableRO.resource n Sid V κ).handle q).run st))
-        (fun (r : HashQuery n Sid X) => ProbOracleComp.query
-          (spec := Stamped (Position Sid n) (ProgrammableRO.Reply Sid V))
-          (r.caller, .read r.sid r.input))
-        prog ProgrammableRO.empty).trans <|
-      congrFun (congrFun (congrArg
-        (fun h => @ProbOracleComp.runWith _ (HashOnlySpec n Sid V)
-          (ProgrammableRO.State Sid V) α h)
-        (funext fun r => funext fun s =>
-          (ProbOracleComp.runWith_query _ (r.caller, ProgrammableRO.Request.read r.sid r.input)
-            s).trans (Machine.closeEval_sample _)))
-        prog) ProgrammableRO.empty
-  have hmap :
-      (ProbOracleComp.runWith hObs prog ObsState.empty).map (fun x => (x.1, x.2.ro)) =
-        ProbOracleComp.runWith hProg prog ProgrammableRO.empty :=
-    ProbOracleComp.runWith_map_state hObs hProg ObsState.ro
-      (fun r s => by
-        change (obsQuery shouldLog r.caller r.sid r.input s).eval.map (Prod.map id ObsState.ro) =
-          (ProgrammableRO.read r.sid r.input s.ro).eval
-        rw [← ProbComp.eval_map, obsQuery_map_ro])
-      prog ObsState.empty
+  have hobs := closeEval_runFrom_simulate (obsResource n Sid V shouldLog κ)
+    (fun r : HashQuery n Sid X => ProbOracleComp.query
+      (spec := Stamped (Position Sid n) (ObsReply Sid V)) (r.caller, .hash r.sid r.input))
+    (fun (r : HashQuery n Sid X) (s : ObsState Sid V) =>
+      (obsQuery shouldLog r.caller r.sid r.input s).eval)
+    (fun r s => (ProbOracleComp.runWith_query _ (r.caller, ObsRequest.hash r.sid r.input) s).trans
+      (Machine.closeEval_sample _))
+    prog ObsState.empty
+  have hprog := closeEval_runFrom_simulate (ProgrammableRO.resource n Sid V κ)
+    (fun r : HashQuery n Sid X => ProbOracleComp.query
+      (spec := Stamped (Position Sid n) (ProgrammableRO.Reply Sid V))
+      (r.caller, .read r.sid r.input))
+    (fun (r : HashQuery n Sid X) (s : ProgrammableRO.State Sid V) =>
+      (ProgrammableRO.read r.sid r.input s).eval)
+    (fun r s =>
+      (ProbOracleComp.runWith_query _ (r.caller, ProgrammableRO.Request.read r.sid r.input) s).trans
+        (Machine.closeEval_sample _))
+    prog ProgrammableRO.empty
+  have hmap := ProbOracleComp.runWith_map_state
+    (fun (r : HashQuery n Sid X) (s : ObsState Sid V) =>
+      (obsQuery shouldLog r.caller r.sid r.input s).eval)
+    (fun (r : HashQuery n Sid X) (s : ProgrammableRO.State Sid V) =>
+      (ProgrammableRO.read r.sid r.input s).eval)
+    ObsState.ro
+    (fun r s => by
+      change ((obsQuery shouldLog r.caller r.sid r.input s).eval).map (Prod.map id ObsState.ro) =
+        (ProgrammableRO.read r.sid r.input s.ro).eval
+      rw [← ProbComp.eval_map, obsQuery_map_ro])
+    prog ObsState.empty
   have hfst := congrArg (PMF.map Prod.fst) hmap
-  simp only [PMF.map_comp, Function.comp_def] at hfst
-  exact (obsResource_eval_run shouldLog κ (liftHashToObs prog)).trans <|
+  simp only [PMF.map_comp, Function.comp_def, ObsState.empty_ro] at hfst
+  exact (obsResource_eval_run shouldLog κ _).trans <|
     (congrArg (PMF.map Prod.fst) hobs).trans <|
       hfst.trans <|
         (congrArg (PMF.map Prod.fst) hprog).symm.trans
-          (ProgrammableRO.resource_eval_run κ (liftHashToProg prog)).symm
-
-/-- **Zero distinguishing advantage between `G_oRO` and `G_pRO` on hash-only games**. -/
-theorem advantage_obsResource_progResource_hashOnly
-    (shouldLog : Caller (Position Sid n) → Sid → Bool) (κ : ℕ)
-    (prog : ProbOracleComp (HashOnlySpec n Sid V) Bool) :
-    Adv[(obsResource n Sid V shouldLog κ).run (liftHashToObs prog),
-        (ProgrammableRO.resource n Sid V κ).run (liftHashToProg prog)] = 0 :=
-  ProbComp.advantage_eq_zero_of_eval_eq
-    (obsResource_run_hashOnly_eq_progResource shouldLog κ prog)
+          (ProgrammableRO.resource_eval_run κ _).symm
 
 end StatefulOps
 
-end ObservableRO
+end Definitions
 
-end Cslib.Crypto.Protocols.UC.GlobalRO
+end Cslib.Crypto.Protocols.UC.ObservableRO
