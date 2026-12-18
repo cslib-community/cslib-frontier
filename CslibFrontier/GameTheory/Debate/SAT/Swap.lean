@@ -7,7 +7,6 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (private preparation for milestone 3, not yet proposed)
 
-public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Tactic.FinsetCard
