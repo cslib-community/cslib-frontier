@@ -1,0 +1,1207 @@
+#!/usr/bin/env python3
+"""Audit cryptographic standards test vectors for single-definition correspondence.
+
+Usage: python3 scripts/check_single_def_vectors.py [--base REF | --all | --report]
+           [--standards-glob GLOB] [--baseline FILE] [--json [FILE]] [--root DIR]
+
+Standards audits under `results/standards-*.md` pair canonical Lean specifications (and optional
+security theorems) with concrete test vectors checked by kernel `decide`. A common failure mode
+("two-definition drift") occurs when a test vector exercises a separate toy or locally shadowed
+copy of a primitive instead of the exact Lean constant proved secure in `CslibFrontier/`.
+
+For each table row in every file matching `--standards-glob` (default `results/standards-*.md`)
+whose header names both a canonical constant column and a test/vector column, this script checks:
+1. The canonical constant resolves to a non-private declaration in `CslibFrontier/` (or the
+   explicitly linked spec file).
+2. If the row names security theorem(s), each theorem exists and references that same canonical
+   constant without local shadowing.
+3. The named test module exists inside the repository, imports library code (unless inline in the
+   spec file), and contains a kernel `decide` proof (excluding `native_decide`, `sorry`, and
+   `admit`) for the named vector declaration(s) (or at least one `theorem`/`lemma`/`example` when
+   no declaration name is listed) that references the exact same canonical constant — directly or
+   via non-shadowing local test helpers — catching both missing `decide` proofs and toy/shadowed
+   re-implementations.
+
+When no files match `--standards-glob`, the check exits 0 cleanly. In `--base REF` mode (default
+`origin/main`), the check acts as a ratchet: only entries in added/modified standards files or
+entries whose spec/theorem/test files changed since the merge base of `REF` and `HEAD` are
+enforced (with unchanged pre-existing violations grandfathered unless `--all` is passed).
+An optional `--baseline FILE` JSON object (`{entry_key: {"file": path, "why": reason}}`) records
+known legacy exceptions. `--report` audits all matching standards files and exits 0.
+
+Pure Python 3 standard library; sources only (no Lean build outputs required).
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+import check_encoding_readability as cer  # noqa: E402
+from proof_lengths import masks, signature_end  # noqa: E402
+
+DEFAULT_STANDARDS_GLOB = "results/standards-*.md"
+
+_CONSTANT_HEADERS = frozenset({
+    "canonical constant",
+    "spec constant",
+    "constant",
+    "lean constant",
+    "spec",
+    "canonical definition",
+    "definition",
+    "primitive constant",
+    "symbol",
+})
+_SPEC_FILE_HEADERS = frozenset({
+    "spec file",
+    "spec module",
+    "definition file",
+    "module",
+    "file",
+    "source",
+})
+_THEOREM_HEADERS = frozenset({
+    "security theorem",
+    "security theorems",
+    "theorem",
+    "theorems",
+    "headline theorem",
+    "headline",
+    "security",
+})
+_TEST_FILE_HEADERS = frozenset({
+    "test file",
+    "test module",
+    "vector file",
+    "vector module",
+})
+_VECTOR_DECL_HEADERS = frozenset({
+    "vector declaration",
+    "test declaration",
+    "vector declarations",
+    "test declarations",
+    "vector theorem",
+    "test theorem",
+    "vector name",
+    "test name",
+})
+_COMBINED_TEST_HEADERS = frozenset({
+    "test vector",
+    "test vectors",
+    "vector test",
+    "vector tests",
+    "vector",
+    "vectors",
+    "test",
+    "tests",
+    "decide test",
+    "test reference",
+    "vector reference",
+})
+_ITEM_HEADERS = frozenset({
+    "item",
+    "standard",
+    "algorithm",
+    "primitive",
+    "entry",
+    "id",
+    "name",
+    "vector id",
+    "standard / algorithm",
+})
+_STATUS_HEADERS = frozenset({"status", "disposition"})
+_SKIP_STATUSES = frozenset({
+    "open",
+    "planned",
+    "todo",
+    "not formalized",
+    "not located",
+    "deferred",
+    "out of scope",
+    "not reusable",
+    "unformalized",
+})
+_EMPTY_CELLS = frozenset({"", "-", "--", "—", "–", "n/a", "none", "tbd", "pending"})
+
+_MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'!?]*(?:\.[A-Za-z_][A-Za-z0-9_'!?]*)*$")
+_DECIDE_RE = re.compile(r"(?<![\w'.!?])decide(?![\w'!?])")
+_NATIVE_DECIDE_RE = re.compile(r"(?<![\w'.!?])native_decide(?![\w'!?])")
+_SORRY_RE = re.compile(r"(?<![\w'.!?])(?:sorry|admit)(?![\w'!?])")
+_IMPORT_LINE_RE = re.compile(
+    r"^\s*(?:(?:public|private|meta|all)\s+)*import\s+([A-Za-z_][A-Za-z0-9_.]*)",
+    re.M,
+)
+
+_DEFINING_KEYWORDS = frozenset({
+    "def", "abbrev", "opaque", "structure", "class", "inductive", "class inductive", "instance",
+})
+_PROOF_KEYWORDS = frozenset({"theorem", "lemma", "example"})
+_NON_SHADOW_DECL_KEYWORDS = _DEFINING_KEYWORDS | _PROOF_KEYWORDS
+
+
+@dataclass(frozen=True)
+class StandardsEntry:
+    """One parsed row from a `results/standards-*.md` vector table."""
+
+    standards_file: str
+    line: int
+    item: str
+    spec_constant: str
+    spec_file: str | None
+    security_theorems: tuple[str, ...]
+    security_files: tuple[str, ...]
+    test_file: str | None
+    vector_decls: tuple[str, ...]
+    status: str = ""
+    skipped: bool = False
+
+    @property
+    def key(self) -> str:
+        ident = self.spec_constant or self.item or f"line:{self.line}"
+        return f"{self.standards_file}::{ident}"
+
+
+@dataclass(frozen=True)
+class LeanDecl:
+    """A parsed Lean declaration from masked source."""
+
+    file: str
+    line: int
+    keyword: str
+    name: str  # empty string for anonymous `example`
+    full_name: str
+    short_name: str
+    public: bool
+    private: bool
+    masked_text: str
+    proof_body: str
+
+
+@dataclass(frozen=True)
+class Violation:
+    """One single-definition vector verification failure."""
+
+    entry_key: str
+    standards_file: str
+    line: int
+    item: str
+    spec_constant: str
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class EntryAudit:
+    """Structured audit result for one standards entry."""
+
+    entry: StandardsEntry
+    status: str  # "ok", "skipped", "baselined", "failed"
+    resolved_constant: str | None = None
+    resolved_spec_file: str | None = None
+    resolved_security_files: tuple[str, ...] = ()
+    verified_vectors: tuple[str, ...] = ()
+    violations: tuple[Violation, ...] = ()
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
+    )
+
+
+def comparison_base(root: Path, ref: str) -> str:
+    """Return the merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
+    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    if resolved.returncode:
+        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
+    commit = resolved.stdout.strip()
+    base = _git(root, "merge-base", commit, "HEAD")
+    if base.returncode == 0 and base.stdout.strip():
+        return base.stdout.strip()
+    return commit
+
+
+def changed_paths(root: Path, cmp_base: str) -> set[str]:
+    """Return repository-relative paths added, modified, or untracked since `cmp_base`."""
+    diff = _git(root, "diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", cmp_base, "--")
+    if diff.returncode:
+        sys.exit(f"git diff failed: {diff.stderr.strip()}")
+    fields = diff.stdout.split("\0")
+    touched: set[str] = set()
+    for status, path in zip(fields[0::2], fields[1::2]):
+        if path and status != "D":
+            touched.add(path)
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    if untracked.returncode:
+        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
+    for path in untracked.stdout.split("\0"):
+        if path:
+            touched.add(path)
+    return touched
+
+
+def strip_markdown_fences_and_comments(text: str) -> str:
+    """Replace fenced code blocks and closed HTML comments with spaces, preserving line count."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    chars = list(text)
+    n = len(chars)
+    fence_char: str | None = None
+    fence_len = 0
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\n")
+        indent = 0
+        while indent < len(body) and indent < 4 and body[indent] == " ":
+            indent += 1
+        if fence_char is None:
+            if indent <= 3 and indent < len(body) and body[indent] in ("`", "~"):
+                ch = body[indent]
+                end = indent
+                while end < len(body) and body[end] == ch:
+                    end += 1
+                if end - indent >= 3 and (ch == "~" or "`" not in body[end:]):
+                    fence_char = ch
+                    fence_len = end - indent
+                    for idx in range(offset, offset + len(body)):
+                        chars[idx] = " "
+        else:
+            for idx in range(offset, offset + len(body)):
+                chars[idx] = " "
+            if indent <= 3 and indent < len(body) and body[indent] == fence_char:
+                end = indent
+                while end < len(body) and body[end] == fence_char:
+                    end += 1
+                if end - indent >= fence_len and not body[end:].strip(" \t"):
+                    fence_char = None
+                    fence_len = 0
+        offset += len(line)
+
+    # Mask closed HTML comments outside fenced blocks in O(n).
+    stripped = "".join(chars)
+    pos = 0
+    while pos < n:
+        start = stripped.find("<!--", pos)
+        if start < 0:
+            break
+        end = stripped.find("-->", start + 4)
+        if end < 0:
+            break
+        for idx in range(start, end + 3):
+            if chars[idx] != "\n":
+                chars[idx] = " "
+        pos = end + 3
+    return "".join(chars)
+
+
+def split_table_cells(line: str) -> list[str]:
+    """Split a Markdown table row on `|` outside backtick code spans."""
+    out: list[str] = []
+    cur: list[str] = []
+    in_code = False
+    for ch in line.strip().strip("|"):
+        if ch == "`":
+            in_code = not in_code
+        if ch == "|" and not in_code:
+            out.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur).strip())
+    return out
+
+
+def is_separator_row(line: str) -> bool:
+    stripped = line.replace("|", "").strip()
+    return bool(stripped) and set(stripped) <= set("-: ")
+
+
+def _norm_header(cell: str) -> str:
+    return re.sub(r"\s+", " ", cell.strip().strip("*_`")).lower()
+
+
+def _resolve_repo_path(root: Path, md_rel: str, raw_target: str) -> str | None:
+    """Resolve a Markdown path or Lean module name safely inside `root`, or return `None`."""
+    target = raw_target.strip().strip("`")
+    if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+        return None
+    target = target.split("#", 1)[0].strip()
+    if not target:
+        return None
+    if not target.endswith(".lean"):
+        if _IDENT_RE.fullmatch(target) and target.startswith(("CslibFrontier.", "CslibFrontierTests.")):
+            target = target.replace(".", "/") + ".lean"
+        else:
+            return None
+    resolved_root = root.resolve()
+    md_dir = (resolved_root / md_rel).parent
+    # Prefer resolution relative to repository root for repo-rooted paths, else relative to md file.
+    candidates = [resolved_root / target, md_dir / target]
+    if target.startswith(("./", "../")):
+        candidates = [md_dir / target, resolved_root / target]
+    for cand in candidates:
+        try:
+            resolved = cand.resolve()
+            rel = resolved.relative_to(resolved_root).as_posix()
+        except ValueError:
+            continue
+        if resolved.is_file() and not resolved.is_symlink():
+            return rel
+    # Return normalized relative string even when file does not exist yet so callers report missing.
+    try:
+        cand = (md_dir / target) if target.startswith(("./", "../")) else (resolved_root / target)
+        return cand.resolve().relative_to(resolved_root).as_posix()
+    except ValueError:
+        return target
+
+
+def _extract_paths_and_idents(
+    root: Path, md_rel: str, cell: str, *, allow_module_names: bool = False
+) -> tuple[list[str], list[str]]:
+    """Extract repository-relative `.lean` paths and backticked Lean identifiers from a cell."""
+    paths: list[str] = []
+    idents: list[str] = []
+    for match in _MD_LINK_RE.finditer(cell):
+        resolved = _resolve_repo_path(root, md_rel, match.group(1))
+        if resolved and resolved not in paths:
+            paths.append(resolved)
+    for token in _BACKTICK_RE.findall(cell):
+        tok = token.strip()
+        if not tok:
+            continue
+        if tok.endswith(".lean"):
+            resolved = _resolve_repo_path(root, md_rel, tok)
+            if resolved and resolved not in paths:
+                paths.append(resolved)
+        elif allow_module_names and tok.startswith(("CslibFrontier.", "CslibFrontierTests.")):
+            resolved = _resolve_repo_path(root, md_rel, tok)
+            if resolved and resolved not in paths:
+                paths.append(resolved)
+        elif _IDENT_RE.fullmatch(tok):
+            if tok not in idents:
+                idents.append(tok)
+    return paths, idents
+
+
+def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEntry]:
+    """Parse all standards vector table rows in `text`."""
+    cleaned = strip_markdown_fences_and_comments(text)
+    entries: list[StandardsEntry] = []
+    lines = cleaned.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if not line.lstrip().startswith("|"):
+            i += 1
+            continue
+        headers = [_norm_header(c) for c in split_table_cells(line)]
+        if i + 1 >= len(lines) or not is_separator_row(lines[i + 1]):
+            i += 1
+            continue
+
+        col_const = next((idx for idx, h in enumerate(headers) if h in _CONSTANT_HEADERS), None)
+        col_spec_file = next((idx for idx, h in enumerate(headers) if h in _SPEC_FILE_HEADERS), None)
+        col_thm = next((idx for idx, h in enumerate(headers) if h in _THEOREM_HEADERS), None)
+        col_test_file = next((idx for idx, h in enumerate(headers) if h in _TEST_FILE_HEADERS), None)
+        col_vec_decl = next((idx for idx, h in enumerate(headers) if h in _VECTOR_DECL_HEADERS), None)
+        col_combined = next((idx for idx, h in enumerate(headers) if h in _COMBINED_TEST_HEADERS), None)
+        col_item = next((idx for idx, h in enumerate(headers) if h in _ITEM_HEADERS), None)
+        col_status = next((idx for idx, h in enumerate(headers) if h in _STATUS_HEADERS), None)
+
+        has_test_col = any(c is not None for c in (col_test_file, col_vec_decl, col_combined))
+        if col_const is None or not has_test_col:
+            i += 2
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                i += 1
+            continue
+
+        i += 2  # skip header and separator
+        while i < len(lines) and lines[i].lstrip().startswith("|"):
+            row_line = i + 1
+            cells = split_table_cells(lines[i])
+            i += 1
+            if not any(c.strip() for c in cells):
+                continue
+
+            def cell_at(idx: int | None) -> str:
+                if idx is None or idx >= len(cells):
+                    return ""
+                return cells[idx].strip()
+
+            item_text = cell_at(col_item) or f"row {row_line}"
+            status_text = cell_at(col_status)
+            status_norm = re.sub(r"[^a-z ]+", "", status_text.lower()).strip()
+
+            const_cell = cell_at(col_const)
+            const_paths, const_idents = _extract_paths_and_idents(root, md_rel, const_cell)
+            spec_constant = const_idents[0] if const_idents else ""
+
+            spec_file: str | None = const_paths[0] if const_paths else None
+            if col_spec_file is not None:
+                sf_paths, _ = _extract_paths_and_idents(
+                    root, md_rel, cell_at(col_spec_file), allow_module_names=True
+                )
+                if sf_paths:
+                    spec_file = sf_paths[0]
+
+            sec_files: list[str] = []
+            sec_thms: list[str] = []
+            if col_thm is not None and cell_at(col_thm).lower() not in _EMPTY_CELLS:
+                sec_files, sec_thms = _extract_paths_and_idents(root, md_rel, cell_at(col_thm))
+
+            test_files: list[str] = []
+            vec_decls: list[str] = []
+            if col_test_file is not None and cell_at(col_test_file).lower() not in _EMPTY_CELLS:
+                tf_paths, tf_idents = _extract_paths_and_idents(
+                    root, md_rel, cell_at(col_test_file), allow_module_names=True
+                )
+                test_files.extend(p for p in tf_paths if p not in test_files)
+                vec_decls.extend(d for d in tf_idents if d not in vec_decls)
+            if col_vec_decl is not None and cell_at(col_vec_decl).lower() not in _EMPTY_CELLS:
+                vd_paths, vd_idents = _extract_paths_and_idents(root, md_rel, cell_at(col_vec_decl))
+                test_files.extend(p for p in vd_paths if p not in test_files)
+                vec_decls.extend(d for d in vd_idents if d not in vec_decls)
+            if col_combined is not None and cell_at(col_combined).lower() not in _EMPTY_CELLS:
+                cb_paths, cb_idents = _extract_paths_and_idents(
+                    root, md_rel, cell_at(col_combined), allow_module_names=True
+                )
+                test_files.extend(p for p in cb_paths if p not in test_files)
+                vec_decls.extend(d for d in cb_idents if d not in vec_decls)
+
+            skipped = (
+                status_norm in _SKIP_STATUSES
+                and not spec_constant
+                and not test_files
+                and not vec_decls
+            )
+            entries.append(
+                StandardsEntry(
+                    standards_file=md_rel,
+                    line=row_line,
+                    item=item_text,
+                    spec_constant=spec_constant,
+                    spec_file=spec_file,
+                    security_theorems=tuple(sec_thms),
+                    security_files=tuple(sec_files),
+                    test_file=test_files[0] if test_files else None,
+                    vector_decls=tuple(vec_decls),
+                    status=status_text,
+                    skipped=skipped,
+                )
+            )
+    return entries
+
+
+def _qualify_name(namespace: tuple[str, ...], raw_name: str) -> str:
+    if raw_name.startswith("_root_."):
+        return raw_name[len("_root_."):]
+    if namespace:
+        return ".".join((*namespace, raw_name))
+    return raw_name
+
+
+def parse_lean_declarations(rel_path: str, text: str) -> tuple[list[LeanDecl], set[str]]:
+    """Parse top-level declarations and imported module names from masked Lean source."""
+    _, syntax = masks(text)
+    imports = set(_IMPORT_LINE_RE.findall(syntax))
+    decls: list[LeanDecl] = []
+    for cmd in cer.commands(text):
+        kw = cmd.keyword
+        if kw not in _NON_SHADOW_DECL_KEYWORDS:
+            continue
+        raw_name = ""
+        body = ""
+        if kw == "example":
+            after_kw = cmd.text[cmd.pos:]
+            try:
+                _, body_start = signature_end(after_kw)
+                body = after_kw[body_start:]
+            except ValueError:
+                body = after_kw
+            full_name = ""
+            short_name = ""
+        else:
+            name, pos, split = cmd.parts()
+            raw_name = name or ""
+            if not raw_name:
+                continue
+            full_name = _qualify_name(cmd.scope.namespace, raw_name)
+            short_name = full_name.rsplit(".", 1)[-1]
+            after_name = cmd.text[pos:]
+            try:
+                _, body_start = signature_end(after_name)
+                body = after_name[body_start:]
+            except ValueError:
+                body = cmd.text[split:]
+        decls.append(
+            LeanDecl(
+                file=rel_path,
+                line=cmd.line,
+                keyword=kw,
+                name=raw_name,
+                full_name=full_name,
+                short_name=short_name,
+                public=cmd.public,
+                private="private" in cmd.modifiers,
+                masked_text=cmd.text,
+                proof_body=body,
+            )
+        )
+    return decls, imports
+
+
+class RepoIndex:
+    """Lazy cache of parsed Lean declarations across `CslibFrontier/` and test files."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+        self._file_cache: dict[str, tuple[list[LeanDecl], set[str]]] = {}
+        self._library_indexed = False
+        self._by_short: dict[str, list[LeanDecl]] = defaultdict(list)
+        self._by_full: dict[str, list[LeanDecl]] = defaultdict(list)
+
+    def load_file(self, rel_path: str) -> tuple[list[LeanDecl], set[str]] | None:
+        if rel_path in self._file_cache:
+            return self._file_cache[rel_path]
+        path = (self.root / rel_path).resolve()
+        try:
+            path.relative_to(self.root)
+        except ValueError:
+            return None
+        if not path.is_file() or path.is_symlink():
+            return None
+        text = path.read_text(encoding="utf-8")
+        parsed = parse_lean_declarations(rel_path, text)
+        self._file_cache[rel_path] = parsed
+        return parsed
+
+    def _ensure_library_index(self) -> None:
+        if self._library_indexed:
+            return
+        self._library_indexed = True
+        lib_dir = self.root / "CslibFrontier"
+        if not lib_dir.is_dir():
+            return
+        for path in sorted(lib_dir.rglob("*.lean")):
+            if path.is_symlink():
+                continue
+            rel = path.relative_to(self.root).as_posix()
+            try:
+                decls, _ = self.load_file(rel) or ([], set())
+            except ValueError:
+                continue
+            for decl in decls:
+                if decl.full_name:
+                    self._by_full[decl.full_name].append(decl)
+                    self._by_short[decl.short_name].append(decl)
+
+    def resolve_decl(
+        self,
+        name: str,
+        *,
+        preferred_files: tuple[str, ...] = (),
+        require_non_private: bool = True,
+    ) -> list[LeanDecl]:
+        """Resolve a full or dot-suffix Lean declaration name."""
+        def matches(decl: LeanDecl) -> bool:
+            if require_non_private and decl.private:
+                return False
+            return decl.full_name == name or decl.full_name.endswith("." + name)
+
+        found: list[LeanDecl] = []
+        for rel in preferred_files:
+            loaded = self.load_file(rel)
+            if loaded is None:
+                continue
+            decls, _ = loaded
+            found.extend(d for d in decls if matches(d))
+        if found:
+            return found
+
+        self._ensure_library_index()
+        short = name.rsplit(".", 1)[-1]
+        candidates = self._by_full.get(name, []) or self._by_short.get(short, [])
+        return [d for d in candidates if matches(d)]
+
+
+def _ident_pattern(token: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w'.!?]){re.escape(token)}(?![\w'!?])")
+
+
+def _reference_patterns(canonical_full: str, *, short_shadowed: bool) -> list[re.Pattern[str]]:
+    """Build masked-source identifier patterns matching `canonical_full` without shadowed forms."""
+    parts = canonical_full.split(".")
+    suffixes = [".".join(parts[i:]) for i in range(len(parts))]
+    if short_shadowed:
+        suffixes = [s for s in suffixes if "." in s]
+    return [_ident_pattern(s) for s in suffixes]
+
+
+def _mentions_any(text: str, patterns: list[re.Pattern[str]]) -> bool:
+    return any(p.search(text) is not None for p in patterns)
+
+
+def _local_helper_closure(
+    decls: list[LeanDecl],
+    canonical_full: str,
+    *,
+    is_spec_file: bool,
+) -> tuple[bool, set[str]]:
+    """Return `(short_shadowed, helper_names_reaching_canonical)` for a module."""
+    short = canonical_full.rsplit(".", 1)[-1]
+    shadowed = (
+        not is_spec_file
+        and any(
+            d.keyword in _DEFINING_KEYWORDS
+            and d.short_name == short
+            and d.full_name != canonical_full
+            for d in decls
+        )
+    )
+    direct_patterns = _reference_patterns(canonical_full, short_shadowed=shadowed)
+    helpers = [
+        d for d in decls
+        if d.keyword in ("def", "abbrev")
+        and d.short_name
+        and not (shadowed and d.short_name == short)
+        and d.full_name != canonical_full
+    ]
+    reaching: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        active_patterns = list(direct_patterns) + [_ident_pattern(h) for h in sorted(reaching)]
+        for helper in helpers:
+            if helper.short_name in reaching:
+                continue
+            # Scan the helper's body (after its name) so self-mentions don't falsely match.
+            after_name = helper.masked_text.split(helper.name, 1)[-1] if helper.name else helper.masked_text
+            if _mentions_any(after_name, active_patterns):
+                reaching.add(helper.short_name)
+                if helper.full_name != helper.short_name:
+                    reaching.add(helper.full_name)
+                changed = True
+    return shadowed, reaching
+
+
+def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
+    """Verify one standards entry for single-definition spec, theorem, and `decide` test."""
+    if entry.skipped:
+        return EntryAudit(entry=entry, status="skipped")
+
+    violations: list[Violation] = []
+
+    def fail(code: str, msg: str) -> None:
+        violations.append(
+            Violation(
+                entry_key=entry.key,
+                standards_file=entry.standards_file,
+                line=entry.line,
+                item=entry.item,
+                spec_constant=entry.spec_constant,
+                code=code,
+                message=msg,
+            )
+        )
+
+    if not entry.spec_constant:
+        fail("missing_spec_constant", "standards entry does not name a backticked canonical Lean constant")
+    if not entry.test_file:
+        fail("missing_test_file", "standards entry does not name a `.lean` test file")
+    if violations:
+        return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
+
+    # 1. Resolve canonical constant.
+    preferred_spec = (entry.spec_file,) if entry.spec_file else ()
+    if entry.spec_file and index.load_file(entry.spec_file) is None:
+        fail("missing_spec_file", f"spec file `{entry.spec_file}` does not exist")
+        return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
+
+    spec_matches = index.resolve_decl(
+        entry.spec_constant, preferred_files=preferred_spec, require_non_private=True
+    )
+    if not spec_matches:
+        fail(
+            "unresolved_spec_constant",
+            f"canonical constant `{entry.spec_constant}` was not found as a non-private declaration",
+        )
+        return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
+    distinct_full = sorted({d.full_name for d in spec_matches})
+    if len(distinct_full) > 1:
+        fail(
+            "ambiguous_spec_constant",
+            f"canonical constant `{entry.spec_constant}` is ambiguous: {', '.join(distinct_full)}",
+        )
+        return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
+
+    canonical = spec_matches[0]
+    canonical_full = canonical.full_name
+    canonical_short = canonical.short_name
+
+    # 2. Verify optional security theorem(s) reference the same canonical constant.
+    resolved_sec_files: list[str] = []
+    for thm_name in entry.security_theorems:
+        thm_matches = index.resolve_decl(
+            thm_name, preferred_files=entry.security_files, require_non_private=True
+        )
+        if not thm_matches:
+            fail(
+                "unresolved_security_theorem",
+                f"security theorem `{thm_name}` was not found as a non-private declaration",
+            )
+            continue
+        thm = thm_matches[0]
+        if thm.file not in resolved_sec_files:
+            resolved_sec_files.append(thm.file)
+        thm_loaded = index.load_file(thm.file)
+        assert thm_loaded is not None
+        thm_decls, _ = thm_loaded
+        thm_shadowed, thm_helpers = _local_helper_closure(
+            thm_decls, canonical_full, is_spec_file=(thm.file == canonical.file)
+        )
+        pats = _reference_patterns(canonical_full, short_shadowed=thm_shadowed) + [
+            _ident_pattern(h) for h in sorted(thm_helpers)
+        ]
+        if not _mentions_any(thm.masked_text, pats):
+            if thm_shadowed and _ident_pattern(canonical_short).search(thm.masked_text):
+                fail(
+                    "security_theorem_shadow_drift",
+                    f"security theorem `{thm.full_name}` ({thm.file}:{thm.line}) references locally "
+                    f"shadowed `{canonical_short}` instead of canonical `{canonical_full}`",
+                )
+            else:
+                fail(
+                    "security_theorem_drift",
+                    f"security theorem `{thm.full_name}` ({thm.file}:{thm.line}) does not reference "
+                    f"canonical constant `{canonical_full}`",
+                )
+
+    # 3. Verify test module and kernel `decide` vector(s).
+    assert entry.test_file is not None
+    try:
+        test_loaded = index.load_file(entry.test_file)
+    except ValueError as err:
+        fail("test_parse_error", f"cannot parse `{entry.test_file}`: {err}")
+        return EntryAudit(
+            entry=entry,
+            status="failed",
+            resolved_constant=canonical_full,
+            resolved_spec_file=canonical.file,
+            resolved_security_files=tuple(resolved_sec_files),
+            violations=tuple(violations),
+        )
+    if test_loaded is None:
+        fail("missing_test_file", f"test file `{entry.test_file}` does not exist")
+        return EntryAudit(
+            entry=entry,
+            status="failed",
+            resolved_constant=canonical_full,
+            resolved_spec_file=canonical.file,
+            resolved_security_files=tuple(resolved_sec_files),
+            violations=tuple(violations),
+        )
+
+    test_decls, test_imports = test_loaded
+    is_same_file = entry.test_file == canonical.file
+    if not is_same_file and not any(
+        imp == "CslibFrontier"
+        or imp.startswith(("CslibFrontier.", "Cslib."))
+        for imp in test_imports
+    ):
+        fail(
+            "missing_library_import",
+            f"test file `{entry.test_file}` does not import any `CslibFrontier` or `Cslib` module "
+            f"providing `{canonical_full}`",
+        )
+
+    test_shadowed, test_helpers = _local_helper_closure(
+        test_decls, canonical_full, is_spec_file=is_same_file
+    )
+    direct_pats = _reference_patterns(canonical_full, short_shadowed=test_shadowed)
+    all_pats = direct_pats + [_ident_pattern(h) for h in sorted(test_helpers)]
+    short_pat = _ident_pattern(canonical_short)
+
+    proof_decls = [d for d in test_decls if d.keyword in _PROOF_KEYWORDS]
+    verified_vectors: list[str] = []
+
+    def check_proof_decl(decl: LeanDecl, label: str) -> bool:
+        body = decl.proof_body
+        if _SORRY_RE.search(body):
+            fail(
+                "sorry_in_vector_test",
+                f"vector test `{label}` ({decl.file}:{decl.line}) contains `sorry`/`admit`",
+            )
+            return False
+        if _NATIVE_DECIDE_RE.search(body):
+            fail(
+                "uses_native_decide",
+                f"vector test `{label}` ({decl.file}:{decl.line}) uses `native_decide` instead of kernel `decide`",
+            )
+            return False
+        if not _DECIDE_RE.search(body):
+            fail(
+                "missing_decide_proof",
+                f"vector test `{label}` ({decl.file}:{decl.line}) does not use kernel `decide`",
+            )
+            return False
+        if not _mentions_any(decl.masked_text, all_pats):
+            if test_shadowed and short_pat.search(decl.masked_text):
+                fail(
+                    "two_definition_drift",
+                    f"vector test `{label}` ({decl.file}:{decl.line}) calls locally shadowed "
+                    f"`{canonical_short}` instead of canonical `{canonical_full}`",
+                )
+            else:
+                fail(
+                    "two_definition_drift",
+                    f"vector test `{label}` ({decl.file}:{decl.line}) does not reference canonical "
+                    f"constant `{canonical_full}`",
+                )
+            return False
+        return True
+
+    if entry.vector_decls:
+        for vec_name in entry.vector_decls:
+            matched = [
+                d for d in proof_decls
+                if d.full_name == vec_name or d.full_name.endswith("." + vec_name)
+            ]
+            if not matched:
+                fail(
+                    "missing_vector_decl",
+                    f"vector test declaration `{vec_name}` was not found in `{entry.test_file}`",
+                )
+                continue
+            decl = matched[0]
+            if check_proof_decl(decl, decl.full_name or vec_name):
+                verified_vectors.append(decl.full_name or vec_name)
+    else:
+        decide_candidates = [
+            d for d in proof_decls
+            if _DECIDE_RE.search(d.proof_body)
+            and not _NATIVE_DECIDE_RE.search(d.proof_body)
+            and not _SORRY_RE.search(d.proof_body)
+        ]
+        matching_decide = [
+            d for d in decide_candidates if _mentions_any(d.masked_text, all_pats)
+        ]
+        if matching_decide:
+            for d in matching_decide:
+                verified_vectors.append(d.full_name or f"{d.keyword}@{d.line}")
+        elif any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
+            fail(
+                "uses_native_decide",
+                f"`{entry.test_file}` uses `native_decide` rather than kernel `decide` for `{canonical_full}`",
+            )
+        elif decide_candidates:
+            if test_shadowed and any(short_pat.search(d.masked_text) for d in decide_candidates):
+                fail(
+                    "two_definition_drift",
+                    f"`{entry.test_file}` shadows `{canonical_short}` locally; its `decide` test(s) "
+                    f"do not verify canonical `{canonical_full}`",
+                )
+            else:
+                fail(
+                    "two_definition_drift",
+                    f"`{entry.test_file}` has `decide` test(s) but none reference canonical `{canonical_full}`",
+                )
+        else:
+            fail(
+                "missing_decide_proof",
+                f"`{entry.test_file}` contains no kernel `decide` test referencing `{canonical_full}`",
+            )
+
+    return EntryAudit(
+        entry=entry,
+        status="failed" if violations else "ok",
+        resolved_constant=canonical_full,
+        resolved_spec_file=canonical.file,
+        resolved_security_files=tuple(resolved_sec_files),
+        verified_vectors=tuple(verified_vectors),
+        violations=tuple(violations),
+    )
+
+
+def load_baseline(path: Path) -> dict[str, dict[str, str]]:
+    """Load an optional JSON baseline `{entry_key: {"file": ..., "why": ...}}`."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as err:
+        sys.exit(f"{path}: cannot load baseline JSON: {err}")
+    if not isinstance(raw, dict):
+        sys.exit(f"{path}: expected a JSON object mapping entry keys to baseline records")
+    out: dict[str, dict[str, str]] = {}
+    for key, val in raw.items():
+        if not isinstance(key, str) or not isinstance(val, dict):
+            sys.exit(f"{path}: invalid baseline record for {key!r}")
+        why = val.get("why", val.get("reason", ""))
+        file_val = val.get("file", "")
+        if not isinstance(why, str) or not why.strip():
+            sys.exit(f"{path}: baseline entry {key!r} must include a non-empty `why` or `reason`")
+        if not isinstance(file_val, str):
+            sys.exit(f"{path}: baseline entry {key!r} has non-string `file`")
+        out[key] = {"file": file_val, "why": why.strip()}
+    return out
+
+
+def discover_standards_files(root: Path, standards_glob: str) -> list[str]:
+    """Return sorted repository-relative paths matching `standards_glob` under `root`."""
+    resolved_root = root.resolve()
+    files: list[str] = []
+    for path in sorted(resolved_root.glob(standards_glob)):
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            rel = path.resolve().relative_to(resolved_root).as_posix()
+        except ValueError:
+            continue
+        files.append(rel)
+    return files
+
+
+def audit_repository(
+    root: Path,
+    *,
+    standards_glob: str = DEFAULT_STANDARDS_GLOB,
+    base_ref: str | None = None,
+    baseline: dict[str, dict[str, str]] | None = None,
+) -> tuple[list[str], list[EntryAudit]]:
+    """Audit matching standards files under `root` (filtered to touched scope when `base_ref` is set)."""
+    resolved_root = root.resolve()
+    standards_files = discover_standards_files(resolved_root, standards_glob)
+    if not standards_files:
+        return [], []
+
+    touched: set[str] | None = None
+    cmp_base: str | None = None
+    if base_ref is not None:
+        cmp_base = comparison_base(resolved_root, base_ref)
+        touched = changed_paths(resolved_root, cmp_base)
+
+    index = RepoIndex(resolved_root)
+    base_map = baseline or {}
+    audits: list[EntryAudit] = []
+
+    def _entry_sig(e: StandardsEntry) -> tuple:
+        return (
+            e.spec_constant,
+            e.spec_file,
+            e.security_theorems,
+            e.security_files,
+            e.test_file,
+            e.vector_decls,
+            e.skipped,
+        )
+
+    for md_rel in standards_files:
+        text = (resolved_root / md_rel).read_text(encoding="utf-8")
+        entries = parse_standards_text(resolved_root, md_rel, text)
+        base_sigs: set[tuple] = set()
+        if cmp_base is not None and touched is not None and md_rel in touched:
+            shown = _git(resolved_root, "show", f"{cmp_base}:{md_rel}")
+            if shown.returncode == 0:
+                base_sigs = {
+                    _entry_sig(e)
+                    for e in parse_standards_text(resolved_root, md_rel, shown.stdout)
+                }
+        for entry in entries:
+            result = audit_entry(index, entry)
+            if touched is not None:
+                lean_related: set[str] = set()
+                if entry.spec_file:
+                    lean_related.add(entry.spec_file)
+                if result.resolved_spec_file:
+                    lean_related.add(result.resolved_spec_file)
+                lean_related.update(entry.security_files)
+                lean_related.update(result.resolved_security_files)
+                if entry.test_file:
+                    lean_related.add(entry.test_file)
+                lean_touched = bool(lean_related.intersection(touched))
+                row_touched = entry.standards_file in touched and _entry_sig(entry) not in base_sigs
+                if not (lean_touched or row_touched):
+                    continue
+            if result.status == "failed" and entry.key in base_map:
+                result = EntryAudit(
+                    entry=result.entry,
+                    status="baselined",
+                    resolved_constant=result.resolved_constant,
+                    resolved_spec_file=result.resolved_spec_file,
+                    resolved_security_files=result.resolved_security_files,
+                    verified_vectors=result.verified_vectors,
+                    violations=result.violations,
+                )
+            audits.append(result)
+    return standards_files, audits
+
+
+def write_json(target: str, payload: dict) -> None:
+    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    if target == "-":
+        sys.stdout.write(rendered)
+    else:
+        path = Path(target)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(rendered, encoding="utf-8")
+
+
+def build_json_payload(
+    mode: str,
+    standards_glob: str,
+    standards_files: list[str],
+    audits: list[EntryAudit],
+) -> dict:
+    failed = [a for a in audits if a.status == "failed"]
+    return {
+        "schema_version": 1,
+        "tool": "check_single_def_vectors",
+        "mode": mode,
+        "standards_glob": standards_glob,
+        "summary": {
+            "standards_files": len(standards_files),
+            "entries_checked": len(audits),
+            "ok_entries": sum(1 for a in audits if a.status == "ok"),
+            "skipped_entries": sum(1 for a in audits if a.status == "skipped"),
+            "baselined_entries": sum(1 for a in audits if a.status == "baselined"),
+            "failed_entries": len(failed),
+            "violations": sum(len(a.violations) for a in failed),
+            "ok": not failed,
+        },
+        "files": standards_files,
+        "entries": [
+            {
+                "key": a.entry.key,
+                "standards_file": a.entry.standards_file,
+                "line": a.entry.line,
+                "item": a.entry.item,
+                "spec_constant": a.entry.spec_constant,
+                "resolved_constant": a.resolved_constant,
+                "resolved_spec_file": a.resolved_spec_file,
+                "security_theorems": list(a.entry.security_theorems),
+                "test_file": a.entry.test_file,
+                "vector_decls": list(a.entry.vector_decls),
+                "verified_vectors": list(a.verified_vectors),
+                "status": a.status,
+                "violations": [
+                    {"code": v.code, "message": v.message} for v in a.violations
+                ],
+            }
+            for a in audits
+        ],
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--base",
+        default=None,
+        help="ratchet mode: audit entries touched since REF (default when no mode is given: origin/main)",
+    )
+    mode.add_argument(
+        "--all",
+        action="store_true",
+        help="audit all matching standards files and fail on unbaselined violations",
+    )
+    mode.add_argument(
+        "--report",
+        action="store_true",
+        help="audit all matching standards files, report findings, and exit 0",
+    )
+    parser.add_argument(
+        "--standards-glob",
+        default=DEFAULT_STANDARDS_GLOB,
+        help=f"glob relative to --root for standards files (default: {DEFAULT_STANDARDS_GLOB})",
+    )
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        default=None,
+        help="optional JSON baseline file of known legacy vector gaps",
+    )
+    parser.add_argument(
+        "--json",
+        nargs="?",
+        const="-",
+        metavar="FILE",
+        help="write machine-readable JSON to FILE (or stdout when omitted or '-')",
+    )
+    parser.add_argument("--root", type=Path, default=ROOT, help="repository root (for tests)")
+    args = parser.parse_args(argv)
+
+    if args.report:
+        mode_name = "report"
+        base_ref = None
+    elif args.all:
+        mode_name = "all"
+        base_ref = None
+    else:
+        mode_name = "base"
+        base_ref = args.base if args.base is not None else "origin/main"
+
+    baseline: dict[str, dict[str, str]] = {}
+    if args.baseline is not None:
+        b_path = args.baseline if args.baseline.is_absolute() else args.root / args.baseline
+        baseline = load_baseline(b_path)
+
+    standards_files, audits = audit_repository(
+        args.root,
+        standards_glob=args.standards_glob,
+        base_ref=base_ref,
+        baseline=baseline,
+    )
+    failed = [a for a in audits if a.status == "failed"]
+
+    if args.json is not None:
+        payload = build_json_payload(mode_name, args.standards_glob, standards_files, audits)
+        write_json(args.json, payload)
+
+    if args.json != "-":
+        if not standards_files:
+            print(
+                f"Single-definition vector check ({mode_name}): no standards files matching "
+                f"`{args.standards_glob}`."
+            )
+        elif not failed:
+            ok_n = sum(1 for a in audits if a.status == "ok")
+            base_n = sum(1 for a in audits if a.status == "baselined")
+            skip_n = sum(1 for a in audits if a.status == "skipped")
+            print(
+                f"Single-definition vector check ({mode_name}): passed "
+                f"({len(standards_files)} file(s), {ok_n} verified, "
+                f"{base_n} baselined, {skip_n} skipped)."
+            )
+        else:
+            stream = sys.stdout if args.report else sys.stderr
+            print(
+                f"Single-definition vector check ({mode_name}): "
+                f"{len(failed)} failing entry(ies) across {len(standards_files)} standards file(s):",
+                file=stream,
+            )
+            for audit in failed:
+                for v in audit.violations:
+                    print(
+                        f"  {v.standards_file}:{v.line} [{v.code}] ({v.item}): {v.message}",
+                        file=stream,
+                    )
+
+    if args.report:
+        return 0
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
