@@ -7,22 +7,20 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import Cslib.Foundations.Data.BitString
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.WordOps
 
 /-!
-# One private compressor motif from exterior and hidden field slices
+# Padded fields from two bit tapes
 
-Each local field selects an ordered slice of the public exterior word or the
-single private word of hidden fields. Two references to the same hidden field
-always select the same guessed bits. The list representation reads
-the same bits by dropping the prefix and taking exactly the declared field length.
-`readCut_rawCut` verifies this expansion including the trailing zero padding.
+A field reference selects an in-range slice of the exterior tape or the hidden tape.
+`readCut_rawCut` proves that the list reader returns exactly those bits followed by
+the requested number of zeros. For raw records beyond the tape, `List.take` truncates
+the field before the reader adds the explicit padding.
 -/
 
 public section
 
-namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
+namespace Cslib.BitString.TapeField
 
 /-- A contiguous ordered slice with its declared length verified. -/
 structure Slice (extent size : ℕ) where
@@ -30,11 +28,6 @@ structure Slice (extent size : ℕ) where
   start : ℕ
   /-- The complete field is within the selected tape. -/
   endpoint : start + size ≤ extent
-
-/-- Read a slice in literal order. -/
-@[expose] def Slice.read {extent size : ℕ} (S : Slice extent size)
-    (tape : BitString extent) : BitString size :=
-  fun i => tape ⟨S.start + i.val, by have := S.endpoint; have := i.isLt; omega⟩
 
 /-- A field is addressed in one of the two actual bit tapes. -/
 inductive FieldRef (outside hidden size : ℕ) where
@@ -46,8 +39,8 @@ inductive FieldRef (outside hidden size : ℕ) where
 /-- Read literal bits with no independent guess at a referenced use. -/
 @[expose] def FieldRef.read {outside hidden size : ℕ} (exterior : BitString outside)
     (guess : BitString hidden) : FieldRef outside hidden size → BitString size
-  | .exterior f => f.read exterior
-  | .internal f => f.read guess
+  | .exterior f => sliceBits exterior f.start size
+  | .internal f => sliceBits guess f.start size
 
 /-- The serialized metadata for one padded physical field. -/
 structure RawCut where
@@ -60,25 +53,10 @@ structure RawCut where
   /-- Number of zero bits after the literal bits. -/
   padding : ℕ
 
-/-- The runtime field record paired with the two unchanged literal tapes. -/
-abbrev CutInput := RawCut × (List Bool × List Bool)
-
-/-- Expand the actual padded field, preserving the order in the selected bit word. -/
-@[expose] def readCut (a : CutInput) : List Bool :=
-  let ⟨cut, exterior, guess⟩ := a
+/-- Read the field from the selected tape, then append the recorded padding. -/
+@[expose] def readCut (cut : RawCut) (exterior guess : List Bool) : List Bool :=
   let tape := if cut.hidden then guess else exterior
   ((tape.drop cut.start).take cut.length) ++ List.replicate cut.padding false
-
-private theorem list_read_slice {extent n : ℕ} (s : Slice extent n) (tape : BitString extent) :
-    ((List.ofFn tape).drop s.start).take n = List.ofFn (s.read tape) := by
-  have hlen : ((List.ofFn tape).drop s.start).length ≥ n := by
-    have := s.endpoint
-    simp only [List.length_drop, List.length_ofFn]
-    omega
-  apply List.ext_getElem
-  · simp only [List.length_take, Nat.min_eq_left hlen, List.length_ofFn]
-  · intro i _ _
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, Slice.read]
 
 /-- Compile a verified field reference to its compact binary record. -/
 @[expose] def FieldRef.rawCut {outside hidden size : ℕ} (f : FieldRef outside hidden size)
@@ -90,21 +68,22 @@ private theorem list_read_slice {extent n : ℕ} (s : Slice extent n) (tape : Bi
 /-- The physical cut reads the exact original field, then writes only the requested padding. -/
 theorem readCut_rawCut {outside hidden size : ℕ} (f : FieldRef outside hidden size)
     (exterior : BitString outside) (guess : BitString hidden) (padding : ℕ) :
-    readCut (f.rawCut padding, (List.ofFn exterior, List.ofFn guess)) =
+    readCut (f.rawCut padding) (List.ofFn exterior) (List.ofFn guess) =
       List.ofFn (FieldRef.read exterior guess f) ++ List.replicate padding false := by
   cases f with
-  | exterior s => exact congrArg (· ++ List.replicate padding false) (list_read_slice s exterior)
-  | internal s => exact congrArg (· ++ List.replicate padding false) (list_read_slice s guess)
+  | exterior s =>
+    simp [FieldRef.rawCut, readCut, FieldRef.read, ofFn_sliceBits_of_le exterior s.endpoint]
+  | internal s =>
+    simp [FieldRef.rawCut, readCut, FieldRef.read, ofFn_sliceBits_of_le guess s.endpoint]
 
 -- The hidden slice ends at the tape boundary. The empty slice emits only padding.
 private example :
     let last : FieldRef 2 2 1 := .internal ⟨1, by decide⟩
     let empty : FieldRef 2 2 0 := .exterior ⟨2, by decide⟩
-    let tapes := ([true, false], [false, true])
-    readCut (last.rawCut 1, tapes) = [true, false] ∧
-      readCut (empty.rawCut 2, tapes) = [false, false] := by
+    readCut (last.rawCut 1) [true, false] [false, true] = [true, false] ∧
+      readCut (empty.rawCut 2) [true, false] [false, true] = [false, false] := by
   decide
 
-end Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
+end Cslib.BitString.TapeField
 
 end

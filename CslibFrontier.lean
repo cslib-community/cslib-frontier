@@ -14429,7 +14429,6 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Computability.Kolmogorov.PrefixSymmetry
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorMotifInput
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Ensure
 public import CslibFrontier.Crypto.Computational.RSASignature
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Batch
@@ -14789,6 +14788,7 @@ public import CslibFrontier.Computability.Languages.SyntacticMonoid
 public import CslibFrontier.Foundations.Data.BitString.List.Vote
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoXor
+public import CslibFrontier.Foundations.Data.BitString.TapeField
 public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors

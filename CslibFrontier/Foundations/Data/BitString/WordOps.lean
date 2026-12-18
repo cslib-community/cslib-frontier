@@ -253,6 +253,17 @@ padding out-of-range coordinates (`lo + i ≥ n`) with `false`. -/
     (h : n ≤ lo + i.val) : sliceBits x lo len i = false := by
   simp [sliceBits, Nat.not_lt.mpr h]
 
+/-- An in-range slice is the corresponding segment of the bit list, in order. -/
+theorem ofFn_sliceBits_of_le {n lo len : ℕ} (x : BitString n) (h : lo + len ≤ n) :
+    List.ofFn (sliceBits x lo len) = ((List.ofFn x).drop lo).take len := by
+  apply List.ext_getElem
+  · simp only [List.length_ofFn, List.length_take, List.length_drop]
+    omega
+  · intro i hi _
+    have hil : i < len := by simpa using hi
+    simp only [List.getElem_ofFn, List.getElem_take, List.getElem_drop]
+    exact sliceBits_apply_of_lt _ _ (by simp; omega)
+
 /-- Slicing from offset `0` is `zeroExtend`. -/
 @[simp] theorem sliceBits_zero {n len : ℕ} (x : BitString n) :
     sliceBits x 0 len = zeroExtend (d' := len) x := by
