@@ -19,10 +19,23 @@ import Mathlib.Tactic.Ring
 /-!
 # Dynamically guess a packed word interval
 
-A fixed native loop samples each word one bit at a time, least significant bit first,
-and stores the assembled word directly in the next cell.
-The caller supplies the width and word count.
-`exec` proves the uniform memory law and exact number of binary choices.
+A fixed eight-register loop samples each word one bit at a time, least significant bit
+first, and stores it directly in the next cell. All words have the same digit count
+`d ≤ w`, where `w` is the machine width.
+
+## Main definitions
+
+* `orderedBits` draws a bit vector in order. Its zero and successor equations expose
+  the fair choices one at a time.
+* `code` takes the digit count and word count in the registers set by `initial`.
+* `install` describes the final memory. The exact running time is `ticks d n`.
+
+## Main results
+
+* `orderedBits_depth` and `orderedBits_eval` give the exact depth and uniform law of each draw.
+* `exec` proves the uniform memory law and exact number of binary choices.
+* `initial_fits` bounds the registers. The memory lemmas `install_read`, `install_outside`,
+  `install_fits` and `install_injective` describe the written interval.
 -/
 
 public section
@@ -87,10 +100,6 @@ theorem orderedBits_depth (n : ℕ) : AtDepth n (orderedBits n) := by
 theorem orderedBits_eval (n : ℕ) : (orderedBits n).eval = PMF.uniformOfFintype (BitString n) :=
   replicateFin_eval fairBit_eval n
 
-/-- Deterministically reinterpreting the choices spends no additional requests. -/
-theorem orderedBits_map_bounded {α : Type} (n : ℕ) (f : BitString n → α) :
-    (f <$> orderedBits n).IsQueryBounded n := depth_bounded ((orderedBits_depth n).map f)
-
 private abbrev cursor : Fin 8 := 0
 private abbrev remaining : Fin 8 := 1
 private abbrev width : Fin 8 := 2
@@ -114,9 +123,9 @@ private def wordBody : Code .exact 8 := .seq reset (.seq bitLoop put)
 /-- Guess as many binary words as requested. The code is independent of all input dimensions. -/
 def code : Code .exact 8 := .loop (.lt zero remaining) wordBody
 
-/-- Initial cursor, total word count and native word width. -/
-@[expose] def initial (w base words : ℕ) (mem : ℕ → ℕ) : Data 8 :=
-  ⟨![base, words, w, 0, 1, 0, 0, 0], mem⟩
+/-- Initial cursor, total word count and number of digits per generated word. -/
+@[expose] def initial (d base words : ℕ) (mem : ℕ → ℕ) : Data 8 :=
+  ⟨![base, words, d, 0, 1, 0, 0, 0], mem⟩
 
 private structure State where
   cursor : ℕ
@@ -144,27 +153,23 @@ private theorem appendBit_lt (q : State) (b : Bool) (hv : q.value < 2 ^ q.index)
   cases b <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.zero_mul, Nat.one_mul, Nat.add_zero,
     pow_succ] <;> omega
 
-private theorem stepBit_exec {w : ℕ} (q : State) (b : Bool)
-    (hi : q.index < w) (hv : q.value < 2 ^ q.index) :
-    Exec w stepBit ((q.data w).set digit b.toNat) ((appendBit q b).data w) 4 := by
-  have hmon : q.index + 1 ≤ w := by omega
+private theorem stepBit_exec {w d : ℕ} (q : State) (b : Bool) (hd : d ≤ w)
+    (hi : q.index < d) (hv : q.value < 2 ^ q.index) :
+    Exec w stepBit ((q.data d).set digit b.toNat) ((appendBit q b).data d) 4 := by
+  have hmon : q.index + 1 ≤ w := (Nat.succ_le_of_lt hi).trans hd
   have hsum : Fits w (q.value + b.toNat * 2 ^ q.index) :=
     (appendBit_lt q b hv).trans_le (Nat.pow_le_pow_right (by decide) hmon)
-  have hshift := hsum.of_le (Nat.le_add_left (b.toNat * 2 ^ q.index) q.value)
-  have hidx : Fits w (q.index + 1) := Nat.lt_two_pow_self.trans_le'
-    (show q.index + 1 ≤ w by omega)
+  have hshift : Fits w (b.toNat * 2 ^ q.index) := by fits
+  have hidx : Fits w (q.index + 1) := Nat.lt_two_pow_self.trans_le' hmon
   refine WP.Exact.exec ?_
   wram_exec [stepBit, State.data, Nat.shiftLeft_eq, hshift, hsum, hidx]
-  · apply Data.ext
-    · funext i
-      fin_cases i <;> rfl
-    · rfl
+  · exact Data.ext (by funext i; fin_cases i <;> rfl) rfl
   all_goals assumption
 
-private theorem bitBody_exec_of_step {w d : ℕ} (q : State) (h₁ : Fits w 1)
-    (hstepBit : ∀ b : Bool, Exec w stepBit ((q.data d).set digit b.toNat)
-      ((appendBit q b).data d) 4) :
+private theorem bitBody_exec {w d : ℕ} (q : State) (hd : d ≤ w)
+    (hi : q.index < d) (hv : q.value < 2 ^ q.index) :
     ExecRand w bitBody (q.data d) ((fun b => ((appendBit q b).data d, 5)) <$> fairBit) := by
+  have h₁ : Fits w 1 := Nat.one_lt_two_pow_iff.mpr (by omega)
   have hbit (b : Fin 2) : (finTwoEquiv b).toNat = b.val := by fin_cases b <;> rfl
   let x := q.data d
   let m : ProbComp (Data 8 × ℕ) := do
@@ -179,7 +184,7 @@ private theorem bitBody_exec_of_step {w d : ℕ} (q : State) (h₁ : Fits w 1)
     have hb : decide ((x.set digit b.val).regs digit = 1) = finTwoEquiv b := by
       fin_cases b <;> rfl
     rw [hb, ← hbit b]
-    exact (hstepBit (finTwoEquiv b)).execRand
+    exact (stepBit_exec q (finTwoEquiv b) hd hi hv).execRand
   have hrun := ExecRand.seq (m₂ := fun y =>
     pure ((appendBit q (decide (y.regs digit = 1))).data d, 4)) hdraw hstep
   unfold bitBody
@@ -188,11 +193,6 @@ private theorem bitBody_exec_of_step {w d : ℕ} (q : State) (h₁ : Fits w 1)
   apply congrArg (fun k => ProbComp.unifFin 1 >>= k)
   funext b
   fin_cases b <;> rfl
-
-private theorem bitBody_exec {w : ℕ} (q : State)
-    (h₁ : Fits w 1) (hi : q.index < w) (hv : q.value < 2 ^ q.index) :
-    ExecRand w bitBody (q.data w) ((fun b => ((appendBit q b).data w, 5)) <$> fairBit) := by
-  exact bitBody_exec_of_step q h₁ fun b => stepBit_exec q b hi hv
 
 private def takeBits (q : State) {d : ℕ} (bits : BitString d) : State :=
   { q with
@@ -212,58 +212,46 @@ private theorem takeBits_zero (q : State) (bits : BitString 0) : takeBits q bits
   cases q
   simp [takeBits]
 
-private theorem bitLoop_exec_of_body {w d : ℕ} (k : ℕ) (q : State)
-    (hw : q.index + k = d) (hv : q.value < 2 ^ q.index)
-    (hbody : ∀ a : State, a.index < d → a.value < 2 ^ a.index →
-      ExecRand w bitBody (a.data d) ((fun b => ((appendBit a b).data d, 5)) <$> fairBit)) :
+private theorem bitLoop_exec {w d : ℕ} (k : ℕ) (q : State) (hd : d ≤ w)
+    (hw : q.index + k = d) (hv : q.value < 2 ^ q.index) :
     ExecRand w bitLoop (q.data d)
-      ((fun bits => ((takeBits q bits).data d, 7 * k + 2)) <$> replicateFin k fairBit) := by
+      ((fun bits => ((takeBits q bits).data d, 7 * k + 2)) <$> orderedBits k) := by
   induction k generalizing q with
   | zero =>
     have hstop : ¬(Cond.lt index width).Holds (q.data d) := by
       change ¬q.index < d
       omega
-    simpa only [bitLoop, replicateFin_zero, map_pure, takeBits_zero, Nat.mul_zero,
+    simpa only [bitLoop, orderedBits_zero, map_pure, takeBits_zero, Nat.mul_zero,
       Nat.zero_add] using
       (ExecRand.loop_exit (body := bitBody) hstop)
   | succ k ih =>
     have hi : q.index < d := by omega
     have hgo : (Cond.lt index width).Holds (q.data d) := hi
     let next (a : Data 8) :=
-      (fun bits => ((takeBits (asState a) bits).data d, 7 * k + 2)) <$> replicateFin k fairBit
-    have h := ExecRand.loop_iter (ml := next) hgo (hbody q hi hv) (by
+      (fun bits => ((takeBits (asState a) bits).data d, 7 * k + 2)) <$> orderedBits k
+    have h := ExecRand.loop_iter (ml := next) hgo (bitBody_exec q hd hi hv) (by
       intro z hz
       obtain ⟨b, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
       simp only [next, asState_data]
       exact ih (appendBit q b) (by dsimp [appendBit]; omega) (appendBit_lt q b hv))
     unfold bitLoop
     convert h using 1
-    simp only [replicateFin_succ, next, ← bind_pure_comp, bind_assoc, pure_bind,
+    simp only [orderedBits_succ, fairBit, next, ← bind_pure_comp, bind_assoc, pure_bind,
       asState_data, takeBits_cons]
-    apply congrArg (fun k => fairBit >>= k)
+    apply congrArg (fun k => ProbComp.unifFin 1 >>= k)
     funext b
-    apply congrArg (fun j => replicateFin k fairBit >>= j)
+    apply congrArg (fun j => orderedBits k >>= j)
     funext bits
     congr 2
     omega
 
-private theorem bitLoop_exec {w : ℕ} (d : ℕ) (q : State)
-    (hw : q.index + d = w) (hv : q.value < 2 ^ q.index) :
-    ExecRand w bitLoop (q.data w)
-      ((fun bits => ((takeBits q bits).data w, 7 * d + 2)) <$> replicateFin d fairBit) := by
-  refine bitLoop_exec_of_body d q hw hv fun a hi ha => ?_
-  exact bitBody_exec a (Nat.one_lt_two_pow_iff.mpr (by omega)) hi ha
-
 private def resetState (q : State) : State := { q with index := 0, value := 0 }
 
-private theorem reset_exec {w : ℕ} (q : State) :
-    Exec w reset (q.data w) ((resetState q).data w) 2 := by
+private theorem reset_exec {w : ℕ} (d : ℕ) (q : State) :
+    Exec w reset (q.data d) ((resetState q).data d) 2 := by
   refine WP.Exact.exec ?_
   wram_exec [reset, State.data]
-  apply Data.ext
-  · funext i
-    fin_cases i <;> rfl
-  · rfl
+  exact Data.ext (by funext i; fin_cases i <;> rfl) rfl
 
 private def written (q : State) : State :=
   { q with
@@ -271,16 +259,13 @@ private def written (q : State) : State :=
     remaining := q.remaining - 1
     mem := Function.update q.mem q.cursor q.value }
 
-private theorem written_exec {w : ℕ} (q : State) (hp : 0 < q.remaining)
+private theorem written_exec {w : ℕ} (d : ℕ) (q : State) (hp : 0 < q.remaining)
     (hc : Fits w (q.cursor + 1)) (hr : Fits w q.remaining) :
-    Exec w put (q.data w) ((written q).data w) 3 := by
-  have hsub := hr.of_le (Nat.sub_le q.remaining 1)
+    Exec w put (q.data d) ((written q).data d) 3 := by
+  have hsub : Fits w (q.remaining - 1) := by fits
   refine WP.Exact.exec ?_
   wram_exec [put, State.data, hc, hsub, (by omega : 1 ≤ q.remaining)]
-  · apply Data.ext
-    · funext i
-      fin_cases i <;> rfl
-    · rfl
+  · exact Data.ext (by funext i; fin_cases i <;> rfl) rfl
   all_goals assumption
 
 private def wordState (q : State) {w : ℕ} (bits : BitString w) : State :=
@@ -290,25 +275,25 @@ private theorem wordState_mem (q : State) {w : ℕ} (bits : BitString w) :
     (wordState q bits).mem = Function.update q.mem q.cursor (BitString.equivFin w bits).val := by
   simp [wordState, written, takeBits, resetState]
 
-private theorem wordBody_exec {w : ℕ} (q : State) (hp : 0 < q.remaining)
+private theorem wordBody_exec {w d : ℕ} (q : State) (hd : d ≤ w) (hp : 0 < q.remaining)
     (hcap : Fits w (q.cursor + q.remaining)) :
-    ExecRand w wordBody (q.data w)
-      ((fun bits => ((wordState q bits).data w, 7 * w + 7)) <$> replicateFin w fairBit) := by
-  have hc : Fits w (q.cursor + 1) := hcap.of_le (by omega)
-  have hr : Fits w q.remaining := hcap.of_le (by omega)
-  let next (x : Data 8) : ProbComp (Data 8 × ℕ) := pure ((written (asState x)).data w, 3)
-  have hinner := bitLoop_exec (w := w) w (resetState q)
+    ExecRand w wordBody (q.data d)
+      ((fun bits => ((wordState q bits).data d, 7 * d + 7)) <$> orderedBits d) := by
+  have hc : Fits w (q.cursor + 1) := by fits
+  have hr : Fits w q.remaining := by fits
+  let next (x : Data 8) : ProbComp (Data 8 × ℕ) := pure ((written (asState x)).data d, 3)
+  have hinner := bitLoop_exec d (resetState q) hd
     (by simp [resetState]) (by simp [resetState])
   have hseq := ExecRand.seq (m₂ := next) hinner (by
     intro a ha
     obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ha
     simp only [next, asState_data]
-    exact (written_exec (takeBits (resetState q) bits) hp hc hr).execRand)
-  have hrun := (reset_exec q).seqRand hseq
+    exact (written_exec d (takeBits (resetState q) bits) hp hc hr).execRand)
+  have hrun := (reset_exec d q).seqRand hseq
   unfold wordBody
   convert hrun using 1
   simp only [next, ← bind_pure_comp, bind_assoc, pure_bind, asState_data, wordState]
-  apply congrArg (fun k => replicateFin w fairBit >>= k)
+  apply congrArg (fun k => orderedBits d >>= k)
   funext bits
   congr 2
   omega
@@ -323,14 +308,11 @@ private theorem wordsState_cons (q : State) {w count : ℕ} (b : BitString w)
   simp only [wordsState, Fin.cons_zero]
   rfl
 
-private theorem wordsLoop_exec_of_body {w d : ℕ} (count : ℕ) (q : State)
-    (hc : q.remaining = count) (hcap : Fits w (q.cursor + count))
-    (hstep : ∀ a : State, 0 < a.remaining → Fits w (a.cursor + a.remaining) →
-      ExecRand w wordBody (a.data d)
-        ((fun bits => ((wordState a bits).data d, 7 * d + 7)) <$> replicateFin d fairBit)) :
+private theorem wordsLoop_exec {w d : ℕ} (count : ℕ) (q : State) (hd : d ≤ w)
+    (hc : q.remaining = count) (hcap : Fits w (q.cursor + count)) :
     ExecRand w code (q.data d)
       ((fun bits => ((wordsState q bits).data d, (7 * d + 9) * count + 2)) <$>
-        replicateFin count (replicateFin d fairBit)) := by
+        replicateFin count (orderedBits d)) := by
   induction count generalizing q with
   | zero =>
     have hstop : ¬(Cond.lt zero remaining).Holds (q.data d) := by
@@ -342,35 +324,27 @@ private theorem wordsLoop_exec_of_body {w d : ℕ} (count : ℕ) (q : State)
     have hgo : (Cond.lt zero remaining).Holds (q.data d) := by
       change 0 < q.remaining
       omega
-    have hbody := hstep q hgo (hc ▸ hcap)
+    have hbody := wordBody_exec q hd hgo (hc ▸ hcap)
     let next (x : Data 8) :=
       (fun bits => ((wordsState (asState x) bits).data d, (7 * d + 9) * k + 2)) <$>
-        replicateFin k (replicateFin d fairBit)
+        replicateFin k (orderedBits d)
     have hr := ExecRand.loop_iter (ml := next) hgo hbody (by
       intro z hz
       obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
       simp only [next, asState_data]
       exact ih (wordState q bits) (by change q.remaining - 1 = k; omega)
-        (hcap.of_le (show q.cursor + 1 + k ≤ q.cursor + (k + 1) by omega)))
+        (by change Fits w (q.cursor + 1 + k); fits))
     unfold code
     convert hr using 1
     simp only [replicateFin_succ, next, ← bind_pure_comp, bind_assoc, pure_bind,
-      asState_data,
-      wordsState_cons]
-    apply congrArg (fun h => replicateFin d fairBit >>= h)
+      asState_data, wordsState_cons]
+    apply congrArg (fun h => orderedBits d >>= h)
     funext bits
-    apply congrArg (fun h => replicateFin k (replicateFin d fairBit) >>= h)
+    apply congrArg (fun h => replicateFin k (orderedBits d) >>= h)
     funext rest
     rw [Nat.mul_succ]
     congr 2
     omega
-
-private theorem wordsLoop_exec {w : ℕ} (count : ℕ) (q : State)
-    (hc : q.remaining = count) (hcap : Fits w (q.cursor + count)) :
-    ExecRand w code (q.data w)
-      ((fun bits => ((wordsState q bits).data w, (7 * w + 9) * count + 2)) <$>
-        replicateFin count (replicateFin w fairBit)) := by
-  exact wordsLoop_exec_of_body count q hc hcap wordBody_exec
 
 private theorem wordsState_spec {w n : ℕ} (q : State) (bits : Fin n → BitString w) :
     (∀ i : Fin n,
@@ -444,49 +418,45 @@ private theorem wordsState_mem {w n : ℕ} (q : State) (bits : Fin n → BitStri
     have hi : j = q.cursor + i.val := by dsimp [i]; omega
     rw [hi, hread i, install_read]
 
-/-- Worst-case clock of the fixed packed-word generator. -/
-@[expose] def ticks (w count : ℕ) : ℕ := (7 * w + 9) * count + 2
+/-- Number of execution ticks on every branch of the packed-word generator. -/
+@[expose] def ticks (d count : ℕ) : ℕ := (7 * d + 9) * count + 2
 
-private theorem law_of_draw (w d base n : ℕ) (mem : ℕ → ℕ) :
-    let q : State := ⟨base, n, 0, 0, mem⟩
-    let m := (fun bits => ((wordsState q bits).data d, ticks d n)) <$>
-      replicateFin n (replicateFin d fairBit)
-    ExecRand w code (initial d base n mem) m →
+/-- The generator draws `d` bits for each of `n` words on a machine of width `w ≥ d`.
+Its final memory is the uniform pushforward over all such arrays. -/
+theorem exec (w d base n : ℕ) (mem : ℕ → ℕ) (hd : d ≤ w) (hfit : Fits w (base + n)) :
     ExecRandLaw w code (initial d base n mem)
       (fun y => ∀ j, j < base ∨ base + n ≤ j → y.mem j = mem j)
       (ticks d n) (d * n) (·.mem)
       ((PMF.uniformOfFintype (Fin n → BitString d)).map (install mem base)) ∧
     AtDepth (d * n) (codeComp w code (initial d base n mem)) := by
-  intro q m he
-  have hw : AtDepth d (replicateFin d fairBit) := by
-    simpa only [Nat.one_mul] using replicateFin_depth fairBit_depth d
-  have hdepth : AtDepth (d * n) m := (replicateFin_depth hw n).map _
+  let q : State := ⟨base, n, 0, 0, mem⟩
+  let m := (fun bits => ((wordsState q bits).data d, ticks d n)) <$>
+    replicateFin n (orderedBits d)
+  have he : ExecRand w code (initial d base n mem) m := wordsLoop_exec n q hd rfl hfit
+  have hdepth : AtDepth (d * n) m := (replicateFin_depth (orderedBits_depth d) n).map _
   refine ⟨⟨m, he, depth_bounded hdepth, ?_, ?_⟩, he.codeComp_eq.symm ▸ hdepth⟩
   · intro z hz
     obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
     exact ⟨fun j hj => (wordsState_spec q bits).2 j hj, le_rfl⟩
   · simp only [m, Functor.map_map, ProbComp.eval_map,
-      replicateFin_eval (replicateFin_eval fairBit_eval d) n, State.data, wordsState_mem, q]
-
-/-- The generator has exactly one fair draw for every word digit. Its final memory is the uniform
-pushforward over all bit-string arrays and has no other supported outcomes. -/
-theorem exec (w base n : ℕ) (mem : ℕ → ℕ) (hfit : Fits w (base + n)) :
-    ExecRandLaw w code (initial w base n mem)
-      (fun y => ∀ j, j < base ∨ base + n ≤ j → y.mem j = mem j)
-      (ticks w n) (w * n) (·.mem)
-      ((PMF.uniformOfFintype (Fin n → BitString w)).map (install mem base)) ∧
-    AtDepth (w * n) (codeComp w code (initial w base n mem)) := by
-  apply law_of_draw
-  exact wordsLoop_exec n ⟨base, n, 0, 0, mem⟩ rfl hfit
+      replicateFin_eval (orderedBits_eval d) n, State.data, wordsState_mem, q]
 
 /-- When the binary request word fits, all initialized writer registers fit as well. -/
-theorem initial_fits (w base n : ℕ) (mem : ℕ → ℕ) (h : Fits w (base + n)) (h₁ : Fits w 1)
-    (i : Fin 8) : Fits w ((initial w base n mem).regs i) := by
-  have hb : Fits w base := h.of_le (by omega)
-  have hn : Fits w n := h.of_le (by omega)
-  have hw : Fits w w := Nat.lt_two_pow_self
+theorem initial_fits (w d base n : ℕ) (mem : ℕ → ℕ) (hd : d ≤ w)
+    (h : Fits w (base + n)) (h₁ : Fits w 1) (i : Fin 8) :
+    Fits w ((initial d base n mem).regs i) := by
+  have hb : Fits w base := by fits
+  have hn : Fits w n := by fits
+  have hw : Fits w d := Nat.lt_two_pow_self.trans_le' hd
   have hz := fits_zero w
   fin_cases i <;> first | exact hb | exact hn | exact hw | exact hz | exact h₁
+
+-- Each word is little-endian. The cell just beyond the written interval stays unchanged.
+private example :
+    let bits : Fin 2 → BitString 2 := ![![true, false], ![false, true]]
+    let mem := install (fun _ => 7) 3 bits
+    mem 3 = 1 ∧ mem 4 = 2 ∧ mem 5 = 7 := by
+  decide
 
 end Cslib.WordRAM.GuessFrame.PackedWords
 
