@@ -31,6 +31,7 @@ open Circuit
 def Dag.inputs {W S F : Type*} (D : Dag W S F) (i : ℕ) : ℕ :=
   (D.nodes[i]?.map DagNode.inputs).getD 0
 
+/-- A present node determines the input count at its index. -/
 theorem Dag.inputs_of_getElem? {W S F : Type*} (D : Dag W S F) {i : ℕ} {x : DagNode W S F}
     (h : D.nodes[i]? = some x) : D.inputs i = x.inputs := by
   rw [inputs, h]
@@ -91,7 +92,7 @@ def allGatesStep (x : DagNode W S F) (get : ℕ → Bool) : Bool :=
     else get op
   | .propagate _ => true
 
-theorem allGatesStep_congr (x : DagNode W S F) {g g' : ℕ → Bool}
+private theorem allGatesStep_congr (x : DagNode W S F) {g g' : ℕ → Bool}
     (h : ∀ j ∈ x.children, g j = g' j) : x.allGatesStep g = x.allGatesStep g' := by
   cases x <;> simp_all [allGatesStep, children]
 
@@ -106,21 +107,44 @@ def allGates (D : Dag W S F) : List Bool :=
   D.table DagNode.allGatesStep false
 
 omit [DagWireMap W] [DagSubstMap S] in
-theorem allGates_getD_eq_fold (D : Dag W S F) (i : ℕ) :
-    D.allGates.getD i false = D.fold DagNode.allGatesStep false i :=
-  D.getD_table DagNode.allGatesStep false i
+/-- At a present node the cache step reads the children's entries in the same table. -/
+theorem ChildrenEarlier.allGates_eq {D : Dag W S F} (hD : D.ChildrenEarlier) {i : ℕ}
+    {x : DagNode W S F} (hx : D.nodes[i]? = some x) :
+    D.allGates.getD i false = x.allGatesStep (fun j => D.allGates.getD j false) := by
+  simp only [allGates, getD_table]
+  exact D.fold_of_getElem? _ _ hx (fun _ => hD.lt hx) fun _ _ => x.allGatesStep_congr
 
-private theorem outputs_append {n : ℕ} {a b : List (Op × List ℕ) × List ℕ}
+local notation "Code" => List (Op × List ℕ) × List ℕ
+
+private theorem outputs_comp {n : ℕ} {d c : Code}
+    (h : (∀ u ∈ d.2, c.2.length ≤ u) ∨ (∀ u ∈ c.2, n ≤ u)) :
+    ∀ w ∈ (Circuit.compCode n d c).2, n ≤ w := by
+  intro w hw
+  obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw
+  rw [compCodeWire]
+  split
+  next hlt =>
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
+    exact h.resolve_left (fun hd => hlt.not_ge (hd u hu)) _ (List.getElem_mem hlt)
+  · omega
+
+private theorem outputs_shift {n m : ℕ} {c : Code} (offset : ℕ)
+    (hn : n ≤ m) (h : ∀ u ∈ c.2, m ≤ u) :
+    ∀ w ∈ (Circuit.shiftCode n offset c).2, m + offset ≤ w := by
+  intro w hw
+  obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw
+  rw [shiftCodeWire, ite_eq_right (hn.trans (h u hu)).not_gt]
+  exact Nat.add_le_add_right (h u hu) offset
+
+private theorem outputs_append {n : ℕ} {a b : Code}
     (ha : ∀ w ∈ a.2, n ≤ w) (hb : ∀ w ∈ b.2, n ≤ w) :
     ∀ w ∈ (Circuit.appendCode n a b).2, n ≤ w := by
   intro w hw
-  simp only [Circuit.appendCode, List.mem_append, List.mem_map] at hw
-  rcases hw with hw | ⟨u, hu, rfl⟩
-  · exact ha w hw
-  · have := hb u hu
-    simp [shiftCodeWire, show ¬ u < n by omega]; omega
+  rcases List.mem_append.mp hw with h | h
+  · exact ha w h
+  · exact (Nat.le_add_right _ _).trans (outputs_shift (c := b) a.1.length le_rfl hb w h)
 
-private theorem outputs_appendCodes {n k : ℕ} {B : ℕ → List (Op × List ℕ) × List ℕ}
+private theorem outputs_appendCodes {n k : ℕ} {B : ℕ → Code}
     (h : ∀ t < k, ∀ w ∈ (B t).2, n ≤ w) :
     ∀ w ∈ (Circuit.appendCodes n ((List.range k).map B)).2, n ≤ w := by
   induction k with
@@ -136,33 +160,19 @@ theorem allGates_spec {D : Dag W S F}
     ∀ w ∈ (D.code i).2, D.inputs i ≤ w := by
   induction i using Nat.strong_induction_on with
   | _ i ih =>
-    rw [allGates_getD_eq_fold] at h
     rcases hx : D.nodes[i]? with _ | x
-    · rw [D.fold_of_getElem?_eq_none _ _ hx] at h; cases h
-    · rw [D.fold_of_getElem? _ _ hx (fun _ => hD.lt hx) fun _ _ => x.allGatesStep_congr] at h
+    · simp [D.code_of_getElem?_eq_none hx]
+    · rw [hD.allGates_eq hx] at h
       rw [hD.code_eq hx, D.inputs_of_getElem? hx]
-      have ih' (j) (hj : j ∈ x.children) (hfj : D.fold DagNode.allGatesStep false j = true) :=
-        ih j (hD.lt hx hj) (by rwa [allGates_getD_eq_fold])
+      have ih' (j) (hj : j ∈ x.children) := ih j (hD.lt hx hj)
       cases x with
       | leaf | gen => simpa [DagNode.allGatesStep, DagNode.eval, DagNode.inputs] using h
       | comp n d c =>
-        intro w hw
-        simp only [DagNode.eval, Circuit.compCode, List.mem_map] at hw
-        obtain ⟨u, hu, rfl⟩ := hw
-        simp only [DagNode.allGatesStep, Bool.or_eq_true] at h
         obtain ⟨hcn, hdIn⟩ := hA.comp i n d c hx
-        rcases h with hd | hc
-        · have hge := ih' d (by simp [DagNode.children]) hd u hu
-          rw [hdIn] at hge
-          simp only [compCodeWire, show ¬ u < (D.code c).2.length by omega, ↓reduceIte,
-            DagNode.inputs]
-          omega
-        · have hge := ih' c (by simp [DagNode.children]) hc
-          simp only [compCodeWire, DagNode.inputs]
-          split_ifs with hlt
-          · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
-            exact hcn ▸ hge _ (List.getElem_mem hlt)
-          · omega
+        apply outputs_comp (n := n) (d := D.code d) (c := D.code c)
+        exact (Bool.or_eq_true_iff.mp h).imp
+          (fun hd => hdIn ▸ ih' d (by simp [DagNode.children]) hd)
+          (fun hc => hcn ▸ ih' c (by simp [DagNode.children]) hc)
       | append n c d =>
         simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
         obtain ⟨hcn, hdn⟩ := hA.append i n c d hx
@@ -172,22 +182,18 @@ theorem allGates_spec {D : Dag W S F}
       | replicate n k c =>
         intro w hw
         have hcn := hA.replicate i n k c hx
-        simp only [DagNode.eval, Circuit.replicateCode, List.mem_flatMap, List.mem_range,
-          List.mem_map, DagNode.inputs] at hw ⊢
-        obtain ⟨q, hq, u, hu, rfl⟩ := hw
-        have := hcn ▸ ih' c (by simp [DagNode.children]) h u hu
-        simp [replicateWire, show ¬ u < n by omega]; omega
+        obtain ⟨q, _, hv⟩ := List.mem_flatMap.mp hw
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hv
+        have hu' : n ≤ u := hcn ▸ ih' c (by simp [DagNode.children]) h u hu
+        simp [DagNode.inputs, replicateWire, hu'.not_gt, Nat.add_assoc]
       | parallel n p a b =>
-        intro w hw
         simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
         obtain ⟨han, hbp⟩ := hA.parallel i n p a b hx
-        simp only [DagNode.eval, parallelCode_eq_shift, shiftCode, Circuit.appendCode,
-          List.mem_append, List.mem_map, DagNode.inputs] at hw ⊢
-        rcases hw with ⟨u, hu, rfl⟩ | ⟨u, ⟨v, hv, rfl⟩, rfl⟩
-        · have := han ▸ ih' a (by simp [DagNode.children]) h.1 u hu
-          simp [shiftCodeWire, show ¬ u < n by omega]; omega
-        · have := hbp ▸ ih' b (by simp [DagNode.children]) h.2 v hv
-          simp only [shiftCodeWire]; split_ifs <;> omega
+        rw [DagNode.eval, parallelCode_eq_shift, DagNode.inputs]
+        apply outputs_append
+        · exact outputs_shift p le_rfl (han ▸ ih' a (by simp [DagNode.children]) h.1)
+        · rw [Nat.add_comm n p]
+          exact outputs_shift n (Nat.zero_le p) (hbp ▸ ih' b (by simp [DagNode.children]) h.2)
       | wire | subst =>
         simp only [DagNode.allGatesStep, beq_iff_eq] at h
         subst h
@@ -202,39 +208,21 @@ theorem allGates_spec {D : Dag W S F}
           simpa [balancedCode_eq_balancedFold, hA.empty i n op unit fam hx] using
             ih' unit (by simp [DagNode.children]) h
         · subst hk1
-          intro w hw
-          simp only [balancedCode_eq_balancedFold, List.range_one, List.map_singleton,
-            List.balancedFold_singleton, id_eq] at hw
-          simp only [List.all_eq_true, decide_eq_true_eq] at h
-          exact h w hw
-        · intro w hw
-          rw [List.range_eq_range', ← dagBalancedRange,
-            dagBalancedRange_split _ _ _ _ (by omega)] at hw
-          simp only [Circuit.compCode, List.mem_map] at hw
-          obtain ⟨u, hu, rfl⟩ := hw
-          have hge := ih' op (by simp [DagNode.children]) h u hu
+          simpa [balancedCode_eq_balancedFold, List.all_eq_true] using h
+        · rw [List.range_eq_range', ← dagBalancedRange, dagBalancedRange_split _ _ _ _ (by omega)]
+          refine outputs_comp (.inl ?_)
           obtain ⟨hopIn, hfam⟩ := hA.join i n op unit k fam hx (by omega)
           have subLen (lo len : ℕ) (hlen : 0 < len) (hlo : lo < k) :
               (dagBalancedRange n (D.code op) (D.code unit)
                 (DagCodeFamily.member fam) lo len).2.length = (D.code op).2.length := by
             by_cases h1 : len = 1
-            · rw [h1, dagBalancedRange_one]; exact hfam lo hlo
+            · simpa [h1, dagBalancedRange_one] using hfam lo hlo
             · rw [dagBalancedRange, length_balancedCode_outputs _ _ _ (by simp; omega)]
-          have hlen : (Circuit.appendCode n
-              (dagBalancedRange n (D.code op) (D.code unit) (DagCodeFamily.member fam) 0 (k / 2))
-              (dagBalancedRange n (D.code op) (D.code unit) (DagCodeFamily.member fam) (k / 2)
-                (k - k / 2))).2.length = D.inputs op := by
-            rw [length_appendCode_outputs, hopIn]
-            rw [subLen 0 (k / 2) (by omega) (by omega),
-              subLen (k / 2) (k - k / 2) (by omega) (by omega)]
-          rw [compCodeWire, ite_eq_right (by rw [Nat.zero_add, hlen]; omega)]
-          omega
+          rw [length_appendCode_outputs, subLen 0 (k / 2) (by omega) (by omega),
+            Nat.zero_add, subLen (k / 2) (k - k / 2) (by omega) (by omega), ← hopIn]
+          exact ih' op (by simp [DagNode.children]) h
       | propagate count =>
-        intro w hw
-        simp only [DagNode.eval, dagPropagateCode, List.mem_map, List.mem_range,
-          DagNode.inputs] at hw ⊢
-        obtain ⟨j, _, rfl⟩ := hw
-        omega
+        simp [DagNode.eval, dagPropagateCode, DagNode.inputs, two_mul]
 
 end Dag
 
