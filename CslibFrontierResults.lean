@@ -118,6 +118,7 @@ import CslibFrontierResults.Entries.BinaryXorComplexity
 import CslibFrontierResults.Entries.LosslessTwoPort
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.UnificationCompleteness
+import CslibFrontierResults.Entries.DPInformationBounds
 import CslibFrontierResults.Entries.STConnectivity
 import CslibFrontierResults.Entries.SubquadraticEditDistance
 import CslibFrontierResults.Entries.ParityLearningLowerBound
