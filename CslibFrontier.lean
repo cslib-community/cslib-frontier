@@ -4901,6 +4901,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Witness
 public import CslibFrontier.Computability.Distributed.SelfStabilization.DijkstraRing.Counterexamples
 public import CslibFrontier.Algorithms.Lean.Query.Select.Cost
 public import CslibFrontier.Computability.Interactive.GKR.CoreProver
+public import CslibFrontier.Computability.WordRAM.Trace.AugmentedReadTrace
 public import CslibFrontier.Algorithms.WordRAM.MergeSort.Local
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 public import CslibFrontier.Crypto.Computational.MLDSA.Signing
