@@ -97,7 +97,7 @@ private theorem mod3Prog_bnd_le (n : ℕ) (aux : List Bool) :
 
 private theorem dyadicCoinProg_dyadic :
     RandDyadicBounds 2 (sampleProg 1) (State.init []) 3 := by
-  refine RandDyadicBounds.of_queriesSatisfy_eq isDyadicBound_one ?_
+  refine RandDyadicBounds.of_queriesSatisfy_eq isDyadicDraw_one ?_
   rw [runRand_sampleProg_eq (by simp [Fits])]
   dsimp only [ProbComp.unifFin]
   exact (OracleComp.QueriesSatisfy.query (p := fun x => x = 1) rfl).bind fun _ => .pure _
@@ -215,10 +215,10 @@ private theorem mod3Prog_bits_approx :
           runRand (2 * (Nat.size l.length + 1)) (sampleProg 2) 3
             (.running (State.init (l.map Bool.toNat)))))
         (ProbComp.eval (sim l)) ((3 : ℝ≥0∞) / 2 ^ 4) := by
-  have hsteps : ComputableInO (fun _ : List Bool => 3) encBits encNat
+  have hsteps : ComputableInOWithOutput (fun _ : List Bool => 3) encBits encNat
       (fun l => l.length) (fun l => l.length) :=
     (ComputableInDegree.const (encIn := encBits) (encMid := encNat) 3).inO_one
-  have hprec : ComputableInO (fun _ : List Bool => 4) encBits encUnary
+  have hprec : ComputableInOWithOutput (fun _ : List Bool => 4) encBits encUnary
       (fun l => l.length) (fun l => l.length) :=
     (ComputableInDegree.const (encIn := encBits) (encMid := encUnary) 4).inO_one
   simpa using exists_sim_computesInTimeOn_and_closeTo_bits

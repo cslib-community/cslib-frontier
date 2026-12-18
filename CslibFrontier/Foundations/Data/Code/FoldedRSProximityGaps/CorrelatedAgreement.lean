@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Attach
@@ -633,7 +634,7 @@ theorem frs_ca_low_degree_curve {F : Type*} [Field F] [DecidableEq F]
               have := congr_arg (fun f : Fin 1 →₀ ℕ => f 0) heq
               simp only [Finsupp.single_eq_same] at this
               exact h (Fin.ext this)
-            simp [h, hne]
+            simp [h, hne.symm]
         simp_rw [hterm] at hcoeff
         simpa using hcoeff
       deg_le := fun b => by

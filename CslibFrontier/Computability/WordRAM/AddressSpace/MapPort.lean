@@ -22,10 +22,8 @@ Overlaying `x.addressSpaces` onto an arbitrary host store `base` via
 `Set.range f`, matches `Op.eval` exactly, and transports both `CodeExecPeak` and `CodeExecDist`
 with zero step overhead and peak-frontier bound `embedPeak f base peak₁`.
 
-All definitions and theorems are universe-polymorphic over `ι₁ : Type u` and `ι₂ : Type v`, and
-this module stays independent of `CslibFrontier.DataStructure` and
-`CslibFrontier.Computability.WordRAM.Resizable`. It is original infrastructure for tracking issue
-`#13293`.
+All definitions and theorems are universe-polymorphic over `ι₁ : Type u` and `ι₂ : Type v`. This
+module is original infrastructure and stays independent of `CslibFrontier.DataStructure`.
 
 ## Main definitions
 
@@ -39,8 +37,8 @@ this module stays independent of `CslibFrontier.DataStructure` and
   reads exactly.
 * `Cslib.WordRAM.AddressSpace.Op.eval_mapPort`: exact data-instruction evaluation commutation on
   embedded states for injective `f`.
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapPort`: zero-overhead transport of demonic structured
-  execution preserving every host port outside `Set.range f`.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapPort`: zero-overhead transport of deterministic
+  structured execution preserving every host port outside `Set.range f`.
 * `Cslib.WordRAM.AddressSpace.CodeExecDist.mapPort`: zero-overhead transport of distributional
   structured execution (including `loop_geometric`) preserving every host port outside
   `Set.range f`.
@@ -125,7 +123,7 @@ private theorem extend_frontier_le (f : ι₁ → ι₂) (base : AddressSpaceSto
   have hatom (a : Atom σ₁ B r) : (a.mapPort f hle).ReadsWidth ↔ a.ReadsWidth := by
     cases a with
     | op o => cases o <;> simp [Atom.mapPort, Op.mapPort, Atom.ReadsWidth, Op.ReadsWidth]
-    | grow | rand => rfl
+    | rand => rfl
   induction c <;>
     simp_all [Code.mapPort, Cslib.Program.Code.map, Code.ReadsWidth, or_and_right, exists_or]
 
@@ -160,6 +158,14 @@ theorem Op.eval_mapPort [DecidableEq ι₁] [DecidableEq ι₂]
     simp only [Op.mapPort, Op.eval, Data.embedPort, hf.extend_apply, Option.map_map]
     exact congrArg (Option.map · _)
       (funext fun bank => congrArg (Data.mk x.regs) (hf.extend_update _ _ t bank).symm)
+  | grow d t _ =>
+    by_cases hfit : Fits w ((x.addressSpaces t).frontier + 1)
+    · simp only [Op.mapPort, Op.eval, Data.embedPort, hf.extend_apply, hfit, ↓reduceIte,
+        Option.map_map]
+      exact congrArg (Option.map · _) (funext fun bank => by
+        simp only [Function.comp_apply, Data.embedPort, Data.set, Data.setAddressSpace,
+          hf.extend_update])
+    · simp [Op.mapPort, Op.eval, Data.embedPort, hf.extend_apply, hfit]
   | addressSpaceLen d t =>
     simpa only [Op.mapPort, Op.eval, Data.embedPort, hf.extend_apply] using
       put_embedPort f base w x d (x.addressSpaces t).frontier
@@ -180,10 +186,6 @@ theorem CodeExecPeak.mapPort [DecidableEq ι₁] [DecidableEq ι₂]
     (fun a => embedPeak_frontier f base a.addressSpaces) (embedPeak_max f base)
     (fun o _ _ he => ⟨o.mapPort f hle, rfl,
       (Op.eval_mapPort f hf hle base w o _).trans (congrArg (Option.map _) he)⟩)
-    (fun d t ht =>
-      let ⟨_, hgrow, _⟩ := hle t
-      ⟨d, f t, hgrow ht, rfl, fun a => hf.extend_apply a.addressSpaces base t, fun a bank => by
-        simp only [Data.embedPort, Data.set, Data.setAddressSpace, hf.extend_update]⟩)
     (fun _ _ => Iff.rfl)
 
 /-- Lift a `CodeExecDist` derivation along an injective port embedding `f`, keeping every port
