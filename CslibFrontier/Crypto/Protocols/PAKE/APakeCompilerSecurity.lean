@@ -27,34 +27,30 @@ numbered theorems of uninspected papers is claimed.
 
 ## Main results
 
-* **`PC` exchange (§8.1.1–§8.1.2):** `SeededKEM` models deterministic
-  `KEM.DeriveKeyPair(DeriveKEMSeed(seed, kem_blind))` over `Cslib.Crypto.KEM`, with
-  `pcEncryptPayload`/`pcDecryptPayload`, `pcChallengeOfEnc`/`pcChallenge`, `pcRespond`, and
-  `pcVerify` satisfying exact completeness (`pc_honest_complete`).
-* **Exact OTP masking (`pc_encC_uniform_of_uniform_otp`):** Under a uniform OTP mask from
-  `KDF(SK, "OTP")`, `enc_c = (ct || kem_blind) ⊕ r` is identically uniform, hiding both `ct` and
-  `kem_blind` (§8.1.2, §11.6).
-* **Pre-compromise security (ideal uniform `SK ← U(BitString bSk)`, §8.1.2):** In a
-  domain-separated lazy ROM (`tagOtp`, `tagPc`), session-key indistinguishability holds with
-  advantage `≤ qMax / 2 ^ bSk` (`apake_preCompromise_keyInd_le`), server-impersonation
-  (`client_confirm` forgery against `pcRespond`) succeeds with probability
-  `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc` (`apake_preCompromise_clientConfirm_auth_le`), and
-  client-impersonation (`server_confirm` forgery after observing `PC.Challenge`, checked by
-  `pcVerify`) succeeds with probability `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc`
-  (`apake_preCompromise_serverConfirm_auth_le`).
-* **Post-compromise security (stolen verifier `(v, pk, kem_blind)` and known `SK`, §8.1 & §11.5):**
-  Single-session `IND-CPA` reductions for session-key secrecy (`apake_postCompromise_keyInd_le`:
-  `Adv ≤ indCpaAdvantage + qMax / |K|`) and client impersonation
-  (`apake_postCompromise_clientAuth_le`: `≤ indCpaAdvantage + qMax / |K| + 1 / 2 ^ bKc`), with
-  fixed-parameter `IsPPTOn` certificates (`isPPTOn_apakeKemDistinguisher`,
-  `isPPTOn_apakeKemForgeDistinguisher`).
-* **Scope caveats:** (1) Post-compromise reductions are single-session `IND-CPA` without a client
-  `PC.Respond` decapsulation oracle (§11.5 requires `IND-CCA` when a decapsulation oracle is
-  exposed); (2) post-compromise games fix `v` independently of `sampleSeed` (reflecting an
-  uninverted KSF as in §11.5); (3) §8.1.2's public deterministic output transcript hash
-  `th_out = TH("PC", ...)` is omitted from the simplified ROM games; (4) family-uniform `IsPPTOn`
-  lifting over a security parameter `n : ℕ` and multi-session UC/QROM extraction remain open in
-  `#18075`.
+* `SeededKEM`, `pcEncryptPayload`, `pcDecryptPayload`, `pcChallengeOfEnc`, `pcChallenge`,
+  `pcRespond`, `pcVerify`, and `pc_honest_complete`: deterministic `KEM.DeriveKeyPair` over
+  `Cslib.Crypto.KEM` and exact completeness of the §8.1.1–§8.1.2 Password Confirmation exchange.
+* `pc_encC_uniform_of_uniform_otp`: exact OTP masking under a uniform mask from `KDF(SK, "OTP")`,
+  making `enc_c = (ct || kem_blind) ⊕ r` identically uniform and hiding both `ct` and `kem_blind`
+  (§8.1.2, §11.6).
+* `apake_preCompromise_keyInd_le`, `apake_preCompromise_clientConfirm_auth_le`, and
+  `apake_preCompromise_serverConfirm_auth_le`: pre-compromise lazy-ROM security under ideal
+  uniform `SK ← U(BitString bSk)` (`tagOtp`, `tagPc`) with session-key advantage `≤ qMax / 2 ^ bSk`
+  and server/client impersonation bounds `≤ qMax / 2 ^ bSk + 1 / 2 ^ bKc` (§8.1.2).
+* `apake_postCompromise_keyInd_le`, `apake_postCompromise_clientAuth_le`,
+  `isPPTOn_apakeKemDistinguisher`, and `isPPTOn_apakeKemForgeDistinguisher`: post-compromise
+  single-session IND-CPA reductions given stolen verifier `(v, pk, kem_blind)` and known `SK`
+  (`Adv ≤ indCpaAdvantage + qMax / |K|` and `≤ indCpaAdvantage + qMax / |K| + 1 / 2 ^ bKc`), with
+  fixed-parameter `IsPPTOn` certificates (§8.1, §11.5).
+
+### Scope caveats
+
+(1) Post-compromise reductions are single-session IND-CPA without a client `PC.Respond`
+decapsulation oracle (§11.5 requires IND-CCA when a decapsulation oracle is exposed);
+(2) post-compromise games fix `v` independently of `sampleSeed` (reflecting an uninverted KSF as in
+§11.5); (3) §8.1.2's public deterministic output transcript hash `th_out = TH("PC", ...)` is
+omitted from the simplified ROM games; (4) family-uniform `IsPPTOn` lifting over a security
+parameter `n : ℕ` and multi-session UC/QROM extraction remain open in `#18075`.
 
 ## References
 
