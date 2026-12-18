@@ -210,13 +210,6 @@ private theorem gridSourceRoute_length_ge_two (F : Formula n) {x : ℕ} {r : Rou
     | internal _ _ arc => exact arc.length_ge_two_of_subset subset_rfl
     | station positive => exact complementStationRoute_length_ge_two F v positive true
 
-private theorem directedGraph_endpoints_declared (F : Formula n) {e : ℕ × ℕ}
-    (he : e ∈ (directedGraph F).edges) :
-    e.1 ∈ (directedGraph F).vertices ∧ e.2 ∈ (directedGraph F).vertices := by
-  rw [directedGraph_edges] at he
-  obtain ⟨⟨⟨u, _⟩, v⟩, _, rfl⟩ := List.mem_map.mp he
-  exact ⟨mem_listed_vertex.mpr u.isLt, mem_listed_vertex.mpr v.isLt⟩
-
 private theorem gridDrawing_position_lookup (F : Formula n) {v : ℕ}
     (hv : v ∈ (directedGraph F).vertices) :
     (gridDrawing F).positions[v]? =
