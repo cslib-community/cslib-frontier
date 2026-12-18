@@ -32,7 +32,7 @@ Concrete checked instances for:
 2. `Cslib.Probability.renyiMoment` and `Cslib.Probability.PMF.renyiDiv`: exact order-`2` value
    `log (7 / 3)` on Bernoulli `(3 / 4, 1 / 4)` vs `(1 / 4, 3 / 4)` via `renyiDiv_of_ne_top`,
    off-support `⊤` behavior via `renyiDiv_eq_top_iff`, data processing (`renyiDiv_bind_le`,
-   `renyiDiv_map_le`, `renyiDiv_map_of_injective`), definiteness (`renyiDiv_eq_zero_iff`),
+   `renyiDiv_map_of_injective`), definiteness (`renyiDiv_eq_zero_iff`),
    order monotonicity (`renyiDiv_mono`), pointwise ratio bound (`renyiDiv_le_of_apply_le`),
    adaptive two-stage composition (`renyiDiv_bind_pair_le`), sharp and Markov hockey-stick
    conversions (`hockeyStick_le_of_renyiDiv_le_sharp`, `hockeyStick_le_of_renyiDiv_le_sharp_eps`,
@@ -339,6 +339,8 @@ example :
         ENNReal.ofReal (Real.log (7 / 3))) ∧
     renyiDiv 2 ((coin threeQuarterProb).map fun _ => (0 : ℕ))
         ((coin quarterProb).map fun _ => (0 : ℕ)) = 0 ∧
+    renyiDiv 2 ((coin threeQuarterProb).map Option.some) ((coin quarterProb).map Option.some) =
+      ENNReal.ofReal (Real.log (7 / 3)) ∧
     renyiDiv 2
         ((coin threeQuarterProb).bind fun b₁ =>
           (if b₁ then coin threeQuarterProb else coin quarterProb).bind fun b₂ =>
@@ -368,10 +370,11 @@ example :
           renyiDiv_map_of_injective 2 _ _ (Function.Involutive.injective Bool.not_not)
       _ = ENNReal.ofReal (Real.log (7 / 3)) := hbase
   have hlog_nn : 0 ≤ Real.log (7 / 3) := Real.log_nonneg (by norm_num)
-  refine ⟨fun K => (renyiDiv_bind_le one_lt_two _ _ K).trans_eq hbase, ?_, ?_, ?_⟩
+  refine ⟨fun K => (renyiDiv_bind_le one_lt_two _ _ K).trans_eq hbase, ?_, ?_, ?_, ?_⟩
   · change renyiDiv 2 ((coin threeQuarterProb).map (Function.const Bool (0 : ℕ)))
       ((coin quarterProb).map (Function.const Bool (0 : ℕ))) = 0
     rw [_root_.PMF.map_const, _root_.PMF.map_const, renyiDiv_self]
+  · exact (renyiDiv_map_of_injective 2 _ _ (Option.some_injective Bool)).trans hbase
   · have hpair := renyiDiv_bind_pair_le one_lt_two (coin threeQuarterProb) (coin quarterProb)
       (K := fun b₁ => if b₁ then coin threeQuarterProb else coin quarterProb)
       (L := fun b₁ => if b₁ then coin quarterProb else coin threeQuarterProb)

@@ -69,9 +69,9 @@ neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. F
   [Mironov2017, Proposition 1].
 * `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp`,
   `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp_eps`,
-  `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le`: sharp and Markov conversions from Rényi
-  divergence to `hockeyStick` divergence [CanonneKamathSteinke2020, Proposition 12; Mironov2017,
-  Proposition 3].
+  `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le`: distribution-level sharp and Markov
+  conversions from Rényi divergence to `hockeyStick` divergence (steps toward
+  [CanonneKamathSteinke2020, Proposition 12; Mironov2017, Proposition 3]).
 
 ## References
 
@@ -459,8 +459,8 @@ theorem renyiDiv_bind_pair_le {α : ℝ} (hα : 1 < α) (p q : PMF X) {K L : X �
     _ = ENNReal.ofReal (Real.exp ((α - 1) * (ε₁ + ε₂))) := by
         rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, mul_add]
 
-/-- **Sharp conversion from Rényi divergence to hockey-stick divergence**
-[CanonneKamathSteinke2020, Proposition 12, eq. (12)]: if `1 < α`, `0 ≤ τ`, and
+/-- **Distribution-level sharp Rényi-to-hockey-stick bound** (distribution-level step toward
+[CanonneKamathSteinke2020, Proposition 12, eq. (12)]): if `1 < α`, `0 ≤ τ`, and
 `renyiDiv α p q ≤ ofReal τ`, then
 `hockeyStick (exp ε) p q ≤ ofReal (exp ((α - 1) * (τ - ε)) / (α - 1) * (1 - 1 / α) ^ α)`. -/
 theorem hockeyStick_le_of_renyiDiv_le_sharp {α τ : ℝ} (hα : 1 < α) (hτ : 0 ≤ τ) (ε : ℝ)
@@ -494,8 +494,8 @@ theorem hockeyStick_le_of_renyiDiv_le_sharp {α τ : ℝ} (hα : 1 < α) (hτ : 
           ← Real.exp_add, show -((α - 1) * ε) + (α - 1) * τ = (α - 1) * (τ - ε) by ring]
         field_simp
 
-/-- **Sharp `ε`-form conversion from Rényi divergence to hockey-stick divergence**
-[CanonneKamathSteinke2020, Proposition 12, eq. (13)]: if `1 < α`, `0 ≤ τ`, `0 < δ`, and
+/-- **Distribution-level sharp `ε`-form Rényi-to-hockey-stick bound** (distribution-level step
+toward [CanonneKamathSteinke2020, Proposition 12, eq. (13)]): if `1 < α`, `0 ≤ τ`, `0 < δ`, and
 `renyiDiv α p q ≤ ofReal τ`, then `hockeyStick (exp ε') p q ≤ ofReal δ` for
 `ε' = τ + (log (1 / δ) + (α - 1) * log (1 - 1 / α) - log α) / (α - 1)`. -/
 theorem hockeyStick_le_of_renyiDiv_le_sharp_eps {α τ δ : ℝ} (hα : 1 < α) (hτ : 0 ≤ τ)

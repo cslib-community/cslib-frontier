@@ -48,9 +48,9 @@ divergence* `hockeyStick c p q = ∑' a, (p a - c * q a)` is the total truncated
 * `Cslib.Probability.tsum_tsub_le_mul_rpow_tsum`,
   `Cslib.Probability.tsum_tsub_le_sharp_mul_rpow_tsum`,
   `Cslib.Probability.PMF.hockeyStick_le_mul_rpow_tsum`,
-  `Cslib.Probability.PMF.hockeyStick_le_sharp_mul_rpow_tsum`: Markov and sharp weighted-AM-GM
-  conversions from power-ratio moments to truncated excess / hockey-stick divergence
-  [CanonneKamathSteinke2020, Proposition 12].
+  `Cslib.Probability.PMF.hockeyStick_le_sharp_mul_rpow_tsum`: Markov and weighted-AM-GM
+  power-ratio moment bounds for truncated excess / hockey-stick divergence (the analytic step
+  underlying [CanonneKamathSteinke2020, Proposition 12]).
 
 ## References
 
@@ -69,8 +69,9 @@ section MomentBound
 
 variable {α : Type*}
 
-/-- Sharp pointwise bound for likelihood ratios [CanonneKamathSteinke2020, Proposition 12]: for
-`t > 0`, `p - exp ε' · q ≤ exp (-t ε') / (t + 1) · (t / (t + 1)) ^ t · p · (p / q) ^ t`. -/
+/-- Pointwise weighted-AM-GM likelihood-ratio step (used in the proof of
+[CanonneKamathSteinke2020, Proposition 12]): for `t > 0`,
+`p - exp ε' · q ≤ exp (-t ε') / (t + 1) · (t / (t + 1)) ^ t · p · (p / q) ^ t`. -/
 private theorem tsub_mul_exp_le_sharp_mul_rpow {t : ℝ} (ht : 0 < t) (ε' : ℝ) (p q : ℝ≥0∞) :
     p - ENNReal.ofReal (Real.exp ε') * q ≤
       ENNReal.ofReal (Real.exp (-(t * ε')) / (t + 1) * (t / (t + 1)) ^ t) * (p * (p / q) ^ t) := by
@@ -144,8 +145,8 @@ private theorem tsub_mul_exp_le_mul_rpow {t : ℝ} (ht : 0 ≤ t) (ε' : ℝ) (p
               ((div_le_one ht1).mpr (by linarith)) ht_pos.le
       _ = Real.exp (-(t * ε')) := by ring
 
-/-- **Sharp conversion from power-ratio moments to truncated excess** [CanonneKamathSteinke2020,
-Proposition 12]: for `t > 0` and any mass functions `p, q : α → ℝ≥0∞`,
+/-- **Power-ratio moment bound for truncated excess** (analytic step toward
+[CanonneKamathSteinke2020, Proposition 12]): for `t > 0` and any mass functions `p, q : α → ℝ≥0∞`,
 `∑' a, (p a - exp ε' · q a)` is bounded by
 `exp (-t ε') / (t + 1) · (t / (t + 1)) ^ t · ∑' a, p a · (p a / q a) ^ t`. -/
 theorem tsum_tsub_le_sharp_mul_rpow_tsum {t : ℝ} (ht : 0 < t) (ε' : ℝ) (p q : α → ℝ≥0∞) :
@@ -355,8 +356,8 @@ theorem hockeyStick_bind_pair_le {c₁ c₂ : ℝ≥0∞} (hc₁ : c₁ ≠ ⊤)
     _ = c₁ * c₂ * ∑' a, q a * B a + (hockeyStick c₁ p q + δ₂) := by
         simp only [add_assoc, mul_left_comm _ c₂, ENNReal.tsum_mul_left, mul_assoc]
 
-/-- **Sharp conversion** for `PMF`s [CanonneKamathSteinke2020, Proposition 12]: for `t > 0`,
-`hockeyStick (exp ε') p q` is bounded by
+/-- **Power-ratio moment bound for `PMF` hockey-stick divergence** (analytic step toward
+[CanonneKamathSteinke2020, Proposition 12]): for `t > 0`, `hockeyStick (exp ε') p q` is bounded by
 `exp (-t ε') / (t + 1) · (t / (t + 1)) ^ t · ∑' a, p a · (p a / q a) ^ t`. -/
 theorem hockeyStick_le_sharp_mul_rpow_tsum {t : ℝ} (ht : 0 < t) (ε' : ℝ) (p q : PMF α) :
     hockeyStick (ENNReal.ofReal (Real.exp ε')) p q ≤
