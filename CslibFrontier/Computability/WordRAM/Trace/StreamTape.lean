@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # A fixed native reader for the public job command tape
