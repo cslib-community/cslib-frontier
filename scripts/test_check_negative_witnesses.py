@@ -79,6 +79,13 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem p_reduction (hn : 0 < n) : Game.succProbability (toyForgingGame n) ≤ Game.succProbability (otherGame n) := rfl",
             "theorem p_zero_collapse : Game.SuccWithin (fun a _ => toyForgingGame a) Within (fun _ _ => 0) := rfl",
             "theorem p_body_only_neg : ¬ False := by let _ := toyForgingGame 0; exact id",
+            "theorem p_trivial_neg (g := toyForgingGame 0) : ¬ False := id",
+            "theorem p_trivial_false_arrow (g := toyForgingGame 0) : False -> False := id",
+            "theorem p_nested_exists_and : (∃ c, 1 ≤ c ∧ Game.IndistinguishableWithin (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) Within (fun _ _ => 0)) ∧ True := rfl",
+            "theorem p_ascii_arrow : 0 < n -> Game.succProbability (toyForgingGame n) ≤ 1 := rfl",
+            "theorem p_or_eq_one : True ∨ Game.succProbability (toyForgingGame 0) = 1 := Or.inl trivial",
+            "theorem p_neg_or_true : ¬ Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) ∨ True := Or.inr trivial",
+            "theorem p_iff_rfl : Game.succProbability (toyForgingGame 0) = 1 ↔ Game.succProbability (toyForgingGame 0) = 1 := Iff.rfl",
             "theorem p_sorry : Game.succProbability (toyForgingGame 0) = 1 := by sorry",
         ]
         # Verify EVERY probe individually AND all together fail to witness `toyForgingGame`.
@@ -101,10 +108,12 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem attack_forall_eq_one : ∀ n > 0, Game.succProbability (toyForgingGame n) = 1 := fun _ _ => rfl",
             "theorem attack_exists_eq_one : ∃ a, Game.advantage (toyForgingGame a) (PMF.pure false) = 1 := rfl",
             "theorem attack_gt_zero : Game.succProbability (toyForgingGame 0) > 0 := rfl",
+            "theorem attack_gt_half : Game.succProbability (toyForgingGame 0) > 1 / 2 := rfl",
             "theorem attack_lt_zero : 0 < Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
             "theorem attack_ne_zero : Game.succProbability (toyForgingGame 0) ≠ 0 := rfl",
             "theorem attack_lower : 1 / 2 ≤ Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
             "theorem attack_pure : toyForgingGame 0 = PMF.pure true := rfl",
+            "theorem attack_ascii_neg : Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) -> False := rfl",
             "theorem attack_conj : True ∧ ¬ Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) := rfl",
             "private example : Game.succProbability (toyForgingGame 0) = 1 := rfl",
         ]

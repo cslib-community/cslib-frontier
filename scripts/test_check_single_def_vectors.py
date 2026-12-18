@@ -193,6 +193,59 @@ class SingleDefVectorsTests(unittest.TestCase):
         code, _, err = self.run_main("--base", self.base_sha)
         self.assertEqual((code, err), (0, ""))
 
+    def test_catalog_catches_cross_module_drift_and_partial_local_shadow(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoSBox.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.DemoAES\ndef sbox (b : Nat) : Nat := b\nend Cslib.Crypto.DemoAES\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Primitives/ToyCopy.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.ToyCopy\ndef hash (xs : List Nat) : Nat := 0\nend Cslib.Crypto.ToyCopy\n",
+        )
+        # Cross-module drift: test imports DemoSBox + ToyCopy (NOT DemoHash), and checks
+        # ToyCopy.hash under the short name `hash`. Target `DemoHash.hash` must be skipped!
+        self.write(
+            "CslibFrontierTests/Crypto/CatalogCrossDrift.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoSBox\n"
+            "import CslibFrontier.Crypto.Primitives.ToyCopy\n"
+            "open Cslib.Crypto.ToyCopy\n"
+            "#guard hash [1] == 0\n",
+        )
+        self.write(
+            "results/standards-cat-drift.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **Cross** | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) (`hash`), "
+            "[DemoSBox.lean](../CslibFrontier/Crypto/Primitives/DemoSBox.lean) (`sbox`) "
+            "| [CatalogCrossDrift.lean](../CslibFrontierTests/Crypto/CatalogCrossDrift.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("two_definition_drift", err)
+
+        # Partial local shadow: one verified guard on canonical `Cslib.Crypto.DemoHash.hash` MUST
+        # NOT swallow a second guard that calls a locally shadowed `private def hash`.
+        self.write(
+            "CslibFrontierTests/Crypto/CatalogPartialShadow.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "private def hash (xs : List Nat) : Nat := 999\n"
+            "#guard Cslib.Crypto.DemoHash.hash [1] == 1\n"
+            "#guard hash [1] == 999\n",
+        )
+        self.write(
+            "results/standards-cat-drift.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **Partial** | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) (`hash`) "
+            "| [CatalogPartialShadow.lean](../CslibFrontierTests/Crypto/CatalogPartialShadow.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("two_definition_drift", err)
+        self.assertIn("shadows", err)
+
     def test_import_all_variants_and_transitive_import_reachability(self) -> None:
         self.write(
             "CslibFrontier/Crypto/Primitives/Other.lean",

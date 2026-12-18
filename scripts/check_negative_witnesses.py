@@ -417,25 +417,66 @@ def _strip_leading_let(s: str) -> str | None:
     return None
 
 
-def _strip_leading_implication(s: str) -> str | None:
-    """Strip one leading top-level `H → C` unless `C` is `False` (which is a negation)."""
+def _find_top_level_arrow(s: str, start: int = 0) -> tuple[int, int] | None:
+    """Return `(start, end)` of the first top-level `→` or ASCII `->` outside brackets, or `None`."""
     depth = 0
-    for i, ch in enumerate(s):
+    n = len(s)
+    i = start
+    while i < n:
+        ch = s[i]
         if ch in "([{⟨⦃":
             depth += 1
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
-        elif depth == 0 and ch == "→":
-            tail = _unwrap_outer_parens(s[i + 1:])
-            if _FALSE_ONLY_RE.match(tail):
-                return None
-            return s[i + 1:].strip()
+        elif depth == 0:
+            if ch == "→":
+                return i, i + 1
+            if ch == "-" and i + 1 < n and s[i + 1] == ">" and (i == 0 or s[i - 1] not in ("<", "-")):
+                return i, i + 2
+        i += 1
     return None
 
 
+def _has_top_level_logic_connective(s: str, *, allow_arrow: bool = False) -> bool:
+    """Whether `s` contains a top-level `∨`, `↔`, `<->`, `∧`, or (unless `allow_arrow`) `→`/`->`."""
+    depth = 0
+    n = len(s)
+    i = 0
+    while i < n:
+        ch = s[i]
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            if ch in ("∨", "↔", "∧"):
+                return True
+            if ch == "<" and s.startswith("<->", i):
+                return True
+            if not allow_arrow:
+                if ch == "→":
+                    return True
+                if ch == "-" and i + 1 < n and s[i + 1] == ">" and (i == 0 or s[i - 1] not in ("<", "-")):
+                    return True
+        i += 1
+    return False
+
+
+def _strip_leading_implication(s: str) -> str | None:
+    """Strip one leading top-level `H → C` / `H -> C` unless `C` is `False` (which is a negation)."""
+    arrow = _find_top_level_arrow(s)
+    if arrow is None:
+        return None
+    _, end = arrow
+    tail = _unwrap_outer_parens(s[end:])
+    if _FALSE_ONLY_RE.match(tail):
+        return None
+    return s[end:].strip()
+
+
 def _strip_proposition_shell(prop: str) -> str:
-    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and `H →`
-    implication hypotheses (preserving `P → False`)."""
+    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and `H →` / `H ->`
+    implication hypotheses (preserving `P → False` / `P -> False`)."""
     s = prop.strip()
     for _ in range(32):
         prev = s
@@ -459,28 +500,43 @@ def _strip_proposition_shell(prop: str) -> str:
 
 
 def _split_top_level_and(prop: str) -> list[str]:
-    """Split a proposition on top-level `∧` into stripped conjuncts."""
-    s = _strip_proposition_shell(prop)
-    parts: list[str] = []
-    depth = 0
-    start = 0
-    for i, ch in enumerate(s):
-        if ch in "([{⟨⦃":
-            depth += 1
-        elif ch in ")]}⟩⦄":
-            depth = max(0, depth - 1)
-        elif depth == 0 and ch == "∧":
-            parts.append(_strip_proposition_shell(s[start:i]))
-            start = i + 1
-    parts.append(_strip_proposition_shell(s[start:]))
-    return [p for p in parts if p]
+    """Recursively strip proposition shells and split on top-level `∧` until no conjunct has one."""
+    work: list[str] = [prop]
+    out: list[str] = []
+    while work:
+        cur = _strip_proposition_shell(work.pop())
+        if not cur:
+            continue
+        parts: list[str] = []
+        depth = 0
+        start = 0
+        for i, ch in enumerate(cur):
+            if ch in "([{⟨⦃":
+                depth += 1
+            elif ch in ")]}⟩⦄":
+                depth = max(0, depth - 1)
+            elif depth == 0 and ch == "∧":
+                parts.append(cur[start:i].strip())
+                start = i + 1
+        if parts:
+            parts.append(cur[start:].strip())
+            for part in reversed(parts):
+                if part:
+                    work.append(part)
+        else:
+            out.append(cur)
+    return out
 
 
 def _split_top_level_relation(expr: str) -> tuple[str, str, str] | None:
-    """Split `expr` on its top-level binary relation (`=`, `≠`, `≤`, `≥`, `<`, `>`), or `None`."""
+    """Split `expr` on its unique top-level binary relation (`=`, `≠`, `≤`, `≥`, `<`, `>`),
+    returning `None` if any top-level logic connective or multiple top-level relations appear."""
+    if _has_top_level_logic_connective(expr, allow_arrow=False):
+        return None
     depth = 0
     n = len(expr)
     i = 0
+    found: list[tuple[int, str, int]] = []
     while i < n:
         ch = expr[i]
         if ch in "([{⟨⦃":
@@ -491,18 +547,23 @@ def _split_top_level_relation(expr: str) -> tuple[str, str, str] | None:
             prev_ch = expr[i - 1] if i > 0 else ""
             next_ch = expr[i + 1] if i + 1 < n else ""
             if ch in ("≠", "≤", "≥"):
-                return expr[:i].strip(), ch, expr[i + 1:].strip()
-            if ch == "=":
+                found.append((i, ch, i + 1))
+            elif ch == "=":
                 if prev_ch not in (":", "!", "<", ">", "=") and next_ch not in ("=", ">"):
-                    return expr[:i].strip(), "=", expr[i + 1:].strip()
+                    found.append((i, "=", i + 1))
             elif ch == "<":
                 if prev_ch not in ("<", "-") and next_ch not in ("=", "<", ";", "-"):
-                    return expr[:i].strip(), "<", expr[i + 1:].strip()
+                    found.append((i, "<", i + 1))
             elif ch == ">":
                 if prev_ch not in ("=", ">", "-", ";") and next_ch not in ("=", ">"):
-                    return expr[:i].strip(), ">", expr[i + 1:].strip()
+                    found.append((i, ">", i + 1))
+            if len(found) > 1:
+                return None
         i += 1
-    return None
+    if len(found) != 1:
+        return None
+    start, op, end = found[0]
+    return expr[:start].strip(), op, expr[end:].strip()
 
 
 def _is_prob_or_game_expr(expr: str) -> bool:
@@ -532,20 +593,28 @@ def _is_explicit_positive_const(expr: str) -> bool:
 
 
 def _conjunct_is_top_level_negation(c: str) -> bool:
-    if _TOP_NEG_START_RE.match(c):
+    m = _TOP_NEG_START_RE.match(c)
+    if m:
+        if _has_top_level_logic_connective(c, allow_arrow=False):
+            return False
+        inner = _unwrap_outer_parens(c[m.end():])
+        if not inner or _FALSE_ONLY_RE.match(inner):
+            return False
         return True
-    # Check top-level `P → False`.
-    depth = 0
-    for i, ch in enumerate(c):
-        if ch in "([{⟨⦃":
-            depth += 1
-        elif ch in ")]}⟩⦄":
-            depth = max(0, depth - 1)
-        elif depth == 0 and ch == "→":
-            tail = _unwrap_outer_parens(c[i + 1:])
-            if _FALSE_ONLY_RE.match(tail):
-                return True
-    return False
+    # Check top-level `P → False` / `P -> False` (with no other top-level connectives).
+    if _has_top_level_logic_connective(c, allow_arrow=True):
+        return False
+    arrow = _find_top_level_arrow(c)
+    if arrow is None:
+        return False
+    start, end = arrow
+    if _find_top_level_arrow(c, end) is not None:
+        return False
+    lhs = _unwrap_outer_parens(c[:start])
+    rhs = _unwrap_outer_parens(c[end:])
+    if not lhs or _FALSE_ONLY_RE.match(lhs):
+        return False
+    return _FALSE_ONLY_RE.match(rhs) is not None
 
 
 def _conjunct_is_attack_bound(c: str) -> bool:
@@ -562,7 +631,7 @@ def _conjunct_is_attack_bound(c: str) -> bool:
             return True
         return False
     if op == ">":
-        return lhs_pg and _is_exact_zero(rhs)
+        return lhs_pg and (_is_exact_zero(rhs) or _is_explicit_positive_const(rhs))
     if op == "<":
         return (_is_exact_zero(lhs) or _is_explicit_positive_const(lhs)) and rhs_pg
     if op == "≠":

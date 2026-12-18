@@ -740,14 +740,18 @@ def parse_lean_file(rel_path: str, text: str) -> ParsedLeanFile:
     _, syntax = masks(text)
     imports = set(_IMPORT_LINE_RE.findall(syntax))
 
-    # Extract `#guard` commands directly from `command_starts` so comments/strings stay masked.
+    # Extract `#guard` commands directly from `command_starts` in O(n) with monotonic line counts.
     guards: list[GuardCmd] = []
     starts = command_starts(syntax) + [len(syntax)]
+    cur_line = 1
+    counted_to = 0
     for start, end in zip(starts, starts[1:]):
         chunk = syntax[start:end].lstrip()
         if _GUARD_CMD_RE.match(chunk):
-            line_no = syntax.count("\n", 0, start) + 1
-            guards.append(GuardCmd(file=rel_path, line=line_no, expr=chunk[len("#guard"):]))
+            if start > counted_to:
+                cur_line += syntax.count("\n", counted_to, start)
+                counted_to = start
+            guards.append(GuardCmd(file=rel_path, line=cur_line, expr=chunk[len("#guard"):]))
 
     decls: list[LeanDecl] = []
     for cmd in cer.commands(text):
@@ -1439,9 +1443,11 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
         if any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
             native_decide_seen = True
 
-        # Check local shadowing and vector hits against the row's spec targets.
+        # Check local shadowing and vector hits against reachable spec targets only.
         for target in spec_targets:
             t_same_file = test_rel == target.file
+            if not t_same_file and not index.imports_reach_module(test_rel, target.file):
+                continue
             t_shadowed, t_helpers = _local_helper_closure(
                 test_loaded.decls, target.full_name, is_spec_file=t_same_file
             )
@@ -1481,9 +1487,9 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
 
     if native_decide_seen:
         fail("uses_native_decide", "linked test module uses `native_decide`")
-    if shadow_detected and not verified_vectors:
+    if shadow_detected:
         fail("two_definition_drift", "; ".join(sorted(set(shadow_detected))[:3]))
-    elif claims_test_vectors:
+    if claims_test_vectors:
         if entry.claims_kernel_decide and "kernel_decide" not in modes_seen:
             if sorry_seen:
                 fail("sorry_in_vector_test", "candidate kernel `decide` vector test contains `sorry`/`admit`")
@@ -1493,7 +1499,7 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
                     "catalog row cites `decide` / `decide +kernel`, but no sorry-free kernel "
                     "`decide` proof referencing a row spec constant was found",
                 )
-        elif not verified_vectors:
+        elif not verified_vectors and not shadow_detected:
             if sorry_seen:
                 fail("sorry_in_vector_test", "candidate vector test contains `sorry`/`admit`")
             else:
