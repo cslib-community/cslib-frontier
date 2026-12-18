@@ -10,12 +10,15 @@ module
 public import Cslib.Crypto.Primitives.PRG.Defs
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -40,8 +43,9 @@ rekeying layout of `c2sp.org/chacha8rand` ([C2SPChaCha8Rand], Description, lines
    - `advantage_multiBlockGenerator_eq_forward` and `advantage_multiBlockGenerator_le_sum` derive
      standard multi-block PRG indistinguishability as a corollary by dropping the compromised
      final key `k_t`.
-   - `advantage_comp_equiv` shows that composing a generator with a bijection preserves
-     distinguishing advantage with zero loss.
+   - `Cslib.Crypto.PRG.Generator.advantage_comp_equiv` (in
+     `CslibFrontier.Crypto.Primitives.PRG.Game`) shows that composing a generator with a bijection
+     preserves distinguishing advantage with zero loss.
 
 2. **Certified uniform strict-PPT asymptotic forward security:**
    On bit-list words (`List Bool`), `wordIterKeyErasure step keyLen t seed` iterates a
@@ -67,15 +71,15 @@ rekeying layout of `c2sp.org/chacha8rand` ([C2SPChaCha8Rand], Description, lines
    (`ChaCha8RandChunk`, first 248 words) and 32 bytes for the next seed (last 8 words).
    - `chacha8RandPostProcessEquiv` and `chacha8RandPostProcessBytesEquiv` prove that the full
      post-processing pipeline is an exact bijection (`Equiv`) at both word and byte granularity,
-     so uniform 16-block output induces uniform independent `(nextKey, outputChunk)`
-     (`map_chacha8RandPostProcessEquiv_uniform`).
+     so uniform 16-block / 1024-byte output induces uniform independent `(nextKey, outputChunk)`
+     (`map_chacha8RandPostProcessEquiv_uniform`, `map_chacha8RandPostProcessBytesEquiv_uniform`).
    - `chacha8RandSubConstants_add_initState` verifies the specification's remark (line 43) that
      subtracting the constants and block counter from a zero-nonce ChaCha8 block equals skipping
      the final state addition on the constant, nonce, and counter words.
-   - `advantage_chacha8RandRefill_eq`, `advantage_chacha8RandForward_le_sum`, and
-     `advantage_chacha8RandMultiBlock_le_sum` transfer Layer-A forward security and multi-block
-     PRG security directly to iterated `ChaCha8Rand` with zero gap from single-iteration 16-block
-     ChaCha8 stream pseudorandomness.
+   - `advantage_chacha8RandRefill_eq`, `advantage_chacha8RandRefillBytes_eq`,
+     `advantage_chacha8RandForward_le_sum`, and `advantage_chacha8RandMultiBlock_le_sum` transfer
+     Layer-A forward security and multi-block PRG security directly to iterated `ChaCha8Rand` with
+     zero gap from single-iteration 16-block ChaCha8 stream pseudorandomness.
 
 ## Scope
 
@@ -115,8 +119,6 @@ ChaCha8 pseudorandomness, nor does it model the deferred-erasure 33-byte state-c
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PRG.advantage_comp_equiv`: bijective post-processing preserves PRG
-  distinguishing advantage losslessly.
 * `Cslib.Crypto.Protocols.PRG.advantage_forwardGenerator_zero`,
   `Cslib.Crypto.Protocols.PRG.advantage_forwardGenerator_le_sum`: Layer-A finite-type
   forward-security (backtracking-resistance) hybrid theorem.
@@ -135,12 +137,14 @@ ChaCha8 pseudorandomness, nor does it model the deferred-erasure 33-byte state-c
 * `Cslib.Crypto.Protocols.PRG.chacha8RandSubConstants_add_initState`: subtracting public constants
   and counters equals skipping their final state additions.
 * `Cslib.Crypto.Protocols.PRG.map_chacha8RandPostProcessEquiv_uniform`,
+  `Cslib.Crypto.Protocols.PRG.map_chacha8RandPostProcessBytesEquiv_uniform`,
   `Cslib.Crypto.Protocols.PRG.isExpanding_chacha8RandRefill`,
   `Cslib.Crypto.Protocols.PRG.advantage_chacha8RandRefill_eq`,
+  `Cslib.Crypto.Protocols.PRG.advantage_chacha8RandRefillBytes_eq`,
   `Cslib.Crypto.Protocols.PRG.advantage_chacha8RandForward_le_sum`,
   `Cslib.Crypto.Protocols.PRG.advantage_chacha8RandMultiBlock_le_sum`: exact uniformity,
-  expansion, zero-loss refill transfer, and `t`-iteration forward and multi-block security of
-  `ChaCha8Rand`.
+  expansion, zero-loss refill transfer (word- and byte-level), and `t`-iteration forward and
+  multi-block security of `ChaCha8Rand`.
 
 ## References
 
@@ -208,11 +212,22 @@ are the forward-security distinguishing game. -/
     Cslib.Crypto.PRG.Generator K (K × (Fin t → Out)) :=
   ⟨iterKeyErasure G t⟩
 
+/-- Applying `forwardGenerator G t` evaluates `iterKeyErasure G t`. -/
+@[simp, scoped grind =]
+theorem forwardGenerator_apply (G : Cslib.Crypto.PRG.Generator K (K × Out)) (t : ℕ) (k : K) :
+    (forwardGenerator G t) k = iterKeyErasure G t k := rfl
+
 /-- The multi-block PRG for `t` fast-key-erasure refills: outputs only the `t` emitted blocks
 `(out_0, ..., out_{t-1})`, discarding the final internal key `k_t`. -/
 @[expose] def multiBlockGenerator (G : Cslib.Crypto.PRG.Generator K (K × Out)) (t : ℕ) :
     Cslib.Crypto.PRG.Generator K (Fin t → Out) :=
   ⟨fun k => (iterKeyErasure G t k).2⟩
+
+/-- Applying `multiBlockGenerator G t` returns the `t` emitted output blocks of
+`iterKeyErasure G t`. -/
+@[simp, scoped grind =]
+theorem multiBlockGenerator_apply (G : Cslib.Crypto.PRG.Generator K (K × Out)) (t : ℕ) (k : K) :
+    (multiBlockGenerator G t) k = (iterKeyErasure G t k).2 := rfl
 
 /-- Deterministic single-step splicing map for the `i`-th forward-security hybrid: given a uniform
 prefix buffer `u : Fin t → Out` and a single-step challenge `stepOut = (k', y)`, copy `u j` at
@@ -225,27 +240,6 @@ indices `j > i` and produce the exposed final key `k_t`. -/
     if h₁ : j.val < i.val then u j
     else if h₂ : j.val = i.val then stepOut.2
     else tail.2 ⟨j.val - (i.val + 1), by omega⟩)
-
-/-- Composing a generator with a bijection `e : Raw ≃ Out` preserves PRG distinguishing advantage
-exactly, with zero security loss. -/
-theorem advantage_comp_equiv {Raw : Type*}
-    [Fintype K] [Nonempty K] [Fintype Raw] [Nonempty Raw] [Fintype Out] [Nonempty Out]
-    (G : Cslib.Crypto.PRG.Generator K Raw) (e : Raw ≃ Out)
-    (D : Cslib.Crypto.PRG.Adversary Out) :
-    (Cslib.Crypto.PRG.Generator.mk (fun k => e (G k))).advantage D =
-      G.advantage (fun r => D (e r)) := by
-  have hreal :
-      (Cslib.Crypto.PRG.Generator.mk (fun k => e (G k))).realExperiment D =
-        G.realExperiment (fun r => D (e r)) := by
-    simp only [Cslib.Crypto.PRG.Generator.realExperiment, Cslib.Crypto.PRG.Generator.outputDist,
-      Cslib.Crypto.PRG.Generator.coe_mk, PMF.bind_map, Function.comp_def]
-  have hideal :
-      Cslib.Crypto.PRG.Generator.idealExperiment D =
-        Cslib.Crypto.PRG.Generator.idealExperiment (fun r => D (e r)) := by
-    simp only [Cslib.Crypto.PRG.Generator.idealExperiment]
-    rw [← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-    rfl
-  simp only [Cslib.Crypto.PRG.Generator.advantage, hreal, hideal]
 
 /-- Rewrite `iterKeyErasure` across an equality of step counts without dependent casts. -/
 private theorem iterKeyErasure_congr_steps (G : K → K × Out) {m n : ℕ} (h : m = n) (k : K) :
@@ -305,30 +299,25 @@ private theorem realExperiment_forwardStepMap [Fintype K] [Nonempty K] [Fintype 
         (PMF.uniformOfFintype (Fin t → Out)).bind fun u => D (forwardStepMap G i u p)) =
       (forwardHybridDist G t i.val).bind D := by
   simp only [Cslib.Crypto.PRG.Generator.realExperiment, Cslib.Crypto.PRG.Generator.outputDist,
-    forwardHybridDist, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  congr 1 with u : 1
-  congr 1 with k : 1
+    forwardHybridDist, pmf_norm]
+  pmf_swap with u k
   congr 1
-  have hsub : t - i.val = (t - (i.val + 1)) + 1 := by omega
-  rcases iterKeyErasure_congr_steps G hsub k with ⟨hfst, hsnd⟩
+  rcases iterKeyErasure_congr_steps G (show t - i.val = (t - (i.val + 1)) + 1 by omega) k with
+    ⟨hfst, hsnd⟩
   ext
   · simpa [forwardStepMap, iterKeyErasure_fst_succ] using hfst.symm
   · rename_i j
     simp only [forwardStepMap]
     split_ifs with h₁ h₂
     · rfl
-    · have h0 : j.val - i.val = 0 := by omega
-      have := hsnd ⟨j.val - i.val, by omega⟩ (by omega)
-      rw [this]
-      have hidx : (⟨j.val - i.val, by omega⟩ : Fin ((t - (i.val + 1)) + 1)) = 0 := Fin.ext h0
-      rw [hidx, iterKeyErasure_snd_succ_zero]
-    · have hgt : i.val < j.val := by omega
-      have := hsnd ⟨j.val - i.val, by omega⟩ (by omega)
-      rw [this]
-      have hidx : (⟨j.val - i.val, by omega⟩ : Fin ((t - (i.val + 1)) + 1)) =
-          Fin.succ ⟨j.val - (i.val + 1), by omega⟩ := Fin.ext (by simp; omega)
-      rw [hidx, iterKeyErasure_snd_succ_succ]
+    · rw [hsnd ⟨j.val - i.val, by omega⟩ (by omega),
+        show (⟨j.val - i.val, by omega⟩ : Fin ((t - (i.val + 1)) + 1)) = 0 from
+          Fin.ext (by simp; omega),
+        iterKeyErasure_snd_succ_zero]
+    · rw [hsnd ⟨j.val - i.val, by omega⟩ (by omega),
+        show (⟨j.val - i.val, by omega⟩ : Fin ((t - (i.val + 1)) + 1)) =
+          Fin.succ ⟨j.val - (i.val + 1), by omega⟩ from Fin.ext (by simp; omega),
+        iterKeyErasure_snd_succ_succ]
 
 private theorem idealExperiment_forwardStepMap [Fintype K] [Nonempty K] [Fintype Out] [Nonempty Out]
     (G : K → K × Out) (t : ℕ) (i : Fin t)
@@ -336,12 +325,13 @@ private theorem idealExperiment_forwardStepMap [Fintype K] [Nonempty K] [Fintype
     Cslib.Crypto.PRG.Generator.idealExperiment (fun p =>
         (PMF.uniformOfFintype (Fin t → Out)).bind fun u => D (forwardStepMap G i u p)) =
       (forwardHybridDist G t (i.val + 1)).bind D := by
+  let F (k' : K) (u : Fin t → Out) : Game :=
+    let tail := iterKeyErasure G (t - (i.val + 1)) k'
+    D (tail.1, fun j =>
+      if h : j.val < i.val + 1 then u j else tail.2 ⟨j.val - (i.val + 1), by omega⟩)
   have hupd (k' : K) (y : Out) (u : Fin t → Out) :
-      forwardStepMap G i u (k', y) =
-        let tail := iterKeyErasure G (t - (i.val + 1)) k'
-        (tail.1, fun j =>
-          if h : j.val < i.val + 1 then Function.update u i y j
-          else tail.2 ⟨j.val - (i.val + 1), by omega⟩) := by
+      D (forwardStepMap G i u (k', y)) = F k' (Function.update u i y) := by
+    congr 1
     ext
     · rfl
     · rename_i j
@@ -354,33 +344,22 @@ private theorem idealExperiment_forwardStepMap [Fintype K] [Nonempty K] [Fintype
           simp
         · simp only [h₁, h₂, show ¬(j.val < i.val + 1) by omega, ↓reduceDIte]
   simp only [Cslib.Crypto.PRG.Generator.idealExperiment, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def, hupd]
-  have hdrop (k' : K) :
-      (PMF.uniformOfFintype Out).bind (fun y =>
-        (PMF.uniformOfFintype (Fin t → Out)).bind fun u =>
-          D ((iterKeyErasure G (t - (i.val + 1)) k').1, fun j =>
-            if h : j.val < i.val + 1 then Function.update u i y j
-            else (iterKeyErasure G (t - (i.val + 1)) k').2 ⟨j.val - (i.val + 1), by omega⟩)) =
-      (PMF.uniformOfFintype (Fin t → Out)).bind fun u =>
-        D ((iterKeyErasure G (t - (i.val + 1)) k').1, fun j =>
-          if h : j.val < i.val + 1 then u j
-          else (iterKeyErasure G (t - (i.val + 1)) k').2 ⟨j.val - (i.val + 1), by omega⟩) :=
-    (PMF.bind_uniformOfFintype_update i (fun u : Fin t → Out =>
-      D ((iterKeyErasure G (t - (i.val + 1)) k').1, fun j =>
-        if h : j.val < i.val + 1 then u j
-        else (iterKeyErasure G (t - (i.val + 1)) k').2 ⟨j.val - (i.val + 1), by omega⟩))).symm
-  simp only [hdrop]
+    pmf_norm, hupd]
+  simp only [(PMF.bind_uniformOfFintype_update i (F _)).symm]
   rw [PMF.bind_comm]
-  simp only [forwardHybridDist, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [forwardHybridDist, F, pmf_norm]
 
 /-- Zero refills expose only the uniform seed itself, so forward-security advantage is zero. -/
 @[simp] theorem advantage_forwardGenerator_zero
-    [Fintype K] [Nonempty K] [Fintype Out] [Nonempty Out]
+    [Fintype K] [Nonempty K] [Fintype Out]
     (G : Cslib.Crypto.PRG.Generator K (K × Out))
     (D : Cslib.Crypto.PRG.Adversary (K × (Fin 0 → Out))) :
     (forwardGenerator G 0).advantage D = 0 := by
   have hout : (forwardGenerator G 0).outputDist = PMF.uniformOfFintype (K × (Fin 0 → Out)) := by
-    rw [← forwardHybridDist_zero G 0, forwardHybridDist_self G 0]
+    have hfun : (fun k : K => (forwardGenerator G 0) k) =
+        (Equiv.prodUnique K (Fin 0 → Out)).symm :=
+      funext fun _ => Prod.ext rfl (Subsingleton.elim _ _)
+    simp only [Cslib.Crypto.PRG.Generator.outputDist, hfun, PMF.uniformOfFintype_map_equiv]
   simp [Cslib.Crypto.PRG.Generator.advantage, Cslib.Crypto.PRG.Generator.realExperiment,
     Cslib.Crypto.PRG.Generator.idealExperiment, hout]
 
@@ -460,6 +439,13 @@ output block to `emittedOutputs`. -/
   let y := step state.1
   (y.take keyLen, state.2 ++ y.drop keyLen)
 
+/-- Expanding one bit-list fast-key-erasure state transition. -/
+@[simp, scoped grind =]
+theorem wordKeyErasureStep_apply (step : List Bool → List Bool) (keyLen : ℕ)
+    (state : List Bool × List Bool) :
+    wordKeyErasureStep step keyLen state =
+      ((step state.1).take keyLen, state.2 ++ (step state.1).drop keyLen) := rfl
+
 /-- Run `t` bit-list fast-key-erasure refills from `seed`, returning the exposed final key `k_t`
 concatenated with all `t` emitted output blocks (`k_t ++ out_0 ++ ... ++ out_{t-1}`). -/
 @[expose] def wordIterKeyErasure (step : List Bool → List Bool) (keyLen t : ℕ)
@@ -467,6 +453,7 @@ concatenated with all `t` emitted output blocks (`k_t ++ out_0 ++ ... ++ out_{t-
   let res := (wordKeyErasureStep step keyLen)^[t] (seed, [])
   res.1 ++ res.2
 
+/-- Zero bit-list fast-key-erasure refills return the seed unchanged. -/
 @[simp, scoped grind =]
 theorem wordIterKeyErasure_zero (step : List Bool → List Bool) (keyLen : ℕ) (seed : List Bool) :
     wordIterKeyErasure step keyLen 0 seed = seed := by
@@ -557,13 +544,9 @@ private theorem computableInPolyTime_wordKeyErasureStep_iterate {α : Type}
     simpa [encBits] using hstepLen w
   let M : α → ℕ := fun x => (seed x).length + keyLen x
   let B : α → ℕ := fun x => 2 * M x + 1 + count x * (c * (M x + 1) ^ d)
-  have hM : PolyBounded (fun x => (encIn x).length) M :=
-    hseed.polyBounded_length.add hkeyLen.polyBounded
   have hB : PolyBounded (fun x => (encIn x).length) B := by
-    have hpow : PolyBounded (fun x => (encIn x).length) (fun x => c * (M x + 1) ^ d) :=
-      (PolyBounded.const c).mul ((hM.add (PolyBounded.const 1)).pow d)
-    exact ((PolyBounded.const 2).mul hM).add (PolyBounded.const 1) |>.add
-      (hcount.polyBounded.mul hpow)
+    dsimp only [B, M]
+    growth_poly
   refine ComputableInPolyTime.iterateWith (encPar := encUnary)
     (encState := encProd encBits encBits) hkeyLen hcount hinit hstepP hB fun x i hi => ?_
   rcases wordKeyErasureStep_iterate_size_bound hstepLen' (keyLen x) i (seed x) with ⟨h1, h2⟩
@@ -649,7 +632,6 @@ theorem isPPT_wordForwardHybridDistinguisher
         hiter.comp (ComputableInPolyTime.fst _ _)
       fun_prop
     exact hpre.bind_with (hD'.preprocess harg)
-  have hD' := hD.on
   realize_ppt [wordForwardHybridDistinguisher]
 
 /-- The `j`-th bit-list forward-security hybrid distribution: `j * outLen n` uniform prefix bits,
@@ -684,11 +666,8 @@ private theorem eval_wordForwardHybrid_real (step : List Bool → List Bool) (ou
         let tail := (wordKeyErasureStep step n)^[t - (i + 1)] (challenge.take n, [])
         D n (tail.1 ++ pre ++ challenge.drop n ++ tail.2)) =
       distinguishingGame (wordForwardHybrid step outLen t n i) (D n) := by
-  simp only [ProbComp.eval_bind, BitString.eval_sampleList, distinguishingGame_eq_bind,
-    wordForwardHybrid, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  congr 1 with pre : 1
-  congr 1 with k : 1
+  simp only [BitString.eval_sampleList, distinguishingGame_eq_bind, wordForwardHybrid, pmf_norm]
+  pmf_swap with pre k
   have hsub : t - i = (t - (i + 1)) + 1 := by omega
   rw [hsub, Function.iterate_succ_apply]
   dsimp only [wordKeyErasureStep]
@@ -704,28 +683,24 @@ private theorem eval_wordForwardHybrid_ideal (step : List Bool → List Bool) (o
         let tail := (wordKeyErasureStep step n)^[t - (i + 1)] (challenge.take n, [])
         D n (tail.1 ++ pre ++ challenge.drop n ++ tail.2)) =
       distinguishingGame (wordForwardHybrid step outLen t n (i + 1)) (D n) := by
-  simp only [ProbComp.eval_bind, BitString.eval_sampleList, distinguishingGame_eq_bind,
-    wordForwardHybrid, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  rw [BitString.uniformList_bind_split n (outLen n) (fun k' y =>
-    (BitString.uniformList (i * outLen n)).bind fun pre =>
-      ProbComp.eval (D n
-        (((wordKeyErasureStep step n)^[t - (i + 1)] (k', [])).1 ++ pre ++ y ++
-          ((wordKeyErasureStep step n)^[t - (i + 1)] (k', [])).2)))]
+  let F (k' pre : List Bool) : Game :=
+    let tail := (wordKeyErasureStep step n)^[t - (i + 1)] (k', [])
+    ProbComp.eval (D n (tail.1 ++ (pre ++ tail.2)))
+  simp only [BitString.eval_sampleList, distinguishingGame_eq_bind, wordForwardHybrid, pmf_norm,
+    List.append_assoc]
+  have hsplit := BitString.uniformList_bind_split n (outLen n) (fun k' y =>
+    (BitString.uniformList (i * outLen n)).bind fun pre => F k' (pre ++ y))
+  simp only [F, List.append_assoc] at hsplit
+  rw [hsplit]
   have hcomb (k' : List Bool) :
       (BitString.uniformList (outLen n)).bind (fun y =>
-        (BitString.uniformList (i * outLen n)).bind fun pre =>
-          ProbComp.eval (D n
-            (((wordKeyErasureStep step n)^[t - (i + 1)] (k', [])).1 ++ pre ++ y ++
-              ((wordKeyErasureStep step n)^[t - (i + 1)] (k', [])).2))) =
-      (BitString.uniformList ((i + 1) * outLen n)).bind fun pre' =>
-        ProbComp.eval (D n
-          (((wordKeyErasureStep step n)^[t - (i + 1)] (k', [])).1 ++ pre' ++
-            ((wordKeyErasureStep step n)^[t - (i + 1)] (k', [])).2)) := by
-    rw [Nat.succ_mul, BitString.uniformList_add, PMF.bind_bind, PMF.bind_comm]
-    congr 1 with y : 1
-    simp only [PMF.bind_map, Function.comp_def, List.append_assoc]
+        (BitString.uniformList (i * outLen n)).bind fun pre => F k' (pre ++ y)) =
+      (BitString.uniformList ((i + 1) * outLen n)).bind (F k') := by
+    rw [Nat.succ_mul, BitString.uniformList_add]
+    pmf_swap
+  simp only [F, List.append_assoc] at hcomb
   simp only [hcomb]
-  exact PMF.bind_comm _ _ _
+  pmf_swap
 
 /-- Pull the dyadic hybrid index outside any challenge source `source` fed into
 `wordForwardHybridDistinguisher`. -/
@@ -1011,15 +986,11 @@ byte split: `FixedBytes 1024 ≃ FixedBytes 32 × FixedBytes 992`. -/
       right_inv := fun b => by
         have hb : fixedBytesToNatLE b < 2 ^ (8 * 4) := fixedBytesToNatLE_lt b
         simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hb, natToFixedBytesLE_fixedBytesToNatLE] }
-  let wordsEquiv (k : ℕ) : (Fin k → BitVec 32) ≃ FixedBytes (4 * k) :=
+  let wordsEquiv (k : ℕ) : (Fin k → BitVec 32) ≃ FixedBytes (k * 4) :=
     (Equiv.arrowCongr (Equiv.refl (Fin k)) word32Equiv).trans
-      ((Equiv.curry (Fin k) (Fin 4) Byte).symm.trans
-        (Equiv.arrowCongr (finProdFinEquiv.trans (finCongr (Nat.mul_comm k 4))) (Equiv.refl Byte)))
+      (blocksEquiv (m := k) (k := 4)).symm
   let rawEquiv : FixedBytes 1024 ≃ ChaCha8RandRawStream :=
-    ((wordsEquiv 256).symm.trans
-      (Equiv.arrowCongr (finProdFinEquiv (m := 16) (n := 16)).symm
-        (Equiv.refl (BitVec 32)))).trans
-      (Equiv.curry (Fin 16) (Fin 16) (BitVec 32))
+    (wordsEquiv 256).symm.trans (blocksEquiv (m := 16) (k := 16))
   (rawEquiv.trans chacha8RandPostProcessEquiv).trans
     (Equiv.prodCongr (wordsEquiv 8) (wordsEquiv 248))
 
@@ -1031,12 +1002,27 @@ theorem map_chacha8RandPostProcessEquiv_uniform :
         (PMF.uniformOfFintype ChaCha8RandChunk).map (nextKey, ·) := by
   rw [PMF.uniformOfFintype_map_equiv chacha8RandPostProcessEquiv, PMF.uniformOfFintype_prod]
 
+/-- Uniform 1024-byte raw ChaCha8 output induces uniform independent 32-byte `nextKey` and
+992-byte `outputChunk` under `chacha8RandPostProcessBytesEquiv`. -/
+theorem map_chacha8RandPostProcessBytesEquiv_uniform :
+    (PMF.uniformOfFintype (FixedBytes 1024)).map chacha8RandPostProcessBytesEquiv =
+      (PMF.uniformOfFintype (FixedBytes 32)).bind fun nextKey =>
+        (PMF.uniformOfFintype (FixedBytes 992)).map (nextKey, ·) := by
+  rw [PMF.uniformOfFintype_map_equiv chacha8RandPostProcessBytesEquiv, PMF.uniformOfFintype_prod]
+
 /-- One refill iteration of `c2sp.org/chacha8rand` parameterized by an underlying 16-block ChaCha8
 stream generator `rawStream : PRG.Generator ChaCha8RandKey ChaCha8RandRawStream`. -/
 @[expose] def chacha8RandRefill
     (rawStream : Cslib.Crypto.PRG.Generator ChaCha8RandKey ChaCha8RandRawStream) :
     Cslib.Crypto.PRG.Generator ChaCha8RandKey (ChaCha8RandKey × ChaCha8RandChunk) :=
   ⟨fun key => chacha8RandPostProcessEquiv (rawStream key)⟩
+
+/-- Applying `chacha8RandRefill rawStream` post-processes the raw 16-block ChaCha8 output. -/
+@[simp, scoped grind =]
+theorem chacha8RandRefill_apply
+    (rawStream : Cslib.Crypto.PRG.Generator ChaCha8RandKey ChaCha8RandRawStream)
+    (key : ChaCha8RandKey) :
+    (chacha8RandRefill rawStream) key = chacha8RandPostProcessEquiv (rawStream key) := rfl
 
 /-- Each `ChaCha8Rand` refill expands a 256-bit seed into an 8192-bit `(nextKey, outputChunk)`
 pair (`2 ^ 256 < 2 ^ 8192`). -/
@@ -1057,7 +1043,17 @@ theorem advantage_chacha8RandRefill_eq
     (D : Cslib.Crypto.PRG.Adversary (ChaCha8RandKey × ChaCha8RandChunk)) :
     (chacha8RandRefill rawStream).advantage D =
       rawStream.advantage (fun raw => D (chacha8RandPostProcessEquiv raw)) :=
-  advantage_comp_equiv rawStream chacha8RandPostProcessEquiv D
+  Cslib.Crypto.PRG.Generator.advantage_comp_equiv rawStream chacha8RandPostProcessEquiv D
+
+/-- Byte-level single-iteration `ChaCha8Rand` distinguishing advantage equals the raw 1024-byte
+ChaCha8 stream distinguishing advantage with zero loss. -/
+theorem advantage_chacha8RandRefillBytes_eq
+    (rawStream : Cslib.Crypto.PRG.Generator (FixedBytes 32) (FixedBytes 1024))
+    (D : Cslib.Crypto.PRG.Adversary (FixedBytes 32 × FixedBytes 992)) :
+    (Cslib.Crypto.PRG.Generator.mk
+        (fun key => chacha8RandPostProcessBytesEquiv (rawStream key))).advantage D =
+      rawStream.advantage (fun raw => D (chacha8RandPostProcessBytesEquiv raw)) :=
+  Cslib.Crypto.PRG.Generator.advantage_comp_equiv rawStream chacha8RandPostProcessBytesEquiv D
 
 /-- **`ChaCha8Rand` `t`-iteration forward security (backtracking resistance):** exposing the
 compromised final 32-byte seed `k_t` and all `t` emitted 992-byte output chunks reduces directly
@@ -1093,9 +1089,8 @@ end ChaCha8Rand
 
 section Witnesses
 
-/-- Concrete toy instantiation (`K = Bool`, `Out = Bool`, `t = 2`): verifies `iterKeyErasure`,
-`forwardStepMap`, and that the forward-security bound is non-vacuous and strict on a concrete
-2-step generator. -/
+/-- Concrete toy evaluation witness (`K = Bool`, `Out = Bool`, `t = 2`): verifies exact
+`iterKeyErasure` state chaining and `forwardStepMap` splicing on `G b = (!b, b)`. -/
 private example :
     let G : Bool → Bool × Bool := fun b => (!b, b)
     (iterKeyErasure G 2 true).1 = true ∧
@@ -1105,6 +1100,45 @@ private example :
     (forwardStepMap G (t := 2) ⟨1, by decide⟩ (fun _ => false) (true, true)).2 0 = false ∧
     (forwardStepMap G (t := 2) ⟨1, by decide⟩ (fun _ => false) (true, true)).2 1 = true := by
   decide
+
+/-- Concrete quantitative forward-security regime witness (`K = Bool`, `Out = Bool`, `t = 2`):
+for `G b = (!b, b)` and `D (k, outs) = if k = outs 0 then U_Bool else pure false`, the forward
+distinguishing advantage is `1 / 4 > 0` and equals the hybrid sum bound `1 / 4 + 0 = 1 / 4 < 1`
+from `advantage_forwardGenerator_le_sum`. -/
+private example :
+    let G : Cslib.Crypto.PRG.Generator Bool (Bool × Bool) := ⟨fun b => (!b, b)⟩
+    let D : Cslib.Crypto.PRG.Adversary (Bool × (Fin 2 → Bool)) :=
+      fun p => if p.1 = p.2 0 then PMF.uniformOfFintype Bool else PMF.pure false
+    (forwardGenerator G 2).advantage D = 1 / 4 ∧
+      (∑ i : Fin 2, G.advantage (fun p =>
+        (PMF.uniformOfFintype (Fin 2 → Bool)).bind fun u =>
+          D (forwardStepMap G i u p))) = 1 / 4 := by
+  intro G D
+  have hsum (b : Bool) :
+      (∑ x : Fin 2 → Bool,
+          (if x 0 = b then PMF.uniformOfFintype Bool else PMF.pure false) true) = 1 := by
+    rw [← (finTwoArrowEquiv Bool).symm.sum_comp]
+    cases b <;>
+      simp [Fintype.sum_prod_type, PMF.uniformOfFintype_apply, ENNReal.inv_two_add_inv_two]
+  have h0 : (forwardGenerator G 2).advantage D = 1 / 4 := by
+    simp [G, D, Cslib.Crypto.PRG.Generator.advantage, Cslib.Crypto.PRG.Generator.realExperiment,
+      Cslib.Crypto.PRG.Generator.idealExperiment, Cslib.Crypto.PRG.Generator.outputDist,
+      PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.sum_prod_type, Fintype.card_pi,
+      ← Finset.mul_sum, hsum]
+    norm_num
+  have hs :
+      (∑ i : Fin 2, G.advantage (fun p =>
+        (PMF.uniformOfFintype (Fin 2 → Bool)).bind fun u =>
+          D (forwardStepMap G i u p))) = 1 / 4 := by
+    have hne : (4 : ENNReal) * 2⁻¹ ≠ ⊤ :=
+      ENNReal.mul_ne_top ENNReal.ofNat_ne_top (ENNReal.inv_ne_top.mpr two_ne_zero)
+    simp [G, D, forwardStepMap, Cslib.Crypto.PRG.Generator.advantage,
+      Cslib.Crypto.PRG.Generator.realExperiment, Cslib.Crypto.PRG.Generator.idealExperiment,
+      Cslib.Crypto.PRG.Generator.outputDist, PMF.bind_apply, PMF.uniformOfFintype_apply,
+      Fin.sum_univ_two, Fintype.sum_prod_type, Fintype.card_pi, ← Finset.mul_sum, hsum,
+      ENNReal.toReal_mul, ENNReal.toReal_add hne hne]
+    norm_num
+  exact ⟨h0, hs⟩
 
 /-- Concrete `c2sp.org/chacha8rand` interleaving and split boundary check: verifies exact word
 positions for blocks `0..3` and that words `14` and `15` of blocks `12..15` occupy flat words
@@ -1206,9 +1240,11 @@ private def testChaCha8RawBlock (key : ChaCha8RandKey) (blk : Fin 16) : Fin 16 �
       | 12 => s.w12 | 13 => s.w13 | 14 => s.w14 | _ => s.w15) + init pos
 
 /-- End-to-end official `c2sp.org/chacha8rand` test-vector check ([C2SPChaCha8Rand], Sample output,
-lines 59–93) for ASCII seed `"ABCDEFGHIJKLMNOPQRSTUVWXYZ123456"`: verifies both chunk 0 words
-`0..1` (`a516463d 06b673b7`, line 62) and post-key-erasure chunk 1 words `0..1`
-(`87045ee0 72df415f`, line 93) through `iterKeyErasure` and `chacha8RandRefill`. -/
+lines 59–93) for ASCII seed `"ABCDEFGHIJKLMNOPQRSTUVWXYZ123456"`: verifies chunk 0 words `0..1`
+(stream-order hex bytes `a516463d 06b673b7`, line 62; little-endian `BitVec 32` words
+`0x3d4616a5#32`, `0xb773b606#32`) and post-key-erasure chunk 1 words `0..1` (stream-order hex bytes
+`87045ee0 72df415f`, line 93; little-endian `BitVec 32` words `0xe05e0487#32`, `0x5f41df72#32`)
+through `iterKeyErasure` and `chacha8RandRefill`. -/
 private example :
     let key0 : ChaCha8RandKey := fun i =>
       match i.val with
