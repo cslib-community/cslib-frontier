@@ -2502,6 +2502,7 @@ public import CslibFrontier.DataStructure.Stack.Controller
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Hardness
 public import CslibFrontier.Computability.Circuit.Boolean.Correction
 public import CslibFrontier.Computability.Distributed.SetAgreement.SpernerParity
+public import CslibFrontier.Languages.Electrical.ImmittanceLadder
 public import CslibFrontier.Languages.Electrical.ImpedanceBox
 public import CslibFrontier.Algorithms.WordRAM.ElementDistinctness
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.RankPreservationW2
