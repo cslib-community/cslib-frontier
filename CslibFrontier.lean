@@ -13053,6 +13053,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB.DAGBuilder
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Thresholds
 public import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
+public import CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicApplications
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Size
 public import CslibFrontier.Computability.Complexity.Classes.BPPpath.ApproximateCounting
 public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate.PairCover

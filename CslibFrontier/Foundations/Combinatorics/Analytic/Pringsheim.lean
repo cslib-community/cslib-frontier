@@ -13,19 +13,14 @@ public import Mathlib.Analysis.Analytic.ChangeOrigin
 public import Mathlib.Analysis.Analytic.OfScalars
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.Calculus.DiffContOnCl
-public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.MeasureTheory.Integral.CircleIntegral
 public import Mathlib.Order.LiminfLimsup
 
 import Mathlib.Analysis.Analytic.Binomial
-import Mathlib.Analysis.Analytic.ConvergenceRadius
+import Mathlib.Analysis.Analytic.RadiusLiminf
 import Mathlib.Analysis.Analytic.Uniqueness
-import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.Complex.Liouville
-import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -33,23 +28,19 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Cauchy Coefficient Extraction, Exponential Growth, and Pringsheim's Theorem
+# Cauchy Coefficient Bounds, Exponential Growth, and Pringsheim's Theorem
 
 This module develops complex-analytic foundations for coefficient asymptotics of generating
-functions, following Philippe Flajolet and Robert Sedgewick, *Analytic Combinatorics*
-(Cambridge University Press, 2009), Chapter IV (exact theorem/page locators not verified against
-a local copy of the printed text):
+functions, following `[FlajoletSedgewick2009, Chapter IV (locator not verified)]`:
 
-* **Cauchy's coefficient formula** (`Cslib.Combinatorics.Analytic.cauchy_coeff_formula`) and
-  **Cauchy's coefficient inequality** (`Cslib.Combinatorics.Analytic.norm_coeff_le_div_pow`,
-  `Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow`), linking Taylor coefficients
-  `p.coeff n` of a holomorphic function to circle integrals `∮ z in C(0, r), f z / z ^ (n + 1)`
-  and exponential upper bounds `O(r⁻¹ ^ n)`.
-* **Exponential Growth Formula** (`Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow_of_lt_radius`,
-  `Cslib.Combinatorics.Analytic.frequently_inv_pow_le_norm_coeff_of_radius_lt`,
-  `Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius`), giving the upper and
-  frequently-attained lower exponential bounds and the real Cauchy–Hadamard `limsup` identity
-  `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹`.
+* **Cauchy's coefficient inequality** (`Cslib.Combinatorics.Analytic.norm_coeff_le_div_pow`,
+  `Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow`), deriving explicit `M / r ^ n` and
+  `O(r⁻¹ ^ n)` bounds on Taylor coefficients `p.coeff n` from holomorphicity on `Metric.ball 0 r`
+  and continuity on `Metric.closedBall 0 r`.
+* **Exponential Growth Formula**
+  (`Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius`), expressing the real-valued
+  Cauchy–Hadamard identity `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹` via Mathlib's
+  `FormalMultilinearSeries.radius_inv_eq_limsup`.
 * **Pringsheim's Theorem** (`Cslib.Combinatorics.Analytic.pringsheim_no_analytic_continuation`,
   `Cslib.Combinatorics.Analytic.pringsheim_not_analyticAt`): a power series with nonnegative real
   coefficients and finite positive radius of convergence `R` has no analytic continuation across
@@ -57,18 +48,10 @@ a local copy of the printed text):
 
 ## Main results
 
-* `Cslib.Combinatorics.Analytic.coeff_eq_iteratedDeriv_div_factorial`: expresses `p.coeff n` as
-  `iteratedDeriv n f c / n!` for `HasFPowerSeriesAt f p c`.
-* `Cslib.Combinatorics.Analytic.cauchy_coeff_formula`: Cauchy's coefficient formula
-  `p.coeff n = (2 * π * I)⁻¹ * ∮ z in C(0, r), f z / z ^ (n + 1)`.
 * `Cslib.Combinatorics.Analytic.norm_coeff_le_div_pow`: Cauchy's coefficient bound
   `‖p.coeff n‖ ≤ M / r ^ n` from a boundary sup-norm bound on `Metric.sphere 0 r`.
 * `Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow`: exponential decay `p.coeff n = O(r⁻¹ ^ n)`
   for any function continuous on `Metric.closedBall 0 r` and differentiable on `Metric.ball 0 r`.
-* `Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow_of_lt_radius`: exponential upper bound
-  `p.coeff n = O(r⁻¹ ^ n)` for `0 < r < p.radius`.
-* `Cslib.Combinatorics.Analytic.frequently_inv_pow_le_norm_coeff_of_radius_lt`: exponential lower
-  bound `∃ᶠ n, r⁻¹ ^ n ≤ ‖p.coeff n‖` for `p.radius < r`.
 * `Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius`: real-valued
   Cauchy–Hadamard formula `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹` when `p.radius = ENNReal.ofReal R`.
 * `Cslib.Combinatorics.Analytic.le_norm_changeOrigin_ofScalars`: termwise nonnegative lower
@@ -80,8 +63,7 @@ a local copy of the printed text):
 
 ## References
 
-* Philippe Flajolet and Robert Sedgewick, *Analytic Combinatorics*, Cambridge University Press,
-  2009, Chapter IV (exact theorem/page locators not verified against the printed text).
+* `[FlajoletSedgewick2009, Chapter IV (locator not verified)]`
 -/
 
 public section
@@ -93,32 +75,6 @@ namespace Cslib.Combinatorics.Analytic
 
 section CauchyCoefficients
 
-/-- The `n`-th Taylor coefficient of a complex analytic function at `c` equals
-`iteratedDeriv n f c / n!`. -/
-theorem coeff_eq_iteratedDeriv_div_factorial {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ}
-    {c : ℂ} (hp : HasFPowerSeriesAt f p c) (n : ℕ) :
-    p.coeff n = iteratedDeriv n f c / (n.factorial : ℂ) := by
-  have hEq := hp.eq_formalMultilinearSeries hp.analyticAt.hasFPowerSeriesAt
-  rw [hEq, FormalMultilinearSeries.coeff_ofScalars]
-
-/-- **Cauchy's coefficient formula**: if `f : ℂ → ℂ` is continuous on the closed disk of radius
-`r > 0` around `0`, differentiable on the open disk, and has power series `p` at `0`, then
-`p.coeff n = (2 * π * I)⁻¹ * ∮ z in C(0, r), f z / z ^ (n + 1)`. -/
-theorem cauchy_coeff_formula {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ} {r : ℝ}
-    (hr : 0 < r) (hf : DiffContOnCl ℂ f (ball 0 r)) (hp : HasFPowerSeriesAt f p 0) (n : ℕ) :
-    p.coeff n = (2 * Real.pi * I)⁻¹ * ∮ z in C(0, r), f z / z ^ (n + 1) := by
-  have hcauchy := hf.circleIntegral_one_div_sub_center_pow_smul hr n
-  have hint :
-      (∮ z in C(0, r), f z / z ^ (n + 1)) =
-        ∮ z in C(0, r), (1 / (z - 0) ^ (n + 1)) • f z := by
-    congr 1
-    ext z
-    simp [div_eq_inv_mul]
-  rw [hint, hcauchy, smul_eq_mul, coeff_eq_iteratedDeriv_div_factorial hp n]
-  have hpi : (2 * Real.pi * I : ℂ) ≠ 0 := Complex.two_pi_I_ne_zero
-  have hfac : (n.factorial : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero n)
-  field_simp [hpi, hfac]
-
 /-- **Cauchy's coefficient inequality**: under `DiffContOnCl ℂ f (ball 0 r)` with `0 < r` and
 `‖f z‖ ≤ M` on `sphere 0 r`, the `n`-th Taylor coefficient at `0` satisfies
 `‖p.coeff n‖ ≤ M / r ^ n`. -/
@@ -126,9 +82,10 @@ theorem norm_coeff_le_div_pow {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ
     (hr : 0 < r) (hf : DiffContOnCl ℂ f (ball 0 r)) (hp : HasFPowerSeriesAt f p 0)
     (hM : ∀ z ∈ sphere (0 : ℂ) r, ‖f z‖ ≤ M) (n : ℕ) :
     ‖p.coeff n‖ ≤ M / r ^ n := by
+  have hEq := hp.eq_formalMultilinearSeries hp.analyticAt.hasFPowerSeriesAt
   have hfac_pos : (0 : ℝ) < (n.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos n)
   have hder := Complex.norm_iteratedDeriv_le_of_forall_mem_sphere_norm_le n hr hf hM
-  rw [coeff_eq_iteratedDeriv_div_factorial hp n, norm_div, Complex.norm_natCast]
+  rw [hEq, FormalMultilinearSeries.coeff_ofScalars, norm_div, Complex.norm_natCast]
   calc
     ‖iteratedDeriv n f 0‖ / (n.factorial : ℝ)
         ≤ (n.factorial * M / r ^ n) / (n.factorial : ℝ) :=
@@ -158,102 +115,23 @@ section ExponentialGrowth
 variable {𝕜 : Type*} [NontriviallyNormedField 𝕜] {E : Type*} [NormedAddCommGroup E]
   [NormedSpace 𝕜 E]
 
-/-- **Exponential Growth Formula (upper bound)**: for any `0 < r < p.radius`,
-`p.coeff n = O(r⁻¹ ^ n)`. -/
-theorem isBigO_coeff_inv_pow_of_lt_radius {p : FormalMultilinearSeries 𝕜 𝕜 E} {r : ℝ}
-    (hr : 0 < r) (hlt : ENNReal.ofReal r < p.radius) :
-    (fun n : ℕ => p.coeff n) =O[atTop] fun n : ℕ => (r⁻¹ : ℝ) ^ n := by
-  lift r to ℝ≥0 using hr.le
-  rw [ENNReal.ofReal_coe_nnreal] at hlt
-  obtain ⟨C, _, hC⟩ := p.norm_le_div_pow_of_pos_of_lt_radius (NNReal.coe_pos.mp hr) hlt
-  refine IsBigO.of_bound C (.of_forall fun n => ?_)
-  rw [← FormalMultilinearSeries.norm_apply_eq_norm_coef, Real.norm_eq_abs,
-    abs_of_nonneg (by positivity)]
-  simpa only [div_eq_mul_inv, inv_pow] using hC n
-
-/-- **Exponential Growth Formula (lower bound)**: for any `r` exceeding `p.radius`,
-`r⁻¹ ^ n ≤ ‖p.coeff n‖` holds for infinitely many `n`. -/
-theorem frequently_inv_pow_le_norm_coeff_of_radius_lt {p : FormalMultilinearSeries 𝕜 𝕜 E} {r : ℝ}
-    (hlt : p.radius < ENNReal.ofReal r) :
-    ∃ᶠ n : ℕ in atTop, (r⁻¹ : ℝ) ^ n ≤ ‖p.coeff n‖ := by
-  have hr : 0 < r := ENNReal.ofReal_pos.mp (bot_le.trans_lt hlt)
-  by_contra hnot
-  rw [Filter.not_frequently] at hnot
-  lift r to ℝ≥0 using hr.le
-  have hle : (r : ℝ≥0∞) ≤ p.radius := by
-    refine p.le_radius_of_eventually_le 1 (hnot.mono fun n hn => ?_)
-    rw [FormalMultilinearSeries.norm_apply_eq_norm_coef]
-    have hlt' : ‖p.coeff n‖ < (r : ℝ)⁻¹ ^ n := not_le.mp hn
-    have hmul := mul_le_mul_of_nonneg_right hlt'.le (pow_nonneg hr.le n)
-    rwa [inv_pow, inv_mul_cancel₀ (pow_ne_zero n hr.ne')] at hmul
-  rw [ENNReal.ofReal_coe_nnreal] at hlt
-  exact not_le_of_gt hlt hle
-
 /-- **Real Cauchy–Hadamard / Exponential Growth Formula**: if `p` has finite positive radius of
 convergence `p.radius = ENNReal.ofReal R` (`0 < R`), then
 `limsup_{n → ∞} ‖p.coeff n‖ ^ (1 / n) = R⁻¹`. -/
 theorem limsup_norm_coeff_rpow_eq_inv_radius {p : FormalMultilinearSeries 𝕜 𝕜 E} {R : ℝ}
     (hR : 0 < R) (hRad : p.radius = ENNReal.ofReal R) :
     limsup (fun n : ℕ => ‖p.coeff n‖ ^ (1 / (n : ℝ))) atTop = R⁻¹ := by
-  have hcobdd : IsCoboundedUnder (· ≤ ·) atTop (fun n : ℕ => ‖p.coeff n‖ ^ (1 / (n : ℝ))) :=
-    Filter.isCoboundedUnder_le_of_le atTop fun _ => by positivity
-  have hupper : ∀ y : ℝ, R⁻¹ < y →
-      ∀ᶠ n : ℕ in atTop, ‖p.coeff n‖ ^ (1 / (n : ℝ)) ≤ y := by
-    intro y hy
-    have hy_pos : 0 < y := (inv_pos.mpr hR).trans hy
-    obtain ⟨r', hr'_gt, hr'_lt⟩ := exists_between (inv_lt_of_inv_lt₀ hR hy)
-    have hr'_pos : 0 < r' := (inv_pos.mpr hy_pos).trans hr'_gt
-    have hr'_rad : ENNReal.ofReal r' < p.radius := by
-      rw [hRad]
-      exact ENNReal.ofReal_lt_ofReal_iff hR |>.mpr hr'_lt
-    lift r' to ℝ≥0 using hr'_pos.le
-    rw [ENNReal.ofReal_coe_nnreal] at hr'_rad
-    obtain ⟨C, hC_pos, hC⟩ := p.norm_le_div_pow_of_pos_of_lt_radius (NNReal.coe_pos.mp hr'_pos)
-      hr'_rad
-    have htend : Tendsto (fun n : ℕ => C ^ (1 / (n : ℝ)) * (r' : ℝ)⁻¹) atTop (𝓝 (r' : ℝ)⁻¹) := by
-      have h1 : Tendsto (fun n : ℕ => C ^ (1 / (n : ℝ))) atTop (𝓝 1) := by
-        simpa only [Function.comp_def, Real.rpow_zero] using
-          (Real.continuousAt_const_rpow hC_pos.ne').tendsto.comp
-            tendsto_one_div_atTop_nhds_zero_nat
-      simpa only [one_mul] using h1.mul_const (r' : ℝ)⁻¹
-    have hlt_y : (r' : ℝ)⁻¹ < y := by
-      simpa only [inv_inv] using inv_lt_inv₀ hr'_pos (inv_pos.mpr hy_pos) |>.mpr hr'_gt
-    filter_upwards [htend.eventually (gt_mem_nhds hlt_y), eventually_ge_atTop 1] with n hn hn1
-    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn1
-    have hcoeff : ‖p.coeff n‖ ≤ C * ((r' : ℝ)⁻¹) ^ n := by
-      rw [← FormalMultilinearSeries.norm_apply_eq_norm_coef]
-      simpa only [div_eq_mul_inv, inv_pow] using hC n
-    calc
-      ‖p.coeff n‖ ^ (1 / (n : ℝ))
-          ≤ (C * ((r' : ℝ)⁻¹) ^ n) ^ (1 / (n : ℝ)) :=
-            Real.rpow_le_rpow (norm_nonneg _) hcoeff (by positivity)
-      _ = C ^ (1 / (n : ℝ)) * (r' : ℝ)⁻¹ := by
-            rw [Real.mul_rpow hC_pos.le (by positivity), ← Real.rpow_natCast,
-              ← Real.rpow_mul (by positivity), mul_one_div_cancel hn_pos.ne', Real.rpow_one]
-      _ ≤ y := hn.le
-  have hbdd : IsBoundedUnder (· ≤ ·) atTop (fun n : ℕ => ‖p.coeff n‖ ^ (1 / (n : ℝ))) :=
-    ⟨R⁻¹ + 1, hupper (R⁻¹ + 1) (lt_add_one _)⟩
-  refine le_antisymm ?_ ?_
-  · refine le_of_forall_gt_imp_ge_of_dense fun y hy => ?_
-    exact Filter.limsup_le_of_le hcobdd (hupper y hy)
-  · refine le_of_forall_lt_imp_le_of_dense fun y hy => ?_
-    rcases le_or_gt y 0 with hy0 | hy_pos
-    · exact hy0.trans (Filter.le_limsup_of_frequently_le
-        (Filter.Frequently.of_forall fun _ => by positivity) hbdd)
-    · have hlt_rad : p.radius < ENNReal.ofReal y⁻¹ := by
-        rw [hRad]
-        exact (ENNReal.ofReal_lt_ofReal_iff (inv_pos.mpr hy_pos)).mpr (lt_inv_of_lt_inv₀ hy_pos hy)
-      have hfreq := frequently_inv_pow_le_norm_coeff_of_radius_lt hlt_rad
-      refine Filter.le_limsup_of_frequently_le ?_ hbdd
-      refine (hfreq.and_eventually (eventually_ge_atTop 1)).mono fun n ⟨hn, hn1⟩ => ?_
-      have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn1
-      have hpow : y ^ n ≤ ‖p.coeff n‖ := by simpa only [inv_inv] using hn
-      calc
-        y = (y ^ n) ^ (1 / (n : ℝ)) := by
-              rw [← Real.rpow_natCast, ← Real.rpow_mul hy_pos.le,
-                mul_one_div_cancel hn_pos.ne', Real.rpow_one]
-        _ ≤ ‖p.coeff n‖ ^ (1 / (n : ℝ)) :=
-              Real.rpow_le_rpow (pow_nonneg hy_pos.le n) hpow (by positivity)
+  let u : ℕ → ℝ≥0∞ := fun n => ((‖p n‖₊ ^ (1 / (n : ℝ)) : ℝ≥0) : ℝ≥0∞)
+  have hinv : limsup u atTop = ENNReal.ofReal R⁻¹ := by
+    rw [← p.radius_inv_eq_limsup, hRad, ← ENNReal.ofReal_inv_of_pos hR]
+  have hlt : limsup u atTop < ENNReal.ofReal (R⁻¹ + 1) :=
+    hinv ▸ (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mpr (lt_add_one _)
+  have hle : ∀ᶠ n in atTop, u n ≤ ENNReal.ofReal (R⁻¹ + 1) :=
+    (eventually_lt_of_limsup_lt hlt).mono fun _ h => h.le
+  have hto := ENNReal.limsup_toReal_eq ENNReal.ofReal_ne_top hle
+  rw [hinv, ENNReal.toReal_ofReal (inv_nonneg.mpr hR.le)] at hto
+  simpa only [u, ENNReal.coe_toReal, NNReal.coe_rpow, coe_nnNorm,
+    FormalMultilinearSeries.norm_apply_eq_norm_coef] using hto
 
 end ExponentialGrowth
 
@@ -416,9 +294,5 @@ private example : ¬ AnalyticAt ℂ (fun z : ℂ => 1 / (1 - z)) (1 : ℂ) := by
         (r := (1 : ℝ≥0)) one_ne_zero (by simp)
   exact pringsheim_not_analyticAt (a := fun _ => (1 : ℝ)) (fun _ => zero_le_one) hrad
     (by simpa [ENNReal.ofReal_one, Pi.one_def] using hp)
-
--- Negative check: without `∀ n, 0 ≤ a n`, `(1 + z)⁻¹` has radius `1` yet is analytic at `z = 1`.
-private example : AnalyticAt ℂ (fun z : ℂ => 1 / (1 + z)) (1 : ℂ) := by
-  exact analyticAt_const.div (analyticAt_const.add analyticAt_id) (by norm_num)
 
 end Cslib.Combinatorics.Analytic
