@@ -14514,6 +14514,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
 public import CslibFrontier.Computability.WordRAM.OfTuring.OutputFrame
+public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension
 public import CslibFrontier.Computability.WordRAM.Footprint
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryBitwise
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Reduction
@@ -14534,6 +14535,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.MachineLearning.LossMinimization.HighProbabilityStability
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
+public import CslibFrontier.Crypto.Protocols.AEAD.XAES256GCM
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Space
 public import CslibFrontier.Foundations.Data.Fin.Tuple
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
