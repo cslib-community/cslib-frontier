@@ -381,6 +381,7 @@ import CslibFrontierResults.Entries.SelfReducibilityAmplification
 import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.AC0ShortPointList
+import CslibFrontierResults.Entries.DepthTwoParityWires
 import CslibFrontierResults.Entries.ProtocolBalancing
 import CslibFrontierResults.Entries.D0LSequenceEquivalence
 import CslibFrontierResults.Entries.InductionNS
@@ -568,6 +569,7 @@ import CslibFrontierResults.Entries.ClassicalShadows
 import CslibFrontierResults.Entries.NOFDisjointness
 import CslibFrontierResults.Entries.BalancedFlow
 import CslibFrontierResults.Entries.PRFPrecomposition
+import CslibFrontierResults.Entries.HypercubeEdgeSlicing
 import CslibFrontierResults.Entries.AllenderPPNotInTC0
 import CslibFrontierResults.Entries.ENPLinearSize
 import CslibFrontierResults.Entries.MinCCInNP
