@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSim
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Coupling Kernel, Invariant, and Adaptive Markov Budget for `multiHComProtocol`
@@ -28,8 +29,16 @@ and cross-verifier consistency invariant `MultiHComInv`, and the adaptive Markov
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.uniformOfFintype_bind_update`,
+  `Cslib.Crypto.Protocols.UC.uniformOfFintype_map_xor`: uniform-coin coordinate update and XOR
+  extraction lemmas.
+* `Cslib.Crypto.Protocols.UC.realBits_dataSlot`,
+  `Cslib.Crypto.Protocols.UC.realBits_maskSlot`: data-slot and mask-slot evaluation lemmas for
+  `realBits`.
 * `Cslib.Crypto.Protocols.UC.realBits_isSome_congr_coins`: slot-occupancy invariance of `realBits`
   under changing honest-mask coin tables.
+* `Cslib.Crypto.Protocols.UC.pairSubQueryReply_mkRealHm`: query-reply invariance across
+  `mkRealHm`.
 
 ## References
 
@@ -49,6 +58,81 @@ open scoped ENNReal
 /-- Product space of all honest consistency-check mask coins. -/
 abbrev MaskCoins (n κ c : ℕ) : Type :=
   (Fin n × Fin c × Fin n × Fin (κ + 1)) → Bool
+
+/-- Replacing one coordinate of a uniform Boolean table by a fresh `unifBool` leaves the
+distribution uniform. -/
+theorem uniformOfFintype_bind_update {α : Type} [Fintype α] [DecidableEq α] (idx : α) :
+    ((PMF.uniformOfFintype (α → Bool)).bind fun ω =>
+        unifBool.eval.map fun r => Function.update ω idx r) =
+      PMF.uniformOfFintype (α → Bool) := by
+  ext ω'
+  rw [PMF.bind_apply, PMF.uniformOfFintype_apply]
+  have hterm : ∀ ω : α → Bool,
+      (unifBool.eval.map fun r => Function.update ω idx r) ω' =
+        if ω = Function.update ω' idx false ∨ ω = Function.update ω' idx true then (2 : ℝ≥0∞)⁻¹
+        else 0 := fun ω => by
+    rw [PMF.map_apply, tsum_bool, eval_unifBool_apply, eval_unifBool_apply]
+    by_cases h : ω = Function.update ω' idx false ∨ ω = Function.update ω' idx true
+    · simp only [h, ↓reduceIte]
+      have hupd : ∀ r : Bool, ω' = Function.update ω idx r ↔ r = ω' idx := fun r => by
+        constructor
+        · intro heq
+          have hi := congrFun heq idx
+          simpa only [Function.update_self] using hi.symm
+        · intro hr
+          subst hr
+          rcases h with rfl | rfl <;> simp [Function.update_idem, Function.update_eq_self]
+      cases hidx : ω' idx <;> simp [hupd, hidx]
+    · simp only [h, ↓reduceIte]
+      have hne : ∀ r : Bool, ω' ≠ Function.update ω idx r := fun r heq => by
+        apply h
+        have hfun : ∀ x, ω x = Function.update ω' idx (ω idx) x := fun x => by
+          by_cases hx : x = idx
+          · subst hx
+            simp
+          · have hx' := congrFun heq x
+            simpa only [Function.update_of_ne hx] using hx'.symm
+        cases hb : ω idx
+        · left
+          funext x
+          simpa only [hb] using hfun x
+        · right
+          funext x
+          simpa only [hb] using hfun x
+      simp [hne false, hne true]
+  simp_rw [PMF.uniformOfFintype_apply, hterm]
+  have hdist : Function.update ω' idx false ≠ Function.update ω' idx true := fun heq => by
+    have hi := congrFun heq idx
+    simp at hi
+  rw [tsum_eq_sum (s := {Function.update ω' idx false, Function.update ω' idx true})
+    (fun ω hω => by
+      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hω
+      simp [hω.1, hω.2])]
+  rw [Finset.sum_pair hdist]
+  simp only [true_or, or_true, ↓reduceIte, ← mul_add, ENNReal.inv_two_add_inv_two, mul_one]
+
+/-- Extracting `ω idx ^^ shift` from a uniform Boolean table when `f` ignores coordinate `idx`
+matches drawing `z ← unifBool` independently. -/
+theorem uniformOfFintype_map_xor {α β : Type} [Fintype α] [DecidableEq α] (idx : α) (shift : Bool)
+    (f : Bool → (α → Bool) → β) (hf : ∀ z ω b, f z (Function.update ω idx b) = f z ω) :
+    (PMF.uniformOfFintype (α → Bool)).map (fun ω => f (ω idx ^^ shift) ω) =
+      unifBool.eval.bind fun z => (PMF.uniformOfFintype (α → Bool)).map fun ω => f z ω := by
+  conv_lhs => rw [← uniformOfFintype_bind_update idx]
+  rw [PMF.map_bind]
+  have hinner : ∀ ω : α → Bool,
+      ((unifBool.eval.map fun r => Function.update ω idx r).map fun ω' =>
+          f (ω' idx ^^ shift) ω') =
+        unifBool.eval.map fun z => f z ω := fun ω => by
+    rw [PMF.map_comp]
+    change unifBool.eval.bind (fun r => PMF.pure (f (Function.update ω idx r idx ^^ shift)
+        (Function.update ω idx r))) = unifBool.eval.bind (fun z => PMF.pure (f z ω))
+    simp_rw [Function.update_self, hf]
+    exact eval_unifBool_bind_xor shift (fun z => PMF.pure (f z ω))
+  simp_rw [hinner]
+  change ((PMF.uniformOfFintype (α → Bool)).bind fun ω =>
+      unifBool.eval.bind fun z => PMF.pure (f z ω)) =
+    unifBool.eval.bind fun z => (PMF.uniformOfFintype (α → Bool)).bind fun ω => PMF.pure (f z ω)
+  pmf_swap
 
 /-- Reconstructed real-world mask bit of honest sender `ck.sender` for round `ck`. -/
 @[expose] def realMaskBit {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n) (sF : MultiHComState n)
@@ -82,6 +166,45 @@ theorem realBits_isSome_congr_coins {n : ℕ} (κ c : ℕ) (s : MultiHComSimStat
   dsimp only [realBits]
   split_ifs <;> rfl
 
+/-- Evaluate `realBits` on a party data slot `multiHComDataSlot n κ id`. -/
+theorem realBits_dataSlot {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n) (sF : MultiHComState n)
+    (ω : MaskCoins n κ c) (sender : Fin n) (id : ℕ) :
+    realBits κ c s sF ω sender (multiHComDataSlot n κ id) =
+      if s.dataCommitted (sender, id) then (sF.bank sender).bits id else none := by
+  dsimp only [realBits, multiHComDataSlot]
+  rw [Nat.mul_mod_left, Nat.mul_div_left id (Nat.succ_pos _)]
+  simp
+
+/-- Evaluate `realBits` on a check mask slot `multiHComMaskSlot κ id k t` (`t < κ + 1`). -/
+theorem realBits_maskSlot {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n) (sF : MultiHComState n)
+    (ω : MaskCoins n κ c) (sender : Fin n) (id : ℕ) (k : Fin n) {t : ℕ} (ht : t < κ + 1) :
+    realBits κ c s sF ω sender (multiHComMaskSlot κ id k t) =
+      if s.maskCommitted ⟨sender, id, k, t⟩ then
+        some (realMaskBit κ c s sF ω ⟨sender, id, k, t⟩)
+      else none := by
+  have hklt : k.val * (κ + 1) + t < n * (κ + 1) := by
+    have hk : k.val + 1 ≤ n := k.isLt
+    calc
+      k.val * (κ + 1) + t < k.val * (κ + 1) + (κ + 1) := Nat.add_lt_add_left ht _
+      _ = (k.val + 1) * (κ + 1) := by ring
+      _ ≤ n * (κ + 1) := Nat.mul_le_mul_right (κ + 1) hk
+  have hslot : multiHComMaskSlot κ id k t =
+      (1 + k.val * (κ + 1) + t) + (n * (κ + 1) + 1) * id := by
+    unfold multiHComMaskSlot
+    ring
+  have hdiv : multiHComMaskSlot κ id k t / (n * (κ + 1) + 1) = id := by
+    rw [hslot, Nat.add_mul_div_left _ _ (Nat.succ_pos _), Nat.div_eq_of_lt (by omega), zero_add]
+  have hmod : multiHComMaskSlot κ id k t % (n * (κ + 1) + 1) = 1 + k.val * (κ + 1) + t := by
+    rw [hslot, Nat.mul_comm (n * (κ + 1) + 1) id, Nat.add_mul_mod_self_right,
+      Nat.mod_eq_of_lt (by omega)]
+  have hoff : (1 + k.val * (κ + 1) + t) - 1 = k.val * (κ + 1) + t := by omega
+  have hkdiv : (k.val * (κ + 1) + t) / (κ + 1) = k.val := by
+    rw [Nat.mul_comm k.val (κ + 1), Nat.mul_add_div (Nat.succ_pos κ), Nat.div_eq_of_lt ht, add_zero]
+  have htmod : (k.val * (κ + 1) + t) % (κ + 1) = t := by
+    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt ht]
+  dsimp only [realBits]
+  rw [hdiv, hmod, ite_eq_right (by omega), hoff, hkdiv, htmod, dite_eq_left k.isLt]
+
 /-- Reconstruct party `i`'s local state in `multiHComProtocol` from `(s, sF, ω)`. -/
 @[expose] def mkRealParty {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (s : MultiHComSimState n)
     (sF : MultiHComState n) (ω : MaskCoins n κ c) (i : Fin n) : MultiHComPartyState n :=
@@ -110,6 +233,17 @@ theorem realBits_isSome_congr_coins {n : ℕ} (κ c : ℕ) (s : MultiHComSimStat
 @[expose] def mkRealHm {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (s : MultiHComSimState n)
     (sF : MultiHComState n) (ω : MaskCoins n κ c) : MultiHComSubState n :=
   fun e => { bank := fun role => mkRealBank κ c C s sF ω e role }
+
+/-- Read-only pairwise queries against `mkRealHm` match `s.hm` identically. -/
+theorem pairSubQueryReply_mkRealHm {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
+    (s : MultiHComSimState n) (sF : MultiHComState n) (ω : MaskCoins n κ c)
+    {i j : Fin n} (hne : i ≠ j) (x : HComInput)
+    (hx : (∃ id, x = .queryCommit id) ∨ (∃ ids, x = .queryOpen ids)) :
+    pairSubQueryReply (mkRealHm κ c C s sF ω) i j hne x = pairSubQueryReply s.hm i j hne x := by
+  rcases hx with ⟨id, rfl⟩ | ⟨ids, rfl⟩ <;>
+    · dsimp only [pairSubQueryReply, mkRealHm, mkRealBank, HCom2State.stepInput,
+        HComState.stepReceiver]
+      split_ifs <;> rfl
 
 /-- Deterministic projection from `(s, sF, ω)` to a real-world state of `multiHComProtocol`. -/
 @[expose] def mkRealMultiHCom {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (ω : MaskCoins n κ c)
