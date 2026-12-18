@@ -13,9 +13,8 @@ public import CslibFrontier.Probability.ShiftMixture
 public import Mathlib.MeasureTheory.Integral.Prod
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
-import CslibFrontier.Probability.MaskingJoint
 import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
+import CslibFrontier.Probability.MaskingJoint
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
@@ -549,8 +548,6 @@ theorem pairwiseClose_pi_gaussianMixture_mask (μ : Measure G) [IsProbabilityMea
   have hvw : v = w + w := (add_halves v).symm
   have hw2 : σsq ≤ 2 * (w : ℝ) := by rw [hwv, NNReal.coe_div, NNReal.coe_ofNat]; linarith
   have hw : w ≠ 0 := by rintro h; rw [h, NNReal.coe_zero] at hw2; linarith
-  set c := 4 * (exp (A₁ ^ 2 / σsq) * (exp (2 * A₁ ^ 2 / σsq) - 1)) *
-    (exp (A₂ ^ 2 / σsq) * (exp (2 * A₂ ^ 2 / σsq) - 1))
   set q : G → Fin N → (Fin d → ℝ) × (Fin d → ℝ) → ℝ := fun x j =>
     maskDensity (fun r => gaussProd (ℓ₁ j r) w) (fun r => gaussProd (ℓ₂ j r) w) x
   have hq0 (x : G) (j : Fin N) (z) : 0 < q x j z := by
@@ -564,8 +561,9 @@ theorem pairwiseClose_pi_gaussianMixture_mask (μ : Measure G) [IsProbabilityMea
     pi_gaussianMixture_mask_eq_map μ hμ ℓ₁ ℓ₂ hw x', Measure.map_apply hmap hA,
     Measure.map_apply hmap hA]
   simpa only [Fintype.card_fin] using Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le
-    (q := q x) (q' := q x') (fun j z => (hq0 x j z).le) (hq0 x') (hqm x) (hqm x')
-    (fun j => lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ j) (ℓ₂ j) hσ hw2 (h₁ j) (h₂ j) x x') hδ _
+    (fun j z => (hq0 x j z).le) (hq0 x') (hqm x) (hqm x')
+    (fun j => lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ j) (ℓ₂ j) hσ hw2 (h₁ j) (h₂ j)
+      x x') hδ _
 
 end Gaussian
 

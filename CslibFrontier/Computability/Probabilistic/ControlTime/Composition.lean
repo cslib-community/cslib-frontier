@@ -36,9 +36,10 @@ cardinalities, and halting step schedules (`#5285`).
   sequential step composition.
 * `Cslib.Probability.ControlTime.compOverheadStates`: fixed constant state overhead added by
   buffered sequential composition (`Turing.MultiTapePTM.comp`).
-* `Cslib.Probability.ControlTime.WithinControlProfile`,
-  `Cslib.Probability.ControlTime.WithinControlProfileUpTo`: concrete finite-control profile and
-  length-capped scalar budget predicates.
+* `Cslib.Probability.ControlTime.WithinGlobalControlProfile`,
+  `Cslib.Probability.ControlTime.WithinControlProfile`,
+  `Cslib.Probability.ControlTime.WithinControlProfileUpTo`: global resource bounds, their
+  constant indexed adapter, and length-capped scalar budgets.
 * `Cslib.Probability.ControlTime.prepareSteps`,
   `Cslib.Probability.ControlTime.prepareControlProfile`,
   `Cslib.Probability.ControlTime.prepareControlBudget`: deterministic polynomial-time preparation
@@ -51,6 +52,8 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.keepPrepPostControlProfile`,
   `Cslib.Probability.ControlTime.keepPrepPostControlBudget`: `keep`-plus-`prepare` (and optional
   pure `post`) schedules, lifted `ControlProfile`, and lifted scalar `StageControlBudget`.
+* `Cslib.Probability.ControlTime.SampleKeepStageOverhead`: bundled overhead constants for
+  `samplePrepareControlProfile ∘ keepPrepPostControlProfile` stage lifts.
 * `Cslib.Probability.ControlTime.wrapSteps`,
   `Cslib.Probability.ControlTime.wrapControlProfile`: deterministic preprocessing, target
   retention, and postprocessing step schedule and lifted `ControlProfile`.
@@ -65,11 +68,12 @@ cardinalities, and halting step schedules (`#5285`).
   tapes, control states, and step schedules.
 * `Cslib.Probability.ControlTime.exists_computesInControlTimeOn_of_computableInTimeAndSpace`,
   `Cslib.Probability.ControlTime.exists_computesInControlTimeOn_of_isPPTOn`,
+  `Cslib.Probability.ControlTime.exists_withinGlobalControlProfile_of_isPPTOn`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_of_isPPTOn`,
   `Cslib.Probability.ControlTime.isPPTOn_of_withinControlProfile`,
   `Cslib.Probability.ControlTime.exists_keep_ppt_controlTime`: extract finite-control
   realizations from deterministic and uniform strict PPT certificates and recover `IsPPTOn` from
-  polynomial `WithinControlProfile` bounds.
+  polynomial `WithinGlobalControlProfile` bounds.
 * `Cslib.Probability.ControlTime.exists_keep_controlTime_of_enc`,
   `Cslib.Probability.ControlTime.exists_keep_controlTime`,
   `Cslib.Probability.ControlTime.exists_pure_controlTime`,
@@ -98,6 +102,10 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.exists_keepPrepPost_controlTime`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_keepPrepPost`: monotonicity,
   polynomial closure, and generic finite-control `keep`/`prepare`/`post` composition lifts.
+* `Cslib.Probability.ControlTime.SampleKeepStageOverhead.controlProfile`,
+  `Cslib.Probability.ControlTime.SampleKeepStageOverhead.polynomiallyBounded_profile`,
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_sampleKeepPrepPost`: bundled
+  `samplePrepare ∘ keepPrepPost` stage lift and polynomial closure.
 * `Cslib.Probability.ControlTime.polynomiallyBounded_wrapSteps`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_wrap`: polynomial closure and generic
   finite-control `prep`/`keep`/`post` composition lift.
@@ -198,10 +206,17 @@ theorem exists_le_gluePoly {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
 
 /-- A program runs within the finite-control profile `b : ControlProfile` (at most `b.tapes`
 work tapes, `b.states` control states, and `b.profile |(input a)|` halting steps). -/
-@[expose] def WithinControlProfile {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
-    (_n : ℕ) (b : ControlProfile) (program : α → ProbComp β) : Prop :=
+@[expose] def WithinGlobalControlProfile {α β : Type} (input : α ↪ List Bool)
+    (output : β ↪ List Bool) (b : ControlProfile) (program : α → ProbComp β) : Prop :=
   ComputesInControlTimeOn input output b.tapes b.states
     (fun a => b.profile (input a).length) program
+
+/-- Constant indexed adapter for security games whose budgets may depend on a security
+parameter. Admission for a fixed profile is global, independent of the parameter. For an
+input length cut-off use `WithinControlProfileUpTo`. -/
+@[expose] def WithinControlProfile {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool) :
+    ℕ → ControlProfile → (α → ProbComp β) → Prop :=
+  fun _ => WithinGlobalControlProfile input output
 
 /-- A program satisfies scalar finite-control budget `b : StageControlBudget` up to input length
 `maxLen n`. -/
@@ -458,20 +473,27 @@ theorem exists_computesInControlTimeOn_of_isPPTOn {α β : Type} {input : α ↪
     fun final hmem => (hhalt (input a)) final (by
       rwa [machine.eval_runClosedConfigFrom_eq_of_halted _ hle (hhalt (input a))] at hmem)⟩
 
-/-- Every uniform strict PPT program satisfies `WithinControlProfile` for some fixed
-`(tapes, states)` and polynomially bounded step profile across all security parameters `n`. -/
+/-- Uniform strict PPT provides a single polynomially bounded profile on all inputs. -/
+theorem exists_withinGlobalControlProfile_of_isPPTOn {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {program : α → ProbComp β} (h : IsPPTOn input output program) :
+    ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
+      WithinGlobalControlProfile input output b program := by
+  obtain ⟨tapes, states, c, d, -, -, hc⟩ := exists_computesInControlTimeOn_of_isPPTOn h
+  exact ⟨⟨tapes, states, gluePoly c d⟩, polynomiallyBounded_gluePoly c d, hc⟩
+
+/-- Adapter for indexed games. The same global certificate applies at every index. -/
 theorem exists_withinControlProfile_of_isPPTOn {α β : Type} {input : α ↪ List Bool}
     {output : β ↪ List Bool} {program : α → ProbComp β} (h : IsPPTOn input output program) :
     ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
       ∀ n, WithinControlProfile input output n b program := by
-  obtain ⟨tapes, states, c, d, -, -, hc⟩ := exists_computesInControlTimeOn_of_isPPTOn h
-  exact ⟨⟨tapes, states, gluePoly c d⟩, polynomiallyBounded_gluePoly c d, fun _ => hc⟩
+  obtain ⟨b, hb, hw⟩ := exists_withinGlobalControlProfile_of_isPPTOn h
+  exact ⟨b, hb, fun _ => hw⟩
 
-/-- Every `WithinControlProfile` realization with a polynomially bounded step profile yields a
+/-- Every `WithinGlobalControlProfile` realization with a polynomially bounded step profile yields a
 uniform strict PPT program (`IsPPTOn`). -/
 theorem isPPTOn_of_withinControlProfile {α β : Type} {input : α ↪ List Bool}
     {output : β ↪ List Bool} {B : ControlProfile} {prog : α → ProbComp β}
-    (hB : PolynomiallyBounded B.profile) (hw : WithinControlProfile input output 0 B prog) :
+    (hB : PolynomiallyBounded B.profile) (hw : WithinGlobalControlProfile input output B prog) :
     IsPPTOn input output prog := by
   obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp hB
   exact hw.computesInTimeOn.isPPTOn (PolyBounded.of_forall_le c d fun x => hle (input x).length)
@@ -847,6 +869,67 @@ theorem exists_withinControlProfile_keepPrepPost {α κ β γ δ : Type}
             return post (keep a, b)) := by
   obtain ⟨t₀, s₀, c, d, hc, hd, h⟩ := exists_keepPrepPost_controlTime hkeep hprep hpost
   exact ⟨t₀, s₀, c, d, hc, hd, fun _ _ _ hP => h hP⟩
+
+/-- Finite-control overhead constants for one stage lifted through
+`samplePrepareControlProfile ∘ keepPrepPostControlProfile`. -/
+structure SampleKeepStageOverhead where
+  /-- Extra tapes for `keep`/`prepare`/`post`. -/
+  kPrep : ℕ
+  /-- Extra control states for `keep`/`prepare`/`post`. -/
+  sPrep : ℕ
+  /-- Polynomial coefficient for `keepPrepPostSteps`. -/
+  cPrep : ℕ
+  /-- Polynomial degree for `keepPrepPostSteps`. -/
+  dPrep : ℕ
+  /-- Extra tapes for leading `samplePrepare`. -/
+  kSamp : ℕ
+  /-- Extra control states for leading `samplePrepare`. -/
+  sSamp : ℕ
+  /-- Polynomial coefficient for `samplePrepareSteps`. -/
+  cSamp : ℕ
+  /-- Polynomial degree for `samplePrepareSteps`. -/
+  dSamp : ℕ
+
+/-- Lift a `ControlProfile` through `SampleKeepStageOverhead`. -/
+@[expose] def SampleKeepStageOverhead.controlProfile (ov : SampleKeepStageOverhead)
+    (B : ControlProfile) : ControlProfile :=
+  samplePrepareControlProfile ov.kSamp ov.sSamp ov.cSamp ov.dSamp
+    (keepPrepPostControlProfile ov.kPrep ov.sPrep ov.cPrep ov.dPrep B)
+
+/-- Polynomial closure of `SampleKeepStageOverhead.controlProfile`. -/
+theorem SampleKeepStageOverhead.polynomiallyBounded_profile (ov : SampleKeepStageOverhead)
+    {B : ControlProfile} (hB : PolynomiallyBounded B.profile) :
+    PolynomiallyBounded (ov.controlProfile B).profile :=
+  polynomiallyBounded_samplePrepareSteps (polynomiallyBounded_keepPrepPostSteps hB)
+
+/-- Compose `ControlTime.exists_withinControlProfile_samplePrepare` with
+`ControlTime.exists_withinControlProfile_keepPrepPost` for any stage of the form
+`samp x >>= fun m => stage (prep (x, m)) >>= fun res => pure (post ((x, m), res))`. -/
+theorem exists_withinControlProfile_sampleKeepPrepPost
+    {X M I C Out : Type} {encX : X ↪ List Bool} {encM : M ↪ List Bool}
+    {encI : I ↪ List Bool} {encC : C ↪ List Bool} {encOut : Out ↪ List Bool}
+    {samp : X → ProbComp M} {prep : X × M → I} {post : (X × M) × C → Out}
+    (hsamp : IsPPTOn encX encM samp)
+    (hprep : ComputableInPolyTime prep (encProd encX encM) encI)
+    (hpost : ComputableInPolyTime post (encProd (encProd encX encM) encC) encOut) :
+    ∃ ov : SampleKeepStageOverhead,
+      1 ≤ ov.cPrep ∧ 1 ≤ ov.dPrep ∧ 1 ≤ ov.cSamp ∧ 1 ≤ ov.dSamp ∧
+      ∀ (n : ℕ) (B : ControlProfile) (stage : I → ProbComp C),
+        WithinControlProfile encI encC n B stage →
+        WithinControlProfile encX encOut n (ov.controlProfile B)
+          (fun x => do
+            let m ← samp x
+            let res ← stage (prep (x, m))
+            return post ((x, m), res)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
+    exists_withinControlProfile_keepPrepPost
+      (ComputableInPolyTime.of_eq (f := id) (encIn := encProd encX encM) fun _ => rfl)
+      hprep hpost
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
+    exists_withinControlProfile_samplePrepare hsamp
+      (ComputableInPolyTime.of_eq (f := id) (encIn := encProd encX encM) fun _ => rfl)
+  exact ⟨⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂⟩, hc₁, hd₁, hc₂, hd₂, fun n B stage hstage =>
+    h2 n _ _ (h1 n B stage hstage)⟩
 
 /-- Step schedule achieved by preprocessing an input with constants `(c, d)`, keeping the target
 input alongside a subroutine having step schedule `t`, and deterministic postprocessing with

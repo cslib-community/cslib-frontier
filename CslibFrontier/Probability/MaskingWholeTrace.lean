@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.ShiftMixture
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
+import CslibFrontier.Probability.Divergence.ChiSquareDensity
 
 /-!
 # Whole-trace χ² bounds for masked Gaussian traces
@@ -469,21 +470,12 @@ private theorem lintegral_sq_div_mixDensity_le (hp : ∀ w, 0 ≤ p w) (hp' : �
   have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
   obtain ⟨hI, hle⟩ := integral_sq_sub_div_mixDensity_le hp hp' hp1 hp1' hR0 hε0 hσ hv hR hR' hε
   have hpos (y : Fin d → ℝ) : 0 < mixDensity p' L' v y := mixDensity_pos hp' hp1' hR' hv0 y
-  have e (y : Fin d → ℝ) : mixDensity p L v y ^ 2 / mixDensity p' L' v y =
-      (mixDensity p L v y - mixDensity p' L' v y) ^ 2 / mixDensity p' L' v y +
-        2 * mixDensity p L v y - mixDensity p' L' v y := by
-    field_simp [(hpos y).ne']
-    ring
-  have h2I := (integrable_mixDensity p L v).const_mul 2
-  have hI' := integrable_mixDensity p' L' v
-  rw [lintegral_congr fun y => congrArg ENNReal.ofReal (e y),
-    ← ofReal_integral_eq_lintegral_ofReal (by exact (hI.add h2I).sub hI') (ae_of_all _ fun y => by
-      rw [← e y]
-      exact div_nonneg (sq_nonneg _) (hpos y).le)]
-  refine ENNReal.ofReal_le_ofReal ?_
-  rw [integral_sub (by exact hI.add h2I) hI', integral_add hI h2I, integral_const_mul,
-    integral_mixDensity hp1 _ hv0, integral_mixDensity hp1' _ hv0]
-  linarith [add_one_le_exp (residualCost R ε σsq)]
+  obtain ⟨hsq, hle'⟩ := integral_sq_div_le_of_le (integrable_mixDensity p L v)
+    (integrable_mixDensity p' L' v) (integral_mixDensity hp1 _ hv0)
+    (integral_mixDensity hp1' _ hv0) hpos hI fun _ => le_rfl
+  rw [← ofReal_integral_eq_lintegral_ofReal hsq (ae_of_all _ fun y =>
+    div_nonneg (sq_nonneg _) (hpos y).le)]
+  exact ENNReal.ofReal_le_ofReal (hle'.trans (by linarith [add_one_le_exp (residualCost R ε σsq)]))
 
 end OneTrace
 

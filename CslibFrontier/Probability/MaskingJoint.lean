@@ -134,7 +134,8 @@ theorem sq_jointDensity_sub_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 ≤ P' w)
   have hB0 : 0 ≤ ∑ w, |Δ w| * β w.2 ^ 2 := Finset.sum_nonneg fun w _ => by positivity
   rw [hD]
   calc (∑ w, Δ w * (α w.1 * β w.2)) ^ 2
-      ≤ (∑ w, |Δ w| * α w.1 ^ 2) * ∑ w, |Δ w| * β w.2 ^ 2 := Finset.sq_sum_mul_mul_le _ _ _ _
+      ≤ (∑ w, |Δ w| * α w.1 ^ 2) * ∑ w, |Δ w| * β w.2 ^ 2 :=
+        Cslib.ForMathlib.Finset.sq_sum_mul_mul_le _ _ _ _
     _ ≤ (2 * weightedVariance π₀ f z.1) * (2 * weightedVariance π₁ g z.2) :=
         mul_le_mul hA hB hB0 (hA0.trans hA)
     _ = 4 * weightedVariance π₀ f z.1 * weightedVariance π₁ g z.2 := by ring
