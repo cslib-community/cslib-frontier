@@ -240,10 +240,13 @@ noncomputable def intCtxtGame
   E.intCtxtExperiment sampleKey validMsg validNonce (intCtxtTwoChannelCodec.adapt adversary)
 
 /-- Asymptotic multi-verification-query ciphertext integrity (`INT-CTXT`) for a family of
-word-level nonce-based ciphers with associated data ([BonehShoup2023], Section 9.5, Attack Game 9.3
-and Definition 9.8, printed p. 379, extended with adaptive verification queries as in Section 6.2,
-Attack Game 6.2, printed p. 221): every uniform strict `IsOraclePPT encBool` two-channel adversary
-has negligible probability of forging a fresh valid-nonce ciphertext. -/
+word-level nonce-based ciphers with associated data: every uniform strict `IsOraclePPT encBool`
+two-channel adversary has negligible probability of forging a fresh valid-nonce ciphertext. This
+multi-verification-query word-level totalization (adapted via `intCtxtTwoChannelCodec`) is novel to
+this library; it extends single-forgery `CiphertextIntegrity` ([BonehShoup2023], Section 9.5,
+Attack Game 9.3 and Definition 9.8, printed p. 379) with adaptive verification queries as in
+Section 6.2 (Attack Game 6.2, printed p. 221) and implies `CiphertextIntegrity`
+(`INTCTXT.ciphertextIntegrity`). -/
 @[expose]
 def INTCTXT (E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ℕ → ProbComp (List Bool))
