@@ -2973,6 +2973,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.ROM
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BennettGill
 public import CslibFrontier.Foundations.Data.Nat.Prime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
+public import CslibFrontier.Crypto.Primitives.MemoryHard.Pebbling
 public import CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins
 public import CslibFrontier.Crypto.Primitives.IdealCipher.Compression
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.CandidateReplay
@@ -11079,6 +11080,7 @@ public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Foundations.Combinatorics.DualPolar.SymplecticTwoTwo
 public import CslibFrontier.Foundations.Data.List.Subperm
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
+public import CslibFrontier.Crypto.Primitives.MemoryHard.CMC
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CanonicalMembership
 public import CslibFrontier.Crypto.Computational.GPVSignature.Security
 public import CslibFrontier.Crypto.Computational.RSALeastSignificantBit
@@ -15327,6 +15329,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.FsPresample
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.DeterministicCall
 public import CslibFrontier.Computability.Circuit.Boolean.LucasSmolenskyMartingale
 public import CslibFrontier.GameTheory.Reputation.RepeatedPD
+public import CslibFrontier.Crypto.Primitives.MemoryHard.ParallelRO
 public import CslibFrontier.Foundations.Combinatorics.UniformSchedules
 public import CslibFrontier.Algorithms.Lean.Simplex.AvisChvatal
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Implied
