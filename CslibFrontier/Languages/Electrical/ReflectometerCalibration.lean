@@ -81,8 +81,8 @@ proved here.
 
 LibreVNA (jankae, `github.com/jankae/LibreVNA`, commit `e21e2fe218b7cc61dca85f3897a945711118389d`,
 `Software/PC_Application/LibreVNA-GUI/Calibration/`), an open-source vector network analyzer, is
-cited only for the choices it makes, by file and line. None of its code is used. Agreement of its floating-point formulas with these
-closed forms is not claimed.
+cited only for the choices it makes, by file and line. None of its code is used. Agreement of its
+floating-point formulas with these closed forms is not claimed.
 -/
 
 public section
