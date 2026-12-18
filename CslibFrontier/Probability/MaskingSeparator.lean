@@ -20,41 +20,42 @@ and independent of the blocks' randomness: for example the inputs of a separator
 between two independent sessions, which every boundary sample then reads in place of the other
 session.
 
-**Mixtures** (`Cslib.Privacy.PairwiseClose.mixture`,
-`Cslib.Privacy.PairwiseClose.finsetSum_smul`). If the laws `P s c` are `(ε, δ)`-pairwise close
-across secrets `s` for every `c`, so are their mixtures over a probability measure `ν` that does
-not depend on `s`: `∑ c, ν c P s c (A) ≤ ∑ c, ν c (exp ε · P s' c (A) + δ)`. The mixing law must
-not depend on the secret; if it does, the mixtures need not be close.
+**The record** (`Cslib.Probability.sepJointRecord`, `Cslib.Probability.sepRecord`). Draw `c ~ ν`
+on a countable set and, independently, `w j ~ μ` for each of `q` blocks; sample `k` of trace `j`
+is `g c j (w j) k + h c (j - 1) (w (j - 1)) k` plus independent centred Gaussian noise of variance
+`V`. `sepJointRecord` is the joint law of `c` and the traces; `sepRecord` is the law of the traces
+alone, its image under `Prod.snd`. Given `c`, the traces have law
+`Cslib.Probability.spillRecord μ (g c) (h c) V`, so the joint record is the `ν`-mixture of these
+records paired with `c` (`Cslib.Probability.sepJointRecord_eq_bind`).
 
-**The record** (`Cslib.Probability.sepRecord`). Draw `c ~ ν` on a countable set and, independently,
-`w j ~ μ` for each of `q` blocks; sample `k` of trace `j` is
-`g c j (w j) k + h c (j - 1) (w (j - 1)) k` plus independent centred Gaussian noise of variance
-`V`. Given `c` this is `Cslib.Probability.spillRecord μ (g c) (h c) V`, so the record is the
-`ν`-mixture of spill-over records (`Cslib.Probability.sepRecord_eq_bind`).
-
-**The bound** (`Cslib.Probability.pairwiseClose_sepRecord_wholeTrace`). If, for every value of
-`c`, the mean over `w` of every trace is the same for all secrets (it may depend on `c`) and every
-block's own leakage and spill-over stay jointly within `R` of their means, the records with noise
-variance `v + v`, `σsq ≤ v`, are `(q · wholeTraceCost R σsq + log (1 / δ), δ)`-pairwise close: the
-cost of `Cslib.Probability.pairwiseClose_spillRecord_wholeTrace`, with no charge for `c`. The proof
-gives the attacker `c`. The hypotheses that `ν` does not depend on the secret and that `c` is
-independent of the blocks' randomness are built into `sepRecord`; the law `μ` of the blocks'
-randomness may depend on the secret.
+**The bound** (`Cslib.Probability.pairwiseClose_sepJointRecord_wholeTrace`). If, for
+`ν`-almost every `c`, the mean over `w` of every trace is the same for all secrets (it may depend
+on `c`) and every block's own leakage and spill-over stay jointly within `R` of their means, the
+joint records with noise variance `v + v`, `σsq ≤ v`, are
+`(q · wholeTraceCost R σsq + log (1 / δ), δ)`-pairwise close: the cost of
+`Cslib.Probability.pairwiseClose_spillRecord_wholeTrace`, with no charge for `c`. The joint law
+reveals `c`, so the bound holds against distinguishers that see `c` and may branch on it
+(`Cslib.Privacy.PairwiseClose.mixture_prodMk`); the bound for the traces alone
+(`Cslib.Probability.pairwiseClose_sepRecord_wholeTrace`) follows by post-processing. Neither
+bound gains anything from hiding `c`. The hypotheses that `ν` does not depend on the secret and
+that `c` is independent of the blocks' randomness are built into the records; the law `μ` of the
+blocks' randomness may depend on the secret.
 
 The statements and proofs are ours.
 
 ## Main definitions
 
-* `Cslib.Probability.sepRecord`: the law of `q` traces with spill-over and separating randomness.
+* `Cslib.Probability.sepJointRecord`: the joint law of the separating randomness and `q` traces
+  with spill-over.
+* `Cslib.Probability.sepRecord`: the law of the traces alone.
 
 ## Main results
 
-* `Cslib.Privacy.PairwiseClose.mixture`: mixtures of pairwise-close laws over a common
-  probability measure are pairwise close.
-* `Cslib.Privacy.PairwiseClose.finsetSum_smul`: the same for finite mixtures of total weight at
-  most `1`.
-* `Cslib.Probability.pairwiseClose_sepRecord_wholeTrace`: traces with spill-over and separating
-  randomness are pairwise close with the whole-trace cost per block.
+* `Cslib.Probability.sepJointRecord_eq_bind`: the joint record is a `ν`-mixture of spill-over
+  records paired with `c`.
+* `Cslib.Probability.pairwiseClose_sepJointRecord_wholeTrace`: the joint records are pairwise
+  close with the whole-trace cost per block.
+* `Cslib.Probability.pairwiseClose_sepRecord_wholeTrace`: the same for the traces alone.
 -/
 
 public section
@@ -62,101 +63,92 @@ public section
 open MeasureTheory ProbabilityTheory Finset Real
 open scoped NNReal ENNReal
 
-namespace Cslib.Privacy.PairwiseClose
-
-variable {S C Ω : Type*} [MeasurableSpace Ω] {ε : ℝ} {δ : ℝ≥0∞}
-
-/-- **Mixtures.** If the laws `P s c` are `(ε, δ)`-pairwise close across secrets for every `c`,
-their mixtures `ν.bind (P s)` over a probability measure `ν` that does not depend on the secret
-are `(ε, δ)`-pairwise close. -/
-theorem mixture [MeasurableSpace C] (ν : Measure C) [IsProbabilityMeasure ν] {P : S → C → Measure Ω}
-    (hP : ∀ s, AEMeasurable (P s) ν) (h : ∀ c, PairwiseClose (fun s => P s c) ε δ) :
-    PairwiseClose (fun s => ν.bind (P s)) ε δ := fun s s' A hA => by
-  rw [Measure.bind_apply hA (hP s), Measure.bind_apply hA (hP s')]
-  calc ∫⁻ c, P s c A ∂ν ≤ ∫⁻ c, ENNReal.ofReal (exp ε) * P s' c A + δ ∂ν :=
-        lintegral_mono fun c => h c s s' A hA
-    _ = ENNReal.ofReal (exp ε) * ∫⁻ c, P s' c A ∂ν + δ := by
-        rw [lintegral_add_right _ measurable_const, lintegral_const, measure_univ, mul_one,
-          lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
-
-/-- **Finite mixtures.** If the laws `P s c` are `(ε, δ)`-pairwise close across secrets for every
-`c`, their mixtures `∑ c, ν c • P s c` with weights of total at most `1` that do not depend on the
-secret are `(ε, δ)`-pairwise close. -/
-theorem finsetSum_smul [Fintype C] {ν : C → ℝ≥0∞} (hν : ∑ c, ν c ≤ 1) {P : S → C → Measure Ω}
-    (h : ∀ c, PairwiseClose (fun s => P s c) ε δ) :
-    PairwiseClose (fun s => ∑ c, ν c • P s c) ε δ := fun s s' A hA => by
-  simp only [FunLike.coe_sum, Finset.sum_apply, smul_apply, smul_eq_mul]
-  calc ∑ c, ν c * P s c A ≤ ∑ c, ν c * (ENNReal.ofReal (exp ε) * P s' c A + δ) :=
-        Finset.sum_le_sum fun c _ => mul_le_mul_right (h c s s' A hA) _
-    _ = ENNReal.ofReal (exp ε) * ∑ c, ν c * P s' c A + (∑ c, ν c) * δ := by
-        simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul]
-        congr 1
-        exact Finset.sum_congr rfl fun c _ => mul_left_comm _ _ _
-    _ ≤ ENNReal.ofReal (exp ε) * ∑ c, ν c * P s' c A + δ := by
-        gcongr
-        exact (mul_le_mul_left hν δ).trans_eq (one_mul δ)
-
-end Cslib.Privacy.PairwiseClose
-
 namespace Cslib.Probability
 
 variable {C W : Type*} [MeasurableSpace C] [Countable C] [MeasurableSingletonClass C]
-  [Finite W] [MeasurableSpace W] [MeasurableSingletonClass W] {d q : ℕ} [NeZero q]
+  [MeasurableSpace W] [MeasurableSingletonClass W] {d q : ℕ} [NeZero q]
 
-/-- **The law of `q` traces with spill-over and separating randomness.** Draw `c ~ ν` and,
-independently, `w j ~ μ` for each block `j`; sample `k` of trace `j` is
-`g c j (w j) k + h c (j - 1) (w (j - 1)) k` (indices in `Fin q`) plus independent centred Gaussian
-noise of variance `V`. -/
-@[expose] noncomputable def sepRecord (ν : Measure C) (μ : Measure W)
-    (g h : C → Fin q → W → Fin d → ℝ) (V : ℝ≥0) : Measure (Fin q → Fin d → ℝ) :=
+/-- **The joint law of separating randomness and `q` traces with spill-over.** Draw `c ~ ν` and,
+independently, `w j ~ μ` for each block `j`; the record is `c` together with the traces, sample
+`k` of trace `j` being `g c j (w j) k + h c (j - 1) (w (j - 1)) k` (indices in `Fin q`) plus
+independent centred Gaussian noise of variance `V`. -/
+@[expose] noncomputable def sepJointRecord (ν : Measure C) (μ : Measure W)
+    (g h : C → Fin q → W → Fin d → ℝ) (V : ℝ≥0) : Measure (C × (Fin q → Fin d → ℝ)) :=
   (ν.prod ((Measure.pi fun _ : Fin q => μ).prod
     (Measure.pi fun _ : Fin q => Measure.pi fun _ : Fin d => gaussianReal 0 V))).map
-      fun ⟨c, w, z⟩ j k => g c j (w j) k + h c (j - 1) (w (j - 1)) k + z j k
+      fun p => (p.1, fun j k => g p.1 j (p.2.1 j) k + h p.1 (j - 1) (p.2.1 (j - 1)) k + p.2.2 j k)
 
-/-- **Given the separating randomness, a record with spill-over.** The record is the `ν`-mixture
-of `spillRecord μ (g c) (h c) V` over `c`. -/
-theorem sepRecord_eq_bind (ν : Measure C) (μ : Measure W)
+/-- **The law of `q` traces with spill-over and separating randomness**: the traces of
+`sepJointRecord`, without `c`. -/
+@[expose] noncomputable def sepRecord (ν : Measure C) (μ : Measure W)
+    (g h : C → Fin q → W → Fin d → ℝ) (V : ℝ≥0) : Measure (Fin q → Fin d → ℝ) :=
+  (sepJointRecord ν μ g h V).map Prod.snd
+
+/-- **Given the separating randomness, a record with spill-over.** The joint record is the
+`ν`-mixture over `c` of `spillRecord μ (g c) (h c) V` paired with `c`. -/
+theorem sepJointRecord_eq_bind [Finite W] (ν : Measure C) (μ : Measure W)
     (g h : C → Fin q → W → Fin d → ℝ) (V : ℝ≥0) :
-    sepRecord ν μ g h V = ν.bind fun c => spillRecord μ (g c) (h c) V := by
+    sepJointRecord ν μ g h V =
+      ν.bind fun c => (spillRecord μ (g c) (h c) V).map (Prod.mk c) := by
   have hL : Measurable fun x : C × (Fin q → W) => fun j k =>
       g x.1 j (x.2 j) k + h x.1 (j - 1) (x.2 (j - 1)) k := measurable_of_countable _
-  have hF : Measurable fun p : C × (Fin q → W) × (Fin q → Fin d → ℝ) =>
+  have hT : Measurable fun p : C × (Fin q → W) × (Fin q → Fin d → ℝ) =>
       fun j k => g p.1 j (p.2.1 j) k + h p.1 (j - 1) (p.2.1 (j - 1)) k + p.2.2 j k :=
     (hL.comp (measurable_fst.prodMk (measurable_fst.comp measurable_snd))).add
       (measurable_snd.comp measurable_snd)
+  have hF := measurable_fst.prodMk hT
   ext A hA
-  rw [sepRecord, Measure.map_apply hF hA, Measure.prod_apply (hF hA),
+  rw [sepJointRecord, Measure.map_apply hF hA, Measure.prod_apply (hF hA),
     Measure.bind_apply hA (measurable_of_countable _).aemeasurable]
   refine lintegral_congr fun c => ?_
-  have hFc : Measurable fun p : (Fin q → W) × (Fin q → Fin d → ℝ) =>
+  have hTc : Measurable fun p : (Fin q → W) × (Fin q → Fin d → ℝ) =>
       fun j k => g c j (p.1 j) k + h c (j - 1) (p.1 (j - 1)) k + p.2 j k :=
-    hF.comp (measurable_const.prodMk measurable_id)
-  rw [spillRecord, Measure.map_apply hFc hA]
+    hT.comp (measurable_const.prodMk measurable_id)
+  rw [Measure.map_apply measurable_prodMk_left hA, spillRecord,
+    Measure.map_apply hTc (measurable_prodMk_left hA)]
   rfl
 
-/-- **Masked Gaussian traces with spill-over and separating randomness are pairwise close.**
-Under secret `s`, draw `c ~ ν` (the same law for every secret) and, independently, block `j`'s
-randomness `w j ~ μ s` on a finite set, independently across blocks; trace `j` is
+/-- **Masked Gaussian traces with spill-over are pairwise close even given the separating
+randomness.** Under secret `s`, draw `c ~ ν` (the same law for every secret) and, independently,
+block `j`'s randomness `w j ~ μ s` on a finite set, independently across blocks; trace `j` is
 `g s c j (w j) + h s c (j - 1) (w (j - 1))` plus Gaussian noise of variance `v + v`, `σsq ≤ v`,
-independent across samples and traces (`sepRecord`). If, for every `c`, the mean over `w` of
-every trace is the same for all secrets and every block's own leakage and spill-over are jointly
-within `R` of their means, then for every `0 < δ` the records are
-`(q · wholeTraceCost R σsq + log (1 / δ), δ)`-pairwise close. -/
+independent across samples and traces. If, for `ν`-almost every `c`, the mean over `w` of every
+trace is the same for all secrets and every block's own leakage and spill-over are jointly within
+`R` of their means, then for every `0 < δ` the joint laws of `c` and the traces
+(`sepJointRecord`) are `(q · wholeTraceCost R σsq + log (1 / δ), δ)`-pairwise close. -/
+theorem pairwiseClose_sepJointRecord_wholeTrace {S : Type*} [Fintype W] (ν : Measure C)
+    [IsProbabilityMeasure ν] (μ : S → Measure W) [∀ s, IsProbabilityMeasure (μ s)]
+    (g h : S → C → Fin q → W → Fin d → ℝ)
+    {m : C → Fin q → Fin d → ℝ} {R σsq : ℝ} {v : ℝ≥0} (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hm : ∀ᵐ c ∂ν, ∀ s j, mixMean (fun x => (μ s).real {x}) (g s c j) +
+      mixMean (fun x => (μ s).real {x}) (h s c (j - 1)) = m c j)
+    (hR : ∀ᵐ c ∂ν, ∀ s j w,
+      ∑ k, (g s c j w k - mixMean (fun x => (μ s).real {x}) (g s c j) k) ^ 2 +
+        ∑ k, (h s c j w k - mixMean (fun x => (μ s).real {x}) (h s c j) k) ^ 2 ≤ R ^ 2)
+    {δ : ℝ} (hδ : 0 < δ) :
+    Cslib.Privacy.PairwiseClose (fun s => sepJointRecord ν (μ s) (g s) (h s) (v + v))
+      (q * wholeTraceCost R σsq + log (1 / δ)) (ENNReal.ofReal δ) := by
+  simp only [sepJointRecord_eq_bind]
+  exact Cslib.Privacy.PairwiseClose.mixture_prodMk measure_univ.le
+    (fun _ => (measurable_of_countable _).aemeasurable) <| (hm.and hR).mono fun c hc =>
+      pairwiseClose_spillRecord_wholeTrace μ (fun s => g s c) (fun s => h s c) hσ hv hc.1 hc.2 hδ
+
+/-- **Masked Gaussian traces with spill-over and separating randomness are pairwise close.**
+Under the hypotheses of `pairwiseClose_sepJointRecord_wholeTrace`, the laws of the traces alone
+(`sepRecord`) are `(q · wholeTraceCost R σsq + log (1 / δ), δ)`-pairwise close. -/
 theorem pairwiseClose_sepRecord_wholeTrace {S : Type*} [Fintype W] (ν : Measure C)
     [IsProbabilityMeasure ν] (μ : S → Measure W) [∀ s, IsProbabilityMeasure (μ s)]
     (g h : S → C → Fin q → W → Fin d → ℝ)
     {m : C → Fin q → Fin d → ℝ} {R σsq : ℝ} {v : ℝ≥0} (hσ : 0 < σsq) (hv : σsq ≤ v)
-    (hm : ∀ s c j, mixMean (fun x => (μ s).real {x}) (g s c j) +
+    (hm : ∀ᵐ c ∂ν, ∀ s j, mixMean (fun x => (μ s).real {x}) (g s c j) +
       mixMean (fun x => (μ s).real {x}) (h s c (j - 1)) = m c j)
-    (hR : ∀ s c j w, ∑ k, (g s c j w k - mixMean (fun x => (μ s).real {x}) (g s c j) k) ^ 2 +
-      ∑ k, (h s c j w k - mixMean (fun x => (μ s).real {x}) (h s c j) k) ^ 2 ≤ R ^ 2)
+    (hR : ∀ᵐ c ∂ν, ∀ s j w,
+      ∑ k, (g s c j w k - mixMean (fun x => (μ s).real {x}) (g s c j) k) ^ 2 +
+        ∑ k, (h s c j w k - mixMean (fun x => (μ s).real {x}) (h s c j) k) ^ 2 ≤ R ^ 2)
     {δ : ℝ} (hδ : 0 < δ) :
     Cslib.Privacy.PairwiseClose (fun s => sepRecord ν (μ s) (g s) (h s) (v + v))
-      (q * wholeTraceCost R σsq + log (1 / δ)) (ENNReal.ofReal δ) := by
-  simp only [sepRecord_eq_bind]
-  exact Cslib.Privacy.PairwiseClose.mixture ν (fun _ => (measurable_of_countable _).aemeasurable)
-    fun c => pairwiseClose_spillRecord_wholeTrace μ (fun s => g s c) (fun s => h s c) hσ hv
-      (fun s j => hm s c j) (fun s j w => hR s c j w) hδ
+      (q * wholeTraceCost R σsq + log (1 / δ)) (ENNReal.ofReal δ) :=
+  (pairwiseClose_sepJointRecord_wholeTrace ν μ g h hσ hv hm hR hδ).map measurable_snd
 
 /-! ### A witness: a masked bit whose spill-over is read together with a separator bit -/
 
@@ -190,7 +182,8 @@ private example :
       (fun x => sepRecord coinLaw coinLaw (bitOwn x) (bitSep x) (1 + 1))
       ((100 : ℕ) * wholeTraceCost 1 1 + log (1 / (1 / 2))) (ENNReal.ofReal (1 / 2)) := by
   refine pairwiseClose_sepRecord_wholeTrace coinLaw (fun _ => coinLaw) bitOwn bitSep
-    (m := fun c _ => ![1, 1 / 2 + ind c]) one_pos le_rfl (fun x c j => ?_) (fun x c j r => ?_)
+    (m := fun c _ => ![1, 1 / 2 + ind c]) one_pos le_rfl (.of_forall fun c x j => ?_)
+    (.of_forall fun c x j r => ?_)
     (by norm_num)
   · funext k
     fin_cases k <;> cases x <;> cases c <;>
