@@ -11,14 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Crypto.Primitives.ByteString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
-import CslibFrontier.Foundations.Data.BitString.List
 
 /-!
 # Big-endian byte encodings, decoders, and polynomial-time lowerings
@@ -27,7 +21,9 @@ Bridges executable byte representations (`Cslib.Crypto.Byte`, `UInt8`, `Cslib.Cr
 `List Cslib.Crypto.Byte`, `List UInt8`, and `ByteArray`) to multitape Turing-machine bit strings
 (`List Bool`), following the big-endian within-byte bit order of
 `CslibFrontier.Crypto.Primitives.ByteString` (`Cslib.Crypto.byteBitsBE` and
-`Cslib.Crypto.bytesToBitsBE`).
+`Cslib.Crypto.bytesToBitsBE`). Together with `Encodings.BitVec`, this supplies the executable-to-TM
+bridge for polynomial-time efficiency witnesses on cryptographic reductions and byte-oriented
+protocols (#5293, #18171).
 
 All six encodings are raw (unframed) big-endian bit streams: each byte occupies exactly `8` bits
 most-significant-bit-first, so `encByte b` and `encUInt8 u` have length `8`, `encFixedBytes n x`
@@ -38,16 +34,14 @@ the bridge to `BitVec 8` reverses each 8-bit chunk (`encByte_eq_reverse_encBitVe
 
 Each type receives exact length and round-trip equations (`@[simp, scoped grind =]`), a total
 `Turing.MultiTapeTM.Decoder` (directly usable in `dec_structure` and `dec_enc%`), a strict optional
-decoder (`dec*`) and `Turing.MultiTapeTM.PartialDecoder`, `ListEncoding` / `SizedListEncoding`
-instances for `encByteList` and `encUInt8List`, and `@[fun_prop]` / `@[program_certificate]`
-polynomial-time certificates for conversions, bitwise operations, concatenation, slicing, and
-indexing.
+decoder (`dec*`), `ListEncoding` / `SizedListEncoding` instances for `encByteList` and
+`encUInt8List`, and `@[fun_prop]` / `@[program_certificate]` polynomial-time certificates for
+conversions, bitwise operations, concatenation, slicing, and indexing.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.byteEquivUInt8`, `Turing.MultiTapeTM.byteEquivBitVec`,
-  `Turing.MultiTapeTM.uint8EquivBitVec`: computable equivalences between `Cslib.Crypto.Byte`,
-  `UInt8`, and `BitVec 8`.
+* `Turing.MultiTapeTM.byteEquivUInt8`: computable equivalence between `Cslib.Crypto.Byte` and
+  `UInt8`.
 * `Turing.MultiTapeTM.encByte`, `Turing.MultiTapeTM.encUInt8`, `Turing.MultiTapeTM.encFixedBytes`,
   `Turing.MultiTapeTM.encByteList`, `Turing.MultiTapeTM.encUInt8List`,
   `Turing.MultiTapeTM.encByteArray`: raw big-endian MultiTapeTM encodings.
@@ -58,10 +52,6 @@ indexing.
   `Turing.MultiTapeTM.Decoder.fixedBytes`, `Turing.MultiTapeTM.Decoder.byteList`,
   `Turing.MultiTapeTM.Decoder.uint8List`, `Turing.MultiTapeTM.Decoder.byteArray`: total
   polynomial-time decoders for `dec_structure` and `dec_enc%`.
-* `Turing.MultiTapeTM.PartialDecoder.byte`, `Turing.MultiTapeTM.PartialDecoder.uint8`,
-  `Turing.MultiTapeTM.PartialDecoder.fixedBytes`, `Turing.MultiTapeTM.PartialDecoder.byteList`,
-  `Turing.MultiTapeTM.PartialDecoder.uint8List`, `Turing.MultiTapeTM.PartialDecoder.byteArray`:
-  strict partial polynomial-time decoders.
 
 ## Main results
 
@@ -69,9 +59,6 @@ indexing.
   `Turing.MultiTapeTM.length_encFixedBytes`, `Turing.MultiTapeTM.length_encByteList`,
   `Turing.MultiTapeTM.length_encUInt8List`, `Turing.MultiTapeTM.length_encByteArray`: exact bit
   lengths.
-* `Turing.MultiTapeTM.bytesToBitsBE_injective`,
-  `Turing.MultiTapeTM.bitsToFixedBytesBE_bytesToBitsBE`: injectivity of `bytesToBitsBE` and exact
-  inverse law for `Cslib.Crypto.bitsToFixedBytesBE`.
 * `Turing.MultiTapeTM.decByte_eq_some_iff`, `Turing.MultiTapeTM.decUInt8_eq_some_iff`,
   `Turing.MultiTapeTM.decFixedBytes_eq_some_iff`, `Turing.MultiTapeTM.decByteList_eq_some_iff`,
   `Turing.MultiTapeTM.decUInt8List_eq_some_iff`, `Turing.MultiTapeTM.decByteArray_eq_some_iff`:
@@ -79,6 +66,8 @@ indexing.
 * `Turing.MultiTapeTM.encByte_eq_reverse_encBitVec`,
   `Turing.MultiTapeTM.encUInt8_eq_reverse_encBitVec`: endianness bridge between big-endian bytes
   and LSB-first `BitVec 8`.
+* `Turing.MultiTapeTM.encByteList_zipWith_xor`: pointwise XOR on byte lists zips their big-endian
+  bit encodings with `Bool.xor`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.byteListToFramed`,
   `Turing.MultiTapeTM.ComputableInPolyTime.framedToByteList`: polynomial-time conversion between
   raw `encByteList` and framed `encList encByte`.
@@ -90,7 +79,7 @@ namespace Turing.MultiTapeTM
 
 open Cslib.Crypto
 
-/-! ### Equivalences between `Byte`, `UInt8`, and `BitVec 8` -/
+/-! ### Equivalence between `Byte` and `UInt8` -/
 
 /-- Computable equivalence between `Cslib.Crypto.Byte` (`Fin (2 ^ 8)`) and `UInt8`. -/
 @[expose] def byteEquivUInt8 : Byte ≃ UInt8 where
@@ -98,20 +87,6 @@ open Cslib.Crypto
   invFun u := ⟨u.toNat, u.toNat_lt⟩
   left_inv b := Fin.ext (by simp)
   right_inv u := UInt8.ofNat_toNat
-
-/-- Computable equivalence between `Cslib.Crypto.Byte` (`Fin (2 ^ 8)`) and `BitVec 8`. -/
-@[expose] def byteEquivBitVec : Byte ≃ BitVec 8 where
-  toFun := BitVec.ofFin
-  invFun := BitVec.toFin
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-/-- Computable equivalence between `UInt8` and `BitVec 8`. -/
-@[expose] def uint8EquivBitVec : UInt8 ≃ BitVec 8 where
-  toFun := UInt8.toBitVec
-  invFun := UInt8.ofBitVec
-  left_inv := UInt8.ofBitVec_toBitVec
-  right_inv := UInt8.toBitVec_ofBitVec
 
 /-! ### Auxiliary big-endian byte-stream lemmas -/
 
@@ -127,35 +102,6 @@ private theorem bytesToBitsBE_append (xs ys : List Byte) :
 
 private theorem byteBitsBE_length (b : Byte) : (byteBitsBE b).length = 8 :=
   Cslib.BitString.length_binaryWord b.isLt
-
-/-- Big-endian bit serialization `Cslib.Crypto.bytesToBitsBE` is injective on byte lists. -/
-theorem bytesToBitsBE_injective : Function.Injective bytesToBitsBE := by
-  intro xs ys h
-  have hlen : xs.length = ys.length := by
-    have hl := congrArg List.length h
-    simp only [length_bytesToBitsBE] at hl
-    omega
-  rcases lt_trichotomy xs ys with hlt | rfl | hgt
-  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hlen).mpr hlt) (lt_irrefl _)
-  · rfl
-  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hlen.symm).mpr hgt) (lt_irrefl _)
-
-/-- Splitting the big-endian bit serialization of `x : FixedBytes n` back into `n` bytes recovers
-`x` identically. -/
-@[simp, scoped grind =]
-theorem bitsToFixedBytesBE_bytesToBitsBE (n : ℕ) (x : FixedBytes n) :
-    bitsToFixedBytesBE n (bytesToBitsBE x.toList) = x := by
-  have hbits := bytesToBitsBE_bitsToFixedBytesBE n (bytesToBitsBE x.toList)
-    (by simp only [length_bytesToBitsBE, FixedBytes.length_toList])
-  exact List.ofFn_injective (bytesToBitsBE_injective hbits)
-
-private theorem list_zipWith_reverse {α β γ : Type*} (f : α → β → γ) {l₁ : List α} {l₂ : List β}
-    (h : l₁.length = l₂.length) :
-    (l₁.zipWith f l₂).reverse = l₁.reverse.zipWith f l₂.reverse := by
-  apply List.ext_getElem (by simp [h])
-  intro i hi _
-  simp only [List.length_reverse, List.length_zipWith, h, Nat.min_self] at hi
-  simp only [List.getElem_reverse, List.getElem_zipWith, List.length_zipWith, h, Nat.min_self]
 
 /-! ### `Cslib.Crypto.Byte` encoding and decoders -/
 
@@ -192,7 +138,7 @@ theorem encByte_xor (a b : Byte) :
       change (a.val ^^^ b.val) % 2 ^ 8 = a.val ^^^ b.val
       exact Nat.mod_eq_of_lt (Nat.xor_lt_two_pow a.isLt b.isLt))
   rw [encByte_eq_reverse_encBitVec, hfin, encBitVec_xor,
-    list_zipWith_reverse Bool.xor (by simp), ← encByte_eq_reverse_encBitVec,
+    List.reverse_zipWith (by simp), ← encByte_eq_reverse_encBitVec,
     ← encByte_eq_reverse_encBitVec]
 
 /-- Bitwise AND on `Byte` zips `encByte` with `Bool.and`. -/
@@ -204,7 +150,7 @@ theorem encByte_and (a b : Byte) :
       change (a.val &&& b.val) % 2 ^ 8 = a.val &&& b.val
       exact Nat.mod_eq_of_lt (Nat.and_lt_two_pow a.val b.isLt))
   rw [encByte_eq_reverse_encBitVec, hfin, encBitVec_and,
-    list_zipWith_reverse Bool.and (by simp), ← encByte_eq_reverse_encBitVec,
+    List.reverse_zipWith (by simp), ← encByte_eq_reverse_encBitVec,
     ← encByte_eq_reverse_encBitVec]
 
 /-- Bitwise OR on `Byte` zips `encByte` with `Bool.or`. -/
@@ -216,7 +162,7 @@ theorem encByte_or (a b : Byte) :
       change (a.val ||| b.val) % 2 ^ 8 = a.val ||| b.val
       exact Nat.mod_eq_of_lt (Nat.or_lt_two_pow a.isLt b.isLt))
   rw [encByte_eq_reverse_encBitVec, hfin, encBitVec_or,
-    list_zipWith_reverse Bool.or (by simp), ← encByte_eq_reverse_encBitVec,
+    List.reverse_zipWith (by simp), ← encByte_eq_reverse_encBitVec,
     ← encByte_eq_reverse_encBitVec]
 
 /-- Strict optional decoder for `encByte`: accepts exact 8-bit big-endian words and returns `none`
@@ -316,7 +262,7 @@ theorem encUInt8_not (u : UInt8) : encUInt8 (~~~u) = (encUInt8 u).map (!·) := b
 theorem encUInt8_xor (a b : UInt8) :
     encUInt8 (a ^^^ b) = (encUInt8 a).zipWith Bool.xor (encUInt8 b) := by
   rw [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_xor, encBitVec_xor,
-    list_zipWith_reverse Bool.xor (by simp), ← encUInt8_eq_reverse_encBitVec,
+    List.reverse_zipWith (by simp), ← encUInt8_eq_reverse_encBitVec,
     ← encUInt8_eq_reverse_encBitVec]
 
 /-- Bitwise AND on `UInt8` zips `encUInt8` with `Bool.and`. -/
@@ -324,7 +270,7 @@ theorem encUInt8_xor (a b : UInt8) :
 theorem encUInt8_and (a b : UInt8) :
     encUInt8 (a &&& b) = (encUInt8 a).zipWith Bool.and (encUInt8 b) := by
   rw [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_and, encBitVec_and,
-    list_zipWith_reverse Bool.and (by simp), ← encUInt8_eq_reverse_encBitVec,
+    List.reverse_zipWith (by simp), ← encUInt8_eq_reverse_encBitVec,
     ← encUInt8_eq_reverse_encBitVec]
 
 /-- Bitwise OR on `UInt8` zips `encUInt8` with `Bool.or`. -/
@@ -332,7 +278,7 @@ theorem encUInt8_and (a b : UInt8) :
 theorem encUInt8_or (a b : UInt8) :
     encUInt8 (a ||| b) = (encUInt8 a).zipWith Bool.or (encUInt8 b) := by
   rw [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_or, encBitVec_or,
-    list_zipWith_reverse Bool.or (by simp), ← encUInt8_eq_reverse_encBitVec,
+    List.reverse_zipWith (by simp), ← encUInt8_eq_reverse_encBitVec,
     ← encUInt8_eq_reverse_encBitVec]
 
 /-- Strict optional decoder for `encUInt8`: accepts exact 8-bit big-endian words and returns `none`
@@ -400,30 +346,30 @@ theorem encFixedBytes_append {n m : ℕ} (x : FixedBytes n) (y : FixedBytes m) :
     encFixedBytes (n + m) (Fin.append x y) = encFixedBytes n x ++ encFixedBytes m y := by
   simp only [encFixedBytes_apply, FixedBytes.toList, List.ofFn_fin_append, bytesToBitsBE_append]
 
+private theorem bytesToBitsBE_zipWith_xor (xs ys : List Byte) :
+    bytesToBitsBE (xs.zipWith (· ^^^ ·) ys) =
+      (bytesToBitsBE xs).zipWith Bool.xor (bytesToBitsBE ys) := by
+  induction xs generalizing ys with
+  | nil => simp [bytesToBitsBE]
+  | cons a xs ih =>
+    cases ys with
+    | nil => simp [bytesToBitsBE]
+    | cons b ys =>
+      simp only [List.zipWith_cons_cons, bytesToBitsBE]
+      rw [List.zipWith_append (by simp only [byteBitsBE_length]), ← encByte_apply, encByte_xor,
+        ih ys]
+      rfl
+
 /-- Bytewise XOR of two `FixedBytes n` strings zips their bit encodings with `Bool.xor`. -/
 theorem encFixedBytes_xor {n : ℕ} (x y : FixedBytes n) :
     encFixedBytes n (fun i => x i ^^^ y i) =
       (encFixedBytes n x).zipWith Bool.xor (encFixedBytes n y) := by
-  have hlist (xs ys : List Byte) (hlen : xs.length = ys.length) :
-      bytesToBitsBE (xs.zipWith (· ^^^ ·) ys) =
-        (bytesToBitsBE xs).zipWith Bool.xor (bytesToBitsBE ys) := by
-    induction xs generalizing ys with
-    | nil =>
-      obtain rfl : ys = [] := List.length_eq_zero_iff.mp hlen.symm
-      rfl
-    | cons a xs ih =>
-      obtain ⟨b, ys, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen.symm
-      simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-      simp only [List.zipWith_cons_cons, bytesToBitsBE]
-      rw [List.zipWith_append (by simp only [byteBitsBE_length]), ← encByte_apply, encByte_xor,
-        ih ys hlen]
-      rfl
   have hzip : FixedBytes.toList (fun i : Fin n => x i ^^^ y i) =
       x.toList.zipWith (· ^^^ ·) y.toList := by
     apply List.ext_getElem (by simp)
     intro i hi _
     simp only [FixedBytes.toList, List.getElem_ofFn, List.getElem_zipWith]
-  simpa only [encFixedBytes_apply, hzip] using hlist x.toList y.toList (by simp)
+  simpa only [encFixedBytes_apply, hzip] using bytesToBitsBE_zipWith_xor x.toList y.toList
 
 /-- Taking a prefix of `FixedBytes n` via `Fin.take` takes the first `8 * m` encoded bits. -/
 @[scoped grind =]
@@ -584,38 +530,52 @@ theorem encByteList_drop (xs : List Byte) (k : ℕ) :
       rw [List.drop_succ_cons, encByteList_cons, Nat.mul_succ, List.drop_append, hdrop,
         List.nil_append, h8, Nat.add_sub_cancel_right, ih k]
 
-/-- Total decoding of an arbitrary bit list into complete 8-bit big-endian bytes, dropping any
-trailing partial byte of fewer than 8 bits. -/
-@[expose] def decodeByteListTotal (w : List Bool) : List Byte :=
-  (bitsToFixedBytesBE (w.length / 8) (w.take (8 * (w.length / 8)))).toList
+/-- Pointwise XOR on byte lists zips their big-endian encodings with `Bool.xor`. -/
+@[scoped grind =]
+theorem encByteList_zipWith_xor (xs ys : List Byte) :
+    encByteList (xs.zipWith (· ^^^ ·) ys) =
+      (encByteList xs).zipWith Bool.xor (encByteList ys) :=
+  bytesToBitsBE_zipWith_xor xs ys
 
-/-- Re-encoding `decodeByteListTotal w` keeps the largest multiple-of-8 prefix of `w`. -/
-theorem encByteList_decodeByteListTotal (w : List Bool) :
-    encByteList (decodeByteListTotal w) = w.take (8 * (w.length / 8)) := by
+private theorem encByteList_bitsToFixedBytesBE_prefix (w : List Bool) :
+    encByteList (bitsToFixedBytesBE (w.length / 8) (w.take (8 * (w.length / 8)))).toList =
+      w.take (8 * (w.length / 8)) := by
   have hle : 8 * (w.length / 8) ≤ w.length := Nat.mul_div_le w.length 8
-  have hlen : (w.take (8 * (w.length / 8))).length = 8 * (w.length / 8) := by
-    simp only [List.length_take, Nat.min_eq_left hle]
-  exact bytesToBitsBE_bitsToFixedBytesBE (w.length / 8) _ hlen
+  exact bytesToBitsBE_bitsToFixedBytesBE (w.length / 8) _ (by
+    simp only [List.length_take, Nat.min_eq_left hle])
 
-/-- Total decoding of `encByteList xs` recovers `xs`. -/
+/-- Total polynomial-time decoder for `encByteList`, reading complete 8-bit big-endian bytes and
+dropping any trailing partial byte of fewer than 8 bits. Compatible with `dec_structure` and
+`dec_enc%`. -/
+@[expose] def Decoder.byteList : Decoder encByteList where
+  decode w := (bitsToFixedBytesBE (w.length / 8) (w.take (8 * (w.length / 8)))).toList
+  decode_enc xs := by
+    apply encByteList.injective
+    rw [encByteList_bitsToFixedBytesBE_prefix, length_encByteList,
+      show 8 * (8 * xs.length / 8) = 8 * xs.length by omega, ← length_encByteList xs,
+      List.take_length]
+  computable := by
+    exact ((ComputableInPolyTime.bitsTakeWithInput .id'
+      (ComputableInPolyTime.unary_mul' (.const 8)
+        (ComputableInPolyTime.unary_div' ComputableInPolyTime.length_bits (.const 8)))).of_enc_eq
+      fun w => encByteList_bitsToFixedBytesBE_prefix w).exists_degree
+
+/-- Decoding an encoded byte list with `Decoder.byteList` recovers it. -/
 @[simp, scoped grind =]
-theorem decodeByteListTotal_encByteList (xs : List Byte) :
-    decodeByteListTotal (encByteList xs) = xs := by
-  apply encByteList.injective
-  rw [encByteList_decodeByteListTotal, length_encByteList,
-    show 8 * (8 * xs.length / 8) = 8 * xs.length by omega, ← length_encByteList xs,
-    List.take_length]
+theorem Decoder.byteList_decode_enc (xs : List Byte) :
+    Decoder.byteList.decode (encByteList xs) = xs :=
+  Decoder.byteList.decode_enc xs
 
 /-- Strict optional decoder for `encByteList`: accepts bit strings whose length is a multiple of 8
 and returns `none` otherwise. -/
 @[expose] def decByteList (w : List Bool) : Option (List Byte) :=
-  if w.length % 8 = 0 then some (decodeByteListTotal w) else none
+  if w.length % 8 = 0 then some (Decoder.byteList.decode w) else none
 
 /-- Decoding an encoded byte list recovers it. -/
 @[simp, scoped grind =]
 theorem decByteList_encByteList (xs : List Byte) : decByteList (encByteList xs) = some xs := by
   simp only [decByteList, length_encByteList, Nat.mul_mod_right, ↓reduceIte,
-    decodeByteListTotal_encByteList]
+    Decoder.byteList_decode_enc]
 
 /-- `decByteList w = some xs` holds if and only if `w = encByteList xs`. -/
 @[simp, scoped grind =]
@@ -626,8 +586,8 @@ theorem decByteList_eq_some_iff (w : List Bool) (xs : List Byte) :
     simp only [decByteList] at h
     split_ifs at h with hmod
     cases Option.some.inj h
-    rw [encByteList_decodeByteListTotal, show 8 * (w.length / 8) = w.length by omega,
-      List.take_length]
+    rw [Decoder.byteList, encByteList_bitsToFixedBytesBE_prefix,
+      show 8 * (w.length / 8) = w.length by omega, List.take_length]
   · rintro rfl
     exact decByteList_encByteList xs
 
@@ -641,114 +601,86 @@ theorem decByteList_eq_none_iff (w : List Bool) : decByteList w = none ↔ w.len
 theorem decByteList_isSome_iff (w : List Bool) : (decByteList w).isSome ↔ w.length % 8 = 0 := by
   simp only [Option.isSome_iff_ne_none, ne_eq, decByteList_eq_none_iff, not_not]
 
-/-- Total polynomial-time decoder for `encByteList`. Compatible with `dec_structure` and
-`dec_enc%`. -/
-@[expose] def Decoder.byteList : Decoder encByteList where
-  decode := decodeByteListTotal
-  decode_enc := decodeByteListTotal_encByteList
-  computable := by
-    exact ((ComputableInPolyTime.bitsTakeWithInput .id'
-      (ComputableInPolyTime.unary_mul' (.const 8)
-        (ComputableInPolyTime.unary_div' ComputableInPolyTime.length_bits (.const 8)))).of_enc_eq
-      fun w => encByteList_decodeByteListTotal w).exists_degree
-
-/-- Decoding an encoded byte list with `Decoder.byteList` recovers it. -/
-@[simp, scoped grind =]
-theorem Decoder.byteList_decode_enc (xs : List Byte) :
-    Decoder.byteList.decode (encByteList xs) = xs :=
-  Decoder.byteList.decode_enc xs
-
-/-- Finite-state transducer that either keeps (`keep = true`) or drops (`keep = false`) the first
-8 symbols of a bit list. -/
+/-- Finite-state transducer that keeps the first 8 symbols of a bit list. -/
 @[simps q₀ step final]
-private def bytePrefixT (keep : Bool) : Transducer Bool (Fin 9) where
+private def takeByteT : Transducer Bool (Fin 9) where
   q₀ := 0
-  step q b :=
-    if h : q.val < 8 then
-      (⟨q.val + 1, by omega⟩, if keep then [b] else [])
-    else
-      (q, if keep then [] else [b])
+  step q b := if h : q.val < 8 then (⟨q.val + 1, by omega⟩, [b]) else (q, [])
   final _ := []
-  length_step_le q b := by
-    split_ifs <;> simp
+  length_step_le q b := by split_ifs <;> simp
   length_final_le _ := by simp
 
-private theorem bytePrefixT_run_true (q : Fin 9) (w : List Bool) :
-    (bytePrefixT true).run q w = w.take (8 - q.val) := by
+private theorem takeByteT_run (q : Fin 9) (w : List Bool) :
+    takeByteT.run q w = w.take (8 - q.val) := by
   induction w generalizing q with
-  | nil => simp [Transducer.run, bytePrefixT_final]
+  | nil => simp [Transducer.run, takeByteT_final]
   | cons b w ih =>
-    rw [Transducer.run_cons, bytePrefixT_step]
+    rw [Transducer.run_cons, takeByteT_step]
     by_cases h : q.val < 8
-    · simp only [h, ↓reduceDIte, ↓reduceIte, List.singleton_append, ih]
+    · simp only [h, ↓reduceDIte, List.singleton_append, ih]
       obtain ⟨k, hk⟩ : ∃ k, 8 - q.val = k + 1 := ⟨7 - q.val, by omega⟩
       rw [hk, List.take_succ_cons]
       congr 2
       omega
-    · simp only [h, ↓reduceDIte, ↓reduceIte, List.nil_append, ih]
+    · simp only [h, ↓reduceDIte, List.nil_append, ih]
       have h0 : 8 - q.val = 0 := by omega
       rw [h0, List.take_zero, List.take_zero]
 
-private theorem bytePrefixT_run_false (q : Fin 9) (w : List Bool) :
-    (bytePrefixT false).run q w = w.drop (8 - q.val) := by
-  induction w generalizing q with
-  | nil => simp [Transducer.run, bytePrefixT_final]
-  | cons b w ih =>
-    rw [Transducer.run_cons, bytePrefixT_step]
-    by_cases h : q.val < 8
-    · simp only [h, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, List.nil_append, ih]
-      obtain ⟨k, hk⟩ : ∃ k, 8 - q.val = k + 1 := ⟨7 - q.val, by omega⟩
-      rw [hk, List.drop_succ_cons]
-      congr 1
-      omega
-    · simp only [h, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, List.singleton_append, ih]
-      have h0 : 8 - q.val = 0 := by omega
-      rw [h0, List.drop_zero, List.drop_zero]
-
-/-- `encByteList` supports linear-time `headD`, `tail`, and `isEmpty` via fixed 8-bit prefix
-transducers. -/
-instance : ListEncoding encByte encByteList where
+private theorem mkByteListEncoding {α : Type} {encElem : α ↪ List Bool} {encL : List α ↪ List Bool}
+    (hlen : ∀ x, (encElem x).length = 8) (hnil : encL [] = [])
+    (hcons : ∀ x xs, encL (x :: xs) = encElem x ++ encL xs)
+    (hllen : ∀ xs, (encL xs).length = 8 * xs.length) : ListEncoding encElem encL where
   headD d := .of_isEmpty_ite d (fun l hl => by
       cases l with
       | nil => rfl
-      | cons b xs =>
-        have hlen := congrArg List.length hl
-        simp only [length_encByteList, List.length_cons, List.length_nil] at hlen
+      | cons x xs =>
+        have h := congrArg List.length hl
+        simp only [hllen, List.length_cons, List.length_nil] at h
         omega)
-    (.of_transducer (bytePrefixT true) fun ⟨l, hl⟩ => by
+    (.of_transducer takeByteT fun ⟨l, hl⟩ => by
       cases l with
-      | nil => simp at hl
-      | cons b xs =>
-        simp only [Function.comp_apply, List.headD_cons, bytePrefixT_run_true, bytePrefixT_q₀,
+      | nil => simp [hnil] at hl
+      | cons x xs =>
+        simp only [Function.comp_apply, List.headD_cons, takeByteT_run, takeByteT_q₀,
           Fin.val_zero, Nat.sub_zero, Function.Embedding.trans_apply,
-          Function.Embedding.coe_subtype, encByteList_cons, List.take_left' (length_encByte b)])
-  tail := .of_transducer (bytePrefixT false) fun l => by
-    rw [bytePrefixT_run_false, bytePrefixT_q₀]
+          Function.Embedding.coe_subtype, hcons, List.take_left' (hlen x)])
+  tail := .of_transducer (Transducer.dropPrefix 8) fun l => by
+    rw [Transducer.run_dropPrefix]
     cases l with
-    | nil => rfl
-    | cons b xs =>
-      simp only [List.tail_cons, Fin.val_zero, Nat.sub_zero, encByteList_cons,
-        List.drop_left' (length_encByte b)]
+    | nil => simp only [List.tail_nil, hnil, List.drop_nil]
+    | cons x xs =>
+      simp only [List.tail_cons, Transducer.dropPrefix, Fin.val_last, hcons,
+        List.drop_left' (hlen x)]
   isEmpty := .of_isEmpty fun l => by
     cases l with
-    | nil => rfl
-    | cons b xs =>
-      have hne : encByteList (b :: xs) ≠ [] := fun h => by
-        have hlen := congrArg List.length h
-        simp only [length_encByteList, List.length_cons, List.length_nil] at hlen
+    | nil => simp only [List.isEmpty_nil, hnil]
+    | cons x xs =>
+      have hne : encL (x :: xs) ≠ [] := fun h => by
+        have h' := congrArg List.length h
+        simp only [hllen, List.length_cons, List.length_nil] at h'
         omega
       simp only [List.isEmpty_cons, List.isEmpty_eq_false_iff.mpr hne]
 
-/-- `encByteList` satisfies all size bounds of `SizedListEncoding`. -/
-instance : SizedListEncoding encByte encByteList where
-  length_le l := by simp only [length_encByteList]; omega
+private theorem mkByteSizedListEncoding {α : Type} {encElem : α ↪ List Bool}
+    {encL : List α ↪ List Bool} (hlen : ∀ x, (encElem x).length = 8)
+    (hllen : ∀ xs, (encL xs).length = 8 * xs.length) : SizedListEncoding encElem encL where
+  length_le l := by simp only [hllen]; omega
   length_elem_le l a ha := by
     have hpos : 0 < l.length := List.length_pos_of_mem ha
-    simp only [length_encByte, length_encByteList]
+    simp only [hlen, hllen]
     omega
   length_drop_le l i := by
-    simp only [length_encByteList, List.length_drop]
+    simp only [hllen, List.length_drop]
     omega
+
+/-- `encByteList` supports linear-time `headD`, `tail`, and `isEmpty` via fixed 8-bit prefix
+transducers. -/
+instance : ListEncoding encByte encByteList :=
+  mkByteListEncoding length_encByte encByteList_nil encByteList_cons length_encByteList
+
+/-- `encByteList` satisfies all size bounds of `SizedListEncoding`. -/
+instance : SizedListEncoding encByte encByteList :=
+  mkByteSizedListEncoding length_encByte length_encByteList
 
 /-! ### `List UInt8` and `ByteArray` raw big-endian encodings and decoders -/
 
@@ -850,48 +782,12 @@ theorem Decoder.uint8List_decode_enc (xs : List UInt8) :
   Decoder.uint8List.decode_enc xs
 
 /-- `encUInt8List` supports linear-time `headD`, `tail`, and `isEmpty`. -/
-instance : ListEncoding encUInt8 encUInt8List where
-  headD d := .of_isEmpty_ite d (fun l hl => by
-      cases l with
-      | nil => rfl
-      | cons u xs =>
-        have hlen := congrArg List.length hl
-        simp only [length_encUInt8List, List.length_cons, List.length_nil] at hlen
-        omega)
-    (.of_transducer (bytePrefixT true) fun ⟨l, hl⟩ => by
-      cases l with
-      | nil => simp at hl
-      | cons u xs =>
-        simp only [Function.comp_apply, List.headD_cons, bytePrefixT_run_true, bytePrefixT_q₀,
-          Fin.val_zero, Nat.sub_zero, Function.Embedding.trans_apply,
-          Function.Embedding.coe_subtype, encUInt8List_cons, List.take_left' (length_encUInt8 u)])
-  tail := .of_transducer (bytePrefixT false) fun l => by
-    rw [bytePrefixT_run_false, bytePrefixT_q₀]
-    cases l with
-    | nil => rfl
-    | cons u xs =>
-      simp only [List.tail_cons, Fin.val_zero, Nat.sub_zero, encUInt8List_cons,
-        List.drop_left' (length_encUInt8 u)]
-  isEmpty := .of_isEmpty fun l => by
-    cases l with
-    | nil => rfl
-    | cons u xs =>
-      have hne : encUInt8List (u :: xs) ≠ [] := fun h => by
-        have hlen := congrArg List.length h
-        simp only [length_encUInt8List, List.length_cons, List.length_nil] at hlen
-        omega
-      simp only [List.isEmpty_cons, List.isEmpty_eq_false_iff.mpr hne]
+instance : ListEncoding encUInt8 encUInt8List :=
+  mkByteListEncoding length_encUInt8 encUInt8List_nil encUInt8List_cons length_encUInt8List
 
 /-- `encUInt8List` satisfies all size bounds of `SizedListEncoding`. -/
-instance : SizedListEncoding encUInt8 encUInt8List where
-  length_le l := by simp only [length_encUInt8List]; omega
-  length_elem_le l a ha := by
-    have hpos : 0 < l.length := List.length_pos_of_mem ha
-    simp only [length_encUInt8, length_encUInt8List]
-    omega
-  length_drop_le l i := by
-    simp only [length_encUInt8List, List.length_drop]
-    omega
+instance : SizedListEncoding encUInt8 encUInt8List :=
+  mkByteSizedListEncoding length_encUInt8 length_encUInt8List
 
 /-- Encode `ByteArray` as its raw unframed big-endian bit stream (`8` bits per byte, matching
 `encUInt8List a.data.toList`). -/
@@ -971,7 +867,7 @@ theorem Decoder.byteArray_decode_enc (a : ByteArray) :
     Decoder.byteArray.decode (encByteArray a) = a :=
   Decoder.byteArray.decode_enc a
 
-/-! ### Polynomial-time certificates and strict `PartialDecoder`s -/
+/-! ### Polynomial-time certificates -/
 
 namespace ComputableInPolyTime
 
@@ -1069,42 +965,6 @@ theorem decByteArray :
     simp only [Turing.MultiTapeTM.decByteArray, Turing.MultiTapeTM.decUInt8List,
       Turing.MultiTapeTM.decByteList, Function.comp_apply]
     split_ifs <;> rfl
-
-/-- Convert a raw big-endian byte stream (`encByteList`) to a framed list (`encList encByte`). -/
-theorem byteListToFramed : ComputableInPolyTime (fun xs : List Byte => xs)
-    encByteList (encList encByte) := by
-  have hrows : ComputableInPolyTime
-      (fun xs : List Byte => Cslib.BitString.listRows xs.length 8 (encByteList xs))
-      encByteList (encList encBits) :=
-    bitsRowsWithInput
-      (unary_div' (encoding_length encByteList) (const 8) |>.of_enc_eq fun xs => by
-        simp only [length_encByteList]
-        congr 1
-        omega)
-      (const 8)
-      (of_eq fun _ => rfl)
-  refine ((map Decoder.byte.computableInPolyTime).comp hrows).of_enc_eq fun xs => ?_
-  have hflat : (xs.map Cslib.Crypto.byteBitsBE).flatten = encByteList xs := by
-    rw [List.flatten_eq_flatMap, List.flatMap_map, encByteList_apply, bytesToBitsBE_eq_flatMap]
-    rfl
-  congr 1
-  rw [Function.comp_apply, ← hflat, ← List.length_map (f := Cslib.Crypto.byteBitsBE),
-    Cslib.BitString.listRows_flatten (xs.map Cslib.Crypto.byteBitsBE) (by
-      intro w hw
-      obtain ⟨b, _, rfl⟩ := List.mem_map.mp hw
-      exact byteBitsBE_length b),
-    List.map_map]
-  simpa only [Function.comp_def, ← encByte_apply, Decoder.byte_decode_enc] using
-    (List.map_id' xs).symm
-
-/-- Convert a framed byte list (`encList encByte`) to a raw big-endian byte stream
-(`encByteList`). -/
-theorem framedToByteList : ComputableInPolyTime (fun xs : List Byte => xs)
-    (encList encByte) encByteList := by
-  refine (flatMapToBitsWithInput (f := fun _ b => Cslib.Crypto.byteBitsBE b)
-    (id' (encIn := encList encByte))
-    (byteBitsBE.comp (snd (encList encByte) encByte))).of_enc_eq fun xs => ?_
-  simp only [encByteList_apply, bytesToBitsBE_eq_flatMap, encBits_apply]
 
 /-! #### `Byte ↔ UInt8 ↔ BitVec 8` bridges -/
 
@@ -1369,19 +1229,39 @@ theorem byteList_getD' {xs : α → List Byte} {i : α → ℕ}
 theorem byteList_zipWith_xor' {xs ys : α → List Byte}
     (hxs : ComputableInPolyTime xs input encByteList)
     (hys : ComputableInPolyTime ys input encByteList) :
-    ComputableInPolyTime (fun a => (xs a).zipWith (· ^^^ ·) (ys a)) input encByteList := by
-  refine (bitsZipWithInput Bool.xor (encoding_comp hxs) (encoding_comp hys)).of_enc_eq fun a => ?_
-  have hzip (u v : List Byte) :
-      encByteList (u.zipWith (· ^^^ ·) v) = (encByteList u).zipWith Bool.xor (encByteList v) := by
-    induction u generalizing v with
-    | nil => simp
-    | cons x u ih =>
-      cases v with
-      | nil => simp
-      | cons y v =>
-        simp only [List.zipWith_cons_cons, encByteList_cons]
-        rw [List.zipWith_append (by simp only [length_encByte]), encByte_xor, ih v]
-  exact hzip (xs a) (ys a)
+    ComputableInPolyTime (fun a => (xs a).zipWith (· ^^^ ·) (ys a)) input encByteList :=
+  (bitsZipWithInput Bool.xor (encoding_comp hxs) (encoding_comp hys)).of_enc_eq fun a =>
+    encByteList_zipWith_xor (xs a) (ys a)
+
+/-- Convert a raw big-endian byte stream (`encByteList`) to a framed list (`encList encByte`). -/
+theorem byteListToFramed : ComputableInPolyTime (fun xs : List Byte => xs)
+    encByteList (encList encByte) := by
+  have hrows : ComputableInPolyTime
+      (fun xs : List Byte => Cslib.BitString.listRows xs.length 8 (encByteList xs))
+      encByteList (encList encBits) :=
+    bitsRowsWithInput (byteList_length' id') (const 8) (of_eq fun _ => rfl)
+  refine ((map Decoder.byte.computableInPolyTime).comp hrows).of_enc_eq fun xs => ?_
+  have hflat : (xs.map Cslib.Crypto.byteBitsBE).flatten = encByteList xs := by
+    rw [List.flatten_eq_flatMap, List.flatMap_map, encByteList_apply, bytesToBitsBE_eq_flatMap]
+    rfl
+  congr 1
+  rw [Function.comp_apply, ← hflat, ← List.length_map (f := Cslib.Crypto.byteBitsBE),
+    Cslib.BitString.listRows_flatten (xs.map Cslib.Crypto.byteBitsBE) (by
+      intro w hw
+      obtain ⟨b, _, rfl⟩ := List.mem_map.mp hw
+      exact byteBitsBE_length b),
+    List.map_map]
+  simpa only [Function.comp_def, ← encByte_apply, Decoder.byte_decode_enc] using
+    (List.map_id' xs).symm
+
+/-- Convert a framed byte list (`encList encByte`) to a raw big-endian byte stream
+(`encByteList`). -/
+theorem framedToByteList : ComputableInPolyTime (fun xs : List Byte => xs)
+    (encList encByte) encByteList := by
+  refine (flatMapToBitsWithInput (f := fun _ b => Cslib.Crypto.byteBitsBE b)
+    (id' (encIn := encList encByte))
+    (byteBitsBE.comp (snd (encList encByte) encByte))).of_enc_eq fun xs => ?_
+  simp only [encByteList_apply, bytesToBitsBE_eq_flatMap, encBits_apply]
 
 /-- Prepending a `UInt8` to a raw `List UInt8` (`encUInt8List`) is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1468,43 +1348,5 @@ theorem byteArray_extract' {x : α → ByteArray} {b e : α → ℕ}
     encBits_apply]
 
 end ComputableInPolyTime
-
-/-! ### Strict `PartialDecoder` instances -/
-
-/-- Strict partial polynomial-time decoder for `encByte`. -/
-@[expose] def PartialDecoder.byte : PartialDecoder encByte where
-  decode := decByte
-  decode_eq_some_iff w b := by rw [decByte_eq_some_iff, eq_comm]
-  computable := ComputableInPolyTime.decByte
-
-/-- Strict partial polynomial-time decoder for `encUInt8`. -/
-@[expose] def PartialDecoder.uint8 : PartialDecoder encUInt8 where
-  decode := decUInt8
-  decode_eq_some_iff w u := by rw [decUInt8_eq_some_iff, eq_comm]
-  computable := ComputableInPolyTime.decUInt8
-
-/-- Strict partial polynomial-time decoder for `encFixedBytes n`. -/
-@[expose] def PartialDecoder.fixedBytes (n : ℕ) : PartialDecoder (encFixedBytes n) where
-  decode := decFixedBytes n
-  decode_eq_some_iff w x := by rw [decFixedBytes_eq_some_iff, eq_comm]
-  computable := ComputableInPolyTime.decFixedBytes n
-
-/-- Strict partial polynomial-time decoder for `encByteList`. -/
-@[expose] def PartialDecoder.byteList : PartialDecoder encByteList where
-  decode := decByteList
-  decode_eq_some_iff w xs := by rw [decByteList_eq_some_iff, eq_comm]
-  computable := ComputableInPolyTime.decByteList
-
-/-- Strict partial polynomial-time decoder for `encUInt8List`. -/
-@[expose] def PartialDecoder.uint8List : PartialDecoder encUInt8List where
-  decode := decUInt8List
-  decode_eq_some_iff w xs := by rw [decUInt8List_eq_some_iff, eq_comm]
-  computable := ComputableInPolyTime.decUInt8List
-
-/-- Strict partial polynomial-time decoder for `encByteArray`. -/
-@[expose] def PartialDecoder.byteArray : PartialDecoder encByteArray where
-  decode := decByteArray
-  decode_eq_some_iff w a := by rw [decByteArray_eq_some_iff, eq_comm]
-  computable := ComputableInPolyTime.decByteArray
 
 end Turing.MultiTapeTM

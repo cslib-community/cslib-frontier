@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Foundations.Data.BitString.BitVec
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
 /-!
 # Raw encoding, decoders, and polynomial-time lowerings for `BitVec`
@@ -24,12 +23,13 @@ A fixed-width bit vector `BitVec n` is encoded as its raw `n` bits in least-sign
 (LSB-first) order, without framing: index `i < n` stores `x.getLsbD i`. This agrees definitionally
 with `Turing.MultiTapeTM.encBitString n` through `Cslib.BitString.equivBitVec`.
 
-The module supplies the exact length and round-trip equations (tagged `@[simp, scoped grind =]`),
+This module supplies the `BitVec` side of the executable-to-Turing-machine bridge for
+polynomial-time efficiency witnesses on cryptographic reductions and byte-oriented protocols
+(#5293, #18171). It provides exact length and round-trip equations (`@[simp, scoped grind =]`),
 both a total polynomial-time decoder (`Turing.MultiTapeTM.Decoder.bitVec`, for `dec_structure` and
-`dec_enc%`) and a strict optional decoder (`Turing.MultiTapeTM.decBitVec` /
-`Turing.MultiTapeTM.PartialDecoder.bitVec`), and compositional `ComputableInPolyTime` certificates
-registered with `@[fun_prop]` and `@[program_certificate]` for bitwise, structural, slicing, and
-modular arithmetic operations on `BitVec`.
+`dec_enc%`) and a strict optional decoder (`Turing.MultiTapeTM.decBitVec`), and compositional
+`ComputableInPolyTime` certificates registered with `@[fun_prop]` and `@[program_certificate]` for
+bitwise, structural, slicing, and modular arithmetic operations on `BitVec`.
 
 ## Main definitions
 
@@ -37,7 +37,6 @@ modular arithmetic operations on `BitVec`.
 * `Turing.MultiTapeTM.decBitVec`: strict optional decoder inverting `encBitVec n` on length-`n`
   words.
 * `Turing.MultiTapeTM.Decoder.bitVec`: total polynomial-time decoder for `encBitVec n`.
-* `Turing.MultiTapeTM.PartialDecoder.bitVec`: strict partial decoder for `encBitVec n`.
 
 ## Main results
 
@@ -45,8 +44,8 @@ modular arithmetic operations on `BitVec`.
 * `Turing.MultiTapeTM.decBitVec_encBitVec`, `Turing.MultiTapeTM.decBitVec_eq_some_iff`,
   `Turing.MultiTapeTM.decBitVec_eq_none_iff`, `Turing.MultiTapeTM.decBitVec_isSome_iff`: exact
   round-trip and length characterizations of `decBitVec`.
-* `Turing.MultiTapeTM.encBitVec_eq_encBitString`, `Turing.MultiTapeTM.encBitVec_equivBitVec`:
-  compatibility with `encBitString` under `Cslib.BitString.equivBitVec`.
+* `Turing.MultiTapeTM.encBitVec_equivBitVec`: compatibility with `encBitString` under
+  `Cslib.BitString.equivBitVec`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.bitVec_not'`,
   `Turing.MultiTapeTM.ComputableInPolyTime.bitVec_xor'`,
   `Turing.MultiTapeTM.ComputableInPolyTime.bitVec_and'`,
@@ -112,7 +111,7 @@ theorem encBitVec_equivBitVec (n : ℕ) (x : Cslib.BitString n) :
     encBitVec n (Cslib.BitString.equivBitVec x) = encBitString n x := by
   rw [encBitVec_eq_encBitString, Equiv.symm_apply_apply]
 
-/-! ### Strict optional decoder and total `Decoder` / `PartialDecoder` -/
+/-! ### Strict optional decoder and total `Decoder` -/
 
 /-- Strict optional decoder for `encBitVec n`: accepts words of exact length `n` in LSB-first order
 and returns `none` on any other length. -/
@@ -283,7 +282,7 @@ theorem ofBits_encBitVec (n : ℕ) (x : BitVec n) : ofBits (encBitVec n x) = x.t
   rw [hbits, ← Cslib.BitString.binaryWord_reverse_eq_lowBits x.isLt, ofBits_reverse,
     Cslib.BitString.binaryValue_binaryWord]
 
-/-! ### Polynomial-time certificates and strict `PartialDecoder` -/
+/-! ### Polynomial-time certificates -/
 
 namespace ComputableInPolyTime
 
@@ -303,13 +302,6 @@ theorem decBitVec (n : ℕ) :
     decide_eq' length_bits (const n)
   exact (ite_decide hcond ((optionSome (encBitVec n)).comp htotal) (const none)).of_enc_eq fun w =>
     by simp only [Turing.MultiTapeTM.decBitVec, Function.comp_apply]
-
-/-- Strict optional decoding of a computed bit word into `Option (BitVec n)`. -/
-@[fun_prop, program_certificate]
-theorem decBitVec' (n : ℕ) {w : α → List Bool} (hw : ComputableInPolyTime w input encBits) :
-    ComputableInPolyTime (fun a => Turing.MultiTapeTM.decBitVec n (w a)) input
-      (encSilentOption (encBitVec n)) :=
-  (decBitVec n).comp hw
 
 /-- Converting `BitVec n` to `Cslib.BitString n` via `equivBitVec.symm` is polynomial-time. -/
 @[fun_prop]
@@ -443,12 +435,5 @@ theorem bitVec_sub' {n : ℕ} {x y : α → BitVec n}
     (bitVec_toNat' hx))).of_enc_eq fun _ => rfl
 
 end ComputableInPolyTime
-
-/-- Strict partial polynomial-time decoder for `encBitVec n`, backed by `decBitVec n`. -/
-@[expose] def PartialDecoder.bitVec (n : ℕ) : PartialDecoder (encBitVec n) where
-  decode := decBitVec n
-  decode_eq_some_iff w x := by
-    rw [decBitVec_eq_some_iff, eq_comm]
-  computable := ComputableInPolyTime.decBitVec n
 
 end Turing.MultiTapeTM

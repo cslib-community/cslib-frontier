@@ -58,35 +58,77 @@ example :
     encByteArray [0x80, 0x01].toByteArray = encFixedBytes 2 fb :=
   ⟨rfl, rfl, rfl, rfl⟩
 
--- Strict decoders accept exact encodings and reject malformed bit lengths.
+-- Strict decoders accept exact encodings and reject short and overlong inputs.
 example :
+    let bits9 := List.replicate 9 false
+    decBitVec 4 [true, false, true, false, true] = none ∧
     decByte [true, false, true, false, false, true, false, true] = some ⟨0xA5, by decide⟩ ∧
     decByte [true, false] = none ∧
+    decByte bits9 = none ∧
     decUInt8 [false, false, false, false, false, false, false, true] = some (0x01 : UInt8) ∧
     decUInt8 [true] = none ∧
+    decUInt8 bits9 = none ∧
     decFixedBytes 1 [true, false, false, false, false, false, false, false] =
       some ![⟨0x80, by decide⟩] ∧
     decFixedBytes 2 [true, false, false, false, false, false, false, false] = none ∧
+    decFixedBytes 1 bits9 = none ∧
     decByteList [false, false, false, false, false, false, false, true] =
       some [⟨0x01, by decide⟩] ∧
     decByteList [true, false, true] = none ∧
+    decByteList bits9 = none ∧
     decUInt8List [false, false, false, false, false, false, false, true] = some [0x01] ∧
     decUInt8List [true, false, true] = none ∧
+    decUInt8List bits9 = none ∧
     decByteArray [false, false, false, false, false, false, false, true] =
       some [0x01].toByteArray ∧
-    decByteArray [true, false, true] = none :=
-  ⟨(decByte_eq_some_iff _ _).2 rfl,
+    decByteArray [true, false, true] = none ∧
+    decByteArray bits9 = none :=
+  ⟨rfl,
+   (decByte_eq_some_iff _ _).2 rfl,
+   (decByte_eq_none_iff _).2 (by decide),
    (decByte_eq_none_iff _).2 (by decide),
    (decUInt8_eq_some_iff _ _).2 rfl,
    (decUInt8_eq_none_iff _).2 (by decide),
+   (decUInt8_eq_none_iff _).2 (by decide),
    (decFixedBytes_eq_some_iff _ _ _).2 rfl,
+   (decFixedBytes_eq_none_iff _ _).2 (by decide),
    (decFixedBytes_eq_none_iff _ _).2 (by decide),
    (decByteList_eq_some_iff _ _).2 rfl,
    (decByteList_eq_none_iff _).2 (by decide),
+   (decByteList_eq_none_iff _).2 (by decide),
    (decUInt8List_eq_some_iff _ _).2 rfl,
    (decUInt8List_eq_none_iff _).2 (by decide),
+   (decUInt8List_eq_none_iff _).2 (by decide),
    (decByteArray_eq_some_iff _ _).2 rfl,
+   (decByteArray_eq_none_iff _).2 (by decide),
    (decByteArray_eq_none_iff _).2 (by decide)⟩
+
+-- Boundary values: `n = 0` (`BitVec 0`, `FixedBytes 0`), empty byte lists, and `ByteArray.empty`.
+example :
+    encBitVec 0 0#0 = [] ∧
+    decBitVec 0 [] = some 0#0 ∧
+    decBitVec 0 [false] = none ∧
+    encFixedBytes 0 Fin.elim0 = [] ∧
+    decFixedBytes 0 [] = some Fin.elim0 ∧
+    decFixedBytes 0 [false] = none ∧
+    encByteList [] = [] ∧
+    decByteList [] = some [] ∧
+    encUInt8List [] = [] ∧
+    decUInt8List [] = some [] ∧
+    encByteArray ByteArray.empty = [] ∧
+    decByteArray [] = some ByteArray.empty :=
+  ⟨rfl,
+   rfl,
+   rfl,
+   rfl,
+   (decFixedBytes_eq_some_iff 0 [] Fin.elim0).2 rfl,
+   (decFixedBytes_eq_none_iff 0 [false]).2 (by decide),
+   rfl,
+   (decByteList_eq_some_iff [] []).2 rfl,
+   rfl,
+   (decUInt8List_eq_some_iff [] []).2 rfl,
+   encByteArray_empty,
+   (decByteArray_eq_some_iff [] ByteArray.empty).2 encByteArray_empty.symm⟩
 
 -- `scoped grind` discharges length, concatenation, and round-trip goals automatically.
 example (x y : BitVec 32) (z : BitVec 16) (b : Byte) (fb : FixedBytes 16)
@@ -149,13 +191,6 @@ example (p : MaskedPacket) :
 theorem maskPacket_polyTime :
     ComputableInPolyTime maskPacket encMaskedPacket encMaskedPacket := by
   realize_ppt [maskPacket]
-
-/-- `maskPacket` advances the 32-bit counter and appends the domain tag to `aad`. -/
-theorem maskPacket_spec (p : MaskedPacket) :
-    (maskPacket p).counter = p.counter + 1#32 ∧
-    (maskPacket p).aad.size = p.aad.size + 1 := by
-  refine ⟨rfl, ?_⟩
-  simp only [maskPacket, ByteArray.size_append, List.size_toByteArray, List.length_singleton]
 
 /-- Randomized fresh-nonce variant sampling a 128-bit nonce and applying XOR masking. -/
 @[expose] noncomputable def sampleMaskedPacket (p : MaskedPacket) : ProbComp MaskedPacket := do
@@ -221,6 +256,14 @@ example (i : Fin 16) :
 example :
     ComputableInPolyTime (fun xs : List Byte => xs) encByteList encByteList :=
   ComputableInPolyTime.framedToByteList.comp ComputableInPolyTime.byteListToFramed
+
+-- Strict decoders lower directly through `realize_ppt`.
+example :
+    ComputableInPolyTime
+      (fun p : List Bool × List Bool => (decBitVec 8 p.1, decByteList p.2))
+      (encProd encBits encBits)
+      (encProd (encSilentOption (encBitVec 8)) (encSilentOption encByteList)) := by
+  realize_ppt
 
 end CslibFrontierTests.Computability.EncodingsBytesBitVec
 
