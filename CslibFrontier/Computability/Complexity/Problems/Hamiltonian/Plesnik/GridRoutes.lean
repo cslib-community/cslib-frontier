@@ -1350,6 +1350,44 @@ private theorem fanPatch_mem (F : Formula n) (lane : Fin (grouped F).length) :
   rw [plan]
   exact List.mem_append_right _ List.mem_cons_self
 
+private theorem fanRelayLinkRoute_join (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    let tile := fanPatch F lane
+    let port := fanRelayPort F lane
+    let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+    let jog := fanRoute F lane !exit
+    let relay := relayId F (lastCol F) (grouped F)[lane.val]
+    let atRelay := some (relayStationPoint F relay exit)
+    let route := fanRelayLinkRoute F lane exit
+    IsOrthogonal route ∧ IsSimple route ∧ support route = support jog ∪ support stub ∧
+      route.head? = (if exit then stub.head? else atRelay) ∧
+      route.getLast? = (if exit then atRelay else stub.getLast?) := by
+  let tile := fanPatch F lane
+  let port := fanRelayPort F lane
+  let jog := fanRoute F lane !exit
+  let landing := jog.getLastD (0, 0)
+  let relay := relayId F (lastCol F) (grouped F)[lane.val]
+  have starts : jog.head? = some (relayStationPoint F relay exit) := by
+    simpa only [Bool.not_not] using fanRoute_head F lane !exit
+  have nonempty : jog ≠ [] := List.ne_nil_of_mem (List.mem_of_mem_head? starts)
+  have terminal : jog.getLast? = some landing := by
+    rw [List.getLast?_eq_some_getLast nonempty]
+    simp only [landing, List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast nonempty,
+      Option.getD_some]
+  have position : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat) = landing := by
+    cases exit
+    · exact fanPatch_terminal_position F lane 0
+    · exact fanPatch_terminal_position F lane 1
+  have contact {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ)
+      (hp : p ∈ support jog) (hq : p ∈ support arc.route) : p = realPoint landing := by
+    obtain ⟨r, hr, eq⟩ := arc.supporting_route
+    exact (fanRoute_tile_contact F lane lane (!exit) hr hp (eq ▸ hq)).2
+  have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit jog
+    landing terminal (fanRoute_valid F lane !exit) position
+  rw [starts] at start finish
+  exact ⟨orthogonal, simple (fun arc p => contact arc p), supportEq, start, finish⟩
+
 /-- The final relay's jog and its fan stub give a simple orthogonal route of
 the corresponding basic slot boundary arc. On entry, the internal endpoint is
 the slot's installed destination. -/
@@ -1372,33 +1410,14 @@ theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).leng
               internal) := by
   let tile := fanPatch F lane
   let port := fanRelayPort F lane
-  let jog := fanRoute F lane !exit
-  let landing := jog.getLastD (0, 0)
   let o := (grouped F)[lane.val]
   let relay := relayId F (lastCol F) o
   let route := fanRelayLinkRoute F lane exit
   have tag : tile.instruction.port port = (.relay relay, false) := fanRelayPort_tag F lane
   have pin := gridVertexPositions_relay F relay exit
-  have starts : jog.head? = some (relayStationPoint F relay exit) := by
-    simpa only [Bool.not_not] using fanRoute_head F lane !exit
-  have nonempty : jog ≠ [] := List.ne_nil_of_mem (List.mem_of_mem_head? starts)
-  have terminal : jog.getLast? = some landing := by
-    rw [List.getLast?_eq_some_getLast nonempty]
-    simp only [landing, List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast nonempty,
-      Option.getD_some]
-  have position : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
-      (2 * port.val + exit.toNat) = landing := by
-    cases exit
-    · exact fanPatch_terminal_position F lane 0
-    · exact fanPatch_terminal_position F lane 1
-  have contact {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ)
-      (hp : p ∈ support jog) (hq : p ∈ support arc.route) : p = realPoint landing := by
-    obtain ⟨r, hr, eq⟩ := arc.supporting_route
-    exact (fanRoute_tile_contact F lane lane (!exit) hr hp (eq ▸ hq)).2
-  have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit jog
-    landing terminal (fanRoute_valid F lane !exit) position
+  obtain ⟨orthogonal, simple, supportEq, start, finish⟩ := fanRelayLinkRoute_join F lane exit
   have installed := fanPatch_mem F lane
-  refine ⟨orthogonal, simple (fun arc p => contact arc p), supportEq, ?_⟩
+  refine ⟨orthogonal, simple, supportEq, ?_⟩
   have drawn := draw_unique_port_arc F tile port exit route installed (fanRelayPort_count F lane)
     (by
       dsimp only
@@ -1408,14 +1427,14 @@ theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).leng
       cases exit
       · dsimp only
         rw [tag]
-        exact start.trans (starts.trans pin.symm)
+        exact start.trans pin.symm
       · exact start)
     (by
       cases exit
       · exact finish
       · dsimp only
         rw [tag]
-        exact finish.trans (starts.trans pin.symm))
+        exact finish.trans pin.symm)
   dsimp only at drawn
   rw [tag] at drawn
   obtain ⟨internal, edge, start, finish, _, dest⟩ := drawn
@@ -3571,17 +3590,15 @@ private theorem fanRelayLinkRoute_line (F : Formula n) (lane : Fin (grouped F).l
     282 * (F.length : ℝ) + 46 ≤ p.1 ∧
       (p.1 = 282 * (F.length : ℝ) + 46 → p = realPoint q ∧
         (route.head? = some q ∨ route.getLast? = some q)) := by
-  obtain ⟨_, _, trace, u, _, start, finish, _⟩ := fanRelayLinkRoute_draws_arc F lane exit
-  have position := (gridVertexPositions_relay F
-    (relayId F (lastCol F) (grouped F)[lane.val]) exit).trans
-      (congrArg some (relayStationPoint_final F lane exit))
+  obtain ⟨_, _, trace, start, finish⟩ := fanRelayLinkRoute_join F lane exit
+  have position := congrArg some (relayStationPoint_final F lane exit)
   have endpoint : (fanRelayLinkRoute F lane exit).head? =
       some (relayPoint (lastCol F).val lane.val (!exit)) ∨
       (fanRelayLinkRoute F lane exit).getLast? =
         some (relayPoint (lastCol F).val lane.val (!exit)) := by
     cases exit
-    · exact Or.inl (start.symm.trans position)
-    · exact Or.inr (finish.symm.trans position)
+    · exact Or.inl (start.trans position)
+    · exact Or.inr (finish.trans position)
   rw [trace] at hp
   rcases hp with jog | stub
   · have x : (realPoint (relayPoint (lastCol F).val lane.val (!exit))).1 =
@@ -3775,28 +3792,6 @@ private theorem fanRoute_disjoint_internal {F : Formula n} (lane : Fin (grouped 
     push_cast at bound
     linarith only [lower, bound]
 
-private theorem fanRelayLinkRoute_inside (F : Formula n) (lane : Fin (grouped F).length)
-    (exit : Bool) :
-    let tile := fanPatch F lane
-    let port := fanRelayPort F lane
-    let r := fanRelayLinkRoute F lane exit
-    (if exit then r.head? else r.getLast?) =
-      if exit then (tile.exitArc port).route.head? else (tile.entryArc port).route.getLast? := by
-  cases exit
-  · let jog := fanRoute F lane true
-    let stub := (fanPatch F lane).entryArc (fanRelayPort F lane)
-    have nil : jog ≠ [] := List.ne_nil_of_mem (List.mem_of_mem_head? (fanRoute_head F lane true))
-    have last : jog.getLast? = some (jog.getLastD (0, 0)) := by
-      rw [List.getLast?_eq_some_getLast nil, List.getLastD_eq_getLast?,
-        List.getLast?_eq_some_getLast nil]
-      rfl
-    change (jog ++ stub.route.tail).getLast? = stub.route.getLast?
-    exact last_join last (stub.start.trans (congrArg some (fanPatch_terminal_position F lane 0)))
-  · let stub := (fanPatch F lane).exitArc (fanRelayPort F lane)
-    have nil := List.ne_nil_of_mem (List.mem_of_head? stub.start)
-    change (stub.route ++ (fanRoute F lane false).reverse.tail).head? = stub.route.head?
-    exact List.head?_append_of_ne_nil _ nil
-
 /-- A variable connector and a wholly internal tile arc can meet only at
 a common internal endpoint. -/
 theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
@@ -3817,11 +3812,12 @@ theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
       mem arc) hit hq
   cases kind with
   | fanRelay lane exit =>
-    rw [(fanRelayLinkRoute_draws_arc F lane exit).2.2.1] at hp
+    obtain ⟨_, _, trace, start, finish⟩ := fanRelayLinkRoute_join F lane exit
+    rw [trace] at hp
     rcases hp with jog | stub
     · exact (Set.disjoint_left.mp (fanRoute_disjoint_internal lane (!exit) mem arc) jog hq).elim
     · exact fromPort (fanPatch_mem F lane) (fanRelayPort F lane) exit
-        (fanRelayLinkRoute_inside F lane exit) (by cases exit <;> exact stub)
+        (by cases exit <;> assumption) (by cases exit <;> exact stub)
   | fanNext a b adjacent _ =>
     rw [fanTileLinkRoute_support] at hp
     have ends := fanTileLinkRoute_valid F a b adjacent
