@@ -55,7 +55,7 @@ open scoped BigOperators
 namespace Real
 
 /-- The positive part of `z - v` is at most `z² / (4 v)` for `v > 0`. -/
-private theorem max_sub_zero_le_sq_div (z : ℝ) {v : ℝ} (hv : 0 < v) :
+theorem max_sub_zero_le_sq_div (z : ℝ) {v : ℝ} (hv : 0 < v) :
     max (z - v) 0 ≤ z ^ 2 / (4 * v) := by
   rw [le_div_iff₀ (by positivity)]
   rcases le_total (z - v) 0 with h | h
@@ -111,7 +111,8 @@ private theorem icc_of_ici (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x
     AntitoneOn K (Icc x y) :=
   hK.mono fun _ ht => le_trans hx ht.1
 
-private theorem intervalIntegrable_of_ici (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x)
+/-- An antitone function on the nonnegative ray is integrable on each finite subinterval. -/
+theorem intervalIntegrable_of_ici (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x)
     (hxy : x ≤ y) : IntervalIntegrable K volume x y :=
   AntitoneOn.intervalIntegrable (by rw [uIcc_of_le hxy]; exact icc_of_ici hK hx)
 
