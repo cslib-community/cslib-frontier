@@ -534,7 +534,6 @@ private theorem fill_spec (hw : Space incoming P w) (ht : t ≤ P.horizon n)
       fits
     refine (Triggering.search M hrows parts.draw (by simp [immCode]) (by simp [immCode])
       3 (3 + n + 1) a (a + n) (a + n + n) (by wram_omega)
-      (by wram_omega)
       (by wram_omega) hw.history le_rfl le_rfl hfit h.dfs h.input.csr
       h.flags h.upper h.empty h.stack).bind ?_
     rintro Z ⟨pc, y⟩ time ⟨hpc, hne, -, up, hv, hc, hp, -, hr, hf, L, hL, heq, ha⟩
@@ -697,6 +696,59 @@ public noncomputable def immWordBound (incoming : Fin n → List (Fin n)) (k : �
   base incoming + 4 * ((n + 1) * P.horizon n) + 2 * n + rrCost incoming univ + 8 +
     (immInput incoming k P).toFinset.sup id * (n + P.horizon n + 1) +
     univ.sup (fun u => vis incoming * 2 ^ (rrRow incoming u).length)
+
+/-- A sufficient word capacity computed from the padded slot count, maximum padded
+in-degree and schedule, independently of the chosen denominators. The four ratios
+have denominators at most `b` and numerators at most `⌊c * b⌋₊`. The last term reserves
+one index per slot and row history, even for independent edge trials. -/
+@[expose] public noncomputable def immWordLimit (rows : Fin n → List (Fin n)) (k : ℕ)
+    (P : Schedule) : ℕ :=
+  let m := rrCost rows univ
+  let Δ := univ.sup fun u => (rrRow rows u).length
+  let stride := 3 + n + 1 + m + 9 + 3 * rounds n + 1
+  let b := n + P.horizon n + 1
+  let c := max (max P.pilot (2 - P.d)) (max (P.target * (1 + P.d)) P.target)
+  let word := max (max n m) (max k (max b ⌊c * b⌋₊))
+  stride + n + n + 2 * n + 4 * ((n + 1) * P.horizon n) + 2 * n + m + 8 +
+    word * b + stride * 2 ^ Δ
+
+/-- A client can use the bit length of `immWordLimit` as the width in `immRun_spec`. -/
+public theorem immWordBound_le (rows : Fin n → List (Fin n)) (k : ℕ) (P : Schedule) :
+    immWordBound rows k P ≤ immWordLimit rows k P := by
+  let B := n + P.horizon n
+  let c := max (max P.pilot (2 - P.d)) (max (P.target * (1 + P.d)) P.target)
+  let R := max (B + 1) ⌊c * (B + 1 : ℕ)⌋₊
+  have denom (x : ℝ) : den x B ≤ B + 1 :=
+    (mem_Icc.mp (ForMathlib.Nat.exists_den_floor_mul x B).choose_spec.1).2
+  have numer (x : ℝ) (hx : x ≤ c) : num x B ≤ R := by
+    rcases le_total x 0 with h | h
+    · rw [num, Nat.floor_of_nonpos (mul_nonpos_of_nonpos_of_nonneg h (by positivity))]
+      exact Nat.zero_le _
+    refine le_max_of_le_right (Nat.floor_mono ?_)
+    exact mul_le_mul hx (Nat.cast_le.mpr (denom x)) (by positivity) (h.trans hx)
+  have params_le : ∀ v ∈ params n P, v ≤ R := by
+    simp only [params, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true]
+    have d (x : ℝ) : den x B ≤ R := le_max_of_le_left (denom x)
+    exact ⟨numer _ (le_max_of_le_left (le_max_left ..)), d _,
+      numer _ (le_max_of_le_left (le_max_right ..)), d _,
+      numer _ (le_max_of_le_right (le_max_left ..)), d _,
+      numer _ (le_max_of_le_right (le_max_right ..)), d _⟩
+  have input : (immInput rows k P).toFinset.sup id ≤
+      max (max n (rrCost rows univ)) (max k R) := by
+    refine Finset.sup_le fun v hv => ?_
+    rcases List.mem_append.mp (List.mem_toFinset.mp hv) with h | h
+    · have hm := (Graph.mk n (rrRow rows)).le_of_mem_encodeCSR h
+      simp only [Graph.m, Sampling.csrOffset_rrRow] at hm
+      exact le_max_of_le_left hm
+    rcases List.mem_cons.mp h with rfl | h
+    · exact le_max_of_le_right (le_max_left ..)
+    exact le_max_of_le_right (le_max_of_le_right (params_le v h))
+  unfold immWordBound immWordLimit base vis pos
+  rw [Sampling.csrOffset_rrRow]
+  refine Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_right _ input) _) ?_
+  refine Finset.sup_le fun u _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) ?_)
+  exact le_sup (f := fun v => (rrRow rows v).length) (mem_univ u)
 
 /-- Exact conditional edge probabilities. The low digit of each address indexes
 a CSR slot. The high digit records the earlier outcomes in that row. -/

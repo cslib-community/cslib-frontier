@@ -11536,7 +11536,7 @@ The aggregate charge omits input preparation, deduplication, indexing, threshold
 Under the same parameter bounds, `immRun_spec` gives the joint law of seeds, sample count and probe count, the approximation guarantee, and expected time at most $256\cdot66050(n+m)(k+\ell)\ln(n)/\epsilon^2$, where $m$ is the sum of the in-degrees.
 The clock runs from the first load through the first halt and includes runs missing the approximation target.
 Each execution takes at most 256 times the corresponding abstract charge.
-The sum of the probabilities of still waiting for a halt gives the expected time.
+The expected time sums the probability of being outside the halted states at each clock, so a positive probability of fault gives infinite expectation.
 The deterministic bound `immClock` suffices to observe the output law.
 The [indexed Bernoulli extension](../CslibFrontier/Computability/WordRAM/Randomized/Bernoulli.lean) charges one instruction for a uniform root draw and one for a fresh bit at an indexed exact real bias.
 Simulating these operations from fair bits is outside the bound.
@@ -11549,6 +11549,9 @@ The next bit $a$ updates the prefix to $2z+a$.
 Saving the combined index on the DFS stack retains the dependence between predecessors across a recursive call.
 For maximum padded in-degree $d$, the bias address space can reach $B2^d$, even though each visited vertex takes time linear in its padded in-degree.
 `immWordBound` accounts for these addresses and the intermediate products.
+The program retains row histories even for independent cascade, so linear maximum in-degree requires at least linearly many bits per word.
+By `immWordBound_le`, clients can take the bit length of `immWordLimit rows k P` as the word width without knowing which denominators the input uses.
+The [four-vertex example](../CslibFrontierTests/GameTheory/NetworkInfluence.lean) uses this width.
 
 The input also supplies four integer ratios representing the pilot scale, $2-\epsilon'$, the target times $1+\epsilon'$, and the target.
 For each coefficient $x$, [`Cslib.ForMathlib.Nat.exists_den_floor_mul`](../CslibFrontier/Foundations/Data/Nat/FloorMul.lean) supplies a common denominator for all relevant multiples.

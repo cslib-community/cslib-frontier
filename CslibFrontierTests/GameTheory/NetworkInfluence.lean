@@ -14,6 +14,7 @@ import CslibFrontier.GameTheory.Network.TriggeringModel.Cascade
 import CslibFrontier.GameTheory.Network.TriggeringModel.Instances
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -920,12 +921,15 @@ private noncomputable def forkModel : TriggeringModel forkGraph where
 private example :
     let rows := fun v => (forkGraph.inNeighbors v).toList
     let P := schedule 4 1 (1 / 10) 1
-    ∀ w, Fits w (immWordBound rows 1 P) → ∀ T ≥ immClock rows 1 P,
+    let w := (immWordLimit rows 1 P).size
+    ∀ T ≥ immClock rows 1 P,
       let run := Bernoulli.eval (immBias forkModel rows) w immCode T
         (State.init (immInput rows 1 P))
       3 / 4 ≤ (run.toOuterMeasure (immEvent 4 fun S _ probes =>
         probes = 1 ∧ (S = {0} ∨ S = {1}))).toReal := by
-  intro rows P w hw T hT run
+  intro rows P w T hT run
+  have hw : Fits w (immWordBound rows 1 P) :=
+    lt_of_le_of_lt (immWordBound_le rows 1 P) (Nat.lt_size_self _)
   have law := (immRun_spec forkModel (k := 1) (ε := 1 / 10) (ℓ := 1) (by decide)
     (by decide) (by decide) (by norm_num) (by norm_num) zero_le_one w hw).2.2 T hT
   unfold run

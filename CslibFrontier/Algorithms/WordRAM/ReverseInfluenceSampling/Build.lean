@@ -97,7 +97,8 @@ private structure Ready (rows : Fin n → List (Fin n)) (k B : ℕ) (x : Data 28
   lo : buffer n (csrOffset rows n) ≤ x.regs curB
   hi : x.regs curB ≤ buffer n (csrOffset rows n) + 2 * x.regs iReg
 
-private theorem slots (incoming : Fin n → List (Fin n)) :
+/-- The padded CSR has one slot per unit of full-graph inspection cost. -/
+public theorem csrOffset_rrRow (incoming : Fin n → List (Fin n)) :
     csrOffset (rrRow incoming) n = rrCost incoming Finset.univ := by
   rw [csrOffset_eq_outDegreeSum, Cslib.Algorithms.Lean.DFS.outDegreeSum, ← Fin.sum_univ_def, rrCost]
 
@@ -315,7 +316,7 @@ private theorem loop_spec (hp : Loop p)
     simp only [hB, ↓reduceIte, rrBuild, hpos.ne', evalWith_bind, evalWith_pure]
     let mSlot := csrOffset (rrRow incoming) n
     let a := start n mSlot
-    have hSlots : mSlot = rrCost incoming Finset.univ := slots incoming
+    have hSlots : mSlot = rrCost incoming Finset.univ := csrOffset_rrRow incoming
     have hf : Fits w (a + n + n + 2 * n + x.regs iReg + rrCost incoming Finset.univ + 2) := by
       wram_omega
     refine (rrSearch_spec IC hp.draw
@@ -359,7 +360,7 @@ public theorem inputFits_risInput (hk : Fits w k)
     (hw : Fits w (risWordBound n (rrCost incoming Finset.univ) B)) :
     InputFits w (risInput incoming k B) := by
   let H := Graph.mk n (rrRow incoming)
-  have hm : H.m = rrCost incoming Finset.univ := slots incoming
+  have hm : H.m = rrCost incoming Finset.univ := csrOffset_rrRow incoming
   unfold risWordBound at hw
   have hc := input_length (incoming := incoming) (k := k) (B := B)
   change (k :: B :: H.encodeCSR).length + 1 = start n H.m at hc
@@ -391,7 +392,7 @@ public theorem code_spec (hp : p.program.Contains 0 code)
           o.data.regs compIdxReg = k ∧ rrCoverage (fun i => (ls.get i).toFinset) =
             rrCoverage (fun i : ↥(rrPrefix (rrCost incoming) B ω) => ω i) := by
   have hn : 0 < n := Fin.pos_iff_nonempty.mpr inferInstance
-  have hm := slots incoming
+  have hm := csrOffset_rrRow incoming
   obtain ⟨x, hx, ready, hi, hb⟩ := setup_spec (k := k) (incoming := incoming) hn (by rwa [hm])
   have hs := hp
   unfold code at hs

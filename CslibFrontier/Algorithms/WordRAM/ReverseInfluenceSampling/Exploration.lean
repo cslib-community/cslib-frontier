@@ -853,7 +853,6 @@ public theorem search [Nonempty (Fin n)] [DecidableRel G.Adj]
     (hroot : b ∉ p.tagged) (htag : b + 25 ∈ p.tagged)
     (off edge vis fin stk : ℕ)
     (ho : off + n + 1 ≤ vis) (he : edge + csrOffset (rrRow incoming) n ≤ vis)
-    (hstride : csrOffset (rrRow incoming) n < vis)
     (hwidth : ∀ u, Fits w (vis * 2 ^ (rrRow incoming u).length))
     (hf : vis + n ≤ fin) (hs : fin + n ≤ stk)
     (hw : Fits w (stk + 2 * n + x.regs iReg + rrCost incoming Finset.univ + 2))
@@ -870,6 +869,27 @@ public theorem search [Nonempty (Fin n)] [DecidableRel G.Adj]
         (∀ a, a < vis ∨ stk + 2 * n ≤ a → o.data.mem a = x.mem a) ∧
         ∃ L : List (Fin n), L.Nodup ∧ L.toFinset = Z ∧
           ∀ i (hi : i < L.length), o.data.mem (fin + i) = L[i].val := by
+  have hstride : csrOffset (rrRow incoming) n < vis := by
+    -- At equality the edge array starts at zero and overlaps the final offset.
+    -- Every edge word is a vertex, whereas that offset is at least n.
+    by_contra! h
+    have small (j : ℕ) (hj : j ≤ n) (ha : off + n < csrOffset (rrRow incoming) j) :
+        x.mem (off + n) < n := by
+      induction j with
+      | zero => simp at ha
+      | succ j ih =>
+        by_cases lt : off + n < csrOffset (rrRow incoming) j
+        · exact ih (by omega) lt
+        rw [csrOffset_succ _ hj] at ha
+        have slot := hc.2 ⟨j, hj⟩ (off + n - csrOffset (rrRow incoming) j) (by omega)
+        simp only at slot
+        rw [show edge + csrOffset (rrRow incoming) j +
+          (off + n - csrOffset (rrRow incoming) j) = off + n by omega] at slot
+        rw [slot]
+        exact Fin.isLt _
+    have last := small n le_rfl (by omega)
+    rw [hc.1 n le_rfl] at last
+    omega
   simp only [TriggeringModel.rrDraw, TriggeringModel.rrHandler, evalWith_bind,
     ProbOracleComp.evalWith_sumHandler_unifOracle_sample, ProbComp.eval_uniform,
     evalWith_sumHandler_liftRight, evalWith_pure, Fintype.card_fin]

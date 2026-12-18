@@ -20,16 +20,22 @@ register_result "imm-word-ram" where
   ]
   theorems := [Cslib.Algorithms.WordRAM.immRun_spec]
   review := .agentReviewed
-  reviewNote := "Non-author Codex agent /root/m7_source_check compared immRun_spec and its \
-    definitions with the SIGMOD 2015 proceedings, §§2.2–2.3, Algorithms 1–3, equations \
-    (5), (6), (9) and Theorem 4. The review accepted the input encoding and sampling \
-    operations described here."
+  reviewNote := "On 2026-12-18 a non-author Codex agent in the authoring fleet checked \
+    immRun_spec and its definitions against the SIGMOD 2015 proceedings, §§2.2–2.3, \
+    Algorithms 1–3, equations (5), (6), (9) and Theorem 4. The reviewed snapshot matches \
+    commit 609e963d3a apart from removal of an unused proof import in FloorMul. \
+    The review records the file blobs and accepts the encoding and sampling model at \
+    https://github.com/cslib-community/cslib-frontier/pull/18086#issuecomment-7828052536"
   scope := "For any triggering model on n ≥ 2 vertices and m edges, 1 ≤ k ≤ n, \
     0 < ε ≤ 1 and ℓ ≥ 0, the same program returns exactly k seeds, achieves a \
     (1 − 1/e − ε) approximation with probability at least 1 − n^(−ℓ), and takes at most \
     256 · 66050 (n + m)(k + ℓ) ln(n)/ε² instructions in expectation through the first halt. \
-    The word width must cover immWordBound, including bias addresses potentially exponential \
-    in the maximum in-degree. A uniform root draw and an indexed Bernoulli trial at an exact \
-    conditional bias each cost one instruction. Four floor-preserving ratios encode the \
-    parameters. The program builds the thresholds. Graph and bias preprocessing, parameter \
-    conversion, fair-bit simulation and external decoding are outside the clock."
+    The approximation factor is positive for ε < 1 − 1/e and the probability lower bound \
+    is positive for ℓ > 0. A uniform root draw and an indexed Bernoulli trial at an exact \
+    conditional bias each cost one instruction. The program builds the thresholds from \
+    four floor-preserving ratios. Their entries and the sample horizon are polynomial \
+    in n, k, ℓ and 1/ε. The width condition 2^w > immWordBound requires \
+    w = Ω(log(n + m + ℓ + 1/ε) + Δ), where Δ is the maximum in-degree. Row histories \
+    require Ω(n) bits for linear Δ even under independent cascade. The bias index space \
+    can span the CSR stride times 2^max(1,Δ) slots. Graph and bias preprocessing, \
+    parameter conversion, fair-bit simulation and external decoding are outside the clock."

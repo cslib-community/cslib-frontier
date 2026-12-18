@@ -23,12 +23,14 @@ draw even when the two use different representations.
 
 ## Main definitions
 
+* `expectedTime` sums the probability of not having halted, including faulted runs.
 * `Simulates` couples a program segment with a distribution and a timed postcondition.
 
 ## Main results
 
 * `Simulates.bind` composes successive segments and adds their instruction counts.
 * `Simulates.running` and `Simulates.output` transfer the time bounds to clocked execution.
+* `Simulates.event_le` and `Simulates.event_eq` transfer event probabilities to clocked runs.
 * `Simulates.expectedTime_le` averages a pathwise clock bound over the simulated law.
 -/
 
