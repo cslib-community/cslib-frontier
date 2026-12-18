@@ -19,15 +19,16 @@ deterministic functional correctness and authentication failure theorems:
 
 1. **Cryptographic dependencies (§4, §5):** `KDFSpec`, `KSFSpec`, `transcriptHash` (`TH`),
    `KEMSpec`, `BUASkemSpec` (splittable binary UPK-ANO-KEM), and `SymmetricPAKEInterface`
-   (abstract Stage-1 interface matching §5 and Appendix B).
+   (opaque Stage-1 symmetric PAKE interface matching the §5/§7 combiner boundary).
 2. **`OQUAKE` (§6):** Two-message post-quantum symmetric PAKE via a 2-round Feistel network over
    `BUASkemSpec`, proving Feistel inversion, honest-run agreement, and silent random-key fallback.
-3. **`CPaceOQUAKE` (§7):** Three-message sequential hybrid combiner feeding Stage-1's key and
-   transcript hash into `OQUAKE`, proving honest-run agreement.
+3. **`CPaceOQUAKE` (§7):** Three-message generic sequential combiner feeding an opaque Stage-1
+   `SymmetricPAKEInterface`'s key and transcript hash into `OQUAKE`, proving honest-run agreement.
 4. **`PAKE-to-aPAKE` (`PC`), `OQUAKE+`, and `CPaceOQUAKE+` (§8):** Offline verifier derivation,
-   OTP-encrypted KEM password confirmation, 3-message `OQUAKE+` (§8.2), and 5-message
-   `CPaceOQUAKE+` (§8.3), proving honest-run correctness and explicit `AuthenticationError` (`none`)
-   rejection on decapsulation failure or mismatched confirmation tags.
+   OTP-encrypted KEM password confirmation, 3-message `OQUAKE+` (§8.2), and 5-message generic
+   `CPaceOQUAKE+` combiner (§8.3) over an opaque Stage-1 `SymmetricPAKEInterface`, proving
+   honest-run correctness and explicit `AuthenticationError` (`none`) rejection on decapsulation
+   failure or mismatched confirmation tags.
 
 ## Scope
 
@@ -37,8 +38,15 @@ semantics. Protocol transitions operate on decoded message structures (`OquakeIn
 `OquakeRespMsg`, `PCChallengeMsg`, `OquakePlusRespMsg`, `CPaceOquakeRespMsg`) and assume untrusted
 wire bytes are first length-validated by the `decode*` parsers in
 `CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.Encoding` (in particular, `xorBytes` uses
-`List.zipWith` and relies on validated field lengths). Computational and UC security reductions
-are tracked separately under `#18075`.
+`List.zipWith` and relies on validated field lengths).
+
+`CPaceOQUAKE` and `CPaceOQUAKE+` are formalized here as generic sequential combiners over an opaque
+Stage-1 `SymmetricPAKEInterface`: `CPaceOquakePlusConfig.dst_eq` enforces shared `DST` between
+Stage-2 `OQUAKE` and `PC` only, and `SymmetricPAKEInterface` does not bind Stage-1 parameters.
+Concrete Appendix B CPace instantiation—binding Stage-1 CPace's channel identifier
+`CI = DST || secret_context` to the outermost `DST` and its transcript hash `TH` to the outermost
+`DST` and `PAKE-KDF` per §9—and computational/UC security reductions are left open and tracked
+separately under `#18075`.
 
 ## Main definitions
 
@@ -99,7 +107,8 @@ are tracked separately under `#18075`.
 
 * J. Vos, S. Jarecki, and C. A. Wood, *Hybrid Post-Quantum Password Authenticated Key Exchange*,
   IRTF CFRG draft `draft-vos-cfrg-pqpake.md` (`chris-wood/draft-pqpake`, commit
-  `b07674277361f96b5be278a5f7de30f053f5d5e4`), Sections 4–9, Appendix B, and Appendix E.
+  `b07674277361f96b5be278a5f7de30f053f5d5e4`), Sections 4–9 and Appendix E (concrete Appendix B
+  CPace instantiation and its §9 Stage-1 `DST`/`PAKE-KDF` binding are left open under `#18075`).
 * Background academic works cited by the draft (locators not verified): `TEMPO` (Arriaga, Barbosa,
   Jarecki), `VJWYMS25` (Vos et al.), `HR24` (Hesse, Rosenberg), `LL24` (Lyu, Liu), `LLH24`
   (Lyu, Liu, Han), and `Gu24` (Gu).
@@ -244,14 +253,14 @@ without inhabiting `IsPerfectlyCorrect`. -/
 /-- Shared `(key, th)` output returned when a PAKE or aPAKE party completes a session. -/
 structure SessionOutput where
   /-- Established session key (`Nkey` bytes for `OQUAKE`, `CPaceOQUAKE`, `OQUAKE+`, and
-  `CPaceOQUAKE+`; Stage-1 hash output length for CPace `ISK` per Appendix B). -/
+  `CPaceOQUAKE+`; `nKey` bytes for a Stage-1 `SymmetricPAKEInterface`). -/
   key : List Byte
   /-- Transcript hash (`KDF.Nx` bytes for `OQUAKE`, `CPaceOQUAKE`, `OQUAKE+`, and `CPaceOQUAKE+`;
   Stage-1 `SymmetricPAKEInterface` outputs use `nTh` bytes). -/
   th : List Byte
   deriving DecidableEq, Repr
 
-/-- Stage-1 symmetric PAKE responder output `(key, msg, th)` (§5 and Appendix B). -/
+/-- Opaque Stage-1 symmetric PAKE responder output `(key, msg, th)` (§5, §7). -/
 structure Stage1RespOutput where
   /-- Stage-1 established session key (`SK1` / `ISK`). -/
   key : List Byte
@@ -261,8 +270,10 @@ structure Stage1RespOutput where
   th : List Byte
   deriving DecidableEq, Repr
 
-/-- Abstract Stage-1 symmetric PAKE interface plugged into `CPaceOQUAKE` (§5, §7, and Appendix B
-of `draft-vos-cfrg-pqpake.md`). -/
+/-- Opaque Stage-1 symmetric PAKE interface plugged into the generic `CPaceOQUAKE` combiner (§5 and
+§7 of `draft-vos-cfrg-pqpake.md`). Abstracts Stage-1 message exchange, output lengths, and
+honest-run agreement without binding the concrete Appendix B CPace wrapper or enforcing the §9
+obligation that Stage 1 share the outermost `DST` and `PAKE-KDF`. -/
 structure SymmetricPAKEInterface where
   /-- Opaque initiator state retained between `init` and `finish`. -/
   InitState : Type
@@ -332,8 +343,7 @@ structure OquakeRespOutput where
   msg : OquakeRespMsg
   /-- Responder session key (`Nkey` bytes). -/
   key : List Byte
-  /-- Transcript hash (`KDF.Nx` bytes for `OQUAKE`, `CPaceOQUAKE`, `OQUAKE+`, and `CPaceOQUAKE+`;
-  Stage-1 `SymmetricPAKEInterface` outputs use `nTh` bytes). -/
+  /-- Transcript hash (`KDF.Nx` bytes). -/
   th : List Byte
   deriving DecidableEq, Repr
 
@@ -384,7 +394,8 @@ Returns `none` only if `oquakeEffectivePRS` fails on a `≥ 65536`-byte input. -
 
 /-- `OQUAKE.Respond(PRS, public_context, secret_context, init_msg)` (§6.2 of
 `draft-vos-cfrg-pqpake.md`), parameterized by encapsulation randomness `encRand`. Callers
-receiving untrusted wire bytes must first validate fixed field lengths via `decodeOquakeInit`. -/
+receiving untrusted wire bytes must first validate fixed field lengths via `decodeOquakeInit`.
+Returns `none` only if `oquakeEffectivePRS` or `transcriptHash` fails on a `≥ 65536`-byte field. -/
 @[expose] def oquakeRespond (cfg : OquakeConfig) (prs publicContext : List Byte)
     (secretContext : Option (List Byte)) (initMsg : OquakeInitMsg)
     (encRand : cfg.bua.EncRand) : Option OquakeRespOutput := do
@@ -487,11 +498,15 @@ theorem oquake_finish_wrong_confirm_returns_fallback (cfg : OquakeConfig) (st : 
 
 /-! ### Protocol 2: `CPaceOQUAKE` (§7) -/
 
-/-- Configuration parameters for the sequential hybrid PAKE `CPaceOQUAKE` (§7 and §9.4). -/
+/-- Configuration parameters for the generic §7 sequential combiner `CPaceOQUAKE` over an opaque
+Stage-1 `SymmetricPAKEInterface`. Here `oquake` supplies `DST` and `PAKE-KDF` for Stage 2 and the
+§7 hybrid key derivation; binding a concrete Appendix B Stage-1 CPace instantiation to the
+outermost `DST` and `PAKE-KDF` per §9 is left open. -/
 structure CPaceOquakeConfig where
-  /-- Stage-1 symmetric PAKE (CPace in §7 / Appendix B). -/
+  /-- Opaque Stage-1 symmetric PAKE interface (instantiated by Appendix B CPace in §7/§9). -/
   stage1 : SymmetricPAKEInterface
-  /-- Stage-2 `OQUAKE` configuration sharing the outermost `DST` and `PAKE-KDF` (§9). -/
+  /-- Stage-2 `OQUAKE` configuration supplying `DST` and `PAKE-KDF` for Stage 2 and §7 key
+  derivation. -/
   oquake : OquakeConfig
 
 /-- Responder state retained between `CPaceOQUAKE.Respond` and `CPaceOQUAKE.ResponderFinish`
@@ -893,18 +908,21 @@ theorem oquakePlus_honest_correctness (cfg : OquakePlusConfig)
 
 /-! #### `CPaceOQUAKE+` (§8.3) -/
 
-/-- Configuration parameters for the 5-message hybrid augmented PAKE `CPaceOQUAKE+` (§8.3, §9.5).
-Enforces the §9 single-outermost-DST and shared `Nkc`/`Nkey` invariants. -/
+/-- Configuration parameters for the 5-message generic `CPaceOQUAKE+` combiner (§8.3) over an
+opaque Stage-1 `SymmetricPAKEInterface`. Enforces shared outermost `DST`, `Nkc`, and `Nkey`
+between Stage-2 `OQUAKE` and `PC` only; concrete Appendix B Stage-1 CPace instantiation and its §9
+outermost-`DST`/`PAKE-KDF` binding are left open. -/
 structure CPaceOquakePlusConfig where
-  /-- Inner symmetric `CPaceOQUAKE` configuration. -/
+  /-- Inner generic `CPaceOQUAKE` combiner configuration. -/
   cpaceOquake : CPaceOquakeConfig
   /-- Password-confirmation and verifier-derivation configuration (`PC-KDF`, `PC-KSF`, `KEM`). -/
   pc : PCConfig
-  /-- Single outermost domain separation tag shared by `CPaceOQUAKE` and `PC` (§9). -/
+  /-- Domain separation tag shared between Stage-2 `OQUAKE` and `PC` (does not constrain opaque
+  `cpaceOquake.stage1`). -/
   dst_eq : cpaceOquake.oquake.dst = pc.dst
-  /-- Shared key-confirmation tag length `Nkc` (§9.1). -/
+  /-- Key-confirmation tag length `Nkc` shared between Stage-2 `OQUAKE` and `PC` (§9.1). -/
   nKc_eq : cpaceOquake.oquake.nKc = pc.nKc
-  /-- Shared session key length `Nkey` (§9.1). -/
+  /-- Session key length `Nkey` shared between Stage-2 `OQUAKE` and `PC` (§9.1). -/
   nKey_eq : cpaceOquake.oquake.nKey = pc.nKey
 
 /-- Client state retained between `CPaceOQUAKE+.Init` and `CPaceOQUAKE+.InitiatorContinue` (§8.3.1).
@@ -1143,6 +1161,8 @@ private structure ToyStage1State where
   secCtx : Option (List Byte)
   msg1 : List Byte
 
+-- Minimal opaque Stage-1 witness for the generic combiner contract (not an Appendix B CPace
+-- instantiation and intentionally independent of outer `DST`/`PAKE-KDF` configuration).
 private def toyStage1 : SymmetricPAKEInterface where
   InitState := ToyStage1State
   InitRand := List Byte
