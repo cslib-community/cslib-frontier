@@ -16,7 +16,7 @@ This module discharges the first six outer `MultiHComNetQ` scheduling activation
 `Machine.closeTo_eval_run_of_kernel`: `commitData`, `commitMask` (uniform mask-coin update),
 `ackMask`, `verifyCheck`, `respondCheck` (uniform mask-coin XOR relabeling), and `abort`.
 The remaining four activations (`deliverCommit`, `execOpen`, `deliverOpen`, `sampleChallenge`)
-and top-level dispatch are separated into the follow-up delivery/security modules.
+and top-level dispatch live in sibling modules under `AuthGMWMultiParty`.
 
 ## Main results
 
@@ -25,6 +25,11 @@ and top-level dispatch are separated into the follow-up delivery/security module
   `closeTo_step_multiHCom_outer_commitMask`, `closeTo_step_multiHCom_outer_ackMask`,
   `closeTo_step_multiHCom_outer_verifyCheck`, `closeTo_step_multiHCom_outer_respondCheck`,
   `closeTo_step_multiHCom_outer_abort`: step discharges for the first six outer actions.
+
+## References
+
+* Canetti, Lindell, Ostrovsky, Sahai (2002), "Universally Composable Two-Party and Multi-Party
+  Secure Computation", STOC 2002.
 -/
 
 public section
@@ -75,6 +80,7 @@ theorem closeTo_step_outer_of_det {n : ℕ} {β : Type} (cap : ℕ → ℕ) (κ 
       rw [hideal, PMF.pure_map])
     hInv' hbud hk
 
+/-- `applySenderAllPeers` leaves every bank whose endpoint is not `sender` unchanged. -/
 theorem applySenderAllPeers_bank_of_ne {n : ℕ} (sender : Fin n) (x : HComInput)
     (hm : MultiHComSubState n) (e : Fin (pairCount n)) (role : Fin 2)
     (hne : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role ≠ sender) :
@@ -86,6 +92,7 @@ theorem applySenderAllPeers_bank_of_ne {n : ℕ} (sender : Fin n) (x : HComInput
     have hrr : role ≠ r0 := fun h => hne (h ▸ pairEmb_of_pairIndex_eq_some hpi)
     cases x <;> simp [HCom2State.stepInput, hrr]
 
+/-- `applySenderAllPeers` applies `stepSender` to every bank whose endpoint equals `sender`. -/
 theorem applySenderAllPeers_bank_of_eq {n : ℕ} (sender : Fin n) (x : HComInput)
     (hm : MultiHComSubState n) (e : Fin (pairCount n)) (role : Fin 2)
     (heq : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role = sender)
@@ -98,6 +105,7 @@ theorem applySenderAllPeers_bank_of_eq {n : ℕ} (sender : Fin n) (x : HComInput
   rw [hpi]
   rcases hx with ⟨sl, b, rfl⟩ | ⟨ids, rfl⟩ <;> simp [HCom2State.stepInput]
 
+/-- `setOpenedAllPeers` leaves every bank whose endpoint is not `sender` unchanged. -/
 theorem setOpenedAllPeers_bank_of_ne {n : ℕ} (sender : Fin n) (ids : List ℕ) (v : Bool)
     (hm : MultiHComSubState n) (e : Fin (pairCount n)) (role : Fin 2)
     (hne : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role ≠ sender) :
@@ -109,6 +117,7 @@ theorem setOpenedAllPeers_bank_of_ne {n : ℕ} (sender : Fin n) (ids : List ℕ)
     have hrr : role ≠ r0 := fun h => hne (h ▸ pairEmb_of_pairIndex_eq_some hpi)
     simp [hrr]
 
+/-- `setOpenedAllPeers` marks `ids` as opened with `v` on every bank whose endpoint is `sender`. -/
 theorem setOpenedAllPeers_bank_of_eq {n : ℕ} (sender : Fin n) (ids : List ℕ) (v : Bool)
     (hm : MultiHComSubState n) (e : Fin (pairCount n)) (role : Fin 2)
     (heq : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role = sender) :
@@ -122,6 +131,7 @@ theorem setOpenedAllPeers_bank_of_eq {n : ℕ} (sender : Fin n) (ids : List ℕ)
   rw [hpi]
   simp
 
+/-- Agreeing corrupt pairwise banks yield identical `pairSubBit` values. -/
 theorem pairSubBit_of_corrupt_eq {n : ℕ} {C : Finset (Fin n)} {hm₁ hm₂ : MultiHComSubState n}
     (hcor : ∀ e role, pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role ∈ C →
       (hm₁ e).bank role = (hm₂ e).bank role)
@@ -133,6 +143,7 @@ theorem pairSubBit_of_corrupt_eq {n : ℕ} {C : Finset (Fin n)} {hm₁ hm₂ : M
   dsimp only [pairSubBit]
   rw [hcor _ _ hmem]
 
+/-- `multiHComTotalBudget` depends only on `pub.challenge` and corrupt pairwise banks. -/
 theorem totalBudget_congr_corrupt {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)}
     {s₁ s₂ : MultiHComSimState n} {sF₁ sF₂ : MultiHComState n}
     (hchal : s₁.pub.challenge = s₂.pub.challenge)
@@ -161,6 +172,8 @@ theorem totalBudget_congr_corrupt {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)}
     · have ha2 : ¬ alive κ C s₂ sender id := fun h => ha (hal.mpr h)
       simp only [ha, ha2, not_false_eq_true, ↓reduceIte]
 
+/-- Absence of unbudgeted equivocations is preserved under `pub.challenge` and corrupt bank
+congruence. -/
 theorem noBadEquiv_congr_corrupt {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)}
     {s₁ s₂ : MultiHComSimState n}
     (hchal : s₁.pub.challenge = s₂.pub.challenge)
@@ -218,6 +231,29 @@ private theorem realBits_update_dataCommitted {n : ℕ} (κ c : ℕ) (s : MultiH
     · simp only [hrem, ↓reduceIte]
       rfl
 
+private theorem realMaskBit_update_maskCommitted_ne {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n)
+    (sF : MultiHComState n) (ω : MaskCoins n κ c) (ck : CheckKey n)
+    (hid : ck.id < c) (ht : ck.round < κ + 1) (r : Bool) {ck' : CheckKey n} (hne : ck' ≠ ck) :
+    let idx : MaskIdx n κ c := (ck.sender, ⟨ck.id, hid⟩, ck.challenger, ⟨ck.round, ht⟩)
+    let s' := { s with maskCommitted := Function.update s.maskCommitted ck true }
+    realMaskBit κ c s' sF (Function.update ω idx r) ck' = realMaskBit κ c s sF ω ck' := by
+  intro idx s'
+  dsimp only [realMaskBit]
+  have hmc : s'.maskCommitted ck' = s.maskCommitted ck' := by simp [s', Function.update_of_ne hne]
+  simp only [hmc]
+  split_ifs with h
+  · have hidx : (ck'.sender, ⟨ck'.id, h.1⟩, ck'.challenger, ⟨ck'.round, h.2.1⟩) ≠ idx := by
+      intro he
+      apply hne
+      rcases ck' with ⟨s1, i1, k1, t1⟩
+      rcases ck with ⟨s2, i2, k2, t2⟩
+      simp only [idx, Prod.mk.injEq, Fin.mk.injEq] at he
+      rcases he with ⟨rfl, rfl, rfl, rfl⟩
+      rfl
+    cases s.pub.challenge ck' <;> cases s.pub.response ck' <;>
+      first | rfl | exact Function.update_of_ne hidx r ω
+  · rfl
+
 private theorem realBits_update_maskCommitted {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n)
     (sF : MultiHComState n) (ω : MaskCoins n κ c) (ck : CheckKey n)
     (hid : ck.id < c) (ht : ck.round < κ + 1) (hresp : s.pub.response ck = none) (r : Bool)
@@ -230,43 +266,6 @@ private theorem realBits_update_maskCommitted {n : ℕ} (κ c : ℕ) (s : MultiH
           (multiHComMaskSlot κ ck.id ck.challenger ck.round) (some r) slot
       else realBits κ c s sF ω owner slot := by
   intro idx s'
-  have hmbEq : ∀ ck', ck' ≠ ck →
-      realMaskBit κ c s' sF (Function.update ω idx r) ck' = realMaskBit κ c s sF ω ck' := by
-    intro ck' hne
-    dsimp only [realMaskBit]
-    have hmc : s'.maskCommitted ck' = s.maskCommitted ck' := by
-      simp [s', Function.update_of_ne hne]
-    simp only [hmc]
-    split_ifs with h
-    · cases s.pub.challenge ck' <;> cases s.pub.response ck' <;> try rfl
-      · have hidx : (ck'.sender, ⟨ck'.id, h.1⟩, ck'.challenger, ⟨ck'.round, h.2.1⟩) ≠ idx := by
-          intro he
-          apply hne
-          rcases ck' with ⟨s1, i1, k1, t1⟩
-          rcases ck with ⟨s2, i2, k2, t2⟩
-          simp only [idx, Prod.mk.injEq, Fin.mk.injEq] at he
-          rcases he with ⟨rfl, rfl, rfl, rfl⟩
-          rfl
-        exact Function.update_of_ne hidx r ω
-      · have hidx : (ck'.sender, ⟨ck'.id, h.1⟩, ck'.challenger, ⟨ck'.round, h.2.1⟩) ≠ idx := by
-          intro he
-          apply hne
-          rcases ck' with ⟨s1, i1, k1, t1⟩
-          rcases ck with ⟨s2, i2, k2, t2⟩
-          simp only [idx, Prod.mk.injEq, Fin.mk.injEq] at he
-          rcases he with ⟨rfl, rfl, rfl, rfl⟩
-          rfl
-        exact Function.update_of_ne hidx r ω
-      · have hidx : (ck'.sender, ⟨ck'.id, h.1⟩, ck'.challenger, ⟨ck'.round, h.2.1⟩) ≠ idx := by
-          intro he
-          apply hne
-          rcases ck' with ⟨s1, i1, k1, t1⟩
-          rcases ck with ⟨s2, i2, k2, t2⟩
-          simp only [idx, Prod.mk.injEq, Fin.mk.injEq] at he
-          rcases he with ⟨rfl, rfl, rfl, rfl⟩
-          rfl
-        exact Function.update_of_ne hidx r ω
-    · rfl
   have hmbSelf : realMaskBit κ c s' sF (Function.update ω idx r) ck = r := by
     dsimp only [realMaskBit]
     have hc : ck.id < c ∧ ck.round < κ + 1 ∧ s'.maskCommitted ck = true := ⟨hid, ht, by simp [s']⟩
@@ -312,7 +311,7 @@ private theorem realBits_update_maskCommitted {n : ℕ} (κ c : ℕ) (s : MultiH
             (if s.maskCommitted ck' = true then some (realMaskBit κ c s sF ω ck') else none)
           simp only [s', Function.update_of_ne hneCk]
           split_ifs
-          · exact congrArg some (hmbEq ck' hneCk)
+          · exact congrArg some (realMaskBit_update_maskCommitted_ne κ c s sF ω ck hid ht r hneCk)
           · rfl
         · rw [dite_eq_right hk, dite_eq_right hk]
   · simp only [ho, ↓reduceIte]
@@ -332,7 +331,7 @@ private theorem realBits_update_maskCommitted {n : ℕ} (κ c : ℕ) (s : MultiH
           (if s.maskCommitted ck' = true then some (realMaskBit κ c s sF ω ck') else none)
         simp only [s', Function.update_of_ne hneCk]
         split_ifs
-        · exact congrArg some (hmbEq ck' hneCk)
+        · exact congrArg some (realMaskBit_update_maskCommitted_ne κ c s sF ω ck hid ht r hneCk)
         · rfl
       · rw [dite_eq_right hk, dite_eq_right hk]
 
@@ -621,29 +620,6 @@ theorem closeTo_step_multiHCom_outer_commitData {n : ℕ} {β : Type} (cap : ℕ
       rw [ite_eq_right hcR]
     · dsimp only [multiHComIdealNetStep]
       rw [ite_eq_right hcond]
-
-private theorem realMaskBit_update_maskCommitted_ne {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n)
-    (sF : MultiHComState n) (ω : MaskCoins n κ c) (ck : CheckKey n)
-    (hid : ck.id < c) (ht : ck.round < κ + 1) (r : Bool) {ck' : CheckKey n} (hne : ck' ≠ ck) :
-    let idx : MaskIdx n κ c := (ck.sender, ⟨ck.id, hid⟩, ck.challenger, ⟨ck.round, ht⟩)
-    let s' := { s with maskCommitted := Function.update s.maskCommitted ck true }
-    realMaskBit κ c s' sF (Function.update ω idx r) ck' = realMaskBit κ c s sF ω ck' := by
-  intro idx s'
-  dsimp only [realMaskBit]
-  have hmc : s'.maskCommitted ck' = s.maskCommitted ck' := by simp [s', Function.update_of_ne hne]
-  simp only [hmc]
-  split_ifs with h
-  · have hidx : (ck'.sender, ⟨ck'.id, h.1⟩, ck'.challenger, ⟨ck'.round, h.2.1⟩) ≠ idx := by
-      intro he
-      apply hne
-      rcases ck' with ⟨s1, i1, k1, t1⟩
-      rcases ck with ⟨s2, i2, k2, t2⟩
-      simp only [idx, Prod.mk.injEq, Fin.mk.injEq] at he
-      rcases he with ⟨rfl, rfl, rfl, rfl⟩
-      rfl
-    cases s.pub.challenge ck' <;> cases s.pub.response ck' <;>
-      first | rfl | exact Function.update_of_ne hidx r ω
-  · rfl
 
 private theorem inv_outer_commitMask {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)}
     {s : MultiHComSimState n} {sF : MultiHComState n} (hInv : MultiHComInv κ c C s sF)
