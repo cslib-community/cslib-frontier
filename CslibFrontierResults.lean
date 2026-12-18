@@ -150,6 +150,7 @@ import CslibFrontierResults.Entries.SubmodularOptimization
 import CslibFrontierResults.Entries.PolynomialCalculusFunctionalPigeonhole
 import CslibFrontierResults.Entries.TreePartition
 import CslibFrontierResults.Entries.BranchingProgramNechiporuk
+import CslibFrontierResults.Entries.CyclicDecoding
 import CslibFrontierResults.Entries.ParseTables
 import CslibFrontierResults.Entries.RazMcKenzie
 import CslibFrontierResults.Entries.DeterminantalUniversality
@@ -455,6 +456,7 @@ import CslibFrontierResults.Entries.FredmanMinPlus
 import CslibFrontierResults.Entries.FoldedWronskianRankCondenser
 import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance
+import CslibFrontierResults.Entries.ToeplitzHausdorff
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.PictureRecognizableEMSO
 import CslibFrontierResults.Entries.BrzozowskiMinimization
@@ -538,6 +540,7 @@ import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ReverseInfluenceSampling
 import CslibFrontierResults.Entries.ValiantSeparation
 import CslibFrontierResults.Entries.ExternalRegret
+import CslibFrontierResults.Entries.BCHBound
 import CslibFrontierResults.Entries.DependenceHierarchyCollapse
 import CslibFrontierResults.Entries.MinimalDFANerodeClasses
 import CslibFrontierResults.Entries.PalindromicFactors

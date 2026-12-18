@@ -5659,6 +5659,15 @@ Johan Håstad and Avi Wigderson.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for composed universal-relation communication bounds.
 
+<a id="hausdorff1919"></a>
+## hausdorff1919
+
+Felix Hausdorff.
+"Der Wertvorrat einer Bilinearform."
+*Mathematische Zeitschrift* 3, 314–316, 1919 (bibliography key `Hausdorff1919`). https://gdz.sub.uni-goettingen.de/id/PPN266833020_0003 (GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PID=PPN266833020_0003|LOG_0030`, 4 PDF pages: GDZ cover plus pp. 314–316, SHA-256 `471b646aac1071e40ecebdb037f42e7736dbe826a0ddb331bf44cf3827e9d960`).
+Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: main convexity statement in the opening paragraph (p. 314, PDF p. 2) and conclusion (p. 316, PDF p. 4), Hermitian decomposition `C = A + i B` (p. 314), definition of the numerical range `W` as the values of `C(x, x̄) = ∑ c_{αβ} x_α x̄_β` subject to eq. (1) `∑ x_α x̄_α = 1` (pp. 314–315, PDF pp. 2–3), and path-connectedness proof of the slice `A(x, x̄) = u_0` after unitary diagonalization of `A` followed by rotation `e^{i φ} C` (pp. 315–316, PDF pp. 3–4).
+Cited in [ToeplitzHausdorff.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ToeplitzHausdorff.lean) for convexity of the numerical range (`Cslib.ForMathlib.InnerProductSpace.convex_numericalRange` and `Cslib.ForMathlib.Matrix.convex_numericalRange`, generalized to arbitrary seminormed inner product spaces over an `RCLike` scalar field `K` (in particular `ℂ` and `ℝ`) and arbitrary linear endomorphisms via the direct normalized-segment and intermediate-value proof rather than finite-dimensional diagonalization).
+
 <a id="healkunreuther07"></a>
 ## healkunreuther07
 
@@ -10327,6 +10336,15 @@ Cited as background motivation by [ICSignature.lean](../CslibFrontier/Crypto/Pro
 [Reveal.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean) formalizes Definition 1 (`DefinesSecret`), Phase 2 public disclosure outcomes and committed pieces (Remark, p. 78), Phase 3's acceptance and `t + 1`-vote disqualification rule, corrupt-dealer binding and its `|H| * (|H| - 1) / C(2k, k)` failure bound (WSS Property 2, pp. 77–79), and deterministic honest-dealer non-disqualification given no forged IC acceptance.
 The probabilistic honest-dealer unforgeability bound, sharing-phase privacy and Lemma 3, polynomial-time complexity, VSS, and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
 
+<a id="rademacher1959"></a>
+## rademacher1959
+
+Hans Rademacher.
+"On the Phragmén–Lindelöf theorem and some applications."
+*Mathematische Zeitschrift* 72, 192–204, 1959 (bibliography key `Rademacher1959`). https://doi.org/10.1007/BF01162949 ; GDZ scan http://resolver.sub.uni-goettingen.de/purl?PPN266833020_0072 (`PPN266833020_0072` / `LOG_0029`, 14 PDF pages, printed pp. 192–204 on PDF pp. 2–14, 1,046,292 B, SHA-256 `4a665740901fa6534818e9428d5dc54748f95910969e9074a099bee1eb7ecad6`).
+Checked firsthand against the GDZ PDF on 2026-12-18 UTC across pp. 192–198 (PDF pp. 2–8): §2 Theorem 1 (pp. 192–194, eqs. (2.1)–(2.33)) constructs an auxiliary analytic strip function `φ(s; Q)` satisfying `|φ(a + it; Q)| = |Q + a + it|^γ`, `|φ(b + it; Q)| = |Q + b + it|^δ`, and `|φ(s; Q)| ≥ |Q + s|^l(σ)` for `-Q < a < b` and `γ ≤ δ` (noting on p. 193 that `φ(s; Q) = (Q + s)^γ` when `γ = δ`), §3 Theorem 2 (p. 195, eqs. (3.1)–(3.4)) proves the Phragmén–Lindelöf strip convexity interpolation bound for `α ≥ β` under `|f(s)| < C exp(|t|^c)`, §4 Theorem 2a (pp. 196–197, eqs. (4.1)–(4.7)) handles `α < β` with factor `M_Q^2`, and §5 Lemmas 1–3 (pp. 197–198) apply Theorem 2 to `Γ`-quotients on `S(-1/2, 1/2)`.
+Cited in [PhragmenLindelofStrip.lean](../CslibFrontier/Foundations/Analysis/Complex/PhragmenLindelofStrip.lean) (`norm_le_on_closed_strip_of_norm_add_pow_le` proves only the equal-exponent integer-power case `k : ℕ` under quadratic-exponential growth directly via `PhragmenLindelof.vertical_strip` and `(s + Q) ^ k`, without unequal-exponent interpolation `α ≥ β`, and `norm_le_on_closed_strip_of_polynomial_boundary` deduces the `(r + |s.im|) ^ k` strip bound).
+
 <a id="radhakrishnan97"></a>
 ## radhakrishnan97
 
@@ -11979,6 +11997,15 @@ Seinosuke Toda.
 *SIAM Journal on Computing* 20(5), 865–877 (1991).
 Publisher abstract inspected 2026-11-01: https://doi.org/10.1137/0220053.
 
+<a id="toeplitz1918"></a>
+## toeplitz1918
+
+Otto Toeplitz.
+"Das algebraische Analogon zu einem Satze von Fejér."
+*Mathematische Zeitschrift* 2, 187–197, 1918 (bibliography key `Toeplitz1918`). https://gdz.sub.uni-goettingen.de/id/PPN266833020_0002 (GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PPN266833020_0002`, `LOG_0016`, 12 PDF pages: GDZ cover plus pp. 187–197, SHA-256 `c8c975f664d76ba025df6f1c1135877cef699f292abbc02c0931670c96d07fd8`).
+Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: §1 definition of the numerical range (*Wertvorrat*) as the values of `C(x, x̄) = ∑ c_{αβ} x_α x̄_β` subject to `∑ x_α x̄_α = 1` and Satz 4 (eigenvalue containment, p. 190, PDF p. 5); §3 Satz 7 (`2 × 2` bilinear form `x_1 y_2`, whose numerical range is the closed disk of radius `1 / 2` centered at `0` while both eigenvalues are `0`, p. 193, PDF p. 8); §4 Satz 8 (convexity of the outer boundary, pp. 194–195, PDF pp. 9–10); and §5 Satz 10 (binary case `n = 2`, solid ellipse with the eigenvalues as foci, p. 196, PDF p. 11).
+Cited in [ToeplitzHausdorff.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ToeplitzHausdorff.lean) for the definition of the numerical range, the non-normal `2 × 2` nilpotent witness (`Satz 7`), and the finite-dimensional background to the Toeplitz–Hausdorff convexity theorem.
+
 <a id="tomiyama1983"></a>
 ## tomiyama1983
 
@@ -12590,6 +12617,15 @@ Jake Wellens.
 The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
 [`AddressComposition.lean`](../CslibFrontier/Computability/QueryComplexity/AddressComposition.lean) uses an even address length and replaces the single bit at each address in the construction on p. 17 by an independent copy of a monotone function.
 Its formula for sensitivity and the resulting four-bit example are derived here.
+
+<a id="weyl1912"></a>
+## weyl1912
+
+Hermann Weyl.
+"Das asymptotische Verteilungsgesetz der Eigenwerte linearer partieller Differentialgleichungen (mit einer Anwendung auf die Theorie der Hohlraumstrahlung)."
+*Mathematische Annalen* 71(4), 441–479, 1912 (bibliography key `Weyl1912`). https://doi.org/10.1007/BF01456804 ; GDZ digitized scan `PPN235181684_0071` / `LOG_0053`, http://resolver.sub.uni-goettingen.de/purl?PPN235181684_0071 (40 PDF pages including cover sheet, SHA-256 `14fa4fc5cdf3a659b70e74ae1e86f37922f245c59fd83c4a9da8d454ef6fe907`).
+Checked firsthand visually against PDF pp. 1–10 (journal pp. 441–449) on 2026-12-18 UTC: § 1 (pp. 443–448) treats symmetric square-integrable integral kernels `K(s, t) = K(t, s)` with eigenvalues `1 / κ_h` ordered by `|κ_1| ≥ |κ_2| ≥ ...`, separating nonnegative reciprocal eigenvalues `κ_1^+ ≥ κ_2^+ ≥ ...` and nonpositive ones `κ_1^-, κ_2^-, ...` (p. 444); the unnumbered Lemma (pp. 444–445, PDF pp. 5–6) proves via a unit linear combination of the first `n + 1` eigenfunctions orthogonal to `Φ_1, ..., Φ_n` that subtracting a symmetric bilinear combination `k_n` of `n` functions preserves a positive reciprocal eigenvalue at least `κ_{n+1}^+(K)`; Satz I (pp. 445–446, PDF pp. 6–7) proves for `K = K' + K''` the additive inequalities `(1) κ_{m+n+1}^+ ≤ κ_{m+1}^{+'} + κ_{n+1}^{+''}`, `(2) κ_{m+n+1}^- ≥ κ_{m+1}^{-'} + κ_{n+1}^{-''}`, and `(3) |κ_{m+n+1}| ≤ |κ_{m+1}'| + |κ_{n+1}''|`; and the remark on p. 447 (PDF p. 8) obtains continuous dependence / perturbation bounds by taking `K' = K_α`, `K'' = K_{α'} - K_α`, and `n = 0` in Satz I (while footnote `*` on pp. 446–447 notes that Schmidt's low-rank approximation theorem transfers immediately to unsymmetric kernels).
+Weyl proves these variational and perturbation inequalities for symmetric integral kernels rather than directly for rectangular matrix singular values; the rectangular singular-value minimax characterization, additive inequality `σ_{i+j}(A + B) ≤ σ_i(A) + σ_j(B)`, and operator-norm/Frobenius perturbation bounds in [SingularValueWeyl.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/SingularValueWeyl.lean) are standard finite-dimensional corollaries over `[RCLike K]` obtained via `A.conjTranspose * A` and subspace intersection from [CauchyInterlacing.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CauchyInterlacing.lean) (which also cites `Weyl1912`).
 
 <a id="weyl1946"></a>
 ## weyl1946

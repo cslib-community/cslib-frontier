@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.VNACalibration
+public import CslibFrontier.Languages.Electrical.ReflectometerCalibration
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.Data.Rat.Lemmas
@@ -17,13 +17,13 @@ import Mathlib.Tactic.Linarith
 /-!
 # TRL calibration at one frequency
 
-Thru-Reflect-Line (TRL) calibration [Engen and Hoer 1979][EngenHoer1979] solves for the error
-boxes of a two-port VNA from three standards: a flush thru, a matched line whose propagation
-factor `λ = e^{-γℓ}` is unknown, and a reflect whose reflection coefficient `Γ` is unknown and
-is connected to each port in turn. LibreVNA implements it in `computeTRL` (`calibration.cpp`,
-lines 915–1069, with root choices at lines 1026 and 1046). Here the solve is exact algebra over a
-field `K` that contains the two square roots it needs, so it computes over an explicit quadratic
-extension such as `ℚ(i)(√2)`.
+Thru-Reflect-Line (TRL) calibration [Engen and Hoer 1979][EngenHoer1979] solves for the error boxes
+of a two-port reflectometer (a vector network analyzer is the usual instance) from three standards:
+a flush thru, a matched line whose propagation factor `λ = e^{-γℓ}` is unknown, and a reflect whose
+reflection coefficient `Γ` is unknown and is connected to each port in turn. LibreVNA implements it
+in `computeTRL` (`calibration.cpp`, lines 915–1069, with root choices at lines 1026 and 1046). Here
+the solve is exact algebra over a field `K` that contains the two square roots it needs, so it
+computes over an explicit quadratic extension such as `ℚ(i)(√2)`.
 
 ## The model
 
@@ -95,7 +95,7 @@ claimed.
 
 public section
 
-namespace Cslib.Electrical.VNA
+namespace Cslib.Electrical.Reflectometer
 
 open TwoPort
 
@@ -822,4 +822,4 @@ private example :
 
 end Clients
 
-end Cslib.Electrical.VNA
+end Cslib.Electrical.Reflectometer
