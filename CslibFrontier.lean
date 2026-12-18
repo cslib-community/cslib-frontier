@@ -9032,6 +9032,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Linear
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Len
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text.Formula
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePoint.PolarIntegral
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Relays
 public import CslibFrontier.Computability.WordRAM.Trace.PackedVertex
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering

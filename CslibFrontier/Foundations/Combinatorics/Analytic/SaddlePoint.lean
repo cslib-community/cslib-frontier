@@ -13,16 +13,12 @@ public import Mathlib.Analysis.Analytic.OfScalars
 public import Mathlib.Analysis.Asymptotics.AsymptoticEquivalent
 public import Mathlib.Analysis.Calculus.ContDiff.Defs
 public import Mathlib.Analysis.Calculus.Deriv.Basic
-public import Mathlib.Analysis.Calculus.DiffContOnCl
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
-public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
-import Mathlib.Analysis.Analytic.Uniqueness
+import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePoint.PolarIntegral
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -31,13 +27,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Saddle-Point Method and Hayman Admissibility
 
-This module formalizes saddle-point coefficient upper bounds, Cauchy's polar coefficient integral
-formula, Hayman admissibility, and Hayman's saddle-point asymptotic theorem, following
-`[FlajoletSedgewick2009, Section IV.3 (p. 246) and Chapter VIII (pp. 549–566)]`:
+This module formalizes saddle-point coefficient upper bounds, Hayman admissibility, and Hayman's
+saddle-point asymptotic theorem, following `[FlajoletSedgewick2009, Section IV.3 (p. 246) and
+Chapter VIII (pp. 549–566)]`:
 
-* **Cauchy polar coefficient integral** (`[FlajoletSedgewick2009, Section VIII.3 Eq. (22), p. 554;
-  Section VIII.5.1 Eq. (51), p. 565]`): `Cslib.Combinatorics.Analytic.coeff_eq_polar_integral`
-  writes `[z^n] f(z)` as `(2π)⁻¹ r⁻ⁿ ∫_{-π}^{π} f(r e^{iθ}) e^{-inθ} dθ`.
 * **Saddle-point upper bounds** (`[FlajoletSedgewick2009, Section IV.3 Proposition IV.1 Eq. (19),
   p. 246; Section VIII.2 Corollary VIII.1 Eq. (10), p. 549]`):
   `Cslib.Combinatorics.Analytic.saddlePoint_bound` and
@@ -55,7 +48,9 @@ formula, Hayman admissibility, and Hayman's saddle-point asymptotic theorem, fol
   establishes eventual existence, uniqueness, and convergence `ζ n → ρ⁻` of the saddle-point
   sequence solving `haymanA f (ζ n) = n`, and `Cslib.Combinatorics.Analytic.hayman_isEquivalent`
   proves `p.coeff n ~ f (ζ n) / ((ζ n) ^ n * √(2 * π * haymanB f (ζ n)))` by splitting the Cauchy
-  polar integral into the central Gaussian arc `[-θ₀, θ₀]` and negligible tail arcs.
+  polar integral (`Cslib.Combinatorics.Analytic.coeff_eq_polar_integral` in
+  `CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePoint.PolarIntegral`) into the central
+  Gaussian arc `[-θ₀, θ₀]` and negligible tail arcs.
 
 Concrete applications (`Complex.exp` / Stirling's inverse factorial formula and involutions
 `exp (z + z ^ 2 / 2)`) live in
@@ -73,8 +68,6 @@ Concrete applications (`Complex.exp` / Stirling's inverse factorial formula and 
 
 ## Main results
 
-* `Cslib.Combinatorics.Analytic.coeff_eq_polar_integral`: polar Cauchy integral formula for
-  power series coefficients on `[-π, π]`.
 * `Cslib.Combinatorics.Analytic.saddlePoint_bound`: nonnegative-coefficient saddle-point bound
   `a n ≤ (f r).re / r ^ n`.
 * `Cslib.Combinatorics.Analytic.saddlePoint_bound_sInf`: infimum form over `r ∈ (0, R)`.
@@ -101,7 +94,7 @@ Concrete applications (`Complex.exp` / Stirling's inverse factorial formula and 
 
 public section
 
-open Complex Metric Set Filter Asymptotics MeasureTheory
+open Complex Metric Set Filter Asymptotics
 open scoped Topology NNReal ENNReal Real
 
 namespace Cslib.Combinatorics.Analytic
@@ -195,73 +188,13 @@ private lemma IooRadius_eq {ρ : ℝ≥0∞} {R₁ : ℝ} (hR₁ : 0 ≤ R₁) :
 
 end RadiusFilter
 
-section CauchyAndSaddleBounds
-
-/-- **Cauchy polar coefficient integral formula** (`[FlajoletSedgewick2009, Section VIII.3 Eq. (22),
-p. 554; Section VIII.5.1 Eq. (51), p. 565]`): for `f` differentiable on `Metric.ball 0 r` and
-continuous on `Metric.closedBall 0 r` (`0 < r`) with formal power series `p` at `0`,
-`p.coeff n = (2π)⁻¹ r⁻ⁿ ∫_{-π}^{π} f(r e^{iθ}) e^{-inθ} dθ`. -/
-theorem coeff_eq_polar_integral {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ} {r : ℝ}
-    (hr : 0 < r) (hf : DiffContOnCl ℂ f (ball 0 r)) (hp : HasFPowerSeriesAt f p 0) (n : ℕ) :
-    p.coeff n =
-      (2 * Real.pi : ℂ)⁻¹ * (r : ℂ)⁻¹ ^ n *
-        ∫ θ in (-Real.pi)..Real.pi,
-          f ((r : ℂ) * Complex.exp ((θ : ℂ) * I)) * Complex.exp (-(n : ℂ) * (θ : ℂ) * I) := by
-  let R : ℝ≥0 := ⟨r, hr.le⟩
-  have hp_eq : p = cauchyPowerSeries f 0 R :=
-    hp.eq_formalMultilinearSeries
-      (hf.hasFPowerSeriesOnBall (show (0 : ℝ≥0) < R from hr)).hasFPowerSeriesAt
-  have hcoeff : p.coeff n = (2 * Real.pi * I : ℂ)⁻¹ *
-      ∮ z in C(0, r), (1 / (z - 0)) ^ n * (z - 0)⁻¹ * f z := by
-    have hR_val : (R : ℝ) = r := rfl
-    change p n (fun _ => 1) = _
-    rw [hp_eq, cauchyPowerSeries_apply f 0 R n 1, hR_val]
-    simp [smul_eq_mul, mul_assoc]
-  rw [hcoeff, circleIntegral]
-  have hsimp : ∀ θ : ℝ,
-      deriv (circleMap 0 r) θ • ((1 / (circleMap 0 r θ - 0)) ^ n * (circleMap 0 r θ - 0)⁻¹ *
-        f (circleMap 0 r θ)) =
-      I * (r : ℂ)⁻¹ ^ n *
-        (f ((r : ℂ) * Complex.exp ((θ : ℂ) * I)) * Complex.exp (-(n : ℂ) * (θ : ℂ) * I)) := by
-    intro θ
-    have hrC : (r : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hr.ne'
-    have hexp : Complex.exp ((θ : ℂ) * I) ≠ 0 := Complex.exp_ne_zero _
-    have hpow : (Complex.exp ((θ : ℂ) * I))⁻¹ ^ n = Complex.exp (-(n : ℂ) * (θ : ℂ) * I) := by
-      rw [← Complex.exp_neg, ← Complex.exp_natCast_mul]
-      congr 1
-      ring
-    simp only [circleMap, zero_add, sub_zero, deriv_circleMap, smul_eq_mul, one_div,
-      mul_inv, mul_pow, hpow]
-    field_simp [hrC, hexp]
-  simp_rw [hsimp, intervalIntegral.integral_const_mul]
-  have hper : Function.Periodic
-      (fun θ : ℝ => f ((r : ℂ) * Complex.exp ((θ : ℂ) * I)) *
-        Complex.exp (-(n : ℂ) * (θ : ℂ) * I)) (2 * Real.pi) := fun θ => by
-    dsimp only
-    have h1 : Complex.exp (((θ + 2 * Real.pi : ℝ) : ℂ) * I) = Complex.exp ((θ : ℂ) * I) := by
-      rw [show ((θ + 2 * Real.pi : ℝ) : ℂ) * I = (θ : ℂ) * I + 2 * Real.pi * I by push_cast; ring,
-        Complex.exp_add, Complex.exp_two_pi_mul_I, mul_one]
-    have h2 : Complex.exp (-(n : ℂ) * ((θ + 2 * Real.pi : ℝ) : ℂ) * I) =
-        Complex.exp (-(n : ℂ) * (θ : ℂ) * I) := by
-      have h3 : Complex.exp (-(n : ℂ) * (2 * Real.pi * I)) = 1 := by
-        rw [show -(n : ℂ) * (2 * Real.pi * I) = -((n : ℂ) * (2 * Real.pi * I)) by ring,
-          Complex.exp_neg, Complex.exp_natCast_mul, Complex.exp_two_pi_mul_I, one_pow, inv_one]
-      rw [show -(n : ℂ) * ((θ + 2 * Real.pi : ℝ) : ℂ) * I =
-            -(n : ℂ) * (θ : ℂ) * I + -(n : ℂ) * (2 * Real.pi * I) by push_cast; ring,
-        Complex.exp_add, h3, mul_one]
-    rw [h1, h2]
-  have hshift := hper.intervalIntegral_add_eq 0 (-Real.pi)
-  rw [zero_add, show -Real.pi + 2 * Real.pi = Real.pi by ring] at hshift
-  rw [hshift, ← mul_assoc]
-  congr 1
-  have h2pi : (2 * (Real.pi : ℂ)) ≠ 0 :=
-    mul_ne_zero two_ne_zero (Complex.ofReal_ne_zero.mpr Real.pi_ne_zero)
-  field_simp [Complex.I_ne_zero, h2pi]
+section SaddleBounds
 
 /-- **Saddle-point upper bound for nonnegative-coefficient series** (`[FlajoletSedgewick2009,
-Section IV.3 Proposition IV.1 Eq. (19), p. 246; Section VIII.2 Corollary VIII.1 Eq. (10),
-p. 549]`): if `f` has power series `∑ a_k z^k` with `a_k ≥ 0` on `Metric.eball 0 R`, then for
-every `r > 0` with `ENNReal.ofReal r < R` and every `n : ℕ`, `a n ≤ (f r).re / r ^ n`. -/
+Section IV.3 Proposition IV.1 Eq. (19), p. 246]`): if `f` has power series `∑ a_k z^k` with
+`a_k ≥ 0` on `Metric.eball 0 R`, then `a n ≤ (f r).re / r ^ n` for every `r > 0` with
+`ENNReal.ofReal r < R` and every `n : ℕ`. Evaluating at the saddle point specializes to the
+inequality of `[FlajoletSedgewick2009, Section VIII.2 Corollary VIII.1 Eq. (10), p. 549]`. -/
 theorem saddlePoint_bound {a : ℕ → ℝ} (ha : ∀ k, 0 ≤ a k) {f : ℂ → ℂ} {R : ℝ≥0∞}
     (hf : HasFPowerSeriesOnBall f (FormalMultilinearSeries.ofScalars ℂ (fun k => (a k : ℂ))) 0 R)
     {r : ℝ} (hr : 0 < r) (hrR : ENNReal.ofReal r < R) (n : ℕ) :
@@ -289,7 +222,7 @@ theorem saddlePoint_bound_sInf {a : ℕ → ℝ} (ha : ∀ k, 0 ≤ a k) {f : �
   rintro _ ⟨r, ⟨hr, hrR⟩, rfl⟩
   exact saddlePoint_bound ha hf hr hrR n
 
-end CauchyAndSaddleBounds
+end SaddleBounds
 
 section HaymanDefinitions
 
@@ -638,39 +571,30 @@ private lemma hayman_central_err_le {f : ℂ → ℂ} {r θ b ε : ℝ} (hθ : 0
         (f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) * Complex.exp (-(n : ℂ) * (t : ℂ) * I) -
           f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ))‖ ≤
       ε * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b) := by
-  have hint : Integrable (fun t : ℝ => Real.exp (-(b / 2) * t ^ 2)) :=
-    integrable_exp_neg_mul_sq (by linarith)
-  have hpt : ∀ t ∈ Icc (-θ) θ,
-      ‖f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) * Complex.exp (-(n : ℂ) * (t : ℂ) * I) -
-        f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ)‖ ≤
-      ε * (f (r : ℂ)).re * Real.exp (-(b / 2) * t ^ 2) := fun t ht => by
-    have hexp : Complex.exp (((t * haymanA f r : ℝ) : ℂ) * I -
-        ((t ^ 2 * haymanB f r / 2 : ℝ) : ℂ)) * Complex.exp (-(n : ℂ) * (t : ℂ) * I) =
-        (Real.exp (-(b / 2) * t ^ 2) : ℂ) := by
-      rw [← Complex.exp_add, ha, hb_eq, Complex.ofReal_exp]
-      congr 1
-      push_cast
-      ring
-    rw [show f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) * Complex.exp (-(n : ℂ) * (t : ℂ) * I) -
-          f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ) =
-        (f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) -
-          f (r : ℂ) * Complex.exp (((t * haymanA f r : ℝ) : ℂ) * I -
-            ((t ^ 2 * haymanB f r / 2 : ℝ) : ℂ))) * Complex.exp (-(n : ℂ) * (t : ℂ) * I) by
-      rw [sub_mul, mul_assoc (f (r : ℂ)), hexp]]
-    rw [norm_mul, show -(n : ℂ) * (t : ℂ) * I = ((-(n * t) : ℝ) : ℂ) * I by push_cast; ring,
-      Complex.norm_exp_ofReal_mul_I, mul_one]
-    simpa only [hb_eq, show -(t ^ 2 * b / 2) = -(b / 2) * t ^ 2 by ring, mul_assoc] using
-      hloc t (abs_le.mpr ht)
-  have h1 := (intervalIntegral.norm_integral_le_integral_norm (μ := volume) (a := -θ) (b := θ)
-    (by linarith)).trans (intervalIntegral.integral_mono_on (by linarith)
+  have hint := integrable_exp_neg_mul_sq (show 0 < b / 2 by linarith)
+  have h1 := (intervalIntegral.norm_integral_le_integral_norm (μ := MeasureTheory.volume)
+    (a := -θ) (b := θ) (by linarith)).trans (intervalIntegral.integral_mono_on (by linarith)
       (hcont.norm.intervalIntegrable (-θ) θ)
-      (hint.const_mul (ε * (f (r : ℂ)).re)).intervalIntegrable hpt)
+      (hint.const_mul (ε * (f (r : ℂ)).re)).intervalIntegrable fun t ht => by
+        have hfac : f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) * Complex.exp (-(n : ℂ) * (t : ℂ) * I) -
+              f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ) =
+            (f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) - f (r : ℂ) *
+              Complex.exp (((t * haymanA f r : ℝ) : ℂ) * I - ((t ^ 2 * haymanB f r / 2 : ℝ) : ℂ))) *
+              Complex.exp (-(n : ℂ) * (t : ℂ) * I) := by
+          rw [sub_mul, mul_assoc (f (r : ℂ)), ← Complex.exp_add, ha, hb_eq, Complex.ofReal_exp]
+          congr 3
+          push_cast
+          ring
+        rw [hfac, norm_mul, show -(n : ℂ) * (t : ℂ) * I = ((-(n * t) : ℝ) : ℂ) * I by
+            push_cast; ring, Complex.norm_exp_ofReal_mul_I, mul_one]
+        simpa only [hb_eq, show -(t ^ 2 * b / 2) = -(b / 2) * t ^ 2 by ring, mul_assoc] using
+          hloc t (abs_le.mpr ht))
   rw [intervalIntegral.integral_const_mul] at h1
-  have h3 : (∫ t in (-θ)..θ, Real.exp (-(b / 2) * t ^ 2)) ≤ Real.sqrt (2 * Real.pi / b) := by
-    rw [← show Real.pi / (b / 2) = 2 * Real.pi / b by ring, ← integral_gaussian (b / 2),
-      intervalIntegral.integral_of_le (by linarith)]
-    exact setIntegral_le_integral hint (Eventually.of_forall fun _ => (Real.exp_pos _).le)
-  exact h1.trans (mul_le_mul_of_nonneg_left h3 (by positivity))
+  refine h1.trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
+  rw [← show Real.pi / (b / 2) = 2 * Real.pi / b by ring, ← integral_gaussian (b / 2),
+    intervalIntegral.integral_of_le (by linarith)]
+  exact MeasureTheory.setIntegral_le_integral hint
+    (Eventually.of_forall fun _ => (Real.exp_pos _).le)
 
 private lemma hayman_step_bound {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ} {ρ : ℝ≥0∞}
     {r θ c : ℝ} {n : ℕ}
@@ -695,43 +619,33 @@ private lemma hayman_step_bound {f : ℂ → ℂ} {p : FormalMultilinearSeries �
       c * ‖f (r : ℂ) / ((r : ℂ) ^ n * (Real.sqrt (2 * Real.pi * haymanB f r) : ℂ))‖ := by
   set b := haymanB f r
   have hdiff_cl : DiffContOnCl ℂ f (ball 0 r) :=
-    ((hd.mono fun z hz => by
-      simpa only [mem_eball_zero_iff, ← ofReal_norm] using
-        (ENNReal.ofReal_le_ofReal (mem_closedBall_zero_iff.mp hz)).trans_lt hrρ).mono
+    ((hd.mono fun z hz => by simpa only [mem_eball_zero_iff, ← ofReal_norm] using
+      (ENNReal.ofReal_le_ofReal (mem_closedBall_zero_iff.mp hz)).trans_lt hrρ).mono
       closure_ball_subset_closedBall).diffContOnCl
   let g : ℝ → ℂ := fun t =>
     f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) * Complex.exp (-(n : ℂ) * (t : ℂ) * I)
-  have hg_cont : Continuous g :=
-    (hdiff_cl.continuousOn.comp_continuous (by fun_prop) fun t => by
-      rw [closure_ball (0 : ℂ) hr.ne', mem_closedBall_zero_iff, norm_mul, Complex.norm_real,
-        Real.norm_of_nonneg hr.le, Complex.norm_exp_ofReal_mul_I, mul_one]).mul (by fun_prop)
+  have hg_cont : Continuous g := (hdiff_cl.continuousOn.comp_continuous (by fun_prop) fun t => by
+    rw [closure_ball (0 : ℂ) hr.ne', mem_closedBall_zero_iff, norm_mul, Complex.norm_real,
+      Real.norm_of_nonneg hr.le, Complex.norm_exp_ofReal_mul_I, mul_one]).mul (by fun_prop)
   set I_L := ∫ t in (-Real.pi)..(-θ), g t
   set I_R := ∫ t in θ..Real.pi, g t
   set I_C := ∫ t in (-θ)..θ, (g t - f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ))
   set I_G := (∫ t : ℝ, Real.exp (-(b / 2) * t ^ 2)) - (∫ t in (-θ)..θ, Real.exp (-(b / 2) * t ^ 2))
   have hdecomp : p.coeff n - f (r : ℂ) / ((r : ℂ) ^ n * (Real.sqrt (2 * Real.pi * b) : ℂ)) =
       (2 * Real.pi : ℂ)⁻¹ * (r : ℂ)⁻¹ ^ n * (I_L + I_R + I_C - f (r : ℂ) * Complex.ofReal I_G) := by
-    have hsplit := (intervalIntegral.integral_add_adjacent_intervals
-      (hg_cont.intervalIntegrable (μ := volume) (-Real.pi) (-θ))
-      (hg_cont.intervalIntegrable (μ := volume) (-θ) θ)).symm
-    have hsplit2 := (intervalIntegral.integral_add_adjacent_intervals
-      (hg_cont.intervalIntegrable (μ := volume) (-Real.pi) θ)
-      (hg_cont.intervalIntegrable (μ := volume) θ Real.pi)).symm
-    have hcen_eq : (∫ t in (-θ)..θ, g t) -
-        f (r : ℂ) * Complex.ofReal (∫ t in (-θ)..θ, Real.exp (-(b / 2) * t ^ 2)) = I_C := by
-      dsimp only [I_C]
-      rw [intervalIntegral.integral_sub (hg_cont.intervalIntegrable _ _)
-          ((by fun_prop : Continuous fun t : ℝ =>
-            f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ)).intervalIntegrable _ _),
-        intervalIntegral.integral_const_mul, intervalIntegral.integral_ofReal]
-    rw [coeff_eq_polar_integral hr hdiff_cl hp n, hayman_model_eq hr hb n, hsplit2, hsplit,
-      ← hcen_eq]
-    dsimp only [I_G]
-    rw [Complex.ofReal_sub]
+    have hint := fun x y => hg_cont.intervalIntegrable (μ := MeasureTheory.volume) x y
+    rw [coeff_eq_polar_integral hr hdiff_cl hp n, hayman_model_eq hr hb n,
+      ← intervalIntegral.integral_add_adjacent_intervals (hint (-Real.pi) θ) (hint θ Real.pi),
+      ← intervalIntegral.integral_add_adjacent_intervals (hint (-Real.pi) (-θ)) (hint (-θ) θ)]
+    dsimp only [I_L, I_R, I_C, I_G]
+    rw [intervalIntegral.integral_sub (hint (-θ) θ)
+      ((by fun_prop : Continuous fun t : ℝ =>
+        f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ)).intervalIntegrable (-θ) θ),
+      intervalIntegral.integral_const_mul, intervalIntegral.integral_ofReal, Complex.ofReal_sub]
     ring
   have hf_norm : ‖f (r : ℂ)‖ = (f (r : ℂ)).re := by
-    conv_lhs => rw [show f (r : ℂ) = ((f (r : ℂ)).re : ℂ) from Complex.ext rfl hfr_im]
-    rw [Complex.norm_real, Real.norm_of_nonneg hfr_pos.le]
+    rw [← Complex.re_add_im (f (r : ℂ)), hfr_im, Complex.ofReal_zero, zero_mul, add_zero,
+      Complex.norm_real, Real.norm_of_nonneg hfr_pos.le, Complex.ofReal_re]
   have hleft := norm_polar_tail_arc_le (f := f) (r := r) (n := n) (a := -Real.pi) (b := -θ)
     (by linarith) (by linarith) (fun t ht => hdec t ((by linarith [ht.2] : θ ≤ -t).trans
       (neg_le_abs t)) (abs_le.mpr ⟨ht.1.le, by linarith [ht.2]⟩)) (by positivity)
@@ -742,29 +656,25 @@ private lemma hayman_step_bound {f : ℂ → ℂ} {p : FormalMultilinearSeries �
       ((f (r : ℂ)).re / Real.sqrt b)) = (c / 3) * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b) := by
     rw [Real.sqrt_div (by positivity)]
     field_simp [show (2 * Real.pi : ℝ) ≠ 0 by positivity]
-  have hcen : ‖I_C‖ ≤ (c / 3) * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b) :=
-    hayman_central_err_le hθ hb hfr_pos (by positivity) n ha rfl hloc (hg_cont.sub (by fun_prop))
+  have hcen := hayman_central_err_le hθ hb hfr_pos (by positivity) n ha rfl hloc
+    (hg_cont.sub (by fun_prop))
   have hgtail : ‖f (r : ℂ) * Complex.ofReal I_G‖ ≤
       (c / 3) * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b) := by
-    rw [norm_mul, hf_norm, Complex.norm_real, Real.norm_eq_abs]
-    dsimp only [I_G]
-    rw [gaussian_tail_diff_eq hb, abs_mul,
-      abs_of_pos (inv_pos.mpr (Real.sqrt_pos.mpr (by positivity)))]
-    calc _ ≤ (f (r : ℂ)).re * ((Real.sqrt (b / 2))⁻¹ * ((c / 3) * Real.sqrt Real.pi)) := by gcongr
-      _ = (c / 3) * (f (r : ℂ)).re * ((Real.sqrt (b / 2))⁻¹ * Real.sqrt Real.pi) := by ring
-      _ = (c / 3) * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b) := by
-        congr 1
-        rw [← Real.sqrt_inv, ← Real.sqrt_mul (by positivity), inv_div, div_mul_eq_mul_div]
+    have hsq : (Real.sqrt (b / 2))⁻¹ * Real.sqrt Real.pi = Real.sqrt (2 * Real.pi / b) := by
+      rw [← Real.sqrt_inv, ← Real.sqrt_mul (by positivity), inv_div, div_mul_eq_mul_div]
+    rw [norm_mul, hf_norm, Complex.norm_real, Real.norm_eq_abs,
+      show I_G = _ from gaussian_tail_diff_eq hb, abs_mul, abs_of_pos (by positivity)]
+    exact (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hgauss (by positivity))
+      hfr_pos.le).trans_eq (by linear_combination (c / 3 * (f (r : ℂ)).re) * hsq)
   rw [hdecomp, hayman_model_eq hr hb n]
   simp only [norm_mul, norm_inv, norm_pow, Complex.norm_ofNat, Complex.norm_real,
     Real.norm_of_nonneg Real.pi_nonneg, Real.norm_of_nonneg hr.le, hf_norm,
     integral_gaussian (b / 2), show Real.pi / (b / 2) = 2 * Real.pi / b by ring,
     Real.norm_of_nonneg (Real.sqrt_nonneg _)]
-  exact (mul_le_mul_of_nonneg_left (by
-    linarith [norm_sub_le (I_L + I_R + I_C) (f (r : ℂ) * Complex.ofReal I_G),
-      norm_add_le (I_L + I_R) I_C, norm_add_le I_L I_R] :
-      ‖I_L + I_R + I_C - f (r : ℂ) * Complex.ofReal I_G‖ ≤
-        c * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b)) (by positivity)).trans_eq (by ring)
+  refine (mul_le_mul_of_nonneg_left (c := c * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b)) ?_
+    (by positivity)).trans_eq (by ring)
+  linarith [norm_sub_le (I_L + I_R + I_C) (f (r : ℂ) * Complex.ofReal I_G),
+    norm_add_le (I_L + I_R) I_C, norm_add_le I_L I_R]
 
 /-- **Hayman's Saddle-Point Asymptotic Theorem** (`[FlajoletSedgewick2009, Section VIII.5.1,
 Theorem VIII.4, Eq. (49)–(50), pp. 565–566]`): if `f` is `HaymanAdmissible` on `Metric.eball 0 ρ`
@@ -781,36 +691,20 @@ theorem hayman_isEquivalent {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ �
   rcases hf with ⟨R₀, θ₀, hW⟩
   rw [IsEquivalent, isLittleO_iff]
   intro c hc
-  have hθb : Tendsto (fun n => θ₀ (ζ n) * Real.sqrt (haymanB f (ζ n) / 2)) atTop atTop :=
-    hW.tendsto_cutoff_mul_sqrt_b.comp hζ_tendsto
-  have hgauss_int : Integrable (fun u : ℝ => Real.exp (-u ^ 2)) := by
-    simpa only [one_mul, neg_mul] using integrable_exp_neg_mul_sq zero_lt_one
-  have hgauss_lim : Tendsto
-      (fun n => ∫ u in (-(θ₀ (ζ n) * Real.sqrt (haymanB f (ζ n) / 2)))..
-        (θ₀ (ζ n) * Real.sqrt (haymanB f (ζ n) / 2)), Real.exp (-u ^ 2))
-      atTop (𝓝 (∫ u : ℝ, Real.exp (-u ^ 2))) :=
-    intervalIntegral_tendsto_integral hgauss_int (tendsto_neg_atTop_atBot.comp hθb) hθb
-  have hgauss_ev : ∀ᶠ n in atTop,
-      |(∫ u : ℝ, Real.exp (-u ^ 2)) -
-        (∫ u in (-(θ₀ (ζ n) * Real.sqrt (haymanB f (ζ n) / 2)))..
-          (θ₀ (ζ n) * Real.sqrt (haymanB f (ζ n) / 2)), Real.exp (-u ^ 2))| ≤
-        (c / 3) * Real.sqrt Real.pi := by
-    have h := (Metric.tendsto_atTop.mp hgauss_lim) ((c / 3) * Real.sqrt Real.pi) (by positivity)
-    filter_upwards [eventually_ge_atTop h.choose] with n hn
-    have hd := h.choose_spec n hn
-    rw [Real.dist_eq, abs_sub_comm] at hd
-    exact hd.le
+  have hθb := hW.tendsto_cutoff_mul_sqrt_b.comp hζ_tendsto
+  have hgauss_lim := MeasureTheory.intervalIntegral_tendsto_integral
+    (by simpa only [one_mul, neg_mul] using integrable_exp_neg_mul_sq zero_lt_one)
+    (tendsto_neg_atTop_atBot.comp hθb) hθb
+  have hgauss_ev := (Metric.tendsto_nhds.mp hgauss_lim ((c / 3) * Real.sqrt Real.pi)
+    (by positivity)).mono fun n hn => by simpa only [Real.dist_eq, abs_sub_comm] using hn.le
   filter_upwards [hζ_tendsto.eventually (eventually_mem_IooRadius hW.R₀_nonneg hW.R₀_lt),
-    hζ_tendsto.eventually (hW.tendsto_b.eventually (eventually_gt_atTop (0 : ℝ))),
-    hζ_eq,
+    hζ_tendsto.eventually (hW.tendsto_b.eventually (eventually_gt_atTop (0 : ℝ))), hζ_eq,
     hζ_tendsto.eventually (hW.locality (c / 3) (by positivity)),
     hζ_tendsto.eventually (hW.decay (c / 3 * Real.sqrt (2 * Real.pi) / (2 * Real.pi))
-      (by positivity)),
-    hgauss_ev] with n ⟨hr0, hrρ⟩ hb ha hloc hdec hgauss
-  obtain ⟨hfr_pos, hfr_im⟩ := hW.pos_real (ζ n) hr0 hrρ
-  obtain ⟨hθ_pos, hθ_lt⟩ := hW.θ₀_mem (ζ n) hr0 hrρ
+      (by positivity)), hgauss_ev] with n ⟨hr0, hrρ⟩ hb ha hloc hdec hgauss
   exact hayman_step_bound (hW.R₀_nonneg.trans_lt hr0) hrρ hW.differentiableOn hp
-    hfr_pos hfr_im hθ_pos hθ_lt hb hc ha hloc hdec hgauss
+    (hW.pos_real _ hr0 hrρ).1 (hW.pos_real _ hr0 hrρ).2
+    (hW.θ₀_mem _ hr0 hrρ).1 (hW.θ₀_mem _ hr0 hrρ).2 hb hc ha hloc hdec hgauss
 
 /-- Non-admissibility boundary check (`[FlajoletSedgewick2009, Section VIII.5.1, p. 565]`):
 `z ↦ exp (z ^ 2)` is not Hayman admissible on `Metric.eball 0 ⊤`, since it attains modulus

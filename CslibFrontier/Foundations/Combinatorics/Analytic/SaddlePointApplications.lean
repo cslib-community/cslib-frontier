@@ -43,9 +43,10 @@ functions from `[FlajoletSedgewick2009, Chapter VIII]`:
   is `exp (z + z ^ 2 / 2)`, `Cslib.Combinatorics.Analytic.haymanAdmissible_involutionEGF` proves
   `HaymanAdmissible involutionEGF ⊤`,
   `Cslib.Combinatorics.Analytic.involution_div_factorial_isEquivalent` derives Proposition VIII.2
-  (`I_n / n! ~ (e^{-1/4} / (2 √(π n))) n^{-n/2} e^{n/2 + √n}`), and
-  `Cslib.Combinatorics.Analytic.involutionCount_isEquivalent` deduces the Chowla–Herstein–Moore
-  asymptotic `I_n ~ (e^{-1/4} / √2) n^{n/2} e^{-n/2 + √n}`.
+  Eq. (38) (`I_n / n! ~ (e^{-1/4} / (2 √(π n))) n^{-n/2} e^{n/2 + √n}`), and
+  `Cslib.Combinatorics.Analytic.involutionCount_isEquivalent` combines it with
+  `inv_factorial_isEquivalent` (`Proposition VIII.1`, p. 557) to deduce the classical
+  Chowla–Herstein–Moore count asymptotic `I_n ~ (e^{-1/4} / √2) n^{n/2} e^{-n/2 + √n}`.
 
 ## Main definitions
 
@@ -118,9 +119,19 @@ private lemma rpow_neg_double_le_sq {r θ α : ℝ} (hr : 0 < r) (hθ : r ^ (-α
     _ ≤ |θ| ^ 2 := by gcongr
     _ = θ ^ 2 := sq_abs θ
 
-private lemma norm_cexp_mul_I_sub_quad_le {θ : ℝ} (hθ : |θ| ≤ 1) :
-    ‖Complex.exp ((θ : ℂ) * I) - (1 + (θ : ℂ) * I - (θ : ℂ) ^ 2 / 2)‖ ≤
-      Real.exp 1 * |θ| ^ 3 := by
+private lemma rpow_mul_abs_cube_le {r θ k α : ℝ} (hr : 0 < r) (hθ : |θ| ≤ r ^ (-α)) :
+    r ^ k * |θ| ^ 3 ≤ r ^ (k - 3 * α) := by
+  calc r ^ k * |θ| ^ 3 ≤ r ^ k * (r ^ (-α)) ^ 3 := by gcongr
+    _ = r ^ k * r ^ (-(3 * α)) := by
+        rw [← Real.rpow_natCast, ← Real.rpow_mul hr.le]
+        congr 2
+        ring
+    _ = r ^ (k - 3 * α) := by
+        rw [← Real.rpow_add hr, sub_eq_add_neg]
+
+private lemma norm_mul_cexp_mul_I_sub_quad_le {c θ : ℝ} (hc : 0 ≤ c) (hθ : |θ| ≤ 1) :
+    ‖(c : ℂ) * (Complex.exp ((θ : ℂ) * I) - (1 + (θ : ℂ) * I - (θ : ℂ) ^ 2 / 2))‖ ≤
+      c * Real.exp 1 * |θ| ^ 3 := by
   have h := Complex.norm_exp_sub_sum_le_norm_mul_exp ((θ : ℂ) * I) 3
   have hsum : ∑ m ∈ Finset.range 3, ((θ : ℂ) * I) ^ m / (m.factorial : ℂ) =
       1 + (θ : ℂ) * I - (θ : ℂ) ^ 2 / 2 := by
@@ -132,9 +143,11 @@ private lemma norm_cexp_mul_I_sub_quad_le {θ : ℝ} (hθ : |θ| ≤ 1) :
   have hnorm : ‖(θ : ℂ) * I‖ = |θ| := by
     rw [norm_mul, Complex.norm_I, mul_one, Complex.norm_real, Real.norm_eq_abs]
   rw [hsum, hnorm] at h
-  calc _ ≤ |θ| ^ 3 * Real.exp |θ| := h
-    _ ≤ |θ| ^ 3 * Real.exp 1 := by gcongr
-    _ = Real.exp 1 * |θ| ^ 3 := mul_comm _ _
+  rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg hc]
+  calc c * ‖Complex.exp ((θ : ℂ) * I) - (1 + (θ : ℂ) * I - (θ : ℂ) ^ 2 / 2)‖
+      ≤ c * (|θ| ^ 3 * Real.exp |θ|) := mul_le_mul_of_nonneg_left h hc
+    _ ≤ c * (|θ| ^ 3 * Real.exp 1) := by gcongr
+    _ = c * Real.exp 1 * |θ| ^ 3 := by ring
 
 private lemma isEquivalent_of_ofReal {u v : ℕ → ℝ}
     (h : (fun n => (u n : ℂ)) ~[atTop] (fun n => (v n : ℂ))) :
@@ -153,12 +166,6 @@ private lemma tendsto_rpow_mul_exp_neg_rpow {p q c : ℝ} (hq : 0 < q) (hc : 0 <
   filter_upwards [eventually_gt_atTop (0 : ℝ)] with r hr
   dsimp only [Function.comp_apply]
   rw [← Real.rpow_mul hr.le, mul_div_cancel₀ p hq.ne']
-
-private lemma re_ofReal_mul_exp_mul_I (r θ : ℝ) :
-    ((r : ℂ) * Complex.exp ((θ : ℂ) * I)).re = r * Real.cos θ := by
-  rw [Complex.exp_mul_I, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul,
-    sub_zero, Complex.add_re, Complex.cos_ofReal_re, Complex.mul_re, Complex.sin_ofReal_im,
-    Complex.I_re, mul_zero, Complex.I_im, mul_one, sub_zero, add_zero]
 
 private lemma norm_exp_sub_exp_model_le {z : ℂ} {a b c ε : ℝ}
     (hδ : ‖z - ((a : ℂ) + ((b : ℂ) * I - (c : ℂ)))‖ ≤ min 1 (ε / 2)) :
@@ -285,18 +292,12 @@ theorem haymanAdmissible_exp : HaymanAdmissible Complex.exp ⊤ := by
       push_cast
       ring
     have hpow : r * |θ| ^ 3 ≤ r ^ (-(1 / 5 : ℝ)) := by
-      calc r * |θ| ^ 3 ≤ r * (r ^ (-(2 : ℝ) / 5)) ^ 3 := by gcongr
-        _ = r ^ (1 : ℝ) * r ^ (-(6 : ℝ) / 5) := by
-          rw [Real.rpow_one, ← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-          norm_num
-        _ = r ^ (-(1 / 5 : ℝ)) := by
-          rw [← Real.rpow_add (by positivity)]
-          norm_num
+      simpa only [Real.rpow_one, show (1 : ℝ) - 3 * (2 / 5) = -(1 / 5) by norm_num] using
+        rpow_mul_abs_cube_le (k := 1) (α := 2 / 5) (by positivity)
+          (by simpa only [neg_div] using hθ)
     simp only [id, haymanA_exp, haymanB_exp]
-    rw [hdiff, norm_mul, Complex.norm_real, Real.norm_of_nonneg (by positivity)]
-    calc r * ‖Complex.exp ((θ : ℂ) * I) - (1 + (θ : ℂ) * I - (θ : ℂ) ^ 2 / 2)‖
-        ≤ r * (Real.exp 1 * |θ| ^ 3) :=
-          mul_le_mul_of_nonneg_left (norm_cexp_mul_I_sub_quad_le hθ1) (by positivity)
+    rw [hdiff]
+    calc _ ≤ r * Real.exp 1 * |θ| ^ 3 := norm_mul_cexp_mul_I_sub_quad_le (by positivity) hθ1
       _ = Real.exp 1 * (r * |θ| ^ 3) := by ring
       _ ≤ Real.exp 1 * r ^ (-(1 / 5 : ℝ)) := by gcongr
   · refine hayman_decay_of_exp_re (g := id) (g_re := id) (M := 1) (p := 1 / 2) (q := 1 / 5)
@@ -319,7 +320,7 @@ theorem haymanAdmissible_exp : HaymanAdmissible Complex.exp ⊤ := by
         _ ≤ r * (2 / Real.pi ^ 2 * θ ^ 2) := by gcongr
         _ ≤ r * (1 - Real.cos θ) :=
             mul_le_mul_of_nonneg_left (one_sub_cos_ge_sq hθ_hi) (by positivity)
-    simp only [id, re_ofReal_mul_exp_mul_I]
+    simp only [id, Complex.re_ofReal_mul, Complex.exp_ofReal_mul_I_re]
     linarith
 
 /-- **Stirling's inverse factorial asymptotic via Hayman admissibility** (`[FlajoletSedgewick2009,
@@ -517,8 +518,9 @@ private def optionInvolEquiv {α : Type*} [DecidableEq α] :
   left_inv := optionInvolEquiv_left_inv
   right_inv := optionInvolEquiv_right_inv
 
-/-- Recurrence for the number of involutions (`[FlajoletSedgewick2009, Section II.4.1
-Example II.13, p. 122]`): `I_{n+2} = I_{n+1} + (n + 1) * I_n`. -/
+/-- Standard combinatorial recurrence for the number of involutions,
+`I_{n+2} = I_{n+1} + (n + 1) * I_n`, used below to derive the involution EGF of
+`[FlajoletSedgewick2009, Section II.4.1 Example II.13 Eq. (40), p. 122]`. -/
 @[simp, scoped grind =]
 theorem involutionCount_add_two (n : ℕ) :
     involutionCount (n + 2) = involutionCount (n + 1) + (n + 1) * involutionCount n := by
@@ -629,10 +631,6 @@ private lemma involutionEGF_re_bound {r θ : ℝ} (hr : 1 < r) (hθ_low : r ^ (-
     (hθ_hi : |θ| ≤ Real.pi) :
     4 / Real.pi ^ 2 * r ^ ((2 : ℝ) / 5) ≤
       r * (1 - Real.cos θ) + r ^ 2 / 2 * (1 - Real.cos (2 * θ)) := by
-  have h1_nn : 0 ≤ r * (1 - Real.cos θ) :=
-    mul_nonneg (by positivity) (sub_nonneg.mpr (Real.cos_le_one θ))
-  have h2_nn : 0 ≤ r ^ 2 / 2 * (1 - Real.cos (2 * θ)) :=
-    mul_nonneg (by positivity) (sub_nonneg.mpr (Real.cos_le_one (2 * θ)))
   by_cases hhalf : |θ| ≤ Real.pi / 2
   · have h2θ : |2 * θ| ≤ Real.pi := by
       rw [abs_mul, abs_of_pos (zero_lt_two (α := ℝ))]
@@ -640,29 +638,23 @@ private lemma involutionEGF_re_bound {r θ : ℝ} (hr : 1 < r) (hθ_low : r ^ (-
     have hsq : r ^ (-(8 : ℝ) / 5) ≤ θ ^ 2 := by
       rw [show (-(8 : ℝ) / 5) = -(2 * ((4 : ℝ) / 5)) by norm_num]
       exact rpow_neg_double_le_sq (by positivity) (by simpa only [neg_div] using hθ_low)
-    have hr2 : r ^ 2 * r ^ (-(8 : ℝ) / 5) = r ^ ((2 : ℝ) / 5) := by
-      rw [← Real.rpow_natCast r 2, ← Real.rpow_add (by positivity)]
-      norm_num
-    have hmain : 4 / Real.pi ^ 2 * r ^ ((2 : ℝ) / 5) ≤ r ^ 2 / 2 * (1 - Real.cos (2 * θ)) := by
-      calc 4 / Real.pi ^ 2 * r ^ ((2 : ℝ) / 5)
-          = r ^ 2 / 2 * (2 / Real.pi ^ 2 * (4 * r ^ (-(8 : ℝ) / 5))) := by
-            linear_combination -(4 / Real.pi ^ 2) * hr2
-        _ ≤ r ^ 2 / 2 * (2 / Real.pi ^ 2 * (2 * θ) ^ 2) := by gcongr; linarith
-        _ ≤ r ^ 2 / 2 * (1 - Real.cos (2 * θ)) := by gcongr; exact one_sub_cos_ge_sq h2θ
-    linarith
+    refine le_trans ?_
+      (le_add_of_nonneg_left (mul_nonneg (by positivity) (sub_nonneg.mpr (Real.cos_le_one θ))))
+    calc 4 / Real.pi ^ 2 * r ^ ((2 : ℝ) / 5)
+        = 4 / Real.pi ^ 2 * (r ^ 2 * r ^ (-(8 : ℝ) / 5)) := by
+          rw [← Real.rpow_natCast r 2, ← Real.rpow_add (by positivity)]
+          norm_num
+      _ ≤ 4 / Real.pi ^ 2 * (r ^ 2 * θ ^ 2) := by gcongr
+      _ = r ^ 2 / 2 * (2 / Real.pi ^ 2 * (2 * θ) ^ 2) := by ring
+      _ ≤ r ^ 2 / 2 * (1 - Real.cos (2 * θ)) := by gcongr; exact one_sub_cos_ge_sq h2θ
   · push Not at hhalf
-    have hcos_le : Real.cos θ ≤ 0 := by
-      rw [← Real.cos_abs θ]
-      exact Real.cos_nonpos_of_pi_div_two_le_of_le hhalf.le (by linarith [Real.pi_pos])
-    have hpi : (4 : ℝ) / Real.pi ^ 2 ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      nlinarith [Real.two_le_pi]
-    have hr_pow : r ^ ((2 : ℝ) / 5) ≤ r := by
-      simpa only [Real.rpow_one] using
-        Real.rpow_le_rpow_of_exponent_le hr.le (by norm_num : (2 : ℝ) / 5 ≤ 1)
-    have h1 : 4 / Real.pi ^ 2 * r ^ ((2 : ℝ) / 5) ≤ r :=
-      (mul_le_mul hpi hr_pow (by positivity) zero_le_one).trans_eq (one_mul r)
-    nlinarith
+    have hcos_le : Real.cos θ ≤ 0 :=
+      Real.cos_abs θ ▸ Real.cos_nonpos_of_pi_div_two_le_of_le hhalf.le (by linarith [Real.pi_pos])
+    have hr_pow : r ^ ((2 : ℝ) / 5) ≤ r :=
+      (Real.rpow_le_rpow_of_exponent_le hr.le (by norm_num)).trans_eq (Real.rpow_one r)
+    nlinarith [mul_le_mul ((div_le_one (by positivity)).mpr (by nlinarith [Real.two_le_pi]) :
+        (4 : ℝ) / Real.pi ^ 2 ≤ 1) hr_pow (by positivity) zero_le_one,
+      mul_nonneg (by positivity : 0 ≤ r ^ 2 / 2) (sub_nonneg.mpr (Real.cos_le_one (2 * θ)))]
 
 /-- **Hayman admissibility of `involutionEGF`** (`[FlajoletSedgewick2009, Section VIII.4
 Example VIII.5, pp. 558–560; Section VIII.5.1, p. 565]`): `z ↦ exp (z + z ^ 2 / 2)` is Hayman
@@ -672,12 +664,10 @@ theorem haymanAdmissible_involutionEGF : HaymanAdmissible involutionEGF ⊤ := b
   have hfr : ∀ r : ℝ, involutionEGF (r : ℂ) = Complex.exp ((r + r ^ 2 / 2 : ℝ) : ℂ) := fun r => by
     rw [involutionEGF, show (r : ℂ) + (r : ℂ) ^ 2 / 2 = ((r + r ^ 2 / 2 : ℝ) : ℂ) by
       push_cast; ring]
-  have hexp2 : ∀ θ : ℝ, (Complex.exp ((θ : ℂ) * I)) ^ 2 = Complex.exp (((2 * θ : ℝ) : ℂ) * I) :=
-    fun θ => by
-      rw [← Complex.exp_natCast_mul]
-      congr 1
-      push_cast
-      ring
+  have hexp2 (θ : ℝ) :
+      (Complex.exp ((θ : ℂ) * I)) ^ 2 = Complex.exp (((2 * θ : ℝ) : ℂ) * I) := by
+    rw [← Complex.exp_natCast_mul, Nat.cast_ofNat, Complex.ofReal_mul, Complex.ofReal_ofNat,
+      mul_assoc]
   refine ⟨1, fun r => r ^ (-(4 : ℝ) / 5), zero_le_one, ENNReal.ofReal_lt_top,
     ((differentiable_id.add ((differentiable_id.pow 2).div_const 2)).cexp).differentiableOn,
     (fun r _ _ => by
@@ -685,68 +675,48 @@ theorem haymanAdmissible_involutionEGF : HaymanAdmissible involutionEGF ⊤ := b
       exact ⟨Real.exp_pos _, rfl⟩),
     (fun r hr _ => ⟨Real.rpow_pos_of_pos (zero_lt_one.trans hr) _,
       (Real.rpow_lt_one_of_one_lt_of_neg hr (by norm_num)).trans (by linarith [Real.two_le_pi])⟩),
-    (by
-      simpa only [tendstoRadiusFilter_top] using tendsto_atTop_mono
-        (fun r => (haymanA_involutionEGF r).symm ▸ le_add_of_nonneg_right (sq_nonneg r))
-        tendsto_id),
-    (by
-      simpa only [tendstoRadiusFilter_top] using tendsto_atTop_mono
-        (fun r => (haymanB_involutionEGF r).symm ▸ le_add_of_nonneg_right (by positivity))
-        tendsto_id),
+    (by simpa only [tendstoRadiusFilter_top] using tendsto_atTop_mono (fun r =>
+          (haymanA_involutionEGF r).symm ▸ le_add_of_nonneg_right (sq_nonneg r)) tendsto_id),
+    (by simpa only [tendstoRadiusFilter_top] using tendsto_atTop_mono (fun r =>
+          (haymanB_involutionEGF r).symm ▸ le_add_of_nonneg_right (by positivity)) tendsto_id),
     ?_, ?_⟩
   · refine hayman_locality_of_exp_err (g := g) (g_re := fun r => r + r ^ 2 / 2)
       (C := 5 * Real.exp 1) (α := 2 / 5) (R₁ := 4) (by positivity) (by norm_num)
       (fun r _ => ⟨by rw [show Complex.exp (g (r : ℂ)) = involutionEGF (r : ℂ) from rfl, hfr r,
         Complex.exp_ofReal_re], hfr r⟩) fun r hr θ hθ => ?_
-    have hθ_half : |θ| ≤ 1 / 2 := by
-      calc |θ| ≤ r ^ (-(4 : ℝ) / 5) := hθ
-        _ ≤ (4 : ℝ) ^ (-(1 : ℝ) / 2) :=
-            (Real.rpow_le_rpow_of_nonpos (by norm_num) hr.le (by norm_num)).trans
-              (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num))
-        _ = 1 / 2 := by
-            rw [show (4 : ℝ) = 2 ^ (2 : ℝ) by norm_num, ← Real.rpow_mul zero_le_two]
-            norm_num
+    have hθ_half : |θ| ≤ 1 / 2 := hθ.trans <|
+      (Real.rpow_le_rpow_of_nonpos (by norm_num) hr.le (by norm_num)).trans <|
+        (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+          (by norm_num : -(4 : ℝ) / 5 ≤ -(1 / 2))).trans_eq
+          (by rw [show (4 : ℝ) = 2 ^ (2 : ℝ) by norm_num, ← Real.rpow_mul zero_le_two]; norm_num)
     have h2θ1 : |2 * θ| ≤ 1 := by
       rw [abs_mul, abs_of_pos (zero_lt_two (α := ℝ))]
       linarith
     have hpow : r ^ 2 * |θ| ^ 3 ≤ r ^ (-(2 / 5 : ℝ)) := by
-      calc r ^ 2 * |θ| ^ 3 ≤ r ^ 2 * (r ^ (-(4 : ℝ) / 5)) ^ 3 := by gcongr
-        _ = r ^ (2 : ℝ) * r ^ (-(12 : ℝ) / 5) := by
-          rw [← Real.rpow_natCast r 2, ← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-          norm_num
-        _ = r ^ (-(2 / 5 : ℝ)) := by
-          rw [← Real.rpow_add (by positivity)]
-          norm_num
+      simpa only [Real.rpow_ofNat, show (2 : ℝ) - 3 * (4 / 5) = -(2 / 5) by norm_num] using
+        rpow_mul_abs_cube_le (k := 2) (α := 4 / 5) (by positivity) (neg_div 5 (4 : ℝ) ▸ hθ)
     have hdiff : g ((r : ℂ) * Complex.exp ((θ : ℂ) * I)) - (((r + r ^ 2 / 2 : ℝ) : ℂ) +
         (((θ * (r + r ^ 2) : ℝ) : ℂ) * I - ((θ ^ 2 * (r + 2 * r ^ 2) / 2 : ℝ) : ℂ))) =
         (r : ℂ) * (Complex.exp ((θ : ℂ) * I) - (1 + (θ : ℂ) * I - (θ : ℂ) ^ 2 / 2)) +
-        ((r : ℂ) ^ 2 / 2) * (Complex.exp (((2 * θ : ℝ) : ℂ) * I) -
+        ((r ^ 2 / 2 : ℝ) : ℂ) * (Complex.exp (((2 * θ : ℝ) : ℂ) * I) -
           (1 + ((2 * θ : ℝ) : ℂ) * I - ((2 * θ : ℝ) : ℂ) ^ 2 / 2)) := by
       simp only [g, mul_pow, hexp2 θ]
       push_cast
       ring
-    change ‖g ((r : ℂ) * Complex.exp ((θ : ℂ) * I)) - (((r + r ^ 2 / 2 : ℝ) : ℂ) +
-        (((θ * haymanA involutionEGF r : ℝ) : ℂ) * I -
-          ((θ ^ 2 * haymanB involutionEGF r / 2 : ℝ) : ℂ)))‖ ≤ _
-    rw [haymanA_involutionEGF, haymanB_involutionEGF, hdiff]
-    have h1 := norm_cexp_mul_I_sub_quad_le (by linarith : |θ| ≤ 1)
-    have h2 := norm_cexp_mul_I_sub_quad_le h2θ1
-    calc _ ≤ ‖(r : ℂ) * (Complex.exp ((θ : ℂ) * I) - (1 + (θ : ℂ) * I - (θ : ℂ) ^ 2 / 2))‖ +
-          ‖((r : ℂ) ^ 2 / 2) * (Complex.exp (((2 * θ : ℝ) : ℂ) * I) -
-            (1 + ((2 * θ : ℝ) : ℂ) * I - ((2 * θ : ℝ) : ℂ) ^ 2 / 2))‖ := norm_add_le _ _
-      _ ≤ r * (Real.exp 1 * |θ| ^ 3) + (r ^ 2 / 2) * (Real.exp 1 * |2 * θ| ^ 3) := by
-          rw [norm_mul, norm_mul, Complex.norm_real, Real.norm_of_nonneg (by positivity),
-            norm_div, norm_pow, Complex.norm_real, Real.norm_of_nonneg (by positivity),
-            Complex.norm_ofNat]
-          gcongr
-      _ = (r + 4 * r ^ 2) * Real.exp 1 * |θ| ^ 3 := by
+    rw [show haymanA (fun z => Complex.exp (g z)) r = r + r ^ 2 from haymanA_involutionEGF r,
+      show haymanB (fun z => Complex.exp (g z)) r = r + 2 * r ^ 2 from haymanB_involutionEGF r,
+      hdiff]
+    calc _ ≤ _ + _ := norm_add_le _ _
+      _ ≤ r * Real.exp 1 * |θ| ^ 3 + (r ^ 2 / 2) * Real.exp 1 * |2 * θ| ^ 3 := add_le_add
+          (norm_mul_cexp_mul_I_sub_quad_le (by positivity) (by linarith))
+          (norm_mul_cexp_mul_I_sub_quad_le (by positivity) h2θ1)
+      _ = Real.exp 1 * ((r + 4 * r ^ 2) * |θ| ^ 3) := by
           rw [abs_mul, abs_of_pos (zero_lt_two (α := ℝ))]
           ring
-      _ ≤ 5 * Real.exp 1 * (r ^ 2 * |θ| ^ 3) :=
-          (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
-            (by nlinarith : r + 4 * r ^ 2 ≤ 5 * r ^ 2) (Real.exp_pos 1).le)
-            (pow_nonneg (abs_nonneg θ) 3)).trans_eq (by ring)
-      _ ≤ 5 * Real.exp 1 * r ^ (-(2 / 5 : ℝ)) := by gcongr
+      _ ≤ 5 * Real.exp 1 * r ^ (-(2 / 5 : ℝ)) :=
+          (mul_le_mul_of_nonneg_left (c := 5 * r ^ (-(2 / 5 : ℝ)))
+            (by nlinarith [pow_nonneg (abs_nonneg θ) 3, show r ≤ r ^ 2 by nlinarith])
+            (Real.exp_pos 1).le).trans_eq (by ring)
   · refine hayman_decay_of_exp_re (g := g) (g_re := fun r => r + r ^ 2 / 2)
       (M := 2) (p := 1) (q := 2 / 5) (c := 4 / Real.pi ^ 2) (R₁ := 1)
       zero_lt_two (by norm_num) (by positivity)
@@ -756,110 +726,59 @@ theorem haymanAdmissible_involutionEGF : HaymanAdmissible involutionEGF ⊤ := b
       (fun r hr => (haymanB_involutionEGF r).symm ▸ by
         rw [Real.rpow_one, Real.sqrt_le_iff]; exact ⟨by positivity, by nlinarith⟩)
       fun r hr θ hθ_low hθ_hi => ?_
-    have hre : (g ((r : ℂ) * Complex.exp ((θ : ℂ) * I))).re =
-        r * Real.cos θ + r ^ 2 / 2 * Real.cos (2 * θ) := by
-      have h2 : ((r : ℂ) * Complex.exp ((θ : ℂ) * I)) ^ 2 / 2 =
-          ((r ^ 2 / 2 : ℝ) : ℂ) * Complex.exp (((2 * θ : ℝ) : ℂ) * I) := by
-        rw [mul_pow, hexp2 θ]
-        push_cast
-        ring
-      simp only [g, Complex.add_re, re_ofReal_mul_exp_mul_I, h2]
-    rw [hre]
+    dsimp only [g]
+    rw [show ((r : ℂ) * Complex.exp ((θ : ℂ) * I)) ^ 2 / 2 =
+        ((r ^ 2 / 2 : ℝ) : ℂ) * Complex.exp (((2 * θ : ℝ) : ℂ) * I) by
+      rw [mul_pow, hexp2 θ]; push_cast; ring]
+    simp only [Complex.add_re, Complex.re_ofReal_mul, Complex.exp_ofReal_mul_I_re]
     linarith [involutionEGF_re_bound hr hθ_low hθ_hi]
 
 private lemma involution_saddle_log_tendsto :
-    Tendsto (fun n : ℕ =>
-      let r := (Real.sqrt (4 * (n : ℝ) + 1) - 1) / 2
-      (r + r ^ 2 / 2) - (n : ℝ) * Real.log r -
-        ((n : ℝ) / 2 + Real.sqrt n - 1 / 4 - ((n : ℝ) / 2) * Real.log n)) atTop (𝓝 0) := by
+    Tendsto (fun r : ℝ =>
+      let n := r + r ^ 2
+      (r + r ^ 2 / 2) - n * Real.log r -
+        (n / 2 + Real.sqrt n - 1 / 4 - (n / 2) * Real.log n)) atTop (𝓝 0) := by
   refine squeeze_zero_norm' ?_
-    ((tendsto_const_nhds (x := (1 : ℝ))).div_atTop
-      (Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop))
-  filter_upwards [eventually_ge_atTop 4] with n hn
-  have hnR : (4 : ℝ) ≤ n := by exact_mod_cast hn
-  have hsq_pos : 0 < Real.sqrt n := Real.sqrt_pos.mpr (by linarith)
-  have hsq_ge2 : 2 ≤ Real.sqrt n := Real.le_sqrt_of_sq_le (by linarith)
-  set r := (Real.sqrt (4 * (n : ℝ) + 1) - 1) / 2
-  set s4 := Real.sqrt (4 * (n : ℝ) + 1)
-  set d := s4 - 2 * Real.sqrt n
-  set x := 1 - r / Real.sqrt n
-  have h4sq : s4 ^ 2 = 4 * (n : ℝ) + 1 := Real.sq_sqrt (by positivity)
-  have hnsq : (Real.sqrt n) ^ 2 = n := Real.sq_sqrt (by linarith)
-  have hr_sq : r + r ^ 2 = n := by
-    dsimp only [r]
-    linear_combination h4sq / 4
-  have hd_nn : 0 ≤ d := sub_nonneg.mpr (Real.le_sqrt_of_sq_le (by
-    rw [mul_pow, hnsq]
-    linarith))
-  have hd_sq : d ^ 2 + 4 * d * Real.sqrt n = 1 := by
-    have : (d + 2 * Real.sqrt n) ^ 2 = s4 ^ 2 := by
-      dsimp only [d]
-      ring_nf
-    linear_combination h4sq - 4 * hnsq - this
-  have hd_le : d ≤ 1 / (4 * Real.sqrt n) :=
-    (le_div_iff₀ (by positivity)).mpr (by nlinarith [sq_nonneg d])
-  have hx_d : x = (1 - d) / (2 * Real.sqrt n) := by
-    dsimp only [x, r, d]
-    field_simp [hsq_pos.ne']
+    (by simpa only [mul_zero] using tendsto_inv_atTop_zero.const_mul (3 : ℝ))
+  filter_upwards [eventually_ge_atTop (2 : ℝ)] with r hr
+  set n := r + r ^ 2
+  have hn_pos : 0 < n := by positivity
+  have hr_ne : r ≠ 0 := by linarith
+  have hr2 : 1 / r ≤ 1 / 2 := (div_le_div_iff₀ (by positivity) zero_lt_two).mpr (by linarith)
+  have hident : (r + r ^ 2 / 2) - n * Real.log r -
+      (n / 2 + Real.sqrt n - 1 / 4 - (n / 2) * Real.log n) =
+      (r + 1 / 2 - Real.sqrt n) - (1 / 4) * r⁻¹ +
+        (n / 2) * (Real.log (1 + 1 / r) - 1 / r + 1 / (2 * r ^ 2)) := by
+    rw [show 1 + 1 / r = n / r ^ 2 by dsimp only [n]; field_simp [hr_ne]; ring,
+      Real.log_div hn_pos.ne' (pow_ne_zero 2 hr_ne), Real.log_pow, Nat.cast_ofNat]
+    dsimp only [n]
+    field_simp [hr_ne]
     ring
-  have hx_pos : 0 < x := hx_d ▸ div_pos (by nlinarith) (by positivity)
-  have hx_le : x ≤ 1 / (2 * Real.sqrt n) :=
-    hx_d ▸ div_le_div_of_nonneg_right (by linarith) (by positivity)
-  have hx_abs : |x| ≤ 1 / 4 := (abs_of_pos hx_pos).symm ▸
-    hx_le.trans ((div_le_div_iff₀ (by positivity) (by norm_num)).mpr (by linarith))
-  have hlog_t := Real.abs_log_sub_add_sum_range_le (hx_abs.trans_lt (by norm_num)) 2
-  have hsum2 : (∑ i ∈ Finset.range 2, x ^ (i + 1) / (i + 1)) = x + x ^ 2 / 2 := by
-    simp [Finset.sum_range_succ]
-    ring
-  rw [hsum2, show 1 - x = r / Real.sqrt n by dsimp only [x]; ring] at hlog_t
-  have hident : (r + r ^ 2 / 2) - (n : ℝ) * Real.log r -
-      ((n : ℝ) / 2 + Real.sqrt n - 1 / 4 - ((n : ℝ) / 2) * Real.log n) =
-      d ^ 2 / 4 - (n : ℝ) * (x + x ^ 2 / 2 + Real.log (r / Real.sqrt n)) := by
-    have hlog : (n : ℝ) * Real.log r - ((n : ℝ) / 2) * Real.log n =
-        (n : ℝ) * Real.log (r / Real.sqrt n) := by
-      rw [Real.log_div (by dsimp only [r, d] at *; linarith : r ≠ 0) hsq_pos.ne',
-        Real.log_sqrt (by linarith)]
-      ring
-    have h1 : (n : ℝ) * x = Real.sqrt n * (1 - d) / 2 := by
-      conv_lhs => rw [← hnsq]
-      rw [hx_d]
-      field_simp [hsq_pos.ne']
-    have h2 : (n : ℝ) * x ^ 2 / 2 = (1 - d) ^ 2 / 8 := by
-      conv_lhs => rw [← hnsq]
-      rw [hx_d]
-      field_simp [hsq_pos.ne']
-      ring
-    have hr_d : r = Real.sqrt n + d / 2 - 1 / 2 := by
-      dsimp only [r, d]
-      ring
-    linear_combination -hlog + hr_sq / 2 + hr_d / 2 + h1 + h2 - hd_sq / 8
-  have hnlog : |(n : ℝ) * (x + x ^ 2 / 2 + Real.log (r / Real.sqrt n))| ≤
-      1 / (6 * Real.sqrt n) := by
-    rw [abs_mul, abs_of_pos (by linarith : (0 : ℝ) < n)]
-    have hx3 : (n : ℝ) * |x| ^ 3 ≤ 1 / (8 * Real.sqrt n) := by
-      calc (n : ℝ) * |x| ^ 3 ≤ (n : ℝ) * (1 / (2 * Real.sqrt n)) ^ 3 := by
-            gcongr
-            rwa [abs_of_pos hx_pos]
-        _ = 1 / (8 * Real.sqrt n) := by
-            rw [div_pow, mul_pow, show (Real.sqrt n) ^ 3 = n * Real.sqrt n by rw [pow_succ, hnsq]]
-            field_simp [show (n : ℝ) ≠ 0 by linarith, hsq_pos.ne']
-            ring
-    calc (n : ℝ) * |x + x ^ 2 / 2 + Real.log (r / Real.sqrt n)|
-        ≤ ((n : ℝ) * |x| ^ 3) / (1 - |x|) :=
-          (mul_div_assoc (n : ℝ) (|x| ^ 3) (1 - |x|)).symm ▸
-            mul_le_mul_of_nonneg_left hlog_t (by linarith)
-      _ ≤ (1 / (8 * Real.sqrt n)) / (3 / 4) := by gcongr; linarith
-      _ = 1 / (6 * Real.sqrt n) := by ring
-  have hd2 : |d ^ 2 / 4| ≤ 1 / (4 * Real.sqrt n) := by
-    rw [abs_of_nonneg (by positivity)]
-    nlinarith
-  rw [Real.norm_eq_abs]
-  dsimp only [Function.comp_apply]
-  rw [hident]
-  have hpos : (0 : ℝ) < 1 / Real.sqrt n := by positivity
-  linarith [abs_sub (d ^ 2 / 4) ((n : ℝ) * (x + x ^ 2 / 2 + Real.log (r / Real.sqrt n))),
-    show 1 / (4 * Real.sqrt n) = (1 / 4) * (1 / Real.sqrt n) by ring,
-    show 1 / (6 * Real.sqrt n) = (1 / 6) * (1 / Real.sqrt n) by ring]
+  have hsqrt_bd : |r + 1 / 2 - Real.sqrt n| ≤ (1 / 4) * r⁻¹ := by
+    have hdiff : (r + 1 / 2 - Real.sqrt n) * (r + 1 / 2 + Real.sqrt n) = 1 / 4 := by
+      linear_combination -Real.sq_sqrt hn_pos.le
+    rw [abs_of_nonneg (by nlinarith [Real.sqrt_nonneg n]), ← div_eq_mul_inv,
+      le_div_iff₀ (by positivity)]
+    nlinarith [Real.sqrt_nonneg n]
+  have hlog_bd : |(n / 2) * (Real.log (1 + 1 / r) - 1 / r + 1 / (2 * r ^ 2))| ≤ 2 * r⁻¹ := by
+    have ht := Real.abs_log_sub_add_sum_range_le
+      (show |-(1 / r)| < 1 by rw [abs_neg, abs_of_pos (by positivity)]; linarith) 2
+    rw [show (∑ i ∈ Finset.range 2, (-(1 / r)) ^ (i + 1) / (i + 1)) + Real.log (1 - -(1 / r)) =
+          Real.log (1 + 1 / r) - 1 / r + 1 / (2 * r ^ 2) by
+        rw [show 1 - -(1 / r) = 1 + 1 / r by ring]; simp [Finset.sum_range_succ]; ring,
+      abs_neg, abs_of_pos (show (0 : ℝ) < 1 / r by positivity)] at ht
+    rw [abs_mul, abs_of_pos (by positivity)]
+    exact (mul_le_mul (by dsimp only [n]; nlinarith : n / 2 ≤ r ^ 2)
+      (ht.trans (div_le_div_of_nonneg_left (by positivity) (by norm_num : (0 : ℝ) < 1 / 2)
+        (by linarith))) (abs_nonneg _) (by positivity)).trans_eq
+      (by rw [one_div_pow]; field_simp [hr_ne])
+  rw [Real.norm_eq_abs, hident]
+  calc _ ≤ |r + 1 / 2 - Real.sqrt n| + |(1 / 4) * r⁻¹| +
+          |(n / 2) * (Real.log (1 + 1 / r) - 1 / r + 1 / (2 * r ^ 2))| :=
+        (abs_add_le _ _).trans (add_le_add (abs_sub _ _) le_rfl)
+    _ ≤ 3 * r⁻¹ := by
+        rw [abs_of_pos (show (0 : ℝ) < (1 / 4) * r⁻¹ by positivity)]
+        linarith [show (0 : ℝ) < r⁻¹ by positivity]
 
 /-- **Asymptotic formula for involution EGF coefficients** (`[FlajoletSedgewick2009, Section VIII.4,
 Example VIII.5 & Proposition VIII.2 Eq. (38), pp. 558–560; Figure VIII.6, p. 559]`):
@@ -871,9 +790,8 @@ theorem involution_div_factorial_isEquivalent :
           (n : ℝ) ^ (-(n : ℝ) / 2) * Real.exp ((n : ℝ) / 2 + Real.sqrt n) := by
   let ζ : ℕ → ℝ := fun n => (Real.sqrt (4 * (n : ℝ) + 1) - 1) / 2
   have hζ_sq : ∀ n : ℕ, ζ n + (ζ n) ^ 2 = n := fun n => by
-    have h4 : (Real.sqrt (4 * (n : ℝ) + 1)) ^ 2 = 4 * (n : ℝ) + 1 := Real.sq_sqrt (by positivity)
     dsimp only [ζ]
-    linear_combination h4 / 4
+    linear_combination (Real.sq_sqrt (show (0 : ℝ) ≤ 4 * n + 1 by positivity)) / 4
   have hζ_lim : Tendsto ζ atTop atTop :=
     ((Real.tendsto_sqrt_atTop.comp
       ((tendsto_natCast_atTop_atTop.const_mul_atTop (by norm_num : (0 : ℝ) < 4)).atTop_add
@@ -884,93 +802,56 @@ theorem involution_div_factorial_isEquivalent :
     (Eventually.of_forall fun n => by rw [haymanA_involutionEGF, hζ_sq n])
   have hreal : (fun n : ℕ => (involutionCount n : ℝ) / (n.factorial : ℝ)) ~[atTop]
       fun n : ℕ => Real.exp (ζ n + (ζ n) ^ 2 / 2) /
-        ((ζ n) ^ n * Real.sqrt (2 * Real.pi * (ζ n + 2 * (ζ n) ^ 2))) := by
-    refine isEquivalent_of_ofReal ((hhay.congr_left (Eventually.of_forall fun n => ?_)).congr_right
-      (Eventually.of_forall fun n => ?_))
-    · change (FormalMultilinearSeries.ofScalars ℂ
-        (fun k => (involutionCount k : ℂ) / k.factorial) n) (fun _ => 1) = _
-      rw [FormalMultilinearSeries.ofScalars_apply_eq]
-      simp
-    · simp only [involutionEGF, haymanB_involutionEGF, Complex.ofReal_div, Complex.ofReal_exp,
-        Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_add]
-      push_cast
-      rfl
-  refine hreal.trans ?_
-  rw [Asymptotics.isEquivalent_iff_tendsto_one]
-  · have hratio : ∀ᶠ n : ℕ in atTop,
-        (Real.exp (ζ n + (ζ n) ^ 2 / 2) /
-          ((ζ n) ^ n * Real.sqrt (2 * Real.pi * (ζ n + 2 * (ζ n) ^ 2)))) /
-        ((Real.exp (-(1 : ℝ) / 4) / (2 * Real.sqrt (Real.pi * n))) *
-          (n : ℝ) ^ (-(n : ℝ) / 2) * Real.exp ((n : ℝ) / 2 + Real.sqrt n)) =
-        Real.exp ((ζ n + (ζ n) ^ 2 / 2) - (n : ℝ) * Real.log (ζ n) -
-          ((n : ℝ) / 2 + Real.sqrt n - 1 / 4 - ((n : ℝ) / 2) * Real.log n)) *
-          Real.sqrt ((2 * (n : ℝ)) / (ζ n + 2 * (ζ n) ^ 2)) := by
-      filter_upwards [eventually_ge_atTop 1] with n hn
-      have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
-      have hζ_pos : 0 < ζ n := by
-        have := Real.lt_sqrt_of_sq_lt (by linarith : (1 : ℝ) ^ 2 < 4 * n + 1)
-        dsimp only [ζ]
-        linarith
-      have hpow_ζ : (ζ n) ^ n = Real.exp ((n : ℝ) * Real.log (ζ n)) := by
-        rw [← Real.rpow_natCast, Real.rpow_def_of_pos hζ_pos, mul_comm]
-      have hpow_n : (n : ℝ) ^ (-(n : ℝ) / 2) = Real.exp (-((n : ℝ) / 2) * Real.log n) := by
-        rw [Real.rpow_def_of_pos hn_pos,
-          show Real.log n * (-(n : ℝ) / 2) = -((n : ℝ) / 2) * Real.log n by ring]
-      have hsqrt_rat : 2 * Real.sqrt (Real.pi * n) /
-          Real.sqrt (2 * Real.pi * (ζ n + 2 * (ζ n) ^ 2)) =
-          Real.sqrt ((2 * (n : ℝ)) / (ζ n + 2 * (ζ n) ^ 2)) := by
-        refine ((Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity)).mpr ?_).symm
-        conv_rhs =>
-          rw [div_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
-        field_simp [Real.pi_ne_zero]
-      have hnum_exp : Real.exp (ζ n + (ζ n) ^ 2 / 2) /
-          (Real.exp ((n : ℝ) * Real.log (ζ n)) *
-            (Real.exp (-(1 : ℝ) / 4) * Real.exp (-((n : ℝ) / 2) * Real.log n) *
-              Real.exp ((n : ℝ) / 2 + Real.sqrt n))) =
-          Real.exp ((ζ n + (ζ n) ^ 2 / 2) - (n : ℝ) * Real.log (ζ n) -
-            ((n : ℝ) / 2 + Real.sqrt n - 1 / 4 - ((n : ℝ) / 2) * Real.log n)) := by
-        rw [← Real.exp_add, ← Real.exp_add, ← Real.exp_add, ← Real.exp_sub]
-        congr 1
-        ring
-      rw [hpow_ζ, hpow_n, ← hsqrt_rat, ← hnum_exp]
-      field_simp [(Real.exp_pos _).ne', (Real.sqrt_pos.mpr (by positivity)).ne']
-    have hinner : Tendsto (fun n : ℕ => (2 * (n : ℝ)) / (ζ n + 2 * (ζ n) ^ 2)) atTop (𝓝 1) := by
-      refine tendsto_sub_nhds_zero_iff.mp (squeeze_zero_norm' ?_
-        ((tendsto_const_nhds (x := (1 : ℝ))).div_atTop
-          (Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop)))
-      filter_upwards [eventually_ge_atTop 1] with n hn
-      have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
-      have hζ_nn : 0 ≤ ζ n := by
-        have := Real.le_sqrt_of_sq_le (by linarith : (1 : ℝ) ^ 2 ≤ 4 * n + 1)
-        dsimp only [ζ]
-        linarith
-      have hζ_le : ζ n ≤ Real.sqrt n := Real.le_sqrt_of_sq_le (by linarith [hζ_sq n])
-      have hden_ge : (n : ℝ) ≤ ζ n + 2 * (ζ n) ^ 2 := by
-        nlinarith [hζ_sq n, Real.sq_sqrt (by linarith : (0 : ℝ) ≤ n), Real.sqrt_nonneg (n : ℝ)]
-      have hsub : (2 * (n : ℝ)) / (ζ n + 2 * (ζ n) ^ 2) - 1 = ζ n / (ζ n + 2 * (ζ n) ^ 2) := by
-        rw [div_sub_one (by linarith : ζ n + 2 * (ζ n) ^ 2 ≠ 0)]
-        congr 1
-        linarith [hζ_sq n]
-      dsimp only [Function.comp_apply]
-      rw [Real.norm_eq_abs, hsub, abs_of_nonneg (div_nonneg hζ_nn (by linarith)),
-        div_le_div_iff₀ (by linarith) (Real.sqrt_pos.mpr (by linarith))]
-      nlinarith [Real.mul_self_sqrt (by linarith : (0 : ℝ) ≤ n)]
-    have hexp_lim : Tendsto (fun n : ℕ =>
-        Real.exp ((ζ n + (ζ n) ^ 2 / 2) - (n : ℝ) * Real.log (ζ n) -
-          ((n : ℝ) / 2 + Real.sqrt n - 1 / 4 - ((n : ℝ) / 2) * Real.log n))) atTop (𝓝 1) := by
-      simpa only [Function.comp_def, Real.exp_zero] using
-        (Real.continuous_exp.tendsto 0).comp involution_saddle_log_tendsto
-    refine (Tendsto.congr' (hratio.mono fun _ h => h.symm)) ?_
-    simpa only [mul_one, Function.comp_def, Real.sqrt_one] using
-      hexp_lim.mul ((Real.continuous_sqrt.tendsto 1).comp hinner)
-  · filter_upwards [eventually_ge_atTop 1] with n hn
-    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
-    positivity
+        ((ζ n) ^ n * Real.sqrt (2 * Real.pi * (ζ n + 2 * (ζ n) ^ 2))) :=
+    isEquivalent_of_ofReal <|
+      (hhay.congr_left <| Eventually.of_forall fun n => by
+        simp only [FormalMultilinearSeries.coeff, Pi.one_def,
+          FormalMultilinearSeries.ofScalars_apply_eq, one_pow, smul_eq_mul, mul_one,
+          Complex.ofReal_div, Complex.ofReal_natCast]).congr_right <|
+        Eventually.of_forall fun n => by
+          simp only [involutionEGF, haymanB_involutionEGF, Complex.ofReal_div, Complex.ofReal_exp,
+            Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_add, Complex.ofReal_ofNat]
+  refine hreal.trans ((Asymptotics.isEquivalent_iff_tendsto_one
+    ((eventually_ge_atTop 1).mono fun n hn => by
+      have : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+      positivity)).mpr ?_)
+  have hinv := tendsto_inv_atTop_zero.comp hζ_lim
+  have hinner : Tendsto (fun n : ℕ => (2 * (n : ℝ)) / (ζ n + 2 * (ζ n) ^ 2)) atTop (𝓝 1) := by
+    refine Tendsto.congr' ?_ (by
+      simpa only [mul_zero, add_zero, div_self (two_ne_zero (α := ℝ))] using
+        ((tendsto_const_nhds (x := (2 : ℝ))).add (hinv.const_mul 2)).div
+          ((tendsto_const_nhds (x := (2 : ℝ))).add hinv) (by norm_num))
+    filter_upwards [hζ_lim.eventually (eventually_gt_atTop (0 : ℝ))] with n hζ_pos
+    dsimp only [Pi.div_apply, Function.comp_apply]
+    rw [← hζ_sq n]
+    field_simp [hζ_pos.ne', show ζ n + 2 * (ζ n) ^ 2 ≠ 0 by positivity]
+    ring
+  refine Tendsto.congr' ?_ (by
+    simpa only [mul_one, Function.comp_def, Real.exp_zero, Real.sqrt_one] using
+      ((Real.continuous_exp.tendsto 0).comp (involution_saddle_log_tendsto.comp hζ_lim)).mul
+        ((Real.continuous_sqrt.tendsto 1).comp hinner))
+  filter_upwards [eventually_ge_atTop 1,
+    hζ_lim.eventually (eventually_gt_atTop (0 : ℝ))] with n hn hζ_pos
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+  have hsqrt_rat : Real.sqrt ((2 * (n : ℝ)) / (ζ n + 2 * (ζ n) ^ 2)) =
+      2 * Real.sqrt (Real.pi * n) / Real.sqrt (2 * Real.pi * (ζ n + 2 * (ζ n) ^ 2)) := by
+    rw [Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity)]
+    conv_rhs => rw [div_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
+    field_simp [Real.pi_ne_zero]
+  dsimp only [Pi.div_apply]
+  rw [hζ_sq n, show (ζ n) ^ n = Real.exp ((n : ℝ) * Real.log (ζ n)) by
+      rw [← Real.rpow_natCast, Real.rpow_def_of_pos hζ_pos, mul_comm],
+    show (n : ℝ) ^ (-(n : ℝ) / 2) = Real.exp (-(((n : ℝ) / 2) * Real.log n)) by
+      rw [Real.rpow_def_of_pos hn_pos]; congr 1; ring,
+    show -(1 : ℝ) / 4 = -(1 / 4 : ℝ) by ring, hsqrt_rat]
+  simp only [Real.exp_sub, Real.exp_neg]
+  field_simp [(Real.exp_pos _).ne', (Real.sqrt_pos.mpr (by positivity)).ne']
 
-/-- **Chowla–Herstein–Moore asymptotic for the number of involutions**
-(`[FlajoletSedgewick2009, Section VIII.4, Proposition VIII.2, p. 560]`):
-`I_n ~ (e^{-1/4} / √2) * n^{n/2} * e^{-n/2 + √n}` as `n → ∞`, obtained by combining
-`involution_div_factorial_isEquivalent` with `inv_factorial_isEquivalent`. -/
+/-- **Asymptotic for the number of involutions** (Chowla–Herstein–Moore):
+`I_n ~ (e^{-1/4} / √2) * n^{n/2} * e^{-n/2 + √n}` as `n → ∞`, obtained as a corollary combining
+`involution_div_factorial_isEquivalent` (`[FlajoletSedgewick2009, Section VIII.4 Proposition VIII.2
+Eq. (38), p. 560]`) with `inv_factorial_isEquivalent` (`[FlajoletSedgewick2009, Section VIII.3
+Proposition VIII.1 leading term, p. 557]`). -/
 theorem involutionCount_isEquivalent :
     (fun n : ℕ => (involutionCount n : ℝ)) ~[atTop]
       fun n : ℕ =>

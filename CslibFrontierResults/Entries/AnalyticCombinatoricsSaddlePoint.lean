@@ -98,12 +98,14 @@ register_result "involution-saddle-point-asymptotics" where
   reviewNote := "Locators verified against the CUP 2009 printed text (Section II.4.1 p. 122 and \
     Section VIII.4 pp. 558–560); independent source review pending."
   scope := "Defines `involutionCount n` as the cardinality of `{σ : Equiv.Perm (Fin n) // \
-    σ * σ = 1}`, proves the recurrence `I_{n+2} = I_{n+1} + (n + 1) I_n` and exact Taylor \
-    expansion `exp (z + z^2 / 2) = ∑ (I_n / n!) z^n` (`hasFPowerSeriesOnBall_involutionEGF`, \
-    Example II.13 p. 122), proves `HaymanAdmissible involutionEGF ⊤` (Section VIII.5.1 p. 565), \
-    and derives from `hayman_isEquivalent` the leading-term asymptotic equivalence \
+    σ * σ = 1}`, proves the combinatorial recurrence `I_{n+2} = I_{n+1} + (n + 1) I_n` and \
+    derives the exact Taylor expansion `exp (z + z^2 / 2) = ∑ (I_n / n!) z^n` \
+    (`hasFPowerSeriesOnBall_involutionEGF`, Example II.13 Eq. (40), p. 122), proves \
+    `HaymanAdmissible involutionEGF ⊤` (Section VIII.5.1, p. 565), and derives from \
+    `hayman_isEquivalent` the leading-term asymptotic equivalence \
     `I_n / n! ~ (e^{-1/4} / (2 √(π n))) n^{-n/2} e^{n/2 + √n}` \
-    (`involution_div_factorial_isEquivalent`, Proposition VIII.2 Eq. (38), p. 560) and, by \
-    combining with `inv_factorial_isEquivalent`, the Chowla–Herstein–Moore count asymptotic \
+    (`involution_div_factorial_isEquivalent`, Proposition VIII.2 Eq. (38), p. 560). Combining \
+    that with `inv_factorial_isEquivalent` (Proposition VIII.1 leading term, p. 557) yields \
+    the classical Chowla–Herstein–Moore count asymptotic \
     `I_n ~ (e^{-1/4} / √2) n^{n/2} e^{-n/2 + √n}` (`involutionCount_isEquivalent`). The \
     explicit `O(n^{-1/5})` relative error rate stated in Eq. (38) is not formalized here."
