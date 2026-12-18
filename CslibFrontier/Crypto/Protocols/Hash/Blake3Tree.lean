@@ -15,7 +15,9 @@ import Mathlib.Data.Nat.Log
 
 This module formalizes the BLAKE3 binary tree hashing mode of operation, compression flag domain
 separation, incremental CV-stack streaming algorithm, and deterministic collision extraction from
-the C2SP specification ([C2SPBLAKE3], Sections 1.3, 2.4, 3.1, 4.1–4.4, and 5.1).
+the C2SP specification ([C2SPBLAKE3], Sections 1.3, 2.4, 3.1, 4.1–4.4, and 5.1, where Section 5.1
+defers the trailing-zero CV-stack merge and finalization algorithm to Section 5.1 / §5.1.2 of the
+BLAKE3 paper and reference implementation linked there).
 
 **Model and scope.** All operations are parameterized by an abstract chaining-value carrier `CV`,
 a 64-byte message-block carrier `Block`, a parent-block pairing map `pairCV : CV → CV → Block`,
@@ -53,7 +55,8 @@ as an asymptotic PPT machine reduction.
   mode ([C2SPBLAKE3], Sections 4.2–4.3).
 * `Cslib.Crypto.Protocols.Hash.Blake3Tree.streamRootOutput`,
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.streamRoot`: left-to-right incremental CV-stack
-  streaming algorithm ([C2SPBLAKE3], Section 5.1).
+  streaming algorithm ([C2SPBLAKE3], Section 5.1, deferring to Section 5.1 / §5.1.2 of the BLAKE3
+  paper and reference implementation).
 * `Cslib.Crypto.Protocols.Hash.Blake3Tree.extractChunkCollision`,
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.extractTreeCollision`: deterministic collision extractors
   mapping colliding chunks or `(key, mode, chunks)` triples to an explicit `compress` collision.
@@ -65,6 +68,7 @@ as an asymptotic PPT machine reduction.
   the incremental CV-stack algorithm produces the identically equal root `Output` (hence every XOF
   output block and default digest) as the recursive binary tree mode.
 * `Cslib.Crypto.Protocols.Hash.Blake3Tree.Mode.flag_injective`,
+  `Cslib.Crypto.Protocols.Hash.Blake3Tree.subtreeOutput_flags_and_root`,
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.rootInput_flags_ne_of_mode_ne`,
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.rootInput_flags_ne_nonRoot`,
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.parentOutput_flags_ne_chunkOutput_flags`: strict
@@ -76,8 +80,9 @@ as an asymptotic PPT machine reduction.
 
 ## References
 
-* [C2SP Contributors, *The BLAKE3 Hashing Framework*][C2SPBLAKE3], Sections 1.3, 2.4, 3.1,
-  4.1–4.4, and 5.1.
+* [J. O'Connor, J.-P. Aumasson, S. Neves, Z. Wilcox-O'Hearn, *The BLAKE3 Hashing
+  Framework*][C2SPBLAKE3], Sections 1.3, 2.4, 3.1, 4.1–4.4, and 5.1 (and Section 5.1 / §5.1.2 of the
+  BLAKE3 paper and reference implementation linked from Section 5.1).
 -/
 
 public section
@@ -129,12 +134,6 @@ inductive Mode where
   | .deriveKeyContext => flagDeriveKeyContext
   | .deriveKeyMaterial => flagDeriveKeyMaterial
 
-private theorem bv_or_and_right (a b c : BitVec 32) :
-    (a ||| b) &&& c = (a &&& c) ||| (b &&& c) := by
-  ext i
-  simp only [BitVec.getElem_and, BitVec.getElem_or]
-  cases a[i] <;> cases b[i] <;> cases c[i] <;> rfl
-
 /-- Distinct BLAKE3 modes carry distinct mode bitmasks. -/
 theorem Mode.flag_injective : Function.Injective Mode.flag := by
   intro m₁ m₂ h
@@ -156,7 +155,7 @@ theorem flags_mode_eq_of_or_eq {s₁ s₂ : BitVec 32} {m₁ m₂ : Mode}
     (h : s₁ ||| m₁.flag = s₂ ||| m₂.flag) : m₁ = m₂ ∧ s₁ = s₂ := by
   have hm : m₁ = m₂ := Mode.flag_injective <| by
     have h1 := congrArg (· &&& 0x70#32) h
-    simp only [bv_or_and_right, hs₁, hs₂, BitVec.zero_or, Mode.flag_and_modeMask] at h1
+    simp only [BitVec.and_or_distrib_right, hs₁, hs₂, BitVec.zero_or, Mode.flag_and_modeMask] at h1
     exact h1
   subst hm
   refine ⟨rfl, ?_⟩
@@ -166,7 +165,8 @@ theorem flags_mode_eq_of_or_eq {s₁ s₂ : BitVec 32} {m₁ m₂ : Mode}
     simpa only [hs, BitVec.zero_or] using hsplit
   have hmc : m₁.flag &&& ~~~0x70#32 = 0#32 := by cases m₁ <;> decide
   have h2 := congrArg (· &&& ~~~0x70#32) h
-  simpa only [bv_or_and_right, hclean s₁ hs₁, hclean s₂ hs₂, hmc, BitVec.or_zero] using h2
+  simpa only [BitVec.and_or_distrib_right, hclean s₁ hs₁, hclean s₂ hs₂, hmc,
+    BitVec.or_zero] using h2
 
 /-! ### Structured inputs, chunks, and pre-root `Output` nodes ([C2SPBLAKE3], Sections 3.1, 4) -/
 
@@ -499,11 +499,11 @@ theorem subtreeOutput_of_two_le {CV Block : Type*}
     (chunks : List (Chunk Block)) (hne : chunks ≠ []) : CV :=
   (treeRootOutput compress pairCV key mode chunks hne).rootChainingValue compress
 
-/-! ### Incremental streaming CV-stack algorithm ([C2SPBLAKE3], Section 5.1) -/
+/-! ### Incremental streaming CV-stack algorithm ([C2SPBLAKE3], §5.1 / BLAKE3 paper §5.1.2) -/
 
 /-- Pop and merge chaining values from `stack` while `total` is positive and even, halving `total`
-after each parent merge, then push the resulting subtree CV onto `stack`
-([C2SPBLAKE3], Section 5.1). -/
+after each parent merge, then push the resulting subtree CV onto `stack` ([C2SPBLAKE3], Section 5.1,
+deferring to Section 5.1 / §5.1.2 of the BLAKE3 paper and reference implementation). -/
 @[expose] def mergeWhileEven {CV Block : Type*} (compress : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (key : CV) (mode : Mode) :
     ℕ → CV → List CV → List CV
@@ -519,7 +519,8 @@ after each parent merge, then push the resulting subtree CV onto `stack`
       cv :: stack
 
 /-- Right-to-left stack finalization: merge each stacked left-subtree CV with the current `Output`
-node's chaining value to produce the final root `Output` ([C2SPBLAKE3], Section 5.1). -/
+node's chaining value to produce the final root `Output` ([C2SPBLAKE3], Section 5.1, deferring to
+Section 5.1 / §5.1.2 of the BLAKE3 paper and reference implementation). -/
 @[expose] def finalizeStack {CV Block : Type*} (compress : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (key : CV) (mode : Mode) :
     Output CV Block → List CV → Output CV Block
@@ -553,7 +554,8 @@ private theorem finalizeStack_append {CV Block : Type*}
   | cons leftCV rest ih => exact ih _
 
 /-- Streaming chunk loop maintaining the BLAKE3 CV stack left-to-right and finalizing on the last
-chunk ([C2SPBLAKE3], Section 5.1). -/
+chunk ([C2SPBLAKE3], Section 5.1, deferring to Section 5.1 / §5.1.2 of the BLAKE3 paper and
+reference implementation). -/
 @[expose] def streamLoop {CV Block : Type*} (compress : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (key : CV) (mode : Mode) :
     ℕ → List CV → Chunk Block → List (Chunk Block) → Output CV Block
@@ -564,8 +566,9 @@ chunk ([C2SPBLAKE3], Section 5.1). -/
     let stack' := mergeWhileEven compress pairCV key mode (chunkIdx + 1) cv stack
     streamLoop compress pairCV key mode (chunkIdx + 1) stack' next more
 
-/-- Incremental streaming BLAKE3 root `Output` for a non-empty chunk list
-([C2SPBLAKE3], Section 5.1). -/
+/-- Incremental streaming BLAKE3 root `Output` for a non-empty chunk list ([C2SPBLAKE3],
+Section 5.1, deferring to Section 5.1 / §5.1.2 of the BLAKE3 paper and reference
+implementation). -/
 @[expose] def streamRootOutput {CV Block : Type*} (compress : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (key : CV) (mode : Mode) :
     (chunks : List (Chunk Block)) → chunks ≠ [] → Output CV Block
@@ -917,8 +920,10 @@ private theorem streamLoop_eq_subtreeOutput {CV Block : Type*}
 
 /-- **Streaming-vs-Recursive Equivalence (root `Output` level)**: for every non-empty chunk list,
 the incremental CV-stack algorithm produces the identically equal root `Output` node as the
-recursive left-complete binary tree mode ([C2SPBLAKE3], Sections 4.3 and 5.1). In particular, both
-algorithms produce identical XOF output blocks for every output counter `t`. -/
+recursive left-complete binary tree mode ([C2SPBLAKE3], Sections 4.3 and 5.1, where Section 5.1
+defers the trailing-zero CV-stack merge and finalization algorithm to Section 5.1 / §5.1.2 of the
+BLAKE3 paper and reference implementation). In particular, both algorithms produce identical XOF
+output blocks for every output counter `t`. -/
 theorem streamRootOutput_eq_treeRootOutput {CV Block : Type*}
     (compress : CompressInput CV Block → CV) (pairCV : CV → CV → Block)
     (key : CV) (mode : Mode) (chunks : List (Chunk Block)) (hne : chunks ≠ []) :
@@ -969,7 +974,7 @@ theorem subtreeOutput_flags_and_root {CV Block : Type*}
     (subtreeOutput compress pairCV key mode base chunks hne).flags &&& flagRoot = 0#32 := by
   obtain ⟨s, hs, _, hroot⟩ := subtreeOutput_flags_parts compress pairCV key mode base chunks hne
   have hm : mode.flag &&& flagRoot = 0#32 := by cases mode <;> decide
-  rw [hs, bv_or_and_right, hroot, hm, BitVec.zero_or]
+  rw [hs, BitVec.and_or_distrib_right, hroot, hm, BitVec.zero_or]
 
 /-- **Root-vs-Non-Root Domain Separation**: every root compression call (`toRootInput`) carries
 flags strictly distinct from any non-root compression call whose `ROOT` bit is clear (including all
@@ -1009,8 +1014,8 @@ theorem rootInput_flags_ne_of_mode_ne {CV Block : Type*}
   rw [hre s₁ mode₁, hre s₂ mode₂] at heq
   have hrf : flagRoot &&& 0x70#32 = 0#32 := by decide
   have ⟨heqMode, _⟩ := flags_mode_eq_of_or_eq
-    (by rw [bv_or_and_right, hm₁, hrf, BitVec.zero_or])
-    (by rw [bv_or_and_right, hm₂, hrf, BitVec.zero_or]) heq
+    (by rw [BitVec.and_or_distrib_right, hm₁, hrf, BitVec.zero_or])
+    (by rw [BitVec.and_or_distrib_right, hm₂, hrf, BitVec.zero_or]) heq
   exact hneMode heqMode
 
 /-- **Parent-vs-Chunk Domain Separation**: a parent `Output` node never shares `flags` with a
@@ -1029,7 +1034,8 @@ theorem parentOutput_flags_ne_chunkOutput_flags {CV Block : Type*}
   have hm₂ : mode₂.flag &&& flagParent = 0#32 := by cases mode₂ <;> decide
   have hc : (if chunk.rest.isEmpty then flagChunkStart ||| flagChunkEnd else flagChunkEnd) &&&
       flagParent = 0#32 := by cases chunk.rest.isEmpty <;> decide
-  simp only [bv_or_and_right, BitVec.and_self, hm₁, hm₂, hc, hextra, BitVec.or_zero] at h1
+  simp only [BitVec.and_or_distrib_right, BitVec.and_self, hm₁, hm₂, hc, hextra,
+    BitVec.or_zero] at h1
   exact absurd h1 (by decide)
 
 /-! ### Explicit deterministic CRHF collision extraction -/
@@ -1515,16 +1521,12 @@ theorem extractTreeCollision_spec {CV Block : Type*} [DecidableEq CV] [Decidable
     let p := extractTreeCollision compress pairCV key₁ mode₁ chunks₁ hne₁ key₂ mode₂ chunks₂ hne₂
     p.1 ≠ p.2 ∧ compress p.1 = compress p.2 := by
   unfold extractTreeCollision
-  by_cases hm : mode₁ = mode₂
+  split_ifs with hm
   · subst hm
-    simp only [↓reduceIte]
-    have hne' : (key₁, chunks₁) ≠ (key₂, chunks₂) := fun h => hne <| by
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-      rfl
     exact extractSubtreeCollisionFuel_spec compress pairCV hpair key₁ key₂ mode₁
-      (chunks₁.length + chunks₂.length) 0 true chunks₁ hne₁ chunks₂ hne₂ le_rfl hne' hcol
-  · simp only [hm, ↓reduceIte]
-    refine ⟨fun heq => rootInput_flags_ne_of_mode_ne compress pairCV key₁ key₂ hm
+      (chunks₁.length + chunks₂.length) 0 true chunks₁ hne₁ chunks₂ hne₂ le_rfl
+      (fun h => hne (Prod.ext (Prod.mk.inj h).1 (Prod.ext rfl (Prod.mk.inj h).2))) hcol
+  · exact ⟨fun heq => rootInput_flags_ne_of_mode_ne compress pairCV key₁ key₂ hm
       chunks₁ hne₁ chunks₂ hne₂ 0 0 (congrArg CompressInput.flags heq), hcol⟩
 
 /-! ### Concrete executable witnesses (`n = 1, 2, 3, 5, 6` chunks, domain separation, extraction) -/
@@ -1567,16 +1569,24 @@ private example :
   decide
 
 private example :
+    let emptyChunk : Chunk (ℕ × ℕ) := ⟨⟨(0, 0), 0⟩, []⟩
     let c0 := toyChunk 1 2
     let c1 := toyChunk 3 4
-    ((treeRootOutput toyCompress toyPair 0 .hash [c0] (List.cons_ne_nil _ _)).toRootInput 0).flags =
-      0x0b#32 ∧
+    streamRootOutput toyCompress toyPair 0 .hash [emptyChunk] (List.cons_ne_nil _ _) =
+      treeRootOutput toyCompress toyPair 0 .hash [emptyChunk] (List.cons_ne_nil _ _) ∧
+    ((treeRootOutput toyCompress toyPair 0 .hash [emptyChunk]
+      (List.cons_ne_nil _ _)).toRootInput 0).blockLen = 0 ∧
+    ((treeRootOutput toyCompress toyPair 0 .hash [emptyChunk]
+      (List.cons_ne_nil _ _)).toRootInput 0).flags = 0x0b#32 ∧
     ((treeRootOutput toyCompress toyPair 0 .keyedHash [c0, c1]
       (List.cons_ne_nil _ _)).toRootInput 0).flags = 0x1c#32 ∧
     let constCompress : CompressInput ℕ (ℕ × ℕ) → ℕ := fun _ => 7
     let p := extractTreeCollision constCompress toyPair 0 .hash [c0, c1] (List.cons_ne_nil _ _)
       0 .hash [c0, toyChunk 99 100] (List.cons_ne_nil _ _)
-    p.1 ≠ p.2 ∧ constCompress p.1 = constCompress p.2 := by
+    let q := extractTreeCollision constCompress toyPair 0 .hash [emptyChunk] (List.cons_ne_nil _ _)
+      0 .keyedHash [emptyChunk] (List.cons_ne_nil _ _)
+    p.1 ≠ p.2 ∧ constCompress p.1 = constCompress p.2 ∧
+    q.1 ≠ q.2 ∧ constCompress q.1 = constCompress q.2 := by
   decide
 
 end Cslib.Crypto.Protocols.Hash.Blake3Tree

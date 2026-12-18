@@ -378,16 +378,15 @@ and then padded; finally byte 0 is XORed with `t`. -/
     (input : List Byte) : List Byte :=
   xorFirstByte t (if input.length ≤ b then pad b input else pad b (H input))
 
-/-- When every `H`-digest fits in one block (`≤ b`), `deriveBlock` always produces exact length
-`b`. -/
+/-- When `input.length ≤ b` or `(H input).length ≤ b`, `deriveBlock` produces exact length `b`. -/
 theorem deriveBlock_length {H : List Byte → List Byte} {b : ℕ}
-    (hH : ∀ x, (H x).length ≤ b) (t : Byte) (input : List Byte) :
+    (t : Byte) (input : List Byte) (hH : b < input.length → (H input).length ≤ b) :
     (deriveBlock H b t input).length = b := by
   unfold deriveBlock
   rw [length_xorFirstByte]
   split_ifs with hle
   · exact pad_length_eq_of_le hle
-  · exact pad_length_eq_of_le (hH input)
+  · exact pad_length_eq_of_le (hH (Nat.lt_of_not_le hle))
 
 /-- Equal-length inputs of length `≤ b` producing the same `deriveBlock` are identical. -/
 theorem eq_of_deriveBlock_eq_of_le {H : List Byte → List Byte} {b : ℕ} {t : Byte}
@@ -400,15 +399,15 @@ theorem eq_of_deriveBlock_eq_of_le {H : List Byte → List Byte} {b : ℕ} {t : 
   rw [take_pad, hlen, take_pad] at htake
   exact htake
 
-/-- Equal-length inputs longer than `b` producing the same `deriveBlock` collide under `H` (given
-equal digest lengths). -/
+/-- Inputs longer than `b` producing the same `deriveBlock` collide under `H` (given equal digest
+lengths). -/
 theorem hash_eq_of_deriveBlock_eq_of_gt {H : List Byte → List Byte} {b : ℕ} {t : Byte}
-    {x y : List Byte} (hlen : x.length = y.length) (hgt : b < x.length)
+    {x y : List Byte} (hgtx : b < x.length) (hgty : b < y.length)
     (hHlen : (H x).length = (H y).length)
     (h : deriveBlock H b t x = deriveBlock H b t y) : H x = H y := by
   have hpad := xorFirstByte_injective t h
-  have hnot₁ : ¬ x.length ≤ b := Nat.not_le.mpr hgt
-  have hnot₂ : ¬ y.length ≤ b := Nat.not_le.mpr (hlen ▸ hgt)
+  have hnot₁ : ¬ x.length ≤ b := Nat.not_le.mpr hgtx
+  have hnot₂ : ¬ y.length ≤ b := Nat.not_le.mpr hgty
   simp only [hnot₁, hnot₂, ↓reduceIte] at hpad
   have htake := congrArg (List.take (H x).length) hpad
   rw [take_pad, hHlen, take_pad] at htake
@@ -734,9 +733,9 @@ theorem innerInput_ne_outerInput {H : HashSpec}
   intro heq
   have hdrop := congrArg (fun l => (l.drop H.blockSize).take 8) heq
   have hk₁ : (deriveBlock H.hash H.blockSize 0x55 key₁).length = H.blockSize :=
-    deriveBlock_length hHle 0x55 key₁
+    deriveBlock_length 0x55 key₁ (fun _ => hHle _)
   have hk₂ : (deriveBlock H.hash H.blockSize 0xaa key₂).length = H.blockSize :=
-    deriveBlock_length hHle 0xaa key₂
+    deriveBlock_length 0xaa key₂ (fun _ => hHle _)
   simp only [List.append_assoc] at hdrop
   rw [List.drop_left' hk₁, List.drop_left' hk₂] at hdrop
   have ⟨ht₁, hp₁⟩ := take_8_pad_prefix H.blockSize headerIPrefix (f₁ ++ k₁) rfl
@@ -759,7 +758,8 @@ private theorem innerInput_eq_components {H : HashSpec}
   simp only [List.append_assoc] at hbuf
   have hk_len : (deriveBlock H.hash H.blockSize 0x55 key₁).length =
       (deriveBlock H.hash H.blockSize 0x55 key₂).length :=
-    (deriveBlock_length hHle 0x55 key₁).trans (deriveBlock_length hHle 0x55 key₂).symm
+    (deriveBlock_length 0x55 key₁ (fun _ => hHle _)).trans
+      (deriveBlock_length 0x55 key₂ (fun _ => hHle _)).symm
   have hk_eq := List.append_inj_left hbuf hk_len
   have hrest := List.append_inj_right hbuf hk_len
   have hhdr_len := headerI_length_eq hh₁ hh₂
@@ -799,15 +799,15 @@ private theorem outerInput_eq_components {H : HashSpec}
   obtain ⟨hdrO₁, nB₁, lB₁, inn₁, hh₁, hn₁, hl₁, hi₁, rfl⟩ := outerInput_parts h₁
   obtain ⟨hdrO₂, nB₂, lB₂, inn₂, hh₂, hn₂, hl₂, hi₂, hbuf⟩ := outerInput_parts h₂
   simp only [List.append_assoc] at hbuf
-  have hk_len := (deriveBlock_length hHle 0xaa key₁).trans
-    (deriveBlock_length hHle 0xaa key₂).symm
+  have hk_len := (deriveBlock_length 0xaa key₁ (fun _ => hHle _)).trans
+    (deriveBlock_length 0xaa key₂ (fun _ => hHle _)).symm
   have hk_eq := List.append_inj_left hbuf hk_len
   have r₁ := List.append_inj_right hbuf hk_len
   have hhdr_len := headerO_length_eq hh₁ hh₂
   have hhdr_eq := List.append_inj_left r₁ hhdr_len
   have r₂ := List.append_inj_right r₁ hhdr_len
-  have hs_len := (deriveBlock_length hHle 0x00 custom₁).trans
-    (deriveBlock_length hHle 0x00 custom₂).symm
+  have hs_len := (deriveBlock_length 0x00 custom₁ (fun _ => hHle _)).trans
+    (deriveBlock_length 0x00 custom₂ (fun _ => hHle _)).symm
   have hs_eq := List.append_inj_left r₂ hs_len
   have r₃ := List.append_inj_right r₂ hs_len
   have hn_len := (i2osp_length hn₁).trans (i2osp_length hn₂).symm
@@ -896,15 +896,15 @@ theorem extractSequenceCollision_spec {H : HashSpec}
       outerInput_eq_components hHle hout₁ hout₂
     have hgt : H.blockSize < key₁.length := Nat.lt_of_not_le fun hle =>
       hk (eq_of_deriveBlock_eq_of_le hklen hle hk_eq)
-    exact ⟨hk,
-      hash_eq_of_deriveBlock_eq_of_gt hklen hgt ((hHlen key₁).trans (hHlen key₂).symm) hk_eq⟩
+    exact ⟨hk, hash_eq_of_deriveBlock_eq_of_gt hgt (hklen ▸ hgt)
+      ((hHlen key₁).trans (hHlen key₂).symm) hk_eq⟩
   · obtain rfl : out₁ = out₂ := Classical.not_not.mp hout
     obtain ⟨_, _, _, _, _, hs_eq, _, hslen, _, _, _⟩ :=
       outerInput_eq_components hHle hout₁ hout₂
     have hgt : H.blockSize < custom₁.length := Nat.lt_of_not_le fun hle =>
       hs (eq_of_deriveBlock_eq_of_le hslen hle hs_eq)
-    exact ⟨hs,
-      hash_eq_of_deriveBlock_eq_of_gt hslen hgt ((hHlen custom₁).trans (hHlen custom₂).symm) hs_eq⟩
+    exact ⟨hs, hash_eq_of_deriveBlock_eq_of_gt hgt (hslen ▸ hgt)
+      ((hHlen custom₁).trans (hHlen custom₂).symm) hs_eq⟩
   · obtain rfl : out₁ = out₂ := Classical.not_not.mp hout
     obtain rfl : key₁ = key₂ := Classical.not_not.mp hk
     obtain rfl : custom₁ = custom₂ := Classical.not_not.mp hs
@@ -962,11 +962,11 @@ theorem extractSequenceMACCollision_spec {H : HashSpec}
       rfl)
     h₁ h₂
 
-/-- **Cross-Mode CRHF Collision Transfer (`SequenceHash` vs `SequenceMAC`)**: a `sequenceHash`
-digest matching a `sequenceMAC` digest explicitly yields an `H`-collision. -/
+/-- **Cross-Mode CRHF Collision Transfer (`SequenceHash` vs `SequenceMAC`)**: whenever every
+`H`-digest fits in one block (`≤ H.blockSize`), a `sequenceHash` digest matching a `sequenceMAC`
+digest explicitly yields an `H`-collision directly from outer-input domain separation. -/
 theorem extractSequenceHashMACCollision_spec {H : HashSpec}
-    (hHlen : ∀ x, (H.hash x).length = H.digestLen)
-    (hLb : H.digestLen ≤ H.blockSize)
+    (hHle : ∀ x, (H.hash x).length ≤ H.blockSize)
     {key custom₁ custom₂ : List Byte} {items₁ items₂ : List (List Byte)} {d : List Byte}
     (h₁ : sequenceHash H custom₁ items₁ = some d)
     (h₂ : sequenceMAC H key custom₂ items₂ = some d) :
@@ -977,9 +977,13 @@ theorem extractSequenceHashMACCollision_spec {H : HashSpec}
     rw [sequenceMAC_eq_none_of_lt hlt] at h₂
     cases h₂
   simp only [sequenceMAC, hk, ↓reduceIte] at h₂
-  exact extractSequenceCollision_spec hHlen hLb
-    (fun h => FunctionIndicator.noConfusion (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj h).2).2).1)
-    h₁ h₂
+  obtain ⟨out₁, hout₁, hd₁⟩ := Option.map_eq_some_iff.mp h₁
+  obtain ⟨out₂, hout₂, hd₂⟩ := Option.map_eq_some_iff.mp h₂
+  have hne : out₁ ≠ out₂ := sequenceHash_outerInput_ne_sequenceMAC hHle hout₁ hout₂
+  unfold extractSequenceCollision
+  rw [hout₁, hout₂]
+  simp only [eq_true hne, ↓reduceIte]
+  exact ⟨trivial, hd₁.trans hd₂.symm⟩
 
 /-! ### Specification test vectors and boundary witnesses ([C2SPSequenceHash]) -/
 
@@ -1032,6 +1036,29 @@ private example :
     -- Distinct customization strings produce distinct outer inputs (`S = ""` vs `00000000`).
     outerInput toyH [] [] .seqHash [[0x01]] ≠
       outerInput toyH [] [0x00, 0x00, 0x00, 0x00] .seqHash [[0x01]] := by
+  decide
+
+-- Worked Example 2 `HeaderO` (`len(S) = 4 ≠ 32 = len(K)`), >blockSize `Derive`, and extraction.
+private example :
+    let toyH : HashSpec := ⟨fun _ => List.replicate 32 0xab, 64, 32⟩
+    headerO 64 .seqMAC (List.replicate 4 0x00) (List.replicate 32 0x27) = some
+      (headerOPrefix ++ List.replicate 15 0x00 ++ [0x01] ++
+        List.replicate 15 0x00 ++ [0x04] ++ List.replicate 15 0x00 ++ [0x20] ++
+        List.replicate 8 0x00) ∧
+    deriveBlock toyH.hash 64 0x55 (List.replicate 65 0x11) =
+      0xfe :: List.replicate 31 0xab ++ List.replicate 32 0x00 := by
+  decide
+
+private example :
+    let smallH : HashSpec := ⟨fun _ => [0xab, 0xcd], 8, 2⟩
+    let longKey₁ := List.replicate 33 0x11
+    let longKey₂ := List.replicate 33 0x22
+    let pItem := extractSequenceCollision smallH [] [] .seqHash [[0x01]] [] [] .seqHash [[0x02]]
+    let pLongKey :=
+      extractSequenceCollision smallH longKey₁ [] .seqMAC [[0x01]] longKey₂ [] .seqMAC [[0x01]]
+    pItem.1 ≠ pItem.2 ∧ smallH.hash pItem.1 = smallH.hash pItem.2 ∧
+    pLongKey = (longKey₁, longKey₂) ∧
+    pLongKey.1 ≠ pLongKey.2 ∧ smallH.hash pLongKey.1 = smallH.hash pLongKey.2 := by
   decide
 
 end Cslib.Crypto.Protocols.Hash.SequenceHash
