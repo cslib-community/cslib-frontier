@@ -289,6 +289,7 @@ import CslibFrontierResults.Entries.ProjectiveNormGraphRectifier
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.MacWilliamsGleasonAndMDS
 import CslibFrontierResults.Entries.MR07Asymptotic
+import CslibFrontierResults.Entries.ODonnellDensity
 import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.MissingStringAdviceHierarchy
 import CslibFrontierResults.Entries.OmegaLARAndInfiniteTrees
