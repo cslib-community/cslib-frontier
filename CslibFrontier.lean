@@ -200,6 +200,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.B
 public import CslibFrontier.Crypto.Computational.TwinDH.Strong
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.LinearMask
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
+public import CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Read
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Stability
