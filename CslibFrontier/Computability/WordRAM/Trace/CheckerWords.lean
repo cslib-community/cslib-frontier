@@ -19,7 +19,6 @@ every local test passes. The labels can come from an arbitrary type.
 
 ## Main results
 
-* `checkerWords_length` counts the batches.
 * `exists_checkerWords_count` supplies a single valid program for every admissible width.
 -/
 

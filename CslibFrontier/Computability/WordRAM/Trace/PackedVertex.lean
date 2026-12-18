@@ -258,8 +258,8 @@ private theorem prod_counts_eq_of_flatten {α : Type*} (batches : List (List α)
 private theorem batch_fits {n header len : ℕ} (hh : 2 * (header + 1) ≤ n)
     (hl : len ≤ n / 24) : header + 12 * len + 1 ≤ n := by omega
 
-/-- Any fixed-width encoder with the single-batch count law checks the whole list
-by multiplying the signed counts of its consecutive batches. -/
+/-- For a fixed-width encoder using 12 bits per record, group at most `n / 24` records
+per batch. Multiplying the signed batch counts checks the entire list. -/
 theorem count_vertexBatches {α β : Type*} (test : α → Bool) {n header : ℕ} (h24 : 24 ≤ n)
     (hh : 2 * (header + 1) ≤ n)
     (word : List α → List β) (count : List β → ℤ)
