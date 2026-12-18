@@ -13,18 +13,21 @@ abstract `CslibFrontier/Crypto/Game.lean` / `CslibFrontier/Crypto/Game/` combina
 that each has a checked (no `sorry`/`admit`/`native_decide`) negative witness via one of:
 
 1. Direct checked attack: a `theorem`, `lemma`, or `example` (including inline `private example`)
-   in the defining module, a sibling module in the same subsystem, a file changed in the PR, or
-   `CslibFrontierTests/Crypto/` whose signature references the game and establishes a nontrivial
-   attack outcome (`= 1`, `> 0`, `0 <`, `≠ 0`, `= PMF.pure true`, an explicit positive lower bound
-   on `advantage`/`succProbability`/`Pr[...]`, or `¬ Negligible` / `¬ Indistinguishable`).
-2. Linked security-predicate refutation: a checked `theorem`, `lemma`, or `example` proving
-   `¬ <Pred> ...` or an explicit positive advantage bound for a security predicate / advantage
+   in the defining module, a sibling module in the same subsystem, a file changed in the PR
+   importing the subsystem, or a subsystem-importing test under `CslibFrontierTests/Crypto/` whose
+   stripped conclusion (after binders, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and
+   implication hypotheses) references the game and establishes a top-level nontrivial attack
+   outcome (`= 1`, `> 0`, `0 <`, `≠ 0`, positive numeric lower bound `c ≤ ...`, `= PMF.pure true`,
+   or top-level `¬` / `... → False`).
+2. Linked security-predicate refutation: a checked `theorem`, `lemma`, or `example` establishing a
+   top-level `¬` refutation or positive advantage bound on a security predicate or advantage
    wrapper in the same subsystem whose body references the game.
 3. Verified annotation: a real Lean line comment immediately preceding the game (or on its
    signature lines):
-       -- negative-witness: <path.lean> <decl_name>
-       -- negative-witness: <decl_name>
-   whose target declaration is verified to exist without `sorry`/`admit`/`native_decide`, or an
+       -- negative-witness: <path.lean> <theorem_name>
+       -- negative-witness: <theorem_name>
+   whose target is verified to be a sorry-free `theorem`/`lemma` distinct from the game that
+   references the game or a linked predicate and states a negative/attack conclusion, or an
    explicit documented exemption:
        -- negative-witness: exempt (<non-empty reason>)
        -- negative-witness: exempt-file (<non-empty reason>)
@@ -70,6 +73,7 @@ _FRAMEWORK_EXCLUDED_PREFIXES = (
 
 _NON_GAME_ROLE_SUFFIXES = (
     "Distinguisher",
+    "Dist",
     "Adversary",
     "Forger",
     "Breaker",
@@ -90,6 +94,8 @@ _NON_GAME_ROLE_SUFFIXES = (
     "Solver",
     "Prover",
     "Verifier",
+    "Stage",
+    "Body",
 )
 _GAME_TYPE_RE = re.compile(
     r"(?<![\w'.!?])(?:(?:Cslib\.Crypto|Crypto)\.)?(?:Game|Experiment|SecurityGame)(?![\w'!?])"
@@ -100,31 +106,42 @@ _NON_GAME_RETURN_RE = re.compile(
 )
 _IDENT_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_'!?]*(?:\.[A-Za-z_][A-Za-z0-9_'!?]*)*")
 _SORRY_OR_NATIVE_RE = re.compile(r"(?<![\w'.!?])(?:sorry|admit|native_decide)(?![\w'!?])")
-
 _IMPORT_LINE_RE = re.compile(
-    r"^\s*(?:(?:public|private|meta|all)\s+)*import\s+([A-Za-z_][A-Za-z0-9_.]*)",
+    r"^\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?([A-Za-z_][A-Za-z0-9_.]*)",
     re.M,
 )
 
-# Conclusion patterns indicating a genuine negative witness / nontrivial attack outcome
-# (evaluated strictly on the theorem's conclusion after binders and `→` hypotheses, never on
-# hypotheses like `(hn : 0 < n)`, lambda arrows `=> 0`, or reduction upper bounds).
-_ATTACK_NEGATION_RE = re.compile(r"¬|(?<![\w'.!?])Not(?![\w'!?])|→\s*False(?![\w'!?])")
-_ATTACK_EQ_ONE_RE = re.compile(
-    r"(?<![!<>=:])=\s*(?:\(\s*1\s*(?::[^)]+)?\)|1)(?!\s*[0-9/]|(?:\s*\*\s*0))(?![\w'!?])"
+_LEADING_QUANT_RE = re.compile(r"^(?:∀|∃|(?:forall|exists)(?![\w'!?]))")
+_LEADING_LET_RE = re.compile(r"^(?:letI?|haveI?)(?![\w'!?])")
+_TOP_NEG_START_RE = re.compile(r"^(?:¬|Not(?=\s|\())")
+_FALSE_ONLY_RE = re.compile(r"^False(?![\w'!?])\Z")
+
+_NON_PROB_HEAD_RE = re.compile(
+    r"^(?:∑|∏|(?:Finset\.sum|tsum|List\.sum|Multiset\.sum|decide|Bool\.not)(?![\w'!?]))"
 )
-_ATTACK_PURE_TRUE_RE = re.compile(r"(?<![!<>=:])=\s*(?:Probability\.)?PMF\.pure\s+true(?![\w'!?])")
-_ATTACK_POS_GT_RE = re.compile(r"(?<![=<≥-])>\s*0(?![\w'.])|(?<![\w'.])0\s*<(?![=])")
-_ATTACK_NE_ZERO_RE = re.compile(r"≠\s*0(?![\w'.])|(?<![\w'.])0\s*≠")
-_ATTACK_NUMERIC_LOWER_BOUND_RE = re.compile(
-    r"(?:(?:\(\s*1\s*(?::[^)]+)?\)\s*/\s*\S+|1\s*/\s*[1-9]\S*|2⁻¹|\([^)\n]+\)⁻¹|"
-    r"(?<![\w'.])1(?![\w'.]))\s*(?:≤|<)\s*"
-    r"(?:(?:\(\s*)?(?:(?:Game|Experiment)\.(?:advantage|succProbability)|"
-    r"Pr\[|distAdvantage|[A-Za-z_][A-Za-z0-9_.]*[Aa]dvantage(?![\w'!?]))))"
+_PROB_OR_GAME_EXPR_RE = re.compile(
+    r"(?<![\w'.!?])(?:"
+    r"(?:(?:Cslib\.Crypto|Crypto)\.)?(?:Game|Experiment)\.(?:advantage|succProbability|guessingAdvantage)"
+    r"|distAdvantage"
+    r"|ProbComp\.eval"
+    r"|Pr\["
+    r"|[A-Za-z_][A-Za-z0-9_.]*(?:Advantage|Game|Experiment)"
+    r"|(?:advantage|succProbability|game|experiment)"
+    r")(?![\w'!?])"
 )
-_ATTACK_POS_FRAC_EQ_RE = re.compile(
-    r"(?<![!<>=:])=\s*(?:\(\s*1\s*(?::[^)]+)?\)\s*/|1\s*/\s*[1-9]|2⁻¹|\([^)\n]+\)⁻¹)"
+_EXACT_ZERO_RE = re.compile(r"^(?:0|\(\s*0\s*:\s*[^()+\-*/]+\s*\))\Z")
+_EXACT_ONE_RE = re.compile(r"^(?:1|\(\s*1\s*:\s*[^()+\-*/]+\s*\))\Z")
+_PURE_TRUE_RE = re.compile(
+    r"^(?:(?:Cslib\.)?Probability\.)?PMF\.pure\s+(?:\(?\s*(?:Bool\.)?true\s*\)?)\Z"
 )
+_POS_INT_ATOM = r"(?:[1-9][0-9]*|\(\s*[1-9][0-9]*\s*:\s*[^()+\-*/]+\s*\))"
+_SIMPLE_DENOM = r"(?:[1-9][0-9]*|\([^()\n]+\)|[A-Za-z_][A-Za-z0-9_'!?.]*(?:\s+[A-Za-z0-9_'!?.]+)?)"
+_EXPLICIT_POS_CONST_RE = re.compile(
+    rf"^(?:{_POS_INT_ATOM}"
+    rf"|{_POS_INT_ATOM}\s*/\s*{_SIMPLE_DENOM}(?:\s*\^\s*\d+)?"
+    rf"|(?:[1-9][0-9]*|\([^()\n]+\))⁻¹(?:\s*\^\s*\d+)?)\Z"
+)
+
 _SECURITY_PRED_HINT_RE = re.compile(
     r"(?<![\w'.!?])(?:Prop|Game\.Indistinguishable|Game\.IndistinguishableWithin|"
     r"Negligible|Game\.advantage|Experiment\.advantage|Game\.succProbability|"
@@ -254,7 +271,7 @@ def _qualify(namespace: tuple[str, ...], raw_name: str) -> str:
 
 
 def _is_excluded_crypto_file(rel_path: str) -> bool:
-    if "Internal" in Path(rel_path).parts:
+    if "Internal" in Path(rel_path).with_suffix("").parts:
         return True
     return (
         rel_path in _FRAMEWORK_EXCLUDED_FILES
@@ -334,61 +351,260 @@ def _decl_annotation(
     return "", ""
 
 
-@dataclass
-class ParsedModule:
-    """Extracted games, linked predicates, witnesses, imports, and checked decl names for one file."""
+def _unwrap_outer_parens(text: str) -> str:
+    """Repeatedly strip balanced outer `(...)` that wrap the entire `text`."""
+    s = text.strip()
+    while len(s) >= 2 and s[0] == "(" and s[-1] == ")":
+        depth = 0
+        wraps_all = True
+        for i, ch in enumerate(s):
+            if ch in "([{⟨⦃":
+                depth += 1
+            elif ch in ")]}⟩⦄":
+                depth -= 1
+                if depth == 0 and i < len(s) - 1:
+                    wraps_all = False
+                    break
+        if wraps_all and depth == 0:
+            s = s[1:-1].strip()
+        else:
+            break
+    return s
 
-    file: str
-    imports: frozenset[str]
-    games: list[GameDef]
-    # Maps short/full predicate or advantage def name -> set of identifiers mentioned in its body.
-    pred_bodies: dict[str, tuple[str, frozenset[str]]]
-    witnesses: list[WitnessDecl]
-    checked_decl_names: set[str]  # full and short names of sorry-free declarations
 
-
-def _proposition_conclusion(signature: str) -> str:
-    """Extract the final conclusion of a theorem/lemma/example signature, skipping binder groups
-    and top-level `→` hypotheses (e.g., `(hn : 0 < n)` does not count as an attack bound)."""
-    prop = _return_type_of_signature(signature)
-    if not prop:
-        return signature.strip()
-    # Walk to the segment after the last top-level `→` that does NOT lead directly to `False`
-    # (preserve `P → False` as a negation conclusion).
+def _find_top_level_char(text: str, target: str, start: int = 0) -> int:
+    """Index of the first top-level `target` outside brackets in `text`, or -1."""
     depth = 0
-    last_arrow_end = 0
-    i = 0
-    n = len(prop)
+    for i in range(start, len(text)):
+        ch = text[i]
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch == target:
+            return i
+    return -1
+
+
+def _strip_leading_let(s: str) -> str | None:
+    """If `s` starts with a top-level `let`/`letI`/`have`/`haveI` binding, return its body."""
+    m = _LEADING_LET_RE.match(s)
+    if not m:
+        return None
+    # Locate top-level `:=`, then end at the next top-level `;` or top-level newline.
+    depth = 0
+    assigned = False
+    i = m.end()
+    n = len(s)
     while i < n:
-        ch = prop[i]
+        ch = s[i]
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            if not assigned and ch == ":" and i + 1 < n and s[i + 1] == "=":
+                assigned = True
+                i += 2
+                continue
+            if assigned and ch == ";":
+                return s[i + 1:].strip()
+            if assigned and ch == "\n":
+                rest = s[i + 1:].lstrip(" \t")
+                if rest:
+                    return rest
+        i += 1
+    return None
+
+
+def _strip_leading_implication(s: str) -> str | None:
+    """Strip one leading top-level `H → C` unless `C` is `False` (which is a negation)."""
+    depth = 0
+    for i, ch in enumerate(s):
         if ch in "([{⟨⦃":
             depth += 1
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
         elif depth == 0 and ch == "→":
-            tail = prop[i + 1:].strip()
-            if not re.match(r"^False(?![\w'!?])", tail):
-                last_arrow_end = i + 1
+            tail = _unwrap_outer_parens(s[i + 1:])
+            if _FALSE_ONLY_RE.match(tail):
+                return None
+            return s[i + 1:].strip()
+    return None
+
+
+def _strip_proposition_shell(prop: str) -> str:
+    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and `H →`
+    implication hypotheses (preserving `P → False`)."""
+    s = prop.strip()
+    for _ in range(32):
+        prev = s
+        s = _unwrap_outer_parens(s)
+        if _LEADING_QUANT_RE.match(s):
+            comma = _find_top_level_char(s, ",")
+            if comma >= 0:
+                s = s[comma + 1:].strip()
+                continue
+        let_body = _strip_leading_let(s)
+        if let_body is not None:
+            s = let_body
+            continue
+        imp_tail = _strip_leading_implication(s)
+        if imp_tail is not None:
+            s = imp_tail
+            continue
+        if s == prev:
+            break
+    return s
+
+
+def _split_top_level_and(prop: str) -> list[str]:
+    """Split a proposition on top-level `∧` into stripped conjuncts."""
+    s = _strip_proposition_shell(prop)
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for i, ch in enumerate(s):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch == "∧":
+            parts.append(_strip_proposition_shell(s[start:i]))
+            start = i + 1
+    parts.append(_strip_proposition_shell(s[start:]))
+    return [p for p in parts if p]
+
+
+def _split_top_level_relation(expr: str) -> tuple[str, str, str] | None:
+    """Split `expr` on its top-level binary relation (`=`, `≠`, `≤`, `≥`, `<`, `>`), or `None`."""
+    depth = 0
+    n = len(expr)
+    i = 0
+    while i < n:
+        ch = expr[i]
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            prev_ch = expr[i - 1] if i > 0 else ""
+            next_ch = expr[i + 1] if i + 1 < n else ""
+            if ch in ("≠", "≤", "≥"):
+                return expr[:i].strip(), ch, expr[i + 1:].strip()
+            if ch == "=":
+                if prev_ch not in (":", "!", "<", ">", "=") and next_ch not in ("=", ">"):
+                    return expr[:i].strip(), "=", expr[i + 1:].strip()
+            elif ch == "<":
+                if prev_ch not in ("<", "-") and next_ch not in ("=", "<", ";", "-"):
+                    return expr[:i].strip(), "<", expr[i + 1:].strip()
+            elif ch == ">":
+                if prev_ch not in ("=", ">", "-", ";") and next_ch not in ("=", ">"):
+                    return expr[:i].strip(), ">", expr[i + 1:].strip()
         i += 1
-    return prop[last_arrow_end:].strip()
+    return None
 
 
-def _has_attack_bound(conclusion: str) -> bool:
-    return bool(
-        _ATTACK_EQ_ONE_RE.search(conclusion)
-        or _ATTACK_PURE_TRUE_RE.search(conclusion)
-        or _ATTACK_POS_GT_RE.search(conclusion)
-        or _ATTACK_NE_ZERO_RE.search(conclusion)
-        or _ATTACK_NUMERIC_LOWER_BOUND_RE.search(conclusion)
-        or _ATTACK_POS_FRAC_EQ_RE.search(conclusion)
-    )
+def _is_prob_or_game_expr(expr: str) -> bool:
+    s = _unwrap_outer_parens(expr)
+    if not s or _NON_PROB_HEAD_RE.match(s):
+        return False
+    return _PROB_OR_GAME_EXPR_RE.search(s) is not None
+
+
+def _is_exact_zero(expr: str) -> bool:
+    return _EXACT_ZERO_RE.match(_unwrap_outer_parens(expr)) is not None
+
+
+def _is_exact_one(expr: str) -> bool:
+    return _EXACT_ONE_RE.match(_unwrap_outer_parens(expr)) is not None
+
+
+def _is_pure_true(expr: str) -> bool:
+    return _PURE_TRUE_RE.match(_unwrap_outer_parens(expr)) is not None
+
+
+def _is_explicit_positive_const(expr: str) -> bool:
+    s = _unwrap_outer_parens(expr)
+    if _EXACT_ONE_RE.match(s):
+        return True
+    return _EXPLICIT_POS_CONST_RE.match(s) is not None
+
+
+def _conjunct_is_top_level_negation(c: str) -> bool:
+    if _TOP_NEG_START_RE.match(c):
+        return True
+    # Check top-level `P → False`.
+    depth = 0
+    for i, ch in enumerate(c):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch == "→":
+            tail = _unwrap_outer_parens(c[i + 1:])
+            if _FALSE_ONLY_RE.match(tail):
+                return True
+    return False
+
+
+def _conjunct_is_attack_bound(c: str) -> bool:
+    rel = _split_top_level_relation(c)
+    if rel is None:
+        return False
+    lhs, op, rhs = rel
+    lhs_pg = _is_prob_or_game_expr(lhs)
+    rhs_pg = _is_prob_or_game_expr(rhs)
+    if op == "=":
+        if lhs_pg and (_is_exact_one(rhs) or _is_pure_true(rhs) or _is_explicit_positive_const(rhs)):
+            return True
+        if rhs_pg and (_is_exact_one(lhs) or _is_pure_true(lhs) or _is_explicit_positive_const(lhs)):
+            return True
+        return False
+    if op == ">":
+        return lhs_pg and _is_exact_zero(rhs)
+    if op == "<":
+        return (_is_exact_zero(lhs) or _is_explicit_positive_const(lhs)) and rhs_pg
+    if op == "≠":
+        return (lhs_pg and _is_exact_zero(rhs)) or (_is_exact_zero(lhs) and rhs_pg)
+    if op == "≤":
+        # Strictly positive numeric lower bound on a prob/game expression; rejects upper bounds!
+        return _is_explicit_positive_const(lhs) and rhs_pg
+    if op == "≥":
+        return lhs_pg and _is_explicit_positive_const(rhs)
+    return False
+
+
+def classify_conclusion(signature: str) -> tuple[bool, bool]:
+    """Return `(has_top_level_negation, has_top_level_attack_bound)` for a theorem/example signature."""
+    prop = _return_type_of_signature(signature)
+    if not prop:
+        return False, False
+    conjuncts = _split_top_level_and(prop)
+    has_neg = any(_conjunct_is_top_level_negation(c) for c in conjuncts)
+    has_atk = any(_conjunct_is_attack_bound(c) for c in conjuncts)
+    return has_neg, has_atk
+
+
+@dataclass
+class ParsedModule:
+    """Extracted games, linked predicates, witnesses, imports, and checked theorems for one file."""
+
+    file: str
+    imports: frozenset[str]
+    games: list[GameDef]
+    # Maps full predicate or advantage def name -> (short_name, idents in body).
+    pred_bodies: dict[str, tuple[str, frozenset[str]]]
+    witnesses: list[WitnessDecl]
+    # Sorry-free `theorem`/`lemma` declarations indexed by full and short name for annotation lookup.
+    checked_theorems: dict[str, list[WitnessDecl]]
 
 
 def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> ParsedModule:
     """Parse one Lean file into security game definitions, predicates, and checked witnesses."""
     cmds = list(cer.commands(text))
     if not cmds:
-        return ParsedModule(rel_path, frozenset(), [], {}, [], set())
+        return ParsedModule(rel_path, frozenset(), [], {}, [], {})
 
     syntax = cmds[0].syntax
     imports = frozenset(_IMPORT_LINE_RE.findall(syntax))
@@ -415,7 +631,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
     games: list[GameDef] = []
     pred_bodies: dict[str, tuple[str, frozenset[str]]] = {}
     witnesses: list[WitnessDecl] = []
-    checked_decl_names: set[str] = set()
+    checked_theorems: dict[str, list[WitnessDecl]] = defaultdict(list)
     excluded_for_games = not extract_games or _is_excluded_crypto_file(rel_path)
 
     for cmd in cmds:
@@ -434,9 +650,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
                 body = ""
             if _SORRY_OR_NATIVE_RE.search(body):
                 continue
-            concl = _proposition_conclusion(sig)
-            has_neg = bool(_ATTACK_NEGATION_RE.search(concl))
-            has_atk = _has_attack_bound(concl)
+            has_neg, has_atk = classify_conclusion(sig)
             if has_neg or has_atk:
                 sig_idents = _extract_idents(sig)
                 all_idents = sig_idents | _extract_idents(body)
@@ -465,9 +679,6 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
         body = cmd.text[split:]
 
         is_sorry_free = not bool(_SORRY_OR_NATIVE_RE.search(body))
-        if is_sorry_free:
-            checked_decl_names.add(full_name)
-            checked_decl_names.add(short_name)
 
         if kw in ("def", "abbrev"):
             is_internal = "Internal" in cmd.scope.namespace or "Internal" in raw_name.split(".")
@@ -512,28 +723,28 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
             ):
                 pred_bodies[full_name] = (short_name, _extract_idents(body))
         elif kw in ("theorem", "lemma") and is_sorry_free:
-            concl = _proposition_conclusion(signature)
-            has_neg = bool(_ATTACK_NEGATION_RE.search(concl))
-            has_atk = _has_attack_bound(concl)
+            has_neg, has_atk = classify_conclusion(signature)
+            sig_idents = _extract_idents(signature)
+            all_idents = sig_idents | _extract_idents(body)
+            w = WitnessDecl(
+                file=rel_path,
+                line=cmd.line,
+                keyword=kw,
+                full_name=full_name,
+                short_name=short_name,
+                private="private" in cmd.modifiers,
+                has_negation=has_neg,
+                has_attack_bound=has_atk,
+                sig_idents=sig_idents,
+                all_idents=all_idents,
+            )
+            checked_theorems[full_name].append(w)
+            if short_name != full_name:
+                checked_theorems[short_name].append(w)
             if has_neg or has_atk:
-                sig_idents = _extract_idents(signature)
-                all_idents = sig_idents | _extract_idents(body)
-                witnesses.append(
-                    WitnessDecl(
-                        file=rel_path,
-                        line=cmd.line,
-                        keyword=kw,
-                        full_name=full_name,
-                        short_name=short_name,
-                        private="private" in cmd.modifiers,
-                        has_negation=has_neg,
-                        has_attack_bound=has_atk,
-                        sig_idents=sig_idents,
-                        all_idents=all_idents,
-                    )
-                )
+                witnesses.append(w)
 
-    return ParsedModule(rel_path, imports, games, pred_bodies, witnesses, checked_decl_names)
+    return ParsedModule(rel_path, imports, games, pred_bodies, witnesses, dict(checked_theorems))
 
 
 def _sibling_files(root: Path, rel_path: str) -> list[str]:
@@ -546,11 +757,9 @@ def _sibling_files(root: Path, rel_path: str) -> list[str]:
         for cand in parent.glob("*.lean"):
             if cand.is_file() and not cand.is_symlink():
                 siblings.add(cand.relative_to(resolved_root).as_posix())
-        # Also include parent-level companion file (e.g. `Foo.lean` alongside `Foo/Security.lean`).
         companion = parent.with_suffix(".lean")
         if companion.is_file() and not companion.is_symlink():
             siblings.add(companion.relative_to(resolved_root).as_posix())
-    # Also include child subdirectory matching stem (e.g. `Foo/*.lean` alongside `Foo.lean`).
     subdir = p.with_suffix("")
     if subdir.is_dir():
         for cand in subdir.glob("*.lean"):
@@ -602,9 +811,17 @@ class WitnessIndex:
         self.root = root.resolve()
         self.modules: dict[str, ParsedModule] = {}
         self.witnesses_by_ident: dict[str, list[WitnessDecl]] = defaultdict(list)
-        self.all_checked_decls: dict[str, list[str]] = defaultdict(list)
+        self.all_checked_theorems: dict[str, list[WitnessDecl]] = defaultdict(list)
         self.parse_errors: list[str] = []
         self.all_tests_loaded: bool = False
+
+    def _register_module(self, rel_path: str, mod: ParsedModule) -> None:
+        self.modules[rel_path] = mod
+        for w in mod.witnesses:
+            for ident in w.sig_idents | w.all_idents:
+                self.witnesses_by_ident[ident].append(w)
+        for name, thms in mod.checked_theorems.items():
+            self.all_checked_theorems[name].extend(thms)
 
     def load(self, rel_path: str, *, extract_games: bool = True) -> ParsedModule | None:
         if rel_path in self.modules:
@@ -621,12 +838,7 @@ class WitnessIndex:
         except ValueError as err:
             self.parse_errors.append(f"{rel_path}: cannot parse Lean syntax ({err})")
             return None
-        self.modules[rel_path] = mod
-        for w in mod.witnesses:
-            for ident in w.sig_idents | w.all_idents:
-                self.witnesses_by_ident[ident].append(w)
-        for name in mod.checked_decl_names:
-            self.all_checked_decls[name].append(rel_path)
+        self._register_module(rel_path, mod)
         return mod
 
     def load_matching_test_files(self, needles: set[str]) -> None:
@@ -650,12 +862,7 @@ class WitnessIndex:
                 except ValueError as err:
                     self.parse_errors.append(f"{rel}: cannot parse Lean syntax ({err})")
                     continue
-                self.modules[rel] = mod
-                for w in mod.witnesses:
-                    for ident in w.sig_idents | w.all_idents:
-                        self.witnesses_by_ident[ident].append(w)
-                for name in mod.checked_decl_names:
-                    self.all_checked_decls[name].append(rel)
+                self._register_module(rel, mod)
 
 
 def _path_to_module(rel_path: str) -> str:
@@ -671,8 +878,6 @@ def _subsystem_import_prefixes(local_scope: set[str]) -> tuple[str, ...]:
         mod = _path_to_module(rel)
         prefixes.add(mod)
         parts = mod.split(".")
-        # For `CslibFrontier.Crypto.<Area>.<Subsystem>.<Leaf>`, also allow hub imports of
-        # `CslibFrontier.Crypto.<Area>.<Subsystem>`.
         if len(parts) >= 5:
             prefixes.add(".".join(parts[:4]))
     return tuple(sorted(prefixes))
@@ -690,9 +895,6 @@ def _witness_allowed_for_game(
         return True
     if not (w.file.startswith(CRYPTO_TESTS_DIR + "/") or w.file in extra_scope_files):
         return False
-    # Require any external file (whether in `CslibFrontierTests/Crypto/` or another PR file) to
-    # import the game's module/subsystem or explicitly qualify `game.full_name`, preventing
-    # generic short names like `realExperiment` from matching unrelated subsystems.
     mod = index.modules.get(w.file)
     if mod is None:
         return False
@@ -718,6 +920,23 @@ def audit_game(
             witness_ref=game.annotation_value,
         )
 
+    local_scope: set[str] = {game.file, *_sibling_files(root, game.file)}
+    extra = extra_scope_files or set()
+    for rel in sorted(local_scope | extra):
+        index.load(rel, extract_games=False)
+
+    game_names = {game.full_name, game.short_name}
+    linked_preds: set[str] = set()
+    for rel in sorted(local_scope):
+        mod = index.modules.get(rel)
+        if mod is None:
+            continue
+        for pred_full, (pred_short, body_idents) in mod.pred_bodies.items():
+            if body_idents & game_names:
+                linked_preds.add(pred_full)
+                linked_preds.add(pred_short)
+    target_names = game_names | linked_preds
+
     if game.annotation_kind == "ref":
         ref_file, ref_decl = _parse_annotation_target(root, game.file, game.annotation_value)
         if not ref_decl:
@@ -729,6 +948,16 @@ def audit_game(
                     f"{game.annotation_value}` does not name a valid Lean declaration"
                 ),
             )
+        if ref_decl in game_names:
+            return GameAudit(
+                game=game,
+                status="invalid_ref",
+                message=(
+                    f"security game `{game.full_name}`: `-- negative-witness:` cannot "
+                    "self-reference the game definition itself"
+                ),
+            )
+        candidates: list[WitnessDecl] = []
         if ref_file is not None:
             mod = index.load(ref_file, extract_games=False)
             if mod is None:
@@ -740,65 +969,50 @@ def audit_game(
                         f"`{ref_file}` does not exist"
                     ),
                 )
-            if ref_decl in mod.checked_decl_names:
-                return GameAudit(
-                    game=game,
-                    status="witnessed",
-                    witness_kind="annotated",
-                    witness_ref=f"{ref_file} ({ref_decl})",
-                )
-            return GameAudit(
-                game=game,
-                status="invalid_ref",
-                message=(
-                    f"security game `{game.full_name}`: referenced negative witness `{ref_decl}` "
-                    f"was not found as a sorry-free declaration in `{ref_file}`"
-                ),
-            )
-        # No file specified: search loaded modules and matching test files.
-        index.load_matching_test_files({ref_decl.rsplit(".", 1)[-1]})
-        files = index.all_checked_decls.get(ref_decl, [])
-        if files:
+            candidates = mod.checked_theorems.get(ref_decl, [])
+        else:
+            index.load_matching_test_files({ref_decl.rsplit(".", 1)[-1]})
+            candidates = index.all_checked_theorems.get(ref_decl, [])
+
+        valid_targets = [
+            t for t in candidates
+            if t.full_name != game.full_name
+            and (t.has_negation or t.has_attack_bound)
+            and bool(t.all_idents & target_names)
+        ]
+        if valid_targets:
+            chosen = valid_targets[0]
             return GameAudit(
                 game=game,
                 status="witnessed",
                 witness_kind="annotated",
-                witness_ref=f"{files[0]} ({ref_decl})",
+                witness_ref=chosen.label,
             )
+        if candidates:
+            return GameAudit(
+                game=game,
+                status="invalid_ref",
+                message=(
+                    f"security game `{game.full_name}`: referenced theorem `{ref_decl}` does not "
+                    "state a negative/attack conclusion referencing this game or its security predicate"
+                ),
+            )
+        where = f" in `{ref_file}`" if ref_file else ""
         return GameAudit(
             game=game,
             status="invalid_ref",
             message=(
                 f"security game `{game.full_name}`: referenced negative witness `{ref_decl}` "
-                "was not found as a sorry-free declaration"
+                f"was not found as a sorry-free `theorem`/`lemma`{where}"
             ),
         )
-
-    local_scope: set[str] = {game.file, *_sibling_files(root, game.file)}
-    extra = extra_scope_files or set()
-
-    for rel in sorted(local_scope | extra):
-        index.load(rel, extract_games=False)
-
-    # Collect linked security predicates / advantage wrappers in local scope whose body mentions
-    # `game`.
-    game_names = {game.full_name, game.short_name}
-    linked_preds: set[str] = set()
-    for rel in sorted(local_scope):
-        mod = index.modules.get(rel)
-        if mod is None:
-            continue
-        for pred_full, (pred_short, body_idents) in mod.pred_bodies.items():
-            if body_idents & game_names:
-                linked_preds.add(pred_full)
-                linked_preds.add(pred_short)
 
     # Load test files mentioning either the game or any linked security predicate.
     index.load_matching_test_files({game.short_name} | {p.rsplit(".", 1)[-1] for p in linked_preds})
     subsystem_prefixes = _subsystem_import_prefixes(local_scope)
 
-    # 1. Direct attack / inline example referencing the game in its signature (or proof body
-    #    for `private example` / attack theorems).
+    # 1. Direct attack / inline example referencing the game in its signature (or in proof body
+    #    for an inline `example` stating an attack/negation conclusion).
     for ident in (game.full_name, game.short_name):
         for w in index.witnesses_by_ident.get(ident, ()):
             if not _witness_allowed_for_game(index, w, game, local_scope, subsystem_prefixes, extra):
@@ -820,17 +1034,6 @@ def audit_game(
                     else "via_predicate"
                 )
                 return GameAudit(game=game, status="witnessed", witness_kind=kind, witness_ref=w.label)
-
-    # 3. Direct refutation/attack theorem whose proof body reduces to `game` (e.g. `not_..._const`
-    #    calling a lemma about `game` in a test file).
-    for ident in (game.full_name, game.short_name):
-        for w in index.witnesses_by_ident.get(ident, ()):
-            if not _witness_allowed_for_game(index, w, game, local_scope, subsystem_prefixes, extra):
-                continue
-            if w.all_idents & game_names:
-                return GameAudit(
-                    game=game, status="witnessed", witness_kind="direct", witness_ref=w.label
-                )
 
     return GameAudit(
         game=game,
@@ -904,7 +1107,6 @@ def scan_all(root: Path) -> tuple[list[GameAudit], list[str], int]:
         if mod is not None:
             all_games.extend(mod.games)
 
-    # Pre-load all Crypto test files once for full-tree report speed.
     test_base = resolved_root / CRYPTO_TESTS_DIR
     if test_base.is_dir():
         for path in sorted(test_base.rglob("*.lean")):

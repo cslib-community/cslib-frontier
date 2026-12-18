@@ -5,29 +5,47 @@ Usage: python3 scripts/check_single_def_vectors.py [--base REF | --all | --repor
            [--standards-glob GLOB] [--baseline FILE] [--json [FILE]] [--root DIR]
 
 Standards audits under `results/standards-*.md` pair canonical Lean specifications (and optional
-security theorems) with concrete test vectors checked by kernel `decide`. A common failure mode
-("two-definition drift") occurs when a test vector exercises a separate toy or locally shadowed
-copy of a primitive instead of the exact Lean constant proved secure in `CslibFrontier/`.
+security theorems) with concrete test vectors. A common failure mode ("two-definition drift")
+occurs when a test vector exercises a separate toy or locally shadowed copy of a primitive instead
+of the exact Lean constant proved secure in `CslibFrontier/`.
 
-For each table row in every file matching `--standards-glob` (default `results/standards-*.md`)
-whose header names both a canonical constant column and a test/vector column, this script checks:
-1. The canonical constant resolves to a non-private declaration in `CslibFrontier/` (or the
-   explicitly linked spec file).
-2. If the row names security theorem(s), each theorem exists and references that same canonical
-   constant without local shadowing.
-3. The named test module exists inside the repository, imports library code (unless inline in the
-   spec file), and contains a kernel `decide` proof (excluding `native_decide`, `sorry`, and
-   `admit`) for the named vector declaration(s) (or at least one `theorem`/`lemma`/`example` when
-   no declaration name is listed) that references the exact same canonical constant — directly or
-   via non-shadowing local test helpers — catching both missing `decide` proofs and toy/shadowed
-   re-implementations.
+Two Markdown table schemas are supported in files matching `--standards-glob` (default
+`results/standards-*.md`):
 
-When no files match `--standards-glob`, the check exits 0 cleanly. In `--base REF` mode (default
-`origin/main`), the check acts as a ratchet: only entries in added/modified standards files or
-entries whose spec/theorem/test files changed since the merge base of `REF` and `HEAD` are
-enforced (with unchanged pre-existing violations grandfathered unless `--all` is passed).
-An optional `--baseline FILE` JSON object (`{entry_key: {"file": path, "why": reason}}`) records
-known legacy exceptions. `--report` audits all matching standards files and exits 0.
+1. **Single-definition vector tables** (columns naming a canonical constant + test file/vector
+   declaration, plus optional spec file, security theorem, and status):
+   - Resolves the canonical constant to a non-private declaration in `CslibFrontier/` (strictly in
+     `spec_file` when explicitly given, never silently binding another file).
+   - Verifies optional security theorems exist and reference that same canonical constant in their
+     type signature (never via declaration name or dead proof-body bindings) without local shadowing.
+   - Verifies the test module exists, transitively imports the spec module (unless inline in the
+     spec file), does not locally shadow the constant (bare or namespace-qualified), and contains
+     a kernel `decide` / `decide +kernel` proof (rejecting `native_decide` and `sorry`/`admit`)
+     referencing the exact same canonical constant in its statement signature (directly or via a
+     non-shadowing local helper).
+
+2. **Standards catalog tables** (such as `| Standard & Spec Revision | ... | Lean Modules & Key
+   Declarations | Test Vectors / Witnesses | Security Game & Reduction Theorem | ... | Assurance
+   Badges |`):
+   - Parses every `[Module.lean](...) (decl1, ...)` pair and verifies every linked spec module
+     exists and every named key declaration resolves strictly in its paired module.
+   - Verifies every linked test file exists, transitively imports at least one of the row's spec
+     modules (unless inline), and does not locally shadow listed spec constants in vector checks.
+   - When a row claims the `Test Vectors` badge (or explicitly cites `decide` / `decide +kernel`),
+     verifies at least one concrete vector check (`decide` / `decide +kernel`, or `#guard` when
+     `decide` is not explicitly claimed) references a canonical constant from the row's spec
+     modules without `sorry` or `native_decide`.
+
+When no files match `--standards-glob`, the check exits 0 cleanly. When a matched file contains
+Markdown tables that match neither schema (and carries no explicit
+`<!-- single-def-vectors: catalog-only -->` or `<!-- single-def-vectors: exempt (<reason>) -->`
+comment), the check reports `unrecognized_standards_schema` instead of silently exiting 0 with
+zero entries.
+
+In `--base REF` mode (default `origin/main`), the check acts as a ratchet over added/modified
+standards rows and entries whose referenced Lean files changed since the merge base of `REF` and
+`HEAD`. An optional `--baseline FILE` JSON object (`{entry_key: {"file": path, "why": reason}}`)
+records known legacy exceptions. `--report` audits all matching standards files and exits 0.
 
 Pure Python 3 standard library; sources only (no Lean build outputs required).
 """
@@ -35,7 +53,7 @@ Pure Python 3 standard library; sources only (no Lean build outputs required).
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -49,10 +67,11 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import check_encoding_readability as cer  # noqa: E402
-from proof_lengths import masks, signature_end  # noqa: E402
+from proof_lengths import command_starts, masks, signature_end  # noqa: E402
 
 DEFAULT_STANDARDS_GLOB = "results/standards-*.md"
 
+# Schema A: dedicated single-definition vector tables.
 _CONSTANT_HEADERS = frozenset({
     "canonical constant",
     "spec constant",
@@ -80,6 +99,8 @@ _THEOREM_HEADERS = frozenset({
     "headline theorem",
     "headline",
     "security",
+    "security game & reduction theorem",
+    "security game and reduction theorem",
 })
 _TEST_FILE_HEADERS = frozenset({
     "test file",
@@ -109,10 +130,24 @@ _COMBINED_TEST_HEADERS = frozenset({
     "decide test",
     "test reference",
     "vector reference",
+    "test vectors / witnesses",
+    "vectors / witnesses",
 })
+# Schema B: multi-module standards catalog tables (e.g., results/standards-{nist,ietf-cfrg,c2sp}.md).
+_CATALOG_MODULES_HEADERS = frozenset({
+    "lean modules & key declarations",
+    "lean modules and key declarations",
+    "lean modules",
+    "modules & key declarations",
+    "modules & declarations",
+    "key declarations",
+})
+_BADGE_HEADERS = frozenset({"assurance badges", "badges"})
 _ITEM_HEADERS = frozenset({
     "item",
     "standard",
+    "standard & spec revision",
+    "standard and spec revision",
     "algorithm",
     "primitive",
     "entry",
@@ -142,9 +177,15 @@ _DECIDE_RE = re.compile(r"(?<![\w'.!?])decide(?![\w'!?])")
 _NATIVE_DECIDE_RE = re.compile(r"(?<![\w'.!?])native_decide(?![\w'!?])")
 _SORRY_RE = re.compile(r"(?<![\w'.!?])(?:sorry|admit)(?![\w'!?])")
 _IMPORT_LINE_RE = re.compile(
-    r"^\s*(?:(?:public|private|meta|all)\s+)*import\s+([A-Za-z_][A-Za-z0-9_.]*)",
+    r"^\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?([A-Za-z_][A-Za-z0-9_.]*)",
     re.M,
 )
+_GUARD_CMD_RE = re.compile(r"^#guard\b")
+_FILE_OPTOUT_RE = re.compile(
+    r"<!--\s*single-def-vectors:\s*(?:catalog-only|exempt\s*\([^)\n]+\))\s*-->",
+    re.I,
+)
+_KERNEL_DECIDE_CLAIM_RE = re.compile(r"`\s*decide(?:\s*\+kernel)?\s*`|\bdecide\s*\+kernel\b")
 
 _DEFINING_KEYWORDS = frozenset({
     "def", "abbrev", "opaque", "structure", "class", "inductive", "class inductive", "instance",
@@ -155,24 +196,42 @@ _NON_SHADOW_DECL_KEYWORDS = _DEFINING_KEYWORDS | _PROOF_KEYWORDS
 
 @dataclass(frozen=True)
 class StandardsEntry:
-    """One parsed row from a `results/standards-*.md` vector table."""
+    """One parsed row from a `results/standards-*.md` table (vector or catalog schema)."""
 
     standards_file: str
     line: int
     item: str
-    spec_constant: str
-    spec_file: str | None
-    security_theorems: tuple[str, ...]
-    security_files: tuple[str, ...]
-    test_file: str | None
-    vector_decls: tuple[str, ...]
+    schema: str  # "vector" | "catalog" | "schema_error"
+    spec_constant: str = ""
+    spec_file: str | None = None
+    security_theorems: tuple[str, ...] = ()
+    security_files: tuple[str, ...] = ()
+    test_file: str | None = None
+    vector_decls: tuple[str, ...] = ()
+    # Catalog-schema fields:
+    module_decls: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    test_files: tuple[str, ...] = ()
+    badges: tuple[str, ...] = ()
+    claims_kernel_decide: bool = False
     status: str = ""
     skipped: bool = False
+    disambiguator: str = ""
 
     @property
     def key(self) -> str:
-        ident = self.spec_constant or self.item or f"line:{self.line}"
-        return f"{self.standards_file}::{ident}"
+        if self.schema == "schema_error":
+            return f"{self.standards_file}::__schema__"
+        if self.schema == "catalog":
+            label = re.sub(r"\s+", " ", self.item.strip("*_` "))[:80] or f"line:{self.line}"
+            base = f"{self.standards_file}::{label}"
+        else:
+            parts = [self.spec_constant or self.item or f"line:{self.line}"]
+            if self.test_file:
+                parts.append(self.test_file)
+            if self.vector_decls:
+                parts.append(",".join(self.vector_decls))
+            base = f"{self.standards_file}::" + "::".join(parts)
+        return f"{base}{self.disambiguator}" if self.disambiguator else base
 
 
 @dataclass(frozen=True)
@@ -187,8 +246,27 @@ class LeanDecl:
     short_name: str
     public: bool
     private: bool
-    masked_text: str
-    proof_body: str
+    signature: str  # masked source strictly after decl name and before `:=` / `where` / `|`
+    after_name: str  # masked source strictly after decl name (signature + body)
+    proof_body: str  # masked source strictly after `:=` / equation start
+
+
+@dataclass(frozen=True)
+class GuardCmd:
+    """A `#guard` command extracted from masked Lean source."""
+
+    file: str
+    line: int
+    expr: str
+
+
+@dataclass(frozen=True)
+class ParsedLeanFile:
+    """Declarations, `#guard` commands, and imported module names for one Lean file."""
+
+    decls: list[LeanDecl]
+    guards: list[GuardCmd]
+    imports: set[str]
 
 
 @dataclass(frozen=True)
@@ -214,6 +292,7 @@ class EntryAudit:
     resolved_spec_file: str | None = None
     resolved_security_files: tuple[str, ...] = ()
     verified_vectors: tuple[str, ...] = ()
+    verification_modes: tuple[str, ...] = ()  # e.g., "kernel_decide", "interpreter_guard"
     violations: tuple[Violation, ...] = ()
 
 
@@ -290,7 +369,6 @@ def strip_markdown_fences_and_comments(text: str) -> str:
                     fence_len = 0
         offset += len(line)
 
-    # Mask closed HTML comments outside fenced blocks in O(n).
     stripped = "".join(chars)
     pos = 0
     while pos < n:
@@ -348,7 +426,6 @@ def _resolve_repo_path(root: Path, md_rel: str, raw_target: str) -> str | None:
             return None
     resolved_root = root.resolve()
     md_dir = (resolved_root / md_rel).parent
-    # Prefer resolution relative to repository root for repo-rooted paths, else relative to md file.
     candidates = [resolved_root / target, md_dir / target]
     if target.startswith(("./", "../")):
         candidates = [md_dir / target, resolved_root / target]
@@ -360,7 +437,6 @@ def _resolve_repo_path(root: Path, md_rel: str, raw_target: str) -> str | None:
             continue
         if resolved.is_file() and not resolved.is_symlink():
             return rel
-    # Return normalized relative string even when file does not exist yet so callers report missing.
     try:
         cand = (md_dir / target) if target.startswith(("./", "../")) else (resolved_root / target)
         return cand.resolve().relative_to(resolved_root).as_posix()
@@ -396,23 +472,99 @@ def _extract_paths_and_idents(
     return paths, idents
 
 
+def _parse_module_decl_pairs(root: Path, md_rel: str, cell: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Parse `[Module.lean](path) (d1, d2), ...` backticked declaration segments in a catalog cell."""
+    links = list(_MD_LINK_RE.finditer(cell))
+    if not links:
+        paths, idents = _extract_paths_and_idents(root, md_rel, cell, allow_module_names=True)
+        if paths:
+            return ((paths[0], tuple(idents)),) + tuple((p, ()) for p in paths[1:])
+        return ()
+
+    pairs: list[tuple[str, tuple[str, ...]]] = []
+    for idx, match in enumerate(links):
+        rel = _resolve_repo_path(root, md_rel, match.group(1))
+        if not rel:
+            continue
+        seg_start = match.end()
+        seg_end = links[idx + 1].start() if idx + 1 < len(links) else len(cell)
+        seg = cell[seg_start:seg_end]
+        decls: list[str] = []
+        # Extract parenthesized backtick declarations right after the module link (or anywhere
+        # before the next module link).
+        for tok in _BACKTICK_RE.findall(seg):
+            tok = tok.strip()
+            if _IDENT_RE.fullmatch(tok) and tok not in decls:
+                decls.append(tok)
+        pairs.append((rel, tuple(decls)))
+    return tuple(pairs)
+
+
+def _disambiguate_entries(entries: list[StandardsEntry]) -> list[StandardsEntry]:
+    """Append `#2`, `#3`, ... disambiguators if two entries share the exact same key."""
+    seen: dict[str, int] = defaultdict(int)
+    out: list[StandardsEntry] = []
+    for entry in entries:
+        base_key = entry.key
+        seen[base_key] += 1
+        if seen[base_key] > 1:
+            out.append(
+                StandardsEntry(
+                    standards_file=entry.standards_file,
+                    line=entry.line,
+                    item=entry.item,
+                    schema=entry.schema,
+                    spec_constant=entry.spec_constant,
+                    spec_file=entry.spec_file,
+                    security_theorems=entry.security_theorems,
+                    security_files=entry.security_files,
+                    test_file=entry.test_file,
+                    vector_decls=entry.vector_decls,
+                    module_decls=entry.module_decls,
+                    test_files=entry.test_files,
+                    badges=entry.badges,
+                    claims_kernel_decide=entry.claims_kernel_decide,
+                    status=entry.status,
+                    skipped=entry.skipped,
+                    disambiguator=f"#{seen[base_key]}",
+                )
+            )
+        else:
+            out.append(entry)
+    return out
+
+
 def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEntry]:
-    """Parse all standards vector table rows in `text`."""
+    """Parse all standards vector and catalog table rows in `text`.
+
+    If `text` contains Markdown tables but matches neither recognized schema (and has no
+    `<!-- single-def-vectors: catalog-only -->` / `exempt (...)` comment), returns a single
+    `schema_error` entry so unrecognized schemas never pass silently.
+    """
+    has_optout = _FILE_OPTOUT_RE.search(text) is not None
     cleaned = strip_markdown_fences_and_comments(text)
     entries: list[StandardsEntry] = []
     lines = cleaned.splitlines()
+    unmatched_table_lines: list[int] = []
+    recognized_tables = 0
     i = 0
+
     while i < len(lines):
         line = lines[i]
         if not line.lstrip().startswith("|"):
             i += 1
             continue
-        headers = [_norm_header(c) for c in split_table_cells(line)]
         if i + 1 >= len(lines) or not is_separator_row(lines[i + 1]):
             i += 1
             continue
 
+        header_line = i + 1
+        headers = [_norm_header(c) for c in split_table_cells(line)]
+
         col_const = next((idx for idx, h in enumerate(headers) if h in _CONSTANT_HEADERS), None)
+        col_catalog_mods = next(
+            (idx for idx, h in enumerate(headers) if h in _CATALOG_MODULES_HEADERS), None
+        )
         col_spec_file = next((idx for idx, h in enumerate(headers) if h in _SPEC_FILE_HEADERS), None)
         col_thm = next((idx for idx, h in enumerate(headers) if h in _THEOREM_HEADERS), None)
         col_test_file = next((idx for idx, h in enumerate(headers) if h in _TEST_FILE_HEADERS), None)
@@ -420,14 +572,20 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
         col_combined = next((idx for idx, h in enumerate(headers) if h in _COMBINED_TEST_HEADERS), None)
         col_item = next((idx for idx, h in enumerate(headers) if h in _ITEM_HEADERS), None)
         col_status = next((idx for idx, h in enumerate(headers) if h in _STATUS_HEADERS), None)
+        col_badges = next((idx for idx, h in enumerate(headers) if h in _BADGE_HEADERS), None)
 
         has_test_col = any(c is not None for c in (col_test_file, col_vec_decl, col_combined))
-        if col_const is None or not has_test_col:
+        is_vector_table = col_const is not None and has_test_col
+        is_catalog_table = (not is_vector_table) and col_catalog_mods is not None and has_test_col
+
+        if not (is_vector_table or is_catalog_table):
+            unmatched_table_lines.append(header_line)
             i += 2
             while i < len(lines) and lines[i].lstrip().startswith("|"):
                 i += 1
             continue
 
+        recognized_tables += 1
         i += 2  # skip header and separator
         while i < len(lines) and lines[i].lstrip().startswith("|"):
             row_line = i + 1
@@ -445,6 +603,50 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
             status_text = cell_at(col_status)
             status_norm = re.sub(r"[^a-z ]+", "", status_text.lower()).strip()
 
+            if is_catalog_table:
+                mod_cell = cell_at(col_catalog_mods)
+                mod_decls = _parse_module_decl_pairs(root, md_rel, mod_cell)
+
+                test_cell = " ".join(
+                    cell_at(c) for c in (col_test_file, col_vec_decl, col_combined) if c is not None
+                ).strip()
+                test_paths, _ = _extract_paths_and_idents(
+                    root, md_rel, test_cell, allow_module_names=True
+                )
+                claims_kernel_decide = bool(_KERNEL_DECIDE_CLAIM_RE.search(test_cell))
+
+                sec_files: list[str] = []
+                sec_thms: list[str] = []
+                if col_thm is not None and cell_at(col_thm).lower() not in _EMPTY_CELLS:
+                    sec_files, sec_thms = _extract_paths_and_idents(root, md_rel, cell_at(col_thm))
+
+                badges_raw = cell_at(col_badges)
+                badges = tuple(
+                    b.strip() for b in badges_raw.split(",") if b.strip() and b.strip().lower() not in _EMPTY_CELLS
+                )
+                first_const = next((decls[0] for _, decls in mod_decls if decls), "")
+                first_spec = mod_decls[0][0] if mod_decls else None
+                entries.append(
+                    StandardsEntry(
+                        standards_file=md_rel,
+                        line=row_line,
+                        item=item_text,
+                        schema="catalog",
+                        spec_constant=first_const,
+                        spec_file=first_spec,
+                        security_theorems=tuple(sec_thms),
+                        security_files=tuple(sec_files),
+                        test_file=test_paths[0] if test_paths else None,
+                        module_decls=mod_decls,
+                        test_files=tuple(test_paths),
+                        badges=badges,
+                        claims_kernel_decide=claims_kernel_decide,
+                        status=status_text,
+                        skipped=False,
+                    )
+                )
+                continue
+
             const_cell = cell_at(col_const)
             const_paths, const_idents = _extract_paths_and_idents(root, md_rel, const_cell)
             spec_constant = const_idents[0] if const_idents else ""
@@ -457,34 +659,34 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
                 if sf_paths:
                     spec_file = sf_paths[0]
 
-            sec_files: list[str] = []
-            sec_thms: list[str] = []
+            sec_files = []
+            sec_thms = []
             if col_thm is not None and cell_at(col_thm).lower() not in _EMPTY_CELLS:
                 sec_files, sec_thms = _extract_paths_and_idents(root, md_rel, cell_at(col_thm))
 
-            test_files: list[str] = []
+            test_files_list: list[str] = []
             vec_decls: list[str] = []
             if col_test_file is not None and cell_at(col_test_file).lower() not in _EMPTY_CELLS:
                 tf_paths, tf_idents = _extract_paths_and_idents(
                     root, md_rel, cell_at(col_test_file), allow_module_names=True
                 )
-                test_files.extend(p for p in tf_paths if p not in test_files)
+                test_files_list.extend(p for p in tf_paths if p not in test_files_list)
                 vec_decls.extend(d for d in tf_idents if d not in vec_decls)
             if col_vec_decl is not None and cell_at(col_vec_decl).lower() not in _EMPTY_CELLS:
                 vd_paths, vd_idents = _extract_paths_and_idents(root, md_rel, cell_at(col_vec_decl))
-                test_files.extend(p for p in vd_paths if p not in test_files)
+                test_files_list.extend(p for p in vd_paths if p not in test_files_list)
                 vec_decls.extend(d for d in vd_idents if d not in vec_decls)
             if col_combined is not None and cell_at(col_combined).lower() not in _EMPTY_CELLS:
                 cb_paths, cb_idents = _extract_paths_and_idents(
                     root, md_rel, cell_at(col_combined), allow_module_names=True
                 )
-                test_files.extend(p for p in cb_paths if p not in test_files)
+                test_files_list.extend(p for p in cb_paths if p not in test_files_list)
                 vec_decls.extend(d for d in cb_idents if d not in vec_decls)
 
             skipped = (
                 status_norm in _SKIP_STATUSES
                 and not spec_constant
-                and not test_files
+                and not test_files_list
                 and not vec_decls
             )
             entries.append(
@@ -492,17 +694,29 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
                     standards_file=md_rel,
                     line=row_line,
                     item=item_text,
+                    schema="vector",
                     spec_constant=spec_constant,
                     spec_file=spec_file,
                     security_theorems=tuple(sec_thms),
                     security_files=tuple(sec_files),
-                    test_file=test_files[0] if test_files else None,
+                    test_file=test_files_list[0] if test_files_list else None,
                     vector_decls=tuple(vec_decls),
+                    test_files=tuple(test_files_list),
                     status=status_text,
                     skipped=skipped,
                 )
             )
-    return entries
+
+    if recognized_tables == 0 and unmatched_table_lines and not has_optout:
+        entries.append(
+            StandardsEntry(
+                standards_file=md_rel,
+                line=unmatched_table_lines[0],
+                item="unrecognized table schema",
+                schema="schema_error",
+            )
+        )
+    return _disambiguate_entries(entries)
 
 
 def _qualify_name(namespace: tuple[str, ...], raw_name: str) -> str:
@@ -513,39 +727,71 @@ def _qualify_name(namespace: tuple[str, ...], raw_name: str) -> str:
     return raw_name
 
 
-def parse_lean_declarations(rel_path: str, text: str) -> tuple[list[LeanDecl], set[str]]:
-    """Parse top-level declarations and imported module names from masked Lean source."""
+def _path_to_module(rel_path: str) -> str:
+    return rel_path.removesuffix(".lean").replace("/", ".")
+
+
+def _module_to_path(module_name: str) -> str:
+    return module_name.replace(".", "/") + ".lean"
+
+
+def parse_lean_file(rel_path: str, text: str) -> ParsedLeanFile:
+    """Parse top-level declarations, `#guard` commands, and imports from masked Lean source."""
     _, syntax = masks(text)
     imports = set(_IMPORT_LINE_RE.findall(syntax))
+
+    # Extract `#guard` commands directly from `command_starts` so comments/strings stay masked.
+    guards: list[GuardCmd] = []
+    starts = command_starts(syntax) + [len(syntax)]
+    for start, end in zip(starts, starts[1:]):
+        chunk = syntax[start:end].lstrip()
+        if _GUARD_CMD_RE.match(chunk):
+            line_no = syntax.count("\n", 0, start) + 1
+            guards.append(GuardCmd(file=rel_path, line=line_no, expr=chunk[len("#guard"):]))
+
     decls: list[LeanDecl] = []
     for cmd in cer.commands(text):
         kw = cmd.keyword
         if kw not in _NON_SHADOW_DECL_KEYWORDS:
             continue
-        raw_name = ""
-        body = ""
         if kw == "example":
             after_kw = cmd.text[cmd.pos:]
             try:
-                _, body_start = signature_end(after_kw)
+                sig_end_off, body_start = signature_end(after_kw)
+                sig = after_kw[:sig_end_off]
                 body = after_kw[body_start:]
             except ValueError:
+                sig = after_kw
                 body = after_kw
-            full_name = ""
-            short_name = ""
-        else:
-            name, pos, split = cmd.parts()
-            raw_name = name or ""
-            if not raw_name:
-                continue
-            full_name = _qualify_name(cmd.scope.namespace, raw_name)
-            short_name = full_name.rsplit(".", 1)[-1]
-            after_name = cmd.text[pos:]
-            try:
-                _, body_start = signature_end(after_name)
-                body = after_name[body_start:]
-            except ValueError:
-                body = cmd.text[split:]
+            decls.append(
+                LeanDecl(
+                    file=rel_path,
+                    line=cmd.line,
+                    keyword=kw,
+                    name="",
+                    full_name="",
+                    short_name="",
+                    public=cmd.public,
+                    private="private" in cmd.modifiers,
+                    signature=sig,
+                    after_name=after_kw,
+                    proof_body=body,
+                )
+            )
+            continue
+
+        raw_name, pos, split = cmd.parts()
+        if not raw_name:
+            continue
+        full_name = _qualify_name(cmd.scope.namespace, raw_name)
+        short_name = full_name.rsplit(".", 1)[-1]
+        after_name = cmd.text[pos:]
+        sig = cmd.text[pos:split]
+        try:
+            _, body_start = signature_end(after_name)
+            body = after_name[body_start:]
+        except ValueError:
+            body = cmd.text[split:]
         decls.append(
             LeanDecl(
                 file=rel_path,
@@ -556,24 +802,26 @@ def parse_lean_declarations(rel_path: str, text: str) -> tuple[list[LeanDecl], s
                 short_name=short_name,
                 public=cmd.public,
                 private="private" in cmd.modifiers,
-                masked_text=cmd.text,
+                signature=sig,
+                after_name=after_name,
                 proof_body=body,
             )
         )
-    return decls, imports
+    return ParsedLeanFile(decls=decls, guards=guards, imports=imports)
 
 
 class RepoIndex:
-    """Lazy cache of parsed Lean declarations across `CslibFrontier/` and test files."""
+    """Lazy cache of parsed Lean declarations and transitive imports."""
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
-        self._file_cache: dict[str, tuple[list[LeanDecl], set[str]]] = {}
+        self._file_cache: dict[str, ParsedLeanFile] = {}
+        self._import_cache: dict[str, set[str]] = {}
         self._library_indexed = False
         self._by_short: dict[str, list[LeanDecl]] = defaultdict(list)
         self._by_full: dict[str, list[LeanDecl]] = defaultdict(list)
 
-    def load_file(self, rel_path: str) -> tuple[list[LeanDecl], set[str]] | None:
+    def load_file(self, rel_path: str) -> ParsedLeanFile | None:
         if rel_path in self._file_cache:
             return self._file_cache[rel_path]
         path = (self.root / rel_path).resolve()
@@ -583,10 +831,59 @@ class RepoIndex:
             return None
         if not path.is_file() or path.is_symlink():
             return None
-        text = path.read_text(encoding="utf-8")
-        parsed = parse_lean_declarations(rel_path, text)
+        parsed = parse_lean_file(rel_path, path.read_text(encoding="utf-8"))
         self._file_cache[rel_path] = parsed
+        self._import_cache[rel_path] = parsed.imports
         return parsed
+
+    def _load_imports_fast(self, rel_path: str) -> set[str]:
+        if rel_path in self._import_cache:
+            return self._import_cache[rel_path]
+        path = (self.root / rel_path).resolve()
+        try:
+            path.relative_to(self.root)
+        except ValueError:
+            return set()
+        if not path.is_file() or path.is_symlink():
+            return set()
+        try:
+            _, syntax = masks(path.read_text(encoding="utf-8"))
+        except ValueError:
+            return set()
+        imports = set(_IMPORT_LINE_RE.findall(syntax))
+        self._import_cache[rel_path] = imports
+        return imports
+
+    def imports_reach_module(self, start_file: str, target_file: str) -> bool:
+        """Whether `start_file` directly or transitively imports `target_file`'s Lean module."""
+        if start_file == target_file:
+            return True
+        target_mod = _path_to_module(target_file)
+        loaded = self.load_file(start_file)
+        if loaded is None:
+            return False
+        queue: deque[str] = deque(loaded.imports)
+        visited: set[str] = set()
+        while queue:
+            mod = queue.popleft()
+            if mod in visited:
+                continue
+            visited.add(mod)
+            if mod == target_mod:
+                return True
+            if mod == "CslibFrontier" and target_mod.startswith("CslibFrontier."):
+                # If root `CslibFrontier.lean` exists, walk it; otherwise treat root import as
+                # reaching all library modules (e.g., synthetic test fixtures).
+                root_agg = self.root / "CslibFrontier.lean"
+                if not root_agg.is_file():
+                    return True
+            if not mod.startswith(("CslibFrontier", "CslibFrontierTests")):
+                continue
+            mod_rel = _module_to_path(mod)
+            for nxt in self._load_imports_fast(mod_rel):
+                if nxt not in visited:
+                    queue.append(nxt)
+        return False
 
     def _ensure_library_index(self) -> None:
         if self._library_indexed:
@@ -600,10 +897,12 @@ class RepoIndex:
                 continue
             rel = path.relative_to(self.root).as_posix()
             try:
-                decls, _ = self.load_file(rel) or ([], set())
+                loaded = self.load_file(rel)
             except ValueError:
                 continue
-            for decl in decls:
+            if loaded is None:
+                continue
+            for decl in loaded.decls:
                 if decl.full_name:
                     self._by_full[decl.full_name].append(decl)
                     self._by_short[decl.short_name].append(decl)
@@ -613,9 +912,14 @@ class RepoIndex:
         name: str,
         *,
         preferred_files: tuple[str, ...] = (),
+        strict_files: bool = False,
         require_non_private: bool = True,
     ) -> list[LeanDecl]:
-        """Resolve a full or dot-suffix Lean declaration name."""
+        """Resolve a full or dot-suffix Lean declaration name.
+
+        When `strict_files=True` and `preferred_files` is non-empty, resolution is confined strictly
+        to those files and never falls back to searching unrelated modules.
+        """
         def matches(decl: LeanDecl) -> bool:
             if require_non_private and decl.private:
                 return False
@@ -626,9 +930,8 @@ class RepoIndex:
             loaded = self.load_file(rel)
             if loaded is None:
                 continue
-            decls, _ = loaded
-            found.extend(d for d in decls if matches(d))
-        if found:
+            found.extend(d for d in loaded.decls if matches(d))
+        if found or (strict_files and preferred_files):
             return found
 
         self._ensure_library_index()
@@ -641,13 +944,46 @@ def _ident_pattern(token: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![\w'.!?]){re.escape(token)}(?![\w'!?])")
 
 
-def _reference_patterns(canonical_full: str, *, short_shadowed: bool) -> list[re.Pattern[str]]:
-    """Build masked-source identifier patterns matching `canonical_full` without shadowed forms."""
-    parts = canonical_full.split(".")
-    suffixes = [".".join(parts[i:]) for i in range(len(parts))]
-    if short_shadowed:
-        suffixes = [s for s in suffixes if "." in s]
-    return [_ident_pattern(s) for s in suffixes]
+def _dot_suffixes(full_name: str) -> list[str]:
+    parts = full_name.split(".")
+    return [".".join(parts[i:]) for i in range(len(parts))]
+
+
+def _shadowed_suffixes(
+    decls: list[LeanDecl],
+    canonical_full: str,
+    *,
+    is_spec_file: bool,
+) -> set[str]:
+    """Return every dot-suffix shadowed by a local non-canonical defining declaration in `decls`."""
+    if is_spec_file:
+        return set()
+    shadowed: set[str] = set()
+    for d in decls:
+        if d.keyword not in _DEFINING_KEYWORDS or not d.full_name:
+            continue
+        # Any defining declaration in another file with a matching suffix shadows that suffix
+        # (including namespace-qualified shadows like `DemoHash.hash` and even a same-namespace
+        # redefinition `Cslib.Crypto.DemoHash.hash` in a separate file).
+        shadowed.update(_dot_suffixes(d.full_name))
+    return shadowed
+
+
+def _reference_patterns(
+    canonical_full: str, *, shadowed_suffixes: set[str]
+) -> tuple[list[re.Pattern[str]], list[re.Pattern[str]]]:
+    """Return `(valid_patterns, shadowed_hit_patterns)` for `canonical_full`.
+
+    Excludes ALL dot-suffixes matching any local non-canonical defining declaration (both bare
+    short names and namespace-qualified names like `DemoHash.hash`). `_root_.<canonical_full>`
+    remains valid unless shadowed identically by `_root_`.
+    """
+    all_suffixes = _dot_suffixes(canonical_full)
+    valid_tokens = [s for s in all_suffixes if s not in shadowed_suffixes]
+    shadowed_tokens = [s for s in all_suffixes if s in shadowed_suffixes]
+    if f"_root_.{canonical_full}" not in shadowed_suffixes:
+        valid_tokens.append(f"_root_.{canonical_full}")
+    return [_ident_pattern(s) for s in valid_tokens], [_ident_pattern(s) for s in shadowed_tokens]
 
 
 def _mentions_any(text: str, patterns: list[re.Pattern[str]]) -> bool:
@@ -659,25 +995,18 @@ def _local_helper_closure(
     canonical_full: str,
     *,
     is_spec_file: bool,
-) -> tuple[bool, set[str]]:
-    """Return `(short_shadowed, helper_names_reaching_canonical)` for a module."""
-    short = canonical_full.rsplit(".", 1)[-1]
-    shadowed = (
-        not is_spec_file
-        and any(
-            d.keyword in _DEFINING_KEYWORDS
-            and d.short_name == short
-            and d.full_name != canonical_full
-            for d in decls
-        )
-    )
-    direct_patterns = _reference_patterns(canonical_full, short_shadowed=shadowed)
+) -> tuple[set[str], set[str]]:
+    """Return `(shadowed_suffixes, helper_names_reaching_canonical)` for a module."""
+    shadowed = _shadowed_suffixes(decls, canonical_full, is_spec_file=is_spec_file)
+    direct_patterns, _ = _reference_patterns(canonical_full, shadowed_suffixes=shadowed)
+    canonical_suffixes = set(_dot_suffixes(canonical_full))
+
     helpers = [
         d for d in decls
         if d.keyword in ("def", "abbrev")
         and d.short_name
-        and not (shadowed and d.short_name == short)
         and d.full_name != canonical_full
+        and not (not is_spec_file and bool(set(_dot_suffixes(d.full_name)) & canonical_suffixes))
     ]
     reaching: set[str] = set()
     changed = True
@@ -687,9 +1016,8 @@ def _local_helper_closure(
         for helper in helpers:
             if helper.short_name in reaching:
                 continue
-            # Scan the helper's body (after its name) so self-mentions don't falsely match.
-            after_name = helper.masked_text.split(helper.name, 1)[-1] if helper.name else helper.masked_text
-            if _mentions_any(after_name, active_patterns):
+            # Use `helper.after_name` (exact offset from `cmd.parts()`), never `.split(...)`.
+            if _mentions_any(helper.after_name, active_patterns):
                 reaching.add(helper.short_name)
                 if helper.full_name != helper.short_name:
                     reaching.add(helper.full_name)
@@ -697,11 +1025,8 @@ def _local_helper_closure(
     return shadowed, reaching
 
 
-def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
-    """Verify one standards entry for single-definition spec, theorem, and `decide` test."""
-    if entry.skipped:
-        return EntryAudit(entry=entry, status="skipped")
-
+def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
+    """Verify one Schema A single-definition vector entry."""
     violations: list[Violation] = []
 
     def fail(code: str, msg: str) -> None:
@@ -724,19 +1049,23 @@ def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
     if violations:
         return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
 
-    # 1. Resolve canonical constant.
+    # 1. Resolve canonical constant (strictly inside `spec_file` when explicitly given).
     preferred_spec = (entry.spec_file,) if entry.spec_file else ()
     if entry.spec_file and index.load_file(entry.spec_file) is None:
         fail("missing_spec_file", f"spec file `{entry.spec_file}` does not exist")
         return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
 
     spec_matches = index.resolve_decl(
-        entry.spec_constant, preferred_files=preferred_spec, require_non_private=True
+        entry.spec_constant,
+        preferred_files=preferred_spec,
+        strict_files=bool(entry.spec_file),
+        require_non_private=True,
     )
     if not spec_matches:
+        where = f" in `{entry.spec_file}`" if entry.spec_file else ""
         fail(
             "unresolved_spec_constant",
-            f"canonical constant `{entry.spec_constant}` was not found as a non-private declaration",
+            f"canonical constant `{entry.spec_constant}` was not found as a non-private declaration{where}",
         )
         return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
     distinct_full = sorted({d.full_name for d in spec_matches})
@@ -749,13 +1078,15 @@ def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
 
     canonical = spec_matches[0]
     canonical_full = canonical.full_name
-    canonical_short = canonical.short_name
 
-    # 2. Verify optional security theorem(s) reference the same canonical constant.
+    # 2. Verify optional security theorem(s) reference the same canonical constant in signature.
     resolved_sec_files: list[str] = []
     for thm_name in entry.security_theorems:
         thm_matches = index.resolve_decl(
-            thm_name, preferred_files=entry.security_files, require_non_private=True
+            thm_name,
+            preferred_files=entry.security_files,
+            strict_files=bool(entry.security_files),
+            require_non_private=True,
         )
         if not thm_matches:
             fail(
@@ -768,25 +1099,25 @@ def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
             resolved_sec_files.append(thm.file)
         thm_loaded = index.load_file(thm.file)
         assert thm_loaded is not None
-        thm_decls, _ = thm_loaded
         thm_shadowed, thm_helpers = _local_helper_closure(
-            thm_decls, canonical_full, is_spec_file=(thm.file == canonical.file)
+            thm_loaded.decls, canonical_full, is_spec_file=(thm.file == canonical.file)
         )
-        pats = _reference_patterns(canonical_full, short_shadowed=thm_shadowed) + [
-            _ident_pattern(h) for h in sorted(thm_helpers)
-        ]
-        if not _mentions_any(thm.masked_text, pats):
-            if thm_shadowed and _ident_pattern(canonical_short).search(thm.masked_text):
+        direct_pats, shadow_pats = _reference_patterns(
+            canonical_full, shadowed_suffixes=thm_shadowed
+        )
+        pats = direct_pats + [_ident_pattern(h) for h in sorted(thm_helpers)]
+        if not _mentions_any(thm.signature, pats):
+            if shadow_pats and _mentions_any(thm.signature, shadow_pats):
                 fail(
                     "security_theorem_shadow_drift",
                     f"security theorem `{thm.full_name}` ({thm.file}:{thm.line}) references locally "
-                    f"shadowed `{canonical_short}` instead of canonical `{canonical_full}`",
+                    f"shadowed name instead of canonical `{canonical_full}`",
                 )
             else:
                 fail(
                     "security_theorem_drift",
                     f"security theorem `{thm.full_name}` ({thm.file}:{thm.line}) does not reference "
-                    f"canonical constant `{canonical_full}`",
+                    f"canonical constant `{canonical_full}` in its signature",
                 )
 
     # 3. Verify test module and kernel `decide` vector(s).
@@ -814,27 +1145,23 @@ def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
             violations=tuple(violations),
         )
 
-    test_decls, test_imports = test_loaded
     is_same_file = entry.test_file == canonical.file
-    if not is_same_file and not any(
-        imp == "CslibFrontier"
-        or imp.startswith(("CslibFrontier.", "Cslib."))
-        for imp in test_imports
-    ):
+    if not is_same_file and not index.imports_reach_module(entry.test_file, canonical.file):
         fail(
             "missing_library_import",
-            f"test file `{entry.test_file}` does not import any `CslibFrontier` or `Cslib` module "
-            f"providing `{canonical_full}`",
+            f"test file `{entry.test_file}` does not import `{_path_to_module(canonical.file)}` "
+            f"(directly or transitively) for `{canonical_full}`",
         )
 
     test_shadowed, test_helpers = _local_helper_closure(
-        test_decls, canonical_full, is_spec_file=is_same_file
+        test_loaded.decls, canonical_full, is_spec_file=is_same_file
     )
-    direct_pats = _reference_patterns(canonical_full, short_shadowed=test_shadowed)
+    direct_pats, shadow_pats = _reference_patterns(
+        canonical_full, shadowed_suffixes=test_shadowed
+    )
     all_pats = direct_pats + [_ident_pattern(h) for h in sorted(test_helpers)]
-    short_pat = _ident_pattern(canonical_short)
 
-    proof_decls = [d for d in test_decls if d.keyword in _PROOF_KEYWORDS]
+    proof_decls = [d for d in test_loaded.decls if d.keyword in _PROOF_KEYWORDS]
     verified_vectors: list[str] = []
 
     def check_proof_decl(decl: LeanDecl, label: str) -> bool:
@@ -857,18 +1184,18 @@ def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
                 f"vector test `{label}` ({decl.file}:{decl.line}) does not use kernel `decide`",
             )
             return False
-        if not _mentions_any(decl.masked_text, all_pats):
-            if test_shadowed and short_pat.search(decl.masked_text):
+        if not _mentions_any(decl.signature, all_pats):
+            if shadow_pats and _mentions_any(decl.signature, shadow_pats):
                 fail(
                     "two_definition_drift",
                     f"vector test `{label}` ({decl.file}:{decl.line}) calls locally shadowed "
-                    f"`{canonical_short}` instead of canonical `{canonical_full}`",
+                    f"definition instead of canonical `{canonical_full}`",
                 )
             else:
                 fail(
                     "two_definition_drift",
                     f"vector test `{label}` ({decl.file}:{decl.line}) does not reference canonical "
-                    f"constant `{canonical_full}`",
+                    f"constant `{canonical_full}` in its statement signature",
                 )
             return False
         return True
@@ -896,27 +1223,33 @@ def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
             and not _SORRY_RE.search(d.proof_body)
         ]
         matching_decide = [
-            d for d in decide_candidates if _mentions_any(d.masked_text, all_pats)
+            d for d in decide_candidates if _mentions_any(d.signature, all_pats)
         ]
         if matching_decide:
             for d in matching_decide:
                 verified_vectors.append(d.full_name or f"{d.keyword}@{d.line}")
+        elif any(_SORRY_RE.search(d.proof_body) and _mentions_any(d.signature, all_pats) for d in proof_decls):
+            fail(
+                "sorry_in_vector_test",
+                f"`{entry.test_file}` contains `sorry`/`admit` in candidate vector test(s) for `{canonical_full}`",
+            )
         elif any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
             fail(
                 "uses_native_decide",
                 f"`{entry.test_file}` uses `native_decide` rather than kernel `decide` for `{canonical_full}`",
             )
         elif decide_candidates:
-            if test_shadowed and any(short_pat.search(d.masked_text) for d in decide_candidates):
+            if shadow_pats and any(_mentions_any(d.signature, shadow_pats) for d in decide_candidates):
                 fail(
                     "two_definition_drift",
-                    f"`{entry.test_file}` shadows `{canonical_short}` locally; its `decide` test(s) "
-                    f"do not verify canonical `{canonical_full}`",
+                    f"`{entry.test_file}` locally shadows `{canonical_full}`; its `decide` test(s) "
+                    "do not verify the canonical definition",
                 )
             else:
                 fail(
                     "two_definition_drift",
-                    f"`{entry.test_file}` has `decide` test(s) but none reference canonical `{canonical_full}`",
+                    f"`{entry.test_file}` has `decide` test(s) but none reference canonical "
+                    f"`{canonical_full}` in their statement signature",
                 )
         else:
             fail(
@@ -931,8 +1264,283 @@ def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
         resolved_spec_file=canonical.file,
         resolved_security_files=tuple(resolved_sec_files),
         verified_vectors=tuple(verified_vectors),
+        verification_modes=("kernel_decide",) if verified_vectors else (),
         violations=tuple(violations),
     )
+
+
+_GENERIC_CRYPTO_DEPS = frozenset({
+    "CslibFrontier.Init",
+    "CslibFrontier.Crypto.Encoding",
+    "CslibFrontier.Crypto.Game",
+    "CslibFrontier.Crypto.Negligible",
+    "CslibFrontier.Crypto.Computational.Basic",
+    "CslibFrontier.Crypto.Computational.TwoStage",
+})
+_GENERIC_CRYPTO_PREFIXES = (
+    "CslibFrontier.Crypto.Game.",
+    "CslibFrontier.Crypto.Negligible.",
+)
+
+
+def _is_specific_crypto_dep(mod: str) -> bool:
+    if not mod.startswith(("CslibFrontier.Crypto.", "CslibFrontier.Foundations.")):
+        return False
+    if mod in _GENERIC_CRYPTO_DEPS or mod.startswith(_GENERIC_CRYPTO_PREFIXES):
+        return False
+    return True
+
+
+def _transitive_module_imports(index: RepoIndex, start_file: str) -> set[str]:
+    """Return all local `CslibFrontier*` modules reachable by imports from `start_file`."""
+    loaded = index.load_file(start_file)
+    if loaded is None:
+        return set()
+    queue: deque[str] = deque(loaded.imports)
+    visited: set[str] = set()
+    while queue:
+        mod = queue.popleft()
+        if mod in visited:
+            continue
+        visited.add(mod)
+        if not mod.startswith(("CslibFrontier", "CslibFrontierTests")):
+            continue
+        for nxt in index._load_imports_fast(_module_to_path(mod)):
+            if nxt not in visited:
+                queue.append(nxt)
+    return visited
+
+
+def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
+    """Verify one Schema B standards catalog row (multi-module / badges / kernel or `#guard`)."""
+    violations: list[Violation] = []
+
+    def fail(code: str, msg: str) -> None:
+        violations.append(
+            Violation(
+                entry_key=entry.key,
+                standards_file=entry.standards_file,
+                line=entry.line,
+                item=entry.item,
+                spec_constant=entry.spec_constant,
+                code=code,
+                message=msg,
+            )
+        )
+
+    if not entry.module_decls:
+        fail("missing_spec_file", "catalog row links no Lean spec modules")
+        return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
+
+    spec_files: list[str] = []
+    canonical_decls: list[LeanDecl] = []
+
+    # 1. Verify every paired `[Module.lean](...) (decl1, ...)` exists and resolves strictly in place.
+    for mod_rel, decl_names in entry.module_decls:
+        try:
+            loaded = index.load_file(mod_rel)
+        except ValueError as err:
+            fail("spec_parse_error", f"cannot parse `{mod_rel}`: {err}")
+            continue
+        if loaded is None:
+            fail("missing_spec_file", f"spec module `{mod_rel}` does not exist")
+            continue
+        if mod_rel not in spec_files:
+            spec_files.append(mod_rel)
+        if decl_names:
+            for dname in decl_names:
+                matches = index.resolve_decl(
+                    dname,
+                    preferred_files=(mod_rel,),
+                    strict_files=True,
+                    require_non_private=True,
+                )
+                if not matches:
+                    fail(
+                        "unresolved_spec_constant",
+                        f"declaration `{dname}` was not found as a non-private declaration in `{mod_rel}`",
+                    )
+                else:
+                    canonical_decls.append(matches[0])
+        else:
+            # Module linked without explicit declaration list: accept its public defining decls.
+            canonical_decls.extend(
+                d for d in loaded.decls if not d.private and d.full_name and d.keyword in _DEFINING_KEYWORDS
+            )
+
+    claims_test_vectors = any(b.lower() == "test vectors" for b in entry.badges) or entry.claims_kernel_decide
+
+    if not entry.test_files:
+        if claims_test_vectors:
+            fail(
+                "missing_test_file",
+                "catalog row claims `Test Vectors` / `decide` but links no `.lean` test file",
+            )
+        return EntryAudit(
+            entry=entry,
+            status="failed" if violations else "ok",
+            resolved_constant=canonical_decls[0].full_name if canonical_decls else None,
+            resolved_spec_file=spec_files[0] if spec_files else None,
+            violations=tuple(violations),
+        )
+
+    # 2. Verify every linked test file exists, imports at least one spec module (or is inline),
+    #    and check for single-definition vector correspondence without local shadowing.
+    verified_vectors: list[str] = []
+    modes_seen: set[str] = set()
+    shadow_detected: list[str] = []
+    native_decide_seen = False
+    sorry_seen = False
+
+    # Include non-private defining decls from all row spec modules as valid spec targets.
+    spec_targets: list[LeanDecl] = list(canonical_decls)
+    seen_full = {d.full_name for d in spec_targets}
+    for mod_rel in spec_files:
+        loaded = index.load_file(mod_rel)
+        if loaded is None:
+            continue
+        for d in loaded.decls:
+            if not d.private and d.full_name and d.full_name not in seen_full:
+                seen_full.add(d.full_name)
+                spec_targets.append(d)
+
+    # Precompute non-generic spec dependency modules for component test reachability checks.
+    spec_mods = {_path_to_module(sf) for sf in spec_files}
+    spec_dep_mods: set[str] = set(spec_mods)
+    for sf in spec_files:
+        for dep in _transitive_module_imports(index, sf):
+            if _is_specific_crypto_dep(dep):
+                spec_dep_mods.add(dep)
+
+    for test_rel in entry.test_files:
+        try:
+            test_loaded = index.load_file(test_rel)
+        except ValueError as err:
+            fail("test_parse_error", f"cannot parse `{test_rel}`: {err}")
+            continue
+        if test_loaded is None:
+            fail("missing_test_file", f"test file `{test_rel}` does not exist")
+            continue
+
+        is_inline = test_rel in spec_files
+        if not is_inline and spec_files:
+            reaches_spec = any(index.imports_reach_module(test_rel, sf) for sf in spec_files)
+            if not reaches_spec:
+                test_mods = _transitive_module_imports(index, test_rel)
+                if not (test_mods & spec_dep_mods):
+                    fail(
+                        "missing_library_import",
+                        f"test file `{test_rel}` does not import any of this row's spec modules "
+                        f"or their Crypto dependencies ({', '.join(_path_to_module(sf) for sf in spec_files[:3])})",
+                    )
+                    continue
+
+        proof_decls = [d for d in test_loaded.decls if d.keyword in _PROOF_KEYWORDS]
+        if any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
+            native_decide_seen = True
+
+        # Check local shadowing and vector hits against the row's spec targets.
+        for target in spec_targets:
+            t_same_file = test_rel == target.file
+            t_shadowed, t_helpers = _local_helper_closure(
+                test_loaded.decls, target.full_name, is_spec_file=t_same_file
+            )
+            direct_pats, shadow_pats = _reference_patterns(
+                target.full_name, shadowed_suffixes=t_shadowed
+            )
+            all_pats = direct_pats + [_ident_pattern(h) for h in sorted(t_helpers)]
+
+            for d in proof_decls:
+                if _SORRY_RE.search(d.proof_body):
+                    if _mentions_any(d.signature, all_pats):
+                        sorry_seen = True
+                    continue
+                if _NATIVE_DECIDE_RE.search(d.proof_body):
+                    continue
+                if _DECIDE_RE.search(d.proof_body):
+                    if _mentions_any(d.signature, all_pats):
+                        label = f"{test_rel}:{d.full_name or f'{d.keyword}@{d.line}'}"
+                        if label not in verified_vectors:
+                            verified_vectors.append(label)
+                        modes_seen.add("kernel_decide")
+                    elif shadow_pats and _mentions_any(d.signature, shadow_pats):
+                        shadow_detected.append(
+                            f"{test_rel}:{d.line} shadows `{target.full_name}`"
+                        )
+
+            for g in test_loaded.guards:
+                if _mentions_any(g.expr, all_pats):
+                    label = f"{test_rel}:#guard@{g.line}"
+                    if label not in verified_vectors:
+                        verified_vectors.append(label)
+                    modes_seen.add("interpreter_guard")
+                elif shadow_pats and _mentions_any(g.expr, shadow_pats):
+                    shadow_detected.append(
+                        f"{test_rel}:{g.line} `#guard` shadows `{target.full_name}`"
+                    )
+
+    if native_decide_seen:
+        fail("uses_native_decide", "linked test module uses `native_decide`")
+    if shadow_detected and not verified_vectors:
+        fail("two_definition_drift", "; ".join(sorted(set(shadow_detected))[:3]))
+    elif claims_test_vectors:
+        if entry.claims_kernel_decide and "kernel_decide" not in modes_seen:
+            if sorry_seen:
+                fail("sorry_in_vector_test", "candidate kernel `decide` vector test contains `sorry`/`admit`")
+            else:
+                fail(
+                    "missing_decide_proof",
+                    "catalog row cites `decide` / `decide +kernel`, but no sorry-free kernel "
+                    "`decide` proof referencing a row spec constant was found",
+                )
+        elif not verified_vectors:
+            if sorry_seen:
+                fail("sorry_in_vector_test", "candidate vector test contains `sorry`/`admit`")
+            else:
+                fail(
+                    "two_definition_drift",
+                    "catalog row claims `Test Vectors`, but no `decide` or `#guard` check in its "
+                    "test files references any non-shadowed constant from its spec modules",
+                )
+
+    return EntryAudit(
+        entry=entry,
+        status="failed" if violations else "ok",
+        resolved_constant=canonical_decls[0].full_name if canonical_decls else None,
+        resolved_spec_file=spec_files[0] if spec_files else None,
+        verified_vectors=tuple(verified_vectors),
+        verification_modes=tuple(sorted(modes_seen)),
+        violations=tuple(violations),
+    )
+
+
+def audit_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
+    """Verify one standards entry (vector schema, catalog schema, or schema error)."""
+    if entry.schema == "schema_error":
+        return EntryAudit(
+            entry=entry,
+            status="failed",
+            violations=(
+                Violation(
+                    entry_key=entry.key,
+                    standards_file=entry.standards_file,
+                    line=entry.line,
+                    item=entry.item,
+                    spec_constant="",
+                    code="unrecognized_standards_schema",
+                    message=(
+                        f"`{entry.standards_file}` contains Markdown table(s) but none match a "
+                        "recognized standards vector or catalog header schema (add expected "
+                        "headers or `<!-- single-def-vectors: catalog-only -->`)"
+                    ),
+                ),
+            ),
+        )
+    if entry.skipped:
+        return EntryAudit(entry=entry, status="skipped")
+    if entry.schema == "catalog":
+        return _audit_catalog_entry(index, entry)
+    return _audit_vector_entry(index, entry)
 
 
 def load_baseline(path: Path) -> dict[str, dict[str, str]]:
@@ -997,12 +1605,17 @@ def audit_repository(
 
     def _entry_sig(e: StandardsEntry) -> tuple:
         return (
+            e.schema,
             e.spec_constant,
             e.spec_file,
             e.security_theorems,
             e.security_files,
             e.test_file,
             e.vector_decls,
+            e.module_decls,
+            e.test_files,
+            e.badges,
+            e.claims_kernel_decide,
             e.skipped,
         )
 
@@ -1025,10 +1638,12 @@ def audit_repository(
                     lean_related.add(entry.spec_file)
                 if result.resolved_spec_file:
                     lean_related.add(result.resolved_spec_file)
+                lean_related.update(m for m, _ in entry.module_decls)
                 lean_related.update(entry.security_files)
                 lean_related.update(result.resolved_security_files)
                 if entry.test_file:
                     lean_related.add(entry.test_file)
+                lean_related.update(entry.test_files)
                 lean_touched = bool(lean_related.intersection(touched))
                 row_touched = entry.standards_file in touched and _entry_sig(entry) not in base_sigs
                 if not (lean_touched or row_touched):
@@ -1041,6 +1656,7 @@ def audit_repository(
                     resolved_spec_file=result.resolved_spec_file,
                     resolved_security_files=result.resolved_security_files,
                     verified_vectors=result.verified_vectors,
+                    verification_modes=result.verification_modes,
                     violations=result.violations,
                 )
             audits.append(result)
@@ -1083,6 +1699,7 @@ def build_json_payload(
         "entries": [
             {
                 "key": a.entry.key,
+                "schema": a.entry.schema,
                 "standards_file": a.entry.standards_file,
                 "line": a.entry.line,
                 "item": a.entry.item,
@@ -1091,8 +1708,10 @@ def build_json_payload(
                 "resolved_spec_file": a.resolved_spec_file,
                 "security_theorems": list(a.entry.security_theorems),
                 "test_file": a.entry.test_file,
+                "test_files": list(a.entry.test_files),
                 "vector_decls": list(a.entry.vector_decls),
                 "verified_vectors": list(a.verified_vectors),
+                "verification_modes": list(a.verification_modes),
                 "status": a.status,
                 "violations": [
                     {"code": v.code, "message": v.message} for v in a.violations

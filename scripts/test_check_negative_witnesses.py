@@ -65,31 +65,47 @@ class NegativeWitnessesTests(unittest.TestCase):
         code, _, err = self.run_main("--base", self.base_sha)
         self.assertEqual((code, err), (0, ""))
 
-    def test_unwitnessed_new_game_fails_and_direct_attacks_pass(self) -> None:
-        self.write(
-            "CslibFrontier/Crypto/NewScheme/Security.lean",
-            HEADER
-            + "def toyForgingGame (adv : Nat) : Game := PMF.pure false\n"
-            + "-- Reduction upper bound with `0 < n` hypothesis and `=> 0` lambda must NOT satisfy check!\n"
-            + "theorem toyForgingGame_le (hn : 0 < n) :\n"
-            + "    Game.succProbability (toyForgingGame n) ≤ Game.succProbability (otherGame n) := rfl\n"
-            + "theorem toyForgingGame_zero_collapse :\n"
-            + "    Game.SuccWithin (fun a _ => toyForgingGame a) Within (fun _ _ => 0) := rfl\n"
-            + "theorem toyForgingGame_sorry : Game.succProbability (toyForgingGame 0) = 1 := by sorry\n"
-            + "end Cslib.Crypto.Demo\n",
-        )
-        code, _, err = self.run_main("--base", self.base_sha)
-        self.assertEqual(code, 1)
-        self.assertIn("toyForgingGame", err)
+    def test_rejects_false_positive_non_witness_probes(self) -> None:
+        false_probes = [
+            "theorem p_forall_gt : ∀ n > 0, toyForgingGame n = toyForgingGame n := fun _ _ => rfl",
+            "theorem p_forall_ne : ∀ x ≠ 0, toyForgingGame x = toyForgingGame x := fun _ _ => rfl",
+            "theorem p_sum_one : ∑ b, toyForgingGame 0 b = 1 := rfl",
+            "theorem p_exists_upper : ∃ c > 0, Game.succProbability (toyForgingGame 0) ≤ c := rfl",
+            "theorem p_sub_zero : Game.succProbability (toyForgingGame 0) = 1 - 1 := rfl",
+            "theorem p_decide_wrap : decide (Game.succProbability (toyForgingGame 0) = 1) = true := rfl",
+            "theorem p_paren_imp : ((hn : 0 < n) → Game.succProbability (toyForgingGame n) ≤ 1) := rfl",
+            "theorem p_let_upper : let c := 1; Game.succProbability (toyForgingGame c) ≤ 1 := rfl",
+            "theorem p_set_neg : {b | ¬ b = true} = {false} ∧ Game.succProbability (toyForgingGame 0) ≤ 1 := rfl",
+            "theorem p_reduction (hn : 0 < n) : Game.succProbability (toyForgingGame n) ≤ Game.succProbability (otherGame n) := rfl",
+            "theorem p_zero_collapse : Game.SuccWithin (fun a _ => toyForgingGame a) Within (fun _ _ => 0) := rfl",
+            "theorem p_body_only_neg : ¬ False := by let _ := toyForgingGame 0; exact id",
+            "theorem p_sorry : Game.succProbability (toyForgingGame 0) = 1 := by sorry",
+        ]
+        # Verify EVERY probe individually AND all together fail to witness `toyForgingGame`.
+        for probe in false_probes:
+            with self.subTest(probe=probe):
+                self.write(
+                    "CslibFrontier/Crypto/NewScheme/Security.lean",
+                    HEADER
+                    + "def toyForgingGame (adv : Nat) : Game := PMF.pure false\n"
+                    + probe + "\n"
+                    + "end Cslib.Crypto.Demo\n",
+                )
+                code, _, err = self.run_main("--base", self.base_sha)
+                self.assertEqual(code, 1, f"probe falsely witnessed game: {probe}")
+                self.assertIn("toyForgingGame", err)
 
-        # Each checked attack form satisfies the check.
+    def test_valid_direct_attacks_and_inline_examples_pass(self) -> None:
         attack_theorems = [
             "theorem attack_eq_one : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem attack_forall_eq_one : ∀ n > 0, Game.succProbability (toyForgingGame n) = 1 := fun _ _ => rfl",
+            "theorem attack_exists_eq_one : ∃ a, Game.advantage (toyForgingGame a) (PMF.pure false) = 1 := rfl",
             "theorem attack_gt_zero : Game.succProbability (toyForgingGame 0) > 0 := rfl",
             "theorem attack_lt_zero : 0 < Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
             "theorem attack_ne_zero : Game.succProbability (toyForgingGame 0) ≠ 0 := rfl",
             "theorem attack_lower : 1 / 2 ≤ Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
             "theorem attack_pure : toyForgingGame 0 = PMF.pure true := rfl",
+            "theorem attack_conj : True ∧ ¬ Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) := rfl",
             "private example : Game.succProbability (toyForgingGame 0) = 1 := rfl",
         ]
         for thm in attack_theorems:
@@ -105,7 +121,7 @@ class NegativeWitnessesTests(unittest.TestCase):
                 self.assertEqual((code, err), (0, ""))
                 self.assertIn("passed", out)
 
-    def test_linked_predicate_refutation_in_test_file_passes_and_unrelated_test_rejected(self) -> None:
+    def test_linked_predicate_refutation_and_import_all_variants(self) -> None:
         self.write(
             "CslibFrontier/Crypto/Alpha/Security.lean",
             "module\n"
@@ -115,7 +131,7 @@ class NegativeWitnessesTests(unittest.TestCase):
             "def AlphaSecure (s : Nat) : Prop := Game.Indistinguishable (fun _ => ProbComp.eval (realExperiment s)) (fun _ => PMF.pure false)\n"
             "end Cslib.Crypto.Alpha\n",
         )
-        # Unrelated test file mentioning a generic `realExperiment` without importing Alpha must NOT satisfy Alpha.
+        # Unrelated test file mentioning generic `realExperiment` without importing Alpha must NOT pass.
         self.write(
             "CslibFrontierTests/Crypto/Unrelated.lean",
             "module\n"
@@ -126,30 +142,39 @@ class NegativeWitnessesTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Cslib.Crypto.Alpha.realExperiment", err)
 
-        # Adding a test file importing Alpha and refuting AlphaSecure satisfies the check.
-        self.write(
-            "CslibFrontierTests/Crypto/AlphaSecurity.lean",
-            "module\n"
-            "import CslibFrontier.Crypto.Alpha.Security\n"
-            "open Cslib.Crypto.Alpha\n"
-            "theorem not_alphaSecure_zero : ¬ AlphaSecure 0 := by intro h; exact h\n",
-        )
-        code, out, err = self.run_main("--base", self.base_sha)
-        self.assertEqual((code, err), (0, ""))
-        self.assertIn("passed", out)
+        # Standard and `import all` forms in the Alpha test file all satisfy the check.
+        for imp_line in (
+            "import CslibFrontier.Crypto.Alpha.Security",
+            "import all CslibFrontier.Crypto.Alpha.Security",
+            "public import all CslibFrontier.Crypto.Alpha.Security",
+            "meta import all CslibFrontier.Crypto.Alpha.Security",
+        ):
+            with self.subTest(imp_line=imp_line):
+                self.write(
+                    "CslibFrontierTests/Crypto/AlphaSecurity.lean",
+                    f"module\n{imp_line}\n"
+                    "open Cslib.Crypto.Alpha\n"
+                    "theorem not_alphaSecure_zero : ¬ AlphaSecure 0 := by intro h; exact h\n",
+                )
+                code, out, err = self.run_main("--base", self.base_sha)
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("passed", out)
 
-    def test_annotations_verified_refs_and_exemptions(self) -> None:
+    def test_annotations_require_real_distinct_witness_theorem(self) -> None:
         self.write(
             "CslibFrontierTests/Crypto/RefTest.lean",
             "module\n"
-            "theorem checked_attack : True := trivial\n"
-            "theorem sorry_attack : True := by sorry\n",
+            "import CslibFrontier.Crypto.RefDemo.Security\n"
+            "theorem real_attack : Game.succProbability (Cslib.Crypto.Demo.annotatedGame) = 1 := rfl\n"
+            "theorem vacuous_true : True := trivial\n"
+            "theorem other_attack : Game.succProbability (otherGame 0) = 1 := rfl\n"
+            "theorem sorry_attack : Game.succProbability (Cslib.Crypto.Demo.badRefGame) = 1 := by sorry\n",
         )
-        # Valid reference passes.
+        # Valid non-vacuous theorem reference + documented exemption pass.
         self.write(
             "CslibFrontier/Crypto/RefDemo/Security.lean",
             HEADER
-            + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean checked_attack\n"
+            + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean real_attack\n"
             + "def annotatedGame : Game := PMF.pure false\n"
             + "-- negative-witness: exempt (paired ideal world witnessed via real game)\n"
             + "def idealGame : Game := PMF.pure false\n"
@@ -159,10 +184,17 @@ class NegativeWitnessesTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("passed", out)
 
-        # Reference pointing to a sorry-ed theorem or missing theorem fails.
+        # Self-reference, vacuous `True := trivial`, unrelated attack, sorry-ed target, empty exempt,
+        # and string decoy must ALL fail!
         self.write(
             "CslibFrontier/Crypto/RefDemo/Security.lean",
             HEADER
+            + "-- negative-witness: selfRefGame\n"
+            + "def selfRefGame : Game := PMF.pure false\n"
+            + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean vacuous_true\n"
+            + "def vacuousRefGame : Game := PMF.pure false\n"
+            + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean other_attack\n"
+            + "def unrelatedRefGame : Game := PMF.pure false\n"
             + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean sorry_attack\n"
             + "def badRefGame : Game := PMF.pure false\n"
             + "-- negative-witness: exempt ()\n"
@@ -173,21 +205,33 @@ class NegativeWitnessesTests(unittest.TestCase):
         )
         code, _, err = self.run_main("--base", self.base_sha)
         self.assertEqual(code, 1)
-        self.assertIn("invalid_ref", err)
-        self.assertIn("badRefGame", err)
-        self.assertIn("emptyExemptGame", err)
-        self.assertIn("stringDecoyGame", err)
+        for name in (
+            "selfRefGame",
+            "vacuousRefGame",
+            "unrelatedRefGame",
+            "badRefGame",
+            "emptyExemptGame",
+            "stringDecoyGame",
+        ):
+            self.assertIn(name, err)
 
-    def test_ignores_non_game_helpers_private_defs_and_game_framework(self) -> None:
+    def test_ignores_non_game_helpers_private_defs_internal_file_and_game_framework(self) -> None:
         self.write(
             "CslibFrontier/Crypto/Game/Helper.lean",
             HEADER + "def helperGame : Game := PMF.pure false\nend Cslib.Crypto.Demo\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Internal.lean",
+            HEADER + "def internalFileGame : Game := PMF.pure false\nend Cslib.Crypto.Demo\n",
         )
         self.write(
             "CslibFrontier/Crypto/NonGames/Helpers.lean",
             HEADER
             + "private def privateGame : Game := PMF.pure false\n"
             + "def myDistinguisher : Experiment := pure true\n"
+            + "def myDist : Experiment := pure true\n"
+            + "def myStage : Experiment := pure true\n"
+            + "def myBody : Experiment := pure true\n"
             + "def myAdversary : Experiment := pure true\n"
             + "def myGameRounds : ℕ := 4\n"
             + "def myGameType : Type := Bool\n"

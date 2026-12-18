@@ -116,7 +116,126 @@ class SingleDefVectorsTests(unittest.TestCase):
             ["vec_empty", "vec_helper"],
         )
 
-    def test_catches_two_definition_drift_toy_copy(self) -> None:
+    def test_standards_catalog_schema_and_unrecognized_schema_error(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoSBox.lean",
+            "module\n"
+            "public section\n"
+            "namespace Cslib.Crypto.DemoAES\n"
+            "def sbox (b : Nat) : Nat := b\n"
+            "theorem sbox_eq_table : sbox 0 = 0 := by decide +kernel\n"
+            "end Cslib.Crypto.DemoAES\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/DemoGuard.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "open Cslib.Crypto.DemoHash\n"
+            "#guard hash [1, 2] == 2\n",
+        )
+        # Realistic catalog schema matching results/standards-{nist,ietf-cfrg,c2sp}.md.
+        self.write(
+            "results/standards-catalog.md",
+            "# Standards Catalog\n\n"
+            "## Coverage Summary\n\n"
+            "| Standard & Spec Revision | Primitive & Coverage | Lean Modules & Key Declarations "
+            "| Test Vectors / Witnesses | Security Game & Reduction Theorem | Hardness Assumption | Assurance Badges |\n"
+            "|---|---|---|---|---|---|---|\n"
+            "| **Demo-Hash** | Hash | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) "
+            "(`hash`, `hash_collision_bound`) | [DemoGuard.lean](../CslibFrontierTests/Crypto/DemoGuard.lean) "
+            "(interpreter `#guard` vectors) | `hash_collision_bound` | None | Spec & Wire, Test Vectors |\n"
+            "| **Demo-AES** | S-Box | [DemoSBox.lean](../CslibFrontier/Crypto/Primitives/DemoSBox.lean) "
+            "(`DemoAES.sbox`, `sbox_eq_table`) | Kernel-exhaustive `decide +kernel` proofs directly in "
+            "[DemoSBox.lean](../CslibFrontier/Crypto/Primitives/DemoSBox.lean) | `sbox_eq_table` | None | Spec & Wire, Test Vectors |\n"
+            "| **Demo-Open** | Draft | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) "
+            "(`hash`) | — (no dedicated test file yet) | Open | None | Spec & Wire |\n",
+        )
+        code, out, err = self.run_main("--base", self.base_sha, "--json")
+        self.assertEqual((code, err), (0, ""))
+        payload = json.loads(out)
+        self.assertEqual(payload["summary"]["entries_checked"], 3)
+        self.assertEqual(payload["summary"]["ok_entries"], 3)
+        self.assertEqual(payload["entries"][0]["verification_modes"], ["interpreter_guard"])
+        self.assertEqual(payload["entries"][1]["verification_modes"], ["kernel_decide"])
+
+        # Catalog row claiming `decide +kernel` when only `#guard` exists must fail.
+        self.write(
+            "results/standards-catalog-bad-decide.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **Bad** | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) (`hash`) "
+            "| `decide +kernel` in [DemoGuard.lean](../CslibFrontierTests/Crypto/DemoGuard.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("missing_decide_proof", err)
+        (self.root / "results/standards-catalog-bad-decide.md").unlink()
+
+        # Unrecognized table schema must NOT silently exit 0 with 0 verified.
+        self.write(
+            "results/standards-unknown.md",
+            "| Weird Col A | Weird Col B |\n"
+            "|---|---|\n"
+            "| foo | bar |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized_standards_schema", err)
+
+        # Explicit opt-out comment allows a catalog-only file cleanly.
+        self.write(
+            "results/standards-unknown.md",
+            "<!-- single-def-vectors: catalog-only -->\n"
+            "| Weird Col A | Weird Col B |\n"
+            "|---|---|\n"
+            "| foo | bar |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
+
+    def test_import_all_variants_and_transitive_import_reachability(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/Primitives/Other.lean",
+            "module\npublic section\ndef otherFn (x : Nat) : Nat := x\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Primitives/Reexport.lean",
+            "module\npublic import CslibFrontier.Crypto.Primitives.DemoHash\n",
+        )
+        # Test importing ONLY an unrelated module must fail (cross-module drift guard).
+        self.write(
+            "CslibFrontierTests/Crypto/UnrelatedImport.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.Other\n"
+            "theorem vec_x : Cslib.Crypto.DemoHash.hash [] = 0 := by decide\n",
+        )
+        self.write(
+            "results/standards-imports.md",
+            "| Item | Canonical constant | Test vector |\n"
+            "|---|---|---|\n"
+            "| Cross | `Cslib.Crypto.DemoHash.hash` | [UnrelatedImport.lean](../CslibFrontierTests/Crypto/UnrelatedImport.lean) `vec_x` |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("missing_library_import", err)
+
+        # Transitive import and all Lean 4 `import all` forms pass.
+        for imp_line in (
+            "import CslibFrontier.Crypto.Primitives.Reexport",
+            "import all CslibFrontier.Crypto.Primitives.DemoHash",
+            "public import all CslibFrontier.Crypto.Primitives.DemoHash",
+            "meta import all CslibFrontier.Crypto.Primitives.DemoHash",
+        ):
+            with self.subTest(imp_line=imp_line):
+                self.write(
+                    "CslibFrontierTests/Crypto/UnrelatedImport.lean",
+                    f"module\n{imp_line}\n"
+                    "theorem vec_x : Cslib.Crypto.DemoHash.hash [] = 0 := by decide\n",
+                )
+                code, _, err = self.run_main("--base", self.base_sha)
+                self.assertEqual((code, err), (0, ""))
+
+    def test_catches_two_definition_drift_toy_copy_and_namespace_shadow(self) -> None:
         self.write(
             "CslibFrontierTests/Crypto/ToyDrift.lean",
             "module\n"
@@ -134,16 +253,19 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("two_definition_drift", err)
 
-    def test_catches_local_shadowing_drift_and_allows_qualified_call(self) -> None:
+        # Namespace-qualified local shadow (`namespace DemoHash; private def hash := 999`)
+        # must ALSO be caught when the test calls `DemoHash.hash`!
         self.write(
             "CslibFrontierTests/Crypto/ShadowDrift.lean",
             "module\n"
             "import CslibFrontier.Crypto.Primitives.DemoHash\n"
-            "private def hash (xs : List Nat) : Nat := xs.length\n"
-            "theorem vec_shadow : hash [1, 2] = 2 := by decide\n",
+            "namespace DemoHash\n"
+            "private def hash (xs : List Nat) : Nat := 999\n"
+            "end DemoHash\n"
+            "theorem vec_shadow : DemoHash.hash [1, 2] = 999 := by decide\n",
         )
         self.write(
-            "results/standards-shadow.md",
+            "results/standards-drift.md",
             "| Item | Canonical constant | Test vector |\n"
             "|---|---|---|\n"
             "| Shadow | `Cslib.Crypto.DemoHash.hash` "
@@ -154,17 +276,90 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertIn("two_definition_drift", err)
         self.assertIn("locally shadowed", err)
 
-        # Qualifying the canonical constant bypasses the local shadow legitimately.
+        # Explicit non-shadowed qualification (`_root_.Cslib.Crypto.DemoHash.hash`) passes.
         self.write(
             "CslibFrontierTests/Crypto/ShadowDrift.lean",
             "module\n"
             "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "namespace DemoHash\n"
             "private def hash (xs : List Nat) : Nat := 999\n"
-            "theorem vec_shadow : Cslib.Crypto.DemoHash.hash [1, 2] = 2 := by decide\n",
+            "end DemoHash\n"
+            "theorem vec_shadow : _root_.Cslib.Crypto.DemoHash.hash [1, 2] = 2 := by decide\n",
         )
         code, out, err = self.run_main("--base", self.base_sha)
         self.assertEqual((code, err), (0, ""))
         self.assertIn("passed", out)
+
+    def test_rejects_decl_name_and_dead_proof_body_bypasses_and_handles_short_helper_name(self) -> None:
+        self.write(
+            "CslibFrontierTests/Crypto/Bypasses.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "open Cslib.Crypto.DemoHash\n"
+            "theorem hash : 1 = 1 := by decide\n"
+            "theorem dead_let : 1 = 1 := by\n"
+            "  let _ := hash\n"
+            "  decide\n"
+            "-- Single-letter helper `f` (substring of `def`) legitimately reaches `hash`.\n"
+            "private def f : Bool := hash [] == 0\n"
+            "theorem vec_f : f = true := by decide\n",
+        )
+        self.write(
+            "results/standards-bypasses.md",
+            "| Item | Canonical constant | Test vector |\n"
+            "|---|---|---|\n"
+            "| DeclName | `Cslib.Crypto.DemoHash.hash` | [Bypasses.lean](../CslibFrontierTests/Crypto/Bypasses.lean) `hash` |\n"
+            "| DeadLet | `Cslib.Crypto.DemoHash.hash` | [Bypasses.lean](../CslibFrontierTests/Crypto/Bypasses.lean) `dead_let` |\n"
+            "| ShortHelper | `Cslib.Crypto.DemoHash.hash` | [Bypasses.lean](../CslibFrontierTests/Crypto/Bypasses.lean) `vec_f` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("two_definition_drift"), 2)
+        self.assertNotIn("ShortHelper", err)
+
+        # Verify distinct entry keys for multiple rows referencing the same constant.
+        entries = csdv.parse_standards_text(
+            self.root,
+            "results/standards-bypasses.md",
+            (self.root / "results/standards-bypasses.md").read_text(encoding="utf-8"),
+        )
+        self.assertEqual(len({e.key for e in entries}), 3)
+
+    def test_strict_spec_file_resolution_and_file_level_sorry_code(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/Primitives/Empty.lean",
+            "module\npublic section\ndef unrelated : Nat := 0\n",
+        )
+        self.write(
+            "results/standards-strict-spec.md",
+            "| Item | Spec file | Canonical constant | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| WrongFile | [Empty.lean](../CslibFrontier/Crypto/Primitives/Empty.lean) "
+            "| `Cslib.Crypto.DemoHash.hash` | [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_spec_constant", err)
+        (self.root / "results/standards-strict-spec.md").unlink()
+
+        # File-level mode reports `sorry_in_vector_test` (not `missing_decide_proof`) when
+        # candidate tests referencing the canonical constant contain `sorry`.
+        self.write(
+            "CslibFrontierTests/Crypto/SorryOnly.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "theorem vec_s : Cslib.Crypto.DemoHash.hash [] = 0 := by sorry\n",
+        )
+        self.write(
+            "results/standards-sorry-file.md",
+            "| Item | Canonical constant | Test file |\n"
+            "|---|---|---|\n"
+            "| SorryFile | `Cslib.Crypto.DemoHash.hash` | `CslibFrontierTests/Crypto/SorryOnly.lean` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("sorry_in_vector_test", err)
+        self.assertNotIn("missing_decide_proof", err)
 
     def test_ignores_comments_and_strings_and_rejects_native_decide_and_sorry(self) -> None:
         self.write(
@@ -225,19 +420,22 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.git("commit", "-qm", "legacy broken entry")
         legacy_base = self.git("rev-parse", "HEAD").strip()
 
-        # Untouched legacy broken entry passes in ratchet mode relative to legacy_base.
         code, _, err = self.run_main("--base", legacy_base, "--standards-glob", "custom/std-*.md")
         self.assertEqual((code, err), (0, ""))
 
-        # Fails in --all mode unless baselined.
         code, _, err = self.run_main("--all", "--standards-glob", "custom/std-*.md")
         self.assertEqual(code, 1)
         self.assertIn("missing_test_file", err)
 
+        entries = csdv.parse_standards_text(
+            self.root,
+            "custom/std-alpha.md",
+            (self.root / "custom/std-alpha.md").read_text(encoding="utf-8"),
+        )
         baseline = self.write(
             "scripts/std_baseline.json",
             json.dumps({
-                "custom/std-alpha.md::Cslib.Crypto.DemoHash.hash": {
+                entries[0].key: {
                     "file": "custom/std-alpha.md",
                     "why": "tracked follow-up",
                 }
@@ -253,7 +451,6 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("1 baselined", out)
 
-        # Report mode always exits 0 even without baseline.
         code, out, err = self.run_main("--report", "--standards-glob", "custom/std-*.md")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("missing_test_file", out)
@@ -269,7 +466,6 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.git("commit", "-qm", "add clean standards file")
         clean_base = self.git("rev-parse", "HEAD").strip()
 
-        # Break the test file without touching results/standards-live.md.
         self.write(
             "CslibFrontierTests/Crypto/DemoHash.lean",
             "module\n"
@@ -298,7 +494,6 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("1 verified", out)
 
-        # Removing all library imports flags missing_library_import.
         self.write(
             "CslibFrontierTests/Crypto/AnonVec.lean",
             "module\n"

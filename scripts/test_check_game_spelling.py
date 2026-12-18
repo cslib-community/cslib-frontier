@@ -78,6 +78,13 @@ class RuleUnitTests(unittest.TestCase):
             ),
             [],
         )
+        self.assertEqual(
+            cgs.scan_text(
+                "CslibFrontier/Crypto/Internal.lean",
+                HEADER + "theorem foo (x : ℝ≥0∞) : True := trivial\nend Cslib.Crypto.Demo\n",
+            ),
+            [],
+        )
 
     def test_flags_all_four_rules_on_public_signatures(self) -> None:
         src = (
@@ -88,6 +95,10 @@ class RuleUnitTests(unittest.TestCase):
             "theorem leak_eval_toreal (g : ℕ → ProbComp Bool) :\n"
             "    (ProbComp.eval (g 0) true).toReal ≤ 1 := by sorry\n"
             "theorem leak_eval_at (e : ProbComp Bool) : @ProbComp.eval Bool e true = 1 := by sorry\n"
+            "theorem leak_eval_bool_true (e : ProbComp Bool) : ProbComp.eval e Bool.true = 1 := by sorry\n"
+            "theorem leak_eval_paren_true (e : ProbComp Bool) : ProbComp.eval e (true) = 1 := by sorry\n"
+            "theorem leak_eval_proj (f : ℕ → S) : ProbComp.eval (f 0).game true = 1 := by sorry\n"
+            "theorem leak_eval_named (e : ProbComp Bool) : ProbComp.eval (α := Bool) e true = 1 := by sorry\n"
             "theorem leak_statet (f : StateT.lift p = q) : True := trivial\n"
             "noncomputable def fooAdvantage (n : ℕ) : ℝ≥0 := 0\n"
             "noncomputable abbrev advantage (n : ℕ) : ℝ≥0 := 0\n"
@@ -104,6 +115,10 @@ class RuleUnitTests(unittest.TestCase):
                 ("Cslib.Crypto.Demo.leak_eval_paren", "raw-eval-true"),
                 ("Cslib.Crypto.Demo.leak_eval_toreal", "raw-eval-true"),
                 ("Cslib.Crypto.Demo.leak_eval_at", "raw-eval-true"),
+                ("Cslib.Crypto.Demo.leak_eval_bool_true", "raw-eval-true"),
+                ("Cslib.Crypto.Demo.leak_eval_paren_true", "raw-eval-true"),
+                ("Cslib.Crypto.Demo.leak_eval_proj", "raw-eval-true"),
+                ("Cslib.Crypto.Demo.leak_eval_named", "raw-eval-true"),
                 ("Cslib.Crypto.Demo.leak_statet", "raw-statet-lift"),
                 ("Cslib.Crypto.Demo.fooAdvantage", "bespoke-advantage-def"),
                 ("Cslib.Crypto.Demo.advantage", "bespoke-advantage-def"),

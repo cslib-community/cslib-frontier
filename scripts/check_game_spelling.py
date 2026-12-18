@@ -281,8 +281,30 @@ def _is_probcomp_eval_token(tok: re.Match[str]) -> bool:
     return val == "ProbComp.eval" or val.endswith(".ProbComp.eval")
 
 
+_TRUE_TOKENS = frozenset({"true", "Bool.true", "_root_.Bool.true"})
+
+
+def _is_true_arg(tokens: list[re.Match[str]], match: dict[int, int], pos: int) -> bool:
+    """Whether the argument starting at `pos` is `true`, `Bool.true`, or parenthesized `(true)`."""
+    if pos >= len(tokens):
+        return False
+    tok = tokens[pos]
+    if tok.lastgroup == "ident":
+        return tok[0] in _TRUE_TOKENS
+    if tok.lastgroup == "open" and tok[0] == "(":
+        lo, hi = pos, match[pos]
+        if hi >= len(tokens):
+            return False
+        while lo < hi and tokens[lo].lastgroup == "open" and tokens[lo][0] == "(" and match[lo] == hi:
+            lo += 1
+            hi -= 1
+        return lo == hi and tokens[lo].lastgroup == "ident" and tokens[lo][0] in _TRUE_TOKENS
+    return False
+
+
 def has_raw_probcomp_eval_true(signature: str) -> bool:
     """Return True if `signature` (masked Lean source) contains `ProbComp.eval <prog> true`
+    (including `Bool.true`, `(true)`, field projections `(f x).game`, and named args `(α := Bool)`)
     or `(ProbComp.eval <prog>) true`, without false-firing on `ProbComp.eval (exp arg true)`."""
     if "ProbComp.eval" not in signature or "true" not in signature:
         return False
@@ -290,7 +312,6 @@ def has_raw_probcomp_eval_true(signature: str) -> bool:
     if not tokens:
         return False
     match = cer._matching(tokens)
-    # Build enclosing-open map for `(...)` groups so `(ProbComp.eval e) true` resolves in O(1).
     parent_open: dict[int, int] = {}
     stack: list[int] = []
     for idx, tok in enumerate(tokens):
@@ -308,42 +329,64 @@ def has_raw_probcomp_eval_true(signature: str) -> bool:
         if pos >= len(tokens):
             return pos
         if tokens[pos].lastgroup == "open":
-            return match[pos] + 1
-        return pos + 1
-
-    def skip_implicit_args(pos: int) -> int:
-        while pos < len(tokens) and tokens[pos].lastgroup == "open" and tokens[pos][0] in "{[⦃":
             pos = match[pos] + 1
+        else:
+            pos += 1
+        # Consume dot-chained field projections attached to the argument, e.g. `(f x).game`.
+        while (
+            pos + 1 < len(tokens)
+            and tokens[pos][0] == "."
+            and tokens[pos].start() == tokens[pos - 1].end()
+            and tokens[pos + 1].start() == tokens[pos].end()
+            and tokens[pos + 1].lastgroup in ("ident", "num")
+        ):
+            pos += 2
+        return pos
+
+    def skip_implicit_and_named_args(pos: int) -> int:
+        while pos < len(tokens) and tokens[pos].lastgroup == "open":
+            ch = tokens[pos][0]
+            if ch in "{[⦃":
+                pos = match[pos] + 1
+                continue
+            if ch == "(":
+                close = match[pos]
+                if (
+                    pos + 3 < close
+                    and tokens[pos + 1].lastgroup == "ident"
+                    and tokens[pos + 2][0] == ":"
+                    and tokens[pos + 3][0] == "="
+                    and tokens[pos + 2].end() == tokens[pos + 3].start()
+                ):
+                    pos = close + 1
+                    continue
+            break
         return pos
 
     for k, tok in enumerate(tokens):
         if not _is_probcomp_eval_token(tok):
             continue
         is_explicit_at = k > 0 and tokens[k - 1][0] == "@"
-        j = skip_implicit_args(k + 1)
+        j = skip_implicit_and_named_args(k + 1)
         if is_explicit_at:
             j = consume_arg(j)
-            j = skip_implicit_args(j)
-        # Consume the program argument passed to `ProbComp.eval`.
+            j = skip_implicit_and_named_args(j)
         if j >= len(tokens) or tokens[j].lastgroup == "close":
             continue
         prog_end = consume_arg(j)
-        if prog_end < len(tokens) and tokens[prog_end].lastgroup == "ident" and tokens[prog_end][0] == "true":
+        if _is_true_arg(tokens, match, prog_end):
             return True
 
         # Check parenthesized application `(ProbComp.eval <prog>) true` (and nested parens).
         head_idx = k - 1 if is_explicit_at else k
         open_idx = parent_open.get(head_idx)
         while open_idx is not None and tokens[open_idx][0] == "(":
-            # Only treat the parenthesized group as applying `ProbComp.eval` when it is at the
-            # head of the group and ends right after the program argument (or nested parens).
             if open_idx + 1 != head_idx:
                 break
             close_idx = match[open_idx]
             if prog_end != close_idx:
                 break
-            after_close = close_idx + 1
-            if after_close < len(tokens) and tokens[after_close].lastgroup == "ident" and tokens[after_close][0] == "true":
+            if _is_true_arg(tokens, match, close_idx + 1):
                 return True
             head_idx = open_idx
             prog_end = close_idx + 1
@@ -359,7 +402,7 @@ def _is_allowed_ennreal_bridge(rel_path: str) -> bool:
 
 
 def _is_internal_path(rel_path: str) -> bool:
-    return "Internal" in Path(rel_path).parts
+    return "Internal" in Path(rel_path).with_suffix("").parts
 
 
 def _qualify(namespace: tuple[str, ...], raw_name: str) -> str:
