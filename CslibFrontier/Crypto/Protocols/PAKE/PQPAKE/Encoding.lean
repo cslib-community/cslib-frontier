@@ -314,6 +314,10 @@ theorem encodePublicContext_injective {ctx₁ ctx₂ : PublicContext} {bs : List
 @[simp, scoped grind =] theorem xorByte_self (a : Byte) : xorByte a a = 0 :=
   Fin.ext (Nat.xor_self a.val)
 
+/-- XORing a byte with `0` on the left leaves it unchanged. -/
+@[simp, scoped grind =] theorem xorByte_zero_left (a : Byte) : xorByte 0 a = a :=
+  Fin.ext (Nat.zero_xor a.val)
+
 /-- XORing a byte with `0` on the right leaves it unchanged. -/
 @[simp, scoped grind =] theorem xorByte_zero_right (a : Byte) : xorByte a 0 = a :=
   Fin.ext (Nat.xor_zero a.val)
@@ -330,6 +334,11 @@ theorem xorByte_assoc (a b c : Byte) : xorByte (xorByte a b) c = xorByte a (xorB
 @[simp, scoped grind =] theorem xorByte_cancel_right (a b : Byte) :
     xorByte (xorByte a b) b = a := by
   rw [xorByte_assoc, xorByte_self, xorByte_zero_right]
+
+/-- Left cancellation for byte-wise XOR. -/
+@[simp, scoped grind =] theorem xorByte_cancel_left (a b : Byte) :
+    xorByte a (xorByte a b) = b := by
+  rw [← xorByte_assoc, xorByte_self, xorByte_zero_left]
 
 /-- Element-wise XOR of two byte lists (`XOR(a, b)` in §3.1 of `draft-vos-cfrg-pqpake.md`). When
 the lists have equal length, the output has that same length. -/
