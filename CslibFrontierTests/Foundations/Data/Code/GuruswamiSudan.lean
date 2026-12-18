@@ -23,8 +23,9 @@ set_option linter.privateModule false
 # Tests: Bivariate polynomial algebra and Guruswami–Sudan list decoding
 
 Exercises `CslibFrontier.Foundations.Algebra.Polynomial.Bivariate`,
-`CslibFrontier.Foundations.Data.Code.SudanInterpolant`, and
-`CslibFrontier.Foundations.Data.Code.GuruswamiSudan` via ordinary `module` imports
+`CslibFrontier.Foundations.Data.Code.SudanInterpolant`,
+`CslibFrontier.Foundations.Data.Code.GuruswamiSudan`, and
+`CslibFrontier.Computability.PolyTime.FieldOps.BivariateInterp` via ordinary `module` imports
 (without `import all`) across concrete, nonvacuous instances:
 
 1. **Positive-characteristic multiplicity vanishing (`m ≥ char F`).** Over `ZMod 2` (`m = 2`) and
@@ -580,7 +581,7 @@ example :
   exact ⟨hS0, hSnz, ⟨hnz0, le_antisymm (hSnz 1 0 hnz0) (by decide)⟩,
     ⟨hnz1, le_antisymm (hSnz 0 1 hnz1) (by decide)⟩⟩
 
-/-! ### Executable `FieldOps` interpolation over `zmodBinOps` -/
+/-! ### 8. Executable `FieldOps` interpolation over `zmodBinOps` -/
 
 /-- Executable multiplicity-`2` Guruswami–Sudan interpolation over `zmodBinOps 5` finds a nonzero
 interpolant of `(1, 1)`-weighted degree `≤ 4` with `Q(X, X + 1) = 0`, while Sudan (`m = 1`,
@@ -621,7 +622,6 @@ example :
       FieldOps.gsShiftEntry FieldOps.natCast FieldOps.pow FieldOps.zmodBinOps FieldOps.zmodOps
       Turing.MultiTapeTM.BinaryGcd.modInv
     decide
-  have h5 : Fact (Nat.Prime 5) := ⟨by decide⟩
   have hGS := FieldOps.Lawful.isInterpolant_bivariateOfCoeffs_gsInterpolant_of_lt
     (FieldOps.zmodBinOps_lawful (p := 5)) (m := 2) (d := 1) (D := 4) (pts := pts)
     (by decide) (by decide)
@@ -632,10 +632,8 @@ example :
       (Y - C (X + 1 : (ZMod 5)[X])).natDegree := by
     refine FieldOps.Lawful.natDegree_bivariateOfCoeffs_gsWeightedInterpolant_le
       (FieldOps.zmodBinOps_lawful (p := 5)) (Q' := Y - C (X + 1 : (ZMod 5)[X]))
-      (X_sub_C_ne_zero _) ?_ ?_ fun x y mult hp => ?_
+      (X_sub_C_ne_zero _) ?_ fun x y mult hp => ?_
     · exact weightedDegree_le_iff.1 ((weightedDegree_X_sub_C hdegX1).le.trans (by norm_num))
-    · rw [natDegree_X_sub_C]
-      decide
     · dsimp only [pts] at hp
       simp only [List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with ⟨_, rfl | rfl | rfl, rfl, rfl, rfl⟩ <;> rw [vanishesToOrder_one_iff] <;>
@@ -678,7 +676,6 @@ example :
       FieldOps.natCast FieldOps.pow FieldOps.zmodBinOps FieldOps.zmodOps
       Turing.MultiTapeTM.BinaryGcd.modInv
     decide
-  have h5 : Fact (Nat.Prime 5) := ⟨by decide⟩
   have hW := FieldOps.Lawful.isWeightedInterpolant_bivariateOfCoeffs_gsWeightedInterpolant
     (FieldOps.zmodBinOps_lawful (p := 5)) (d := 1) (D := 3) (pts := ptsW) (by decide)
   exact ⟨hdec.1, hdec.2, hW, hW.eval_eq_zero hpts_inj hdegX hsum⟩

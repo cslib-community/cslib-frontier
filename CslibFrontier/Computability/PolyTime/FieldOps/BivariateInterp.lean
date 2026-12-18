@@ -160,28 +160,20 @@ end Defs
 
 section EnumerationLemmas
 
-private theorem nodup_product_range (m n : ℕ) :
-    ((List.range m).flatMap fun i => (List.range n).map fun j => (j, i)).Nodup := by
+private theorem nodup_product_range_of_inj (m n : ℕ) (f : ℕ → ℕ → ℕ × ℕ)
+    (hf : ∀ i₁ j₁ i₂ j₂, f i₁ j₁ = f i₂ j₂ → i₁ = i₂ ∧ j₁ = j₂) :
+    ((List.range m).flatMap fun i => (List.range n).map fun j => f i j).Nodup := by
   refine List.nodup_flatMap.2 ⟨fun i _ => ?_, ?_⟩
-  · exact List.nodup_range.map fun a₁ a₂ h => (Prod.ext_iff.1 h).1
+  · exact List.nodup_range.map fun a₁ a₂ h => (hf i a₁ i a₂ h).2
   · refine List.nodup_range.pairwise_of_forall_ne fun i₁ _ i₂ _ hne ab h1 h2 => ?_
     simp only [List.mem_map, List.mem_range] at h1 h2
     obtain ⟨_, _, rfl⟩ := h1
     obtain ⟨_, _, h2⟩ := h2
-    exact hne (Prod.ext_iff.1 h2).2.symm
-
-private theorem nodup_product_range_fst (m n : ℕ) :
-    ((List.range m).flatMap fun i => (List.range n).map fun j => (i, j)).Nodup := by
-  refine List.nodup_flatMap.2 ⟨fun i _ => ?_, ?_⟩
-  · exact List.nodup_range.map fun a₁ a₂ h => (Prod.ext_iff.1 h).2
-  · refine List.nodup_range.pairwise_of_forall_ne fun i₁ _ i₂ _ hne ab h1 h2 => ?_
-    simp only [List.mem_map, List.mem_range] at h1 h2
-    obtain ⟨_, _, rfl⟩ := h1
-    obtain ⟨_, _, h2⟩ := h2
-    exact hne (Prod.ext_iff.1 h2).1.symm
+    exact hne (hf _ _ _ _ h2).1.symm
 
 private theorem nodup_monomialsListUpTo (d D j : ℕ) : (monomialsListUpTo d D j).Nodup :=
-  (nodup_product_range (min j D + 1) (D + 1)).filter _
+  (nodup_product_range_of_inj (min j D + 1) (D + 1) (fun b a => (a, b))
+    fun _ _ _ _ h => ⟨(Prod.ext_iff.1 h).2, (Prod.ext_iff.1 h).1⟩).filter _
 
 private theorem mem_monomialsListUpTo {d D j : ℕ} {ab : ℕ × ℕ} :
     ab ∈ monomialsListUpTo d D j ↔ ab ∈ Sudan.monomialsUpTo d D j := by
@@ -215,7 +207,7 @@ private theorem length_monomialsList (d D : ℕ) :
   rw [monomialsList, length_monomialsListUpTo, monomialsUpTo_self]
 
 private theorem nodup_multPairsList (m : ℕ) : (multPairsList m).Nodup :=
-  (nodup_product_range_fst m m).filter _
+  (nodup_product_range_of_inj m m Prod.mk fun _ _ _ _ h => Prod.ext_iff.1 h).filter _
 
 private theorem mem_multPairsList {m : ℕ} {rs : ℕ × ℕ} :
     rs ∈ multPairsList m ↔ rs ∈ GuruswamiSudan.multPairs m := by
@@ -270,14 +262,15 @@ theorem coeff_bivariateOfCoeffs {R : Type*} [Semiring R] (toRing : α → R)
     simp only [List.map_nil, ofCoeffList_nil]
 
 /-- Coefficient `(a, b)` of `bivariateOfCoeffs` under `ops.RingLawful`. -/
-theorem coeff_coeff_bivariateOfCoeffs (h : ops.RingLawful toField) (coeffs : List (List α))
-    (a b : ℕ) :
-    ((bivariateOfCoeffs toField coeffs).coeff b).coeff a =
-      toField ((coeffs.getD b []).getD a ops.zero) := by
+theorem coeff_coeff_bivariateOfCoeffs {R : Type*} [CommRing R] {toRing : α → R}
+    (h : ops.RingLawful toRing) (coeffs : List (List α)) (a b : ℕ) :
+    ((bivariateOfCoeffs toRing coeffs).coeff b).coeff a =
+      toRing ((coeffs.getD b []).getD a ops.zero) := by
   rw [coeff_bivariateOfCoeffs, coeff_ofCoeffList, ← h.toRing_zero, List.getD_map]
 
-private theorem natDegree_bivariateOfCoeffs_le (toField : α → F) (coeffs : List (List α)) :
-    (bivariateOfCoeffs toField coeffs).natDegree ≤ coeffs.length - 1 := by
+private theorem natDegree_bivariateOfCoeffs_le {R : Type*} [Semiring R] (toRing : α → R)
+    (coeffs : List (List α)) :
+    (bivariateOfCoeffs toRing coeffs).natDegree ≤ coeffs.length - 1 := by
   rcases coeffs with _ | ⟨r, rs⟩
   · simp only [bivariateOfCoeffs, List.map_nil, ofCoeffList_nil, Polynomial.natDegree_zero,
       zero_le]
@@ -287,6 +280,33 @@ private theorem natDegree_bivariateOfCoeffs_le (toField : α → F) (coeffs : Li
       omega
     rw [coeff_bivariateOfCoeffs, List.getD_eq_default _ _ hle]
     simp only [List.map_nil, ofCoeffList_nil]
+
+/-- `gsWeightedInterpolant` always has `Y`-degree at most `D`. -/
+theorem natDegree_bivariateOfCoeffs_gsWeightedInterpolant_le_bound [DecidableEq α]
+    {R : Type*} [Semiring R] (ops : FieldOps α) (toRing : α → R) (d D : ℕ)
+    (pts : List (α × α × ℕ)) :
+    (bivariateOfCoeffs toRing (ops.gsWeightedInterpolant d D pts)).natDegree ≤ D := by
+  rw [gsWeightedInterpolant]
+  dsimp only
+  cases hfind : (List.range (D + 1)).find? _ with
+  | none =>
+    rw [Option.elim_none]
+    simp only [bivariateOfCoeffs, List.map_nil, ofCoeffList_nil, Polynomial.natDegree_zero,
+      Nat.zero_le]
+  | some j =>
+    rw [Option.elim_some]
+    refine (natDegree_bivariateOfCoeffs_le toRing _).trans ?_
+    rw [packMonomialCoeffs, List.length_map, List.length_range, Nat.add_sub_cancel]
+    exact min_le_right _ _
+
+private theorem getD_map_range {β : Type*} (n i : ℕ) (f : ℕ → β) (d : β) :
+    ((List.range n).map f).getD i d = if i < n then f i else d := by
+  split_ifs with hi
+  · rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, List.length_range, hi]),
+      List.getElem_map, List.getElem_range]
+  · refine List.getD_eq_default _ _ ?_
+    simp only [List.length_map, List.length_range]
+    omega
 
 private theorem find?_zip_eq_some {l : List (ℕ × ℕ)} {cs : List α}
     (hnodup : l.Nodup) (hlen : l.length = cs.length) {i : ℕ} (hi : i < l.length) :
@@ -340,10 +360,6 @@ private theorem bivariateOfCoeffs_packMonomialCoeffs_eq_fnOfCoeffs
       Sudan.bivariateOf (Sudan.monomialsUpTo d D j)
         (fnOfCoeffs (monomialsListUpTo d D j) fun col => toField (cs.getD col.val ops.zero)) := by
   set mons := monomialsListUpTo d D j
-  set u : Fin mons.length → F := fun col => toField (cs.getD col.val ops.zero)
-  let rowFn : ℕ → List α := fun b' =>
-    (List.range (D + 1)).map fun a' =>
-      ((mons.zip cs).find? fun p => decide (p.1 = (a', b'))).elim ops.zero Prod.snd
   ext b a
   rw [coeff_coeff_bivariateOfCoeffs h, Sudan.coeff_coeff_bivariateOf]
   by_cases hm : (a, b) ∈ Sudan.monomialsUpTo d D j
@@ -352,50 +368,25 @@ private theorem bivariateOfCoeffs_packMonomialCoeffs_eq_fnOfCoeffs
     have haD : a < D + 1 := Nat.lt_succ_of_le (Sudan.mem_monomials.1 hbd.1).1
     have hbD : b < min j D + 1 :=
       Nat.lt_succ_of_le (le_min hbd.2 (Sudan.mem_monomials.1 hbd.1).2.1)
-    have hrow_b : ((List.range (min j D + 1)).map rowFn).getD b [] = rowFn b := by
-      rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, List.length_range, hbD]),
-        List.getElem_map, List.getElem_range]
-    have hcol_a : (rowFn b).getD a ops.zero =
-        ((mons.zip cs).find? fun p => decide (p.1 = (a, b))).elim ops.zero Prod.snd := by
-      dsimp only [rowFn]
-      rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, List.length_range, haD]),
-        List.getElem_map, List.getElem_range]
-    rw [packMonomialCoeffs]
-    simp only [hm, ↓reduceIte]
-    change toField ((((List.range (min j D + 1)).map rowFn).getD b []).getD a ops.zero) = _
-    rw [hrow_b, hcol_a]
     have hidx : mons.idxOf (a, b) < mons.length := List.idxOf_lt_length_iff.2 hmem
-    have hget : mons[mons.idxOf (a, b)] = (a, b) := List.getElem_idxOf hidx
     have hfind := find?_zip_eq_some (nodup_monomialsListUpTo d D j) hlen.symm hidx
-    rw [hget] at hfind
-    rw [hfind, Option.elim_some, fnOfCoeffs, dite_eq_left hmem]
-    simp only [u, List.getD_eq_getElem _ _ (hlen ▸ hidx)]
+    rw [List.getElem_idxOf hidx] at hfind
+    rw [packMonomialCoeffs, getD_map_range]
+    simp only [hm, hbD, ↓reduceIte]
+    rw [getD_map_range]
+    simp only [haD, ↓reduceIte, fnOfCoeffs, dite_eq_left hmem]
+    rw [hfind, Option.elim_some]
+    simp only [List.getD_eq_getElem _ _ (hlen ▸ hidx)]
   · have hnot : (a, b) ∉ mons := fun hc => hm (mem_monomialsListUpTo.1 hc)
-    rw [packMonomialCoeffs]
+    rw [packMonomialCoeffs, getD_map_range]
     simp only [hm, ↓reduceIte]
-    change toField ((((List.range (min j D + 1)).map rowFn).getD b []).getD a ops.zero) = 0
     by_cases hb : b < min j D + 1
-    · have hrow_b : ((List.range (min j D + 1)).map rowFn).getD b [] = rowFn b := by
-        rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, List.length_range, hb]),
-          List.getElem_map, List.getElem_range]
-      rw [hrow_b]
+    · simp only [hb, ↓reduceIte, getD_map_range]
       by_cases ha : a < D + 1
-      · have hcol_a : (rowFn b).getD a ops.zero =
-            ((mons.zip cs).find? fun p => decide (p.1 = (a, b))).elim ops.zero Prod.snd := by
-          dsimp only [rowFn]
-          rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, List.length_range, ha]),
-            List.getElem_map, List.getElem_range]
-        rw [hcol_a, find?_zip_eq_none_of_notMem hnot, Option.elim_none, h.toRing_zero]
-      · have hcol_a : (rowFn b).getD a ops.zero = ops.zero := by
-          refine List.getD_eq_default _ _ ?_
-          simp only [rowFn, List.length_map, List.length_range]
-          omega
-        rw [hcol_a, h.toRing_zero]
-    · have hrow_b : ((List.range (min j D + 1)).map rowFn).getD b [] = [] := by
-        refine List.getD_eq_default _ _ ?_
-        simp only [List.length_map, List.length_range]
-        omega
-      rw [hrow_b, List.getD_nil, h.toRing_zero]
+      · simp only [ha, ↓reduceIte]
+        rw [find?_zip_eq_none_of_notMem hnot, Option.elim_none, h.toRing_zero]
+      · simp only [ha, ↓reduceIte, h.toRing_zero]
+    · simp only [hb, ↓reduceIte, List.getD_nil, h.toRing_zero]
 
 private theorem toField_gsShiftEntry (h : ops.RingLawful toField) (x y : α) (r s a b : ℕ) :
     toField (ops.gsShiftEntry x y r s a b) =
@@ -583,23 +574,6 @@ theorem weightedDegreeLE_bivariateOfCoeffs_gsWeightedInterpolant [DecidableEq α
       (ops.length_kernelVec _ _)]
     exact Sudan.weightedDegreeLE_bivariateOf (Finset.filter_subset _ _) _
 
-/-- `gsWeightedInterpolant` always has `Y`-degree at most `D`. -/
-theorem natDegree_bivariateOfCoeffs_gsWeightedInterpolant_le_bound [DecidableEq α]
-    (ops : FieldOps α) (toField : α → F) (d D : ℕ) (pts : List (α × α × ℕ)) :
-    (bivariateOfCoeffs toField (ops.gsWeightedInterpolant d D pts)).natDegree ≤ D := by
-  rw [gsWeightedInterpolant]
-  dsimp only
-  cases hfind : (List.range (D + 1)).find? _ with
-  | none =>
-    rw [Option.elim_none]
-    simp only [bivariateOfCoeffs, List.map_nil, ofCoeffList_nil, Polynomial.natDegree_zero,
-      Nat.zero_le]
-  | some j =>
-    rw [Option.elim_some]
-    refine (natDegree_bivariateOfCoeffs_le toField _).trans ?_
-    rw [packMonomialCoeffs, List.length_map, List.length_range, Nat.add_sub_cancel]
-    exact min_le_right _ _
-
 /-- Every output of `gsWeightedInterpolant` vanishes to order at least `mult` at each
 `(x, y, mult)` in `pts`. -/
 theorem vanishesToOrder_bivariateOfCoeffs_gsWeightedInterpolant [DecidableEq α]
@@ -668,24 +642,28 @@ theorem isWeightedInterpolant_bivariateOfCoeffs_gsWeightedInterpolant [Decidable
     pts[i].1 pts[i].2.1 pts[i].2.2 (List.getElem_mem i.isLt)
 
 /-- **Least `Y`-degree minimality of `gsWeightedInterpolant`.** Every nonzero solution `Q'` of
-`(1, d)`-weighted degree at most `D` and `Y`-degree at most `D` (automatic whenever `1 ≤ d`) has
-`Y`-degree at least that of `gsWeightedInterpolant`. -/
+`(1, d)`-weighted degree at most `D` (for arbitrary `d, D : ℕ`) has `Y`-degree at least that of
+`gsWeightedInterpolant`. -/
 theorem natDegree_bivariateOfCoeffs_gsWeightedInterpolant_le [DecidableEq α]
     (h : ops.Lawful toField q) {d D : ℕ} {pts : List (α × α × ℕ)} {Q' : F[X][Y]}
-    (hQ0 : Q' ≠ 0) (hQwd : Sudan.WeightedDegreeLE d D Q') (hQdeg : Q'.natDegree ≤ D)
+    (hQ0 : Q' ≠ 0) (hQwd : Sudan.WeightedDegreeLE d D Q')
     (hQvan : ∀ x y mult, (x, y, mult) ∈ pts → VanishesToOrder mult (toField x) (toField y) Q') :
     (bivariateOfCoeffs toField (ops.gsWeightedInterpolant d D pts)).natDegree ≤ Q'.natDegree := by
-  have hok := kernelVec_ne_zero_of_bivariate_sol h pts hQ0 hQwd (le_min le_rfl hQdeg)
-    (fun p hp => hQvan p.1 p.2.1 p.2.2 hp)
-  obtain ⟨j, hj_le, hj_eq⟩ := find?_gsWeightedInterpolant_some_of_ok h d D pts hQdeg hok
-  have hdeg_j : (bivariateOfCoeffs toField (ops.gsWeightedInterpolant d D pts)).natDegree ≤ j := by
-    rw [gsWeightedInterpolant]
-    dsimp only
-    rw [hj_eq, Option.elim_some]
-    refine (natDegree_bivariateOfCoeffs_le toField _).trans ?_
-    rw [packMonomialCoeffs, List.length_map, List.length_range, Nat.add_sub_cancel]
-    exact min_le_left _ _
-  exact hdeg_j.trans hj_le
+  by_cases hQdeg : Q'.natDegree ≤ D
+  · have hok := kernelVec_ne_zero_of_bivariate_sol h pts hQ0 hQwd (le_min le_rfl hQdeg)
+      (fun p hp => hQvan p.1 p.2.1 p.2.2 hp)
+    obtain ⟨j, hj_le, hj_eq⟩ := find?_gsWeightedInterpolant_some_of_ok h d D pts hQdeg hok
+    have hdeg_j :
+        (bivariateOfCoeffs toField (ops.gsWeightedInterpolant d D pts)).natDegree ≤ j := by
+      rw [gsWeightedInterpolant]
+      dsimp only
+      rw [hj_eq, Option.elim_some]
+      refine (natDegree_bivariateOfCoeffs_le toField _).trans ?_
+      rw [packMonomialCoeffs, List.length_map, List.length_range, Nat.add_sub_cancel]
+      exact min_le_left _ _
+    exact hdeg_j.trans hj_le
+  · have hbd := natDegree_bivariateOfCoeffs_gsWeightedInterpolant_le_bound ops toField d D pts
+    omega
 
 /-- **Uniform Guruswami–Sudan executable interpolation correctness.** Whenever
 `|pts| * (m * (m + 1) / 2) < #(Sudan.monomials d D)`, `gsInterpolant` produces a valid
