@@ -80,9 +80,10 @@ noncomputable def parityCNF [Fintype κ] [DecidableEq V] (b : Bool) : CNF V :=
 variable {G}
 
 /-- **Consistent swaps extend** (after [HeckettCostaWaldchen2026, Section 3.5, and Section 4.1,
-Lemma 1]). The source uses its graph `G` and bound `N/100`. Here any graph and bound `L` suffice
-if every set of more than `r` and at most `2 r` constraints has an odd boundary of at least `L`
-variables. A consistent swap on fewer than `L` variables then extends to any further variable. -/
+Lemma 1]). The source states this for its own graph, with the bound `N/100`. Here any graph
+and any bound `L` suffice if every set of more than `r` and at most `2 r` constraints has an odd
+boundary of at least `L` variables. A consistent swap on fewer than `L` variables then extends to
+any further variable. -/
 theorem ConsistentSwap.exists_extend {r L : ℕ}
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
     {σ : V → Bool} [DecidableEq V] {W : Finset V} (hσ : ConsistentSwap G r σ W) (hW : #W < L)

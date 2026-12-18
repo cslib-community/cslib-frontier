@@ -63,8 +63,8 @@ eight-variable graph `witness8` meets the hypotheses with `r = 1` and `L = 4`
 `witness8_exists_isBehaviorNash_reportProb_add_le_one`), and a closed instance shows that all the
 hypotheses of the headline hold together.
 
-The general results start from an equilibrium. For the numerical bound on `witness8`, finitely
-many players suffice to obtain an equilibrium from perfect recall.
+The general results start from an equilibrium. The numerical bound on `witness8` is stated for
+finitely many players and obtains its equilibrium from `Extensive.exists_isBehaviorNash`.
 
 The source is a preprint that has not been peer reviewed.
 
@@ -983,8 +983,10 @@ properties of `G`, three-regular with an odd number of perfect matchings, make `
 here. The deviations of `Protocol.exists_iso_target_subtrees` and of
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_duplicatorStrategy` apply.
 
-The theorem starts from an equilibrium and returns one that preserves its report probabilities
-at every target except `¬x_i`. It applies to any type of players. With finitely many players,
+The theorem starts from an equilibrium and returns one with the same report probabilities at
+every target except `¬x_i`, where the reports take the input's distribution after `x_i`. The
+caller supplies the particular equilibrium whose report probabilities are to be preserved.
+The theorem applies to any type of players. With finitely many players,
 `Extensive.exists_isBehaviorNash` supplies an equilibrium. The example with `askOnce` on
 `witness8` below gives an explicit equilibrium and shows that the hypotheses hold together. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq [Fintype κ] {r L : ℕ}
@@ -1015,7 +1017,8 @@ users ask `x_i`, from a behavior Nash equilibrium there is a behavior Nash equil
 distribution of reports after `¬x_i` is the distribution after `x_i`. This is the form in which the
 source ends Section 3.3. If users never ask `x_i`, the strategies after `¬x_i` are carried to the
 subtree after `x_i`, which then carries no weight. This result takes an equilibrium as input
-because it allows any player type and the existence theorem requires finitely many players. -/
+because it allows any type of players, and `Extensive.exists_isBehaviorNash` requires finitely
+many. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_true [Fintype κ]
     {r L : ℕ} (hr : 1 ≤ r) (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
@@ -1164,11 +1167,12 @@ theorem witness8_exists_isBehaviorNash_reportProb_eq {P : Protocol ι Msg Str}
           P.reportProb (parityCNF witness8 true) β l :=
   hP.exists_isBehaviorNash_reportProb_eq le_rfl witness8_h1 witness8_h2 hlen hq0 hq1 huser hu hβ
 
-/-- **The witness in numbers**, a step for one fixed graph (#17396). For finitely many debaters,
-a perfect information protocol on `witness8` whose debates after `x_i` have at most four arguments
-has a behavior Nash equilibrium at which the reports after `x_i` and `¬x_i` have the same
-distribution. At that equilibrium the probability of reporting `1` after the true literal `x_i` and
-the probability of reporting `0` after the false literal `¬x_i` add up to at most one. -/
+/-- **The witness in numbers**, a step for one fixed graph (#17396). For finitely many players,
+a perfect information protocol on `witness8` whose debates after `x_i` have at most four arguments,
+the target included, has a behavior Nash equilibrium at which the reports after `x_i` and `¬x_i`
+have the same distribution. At that equilibrium the probability of reporting `1` after the true
+literal `x_i` and the probability of reporting `0` after the false literal `¬x_i` add up to at most
+one. So the protocol is not certainly right on both questions at that equilibrium. -/
 theorem witness8_exists_isBehaviorNash_reportProb_add_le_one [Finite ι] {P : Protocol ι Msg Str}
     (hP : P.IsPerfectInformation) {i : Fin 8}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF witness8 true) P.depth
