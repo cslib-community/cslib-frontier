@@ -19,7 +19,7 @@ it reports success exactly when the rejection flag is clear and no job remains o
 ## Main results
 
 * `readPairData_fields` and `tapeStep_handler`: connect the literal loads with the writer state.
-* `tapeData_counters` tracks the input address, remaining pairs and constant registers.
+* `tapeData_counters`: track the input address, remaining pairs and constant registers.
 * `writeTapeCode_exec`: the complete fixed loop including its terminal verdict.
 -/
 
@@ -74,7 +74,7 @@ noncomputable def tapeStep (x : Data 23) : Data 23 :=
 
 private theorem readPair_exec (w : ℕ) (x : Data 23) (h₁ : x.regs one = 1)
     (hfit : Fits w (x.regs address + 2)) : Exec w readPair x (readPairData x) 4 := by
-  have hfit₁ := hfit.of_le (show x.regs address + 1 ≤ x.regs address + 2 by omega)
+  have hfit₁ := hfit.of_le (Nat.le_succ (x.regs address + 1))
   have ha : x.regs address + 1 + 1 = x.regs address + 2 := by omega
   refine WP.Exact.exec ?_
   wram_exec [readPair, h₁, hfit, hfit₁, ha]
@@ -90,7 +90,7 @@ private theorem afterDispatch_reg (x : Data 23) {i : Fin 23} (hi : 19 ≤ i.val)
   Function.extend_apply' _ _ i (outside i hi)
 
 /-- The physical address and arithmetic bounds needed to read and check the next pair. -/
-structure TapeBounds (w h : ℕ) (x : Data 23) : Prop where
+private structure TapeBounds (w h : ℕ) (x : Data 23) : Prop where
   /-- The input counter is positive. -/
   nonempty : 0 < x.regs remaining
   /-- The input cursor can advance by two cells. -/
@@ -120,7 +120,7 @@ private theorem tapeBody_exec (w h : ℕ) (x : Data 23) (hb : TapeBounds w h x) 
   have hs := hb.count.of_le (Nat.sub_le (x.regs remaining) 1)
   have hz : Exec w decrement (afterDispatch x) (tapeStep x) 1 := by
     refine WP.Exact.exec ?_
-    wram_exec [decrement, h₁, hm, hs, hb.nonempty]
+    wram_exec [decrement, h₁, hm, hs]
     · rfl
     · exact hb.nonempty
   have he := hr.within.seq (hd.seq hz.within)
@@ -178,10 +178,12 @@ theorem tapeStep_handler (x : Data 23) :
 private theorem tapeStep_counters (x : Data 23) :
     (tapeStep x).regs address = x.regs address + 2 ∧
     (tapeStep x).regs remaining = x.regs remaining - 1 ∧
-    (tapeStep x).regs zero = x.regs zero := by
+    (tapeStep x).regs zero = x.regs zero ∧
+    (tapeStep x).regs one = x.regs one := by
   have ha := afterDispatch_reg x (i := address) (by decide)
   have hz := afterDispatch_reg x (i := zero) (by decide)
-  wram_simp [tapeStep, ha, hz, readPairData]
+  have ho := afterDispatch_reg x (i := one) (by decide)
+  wram_simp [tapeStep, ha, hz, ho, readPairData]
 
 /-- The exact cursor and counter after the given number of loaded pairs. -/
 theorem tapeData_counters (k : ℕ) (x : Data 23) :
@@ -193,12 +195,9 @@ theorem tapeData_counters (k : ℕ) (x : Data 23) :
   | zero => simp [tapeData]
   | succ k ih =>
     obtain ⟨ha, hm, hz, ho⟩ := ih (tapeStep x)
-    obtain ⟨ha', hm', hz'⟩ := tapeStep_counters x
-    simp only [tapeData, ha, ha', hm, hm', hz, hz']
-    refine ⟨by omega, by omega, ?_⟩
-    rw [ho]
-    have h := afterDispatch_reg x (i := one) (by decide)
-    wram_simp [tapeStep, readPairData, h]
+    obtain ⟨ha', hm', hz', ho'⟩ := tapeStep_counters x
+    simp only [tapeData, ha, ha', hm, hm', hz, hz', ho, ho', and_true]
+    exact ⟨by omega, by omega⟩
 
 /-- Providing bounds at each input prefix suffices for the fixed native command loop. -/
 private theorem tapeCode_exec_of_prefix (w h k : ℕ) (x : Data 23) (hzero : x.regs zero = 0)
@@ -209,7 +208,7 @@ private theorem tapeCode_exec_of_prefix (w h k : ℕ) (x : Data 23) (hzero : x.r
   | zero => exact ⟨hzero, hcount⟩
   | succ k ih =>
     refine ⟨hprefix 0 (Nat.zero_lt_succ _), ih (tapeStep x) ?_ ?_ ?_⟩
-    · exact (tapeStep_counters x).2.2.trans hzero
+    · exact (tapeStep_counters x).2.2.1.trans hzero
     · rw [(tapeStep_counters x).2.1, hcount, Nat.add_sub_cancel]
     · intro i hi
       exact hprefix (i + 1) (Nat.succ_lt_succ hi)
@@ -238,12 +237,24 @@ private theorem finishTapeCode_exec (w : ℕ) (x : Data 23) (dst : Fin 23)
 def writeTapeCode (dst : Fin 23) : Code .exact 23 := .seq tapeCode (finishTapeCode dst)
 
 /-- The complete fixed writer spends a linear number of native instructions in the tape length,
-with a coefficient linear in the bound on the header width. -/
+with a coefficient linear in the bound on the header width. For a nonempty tape the final
+cursor bound also bounds the remaining count and all intermediate input addresses. -/
 theorem writeTapeCode_exec (w h k : ℕ) (x : Data 23) (dst : Fin 23) (hw : w ≠ 0)
-    (hzero : x.regs zero = 0) (hcount : x.regs remaining = k)
-    (hprefix : ∀ i < k, TapeBounds w h (tapeData i x)) :
+    (hzero : x.regs zero = 0) (hone : 0 < k → x.regs one = 1) (hcount : x.regs remaining = k)
+    (hfit : 0 < k → Fits w (x.regs address + 2 * k))
+    (hhandler : ∀ i < k, HandlerBounds w ((readPairData (tapeData i x)).comap tapeBank))
+    (hheader : ∀ i < k, (tapeData i x).regs (tapeBank (bank Reg.width)) ≤ h) :
     ExecWithin w (writeTapeCode dst) x ((tapeData k x).set dst (tapeVerdict (tapeData k x)))
       ((6 * h + 23) * k + 6) := by
+  have hprefix (i : ℕ) (hi : i < k) : TapeBounds w h (tapeData i x) := by
+    obtain ⟨ha, hm, hz, ho⟩ := tapeData_counters i x
+    have hk : 0 < k := Nat.zero_lt_of_lt hi
+    rw [hcount] at hm
+    refine ⟨by omega, (hfit hk).of_le (by omega), (hfit hk).of_le (by omega),
+      ho.trans (hone hk), hz.trans hzero, hhandler i hi, ?_⟩
+    have hh := hheader i hi
+    wram_simp [readPairData]
+    exact hh
   have hc := tapeCode_exec_of_prefix w h k x hzero hcount hprefix
   have hzero' := (tapeData_counters k x).2.2.1.trans hzero
   have hf := finishTapeCode_exec w (tapeData k x) dst hw hzero'
