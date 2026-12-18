@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import CslibFrontier.Languages.Electrical.ImpedanceBox
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Ladders of declared impedances and admittances: attenuation and output impedance on a band
@@ -168,18 +167,12 @@ theorem Rel.mulVec {r : Rung ℂ} {v₀ i₀ v₁ i₁ : ℂ} (h : r.Rel v₀ i�
   | series b => !![1, b; 0, 1]
   | shunt b => !![1, 0; b, 1]
 
-private theorem mem_one : (1 : ComplexBox).Mem 1 := by
-  simp [ComplexBox.Mem, show (1 : ComplexBox) = ⟨1, 1, 0, 0⟩ from rfl]
-
-private theorem mem_zero : (0 : ComplexBox).Mem 0 := by
-  simp [ComplexBox.Mem, show (0 : ComplexBox) = ⟨0, 0, 0, 0⟩ from rfl]
-
 /-- The transmission matrix of a rung lies in its box matrix. -/
 theorem BoxMem.memMatrix {b : Rung ComplexBox} {r : Rung ℂ} (h : BoxMem b r) :
     ComplexBox.MemMatrix b.boxMatrix r.abcd := by
   cases b <;> cases r <;> simp only [BoxMem] at h <;>
     intro i j <;> fin_cases i <;> fin_cases j <;>
-    simp [boxMatrix, abcd, h, mem_one, mem_zero]
+    simp [boxMatrix, abcd, h, ComplexBox.mem_one, ComplexBox.mem_zero]
 
 end Rung
 
