@@ -9592,6 +9592,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Rank
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Inverse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 public import CslibFrontier.Computability.Communication.Equality
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KuboAndoMeans
 public import CslibFrontier.Computability.Communication.Grothendieck.MarginComplexity
 public import CslibFrontier.Languages.Electrical.TwoPort
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft

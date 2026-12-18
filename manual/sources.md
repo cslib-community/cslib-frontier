@@ -7435,6 +7435,16 @@ Vladimir Kolesnikov, Thomas Schneider.
 *Automata, Languages and Programming, 35th International Colloquium (ICALP 2008)*, Lecture Notes in Computer Science 5126, 486–498, 2008. https://doi.org/10.1007/978-3-540-70583-3_40 ; author's copy: https://www.cs.toronto.edu/~vlad/papers/XOR_ICALP08.pdf (12 pp., SHA-256 `ab39cc31828f753cc761cce7d6825c203ca330d1c8c3c39c7e579eb59e202b89`, inspected 2026-12-12 UTC: §4 "Application of our SFE constructions — Integer Adder and Multiplier", pp. 10–11, Fig. 3 chaining `n` Free-XOR full-adder blocks from `c₀ = 0`, cited in [RippleCircuit.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/RippleCircuit.lean)).
 Also cited at paper level for the free-XOR technique, which it proves secure in the random oracle model; no theorem numbers are claimed.
 
+<a id="kuboando1980"></a>
+## kuboando1980
+
+Fumio Kubo and Tsuyoshi Ando.
+"Means of Positive Linear Operators."
+*Mathematische Annalen* 246, 205–224, 1980 (bibliography key `KuboAndo1980`).
+GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PPN235181684_0246` (LOG_0041, 21 PDF pages: GDZ cover plus pp. 205–224, SHA-256 `09f25962a8979d84c0d65bec637901b83cc09b0420667de7850499bb2d943aea`).
+Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: §1 introduction (pp. 205–206, PDF pp. 2–3), §2 connection axioms `(I)` monotonicity and `(II)`/`(II)₀` transformer inequality/identity, positive homogeneity Eq. `(2.1)`, arithmetic mean Eq. `(2.2)`, parallel sum Eq. `(2.4)` `(A⁻¹ + B⁻¹)⁻¹`, harmonic mean Eq. `(2.5)` `2(A : B)`, geometric mean Eq. `(2.6)` `A^{1/2}(A^{-1/2} B A^{-1/2})^{1/2} A^{1/2}`, transpose Eq. `(2.8)`, and inequality `! ≤ # ≤ ∇` (pp. 206–207, PDF pp. 3–4), §3 Theorem 3.3 idempotence and Theorem 3.5 concavity `(I')` and general transformer `(II')` (p. 211, PDF p. 8), and §4 adjoint Eq. `(4.1)` and self-adjoint power connections `x^p` (p. 213, PDF p. 10), dual Eq. `(4.2)` and Corollary 4.3 self-duality of `#` (pp. 213–214, PDF pp. 10–11), Theorem 4.5 harmonic minimum and arithmetic maximum among symmetric means (pp. 214–215, PDF pp. 11–12), and Theorem 4.8 `(I'')` parallel-sum/mean interchange inequality (p. 215, PDF p. 12).
+Formalized on finite matrices over an arbitrary `RCLike` scalar field `K` in [KuboAndoMeans.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/KuboAndoMeans.lean) (`parallelSum`, `geomMean`, `geomMeanWeighted`, `isGreatest_fromBlocks_geomMean`, `operator_hm_gm_am_ineq`, `geomMean_parallelSum_le_parallelSum_geomMean`, `operator_weighted_hm_gm_am_ineq`).
+
 <a id="kufleitner2014"></a>
 ## kufleitner2014
 
