@@ -115,7 +115,7 @@ noise of variance `V`. -/
 
 /-- **Given the separating randomness, a record with spill-over.** The record is the `ν`-mixture
 of `spillRecord μ (g c) (h c) V` over `c`. -/
-theorem sepRecord_eq_bind (ν : Measure C) [SFinite ν] (μ : Measure W) [SFinite μ]
+theorem sepRecord_eq_bind (ν : Measure C) (μ : Measure W)
     (g h : C → Fin q → W → Fin d → ℝ) (V : ℝ≥0) :
     sepRecord ν μ g h V = ν.bind fun c => spillRecord μ (g c) (h c) V := by
   have hL : Measurable fun x : C × (Fin q → W) => fun j k =>
