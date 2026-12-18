@@ -60,6 +60,18 @@ a silent witness. The alert of the faulty run is the one that counts, so a fault
 silences the alert circuit is not detected. The property is stated for one input sequence and
 one initial state; a statement for every initial state quantifies over them.
 
+**Release safety.** A circuit whose output is read only when it is *released* (a valid signal, or
+a pattern of signals) needs less than detection: an alert at or before every cycle at which the
+faulty run releases a wrong output. With a release condition `valid` on the signal values of a
+cycle and the `view` of them a reader takes, the faults are *release safe*
+(`Cslib.Digital.Netlist.ReleaseSafe`) when, at every cycle below the horizon at which the faulty
+run releases with no alert so far, a reference run without faults, on inputs of its own, releases
+too, with the same view. Detection gives release safety against the same inputs when the release
+condition and the view read only observed signals
+(`Cslib.Digital.Netlist.FaultDetected.faultReleaseSafe`); the converse fails, since a fault that
+delays the release, or changes an observed signal outside a release, is release safe without an
+alert.
+
 **Single faults by evaluation.** `Cslib.Digital.Netlist.checkSingle` runs the netlist once with
 each allowed fault and tests for silent corruption, so it is a `Bool` that `decide +kernel`
 evaluates on a small netlist; it accepts exactly when single faults are detected
@@ -80,6 +92,7 @@ checker's verdict is a theorem.
 * `Cslib.Digital.FaultSpec`, `Cslib.Digital.Netlist.Detected`, `Cslib.Digital.Netlist.Silent`,
   `Cslib.Digital.Netlist.FaultDetected`.
 * `Cslib.Digital.Netlist.checkSingle`.
+* `Cslib.Digital.Netlist.ReleaseSafe`, `Cslib.Digital.Netlist.FaultReleaseSafe`.
 
 ## Main results
 
@@ -88,6 +101,7 @@ checker's verdict is a theorem.
 * `Cslib.Digital.Netlist.not_detected_iff`, `Cslib.Digital.Netlist.not_faultDetected_iff`:
   undetected means silent.
 * `Cslib.Digital.Netlist.checkSingle_iff`: the single-fault checker is sound and complete.
+* `Cslib.Digital.Netlist.FaultDetected.faultReleaseSafe`: detection gives release safety.
 
 ## References
 
@@ -314,6 +328,52 @@ theorem checkSingle_iff : checkSingle P us x = true ↔ FaultDetected P us x 1 :
   | [], _ => exact detected_nil P us x
   | [f], _ => exact h f (hF f (by simp))
 
+/-! ### Release safety -/
+
+section Release
+
+variable {α : Type*} (valid : (ℕ → Bool) → Bool) (view : (ℕ → Bool) → α)
+  (us₀ : ℕ → BitString N.inputs)
+
+/-- **Release safety** of the faults `F`: at every cycle `t` below the horizon at which the faulty
+run (inputs `us`) *releases*, `valid` holding on its signal values, with no alert at the cycles
+`s ≤ t`, the reference run without faults (inputs `us₀`) releases at cycle `t` too, with the same
+`view` of the signals. The reference run may take inputs other than the faulty run's: a caller that
+reacts to the circuit drives the two runs differently. -/
+def ReleaseSafe (F : List Fault) : Prop :=
+  ∀ t < P.horizon, valid (N.faultyValue F us x t) = true →
+    (∀ s ≤ t, ¬Alerted P us x F s) →
+      valid (N.value us₀ x t) = true ∧ view (N.faultyValue F us x t) = view (N.value us₀ x t)
+
+/-- **Release safety of `k` faults**: every list of at most `k` allowed faults is release safe. -/
+def FaultReleaseSafe (k : ℕ) : Prop :=
+  ∀ F, Admissible P k F → ReleaseSafe P us x valid view us₀ F
+
+variable {valid view}
+
+/-- **Detection gives release safety** against the same inputs, when the release condition and
+the view read only observed signals. -/
+theorem Detected.releaseSafe
+    (hv : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → valid f = valid g)
+    (hw : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → view f = view g) {F : List Fault}
+    (h : Detected P us x F) : ReleaseSafe P us x valid view us F := by
+  intro t ht hrel hal
+  have heq : ∀ j ∈ P.obs, N.faultyValue F us x t j = N.value us x t j := fun j hj => by
+    by_contra hne
+    obtain ⟨s, hs, ha⟩ := h t ht ⟨j, hj, hne⟩
+    exact hal s hs ha
+  exact ⟨hv _ _ heq ▸ hrel, hw _ _ heq⟩
+
+/-- **Detection of `k` faults gives release safety of `k` faults**, when the release condition
+and the view read only observed signals. -/
+theorem FaultDetected.faultReleaseSafe
+    (hv : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → valid f = valid g)
+    (hw : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → view f = view g) {k : ℕ}
+    (h : FaultDetected P us x k) : FaultReleaseSafe P us x valid view us k :=
+  fun F hF => Detected.releaseSafe P us x hv hw (h F hF)
+
+end Release
+
 /-! ### Clients: a triplicated register -/
 
 /-- The majority of the operands `I0`, `I1`, `I2` of a lookup table. -/
@@ -338,6 +398,17 @@ private example (b : Bool) :
   rw [← checkSingle_iff]
   revert b
   decide +kernel
+
+/-- Reading the copies, released at every cycle, single faults are release safe. -/
+private example (b : Bool) :
+    FaultReleaseSafe (N := tmr) tmrSpec (fun _ _ => false) (fun _ => b) (fun _ => true)
+      (fun f => (f 0, f 1, f 2)) (fun _ _ => false) 1 := by
+  refine FaultDetected.faultReleaseSafe _ _ _ (fun _ _ _ => rfl) (fun f g h => ?_) ?_
+  · simp [tmrSpec] at h
+    simp [h]
+  · rw [← checkSingle_iff]
+    revert b
+    decide +kernel
 
 /-- The property is not vacuous: an upset of a flip-flop corrupts an observation. -/
 private example (b : Bool) :
