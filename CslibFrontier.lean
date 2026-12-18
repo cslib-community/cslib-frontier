@@ -4159,6 +4159,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.CharPoly
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Density
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.ReplacementDesignBuilder
+public import CslibFrontier.Crypto.Protocols.PAKE.APakeCompilerSecurity
 public import CslibFrontier.Logics.Propositional.Resolution.HypercubeTseitin
 public import CslibFrontier.Crypto.Protocols.MPC.CDM.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
@@ -5863,6 +5864,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replac
 public import CslibFrontier.Logics.BooleanClone.ConstantsLattice
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.StrictClosure
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Subdivision
+public import CslibFrontier.Crypto.Protocols.PAKE.OQUAKESecurity
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CommonNeighborhood
 public import CslibFrontier.Computability.WordRAM.FourRussians.RealizeWitness
