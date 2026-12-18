@@ -27,10 +27,6 @@ register_result "solid-codes-comma-free" where
     Cslib.Language.IsCommaFree.isInfixFree,
     Cslib.Language.IsCommaFree.isPrimitive
   ]
-  corollaries := [
-    Cslib.Language.isCommaFree_iff_offset,
-    Cslib.Language.exists_strict_infix_iff_offset
-  ]
   review := .recorded
   scope := "IsCommaFree K means [] ∉ K and no u₁ u₂ with u₁, u₂ ∈ K equals w₁ v w₂ with v ∈ K \
     and w₁, w₂ nonempty, which is the chapter's intercode of index 1 (§6, p. 554). Every solid \

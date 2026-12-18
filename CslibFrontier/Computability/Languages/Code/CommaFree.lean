@@ -33,13 +33,21 @@ Comma-freeness of a finite language is decidable through the offset characteriza
 
 * `Cslib.Language.IsCommaFree`: comma-free languages.
 
+## Main results
+
+* `Cslib.Language.IsSolid.isCommaFree`, `Cslib.Language.isCommaFree_not_isSolid_example`: solid
+  codes form a proper subclass of comma-free codes.
+* `Cslib.Language.IsCommaFree.isInfixFree`, `Cslib.Language.IsCommaFree.isPrimitive`: comma-free
+  languages are infix codes of primitive words.
+* `Cslib.Language.isCommaFree_iff_offset`: a decidable offset characterization.
+
 ## References
 
 * [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
   Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
@@ -49,22 +57,22 @@ variable {α : Type*} {K : Set (List α)}
 
 /-- A language of nonempty words is *comma-free* if no word of it occurs strictly inside a
 product of two of its words. -/
-def IsCommaFree (K : Set (List α)) : Prop :=
+@[expose] def IsCommaFree (K : Set (List α)) : Prop :=
   [] ∉ K ∧ ∀ u₁ ∈ K, ∀ u₂ ∈ K, ∀ v ∈ K, ∀ w₁ w₂ : List α, w₁ ≠ [] → w₂ ≠ [] →
     u₁ ++ u₂ ≠ w₁ ++ v ++ w₂
 
 /-- A word occurs strictly inside `u` iff it occurs at an offset `i` with `0 < i` and
-`i + v.length < u.length`. -/
-theorem exists_strict_infix_iff_offset {u v : List α} :
+`i < u.length - v.length`. -/
+private theorem exists_strict_infix_iff_offset {u v : List α} :
     (∃ w₁ w₂ : List α, w₁ ≠ [] ∧ w₂ ≠ [] ∧ u = w₁ ++ v ++ w₂) ↔
-      ∃ i < u.length, 0 < i ∧ i + v.length < u.length ∧ (u.drop i).take v.length = v := by
+      ∃ i < u.length - v.length, 0 < i ∧ (u.drop i).take v.length = v := by
   constructor
   · rintro ⟨w₁, w₂, h₁, h₂, rfl⟩
     have h₁' := List.length_pos_of_ne_nil h₁
     have h₂' := List.length_pos_of_ne_nil h₂
-    refine ⟨w₁.length, by simp; omega, h₁', by simp; omega, ?_⟩
+    refine ⟨w₁.length, by simp; omega, h₁', ?_⟩
     simp [List.drop_left', List.take_left']
-  · rintro ⟨i, -, hi, hlen, hv⟩
+  · rintro ⟨i, hlen, hi, hv⟩
     refine ⟨u.take i, u.drop (i + v.length), ?_, ?_, ?_⟩
     · exact List.ne_nil_of_length_pos (by rw [List.length_take]; omega)
     · rw [Ne, List.drop_eq_nil_iff]
@@ -74,18 +82,18 @@ theorem exists_strict_infix_iff_offset {u v : List α} :
 
 /-- Comma-freeness as a condition on offsets; for a finite language this is decidable. -/
 theorem isCommaFree_iff_offset :
-    IsCommaFree K ↔ [] ∉ K ∧ ∀ u₁ ∈ K, ∀ u₂ ∈ K, ∀ v ∈ K, ∀ i < (u₁ ++ u₂).length, 0 < i →
-      i + v.length < (u₁ ++ u₂).length → ((u₁ ++ u₂).drop i).take v.length ≠ v := by
+    IsCommaFree K ↔ [] ∉ K ∧ ∀ u₁ ∈ K, ∀ u₂ ∈ K, ∀ v ∈ K, ∀ i < (u₁ ++ u₂).length - v.length,
+      0 < i → ((u₁ ++ u₂).drop i).take v.length ≠ v := by
   refine and_congr_right fun _ => ?_
   refine forall₂_congr fun u₁ _ => forall₂_congr fun u₂ _ => forall₂_congr fun v _ => ?_
   have := exists_strict_infix_iff_offset (u := u₁ ++ u₂) (v := v)
   constructor
-  · intro h i hi h0 hlen heq
-    obtain ⟨w₁, w₂, h₁, h₂, he⟩ := this.mpr ⟨i, hi, h0, hlen, heq⟩
+  · intro h i hi h0 heq
+    obtain ⟨w₁, w₂, h₁, h₂, he⟩ := this.mpr ⟨i, hi, h0, heq⟩
     exact h w₁ w₂ h₁ h₂ he
   · intro h w₁ w₂ h₁ h₂ he
-    obtain ⟨i, hi, h0, hlen, heq⟩ := this.mp ⟨w₁, w₂, h₁, h₂, he⟩
-    exact h i hi h0 hlen heq
+    obtain ⟨i, hi, h0, heq⟩ := this.mp ⟨w₁, w₂, h₁, h₂, he⟩
+    exact h i hi h0 heq
 
 /-- Jürgensen–Konstantinidis, Theorem 11.7: every solid code is comma-free. -/
 theorem IsSolid.isCommaFree (hK : IsSolid K) : IsCommaFree K := by
