@@ -40,15 +40,16 @@ public section
 namespace Cslib.Language
 
 open DFA
+open Cslib.ForMathlib.DFA (ReachesFrom evalFrom_inter)
 
 variable {α : Type*} {σ : Type*} (M : DFA α σ)
 
 /-- `M.accepts` is outfix-free iff no state `p` reachable from the start state reaches, through a
 nonempty word, a state `q` such that some word leads both `p` and `q` to accepting states. -/
 theorem isOutfixFree_accepts_iff :
-    IsOutfixFree M.accepts ↔ ∀ p : σ, M.ReachesFrom M.start (· = p) → ∀ a : α, ∀ q : σ,
-      M.ReachesFrom (M.step p a) (· = q) →
-      ¬(M.inter M).ReachesFrom (p, q) (fun s => s.1 ∈ M.accept ∧ s.2 ∈ M.accept) := by
+    IsOutfixFree M.accepts ↔ ∀ p : σ, ReachesFrom M M.start (· = p) → ∀ a : α, ∀ q : σ,
+      ReachesFrom M (M.step p a) (· = q) →
+      ¬ReachesFrom (M.inter M) (p, q) (fun s => s.1 ∈ M.accept ∧ s.2 ∈ M.accept) := by
   constructor
   · rintro h _ ⟨u, rfl⟩ a _ ⟨v, rfl⟩ ⟨w, hw⟩
     rw [evalFrom_inter] at hw
