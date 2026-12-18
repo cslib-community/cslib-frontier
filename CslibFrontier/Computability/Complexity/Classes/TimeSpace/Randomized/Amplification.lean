@@ -13,8 +13,10 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomize
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
 import CslibFrontier.Foundations.Analysis.ENNRealFraction
+import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
 
 /-!
@@ -25,7 +27,7 @@ within time `T` and work space `S`, `Turing.MultiTapePTM.repeatMajority` execute
 trials on disjoint `k`-tape slices (`m * k` work tapes total), rewinding the input head between
 trials in at most `T + 2` steps (independently of the input length), counting accepting runs in
 the finite control state `Fin (m + 1)`, and emitting `[true]` iff strictly more than `threshold`
-trials accept [AroraBarak09].
+trials accept [Arora and Barak, Section 7.4.1][AroraBarak09].
 
 With `m = 2 * (6 * r)` and `threshold = 6 * r`, `Cslib.card_filter_card_filter_le_le` reduces
 two-sided error `≤ 1 / 3` to `≤ 2 ^ (-r)` in time `(2 * (6 * r)) * (2 * T + 2)` and work space
@@ -40,11 +42,16 @@ a constant factor depending only on `r` and `k`.
 ## Main results
 
 * `Turing.MultiTapePTM.runsInSpace_toNTM_repeatMajority`: work-space preservation.
+* `Turing.MultiTapePTM.eval_runClosed_repeatMajority`: exact output distribution of `m` independent
+  trials for any threshold.
 * `Turing.MultiTapePTM.repeatMajority_amplifies`: halting time and `≤ 2 ^ (-r)` error bound.
+* `Turing.MultiTapePTM.two_mul_two_pow_le_acceptCoins_of_eval`,
+  `Turing.MultiTapePTM.three_mul_acceptCoins_le_two_pow_of_eval`: `2 / 3` evaluation-to-coin-count
+  bridges.
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.4][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.4.1][AroraBarak09]
 -/
 
 public section
@@ -144,6 +151,36 @@ private def majConfig {m : ℕ} (threshold : ℕ) (W : Fin (m * k) → ℤ → O
     Config (m * k) Bool (MajorityState State m) Empty input :=
   ⟨majEmbed threshold W P trial acc c.tapes, Empty.elim⟩
 
+private theorem majEmbed_inputPos {m : ℕ} (threshold : ℕ) (W : Fin (m * k) → ℤ → Option Bool)
+    (P : Fin (m * k) → ℤ) (trial : Fin m) (acc : Fin (m + 1)) (c : Cfg k Bool State input) :
+    (majEmbed threshold W P trial acc c).inputPos = c.inputPos := by
+  cases h : c.state <;> simp [majEmbed, h]
+  split_ifs <;> rfl
+
+private theorem majEmbed_workTapes {m : ℕ} (threshold : ℕ) (W : Fin (m * k) → ℤ → Option Bool)
+    (P : Fin (m * k) → ℤ) (trial : Fin m) (acc : Fin (m + 1)) (c : Cfg k Bool State input) :
+    (majEmbed threshold W P trial acc c).workTapes = sliceUpdate W trial c.workTapes := by
+  cases h : c.state <;> simp [majEmbed, h]
+  split_ifs <;> rfl
+
+private theorem majEmbed_workTapePos {m : ℕ} (threshold : ℕ) (W : Fin (m * k) → ℤ → Option Bool)
+    (P : Fin (m * k) → ℤ) (trial : Fin m) (acc : Fin (m + 1)) (c : Cfg k Bool State input) :
+    (majEmbed threshold W P trial acc c).workTapePos = sliceUpdate P trial c.workTapePos := by
+  cases h : c.state <;> simp [majEmbed, h]
+  split_ifs <;> rfl
+
+private theorem majorityStepAction_inputTape {m : ℕ} (threshold : ℕ) (trial : Fin m)
+    (acc : Fin (m + 1)) (o : Option Bool) (a : Turing.Action k Bool State) :
+    (majorityStepAction threshold trial acc o a).inputTape = a.inputTape := by
+  cases h : a.state <;> simp [majorityStepAction, h]
+  split_ifs <;> rfl
+
+private theorem majorityStepAction_workTapes {m : ℕ} (threshold : ℕ) (trial : Fin m)
+    (acc : Fin (m + 1)) (o : Option Bool) (a : Turing.Action k Bool State) :
+    (majorityStepAction threshold trial acc o a).workTapes = sliceAction trial a.workTapes := by
+  cases h : a.state <;> simp [majorityStepAction, h]
+  split_ifs <;> rfl
+
 private theorem apply_majorityStepAction {m : ℕ} (threshold : ℕ)
     (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ) (trial : Fin m) (acc : Fin (m + 1))
     (c : Cfg k Bool State input) (q : State) (a : Turing.Action k Bool State) :
@@ -151,49 +188,31 @@ private theorem apply_majorityStepAction {m : ℕ} (threshold : ℕ)
         ⟨some (.run trial acc q (OutputSummary.ofList c.output).toOption), c.inputPos,
           sliceUpdate W trial c.workTapes, sliceUpdate P trial c.workTapePos, []⟩ =
       majEmbed threshold W P trial acc (a.apply c) := by
-  have hwt (out : Option Bool) (st : Option (MajorityState State m)) :
-      ((⟨a.inputTape, sliceAction trial a.workTapes, out, st⟩ :
-        Turing.Action (m * k) Bool (MajorityState State m)).apply
-          ⟨some (.run trial acc q (OutputSummary.ofList c.output).toOption), c.inputPos,
-            sliceUpdate W trial c.workTapes, sliceUpdate P trial c.workTapePos, []⟩).workTapes =
-        sliceUpdate W trial (a.apply c).workTapes := by
-    funext l z
-    simp only [Turing.Action.apply_workTapes, sliceAction, sliceUpdate]
-    split_ifs with h1
-    · cases (a.workTapes (finProdFinEquiv.symm l).2).1 <;> rfl
-    · rfl
-  have hwp : (fun l => sliceUpdate P trial c.workTapePos l +
-      ((sliceAction trial a.workTapes l).2 : ℤ)) =
-      sliceUpdate P trial (a.apply c).workTapePos := by
-    funext l
-    simp only [Turing.Action.apply_workTapePos, sliceAction, sliceUpdate]
-    split_ifs <;> simp
   have hout_eq : decide ((OutputSummary.ofList ((OutputSummary.ofList c.output).toOption.toList ++
         a.output.toList)).toOption = some true) =
       decide (c.output ++ a.output.toList = [true]) := by
     simp only [OutputSummary.ofList_toOption_append, OutputSummary.toOption_eq_some_true_iff,
       OutputSummary.ofList_eq_accept_iff]
-  simp only [majorityStepAction]
-  cases ha : a.state with
-  | some q' =>
-    refine Cfg.ext (by simp [majEmbed, ha, OutputSummary.ofList_toOption_append])
-      (by simp [majEmbed, ha]) ?_ ?_ (by simp [majEmbed, ha])
-    · simpa only [majEmbed, Turing.Action.apply_state, ha] using hwt _ _
-    · simpa only [Turing.Action.apply_workTapePos, majEmbed, Turing.Action.apply_state, ha]
-        using hwp
-  | none =>
-    by_cases hlt : trial.val + 1 < m
-    · refine Cfg.ext (by simp [majEmbed, ha, hlt, hout_eq])
-        (by simp [majEmbed, ha, hlt]) ?_ ?_ (by simp [majEmbed, ha, hlt])
-      · simpa only [hlt, ↓reduceDIte, majEmbed, Turing.Action.apply_state, ha] using hwt _ _
-      · simpa only [hlt, ↓reduceDIte, Turing.Action.apply_workTapePos, majEmbed,
-          Turing.Action.apply_state, ha] using hwp
-    · refine Cfg.ext (by simp [majEmbed, ha, hlt])
-        (by simp [majEmbed, ha, hlt]) ?_ ?_
-        (by simp [majEmbed, ha, hlt, hout_eq])
-      · simpa only [hlt, ↓reduceDIte, majEmbed, Turing.Action.apply_state, ha] using hwt _ _
-      · simpa only [hlt, ↓reduceDIte, Turing.Action.apply_workTapePos, majEmbed,
-          Turing.Action.apply_state, ha] using hwp
+  refine Cfg.ext ?_ ?_ ?_ ?_ ?_
+  · cases ha : a.state with
+    | some q' => simp [majorityStepAction, majEmbed, ha, OutputSummary.ofList_toOption_append]
+    | none =>
+      by_cases hlt : trial.val + 1 < m <;> simp [majorityStepAction, majEmbed, ha, hlt, hout_eq]
+  · simp [Turing.Action.apply_inputPos, majorityStepAction_inputTape, majEmbed_inputPos]
+  · funext l z
+    simp only [Turing.Action.apply_workTapes, majorityStepAction_workTapes, majEmbed_workTapes,
+      sliceAction, sliceUpdate]
+    split_ifs
+    · cases (a.workTapes (finProdFinEquiv.symm l).2).1 <;> rfl
+    · rfl
+  · funext l
+    simp only [Turing.Action.apply_workTapePos, majorityStepAction_workTapes, majEmbed_workTapePos,
+      sliceAction, sliceUpdate]
+    split_ifs <;> simp
+  · cases ha : a.state with
+    | some q' => simp [majorityStepAction, majEmbed, ha]
+    | none =>
+      by_cases hlt : trial.val + 1 < m <;> simp [majorityStepAction, majEmbed, ha, hlt, hout_eq]
 
 private theorem step_repeatMajority_run {m : ℕ} (machine : MultiTapePTM k Bool State)
     (threshold : ℕ) (hm : 0 < m) (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ)
@@ -204,9 +223,8 @@ private theorem step_repeatMajority_run {m : ℕ} (machine : MultiTapePTM k Bool
       majConfig threshold W P trial acc ((machine.withCoin bit).step c) := by
   have hm_step := step_withCoin_of_state machine hs bit
   have hwork : (fun i : Fin k => (majEmbed threshold W P trial acc c.tapes).workTapeSymbols
-      (finProdFinEquiv (trial, i))) = c.tapes.workTapeSymbols := by
-    funext i
-    simp [Cfg.workTapeSymbols, majEmbed, hs, sliceUpdate]
+      (finProdFinEquiv (trial, i))) = c.tapes.workTapeSymbols :=
+    funext fun i => by simp [Cfg.workTapeSymbols, majEmbed, hs, sliceUpdate]
   have hin : (majEmbed threshold W P trial acc c.tapes).inputSymbol = c.tapes.inputSymbol := by
     simp [Cfg.inputSymbol, majEmbed, hs]
   have hstep := step_withCoin_of_state (repeatMajority machine m threshold hm)
@@ -214,13 +232,11 @@ private theorem step_repeatMajority_run {m : ℕ} (machine : MultiTapePTM k Bool
     (q := .run trial acc q (OutputSummary.ofList c.tapes.output).toOption)
     (by simp [majConfig, majEmbed, hs]) bit
   rw [Config.eq_iff_tapes_eq, hstep]
-  simp only [repeatMajority, majConfig, hin, hwork, emptyOracleEquiv_step]
-  rw [hm_step]
-  have hcfg_eq : majEmbed threshold W P trial acc c.tapes =
+  simp only [repeatMajority, majConfig, hin, hwork, Action.emptyOracleEquiv_step, hm_step]
+  rw [show majEmbed threshold W P trial acc c.tapes =
       ⟨some (.run trial acc q (OutputSummary.ofList c.tapes.output).toOption), c.tapes.inputPos,
-        sliceUpdate W trial c.tapes.workTapes, sliceUpdate P trial c.tapes.workTapePos, []⟩ := by
-    simp [majEmbed, hs]
-  rw [hcfg_eq]
+        sliceUpdate W trial c.tapes.workTapes, sliceUpdate P trial c.tapes.workTapePos, []⟩ by
+    simp [majEmbed, hs]]
   exact apply_majorityStepAction threshold W P trial acc c.tapes q _
 
 private theorem step_repeatMajority_rewind_left {m : ℕ} (machine : MultiTapePTM k Bool State)
@@ -239,10 +255,27 @@ private theorem step_repeatMajority_rewind_left {m : ℕ} (machine : MultiTapePT
       (by funext l; simp [Turing.Action.apply_workTapePos]) (by simp)
   rw [Config.eq_iff_tapes_eq, step_withCoin_of_state _ rfl]
   rcases hcond with rfl | ⟨b, hsym⟩
-  · simpa only [repeatMajority, emptyOracleEquiv_step] using hact
+  · simpa only [repeatMajority, Action.emptyOracleEquiv_step] using hact
   · cases moved with
-    | false => simpa only [repeatMajority, emptyOracleEquiv_step] using hact
-    | true => simpa only [repeatMajority, hsym, emptyOracleEquiv_step] using hact
+    | false => simpa only [repeatMajority, Action.emptyOracleEquiv_step] using hact
+    | true => simpa only [repeatMajority, hsym, Action.emptyOracleEquiv_step] using hact
+
+private theorem step_repeatMajority_rewind_done {m : ℕ} (machine : MultiTapePTM k Bool State)
+    (threshold : ℕ) (hm : 0 < m) (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ)
+    (trial : Fin m) (acc : Fin (m + 1)) (bit : Bool) :
+    ((repeatMajority machine m threshold hm).withCoin bit).step
+        (⟨⟨some (.rewind trial acc true), 0, W, P, []⟩, Empty.elim⟩ :
+          Config (m * k) Bool (MajorityState State m) Empty input) =
+      ⟨⟨some (.run trial acc machine.initial none), 1, W, P, []⟩, Empty.elim⟩ := by
+  rw [Config.eq_iff_tapes_eq, step_withCoin_of_state _ rfl]
+  have hsym : (⟨some (.rewind trial acc true), (0 : Fin (input.length + 2)), W, P, []⟩ :
+      Cfg (m * k) Bool (MajorityState State m) input).inputSymbol = none := by
+    rw [Cfg.inputSymbol_eq_inputAt, inputAt]
+    simp
+  simp only [repeatMajority, hsym, Action.emptyOracleEquiv_step]
+  exact Cfg.ext rfl (Fin.ext (by simp [MultiTapeTM.val_moveInputPos_pos]))
+    (by funext l z; simp [Turing.Action.apply_workTapes])
+    (by funext l; simp [Turing.Action.apply_workTapePos]) (by simp)
 
 private theorem eval_repeatMajority_rewind_walk {m : ℕ} (machine : MultiTapePTM k Bool State)
     (threshold : ℕ) (hm : 0 < m) (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ)
@@ -257,16 +290,8 @@ private theorem eval_repeatMajority_rewind_walk {m : ℕ} (machine : MultiTapePT
   | zero =>
     obtain rfl : p = 0 := Fin.ext hj
     rw [show 0 + 1 + rem = rem + 1 by omega]
-    refine eval_runClosedConfigFrom_succ_of_step _ (fun bit => ?_) rem
-    rw [Config.eq_iff_tapes_eq, step_withCoin_of_state _ rfl]
-    have hsym : (⟨some (.rewind trial acc true), (0 : Fin (input.length + 2)), W, P, []⟩ :
-        Cfg (m * k) Bool (MajorityState State m) input).inputSymbol = none := by
-      rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-      simp
-    simp only [repeatMajority, hsym, emptyOracleEquiv_step]
-    refine Cfg.ext rfl (Fin.ext (by simp [← SignType.pos_eq_one, val_moveInputPos_pos]))
-      (by funext l z; simp [Turing.Action.apply_workTapes])
-      (by funext l; simp [Turing.Action.apply_workTapePos]) (by simp)
+    exact eval_runClosedConfigFrom_succ_of_step _
+      (step_repeatMajority_rewind_done machine threshold hm W P trial acc) rem
   | succ j ih =>
     rw [show j + 1 + 1 + rem = (j + 1 + rem) + 1 by omega]
     have hsym : (⟨some (.rewind trial acc true), p, W, P, []⟩ :
@@ -276,10 +301,7 @@ private theorem eval_repeatMajority_rewind_walk {m : ℕ} (machine : MultiTapePT
     rw [eval_runClosedConfigFrom_succ_of_step _
       (step_repeatMajority_rewind_left machine threshold hm W P trial acc true p
         (Or.inr ⟨input[j], hsym⟩))]
-    have hval : (moveInputPos p (-1)).val = j := by
-      rw [← SignType.neg_eq_neg_one, val_moveInputPos_neg, hj]
-      omega
-    exact ih (moveInputPos p (-1)) (by omega) hval
+    exact ih (moveInputPos p (-1)) (by simp [hj]; omega) (by simp [hj])
 
 private theorem eval_repeatMajority_rewind {m : ℕ} (machine : MultiTapePTM k Bool State)
     (threshold : ℕ) (hm : 0 < m) (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ)
@@ -288,110 +310,12 @@ private theorem eval_repeatMajority_rewind {m : ℕ} (machine : MultiTapePTM k B
         (p.val - 1 + 2 + rem) ⟨⟨some (.rewind trial acc false), p, W, P, []⟩, Empty.elim⟩) =
       ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom rem
         ⟨⟨some (.run trial acc machine.initial none), 1, W, P, []⟩, Empty.elim⟩) := by
-  have hval : (moveInputPos p (-1)).val = p.val - 1 := by
-    rw [← SignType.neg_eq_neg_one, val_moveInputPos_neg]
   have hp_lt := p.isLt
   rw [show p.val - 1 + 2 + rem = (p.val - 1 + 1 + rem) + 1 by omega,
     eval_runClosedConfigFrom_succ_of_step _
       (step_repeatMajority_rewind_left machine threshold hm W P trial acc false p (Or.inl rfl)),
-    ← hval]
-  exact eval_repeatMajority_rewind_walk machine threshold hm W P trial acc rem _ (by omega)
-
-private theorem repeatMajority_trial {m : ℕ} (machine : MultiTapePTM k Bool State)
-    (threshold : ℕ) (hm : 0 < m) (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ)
-    (trial : Fin m) (acc : Fin (m + 1)) :
-    ∀ (fuel rest : ℕ) (c : Config k Bool State Empty input),
-    (∀ fin ∈ (ProbComp.eval (machine.runClosedConfigFrom fuel c)).support,
-      fin.tapes.state = none ∧
-      ∀ fin' ∈ (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom rest
-          (majConfig threshold W P trial acc fin))).support,
-        fin'.tapes.state = none) →
-    ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom (fuel + rest)
-        (majConfig threshold W P trial acc c)) =
-      (ProbComp.eval (machine.runClosedConfigFrom fuel c)).bind fun fin =>
-        ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom rest
-          (majConfig threshold W P trial acc fin)) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro rest c _
-    simp [runClosedConfigFrom, runConfigFrom]
-  | succ fuel ih =>
-    intro rest c hfin
-    cases hs : c.tapes.state with
-    | none =>
-      have hc_mem : c ∈ (ProbComp.eval (machine.runClosedConfigFrom (fuel + 1) c)).support := by
-        rw [machine.eval_runClosedConfigFrom_eq_of_halted c (Nat.zero_le _)
-          (by simp [runClosedConfigFrom, runConfigFrom, hs])]
-        simp [runClosedConfigFrom, runConfigFrom]
-      rw [machine.eval_runClosedConfigFrom_eq_of_halted c (Nat.zero_le _)
-          (by simp [runClosedConfigFrom, runConfigFrom, hs]),
-        show ProbComp.eval (machine.runClosedConfigFrom 0 c) = PMF.pure c by
-          simp [runClosedConfigFrom, runConfigFrom], PMF.pure_bind]
-      exact (repeatMajority machine m threshold hm).eval_runClosedConfigFrom_eq_of_halted _
-        (Nat.le_add_left rest _) (hfin c hc_mem).2
-    | some q =>
-      rw [show fuel + 1 + rest = (fuel + rest) + 1 by omega,
-        eval_runClosedConfigFrom_succ, eval_runClosedConfigFrom_succ, PMF.bind_bind]
-      refine congrArg (PMF.bind _) (funext fun bit => ?_)
-      rw [step_repeatMajority_run machine threshold hm W P trial acc hs bit]
-      exact ih rest _ fun fin hmem => hfin fin (by
-        rw [eval_runClosedConfigFrom_succ, PMF.mem_support_bind_iff]
-        exact ⟨bit, by simp, hmem⟩)
-
-private noncomputable def countTrials (p : PMF Bool) : ℕ → ℕ → PMF ℕ
-  | 0, acc => PMF.pure acc
-  | n + 1, acc => p.bind fun b => countTrials p n (if b then acc + 1 else acc)
-
-private theorem countTrials_eq_map {Ω : Type} [Fintype Ω] [Nonempty Ω] (f : Ω → Bool)
-    (m acc : ℕ) :
-    countTrials ((PMF.uniformOfFintype Ω).map f) m acc =
-      (PMF.uniformOfFintype (Fin m → Ω)).map fun ω =>
-        acc + (Finset.univ.filter fun i => f (ω i) = true).card := by
-  induction m generalizing acc with
-  | zero =>
-    simp [countTrials, PMF.map, Function.comp_def]
-  | succ m ih =>
-    rw [countTrials, PMF.bind_map, ← PMF.uniformOfFintype_map_equiv (Fin.consEquiv fun _ => Ω),
-      PMF.map_comp, ← PMF.uniformOfFintype_prod, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun x => ?_)
-    dsimp only [Function.comp_apply]
-    rw [ih, PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun rest => ?_)
-    simp only [Function.comp_apply, Fin.consEquiv_apply, Finset.card_filter, Fin.sum_univ_succ,
-      Fin.cons_zero, Fin.cons_succ]
-    cases f x
-    · simp
-    · simp
-      omega
-
-private theorem inputPos_le_of_mem_support_runClosed (machine : MultiTapePTM k Bool State) (T : ℕ)
-    {fin : Config k Bool State Empty input}
-    (hfin : fin ∈ (ProbComp.eval
-      (machine.runClosedConfigFrom T (machine.initialConfig input))).support) :
-    fin.tapes.inputPos.val ≤ T + 1 := by
-  rw [eval_runClosedConfigFrom_eq_map_coins, PMF.mem_support_map_iff] at hfin
-  obtain ⟨cs, hcs, rfl⟩ := hfin
-  have hlen := BitString.mem_support_uniformList_iff.mp hcs
-  have hstep_pos : ∀ (l : List Bool) (c : Config k Bool State Empty input),
-      (machine.runClosedConfigFromCoins l c).tapes.inputPos.val ≤
-        c.tapes.inputPos.val + l.length := by
-    intro l
-    induction l with
-    | nil =>
-      intro c
-      simp [runClosedConfigFromCoins]
-    | cons b l ihl =>
-      intro c
-      have h1 := ihl ((machine.withCoin b).step c)
-      have h2 := inputPos_step_le machine b c
-      simp only [runClosedConfigFromCoins, List.foldl_cons, List.length_cons] at h1 ⊢
-      omega
-  have h0 := hstep_pos cs (machine.initialConfig input)
-  have hi : (machine.initialConfig input).tapes.inputPos.val = 1 := by
-    simp only [MultiTapeMachine.initialConfig, Cfg.init, Fin.val_one']
-    exact Nat.mod_eq_of_lt (by omega)
-  omega
+    ← MultiTapeTM.val_moveInputPos_neg p]
+  exact eval_repeatMajority_rewind_walk machine threshold hm W P trial acc rem _ (by simp; omega)
 
 private theorem majConfig_init_eq {m : ℕ} (machine : MultiTapePTM k Bool State) (threshold : ℕ)
     (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ) (trial : Fin m) (acc : Fin (m + 1))
@@ -412,85 +336,154 @@ private theorem majConfig_init_eq {m : ℕ} (machine : MultiTapePTM k Bool State
     · exact (hblank l (by rw [hl])).2
     · rfl
 
+private theorem repeatMajority_initialConfig_eq {m : ℕ} (machine : MultiTapePTM k Bool State)
+    (threshold : ℕ) (hm : 0 < m) :
+    (repeatMajority machine m threshold hm).initialConfig input =
+      majConfig threshold (fun _ _ => none) (fun _ => 0) ⟨0, hm⟩ 0
+        (machine.initialConfig input) := by
+  rw [← majConfig_init_eq (input := input) machine threshold (fun _ _ => none) (fun _ => 0)
+    ⟨0, hm⟩ 0 fun _ _ => ⟨rfl, rfl⟩, Config.eq_iff_tapes_eq]
+  rfl
+
+private theorem sliceUpdate_blank_succ {m : ℕ} {W : Fin (m * k) → ℤ → Option Bool}
+    {P : Fin (m * k) → ℤ} {trial : Fin m}
+    (hblank : ∀ l, trial.val ≤ (finProdFinEquiv.symm l).1.val → W l = (fun _ => none) ∧ P l = 0)
+    (hlt : trial.val + 1 < m) (wt : Fin k → ℤ → Option Bool) (wp : Fin k → ℤ) :
+    ∀ l, (⟨trial.val + 1, hlt⟩ : Fin m).val ≤ (finProdFinEquiv.symm l).1.val →
+      sliceUpdate W trial wt l = (fun _ => none) ∧ sliceUpdate P trial wp l = 0 := by
+  intro l hl
+  have hne : (finProdFinEquiv.symm l).1 ≠ trial := fun heq => by
+    rw [heq] at hl
+    exact Nat.not_succ_le_self trial.val hl
+  simpa only [sliceUpdate, hne, ↓reduceIte] using hblank l ((Nat.le_succ trial.val).trans hl)
+
 private theorem nextAcc_val_of_lt {m : ℕ} {acc : Fin (m + 1)} (h : acc.val < m) (b : Bool) :
     (nextAcc acc b).val = if b then acc.val + 1 else acc.val := by
   cases b <;> simp [nextAcc, Nat.min_eq_left (by omega : acc.val + 1 ≤ m)]
 
-private theorem repeatMajority_cont_step {m : ℕ} (machine : MultiTapePTM k Bool State)
-    (threshold : ℕ) (hm : 0 < m) {T rem : ℕ} (trial : Fin m) (hrem : trial.val + (rem + 1) = m)
-    (acc : Fin (m + 1)) (hacc : acc.val ≤ trial.val) (W : Fin (m * k) → ℤ → Option Bool)
-    (P : Fin (m * k) → ℤ)
-    (hblank : ∀ l, trial.val ≤ (finProdFinEquiv.symm l).1.val → W l = (fun _ => none) ∧ P l = 0)
-    (ih : ∀ (t' : Fin m), t'.val + rem = m → ∀ (a' : Fin (m + 1)), a'.val ≤ t'.val →
-      ∀ (W' : Fin (m * k) → ℤ → Option Bool) (P' : Fin (m * k) → ℤ),
-      (∀ l, t'.val ≤ (finProdFinEquiv.symm l).1.val → W' l = (fun _ => none) ∧ P' l = 0) →
-      (∀ fin ∈ (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom
-          (rem * (2 * T + 2))
-          (majConfig threshold W' P' t' a' (machine.initialConfig input)))).support,
-        fin.tapes.state = none) ∧
-      (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom
-          (rem * (2 * T + 2))
-          (majConfig threshold W' P' t' a' (machine.initialConfig input)))).map
-          (fun c => c.tapes.output) =
-        (countTrials ((ProbComp.eval (machine.runClosed T input)).map fun w => decide (w = [true]))
-          rem a'.val).map fun cnt => [decide (threshold < cnt)])
+private theorem repeatMajority_trial {m : ℕ} (machine : MultiTapePTM k Bool State)
+    (threshold : ℕ) (hm : 0 < m) (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ)
+    (trial : Fin m) (acc : Fin (m + 1)) :
+    ∀ (fuel rest : ℕ) (c : Config k Bool State Empty input),
+    (∀ fin ∈ (ProbComp.eval (machine.runClosedConfigFrom fuel c)).support,
+      fin.tapes.state = none ∧
+      ∀ fin' ∈ (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom rest
+          (majConfig threshold W P trial acc fin))).support,
+        fin'.tapes.state = none) →
+    ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom (fuel + rest)
+        (majConfig threshold W P trial acc c)) =
+      (ProbComp.eval (machine.runClosedConfigFrom fuel c)).bind fun fin =>
+        ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom rest
+          (majConfig threshold W P trial acc fin))
+  | 0, _, _, _ => by simp [runClosedConfigFrom, runConfigFrom]
+  | fuel + 1, rest, c, hfin => by
+    cases hs : c.tapes.state with
+    | none =>
+      have hc0 : ProbComp.eval (machine.runClosedConfigFrom (fuel + 1) c) = PMF.pure c :=
+        (machine.eval_runClosedConfigFrom_eq_of_halted c (Nat.zero_le (fuel + 1))
+          (by simp [runClosedConfigFrom, runConfigFrom, hs])).trans
+          (by simp [runClosedConfigFrom, runConfigFrom])
+      rw [hc0, PMF.pure_bind]
+      exact (repeatMajority machine m threshold hm).eval_runClosedConfigFrom_eq_of_halted _
+        (Nat.le_add_left rest _) (hfin c (by simp [hc0])).2
+    | some q =>
+      rw [show fuel + 1 + rest = (fuel + rest) + 1 by omega,
+        eval_runClosedConfigFrom_succ, eval_runClosedConfigFrom_succ, PMF.bind_bind]
+      refine congrArg (PMF.bind _) (funext fun bit => ?_)
+      rw [step_repeatMajority_run machine threshold hm W P trial acc hs bit]
+      exact repeatMajority_trial machine threshold hm W P trial acc fuel rest _ fun fin hmem =>
+        hfin fin (by
+          rw [eval_runClosedConfigFrom_succ, PMF.mem_support_bind_iff]
+          exact ⟨bit, by simp, hmem⟩)
+
+private noncomputable def countTrials (p : PMF Bool) : ℕ → ℕ → PMF ℕ
+  | 0, acc => PMF.pure acc
+  | n + 1, acc => p.bind fun b => countTrials p n (if b then acc + 1 else acc)
+
+private theorem countTrials_eq_map {Ω : Type} [Fintype Ω] [Nonempty Ω] (f : Ω → Bool)
+    (m acc : ℕ) :
+    countTrials ((PMF.uniformOfFintype Ω).map f) m acc =
+      (PMF.uniformOfFintype (Fin m → Ω)).map fun ω =>
+        acc + (Finset.univ.filter fun i => f (ω i) = true).card := by
+  induction m generalizing acc with
+  | zero => simp [countTrials, PMF.map, Function.comp_def]
+  | succ m ih =>
+    rw [countTrials, PMF.bind_map]
+    trans (PMF.uniformOfFintype (Ω × (Fin m → Ω))).map fun p =>
+      acc + (Finset.univ.filter fun i : Fin (m + 1) =>
+        f (Fin.consEquiv (fun _ => Ω) p i) = true).card
+    · rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
+      refine congrArg (PMF.bind _) (funext fun x => ?_)
+      dsimp only [Function.comp_apply]
+      rw [ih, PMF.map_comp]
+      refine congrArg (PMF.map · _) (funext fun rest => ?_)
+      dsimp only [Function.comp_apply]
+      rw [Fin.consEquiv_apply, Finset.card_filter, Finset.card_filter, Fin.sum_univ_succ]
+      simp only [Fin.cons_zero, Fin.cons_succ]
+      cases f x
+      · simp
+      · simp
+        omega
+    · relabel_uniform (Fin.consEquiv fun _ => Ω)
+
+private theorem inputPos_runClosedConfigFromCoins_le (machine : MultiTapePTM k Bool State) :
+    ∀ (l : List Bool) (c : Config k Bool State Empty input),
+      (machine.runClosedConfigFromCoins l c).tapes.inputPos.val ≤
+        c.tapes.inputPos.val + l.length
+  | [], _ => by simp [runClosedConfigFromCoins]
+  | b :: l, c => by
+    have h1 := inputPos_runClosedConfigFromCoins_le machine l ((machine.withCoin b).step c)
+    have h2 : ((machine.withCoin b).step c).tapes.inputPos.val ≤ c.tapes.inputPos.val + 1 := by
+      rw [step_withCoin_tapes_eq]
+      simpa only [MultiTapeTM.runFrom_one] using
+        MultiTapeTM.inputPos_runFrom_le (machine.withCoin b).toTM c.tapes 1
+    simp only [runClosedConfigFromCoins, List.foldl_cons, List.length_cons] at h1 ⊢
+    omega
+
+private theorem inputPos_le_of_mem_support_runClosed (machine : MultiTapePTM k Bool State) (T : ℕ)
     {fin : Config k Bool State Empty input}
     (hfin : fin ∈ (ProbComp.eval
-      (machine.runClosedConfigFrom T (machine.initialConfig input))).support)
-    (hst : fin.tapes.state = none) :
-    (∀ fin' ∈ (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom
-        ((T + 2) + rem * (2 * T + 2)) (majConfig threshold W P trial acc fin))).support,
-      fin'.tapes.state = none) ∧
-    (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom
-        ((T + 2) + rem * (2 * T + 2)) (majConfig threshold W P trial acc fin))).map
-        (fun c => c.tapes.output) =
-      (countTrials ((ProbComp.eval (machine.runClosed T input)).map fun w =>
-          decide (w = [true])) rem
-        (if decide (fin.tapes.output = [true]) then acc.val + 1 else acc.val)).map
-        fun cnt => [decide (threshold < cnt)] := by
-  have hacc_lt : acc.val < m := by omega
-  rcases Nat.eq_zero_or_pos rem with rfl | hrem_pos
-  · have hnot : ¬ trial.val + 1 < m := by omega
-    have hmaj : (majConfig threshold W P trial acc fin).tapes.state = none := by
-      simp [majConfig, majEmbed, hst, hnot]
-    rw [(repeatMajority machine m threshold hm).eval_runClosedConfigFrom_eq_of_halted _
-      (Nat.zero_le _) (by simp [runClosedConfigFrom, runConfigFrom, hmaj])]
-    refine ⟨fun fin' hfin' => ?_, ?_⟩
-    · rw [runClosedConfigFrom, runConfigFrom, MultiTapeMachine.runConfigFrom_zero,
-        ProbComp.eval_pure, PMF.mem_support_pure_iff] at hfin'
-      exact hfin' ▸ hmaj
-    · simp [runClosedConfigFrom, runConfigFrom, majConfig, majEmbed, hst, hnot, countTrials,
-        nextAcc_val_of_lt hacc_lt]
-  · have hlt : trial.val + 1 < m := by omega
-    let nextTrial : Fin m := ⟨trial.val + 1, hlt⟩
-    let acc' := nextAcc acc (decide (fin.tapes.output = [true]))
-    let W' := sliceUpdate W trial fin.tapes.workTapes
-    let P' := sliceUpdate P trial fin.tapes.workTapePos
-    have hacc'_val : acc'.val =
-        if decide (fin.tapes.output = [true]) then acc.val + 1 else acc.val :=
-      nextAcc_val_of_lt hacc_lt _
-    have hblank' : ∀ l, nextTrial.val ≤ (finProdFinEquiv.symm l).1.val →
-        W' l = (fun _ => none) ∧ P' l = 0 := by
-      intro l hl
-      have hne : (finProdFinEquiv.symm l).1 ≠ trial := fun heq => by
-        dsimp only [nextTrial] at hl
-        omega
-      simpa only [W', P', sliceUpdate, hne, ↓reduceIte] using
-        hblank l (by dsimp only [nextTrial] at hl; omega)
-    have hrec := ih nextTrial (by dsimp only [nextTrial]; omega) acc'
-      (by rw [hacc'_val]; dsimp only [nextTrial]; split_ifs <;> omega) W' P' hblank'
-    have hp := inputPos_le_of_mem_support_runClosed machine T hfin
-    have hfuel : fin.tapes.inputPos.val - 1 + 2 +
-        ((T + 2 - (fin.tapes.inputPos.val - 1 + 2)) + rem * (2 * T + 2)) =
-        (T + 2) + rem * (2 * T + 2) := by omega
-    have hmaj : majConfig threshold W P trial acc fin =
-        ⟨⟨some (.rewind nextTrial acc' false), fin.tapes.inputPos, W', P', []⟩, Empty.elim⟩ := by
-      simp [majConfig, majEmbed, hst, hlt, nextTrial, acc', W', P']
-    rw [hmaj, ← hfuel, eval_repeatMajority_rewind, majConfig_init_eq machine threshold W' P'
-      nextTrial acc' hblank',
-      (repeatMajority machine m threshold hm).eval_runClosedConfigFrom_eq_of_halted _
-        (Nat.le_add_left _ _) hrec.1]
-    exact ⟨hrec.1, by simpa only [hacc'_val] using hrec.2⟩
+      (machine.runClosedConfigFrom T (machine.initialConfig input))).support) :
+    fin.tapes.inputPos.val ≤ T + 1 := by
+  rw [eval_runClosedConfigFrom_eq_map_coins, PMF.mem_support_map_iff] at hfin
+  obtain ⟨cs, hcs, rfl⟩ := hfin
+  have hlen := BitString.mem_support_uniformList_iff.mp hcs
+  have h0 := inputPos_runClosedConfigFromCoins_le machine cs (machine.initialConfig input)
+  have hi : (machine.initialConfig input).tapes.inputPos.val = 1 := by
+    simp [MultiTapeMachine.initialConfig, Cfg.init,
+      Nat.mod_eq_of_lt (by omega : 1 < input.length + 2)]
+  omega
+
+private theorem eval_repeatMajority_to_nextTrial {m : ℕ} (machine : MultiTapePTM k Bool State)
+    (threshold : ℕ) (hm : 0 < m) {T nextFuel : ℕ} {trial : Fin m} (hlt : trial.val + 1 < m)
+    (acc : Fin (m + 1)) (W : Fin (m * k) → ℤ → Option Bool) (P : Fin (m * k) → ℤ)
+    (hblank : ∀ l, trial.val ≤ (finProdFinEquiv.symm l).1.val → W l = (fun _ => none) ∧ P l = 0)
+    {fin : Config k Bool State Empty input} (hst : fin.tapes.state = none)
+    (hp : fin.tapes.inputPos.val ≤ T + 1)
+    (hnext_halt : ∀ c ∈ (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom
+        nextFuel (majConfig threshold (sliceUpdate W trial fin.tapes.workTapes)
+          (sliceUpdate P trial fin.tapes.workTapePos) ⟨trial.val + 1, hlt⟩
+          (nextAcc acc (decide (fin.tapes.output = [true])))
+          (machine.initialConfig input)))).support,
+      c.tapes.state = none) :
+    ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom
+        ((T + 2) + nextFuel) (majConfig threshold W P trial acc fin)) =
+      ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom nextFuel
+        (majConfig threshold (sliceUpdate W trial fin.tapes.workTapes)
+          (sliceUpdate P trial fin.tapes.workTapePos) ⟨trial.val + 1, hlt⟩
+          (nextAcc acc (decide (fin.tapes.output = [true]))) (machine.initialConfig input))) := by
+  have hfuel : fin.tapes.inputPos.val - 1 + 2 +
+      ((T + 2 - (fin.tapes.inputPos.val - 1 + 2)) + nextFuel) = (T + 2) + nextFuel := by omega
+  have hmaj : majConfig threshold W P trial acc fin =
+      ⟨⟨some (.rewind ⟨trial.val + 1, hlt⟩ (nextAcc acc (decide (fin.tapes.output = [true])))
+        false), fin.tapes.inputPos, sliceUpdate W trial fin.tapes.workTapes,
+        sliceUpdate P trial fin.tapes.workTapePos, []⟩, Empty.elim⟩ := by
+    simp [majConfig, majEmbed, hst, hlt]
+  rw [hmaj, ← hfuel, eval_repeatMajority_rewind,
+    majConfig_init_eq machine threshold _ _ ⟨trial.val + 1, hlt⟩ _
+      (sliceUpdate_blank_succ hblank hlt _ _),
+    (repeatMajority machine m threshold hm).eval_runClosedConfigFrom_eq_of_halted _
+      (Nat.le_add_left _ _) hnext_halt]
 
 private theorem repeatMajority_from {m : ℕ} (machine : MultiTapePTM k Bool State)
     (threshold : ℕ) (hm : 0 < m) {T : ℕ}
@@ -508,33 +501,82 @@ private theorem repeatMajority_from {m : ℕ} (machine : MultiTapePTM k Bool Sta
           (rem * (2 * T + 2))
           (majConfig threshold W P trial acc (machine.initialConfig input)))).map
           (fun c => c.tapes.output) =
-        (countTrials ((ProbComp.eval (machine.runClosed T input)).map fun w => decide (w = [true]))
-          rem acc.val).map fun cnt => [decide (threshold < cnt)] := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro trial hrem
-    omega
-  | succ rem ih =>
-    intro trial hrem acc hacc W P hblank
-    have hstep_eq : (rem + 1) * (2 * T + 2) = T + ((T + 2) + rem * (2 * T + 2)) := by ring
-    have hcont (fin) (hfin : fin ∈ (ProbComp.eval
-        (machine.runClosedConfigFrom T (machine.initialConfig input))).support) :=
-      repeatMajority_cont_step machine threshold hm trial hrem acc hacc W P hblank ih hfin
-        (hhalt fin hfin)
-    rw [hstep_eq, repeatMajority_trial machine threshold hm W P trial acc T _ _
-      (fun fin hfin => ⟨hhalt fin hfin, (hcont fin hfin).1⟩)]
+        (countTrials ((ProbComp.eval (machine.runClosedConfigFrom T
+            (machine.initialConfig input))).map fun c => decide (c.tapes.output = [true]))
+          rem acc.val).map fun cnt => [decide (threshold < cnt)]
+  | 0, trial, hrem, _, _, _, _, _ => by omega
+  | rem + 1, trial, hrem, acc, hacc, W, P, hblank => by
+    let M' := repeatMajority machine m threshold hm
+    let p := (ProbComp.eval (machine.runClosedConfigFrom T (machine.initialConfig input))).map
+      fun c => decide (c.tapes.output = [true])
+    let q (fin : Config k Bool State Empty input) :=
+      ProbComp.eval (M'.runClosedConfigFrom ((T + 2) + rem * (2 * T + 2))
+        (majConfig threshold W P trial acc fin))
+    have hcont fin (hfin : fin ∈ (ProbComp.eval
+        (machine.runClosedConfigFrom T (machine.initialConfig input))).support) :
+        (∀ c ∈ (q fin).support, c.tapes.state = none) ∧
+        (q fin).map (fun c => c.tapes.output) =
+          (countTrials p rem
+            (if decide (fin.tapes.output = [true]) then acc.val + 1 else acc.val)).map
+            fun cnt => [decide (threshold < cnt)] := by
+      have hst := hhalt fin hfin
+      have hacc_val := nextAcc_val_of_lt (by omega : acc.val < m)
+        (decide (fin.tapes.output = [true]))
+      rcases Nat.eq_zero_or_pos rem with rfl | hrem_pos
+      · have hnot : ¬ trial.val + 1 < m := by omega
+        dsimp only [q]
+        rw [M'.eval_runClosedConfigFrom_eq_of_halted _ (Nat.zero_le _)
+          (by simp [runClosedConfigFrom, runConfigFrom, majConfig, majEmbed, hst, hnot])]
+        simp [runClosedConfigFrom, runConfigFrom, majConfig, majEmbed, hst, hnot, countTrials,
+          hacc_val]
+      · have hlt : trial.val + 1 < m := by omega
+        have hrec := repeatMajority_from machine threshold hm hhalt rem ⟨trial.val + 1, hlt⟩
+          (by simp; omega) (nextAcc acc (decide (fin.tapes.output = [true])))
+          (by dsimp only; rw [hacc_val]; split_ifs <;> omega)
+          (sliceUpdate W trial fin.tapes.workTapes)
+          (sliceUpdate P trial fin.tapes.workTapePos) (sliceUpdate_blank_succ hblank hlt _ _)
+        dsimp only [q]
+        rw [eval_repeatMajority_to_nextTrial machine threshold hm hlt acc
+          W P hblank hst (inputPos_le_of_mem_support_runClosed machine T hfin) hrec.1]
+        exact ⟨hrec.1, by simpa only [hacc_val] using hrec.2⟩
+    rw [show (rem + 1) * (2 * T + 2) = T + ((T + 2) + rem * (2 * T + 2)) by ring,
+      repeatMajority_trial machine threshold hm W P trial acc T _ _
+        (fun fin hfin => ⟨hhalt fin hfin, (hcont fin hfin).1⟩)]
     refine ⟨fun fin' hfin' => ?_, ?_⟩
     · rw [PMF.mem_support_bind_iff] at hfin'
       obtain ⟨fin, hfin, hmem⟩ := hfin'
       exact (hcont fin hfin).1 fin' hmem
-    · rw [PMF.map_bind, countTrials, PMF.map_bind]
-      conv_rhs =>
-        arg 1
-        rw [runClosed_eq_map, ProbComp.eval_map, PMF.map_comp]
-      rw [PMF.bind_map]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun fin hfin => by
-        simpa only [Function.comp_apply, decide_eq_true_eq] using (hcont fin hfin).2
+    · rw [PMF.map_bind, countTrials, PMF.map_bind, PMF.bind_map]
+      exact Probability.PMF.bind_congr_on_support _ _ _ fun fin hfin => (hcont fin hfin).2
+
+/-- **Exact output distribution of `repeatMajority`**: for any `m > 0` and `threshold`, running
+`repeatMajority machine m threshold hm` for `m * (2 * T + 2)` steps halts on every branch and
+outputs `[true]` with the exact probability that strictly more than `threshold` of `m` independent
+`T`-step runs of `machine` output `[true]`. -/
+theorem eval_runClosed_repeatMajority {m : ℕ} (machine : MultiTapePTM k Bool State)
+    (threshold : ℕ) (hm : 0 < m) {T : ℕ}
+    (hhalt : ∀ fin ∈ (ProbComp.eval
+      (machine.runClosedConfigFrom T (machine.initialConfig input))).support,
+      fin.tapes.state = none) :
+    (∀ fin ∈ (ProbComp.eval ((repeatMajority machine m threshold hm).runClosedConfigFrom
+        (m * (2 * T + 2)) ((repeatMajority machine m threshold hm).initialConfig input))).support,
+      fin.tapes.state = none) ∧
+    ProbComp.eval ((repeatMajority machine m threshold hm).runClosed (m * (2 * T + 2)) input) =
+      (PMF.uniformOfFintype (Fin m → (Fin T → Bool))).map fun ω =>
+        [decide (threshold < (Finset.univ.filter fun i =>
+          decide (machine.runClosedCoins (List.ofFn (ω i)) input = [true]) = true).card)] := by
+  have hrun := repeatMajority_from machine threshold hm hhalt m ⟨0, hm⟩ (by simp) 0 (Nat.zero_le _)
+    (fun _ _ => none) (fun _ => 0) fun _ _ => ⟨rfl, rfl⟩
+  rw [← repeatMajority_initialConfig_eq machine threshold hm] at hrun
+  refine ⟨hrun.1, ?_⟩
+  have hp_eq : (ProbComp.eval (machine.runClosedConfigFrom T (machine.initialConfig input))).map
+        (fun c => decide (c.tapes.output = [true])) =
+      (PMF.uniformOfFintype (Fin T → Bool)).map
+        fun c => decide (machine.runClosedCoins (List.ofFn c) input = [true]) := by
+    rw [eval_runClosedConfigFrom_eq_map_coins, BitString.uniformList, PMF.map_comp, PMF.map_comp]
+    rfl
+  rw [runClosed_eq_map, ProbComp.eval_map, hrun.2, hp_eq, countTrials_eq_map, PMF.map_comp]
+  simp only [Function.comp_def, Fin.val_zero, Nat.zero_add]
 
 private def MajReach {m : ℕ} (machine : MultiTapePTM k Bool State) (threshold : ℕ) (S : ℕ)
     (d : Config (m * k) Bool (MajorityState State m) Empty input) : Prop :=
@@ -561,9 +603,9 @@ private theorem majReach_step_rewind {m : ℕ} (machine : MultiTapePTM k Bool St
     (bit : Bool) :
     MajReach machine threshold S (((repeatMajority machine m threshold hm).withCoin bit).step
       ⟨⟨some (.rewind trial acc moved), p, W, P, []⟩, Empty.elim⟩) := by
-  have hp_lt := p.isLt
   have hneg_le : (moveInputPos p (-1)).val ≤ input.length := by
-    rw [← SignType.neg_eq_neg_one, val_moveInputPos_neg]
+    have := p.isLt
+    simp only [MultiTapeTM.val_moveInputPos_neg]
     omega
   cases moved with
   | false =>
@@ -586,19 +628,7 @@ private theorem majReach_step_rewind {m : ℕ} (machine : MultiTapePTM k Bool St
           have : 0 < p.val := Nat.pos_of_ne_zero h0
           omega
       subst hp0
-      have hstep : ((repeatMajority machine m threshold hm).withCoin bit).step
-          (⟨⟨some (.rewind trial acc true), 0, W, P, []⟩, Empty.elim⟩ :
-            Config (m * k) Bool (MajorityState State m) Empty input) =
-          ⟨⟨some (.run trial acc machine.initial none), 1, W, P, []⟩, Empty.elim⟩ := by
-        rw [Config.eq_iff_tapes_eq, step_withCoin_of_state _ rfl]
-        simp only [repeatMajority, hsym, emptyOracleEquiv_step]
-        refine Cfg.ext rfl (Fin.ext (by simp [← SignType.pos_eq_one, val_moveInputPos_pos]))
-          ?_ ?_ (by simp)
-        · funext l z
-          simp [Turing.Action.apply_workTapes]
-        · funext l
-          simp [Turing.Action.apply_workTapePos]
-      rw [hstep]
+      rw [step_repeatMajority_rewind_done machine threshold hm W P trial acc bit]
       exact ⟨hP, Or.inl ⟨trial, acc, W, P, [], hP, hblank,
         majConfig_init_eq machine threshold W P trial acc hblank⟩⟩
 
@@ -622,20 +652,13 @@ private theorem majReach_step {m : ℕ} (machine : MultiTapePTM k Bool State) (t
   · set c := machine.runClosedConfigFromCoins coins (machine.initialConfig input)
     cases hcs : c.tapes.state with
     | some q =>
-      rw [step_repeatMajority_run machine threshold hm W P trial acc hcs bit]
-      have hnext : (machine.withCoin bit).step c =
-          machine.runClosedConfigFromCoins (coins ++ [bit]) (machine.initialConfig input) :=
-        (replay_append machine coins [bit] _).symm
-      rw [hnext]
+      rw [step_repeatMajority_run machine threshold hm W P trial acc hcs bit,
+        show (machine.withCoin bit).step c =
+          machine.runClosedConfigFromCoins (coins ++ [bit]) (machine.initialConfig input) from
+          (replay_append machine coins [bit] _).symm]
       refine ⟨fun l => ?_, Or.inl ⟨trial, acc, W, P, coins ++ [bit], hP, hblank, rfl⟩⟩
-      simp only [majConfig, majEmbed]
-      cases (machine.runClosedConfigFromCoins (coins ++ [bit])
-        (machine.initialConfig input)).tapes.state with
-      | some _ => exact hwin_slice P hP trial (coins ++ [bit]) l
-      | none =>
-        split_ifs
-        · exact hwin_slice P hP trial (coins ++ [bit]) l
-        · exact hwin_slice P hP trial (coins ++ [bit]) l
+      rw [majConfig, majEmbed_workTapePos]
+      exact hwin_slice P hP trial (coins ++ [bit]) l
     | none =>
       by_cases hlt : trial.val + 1 < m
       · have hrew : majConfig threshold W P trial acc c =
@@ -644,13 +667,9 @@ private theorem majReach_step {m : ℕ} (machine : MultiTapePTM k Bool State) (t
               sliceUpdate P trial c.tapes.workTapePos, []⟩, Empty.elim⟩ := by
           simp [majConfig, majEmbed, hcs, hlt]
         rw [hrew]
-        refine majReach_step_rewind machine threshold hm ⟨trial.val + 1, hlt⟩ _ false
-          c.tapes.inputPos _ _ (by simp) (hwin_slice P hP trial coins) (fun l hl => ?_) bit
-        have hne : (finProdFinEquiv.symm l).1 ≠ trial := fun heq => by
-          rw [heq] at hl
-          exact Nat.not_succ_le_self trial.val hl
-        simpa only [sliceUpdate, hne, ↓reduceIte] using
-          hblank l ((Nat.le_succ trial.val).trans hl)
+        exact majReach_step_rewind machine threshold hm ⟨trial.val + 1, hlt⟩ _ false
+          c.tapes.inputPos _ _ (by simp) (hwin_slice P hP trial coins)
+          (sliceUpdate_blank_succ hblank hlt _ _) bit
       · have hst' : (majConfig threshold W P trial acc c).tapes.state = none := by
           simp [majConfig, majEmbed, hcs, hlt]
         rw [show ((repeatMajority machine m threshold hm).withCoin bit).step
@@ -672,26 +691,17 @@ theorem runsInSpace_toNTM_repeatMajority {m : ℕ} (machine : MultiTapePTM k Boo
   obtain ⟨coins, -, hcoins⟩ := ((repeatMajority machine m threshold hm).exists_runPath_toNTM_iff).mp
     ⟨p.toRunPath.take j, RelSeries.head_take _ _, rfl, RelSeries.last_take _ _⟩
   rw [← hcoins, p.head_eq, initCfg_toNTM, ← tapes_runClosedConfigFromCoins]
-  have hreach : ∀ cs (d : Config (m * k) Bool (MajorityState State m) Empty input),
-      MajReach machine threshold S d →
+  have hreach : ∀ cs d, MajReach machine threshold S d →
       MajReach machine threshold S
-        ((repeatMajority machine m threshold hm).runClosedConfigFromCoins cs d) := by
-    intro cs
+        ((repeatMajority machine m threshold hm).runClosedConfigFromCoins cs d) := fun cs => by
     induction cs with
     | nil => exact fun _ h => h
     | cons b cs ih => exact fun d hd => ih _ (majReach_step machine threshold hm hs b hd)
-  have hinit_cfg : (repeatMajority machine m threshold hm).initialConfig input =
-      ⟨⟨some (.run ⟨0, hm⟩ 0 machine.initial none), 1, fun _ _ => none, fun _ => 0, []⟩,
-        Empty.elim⟩ := by
-    rw [Config.eq_iff_tapes_eq]
-    rfl
   have hinit : MajReach machine threshold S
       ((repeatMajority machine m threshold hm).initialConfig input) :=
     ⟨fun _ => by simp [MultiTapeMachine.initialConfig, Cfg.init, mem_window],
       Or.inl ⟨⟨0, hm⟩, 0, fun _ _ => none, fun _ => 0, [], fun _ => by simp [mem_window],
-        fun _ _ => ⟨rfl, rfl⟩,
-        hinit_cfg.trans (majConfig_init_eq (input := input) machine threshold (fun _ _ => none)
-          (fun _ => 0) ⟨0, hm⟩ 0 (fun _ _ => ⟨rfl, rfl⟩))⟩⟩
+        fun _ _ => ⟨rfl, rfl⟩, repeatMajority_initialConfig_eq machine threshold hm⟩⟩
   exact (hreach coins _ hinit).1 l
 
 private theorem majority_eval_bound {Ω : Type} [Fintype Ω] [DecidableEq Ω] [Nonempty Ω] {r : ℕ}
@@ -706,10 +716,8 @@ private theorem majority_eval_bound {Ω : Type} [Fintype Ω] [DecidableEq Ω] [N
   have hpow : 2 ^ r * 8 ^ (6 * r) ≤ 9 ^ (6 * r) := by
     rw [pow_mul, pow_mul, ← mul_pow]
     exact Nat.pow_le_pow_left (by norm_num) r
-  have hbound := Cslib.card_filter_card_filter_le_le G hG (6 * r)
   set N := Fintype.card (Fin (2 * (6 * r)) → Ω)
   have hN : N = Fintype.card Ω ^ (2 * (6 * r)) := by simp [N]
-  have hNpos : N ≠ 0 := Fintype.card_ne_zero
   set good := Finset.univ.filter fun ω : Fin (2 * (6 * r)) → Ω =>
     decide (6 * r < (Finset.univ.filter fun i => f (ω i) = true).card) = b
   set bad := Finset.univ.filter fun ω : Fin (2 * (6 * r)) → Ω =>
@@ -723,18 +731,20 @@ private theorem majority_eval_bound {Ω : Type} [Fintype Ω] [DecidableEq Ω] [N
       calc 9 ^ (6 * r) * (2 ^ r * bad.card)
           = 2 ^ r * (9 ^ (6 * r) * bad.card) := by ring
         _ ≤ 2 ^ r * (8 ^ (6 * r) * Fintype.card Ω ^ (2 * (6 * r))) :=
-            Nat.mul_le_mul_left _ ((Nat.mul_le_mul_left _ hbad_le).trans hbound)
+            Nat.mul_le_mul_left _
+              ((Nat.mul_le_mul_left _ hbad_le).trans
+                (Cslib.card_filter_card_filter_le_le G hG (6 * r)))
         _ = (2 ^ r * 8 ^ (6 * r)) * N := by rw [hN]; ring
         _ ≤ 9 ^ (6 * r) * N := Nat.mul_le_mul_right _ hpow
     exact Nat.le_of_mul_le_mul_left h1 (by positivity)
-  have hsum_gb : good.card + bad.card = N := by
-    simpa [good, bad, N] using Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (Fin (2 * (6 * r)) → Ω)))
-      (fun ω => decide (6 * r < (Finset.univ.filter fun i => f (ω i) = true).card) = b)
   have hgood_mul : (2 ^ r - 1) * N ≤ good.card * 2 ^ r := by
+    have hsum : good.card + bad.card = N := by
+      simpa [good, bad, N] using Finset.card_filter_add_card_filter_not
+        (s := (Finset.univ : Finset (Fin (2 * (6 * r)) → Ω)))
+        (fun ω => decide (6 * r < (Finset.univ.filter fun i => f (ω i) = true).card) = b)
     have h1 : 1 ≤ 2 ^ r := Nat.one_le_pow _ _ (by norm_num)
     have hmul : 2 ^ r * good.card + 2 ^ r * bad.card = 2 ^ r * N := by
-      rw [← Nat.mul_add, hsum_gb]
+      rw [← Nat.mul_add, hsum]
     rw [Nat.sub_mul, Nat.one_mul, Nat.mul_comm good.card]
     omega
   have hmap : ((PMF.uniformOfFintype (Fin (2 * (6 * r)) → Ω)).map fun ω =>
@@ -746,7 +756,8 @@ private theorem majority_eval_bound {Ω : Type} [Fintype Ω] [DecidableEq Ω] [N
     rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
   rw [hmap]
   simpa only [Nat.cast_pow, Nat.cast_ofNat] using
-    ennreal_nat_div_le_div (b := 2 ^ r) (by positivity) hNpos hgood_mul
+    (ENNReal.natCast_div_le_natCast_div_iff (b := 2 ^ r) (by positivity) Fintype.card_ne_zero).mpr
+      hgood_mul
 
 /-- **Majority-vote amplification on `MultiTapePTM`**: repeating `machine` `2 * (6 * r)` times and
 taking a strict majority amplifies two-sided error `≤ 1 / 3` to error `≤ 2 ^ (-r)` in time
@@ -766,29 +777,9 @@ theorem repeatMajority_amplifies (machine : MultiTapePTM k Bool State) {T r : �
       ((2 ^ r - 1 : ℕ) : ℝ≥0∞) / 2 ^ r ≤ ProbComp.eval (M'.runClosed T' input) [false]) := by
   classical
   have hm : 0 < 2 * (6 * r) := by omega
-  set M' := repeatMajority machine (2 * (6 * r)) (6 * r) hm
-  set T' := (2 * (6 * r)) * (2 * T + 2)
-  have hinit : M'.initialConfig input =
-      majConfig (6 * r) (fun _ _ => none) (fun _ => 0) ⟨0, hm⟩ 0 (machine.initialConfig input) :=
-    (show M'.initialConfig input =
-      ⟨⟨some (.run ⟨0, hm⟩ 0 machine.initial none), 1, fun _ _ => none, fun _ => 0, []⟩,
-        Empty.elim⟩ from Config.eq_iff_tapes_eq.mpr rfl).trans
-      (majConfig_init_eq (input := input) machine (6 * r) (fun _ _ => none) (fun _ => 0)
-        ⟨0, hm⟩ 0 (fun _ _ => ⟨rfl, rfl⟩))
-  have hrun := repeatMajority_from machine (6 * r) hm hhalt (2 * (6 * r)) ⟨0, hm⟩ (by simp) 0
-    (by simp) (fun _ _ => none) (fun _ => 0) (fun _ _ => ⟨rfl, rfl⟩)
-  rw [← hinit] at hrun
+  obtain ⟨hhalt', heval_eq⟩ := eval_runClosed_repeatMajority machine (6 * r) hm hhalt
   let f : (Fin T → Bool) → Bool := fun c =>
     decide (machine.runClosedCoins (List.ofFn c) input = [true])
-  have heval_eq : ProbComp.eval (M'.runClosed T' input) =
-      (PMF.uniformOfFintype (Fin (2 * (6 * r)) → (Fin T → Bool))).map fun ω =>
-        [decide (6 * r < (Finset.univ.filter fun i => f (ω i) = true).card)] := by
-    have hp_eq : (ProbComp.eval (machine.runClosed T input)).map (fun w => decide (w = [true])) =
-        (PMF.uniformOfFintype (Fin T → Bool)).map f := by
-      rw [eval_runClosed_eq_map_coins, BitString.uniformList, PMF.map_comp, PMF.map_comp]
-      rfl
-    rw [runClosed_eq_map, ProbComp.eval_map, hrun.2, hp_eq, countTrials_eq_map, PMF.map_comp]
-    simp [Function.comp_def]
   have hacc_card : (Finset.univ.filter fun c : Fin T → Bool => f c = true).card =
       machine.acceptCoins input T := by
     have hntm := (machine.runsInTime_toNTM_iff).mpr hhalt
@@ -800,13 +791,12 @@ theorem repeatMajority_amplifies (machine : MultiTapePTM k Bool State) {T r : �
     exact (and_iff_right_of_imp fun _ =>
       machine.halted_stepCoins (coins := List.ofFn c) hntm (by simp)).symm
   have hcard_Ω : Fintype.card (Fin T → Bool) = 2 ^ T := by simp
-  refine ⟨hrun.1, fun hyes => ?_, fun hno => ?_⟩
+  refine ⟨hhalt', fun hyes => ?_, fun hno => ?_⟩
   · rw [heval_eq]
-    refine majority_eval_bound f true (Finset.univ.filter fun c => f c = true) ?_ fun ω hω => ?_
-    · rw [hcard_Ω, hacc_card]
-      exact hyes
-    · simp only [ne_eq, decide_eq_true_eq, not_lt] at hω
-      simpa [Finset.mem_filter] using hω
+    refine majority_eval_bound f true (Finset.univ.filter fun c => f c = true)
+      (by rwa [hcard_Ω, hacc_card]) fun ω hω => ?_
+    simp only [ne_eq, decide_eq_true_eq, not_lt] at hω
+    simpa [Finset.mem_filter] using hω
   · rw [heval_eq]
     refine majority_eval_bound f false (Finset.univ.filter fun c => f c = false) ?_ fun ω hω => ?_
     · have hsum := Finset.card_filter_add_card_filter_not
@@ -820,7 +810,7 @@ theorem repeatMajority_amplifies (machine : MultiTapePTM k Bool State) {T r : �
       have heq : (Finset.univ.filter fun i => ω i ∈ Finset.univ.filter fun c => f c = false) =
           Finset.univ.filter fun i => f (ω i) = false := by
         ext i
-        simp
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
       rw [heq]
       omega
 
@@ -877,15 +867,5 @@ theorem three_mul_acceptCoins_le_two_pow_of_eval {machine : MultiTapePTM k Bool 
       _ ≤ 2 ^ t * 1 := by gcongr
       _ = 2 ^ t := mul_one _
   exact_mod_cast hmul
-
-/-- For every `r ≥ 2`, `(2 ^ r - 1) / 2 ^ r` exceeds `2 / 3`. -/
-theorem two_div_three_le_one_sub_two_pow_inv {r : ℕ} (hr : 2 ≤ r) :
-    (2 / 3 : ℝ≥0∞) ≤ ((2 ^ r - 1 : ℕ) : ℝ≥0∞) / 2 ^ r := by
-  have h4 : 4 ≤ 2 ^ r := by
-    calc 4 = 2 ^ 2 := by norm_num
-      _ ≤ 2 ^ r := Nat.pow_le_pow_right (by norm_num) hr
-  have hmul : 2 * 2 ^ r ≤ (2 ^ r - 1) * 3 := by omega
-  simpa only [Nat.cast_pow, Nat.cast_ofNat] using
-    ennreal_nat_div_le_div (b := 3) (d := 2 ^ r) (by norm_num) (by positivity) hmul
 
 end Turing.MultiTapePTM

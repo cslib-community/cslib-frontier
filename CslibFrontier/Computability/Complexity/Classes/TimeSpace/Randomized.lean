@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Nondeterm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.StreamReplay
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 import CslibFrontier.Foundations.Analysis.ENNRealFraction
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import Mathlib.Tactic.Linarith
@@ -25,17 +26,21 @@ import Mathlib.Tactic.Ring
 # Randomized simultaneous time and space (`BPTISP` and `ExistsBPTISP`)
 
 Canonical bounded-error randomized simultaneous time–space classes on native fair-coin multi-tape
-Turing machines (`Turing.MultiTapePTM`, read-once fair coins, read-only input tape, write-only
-output tape, and work-tape space counted over every execution branch):
+Turing machines (`Turing.MultiTapePTM`: read-once fair coins following the space-bounded randomized
+Turing machine model of [Arora and Barak, Section 7.7][AroraBarak09], read-only input tape,
+write-only output tape, and work-tape space counted over every execution branch), combining the
+simultaneous time–space convention of `TISP` [Arora and Barak, Section 5.4][AroraBarak09] with
+bounded two-sided error [Arora and Barak, Definition 7.2][AroraBarak09]:
 
-* `Cslib.Complexity.BPTISP enc t s`: problems decided with two-sided error `≤ 1 / 3` simultaneously
-  within time `c₁ * t n + c₂` and work space `c₁ * s n + c₂` on inputs whose encoding under `enc`
-  has length `n` [Arora and Barak, Section 7.7][AroraBarak09].
-* `Cslib.Complexity.ExistsBPTISP enc g t s`: existential-witness randomized time–space on framed
-  pairs `encProd enc encBits (a, w)` clocked in the instance length `n = |enc a|`, accepting some
-  witness `w` of length `≤ c₁ * g n + c₂` with probability `≥ 2 / 3` when `a ∈ A` and rejecting
-  every witness `w` with probability `≥ 2 / 3` when `a ∉ A`
-  [Fortnow and van Melkebeek][FortnowVanMelkebeek2000].
+* `Cslib.Complexity.BPTISP enc t s`: simultaneous time- and space-bounded analogue of `BPTIME` and
+  `BPSPACE`, consisting of problems decided with two-sided error `≤ 1 / 3` simultaneously within
+  time `c₁ * t n + c₂` and work space `c₁ * s n + c₂` on inputs whose encoding under `enc` has
+  length `n`.
+* `Cslib.Complexity.ExistsBPTISP enc g t s`: existential-witness bounded-error randomized
+  time–space on framed pairs `encProd enc encBits (a, w)` clocked in the instance length
+  `n = |enc a|` (matching the instance-clocked witness convention of `BPTIMERAND` and
+  `SigmaKTIMEGUESS`), accepting some witness `w` of length `≤ c₁ * g n + c₂` with probability
+  `≥ 2 / 3` when `a ∈ A` and rejecting every witness `w` with probability `≥ 2 / 3` when `a ∉ A`.
 
 ## Main definitions
 
@@ -60,6 +65,7 @@ output tape, and work-tape space counted over every execution branch):
   `Cslib.Complexity.BPTISP_self_eq_BPTIME`, `Cslib.Complexity.BPTISP_subset_BPSPACE`,
   `Cslib.Complexity.BPTISP_subset_ExistsBPTISP`, `Cslib.Complexity.TISP_subset_ExistsBPTISP`,
   `Cslib.Complexity.mem_ExistsBPTISP_of_deterministic_verifier`,
+  `Cslib.Complexity.BPTIME_subset_exists_BPTIMERAND`,
   `Cslib.Complexity.BPTISP_subset_exists_BPTIMERAND`,
   `Cslib.Complexity.NTISP_subset_ExistsBPTISP`: canonical bridges to `TISP`, `BPTIME`, `BPSPACE`,
   `BPTIMERAND`, and `NTISP`.
@@ -68,10 +74,8 @@ output tape, and work-tape space counted over every execution branch):
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Sections 7.4 and
-  7.7][AroraBarak09]
-* [L. Fortnow, D. van Melkebeek, *Time-Space Tradeoffs for Nondeterministic
-  Computation*][FortnowVanMelkebeek2000]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Definition 7.2 and
+  Sections 5.4 and 7.7][AroraBarak09]
 -/
 
 public section
@@ -234,9 +238,9 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 /-! ### Bounded-error randomized simultaneous time and space (`BPTISP` and `ExistsBPTISP`) -/
 
 /-- **Bounded-error randomized simultaneous time and space `BPTISP enc t s`**: problems decided
-with two-sided error `≤ 1 / 3` by one finite-state binary fair-coin machine simultaneously within
-time `c₁ * t n + c₂` and work space `c₁ * s n + c₂` on inputs whose encoding under `enc` has
-length `n` [Arora and Barak, Section 7.7][AroraBarak09]. -/
+with two-sided error `≤ 1 / 3` by one finite-state binary read-once fair-coin machine simultaneously
+within time `c₁ * t n + c₂` and work space `c₁ * s n + c₂` on inputs whose encoding under `enc` has
+length `n`. -/
 @[expose] def BPTISP (enc : α ↪ List Bool) (t s : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ c₁ c₂ : ℕ, ∃ (k : ℕ) (State : Type) (_ : Finite State)
     (machine : MultiTapePTM k Bool State),
@@ -290,9 +294,7 @@ theorem BPTISP_mono_of_le_mul_add {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : ℕ}
 /-- `BPTISP` is monotone in both the time and space bounds. -/
 theorem BPTISP_mono {t₁ t₂ s₁ s₂ : ℕ → ℕ} (ht : ∀ n, t₁ n ≤ t₂ n) (hs : ∀ n, s₁ n ≤ s₂ n) :
     BPTISP enc t₁ s₁ ⊆ BPTISP enc t₂ s₂ :=
-  BPTISP_mono_of_le_mul_add (C := 1) (fun n => by have := ht n; omega) fun n => by
-    have := hs n
-    omega
+  BPTISP_mono_of_le_mul_add (C := 1) (fun n => by linarith [ht n]) (fun n => by linarith [hs n])
 
 /-- `BPTISP` depends only on the eventual behavior of both bounds. -/
 theorem BPTISP_mono_of_eventually_le {t₁ t₂ s₁ s₂ : ℕ → ℕ}
@@ -300,11 +302,9 @@ theorem BPTISP_mono_of_eventually_le {t₁ t₂ s₁ s₂ : ℕ → ℕ}
     BPTISP enc t₁ s₁ ⊆ BPTISP enc t₂ s₂ := by
   obtain ⟨Ct, hCt⟩ := Nat.exists_le_mul_add_of_eventually_le ht
   obtain ⟨Cs, hCs⟩ := Nat.exists_le_mul_add_of_eventually_le hs
-  refine BPTISP_mono_of_le_mul_add (C := max Ct Cs) (fun n => ?_) (fun n => ?_)
-  · exact (hCt n).trans
-      (Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _)) (le_max_left _ _))
-  · exact (hCs n).trans
-      (Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_right _ _)) (le_max_right _ _))
+  exact BPTISP_mono_of_le_mul_add (C := max Ct Cs)
+    (fun n => (hCt n).trans (by nlinarith [le_max_left Ct Cs]))
+    (fun n => (hCs n).trans (by nlinarith [le_max_right Ct Cs]))
 
 /-- `ExistsBPTISP` absorbs affine constants in the witness, time, and space bounds. -/
 theorem ExistsBPTISP_mono_of_le_mul_add {g₁ g₂ t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : ℕ}
@@ -322,9 +322,7 @@ theorem ExistsBPTISP_mono {g₁ g₂ t₁ t₂ s₁ s₂ : ℕ → ℕ} (hg : �
     (ht : ∀ n, t₁ n ≤ t₂ n) (hs : ∀ n, s₁ n ≤ s₂ n) :
     ExistsBPTISP enc g₁ t₁ s₁ ⊆ ExistsBPTISP enc g₂ t₂ s₂ :=
   ExistsBPTISP_mono_of_le_mul_add (C := 1)
-    (fun n => by have := hg n; omega)
-    (fun n => by have := ht n; omega)
-    (fun n => by have := hs n; omega)
+    (fun n => by linarith [hg n]) (fun n => by linarith [ht n]) (fun n => by linarith [hs n])
 
 /-- `ExistsBPTISP` depends only on the eventual behavior of its witness, time, and space bounds. -/
 theorem ExistsBPTISP_mono_of_eventually_le {g₁ g₂ t₁ t₂ s₁ s₂ : ℕ → ℕ}
@@ -334,14 +332,10 @@ theorem ExistsBPTISP_mono_of_eventually_le {g₁ g₂ t₁ t₂ s₁ s₂ : ℕ 
   obtain ⟨Cg, hCg⟩ := Nat.exists_le_mul_add_of_eventually_le hg
   obtain ⟨Ct, hCt⟩ := Nat.exists_le_mul_add_of_eventually_le ht
   obtain ⟨Cs, hCs⟩ := Nat.exists_le_mul_add_of_eventually_le hs
-  set C := max Cg (max Ct Cs)
-  refine ExistsBPTISP_mono_of_le_mul_add (C := C) (fun n => ?_) (fun n => ?_) (fun n => ?_)
-  · exact (hCg n).trans
-      (Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _)) (le_max_left _ _))
-  · have h : Ct ≤ C := (le_max_left Ct Cs).trans (le_max_right Cg _)
-    exact (hCt n).trans (Nat.add_le_add (Nat.mul_le_mul_right _ h) h)
-  · have h : Cs ≤ C := (le_max_right Ct Cs).trans (le_max_right Cg _)
-    exact (hCs n).trans (Nat.add_le_add (Nat.mul_le_mul_right _ h) h)
+  exact ExistsBPTISP_mono_of_le_mul_add (C := max Cg (max Ct Cs))
+    (fun n => (hCg n).trans (by nlinarith [le_max_left Cg (max Ct Cs)]))
+    (fun n => (hCt n).trans (by nlinarith [(le_max_left Ct Cs).trans (le_max_right Cg _)]))
+    (fun n => (hCs n).trans (by nlinarith [(le_max_right Ct Cs).trans (le_max_right Cg _)]))
 
 /-! ### Complement closure -/
 
@@ -389,18 +383,14 @@ theorem BPTISP_subset_BPTIME {t s : ℕ → ℕ} : BPTISP enc t s ⊆ BPTIME enc
 theorem BPTISP_self_eq_BPTIME {t : ℕ → ℕ} : BPTISP enc t t = BPTIME enc t := by
   apply Set.Subset.antisymm BPTISP_subset_BPTIME
   rintro A ⟨c₁, c₂, k, State, hfin, machine, hA⟩
-  refine ⟨max 1 k * c₁, max 1 k * (c₂ + 1), k, State, hfin, machine,
-    hA.decidesWithBoundedErrorInTimeAndSpace.mono (fun a => ?_) (fun a => ?_)⟩
-  · have h1 := Nat.mul_le_mul_right (c₁ * t (enc a).length) (le_max_left 1 k)
-    have h2 := Nat.mul_le_mul_right (c₂ + 1) (le_max_left 1 k)
-    rw [Nat.mul_assoc]
-    omega
-  · have h1 := Nat.mul_le_mul_right (c₁ * t (enc a).length) (le_max_right 1 k)
-    have h2 := Nat.mul_le_mul_right (c₂ + 1) (le_max_right 1 k)
-    calc k * (c₁ * t (enc a).length + c₂ + 1)
-        = k * (c₁ * t (enc a).length) + k * (c₂ + 1) := by ring
-      _ ≤ max 1 k * (c₁ * t (enc a).length) + max 1 k * (c₂ + 1) := Nat.add_le_add h1 h2
-      _ = max 1 k * c₁ * t (enc a).length + max 1 k * (c₂ + 1) := by ring
+  exact ⟨max 1 k * c₁, max 1 k * (c₂ + 1), k, State, hfin, machine,
+    hA.decidesWithBoundedErrorInTimeAndSpace.mono
+      (fun a => by
+        rw [mul_assoc, ← mul_add, ← add_assoc]
+        exact (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (by omega)))
+      (fun a => by
+        rw [mul_assoc, ← mul_add, ← add_assoc]
+        exact Nat.mul_le_mul_right _ (le_max_right 1 k))⟩
 
 /-- **Deterministic time–space embeds into bounded-error randomized time–space**: running a
 deterministic decider as a fair-coin machine ignores its coins and succeeds with probability `1`. -/
@@ -431,15 +421,15 @@ the framed first component of `encProd enc encBits (a, w)` via `onDelimitedFst`.
 theorem BPTISP_subset_ExistsBPTISP {g t s : ℕ → ℕ} :
     BPTISP enc t s ⊆ ExistsBPTISP enc g t s := by
   rintro A ⟨c₁, c₂, k, State, _, machine, hA⟩
-  set C₁ := 2 * c₁ + 2 * k * c₁
-  set C₂ := 2 * c₂ + 1 + k * (2 * c₂ + 1)
+  set C₁ := 2 * c₁
+  set C₂ := 2 * c₂ + 1
   refine ⟨C₁, C₂, k, MultiTapePTM.DelimState State, inferInstance,
     MultiTapePTM.onDelimitedFst machine, fun a => ?_⟩
   have hT_le : 2 * (c₁ * t (enc a).length + c₂) + 1 ≤ C₁ * t (enc a).length + C₂ := by
     dsimp only [C₁, C₂]
     ring_nf
     omega
-  have hS_le : k * (2 * (c₁ * s (enc a).length + c₂) + 1) ≤ C₁ * s (enc a).length + C₂ := by
+  have hS_le : c₁ * s (enc a).length + c₂ ≤ C₁ * s (enc a).length + C₂ := by
     dsimp only [C₁, C₂]
     ring_nf
     omega
@@ -498,61 +488,80 @@ theorem mem_ExistsBPTISP_of_deterministic_verifier {g t s : ℕ → ℕ} {k c₁
   · rw [MultiTapePTM.eval_runClosed_ofDeterministic, hno a ha w, PMF.pure_apply_self]
     exact h1
 
-/-- **Bridge from `BPTISP` to instance-clocked `BPTIMERAND`**: streaming the coin tape on
-`encProd enc encBits (a, w)` via `streamReplay` places every `BPTISP enc t s` language in
+private theorem ofFn_getD_eq_append_replicate {T : ℕ} {w : List Bool} (hw : w.length ≤ T) :
+    List.ofFn (fun i : Fin T => w.getD i.val false) =
+      w ++ List.replicate (T - w.length) false := by
+  refine List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => ?_
+  simp only [List.getElem_ofFn, List.getD_eq_getElem?_getD]
+  by_cases hlt : i < w.length
+  · rw [List.getElem?_eq_getElem hlt, Option.getD_some, List.getElem_append_left hlt]
+  · rw [List.getElem?_eq_none (Nat.le_of_not_lt hlt), Option.getD_none,
+      List.getElem_append_right (Nat.le_of_not_lt hlt), List.getElem_replicate]
+
+/-- **Bridge from `BPTIME` to instance-clocked `BPTIMERAND`**: streaming the coin tape on
+`encProd enc encBits (a, w)` via `streamReplay` places every `BPTIME enc t` language in
 `BPTIMERAND enc (fun n => n + t n) (fun n => c * t n + c)` for a constant `c`. -/
-theorem BPTISP_subset_exists_BPTIMERAND {t s : ℕ → ℕ} (hA : A ∈ BPTISP enc t s) :
+theorem BPTIME_subset_exists_BPTIMERAND {t : ℕ → ℕ} (hA : A ∈ BPTIME enc t) :
     ∃ c : ℕ, A ∈ BPTIMERAND enc (fun n => n + t n) (fun n => c * t n + c) := by
   obtain ⟨c₁, c₂, k, State, _, machine, hM⟩ := hA
   set c := max c₁ c₂
   have hM' : machine.DecidesWithBoundedErrorInTimeAndSpace enc A
-      (fun a => c * t (enc a).length + c) (fun a => c₁ * s (enc a).length + c₂) :=
-    hM.mono (fun a => Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _)) (le_max_right _ _))
-      (fun _ => le_rfl)
+      (fun a => c * t (enc a).length + c) (fun a => k * (c * t (enc a).length + c + 1)) :=
+    (hM.decidesWithBoundedErrorInTimeAndSpace).mono
+      (fun a => Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _)) (le_max_right _ _))
+      (fun a => Nat.mul_le_mul_left k (Nat.succ_le_succ
+        (Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _)) (le_max_right _ _))))
   set r : ℕ → ℕ := fun n => c * t n + c
   let V : α × List Bool → Bool := fun p =>
     decide (machine.runClosedCoins
       (List.ofFn fun i : Fin (r (enc p.1).length) => p.2.getD i.val false) (enc p.1) = [true])
   let s' : ℕ → ℕ := fun m =>
-    (Finset.range (m + 1)).sup fun n => (k + 2) * (2 * (c₁ * s n + c₂ + n + 1) + 1)
+    (Finset.range (m + 1)).sup fun n => (k + 2) * ((c + 3) * (n + t n) + (c + 3) + 1)
   refine ⟨c, mem_BPTIMERAND_iff.mpr ⟨V, ⟨c + 3, c + 3, s', k + 2, MultiTapePTM.StreamState State,
     inferInstance, MultiTapePTM.streamReplay machine, fun p => ?_⟩, fun a => ?_⟩⟩
-  · have hspec := MultiTapePTM.streamReplay_spec machine (enc p.1) p.2
-      (hM'.runsInTime p.1) (hM'.runsInSpace p.1)
+  · have hrun := MultiTapePTM.streamReplay_runFrom machine (enc p.1) p.2 (hM'.runsInTime p.1)
     have hT_le : 3 * (enc p.1).length + 3 + r (enc p.1).length ≤
         (c + 3) * ((enc p.1).length + t (enc p.1).length) + (c + 3) := by
       dsimp only [r]
       nlinarith
-    have hS_le : (k + 2) * (2 * (c₁ * s (enc p.1).length + c₂ + (enc p.1).length + 1) + 1) ≤
+    have hS_le : (k + 2) * ((c + 3) * ((enc p.1).length + t (enc p.1).length) + (c + 3) + 1) ≤
         s' (encProd enc encBits p).length :=
-      Finset.le_sup (f := fun n => (k + 2) * (2 * (c₁ * s n + c₂ + n + 1) + 1))
+      Finset.le_sup (f := fun n => (k + 2) * ((c + 3) * (n + t n) + (c + 3) + 1))
         (Finset.mem_range.mpr (Nat.lt_succ_of_le (length_le_encProd_left enc encBits p)))
     have hout : ((MultiTapePTM.streamReplay machine).runFrom
         ((MultiTapePTM.streamReplay machine).initCfg (encProd enc encBits p))
         (3 * (enc p.1).length + 3 + r (enc p.1).length)).output =
         encBool (indicator {p : α × List Bool | V p = true} p) := by
-      rw [encProd_apply, encBits_apply, hspec.2.1, encBool_apply]
+      rw [encProd_apply, encBits_apply, hrun.2, encBool_apply]
       congr 1
       change V p = indicator {p : α × List Bool | V p = true} p
       by_cases hp : V p = true <;> simp [indicator, hp]
-    refine ⟨⟨_, ?_, hout⟩, ?_, ?_⟩
-    · simpa only [encProd_apply, encBits_apply] using hspec.1
-    · rw [encProd_apply, encBits_apply]
-      exact (MultiTapeTM.runsInTime_of_halted hspec.1).mono hT_le
-    · rw [encProd_apply, encBits_apply]
-      exact hspec.2.2.mono hS_le
+    have hrt : (MultiTapePTM.streamReplay machine).toMultiTapeNTM.RunsInTime
+        (encProd enc encBits p) ((c + 3) * ((enc p.1).length + t (enc p.1).length) + (c + 3)) := by
+      rw [encProd_apply, encBits_apply]
+      exact (MultiTapeTM.runsInTime_of_halted hrun.1).mono hT_le
+    refine ⟨⟨_, by simpa only [encProd_apply, encBits_apply] using hrun.1, hout⟩, hrt,
+      hrt.runsInSpace.mono hS_le⟩
   · have hcnt : acceptCount V a (r (enc a).length) =
         machine.acceptCoins (enc a) (r (enc a).length) := by
       have ht := hM'.runsInTime a
       rw [acceptCount, MultiTapePTM.acceptCoins]
       congr 1
       ext u
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, V, MultiTapePTM.ofFn_getD_ofFn,
+      have hof : List.ofFn (fun i : Fin (r (enc a).length) => (List.ofFn u).getD i.val false) =
+          List.ofFn u := by simp
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, V, hof,
         decide_eq_true_eq, MultiTapePTM.runClosedCoins, MultiTapePTM.tapes_runClosedConfigFromCoins]
       exact (and_iff_right_of_imp fun _ =>
         machine.halted_stepCoins (coins := List.ofFn u) ht (by rw [List.length_ofFn])).symm
     rw [hcnt]
     exact ⟨hM'.two_mul_two_pow_le_acceptCoins, hM'.three_mul_acceptCoins_le_two_pow⟩
+
+/-- **Bridge from `BPTISP` to instance-clocked `BPTIMERAND`**: immediate corollary of
+`BPTIME_subset_exists_BPTIMERAND` via `BPTISP_subset_BPTIME`. -/
+theorem BPTISP_subset_exists_BPTIMERAND {t s : ℕ → ℕ} (hA : A ∈ BPTISP enc t s) :
+    ∃ c : ℕ, A ∈ BPTIMERAND enc (fun n => n + t n) (fun n => c * t n + c) :=
+  BPTIME_subset_exists_BPTIMERAND (BPTISP_subset_BPTIME hA)
 
 /-- **Bridge from `NTISP` to `ExistsBPTISP`**: every nondeterministic simultaneous time-`t`,
 space-`s` language is verified deterministically (with zero error) in `ExistsBPTISP` with witness
@@ -566,28 +575,30 @@ theorem NTISP_subset_ExistsBPTISP {t s : ℕ → ℕ} :
   set T : α → ℕ := fun a => c₁ * t (enc a).length + c₂
   set S : α → ℕ := fun a => c₁ * s (enc a).length + c₂
   set Tc : α → ℕ := fun a => M * T a + 1
-  set Sc : α → ℕ := fun a => k * (2 * S a + 1)
-  set C₁ := M * c₁ + 3 + (k + 2) * (4 * k * c₁ + 2)
-  set C₂ := M * c₂ + 4 + (k + 2) * (4 * k * c₂ + 2 * k + 3)
+  set C₁ := M * c₁ + 3 + (k + 2) * (2 * c₁ + 2)
+  set C₂ := M * c₂ + 4 + (k + 2) * (2 * c₂ + 3)
   have hT_le (a : α) : 3 * (enc a).length + 3 + Tc a ≤
       C₁ * ((enc a).length + t (enc a).length) + C₂ := by
     dsimp only [C₁, C₂, Tc, T]
     ring_nf
     omega
-  have hS_le (a : α) : (k + 2) * (2 * (Sc a + (enc a).length + 1) + 1) ≤
+  have hS_le (a : α) : (k + 2) * (2 * (S a + (enc a).length + 1) + 1) ≤
       C₁ * ((enc a).length + s (enc a).length) + C₂ := by
-    dsimp only [C₁, C₂, Sc, S]
+    dsimp only [C₁, C₂, S]
     ring_nf
     omega
-  have hspec (a : α) (w : List Bool) :=
-    MultiTapePTM.streamReplay_spec ntm.choiceTable (enc a) w
-      (ntm.runsInTime_choiceTable (hA a).1) (ntm.runsInSpace_choiceTable (hA a).2.1)
+  have hrun (a : α) (w : List Bool) :=
+    MultiTapePTM.streamReplay_runFrom ntm.choiceTable (enc a) w
+      (ntm.runsInTime_choiceTable (hA a).1)
+  have hspace (a : α) (w : List Bool) :=
+    MultiTapePTM.runsInSpace_streamReplay ntm.choiceTable (enc a) w
+      (ntm.runsInSpace_choiceTable (hA a).2.1)
   refine mem_ExistsBPTISP_of_deterministic_verifier (c₁ := C₁) (c₂ := C₂)
     (MultiTapePTM.streamReplay ntm.choiceTable) (fun a w => ?_) (fun a ha => ?_) (fun a ha w => ?_)
   · rw [encProd_apply, encBits_apply]
-    refine ⟨?_, (hspec a w).2.2.mono (hS_le a)⟩
-    rw [MultiTapeTM.runFrom_eq_of_halt _ _ (hT_le a) (hspec a w).1]
-    exact (hspec a w).1
+    refine ⟨?_, (hspace a w).mono (hS_le a)⟩
+    rw [MultiTapeTM.runFrom_eq_of_halt _ _ (hT_le a) (hrun a w).1]
+    exact (hrun a w).1
   · obtain ⟨p, hptime, hpout⟩ :=
       (MultiTapeNTM.accepts_iff_exists_time_eq (hA a).1).mp ((hA a).2.2.mp ha)
     obtain ⟨coins, hlen, hcoins⟩ :=
@@ -600,11 +611,11 @@ theorem NTISP_subset_ExistsBPTISP {t s : ℕ → ℕ} :
       omega
     refine ⟨coins, hlen_g, ?_⟩
     rw [encProd_apply, encBits_apply,
-      MultiTapeTM.runFrom_eq_of_halt _ _ (hT_le a) (hspec a coins).1, (hspec a coins).2.1,
-      MultiTapePTM.ofFn_getD_eq_append_replicate (Nat.le_succ_of_le hlen_m), hcoins]
+      MultiTapeTM.runFrom_eq_of_halt _ _ (hT_le a) (hrun a coins).1, (hrun a coins).2,
+      ofFn_getD_eq_append_replicate (Nat.le_succ_of_le hlen_m), hcoins]
     simp
-  · rw [encProd_apply, encBits_apply, MultiTapeTM.runFrom_eq_of_halt _ _ (hT_le a) (hspec a w).1,
-      (hspec a w).2.1]
+  · rw [encProd_apply, encBits_apply, MultiTapeTM.runFrom_eq_of_halt _ _ (hT_le a) (hrun a w).1,
+      (hrun a w).2]
     have hne : ntm.choiceTable.runClosedCoins
         (List.ofFn fun i : Fin (Nat.card (Turing.Action k Bool State) * T a + 1) =>
           w.getD i.val false) (enc a) ≠ [true] := fun htrue =>
@@ -612,6 +623,14 @@ theorem NTISP_subset_ExistsBPTISP {t s : ℕ → ℕ} :
     simp only [hne, decide_false]
 
 /-! ### Space-preserving majority-vote error amplification -/
+
+/-- For every `r ≥ 2`, `(2 ^ r - 1) / 2 ^ r` is at least `2 / 3`. -/
+private theorem two_div_three_le_one_sub_two_pow_inv {r : ℕ} (hr : 2 ≤ r) :
+    (2 / 3 : ℝ≥0∞) ≤ ((2 ^ r - 1 : ℕ) : ℝ≥0∞) / 2 ^ r := by
+  have h4 : 4 ≤ 2 ^ r :=
+    calc 4 = 2 ^ 2 := by norm_num
+      _ ≤ 2 ^ r := Nat.pow_le_pow_right (by norm_num) hr
+  exact ENNReal.two_div_three_le_natCast_div_two_pow_iff.mpr (by omega)
 
 /-- **Space-preserving majority-vote error amplification for `BPTISP`**: for every `r ≥ 2`,
 membership in `BPTISP enc t s` is equivalent to simultaneous time-`O(t)`, space-`O(s)` decision with
@@ -657,7 +676,7 @@ theorem mem_BPTISP_iff_error_le {t s : ℕ → ℕ} {r : ℕ} (hr : 2 ≤ r) :
           hamp.2.2 (hA.three_mul_acceptCoins_le_two_pow ha)
   · rintro ⟨c₁, c₂, k, State, hfin, machine, hA⟩
     exact ⟨c₁, c₂, k, State, hfin, machine,
-      hA.mono_threshold (MultiTapePTM.two_div_three_le_one_sub_two_pow_inv hr)⟩
+      hA.mono_threshold (two_div_three_le_one_sub_two_pow_inv hr)⟩
 
 /-- **Space-preserving majority-vote error amplification for `ExistsBPTISP`**: for every `r ≥ 2`,
 membership in `ExistsBPTISP enc g t s` is equivalent to existential-witness verification in witness
@@ -714,7 +733,7 @@ theorem mem_ExistsBPTISP_iff_error_le {g t s : ℕ → ℕ} {r : ℕ} (hr : 2 �
         ((machine.runsInTime_toNTM_iff).mpr (hres w).1) (hno ha w))
   · rintro ⟨c₁, c₂, k, State, hfin, machine, hA⟩
     exact ⟨c₁, c₂, k, State, hfin, machine,
-      hA.mono_threshold (MultiTapePTM.two_div_three_le_one_sub_two_pow_inv hr)⟩
+      hA.mono_threshold (two_div_three_le_one_sub_two_pow_inv hr)⟩
 
 /-! ### Non-vacuity and boundary witnesses -/
 
@@ -746,7 +765,7 @@ private example :
     rw [h1]
   · rw [MultiTapePTM.toNTM_ofDeterministic]
     intro p
-    exact (MultiTapeNTM.RunPath.InWindow.space_le (s := 0) (fun _ _ i => i.elim0)).trans (by simp)
+    simp [MultiTapeNTM.ComputationPath.space, MultiTapeNTM.RunPath.space]
   · rw [encBits_apply, MultiTapePTM.eval_runClosed_ofDeterministic, h1, hind, PMF.pure_apply_self]
     exact ENNReal.div_le_of_le_mul (by norm_num)
 
@@ -769,8 +788,8 @@ private theorem emptyWitnessTM_runFrom_nil (w : List Bool) :
       show (emptyWitnessTM.initCfg (false :: w)).inputSymbol = some false by
         simp [MultiTapeNTM.initCfg, Cfg.init]]
     simp only [emptyWitnessTM, MultiTapeTM.tr_ofTr]
-    exact Cfg.ext rfl (Fin.ext (by simp [MultiTapeNTM.initCfg, Cfg.init, ← SignType.pos_eq_one,
-      MultiTapePTM.val_moveInputPos_pos])) (funext fun i => i.elim0) (funext fun i => i.elim0) rfl
+    exact Cfg.ext rfl (Fin.ext (by simp [MultiTapeNTM.initCfg, Cfg.init,
+      MultiTapeTM.val_moveInputPos_pos])) (funext fun i => i.elim0) (funext fun i => i.elim0) rfl
   have h2 : emptyWitnessTM.step (⟨some true, ⟨2, by simp⟩, Fin.elim0, Fin.elim0, []⟩ :
       Cfg 0 Bool Bool (false :: w)) =
       ⟨none, ⟨2, by simp⟩, Fin.elim0, Fin.elim0, [decide (w.head? = some true)]⟩ := by
@@ -809,8 +828,7 @@ private example :
     rfl, by decide⟩
   · intro x w
     simp only [Nat.one_mul, Nat.add_zero, encProd_apply, encBits_apply]
-    refine ⟨?_, fun p => (MultiTapeNTM.RunPath.InWindow.space_le (s := 0)
-      (fun _ _ i => i.elim0)).trans (by simp)⟩
+    refine ⟨?_, fun p => by simp [MultiTapeNTM.ComputationPath.space, MultiTapeNTM.RunPath.space]⟩
     cases x with
     | nil =>
       change (emptyWitnessTM.runFrom (emptyWitnessTM.initCfg (false :: w)) 2).Halted
@@ -840,7 +858,7 @@ satisfies `2 / 3 ≤ 1 - 2 ^ (-r)`, whereas `r = 1` does not. -/
 private example :
     (2 / 3 : ℝ≥0∞) ≤ ((2 ^ 2 - 1 : ℕ) : ℝ≥0∞) / 2 ^ 2 ∧
       ¬ ((2 / 3 : ℝ≥0∞) ≤ ((2 ^ 1 - 1 : ℕ) : ℝ≥0∞) / 2 ^ 1) := by
-  refine ⟨MultiTapePTM.two_div_three_le_one_sub_two_pow_inv le_rfl, fun h => ?_⟩
+  refine ⟨two_div_three_le_one_sub_two_pow_inv le_rfl, fun h => ?_⟩
   have h' : (2 / 3 : ℝ≥0∞) ≤ ((1 : ℕ) : ℝ≥0∞) / 2 ^ 1 := by simpa using h
   have hnat := ENNReal.two_div_three_le_natCast_div_two_pow_iff.mp h'
   omega

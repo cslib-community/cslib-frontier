@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Computability.Encoding.Delimit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import Mathlib.Tactic.IntervalCases
 
@@ -24,14 +24,12 @@ preserving work-tape space bounds:
 * `Turing.MultiTapePTM.flipVerdict`: exact space- and time-preserving `[true]`/`[false]` verdict
   negation, tracking `Turing.OutputSummary` in finite control.
 * `Turing.MultiTapePTM.onDelimitedFst`: runs a fair-coin machine directly on the framed first
-  component `x` of `delimit x ++ w` in time `2 * t + 1` and work space `k * (2 * s + 1)` without
-  copying `x` to a work tape.
+  component `x` of `delimit x ++ w` in time `2 * t + 1` and exact work space `s` without copying
+  `x` to a work tape.
 
 Also provides shared closed-run step helpers (`Turing.MultiTapePTM.eval_runClosedConfigFrom_succ`,
-`Turing.MultiTapePTM.step_withCoin_of_state`, `Turing.MultiTapePTM.step_withCoin_tapes_eq`,
-`Turing.MultiTapePTM.inputPos_step_le`, `Turing.MultiTapePTM.val_moveInputPos_neg`,
-`Turing.MultiTapePTM.val_moveInputPos_pos`, `Turing.MultiTapePTM.ennreal_nat_div_le_div`) and
-delimited-word indexing lemmas used by the sibling `Amplification` and `StreamReplay` modules.
+`Turing.MultiTapePTM.step_withCoin_of_state`, `Turing.MultiTapePTM.step_withCoin_tapes_eq`) used by
+the sibling `Amplification` and `StreamReplay` modules.
 
 ## Main definitions
 
@@ -46,8 +44,8 @@ delimited-word indexing lemmas used by the sibling `Amplification` and `StreamRe
   `Turing.MultiTapePTM.le_eval_runClosed_flipVerdict_true`: exact resource and probability laws for
   `flipVerdict`.
 * `Turing.MultiTapePTM.onDelimitedFst_runClosed`,
-  `Turing.MultiTapePTM.runsInSpace_toNTM_onDelimitedFst`: time, distribution, and space laws for
-  `onDelimitedFst`.
+  `Turing.MultiTapePTM.runsInSpace_toNTM_onDelimitedFst`: time, distribution, and exact space laws
+  for `onDelimitedFst`.
 -/
 
 public section
@@ -60,11 +58,6 @@ open scoped ENNReal
 section Helpers
 
 variable {k : ℕ} {State : Type} {input : List Bool}
-
-/-- Unwrapping a closed `.step` action through `Action.emptyOracleEquiv` is definitional. -/
-@[simp]
-theorem emptyOracleEquiv_step {S : Type} (a : Turing.Action k Bool S) (q : Empty → Option Bool)
-    (m : Empty → SignType) : Action.emptyOracleEquiv (.step a q m) = a := rfl
 
 /-- One-step fair-coin expansion of a closed configuration distribution. -/
 theorem eval_runClosedConfigFrom_succ (M : MultiTapePTM k Bool State) (fuel : ℕ)
@@ -106,63 +99,6 @@ theorem step_withCoin_tapes_eq (M : MultiTapePTM k Bool State) (bit : Bool)
       rw [htm]
       rfl
 
-/-- One fixed-coin step advances the input head by at most one cell. -/
-theorem inputPos_step_le (M : MultiTapePTM k Bool State) (bit : Bool)
-    (c : Config k Bool State Empty input) :
-    ((M.withCoin bit).step c).tapes.inputPos.val ≤ c.tapes.inputPos.val + 1 := by
-  rw [step_withCoin_tapes_eq]
-  simpa only [MultiTapeTM.runFrom_one] using
-    MultiTapeTM.inputPos_runFrom_le (M.withCoin bit).toTM c.tapes 1
-
-/-- Moving the input head left decrements its numeric index (clamped at `0`). -/
-theorem val_moveInputPos_neg {n : ℕ} (p : Fin (n + 2)) :
-    (moveInputPos p SignType.neg).val = p.val - 1 := by
-  rw [val_moveInputPos_eq_moveInputPosNat]
-  simp only [moveInputPosNat, SignType.neg_eq_neg_one, SignType.coe_neg_one]
-  omega
-
-/-- Moving the input head right increments its numeric index (clamped at `n + 1`). -/
-theorem val_moveInputPos_pos {n : ℕ} (p : Fin (n + 2)) :
-    (moveInputPos p SignType.pos).val = min (p.val + 1) (n + 1) := by
-  rw [val_moveInputPos_eq_moveInputPosNat]
-  simp only [moveInputPosNat, SignType.pos_eq_one, SignType.coe_one]
-  omega
-
-/-- Cross-multiplication inequality for natural-number fractions in `ℝ≥0∞`. -/
-theorem ennreal_nat_div_le_div {a b c d : ℕ} (hb : b ≠ 0) (hd : d ≠ 0) (h : a * d ≤ c * b) :
-    (a : ℝ≥0∞) / b ≤ (c : ℝ≥0∞) / d := by
-  rw [ENNReal.div_le_iff_le_mul (.inl (by exact_mod_cast hb)) (.inl (by simp)),
-    mul_comm ((c : ℝ≥0∞) / d), ← mul_div_assoc,
-    ENNReal.le_div_iff_mul_le (.inl (by exact_mod_cast hd)) (.inl (by simp)), mul_comm (b : ℝ≥0∞)]
-  exact_mod_cast h
-
-/-- Even indices below `2 * x.length` in `delimit x ++ w` hold the continuation tag `true`. -/
-theorem getElem?_delimit_append_even (x w : List Bool) {i : ℕ} (hi : i < x.length) :
-    (Cslib.Encoding.delimit x ++ w)[2 * i]? = some true := by
-  induction x generalizing i with
-  | nil => exact absurd hi (Nat.not_lt_zero _)
-  | cons b xs ih =>
-    rcases i with _ | i
-    · rfl
-    · simpa [Cslib.Encoding.delimit_cons, Nat.mul_succ, Nat.add_assoc] using ih (by simpa using hi)
-
-/-- Odd indices below `2 * x.length` in `delimit x ++ w` hold the payload bits of `x`. -/
-theorem getElem?_delimit_append_odd (x w : List Bool) {i : ℕ} (hi : i < x.length) :
-    (Cslib.Encoding.delimit x ++ w)[2 * i + 1]? = some x[i] := by
-  induction x generalizing i with
-  | nil => exact absurd hi (Nat.not_lt_zero _)
-  | cons b xs ih =>
-    rcases i with _ | i
-    · rfl
-    · simpa [Cslib.Encoding.delimit_cons, Nat.mul_succ, Nat.add_assoc] using ih (by simpa using hi)
-
-/-- Index `2 * x.length` in `delimit x ++ w` holds the end-of-word tag `false`. -/
-theorem getElem?_delimit_append_end (x w : List Bool) :
-    (Cslib.Encoding.delimit x ++ w)[2 * x.length]? = some false := by
-  induction x with
-  | nil => rfl
-  | cons b xs ih => simpa [Cslib.Encoding.delimit_cons, Nat.mul_succ, Nat.add_assoc] using ih
-
 end Helpers
 
 /-! ### Exact space- and time-preserving verdict negation (`flipVerdict`) -/
@@ -203,8 +139,7 @@ private def flipVerdictEmbed (c : Cfg k Bool State input) :
   output := if c.state.isNone = true then [decide (c.output ≠ [true])] else []
 
 private theorem flipVerdictEmbed_initCfg (machine : MultiTapePTM k Bool State) :
-    flipVerdictEmbed (machine.toNTM.initCfg input) = machine.flipVerdict.toNTM.initCfg input := by
-  refine Cfg.ext ?_ rfl rfl rfl rfl
+    flipVerdictEmbed (machine.toNTM.initCfg input) = machine.flipVerdict.toNTM.initCfg input :=
   rfl
 
 private theorem step_withCoin_flipVerdict (machine : MultiTapePTM k Bool State) (bit : Bool)
@@ -254,14 +189,15 @@ private theorem exists_runPath_of_flipVerdict (machine : MultiTapePTM k Bool Sta
     (p : machine.flipVerdict.toNTM.RunPath input) {c : Cfg k Bool State input}
     (hhead : p.head = flipVerdictEmbed c) :
     ∃ q : machine.toNTM.RunPath input, q.head = c ∧ p.last = flipVerdictEmbed q.last ∧
-      ∀ i, p.visitedByTapeHead i = q.visitedByTapeHead i := by
+      ∀ i, MultiTapeNTM.RunPath.visitedByTapeHead p i =
+        MultiTapeNTM.RunPath.visitedByTapeHead q i := by
   induction p using RelSeries.inductionOn' with
   | singleton x =>
     subst hhead
     refine ⟨RelSeries.singleton _ c, rfl, rfl, fun i => ?_⟩
-    rw [MultiTapeNTM.RunPath.visitedByTapeHead_singleton,
-      MultiTapeNTM.RunPath.visitedByTapeHead_singleton]
-    rfl
+    ext z
+    simp [MultiTapeNTM.RunPath.mem_visitedByTapeHead, RelSeries.mem_def, RelSeries.singleton,
+      flipVerdictEmbed]
   | snoc p d hd ih =>
     obtain ⟨q, hqhead, hplast, hqvis⟩ := ih (by simpa using hhead)
     change machine.flipVerdict.toNTM.Step p.last d at hd
@@ -344,6 +280,8 @@ end FlipVerdict
 
 section OnDelimitedFst
 
+open MultiTapeNTM (RunPath)
+
 variable {k : ℕ} {State : Type}
 
 /-- Control states for `onDelimitedFst`. -/
@@ -378,26 +316,59 @@ private abbrev delimLift (a : Turing.Action k Bool State) (d : SignType)
     MultiTapeMachine.Action k Bool (DelimState State) Empty :=
   .step ⟨d, a.workTapes, a.output, a.state.map next⟩ Empty.elim Empty.elim
 
+private def runDelimAction (a : Turing.Action k Bool State) (sym : Option Bool) :
+    MultiTapeMachine.Action k Bool (DelimState State) Empty :=
+  match a.inputTape with
+  | 1 => delimLift a 1 .stepRight
+  | 0 => delimLift a 0 .run
+  | -1 =>
+    match sym with
+    | none => delimLift a 0 .run
+    | some _ => delimLift a (-1) .stepLeft
+
+private theorem runDelimAction_zero {a : Turing.Action k Bool State} {sym : Option Bool}
+    (ha : a.inputTape = 0) : runDelimAction a sym = delimLift a 0 .run := by
+  simp [runDelimAction, ha]
+
+private theorem runDelimAction_pos {a : Turing.Action k Bool State} {sym : Option Bool}
+    (ha : a.inputTape = 1) : runDelimAction a sym = delimLift a 1 .stepRight := by
+  simp [runDelimAction, ha]
+
+private theorem runDelimAction_neg_none {a : Turing.Action k Bool State} {sym : Option Bool}
+    (ha : a.inputTape = -1) (hs : sym = none) : runDelimAction a sym = delimLift a 0 .run := by
+  simp [runDelimAction, ha, hs]
+
+private theorem runDelimAction_neg_some {a : Turing.Action k Bool State} {sym : Option Bool}
+    {b : Bool} (ha : a.inputTape = -1) (hs : sym = some b) :
+    runDelimAction a sym = delimLift a (-1) .stepLeft := by
+  simp [runDelimAction, ha, hs]
+
+private def atEndDelimAction (a : Turing.Action k Bool State) :
+    MultiTapeMachine.Action k Bool (DelimState State) Empty :=
+  match a.inputTape with
+  | -1 => delimLift a (-1) .run
+  | 0 => delimLift a 0 .atEnd
+  | 1 => delimLift a 0 .atEnd
+
+private theorem atEndDelimAction_nonneg {a : Turing.Action k Bool State} (ha : a.inputTape ≠ -1) :
+    atEndDelimAction a = delimLift a 0 .atEnd := by
+  cases h : a.inputTape <;> simp_all [atEndDelimAction]
+
+private theorem atEndDelimAction_neg {a : Turing.Action k Bool State} (ha : a.inputTape = -1) :
+    atEndDelimAction a = delimLift a (-1) .run := by
+  simp [atEndDelimAction, ha]
+
 /-- Run `machine` directly on the framed first component `x` of `delimit x ++ w` using the same
-`k` work tapes, time `2 * t + 1`, and work space `k * (2 * s + 1)`. -/
+`k` work tapes, time `2 * t + 1`, and exact work space `s`. -/
 def onDelimitedFst (machine : MultiTapePTM k Bool State) :
     MultiTapePTM k Bool (DelimState State) where
   initial := .stepRight machine.initial
   tr state symbol work _ bit :=
     match state with
     | .run q =>
-      let a := Action.emptyOracleEquiv (machine.tr q symbol work Empty.elim bit)
-      match symbol with
-      | none => delimLift a (if a.inputTape = 1 then 1 else 0)
-          (if a.inputTape = 1 then .stepRight else .run)
-      | some _ =>
-        match a.inputTape with
-        | 1 => delimLift a 1 .stepRight
-        | 0 => delimLift a 0 .run
-        | -1 => delimLift a (-1) .stepLeft
+      runDelimAction (Action.emptyOracleEquiv (machine.tr q symbol work Empty.elim bit)) symbol
     | .atEnd q =>
-      let a := Action.emptyOracleEquiv (machine.tr q none work Empty.elim bit)
-      delimLift a (if a.inputTape = -1 then -1 else 0) (if a.inputTape = -1 then .run else .atEnd)
+      atEndDelimAction (Action.emptyOracleEquiv (machine.tr q none work Empty.elim bit))
     | .stepRight q =>
       match symbol with
       | some true => delimIdle 1 (some (.run q))
@@ -423,6 +394,25 @@ private def delimConfig (w : List Bool) {x : List Bool}
     Config k Bool (DelimState State) Empty (Cslib.Encoding.delimit x ++ w) :=
   ⟨delimCfg w cfg.tapes, Empty.elim⟩
 
+private theorem delimIdle_apply {y : List Bool} (d : SignType)
+    (next : Option (DelimState State)) (c : Cfg k Bool (DelimState State) y) :
+    (Action.emptyOracleEquiv (delimIdle d next)).apply c =
+      ⟨next, moveInputPos c.inputPos d, c.workTapes, c.workTapePos, c.output⟩ :=
+  Cfg.ext rfl rfl (by funext i z; simp [Turing.Action.apply_workTapes])
+    (by funext i; simp [Turing.Action.apply_workTapePos]) (by simp [Turing.Action.apply_output])
+
+private theorem delimCfg_inputSymbol (w : List Bool) {x : List Bool} (c : Cfg k Bool State x)
+    (hend : c.inputPos.val ≠ x.length + 1) :
+    (delimCfg w c).inputSymbol = c.inputSymbol := by
+  rw [Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt, inputAt, inputAt]
+  by_cases h0 : c.inputPos.val = 0
+  · simp [delimCfg, delimPos, h0]
+  · have hlt := c.inputPos.isLt
+    have hidx : 2 * c.inputPos.val - 1 = 2 * (c.inputPos.val - 1) + 1 := by omega
+    simp only [delimCfg, delimPos, hend, ↓reduceIte, Nat.mul_eq_zero, OfNat.ofNat_ne_zero,
+      false_or, h0, hidx, List.getElem?_eq_getElem (by omega : c.inputPos.val - 1 < x.length)]
+    exact (MultiTapeTM.getElem?_delimit_append x w (by omega)).2
+
 private theorem step_stepRight (machine : MultiTapePTM k Bool State) (w : List Bool)
     {x : List Bool} (c : Cfg k Bool State x) (q : State) (hs : c.state = some q)
     (hpos : 0 < c.inputPos.val) (bit : Bool) :
@@ -439,30 +429,23 @@ private theorem step_stepRight (machine : MultiTapePTM k Bool State) (w : List B
         some false := by
       rw [Cfg.inputSymbol_eq_inputAt, inputAt]
       simp only [hend, Nat.add_sub_cancel, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte]
-      exact getElem?_delimit_append_end x w
-    simp only [onDelimitedFst, hsym, delimIdle, emptyOracleEquiv_step]
-    refine Cfg.ext (by simp [delimConfig, delimCfg, hs, hend])
-      (Fin.ext (by simp [delimConfig, delimCfg, delimPos, hend]))
-      (by funext i z; simp [Turing.Action.apply_workTapes, delimConfig, delimCfg])
-      (by funext i; simp [Turing.Action.apply_workTapePos, delimConfig, delimCfg])
-      (by simp [Turing.Action.apply_output, delimConfig, delimCfg])
+      exact MultiTapeTM.getElem?_delimit_append_length x w
+    simp only [onDelimitedFst, hsym, delimIdle_apply]
+    exact Cfg.ext (by simp [delimConfig, delimCfg, hs, hend])
+      (Fin.ext (by simp [delimConfig, delimCfg, delimPos, hend])) rfl rfl rfl
   · have hsym : (⟨some (.stepRight q), ⟨2 * (c.inputPos.val - 1) + 1, by
         simp only [List.length_append, Cslib.Encoding.length_delimit]; omega⟩,
         c.workTapes, c.workTapePos, c.output⟩ :
         Cfg k Bool (DelimState State) (Cslib.Encoding.delimit x ++ w)).inputSymbol = some true := by
       rw [Cfg.inputSymbol_eq_inputAt, inputAt]
       simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, Nat.add_sub_cancel_right]
-      exact getElem?_delimit_append_even x w (by omega)
-    simp only [onDelimitedFst, hsym, delimIdle, emptyOracleEquiv_step]
-    refine Cfg.ext (by simp [delimConfig, delimCfg, hs, hend])
+      exact (MultiTapeTM.getElem?_delimit_append x w (by omega)).1
+    simp only [onDelimitedFst, hsym, delimIdle_apply]
+    exact Cfg.ext (by simp [delimConfig, delimCfg, hs, hend])
       (Fin.ext (by
-        simp only [Turing.Action.apply_inputPos, ← SignType.pos_eq_one, val_moveInputPos_pos,
-          delimConfig, delimCfg, delimPos, hend, ↓reduceIte, List.length_append,
-          Cslib.Encoding.length_delimit]
-        omega))
-      (by funext i z; simp [Turing.Action.apply_workTapes, delimConfig, delimCfg])
-      (by funext i; simp [Turing.Action.apply_workTapePos, delimConfig, delimCfg])
-      (by simp [Turing.Action.apply_output, delimConfig, delimCfg])
+        simp only [MultiTapeTM.val_moveInputPos_pos, delimConfig, delimCfg, delimPos, hend,
+          ↓reduceIte, List.length_append, Cslib.Encoding.length_delimit]
+        omega)) rfl rfl rfl
 
 private theorem step_stepLeft (machine : MultiTapePTM k Bool State) (w : List Bool)
     {x : List Bool} (c : Cfg k Bool State x) (q : State) (hs : c.state = some q)
@@ -472,15 +455,12 @@ private theorem step_stepLeft (machine : MultiTapePTM k Bool State) (w : List Bo
           simp only [List.length_append, Cslib.Encoding.length_delimit]; omega⟩,
         c.workTapes, c.workTapePos, c.output⟩, Empty.elim⟩ = delimConfig w ⟨c, Empty.elim⟩ := by
   rw [Config.eq_iff_tapes_eq, step_withCoin_of_state _ rfl]
-  simp only [onDelimitedFst, delimIdle, emptyOracleEquiv_step]
-  refine Cfg.ext (by simp [delimConfig, delimCfg, hs, hlt.ne])
+  simp only [onDelimitedFst, delimIdle_apply]
+  exact Cfg.ext (by simp [delimConfig, delimCfg, hs, hlt.ne])
     (Fin.ext (by
-      simp only [Turing.Action.apply_inputPos, ← SignType.neg_eq_neg_one, val_moveInputPos_neg,
-        delimConfig, delimCfg, delimPos, hlt.ne, ↓reduceIte]
-      omega))
-    (by funext i z; simp [Turing.Action.apply_workTapes, delimConfig, delimCfg])
-    (by funext i; simp [Turing.Action.apply_workTapePos, delimConfig, delimCfg])
-    (by simp [Turing.Action.apply_output, delimConfig, delimCfg])
+      simp only [MultiTapeTM.val_moveInputPos_neg, delimConfig, delimCfg, delimPos, hlt.ne,
+        ↓reduceIte]
+      omega)) rfl rfl rfl
 
 private theorem delimLift_direct (machine : MultiTapePTM k Bool State) (w : List Bool)
     {x : List Bool} {cfg : Config k Bool State Empty x} {q : State} (hs : cfg.tapes.state = some q)
@@ -496,7 +476,7 @@ private theorem delimLift_direct (machine : MultiTapePTM k Bool State) (w : List
     ((onDelimitedFst machine).withCoin bit).step (delimConfig w cfg) =
       delimConfig w ((machine.withCoin bit).step cfg) := by
   have hm := step_withCoin_of_state machine hs bit
-  rw [Config.eq_iff_tapes_eq, hd₁, emptyOracleEquiv_step]
+  rw [Config.eq_iff_tapes_eq, hd₁, Action.emptyOracleEquiv_step]
   refine Cfg.ext (by simp [delimConfig, delimCfg, hm, hnext]) hpos
     (by simp [delimConfig, delimCfg, hm]) (by simp [delimConfig, delimCfg, hm])
     (by simp [delimConfig, delimCfg, hm])
@@ -523,7 +503,7 @@ private theorem delimLift_twoStep (machine : MultiTapePTM k Bool State) (w : Lis
     (d₁.tapes.workTapePos = c'.tapes.workTapePos ∧
       ∀ b, ((onDelimitedFst machine).withCoin b).step d₁ = delimConfig w c') := by
   have hm := step_withCoin_of_state machine hs bit
-  rw [emptyOracleEquiv_step] at hd₁
+  rw [Action.emptyOracleEquiv_step] at hd₁
   cases hst : (Action.emptyOracleEquiv (machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
       Empty.elim bit)).state with
   | none =>
@@ -542,113 +522,61 @@ private theorem delimLift_twoStep (machine : MultiTapePTM k Bool State) (w : Lis
     rw [hcfg]
     exact hcont q' (by simp [hm, hst]) b
 
-private theorem onDelimitedFst_oneStep_inner (machine : MultiTapePTM k Bool State) (w : List Bool)
-    {x : List Bool} {cfg : Config k Bool State Empty x} {q : State} (hs : cfg.tapes.state = some q)
-    (h0 : cfg.tapes.inputPos.val ≠ 0) (hend : cfg.tapes.inputPos.val ≠ x.length + 1) (bit : Bool) :
-    let d₁ := ((onDelimitedFst machine).withCoin bit).step (delimConfig w cfg)
-    let c' := (machine.withCoin bit).step cfg
-    (c'.tapes.state = none ∧ d₁.tapes.state = none ∧ d₁.tapes.output = c'.tapes.output ∧
-      d₁.tapes.workTapePos = c'.tapes.workTapePos) ∨
-    d₁ = delimConfig w c' ∨
-    (d₁.tapes.workTapePos = c'.tapes.workTapePos ∧
-      ∀ b, ((onDelimitedFst machine).withCoin b).step d₁ = delimConfig w c') := by
-  have hm := step_withCoin_of_state machine hs bit
-  have hsym_some : cfg.tapes.inputSymbol = some x[cfg.tapes.inputPos.val - 1] := by
-    rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-    simp only [h0, ↓reduceIte,
-      List.getElem?_eq_getElem (by omega : cfg.tapes.inputPos.val - 1 < x.length)]
-  have hsym_eq : (delimConfig w cfg).tapes.inputSymbol = some x[cfg.tapes.inputPos.val - 1] := by
-    rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-    have hidx : 2 * cfg.tapes.inputPos.val - 1 = 2 * (cfg.tapes.inputPos.val - 1) + 1 := by omega
-    simp only [delimConfig, delimCfg, delimPos, hend, ↓reduceIte, Nat.mul_eq_zero,
-      OfNat.ofNat_ne_zero, false_or, h0, hidx]
-    exact getElem?_delimit_append_odd x w (by omega)
-  have hstep_d := step_withCoin_of_state (onDelimitedFst machine) (c := delimConfig w cfg)
-    (q := .run q) (by simp [delimConfig, delimCfg, hs, hend]) bit
-  simp only [onDelimitedFst, hsym_eq] at hstep_d
-  change _ = _ at hstep_d
-  rw [show Action.emptyOracleEquiv (machine.tr q (some x[cfg.tapes.inputPos.val - 1])
-      (delimConfig w cfg).tapes.workTapeSymbols Empty.elim bit) =
-      Action.emptyOracleEquiv (machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-        Empty.elim bit) by rw [hsym_some]; rfl] at hstep_d
-  cases ha : (Action.emptyOracleEquiv (machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-      Empty.elim bit)).inputTape with
-  | zero =>
-    rw [ha] at hstep_d
-    exact Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .run hstep_d
-      (by simp [hm, ha, moveInputPos_zero, hend]) (by simp [hm, ha, moveInputPos_zero])))
-  | pos =>
-    rw [ha] at hstep_d
-    have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val =
-        cfg.tapes.inputPos.val + 1 := by
-      rw [hm, Turing.Action.apply_inputPos, ha, val_moveInputPos_pos]
-      omega
-    exact (delimLift_twoStep machine w hs bit 1 .stepRight hstep_d fun q' hq' b => by
-      have hmpos : moveInputPos (delimPos x w cfg.tapes.inputPos) 1 =
-          ⟨2 * (((machine.withCoin bit).step cfg).tapes.inputPos.val - 1) + 1, by
-            simp only [List.length_append, Cslib.Encoding.length_delimit]; omega⟩ := Fin.ext (by
-        simp only [← SignType.pos_eq_one, val_moveInputPos_pos, delimPos, hend, ↓reduceIte, hpos',
-          List.length_append, Cslib.Encoding.length_delimit]
-        omega)
-      rw [hmpos]
-      exact step_stepRight machine w _ q' hq' (by omega) b).imp_right Or.inr
-  | neg =>
-    rw [ha] at hstep_d
-    have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val =
-        cfg.tapes.inputPos.val - 1 := by
-      rw [hm, Turing.Action.apply_inputPos, ha, val_moveInputPos_neg]
-    exact (delimLift_twoStep machine w hs bit (-1) .stepLeft hstep_d fun q' hq' b => by
-      have hmpos : moveInputPos (delimPos x w cfg.tapes.inputPos) (-1) =
-          ⟨2 * ((machine.withCoin bit).step cfg).tapes.inputPos.val + 1, by
-            simp only [List.length_append, Cslib.Encoding.length_delimit]; omega⟩ := Fin.ext (by
-        simp only [← SignType.neg_eq_neg_one, val_moveInputPos_neg, delimPos, hend, ↓reduceIte,
-          hpos']
-        omega)
-      rw [hmpos]
-      exact step_stepLeft machine w _ q' hq' (by omega) b).imp_right Or.inr
+private theorem moveInputPos_delimPos_pos (x w : List Bool) {p p' : Fin (x.length + 2)}
+    (hend : p.val ≠ x.length + 1) (hp' : p' = moveInputPos p 1) :
+    moveInputPos (delimPos x w p) 1 =
+      ⟨2 * (p'.val - 1) + 1, by
+        simp only [List.length_append, Cslib.Encoding.length_delimit]; omega⟩ := Fin.ext (by
+  subst hp'
+  have := p.isLt
+  simp only [MultiTapeTM.val_moveInputPos_pos, delimPos, hend, ↓reduceIte,
+    List.length_append, Cslib.Encoding.length_delimit]
+  omega)
 
-private theorem onDelimitedFst_oneStep_end (machine : MultiTapePTM k Bool State) (w : List Bool)
+private theorem moveInputPos_delimPos_neg (x w : List Bool) {p p' : Fin (x.length + 2)}
+    (h0 : p.val ≠ 0) (hend : p.val ≠ x.length + 1) (hp' : p' = moveInputPos p (-1)) :
+    moveInputPos (delimPos x w p) (-1) =
+      ⟨2 * p'.val + 1, by
+        subst hp'
+        simp only [List.length_append, Cslib.Encoding.length_delimit,
+          MultiTapeTM.val_moveInputPos_neg]
+        omega⟩ := Fin.ext (by
+  subst hp'
+  have := p.isLt
+  simp only [MultiTapeTM.val_moveInputPos_neg, delimPos, hend, ↓reduceIte]
+  omega)
+
+private theorem step_onDelimitedFst_run (machine : MultiTapePTM k Bool State) (w : List Bool)
+    {x : List Bool} {cfg : Config k Bool State Empty x} {q : State} (hs : cfg.tapes.state = some q)
+    (hend : cfg.tapes.inputPos.val ≠ x.length + 1) (bit : Bool) :
+    (((onDelimitedFst machine).withCoin bit).step (delimConfig w cfg)).tapes =
+      (Action.emptyOracleEquiv (runDelimAction (Action.emptyOracleEquiv
+        (machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols Empty.elim bit))
+        cfg.tapes.inputSymbol)).apply (delimCfg w cfg.tapes) := by
+  have hstep := step_withCoin_of_state (onDelimitedFst machine) (c := delimConfig w cfg)
+    (q := .run q) (by simp [delimConfig, delimCfg, hs, hend]) bit
+  have hsym := delimCfg_inputSymbol w cfg.tapes hend
+  have hwork : (delimConfig w cfg).tapes.workTapeSymbols = cfg.tapes.workTapeSymbols := rfl
+  conv_rhs at hstep => simp only [onDelimitedFst, delimConfig, hsym, hwork]
+  exact hstep
+
+private theorem step_onDelimitedFst_atEnd (machine : MultiTapePTM k Bool State) (w : List Bool)
     {x : List Bool} {cfg : Config k Bool State Empty x} {q : State} (hs : cfg.tapes.state = some q)
     (hend : cfg.tapes.inputPos.val = x.length + 1) (bit : Bool) :
-    ((onDelimitedFst machine).withCoin bit).step (delimConfig w cfg) =
-      delimConfig w ((machine.withCoin bit).step cfg) := by
-  have hm := step_withCoin_of_state machine hs bit
-  have hsym_m : cfg.tapes.inputSymbol = none := by
+    (((onDelimitedFst machine).withCoin bit).step (delimConfig w cfg)).tapes =
+      (Action.emptyOracleEquiv (atEndDelimAction (Action.emptyOracleEquiv
+        (machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols Empty.elim bit)))).apply
+        (delimCfg w cfg.tapes) := by
+  have hsym : cfg.tapes.inputSymbol = none := by
     rw [Cfg.inputSymbol_eq_inputAt, inputAt]
     simp [hend]
-  have hstep_d := step_withCoin_of_state (onDelimitedFst machine) (c := delimConfig w cfg)
+  have hstep := step_withCoin_of_state (onDelimitedFst machine) (c := delimConfig w cfg)
     (q := .atEnd q) (by simp [delimConfig, delimCfg, hs, hend]) bit
-  have hwork_eq : (delimConfig w cfg).tapes.workTapeSymbols = cfg.tapes.workTapeSymbols := rfl
-  conv_rhs at hstep_d =>
-    simp only [onDelimitedFst, hwork_eq]
-    rw [← hsym_m]
-  cases ha : (Action.emptyOracleEquiv (machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-      Empty.elim bit)).inputTape with
-  | zero =>
-    rw [ha] at hstep_d
-    exact delimLift_direct machine w hs bit 0 .atEnd
-      (by simpa only [SignType.zero_eq_zero, reduceCtorEq, ↓reduceIte, delimConfig] using hstep_d)
-      (by simp [hm, ha, SignType.zero_eq_zero, moveInputPos_zero, hend])
-      (by simp [hm, ha, SignType.zero_eq_zero, moveInputPos_zero])
-  | neg =>
-    rw [ha] at hstep_d
-    have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = x.length := by
-      rw [hm, Turing.Action.apply_inputPos, ha, val_moveInputPos_neg, hend]
-      omega
-    refine delimLift_direct machine w hs bit (-1) .run
-      (by simpa only [SignType.neg_eq_neg_one, ↓reduceIte, delimConfig] using hstep_d)
-      (by simp [hpos']) (Fin.ext ?_)
-    simp only [← SignType.neg_eq_neg_one, val_moveInputPos_neg, delimPos, hend, hpos', ↓reduceIte,
-      show x.length ≠ x.length + 1 by omega]
-    omega
-  | pos =>
-    rw [ha] at hstep_d
-    have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = x.length + 1 := by
-      rw [hm, Turing.Action.apply_inputPos, ha, val_moveInputPos_pos, hend]
-      omega
-    exact delimLift_direct machine w hs bit 0 .atEnd
-      (by simpa only [SignType.pos_eq_one, reduceCtorEq, ↓reduceIte, delimConfig] using hstep_d)
-      (by simp [hpos']) (Fin.ext (by simp [moveInputPos_zero, delimPos, hend, hpos']))
+  have hwork : (delimConfig w cfg).tapes.workTapeSymbols = cfg.tapes.workTapeSymbols := rfl
+  conv_rhs at hstep =>
+    simp only [onDelimitedFst, delimConfig, hwork]
+    rw [← hsym]
+  exact hstep
 
 private theorem onDelimitedFst_oneStep (machine : MultiTapePTM k Bool State) (w : List Bool)
     {x : List Bool} {cfg : Config k Bool State Empty x} {q : State}
@@ -660,54 +588,65 @@ private theorem onDelimitedFst_oneStep (machine : MultiTapePTM k Bool State) (w 
     d₁ = delimConfig w c' ∨
     (d₁.tapes.workTapePos = c'.tapes.workTapePos ∧
       ∀ b, ((onDelimitedFst machine).withCoin b).step d₁ = delimConfig w c') := by
+  have hm := step_withCoin_of_state machine hs bit
+  let act := Action.emptyOracleEquiv
+    (machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols Empty.elim bit)
+  have hpos_m : ((machine.withCoin bit).step cfg).tapes.inputPos =
+      moveInputPos cfg.tapes.inputPos act.inputTape := by rw [hm, Turing.Action.apply_inputPos]
   by_cases hend : cfg.tapes.inputPos.val = x.length + 1
-  · exact Or.inr (Or.inl (onDelimitedFst_oneStep_end machine w hs hend bit))
-  · by_cases h0 : cfg.tapes.inputPos.val = 0
-    · have hm := step_withCoin_of_state machine hs bit
-      have hsym_m : cfg.tapes.inputSymbol = none := by
-        rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-        simp [h0]
-      have hsym_d : (delimConfig w cfg).tapes.inputSymbol = none := by
-        rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-        simp [delimConfig, delimCfg, delimPos, h0]
-      have hstep_d := step_withCoin_of_state (onDelimitedFst machine) (c := delimConfig w cfg)
-        (q := .run q) (by simp [delimConfig, delimCfg, hs, hend]) bit
-      have hwork_eq : (delimConfig w cfg).tapes.workTapeSymbols = cfg.tapes.workTapeSymbols := rfl
-      conv_rhs at hstep_d =>
-        simp only [onDelimitedFst, hwork_eq, hsym_d]
-        rw [← hsym_m]
-      cases ha : (Action.emptyOracleEquiv (machine.tr q cfg.tapes.inputSymbol
-          cfg.tapes.workTapeSymbols Empty.elim bit)).inputTape with
-      | neg | zero =>
-        rw [ha] at hstep_d
+  · have hhd := step_onDelimitedFst_atEnd machine w hs hend bit
+    cases ha : act.inputTape with
+    | zero | pos =>
+      have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = x.length + 1 := by
+        simp [hpos_m, ha, hend, moveInputPos_zero, MultiTapeTM.val_moveInputPos_pos]
+      exact Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .atEnd
+        (by rwa [atEndDelimAction_nonneg (a := act) (by simp [ha])] at hhd) (by simp [hpos'])
+        (Fin.ext (by simp [moveInputPos_zero, delimPos, hend, hpos']))))
+    | neg =>
+      have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = x.length := by
+        simp [hpos_m, ha, SignType.neg_eq_neg_one, MultiTapeTM.val_moveInputPos_neg, hend]
+      exact Or.inr (Or.inl (delimLift_direct machine w hs bit (-1) .run
+        (by rwa [atEndDelimAction_neg ha] at hhd) (by simp [hpos']) (Fin.ext (by
+          simp only [MultiTapeTM.val_moveInputPos_neg, delimPos, hend, hpos', ↓reduceIte,
+            show x.length ≠ x.length + 1 by omega]
+          omega))))
+  · have hhd := step_onDelimitedFst_run machine w hs hend bit
+    cases ha : act.inputTape with
+    | zero =>
+      exact Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .run
+        (by rwa [runDelimAction_zero ha] at hhd)
+        (by simp [hpos_m, ha, moveInputPos_zero, hend]) (by simp [hpos_m, ha, moveInputPos_zero])))
+    | pos =>
+      have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos =
+          moveInputPos cfg.tapes.inputPos 1 := by rw [hpos_m, ha, SignType.pos_eq_one]
+      exact (delimLift_twoStep machine w hs bit 1 .stepRight (by rwa [runDelimAction_pos ha] at hhd)
+        fun q' hq' b => by
+          rw [moveInputPos_delimPos_pos x w hend hpos']
+          exact step_stepRight machine w _ q' hq' (by
+            have := cfg.tapes.inputPos.isLt
+            rw [hpos', MultiTapeTM.val_moveInputPos_pos]
+            omega) b).imp_right Or.inr
+    | neg =>
+      by_cases h0 : cfg.tapes.inputPos.val = 0
+      · have hsym0 : cfg.tapes.inputSymbol = none := by
+          simp [Cfg.inputSymbol_eq_inputAt, inputAt, h0]
         have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = 0 := by
-          rw [hm, Turing.Action.apply_inputPos, ha]
-          first
-          | (rw [val_moveInputPos_neg, h0])
-          | (rw [SignType.zero_eq_zero, moveInputPos_zero, h0])
-        refine Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .run
-          (by simpa [SignType.neg_eq_neg_one, SignType.zero_eq_zero, delimConfig] using hstep_d)
+          simp [hpos_m, ha, SignType.neg_eq_neg_one, MultiTapeTM.val_moveInputPos_neg, h0]
+        exact Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .run
+          (by rwa [runDelimAction_neg_none ha hsym0] at hhd)
           (by simp [hpos']) (Fin.ext (by simp [moveInputPos_zero, delimPos, h0, hpos']))))
-      | pos =>
-        rw [ha] at hstep_d
-        have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = 1 := by
-          rw [hm, Turing.Action.apply_inputPos, ha, val_moveInputPos_pos, h0]
-          omega
-        rcases delimLift_twoStep machine w hs bit 1 .stepRight
-          (by simpa [SignType.pos_eq_one, delimConfig] using hstep_d)
-          (fun q' hq' b => by
-            have hmpos : moveInputPos (delimPos x w cfg.tapes.inputPos) 1 =
-                ⟨2 * (((machine.withCoin bit).step cfg).tapes.inputPos.val - 1) + 1, by
-                  simp only [List.length_append, Cslib.Encoding.length_delimit]; omega⟩ := by
-              apply Fin.ext
-              simp only [← SignType.pos_eq_one, val_moveInputPos_pos, delimPos, h0, hpos',
-                List.length_append, Cslib.Encoding.length_delimit, Nat.zero_ne_add_one, ↓reduceIte]
-              omega
-            rw [hmpos]
-            exact step_stepRight machine w _ q' hq' (by omega) b) with h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inr h)
-    · exact onDelimitedFst_oneStep_inner machine w hs h0 hend bit
+      · have hsym_s : cfg.tapes.inputSymbol = some x[cfg.tapes.inputPos.val - 1] := by
+          simp [Cfg.inputSymbol_eq_inputAt, inputAt, h0,
+            List.getElem?_eq_getElem (by omega : cfg.tapes.inputPos.val - 1 < x.length)]
+        have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos =
+            moveInputPos cfg.tapes.inputPos (-1) := by rw [hpos_m, ha, SignType.neg_eq_neg_one]
+        exact (delimLift_twoStep machine w hs bit (-1) .stepLeft
+          (by rwa [runDelimAction_neg_some ha hsym_s] at hhd) fun q' hq' b => by
+            rw [moveInputPos_delimPos_neg x w h0 hend hpos']
+            exact step_stepLeft machine w _ q' hq' (by
+              have := cfg.tapes.inputPos.isLt
+              rw [hpos', MultiTapeTM.val_moveInputPos_neg]
+              omega) b).imp_right Or.inr
 
 private theorem onDelimitedFst_sim (machine : MultiTapePTM k Bool State) (w : List Bool)
     {x : List Bool} : ∀ (t f : ℕ) (cfg : Config k Bool State Empty x),
@@ -806,68 +745,81 @@ theorem onDelimitedFst_runClosed (machine : MultiTapePTM k Bool State) (x w : Li
     eval_runClosedConfigFrom_succ_of_step _ (step_onDelimitedFst_init machine x w)]
   exact onDelimitedFst_sim machine w t (2 * t) (machine.initialConfig x) le_rfl hhalt
 
-private def DelimReach (machine : MultiTapePTM k Bool State) (x w : List Bool)
-    (d : Config k Bool (DelimState State) Empty (Cslib.Encoding.delimit x ++ w)) : Prop :=
-  d = (onDelimitedFst machine).initialConfig (Cslib.Encoding.delimit x ++ w) ∨
-  (∃ coins, d = delimConfig w (machine.runClosedConfigFromCoins coins (machine.initialConfig x))) ∨
-  (∃ coins, d.tapes.state = none ∧
-    d.tapes.workTapePos =
-      (machine.runClosedConfigFromCoins coins (machine.initialConfig x)).tapes.workTapePos) ∨
-  (∃ coins, d.tapes.workTapePos =
-      (machine.runClosedConfigFromCoins coins (machine.initialConfig x)).tapes.workTapePos ∧
-    ∀ b, ((onDelimitedFst machine).withCoin b).step d =
-      delimConfig w (machine.runClosedConfigFromCoins coins (machine.initialConfig x)))
+private theorem exists_runPath_of_onDelimitedFst (machine : MultiTapePTM k Bool State)
+    (x w : List Bool)
+    (p : (onDelimitedFst machine).toNTM.RunPath (Cslib.Encoding.delimit x ++ w))
+    (hhead : p.head = (onDelimitedFst machine).toNTM.initCfg (Cslib.Encoding.delimit x ++ w)) :
+    ∃ q : machine.toNTM.ComputationPath x,
+      (∀ i, RunPath.visitedByTapeHead p i ⊆ RunPath.visitedByTapeHead q.toRunPath i) ∧
+      ((p.last = (onDelimitedFst machine).toNTM.initCfg (Cslib.Encoding.delimit x ++ w) ∧
+          q.last = machine.toNTM.initCfg x) ∨
+       p.last = delimCfg w q.last ∨ p.last.state = none ∨
+       (p.last.workTapePos = q.last.workTapePos ∧
+         ∀ b, ((onDelimitedFst machine).withCoin b).toTM.step p.last = delimCfg w q.last)) := by
+  induction p using RelSeries.inductionOn' with
+  | singleton c =>
+    subst hhead
+    exact ⟨⟨RelSeries.singleton _ (machine.toNTM.initCfg x), rfl⟩, fun i z hz => by
+      simpa [RunPath.mem_visitedByTapeHead, RelSeries.mem_def, RelSeries.singleton,
+        MultiTapeNTM.initCfg, Cfg.init] using hz, Or.inl ⟨rfl, rfl⟩⟩
+  | snoc p d hd ih =>
+    let M' := onDelimitedFst machine
+    obtain ⟨q, hvis, hlast⟩ := ih (by simpa using hhead)
+    have hsame (hc : d.workTapePos = p.last.workTapePos) (i : Fin k) :
+        RunPath.visitedByTapeHead (p.snoc d hd) i ⊆ RunPath.visitedByTapeHead q.toRunPath i := by
+      rw [RunPath.visitedByTapeHead_snoc, hc]
+      exact Finset.insert_subset
+        (hvis i ((RunPath.mem_visitedByTapeHead p).mpr ⟨p.last, p.last_mem, rfl⟩)) (hvis i)
+    obtain ⟨bit, rfl⟩ := (M'.step_toNTM_iff).mp hd
+    simp only [RelSeries.last_snoc]
+    rcases hlast with ⟨hpi, hqi⟩ | hp | hst | ⟨hpos, hnext⟩
+    · have hst : (M'.withCoin bit).toTM.step p.last = delimCfg w q.last := by
+        simpa only [step_withCoin_tapes_eq, ← initCfg_toNTM, ← hpi, delimConfig, ← hqi] using
+          congrArg Config.tapes (step_onDelimitedFst_init machine x w bit)
+      exact ⟨q, hsame ((congrArg Cfg.workTapePos hst).trans
+        (by simp [hpi, hqi, delimCfg, MultiTapeNTM.initCfg, Cfg.init])), Or.inr (Or.inl hst)⟩
+    · cases hqs : q.last.state with
+      | none =>
+        have hst := MultiTapeTM.step_of_halt (tm := (M'.withCoin bit).toTM) (cfg := p.last)
+          (by simp [hp, delimCfg, hqs])
+        exact ⟨q, hsame (by rw [hst]), Or.inr (Or.inl (hst.trans hp))⟩
+      | some st =>
+        have hqstep : machine.toNTM.Step q.last _ := (machine.step_toNTM_iff).mpr ⟨bit, rfl⟩
+        let q' : machine.toNTM.ComputationPath x :=
+          ⟨q.toRunPath.snoc _ hqstep, by simpa using q.head_eq⟩
+        have hstep_eq : (M'.withCoin bit).toTM.step p.last =
+            ((M'.withCoin bit).step (delimConfig w ⟨q.last, Empty.elim⟩)).tapes :=
+          (congrArg _ hp).trans (step_withCoin_tapes_eq M' bit ⟨delimCfg w q.last, Empty.elim⟩).symm
+        have hq'last : q'.last = ((machine.withCoin bit).step ⟨q.last, Empty.elim⟩).tapes :=
+          (RelSeries.last_snoc q.toRunPath _ hqstep).trans
+            (step_withCoin_tapes_eq machine bit ⟨q.last, Empty.elim⟩).symm
+        have hvis' (hwp : ((M'.withCoin bit).toTM.step p.last).workTapePos = q'.last.workTapePos)
+            (i : Fin k) : RunPath.visitedByTapeHead (p.snoc _ hd) i ⊆
+              RunPath.visitedByTapeHead q'.toRunPath i := by
+          rw [RunPath.visitedByTapeHead_snoc, hwp]
+          simpa [q', RunPath.visitedByTapeHead_snoc] using Finset.insert_subset_insert _ (hvis i)
+        rcases onDelimitedFst_oneStep machine w (cfg := ⟨q.last, Empty.elim⟩) hqs bit with
+          ⟨-, hdst, -, hwp⟩ | heq | ⟨hwp, hstep⟩
+        · exact ⟨q', hvis' (by rw [hstep_eq, hq'last, hwp]),
+            Or.inr (Or.inr (Or.inl (hstep_eq.symm ▸ hdst)))⟩
+        · have heq' : (M'.withCoin bit).toTM.step p.last = delimCfg w q'.last :=
+            hstep_eq.trans ((congrArg Config.tapes heq).trans (congrArg (delimCfg w) hq'last.symm))
+          exact ⟨q', hvis' (congrArg Cfg.workTapePos heq'), Or.inr (Or.inl heq')⟩
+        · exact ⟨q', hvis' (by rw [hstep_eq, hq'last, hwp]),
+            Or.inr (Or.inr (Or.inr ⟨by rw [hstep_eq, hq'last, hwp], fun b =>
+              (congrArg _ hstep_eq).trans ((step_withCoin_tapes_eq _ b _).symm.trans
+                ((congrArg Config.tapes (hstep b)).trans (congrArg (delimCfg w) hq'last.symm)))⟩))⟩
+    · exact ⟨q, hsame (by rw [MultiTapeTM.step_of_halt hst]),
+        Or.inr (Or.inr (Or.inl (by rwa [MultiTapeTM.step_of_halt hst])))⟩
+    · exact ⟨q, hsame ((congrArg Cfg.workTapePos (hnext bit)).trans hpos.symm),
+        Or.inr (Or.inl (hnext bit))⟩
 
-private theorem delimReach_step (machine : MultiTapePTM k Bool State) (x w : List Bool) (bit : Bool)
-    {d : Config k Bool (DelimState State) Empty (Cslib.Encoding.delimit x ++ w)}
-    (hd : DelimReach machine x w d) :
-    DelimReach machine x w (((onDelimitedFst machine).withCoin bit).step d) := by
-  rcases hd with rfl | ⟨coins, rfl⟩ | ⟨coins, hst, hpos⟩ | ⟨coins, -, hnext⟩
-  · exact Or.inr (Or.inl ⟨[], step_onDelimitedFst_init machine x w bit⟩)
-  · set c := machine.runClosedConfigFromCoins coins (machine.initialConfig x)
-    cases hs : c.tapes.state with
-    | none =>
-      refine Or.inr (Or.inl ⟨coins, ?_⟩)
-      rw [Config.eq_iff_tapes_eq, step_withCoin_tapes_eq,
-        MultiTapeTM.step_of_halt (by simp [delimConfig, delimCfg, hs])]
-    | some q =>
-      rcases onDelimitedFst_oneStep machine w hs bit with
-        ⟨-, hdst, -, hpos⟩ | heq | ⟨hpos, hstep⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨coins ++ [bit], hdst, by rw [replay_append]; exact hpos⟩))
-      · exact Or.inr (Or.inl ⟨coins ++ [bit], by rw [replay_append]; exact heq⟩)
-      · exact Or.inr (Or.inr (Or.inr ⟨coins ++ [bit], by rw [replay_append]; exact hpos,
-          fun b => by rw [replay_append]; exact hstep b⟩))
-  · exact Or.inr (Or.inr (Or.inl ⟨coins, by simp [MultiTapeMachine.step, hst],
-      by simp [MultiTapeMachine.step, hst, hpos]⟩))
-  · exact Or.inr (Or.inl ⟨coins, hnext bit⟩)
-
-/-- `onDelimitedFst` preserves work space up to the constant factor `k * (2 * s + 1)`. -/
+/-- **`onDelimitedFst` preserves work space identically.** -/
 theorem runsInSpace_toNTM_onDelimitedFst (machine : MultiTapePTM k Bool State) (x w : List Bool)
     {s : ℕ} (hs : machine.toNTM.RunsInSpace x s) :
-    (onDelimitedFst machine).toNTM.RunsInSpace (Cslib.Encoding.delimit x ++ w)
-      (k * (2 * s + 1)) := by
-  intro p
-  apply MultiTapeNTM.RunPath.InWindow.space_le
-  rintro _ ⟨j, rfl⟩ i
-  obtain ⟨coins, -, hcoins⟩ := ((onDelimitedFst machine).exists_runPath_toNTM_iff).mp
-    ⟨p.toRunPath.take j, RelSeries.head_take _ _, rfl, RelSeries.last_take _ _⟩
-  rw [← hcoins, p.head_eq, initCfg_toNTM, ← tapes_runClosedConfigFromCoins]
-  have hreach : ∀ cs (d : Config k Bool (DelimState State) Empty (Cslib.Encoding.delimit x ++ w)),
-      DelimReach machine x w d →
-      DelimReach machine x w ((onDelimitedFst machine).runClosedConfigFromCoins cs d) := by
-    intro cs
-    induction cs with
-    | nil => exact fun _ h => h
-    | cons b cs ih => exact fun d hd => ih _ (delimReach_step machine x w b hd)
-  rcases hreach coins _ (Or.inl rfl) with heq | ⟨cs, heq⟩ | ⟨cs, -, hpos⟩ | ⟨cs, hpos, -⟩
-  · rw [heq]
-    simp [MultiTapeMachine.initialConfig, Cfg.init, mem_window]
-  · rw [heq]
-    exact workTapePos_runClosedCoins_mem_window machine hs cs i
-  · rw [hpos]
-    exact workTapePos_runClosedCoins_mem_window machine hs cs i
-  · rw [hpos]
-    exact workTapePos_runClosedCoins_mem_window machine hs cs i
+    (onDelimitedFst machine).toNTM.RunsInSpace (Cslib.Encoding.delimit x ++ w) s := fun p => by
+  obtain ⟨q, hvis, -⟩ := exists_runPath_of_onDelimitedFst machine x w p.toRunPath p.head_eq
+  exact (Finset.sum_le_sum (s := Finset.univ) fun i _ => Finset.card_le_card (hvis i)).trans (hs q)
 
 end OnDelimitedFst
 
