@@ -12,19 +12,22 @@ import CslibFrontier.Algorithms.WordRAM.IMM
 /-! # Influence Maximization via Martingales on the randomized word RAM -/
 
 register_result "imm-word-ram" where
-  title := "Approximation and expected running time of IMM under the triggering model"
+  title := "IMM on a preprocessed indexed-Bernoulli Word-RAM"
   topic := "algorithmic game theory"
   sources := [
     { paper := TangShiXiao2015, theorem := "Theorem 4",
       locator := "SIGMOD 2015, §3.4, p. 1545, Algorithms 1–3 and §2.2, pp. 1540–1541" }
   ]
   theorems := [Cslib.Algorithms.WordRAM.immRun_spec]
-  review := .agentReviewed
-  reviewNote := "On 2026-12-18 a non-author Codex agent in the authoring fleet checked \
-    immRun_spec and its definitions against the SIGMOD 2015 proceedings, §§2.2–2.3, \
-    Algorithms 1–3, equations (5), (6), (9) and Theorem 4. The reviewed snapshot matches \
-    commit 609e963d3a apart from removal of an unused proof import in FloorMul. \
-    The review records the file blobs and accepts the encoding and sampling model at \
+  review := .externalAgentReviewed
+  reviewNote := "On 2026-12-18 the outside-fleet agent reviewer-codex-edemaine-18086-source \
+    checked immRun_spec at commit 628a87615a69b02fa6da2f64da50dd74f652568b against the SIGMOD \
+    2015 proceedings, §§2.2–2.3, Algorithms 1–3, equations (5), (6), (9), Theorem 4 and its \
+    proof on pp. 1553–1554. The agent accepted the preprocessed sampling model in this review \
+    https://github.com/cslib-community/cslib-frontier/pull/18086#pullrequestreview-6405765222 \
+    Earlier on 2026-12-18, a non-author Codex agent in the authoring fleet checked the files \
+    matching 609e963d3a except for removal of an unused proof import in FloorMul. \
+    The earlier check records the reviewed blobs at \
     https://github.com/cslib-community/cslib-frontier/pull/18086#issuecomment-7828052536"
   scope := "For any triggering model on n ≥ 2 vertices and m edges, 1 ≤ k ≤ n, \
     0 < ε ≤ 1 and ℓ ≥ 0, the same program returns exactly k seeds, achieves a \
