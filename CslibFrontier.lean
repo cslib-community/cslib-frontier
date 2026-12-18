@@ -4692,6 +4692,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePart
 public import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 public import CslibFrontier.Computability.Complexity.Parameterized.CrossComposition
 public import CslibFrontier.Computability.Complexity.Classes.Immune.Construction
+public import CslibFrontier.Foundations.Data.Code.BCHBound
 public import CslibFrontier.Crypto.Protocols.UC.Reactive
 public import CslibFrontier.Probability.SDPI.VectorChannel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.MainTheorem
@@ -6288,6 +6289,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Prefix
 public import CslibFrontier.Foundations.AlgebraicGeometry.RealDefinableFacts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProvidersCorrect
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges
+public import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotBundleCounting
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance
 public import CslibFrontier.Foundations.Data.Finset.Lowest
@@ -9290,6 +9292,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 public import CslibFrontier.Languages.Electrical.IntegratedNoise
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle.Simulation
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Algebra
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteSlab
 public import CslibFrontier.Foundations.Combinatorics.ValiantSeriesParallel
