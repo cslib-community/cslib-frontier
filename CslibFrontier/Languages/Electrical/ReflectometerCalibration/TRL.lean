@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Electrical.ReflectometerCalibration
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Algebra.QuadraticAlgebra.Basic
-import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -59,8 +58,8 @@ Engen and Hoer choose the line root by comparing the magnitudes of the two roots
 
 * `TRLData.calibrate_data`, `TRLModel.correct_calibrate_data`: if the true line is nearer its
   nominal than its inverse is (`‖λ - λ₀‖ < ‖λ⁻¹ - λ₀‖`) and the true reflect is nearer its
-  nominal than its negative is, the rule picks the right roots, for any square-root function, and
-  the calibration is exact.
+  nominal than its negative is, the rule picks the right roots, for any function that squares
+  back on squares (such as `Real.sqrt` on `ℝ`), and the calibration is exact.
 * `norm_sub_lt_norm_inv_sub_iff`: for a lossless line (`‖λ‖ = 1`) the line bound is
   `0 < Im λ · Im λ₀`; `line_bound_of_lt_pi`: it holds when the true and nominal electrical lengths
   both lie strictly between `0` and `π` (half a wavelength), so for a lossless line the
@@ -71,19 +70,19 @@ Engen and Hoer choose the line root by comparing the magnitudes of the two roots
 
 `TRLModel.swap`: the model with the columns of `X` and the rows of `Y` swapped, line `λ⁻¹` and
 reflect `Γ⁻¹`, measures **the same four raw values** (`TRLModel.swap_data`). So no consistency
-check on the data can detect the wrong line root: `TRLData.solve_data_swap` shows that it returns
-the swapped model, whose correction is `J T J` instead of `T` (`TRLModel.correct_swap`), and only
-the nominal line detects it: its propagation factor `λ⁻¹` fails the line bound
-(`not_line_bound_inv`). For a reflect near a short, `Γ⁻¹` is also near a short, so the reflect's
-nominal does not help.
+check on the data can detect the wrong line root: `TRLData.solve_data_swap` shows that, for a
+port-1 error box with `X₁₂ ≠ 0` and `X₂₁ ≠ 0` (the generic case), it returns the swapped model,
+whose correction is `J T J` instead of `T` (`TRLModel.correct_swap`), and only the nominal line
+detects it: its propagation factor `λ⁻¹` fails the line bound (`not_line_bound_inv`). For a reflect
+near a short, `Γ⁻¹` is also near a short, so the reflect's nominal does not help.
 
 ## Clients
 
 Over `ℚ(i)(√2)` (Mathlib's `QuadraticAlgebra`, twice), with a lossless line of electrical length
 `π/4` (`λ = (1 - i)/√2`, not in `ℚ(i)`): exact recovery of a device, the wrong line root giving
 `J T J`, and the wrong reflect sign negating the corrected reflections. Over `ℂ`: the rule for
-the nominal quarter-wave line picks the `π/4` line. Every value is constructed here; none is
-LibreVNA's.
+the nominal quarter-wave line picks the `π/4` line. Over `ℝ`: the rule runs with `Real.sqrt`.
+Every value is constructed here; none is LibreVNA's.
 
 ## References
 
@@ -107,6 +106,7 @@ variable {K : Type*} [Field K]
 @[expose] def inv2 (A : Matrix (Fin 2) (Fin 2) K) : Matrix (Fin 2) (Fin 2) K :=
   (A 0 0 * A 1 1 - A 0 1 * A 1 0)⁻¹ • !![A 1 1, -A 0 1; -A 1 0, A 0 0]
 
+/-- `inv2` is the matrix inverse. -/
 theorem inv2_eq (A : Matrix (Fin 2) (Fin 2) K) : inv2 A = A⁻¹ := by
   rw [Matrix.inv_def, Matrix.adjugate_fin_two, Matrix.det_fin_two, Ring.inverse_eq_inv']
   rfl
@@ -513,7 +513,8 @@ theorem TRLModel.correct_solve_data {m : TRLModel K} (h : m.Regular) [NeZero (2 
 
 /-! ## A wrong line root -/
 
-/-- The port swap `J = [[0, 1], [1, 0]]`. -/
+/-- The wave swap `J = [[0, 1], [1, 0]]`, exchanging the incident and reflected waves in the
+transfer-matrix basis (not the port swap: conjugating by `J` sends `lineT λ` to `lineT λ⁻¹`). -/
 @[expose] def swapJ : Matrix (Fin 2) (Fin 2) K := !![0, 1; 1, 0]
 
 private theorem mul_swapJ (A : Matrix (Fin 2) (Fin 2) K) :
@@ -549,7 +550,6 @@ namespace TRLModel
 
 /-- **The swapped model measures the same data**: thru, line and both reflects. -/
 theorem swap_data {m : TRLModel K} (h : m.Regular) : m.swap.data = m.data := by
-  have hl := h.prop_ne_zero
   have hΓ := h.refl_ne_zero
   refine TRLData.ext ?_ ?_ ?_ ?_
   · change m.X * swapJ * (swapJ * m.Y) = m.X * m.Y
@@ -622,7 +622,7 @@ theorem TRLData.solve_data_swap {m : TRLModel K} (h : m.Regular) [NeZero (2 : K)
   exact TRLData.solve_data (h.swap h01 h10)
 
 /-- **The wrong line root corrects to `J T J`**: the device with its transfer matrix conjugated
-by the port swap, not the device. -/
+by the wave swap, not the device. -/
 theorem TRLModel.correct_swap {m : TRLModel K} (h : m.Regular) [NeZero (2 : K)]
     (h01 : m.X 0 1 ≠ 0) (h10 : m.X 1 0 ≠ 0) (T : Matrix (Fin 2) (Fin 2) K) :
     (m.data.solve (-(m.prop - m.prop⁻¹)) m.refl⁻¹).correct (m.X * T * m.Y) =
@@ -641,7 +641,7 @@ variable {K : Type*} [NormedField K]
 
 /-- **Root selection by a nominal value**: of the two square roots `±u`, the one whose image
 under `f` is nearer the nominal value `x₀` (`u` on a tie). -/
-noncomputable def nearerRoot (f : K → K) (x₀ u : K) : K :=
+@[expose] noncomputable def nearerRoot (f : K → K) (x₀ u : K) : K :=
   if ‖f u - x₀‖ ≤ ‖f (-u) - x₀‖ then u else -u
 
 /-- If `v` is strictly nearer the nominal than `-v`, the rule picks `v` from either square root
@@ -652,33 +652,35 @@ theorem nearerRoot_eq {f : K → K} {x₀ u v : K} (huv : u ^ 2 = v ^ 2)
   · simp [nearerRoot, h.le]
   · simp [nearerRoot, neg_neg, not_le.2 h]
 
-/-- **TRL calibration with the nearest-to-nominal rule**, given a square-root function on `K`,
-the nominal propagation factor `λ₀` of the line and the nominal reflection `Γ₀` of the
-reflect. -/
-noncomputable def TRLData.calibrate (sqrt : K → K) (l₀ Γ₀ : K) (d : TRLData K) : TRLModel K :=
+/-- **TRL calibration with the nearest-to-nominal rule**, given a square-root function on `K`
+(only its values on squares matter, by `TRLData.calibrate_data`), the nominal propagation factor
+`λ₀` of the line and the nominal reflection `Γ₀` of the reflect. -/
+@[expose] noncomputable def TRLData.calibrate (sqrt : K → K) (l₀ Γ₀ : K) (d : TRLData K) :
+    TRLModel K :=
   let s := nearerRoot d.prop l₀ (sqrt d.disc)
   d.solve s (nearerRoot id Γ₀ (sqrt (d.reflProd s)))
 
 /-- **The rule picks the right roots, and TRL is exact**: on data measured through a regular
 model whose line is nearer its nominal than its inverse is, and whose reflect is nearer its
-nominal than its negative is, calibration with any square-root function returns the model,
-normalized by `X₁₁`. -/
-theorem TRLData.calibrate_data [NeZero (2 : K)] {sqrt : K → K} (hsqrt : ∀ z, sqrt z ^ 2 = z)
+nominal than its negative is, calibration with any function that squares back on squares
+(`sqrt (a²)² = a²`, such as `Real.sqrt` on `ℝ`) returns the model, normalized by `X₁₁`. -/
+theorem TRLData.calibrate_data [NeZero (2 : K)] {sqrt : K → K}
+    (hsqrt : ∀ a, sqrt (a ^ 2) ^ 2 = a ^ 2)
     {m : TRLModel K} (h : m.Regular) {l₀ Γ₀ : K} (hl : ‖m.prop - l₀‖ < ‖m.prop⁻¹ - l₀‖)
     (hΓ : ‖m.refl - Γ₀‖ < ‖-m.refl - Γ₀‖) :
     m.data.calibrate sqrt l₀ Γ₀ = m.normalize := by
   have hs : nearerRoot m.data.prop l₀ (sqrt m.data.disc) = m.prop - m.prop⁻¹ := by
-    refine nearerRoot_eq (by rw [hsqrt, TRLModel.disc_data h]) ?_
+    refine nearerRoot_eq (by rw [TRLModel.disc_data h, hsqrt]) ?_
     rwa [TRLModel.prop_data h, TRLModel.prop_data_neg h]
   have ht : nearerRoot id Γ₀ (sqrt (m.data.reflProd (m.prop - m.prop⁻¹))) = m.refl :=
-    nearerRoot_eq (by rw [hsqrt, TRLModel.reflProd_data h]) hΓ
+    nearerRoot_eq (by rw [TRLModel.reflProd_data h, hsqrt]) hΓ
   simp only [calibrate, hs, ht]
   exact solve_data h
 
 /-- **Exact correction after TRL with the rule**: under the bounds of `calibrate_data`, the
 correction returns every device exactly. -/
 theorem TRLModel.correct_calibrate_data [NeZero (2 : K)] {sqrt : K → K}
-    (hsqrt : ∀ z, sqrt z ^ 2 = z) {m : TRLModel K} (h : m.Regular) {l₀ Γ₀ : K}
+    (hsqrt : ∀ a, sqrt (a ^ 2) ^ 2 = a ^ 2) {m : TRLModel K} (h : m.Regular) {l₀ Γ₀ : K}
     (hl : ‖m.prop - l₀‖ < ‖m.prop⁻¹ - l₀‖) (hΓ : ‖m.refl - Γ₀‖ < ‖-m.refl - Γ₀‖)
     (T : Matrix (Fin 2) (Fin 2) K) :
     (m.data.calibrate sqrt l₀ Γ₀).correct (m.X * T * m.Y) = T := by
@@ -799,7 +801,13 @@ private example :
       (model.X * dut * model.Y) = dut := by
   decide +kernel
 
-/-- The wrong line root returns `J T J`, which is not the device. -/
+/-- The wrong line root returns `J T J`, by the general theorem (`X₁₂ X₂₁ ≠ 0` here) and by
+computation, and `J T J` is not the device. -/
+private example :
+    (model.data.solve (-(model.prop - model.prop⁻¹)) model.refl⁻¹).correct
+      (model.X * dut * model.Y) = swapJ * dut * swapJ :=
+  TRLModel.correct_swap model_regular (by decide +kernel) (by decide +kernel) dut
+
 private example :
     (model.data.solve (-(line45 - line45⁻¹)) (q (-0.98) 0.05)⁻¹).correct
       (model.X * dut * model.Y) = swapJ * dut * swapJ ∧ swapJ * dut * swapJ ≠ dut := by
@@ -819,6 +827,12 @@ private example :
         Complex.exp (↑(-(Real.pi / 2)) * Complex.I)‖ :=
   line_bound_of_lt_pi (by positivity) (by linarith [Real.pi_pos]) (by positivity)
     (by linarith [Real.pi_pos])
+
+/-- Over `ℝ` the rule runs with `Real.sqrt`, which squares back on squares. -/
+private example {m : TRLModel ℝ} (h : m.Regular) {l₀ Γ₀ : ℝ} (hl : ‖m.prop - l₀‖ < ‖m.prop⁻¹ - l₀‖)
+    (hΓ : ‖m.refl - Γ₀‖ < ‖-m.refl - Γ₀‖) (T : Matrix (Fin 2) (Fin 2) ℝ) :
+    (m.data.calibrate Real.sqrt l₀ Γ₀).correct (m.X * T * m.Y) = T :=
+  TRLModel.correct_calibrate_data (fun a => Real.sq_sqrt (sq_nonneg a)) h hl hΓ T
 
 end Clients
 
