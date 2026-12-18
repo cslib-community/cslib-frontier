@@ -62,7 +62,7 @@ narrower box.
 Without loss (`DCR = 0` and `ESR = 0`), `1 + z y` vanishes at `ω₀ = 1 / √((L + ESL) C)`:
 the divider has a solution with `v_in = 0` and `v_out ≠ 0`, so no peaking bound holds
 (`Cslib.Electrical.lossless_not_bounded`). Peaking of a lossless model is therefore **not
-established** by any check; the box must bound the losses away from zero.
+established** by any check; the box must bound at least one of the losses away from zero.
 
 ## Main definitions
 
@@ -147,11 +147,10 @@ theorem norm_le_of_dividerOk {Z Y : ImmittanceBounds} {cr ci γ : ℚ}
     {vin vout : ℂ} (hv : vin = (1 + z * y) * vout) : ‖vout‖ ≤ γ * ‖vin‖ := by
   simp only [dividerOk, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hc, hγ⟩, h⟩ := h
-  rcases ha : Z.reLo with _ | a <;> rcases hb : Z.reHi with _ | b <;>
-    rcases hc' : Z.imLo with _ | c <;> rcases hd : Z.imHi with _ | d <;>
-    rcases he : Y.reLo with _ | e <;> rcases hf : Y.reHi with _ | f <;>
-    rcases hg : Y.imLo with _ | g <;> rcases hh : Y.imHi with _ | h' <;>
-    simp only [ha, hb, hc', hd, he, hf, hg, hh, Bool.false_eq_true] at h
+  split at h
+  rotate_left
+  · exact absurd h Bool.false_ne_true
+  rename_i a b c d e f g h' ha hb hc' hd he hf hg hh
   obtain ⟨hzr, hzx⟩ := holds_rect hz ha hb hc' hd
   obtain ⟨hyr, hyi⟩ := holds_rect hy he hf hg hh
   refine norm_le_of_dividerProj hv (by exact_mod_cast hγ) hc ?_
@@ -273,6 +272,10 @@ structure PostFilter where
   bank : List RLCBox
   deriving DecidableEq, Repr
 
+/-- The values `(R, L, C)` of one capacitor are in its box. -/
+@[expose] def RLCBox.MemTriple (P : RLCBox) : ℝ × ℝ × ℝ → Prop
+  | (R, L, C) => P.Mem R L C
+
 namespace PostFilter
 
 /-- The bounds `0` of the empty bank. -/
@@ -283,10 +286,6 @@ namespace PostFilter
   | [], _ => zeroBounds
   | P :: Ps, B => ((P.impedanceBounds B).inv).add (bankBounds Ps B)
 
-/-- The values `(R, L, C)` of one capacitor are in its box. -/
-@[expose] def _root_.Cslib.Electrical.RLCBox.MemTriple (P : RLCBox) : ℝ × ℝ × ℝ → Prop
-  | (R, L, C) => P.Mem R L C
-
 /-- The element values are in the boxes: `(R, L)` for the inductor, one triple per capacitor. -/
 @[expose] def Mem (F : PostFilter) (R L : ℝ) (parts : List (ℝ × ℝ × ℝ)) : Prop :=
   F.inductor.Mem R L ∧ List.Forall₂ RLCBox.MemTriple F.bank parts
@@ -294,6 +293,8 @@ namespace PostFilter
 /-- Every box is valid (`RLBox.valid`, `RLCBox.valid`). -/
 @[expose] def valid (F : PostFilter) : Bool := F.inductor.valid && F.bank.all RLCBox.valid
 
+/-- **The bank's bounds are sound**: for valid boxes and values in them, `bankBounds` holds of
+the bank's admittance at every `ω > 0` of the band. -/
 theorem bankBounds_holds {bank : List RLCBox} (hv : bank.all RLCBox.valid = true)
     {parts : List (ℝ × ℝ × ℝ)} (hm : List.Forall₂ RLCBox.MemTriple bank parts)
     {B : FreqBand} {ω : ℝ} (h0 : 0 < ω) (hω : B.Mem ω) :
@@ -324,10 +325,6 @@ theorem bankBounds_holds {bank : List RLCBox} (hv : bank.all RLCBox.valid = true
   F.valid && decide (0 ≤ top) &&
     dividerSignOk (F.seriesBounds ⟨top, none⟩) (F.shuntBounds ⟨top, none⟩) γ
 
-/-- The divider relation holds for the transfer: `1 = (1 + z y) · postFilterGain`, provided
-the gain is bounded at all (`1 + z y ≠ 0`). -/
-private theorem one_eq {w : ℂ} (hw : w ≠ 0) : (1 : ℂ) = w * w⁻¹ := (mul_inv_cancel₀ hw).symm
-
 /-- From a bound on every solution of the divider to the transfer: `1 + z y ≠ 0` and
 `‖(1 + z y)⁻¹‖ ≤ γ`. -/
 private theorem gain_of_solutions {w : ℂ} {γ : ℝ}
@@ -337,7 +334,7 @@ private theorem gain_of_solutions {w : ℂ} {γ : ℝ}
     have := h 0 1 (by simp)
     norm_num at this
   refine ⟨hw, ?_⟩
-  have := h 1 w⁻¹ (one_eq hw)
+  have := h 1 w⁻¹ (mul_inv_cancel₀ hw).symm
   simpa using this
 
 variable {F : PostFilter}
@@ -355,10 +352,12 @@ private theorem shunt_holds (hF : F.valid = true) {parts : List (ℝ × ℝ × �
   exact bankBounds_holds hF.2 hm h0 hω
 
 /-- **Attenuation over the box**: if the check accepts, then for every element value of the box
-and every `ω > 0` of `[lo, hi]`, `‖(1 + z y)⁻¹‖ ≤ γ` (and `1 + z y ≠ 0`). -/
+and every `ω > 0` of `[lo, hi]`, `1 + z y ≠ 0` and `‖(1 + z y)⁻¹‖ ≤ γ`. -/
 theorem gain_le {γ lo hi : ℚ} {ps : List DPiece} (h : F.check γ lo hi ps = true) {R L : ℝ}
     {parts : List (ℝ × ℝ × ℝ)} (hm : F.Mem R L parts) {ω : ℝ} (h0 : 0 < ω) (hlo : (lo : ℝ) ≤ ω)
-    (hhi : ω ≤ hi) : ‖postFilterGain R L parts (ω * I)‖ ≤ γ := by
+    (hhi : ω ≤ hi) :
+    1 + seriesRLImpedance R L (ω * I) * bankAdmittance parts (ω * I) ≠ 0 ∧
+      ‖postFilterGain R L parts (ω * I)‖ ≤ γ := by
   simp only [check, Bool.and_eq_true] at h
   obtain ⟨hF, hc⟩ := h
   have hps : ∀ p ∈ ps, 0 ≤ p.lo := by
@@ -371,24 +370,28 @@ theorem gain_le {γ lo hi : ℚ} {ps : List DPiece} (h : F.check γ lo hi ps = t
     norm_le_of_dividerBandCheck hc
       (z := fun ω => seriesRLImpedance R L (ω * I)) (y := fun ω => bankAdmittance parts (ω * I))
       (fun p hp ω h0 hω => series_holds hF hm.1 (hps p hp) h0 hω)
-      (fun p hp ω h0 hω => shunt_holds hF hm.2 h0 hω) h0 hlo hhi hv).2
+      (fun p hp ω h0 hω => shunt_holds hF hm.2 h0 hω) h0 hlo hhi hv)
 
 /-- **The tail**: if `tailOk` accepts, then for every element value of the box and every
-`ω ≥ top` (`ω > 0`), `‖(1 + z y)⁻¹‖ ≤ γ`. -/
+`ω ≥ top` (`ω > 0`), `1 + z y ≠ 0` and `‖(1 + z y)⁻¹‖ ≤ γ`. -/
 theorem gain_le_of_tailOk {γ top : ℚ} (h : F.tailOk γ top = true) {R L : ℝ}
     {parts : List (ℝ × ℝ × ℝ)} (hm : F.Mem R L parts) {ω : ℝ} (h0 : 0 < ω) (htop : (top : ℝ) ≤ ω) :
-    ‖postFilterGain R L parts (ω * I)‖ ≤ γ := by
+    1 + seriesRLImpedance R L (ω * I) * bankAdmittance parts (ω * I) ≠ 0 ∧
+      ‖postFilterGain R L parts (ω * I)‖ ≤ γ := by
   simp only [tailOk, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hF, htop0⟩, hs⟩ := h
   have hω : (⟨top, none⟩ : FreqBand).Mem ω := FreqBand.mem_of_nonneg h0.le htop (by simp)
   exact (gain_of_solutions fun vin vout hv => norm_le_of_dividerSignOk hs
-    (series_holds hF hm.1 htop0 h0 hω) (shunt_holds hF hm.2 h0 hω) hv).2
+    (series_holds hF hm.1 htop0 h0 hω) (shunt_holds hF hm.2 h0 hω) hv)
 
 /-- **Peaking over the box**: if the check accepts on `[0, top]` and `tailOk` from `top` on, then
-for every element value of the box and **every** `ω > 0`, `‖(1 + z y)⁻¹‖ ≤ γ`. -/
+for every element value of the box and **every** `ω > 0`, `1 + z y ≠ 0` and `‖(1 + z y)⁻¹‖ ≤ γ`.
+-/
 theorem peak_le {γ top : ℚ} {ps : List DPiece} (h : F.check γ 0 top ps = true)
     (ht : F.tailOk γ top = true) {R L : ℝ} {parts : List (ℝ × ℝ × ℝ)} (hm : F.Mem R L parts)
-    {ω : ℝ} (h0 : 0 < ω) : ‖postFilterGain R L parts (ω * I)‖ ≤ γ := by
+    {ω : ℝ} (h0 : 0 < ω) :
+    1 + seriesRLImpedance R L (ω * I) * bankAdmittance parts (ω * I) ≠ 0 ∧
+      ‖postFilterGain R L parts (ω * I)‖ ≤ γ := by
   rcases le_total ω top with hω | hω
   · exact gain_le h hm h0 (by simpa using h0.le) hω
   · exact gain_le_of_tailOk ht hm h0 hω
@@ -464,18 +467,18 @@ private example {R L : ℝ} {parts : List (ℝ × ℝ × ℝ)} (hm : demoFilter.
     ⟨2, 4, some (-63/64, -11/64)⟩,
     ⟨4, 8, some (-61/66, -4/11)⟩,
     ⟨8, 16, some (21/10000, -9999/10000)⟩,
-    ⟨16, 32, some (11/10000, -9999/10000)⟩]) (by decide +kernel) (by decide +kernel) hm h0
+    ⟨16, 32, some (11/10000, -9999/10000)⟩]) (by decide +kernel) (by decide +kernel) hm h0 |>.2
 
 /-- **Attenuation of at least `40 dB`** (`‖H‖ ≤ 1/100`) on `[5, 7.6] Mrad/s`, which contains the
 angular frequencies `2 π f` of a `0.8–1.2 MHz` switcher, for every element value of the box. -/
 private example {R L : ℝ} {parts : List (ℝ × ℝ × ℝ)} (hm : demoFilter.Mem R L parts) {ω : ℝ}
-    (h0 : 0 < ω) (hlo : 5 ≤ ω) (hhi : ω ≤ 38 / 5) :
+    (hlo : 5 ≤ ω) (hhi : ω ≤ 38 / 5) :
     ‖postFilterGain R L parts (ω * I)‖ ≤ 1 / 100 := by
   have := PostFilter.gain_le (F := demoFilter) (γ := 1 / 100) (lo := 5) (hi := 38 / 5)
     (ps := [⟨5, 15411/2500, some (-588/625, -847/2500)⟩,
-      ⟨15411/2500, 38/5, some (-59/66, -14/33)⟩]) (by decide +kernel) hm h0
+      ⟨15411/2500, 38/5, some (-59/66, -14/33)⟩]) (by decide +kernel) hm (by linarith)
     (by push_cast; linarith) (by push_cast; linarith)
   push_cast at this
-  exact this
+  exact this.2
 
 end Cslib.Electrical

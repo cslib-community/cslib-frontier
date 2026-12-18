@@ -180,9 +180,10 @@ namespace Cslib.ForMathlib
 
 /-- A multiaffine function on a box with rational edges is at least `c` if it is at least `c` at
 every rational corner (`IsMultiaffine.le_of_forall_corner`). -/
-theorem IsMultiaffine.le_of_rat_corners {n : ℕ} {P : (Fin n → ℝ) → ℝ} (hP : IsMultiaffine P)
-    {lo hi : Fin n → ℚ} {u : Fin n → ℝ} (hu : ∀ i, (lo i : ℝ) ≤ u i ∧ u i ≤ hi i) {c : ℝ}
-    (hc : ∀ v : Fin n → ℚ, (∀ i, v i = lo i ∨ v i = hi i) → c ≤ P fun i => (v i : ℝ)) :
+theorem IsMultiaffine.le_of_rat_corners {α : Type*} [Finite α] [DecidableEq α]
+    {P : (α → ℝ) → ℝ} (hP : IsMultiaffine P) {lo hi : α → ℚ} {u : α → ℝ}
+    (hu : ∀ i, (lo i : ℝ) ≤ u i ∧ u i ≤ hi i) {c : ℝ}
+    (hc : ∀ v : α → ℚ, (∀ i, v i = lo i ∨ v i = hi i) → c ≤ P fun i => (v i : ℝ)) :
     c ≤ P u :=
   hP.le_of_forall_corner hu fun e => by
     convert hc (fun i => if e i then hi i else lo i) (fun i => by split_ifs <;> simp) using 2
