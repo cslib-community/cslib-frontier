@@ -57,6 +57,8 @@ This module isolates the Turing-machine encodings and fixed-parameter strict ora
 
 ## References
 
+* [P. Rogaway and T. Shrimpton, *A Provable-Security Treatment of the Key-Wrap Problem*,
+  EUROCRYPT 2006][RogawayShrimpton2006], Sections 3–5: SIV MRAE-CPA and INT-CTXT reductions.
 * [S. Lucas, *ChaCha20-Poly1305-SIV*, C2SP v0.0.1][C2SPChaCha20Poly1305SIV]: motivates generic SIV
   misuse-resistant encryption and ciphertext integrity.
 -/

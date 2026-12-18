@@ -21,8 +21,8 @@ import CslibFrontier.Tactic.GameHop
 # Synthetic-IV (SIV) Misuse-Resistant and Committing Authenticated Encryption
 
 This module provides a reusable Layer-A formalization of Synthetic-IV (SIV) misuse-resistant
-authenticated encryption (MRAE, following Rogaway and Shrimpton 2006) and key/context commitment
-(`CMT-1`, `CMT-2`, `CMT-4`, and the Hash-then-Encrypt transform following Bellare and Hoang 2022)
+authenticated encryption (MRAE, [RogawayShrimpton2006] Sections 3–5) and key/context commitment
+(`CMT-1`, `CMT-2`, `CMT-4`, and the Hash-then-Encrypt transform, [BellareHoang2022] Sections 3 & 5)
 directly over `Cslib.Crypto.NonceCipher`, as used by the C2SP `ChaCha20-Poly1305-SIV` specification
 ([C2SPChaCha20Poly1305SIV]). Strict oracle-PPT efficiency certificates for the explicit reductions
 live in the companion module `CslibFrontier.Crypto.Protocols.AEAD.SIV.Efficiency`.
@@ -51,12 +51,14 @@ live in the companion module `CslibFrontier.Crypto.Protocols.AEAD.SIV.Efficiency
      `mraeCPAAdvantage_sivCipher_le` with exact query bounds (`isQueryBounded_sivCPAToPRF`,
      `isQueryBounded_sivCPAToIV`).
 
-3. **Misuse-resistant ciphertext integrity (`mraeIntCtxtExperiment`, `mraeIntCtxtAdvantage`)**:
-   * Under arbitrary nonce reuse (including repeated `(n, d, m)` queries), whenever `enc k₂ t`
-     right-inverts `dec k₂ t` on supported keys, every fresh valid forgery `(n*, d*, (t*, c'*))`
-     either forces a fresh `s2v` evaluation (winning with probability `1 / |T|` under a random
-     function) or mismatches a previously queried tag, yielding
-     `mraeIntCtxtAdvantage ≤ PRF.advantage (sivIntCtxtToPRF A) + |T|⁻¹`
+3. **Single-forgery misuse-resistant ciphertext integrity (`mraeIntCtxtExperiment`,
+   `mraeIntCtxtAdvantage`)**:
+   * Models single-forgery MRAE INT-CTXT (one forgery output after arbitrary adaptive encryption
+     queries, rather than a `q_V`-decryption-oracle game). Under arbitrary nonce reuse (including
+     repeated `(n, d, m)` queries), whenever `enc k₂ t` right-inverts `dec k₂ t` on supported keys,
+     every fresh valid forgery `(n*, d*, (t*, c'*))` either forces a fresh `s2v` evaluation
+     (winning with probability `1 / |T|` under a random function) or mismatches a previously
+     queried tag, yielding `mraeIntCtxtAdvantage ≤ PRF.advantage (sivIntCtxtToPRF A) + |T|⁻¹`
      (`mraeIntCtxtAdvantage_sivCipher_le`) with query bound `Q + 1`
      (`isQueryBounded_sivIntCtxtToPRF`).
 
@@ -65,13 +67,15 @@ live in the companion module `CslibFrontier.Crypto.Protocols.AEAD.SIV.Efficiency
      (`isCMT4Break_iff_ne_claim`).
    * Single-key SIV whose `s2v` factors through `H ∘ encode` with injective `encode` extracts an
      explicit collision in `H` from every `IsCMT4Break` (`singleKeySIVCipher_cmt4_extract`) and
-     transfers `cmt4Experiment` probability to collision finding
-     (`eval_cmt4Experiment_le_collision`).
+     transfers `cmt4Experiment` success probability to collision finding
+     (`succProbability_cmt4Experiment_le_collision`).
    * Two-stage SIV `s2v k ⟨n, d, m⟩ = H_tag (H_sub k n, inner k n d m)` extracts an explicit
      collision in `H_sub` or `H_tag` from every `IsCMT2Break` / `IsCMT1Break`
-     (`singleKeySIVCipher_twoStage_cmt2_extract`, `singleKeySIVCipher_twoStage_cmt1_extract`).
+     (`singleKeySIVCipher_twoStage_cmt2_extract`, `singleKeySIVCipher_twoStage_cmt1_extract`,
+     `succProbability_cmt1Experiment_le_twoStage_collision`).
    * The Hash-then-Encrypt wrapper `hteCipher` lifts any `CMT-1` cipher plus collision-resistant
-     context hash `hCtx` to `CMT-4` (`hteCipher_cmt4_extract`).
+     context hash `hCtx` to `CMT-4` (`hteCipher_cmt4_extract`,
+     `succProbability_cmt4Experiment_hteCipher_le`).
 
 ## Main definitions
 
@@ -115,27 +119,30 @@ live in the companion module `CslibFrontier.Crypto.Protocols.AEAD.SIV.Efficiency
   `Cslib.Crypto.Protocols.AEAD.SIV.isQueryBounded_sivIntCtxtToPRF`: exact query bounds for the
   three reductions.
 * `Cslib.Crypto.Protocols.AEAD.SIV.mraeCPAAdvantage_sivCipher_le`: concrete MRAE-CPA reduction.
-* `Cslib.Crypto.Protocols.AEAD.SIV.mraeIntCtxtAdvantage_sivCipher_le`: concrete MRAE INT-CTXT
-  reduction.
+* `Cslib.Crypto.Protocols.AEAD.SIV.mraeIntCtxtAdvantage_sivCipher_le`: concrete single-forgery MRAE
+  INT-CTXT reduction.
 * `Cslib.Crypto.Protocols.AEAD.SIV.isCMT4Break_iff_ne_claim`,
   `Cslib.Crypto.Protocols.AEAD.SIV.sivCipher_cmt4_extract`,
   `Cslib.Crypto.Protocols.AEAD.SIV.singleKeySIVCipher_cmt4_extract`,
   `Cslib.Crypto.Protocols.AEAD.SIV.singleKeySIVCipher_twoStage_cmt2_extract`,
   `Cslib.Crypto.Protocols.AEAD.SIV.singleKeySIVCipher_twoStage_cmt1_extract`,
-  `Cslib.Crypto.Protocols.AEAD.SIV.eval_cmt1Experiment_le_twoStage_collision`,
-  `Cslib.Crypto.Protocols.AEAD.SIV.eval_cmt4Experiment_le_collision`,
+  `Cslib.Crypto.Protocols.AEAD.SIV.succProbability_cmt1Experiment_le_twoStage_collision`,
+  `Cslib.Crypto.Protocols.AEAD.SIV.succProbability_cmt4Experiment_le_collision`,
   `Cslib.Crypto.Protocols.AEAD.SIV.correct_hteCipher`,
   `Cslib.Crypto.Protocols.AEAD.SIV.hteCipher_cmt4_extract`,
-  `Cslib.Crypto.Protocols.AEAD.SIV.eval_cmt4Experiment_hteCipher_le`: committing-AEAD collision
-  extractions and Hash-then-Encrypt `CMT-1` to `CMT-4` lifting.
+  `Cslib.Crypto.Protocols.AEAD.SIV.succProbability_cmt4Experiment_hteCipher_le`: committing-AEAD
+  collision extractions and Hash-then-Encrypt `CMT-1` to `CMT-4` lifting.
 
 ## References
 
+* [P. Rogaway and T. Shrimpton, *A Provable-Security Treatment of the Key-Wrap Problem*,
+  EUROCRYPT 2006][RogawayShrimpton2006], Sections 3–5 (DAE/MRAE definitions and SIV composition,
+  Theorems 2–3; full version ePrint 2006/221).
+* [M. Bellare and V. T. Hoang, *Efficient Schemes for Committing Authenticated Encryption*,
+  EUROCRYPT 2022][BellareHoang2022], Sections 3 & 5 (`CMT-1`/`CMT-4` definitions and the
+  Hash-then-Encrypt `HtE` transform; full version ePrint 2022/268).
 * [S. Lucas, *ChaCha20-Poly1305-SIV*, C2SP v0.0.1][C2SPChaCha20Poly1305SIV]: motivates generic
-  SIV misuse resistance, key commitment (`CMT-1` / `CMT-2`), and Hash-then-Encrypt (`CMT-4`).
-* Background literature cited in [C2SPChaCha20Poly1305SIV]: P. Rogaway and T. Shrimpton (2006,
-  ePrint 2006/221) for SIV / MRAE, and M. Bellare and V. T. Hoang (2022, ePrint 2022/268) for
-  `CMT-1` / `CMT-4` and Hash-then-Encrypt.
+  SIV misuse resistance, two-stage key commitment (`CMT-1` / `CMT-2`), and Hash-then-Encrypt.
 -/
 
 public section
@@ -802,9 +809,11 @@ and nonce (allowing arbitrary nonce and message reuse) and logs `⟨nonce, ad, c
     else
       pure (none, log)
 
-/-- Misuse-resistant ciphertext-integrity experiment: sample `k ← sampleKey`, run `A` against
-`mraeIntCtxtOracle`, and accept iff the returned forgery has a valid nonce, was not produced by any
-encryption query, and decrypts successfully. -/
+/-- Single-forgery misuse-resistant ciphertext-integrity experiment: sample `k ← sampleKey`, run
+`A` against `mraeIntCtxtOracle` (arbitrary adaptive encryption queries with nonce reuse, no
+decryption oracle), and accept iff the returned single forgery has a valid nonce, was not produced
+by any encryption query, and decrypts successfully. This formalizes single-forgery MRAE INT-CTXT,
+as distinguished from multi-verification-query (`q_V`-decryption-oracle) MRAE INT-CTXT. -/
 @[expose] def mraeIntCtxtExperiment [DecidableEq N] [DecidableEq D] [DecidableEq C]
     (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
     (validMsg : M → Bool) (validNonce : N → Bool)
@@ -1036,9 +1045,10 @@ theorem eval_idealExperiment_sivIntCtxtToPRF_true_le
       A ([], []) (fun _ _ h => by simp at h) f (log, cache) hmem
   exact intCtxtIdealFinish_true_le enc dec validNonce k₂ (hright k₂ hk₂) f log cache hinv
 
-/-- **Concrete MRAE ciphertext integrity of `sivCipher`** (Rogaway–Shrimpton SIV paradigm): under
-arbitrary nonce reuse, whenever `enc k₂ t` right-inverts `dec k₂ t` on supported keys `k₂`, the
-forgery probability of `sivCipher` is bounded by the PRF advantage of `s2v` plus `|T|⁻¹`. -/
+/-- **Concrete single-forgery MRAE ciphertext integrity of `sivCipher`** ([RogawayShrimpton2006]
+Sections 3–5, SIV paradigm): in the single-forgery game under arbitrary nonce reuse (no decryption
+oracle), whenever `enc k₂ t` right-inverts `dec k₂ t` on supported keys `k₂`, the forgery
+probability of `sivCipher` is bounded by the PRF advantage of `s2v` plus `|T|⁻¹`. -/
 theorem mraeIntCtxtAdvantage_sivCipher_le
     [Fintype K₁] [Nonempty K₁] [Fintype N] [DecidableEq N]
     [Fintype D] [DecidableEq D] [Fintype M] [DecidableEq M]
@@ -1143,7 +1153,12 @@ theorem isCMT4Break_of_encrypt {E : NonceCipher K M D C N} (hE : E.Correct)
 
 /-- **Explicit `CMT-4` collision extraction for key-split `sivCipher`**: when `s2v` factors as
 `H ∘ encode` with injective `encode`, any valid dual opening of `sivCipher` whose `(k₁, n, d, m)`
-tuples differ yields an explicit collision in `H`. -/
+tuples differ yields an explicit collision in `H`.
+
+Note that `s2v` ignores the independent encryption subkey `k₂`, so on empty plaintext (or any input
+where `enc k₂ t m = enc k₂' t m`), two distinct encryption subkeys `k₂ ≠ k₂'` produce the identical
+ciphertext `(t, c')` without colliding in `H`; accordingly `hne` requires `(k₁, n, d, m)` to
+differ rather than the full key pair `((k₁, k₂), n, d, m)`. -/
 theorem sivCipher_cmt4_extract [DecidableEq T]
     (H : X → T) (encode : K₁ → SIVInput N D M → X)
     (hinj : ∀ k₁ k₁' i₁ i₁', encode k₁ i₁ = encode k₁' i₁' → k₁ = k₁' ∧ i₁ = i₁')
@@ -1249,29 +1264,43 @@ theorem singleKeySIVCipher_twoStage_cmt1_extract [DecidableEq T]
     (E.decrypt b.right.key b.ciphertext b.right.ad b.right.nonce).isSome &&
     decide (b.left ≠ b.right))
 
-/-- **Probabilistic `CMT-1` two-stage collision reduction**: any adversary winning `cmt1Experiment`
-against two-stage `singleKeySIVCipher` yields a collision in `hSub` or `hTag` with at least the
-same total probability. -/
-theorem eval_cmt1Experiment_le_twoStage_collision
+/-- **Probabilistic `CMT-1` two-stage collision reduction** ([BellareHoang2022] Section 3): any
+adversary's `CMT-1` success probability against two-stage `singleKeySIVCipher` is bounded in `ℝ≥0`
+by the sum of its extracted collision probabilities in `hSub` and `hTag`. -/
+theorem succProbability_cmt1Experiment_le_twoStage_collision
     [DecidableEq K] [DecidableEq N] [DecidableEq T] [DecidableEq Y] [DecidableEq Z]
     (hSub : K × N → Y) (inner : K → SIVInput N D M → Z) (hTag : Y × Z → T)
     (enc : K → N → T → M → C') (dec : K → N → T → C' → M)
     (A : ProbComp (CMTBreak K N D (T × C'))) :
-    ProbComp.eval
-        (cmt1Experiment
+    Game.succProbability
+        (ProbComp.eval (cmt1Experiment
           (singleKeySIVCipher (fun k inp => hTag (hSub (k, inp.nonce), inner k inp)) enc dec)
-          A) true ≤
-      ProbComp.eval
-        ((fun b => decide (IsCollision hSub (b.left.key, b.left.nonce)
-          (b.right.key, b.right.nonce))) <$> A) true +
-      ProbComp.eval
-        ((fun b => decide (IsCollision hTag
+          A)) ≤
+      Game.succProbability
+        (ProbComp.eval ((fun b => decide (IsCollision hSub (b.left.key, b.left.nonce)
+          (b.right.key, b.right.nonce))) <$> A)) +
+      Game.succProbability
+        (ProbComp.eval ((fun b => decide (IsCollision hTag
           (hSub (b.left.key, b.left.nonce),
             inner b.left.key ⟨b.left.nonce, b.left.ad,
               dec b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
           (hSub (b.right.key, b.right.nonce),
             inner b.right.key ⟨b.right.nonce, b.right.ad,
-              dec b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩))) <$> A) true := by
+              dec b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩))) <$> A)) := by
+  suffices h :
+      ProbComp.eval (cmt1Experiment
+          (singleKeySIVCipher (fun k inp => hTag (hSub (k, inp.nonce), inner k inp)) enc dec)
+          A) true ≤
+        ProbComp.eval ((fun b => decide (IsCollision hSub (b.left.key, b.left.nonce)
+          (b.right.key, b.right.nonce))) <$> A) true +
+        ProbComp.eval ((fun b => decide (IsCollision hTag
+          (hSub (b.left.key, b.left.nonce),
+            inner b.left.key ⟨b.left.nonce, b.left.ad,
+              dec b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
+          (hSub (b.right.key, b.right.nonce),
+            inner b.right.key ⟨b.right.nonce, b.right.ad,
+              dec b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩))) <$> A) true by
+    ennreal_to_nnreal [Game.succProbability] using h
   simp only [cmt1Experiment, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
   rw [PMF.map, PMF.map, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, ← tsum_add]
   refine tsum_le_tsum fun b => ?_
@@ -1303,20 +1332,27 @@ for the committing map `H`. -/
    encode b.right.key ⟨b.right.nonce, b.right.ad,
       dec b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩)
 
-/-- **Probabilistic `CMT-4` collision reduction**: any adversary winning `cmt4Experiment` against
-`singleKeySIVCipher` yields a collision in `H` via `cmt4ExtractCollision` with at least the same
-probability. -/
-theorem eval_cmt4Experiment_le_collision
+/-- **Probabilistic `CMT-4` collision reduction** ([BellareHoang2022] Section 3): any adversary's
+`CMT-4` success probability against `singleKeySIVCipher` is bounded in `ℝ≥0` by its collision
+probability in `H` via `cmt4ExtractCollision`. -/
+theorem succProbability_cmt4Experiment_le_collision
     [DecidableEq K] [DecidableEq N] [DecidableEq D] [DecidableEq T] [DecidableEq X]
     (H : X → T) (encode : K → SIVInput N D M → X)
     (hinj : ∀ k k' i i', encode k i = encode k' i' → k = k' ∧ i = i')
     (enc : K → N → T → M → C') (dec : K → N → T → C' → M)
     (A : ProbComp (CMTBreak K N D (T × C'))) :
-    ProbComp.eval
-        (cmt4Experiment (singleKeySIVCipher (fun k inp => H (encode k inp)) enc dec) A) true ≤
+    Game.succProbability
+        (ProbComp.eval
+          (cmt4Experiment (singleKeySIVCipher (fun k inp => H (encode k inp)) enc dec) A)) ≤
+      Game.succProbability
+        (ProbComp.eval ((fun p => decide (IsCollision H p.1 p.2)) <$>
+          (cmt4ExtractCollision encode dec <$> A))) := by
+  suffices h :
       ProbComp.eval
-        ((fun p => decide (IsCollision H p.1 p.2)) <$>
-          (cmt4ExtractCollision encode dec <$> A)) true := by
+          (cmt4Experiment (singleKeySIVCipher (fun k inp => H (encode k inp)) enc dec) A) true ≤
+        ProbComp.eval ((fun p => decide (IsCollision H p.1 p.2)) <$>
+          (cmt4ExtractCollision encode dec <$> A)) true by
+    ennreal_to_nnreal [Game.succProbability] using h
   simp only [cmt4Experiment, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
     PMF.map_comp, Function.comp_def]
   rw [PMF.map, PMF.bind_apply, PMF.bind_apply]
@@ -1342,8 +1378,9 @@ theorem eval_cmt4Experiment_le_collision
    ⟨hCtx b.right.key b.right.nonce b.right.ad, b.right.nonce, ()⟩,
    b.ciphertext⟩
 
-/-- Bellare–Hoang Hash-then-Encrypt (`HtE`) transform: hashes `(key, nonce, ad)` to a fresh key
-`hCtx key nonce ad` and runs the underlying empty-AD cipher `E` under that derived key. -/
+/-- Bellare–Hoang Hash-then-Encrypt (`HtE`) transform ([BellareHoang2022] Section 5): hashes
+`(key, nonce, ad)` to a fresh key `hCtx key nonce ad` and runs the underlying empty-AD cipher `E`
+under that derived key. -/
 @[expose] def hteCipher (E : NonceCipher K' M Unit C N) (hCtx : K → N → D → K') :
     NonceCipher K M D C N where
   encrypt k m d n := E.encrypt (hCtx k n d) m () n
@@ -1354,9 +1391,9 @@ theorem correct_hteCipher {E : NonceCipher K' M Unit C N} (hE : E.Correct)
     (hCtx : K → N → D → K') : (hteCipher E hCtx).Correct :=
   fun k m d n => hE (hCtx k n d) m () n
 
-/-- **Bellare–Hoang Hash-then-Encrypt `CMT-1` to `CMT-4` lift**: any `CMT-4` break against
-`hteCipher E hCtx` explicitly yields either a collision in the context hash `hCtx` (viewed on
-`CMTClaim K N D`) or a `CMT-1` break against `E`. -/
+/-- **Bellare–Hoang Hash-then-Encrypt `CMT-1` to `CMT-4` lift** ([BellareHoang2022] Section 5):
+any `CMT-4` break against `hteCipher E hCtx` explicitly yields either a collision in the context
+hash `hCtx` (viewed on `CMTClaim K N D`) or a `CMT-1` break against `E`. -/
 theorem hteCipher_cmt4_extract (E : NonceCipher K' M Unit C N) (hCtx : K → N → D → K')
     {b : CMTBreak K N D C} (h : IsCMT4Break (hteCipher E hCtx) b) :
     IsCollision (fun c : CMTClaim K N D => hCtx c.key c.nonce c.ad) b.left b.right ∨
@@ -1368,18 +1405,25 @@ theorem hteCipher_cmt4_extract (E : NonceCipher K' M Unit C N) (hCtx : K → N �
   · exact Or.inl ⟨hne, hcol⟩
   · exact Or.inr ⟨h₁, h₂, hcol⟩
 
-/-- **Probabilistic `HtE` `CMT-1` to `CMT-4` reduction**: the `CMT-4` winning probability against
-`hteCipher E hCtx` is at most the `hCtx` collision probability plus the `CMT-1` winning probability
-against `E` via `hteToCMT1Break`. -/
-theorem eval_cmt4Experiment_hteCipher_le
+/-- **Probabilistic `HtE` `CMT-1` to `CMT-4` reduction** ([BellareHoang2022] Section 5): the `CMT-4`
+success probability against `hteCipher E hCtx` is bounded in `ℝ≥0` by the `hCtx` collision
+probability plus the `CMT-1` success probability against `E` via `hteToCMT1Break`. -/
+theorem succProbability_cmt4Experiment_hteCipher_le
     [DecidableEq K] [DecidableEq K'] [DecidableEq N] [DecidableEq D]
     (E : NonceCipher K' M Unit C N) (hCtx : K → N → D → K')
     (A : ProbComp (CMTBreak K N D C)) :
-    ProbComp.eval (cmt4Experiment (hteCipher E hCtx) A) true ≤
-      ProbComp.eval
-        ((fun b => decide (IsCollision (fun c : CMTClaim K N D => hCtx c.key c.nonce c.ad)
-          b.left b.right)) <$> A) true +
-      ProbComp.eval (cmt1Experiment E (hteToCMT1Break hCtx <$> A)) true := by
+    Game.succProbability (ProbComp.eval (cmt4Experiment (hteCipher E hCtx) A)) ≤
+      Game.succProbability
+        (ProbComp.eval ((fun b => decide (IsCollision
+          (fun c : CMTClaim K N D => hCtx c.key c.nonce c.ad) b.left b.right)) <$> A)) +
+      Game.succProbability
+        (ProbComp.eval (cmt1Experiment E (hteToCMT1Break hCtx <$> A))) := by
+  suffices h :
+      ProbComp.eval (cmt4Experiment (hteCipher E hCtx) A) true ≤
+        ProbComp.eval ((fun b => decide (IsCollision
+          (fun c : CMTClaim K N D => hCtx c.key c.nonce c.ad) b.left b.right)) <$> A) true +
+        ProbComp.eval (cmt1Experiment E (hteToCMT1Break hCtx <$> A)) true by
+    ennreal_to_nnreal [Game.succProbability] using h
   simp only [cmt4Experiment, cmt1Experiment, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_pure, PMF.bind_map]
   rw [PMF.map, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, ← tsum_add]
@@ -1430,9 +1474,8 @@ private example :
     E.decrypt (false, false) (E.encrypt (true, false) true false true) true true = some true := by
   decide
 
-/-- Concrete non-vacuity witness for `mraeIntCtxtAdvantage_sivCipher_le` and
-`mraeCPAAdvantage_sivCipher_le` on a 1-bit XOR SIV cipher (`|T|⁻¹ = 1 / 2 < 1`): a zero-query
-forger has bounded forgery probability strictly less than `1`. -/
+/-- Concrete non-vacuity witness for `mraeIntCtxtAdvantage_sivCipher_le` on a 1-bit XOR SIV cipher
+(`|T|⁻¹ = 1 / 2 < 1`): a zero-query forger has forgery probability strictly less than `1`. -/
 private example :
     let s2v : (SIVInput Bool Bool Bool → Bool) → SIVInput Bool Bool Bool → Bool :=
       fun f inp => f inp
@@ -1454,5 +1497,65 @@ private example :
     Game.advantage_self _
   rw [hprf, zero_add] at hbound
   exact ⟨hbound, by norm_num⟩
+
+/-- Concrete nonce-reuse admissibility witness for `mraeCPAExperiment`: two queries sharing the
+**same nonce `false`** with distinct left/right messages are accepted (`mraeCPAAdmissible = true`
+and `ok = true`), whereas repeating an already-queried `(nonce, ad, msg_b)` triple is rejected. -/
+private example :
+    let q₁ : MRAEQuery Bool Bool Bool := ⟨⟨false, true⟩, false, false⟩
+    let q₂ : MRAEQuery Bool Bool Bool := ⟨⟨true, false⟩, false, false⟩
+    let st₀ : MRAECPAState Bool Bool Bool := ⟨true, [], []⟩
+    let st₁ := mraeCPAStateStep q₁ st₀
+    let st₂ := mraeCPAStateStep q₂ st₁
+    mraeCPAAdmissible (fun _ _ => true) (fun _ => true) q₁ st₀ = true ∧
+    mraeCPAAdmissible (fun _ _ => true) (fun _ => true) q₂ st₁ = true ∧
+    st₂.ok = true ∧
+    mraeCPAAdmissible (fun _ _ => true) (fun _ => true) q₁ st₂ = false := by
+  decide
+
+/-- Concrete non-vacuity witness for `mraeCPAAdvantage_sivCipher_le` under nonce reuse on a 1-bit
+XOR SIV cipher: a two-query adversary reusing nonce `false` across distinct messages has concrete
+MRAE-CPA advantage bounded by `0 < 1` via `mraeCPAAdvantage_sivCipher_le`. -/
+private example :
+    let s2v : (SIVInput Bool Bool Bool → Bool) → SIVInput Bool Bool Bool → Bool :=
+      fun f inp => f inp
+    let enc : Bool → Bool → Bool → Bool := fun k t m => k ^^ t ^^ m
+    let A : ProbOracleComp (fun _ : MRAEQuery Bool Bool Bool => Option (Bool × Bool)) Bool := do
+      let r₁ ← ProbOracleComp.query
+        (spec := fun _ : MRAEQuery Bool Bool Bool => Option (Bool × Bool))
+        ⟨⟨false, true⟩, false, false⟩
+      let r₂ ← ProbOracleComp.query
+        (spec := fun _ : MRAEQuery Bool Bool Bool => Option (Bool × Bool))
+        ⟨⟨true, false⟩, false, false⟩
+      pure (r₁.isSome && r₂.isSome)
+    mraeCPAAdvantage (sivCipher s2v enc enc)
+        (pairKeyGen (ProbComp.uniform (SIVInput Bool Bool Bool → Bool)) (ProbComp.uniform Bool))
+        (fun _ _ => true) (fun _ => true) A = 0 ∧
+      ((0 : ℝ≥0) < 1) := by
+  intro s2v enc A
+  have hbound := mraeCPAAdvantage_sivCipher_le s2v enc enc (ProbComp.uniform Bool)
+    (fun _ _ => true) (fun _ => true) A
+  have hprf0 : PRF.advantage s2v
+      (sivCPAToPRF enc (ProbComp.uniform Bool) (fun _ _ => true) (fun _ => true) false A) = 0 :=
+    Game.advantage_self _
+  have hprf1 : PRF.advantage s2v
+      (sivCPAToPRF enc (ProbComp.uniform Bool) (fun _ _ => true) (fun _ => true) true A) = 0 :=
+    Game.advantage_self _
+  have hiv : ivCPAAdvantage enc (ProbComp.uniform Bool) (fun _ _ => true)
+      (sivCPAToIV (fun _ _ => true) (fun _ => true) A) = 0 := by
+    rw [ivCPAAdvantage]
+    suffices h : ProbComp.eval (ivCPAExperiment enc (ProbComp.uniform Bool) (fun _ _ => true)
+        (sivCPAToIV (fun _ _ => true) (fun _ => true) A) false) =
+      ProbComp.eval (ivCPAExperiment enc (ProbComp.uniform Bool) (fun _ _ => true)
+        (sivCPAToIV (fun _ _ => true) (fun _ => true) A) true) by
+      rw [h, Game.advantage_self]
+    have hmap : ∀ {α β : Type} (f : α → β) (x : StateT Bool ProbComp α) (s : Bool),
+        (f <$> x) s = (fun p => (f p.1, p.2)) <$> x s :=
+      fun f x s => StateT.run_map f x s
+    simp only [ivCPAExperiment, sivCPAToIV, A, interp_norm, StateT.run_bind]
+    simp [sivCPAToIVHandler, ivCPAOracle, mraeCPAAdmissible, mraeCPAStateStep, interp_norm,
+      StateT.run, hmap, ProbComp.eval_uniform, PMF.bind_const]
+  rw [hprf0, hprf1, hiv, zero_add, add_zero] at hbound
+  exact ⟨le_antisymm hbound zero_le, zero_lt_one⟩
 
 end Cslib.Crypto.Protocols.AEAD.SIV

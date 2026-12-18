@@ -437,6 +437,7 @@ import CslibFrontierResults.Entries.PriceClosed
 import CslibFrontierResults.Entries.ODonnellDecisionTreeConcentration
 import CslibFrontierResults.Entries.HartmanisImmermanSewelson
 import CslibFrontierResults.Entries.FiniteDomainCSP
+import CslibFrontierResults.Entries.C2SPSIVSecurity
 import CslibFrontierResults.Entries.BorderROABP
 import CslibFrontierResults.Entries.StateComplexityNFA
 import CslibFrontierResults.Entries.HadamardPowerSeries
