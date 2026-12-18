@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
+public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.Negligible

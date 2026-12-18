@@ -7337,6 +7337,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalizat
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Moduli
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Shrikhande
 public import CslibFrontier.Computability.Complexity.Classes.RP
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.HalfCrossover.Core
 public import CslibFrontier.Crypto.Protocols.FRI.Protocol

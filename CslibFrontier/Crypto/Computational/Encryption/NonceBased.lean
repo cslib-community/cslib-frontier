@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.AE
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.MRAE
@@ -19,12 +20,15 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Committin
 This umbrella module re-exports the canonical nonce-based authenticated encryption with associated
 data (AEAD) spine over `Cslib.Crypto.NonceCipher`:
 
-* `CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic`: `NonceCipher`, `Correct`,
-  `Tidy`, structured query records (`EncQuery`, `DecQuery`) with `enc_structure` encodings and
+* `CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic`: zero-dependency typed core
+  (`NonceCipher`, `Correct`, `Tidy`, `EncQuery`, `DecQuery`) with no Turing-machine, encoding, or
+  polynomial-time imports.
+* `CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA`: left-or-right CPA
+  (`cpaOracle`, `cpaExperiment`, `eval_cpaExperiment`), `enc_structure` query encodings and
   parameter-free canonical word codecs (`unitCPACodec`, `adCPACodec`, `encQueryCodec`,
   `intCtxtTwoChannelCodec`, `aeadTwoChannelCodec`), length-bound predicates (`CiphertextLengthLE`,
-  `DecryptionLengthLE`), left-or-right CPA (`cpaOracle`, `cpaExperiment`, `INDCPA`, `INDCPAAD`,
-  [BonehShoup2023], Sections 5.5 and 9.5, printed pp. 201–202 and 378).
+  `DecryptionLengthLE`), and asymptotic `INDCPA` / `INDCPAAD` ([BonehShoup2023], Sections 5.5 and
+  9.5, printed pp. 201–202 and 378).
 * `CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt`: multi-verification-query
   ciphertext integrity (`intCtxtOracle`, `intCtxtExperiment`, `intCtxtGame`, `INTCTXT`),
   Boneh–Shoup Attack Game 9.3 single-forgery ciphertext integrity (`ciEncOracle`, `ciExperiment`,

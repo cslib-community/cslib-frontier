@@ -27,7 +27,7 @@ Paths under `CslibFrontier/Crypto/` unless prefixed `Languages/`.
 
 | Primitive | Canonical module | Canonical declarations |
 |---|---|---|
-| `NonceAEAD` | `Computational/Encryption/NonceBased.lean` | `NonceCipher`, `INDCPA`, `INDCPAAD`, `INTCTXT`, `CiphertextIntegrity`, `AEAD`, `AE`, `MRAE`, `CMT1`, `CMT4` |
+| `NonceAEAD` | `Computational/Encryption/NonceBased{,/Basic}.lean` | `NonceCipher`, `INDCPA`, `INDCPAAD`, `INTCTXT`, `CiphertextIntegrity`, `AEAD`, `AE`, `MRAE`, `CMT1`, `CMT4` |
 | `KEM` | `Computational/Encryption/{KEM,Hybrid,Hybrid/CCA}.lean` | `KEM`, `cpaExperiment`, `KEMINDCPA`, `kemCCARealGame`/`kemCCAIdealGame` |
 | `PKE` | `Computational/Encryption/{Scheme,Basic,PublicKeyCPA,CCA}.lean` | `PKE`, `cpaExperiment`, `INDCPAOn`/`WordINDCPA`, `WordINDCPAOracle`, `INDCCA2On`/`WordINDCCA2` |
 | `Signature` | `Computational/{Signature,WordSignature,Signature/{Scheme,VerificationQueries}}.lean` | `Signature.Scheme`, `SignatureScheme.EUFCMA`, `WordSignatureScheme.{EUFCMA,SUFCMA}` |
@@ -42,7 +42,7 @@ Paths under `CslibFrontier/Crypto/` unless prefixed `Languages/`.
 
 ## Spec-Author Quick Map
 
-1. **AEAD/SIV/chunked/nonce-ext:** `NonceCipher` (`NonceBased.lean`); prove `AE`/`MRAE`/`CMT1`/`CMT4` → `INDCPAAD`/`INTCTXT`/`AEAD`.
+1. **AEAD/SIV/chunked/nonce-ext:** `NonceCipher` (`NonceBased/Basic.lean` zero-TM; spine `NonceBased.lean`) → `AE`/`MRAE`/`CMT1`/`CMT4`/`AEAD`.
 2. **KEM/HPKE/PQ hybrid:** `KEM` + `KEMINDCPA`/`kemCCARealGame` + `KeyDerivation.Secure`.
 3. **Sig/MAC/hash:** `WordSignatureScheme` / `MACScheme` / `NonceMACScheme` / `CollisionResistantOn`.
 4. **ROM/UC:** `RandomOracle.answer` or `UC.fro` (local) / `UC.gRO`, `UC.GlobalSetup` (global).
@@ -52,5 +52,4 @@ Paths under `CslibFrontier/Crypto/` unless prefixed `Languages/`.
 - Explicit reductions/simulators with `IsPPTOn`/`IsOraclePPTOn` certificates; asymptotic first;
   register in [assumptions.md](../../manual/programs-crypto-and-probability/assumptions.md) and run
   `check_hardness_assumptions.py` + `SecurityPremises.lean`.
-- Minimal `public import`s, no `import all`, cohesive modules; edit registries only (never frozen
-  manual chapters).
+- Minimal `public import`s, no `import all`; edit registries only (never frozen manual chapters).
