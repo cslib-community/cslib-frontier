@@ -7,9 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 
 /-!
 # Internal Sampling-Bridge Combinators for PVW08 OT
