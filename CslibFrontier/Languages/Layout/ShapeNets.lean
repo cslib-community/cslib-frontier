@@ -62,7 +62,7 @@ def Linked (ls : List (α × Nat)) (p q : α × Nat) : Prop :=
 def NoShort (ls : List (α × Nat)) : Prop :=
   ∀ p ∈ ls, ∀ q ∈ ls, adj p.1 q.1 = true → p.2 = q.2
 
-instance [DecidableEq α] (ls : List (α × Nat)) : Decidable (NoShort adj ls) :=
+instance (ls : List (α × Nat)) : Decidable (NoShort adj ls) :=
   inferInstanceAs (Decidable (∀ p ∈ ls, ∀ q ∈ ls, _))
 
 /-- **No open**, shape by shape: each shape either has a label not seen before, or touches an
