@@ -251,6 +251,7 @@ import CslibFrontierResults.Entries.SmallDomainPPRF
 import CslibFrontierResults.Entries.LocalLightCone
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Thinning
+import CslibFrontierResults.Entries.MessagingRatchetMLS
 import CslibFrontierResults.Entries.CarryChain
 import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.ClosedSubgroupUnitary
