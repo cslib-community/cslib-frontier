@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Languages.Digital.Fault
 public import CslibFrontier.Logics.Propositional.CNF.LRATKernel
 import CslibFrontier.Foundations.Data.List.GetD
@@ -42,7 +43,7 @@ of operand variables and a Boolean function of their values, which give its valu
 faults. An input or the state at cycle `0` has no operands and a constant value; a flip-flop at
 cycle `t + 1` reads its input `D` at cycle `t`; a gate reads its operands at cycle `t`, an operand
 numbered at or above the gate's own number, or missing, being the false variable `0`, as in the
-netlist's semantics. For each row `α` of the operands' values (`Cslib.Digital.Netlist.rows`), the
+netlist's semantics. For each row `α` of the operands' values (`Cslib.BitString.enumList`), the
 clauses say: if the operands have the values `α`, then either a fault at `(j, t)` is selected and
 the faulty value is its effect applied to the value at `α`, or none is and the faulty value is the
 value at `α`. The silence clauses say that the corruption is observed at some cycle `t` and that
@@ -93,11 +94,6 @@ private theorem Fault.tamper_eq_first (F : List Fault) (t j : ℕ) (v : Bool) :
 
 namespace Netlist
 
-/-- Every list of `n` Booleans. -/
-def rows : ℕ → List (List Bool)
-  | 0 => [[]]
-  | n + 1 => (rows n).flatMap fun r => [false :: r, true :: r]
-
 /-- The clause that the variables `ops` do not have the values `α`. -/
 def mismatch (ops : List ℕ) (α : List Bool) : Clause ℕ := List.zipWith (fun v b => (v, !b)) ops α
 
@@ -133,7 +129,7 @@ with their indices: for each row of the operands' values, the faulty value is th
 changed by the selected fault of `G`, if any. -/
 def nodeClausesWith (t j : ℕ) (n : List ℕ × (List Bool → Bool)) (G : List (Fault × ℕ)) :
     CNF ℕ :=
-  (rows n.1.length).flatMap fun α =>
+  (BitString.enumList n.1.length).flatMap fun α =>
     (mismatch n.1 α ++ G.map (fun p => (1 + P.horizon + p.2, true)) ++
         [(N.sigVar P t j, n.2 α)]) ::
       G.map fun p => mismatch n.1 α ++
@@ -449,12 +445,6 @@ private theorem eq_map_of_mismatch (σ : ℕ → Bool) :
     simp only [List.map_cons, hb, List.cons.injEq, true_and]
     exact eq_map_of_mismatch σ ops α (by simpa using hl) h.2
 
-private theorem length_of_mem_rows : ∀ {n : ℕ} {α : List Bool}, α ∈ rows n → α.length = n
-  | 0, α, h => by simp_all [rows]
-  | n + 1, α, h => by
-    simp only [rows, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at h
-    obtain ⟨r, hr, rfl | rfl⟩ := h <;> simp [length_of_mem_rows hr]
-
 /-- **A silent witness satisfies the formula.** -/
 theorem satisfiable_faultCNF {F : List Fault} (hF : Admissible P k F) (hS : Silent P us x F) :
     (N.faultCNF P us x k).Satisfiable := by
@@ -473,7 +463,7 @@ theorem satisfiable_faultCNF {F : List Fault} (hF : Admissible P k F) (hS : Sile
     by_cases hm : ∃ l ∈ mismatch n.1 α, σ l.1 = l.2
     · obtain ⟨l, hl, hσl⟩ := hm
       exact ⟨l, by rcases hc with rfl | ⟨p, -, rfl⟩ <;> simp [hl], hσl⟩
-    obtain rfl := eq_map_of_mismatch σ _ _ (length_of_mem_rows hα) hm
+    obtain rfl := eq_map_of_mismatch σ _ _ (BitString.length_of_mem_enumList hα) hm
     obtain ⟨hsel1, hsel2⟩ := selected_iff F hF.2 (t := t) (j := j)
     have hpi : ∀ p ∈ P.allowed.zipIdx.filter (fun p => p.1.loc == j && p.1.cycle == t),
         p.2 < P.allowed.length := fun p hp => by
