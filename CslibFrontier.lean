@@ -16357,6 +16357,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTre
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Blossom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPortGraphs
+public import CslibFrontier.Languages.Layout.GdsRecord
 public import CslibFrontier.Computability.Communication.QuantumFingerprinting
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBatcher
 public import CslibFrontier.Foundations.NumberTheory.Primality.EulerLiars
@@ -18860,6 +18861,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDeco
 public import CslibFrontier.Computability.ExternalMemory.BPlusTree
 public import CslibFrontier.Computability.Complexity.Reduction.LinearApproximation
 public import CslibFrontier.Computability.Circuit.Quantum.QFT
+public import CslibFrontier.Languages.Layout.ShapeNets
 public import CslibFrontier.Crypto.Protocols.Messaging.TreeKEM
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore.Set
 public import CslibFrontier.Computability.PolyTime.SparseMonomialJet.EquationJet
