@@ -63,6 +63,12 @@ def AdmissibleGraph (undirected : Bool) (G : Graph) : Prop :=
       if undirected then G.edges.countP (fun e => e.1 == v || e.2 == v) ≤ 3
       else G.edges.countP (fun e => e.1 == v) ≤ 2 ∧ G.edges.countP (fun e => e.2 == v) ≤ 2
 
+-- The repeated edge gives vertex zero four listed incidences with three distinct neighbors.
+private example : ¬AdmissibleGraph true
+    { vertices := [0, 1, 2, 3], edges := [(0, 1), (0, 1), (2, 0), (0, 3)] } := by
+  intro admissible
+  exact (by decide : ¬4 ≤ 3) (admissible.2 0 (by decide))
+
 private theorem directedGraph_degree_le_two {n : ℕ} (F : Formula n) (v : ℕ)
     (hv : v ∈ (Layout.directedGraph F).vertices) :
     (Layout.directedGraph F).edges.countP (fun e => e.1 == v) ≤ 2 ∧
