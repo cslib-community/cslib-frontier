@@ -131,6 +131,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.INW
 public import CslibFrontier.DataStructure.SplayTree.SplayVisibility
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletionConsistency
 public import CslibFrontier.Computability.WordRAM.Native
+public import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridCore
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
 public import CslibFrontier.Computability.Circuit.Boolean.SortingCheck
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
