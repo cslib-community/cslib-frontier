@@ -643,9 +643,9 @@ private theorem feasibleBoxes_cover_spec (oracle : Finset ℤ → Finset ℤ →
     have hbox_in : box ∈ initList := List.mem_filter.mpr
       ⟨List.mem_map.mpr ⟨(i, j, ℓ), Finset.mem_toList.mpr hfeas, rfl⟩,
         (horacle _ _ _).mpr ((threeSetSols_nonempty_iff _).mp ⟨_, hmem_box⟩)⟩
-    exact Finset.mem_foldr_union_of_mem hmem_box (List.mem_map_of_mem hbox_in)
+    exact Cslib.ForMathlib.Finset.mem_foldr_union_of_mem hmem_box (List.mem_map_of_mem hbox_in)
   have hinit_sum : #totalSols ≤ (initList.map fun b => #(threeSetSols b)).sum := by
-    have hc := Finset.card_foldr_union_of_pairwise (List.pairwise_map.mpr hinit_pw)
+    have hc := Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise (List.pairwise_map.mpr hinit_pw)
     rw [List.map_map] at hc
     exact (card_le_card hcov).trans_eq hc
   exact ⟨hinit_pw, hinit_all, hinit_sum⟩
@@ -716,10 +716,11 @@ theorem listing_to_decision_spec (oracle : Finset ℤ → Finset ℤ → Finset 
   refine ⟨hfin_inv.1, hfin_inv.2.1, fun b hb => ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨hsub, hne, h1, h2, h3⟩ := hfin_inv.2.2.1 b hb
     exact ⟨hsub, hne, h1.trans hwidth_le1, h2, h3⟩
-  · exact Finset.foldr_union_subset fun s hs => by
+  · exact Cslib.ForMathlib.Finset.foldr_union_subset fun s hs => by
       obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hs
       exact (hfin_inv.2.2.1 b hb).1
-  · rw [Finset.card_foldr_union_of_pairwise (List.pairwise_map.mpr hfin_inv.2.1), List.map_map]
+  · rw [Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise (List.pairwise_map.mpr hfin_inv.2.1),
+      List.map_map]
     exact hfin_inv.2.2.2
   · rw [List.length_append, List.length_map, Finset.length_toList]
     exact Nat.add_le_add (card_feasibleBlockTriples_le A B C k blkSize) hcalls_le

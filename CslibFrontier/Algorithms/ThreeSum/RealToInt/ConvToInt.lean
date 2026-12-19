@@ -1284,8 +1284,8 @@ theorem peeling_rounds_sq_le {n K : ℕ} {rounds : List (Finset ℤ)}
     (hlb : ∀ P ∈ rounds, (n + 1) ^ 2 ≤ 2 * K * (#P) ^ 2) :
     rounds.length ^ 2 ≤ 8 * K := by
   have hsum_le : (rounds.map Finset.card).sum ≤ 2 * n + 1 := by
-    rw [← Finset.card_foldr_union_of_pairwise hpw, ← card_idxDom n]
-    exact card_le_card (Finset.foldr_union_subset hsub)
+    rw [← Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hpw, ← card_idxDom n]
+    exact card_le_card (Cslib.ForMathlib.Finset.foldr_union_subset hsub)
   have hreal_lb : ∀ P ∈ rounds, ((n + 1 : ℝ)) ≤ Real.sqrt (2 * (K : ℝ)) * (#P : ℝ) := fun P hP => by
     have h1 : ((n + 1 : ℝ)) ^ 2 ≤ (Real.sqrt (2 * (K : ℝ)) * (#P : ℝ)) ^ 2 := by
       rw [mul_pow, Real.sq_sqrt (by positivity)]
