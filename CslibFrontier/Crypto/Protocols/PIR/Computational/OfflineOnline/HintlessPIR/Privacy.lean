@@ -593,7 +593,7 @@ private theorem hintlessStep_approx_advantage_le [∀ κ, NeZero (Q κ)] {κ : �
   intro sim aqL eps1 eps2
   have htail (A : _root_.Matrix (Fin c) (Fin (n κ)) (ZMod (2 ^ w κ)))
       (hist : Fin (t.val + 1) → List Bool) :=
-    (closeTo_runStatelessSuffix_approx A [] [] strat
+    (OfflineOnlineCPIR.closeTo_runStatelessSuffix_approx A [] [] strat
       (hintlessQueryWordLaw (n κ) (w κ) (η κ) (m κ) (Q κ) (η_rlwe κ) c B A) (aqL A)
       (fun i => closeTo_hintlessQueryWordLaw_approx _ _ _ _ _ _ _ _ _ A i)
       (t.val + 1) (numQueries - (t.val + 1)) (by omega) hist).mono

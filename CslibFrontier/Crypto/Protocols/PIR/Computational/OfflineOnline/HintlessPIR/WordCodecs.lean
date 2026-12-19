@@ -44,8 +44,8 @@ uniform strict-PPT / polynomial-time certificates.
   `isPPT_hintlessQueryWordSamp`, `computableInPolyTime_gridColVal`: uniform strict-PPT and
   polynomial-time realizability certificates.
 * `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIRInternal.closeTo_exact_approxRLWECtVecFixed`,
-  `closeTo_hintlessQueryWordLaw_approx`, `closeTo_runStatelessSuffix_approx`: statistical closeness
-  bounds for approximate `sampleModNat` RLWE sampling and adaptive stateless suffixes.
+  `closeTo_hintlessQueryWordLaw_approx`: statistical closeness bounds for approximate
+  `sampleModNat` RLWE sampling.
 
 ## References
 
@@ -93,7 +93,7 @@ private theorem centeredSecretLift_binaryEntry {n w : ℕ} (sWord : List Bool) (
   simp only [hle, decide_eq_true_eq]
   split_ifs <;> rfl
 
-@[fun_prop] private theorem computableInPolyTime_centeredSecretLift {α : Type}
+@[local fun_prop] private theorem computableInPolyTime_centeredSecretLift {α : Type}
     {input : α ↪ List Bool} {w sk : α → ℕ}
     (hw : ComputableInPolyTime w input encUnary)
     (hsk : ComputableInPolyTime sk input encNat) :
@@ -154,7 +154,7 @@ theorem isPPTOn_sampleApproxRLWECtVecFixed {n d Q : ℕ → ℕ}
   hintlessSimOf c w (sampleApproxRLWECtVecFixed n (2 ^ m) Q κ)
 
 /-- Uniform strict-PPT simulator matching `hintlessApproxSimQueryWord`. -/
-@[expose] noncomputable def hintlessSimQueryWordSamp (n w m Q c κ : ℕ) : ProbComp (List Bool) := do
+noncomputable def hintlessSimQueryWordSamp (n w m Q c κ : ℕ) : ProbComp (List Bool) := do
   let uWord ← BitString.sampleList (c * w)
   let ctWord ← sampleApproxRLWECtVecFixed n (2 ^ m) Q κ
   return uWord ++ ctWord
@@ -241,7 +241,7 @@ theorem extractCenteredRLWECtVecFixed_encodeSample {n d w Q : ℕ} [NeZero Q]
     · simp only [rlweCtEntryShift, Nat.succ_ne_zero, decide_false, Bool.false_eq_true, ↓reduceIte,
         moduleLWEPairToRLWECtVecOf, Negacyclic.coeffs_ofCoeffs, add_zero]
 
-@[fun_prop] private theorem computableInPolyTime_rlweCtEntryShift {α : Type}
+@[local fun_prop] private theorem computableInPolyTime_rlweCtEntryShift {α : Type}
     {input : α ↪ List Bool} {n w Q k t cur : α → ℕ} {sWord : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
@@ -280,7 +280,7 @@ private def negacyclicMulBodyEntry (d w Q : ℕ) (aList sList : List ℕ) (erLis
   ((conv + erList.getD t 0 +
     if decide (t = 0) then ((Q / 2 ^ w : ℕ) : ℤ) * sInt else 0) % (Q : ℤ)).toNat
 
-@[fun_prop] private theorem computableInPolyTime_negacyclicMulBodyEntry {α : Type}
+@[local fun_prop] private theorem computableInPolyTime_negacyclicMulBodyEntry {α : Type}
     {input : α ↪ List Bool} {d w Q t : α → ℕ}
     {aList sList : α → List ℕ} {erList : α → List ℤ} {sInt : α → ℤ}
     (hd : ComputableInPolyTime d input encUnary)
@@ -346,7 +346,7 @@ private theorem computeHintlessQueryWord_eq {r c B n w m Q : ℕ} [NeZero Q]
         simp [hle, hle', u.isLt, show 2 ^ m + t.val - u.val < 2 ^ m by omega, rotMatrix, neg_mul]
     · rcases t with ⟨_ | t', htlt⟩ <;> simp [-Int.natCast_ediv]
 
-@[fun_prop] private theorem computableInPolyTime_computeHintlessQueryWord {α : Type}
+@[local fun_prop] private theorem computableInPolyTime_computeHintlessQueryWord {α : Type}
     {input : α ↪ List Bool} {n w m Q j : α → ℕ} {crsWord sWord : α → List Bool}
     {eList : α → List ℤ} {srList : α → List ℕ}
     {ArList : α → List (List ℕ)} {erList : α → List (List ℤ)} (c B : ℕ)
@@ -382,7 +382,7 @@ noncomputable def hintlessQueryWordSamp (n w η m Q η_rlwe : ℕ → ℕ)
 
 /-- Approximate per-query wire distribution replacing exact uniform `ZMod (Q κ)` sampling in
 `hintlessQueryWordLaw` with `ProbComp.sampleModNat ((Q κ).size + prec) (Q κ)`. -/
-@[expose] noncomputable def hintlessApproxQueryWordLaw {r : ℕ} (n w η m Q η_rlwe : ℕ)
+noncomputable def hintlessApproxQueryWordLaw {r : ℕ} (n w η m Q η_rlwe : ℕ)
     (c B prec : ℕ) (A : _root_.Matrix (Fin c) (Fin n) (ZMod (2 ^ w)))
     (idx : Fin r × Fin c) : ProbComp (List Bool) := do
   let s ← LWE.sampleVector n w
@@ -490,27 +490,5 @@ theorem closeTo_hintlessQueryWordLaw_approx {r : ℕ} (n w η m Q η_rlwe c B pr
     show (2 ^ m + n * 2 ^ m : ℕ) = (1 + n) * 2 ^ m by ring]
   push_cast [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
   exact le_rfl
-
-/-- Adaptive stateless-suffix statistical closeness bound under per-query `CloseTo` distance `δ`. -/
-theorem closeTo_runStatelessSuffix_approx {ι β : Type} {P : OfflineOnlineCPIR ι β}
-    {κ numQueries : ℕ} (crs : P.CRS κ) (setupWire hintWire : List Bool)
-    (strat : AdaptiveQueryStrategy P κ numQueries)
-    (qLaw₁ qLaw₂ : ι → ProbComp (List Bool)) {δ : ℝ≥0}
-    (hq : ∀ i, CloseTo (ProbComp.eval (qLaw₁ i)) (ProbComp.eval (qLaw₂ i)) δ)
-    (m rem : ℕ) (hle : m + rem ≤ numQueries) (hist : Fin m → List Bool) :
-    CloseTo
-      (ProbComp.eval (OfflineOnlineCPIR.runStatelessSuffix crs setupWire hintWire strat qLaw₁
-        m rem hle hist))
-      (ProbComp.eval (OfflineOnlineCPIR.runStatelessSuffix crs setupWire hintWire strat qLaw₂
-        m rem hle hist))
-      (((rem : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
-  induction rem with
-  | zero => simp [OfflineOnlineCPIR.runStatelessSuffix, CloseTo.refl]
-  | succ rem ih =>
-    simp only [OfflineOnlineCPIR.runStatelessSuffix, pmf_norm]
-    refine ((ih (by omega)).bind fun qs _ =>
-      (hq (strat.choose ⟨m + rem, hle⟩ crs setupWire hintWire qs)).map _).mono ?_
-    push_cast [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-    exact le_rfl
 
 end Cslib.Crypto.Protocols.PIR.Computational.HintlessPIRInternal
