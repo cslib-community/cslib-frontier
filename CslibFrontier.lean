@@ -11008,6 +11008,7 @@ public import CslibFrontier.Computability.Communication.FoolingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 public import CslibFrontier.Algorithms.WordRAM.Hungarian
 public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
+public import CslibFrontier.Logics.Propositional.CNF.LRATSegment
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Negative
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
