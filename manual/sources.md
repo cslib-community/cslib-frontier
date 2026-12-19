@@ -3113,7 +3113,7 @@ Hoza (2021) cites the CCC version's Lemma 43 for the same material.
 David L. Chaum.
 "Untraceable Electronic Mail, Return Addresses, and Digital Pseudonyms."
 *Communications of the ACM* 24(2), 84–90, 1981 (bibliography key `Chaum1981`). https://doi.org/10.1145/358549.358563 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
-Cited in [SphinxOnion.lean](../CslibFrontier/Crypto/Protocols/Voting/SphinxOnion.lean) for mix cascades and honest-node mixnet anonymity.
+Cited in [Cascade.lean](../CslibFrontier/Crypto/Protocols/ElGamalMixnet/Cascade.lean) for mix cascades and honest-node mixnet anonymity.
 
 <a id="chawlahartlinemalecsivan10"></a>
 ## chawlahartlinemalecsivan10
