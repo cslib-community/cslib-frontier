@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Automata.DA.Transducer
 public import CslibFrontier.Computability.Languages.Code.Solid
-import Mathlib.Data.Set.Finite.Lattice
-import Mathlib.Data.List.Infix
 
 /-!
 # Solid codes and state-invariant decoders
@@ -46,8 +44,9 @@ at least two letters; neither is needed here.
 * `Cslib.Language.IsStateInvariantDecoder.isSolid`: a code with a state-invariant decoder is
   solid.
 * `Cslib.Language.isStateInvariantDecoder_solidDecoder`: `solidDecoder` is a state-invariant
-  decoder for an injective encoding onto a solid code, with `solidDecoder_output` and
-  `solidDecoder_prefix` describing its outputs and `finite_decoderState` bounding its states.
+  decoder for an injective encoding onto a solid code.
+* `Cslib.Language.finite_decoderState`: a finite source alphabet gives `solidDecoder` finitely
+  many states.
 
 ## References
 
@@ -82,14 +81,8 @@ theorem IsStateInvariantDecoder.isSolid {Q : Type w} {A : SequentialTransducer Q
     rw [← hv, A.evalFrom_append, A.evalFrom_append] at hb
     by_cases hv₂ : v₂ = []
     · subst hv₂
-      have hpre : A.evalFrom A.start v₁ = [] := by
-        by_cases hv₁ : v₁ = []
-        · simp [hv₁]
-        · refine h₂ b A.start v₁ ⟨f a, by simpa using hv⟩ fun h => ?_
-          have := congrArg List.length hv
-          rw [h, List.append_nil, List.length_append] at this
-          have := List.length_pos_of_ne_nil (hne a)
-          omega
+      have hpre : A.evalFrom A.start v₁ = [] :=
+        h₂ b A.start v₁ ⟨f a, by simpa using hv⟩ fun h => hne a (by simpa [h] using hv)
       obtain rfl : a = b := by simpa [hpre, h₁] using hb
       rfl
     · have hpre : A.evalFrom A.start (v₁ ++ f a) = [] :=
@@ -176,7 +169,7 @@ private theorem solidDecoder_emit_of_mem (q : DecoderState f) (y : Y)
 
 /-- While reading a proper prefix `u` of a codeword, the decoder of a solid code writes nothing
 and its state ends with `u`. -/
-theorem solidDecoder_prefix (hK : IsSolid (Set.range f)) {x : X} :
+private theorem solidDecoder_prefix (hK : IsSolid (Set.range f)) {x : X} :
     ∀ u r : List Y, u ++ r = f x → r ≠ [] → ∀ q,
       (solidDecoder f).evalFrom q u = [] ∧ u <:+ ((solidDecoder f).mtr q u).val := by
   intro u
@@ -213,7 +206,7 @@ theorem solidDecoder_prefix (hK : IsSolid (Set.range f)) {x : X} :
       exact hcomp
 
 /-- The decoder of a solid code outputs `x` on reading `f x`, from every state. -/
-theorem solidDecoder_output (hf : Function.Injective f) (hK : IsSolid (Set.range f)) (x : X)
+private theorem solidDecoder_output (hf : Function.Injective f) (hK : IsSolid (Set.range f)) (x : X)
     (q : DecoderState f) : (solidDecoder f).evalFrom q (f x) = [x] := by
   have hne : f x ≠ [] := fun h => hK.1 ⟨x, h⟩
   obtain ⟨u, y, hu⟩ := List.eq_nil_or_concat (f x) |>.resolve_left hne

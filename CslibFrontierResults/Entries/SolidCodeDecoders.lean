@@ -26,9 +26,7 @@ register_result "solid-codes-state-invariant-decoders" where
   ]
   corollaries := [
     Cslib.Language.IsStateInvariantDecoder.isSolid,
-    Cslib.Language.isStateInvariantDecoder_solidDecoder,
-    Cslib.Language.solidDecoder_output,
-    Cslib.Language.solidDecoder_prefix
+    Cslib.Language.isStateInvariantDecoder_solidDecoder
   ]
   review := .recorded
   scope := "Decoders are CSLib sequential transducers Cslib.Automata.SequentialTransducer Q Y X \
