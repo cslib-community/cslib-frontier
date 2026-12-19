@@ -562,7 +562,8 @@ macro_rules
       all_goals (
         $destruct:tactic
         obtain ⟨⟨$U:ident, $V:ident, $w₀:ident, $n_max:ident, $h_space:ident,
-          $hw:ident, $hnU:ident, $hU:ident, $hV:ident, rfl⟩, $henv:ident⟩ := $env
+          $hw:ident, $hnU:ident, $hU:ident, $hV:ident, hparams⟩, $henv:ident⟩ := $env
+        subst hparams
         simpDictParamsWith [$extra,*]
       )))
 
