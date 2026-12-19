@@ -217,13 +217,8 @@ abbrev DDHOTCoins (q : ℕ) : Fin 2 → Type :=
 
 /-- Sample the sender's five exponents uniformly from `ZMod q`. -/
 @[expose] noncomputable def sampleDDHOTSenderCoins (q : ℕ) [NeZero q] :
-    ProbComp (DDHOTSenderCoins q) := do
-  let a ← ProbComp.uniform (ZMod q)
-  let r₀ ← ProbComp.uniform (ZMod q)
-  let s₀ ← ProbComp.uniform (ZMod q)
-  let r₁ ← ProbComp.uniform (ZMod q)
-  let s₁ ← ProbComp.uniform (ZMod q)
-  return ⟨a, r₀, s₀, r₁, s₁⟩
+    ProbComp (DDHOTSenderCoins q) :=
+  sampleDDHOTSenderCoinsWith (ProbComp.uniform (ZMod q))
 
 /-- Three-message point-to-point schedule for the DDH OT protocol: sender to receiver (`G`),
 receiver to sender (`G × G`), and sender to receiver (`(G × G) × (G × G)`). -/
@@ -799,8 +794,8 @@ theorem real_receiver_eq_ddhRealExperiment_of (g : G) (q : ℕ) [NeZero q] [Modu
         (ddhOTSenderReplyUnchecked g (x 0) c₀
           (ddhOTReceiverMsg g (x 1) (proj₁ raw₁) (c₀.exponent • g)))), otOutputs x))) =
       ProbComp.eval (ddhRealExperiment q g (ddhOTReductionOf g q sample₁ proj₁ x D)) := by
-  simp only [pmf_norm, sampleDDHOTSenderCoins, ddhRealExperiment, ddhOTReductionOf,
-    ProbComp.eval_uniform]
+  simp only [pmf_norm, sampleDDHOTSenderCoins, sampleDDHOTSenderCoinsWith, ddhRealExperiment,
+    ddhOTReductionOf, ProbComp.eval_uniform]
   congr 1 with a : 1
   refine Eq.trans ?_ (uniform_bind_branch (ProbComp.eval sample₁) a (x 1) fun raw₁ r s k =>
     ProbComp.eval (ddhOTReductionWithCoinsOf g proj₁ x D raw₁ r s (a • g) (k • g) ((a * k) • g)))

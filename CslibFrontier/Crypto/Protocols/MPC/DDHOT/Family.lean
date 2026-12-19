@@ -83,15 +83,19 @@ world, giving `advantage_ddhOTReceiverGame_le` (`≤ ddhAdv + 9 / 2 ^ n`).
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTReceiverViewWords`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTEncoding`: view-word maps and machine encoding of
   `ddhOTProbFamily`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTReceiverToDDHDistinguisher`: the reduction to DDH.
+* `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTReceiverToDDHDistinguisher`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTCondReceiverDistinguisher`: the reduction to DDH and its
+  conditional bit-string lifting wrapper for `ddhOTReduction`.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_sampleExpBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.eval_map_binaryValue_sampleExpBits`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.bind_sampleExp_condSampleExpBits`: `sampleExpBits` is
-  uniform strict PPT, its `ZMod (F.order d)` residue law matches `sampleExp`, and
-  `condSampleExpBits` disintegrates it exactly over `ZMod (F.order d)`.
+  `Cslib.Crypto.PrimeOrderGroupFamily.bind_sampleExp_condSampleExpBits`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.eval_ddhOTReceiverToDDHDistinguisher_eq_ddhOTReduction`:
+  `sampleExpBits` is uniform strict PPT, its `ZMod (F.order d)` residue law matches `sampleExp`,
+  `condSampleExpBits` disintegrates it exactly over `ZMod (F.order d)`, and
+  `ddhOTReceiverToDDHDistinguisher` equals `ddhOTReduction` pointwise across every DDH triple.
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTSenderViewWords_injective`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTReceiverViewWords_injective`: the words determine the
   view, including the unreduced coin bit strings.
@@ -330,7 +334,7 @@ theorem advantage_bind_sampleDDHOTSenderBitCoins_le (n : ℕ) (d : F.Desc)
       ((ProbComp.eval (sampleDDHOTSenderCoins (F.order d))).bind k) ≤ 5 / 2 ^ n := by
   have h := F.advantage_bind_iid_sampleExpBits_le n d 5 fun v => k ⟨v 0, v 1, v 2, v 3, v 4⟩
   simp only [sampleDDHOTSenderBitCoins, DDHOTSenderBitCoins.toSenderCoins, sampleDDHOTSenderCoins,
-    PMF.iid, ProbComp.eval_uniform, pmf_norm, Nat.cast_ofNat] at h ⊢
+    sampleDDHOTSenderCoinsWith, PMF.iid, ProbComp.eval_uniform, pmf_norm, Nat.cast_ofNat] at h ⊢
   exact h
 
 /-! ### The fair-coin protocol family and its encoding -/
@@ -842,7 +846,7 @@ theorem bind_sampleExp_condSampleExpBits {α : Type} (n : ℕ) (d : F.Desc)
 /-- Lift a raw-bit-coin receiver distinguisher of `ddhOTProbProtocol` to a `ZMod q`-coin
 distinguisher of `ddhOTReduction` by conditionally sampling the receiver's raw bit string
 `bBits ← F.condSampleExpBits n d b` given `b : ZMod (F.order d)`. -/
-private noncomputable def ddhOTCondReceiverDistinguisher (n : ℕ) (d : F.Desc)
+noncomputable def ddhOTCondReceiverDistinguisher (n : ℕ) (d : F.Desc)
     (D : ((i : ({1} : Finset (Fin 2))) →
         PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
@@ -907,7 +911,7 @@ private theorem eval_ddhOTReduction_condReceiver_eq (n : ℕ) (d : F.Desc)
 /-- Exact pointwise distributional equality linking `F.ddhOTReceiverToDDHDistinguisher Z` to
 `ddhOTReduction` at exponent law `(Nat.cast <$> F.sampleExp n d)` across every DDH triple
 `(u, v, w)` (covering both `ddhRealGame` and `ddhRandomGame`). -/
-private theorem eval_ddhOTReceiverToDDHDistinguisher_eq_ddhOTReduction
+theorem eval_ddhOTReceiverToDDHDistinguisher_eq_ddhOTReduction
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) (d : F.Desc) (u v w : F.Carrier d) :
     ProbComp.eval (F.ddhOTReceiverToDDHDistinguisher Z n d u v w) =
       (ProbComp.eval (Z.choose n d)).bind fun c =>

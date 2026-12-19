@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Tactic.GameHop
@@ -549,7 +548,10 @@ theorem advantage_bind_compose_ddhOTProb_le (F : PrimeOrderGroupFamily)
     (fun d _ => hP d), zero_add] at h
   exact h
 
-private theorem succProbability_bind_sampleDyadicIndex_ite_lt (R : ℕ) (g : ℕ → Game) :
+/-- Scaling identity for a dyadic-index hybrid game padded with `PMF.pure false` on indices
+`j ≥ R`: multiplying its success probability by `dyadicSize R` yields the sum of the `R` branch
+success probabilities (including `R = 0`). -/
+theorem succProbability_bind_sampleDyadicIndex_ite_lt (R : ℕ) (g : ℕ → Game) :
     (dyadicSize R : ℝ) *
         (Game.succProbability ((ProbComp.eval (ProbComp.sampleDyadicIndex R)).bind fun j =>
           if j < R then g j else PMF.pure false) : ℝ) =

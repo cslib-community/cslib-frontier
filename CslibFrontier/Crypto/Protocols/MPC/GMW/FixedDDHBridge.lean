@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -49,6 +48,9 @@ and `fixedDDHOTHybridDistinguisher`.
 * `Cslib.Crypto.Protocols.MPC.eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed`:
   pointwise PMF equality between `F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg …)` and
   `roundEnvToFixedDDHDistinguisher (fixedDDHOTRoundEnvProg …)`.
+* `Cslib.Crypto.Protocols.MPC.succProbability_ddhOTProbHybridDistinguisher_eq_fixed`: exact
+  dyadic-index scaling identity between `ddhOTProbHybridDistinguisher` and
+  `fixedDDHOTHybridDistinguisher`.
 -/
 
 public section
@@ -320,11 +322,14 @@ private theorem eval_ddhOTReduction_liftDDHOTJoint (F : PrimeOrderGroupFamily) (
     PrimeOrderGroupFamily.ddhOTProbReduction, ProbComp.eval_bind, eval_liftDDHOTJoint_receiver,
     PMF.bind_bind, PMF.pure_bind, singletonView, ddhOTReceiverViewWith]
   conv_lhs =>
-    arg 2; ext b
-    arg 2; ext r
+    arg 2
+    ext b
+    arg 2
+    ext r
     rw [PMF.bind_comm]
   conv_lhs =>
-    arg 2; ext b
+    arg 2
+    ext b
     rw [PMF.bind_comm]
   rw [bind_expS_condSampleExpBits]
   refine congrArg (PMF.bind _) (funext fun bBits => ?_)
@@ -361,7 +366,8 @@ private theorem bind_sampleDDHOTJoint_univ_lift (F : PrimeOrderGroupFamily) (n :
             (fun bs => (BitString.binaryValue bs : ZMod (F.order d))) q raw₀ bBits s.val,
           otOutputs q) := by
   conv_lhs =>
-    arg 2; ext c₀
+    arg 2
+    ext c₀
     rw [PMF.bind_comm]
   rw [bind_sampleExp_liftDDHOTSenderCoins]
   refine congrArg (PMF.bind _) (funext fun raw₀ => ?_)
@@ -385,7 +391,8 @@ private theorem eval_liftDDHOTJoint_real (F : PrimeOrderGroupFamily) (n : ℕ) (
     Protocol.realJoint, PrimeOrderGroupFamily.ddhOTProbProtocol, evalWith_ddhOTProtocolWith,
     evalWith_ddhOTProtocolWith]
   have hcases : J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by
-    revert J; decide
+    revert J
+    decide
   rcases hcases with rfl | rfl | rfl | rfl
   · simp only [pmf_norm, Prod.map, id, eval_liftDDHOTJoint_empty, PMF.bind_const]
     have hconst : ∀ (a : DDHOTSenderBitCoins) (b : List Bool),
@@ -399,7 +406,8 @@ private theorem eval_liftDDHOTJoint_real (F : PrimeOrderGroupFamily) (n : ℕ) (
   · simp only [pmf_norm, Prod.map, id, restrict_singleton, eval_liftDDHOTJoint_sender,
       singletonView, ddhOTViewsWith, Fin.cases_zero, ddhOTSenderViewWith]
     conv_lhs =>
-      arg 2; ext c₀
+      arg 2
+      ext c₀
       rw [PMF.bind_comm]
     rw [show sampleDDHOTSenderCoinsWith expS = sampleDDHOTSenderCoinsWith
         ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) from rfl,
@@ -418,6 +426,14 @@ private theorem eval_liftDDHOTJoint_real (F : PrimeOrderGroupFamily) (n : ℕ) (
       ddhOTViewsWith_coins_zero, ddhOTViewsWith_coins_one]
     exact bind_sampleDDHOTJoint_univ_lift F n d q
 
+private theorem bind_four_swap {α β γ : Type} (μ : PMF α) (ν : PMF β)
+    (f : α → α → α → α → β → PMF γ) :
+    (μ.bind fun r => μ.bind fun s => μ.bind fun k => μ.bind fun c =>
+        ν.bind fun bBits => f r s k c bBits) =
+      ν.bind fun bBits => μ.bind fun r => μ.bind fun s => μ.bind fun k =>
+        μ.bind fun c => f r s k c bBits := by
+  pmf_swap
+
 private theorem eval_liftDDHOTJoint_ideal (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (op : (otSpec (F.Carrier d)).Op) (J : Finset (Fin 2)) (q : (s : Fin 2) → OTIn (F.Carrier d) s) :
     (ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J
@@ -431,7 +447,8 @@ private theorem eval_liftDDHOTJoint_ideal (F : PrimeOrderGroupFamily) (n : ℕ) 
       (fun r => ProbComp.eval (liftDDHOTJoint F n d J r)) = _
   rw [eval_idealJoint, eval_idealJoint]
   have hcases : J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by
-    revert J; decide
+    revert J
+    decide
   rcases hcases with rfl | rfl | rfl | rfl
   · simp only [ddhOTSimAllWith_empty, PrimeOrderGroupFamily.ddhOTProbSimAll_empty,
       SimulatorFamily.empty, otWorld, otFunctionality, Functionality.ofDeterministic, pmf_norm,
@@ -442,7 +459,8 @@ private theorem eval_liftDDHOTJoint_ideal (F : PrimeOrderGroupFamily) (n : ℕ) 
       ddhOTSenderSimWithCoinsOf, otWorld, otFunctionality, Functionality.ofDeterministic, pmf_norm,
       eval_liftDDHOTJoint_sender, singletonView, ddhOTSenderViewWith]
     conv_lhs =>
-      arg 2; ext c₀
+      arg 2
+      ext c₀
       rw [PMF.bind_comm]
     rw [show sampleDDHOTSenderCoinsWith expS = sampleDDHOTSenderCoinsWith
         ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) from rfl,
@@ -463,23 +481,9 @@ private theorem eval_liftDDHOTJoint_ideal (F : PrimeOrderGroupFamily) (n : ℕ) 
     refine congrArg (PMF.bind _) (funext fun aBits => ?_)
     dsimp only [Function.comp_apply]
     conv_lhs =>
-      arg 2; ext b
-      arg 2; ext r
-      arg 2; ext s
-      arg 2; ext k
-      rw [PMF.bind_comm]
-    conv_lhs =>
-      arg 2; ext b
-      arg 2; ext r
-      arg 2; ext s
-      rw [PMF.bind_comm]
-    conv_lhs =>
-      arg 2; ext b
-      arg 2; ext r
-      rw [PMF.bind_comm]
-    conv_lhs =>
-      arg 2; ext b
-      rw [PMF.bind_comm]
+      arg 2
+      ext b
+      rw [bind_four_swap]
     rw [bind_expS_condSampleExpBits]
     refine congrArg (PMF.bind _) (funext fun bBits => ?_)
     simp only [expS, eval_expSample_eq, PMF.bind_map]
@@ -802,7 +806,7 @@ single-distinguisher hybrid reduction `ddhOTProbHybridDistinguisher` with that o
 `fixedDDHOTHybridDistinguisher` on the lifted distinguisher `liftDDHOTComposedDistinguisher` and
 exponent law `(Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d`, at every DDH triple
 `(u, v, w)` (covering both `ddhRealGame` and `ddhRandomGame`, including `oracleRounds = 0`). -/
-private theorem succProbability_ddhOTProbHybridDistinguisher_eq_fixed
+theorem succProbability_ddhOTProbHybridDistinguisher_eq_fixed
     (F : PrimeOrderGroupFamily) {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
     {In Coins₁ Out : F.Desc → Fin m → Type}
     (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
@@ -823,7 +827,6 @@ private theorem succProbability_ddhOTProbHybridDistinguisher_eq_fixed
             (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d))
             ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w)) : ℝ) := by
   let R := (sc₁ d).oracleRounds
-  have hDpos : (dyadicSize R : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (dyadicSize_pos R).ne'
   have hLHS :
       (dyadicSize R : ℝ) *
           (Game.succProbability (ProbComp.eval
@@ -831,38 +834,11 @@ private theorem succProbability_ddhOTProbHybridDistinguisher_eq_fixed
         ∑ j ∈ Finset.range R,
           (Game.succProbability (ProbComp.eval
             (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w)) : ℝ) := by
-    have hApply :
-        ProbComp.eval (ddhOTProbHybridDistinguisher F R P I x D n d u v w) true =
-          (dyadicSize R : ENNReal)⁻¹ *
-            ∑ j ∈ Finset.range R,
-              ProbComp.eval
-                (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w)
-                true := by
-      simp only [ddhOTProbHybridDistinguisher, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex,
-        PMF.bind_map, PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin,
-        Function.comp_apply, ← Finset.mul_sum]
-      congr 1
-      rw [Fin.sum_univ_eq_sum_range (fun j => ProbComp.eval (if j < R then
-          F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w
-        else pure false) true),
-        ← Finset.sum_range_add_sum_Ico _ (lt_dyadicSize R).le]
-      have hlo : ∑ j ∈ Finset.range R, ProbComp.eval (if j < R then
-            F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w
-          else pure false) true =
-          ∑ j ∈ Finset.range R, ProbComp.eval
-            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w) true :=
-        Finset.sum_congr rfl fun j hj => by rw [ite_eq_left (Finset.mem_range.mp hj)]
-      have hhi : ∑ j ∈ Finset.Ico R (dyadicSize R), ProbComp.eval (if j < R then
-            F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w
-          else pure false) true = 0 :=
-        Finset.sum_eq_zero fun j hj => by
-          rw [ite_eq_right (Nat.not_lt.mpr (Finset.mem_Ico.mp hj).1)]
-          simp
-      rw [hlo, hhi, add_zero]
-    rw [Game.coe_succProbability, hApply, ENNReal.toReal_mul, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ENNReal.toReal_sum (fun j _ => PMF.apply_ne_top _ _),
-      ← mul_assoc, mul_inv_cancel₀ hDpos, one_mul]
-    exact Finset.sum_congr rfl fun j _ => (Game.coe_succProbability _).symm
+    simpa only [ddhOTProbHybridDistinguisher, ProbComp.eval_bind, apply_ite ProbComp.eval,
+      ProbComp.eval_pure] using
+      succProbability_bind_sampleDyadicIndex_ite_lt R fun j =>
+        ProbComp.eval
+          (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w)
   rw [hLHS]
   by_cases hR : 0 < (sc₁ d).oracleRounds
   · have hRne : ((sc₁ d).oracleRounds : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hR)
