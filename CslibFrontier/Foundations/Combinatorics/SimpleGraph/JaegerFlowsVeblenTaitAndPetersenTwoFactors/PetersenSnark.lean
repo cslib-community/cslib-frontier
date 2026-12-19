@@ -262,19 +262,35 @@ private theorem petersen_not_three_edge_colorable :
       petersenSnarkMulti.tail e ∉ S ∧ petersenSnarkMulti.head e ∈ S) = ∅ := by decide
   rw [hL, hR, Finset.sum_empty] at hcut
   let s : Fin 5 → Fin 3 := fun i => col ⟨i.val + 5, by omega⟩
-  have hsum5 : (∑ i : Fin 5, colorToV4 (s i)) = (0, 0) := by
+  have hsum5 : (∑ i : Fin 5, colorToV4 (s i)) = 0 := by
     rw [Fin.sum_univ_five]
     simp only [Finset.sum_insert, Finset.mem_insert, Finset.mem_singleton, Finset.sum_singleton,
-      Fin.reduceEq, or_self, not_false_eq_true, Prod.mk_zero_zero, add_assoc, s] at hcut ⊢
+      Fin.reduceEq, or_self, not_false_eq_true, add_assoc, s] at hcut ⊢
     exact hcut
-  have h5_zero : ∀ a b c d e : Fin 3,
-      colorToV4 a + colorToV4 b + colorToV4 c + colorToV4 d + colorToV4 e = (0, 0) →
-      ∃ (col₀ : Fin 3) (i j : Fin 5), i ≠ j ∧
-        ∀ k : Fin 5, (![a, b, c, d, e] k ≠ col₀ ↔ k = i ∨ k = j) := by decide
-  rw [Fin.sum_univ_five] at hsum5
-  obtain ⟨c, i, j, hij, hspoke_iff⟩ := h5_zero (s 0) (s 1) (s 2) (s 3) (s 4) hsum5
-  have hs_vec (k : Fin 5) : ![s 0, s 1, s 2, s 3, s 4] k = s k := by fin_cases k <;> rfl
-  simp only [hs_vec] at hspoke_iff
+  let cnt (c : Fin 3) : ℕ := (Finset.univ.filter fun k : Fin 5 => s k = c).card
+  have hcnt_sum : cnt 0 + cnt 1 + cnt 2 = 5 := by
+    simpa only [cnt, Fin.sum_univ_three, Finset.filter_true_of_mem (fun _ _ => Finset.mem_univ _),
+      Finset.card_univ, Fintype.card_fin] using
+      Finset.sum_card_fiberwise_eq_card_filter (Finset.univ : Finset (Fin 5)) Finset.univ s
+  have hcomp (p : ZMod 2 × ZMod 2 →+ ZMod 2) (a : Fin 3)
+      (hp : ∀ z : Fin 3, p (colorToV4 z) = (if z = a then 1 else 0) + (if z = 2 then 1 else 0)) :
+      2 ∣ cnt a + cnt 2 := by
+    have h0 : (∑ i : Fin 5, p (colorToV4 (s i))) = 0 := by rw [← map_sum, hsum5, map_zero]
+    simp only [hp, Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul,
+      mul_one, mul_zero, add_zero, ← Nat.cast_add] at h0
+    exact (ZMod.natCast_eq_zero_iff (cnt a + cnt 2) 2).mp h0
+  obtain ⟨a, ha⟩ := hcomp (AddMonoidHom.fst _ _) 0 (fun z => by fin_cases z <;> decide)
+  obtain ⟨b, hb⟩ := hcomp (AddMonoidHom.snd _ _) 1 (fun z => by fin_cases z <;> decide)
+  obtain ⟨c, hcnt_c⟩ : ∃ c : Fin 3, cnt c = 3 :=
+    if h0 : cnt 0 = 3 then ⟨0, h0⟩ else if h1 : cnt 1 = 3 then ⟨1, h1⟩ else ⟨2, by omega⟩
+  have hrem_card : (Finset.univ.filter fun k : Fin 5 => s k ≠ c).card = 2 := by
+    have h := Finset.card_filter_add_card_filter_not (s := Finset.univ) (p := (s · = c))
+    rw [Finset.card_univ, Fintype.card_fin] at h
+    exact Nat.add_left_cancel (h.trans (by rw [hcnt_c] : 5 = cnt c + 2))
+  rcases Finset.card_eq_two.mp hrem_card with ⟨i, j, _, hrem_eq⟩
+  have hspoke_iff (k : Fin 5) : s k ≠ c ↔ k = i ∨ k = j := by
+    simpa only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+      Finset.mem_singleton] using Finset.ext_iff.mp hrem_eq k
   have hring (ring : Fin 2) :
       (i.val + (ring.val + 1)) % 5 = j.val ∨ (j.val + (ring.val + 1)) % 5 = i.val := by
     have himg := (cubic_incident_color_bij petersen_loopless petersen_deg_three hcol
