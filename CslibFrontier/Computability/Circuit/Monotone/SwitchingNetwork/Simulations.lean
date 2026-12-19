@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
@@ -77,13 +77,11 @@ namespace MonotoneSwitchingNetwork
 private theorem reach_of_mapFin_mem {n : ℕ} {N M : MonotoneSwitchingNetwork n}
     (f : Fin N.size → Fin M.size) (hf : ∀ e ∈ N.edges, e.mapFin f ∈ M.edges)
     (x : BitString n) {u v : Fin N.size} (h : Relation.ReflTransGen (N.undirAdj x) u v) :
-    Relation.ReflTransGen (M.undirAdj x) (f u) (f v) := by
-  induction h with
-  | refl => exact .refl
-  | tail _ hbc ih =>
-    rcases hbc with ⟨e, he, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩, ha⟩
-    · exact ih.tail ⟨e.mapFin f, hf e he, Or.inl ⟨rfl, rfl⟩, ha⟩
-    · exact ih.tail ⟨e.mapFin f, hf e he, Or.inr ⟨rfl, rfl⟩, ha⟩
+    Relation.ReflTransGen (M.undirAdj x) (f u) (f v) :=
+  h.lift f fun _ _ ⟨e, he, huv, ha⟩ =>
+    ⟨e.mapFin f, hf e he,
+      huv.imp (fun ⟨hs, hd⟩ => ⟨congrArg f hs, congrArg f hd⟩)
+        (fun ⟨hs, hd⟩ => ⟨congrArg f hs, congrArg f hd⟩), ha⟩
 
 private theorem addCases_preserved_of_bridges {n : ℕ} {N₀ N₁ : MonotoneSwitchingNetwork n}
     {s t : Fin (N₀.size + N₁.size)}
@@ -102,20 +100,24 @@ private theorem addCases_preserved_of_bridges {n : ℕ} {N₀ N₁ : MonotoneSwi
           N₁.edges.map (MonotoneSwitchingEdge.mapFin (Fin.natAdd N₀.size)) ++ bridges⟩ x)
       a b) :
     Fin.addCases P₀ P₁ a → Fin.addCases P₀ P₁ b := by
-  refine reflTransGen_preserved (fun u v hu ⟨e, he, huv, ha⟩ => ?_) hab
-  simp only [List.mem_append, List.mem_map] at he
-  rcases he with (⟨e₀, he₀, rfl⟩ | ⟨e₁, he₁, rfl⟩) | hebr
-  · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-      simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_left] at hu ⊢
-    · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inl ⟨rfl, rfl⟩, ha⟩
-    · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inr ⟨rfl, rfl⟩, ha⟩
-  · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-      simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_right] at hu ⊢
-    · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inl ⟨rfl, rfl⟩, ha⟩
-    · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inr ⟨rfl, rfl⟩, ha⟩
-  · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact (hbr e hebr ha).1 hu
-    · exact (hbr e hebr ha).2 hu
+  intro ha₀
+  induction hab with
+  | refl => exact ha₀
+  | tail _ hstep hu =>
+    rcases hstep with ⟨e, he, huv, ha⟩
+    simp only [List.mem_append, List.mem_map] at he
+    rcases he with (⟨e₀, he₀, rfl⟩ | ⟨e₁, he₁, rfl⟩) | hebr
+    · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+        simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_left] at hu ⊢
+      · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inl ⟨rfl, rfl⟩, ha⟩
+      · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inr ⟨rfl, rfl⟩, ha⟩
+    · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+        simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_right] at hu ⊢
+      · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inl ⟨rfl, rfl⟩, ha⟩
+      · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inr ⟨rfl, rfl⟩, ha⟩
+    · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact (hbr e hebr ha).1 hu
+      · exact (hbr e hebr ha).2 hu
 
 /-- Series composition of `N₀` and `N₁` on disjoint vertex blocks (`N₀.size + N₁.size`), joining
 `N₀.target` to `N₁.start` by a free rectifier edge. -/

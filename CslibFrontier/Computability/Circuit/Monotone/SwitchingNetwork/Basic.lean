@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
@@ -116,14 +116,6 @@ theorem reachIn_add {V : Type*} {R : V → V → Prop} {a b : ℕ} {u v : V} :
     refine ⟨fun ⟨z, hz, hzv⟩ => ?_, fun ⟨w, huw, z, hwz, hzv⟩ => ⟨z, ih.2 ⟨w, huw, hwz⟩, hzv⟩⟩
     obtain ⟨w, huw, hwz⟩ := ih.1 hz
     exact ⟨w, huw, z, hwz, hzv⟩
-
-/-- An invariant of `R` is preserved along `Relation.ReflTransGen R`. -/
-theorem reflTransGen_preserved {α : Type*} {r : α → α → Prop} {P : α → Prop}
-    (hinv : ∀ a b, P a → r a b → P b) {a b : α} (hab : Relation.ReflTransGen r a b) :
-    P a → P b := by
-  induction hab with
-  | refl => exact id
-  | tail _ hbc ih => exact fun ha => hinv _ _ (ih ha) hbc
 
 private theorem reflTransGen_mono_iff {α : Type*} {r₁ r₂ : α → α → Prop}
     (h : ∀ u v, r₁ u v ↔ r₂ u v) {u v : α} :

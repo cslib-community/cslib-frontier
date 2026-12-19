@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
@@ -154,13 +154,17 @@ private theorem dirDistStConnectivity_cutBit {r m N k : ℕ} (hN : 2 + nDual r *
   have hn : 0 < N := by omega
   rw [Bool.eq_false_iff, ne_eq]
   intro h
-  have hreach := (dirStConnectivity_eq_true hn _).1 (dirDistStConnectivity_imp_dirStConnectivity h)
-  have hfin : cutColor hN C ⟨N - 1, by omega⟩ = false :=
-    reflTransGen_preserved (P := fun v => cutColor hN C v = false) (fun a b ha hab => by
-      have hadj : cutColor hN C a = true ∨ cutColor hN C b = false := by
+  have hfin : ∀ v, Relation.ReflTransGen (dirAdj (cutBit hN C)) ⟨0, hn⟩ v →
+      cutColor hN C v = false := fun v hreach => by
+    induction hreach with
+    | refl => exact cutColor_zero hN C
+    | @tail b c _ hab ih =>
+      have hadj : cutColor hN C b = true ∨ cutColor hN C c = false := by
         simpa [dirAdj, cutBit] using hab
-      grind) hreach (cutColor_zero hN C)
-  simp [cutColor_last] at hfin
+      grind
+  have hlast := hfin ⟨N - 1, by omega⟩
+    ((dirStConnectivity_eq_true hn _).1 (dirDistStConnectivity_imp_dirStConnectivity h))
+  simp [cutColor_last] at hlast
 
 /-! ### Path fibers, Fourier decomposition, and averaging -/
 

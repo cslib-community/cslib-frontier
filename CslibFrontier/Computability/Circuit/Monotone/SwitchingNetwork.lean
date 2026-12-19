@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Lowe
 /-!
 # Monotone Switching Networks and Potechin's `mNL ⊄ mL` Separation
 
-This module re-exports the monotone switching network development establishing `mNC¹ ⊆ mL ⊊ mNL ⊆
-mP/poly` [Potechin2010], [Potechin2017], [ChanPotechin2014]:
+This module re-exports the public monotone switching network development establishing `mNC¹ ⊆ mL ⊊
+mNL ⊆ mP/poly` [Potechin2010], [Potechin2017], [ChanPotechin2014]:
 
 * `SwitchingNetwork.Basic`: bounded-step reachability (`reachIn`), undirected and directed monotone
   switching networks (`MonotoneSwitchingEdge`, `MonotoneSwitchingNetwork`), computable evaluation
@@ -25,12 +25,15 @@ mP/poly` [Potechin2010], [Potechin2017], [ChanPotechin2014]:
 * `SwitchingNetwork.Simulations`: series-parallel combinators (`input`, `series`, `parallel`),
   linear-size monotone formula translation (`ofFormula`), `MonotoneNC_one_subset_MonotoneL`, and
   `MonotoneNL_subset_MonotonePPoly` via iterated monotone Boolean matrix squaring.
-* `SwitchingNetwork.DualWitness`: original recursive degree-`(r + 2)` truncated Fourier dual
-  witness (`dualWitness`, `dualEdgeInd`), low-degree orthogonality, and `L²` bound.
 * `SwitchingNetwork.LowerBound`: unconditional `N ^ Ω(log k)` and `N ^ Ω(log N)` undirected
   monotone switching network lower bounds (`pow_le_size_undir_dirDistStConnectivity`,
   `rpow_log_le_size_undir_dirDistStConnectivity`, `rpow_log_le_size_undir_dirStConnectivity`) and
   the separation `dirStConnBitsLang_notMem_MonotoneL` / `MonotoneL_ssubset_MonotoneNL`.
+
+Internal submodule (privately imported by `SwitchingNetwork.LowerBound`, not re-exported here):
+
+* `SwitchingNetwork.DualWitness`: original recursive degree-`(r + 2)` truncated Fourier dual
+  witness (`dualWitness`, `dualEdgeInd`), low-degree orthogonality, and `L²` bound.
 
 ## Model comparison
 
