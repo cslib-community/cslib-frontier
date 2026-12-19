@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Languages.Code.SolidMorphism
 -/
 
 register_result "solid-codes-morphic-images" where
-  title := "Non-erasing morphisms that map solid codes onto solid codes"
+  title := "Morphisms that map every solid code to a solid code"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
@@ -27,21 +27,13 @@ register_result "solid-codes-morphic-images" where
     Cslib.Language.IsSolid.exists_eq_take_of_flatten_eq
   ]
   corollaries := [
-    Cslib.Language.isSolid_iff_forall_pair,
-    Cslib.Language.prefix_of_flatten_append_eq,
-    Cslib.Language.eq_append_of_map_prefix,
-    Cslib.Language.IsSolid.eq_of_infix_flatten_map,
-    Cslib.Language.IsSolid.not_overlap_flatten_map_of_le,
-    Cslib.Language.IsSolid.not_overlap_flatten_map_of_lt,
-    Cslib.Language.IsSolid.exists_eq_append_of_flatten_map,
-    Cslib.Language.isSolid_pair_singleton,
-    Cslib.Language.isSolid_singleton_pair,
-    Cslib.Language.hom_eq_flatten_map
+    Cslib.Language.isSolid_iff_forall_pair
   ]
   review := .recorded
-  scope := "For a morphism f : Language.Hom α β with f [a] ≠ [] for every letter a, f maps \
-    every solid code K ⊆ List α onto a solid code f '' K iff a ↦ f [a] is injective and \
-    {f [a], f [b]} is a solid code for all letters a, b. The sufficiency proof uses the \
-    synchronization property IsSolid.exists_eq_take_of_flatten_eq: an occurrence of a \
+  scope := "For every morphism f : Language.Hom α β, f maps every solid code K ⊆ List α to a \
+    solid code f '' K iff a ↦ f [a] is injective and {f [a], f [b]} is a solid code for all \
+    letters a, b. The source assumes f non-erasing; this premise is dropped because each side \
+    of the equivalence already forces f [a] ≠ [] for every letter a. The sufficiency proof uses \
+    the synchronization property IsSolid.exists_eq_take_of_flatten_eq: an occurrence of a \
     codeword in a product of codewords of a solid code is one of the factors. No finiteness \
     of the alphabets is assumed."
