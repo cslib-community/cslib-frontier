@@ -7,6 +7,7 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.TC0GapCAPPClosure.Defs
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential

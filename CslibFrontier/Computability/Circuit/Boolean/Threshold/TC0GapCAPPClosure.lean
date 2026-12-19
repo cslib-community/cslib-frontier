@@ -35,12 +35,15 @@ elementary sparse-circuit subexponential-error-rate bootstrapping step
   (`exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP`,
   `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasSubexpErrorSparseTC0CAPP`).
 
-## Main results
+## Main definitions
 
 * `HasForallSubexpDepthGapCAPP`
 * `HasForallSubexpTC0GapCAPP`
 * `HasSubexpErrorSparseDepthCAPP`
 * `HasSubexpErrorSparseTC0CAPP`
+
+## Main results
+
 * `hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP`
 * `winWin_P_not_subset_TC0_or_subexp_nondet_derand_of_hasForallSubexpTC0GapCAPP`
 * `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP`

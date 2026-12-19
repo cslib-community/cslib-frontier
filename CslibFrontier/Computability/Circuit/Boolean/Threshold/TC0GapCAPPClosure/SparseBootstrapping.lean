@@ -14,12 +14,12 @@ import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -180,10 +180,11 @@ private theorem nthRoot_add_le {r n K : ℕ} (hr : 1 ≤ r) :
     (show n + K < (Nat.nthRoot (s + 1) n + K + 1) ^ (s + 1) by
       rw [show Nat.nthRoot (s + 1) n + K + 1 = a + K by omega]; omega)).le
 
-private theorem eventually_amp_wire_le {k ℓ : ℕ} {α : ℝ} (hα : 0 < α)
+private theorem eventually_amp_wire_le {k ℓ : ℕ} {α : ℝ}
     (hℓ_alpha : ((k + 1 : ℕ) : ℝ) / ((ℓ + 1 : ℕ) : ℝ) < α) :
     ∀ᶠ n : ℕ in atTop,
       ((12 * n ^ ℓ * ((n + 1) ^ k + 1) : ℕ) : ℝ) ≤ ((12 * n ^ (ℓ + 1) : ℕ) : ℝ) ^ (1 + α) := by
+  have hα : 0 < α := lt_of_le_of_lt (by positivity) hℓ_alpha
   have hexp : ((ℓ + k : ℕ) : ℝ) < ((ℓ + 1 : ℕ) : ℝ) * (1 + α) := by
     have := (div_lt_iff₀ (by positivity : (0 : ℝ) < ((ℓ + 1 : ℕ) : ℝ))).1 hℓ_alpha
     cast_linarith
@@ -194,10 +195,13 @@ private theorem eventually_amp_wire_le {k ℓ : ℕ} {α : ℝ} (hα : 0 < α)
     have hnk : (n + 1) ^ k ≤ 2 ^ k * n ^ k :=
       (Nat.pow_le_pow_left (by omega) k).trans_eq (mul_pow 2 n k)
     have hpos : 1 ≤ 2 ^ k * n ^ k := Nat.mul_pos (Nat.two_pow_pos k) (Nat.pow_pos (by omega))
-    have h1 : (n + 1) ^ k + 1 ≤ 2 ^ (k + 1) * n ^ k := by rw [pow_succ']; nlinarith
+    have h1 : (n + 1) ^ k + 1 ≤ 2 ^ (k + 1) * n ^ k :=
+      (Nat.add_le_add hnk hpos).trans_eq (by ring)
     calc 12 * n ^ ℓ * ((n + 1) ^ k + 1)
         ≤ 12 * n ^ ℓ * (2 ^ (k + 1) * n ^ k) := Nat.mul_le_mul_left _ h1
-      _ = 12 * (2 ^ (k + 1) * n ^ (ℓ + k)) := by rw [pow_add]; ring
+      _ = 12 * (2 ^ (k + 1) * n ^ (ℓ + k)) := by
+        rw [pow_add]
+        ring
   have hlhs : ((12 * n ^ ℓ * ((n + 1) ^ k + 1) : ℕ) : ℝ) ≤
       12 * ((2 ^ (k + 1) : ℝ) * (n : ℝ) ^ ((ℓ + k : ℕ) : ℝ)) := by
     simpa only [Real.rpow_natCast] using (by exact_mod_cast hnat :
@@ -213,10 +217,11 @@ private theorem eventually_amp_wire_le {k ℓ : ℕ} {α : ℝ} (hα : 0 < α)
       (Real.rpow_nonneg hn_pos.le _)
   exact hlhs.trans ((mul_le_mul_of_nonneg_left hratio (by norm_num)).trans hrhs)
 
-private theorem eventually_amp_exc_le {ℓ : ℕ} {δ : ℝ} (hδ : 0 < δ)
+private theorem eventually_amp_exc_le {ℓ : ℕ} {δ : ℝ}
     (hℓ_delta : (1 : ℝ) / ((ℓ + 1 : ℕ) : ℝ) < δ) :
     ∀ᶠ n : ℕ in atTop,
       ((12 * n ^ (ℓ + 1) : ℕ) : ℝ) ^ (1 - δ) ≤ ((n ^ ℓ : ℕ) : ℝ) := by
+  have hδ : 0 < δ := lt_of_le_of_lt (by positivity) hℓ_delta
   have hexp : ((ℓ + 1 : ℕ) : ℝ) * (1 - δ) < (ℓ : ℝ) := by
     have := (div_lt_iff₀ (by positivity : (0 : ℝ) < ((ℓ + 1 : ℕ) : ℝ))).1 hℓ_delta
     cast_linarith
@@ -378,17 +383,15 @@ theorem hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP {d : ℕ}
   obtain ⟨α, δ, M₀, hα, hδ, -, halg⟩ := hS
   obtain ⟨ℓ, hℓ_alpha, hℓ_delta⟩ := exists_amp_exponent (k := k) hα hδ
   obtain ⟨decQ, TQ, SQ, C₀, hdecQ_O, hdecQ_spec⟩ := halg (r * (ℓ + 2)) (by nlinarith)
-  obtain ⟨N₁, hN₁⟩ := eventually_atTop.1 (((eventually_amp_wire_le hα hℓ_alpha).and
-    (eventually_amp_exc_le hδ hℓ_delta)).and (eventually_ge_atTop (max M₀ 2)))
+  obtain ⟨N₁, hN₁⟩ := eventually_atTop.1 (((eventually_amp_wire_le hℓ_alpha).and
+    (eventually_amp_exc_le hℓ_delta)).and (eventually_ge_atTop (max M₀ 2)))
   obtain ⟨hn, hcode⟩ := computableInPolyTime_extArity_code
-  have ht_pt : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-      12 * c.1 ^ ℓ) (Unbounded.encExtCircuit 1) encUnary := by polytime
   have hop_pt : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
       Unbounded.ExtOp.gate (12 * c.1 ^ ℓ)) (Unbounded.encExtCircuit 1) Unbounded.encExtOp :=
     (by polytime : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
       3 * (12 * c.1 ^ ℓ) + 3) (Unbounded.encExtCircuit 1) encUnary).of_enc_eq fun _ => rfl
   obtain ⟨Tb, Sb, hTb, _, hbuildO⟩ :=
-    ((computableInPolyTime_replicateGate hop_pt ht_pt hn hcode).comp
+    ((computableInPolyTime_replicateGate hop_pt hn hcode).comp
       (computableInPolyTime_padExtCirc N₁)).exists_computableInO
   obtain ⟨Cb, db, hCb⟩ := hTb.exists_le
   obtain ⟨Mp, hMp⟩ := exists_poly_time_le_two_pow_nthRoot hr (n := fun c => c.1) hCb 2 k
@@ -450,12 +453,11 @@ private theorem computableInPolyTime_decDepth1 :
       (by polytime) (by polytime)
   have hopNat : ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-        (c.2.code.1.getD (c.2.code.2.getD 0 0 - c.1) (.ac .not, [])).1.toNat) encC encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      (Unbounded.computableInPolyTime_extOp_toNat.comp hgate.fst')
+        (c.2.code.1.getD (c.2.code.2.getD 0 0 - c.1) (.ac .not, [])).1.toNat) encC encUnary :=
+    Unbounded.computableInPolyTime_extOp_toNat.comp hgate.fst'
   have hdecOp : ComputableInPolyTime
-      (fun t : ℕ => decide (t = 1) || (decide (2 < t) && decide (t % 3 ≠ 1))) encNat encBool := by
-    realize_ppt
+      (fun t : ℕ => decide (t = 1) || (decide (2 < t) && decide (t % 3 ≠ 1))) encUnary encBool := by
+    polytime
   have hcond : ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => decide (c.2.code.2.getD 0 0 < c.1))
       encC encBool :=

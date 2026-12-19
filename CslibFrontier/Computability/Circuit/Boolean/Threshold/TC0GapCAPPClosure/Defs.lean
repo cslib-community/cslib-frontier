@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
+public import CslibFrontier.Computability.Circuit.Depth
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.SatCount
-public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.NthRoot.Defs
 

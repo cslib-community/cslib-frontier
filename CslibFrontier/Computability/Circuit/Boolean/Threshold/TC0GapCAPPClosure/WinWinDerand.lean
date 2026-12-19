@@ -7,6 +7,7 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.TC0GapCAPPClosure.Defs
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
@@ -28,7 +29,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -164,36 +164,36 @@ private theorem mLen_eq (p : Polynomial ℕ) (n : ℕ) : mLen p n = p.eval n + (
   simp only [mLen, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
   omega
 
+private theorem one_div_ceil_inv_le {ε : ℝ} (hε : 0 < ε) :
+    (1 : ℝ) / (Nat.ceil ((1 : ℝ) / ε) : ℕ) ≤ ε := by
+  have hs : (0 : ℝ) < (Nat.ceil ((1 : ℝ) / ε) : ℕ) := by
+    exact_mod_cast Nat.ceil_pos.2 (by positivity : (0 : ℝ) < 1 / ε)
+  refine (div_le_iff₀ hs).2 ?_
+  rw [mul_comm]
+  simpa [one_div, inv_mul_cancel₀ hε.ne'] using
+    mul_le_mul_of_nonneg_right (Nat.le_ceil ((1 : ℝ) / ε)) hε.le
+
 private theorem nthRoot_poly_le_ceil_rpow (K d : ℕ) {ε : ℝ} (hε : 0 < ε) :
-    let r := Nat.ceil ((d + 2 : ℝ) / ε)
-    ∃ N₀ : ℕ, 1 ≤ N₀ ∧ ∀ n : ℕ, N₀ ≤ n → r.nthRoot (K * (n + 1) ^ d) ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
-  intro r
-  have hr_pos : 1 ≤ r := Nat.ceil_pos.2 (by positivity)
-  have hexp : ((d + 1 : ℕ) : ℝ) / (r : ℝ) ≤ ε := by
-    have hmul : (d + 2 : ℝ) ≤ (r : ℝ) * ε := by
-      simpa [div_mul_cancel₀ _ hε.ne'] using
-        mul_le_mul_of_nonneg_right (Nat.le_ceil ((d + 2 : ℝ) / ε)) hε.le
-    exact (div_le_iff₀ (by positivity : (0 : ℝ) < r)).2 (by cast_linarith)
-  refine ⟨max 1 (K * 2 ^ d + 1), le_max_left _ _, fun n hn => ?_⟩
-  have hn1 : 1 ≤ n := (le_max_left _ _).trans hn
+    let r := (d + 1) * Nat.ceil ((1 : ℝ) / ε)
+    ∃ N₀ : ℕ, ∀ n : ℕ, N₀ ≤ n → r.nthRoot (K * (n + 1) ^ d) ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
+  let s : ℕ := Nat.ceil ((1 : ℝ) / ε)
+  have hs : 0 < s := Nat.ceil_pos.2 (by positivity)
+  refine ⟨max 1 (K * 2 ^ d), fun n hn => ?_⟩
   have hlt_nat : K * (n + 1) ^ d ≤ n ^ (d + 1) := by
-    have hK : K * 2 ^ d ≤ n := by have := (le_max_right 1 _).trans hn; omega
+    have hn1 : 1 ≤ n := (le_max_left 1 _).trans hn
     calc K * (n + 1) ^ d ≤ K * (2 * n) ^ d :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) d)
       _ = (K * 2 ^ d) * n ^ d := by rw [mul_pow, mul_assoc]
-      _ ≤ n * n ^ d := Nat.mul_le_mul_right _ hK
+      _ ≤ n * n ^ d := Nat.mul_le_mul_right _ ((le_max_right 1 _).trans hn)
       _ = n ^ (d + 1) := (pow_succ' n d).symm
-  have hreal : (r.nthRoot (K * (n + 1) ^ d) : ℝ) ≤ (⌈(n : ℝ) ^ ε⌉₊ : ℝ) := by
-    calc (r.nthRoot (K * (n + 1) ^ d) : ℝ)
-        ≤ ((K * (n + 1) ^ d : ℕ) : ℝ) ^ ((r : ℝ)⁻¹) :=
-          Nat.cast_nthRoot_le_rpow r _ (by omega)
-      _ ≤ ((n ^ (d + 1) : ℕ) : ℝ) ^ ((r : ℝ)⁻¹) :=
-          Real.rpow_le_rpow (by positivity) (by exact_mod_cast hlt_nat) (by positivity)
-      _ = (n : ℝ) ^ (((d + 1 : ℕ) : ℝ) / (r : ℝ)) := by
-          rw [Nat.cast_pow, ← Real.rpow_natCast, ← Real.rpow_mul (by positivity), div_eq_mul_inv]
-      _ ≤ (n : ℝ) ^ ε := Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn1) hexp
-      _ ≤ (⌈(n : ℝ) ^ ε⌉₊ : ℝ) := Nat.le_ceil _
-  exact_mod_cast hreal
+  have hle_s : ((d + 1) * s).nthRoot (K * (n + 1) ^ d) ≤ s.nthRoot n := by
+    have hr0 : (d + 1) * s ≠ 0 := Nat.mul_ne_zero (Nat.succ_ne_zero d) hs.ne'
+    have hpow : (((d + 1) * s).nthRoot (K * (n + 1) ^ d) ^ s) ^ (d + 1) ≤ n ^ (d + 1) := by
+      rw [← pow_mul, mul_comm s (d + 1)]
+      exact (Nat.pow_nthRoot_le (Or.inl hr0)).trans hlt_nat
+    exact (Nat.le_nthRoot_iff hs.ne').2
+      (le_of_pow_le_pow_left₀ (Nat.succ_ne_zero d) (Nat.zero_le _) hpow)
+  exact hle_s.trans (Nat.nthRoot_le_ceil_rpow hs.ne' (one_div_ceil_inv_le hε) n)
 
 private theorem exists_uniformQueryFamily {α : Type} (enc : α ↪ List Bool) (q p : Polynomial ℕ)
     {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
@@ -240,40 +240,28 @@ private theorem exists_uniformQueryFamily {α : Type} (enc : α ↪ List Bool) (
       (size_add_totalFanIn_le_length_encCode (qCirc0 (a, yBits)) Boolean.encOp)).trans
       (hlen ▸ hsz_bd (a, yBits))
   · let n := (enc a).length
-    let m := mLen p n
-    let splitEquiv : BitString m ≃ BitString (p.eval n) × BitString (n + 1) :=
-      (Equiv.arrowCongr (finCongr (mLen_eq p n)) (Equiv.refl Bool)).trans
-        (Fin.appendEquiv (p.eval n) (n + 1)).symm
-    unfold Circuit.satCount
-    have hcard := Finset.card_equiv splitEquiv
-      (s := Finset.univ.filter fun r' : BitString m =>
-        (qCirc0 (a, List.ofFn y)).eval Boolean.interpretation r' 0 = true)
-      (t := (Finset.univ.filter fun r : BitString (p.eval n) =>
-        V (a, List.ofFn y ++ List.ofFn r) = true) ×ˢ (Finset.univ : Finset (BitString (n + 1))))
-      fun r' => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_product, and_true]
-        rw [hq_ev (a, List.ofFn y) r' 0]
-        simp only [F, Fin.val_zero, List.getD_cons_zero, List.take_of_length_le List.length_ofFn.le]
-        have htake : (List.ofFn r').take (p.eval n) = List.ofFn (splitEquiv r').1 :=
-          List.ext_getElem (by simp only [List.length_take, List.length_ofFn, m, mLen_eq]; omega)
-            fun i _ _ => by simp only [List.getElem_take, List.getElem_ofFn]; rfl
-        rw [htake]
-    rw [hcard, Finset.card_product, Finset.card_univ, BitString.card]
+    have hle : p.eval n ≤ mLen p n := (mLen_eq p n).symm ▸ Nat.le_add_right _ _
+    have hsub : mLen p n - p.eval n = n + 1 := by rw [mLen_eq, Nat.add_sub_cancel_left]
+    have hcard := Cslib.BitString.card_filter_take hle (fun w => V (a, List.ofFn y ++ w) = true)
+    rw [hsub, mul_comm] at hcard
+    have heq : #{r' : BitString (mLen p n) |
+        (qCirc0 (a, List.ofFn y)).eval Boolean.interpretation r' 0 = true} =
+      #{r' : BitString (mLen p n) |
+        V (a, List.ofFn y ++ (List.ofFn r').take (p.eval n)) = true} := by
+      refine congrArg Finset.card (Finset.filter_congr fun r' _ => ?_)
+      rw [hq_ev (a, List.ofFn y) r' 0]
+      simp only [F, Fin.val_zero, List.getD_cons_zero, List.take_of_length_le List.length_ofFn.le,
+        n]
+    exact heq.trans hcard
 
 private theorem eventually_mul_pow_le_two_pow_ceil_rpow (K_ov d_ov : ℕ) {ε : ℝ} (hε : 0 < ε) :
-    ∃ M_poly : ℕ, 1 ≤ M_poly ∧ ∀ n : ℕ, M_poly ≤ n →
+    ∃ M_poly : ℕ, ∀ n : ℕ, M_poly ≤ n →
       K_ov * (n + 1) ^ d_ov ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
   let s : ℕ := Nat.ceil ((1 : ℝ) / ε)
   have hs : 0 < s := Nat.ceil_pos.2 (by positivity)
-  have hinv : (1 : ℝ) / s ≤ ε := by
-    refine (div_le_iff₀ (by positivity : (0 : ℝ) < s)).2 ?_
-    rw [mul_comm]
-    simpa [s, one_div, inv_mul_cancel₀ hε.ne'] using
-      mul_le_mul_of_nonneg_right (Nat.le_ceil (1 / ε)) hε.le
   obtain ⟨M₁, hM₁⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_le_two_pow_nthRoot hs K_ov d_ov)
-  exact ⟨max 1 M₁, le_max_left _ _, fun n hn =>
-    (hM₁ n ((le_max_right _ _).trans hn)).trans
-      (Nat.pow_le_pow_right two_pos (Nat.nthRoot_le_ceil_rpow hs.ne' hinv n))⟩
+  exact ⟨M₁, fun n hn => (hM₁ n hn).trans
+    (Nat.pow_le_pow_right two_pos (Nat.nthRoot_le_ceil_rpow hs.ne' (one_div_ceil_inv_le hε) n))⟩
 
 private theorem exists_tc0_query_k_tot (q p : Polynomial ℕ) (C_Q d_Q cE kE : ℕ) :
     let m_len : ℕ → ℕ := mLen p
@@ -373,7 +361,7 @@ private theorem mem_NTIME_subexp_of_two_gapCAPP_deciders
   let P_ov (n : ℕ) : ℕ := n + Cℓ * (n + 1) ^ dℓ + Cp * (P_pair n) ^ dp + P_pair n
   obtain ⟨K_ov, d_ov, hKov_le⟩ := polynomiallyBounded_iff_le.1
     (by dsimp [P_ov, P_pair]; fun_prop : PolynomiallyBounded P_ov)
-  obtain ⟨M_poly, -, hPov_dom⟩ := eventually_mul_pow_le_two_pow_ceil_rpow K_ov d_ov hε
+  obtain ⟨M_poly, hPov_dom⟩ := eventually_mul_pow_le_two_pow_ceil_rpow K_ov d_ov hε
   let M₀ : ℕ := max N₀ M_poly
   have hfin_aw := finite_short_witness_pairs enc (M₀ := M₀) (Cℓv := Cℓv) (dℓv := dℓv)
     fun a => (hℓ_eq a).trans_le (hℓv_le (enc a).length)
@@ -644,7 +632,7 @@ private theorem computableInPolyTime_c1_c2 (ctx : SubexpCompilerCtx enc q p)
           rw [dite_eq_left hok, ite_eq_left hok, code_verifyDeMorganExt, ctx.evalCircOf_code hok]
         · simp [c1Body, dite_eq_right hok, ite_eq_right hok, Circuit.code_wiring]
     exact computableInPolyTime_replicateGate (op := fun _ => Unbounded.ExtOp.ac (.or 16))
-      (by polytime) (by polytime) hm hc1Body
+      (by polytime) hm hc1Body
   · have hext := computableInPolyTime_extractOutput0ExtCode.comp (by polytime :
       ComputableInPolyTime (fun z : α × List Bool =>
         (mLen p (enc z.1).length, (ctx.qReal z).code.2, eCode z.2))
@@ -927,9 +915,9 @@ private theorem exists_mem_NTIME_subexp_of_errorExponent_and_P_subset_TC0
   obtain ⟨k_tot, hk_tot_c1, hk_tot_c2, hLE_poly⟩ := exists_tc0_query_k_tot q p C_Q d_Q cE kE
   obtain ⟨C_m, d_m, hm_le⟩ := polynomiallyBounded_iff_le.1
     (by fun_prop : PolynomiallyBounded (fun n => mLen p n))
-  let r : ℕ := Nat.ceil ((d_m + 2 : ℝ) / ε)
-  have hr_pos : 1 ≤ r := Nat.ceil_pos.2 (by positivity)
-  obtain ⟨N₀, -, hroot⟩ := nthRoot_poly_le_ceil_rpow (16 * C_m) d_m hε
+  let r : ℕ := (d_m + 1) * Nat.ceil ((1 : ℝ) / ε)
+  have hr_pos : 1 ≤ r := Nat.mul_pos (Nat.succ_pos _) (Nat.ceil_pos.2 (by positivity))
+  obtain ⟨N₀, hroot⟩ := nthRoot_poly_le_ceil_rpow (16 * C_m) d_m hε
   obtain ⟨dec₁, T₁, S₁, C₁, hdec₁O, hdec₁Spec⟩ := hGap (d₀ + 6) k_tot r hr_pos
   obtain ⟨dec₂, T₂, S₂, C₂, hdec₂O, hdec₂Spec⟩ := hGap (d₀ + 1) k_tot r hr_pos
   let ℓ_len (n : ℕ) : ℕ := 2 * q.eval n + 2 * L_E n + 4

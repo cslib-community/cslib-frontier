@@ -57,8 +57,8 @@ theorem card_filter_eq_true_add_eq_false {ι : Type*} [Fintype ι] (g : ι → B
     (C.replicate (σ.Arity op))
 
 /-- Evaluating `replicateGate C op` applies `op` to the outputs of `C` on each input block. -/
-theorem eval_replicateGate {σ : Signature} (I : Interpretation σ Bool) {n : ℕ}
-    (C : Circuit σ n 1) (op : σ.Op) (x : BitString (σ.Arity op * n)) :
+theorem eval_replicateGate {σ : Signature} {U : Type*} (I : Interpretation σ U) {n : ℕ}
+    (C : Circuit σ n 1) (op : σ.Op) (x : Fin (σ.Arity op * n) → U) :
     (replicateGate C op).eval I x 0 = I op fun j => C.eval I (BitString.block x j) 0 := by
   simp only [replicateGate, Circuit.eval_comp, Circuit.eval_oneGate]
   congr 1
@@ -90,7 +90,6 @@ theorem computableInPolyTime_replicateGate {α : Type} {enc : α ↪ List Bool}
     {op : α → Unbounded.ExtOp} {n : α → ℕ}
     {C : (a : α) → Circuit Unbounded.extSignature (n a) 1}
     (hop : ComputableInPolyTime op enc Unbounded.encExtOp)
-    (ht : ComputableInPolyTime (fun a => Unbounded.extSignature.Arity (op a)) enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary)
     (hC : ComputableInPolyTime (fun a => (C a).code) enc (Circuit.encCode Unbounded.encExtOp)) :
     ComputableInPolyTime
@@ -98,6 +97,14 @@ theorem computableInPolyTime_replicateGate {α : Type} {enc : α ↪ List Bool}
         Σ m, Circuit Unbounded.extSignature m 1))
       enc (Unbounded.encExtCircuit 1) := by
   let encExtC := Circuit.encCode Unbounded.encExtOp
+  have htoNat : ComputableInPolyTime (fun a => (op a).toNat) enc encUnary :=
+    Unbounded.computableInPolyTime_extOp_toNat.comp hop
+  have ht : ComputableInPolyTime (fun a => Unbounded.extSignature.Arity (op a)) enc encUnary := by
+    refine (by polytime : ComputableInPolyTime (fun a =>
+        if decide ((op a).toNat = 0) = true then 1 else ((op a).toNat - 1) / 3)
+      enc encUnary).of_enc_eq fun a => congrArg encUnary ?_
+    rcases op a with (_ | m | m) | m <;>
+      simp [Unbounded.ExtOp.arity, Unbounded.Op.arity, Unbounded.ExtOp.toNat] <;> omega
   have htnU : ComputableInPolyTime (fun a => Unbounded.extSignature.Arity (op a) * n a)
       enc encUnary := by
     polytime
