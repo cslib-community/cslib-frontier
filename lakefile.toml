@@ -44,7 +44,7 @@ name = "CslibFrontier"
 
 # Built from a `.submodules` glob (matching `CslibFrontierTests`) so concurrent PRs adding
 # `CslibFrontierResults/Entries/*.lean` topic files never collide on a checked-in root barrel.
-# Excluded from `defaultTargets` so bare `lake lint` does not expand 598 declaration-free entry
+# Excluded from `defaultTargets` so bare `lake lint` does not expand all declaration-free entry
 # modules sequentially; CI, `scripts/full_check.py`, `daily-lint.yml`, `docs.yml`, `publish.py`,
 # and `mathlib_canary.py` build `CslibFrontierResults` explicitly, and `lake lint` steps plus
 # `scripts/quick_check.py` lint `CslibFrontierResults.Registry` explicitly.
