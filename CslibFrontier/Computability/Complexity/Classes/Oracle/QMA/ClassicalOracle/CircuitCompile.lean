@@ -11,18 +11,20 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.ClassicalOracle.OracleTask
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.Purification
+import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Compiling Classical-Oracle Verifiers and Repeated Sampling (Section 4.1)
+# Compiling Classical-Oracle Verifiers and Repeated Sampling (Section 6.1)
 
 This module compiles any well-formed unitary-oracle quantum verifier running against the planted
 classical oracle `languageUnitaryOracle (plantSU A₀ n S U)` into an alternating `(S, U)`
-phase-oracle algorithm, and proves the single-round hybrid sampling lower bound (Lemma 4.1) of
-[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Section 4.
+phase-oracle algorithm, and proves the single-round hybrid sampling lower bound (Lemma 6.1 /
+`lem:repeated-sampler`) of [Bostanci, Haferkamp, Nirkhe, and
+Zhandry][BostanciHaferkampNirkheZhandry2026], Section 6.
 
 ## Main results
 
@@ -33,12 +35,12 @@ phase-oracle algorithm, and proves the single-round hybrid sampling lower bound 
   `T = codes.countP UnitaryOracleGateCode.isQuery`.
 * `Cslib.Complexity.ClassicalOracleQMA.repeated_sampler_lower_bound`: single-round hybrid sampling
   bound `1 / (36 * T ^ 2) ≤ (1 / T) * ∑ j, ‖Γ_{S \ Δ} ψ_j‖ ^ 2`
-  ([BostanciHaferkampNirkheZhandry2026], Lemma 4.1).
+  ([BostanciHaferkampNirkheZhandry2026], Lemma 6.1).
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 4
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 6
 -/
 
 public section
@@ -57,68 +59,27 @@ section LiftAndPerm
 classical-oracle circuit on `m` qubits into `n`-bit `(S, U)` phase queries. -/
 abbrev SUState (n m : ℕ) := (Bool × BitString n) × (Fin m → Bool)
 
-/-- Permutation matrix `|x⟩ ↦ |σ x⟩` on an arbitrary finite basis `α`. -/
-@[expose] def permMatrix {α : Type*} [DecidableEq α] (σ : Equiv.Perm α) : Matrix α α ℂ :=
-  fun y x => if y = σ x then 1 else 0
-
-private theorem permMatrix_mul {α : Type*} [Fintype α] [DecidableEq α] (σ τ : Equiv.Perm α) :
-    permMatrix σ * permMatrix τ = permMatrix (σ * τ) := by
-  ext y x
-  simp only [Matrix.mul_apply, permMatrix, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', mem_univ, ↓reduceIte, Equiv.Perm.mul_apply]
-  by_cases h : y = σ (τ x) <;> simp [h]
-
-private theorem permMatrix_one {α : Type*} [DecidableEq α] :
-    permMatrix (1 : Equiv.Perm α) = 1 := by
-  ext y x
-  by_cases h : y = x <;> simp [permMatrix, Matrix.one_apply, h]
-
-private theorem permMatrix_conjTranspose {α : Type*} [DecidableEq α] (σ : Equiv.Perm α) :
-    (permMatrix σ)ᴴ = permMatrix σ⁻¹ := by
-  ext y x
-  simp only [conjTranspose_apply, permMatrix, Equiv.Perm.inv_def]
-  by_cases h : x = σ y
-  · have h' : y = σ.symm x := ((Equiv.symm_apply_eq σ).mpr h).symm
-    rw [ite_eq_left h, ite_eq_left h', star_one]
-  · have h' : y ≠ σ.symm x := fun heq => h ((Equiv.symm_apply_eq σ).mp heq.symm)
-    rw [ite_eq_right h, ite_eq_right h', star_zero]
-
-/-- Every permutation matrix `permMatrix σ` is unitary. -/
-theorem permMatrix_mem_unitaryGroup {α : Type*} [Fintype α] [DecidableEq α] (σ : Equiv.Perm α) :
-    permMatrix σ ∈ unitaryGroup α ℂ := by
-  rw [mem_unitaryGroup_iff, star_eq_conjTranspose, permMatrix_conjTranspose, permMatrix_mul,
-    mul_inv_cancel, permMatrix_one]
-
-/-- Packaged unitary permutation matrix `|x⟩ ↦ |σ x⟩`. -/
-private noncomputable def permUnitary {α : Type*} [Fintype α] [DecidableEq α]
-    (σ : Equiv.Perm α) : unitaryGroup α ℂ :=
-  ⟨permMatrix σ, permMatrix_mem_unitaryGroup σ⟩
-
-/-- Applying `permMatrix σ` to a statevector permutes coordinates by `σ.symm`. -/
-theorem permMatrix_toEuclideanLin_apply {α : Type*} [Fintype α] [DecidableEq α]
-    (σ : Equiv.Perm α) (ψ : EuclideanSpace ℂ α) (y : α) :
-    ((permMatrix σ).toEuclideanLin ψ).ofLp y = ψ.ofLp (σ.symm y) := by
-  simp only [Matrix.toLpLin_apply, mulVec, dotProduct, permMatrix, ite_mul, one_mul, zero_mul]
-  rw [Finset.sum_eq_single (σ.symm y)]
-  · simp
-  · intro x _ hx
-    have hne : y ≠ σ x := fun h => hx ((Equiv.symm_apply_eq σ).mpr h).symm
-    simp [hne]
-  · simp
-
 private theorem permMatrix_conj_diagonal {α : Type*} [Fintype α] [DecidableEq α]
     {σ : Equiv.Perm α} (hinv : σ.symm = σ) (d : α → ℂ) :
-    permMatrix σ * diagonal d * permMatrix σ = diagonal (d ∘ σ) := by
-  ext y x
-  simp only [Matrix.mul_apply, diagonal_apply, permMatrix, mul_ite, mul_one, mul_zero, ite_mul,
-    one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ↓reduceIte, Function.comp_apply]
+    σ.permMatrix ℂ * diagonal d * σ.permMatrix ℂ = diagonal (d ∘ σ) := by
   have hsq (a : α) : σ (σ a) = a := by
     have : σ (σ.symm a) = a := σ.apply_symm_apply a
     rwa [hinv] at this
-  by_cases h : y = x
-  · subst h; simp [hsq y]
-  · have hne : y ≠ σ (σ x) := by rwa [hsq x]
-    simp [h, hne]
+  ext y x
+  simp only [Matrix.mul_apply, diagonal_apply, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply,
+    Equiv.toPEquiv_apply, Option.mem_def, Option.some.injEq, mul_ite, mul_one, mul_zero,
+    ite_mul, one_mul, zero_mul, Function.comp_apply]
+  rw [Finset.sum_eq_single (σ y)]
+  · rw [Finset.sum_eq_single (σ y)]
+    · by_cases h : y = x
+      · subst h; simp [hsq y]
+      · have hne : σ (σ y) ≠ x := by rwa [hsq y]
+        simp [h, hne]
+    · intro z _ hz; simp [Ne.symm hz]
+    · simp
+  · intro w _ hw
+    simp [Ne.symm hw]
+  · simp
 
 /-- Lift an operator on `Fin m → Bool` to `SUState n m` acting as the identity on the auxiliary
 `(Bool × BitString n)` query register. -/
@@ -198,20 +159,31 @@ private theorem classicalPhaseOracle_toEuclideanLin_liftVec {n m : ℕ}
 def liftAccProj (n m : ℕ) : Matrix (SUState n m) (SUState n m) ℂ :=
   liftOp n (diagonal fun z => if z ∈ accepting m then (1 : ℂ) else 0)
 
-private theorem liftAccProj_isHermitian (n m : ℕ) : (liftAccProj n m).IsHermitian := by
-  rw [Matrix.IsHermitian, liftAccProj, liftOp_conjTranspose, diagonal_conjTranspose]
-  congr 1; ext y x; simp only [diagonal_apply]
-  by_cases h : y = x
-  · subst h; by_cases hm : y ∈ accepting m <;> simp [hm]
-  · simp [h]
-
-private theorem liftAccProj_mul_self (n m : ℕ) :
-    liftAccProj n m * liftAccProj n m = liftAccProj n m := by
-  rw [liftAccProj, liftOp_mul, diagonal_mul_diagonal]
-  congr 1; ext y x; simp only [diagonal_apply]
-  by_cases h : y = x
-  · subst h; by_cases hm : y ∈ accepting m <;> simp [hm]
-  · simp [h]
+private theorem norm_sq_liftAccProj_eq_measureProb (n m : ℕ)
+    (v : EuclideanSpace ℂ (SUState n m)) :
+    ‖(liftAccProj n m).toEuclideanLin v‖ ^ 2 = measureProb v (univ ×ˢ accepting m) := by
+  rw [EuclideanSpace.norm_sq_eq, measureProb]
+  have hmul (x : SUState n m) :
+      ((liftAccProj n m).toEuclideanLin v).ofLp x =
+        if x.2 ∈ accepting m then v.ofLp x else 0 := by
+    rcases x with ⟨q, z⟩
+    simp only [liftAccProj, liftOp, Matrix.toLpLin_apply, mulVec, dotProduct, kroneckerMap_apply,
+      Matrix.one_apply, diagonal_apply, WithLp.ofLp_toLp]
+    rw [Fintype.sum_prod_type, Finset.sum_eq_single q]
+    · rw [Finset.sum_eq_single z]
+      · by_cases hz : z ∈ accepting m <;> simp [hz]
+      · intro z' _ hz'; simp [Ne.symm hz']
+      · simp
+    · intro q' _ hq'
+      exact Finset.sum_eq_zero fun z' _ => by simp [Ne.symm hq']
+    · simp
+  simp_rw [hmul]
+  rw [← Finset.sum_subset (Finset.subset_univ (univ ×ˢ accepting m))]
+  · refine Finset.sum_congr rfl fun x hx => ?_
+    simp [(Finset.mem_product.mp hx).2]
+  · intro x _ hx
+    have hnot : x.2 ∉ accepting m := fun hm => hx (Finset.mem_product.mpr ⟨mem_univ _, hm⟩)
+    simp [hnot]
 
 private theorem norm_sq_liftAccProj_liftVec (n : ℕ) {m : ℕ} (ψ : Qubits m) :
     ‖(liftAccProj n m).toEuclideanLin (liftVec n ψ)‖ ^ 2 = measureProb ψ (accepting m) := by
@@ -263,109 +235,38 @@ corresponding diagonal phase matrix `(-1)^{z resp ∧ f z}`. -/
 private theorem wireHadamard_conj_xorPerm {m : ℕ} (resp : Fin m) (f : (Fin m → Bool) → Bool)
     (hf : ∀ z b, f (Function.update z resp b) = f z) :
     (wireHadamard resp : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) *
-      permMatrix (xorWirePerm resp f hf) *
+      (xorWirePerm resp f hf).permMatrix ℂ *
       (wireHadamard resp : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) =
       diagonal fun z => if z resp && f z then (-1 : ℂ) else 1 := by
   let σ := xorWirePerm resp f hf
-  have h2 : ((Real.sqrt 2)⁻¹ : ℂ) * ((Real.sqrt 2)⁻¹ : ℂ) = 1 / 2 := by
-    rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt (by norm_num)]
-    norm_num
-  ext y x
-  simp only [Matrix.mul_apply, permMatrix, diagonal_apply]
-  have hmid (w : Fin m → Bool) :
-      ∑ v : Fin m → Bool, (wireHadamard resp : Matrix _ _ ℂ) y v *
-        (if v = σ w then (1 : ℂ) else 0) =
-        (wireHadamard resp : Matrix _ _ ℂ) y (σ w) := by
-    rw [Finset.sum_eq_single (σ w)]
-    · rw [ite_eq_left rfl, mul_one]
-    · intro v _ hv
-      rw [ite_eq_right hv, mul_zero]
-    · intro h
-      exact (h (mem_univ _)).elim
-  have hsum_mid : (∑ w : Fin m → Bool,
-      (∑ v : Fin m → Bool, (wireHadamard resp : Matrix _ _ ℂ) y v *
-        (if v = σ w then (1 : ℂ) else 0)) * (wireHadamard resp : Matrix _ _ ℂ) w x) =
-      ∑ w : Fin m → Bool, (wireHadamard resp : Matrix _ _ ℂ) y (σ w) *
-        (wireHadamard resp : Matrix _ _ ℂ) w x :=
-    Finset.sum_congr rfl fun w _ => by rw [hmid w]
-  rw [hsum_mid]
-  by_cases hoff : ∀ j, j ≠ resp → y j = x j
-  · have hσ_off (w : Fin m → Bool) (hw : ∀ j, j ≠ resp → w j = x j) :
-        ∀ j, j ≠ resp → y j = σ w j := fun j hj => by
-      simp only [σ, xorWirePerm, Equiv.coe_fn_mk, Function.update_of_ne hj]
-      exact (hoff j hj).trans (hw j hj).symm
-    let wF : Fin m → Bool := Function.update x resp false
-    let wT : Fin m → Bool := Function.update x resp true
-    have hne : wF ≠ wT := fun h => by
-      have hresp := congrFun h resp
-      simp [wF, wT] at hresp
-    have hsub : ∑ w : Fin m → Bool,
-        (wireHadamard resp : Matrix _ _ ℂ) y (σ w) * (wireHadamard resp : Matrix _ _ ℂ) w x =
-        (wireHadamard resp : Matrix _ _ ℂ) y (σ wF) * (wireHadamard resp : Matrix _ _ ℂ) wF x +
-        (wireHadamard resp : Matrix _ _ ℂ) y (σ wT) * (wireHadamard resp : Matrix _ _ ℂ) wT x := by
-      rw [← Finset.sum_subset (Finset.subset_univ ({wF, wT} : Finset (Fin m → Bool))),
-        Finset.sum_pair hne]
-      intro w _ hw
-      have hnot : ¬(∀ j, j ≠ resp → w j = x j) := fun hall => hw (by
-        have hupd : w = Function.update x resp (w resp) := funext fun j => by
+  let D : Matrix (Fin m → Bool) (Fin m → Bool) ℂ :=
+    diagonal fun z => if z resp && f z then (-1 : ℂ) else 1
+  have hcomm : (wireHadamard resp : Matrix _ _ ℂ) * σ.permMatrix ℂ =
+      D * (wireHadamard resp : Matrix _ _ ℂ) := by
+    ext y x
+    rw [Matrix.diagonal_mul]
+    simp only [Matrix.mul_apply, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply, Equiv.toPEquiv_apply,
+      Option.mem_def, Option.some.injEq]
+    rw [Finset.sum_eq_single (σ x)]
+    · have hσx : σ (σ x) = x := σ.apply_symm_apply x
+      rw [ite_eq_left hσx, mul_one, wireHadamard_apply, wireHadamard_apply]
+      have hoff_iff : (∀ j, j ≠ resp → y j = σ x j) ↔ (∀ j, j ≠ resp → y j = x j) :=
+        forall₂_congr fun j hj => by simp [σ, xorWirePerm, Function.update_of_ne hj]
+      by_cases hoff : ∀ j, j ≠ resp → y j = x j
+      · have hy_upd : y = Function.update x resp (y resp) := funext fun j => by
           by_cases hj : j = resp
-          · subst hj
-            simp
-          · simp [Function.update_of_ne hj, hall j hj]
-        cases hwr : w resp
-        · rw [hupd, hwr]
-          exact Finset.mem_insert_self _ _
-        · rw [hupd, hwr]
-          exact Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-      rw [wireHadamard_apply resp w x, ite_eq_right hnot, mul_zero]
-    rw [hsub]
-    have hwF_off : ∀ j, j ≠ resp → wF j = x j := fun j hj => Function.update_of_ne hj _ _
-    have hwT_off : ∀ j, j ≠ resp → wT j = x j := fun j hj => Function.update_of_ne hj _ _
-    rw [wireHadamard_apply resp y (σ wF), ite_eq_left (hσ_off wF hwF_off),
-      wireHadamard_apply resp wF x, ite_eq_left hwF_off,
-      wireHadamard_apply resp y (σ wT), ite_eq_left (hσ_off wT hwT_off),
-      wireHadamard_apply resp wT x, ite_eq_left hwT_off]
-    have hσF : σ wF resp = f x := by simp [σ, xorWirePerm, wF, hf]
-    have hσT : σ wT resp = !f x := by simp [σ, xorWirePerm, wT, hf]
-    rw [hσF, hσT]
-    simp only [wF, wT, Function.update_self]
-    by_cases hyx : y = x
-    · subst hyx
-      rw [ite_eq_left rfl]
-      cases hyr : y resp <;> cases hfx : f y
-      · simp only [Bool.false_and, Bool.and_false, Bool.not_false, Bool.false_eq_true,
-          ↓reduceIte, one_mul, Complex.ofReal_inv]
-        linear_combination 2 * h2
-      · simp only [Bool.false_and, Bool.and_false, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte, one_mul, Complex.ofReal_inv]
-        linear_combination 2 * h2
-      · simp only [Bool.and_false, Bool.and_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
-          one_mul, neg_mul, mul_neg, Complex.ofReal_inv]
-        linear_combination 2 * h2
-      · simp only [Bool.and_false, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          one_mul, neg_mul, mul_neg, Complex.ofReal_inv]
-        linear_combination -2 * h2
-    · rw [ite_eq_right hyx]
-      have hne_r : y resp ≠ x resp := fun hEq => hyx (funext fun j => by
-        by_cases hj : j = resp
-        · subst hj
-          exact hEq
-        · exact hoff j hj)
-      cases hyr : y resp <;> cases hxr : x resp
-      · exact absurd (hyr.trans hxr.symm) hne_r
-      · cases hfx : f x <;> simp
-      · cases hfx : f x <;> simp
-      · exact absurd (hyr.trans hxr.symm) hne_r
-  · have hne : y ≠ x := fun h => hoff fun j _ => congrFun h j
-    rw [ite_eq_right hne]
-    refine Finset.sum_eq_zero fun w _ => ?_
-    by_cases hwx : ∀ j, j ≠ resp → w j = x j
-    · have hnot : ¬(∀ j, j ≠ resp → y j = σ w j) := fun h => hoff fun j hj => by
-        have h1 := h j hj
-        simp only [σ, xorWirePerm, Equiv.coe_fn_mk, Function.update_of_ne hj] at h1
-        exact h1.trans (hwx j hj)
-      rw [wireHadamard_apply resp y (σ w), ite_eq_right hnot, zero_mul]
-    · rw [wireHadamard_apply resp w x, ite_eq_right hwx, mul_zero]
+          · subst hj; simp
+          · simp [Function.update_of_ne hj, hoff j hj]
+        have hfy : f y = f x := by rw [hy_upd, hf]
+        rw [ite_eq_left (hoff_iff.mpr hoff), ite_eq_left hoff, hfy]
+        simp only [σ, xorWirePerm, Equiv.coe_fn_mk, Function.update_self]
+        cases y resp <;> cases x resp <;> cases f x <;> simp
+      · rw [ite_eq_right (hoff_iff.not.mpr hoff), ite_eq_right hoff, mul_zero]
+    · intro w _ hw
+      have hne : σ w ≠ x := fun h => hw (by rw [← h]; exact (σ.apply_symm_apply w).symm)
+      rw [ite_eq_right hne, mul_zero]
+    · simp
+  rw [hcomm, Matrix.mul_assoc, wireHadamard_mul_self, Matrix.mul_one]
 
 end LiftAndPerm
 
@@ -463,7 +364,7 @@ private theorem queryGate_matrix_ge_two {m a : ℕ} (A : Set (List Bool))
       fun z => queryCtrlOk q z && languageOracleBit A (Fin.init (z ∘ emb))
     ((q.toPlacedGate (languageUnitaryOracle A) hq).matrix :
       Matrix (Fin m → Bool) (Fin m → Bool) ℂ) =
-      permMatrix (xorWirePerm resp f (queryOracleBit_indep_resp A q hq hlen)) := by
+      (xorWirePerm resp f (queryOracleBit_indep_resp A q hq hlen)).permMatrix ℂ := by
   intro emb resp f
   rcases q with ⟨inv, ctrl, wires⟩
   let q : UnitaryOracleQueryCode := ⟨inv, ctrl, wires⟩
@@ -498,8 +399,13 @@ private theorem queryGate_matrix_ge_two {m a : ℕ} (A : Set (List Bool))
   rw [hcore]
   cases ctrl with
   | none =>
-    simp only [PlacedGate.eval_ofPerm_ket, hperm_act, ket_apply, permMatrix, xorWirePerm,
-      Equiv.coe_fn_mk, f, queryCtrlOk, Bool.true_and]
+    simp only [PlacedGate.eval_ofPerm_ket, hperm_act, ket_apply, Equiv.Perm.permMatrix,
+      PEquiv.toMatrix_apply, Equiv.toPEquiv_apply, Option.mem_def, Option.some.injEq]
+    have hiff : y = σ x ↔ σ y = x := by
+      have hsymm : σ.symm = σ := rfl
+      simpa [hsymm] using Equiv.eq_symm_apply σ (x := x) (y := y)
+    refine if_congr ?_ rfl rfl
+    simpa [σ, xorWirePerm, f, queryCtrlOk] using hiff
   | some c =>
     have hdisj : ∀ i : Fin wires.length, q.targetEmb hq i ≠ ⟨c, (hq.2.2 c rfl).1⟩ := fun i hi =>
       (hq.2.2 c rfl).2 (by
@@ -531,11 +437,10 @@ private theorem queryGate_matrix_ge_two {m a : ℕ} (A : Set (List Bool))
         have hf_eq : f y = languageOracleBit A (Fin.init (y ∘ emb)) := by
           simp [f, queryCtrlOk, ← hyc, hcyT]
         simp [σ, xorWirePerm, hf_eq]
-    rw [hσ_y, ket_apply, permMatrix]
-    have hiff : σ y = x ↔ y = σ x := by
-      have hsymm : σ.symm = σ := rfl
-      simpa [hsymm] using (Equiv.eq_symm_apply σ (x := x) (y := y)).symm
-    exact if_congr hiff rfl rfl
+    rw [hσ_y, ket_apply]
+    simp only [Equiv.Perm.permMatrix, PEquiv.toMatrix_apply, Equiv.toPEquiv_apply,
+      Option.mem_def, Option.some.injEq]
+    rfl
 
 /-- Indicator of whether a decoded query word is a length-`(n + 1)` `S`-query `false :: x`. -/
 private def queryTagS (n : ℕ) (w : Option (List Bool)) : Bool :=
@@ -639,8 +544,8 @@ private theorem encodeQueryPerm_symm {n m : ℕ} (flag : (Fin m → Bool) → Bo
 private theorem encodeQueryPerm_conj_phase_liftVec {n m : ℕ}
     (flag : (Fin m → Bool) → Bool) (arg : (Fin m → Bool) → BitString n)
     (F : BitString n → Bool) (ψ : Qubits m) :
-    (permMatrix (encodeQueryPerm flag arg) * classicalPhaseOracle F *
-      permMatrix (encodeQueryPerm flag arg)).toEuclideanLin (liftVec n ψ) =
+    ((encodeQueryPerm flag arg).permMatrix ℂ * classicalPhaseOracle F *
+      (encodeQueryPerm flag arg).permMatrix ℂ).toEuclideanLin (liftVec n ψ) =
       liftVec n ((diagonal fun z =>
         if flag z && F (arg z) then (-1 : ℂ) else 1).toEuclideanLin ψ) := by
   unfold classicalPhaseOracle
@@ -684,13 +589,18 @@ noncomputable def runSU {n m : ℕ} (C : CompiledSU n m)
     EuclideanSpace ℂ (SUState n m) :=
   C.finalStep.val.toEuclideanLin (runSUBody C.queries C.preS C.mid S U ψ)
 
-/-- Triple `(R, M, L)` of unitaries compiling one well-formed query gate `q` into
-`L * O_U * M * O_S * R` on lifted states. -/
+/-- Compiled triple of unitaries `(preS, mid, postU)` reproducing one query gate as
+`postU * O_U * mid * O_S * preS` on lifted states. -/
+private structure QueryTriple (n m : ℕ) where
+  preS : unitaryGroup (SUState n m) ℂ
+  mid : unitaryGroup (SUState n m) ℂ
+  postU : unitaryGroup (SUState n m) ℂ
+
+/-- Compile one well-formed query gate `q` into a `QueryTriple`. -/
 private noncomputable def compileQueryTriple (A₀ : Set (List Bool)) (n m : ℕ)
-    (q : UnitaryOracleQueryCode) (hq : q.WellFormed m) :
-    unitaryGroup (SUState n m) ℂ × unitaryGroup (SUState n m) ℂ × unitaryGroup (SUState n m) ℂ :=
+    (q : UnitaryOracleQueryCode) (hq : q.WellFormed m) : QueryTriple n m :=
   if hlt : q.wires.length < 2 then
-    (1, 1, 1)
+    ⟨1, 1, 1⟩
   else
     let a := q.wires.length - 2
     let hlen : q.wires.length = a + 2 := by omega
@@ -719,23 +629,29 @@ private noncomputable def compileQueryTriple (A₀ : Set (List Bool)) (n m : ℕ
         · subst h; split_ifs <;> simp
         · simp [h]
       rw [hconj, hsq]
+    have hpermU (σ : Equiv.Perm (SUState n m)) :
+        σ.permMatrix ℂ ∈ unitaryGroup (SUState n m) ℂ := by
+      rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix,
+        ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
     let H := liftUnitary n (wireHadamard resp)
     let D := liftUnitary n ⟨dOther, hdOther⟩
-    let CS := permUnitary (encodeQueryPerm flagS argS)
-    let CU := permUnitary (encodeQueryPerm flagU argU)
-    (CS * H, CU * CS, H * D * CU)
+    let CS : unitaryGroup (SUState n m) ℂ :=
+      ⟨(encodeQueryPerm flagS argS).permMatrix ℂ, hpermU _⟩
+    let CU : unitaryGroup (SUState n m) ℂ :=
+      ⟨(encodeQueryPerm flagU argU).permMatrix ℂ, hpermU _⟩
+    ⟨CS * H, CU * CS, H * D * CU⟩
 
 /-- Specification of `compileQueryTriple`: the compiled triple reproduces `q` against
 `languageUnitaryOracle (plantSU A₀ n S U)` on lifted states. -/
 private theorem compileQueryTriple_spec (A₀ : Set (List Bool)) (n m : ℕ)
     (q : UnitaryOracleQueryCode) (hq : q.WellFormed m) (S U : BitString n → Bool) (ψ : Qubits m) :
     let t := compileQueryTriple A₀ n m q hq
-    (t.2.2.val * classicalPhaseOracle U * t.2.1.val * classicalPhaseOracle S *
-        t.1.val).toEuclideanLin (liftVec n ψ) =
+    (t.postU.val * classicalPhaseOracle U * t.mid.val * classicalPhaseOracle S *
+        t.preS.val).toEuclideanLin (liftVec n ψ) =
       liftVec n ((q.toPlacedGate (languageUnitaryOracle (plantSU A₀ n S U)) hq).eval ψ) := by
   intro t
   by_cases hlt : q.wires.length < 2
-  · have ht_eq : t = (1, 1, 1) := by simp [t, compileQueryTriple, hlt]
+  · have ht_eq : t = ⟨1, 1, 1⟩ := by simp [t, compileQueryTriple, hlt]
     have hmat := queryGate_matrix_lt_two (plantSU A₀ n S U) q hq hlt
     have hev : (q.toPlacedGate (languageUnitaryOracle (plantSU A₀ n S U)) hq).eval ψ = ψ := by
       ext z; simp [PlacedGate.eval, unitaryEquiv_apply, hmat]
@@ -784,24 +700,24 @@ private theorem compileQueryTriple_spec (A₀ : Set (List Bool)) (n m : ℕ)
       rw [hdiag, ← hconj, ← hgm, ← Matrix.mul_assoc, ← Matrix.mul_assoc, wireHadamard_mul_self,
         Matrix.one_mul, Matrix.mul_assoc, wireHadamard_mul_self, Matrix.mul_one]
     have hstep :
-        (t.2.2.val * classicalPhaseOracle U * t.2.1.val * classicalPhaseOracle S *
-            t.1.val).toEuclideanLin (liftVec n ψ) =
+        (t.postU.val * classicalPhaseOracle U * t.mid.val * classicalPhaseOracle S *
+            t.preS.val).toEuclideanLin (liftVec n ψ) =
           liftVec n (((wireHadamard resp : Matrix _ _ ℂ) *
             (dOther * dU * dS) * (wireHadamard resp : Matrix _ _ ℂ)).toEuclideanLin ψ) := by
-      simp only [t, compileQueryTriple, hlt, ↓reduceDIte, Submonoid.coe_mul, liftUnitary,
-        permUnitary]
+      simp only [t, compileQueryTriple, hlt, ↓reduceDIte, Submonoid.coe_mul, liftUnitary]
       have hreassoc :
           (liftOp n (wireHadamard resp).val * liftOp n dOther *
-              permMatrix (encodeQueryPerm flagU argU)) *
+              (encodeQueryPerm flagU argU).permMatrix ℂ) *
             classicalPhaseOracle U *
-            (permMatrix (encodeQueryPerm flagU argU) * permMatrix (encodeQueryPerm flagS argS)) *
+            ((encodeQueryPerm flagU argU).permMatrix ℂ *
+              (encodeQueryPerm flagS argS).permMatrix ℂ) *
             classicalPhaseOracle S *
-            (permMatrix (encodeQueryPerm flagS argS) * liftOp n (wireHadamard resp).val) =
+            ((encodeQueryPerm flagS argS).permMatrix ℂ * liftOp n (wireHadamard resp).val) =
           liftOp n (wireHadamard resp).val * liftOp n dOther *
-            (permMatrix (encodeQueryPerm flagU argU) * classicalPhaseOracle U *
-              permMatrix (encodeQueryPerm flagU argU)) *
-            (permMatrix (encodeQueryPerm flagS argS) * classicalPhaseOracle S *
-              permMatrix (encodeQueryPerm flagS argS)) *
+            ((encodeQueryPerm flagU argU).permMatrix ℂ * classicalPhaseOracle U *
+              (encodeQueryPerm flagU argU).permMatrix ℂ) *
+            ((encodeQueryPerm flagS argS).permMatrix ℂ * classicalPhaseOracle S *
+              (encodeQueryPerm flagS argS).permMatrix ℂ) *
             liftOp n (wireHadamard resp).val := by simp only [Matrix.mul_assoc]
       rw [hreassoc, toEuclideanLin_mul_apply, liftOp_toEuclideanLin_liftVec,
         toEuclideanLin_mul_apply, encodeQueryPerm_conj_phase_liftVec,
@@ -823,9 +739,9 @@ private noncomputable def compileCircuitStep (A₀ : Set (List Bool)) (n m : ℕ
     if hq : q.WellFormed m then
       let tr := compileQueryTriple A₀ n m q hq
       { queries := acc.queries + 1
-        preS := Fin.snoc acc.preS (tr.1 * acc.finalStep)
-        mid := Fin.snoc acc.mid tr.2.1
-        finalStep := tr.2.2 }
+        preS := Fin.snoc acc.preS (tr.preS * acc.finalStep)
+        mid := Fin.snoc acc.mid tr.mid
+        finalStep := tr.postU }
     else acc
 
 /-- Compile an entire `UnitaryOracleCircuit` against `plantSU A₀ n S U` into an alternating
@@ -866,8 +782,7 @@ theorem compileCircuit_queries_eq (A₀ : Set (List Bool)) (n m : ℕ)
 
 private theorem runSU_compileCircuit_foldl (A₀ : Set (List Bool)) (n m : ℕ)
     (S U : BitString n → Bool) (codes : UnitaryOracleCircuit) (acc : CompiledSU n m)
-    (hwf : ∀ g ∈ codes, g.WellFormed m) (ψ : Qubits m)
-    (hacc : ∃ φ : Qubits m, runSU acc S U (liftVec n ψ) = liftVec n φ) :
+    (hwf : ∀ g ∈ codes, g.WellFormed m) (ψ : Qubits m) :
     ∀ φ : Qubits m, runSU acc S U (liftVec n ψ) = liftVec n φ →
       runSU (codes.foldl (compileCircuitStep A₀ n m) acc) S U (liftVec n ψ) =
         liftVec n ((UnitaryOracleCircuit.toCircuit m (languageUnitaryOracle (plantSU A₀ n S U))
@@ -886,7 +801,7 @@ private theorem runSU_compileCircuit_foldl (A₀ : Set (List Bool)) (n m : ℕ)
       simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons,
         UnitaryOracleGateCode.toPlacedGate?, compileCircuitStep]
       cases hpg : c.toPlacedGate? m with
-      | none => exact ih acc hgs hacc φ hφ
+      | none => exact ih acc hgs φ hφ
       | some pg =>
         simp only [Circuit.eval_cons]
         have hstep : runSU { acc with finalStep := liftUnitary n pg.matrix * acc.finalStep }
@@ -897,7 +812,7 @@ private theorem runSU_compileCircuit_foldl (A₀ : Set (List Bool)) (n m : ℕ)
           change (liftOp n pg.matrix.val).toEuclideanLin (runSU acc S U (liftVec n ψ)) = _
           rw [hφ, liftOp_toEuclideanLin_liftVec]
           rfl
-        exact ih _ hgs ⟨pg.eval φ, hstep⟩ (pg.eval φ) hstep
+        exact ih _ hgs (pg.eval φ) hstep
     | query q =>
       have hq : q.WellFormed m := hg
       simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons,
@@ -906,19 +821,19 @@ private theorem runSU_compileCircuit_foldl (A₀ : Set (List Bool)) (n m : ℕ)
       let tr := compileQueryTriple A₀ n m q hq
       have hstep : runSU
           { queries := acc.queries + 1
-            preS := Fin.snoc acc.preS (tr.1 * acc.finalStep)
-            mid := Fin.snoc acc.mid tr.2.1
-            finalStep := tr.2.2 } S U (liftVec n ψ) =
+            preS := Fin.snoc acc.preS (tr.preS * acc.finalStep)
+            mid := Fin.snoc acc.mid tr.mid
+            finalStep := tr.postU } S U (liftVec n ψ) =
           liftVec n ((q.toPlacedGate (languageUnitaryOracle (plantSU A₀ n S U)) hq).eval φ) := by
         unfold runSU runSUBody
         dsimp only
         have hsnoc_pre : (fun i : Fin acc.queries =>
             Fin.snoc (α := fun _ => unitaryGroup (SUState n m) ℂ) acc.preS
-              (tr.1 * acc.finalStep) i.castSucc) = acc.preS := by
+              (tr.preS * acc.finalStep) i.castSucc) = acc.preS := by
           funext i; exact Fin.snoc_castSucc (α := fun _ => unitaryGroup (SUState n m) ℂ) ..
         have hsnoc_mid : (fun i : Fin acc.queries =>
             Fin.snoc (α := fun _ => unitaryGroup (SUState n m) ℂ) acc.mid
-              tr.2.1 i.castSucc) = acc.mid := by
+              tr.mid i.castSucc) = acc.mid := by
           funext i; exact Fin.snoc_castSucc (α := fun _ => unitaryGroup (SUState n m) ℂ) ..
         rw [hsnoc_pre, hsnoc_mid, Fin.snoc_last, Fin.snoc_last]
         simp only [Submonoid.coe_mul, ← toEuclideanLin_mul_apply, ← Matrix.mul_assoc]
@@ -928,7 +843,7 @@ private theorem runSU_compileCircuit_foldl (A₀ : Set (List Bool)) (n m : ℕ)
             (runSUBody acc.queries acc.preS acc.mid S U (liftVec n ψ)) = liftVec n φ := hφ
         rw [hrun]
         exact compileQueryTriple_spec A₀ n m q hq S U φ
-      exact ih _ hgs ⟨_, hstep⟩ _ hstep
+      exact ih _ hgs _ hstep
 
 /-- **Exact compilation theorem**: for any well-formed `UnitaryOracleCircuit`, executing
 `compileCircuit A₀ n m codes` with phase oracles `(S, U)` reproduces the exact statevector of
@@ -941,7 +856,7 @@ private theorem runSU_compileCircuit (A₀ : Set (List Bool)) (n m : ℕ)
         codes).eval ψ) :=
   runSU_compileCircuit_foldl A₀ n m S U codes
     { queries := 0, preS := Fin.elim0, mid := Fin.elim0, finalStep := 1 }
-    hwf ψ ⟨ψ, by simp [runSU, runSUBody]⟩ ψ (by simp [runSU, runSUBody])
+    hwf ψ ψ (by simp [runSU, runSUBody])
 
 /-- Exact acceptance probability in terms of `runSU`. -/
 theorem acceptProb_plantSU_eq_norm_sq_runSU (V : UniformUnitaryOracleVerifierFamily)
@@ -982,65 +897,9 @@ theorem acceptProb_plantSU_indep_of_queryCount_zero (V : UniformUnitaryOracleVer
 
 end CircuitCompilation
 
-/-! ### Lemma 4.1: Single-round hybrid sampling lower bound -/
+/-! ### Lemma 6.1: Single-round hybrid sampling lower bound -/
 
 section RepeatedSampler
-
-/-- For any orthogonal projector `P` (`Pᴴ = P`, `P * P = P`) and unit vectors `a, b`,
-`|‖P a‖ ^ 2 - ‖P b‖ ^ 2| ≤ ‖a - b‖`. -/
-private theorem abs_norm_sq_proj_sub_le {α : Type*} [Fintype α] [DecidableEq α]
-    {P : Matrix α α ℂ} (hPh : P.IsHermitian) (hPi : P * P = P)
-    {a b : EuclideanSpace ℂ α} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) :
-    |‖P.toEuclideanLin a‖ ^ 2 - ‖P.toEuclideanLin b‖ ^ 2| ≤ ‖a - b‖ := by
-  let A : Matrix α α ℂ := P - ((1 / 2 : ℂ) • (1 : Matrix α α ℂ))
-  have hAh : A.IsHermitian := by
-    rw [Matrix.IsHermitian, conjTranspose_sub, hPh.eq, conjTranspose_smul, conjTranspose_one]
-    simp [A]
-  have hAnb : NormBound A (1 / 2) := fun v => by
-    have h2 : ((2 : ℂ) • A) * ((2 : ℂ) • A) = 1 := by
-      have h2A : (2 : ℂ) • A = (2 : ℂ) • P - 1 := by ext i j; simp [A]; ring
-      rw [h2A]
-      calc ((2 : ℂ) • P - 1) * ((2 : ℂ) • P - 1)
-          = (4 : ℂ) • (P * P) - (4 : ℂ) • P + 1 := by
-              simp only [sub_mul, mul_sub, Matrix.mul_one, Matrix.one_mul, smul_mul]
-              ext i j; simp; ring
-        _ = 1 := by rw [hPi, sub_self, zero_add]
-    have hunit : (2 : ℂ) • A ∈ unitaryGroup α ℂ := by
-      rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_smul, hAh.eq]
-      have hstar : star (2 : ℂ) = 2 := by norm_num
-      rw [hstar, h2]
-    have hnorm := norm_toEuclideanLin_of_mem_unitaryGroup hunit v
-    have hsm : ((2 : ℂ) • A).toEuclideanLin v = (2 : ℂ) • A.toEuclideanLin v := by
-      ext i; simp [Matrix.toLpLin_apply, mulVec, dotProduct, Finset.mul_sum]
-    rw [hsm, norm_smul, show ‖(2 : ℂ)‖ = 2 by norm_num] at hnorm
-    linarith
-  have hquad (v : EuclideanSpace ℂ α) :
-      ‖P.toEuclideanLin v‖ ^ 2 = RCLike.re ⟪v, A.toEuclideanLin v⟫_ℂ + (1 / 2 : ℝ) * ‖v‖ ^ 2 := by
-    have hPsq : ‖P.toEuclideanLin v‖ ^ 2 = RCLike.re ⟪v, P.toEuclideanLin v⟫_ℂ := by
-      rw [← inner_self_eq_norm_sq (𝕜 := ℂ), inner_toEuclideanLin_left, hPh.eq,
-        ← toEuclideanLin_mul_apply, hPi]
-    have hAv : A.toEuclideanLin v = P.toEuclideanLin v - (1 / 2 : ℂ) • v := by
-      ext i; simp [A, Matrix.toLpLin_apply, mulVec, dotProduct]
-    rw [hPsq, hAv, inner_sub_right, inner_smul_right, map_sub, RCLike.re_eq_complex_re]
-    have hinner : ⟪v, v⟫_ℂ = ((‖v‖ ^ 2 : ℝ) : ℂ) := by
-      rw [inner_self_eq_norm_sq_to_K (𝕜 := ℂ)]; norm_cast
-    rw [hinner, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im]
-    norm_num
-  have hdiff :
-      ‖P.toEuclideanLin a‖ ^ 2 - ‖P.toEuclideanLin b‖ ^ 2 =
-        RCLike.re ⟪a - b, A.toEuclideanLin (a + b)⟫_ℂ := by
-    rw [hquad a, hquad b, ha, hb]
-    have hsym : RCLike.re ⟪b, A.toEuclideanLin a⟫_ℂ = RCLike.re ⟪a, A.toEuclideanLin b⟫_ℂ := by
-      rw [← inner_conj_symm, RCLike.conj_re, inner_toEuclideanLin_left, hAh.eq]
-    simp only [map_add, inner_sub_left, inner_add_right, map_sub, map_add]; linarith
-  rw [hdiff]
-  calc |RCLike.re ⟪a - b, A.toEuclideanLin (a + b)⟫_ℂ|
-      ≤ ‖⟪a - b, A.toEuclideanLin (a + b)⟫_ℂ‖ := Complex.abs_re_le_norm _
-    _ ≤ ‖a - b‖ * ‖A.toEuclideanLin (a + b)‖ := norm_inner_le_norm _ _
-    _ ≤ ‖a - b‖ * ((1 / 2 : ℝ) * ‖a + b‖) :=
-        mul_le_mul_of_nonneg_left (hAnb (a + b)) (norm_nonneg _)
-    _ ≤ ‖a - b‖ * ((1 / 2 : ℝ) * (‖a‖ + ‖b‖)) := by gcongr; exact norm_add_le a b
-    _ = ‖a - b‖ := by rw [ha, hb]; ring
 
 /-- Diagonal projector `Γ_{S \ Δ}` onto active `S`-query basis states with `b = true`,
 `S x = true`, and `Δ x = false`. -/
@@ -1048,24 +907,6 @@ private theorem abs_norm_sq_proj_sub_le {α : Type*} [Fintype α] [DecidableEq �
     (S Δ : BitString n → Bool) :
     Matrix ((Bool × BitString n) × W) ((Bool × BitString n) × W) ℂ :=
   diagonal fun ⟨⟨b, x⟩, _⟩ => if b && S x && !Δ x then 1 else 0
-
-/-- The phase-oracle diagonal matrix `classicalPhaseOracle F` is unitary. -/
-theorem classicalPhaseOracle_mem_unitaryGroup {n : ℕ} {W : Type*}
-    [Fintype W] [DecidableEq W] (F : BitString n → Bool) :
-    classicalPhaseOracle (W := W) F ∈ unitaryGroup ((Bool × BitString n) × W) ℂ := by
-  rw [mem_unitaryGroup_iff, star_eq_conjTranspose]
-  have hconj : (classicalPhaseOracle (W := W) F)ᴴ = classicalPhaseOracle (W := W) F := by
-    ext a b; simp only [conjTranspose_apply, classicalPhaseOracle, diagonal_apply]
-    by_cases h : a = b
-    · subst h; split_ifs <;> simp
-    · simp [h, Ne.symm h]
-  have hsq : classicalPhaseOracle (W := W) F * classicalPhaseOracle (W := W) F = 1 := by
-    ext a b
-    simp only [classicalPhaseOracle, diagonal_mul_diagonal, diagonal_apply, Matrix.one_apply]
-    by_cases h : a = b
-    · subst h; split_ifs <;> simp
-    · simp [h]
-  rw [hconj, hsq]
 
 private theorem classicalPhaseOracle_sub_eq_sDiffProj {n : ℕ} {W : Type*}
     [DecidableEq W] {S Δ : BitString n → Bool} (hsub : ∀ x, Δ x = true → S x = true) :
@@ -1200,10 +1041,10 @@ private theorem norm_runSUBody {n : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
         (preS (Fin.last t)).property
     rw [runSUBody, norm_toEuclideanLin_of_mem_unitaryGroup hU, norm_runSUBody t]
 
-/-- **Lemma 4.1 (`lem:repeated-sampler`)**: if a `T`-query (`T ≥ 1`) `(S, U)` algorithm accepts
+/-- **Lemma 6.1 (`lem:repeated-sampler`)**: if a `T`-query (`T ≥ 1`) `(S, U)` algorithm accepts
 `(S, U)` with probability `≥ 2 / 3` and `(Δ, U)` (`Δ ⊆ S`) with probability `≤ 1 / 3` on a unit
 state `ψ`, then the average squared query weight on `S \ Δ` during the `(Δ, U)` run is at least
-`1 / (36 * T ^ 2)` ([BostanciHaferkampNirkheZhandry2026], Lemma 4.1). -/
+`1 / (36 * T ^ 2)` ([BostanciHaferkampNirkheZhandry2026], Lemma 6.1). -/
 theorem repeated_sampler_lower_bound {n m : ℕ} (C : CompiledSU n m) (hT : 1 ≤ C.queries)
     {S Δ : BitString n → Bool} (hsub : ∀ x, Δ x = true → S x = true)
     (U : BitString n → Bool) {ψ : EuclideanSpace ℂ (SUState n m)} (hψ : ‖ψ‖ = 1)
@@ -1218,8 +1059,8 @@ theorem repeated_sampler_lower_bound {n m : ℕ} (C : CompiledSU n m) (hT : 1 �
   have hnormΔ : ‖runSU C Δ U ψ‖ = 1 := by
     rw [runSU, norm_toEuclideanLin_of_mem_unitaryGroup C.finalStep.property, norm_runSUBody, hψ]
   have hgap : (1 / 3 : ℝ) ≤ ‖runSU C S U ψ - runSU C Δ U ψ‖ := by
-    have habs := abs_norm_sq_proj_sub_le (liftAccProj_isHermitian n m)
-      (liftAccProj_mul_self n m) hnormS hnormΔ
+    have habs := abs_measureProb_sub_le_norm_sub hnormS hnormΔ (univ ×ˢ accepting m)
+    rw [← norm_sq_liftAccProj_eq_measureProb, ← norm_sq_liftAccProj_eq_measureProb] at habs
     linarith [le_abs_self (‖(liftAccProj n m).toEuclideanLin (runSU C S U ψ)‖ ^ 2 -
       ‖(liftAccProj n m).toEuclideanLin (runSU C Δ U ψ)‖ ^ 2)]
   have hrun_diff : ‖runSU C S U ψ - runSU C Δ U ψ‖ =

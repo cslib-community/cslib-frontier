@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.ClassicalOracle.OracleTask
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.Purification
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
+import CslibFrontier.Foundations.Data.BitString.Sum
 import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Algebra.Order.Chebyshev
@@ -19,22 +21,22 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Strong Yes Instances for Spectral Forrelation (Lemma 5.1)
+# Strong Yes Instances for Spectral Forrelation (Lemma 7.3)
 
 This module proves the strong-yes concentration theorem of [Bostanci, Haferkamp, Nirkhe, and
-Zhandry][BostanciHaferkampNirkheZhandry2026], Section 5 (Lemma 5.1 / `lem:strong-instance`):
+Zhandry][BostanciHaferkampNirkheZhandry2026], Section 7 (Lemma 7.3 / `lem:strong-instance`):
 
-* **Good multisets (Claim 5.1):** a uniformly random `ℓ`-element multiset `S` avoids all
+* **Good multisets (Claim 7.5):** a uniformly random `ℓ`-element multiset `S` avoids all
   nontrivial 2-, 4-, and 6-term XOR collisions except with probability at most `ℓ^6 / 2^n`.
-* **Entrywise Hoeffding concentration (Claims 5.2–5.3):** conditioned on `S`, every entry of
+* **Entrywise Hoeffding concentration (Claims 7.6–7.7):** conditioned on `S`, every entry of
   `M^{S, U}` concentrates around `M^S = E_U[M^{S, U}]` via
   `Cslib.Probability.HasBoundedDifferences`, transferring to all principal submatrices `M^{Δ, U}`
   (`Δ ⊆ S`).
-* **PSD sandwich and good-`S` eigenvalue bounds (Claim 5.4):** sandwiches `M^S` between `A^S` and
+* **PSD sandwich and good-`S` eigenvalue bounds (Claim 7.8):** sandwiches `M^S` between `A^S` and
   `B^S` via `1 - z ≤ e^{-z} ≤ 1 - z + z^2 / 2`, bounds `‖B^S_{[Δ]}‖ ≤ (1 + κ)/2 + v/ℓ`, and
   lower-bounds `⟨S|A^S|S⟩ ≥ (1 + 3κ)/2 - 15κ^2/4 - 5κ/ℓ` using the 15-matching bound on zero-sum
   6-tuples.
-* **Flagship Lemma 5.1 (`strongWeight_not_isStrongYes_le`) and concrete specialization
+* **Flagship Lemma 7.3 (`strongWeight_not_isStrongYes_le`) and concrete specialization
   (`strongWeight_not_isStrongYes_concrete_le`):** at `κ = 1/10`, `ρ = 1/1000`, `500 ≤ ℓ`,
   `100 * v ≤ ℓ`, `(symIndicator s, strongUSet u)` is a `(57/100, 59/100, v)`-strong yes instance
   except with probability at most `ℓ^6 / 2^n + 2 ℓ^2 exp(-2^n / (2000000 ℓ^2))`.
@@ -42,7 +44,7 @@ Zhandry][BostanciHaferkampNirkheZhandry2026], Section 5 (Lemma 5.1 / `lem:strong
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 5
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 7
 -/
 
 public section
@@ -53,7 +55,7 @@ open Finset Matrix Cslib.BitString Cslib.Quantum Cslib.Quantum.CompressedOracle
 open Cslib.Quantum.CompressedOracle.SecondQuantization Cslib.Probability
 open scoped BigOperators InnerProductSpace
 
-/-! ### Good multisets and Claim 5.1 -/
+/-! ### Good multisets and Claim 7.5 -/
 
 section GoodMultisets
 
@@ -64,33 +66,18 @@ section GoodMultisets
 /-- Polarity-aligned `U` set associated with a table `u : BitString n → Bool` drawn from
 `strongWeightU κ n ℓ s`: `y ∈ strongUSet u ↔ u y = false`, which occurs independently with
 probability `1 - strongProb κ n ℓ s y = 1 - exp(-κ γ_y^{(S)}) / 2`
-([BostanciHaferkampNirkheZhandry2026], Definition 5.1). -/
+([BostanciHaferkampNirkheZhandry2026], Definition 7.2 / `def:def-of-strong-dist`). -/
 @[expose] def strongUSet {n : ℕ} (u : BitString n → Bool) (y : BitString n) : Bool :=
   !u y
 
 /-- A tuple `f : Fin ℓ → BitString n` is *good* if no nonempty subset of 2, 4, or 6 distinct
-indices sums to `0^n` ([BostanciHaferkampNirkheZhandry2026], proof of Lemma 5.1). -/
+indices sums to `0^n` ([BostanciHaferkampNirkheZhandry2026], Section 7, proof of Lemma 7.3). -/
 private def IsGoodTuple {n ℓ : ℕ} (f : Fin ℓ → BitString n) : Prop :=
   ∀ T : Finset (Fin ℓ), (T.card = 2 ∨ T.card = 4 ∨ T.card = 6) → ∑ i ∈ T, f i ≠ 0
 
 /-- A multiset `s : Sym (BitString n) ℓ` is *good* if it is represented by a good tuple. -/
 private def IsGoodSym {n ℓ : ℕ} (s : Sym (BitString n) ℓ) : Prop :=
   ∃ f : Fin ℓ → BitString n, tupleToSym f = s ∧ IsGoodTuple f
-
-private theorem bitString_add_self {n : ℕ} (x : BitString n) : x + x = 0 := by
-  funext i
-  simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor]
-  cases x i <;> rfl
-
-private theorem bitString_add_eq_zero_iff {n : ℕ} (x y : BitString n) : x + y = 0 ↔ x = y := by
-  constructor
-  · intro h
-    funext i
-    have hi := congrFun h i
-    simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor] at hi
-    cases hx : x i <;> cases hy : y i <;> simp_all
-  · rintro rfl
-    exact bitString_add_self x
 
 /-- Element membership in `tupleToSym f` is equivalent to lying in the range of `f`. -/
 private theorem mem_tupleToSym_iff {n ℓ : ℕ} (f : Fin ℓ → BitString n) (x : BitString n) :
@@ -112,7 +99,7 @@ private theorem IsGoodTuple.injective {n ℓ : ℕ} {f : Fin ℓ → BitString n
   by_contra hne
   have hT : ({i, j} : Finset (Fin ℓ)).card = 2 := Finset.card_pair hne
   have hsum : ∑ k ∈ ({i, j} : Finset (Fin ℓ)), f k = 0 := by
-    rw [Finset.sum_pair hne, hij, bitString_add_self]
+    rw [Finset.sum_pair hne, hij, BitString.add_self]
   exact hf {i, j} (Or.inl hT) hsum
 
 private theorem fockOcc_tupleToSym_of_injective {n ℓ : ℕ} {f : Fin ℓ → BitString n}
@@ -198,7 +185,7 @@ private theorem card_filter_sum_eq_zero_mul {n ℓ : ℕ} {T : Finset (Fin ℓ)}
     refine Finset.card_bij (fun f _ => Function.update f i₀ (f i₀ + c)) ?_ ?_ ?_
     · intro f hf
       simp only [mem_filter, mem_univ, true_and] at hf ⊢
-      rw [hupd_sum, hf, bitString_add_self]
+      rw [hupd_sum, hf, BitString.add_self]
     · intro f₁ _ f₂ _ heq
       funext i
       by_cases hi : i = i₀
@@ -206,7 +193,7 @@ private theorem card_filter_sum_eq_zero_mul {n ℓ : ℕ} {T : Finset (Fin ℓ)}
         have h0 := congrFun heq i₀
         simp only [Function.update_self] at h0
         have hadd := congrArg (· + c) h0
-        simpa only [add_assoc, bitString_add_self, add_zero] using hadd
+        simpa only [add_assoc, BitString.add_self, add_zero] using hadd
       · have h0 := congrFun heq i
         simpa only [Function.update_of_ne hi] using h0
     · intro g hg
@@ -251,8 +238,8 @@ private theorem choose_two_four_six_le (ℓ : ℕ) :
     have hp4 : ℓ ^ 4 ≤ ℓ ^ 6 := Nat.pow_le_pow_right hℓ1 (by norm_num)
     omega
 
-/-- **Claim 5.1**: under `strongWeightS n ℓ`, the probability that `S` is not good is at most
-`ℓ^6 / 2^n` ([BostanciHaferkampNirkheZhandry2026], proof of Lemma 5.1). -/
+/-- **Claim 7.5**: under `strongWeightS n ℓ`, the probability that `S` is not good is at most
+`ℓ^6 / 2^n` ([BostanciHaferkampNirkheZhandry2026], Claim 7.5). -/
 private theorem sum_strongWeightS_not_isGoodSym_le (n ℓ : ℕ) :
     ∑ s : Sym (BitString n) ℓ,
       (by classical exact if ¬IsGoodSym s then strongWeightS n ℓ s else 0) ≤
@@ -331,7 +318,7 @@ private theorem sum_strongWeightS_not_isGoodSym_le (n ℓ : ℕ) :
 
 end GoodMultisets
 
-/-! ### Entrywise Hoeffding concentration and quadratic-form perturbation (Claims 5.2–5.3) -/
+/-! ### Entrywise Hoeffding concentration and quadratic-form perturbation (Claims 7.6–7.7) -/
 
 section EntryConcentration
 
@@ -471,8 +458,8 @@ private theorem sum_strongWeightU_entry_dev_le {κ ρ' : ℝ} (hκ : 0 ≤ κ) (
     nlinarith [sq_nonneg ρ', pow_pos (by norm_num : (0 : ℝ) < 2) n]
   exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr hexp) (by norm_num)
 
-/-- **Claim 5.2**: union-bounded entrywise Hoeffding concentration over all pairs `(x, x') ∈ s × s`
-([BostanciHaferkampNirkheZhandry2026], Claim 5.2). -/
+/-- **Claim 7.6**: union-bounded entrywise Hoeffding concentration over all pairs `(x, x') ∈ s × s`
+([BostanciHaferkampNirkheZhandry2026], Claim 7.6 / `claim:expectedMentries`). -/
 private theorem sum_strongWeightU_exists_entry_dev_le {κ ρ' : ℝ} (hκ : 0 ≤ κ) (hρ' : 0 ≤ ρ')
     (n ℓ : ℕ) (s : Sym (BitString n) ℓ) :
     ∑ u : BitString n → Bool,
@@ -579,9 +566,10 @@ private theorem abs_re_inner_le_of_entry_le {n : ℕ} (Sfin : Finset (BitString 
     _ ≤ c * ((Sfin.card : ℝ) * ‖ψ‖ ^ 2) := by gcongr
     _ = c * (Sfin.card : ℝ) * ‖ψ‖ ^ 2 := by ring
 
-/-- **Claim 5.3** (quadratic-form perturbation): if every `(x, x') ∈ s × s` entry of `M^{s, u}`
+/-- **Claim 7.7** (quadratic-form perturbation): if every `(x, x') ∈ s × s` entry of `M^{s, u}`
 lies within `ρ / ℓ` of `M^s`, then for every subset `Δ ⊆ s` and unit vector `ψ`,
-`Re ⟨ψ, M^{Δ, u} ψ⟩` is within `ρ` of `Re ⟨ψ, Π_Δ M^s Π_Δ ψ⟩`. -/
+`Re ⟨ψ, M^{Δ, u} ψ⟩` is within `ρ` of `Re ⟨ψ, Π_Δ M^s Π_Δ ψ⟩`
+([BostanciHaferkampNirkheZhandry2026], Claim 7.7 / `claim:expectedMeigenvalue`). -/
 private theorem abs_forrelation_sub_expected_le {κ ρ : ℝ} (hρ : 0 ≤ ρ) {n ℓ : ℕ} (hℓ : 0 < ℓ)
     (s : Sym (BitString n) ℓ) (u : BitString n → Bool)
     (hdev : ∀ x ∈ s, ∀ x' ∈ s,
@@ -664,36 +652,9 @@ private theorem abs_forrelation_sub_expected_le {κ ρ : ℝ} (hρ : 0 ≤ ρ) {
 
 end EntryConcentration
 
-/-! ### PSD sandwich `A^S ≼ M^S ≼ B^S` (Claim 5.4) and good-`S` bounds -/
+/-! ### PSD sandwich `A^S ≼ M^S ≼ B^S` (Claim 7.8) and good-`S` bounds -/
 
 section PSDSandwich
-
-/-- Elementary exponential sandwich `1 - z ≤ exp(-z) ≤ 1 - z + z^2 / 2` for `z ≥ 0`. -/
-private theorem exp_neg_sandwich {z : ℝ} (hz : 0 ≤ z) :
-    1 - z ≤ Real.exp (-z) ∧ Real.exp (-z) ≤ 1 - z + z ^ 2 / 2 := by
-  refine ⟨by linarith [Real.add_one_le_exp (-z)], ?_⟩
-  let g : ℝ → ℝ := fun t => 1 - t + t ^ 2 / 2 - Real.exp (-t)
-  have hderiv (t : ℝ) : HasDerivAt g (-1 + t + Real.exp (-t)) t := by
-    have h1 : HasDerivAt (fun x : ℝ => (1 : ℝ) - x) (0 - 1) t :=
-      (hasDerivAt_const t (1 : ℝ)).sub (hasDerivAt_id t)
-    have h2 : HasDerivAt (fun x : ℝ => x ^ 2 / 2) ((2 : ℝ) * t ^ (2 - 1) / 2) t :=
-      (hasDerivAt_pow 2 t).div_const 2
-    have h3 : HasDerivAt (fun x : ℝ => Real.exp (-x)) (Real.exp (-t) * (-1)) t :=
-      (Real.hasDerivAt_exp (-t)).comp t (hasDerivAt_id t).neg
-    convert (h1.add h2).sub h3 using 1
-    ring
-  have hmono : MonotoneOn g (Set.Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun t _ => (hderiv t).continuousAt.continuousWithinAt)
-      (fun t _ => (hderiv t).differentiableAt.differentiableWithinAt)
-      (fun t _ => by
-        rw [(hderiv t).deriv]
-        linarith [Real.add_one_le_exp (-t)])
-  have h0 : g 0 ≤ g z := hmono Set.self_mem_Ici hz hz
-  dsimp only [g] at h0
-  simp only [sub_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_div, add_zero,
-    neg_zero, Real.exp_zero, sub_self] at h0
-  linarith
 
 /-- Quadratic-form identity `Re ⟨φ, H D H φ⟩ = ∑ y, d y * ‖(H φ)_y‖^2` for real diagonal `D`. -/
 private theorem re_inner_hadamardN_diagonal_hadamardN {n : ℕ} (d : BitString n → ℝ)
@@ -714,8 +675,9 @@ private theorem re_inner_hadamardN_diagonal_hadamardN {n : ℕ} (d : BitString n
   rw [hmul, ← Complex.ofReal_mul, Complex.ofReal_re]
   rfl
 
-/-- **Claim 5.4** (PSD sandwich in quadratic-form shape): for any `κ ≥ 0`, `s`, `Δ ⊆ s`, and `ψ`,
-`Re ⟨ψ, Π_Δ A^s Π_Δ ψ⟩ ≤ Re ⟨ψ, Π_Δ M^s Π_Δ ψ⟩ ≤ Re ⟨ψ, Π_Δ B^s Π_Δ ψ⟩`. -/
+/-- **Claim 7.8** (PSD sandwich in quadratic-form shape): for any `κ ≥ 0`, `s`, `Δ ⊆ s`, and `ψ`,
+`Re ⟨ψ, Π_Δ A^s Π_Δ ψ⟩ ≤ Re ⟨ψ, Π_Δ M^s Π_Δ ψ⟩ ≤ Re ⟨ψ, Π_Δ B^s Π_Δ ψ⟩`
+([BostanciHaferkampNirkheZhandry2026], Claim 7.8 / `claim:psdsandwich`). -/
 private theorem re_inner_psd_sandwich {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ : ℕ) (s : Sym (BitString n) ℓ)
     (Δ : BitString n → Bool) (hΔ : ∀ x, Δ x = true → symIndicator s x = true)
     (ψ : EuclideanSpace ℂ (BitString n)) :
@@ -770,14 +732,15 @@ private theorem re_inner_psd_sandwich {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ : ℕ) 
   rw [hM, hquad dA, hquad (fun y => 1 - strongProb κ n ℓ s y), hquad dB]
   constructor
   · refine Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
-    have hsw := (exp_neg_sandwich (mul_nonneg hκ (gammaWeight_nonneg n ℓ s y))).2
+    have hsw := Real.exp_neg_le_one_sub_add_sq_div_two
+      (mul_nonneg hκ (gammaWeight_nonneg n ℓ s y))
     dsimp only [dA, strongProb]
     have hsq : (κ * gammaWeight n ℓ s y) ^ 2 = κ ^ 2 * (gammaWeight n ℓ s y) ^ 2 := by ring
     have hneg : -(κ * gammaWeight n ℓ s y) = -κ * gammaWeight n ℓ s y := by ring
     rw [hneg] at hsw
     nlinarith [hsq]
   · refine Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
-    have hsw := (exp_neg_sandwich (mul_nonneg hκ (gammaWeight_nonneg n ℓ s y))).1
+    have hsw := Real.add_one_le_exp (-(κ * gammaWeight n ℓ s y))
     dsimp only [dB, strongProb]
     have hneg : -(κ * gammaWeight n ℓ s y) = -κ * gammaWeight n ℓ s y := by ring
     rw [hneg] at hsw
@@ -792,24 +755,6 @@ private theorem gammaWeight_tupleToSym_eq {n ℓ : ℕ} (hℓ : 0 < ℓ) (f : Fi
   congr 2
   have h := sum_tuple_eq_sum_fockOcc f (fun x => signVal (x ⬝ᵥ y))
   simpa only [nsmul_eq_mul] using h.symm
-
-/-- XOR sum over a symmetric difference of finite index sets equals the sum of the two sums. -/
-private theorem sum_symmDiff_bitString {n ℓ : ℕ} (f : Fin ℓ → BitString n)
-    (A B : Finset (Fin ℓ)) :
-    (∑ k ∈ A, f k) + (∑ k ∈ B, f k) = ∑ k ∈ symmDiff A B, f k := by
-  have hA : ∑ k ∈ A, f k = (∑ k ∈ A \ B, f k) + ∑ k ∈ A ∩ B, f k := by
-    have h := Finset.sum_sdiff (f := f) (Finset.inter_subset_left (s₁ := A) (s₂ := B))
-    rw [Finset.sdiff_inter_self_left] at h
-    exact h.symm
-  have hB : ∑ k ∈ B, f k = (∑ k ∈ B \ A, f k) + ∑ k ∈ A ∩ B, f k := by
-    have h := Finset.sum_sdiff (f := f) (Finset.inter_subset_right (s₁ := A) (s₂ := B))
-    rw [Finset.sdiff_inter_self_right] at h
-    exact h.symm
-  have hcancel : ∀ u v w : BitString n, (u + w) + (v + w) = u + v := fun u v w => by
-    funext r
-    simp only [Pi.add_apply, Bool.add_eq_xor]
-    cases u r <;> cases v r <;> cases w r <;> rfl
-  rw [hA, hB, hcancel, symmDiff_def, Finset.sum_union disjoint_sdiff_sdiff]
 
 /-- Expansion of the Fourier sum defining `(B^s)_{f a, f b}`. -/
 private theorem matrixB_fourier_sum {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ) (f : Fin ℓ → BitString n)
@@ -860,12 +805,13 @@ private theorem good_four_sum_iff {n ℓ : ℕ} {f : Fin ℓ → BitString n} (h
     by_contra hnot
     by_cases hij : i = j
     · subst hij
-      rw [add_assoc, bitString_add_self, add_zero, bitString_add_eq_zero_iff] at h0
-      exact hab (hf.injective h0)
+      rw [add_assoc, BitString.add_self, add_zero] at h0
+      exact hab (hf.injective (by simpa using congrArg (· + f b) h0))
     · let T : Finset (Fin ℓ) := symmDiff ({a, b} : Finset (Fin ℓ)) ({i, j} : Finset (Fin ℓ))
       have hTsum : ∑ k ∈ T, f k = 0 := by
-        rw [← sum_symmDiff_bitString, Finset.sum_pair hab, Finset.sum_pair hij, ← add_assoc]
-        exact h0
+        rw [← sum_bitString_eq_iff_sum_symmDiff_eq_zero, Finset.sum_pair hab, Finset.sum_pair hij]
+        have h1 : f a + f b + (f i + f j) = 0 := by rwa [← add_assoc]
+        simpa using congrArg (· + (f i + f j)) h1
       have hinter : (({a, b} : Finset (Fin ℓ)) ∩ {i, j}).card ≤ 1 := by
         by_contra hgt
         have hle : (({a, b} : Finset (Fin ℓ)) ∩ {i, j}).card ≤ 2 :=
@@ -918,16 +864,16 @@ private theorem matrixB_apply_good {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ) {f 
   by_cases hab : a = b
   · subst hab
     have hdiag (i j : Fin ℓ) : (f a + f a + f i + f j = 0) ↔ i = j := by
-      rw [bitString_add_self, zero_add, bitString_add_eq_zero_iff]
-      exact ⟨fun h => hf.injective h, fun h => h ▸ rfl⟩
+      refine ⟨fun h => hf.injective ?_, fun h => by simp [h]⟩
+      rw [BitString.add_self, zero_add] at h
+      simpa using congrArg (· + f j) h
     simp_rw [hdiag]
-    rw [bitString_add_self, ite_eq_left rfl]
+    rw [BitString.add_self, ite_eq_left rfl]
     simp only [↓reduceIte, Finset.sum_ite_eq, mem_univ, Finset.sum_const, Finset.card_univ,
       Fintype.card_fin, nsmul_eq_mul]
     field_simp [h2pos.ne', hℓpos.ne']
-  · have hne : f a + f b ≠ 0 := by
-      rw [ne_eq, bitString_add_eq_zero_iff]
-      exact fun h => hab (hf.injective h)
+  · have hne : f a + f b ≠ 0 :=
+      fun h => hab (hf.injective (by simpa using congrArg (· + f b) h))
     rw [ite_eq_right hab, ite_eq_right hne, mul_zero, zero_add]
     have hcount :
         (∑ i : Fin ℓ, ∑ j : Fin ℓ, if f a + f b + f i + f j = 0 then (2 : ℝ) ^ n else 0) =
@@ -1051,7 +997,7 @@ private theorem re_inner_matrixB_eq {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ) {f
   rw [h1, h2, Complex.ofReal_re]
 
 /-- Upper bound on the `B^s` quadratic form restricted to `Δ ⊆ s` of size `≤ v`
-([BostanciHaferkampNirkheZhandry2026], Eq. (1965)). -/
+([BostanciHaferkampNirkheZhandry2026], Section 7, proof of Lemma 7.3). -/
 private theorem re_inner_matrixB_le {κ : ℝ} (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) {n ℓ v : ℕ} (hℓ : 0 < ℓ)
     {s : Sym (BitString n) ℓ} (hs : IsGoodSym s) (Δ : BitString n → Bool)
     (hΔ : ∀ x, Δ x = true → symIndicator s x = true)
@@ -1295,7 +1241,7 @@ private theorem even_of_sum_six_eq_zero {n ℓ : ℕ} {f : Fin ℓ → BitString
         · have hm' : ¬Odd (m + 1) := by
             obtain ⟨r, rfl⟩ := hm
             exact Nat.not_odd_iff_even.mpr ⟨r + 1, by omega⟩
-          rw [ite_eq_left hm, ite_eq_right hm', bitString_add_self]
+          rw [ite_eq_left hm, ite_eq_right hm', BitString.add_self]
         · have hm' : Odd (m + 1) := by
             obtain ⟨r, hr⟩ := Nat.not_odd_iff_even.mp hm
             exact ⟨r, by omega⟩
@@ -1511,7 +1457,7 @@ private theorem re_inner_matrixB_uniformSupportState {κ : ℝ} {n ℓ : ℕ} (h
   ring
 
 /-- Lower bound on `⟨S|A^s|S⟩` for a good multiset `s` using the uniform witness `|S⟩`
-([BostanciHaferkampNirkheZhandry2026], Eq. (1999)). -/
+([BostanciHaferkampNirkheZhandry2026], Section 7, proof of Lemma 7.3). -/
 private theorem exists_unit_re_inner_matrixA_ge {κ : ℝ} (hκ0 : 0 ≤ κ) {n ℓ : ℕ} (hℓ : 0 < ℓ)
     {s : Sym (BitString n) ℓ} (hs : IsGoodSym s) :
     let dA : BitString n → ℝ := fun y =>
@@ -1566,7 +1512,7 @@ private theorem exists_unit_re_inner_matrixA_ge {κ : ℝ} (hκ0 : 0 ≤ κ) {n 
 
 end PSDSandwich
 
-/-! ### Flagship Lemma 5.1 (`lem:strong-instance`) and concrete specialization -/
+/-! ### Flagship Lemma 7.3 (`lem:strong-instance`) and concrete specialization -/
 
 section StrongYesLemma
 
@@ -1591,10 +1537,10 @@ private theorem isStrongYes_of_isGood_and_dev {n ℓ v : ℕ} (hℓ : 0 < ℓ) {
     have hpert := abs_forrelation_sub_expected_le hρ hℓ s u hdev Δ hsub ψ hψ
     linarith [(abs_le.mp hpert).2]
 
-/-- **Lemma 5.1 (`lem:strong-instance`)**: for `κ ∈ [0, 1]`, `ρ ≥ 0`, and `ℓ ≥ 1`, a pair
+/-- **Lemma 7.3 (`lem:strong-instance`)**: for `κ ∈ [0, 1]`, `ρ ≥ 0`, and `ℓ ≥ 1`, a pair
 `(symIndicator s, strongUSet u)` sampled from `strongWeight κ n ℓ` is a `(t₁, t₂, v)`-strong yes
 instance except with probability at most `ℓ^6 / 2^n + 2 ℓ^2 exp(-ρ^2 2^n / (2 ℓ^2))`
-([BostanciHaferkampNirkheZhandry2026], Lemma 5.1). -/
+([BostanciHaferkampNirkheZhandry2026], Lemma 7.3). -/
 theorem strongWeight_not_isStrongYes_le {n ℓ v : ℕ} (hℓ : 0 < ℓ) {κ ρ : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hρ : 0 ≤ ρ) :
     let t₁ : ℝ := (1 + κ) / 2 + (v : ℝ) / (ℓ : ℝ) + ρ
@@ -1695,8 +1641,8 @@ theorem strongWeight_not_isStrongYes_le {n ℓ v : ℕ} (hℓ : 0 < ℓ) {κ ρ 
         linarith [sum_strongWeightS_not_isGoodSym_le n ℓ]
     _ = _ := by rw [one_mul]
 
-/-- Concrete `(57/100, 59/100, v)` specialization of Lemma 5.1 at `κ = 1/10`, `ρ = 1/1000`,
-`500 ≤ ℓ`, and `100 * v ≤ ℓ` ([BostanciHaferkampNirkheZhandry2026], Section 5). -/
+/-- Concrete `(57/100, 59/100, v)` specialization of Lemma 7.3 at `κ = 1/10`, `ρ = 1/1000`,
+`500 ≤ ℓ`, and `100 * v ≤ ℓ` ([BostanciHaferkampNirkheZhandry2026], Section 7). -/
 theorem strongWeight_not_isStrongYes_concrete_le {n ℓ v : ℕ} (hℓ : 500 ≤ ℓ) (hv : 100 * v ≤ ℓ) :
     ∑ s : Sym (BitString n) ℓ, ∑ u : BitString n → Bool,
       (by classical exact
@@ -1747,7 +1693,7 @@ theorem strongWeight_not_isStrongYes_concrete_le {n ℓ v : ℕ} (hℓ : 500 ≤
       (2 : ℝ) ^ n / (2000000 * (ℓ : ℝ) ^ 2) := by ring
   simpa only [t₁, t₂, heq] using hlem
 
-/-- Concrete non-vacuity check: at `n = 100`, `ℓ = 500`, `v = 5`, Lemma 5.1's failure-probability
+/-- Concrete non-vacuity check: at `n = 100`, `ℓ = 500`, `v = 5`, Lemma 7.3's failure-probability
 upper bound is strictly less than `1`, witnessing that strong yes instances exist with positive
 weight under `strongWeight (1 / 10) 100 500`. -/
 private example :

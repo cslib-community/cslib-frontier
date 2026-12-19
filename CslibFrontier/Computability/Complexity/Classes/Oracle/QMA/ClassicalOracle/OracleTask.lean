@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.OperatorBound
 public import CslibFrontier.Foundations.Quantum.HadamardTransform
+public import Mathlib.Analysis.Matrix.PosDef
+import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.OperatorBound
 import CslibFrontier.Foundations.Quantum.TableRegister
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -20,7 +21,7 @@ import Mathlib.Tactic.Ring
 
 This module defines the Spectral Forrelation operators, promise predicates, and classical-oracle
 language encoding of [Bostanci, Haferkamp, Nirkhe, and
-Zhandry][BostanciHaferkampNirkheZhandry2026], Sections 2.4, 5, and 12:
+Zhandry][BostanciHaferkampNirkheZhandry2026], Sections 5.4, 7, and 14:
 
 * **Spectral Forrelation operators (`indicatorProj`, `forrelationOp`,
   `spectralForrelationMatrix`):** for Boolean indicator functions `S, U : BitString n → Bool`, the
@@ -50,7 +51,7 @@ Zhandry][BostanciHaferkampNirkheZhandry2026], Sections 2.4, 5, and 12:
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 2.4, 5, and 12
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 5.4, 7, and 14
 -/
 
 public section
@@ -157,18 +158,18 @@ theorem spectralForrelationMatrix_apply {n : ℕ} (S U : BitString n → Bool) (
   cases S x <;> cases S x' <;> simp
 
 /-- `(S, U)` is at least `t`-spectrally Forrelated if `‖Π_U H^{⊗ n} Π_S‖^2 ≥ t`
-([BostanciHaferkampNirkheZhandry2026], Section 2.4). -/
+([BostanciHaferkampNirkheZhandry2026], Section 5.4 / Definition 5.7). -/
 @[expose] def IsAtLeastForrelated {n : ℕ} (t : ℝ) (S U : BitString n → Bool) : Prop :=
   ∃ ψ : EuclideanSpace ℂ (BitString n), ‖ψ‖ = 1 ∧ t ≤ ‖(forrelationOp S U).toEuclideanLin ψ‖ ^ 2
 
 /-- `(S, U)` is at most `t`-spectrally Forrelated if `‖Π_U H^{⊗ n} Π_S‖^2 ≤ t`
-([BostanciHaferkampNirkheZhandry2026], Section 2.4). -/
+([BostanciHaferkampNirkheZhandry2026], Section 5.4 / Definition 5.7). -/
 @[expose] def IsAtMostForrelated {n : ℕ} (t : ℝ) (S U : BitString n → Bool) : Prop :=
   ∀ ψ : EuclideanSpace ℂ (BitString n), ‖ψ‖ = 1 → ‖(forrelationOp S U).toEuclideanLin ψ‖ ^ 2 ≤ t
 
 /-- `(S, U)` is a `(t₁, t₂, v)`-strong yes instance if `(S, U)` is at least `t₂`-spectrally
 Forrelated and every subset `Δ ⊆ S` of size at most `v` is at most `t₁`-spectrally Forrelated with
-`U` ([BostanciHaferkampNirkheZhandry2026], Definition 5.1). -/
+`U` ([BostanciHaferkampNirkheZhandry2026], Definition 7.1). -/
 @[expose] def IsStrongYesInstance {n : ℕ} (t₁ t₂ : ℝ) (v : ℕ) (S U : BitString n → Bool) : Prop :=
   IsAtLeastForrelated t₂ S U ∧
     ∀ Δ : BitString n → Bool,
@@ -230,7 +231,7 @@ open Classical in
 
 /-- Promise condition for a classical Spectral Forrelation oracle: at every length `n ≥ 1`, the
 pair `(oracleS A n, oracleU A n)` is either at least `59/100`- or at most `57/100`-spectrally
-Forrelated ([BostanciHaferkampNirkheZhandry2026], Section 12). -/
+Forrelated ([BostanciHaferkampNirkheZhandry2026], Section 14). -/
 @[expose] def IsSpectralForrelationOracle (A : Set (List Bool)) : Prop :=
   ∀ n : ℕ, 1 ≤ n →
     IsAtLeastForrelated (59 / 100) (oracleS A n) (oracleU A n) ∨

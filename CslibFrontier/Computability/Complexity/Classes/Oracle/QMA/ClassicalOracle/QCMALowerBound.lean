@@ -18,15 +18,17 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Superpolynomial Classical-Witness Lower Bound for Spectral Forrelation (Section 12)
+# Superpolynomial Classical-Witness Lower Bound for Spectral Forrelation (Section 14)
 
 This module instantiates the parameter hierarchy of
-[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Section 12,
+[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Section 14,
 combining:
 
-* the coherent `U`-only cumulative sampler reduction (`SamplerReduction.lean`, Theorem 4.2),
-* the Strong-Yes concentration lemma (`StrongYes.lean`, Lemma 5.1), and
-* the Layer-A bosonic second-quantization sampling upper bound (`SamplingBound.lean`, Theorem 7.1),
+* the coherent `U`-only cumulative sampler reduction (`SamplerReduction.lean`, Theorem 6.2 /
+  `thm:formal-removal-of-S`),
+* the Strong-Yes concentration lemma (`StrongYes.lean`, Lemma 7.3 / `lem:strong-instance`), and
+* the Layer-A bosonic second-quantization sampling upper bound (`SamplingBound.lean`, Theorem 9.1 /
+  `thm:big-upper-bound-thm`),
 
 to prove that every polynomial-time uniform unitary-oracle verifier family `V` using classical
 witnesses fails to decide the Spectral Forrelation promise problem on infinitely many lengths `n`.
@@ -37,12 +39,12 @@ witnesses fails to decide the Spectral Forrelation promise problem on infinitely
   `V : UniformUnitaryOracleVerifierFamily`, background classical oracle `A₀`, and bound `B`, there
   exists `n > B` (`1 ≤ n`) and a promise-satisfying pair `(S, U)` at length `n` on which `V` fails
   either `2/3`-completeness or `1/3`-soundness over all classical witnesses
-  ([BostanciHaferkampNirkheZhandry2026], Theorem 12.1).
+  ([BostanciHaferkampNirkheZhandry2026], Theorem 14.1 / `thm:qcma-lower-bound`).
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 12
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 14
 -/
 
 public section
@@ -238,7 +240,7 @@ private theorem strongWeight_not_isStrongYes_le_half {k v : ℕ} (hk : 1 ≤ k)
 
 end ParamBounds
 
-/-! ### Asymptotic contradiction and Theorem 12.1 -/
+/-! ### Asymptotic contradiction and Theorem 14.1 -/
 
 section AsymptoticContradiction
 
@@ -629,10 +631,10 @@ private theorem expected_sampler_lower_bound {k : ℕ} (hk1 : 1 ≤ k)
         · exact mul_le_mul_of_nonneg_left (hgood s u hs) (strongWeight_nonneg (by norm_num) ..)
         · exact mul_nonneg (strongWeight_nonneg (by norm_num) ..) (sq_nonneg _)
 
-/-- **Theorem 12.1 (`thm:main` / `QCMA` Lower Bound)**: for every polynomial-time uniform
-unitary-oracle verifier family `V`, background oracle `A₀`, and bound `B`, there exists a length
-`n > B` (`1 ≤ n`) and a promise-satisfying pair `(S, U)` at length `n` that defeats `V` on all
-classical witnesses ([BostanciHaferkampNirkheZhandry2026], Theorem 12.1). -/
+/-- **Theorem 14.1 (`thm:qcma-lower-bound` / `QCMA` Lower Bound)**: for every polynomial-time
+uniform unitary-oracle verifier family `V`, background oracle `A₀`, and bound `B`, there exists a
+length `n > B` (`1 ≤ n`) and a promise-satisfying pair `(S, U)` at length `n` that defeats `V` on
+all classical witnesses ([BostanciHaferkampNirkheZhandry2026], Theorem 14.1). -/
 theorem exists_forrelation_defeating_qcma (V : UniformUnitaryOracleVerifierFamily)
     (A₀ : Set (List Bool)) (B : ℕ) :
     ∃ n : ℕ, B < n ∧ 1 ≤ n ∧

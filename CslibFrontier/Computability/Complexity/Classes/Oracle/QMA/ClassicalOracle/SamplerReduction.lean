@@ -14,10 +14,10 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Coherent Cumulative `U`-Only Sampler (Section 4.2)
+# Coherent Cumulative `U`-Only Sampler (Section 6.2)
 
 This module constructs the coherent `v`-round `U`-only cumulative sampler `CumulativeSampler` of
-[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Section 4,
+[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Section 6,
 compiling a classical-witness `(S, U)` verifier (via `CircuitCompile`) into a `(v * T + 1)`-query
 `u`-only quantum algorithm that outputs `v` distinct elements of `s` with probability at least
 `2 ^ (-q) * (1 / (36 * T ^ 2)) ^ v`.
@@ -30,12 +30,12 @@ compiling a classical-witness `(S, U)` verifier (via `CircuitCompile`) into a `(
 * `Cslib.Complexity.ClassicalOracleQMA.cumulative_sampler_lower_bound`: coherent `v`-round
   `U`-only cumulative sampler making `v * T + 1` phase queries to `u` and outputting `v` distinct
   elements of `s` with probability at least `2 ^ (-q) * (1 / (36 * T ^ 2)) ^ v`
-  ([BostanciHaferkampNirkheZhandry2026], Theorem 4.2).
+  ([BostanciHaferkampNirkheZhandry2026], Theorem 6.2 / `thm:formal-removal-of-S`).
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 4
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 6
 -/
 
 public section
@@ -48,49 +48,64 @@ open scoped BigOperators ComplexOrder InnerProductSpace
 
 section CumulativeSampler
 
-/-- Non-query workspace of the coherent `v`-round cumulative sampler: active circuit register `z`,
-classical witness `w`, stop-query schedule `J`, recorded guesses `g`, and stashed round states
-`tr`. -/
-abbrev CumWork (n m q T v : ℕ) :=
-  (Fin m → Bool) × (Fin q → Bool) × (Fin v → Fin T) ×
-  (Fin v → BitString n) × (Fin v → SUState n m)
+/-- Non-query workspace of the coherent `v`-round cumulative sampler holding the active circuit
+register, classical witness, stop-query schedule, recorded guesses, and stashed round states. -/
+structure CumWork (n m q T v : ℕ) where
+  /-- Active `m`-qubit circuit register. -/
+  circuit : Fin m → Bool
+  /-- Classical witness register (`q` bits). -/
+  witness : Fin q → Bool
+  /-- Per-round stop-query schedule `J : Fin v → Fin T`. -/
+  stopTimes : Fin v → Fin T
+  /-- Recorded `n`-bit guesses `g : Fin v → BitString n`. -/
+  guesses : Fin v → BitString n
+  /-- Stashed active `SUState` registers from completed rounds. -/
+  trash : Fin v → SUState n m
+  deriving DecidableEq
+
+/-- Canonical `Fintype` instance on `CumWork` transported from the underlying 5-tuple. -/
+instance instFintypeCumWork (n m q T v : ℕ) : Fintype (CumWork n m q T v) :=
+  Fintype.ofEquiv
+    ((Fin m → Bool) × (Fin q → Bool) × (Fin v → Fin T) ×
+      (Fin v → BitString n) × (Fin v → SUState n m))
+    { toFun := fun ⟨z, w, J, g, tr⟩ => ⟨z, w, J, g, tr⟩
+      invFun := fun ⟨z, w, J, g, tr⟩ => (z, w, J, g, tr)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- Full Hilbert-space basis of the coherent cumulative sampler (`(Bool × BitString n) × W`). -/
 abbrev CumState (n m q T v : ℕ) := (Bool × BitString n) × CumWork n m q T v
 
-/-- History tuple `(w, J, g, tr)` held alongside the active `SUState n m`. -/
-private abbrev CumHist (n m q T v : ℕ) :=
-  (Fin q → Bool) × (Fin v → Fin T) × (Fin v → BitString n) × (Fin v → SUState n m)
+/-- History record `(witness, stopTimes, guesses, trash)` held alongside the active `SUState`. -/
+private structure CumHist (n m q T v : ℕ) where
+  witness : Fin q → Bool
+  stopTimes : Fin v → Fin T
+  guesses : Fin v → BitString n
+  trash : Fin v → SUState n m
+  deriving DecidableEq
 
-/-- Local `DecidableEq` instance for `CumHist`, avoiding `synthInstance.maxSize` cutoffs on
-nested product/function types. -/
-private instance instDecidableEqCumHist (n m q T v : ℕ) : DecidableEq (CumHist n m q T v) :=
-  @instDecidableEqProd _ _ inferInstance
-    (@instDecidableEqProd _ _ inferInstance
-      (@instDecidableEqProd _ _ inferInstance inferInstance))
+private def cumHistEquiv (n m q T v : ℕ) :
+    CumHist n m q T v ≃
+      (Fin q → Bool) × (Fin v → Fin T) × (Fin v → BitString n) × (Fin v → SUState n m) where
+  toFun := fun ⟨w, J, g, tr⟩ => (w, J, g, tr)
+  invFun := fun ⟨w, J, g, tr⟩ => ⟨w, J, g, tr⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
 
-/-- Canonical `DecidableEq` instance for `CumWork`. -/
-instance instDecidableEqCumWork (n m q T v : ℕ) : DecidableEq (CumWork n m q T v) :=
-  @instDecidableEqProd _ _ inferInstance
-    (@instDecidableEqProd _ _ inferInstance
-      (@instDecidableEqProd _ _ inferInstance
-        (@instDecidableEqProd _ _ inferInstance inferInstance)))
-
-/-- Canonical `DecidableEq` instance for `CumState`. -/
-instance instDecidableEqCumState (n m q T v : ℕ) : DecidableEq (CumState n m q T v) :=
-  @instDecidableEqProd _ _ inferInstance (instDecidableEqCumWork n m q T v)
+private instance instFintypeCumHist (n m q T v : ℕ) : Fintype (CumHist n m q T v) :=
+  Fintype.ofEquiv _ (cumHistEquiv n m q T v).symm
 
 /-- Reassociate `CumState n m q T v` into `SUState n m × CumHist n m q T v`. -/
 private def cumEquiv (n m q T v : ℕ) :
     CumState n m q T v ≃ SUState n m × CumHist n m q T v where
-  toFun s := ((s.1, s.2.1), s.2.2)
-  invFun p := (p.1.1, (p.1.2, p.2))
+  toFun s := ((s.1, s.2.circuit), ⟨s.2.witness, s.2.stopTimes, s.2.guesses, s.2.trash⟩)
+  invFun p := (p.1.1, ⟨p.1.2, p.2.witness, p.2.stopTimes, p.2.guesses, p.2.trash⟩)
   left_inv _ := rfl
   right_inv _ := rfl
 
 /-- Extract the `v` recorded guesses from a `CumState`. -/
 @[expose] def cumGuesses {n m q T v : ℕ} : CumState n m q T v → Fin v → BitString n :=
-  fun ⟨_, _, _, _, g, _⟩ => g
+  fun s => s.2.guesses
 
 /-- The set `Δ_r(g) = {g 0, …, g (r - 1)}` of strings guessed prior to round `r`. -/
 private def prevSet {n v : ℕ} (r : ℕ) (g : Fin v → BitString n) : BitString n → Bool :=
@@ -218,13 +233,15 @@ private theorem cumBlockOp_toEuclideanLin_apply {n m q T v : ℕ}
 private def copyActiveToGuess {n m q T v : ℕ} (r : Fin v) :
     Equiv.Perm (CumState n m q T v) :=
   let step : CumState n m q T v → CumState n m q T v :=
-    fun ⟨qreg, z, w, J, g, tr⟩ => (qreg, z, w, J, Function.update g r (g r + qreg.2), tr)
-  have hinv : Function.Involutive step := fun ⟨qreg, z, w, J, g, tr⟩ => by
-    simp only [step, Prod.mk.injEq, true_and, and_true]
+    fun ⟨qreg, cw⟩ =>
+      (qreg, { cw with guesses := Function.update cw.guesses r (cw.guesses r + qreg.2) })
+  have hinv : Function.Involutive step := fun ⟨qreg, cw⟩ => by
+    refine Prod.ext rfl ?_
+    cases cw with | mk z w J g tr =>
+    simp only [step, CumWork.mk.injEq, true_and, and_true]
     funext k
     by_cases hk : k = r
-    · subst hk; simp only [Function.update_self]; funext i
-      simp only [Pi.add_apply]; cases g k i <;> cases qreg.2 i <;> rfl
+    · subst hk; simp only [Function.update_self]; exact BitString.add_cancel_right _ _
     · simp [Function.update_of_ne hk]
   ⟨step, step, hinv, hinv⟩
 
@@ -232,9 +249,14 @@ private def copyActiveToGuess {n m q T v : ℕ} (r : Fin v) :
 private def swapActiveTrash {n m q T v : ℕ} (r : Fin v) :
     Equiv.Perm (CumState n m q T v) :=
   let step : CumState n m q T v → CumState n m q T v :=
-    fun ⟨qreg, z, w, J, g, tr⟩ => ((tr r).1, (tr r).2, w, J, g, Function.update tr r (qreg, z))
-  have hinv : Function.Involutive step := fun ⟨qreg, z, w, J, g, tr⟩ => by
-    simp only [step, Function.update_self, Prod.mk.injEq, true_and]
+    fun ⟨qreg, cw⟩ =>
+      ((cw.trash r).1,
+        { cw with circuit := (cw.trash r).2
+                  trash := Function.update cw.trash r (qreg, cw.circuit) })
+  have hinv : Function.Involutive step := fun ⟨qreg, cw⟩ => by
+    refine Prod.ext (by simp [step]) ?_
+    cases cw with | mk z w J g tr =>
+    simp only [step, Function.update_self, CumWork.mk.injEq, true_and]
     funext k
     by_cases hk : k = r
     · subst hk; simp
@@ -245,9 +267,11 @@ private def swapActiveTrash {n m q T v : ℕ} (r : Fin v) :
 private def prepInitPerm {n m q T v : ℕ} (initZ : (Fin q → Bool) → Fin m → Bool) :
     Equiv.Perm (CumState n m q T v) :=
   let step : CumState n m q T v → CumState n m q T v :=
-    fun ⟨qreg, z, w, J, g, tr⟩ => (qreg, fun i => z i ^^ initZ w i, w, J, g, tr)
-  have hinv : Function.Involutive step := fun ⟨qreg, z, w, J, g, tr⟩ => by
-    simp only [step, Prod.mk.injEq, true_and, and_true]
+    fun ⟨qreg, cw⟩ => (qreg, { cw with circuit := fun i => cw.circuit i ^^ initZ cw.witness i })
+  have hinv : Function.Involutive step := fun ⟨qreg, cw⟩ => by
+    refine Prod.ext rfl ?_
+    cases cw with | mk z w J g tr =>
+    simp only [step, CumWork.mk.injEq, and_true]
     funext i; cases z i <;> cases initZ w i <;> rfl
   ⟨step, step, hinv, hinv⟩
 
@@ -256,52 +280,48 @@ private noncomputable def cumRunOp {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) :
     Matrix (CumState n m q T v) (CumState n m q T v) ℂ :=
   let tc : Fin C.queries := t.cast hTq.symm
-  cumBlockOp fun ⟨_, _, g, _⟩ =>
-    (C.mid tc).val * classicalPhaseOracle (prevSet r.val g) * (C.preS tc).val
+  cumBlockOp fun h =>
+    (C.mid tc).val * classicalPhaseOracle (prevSet r.val h.guesses) * (C.preS tc).val
 
 /-- Capture-step branch unitary of `cumRoundStep` (used when `t = J r`). -/
 private noncomputable def cumCapOp {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) :
     Matrix (CumState n m q T v) (CumState n m q T v) ℂ :=
   let tc : Fin C.queries := t.cast hTq.symm
-  permMatrix (swapActiveTrash r) * permMatrix (copyActiveToGuess r) *
+  (swapActiveTrash r).permMatrix ℂ * (copyActiveToGuess r).permMatrix ℂ *
     cumBlockOp fun _ => (C.preS tc).val
 
 private theorem cumRunOp_zero_of_ne_J {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T)
-    {s' s : CumState n m q T v} (h : s'.2.2.2.1 r ≠ s.2.2.2.1 r) :
+    {s' s : CumState n m q T v} (h : s'.2.stopTimes r ≠ s.2.stopTimes r) :
     cumRunOp (q := q) C hTq r t s' s = 0 := by
   have hne : (cumEquiv n m q T v s').2 ≠ (cumEquiv n m q T v s).2 := fun heq =>
-    h (congrFun (congrArg (fun p : CumHist n m q T v => p.2.1) heq) r)
+    h (congrFun (congrArg CumHist.stopTimes heq) r)
   simp [cumRunOp, cumBlockOp, hne]
 
 private theorem cumCapOp_zero_of_ne_J {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T)
-    {s' s : CumState n m q T v} (h : s'.2.2.2.1 r ≠ s.2.2.2.1 r) :
+    {s' s : CumState n m q T v} (h : s'.2.stopTimes r ≠ s.2.stopTimes r) :
     cumCapOp (q := q) C hTq r t s' s = 0 := by
   have hmul : cumCapOp (q := q) C hTq r t s' s =
       (cumBlockOp (n := n) (m := m) (q := q) (T := T) (v := v)
         fun _ => (C.preS (t.cast hTq.symm)).val)
-        ((copyActiveToGuess r).symm ((swapActiveTrash r).symm s')) s := by
-    simp only [cumCapOp, Matrix.mul_assoc, Matrix.mul_apply, permMatrix, ite_mul, one_mul, zero_mul]
-    rw [Finset.sum_eq_single ((swapActiveTrash r).symm s')]
-    · simp only [Equiv.apply_symm_apply, ↓reduceIte]
-      rw [Finset.sum_eq_single ((copyActiveToGuess r).symm ((swapActiveTrash r).symm s'))]
+        (copyActiveToGuess r (swapActiveTrash r s')) s := by
+    simp only [cumCapOp, Matrix.mul_assoc, Matrix.mul_apply, Equiv.Perm.permMatrix,
+      PEquiv.toMatrix_apply, Equiv.toPEquiv_apply, Option.mem_def, Option.some.injEq,
+      ite_mul, one_mul, zero_mul]
+    rw [Finset.sum_eq_single (swapActiveTrash r s')]
+    · simp only [↓reduceIte]
+      rw [Finset.sum_eq_single (copyActiveToGuess r (swapActiveTrash r s'))]
       · simp
-      · intro c _ hc
-        have hne : (swapActiveTrash r).symm s' ≠ copyActiveToGuess r c := fun heq =>
-          hc ((Equiv.symm_apply_eq _).mpr heq).symm
-        simp [hne]
+      · intro c _ hc; simp [Ne.symm hc]
       · simp
-    · intro d _ hd
-      have hne : s' ≠ swapActiveTrash r d := fun heq =>
-        hd ((Equiv.symm_apply_eq _).mpr heq).symm
-      simp [hne]
+    · intro d _ hd; simp [Ne.symm hd]
     · simp
   rw [hmul]
-  have hne : (cumEquiv n m q T v ((copyActiveToGuess r).symm ((swapActiveTrash r).symm s'))).2 ≠
+  have hne : (cumEquiv n m q T v (copyActiveToGuess r (swapActiveTrash r s'))).2 ≠
       (cumEquiv n m q T v s).2 := fun heq =>
-    h (congrFun (congrArg (fun p : CumHist n m q T v => p.2.1) heq) r)
+    h (congrFun (congrArg CumHist.stopTimes heq) r)
   simp [cumBlockOp, hne]
 
 /-- Controlled round-`r`, sub-step-`t` unitary of `CumulativeSampler`. -/
@@ -309,41 +329,41 @@ private noncomputable def cumRoundStep {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) :
     Matrix (CumState n m q T v) (CumState n m q T v) ℂ :=
   fun s' s =>
-    if s'.2.2.2.1 r = s.2.2.2.1 r then
-      if t.val < (s.2.2.2.1 r).val then cumRunOp (q := q) C hTq r t s' s
-      else if t.val = (s.2.2.2.1 r).val then cumCapOp (q := q) C hTq r t s' s
+    if s'.2.stopTimes r = s.2.stopTimes r then
+      if t.val < (s.2.stopTimes r).val then cumRunOp (q := q) C hTq r t s' s
+      else if t.val = (s.2.stopTimes r).val then cumCapOp (q := q) C hTq r t s' s
       else (1 : Matrix _ _ ℂ) s' s
     else 0
 
 private theorem cumRoundStep_eq_branch {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) (s' s : CumState n m q T v) :
     cumRoundStep (q := q) C hTq r t s' s =
-      if t.val < (s.2.2.2.1 r).val then cumRunOp (q := q) C hTq r t s' s
-      else if t.val = (s.2.2.2.1 r).val then cumCapOp (q := q) C hTq r t s' s
+      if t.val < (s.2.stopTimes r).val then cumRunOp (q := q) C hTq r t s' s
+      else if t.val = (s.2.stopTimes r).val then cumCapOp (q := q) C hTq r t s' s
       else (1 : Matrix _ _ ℂ) s' s := by
   unfold cumRoundStep
-  by_cases hJ : s'.2.2.2.1 r = s.2.2.2.1 r
+  by_cases hJ : s'.2.stopTimes r = s.2.stopTimes r
   · simp [hJ]
   · simp only [hJ, ↓reduceIte]
     split_ifs
     · exact (cumRunOp_zero_of_ne_J C hTq r t hJ).symm
     · exact (cumCapOp_zero_of_ne_J C hTq r t hJ).symm
-    · simp [show s' ≠ s from fun h => hJ (congrArg (fun x => x.2.2.2.1 r) h)]
+    · simp [show s' ≠ s from fun h => hJ (congrArg (fun x => x.2.stopTimes r) h)]
 
 private theorem cumRoundStep_conjTranspose {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) (s' s : CumState n m q T v) :
     (cumRoundStep (q := q) C hTq r t)ᴴ s' s =
-      if s'.2.2.2.1 r = s.2.2.2.1 r then
-        if t.val < (s.2.2.2.1 r).val then (cumRunOp (q := q) C hTq r t)ᴴ s' s
-        else if t.val = (s.2.2.2.1 r).val then (cumCapOp (q := q) C hTq r t)ᴴ s' s
+      if s'.2.stopTimes r = s.2.stopTimes r then
+        if t.val < (s.2.stopTimes r).val then (cumRunOp (q := q) C hTq r t)ᴴ s' s
+        else if t.val = (s.2.stopTimes r).val then (cumCapOp (q := q) C hTq r t)ᴴ s' s
         else (1 : Matrix _ _ ℂ) s' s
       else 0 := by
   simp only [conjTranspose_apply, cumRoundStep]
-  by_cases hJ : s'.2.2.2.1 r = s.2.2.2.1 r
+  by_cases hJ : s'.2.stopTimes r = s.2.stopTimes r
   · rw [ite_eq_left hJ.symm, ite_eq_left hJ, hJ]
-    by_cases h1 : t.val < (s.2.2.2.1 r).val
+    by_cases h1 : t.val < (s.2.stopTimes r).val
     · simp [h1]
-    · by_cases h2 : t.val = (s.2.2.2.1 r).val
+    · by_cases h2 : t.val = (s.2.stopTimes r).val
       · simp [h2]
       · simp only [h1, h2, ↓reduceIte]
         by_cases h : s' = s
@@ -353,36 +373,36 @@ private theorem cumRoundStep_conjTranspose {n m q T v : ℕ} (C : CompiledSU n m
 
 private theorem cumRoundStep_apply_lt {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) (χ : EuclideanSpace ℂ (CumState n m q T v))
-    (s : CumState n m q T v) (hlt : t.val < (s.2.2.2.1 r).val) :
+    (s : CumState n m q T v) (hlt : t.val < (s.2.stopTimes r).val) :
     ((cumRoundStep (q := q) C hTq r t).toEuclideanLin χ).ofLp s =
       ((cumRunOp (q := q) C hTq r t).toEuclideanLin χ).ofLp s := by
   simp only [Matrix.toLpLin_apply, mulVec, dotProduct, cumRoundStep]
   refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases hJx : s.2.2.2.1 r = x.2.2.2.1 r
+  by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
   · rw [ite_eq_left hJx, ← hJx, ite_eq_left hlt]
   · simp [hJx, cumRunOp_zero_of_ne_J C hTq r t hJx]
 
 private theorem cumRoundStep_apply_eq {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) (χ : EuclideanSpace ℂ (CumState n m q T v))
-    (s : CumState n m q T v) (heq : t.val = (s.2.2.2.1 r).val) :
+    (s : CumState n m q T v) (heq : t.val = (s.2.stopTimes r).val) :
     ((cumRoundStep (q := q) C hTq r t).toEuclideanLin χ).ofLp s =
       ((cumCapOp (q := q) C hTq r t).toEuclideanLin χ).ofLp s := by
   simp only [Matrix.toLpLin_apply, mulVec, dotProduct, cumRoundStep]
   refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases hJx : s.2.2.2.1 r = x.2.2.2.1 r
+  by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
   · rw [ite_eq_left hJx, ← hJx, ite_eq_right (by omega), ite_eq_left heq]
   · simp [hJx, cumCapOp_zero_of_ne_J C hTq r t hJx]
 
 private theorem cumRoundStep_apply_gt {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) (χ : EuclideanSpace ℂ (CumState n m q T v))
-    (s : CumState n m q T v) (hgt : (s.2.2.2.1 r).val < t.val) :
+    (s : CumState n m q T v) (hgt : (s.2.stopTimes r).val < t.val) :
     ((cumRoundStep (q := q) C hTq r t).toEuclideanLin χ).ofLp s = χ.ofLp s := by
   simp only [Matrix.toLpLin_apply, mulVec, dotProduct, cumRoundStep]
   rw [Finset.sum_eq_single s]
   · rw [ite_eq_left rfl, ite_eq_right (by omega), ite_eq_right (by omega),
       Matrix.one_apply_eq, one_mul]
   · intro x _ hx
-    by_cases hJx : s.2.2.2.1 r = x.2.2.2.1 r
+    by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
     · rw [ite_eq_left hJx, ← hJx, ite_eq_right (by omega), ite_eq_right (by omega),
         Matrix.one_apply_ne (Ne.symm hx), zero_mul]
     · simp [hJx]
@@ -392,50 +412,55 @@ private theorem cumRoundStep_mem_unitaryGroup {n m q T v : ℕ} (C : CompiledSU 
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) :
     cumRoundStep (q := q) C hTq r t ∈ unitaryGroup (CumState n m q T v) ℂ := by
   let tc : Fin C.queries := t.cast hTq.symm
+  have hpermU (σ : Equiv.Perm (CumState n m q T v)) :
+      σ.permMatrix ℂ ∈ unitaryGroup (CumState n m q T v) ℂ := by
+    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix,
+      ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
   have hUrun : cumRunOp (q := q) C hTq r t ∈ unitaryGroup (CumState n m q T v) ℂ :=
-    cumBlockOp_mem_unitaryGroup fun ⟨_, _, g, _⟩ =>
+    cumBlockOp_mem_unitaryGroup fun h =>
       Submonoid.mul_mem _
         (Submonoid.mul_mem _ (C.mid tc).property (classicalPhaseOracle_mem_unitaryGroup _))
         (C.preS tc).property
   have hUcap : cumCapOp (q := q) C hTq r t ∈ unitaryGroup (CumState n m q T v) ℂ :=
     Submonoid.mul_mem _
-      (Submonoid.mul_mem _ (permMatrix_mem_unitaryGroup _) (permMatrix_mem_unitaryGroup _))
+      (Submonoid.mul_mem _ (hpermU _) (hpermU _))
       (cumBlockOp_mem_unitaryGroup fun _ => (C.preS tc).property)
   rw [mem_unitaryGroup_iff, star_eq_conjTranspose]
   ext s' s
   simp only [Matrix.mul_apply]
-  by_cases hJ : s'.2.2.2.1 r = s.2.2.2.1 r
+  by_cases hJ : s'.2.stopTimes r = s.2.stopTimes r
   · have hterm (x : CumState n m q T v) :
         cumRoundStep (q := q) C hTq r t s' x * (cumRoundStep (q := q) C hTq r t)ᴴ x s =
-          if t.val < (s.2.2.2.1 r).val then
+          if t.val < (s.2.stopTimes r).val then
             cumRunOp (q := q) C hTq r t s' x * (cumRunOp (q := q) C hTq r t)ᴴ x s
-          else if t.val = (s.2.2.2.1 r).val then
+          else if t.val = (s.2.stopTimes r).val then
             cumCapOp (q := q) C hTq r t s' x * (cumCapOp (q := q) C hTq r t)ᴴ x s
           else (1 : Matrix _ _ ℂ) s' x * (1 : Matrix _ _ ℂ) x s := by
-      by_cases hJx : x.2.2.2.1 r = s.2.2.2.1 r
+      by_cases hJx : x.2.stopTimes r = s.2.stopTimes r
       · rw [cumRoundStep_eq_branch, cumRoundStep_conjTranspose, ite_eq_left hJx, hJx]
         split_ifs <;> simp
-      · have hne1 : s'.2.2.2.1 r ≠ x.2.2.2.1 r := fun h => hJx (h.symm.trans hJ)
+      · have hne1 : s'.2.stopTimes r ≠ x.2.stopTimes r := fun h => hJx (h.symm.trans hJ)
         rw [cumRoundStep_eq_branch, cumRoundStep_conjTranspose, ite_eq_right hJx, mul_zero]
         have h5 : (1 : Matrix _ _ ℂ) s' x = 0 :=
-          Matrix.one_apply_ne fun h => hne1 (congrArg (fun a : CumState n m q T v => a.2.2.2.1 r) h)
+          Matrix.one_apply_ne fun h =>
+            hne1 (congrArg (fun a : CumState n m q T v => a.2.stopTimes r) h)
         split_ifs <;>
           simp [cumRunOp_zero_of_ne_J C hTq r t hne1, cumCapOp_zero_of_ne_J C hTq r t hne1, h5]
     simp_rw [hterm]
-    by_cases h1 : t.val < (s.2.2.2.1 r).val
+    by_cases h1 : t.val < (s.2.stopTimes r).val
     · simpa only [h1, ↓reduceIte, Matrix.mul_apply, star_eq_conjTranspose] using
         congrFun (congrFun (mem_unitaryGroup_iff.mp hUrun) s') s
-    · by_cases h2 : t.val = (s.2.2.2.1 r).val
+    · by_cases h2 : t.val = (s.2.stopTimes r).val
       · simp_rw [ite_eq_right h1, ite_eq_left h2]
         simpa only [Matrix.mul_apply, star_eq_conjTranspose] using
           congrFun (congrFun (mem_unitaryGroup_iff.mp hUcap) s') s
       · simp_rw [ite_eq_right h1, ite_eq_right h2]
         exact congrFun (congrFun (Matrix.one_mul (1 : Matrix (CumState n m q T v) _ ℂ)) s') s
-  · have hne : s' ≠ s := fun h => hJ (congrArg (fun a : CumState n m q T v => a.2.2.2.1 r) h)
+  · have hne : s' ≠ s := fun h => hJ (congrArg (fun a : CumState n m q T v => a.2.stopTimes r) h)
     rw [Matrix.one_apply_ne hne]
     refine Finset.sum_eq_zero fun x _ => ?_
-    by_cases hJx : x.2.2.2.1 r = s.2.2.2.1 r
-    · have hne1 : s'.2.2.2.1 r ≠ x.2.2.2.1 r := fun h => hJ (h.trans hJx)
+    by_cases hJx : x.2.stopTimes r = s.2.stopTimes r
+    · have hne1 : s'.2.stopTimes r ≠ x.2.stopTimes r := fun h => hJ (h.trans hJx)
       rw [cumRoundStep, ite_eq_right hne1, zero_mul]
     · rw [cumRoundStep_conjTranspose, ite_eq_right hJx, mul_zero]
 
@@ -448,7 +473,7 @@ noncomputable def cumStepU {n m q T v : ℕ} (C : CompiledSU n m)
     let r : Fin v := ⟨k.val / T, Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hk (Nat.mul_comm v T))⟩
     let t : Fin T := ⟨k.val % T, Nat.mod_lt _ (by omega)⟩
     if t.val = 0 then
-      cumRoundStep (q := q) C hTq r t * permMatrix (prepInitPerm initZ)
+      cumRoundStep (q := q) C hTq r t * (prepInitPerm initZ).permMatrix ℂ
     else
       cumRoundStep (q := q) C hTq r t
   else 1
@@ -458,14 +483,17 @@ theorem normBound_cumStepU {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (hT : 1 ≤ T) (initZ : (Fin q → Bool) → Fin m → Bool)
     (k : Fin (v * T + 1)) :
     NormBound (cumStepU C hTq hT initZ k) 1 := by
+  have hprepU : (prepInitPerm (n := n) (T := T) (v := v) initZ).permMatrix ℂ ∈
+      unitaryGroup (CumState n m q T v) ℂ := by
+    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix,
+      ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
   by_cases hk : k.val < v * T
   · rw [cumStepU, dite_eq_left hk]
     dsimp only
     by_cases ht : k.val % T = 0
     · rw [ite_eq_left ht]
       exact normBound_of_mem_unitaryGroup
-        (Submonoid.mul_mem _ (cumRoundStep_mem_unitaryGroup C hTq _ _)
-          (permMatrix_mem_unitaryGroup _))
+        (Submonoid.mul_mem _ (cumRoundStep_mem_unitaryGroup C hTq _ _) hprepU)
     · rw [ite_eq_right ht]
       exact normBound_of_mem_unitaryGroup (cumRoundStep_mem_unitaryGroup C hTq _ _)
   · rw [cumStepU, dite_eq_right hk]
@@ -475,9 +503,9 @@ theorem normBound_cumStepU {n m q T v : ℕ} (C : CompiledSU n m)
 guess, and trash registers initialized to zero. -/
 noncomputable def cumInitState (n m q T v : ℕ) :
     EuclideanSpace ℂ (CumState n m q T v) :=
-  WithLp.toLp 2 fun ⟨qreg, z, _, _, g, tr⟩ =>
-    if qreg = (false, (0 : BitString n)) ∧ z = 0 ∧
-        g = 0 ∧ tr = fun _ => ((false, 0), 0) then
+  WithLp.toLp 2 fun ⟨qreg, cw⟩ =>
+    if qreg = (false, (0 : BitString n)) ∧ cw.circuit = 0 ∧
+        cw.guesses = 0 ∧ cw.trash = fun _ => ((false, 0), 0) then
       (((Real.sqrt ((2 : ℝ) ^ q * (T : ℝ) ^ v))⁻¹ : ℝ) : ℂ)
     else 0
 
@@ -488,10 +516,10 @@ theorem norm_cumInitState (n m q T v : ℕ) (hT : 1 ≤ T) :
   have hsq : ‖cumInitState n m q T v‖ ^ 2 = 1 := by
     rw [EuclideanSpace.norm_sq_eq]
     let f : (Fin q → Bool) × (Fin v → Fin T) → CumState n m q T v :=
-      fun ⟨w, J⟩ => ((false, 0), (0, w, J, 0, fun _ => ((false, 0), 0)))
+      fun ⟨w, J⟩ => ((false, 0), ⟨0, w, J, 0, fun _ => ((false, 0), 0)⟩)
     have hinj : Function.Injective f := fun ⟨w₁, J₁⟩ ⟨w₂, J₂⟩ h => by
-      simp only [f, Prod.mk.injEq] at h
-      exact Prod.ext h.2.2.1 h.2.2.2.1
+      simp only [f, Prod.mk.injEq, CumWork.mk.injEq, true_and, and_true] at h
+      exact Prod.ext h.1 h.2
     rw [← Finset.sum_subset (Finset.subset_univ (univ.image f)),
       Finset.sum_image (fun a _ b _ h => hinj h)]
     · simp only [f, cumInitState, WithLp.ofLp_toLp, and_self, ↓reduceIte, Complex.norm_real,
@@ -500,7 +528,7 @@ theorem norm_cumInitState (n m q T v : ℕ) (hT : 1 ≤ T) :
         Fintype.card_pi, Fintype.card_bool, Fintype.card_fin, Finset.prod_const, nsmul_eq_mul]
       push_cast
       exact mul_inv_cancel₀ hpos.ne'
-    · intro ⟨qreg, z, w, J, g, tr⟩ _ hs
+    · intro ⟨qreg, ⟨z, w, J, g, tr⟩⟩ _ hs
       have hcond : ¬(qreg = (false, (0 : BitString n)) ∧ z = 0 ∧
           g = 0 ∧ tr = fun _ => ((false, 0), 0)) := fun h => by
         apply hs
@@ -536,11 +564,11 @@ private noncomputable def cumSubstepAmp {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (initZ : (Fin q → Bool) → Fin m → Bool)
     (U : BitString n → Bool) (r : Fin v) (t : ℕ) (ht : t ≤ T)
     (s : CumState n m q T v) : ℂ :=
-  let w := s.2.2.1; let J := s.2.2.2.1; let g := s.2.2.2.2.1; let tr := s.2.2.2.2.2
+  let w := s.2.witness; let J := s.2.stopTimes; let g := s.2.guesses; let tr := s.2.trash
   let pref : ℂ := (((Real.sqrt ((2 : ℝ) ^ q * (T : ℝ) ^ v))⁻¹ : ℝ) : ℂ) *
     ∏ k : Fin v with k.val < r.val, roundAmp C hTq initZ U w J g tr k
   if t = 0 then
-    if s.1 = (false, (0 : BitString n)) ∧ s.2.1 = 0 ∧
+    if s.1 = (false, (0 : BitString n)) ∧ s.2.circuit = 0 ∧
         (∀ k : Fin v, r.val ≤ k.val → g k = 0 ∧ tr k = ((false, 0), 0)) then pref else 0
   else if hlt : t ≤ (J r).val then
     if ∀ k : Fin v, r.val ≤ k.val → g k = 0 ∧ tr k = ((false, 0), 0) then
@@ -550,10 +578,10 @@ private noncomputable def cumSubstepAmp {n m q T v : ℕ} (C : CompiledSU n m)
           (runSUBody (t - 1)
             (fun i => C.preS (Fin.castLE (by omega) i))
             (fun i => C.mid (Fin.castLE (by omega) i))
-            (prevSet r.val g) U (liftVec n (ket (initZ w))))).ofLp (s.1, s.2.1)
+            (prevSet r.val g) U (liftVec n (ket (initZ w))))).ofLp (s.1, s.2.circuit)
     else 0
   else
-    if s.1 = (false, (0 : BitString n)) ∧ s.2.1 = 0 ∧
+    if s.1 = (false, (0 : BitString n)) ∧ s.2.circuit = 0 ∧
         (∀ k : Fin v, r.val + 1 ≤ k.val → g k = 0 ∧ tr k = ((false, 0), 0)) then
       pref * roundAmp C hTq initZ U w J g tr r
     else 0
@@ -564,90 +592,92 @@ private theorem cumSampler_preState_eq {n m q T v : ℕ} (C : CompiledSU n m)
     (U : BitString n → Bool) (r : Fin v) (t : ℕ) (ht : t < T)
     (ψt : EuclideanSpace ℂ (CumState n m q T v))
     (hψ : ∀ x, ψt.ofLp x = cumSubstepAmp C hTq initZ U r t (by omega) x)
-    (x : CumState n m q T v) (htle : t ≤ (x.2.2.2.1 r).val) :
-    ((if t = 0 then permMatrix (prepInitPerm initZ) else 1).toEuclideanLin
+    (x : CumState n m q T v) (htle : t ≤ (x.2.stopTimes r).val) :
+    ((if t = 0 then (prepInitPerm initZ).permMatrix ℂ else 1).toEuclideanLin
       ((classicalPhaseOracle U).toEuclideanLin ψt)).ofLp x =
       if ∀ k : Fin v, r.val ≤ k.val →
-          x.2.2.2.2.1 k = 0 ∧ x.2.2.2.2.2 k = ((false, 0), 0) then
+          x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0) then
         (((Real.sqrt ((2 : ℝ) ^ q * (T : ℝ) ^ v))⁻¹ : ℝ) : ℂ) *
           (∏ k : Fin v with k.val < r.val,
-            roundAmp C hTq initZ U x.2.2.1 x.2.2.2.1 x.2.2.2.2.1 x.2.2.2.2.2 k) *
+            roundAmp C hTq initZ U x.2.witness x.2.stopTimes x.2.guesses x.2.trash k) *
           (runSUBody t (fun i => C.preS (Fin.castLE (by omega) i))
             (fun i => C.mid (Fin.castLE (by omega) i))
-            (prevSet r.val x.2.2.2.2.1) U (liftVec n (ket (initZ x.2.2.1)))).ofLp
-            (x.1, x.2.1)
+            (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness)))).ofLp
+            (x.1, x.2.circuit)
       else 0 := by
   cases t with
   | zero =>
-    rw [ite_eq_left rfl, permMatrix_toEuclideanLin_apply]
-    simp only [Matrix.toLpLin_apply, classicalPhaseOracle, mulVec_diagonal, prepInitPerm,
-      Equiv.symm_mk, Equiv.coe_fn_mk, hψ, cumSubstepAmp, ↓reduceIte, runSUBody, liftVec, ket_apply,
-      WithLp.ofLp_toLp]
+    rw [ite_eq_left rfl]
+    simp only [Matrix.toLpLin_apply, Matrix.permMatrix_mulVec, Function.comp_apply,
+      classicalPhaseOracle, mulVec_diagonal, prepInitPerm, Equiv.coe_fn_mk, hψ, cumSubstepAmp,
+      ↓reduceIte, runSUBody, liftVec, ket_apply, WithLp.ofLp_toLp]
     by_cases htail : ∀ k : Fin v, r.val ≤ k.val →
-        x.2.2.2.2.1 k = 0 ∧ x.2.2.2.2.2 k = ((false, 0), 0)
+        x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0)
     · rw [ite_eq_left htail]
-      have hxor : (fun i => x.2.1 i ^^ initZ x.2.2.1 i) = 0 ↔ x.2.1 = initZ x.2.2.1 := by
+      have hxor : (fun i => x.2.circuit i ^^ initZ x.2.witness i) = 0 ↔
+          x.2.circuit = initZ x.2.witness := by
         constructor <;> intro h <;> funext i
         · have hi := congrFun h i; simp only [Pi.zero_apply] at hi
-          cases h1 : x.2.1 i <;> cases h2 : initZ x.2.2.1 i <;> simp [h1, h2] at hi ⊢
+          cases h1 : x.2.circuit i <;> cases h2 : initZ x.2.witness i <;> simp [h1, h2] at hi ⊢
         · simp only [h, Bool.xor_self]; rfl
       by_cases hq0 : x.1 = (false, (0 : BitString n))
       · have hfst : x.1.1 = false := by rw [hq0]
         have hcond_iff : (x.1 = (false, (0 : BitString n)) ∧
-            (fun i => x.2.1 i ^^ initZ x.2.2.1 i) = 0 ∧
+            (fun i => x.2.circuit i ^^ initZ x.2.witness i) = 0 ∧
             ∀ k : Fin v, r.val ≤ k.val →
-              x.2.2.2.2.1 k = 0 ∧ x.2.2.2.2.2 k = ((false, 0), 0)) ↔ x.2.1 = initZ x.2.2.1 := by
+              x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0)) ↔
+            x.2.circuit = initZ x.2.witness := by
           simp only [hq0, hxor, true_and, and_iff_left htail]
         rw [if_congr hcond_iff rfl rfl, ite_eq_left hq0]
         simp only [hfst, Bool.false_and, Bool.false_eq_true, ↓reduceIte, one_mul]
         split_ifs <;> simp
       · have hnot : ¬(x.1 = (false, (0 : BitString n)) ∧
-            (fun i => x.2.1 i ^^ initZ x.2.2.1 i) = 0 ∧
+            (fun i => x.2.circuit i ^^ initZ x.2.witness i) = 0 ∧
             ∀ k : Fin v, r.val ≤ k.val →
-              x.2.2.2.2.1 k = 0 ∧ x.2.2.2.2.2 k = ((false, 0), 0)) := fun h => hq0 h.1
+              x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0)) := fun h => hq0 h.1
         rw [ite_eq_right hnot, ite_eq_right hq0, mul_zero, mul_zero]
     · have hnot : ¬(x.1 = (false, (0 : BitString n)) ∧
-          (fun i => x.2.1 i ^^ initZ x.2.2.1 i) = 0 ∧
+          (fun i => x.2.circuit i ^^ initZ x.2.witness i) = 0 ∧
           ∀ k : Fin v, r.val ≤ k.val →
-            x.2.2.2.2.1 k = 0 ∧ x.2.2.2.2.2 k = ((false, 0), 0)) := fun h => htail h.2.2
+            x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0)) := fun h => htail h.2.2
       rw [ite_eq_right hnot, ite_eq_right htail, mul_zero]
   | succ t' =>
     rw [ite_eq_right (Nat.succ_ne_zero t'), Matrix.toLpLin_one, LinearMap.id_apply,
       Matrix.toLpLin_apply, WithLp.ofLp_toLp, classicalPhaseOracle, mulVec_diagonal, hψ]
     unfold cumSubstepAmp
-    have hlt_step : t' + 1 ≤ (x.2.2.2.1 r).val := htle
+    have hlt_step : t' + 1 ≤ (x.2.stopTimes r).val := htle
     rw [ite_eq_right (Nat.succ_ne_zero t'), dite_eq_left hlt_step]
     by_cases htail : ∀ k : Fin v, r.val ≤ k.val →
-        x.2.2.2.2.1 k = 0 ∧ x.2.2.2.2.2 k = ((false, 0), 0)
+        x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0)
     · rw [ite_eq_left htail, ite_eq_left htail]
       have hO : (if x.1.1 && U x.1.2 then (-1 : ℂ) else 1) *
-          (((C.mid ⟨t' + 1 - 1, by omega⟩).val * classicalPhaseOracle (prevSet r.val x.2.2.2.2.1) *
+          (((C.mid ⟨t' + 1 - 1, by omega⟩).val * classicalPhaseOracle (prevSet r.val x.2.guesses) *
             (C.preS ⟨t' + 1 - 1, by omega⟩).val).toEuclideanLin
             (runSUBody (t' + 1 - 1) (fun i => C.preS (Fin.castLE (by omega) i))
               (fun i => C.mid (Fin.castLE (by omega) i))
-              (prevSet r.val x.2.2.2.2.1) U (liftVec n (ket (initZ x.2.2.1))))).ofLp
-            (x.1, x.2.1) =
+              (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness))))).ofLp
+            (x.1, x.2.circuit) =
           (runSUBody (t' + 1) (fun i => C.preS (Fin.castLE (by omega) i))
             (fun i => C.mid (Fin.castLE (by omega) i))
-            (prevSet r.val x.2.2.2.2.1) U (liftVec n (ket (initZ x.2.2.1)))).ofLp
-            (x.1, x.2.1) := by
+            (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness)))).ofLp
+            (x.1, x.2.circuit) := by
         have hlast : (Fin.castLE (by omega : t' + 1 ≤ C.queries) (Fin.last t')) =
             ⟨t' + 1 - 1, by omega⟩ := Fin.ext (by simp)
         have hgen : ∀ (k : ℕ) (hk : k = t') (hle : k ≤ C.queries),
             runSUBody k (fun i => C.preS (Fin.castLE hle i))
               (fun i => C.mid (Fin.castLE hle i))
-              (prevSet r.val x.2.2.2.2.1) U (liftVec n (ket (initZ x.2.2.1))) =
+              (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness))) =
             runSUBody t'
               (fun i : Fin t' => C.preS (Fin.castLE (by omega : t' + 1 ≤ C.queries) i.castSucc))
               (fun i : Fin t' => C.mid (Fin.castLE (by omega : t' + 1 ≤ C.queries) i.castSucc))
-              (prevSet r.val x.2.2.2.2.1) U (liftVec n (ket (initZ x.2.2.1))) := by
+              (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness))) := by
           rintro _ rfl hle
           rfl
         have hassoc : classicalPhaseOracle U * (C.mid ⟨t' + 1 - 1, by omega⟩).val *
-            classicalPhaseOracle (prevSet r.val x.2.2.2.2.1) *
+            classicalPhaseOracle (prevSet r.val x.2.guesses) *
               (C.preS ⟨t' + 1 - 1, by omega⟩).val =
             classicalPhaseOracle U * ((C.mid ⟨t' + 1 - 1, by omega⟩).val *
-              classicalPhaseOracle (prevSet r.val x.2.2.2.2.1) *
+              classicalPhaseOracle (prevSet r.val x.2.guesses) *
               (C.preS ⟨t' + 1 - 1, by omega⟩).val) := by
           simp only [Matrix.mul_assoc]
         rw [hgen (t' + 1 - 1) (Nat.add_sub_cancel t' 1)]
@@ -661,41 +691,43 @@ private theorem cumCapOp_apply_capture {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (initZ : (Fin q → Bool) → Fin m → Bool)
     (U : BitString n → Bool) (r : Fin v) (t : ℕ) (ht : t < T)
     (χ : EuclideanSpace ℂ (CumState n m q T v)) (s : CumState n m q T v)
-    (heqJ : t = (s.2.2.2.1 r).val)
+    (heqJ : t = (s.2.stopTimes r).val)
     (hpre : ∀ (a : SUState n m) (g' : Fin v → BitString n) (tr' : Fin v → SUState n m),
-      χ.ofLp (a.1, a.2, s.2.2.1, s.2.2.2.1, g', tr') =
+      χ.ofLp (a.1, ⟨a.2, s.2.witness, s.2.stopTimes, g', tr'⟩) =
         if ∀ k : Fin v, r.val ≤ k.val → g' k = 0 ∧ tr' k = ((false, 0), 0) then
           (((Real.sqrt ((2 : ℝ) ^ q * (T : ℝ) ^ v))⁻¹ : ℝ) : ℂ) *
             (∏ k : Fin v with k.val < r.val,
-              roundAmp C hTq initZ U s.2.2.1 s.2.2.2.1 g' tr' k) *
+              roundAmp C hTq initZ U s.2.witness s.2.stopTimes g' tr' k) *
             (runSUBody t (fun i => C.preS (Fin.castLE (by omega) i))
               (fun i => C.mid (Fin.castLE (by omega) i))
-              (prevSet r.val g') U (liftVec n (ket (initZ s.2.2.1)))).ofLp a
+              (prevSet r.val g') U (liftVec n (ket (initZ s.2.witness)))).ofLp a
         else 0) :
     ((cumCapOp (q := q) C hTq r ⟨t, ht⟩).toEuclideanLin χ).ofLp s =
-      if s.1 = (false, (0 : BitString n)) ∧ s.2.1 = 0 ∧
+      if s.1 = (false, (0 : BitString n)) ∧ s.2.circuit = 0 ∧
           (∀ k : Fin v, r.val + 1 ≤ k.val →
-            s.2.2.2.2.1 k = 0 ∧ s.2.2.2.2.2 k = ((false, 0), 0)) then
+            s.2.guesses k = 0 ∧ s.2.trash k = ((false, 0), 0)) then
         (((Real.sqrt ((2 : ℝ) ^ q * (T : ℝ) ^ v))⁻¹ : ℝ) : ℂ) *
           (∏ k : Fin v with k.val < r.val,
-            roundAmp C hTq initZ U s.2.2.1 s.2.2.2.1 s.2.2.2.2.1 s.2.2.2.2.2 k) *
-          roundAmp C hTq initZ U s.2.2.1 s.2.2.2.1 s.2.2.2.2.1 s.2.2.2.2.2 r
+            roundAmp C hTq initZ U s.2.witness s.2.stopTimes s.2.guesses s.2.trash k) *
+          roundAmp C hTq initZ U s.2.witness s.2.stopTimes s.2.guesses s.2.trash r
       else 0 := by
-  rcases s with ⟨qreg, z, w, J, g, tr⟩
-  simp only [cumCapOp, toEuclideanLin_mul_apply, permMatrix_toEuclideanLin_apply,
-    cumBlockOp_toEuclideanLin_apply, swapActiveTrash, copyActiveToGuess, Equiv.symm_mk,
-    Equiv.coe_fn_mk, cumEquiv]
+  rcases s with ⟨qreg, ⟨z, w, J, g, tr⟩⟩
+  rw [cumCapOp, toEuclideanLin_mul_apply, toEuclideanLin_mul_apply]
+  simp only [Matrix.toLpLin_apply, Matrix.permMatrix_mulVec, Function.comp_apply,
+    WithLp.ofLp_toLp, swapActiveTrash, copyActiveToGuess, Equiv.coe_fn_mk]
+  change ((cumBlockOp fun _ => (C.preS ((⟨t, ht⟩ : Fin T).cast hTq.symm)).val).toEuclideanLin
+      χ).ofLp
+      ((tr r).1, ⟨(tr r).2, w, J, Function.update g r (g r + (tr r).1.2),
+        Function.update tr r (qreg, z)⟩) = _
+  rw [cumBlockOp_toEuclideanLin_apply]
+  simp only [cumEquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk]
   let g' := Function.update g r (g r + (tr r).1.2)
   let tr' := Function.update tr r (qreg, z)
   by_cases hcond : qreg = (false, (0 : BitString n)) ∧ z = 0 ∧
       (∀ k : Fin v, r.val + 1 ≤ k.val → g k = 0 ∧ tr k = ((false, 0), 0))
   · rw [ite_eq_left hcond]
     by_cases hmatch : (tr r).1.2 = g r
-    · have hg'_zero : g' r = 0 := by
-        simp only [g', Function.update_self, hmatch]
-        funext i
-        simp only [Pi.add_apply, Pi.zero_apply]
-        cases g r i <;> rfl
+    · have hg'_zero : g' r = 0 := by simp [g', hmatch]
       have htail' : ∀ k : Fin v, r.val ≤ k.val → g' k = 0 ∧ tr' k = ((false, 0), 0) := by
         intro k hk
         by_cases hkr : k = r
@@ -721,7 +753,7 @@ private theorem cumCapOp_apply_capture {n m q T v : ℕ} (C : CompiledSU n m)
             Function.update_of_ne (Fin.ne_of_val_ne (Nat.ne_of_lt hk)) _ _]
       have hsum_eq :
           ∑ a : SUState n m, (C.preS ⟨t, by omega⟩).val (tr r) a *
-            χ.ofLp (a.1, a.2, w, J, g', tr') =
+            χ.ofLp (a.1, ⟨a.2, w, J, g', tr'⟩) =
           (((Real.sqrt ((2 : ℝ) ^ q * (T : ℝ) ^ v))⁻¹ : ℝ) : ℂ) *
             (∏ k : Fin v with k.val < r.val, roundAmp C hTq initZ U w J g tr k) *
             ((C.preS ⟨t, by omega⟩).val.toEuclideanLin
@@ -747,10 +779,8 @@ private theorem cumCapOp_apply_capture {n m q T v : ℕ} (C : CompiledSU n m)
         rw [heq_idx]
       rw [hramp]
     · have hg'_ne : g' r ≠ 0 := fun h0 => hmatch (by
-        funext i
-        have hi := congrFun h0 i
-        simp only [g', Function.update_self, Pi.add_apply, Pi.zero_apply] at hi
-        cases h1 : (tr r).1.2 i <;> cases h2 : g r i <;> simp_all [Bool.add_eq_xor])
+        simp only [g', Function.update_self] at h0
+        simpa using congrArg (g r + ·) h0)
       have hntail : ¬(∀ k : Fin v, r.val ≤ k.val → g' k = 0 ∧ tr' k = ((false, 0), 0)) :=
         fun hall => hg'_ne (hall r le_rfl).1
       simp only [roundAmp, hmatch, ↓reduceIte, mul_zero]
@@ -792,7 +822,7 @@ private theorem cumSampler_substep_eq {n m q T v : ℕ} (C : CompiledSU n m)
     have hstep_eq :
         cumStepU C hTq hT initZ ⟨r.val * T + t, by omega⟩ =
           if t = 0 then
-            cumRoundStep (q := q) C hTq r ⟨t, by omega⟩ * permMatrix (prepInitPerm initZ)
+            cumRoundStep (q := q) C hTq r ⟨t, by omega⟩ * (prepInitPerm initZ).permMatrix ℂ
           else
             cumRoundStep (q := q) C hTq r ⟨t, by omega⟩ := by
       unfold cumStepU
@@ -818,11 +848,11 @@ private theorem cumSampler_substep_eq {n m q T v : ℕ} (C : CompiledSU n m)
           ((classicalPhaseOracle U).toEuclideanLin ψt)).ofLp s := by
       simp only [runQueryAlg, Fin.val_last, toEuclideanLin_mul_apply]; rfl
     rw [hrun, hstep_eq]
-    set χ := (if t = 0 then permMatrix (prepInitPerm initZ) else 1).toEuclideanLin
+    set χ := (if t = 0 then (prepInitPerm initZ).permMatrix ℂ else 1).toEuclideanLin
       ((classicalPhaseOracle U).toEuclideanLin ψt)
     have hstep_split :
         ((if t = 0 then
-            cumRoundStep (q := q) C hTq r ⟨t, by omega⟩ * permMatrix (prepInitPerm initZ)
+            cumRoundStep (q := q) C hTq r ⟨t, by omega⟩ * (prepInitPerm initZ).permMatrix ℂ
           else cumRoundStep (q := q) C hTq r ⟨t, by omega⟩).toEuclideanLin
           ((classicalPhaseOracle U).toEuclideanLin ψt)).ofLp s =
         ((cumRoundStep (q := q) C hTq r ⟨t, by omega⟩).toEuclideanLin χ).ofLp s := by
@@ -832,11 +862,11 @@ private theorem cumSampler_substep_eq {n m q T v : ℕ} (C : CompiledSU n m)
     rw [hstep_split]
     unfold cumSubstepAmp
     simp only [Nat.succ_ne_zero, ↓reduceIte]
-    by_cases hltJ : t < (s.2.2.2.1 r).val
-    · rw [dite_eq_left (by omega : t + 1 ≤ (s.2.2.2.1 r).val),
+    by_cases hltJ : t < (s.2.stopTimes r).val
+    · rw [dite_eq_left (by omega : t + 1 ≤ (s.2.stopTimes r).val),
         cumRoundStep_apply_lt C hTq r ⟨t, by omega⟩ χ s hltJ, cumRunOp,
         cumBlockOp_toEuclideanLin_apply]
-      rcases s with ⟨qreg, z, w, J, g, tr⟩
+      rcases s with ⟨qreg, ⟨z, w, J, g, tr⟩⟩
       dsimp only at hltJ ⊢
       simp only [cumEquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk, Nat.add_sub_cancel]
       by_cases htail : ∀ k : Fin v, r.val ≤ k.val → g k = 0 ∧ tr k = ((false, 0), 0)
@@ -845,34 +875,46 @@ private theorem cumSampler_substep_eq {n m q T v : ℕ} (C : CompiledSU n m)
         rw [Finset.mul_sum]
         refine Finset.sum_congr rfl fun a _ => ?_
         rw [cumSampler_preState_eq C hTq initZ U r t (by omega) ψt hih
-          (a.1, a.2, w, J, g, tr) (le_of_lt hltJ), ite_eq_left htail]
+          (a.1, ⟨a.2, w, J, g, tr⟩) (le_of_lt hltJ), ite_eq_left htail]
         exact mul_left_comm _ _ _
       · rw [ite_eq_right htail]
         refine Finset.sum_eq_zero fun a _ => ?_
         rw [cumSampler_preState_eq C hTq initZ U r t (by omega) ψt hih
-          (a.1, a.2, w, J, g, tr) (le_of_lt hltJ), ite_eq_right htail, mul_zero]
-    · rw [dite_eq_right (by omega : ¬(t + 1 ≤ (s.2.2.2.1 r).val))]
-      by_cases heqJ : t = (s.2.2.2.1 r).val
+          (a.1, ⟨a.2, w, J, g, tr⟩) (le_of_lt hltJ), ite_eq_right htail, mul_zero]
+    · rw [dite_eq_right (by omega : ¬(t + 1 ≤ (s.2.stopTimes r).val))]
+      by_cases heqJ : t = (s.2.stopTimes r).val
       · rw [cumRoundStep_apply_eq C hTq r ⟨t, by omega⟩ χ s heqJ]
         exact cumCapOp_apply_capture C hTq initZ U r t (by omega) χ s heqJ fun a g' tr' =>
           cumSampler_preState_eq C hTq initZ U r t (by omega) ψt hih
-            (a.1, a.2, s.2.2.1, s.2.2.2.1, g', tr') (le_of_eq heqJ)
-      · have hgtJ : (s.2.2.2.1 r).val < t := by omega
+            (a.1, ⟨a.2, s.2.witness, s.2.stopTimes, g', tr'⟩) (le_of_eq heqJ)
+      · have hgtJ : (s.2.stopTimes r).val < t := by omega
         have ht_ne0 : t ≠ 0 := by omega
-        have hnot_le : ¬t ≤ (s.2.2.2.1 r).val := by omega
+        have hnot_le : ¬t ≤ (s.2.stopTimes r).val := by omega
         rw [cumRoundStep_apply_gt C hTq r ⟨t, by omega⟩ χ s hgtJ]
         dsimp only [χ]
         rw [ite_eq_right ht_ne0, Matrix.toLpLin_one, LinearMap.id_apply, Matrix.toLpLin_apply,
           WithLp.ofLp_toLp, classicalPhaseOracle, mulVec_diagonal, hih]
         unfold cumSubstepAmp
         rw [ite_eq_right ht_ne0, dite_eq_right hnot_le]
-        by_cases hcond : s.1 = (false, (0 : BitString n)) ∧ s.2.1 = 0 ∧
+        by_cases hcond : s.1 = (false, (0 : BitString n)) ∧ s.2.circuit = 0 ∧
             (∀ k : Fin v, r.val + 1 ≤ k.val →
-              s.2.2.2.2.1 k = 0 ∧ s.2.2.2.2.2 k = ((false, 0), 0))
+              s.2.guesses k = 0 ∧ s.2.trash k = ((false, 0), 0))
         · have hfst : s.1.1 = false := by rw [hcond.1]
           rw [ite_eq_left hcond]
           simp [hfst]
         · rw [ite_eq_right hcond, mul_zero]
+
+private theorem runQueryAlg_add {α : Type*} [Fintype α] [DecidableEq α] (a : ℕ) :
+    ∀ (b : ℕ) (f : Fin (a + b) → Matrix α α ℂ) (O : Matrix α α ℂ) (φ₀ : EuclideanSpace ℂ α),
+      runQueryAlg (a + b) f O φ₀ =
+        runQueryAlg b (fun i => f ⟨a + i.val, by omega⟩) O
+          (runQueryAlg a (fun i => f (Fin.castLE (by omega) i)) O φ₀)
+  | 0, _, _, _ => rfl
+  | b + 1, f, O, φ₀ => by
+    change ((f (Fin.last (a + b)) * O).toEuclideanLin
+      (runQueryAlg (a + b) (fun i => f i.castSucc) O φ₀)) = _
+    rw [runQueryAlg_add a b (fun i => f i.castSucc) O φ₀]
+    rfl
 
 /-- Exact closed-form statevector of `CumulativeSampler` after `r` full rounds (`r * T` queries). -/
 private theorem cumSampler_round_eq {n m q T v : ℕ} (C : CompiledSU n m)
@@ -882,11 +924,11 @@ private theorem cumSampler_round_eq {n m q T v : ℕ} (C : CompiledSU n m)
       (runQueryAlg (r * T) (fun i : Fin (r * T) => cumStepU C hTq hT initZ
           (Fin.castLE (Nat.le_succ_of_le (Nat.mul_le_mul_right T hr)) i))
         (classicalPhaseOracle U) (cumInitState n m q T v)).ofLp s =
-      if s.1 = (false, (0 : BitString n)) ∧ s.2.1 = 0 ∧
-          (∀ k : Fin v, r ≤ k.val → s.2.2.2.2.1 k = 0 ∧ s.2.2.2.2.2 k = ((false, 0), 0)) then
+      if s.1 = (false, (0 : BitString n)) ∧ s.2.circuit = 0 ∧
+          (∀ k : Fin v, r ≤ k.val → s.2.guesses k = 0 ∧ s.2.trash k = ((false, 0), 0)) then
         (((Real.sqrt ((2 : ℝ) ^ q * (T : ℝ) ^ v))⁻¹ : ℝ) : ℂ) *
           ∏ k : Fin v with k.val < r,
-            roundAmp C hTq initZ U s.2.2.1 s.2.2.2.1 s.2.2.2.2.1 s.2.2.2.2.2 k
+            roundAmp C hTq initZ U s.2.witness s.2.stopTimes s.2.guesses s.2.trash k
       else 0 := by
   intro r hr
   induction r with
@@ -898,30 +940,14 @@ private theorem cumSampler_round_eq {n m q T v : ℕ} (C : CompiledSU n m)
     rw [hrun0 (0 * T) (Nat.zero_mul T)]
     simp only [cumInitState, WithLp.ofLp_toLp, Nat.zero_le, true_imp_iff,
       Nat.not_lt_zero, Finset.filter_false, Finset.prod_empty, mul_one]
-    have hiff : (s.2.2.2.2.1 = 0 ∧ s.2.2.2.2.2 = fun _ => ((false, 0), 0)) ↔
-        (∀ k : Fin v, s.2.2.2.2.1 k = 0 ∧ s.2.2.2.2.2 k = ((false, 0), 0)) := by
+    have hiff : (s.2.guesses = 0 ∧ s.2.trash = fun _ => ((false, 0), 0)) ↔
+        (∀ k : Fin v, s.2.guesses k = 0 ∧ s.2.trash k = ((false, 0), 0)) := by
       constructor
       · intro ⟨hg, htr⟩ k; exact ⟨by rw [hg]; rfl, by rw [htr]⟩
       · intro h; exact ⟨funext fun k => (h k).1, funext fun k => (h k).2⟩
     exact if_congr (and_congr_right fun _ => and_congr_right fun _ => hiff) rfl rfl
   | succ r ih =>
     intro s
-    have hsplit : ∀ (a b : ℕ)
-        (f : Fin (a + b) → Matrix (CumState n m q T v) (CumState n m q T v) ℂ)
-        (O : Matrix (CumState n m q T v) (CumState n m q T v) ℂ)
-        (φ₀ : EuclideanSpace ℂ (CumState n m q T v)),
-        runQueryAlg (a + b) f O φ₀ =
-          runQueryAlg b (fun i => f ⟨a + i.val, by omega⟩) O
-            (runQueryAlg a (fun i => f (Fin.castLE (by omega) i)) O φ₀) := by
-      intro a b
-      induction b with
-      | zero => intro f O φ₀; rfl
-      | succ b ihb =>
-        intro f O φ₀
-        change ((f (Fin.last (a + b)) * O).toEuclideanLin
-            (runQueryAlg (a + b) (fun i => f i.castSucc) O φ₀)) = _
-        rw [ihb (fun i => f i.castSucc) O φ₀]
-        rfl
     have heq_mul : (r + 1) * T = r * T + T := by rw [Nat.add_mul, Nat.one_mul]
     have hcast_run :
         runQueryAlg ((r + 1) * T)
@@ -949,7 +975,7 @@ private theorem cumSampler_round_eq {n m q T v : ℕ} (C : CompiledSU n m)
                 (Fin.castLE (Nat.le_succ_of_le (Nat.mul_le_mul_right T (by omega))) i))
               (classicalPhaseOracle U) (cumInitState n m q T v)) := by
         rintro _ rfl hNle
-        rw [hsplit (r * T) T]
+        rw [runQueryAlg_add (r * T) T]
         rfl
       exact hgen ((r + 1) * T) heq_mul _
     rw [hcast_run]
@@ -962,7 +988,7 @@ private theorem cumSampler_round_eq {n m q T v : ℕ} (C : CompiledSU n m)
     rw [hsub]
     unfold cumSubstepAmp
     have hTne : T ≠ 0 := by omega
-    have hnotle : ¬(T ≤ (s.2.2.2.1 ⟨r, hr⟩).val) := not_le.mpr (s.2.2.2.1 ⟨r, hr⟩).isLt
+    have hnotle : ¬(T ≤ (s.2.stopTimes ⟨r, hr⟩).val) := not_le.mpr (s.2.stopTimes ⟨r, hr⟩).isLt
     simp only [hTne, ↓reduceIte, hnotle, ↓reduceDIte]
     have hfilt : (univ.filter fun k : Fin v => k.val < r + 1) =
         insert ⟨r, hr⟩ (univ.filter fun k : Fin v => k.val < r) := by
@@ -1022,7 +1048,7 @@ private theorem runQueryAlg_classicalPhaseOracle_not {n : ℕ} {W : Type*}
     rw [runQueryAlg_classicalPhaseOracle_not t (fun k => stepU k.castSucc) u ψ₀, hstep,
       Matrix.mul_assoc]
 
-/-- Single-round fresh-query squared-norm sum lower bound obtained from Lemma 4.1
+/-- Single-round fresh-query squared-norm sum lower bound obtained from Lemma 6.1
 (`repeated_sampler_lower_bound`). -/
 private theorem repeated_sampler_fresh_sum_ge {n m q T v r : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (hT : 1 ≤ T) (hr : r < v)
@@ -1087,6 +1113,30 @@ private theorem repeated_sampler_fresh_sum_ge {n m q T v r : ℕ} (C : CompiledS
   · rw [ite_eq_right hcond, zero_mul, norm_zero, zero_pow two_ne_zero]
     split_ifs <;> positivity
 
+private theorem sum_snoc_triple {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ] (r : ℕ)
+    (F : (Fin (r + 1) → α) → (Fin (r + 1) → β) → (Fin (r + 1) → γ) → ℝ) :
+    (∑ J : Fin (r + 1) → α, ∑ g : Fin (r + 1) → β, ∑ tr : Fin (r + 1) → γ, F J g tr) =
+    ∑ J : Fin r → α, ∑ g : Fin r → β, ∑ tr : Fin r → γ,
+      ∑ j : α, ∑ x : β, ∑ a : γ,
+        F (Fin.snoc (α := fun _ => α) J j) (Fin.snoc (α := fun _ => β) g x)
+          (Fin.snoc (α := fun _ => γ) tr a) := by
+  let e : ((Fin r → α) × (Fin r → β) × (Fin r → γ)) × (α × β × γ) ≃
+      (Fin (r + 1) → α) × (Fin (r + 1) → β) × (Fin (r + 1) → γ) :=
+    { toFun := fun ⟨⟨J, g, tr⟩, ⟨j, x, a⟩⟩ =>
+        (Fin.snoc (α := fun _ => α) J j, Fin.snoc (α := fun _ => β) g x,
+         Fin.snoc (α := fun _ => γ) tr a)
+      invFun := fun ⟨J, g, tr⟩ =>
+        ((Fin.init J, Fin.init g, Fin.init tr), (J (Fin.last r), g (Fin.last r), tr (Fin.last r)))
+      left_inv := fun ⟨⟨J, g, tr⟩, ⟨j, x, a⟩⟩ => by simp [Fin.init_snoc, Fin.snoc_last]
+      right_inv := fun ⟨J, g, tr⟩ => by simp [Fin.snoc_init_self] }
+  have h := Fintype.sum_equiv e
+    (fun p => F (Fin.snoc (α := fun _ => α) p.1.1 p.2.1)
+      (Fin.snoc (α := fun _ => β) p.1.2.1 p.2.2.1)
+      (Fin.snoc (α := fun _ => γ) p.1.2.2 p.2.2.2))
+    (fun q => F q.1 q.2.1 q.2.2) (fun _ => rfl)
+  simp only [Fintype.sum_prod_type] at h
+  exact h.symm
+
 /-- Peeling identity factoring the `(r + 1)`-round distinct-target sum into the `r`-round sum
 multiplied by the `(r + 1)`-st fresh-query mass. -/
 private theorem sum_roundAmp_prod_sq_snoc {n m q T r : ℕ} (C : CompiledSU n m)
@@ -1114,41 +1164,9 @@ private theorem sum_roundAmp_prod_sq_snoc {n m q T r : ℕ} (C : CompiledSU n m)
                 (liftVec n (ket (initZ w₀))) (j.cast hTq.symm)).ofLp a‖ ^ 2
             else 0
         else 0 := by
-  let eJ := Fin.snocEquiv (fun _ : Fin (r + 1) => Fin T)
-  let eg := Fin.snocEquiv (fun _ : Fin (r + 1) => BitString n)
-  let etr := Fin.snocEquiv (fun _ : Fin (r + 1) => SUState n m)
-  rw [← eJ.sum_comp, Fintype.sum_prod_type]
-  conv_lhs =>
-    arg 2
-    ext j
-    arg 2
-    ext J
-    rw [← eg.sum_comp, Fintype.sum_prod_type]
-    arg 2
-    ext x
-    arg 2
-    ext g
-    rw [← etr.sum_comp, Fintype.sum_prod_type]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun J _ => ?_
-  conv_lhs =>
-    arg 2
-    ext j
-    rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun g _ => ?_
-  conv_lhs =>
-    arg 2
-    ext j
-    arg 2
-    ext x
-    rw [Finset.sum_comm]
-  conv_lhs =>
-    arg 2
-    ext j
-    rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun tr _ => ?_
+  refine (sum_snoc_triple r _).trans ?_
+  refine Finset.sum_congr rfl fun J _ => Finset.sum_congr rfl fun g _ =>
+    Finset.sum_congr rfl fun tr _ => ?_
   by_cases hg : Function.Injective g ∧ ∀ k : Fin r, S (g k) = true
   · rw [ite_eq_left hg, Finset.mul_sum]
     refine Finset.sum_congr rfl fun j _ => ?_
@@ -1156,13 +1174,14 @@ private theorem sum_roundAmp_prod_sq_snoc {n m q T r : ℕ} (C : CompiledSU n m)
     refine Finset.sum_congr rfl fun x _ => ?_
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun a _ => ?_
+    let gx : Fin (r + 1) → BitString n := Fin.snoc g x
     have hinj_iff :
-        (Function.Injective (eg (x, g)) ∧ ∀ k : Fin (r + 1), S (eg (x, g) k) = true) ↔
+        (Function.Injective gx ∧ ∀ k : Fin (r + 1), S (gx k) = true) ↔
           (S x = true ∧ ∀ k : Fin r, g k ≠ x) := by
       constructor
       · rintro ⟨hinj, hS⟩
-        refine ⟨by simpa [eg] using hS (Fin.last r), fun k hk => ?_⟩
-        exact Fin.castSucc_ne_last k (hinj (by simp [eg, hk]))
+        refine ⟨by simpa [gx] using hS (Fin.last r), fun k hk => ?_⟩
+        exact Fin.castSucc_ne_last k (hinj (by simp [gx, hk]))
       · rintro ⟨hSx, hfresh⟩
         refine ⟨fun i₁ i₂ hEq => ?_, fun k => ?_⟩
         · cases i₁ using Fin.lastCases with
@@ -1170,26 +1189,23 @@ private theorem sum_roundAmp_prod_sq_snoc {n m q T r : ℕ} (C : CompiledSU n m)
             cases i₂ using Fin.lastCases with
             | last => rfl
             | cast j₂ =>
-              simp only [eg, Fin.snocEquiv, Equiv.coe_fn_mk, Fin.snoc_last,
-                Fin.snoc_castSucc] at hEq
+              simp only [gx, Fin.snoc_last, Fin.snoc_castSucc] at hEq
               exact absurd hEq.symm (hfresh j₂)
           | cast j₁ =>
             cases i₂ using Fin.lastCases with
             | last =>
-              simp only [eg, Fin.snocEquiv, Equiv.coe_fn_mk, Fin.snoc_last,
-                Fin.snoc_castSucc] at hEq
+              simp only [gx, Fin.snoc_last, Fin.snoc_castSucc] at hEq
               exact absurd hEq (hfresh j₁)
             | cast j₂ =>
-              simp only [eg, Fin.snocEquiv, Equiv.coe_fn_mk, Fin.snoc_castSucc] at hEq
+              simp only [gx, Fin.snoc_castSucc] at hEq
               exact congrArg Fin.castSucc (hg.1 hEq)
         · cases k using Fin.lastCases with
-          | last => simpa [eg] using hSx
-          | cast j => simpa [eg] using hg.2 j
+          | last => simpa [gx] using hSx
+          | cast j => simpa [gx] using hg.2 j
     rw [if_congr hinj_iff rfl rfl]
     by_cases hx : S x = true ∧ ∀ k : Fin r, g k ≠ x
     · rw [ite_eq_left hx, Fin.prod_univ_castSucc]
-      simp only [etr, eg, eJ, Fin.snocEquiv, Equiv.coe_fn_mk, Fin.snoc_castSucc, Fin.snoc_last,
-        prevSet_snoc_castSucc, prevSet_snoc_last]
+      simp only [Fin.snoc_castSucc, Fin.snoc_last, prevSet_snoc_castSucc, prevSet_snoc_last]
       have hcond_eq : ((S x = true ∧ ∀ k : Fin r, g k ≠ x) ∧ a.1.2 = x) ↔ a.1.2 = x :=
         ⟨fun h => h.2, fun h => ⟨hx, h⟩⟩
       rw [if_congr hcond_eq rfl rfl]
@@ -1197,11 +1213,12 @@ private theorem sum_roundAmp_prod_sq_snoc {n m q T r : ℕ} (C : CompiledSU n m)
   · rw [ite_eq_right hg]
     refine Finset.sum_eq_zero fun j _ => Finset.sum_eq_zero fun x _ =>
       Finset.sum_eq_zero fun a _ => ?_
-    have hnot : ¬(Function.Injective (eg (x, g)) ∧
-        ∀ k : Fin (r + 1), S (eg (x, g) k) = true) := fun ⟨hinj, hS⟩ => hg ⟨fun i₁ i₂ h =>
-      Fin.castSucc_injective r (hinj (by simpa [eg] using h)),
-      fun k => by simpa [eg] using hS k.castSucc⟩
-    simp [hnot]
+    let gx : Fin (r + 1) → BitString n := Fin.snoc g x
+    have hnot : ¬(Function.Injective gx ∧
+        ∀ k : Fin (r + 1), S (gx k) = true) := fun ⟨hinj, hS⟩ => hg ⟨fun i₁ i₂ h =>
+      Fin.castSucc_injective r (hinj (by simpa [gx] using h)),
+      fun k => by simpa [gx] using hS k.castSucc⟩
+    simp [gx, hnot]
 
 /-- Peeling induction bounding the squared-norm sum of `∏_{k < r} ‖roundAmp k‖^2` over distinct
 elements of `S` for a fixed winning classical witness `w₀`. -/
@@ -1302,12 +1319,12 @@ private theorem sum_roundAmp_prod_sq_ge {n m q T v : ℕ} (C : CompiledSU n m)
           refine Finset.sum_congr rfl fun tr _ => ?_
           split_ifs <;> ring
 
-/-- **Theorem 4.2 (`thm:formal-removal-of-S`)**: given a compiled `T`-query (`T ≥ 1`) verifier
+/-- **Theorem 6.2 (`thm:formal-removal-of-S`)**: given a compiled `T`-query (`T ≥ 1`) verifier
 with classical witness strings `initZ : (Fin q → Bool) → Fin m → Bool`, the coherent `(v * T + 1)`-
 query `u`-only sampler achieves success probability at least
 `((2 : ℝ) ^ q)⁻¹ * (1 / (36 * (T : ℝ) ^ 2)) ^ v` on every `(s, u)` where `(symIndicator s,
 strongUSet u)` has a winning classical witness `w₀` while every subset `Δ ⊆ symIndicator s` of
-size `≤ v` is rejected ([BostanciHaferkampNirkheZhandry2026], Theorem 4.2). -/
+size `≤ v` is rejected ([BostanciHaferkampNirkheZhandry2026], Theorem 6.2). -/
 theorem cumulative_sampler_lower_bound {n m q T v ℓ : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (hT : 1 ≤ T) (initZ : (Fin q → Bool) → Fin m → Bool)
     (s : Sym (BitString n) ℓ) (u : BitString n → Bool)
@@ -1345,10 +1362,10 @@ theorem cumulative_sampler_lower_bound {n m q T v ℓ : ℕ} (C : CompiledSU n m
       simp [hst]
   rw [hfinal_eq, EuclideanSpace.norm_sq_eq]
   let emb : (Fin v → Fin T) × (Fin v → BitString n) × (Fin v → SUState n m) →
-      CumState n m q T v := fun ⟨J, g, tr⟩ => ((false, 0), (0, w₀, J, g, tr))
+      CumState n m q T v := fun ⟨J, g, tr⟩ => ((false, 0), ⟨0, w₀, J, g, tr⟩)
   have hinj_emb : Function.Injective emb := fun ⟨J₁, g₁, tr₁⟩ ⟨J₂, g₂, tr₂⟩ h => by
-    simp only [emb, Prod.mk.injEq] at h
-    exact Prod.ext h.2.2.2.1 (Prod.ext h.2.2.2.2.1 h.2.2.2.2.2)
+    simp only [emb, Prod.mk.injEq, CumWork.mk.injEq, true_and] at h
+    exact Prod.ext h.1 (Prod.ext h.2.1 h.2.2)
   have hge_sub :
       ∑ p : (Fin v → Fin T) × (Fin v → BitString n) × (Fin v → SUState n m),
         ‖((succProjAt s cumGuesses).toEuclideanLin ψv).ofLp (emb p)‖ ^ 2 ≤

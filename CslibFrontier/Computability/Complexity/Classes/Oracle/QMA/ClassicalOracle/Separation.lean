@@ -36,7 +36,7 @@ only decodes strings of length `< k` (`length_lt_of_decodeQueryWord_eq_some`), n
 changes `V`'s acceptance probability on `1^n`.
 
 Combining the resulting oracle `A` with the `QMA^A` upper bound
-(`Cslib.Complexity.spectralForrelationLanguage_mem_QMAWithUnitaryOracle`, Theorem 2.5) establishes
+(`Cslib.Complexity.spectralForrelationLanguage_mem_QMAWithUnitaryOracle`, Theorem 5.10) establishes
 the unconditional classical-oracle separation `QCMA^A ⊂ QMA^A`.
 
 ## Main results
@@ -54,7 +54,7 @@ the unconditional classical-oracle separation `QCMA^A ⊂ QMA^A`.
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Theorem 1.1
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 1 and 14 (Theorem 1.1)
 -/
 
 public section
@@ -264,8 +264,7 @@ theorem exists_isPermutationOracle_QCMA_ssubset_QMA :
       IsPermutationOracle U ∧
       QCMAWithUnitaryOracle U encBits ⊂ QMAWithUnitaryOracle U encBits := by
   obtain ⟨A, hsep⟩ := exists_classicalOracle_QCMA_ssubset_QMA
-  exact ⟨languageUnitaryOracle A,
-    fun k => ⟨languageUnitaryPerm A k, languageUnitaryOracle_apply A k⟩, hsep⟩
+  exact ⟨languageUnitaryOracle A, isPermutationOracle_languageUnitaryOracle A, hsep⟩
 
 /-- Non-vacuity check: assembling the constant `emptyForrelationBlock` family yields a valid
 Spectral Forrelation oracle whose language is empty. -/

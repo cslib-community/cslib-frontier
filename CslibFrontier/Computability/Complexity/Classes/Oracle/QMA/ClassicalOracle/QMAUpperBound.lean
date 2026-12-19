@@ -20,12 +20,13 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Polynomial-Time Uniform `QMA^A` Verifier for Spectral Forrelation (Theorem 2.5)
+# Polynomial-Time Uniform `QMA^A` Verifier for Spectral Forrelation (Theorem 5.10)
 
 This module constructs an explicit polynomial-time uniform unitary-oracle quantum verifier family
 that decides `spectralForrelationLanguage A` relative to the classical language oracle
-`languageUnitaryOracle A` whenever `IsSpectralForrelationOracle A`, proving Theorem 2.5 of
-[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026].
+`languageUnitaryOracle A` whenever `IsSpectralForrelationOracle A`, proving Theorem 5.10
+(`thm:spectral_forrelation_qma_containment`) of [Bostanci, Haferkamp, Nirkhe, and
+Zhandry][BostanciHaferkampNirkheZhandry2026].
 
 ## Architecture
 
@@ -52,12 +53,12 @@ that decides `spectralForrelationLanguage A` relative to the classical language 
 * `Cslib.Complexity.spectralForrelationLanguage_mem_QMAWithUnitaryOracle`:
   `IsSpectralForrelationOracle A →`
   `spectralForrelationLanguage A ∈ QMAWithUnitaryOracle (languageUnitaryOracle A) encBits`
-  ([BostanciHaferkampNirkheZhandry2026], Theorem 2.5).
+  ([BostanciHaferkampNirkheZhandry2026], Theorem 5.10).
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 2.4
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 5.4
 -/
 
 public section
@@ -854,36 +855,6 @@ private theorem ampBlockWidth_le_ampTotalWidth (K T n : ℕ) :
   Amplify.le_base.trans
     (Amplify.base_lt_width (w := ampBlockWidth K n) (k := K) (t := T)).le
 
-/-- Shared wire-index bounds for witness slot `(j, i)` inside `ampTotalWidth K T n`. -/
-private theorem ampWitness_bounds {K T n j i : ℕ} (hj : j < K) (hi : i < n) :
-    i + n * j + n < n + K * n ∧
-      i + n + (j + 1) * ampBlockWidth K n < ampTotalWidth K T n ∧
-      ampBlockWidth K n ≤ (j + 1) * ampBlockWidth K n := by
-  have hcw : copyWidth n = 2 * n + 4 := rfl
-  have hbw : ampBlockWidth K n = 2 * n + K * n + 4 := rfl
-  have htw : ampTotalWidth K T n = Amplify.width (ampBlockWidth K n) K T := rfl
-  have hblk := Amplify.block_le_width (w := ampBlockWidth K n) (k := K) (t := T) hj
-  have hcopy := copyWidth_le_ampBlockWidth K n
-  have hmul : n * (j + 1) ≤ n * K := Nat.mul_le_mul_left n (by omega)
-  rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm n K] at hmul
-  exact ⟨by omega, by omega, Nat.le_mul_of_pos_left _ (Nat.succ_pos j)⟩
-
-/-- Classicality of the witness-routing CNOT layers `moveInCodes ++ moveOutCodes`. -/
-private theorem isClassical_moveWitness (K T n : ℕ) :
-    GateCode.IsClassical (ampTotalWidth K T n)
-      (QMAAmplify.moveInCodes n n (ampBlockWidth K n) K ++
-        QMAAmplify.moveOutCodes n n (ampBlockWidth K n) K) := by
-  have hbw : ampBlockWidth K n = 2 * n + K * n + 4 := rfl
-  have hWle := ampBlockWidth_le_ampTotalWidth K T n
-  intro g hg
-  rcases List.mem_append.mp hg with h1 | h2
-  · obtain ⟨j, hj, i, hi, rfl⟩ := QMAAmplify.mem_moveInCodes.mp h1
-    obtain ⟨hw, hslot, hgeW⟩ := ampWitness_bounds (K := K) (T := T) hj hi
-    exact ⟨rfl, GateCode.wellFormed_cnot hslot (lt_of_lt_of_le (by omega) hWle) (by omega)⟩
-  · obtain ⟨j, hj, i, hi, rfl⟩ := QMAAmplify.mem_moveOutCodes.mp h2
-    obtain ⟨hw, hslot, hgeW⟩ := ampWitness_bounds (K := K) (T := T) hj hi
-    exact ⟨rfl, GateCode.wellFormed_cnot (lt_of_lt_of_le (by omega) hWle) hslot (by omega)⟩
-
 /-- Classicality of the post-processing circuit `ampPostGateCodes K T n`. -/
 private theorem isClassical_ampPostGateCodes (K T n : ℕ) :
     GateCode.IsClassical (ampTotalWidth K T n) (ampPostGateCodes K T n) := by
@@ -940,12 +911,14 @@ private theorem ampVerifierDesc_wellFormed (K T ℓ : ℕ) :
     rcases List.mem_append.mp hg with h1 | h2
     · rcases List.mem_append.mp h1 with h1a | h1b
       · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp h1a
+        have hmove := QMAAmplify.isClassical_moveCodes_at (n := ℓ) (p := ℓ) (W := ampBlockWidth K ℓ)
+          (K := K) (T := T) (by omega)
         rcases List.mem_append.mp hgc with h1a1 | h1a2
         · rcases List.mem_append.mp h1a1 with hchk | hmi
           · exact (GateCode.isClassical_checkAllTrueCodes (by omega)
               (lt_of_lt_of_le (by omega) hWle) gc hchk).2
-          · exact (isClassical_moveWitness K T ℓ gc (List.mem_append_left _ hmi)).2
-        · exact (isClassical_moveWitness K T ℓ gc (List.mem_append_right _ h1a2)).2
+          · exact (hmove gc (List.mem_append_left _ hmi)).2
+        · exact (hmove gc (List.mem_append_right _ h1a2)).2
       · obtain ⟨j, hj, hgj⟩ := List.mem_flatMap.mp h1b
         rw [shiftedSingleForrelationCircuit_eq_map] at hgj
         obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hgj
@@ -1049,192 +1022,6 @@ private theorem ampVerifier_witnessLength (K T : ℕ) {n : ℕ} (hn : 1 ≤ n) :
   unfold ampVerifierDesc
   rw [ite_eq_right (by omega)]
 
-/-- Reading a witness coordinate from `glue witEmb Z X`. -/
-private theorem readBit_glue_witEmb {K T n : ℕ}
-    (X : Fin (ampTotalWidth K T n) → Bool) (Z : Fin (K * n) → Bool)
-    {j i : ℕ} (hj : j < K) (hi : i < n) :
-    let witEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-      blockEmb n (lt_of_lt_of_le (by dsimp only [ampBlockWidth]; omega)
-        (ampBlockWidth_le_ampTotalWidth K T n)).le
-    readBit (glue witEmb Z X) (i + n * j + n) = Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-  intro witEmb
-  have hbw : ampBlockWidth K n = 2 * n + K * n + 4 := rfl
-  obtain ⟨hw, _, _⟩ := ampWitness_bounds (K := K) (T := T) hj hi
-  have hlt : i + n * j + n < ampTotalWidth K T n :=
-    lt_of_lt_of_le (by omega) (ampBlockWidth_le_ampTotalWidth K T n)
-  rw [readBit_of_lt _ hlt]
-  have hemb : witEmb (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) = ⟨i + n * j + n, hlt⟩ := by
-    apply Fin.ext
-    simp only [witEmb, blockEmb_apply_val, finProdFinEquiv, Equiv.coe_fn_mk]
-  rw [← hemb, glue_apply_emb]
-
-/-- First half of witness routing: `moveInCodes` copies the `K` witness blocks from
-`[n, n + K * n)` into the `K` copy witness slots `[n + (j + 1) * W, 2 * n + (j + 1) * W)`. -/
-private theorem readBit_moveInCodes {K T n : ℕ}
-    (X : Fin (ampTotalWidth K T n) → Bool)
-    (hX : ∀ c, ampBlockWidth K n ≤ c → readBit X c = false)
-    (Z : Fin (K * n) → Bool) {j i : ℕ} (hj : j < K) (hi : i < n) :
-    let witEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-      blockEmb n (lt_of_lt_of_le (by dsimp only [ampBlockWidth]; omega)
-        (ampBlockWidth_le_ampTotalWidth K T n)).le
-    readBit (GateCode.classicalRun (QMAAmplify.moveInCodes n n (ampBlockWidth K n) K)
-      (glue witEmb Z X)) (i + n + (j + 1) * ampBlockWidth K n) =
-      Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-  intro witEmb
-  have hbw : ampBlockWidth K n = 2 * n + K * n + 4 := rfl
-  have hinRead : ∀ g ∈ QMAAmplify.moveInCodes n n (ampBlockWidth K n) K,
-      ∀ g' ∈ QMAAmplify.moveInCodes n n (ampBlockWidth K n) K, g.target ∉ g'.controls := by
-    intro g hg g' hg'
-    obtain ⟨j₁, hj₁, i₁, hi₁, rfl⟩ := QMAAmplify.mem_moveInCodes.mp hg
-    obtain ⟨j₂, hj₂, i₂, hi₂, rfl⟩ := QMAAmplify.mem_moveInCodes.mp hg'
-    obtain ⟨hw₂, _, _⟩ := ampWitness_bounds (K := K) (T := T) hj₂ hi₂
-    obtain ⟨_, _, hge₁⟩ := ampWitness_bounds (K := K) (T := T) hj₁ hi₁
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  have hg : (⟨false, i + n + (j + 1) * ampBlockWidth K n, [i + n * j + n]⟩ : GateCode) ∈
-      QMAAmplify.moveInCodes n n (ampBlockWidth K n) K :=
-    QMAAmplify.mem_moveInCodes.mpr ⟨j, hj, i, hi, rfl⟩
-  have hrun := GateCode.readBit_classicalRun_of_mem (fun g hg => by
-      obtain ⟨j', hj', i', hi', rfl⟩ := QMAAmplify.mem_moveInCodes.mp hg
-      exact (ampWitness_bounds (K := K) (T := T) hj' hi').2.1)
-    (QMAAmplify.nodup_moveInCodes (by omega)) hinRead (glue witEmb Z X) hg
-  simp only [List.all_cons, List.all_nil, Bool.and_true] at hrun
-  obtain ⟨_, _, hgeW⟩ := ampWitness_bounds (K := K) (T := T) hj hi
-  have hGoff : readBit (glue witEmb Z X) (i + n + (j + 1) * ampBlockWidth K n) =
-      readBit X (i + n + (j + 1) * ampBlockWidth K n) :=
-    GateCode.readBit_glue_of_forall_ne witEmb Z X fun q => by
-      simp only [witEmb, blockEmb_apply_val]
-      have := q.isLt
-      omega
-  rw [hrun, readBit_glue_witEmb X Z hj hi, hGoff, hX _ (by omega), Bool.false_xor]
-
-/-- Second half of witness routing: `moveOutCodes` zeroes the original witness slots
-`[n, n + K * n)` after `moveInCodes` has copied them into the copy blocks. -/
-private theorem readBit_moveOutCodes_wit {K T n : ℕ}
-    (X : Fin (ampTotalWidth K T n) → Bool)
-    (hX : ∀ c, ampBlockWidth K n ≤ c → readBit X c = false)
-    (Z : Fin (K * n) → Bool) {j i : ℕ} (hj : j < K) (hi : i < n) :
-    let witEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-      blockEmb n (lt_of_lt_of_le (by dsimp only [ampBlockWidth]; omega)
-        (ampBlockWidth_le_ampTotalWidth K T n)).le
-    readBit (GateCode.classicalRun (QMAAmplify.moveOutCodes n n (ampBlockWidth K n) K)
-      (GateCode.classicalRun (QMAAmplify.moveInCodes n n (ampBlockWidth K n) K)
-        (glue witEmb Z X))) (i + n * j + n) = false := by
-  intro witEmb
-  have hbw : ampBlockWidth K n = 2 * n + K * n + 4 := rfl
-  have hWleN := ampBlockWidth_le_ampTotalWidth K T n
-  have houtRead : ∀ g ∈ QMAAmplify.moveOutCodes n n (ampBlockWidth K n) K,
-      ∀ g' ∈ QMAAmplify.moveOutCodes n n (ampBlockWidth K n) K, g.target ∉ g'.controls := by
-    intro g hg g' hg'
-    obtain ⟨j₁, hj₁, i₁, hi₁, rfl⟩ := QMAAmplify.mem_moveOutCodes.mp hg
-    obtain ⟨j₂, hj₂, i₂, hi₂, rfl⟩ := QMAAmplify.mem_moveOutCodes.mp hg'
-    obtain ⟨hw₁, _, _⟩ := ampWitness_bounds (K := K) (T := T) hj₁ hi₁
-    obtain ⟨_, _, hge₂⟩ := ampWitness_bounds (K := K) (T := T) hj₂ hi₂
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  have hg : (⟨false, i + n * j + n, [i + n + (j + 1) * ampBlockWidth K n]⟩ : GateCode) ∈
-      QMAAmplify.moveOutCodes n n (ampBlockWidth K n) K :=
-    QMAAmplify.mem_moveOutCodes.mpr ⟨j, hj, i, hi, rfl⟩
-  have hrun := GateCode.readBit_classicalRun_of_mem (fun g hg => by
-      obtain ⟨j', hj', i', hi', rfl⟩ := QMAAmplify.mem_moveOutCodes.mp hg
-      obtain ⟨hw', _, _⟩ := ampWitness_bounds (K := K) (T := T) hj' hi'
-      dsimp only
-      exact lt_of_lt_of_le (by omega) hWleN)
-    QMAAmplify.nodup_moveOutCodes houtRead
-    (GateCode.classicalRun (QMAAmplify.moveInCodes n n (ampBlockWidth K n) K)
-      (glue witEmb Z X)) hg
-  simp only [List.all_cons, List.all_nil, Bool.and_true] at hrun
-  obtain ⟨hw, _, _⟩ := ampWitness_bounds (K := K) (T := T) hj hi
-  have hunchanged :
-      readBit (GateCode.classicalRun (QMAAmplify.moveInCodes n n (ampBlockWidth K n) K)
-        (glue witEmb Z X)) (i + n * j + n) =
-      readBit (glue witEmb Z X) (i + n * j + n) :=
-    GateCode.readBit_classicalRun_of_forall_ne (fun g hg => by
-      obtain ⟨j', hj', i', hi', rfl⟩ := QMAAmplify.mem_moveInCodes.mp hg
-      obtain ⟨_, _, hge'⟩ := ampWitness_bounds (K := K) (T := T) hj' hi'
-      dsimp only
-      omega) _
-  rw [hrun, readBit_moveInCodes X hX Z hj hi, hunchanged, readBit_glue_witEmb X Z hj hi,
-    Bool.xor_self]
-
-/-- Moving `K` witness blocks from `[n, n + K * n)` into the `K` copy witness slots
-`[n + (j + 1) * W, 2 * n + (j + 1) * W)`. -/
-private theorem classicalRun_moveWitness {K T n : ℕ}
-    (X : Fin (ampTotalWidth K T n) → Bool)
-    (hX : ∀ c, n ≤ c → c < n + K * n ∨ ampBlockWidth K n ≤ c → readBit X c = false)
-    (Z : Fin (K * n) → Bool) :
-    let slotEmb : Fin K × Fin n ↪ Fin (ampTotalWidth K T n) :=
-      (Function.Embedding.prodMap (Function.Embedding.refl _)
-        (blockEmb n (by dsimp only [copyWidth]; omega : n + n ≤ copyWidth n))).trans
-        (Amplify.blocks (ampBlockWidth K n) K T (copyWidth_le_ampBlockWidth K n))
-    let slotsEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-      finProdFinEquiv.symm.toEmbedding.trans slotEmb
-    let witEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-      blockEmb n (lt_of_lt_of_le (by dsimp only [ampBlockWidth]; omega)
-        (ampBlockWidth_le_ampTotalWidth K T n)).le
-    GateCode.classicalRun (QMAAmplify.moveInCodes n n (ampBlockWidth K n) K ++
-        QMAAmplify.moveOutCodes n n (ampBlockWidth K n) K)
-      (glue witEmb Z X) = glue slotsEmb Z X := by
-  intro slotEmb slotsEmb witEmb
-  have hbw : ampBlockWidth K n = 2 * n + K * n + 4 := rfl
-  have hXhi : ∀ c, ampBlockWidth K n ≤ c → readBit X c = false :=
-    fun c hc => hX c (by omega) (Or.inr hc)
-  have hIn' {c : ℕ} (hc : ∀ j < K, ∀ i < n, i + n + (j + 1) * ampBlockWidth K n ≠ c)
-      (Y : Fin (ampTotalWidth K T n) → Bool) :
-      readBit (GateCode.classicalRun (QMAAmplify.moveInCodes n n (ampBlockWidth K n) K) Y) c =
-        readBit Y c :=
-    GateCode.readBit_classicalRun_of_forall_ne (fun g hg => by
-      obtain ⟨j, hj, i, hi, rfl⟩ := QMAAmplify.mem_moveInCodes.mp hg
-      exact hc j hj i hi) Y
-  have hOut' {c : ℕ} (hc : ∀ j < K, ∀ i < n, i + n * j + n ≠ c)
-      (Y : Fin (ampTotalWidth K T n) → Bool) :
-      readBit (GateCode.classicalRun (QMAAmplify.moveOutCodes n n (ampBlockWidth K n) K) Y) c =
-        readBit Y c :=
-    GateCode.readBit_classicalRun_of_forall_ne (fun g hg => by
-      obtain ⟨j, hj, i, hi, rfl⟩ := QMAAmplify.mem_moveOutCodes.mp hg
-      exact hc j hj i hi) Y
-  have hGoff {c : ℕ} (hc : ∀ q : Fin (K * n), (q : ℕ) + n ≠ c) :
-      readBit (glue witEmb Z X) c = readBit X c :=
-    GateCode.readBit_glue_of_forall_ne witEmb Z X fun q => by
-      simpa [witEmb, blockEmb_apply_val] using hc q
-  have hSoff {c : ℕ} (hc : ∀ q : Fin K × Fin n,
-      (q.2 : ℕ) + n + (q.1 + 1) * ampBlockWidth K n ≠ c) :
-      readBit (glue slotsEmb Z X) c = readBit X c :=
-    GateCode.readBit_glue_of_forall_ne slotsEmb Z X fun q h => by
-      obtain ⟨q', rfl⟩ := finProdFinEquiv.surjective q
-      exact hc q' (by
-        simpa [slotsEmb, slotEmb, Amplify.blocks_apply_val, blockEmb_apply_val] using h)
-  funext c
-  rw [← readBit_of_lt (GateCode.classicalRun _ _) c.isLt,
-    ← readBit_of_lt (glue slotsEmb Z X) c.isLt, GateCode.classicalRun_append]
-  by_cases hslot : ∃ j < K, ∃ i < n, (c : ℕ) = i + n + (j + 1) * ampBlockWidth K n
-  · obtain ⟨j, hj, i, hi, hc⟩ := hslot
-    obtain ⟨_, hlt, hgeW⟩ := ampWitness_bounds (K := K) (T := T) hj hi
-    rw [hc, hOut' (fun j' hj' i' hi' => by
-      obtain ⟨hw', _, _⟩ := ampWitness_bounds (K := K) (T := T) hj' hi'
-      omega), readBit_moveInCodes X hXhi Z hj hi, readBit_of_lt _ hlt]
-    have hemb : slotsEmb (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) =
-        ⟨i + n + (j + 1) * ampBlockWidth K n, hlt⟩ := by
-      apply Fin.ext
-      simp [slotsEmb, slotEmb, Amplify.blocks_apply_val, blockEmb_apply_val]
-    rw [← hemb, glue_apply_emb]
-  · by_cases hwit : ∃ j < K, ∃ i < n, (c : ℕ) = i + n * j + n
-    · obtain ⟨j, hj, i, hi, hc⟩ := hwit
-      obtain ⟨hw, _, _⟩ := ampWitness_bounds (K := K) (T := T) hj hi
-      rw [hc, readBit_moveOutCodes_wit X hXhi Z hj hi,
-        hSoff (c := i + n * j + n) (fun q h => by
-          obtain ⟨_, _, hge'⟩ := ampWitness_bounds (K := K) (T := T) q.1.isLt q.2.isLt
-          omega),
-        hX (i + n * j + n) (by omega) (Or.inl (by omega))]
-    · rw [hOut' (fun j hj i hi h => hwit ⟨j, hj, i, hi, h.symm⟩),
-        hIn' (fun j hj i hi h => hslot ⟨j, hj, i, hi, h.symm⟩),
-        hGoff (fun q h => by
-          obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
-          have heq : (finProdFinEquiv (j, i) : ℕ) = i.val + n * j.val := by
-            simp [finProdFinEquiv]
-          exact hwit ⟨j.val, j.isLt, i.val, i.isLt, by omega⟩),
-        hSoff (fun q h => hslot ⟨q.1.val, q.1.isLt, q.2.val, q.2.isLt, h.symm⟩)]
-
 /-- Exact evaluation of `ampPostGateCodes K T n` on qubit `0` whenever wires `≥ base` and
 `finalOutWire K n` are `false`. -/
 private theorem readBit_zero_ampPostGateCodes {K T n : ℕ}
@@ -1317,86 +1104,22 @@ private theorem toCircuit_parallelCopiesCodes (A : Set (List Bool)) (K T n : ℕ
         (singleForrelationCircuit_noPhase n) (singleForrelationCircuit_noCtrl n)
   exact hto (List.finRange K)
 
-/-- Restricting the glued witness state `glue slotsEmb Z X1` to copy block `j` yields
-`glue (blockEmb n _) (blocksEquiv Z j) (fun _ => false)`. -/
-private theorem glue_slotsEmb_comp_block {K T n : ℕ}
-    (X1 : Fin (ampTotalWidth K T n) → Bool)
-    (hX1_hi : ∀ q, ampBlockWidth K n ≤ q → readBit X1 q = false)
-    (Z : Fin (K * n) → Bool) (j : Fin K) :
-    let hcopyW := copyWidth_le_ampBlockWidth K n
-    let slotEmb : Fin K × Fin n ↪ Fin (ampTotalWidth K T n) :=
-      (Function.Embedding.prodMap (Function.Embedding.refl _)
-        (blockEmb n (by dsimp only [copyWidth]; omega : n + n ≤ copyWidth n))).trans
-        (Amplify.blocks (ampBlockWidth K n) K T hcopyW)
-    let slotsEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-      finProdFinEquiv.symm.toEmbedding.trans slotEmb
-    glue slotsEmb Z X1 ∘ Amplify.block (t := T) hcopyW j =
-      glue (blockEmb n (by dsimp only [copyWidth]; omega : n + n ≤ copyWidth n))
-        (BitString.blocksEquiv Z j) (fun _ => false) := by
-  intro hcopyW slotEmb slotsEmb
-  have hcw : copyWidth n = 2 * n + 4 := rfl
-  have hbw : ampBlockWidth K n = 2 * n + K * n + 4 := rfl
-  funext i
-  simp only [Function.comp_apply]
-  by_cases hmid : n ≤ i.val ∧ i.val < n + n
-  · let i' : Fin n := ⟨i.val - n, by omega⟩
-    have hemb : slotsEmb (finProdFinEquiv (j, i')) = Amplify.block (t := T) hcopyW j i := by
-      apply Fin.ext
-      simp only [slotsEmb, slotEmb, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-        Equiv.symm_apply_apply, Function.Embedding.prodMap, Function.Embedding.refl_apply,
-        Function.Embedding.coeFn_mk, Prod.map, Amplify.blocks_apply_val, Amplify.block_apply,
-        blockEmb_apply_val]
-      dsimp only [i']; omega
-    rw [← hemb, glue_apply_emb, glue_blockEmb_apply, dite_eq_left hmid]
-    rfl
-  · have hnot : ∀ q : Fin (K * n), slotsEmb q ≠ Amplify.block (t := T) hcopyW j i := by
-      intro q hq
-      obtain ⟨⟨j', i'⟩, rfl⟩ := finProdFinEquiv.surjective q
-      have hval := congrArg Fin.val hq
-      simp only [slotsEmb, slotEmb, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-        Equiv.symm_apply_apply, Function.Embedding.prodMap, Function.Embedding.refl_apply,
-        Function.Embedding.coeFn_mk, Prod.map, Amplify.blocks_apply_val, Amplify.block_apply,
-        blockEmb_apply_val] at hval
-      have hi'lt : i'.val + n < ampBlockWidth K n := by have := i'.isLt; omega
-      have hilt : i.val < ampBlockWidth K n := lt_of_lt_of_le i.isLt hcopyW
-      have hjeq : j'.val = j.val := by
-        by_contra hne
-        rcases lt_or_gt_of_ne hne with hlt | hgt
-        · have := Nat.mul_le_mul_right (ampBlockWidth K n)
-            (show j'.val + 1 + 1 ≤ j.val + 1 by omega)
-          rw [Nat.add_mul, Nat.one_mul] at this; omega
-        · have := Nat.mul_le_mul_right (ampBlockWidth K n)
-            (show j.val + 1 + 1 ≤ j'.val + 1 by omega)
-          rw [Nat.add_mul, Nat.one_mul] at this; omega
-      rw [hjeq] at hval; omega
-    rw [glue_of_not slotsEmb Z X1 hnot, glue_blockEmb_apply, dite_eq_right hmid,
-      ← readBit_of_lt X1 (Amplify.block (t := T) hcopyW j i).isLt]
-    apply hX1_hi
-    simp only [Amplify.block_apply, Amplify.blocks_apply_val]
-    have : ampBlockWidth K n ≤ (j.val + 1) * ampBlockWidth K n :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    omega
-
-/-- Evaluating `parallelCopiesCodes K n` on `embedState slotsEmb X1 Ψ` produces the tensor-power
-amplitudes `tensorPowerApply (singleAmp A n)`. -/
+/-- Evaluating `parallelCopiesCodes K n` on `embedState (QMAAmplify.slotsEmbAt K T _ _) X1 Ψ`
+produces the tensor-power amplitudes `tensorPowerApply (singleAmp A n)`. -/
 private theorem eval_parallelCopiesCodes_apply (A : Set (List Bool)) {K T n : ℕ}
     (X1 : Fin (ampTotalWidth K T n) → Bool)
     (hX1_hi : ∀ q, ampBlockWidth K n ≤ q → readBit X1 q = false)
     (Ψ : Qubits (K * n)) (Y : Fin (ampTotalWidth K T n) → Bool) :
     let hcopyW := copyWidth_le_ampBlockWidth K n
-    let slotEmb : Fin K × Fin n ↪ Fin (ampTotalWidth K T n) :=
-      (Function.Embedding.prodMap (Function.Embedding.refl _)
-        (blockEmb n (by dsimp only [copyWidth]; omega : n + n ≤ copyWidth n))).trans
-        (Amplify.blocks (ampBlockWidth K n) K T hcopyW)
     let slotsEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-      finProdFinEquiv.symm.toEmbedding.trans slotEmb
+      QMAAmplify.slotsEmbAt K T (by dsimp only [copyWidth]; omega : n + n ≤ copyWidth n) hcopyW
     ((UnitaryOracleCircuit.toCircuit (ampTotalWidth K T n) (languageUnitaryOracle A)
         (parallelCopiesCodes K n)).eval (embedState slotsEmb X1 Ψ)).ofLp Y =
       if AgreeOff (Amplify.blocks (ampBlockWidth K n) K T hcopyW) Y X1 then
         tensorPowerApply (singleAmp A n) (Ψ.ofLp ∘ BitString.blocksEquiv.symm)
           (fun j => Y ∘ Amplify.block (t := T) hcopyW j)
       else 0 := by
-  intro hcopyW slotEmb slotsEmb
+  intro hcopyW slotsEmb
   set C1 := UnitaryOracleCircuit.toCircuit (copyWidth n) (languageUnitaryOracle A)
     (singleForrelationCircuit n)
   rw [toCircuit_parallelCopiesCodes A K T n, embedState_eq_sum, map_sum, WithLp.ofLp_sum,
@@ -1424,12 +1147,18 @@ private theorem eval_parallelCopiesCodes_apply (A : Set (List Bool)) {K T n : �
         intro q hq
         obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
         exact hp j (blockEmb n (by dsimp only [copyWidth]; omega : n + n ≤ copyWidth n) i) (by
-          simpa [slotsEmb, slotEmb, Amplify.blocks] using hq)
+          simpa [slotsEmb, QMAAmplify.slotsEmbAt, QMAAmplify.slotEmbAt, Amplify.blocks] using hq)
       rw [glue_of_not slotsEmb Z X1 hnot]
     rw [if_congr hcond rfl rfl, List.map_map, ← Fin.prod_univ_def]
     refine if_congr Iff.rfl (Finset.prod_congr rfl fun j _ => ?_) rfl
     dsimp only [Function.comp_apply]
-    rw [glue_slotsEmb_comp_block X1 hX1_hi Z j, ← Circuit.eval_ket_apply]
+    have hzero_blk : X1 ∘ Amplify.block (t := T) hcopyW j = fun _ => false := by
+      funext i
+      rw [Function.comp_apply, ← readBit_of_lt X1 (Amplify.block (t := T) hcopyW j i).isLt]
+      apply hX1_hi
+      have hge := Nat.le_mul_of_pos_left (ampBlockWidth K n) (by omega : 0 < j.val + 1)
+      simp only [Amplify.block_apply, Amplify.blocks_apply_val]; omega
+    rw [QMAAmplify.glue_slotsEmbAt_comp_block _ hcopyW Z X1 j, hzero_blk, ← Circuit.eval_ket_apply]
     rfl
   dsimp only [C1] at hterm
   simp_rw [map_smul, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, hterm]
@@ -1571,14 +1300,11 @@ private theorem ampVerifier_acceptProb_pos (K T : ℕ) (A : Set (List Bool)) (x 
     (languageUnitaryOracle A) x (ampVerifierInstructions K T n) hD w]
   have hWleN := ampBlockWidth_le_ampTotalWidth K T n
   have hcopyW := copyWidth_le_ampBlockWidth K n
+  have hWwit : n + K * n ≤ ampBlockWidth K n := by omega
   set witEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-    blockEmb n (lt_of_lt_of_le (by omega) hWleN).le
-  set slotEmb : Fin K × Fin n ↪ Fin (ampTotalWidth K T n) :=
-    (Function.Embedding.prodMap (Function.Embedding.refl _)
-      (blockEmb n (by omega : n + n ≤ copyWidth n))).trans
-      (Amplify.blocks (ampBlockWidth K n) K T hcopyW)
+    blockEmb n (QMAAmplify.witBlock_le_at (K := K) (T := T) hWwit)
   set slotsEmb : Fin (K * n) ↪ Fin (ampTotalWidth K T n) :=
-    finProdFinEquiv.symm.toEmbedding.trans slotEmb
+    QMAAmplify.slotsEmbAt K T (by omega : n + n ≤ copyWidth n) hcopyW
   set X1 := GateCode.classicalRun (GateCode.checkAllTrueCodes (n + K * n) n)
     (inputState (ampTotalWidth K T n) x)
   obtain ⟨hX1_flag, hX1_low, hX1_high⟩ := GateCode.classicalRun_checkAllTrueCodes
@@ -1586,9 +1312,9 @@ private theorem ampVerifier_acceptProb_pos (K T : ℕ) (A : Set (List Bool)) (x 
     (lt_of_lt_of_le (by omega) hWleN) x rfl
   have hflag_eq : n + K * n + n = unaryFlagWire K n := by omega
   rw [hflag_eq] at hX1_flag hX1_high
-  have hX1_zero : ∀ c, n ≤ c → c < n + K * n ∨ ampBlockWidth K n ≤ c → readBit X1 c = false := by
-    intro c hc1 hc2
-    rcases hc2 with hlt | hge
+  have hX1_zero : ∀ c, (n ≤ c ∧ c < n + K * n) ∨ ampBlockWidth K n ≤ c → readBit X1 c = false := by
+    intro c hc
+    rcases hc with ⟨hc1, hlt⟩ | hge
     · rw [hX1_low c hlt, readBit_inputState_of_le hc1]
     · exact hX1_high c (by omega)
   have hprep :
@@ -1601,10 +1327,8 @@ private theorem ampVerifier_acceptProb_pos (K T : ℕ) (A : Set (List Bool)) (x 
       eval_checkAllTrueCodes_embedState (by omega) (lt_of_lt_of_le (by omega) hWleN) witEmb
         (fun i => by simp only [witEmb, blockEmb_apply_val]; omega)
         (fun i => by simp only [witEmb, blockEmb_apply_val]; have := i.isLt; omega)]
-    rw [embedState_eq_sum, embedState_eq_sum, map_sum]
-    refine Finset.sum_congr rfl fun Z _ => ?_
-    rw [map_smul, Circuit.eval_ofCodes_ket (isClassical_moveWitness K T n),
-      classicalRun_moveWitness X1 hX1_zero Z]
+    exact Circuit.eval_ofCodes_embedState (QMAAmplify.isClassical_moveCodes_at hWwit) _ _ _ _
+      (QMAAmplify.classicalRun_moveCodes_at (by omega) hcopyW hWwit X1 hX1_zero) Ψ
   unfold ampVerifierInstructions
   rw [UnitaryOracleCircuit.toCircuit_append, UnitaryOracleCircuit.toCircuit_append,
     Circuit.eval_append, Circuit.eval_append, UnitaryOracleCircuit.toCircuit_map_gateCode,
@@ -1889,11 +1613,11 @@ namespace Cslib.Complexity
 
 open Cslib.Complexity.ClassicalOracleQMA Cslib.Quantum Turing.MultiTapeTM
 
-/-- **Theorem 2.5 (`QMA^A` Upper Bound for Spectral Forrelation)**: for every classical oracle
-`A : Set (List Bool)` satisfying `IsSpectralForrelationOracle A`, the unary Spectral Forrelation
-language `spectralForrelationLanguage A` lies in
-`QMAWithUnitaryOracle (languageUnitaryOracle A) encBits`
-([BostanciHaferkampNirkheZhandry2026], Section 2.4). -/
+/-- **Theorem 5.10 (`thm:spectral_forrelation_qma_containment` / `QMA^A` Upper Bound for Spectral
+Forrelation)**: for every classical oracle `A : Set (List Bool)` satisfying
+`IsSpectralForrelationOracle A`, the unary Spectral Forrelation language
+`spectralForrelationLanguage A` lies in `QMAWithUnitaryOracle (languageUnitaryOracle A) encBits`
+([BostanciHaferkampNirkheZhandry2026], Section 5.4). -/
 theorem spectralForrelationLanguage_mem_QMAWithUnitaryOracle {A : Set (List Bool)}
     (hA : IsSpectralForrelationOracle A) :
     spectralForrelationLanguage A ∈ QMAWithUnitaryOracle (languageUnitaryOracle A) encBits := by
