@@ -874,7 +874,6 @@ theorem acceptProb_le_ideal_add_advantage [DecidableEq CommitMsg] [DecidableEq O
         (corruptReceiverEnv scheme b) κ z₁ +
       advantage scheme.toProtocol fcom.toProtocol (dummyAdversary 2 _ _) S₀ {0}
         (corruptCommitterEnv S₁ b) κ z₀ := by
-  open scoped Cslib.Crypto.Game in
   rw [← NNReal.coe_le_coe]
   simp only [PlainCommitmentScheme.acceptProb, ← eval_exec_real_corruptReceiverEnv scheme b κ z₁,
     advantage, NNReal.coe_add]

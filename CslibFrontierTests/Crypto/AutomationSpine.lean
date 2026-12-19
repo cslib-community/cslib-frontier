@@ -58,26 +58,40 @@ example (g₀ g₁ g₂ g₃ : Game) (ε₁ ε₂ ε₃ : ℝ)
     (Game.succProbability g₀ : ℝ) - Game.succProbability g₃ ≤ ε₁ + ε₂ + ε₃ := by
   grind
 
--- Multi-hop `CloseTo` symmetry, target-gated `trans_le`, `of_one_le`, and
--- `advantage_bind_le_of_closeTo` closed without E-graph divergence.
-example {α : Type} (μ₀ μ₁ μ₂ μ₃ : PMF α) (ε₁ ε₂ : ℝ≥0∞) (δ : ℝ≥0) (test : α → Game)
+-- Multi-hop `CloseTo` symmetry, target-gated `trans_le`, and `of_one_le` closed without
+-- E-graph divergence.
+example {α : Type} (μ₀ μ₁ μ₂ μ₃ : PMF α) (ε₁ ε₂ : ℝ≥0∞) (δ : ℝ≥0)
     (h₁ : CloseTo μ₁ μ₀ ε₁) (h₂ : CloseTo μ₁ μ₂ ε₂) (h₃ : μ₂ = μ₃)
     (hle : ε₁ + ε₂ ≤ δ) (hbig : (1 : ℝ≥0∞) ≤ ε₁ + 1) :
     CloseTo μ₀ μ₃ δ ∧
-    CloseTo μ₃ μ₀ (ε₁ + 1) ∧
-    Game.advantage (μ₀.bind test) (μ₃.bind test) ≤ δ := by
-  have h1 : CloseTo μ₀ μ₃ δ := by grind
+    CloseTo μ₃ μ₀ (ε₁ + 1) := by
   grind
 
--- Multi-hop `IndistinguishableWithError` + `Negligible` chain closed by `grind`.
+-- Downstream `CloseTo` symmetry, `CloseTo.bind_left`, and `advantage_bind_le_of_closeTo` closed
+-- in one `grind` call.
+example {α : Type} (μ₀ μ₁ : PMF α) (δ : ℝ≥0) (test : α → Game) (h : CloseTo μ₁ μ₀ δ) :
+    CloseTo (μ₀.bind test) (μ₁.bind test) δ ∧
+    Game.advantage (μ₀.bind test) (μ₁.bind test) ≤ δ ∧
+    Game.advantage (μ₁.bind test) (μ₀.bind test) ≤ δ := by
+  grind
+
+-- Multi-hop `IndistinguishableWithError` symmetry and target-gated `trans_le` closed by `grind`.
 example {Adv : Type*} (g₀ g₁ g₂ : Adv → ℕ → Game) (Adm : Adv → Prop)
     (ε₁ ε₂ : ℕ → ℝ≥0)
     (h01 : Game.IndistinguishableWithError g₁ g₀ Adm ε₁)
-    (h12 : Game.IndistinguishableWithError g₁ g₂ Adm ε₂)
+    (h12 : Game.IndistinguishableWithError g₁ g₂ Adm ε₂) :
+    Game.IndistinguishableWithError g₀ g₂ Adm (fun n => ε₁ n + ε₂ n) ∧
+    Game.IndistinguishableWithError g₂ g₀ Adm (fun n => ε₁ n + ε₂ n) := by
+  grind
+
+-- `IndistinguishableWithError` + `Negligible.add` + symmetry into `Game.Indistinguishable` closed
+-- in one `grind` call.
+example {Adv : Type*} (g₀ g₂ : Adv → ℕ → Game) (Adm : Adv → Prop)
+    (ε₁ ε₂ : ℕ → ℝ≥0)
+    (h02 : Game.IndistinguishableWithError g₀ g₂ Adm (fun n => ε₁ n + ε₂ n))
     (hε₁ : Negligible ε₁) (hε₂ : Negligible ε₂) :
     Game.Indistinguishable g₀ g₂ Adm ∧
-    Game.IndistinguishableWithError g₂ g₀ Adm (fun n => ε₁ n + ε₂ n) := by
-  have h02Err : Game.IndistinguishableWithError g₀ g₂ Adm (fun n => ε₁ n + ε₂ n) := by grind
+    Game.Indistinguishable g₂ g₀ Adm := by
   grind
 
 end GameSpine
