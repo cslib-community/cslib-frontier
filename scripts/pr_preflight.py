@@ -19,10 +19,11 @@ Run BEFORE `git push` / `gh pr create` to verify:
    plus strict PR-body declaration name validation via `scripts/check_pr_names.py --strict` when
    `--body-file` is passed.
 3. Scope coherence & stacked-chain limits: flags unrelated top-level `CslibFrontier/` areas
-   with no direct cross-area `CslibFrontier.<Area>` import from any changed file, warns when a
-   PR mixes `CslibFrontier/` library edits with `CslibFrontierResults/Entries/` registry files,
-   validates `Depends-on:` syntax (`scripts/queue_depends.py`), and enforces the `--stack-depth`
-   cap (`<= 3` open layers per `policy/review.md#stacked-chains`).
+   with no direct cross-area `CslibFrontier.<Area>` import from any changed file, prints a
+   non-blocking note when a PR mixes `CslibFrontier/` library edits with
+   `CslibFrontierResults/Entries/` registry files, validates `Depends-on:` syntax
+   (`scripts/queue_depends.py`), and enforces the `--stack-depth` cap (`<= 3` open layers per
+   `policy/review.md#stacked-chains`).
 4. Parallel chained fast repository checks (`check_hygiene.py`, `check_root_namespaces.py`,
    `check_changed_files.py --source-only`, `check_encoding_readability.py`,
    `check_foundations_layering.py`, `check_hub_impact.py`, `proof_lengths.py` with explicit
@@ -1072,19 +1073,19 @@ def check_scope_coherence(
             else:
                 has_warn = True
 
+    info_notes: list[str] = []
     lib_files = [p for p in snap.all_changed if p.startswith("CslibFrontier/")]
     entry_files = [
         p for p in snap.all_changed if p.startswith("CslibFrontierResults/Entries/")
     ]
     if lib_files and entry_files:
-        has_warn = True
         sample = ", ".join(f"`{p}`" for p in entry_files[:3])
         more = f" (+{len(entry_files) - 3} more)" if len(entry_files) > 3 else ""
-        details.append(
-            f"Mixed `CslibFrontier/` ({len(lib_files)} file(s)) and "
+        info_notes.append(
+            f"Note (non-blocking): mixes `CslibFrontier/` ({len(lib_files)} file(s)) and "
             f"`CslibFrontierResults/Entries/` ({len(entry_files)} file(s): {sample}{more}) — "
-            "consider splitting `Entries/` into a separate registry PR so Lean code is not "
-            "blocked on primary-source verification."
+            "optional: consider splitting `Entries/` into a separate registry PR if "
+            "primary-source verification is still pending."
         )
 
     if body_text is not None:
@@ -1126,17 +1127,19 @@ def check_scope_coherence(
 
     status = "FAIL" if has_fail else ("WARN" if has_warn else "PASS")
     area_note = f"{len(areas)} library area(s)" if areas else "non-library scope"
-    summary = (
-        f"{area_note}, {len(non_agg)} file(s), +{added_lean} Lean line(s)"
-        if status == "PASS"
-        else details[0]
-    )
+    all_details = [*details, *info_notes]
+    if status == "PASS":
+        summary = f"{area_note}, {len(non_agg)} file(s), +{added_lean} Lean line(s)"
+        if info_notes:
+            summary += " (note: also touches CslibFrontierResults/Entries/)"
+    else:
+        summary = details[0]
     return CheckResult(
         name="scope-coherence",
         status=status,
         duration_s=time.monotonic() - t0,
         summary=summary,
-        details=tuple(details),
+        details=tuple(all_details),
     )
 
 
@@ -2470,6 +2473,14 @@ def render_markdown(
                 lines.append(f"  - {' '.join(item.splitlines())}")
             if len(r.details) > 12:
                 lines.append(f"  - … +{len(r.details) - 12} more line(s)")
+
+    notes = [r for r in results if r.status == "PASS" and r.details]
+    if notes:
+        lines.extend(["", "#### Advisory notes (non-blocking)", ""])
+        for r in notes:
+            lines.append(f"- **`{r.name}` (NOTE):**")
+            for item in r.details[:12]:
+                lines.append(f"  - {' '.join(item.splitlines())}")
 
     lines.extend(["", f"_{PREFLIGHT_DISCLAIMER}_"])
     return "\n".join(lines) + "\n"

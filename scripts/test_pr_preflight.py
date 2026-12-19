@@ -1098,15 +1098,28 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
             "`CslibFrontierResults/Entries/Demo.lean`.\n\n" + VALID_QPASS,
         )
 
-        rc_norm, data_norm = self._run_cli("--body-file", str(body))
-        self.assertEqual(rc_norm, 0, json.dumps(data_norm, indent=2))
-        scope = self._check_map(data_norm)["scope-coherence"]
-        self.assertEqual(scope["status"], "WARN")
+        # Optional splitting advice is non-blocking: PASS even under --strict.
+        rc_strict_ok, data_ok = self._run_cli("--body-file", str(body), "--strict")
+        self.assertEqual(rc_strict_ok, 0, json.dumps(data_ok, indent=2))
+        self.assertTrue(data_ok["passed"])
+        scope = self._check_map(data_ok)["scope-coherence"]
+        self.assertEqual(scope["status"], "PASS")
+        self.assertIn("CslibFrontierResults/Entries/", scope["summary"])
         self.assertTrue(any("CslibFrontierResults/Entries/" in d for d in scope["details"]))
-        self.assertTrue(data_norm["highlights"]["mixed_entries_advisory"])
+        self.assertTrue(data_ok["highlights"]["mixed_entries_advisory"])
 
-        rc_strict, data_strict = self._run_cli("--body-file", str(body), "--strict")
-        self.assertEqual(rc_strict, 1)
+        md_proc = self._run_raw_cli("--body-file", str(body), "--strict")
+        self.assertEqual(md_proc.returncode, 0, md_proc.stdout + md_proc.stderr)
+        self.assertIn("#### Advisory notes (non-blocking)", md_proc.stdout)
+        self.assertIn("CslibFrontierResults/Entries/", md_proc.stdout)
+
+        # A genuine WARN (dirty working tree) still fails under --strict.
+        self._write("notes.md", "wip\n")
+        rc_warn, data_warn = self._run_cli("--body-file", str(body))
+        self.assertEqual(rc_warn, 0)
+        self.assertEqual(self._check_map(data_warn)["branch-sanity"]["status"], "WARN")
+        rc_strict_fail, data_strict = self._run_cli("--body-file", str(body), "--strict")
+        self.assertEqual(rc_strict_fail, 1)
         self.assertFalse(data_strict["passed"])
 
     def test_uncommitted_library_file_cannot_bypass_quality_pass(self) -> None:
