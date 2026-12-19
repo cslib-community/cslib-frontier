@@ -130,6 +130,14 @@ Divesh Aggarwal, Eldon Chung, Maciej Obremski, João Ribeiro.
 *Theory of Cryptography (TCC 2022), Part I*, LNCS 13747, 327–354, Springer, 2022. https://doi.org/10.1007/978-3-031-22318-1_12 ; ePrint https://eprint.iacr.org/2021/802 . Bibliographic metadata taken from `references.bib`.
 The direct ePrint copy was not inspected (gated behind an automated challenge), so ACOR22 attributions are unverified directly; the formalized threshold design results (`ThresholdDesign`, `(t', n') → (2, 2)` composition, `(2, 3, 2, 2)` and `(r, r, 2, 2)` impossibility for `r ≥ 3`) were checked against [aggarwal26](#aggarwal26), Section 5.
 
+<a id="adida2008"></a>
+## adida2008
+
+Ben Adida.
+"Helios: Web-based Open-Audit Voting."
+*Proceedings of the 17th USENIX Security Symposium (USENIX Security 2008)*, 335–348, USENIX Association, 2008 (bibliography key `Adida2008`). https://www.usenix.org/conference/17th-usenix-security-symposium/helios-web-based-open-audit-voting . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for Helios-style homomorphic ElGamal tallying, ballot-validity verification, and receipt-freeness boundaries.
+
 <a id="afekattiyadolevgafnimerrittshavit1993"></a>
 ## afekattiyadolevgafnimerrittshavit1993
 
@@ -515,6 +523,24 @@ Omar Alrabiah, Jesse Goodman, Jonathan Mosheiff and João Ribeiro.
 *Low-Degree Polynomials Are Good Extractors*.
 APPROX/RANDOM 2025. https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2025.38 . Locators follow ECCC TR24-093, revision 1, https://eccc.weizmann.ac.il/report/2024/093/revision/1/download/ . Checked directly on 2026-11-22: Theorem 2 (printed p. 8) gives random degree-`d` sumset extractors for `k ≥ C d (n / ε²)^(1/⌊d/2⌋)`; for `d = 4` and `ε = n^(-β)`, `β < 1/2`, its threshold is sublinear.
 Cited in `PolynomialWitness.lean` for prior existence; that module proves coordinate-rectangle estimates and frontier applications, not the full sumset theorem or a uniform construction.
+
+<a id="alwencorettidodis2019"></a>
+## alwencorettidodis2019
+
+Joël Alwen, Sandro Coretti and Yevgeniy Dodis.
+"The Double Ratchet: Security Notions, Proofs, and Modularization for the Signal Protocol."
+*Advances in Cryptology – EUROCRYPT 2019*, Lecture Notes in Computer Science, Springer, 2019 (bibliography key `AlwenCorettiDodis2019`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited for continuous key agreement (`CKA`) and Double Ratchet forward secrecy and post-compromise healing in `CslibFrontier/Crypto/Protocols/Messaging/DoubleRatchet.lean`.
+
+<a id="alwencorettidodistse2020"></a>
+## alwencorettidodistse2020
+
+Joël Alwen, Sandro Coretti, Yevgeniy Dodis and Yiannis Tselekounis.
+"Security Analysis and Improvements for the IETF MLS Standard for Group Messaging."
+*Advances in Cryptology – CRYPTO 2020*, Lecture Notes in Computer Science, Springer, 2020 (bibliography key `AlwenCorettiDodisTse2020`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited for continuous group key agreement (`CGKA`), TreeKEM ratchet-tree invariants, and MLS epoch key-schedule security in `CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean` and `CslibFrontier/Crypto/Protocols/Messaging/MLS.lean`.
 
 <a id="amanomaruoka2005"></a>
 ## amanomaruoka2005
@@ -1448,6 +1474,15 @@ Mihir Bellare, Alexandra Boldyreva, and Silvio Micali.
 Bibliographic record from Springer LNCS; no numbered theorem or page locators from this proceedings paper are claimed.
 Cited as background motivation for tight multi-user ElGamal IND-CPA security under DDH in [Batch.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser/Batch.lean) (batch restriction) and [MultiUser.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser.lean) (adaptive left-or-right oracle), whose formalizations follow [BonehShoup2023] ([bs23](#bs23)) Exercises 10.11 and 11.11.
 
+<a id="bellarepatersonrogaway2014"></a>
+## bellarepatersonrogaway2014
+
+Mihir Bellare, Kenneth G. Paterson, and Phillip Rogaway.
+"Security of Symmetric Encryption against Mass Surveillance."
+*Advances in Cryptology -- CRYPTO 2014*, Lecture Notes in Computer Science, Springer, 2014 (bibliography key `BellarePatersonRogaway2014`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [ReverseFirewall.lean](../CslibFrontier/Crypto/Protocols/Subversion/ReverseFirewall.lean) as conceptual background for algorithm substitution attacks (originally introduced for symmetric encryption) and functionality-maintaining subversion.
+
 <a id="bellman58"></a>
 ## bellman58
 
@@ -1461,6 +1496,14 @@ Richard Bellman.
 Richard Bellman.
 “Dynamic Programming Treatment of the Travelling Salesman Problem.”
 *Journal of the ACM* 9(1), 61–63, 1962. https://doi.org/10.1145/321105.321111 . Bibliographic metadata checked on 2026-11-07; the article body was not inspected in this pass, so the manual cites it for the subset dynamic program and not for a numbered statement.
+
+<a id="benaloh2006"></a>
+## benaloh2006
+
+Josh Benaloh.
+"Simple Verifiable Elections."
+*Proceedings of the 2006 USENIX/ACCURATE Electronic Voting Technology Workshop (EVT 2006)*, USENIX Association, 2006 (bibliography key `Benaloh2006`). https://www.usenix.org/conference/evt-06/simple-verifiable-elections . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for end-to-end ballot auditing and cast-or-audit receipt verification models.
 
 <a id="benalohdemare1993"></a>
 ## benalohdemare1993
@@ -1584,6 +1627,14 @@ Elwyn R. Berlekamp.
 McGraw-Hill, New York, 1968 (bibliography key `Berlekamp1968`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
 Cited alongside [massey1969](#massey1969) in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for the Berlekamp–Massey minimal linear recurrence algorithm over finite fields.
+
+<a id="bernhardetal2015"></a>
+## bernhardetal2015
+
+David Bernhard, Véronique Cortier, David Galindo, Olivier Pereira, and Bogdan Warinschi.
+"SoK: A Comprehensive Analysis of Game-Based Ballot Privacy Definitions."
+*2015 IEEE Symposium on Security and Privacy*, 499–516, IEEE, 2015 (bibliography key `BernhardEtAl2015`). https://doi.org/10.1109/SP.2015.37 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for game-based ballot privacy (`BPRIV`-style left-or-right election privacy) formulations.
 
 <a id="bertonidaemenpeetersvanassche2008"></a>
 ## bertonidaemenpeetersvanassche2008
@@ -2299,6 +2350,24 @@ Checked firsthand against the published Numdam PDF on 2026-12-18 UTC: §4.1.1 (p
 This paper does not state or prove Bost's tensor-product semistability conjecture, the `(2, 2)` or `(2, 3)` lattice cases, or exterior-square semistability; it supplies the Hermitian-bundle slope calculus and saturated-filtration slope inequalities.
 Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6), and [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6).
 
+<a id="bost2016"></a>
+## bost2016
+
+Raphaël Bost.
+"Σoφoς: Forward Secure Searchable Encryption."
+*Proceedings of the 2016 ACM SIGSAC Conference on Computer and Communications Security (CCS '16)*, 1143–1154, ACM, 2016 (bibliography key `Bost2016`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean), [CounterConstruction.lean](../CslibFrontier/Crypto/Protocols/SSE/CounterConstruction.lean), and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for forward privacy of dynamic searchable symmetric encryption and counter-based forward-private constructions.
+
+<a id="bostminaudohrimenko2017"></a>
+## bostminaudohrimenko2017
+
+Raphaël Bost, Brice Minaud, and Olga Ohrimenko.
+"Forward and Backward Private Searchable Encryption from Constrained Cryptographic Primitives."
+*Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security (CCS '17)*, 1465–1482, ACM, 2017 (bibliography key `BostMinaudOhrimenko2017`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean) and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for the Type I, Type II, and Type III backward-privacy leakage hierarchy.
+
 <a id="bouillaguetetal25"></a>
 ## bouillaguetetal25
 
@@ -2760,6 +2829,14 @@ Jan Camenisch and Anna Lysyanskaya.
 *Advances in Cryptology -- CRYPTO 2002*, Lecture Notes in Computer Science, pp. 61--76, Springer, 2002 (bibliography key `CamenischLysyanskaya2002`). https://doi.org/10.1007/3-540-45708-9_5 . Bibliographic metadata verified via CrossRef on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
 Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) for dynamic accumulators and public witness updates on addition and deletion.
 
+<a id="camenischlysyanskaya2005"></a>
+## camenischlysyanskaya2005
+
+Jan Camenisch and Anna Lysyanskaya.
+"A Formal Treatment of Onion Routing."
+*Advances in Cryptology -- CRYPTO 2005*, LNCS 3621, 169–187, Springer, 2005 (bibliography key `CamenischLysyanskaya2005`). https://doi.org/10.1007/11535218_11 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [SphinxOnion.lean](../CslibFrontier/Crypto/Protocols/Voting/SphinxOnion.lean) for formal multi-hop onion routing correctness and layered-encryption unlinkability abstractions.
+
 <a id="candoganozdaglarparrilo2013"></a>
 ## candoganozdaglarparrilo2013
 
@@ -2790,6 +2867,15 @@ Ran Canetti.
 Journal of the ACM 67(5), Article 28, 2020; full version Cryptology ePrint Archive 2000/067. https://doi.org/10.1145/3402457 . Locators for the static-UC definitions refer to the ePrint revision of February 11, 2020 (106 pages; printed page = PDF page − 3), read through the Internet Archive copy https://web.archive.org/web/20260904164957id_/https://eprint.iacr.org/2000/067.pdf (SHA-256 `0466f041f546ce6db5e86c7ec81ea12604c4bea6c944b73b4eeac8457564703a`, first recorded in [#5680](https://github.com/cslib-community/cslib-frontier/pull/5680); its SHA-1 matches the archive's digest for that capture); the JACM version was not inspected for those static-UC locators, and its numbering may differ.
 For adaptive corruptions in `Protocols/UC/Adaptive.lean`, `Protocols/UC/AdaptiveToStatic.lean`, and `Protocols/UC/AdaptiveDummyAdversary.lean`, the JACM version (pagination `28:1`–`28:94`) Section 7.1 (JACM pp. 28:69–70; ePrint p. 74), Section 7.1.1 (JACM p. 28:71), Section 7.2 (JACM pp. 28:73–74), JACM p. 28:15, and Claim 11 (JACM p. 28:43) were checked for adaptive corruptions, static-corruption restriction, the corruption-status query, standard PID-wise ideal-functionality corruption, and dummy-adversary completeness; the formalization provides a call-bounded statistical snapshot corruption model (`P.view` snapshots of every party after each inner activation, where `P.view` is arbitrary and may hide stored coins, and global inner-activation counts are exposed; Canetti §7.1.1's write-once storage restriction, mandatory coin exposure, per-party activation granularity, PPT time bounds, and adaptive composition stay open).
 For fixed-arity multi-session composition in [Protocols/UC/MultiSession.lean](../CslibFrontier/Crypto/Protocols/UC/MultiSession.lean), Section 6.1 Theorem 22 (JACM p. `28:58`; ePrint p. `61`), Corollaries 23 and 24 (JACM p. `28:59`; ePrint p. `62`), and Section 6.3 (JACM p. `28:67`; ePrint p. `70`) were checked; this adapts them to a fixed finite `Fin m` session family in the static-corruption, call-bounded model, and dynamic `SID` creation and full Theorem 22 stay open.
+
+<a id="canettidworknaorostrovsky1997"></a>
+## canettidworknaorostrovsky1997
+
+Ran Canetti, Cynthia Dwork, Moni Naor, and Rafail Ostrovsky.
+"Deniable Encryption."
+*Advances in Cryptology -- CRYPTO '97*, Lecture Notes in Computer Science, Springer, 1997 (bibliography key `CanettiDworkNaorOstrovsky1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [DeniableEncryption.lean](../CslibFrontier/Crypto/Protocols/Subversion/DeniableEncryption.lean) for sender-deniable encryption and the translucent-set parity bit-encryption construction.
 
 <a id="canettihalevikatz2004"></a>
 ## canettihalevikatz2004
@@ -3106,6 +3192,14 @@ Eshan Chattopadhyay and Jyun-Jie Liao.
 *Optimal Error Pseudodistributions for Read-Once Branching Programs*. 35th Computational Complexity Conference (CCC 2020), LIPIcs 169, 25:1–25:27, 2020. https://doi.org/10.4230/LIPIcs.CCC.2020.25 ; cited from arXiv:2002.07208v4.
 Appendix A.1 (Definition A.2, Lemmas A.3 and A.4) was checked against the arXiv v4 text on 2026-11-08.
 Hoza (2021) cites the CCC version's Lemma 43 for the same material.
+
+<a id="chaum1981"></a>
+## chaum1981
+
+David L. Chaum.
+"Untraceable Electronic Mail, Return Addresses, and Digital Pseudonyms."
+*Communications of the ACM* 24(2), 84–90, 1981 (bibliography key `Chaum1981`). https://doi.org/10.1145/358549.358563 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [Cascade.lean](../CslibFrontier/Crypto/Protocols/ElGamalMixnet/Cascade.lean) for mix cascades and honest-node mixnet anonymity.
 
 <a id="chawlahartlinemalecsivan10"></a>
 ## chawlahartlinemalecsivan10
@@ -3527,6 +3621,14 @@ Ronald Cramer, Yevgeniy Dodis, Serge Fehr, Carles Padró, and Daniel Wichs.
 *Advances in Cryptology -- EUROCRYPT 2008*, LNCS 4965, pp. 471--488, Springer, 2008 (bibliography key `CramerDodisFehrPadroWichs2008`). https://doi.org/10.1007/978-3-540-78967-3_27 and open proceedings copy https://homepages.cwi.nl/~fehr/mypapers/CDFPW08.pdf (verified firsthand on 2026-12-08 UTC).
 Cited in [AMDCode.lean](../CslibFrontier/Crypto/Primitives/AMDCode.lean) and [AMD.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AMD.lean) for Definition 1 (p. 475, strong AMD codes and weak-AMD remark), Section 2.1 / Theorem 2 (pp. 476--477, systematic polynomial AMD code), Section 3 / Definition 4 / Theorem 3 (pp. 478--479, generic LSSS + AMD compilation), and the Section 3 (p. 479) prose remark motivating our original order-independent honest-majority robust Shamir sharpening.
 
+<a id="cramergennaroschoenmakers1997"></a>
+## cramergennaroschoenmakers1997
+
+Ronald Cramer, Rosario Gennaro, and Berry Schoenmakers.
+"A Secure and Optimally Efficient Multi-Authority Election Scheme."
+*Advances in Cryptology -- EUROCRYPT '97*, LNCS 1233, 103–118, Springer, 1997 (bibliography key `CramerGennaroSchoenmakers1997`). https://doi.org/10.1007/3-540-69053-0_9 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for additively homomorphic ElGamal vote tallying and universal verifiability.
+
 <a id="cremermclean88"></a>
 ## cremermclean88
 
@@ -3595,6 +3697,15 @@ CSLib contributors.
 *CSLib*, pinned dependency snapshot `254e30e6d4299c51323aaeaf5f51a4763b375d4a`.
 [Pinned repository](https://github.com/leanprover/cslib/blob/254e30e6d4299c51323aaeaf5f51a4763b375d4a).
 
+<a id="curtmolagaraykamaraostrovsky2006"></a>
+## curtmolagaraykamaraostrovsky2006
+
+Reza Curtmola, Juan Garay, Seny Kamara, and Rafail Ostrovsky.
+"Searchable Symmetric Encryption: Improved Definitions and Efficient Constructions."
+*Proceedings of the 13th ACM Conference on Computer and Communications Security (CCS '06)*, 79–88, ACM, 2006 (bibliography key `CurtmolaGarayKamaraOstrovsky2006`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean) and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for adaptive simulation-based leakage-profile security of searchable symmetric encryption.
+
 <a id="cygan2015"></a>
 ## cygan2015
 
@@ -3637,6 +3748,14 @@ Cited in [CompositeResiduosity.lean](../CslibFrontier/Crypto/Computational/Compo
 George Danezis and Ross J. Anderson.
 "The Economics of Resisting Censorship."
 *IEEE Security & Privacy* 3(1), 45–50, 2005. https://doi.org/10.1109/MSP.2005.26 . Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 648); the journal PDF was not directly inspected, so all equation and page locators in [Security/CensorshipResistance.lean](../CslibFrontier/GameTheory/Security/CensorshipResistance.lean) follow [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §§25.4.1–25.4.2, pp. 640–643, Equations (25.1)–(25.11).
+
+<a id="danezisgoldberg2009"></a>
+## danezisgoldberg2009
+
+George Danezis and Ian Goldberg.
+"Sphinx: A Compact and Provably Secure Mix Format."
+*2009 30th IEEE Symposium on Security and Privacy*, 269–282, IEEE, 2009 (bibliography key `DanezisGoldberg2009`). https://doi.org/10.1109/SP.2009.15 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [SphinxOnion.lean](../CslibFrontier/Crypto/Protocols/Voting/SphinxOnion.lean) for constant-size blinded Sphinx packet headers, hop-by-hop peeling, and unlinkability.
 
 <a id="dasfraigniaudpazrosen25"></a>
 ## dasfraigniaudpazrosen25
@@ -5556,10 +5675,14 @@ Jacques Hadamard.
 *Journal de Mathématiques Pures et Appliquées* (4e série) 9, 171–215, 1893 (bibliography key `Hadamard1893`).
 NUMDAM record: http://www.numdam.org/item?id=JMPA_1893_4_9__171_0 (46-page PDF, SHA-256 `572bc10ad6861735733f3ab13c50e9321d584660088d49d0017b0a1d42c64312`, where printed p. 171 is PDF p. 2).
 Historical provenance inspected on 2026-12-18 UTC (PDF pp. 1–4, printed pp. 171–173): §1 eq. (1) on printed p. 171 (PDF p. 2) displays the Weierstrass primary-factor decomposition `F(x) = e^{G(x)} ∏ (1 - x / ξ_μ) e^{Q_μ(x)}` and introduces the genus `E`, while the convergence theorem under inverse-power summability, zero-set characterization, and logarithmic-derivative series are formalized in [WeierstrassLogBounds.lean](../CslibFrontier/Foundations/Analysis/Complex/WeierstrassLogBounds.lean), [WeierstrassFactor.lean](../CslibFrontier/Foundations/Analysis/Complex/WeierstrassFactor.lean), and [CanonicalProduct.lean](../CslibFrontier/Foundations/Analysis/Complex/CanonicalProduct.lean) (adapted from `AlexKontorovich/PrimeNumberTheoremAnd` commit `471f10c8164d59ed782680c5cd5d884e632e43c9`, Apache-2.0) as the named canonical-product building block (`partialLogSum`, `logTail`, `weierstrassFactor`, `canonicalProduct`).
-Selected pages inspected visually on 2026-12-18 UTC: §12, eq. (17) on printed pp. 186–187 (PDF pp. 17–18) and §13 on printed p. 187 (PDF p. 18) state that an entire function whose real part grows at most like `R^lambda` (eventually in §12, or along circles `R -> infinity` in §13) is a polynomial of degree at most `lambda`, and is constant when growth is slower than linear (`mu(R) / R -> 0`, whereas linear growth such as `z / 2` does not force constancy); §14, eq. (18) on printed pp. 187–188 (PDF pp. 18–19) concludes that a zero-free entire function `e^{G(x)}` with `|F(x)| < e^{H|x|^lambda}` has polynomial `G(x)` (constant when `lambda < 1`); and Part II §52 on printed pp. 208–209 (PDF pp. 39–40) applies these results (citing `n°s 12–15`) to the canonical-product quotient `e^{G(x)} = F / Phi` to conclude that `G(x)` has degree at most `E`.
+Selected pages inspected visually on 2026-12-18 UTC: §12, eq. (17) on printed pp. 186–187 (PDF pp. 17–18) and §13 on printed p. 187 (PDF p. 18) state that an entire function whose real part grows at most like `R^lambda` (eventually in §12, or along circles `R -> infinity` in §13) is a polynomial of degree at most `lambda`, and is constant when growth is slower than linear (`mu(R) / R -> 0`, whereas linear growth such as `z / 2` does not force constancy); §14, eq. (18) on printed pp. 187–188 (PDF pp. 18–19) concludes that a zero-free entire function `e^{G(x)}` with `|F(x)| < e^{H|x|^lambda}` has polynomial `G(x)` (constant when `lambda < 1`); and Part II §32 on printed pp. 208–209 (PDF pp. 39–40) applies these results (citing `n°s 12–13`) to the canonical-product quotient `e^{G(x)} = F / Phi` to conclude that `G(x)` has degree at most `E`.
 The Borel–Carathéodory and exponential-polynomial growth layer is formalized in [ExpPoly.lean](../CslibFrontier/Foundations/Analysis/Complex/ExpPoly.lean) (`exists_cexp_of_differentiable_ne_zero`, `exists_eq_polynomial_eval_of_re_le`, `zero_free_exp_pow_growth_is_exp_poly`) and [ExpPolyGrowth.lean](../CslibFrontier/Foundations/Analysis/Complex/ExpPolyGrowth.lean) (`natDegree_le_floor_of_re_eval_le`, `natDegree_le_floor_of_exp_eval_norm_bound`, `zero_free_exp_rpow_growth_is_exp_poly`), using closed-ball Borel–Carathéodory estimates from [BorelCaratheodoryBall.lean](../CslibFrontier/Foundations/Analysis/Complex/BorelCaratheodoryBall.lean) (registered as `exp-poly-exp-rpow-growth` in [ExpPolyHadamard.lean](../CslibFrontierResults/Entries/ExpPolyHadamard.lean)).
 The Lean representation proves existence of the entire logarithm `k`, uses the global bound `(k z).re ≤ C * (1 + ‖z‖) ^ ρ` on the real part of the logarithm (equivalently `‖H z‖ ≤ Real.exp (C * (1 + ‖z‖) ^ ρ)` on the norm of the zero-free function `H`) with a multiplicative constant `C`, and retains the integer degree cutoff `⌊ρ⌋`; for `0 < ρ`, this global bound accommodates an eventual bound by enlarging `C` on a compact disk.
-The final step applying Part II §52 to the canonical-product quotient `F / Φ` and uniting the polynomial prefactor `G` with the canonical product to assemble full finite-order Hadamard factorization remains open in separate follow-up modules.
+Checked firsthand on 2026-12-18 against the NUMDAM scan (`Hadamard1893.pdf`, 46 pages, 2,163,207 bytes, SHA-256 `572bc10ad6861735733f3ab13c50e9321d584660088d49d0017b0a1d42c64312`): Part II, §§26–28 (printed pp. 198–204 / PDF pp. 29–35) expresses zero moduli via reciprocal-series determinants `E_{m,p}` (§26, pp. 198–199, eqs. (31)–(32)), proves the root-modulus growth theorem $\rho_p > (1 - \varepsilon)\varphi(p)$ after dividing out origin zeros (§27, printed pp. 199–202 / PDF pp. 30–33, eqs. (33)–(34) and Théorème on p. 202), and deduces convergence of $\sum \rho_p^{-(E+1)}$ over the nonzero roots $x_1, x_2, \dots$ repeated with multiplicity for any integer $E + 1 > \lambda$ (§28, printed pp. 202–204 / PDF pp. 33–35, eq. (35)), citing Poincaré's divergent $\lambda$-integer example as sharpness.
+Formalized in [EntireZeroCounting.lean](../CslibFrontier/Foundations/Analysis/Complex/EntireZeroCounting.lean) (registered as `entire-zero-counting` in [EntireZeroCounting.lean](../CslibFrontierResults/Entries/EntireZeroCounting.lean)), mapping Hadamard's multiplicity-counted nonzero zero sequence $\rho_p = |x_p|$ to `MeromorphicOn.divisor f Set.univ` on `{z : ℂ // z ≠ 0}` and `massClosedBall₀` and mapping Hadamard's §28 integer threshold $E + 1 > \lambda$ to `summable_norm_inv_pow_of_exp_growth` ($n > \rho$), while deriving here `logCounting_divisor_le_of_log_growth` and `massClosedBall₀_divisor_le_of_growth` via Mathlib's `ValueDistribution` Jensen machinery (under $\lVert f(z) \rVert \le \exp(C(1+\lVert z \rVert)^\rho)$ with $\rho \ge 0$), the geometric dyadic-shell bound `tsum_dyadicShell_divisor_norm_inv_rpow_le_geometric_of_exp_growth`, the stronger real-exponent extension `summable_norm_inv_rpow_of_exp_growth` ($\tau > \rho$), and unweighted support summability `summable_norm_inv_rpow_support_of_exp_growth`.
+Divisor-indexed canonical products inspected visually on 2026-12-18 UTC (PDF pp. 2, 33–35, 38–40; printed pp. 171, 202–204, 207–209): Part II §28, eq. (35) on printed pp. 202–204 (PDF pp. 33–35) derives convergence of `sum 1 / rho_p^{E+1}` from coefficient decay (with `E + 1` the next integer strictly above `lambda`), forms `Phi(x) = prod (1 - x / x_p) e^{Q_E(x / x_p)}` with `Q_E(z) = z/1 + z^2/2 + ... + z^E/E` over the successive nonzero roots, and writes `F(x) = e^{G(x)} Phi(x)`; Part II §§31–33 follow on printed pp. 207–209 (PDF pp. 38–40; in the 1893 JMPA typeface `3` has a flat top, so the section on pp. 208–209 forming `F / Phi` is §32 after §31 on p. 207).
+This layer is formalized in [DivisorCanonicalProduct.lean](../CslibFrontier/Foundations/Analysis/Complex/DivisorCanonicalProduct.lean) and [DivisorQuotient.lean](../CslibFrontier/Foundations/Analysis/Complex/DivisorQuotient.lean) (adapted from `AlexKontorovich/PrimeNumberTheoremAnd` commit `471f10c8164d59ed782680c5cd5d884e632e43c9`, Apache-2.0; registered as `divisor-canonical-product` and `divisor-canonical-product-quotient` in [DivisorCanonicalProduct.lean](../CslibFrontierResults/Entries/DivisorCanonicalProduct.lean)): `DivisorZeroIndex₀`, `divisorCanonicalProduct` (taking inverse-power summability `h_sum` as hypothesis for any `m : ℕ` and finite subsets), compact and locally uniform convergence, entireness, zero-set characterization, general-genus logarithmic-derivative series, fiber-complement splitting, global factorization `(z - z₀)^k * (complement * u)`, locally uniform quotient convergence on `{z₀}ᶜ`, entire removable-singularity extension across `z₀`, exact `analyticOrderAt` matching with `f` under `AnalyticOnNhd ℂ f U`, `z₀ ∈ U \ {0}`, and `analyticOrderAt f z₀ ≠ ⊤` (since `DivisorZeroIndex₀` drops negative orders at poles via `.toNat`, and for `f ≡ 0` the product is `1` where only `.toNat`-valued `analyticOrderNatAt` agrees), and sphere zero-avoidance (taking a positive radius missing all indexed norms without asserting existence of such circles).
+The final step applying Part II §32 to the canonical-product quotient `F / Φ` and uniting the polynomial prefactor `G` with the canonical product to assemble full finite-order Hadamard factorization remains open in separate follow-up modules.
 
 <a id="hadzilacostoueg1994"></a>
 ## hadzilacostoueg1994
@@ -5829,6 +5952,16 @@ Erich Hecke.
 GDZ digitized copy: http://resolver.sub.uni-goettingen.de/purl?PID=PPN252457811_1917|LOG_0035 (SHA-256 `a9053376317ece1b99a33f03c5746071c82ecfe8313bd9418181d25a95f2e028`).
 Checked firsthand on 2026-12-18 UTC against the GDZ PDF: Section 2 (p. 303 / PDF p. 6, ideal characters mod `f`) and Section 4, eqs. (12)–(13) (p. 311 / PDF p. 14, ideal Dirichlet series `L(s, chi) = sum chi(r) / N(r)^s` and Euler product `prod (1 - chi(p) N(p)^(-s))^(-1)` for `Re(s) > 1`).
 Cited in [WeightedIdealEulerProducts.lean](../CslibFrontier/Foundations/NumberTheory/DedekindZeta/WeightedIdealEulerProducts.lean) for `weightedIdealEulerProduct_hasProd`, which generalizes eqs. (12)–(13) to arbitrary bounded completely multiplicative ideal weights.
+
+<a id="hecke1917zeta"></a>
+## hecke1917zeta
+
+Erich Hecke, "Über die Zetafunktion beliebiger algebraischer Zahlkörper," *Nachrichten von der Gesellschaft der Wissenschaften zu Göttingen, Mathematisch-Physikalische Klasse*, 1917, pages 77–89 (bibliography key `Hecke1917Zeta`, Göttingen Digitization Center PURL http://resolver.sub.uni-goettingen.de/purl?PPN252457811_1917, full-text digitized scan SHA-256 `7b66c08d545ef02194e0843355baba2f6c012a6c8419461e8a37cf7f82c28f7e`).
+The full 14-page digitized scan (`LOG_0010` of `PPN252457811_1917`, direct PDF https://gdz.sub.uni-goettingen.de/download/pdf/PPN252457811_1917/LOG_0010.pdf , where journal pages 80–89 correspond to PDF pages 5–14) was inspected page-by-page directly during formalization.
+Section 1 (journal pages 80–82, citing Georg Landsberg 1898) develops the trace dual fractional ideal `1 / (D * a)` (where `D` is the different ideal with `N(D) = |d_K|`), its lattice reciprocal basis, and its determinant identity `1 / (√|d_K| N(a)) = √|d_K| N(1 / (D * a))`.
+Section 2 (journal pages 82–84, equation (3)) proves the multidimensional Gaussian theta transformation formula for arbitrary signature `(r₁, r₂)` under place-wise parameter inversion `τ_p ↦ 1 / τ_p` and fractional ideal duality `a ↦ 1 / (D * a)`.
+Section 3 (journal pages 84–87) states the arbitrary-signature prescription after equation (3), works the rank-1 cubic unit-interval split and `v ↦ -v` symmetry on pages 85–87, and splits the unit group modulo torsion when unfolding the ideal-class Mellin integral (the Lean registry entries generalize the cubic worked example to arbitrary-rank Bochner unfolding and angular averaging while retaining torsion multiplicity rather than counting every associate as distinct).
+Cited across `CslibFrontier/Foundations/NumberTheory/NumberFieldTheta/` (`GaussianLattice.lean`, `TraceDualIdeal.lean`, `TraceIdealDuality.lean`, `UnitFundamentalDomain.lean`, `FractionalIdealShapeLattice.lean`, `UnitSlabIntegration.lean`, `IdealElementDecomposition.lean`, and `CenteredTheta.lean`) and registered under `hecke-trace-ideal-lattice-duality`, `hecke-number-field-theta-poisson`, and `hecke-unit-fundamental-domain-unfolding`.
 
 <a id="heilmannlieb1972"></a>
 ## heilmannlieb1972
@@ -6463,6 +6596,16 @@ Bibliographic metadata only (`references.bib`); the full text was not inspected 
 Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/HilbertInequality.lean), [Additive.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Additive.lean), [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean), [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean), and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Hilbert's inequalities, the additive, multiplicative, and arithmetic large sieve inequalities, and the prime-level large-sieve inequality `|S| * (1 + |P| / 2) ≤ N + Q ^ 2`.
 Also cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve, denominator lower bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and twin-prime sieve bounds (`#17942`).
 Also cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean) and its submodules [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity, divisor moments, and bilinear Type I/II exponential-sum estimates (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
+
+<a id="jacobi1829"></a>
+## jacobi1829
+
+Carl Gustav Jacob Jacobi.
+*Fundamenta Nova Theoriae Functionum Ellipticarum*.
+Gebrüder Borntraeger, Königsberg, 1829 (bibliography key `Jacobi1829`; 1829 original Latin print at MDZ [`bsb10053556`](https://www.digitale-sammlungen.de/view/bsb10053556), reprinted in *C. G. J. Jacobi's Gesammelte Werke* Vol. 1, pp. 49–239).
+English translation by Alexander Aycock (*New Foundations of the Theory of Elliptic Functions*, Euler-Kreis Mainz, 2018; translation portal at [AG Mainz](https://www.agtz.mathematik.uni-mainz.de/algebraische-geometrie/van-straten/jacobi-uebersetzungen/), hosting the [214-page PDF](https://download.uni-mainz.de/mathematik/Algebraische%20Geometrie/Euler-Kreis%20Mainz/Jacobi_Fundamenta%20Nova.pdf), SHA-256 `58f3a203d067c02740ad755878230ff3145fde218e73863c3e69ddb9808d187a`, and the [Revised Version 1 PDF](https://download.uni-mainz.de/mathematik/Algebraische%20Geometrie/Euler-Kreis%20Mainz/Jacobi_Fundamenta%20Nova%20Revised%20Version%201.pdf), 215 pp., SHA-256 `1fa412e29c41705bc9c190c4e52b9930df2c7ca631b54ea741fa9c93d90acaa3`).
+Inspected firsthand on 2026-12-18 UTC in the [Feb 2018 Aycock translation PDF](https://download.uni-mainz.de/mathematik/Algebraische%20Geometrie/Euler-Kreis%20Mainz/Jacobi_Fundamenta%20Nova.pdf) (214 pp., SHA-256 `58f3a203d067c02740ad755878230ff3145fde218e73863c3e69ddb9808d187a`) across printed pp. 202–208 (= PDF pp. 202–208): p. 202 concludes §62 with $\Theta(2Kx/\pi)/\Theta(0) = A[1 - 2q\cos 2x + 2q^4\cos 4x - \cdots]$ and $B' = A$, §63 (pp. 203–204) determines $A$ and sets $\Theta(0) = 1/A = \sqrt{2k'K/\pi}$ to state eq. `(1.)` $\Theta(2Kx/\pi) = 1 - 2q\cos 2x + 2q^4\cos 4x - \cdots$ and eq. `(2.)` $H(2Kx/\pi)$, and §64 (pp. 204–208) re-proves the product identity via two auxiliary $q$-series lemmas `(1.)`–`(2.)` (pp. 205–206), computes the coefficient $B^{(n)} = q^{nn}/\prod_{m \ge 1}(1 - q^{2m})$ (p. 207), concludes with the folded Laurent expansion $\{(1 + qz)(1 + q^3 z)\cdots\}\{(1 + q/z)(1 + q^3/z)\cdots\} = (1 + q(z + 1/z) + q^4(z^2 + 1/z^2) + \cdots)/\prod_{m \ge 1}(1 - q^{2m})$ (p. 207, with minor typographical slips in Aycock's displays such as $1 + q^5 q$ and $z^2 + q/z^2$ on p. 207, $A' = q/(1 - q)$ on pp. 205–206, and $\cos 3x$ on p. 205), and specializes $z = e^{2ix}$, $q \mapsto -q$ (p. 208); the 1829 Latin print `bsb10053556` itself was not inspected directly.
+Cited in [JacobiTripleProduct.lean](../CslibFrontier/Foundations/NumberTheory/JacobiTripleProduct.lean) (registered as `jacobi-triple-product` in [CslibFrontierResults/Entries/JacobiTripleProduct.lean](../CslibFrontierResults/Entries/JacobiTripleProduct.lean)) for Jacobi's triple product identity (`jacobiTripleProduct_hasProd`, `jacobiTripleProduct_tsum`, identifying §64's folded Laurent series $1 + \sum_{k \ge 1} q^{k^2}(z^k + z^{-k})$ with the bilateral sum over $\mathbb{Z}$), together with `theta3_hasProd` and `theta4_hasProd` specializing $z = \pm 1$ (matching $\Theta(K)$ and $\Theta(0)$ from §63 eq. `(1.)` once §64 determines the denominator $\prod_{n \ge 1}(1 - q^{2n})$).
 
 <a id="jainklaucksantha2010"></a>
 ## jainklaucksantha2010
@@ -8129,6 +8272,16 @@ IEEE Transactions on Information Theory 25(1), 1–7, 1979. https://doi.org/10.1
 The full text was not inspected in this pass, so no theorem numbers are quoted.
 The attributed content (orthonormal representations with orthogonality on nonadjacent pairs, `ϑ`, `Θ ≤ ϑ`, submultiplicativity under strong products and `Θ(C₅) = √5`) follows [knuth1994](#knuth1994) and standard accounts.
 
+<a id="lovaszvempala2007"></a>
+## lovaszvempala2007
+
+László Lovász and Santosh Vempala.
+"The Geometry of Logconcave Functions and Sampling Algorithms."
+*Random Structures & Algorithms* 30(3), 307–358, 2007 (bibliography key `LovaszVempala2007`). https://doi.org/10.1002/rsa.20135 . Inspected firsthand on 2026-12-18 UTC via the author-hosted full-version PDF dated "April 2003, revised March 2005" at https://faculty.cc.gatech.edu/~vempala/papers/logcon.pdf (56 pages, 442,246 bytes, SHA-256 `8431f0d965c2c63b320caab6532a177826b6e1c26fceafd0287debcc48e18a4f`; printed and PDF page numbers agree).
+The published journal-typeset copy was not inspected, and its pagination and numbering may differ; all locators below refer to that author-hosted March 2005 PDF.
+Verified locators: §2.1 Preliminaries (pp. 3–4: definition of logconcave functions `f(αx + (1 - α)y) ≥ f(x)^α f(y)^(1 - α)` for `f : ℝⁿ → ℝ₊` and `0 ≤ α ≤ 1`, equivalence with convex support and concave `log f` on the support, densities, centroids, level sets `L_f(t) = {x : f(x) ≥ t}`, and restrictions `f_t`), §5.1 Marginals (pp. 13–14: product and minimum closure; Theorem 5.1, p. 14, log-concavity of marginals, the distribution function `F(t₁, ..., tₙ) = ∫_{x₁ ≤ t₁, ..., xₙ ≤ tₙ} f(x) dx`, and convolutions), §5.2 One-dimensional functions (Lemma 5.4, p. 16: `P(X ≥ E X) ≥ 1 / e`, proved via the log-concavity of the CDF `G`), and §5.4 Higher dimensional functions (Lemma 5.12, p. 24: `∫_H f(x) dx ≥ 1 / e` for any halfspace `H` containing the centroid `z`).
+Cited by [Foundations/Analysis/Convex/Logconcave.lean](../CslibFrontier/Foundations/Analysis/Convex/Logconcave.lean) as unregistered Mathlib-candidate foundational steps for `IsLogconcave`, `isLogconcave_iff_convex_support_concaveOn_log`, `IsLogconcave.convex_superlevel`, `IsLogconcave.mul`, `IsLogconcave.min`, `IsLogconcave.marginal` (Theorem 5.1, p. 14), `IsLogconcave.convolution` (Theorem 5.1, p. 14), `IsLogconcave.setIntegral_Iic` (Theorem 5.1, p. 14 within §5.1, pp. 13–14), `IsLogconcave.integrable_smul_id` (centroid definition in §2.1, p. 4; first-moment integrability proved here), `IsLogconcave.exp_neg_one_le_setIntegral_Iic_mean` (reflected lower-tail form of Lemma 5.4, p. 16, which states `P(X ≥ E X) ≥ 1 / e`), `IsLogconcave.exp_neg_one_le_setIntegral_Ici_mean` (Lemma 5.4, p. 16), and `IsLogconcave.exp_neg_one_le_setIntegral_halfspace` (Lemma 5.12, p. 24).
+
 <a id="lp09"></a>
 ## lp09
 
@@ -8710,6 +8863,15 @@ Ilya Mironov.
 "Rényi Differential Privacy."
 *2017 IEEE 30th Computer Security Foundations Symposium (CSF)*, 263–275, IEEE, 2017. https://doi.org/10.1109/CSF.2017.11 ; preprint arXiv:1702.07476v3, https://arxiv.org/abs/1702.07476v3 . Checked against the arXiv:1702.07476v3 LaTeX source (`renyi.tex`, SHA-256 `3b43d215025874ad33c3ad5ff9b75360a3f815909f016bdf93508dafb5a44fef`) on 2026-11-22: Definitions 1–2 (pure and approximate differential privacy), Definition 3 (Section III, Rényi divergence `D_α(P ‖ Q)` of order `α > 1` in natural logarithms, with `α = 1` defined by the KL limit), Definition 4 (Section III, `(α, ε)`-Rényi differential privacy), Section III "Post-processing" (`D_α(g(P) ‖ g(Q)) ≤ D_α(P ‖ Q)`), Proposition 1 (Section III, adaptive sequential composition), Proposition 3 (Section IV, conversion from `(α, ε)`-RDP to `(ε + log(1/δ)/(α - 1), δ)`-DP), Section V Lemma 1 (`2 α ε²`, citing [bunsteinke16](#bunsteinke16), Proposition 3.3 for the sharp `α ε² / 2` bound), Proposition 5 (Section VI-A, randomized response), and Appendix A (nonnegativity `0 ≤ D_α(P ‖ Q)`).
 IEEE CSF page numbers and DOI were taken from the bibliographic record.
+
+<a id="mironovstephensdavidowitz2015"></a>
+## mironovstephensdavidowitz2015
+
+Ilya Mironov and Noah Stephens-Davidowitz.
+"Cryptographic Reverse Firewalls."
+*Advances in Cryptology -- EUROCRYPT 2015*, Lecture Notes in Computer Science, Springer, 2015 (bibliography key `MironovStephensDavidowitz2015`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [ReverseFirewall.lean](../CslibFrontier/Crypto/Protocols/Subversion/ReverseFirewall.lean) for cryptographic reverse firewalls (functionality maintenance, exfiltration resistance, and security preservation) and the ElGamal re-randomization firewall.
 
 <a id="mirroknivetta04"></a>
 ## mirroknivetta04
@@ -10738,6 +10900,13 @@ Kathleen Moriarty, Burt Kaliski, Jakob Jonsson and Andreas Rusch.
 `CslibFrontierTests/Crypto/HMACMGF1.lean` evaluates both functions on both sides of the digest-length boundary against values computed outside Lean; the RFC has no MGF1 test vectors.
 The module does not claim pseudorandomness, constant-time execution, RSA functionality or validation.
 
+<a id="rfc9420"></a>
+## rfc9420
+
+Richard Barnes, Benjamin Beurdouche, Raphael Robert, Jon Millican, Emad Omara and Katriel Cohn-Gordon.
+*The Messaging Layer Security (MLS) Protocol*, RFC 9420, July 2023 (bibliography key `RFC9420`). https://doi.org/10.17487/RFC9420 . Bibliographic metadata only (`references.bib`); the RFC text was not inspected locally in this pass, so high-level protocol references record design correspondence rather than verified section locators.
+Cited in `CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean` and `CslibFrontier/Crypto/Protocols/Messaging/MLS.lean`.
+
 <a id="richardsonrosulekxu2024"></a>
 ## richardsonrosulekxu2024
 
@@ -10797,6 +10966,14 @@ Nathan Ross.
 *Probability Surveys* 8, 210–293, 2011 (bibliography key `Ross2011`). https://doi.org/10.1214/11-PS182 . Checked firsthand on 2026-12-18 UTC against the arXiv preprint PDF, https://arxiv.org/pdf/1109.1880v1 (86 pages, `745,400` bytes, SHA-256 `78cb3b0b439fea213c638d69d80b629123298b5e673683d2338d4b8da394115b`; journal bibliographic metadata verified via Crossref; all locators below follow `arXiv:1109.1880v1`): Section 1, Theorem 1.1 (p. 2) states the independent identically distributed Berry–Esseen bound `|P(W_n ≤ x) - Φ(x)| ≤ 1.88 E|X_1|^3 / √n` citing [berry1941](#berry1941); Section 2, Lemma 2.2 and Corollary 2.3 (pp. 6–7, eqs. (2.1)–(2.3)) give the Kolmogorov Stein equation `f_x'(w) - w f_x(w) = I[w ≤ x] - Φ(x)` and its explicit piecewise solution; Section 3.1, Theorem 3.2 and Lemma 3.3 (pp. 10–11, eqs. (3.2)–(3.4)) state the Wasserstein bound for sums of independent random variables and the leave-one-out expansion `E[W f(W)] = E[n^(-1/2) ∑_i X_i (f(W) - f(W_i))]`; Section 3.6, Theorem 3.24, Lemma 3.25, and Corollary 3.26 (p. 33, eq. (3.38)) give the Kolmogorov-metric formulation, `‖f_x‖ ≤ √(π / 2)`, `‖f_x'‖ ≤ 2`, and the increment bound `|(w + u) f_x(w + u) - (w + v) f_x(w + v)| ≤ (|w| + √(2π) / 4)(|u| + |v|)` (citing Chen–Goldstein–Shao, Lemma 2.3); and Section 3.6.2 (pp. 35–36, eqs. (3.44)–(3.47) and Lemma 3.29) treats bounded exchangeable pairs via the integral split and clipped-ramp concentration inequality.
 This survey does not prove the general unbounded non-identically-distributed third-moment Kolmogorov-metric Berry–Esseen theorem.
 Cited in [BerryEsseen.lean](../CslibFrontier/Foundations/Probability/BerryEsseen.lean) for the Kolmogorov-metric Stein-equation, leave-one-out, increment-bound, and clipped-ramp proof techniques.
+
+<a id="rosserschoenfeld1962"></a>
+## rosserschoenfeld1962
+
+J. Barkley Rosser and Lowell Schoenfeld.
+"Approximate formulas for some functions of prime numbers."
+*Illinois Journal of Mathematics* 6(1), 64–94, 1962 (bibliography key `RosserSchoenfeld1962`). https://doi.org/10.1215/ijm/1255631807 . Checked firsthand on 2026-12-18 UTC against the published PDF (Project Euclid open access, SHA-256 `d0ab909c9cf6b0a93a231080ba48ceb8a6cfaf2aa020dbec8280c934bc45b803`): Section 3, Theorem 2, Corollary 3, eqs. (3.8)–(3.9) (journal p. 69 / PDF p. 6), and Section 5, Theorem 25, eq. (5.3) (journal p. 77 / PDF p. 14).
+Formalized unconditionally and elementarily in [RosserSchoenfeld.lean](../CslibFrontier/Foundations/NumberTheory/RosserSchoenfeld.lean) (`three_fifths_div_log_lt_primeCounting_two_mul_sub` and `primeCounting_two_mul_sub_pos`/`primeCounting_two_mul_sub_lt_seven_fifths_div_log` matching eqs. (3.8)–(3.9); and `chebyshevPsi_le_chebyshev30` proving `ψ(x) ≤ 6/5 * A * x + 3/4 * (log x)^2 + 5/2 * log x + 3` by rounding up `(5/(4 log 6), 5/4 + 2/log 6, 5/16 log 6 + 2)` in our 6-adic 30-identity proof, strictly below eq. (5.3)'s `(3 log x + 5)(log x + 1) = 3 (log x)^2 + 8 log x + 5`), replacing the paper's external Lehmer table and Riemann zeta-zero computations with Chebyshev's 30-identity and a kernel-verified finite prime tree up to `6400`.
 
 <a id="roth1982"></a>
 ## roth1982
@@ -13070,6 +13247,15 @@ Shengyu Zhang.
 "On the power of Ambainis's lower bounds."
 *Theoretical Computer Science* 339(2–3), 241–256, 2005. https://doi.org/10.1016/j.tcs.2005.01.019 ; open version arXiv:quant-ph/0311060v2, https://arxiv.org/abs/quant-ph/0311060 . Checked in arXiv:quant-ph/0311060v2 on 2026-11-11: Section 1 Definition 1 and Theorem 3 (the general weighted adversary `Alb₃`, proved in `WeightedAdversary.lean`), Section 2 Theorem 5 (`Alb₂ ≤ Alb₃`, realized via `WeightScheme.ofUnweighted` and used to prove `one_sub_mul_sqrt_le_two_mul_mul_sqrt` in `AmbainisAdversary.lean`), The `Alb₃ ≤ ADV` mapping (`WeightScheme.le_spectralAdversary`) is an original proof; the cited Theorem 6 maps `Alb₃` to `√(N C_-(f))` instead.
 Journal pagination was not inspected directly.
+
+<a id="zhangkatzpapamanthou2016"></a>
+## zhangkatzpapamanthou2016
+
+Yupeng Zhang, Jonathan Katz, and Charalampos Papamanthou.
+"All Your Queries Are Belong to Us: The Power of File-Injection Attacks on Searchable Encryption."
+*25th USENIX Security Symposium (USENIX Security 16)*, 707–720, USENIX Association, 2016 (bibliography key `ZhangKatzPapamanthou2016`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for the file-injection attack separating deterministic-token dynamic SSE from forward-private dynamic SSE.
 
 <a id="zhangyeung1997"></a>
 ## zhangyeung1997
