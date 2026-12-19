@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS
-public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+public import CslibFrontier.Probability.StatisticalDistance.BoxSmudging
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
+import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Support
@@ -134,12 +135,8 @@ structure ApproxHEScheme (M Ct PK SK Op Out : Type) where
   /-- Approximate (possibly noise-flooded) decryption returning a distribution over `Out`. -/
   dec : SK → Ct → PMF Out
 
-/-- Left-right plaintext pair tracked locally by a passive simulation compiler. -/
-@[ext]
-structure PlaintextPair (M : Type) where
-  /-- Left-world plaintext `m₀`. -/
+private structure PlaintextPair (M : Type) where
   msg0 : M
-  /-- Right-world plaintext `m₁`. -/
   msg1 : M
 
 /-- One recorded entry in the IND-CPA^D state table `(m₀, m₁, ct)`. -/
@@ -443,16 +440,16 @@ theorem indCPADAdvantage_liftPassiveAdversary {M Ct PK SK Op Out : Type} [Decida
     indCPADAdvantage scheme (liftPassiveAdversary B) = indCPAAdvantage scheme B := by
   simp only [indCPADAdvantage, indCPAAdvantage, indCPADRealGame_liftPassiveAdversary]
 
-private def stripDecHandler {M Ct Op Out : Type} :
-    (q : INDCPADQuery M Op) → ProbOracleComp (indCPASpec M Ct Op) (indCPADSpec M Ct Op Out q)
-  | .enc m₀ m₁ => ProbOracleComp.query (INDCPAQuery.enc m₀ m₁)
-  | .eval op idxs => ProbOracleComp.query (INDCPAQuery.eval op idxs)
-  | .dec _ => pure none
-
 /-- Convert any `0`-decryption-query IND-CPA^D adversary into a passive `INDCPAAdversary`. -/
-def stripDecAdversary {M Ct PK Op Out : Type}
+@[expose] def stripDecAdversary {M Ct PK Op Out : Type}
     (A : INDCPADAdversary M Ct PK Op Out) : INDCPAAdversary M Ct PK Op :=
-  fun pk => ProbOracleComp.simulate stripDecHandler (A pk)
+  fun pk =>
+    ProbOracleComp.simulate
+      (fun q => match q with
+        | .enc m₀ m₁ => ProbOracleComp.query (INDCPAQuery.enc m₀ m₁)
+        | .eval op idxs => ProbOracleComp.query (INDCPAQuery.eval op idxs)
+        | .dec _ => pure none)
+      (A pk)
 
 private theorem runWith_eq_stripDec_of_cost_zero {M Ct PK SK Op Out : Type} [DecidableEq M]
     (scheme : ApproxHEScheme M Ct PK SK Op Out) (pk : PK) (sk : SK) (b : Bool)
@@ -461,7 +458,12 @@ private theorem runWith_eq_stripDec_of_cost_zero {M Ct PK SK Op Out : Type} [Dec
     (hn : n = 0) (st : INDCPADState M Ct) :
     (ProbOracleComp.runWith (indCPADOracle scheme pk sk b) prog st).map Prod.fst =
       (ProbOracleComp.runWith (indCPAOracle scheme pk sk b)
-        (ProbOracleComp.simulate stripDecHandler prog)
+        (ProbOracleComp.simulate
+          (fun q => match q with
+            | .enc m₀ m₁ => ProbOracleComp.query (INDCPAQuery.enc m₀ m₁)
+            | .eval op idxs => ProbOracleComp.query (INDCPAQuery.eval op idxs)
+            | .dec _ => pure none)
+          prog)
         ⟨st.entries.map INDCPADEntry.ct⟩).map Prod.fst := by
   induction hprog generalizing st with
   | pure a => simp [runWith_norm, pmf_norm]
@@ -473,7 +475,7 @@ private theorem runWith_eq_stripDec_of_cost_zero {M Ct PK SK Op Out : Type} [Dec
       change (ProbOracleComp.runWith (indCPADOracle scheme pk sk b)
           (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) st).map Prod.fst =
         (ProbOracleComp.runWith (indCPAOracle scheme pk sk b)
-          (ProbOracleComp.simulate stripDecHandler
+          (ProbOracleComp.simulate _
             (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont))
           ⟨st.entries.map INDCPADEntry.ct⟩).map Prod.fst
       simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
@@ -483,18 +485,19 @@ private theorem runWith_eq_stripDec_of_cost_zero {M Ct PK SK Op Out : Type} [Dec
       change (ProbOracleComp.runWith (indCPADOracle scheme pk sk b)
           (ProbOracleComp.query q >>= cont) st).map Prod.fst =
         (ProbOracleComp.runWith (indCPAOracle scheme pk sk b)
-          (ProbOracleComp.simulate stripDecHandler (ProbOracleComp.query q >>= cont))
+          (ProbOracleComp.simulate _
+            (ProbOracleComp.query (spec := indCPADSpec M Ct Op Out) q >>= cont))
           ⟨st.entries.map INDCPADEntry.ct⟩).map Prod.fst
       simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
       cases q with
       | enc m₀ m₁ =>
-        simp only [stripDecHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           indCPADOracle, indCPAOracle, pmf_norm, PMF.map_bind]
         refine congrArg (PMF.bind _) (funext fun ct => ?_)
         have hih := ih ct hm ⟨st.entries ++ [⟨m₀, m₁, ct⟩]⟩
         simpa only [List.map_append, List.map_cons, List.map_nil] using hih
       | eval op idxs =>
-        simp only [stripDecHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           indCPADOracle, indCPAOracle, mapM_getElem?_map INDCPADEntry.ct st.entries idxs, pmf_norm]
         cases h : idxs.mapM (fun i => st.entries[i]?) with
         | none => simpa only [Option.map_none, PMF.pure_bind] using ih none hm st

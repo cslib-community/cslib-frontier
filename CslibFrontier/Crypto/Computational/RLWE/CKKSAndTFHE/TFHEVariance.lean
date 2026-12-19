@@ -29,10 +29,10 @@ external-product variance bound, `n`-step adaptive blind-rotation additive noise
 and Chebyshev tail-probability links to `TFHE.pbsNoiseMarginOK` and `TFHE.pbsDecodeErrorGame`
 over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
 
-1. **Monomial rotation isometry** (`rotIdx`, `rotSign`, `rotIdxEquiv`,
+1. **Monomial rotation isometry** (`rotIdx`, `rotSign`,
    `coeffs_negacyclicMonomial_mul`, `expect_negacyclicMonomial_mul`,
    `expect_sq_negacyclicMonomial_mul`, `variance_negacyclicMonomial_mul`): multiplying any integer
-   negacyclic polynomial by `negacyclicMonomial e` permutes coordinates via `rotIdxEquiv e` up to
+   negacyclic polynomial by `negacyclicMonomial e` permutes coordinates via `rotIdx e` up to
    `±1` signs `rotSign e i`, hence preserves coefficientwise zero mean, second moment, and
    variance identically.
 2. **Exact blind-rotation noise decomposition** (`blindRotatePrefix`, `blindRotateStepDiff`,
@@ -42,9 +42,10 @@ over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
    `rgswExtNoise` polynomials, with exact modular phase identity and `ℓ_∞` bound recovery.
 3. **External-product variance bound** (`RGSWCoeffIdx`, `rgswErrPoly₀`, `rgswErrPoly₁`,
    `rgswExtCoeff`, `rgswExtNoise_coeffs_eq_sum`, `expect_rgswExtNoise_eq_zero`,
-   `variance_rgswExtNoise_eq_sum`, `variance_rgswExtNoise_le`): under independent zero-mean RGSW
-   error coefficients with variance `≤ σ²`, every coefficient of `rgswExtNoise b ℓ ct e₀ e₁` has
-   mean `0` and variance `≤ 2 * ℓ * d * ((2 ^ b - 1 : ℕ) : ℝ) ^ 2 * σ ^ 2`.
+   `variance_rgswExtNoise_eq_sum`, `variance_rgswExtNoise_le`): under independent RGSW error
+   coefficients with variance `≤ σ²`, every coefficient of `rgswExtNoise b ℓ ct e₀ e₁` has variance
+   `≤ 2 * ℓ * d * ((2 ^ b - 1 : ℕ) : ℝ) ^ 2 * σ ^ 2` (and mean `0` whenever the coordinate errors
+   have mean `0`).
 4. **`n`-step blind-rotation additive variance bound** (`bkCoeffProductLaw`,
    `blindRotateVarianceBound`, `expect_blindRotateNoise_eq_zero`, `variance_blindRotateNoise_le`):
    by induction on `n` splitting the last bootstrapping-key entry via `Fin.snoc`, every
@@ -53,7 +54,7 @@ over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
    `Var((blindRotateNoise ...).coeffs i) ≤ n * (2 * ℓ * d * ((2 ^ b_g - 1 : ℕ) : ℝ) ^ 2 * σ ^ 2)`.
 5. **Chebyshev tail bounds and PBS decoding links** (`blindRotateNoise_chebyshev_coeff_le`,
    `blindRotateNoise_chebyshev_linf_le`, `bkErrLawOfCoeff`, `bkErrLawOfCoeff_tail_chebyshev_le`,
-   `pbs_modSwitch_lut_eq`, `pbs_decode_correct_of_blindRotateNoise`,
+   `pbs_decode_correct_of_blindRotateNoise`,
    `succProbability_pbsDecodeErrorGame_le_of_variance`,
    `succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance`): derives per-coefficient and
    `ℓ_∞` Chebyshev tail probabilities and links both to `TFHE.pbsNoiseMarginOK` /
@@ -70,9 +71,8 @@ over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.rotIdx`, `Cslib.Crypto.RLWE.CKKSAndTFHE.rotSign`,
-  `Cslib.Crypto.RLWE.CKKSAndTFHE.rotIdxEquiv`: signed coordinate permutation induced by
-  `negacyclicMonomial e`.
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.rotIdx`, `Cslib.Crypto.RLWE.CKKSAndTFHE.rotSign`:
+  signed coordinate index and sign induced by `negacyclicMonomial e`.
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.blindRotatePrefix`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.blindRotateStepDiff`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.suffixRotExp`,
@@ -147,12 +147,6 @@ theorem rotSign_sq {d : ℕ} (e : ℕ) (i : Fin d) : rotSign e i ^ 2 = 1 := by
 theorem rotSign_real_sq {d : ℕ} (e : ℕ) (i : Fin d) : ((rotSign e i : ℝ)) ^ 2 = 1 := by
   exact_mod_cast rotSign_sq e i
 
-/-- Absolute value of `rotSign e i` equals `1`. -/
-@[simp, scoped grind =]
-theorem abs_rotSign {d : ℕ} (e : ℕ) (i : Fin d) : |rotSign e i| = 1 := by
-  simp only [rotSign, abs_mul, abs_pow, abs_neg, abs_one, one_pow, mul_one]
-  split_ifs <;> norm_num
-
 /-- Exact signed-permutation coefficient formula for multiplication by `negacyclicMonomial e`. -/
 theorem coeffs_negacyclicMonomial_mul {d : ℕ} (e : ℕ) (p : Negacyclic ℤ d) (i : Fin d) :
     (negacyclicMonomial e * p).coeffs i = rotSign e i * p.coeffs (rotIdx e i) := by
@@ -172,41 +166,6 @@ theorem coeffs_negacyclicMonomial_mul {d : ℕ} (e : ℕ) (p : Negacyclic ℤ d)
     rw [coeffs_negacyclicMonomial, ite_eq_right hne, mul_zero]
   · intro hj
     exact absurd (Finset.mem_univ j₀) hj
-
-/-- Coordinate permutation `Fin d ≃ Fin d` induced by `rotIdx e`. -/
-@[expose] def rotIdxEquiv {d : ℕ} (e : ℕ) : Fin d ≃ Fin d where
-  toFun := rotIdx e
-  invFun j :=
-    if h : j.val + e % d < d then
-      ⟨j.val + e % d, h⟩
-    else
-      ⟨j.val + e % d - d, by
-        have hmod := Nat.mod_lt e (Nat.zero_lt_of_lt j.isLt)
-        omega⟩
-  left_inv i := by
-    have hmod := Nat.mod_lt e (Nat.zero_lt_of_lt i.isLt)
-    dsimp only [rotIdx]
-    by_cases hle : e % d ≤ i.val
-    · rw [dite_eq_left hle, dite_eq_left (by omega : i.val - e % d + e % d < d)]
-      ext
-      dsimp only
-      omega
-    · rw [dite_eq_right hle, dite_eq_right (by omega : ¬ d + i.val - e % d + e % d < d)]
-      ext
-      dsimp only
-      omega
-  right_inv j := by
-    have hmod := Nat.mod_lt e (Nat.zero_lt_of_lt j.isLt)
-    dsimp only [rotIdx]
-    by_cases hlt : j.val + e % d < d
-    · rw [dite_eq_left hlt, dite_eq_left (by omega : e % d ≤ j.val + e % d)]
-      ext
-      dsimp only
-      omega
-    · rw [dite_eq_right hlt, dite_eq_right (by omega : ¬ e % d ≤ j.val + e % d - d)]
-      ext
-      dsimp only
-      omega
 
 /-- Expectation of a rotated polynomial coefficient scales by `rotSign e i`. -/
 theorem expect_negacyclicMonomial_mul {α : Type*} [Fintype α] {d : ℕ}
@@ -249,13 +208,6 @@ theorem variance_negacyclicMonomial_mul {α : Type*} [Fintype α] {d : ℕ}
     (tv : Negacyclic (ZMod q) d) (k : ℕ) (hk : k ≤ n) : Ciphertext d q :=
   TFHE.blindRotate b_g (fun r : Fin k => bk ⟨r.val, by omega⟩)
     (fun r : Fin k => a ⟨r.val, by omega⟩) b tv
-
-/-- At `k = n`, `blindRotatePrefix` coincides with `TFHE.blindRotate`. -/
-@[simp, scoped grind =]
-theorem blindRotatePrefix_self {d q ℓ n : ℕ} (b_g : ℕ)
-    (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
-    (tv : Negacyclic (ZMod q) d) :
-    blindRotatePrefix b_g bk a b tv n le_rfl = TFHE.blindRotate b_g bk a b tv := rfl
 
 /-- Ciphertext difference `acc_k · X^{a_k} - acc_k` fed into the `k`-th RGSW external product of
 `TFHE.blindRotate`. Depends only on the first `k` entries of `bk` and `a`. -/
@@ -584,48 +536,63 @@ theorem expect_rgswExtNoise_eq_zero {d q : ℕ} {Ω : Type*} [Fintype Ω]
     ring
   rw [hmul, hmean idx, mul_zero]
 
-/-- Exact external-product variance identity under independent zero-mean RGSW error coefficients:
-the variance of coefficient `i` equals `∑ idx, rgswExtCoeff^2 * Var(μ idx)`. -/
+/-- Exact external-product variance identity under independent RGSW error coefficients (for
+arbitrary coordinate means): the variance of coefficient `i` equals
+`∑ idx, rgswExtCoeff^2 * Var(μ idx)`. -/
 theorem variance_rgswExtNoise_eq_sum {d q : ℕ} {Ω : Type*} [Fintype Ω]
-    (b ℓ : ℕ) (ct : Ciphertext d q) (val : Ω → ℤ) (μ : RGSWCoeffIdx d ℓ → PMF Ω)
-    (hmean : ∀ idx, Probability.PMF.expect (μ idx) (fun x => (val x : ℝ)) = 0) (i : Fin d) :
+    (b ℓ : ℕ) (ct : Ciphertext d q) (val : Ω → ℤ) (μ : RGSWCoeffIdx d ℓ → PMF Ω) (i : Fin d) :
     Probability.PMF.variance (Probability.PMF.pi μ)
       (fun ω => ((rgswExtNoise b ℓ ct (rgswErrPoly₀ val ω) (rgswErrPoly₁ val ω)).coeffs i : ℝ)) =
       ∑ idx : RGSWCoeffIdx d ℓ,
         (rgswExtCoeff b ℓ ct i idx : ℝ) ^ 2 *
           Probability.PMF.variance (μ idx) (fun x => (val x : ℝ)) := by
-  rw [Probability.PMF.variance_eq_expect_sq_sub_sq,
-    expect_rgswExtNoise_eq_zero b ℓ ct val μ hmean i, zero_pow two_ne_zero, sub_zero]
-  simp only [rgswExtNoise_coeffs_eq_sum, Int.cast_sum, Int.cast_mul, Probability.PMF.expect]
+  let m : RGSWCoeffIdx d ℓ → ℝ := fun idx =>
+    Probability.PMF.expect (μ idx) (fun x => (val x : ℝ))
+  let g : RGSWCoeffIdx d ℓ → Ω → ℝ := fun idx x =>
+    (rgswExtCoeff b ℓ ct i idx : ℝ) * ((val x : ℝ) - m idx)
+  have hshift :
+      (fun ω => ((rgswExtNoise b ℓ ct (rgswErrPoly₀ val ω) (rgswErrPoly₁ val ω)).coeffs i : ℝ)) =
+        fun ω => (∑ idx : RGSWCoeffIdx d ℓ, g idx (ω idx)) +
+          ∑ idx : RGSWCoeffIdx d ℓ, (rgswExtCoeff b ℓ ct i idx : ℝ) * m idx := by
+    funext ω
+    simp only [rgswExtNoise_coeffs_eq_sum, Int.cast_sum, Int.cast_mul, g, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun idx _ => ?_
+    ring
   have hzero (idx : RGSWCoeffIdx d ℓ) :
-      ∑ a : Ω, (μ idx a).toReal * ((rgswExtCoeff b ℓ ct i idx : ℝ) * (val a : ℝ)) = 0 := by
-    have hmul : (∑ a : Ω, (μ idx a).toReal * ((rgswExtCoeff b ℓ ct i idx : ℝ) * (val a : ℝ))) =
+      ∑ a : Ω, (μ idx a).toReal * g idx a = 0 := by
+    have hmul : (∑ a : Ω, (μ idx a).toReal * g idx a) =
         (rgswExtCoeff b ℓ ct i idx : ℝ) *
-          Probability.PMF.expect (μ idx) (fun x => (val x : ℝ)) := by
+          Probability.PMF.expect (μ idx) (fun x => (val x : ℝ) - m idx) := by
       rw [Probability.PMF.expect, Finset.mul_sum]
       refine Finset.sum_congr rfl fun a _ => ?_
+      dsimp only [g]
       ring
-    rw [hmul, hmean idx, mul_zero]
-  rw [Probability.PMF.sum_pi_mul_sum_sq_of_mean_zero μ
-    (fun idx x => (rgswExtCoeff b ℓ ct i idx : ℝ) * (val x : ℝ)) hzero]
+    rw [hmul, Probability.PMF.expect_sub, Probability.PMF.expect_const, sub_self, mul_zero]
+  have hmean_sum :
+      Probability.PMF.expect (Probability.PMF.pi μ)
+        (fun ω => ∑ idx : RGSWCoeffIdx d ℓ, g idx (ω idx)) = 0 := by
+    rw [Probability.PMF.expect, Probability.PMF.sum_pi_mul_sum μ g]
+    exact Finset.sum_eq_zero fun idx _ => hzero idx
+  rw [hshift, Probability.PMF.variance_add_const, Probability.PMF.variance_eq_expect_sq_sub_sq,
+    hmean_sum, zero_pow two_ne_zero, sub_zero, Probability.PMF.expect,
+    Probability.PMF.sum_pi_mul_sum_sq_of_mean_zero μ g hzero]
   refine Finset.sum_congr rfl fun idx _ => ?_
-  rw [Probability.PMF.variance_eq_expect_sq_sub_sq, hmean idx, zero_pow two_ne_zero, sub_zero,
-    Probability.PMF.expect, Finset.mul_sum]
+  rw [Probability.PMF.variance, Finset.mul_sum]
   refine Finset.sum_congr rfl fun a _ => ?_
+  dsimp only [g, m]
   ring
 
-/-- **External-product variance bound (`variance_rgswExtNoise_le`)**: under independent zero-mean
-RGSW error coefficients with variance at most `σ²`, every coefficient of `rgswExtNoise b ℓ ct` has
-variance at most `2 * ℓ * d * ((2 ^ b - 1 : ℕ) : ℝ) ^ 2 * σ ^ 2`. -/
+/-- **External-product variance bound (`variance_rgswExtNoise_le`)**: under independent RGSW error
+coefficients with variance at most `σ²` (for arbitrary coordinate means), every coefficient of
+`rgswExtNoise b ℓ ct` has variance at most `2 * ℓ * d * ((2 ^ b - 1 : ℕ) : ℝ) ^ 2 * σ ^ 2`. -/
 theorem variance_rgswExtNoise_le {d q : ℕ} {Ω : Type*} [Fintype Ω]
     (b ℓ : ℕ) (ct : Ciphertext d q) (val : Ω → ℤ) (μ : RGSWCoeffIdx d ℓ → PMF Ω) (σ : ℝ)
-    (hmean : ∀ idx, Probability.PMF.expect (μ idx) (fun x => (val x : ℝ)) = 0)
     (hvar : ∀ idx, Probability.PMF.variance (μ idx) (fun x => (val x : ℝ)) ≤ σ ^ 2)
     (i : Fin d) :
     Probability.PMF.variance (Probability.PMF.pi μ)
       (fun ω => ((rgswExtNoise b ℓ ct (rgswErrPoly₀ val ω) (rgswErrPoly₁ val ω)).coeffs i : ℝ)) ≤
       rgswExtVarianceBound d b ℓ σ := by
-  rw [variance_rgswExtNoise_eq_sum b ℓ ct val μ hmean i]
+  rw [variance_rgswExtNoise_eq_sum b ℓ ct val μ i]
   calc ∑ idx : RGSWCoeffIdx d ℓ,
           (rgswExtCoeff b ℓ ct i idx : ℝ) ^ 2 *
             Probability.PMF.variance (μ idx) (fun x => (val x : ℝ))
@@ -814,7 +781,7 @@ private theorem expect_sq_step_le {d q ℓ : ℕ} {Ω : Type*} [Fintype Ω]
           (((rgswExtNoise b_g ℓ ct (rgswErrPoly₀ val last)
             (rgswErrPoly₁ val last)).coeffs i : ℝ)) ^ 2) ≤
         rgswExtVarianceBound d b_g ℓ σ := by
-    have hv := variance_rgswExtNoise_le b_g ℓ ct val μ_k σ hmean hvar i
+    have hv := variance_rgswExtNoise_le b_g ℓ ct val μ_k σ hvar i
     rw [Probability.PMF.variance_eq_expect_sq_sub_sq,
       expect_rgswExtNoise_eq_zero b_g ℓ ct val μ_k hmean i, zero_pow two_ne_zero, sub_zero] at hv
     exact hv
@@ -1061,9 +1028,7 @@ theorem succProbability_pbsDecodeErrorGame_le_of_variance {d q ℓ ℓ_ks n p : 
     δ_in (Real.toNNReal ((2 * n * ℓ * d : ℝ) * σ ^ 2 / ((B_rgsw + 1 : ℕ) : ℝ) ^ 2)) δ_ksk
     hin (bkErrLawOfCoeff_tail_chebyshev_le val μ σ B_rgsw hmean hvar) hksk
 
-/-- Under the input modulus-switching tolerance `htol`, modulus-switching a `⌊q / (2 * d)⌋`-scaled
-input LWE ciphertext preserves the lookup-table value `f m`. -/
-theorem pbs_modSwitch_lut_eq {d q n : ℕ} [NeZero d] [NeZero q]
+private theorem pbs_modSwitch_lut_eq {d q n : ℕ} [NeZero d] [NeZero q]
     (B_in : ℕ) (f : ZMod (2 * d) → ZMod q) (m : ZMod (2 * d))
     (htol : ∀ δ : ℤ,
       |(δ : ℚ)| ≤ 2 * ↑d / ↑q * ↑B_in + ↑m.val * ↑(q % (2 * d)) / ↑q + (1 + ↑n) / 2 →
@@ -1074,21 +1039,16 @@ theorem pbs_modSwitch_lut_eq {d q n : ℕ} [NeZero d] [NeZero q]
         (lweEncrypt (binarySecret q s_in) a_in ↑(↑m.val * ↑(q / (2 * d)) + e_in))).phase
           (binarySecret (2 * d) s_in) = (μ_ms : ZMod (2 * d)) ∧
       f (μ_ms : ZMod (2 * d)) = f m := by
-  have hd_pos : 0 < 2 * d := by
-    have := NeZero.pos d
-    omega
   obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
-    phase_lweModSwitch_error_le (NeZero.pos q) hd_pos s_in
+    phase_lweModSwitch_error_le (NeZero.pos q) (Nat.mul_pos Nat.two_pos (NeZero.pos d)) s_in
       (lweEncrypt (binarySecret q s_in) a_in ↑(↑m.val * ↑(q / (2 * d)) + e_in))
       ((m.val : ℤ) * (q / (2 * d) : ℕ) + e_in) (phase_lweEncrypt _ _ _)
   refine ⟨μ_ms, hms_ph, ?_⟩
   let δ : ℤ := μ_ms - (m.val : ℤ)
-  have hwt : BitString.weight s_in ≤ n := by
-    simpa only [BitString.weight, Finset.card_univ, Fintype.card_fin] using
-      Finset.card_filter_le Finset.univ (fun i => s_in i = true)
-  have hscaled := TFHE.abs_scaled_div_sub_le (q := q) (p := 2 * d) m.val e_in
   have h1 : |(e_in : ℚ)| ≤ B_in := by exact_mod_cast he_in
-  have h2 : (BitString.weight s_in : ℚ) ≤ n := by exact_mod_cast hwt
+  have h2 : (BitString.weight s_in : ℚ) ≤ n := by
+    exact_mod_cast (by simpa only [BitString.weight, Finset.card_univ, Fintype.card_fin] using
+      Finset.card_filter_le Finset.univ (fun i => s_in i = true) : BitString.weight s_in ≤ n)
   have h3 : (2 * d : ℚ) / q * |(e_in : ℚ)| ≤ 2 * ↑d / ↑q * ↑B_in := by gcongr
   have hδ_le : |(δ : ℚ)| ≤ 2 * ↑d / ↑q * ↑B_in + ↑m.val * ↑(q % (2 * d)) / ↑q + (1 + ↑n) / 2 := by
     let x : ℚ := ((2 * d : ℕ) : ℚ) / q * (((m.val : ℤ) * (q / (2 * d) : ℕ) + e_in : ℤ) : ℚ)
@@ -1096,21 +1056,19 @@ theorem pbs_modSwitch_lut_eq {d q n : ℕ} [NeZero d] [NeZero q]
       dsimp only [δ, x]
       push_cast
       ring
-    rw [hsub]
     have hsc : |x - (m.val : ℚ)| ≤ 2 * ↑d / ↑q * |(e_in : ℚ)| + ↑m.val * ↑(q % (2 * d)) / ↑q := by
       simpa only [x, Nat.cast_mul, Nat.cast_ofNat, Int.cast_add, Int.cast_mul, Int.cast_natCast]
-        using hscaled
+        using TFHE.abs_scaled_div_sub_le (q := q) (p := 2 * d) m.val e_in
+    rw [hsub]
     linarith [abs_add_le ((μ_ms : ℚ) - x) (x - (m.val : ℚ)), hms_bd]
   have hm_eq : m + (δ : ZMod (2 * d)) = (μ_ms : ZMod (2 * d)) := by
-    dsimp only [δ]
-    rw [Int.cast_sub, Int.cast_natCast, ZMod.natCast_zmod_val]
-    ring
+    simp only [δ, Int.cast_sub, Int.cast_natCast, ZMod.natCast_zmod_val, add_sub_cancel]
   rw [← hm_eq, htol δ hδ_le]
 
 /-- Deterministic PBS decoding correctness from a direct bound `B_br` on coefficient `0` of
 `blindRotateNoiseOfSample` (without requiring a worst-case per-coefficient bound `B_rgsw`). -/
 theorem pbs_decode_correct_of_blindRotateNoise {d q ℓ ℓ_ks n p : ℕ}
-    [NeZero d] [NeZero q] [NeZero p] {Ω : Type*}
+    [NeZero d] [NeZero p] {Ω : Type*}
     (b_g b_ks B_in B_br B_lweks : ℕ)
     (hq_bg : q ≤ 2 ^ (ℓ * b_g)) (hq_ks : q ≤ 2 ^ (ℓ_ks * b_ks))
     (f : ZMod (2 * d) → ZMod q) (hf : IsNegacyclicLUT d q f) (m : ZMod (2 * d))
@@ -1139,6 +1097,7 @@ theorem pbs_decode_correct_of_blindRotateNoise {d q ℓ ℓ_ks n p : ℕ}
                 (2 ^ (r.val * b_ks) * S.coeffs j + ↑(e_ksk j r)) }
           f (lweEncrypt (binarySecret q s_in) a_in ↑(↑m.val * ↑(q / (2 * d)) + e_in))).phase
         (binarySecret q s_in)) = outMsg := by
+  have : NeZero q := ⟨by omega⟩
   set ct_in := lweEncrypt (binarySecret q s_in) a_in ↑(↑m.val * ↑(q / (2 * d)) + e_in)
   set ct_ms := lweModSwitch (2 * d) ct_in
   set bk := bkOfCoeffSample b_g S s_in a_bk₀ a_bk₁ val ω
@@ -1165,19 +1124,14 @@ theorem pbs_decode_correct_of_blindRotateNoise {d q ℓ ℓ_ks n p : ℕ}
     dsimp only [e_br0, blindRotateNoiseOfSample, bk]
     ring
   have hout_bd : |e_br0 - e_ks| ≤ ((B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks : ℕ) : ℤ) := by
-    calc |e_br0 - e_ks| ≤ |e_br0| + |e_ks| := abs_sub _ _
-      _ ≤ (B_br : ℤ) + ((d * ℓ_ks * (2 ^ b_ks - 1 : ℕ) * B_lweks : ℕ) : ℤ) :=
-          add_le_add hbr hks_bd
-      _ = ((B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks : ℕ) : ℤ) := by
-          push_cast
-          ring
+    have hsum := (abs_sub e_br0 e_ks).trans (add_le_add hbr hks_bd)
+    exact_mod_cast hsum
   have hM : |((outMsg.val : ℕ) : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) := by
     rw [abs_of_nonneg (Int.natCast_nonneg _)]
     exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt outMsg)
-  have hb : 2 * (p * (B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks) + q % p * (p - 1)) < q := by
-    linarith
   rw [hout_ph, hfout, ← Int.cast_add, mul_comm ((outMsg.val : ℕ) : ℤ),
-    ZMod.modulusSwitch_scale_add_eq hM hout_bd hb, Int.cast_natCast, ZMod.natCast_zmod_val]
+    ZMod.modulusSwitch_scale_add_eq hM hout_bd (by linarith), Int.cast_natCast,
+    ZMod.natCast_zmod_val]
 
 private theorem bkCoeffProductLaw_badBr_le {d q ℓ n : ℕ} [NeZero d] {Ω : Type*} [Fintype Ω]
     (b_g B_br : ℕ) (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)

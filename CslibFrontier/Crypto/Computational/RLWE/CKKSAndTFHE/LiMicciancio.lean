@@ -30,10 +30,10 @@ passive indistinguishability vs. `IND-CPA^D` break separation with zero novel as
 1. **General algebraic Li–Micciancio key recovery** (`recoverSecret`, `recoverSecret_encrypt_eq`,
    `encode_decode_eq_self`, `encode_decrypt_eq_centerLiftPoly`, `recoverSecret_of_decrypt_eq`):
    for any CKKS ciphertext `ct = encrypt s u.val m e` over `Negacyclic (ZMod q) d` with invertible
-   mask `u` and no-wrap bound `∀ i, |((m + e).coeffs i : ℝ)| < q / 2`, observing
-   `y = centerLiftPoly (ct.phase s)` — or, for `d = 2 ^ m`, the complex-slot `CKKS.decrypt` output
-   re-encoded via `CKKS.encode` — deterministically recovers the exact secret key
-   `s = u⁻¹ * (ct.body - castPoly y)`.
+   mask `u`, observing `y = centerLiftPoly (ct.phase s)` — or, for `d = 2 ^ m`, the complex-slot
+   `CKKS.decrypt` output re-encoded via `CKKS.encode` — deterministically recovers the exact secret
+   key `s = u⁻¹ * (ct.body - castPoly y)` unconditionally (with no wrap-around precondition on the
+   key-recovery ciphertext, because `castPoly (centerLiftPoly p) = p`).
 2. **Unit-mask CKKS one-time passive indistinguishability from `DecisionModuleLWEWith`**
    (`unitMaskLaw`, `closeTo_unitMaskLaw_uniform`, `closeTo_unitMaskLaw_uniform_prime`,
    `unitMaskCiphertextLaw`, `unitMaskCiphertextLaw_uniformSecret_eq`,
@@ -127,20 +127,16 @@ theorem recoverSecret_eq {d q : ℕ} (u : (Negacyclic (ZMod q) d)ˣ)
     recoverSecret u ct y = u⁻¹.val * (ct.body - castPoly y) := rfl
 
 /-- **General algebraic Li–Micciancio key-recovery theorem (centered-lift phase)**: for any CKKS
-ciphertext `ct = encrypt s u.val m e` with invertible mask `u` and no-wrap bound
-`∀ i, |((m + e).coeffs i : ℝ)| < q / 2`, observing `y = centerLiftPoly (ct.phase s)` recovers the
-exact secret key `s`. -/
+ciphertext `ct = encrypt s u.val m e` with invertible mask `u`, observing
+`y = centerLiftPoly (ct.phase s)` deterministically recovers the exact secret key `s`
+unconditionally (no wrap-around precondition is needed, since `castPoly (centerLiftPoly p) = p`). -/
 theorem recoverSecret_encrypt_eq {d q : ℕ} (s : Negacyclic (ZMod q) d)
-    (u : (Negacyclic (ZMod q) d)ˣ) (m e : Negacyclic ℤ d)
-    (hnowrap : ∀ i : Fin d, |((m + e).coeffs i : ℝ)| < (q : ℝ) / 2) :
+    (u : (Negacyclic (ZMod q) d)ˣ) (m e : Negacyclic ℤ d) :
     let ct := CKKS.encrypt s u.val m e
     recoverSecret u ct (centerLiftPoly (ct.phase s)) = s := by
   intro ct
-  have hy : centerLiftPoly (ct.phase s) = m + e := by
-    rw [CKKS.phase_encrypt]
-    exact CKKS.centerLiftPoly_castPoly_eq_of_real hnowrap
   dsimp only [ct]
-  rw [recoverSecret_eq, hy, CKKS.encrypt_eq]
+  rw [recoverSecret_eq, castPoly_centerLiftPoly, CKKS.phase_encrypt, CKKS.encrypt_eq]
   simp only [map_add]
   calc u⁻¹.val * (u.val * s + castPoly m + castPoly e - (castPoly m + castPoly e))
       = (u⁻¹.val * u.val) * s := by ring
@@ -187,19 +183,18 @@ theorem encode_decrypt_eq_centerLiftPoly {m q : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (
   exact encode_decode_eq_self hm hΔ (centerLiftPoly (ct.phase s))
 
 /-- **General algebraic Li–Micciancio key-recovery theorem (complex-slot `CKKS.decrypt`)**:
-observing only the complex-slot approximate decryption `z = CKKS.decrypt hd Δ s ct` (`Δ ≠ 0`) of a
-no-wrap ciphertext with invertible mask `u` deterministically recovers the exact secret key `s` via
+observing only the complex-slot approximate decryption `z = CKKS.decrypt hd Δ s ct` (`Δ ≠ 0`) of
+any ciphertext with invertible mask `u` deterministically recovers the exact secret key `s` via
 `recoverSecret u ct (CKKS.encode hm Δ z)`. -/
 theorem recoverSecret_of_decrypt_eq {m q : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (hΔ : Δ ≠ 0)
     (s : Negacyclic (ZMod q) (2 ^ m)) (u : (Negacyclic (ZMod q) (2 ^ m))ˣ)
-    (msg err : Negacyclic ℤ (2 ^ m))
-    (hnowrap : ∀ i : Fin (2 ^ m), |((msg + err).coeffs i : ℝ)| < (q : ℝ) / 2) :
+    (msg err : Negacyclic ℤ (2 ^ m)) :
     let ct := CKKS.encrypt s u.val msg err
     recoverSecret u ct (CKKS.encode hm Δ (CKKS.decrypt (pow_ne_zero m two_ne_zero) Δ s ct)) =
       s := by
   intro ct
   rw [encode_decrypt_eq_centerLiftPoly hm hΔ s ct]
-  exact recoverSecret_encrypt_eq s u msg err hnowrap
+  exact recoverSecret_encrypt_eq s u msg err
 
 /-! ### 2. Unit-Mask CKKS Passive IND-CPA Security from `DecisionModuleLWE` -/
 
@@ -660,8 +655,7 @@ private theorem matchesTarget_encrypt_false {d q : ℕ} {B_e : ℕ}
   linarith [he i]
 
 private theorem tryRecoverSecret_unit_encrypt {d q : ℕ} (s : Negacyclic (ZMod q) d)
-    (u : (Negacyclic (ZMod q) d)ˣ) (e : Negacyclic ℤ d)
-    (hnowrap : ∀ i : Fin d, |(e.coeffs i : ℝ)| < (q : ℝ) / 2) :
+    (u : (Negacyclic (ZMod q) d)ˣ) (e : Negacyclic ℤ d) :
     let ct₀ := CKKS.encrypt s u.val 0 e
     tryRecoverSecret ct₀ (centerLiftPoly (ct₀.phase s)) = some s := by
   intro ct₀
@@ -669,9 +663,8 @@ private theorem tryRecoverSecret_unit_encrypt {d q : ℕ} (s : Negacyclic (ZMod 
     dsimp only [ct₀]
     rw [CKKS.encrypt_eq]
   have hunit : IsUnit ct₀.mask := hmask ▸ u.isUnit
-  have hnw : ∀ i : Fin d, |((0 + e).coeffs i : ℝ)| < (q : ℝ) / 2 := by simpa using hnowrap
   simp only [tryRecoverSecret, dite_eq_left hunit]
-  have hrec := recoverSecret_encrypt_eq s hunit.unit 0 e hnw
+  have hrec := recoverSecret_encrypt_eq s hunit.unit 0 e
   have hval : hunit.unit.val = u.val := hunit.unit_spec.trans hmask
   simpa only [ct₀, hval] using congrArg some hrec
 
@@ -697,14 +690,13 @@ private theorem runWith_liMicciancioProgram_eq {d q : ℕ} {Out : Type}
     ite_self, ite_true]
 
 /-- **Exact `IND-CPA^D` advantage `= 1` break on unit-mask CKKS**: for any secret distribution and
-bounded noise distribution (`|e| ≤ B_e`) satisfying no-wrap on `0, m₀, m₁` and
+bounded noise distribution (`|e| ≤ B_e`) satisfying no-wrap on the challenge messages `m₀, m₁` and
 `2 * B_e < |m₁ - m₀|` in at least one coordinate, the 1-decryption-query `liMicciancioAdversary`
 achieves advantage `1`. -/
 theorem indCPADAdvantage_unitMaskCKKSScheme_eq_one {d q : ℕ} [NeZero q] (B_e : ℕ)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errorIntLaw : PMF (Negacyclic ℤ d))
     (m₀ m₁ : Negacyclic ℤ d)
     (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
-    (hnw0 : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |(e.coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwL : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |((m₀ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwR : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |((m₁ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hsep : ∃ i : Fin d, 2 * (B_e : ℤ) < |m₁.coeffs i - m₀.coeffs i|) :
@@ -722,10 +714,10 @@ theorem indCPADAdvantage_unitMaskCKKSScheme_eq_one {d q : ℕ} [NeZero q] (B_e :
       (fun sk ct => centerLiftPoly (ct.phase sk)) (fun _ _ => rfl) (fun _ _ => rfl), unitMaskLaw]
     simp only [pmf_norm]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun u _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ he₀ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun u₁ _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₁ he₁ => ?_
-    rw [tryRecoverSecret_unit_encrypt s u e₀ (hnw0 e₀ he₀)]
+    rw [tryRecoverSecret_unit_encrypt s u e₀]
     cases b
     · simp [matchesTarget_encrypt_false (herr e₁ he₁) (hnwL e₁ he₁) hsep]
     · simp [matchesTarget_encrypt_true (herr e₁ he₁) (hnwR e₁ he₁)]
@@ -740,7 +732,6 @@ theorem indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one {m q : ℕ} [NeZero q]
     (secretLaw : PMF (Negacyclic (ZMod q) (2 ^ m))) (errorIntLaw : PMF (Negacyclic ℤ (2 ^ m)))
     (m₀ m₁ : Negacyclic ℤ (2 ^ m))
     (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin (2 ^ m), |e.coeffs i| ≤ (B_e : ℤ))
-    (hnw0 : ∀ e ∈ errorIntLaw.support, ∀ i : Fin (2 ^ m), |(e.coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwL : ∀ e ∈ errorIntLaw.support, ∀ i : Fin (2 ^ m), |((m₀ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwR : ∀ e ∈ errorIntLaw.support, ∀ i : Fin (2 ^ m), |((m₁ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hsep : ∃ i : Fin (2 ^ m), 2 * (B_e : ℤ) < |m₁.coeffs i - m₀.coeffs i|) :
@@ -760,10 +751,10 @@ theorem indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one {m q : ℕ} [NeZero q]
       (fun _ _ => rfl) (fun _ _ => rfl), unitMaskLaw]
     simp only [pmf_norm]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun u _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ he₀ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun u₁ _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₁ he₁ => ?_
-    rw [encode_decrypt_eq_centerLiftPoly hm hΔ, tryRecoverSecret_unit_encrypt s u e₀ (hnw0 e₀ he₀)]
+    rw [encode_decrypt_eq_centerLiftPoly hm hΔ, tryRecoverSecret_unit_encrypt s u e₀]
     cases b
     · simp [matchesTarget_encrypt_false (herr e₁ he₁) (hnwL e₁ he₁) hsep]
     · simp [matchesTarget_encrypt_true (herr e₁ he₁) (hnwR e₁ he₁)]
@@ -788,7 +779,6 @@ theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errorIntLaw : PMF (Negacyclic ℤ d))
     (m₀ m₁ : Negacyclic ℤ d)
     (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
-    (hnw0 : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |(e.coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwL : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |((m₀ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwR : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |((m₁ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hsep : ∃ i : Fin d, 2 * (B_e : ℤ) < |m₁.coeffs i - m₀.coeffs i|) :
@@ -806,13 +796,13 @@ theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ
     rw [runWith_liMicciancioProgram_eq _ (PMF.uniformOfFintype _) errorIntLaw
       (fun sk ct => centerLiftPoly (ct.phase sk)) (fun _ _ => rfl) (fun _ _ => rfl)]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun a₀ _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ he₀ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun a₁ _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₁ he₁ => ?_
     by_cases ha : IsUnit a₀
     · obtain ⟨u, rfl⟩ := ha
       dsimp only
-      rw [tryRecoverSecret_unit_encrypt s u e₀ (hnw0 e₀ he₀)]
+      rw [tryRecoverSecret_unit_encrypt s u e₀]
       simp [matchesTarget_encrypt_false (herr e₁ he₁) (hnwL e₁ he₁) hsep]
     · simp [tryRecoverSecret, CKKS.encrypt_eq, ha]
   have htrue :
@@ -827,13 +817,13 @@ theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ
       rw [runWith_liMicciancioProgram_eq _ (PMF.uniformOfFintype _) errorIntLaw
         (fun sk ct => centerLiftPoly (ct.phase sk)) (fun _ _ => rfl) (fun _ _ => rfl), PMF.map]
       refine congrArg (PMF.bind _) (funext fun a₀ =>
-        Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ he₀ =>
+        Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ _ =>
         Probability.PMF.bind_eq_pure_of_forall_mem_support fun a₁ _ =>
         Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₁ he₁ => ?_)
       by_cases ha : IsUnit a₀
       · obtain ⟨u, rfl⟩ := ha
         dsimp only
-        rw [tryRecoverSecret_unit_encrypt s u e₀ (hnw0 e₀ he₀)]
+        rw [tryRecoverSecret_unit_encrypt s u e₀]
         simp [matchesTarget_encrypt_true (herr e₁ he₁) (hnwR e₁ he₁), u.isUnit]
       · simp [tryRecoverSecret, CKKS.encrypt_eq, ha]
     unfold indCPADRealGame
@@ -849,13 +839,12 @@ theorem indCPADAdvantage_standardCKKSScheme_prime_eq {q : ℕ} [Fact q.Prime] (B
     (secretLaw : PMF (Negacyclic (ZMod q) 1)) (errorIntLaw : PMF (Negacyclic ℤ 1))
     (m₀ m₁ : Negacyclic ℤ 1)
     (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin 1, |e.coeffs i| ≤ (B_e : ℤ))
-    (hnw0 : ∀ e ∈ errorIntLaw.support, ∀ i : Fin 1, |(e.coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwL : ∀ e ∈ errorIntLaw.support, ∀ i : Fin 1, |((m₀ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hnwR : ∀ e ∈ errorIntLaw.support, ∀ i : Fin 1, |((m₁ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
     (hsep : ∃ i : Fin 1, 2 * (B_e : ℤ) < |m₁.coeffs i - m₀.coeffs i|) :
     indCPADAdvantage (standardCKKSScheme secretLaw errorIntLaw)
       (liMicciancioAdversary B_e m₀ m₁) = 1 - (q : ℝ≥0)⁻¹ := by
-  rw [indCPADAdvantage_standardCKKSScheme_eq B_e secretLaw errorIntLaw m₀ m₁ herr hnw0 hnwL hnwR
+  rw [indCPADAdvantage_standardCKKSScheme_eq B_e secretLaw errorIntLaw m₀ m₁ herr hnwL hnwR
     hsep, unitFraction_negacyclic_one_prime q]
 
 end Cslib.Crypto.RLWE.CKKSAndTFHE
