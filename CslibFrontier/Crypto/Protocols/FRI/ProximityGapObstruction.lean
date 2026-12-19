@@ -14,7 +14,10 @@ public import CslibFrontier.Crypto.Protocols.ZK.Folding
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.CritesStewart
 
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.FinsetCard
+import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -210,10 +213,10 @@ theorem rsProximityCheatingProver_succProbability [Fintype F] [Fintype ι] [Deci
   rw [Game.succProbability, henn, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
     ENNReal.toNNReal_natCast]
 
-/-- **Crites–Stewart Theorem 2 on `ZK.FoldingScheme`:** If proximity-relaxed Reed–Solomon folding
-`rsProximityFoldingScheme α k e` satisfies `FoldingSoundness ε` with error `ε ≤ E / |F|` where
-`E * k < |F| - |ι|` (`k + e < |ι| < |F|`), then `reedSolomon α (k + 1)` is combinatorially
-`((e / |ι|), E * (|F| - |ι| - k) / (|F| - |ι| - E * k))`-list-decodable. -/
+/-- **Crites–Stewart Reduction on `ZK.FoldingScheme` ([CritesStewart2026]):** If proximity-relaxed
+Reed–Solomon folding `rsProximityFoldingScheme α k e` satisfies `FoldingSoundness ε` with error
+`ε ≤ E / |F|` where `E * k < |F| - |ι|` (`k + e < |ι| < |F|`), then `reedSolomon α (k + 1)` is
+combinatorially `((e / |ι|), E * (|F| - |ι| - k) / (|F| - |ι| - E * k))`-list-decodable. -/
 theorem rsProximityFoldingScheme_soundness_implies_listDecodable
     [Fintype F] [Fintype ι] [DecidableEq F]
     {α : ι → F} (hα : Function.Injective α) {k e E : ℕ} {ε : ℝ≥0}
@@ -247,7 +250,7 @@ capacity `2 < q + 1`), the instance `u₁ = frobPowerDir q 1` (`x ↦ x ^ q`) is
 for every `ε < 1` and `FoldingKSpecialSoundness m extract` for every `m ≤ q ^ 2`. -/
 theorem rsProximityFoldingScheme_errorProbOne_break [Fintype F] [DecidableEq F]
     {p a : ℕ} [Fact p.Prime] [CharP F p]
-    (ha : 1 ≤ a) (hcard : Fintype.card F = (p ^ a) ^ 2) (hq3 : 3 ≤ p ^ a) :
+    (hcard : Fintype.card F = (p ^ a) ^ 2) (hq3 : 3 ≤ p ^ a) :
     let q := p ^ a
     let e := q ^ 2 - (q + 1)
     let S := rsProximityFoldingScheme (id : F → F) 2 e
@@ -263,7 +266,7 @@ theorem rsProximityFoldingScheme_errorProbOne_break [Fintype F] [DecidableEq F]
   have hq_sq : q + 1 ≤ q ^ 2 := by have : 3 ≤ q := hq3; nlinarith
   obtain ⟨hJ, _, _, hline_univ, _, _⟩ :=
     critesStewart_errorProbOne_affineLine (F := F) (p := p) (a := a) (r := 1)
-      ha hcard le_rfl (by omega) (Or.inl ⟨rfl, hq3⟩)
+      hcard le_rfl (by omega) hq3
   have hunsat : ¬∃ p : F[X], S.Rel (frobPowerDir q 1) p := by
     rintro ⟨g, hg_deg, hg_dist⟩
     let H : F[X] := X ^ q - g
@@ -333,137 +336,45 @@ private theorem friSmooth_constWeight_sum_le (params : FRISmoothParams F) (i : F
   dsimp only [FRISmoothParams.domainSize]
   rw [← pow_add, Nat.sub_add_cancel hcum_le]
 
-/-- Auxiliary binary-round weighted curve-gap specialization: at a binary smooth FRI folding round
-(`params.stepLog i = 1`), constant fiber weight `M = 2 ^ params.cumLog (i + 1)` turns
-`WeightedCurveGapPerRound params (M * a - 1) B_commit` into unweighted line correlated agreement
-`HasLineCorrelatedAgreement (params.rsCode (i + 1)) (n₁ - a) (B_commit i)`. -/
-theorem hasLineCorrelatedAgreement_of_friSmooth_weightedCurveGap [Fintype F] [DecidableEq F]
-    (params : FRISmoothParams F) (i : Fin params.m) (hbin : params.stepLog i = 1)
-    {a : ℕ} (ha1 : 1 ≤ a) (han : a ≤ params.domainSize (i.val + 1))
-    {B_commit : Fin params.m → ℕ}
-    (hgap : WeightedCurveGapPerRound params (2 ^ params.cumLog (i.val + 1) * a - 1) B_commit) :
-    HasLineCorrelatedAgreement
-      (params.rsCode (i.val + 1) : Set (Fin (params.domainSize (i.val + 1)) → F))
-      (params.domainSize (i.val + 1) - a) (B_commit i) := by
-  intro u₀ u₁ hgt
-  by_contra hno
-  let M := 2 ^ params.cumLog (i.val + 1)
-  let n₁ := params.domainSize (i.val + 1)
-  have hM_pos : 0 < M := pow_pos (by norm_num) _
-  have harity : params.arity i = 2 := by simp [FRISmoothParams.arity, hbin]
-  let u : Fin (params.arity i) → Fin n₁ → F := fun r => if r.val = 0 then u₀ else u₁
-  have hno_corr : ∀ v : Fin (params.arity i) → Fin n₁ → F,
-      (∀ r, v r ∈ params.rsCode (i.val + 1)) →
-      (∑ _j ∈ univ.filter (fun j => ∀ r : Fin (params.arity i), u r j = v r j), M) ≤ M * a - 1 := by
-    intro v hv
-    rw [Finset.sum_const, smul_eq_mul]
-    set T := univ.filter (fun j : Fin n₁ => ∀ r : Fin (params.arity i), u r j = v r j)
-    have hT_lt : T.card < a := by
-      by_contra hge
-      refine hno ⟨T, v ⟨0, by omega⟩, v ⟨1, by omega⟩, hv _, hv _, ?_, fun j hj => ?_⟩
-      · rw [Fintype.card_fin]; omega
-      · have hall := (mem_filter.1 hj).2
-        have h0 := hall ⟨0, by omega⟩
-        have h1 := hall ⟨1, by omega⟩
-        simp only [u, ↓reduceIte, Nat.one_ne_zero] at h0 h1
-        exact ⟨h0, h1⟩
-    have h1 : M * (T.card + 1) ≤ M * a := Nat.mul_le_mul_left M hT_lt
-    rw [mul_add, mul_one, mul_comm M T.card] at h1
-    omega
-  have hZ : ∀ z ∈ lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁,
-      ∃ v ∈ params.rsCode (i.val + 1),
-        M * a - 1 < ∑ _j ∈ univ.filter
-          (fun j => (∑ r : Fin (params.arity i), z ^ r.val • u r) j = v j), M := by
-    intro z hz
-    obtain ⟨v, hv, hdist⟩ := mem_lineBadSet.1 hz
-    refine ⟨v, hv, ?_⟩
-    rw [binaryPair_curve_eval harity u₀ u₁ z]
-    dsimp only
-    rw [Finset.sum_const, smul_eq_mul]
-    have htot := card_filter_eq_add_hammingDist (fun j => u₀ j + z * u₁ j) v
-    rw [Fintype.card_fin] at htot
-    have hge : a ≤ (univ.filter fun j : Fin n₁ => u₀ j + z * u₁ j = v j).card := by
-      dsimp only [n₁, FRISmoothParams.domainSize] at htot han hdist ⊢; omega
-    have hmul : a * M ≤ (univ.filter fun j : Fin n₁ => u₀ j + z * u₁ j = v j).card * M :=
-      Nat.mul_le_mul_right M hge
-    rw [mul_comm a M] at hmul
-    have hpos : 0 < M * a := Nat.mul_pos hM_pos ha1
-    omega
-  have hle := hgap i (fun _ => M) (fun _ => le_rfl)
-    (friSmooth_constWeight_sum_le params i) u hno_corr _ hZ
-  change (lineBadSet (params.rsCode (i.val + 1) : Set (Fin (params.domainSize (i.val + 1)) → F))
-    (params.domainSize (i.val + 1) - a) u₀ u₁).card ≤ B_commit i at hle
-  omega
-
 private theorem friSmooth_next_eval_injective
     (params : FRISmoothParams F) (i : Fin params.m) :
     Function.Injective (params.eval (i.val + 1)) :=
   cosetEval_injective params.hg params.hω
     ((params.cumLog_le_totalLog (Nat.succ_le_of_lt i.isLt)).trans params.htotal)
 
-/-- **Crites–Stewart Theorem 2 on Smooth FRI Round-by-Round Soundness:** If a smooth FRI instance
-`params` satisfies `WeightedCurveGapPerRound params (2 ^ cumLog (i + 1) * a - 1) B_commit` at a
-binary folding round `i` (`params.stepLog i = 1`) with
-`B_commit i * dim (i + 1) < |F| - domainSize (i + 1)`, then the round-`(i + 1)` Reed–Solomon code
-`reedSolomon (params.eval (i + 1)) (params.dim (i + 1) + 1)` must be classically list-decodable at
-radius `(domainSize (i + 1) - a) / domainSize (i + 1)`. -/
-theorem friSmooth_weightedCurveGap_implies_listDecodable [Fintype F] [DecidableEq F]
-    (params : FRISmoothParams F) (i : Fin params.m) (hbin : params.stepLog i = 1)
-    {a : ℕ} (hka : params.dim (i.val + 1) < a) (han : a ≤ params.domainSize (i.val + 1))
-    (hnQ : params.domainSize (i.val + 1) < Fintype.card F)
-    {B_commit : Fin params.m → ℕ}
-    (hBk : B_commit i * params.dim (i.val + 1) <
-      Fintype.card F - params.domainSize (i.val + 1))
-    (hgap : WeightedCurveGapPerRound params (2 ^ params.cumLog (i.val + 1) * a - 1) B_commit) :
-    IsListDecodable
-      (reedSolomon (params.eval (i.val + 1)) (params.dim (i.val + 1) + 1) :
-        Set (Fin (params.domainSize (i.val + 1)) → F))
-      (((params.domainSize (i.val + 1) - a : ℕ) : ℝ) / (params.domainSize (i.val + 1) : ℝ))
-      (B_commit i * (Fintype.card F - params.domainSize (i.val + 1) - params.dim (i.val + 1)) /
-        (Fintype.card F - params.domainSize (i.val + 1) -
-          B_commit i * params.dim (i.val + 1))) := by
-  have hca := hasLineCorrelatedAgreement_of_friSmooth_weightedCurveGap params i hbin
-    (by omega) han hgap
-  have hld := critesStewart_correlatedAgreement_implies_listDecodable
-    (friSmooth_next_eval_injective params i)
-    (by simpa only [Fintype.card_fin] using hnQ)
-    (by simp only [Fintype.card_fin]; dsimp only [FRISmoothParams.domainSize] at han ⊢; omega)
-    (by simpa only [Fintype.card_fin] using hBk) hca
-  simpa only [Fintype.card_fin] using hld
+private theorem friSmooth_next_domainSize_lt_card [Fintype F]
+    (params : FRISmoothParams F) (i : Fin params.m) :
+    params.domainSize (i.val + 1) < Fintype.card F := by
+  classical
+  have hcum_le : params.cumLog (i.val + 1) ≤ params.d :=
+    (params.cumLog_le_totalLog (Nat.succ_le_of_lt i.isLt)).trans params.htotal
+  have hinj := friSmooth_next_eval_injective params i
+  have hsub : (univ.image (params.eval (i.val + 1))) ⊆ (univ : Finset F).erase 0 := by
+    intro y hy
+    obtain ⟨j, -, rfl⟩ := mem_image.1 hy
+    exact mem_erase.2 ⟨cosetEval_ne_zero params.hg params.hω hcum_le j, mem_univ _⟩
+  dsimp only [FRISmoothParams.domainSize]
+  finset_card
 
-/-- **Direct Escape-Probability Lower Bound on Smooth FRI (`WeightedCurveEscapePerRound`):**
-Any nonempty list `L` of codewords in `reedSolomon (params.eval (i + 1)) (params.dim (i + 1) + 1)`
-within Hamming distance `domainSize (i + 1) - a` of a received word `u` enforces a lower bound on
-the binary-round escape probability `ε_commit i` in `ℝ≥0∞`. -/
-theorem friSmooth_weightedCurveEscape_lower_bound_of_listCounterexample [Fintype F] [DecidableEq F]
+/-- Shared binary-round constant-weight bridge from `WeightedCurveEscapePerRound` to an `ℝ≥0∞`
+cardinality bound on `lineBadSet`. -/
+private theorem friSmooth_card_lineBadSet_le_of_weightedCurveEscape [Fintype F] [DecidableEq F]
     (params : FRISmoothParams F) (i : Fin params.m) (hbin : params.stepLog i = 1)
-    {a : ℕ} (hka : params.dim (i.val + 1) < a) (han : a ≤ params.domainSize (i.val + 1))
-    (hnQ : params.domainSize (i.val + 1) < Fintype.card F)
+    {a : ℕ} (ha1 : 1 ≤ a) (han : a ≤ params.domainSize (i.val + 1))
     {ε_commit : Fin params.m → ℝ≥0∞}
     (hesc : WeightedCurveEscapePerRound params (2 ^ params.cumLog (i.val + 1) * a - 1) ε_commit)
-    (u : Fin (params.domainSize (i.val + 1)) → F)
-    (L : Finset (Fin (params.domainSize (i.val + 1)) → F)) (hL : L.Nonempty)
-    (hL_mem : ∀ c ∈ L,
-      c ∈ reedSolomon (params.eval (i.val + 1)) (params.dim (i.val + 1) + 1) ∧
-      hammingDist u c ≤ params.domainSize (i.val + 1) - a) :
-    let n₁ := params.domainSize (i.val + 1)
-    let k₁ := params.dim (i.val + 1)
-    ((L.card * (Fintype.card F - n₁) : ℕ) : ℝ≥0∞) ≤
-      (ε_commit i * (Fintype.card F : ℝ≥0∞)) *
-        (((Fintype.card F - n₁) + (L.card - 1) * k₁ : ℕ) : ℝ≥0∞) := by
+    (u₀ u₁ : Fin (params.domainSize (i.val + 1)) → F)
+    (hca : IsCorrelatedAgreeLe
+      (params.rsCode (i.val + 1) : Set (Fin (params.domainSize (i.val + 1)) → F))
+      u₀ u₁ (a - 1)) :
+    ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin (params.domainSize (i.val + 1)) → F))
+        (params.domainSize (i.val + 1) - a) u₀ u₁).card : ℝ≥0∞) ≤
+      ε_commit i * (Fintype.card F : ℝ≥0∞) := by
   classical
-  intro n₁ k₁
-  set M := 2 ^ params.cumLog (i.val + 1)
+  let M := 2 ^ params.cumLog (i.val + 1)
+  let n₁ := params.domainSize (i.val + 1)
   have hM_pos : 0 < M := pow_pos (by norm_num) _
-  obtain ⟨β, _, hca_line, _, hbound⟩ := critesStewart_listCounterexample_to_lineBadSet
-    (friSmooth_next_eval_injective params i)
-    (by simpa only [Fintype.card_fin] using hnQ)
-    (by simp only [Fintype.card_fin]; dsimp only [FRISmoothParams.domainSize] at han ⊢; omega)
-    u L hL hL_mem
-  rw [Fintype.card_fin] at hbound
   have harity : params.arity i = 2 := by simp [FRISmoothParams.arity, hbin]
-  let u₀ := quotientLineBase (params.eval (i.val + 1)) β u
-  let u₁ := quotientLineDir (params.eval (i.val + 1)) β
   let uPair : Fin (params.arity i) → Fin n₁ → F := fun r => if r.val = 0 then u₀ else u₁
   have hno_corr : ∀ v : Fin (params.arity i) → Fin n₁ → F,
       (∀ r, v r ∈ params.rsCode (i.val + 1)) →
@@ -472,16 +383,15 @@ theorem friSmooth_weightedCurveEscape_lower_bound_of_listCounterexample [Fintype
     intro v hv
     rw [Finset.sum_const, smul_eq_mul]
     set T := univ.filter (fun j : Fin n₁ => ∀ r : Fin (params.arity i), uPair r j = v r j)
-    have hT_le : T.card ≤ k₁ :=
-      hca_line T (v ⟨0, by omega⟩) (v ⟨1, by omega⟩) (hv _) (hv _) fun j hj => by
+    have hT_le : T.card ≤ a - 1 :=
+      hca T (v ⟨0, by omega⟩) (v ⟨1, by omega⟩) (hv _) (hv _) fun j hj => by
         have hall := (mem_filter.1 hj).2
         have h0 := hall ⟨0, by omega⟩
         have h1 := hall ⟨1, by omega⟩
         simp only [uPair, ↓reduceIte, Nat.one_ne_zero] at h0 h1
         exact ⟨h0, h1⟩
-    have h1 : M * (k₁ + 1) ≤ M * a := Nat.mul_le_mul_left M hka
-    rw [mul_add, mul_one] at h1
-    have h2 : T.card * M ≤ M * k₁ := by rw [mul_comm]; exact Nat.mul_le_mul_left M hT_le
+    have h1 : M * (T.card + 1) ≤ M * a := Nat.mul_le_mul_left M (by omega)
+    rw [mul_add, mul_one, mul_comm M T.card] at h1
     omega
   have hmeas := hesc i (fun _ => M) (fun _ => le_rfl)
     (friSmooth_constWeight_sum_le params i) uPair hno_corr
@@ -503,29 +413,137 @@ theorem friSmooth_weightedCurveEscape_lower_bound_of_listCounterexample [Fintype
     have hmul : a * M ≤ (univ.filter fun j : Fin n₁ => u₀ j + z * u₁ j = v j).card * M :=
       Nat.mul_le_mul_right M hge
     rw [mul_comm a M] at hmul
-    have hpos : 0 < M * a := Nat.mul_pos hM_pos (by omega)
+    have hpos : 0 < M * a := Nat.mul_pos hM_pos ha1
     omega
-  have hQne : (Fintype.card F : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-  have hcard_le :
-      ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁).card : ℝ≥0∞) ≤
-        ε_commit i * (Fintype.card F : ℝ≥0∞) := by
-    have h1 :
-        ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁).card : ℝ≥0∞) *
-          (Fintype.card F : ℝ≥0∞)⁻¹ ≤ ε_commit i :=
-      (mul_le_mul_of_nonneg_right (Nat.cast_le.2 (Finset.card_le_card hsub)) zero_le).trans hmeas
-    calc ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁).card : ℝ≥0∞)
-        = ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁).card :
-              ℝ≥0∞) *
-            (Fintype.card F : ℝ≥0∞)⁻¹ * (Fintype.card F : ℝ≥0∞) := by
-          rw [mul_assoc, ENNReal.inv_mul_cancel hQne (ENNReal.natCast_ne_top _), mul_one]
-      _ ≤ ε_commit i * (Fintype.card F : ℝ≥0∞) :=
-          mul_le_mul_of_nonneg_right h1 zero_le
-  have hbound_enn : ((L.card * (Fintype.card F - n₁) : ℕ) : ℝ≥0∞) ≤
+  have hQne : (Fintype.card F : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
+  have h1 :
       ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁).card : ℝ≥0∞) *
+        (Fintype.card F : ℝ≥0∞)⁻¹ ≤ ε_commit i :=
+    (mul_le_mul_of_nonneg_right (Nat.cast_le.2 (Finset.card_le_card hsub)) zero_le).trans hmeas
+  calc ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁).card : ℝ≥0∞)
+      = ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a) u₀ u₁).card : ℝ≥0∞) *
+          (Fintype.card F : ℝ≥0∞)⁻¹ * (Fintype.card F : ℝ≥0∞) := by
+        rw [mul_assoc, ENNReal.inv_mul_cancel hQne (ENNReal.natCast_ne_top _), mul_one]
+    _ ≤ ε_commit i * (Fintype.card F : ℝ≥0∞) := mul_le_mul_of_nonneg_right h1 zero_le
+
+/-- Auxiliary binary-round weighted curve-gap specialization: at a binary smooth FRI folding round
+(`params.stepLog i = 1`), constant fiber weight `M = 2 ^ params.cumLog (i + 1)` turns
+`WeightedCurveGapPerRound params (M * a - 1) B_commit` into unweighted line correlated agreement
+`HasLineCorrelatedAgreement (params.rsCode (i + 1)) (n₁ - a) (B_commit i)`. -/
+private theorem hasLineCorrelatedAgreement_of_friSmooth_weightedCurveGap [Fintype F] [DecidableEq F]
+    (params : FRISmoothParams F) (i : Fin params.m) (hbin : params.stepLog i = 1)
+    {a : ℕ} (ha1 : 1 ≤ a) (han : a ≤ params.domainSize (i.val + 1))
+    {B_commit : Fin params.m → ℕ}
+    (hgap : WeightedCurveGapPerRound params (2 ^ params.cumLog (i.val + 1) * a - 1) B_commit) :
+    HasLineCorrelatedAgreement
+      (params.rsCode (i.val + 1) : Set (Fin (params.domainSize (i.val + 1)) → F))
+      (params.domainSize (i.val + 1) - a) (B_commit i) := by
+  intro u₀ u₁ hgt
+  by_contra hno
+  have hca : IsCorrelatedAgreeLe
+      (params.rsCode (i.val + 1) : Set (Fin (params.domainSize (i.val + 1)) → F))
+      u₀ u₁ (a - 1) := fun T v₀ v₁ hv₀ hv₁ hT => by
+    by_contra hge
+    exact hno ⟨T, v₀, v₁, hv₀, hv₁, by rw [Fintype.card_fin]; omega, hT⟩
+  have hle := friSmooth_card_lineBadSet_le_of_weightedCurveEscape params i hbin ha1 han
+    (weightedCurveEscapePerRound_of_gapPerRound params hgap) u₀ u₁ hca
+  have hQne : (Fintype.card F : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
+  rw [ENNReal.div_mul_cancel hQne (ENNReal.natCast_ne_top _)] at hle
+  have hnat : (lineBadSet
+      (params.rsCode (i.val + 1) : Set (Fin (params.domainSize (i.val + 1)) → F))
+      (params.domainSize (i.val + 1) - a) u₀ u₁).card ≤ B_commit i := Nat.cast_le.1 hle
+  omega
+
+/-- **Crites–Stewart Reduction on Smooth FRI Round-by-Round Soundness ([CritesStewart2026]):**
+If a smooth FRI instance `params` satisfies
+`WeightedCurveGapPerRound params (2 ^ cumLog (i + 1) * a - 1) B_commit` at a binary folding round
+`i` (`params.stepLog i = 1`) with `B_commit i * dim (i + 1) < |F| - domainSize (i + 1)`, then the
+round-`(i + 1)` Reed–Solomon code `reedSolomon (params.eval (i + 1)) (params.dim (i + 1) + 1)` must
+be classically list-decodable at radius `(domainSize (i + 1) - a) / domainSize (i + 1)`. -/
+theorem friSmooth_weightedCurveGap_implies_listDecodable [Fintype F] [DecidableEq F]
+    (params : FRISmoothParams F) (i : Fin params.m) (hbin : params.stepLog i = 1)
+    {a : ℕ} (hka : params.dim (i.val + 1) < a) (han : a ≤ params.domainSize (i.val + 1))
+    {B_commit : Fin params.m → ℕ}
+    (hBk : B_commit i * params.dim (i.val + 1) <
+      Fintype.card F - params.domainSize (i.val + 1))
+    (hgap : WeightedCurveGapPerRound params (2 ^ params.cumLog (i.val + 1) * a - 1) B_commit) :
+    IsListDecodable
+      (reedSolomon (params.eval (i.val + 1)) (params.dim (i.val + 1) + 1) :
+        Set (Fin (params.domainSize (i.val + 1)) → F))
+      (((params.domainSize (i.val + 1) - a : ℕ) : ℝ) / (params.domainSize (i.val + 1) : ℝ))
+      (B_commit i * (Fintype.card F - params.domainSize (i.val + 1) - params.dim (i.val + 1)) /
+        (Fintype.card F - params.domainSize (i.val + 1) -
+          B_commit i * params.dim (i.val + 1))) := by
+  have hca := hasLineCorrelatedAgreement_of_friSmooth_weightedCurveGap params i hbin
+    (by omega) han hgap
+  have hld := critesStewart_correlatedAgreement_implies_listDecodable
+    (friSmooth_next_eval_injective params i)
+    (by simpa only [Fintype.card_fin] using friSmooth_next_domainSize_lt_card params i)
+    (by simp only [Fintype.card_fin]; dsimp only [FRISmoothParams.domainSize] at han ⊢; omega)
+    (by simpa only [Fintype.card_fin] using hBk) hca
+  simpa only [Fintype.card_fin] using hld
+
+/-- **Direct Escape-Probability Lower Bound on Smooth FRI (`WeightedCurveEscapePerRound`):**
+Any finite list `L` of codewords in `reedSolomon (params.eval (i + 1)) (params.dim (i + 1) + 1)`
+within Hamming distance `domainSize (i + 1) - a` of a received word `u` enforces a lower bound on
+the binary-round escape probability `ε_commit i` in `ℝ≥0∞`. -/
+theorem friSmooth_weightedCurveEscape_lower_bound_of_listCounterexample [Fintype F] [DecidableEq F]
+    (params : FRISmoothParams F) (i : Fin params.m) (hbin : params.stepLog i = 1)
+    {a : ℕ} (hka : params.dim (i.val + 1) < a) (han : a ≤ params.domainSize (i.val + 1))
+    {ε_commit : Fin params.m → ℝ≥0∞}
+    (hesc : WeightedCurveEscapePerRound params (2 ^ params.cumLog (i.val + 1) * a - 1) ε_commit)
+    (u : Fin (params.domainSize (i.val + 1)) → F)
+    (L : Finset (Fin (params.domainSize (i.val + 1)) → F))
+    (hL_mem : ∀ c ∈ L,
+      c ∈ reedSolomon (params.eval (i.val + 1)) (params.dim (i.val + 1) + 1) ∧
+      hammingDist u c ≤ params.domainSize (i.val + 1) - a) :
+    let n₁ := params.domainSize (i.val + 1)
+    let k₁ := params.dim (i.val + 1)
+    ((L.card * (Fintype.card F - n₁) : ℕ) : ℝ≥0∞) ≤
+      (ε_commit i * (Fintype.card F : ℝ≥0∞)) *
+        (((Fintype.card F - n₁) + (L.card - 1) * k₁ : ℕ) : ℝ≥0∞) := by
+  intro n₁ k₁
+  obtain ⟨β, _, hca_line, _, hbound⟩ := critesStewart_listCounterexample_to_lineBadSet
+    (friSmooth_next_eval_injective params i)
+    (by simpa only [Fintype.card_fin] using friSmooth_next_domainSize_lt_card params i)
+    (by simp only [Fintype.card_fin]; dsimp only [FRISmoothParams.domainSize] at han ⊢; omega)
+    u L hL_mem
+  rw [Fintype.card_fin] at hbound
+  have hcard_le := friSmooth_card_lineBadSet_le_of_weightedCurveEscape params i hbin
+    (by omega) han hesc (quotientLineBase (params.eval (i.val + 1)) β u)
+    (quotientLineDir (params.eval (i.val + 1)) β)
+    (fun T v₀ v₁ hv₀ hv₁ hT => (hca_line T v₀ v₁ hv₀ hv₁ hT).trans (by omega))
+  have hbound_enn : ((L.card * (Fintype.card F - n₁) : ℕ) : ℝ≥0∞) ≤
+      ((lineBadSet (params.rsCode (i.val + 1) : Set (Fin n₁ → F)) (n₁ - a)
+        (quotientLineBase (params.eval (i.val + 1)) β u)
+        (quotientLineDir (params.eval (i.val + 1)) β)).card : ℝ≥0∞) *
         (((Fintype.card F - n₁) + (L.card - 1) * k₁ : ℕ) : ℝ≥0∞) := by
     exact_mod_cast hbound
   exact hbound_enn.trans (mul_le_mul_of_nonneg_right hcard_le zero_le)
 
 end SmoothFRIBridge
+
+/-- Concrete `𝔽₉ = GaloisField 3 2` non-vacuity witness for
+`rsProximityFoldingScheme_errorProbOne_break`. -/
+private example :
+    let F := GaloisField 3 2
+    letI : Fintype F := Fintype.ofFinite F
+    letI : DecidableEq F := Classical.decEq F
+    Game.succProbability
+      ((rsProximityFoldingScheme (id : F → F) 2 5).soundnessGame
+        (rsProximityCheatingProver (id : F → F) 2 5)
+        (frobPowerBase 3 1) (frobPowerDir 3 1)) = 1 ∧
+    ¬(rsProximityFoldingScheme (id : F → F) 2 5).FoldingSoundness ((8 : ℝ≥0) / 9) ∧
+    ∀ extract, ¬(rsProximityFoldingScheme (id : F → F) 2 5).FoldingKSpecialSoundness 9 extract := by
+  classical
+  have : Fact (Nat.Prime 3) := ⟨by norm_num⟩
+  let F := GaloisField 3 2
+  let : Fintype F := Fintype.ofFinite F
+  have hcard : Fintype.card F = (3 ^ 1) ^ 2 := by
+    rw [Fintype.card_eq_nat_card, GaloisField.card 3 2 (by decide)]
+    decide
+  obtain ⟨_, _, hprob1, hnsound, hnkss⟩ :=
+    rsProximityFoldingScheme_errorProbOne_break (F := F) (p := 3) (a := 1) hcard (by decide)
+  exact ⟨hprob1, hnsound ((8 : ℝ≥0) / 9) (by norm_num), fun extract => hnkss 9 extract (by decide)⟩
 
 end Cslib.Crypto.Protocols.FRI
