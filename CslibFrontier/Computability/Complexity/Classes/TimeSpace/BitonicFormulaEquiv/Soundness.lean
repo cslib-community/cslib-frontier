@@ -441,7 +441,6 @@ private theorem blk3_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
       σ (vC t.val 0 0 0 a) = decide (a = (trIdx t).val))
     (hblk3 : ∀ idx < ctx.tbl.blk3Size (nC), (ctx.tbl.blk3Cl (nC) idx).eval σ = true)
     (j : Fin k) (t : Fin (2 ^ mC)) :
-    RecBitsValid ctx.tbl (nC) j.val (mC) 0 t.val σ ∧
     decodeTapeRec ctx.tbl (nC) j.val (mC) 0 t.val σ =
       ⟨⟨Nat.ofBits fun b : Fin (mC + 1) => σ (vC t.val 6 j.val 0 b),
         Nat.ofBits_lt_two_pow _⟩,
@@ -473,8 +472,6 @@ private theorem blk3_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
     (by simpa only [Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte] using
       hsym 3 (by omega)) (htr t _ ha)).trans
       (by simpa only [Fin.eta] using (ctx.wkWrite_getD j.isLt ha).2)
-  refine ⟨⟨fun h => hr0.symm ▸ optBoolBits_valid _ (hr1 ▸ h),
-    fun h => hw0.symm ▸ optBoolBits_valid _ (hw1 ▸ h)⟩, ?_⟩
   refine TapeRec.ext (Fin.ext (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ =>
       (ctx.tbl.eqCl_eval_iff nC σ _ _).1 fun o ho => ?_)))
     (Fin.ext (ofBits_eq_of_testBit t.isLt fun ⟨b, hb⟩ => ?_))
@@ -526,7 +523,7 @@ private theorem blk4_inRead_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → 
   refine (inRead_iff_exists_inputSortValid ctx.x hnx inPos
     (fun t => (ctx.e.symm (trIdx t)).inSym)).2
     ⟨fun ℓ i => decodeTapeRec ctx.tbl nC k (mC + 1) ℓ.val i.val σ, ?_, ?_,
-      sort_layers_sound ctx.tbl nC k (mC + 1) σ (Nat.lt_succ_self k) ?_
+      sort_layers_sound ctx.tbl nC k (mC + 1) σ (Nat.lt_succ_self k)
         (eval_sort_in_of_blk5b ctx.tbl nC σ h5b), hin_first, hin_adj⟩
   · intro p
     have hp := p.isLt
@@ -556,18 +553,6 @@ private theorem blk4_inRead_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → 
         (hbit t b (by omega)).2.2.1 hb))
       ((congrArg₂ decodeOptBoolBits (hr0.trans s.1) (hr1.trans s.2)).trans hd)
       ((congrArg₂ decodeOptBoolBits (hw0.trans s.1) (hw1.trans s.2)).trans hd)
-  · intro i hi
-    by_cases hlt : i < 2 ^ mC
-    · obtain ⟨_, hr1, hge, -⟩ := hsym ⟨i, hlt⟩
-      exact ⟨fun h => Bool.noConfusion (hr1.symm.trans h),
-        fun h => if hpn : i < nC then (hinp i hpn).1
-          else Bool.noConfusion ((hge (Nat.le_of_not_lt hpn)).2.symm.trans h)⟩
-    · let t : Fin (2 ^ mC) := ⟨i - 2 ^ mC, by omega⟩
-      have hi_eq : 2 ^ mC + t.val = i := Nat.add_sub_of_le (Nat.le_of_not_lt hlt)
-      obtain ⟨_, _, _, hr0, hr1, hw0, hw1⟩ := hsym t
-      simp only [hi_eq, hinSym] at hr0 hr1 hw0 hw1
-      exact ⟨fun h => hr0.symm ▸ optBoolBits_valid _ (hr1 ▸ h),
-        fun h => hw0.symm ▸ optBoolBits_valid _ (hw1 ▸ h)⟩
 
 end Soundness
 
@@ -585,7 +570,6 @@ public theorem witness_of_satisfiable {k : ℕ} {State : Type*} [DecidableEq Sta
     blk0_sound ctx σ h0
   obtain ⟨inPos, hinPos_bit, hinSym, hinit_ip, hstep_ip⟩ := blk1_sound ctx σ trIdx htr h1
   obtain ⟨hinit_wp, hstep_wp⟩ := blk2_sound ctx σ trIdx htr h2
-  have hblk3 := blk3_sound ctx σ trIdx htr h3
   have hwk_adj := fun j : Fin k => adjCl_sound ctx.tbl n j.val m σ (Nat.lt_succ_of_lt j.isLt)
     (eval_adj_work_of_blk6a ctx.tbl n σ h6a j.isLt)
   refine ⟨⟨fun t => ctx.e.symm (trIdx t), outV, inPos,
@@ -595,9 +579,9 @@ public theorem witness_of_satisfiable {k : ℕ} {State : Type*} [DecidableEq Sta
     ⟨hinit_s, hinit_o, hinit_ip, hinit_wp, hacc_s, hacc_o, hstep_s, hstep_o, hstep_ip, hstep_wp,
       blk4_inRead_sound ctx σ trIdx inPos hinPos_bit hinSym h4 h5b h6b
         (fun _ hp => eval_input_of_formula ctx.tbl ctx.x σ hσ hp),
-      fun j t => (hblk3 j t).2,
+      blk3_sound ctx σ trIdx htr h3,
       fun j ℓ => sort_layers_sound ctx.tbl n j.val m σ (Nat.lt_succ_of_lt j.isLt)
-        (fun i hi => (hblk3 j ⟨i, hi⟩).1) (eval_sort_work_of_blk5a ctx.tbl n σ h5a j.isLt) ℓ,
+        (eval_sort_work_of_blk5a ctx.tbl n σ h5a j.isLt) ℓ,
       fun j => (hwk_adj j).1, fun j => (hwk_adj j).2⟩⟩
 
 end Cslib.Complexity.TimeSpace.BitonicEquiv

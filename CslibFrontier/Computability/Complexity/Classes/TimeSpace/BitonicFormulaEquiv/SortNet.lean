@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormula
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormulaEquiv.Gadgets
-import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # Bitonic sorting network and sorted-adjacency CNF equivalence
@@ -176,42 +175,6 @@ private theorem ofBits_recBit_key {L : ℕ} (r : TapeRec L) :
   writtenSym := decodeOptBoolBits (σ (tbl.varIdx n i 8 tape ℓ (2 * L + 3)))
     (σ (tbl.varIdx n i 8 tape ℓ (2 * L + 4)))
 
-/-- Validity of the 2-bit read/written symbol encodings at `(blk = 8, tape, ℓ, i)`. -/
-@[expose] def RecBitsValid (tbl : LinTable) (n tape L ℓ i : ℕ) (σ : ℕ → Bool) : Prop :=
-  (σ (tbl.varIdx n i 8 tape ℓ (2 * L + 2)) = true →
-    σ (tbl.varIdx n i 8 tape ℓ (2 * L + 1)) = true) ∧
-  (σ (tbl.varIdx n i 8 tape ℓ (2 * L + 4)) = true →
-    σ (tbl.varIdx n i 8 tape ℓ (2 * L + 3)) = true)
-
-private theorem recBit_decodeTapeRec (tbl : LinTable) (n tape L ℓ i : ℕ) (σ : ℕ → Bool)
-    (hv : RecBitsValid tbl n tape L ℓ i σ) {sub : ℕ} (hsub : sub < 2 * L + 5) :
-    recBit (decodeTapeRec tbl n tape L ℓ i σ) sub = σ (tbl.varIdx n i 8 tape ℓ sub) := by
-  dsimp only [recBit, decodeTapeRec]
-  split_ifs with h1 h2 h3 h4 h5
-  · exact Nat.testBit_ofBits_lt _ sub h1
-  · have h := Nat.testBit_ofBits_lt
-      (fun b : Fin (L + 1) => σ (tbl.varIdx n i 8 tape ℓ (L + b))) (sub - L) (by omega)
-    rwa [Nat.add_sub_cancel' (by omega)] at h
-  · simp only [optBoolBits_decodeOptBoolBits hv.1, h3]
-  · simp only [optBoolBits_decodeOptBoolBits hv.1, h4]
-  · simp only [optBoolBits_decodeOptBoolBits hv.2, h5]
-  · simp only [optBoolBits_decodeOptBoolBits hv.2, show sub = 2 * L + 4 by omega]
-
-private theorem tapeRec_eq_of_recBit {L : ℕ} {r₁ r₂ : TapeRec L}
-    (h : ∀ sub < 2 * L + 5, recBit r₁ sub = recBit r₂ sub) : r₁ = r₂ := by
-  have hkey : r₁.pos.val * 2 ^ L + r₁.time.val = r₂.pos.val * 2 ^ L + r₂.time.val :=
-    (ofBits_recBit_key r₁).symm.trans <|
-      (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => h b (by omega))).trans (ofBits_recBit_key r₂)
-  obtain ⟨hpos, htime⟩ := Nat.mul_add_inj_right r₁.time.isLt r₂.time.isLt hkey
-  refine TapeRec.ext (Fin.ext hpos) (Fin.ext htime) ?_ ?_
-  · rw [← decodeOptBoolBits_optBoolBits r₁.readSym, ← decodeOptBoolBits_optBoolBits r₂.readSym,
-      ← recBit_read0, ← recBit_read0, ← recBit_read1, ← recBit_read1,
-      h (2 * L + 1) (by omega), h (2 * L + 2) (by omega)]
-  · rw [← decodeOptBoolBits_optBoolBits r₁.writtenSym,
-      ← decodeOptBoolBits_optBoolBits r₂.writtenSym,
-      ← recBit_write0, ← recBit_write0, ← recBit_write1, ← recBit_write1,
-      h (2 * L + 3) (by omega), h (2 * L + 4) (by omega)]
-
 /-! ### Part 2: Soundness of `sortCl` and `adjCl` -/
 
 section SortNet
@@ -222,7 +185,6 @@ local notation "vS" => tbl.varIdx n
 
 private theorem sortCl_pair_sound (stage h i : ℕ) (htape : tape < tbl.rTape) (hst : stage < L)
     (hh : h ≤ stage) (hi : i < 2 ^ L) (hbit0 : i.testBit h = false)
-    (hvalid : ∀ u < 2 ^ L, RecBitsValid tbl n tape L (stage * (stage + 1) / 2 + (stage - h)) u σ)
     (hcl : ∀ sub < 2 * L + 5, ∀ csel < 24,
       (tbl.sortCl n tape L stage h i sub csel).eval σ = true) :
     let ℓ := stage * (stage + 1) / 2 + (stage - h)
@@ -241,7 +203,6 @@ private theorem sortCl_pair_sound (stage h i : ℕ) (htape : tape < tbl.rTape) (
         (if sw then σ (vS i 8 tape ℓ sub) else σ (vS p 8 tape ℓ sub)) := by
   set ℓ := stage * (stage + 1) / 2 + (stage - h)
   set p := i ^^^ 2 ^ h
-  have hp_lt : p < 2 ^ L := xor_two_pow_lt (by omega) hi
   have hcl' (sub : ℕ) (hsub : sub < 2 * L + 5) (csel : ℕ) (hcs : csel < 24) := by
     simpa only [sortCl, htape, hst, hh, hi, hbit0, hsub, decide_true, Bool.not_false,
       Bool.and_self, ↓reduceIte] using hcl sub hsub csel hcs
@@ -254,13 +215,16 @@ private theorem sortCl_pair_sound (stage h i : ℕ) (htape : tape < tbl.rTape) (
         (sortCmpCl_eval_iff tbl n tape L ℓ i p b σ).1 fun c hc => by
           simpa only [hc, hb, ↓reduceIte] using hcl' b (by omega) c (by omega)
       rw [hlt1, hltS, heqL, heqv, Bool.and_comm]
-  have hkey (u : ℕ) (hu : u < 2 ^ L) :
+  have hkey (u : ℕ) :
       Nat.ofBits (fun b : Fin (2 * L + 1) => σ (vS u 8 tape ℓ b)) =
-        tapeRecKey (decodeTapeRec tbl n tape L ℓ u σ) :=
-    (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ =>
-      (recBit_decodeTapeRec tbl n tape L ℓ u σ (hvalid u hu) (by omega)).symm)).trans
-      (ofBits_recBit_key _)
-  rw [hkey p hp_lt, hkey i hi] at hlt_val
+        tapeRecKey (decodeTapeRec tbl n tape L ℓ u σ) := by
+    refine (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => ?_)).trans (ofBits_recBit_key _)
+    dsimp only [recBit, decodeTapeRec]
+    by_cases h1 : b < L
+    · rw [ite_eq_left h1, Nat.testBit_ofBits_lt _ b h1]
+    · rw [ite_eq_right h1, ite_eq_left hb, Nat.testBit_ofBits_lt _ (b - L) (by omega),
+        Nat.add_sub_cancel' (by omega)]
+  rw [hkey p, hkey i] at hlt_val
   let ltDec := decide (tapeRecKey (decodeTapeRec tbl n tape L ℓ p σ) <
     tapeRecKey (decodeTapeRec tbl n tape L ℓ i σ))
   have hsw_eq : σ (vS i 9 tape ℓ (2 * L + 2)) =
@@ -282,47 +246,45 @@ private theorem sortCl_pair_sound (stage h i : ℕ) (htape : tape < tbl.rTape) (
 
 private theorem sortCl_sound (stage h : ℕ) (htape : tape < tbl.rTape) (hst : stage < L)
     (hh : h ≤ stage)
-    (hvalid : ∀ i < 2 ^ L, RecBitsValid tbl n tape L (stage * (stage + 1) / 2 + (stage - h)) i σ)
     (hcl : ∀ i < 2 ^ L, ∀ sub < 2 * L + 5, ∀ csel < 24,
       (tbl.sortCl n tape L stage h i sub csel).eval σ = true) :
     let ℓ := stage * (stage + 1) / 2 + (stage - h)
-    (∀ i < 2 ^ L, RecBitsValid tbl n tape L (ℓ + 1) i σ) ∧
     (fun i : Fin (2 ^ L) => decodeTapeRec tbl n tape L (ℓ + 1) i.val σ) =
       xorBitonicLayer tapeRecKey L (bitonicDir L true stage) h (by omega)
         (fun i : Fin (2 ^ L) => decodeTapeRec tbl n tape L ℓ i.val σ) := by
   set ℓ := stage * (stage + 1) / 2 + (stage - h)
   let arr : Fin (2 ^ L) → TapeRec L := fun u => decodeTapeRec tbl n tape L ℓ u.val σ
-  have hwire (i : Fin (2 ^ L)) (sub : ℕ) (hsub : sub < 2 * L + 5) :
-      σ (vS i.val 8 tape (ℓ + 1) sub) =
-        recBit (xorBitonicLayer tapeRecKey L (bitonicDir L true stage) h (by omega) arr i) sub := by
-    have hrec (u : Fin (2 ^ L)) : σ (vS u.val 8 tape ℓ sub) = recBit (arr u) sub :=
-      (recBit_decodeTapeRec tbl n tape L ℓ u.val σ (hvalid u.val u.isLt) hsub).symm
-    by_cases hb : i.val.testBit h = false
-    · have hp := sortCl_pair_sound tbl n tape L σ stage h i.val htape hst hh i.isLt hb hvalid
-        (hcl i.val i.isLt) sub hsub
-      have hout := (xorBitonicLayer_pair_eq (stage := stage) (by omega) arr i hb).1
-      rw [hp.1, hout, apply_ite (fun r => recBit r sub),
-        hrec ⟨i.val ^^^ 2 ^ h, xor_two_pow_lt (by omega) i.isLt⟩, hrec i]
-    · set p : Fin (2 ^ L) := ⟨i.val ^^^ 2 ^ h, xor_two_pow_lt (by omega) i.isLt⟩
-      have hp0 : p.val.testBit h = false := by
-        rw [Nat.testBit_xor, Bool.eq_true_of_not_eq_false hb, Nat.testBit_two_pow_self]
-        rfl
-      have hpinv : p.val ^^^ 2 ^ h = i.val := xor_two_pow_invol h i.val
-      have hp := sortCl_pair_sound tbl n tape L σ stage h p.val htape hst hh p.isLt hp0 hvalid
-        (hcl p.val p.isLt) sub hsub
-      have hout := (xorBitonicLayer_pair_eq (stage := stage) (by omega) arr p hp0).2
-      rw [show (⟨p.val ^^^ 2 ^ h, xor_two_pow_lt (by omega) p.isLt⟩ : Fin (2 ^ L)) = i from
-        Fin.ext hpinv] at hout
-      rw [← hpinv, hp.2, hpinv, hout, apply_ite (fun r => recBit r sub), hrec i, hrec p]
-  have hvalid_next : ∀ i < 2 ^ L, RecBitsValid tbl n tape L (ℓ + 1) i σ := fun i hi => by
-    dsimp only [RecBitsValid]
-    rw [hwire ⟨i, hi⟩ _ (by omega), hwire ⟨i, hi⟩ _ (by omega),
-      hwire ⟨i, hi⟩ _ (by omega), hwire ⟨i, hi⟩ _ (by omega),
-      recBit_read0, recBit_read1, recBit_write0, recBit_write1]
-    exact ⟨optBoolBits_valid _, optBoolBits_valid _⟩
-  refine ⟨hvalid_next, funext fun i => tapeRec_eq_of_recBit fun sub hsub => ?_⟩
-  rw [recBit_decodeTapeRec tbl n tape L (ℓ + 1) i.val σ (hvalid_next i.val i.isLt) hsub,
-    hwire i sub hsub]
+  have hdec (i₁ i₂ i₃ : ℕ) (sw : Bool)
+      (h : ∀ sub < 2 * L + 5,
+        σ (vS i₁ 8 tape (ℓ + 1) sub) =
+          if sw then σ (vS i₂ 8 tape ℓ sub) else σ (vS i₃ 8 tape ℓ sub)) :
+      decodeTapeRec tbl n tape L (ℓ + 1) i₁ σ =
+        if sw then decodeTapeRec tbl n tape L ℓ i₂ σ else decodeTapeRec tbl n tape L ℓ i₃ σ := by
+    cases sw <;>
+      exact TapeRec.ext
+        (Fin.ext (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => h (L + b) (by omega))))
+        (Fin.ext (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => h b (by omega))))
+        (congrArg₂ decodeOptBoolBits (h (2 * L + 1) (by omega)) (h (2 * L + 2) (by omega)))
+        (congrArg₂ decodeOptBoolBits (h (2 * L + 3) (by omega)) (h (2 * L + 4) (by omega)))
+  funext i
+  by_cases hb : i.val.testBit h = false
+  · rw [(xorBitonicLayer_pair_eq (stage := stage) (by omega) arr i hb).1]
+    exact hdec i.val (i.val ^^^ 2 ^ h) i.val _ fun sub hsub =>
+      (sortCl_pair_sound tbl n tape L σ stage h i.val htape hst hh i.isLt hb
+        (hcl i.val i.isLt) sub hsub).1
+  · set p : Fin (2 ^ L) := ⟨i.val ^^^ 2 ^ h, xor_two_pow_lt (by omega) i.isLt⟩
+    have hp0 : p.val.testBit h = false := by
+      rw [Nat.testBit_xor, Bool.eq_true_of_not_eq_false hb, Nat.testBit_two_pow_self]
+      rfl
+    have hpinv : p.val ^^^ 2 ^ h = i.val := xor_two_pow_invol h i.val
+    have hout := (xorBitonicLayer_pair_eq (stage := stage) (by omega) arr p hp0).2
+    rw [show (⟨p.val ^^^ 2 ^ h, xor_two_pow_lt (by omega) p.isLt⟩ : Fin (2 ^ L)) = i from
+      Fin.ext hpinv] at hout
+    rw [hout]
+    exact hdec i.val p.val i.val _ fun sub hsub => by
+      have hp := (sortCl_pair_sound tbl n tape L σ stage h p.val htape hst hh p.isLt hp0
+        (hcl p.val p.isLt) sub hsub).2
+      rwa [hpinv] at hp
 
 /-- Layer-by-layer Bitonic sorting network recurrence on `layers`. -/
 abbrev LayersStepValid {L : ℕ}
@@ -343,34 +305,18 @@ abbrev SortedAdjValid {L : ℕ} (arr : Fin (2 ^ L) → TapeRec L) : Prop :=
         (arr ⟨u, by omega⟩).writtenSym
       else none
 
-/-- Induction across all Bitonic sorting layers using `sortCl_sound`. -/
+/-- Soundness across all Bitonic sorting layers using `sortCl_sound`. -/
 theorem sort_layers_sound (htape : tape < tbl.rTape)
-    (hvalid0 : ∀ i < 2 ^ L, RecBitsValid tbl n tape L 0 i σ)
     (hcl : ∀ stage < L, ∀ h < L, ∀ i < 2 ^ L, ∀ sub < 2 * L + 5, ∀ csel < 24,
       (tbl.sortCl n tape L stage h i sub csel).eval σ = true) :
     LayersStepValid (fun ℓ i => decodeTapeRec tbl n tape L ℓ.val i.val σ) := by
-  have hcl' (stage h : ℕ) (hst : stage < L) (hh : h ≤ stage) :
-      ∀ i < 2 ^ L, ∀ sub < 2 * L + 5, ∀ csel < 24,
-        (tbl.sortCl n tape L stage h i sub csel).eval σ = true :=
-    fun i hi sub hsub csel hcs => hcl stage hst h (by omega) i hi sub hsub csel hcs
-  have hinv : ∀ ℓ ≤ numBitonicLayers L, ∀ i < 2 ^ L, RecBitsValid tbl n tape L ℓ i σ := by
-    intro ℓ
-    induction ℓ with
-    | zero => exact fun _ => hvalid0
-    | succ ℓ ih =>
-      intro hle
-      have hℓ : ℓ < numBitonicLayers L := by omega
-      obtain ⟨stage, h, hst, hh, heq⟩ := exists_tri_of_lt_numBitonicLayers hℓ
-      have hval := ih hℓ.le
-      rw [heq] at hval ⊢
-      exact (sortCl_sound tbl n tape L σ stage h htape hst hh hval (hcl' stage h hst hh)).1
   intro ℓ
   obtain ⟨stage, h, hst, hh, heq⟩ := exists_tri_of_lt_numBitonicLayers ℓ.isLt
   have hget : (bitonicLayerParams L)[ℓ.val]'(ℓ.isLt.trans_eq (length_bitonicLayerParams L).symm) =
       (stage, stage - h) := by
     convert bitonicLayerParams_getElem_tri (m := L) hst hh using 2
-  have hsnd := (sortCl_sound tbl n tape L σ stage h htape hst hh (heq ▸ hinv ℓ.val ℓ.isLt.le)
-    (hcl' stage h hst hh)).2
+  have hsnd := sortCl_sound tbl n tape L σ stage h htape hst hh
+    (fun i hi sub hsub csel hcs => hcl stage hst h (by omega) i hi sub hsub csel hcs)
   rw [← heq] at hsnd
   exact hsnd.trans (xorBitonicLayer_congr tapeRecKey (by rw [hget])
     (by rw [hget, Nat.sub_sub_self hh]) (by omega) _ _)

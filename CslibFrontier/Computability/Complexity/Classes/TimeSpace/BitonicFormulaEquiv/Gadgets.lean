@@ -61,16 +61,6 @@ theorem decodeOptBoolBits_optBoolBits (o : Option Bool) :
     decodeOptBoolBits (optBoolBits o).1 (optBoolBits o).2 = o := by
   rcases o with _ | _ | _ <;> rfl
 
-/-- In a valid 2-bit `Option Bool` encoding, the value bit implies the presence bit. -/
-theorem optBoolBits_valid (o : Option Bool) :
-    (optBoolBits o).2 = true → (optBoolBits o).1 = true := by
-  rcases o with _ | _ | _ <;> decide
-
-/-- Right inverse of `optBoolBits` on valid `(present, value)` pairs. -/
-theorem optBoolBits_decodeOptBoolBits {b0 b1 : Bool} (hv : b1 = true → b0 = true) :
-    optBoolBits (decodeOptBoolBits b0 b1) = (b0, b1) := by
-  cases b0 <;> cases b1 <;> first | rfl | exact Bool.noConfusion (hv rfl)
-
 /-- Reconstruct `v < 2 ^ k` from its `k` low bits. -/
 theorem ofBits_eq_of_testBit {k v : ℕ} {f : Fin k → Bool} (hv : v < 2 ^ k)
     (h : ∀ b : Fin k, f b = v.testBit b) : Nat.ofBits f = v :=
