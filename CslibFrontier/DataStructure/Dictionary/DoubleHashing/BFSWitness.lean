@@ -22,11 +22,10 @@ into normal-regime (`w ∈ [1, L)`) and overflow-regime (`w ∈ [L, 2 * L)`) bre
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.DoubleHashing.probeAt`,
-  `Cslib.DataStructure.Dictionary.DoubleHashing.probePrefix`,
   `Cslib.DataStructure.Dictionary.DoubleHashing.bfsQueue`,
   `Cslib.DataStructure.Dictionary.DoubleHashing.bfsStep`,
   `Cslib.DataStructure.Dictionary.DoubleHashing.bfsWitnessFor`,
-  `Cslib.DataStructure.Dictionary.DoubleHashing.HasBFSWitness`: probe prefixes, prefix-indexed BFS
+  `Cslib.DataStructure.Dictionary.DoubleHashing.HasBFSWitness`: probe indexing, prefix-indexed BFS
   slot queue, per-step constraint, and size-`w` BFS dependency witness.
 
 ## Main results
@@ -49,8 +48,7 @@ open scoped BigOperators
 @[expose] def probeAt {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin m)) (i : ℕ) : Fin m :=
   σ ⟨i % m, Nat.mod_lt i hm⟩
 
-/-- First `l` slots probed along `σ : Equiv.Perm (Fin m)` when `0 < m`. -/
-@[expose] def probePrefix {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin m)) (l : ℕ) : List (Fin m) :=
+private def probePrefix {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin m)) (l : ℕ) : List (Fin m) :=
   (List.range l).map (probeAt hm σ)
 
 /-- For `i < m`, `probeAt hm σ i` equals `σ ⟨i, hi⟩`. -/
@@ -65,7 +63,7 @@ private theorem length_probePrefix {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin 
 
 /-- Cumulative BFS slot queue at step `b ≤ w`, depending only on the first `b + 1` permutations
 `σ : Fin (b + 1) → Equiv.Perm (Fin m)` and degree sequence `h`. -/
-@[expose] def bfsQueue {m : ℕ} (hm : 0 < m) (w : ℕ) (h : Fin (w + 1) → ℕ) :
+def bfsQueue {m : ℕ} (hm : 0 < m) (w : ℕ) (h : Fin (w + 1) → ℕ) :
     (b : ℕ) → b ≤ w → (Fin (b + 1) → Equiv.Perm (Fin m)) → List (Fin m)
   | 0, _, σ => probePrefix hm (σ 0) (h 0)
   | b + 1, hb, σ =>
@@ -73,10 +71,10 @@ private theorem length_probePrefix {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin 
     q ++ ((probePrefix hm (σ (Fin.last (b + 1))) w).filter (· ∉ q)).take
       (h ⟨b + 1, Nat.succ_lt_succ hb⟩)
 
-/-- The BFS queue at step `b ≤ w` has at most `w` distinct slots whenever `∑ a, h a = w`. -/
+/-- The BFS queue at step `b ≤ w` has at most `∑ a, h a` distinct slots. -/
 theorem card_toFinset_bfsQueue_le {m : ℕ} (hm : 0 < m) (w : ℕ) (h : Fin (w + 1) → ℕ)
-    (hsum : ∑ a : Fin (w + 1), h a = w) {b : ℕ} (hb : b ≤ w)
-    (σ : Fin (b + 1) → Equiv.Perm (Fin m)) : (bfsQueue hm w h b hb σ).toFinset.card ≤ w := by
+    {b : ℕ} (hb : b ≤ w) (σ : Fin (b + 1) → Equiv.Perm (Fin m)) :
+    (bfsQueue hm w h b hb σ).toFinset.card ≤ ∑ a : Fin (w + 1), h a := by
   have hlen : ∀ (b : ℕ) (hb : b ≤ w) (σ : Fin (b + 1) → Equiv.Perm (Fin m)),
       (bfsQueue hm w h b hb σ).length ≤
         ∑ i : Fin (b + 1), h (i.castLE (Nat.succ_le_succ hb)) := by
@@ -90,7 +88,7 @@ theorem card_toFinset_bfsQueue_le {m : ℕ} (hm : 0 < m) (w : ℕ) (h : Fin (w +
     rw [← Finset.sum_image (f := h) (g := Fin.castLE (Nat.succ_le_succ hb))
       (fun _ _ _ _ heq => Fin.castLE_injective _ heq)]
     exact Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  exact ((List.toFinset_card_le _).trans (hlen b hb σ)).trans (hsub.trans_eq hsum)
+  exact ((List.toFinset_card_le _).trans (hlen b hb σ)).trans hsub
 
 /-- Local BFS step constraint for permutation `σ` landing at `slot_b` with tree degree `d` against
 previously enqueued slots `q`. -/

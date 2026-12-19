@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.Nat.OddMulMod
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.UniformBound
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Sym.Card
 
 /-!
@@ -144,8 +143,8 @@ private theorem card_validTuples_le (M : ℕ) {w : ℕ} (hw : w ≤ 2 ^ M) (h : 
           ≤ (validTuples M w h b (Nat.le_of_succ_le hb)).card * (2 ^ (M - 1) + w ^ 4) :=
             Finset.card_biUnion_le_card_mul _ _ _ fun ps _ =>
               Finset.card_image_le.trans <| card_stepFiber_le M hw _
-                (card_toFinset_bfsQueue_le (Nat.two_pow_pos M) w h hsum (Nat.le_of_succ_le hb)
-                  (tuplePerm M ps)) _ _
+                ((card_toFinset_bfsQueue_le (Nat.two_pow_pos M) w h (Nat.le_of_succ_le hb)
+                  (tuplePerm M ps)).trans_eq hsum) _ _
         _ ≤ (2 ^ M * 2 ^ (M - 1)) * (2 ^ (M - 1) + w ^ 4) ^ (b + 1) := by
             rw [pow_succ (2 ^ (M - 1) + w ^ 4), ← mul_assoc]
             gcongr
@@ -389,7 +388,7 @@ theorem sum_probeCount_oddStride_le_of_kWiseIndependent
         Fintype.card (Θ₁ × Θ₂) + (∑ w ∈ Finset.Ico 1 L, w * C u w) +
         n_max * (∑ x₀ ∈ insert u (Dictionary.dom s), ∑ w ∈ Finset.Ico L (2 * L), C x₀ w) := by
     refine (Finset.sum_le_sum fun θ _ => probeCount_le_sum_hasBFSWitness (Nat.two_pow_pos M)
-      (hrep θ) hdom u (L := L) (by wram_omega)).trans_eq ?_
+      (hrep θ) hdom u (L := L) ((by decide : 1 ≤ 4).trans (Nat.le_add_left 4 _))).trans_eq ?_
     simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
       ← Finset.mul_sum]
     congr 2

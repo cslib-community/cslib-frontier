@@ -7,8 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.KWiseBound
+public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.Basic
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
+import CslibFrontier.DataStructure.Dictionary.DoubleHashing.KWiseBound
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation.Parameters
 import CslibFrontier.Probability.PMF.UniformBound
