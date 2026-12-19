@@ -16,10 +16,9 @@ import CslibFrontier.Foundations.Data.List.Lookup
 /-!
 # Reusable catalytic matrix-arithmetic counter-program blocks and combinators
 
-`CatalyticCounterProgram`-polymorphic blocks (`matAddrExpr`, `matRippleBlock`, `matLeafBlock`,
-`matAddMulBlock`), bundled invariants (`RegOk`, `MatTapeSpec`, `InstanceRegs`, `MatPowBounds`),
-generic control-flow combinators (`reaches_lt`, `reaches_assign`, `reaches_catRead_toReg`,
-`reaches_unaryField`, `reaches_clog_loop`), and `P.CodeAt`-parameterized specifications
+`CatalyticCounterProgram`-polymorphic blocks (`matAddrExpr`, `matLeafBlock`, `matAddMulBlock`),
+bundled invariants (`RegOk`, `MatTapeSpec`, `InstanceRegs`, `MatPowBounds`), control-flow
+combinators (`reaches_lt`, `reaches_assign`), and `P.CodeAt`-parameterized specifications
 (`reaches_matLeafBlock`, `reaches_matAddMulBlock`) for bit-level `ZMod (2 ^ m)` matrix arithmetic.
 
 ## References
@@ -47,20 +46,10 @@ entry `(u, v)` in matrix register `r` (`reg 0 = n`, `reg 8 = m`). -/
   add (mul (add (mul (add (mul r (reg 0)) u) (reg 0)) v) (reg 8)) b
 
 /-- Evaluation normal form for `matAddrExpr` in terms of `flatMatAddr 0`. -/
-@[simp, scoped grind =] theorem eval_matAddrExpr (r u v b : Expr) (rg : List ℕ) :
+@[simp] theorem eval_matAddrExpr (r u v b : Expr) (rg : List ℕ) :
     (matAddrExpr r u v b).eval rg =
       flatMatAddr 0 (rg.getD 0 0) (rg.getD 8 0) (r.eval rg) (u.eval rg) (v.eval rg) (b.eval rg) :=
   by simp [matAddrExpr, flatMatAddr]
-
-/-- Unconditional read-after-write normal form for defaulted `List ℕ` register updates. -/
-@[scoped grind =] theorem getD_set_eq (l : List ℕ) (i j v : ℕ) :
-    (l.set i v).getD j 0 = if i = j ∧ j < l.length then v else l.getD j 0 := by
-  by_cases hij : i = j
-  · subst hij
-    by_cases hlt : i < l.length
-    · simp [hlt, getD_set_self hlt, -List.getD_eq_getElem?_getD]
-    · simp [hlt, List.getD_eq_getElem?_getD]
-  · simp [hij, getD_set_ne hij, -List.getD_eq_getElem?_getD]
 
 /-- Bundled register-file validity for a `CatalyticCounterProgram`: all entries are `≤ B` and
 length equals `P.registers`. -/
@@ -150,8 +139,6 @@ theorem MatPowBounds.one_le {I : MatPowThresholdInstance} {B : ℕ}
     (h : MatPowBounds I B) : 1 ≤ B :=
   (Nat.one_le_pow _ 37 (by decide)).trans h.pow37_le
 
-scoped grind_pattern MatPowBounds.one_le => MatPowBounds I B
-
 /-- `2 * Nat.clog 2 I.steps + 2 ≤ B` from `MatPowBounds I B`. -/
 theorem MatPowBounds.two_clog_add_le {I : MatPowThresholdInstance} {B : ℕ}
     (h : MatPowBounds I B) : 2 * Nat.clog 2 I.steps + 2 ≤ B := by
@@ -162,14 +149,9 @@ theorem MatPowBounds.two_clog_add_le {I : MatPowThresholdInstance} {B : ℕ}
   rw [pow_succ] at h37
   omega
 
-scoped grind_pattern MatPowBounds.two_clog_add_le => MatPowBounds I B
-
 /-! ### Reusable `CatalyticCounterProgram` instruction blocks -/
 
-/-- 7-instruction ripple-carry (`reg 21 = 1`) / ripple-borrow (`reg 21 = 0`) block starting at
-`base` and returning to `ret`, operating on matrix entry `(reg 18, reg 22, reg 23)` from bit
-`reg 27`. -/
-@[expose] def matRippleBlock (base ret : ℕ) : List CatInstr :=
+private def matRippleBlock (base ret : ℕ) : List CatInstr :=
   let a := matAddrExpr (reg 18) (reg 22) (reg 23) (reg 27)
   [ .lt (reg 27) (reg 8) (base + 1) ret,
     .catRead a (base + 2) (base + 4) ret,
@@ -179,13 +161,12 @@ scoped grind_pattern MatPowBounds.two_clog_add_le => MatPowBounds I B
     .lt (const 0) (reg 21) ret (base + 6),
     .assign 27 (add (reg 27) (const 1)) base ]
 
-/-- Length of `matRippleBlock`. -/
-@[simp, scoped grind =] theorem length_matRippleBlock (base ret : ℕ) :
+@[local simp] private theorem length_matRippleBlock (base ret : ℕ) :
     (matRippleBlock base ret).length = 7 := rfl
 
 /-- 18-instruction leaf matrix-addition block starting at `base` and returning to `ret`, adding
 `signedOne (reg 21 ≠ 0) * I.toMatrix (ZMod (2 ^ m))` into matrix register `reg 18`. -/
-@[expose] def matLeafBlock (base ret : ℕ) : List CatInstr :=
+def matLeafBlock (base ret : ℕ) : List CatInstr :=
   [ .assign 22 (const 0) (base + 1),
     .lt (reg 22) (reg 0) (base + 2) ret,
     .assign 23 (const 0) (base + 3),
@@ -201,12 +182,12 @@ scoped grind_pattern MatPowBounds.two_clog_add_le => MatPowBounds I B
   matRippleBlock (base + 11) (base + 7)
 
 /-- Length of `matLeafBlock`. -/
-@[simp, scoped grind =] theorem length_matLeafBlock (base ret : ℕ) :
-    (matLeafBlock base ret).length = 18 := rfl
+@[simp] theorem length_matLeafBlock (base ret : ℕ) :
+    (matLeafBlock base ret).length = 18 := by rfl
 
 /-- 25-instruction matrix multiply-accumulate block starting at `base` and returning to `ret`,
 adding `signedOne (reg 21 ≠ 0) * (S reg 19 * S reg 20)` into matrix register `reg 18`. -/
-@[expose] def matAddMulBlock (base ret : ℕ) : List CatInstr :=
+def matAddMulBlock (base ret : ℕ) : List CatInstr :=
   [ .assign 22 (const 0) (base + 1),
     .lt (reg 22) (reg 0) (base + 2) ret,
     .assign 23 (const 0) (base + 3),
@@ -228,8 +209,8 @@ adding `signedOne (reg 21 ≠ 0) * (S reg 19 * S reg 20)` into matrix register `
   matRippleBlock (base + 18) (base + 17)
 
 /-- Length of `matAddMulBlock`. -/
-@[simp, scoped grind =] theorem length_matAddMulBlock (base ret : ℕ) :
-    (matAddMulBlock base ret).length = 25 := rfl
+@[simp] theorem length_matAddMulBlock (base ret : ℕ) :
+    (matAddMulBlock base ret).length = 25 := by rfl
 
 /-! ### Generic `CatalyticCounterProgram` control-flow combinators -/
 
@@ -251,118 +232,6 @@ theorem reaches_assign {lbl dst next : ℕ} {e : Expr} {regs : List ℕ} {cat : 
     P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, regs.set dst v, cat⟩ ∧
       RegOk P B (regs.set dst v) :=
   ⟨hv ▸ Reaches.assign hOk.le hOk.len hi, hOk.set hvB⟩
-
-/-- Read catalytic bit `idx < cat.length` into register `dst` as `0` or `1`. -/
-theorem reaches_catRead_toReg {lbl onT onF next dst idx : ℕ} {addr : Expr}
-    {regs : List ℕ} {cat : List Bool}
-    (hi : P.instr lbl = .catRead addr onT onF onF)
-    (hiT : P.instr onT = .assign dst (const 1) next)
-    (hiF : P.instr onF = .assign dst (const 0) next)
-    (h1B : 1 ≤ B) (hOk : RegOk P B regs) (haddr : addr.eval regs = idx) (hidx : idx < cat.length) :
-    let rg' := regs.set dst (cat.getD idx false).toNat
-    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, rg', cat⟩ ∧ RegOk P B rg' := by
-  have hs := Reaches.catRead (P := P) (w := w) (cat := cat) hOk.le hOk.len hi
-  rw [haddr, List.getElem?_eq_getElem hidx] at hs
-  cases hb : cat[idx] <;> simp only [hb] at hs
-  · obtain ⟨ha, hOk'⟩ := reaches_assign (w := w) (cat := cat) hOk hiF 0 rfl (Nat.zero_le _)
-    simpa [List.getD_eq_getElem?_getD, hidx, hb] using ⟨hs.trans ha, hOk'⟩
-  · obtain ⟨ha, hOk'⟩ := reaches_assign (w := w) (cat := cat) hOk hiT 1 rfl h1B
-    simpa [List.getD_eq_getElem?_getD, hidx, hb] using ⟨hs.trans ha, hOk'⟩
-
-/-- Read one delimiter-terminated unary field `List.unaryCode target` starting at `pre.length`
-into zero-initialized register `rIdx`. -/
-theorem reaches_unaryField {pre : List Bool} {lbl rIdx target : ℕ} {addr : Expr}
-    {rg : List ℕ} {τ : List Bool}
-    (hiRead : P.instr lbl = .inRead addr (lbl + 1) (lbl + 2) (lbl + 2))
-    (hiInc : P.instr (lbl + 1) = .assign rIdx (add (reg rIdx) (const 1)) lbl)
-    (hrIdx : rIdx < P.registers) (hlenB : w.length ≤ B) (hOk : RegOk P B rg)
-    (h0 : rg.getD rIdx 0 = 0)
-    (haddr : ∀ rg', (∀ i < rIdx, rg'.getD i 0 = rg.getD i 0) →
-      addr.eval rg' = pre.length + rg'.getD rIdx 0)
-    (henc : ∃ suf, w = pre ++ (List.unaryCode target ++ suf)) :
-    P.Reaches w (P.Running B) ⟨lbl, rg, τ⟩ ⟨lbl + 2, rg.set rIdx target, τ⟩ ∧
-    RegOk P B (rg.set rIdx target) := by
-  obtain ⟨suf, hw⟩ := henc
-  have hget {j : ℕ} (hj : j ≤ target) : w[pre.length + j]? = some (decide (j < target)) := by
-    rw [hw, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
-      List.unaryCode, List.append_assoc]
-    rcases lt_or_eq_of_le hj with hlt | rfl
-    · rw [List.getElem?_append_left (by simpa using hlt)]
-      simp [hlt]
-    · rw [List.getElem?_append_right (by simp)]
-      simp
-  rcases Reaches.unaryRead (P := P) (w := w) (B := B) hiRead hiInc hrIdx (by omega)
-      (fun rg' => ∀ i < rIdx, rg'.getD i 0 = rg.getD i 0)
-      (fun _ _ h i hi => (getD_set_ne (by omega)).trans (h i hi)) haddr rg τ hOk.le hOk.len h0
-      (fun _ _ => rfl) with ⟨u, _, hpt, hpf, hrun, hBu⟩ | ⟨hall, _, _⟩
-  · have hu : u = target := by
-      rcases lt_trichotomy u target with hlt | rfl | hgt
-      · exact absurd (hpf.symm.trans (hget hlt.le)) (by simp [hlt])
-      · rfl
-      · exact absurd ((hpt target hgt).symm.trans (hget le_rfl)) (by simp)
-    exact hu ▸ ⟨hrun, hBu, by simp [hOk.len]⟩
-  · have hf := hget le_rfl
-    exact absurd ((hall target (List.getElem?_eq_some_iff.mp hf).1).symm.trans hf) (by simp)
-
-/-- Doubling loop computing `rLog := Nat.clog 2 target` and `rPow := 2 ^ Nat.clog 2 target` from
-`rLog = 0` and `rTarget = target`. -/
-theorem reaches_clog_loop {lInit rTarget rLog rPow target : ℕ}
-    (hiInit : P.instr lInit = .assign rPow (const 1) (lInit + 1))
-    (hi0 : P.instr (lInit + 1) = .lt (reg rPow) (reg rTarget) (lInit + 2) (lInit + 4))
-    (hi1 : P.instr (lInit + 2) = .assign rLog (add (reg rLog) (const 1)) (lInit + 3))
-    (hi2 : P.instr (lInit + 3) = .assign rPow (mul (const 2) (reg rPow)) (lInit + 1))
-    (hLog : rLog < P.registers) (hPow : rPow < P.registers)
-    (hneLT : rLog ≠ rTarget) (hnePT : rPow ≠ rTarget) (hneLP : rLog ≠ rPow)
-    (hpB : 2 ^ Nat.clog 2 target ≤ B) (regs : List ℕ) (cat : List Bool)
-    (hOk : RegOk P B regs) (hT : regs.getD rTarget 0 = target) (hL0 : regs.getD rLog 0 = 0) :
-    ∃ rg',
-      P.Reaches w (P.Running B) ⟨lInit, regs, cat⟩ ⟨lInit + 4, rg', cat⟩ ∧
-      RegOk P B rg' ∧ (∀ i, i ≠ rLog → i ≠ rPow → rg'.getD i 0 = regs.getD i 0) ∧
-      rg'.getD rLog 0 = Nat.clog 2 target ∧ rg'.getD rPow 0 = 2 ^ Nat.clog 2 target := by
-  let Post (rg rg' : List ℕ) := RegOk P B rg' ∧
-    (∀ i, i ≠ rLog → i ≠ rPow → rg'.getD i 0 = rg.getD i 0) ∧
-    rg'.getD rLog 0 = Nat.clog 2 target ∧ rg'.getD rPow 0 = 2 ^ Nat.clog 2 target
-  have hdB : Nat.clog 2 target ≤ B := Nat.lt_two_pow_self.le.trans hpB
-  have hloop : ∀ (rem k : ℕ) (rg : List ℕ),
-      k + rem = Nat.clog 2 target → RegOk P B rg →
-      rg.getD rTarget 0 = target → rg.getD rLog 0 = k → rg.getD rPow 0 = 2 ^ k →
-      ∃ rg', P.Reaches w (P.Running B) ⟨lInit + 1, rg, cat⟩ ⟨lInit + 4, rg', cat⟩ ∧
-        Post rg rg' := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro k rg hk hOk0 hTg hLg hPg
-      obtain rfl : k = Nat.clog 2 target := by omega
-      have hge := Nat.le_pow_clog (by decide : 1 < 2) target
-      exact ⟨rg, reaches_lt hOk0 hi0 (by simp only [eval_reg, hPg, hTg,
-        show ¬ 2 ^ Nat.clog 2 target < target by omega, ↓reduceIte]),
-        hOk0, fun _ _ _ => rfl, hLg, hPg⟩
-    | succ rem ih =>
-      intro k rg hk hOk0 hTg hLg hPg
-      have hlt : 2 ^ k < target := by
-        by_contra hge
-        have := (Nat.clog_le_iff_le_pow (by decide)).mpr (show target ≤ 2 ^ k by omega)
-        omega
-      have hs0 := reaches_lt (w := w) (cat := cat) hOk0 hi0 (dst := lInit + 2)
-        (by simp only [eval_reg, hPg, hTg, hlt, ↓reduceIte])
-      obtain ⟨hs1, hOk1⟩ := reaches_assign (w := w) (cat := cat) hOk0 hi1 (k + 1)
-        (by simp only [eval_add, eval_reg, eval_const, hLg]) (by omega)
-      obtain ⟨hs2, hOk2⟩ := reaches_assign (w := w) (cat := cat) hOk1 hi2 (2 ^ (k + 1))
-        (by simp only [eval_mul, eval_const, eval_reg, getD_set_ne hneLP, hPg, pow_succ'])
-        ((Nat.pow_le_pow_right (by decide) (by omega)).trans hpB)
-      obtain ⟨rg', htail, hOk', hne', hL', hP'⟩ := ih (k + 1) _ (by omega) hOk2
-        ((getD_set_ne hnePT).trans ((getD_set_ne hneLT).trans hTg))
-        ((getD_set_ne hneLP.symm).trans (hOk0.getD_set_self hLog)) (hOk1.getD_set_self hPow)
-      exact ⟨rg', (hs0.trans (hs1.trans hs2)).trans htail, hOk',
-        fun i h1 h2 => (hne' i h1 h2).trans ((getD_set_ne h2.symm).trans (getD_set_ne h1.symm)),
-        hL', hP'⟩
-  obtain ⟨hsInit, hOk0⟩ := reaches_assign (w := w) (cat := cat) hOk hiInit 1 rfl
-    (Nat.one_le_two_pow.trans hpB)
-  obtain ⟨rg', hrun, hOk', hne', hL', hP'⟩ :=
-    hloop (Nat.clog 2 target) 0 _ (Nat.zero_add _) hOk0
-      ((getD_set_ne hnePT).trans hT) ((getD_set_ne hneLP.symm).trans hL0) (hOk.getD_set_self hPow)
-  exact ⟨rg', hsInit.trans hrun, hOk',
-    fun i h1 h2 => (hne' i h1 h2).trans (getD_set_ne h2.symm), hL', hP'⟩
 
 end ControlFlow
 
@@ -560,7 +429,7 @@ private theorem mp_catRead_entryBit {n d m dst regX u v r c b l lT lF lO : ℕ} 
 
 /-! ### Correctness of `matRippleBlock`, `matLeafBlock`, and `matAddMulBlock` -/
 
-private theorem reaches_matRippleBlock {base ret n d m dst u v : ℕ} (hregP : P.registers = 28)
+private theorem reaches_matRippleBlock {base ret n d m dst u v : ℕ} (hregP : 28 ≤ P.registers)
     (hcode : P.CodeAt base (matRippleBlock base ret)) (hdst : dst < 2 * d + 1) (hu : u < n)
     (hv : v < n) (sgn : Bool) (p : ℕ) (regs : List ℕ) (cat : List Bool) (hOk : RegOk P B regs)
     (hA : ArithRegs n m dst sgn regs) (h22 : regs.getD 22 0 = u) (h23 : regs.getD 23 0 = v)
@@ -627,7 +496,7 @@ private theorem reaches_matRippleBlock {base ret n d m dst u v : ℕ} (hregP : P
 /-- Shared 2D `(u, v)` matrix-entry accumulation loop (`idxReg = 22, 23`, bound `reg 0 = n`). -/
 private theorem reaches_matrixAddLoop
     {n d m dst lUInit lUHead lUBody lUInc lUExit lVHead lVBody lVInc : ℕ}
-    (hregP : P.registers = 28)
+    (hregP : 28 ≤ P.registers)
     (hUInit : P.instr lUInit = .assign 22 (const 0) lUHead)
     (hUHead : P.instr lUHead = .lt (reg 22) (reg 0) lUBody lUExit)
     (hUInc : P.instr lUInc = .assign 22 (add (reg 22) (const 1)) lUHead)
@@ -695,7 +564,7 @@ private theorem reaches_matrixAddLoop
 section LeafHelpers
 
 variable (I : MatPowThresholdInstance) {base ret d m dst u v : ℕ}
-  (hregP : P.registers = 28) (hcode : P.CodeAt base (matLeafBlock base ret))
+  (hregP : 28 ≤ P.registers) (hcode : P.CodeAt base (matLeafBlock base ret))
   (hdst : dst < 2 * d + 1) (hu : u < I.n) (hv : v < I.n)
 
 include hregP hcode hdst in
@@ -776,8 +645,8 @@ end LeafHelpers
 `signedOne sgn * I.toMatrix (ZMod (2 ^ I.bitWidth))` into matrix register `dst`, preserving
 registers `< 22` and satisfying `MatTapeSpec`. -/
 theorem reaches_matLeafBlock (I : MatPowThresholdInstance) {base ret d dst : ℕ}
-    (hregP : P.registers = 28) (hcode : P.CodeAt base (matLeafBlock base ret))
-    (hdst : dst < 2 * d + 1) (h1B : 1 ≤ B) (sgn : Bool) (regs : List ℕ) (cat : List Bool)
+    (hregP : 28 ≤ P.registers) (hcode : P.CodeAt base (matLeafBlock base ret))
+    (hdst : dst < 2 * d + 1) (sgn : Bool) (regs : List ℕ) (cat : List Bool)
     (hOk : RegOk P B regs) (hI : InstanceRegs I regs) (h18 : regs.getD 18 0 = dst)
     (h21 : regs.getD 21 0 = if sgn then 1 else 0)
     (hclen : (2 * d + 1) * I.n * I.n * I.bitWidth ≤ cat.length) :
@@ -788,6 +657,7 @@ theorem reaches_matLeafBlock (I : MatPowThresholdInstance) {base ret d dst : ℕ
         (Function.update (decodeMatRegFile 0 I.n d I.bitWidth cat) ⟨dst, hdst⟩
           (decodeMatRegFile 0 I.n d I.bitWidth cat ⟨dst, hdst⟩ +
             signedOne sgn * I.toMatrix (ZMod (2 ^ I.bitWidth)))) := by
+  have h1B : 1 ≤ B := I.n_pos.trans_le (hI.r0 ▸ hOk.getD_le 0)
   have hA : ArithRegs I.n I.bitWidth dst sgn regs := ⟨hI.r0, hI.r8, h18, h21⟩
   exact reaches_matrixAddLoop (w := I.encode) (B := B) hregP
     (hcode 0 (by simp)) (hcode 1 (by simp)) (hcode 10 (by simp))
@@ -803,7 +673,7 @@ theorem reaches_matLeafBlock (I : MatPowThresholdInstance) {base ret d dst : ℕ
 section AddMulHelpers
 
 variable {base ret n d m dst regA regB u v : ℕ}
-  (hregP : P.registers = 28) (hcode : P.CodeAt base (matAddMulBlock base ret))
+  (hregP : 28 ≤ P.registers) (hcode : P.CodeAt base (matAddMulBlock base ret))
   (hdst : dst < 2 * d + 1) (ha : regA < 2 * d + 1) (hb : regB < 2 * d + 1)
   (hda : dst ≠ regA) (hdb : dst ≠ regB) (hm2B : 2 * m ≤ B) (sgn : Bool) (hu : u < n) (hv : v < n)
 
@@ -893,7 +763,7 @@ end AddMulHelpers
 /-- Matrix multiply-accumulate block specification (`base → ret`): adds
 `signedOne sgn * (S regA * S regB)` into matrix register `dst` (for `dst ≠ regA`, `dst ≠ regB`),
 preserving registers `< 22` and satisfying `MatTapeSpec`. -/
-theorem reaches_matAddMulBlock {base ret n d m dst regA regB : ℕ} (hregP : P.registers = 28)
+theorem reaches_matAddMulBlock {base ret n d m dst regA regB : ℕ} (hregP : 28 ≤ P.registers)
     (hcode : P.CodeAt base (matAddMulBlock base ret))
     (hdst : dst < 2 * d + 1) (ha : regA < 2 * d + 1) (hb : regB < 2 * d + 1)
     (hda : dst ≠ regA) (hdb : dst ≠ regB) (hm2B : 2 * m ≤ B) (sgn : Bool)

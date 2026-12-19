@@ -39,7 +39,7 @@ open CatalyticCounterProgram (Reaches)
 /-- 28-instruction iterative `matPowIterStep` base-37 stack dispatcher starting at `base`, exiting
 to `ret` when the stack empties, calling `matLeafBlock` at `lLeaf` (which returns to `base + 27`),
 and calling `matAddMulBlock` at `lAddMul` (which returns to `base`). -/
-@[expose] def matDispatchBlock (base ret lLeaf lAddMul : ℕ) : List CatInstr :=
+def matDispatchBlock (base ret lLeaf lAddMul : ℕ) : List CatInstr :=
   [ .lt (const 0) (reg 15) (base + 1) ret,
     .assign 17 (sub (mod (reg 15) (const 37)) (const 1)) (base + 2),
     .assign 15 (div (reg 15) (const 37)) (base + 3),
@@ -70,8 +70,8 @@ and calling `matAddMulBlock` at `lAddMul` (which returns to `base`). -/
     .assign 16 (sub (reg 16) (const 1)) base ]
 
 /-- Length of `matDispatchBlock`. -/
-@[simp, scoped grind =] theorem length_matDispatchBlock (base ret lLeaf lAddMul : ℕ) :
-    (matDispatchBlock base ret lLeaf lAddMul).length = 28 := rfl
+@[simp] theorem length_matDispatchBlock (base ret lLeaf lAddMul : ℕ) :
+    (matDispatchBlock base ret lLeaf lAddMul).length = 28 := by rfl
 
 /-! ### Private frame-register invariant and single-step dispatcher proofs -/
 
@@ -122,7 +122,7 @@ private theorem stack_le_B {I : MatPowThresholdInstance} {B : ℕ} (hMB : MatPow
 section DispatchHelpers
 
 variable {P : CatalyticCounterProgram} {B base ret lLeaf lAddMul : ℕ}
-  (I : MatPowThresholdInstance) (hregP : P.registers = 28)
+  (I : MatPowThresholdInstance) (hregP : 28 ≤ P.registers)
   (hcode : P.CodeAt base (matDispatchBlock base ret lLeaf lAddMul))
   (hleafCode : P.CodeAt lLeaf (matLeafBlock lLeaf (base + 27)))
   (haddCode : P.CodeAt lAddMul (matAddMulBlock lAddMul base))
@@ -181,15 +181,15 @@ private theorem reaches_matPow_succ_even {k' : ℕ} (wT sgn : Bool) {ph : ℕ} (
     reaches_matAddMulBlock (w := I.encode) hregP haddCode dstFin.isLt (by omega) (by omega)
       (fun h => hdisj.1 (Fin.ext h)) (fun h => hdisj.2 (Fin.ext h)) hMB.two_bitWidth_le opSgn
       r92 cat hOk92 ((hlt15 0 (by decide)).trans hI.r0) ((hlt15 8 (by decide)).trans hI.r8)
-      (by simp [r92, getD_set_eq, hF.r18, dstFin, d, -List.getD_eq_getElem?_getD])
-      (by simp [r92, getD_set_eq, h19, -List.getD_eq_getElem?_getD])
-      (by simp [r92, getD_set_eq, h20, -List.getD_eq_getElem?_getD])
-      (by simp [r92, getD_set_eq, hOk58.len, hregP, -List.getD_eq_getElem?_getD]) hclen
+      ((getD_set_ne (by decide)).trans ((getD_set_ne (by decide)).trans hF.r18))
+      ((getD_set_ne (by decide)).trans ((getD_set_ne (by decide)).trans h19))
+      ((getD_set_ne (by decide)).trans ((getD_set_ne (by decide)).trans h20))
+      ((getD_set_ne (by decide)).trans (hOk58.getD_set_self (by omega))) hclen
   exact ⟨regs', cat', (hto17.trans hs17).trans hmul, hOk',
     fun i hi => (hreg' i (by omega)).trans (hlt15 i hi),
     (hreg' 15 (by decide)).trans (hOk17.getD_set_self (by omega)),
     fun _ => (hreg' 16 (by decide)).trans
-      (by simp [r92, getD_set_eq, hF.r16, res, -List.getD_eq_getElem?_getD]), htape⟩
+      ((getD_set_ne (by decide)).trans ((getD_set_ne (by decide)).trans hF.r16)), htape⟩
 
 include hregP hcode hMB in
 private theorem reaches_matPow_succ_odd (wT sgn : Bool) {ph : ℕ} (hph8 : ph < 8)
@@ -357,7 +357,7 @@ private theorem reaches_matPow_leaf_step (f : MatPowFrame) (rest : List MatPowFr
     (by simp only [eval_mod, eval_div, eval_reg, eval_const, hF.r17, encodeMatPowFrame_div_9_mod_2])
     (by cases f.sign <;> simp [hMB.one_le])
   obtain ⟨r73, cat', hleaf, hOk73, hreg73, htape⟩ :=
-    reaches_matLeafBlock I hregP hleafCode dstFin.isLt hMB.one_le f.sign _ cat hOk74
+    reaches_matLeafBlock I hregP hleafCode dstFin.isLt f.sign _ cat hOk74
       (hI.of_eq 21 (by decide) fun _ hi => getD_set_ne (by omega))
       ((getD_set_ne (by decide)).trans hF.r18) (hOk54.getD_set_self (by omega)) hclen
   have hrestB : rest.length ≤ B := hF.r16 ▸ hOk54.getD_le 16
@@ -403,9 +403,9 @@ private theorem reaches_matPow_oneStep (f : MatPowFrame) (rest : List MatPowFram
     (stack_le_B hMB (by omega))
   let dstFin := matPowTarget d rest.length f.whichTarget
   have hto8 := reaches_matPow_target (w := I.encode) hcode f rest hrest _ cat hOk49
-    (by simp [getD_set_eq, hI.r6, -List.getD_eq_getElem?_getD])
-    (by simp [getD_set_eq, h16, -List.getD_eq_getElem?_getD])
-    (by simp [getD_set_eq, hOk.len, hregP, -List.getD_eq_getElem?_getD])
+    ((getD_set_ne (by decide)).trans ((getD_set_ne (by decide)).trans hI.r6))
+    ((getD_set_ne (by decide)).trans ((getD_set_ne (by decide)).trans h16))
+    ((getD_set_ne (by decide)).trans (hOk.getD_set_self (by omega)))
   let r54 :=
     ((regs.set 17 (encodeMatPowFrame f)).set 15 (encodeMatPowStack rest)).set 18 dstFin.val
   have hOk54 : RegOk P B r54 :=
@@ -413,9 +413,11 @@ private theorem reaches_matPow_oneStep (f : MatPowFrame) (rest : List MatPowFram
   have h54_lt15 (i : ℕ) (hi : i < 15) : r54.getD i 0 = regs.getD i 0 :=
     (getD_set_ne (by omega)).trans ((getD_set_ne (by omega)).trans (getD_set_ne (by omega)))
   have hF54 : FrameRegs d rest f r54 :=
-    ⟨by simp [r54, getD_set_eq, hOk.len, hregP, -List.getD_eq_getElem?_getD],
-     by simp [r54, getD_set_eq, h16, -List.getD_eq_getElem?_getD],
-     by simp [r54, getD_set_eq, hOk.len, hregP, -List.getD_eq_getElem?_getD],
+    ⟨(getD_set_ne (by decide)).trans (hOk1.getD_set_self (by omega)),
+     (getD_set_ne (by decide)).trans
+       ((getD_set_ne (by decide)).trans ((getD_set_ne (by decide)).trans h16)),
+     (getD_set_ne (by decide)).trans
+       ((getD_set_ne (by decide)).trans (hOk.getD_set_self (by omega))),
      hOk49.getD_set_self (by omega)⟩
   have hpre := ((hs0.trans hs1).trans hs2).trans hto8
   have hI54 := hI.of_eq 15 (by decide) h54_lt15
@@ -435,7 +437,7 @@ end DispatchHelpers
 `signedOne topSign * (I.toMatrix (ZMod (2 ^ I.bitWidth)) ^ (2 ^ Nat.clog 2 I.steps))` into matrix
 register `0`, restores all `2 * d` auxiliary matrix registers, and preserves registers `< 15`. -/
 theorem reaches_matPow {P : CatalyticCounterProgram} {B base ret lLeaf lAddMul : ℕ}
-    (I : MatPowThresholdInstance) (hregP : P.registers = 28)
+    (I : MatPowThresholdInstance) (hregP : 28 ≤ P.registers)
     (hcode : P.CodeAt base (matDispatchBlock base ret lLeaf lAddMul))
     (hleafCode : P.CodeAt lLeaf (matLeafBlock lLeaf (base + 27)))
     (haddCode : P.CodeAt lAddMul (matAddMulBlock lAddMul base))

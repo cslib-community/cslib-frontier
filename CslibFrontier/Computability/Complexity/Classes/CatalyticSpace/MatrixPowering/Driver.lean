@@ -115,13 +115,126 @@ private abbrev MReach (I : MatPowThresholdInstance) (B : ℕ) :=
   MProg.Reaches I.encode (MProg.Running B)
 private abbrev MOk (B : ℕ) := RegOk MProg B
 
-private theorem code_length : MProg.code.length = 117 := by decide
-private theorem codeAt_dispatch : MProg.CodeAt 46 (matDispatchBlock 46 27 74 92) :=
-  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
-private theorem codeAt_leaf : MProg.CodeAt 74 (matLeafBlock 74 73) :=
-  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
-private theorem codeAt_addMul : MProg.CodeAt 92 (matAddMulBlock 92 46) :=
-  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
+private theorem code_length : MProg.code.length = 117 := by
+  simp [MProg, matPowThresholdCatProgram]
+
+private theorem codeAt_blocks :
+    MProg.CodeAt 46 (matDispatchBlock 46 27 74 92) ∧
+    MProg.CodeAt 74 (matLeafBlock 74 73) ∧
+    MProg.CodeAt 92 (matAddMulBlock 92 46) := by
+  have h : MProg.CodeAt 0 MProg.code :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨[], by simp⟩
+  dsimp only [MProg, matPowThresholdCatProgram] at h
+  simp only [CatalyticCounterProgram.codeAt_append, List.length_append, List.length_cons,
+    List.length_nil, length_matDispatchBlock, length_matLeafBlock] at h
+  exact ⟨h.1.1.2, h.1.2, h.2⟩
+
+private theorem reaches_catRead_toReg {w : List Bool} {B lbl onT onF next dst idx : ℕ}
+    {addr : Expr} {regs : List ℕ} {cat : List Bool}
+    (hi : MProg.instr lbl = .catRead addr onT onF onF)
+    (hiT : MProg.instr onT = .assign dst (const 1) next)
+    (hiF : MProg.instr onF = .assign dst (const 0) next)
+    (h1B : 1 ≤ B) (hOk : MOk B regs) (haddr : addr.eval regs = idx) (hidx : idx < cat.length) :
+    let rg' := regs.set dst (cat.getD idx false).toNat
+    MProg.Reaches w (MProg.Running B) ⟨lbl, regs, cat⟩ ⟨next, rg', cat⟩ ∧ MOk B rg' := by
+  have hs := Reaches.catRead (P := MProg) (w := w) (cat := cat) hOk.le hOk.len hi
+  rw [haddr, List.getElem?_eq_getElem hidx] at hs
+  cases hb : cat[idx] <;> simp only [hb] at hs
+  · obtain ⟨ha, hOk'⟩ := reaches_assign (w := w) (cat := cat) hOk hiF 0 rfl (Nat.zero_le _)
+    simpa [List.getD_eq_getElem?_getD, hidx, hb] using ⟨hs.trans ha, hOk'⟩
+  · obtain ⟨ha, hOk'⟩ := reaches_assign (w := w) (cat := cat) hOk hiT 1 rfl h1B
+    simpa [List.getD_eq_getElem?_getD, hidx, hb] using ⟨hs.trans ha, hOk'⟩
+
+private theorem reaches_unaryField {w pre : List Bool} {B lbl rIdx target : ℕ} {addr : Expr}
+    {rg : List ℕ} {τ : List Bool}
+    (hiRead : MProg.instr lbl = .inRead addr (lbl + 1) (lbl + 2) (lbl + 2))
+    (hiInc : MProg.instr (lbl + 1) = .assign rIdx (add (reg rIdx) (const 1)) lbl)
+    (hrIdx : rIdx < MProg.registers) (hlenB : w.length ≤ B) (hOk : MOk B rg)
+    (h0 : rg.getD rIdx 0 = 0)
+    (haddr : ∀ rg', (∀ i < rIdx, rg'.getD i 0 = rg.getD i 0) →
+      addr.eval rg' = pre.length + rg'.getD rIdx 0)
+    (henc : ∃ suf, w = pre ++ (List.unaryCode target ++ suf)) :
+    MProg.Reaches w (MProg.Running B) ⟨lbl, rg, τ⟩ ⟨lbl + 2, rg.set rIdx target, τ⟩ ∧
+    MOk B (rg.set rIdx target) := by
+  obtain ⟨suf, hw⟩ := henc
+  have hget {j : ℕ} (hj : j ≤ target) : w[pre.length + j]? = some (decide (j < target)) := by
+    rw [hw, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+      List.unaryCode, List.append_assoc]
+    rcases lt_or_eq_of_le hj with hlt | rfl
+    · rw [List.getElem?_append_left (by simpa using hlt)]
+      simp [hlt]
+    · rw [List.getElem?_append_right (by simp)]
+      simp
+  rcases Reaches.unaryRead (P := MProg) (w := w) (B := B) hiRead hiInc hrIdx (by omega)
+      (fun rg' => ∀ i < rIdx, rg'.getD i 0 = rg.getD i 0)
+      (fun _ _ h i hi => (getD_set_ne (by omega)).trans (h i hi)) haddr rg τ hOk.le hOk.len h0
+      (fun _ _ => rfl) with ⟨u, _, hpt, hpf, hrun, hBu⟩ | ⟨hall, _, _⟩
+  · have hu : u = target := by
+      rcases lt_trichotomy u target with hlt | rfl | hgt
+      · exact absurd (hpf.symm.trans (hget hlt.le)) (by simp [hlt])
+      · rfl
+      · exact absurd ((hpt target hgt).symm.trans (hget le_rfl)) (by simp)
+    exact hu ▸ ⟨hrun, hBu, by simp [hOk.len]⟩
+  · have hf := hget le_rfl
+    exact absurd ((hall target (List.getElem?_eq_some_iff.mp hf).1).symm.trans hf) (by simp)
+
+private theorem reaches_clog_loop {w : List Bool} {B lInit rTarget rLog rPow target : ℕ}
+    (hiInit : MProg.instr lInit = .assign rPow (const 1) (lInit + 1))
+    (hi0 : MProg.instr (lInit + 1) = .lt (reg rPow) (reg rTarget) (lInit + 2) (lInit + 4))
+    (hi1 : MProg.instr (lInit + 2) = .assign rLog (add (reg rLog) (const 1)) (lInit + 3))
+    (hi2 : MProg.instr (lInit + 3) = .assign rPow (mul (const 2) (reg rPow)) (lInit + 1))
+    (hLog : rLog < MProg.registers) (hPow : rPow < MProg.registers)
+    (hneLT : rLog ≠ rTarget) (hnePT : rPow ≠ rTarget) (hneLP : rLog ≠ rPow)
+    (hpB : 2 ^ Nat.clog 2 target ≤ B) (regs : List ℕ) (cat : List Bool)
+    (hOk : MOk B regs) (hT : regs.getD rTarget 0 = target) (hL0 : regs.getD rLog 0 = 0) :
+    ∃ rg',
+      MProg.Reaches w (MProg.Running B) ⟨lInit, regs, cat⟩ ⟨lInit + 4, rg', cat⟩ ∧
+      MOk B rg' ∧ (∀ i, i ≠ rLog → i ≠ rPow → rg'.getD i 0 = regs.getD i 0) ∧
+      rg'.getD rLog 0 = Nat.clog 2 target ∧ rg'.getD rPow 0 = 2 ^ Nat.clog 2 target := by
+  let Post (rg rg' : List ℕ) := MOk B rg' ∧
+    (∀ i, i ≠ rLog → i ≠ rPow → rg'.getD i 0 = rg.getD i 0) ∧
+    rg'.getD rLog 0 = Nat.clog 2 target ∧ rg'.getD rPow 0 = 2 ^ Nat.clog 2 target
+  have hdB : Nat.clog 2 target ≤ B := Nat.lt_two_pow_self.le.trans hpB
+  have hloop : ∀ (rem k : ℕ) (rg : List ℕ),
+      k + rem = Nat.clog 2 target → MOk B rg →
+      rg.getD rTarget 0 = target → rg.getD rLog 0 = k → rg.getD rPow 0 = 2 ^ k →
+      ∃ rg', MProg.Reaches w (MProg.Running B) ⟨lInit + 1, rg, cat⟩ ⟨lInit + 4, rg', cat⟩ ∧
+        Post rg rg' := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro k rg hk hOk0 hTg hLg hPg
+      obtain rfl : k = Nat.clog 2 target := by omega
+      have hge := Nat.le_pow_clog (by decide : 1 < 2) target
+      exact ⟨rg, reaches_lt hOk0 hi0 (by simp only [eval_reg, hPg, hTg,
+        show ¬ 2 ^ Nat.clog 2 target < target by omega, ↓reduceIte]),
+        hOk0, fun _ _ _ => rfl, hLg, hPg⟩
+    | succ rem ih =>
+      intro k rg hk hOk0 hTg hLg hPg
+      have hlt : 2 ^ k < target := by
+        by_contra hge
+        have := (Nat.clog_le_iff_le_pow (by decide)).mpr (show target ≤ 2 ^ k by omega)
+        omega
+      have hs0 := reaches_lt (w := w) (cat := cat) hOk0 hi0 (dst := lInit + 2)
+        (by simp only [eval_reg, hPg, hTg, hlt, ↓reduceIte])
+      obtain ⟨hs1, hOk1⟩ := reaches_assign (w := w) (cat := cat) hOk0 hi1 (k + 1)
+        (by simp only [eval_add, eval_reg, eval_const, hLg]) (by omega)
+      obtain ⟨hs2, hOk2⟩ := reaches_assign (w := w) (cat := cat) hOk1 hi2 (2 ^ (k + 1))
+        (by simp only [eval_mul, eval_const, eval_reg, getD_set_ne hneLP, hPg, pow_succ'])
+        ((Nat.pow_le_pow_right (by decide) (by omega)).trans hpB)
+      obtain ⟨rg', htail, hOk', hne', hL', hP'⟩ := ih (k + 1) _ (by omega) hOk2
+        ((getD_set_ne hnePT).trans ((getD_set_ne hneLT).trans hTg))
+        ((getD_set_ne hneLP.symm).trans (hOk0.getD_set_self hLog)) (hOk1.getD_set_self hPow)
+      exact ⟨rg', (hs0.trans (hs1.trans hs2)).trans htail, hOk',
+        fun i h1 h2 => (hne' i h1 h2).trans ((getD_set_ne h2.symm).trans (getD_set_ne h1.symm)),
+        hL', hP'⟩
+  obtain ⟨hsInit, hOk0⟩ := reaches_assign (w := w) (cat := cat) hOk hiInit 1 rfl
+    (Nat.one_le_two_pow.trans hpB)
+  obtain ⟨rg', hrun, hOk', hne', hL', hP'⟩ :=
+    hloop (Nat.clog 2 target) 0 _ (Nat.zero_add _) hOk0
+      ((getD_set_ne hnePT).trans hT) ((getD_set_ne hneLP.symm).trans hL0) (hOk.getD_set_self hPow)
+  exact ⟨rg', hsInit.trans hrun, hOk',
+    fun i h1 h2 => (hne' i h1 h2).trans (getD_set_ne h2.symm), hL', hP'⟩
 
 /-! ### Pure streaming 2-bit threshold automaton and `ZMod (2 ^ m)` value recovery -/
 
@@ -217,12 +330,11 @@ private theorem reaches_matPow_call (I : MatPowThresholdInstance) {B l0 c15 c14 
   have hC_lt14 (i : ℕ) (hi : i < 14) : rC.getD i 0 = rgIn.getD i 0 :=
     (getD_set_ne (by omega)).trans ((getD_set_ne (by omega)).trans (getD_set_ne (by omega)))
   obtain ⟨rgOut, ctOut, hmp, hOkOut, hregOut, htape⟩ :=
-    reaches_matPow I rfl codeAt_dispatch codeAt_leaf codeAt_addMul hMB topSign rC ctIn
+    reaches_matPow I le_rfl codeAt_blocks.1 codeAt_blocks.2.1 codeAt_blocks.2.2 hMB topSign rC ctIn
       hOkC (hI.of_eq 14 (by decide) hC_lt14)
-      (by simp [rC, getD_set_eq, hOkIn.len, MProg, matPowThresholdCatProgram, hc15,
-        -List.getD_eq_getElem?_getD])
-      (by simp [rC, getD_set_eq, hOkIn.len, MProg, matPowThresholdCatProgram,
-        -List.getD_eq_getElem?_getD]) hctIn
+      ((getD_set_ne (by decide)).trans
+        ((getD_set_ne (by decide)).trans ((hOkIn.getD_set_self (by decide)).trans hc15)))
+      ((getD_set_ne (by decide)).trans (hOk1.getD_set_self (by decide))) hctIn
   exact ⟨rgOut, ctOut, ((hs0.trans hs1).trans hs2).trans hmp, hOkOut,
     fun i hi => (hregOut i (by omega)).trans (hC_lt14 i hi),
     (hregOut 14 (by decide)).trans (hOk2.getD_set_self (by decide)), htape⟩
@@ -312,18 +424,20 @@ private theorem reaches_outerBit_extract (I : MatPowThresholdInstance) {B bitIdx
   dsimp only [after, carryCur] at hxf hcf
   obtain ⟨hs31, hOk32⟩ := reaches_assign (w := I.encode) (cat := catPlus) hOk31
     (rfl : MProg.instr 31 = _) xBit.toNat
-    (by simp [getD_set_eq, hOk27a.len, MProg, matPowThresholdCatProgram, h10, h11, hxf,
-      -List.getD_eq_getElem?_getD]) (by cases xBit <;> simp [h1B])
+    (by simp only [eval_mod, eval_add, eval_reg, eval_const,
+      hOk27a.getD_set_self (i := 25) (by decide), getD_set_ne (show 25 ≠ 10 by decide),
+      getD_set_ne (show 25 ≠ 11 by decide), h10, h11, hxf]) (by cases xBit <;> simp [h1B])
   obtain ⟨hs32, hOk33⟩ := reaches_assign (w := I.encode) (cat := catPlus) hOk32
     (rfl : MProg.instr 32 = _) carryNext.toNat
-    (by simp [getD_set_eq, hOk27a.len, MProg, matPowThresholdCatProgram, h10, h11, hcf,
-      -List.getD_eq_getElem?_getD]) (by cases carryNext <;> simp [h1B])
+    (by simp only [eval_div, eval_add, eval_reg, eval_const, getD_set_ne (show 26 ≠ 10 by decide),
+      getD_set_ne (show 25 ≠ 10 by decide), hOk31.getD_set_self (i := 26) (by decide),
+      getD_set_ne (show 26 ≠ 11 by decide), getD_set_ne (show 25 ≠ 11 by decide), h10, h11, hcf])
+    (by cases carryNext <;> simp [h1B])
   exact ⟨((hs27a.trans h28_31).trans hs31).trans hs32, hOk33,
     fun _ hi hne => (getD_set_ne hne.symm).trans ((getD_set_ne (by omega)).trans
       (getD_set_ne (by omega))),
     hOk32.getD_set_self (by decide),
-    by simp [rg33, getD_set_eq, hOk27a.len, MProg, matPowThresholdCatProgram,
-      -List.getD_eq_getElem?_getD]⟩
+    (getD_set_ne (by decide)).trans (hOk31.getD_set_self (by decide))⟩
 
 private theorem reaches_outerBit_restore (I : MatPowThresholdInstance) {B bitIdx : ℕ}
     (hMB : MatPowBounds I B) (hbit : bitIdx < I.bitWidth) (τ catPlus : List Bool)
@@ -497,34 +611,30 @@ private theorem reaches_read_header (I : MatPowThresholdInstance) {B : ℕ} (τ 
   have hu3 : u3.length = I.n + I.s + I.t + I.steps + 4 := by
     rw [List.length_append, hu2, List.length_unaryCode, hadd]
   have hOk0 : MOk B r0 := ⟨fun x hx => (List.mem_replicate.mp hx).2 ▸ Nat.zero_le _, rfl⟩
-  have hf := fun {pre lbl rIdx target addr rg} hR hI hr hOk h0 ha he =>
-    reaches_unaryField (P := MProg) (w := I.encode) (pre := pre) (B := B) (lbl := lbl)
-      (rIdx := rIdx) (target := target) (addr := addr) (rg := rg) (τ := τ) hR hI hr hlenB hOk h0
-      ha he
-  obtain ⟨hr0, hOk1⟩ := hf (pre := []) (lbl := 0) (rIdx := 0) (target := I.n) (rg := r0)
-    rfl rfl (by decide) hOk0 rfl (fun _ _ => by simp)
+  obtain ⟨hr0, hOk1⟩ := reaches_unaryField (w := I.encode) (pre := []) (lbl := 0) (rIdx := 0)
+    (target := I.n) (rg := r0) (τ := τ) rfl rfl (by decide) hlenB hOk0 rfl (fun _ _ => by simp)
     (by simp [MatPowThresholdInstance.encode, List.append_assoc])
-  obtain ⟨hr1, hOk2⟩ := hf (pre := u0) (lbl := 2) (rIdx := 1) (target := I.s) (rg := r1)
-    rfl rfl (by decide) hOk1 rfl
+  obtain ⟨hr1, hOk2⟩ := reaches_unaryField (w := I.encode) (pre := u0) (lbl := 2) (rIdx := 1)
+    (target := I.s) (rg := r1) (τ := τ) rfl rfl (by decide) hlenB hOk1 rfl
     (fun _ h => by
       simp only [eval_add, eval_reg, eval_const, hu0, h 0 (by decide)]
       rfl)
     (by simp [u0, MatPowThresholdInstance.encode, List.append_assoc])
-  obtain ⟨hr2, hOk3⟩ := hf (pre := u1) (lbl := 4) (rIdx := 2) (target := I.t) (rg := r2)
-    rfl rfl (by decide) hOk2 rfl
+  obtain ⟨hr2, hOk3⟩ := reaches_unaryField (w := I.encode) (pre := u1) (lbl := 4) (rIdx := 2)
+    (target := I.t) (rg := r2) (τ := τ) rfl rfl (by decide) hlenB hOk2 rfl
     (fun _ h => by
       simp only [eval_add, eval_reg, eval_const, hu1, h 0 (by decide), h 1 (by decide)]
       rfl)
     (by simp [u1, u0, MatPowThresholdInstance.encode, List.append_assoc])
-  obtain ⟨hr3, hOk4⟩ := hf (pre := u2) (lbl := 6) (rIdx := 3) (target := I.steps) (rg := r3)
-    rfl rfl (by decide) hOk3 rfl
+  obtain ⟨hr3, hOk4⟩ := reaches_unaryField (w := I.encode) (pre := u2) (lbl := 6) (rIdx := 3)
+    (target := I.steps) (rg := r3) (τ := τ) rfl rfl (by decide) hlenB hOk3 rfl
     (fun _ h => by
       simp only [eval_add, eval_reg, eval_const, hu2, h 0 (by decide), h 1 (by decide),
         h 2 (by decide)]
       rfl)
     (by simp [u2, u1, u0, MatPowThresholdInstance.encode, List.append_assoc])
-  obtain ⟨hr4, hOk5⟩ := hf (pre := u3) (lbl := 8) (rIdx := 4) (target := I.thr) (rg := r4)
-    rfl rfl (by decide) hOk4 rfl
+  obtain ⟨hr4, hOk5⟩ := reaches_unaryField (w := I.encode) (pre := u3) (lbl := 8) (rIdx := 4)
+    (target := I.thr) (rg := r4) (τ := τ) rfl rfl (by decide) hlenB hOk4 rfl
     (fun _ h => by
       simp only [eval_add, eval_reg, eval_const, hu3, h 0 (by decide), h 1 (by decide),
         h 2 (by decide), h 3 (by decide)]
@@ -551,12 +661,12 @@ private theorem reaches_setup_params (I : MatPowThresholdInstance) {B : ℕ} (τ
     I.headerLen (by simp only [eval_add, eval_reg, eval_const, h10_0, h10_1, h10_2, h10_3, h10_4,
       MatPowThresholdInstance.headerLen]) hhdrB
   obtain ⟨r15, hclog_steps, hOk15, h15_ne, h15_6, h15_7⟩ := reaches_clog_loop
-    (P := MProg) (w := I.encode) (B := B) (lInit := 11) (rTarget := 3) (rLog := 6) (rPow := 7)
+    (w := I.encode) (B := B) (lInit := 11) (rTarget := 3) (rLog := 6) (rPow := 7)
     (target := I.steps) rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide)
     h2dB _ τ hOk11 ((getD_set_ne (by decide)).trans h10_3)
     ((getD_set_ne (by decide)).trans (h10_hi 6 (by decide)))
   obtain ⟨r19, hclog_n, hOk19, h19_ne, h19_24, _⟩ := reaches_clog_loop
-    (P := MProg) (w := I.encode) (B := B) (lInit := 15) (rTarget := 0) (rLog := 24) (rPow := 25)
+    (w := I.encode) (B := B) (lInit := 15) (rTarget := 0) (rLog := 24) (rPow := 25)
     (target := I.n) rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide)
     h2clogNB r15 τ hOk15
     ((h15_ne 0 (by decide) (by decide)).trans ((getD_set_ne (by decide)).trans h10_0))
