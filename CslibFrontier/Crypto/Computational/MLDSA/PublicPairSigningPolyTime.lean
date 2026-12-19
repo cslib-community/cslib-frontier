@@ -9,13 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204.PolyTime
 public import CslibFrontier.Crypto.Computational.MLDSA.SignedExtraction
-public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+public import CslibFrontier.Computability.Probabilistic.Oracle
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Certified word-level quantum controllers for ML-DSA public-pair signing and extraction
@@ -84,47 +87,41 @@ open scoped ENNReal
 
 /-- Sample a uniform FIPS 204 commitment digest from `8 * digestBytes s` independent fair bits. -/
 private noncomputable def sampleDigest (s : Level) : ProbComp (FixedBytes (digestBytes s)) :=
-  (fun bits => fun i => (bitsToBytesLE (digestBytes s) bits).getD i.val 0) <$>
+  (fun bits => fun i => (Keccak.bitsToBytesLE (digestBytes s) bits).getD i.val 0) <$>
     BitString.sampleList (8 * digestBytes s)
 
 /-- `sampleDigest s` evaluates to the exact uniform distribution on `FixedBytes (digestBytes s)`. -/
 private theorem eval_sampleDigest (s : Level) :
     ProbComp.eval (sampleDigest s) = PMF.uniformOfFintype (FixedBytes (digestBytes s)) := by
-  rw [sampleDigest, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
-    PMF.map_comp,
-    ← PMF.uniformOfFintype_map_equiv (Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm]
-  congr 1
-  funext bits
-  change (fun i : Fin (digestBytes s) =>
-    (bitsToBytesLE (digestBytes s) (List.ofFn bits)).getD i.val 0) =
-    (Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm bits
+  rw [sampleDigest, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList]
+  relabel_uniform (Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm with bits
   set d := (Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm bits
   have hbits : List.ofFn bits = Keccak.bytesToBitsLE d.toList := by
     rw [← Keccak.ofFn_fixedBytesEquivBitsLE]
     simp only [d, Equiv.apply_symm_apply]
-  rw [hbits, bitsToBytesLE_bytesToBitsLE (FixedBytes.length_toList d)]
+  rw [hbits, Keccak.bitsToBytesLE_bytesToBitsLE (FixedBytes.length_toList d)]
   funext i
   simp only [FixedBytes.toList, List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt,
-    ↓reduceDIte, Option.getD_some]
+    ↓reduceDIte, Option.getD_some, id_eq, Fin.eta]
 
 /-- `sampleDigest s` is strict fair-coin PPT for every input encoding. -/
 @[local fun_prop]
 private theorem isPPTOn_sampleDigest (s : Level) {α : Type} (input : α ↪ List Bool) :
     IsPPTOn input (encFixedBytes (digestBytes s)) (fun _ => sampleDigest s) := by
   have hraw : IsPPTOn input Keccak.encByteStringLE
-      (fun _ => bitsToBytesLE (digestBytes s) <$> BitString.sampleList (8 * digestBytes s)) :=
-    (ComputableInPolyTime.sampleList (ComputableInPolyTime.const (8 * digestBytes s))).map
-      (computableInPolyTime_bitsToBytesLE (ComputableInPolyTime.const _) .id')
+      (fun _ => Keccak.bitsToBytesLE (digestBytes s) <$>
+        BitString.sampleList (8 * digestBytes s)) := by
+    realize_ppt
   refine hraw.congr_enc id (fun _ => rfl) fun _ => ?_
   simp only [sampleDigest, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
   refine congrArg (PMF.map · _) (funext fun bits => ?_)
   change Keccak.encByteStringLE (List.ofFn fun i : Fin (digestBytes s) =>
-    (bitsToBytesLE (digestBytes s) bits).getD i.val 0) =
-    Keccak.encByteStringLE (bitsToBytesLE (digestBytes s) bits)
+    (Keccak.bitsToBytesLE (digestBytes s) bits).getD i.val 0) =
+    Keccak.encByteStringLE (Keccak.bitsToBytesLE (digestBytes s) bits)
   congr 1
-  refine List.ext_getElem (by rw [List.length_ofFn, length_bitsToBytesLE]) fun i hi _ => ?_
-  have hi' : i < (bitsToBytesLE (digestBytes s) bits).length := by
-    simpa only [List.length_ofFn, length_bitsToBytesLE] using hi
+  refine List.ext_getElem (by rw [List.length_ofFn, Keccak.length_bitsToBytesLE]) fun i hi _ => ?_
+  have hi' : i < (Keccak.bitsToBytesLE (digestBytes s) bits).length := by
+    simpa only [List.length_ofFn, Keccak.length_bitsToBytesLE] using hi
   simp only [List.getElem_ofFn, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem hi', Option.getD_some]
 
@@ -138,56 +135,12 @@ private noncomputable def sampleSigningMask (s : Level) : ProbComp (Fin s.params
     BitString.sampleList (s.params.ℓ * 256 * width)
 
 private def maskChunkEquiv (ℓ w : ℕ) :
-    BitString (ℓ * 256 * (w + 1)) ≃ (Fin ℓ → Fin 256 → BitString (w + 1)) where
-  toFun bits i j k := bits ⟨(w + 1) * (256 * i.val + j.val) + k.val, by
-    have hi := i.isLt; have hj := j.isLt; have hk := k.isLt; nlinarith⟩
-  invFun f idx :=
-    f ⟨idx.val / (256 * (w + 1)),
-        Nat.div_lt_of_lt_mul (by have h := idx.isLt; nlinarith)⟩
-      ⟨(idx.val % (256 * (w + 1))) / (w + 1),
-        Nat.div_lt_of_lt_mul (by
-          have hm := Nat.mod_lt idx.val (show 0 < 256 * (w + 1) by positivity)
-          nlinarith)⟩
-      ⟨idx.val % (w + 1), Nat.mod_lt idx.val (Nat.succ_pos w)⟩
-  left_inv bits := funext fun idx => by
-    dsimp only
-    congr 1
-    apply Fin.ext
-    dsimp only
-    have h1 : (w + 1) * ((idx.val % (256 * (w + 1))) / (w + 1)) + idx.val % (w + 1) =
-        idx.val % (256 * (w + 1)) := by
-      have hmod : (idx.val % (256 * (w + 1))) % (w + 1) = idx.val % (w + 1) :=
-        Nat.mod_mod_of_dvd idx.val ⟨256, Nat.mul_comm 256 (w + 1)⟩
-      rw [← hmod, Nat.div_add_mod]
-    have h2 : 256 * (w + 1) * (idx.val / (256 * (w + 1))) + idx.val % (256 * (w + 1)) = idx.val :=
-      Nat.div_add_mod idx.val (256 * (w + 1))
-    nlinarith
-  right_inv f := funext₃ fun i j k => by
-    dsimp only
-    have hi := i.isLt; have hj := j.isLt; have hk := k.isLt
-    have hw : 0 < w + 1 := Nat.succ_pos w
-    have hsub : (w + 1) * j.val + k.val < 256 * (w + 1) := by nlinarith
-    have hrew : (w + 1) * (256 * i.val + j.val) + k.val =
-        ((w + 1) * j.val + k.val) + (256 * (w + 1)) * i.val := by ring
-    have hdiv1 : ((w + 1) * (256 * i.val + j.val) + k.val) / (256 * (w + 1)) = i.val := by
-      rw [hrew, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hsub, zero_add]
-    have hmod1 : ((w + 1) * (256 * i.val + j.val) + k.val) % (256 * (w + 1)) =
-        (w + 1) * j.val + k.val := by
-      rw [hrew, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hsub]
-    have hdiv2 : ((w + 1) * j.val + k.val) / (w + 1) = j.val := by
-      rw [Nat.add_comm, Nat.add_mul_div_left _ _ hw, Nat.div_eq_of_lt hk, zero_add]
-    have hmod2 : ((w + 1) * (256 * i.val + j.val) + k.val) % (w + 1) = k.val := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hk]
-    have hfi : (⟨((w + 1) * (256 * i.val + j.val) + k.val) / (256 * (w + 1)),
-        Nat.div_lt_of_lt_mul (by nlinarith)⟩ : Fin ℓ) = i := Fin.ext hdiv1
-    have hfj : (⟨(((w + 1) * (256 * i.val + j.val) + k.val) % (256 * (w + 1))) / (w + 1),
-        Nat.div_lt_of_lt_mul (by
-          have hm := Nat.mod_lt ((w + 1) * (256 * i.val + j.val) + k.val)
-            (show 0 < 256 * (w + 1) by positivity)
-          nlinarith)⟩ : Fin 256) = j := Fin.ext (by dsimp only; rw [hmod1, hdiv2])
-    have hfk : (⟨((w + 1) * (256 * i.val + j.val) + k.val) % (w + 1),
-        Nat.mod_lt _ hw⟩ : Fin (w + 1)) = k := Fin.ext hmod2
-    exact congr (congr (congrArg f hfi) hfj) hfk
+    BitString (ℓ * 256 * (w + 1)) ≃ (Fin ℓ → Fin 256 → BitString (w + 1)) :=
+  let idx := (Equiv.prodCongrLeft fun _ => finProdFinEquiv (m := ℓ) (n := 256)).trans
+    (finProdFinEquiv (m := ℓ * 256) (n := w + 1))
+  ((Equiv.arrowCongr idx.symm (.refl Bool)).trans
+    (Equiv.curry (Fin ℓ × Fin 256) (Fin (w + 1)) Bool)).trans
+    (Equiv.curry (Fin ℓ) (Fin 256) (BitString (w + 1)))
 
 private def maskCoeffEquiv (γ₁ w : ℕ) (hpow : 2 ^ w = 2 * γ₁) :
     Fin (2 ^ w) ≃ Finset.Ioc (-(γ₁ : ℤ)) γ₁ where
@@ -216,28 +169,20 @@ private theorem eval_sampleSigningMask (s : Level) :
           Equiv.piCongrRight fun _ =>
             (BitString.equivFin w).trans (maskCoeffEquiv s.params.γ₁ w hpow)
   rw [signingMaskLaw_eq_map_Ioc s.params hγ hq, sampleSigningMask, ProbComp.eval_map,
-    BitString.eval_sampleList, BitString.uniformList, PMF.map_comp,
-    ← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-  congr 1
-  funext bits
+    BitString.eval_sampleList, BitString.uniformList]
+  relabel_uniform e with bits
   funext i j
-  change ((s.params.γ₁ : ℤ) - (BitString.lsbValue
-      (((List.ofFn bits).drop (w * (256 * i.val + j.val))).take w) : ℤ) : ZMod 8380417) =
-    ((e bits i (finCongr hn.symm j)).val : ZMod 8380417)
   have hslice : ((List.ofFn bits).drop (w * (256 * i.val + j.val))).take w =
       List.ofFn (maskChunkEquiv s.params.ℓ s.params.γ₁.log2 bits i j) := by
     have hi := i.isLt; have hj := j.isLt
     have hlen : (((List.ofFn bits).drop (w * (256 * i.val + j.val))).take w).length = w := by
       rw [List.length_take, List.length_drop, List.length_ofFn]
-      have hge : w ≤ s.params.ℓ * 256 * w - w * (256 * i.val + j.val) := by
-        have hmul : w * (256 * i.val + j.val) + w ≤ s.params.ℓ * 256 * w := by nlinarith
-        omega
-      exact Nat.min_eq_left hge
+      have hmul : w * (256 * i.val + j.val) + w ≤ s.params.ℓ * 256 * w := by nlinarith
+      exact Nat.min_eq_left (by omega)
     refine List.ext_getElem (by rw [hlen, List.length_ofFn]) fun k hk _ => ?_
     have hk' : k < w := by simpa only [hlen] using hk
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, maskChunkEquiv,
-      Equiv.coe_fn_mk]
-    congr 1
+    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
+    exact congrArg bits (Fin.ext (by simp [finProdFinEquiv]; ring))
   rw [hslice, BitString.lsbValue_ofFn]
   have hfin : (finCongr hn.symm).symm (finCongr hn.symm j) = j :=
     (finCongr hn.symm).symm_apply_apply j
@@ -255,41 +200,6 @@ private theorem sampleWithRatio_congr {β : Type*} (p : PMF β) {k₁ k₂ s₁ 
     PMF.sampleWithRatio p k₁ s₁ h₁ = PMF.sampleWithRatio p k₂ s₂ h₂ := by
   subst hk; subst hs; rfl
 
-private theorem card_intervalVectors (s : Level) {lo hi : ℤ}
-    (hlo : -(s.params.q : ℤ) < 2 * lo) (hhi : 2 * hi ≤ s.params.q) :
-    (intervalVectors s.params lo hi).card = (hi + 1 - lo).toNat ^ (s.params.ℓ * s.params.n) := by
-  have : NeZero s.params.q := ⟨by cases s <;> decide⟩
-  have hinj : Set.InjOn (Int.cast : ℤ → ZMod s.params.q) (Finset.Icc lo hi) := by
-    intro a ha b hb h
-    have eqLift (x : ℤ) (hx : x ∈ Finset.Icc lo hi) : (x : ZMod s.params.q).valMinAbs = x :=
-      (ZMod.valMinAbs_spec _ _).2 ⟨rfl, by
-        obtain ⟨h₁, h₂⟩ := Finset.mem_Icc.mp hx
-        exact ⟨by omega, by omega⟩⟩
-    simpa only [eqLift a ha, eqLift b hb] using congrArg ZMod.valMinAbs h
-  simp only [intervalVectors, Fintype.card_piFinset, Finset.card_image_of_injOn hinj,
-    Int.card_Icc, Finset.prod_const, Finset.card_univ, Fintype.card_fin, ← pow_mul,
-    Nat.mul_comm s.params.n s.params.ℓ]
-
-private theorem mem_simulatedResponseSet_iff (s : Level) (z : Fin s.params.ℓ → Poly) :
-    z ∈ simulatedResponseSet s.params ↔ ResponseShort s.params z := by
-  have : NeZero s.params.q := ⟨by cases s <;> decide⟩
-  have hq : 2 * s.params.γ₁ < 8380417 := by cases s <;> decide
-  have hβ : s.params.β < s.params.γ₁ := by cases s <;> decide
-  unfold ResponseShort
-  simp only [simulatedResponseSet, intervalVectors, Fintype.mem_piFinset, Finset.mem_image,
-    Finset.mem_Icc]
-  dsimp only [Level.params] at hq hβ ⊢
-  constructor
-  · intro hz i j
-    obtain ⟨x, ⟨hl, hu⟩, hx⟩ := hz i j
-    have he : (z i j).valMinAbs = x :=
-      (ZMod.valMinAbs_spec (z i j) x).2 ⟨hx.symm, ⟨by omega, by omega⟩⟩
-    rw [he, abs_lt]
-    exact ⟨by omega, by omega⟩
-  · intro hz i j
-    obtain ⟨hl, hu⟩ := abs_lt.mp (hz i j)
-    exact ⟨(z i j).valMinAbs, ⟨by omega, by omega⟩, ZMod.coe_valMinAbs _⟩
-
 /-- Filtering `sampleSigningMask s` by `ResponseShort` and running `finishSimulatedAttempt`
 reproduces `simulateFreshSigningAttempt` with exact distributional equality. -/
 private theorem eval_sampleSigningMask_simulatedAttempt (s : Level) (pk : MLDSA.PublicKey s.params)
@@ -300,6 +210,7 @@ private theorem eval_sampleSigningMask_simulatedAttempt (s : Level) (pk : MLDSA.
       else none) =
       simulateFreshSigningAttempt s.params 13 (hintLimit s) (by cases s <;> decide) pk c := by
   classical
+  have : NeZero s.params.q := ⟨by cases s <;> decide⟩
   have hγ : 0 < s.params.γ₁ := by cases s <;> decide
   have hβ : s.params.β < s.params.γ₁ := by cases s <;> decide
   have hq : 2 * s.params.γ₁ < s.params.q := by cases s <;> decide
@@ -313,11 +224,11 @@ private theorem eval_sampleSigningMask_simulatedAttempt (s : Level) (pk : MLDSA.
     exact ⟨x, ⟨by omega, by omega⟩, hx⟩
   have hmaskCard :
       (signingMaskSet s.params).card = (2 * s.params.γ₁) ^ (s.params.ℓ * s.params.n) := by
-    rw [signingMaskSet, card_intervalVectors s (by omega) (by omega)]
+    rw [signingMaskSet, intervalVectors_card s.params (by omega) (by omega)]
     exact congrArg (· ^ (s.params.ℓ * s.params.n)) (by omega)
   have hrespCard : (simulatedResponseSet s.params).card =
       (2 * (s.params.γ₁ - s.params.β) - 1) ^ (s.params.ℓ * s.params.n) := by
-    rw [simulatedResponseSet, card_intervalVectors s (by omega) (by omega)]
+    rw [simulatedResponseSet, intervalVectors_card s.params (by omega) (by omega)]
     exact congrArg (· ^ (s.params.ℓ * s.params.n)) (by omega)
   have hgate := PMF.shiftReject_eq_sampleWithRatio (hB := signingMaskSet_nonempty s.params hγ)
     hsub (simulatedResponseSet_nonempty s.params hβ)
@@ -338,10 +249,10 @@ private theorem eval_sampleSigningMask_simulatedAttempt (s : Level) (pk : MLDSA.
   refine congrArg (PMF.map · _) (funext fun z => ?_)
   simp only [Function.comp_apply, add_zero]
   by_cases h1 : ResponseShort s.params z
-  · have h2 : z ∈ simulatedResponseSet s.params := (mem_simulatedResponseSet_iff s z).mpr h1
+  · have h2 : z ∈ simulatedResponseSet s.params := (mem_response_iff s.params hq z).mpr h1
     simp only [h1, h2, ↓reduceIte, Option.bind_some]
   · have h2 : z ∉ simulatedResponseSet s.params :=
-      fun hm => h1 ((mem_simulatedResponseSet_iff s z).mp hm)
+      fun hm => h1 ((mem_response_iff s.params hq z).mp hm)
     simp only [h1, h2, ↓reduceIte, Option.bind_none]
 
 /-- `sampleSigningMask s` is strict fair-coin PPT for every input encoding. -/
@@ -474,30 +385,34 @@ private theorem length_encIntVec_bounded (s : Level) (w : Fin s.params.k → Fin
     (hw : ∀ i j, 0 ≤ w i j ∧ w i j < ((s.params.q - 1) / (2 * s.params.γ₂) : ℕ)) :
     (encIntVec s.params.k w).length ≤ s.params.k * (2 * (256 * (2 * 8 + 1)) + 1) := by
   have hmax : (s.params.q - 1) / (2 * s.params.γ₂) ≤ 64 := by cases s <;> decide
-  rw [encIntVec, encFinFn_apply]
-  refine length_encList_le_mul _ (by simp only [List.length_ofFn, le_refl]) fun row hrow => ?_
-  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hrow
-  rw [encFinFn_apply]
-  refine length_encList_le_mul _ (by simp only [List.length_ofFn, le_refl]) fun z hz => ?_
-  obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hz
+  refine length_encFinFn_le _ _ _ fun i => length_encFinFn_le _ _ _ fun j => ?_
   have ⟨h0, hlt⟩ := hw i j
   rw [length_encIntBin]
-  have hnat : (w i j).natAbs < 2 ^ 7 := by omega
-  have hsize : (w i j).natAbs.size ≤ 7 := Nat.size_le.mpr hnat
+  have hsize : (w i j).natAbs.size ≤ 7 := Nat.size_le.mpr (by omega)
   omega
 
 private theorem length_encFixedBytes_le (n : ℕ) (v : FixedBytes n) :
-    (encFixedBytes n v).length ≤ n * (2 * 8 + 1) := by
-  rw [encFixedBytes, encFinFn_apply]
-  refine length_encList_le_mul _ (by simp only [List.length_ofFn, le_refl]) fun b _ => ?_
-  simp only [Keccak.encByteLE, Function.Embedding.coeFn_mk, Keccak.byteBitsLE,
-    BitString.length_lowBits, le_refl]
+    (encFixedBytes n v).length ≤ n * (2 * 8 + 1) :=
+  length_encFinFn_le n Keccak.encByteLE v fun _ => by
+    simp only [Keccak.encByteLE, Function.Embedding.coeFn_mk, Keccak.byteBitsLE,
+      BitString.length_lowBits, le_refl]
 
 private theorem length_encByteStringLE_le (bs : List Byte) :
     (Keccak.encByteStringLE bs).length ≤ bs.length * (2 * 8 + 1) :=
-  length_encList_le_mul _ le_rfl fun b _ => by
+  length_encList_le Keccak.encByteLE bs fun _ _ => by
     simp only [Keccak.encByteLE, Function.Embedding.coeFn_mk, Keccak.byteBitsLE,
       BitString.length_lowBits, le_refl]
+
+private theorem length_encSigningReply_le (s : Level) (reply : Option (List Byte))
+    (hreply : ∀ sig, reply = some sig → sig.length = signatureBytes s) :
+    (encSigningReply reply).length ≤ 1 + signatureBytes s * (2 * 8 + 1) := by
+  cases hr : reply with
+  | none => simp [encSigningReply]
+  | some sig =>
+    have hbs := length_encByteStringLE_le sig
+    rw [hreply sig hr] at hbs
+    simp only [encSigningReply, encSilentOption_some, List.length_cons]
+    omega
 
 private def terminalDataBound (s : Level) : ℕ :=
   2 * (s.params.k * (2 * (256 * (2 * 8 + 1)) + 1)) +
@@ -508,15 +423,7 @@ private theorem length_encTerminalData_le {s : Level} {td : TerminalData s}
     (h : td.Bounded) : (encTerminalData s td).length ≤ terminalDataBound s := by
   have hpt := length_encIntVec_bounded s td.point h.1
   have hdig := length_encFixedBytes_le (digestBytes s) td.digest
-  have hrep : (encSigningReply td.reply).length ≤ 1 + signatureBytes s * (2 * 8 + 1) := by
-    cases hr : td.reply with
-    | none => simp [encSigningReply]
-    | some sig =>
-      have hlen := h.2 sig hr
-      have hbs := length_encByteStringLE_le sig
-      rw [hlen] at hbs
-      simp only [encSigningReply, encSilentOption_some, List.length_cons]
-      omega
+  have hrep := length_encSigningReply_le s td.reply h.2
   rw [encTerminalData_apply]
   unfold terminalDataBound
   dsimp only [Level.params] at hpt ⊢
@@ -524,42 +431,38 @@ private theorem length_encTerminalData_le {s : Level} {td : TerminalData s}
 
 /-! ### Certified controllers (`publicPairSigningController` and `publicPairWitnessController`) -/
 
-private def read256_64_prog (addr : List Bool) : FunctionOracleComp PublicPairOp (List Byte) :=
-  bitsToBytesLE 64 <$> (List.take 512 <$> ProbOracleComp.query (.read256_64, addr))
+@[local fun_prop]
+private theorem cpt_fixedBytes_toList {n : ℕ} {α : Type} {input : α ↪ List Bool}
+    {f : α → FixedBytes n} (hf : ComputableInPolyTime f input (encFixedBytes n)) :
+    ComputableInPolyTime (fun x => (f x).toList) input Keccak.encByteStringLE :=
+  hf.of_enc_eq fun _ => rfl
 
+private def read256_64_prog (addr : List Bool) : FunctionOracleComp PublicPairOp (List Byte) :=
+  Keccak.bitsToBytesLE 64 <$> (List.take 512 <$> ProbOracleComp.query (.read256_64, addr))
+
+@[local fun_prop]
 private theorem isOraclePPTOn_read256_64_prog :
     IsOraclePPTOn encBits Keccak.encByteStringLE read256_64_prog := by
-  unfold read256_64_prog
-  exact (IsOraclePPTOn.query_take PublicPairOp.read256_64 .id'
-      (ComputableInPolyTime.const 512)).map
-    (computableInPolyTime_bitsToBytesLE (ComputableInPolyTime.const 64) .id')
+  unfold read256_64_prog; realize_ppt
 
 private def read256_221_prog (addr : List Bool) : FunctionOracleComp PublicPairOp (List Byte) :=
-  bitsToBytesLE 221 <$> (List.take 1768 <$> ProbOracleComp.query (.read256_221, addr))
+  Keccak.bitsToBytesLE 221 <$> (List.take 1768 <$> ProbOracleComp.query (.read256_221, addr))
 
+@[local fun_prop]
 private theorem isOraclePPTOn_read256_221_prog :
     IsOraclePPTOn encBits Keccak.encByteStringLE read256_221_prog := by
-  unfold read256_221_prog
-  exact (IsOraclePPTOn.query_take PublicPairOp.read256_221 .id'
-      (ComputableInPolyTime.const 1768)).map
-    (computableInPolyTime_bitsToBytesLE (ComputableInPolyTime.const 221) .id')
+  unfold read256_221_prog; realize_ppt
 
 private def writeCommitment_prog (s : Level) (addr : List Bool) (d : FixedBytes (digestBytes s)) :
     FunctionOracleComp PublicPairOp (List Bool) :=
   List.take 0 <$> ProbOracleComp.query
     (.writeCommitment, encProd encBits (encFixedBytes (digestBytes s)) (addr, d))
 
+@[local fun_prop]
 private theorem isOraclePPTOn_writeCommitment_prog (s : Level) :
     IsOraclePPTOn (encProd encBits (encFixedBytes (digestBytes s))) encBits
       (fun p => writeCommitment_prog s p.1 p.2) := by
-  unfold writeCommitment_prog
-  have hreq : ComputableInPolyTime
-      (fun p : List Bool × FixedBytes (digestBytes s) =>
-        encProd encBits (encFixedBytes (digestBytes s)) (p.1, p.2))
-      (encProd encBits (encFixedBytes (digestBytes s))) encBits :=
-    ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
-  exact IsOraclePPTOn.query_take PublicPairOp.writeCommitment hreq
-    (ComputableInPolyTime.const 0)
+  unfold writeCommitment_prog; realize_ppt
 
 private noncomputable def finishPublicDraw (s : Level) (inp : PublicPairInput s)
     (d : FixedBytes (digestBytes s)) (ballBytes : List Byte) (y : Fin s.params.ℓ → Poly) :
@@ -628,51 +531,27 @@ private theorem computableInPolyTime_finishPublicDraw (s : Level) :
           Keccak.encByteStringLE)
         (encPolyVec s.params.ℓ))
       (encSilentOption (encTerminalData s)) := by
+  let X := ((PublicPairInput s × FixedBytes (digestBytes s)) × List Byte) × (Fin s.params.ℓ → Poly)
   let encX := encProd (encProd (encProd (encPublicPairInput s) (encFixedBytes (digestBytes s)))
       Keccak.encByteStringLE) (encPolyVec s.params.ℓ)
-  have hball : ComputableInPolyTime
-      (fun x : ((PublicPairInput s × FixedBytes (digestBytes s)) × List Byte) ×
-          (Fin s.params.ℓ → Poly) =>
-        sampleInBallBytes s x.1.2)
-      encX (encSilentOption encPoly) :=
-    computableInPolyTime_sampleInBallBytes s (by realize_ppt)
-  have hnone : ComputableInPolyTime
-      (fun x : ((PublicPairInput s × FixedBytes (digestBytes s)) × List Byte) ×
-          (Fin s.params.ℓ → Poly) =>
-        (some ⟨highBitsVec s.params (moduleSISMap x.1.1.1.pair.A x.2), x.1.1.2, none⟩ :
-          Option (TerminalData s)))
-      encX (encSilentOption (encTerminalData s)) := by
-    have hpt : ComputableInPolyTime
-        (fun x : ((PublicPairInput s × FixedBytes (digestBytes s)) × List Byte) ×
-            (Fin s.params.ℓ → Poly) =>
-          highBitsVec s.params (moduleSISMap x.1.1.1.pair.A x.2))
-        encX (encIntVec s.params.k) :=
-      computableInPolyTime_highBitsModuleSIS s (by realize_ppt) (by realize_ppt)
-    have _ := hpt
-    realize_ppt
-  let someBody (x : ((PublicPairInput s × FixedBytes (digestBytes s)) × List Byte) ×
-      (Fin s.params.ℓ → Poly)) (c : Poly) : Option (TerminalData s) :=
+  let someBody (x : X) (c : Poly) : Option (TerminalData s) :=
     (if ResponseShort s.params x.2 then
       (finishSimulatedAttempt s.params 13 (hintLimit s) x.1.1.1.pair c x.2).map fun tr =>
         (tr.commitment, encodeSignature s ⟨x.1.1.2.toList, tr.signature.z, tr.signature.h⟩)
     else none).elim none fun q => some (TerminalData.mk q.1 x.1.1.2 (some q.2))
-  have hsome : ComputableInPolyTime (fun p => someBody p.1 p.2)
+  have hball : ComputableInPolyTime (fun x : X => sampleInBallBytes s x.1.2)
+      encX (encSilentOption encPoly) := by realize_ppt
+  have hnone : ComputableInPolyTime
+      (fun x : X => (some ⟨highBitsVec s.params (moduleSISMap x.1.1.1.pair.A x.2),
+        x.1.1.2, none⟩ : Option (TerminalData s)))
+      encX (encSilentOption (encTerminalData s)) := by realize_ppt
+  have hsome : ComputableInPolyTime (fun p : X × Poly => someBody p.1 p.2)
       (encProd encX encPoly) (encSilentOption (encTerminalData s)) := by
-    have hsim := computableInPolyTime_simulateAttempt s
-      (input := encProd encX encPoly)
-      (inp := fun p => p.1.1.1.1) (d := fun p => p.1.1.1.2)
-      (c := fun p => p.2) (z := fun p => p.1.2)
+    have hsim := computableInPolyTime_simulateAttempt s (input := encProd encX encPoly)
+      (inp := fun p : X × Poly => p.1.1.1.1) (d := fun p : X × Poly => p.1.1.1.2)
+      (c := fun p : X × Poly => p.2) (z := fun p : X × Poly => p.1.2)
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    have hmk : ComputableInPolyTime
-        (fun r : ((((PublicPairInput s × FixedBytes (digestBytes s)) × List Byte) ×
-            (Fin s.params.ℓ → Poly)) × Poly) × ((Fin s.params.k → Fin 256 → ℤ) × List Byte) =>
-          (some (TerminalData.mk r.2.1 r.1.1.1.1.2 (some r.2.2)) : Option (TerminalData s)))
-        (encProd (encProd encX encPoly) (encProd (encIntVec s.params.k) Keccak.encByteStringLE))
-        (encSilentOption (encTerminalData s)) :=
-      (ComputableInPolyTime.optionSome (encTerminalData s)).comp
-        (encTerminalData_mk_polyTime s (by realize_ppt) (by realize_ppt)
-          ((ComputableInPolyTime.optionSome Keccak.encByteStringLE).comp (by realize_ppt)))
-    exact hsim.optionElimWithInput (ComputableInPolyTime.const none) hmk
+    exact hsim.optionElimWithInput (ComputableInPolyTime.const none) (by realize_ppt)
   refine (hball.optionElimWithInput hnone hsome).of_enc_eq fun x => ?_
   unfold finishPublicDraw
   cases sampleInBallBytes s x.1.2 with
@@ -693,34 +572,16 @@ private noncomputable def publicDrawProgram (s : Level) (inp : PublicPairInput s
 private theorem publicDrawProgram_support_bounded (s : Level) (inp : PublicPairInput s)
     {td : TerminalData s} (h : some td ∈ OracleComp.support (publicDrawProgram s inp)) :
     td.Bounded := by
-  simp only [publicDrawProgram, OracleComp.support, OracleComp.mem_supportWith_bind_iff,
-    OracleComp.mem_supportWith_map_iff] at h
-  obtain ⟨d, _, ballBytes, _, y, _, heq⟩ := h
+  unfold publicDrawProgram at h
+  supp_cases h with ⟨d, _, ballBytes, _, y, _, heq⟩
   exact finishPublicDraw_bounded s inp d ballBytes y heq
 
 private theorem isOraclePPTOn_publicDrawProgram (s : Level) :
     IsOraclePPTOn (encPublicPairInput s) (encSilentOption (encTerminalData s))
       (publicDrawProgram s) := by
-  have hd : IsOraclePPTOn (Operation := PublicPairOp)
-      (encPublicPairInput s) (encFixedBytes (digestBytes s))
-      (fun _ => ProbOracleComp.sample (sampleDigest s)) :=
-    (isPPTOn_sampleDigest s (encPublicPairInput s)).isOraclePPTOn
-  have hread : IsOraclePPTOn (encProd (encPublicPairInput s) (encFixedBytes (digestBytes s)))
-      Keccak.encByteStringLE
-      (fun p => read256_221_prog (Keccak.bytesToBitsLE p.2.toList)) :=
-    isOraclePPTOn_read256_221_prog.preprocess
-      (computableInPolyTime_bytesToBitsLE
-        ((ComputableInPolyTime.snd _ _).of_enc_eq fun _ => rfl))
-  have hy : IsOraclePPTOn (Operation := PublicPairOp)
-      (encProd (encProd (encPublicPairInput s) (encFixedBytes (digestBytes s)))
-        Keccak.encByteStringLE)
-      (encPolyVec s.params.ℓ)
-      (fun _ => ProbOracleComp.sample (sampleSigningMask s)) :=
-    (isPPTOn_sampleSigningMask s _).isOraclePPTOn
+  have _ := computableInPolyTime_finishPublicDraw s
   unfold publicDrawProgram
-  refine hd.bind_with (hread.bind_with ?_)
-  exact hy.map_with (f := fun p y => finishPublicDraw s p.1.1 p.1.2 p.2 y)
-    (computableInPolyTime_finishPublicDraw s)
+  realize_ppt
 
 @[irreducible] private def signingAttemptLimit : ℕ := 814
 
@@ -750,10 +611,9 @@ private theorem publicDrawLoop_spec (s : Level) :
       (encProd (encPublicPairInput s) (encSilentOption (encTerminalData s)))
       (encSilentOption (encTerminalData s))
       (fun p => publicDrawStep s p.1 p.2) := by
+    have _ := isOraclePPTOn_publicDrawProgram s
     unfold publicDrawStep
-    exact IsOraclePPTOn.cond (by realize_ppt)
-      ((ComputableInPolyTime.snd _ _).isPPTOn.isOraclePPTOn (Operation := PublicPairOp))
-      ((isOraclePPTOn_publicDrawProgram s).preprocess (ComputableInPolyTime.fst _ _))
+    realize_ppt
   refine IsOraclePPTOn.iterateWith_spec
     (computableInPolyTime_signingAttemptLimit _) (ComputableInPolyTime.const none) hstep
     (fun _ _ acc => ∀ td, acc = some td → td.Bounded)
@@ -813,123 +673,9 @@ private theorem isOraclePPTOn_publicSigningCall (s : Level) :
         (encProd encSigningQuery (encList (encTerminalSigningWrite s))))
       (encProd encBits (encList (encTerminalSigningWrite s)))
       (fun x => publicSigningCall s x.1 x.2.1 x.2.2) := by
-  let encIn := encProd (encProd (encPublicPairInput s) Keccak.encByteStringLE)
-    (encProd encSigningQuery (encList (encTerminalSigningWrite s)))
-  let encOut := encProd encBits (encList (encTerminalSigningWrite s))
-  have hcond : ComputableInPolyTime
-      (fun x : (PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s) =>
-        decide (255 < x.2.1.context.length))
-      encIn encBool := by realize_ppt
-  have hrej : IsOraclePPTOn (Operation := PublicPairOp) encIn encOut
-      (fun x => pure (encSigningReply none, x.2.2)) :=
-    (by realize_ppt : ComputableInPolyTime
-      (fun x : (PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s) =>
-        (encSigningReply none, x.2.2)) encIn encOut).isPPTOn.isOraclePPTOn
-  have hrepAddr : ComputableInPolyTime
-      (fun x : (PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s) =>
-        representativeInput x.1.2 (formatMessage x.2.1.message x.2.1.context))
-      encIn encBits := by realize_ppt
-  have hread : IsOraclePPTOn encIn Keccak.encByteStringLE
-      (fun x => read256_64_prog
-        (representativeInput x.1.2 (formatMessage x.2.1.message x.2.1.context))) :=
-    isOraclePPTOn_read256_64_prog.preprocess hrepAddr
-  have hloop : IsOraclePPTOn (encProd encIn Keccak.encByteStringLE)
-      (encSilentOption (encTerminalData s))
-      (fun p => publicDrawLoop s p.1.1.1) :=
-    (publicDrawLoop_spec s).1.preprocess (by realize_ppt)
-  let encSt := encProd (encProd encIn Keccak.encByteStringLE)
-    (encSilentOption (encTerminalData s))
-  have htd : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-          List Byte) × Option (TerminalData s) =>
-        p.2.getD (defaultTerminalData s))
-      encSt (encTerminalData s) := by
-    have hopt : ComputableInPolyTime
-        (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-            List Byte) × Option (TerminalData s) => p.2)
-        encSt (encSilentOption (encTerminalData s)) := by realize_ppt
-    refine (hopt.optionElimWithInput (ComputableInPolyTime.const (defaultTerminalData s))
-      (ComputableInPolyTime.snd _ _)).of_enc_eq fun p => by cases p.2 <;> rfl
-  have hμ : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-          List Byte) × Option (TerminalData s) =>
-        Keccak.bytesToBitsLE (readWithRevWrites p.1.1.2.2
-          (representativeInput p.1.1.1.2 (formatMessage p.1.1.2.1.message p.1.1.2.1.context))
-          64 p.1.2))
-      encSt encBits := by realize_ppt
-  have haddr : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-          List Byte) × Option (TerminalData s) =>
-        commitmentInput s (p.2.getD (defaultTerminalData s)).point
-          (Keccak.bytesToBitsLE (readWithRevWrites p.1.1.2.2
-            (representativeInput p.1.1.1.2 (formatMessage p.1.1.2.1.message p.1.1.2.1.context))
-            64 p.1.2)))
-      encSt encBits :=
-    computableInPolyTime_commitmentInput s
-      (encTerminalData_point_polyTime s htd) hμ
-  have hdig : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-          List Byte) × Option (TerminalData s) =>
-        (p.2.getD (defaultTerminalData s)).digest)
-      encSt (encFixedBytes (digestBytes s)) :=
-    encTerminalData_digest_polyTime s htd
-  have hrepBits : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-          List Byte) × Option (TerminalData s) =>
-        encSigningReply (p.2.getD (defaultTerminalData s)).reply)
-      encSt encBits :=
-    (encTerminalData_reply_polyTime s htd).of_enc_eq fun _ => rfl
-  have hwrite : IsOraclePPTOn encSt encBits
-      (fun p => writeCommitment_prog s
-        (commitmentInput s (p.2.getD (defaultTerminalData s)).point
-          (Keccak.bytesToBitsLE (readWithRevWrites p.1.1.2.2
-            (representativeInput p.1.1.1.2 (formatMessage p.1.1.2.1.message p.1.1.2.1.context))
-            64 p.1.2)))
-        (p.2.getD (defaultTerminalData s)).digest) :=
-    (isOraclePPTOn_writeCommitment_prog s).preprocess (haddr.prod hdig)
-  have hsomeOut : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-          List Byte) × Option (TerminalData s) =>
-        let td := p.2.getD (defaultTerminalData s)
-        let addr := commitmentInput s td.point
-          (Keccak.bytesToBitsLE (readWithRevWrites p.1.1.2.2
-            (representativeInput p.1.1.1.2 (formatMessage p.1.1.2.1.message p.1.1.2.1.context))
-            64 p.1.2))
-        (encSigningReply td.reply,
-          (⟨p.1.1.2.1, td.point, addr, td.digest, td.reply⟩ : TerminalSigningWrite s) ::
-            p.1.1.2.2))
-      encSt encOut := by
-    have hpt := encTerminalData_point_polyTime s htd
-    have hrep := encTerminalData_reply_polyTime s htd
-    have _ := hpt
-    have _ := haddr
-    have _ := hdig
-    have _ := hrep
-    have _ := hrepBits
-    realize_ppt
-  have hsome : IsOraclePPTOn encSt encOut
-      (fun p => do
-        let td := p.2.getD (defaultTerminalData s)
-        let addr := commitmentInput s td.point
-          (Keccak.bytesToBitsLE (readWithRevWrites p.1.1.2.2
-            (representativeInput p.1.1.1.2 (formatMessage p.1.1.2.1.message p.1.1.2.1.context))
-            64 p.1.2))
-        let _ ← writeCommitment_prog s addr td.digest
-        pure (encSigningReply td.reply,
-          (⟨p.1.1.2.1, td.point, addr, td.digest, td.reply⟩ : TerminalSigningWrite s) ::
-            p.1.1.2.2)) :=
-    hwrite.bind_with
-      ((hsomeOut.comp (ComputableInPolyTime.fst encSt encBits)).isPPTOn.isOraclePPTOn
-        (Operation := PublicPairOp))
-  have hnone : IsOraclePPTOn (Operation := PublicPairOp) encSt encOut
-      (fun p => pure (encSigningReply none, p.1.1.2.2)) :=
-    (by realize_ppt : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × List Byte) × SigningQuery × List (TerminalSigningWrite s)) ×
-          List Byte) × Option (TerminalData s) =>
-        (encSigningReply none, p.1.1.2.2)) encSt encOut).isPPTOn.isOraclePPTOn
+  have _ := (publicDrawLoop_spec s).1
   unfold publicSigningCall
-  exact IsOraclePPTOn.ite hcond hrej
-    (hread.bind_with (hloop.bind_with (IsOraclePPTOn.cond (by realize_ppt) hsome hnone)))
+  realize_ppt
 
 private theorem isOraclePPTOn_publicSigningHandler (s : Level) :
     IsOraclePPTOn
@@ -941,31 +687,9 @@ private theorem isOraclePPTOn_publicSigningHandler (s : Level) :
   let encW := encList (encTerminalSigningWrite s)
   let encH := encHandlerCall encC (encFinite (DeviceOperation ⊕ Unit)) encW
   let encOut := encProd encBits encW
-  have htag : ComputableInPolyTime
-      (fun x : (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
-          List (TerminalSigningWrite s) => x.2.1.1)
-      encH (encFinite (DeviceOperation ⊕ Unit)) :=
-    (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp
-      (ComputableInPolyTime.snd _ _))
-  have hword : ComputableInPolyTime
-      (fun x : (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
-          List (TerminalSigningWrite s) => x.2.1.2)
-      encH encBits :=
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.fst _ _).comp
-      (ComputableInPolyTime.snd _ _))
-  have hlog : ComputableInPolyTime
-      (fun x : (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
-          List (TerminalSigningWrite s) => x.2.2)
-      encH encW :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
-  have hcaller : ComputableInPolyTime
-      (fun x : (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
-          List (TerminalSigningWrite s) => x.1)
-      encH encC :=
-    ComputableInPolyTime.fst _ _
-  let branch (choice : DeviceOperation ⊕ Unit)
-      (x : (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
-        List (TerminalSigningWrite s)) :
+  let H := (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
+    List (TerminalSigningWrite s)
+  let branch (choice : DeviceOperation ⊕ Unit) (x : H) :
       FunctionOracleComp PublicPairOp (List Bool × List (TerminalSigningWrite s)) :=
     match choice with
     | .inl .gate => (·, x.2.2) <$> (List.take 0 <$> ProbOracleComp.query (.gate, x.2.1.2))
@@ -976,38 +700,20 @@ private theorem isOraclePPTOn_publicSigningHandler (s : Level) :
         publicSigningCall s x.1 ((decSigningQuery.decode x.2.1.2).getD ⟨[], []⟩) x.2.2
       else
         pure ([], x.2.2)
-  have hcases : IsOraclePPTOn encH encOut (fun x => branch x.2.1.1 x) := by
-    refine IsOraclePPTOn.finite_cases (Operation := PublicPairOp) htag fun choice => ?_
+  have hdev (op : PublicPairOp) (k : ℕ) :
+      IsOraclePPTOn encH encOut
+        (fun x : H => (·, x.2.2) <$> (List.take k <$> ProbOracleComp.query (op, x.2.1.2))) := by
+    realize_ppt
+  have hcases : IsOraclePPTOn encH encOut (fun x : H => branch x.2.1.1 x) := by
+    refine IsOraclePPTOn.finite_cases (Operation := PublicPairOp) (by realize_ppt) fun choice => ?_
     rcases choice with op | ⟨⟩
     · cases op with
-      | gate =>
-        exact ((IsOraclePPTOn.query_take PublicPairOp.gate hword
-            (ComputableInPolyTime.const 0)).map_with
-          ((ComputableInPolyTime.snd _ _).prod (hlog.comp (ComputableInPolyTime.fst _ _))))
-      | query =>
-        exact ((IsOraclePPTOn.query_take PublicPairOp.query hword
-            (ComputableInPolyTime.const 0)).map_with
-          ((ComputableInPolyTime.snd _ _).prod (hlog.comp (ComputableInPolyTime.fst _ _))))
-      | measure =>
-        exact ((IsOraclePPTOn.query_take PublicPairOp.measure hword
-            (ComputableInPolyTime.const 1)).map_with
-          ((ComputableInPolyTime.snd _ _).prod (hlog.comp (ComputableInPolyTime.fst _ _))))
-    · have hdec : ComputableInPolyTime
-          (fun x : (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
-              List (TerminalSigningWrite s) => decSigningQuery.decode x.2.1.2)
-          encH (encSilentOption encSigningQuery) :=
-        decSigningQuery.computable.comp hword
-      have hq : ComputableInPolyTime
-          (fun x : (PublicPairInput s × List Byte) × ((DeviceOperation ⊕ Unit) × List Bool) ×
-              List (TerminalSigningWrite s) => (decSigningQuery.decode x.2.1.2).getD ⟨[], []⟩)
-          encH encSigningQuery := by
-        refine (hdec.optionElimWithInput (ComputableInPolyTime.const (⟨[], []⟩ : SigningQuery))
-          (ComputableInPolyTime.snd _ _)).of_enc_eq fun x => by
-            cases decSigningQuery.decode x.2.1.2 <;> rfl
-      exact IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hdec)
-        ((isOraclePPTOn_publicSigningCall s).preprocess (hcaller.prod (hq.prod hlog)))
-        (((ComputableInPolyTime.const ([] : List Bool)).prod hlog).isPPTOn.isOraclePPTOn
-          (Operation := PublicPairOp))
+      | gate => exact hdev .gate 0
+      | query => exact hdev .query 0
+      | measure => exact hdev .measure 1
+    · have _ := decSigningQuery.computable
+      have _ := isOraclePPTOn_publicSigningCall s
+      realize_ppt
   exact hcases.congr fun ⟨caller, ⟨tag, raw⟩, revWrites⟩ _ _ _ => by
     rcases tag with op | ⟨⟩
     · cases op <;> rfl
@@ -1042,69 +748,46 @@ private theorem publicSigningHandler_step_cons_le (s : Level)
         (encTerminalSigningWrite s w).length ≤ 2 * req.2.length + writeExtraBound s := by
   rcases req with ⟨tag, raw⟩
   rcases tag with op | ⟨⟩
-  · cases op <;> (
-      simp only [publicSigningHandler, OracleComp.support,
-        OracleComp.mem_supportWith_map_iff] at hres
-      obtain ⟨_, _, rfl⟩ := hres
-      exact Or.inl rfl)
+  · cases op <;> (unfold publicSigningHandler at hres; supp_cases hres; exact Or.inl rfl)
   · simp only [publicSigningHandler] at hres
     cases hdec : decSigningQuery.decode raw with
     | none =>
       simp only [hdec, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hres
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+      supp_cases hres
       exact Or.inl rfl
     | some q =>
       simp only [hdec, Option.isSome_some, ↓reduceIte, Option.getD_some,
         publicSigningCall] at hres
       by_cases hctx : 255 < q.context.length
+      · simp only [hctx, ↓reduceIte] at hres; supp_cases hres; exact Or.inl rfl
       · simp only [hctx, ↓reduceIte] at hres
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-        exact Or.inl rfl
-      · simp only [hctx, ↓reduceIte, OracleComp.support,
-          OracleComp.mem_supportWith_bind_iff] at hres
-        obtain ⟨baseRep, hbase, res, hresLoop, htail⟩ := hres
-        cases res with
-        | none =>
-          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at htail
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure htail
-          exact Or.inl rfl
-        | some td =>
-          simp only [Option.isSome_some, ↓reduceIte, Option.getD_some,
-            OracleComp.mem_supportWith_bind_iff] at htail
-          obtain ⟨_, _, hpure⟩ := htail
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpure
-          have htd := (publicDrawLoop_spec s).2 caller.1 (some td) hresLoop td rfl
-          have hqEnc : encSigningQuery q = raw :=
-            (decSigningQuery.decode_eq_some_iff raw q).mp hdec
-          have hbaseLen : baseRep.length = 64 := by
-            simp only [read256_64_prog, OracleComp.mem_supportWith_map_iff] at hbase
-            obtain ⟨_, _, rfl⟩ := hbase
-            exact length_bitsToBytesLE 64 _
-          set repAddr := representativeInput caller.2 (formatMessage q.message q.context)
-          set μ := Keccak.bytesToBitsLE (readWithRevWrites revWrites repAddr 64 baseRep)
-          have hμLen : μ.length = 512 := by
-            simp only [μ, Keccak.length_bytesToBitsLE,
-              length_readWithRevWrites_64 s revWrites repAddr baseRep hbaseLen]
-          have haddrLen : (commitmentInput s td.point μ).length = s.commitmentInputBits :=
-            commitmentInput_length s td.point hμLen
-          have hptLen := length_encIntVec_bounded s td.point htd.1
-          have hdigLen := length_encFixedBytes_le (digestBytes s) td.digest
-          have hrepLen :
-              (encSigningReply td.reply).length ≤ 1 + signatureBytes s * (2 * 8 + 1) := by
-            cases hr : td.reply with
-            | none => simp [encSigningReply]
-            | some sig =>
-              have hlen := htd.2 sig hr
-              have hbs := length_encByteStringLE_le sig
-              rw [hlen] at hbs
-              simp only [encSigningReply, encSilentOption_some, List.length_cons]
-              omega
-          refine Or.inr
-            ⟨⟨q, td.point, commitmentInput s td.point μ, td.digest, td.reply⟩, rfl, ?_⟩
-          rw [encTerminalSigningWrite_apply]
-          unfold writeExtraBound
-          dsimp only [Level.params] at hptLen haddrLen ⊢
-          enc_len [hqEnc, hptLen, haddrLen, hdigLen, hrepLen]
+        supp_cases hres with ⟨baseRep, hbase, res, hresLoop, ⟨hsome, _, _, rfl⟩ | ⟨_, rfl⟩⟩
+        · cases res with
+          | none => simp at hsome
+          | some td =>
+            have htd := (publicDrawLoop_spec s).2 caller.1 (some td) hresLoop td rfl
+            have hqEnc : encSigningQuery q = raw :=
+              (decSigningQuery.decode_eq_some_iff raw q).mp hdec
+            have hbaseLen : baseRep.length = 64 := by
+              unfold read256_64_prog at hbase
+              supp_cases hbase
+              exact Keccak.length_bitsToBytesLE 64 _
+            set repAddr := representativeInput caller.2 (formatMessage q.message q.context)
+            set μ := Keccak.bytesToBitsLE (readWithRevWrites revWrites repAddr 64 baseRep)
+            have hμLen : μ.length = 512 := by
+              simp only [μ, Keccak.length_bytesToBitsLE,
+                length_readWithRevWrites_64 s revWrites repAddr baseRep hbaseLen]
+            have haddrLen := commitmentInput_length s td.point hμLen
+            have hptLen := length_encIntVec_bounded s td.point htd.1
+            have hdigLen := length_encFixedBytes_le (digestBytes s) td.digest
+            have hrepLen := length_encSigningReply_le s td.reply htd.2
+            refine Or.inr
+              ⟨⟨q, td.point, commitmentInput s td.point μ, td.digest, td.reply⟩, rfl, ?_⟩
+            rw [encTerminalSigningWrite_apply]
+            unfold writeExtraBound
+            dsimp only [Level.params] at hptLen haddrLen ⊢
+            enc_len [hqEnc, hptLen, haddrLen, hdigLen, hrepLen]
+        · exact Or.inl rfl
 
 /-- Certified word-level quantum controller implementing the ML-DSA public-pair signing simulator
 for a word quantum signing forger `A`. -/
@@ -1126,11 +809,6 @@ theorem isOraclePPTOn_publicPairSigningController (s : Level) (A : WordQuantumFo
     IsOraclePPTOn (encPublicPairInput s) (encPublicPairSigningOutput s)
       (publicPairSigningController s A) := by
   let encC := encProd (encPublicPairInput s) Keccak.encByteStringLE
-  have htr : IsOraclePPTOn (encPublicPairInput s) Keccak.encByteStringLE
-      (fun inp => read256_64_prog
-        (Keccak.bytesToBitsLE (encodePublic s inp.rho.toList inp.pair.t))) :=
-    isOraclePPTOn_read256_64_prog.preprocess
-      (computableInPolyTime_bytesToBitsLE (computableInPolyTime_encodePublic s .id'))
   have hrun : IsOraclePPTOn encC (encPublicPairSigningOutput s)
       (fun caller =>
         (OracleComp.interpret
@@ -1139,7 +817,7 @@ theorem isOraclePPTOn_publicPairSigningController (s : Level) (A : WordQuantumFo
             (publicSigningHandler s caller))
           (A (encodePublic s caller.1.rho.toList caller.1.pair.t))).run []) :=
     hA.run_interpret_preprocess_open_of_cons_le
-      (computableInPolyTime_encodePublic s (ComputableInPolyTime.fst _ _))
+      (by realize_ppt)
       (isOraclePPTOn_publicSigningHandler s)
       (ComputableInPolyTime.const [])
       (entryBound := fun _ w => 2 * w.length + writeExtraBound s)
@@ -1150,13 +828,8 @@ theorem isOraclePPTOn_publicPairSigningController (s : Level) (A : WordQuantumFo
             (2 + writeExtraBound s) * ((encProd encC encBits p).length + 1) := by nlinarith
         simpa only [pow_one] using h1)
       (publicSigningHandler_step_cons_le s)
-  have hrev : ComputableInPolyTime
-      (fun p : Forgery × List (TerminalSigningWrite s) => (p.1, p.2.reverse))
-      (encPublicPairSigningOutput s) (encPublicPairSigningOutput s) :=
-    (ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.listReverse _).comp (ComputableInPolyTime.snd _ _))
   unfold publicPairSigningController
-  exact htr.bind_with (hrun.map hrev)
+  realize_ppt
 
 /-- Certified word-level quantum controller implementing the ML-DSA public-pair self-target witness
 extractor for a word quantum signing forger `A`. -/
@@ -1175,35 +848,9 @@ theorem isOraclePPTOn_publicPairWitnessController (s : Level) (A : WordQuantumFo
     (hA : IsOraclePPTOn Keccak.encByteStringLE encForgery A) :
     IsOraclePPTOn (encPublicPairInput s) (encSelfTargetCandidateOption s)
       (publicPairWitnessController s A) := by
-  let enc1 := encProd (encPublicPairInput s) (encPublicPairSigningOutput s)
-  let enc2 := encProd enc1 Keccak.encByteStringLE
-  let enc3 := encProd enc2 Keccak.encByteStringLE
-  let enc4 := encProd enc3 Keccak.encByteStringLE
-  have htr : IsOraclePPTOn enc1 Keccak.encByteStringLE
-      (fun p => read256_64_prog
-        (Keccak.bytesToBitsLE (encodePublic s p.1.rho.toList p.1.pair.t))) :=
-    isOraclePPTOn_read256_64_prog.preprocess
-      (computableInPolyTime_bytesToBitsLE
-        (computableInPolyTime_encodePublic s (ComputableInPolyTime.fst _ _)))
-  have hrep : IsOraclePPTOn enc2 Keccak.encByteStringLE
-      (fun p => read256_64_prog (representativeInput p.2 (formattedMessage p.1.2.1))) :=
-    isOraclePPTOn_read256_64_prog.preprocess
-      (computableInPolyTime_representativeInput (by realize_ppt)
-        (computableInPolyTime_formatMessage (by realize_ppt) (by realize_ppt)))
-  have hball : IsOraclePPTOn enc3 Keccak.encByteStringLE
-      (fun p => read256_221_prog
-        (Keccak.bytesToBitsLE (p.1.1.2.1.signature.take (digestBytes s)))) :=
-    isOraclePPTOn_read256_221_prog.preprocess (by realize_ppt)
-  have hext : ComputableInPolyTime
-      (fun p : (((PublicPairInput s × (Forgery × List (TerminalSigningWrite s))) × List Byte) ×
-          List Byte) × List Byte =>
-        extractFullFromReads s p.1.1.1.1 p.1.1.1.2.1 p.1.2 p.2)
-      enc4 (encSelfTargetCandidateOption s) :=
-    computableInPolyTime_extractFullFromReads s (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt)
-  unfold publicPairWitnessController
-  exact (isOraclePPTOn_publicPairSigningController s A hA).bind_with
-    (htr.bind_with (hrep.bind_with (hball.map_with hext)))
+  have _ := isOraclePPTOn_publicPairSigningController s A hA
+  unfold publicPairWitnessController formattedMessage
+  realize_ppt
 
 /-! ### Stateful external handler and exact `PMF` equalities -/
 
@@ -1231,8 +878,8 @@ noncomputable def publicPairHandler (base : Xofs) (addressBits responseBytes wor
       (fun p : Empty × List Bool => p.1.elim (C := StateT Unit PMF (Fin 0 → Bool)))
       (.inl .measure, w) dev).map fun (reply, dev') => (reply, dev', G)
   | (.writeCommitment, w), (dev, G) =>
-    match (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits) decByteStringLE).decode w
-      with
+    match (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
+        Keccak.decByteStringLE).decode w with
     | some (addr, val) => PMF.pure ([], dev, G.writeCommitment addr val)
     | none => PMF.pure ([], dev, G)
   | (.read256_64, addr), st =>
@@ -1247,8 +894,8 @@ private theorem runWith_read256_64_prog (base : Xofs) (a r w : ℕ) (addr : List
   have hlen : (Keccak.bytesToBitsLE (base.h256.read addr 64)).length = 512 := by
     rw [Keccak.length_bytesToBitsLE, base.h256.length_read]
   simp only [read256_64_prog, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    publicPairHandler, PMF.pure_map, Prod.map_apply, id_eq,
-    List.take_of_length_le hlen.le, bitsToBytesLE_bytesToBitsLE (base.h256.length_read addr 64)]
+    publicPairHandler, PMF.pure_map, Prod.map_apply, id_eq, List.take_of_length_le hlen.le,
+    Keccak.bitsToBytesLE_bytesToBitsLE (base.h256.length_read addr 64)]
 
 private theorem runWith_read256_221_prog (base : Xofs) (a r w : ℕ) (addr : List Bool)
     (st : DeviceState (a + 2 + 8 * r + w) Unit Unit × Xofs) :
@@ -1257,8 +904,8 @@ private theorem runWith_read256_221_prog (base : Xofs) (a r w : ℕ) (addr : Lis
   have hlen : (Keccak.bytesToBitsLE (base.h256.read addr 221)).length = 1768 := by
     rw [Keccak.length_bytesToBitsLE, base.h256.length_read]
   simp only [read256_221_prog, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    publicPairHandler, PMF.pure_map, Prod.map_apply, id_eq,
-    List.take_of_length_le hlen.le, bitsToBytesLE_bytesToBitsLE (base.h256.length_read addr 221)]
+    publicPairHandler, PMF.pure_map, Prod.map_apply, id_eq, List.take_of_length_le hlen.le,
+    Keccak.bitsToBytesLE_bytesToBitsLE (base.h256.length_read addr 221)]
 
 private theorem runWith_writeCommitment_prog (s : Level) (base : Xofs) (a r w : ℕ)
     (addr : List Bool) (d : FixedBytes (digestBytes s))
@@ -1267,25 +914,13 @@ private theorem runWith_writeCommitment_prog (s : Level) (base : Xofs) (a r w : 
         (writeCommitment_prog s addr d) (dev, G) =
       PMF.pure ([], dev, G.writeCommitment addr d.toList) := by
   have hdec :
-      (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits) decByteStringLE).decode
+      (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits) Keccak.decByteStringLE).decode
         (encProd encBits (encFixedBytes (digestBytes s)) (addr, d)) =
       some (addr, d.toList) :=
     ((PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
-      decByteStringLE).decode_eq_some_iff _ (addr, d.toList)).mpr rfl
+      Keccak.decByteStringLE).decode_eq_some_iff _ (addr, d.toList)).mpr rfl
   simp only [writeCommitment_prog, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
     publicPairHandler, hdec, PMF.pure_map, Prod.map_apply, List.take_zero, id_eq]
-
-private theorem history_sampleInBall_eq {s : Level} {base G : Xofs} {tr : List Byte}
-    {writes : List (TerminalSigningWrite s)}
-    (h : TerminalSigningWrite.History s base tr writes G) (d : FixedBytes (digestBytes s)) :
-    G.sampleInBall s d.toList = base.sampleInBall s d.toList := by
-  induction h with
-  | initial => rfl
-  | @append past G' _ q w val _ x hx ih =>
-    subst hx
-    exact (Xofs.sampleInBall_writeCommitment s G' _
-      (by simp [Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, G'.h256.length_read])
-      w val.toList d).trans ih
 
 private theorem runWith_publicDrawProgram (s : Level) (base G : Xofs) (a r w : ℕ)
     (inp : PublicPairInput s) (dev : DeviceState (a + 2 + 8 * r + w) Unit Unit)
@@ -1377,70 +1012,6 @@ private theorem runWith_iterate_findSome {Query State α : Type} {spec : Query �
         OracleComp.iterate_eq_pure k _ (some a) (by simp)
       simp [hconst]
 
-private theorem runWith_liftBind_inl {Query : Type} {spec : Query → Type} {State β : Type}
-    (oracle : (q : Query) → State → PMF (spec q × State)) (n : ℕ)
-    (cont : Fin (n + 1) → ProbOracleComp spec β) (s : State) :
-    ProbOracleComp.runWith oracle
-        (PFunctor.FreeM.liftBind (Sum.inl n) cont : ProbOracleComp spec β) s =
-      (ProbComp.unifOracle n).bind fun i => ProbOracleComp.runWith oracle (cont i) s := by
-  change ((ProbComp.unifOracle n).map (·, s)).bind
-    (fun r => ProbOracleComp.runWith oracle (cont r.1) r.2) = _
-  rw [PMF.bind_map]
-  rfl
-
-private theorem runWith_liftBind_inr {Query : Type} {spec : Query → Type} {State β : Type}
-    (oracle : (q : Query) → State → PMF (spec q × State)) (q : Query)
-    (cont : spec q → ProbOracleComp spec β) (s : State) :
-    ProbOracleComp.runWith oracle
-        (PFunctor.FreeM.liftBind (Sum.inr q) cont : ProbOracleComp spec β) s =
-      (oracle q s).bind fun r => ProbOracleComp.runWith oracle (cont r.1) r.2 :=
-  rfl
-
-private theorem runWith_run_interpret_sumHandler {Query₁ Query₂ State₁ State₂ α : Type}
-    {spec₁ : Query₁ → Type} {spec₂ : Query₂ → Type}
-    (ext : (q : Query₂) → StateT State₂ PMF (spec₂ q))
-    (handler : (q : Query₁) → StateT State₁ (ProbOracleComp spec₂) (spec₁ q))
-    (p : ProbOracleComp spec₁ α) (ext0 : State₂) (loc0 : State₁) :
-    (ProbOracleComp.runWith ext
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-            handler) p).run loc0) ext0).map (fun ((a, loc), ext') => (a, ext', loc)) =
-      ProbOracleComp.runWith
-        (fun q (st : State₂ × State₁) =>
-          (ProbOracleComp.runWith ext (handler q st.2) st.1).map
-            fun ((r, loc'), ext') => (r, ext', loc'))
-        p (ext0, loc0) := by
-  let h : (q : ℕ ⊕ Query₁) → StateT State₁ (ProbOracleComp spec₂) (probOracleSpec spec₁ q) :=
-    OracleComp.sumHandler
-      (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) handler
-  let comb : (q : Query₁) → State₂ × State₁ → PMF (spec₁ q × (State₂ × State₁)) :=
-    fun q st => (ProbOracleComp.runWith ext (handler q st.2) st.1).map
-      fun ((r, loc'), ext') => (r, ext', loc')
-  induction p generalizing ext0 loc0 with
-  | pure a =>
-    change (ProbOracleComp.runWith (fun q st => ext q st) (pure (a, loc0)) ext0).map _ =
-      ProbOracleComp.runWith comb (pure a) (ext0, loc0)
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-  | liftBind q cont ih =>
-    cases q with
-    | inl n =>
-      rw [runWith_liftBind_inl comb n cont (ext0, loc0)]
-      change (ProbOracleComp.runWith (fun q st => ext q st)
-          (ProbOracleComp.sample (ProbComp.unifFin n) >>= fun b =>
-            (OracleComp.interpret h (cont b)).run loc0) ext0).map _ = _
-      rw [ProbOracleComp.runWith_sample_bind, PMF.map_bind, ProbComp.eval_unifFin]
-      refine congrArg (PMF.bind _) (funext fun b => ih b ext0 loc0)
-    | inr q =>
-      rw [runWith_liftBind_inr comb q cont (ext0, loc0)]
-      change (ProbOracleComp.runWith (fun q st => ext q st)
-          (handler q loc0 >>= fun p =>
-            (OracleComp.interpret h (cont p.1)).run p.2) ext0).map _ = _
-      rw [ProbOracleComp.runWith_bind, PMF.map_bind]
-      dsimp only [comb]
-      rw [PMF.bind_map]
-      refine congrArg (PMF.bind _) (funext fun ((r, loc'), ext') => ih r ext' loc')
-
 /-- Running `publicPairSigningController` against `publicPairHandler` from `initialQuantumDevice`
 and `H` has the exact joint `PMF` law of `QuantumSigningForger.publicPairSigning` on
 `(forgery, writes, device, xofs)`. -/
@@ -1462,171 +1033,106 @@ theorem runWith_publicPairSigningController_eq (s : Level) (H : Xofs)
   let initDev : DeviceState width Unit Unit := initialQuantumDevice width
   let initHist : QuantumSigningForger.History s H tr := ⟨H, [], [], .initial, by simp, by simp⟩
   let typedDecode : (DeviceOperation ⊕ Unit) × List Bool →
-      ProbOracleComp (OracleSpec.sum
-        (fun _ : DeviceRequest width Empty => List Bool)
+      ProbOracleComp (OracleSpec.sum (fun _ : DeviceRequest width Empty => List Bool)
         (fun _ : SigningQuery => Option (List Byte))) (List Bool) := fun req =>
     match req.1 with
-    | .inl op =>
-      match (DeviceRequest.codec width Empty).decodeQuery (.inl op, req.2) with
-      | some cmd => ProbOracleComp.query (Sum.inl cmd)
-      | none => pure []
-    | .inr () =>
-      match decSigningQuery.decode req.2 with
-      | some q => encSigningReply <$> ProbOracleComp.query (Sum.inr q)
-      | none => pure []
+    | .inl op => match (DeviceRequest.codec width Empty).decodeQuery (.inl op, req.2) with
+      | some cmd => ProbOracleComp.query (Sum.inl cmd) | none => pure []
+    | .inr () => match decSigningQuery.decode req.2 with
+      | some q => encSigningReply <$> ProbOracleComp.query (Sum.inr q) | none => pure []
   let typedCmds : (q : DeviceRequest width Empty ⊕ SigningQuery) →
-      DeviceState width Unit Unit × QuantumSigningForger.History s H tr →
-      PMF (OracleSpec.sum (fun _ : DeviceRequest width Empty => List Bool)
-            (fun _ : SigningQuery => Option (List Byte)) q ×
-          (DeviceState width Unit Unit × QuantumSigningForger.History s H tr)) :=
-    fun q st =>
-      C.programmedCommands s H tr (QuantumSigningForger.publicDraw s pair) (·.xofs) q st
+      StateT (DeviceState width Unit Unit × QuantumSigningForger.History s H tr) PMF
+        (OracleSpec.sum (fun _ : DeviceRequest width Empty => List Bool)
+          (fun _ : SigningQuery => Option (List Byte)) q) :=
+    C.programmedCommands s H tr (QuantumSigningForger.publicDraw s pair) (·.xofs)
   let typedOracle : (DeviceOperation ⊕ Unit) × List Bool →
       StateT (DeviceState width Unit Unit × QuantumSigningForger.History s H tr) PMF (List Bool) :=
     fun req => ProbOracleComp.runWith typedCmds (typedDecode req)
-  let ctrlOracle : (DeviceOperation ⊕ Unit) × List Bool →
-      StateT ((DeviceState width Unit Unit × Xofs) × List (TerminalSigningWrite s)) PMF
-        (List Bool) :=
-    fun req st =>
-      (ProbOracleComp.runWith ext (publicSigningHandler s (⟨rho, pair⟩, tr) req st.2) st.1).map
-        fun ((reply, revW'), st') => (reply, st', revW')
-  let represent : DeviceState width Unit Unit × QuantumSigningForger.History s H tr →
-      (DeviceState width Unit Unit × Xofs) × List (TerminalSigningWrite s) :=
-    fun (dev, hist) => ((dev, hist.xofs), hist.writes.reverse)
-  have hsim :
-      (ProbOracleComp.runWith typedOracle (A pk) (initDev, initHist)).map
-        (fun (f, st) => (f, represent st)) =
-      ProbOracleComp.runWith ctrlOracle (A pk) ((initDev, H), []) := by
-    refine ProbOracleComp.runWith_map_state_of_invariant typedOracle ctrlOracle represent
-      (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun req st _ => ?_) (A pk) (initDev, initHist)
-      trivial
-    rcases st with ⟨dev, hist⟩
-    rcases req with ⟨tag, raw⟩
+  have hstep : ∀ req (st : DeviceState width Unit Unit × QuantumSigningForger.History s H tr),
+      (typedOracle req st).map (fun p => (p.1, p.2.2.writes.reverse, (p.2.1, p.2.2.xofs))) =
+      (ProbOracleComp.runWith ext
+          (publicSigningHandler s (⟨rho, pair⟩, tr) req st.2.writes.reverse)
+          (st.1, st.2.xofs)).map
+        (fun (((a, s₂), e) : (List Bool × List (TerminalSigningWrite s)) ×
+          (DeviceState width Unit Unit × Xofs)) => (a, s₂, e)) := by
+    rintro ⟨tag, raw⟩ ⟨dev, hist⟩
     rcases tag with op | ⟨⟩
     · let qtab := hist.xofs.queryTable addressBits responseBytes
       let noSvc : Empty × List Bool → StateT Unit PMF (Fin 0 → Bool) := fun p => p.1.elim
-      have hdevTake : ∀ (d0 : DeviceState width Unit Unit) (cmd : DeviceRequest width Empty),
-          cmd.encode = (.inl op, raw) →
-          (deviceHandler (m := width) (κ := Unit) qtab noSvc cmd d0).map (fun p =>
-              (List.take (match op with | .gate => 0 | .query => 0 | .measure => 1) p.1,
-                (p.2, hist.xofs), hist.writes.reverse)) =
-          (deviceHandler (m := width) (κ := Unit) qtab noSvc cmd d0).map
-            (fun p => (p.1, (p.2, hist.xofs), hist.writes.reverse)) := by
-        intro d0 cmd hcmd
-        cases cmd with
-        | gate code =>
-          obtain rfl : op = .gate := by
-            simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
-          rw [deviceHandler_gate]
-          simp only [PMF.pure_map, List.take_zero]
-        | query =>
-          obtain rfl : op = .query := by
-            simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
-          rw [deviceHandler_query]
-          simp only [PMF.pure_map, List.take_zero]
-        | measure wire =>
-          obtain rfl : op = .measure := by
-            simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
-          rw [deviceHandler_measure]
-          simp only [PMF.map_comp, Function.comp_def, List.take_succ_cons, List.take_zero]
-        | service e _ => exact e.elim
       cases hdec : (DeviceRequest.codec width Empty).decodeQuery (.inl op, raw) with
       | none =>
         have hinv := deviceWordHandler_of_invalid (m := width) (κ := Unit) qtab noSvc
           (.inl op, raw) hdec dev
-        cases op <;> simp [typedOracle, ctrlOracle, typedDecode, publicSigningHandler, ext,
-          publicPairHandler, hdec, hinv, represent, qtab, noSvc]
+        cases op <;> simp [typedOracle, typedDecode, publicSigningHandler, ext,
+          publicPairHandler, hdec, hinv, qtab, noSvc]
       | some cmd =>
         have hcmd : cmd.encode = (.inl op, raw) := by
-          have hq := ((DeviceRequest.codec width Empty).decodeQuery_eq_some_iff _ _).mp hdec
-          rwa [DeviceRequest.codec_encodeQuery] at hq
+          simpa only [DeviceRequest.codec_encodeQuery] using
+            ((DeviceRequest.codec width Empty).decodeQuery_eq_some_iff _ _).mp hdec
         have henc := deviceWordHandler_encode (m := width) (κ := Unit) qtab noSvc cmd
-        rw [hcmd] at henc
-        have htk := hdevTake dev cmd hcmd
-        have hstepL :
-            (typedOracle (.inl op, raw) (dev, hist)).map (fun (a, s') => (a, represent s')) =
-            (deviceHandler (m := width) (κ := Unit) qtab noSvc cmd dev).map
-              (fun p => (p.1, (p.2, hist.xofs), hist.writes.reverse)) := by
-          dsimp only [typedOracle, typedDecode]
-          rw [hdec, ProbOracleComp.runWith_query]
-          dsimp only [typedCmds, QuantumSigningForger.programmedCommands,
-            QuantumSigningForger.statefulSigningCommands, QuantumSigningForger.deviceCommand,
-            OracleComp.sumHandler, represent, C, WordQuantumForger.toQuantumSigningForger,
-            qtab, noSvc]
-          rw [PMF.map_comp]
+        rw [hcmd] at henc; dsimp only [qtab, noSvc] at henc
+        dsimp only [typedOracle, typedDecode]; rw [hdec, ProbOracleComp.runWith_query]
+        dsimp only [typedCmds, QuantumSigningForger.programmedCommands,
+          QuantumSigningForger.statefulSigningCommands, QuantumSigningForger.deviceCommand,
+          OracleComp.sumHandler, C, WordQuantumForger.toQuantumSigningForger]
+        cases cmd with
+        | service e _ => exact e.elim
+        | gate _ | query =>
+          obtain rfl : op = _ := by
+            simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
+          simp only [publicSigningHandler, ext, publicPairHandler, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query, henc, deviceHandler_gate, deviceHandler_query,
+            PMF.pure_map, Prod.map_apply, id_eq, List.take_zero]
+        | measure _ =>
+          obtain rfl : op = .measure := by
+            simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
+          simp only [publicSigningHandler, ext, publicPairHandler, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query, henc, deviceHandler_measure, PMF.map_comp,
+            Function.comp_def, Prod.map_apply, id_eq, List.take_succ_cons, List.take_zero]
           rfl
-        rw [hstepL]
-        cases op <;>
-          simpa only [represent, ctrlOracle, publicSigningHandler, ext, publicPairHandler, qtab,
-            noSvc, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, henc, PMF.map_comp,
-            Function.comp_def, Prod.map_apply, id_eq] using htk.symm
     · cases hdec : decSigningQuery.decode raw with
-      | none =>
-        simp [typedOracle, ctrlOracle, typedDecode, publicSigningHandler, hdec, represent]
+      | none => simp [typedOracle, typedDecode, publicSigningHandler, hdec]
       | some q =>
-        have hstepL :
-            (typedOracle (.inr (), raw) (dev, hist)).map (fun (a, s') => (a, represent s')) =
-            (QuantumSigningForger.signingCall s tr (QuantumSigningForger.publicDraw s pair)
-                q hist).map
-              (fun (r, hist') => (encSigningReply r, (dev, hist'.xofs), hist'.writes.reverse)) := by
-          dsimp only [typedOracle, typedDecode]
-          rw [hdec, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-          dsimp only [typedCmds, QuantumSigningForger.programmedCommands,
-            QuantumSigningForger.statefulSigningCommands, OracleComp.sumHandler, represent,
-            C, WordQuantumForger.toQuantumSigningForger]
-          rw [PMF.map_comp, PMF.map_comp]
-          rfl
-        rw [hstepL]
+        dsimp only [typedOracle, typedDecode]
+        rw [hdec, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+        dsimp only [typedCmds, QuantumSigningForger.programmedCommands,
+          QuantumSigningForger.statefulSigningCommands, OracleComp.sumHandler, C,
+          WordQuantumForger.toQuantumSigningForger, publicSigningHandler, publicSigningCall,
+          QuantumSigningForger.signingCall]
         by_cases hctx : 255 < q.context.length
-        · simp [represent, ctrlOracle, publicSigningHandler, publicSigningCall, hdec, hctx,
-            QuantumSigningForger.signingCall]
-        · have hrep : readWithRevWrites hist.writes.reverse
-              (representativeInput tr (formatMessage q.message q.context)) 64
-              (H.h256.read (representativeInput tr (formatMessage q.message q.context)) 64) =
-              hist.xofs.h256.read (representativeInput tr (formatMessage q.message q.context)) 64 :=
-            readWithRevWrites_eq_of_history hist.trace _ 64
+        · simp [hdec, hctx]
+        · have hrep := readWithRevWrites_eq_of_history hist.trace
+            (representativeInput tr (formatMessage q.message q.context)) 64
           have hloop :
               ProbOracleComp.runWith ext (publicDrawLoop s ⟨rho, pair⟩) (dev, hist.xofs) =
                 (((List.range 814).findSomeM? fun _ =>
                     QuantumSigningForger.publicDraw s pair hist.xofs).map
                   (Option.map fun t => (⟨t.point, t.digest, t.reply⟩ : TerminalData s))).map
-                  (·, (dev, hist.xofs)) := by
-            rw [← findSomeM?_map_option, ← signingAttemptLimit_eq]
-            exact runWith_iterate_findSome ext (publicDrawProgram s ⟨rho, pair⟩) _
-              (dev, hist.xofs)
+                  (·, (dev, hist.xofs)) :=
+            (runWith_iterate_findSome ext (publicDrawProgram s ⟨rho, pair⟩) _ (dev, hist.xofs)
               (runWith_publicDrawProgram s H hist.xofs addressBits responseBytes workQubits
-                ⟨rho, pair⟩ dev (history_sampleInBall_eq hist.trace))
-              signingAttemptLimit
-          dsimp only [represent, ctrlOracle, publicSigningHandler, publicSigningCall,
-            QuantumSigningForger.signingCall]
+                ⟨rho, pair⟩ dev hist.trace.challenge)
+              signingAttemptLimit).trans (by rw [signingAttemptLimit_eq, findSomeM?_map_option])
           simp only [hdec, Option.isSome_some, ↓reduceIte, Option.getD_some, hctx,
             ProbOracleComp.runWith_bind, runWith_read256_64_prog, hrep, hloop,
-            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.map_bind, ext]
-          rw [PMF.bind_map, PMF.bind_map]
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.map_bind,
+            PMF.map_comp, PMF.bind_map, ext]
           refine congrArg (PMF.bind _) (funext fun o => ?_)
           cases o with
           | none =>
             simp only [Function.comp_apply, Option.map_none, Option.isSome_none,
-              Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
+              Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
+              Prod.map_apply, id_eq]
           | some w =>
             simp only [Function.comp_apply, Option.map_some, Option.isSome_some, ↓reduceIte,
               Option.getD_some, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-              PMF.pure_map, List.reverse_append, List.reverse_singleton, List.singleton_append]
-            rw [runWith_writeCommitment_prog, PMF.pure_bind, PMF.pure_map]
-            rfl
+              PMF.pure_map, Prod.map_apply, id_eq, List.reverse_append, List.reverse_singleton,
+              List.singleton_append]
+            rw [runWith_writeCommitment_prog, PMF.pure_bind, PMF.pure_map]; rfl
   have htrRead : H.h256.read (Keccak.bytesToBitsLE pk) 64 = tr := rfl
-  have hctrl :
-      (ProbOracleComp.runWith ext (publicPairSigningController s A ⟨rho, pair⟩) (initDev, H)).map
-        (fun ((f, writes), dev, G) => (f, writes, dev, G)) =
-      (ProbOracleComp.runWith ctrlOracle (A pk) ((initDev, H), [])).map
-        (fun (f, (dev, G), revW) => (f, revW.reverse, dev, G)) := by
-    unfold publicPairSigningController
-    rw [ProbOracleComp.runWith_bind, runWith_read256_64_prog, htrRead, PMF.pure_bind,
-      ProbOracleComp.runWith_map, PMF.map_comp,
-      ← runWith_run_interpret_sumHandler ext (publicSigningHandler s (⟨rho, pair⟩, tr))
-        (A pk) (initDev, H) []]
-    rw [PMF.map_comp]
-    rfl
+  have hrun := ProbOracleComp.runWith_run_interpret_map
+    (publicSigningHandler s (⟨rho, pair⟩, tr)) ext typedOracle
+    (fun p => p.2.writes.reverse) (fun p => (p.1, p.2.xofs)) hstep (A pk) (initDev, initHist)
   have htyped :
       (C.publicPairSigning s H rho pair).map
         (fun r => (r.trial.forgery, r.writes, r.device, r.trial.xofs)) =
@@ -1635,17 +1141,19 @@ theorem runWith_publicPairSigningController_eq (s : Level) (H : Xofs)
     unfold QuantumSigningForger.publicPairSigning QuantumSigningForger.runProgrammed
       QuantumSigningForger.runSigningProgram
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
-    change (ProbOracleComp.runWith typedCmds
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) typedDecode)
-          (A pk))
-        (initDev, initHist)).bind _ = _
-    rw [ProbOracleComp.runWith_interpret_sumHandler]
-    rfl
-  refine hctrl.trans ?_
-  rw [← hsim, PMF.map_comp]
+    change (ProbOracleComp.runWith typedCmds (OracleComp.interpret
+        (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) typedDecode)
+        (A pk)) (initDev, initHist)).bind _ = _
+    rw [ProbOracleComp.runWith_interpret_sumHandler]; rfl
+  unfold publicPairSigningController
+  rw [ProbOracleComp.runWith_bind, runWith_read256_64_prog, htrRead, PMF.pure_bind,
+    ProbOracleComp.runWith_map, PMF.map_comp]
+  dsimp only [initHist, List.reverse_nil] at hrun
+  change (ProbOracleComp.runWith ext _ (initDev, H)).map _ = _
+  rw [hrun, PMF.map_comp]
   exact (congrArg (PMF.map · _) (funext fun (f, dev, hist) => by
-    simp only [Function.comp_apply, represent, List.reverse_reverse]; rfl)).trans htyped.symm
+    simp only [Function.comp_apply, Prod.map_apply, id_eq, List.reverse_reverse])).trans
+    htyped.symm
 
 /-- Running `publicPairWitnessController` against `publicPairHandler` from `initialQuantumDevice`
 and `H` has the exact output `PMF` law of `QuantumSigningForger.publicPairWitness`. -/
