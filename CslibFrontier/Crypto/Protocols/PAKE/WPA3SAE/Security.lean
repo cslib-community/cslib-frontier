@@ -232,7 +232,6 @@ theorem saeConfirmCache_subsingleton {bKck : ℕ} (inA inB rawCA rawCB : List Bo
 
 /-- Reducing a binary natural number modulo a fixed modulus `q` and encoding in `encZ` is
 computable in polynomial time (binary division modulo `q`, then finite lookup on `Fin q`). -/
-@[local fun_prop]
 theorem computableInPolyTime_natCast_zmod {q : ℕ} [NeZero q] (encZ : ZMod q ↪ List Bool) :
     ComputableInPolyTime (Nat.cast : ℕ → ZMod q) encNat encZ := by
   let encFinNat : Fin q ↪ List Bool :=
