@@ -95,10 +95,10 @@ open scoped NNReal
   binaryWord (Nat.clog 2 (q + 1)) sk.val.val
 
 /-- Strict fixed-width decoder for prime-order scalars `(ZMod q)ˣ`, rejecting inputs whose bit
-length differs from `Nat.clog 2 (q + 1)` or whose value is `0` modulo `q`. -/
+length differs from `Nat.clog 2 (q + 1)` or whose value is not in `{1, …, q - 1}`. -/
 @[expose] noncomputable def decScalarZMod (q : ℕ) [Fact q.Prime] (bits : List Bool) :
     Option (ZMod q)ˣ :=
-  if bits.length = Nat.clog 2 (q + 1) then
+  if bits.length = Nat.clog 2 (q + 1) ∧ binaryValue bits < q then
     let x : ZMod q := (binaryValue bits : ZMod q)
     if h : x ≠ 0 then some (Units.mk0 x h) else none
   else none
@@ -108,13 +108,13 @@ length differs from `Nat.clog 2 (q + 1)` or whose value is `0` modulo `q`. -/
     decScalarZMod q (encScalarZMod q sk) = some sk := by
   have hq : 0 < q := (Fact.out : q.Prime).pos
   have : NeZero q := ⟨hq.ne'⟩
+  have h1 : sk.val.val < q := ZMod.val_lt sk.val
   have hlt : sk.val.val < 2 ^ Nat.clog 2 (q + 1) := by
-    have h1 : sk.val.val < q := ZMod.val_lt sk.val
     have h2 : q + 1 ≤ 2 ^ Nat.clog 2 (q + 1) := Nat.le_pow_clog (by decide) (q + 1)
     omega
   have hne : (sk.val : ZMod q) ≠ 0 := sk.ne_zero
-  simp only [decScalarZMod, encScalarZMod, length_binaryWord hlt, ↓reduceIte,
-    binaryValue_binaryWord, ZMod.natCast_zmod_val, dite_eq_left hne]
+  simp only [decScalarZMod, encScalarZMod, length_binaryWord hlt, binaryValue_binaryWord, h1,
+    and_self, ↓reduceIte, ZMod.natCast_zmod_val, dite_eq_left hne]
   exact congrArg some (Units.ext (α := ZMod q) rfl)
 
 /-! ### 2. RFC 9180 `DHKEMParams` and `HPKESuiteParams` word-level instantiation -/

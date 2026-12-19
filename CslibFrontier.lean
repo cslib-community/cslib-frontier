@@ -11015,6 +11015,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Languages.ControlledGrammar.RandomContext
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.GoldreichTwise.UnionBound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 public import CslibFrontier.Probability.BitString.Rademacher
 public import CslibFrontier.Crypto.Primitives.UHF.Concrete
 public import CslibFrontier.Computability.Communication.NOF.Disjointness

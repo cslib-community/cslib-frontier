@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
@@ -65,8 +66,6 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.HPKE.take_encSilentOption_of_le`: reply-capping helper shared with
-  `AuthSecurity`.
 * `Cslib.Crypto.Protocols.HPKE.hpkeBase_indCca2_adv_le`: intermediate concrete single-shot
   Base-mode HPKE `IND-CCA2` game-hop reduction bound.
 * `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeBaseKemRed`,
@@ -432,19 +431,6 @@ noncomputable def hpkeBaseAeadRed
 
 /-! #### Hybrid games and exact distribution equivalences for Base-mode `IND-CCA2` -/
 
-/-- If an optional bit word `o` has length at most `n` whenever it is `some`, then capping its
-`encSilentOption encBits` encoding at `n + 1` bits is the identity. -/
-theorem take_encSilentOption_of_le {o : Option (List Bool)} {n : ℕ}
-    (h : ∀ m, o = some m → m.length ≤ n) :
-    List.take (n + 1) (encSilentOption encBits o) = encSilentOption encBits o := by
-  apply List.take_of_length_le
-  cases o with
-  | none => simp
-  | some m =>
-    have hm := h m rfl
-    simp [encSilentOption, encBits_apply]
-    omega
-
 /-- Shared Phase-1 oracle for `baseHybrid1All` substituting `ssRand` on queries matching `enc*`. -/
 private def baseHybrid1Phase1Oracle
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -527,7 +513,8 @@ private theorem kemRedHandler_eval_eq
   · simp [OracleComp.evalWith_pure]
   · simp [OracleComp.evalWith_pure]
   · simp only [runWith_norm, pmf_norm, henc, Bool.false_eq_true, ↓reduceIte,
-      take_encSilentOption_of_le (hSSLen sk q.enc), (Decoder.option Decoder.bits).decode_enc]
+      take_encSilentOption_of_le encBits (hSSLen sk q.enc),
+      (Decoder.option Decoder.bits).decode_enc]
     cases hdec : E.decaps sk q.enc <;>
       simp [hpkeBasePhase1Oracle, hpkeBaseOpenFn, q, hdec, OracleComp.evalWith_pure]
 
@@ -725,10 +712,10 @@ private theorem aeadRedPhase2_handler_bisim
     have hne : ((qa, qc) == (aadStar, ctStar)) = false :=
       beq_eq_false_iff_ne.mpr fun hp => h1 (by cases hp; simp [eq_of_beq h2, eq_of_beq h3])
     simp only [runWith_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc, hne,
-      Bool.false_eq_true, ↓reduceIte, take_encSilentOption_of_le (hPtLen knStar.1 qc qa knStar.2),
-      cachedDistOracle, Cslib.memoize, eq_of_beq h3, List.lookup_append,
-      List.lookup_eq_none_of_forall_ne fun e he => (hinv e he).1, List.lookup, beq_self_eq_true,
-      Option.none_or, pmf_norm, htakeStar]
+      Bool.false_eq_true, ↓reduceIte, cachedDistOracle, Cslib.memoize, eq_of_beq h3,
+      take_encSilentOption_of_le encBits (hPtLen knStar.1 qc qa knStar.2), List.lookup_append,
+      List.lookup_eq_none_of_forall_ne fun e he => (hinv e he).1, List.lookup,
+      beq_self_eq_true, Option.none_or, pmf_norm, htakeStar]
   on_goal 2 =>
     simp only [runWith_norm, eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, Cslib.memoize,
       List.lookup_append, List.lookup, Bool.eq_false_iff.mpr h3, Option.or_none,

@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 
 /-!
 # Nonce-based symmetric encryption and chosen-plaintext security

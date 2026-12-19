@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -191,7 +192,8 @@ structure HPKEAuthCCAAdv where
   guess : List Bool → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Embed an `AuthKEM` as a plain word-level `KEM` whose effective public key bundles
-`(pkR, pkS, skS)` and whose effective ciphertext bundles `(pkS', enc')`. -/
+`(pkR, pkS, skS)` and whose effective ciphertext bundles a canonically framed `(pkS', enc')`
+(rejecting non-canonically framed ciphertexts with `none`). -/
 @[expose] noncomputable def AuthKEM.toEffectiveKEM (K : AuthKEM) :
     KEM (List Bool) (List Bool) (List Bool) (List Bool) where
   keyGen := do
@@ -203,7 +205,7 @@ structure HPKEAuthCCAAdv where
     (fun p => (encProd encBits encBits (pub.pkS, p.1), p.2)) <$> K.authEncap pub.pkR pub.skS
   decaps skR ctEff :=
     let p := (Decoder.pair Decoder.bits Decoder.bits).decode ctEff
-    K.authDecap p.2 skR p.1
+    if encProd encBits encBits p == ctEff then K.authDecap p.2 skR p.1 else none
 
 /-- `AuthKEM.Correct` implies `K.toEffectiveKEM.Correct`. -/
 theorem AuthKEM.toEffectiveKEM_correct {K : AuthKEM} (hCorr : K.Correct) :
@@ -213,7 +215,7 @@ theorem AuthKEM.toEffectiveKEM_correct {K : AuthKEM} (hCorr : K.Correct) :
   supp_cases hkeys with ⟨kr, hkr, ks, hks, rfl⟩
   simp only [decHPKEAuthPub.decode_enc] at hout
   supp_cases hout with ⟨p, hp, rfl⟩
-  simp only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+  simp only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc, beq_self_eq_true, ↓reduceIte]
   exact hCorr kr hkr ks hks p hp
 
 /-- Strict-PPT certificate for `AuthKEM.toEffectiveKEM.keyGen`. -/
@@ -240,6 +242,11 @@ theorem toEffectiveKEM_decaps_polyTime (K : AuthKEM)
       (encProd (encProd encBits encBits) encBits) (encSilentOption encBits)) :
     ComputableInPolyTime (fun p : List Bool × List Bool => K.toEffectiveKEM.decaps p.1 p.2)
       (encProd encBits encBits) (encSilentOption encBits) := by
+  have hReenc : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        encProd encBits encBits ((Decoder.pair Decoder.bits Decoder.bits).decode p.2))
+      (encProd encBits encBits) encBits := by
+    realize_ppt
   unfold AuthKEM.toEffectiveKEM
   dsimp only
   realize_ppt
@@ -294,8 +301,8 @@ guesses `bit` without querying `(pkS, enc*, info*, aad*, ct*)`. -/
 
 /-- **Auth-KEM Insider-`IND-CCA` benchmark security game** (not a reduction; Alwen et al.,
 EUROCRYPT 2021, §3.2, locator not verified): reveals `(pkR, pkS, skS, enc*, ss_chal)` and provides
-an `AuthDecap` oracle answering `encProd encBits encBits (pkS', enc')` while rejecting
-`(pkS, enc*)`. -/
+an `AuthDecap` oracle answering canonically framed `encProd encBits encBits (pkS', enc')` while
+rejecting `(pkS, enc*)` and non-canonically framed queries. -/
 @[expose] noncomputable def authKemInsiderCcaExperiment
     (K : AuthKEM) (sampleSS : ProbComp (List Bool))
     (D : AuthKEMChallenge → FunctionOracleComp Unit Bool) (bit : Bool) : Experiment := do
@@ -304,10 +311,9 @@ an `AuthDecap` oracle answering `encProd encBits encBits (pkS', enc')` while rej
   let encOut ← K.authEncap kr.1 ksKey.2
   let ssChal ← if bit then sampleSS else pure encOut.2
   (D ⟨kr.1, ksKey.1, ksKey.2, encOut.1, ssChal⟩).run fun req =>
-    if req.2 == encProd encBits encBits (ksKey.1, encOut.1) then pure []
-    else
-      let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
-      pure (encSilentOption encBits (K.authDecap p.2 kr.2 p.1))
+    let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
+    if p == (ksKey.1, encOut.1) || encProd encBits encBits p != req.2 then pure []
+    else pure (encSilentOption encBits (K.authDecap p.2 kr.2 p.1))
 
 /-- Query-forwarding adapter translating an `HPKEAuthQuery` word into an effective `HPKEBaseQuery`
 word on `K.toEffectiveKEM`, capping decryption replies at `q.ct.length + pad + 1` bits. -/
@@ -418,52 +424,39 @@ private theorem eval_hpkeAuthIndCca2Exp_eq_base (K : AuthKEM)
       ProbComp.eval (hpkeBaseIndCca2Experiment K.toEffectiveKEM ks aead valid
         (hpkeAuthToBaseAdv pad A) b) := by
   simp only [hpkeAuthIndCca2Experiment, hpkeBaseIndCca2Experiment, AuthKEM.toEffectiveKEM,
-    hpkeAuthToBaseAdv, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-    ProbOracleComp.eval_run_eq_evalWith, ProbOracleComp.evalWith_interpret_sumHandler,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-    decHPKEAuthPub.decode_enc]
+    hpkeAuthToBaseAdv, runWith_norm, pmf_norm, decHPKEAuthPub.decode_enc]
   refine congrArg (PMF.bind _) (funext fun kr => congrArg (PMF.bind _) (funext fun ksKey => ?_))
   have hcap (q : HPKEAuthQuery) :
       List.take (q.ct.length + pad + 1)
           (encSilentOption encBits (hpkeAuthOpenFn K ks aead kr.2 q)) =
         encSilentOption encBits (hpkeAuthOpenFn K ks aead kr.2 q) :=
-    take_encSilentOption_of_le fun m hm => by
+    take_encSilentOption_of_le encBits fun m hm => by
       simp only [hpkeAuthOpenFn, Option.bind_eq_some_iff] at hm
       obtain ⟨_, _, hm⟩ := hm; exact hPtLen _ _ _ _ m hm
   congr 1
   · congr 2; funext req
-    simp only [authQueryForwardHandler, OracleComp.evalWith_map, ProbOracleComp.query,
-      OracleComp.evalWith_query, OracleComp.sumHandler, PMF.pure_map, hpkeBasePhase1Oracle,
-      hpkeAuthPhase1Oracle, hpkeBaseOpenFn, hpkeAuthOpenFn,
-      decHPKEBaseQuery.decode_enc, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+    simp only [authQueryForwardHandler, runWith_norm, pmf_norm, hpkeBasePhase1Oracle,
+      hpkeAuthPhase1Oracle, hpkeBaseOpenFn, hpkeAuthOpenFn, decHPKEBaseQuery.decode_enc,
+      (Decoder.pair Decoder.bits Decoder.bits).decode_enc, beq_self_eq_true, ↓reduceIte]
     exact congrArg PMF.pure (hcap _).symm
   · funext choice
     cases valid choice.msg₀ choice.msg₁
     · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
-    · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-        Function.comp_def, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-      refine congrArg (PMF.bind _) (funext fun encOut => ?_)
-      simp only [ProbOracleComp.eval_run_eq_evalWith, ProbOracleComp.evalWith_interpret_sumHandler]
-      congr 2; funext req
-      simp only [authQueryForwardHandler, OracleComp.evalWith_map, ProbOracleComp.query,
-        OracleComp.evalWith_query, OracleComp.sumHandler, hpkeBasePhase2Oracle,
-        hpkeAuthPhase2Oracle, hpkeBaseOpenFn, hpkeAuthOpenFn, decHPKEBaseQuery.decode_enc,
+    · simp only [↓reduceIte, runWith_norm, pmf_norm, Function.comp_def,
         (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-      generalize decHPKEAuthQuery.decode req.2 = q
-      rcases q with ⟨qp, qe, qi, qa, qc⟩
-      set ctStar := aead.encrypt (ks encOut.2 choice.info).1
-        (if b then choice.msg₁ else choice.msg₀) choice.aad (ks encOut.2 choice.info).2
-      have hiff :
-          (HPKEBaseQuery.mk (encProd encBits encBits (qp, qe)) qi qa qc ==
+      refine congrArg (PMF.bind _) (funext fun encOut => ?_)
+      congr 2; funext req
+      simp only [authQueryForwardHandler, runWith_norm, pmf_norm, hpkeBasePhase2Oracle,
+        hpkeAuthPhase2Oracle, hpkeBaseOpenFn, hpkeAuthOpenFn, decHPKEBaseQuery.decode_enc,
+        (Decoder.pair Decoder.bits Decoder.bits).decode_enc, beq_self_eq_true, ↓reduceIte]
+      have hiff (q : HPKEAuthQuery) (ctStar : List Bool) :
+          (HPKEBaseQuery.mk (encProd encBits encBits (q.pkS, q.enc)) q.info q.aad q.ct ==
             ⟨encProd encBits encBits (ksKey.1, encOut.1), choice.info, choice.aad, ctStar⟩) =
-          (HPKEAuthQuery.mk qp qe qi qa qc ==
-            ⟨ksKey.1, encOut.1, choice.info, choice.aad, ctStar⟩) := by
-        simp [and_assoc]
-      rw [hiff]
-      split_ifs
-      · simp [PMF.pure_map]
-      · simp only [ProbComp.eval_pure, PMF.pure_map]
-        exact congrArg PMF.pure (hcap ⟨qp, qe, qi, qa, qc⟩).symm
+          (q == ⟨ksKey.1, encOut.1, choice.info, choice.aad, ctStar⟩) := by
+        cases q; simp [and_assoc]
+      rw [hiff, apply_ite (List.take _), List.take_nil]
+      congr 2
+      exact (hcap _).symm
 
 private theorem eval_authKemInsiderCcaExp_eq_base (K : AuthKEM) (sampleSS : ProbComp (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -473,10 +466,28 @@ private theorem eval_authKemInsiderCcaExp_eq_base (K : AuthKEM) (sampleSS : Prob
         (hpkeAuthKemRed ks aead valid ssLen pad A) b) =
       ProbComp.eval (kemIndCcaExperiment K.toEffectiveKEM sampleSS
         (hpkeBaseKemRed ks aead valid ssLen (hpkeAuthToBaseAdv pad A)) b) := by
-  simp only [authKemInsiderCcaExperiment, kemIndCcaExperiment, hpkeAuthKemRed,
-    AuthKEM.toEffectiveKEM,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, pmf_norm, Function.comp_def,
-    decHPKEAuthPub.decode_enc]
+  have horacle (kr ksKey encOut : List Bool × List Bool) (req : Unit × List Bool) :
+      (let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
+       if p == (ksKey.1, encOut.1) || encProd encBits encBits p != req.2 then
+         (pure [] : ProbComp (List Bool))
+       else pure (encSilentOption encBits (K.authDecap p.2 kr.2 p.1))) =
+      (if req.2 == encProd encBits encBits (ksKey.1, encOut.1) then pure []
+       else pure (encSilentOption encBits (K.toEffectiveKEM.decaps kr.2 req.2))) := by
+    dsimp only [AuthKEM.toEffectiveKEM]
+    set p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
+    by_cases hcan : encProd encBits encBits p = req.2
+    · have hiff : (p == (ksKey.1, encOut.1)) =
+          (req.2 == encProd encBits encBits (ksKey.1, encOut.1)) :=
+        Bool.eq_iff_iff.mpr (by
+          simp only [← hcan, beq_iff_eq, EmbeddingLike.apply_eq_iff_eq])
+      simp only [hiff, hcan, bne_self_eq_false, Bool.or_false, beq_self_eq_true, ↓reduceIte]
+    · have hne : req.2 ≠ encProd encBits encBits (ksKey.1, encOut.1) := fun heq => hcan (by
+        simp only [p, heq, (Decoder.pair Decoder.bits Decoder.bits).decode_enc])
+      simp only [bne_iff_ne.mpr hcan, Bool.or_true, ↓reduceIte, beq_eq_false_iff_ne.mpr hne,
+        Bool.false_eq_true, beq_eq_false_iff_ne.mpr hcan, encSilentOption_none]
+  simp only [authKemInsiderCcaExperiment, kemIndCcaExperiment, hpkeAuthKemRed, horacle,
+    AuthKEM.toEffectiveKEM, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
+    pmf_norm, Function.comp_def, decHPKEAuthPub.decode_enc]
 
 /-- **Intermediate concrete single-shot Auth-mode HPKE Insider-`IND-CCA2` reduction bound**
 (fixed-instance advantage inequality, not an asymptotic `Negligible` security theorem; see `#18314`
@@ -544,7 +555,10 @@ theorem hpkeAuth_indCca2_adv_le
   have hBase := hpkeBase_indCca2_adv_le K.toEffectiveKEM (AuthKEM.toEffectiveKEM_correct hCorr)
     sampleSS sampleKN ks aead valid (hpkeAuthToBaseAdv pad A)
     (isQueryBounded_authToBase_choose pad A hQ₁) hEncEff
-    (fun sk c ss h => hSSLen _ sk _ ss h) hKnCap hKnSupp hPtLen
+    (fun sk c ss h => by
+      dsimp only [AuthKEM.toEffectiveKEM] at h
+      split_ifs at h
+      exact hSSLen _ sk _ ss h) hKnCap hKnSupp hPtLen
   simp only [Experiment.advantage,
     eval_hpkeAuthIndCca2Exp_eq_base K ks aead valid hPtLen A,
     eval_authKemInsiderCcaExp_eq_base K sampleSS ks aead valid ssLen pad A]
@@ -828,7 +842,8 @@ private theorem eval_authKemOutsiderAuthExp_false (K : AuthKEM) (sampleSS : Prob
     congrArg (PMF.bind _) (funext fun encOut => congrArg (PMF.bind _) (funext fun f => ?_)))
   split_ifs
   · simp
-  · simp only [runWith_norm, pmf_norm, take_encSilentOption_of_le (hSSLen f.enc kr.2 ksKey.1),
+  · simp only [runWith_norm, pmf_norm,
+      take_encSilentOption_of_le encBits (hSSLen f.enc kr.2 ksKey.1),
       (Decoder.option Decoder.bits).decode_enc]
     cases K.authDecap f.enc kr.2 ksKey.1 <;> simp
 

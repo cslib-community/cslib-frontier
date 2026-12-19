@@ -433,15 +433,12 @@ a neutral product `sk • pk = 0` with `none`; otherwise returns `some (p.encode
     (p.extractAndExpand dhBytes kemContext).length = p.nSecret :=
   labeledExpand_length (Option.some_get _).symm
 
-private theorem units_smul_eq_zero_iff (u : (ZMod q)ˣ) (x : G) : u • x = 0 ↔ x = 0 := by
-  refine ⟨fun h => ?_, fun h => by simp [h]⟩
-  simpa only [inv_smul_smul, smul_zero] using congrArg (u⁻¹ • ·) h
-
 private theorem dh_pkOfSk_of_g_ne_zero [DecidableEq G] (p : DHKEMParams q G) (hg : p.g ≠ 0)
     (sk₁ sk₂ : (ZMod q)ˣ) :
     p.dh sk₁ (p.pkOfSk sk₂) = some (p.encodeShared ((sk₁ * sk₂) • p.g)) := by
-  have hpk : sk₂ • p.g ≠ 0 := fun h => hg ((units_smul_eq_zero_iff sk₂ p.g).mp h)
-  have hsh : sk₁ • (sk₂ • p.g) ≠ 0 := fun h => hpk ((units_smul_eq_zero_iff sk₁ _).mp h)
+  have hpk : sk₂ • p.g ≠ 0 := by simpa only [smul_zero] using (MulAction.injective sk₂).ne hg
+  have hsh : sk₁ • (sk₂ • p.g) ≠ 0 := by
+    simpa only [smul_zero] using (MulAction.injective sk₁).ne hpk
   simp only [dh, pkOfSk, p.decode_encode, hpk, hsh, or_self, ↓reduceIte, mul_smul]
 
 /-- Base-mode `DHKEM.Encap(pkR)` parameterized by ephemeral scalar `skE : (ZMod q)ˣ`

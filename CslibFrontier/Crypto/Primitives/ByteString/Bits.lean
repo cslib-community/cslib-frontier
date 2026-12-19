@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.ByteString
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Strict Big-Endian Bit-to-Byte Decoding and ISO/IEC 7816-4 (`10*`) Padding
@@ -105,22 +106,6 @@ packs each 8-bit chunk via `Cslib.Crypto.bitsToFixedBytesBE`. -/
   let padded := bits ++ [true] ++ List.replicate (7 - bits.length % 8) false
   (bitsToFixedBytesBE (padded.length / 8) padded).toList
 
-private theorem replicate_false_cons_true_inj {k₁ k₂ : ℕ} {u₁ u₂ : List Bool}
-    (h : List.replicate k₁ false ++ true :: u₁ = List.replicate k₂ false ++ true :: u₂) :
-    k₁ = k₂ ∧ u₁ = u₂ := by
-  induction k₁ generalizing k₂ with
-  | zero =>
-    cases k₂ with
-    | zero => simpa using h
-    | succ k₂ => simp [List.replicate_succ] at h
-  | succ k₁ ih =>
-    cases k₂ with
-    | zero => simp [List.replicate_succ] at h
-    | succ k₂ =>
-      simp only [List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
-      obtain ⟨rfl, rfl⟩ := ih h
-      exact ⟨rfl, rfl⟩
-
 /-- `bitsToBytesISO` is injective across all bit strings, preventing trailing-bit collisions on
 arbitrary bit-string contexts. -/
 theorem bitsToBytesISO_injective : Function.Injective bitsToBytesISO := by
@@ -139,7 +124,7 @@ theorem bitsToBytesISO_injective : Function.Injective bitsToBytesISO := by
   have hrev := congrArg List.reverse hbits
   simp only [List.reverse_append, List.reverse_replicate, List.reverse_cons,
     List.nil_append, List.append_assoc, List.cons_append] at hrev
-  have ⟨_, hrevEq⟩ := replicate_false_cons_true_inj hrev
+  have ⟨_, hrevEq⟩ := List.replicate_not_append_cons_inj (a := true) hrev
   exact List.reverse_injective hrevEq
 
 end Cslib.Crypto
