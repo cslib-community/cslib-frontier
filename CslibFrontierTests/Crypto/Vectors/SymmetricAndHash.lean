@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Canright
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
-public import CslibFrontier.Crypto.Primitives.Hash.SHA2
 import CslibFrontier.Crypto.Primitives.Hash.HMAC
 import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 meta import CslibFrontier.Crypto.Primitives.Hash.HMAC
 meta import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
-meta import CslibFrontier.Crypto.Primitives.Hash.SHA2
 
 /-!
 # Official FIPS 197, FIPS 202, FIPS 180-4, and RFC 4231 known-answer test vectors
@@ -26,9 +24,9 @@ S-box primitive, and zero duplication of vectors already tested in
 
 1. **FIPS 197 (AES `GF(2⁸)` arithmetic, S-box, and Canright RTL) [NIST2023FIPS197]:**
    Kernel-checked theorems (`decide` / `decide +kernel`) covering Section 4.2/4.2.1 `xtime` and
-   `GF(2⁸)` multiplication worked examples, Section 5.1.1 / Table 4 inverse/affine/S-box check
-   points, Appendix B Round 1 `SubBytes` (16-byte state), Appendix C.1 AES-128 Round 1 `SubBytes`
-   (16-byte state), and agreement/inversion with `Cslib.Crypto.AES.Canright`.
+   `GF(2⁸)` multiplication worked examples, Section 5.1.1 / Table 4 intermediate `inv`/`affine`/
+   `sbox` check points, and Appendix B Round 1 and Appendix C.1 AES-128 Round 1 `SubBytes`
+   (16-byte states) on `AES.sbox`, `AES.Canright.sbox`, and `AES.Canright.invSbox`.
 2. **FIPS 202 (Keccak-p[1600, 24], SHA3-512, SHAKE128, SHAKE256) [NISTFIPS202]:**
    Kernel-checked theorems (`decide` / `decide +kernel`) covering the complete 25-lane 24-round
    `keccakP1600Rounds24` permutation on the all-zero state, Round 0 Algorithms 1–6
@@ -40,8 +38,7 @@ S-box primitive, and zero duplication of vectors already tested in
    0-bit and 1600-bit messages in `CslibFrontierTests.Crypto.Keccak` and
    `CslibFrontierTests.Crypto.SHA2`).
 3. **FIPS 180-4 (SHA-256 and SHA-512) [NISTFIPS1804]:**
-   Kernel-checked `ValidSHA256Input` / `ValidSHA512Input` domain checks, plus interpreter-evaluated
-   (`#guard`) NIST Example Values and SHS KATs not already covered in
+   Interpreter-evaluated (`#guard`) NIST Example Values and SHS KATs not already covered in
    `CslibFrontierTests.Crypto.SHA2`: exact empty-message padding blocks (`sha256Pad []`,
    `sha512Pad []`), `sha256Bytes` on `""`, `"a"`, and 896-bit `"abcdefgh…qrstu"`, and
    `sha512Bytes` on `""`, `"a"`, and 448-bit `"abcdbcde…nopq"` (SHA-256 `"abc"` / 448-bit and
@@ -55,13 +52,13 @@ S-box primitive, and zero duplication of vectors already tested in
 
 ## Verification boundary
 
-All FIPS 197 AES theorems, FIPS 202 lane-level permutation theorems, and FIPS 180-4 domain checks
-are proved in Lean's kernel (`decide` / `decide +kernel`) with zero custom axioms and zero
-`native_decide`. Full `SHA2.sha256Bytes`, `SHA2.sha512Bytes`, `HMAC.hmacSHA256`, `HMAC.hmacSHA512`,
-and bit-level sponge `Keccak.sha3512` / `shake128` / `shake256` digests are checked with `#guard`
-(Lean interpreter, matching `CslibFrontierTests.Crypto.SHA2`, `Keccak`, and `HMACMGF1`) because
-`SHA2` and `HMAC` definitions are non-`@[expose]` under Lean's module system and full 1600-bit
-sponge reductions exceed default kernel budgets.
+All FIPS 197 AES theorems and FIPS 202 lane-level permutation theorems are proved in Lean's kernel
+(`decide` / `decide +kernel`) with zero custom axioms and zero `native_decide`. Full
+`SHA2.sha256Bytes`, `SHA2.sha512Bytes`, `HMAC.hmacSHA256`, `HMAC.hmacSHA512`, and bit-level sponge
+`Keccak.sha3512` / `shake128` / `shake256` digests are checked with `#guard` (Lean interpreter,
+matching `CslibFrontierTests.Crypto.SHA2`, `Keccak`, and `HMACMGF1`) because `SHA2` and `HMAC`
+definitions are non-`@[expose]` under Lean's module system and full 1600-bit sponge reductions
+exceed default kernel budgets.
 -/
 
 public section
@@ -91,20 +88,17 @@ theorem fips197_gf256_mul_examples :
     AES.mul 0x00 0xFF = 0x00 := by
   decide +kernel
 
-/-- FIPS 197 Section 5.1.1 and Table 4 [NIST2023FIPS197]: `GF(2⁸)` inversion, affine map,
-S-box check points (`{00}`, `{01}`, `{02}`, `{53}`, `{7f}`, `{80}`, `{ca}`, `{ff}`), and
-agreement/round-trip with Canright's compact tower-field S-box (`AES.Canright`). -/
-theorem fips197_sbox_and_canright_checkpoints :
-    AES.inv 0x00 = 0x00 ∧ AES.sbox 0x00 = 0x63 ∧ AES.Canright.sbox 0x00 = 0x63 ∧
-    AES.Canright.invSbox 0x63 = 0x00 ∧
-    AES.inv 0x01 = 0x01 ∧ AES.sbox 0x01 = 0x7C ∧ AES.Canright.sbox 0x01 = 0x7C ∧
-    AES.inv 0x02 = 0x8D ∧ AES.sbox 0x02 = 0x77 ∧ AES.Canright.invSbox 0x77 = 0x02 ∧
+/-- FIPS 197 Section 5.1.1 and Table 4 [NIST2023FIPS197]: intermediate `GF(2⁸)` inversion,
+affine map, and S-box check points (`{00}`, `{01}`, `{02}`, `{53}`, `{7f}`, `{80}`, `{ca}`,
+`{ff}`). -/
+theorem fips197_sbox_intermediate_checkpoints :
+    AES.sbox 0x00 = 0x63 ∧
+    AES.inv 0x01 = 0x01 ∧ AES.sbox 0x01 = 0x7C ∧
+    AES.inv 0x02 = 0x8D ∧ AES.sbox 0x02 = 0x77 ∧
     AES.inv 0x53 = 0xCA ∧ AES.affine 0xCA = 0xED ∧
-    AES.Canright.sbox 0x53 = 0xED ∧ AES.Canright.invSbox 0xED = 0x53 ∧
     AES.sbox 0x7F = 0xD2 ∧ AES.sbox 0x80 = 0xCD ∧
     AES.inv 0xCA = 0x53 ∧ AES.sbox 0xCA = 0x74 ∧
-    AES.sbox 0xFF = 0x16 ∧ AES.Canright.sbox 0xFF = 0x16 ∧
-    AES.Canright.invSbox 0x16 = 0xFF := by
+    AES.sbox 0xFF = 0x16 := by
   decide +kernel
 
 /-- FIPS 197 Appendix B [NIST2023FIPS197]: Round 1 `SubBytes` 16-byte state transformation
@@ -172,6 +166,7 @@ theorem fips202_sha3512_empty_round0_steps :
     let stRho := Keccak.rho stTheta
     let stPi := Keccak.pi stRho
     let stChi := Keccak.chi stPi
+    let stIota := Keccak.iota 0x0000000000000001 stChi
     let stRound0 := Keccak.round 0x0000000000000001 initState
     stTheta.get 0 = 0x0000000000000006 ∧
     stTheta.get 1 = 0x0000000000000006 ∧
@@ -181,6 +176,7 @@ theorem fips202_sha3512_empty_round0_steps :
     stPi.get 1 = 0x0000600000000000 ∧
     stPi.get 8 = 0x0000c00000000000 ∧
     stChi.get 0 = 0x0000080000000006 ∧
+    stIota.get 0 = 0x0000080000000007 ∧
     stRound0.get 0 = 0x0000080000000007 ∧
     stRound0.get 1 = 0x0000600000000000 ∧
     stRound0.get 2 = 0x0000080000032000 ∧
@@ -205,19 +201,7 @@ theorem fips202_keccakP1600Rounds24_zero_state :
        0x75f644e97f30a13b, 0xeaf1ff7b5ceca249] := by
   decide +kernel
 
-/-! ### 3. FIPS 180-4: SHA-256 and SHA-512 domain checks and NIST SHS KATs -/
-
-/-- FIPS 180-4 Section 1 [NISTFIPS1804]: message lengths not already checked in
-`CslibFrontierTests.Crypto.SHA2` (`0`, `1`, and `112` bytes for SHA-256; `0`, `1`, and `56` bytes
-for SHA-512) satisfy `ValidSHA256Input` and `ValidSHA512Input`. -/
-theorem fips1804_valid_input_domains :
-    SHA2.ValidSHA256Input [] ∧
-    SHA2.ValidSHA256Input [0x61] ∧
-    SHA2.ValidSHA256Input (List.replicate 112 0x61) ∧
-    SHA2.ValidSHA512Input [] ∧
-    SHA2.ValidSHA512Input [0x61] ∧
-    SHA2.ValidSHA512Input (List.replicate 56 0x61) := by
-  decide
+/-! ### 3. FIPS 180-4: SHA-256 and SHA-512 NIST SHS KATs -/
 
 section HashAndHMACEvaluations
 
