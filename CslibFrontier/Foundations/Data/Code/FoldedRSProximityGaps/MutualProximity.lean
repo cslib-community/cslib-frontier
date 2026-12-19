@@ -219,7 +219,7 @@ theorem frs_mutual_list_bijection {F : Type*} [Field F] [DecidableEq F]
         obtain ⟨hzA, heq⟩ := Finset.mem_filter.mp hz
         refine Finset.mem_filter.mpr ⟨hzA, ?_⟩
         have hcn := congrArg (fun q : F[X] => q.coeff n0) heq
-        simpa only [evalPolyTuple, coeff_finset_sum, Polynomial.coeff_C_mul] using hcn
+        simpa only [evalPolyTuple, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul] using hcn
       exact (Nat.mul_le_mul_left qA (Finset.card_le_card hsub)).trans
         (card_filter_polyFamily_comb_eq_le Φ A hq _ _ ⟨b0, hbn0⟩)
     linarith
@@ -453,12 +453,9 @@ theorem frs_ood_unique_collapse {F : Type*} [Field F] [DecidableEq F]
         rw [Polynomial.mem_degreeLT, Polynomial.degree_eq_natDegree hfg_ne] at hm
         have hlt : (f - g).natDegree < k := by exact_mod_cast hm
         omega
-      have hsub : U.filter (fun ζ => f.eval ζ = g.eval ζ) ⊆
-          U.filter fun ζ => (f - g).eval ζ = 0 := fun ζ hζ => by
-        obtain ⟨hζU, hev⟩ := Finset.mem_filter.mp hζ
-        exact Finset.mem_filter.mpr ⟨hζU, by rw [Polynomial.eval_sub, sub_eq_zero]; exact hev⟩
       rw [one_mul]
-      exact ((Finset.card_le_card hsub).trans
-        (Polynomial.card_filter_eval_eq_zero_le hfg_ne U)).trans hfg_deg
+      exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hfg_ne fun ζ hζ => by
+        rw [Polynomial.eval_sub, sub_eq_zero]
+        exact (Finset.mem_filter.mp hζ).2).trans hfg_deg
 
 end Cslib.Code.FoldedRSProximityGaps

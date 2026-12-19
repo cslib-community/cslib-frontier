@@ -336,18 +336,9 @@ theorem point_sampling_injection_count {F : Type*} [Field F] (P : FRSParams F)
         have : vstar.val.val.natDegree < P.k := by exact_mod_cast hm
         omega
       let BadΩ := Finset.univ.filter (fun ω : Ω => vstar.val.val.eval (pt ω) = 0)
-      have hBad_le : BadΩ.card ≤ P.k - 1 := by
-        have himg_sub : BadΩ.image pt ⊆
-            (Finset.univ.image pt).filter (fun x : F => vstar.val.val.eval x = 0) := by
-          intro x hx
-          obtain ⟨ω, hω, rfl⟩ := Finset.mem_image.mp hx
-          exact Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem pt (Finset.mem_univ ω),
-            (Finset.mem_filter.mp hω).right⟩
-        calc BadΩ.card = (BadΩ.image pt).card := (Finset.card_image_of_injective _ hpt_inj).symm
-          _ ≤ ((Finset.univ.image pt).filter (fun x : F => vstar.val.val.eval x = 0)).card :=
-              Finset.card_le_card himg_sub
-          _ ≤ vstar.val.val.natDegree := Polynomial.card_filter_eval_eq_zero_le hv_ne0 _
-          _ ≤ P.k - 1 := hv_deg
+      have hBad_le : BadΩ.card ≤ P.k - 1 :=
+        (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hv_ne0
+          (Set.injOn_of_injective hpt_inj) fun _ hω => (Finset.mem_filter.mp hω).right).trans hv_deg
       have hGood_sub : Finset.univ \ BadΩ ⊆
           Finset.univ.filter (fun ω : Ω =>
             Module.finrank F (jointKer (Fin.cons ω J)) = d - (a + 1)) := by
