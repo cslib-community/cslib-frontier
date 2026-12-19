@@ -8,32 +8,30 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor
-public import CslibFrontier.Crypto.Computational.Falcon.QROM.FalconEUFCMA
+public import CslibFrontier.Crypto.Computational.Falcon.QROM.KeyConditioned
 
 /-!
-# FALCON Hash-and-Sign Security in the Quantum Random Oracle Model
+# FALCON QROM GPV Trapdoor and Key-Conditioned Reduction Components
 
-Umbrella module re-exporting the FALCON QROM formalization following [JacksonMiller2026]
-(*Bounding the Security of the FALCON Signature Scheme in the Quantum Random Oracle Model*,
-IACR ePrint 2026/3034 / `arXiv:2611.33666v2`, revised 2026-12-14):
+Umbrella module re-exporting the intermediate FALCON QROM components toward `#18367`, following
+[JacksonMiller2026] (*Bounding the Security of the FALCON Signature Scheme in the Quantum Random
+Oracle Model*, IACR ePrint 2026/3034 / `arXiv:2611.33666v2`, revised 2026-12-14):
 
 * `CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor`: infinite-domain
   `PreimageTrapdoor` abstraction, salted `Sign` vs `Sign⁺` rejection-sampling analysis
   (`tsum_tsub_saltReuse_saltResample`, `closeTo_saltReuse_saltResample_of_closeTo_tail`,
   `closeTo_iid_saltReuse_saltResample`), and key-conditioned expectation
   (`keyConditioned_expect_le`).
-* `CslibFrontier.Crypto.Computational.Falcon.QROM.FalconEUFCMA`: negacyclic `rotMatrix`
-  invertibility and NTRU unimodular kernel equivalence (`NTRUTrapdoor`,
-  `signingRelation_zero_iff_exists_coords`,
-  `falconVerificationMatrix_mulVec_eq_zero_iff_exists_coords`, `coords_unique`,
-  `exists_nonzero_coords_of_verify_collision`), single-target Hermite-form R-ISIS and NTRU learning
-  (`FalconRISISRelation`, `verify_eq_true_iff_exists_risis`, `falconRISISGame`,
-  `falconNTRUAdvantage`), axiom-free QROM reductions and Rényi sampler loss on canonical
-  `Cslib.Crypto.Falcon.verify` (`falcon_qrom_unconditional_le`,
-  `falcon_qrom_keyConditioned_unconditional_le`, `falcon_qrom_unconditional_keyAvg_le`,
-  `falcon_qrom_renyi_sampler_loss`), and certified concrete parameters
-  (`FalconQROMParams.{falcon512, falcon1024, jm26SL1, jm26SL45}`,
-  `falcon_qrom_concrete_bound_of_params`, `jm26_computational_threshold`).
+* `CslibFrontier.Crypto.Computational.Falcon.QROM.KeyConditioned`: converse and uniqueness of the
+  NTRU unimodular kernel lattice equivalence on canonical `Cslib.Crypto.Falcon.NTRUTrapdoor`
+  (`exists_q_mul_of_reduceHom_eq_zero`, `NTRUTrapdoor.signingRelation_zero_iff_exists_coords`,
+  `NTRUTrapdoor.falconVerificationMatrix_mulVec_eq_zero_iff_exists_coords`,
+  `NTRUTrapdoor.coords_unique`, `NTRUTrapdoor.exists_nonzero_coords_of_verify_collision`),
+  single-target Hermite-form R-ISIS and NTRU learning (`FalconRISISRelation`,
+  `verify_eq_true_iff_exists_risis`, `falconRISIS_iff_matrix_eq`, `falconNTRUAdvantage`),
+  single-stage good-key-conditioned QROM reduction on canonical `Cslib.Crypto.Falcon.verify`
+  (`falcon_qrom_keyConditioned_unconditional_le`), and computational threshold check
+  (`jm26_computational_threshold`).
 
 General scheme-independent foundations used by this directory live in their canonical homes:
 `CslibFrontier.Probability.Renyi.TrapdoorLoss`, `CslibFrontier.Crypto.Game.Renyi`,
