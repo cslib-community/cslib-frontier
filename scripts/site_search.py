@@ -168,7 +168,7 @@ def discover_guide_entries(docs: Path) -> tuple[list[tuple[str, str]], list[dict
 DROPIN_KIND_MAP = {
     alias: kind
     for kind, aliases in {
-        "Result": ("result", "results", "theorem"),
+        "Result": ("result", "results", "theorem", "standard", "standards"),
         "Guide": ("guide", "chapter", "tutorial"),
         "Class": ("class", "classes", "complexity-class", "separation", "inclusion"),
         "Assumption": ("assumption", "assumptions", "crypto-assumption", "hardness-assumption"),
@@ -223,6 +223,7 @@ def build_search_index(
     nav_items: list[tuple[str, str, str]],
     viz_results_data: dict | None,
     viz_textbooks_data: dict | None,
+    viz_standards_data: dict | None = None,
     class_info: dict[str, object],
     assumptions: list[dict[str, str]],
     guide_items: list[dict[str, str]],
@@ -297,6 +298,7 @@ def build_search_index(
     # 4. Drop-in `<subsite>/search-index.json` files (used by `/maps/`, `/playground/`, etc.)
     dropin_class_titles: set[str] = set()
     dropin_assumption_titles: set[str] = set()
+    dropin_standard_urls: set[str] = set()
     for idx_file in sorted(docs.glob("*/search-index.json")):
         default_kind = SUBSITE_KINDS.get(idx_file.parent.name, "Page")
         for row in read_search_rows(idx_file):
@@ -311,6 +313,9 @@ def build_search_index(
                 dropin_class_titles.update((row_title, base_class_label(row_title)))
             elif canonical_kind == "Assumption":
                 dropin_assumption_titles.add(row_title)
+            added_url = items[-1]["url"]
+            if added_url.startswith("viz/standards.html#"):
+                dropin_standard_urls.add(added_url)
 
     # 5. Sibling pages in `maps/` and `playground/` (fallback when no search-index.json entry)
     for sub, kind in (("maps", "Map"), ("playground", "Playground")):
@@ -384,6 +389,38 @@ def build_search_index(
         subtitle = " · ".join(p for p in (topic, src_label) if p)
         short_thms = " ".join(n.rsplit(".", 1)[-1] for n in thm_names[:4])
         add(title, "Result", subtitle, target_url, f"{rid} {' '.join(bib_keys)} {short_thms}")
+
+    # 8b. Formalized cryptographic standards (`viz/standards.html`)
+    if viz_standards_data and doc_exists(docs, "viz/standards.html"):
+        std_rows = viz_standards_data.get("standards", {}).get("standards", [])
+        for s in object_rows(std_rows):
+            sid = str(s.get("id", "")).strip()
+            spec_id = str(s.get("spec_id", "")).strip() or sid
+            prim = str(s.get("primitive", "")).strip()
+            body_lbl = str(s.get("body_label", "") or s.get("body", "")).strip()
+            badges = [str(b) for b in (s.get("badges") or []) if b]
+            mods = [str(m).rsplit(".", 1)[-1] for m in (s.get("modules") or [])[:5] if m]
+            decls = [
+                str(d[0]) for d in (s.get("decls") or [])[:4]
+                if isinstance(d, list) and d and d[0]
+            ]
+            if not sid:
+                continue
+            std_url = f"viz/standards.html#s={quote(sid, safe='')}"
+            if std_url in dropin_standard_urls:
+                continue
+            title = f"{spec_id} — {prim}" if prim else spec_id
+            sub_parts = [body_lbl, prim]
+            if badges:
+                sub_parts.append(", ".join(badges[:4]))
+            add(
+                title,
+                "Result",
+                " · ".join(p for p in sub_parts if p),
+                std_url,
+                f"standard {s.get('body', '')} {spec_id} {s.get('title', '')} "
+                f"{' '.join(mods)} {' '.join(decls)} {s.get('assumptions_text', '')}",
+            )
 
     # 9. Textbook audit entries
     if viz_textbooks_data and doc_exists(docs, "viz/textbooks.html"):

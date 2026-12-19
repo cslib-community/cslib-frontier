@@ -1808,6 +1808,7 @@ def site_nav_items(docs: Path) -> list[tuple[str, str, str]]:
         ("guide", "Guide", "guide/"),
         ("results", "Results", "viz/results.html"),
         ("textbooks", "Textbooks", "viz/textbooks.html"),
+        ("standards", "Standards", "viz/standards.html"),
         ("crypto-graph", "Crypto Graph", "viz/crypto-graph.html"),
         ("classes", "Classes", "class-inclusions/"),
         ("maps", "Maps", "maps/"),
@@ -1832,6 +1833,8 @@ def active_nav_key(rel_page: str) -> str:
         return "results"
     if rel_page == "viz/textbooks.html":
         return "textbooks"
+    if rel_page == "viz/standards.html":
+        return "standards"
     if rel_page == "viz/crypto-graph.html":
         return "crypto-graph"
     if rel_page.startswith("class-inclusions/"):
@@ -2053,6 +2056,7 @@ def collect_site_metrics(
     viz_index_data: dict | None,
     viz_results_data: dict | None,
     viz_textbooks_data: dict | None,
+    viz_standards_data: dict | None = None,
     class_info: dict[str, object],
     assumptions: list[dict[str, str]],
     bib_keys: set[str],
@@ -2129,6 +2133,29 @@ def collect_site_metrics(
                     if cls_val.startswith("Covered"):
                         audited_covered += 1
 
+    standards_count = 0
+    standards_foundations = 0
+    standards_test_vectors = 0
+    standards_security_proofs = 0
+    if viz_standards_data:
+        sp = viz_standards_data.get("standards") or {}
+        if isinstance(sp, dict):
+            slist = sp.get("standards")
+            if isinstance(slist, list):
+                for s in slist:
+                    if not isinstance(s, dict):
+                        continue
+                    bs = s.get("badges") or []
+                    is_foundations = bool(s.get("foundations_only")) or ("Foundations only" in bs)
+                    if is_foundations:
+                        standards_foundations += 1
+                        continue
+                    standards_count += 1
+                    if "Test Vectors" in bs:
+                        standards_test_vectors += 1
+                    if "Security Proof" in bs:
+                        standards_security_proofs += 1
+
     std_assumptions = sum(1 for a in assumptions if a["status"] == "standard")
     return {
         "sha": sha,
@@ -2142,6 +2169,10 @@ def collect_site_metrics(
         "audited_total": audited_total,
         "audited_formalizable": audited_formalizable,
         "audited_covered": audited_covered,
+        "standards_count": standards_count,
+        "standards_foundations": standards_foundations,
+        "standards_test_vectors": standards_test_vectors,
+        "standards_security_proofs": standards_security_proofs,
         "class_count": len(class_info.get("classes", [])),  # type: ignore[arg-type]
         "class_theorems": len(class_info.get("theorems", [])),  # type: ignore[arg-type]
         "assumptions_count": len(assumptions),
@@ -2187,6 +2218,7 @@ def render_homepage(
         ctas.append('<a class="csf-btn csf-btn-primary" href="guide/">Read the Guide</a>')
     for url, label in (
         ("viz/results.html", "Explore Results"),
+        ("viz/standards.html", "Crypto Standards"),
         ("class-inclusions/", "Complexity Classes"),
         ("maps/", "Domain Maps"),
         ("playground/", "Playgrounds"),
@@ -2245,6 +2277,19 @@ def render_homepage(
             sub,
             "viz/results.html",
         )
+    if int(metrics.get("standards_count") or 0):  # type: ignore[arg-type]
+        stv = int(metrics.get("standards_test_vectors") or 0)  # type: ignore[arg-type]
+        ssp = int(metrics.get("standards_security_proofs") or 0)  # type: ignore[arg-type]
+        sfo = int(metrics.get("standards_foundations") or 0)  # type: ignore[arg-type]
+        std_sub = f"{stv} test vectors · {ssp} security proofs"
+        if sfo:
+            std_sub += f" · {sfo} foundations-only"
+        add_metric(
+            fmt_int(int(metrics["standards_count"])),  # type: ignore[arg-type]
+            "Cryptographic standards",
+            std_sub,
+            "viz/standards.html",
+        )
     if int(metrics["class_count"]):  # type: ignore[arg-type]
         ct = int(metrics["class_theorems"])  # type: ignore[arg-type]
         add_metric(
@@ -2283,17 +2328,31 @@ def render_homepage(
             "and fixed-point logic.",
             guide_links,
         ))
-    if doc_exists(docs, "viz/results.html") or doc_exists(docs, "viz/textbooks.html"):
+    if (
+        doc_exists(docs, "viz/results.html")
+        or doc_exists(docs, "viz/textbooks.html")
+        or doc_exists(docs, "viz/standards.html")
+    ):
+        has_standards = doc_exists(docs, "viz/standards.html")
         track_cards.append(card(
             "--csf-s2",
-            "Explore Results & Books",
-            "viz/results.html" if doc_exists(docs, "viz/results.html") else "viz/textbooks.html",
+            "Explore Results, Books & Standards" if has_standards else "Explore Results & Books",
+            (
+                "viz/results.html" if doc_exists(docs, "viz/results.html")
+                else "viz/standards.html" if has_standards
+                else "viz/textbooks.html"
+            ),
             "Inspect registered theorems alongside their source citations, explicit scope notes, "
             "and transitive declaration cones, or track chapter-by-chapter formalization status "
-            "against Arora–Barak and Goldreich.",
+            + (
+                "across textbooks and browse IETF/CFRG, NIST, and C2SP cryptographic standards."
+                if has_standards
+                else "across textbooks."
+            ),
             [
                 ("viz/results.html", "Registered results"),
                 ("viz/textbooks.html", "Textbook coverage"),
+                ("viz/standards.html", "Crypto standards"),
                 ("references.html", "Bibliography"),
             ],
         ))
@@ -2545,6 +2604,7 @@ def build_site_shell(
     viz_index_data = extract_embedded_json(docs / "viz/index.html")
     viz_results_data = extract_embedded_json(docs / "viz/results.html")
     viz_textbooks_data = extract_embedded_json(docs / "viz/textbooks.html")
+    viz_standards_data = extract_embedded_json(docs / "viz/standards.html")
     class_info = parse_class_inclusions(docs)
     assumptions = parse_assumptions_inventory(repo, docs, decl_links, anchor_cache)
     guide_chapters, guide_items = discover_guide_entries(docs)
@@ -2556,6 +2616,7 @@ def build_site_shell(
         viz_index_data=viz_index_data,
         viz_results_data=viz_results_data,
         viz_textbooks_data=viz_textbooks_data,
+        viz_standards_data=viz_standards_data,
         class_info=class_info,
         assumptions=assumptions,
         bib_keys=bib_keys,
@@ -2592,6 +2653,7 @@ def build_site_shell(
         nav_items=nav_items,
         viz_results_data=viz_results_data,
         viz_textbooks_data=viz_textbooks_data,
+        viz_standards_data=viz_standards_data,
         class_info=class_info,
         assumptions=assumptions,
         guide_items=guide_items,
