@@ -108,6 +108,76 @@ private theorem disjoint_writes_of_all {T K V : Type*} [DecidableEq T] [Decidabl
   simp only [beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at h2
   exact hne h2
 
+private theorem idx_lt_len {α : Type*} {l : List α} {i : ℕ} {a : α}
+    (h : l[i]? = some a) : i < l.length := by
+  by_contra hge
+  rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at h
+  cases h
+
+/-- Shared decidable checker discharging `IsSnapshotIsolation` for a finite `Fin n`-indexed
+history with `finVerOrder` and pairwise disjoint write sets. -/
+private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
+    {ev : List (TxnEvent (Fin n) (Fin m) ℕ)} (snap : Fin n → ℕ)
+    (howner : ∀ t : Fin n, (TxnHistory.mk ev finVerOrder).Committed t →
+      ∃ e, ev[snap t]? = some e ∧ e.tx = t)
+    (hdisj : ev.all (fun e₁ => ev.all fun e₂ =>
+      match e₁, e₂ with
+      | .write t₁ k₁ _, .write t₂ k₂ _ => if decide (k₁ = k₂) then decide (t₁ = t₂) else true
+      | _, _ => true) = true)
+    (hle : (List.range ev.length).all (fun i =>
+      match ev[i]? with
+      | some (.read tx _ _ _) => decide (snap tx ≤ i)
+      | _ => true) = true)
+    (hread : ∀ (t : Fin n) (r : ℕ) (k : Fin m) (w : Fin n) (v : ℕ),
+      (TxnHistory.mk ev finVerOrder).Committed t →
+      ev[r]? = some (.read t k (.written w) v) → w ≠ t →
+      ∃ c_w, (TxnHistory.mk ev finVerOrder).commitPos w = some c_w ∧
+        c_w < snap t ∧ (TxnHistory.mk ev finVerOrder).FinalWriteVal w k v)
+    (hlatest : (List.range ev.length).all (fun r =>
+      match ev[r]? with
+      | some (.read t k ver _) =>
+        if ver == .written t then true else
+          (List.range ev.length).all fun j =>
+            match ev[j]? with
+            | some (.write w kw _) =>
+              if kw == k then
+                match (TxnHistory.mk ev finVerOrder).commitPos w with
+                | some cw =>
+                  if cw < snap t then decide (¬ finVerRank ver < finVerRank (.written w)) else true
+                | none => true
+              else true
+            | _ => true
+      | _ => true) = true) :
+    IsSnapshotIsolation (TxnHistory.mk ev finVerOrder) := by
+  have hdisj' : ∀ {t₁ t₂ : Fin n} {k : Fin m}, t₁ ≠ t₂ →
+      (TxnHistory.mk ev finVerOrder).WritesKey t₁ k →
+      (TxnHistory.mk ev finVerOrder).WritesKey t₂ k → False := by
+    intro t₁ t₂ k hne ⟨_, v₁, hi⟩ ⟨_, v₂, hj⟩
+    have h1 := List.all_eq_true.mp hdisj (.write t₁ k v₁) (List.mem_of_getElem? hi)
+    have h2 := List.all_eq_true.mp h1 (.write t₂ k v₂) (List.mem_of_getElem? hj)
+    simp only [decide_true, ↓reduceIte, decide_eq_true_eq] at h2
+    exact hne h2
+  refine ⟨snap, ⟨howner, ?_, ?_, hread, ?_, ?_⟩⟩
+  · intro t r k ver v _ hr
+    have hm := List.all_eq_true.mp hle r (List.mem_range.mpr (idx_lt_len hr))
+    simp only [hr, decide_eq_true_eq] at hm
+    exact hm
+  · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
+    have hne : t₁ ≠ t₂ := fun h => by
+      subst h
+      rw [hc₁] at hc₂
+      cases hc₂
+      omega
+    exact (hdisj' hne hw₁ hw₂).elim
+  · intro t r k ver v w c_w _ hr hself ⟨j, v', hj⟩ hc_w hlt
+    have hm := List.all_eq_true.mp hlatest r (List.mem_range.mpr (idx_lt_len hr))
+    simp only [hr, beq_iff_eq, hself, ↓reduceIte] at hm
+    have hm' := List.all_eq_true.mp hm j (List.mem_range.mpr (idx_lt_len hj))
+    simp only [hj, ↓reduceIte, hc_w, hlt, decide_eq_true_eq] at hm'
+    exact hm'
+  · intro k t₁ t₂ _ _ hne hw₁ hw₂ _ _
+    exact (hdisj' hne hw₁ hw₂).elim
+
 /-! ### 1. Lost Update (`P4`): Read Committed but not Snapshot Isolation -/
 
 /-- Lost Update (`P4`) history on 2 transactions and 1 key: both transactions read `.init` (`0`),
@@ -182,48 +252,18 @@ theorem writeSkewHistory_disjoint_writes {t₁ t₂ : Fin 2} {k : Fin 2}
 
 /-- `writeSkewHistory` satisfies operational Snapshot Isolation. -/
 theorem writeSkewHistory_snapshotIsolation : IsSnapshotIsolation writeSkewHistory := by
-  refine ⟨fun t => t.val, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine snapshotIsolation_of_disjoint_check (fun t : Fin 2 => t.val) ?_ (by decide) (by decide)
+    ?_ (by decide)
   · intro t _
     match t with
     | ⟨0, _⟩ => exact ⟨.read 0 0 .init 1, rfl, rfl⟩
     | ⟨1, _⟩ => exact ⟨.read 1 0 .init 1, rfl, rfl⟩
-  · intro t r k ver v _ hr
-    have hchk : (List.range writeSkewHistory.events.length).all (fun i =>
-        match writeSkewHistory.events[i]? with
-        | some (.read tx _ _ _) => decide (tx.val ≤ i)
-        | _ => true) = true := by decide
-    have hr_lt : r < writeSkewHistory.events.length := by
-      by_contra h
-      rw [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hr
-      cases hr
-    have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr hr_lt)
-    simp only [hr, decide_eq_true_eq] at hm
-    exact hm
-  · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
-    have hne : t₁ ≠ t₂ := fun h => by
-      subst h
-      rw [hc₁] at hc₂
-      cases hc₂
-      omega
-    exact (writeSkewHistory_disjoint_writes hne hw₁ hw₂).elim
   · intro t r k w v _ hr _
     have hno : writeSkewHistory.events.all
         (fun e => match e with | .read _ _ (.written _) _ => false | _ => true) = true := by
       decide
     have hm := List.all_eq_true.mp hno (.read t k (.written w) v) (List.mem_of_getElem? hr)
-    simp at hm
-  · intro t r k ver v w c_w _ _ _ _ hc_w hlt
-    match w with
-    | 0 =>
-      have hc0 : writeSkewHistory.commitPos 0 = some 6 := by decide
-      rw [hc0, Option.some.injEq] at hc_w
-      omega
-    | 1 =>
-      have hc1 : writeSkewHistory.commitPos 1 = some 7 := by decide
-      rw [hc1, Option.some.injEq] at hc_w
-      omega
-  · intro k t₁ t₂ _ _ hne hw₁ hw₂ _ _
-    exact (writeSkewHistory_disjoint_writes hne hw₁ hw₂).elim
+    cases hm
 
 /-- `writeSkewHistory` exhibits the 2-cycle `0 —rw→ 1 —rw→ 0`. -/
 theorem writeSkewHistory_rw_cycle :
@@ -280,88 +320,18 @@ theorem readOnlyAnomalyHistory_readOnly (k : Fin 2) :
   have hm := List.all_eq_true.mp hno (.write 2 k v) (List.mem_of_getElem? hi)
   simp at hm
 
-private def roSnap : Fin 3 → ℕ
-  | 0 => 0
-  | 1 => 1
-  | 2 => 5
-
-private theorem readOnlyAnomalyHistory_read_latest
-    (t : Fin 3) (r : ℕ) (k : Fin 2) (ver : Version (Fin 3)) (v : ℕ) (w : Fin 3) (c_w : ℕ)
-    (hr : readOnlyAnomalyHistory.events[r]? = some (.read t k ver v))
-    (hw : readOnlyAnomalyHistory.WritesKey w k)
-    (hc_w : readOnlyAnomalyHistory.commitPos w = some c_w)
-    (hlt : c_w < roSnap t) :
-    ¬ readOnlyAnomalyHistory.verOrder k ver (.written w) := by
-  match w with
-  | 0 =>
-    have hc0 : readOnlyAnomalyHistory.commitPos 0 = some 4 := by decide
-    rw [hc0, Option.some.injEq] at hc_w
-    have ht2 : t = 2 := by
-      match t with
-      | 0 | 1 =>
-        simp only [roSnap] at hlt
-        omega
-      | 2 => rfl
-    subst ht2
-    have hchk : readOnlyAnomalyHistory.events.all (fun e =>
-        match e with
-        | .read 2 key version _ => decide ((key = 0 ∧ version = .init) ∨
-            (key = 1 ∧ version = .written 0))
-        | _ => true) = true := by decide
-    have hm := List.all_eq_true.mp hchk (.read 2 k ver v) (List.mem_of_getElem? hr)
-    simp only [decide_eq_true_eq] at hm
-    rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · rcases hw with ⟨_, v', hi⟩
-      have hno : readOnlyAnomalyHistory.events.all
-          (fun e => match e with | .write 0 0 _ => false | _ => true) = true := by decide
-      have hm' := List.all_eq_true.mp hno (.write 0 0 v') (List.mem_of_getElem? hi)
-      simp at hm'
-    · exact Nat.lt_irrefl _
-  | 1 =>
-    have hc1 : readOnlyAnomalyHistory.commitPos 1 = some 9 := by decide
-    rw [hc1, Option.some.injEq] at hc_w
-    match t with
-    | 0 | 1 | 2 =>
-      simp only [roSnap] at hlt
-      omega
-  | 2 =>
-    have hc2 : readOnlyAnomalyHistory.commitPos 2 = some 7 := by decide
-    rw [hc2, Option.some.injEq] at hc_w
-    match t with
-    | 0 | 1 | 2 =>
-      simp only [roSnap] at hlt
-      omega
-
 /-- `readOnlyAnomalyHistory` satisfies operational Snapshot Isolation. -/
 theorem readOnlyAnomalyHistory_snapshotIsolation : IsSnapshotIsolation readOnlyAnomalyHistory := by
-  have hdisj : ∀ {t₁ t₂ : Fin 3} {k : Fin 2}, t₁ ≠ t₂ →
-      readOnlyAnomalyHistory.WritesKey t₁ k → readOnlyAnomalyHistory.WritesKey t₂ k → False :=
-    fun hne hw₁ hw₂ => disjoint_writes_of_all (by decide) hne hw₁ hw₂
-  refine ⟨roSnap, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  let snap : Fin 3 → ℕ
+    | 0 => 0
+    | 1 => 1
+    | 2 => 5
+  refine snapshotIsolation_of_disjoint_check snap ?_ (by decide) (by decide) ?_ (by decide)
   · intro t _
     match t with
     | ⟨0, _⟩ => exact ⟨.read 0 1 .init 0, rfl, rfl⟩
     | ⟨1, _⟩ => exact ⟨.read 1 0 .init 0, rfl, rfl⟩
     | ⟨2, _⟩ => exact ⟨.read 2 0 .init 0, rfl, rfl⟩
-  · intro t r k ver v _ hr
-    have hchk : (List.range readOnlyAnomalyHistory.events.length).all (fun i =>
-        match readOnlyAnomalyHistory.events[i]? with
-        | some (.read tx _ _ _) => decide (roSnap tx ≤ i)
-        | _ => true) = true := by decide
-    have hr_lt : r < readOnlyAnomalyHistory.events.length := by
-      by_contra h
-      rw [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hr
-      cases hr
-    have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr hr_lt)
-    simp only [hr, decide_eq_true_eq] at hm
-    exact hm
-  · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
-    have hne : t₁ ≠ t₂ := fun h => by
-      subst h
-      rw [hc₁] at hc₂
-      cases hc₂
-      omega
-    exact (hdisj hne hw₁ hw₂).elim
   · intro t r k w v _ hr _
     have hchk : readOnlyAnomalyHistory.events.all (fun e =>
         match e with
@@ -375,17 +345,10 @@ theorem readOnlyAnomalyHistory_snapshotIsolation : IsSnapshotIsolation readOnlyA
         match readOnlyAnomalyHistory.events[i]? with
         | some (.write 0 1 _) => decide (i ≤ 3)
         | _ => true) = true := by decide
-    have hj_lt : j < readOnlyAnomalyHistory.events.length := by
-      by_contra h
-      rw [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hj
-      cases hj
-    have hm' := List.all_eq_true.mp hfin j (List.mem_range.mpr hj_lt)
-    simp only [hj, decide_eq_true_eq] at hm'
+    have hj' : readOnlyAnomalyHistory.events[j]? = some (.write 0 1 v') := hj
+    have hm' := List.all_eq_true.mp hfin j (List.mem_range.mpr (idx_lt_len hj'))
+    simp only [hj', decide_eq_true_eq] at hm'
     exact hm'
-  · intro t r k ver v w c_w _ hr _ hw hc_w hlt
-    exact readOnlyAnomalyHistory_read_latest t r k ver v w c_w hr hw hc_w hlt
-  · intro k t₁ t₂ _ _ hne hw₁ hw₂ _ _
-    exact (hdisj hne hw₁ hw₂).elim
 
 /-- **Fekete Read-Only Anomaly under Snapshot Isolation** ([FeketeEtAl2005]): there exists a
 finite well-formed 3-transaction Snapshot Isolation history containing a committed read-only
