@@ -51,7 +51,7 @@ register_result "graph-pigeonhole-sigma-pi-sigma-pi-size" where
   sources := [
     { paper := AlekseevGryaznovItsyksonPitassiRobereTzameret2026,
       theorem := "Theorem 7.5",
-      locator := "ECCC TR26-316, Section 7.2, Theorem 7.5 (p. 53)" }
+      locator := "ECCC TR26-316, Section 7.2, Theorem 7.5 (pp. 53–54)" }
   ]
   theorems := [
     Cslib.Logic.PL.SemanticPC.eventually_exp_le_ncard_topProductTerms_graphPigeonhole,
@@ -74,12 +74,17 @@ register_result "graph-pigeonhole-sigma-pi-sigma-pi-size" where
     (1 / 4) exp (n / (2048 w (4096 Δ) ^ w)) ≤ (topProductTerms π).ncard \
     (exp_le_ncard_topProductTerms_graphPigeonhole). Theorem 7.5's second paragraph (soundness \
     only on the padded hole domain Ω_{F₀} for PHP'(G)) is used internally via nDivisionPoints \
-    in the proof rather than exported as a separate public theorem. Choosing B = ⌊n / 32⌋ - 1 \
-    and k = ⌊n / 256⌋ (exploiting c s / 2 = n / 32 on the padded n-division Fin n × Fin (4 * Δ), \
-    instead of the report's B₀ = ⌊s / 32⌋ and k = ⌊s / 512⌋) yields base O(Δ) rather than \
-    O(Δ ^ 2) and directly implies the report's asymptotic form \
-    (1 / 4) exp (c₀ n / (w Δ (C₀ Δ ^ 2) ^ w)) for 1 ≤ w ≤ ln n / ln ln n \
-    (eventually_exp_le_ncard_topProductTerms_graphPigeonhole)."
+    in the proof rather than exported as a separate public theorem. In TR26-316, the printed \
+    statement of Theorem 7.5 on p. 53 has linear-base denominator w Δ (C₀ Δ) ^ w, whereas the \
+    estimates at the end of its proof on p. 54 (from choosing B₀ = ⌊s / 32⌋ and k = ⌊s / 512⌋) \
+    and the invocation on p. 59 use the weaker square-base denominator w Δ (C₀ Δ ^ 2) ^ w. \
+    Choosing B = ⌊n / 32⌋ - 1 and k = ⌊n / 256⌋ (exploiting c s / 2 = n / 32 on the padded \
+    n-division Fin n × Fin (4 * Δ)) proves the explicit linear-base bound \
+    (1 / 4) exp (n / (2048 w (4096 Δ) ^ w)) (dropping the outer Δ factor), which directly implies \
+    the printed p. 53 linear-base asymptotic statement \
+    (1 / 4) exp (c₀ n / (w Δ (C₀ Δ) ^ w)) for 1 ≤ w ≤ ln n / ln ln n \
+    (eventually_exp_le_ncard_topProductTerms_graphPigeonhole) and a fortiori the p. 54 / p. 59 \
+    square-base estimate."
 
 register_result "weak-pigeonhole-sigma-pi-sigma-pi-size" where
   title := "Alekseev et al.: sparsification and quasi-polynomial lower bound for semantic ΣΠΣΠ-PC \
@@ -120,8 +125,10 @@ register_result "weak-pigeonhole-sigma-pi-sigma-pi-size" where
     Ω_G). Theorem 7.14 \
     (eventually_exp_le_max_sigmaPiSigmaPi_pigeonhole) proves exp (γ (ln n) ^ 2 / ln ln n) ≤ \
     max (topProductTerms π).ncard (bottomMonomials π).ncard for every fixed 0 < γ < 1 and all \
-    sufficiently large n, strictly covering the report's 0 < γ < 1 / 2 because Theorem 7.5 here \
-    has base O(Δ) rather than O(Δ ^ 2)."
+    sufficiently large n, strictly covering p. 59's 0 < γ < 1 / 2 because Theorem 7.14 on p. 59 \
+    invokes the p. 54 square-base estimate w Δ (C₀ Δ ^ 2) ^ w, whereas our explicit Theorem 7.5 \
+    achieves the linear-base bound 2048 w (4096 Δ) ^ w (matching the printed p. 53 statement and \
+    dropping the outer Δ factor)."
 
 register_result "weak-pigeonhole-res-log-size" where
   title := "Alekseev et al.: simulation of Res(log) by semantic ΣΠΣΠ-PC and quasi-polynomial \

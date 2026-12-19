@@ -60,9 +60,12 @@ large `n`, every semantic `ΣΠΣΠ`-PC refutation `π` of `PHP^{2n}_n` satisfie
   products of variables (monomials) computing those bottom gates has size at least this maximum;
   arbitrary circuit DAGs or bottom gates allowing negated literals can represent a `2 ^ k`-monomial
   polynomial in `O(k)` size and are not covered by this count alone.
-* **Sharper exponent range.** Because `exp_le_ncard_topProductTerms_graphPigeonhole` has base
-  `O(Δ)` rather than `O(Δ ^ 2)` in the exponent denominator, Theorem 7.14 holds for every
-  `0 < γ < 1` (strictly covering the report's `0 < γ < 1 / 2`).
+* **Sharper exponent range.** In TR26-316, the printed statement of Theorem 7.5 on p. 53 has linear
+  base `w Δ (C₀ Δ) ^ w`, whereas the estimates at the end of its proof on p. 54 and the invocation
+  in Theorem 7.14 on p. 59 use the weaker square base `w Δ (C₀ Δ ^ 2) ^ w` (yielding `0 < γ < 1/2`).
+  Because `exp_le_ncard_topProductTerms_graphPigeonhole` proves the linear-base bound
+  `n / (2048 w (4096 Δ) ^ w)` (matching p. 53 and dropping the outer `Δ` factor), Theorem 7.14 here
+  holds for every `0 < γ < 1` (strictly covering p. 59's `0 < γ < 1 / 2`).
 
 ## Main definitions
 

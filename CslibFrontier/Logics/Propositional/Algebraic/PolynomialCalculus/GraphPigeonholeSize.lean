@@ -39,11 +39,15 @@ left cluster with its single pigeon axiom of degree at most `2 Δ`, and partial 
 standard modulo the `n`-division ideal.
 
 With `s = n / (4 Δ)` and `c = Δ / 4`, we have `c s / 2 = n / 32`, independent of `Δ`. Choosing
-`B = ⌊n / 32⌋ - 1`, `k = ⌊n / 256⌋`, and `r = ⌊n / (256 w)⌋` yields the explicit bound
+`B = ⌊n / 32⌋ - 1`, `k = ⌊n / 256⌋`, and `r = ⌊n / (256 w)⌋` yields the explicit linear-base bound
 `S(π) ≥ (1 / 4) exp (n / (2048 w (4096 Δ) ^ w))`
-(`Cslib.Logic.PL.SemanticPC.exp_le_ncard_topProductTerms_graphPigeonhole`), which is sharper in
-its dependence on `Δ` than the report's `(1 / 4) exp (c₀ n / (w Δ (C₀ Δ ^ 2) ^ w))` and directly
-implies the report's Theorem 7.5 (`eventually_exp_le_ncard_topProductTerms_graphPigeonhole`).
+(`Cslib.Logic.PL.SemanticPC.exp_le_ncard_topProductTerms_graphPigeonhole`). In TR26-316, the
+printed statement of Theorem 7.5 on p. 53 has denominator `w Δ (C₀ Δ) ^ w`, whereas the estimates
+at the end of its proof on p. 54 (and its invocation in Theorem 7.14 on p. 59) give the weaker
+square-base denominator `w Δ (C₀ Δ ^ 2) ^ w` from choosing `B₀ = ⌊s / 32⌋` and `k = ⌊s / 512⌋`.
+Our explicit bound drops the outer `Δ` factor and directly implies the printed p. 53 linear-base
+asymptotic statement (`eventually_exp_le_ncard_topProductTerms_graphPigeonhole`, and a fortiori
+the p. 54 / p. 59 square-base estimate).
 
 ## Main definitions
 
@@ -64,16 +68,16 @@ implies the report's Theorem 7.5 (`eventually_exp_le_ncard_topProductTerms_graph
 * `Cslib.Logic.PL.SemanticPC.finrank_range_expansionOperator_graphPHPCluster_ge`: Theorem 5.4
   expansion-operator rank lower bound instantiated for `PHP(G)`.
 * `Cslib.Logic.PL.SemanticPC.exp_le_ncard_topProductTerms_graphPigeonhole`: explicit form of
-  Theorem 7.5 with sharp `Δ ^ w` denominator.
-* `Cslib.Logic.PL.SemanticPC.eventually_exp_le_ncard_topProductTerms_graphPigeonhole`: Theorem 7.5
-  of TR26-316 in its asymptotic form for `1 ≤ w ≤ ln n / ln ln n`.
+  Theorem 7.5 with linear-base `(4096 Δ) ^ w` denominator (dropping the outer `Δ` factor).
+* `Cslib.Logic.PL.SemanticPC.eventually_exp_le_ncard_topProductTerms_graphPigeonhole`: asymptotic
+  form matching the printed p. 53 statement of Theorem 7.5 for `1 ≤ w ≤ ln n / ln ln n`.
 
 ## References
 
 * [Y. Alekseev, S. Gryaznov, D. Itsykson, T. Pitassi, R. Robere, I. Tzameret, *Hard instances for
   strong semantic proof systems: CNFs for depth-four PC and deep instances for
   AC⁰[2]-Frege*][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], Section 7.2, Theorem 7.5
-  (p. 53)
+  (pp. 53–54)
 -/
 
 public section
@@ -658,11 +662,13 @@ theorem exp_le_ncard_topProductTerms_graphPigeonhole {n Δ w t : ℕ}
       (Nat.cast_le.2 (ncard_topProductClasses_pullback_le _ φ π))
       (by positivity))))
 
-/-- **Theorem 7.5** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026] (asymptotic form).
-There are absolute constants `c₀, C₀ > 0` such that for all sufficiently large `n`, every graph
-`G` satisfying Lemma 7.4 (`IsSparseBoundaryExpander G ⌈24 ln (2 n)⌉`), and every integer
-`1 ≤ w ≤ ln n / ln ln n`, every semantic `ΣΠΣΠ[w]`-PC refutation `π` of `PHP(G)` satisfies
-`S(π) ≥ (1 / 4) exp (c₀ n / (w Δ (C₀ Δ ^ 2) ^ w))`. -/
+/-- **Theorem 7.5** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026] (printed p. 53
+asymptotic statement). There are absolute constants `c₀, C₀ > 0` such that for all sufficiently
+large `n`, every graph `G` satisfying Lemma 7.4 (`IsSparseBoundaryExpander G ⌈24 ln (2 n)⌉`), and
+every integer `1 ≤ w ≤ ln n / ln ln n`, every semantic `ΣΠΣΠ[w]`-PC refutation `π` of `PHP(G)`
+satisfies `S(π) ≥ (1 / 4) exp (c₀ n / (w Δ (C₀ Δ) ^ w))` (which also implies the square-base
+estimate `(1 / 4) exp (c₀ n / (w Δ (C₀ Δ ^ 2) ^ w))` obtained at the end of the report's proof on
+p. 54 and invoked on p. 59). -/
 theorem eventually_exp_le_ncard_topProductTerms_graphPigeonhole :
     ∃ c₀ > (0 : ℝ), ∃ C₀ > (0 : ℝ), ∀ᶠ n : ℕ in atTop,
       let Δ := ⌈24 * Real.log (2 * (n : ℝ))⌉₊
@@ -674,7 +680,7 @@ theorem eventually_exp_le_ncard_topProductTerms_graphPigeonhole :
               ((fun g => {x | g x = 0}) ''
                 (evalCubeHom _ (ZMod 2) '' {p | p ∈ (CNF.graphPigeonhole G).toBoolPolys (ZMod 2)}))
               (fun j => {x | (π j).eval x = 0}) →
-            (1 / 4 : ℝ) * Real.exp (c₀ * n / (w * Δ * (C₀ * Δ ^ 2) ^ w)) ≤
+            (1 / 4 : ℝ) * Real.exp (c₀ * n / (w * Δ * (C₀ * Δ) ^ w)) ≤
               (topProductTerms π).ncard := by
   refine ⟨1 / 2048, by norm_num, 4096, by norm_num, ?_⟩
   have hloglog : ∀ᶠ n : ℕ in atTop, (1 : ℝ) ≤ Real.log (Real.log (n : ℝ)) :=
@@ -701,13 +707,11 @@ theorem eventually_exp_le_ncard_topProductTerms_graphPigeonhole :
   have hΔ1 : (1 : ℝ) ≤ Δ := by
     have : (1 : ℝ) ≤ w := by exact_mod_cast hw1
     exact this.trans (by exact_mod_cast hwΔ)
-  rw [show (1 / 2048 : ℝ) * n / (w * Δ * (4096 * (Δ : ℝ) ^ 2) ^ w) =
-      (n : ℝ) / (2048 * (w : ℝ) * (Δ * (4096 * (Δ : ℝ) ^ 2) ^ w)) by ring]
+  rw [show (1 / 2048 : ℝ) * n / (w * Δ * (4096 * (Δ : ℝ)) ^ w) =
+      (n : ℝ) / (2048 * (w : ℝ) * (Δ * (4096 * (Δ : ℝ)) ^ w)) by ring]
   refine div_le_div_of_nonneg_left (by positivity) (by positivity) ?_
-  have hpow : (4096 * (Δ : ℝ)) ^ w ≤ (4096 * (Δ : ℝ) ^ 2) ^ w :=
-    pow_le_pow_left₀ (by positivity) (by nlinarith [hΔ1]) w
-  have hmul : (4096 * (Δ : ℝ)) ^ w ≤ (Δ : ℝ) * (4096 * (Δ : ℝ) ^ 2) ^ w :=
-    hpow.trans (le_mul_of_one_le_left (by positivity) hΔ1)
+  have hmul : (4096 * (Δ : ℝ)) ^ w ≤ (Δ : ℝ) * (4096 * (Δ : ℝ)) ^ w :=
+    le_mul_of_one_le_left (by positivity) hΔ1
   nlinarith [hmul, show (0 : ℝ) ≤ 2048 * (w : ℝ) by positivity]
 
 end Cslib.Logic.PL.SemanticPC
