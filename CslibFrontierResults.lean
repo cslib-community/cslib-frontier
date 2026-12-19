@@ -246,6 +246,7 @@ import CslibFrontierResults.Entries.NoncommutativeDeterminant
 import CslibFrontierResults.Entries.AndreevThreshold
 import CslibFrontierResults.Entries.FiniteOutfixHypercodes
 import CslibFrontierResults.Entries.CutRankSubmodularity
+import CslibFrontierResults.Entries.BlackBoxSeparation
 import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.SmallDomainPPRF
 import CslibFrontierResults.Entries.LocalLightCone
