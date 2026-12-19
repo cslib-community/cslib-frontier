@@ -172,15 +172,6 @@ theorem encodeSecret_map_restrict {F : Type*} [AddCommGroup F] [Fintype F]
     simp at hI
   exact Cslib.ProbComp.uniformOfFintype_map_restrict_completeShares I hne s
 
-/-- Restricting a partial valuation on `T` to a subset `S ⊆ T`. -/
-@[expose] def restrictSub {α β : Type*} {S T : Finset α} (h : S ⊆ T) (f : (i : T) → β) :
-    (i : S) → β :=
-  fun i => f ⟨i.val, h i.property⟩
-
-@[simp]
-theorem restrictSub_restrict {α β : Type*} {S T : Finset α} (h : S ⊆ T) (f : α → β) :
-    restrictSub h (T.restrict f) = S.restrict f := rfl
-
 /-! ### Probing gadgets and observation views -/
 
 /-- Execution trace of a masking gadget of order `d` over `F` with internal wires `Wire`. -/
@@ -347,7 +338,8 @@ theorem UnaryGadget.IsTSNI.toIsTPINI {F : Type*} {d : ℕ} {Wire : Type*}
     {G : UnaryGadget F d Wire} {t : ℕ} (h : G.IsTSNI t) : G.IsTPINI t := by
   intro O_int O_out hle
   obtain ⟨I, sim, hcard, hsim⟩ := h O_int O_out hle
-  refine ⟨I, fun x => sim (restrictSub Finset.subset_union_left x), hcard, fun a => ?_⟩
+  refine ⟨I, fun x => sim (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_left x),
+    hcard, fun a => ?_⟩
   exact hsim a
 
 /-- Every `t`-PINI unary gadget is `t`-NI. -/
@@ -460,7 +452,8 @@ theorem BinaryGadget.IsTProbingSecure.advantage_eq_zero {F : Type*} [AddCommGrou
 theorem idGadget_isTPINI (F : Type*) (d t : ℕ) : (idGadget F d).IsTPINI t := by
   intro O_int O_out _
   refine ⟨∅, fun x =>
-    PMF.pure ⟨fun w => Empty.elim w.val, restrictSub (Finset.subset_union_right (s₁ := ∅)) x⟩,
+    PMF.pure ⟨fun w => Empty.elim w.val,
+      Finset.restrict₂ (π := fun _ => F) (Finset.subset_union_right (s₁ := ∅)) x⟩,
     by simp, fun a => ?_⟩
   simp only [UnaryGadget.observe, idGadget, PMF.pure_map]
   congr 1

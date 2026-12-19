@@ -35,7 +35,7 @@ explicitly exposing all intermediate wires passed between composed gadgets to ad
     gadget requires zero refresh gadgets and remains `t`-PINI.
   - `wire_tPINI`: feeding two `t`-PINI unary gadgets into a `t`-PINI binary gadget is `t`-PINI
     (with zero extra refresh gadgets; Cassiers and Standaert, TCHES 2020).
-  - `wire_tSNI`: feeding two `t`-SNI unary gadgets into a `t`-SNI binary gadget is `t`-SNI.
+  - `wire_tSNI`: feeding two `t`-NI unary gadgets into a `t`-SNI binary gadget is `t`-SNI.
 
 ## Main definitions
 
@@ -117,6 +117,7 @@ output sharing as the input of `G₂`, and exposes `G₁`'s wires, the intermedi
         ⟨SeqWire.eval tr₁ tr₂, tr₂.output⟩
 
 /-- Output distribution of sequential composition `G₁.seq G₂`. -/
+@[simp]
 theorem UnaryGadget.outputDist_seq {F : Type*} {d : ℕ} {W₁ W₂ : Type*}
     (G₁ : UnaryGadget F d W₁) (G₂ : UnaryGadget F d W₂) (a : Sharing F d) :
     (G₁.seq G₂).outputDist a = (G₁.outputDist a).bind G₂.outputDist := by
@@ -135,6 +136,7 @@ intermediate sharing, and all wires of `G`. -/
         ⟨SeqWire.eval tr₁ tr₂, tr₂.output⟩
 
 /-- Output distribution of refresh-protected fan-out `fanoutWithRefresh R G`. -/
+@[simp]
 theorem BinaryGadget.outputDist_fanoutWithRefresh {F : Type*} {d : ℕ} {W_R W_G : Type*}
     (R : UnaryGadget F d W_R) (G : BinaryGadget F d W_G) (a : Sharing F d) :
     (G.fanoutWithRefresh R).outputDist a = (R.outputDist a).bind (G.outputDist a) := by
@@ -208,12 +210,13 @@ private theorem observe_twoStage_eq {F : Type*} {d : ℕ} {W₁ W₂ : Type*}
     (p₁.bind fun tr₁ => (step₂ tr₁.output).map fun tr₂ =>
         ⟨SeqWire.eval tr₁ tr₂, tr₂.output⟩).map (GadgetTrace.observe O_int O_out) =
       (p₁.map (GadgetTrace.observe (seqFirst O_int) (seqMid O_int ∪ J))).bind fun v₁ =>
-        (sim₂ (restrictSub Finset.subset_union_right v₁.output)).map (combineSeqView v₁) := by
+        (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
+          (combineSeqView v₁) := by
   simp only [PMF.map_bind, PMF.map_comp]
   have hinner : ∀ tr₁ : GadgetTrace F d W₁,
       (step₂ tr₁.output).map
           (GadgetTrace.observe O_int O_out ∘ fun tr₂ => ⟨SeqWire.eval tr₁ tr₂, tr₂.output⟩) =
-        (sim₂ (restrictSub Finset.subset_union_right
+        (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right
             (tr₁.observe (seqFirst O_int) (seqMid O_int ∪ J)).output)).map
           (combineSeqView (tr₁.observe (seqFirst O_int) (seqMid O_int ∪ J))) := by
     intro tr₁
@@ -227,7 +230,7 @@ private theorem observe_twoStage_eq {F : Type*} {d : ℕ} {W₁ W₂ : Type*}
       (hsim₂ tr₁.output)
   simp_rw [hinner]
   exact (PMF.bind_map p₁ (GadgetTrace.observe (seqFirst O_int) (seqMid O_int ∪ J))
-    (fun v₁ => (sim₂ (restrictSub Finset.subset_union_right v₁.output)).map
+    (fun v₁ => (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
       (combineSeqView v₁))).symm
 
 /-- Sequential composition of two `t`-NI unary gadgets is `t`-NI. -/
@@ -242,7 +245,8 @@ theorem comp_tNI_tNI_isTNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     omega
   obtain ⟨I, sim₁, hI, hsim₁⟩ := h₁ (seqFirst O_int) (seqMid O_int ∪ J) (h1le.trans hle)
   refine ⟨I, fun aI => (sim₁ aI).bind fun v₁ =>
-    (sim₂ (restrictSub Finset.subset_union_right v₁.output)).map (combineSeqView v₁),
+    (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
+      (combineSeqView v₁),
     hI.trans h1le, fun a => ?_⟩
   refine (observe_twoStage_eq (G₁.eval a) G₂.eval O_int O_out J sim₂ hsim₂).trans ?_
   change (G₁.observe _ _ a).bind _ = _
@@ -261,7 +265,8 @@ theorem comp_tNI_tSNI_isTSNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     omega
   obtain ⟨I, sim₁, hI, hsim₁⟩ := h₁ (seqFirst O_int) (seqMid O_int ∪ J) (by omega)
   refine ⟨I, fun aI => (sim₁ aI).bind fun v₁ =>
-    (sim₂ (restrictSub Finset.subset_union_right v₁.output)).map (combineSeqView v₁),
+    (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
+      (combineSeqView v₁),
     hI.trans h1le, fun a => ?_⟩
   refine (observe_twoStage_eq (G₁.eval a) G₂.eval O_int O_out J sim₂ hsim₂).trans ?_
   change (G₁.observe _ _ a).bind _ = _
@@ -280,7 +285,8 @@ theorem comp_tSNI_tNI_isTSNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     omega
   obtain ⟨I, sim₁, hI, hsim₁⟩ := h₁ (seqFirst O_int) (seqMid O_int ∪ J) h1le
   refine ⟨I, fun aI => (sim₁ aI).bind fun v₁ =>
-    (sim₂ (restrictSub Finset.subset_union_right v₁.output)).map (combineSeqView v₁),
+    (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
+      (combineSeqView v₁),
     by omega, fun a => ?_⟩
   refine (observe_twoStage_eq (G₁.eval a) G₂.eval O_int O_out J sim₂ hsim₂).trans ?_
   change (G₁.observe _ _ a).bind _ = _
@@ -303,13 +309,16 @@ theorem comp_tPINI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     tauto
   have hS : (S₁ ∪ seqMid O_int ∪ S₂).card ≤ O_int.card := by
     finset_card
-  refine ⟨S₁ ∪ seqMid O_int ∪ S₂, fun aS => (sim₁ (restrictSub hsub aS)).bind fun v₁ =>
-    (sim₂ (restrictSub Finset.subset_union_right v₁.output)).map (combineSeqView v₁),
+  refine ⟨S₁ ∪ seqMid O_int ∪ S₂, fun aS =>
+    (sim₁ (Finset.restrict₂ (π := fun _ => F) hsub aS)).bind fun v₁ =>
+      (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
+        (combineSeqView v₁),
     hS, fun a => ?_⟩
   refine (observe_twoStage_eq (G₁.eval a) G₂.eval O_int O_out (S₂ ∪ O_out) sim₂ hsim₂).trans ?_
   dsimp only
   change (G₁.observe _ _ a).bind _ = _
-  rw [hsim₁ a, restrictSub_restrict]
+  rw [hsim₁ a]
+  rfl
 
 /-- **Refresh breaks input-share amplification** (Barthe et al., CCS 2016): placing a `t`-SNI
 refresh `R` on one branch of a `t`-SNI binary gadget `G` produces a `t`-SNI unary gadget
@@ -328,15 +337,17 @@ theorem fanoutWithRefresh_isTSNI {F : Type*} {d t : ℕ} {W_R W_G : Type*}
     have hu := Finset.card_union_le I_a I_R
     omega
   refine ⟨I_a ∪ I_R, fun aI =>
-    (sim_R (restrictSub Finset.subset_union_right aI)).bind fun v₁ =>
-      (sim_G (restrictSub Finset.subset_union_left aI)
-        (restrictSub Finset.subset_union_right v₁.output)).map (combineSeqView v₁),
+    (sim_R (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right aI)).bind fun v₁ =>
+      (sim_G (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_left aI)
+        (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
+        (combineSeqView v₁),
     hcard, fun a => ?_⟩
   refine (observe_twoStage_eq (R.eval a) (G.eval a) O_int O_out I_b (sim_G (I_a.restrict a))
     (fun y => hsim_G a y)).trans ?_
   dsimp only
   change (R.observe _ _ a).bind _ = _
-  rw [hsim_R a, restrictSub_restrict, restrictSub_restrict]
+  rw [hsim_R a]
+  rfl
 
 /-! ### Diagonal fan-out and parallel binary wiring (`t`-PINI and `t`-SNI) -/
 
@@ -346,6 +357,7 @@ theorem fanoutWithRefresh_isTSNI {F : Type*} {d t : ℕ} {W_R W_G : Type*}
   eval a := G.eval a a
 
 /-- Output distribution of `G.diag`. -/
+@[simp]
 theorem BinaryGadget.outputDist_diag {F : Type*} {d : ℕ} {Wire : Type*}
     (G : BinaryGadget F d Wire) (a : Sharing F d) :
     G.diag.outputDist a = G.outputDist a a := rfl
@@ -394,6 +406,7 @@ independently, then passes their output sharings into the binary gadget `G`. -/
           ⟨WireBinaryWire.eval tr_a tr_b tr_g, tr_g.output⟩
 
 /-- Output distribution of `wireBinary G_a G_b G`. -/
+@[simp]
 theorem outputDist_wireBinary {F : Type*} {d : ℕ} {W_a W_b W_G : Type*}
     (G_a : UnaryGadget F d W_a) (G_b : UnaryGadget F d W_b) (G : BinaryGadget F d W_G)
     (a b : Sharing F d) :
@@ -496,16 +509,17 @@ private theorem observe_wireBinary_eq {F : Type*} {d : ℕ} {W_a W_b W_G : Type*
     (wireBinary G_a G_b G).observe O_int O_out a b =
       (G_a.observe (wbLeft O_int) (wbMidLeft O_int ∪ J_a) a).bind fun v_a =>
         (G_b.observe (wbRight O_int) (wbMidRight O_int ∪ J_b) b).bind fun v_b =>
-          (sim_g (restrictSub Finset.subset_union_right v_a.output)
-            (restrictSub Finset.subset_union_right v_b.output)).map
+          (sim_g (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_a.output)
+            (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_b.output)).map
             (combineWireBinaryView v_a v_b) := by
   let obsA := GadgetTrace.observe (F := F) (wbLeft O_int) (wbMidLeft O_int ∪ J_a)
   let obsB := GadgetTrace.observe (F := F) (wbRight O_int) (wbMidRight O_int ∪ J_b)
   let cont : ProbeView F (wbLeft O_int) (wbMidLeft O_int ∪ J_a) →
       ProbeView F (wbRight O_int) (wbMidRight O_int ∪ J_b) →
       PMF (ProbeView F O_int O_out) := fun v_a v_b =>
-    (sim_g (restrictSub Finset.subset_union_right v_a.output)
-      (restrictSub Finset.subset_union_right v_b.output)).map (combineWireBinaryView v_a v_b)
+    (sim_g (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_a.output)
+      (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_b.output)).map
+      (combineWireBinaryView v_a v_b)
   simp only [UnaryGadget.observe, BinaryGadget.observe, wireBinary, PMF.map_bind, PMF.map_comp]
   have hinner : ∀ (tr_a : GadgetTrace F d W_a) (tr_b : GadgetTrace F d W_b),
       (G.eval tr_a.output tr_b.output).map
@@ -560,37 +574,38 @@ theorem wire_tPINI {F : Type*} {d t : ℕ} {W_a W_b W_G : Type*}
   have hS : (S_a ∪ wbMidLeft O_int ∪ S_b ∪ wbMidRight O_int ∪ S_g).card ≤ O_int.card := by
     finset_card [S_a, wbMidLeft O_int, S_b, wbMidRight O_int, S_g]
   refine ⟨S_a ∪ wbMidLeft O_int ∪ S_b ∪ wbMidRight O_int ∪ S_g, fun aS bS =>
-    (sim_a (restrictSub hsub_a aS)).bind fun v_a =>
-      (sim_b (restrictSub hsub_b bS)).bind fun v_b =>
-        (sim_g (restrictSub Finset.subset_union_right v_a.output)
-          (restrictSub Finset.subset_union_right v_b.output)).map
+    (sim_a (Finset.restrict₂ (π := fun _ => F) hsub_a aS)).bind fun v_a =>
+      (sim_b (Finset.restrict₂ (π := fun _ => F) hsub_b bS)).bind fun v_b =>
+        (sim_g (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_a.output)
+          (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_b.output)).map
           (combineWireBinaryView v_a v_b),
     hS, fun a b => ?_⟩
   dsimp only
   rw [observe_wireBinary_eq G_a G_b G O_int O_out (S_g ∪ O_out) (S_g ∪ O_out) sim_g hsim_g a b,
-    hsim_a a, hsim_b b, restrictSub_restrict, restrictSub_restrict]
+    hsim_a a, hsim_b b]
+  rfl
 
-/-- Parallel unary-into-binary wiring of `t`-SNI gadgets preserves `t`-SNI. -/
+/-- Feeding two `t`-NI unary gadgets into a `t`-SNI binary gadget yields a `t`-SNI binary gadget. -/
 theorem wire_tSNI {F : Type*} {d t : ℕ} {W_a W_b W_G : Type*}
     {G_a : UnaryGadget F d W_a} {G_b : UnaryGadget F d W_b} {G : BinaryGadget F d W_G}
-    (ha : G_a.IsTSNI t) (hb : G_b.IsTSNI t) (hg : G.IsTSNI t) :
+    (ha : G_a.IsTNI t) (hb : G_b.IsTNI t) (hg : G.IsTSNI t) :
     (wireBinary G_a G_b G).IsTSNI t := by
   intro O_int O_out hle
   have hsplit := card_wireBinary_split O_int
   obtain ⟨J_a, J_b, sim_g, hJa, hJb, hsim_g⟩ := hg (wbTop O_int) O_out (by omega)
-  have hale : (wbLeft O_int).card + (wbMidLeft O_int ∪ J_a).card ≤ t := by
+  have hale : (wbLeft O_int).card + (wbMidLeft O_int ∪ J_a).card ≤ O_int.card := by
     finset_card
-  have hble : (wbRight O_int).card + (wbMidRight O_int ∪ J_b).card ≤ t := by
+  have hble : (wbRight O_int).card + (wbMidRight O_int ∪ J_b).card ≤ O_int.card := by
     finset_card
-  obtain ⟨I_a, sim_a, hIa, hsim_a⟩ := ha (wbLeft O_int) (wbMidLeft O_int ∪ J_a) hale
-  obtain ⟨I_b, sim_b, hIb, hsim_b⟩ := hb (wbRight O_int) (wbMidRight O_int ∪ J_b) hble
+  obtain ⟨I_a, sim_a, hIa, hsim_a⟩ := ha (wbLeft O_int) (wbMidLeft O_int ∪ J_a) (by omega)
+  obtain ⟨I_b, sim_b, hIb, hsim_b⟩ := hb (wbRight O_int) (wbMidRight O_int ∪ J_b) (by omega)
   refine ⟨I_a, I_b, fun aI bI =>
     (sim_a aI).bind fun v_a =>
       (sim_b bI).bind fun v_b =>
-        (sim_g (restrictSub Finset.subset_union_right v_a.output)
-          (restrictSub Finset.subset_union_right v_b.output)).map
+        (sim_g (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_a.output)
+          (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v_b.output)).map
           (combineWireBinaryView v_a v_b),
-    by omega, by omega, fun a b => ?_⟩
+    hIa.trans hale, hIb.trans hble, fun a b => ?_⟩
   rw [observe_wireBinary_eq G_a G_b G O_int O_out J_a J_b sim_g hsim_g a b, hsim_a a, hsim_b b]
 
 end Cslib.Crypto.Primitives.Masking

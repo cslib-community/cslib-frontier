@@ -24,7 +24,7 @@ correctness and arbitrary-order `t`-SNI / `t`-PINI security, and exhibits a chec
 attack with exact `Game.advantage = 1` on an unmasked-cross-term multiplication gadget:
 
 * **Sharewise masked addition (`maskedAdd`)**: deterministic sharewise addition over
-  `[AddCommGroup F]`. Correct (`maskedAdd_correct`) and `t`-PINI for every masking order `d` and
+  `[AddCommMonoid F]`. Correct (`maskedAdd_correct`) and `t`-PINI for every masking order `d` and
   probe bound `t` (`maskedAdd_isTPINI`).
 * **ISW mask refresh (`iswRefresh`)**: pairwise fresh masking over `[AddCommGroup F] [Fintype F]`
   using `PairIdx d` random masks `r_{i, j}` (`i < j`). Exact correctness (`decode_iswRefresh`)
@@ -222,14 +222,6 @@ private theorem signed_add {F : Type*} [AddCommGroup F] (b : Bool) (x y : F) :
     signed b (x + y) = signed b x + signed b y := by
   cases b <;> simp [signed, add_comm]
 
-/-- If every fiber `f a` has cardinality at most `1`, then `(s.biUnion f).card ≤ s.card`. -/
-private theorem card_biUnion_le_card {α β : Type*} [DecidableEq β]
-    (s : Finset α) (f : α → Finset β) (hf : ∀ a ∈ s, (f a).card ≤ 1) :
-    (s.biUnion f).card ≤ s.card := by
-  calc (s.biUnion f).card ≤ ∑ a ∈ s, (f a).card := Finset.card_biUnion_le
-    _ ≤ ∑ _a ∈ s, 1 := Finset.sum_le_sum hf
-    _ = s.card := by simp
-
 /-- Stage-2 partner selection: whenever `|O_out| + |A| + |P_used| ≤ t`, every index `i` has a
 partner `k ∉ O_out ∪ A` whose pair `{i, k}` avoids `P_used`. -/
 private theorem exists_pad_partner {t : ℕ} (O_out A : Finset (Fin (t + 1)))
@@ -240,7 +232,8 @@ private theorem exists_pad_partner {t : ℕ} (O_out A : Finset (Fin (t + 1)))
   let incident : Finset (Fin (t + 1)) :=
     P_used.biUnion fun p => if p.lo = i then {p.hi} else if p.hi = i then {p.lo} else ∅
   have hinc : incident.card ≤ P_used.card :=
-    card_biUnion_le_card P_used _ fun p _ => by split_ifs <;> simp
+    (Finset.card_biUnion_le_card_mul P_used _ 1 fun p _ => by split_ifs <;> simp).trans_eq
+      (mul_one _)
   obtain ⟨k, hk⟩ : ∃ k : Fin (t + 1), k ∉ O_out ∪ A ∪ incident := by
     finset_card [O_out, A, incident]
   simp only [Finset.mem_union, not_or] at hk
@@ -304,6 +297,24 @@ private theorem PadAssignment.nonpad_other {t : ℕ} {O_out A : Finset (Fin (t +
   subst hyx'
   exact hjk hkj.symm
 
+/-- Shared congruence helper for row sums excluding a Stage-2 private pad partner. -/
+private theorem sum_erase_partner_congr {F : Type*} [AddCommMonoid F] {t : ℕ}
+    {O_out A : Finset (Fin (t + 1))} {P_used : Finset (PairIdx t)}
+    (P : PadAssignment O_out A P_used) (x : ↥(O_out \ A)) {f₁ f₂ : Fin (t + 1) → F}
+    (hlt_eq : ∀ j (h : x.val < j), (∀ y, P.padPair y ≠ ⟨x.val, j, h⟩) → f₁ j = f₂ j)
+    (hgt_eq : ∀ j (h : j < x.val), (∀ y, P.padPair y ≠ ⟨j, x.val, h⟩) → f₁ j = f₂ j)
+    (hdiag : f₁ x.val = f₂ x.val) :
+    ∑ j ∈ Finset.univ.erase (P.partner x), f₁ j =
+      ∑ j ∈ Finset.univ.erase (P.partner x), f₂ j := by
+  refine Finset.sum_congr rfl fun j hj => ?_
+  have hjk : j ≠ P.partner x := (Finset.mem_erase.mp hj).1
+  by_cases hlt : x.val < j
+  · exact hlt_eq j hlt (by simpa only [mkPair_of_lt hlt] using P.nonpad_other x j hlt.ne hjk)
+  · by_cases hgt : j < x.val
+    · exact hgt_eq j hgt (by simpa only [mkPair_of_gt hgt] using P.nonpad_other x j hgt.ne' hjk)
+    · have heq : j = x.val := le_antisymm (not_lt.mp hlt) (not_lt.mp hgt)
+      exact heq ▸ hdiag
+
 /-- Zero-extended sharing agreeing with `a` on `I` and `0` outside `I`. -/
 private def zeroExtend {F : Type*} [Zero F] {d : ℕ} (I : Finset (Fin (d + 1)))
     (aI : ↥I → F) : Sharing F d :=
@@ -350,11 +361,11 @@ private noncomputable def stage2Equiv {F : Type*} [AddCommGroup F] {t : ℕ}
     · rw [Function.extend_apply' _ _ _ h, Function.extend_apply' _ _ _ h]
 
 private theorem stage2Equiv_apply_nonpad {F : Type*} [AddCommGroup F] {t : ℕ}
-    {O_out A : Finset (Fin (t + 1))} (padPair : ↥(O_out \ A) → PairIdx t)
-    (hinj : Function.Injective padPair)
-    (delta : ↥(O_out \ A) → (PairIdx t → F) → F)
-    (hdelta : ∀ x r₁ r₂,
-      (∀ q, (∀ y, padPair y ≠ q) → r₁ q = r₂ q) → delta x r₁ = delta x r₂)
+    {O_out A : Finset (Fin (t + 1))} {padPair : ↥(O_out \ A) → PairIdx t}
+    {hinj : Function.Injective padPair}
+    {delta : ↥(O_out \ A) → (PairIdx t → F) → F}
+    {hdelta : ∀ x r₁ r₂,
+      (∀ q, (∀ y, padPair y ≠ q) → r₁ q = r₂ q) → delta x r₁ = delta x r₂}
     (r : PairIdx t → F) {q : PairIdx t} (hq : ∀ y, padPair y ≠ q) :
     stage2Equiv padPair hinj delta hdelta r q = r q := by
   classical
@@ -362,11 +373,11 @@ private theorem stage2Equiv_apply_nonpad {F : Type*} [AddCommGroup F] {t : ℕ}
   exact Function.extend_apply' _ _ _ fun ⟨y, hy⟩ => hq y hy
 
 private theorem stage2Equiv_apply_pad {F : Type*} [AddCommGroup F] {t : ℕ}
-    {O_out A : Finset (Fin (t + 1))} (padPair : ↥(O_out \ A) → PairIdx t)
-    (hinj : Function.Injective padPair)
-    (delta : ↥(O_out \ A) → (PairIdx t → F) → F)
-    (hdelta : ∀ x r₁ r₂,
-      (∀ q, (∀ y, padPair y ≠ q) → r₁ q = r₂ q) → delta x r₁ = delta x r₂)
+    {O_out A : Finset (Fin (t + 1))} {padPair : ↥(O_out \ A) → PairIdx t}
+    {hinj : Function.Injective padPair}
+    {delta : ↥(O_out \ A) → (PairIdx t → F) → F}
+    {hdelta : ∀ x r₁ r₂,
+      (∀ q, (∀ y, padPair y ≠ q) → r₁ q = r₂ q) → delta x r₁ = delta x r₂}
     (r : PairIdx t → F) (x : ↥(O_out \ A)) :
     stage2Equiv padPair hinj delta hdelta r (padPair x) = r (padPair x) + delta x r := by
   classical
@@ -388,8 +399,8 @@ private def addWireIdx {d : ℕ} : AddWire d → Fin (d + 1)
   | .inA i => i
   | .inB i => i
 
-/-- Deterministic sharewise masked addition gadget over an additive commutative group `F`. -/
-@[expose] noncomputable def maskedAdd (F : Type*) [AddCommGroup F] (d : ℕ) :
+/-- Deterministic sharewise masked addition gadget over an additive commutative monoid `F`. -/
+@[expose] noncomputable def maskedAdd (F : Type*) [AddCommMonoid F] (d : ℕ) :
     BinaryGadget F d (AddWire d) where
   eval a b :=
     PMF.pure ⟨fun
@@ -398,7 +409,7 @@ private def addWireIdx {d : ℕ} : AddWire d → Fin (d + 1)
     a + b⟩
 
 /-- Every execution trace of `maskedAdd` decodes to `decode a + decode b`. -/
-theorem maskedAdd_correct {F : Type*} [AddCommGroup F] {d : ℕ} (a b : Sharing F d)
+theorem maskedAdd_correct {F : Type*} [AddCommMonoid F] {d : ℕ} (a b : Sharing F d)
     {tr : GadgetTrace F d (AddWire d)} (htr : tr ∈ ((maskedAdd F d).eval a b).support) :
     decode tr.output = decode a + decode b := by
   simp only [maskedAdd, PMF.support_pure, Set.mem_singleton_iff] at htr
@@ -406,7 +417,7 @@ theorem maskedAdd_correct {F : Type*} [AddCommGroup F] {d : ℕ} (a b : Sharing 
   exact decode_add a b
 
 /-- Sharewise masked addition is `t`-PINI for every masking order `d` and probe bound `t`. -/
-theorem maskedAdd_isTPINI (F : Type*) [AddCommGroup F] (d t : ℕ) :
+theorem maskedAdd_isTPINI (F : Type*) [AddCommMonoid F] (d t : ℕ) :
     (maskedAdd F d).IsTPINI t := by
   intro O_int O_out _
   let S : Finset (Fin (d + 1)) := O_int.image addWireIdx
@@ -456,7 +467,9 @@ and `+r_{j,i}` for `j < i`. -/
     (a : Sharing F d) (r : PairIdx d → F) : Sharing F d :=
   fun i => ∑ j : Fin (d + 1), refreshEntry a r i j
 
-/-- Full execution trace of `iswRefresh` on input sharing `a` and randomness `r`. -/
+/-- Full execution trace of `iswRefresh` on input sharing `a` and randomness `r`.
+The `partialSum i k` wires model the left-to-right row accumulation `∑ j ≤ k` in fixed index
+order. -/
 @[expose] def iswRefreshTrace {F : Type*} [AddCommGroup F] {d : ℕ}
     (a : Sharing F d) (r : PairIdx d → F) : GadgetTrace F d (RefreshWire d) where
   wires
@@ -525,7 +538,7 @@ theorem iswRefresh_isTSNI (F : Type*) [AddCommGroup F] [Fintype F] (t : ℕ) :
       | .rand p => {p}
       | _ => ∅
   have hI_card : I.card ≤ O_int.card :=
-    card_biUnion_le_card O_int _ fun w _ => by cases w <;> simp
+    (Finset.card_biUnion_le_card_mul O_int _ 1 fun w _ => by cases w <;> simp).trans_eq (mul_one _)
   have hAP_card : A.card + P_used.card ≤ O_int.card := by
     have hA : A.card ≤ ∑ w ∈ O_int, (match w with | .partialSum _ _ => (1 : ℕ) | _ => 0) :=
       Finset.card_biUnion_le.trans (Finset.sum_le_sum fun w _ => by cases w <;> simp)
@@ -534,8 +547,7 @@ theorem iswRefresh_isTSNI (F : Type*) [AddCommGroup F] [Fintype F] (t : ℕ) :
     have hsum : (∑ w ∈ O_int, (match w with | .partialSum _ _ => (1 : ℕ) | _ => 0)) +
         (∑ w ∈ O_int, (match w with | .rand _ => (1 : ℕ) | _ => 0)) ≤ O_int.card := by
       rw [← Finset.sum_add_distrib]
-      calc _ ≤ ∑ _w ∈ O_int, 1 := Finset.sum_le_sum fun w _ => by cases w <;> simp
-        _ = O_int.card := by simp
+      exact (Finset.sum_le_sum (g := fun _ => 1) fun w _ => by cases w <;> simp).trans_eq (by simp)
     omega
   refine ⟨I, fun aI => (iswRefresh F t).observe O_int O_out (zeroExtend I aI), hI_card, fun a => ?_⟩
   let a₀ : Sharing F t := zeroExtend I (I.restrict a)
@@ -543,50 +555,29 @@ theorem iswRefresh_isTSNI (F : Type*) [AddCommGroup F] [Fintype F] (t : ℕ) :
   let rest : Sharing F t → (PairIdx t → F) → ↥(O_out \ A) → F := fun s r x =>
     ∑ j ∈ Finset.univ.erase (P.partner x), refreshEntry s r x.val j
   have hrest_indep : ∀ s x r₁ r₂,
-      (∀ q, (∀ y, P.padPair y ≠ q) → r₁ q = r₂ q) → rest s r₁ x = rest s r₂ x := by
-    intro s x r₁ r₂ hr
-    refine Finset.sum_congr rfl fun j hj => ?_
-    have hjk : j ≠ P.partner x := (Finset.mem_erase.mp hj).1
-    by_cases hlt : x.val < j
-    · simp only [refreshEntry, hlt, ↓reduceDIte]
-      have hq := P.nonpad_other x j hlt.ne hjk
-      rw [mkPair_of_lt hlt] at hq
-      rw [hr _ hq]
-    · by_cases hgt : j < x.val
-      · simp only [refreshEntry, hlt, hgt, ↓reduceDIte]
-        have hq := P.nonpad_other x j hgt.ne' hjk
-        rw [mkPair_of_gt hgt] at hq
-        rw [hr _ hq]
-      · simp [refreshEntry, hlt, hgt]
+      (∀ q, (∀ y, P.padPair y ≠ q) → r₁ q = r₂ q) → rest s r₁ x = rest s r₂ x :=
+    fun s x r₁ r₂ hr => sum_erase_partner_congr P x
+      (fun j h hq => by simp [refreshEntry, h, hr _ hq])
+      (fun j h hq => by simp [refreshEntry, h, not_lt.mpr h.le, hr _ hq])
+      (by simp [refreshEntry])
   let delta : ↥(O_out \ A) → (PairIdx t → F) → F := fun x r =>
     signed (decide (x.val < P.partner x)) (rest a r x - rest a₀ r x)
   have hdelta : ∀ x r₁ r₂,
-      (∀ q, (∀ y, P.padPair y ≠ q) → r₁ q = r₂ q) → delta x r₁ = delta x r₂ := by
-    intro x r₁ r₂ hr
+      (∀ q, (∀ y, P.padPair y ≠ q) → r₁ q = r₂ q) → delta x r₁ = delta x r₂ := fun x r₁ r₂ hr => by
     simp only [delta, hrest_indep a x r₁ r₂ hr, hrest_indep a₀ x r₁ r₂ hr]
   let φ := stage2Equiv P.padPair P.padPair_injective delta hdelta
+  have hAI : A ⊆ I := Finset.biUnion_mono fun w _ => by cases w <;> simp
   have hrowA_entry : ∀ r (i j : Fin (t + 1)), i ∈ A →
       refreshEntry a r i j = refreshEntry a₀ (φ r) i j := by
     intro r i j hiA
-    have hiI : i ∈ I := by
-      rcases Finset.mem_biUnion.mp hiA with ⟨w, hwO, hwi⟩
-      cases w with
-      | partialSum i' k =>
-        have hi' : i = i' := Finset.mem_singleton.mp hwi
-        subst hi'
-        exact Finset.mem_biUnion.mpr ⟨.partialSum i k, hwO, Finset.mem_singleton_self i⟩
-      | inA _ => simp at hwi
-      | rand _ => simp at hwi
     by_cases hlt : i < j
     · simp only [refreshEntry, hlt, ↓reduceDIte]
-      have hnonpad : ∀ y, P.padPair y ≠ ⟨i, j, hlt⟩ := fun y hy => (P.padPair_nonA y hy).1 hiA
-      rw [stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta r hnonpad]
+      rw [stage2Equiv_apply_nonpad r fun y hy => (P.padPair_nonA y hy).1 hiA]
     · by_cases hgt : j < i
       · simp only [refreshEntry, hlt, hgt, ↓reduceDIte]
-        have hnonpad : ∀ y, P.padPair y ≠ ⟨j, i, hgt⟩ := fun y hy => (P.padPair_nonA y hy).2 hiA
-        rw [stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta r hnonpad]
+        rw [stage2Equiv_apply_nonpad r fun y hy => (P.padPair_nonA y hy).2 hiA]
       · simp only [refreshEntry, hlt, hgt, ↓reduceDIte]
-        exact (zeroExtend_restrict_eq a hiI).symm
+        exact (zeroExtend_restrict_eq a (hAI hiA)).symm
   simp only [UnaryGadget.observe, iswRefresh]
   relabel_uniform φ with r
   apply ProbeView.ext
@@ -597,27 +588,21 @@ theorem iswRefresh_isTSNI (F : Type*) [AddCommGroup F] [Fintype F] (t : ℕ) :
       exact (zeroExtend_restrict_eq a hiI).symm
     | rand p =>
       have hpP : p ∈ P_used := Finset.mem_biUnion.mpr ⟨.rand p, hw, Finset.mem_singleton_self p⟩
-      have hnonpad : ∀ y, P.padPair y ≠ p := fun y hy => P.pair_not_used y (by
-        change P.padPair y ∈ P_used
-        rw [hy]
-        exact hpP)
-      exact (stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta r hnonpad).symm
+      have hnonpad : ∀ y, P.padPair y ≠ p :=
+        fun y hy => P.pair_not_used y (show P.padPair y ∈ P_used from hy ▸ hpP)
+      exact (stage2Equiv_apply_nonpad r hnonpad).symm
     | partialSum i k =>
       have hiA : i ∈ A := Finset.mem_biUnion.mpr ⟨.partialSum i k, hw, Finset.mem_singleton_self i⟩
-      change ∑ j ∈ Finset.univ.filter (· ≤ k), refreshEntry a r i j =
-        ∑ j ∈ Finset.univ.filter (· ≤ k), refreshEntry a₀ (φ r) i j
-      exact Finset.sum_congr rfl fun j _ => hrowA_entry r i j hiA
+      exact Finset.sum_congr (s₁ := Finset.univ.filter (· ≤ k)) rfl fun j _ =>
+        hrowA_entry r i j hiA
   · funext ⟨i, hi⟩
     by_cases hiA : i ∈ A
-    · change ∑ j : Fin (t + 1), refreshEntry a r i j =
-        ∑ j : Fin (t + 1), refreshEntry a₀ (φ r) i j
-      exact Finset.sum_congr rfl fun j _ => hrowA_entry r i j hiA
+    · exact Finset.sum_congr (s₁ := Finset.univ) rfl fun j _ => hrowA_entry r i j hiA
     · let x : ↥(O_out \ A) := ⟨i, Finset.mem_sdiff.mpr ⟨hi, hiA⟩⟩
       change iswRefreshOutput a r x.val = iswRefreshOutput a₀ (φ r) x.val
       rw [iswRefreshOutput_split a r (P.ne_self x), iswRefreshOutput_split a₀ (φ r) (P.ne_self x)]
       have hrest_eq : rest a₀ (φ r) x = rest a₀ r x :=
-        hrest_indep a₀ x (φ r) r fun q hq =>
-          stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta r hq
+        hrest_indep a₀ x (φ r) r fun q hq => stage2Equiv_apply_nonpad r hq
       change signed (decide (x.val < P.partner x)) (r (P.padPair x)) + rest a r x =
         signed (decide (x.val < P.partner x)) (φ r (P.padPair x)) + rest a₀ (φ r) x
       rw [stage2Equiv_apply_pad, hrest_eq, signed_add, signed_signed]
@@ -662,7 +647,9 @@ deriving DecidableEq
     (a b : Sharing F d) (r : PairIdx d → F) : Sharing F d :=
   fun i => ∑ j : Fin (d + 1), mulEntry a b r i j
 
-/-- Full execution trace of `iswMul` on inputs `(a, b)` and randomness `r`. -/
+/-- Full execution trace of `iswMul` on inputs `(a, b)` and randomness `r`.
+The `partialSum i k` wires model the left-to-right row accumulation `∑ j ≤ k` in fixed index
+order. -/
 @[expose] def iswMulTrace {F : Type*} [CommRing F] {d : ℕ}
     (a b : Sharing F d) (r : PairIdx d → F) : GadgetTrace F d (MulWire d) where
   wires
@@ -813,9 +800,9 @@ private theorem card_mulExtra_le {t : ℕ} (O_int : Finset (MulWire t)) :
 
 private theorem card_mulIa_le {t : ℕ} (O_int : Finset (MulWire t)) :
     (mulIa O_int).card ≤ O_int.card := by
-  have h1 := card_biUnion_le_card (mulG₁ O_int)
+  have h1 := (Finset.card_biUnion_le_card_mul (mulG₁ O_int)
     (fun w => match w with | .inA i => {i} | .prod i _ => {i} | .partialSum i _ => {i} | _ => ∅)
-    fun w _ => by cases w <;> simp
+    1 fun w _ => by cases w <;> simp).trans_eq (mul_one _)
   have h2 := card_mulExtra_le O_int
   have hsplit := card_mulG₁_add_mulG₂ O_int
   dsimp only [mulIa]
@@ -823,9 +810,9 @@ private theorem card_mulIa_le {t : ℕ} (O_int : Finset (MulWire t)) :
 
 private theorem card_mulIb_le {t : ℕ} (O_int : Finset (MulWire t)) :
     (mulIb O_int).card ≤ O_int.card := by
-  have h1 := card_biUnion_le_card (mulG₁ O_int)
+  have h1 := (Finset.card_biUnion_le_card_mul (mulG₁ O_int)
     (fun w => match w with | .inB j => {j} | .prod _ j => {j} | .partialSum i _ => {i} | _ => ∅)
-    fun w _ => by cases w <;> simp
+    1 fun w _ => by cases w <;> simp).trans_eq (mul_one _)
   have h2 := card_mulExtra_le O_int
   have hsplit := card_mulG₁_add_mulG₂ O_int
   dsimp only [mulIb]
@@ -834,39 +821,21 @@ private theorem card_mulIb_le {t : ℕ} (O_int : Finset (MulWire t)) :
 private theorem card_mulRows_add_pairUsed_le {t : ℕ} (O_int : Finset (MulWire t)) :
     (mulRows O_int).card + (mulPairUsed O_int).card ≤ O_int.card := by
   have hA : (mulRows O_int).card ≤ (mulG₁ O_int).card :=
-    card_biUnion_le_card (mulG₁ O_int) _ fun w _ => by cases w <;> simp
+    (Finset.card_biUnion_le_card_mul (mulG₁ O_int) _ 1 fun w _ => by cases w <;> simp).trans_eq
+      (mul_one _)
   have hP : (mulPairUsed O_int).card ≤ (mulG₂ O_int).card :=
-    card_biUnion_le_card (mulG₂ O_int) _ fun w _ => by cases mulPairOf w <;> simp
+    (Finset.card_biUnion_le_card_mul (mulG₂ O_int) _ 1 fun w _ => by
+      cases mulPairOf w <;> simp).trans_eq (mul_one _)
   have hsplit := card_mulG₁_add_mulG₂ O_int
   omega
 
 private theorem mulRows_subset_mulIa {t : ℕ} (O_int : Finset (MulWire t)) :
-    mulRows O_int ⊆ mulIa O_int := by
-  intro i hi
-  rcases Finset.mem_biUnion.mp hi with ⟨w, hw, hwi⟩
-  cases w with
-  | partialSum i' k =>
-    exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr ⟨.partialSum i' k, hw, hwi⟩)
-  | inA _ => simp at hwi
-  | inB _ => simp at hwi
-  | prod _ _ => simp at hwi
-  | rand _ => simp at hwi
-  | midCross _ => simp at hwi
-  | maskedCross _ => simp at hwi
+    mulRows O_int ⊆ mulIa O_int :=
+  (Finset.biUnion_mono fun w _ => by cases w <;> simp).trans Finset.subset_union_left
 
 private theorem mulRows_subset_mulIb {t : ℕ} (O_int : Finset (MulWire t)) :
-    mulRows O_int ⊆ mulIb O_int := by
-  intro i hi
-  rcases Finset.mem_biUnion.mp hi with ⟨w, hw, hwi⟩
-  cases w with
-  | partialSum i' k =>
-    exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr ⟨.partialSum i' k, hw, hwi⟩)
-  | inA _ => simp at hwi
-  | inB _ => simp at hwi
-  | prod _ _ => simp at hwi
-  | rand _ => simp at hwi
-  | midCross _ => simp at hwi
-  | maskedCross _ => simp at hwi
+    mulRows O_int ⊆ mulIb O_int :=
+  (Finset.biUnion_mono fun w _ => by cases w <;> simp).trans Finset.subset_union_left
 
 private theorem mulPair_covered {t : ℕ} (O_int : Finset (MulWire t)) (p : PairIdx t)
     (hcase : (p.lo ∈ mulRows O_int ∧ p.hi ∈ mulRows O_int) ∨
@@ -933,22 +902,13 @@ private theorem mulRest_congr {F : Type*} [CommRing F] {t : ℕ}
     {O_out A : Finset (Fin (t + 1))} {P_used : Finset (PairIdx t)}
     (P : PadAssignment O_out A P_used) (s₁ s₂ : Sharing F t) (x : ↥(O_out \ A))
     {f₁ f₂ : PairIdx t → F} (hf : ∀ q, (∀ y, P.padPair y ≠ q) → f₁ q = f₂ q) :
-    mulRest s₁ s₂ f₁ x.val (P.partner x) = mulRest s₁ s₂ f₂ x.val (P.partner x) := by
-  unfold mulRest
-  congr 1
-  refine Finset.sum_congr rfl fun j hj => ?_
-  have hjk : j ≠ P.partner x := (Finset.mem_erase.mp hj).1
-  by_cases hlt : x.val < j
-  · simp only [mulEntry, hlt, ↓reduceDIte]
-    have hq := P.nonpad_other x j hlt.ne hjk
-    rw [mkPair_of_lt hlt] at hq
-    rw [hf _ hq]
-  · by_cases hgt : j < x.val
-    · simp only [mulEntry, hlt, hgt, ↓reduceDIte]
-      have hq := P.nonpad_other x j hgt.ne' hjk
-      rw [mkPair_of_gt hgt] at hq
-      rw [hf _ hq]
-    · simp [mulEntry, hlt, hgt]
+    mulRest s₁ s₂ f₁ x.val (P.partner x) = mulRest s₁ s₂ f₂ x.val (P.partner x) :=
+  congrArg (· + if x.val < P.partner x then 0
+      else s₁ (P.partner x) * s₂ x.val + s₁ x.val * s₂ (P.partner x))
+    (sum_erase_partner_congr P x
+      (fun j h hq => by simp [mulEntry, h, hf _ hq])
+      (fun j h hq => by simp [mulEntry, h, not_lt.mpr h.le, hf _ hq])
+      (by simp [mulEntry]))
 
 private theorem mulShift₁_eq_zero_of_ne_zero {F : Type*} [CommRing F] {t : ℕ}
     (O_int : Finset (MulWire t)) (a b a₀ b₀ : Sharing F t) (p : PairIdx t)
@@ -1010,41 +970,50 @@ theorem iswMul_isTSNI (F : Type*) [CommRing F] [Fintype F] (t : ℕ) :
     have hb_i : b₀ i = b i := zeroExtend_restrict_eq b (mulRows_subset_mulIb O_int hiA)
     by_cases hlt : i < j
     · let p : PairIdx t := ⟨i, j, hlt⟩
-      have hnonpad : ∀ y, P.padPair y ≠ p := fun y hy => (P.padPair_nonA y hy).1 hiA
       have hφp : φ r p = r p := by
         change φ₂ (φ₁ r) p = r p
-        rw [stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta _ hnonpad]
+        rw [stage2Equiv_apply_nonpad (φ₁ r) fun y hy => (P.padPair_nonA y hy).1 hiA]
         simp [φ₁, mulShift₁, p, A, hiA]
       simp [mulEntry, hlt, p, hφp]
     · by_cases hgt : j < i
       · let p : PairIdx t := ⟨j, i, hgt⟩
-        have hnonpad : ∀ y, P.padPair y ≠ p := fun y hy => (P.padPair_nonA y hy).2 hiA
         have hφp : φ r p = r p + mulShift₁ O_int a b a₀ b₀ p := by
-          change φ₂ (φ₁ r) p = r p + mulShift₁ O_int a b a₀ b₀ p
-          rw [stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta _ hnonpad]
+          change φ₂ (φ₁ r) p = _
+          rw [stage2Equiv_apply_nonpad (φ₁ r) fun y hy => (P.padPair_nonA y hy).2 hiA]
           rfl
         simp only [mulEntry, hlt, hgt, ↓reduceDIte]
         change (r p + a p.lo * b p.hi) + a p.hi * b p.lo =
           (φ r p + a₀ p.lo * b₀ p.hi) + a₀ p.hi * b₀ p.lo
         rw [hφp]
-        by_cases hjA : j ∈ A
-        · have hcov := mulPair_covered O_int p (Or.inl ⟨hjA, hiA⟩)
-          have hs : mulShift₁ O_int a b a₀ b₀ p = 0 := by simp [mulShift₁, p, A, hjA]
-          dsimp only [a₀, b₀, I_a, I_b]
+        by_cases hshift : j ∉ A ∧ (mulG₂p O_int p).card = 0
+        · rw [show mulShift₁ O_int a b a₀ b₀ p =
+              (a p.lo * b p.hi + a p.hi * b p.lo) - (a₀ p.lo * b₀ p.hi + a₀ p.hi * b₀ p.lo)
+              from ite_eq_left ⟨hshift.1, hiA, hshift.2⟩]
+          abel
+        · have hcov : p.lo ∈ I_a ∧ p.hi ∈ I_a ∧ p.lo ∈ I_b ∧ p.hi ∈ I_b :=
+            if hjA : j ∈ A then mulPair_covered O_int p (Or.inl ⟨hjA, hiA⟩)
+            else mulPair_covered O_int p (Or.inr (Or.inr (Or.inl ⟨hiA,
+              Nat.one_le_iff_ne_zero.mpr fun h0 => hshift ⟨hjA, h0⟩⟩)))
+          have hs : mulShift₁ O_int a b a₀ b₀ p = 0 := by
+            unfold mulShift₁
+            rw [ite_eq_right fun h => hshift ⟨h.1, h.2.2⟩, ite_eq_right fun h => h.2.1 hiA]
+          dsimp only [a₀, b₀]
           rw [hs, add_zero, zeroExtend_restrict_eq a hcov.1, zeroExtend_restrict_eq a hcov.2.1,
             zeroExtend_restrict_eq b hcov.2.2.1, zeroExtend_restrict_eq b hcov.2.2.2]
-        · by_cases h0 : (mulG₂p O_int p).card = 0
-          · rw [show mulShift₁ O_int a b a₀ b₀ p =
-                (a p.lo * b p.hi + a p.hi * b p.lo) - (a₀ p.lo * b₀ p.hi + a₀ p.hi * b₀ p.lo)
-                from ite_eq_left ⟨hjA, hiA, h0⟩]
-            abel
-          · have hcov := mulPair_covered O_int p
-              (Or.inr (Or.inr (Or.inl ⟨hiA, Nat.one_le_iff_ne_zero.mpr h0⟩)))
-            have hs := mulShift₁_eq_zero_of_ne_zero O_int a b a₀ b₀ p h0 (fun h => h.2.1 hiA)
-            dsimp only [a₀, b₀, I_a, I_b]
-            rw [hs, add_zero, zeroExtend_restrict_eq a hcov.1, zeroExtend_restrict_eq a hcov.2.1,
-              zeroExtend_restrict_eq b hcov.2.2.1, zeroExtend_restrict_eq b hcov.2.2.2]
       · simp [mulEntry, hlt, hgt, ha_i, hb_i]
+  have hG₂_wire : ∀ {r} {w : MulWire t} {p : PairIdx t}, w ∈ O_int → mulPairOf w = some p →
+      w ∈ mulG₂p O_int p ∧ 1 ≤ (mulG₂p O_int p).card ∧
+        φ r p = r p + mulShift₁ O_int a b a₀ b₀ p := by
+    intro r w p hw hwp
+    have hwGp : w ∈ mulG₂p O_int p :=
+      Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hw, by simp [hwp]⟩, hwp⟩
+    have hnonpad : ∀ y, P.padPair y ≠ p := fun y hy => by
+      rw [← hy, hpad_not_G₂ y] at hwGp
+      exact Finset.notMem_empty _ hwGp
+    refine ⟨hwGp, Finset.one_le_card.mpr ⟨_, hwGp⟩, ?_⟩
+    change φ₂ (φ₁ r) p = _
+    rw [stage2Equiv_apply_nonpad (φ₁ r) hnonpad]
+    rfl
   simp only [BinaryGadget.observe, iswMul]
   relabel_uniform φ with r
   apply ProbeView.ext
@@ -1067,15 +1036,9 @@ theorem iswMul_isTSNI (F : Type*) [CommRing F] [Fintype F] (t : ℕ) :
       dsimp only [a₀, b₀]
       rw [zeroExtend_restrict_eq a hi, zeroExtend_restrict_eq b hj]
     | rand p =>
-      have hwGp : MulWire.rand p ∈ mulG₂p O_int p :=
-        Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hw, rfl⟩, rfl⟩
-      have hcard1 : 1 ≤ (mulG₂p O_int p).card := Finset.one_le_card.mpr ⟨_, hwGp⟩
-      have hnonpad : ∀ y, P.padPair y ≠ p := fun y hy => by
-        rw [← hy, hpad_not_G₂ y] at hwGp
-        exact Finset.notMem_empty _ hwGp
-      change r p = φ₂ (φ₁ r) p
-      rw [stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta _ hnonpad]
-      change r p = r p + mulShift₁ O_int a b a₀ b₀ p
+      obtain ⟨hwGp, hcard1, hφp⟩ := hG₂_wire (r := r) hw rfl
+      change r p = φ r p
+      rw [hφp]
       have hshift0 : mulShift₁ O_int a b a₀ b₀ p = 0 := by
         unfold mulShift₁
         split_ifs with h1 h2 hmid hmask
@@ -1088,15 +1051,9 @@ theorem iswMul_isTSNI (F : Type*) [CommRing F] [Fintype F] (t : ℕ) :
         · rfl
       rw [hshift0, add_zero]
     | midCross p =>
-      have hwGp : MulWire.midCross p ∈ mulG₂p O_int p :=
-        Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hw, rfl⟩, rfl⟩
-      have hcard1 : 1 ≤ (mulG₂p O_int p).card := Finset.one_le_card.mpr ⟨_, hwGp⟩
-      have hnonpad : ∀ y, P.padPair y ≠ p := fun y hy => by
-        rw [← hy, hpad_not_G₂ y] at hwGp
-        exact Finset.notMem_empty _ hwGp
-      change r p + a p.lo * b p.hi = φ₂ (φ₁ r) p + a₀ p.lo * b₀ p.hi
-      rw [stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta _ hnonpad]
-      change r p + a p.lo * b p.hi = (r p + mulShift₁ O_int a b a₀ b₀ p) + a₀ p.lo * b₀ p.hi
+      obtain ⟨_, hcard1, hφp⟩ := hG₂_wire (r := r) hw rfl
+      change r p + a p.lo * b p.hi = φ r p + a₀ p.lo * b₀ p.hi
+      rw [hφp]
       by_cases hcase : p.lo ∉ A ∧ p.hi ∉ A ∧ (mulG₂p O_int p).card = 1
       · rw [show mulShift₁ O_int a b a₀ b₀ p = a p.lo * b p.hi - a₀ p.lo * b₀ p.hi by
           simp [mulShift₁, A, hcase.1, hcase.2.1, hcase.2.2, hw]]
@@ -1106,17 +1063,10 @@ theorem iswMul_isTSNI (F : Type*) [CommRing F] [Fintype F] (t : ℕ) :
         dsimp only [a₀, b₀, I_a, I_b]
         rw [hs, add_zero, zeroExtend_restrict_eq a hcov.1, zeroExtend_restrict_eq b hcov.2.2.2]
     | maskedCross p =>
-      have hwGp : MulWire.maskedCross p ∈ mulG₂p O_int p :=
-        Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hw, rfl⟩, rfl⟩
-      have hcard1 : 1 ≤ (mulG₂p O_int p).card := Finset.one_le_card.mpr ⟨_, hwGp⟩
-      have hnonpad : ∀ y, P.padPair y ≠ p := fun y hy => by
-        rw [← hy, hpad_not_G₂ y] at hwGp
-        exact Finset.notMem_empty _ hwGp
+      obtain ⟨hwGp, hcard1, hφp⟩ := hG₂_wire (r := r) hw rfl
       change (r p + a p.lo * b p.hi) + a p.hi * b p.lo =
-        (φ₂ (φ₁ r) p + a₀ p.lo * b₀ p.hi) + a₀ p.hi * b₀ p.lo
-      rw [stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta _ hnonpad]
-      change (r p + a p.lo * b p.hi) + a p.hi * b p.lo =
-        ((r p + mulShift₁ O_int a b a₀ b₀ p) + a₀ p.lo * b₀ p.hi) + a₀ p.hi * b₀ p.lo
+        (φ r p + a₀ p.lo * b₀ p.hi) + a₀ p.hi * b₀ p.lo
+      rw [hφp]
       by_cases hcase : p.lo ∉ A ∧ p.hi ∉ A ∧ (mulG₂p O_int p).card = 1
       · have hnotmid : MulWire.midCross p ∉ O_int := fun hmid => by
           cases Finset.card_le_one.mp hcase.2.2.le _ hwGp _
@@ -1133,20 +1083,17 @@ theorem iswMul_isTSNI (F : Type*) [CommRing F] [Fintype F] (t : ℕ) :
     | partialSum i k =>
       have hiA : i ∈ A := Finset.mem_biUnion.mpr ⟨.partialSum i k,
         Finset.mem_filter.mpr ⟨hw, rfl⟩, Finset.mem_singleton_self i⟩
-      change ∑ j ∈ Finset.univ.filter (· ≤ k), mulEntry a b r i j =
-        ∑ j ∈ Finset.univ.filter (· ≤ k), mulEntry a₀ b₀ (φ r) i j
-      exact Finset.sum_congr rfl fun j _ => hrowA_entry r i j hiA
+      exact Finset.sum_congr (s₁ := Finset.univ.filter (· ≤ k)) rfl fun j _ =>
+        hrowA_entry r i j hiA
   · funext ⟨i, hi⟩
     by_cases hiA : i ∈ A
-    · change ∑ j : Fin (t + 1), mulEntry a b r i j =
-        ∑ j : Fin (t + 1), mulEntry a₀ b₀ (φ r) i j
-      exact Finset.sum_congr rfl fun j _ => hrowA_entry r i j hiA
+    · exact Finset.sum_congr (s₁ := Finset.univ) rfl fun j _ => hrowA_entry r i j hiA
     · let x : ↥(O_out \ A) := ⟨i, Finset.mem_sdiff.mpr ⟨hi, hiA⟩⟩
       change iswMulOutput a b r x.val = iswMulOutput a₀ b₀ (φ₂ (φ₁ r)) x.val
       rw [iswMulOutput_split a b r (P.ne_self x),
         iswMulOutput_split a₀ b₀ (φ₂ (φ₁ r)) (P.ne_self x)]
       have hrest_eq := mulRest_congr P a₀ b₀ x (f₁ := φ₂ (φ₁ r)) (f₂ := φ₁ r) fun q hq =>
-        stage2Equiv_apply_nonpad P.padPair P.padPair_injective delta hdelta (φ₁ r) hq
+        stage2Equiv_apply_nonpad (φ₁ r) hq
       change signed (decide (x.val < P.partner x)) (r (P.padPair x)) +
           mulRest a b r x.val (P.partner x) =
         signed (decide (x.val < P.partner x)) (φ₂ (φ₁ r) (P.padPair x)) +
