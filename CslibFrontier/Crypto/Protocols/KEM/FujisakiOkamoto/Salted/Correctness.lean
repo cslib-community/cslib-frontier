@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Correctness
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-public import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 

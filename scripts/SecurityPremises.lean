@@ -337,8 +337,9 @@ partial def finalResult (env : Env) (fuel : Nat) (type : Expr) : Expr :=
   | _, t => t
 
 /-- Whether `type` is an encoding (`Function.Embedding`) or a non-recursive single-constructor
-structure whose non-parameter fields are all types (`Sort _`) or encodings (nested at most `fuel`
-deep), with at least one encoding field (such as `PartyEncoding` and `ProtocolFamily.Encoding`). -/
+structure whose non-parameter fields are all non-`Prop` types (`Type _`) or encodings (nested at
+most `fuel` deep), with at least one encoding field (such as `PartyEncoding` and
+`ProtocolFamily.Encoding`). -/
 partial def isEncodingType (env : Env) (fuel : Nat) (type : Expr) : Bool :=
   match (finalResult env 8 type).consumeMData.getAppFn with
   | .const c _ =>
@@ -354,7 +355,9 @@ partial def isEncodingType (env : Env) (fuel : Nat) (type : Expr) : Bool :=
             let fields := forallDomains (dropForall v.numParams info.type)
             let hasEnc := fields.any (isEncodingType env (fuel - 1))
             hasEnc && fields.all fun d =>
-              (finalResult env 8 d).consumeMData.isSort || isEncodingType env (fuel - 1) d
+              match (finalResult env 8 d).consumeMData with
+              | .sort (.succ _) => true
+              | _ => isEncodingType env (fuel - 1) d
           | none => false
         | _, _ => false
       | _ => false

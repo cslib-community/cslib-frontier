@@ -14,19 +14,15 @@ public import CslibFrontier.Languages.Probabilistic.LinearHash
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.EntropyExtraction
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Repetition schedule and repeated extraction with public side information

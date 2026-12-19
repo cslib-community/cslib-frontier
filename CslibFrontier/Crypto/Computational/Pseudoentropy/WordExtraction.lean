@@ -33,7 +33,6 @@ truncated or padded with false before hashing.
 ## Main results
 
 * `isPPTOn_extractWordLabels`: certify sampling, normalization, hashing and copying.
-* `isPPTOn_extractedWordTest`: the extracted word test is strict PPT.
 * `SamplablePair.HasGapWithAdvice.extract_indexed_word_labels`: computational extraction for one
   uniformly efficient family of tests and arbitrary valid index choices.
 * `SamplablePair.HasGapWithAdvice.extract_word_labels`: the single-test interface.
@@ -105,29 +104,6 @@ theorem eval_extractWordLabelsIdeal (source : ProbComp (List Bool)) (count outpu
             ⟨result.observations, List.ofFn result.seed, List.ofFn result.digest⟩) :=
   eval_extractMatrixLabelsIdeal source count count outputBits
 
-/-- An ordinary word test after extraction gives the finite test required by the security
-theorem. Sampling, padding, hashing, and encoding the public data are all charged to PPT.
-The test and dimensions may depend on any encoded runtime parameter. -/
-theorem isPPTOn_extractedWordTest {α : Type} {input : α ↪ List Bool} {count outputBits : α → ℕ}
-    (test : α → ExtractionOutput (List (List Bool)) (List Bool) (List Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encProd input encWordExtractionOutput) encBool
-      (fun input => test input.1 input.2))
-    (hcount : ComputableInPolyTime count input encUnary)
-    (houtput : ComputableInPolyTime outputBits input encUnary) :
-    IsPPTOn (encProd input encLabeledSamples) encBool
-      (fun input => do
-        let result ← extractLabels
-          (ProbComp.uniform (BitString (outputBits input.1 * count input.1)))
-          (fun seed bits => LinearHash.hash
-            (blocksEquiv (m := outputBits input.1) (k := count input.1) seed)
-            (ofList (count input.1) bits)) input.2
-        test input.1 ⟨result.observations, List.ofFn result.seed, List.ofFn result.digest⟩) := by
-  have hword : IsPPTOn (encProd input encLabeledSamples) encBool
-      (fun p => extractWordLabels (count p.1) (outputBits p.1) p.2 >>= test p.1) := by
-    realize_ppt
-  refine hword.congr fun input => ?_
-  simp only [pmf_norm, eval_extractWordLabels]
-
 open Filter in
 /-- An efficient indexed family of word extractors is computationally uniform relative to fixed
 advice along any bounded choice satisfying the entropy budget. The choice is used only in the
@@ -195,8 +171,8 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
       simp only [ofList_ofFn, blocksEquiv_apply])
     test htest
     hcandidates hslack hnumerator hdensity hchoose hvalid
-    (fun n i => by simpa only [ProbComp.eval_uniform, ofList_ofFn] using
-      LinearHash.isTwoUniversal_flat (count n) (outputBits n i)) hbudget
+    (fun n => by simpa only [ProbComp.eval_uniform, ofList_ofFn] using
+      LinearHash.isTwoUniversal_flat (count n) (outputBits n (choose n))) hbudget
   refine h.congr fun n => ?_
   have hpublic : ProbComp.eval ((fun value => pair.encode n value.1) <$>
       pair.latentSample n) = ProbComp.eval (Prod.fst <$> pair.sample n) := by

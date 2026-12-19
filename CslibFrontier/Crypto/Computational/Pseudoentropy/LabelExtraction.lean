@@ -15,7 +15,6 @@ public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
@@ -273,11 +272,9 @@ open Probability Probability.PMF BitString Filter Turing.MultiTapeTM
 
 open scoped NNReal
 
-/-- Label extraction is computationally uniform relative to fixed advice along any valid choices
-from an efficient polynomial-size family with positive repetition counts `0 < count n`. The choices
-need not be computable: the reduction handles all indices uniformly, and only the proof uses the
-chosen index. Observations and hash seeds stay public. An algebraic helper: `htest` assumes that
-the extracted test is efficient. -/
+/-- Internal helper for `HasGapWithAdvice.extract_indexed_labels`: given a certified composed
+extractor-test `htest`, combines dense-mask sequence learning, statistical masked extraction, and
+the triangle inequality to bound the distinguishing advantage along any valid index choice. -/
 private theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPTOn
     {pair : SamplablePair}
     {gap : ℕ → ℝ} {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
@@ -303,8 +300,8 @@ private theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPT
       numerator n (choose n) ≤ dyadicSize (densityBound n) ∧
       (numerator n (choose n) : ℝ) / dyadicSize (densityBound n) ≤
         PMF.conditionalEntropy (pair.joint n) + gap n)
-    (hhash : ∀ n i, IsTwoUniversal (ProbComp.eval (seed n i))
-      (fun s (bits : BitString (count n)) => hash n i s (List.ofFn bits)))
+    (hhash : ∀ n, IsTwoUniversal (ProbComp.eval (seed n (choose n)))
+      (fun s (bits : BitString (count n)) => hash n (choose n) s (List.ofFn bits)))
     (hslack : ∀ n, 0 ≤ slack n)
     (herror : Negligible (fun n => Real.toNNReal
       (2 * Real.exp (-2 * slack n ^ 2 / (count n * (realization.length n + n + 2 : ℕ) ^ 2)) +
@@ -323,12 +320,8 @@ private theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPT
     2 * Real.exp (-2 * slack n ^ 2 / (count n * (realization.length n + n + 2 : ℕ) ^ 2)) +
       Real.sqrt (Fintype.card (Output n (choose n)) * (2 * (2 : ℝ) ^
         (-(count n * ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)) - slack n)))) / 2
-  let reduced := fun (a : ℕ × List Bool) i samples => do
-    let result ← extractLabels (seed a.1 i) (hash a.1 i) samples
-    test a i result
-  apply negligible_iff_coe.mpr
-  apply (Asymptotics.superpolynomialDecay_iff_abs_isBoundedUnder _
-    tendsto_natCast_atTop_atTop).mpr
+  rw [negligible_iff_coe, Asymptotics.superpolynomialDecay_iff_abs_isBoundedUnder _
+    tendsto_natCast_atTop_atTop]
   intro degree
   have herror' : Asymptotics.SuperpolynomialDecay atTop (fun n : ℕ => (n : ℝ)) error :=
     (negligible_iff_coe.mp herror).congr fun _ => Real.coe_toNNReal _ (by positivity)
@@ -336,10 +329,10 @@ private theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPT
   have hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary :=
     (hcount.trans .unary_dyadicSize).unary_mul'
       (ComputableInPolyTime.unary_succ.trans (.unary_pow degree))
-  have hgap (n : ℕ) : 0 < inverseGap n :=
-    Nat.mul_pos (dyadicSize_pos _) (Nat.pow_pos (by lia))
-  have hmasks := hpair.eventually_exists_indexed_mask reduced htest hcandidates hcount
-    hnumerator hdensity hinverseGap hgap
+  have hgap (n : ℕ) : 0 < inverseGap n := Nat.mul_pos (dyadicSize_pos _) (by positivity)
+  have hmasks := hpair.eventually_exists_indexed_mask
+    (fun a i samples => extractLabels (seed a.1 i) (hash a.1 i) samples >>= test a i)
+    htest hcandidates hcount hnumerator hdensity hinverseGap hgap
   have hbound : PolynomiallyBounded
       (fun n => 2 * inverseGap n * dyadicSize (densityBound n)) :=
     ((PolynomiallyBounded.const 2).mul hinverseGap.polynomiallyBounded).mul
@@ -358,30 +351,24 @@ private theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPT
     (fun value => pair.encode n value.1) Prod.snd mask (count n) (realization.length n + n + 2)
     (hcount_pos n) (by omega)
     (hmass mask (fun value _ => hpositive value)) (seed n (choose n)) (hash n (choose n))
-    (hhash n (choose n)) hdense (hslack n)
+    (hhash n) hdense (hslack n)
     (fun output => ProbComp.eval (test (n, advice n) (choose n) output))
   rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at hclose
-  have htri := NNReal.coe_le_coe.mpr <| advantage_extractLabelsReal_le (pair.sample n)
-    (maskedSample (pair.latentSample n)
-      (fun value => pair.encode n value.1) Prod.snd mask)
-    (count n) (seed n (choose n)) (hash n (choose n)) (test (n, advice n) (choose n))
-    (extractLabelsIdeal ((fun value => pair.encode n value.1) <$> pair.latentSample n)
-      (count n) (seed n (choose n)))
-  rw [NNReal.coe_add] at htri
-  have htotal : _ ≤ (dyadicSize (count n) : ℝ) / inverseGap n + error n :=
-    htri.trans (add_le_add hdistinguish.le hclose)
-  rw [abs_of_nonneg (mul_nonneg (pow_nonneg (Nat.cast_nonneg n) _) (Game.advantage _ _).coe_nonneg)]
+  have htotal : (Game.advantage _ _ : ℝ) ≤ (dyadicSize (count n) : ℝ) / inverseGap n + error n :=
+    (NNReal.coe_le_coe.mpr (advantage_extractLabelsReal_le _ _ _ _ _ _ _)).trans
+      ((NNReal.coe_add _ _).le.trans (add_le_add hdistinguish.le hclose))
   have hprecision : (n : ℝ) ^ degree * ((dyadicSize (count n) : ℝ) / inverseGap n) ≤ 1 := by
-    have hdyadic : (dyadicSize (count n) : ℝ) ≠ 0 := by exact_mod_cast (dyadicSize_pos _).ne'
-    simp only [inverseGap, Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one,
-      div_mul_eq_div_div, div_self hdyadic, mul_one_div]
-    refine (div_le_one (by positivity)).mpr ?_
+    rw [← mul_div_assoc, mul_comm ((n : ℝ) ^ degree), div_le_one (by exact_mod_cast hgap n)]
+    push_cast [inverseGap]
     gcongr
     linarith
-  have h := mul_le_mul_of_nonneg_left htotal (pow_nonneg (Nat.cast_nonneg n : (0 : ℝ) ≤ n) degree)
-  rw [mul_add] at h
-  change (n : ℝ) ^ degree * error n ≤ 1 at hsmall
-  linarith only [h, hprecision, hsmall]
+  rw [abs_of_nonneg (by positivity)]
+  calc (n : ℝ) ^ degree * (Game.advantage _ _ : ℝ)
+      ≤ (n : ℝ) ^ degree * ((dyadicSize (count n) : ℝ) / inverseGap n + error n) := by gcongr
+    _ = (n : ℝ) ^ degree * ((dyadicSize (count n) : ℝ) / inverseGap n) +
+          (n : ℝ) ^ degree * error n := mul_add _ _ _
+    _ ≤ 1 + 1 := add_le_add hprecision hsmall
+    _ = 2 := by norm_num
 
 /-- The explicit repetition schedule makes any valid indexed label extractor with PPT seed
 sampling, polynomial-time word hashing, and PPT testing computationally uniform relative to fixed
@@ -418,10 +405,10 @@ theorem HasGapWithAdvice.extract_indexed_labels {pair : SamplablePair} {gap : �
       numerator n (choose n) ≤ dyadicSize (densityBound n) ∧
       (numerator n (choose n) : ℝ) / dyadicSize (densityBound n) ≤
         PMF.conditionalEntropy (pair.joint n) + gap n)
-    (hhash : ∀ n i, IsTwoUniversal (ProbComp.eval (seed n i))
+    (hhash : ∀ n, IsTwoUniversal (ProbComp.eval (seed n (choose n)))
       (fun s (bits : BitString
         (realization.sampleCount inverseSlack n)) =>
-          hash n i s (List.ofFn bits)))
+          hash n (choose n) s (List.ofFn bits)))
     (hbudget : ∀ᶠ n in atTop,
       outputBits n (choose n) +
         2 * (realization.sampleSlack inverseSlack n : ℝ) ≤
@@ -439,50 +426,18 @@ theorem HasGapWithAdvice.extract_indexed_labels {pair : SamplablePair} {gap : �
             (fun result => ProbComp.eval (test (n, advice n) (choose n)
               ⟨result.observations, toSeedWord n (choose n) result.seed,
                 List.ofFn result.digest⟩)))) := by
-  let encIn := encProd (encProd (encProd encUnary encBits) encUnary) encLabeledSamples
-  let encOut := encExtractionOutput (encList encBits) encBits encBits
-  have hseed' : IsPPTOn encIn encBits
-      (fun ((a, i), _) => toSeedWord a.1 i <$> seed a.1 i) :=
-    hseed.preprocess
-      (prepare := fun ((((n, _), i), _) : ((ℕ × List Bool) × ℕ) × List (List Bool × Bool)) =>
-        (n, i))
-      (by realize_ppt [encIn])
-  have hhash' : ComputableInPolyTime
-      (fun (((((n, _), i), _), s), bits) => hashWord n i s bits)
-      (encProd (encProd encIn encBits) encBits) encBits :=
-    hhash_poly.comp (by realize_ppt [encIn] : ComputableInPolyTime
-      (fun (((((n, _), i), _), s), bits) => ((n, i), (s, bits)))
-      (encProd (encProd encIn encBits) encBits)
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)))
-  have hextr : IsPPTOn encIn encOut
-      (fun ((a, i), samples) =>
-        extractLabels (toSeedWord a.1 i <$> seed a.1 i) (hashWord a.1 i) samples) :=
-    isPPTOn_extractLabels hseed' hhash' (.snd _ _)
-  have hword : IsPPTOn encIn encBool
-      (fun ((a, i), samples) =>
-        extractLabels (toSeedWord a.1 i <$> seed a.1 i) (hashWord a.1 i) samples >>=
-          test a i) :=
-    hextr.bind_with (htest.preprocess
-      (prepare := fun ((((a, i), _), result) :
-          (((ℕ × List Bool) × ℕ) × List (List Bool × Bool)) ×
-            ExtractionOutput (List (List Bool)) (List Bool) (List Bool)) => ((a, i), result))
-      (by realize_ppt [encIn, encOut]))
-  have htest' : IsPPTOn encIn encBool
-      (fun ((a, i), samples) =>
-        extractLabels (seed a.1 i) (hash a.1 i) samples >>= fun result =>
-          test a i ⟨result.observations, toSeedWord a.1 i result.seed,
-            List.ofFn result.digest⟩) := by
-    refine hword.congr fun ((a, i), samples) => ?_
-    simp only [extractLabels, pmf_norm, hhash_eq]
+  have hword : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encLabeledSamples)
+      encBool (fun ((a, i), samples) =>
+        extractLabels (toSeedWord a.1 i <$> seed a.1 i) (hashWord a.1 i) samples >>= test a i) := by
+    realize_ppt
   apply hpair.indexed_extracted_advantage_negligible_of_isPPTOn realization choose seed hash
     (fun a i result =>
       test a i ⟨result.observations, toSeedWord a.1 i result.seed, List.ofFn result.digest⟩)
-    htest' hcandidates
-    (realization.isPolyTime_sampleCount hslack)
+    (hword.congr fun ((a, i), samples) => by simp only [extractLabels, pmf_norm, hhash_eq])
+    hcandidates (realization.isPolyTime_sampleCount hslack)
     (fun n => ExtractionSchedule.count_pos n (realization.length n) (inverseSlack n))
     hnumerator hdensity hchoose hvalid hhash
-    (slack := fun n => realization.sampleSlack inverseSlack n)
-    (fun _ => Nat.cast_nonneg _)
+    (slack := fun n => realization.sampleSlack inverseSlack n) (fun _ => Nat.cast_nonneg _)
   exact negligible_of_eventually_le ExtractionSchedule.error_negligible
     (hbudget.mono fun n hn => Real.toNNReal_le_iff_le_coe.mpr <| by
       simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
