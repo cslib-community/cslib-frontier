@@ -77,8 +77,6 @@ theorem card_blockSample (k : ℕ) :
         right_inv := fun _ => rfl }
   simp [heq]
 
-attribute [scoped grind =] card_blockSample
-
 /-- The block-projecting partial assignment induced by `ω : V → BlockSample k`: in each block `v`,
 coordinate `(ω v).freeCoord` stays free (`none`) and every other coordinate `r ≠ (ω v).freeCoord`
 is fixed to `some ((ω v).bits r)`. -/

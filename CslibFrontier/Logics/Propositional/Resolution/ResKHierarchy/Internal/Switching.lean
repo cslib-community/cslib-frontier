@@ -556,10 +556,6 @@ private lemma eval_queryBlocks {V : Type*} [DecidableEq V] {k : ℕ} (ω : V →
       · rw [hx] at hev
         exact hev
 
-/-- Block-cover threshold at level `j` for XOR arity `k + 1` and failure exponent `b`. -/
-@[expose] def xorCover (k j b : ℕ) : ℕ :=
-  j * b * (2 * (k + 1)) ^ j
-
 /-- Lifting shallow decision trees across every assignment to a hitting block set `B` of size
 `≤ c` adds at most `c` queries. -/
 lemma hasShallowTree_of_blockCover {V : Type*} [DecidableEq V] {k c h : ℕ}

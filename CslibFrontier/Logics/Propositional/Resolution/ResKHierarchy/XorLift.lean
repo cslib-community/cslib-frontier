@@ -71,7 +71,7 @@ theorem length_xorVecs (k : ℕ) (b : Bool) : (xorVecs k b).length = 2 ^ k := by
     Clause (V × Fin (k + 1)) :=
   (List.finRange (k + 1)).map fun r => ((v, r), !a r)
 
-@[local simp] private theorem length_forbidBlock {V : Type*} {k : ℕ} (v : V)
+private theorem length_forbidBlock {V : Type*} {k : ℕ} (v : V)
     (a : Fin (k + 1) → Bool) : (forbidBlock v a).length = k + 1 := by
   simp [forbidBlock]
 
@@ -93,8 +93,6 @@ private theorem eval_forbidBlock_eq_false_iff {V : Type*} {k : ℕ} (σ : V × F
 /-- `(k + 1)`-ary XOR lift of a CNF formula `φ` over `V` to `V × Fin (k + 1)`. -/
 @[expose] def xorLiftCNF {V : Type*} (k : ℕ) (φ : CNF V) : CNF (V × Fin (k + 1)) :=
   φ.flatMap (xorLiftClause k)
-
-attribute [scoped grind =] mem_xorVecs length_xorVecs
 
 theorem eval_xorLiftClause {V : Type*} (k : ℕ) (σ : V × Fin (k + 1) → Bool) :
     ∀ c : Clause V, (xorLiftClause k c).eval σ = c.eval (fun v => parity (k + 1) fun r => σ (v, r))
@@ -167,8 +165,6 @@ theorem length_xorLiftClause {V : Type*} (k : ℕ) :
     simp only [xorLiftClause, List.length_flatMap, List.length_map, List.map_const',
       List.sum_replicate, smul_eq_mul, length_xorVecs, length_xorLiftClause k rest,
       List.length_cons, pow_succ']
-
-attribute [scoped grind =] length_xorLiftClause
 
 /-- Upper bound on the lengths of clauses in `xorLiftCNF k φ` when clauses in `φ` have length
 at most `w`. -/

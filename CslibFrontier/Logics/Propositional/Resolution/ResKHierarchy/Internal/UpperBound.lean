@@ -17,7 +17,7 @@ import Mathlib.Tactic.Ring
 # Internal `Res(k + 1)` proof-lifting machinery for `xorLiftCNF`
 
 Implements the line-by-line simulation of canonical resolution (`Res(1)`) proofs of a `w`-CNF `φ`
-inside `Res(k + 1)` on `xorLiftCNF k φ` (`lift_isProof_to_resK`), consumed by
+inside `Res(k + 1)` on `xorLiftCNF k φ` (`lift_refutation_to_resK`), consumed by
 `CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy`.
 -/
 
@@ -77,14 +77,9 @@ private def termOfVec {k : ℕ} (v : V) (a : Fin (k + 1) → Bool) : Term (V × 
 private def xorLitDNF (k : ℕ) (l : Literal V) : DNF (V × Fin (k + 1)) :=
   (xorVecs k l.2).map (termOfVec l.1)
 
-omit [DecidableEq V] in
 /-- The `(k + 1)`-DNF translating a clause `c : Clause V` under `(k + 1)`-ary XOR substitution. -/
-def xorClauseDNF (k : ℕ) (c : Clause V) : DNF (V × Fin (k + 1)) :=
+private def xorClauseDNF (k : ℕ) (c : Clause V) : DNF (V × Fin (k + 1)) :=
   c.flatMap (xorLitDNF k)
-
-omit [DecidableEq V] in
-/-- Translating the empty clause gives the empty DNF. -/
-@[simp] theorem xorClauseDNF_nil (k : ℕ) : xorClauseDNF k ([] : Clause V) = [] := by rfl
 
 @[local simp] private theorem termWidth_map_singleton_le_succ (k : ℕ)
     (c : Clause (V × Fin (k + 1))) : DNF.termWidth (c.map fun l => [l]) ≤ k + 1 :=
@@ -260,7 +255,7 @@ private def resKAxiomSteps (k w : ℕ) : ℕ :=
   (4 * k + 15) * 2 ^ (k + 1) * (2 ^ k + 1) ^ w
 
 /-- Upper-bound factor per `Res(1)` step when lifting to `Res(k + 1)` on `xorLiftCNF k φ`. -/
-@[expose] def resKLiftFactor (k w : ℕ) : ℕ :=
+private def resKLiftFactor (k w : ℕ) : ℕ :=
   (4 * k + 15) * 2 ^ (k + 1) * (2 ^ k + 1) ^ w + 3 * 2 ^ k + 4
 
 private theorem weaken_swap_front {k : ℕ} {φ : CNF (V × Fin (k + 1))}
@@ -441,7 +436,7 @@ private theorem derive_xorResolvent {k : ℕ} {φ : CNF (V × Fin (k + 1))} {c�
 
 /-- Lift a canonical resolution proof `ls` of a `w`-CNF `φ` to a `Res(k + 1)` proof of
 `xorLiftCNF k φ` with at most `resKLiftFactor k w * ls.length` lines. -/
-theorem lift_isProof_to_resK {k w : ℕ} {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ w)
+private theorem lift_isProof_to_resK {k w : ℕ} {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ w)
     {ls : List (Clause V)} (hpf : φ.IsProof ls) :
     ∃ ls' : List (DNF (V × Fin (k + 1))),
       ResK.IsProof (k + 1) (xorLiftCNF k φ) ls' ∧
@@ -465,6 +460,16 @@ theorem lift_isProof_to_resK {k w : ℕ} {φ : CNF V} (hw : ∀ c ∈ φ, c.leng
     have := h''.2.2
     simp only [List.length_cons, Nat.mul_succ, resKLiftFactor] at hlen' this ⊢
     omega
+
+/-- Lift a canonical resolution refutation `ls` of a `w`-CNF `φ` to a `Res(k + 1)` refutation of
+`xorLiftCNF k φ` of size at most
+`((4 * k + 15) * 2 ^ (k + 1) * (2 ^ k + 1) ^ w + 3 * 2 ^ k + 4) * ls.length`. -/
+theorem lift_refutation_to_resK {k w : ℕ} {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ w)
+    {ls : List (Clause V)} (hpf : φ.IsProof ls) (hnil : [] ∈ ls) :
+    ResK.RefutableInSize (k + 1) (xorLiftCNF k φ)
+      (((4 * k + 15) * 2 ^ (k + 1) * (2 ^ k + 1) ^ w + 3 * 2 ^ k + 4) * ls.length) := by
+  obtain ⟨ls', hpf', hlen', hcov'⟩ := lift_isProof_to_resK hw hpf
+  exact ⟨ls', hpf', hcov' [] hnil, hlen'⟩
 
 end ResKUpper
 

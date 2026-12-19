@@ -109,9 +109,8 @@ theorem refutableInSize_xorLiftCNF_of_res1 {V : Type*} [DecidableEq V] {k w s : 
     ResK.RefutableInSize (k + 1) (xorLiftCNF k φ)
       (((4 * k + 15) * 2 ^ (k + 1) * (2 ^ k + 1) ^ w + 3 * 2 ^ k + 4) * s) := by
   obtain ⟨ls, hpf, hnil, hlen⟩ := h
-  obtain ⟨ls', hpf', hlen', hcov'⟩ := lift_isProof_to_resK hw hpf
-  refine ⟨ls', hpf', ?_, hlen'.trans (Nat.mul_le_mul_left _ hlen)⟩
-  simpa using hcov' [] hnil
+  obtain ⟨ls', hpf', hbot, hlen'⟩ := lift_refutation_to_resK hw hpf hnil
+  exact ⟨ls', hpf', hbot, hlen'.trans (Nat.mul_le_mul_left _ hlen)⟩
 
 /-- Every block-projecting restriction collapses clause width of `xorLiftCNF k φ` back to `w`. -/
 theorem width_le_of_mem_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k w : ℕ} {φ : CNF V}
@@ -135,6 +134,10 @@ theorem le_of_refutableInWidth_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V]
       ((xorLiftCNF k φ).restrictBy (blockRestrict ω)) ((W - 1) + 1) :=
     Nat.sub_add_cancel hpos ▸ liftDuplicatorStrategy S ω
   exact hS.not_refutableInWidth (h.mono (by omega : w ≤ W - 1))
+
+/-- Block-cover threshold at level `j` for XOR arity `k + 1` and failure exponent `b`. -/
+private def xorCover (k j b : ℕ) : ℕ :=
+  j * b * (2 * (k + 1)) ^ j
 
 /-- **Block-projecting covering-number switching lemma**: for every `k`, every `j ≤ k`, every
 `b : ℕ`, and every `j`-DNF `F` over `V × Fin (k + 1)`, the fraction of block-projecting
