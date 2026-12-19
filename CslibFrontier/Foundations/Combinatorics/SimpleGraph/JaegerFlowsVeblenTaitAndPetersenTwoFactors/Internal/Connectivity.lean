@@ -45,11 +45,6 @@ theorem multiEdgeConn_ind {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (F
     {u v : Fin n} (h : MultiEdgeConn G F u v) : P u v :=
   multiWalkIn_ind hrefl hstep h
 
-private theorem multiWalkIn_refl {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m)) :
-    ∀ (d : ℕ) (u : Fin n), MultiWalkIn G F d u u
-  | 0, _ => rfl
-  | d + 1, u => Or.inl (multiWalkIn_refl G F d u)
-
 private theorem multiWalkIn_mono_steps {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
     {d₁ d₂ : ℕ} (hle : d₁ ≤ d₂) {u v : Fin n} (h : MultiWalkIn G F d₁ u v) :
     MultiWalkIn G F d₂ u v := by
@@ -132,7 +127,7 @@ private theorem multiWalkIn_stabilizes {n m : ℕ} (G : FinLoopMultigraph n m) (
 /-- Reflexivity of `MultiEdgeConn`. -/
 theorem multiEdgeConn_refl {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (u : Fin n) : MultiEdgeConn G F u u :=
-  multiWalkIn_refl G F n u
+  multiWalkIn_mono_steps (Nat.zero_le n) rfl
 
 /-- Symmetry of `MultiEdgeConn`. -/
 theorem multiEdgeConn_symm {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
@@ -160,7 +155,7 @@ theorem multiEdgeConn_mono {n m : ℕ} {G : FinLoopMultigraph n m} {F₁ F₂ : 
   multiWalkIn_mono_edges hsub h
 
 /-- Connected component of `v` in `F`. -/
-@[expose] def multiComp {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
+def multiComp {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (v : Fin n) : Finset (Fin n) :=
   Finset.univ.filter fun u => MultiEdgeConn G F v u
 
@@ -169,12 +164,12 @@ private theorem mem_multiComp_self {n m : ℕ} (G : FinLoopMultigraph n m) (F : 
   Finset.mem_filter.mpr ⟨Finset.mem_univ _, multiEdgeConn_refl G F v⟩
 
 /-- Canonical minimum-vertex representative of the connected component of `v`. -/
-@[expose] def multiCompRep {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
+def multiCompRep {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (v : Fin n) : Fin n :=
-  (multiComp G F v).min' ⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ _, multiEdgeConn_refl G F v⟩⟩
+  (multiComp G F v).min' ⟨v, mem_multiComp_self G F v⟩
 
 /-- Set of canonical minimum-vertex component representatives. -/
-@[expose] def compReps {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m)) :
+def compReps {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m)) :
     Finset (Fin n) :=
   Finset.univ.filter fun v => ∀ u : Fin n, MultiEdgeConn G F v u → v ≤ u
 
@@ -214,7 +209,8 @@ theorem mem_compReps_iff {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fi
 
 /-- `multiCompCount G F` equals `(compReps G F).card`. -/
 theorem multiCompCount_eq_card_compReps {n m : ℕ} (G : FinLoopMultigraph n m)
-    (F : Finset (Fin m)) : multiCompCount G F = (compReps G F).card := rfl
+    (F : Finset (Fin m)) : multiCompCount G F = (compReps G F).card := by
+  rfl
 
 /-- The empty edge set has `n` connected components. -/
 theorem multiCompCount_empty {n m : ℕ} (G : FinLoopMultigraph n m) :
@@ -445,7 +441,7 @@ theorem fundPath_spec {n m : ℕ} {G : FinLoopMultigraph n m} {I : Finset (Fin m
 /-! ### 3. Cut, edge-partition, bridge, and spanning-tree-packing helpers -/
 
 /-- Set of edges of `G` with both endpoints inside `S`. -/
-@[expose] def subEdgeSet {n m : ℕ} (G : FinLoopMultigraph n m)
+def subEdgeSet {n m : ℕ} (G : FinLoopMultigraph n m)
     (S : Finset (Fin n)) : Finset (Fin m) :=
   Finset.univ.filter fun e => G.tail e ∈ S ∧ G.head e ∈ S
 
@@ -681,7 +677,7 @@ theorem sum_cutMultiEdgeCount_eq_two_mul_cross {n m : ℕ} (G : FinLoopMultigrap
 /-! ### 4. Edge-doubled multigraph for Jaeger's 8-flow theorem -/
 
 /-- Edge-doubled multigraph `2G`, duplicating every edge of `G` twice. -/
-@[expose] def doubleMulti {n m : ℕ} (G : FinLoopMultigraph n m) : FinLoopMultigraph n (2 * m) where
+def doubleMulti {n m : ℕ} (G : FinLoopMultigraph n m) : FinLoopMultigraph n (2 * m) where
   tail k := G.tail ⟨k.val / 2, by omega⟩
   head k := G.head ⟨k.val / 2, by omega⟩
 

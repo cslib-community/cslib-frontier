@@ -96,11 +96,6 @@ theorem eq_of_add_eq_zero_two_torsion {A : Type u} [AddCommGroup A]
     _ = (a + b) + b := by rw [add_assoc]
     _ = b := by rw [hab, zero_add]
 
-/-- A natural number casts to `0 : ZMod 2` iff it is even. -/
-theorem zmod2_natCast_eq_zero_iff_even (k : ℕ) : (k : ZMod 2) = 0 ↔ Even k := by
-  rw [ZMod.natCast_eq_zero_iff]
-  exact ⟨fun ⟨d, hd⟩ => ⟨d, by omega⟩, fun ⟨d, hd⟩ => ⟨d, by omega⟩⟩
-
 /-- Signed-difference form of Kirchhoff flow conservation. -/
 theorem isKirchhoffFlow_iff_sum_sub_eq_zero {n m : ℕ} (G : FinLoopMultigraph n m)
     {A : Type u} [AddCommGroup A] (φ : Fin m → A) :
@@ -318,7 +313,7 @@ private theorem exists_trail_step_of_open {n m : ℕ} {G : FinLoopMultigraph n m
   have hdiff_ne : subDeg G (F \ C) t ≠ 0 := fun hz => by
     have hadd := subDeg_add_sdiff G hsub t
     rw [hz, add_zero] at hadd
-    rw [hadd, (zmod2_natCast_eq_zero_iff_even _).mpr (heven t)] at hC_odd
+    rw [hadd, ZMod.natCast_eq_zero_iff_even.mpr (heven t)] at hC_odd
     exact absurd hC_odd (by decide)
   have hinc : ∃ e ∈ F \ C, G.tail e = t ∨ G.head e = t := by
     unfold subDeg at hdiff_ne
@@ -396,7 +391,7 @@ theorem exists_balanced_orient_of_even_degree {n m : ℕ} (G : FinLoopMultigraph
         rw [trailFlow_balance hL v, sub_self, Int.cast_zero] at hpar
         change (0 : ZMod 2) = (subDeg G C v : ZMod 2) at hpar
         rcases heven v with ⟨dF, hdF⟩
-        rcases (zmod2_natCast_eq_zero_iff_even _).mp hpar.symm with ⟨dC, hdC⟩
+        rcases ZMod.natCast_eq_zero_iff_even.mp hpar.symm with ⟨dC, hdC⟩
         have hadd := subDeg_add_sdiff G hCsub v
         exact ⟨dF - dC, by omega⟩
       have hlt : (F \ C).card < k :=
@@ -430,7 +425,7 @@ private theorem exists_int_sign_flow_of_zmod2 {n m : ℕ} {G : FinLoopMultigraph
       rw [ForMathlib.sum_zmodTwo_eq_card_filter, Finset.filter_filter, Finset.filter_filter]
       simp only [and_comm]
     rw [hsum_eq, hsum_eq] at hv
-    refine (zmod2_natCast_eq_zero_iff_even _).mp ?_
+    refine ZMod.natCast_eq_zero_iff_even.mp ?_
     unfold subDeg
     rw [Nat.cast_add, hv, CharTwo.add_self_eq_zero]
   rcases exists_balanced_orient_of_even_degree G F heven with ⟨φ, hKφ, hzero, hpm⟩

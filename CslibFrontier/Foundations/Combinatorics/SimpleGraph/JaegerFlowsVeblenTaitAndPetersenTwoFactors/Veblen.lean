@@ -111,7 +111,7 @@ theorem veblen_two_flow_iff_even_degree {n m : ℕ} (G : FinLoopMultigraph n m) 
     have hv := hK v
     simp only [fun e => ZMod.eq_one_of_ne_zero (hnz e), Finset.sum_const, nsmul_eq_mul,
       mul_one] at hv
-    refine (zmod2_natCast_eq_zero_iff_even _).mp ?_
+    refine ZMod.natCast_eq_zero_iff_even.mp ?_
     unfold multiVertDegree
     rw [Nat.cast_add, hv, CharTwo.add_self_eq_zero]
   have heven_to_int : (∀ v : Fin n, Even (multiVertDegree G v)) → HasNowhereZeroIntFlow G 2 := by

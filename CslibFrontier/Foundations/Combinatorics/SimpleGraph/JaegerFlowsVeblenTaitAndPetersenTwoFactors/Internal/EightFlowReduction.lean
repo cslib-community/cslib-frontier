@@ -19,9 +19,9 @@ import Mathlib.Tactic.Ring.RingNF
 Implements the strong-induction reduction from an arbitrary bridgeless finite multigraph to the
 `3`-edge-connected case over `Z2Cube = (ZMod 2)^3` via a unified edge-subset / vertex-map graph
 surgery lemma (`mapEdgeSub`, `bridgeless_of_edgeSub_map`): self-loop removal, isolated-vertex
-removal, `0`-cut splitting, digon base case, empty-side `2`-cut vertex suppression, and two-sided
-`2`-cut contraction-and-gluing via `GL(3, 2)` transitivity. Imported privately by the umbrella
-module and never re-exported publicly.
+removal, `0`-cut splitting, empty-side `2`-cut vertex suppression, and two-sided `2`-cut
+contraction-and-gluing via `GL(3, 2)` transitivity. Imported privately by the umbrella module and
+never re-exported publicly.
 -/
 
 public section
@@ -200,7 +200,7 @@ theorem jaeger_eight_flow_of_double_trees {n m : ℕ} (G : FinLoopMultigraph n m
     Finset.disjoint_left.mp (hdisj 1 2 (by decide)) hk₁ (h ▸ hk₂)
   omega
 
-/-! ### 3. Elementary reductions: self-loop, isolated vertex, `0`-cut, and digon -/
+/-! ### 3. Elementary reductions: self-loop, isolated vertex, and `0`-cut -/
 
 private theorem cut_subset_pair_mem_other {n m : ℕ} {G : FinLoopMultigraph n m}
     (hbr : IsBridgelessMulti G) {S : Finset (Fin n)} {e₁ e₂ : Fin m}

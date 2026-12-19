@@ -54,6 +54,23 @@ and with all public definitions computable:
 * `jaeger_four_flow_theorem`: Jaeger's `4`-flow theorem on `4`-edge-connected multigraphs.
 * `jaeger_eight_flow_iff_bridgeless`: Jaeger's universal `8`-flow theorem characterizing
   bridgeless multigraphs via `(ZMod 2)^3`-flows and integer `8`-flows.
+
+## References
+
+* P. G. Tait, *On the colouring of maps*, Proc. Roy. Soc. Edinburgh 10 (1880), 501–503;
+  *Note on a theorem in geometry of position*, Trans. Roy. Soc. Edinburgh 29 (1880), 657–660.
+* J. Petersen, *Die Theorie der regulären graphs*, Acta Math. 15 (1891), 193–220.
+* J. Petersen, *Sur le théorème de Tait*, Interméd. Math. 5 (1898), 225–227.
+* O. Veblen, *An application of modular equations in analysis situs*,
+  Ann. of Math. (2) 14 (1912–1913), 86–94.
+* C. St. J. A. Nash-Williams, *Edge-disjoint spanning trees of finite graphs*,
+  J. London Math. Soc. 36 (1961), 445–450.
+* W. T. Tutte, *On the problem of decomposing a graph into n connected factors*,
+  J. London Math. Soc. 36 (1961), 221–230.
+* F. Jaeger, *On nowhere-zero flows in multigraphs*, in Proc. Fifth British Combinatorial Conf.
+  (Aberdeen, 1975), Congr. Numer. XV, Utilitas Math., Winnipeg (1976), 373–378.
+* F. Jaeger, *Flows and generalized coloring theorems in graphs*,
+  J. Combin. Theory Ser. B 26 (1979), no. 2, 205–216.
 -/
 
 public section
