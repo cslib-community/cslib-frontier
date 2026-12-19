@@ -31,7 +31,7 @@ register_result "n-codes-hierarchy" where
     Cslib.Language.not_isNCode_insert_flatten
   ]
   corollaries := [
-    Cslib.Language.IsNCode.mono,
+    Cslib.Language.IsNCode.of_le,
     Cslib.Language.IsNCode.anti,
     Cslib.Language.isNCode_one_iff,
     Cslib.Language.exists_isPrimitiveWord_pow,
@@ -41,9 +41,9 @@ register_result "n-codes-hierarchy" where
   scope := "IsNCode n K means every subset of K with at most n elements is a code \
     (InformationTheory.IsUniquelyDecodable). Covered: a language is a code iff it is an n-code \
     for all n, and n-codes decrease with n; the 1-codes are the languages without the empty \
-    word; a set {u, v} of distinct nonempty words is a code iff uv ≠ vu, via the two-word \
+    word; a set {u, v} of distinct words is a code iff uv ≠ vu, via the two-word \
     defect theorem, so the 2-codes are the anti-commutative languages without the empty word, \
     equivalently those containing at most one power of each primitive word; \
-    and if K is a code and w₁, …, wₙ are n ≥ 2 distinct words of K, then K ∪ {w₁ ⋯ wₙ} is an \
-    n-code but not an (n + 1)-code. Primitive words are IsPrimitiveWord (nonempty, not a \
-    proper power). The results on n-codes for n ≥ 3 are not formalized."
+    and if K is a code and w₁, …, wₙ are distinct words of K, then K ∪ {w₁ ⋯ wₙ} is an \
+    n-code and, for n ≠ 1, not an (n + 1)-code. Primitive words are IsPrimitiveWord (nonempty, \
+    not a proper power). The results on n-codes for n ≥ 3 are not formalized."

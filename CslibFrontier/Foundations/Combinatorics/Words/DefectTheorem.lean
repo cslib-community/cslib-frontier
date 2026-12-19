@@ -73,8 +73,9 @@ Reusing Mathlib's `Language.kstar` (`KStar.kstar`), `InformationTheory.IsUniquel
   `Cslib.Combinatorics.Words.freeRank_le_card`,
   `Cslib.Combinatorics.Words.freeRank_lt_card_iff_not_isUniquelyDecodable`:
   **Defect Theorem and rank hierarchy** ([ChoffrutKarhumaki1997]).
-* `Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root`: two words commute iff
-  they are powers of a common word.
+* `Cslib.Combinatorics.Words.exists_common_root_of_not_isUniquelyDecodable_pair` and
+  `Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root`: non-code pairs and
+  commuting words are powers of a common word.
 * `Cslib.Combinatorics.Words.isElementary_iff_combinatorialRank_eq_card` and
   `Cslib.Combinatorics.Words.IsElementary.injective`: characterization and injectivity of
   elementary word morphisms ([EhrenfeuchtRozenberg1978]; [HarjuKarhumaki1997]).
@@ -946,13 +947,17 @@ private theorem mem_singleton_kstar_iff {t w : List α} :
     exact ⟨List.replicate m t, rfl,
       fun y hy => Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hy)⟩
 
-/-- **Two-word Defect Corollary:** if two distinct words do not form a code, both are powers of
-a single common word. -/
-theorem exists_common_root_of_not_isUniquelyDecodable_pair {u v : List α} (hu : u ≠ [])
-    (huv : u ≠ v) (hnot : ¬ IsUniquelyDecodable ({u, v} : Set (List α))) :
+/-- **Two-word Defect Corollary:** if `{u, v}` is not a code, then `u` and `v` are powers of a
+single common word. -/
+theorem exists_common_root_of_not_isUniquelyDecodable_pair {u v : List α}
+    (hnot : ¬ IsUniquelyDecodable ({u, v} : Set (List α))) :
     ∃ (t : List α) (m n : ℕ),
       u = (List.replicate m t).flatten ∧ v = (List.replicate n t).flatten := by
   classical
+  by_cases hu : u = []
+  · exact ⟨v, 0, 1, by simp [hu], by simp⟩
+  by_cases huv : u = v
+  · exact ⟨u, 1, 1, by simp, by simp [huv]⟩
   let X : Finset (List α) := {u, v}
   have hXcard : X.card = 2 := Finset.card_pair huv
   replace hnot : ¬ IsUniquelyDecodable (X : Set (List α)) := by simpa [X] using hnot
@@ -996,11 +1001,9 @@ theorem append_eq_append_comm_iff_exists_common_root (u v : List α) :
         u = (List.replicate m t).flatten ∧ v = (List.replicate n t).flatten := by
   constructor
   · intro hcomm
-    by_cases hu : u = []
-    · exact ⟨v, 0, 1, by simp [hu], by simp⟩
     by_cases huv : u = v
     · exact ⟨u, 1, 1, by simp, by simp [huv]⟩
-    refine exists_common_root_of_not_isUniquelyDecodable_pair hu huv fun hcode => huv ?_
+    refine exists_common_root_of_not_isUniquelyDecodable_pair fun hcode => huv ?_
     have hlist : [u, v] = [v, u] := hcode [u, v] [v, u] (by simp) (by simp) (by simpa using hcomm)
     exact (List.cons.inj hlist).1
   · rintro ⟨t, m, n, rfl, rfl⟩
