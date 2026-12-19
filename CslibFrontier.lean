@@ -771,6 +771,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Interface
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkBundleFibers
+public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Gaussian
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Allocation
 public import CslibFrontier.Computability.Probabilistic.AffineHash
@@ -14411,6 +14412,7 @@ public import CslibFrontier.Crypto.Computational.NaorYungUOWHF.Concrete
 public import CslibFrontier.Computability.WordRAM.Admission
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadWindow
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearize
+public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.BadBound
 public import CslibFrontier.Computability.Communication.NOF.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitLayout
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.FilterM
