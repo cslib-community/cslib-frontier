@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Notation
@@ -19,7 +18,11 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Game.MultiplicativeConcrete
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -27,19 +30,27 @@ import Mathlib.Tactic.Positivity
 /-!
 # Auxiliary-Input Random Oracle Model (`AI-ROM`) and Bit-Fixing Presampling Engine
 
-This module formalizes the Auxiliary-Input Random Oracle Model (`AI-ROM`, [Unruh2007];
-[CorettiDodisGuoSteinberger2018]) and proves the Coretti–Dodis–Guo–Steinberger bit-fixing
-presampling reduction from `(S, T)`-preprocessing adversaries to `(P, T)`-bit-fixing adversaries
-(`BF-ROM`). Concrete preimage and OWF inversion applications live in
-`CslibFrontier.Crypto.Models.AIROM`.
+This module formalizes the Auxiliary-Input Random Oracle Model (`AI-ROM`) and proves the
+Coretti–Dodis–Guo–Steinberger bit-fixing presampling reduction from `(S, T)`-preprocessing
+adversaries to `(P, T)`-bit-fixing adversaries (`BF-ROM`). Concrete preimage and OWF inversion
+applications live in `CslibFrontier.Crypto.Models.AIROM`.
+
+Historically, [Unruh2007] introduced the `AI-ROM` and its original `O(√(ST / P))` presampling
+reduction (locator not verified), whereas [CorettiDodisGuoSteinberger2018] introduced the
+`(P, δ)`-dense decomposition and sharpened presampling to the multiplicative-factor and linear
+`O((S + slack) * T_exp / P)` bounds formalized here (locator not verified).
 
 ## Model
 
-* An `(S, T)`-AI-ROM adversary `AIROMAdversary D R S γ α` consists of an arbitrary offline
+* An `(S, T)`-AI-ROM adversary `AIROMAdversary D R S γ α` consists of a deterministic offline
   preprocessing map `preprocess : (D → R) → BitString S` compressing a uniform random oracle
-  `H ← uniformOracle D R` into `S` advice bits, together with an online randomized oracle algorithm
+  `H ← uniformOracle D R` into `S` advice bits (deterministic offline preprocessing is without loss
+  of generality for maximizing success probability or distinguishing advantage by averaging over
+  offline randomness), paired with an online randomized oracle algorithm
   `online : BitString S → γ → ProbOracleComp (fun _ : D => R) α` making at most `T` oracle queries
   on every path (`AIROMAdversary.IsQueryBounded`).
+* `airomGame exp A` models single-stage online oracle experiments `exp` run against the shared
+  random oracle `H` with the preprocessed online algorithm `A.online (A.preprocess H)`.
 * A `(P, T)`-bit-fixing oracle `BitFixingOracle D R P` fixes at most `P` domain coordinates
   `fixed : Finset D` (`fixed.card ≤ P`) to arbitrary values `vals : D → R` and samples all remaining
   coordinates independently and uniformly from `R` (`BitFixingOracle.toPMF`).
@@ -51,8 +62,8 @@ presampling reduction from `(S, T)`-preprocessing adversaries to `(P, T)`-bit-fi
 
 * `Cslib.Crypto.AIROM.uniformOracle`: uniform distribution on finite functions `D → R`.
 * `Cslib.Crypto.AIROM.AIROMAdversary`: `(S, T)`-preprocessing adversary with `S`-bit advice.
-* `Cslib.Crypto.AIROM.evalAgainstOracle`, `Cslib.Crypto.AIROM.airomGame`: running an online
-  experiment against an oracle distribution or in the `AI-ROM`.
+* `Cslib.Crypto.AIROM.evalAgainstOracle`, `Cslib.Crypto.AIROM.airomGame`: running a single-stage
+  online experiment against an oracle distribution or in the `AI-ROM`.
 * `Cslib.Crypto.AIROM.BitFixingOracle`, `Cslib.Crypto.AIROM.BitFixingOracle.toPMF`,
   `Cslib.Crypto.AIROM.bfromGame`, `Cslib.Crypto.AIROM.bfromMaxSucc`,
   `Cslib.Crypto.AIROM.bfromMaxAdvantage`: the bit-fixing random oracle model (`BF-ROM`).
@@ -64,23 +75,24 @@ presampling reduction from `(S, T)`-preprocessing adversaries to `(P, T)`-bit-fi
 ## Main results
 
 * `Cslib.Crypto.AIROM.dense_to_bitFixing_search`,
-  `Cslib.Crypto.AIROM.dense_to_bitFixing_advantage_le`: every `T`-query experiment on a
+  `Cslib.Crypto.AIROM.dense_to_bitFixing_distinguish`: every `T`-query experiment on a
   `(P, δ)`-dense oracle satisfies `Pr[A^Y] ≤ exp(log 2 * T * δ) * Pr[A^U]` and
-  `Adv(A^Y, A^U) ≤ 1 - exp(-(log 2 * T * δ)) ≤ log 2 * T * δ`.
-* `Cslib.Crypto.AIROM.exists_dense_decomposition_of_weights`,
-  `Cslib.Crypto.AIROM.exists_dense_decomposition_of_mass_le`,
+  `Adv(A^Y, A^U) ≤ 1 - exp(-(log 2 * T * δ))` ([CorettiDodisGuoSteinberger2018], locator not
+  verified).
+* `Cslib.Crypto.AIROM.exists_dense_decomposition_of_mass_le`,
   `Cslib.Crypto.AIROM.exists_dense_decomposition_of_minEntropy`: greedy maximal-violating-subset
   decomposition of any high min-entropy oracle distribution into `(P, δ)`-dense components plus a
-  bounded residual tail.
+  bounded residual tail ([CorettiDodisGuoSteinberger2018], locator not verified).
 * `Cslib.Crypto.AIROM.airom_to_bfrom_search`, `Cslib.Crypto.AIROM.airom_to_bfrom_search_two`,
-  `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish`: the bit-fixing presampling theorems lifting
-  `BF-ROM` search and distinguishing bounds to the `AI-ROM`.
+  `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish`: bit-fixing presampling theorems lifting `BF-ROM`
+  search and distinguishing bounds to the `AI-ROM` ([CorettiDodisGuoSteinberger2018], sharpening
+  [Unruh2007]; locators not verified).
 
 ## References
 
-* [D. Unruh, *Random Oracles and Auxiliary Input*][Unruh2007]
+* [D. Unruh, *Random Oracles and Auxiliary Input*][Unruh2007] (locator not verified)
 * [S. Coretti, Y. Dodis, S. Guo, J. P. Steinberger, *Random Oracles and
-  Non-Uniformity*][CorettiDodisGuoSteinberger2018]
+  Non-Uniformity*][CorettiDodisGuoSteinberger2018] (locator not verified)
 -/
 
 public section
@@ -164,12 +176,7 @@ structure BitFixingOracle (D R : Type) (P : ℕ) where
   /-- Prescribed oracle outputs on `fixed` (values outside `fixed` are ignored). -/
   vals : D → R
 
-/-- The fixed-coordinate set of a `P`-bit-fixing oracle has cardinality at most `P`. -/
-theorem BitFixingOracle.card_fixed_le {D R : Type} {P : ℕ} (O : BitFixingOracle D R P) :
-    O.fixed.card ≤ P :=
-  O.card_le
-
-scoped grind_pattern BitFixingOracle.card_fixed_le => O.fixed.card
+scoped grind_pattern BitFixingOracle.card_le => self.fixed.card
 
 namespace BitFixingOracle
 
@@ -177,27 +184,17 @@ section AgreeSet
 
 variable {D R : Type} [Fintype D] [DecidableEq D] [Fintype R] [DecidableEq R]
 
-/-- The set of all functions `H : D → R` agreeing with `vals` on `I`. -/
-@[expose] def agreeSet (I : Finset D) (vals : D → R) : Finset (D → R) :=
+private def agreeSet (I : Finset D) (vals : D → R) : Finset (D → R) :=
   Finset.univ.filter fun H => ∀ x ∈ I, H x = vals x
 
-/-- Membership characterization for `agreeSet`. -/
-@[simp, scoped grind =]
-theorem mem_agreeSet_iff (I : Finset D) (vals H : D → R) :
+private theorem mem_agreeSet_iff (I : Finset D) (vals H : D → R) :
     H ∈ agreeSet I vals ↔ ∀ x ∈ I, H x = vals x := by
   simp [agreeSet]
 
-/-- The prescribed value function itself always belongs to `agreeSet`. -/
-theorem vals_mem_agreeSet (I : Finset D) (vals : D → R) : vals ∈ agreeSet I vals :=
-  (mem_agreeSet_iff I vals vals).mpr fun _ _ => rfl
+private theorem agreeSet_nonempty (I : Finset D) (vals : D → R) : (agreeSet I vals).Nonempty :=
+  ⟨vals, (mem_agreeSet_iff I vals vals).mpr fun _ _ => rfl⟩
 
-/-- `agreeSet I vals` is always nonempty. -/
-theorem agreeSet_nonempty (I : Finset D) (vals : D → R) : (agreeSet I vals).Nonempty :=
-  ⟨vals, vals_mem_agreeSet I vals⟩
-
-/-- Exact cardinality of `agreeSet I vals`: there are `|R| ^ (|D| - |I|)` functions agreeing with
-`vals` on `I`. -/
-theorem card_agreeSet (I : Finset D) (vals : D → R) :
+private theorem card_agreeSet (I : Finset D) (vals : D → R) :
     (agreeSet I vals).card = Fintype.card R ^ (Fintype.card D - I.card) := by
   let e : {H : D → R // H ∈ agreeSet I vals} ≃ ({x : D // x ∉ I} → R) :=
     { toFun := fun H x => H.val x.val
@@ -219,35 +216,33 @@ theorem card_agreeSet (I : Finset D) (vals : D → R) :
   congr 1
   rw [Fintype.card_subtype_compl, Fintype.card_coe]
 
-/-- The set of oracles consistent with a `BitFixingOracle`. -/
-@[expose] def oracleSet {P : ℕ} (O : BitFixingOracle D R P) : Finset (D → R) :=
-  agreeSet O.fixed O.vals
+omit [Fintype D] [Fintype R] [DecidableEq R] in
+private theorem forall_mem_union_iff {I J : Finset D} (hJI : Disjoint J I) (vals z H : D → R) :
+    ((∀ x ∈ I, H x = vals x) ∧ (∀ x ∈ J, H x = z x)) ↔
+      ∀ x ∈ I ∪ J, H x = if x ∈ I then vals x else z x := by
+  refine ⟨fun ⟨hI, hJ⟩ x hx => ?_, fun h => ⟨fun x hxI => ?_, fun x hxJ => ?_⟩⟩
+  · rcases Finset.mem_union.mp hx with hxI | hxJ
+    · simp [hxI, hI x hxI]
+    · simp [Finset.disjoint_left.mp hJI hxJ, hJ x hxJ]
+  · simpa [hxI] using h x (Finset.mem_union_left J hxI)
+  · simpa [Finset.disjoint_left.mp hJI hxJ] using h x (Finset.mem_union_right I hxJ)
 
-/-- Membership in `O.oracleSet` means agreement with `O.vals` on `O.fixed`. -/
-@[simp, scoped grind =]
-theorem mem_oracleSet_iff {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :
-    H ∈ O.oracleSet ↔ ∀ x ∈ O.fixed, H x = O.vals x :=
-  mem_agreeSet_iff O.fixed O.vals H
-
-/-- `O.oracleSet` is nonempty. -/
-theorem oracleSet_nonempty {P : ℕ} (O : BitFixingOracle D R P) : O.oracleSet.Nonempty :=
-  agreeSet_nonempty O.fixed O.vals
-
-/-- Exact cardinality of `O.oracleSet`. -/
-theorem card_oracleSet {P : ℕ} (O : BitFixingOracle D R P) :
-    O.oracleSet.card = Fintype.card R ^ (Fintype.card D - O.fixed.card) :=
-  card_agreeSet O.fixed O.vals
+omit [Fintype D] [Fintype R] [DecidableEq R] in
+private theorem cylinder_inter_eq_union {I J : Finset D} (hJI : Disjoint J I) (vals z : D → R) :
+    {H : D → R | ∀ x ∈ I, H x = vals x} ∩ {H : D → R | ∀ x ∈ J, H x = z x} =
+      {H : D → R | ∀ x ∈ I ∪ J, H x = if x ∈ I then vals x else z x} :=
+  Set.ext fun H => forall_mem_union_iff hJI vals z H
 
 /-- The distribution on `D → R` induced by a `BitFixingOracle`: uniform over all functions
 agreeing with `O.vals` on `O.fixed`. -/
-@[expose] noncomputable def toPMF {P : ℕ} (O : BitFixingOracle D R P) : PMF (D → R) :=
-  Probability.PMF.uniformOfFinset O.oracleSet O.oracleSet_nonempty
+noncomputable def toPMF {P : ℕ} (O : BitFixingOracle D R P) : PMF (D → R) :=
+  Probability.PMF.uniformOfFinset (agreeSet O.fixed O.vals) (agreeSet_nonempty O.fixed O.vals)
 
 /-- Support characterization for `O.toPMF`. -/
 @[scoped grind =]
 theorem mem_support_toPMF_iff {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :
     H ∈ O.toPMF.support ↔ ∀ x ∈ O.fixed, H x = O.vals x := by
-  rw [toPMF, Probability.PMF.mem_support_uniformOfFinset_iff, mem_oracleSet_iff]
+  rw [toPMF, Probability.PMF.mem_support_uniformOfFinset_iff, mem_agreeSet_iff]
 
 /-- Exact marginal probability of any cylinder event `{H | ∀ x ∈ J, H x = z x}` disjoint from
 `O.fixed` under `O.toPMF`: equals `1 / |R| ^ |J|`. -/
@@ -256,37 +251,32 @@ theorem toPMF_cylinder_toReal [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P)
     Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] = 1 / (Fintype.card R : ℝ) ^ J.card := by
   classical
   let combined : D → R := fun x => if x ∈ O.fixed then O.vals x else z x
-  have hfilter :
-      O.oracleSet.filter (fun H => ∀ x ∈ J, H x = z x) = agreeSet (O.fixed ∪ J) combined := by
+  have hfilter : (agreeSet O.fixed O.vals).filter (fun H => ∀ x ∈ J, H x = z x) =
+      agreeSet (O.fixed ∪ J) combined := by
     ext H
-    simp only [Finset.mem_filter, mem_oracleSet_iff, mem_agreeSet_iff, Finset.mem_union, combined]
-    refine ⟨fun ⟨hI, hJ⟩ x hx => ?_, fun h => ⟨fun x hxI => ?_, fun x hxJ => ?_⟩⟩
-    · rcases hx with hxI | hxJ
-      · simp [hxI, hI x hxI]
-      · simp [Finset.disjoint_left.mp hJI hxJ, hJ x hxJ]
-    · simpa [hxI] using h x (Or.inl hxI)
-    · simpa [Finset.disjoint_left.mp hJI hxJ] using h x (Or.inr hxJ)
+    simpa only [Finset.mem_filter, mem_agreeSet_iff] using
+      forall_mem_union_iff hJI O.vals z H
   have hsum :
       Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] =
-        ((agreeSet (O.fixed ∪ J) combined).card : ℝ) / (O.oracleSet.card : ℝ) := by
+        ((agreeSet (O.fixed ∪ J) combined).card : ℝ) / ((agreeSet O.fixed O.vals).card : ℝ) := by
     rw [Probability.PMF.toOuterMeasure_apply_toReal, ← hfilter]
-    calc _ = ∑ H : D → R, if H ∈ O.oracleSet.filter (fun H => ∀ x ∈ J, H x = z x) then
-            (O.oracleSet.card : ℝ)⁻¹ else 0 := by
+    calc _ = ∑ H : D → R, if H ∈ (agreeSet O.fixed O.vals).filter (fun H => ∀ x ∈ J, H x = z x)
+            then ((agreeSet O.fixed O.vals).card : ℝ)⁻¹ else 0 := by
           refine Finset.sum_congr rfl fun H _ => ?_
           by_cases hJ : ∀ x ∈ J, H x = z x
           · have hm : H ∈ {H | ∀ x ∈ J, H x = z x} := hJ
             rw [ite_eq_left hm]
             simp only [Finset.mem_filter, toPMF, Probability.PMF.uniformOfFinset_apply]
-            by_cases hO : H ∈ O.oracleSet
+            by_cases hO : H ∈ agreeSet O.fixed O.vals
             · rw [ite_eq_left hO, ite_eq_left ⟨hO, hJ⟩, ENNReal.toReal_inv, ENNReal.toReal_natCast]
             · rw [ite_eq_right hO, ite_eq_right (fun h => hO h.1), ENNReal.toReal_zero]
           · have hm : H ∉ {H | ∀ x ∈ J, H x = z x} := hJ
             rw [ite_eq_right hm, ite_eq_right (fun h => hJ (Finset.mem_filter.mp h).2)]
-      _ = ((O.oracleSet.filter (fun H => ∀ x ∈ J, H x = z x)).card : ℝ) /
-            (O.oracleSet.card : ℝ) := by
+      _ = (((agreeSet O.fixed O.vals).filter (fun H => ∀ x ∈ J, H x = z x)).card : ℝ) /
+            ((agreeSet O.fixed O.vals).card : ℝ) := by
           simp only [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
             div_eq_mul_inv]
-  rw [hsum, card_agreeSet, card_oracleSet]
+  rw [hsum, card_agreeSet, card_agreeSet]
   have hunion : (O.fixed ∪ J).card = O.fixed.card + J.card :=
     Finset.card_union_of_disjoint hJI.symm
   have hle : O.fixed.card + J.card ≤ Fintype.card D := hunion ▸ Finset.card_le_univ _
@@ -297,80 +287,45 @@ theorem toPMF_cylinder_toReal [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P)
   push_cast
   field_simp [hR_pos.ne']
 
+private theorem toPMF_eq_pi [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) :
+    O.toPMF = Probability.PMF.pi fun d =>
+      if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R := by
+  ext H
+  rw [toPMF, Probability.PMF.uniformOfFinset_apply, Probability.PMF.pi_apply]
+  by_cases hH : H ∈ agreeSet O.fixed O.vals
+  · rw [ite_eq_left hH, card_agreeSet,
+      ← Finset.prod_filter_mul_prod_filter_not Finset.univ (· ∈ O.fixed)]
+    have hmem := (mem_agreeSet_iff O.fixed O.vals H).mp hH
+    have h1 : ∏ d ∈ Finset.univ.filter (· ∈ O.fixed),
+        (if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R) (H d) = 1 :=
+      Finset.prod_eq_one fun d hd => by
+        simp [(Finset.mem_filter.mp hd).2, hmem d (Finset.mem_filter.mp hd).2]
+    have h2 : ∏ d ∈ Finset.univ.filter (· ∉ O.fixed),
+        (if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R) (H d) =
+        ((Fintype.card R : ℝ≥0∞) ^ (Fintype.card D - O.fixed.card))⁻¹ := by
+      calc _ = ∏ _d ∈ Finset.univ.filter (· ∉ O.fixed), (Fintype.card R : ℝ≥0∞)⁻¹ :=
+            Finset.prod_congr rfl fun d hd => by
+              simp [(Finset.mem_filter.mp hd).2, PMF.uniformOfFintype_apply]
+        _ = ((Fintype.card R : ℝ≥0∞) ^ (Fintype.card D - O.fixed.card))⁻¹ := by
+            rw [Finset.prod_const, ← ENNReal.inv_pow, Finset.filter_notMem_eq_sdiff,
+              Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
+    rw [h1, one_mul, h2, Nat.cast_pow]
+  · rw [ite_eq_right hH]
+    simp only [mem_agreeSet_iff, not_forall] at hH
+    obtain ⟨d, hd, hne⟩ := hH
+    exact (Finset.prod_eq_zero (Finset.mem_univ d) (by simp [hd, hne])).symm
+
 /-- Updating an unfixed coordinate `x ∉ O.fixed` with an independent uniform draw from `R`
 preserves the distribution `O.toPMF`. -/
 theorem toPMF_bind_update_uniform [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) {x : D}
     (hx : x ∉ O.fixed) :
     (O.toPMF.bind fun H => (PMF.uniformOfFintype R).map fun y => Function.update H x y) =
       O.toPMF := by
-  ext H'
-  rw [PMF.bind_apply, tsum_fintype]
-  have hR_ne : (Fintype.card R : ℝ≥0∞) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := R)
-  have hmap (H : D → R) :
-      ((PMF.uniformOfFintype R).map fun y => Function.update H x y) H' =
-        if Function.update H x (H' x) = H' then (Fintype.card R : ℝ≥0∞)⁻¹ else 0 := by
-    rw [PMF.map_apply, tsum_fintype]
-    by_cases hEq : Function.update H x (H' x) = H'
-    · rw [ite_eq_left hEq, Finset.sum_eq_single (H' x)]
-      · simp [hEq, PMF.uniformOfFintype_apply]
-      · intro y _ hy
-        have hne : H' ≠ Function.update H x y := fun h =>
-          hy (by simpa using (congrFun h x).symm)
-        simp [hne]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    · rw [ite_eq_right hEq]
-      refine Finset.sum_eq_zero fun y _ => ?_
-      have hne : H' ≠ Function.update H x y := by
-        intro h
-        have hy : y = H' x := by simpa using (congrFun h x).symm
-        exact hEq (hy ▸ h.symm)
-      simp [hne]
-  simp_rw [hmap]
-  have hmem_iff (H : D → R) (hEq : Function.update H x (H' x) = H') :
-      H ∈ O.oracleSet ↔ H' ∈ O.oracleSet := by
-    simp only [mem_oracleSet_iff]
-    refine ⟨fun hH d hd => ?_, fun hH' d hd => ?_⟩
-    · have hdx : d ≠ x := fun h => hx (h ▸ hd)
-      rw [← hEq, Function.update_of_ne hdx, hH d hd]
-    · have hdx : d ≠ x := fun h => hx (h ▸ hd)
-      simpa [Function.update_of_ne hdx] using (congrFun hEq d).trans (hH' d hd)
-  by_cases hH' : H' ∈ O.oracleSet
-  · have hterm (H : D → R) :
-        O.toPMF H * (if Function.update H x (H' x) = H' then (Fintype.card R : ℝ≥0∞)⁻¹ else 0) =
-          if Function.update H x (H' x) = H' then
-            (O.oracleSet.card : ℝ≥0∞)⁻¹ * (Fintype.card R : ℝ≥0∞)⁻¹
-          else 0 := by
-      by_cases hEq : Function.update H x (H' x) = H'
-      · simp [hEq, toPMF, Probability.PMF.uniformOfFinset_apply, (hmem_iff H hEq).mpr hH']
-      · simp [hEq]
-    have hcard : (Finset.univ.filter fun H : D → R => Function.update H x (H' x) = H').card =
-        Fintype.card R := by
-      let e : {H : D → R // H ∈ Finset.univ.filter fun H : D → R =>
-          Function.update H x (H' x) = H'} ≃ R :=
-        { toFun := fun H => H.val x
-          invFun := fun r => ⟨Function.update H' x r, by simp⟩
-          left_inv := fun ⟨H, hH⟩ => by
-            apply Subtype.ext; funext d
-            by_cases hd : d = x
-            · subst hd; simp
-            · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hH
-              simpa [Function.update_of_ne hd] using (congrFun hH d).symm
-          right_inv := fun r => by simp }
-      rw [← Fintype.card_coe, Fintype.card_congr e]
-    simp_rw [hterm]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, hcard, nsmul_eq_mul,
-      ← mul_assoc, mul_comm (Fintype.card R : ℝ≥0∞), mul_assoc,
-      ENNReal.mul_inv_cancel hR_ne (ENNReal.natCast_ne_top _), mul_one]
-    simp [toPMF, Probability.PMF.uniformOfFinset_apply, hH']
-  · have hzero : ∀ H : D → R,
-        O.toPMF H * (if Function.update H x (H' x) = H' then (Fintype.card R : ℝ≥0∞)⁻¹ else 0) =
-          0 := fun H => by
-      by_cases hEq : Function.update H x (H' x) = H'
-      · have hHO : H ∉ O.oracleSet := fun hm => hH' ((hmem_iff H hEq).mp hm)
-        simp [toPMF, Probability.PMF.uniformOfFinset_apply, hHO]
-      · simp [hEq]
-    rw [Finset.sum_congr rfl fun H _ => hzero H, Finset.sum_const_zero]
-    simp [toPMF, Probability.PMF.uniformOfFinset_apply, hH']
+  let p : D → PMF R := fun d => if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R
+  rw [O.toPMF_eq_pi]
+  refine (Probability.PMF.pi_bind_update_coord p x fun _ => PMF.uniformOfFintype R).trans ?_
+  congr 1
+  exact Function.update_eq_self_iff.mpr (by simp [p, hx, PMF.bind_const])
 
 end AgreeSet
 
@@ -498,11 +453,6 @@ structure IsDenseOn {D R : Type} [Fintype R] (I : Finset D) (vals : D → R) (δ
 some `P`-bit-fixing oracle `O`. -/
 @[expose] def IsDense {D R : Type} [Fintype R] (P : ℕ) (δ : ℝ) (μ : PMF (D → R)) : Prop :=
   ∃ O : BitFixingOracle D R P, IsDenseOn O.fixed O.vals δ μ
-
-/-- Characterization of `(P, δ)`-density in terms of an underlying `P`-bit-fixing oracle. -/
-theorem isDense_iff {D R : Type} [Fintype R] (P : ℕ) (δ : ℝ) (μ : PMF (D → R)) :
-    IsDense P δ μ ↔ ∃ O : BitFixingOracle D R P, IsDenseOn O.fixed O.vals δ μ :=
-  Iff.rfl
 
 /-- Every `BitFixingOracle` distribution is `(O.fixed, O.vals, 0)`-dense. -/
 theorem bitFixingOracle_isDenseOn_zero {D R : Type} [Fintype D] [DecidableEq D] [Fintype R]
@@ -672,8 +622,20 @@ theorem cylinderAcc_split_coord (μ : PMF (D → R)) {J : Finset D} (z : D → R
         simpa [show x ≠ q from fun hx => hq (hx ▸ hxJ)] using h x (Finset.mem_insert_of_mem hxJ)
     rw [ite_eq_right hnot]
 
+/-- `cylinderAcc` is bounded above by the cylinder event probability itself. -/
+theorem cylinderAcc_le_cylinder (μ : PMF (D → R)) (J : Finset D) (z : D → R)
+    (prog : ProbOracleComp (fun _ : D => R) Bool) :
+    cylinderAcc μ J z prog ≤ Pr[μ, {H | ∀ x ∈ J, H x = z x}] := by
+  rw [← cylinderAcc_pure_true]
+  refine Finset.sum_le_sum fun H _ => ?_
+  split_ifs
+  · simp only [run_pure, ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one,
+      mul_one]
+    exact mul_le_of_le_one_right ENNReal.toReal_nonneg (Probability.PMF.toReal_apply_le_one _ _)
+  · exact le_rfl
+
 /-- Core inductive inequality for the dense-to-bit-fixing theorem on cylinders. -/
-theorem cylinderAcc_dense_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) {δ : ℝ}
+private theorem cylinderAcc_dense_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) {δ : ℝ}
     (hδ : 0 ≤ δ) {μ : PMF (D → R)} (hdense : IsDenseOn O.fixed O.vals δ μ)
     {prog : ProbOracleComp (fun _ : D => R) Bool} {k : ℕ} (hprog : prog.IsQueryBounded k) :
     ∀ (J : Finset D), Disjoint J O.fixed → ∀ (z : D → R),
@@ -687,22 +649,16 @@ theorem cylinderAcc_dense_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) 
     | true =>
       rw [cylinderAcc_pure_true, cylinderAcc_pure_true, O.toPMF_cylinder_toReal hJI z]
       have hmono : (2 : ℝ) ^ ((J.card : ℝ) * δ) ≤ (2 : ℝ) ^ (((J.card + n : ℕ) : ℝ) * δ) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by push_cast; nlinarith)
-      calc Pr[μ, {H | ∀ x ∈ J, H x = z x}]
-          ≤ (2 : ℝ) ^ ((J.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ J.card :=
-            hdense.dense_off J hJI z
-        _ ≤ (2 : ℝ) ^ (((J.card + n : ℕ) : ℝ) * δ) / (Fintype.card R : ℝ) ^ J.card :=
-            div_le_div_of_nonneg_right hmono (by positivity)
-        _ = (2 : ℝ) ^ (((J.card + n : ℕ) : ℝ) * δ) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
-            ring
+        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_nlinarith)
+      refine (hdense.dense_off J hJI z).trans ?_
+      rw [mul_one_div]
+      exact div_le_div_of_nonneg_right hmono (by positivity)
   | liftBind q cont n _ ih =>
     intro J hJI z
     cases q with
     | inl m =>
       rw [cylinderAcc_query_inl, cylinderAcc_query_inl]
-      change ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), cylinderAcc μ J z (cont a) ≤
-        (2 : ℝ) ^ (((J.card + n : ℕ) : ℝ) * δ) *
-          (((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), cylinderAcc O.toPMF J z (cont a))
+      simp only [Sum.elim_inl, add_zero]
       calc ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), cylinderAcc μ J z (cont a)
           ≤ ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1),
               (2 : ℝ) ^ (((J.card + n : ℕ) : ℝ) * δ) * cylinderAcc O.toPMF J z (cont a) := by
@@ -713,12 +669,10 @@ theorem cylinderAcc_dense_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) 
             rw [← Finset.mul_sum]
             ring
     | inr q =>
-      change cylinderAcc μ J z (OracleComp.query (Sum.inr q) >>= cont) ≤
-        (2 : ℝ) ^ (((J.card + (n + 1) : ℕ) : ℝ) * δ) *
-          cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= cont)
+      simp only [Sum.elim_inr]
       have hmono : (2 : ℝ) ^ (((J.card + n : ℕ) : ℝ) * δ) ≤
           (2 : ℝ) ^ (((J.card + (n + 1) : ℕ) : ℝ) * δ) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by push_cast; nlinarith)
+        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_nlinarith)
       by_cases hqI : q ∈ O.fixed
       · rw [cylinderAcc_query_inr_fixed μ J z hdense.fixed_on hqI,
           cylinderAcc_query_inr_fixed O.toPMF J z
@@ -744,33 +698,26 @@ section DenseToBF
 
 variable {D R : Type} [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
 
-/-- **Dense-to-Bit-Fixing Search Bound (base `2`).** For any `(O.fixed, O.vals, δ)`-dense
-distribution `μ` (`δ ≥ 0`) and any `T`-query Boolean oracle program `prog`, the acceptance
-probability against `μ` exceeds that against `O.toPMF` by at most a multiplicative factor
-`2 ^ (T * δ)`. -/
-theorem dense_to_bitFixing_search_rpow {P T : ℕ} (O : BitFixingOracle D R P) {δ : ℝ} (hδ : 0 ≤ δ)
-    {μ : PMF (D → R)} (hdense : IsDenseOn O.fixed O.vals δ μ)
-    {prog : ProbOracleComp (fun _ : D => R) Bool} (hprog : prog.IsQueryBounded T) :
-    Pr[evalAgainstOracle μ prog] ≤
-      (2 : ℝ) ^ ((T : ℝ) * δ) * Pr[evalAgainstOracle O.toPMF prog] := by
-  simpa only [cylinderAcc_empty, Finset.card_empty, zero_add] using
-    cylinderAcc_dense_le O hδ hdense hprog ∅ (Finset.disjoint_empty_left _) O.vals
-
-/-- **Dense-to-Bit-Fixing Search Bound (exponential form).** Equivalent to
-`dense_to_bitFixing_search_rpow` with `2 ^ (T * δ) = Real.exp (Real.log 2 * T * δ)`. -/
+/-- **Dense-to-Bit-Fixing Search Bound.** For any `(O.fixed, O.vals, δ)`-dense distribution `μ`
+(`δ ≥ 0`) and any `T`-query Boolean oracle program `prog`, the acceptance probability against `μ`
+exceeds that against `O.toPMF` by at most a multiplicative factor
+`exp(log 2 * T * δ) = 2 ^ (T * δ)` ([CorettiDodisGuoSteinberger2018], locator not verified). -/
 theorem dense_to_bitFixing_search {P T : ℕ} (O : BitFixingOracle D R P) {δ : ℝ} (hδ : 0 ≤ δ)
     {μ : PMF (D → R)} (hdense : IsDenseOn O.fixed O.vals δ μ)
     {prog : ProbOracleComp (fun _ : D => R) Bool} (hprog : prog.IsQueryBounded T) :
     Pr[evalAgainstOracle μ prog] ≤
       Real.exp (Real.log 2 * (T : ℝ) * δ) * Pr[evalAgainstOracle O.toPMF prog] := by
   have hexp : (2 : ℝ) ^ ((T : ℝ) * δ) = Real.exp (Real.log 2 * (T : ℝ) * δ) := by
-    rw [Real.rpow_def_of_pos two_pos]; ring_nf
+    rw [Real.rpow_def_of_pos two_pos]
+    ring_nf
   rw [← hexp]
-  exact dense_to_bitFixing_search_rpow O hδ hdense hprog
+  simpa only [cylinderAcc_empty, Finset.card_empty, zero_add] using
+    cylinderAcc_dense_le O hδ hdense hprog ∅ (Finset.disjoint_empty_left _) O.vals
 
 /-- **Sharp Dense-to-Bit-Fixing Distinguishing Bound.** Applying `dense_to_bitFixing_search` to
 both `prog` and `Bool.not <$> prog` and invoking `Game.advantage_le_div_of_output_comparisons` gives
-`|Pr[A^μ] - Pr[A^U]| ≤ 1 - exp(-(log 2 * T * δ))` unconditionally for all `δ ≥ 0` and `T`. -/
+`Adv(A^μ, A^U) ≤ 1 - exp(-(log 2 * T * δ))` unconditionally for all `δ ≥ 0` and `T`
+([CorettiDodisGuoSteinberger2018], locator not verified). -/
 theorem dense_to_bitFixing_distinguish {P T : ℕ} (O : BitFixingOracle D R P) {δ : ℝ} (hδ : 0 ≤ δ)
     {μ : PMF (D → R)} (hdense : IsDenseOn O.fixed O.vals δ μ)
     {prog : ProbOracleComp (fun _ : D => R) Bool} (hprog : prog.IsQueryBounded T) :
@@ -798,17 +745,6 @@ theorem dense_to_bitFixing_distinguish {P T : ℕ} (O : BitFixingOracle D R P) {
     (evalAgainstOracle μ prog) (evalAgainstOracle O.toPMF prog) (Real.one_le_exp hx) hYes hNo
   refine hadv.trans_eq ?_
   rw [add_zero, sub_div, div_self (Real.exp_pos x).ne', one_div, ← Real.exp_neg]
-
-/-- **Linear Dense-to-Bit-Fixing Distinguishing Bound.** Unconditional bound
-`Adv(A^μ, A^U) ≤ log 2 * T * δ` for all `δ ≥ 0` and `T` (via `1 - exp(-x) ≤ x`). -/
-theorem dense_to_bitFixing_advantage_le {P T : ℕ} (O : BitFixingOracle D R P) {δ : ℝ} (hδ : 0 ≤ δ)
-    {μ : PMF (D → R)} (hdense : IsDenseOn O.fixed O.vals δ μ)
-    {prog : ProbOracleComp (fun _ : D => R) Bool} (hprog : prog.IsQueryBounded T) :
-    (Game.advantage (evalAgainstOracle μ prog) (evalAgainstOracle O.toPMF prog) : ℝ) ≤
-      Real.log 2 * (T : ℝ) * δ := by
-  have h1 := dense_to_bitFixing_distinguish O hδ hdense hprog
-  have h2 := Real.add_one_le_exp (-(Real.log 2 * (T : ℝ) * δ))
-  linarith
 
 end DenseToBF
 
@@ -853,66 +789,75 @@ omit [Nonempty R] in
 private theorem pmfOfWeights_cylinder_toReal [DecidableEq R] (w : (D → R) → ℝ)
     (hnonneg : ∀ H, 0 ≤ w H) (hpos : 0 < ∑ H, w H) (I : Finset D) (vals : D → R) :
     Pr[pmfOfWeights w hnonneg hpos, {H | ∀ x ∈ I, H x = vals x}] =
-      (∑ H : D → R, if ∀ x ∈ I, H x = vals x then w H else 0) / ∑ H, w H := by
+      (∑ H ∈ BitFixingOracle.agreeSet I vals, w H) / ∑ H, w H := by
   classical
-  rw [Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_div]
+  rw [Probability.PMF.toOuterMeasure_apply_toReal, BitFixingOracle.agreeSet, Finset.sum_filter,
+    Finset.sum_div]
   refine Finset.sum_congr rfl fun H _ => ?_
   by_cases hH : ∀ x ∈ I, H x = vals x
   · rw [Set.mem_ofPred_eq, ite_eq_left hH, ite_eq_left hH, pmfOfWeights_toReal]
   · rw [Set.mem_ofPred_eq, ite_eq_right hH, ite_eq_right hH, zero_div]
 
-omit [Fintype D] in
-/-- Conditioning a distribution `p` on a cardinality-maximal `δ`-violating cylinder `(I, vals)`
-yields an `(I, vals, δ)`-dense distribution `Y`. -/
-theorem isDenseOn_of_max_violating {I : Finset D} {vals : D → R} {δ : ℝ} {p Y : PMF (D → R)}
-    (hfix : ∀ H ∈ Y.support, ∀ x ∈ I, H x = vals x)
+omit [Fintype D] [DecidableEq D] in
+private theorem isDenseOn_filter_of_max_violating {I : Finset D} {vals : D → R}
+    {δ : ℝ} {p : PMF (D → R)} (hs : ∃ H ∈ {H | ∀ x ∈ I, H x = vals x}, H ∈ p.support)
     (hviol : (2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card <
       Pr[p, {H | ∀ x ∈ I, H x = vals x}])
     (hmax : ∀ I' : Finset D, I.card < I'.card → ∀ vals' : D → R,
       Pr[p, {H | ∀ x ∈ I', H x = vals' x}] ≤
-        (2 : ℝ) ^ ((I'.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I'.card)
-    (hcond : ∀ J : Finset D, Disjoint J I → ∀ z : D → R,
-      Pr[Y, {H | ∀ x ∈ J, H x = z x}] =
-        Pr[p, {H | ∀ x ∈ I ∪ J, H x = if x ∈ I then vals x else z x}] /
-          Pr[p, {H | ∀ x ∈ I, H x = vals x}]) :
-    IsDenseOn I vals δ Y := by
-  refine ⟨hfix, fun J hJI z => ?_⟩
-  by_cases hJ : J = ∅
-  · subst hJ
-    simp only [Finset.notMem_empty, IsEmpty.forall_iff, implies_true, Finset.card_empty,
-      Nat.cast_zero, zero_mul, Real.rpow_zero, pow_zero, div_one]
-    exact ENNReal.toReal_le_of_le_ofReal zero_le_one
-      (by rw [ENNReal.ofReal_one]; exact PMF.toOuterMeasure_le_one Y _)
-  · have hJpos : 0 < J.card := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hJ)
-    have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-    let I' : Finset D := I ∪ J
-    let vals' : D → R := fun x => if x ∈ I then vals x else z x
-    have hcard_eq : I'.card = I.card + J.card := Finset.card_union_of_disjoint hJI.symm
-    have hpI' : Pr[p, {H | ∀ x ∈ I', H x = vals' x}] ≤
-        (2 : ℝ) ^ ((I'.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I'.card :=
-      hmax I' (by omega) vals'
-    have hpS_pos : 0 < Pr[p, {H | ∀ x ∈ I, H x = vals x}] := lt_trans (by positivity) hviol
-    have hsplit : (2 : ℝ) ^ ((I'.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I'.card =
-        ((2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card) *
-          ((2 : ℝ) ^ ((J.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ J.card) := by
-      rw [hcard_eq, Nat.cast_add, add_mul, Real.rpow_add two_pos, pow_add]
-      ring
-    rw [hcond J hJI z]
-    calc Pr[p, {H | ∀ x ∈ I', H x = vals' x}] / Pr[p, {H | ∀ x ∈ I, H x = vals x}]
-        ≤ ((2 : ℝ) ^ ((I'.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I'.card) /
-            Pr[p, {H | ∀ x ∈ I, H x = vals x}] :=
-          div_le_div_of_nonneg_right hpI' hpS_pos.le
-      _ ≤ ((2 : ℝ) ^ ((I'.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I'.card) /
-            ((2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card) :=
-          div_le_div_of_nonneg_left (by positivity) (by positivity) hviol.le
-      _ = (2 : ℝ) ^ ((J.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ J.card := by
-          rw [hsplit]
-          exact mul_div_cancel_left₀ _ (by positivity)
+        (2 : ℝ) ^ ((I'.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I'.card) :
+    IsDenseOn I vals δ (p.filter {H | ∀ x ∈ I, H x = vals x} hs) := by
+  classical
+  let s : Set (D → R) := {H | ∀ x ∈ I, H x = vals x}
+  refine ⟨fun H hH => by_contra fun hnot => ?_, fun J hJI z => ?_⟩
+  · rw [PMF.mem_support_iff, PMF.filter_apply] at hH
+    exact hH (by simp [hnot])
+  · by_cases hJ : J = ∅
+    · subst hJ
+      simpa only [Finset.notMem_empty, IsEmpty.forall_iff, implies_true, Finset.card_empty,
+        Nat.cast_zero, zero_mul, Real.rpow_zero, pow_zero, div_one] using
+        ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.toOuterMeasure_le_one _ _)
+    · have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
+      have hcard_eq : (I ∪ J).card = I.card + J.card := Finset.card_union_of_disjoint hJI.symm
+      have hm := congrArg ENNReal.toReal
+        (Probability.PMF.toOuterMeasure_filter_mul_eq_inter p s {H | ∀ x ∈ J, H x = z x} hs)
+      rw [ENNReal.toReal_mul, BitFixingOracle.cylinder_inter_eq_union hJI vals z] at hm
+      refine (mul_le_mul_iff_left₀ (lt_trans (by positivity) hviol)).mp (hm.trans_le ?_)
+      refine (hmax (I ∪ J) (hcard_eq ▸ Nat.lt_add_of_pos_right
+        (Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hJ))) _).trans ?_
+      rw [hcard_eq, Nat.cast_add, add_mul, Real.rpow_add two_pos, pow_add, mul_div_mul_comm,
+        mul_comm]
+      exact mul_le_mul_of_nonneg_left hviol.le (by positivity)
 
-/-- Greedy recursive decomposition of any bounded nonnegative weight function `w : (D → R) → ℝ`
-into `(P, δ)`-dense components plus a residual weight function of total mass at most
-`K * 2 ^ (-(P * δ))`. -/
-theorem exists_dense_decomposition_of_weights {K δ : ℝ} (hK : 0 < K) (hδ : 0 < δ) (P : ℕ)
+private theorem card_lt_of_violating [DecidableEq R] {K δ : ℝ} (hK : 0 < K) (hδ : 0 < δ)
+    {P : ℕ} {w : (D → R) → ℝ}
+    (hwM : ∀ H, w H ≤ K / (Fintype.card R : ℝ) ^ Fintype.card D)
+    (hW_gt : K * (2 : ℝ) ^ (-((P : ℝ) * δ)) < ∑ H, w H)
+    {I : Finset D} {vals : D → R}
+    (hviol : (2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card <
+      (∑ H ∈ BitFixingOracle.agreeSet I vals, w H) / ∑ H, w H) :
+    I.card < P := by
+  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
+  have hW_pos : 0 < ∑ H, w H := lt_trans (by positivity) hW_gt
+  have hc_ub : ∑ H ∈ BitFixingOracle.agreeSet I vals, w H ≤ K / (Fintype.card R : ℝ) ^ I.card :=
+    (Finset.sum_le_sum fun H _ => hwM H).trans_eq <| by
+      rw [Finset.sum_const, nsmul_eq_mul, BitFixingOracle.card_agreeSet, ← mul_div_assoc,
+        div_eq_div_iff (by positivity) (by positivity), mul_right_comm, ← Nat.cast_pow,
+        ← Nat.cast_mul, ← pow_add, Nat.sub_add_cancel (Finset.card_le_univ I), Nat.cast_pow,
+        mul_comm]
+  have hlt := (mul_lt_mul_of_pos_left hW_gt (by positivity)).trans
+    (((lt_div_iff₀ hW_pos).mp hviol).trans_le hc_ub)
+  have hpow : (2 : ℝ) ^ (((I.card : ℝ) - (P : ℝ)) * δ) < (2 : ℝ) ^ (0 : ℝ) :=
+    Real.rpow_zero (2 : ℝ) ▸
+      (mul_lt_iff_lt_one_right (show 0 < K / (Fintype.card R : ℝ) ^ I.card by positivity)).mp <|
+        (by
+          rw [sub_mul, ← neg_add_eq_sub, Real.rpow_add two_pos]
+          ring : _ = _).trans_lt hlt
+  have h1 : (I.card : ℝ) < P := by
+    nlinarith [(Real.rpow_lt_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hpow]
+  exact_mod_cast h1
+
+private theorem exists_dense_decomposition_of_weights {K δ : ℝ} (hK : 0 < K) (hδ : 0 < δ) (P : ℕ)
     (w : (D → R) → ℝ) (hw0 : ∀ H, 0 ≤ w H)
     (hwM : ∀ H, w H ≤ K / (Fintype.card R : ℝ) ^ Fintype.card D) :
     ∃ (pieces : List (DenseComponent D R P δ)) (rem : (D → R) → ℝ),
@@ -920,183 +865,68 @@ theorem exists_dense_decomposition_of_weights {K δ : ℝ} (hK : 0 < K) (hδ : 0
       (∑ H, rem H ≤ K * (2 : ℝ) ^ (-((P : ℝ) * δ))) ∧
       (∀ H, w H = (pieces.map fun c => c.weight * (c.dist H).toReal).sum + rem H) := by
   classical
-  suffices ∀ (m : ℕ) (w : (D → R) → ℝ), (∀ H, 0 ≤ w H) →
-      (∀ H, w H ≤ K / (Fintype.card R : ℝ) ^ Fintype.card D) →
-      (Finset.univ.filter fun H => 0 < w H).card ≤ m →
-      ∃ (pieces : List (DenseComponent D R P δ)) (rem : (D → R) → ℝ),
-        (∀ H, 0 ≤ rem H) ∧ (∑ H, rem H ≤ K * (2 : ℝ) ^ (-((P : ℝ) * δ))) ∧
-        (∀ H, w H = (pieces.map fun c => c.weight * (c.dist H).toReal).sum + rem H) from
-    this (Fintype.card (D → R)) w hw0 hwM (Finset.card_le_univ _)
-  intro m
-  induction m using Nat.strong_induction_on with
+  generalize hm : (Finset.univ.filter fun H => 0 < w H).card = m
+  induction m using Nat.strong_induction_on generalizing w with
   | ind m ih =>
-    intro w hw0 hwM hcard
     set W : ℝ := ∑ H, w H
     by_cases hW : W ≤ K * (2 : ℝ) ^ (-((P : ℝ) * δ))
     · exact ⟨[], w, hw0, hW, fun H => by simp⟩
     · have hW_gt : K * (2 : ℝ) ^ (-((P : ℝ) * δ)) < W := not_le.mp hW
       have hW_pos : 0 < W := lt_trans (by positivity) hW_gt
       let p : PMF (D → R) := pmfOfWeights w hw0 hW_pos
-      let violates (I : Finset D) : Prop :=
-        ∃ vals : D → R,
-          (2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card <
-            Pr[p, {H | ∀ x ∈ I, H x = vals x}]
-      let V : Finset (Finset D) := Finset.univ.filter violates
+      let V : Finset (Finset D) := Finset.univ.filter fun I =>
+        ∃ vals : D → R, (2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card <
+          Pr[p, {H | ∀ x ∈ I, H x = vals x}]
       by_cases hV : V.Nonempty
       · obtain ⟨I, hIV, hImax⟩ := Finset.exists_max_image V Finset.card hV
         obtain ⟨vals, hviol⟩ := (Finset.mem_filter.mp hIV).2
-        let S : Finset (D → R) := BitFixingOracle.agreeSet I vals
-        set c : ℝ := ∑ H : D → R, if H ∈ S then w H else 0
-        have hpS : Pr[p, {H | ∀ x ∈ I, H x = vals x}] = c / W := by
-          simpa only [p, c, S, BitFixingOracle.mem_agreeSet_iff] using
-            pmfOfWeights_cylinder_toReal w hw0 hW_pos I vals
-        have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-        have hc_lb :
-            K * (2 : ℝ) ^ (((I.card : ℝ) - (P : ℝ)) * δ) / (Fintype.card R : ℝ) ^ I.card < c := by
-          have h1 : W * ((2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card) < c := by
-            have := mul_lt_mul_of_pos_left (hpS ▸ hviol) hW_pos
-            rwa [mul_div_cancel₀ _ hW_pos.ne'] at this
-          have h2 := mul_lt_mul_of_pos_right hW_gt
-            (show 0 < (2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card by positivity)
-          have h3 : K * (2 : ℝ) ^ (((I.card : ℝ) - (P : ℝ)) * δ) / (Fintype.card R : ℝ) ^ I.card =
-              K * (2 : ℝ) ^ (-((P : ℝ) * δ)) *
-                ((2 : ℝ) ^ ((I.card : ℝ) * δ) / (Fintype.card R : ℝ) ^ I.card) := by
-            rw [sub_mul, ← neg_add_eq_sub, Real.rpow_add two_pos]
-            ring
-          linarith
-        have hc_pos : 0 < c := lt_trans (by positivity) hc_lb
-        have hc_ub : c ≤ K / (Fintype.card R : ℝ) ^ I.card := by
-          calc c = ∑ H ∈ S, w H := by simp [c, Finset.sum_ite_mem]
-            _ ≤ ∑ _H ∈ S, K / (Fintype.card R : ℝ) ^ Fintype.card D :=
-                Finset.sum_le_sum fun H _ => hwM H
-            _ = (S.card : ℝ) * (K / (Fintype.card R : ℝ) ^ Fintype.card D) := by
-                rw [Finset.sum_const, nsmul_eq_mul]
-            _ = K / (Fintype.card R : ℝ) ^ I.card := by
-                rw [BitFixingOracle.card_agreeSet]
-                have hleD : I.card ≤ Fintype.card D := Finset.card_le_univ I
-                have hsub : Fintype.card D = (Fintype.card D - I.card) + I.card := by omega
-                nth_rw 2 [hsub]
-                rw [pow_add]
-                push_cast
-                field_simp [hR_pos.ne']
-        have hIcard_lt : I.card < P := by
-          have hlt := lt_of_lt_of_le hc_lb hc_ub
-          have hfac : 0 < K / (Fintype.card R : ℝ) ^ I.card := by positivity
-          have hpow : (2 : ℝ) ^ (((I.card : ℝ) - (P : ℝ)) * δ) < (2 : ℝ) ^ (0 : ℝ) := by
-            rw [Real.rpow_zero]
-            exact (mul_lt_mul_iff_right₀ hfac).mp (by
-              have heq : K * (2 : ℝ) ^ (((I.card : ℝ) - (P : ℝ)) * δ) /
-                  (Fintype.card R : ℝ) ^ I.card =
-                  (K / (Fintype.card R : ℝ) ^ I.card) *
-                    (2 : ℝ) ^ (((I.card : ℝ) - (P : ℝ)) * δ) := by ring
-              linarith)
-          have hexp : ((I.card : ℝ) - (P : ℝ)) * δ < 0 :=
-            (Real.rpow_lt_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hpow
-          exact_mod_cast (sub_neg.mp (by nlinarith : (I.card : ℝ) - (P : ℝ) < 0))
-        let wS : (D → R) → ℝ := fun H => if H ∈ S then w H else 0
-        have hwS0 : ∀ H, 0 ≤ wS H := fun H => by
-          dsimp only [wS]
-          split_ifs
-          · exact hw0 H
-          · exact le_rfl
-        have hwS_pos : 0 < ∑ H, wS H := hc_pos
-        let Y : PMF (D → R) := pmfOfWeights wS hwS0 hwS_pos
-        have hY_toReal (H : D → R) : (Y H).toReal = wS H / c :=
-          pmfOfWeights_toReal wS hwS0 hwS_pos H
-        have hY_dense : IsDenseOn I vals δ Y := by
-          refine isDenseOn_of_max_violating (fun H hH x hxI => ?_) hviol
-            (fun I' hcard_gt vals' => by
-              by_contra hgt
-              exact not_lt_of_ge (hImax I' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, vals',
-                not_le.mp hgt⟩)) hcard_gt)
-            (fun J hJI z => ?_)
-          · have hposY : 0 < (Y H).toReal := ENNReal.toReal_pos hH (PMF.apply_ne_top _ _)
-            rw [hY_toReal] at hposY
-            by_contra hne
-            have hnotS : H ∉ S := fun hm =>
-              hne ((BitFixingOracle.mem_agreeSet_iff I vals H).mp hm x hxI)
-            simp [wS, hnotS] at hposY
-          · rw [pmfOfWeights_cylinder_toReal wS hwS0 hwS_pos J z,
-              pmfOfWeights_cylinder_toReal w hw0 hW_pos (I ∪ J) _, hpS,
-              show ∑ H, wS H = c from rfl, div_div_div_cancel_right₀ hW_pos.ne']
-            congr 1
-            refine Finset.sum_congr rfl fun H _ => ?_
-            have hiff : (H ∈ S ∧ ∀ x ∈ J, H x = z x) ↔
-                ∀ x ∈ I ∪ J, H x = if x ∈ I then vals x else z x := by
-              simp only [S, BitFixingOracle.mem_agreeSet_iff, Finset.mem_union]
-              refine ⟨fun ⟨hHI, hHJ⟩ x hx => ?_, fun h => ⟨fun x hxI => ?_, fun x hxJ => ?_⟩⟩
-              · rcases hx with hxI | hxJ
-                · simp [hxI, hHI x hxI]
-                · simp [Finset.disjoint_left.mp hJI hxJ, hHJ x hxJ]
-              · simpa [hxI] using h x (Or.inl hxI)
-              · simpa [Finset.disjoint_left.mp hJI hxJ] using h x (Or.inr hxJ)
-            by_cases h1 : ∀ x ∈ I ∪ J, H x = if x ∈ I then vals x else z x
-            · obtain ⟨hHS, hHJ⟩ := hiff.mpr h1
-              rw [ite_eq_left hHJ, ite_eq_left h1]
-              simp [wS, hHS]
-            · rw [ite_eq_right h1]
-              by_cases hHJ : ∀ x ∈ J, H x = z x
-              · have hHS : H ∉ S := fun hm => h1 (hiff.mp ⟨hm, hHJ⟩)
-                rw [ite_eq_left hHJ]
-                simp [wS, hHS]
-              · rw [ite_eq_right hHJ]
-        let comp : DenseComponent D R P δ := ⟨c, hc_pos, ⟨I, hIcard_lt.le, vals⟩, Y, hY_dense⟩
-        let w' : (D → R) → ℝ := fun H => if H ∈ S then 0 else w H
-        have hw'0 : ∀ H, 0 ≤ w' H := fun H => by
-          dsimp only [w']
-          split_ifs
-          · exact le_rfl
-          · exact hw0 H
-        have hw'M : ∀ H, w' H ≤ K / (Fintype.card R : ℝ) ^ Fintype.card D := fun H => by
-          dsimp only [w']
-          split_ifs
-          · positivity
-          · exact hwM H
+        let s : Set (D → R) := {H | ∀ x ∈ I, H x = vals x}
+        set c : ℝ := ∑ H ∈ BitFixingOracle.agreeSet I vals, w H
+        have hpS : Pr[p, s] = c / W := pmfOfWeights_cylinder_toReal w hw0 hW_pos I vals
+        have hpS_pos : 0 < Pr[p, s] := lt_trans (by positivity) hviol
+        have hc_pos : 0 < c := by nlinarith [div_mul_cancel₀ c hW_pos.ne']
+        have hIcard_lt : I.card < P := card_lt_of_violating hK hδ hwM hW_gt (hpS ▸ hviol)
+        obtain ⟨H₀, hH₀supp, hH₀s⟩ := Set.not_disjoint_iff.mp
+          (mt (PMF.toOuterMeasure_apply_eq_zero_iff p s).mpr fun h0 => by simp [h0] at hpS_pos)
+        have hH₀pos : 0 < w H₀ := (div_pos_iff_of_pos_right hW_pos).mp
+          (pmfOfWeights_toReal w hw0 hW_pos H₀ ▸ ENNReal.toReal_pos hH₀supp (PMF.apply_ne_top _ _))
+        have hs : ∃ H ∈ s, H ∈ p.support := ⟨H₀, hH₀s, hH₀supp⟩
+        let Y : PMF (D → R) := p.filter s hs
+        let w' : (D → R) → ℝ := fun H => if H ∈ s then 0 else w H
         have hsub : (Finset.univ.filter fun H => 0 < w' H) ⊂
-            (Finset.univ.filter fun H => 0 < w H) := by
-          rw [Finset.ssubset_iff_subset_ne]
-          refine ⟨fun H hH => ?_, fun heq => ?_⟩
-          · simp only [Finset.mem_filter, Finset.mem_univ, true_and, w'] at hH ⊢
-            split_ifs at hH with hHS
-            · exact absurd hH (lt_irrefl 0)
-            · exact hH
-          · have hex : ∃ H ∈ S, 0 < w H := by
-              by_contra hno
-              push Not at hno
-              have hc0 : c ≤ 0 := Finset.sum_nonpos fun H _ => by
-                split_ifs with hHS
-                · exact hno H hHS
-                · exact le_rfl
-              linarith
-            obtain ⟨H₀, hH₀S, hH₀pos⟩ := hex
-            have hm1 : H₀ ∈ Finset.univ.filter fun H => 0 < w H :=
-              Finset.mem_filter.mpr ⟨Finset.mem_univ _, hH₀pos⟩
-            rw [← heq] at hm1
-            simp [w', hH₀S] at hm1
+            (Finset.univ.filter fun H => 0 < w H) :=
+          (Finset.ssubset_iff_of_subset fun H hH => by
+            simp only [Finset.mem_filter, Finset.mem_univ, true_and, w'] at hH ⊢
+            split_ifs at hH <;> [exact absurd hH (lt_irrefl 0); exact hH]).mpr
+          ⟨H₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hH₀pos⟩, by simp [w', hH₀s]⟩
         obtain ⟨pieces, rem, hrem0, hremSum, hdecomp⟩ :=
-          ih (Finset.univ.filter fun H => 0 < w' H).card
-            (lt_of_lt_of_le (Finset.card_lt_card hsub) hcard) w' hw'0 hw'M le_rfl
-        refine ⟨comp :: pieces, rem, hrem0, hremSum, fun H => ?_⟩
-        simp only [List.map_cons, List.sum_cons, comp, hY_toReal]
-        rw [mul_div_cancel₀ _ hc_pos.ne', add_assoc, ← hdecomp H]
-        dsimp only [wS, w']
-        split_ifs <;> ring
-      · have hp_dense : IsDenseOn ∅ (fun _ => Classical.choice ‹Nonempty R›) δ p := by
-          refine ⟨fun _ _ x hx => absurd hx (Finset.notMem_empty x), fun J _ z => ?_⟩
-          by_contra hgt
-          exact hV ⟨J, Finset.mem_filter.mpr ⟨Finset.mem_univ _, z, not_le.mp hgt⟩⟩
-        let comp : DenseComponent D R P δ :=
-          ⟨W, hW_pos, ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty R›⟩, p, hp_dense⟩
-        refine ⟨[comp], fun _ => 0, fun _ => le_rfl,
+          ih _ (hm ▸ Finset.card_lt_card hsub) w'
+            (fun H => by by_cases hH : H ∈ s <;> simp [w', hH, hw0 H])
+            (fun H => by by_cases hH : H ∈ s <;> simp [w', hH, hwM H, div_nonneg hK.le]) rfl
+        refine ⟨⟨c, hc_pos, ⟨I, hIcard_lt.le, vals⟩, Y, isDenseOn_filter_of_max_violating hs hviol
+            fun I' hgt vals' => by_contra fun h => not_lt_of_ge
+              (hImax I' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, vals', not_le.mp h⟩)) hgt⟩ ::
+          pieces, rem, hrem0, hremSum, fun H => ?_⟩
+        simp only [List.map_cons, List.sum_cons, add_assoc, ← hdecomp H, Y, PMF.filter_apply,
+          ← PMF.toOuterMeasure_apply, ENNReal.toReal_mul, ENNReal.toReal_inv]
+        by_cases hHs : H ∈ s
+        · rw [Set.indicator_of_mem hHs, pmfOfWeights_toReal, hpS, show (∑ b, w b) = W from rfl]
+          simp only [w', ite_eq_left hHs, add_zero]
+          field_simp [hc_pos.ne', hW_pos.ne']
+        · simp [w', hHs]
+      · refine ⟨[⟨W, hW_pos, ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty R›⟩, p,
+            ⟨fun _ _ x hx => absurd hx (Finset.notMem_empty x), fun J _ z => by_contra fun hgt =>
+              hV ⟨J, Finset.mem_filter.mpr ⟨Finset.mem_univ _, z, not_le.mp hgt⟩⟩⟩⟩],
+          fun _ => 0, fun _ => le_rfl,
           by simp only [Finset.sum_const_zero]; positivity, fun H => ?_⟩
-        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, comp, p,
-          pmfOfWeights_toReal]
-        exact (mul_div_cancel₀ _ hW_pos.ne').symm
+        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, p,
+          pmfOfWeights_toReal, show (∑ b, w b) = W from rfl, mul_div_cancel₀ _ hW_pos.ne']
 
 /-- **CDGS Dense Decomposition Lemma (mass-bound form).** Every oracle distribution
 `X : PMF (D → R)` satisfying `(X H).toReal ≤ K / |R| ^ |D|` (`0 < K`) decomposes into a finite
 mixture of `(P, δ)`-dense distributions plus a nonnegative residual of total mass at most
-`K * 2 ^ (-(P * δ))` for every `P : ℕ` and `0 < δ`. -/
+`K * 2 ^ (-(P * δ))` for every `P : ℕ` and `0 < δ` ([CorettiDodisGuoSteinberger2018], locator not
+verified). -/
 theorem exists_dense_decomposition_of_mass_le (X : PMF (D → R)) {K δ : ℝ} (hK : 0 < K)
     (hδ : 0 < δ) (P : ℕ)
     (hX : ∀ H, (X H).toReal ≤ K / (Fintype.card R : ℝ) ^ Fintype.card D) :
@@ -1109,7 +939,8 @@ theorem exists_dense_decomposition_of_mass_le (X : PMF (D → R)) {K δ : ℝ} (
 
 /-- **CDGS Dense Decomposition Lemma (min-entropy deficiency form).** Any oracle distribution
 `X : PMF (D → R)` with min-entropy at least `|D| * log₂ |R| - d` decomposes into `(P, δ)`-dense
-components plus a residual tail of mass at most `2 ^ (d - P * δ)`. -/
+components plus a residual tail of mass at most `2 ^ (d - P * δ)`
+([CorettiDodisGuoSteinberger2018], locator not verified). -/
 theorem exists_dense_decomposition_of_minEntropy (X : PMF (D → R)) {d δ : ℝ} (hδ : 0 < δ) (P : ℕ)
     (hH : (Fintype.card D : ℝ) * Real.logb 2 (Fintype.card R) - d ≤
       Probability.PMF.minEntropy X) :
@@ -1185,9 +1016,33 @@ private theorem evalAgainstOracle_of_decomp {D R : Type} [Fintype D] [DecidableE
           congr 1
           exact Finset.sum_congr rfl fun H _ => by ring
 
-/-! ### Main `AI-ROM` to `BF-ROM` Presampling Theorems (CDGS / Unruh) -/
+/-! ### Main `AI-ROM` to `BF-ROM` Presampling Theorems -/
 
 section Presampling
+
+private theorem prob_run_eq_of_isQueryBounded_zero {D R : Type}
+    {prog : ProbOracleComp (fun _ : D => R) Bool} (hprog : prog.IsQueryBounded 0)
+    (H₁ H₂ : D → R) :
+    Pr[ProbOracleComp.run prog fun x => pure (H₁ x)] =
+      Pr[ProbOracleComp.run prog fun x => pure (H₂ x)] := by
+  generalize hk : (0 : ℕ) = k at hprog
+  induction hprog with
+  | pure b n => rfl
+  | liftBind q cont n _ ih =>
+    cases q with
+    | inl m =>
+      rw [prob_run_query_inl, prob_run_query_inl]
+      congr 1
+      simp only [Sum.elim_inl, add_zero] at hk
+      exact Finset.sum_congr rfl fun a _ => ih a hk
+    | inr _ =>
+      simp at hk
+
+private theorem abs_sum_mul_sub_le {ι : Type*} [Fintype ι] (w f g : ι → ℝ) (hw : ∀ i, 0 ≤ w i) :
+    |(∑ i, w i * f i) - (∑ i, w i * g i)| ≤ ∑ i, w i * |f i - g i| := by
+  rw [← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun i _ => ?_)
+  rw [← mul_sub, abs_mul, abs_of_nonneg (hw i)]
 
 private theorem card_bitString_rpow (S : ℕ) :
     (Fintype.card (BitString S) : ℝ) = (2 : ℝ) ^ (S : ℝ) := by
@@ -1330,11 +1185,13 @@ private theorem sum_advice_fiber_bound {D R : Type} [Fintype D] [DecidableEq D] 
 
 variable {D R γ α : Type} [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
 
-/-- **Main CDGS / Unruh Presampling Theorem (search, universal `BF-ROM` bound form).**
-For every `(S, T)`-`AI-ROM` adversary `A`, every experiment `exp` mapping `T`-query algorithms to
+/-- **CDGS Bit-Fixing Presampling Theorem (search, universal `BF-ROM` bound form).**
+For every `(S, T)`-`AI-ROM` adversary `A` (deterministic offline preprocessing, WLOG maximal by
+averaging), every single-stage online experiment `exp` mapping `T`-query algorithms to
 `T_exp`-query Boolean programs, every `P ≥ 1`, and every failure slack `slack > 0`: if every
 `P`-bit-fixing oracle yields success probability at most `ε` for `A.online σ`, then
-`Pr[airomGame exp A] ≤ exp(log 2 * (S + slack) * T_exp / P) * ε + 2 ^ (-slack)`. -/
+`Pr[airomGame exp A] ≤ exp(log 2 * (S + slack) * T_exp / P) * ε + 2 ^ (-slack)`
+([CorettiDodisGuoSteinberger2018], sharpening [Unruh2007]; locators not verified). -/
 theorem airom_to_bfrom_search_of_le {S T T_exp P : ℕ}
     (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (hexp : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
@@ -1379,7 +1236,10 @@ theorem airom_to_bfrom_search_of_le {S T T_exp P : ℕ}
   rw [evalAgainstOracle_of_decomp _ pieces rem hdecomp]
   linarith
 
-/-- **Main CDGS / Unruh Presampling Theorem (search, `bfromMaxSucc` form).** -/
+/-- **CDGS Bit-Fixing Presampling Theorem (search, `bfromMaxSucc` form).**
+Lifts any single-stage `BF-ROM` search bound to `(S, T)`-`AI-ROM` adversaries with deterministic
+offline preprocessing ([CorettiDodisGuoSteinberger2018], sharpening [Unruh2007]; locators not
+verified). -/
 theorem airom_to_bfrom_search {S T T_exp P : ℕ}
     (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (hexp : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
@@ -1393,29 +1253,63 @@ theorem airom_to_bfrom_search {S T T_exp P : ℕ}
   airom_to_bfrom_search_of_le exp hexp A hA hP hslack fun O σ => by
     exact_mod_cast le_bfromMaxSucc O exp (A.online σ) (hA σ)
 
-/-- **CDGS / Unruh Search Presampling Specialization (`(S + slack) * T_exp ≤ P`).**
+/-- **CDGS Search Presampling Specialization (`(S + slack) * T_exp ≤ P`).**
 When the presampling budget `P` dominates `(S + slack) * T_exp`, the multiplicative loss is at most
-`2`. -/
+`2` ([CorettiDodisGuoSteinberger2018], locator not verified). Valid even at `T_exp = 0, P = 0`
+since a zero-query experiment is oracle-independent. -/
 theorem airom_to_bfrom_search_two {S T T_exp P : ℕ}
     (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (hexp : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
       (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
     (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T)
-    (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack)
+    {slack : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (airomGame exp A) : ℝ) ≤
       2 * (bfromMaxSucc D R P T exp : ℝ) + (2 : ℝ) ^ (-slack) := by
-  have hP_pos : (0 : ℝ) < P := by exact_mod_cast hP
-  have hexp_le : Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-    simpa only [mul_assoc] using exp_log_two_mul_div_le_two hP_pos hregime
-  exact (airom_to_bfrom_search exp hexp A hA hP hslack).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp_le (NNReal.coe_nonneg _)) le_rfl)
+  by_cases hT : T_exp = 0
+  · subst hT
+    let O₀ : BitFixingOracle D R P := ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty R›⟩
+    rw [Game.coe_succProbability, airomGame_toReal_eq_sum_cond]
+    have hconst (σ : BitString S) (μ ν : PMF (D → R)) :
+        Pr[evalAgainstOracle μ (exp (A.online σ))] =
+          Pr[evalAgainstOracle ν (exp (A.online σ))] := by
+      have hq := hexp (A.online σ) (hA σ)
+      simp only [evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+      have h1 : ∀ H : D → R, Pr[(exp (A.online σ)).run fun x => pure (H x)] =
+          Pr[(exp (A.online σ)).run fun x => pure (O₀.vals x)] := fun H =>
+        prob_run_eq_of_isQueryBounded_zero hq H O₀.vals
+      simp_rw [h1, ← Finset.sum_mul, Probability.PMF.sum_toReal]
+    have hle_bfrom : ∑ σ : BitString S,
+        ((((uniformOracle D R).map fun H => (A.preprocess H, H)).map Prod.fst) σ).toReal *
+          Pr[evalAgainstOracle
+            (Probability.PMF.conditionalSnd
+              ((uniformOracle D R).map fun H => (A.preprocess H, H)) σ) (exp (A.online σ))] ≤
+        (bfromMaxSucc D R P T exp : ℝ) := by
+      calc _ ≤ ∑ σ : BitString S,
+              ((((uniformOracle D R).map fun H => (A.preprocess H, H)).map Prod.fst) σ).toReal *
+                (bfromMaxSucc D R P T exp : ℝ) := by
+            refine Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+            rw [hconst σ _ O₀.toPMF]
+            exact_mod_cast le_bfromMaxSucc O₀ exp (A.online σ) (hA σ)
+        _ = (bfromMaxSucc D R P T exp : ℝ) := by
+            rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+    have hpos : (0 : ℝ) ≤ (2 : ℝ) ^ (-slack) := by positivity
+    linarith [NNReal.coe_nonneg (bfromMaxSucc D R P T exp)]
+  · have hT_pos : (0 : ℝ) < T_exp := by exact_mod_cast Nat.pos_of_ne_zero hT
+    have hP_pos : (0 : ℝ) < P := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
+    have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
+    have hexp_le : Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
+      simpa only [mul_assoc] using exp_log_two_mul_div_le_two hP_pos hregime
+    exact (airom_to_bfrom_search exp hexp A hA hP hslack).trans
+      (add_le_add (mul_le_mul_of_nonneg_right hexp_le (NNReal.coe_nonneg _)) le_rfl)
 
-/-- **Main CDGS / Unruh Presampling Theorem (distinguishing, sharp exponential form).**
-For two oracle experiments `exp₀, exp₁` sharing the random oracle `H` and mapping `T`-query
-algorithms to `T_exp`-query Boolean programs, any `(S, T)`-`AI-ROM` adversary satisfies
+/-- **CDGS Bit-Fixing Presampling Theorem (distinguishing, sharp exponential form).**
+For two single-stage online oracle experiments `exp₀, exp₁` sharing the random oracle `H` and
+mapping `T`-query algorithms to `T_exp`-query Boolean programs, any `(S, T)`-`AI-ROM` adversary
+(deterministic offline preprocessing, WLOG maximal by averaging) satisfies
 `Adv(G₀, G₁) ≤ ε + 2 * (1 - exp(-(log 2 * (S + slack) * T_exp / P))) + 2 ^ (-slack)` whenever every
-`P`-bit-fixing oracle has advantage at most `ε`. Valid for all `P ≥ 1` and `slack > 0`. -/
+`P`-bit-fixing oracle has advantage at most `ε` ([CorettiDodisGuoSteinberger2018], sharpening
+[Unruh2007]; locators not verified). Valid for all `P ≥ 1` and `slack > 0`. -/
 theorem airom_to_bfrom_distinguish_exp_of_le {S T T_exp P : ℕ}
     (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (hexp₀ : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
@@ -1437,28 +1331,12 @@ theorem airom_to_bfrom_distinguish_exp_of_le {S T T_exp P : ℕ}
   set η : ℝ := 1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)))
   have hP_pos : (0 : ℝ) < P := by exact_mod_cast hP
   have hδ_pos : 0 < δ := div_pos (by positivity) hP_pos
-  have hη_nn : 0 ≤ η := by
-    have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-    have hle1 : Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))) ≤ 1 :=
-      Real.exp_le_one_iff.mpr (neg_nonpos.mpr
-        (div_nonneg (mul_nonneg (mul_nonneg hlog (by positivity)) (Nat.cast_nonneg _)) hP_pos.le))
-    linarith
+  have hη_nn : 0 ≤ η := sub_nonneg.mpr <| Real.exp_le_one_iff.mpr <| neg_nonpos.mpr <|
+    div_nonneg (mul_nonneg (mul_nonneg (Real.log_nonneg (by norm_num)) (by positivity))
+      (Nat.cast_nonneg _)) hP_pos.le
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    airomGame_toReal_eq_sum_cond exp₀ A, airomGame_toReal_eq_sum_cond exp₁ A,
-    ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  have hrewrite :
-      ∑ σ : BitString S,
-        |((joint.map Prod.fst) σ).toReal *
-            Pr[evalAgainstOracle (Probability.PMF.conditionalSnd joint σ) (exp₀ (A.online σ))] -
-          ((joint.map Prod.fst) σ).toReal *
-            Pr[evalAgainstOracle (Probability.PMF.conditionalSnd joint σ) (exp₁ (A.online σ))]| =
-      ∑ σ : BitString S, ((joint.map Prod.fst) σ).toReal *
-        |Pr[evalAgainstOracle (Probability.PMF.conditionalSnd joint σ) (exp₀ (A.online σ))] -
-          Pr[evalAgainstOracle (Probability.PMF.conditionalSnd joint σ) (exp₁ (A.online σ))]| :=
-    Finset.sum_congr rfl fun σ _ => by
-      rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-  rw [hrewrite]
+    airomGame_toReal_eq_sum_cond exp₀ A, airomGame_toReal_eq_sum_cond exp₁ A]
+  refine (abs_sum_mul_sub_le _ _ _ fun _ => ENNReal.toReal_nonneg).trans ?_
   refine sum_advice_fiber_bound hP hslack A.preprocess
     (fun σ X => |Pr[evalAgainstOracle X (exp₀ (A.online σ))] -
       Pr[evalAgainstOracle X (exp₁ (A.online σ))]|) fun σ _ pieces rem hrem0 hremSum hdecomp => ?_
@@ -1466,61 +1344,47 @@ theorem airom_to_bfrom_distinguish_exp_of_le {S T T_exp P : ℕ}
       |(pieces.map fun c => c.weight * Pr[evalAgainstOracle c.dist (exp₀ (A.online σ))]).sum -
         (pieces.map fun c => c.weight * Pr[evalAgainstOracle c.dist (exp₁ (A.online σ))]).sum| ≤
         ε + 2 * η := by
-    refine (list_abs_sum_weighted_sub_le pieces (·.weight)
-        (fun c => Pr[evalAgainstOracle c.dist (exp₀ (A.online σ))])
-        (fun c => Pr[evalAgainstOracle c.dist (exp₁ (A.online σ))])
-        (fun c _ => c.weight_pos.le)).trans
+    refine (list_abs_sum_weighted_sub_le pieces (·.weight) _ _ fun c _ => c.weight_pos.le).trans
       ((list_sum_weighted_le pieces (·.weight) _ fun c _ => ?_).trans
         (mul_le_of_le_one_left (by linarith) (sum_weights_le_one _ pieces rem hrem0 hdecomp)))
     refine mul_le_mul_of_nonneg_left ?_ c.weight_pos.le
-    have hd₀ := dense_to_bitFixing_distinguish c.oracle hδ_pos.le c.dense
-      (hexp₀ (A.online σ) (hA σ))
-    have hd₁ := dense_to_bitFixing_distinguish c.oracle hδ_pos.le c.dense
-      (hexp₁ (A.online σ) (hA σ))
-    have hbf_c := hbf c.oracle σ
     have harg : Real.log 2 * (T_exp : ℝ) * δ =
         Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ) := by
       dsimp only [δ]
       ring
-    rw [harg] at hd₀ hd₁
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hd₀ hd₁ hbf_c
-    have htri1 := abs_sub_le Pr[evalAgainstOracle c.dist (exp₀ (A.online σ))]
-      Pr[evalAgainstOracle c.oracle.toPMF (exp₀ (A.online σ))]
-      Pr[evalAgainstOracle c.dist (exp₁ (A.online σ))]
-    have htri2 := abs_sub_le Pr[evalAgainstOracle c.oracle.toPMF (exp₀ (A.online σ))]
-      Pr[evalAgainstOracle c.oracle.toPMF (exp₁ (A.online σ))]
-      Pr[evalAgainstOracle c.dist (exp₁ (A.online σ))]
-    rw [abs_sub_comm Pr[evalAgainstOracle c.oracle.toPMF (exp₁ (A.online σ))]] at htri2
-    dsimp only [bfromGame] at hbf_c
+    have hd₀ := harg ▸ dense_to_bitFixing_distinguish c.oracle hδ_pos.le c.dense
+      (hexp₀ (A.online σ) (hA σ))
+    have hd₁ := harg ▸ dense_to_bitFixing_distinguish c.oracle hδ_pos.le c.dense
+      (hexp₁ (A.online σ) (hA σ))
+    have hbf_c : (Game.advantage (evalAgainstOracle c.oracle.toPMF (exp₀ (A.online σ)))
+        (evalAgainstOracle c.oracle.toPMF (exp₁ (A.online σ))) : ℝ) ≤ ε := hbf c.oracle σ
+    have htri : (Game.advantage (evalAgainstOracle c.dist (exp₀ (A.online σ)))
+        (evalAgainstOracle c.dist (exp₁ (A.online σ))) : ℝ) ≤ η + (ε + η) := by
+      game_trans using [hd₀, hbf_c, hd₁]
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at htri
     linarith
   have hdiff_rem :
       |(∑ H : D → R, rem H * Pr[(exp₀ (A.online σ)).run fun x => pure (H x)]) -
         (∑ H : D → R, rem H * Pr[(exp₁ (A.online σ)).run fun x => pure (H x)])| ≤
         ((joint.map Prod.fst) σ).toReal⁻¹ * (2 : ℝ) ^ (-((S : ℝ) + slack)) := by
-    rw [← Finset.sum_sub_distrib]
-    calc |∑ H : D → R, (rem H * Pr[(exp₀ (A.online σ)).run fun x => pure (H x)] -
-            rem H * Pr[(exp₁ (A.online σ)).run fun x => pure (H x)])|
-        ≤ ∑ H : D → R, |rem H * (Pr[(exp₀ (A.online σ)).run fun x => pure (H x)] -
-            Pr[(exp₁ (A.online σ)).run fun x => pure (H x)])| := by
-          simpa only [← mul_sub] using Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ H : D → R, rem H * 1 := by
-          refine Finset.sum_le_sum fun H _ => ?_
-          rw [abs_mul, abs_of_nonneg (hrem0 H)]
-          have hadv1 : |Pr[(exp₀ (A.online σ)).run fun x => pure (H x)] -
-              Pr[(exp₁ (A.online σ)).run fun x => pure (H x)]| ≤ 1 := by
+    refine (abs_sum_mul_sub_le rem _ _ hrem0).trans ?_
+    calc ∑ H : D → R, rem H * |Pr[(exp₀ (A.online σ)).run fun x => pure (H x)] -
+            Pr[(exp₁ (A.online σ)).run fun x => pure (H x)]|
+        ≤ ∑ H : D → R, rem H * 1 := Finset.sum_le_sum fun H _ =>
+          mul_le_mul_of_nonneg_left (by
             simpa only [Game.coe_advantage, Game.coe_succProbability] using
-              (show (Game.advantage (ProbComp.eval ((exp₀ (A.online σ)).run fun x => pure (H x)))
-                (ProbComp.eval ((exp₁ (A.online σ)).run fun x => pure (H x))) : ℝ) ≤ 1 by
-                  exact_mod_cast Game.advantage_le_one _ _)
-          exact mul_le_mul_of_nonneg_left hadv1 (hrem0 H)
-      _ ≤ ((joint.map Prod.fst) σ).toReal⁻¹ * (2 : ℝ) ^ (-((S : ℝ) + slack)) := by
-          simpa only [mul_one] using hremSum
+              NNReal.coe_le_one.mpr (Game.advantage_le_one
+                (ProbComp.eval ((exp₀ (A.online σ)).run fun x => pure (H x)))
+                (ProbComp.eval ((exp₁ (A.online σ)).run fun x => pure (H x))))) (hrem0 H)
+      _ ≤ _ := by simpa only [mul_one] using hremSum
   rw [evalAgainstOracle_of_decomp _ pieces rem hdecomp,
     evalAgainstOracle_of_decomp _ pieces rem hdecomp, add_sub_add_comm]
   exact (abs_add_le _ _).trans (add_le_add hdiff_pieces hdiff_rem)
 
-/-- **Main CDGS / Unruh Presampling Theorem (distinguishing, linear `O((S + slack) * T_exp / P)`
-form).** Valid unconditionally for all `P ≥ 1` and `slack > 0`. -/
+/-- **CDGS Bit-Fixing Presampling Theorem (distinguishing, linear `O((S + slack) * T_exp / P)`
+form).** Linearizes `1 - exp(-x) ≤ x` from `airom_to_bfrom_distinguish_exp_of_le`
+([CorettiDodisGuoSteinberger2018], sharpening [Unruh2007]'s `O(√(ST / P))` bound; locators not
+verified). Valid unconditionally for all `P ≥ 1` and `slack > 0`. -/
 theorem airom_to_bfrom_distinguish_of_le {S T T_exp P : ℕ}
     (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (hexp₀ : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
@@ -1539,7 +1403,10 @@ theorem airom_to_bfrom_distinguish_of_le {S T T_exp P : ℕ}
       2 * Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ) := by ring
   linarith
 
-/-- **Main CDGS / Unruh Presampling Theorem (distinguishing, `bfromMaxAdvantage` form).** -/
+/-- **CDGS Bit-Fixing Presampling Theorem (distinguishing, `bfromMaxAdvantage` form).**
+Lifts any single-stage `BF-ROM` distinguishing bound to `(S, T)`-`AI-ROM` adversaries with
+deterministic offline preprocessing ([CorettiDodisGuoSteinberger2018], sharpening [Unruh2007];
+locators not verified). -/
 theorem airom_to_bfrom_distinguish {S T T_exp P : ℕ}
     (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (hexp₀ : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
