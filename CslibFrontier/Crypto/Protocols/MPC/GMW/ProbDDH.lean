@@ -555,17 +555,27 @@ theorem DDH.negligible_advantage_gmwDDHOTProb {F : PrimeOrderGroupFamily}
     Negligible fun nSec =>
       setupSemiHonestAdvantage (setup nSec) (fun d => gmwDDHOTProbProtocol F nSec d m n k C)
         (fun _ => noOracleWorld) (fun _ => .ofDeterministic (circuitFunctionality m n k C)) I
-        (fun d => gmwDDHOTProbSim F nSec d m n k C I) (x nSec) (D nSec) :=
-  DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb hDDH
-    (gmwOT12Protocol m n k C) (fun _ => encBitString n)
-    (gmwOT12CoinsEnc m n k C) (fun _ => encBitString k)
-    (gmwOT12MessageEncodings m n k C)
-    (isPPTOn_gmwOT12SampleCoins m n k C) (otBoolStepsPolyTime_gmwOT12 m n k C)
+        (fun d => gmwDDHOTProbSim F nSec d m n k C I) (x nSec) (D nSec) := by
+  let sc₀ := gmwOT12Schedule m n k C
+  let P (d : F.Desc) := (gmwOT12Protocol m n k C).compose fun _ => bitOTOfGroupOT (F.generator d)
+  have _ := hDDH _ (isPPT_ddhOTProbHybridDistinguisher F sc₀.oracleRounds (gmwOT12Protocol m n k C)
+    (fun _ => encBitString n) (gmwOT12CoinsEnc m n k C) (fun _ => encBitString k)
+    (gmwOT12MessageEncodings m n k C) (isPPTOn_gmwOT12SampleCoins m n k C)
+    (otBoolStepsPolyTime_gmwOT12 m n k C) I hx hD)
+  have hle (nSec : ℕ) := (advantage_bind_compose_ddhOTProb_le_mul_hybrid F setup nSec P
     (.ofDeterministic (circuitFunctionality m n k C)) I
-    (fun d => gmwGroupOTSim (F.generator d) m n k C I) hx
-    (fun nSec d => perfectSemiHonestPrivate_gmwGroupOT (F.generator_ne_zero d) m n k C I
-      (x nSec d))
-    hD
+    (fun d => gmwGroupOTSim (F.generator d) m n k C I) x
+    (fun d => perfectSemiHonestPrivate_gmwGroupOT (F.generator_ne_zero d) m n k C I (x nSec d))
+    D).trans_eq (show _ =
+      ((dyadicSize sc₀.oracleRounds : ℕ) : ℝ≥0) *
+          Game.advantage
+            (F.ddhRealGame setup (ddhOTProbHybridDistinguisher F sc₀.oracleRounds P I x D) nSec)
+            (F.ddhRandomGame setup (ddhOTProbHybridDistinguisher F sc₀.oracleRounds P I x D) nSec) +
+        (((senderOracleRounds I sc₀).card * 2 +
+            (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) / 2 ^ nSec by
+      push_cast
+      ring)
+  negligible using hle
 
 /-- Asymptotic `DDH` security corollary for fixed-circuit randomized plain-model fair-coin
 DDH-GMW (`gmwDDHOTProbRandomizedProtocol`), for every proper static coalition `I ≠ Finset.univ`,

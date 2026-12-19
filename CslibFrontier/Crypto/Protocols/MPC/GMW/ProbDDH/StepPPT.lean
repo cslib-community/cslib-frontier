@@ -1000,15 +1000,24 @@ theorem DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb
           (fun _ => F.ddhOTProbSimAll nSec d))
         (x nSec) (D nSec) := by
   let P (d : F.Desc) := Q.compose fun _ => bitOTOfGroupOT (F.generator d)
-  have hddh := hDDH _ (isPPT_ddhOTProbHybridDistinguisher F sc₀.oracleRounds Q encIn encCoins₀
-    encOut encMsg hcoins hsteps I hx hD)
-  have hle (nSec : ℕ) := (advantage_bind_compose_ddhOTProb_le_mul_hybrid F setup nSec P f I S₁ x
+  have _ : Negligible fun nSec =>
+      ∑ j ∈ receiverOracleRounds I sc₀,
+        Game.advantage
+          (F.ddhRealGame setup
+            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
+          (F.ddhRandomGame setup
+            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec) :=
+    (Negligible.sum (receiverOracleRounds I sc₀) fun j _ =>
+      hDDH _ (isPPT_ddhOTProbRoundEnvProg F Q encIn encCoins₀ encOut encMsg hcoins hsteps I hx
+        hD j)).congr fun nSec => Finset.sum_apply nSec _ _
+  have hle (nSec : ℕ) := (advantage_bind_compose_ddhOTProb_le F setup nSec P f I S₁ x
     (hP nSec) D).trans_eq (show _ =
-      ((dyadicSize sc₀.oracleRounds : ℕ) : ℝ≥0) *
-          Game.advantage
-            (F.ddhRealGame setup (ddhOTProbHybridDistinguisher F sc₀.oracleRounds P I x D) nSec)
-            (F.ddhRandomGame setup
-              (ddhOTProbHybridDistinguisher F sc₀.oracleRounds P I x D) nSec) +
+      (∑ j ∈ receiverOracleRounds I sc₀,
+        Game.advantage
+          (F.ddhRealGame setup
+            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
+          (F.ddhRandomGame setup
+            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
         (((senderOracleRounds I sc₀).card * 2 +
             (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) / 2 ^ nSec by
       push_cast
