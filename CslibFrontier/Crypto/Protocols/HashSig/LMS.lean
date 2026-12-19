@@ -8,14 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.HashSig.LMOTS
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.GetD
 
 /-!
 # Leighton-Micali Signatures and Hierarchical Signatures (LMS / HSS, RFC 8554 Sections 5–6)
@@ -36,11 +31,11 @@ security reduction and fixed-parameter strict-PPT efficiency certificates:
    leaf `idx < 2 ^ h` (`lmsVerify_lmsSign`), and multi-level `HSS` certification (`hssSign`,
    `hssVerify`, `hssVerify_hssSign`).
 3. **Stateful `q`-query `EUF-CMA` reduction:** adaptive stateful game (`lmsEufCmaGame`) signing
-   sequentially on unused leaves `0, …, q - 1` (`q ≤ 2 ^ h`), explicit Merkle collision reduction
-   (`lmsTCRFinder`), explicit per-leaf LM-OTS reduction (`lmsOTSForgerAt`), concrete bounds
-   (`lms_eufCma_bound` and end-to-end `lms_eufCma_concrete_bound` chaining
-   `lmots_oneTime_eufCma_bound`), and strict-PPT certificates (`isPPTOn_lmsTCRFinder`,
-   `isPPT_lmsOTSForgerAt`).
+   sequentially on unused leaves `0, …, q - 1` (`q ≤ 2 ^ h`), explicit Merkle collision-resistance
+   (`CR`) reduction (`lmsCollisionFinder`), explicit per-leaf LM-OTS reduction (`lmsOTSForgerAt`),
+   concrete bounds (`lms_eufCma_bound` and end-to-end `lms_eufCma_concrete_bound` chaining
+   `lmots_oneTime_eufCma_bound`), and fixed-parameter strict-PPT certificates
+   (`isPPTOn_lmsCollisionFinder`, `isPPT_lmsOTSForgerAt`).
 
 ## References
 
@@ -612,38 +607,12 @@ private theorem finite_lmsFixedSig (params : LMSParams) : Finite (LMSFixedSig pa
 /-- Canonical encoding of all `2 ^ h` leaf LM-OTS secret keys of an LMS tree. -/
 abbrev encLMSLeafSKs (params : LMSParams) :
     (Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) ↪ List Bool :=
-  encFinFn (2 ^ params.h) (encFixedBytesVec params.ots.chains params.ots.n)
+  encFixedBytesTable (2 ^ params.h) params.ots.chains params.ots.n
 
 /-- Sample `2 ^ h` independent uniform leaf LM-OTS secret keys. -/
 @[expose] noncomputable def sampleLMSLeafSKs (params : LMSParams) :
     ProbComp (Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) :=
-  (fun xs (u : Fin (2 ^ params.h)) =>
-      xs.getD u.val (fun _ => zeroFixedBytes params.ots.n)) <$>
-    OracleComp.replicate (2 ^ params.h) (sampleFixedBytesVec params.ots.chains params.ots.n)
-
-private theorem eval_sampleLMSLeafSKs_update (params : LMSParams) (u : Fin (2 ^ params.h)) :
-    ProbComp.eval (do
-      let skU ← sampleFixedBytesVec params.ots.chains params.ots.n
-      let other ← sampleLMSLeafSKs params
-      return Function.update other u skU) =
-    ProbComp.eval (sampleLMSLeafSKs params) :=
-  eval_sampleVec_update (sampleFixedBytesVec params.ots.chains params.ots.n)
-    (fun _ => zeroFixedBytes params.ots.n) u
-
-private theorem isPPTOn_sampleLMSLeafSKs {γ : Type} (encIn : γ ↪ List Bool) (params : LMSParams) :
-    IsPPTOn encIn (encLMSLeafSKs params) (fun _ => sampleLMSLeafSKs params) := by
-  have hrep : IsPPTOn encIn (encList (encFixedBytesVec params.ots.chains params.ots.n))
-      (fun _ => OracleComp.replicate (2 ^ params.h)
-        (sampleFixedBytesVec params.ots.chains params.ots.n)) :=
-    (isPPTOn_sampleFixedBytesVec encIn params.ots.chains params.ots.n).replicate
-      (ComputableInPolyTime.const (2 ^ params.h))
-  have hvec : ComputableInPolyTime
-      (fun (xs : List (Fin params.ots.chains → FixedBytes params.ots.n))
-          (u : Fin (2 ^ params.h)) =>
-        xs.getD u.val (fun _ => zeroFixedBytes params.ots.n))
-      (encList (encFixedBytesVec params.ots.chains params.ots.n)) (encLMSLeafSKs params) :=
-    ComputableInPolyTime.finFn fun _ => by realize_ppt
-  exact hrep.map hvec
+  sampleFixedBytesTable (2 ^ params.h) params.ots.chains params.ots.n
 
 /-- Fixed-size LMS root `FixedBytes params.ots.n` from byte-list leaf public keys. -/
 @[expose] def lmsTreeRootFixed (spec : LMOTSHashSpec) (params : LMSParams)
@@ -792,9 +761,9 @@ private theorem mem_log_of_runLMSRounds_tail {spec : LMOTSHashSpec} {params : LM
     return decide (∀ e ∈ log, e.2 ≠ mStar) &&
       lmsVerify spec params hspec pk mStar sigStar.toByteSig
 
-/-- LMS Merkle collision game: given sampled `leafSKs`, find `x₁ ≠ x₂` with
-`spec.h x₁ = spec.h x₂`. -/
-@[expose] noncomputable def lmsTCRGame (spec : LMOTSHashSpec) (params : LMSParams)
+/-- LMS Merkle collision-resistance (`CR`) game: given sampled `leafSKs`, find any two distinct
+inputs `x₁ ≠ x₂` with `spec.h x₁ = spec.h x₂`. -/
+@[expose] noncomputable def lmsCollisionGame (spec : LMOTSHashSpec) (params : LMSParams)
     (B : (Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) →
       ProbComp LMOTSHashCollision) : Game :=
   ProbComp.eval do
@@ -802,9 +771,10 @@ private theorem mem_log_of_runLMSRounds_tail {spec : LMOTSHashSpec} {params : LM
     let col ← B leafSKs
     return decide (col.first ≠ col.second ∧ spec.h col.first = spec.h col.second)
 
-/-- Explicit LMS Merkle collision reduction `B_tcr(A)`: runs `A` in the stateful game and applies
-`extractLMSMerkleCollision` to the forged signature's reconstructed LM-OTS public key. -/
-@[expose] noncomputable def lmsTCRFinder (spec : LMOTSHashSpec) (params : LMSParams)
+/-- Explicit LMS Merkle collision-resistance (`CR`) reduction `B_cr(A)`: runs `A` in the stateful
+game and applies `extractLMSMerkleCollision` to the forged signature's reconstructed LM-OTS public
+key. -/
+@[expose] noncomputable def lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     {State : Type} (A : LMSStatefulForger params State) :
     (Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) →
@@ -941,14 +911,17 @@ private theorem eval_lmotsGame_lmsOTSForgerAt_lt (spec : LMOTSHashSpec) (params 
         lmotsVerify spec params.ots hspec ident q32 (leaves u) mStar sigStar.otsSig.toByteSig)
   rw [ProbComp.eval_bind]
   change _ = (ProbComp.eval (sampleLMSLeafSKs params)).bind body
-  rw [← eval_sampleLMSLeafSKs_update params u]
-  simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, hu, ↓reduceDIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  rw [sampleLMSLeafSKs, ← eval_sampleFixedBytesTable_update (2 ^ params.h) params.ots.chains
+    params.ots.n u]
+  simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, hu, ↓reduceDIte, sampleLMSLeafSKs,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun skU _ => ?_
   calc (ProbComp.eval (sampleFixedBytes params.ots.n)).bind (fun C₁ =>
-        (ProbComp.eval (sampleLMSLeafSKs params)).bind fun otherSKs => _)
-      = (ProbComp.eval (sampleLMSLeafSKs params)).bind (fun otherSKs =>
-        (ProbComp.eval (sampleFixedBytes params.ots.n)).bind fun C₁ => _) := PMF.bind_comm _ _ _
+        (ProbComp.eval (sampleFixedBytesTable (2 ^ params.h) params.ots.chains params.ots.n)).bind
+          fun otherSKs => _)
+      = (ProbComp.eval (sampleFixedBytesTable (2 ^ params.h) params.ots.chains params.ots.n)).bind
+          (fun otherSKs => (ProbComp.eval (sampleFixedBytes params.ots.n)).bind fun C₁ => _) :=
+        PMF.bind_comm _ _ _
     _ = _ := by
         refine PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
         have hlv := lmsHonestLeaves_update spec params hspec ident otherSKs u skU
@@ -1003,9 +976,10 @@ private theorem eval_lmotsGame_lmsOTSForgerAt_ge (spec : LMOTSHashSpec) (params 
       return lmotsVerify spec params.ots hspec ident q32 (leaves u) mStar sigStar.otsSig.toByteSig)
   rw [ProbComp.eval_bind]
   change _ = (ProbComp.eval (sampleLMSLeafSKs params)).bind body
-  rw [← eval_sampleLMSLeafSKs_update params u]
-  simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, hu, ↓reduceDIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  rw [sampleLMSLeafSKs, ← eval_sampleFixedBytesTable_update (2 ^ params.h) params.ots.chains
+    params.ots.n u]
+  simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, hu, ↓reduceDIte, sampleLMSLeafSKs,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun skU _ => ?_
   rw [PMF.bind_const]
   refine PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
@@ -1182,20 +1156,22 @@ private theorem lms_leaf_prob_le_ots (spec : LMOTSHashSpec) (params : LMSParams)
 
 /-- **Stateful LMS `EUF-CMA` reduction theorem (RFC 8554 Section 5)**: the forgery probability of
 any `q`-query adaptive stateful LMS adversary (`q ≤ 2 ^ h`) is bounded by the Merkle collision
-probability of `lmsTCRFinder` plus the sum of the per-leaf one-time LM-OTS forgery probabilities of
-`lmsOTSForgerAt`. -/
+resistance (`CR`) probability of `lmsCollisionFinder` plus the sum of the per-leaf one-time LM-OTS
+forgery probabilities of `lmsOTSForgerAt`. -/
 theorem lms_eufCma_bound (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     {State : Type} (A : LMSStatefulForger params State) :
     Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) ≤
-      Game.succProbability (lmsTCRGame spec params (lmsTCRFinder spec params hspec ident q hq A)) +
+      Game.succProbability
+        (lmsCollisionGame spec params (lmsCollisionFinder spec params hspec ident q hq A)) +
       ∑ u : Fin (2 ^ params.h),
         Game.succProbability (lmotsOneTimeEufCmaGame spec params.ots hspec ident
           ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
           (lmsOTSForgerAt spec params hspec ident q hq u A)) := by
   have hsum : (Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) : ℝ≥0∞) ≤
       (Game.succProbability
-        (lmsTCRGame spec params (lmsTCRFinder spec params hspec ident q hq A)) : ℝ≥0∞) +
+        (lmsCollisionGame spec params (lmsCollisionFinder spec params hspec ident q hq A)) :
+        ℝ≥0∞) +
       ∑ u : Fin (2 ^ params.h),
         (Game.succProbability (lmotsOneTimeEufCmaGame spec params.ots hspec ident
           ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
@@ -1219,33 +1195,12 @@ theorem lms_eufCma_bound (spec : LMOTSHashSpec) (params : LMSParams)
           (lmsOTSForgerAt spec params hspec ident q hq u A) true :=
       Finset.sum_le_sum fun u _ => lms_leaf_prob_le_ots spec params hspec ident q hq A u
     refine le_trans ?_ (add_le_add le_rfl hotsSum)
-    have hswap : ∀ {α : Type} {k : ℕ} (f : Fin k → α → ℝ≥0∞),
-        (∑ u : Fin k, ∑' x : α, f u x) = ∑' x : α, ∑ u : Fin k, f u x := fun f => by
-      classical
-      have h : ∀ (s : Finset (Fin _)),
-          (∑ u ∈ s, ∑' x, f u x) = ∑' x, ∑ u ∈ s, f u x := fun s => by
-        induction s using Finset.induction_on with
-        | empty => simp
-        | insert a s ha ih => simp only [Finset.sum_insert ha, ih, tsum_add]
-      exact h Finset.univ
-    simp only [lmsEufCmaGame, lmsTCRGame, lmsTCRFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
-    rw [hswap, ← tsum_add]
-    refine tsum_le_tsum fun leafSKs => ?_
-    simp_rw [← Finset.mul_sum, ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [hswap, ← tsum_add]
-    refine tsum_le_tsum fun st₀ => ?_
-    simp_rw [← Finset.mul_sum, ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [hswap, ← tsum_add]
-    refine tsum_le_tsum fun ⟨st, log⟩ => ?_
-    simp_rw [← Finset.mul_sum, ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [hswap, ← tsum_add]
-    refine tsum_le_tsum fun ⟨mStar, sigStar⟩ => ?_
-    simp_rw [← Finset.mul_sum, ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
+    simp only [lmsEufCmaGame, lmsCollisionGame, lmsCollisionFinder, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    refine pmf_bind_sum_le _ _ _ _ fun leafSKs => ?_
+    refine pmf_bind_sum_le _ _ _ _ fun st₀ => ?_
+    refine pmf_bind_sum_le _ _ _ _ fun ⟨st, log⟩ => ?_
+    refine pmf_bind_sum_le _ _ _ _ fun ⟨mStar, sigStar⟩ => ?_
     set leaves := lmsHonestLeaves spec params ident leafSKs
     set root := lmsTreeRootFixed spec params hspec ident leaves
     set q32 : Fin (2 ^ 32) := ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
@@ -1301,7 +1256,8 @@ theorem lms_eufCma_concrete_bound (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     {State : Type} (A : LMSStatefulForger params State) :
     Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) ≤
-      Game.succProbability (lmsTCRGame spec params (lmsTCRFinder spec params hspec ident q hq A)) +
+      Game.succProbability
+        (lmsCollisionGame spec params (lmsCollisionFinder spec params hspec ident q hq A)) +
       ∑ u : Fin (2 ^ params.h),
         (((params.ots.chains * (params.ots.base - 1) : ℕ) : ℝ≥0) *
             Game.succProbability (lmotsChainInversionGame spec params.ots hspec ident
@@ -1309,8 +1265,8 @@ theorem lms_eufCma_concrete_bound (spec : LMOTSHashSpec) (params : LMSParams)
               (lmotsChainInverter spec params.ots hspec ident
                 ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
                 (lmsOTSForgerAt spec params hspec ident q hq u A))) +
-          Game.succProbability (lmotsTCRGame spec params.ots
-            (lmotsTCRFinder spec params.ots hspec ident
+          Game.succProbability (lmotsCollisionGame spec params.ots
+            (lmotsCollisionFinder spec params.ots hspec ident
               ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
               (lmsOTSForgerAt spec params hspec ident q hq u A)))) :=
   (lms_eufCma_bound spec params hspec ident q hq A).trans
@@ -1337,8 +1293,6 @@ private theorem isPPTOn_runLMSRounds (spec : LMOTSHashSpec) (params : LMSParams)
   let encL := encLMSLeafSKs params
   let encLV := encFixedBytesVec (2 ^ params.h) params.ots.n
   let encLog := encList (encProd (encFinEnum (Fin (2 ^ params.h))) encByteString)
-  have : Finite (LMSFixedSig params) := finite_lmsFixedSig params
-  have : Finite (LMOTSFixedSig params.ots) := finite_lmotsFixedSig params.ots
   let encB := encFixedBytes params.ots.n
   let encSK := encFixedBytesVec params.ots.chains params.ots.n
   let encIn := encProd encL (encProd encLV (encProd encState encLog))
@@ -1436,8 +1390,6 @@ private theorem computableInPolyTime_lmsExtractCollision (spec : LMOTSHashSpec) 
   have : Finite (LMSFixedSig params) := finite_lmsFixedSig params
   have : Finite (LMOTSFixedSig params.ots) := finite_lmotsFixedSig params.ots
   let encLV := encFixedBytesVec (2 ^ params.h) params.ots.n
-  have : Finite (LMSFixedSig params) := finite_lmsFixedSig params
-  have : Finite (LMOTSFixedSig params.ots) := finite_lmotsFixedSig params.ots
   let encB := encFixedBytes params.ots.n
   let encSig := encLMSFixedSig params
   let encDom := encProd encLV (encProd encByteString encSig)
@@ -1459,30 +1411,10 @@ private theorem computableInPolyTime_lmsExtractCollision (spec : LMOTSHashSpec) 
     have hApp : ComputableInPolyTime (fun p : List Byte × List Byte => p.1 ++ p.2)
         (encProd encByteString encByteString) encByteString := by realize_ppt
     exact hH.comp (hApp.comp ((hPrefix.comp hDomSig).prod hDomMsg))
-  have hQFixed : ComputableInPolyTime
-      (fun r : (Fin (2 ^ params.h) → FixedBytes params.ots.n) ×
-          (List Byte × LMSFixedSig params) =>
-        FixedBytes.ofListExact
-          (lmotsMessageHash spec ident ⟨r.2.2.q.val, lt_trans r.2.2.q.isLt params.two_pow_h_lt⟩
-            r.2.2.otsSig.c.toList r.2.1)
-          ((lmotsMessageHash_length ..).trans hspec))
-      encDom encB := by
-    refine ComputableInPolyTime.finFn fun i => ?_
-    have hget : ComputableInPolyTime
-        (fun r : (Fin (2 ^ params.h) → FixedBytes params.ots.n) ×
-            (List Byte × LMSFixedSig params) =>
-          (lmotsMessageHash spec ident ⟨r.2.2.q.val, lt_trans r.2.2.q.isLt params.two_pow_h_lt⟩
-            r.2.2.otsSig.c.toList r.2.1).getD i.val 0)
-        encDom (encFinEnum Byte) := by realize_ppt
-    exact hget.of_enc_eq fun r => congrArg (encFinEnum Byte) (by
-      have hlen := (lmotsMessageHash_length spec ident
-        ⟨r.2.2.q.val, lt_trans r.2.2.q.isLt params.two_pow_h_lt⟩
-        r.2.2.otsSig.c.toList r.2.1).trans hspec
-      have h2 : (FixedBytes.ofListExact _ hlen).toList.getD i.val 0 =
-          FixedBytes.ofListExact _ hlen i := by
-        rw [List.getD_eq_getElem _ _ (by rw [FixedBytes.length_toList]; exact i.isLt)]
-        simp [FixedBytes.toList]
-      rw [← h2, FixedBytes.toList_ofListExact])
+  have hQFixed := computableInPolyTime_ofListExact hQRaw fun r =>
+    (lmotsMessageHash_length spec ident
+      ⟨r.2.2.q.val, lt_trans r.2.2.q.isLt params.two_pow_h_lt⟩
+      r.2.2.otsSig.c.toList r.2.1).trans hspec
   have hFin : ComputableInPolyTime
       (fun t : (Fin (2 ^ params.h) → FixedBytes params.ots.n) ×
           LMSFixedSig params × FixedBytes params.ots.n =>
@@ -1523,14 +1455,16 @@ private theorem computableInPolyTime_lmsExtractCollision (spec : LMOTSHashSpec) 
         fun hs ht _ _ => by subst hs; subst ht; rfl
       exact hch hdig.symm (congrArg (params.ots.base - 1 - ·) hdig.symm) _ _)
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `lmsTCRFinder`**. -/
-theorem isPPTOn_lmsTCRFinder (spec : LMOTSHashSpec) (params : LMSParams)
+/-- **Fixed-parameter strict-PPT efficiency certificate for `lmsCollisionFinder`**: requires
+`spec.h` polytime on arbitrary `List Byte` inputs (`hH`) and `A.IsPPT`. For fixed `params`,
+fixed-size tree/leaf maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
+theorem isPPTOn_lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     (hH : ComputableInPolyTime spec.h encByteString encByteString)
     {State : Type} {encState : State ↪ List Bool}
     {A : LMSStatefulForger params State} (hA : A.IsPPT encState) :
     IsPPTOn (encLMSLeafSKs params) encLMOTSHashCollision
-      (lmsTCRFinder spec params hspec ident q hq A) := by
+      (lmsCollisionFinder spec params hspec ident q hq A) := by
   let encL := encLMSLeafSKs params
   let encLV := encFixedBytesVec (2 ^ params.h) params.ots.n
   have : Finite (LMSFixedSig params) := finite_lmsFixedSig params
@@ -1564,9 +1498,7 @@ theorem isPPTOn_lmsTCRFinder (spec : LMOTSHashSpec) (params : LMSParams)
   have hFinIn : ComputableInPolyTime
       (fun p : ((Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) × State) ×
           (State × List (Fin (2 ^ params.h) × List Byte)) => p.2.1)
-      encS2 encState :=
-    (ComputableInPolyTime.fst encState encLog).comp
-      (ComputableInPolyTime.snd encS1 (encProd encState encLog))
+      encS2 encState := by realize_ppt
   have hCol := computableInPolyTime_lmsExtractCollision spec params hspec ident hH
   let fPost : (((Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) × State) ×
         (State × List (Fin (2 ^ params.h) × List Byte))) →
@@ -1597,14 +1529,16 @@ theorem isPPTOn_lmsTCRFinder (spec : LMOTSHashSpec) (params : LMSParams)
     funext u
     simp only [toByteListVec, lmotsGenPKFixed, lmsHonestLeaves]
     exact FixedBytes.toList_ofListExact _ _
-  simp only [lmsTCRFinder, fPost, hlvEq, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
+  simp only [lmsCollisionFinder, fPost, hlvEq, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
     Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun st₀ _ =>
     PMF.bind_congr_on_support _ _ _ fun ⟨st, log⟩ _ => ?_
   rw [PMF.map]
   simp only [ProbComp.eval_pure, Function.comp_def]
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `lmsOTSForgerAt`**. -/
+/-- **Fixed-parameter strict-PPT efficiency certificate for `lmsOTSForgerAt`**: requires
+`spec.h` polytime on arbitrary `List Byte` inputs (`hH`) and `A.IsPPT`. For fixed `params`,
+fixed-size tree/leaf maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
 theorem isPPT_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     (u : Fin (2 ^ params.h)) (hH : ComputableInPolyTime spec.h encByteString encByteString)
@@ -1681,7 +1615,9 @@ theorem isPPT_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
         exact (((ComputableInPolyTime.fst encByteString encState).comp hOut).prod
           (hWrap.comp (hOther.prod ((ComputableInPolyTime.snd encByteString encState).comp hOut))))
           |>.of_enc_eq fun _ => rfl
-      have hrun := (isPPTOn_sampleLMSLeafSKs encB params).keep_input.bind
+      have hrun :=
+        (isPPTOn_sampleFixedBytesTable encB (2 ^ params.h) params.ots.chains
+          params.ots.n).keep_input.bind
         ((hA.init.preprocess hRoot).keep_input.bind
           (((isPPTOn_runLMSRounds spec params hspec ident hH hA 0 u.val (by omega)).preprocess
               hRunIn).keep_input.bind
@@ -1716,7 +1652,9 @@ theorem isPPT_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
         exact ((hCons0.comp hMStar).prod
           (hWrap.comp (hOther.prod ((hStEnd.comp h3).prod (hMStar.prod hOtsSig))))).of_enc_eq
           fun _ => rfl
-      have hrun := (isPPTOn_sampleLMSLeafSKs encB params).keep_input.bind
+      have hrun :=
+        (isPPTOn_sampleFixedBytesTable encB (2 ^ params.h) params.ots.chains
+          params.ots.n).keep_input.bind
         ((hA.init.preprocess hRoot).keep_input.bind
           (((isPPTOn_runLMSRounds spec params hspec ident hH hA 0 q (by omega)).preprocess
               hRunIn).keep_input.bind

@@ -11,14 +11,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.HashSig.Common
 public import CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Log
 
 /-!
 # Winternitz One-Time Signatures Plus (WOTS+, RFC 8391 Section 3.1)
@@ -100,12 +97,10 @@ theorem two_le_w (p : WOTSParams) : 2 ≤ p.w := by
   calc 2 = 2 ^ 1 := rfl
     _ ≤ 2 ^ p.logW := Nat.pow_le_pow_right (by decide) this
 
-/-- `p.logW ≤ 8` because `p.logW ∣ 8`. -/
-theorem logW_le_eight (p : WOTSParams) : p.logW ≤ 8 :=
+private theorem logW_le_eight (p : WOTSParams) : p.logW ≤ 8 :=
   Nat.le_of_dvd (by decide) p.logW_dvd_eight
 
-/-- `p.w ≤ 256` for every WOTS+ parameter set. -/
-theorem w_le_256 (p : WOTSParams) : p.w ≤ 256 :=
+private theorem w_le_256 (p : WOTSParams) : p.w ≤ 256 :=
   Nat.pow_le_pow_right (by decide) p.logW_le_eight
 
 /-- `p.len₁ * p.logW = 8 * p.n`. -/
@@ -136,8 +131,7 @@ theorem w_sub_one_pos (p : WOTSParams) : 0 < p.w - 1 := by
 /-- Left-shift bit padding for the checksum (`8 * csumBytes - len₂ * logW`, RFC 8391 §3.1.4). -/
 @[expose] def csumShift (p : WOTSParams) : ℕ := 8 * p.csumBytes - p.len₂ * p.logW
 
-/-- `p.len₂ * p.logW + p.csumShift = 8 * p.csumBytes`. -/
-theorem csumBits_eq (p : WOTSParams) : p.len₂ * p.logW + p.csumShift = 8 * p.csumBytes := by
+private theorem csumBits_eq (p : WOTSParams) : p.len₂ * p.logW + p.csumShift = 8 * p.csumBytes := by
   have hle : p.len₂ * p.logW ≤ 8 * p.csumBytes := by
     have h := (ceilDiv_le_iff_le_mul (by decide : 0 < 8)).mp (le_refl p.csumBytes)
     linarith
@@ -292,8 +286,7 @@ addresses `start, ..., start + steps - 1`. -/
     (seed : List Byte) (adrs : ADRS) (h : start + 0 < 2 ^ 32) :
     chain spec x start 0 seed adrs h = x := rfl
 
-/-- Unfolding the final step of `chain`. -/
-theorem chain_succ (spec : WOTSHashSpec) (x : List Byte) (start s : ℕ)
+private theorem chain_succ (spec : WOTSHashSpec) (x : List Byte) (start s : ℕ)
     (seed : List Byte) (adrs : ADRS) (h : start + (s + 1) < 2 ^ 32) :
     chain spec x start (s + 1) seed adrs h =
       chainStep spec seed adrs ⟨start + s, by omega⟩
@@ -579,10 +572,7 @@ private theorem chain_shift_one (spec : WOTSHashSpec) (x : List Byte) (start s :
   have h1 := chain_add spec x start 1 s seed adrs (by omega)
   simpa only [chain_succ, chain_zero, Nat.add_zero, Nat.add_comm 1 s] using h1
 
-/-- Deterministic chain collision extraction: if `y ≠ x` at height `start` yet `steps` steps later
-both chains reach the same node, `findChainCollision` extracts a step `t ∈ [start, start + steps)`
-and input `yt` of length `spec.n` with `yt ≠ chain x start (t - start)` and equal `chainStep`. -/
-theorem findChainCollision_spec (spec : WOTSHashSpec) {seed x y : List Byte}
+private theorem findChainCollision_spec (spec : WOTSHashSpec) {seed x y : List Byte}
     (hseed : seed.length = spec.n) (hx : x.length = spec.n) (hy : y.length = spec.n)
     (adrs : ADRS) (start steps : ℕ) (h : start + steps < 2 ^ 32)
     (hne : y ≠ x)
@@ -627,13 +617,11 @@ theorem findChainCollision_spec (spec : WOTSHashSpec) {seed x y : List Byte}
       · rwa [← hxt]
       · rwa [← hxt]
 
-/-- Canonical (first) chain index `i` where `dStar i < d₁ i`, if any exists. -/
-@[expose] def firstBackwardsIndex (params : WOTSParams)
+private def firstBackwardsIndex (params : WOTSParams)
     (d₁ dStar : Fin params.len → Fin params.w) : Option (Fin params.len) :=
   (List.finRange params.len).find? fun i => decide ((dStar i).val < (d₁ i).val)
 
-/-- Whenever `mStar ≠ m₁`, `firstBackwardsIndex` finds an index `i` with `dStar i < d₁ i`. -/
-theorem firstBackwardsIndex_isSome (params : WOTSParams) {m₁ mStar : List Byte}
+private theorem firstBackwardsIndex_isSome (params : WOTSParams) {m₁ mStar : List Byte}
     (h₁ : m₁.length = params.n) (hStar : mStar.length = params.n) (hne : mStar ≠ m₁) :
     ∃ i : Fin params.len,
       firstBackwardsIndex params (msgBytesWithChecksum params m₁ h₁)
@@ -688,7 +676,7 @@ queries `m₁` at height `ch.stepIdx + 1` and forges backwards on `ch.chainIdx`,
     ⟨⟨0, params.len_pos⟩, ⟨0, params.w_sub_one_pos⟩, zeroFixedBytes params.n⟩
   let d₁ := msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁)
   let dStar := msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar)
-  match firstBackwardsIndex params d₁ dStar with
+  match (List.finRange params.len).find? fun i => decide ((dStar i).val < (d₁ i).val) with
   | none => fallback
   | some i =>
     let a := wotsChainADRS params adrs i
@@ -717,8 +705,7 @@ queries `m₁` at height `ch.stepIdx + 1` and forges backwards on `ch.chainIdx`,
   let (mStar, σStar) ← A.forge pk seed st σ₁
   return wotsExtractTCR spec params hspec adrs seed sk m₁ mStar σStar
 
-/-- `wotsExtractTCR` succeeds on every diverging WOTS+ forgery. -/
-theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params : WOTSParams)
+private theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params : WOTSParams)
     (hspec : spec.n = params.n) (adrs : ADRS) (seed m₁ mStar : FixedBytes params.n)
     (sk σStar : Fin params.len → FixedBytes params.n) (hne : mStar ≠ m₁)
     (hver : wotsVerify spec params (toByteListVec (wotsGenPKFixed spec params hspec sk seed adrs))
@@ -804,6 +791,7 @@ theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params : WOTSPar
   have hclaim : wotsExtractTCR spec params hspec adrs seed sk m₁ mStar σStar =
       WOTSTCRClaim.mk i₁ ⟨t, ht_lt⟩ (FixedBytes.ofListExact yt hlenP) := by
     dsimp only [wotsExtractTCR]
+    dsimp only [firstBackwardsIndex] at hfind
     rw [hfind]
     dsimp only
     change (match findChainCollision spec seed.toList a xAt yAt d₁ (params.w - 1 - d₁) _ with
@@ -1171,46 +1159,44 @@ theorem wotsPlus_oneTime_eufCma_bound (spec : WOTSHashSpec) (params : WOTSParams
         simp [hne']
     simp only [hfalse, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `wotsChainInverter`**. -/
+/-- **Fixed-parameter strict-PPT efficiency certificate for `wotsChainInverter`**.
+For fixed `params`, the finite-domain WOTS+ chaining, public-key, and signing maps are certified
+via `ComputableInPolyTime.of_finite` (lookup-table / non-uniform in `params`), combined with the
+adversary's uniform strict-PPT certificate `hA`. -/
 theorem isPPTOn_wotsChainInverter (spec : WOTSHashSpec) (params : WOTSParams)
     (hspec : spec.n = params.n) (adrs : ADRS) {State : Type} {encState : State ↪ List Bool}
     {A : WOTSOneTimeForger params State} (hA : A.IsPPT encState) :
     IsPPTOn (encWOTSInversionChallenge params) (encFixedBytes params.n)
       (wotsChainInverter spec params hspec adrs A) := by
   have : Finite (WOTSInversionChallenge params) := finite_wotsInversionChallenge params
+  let Ch := WOTSInversionChallenge params
+  let SK := Fin params.len → FixedBytes params.n
+  let B := FixedBytes params.n
   let encCh := encWOTSInversionChallenge params
   let encSK := encFixedBytesVec params.len params.n
   let encB := encFixedBytes params.n
   let encS1 := encProd encCh encSK
   let encS2 := encProd encS1 (encProd encB encState)
   let encS3 := encProd encS2 (encProd encB encSK)
-  have hA1 := hA.chooseMsg
-  have hA2 := hA.forge
   have hmkPK : ComputableInPolyTime
-      (fun p : WOTSInversionChallenge params × (Fin params.len → FixedBytes params.n) =>
+      (fun p : Ch × SK =>
         (Function.update (wotsGenPKFixed spec params hspec p.2 p.1.seed adrs) p.1.chainIdx
           (wotsChainFixed spec params hspec p.1.target (p.1.stepIdx.val + 1)
             (params.w - 1 - (p.1.stepIdx.val + 1)) p.1.seed
             (wotsChainADRS params adrs p.1.chainIdx) (params.chain_bound (by omega))), p.1.seed))
       encS1 (encProd encSK encB) := ComputableInPolyTime.of_finite _
-  have hS2toS1 := ComputableInPolyTime.fst encS1 (encProd encB encState)
-  have hS2toCh := (ComputableInPolyTime.fst encCh encSK).comp hS2toS1
-  have hS2toM1 := (ComputableInPolyTime.fst encB encState).comp
-    (ComputableInPolyTime.snd encS1 (encProd encB encState))
-  have hS2toSt := (ComputableInPolyTime.snd encB encState).comp
-    (ComputableInPolyTime.snd encS1 (encProd encB encState))
+  have hChM1 : ComputableInPolyTime (fun p : (Ch × SK) × (B × State) => (p.1.1, p.2.1))
+      encS2 (encProd encCh encB) := by realize_ppt
   have hcond : ComputableInPolyTime
-      (fun p : (WOTSInversionChallenge params × (Fin params.len → FixedBytes params.n)) ×
-          (FixedBytes params.n × State) =>
+      (fun p : (Ch × SK) × (B × State) =>
         decide ((msgBytesWithChecksum params p.2.1.toList (FixedBytes.length_toList p.2.1)
           p.1.1.chainIdx).val = p.1.1.stepIdx.val + 1)) encS2 encBool :=
     (ComputableInPolyTime.of_finite (encIn := encProd encCh encB)
-      (fun q : WOTSInversionChallenge params × FixedBytes params.n =>
+      (fun q : Ch × B =>
         decide ((msgBytesWithChecksum params q.2.toList (FixedBytes.length_toList q.2)
-          q.1.chainIdx).val = q.1.stepIdx.val + 1))).comp (hS2toCh.prod hS2toM1)
+          q.1.chainIdx).val = q.1.stepIdx.val + 1))).comp hChM1
   have hstage2In : ComputableInPolyTime
-      (fun p : (WOTSInversionChallenge params × (Fin params.len → FixedBytes params.n)) ×
-          (FixedBytes params.n × State) =>
+      (fun p : (Ch × SK) × (B × State) =>
         let pk := Function.update (wotsGenPKFixed spec params hspec p.1.2 p.1.1.seed adrs)
           p.1.1.chainIdx
           (wotsChainFixed spec params hspec p.1.1.target (p.1.1.stepIdx.val + 1)
@@ -1220,48 +1206,49 @@ theorem isPPTOn_wotsChainInverter (spec : WOTSHashSpec) (params : WOTSParams)
           p.1.1.chainIdx p.1.1.target
         (pk, p.1.1.seed, p.2.2, σ₁))
       encS2 (encProd encSK (encProd encB (encProd encState encSK))) := by
-    have hpk := (ComputableInPolyTime.fst encSK encB).comp (hmkPK.comp hS2toS1)
-    have hseed := (ComputableInPolyTime.snd encSK encB).comp (hmkPK.comp hS2toS1)
-    have hsig : ComputableInPolyTime
-        (fun q : (WOTSInversionChallenge params × (Fin params.len → FixedBytes params.n)) ×
-            FixedBytes params.n =>
-          Function.update (wotsSignFixed spec params hspec q.1.2 q.2 q.1.1.seed adrs)
-            q.1.1.chainIdx q.1.1.target) (encProd encS1 encB) encSK :=
+    have hS1M1 : ComputableInPolyTime (fun p : (Ch × SK) × (B × State) => (p.1, p.2.1))
+        encS2 (encProd encS1 encB) := by realize_ppt
+    have hSt : ComputableInPolyTime (fun p : (Ch × SK) × (B × State) => p.2.2)
+        encS2 encState := by realize_ppt
+    have hPkSeedSig : ComputableInPolyTime
+        (fun q : (Ch × SK) × B =>
+          let pk := Function.update (wotsGenPKFixed spec params hspec q.1.2 q.1.1.seed adrs)
+            q.1.1.chainIdx
+            (wotsChainFixed spec params hspec q.1.1.target (q.1.1.stepIdx.val + 1)
+              (params.w - 1 - (q.1.1.stepIdx.val + 1)) q.1.1.seed
+              (wotsChainADRS params adrs q.1.1.chainIdx) (params.chain_bound (by omega)))
+          (pk, q.1.1.seed,
+            Function.update (wotsSignFixed spec params hspec q.1.2 q.2 q.1.1.seed adrs)
+              q.1.1.chainIdx q.1.1.target))
+        (encProd encS1 encB) (encProd encSK (encProd encB encSK)) :=
       ComputableInPolyTime.of_finite _
-    exact hpk.prod (hseed.prod (hS2toSt.prod (hsig.comp (hS2toS1.prod hS2toM1))))
-  have hpost : ComputableInPolyTime
-      (fun q : ((WOTSInversionChallenge params × (Fin params.len → FixedBytes params.n)) ×
-          (FixedBytes params.n × State)) ×
-          (FixedBytes params.n × (Fin params.len → FixedBytes params.n)) =>
-        let ch := q.1.1.1
-        let dStar := (msgBytesWithChecksum params q.2.1.toList
-          (FixedBytes.length_toList q.2.1) ch.chainIdx).val
-        if hlt : dStar ≤ ch.stepIdx.val then
-          wotsChainFixed spec params hspec (q.2.2 ch.chainIdx) dStar (ch.stepIdx.val - dStar)
-            ch.seed (wotsChainADRS params adrs ch.chainIdx) (params.chain_bound (by omega))
-        else zeroFixedBytes params.n) encS3 encB :=
+    have hRearr : ComputableInPolyTime (fun t : (SK × B × SK) × State => (t.1.1, t.1.2.1, t.2,
+        t.1.2.2)) (encProd (encProd encSK (encProd encB encSK)) encState)
+        (encProd encSK (encProd encB (encProd encState encSK))) := by realize_ppt
+    exact hRearr.comp ((hPkSeedSig.comp hS1M1).prod hSt)
+  have hPostIn : ComputableInPolyTime (fun q : ((Ch × SK) × (B × State)) × (B × SK) =>
+      (q.1.1.1, q.2)) encS3 (encProd encCh (encProd encB encSK)) := by realize_ppt
+  let fPost : ((Ch × SK) × (B × State)) → (B × SK) → B := fun s out =>
+    let ch := s.1.1
+    let dStar := (msgBytesWithChecksum params out.1.toList (FixedBytes.length_toList out.1)
+      ch.chainIdx).val
+    if hlt : dStar ≤ ch.stepIdx.val then
+      wotsChainFixed spec params hspec (out.2 ch.chainIdx) dStar (ch.stepIdx.val - dStar)
+        ch.seed (wotsChainADRS params adrs ch.chainIdx) (params.chain_bound (by omega))
+    else zeroFixedBytes params.n
+  have hpost : ComputableInPolyTime (fun q => fPost q.1 q.2) encS3 encB :=
     (ComputableInPolyTime.of_finite (encIn := encProd encCh (encProd encB encSK))
-      (fun r : WOTSInversionChallenge params ×
-          (FixedBytes params.n × (Fin params.len → FixedBytes params.n)) =>
+      (fun r : Ch × (B × SK) =>
         let dStar := (msgBytesWithChecksum params r.2.1.toList
           (FixedBytes.length_toList r.2.1) r.1.chainIdx).val
         if hlt : dStar ≤ r.1.stepIdx.val then
           wotsChainFixed spec params hspec (r.2.2 r.1.chainIdx) dStar (r.1.stepIdx.val - dStar)
             r.1.seed (wotsChainADRS params adrs r.1.chainIdx) (params.chain_bound (by omega))
-        else zeroFixedBytes params.n)).comp
-      ((hS2toCh.comp (ComputableInPolyTime.fst encS2 (encProd encB encSK))).prod
-        (ComputableInPolyTime.snd encS2 (encProd encB encSK)))
+        else zeroFixedBytes params.n)).comp hPostIn
   have hrun := (isPPTOn_sampleFixedBytesVec encCh params.len params.n).keep_input.bind
-    ((hA1.preprocess hmkPK).keep_input.bind
+    ((hA.chooseMsg.preprocess hmkPK).keep_input.bind
       (IsPPTOn.cond hcond
-        ((hA2.preprocess hstage2In).map_with (f := fun s out =>
-          let ch := s.1.1
-          let dStar := (msgBytesWithChecksum params out.1.toList
-            (FixedBytes.length_toList out.1) ch.chainIdx).val
-          if hlt : dStar ≤ ch.stepIdx.val then
-            wotsChainFixed spec params hspec (out.2 ch.chainIdx) dStar (ch.stepIdx.val - dStar)
-              ch.seed (wotsChainADRS params adrs ch.chainIdx) (params.chain_bound (by omega))
-          else zeroFixedBytes params.n) hpost)
+        ((hA.forge.preprocess hstage2In).map_with (f := fPost) hpost)
         (ComputableInPolyTime.const (encIn := encS2) (zeroFixedBytes params.n)).isPPTOn))
   refine hrun.congr fun ch => ?_
   simp only [wotsChainInverter, ProbComp.eval_bind, ProbComp.eval_map,
@@ -1271,73 +1258,67 @@ theorem isPPTOn_wotsChainInverter (spec : WOTSHashSpec) (params : WOTSParams)
   by_cases hhit : (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁)
       ch.chainIdx).val = ch.stepIdx.val + 1
   · simp only [hhit, decide_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map, PMF.map,
-      Function.comp_def]
+      fPost, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun q _ => ?_
     split_ifs <;> rfl
   · simp only [hhit, decide_false, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `wotsChainTCRFinder`**. -/
+/-- **Fixed-parameter strict-PPT efficiency certificate for `wotsChainTCRFinder`**.
+For fixed `params`, the finite-domain WOTS+ keygen, signing, and collision-extraction maps are
+certified via `ComputableInPolyTime.of_finite` (non-uniform in `params`), combined with the
+adversary's uniform strict-PPT certificate `hA`. -/
 theorem isPPTOn_wotsChainTCRFinder (spec : WOTSHashSpec) (params : WOTSParams)
     (hspec : spec.n = params.n) (adrs : ADRS) {State : Type} {encState : State ↪ List Bool}
     {A : WOTSOneTimeForger params State} (hA : A.IsPPT encState) :
     IsPPTOn (encProd (encFixedBytes params.n) (encFixedBytesVec params.len params.n))
       (encWOTSTCRClaim params) (wotsChainTCRFinder spec params hspec adrs A) := by
+  let B := FixedBytes params.n
+  let SK := Fin params.len → B
   let encB := encFixedBytes params.n
   let encSK := encFixedBytesVec params.len params.n
   let encIn := encProd encB encSK
   let encS1 := encProd encIn (encProd encB encState)
-  let encS2 := encProd encS1 (encProd encB encSK)
-  have hA1 := hA.chooseMsg
-  have hA2 := hA.forge
   have hmkPK : ComputableInPolyTime
-      (fun p : FixedBytes params.n × (Fin params.len → FixedBytes params.n) =>
-        (wotsGenPKFixed spec params hspec p.2 p.1 adrs, p.1))
+      (fun p : B × SK => (wotsGenPKFixed spec params hspec p.2 p.1 adrs, p.1))
       encIn (encProd encSK encB) := ComputableInPolyTime.of_finite _
-  have hS1toIn := ComputableInPolyTime.fst encIn (encProd encB encState)
-  have hS1toM1 := (ComputableInPolyTime.fst encB encState).comp
-    (ComputableInPolyTime.snd encIn (encProd encB encState))
-  have hS1toSt := (ComputableInPolyTime.snd encB encState).comp
-    (ComputableInPolyTime.snd encIn (encProd encB encState))
   have hstage2In : ComputableInPolyTime
-      (fun p : (FixedBytes params.n × (Fin params.len → FixedBytes params.n)) ×
-          (FixedBytes params.n × State) =>
+      (fun p : (B × SK) × (B × State) =>
         (wotsGenPKFixed spec params hspec p.1.2 p.1.1 adrs, p.1.1, p.2.2,
           wotsSignFixed spec params hspec p.1.2 p.2.1 p.1.1 adrs))
       encS1 (encProd encSK (encProd encB (encProd encState encSK))) := by
-    have hpk := (ComputableInPolyTime.fst encSK encB).comp (hmkPK.comp hS1toIn)
-    have hseed := (ComputableInPolyTime.snd encSK encB).comp (hmkPK.comp hS1toIn)
-    have hsig : ComputableInPolyTime
-        (fun q : (FixedBytes params.n × (Fin params.len → FixedBytes params.n)) ×
-            FixedBytes params.n =>
-          wotsSignFixed spec params hspec q.1.2 q.2 q.1.1 adrs)
-        (encProd encIn encB) encSK := ComputableInPolyTime.of_finite _
-    exact hpk.prod (hseed.prod (hS1toSt.prod (hsig.comp (hS1toIn.prod hS1toM1))))
-  let fPost : ((FixedBytes params.n × (Fin params.len → FixedBytes params.n)) ×
-        (FixedBytes params.n × State)) →
-      (FixedBytes params.n × (Fin params.len → FixedBytes params.n)) → WOTSTCRClaim params :=
+    have hInM1 : ComputableInPolyTime (fun p : (B × SK) × (B × State) => (p.1, p.2.1))
+        encS1 (encProd encIn encB) := by realize_ppt
+    have hSt : ComputableInPolyTime (fun p : (B × SK) × (B × State) => p.2.2)
+        encS1 encState := by realize_ppt
+    have hFin : ComputableInPolyTime
+        (fun q : (B × SK) × B => (wotsGenPKFixed spec params hspec q.1.2 q.1.1 adrs, q.1.1,
+          wotsSignFixed spec params hspec q.1.2 q.2 q.1.1 adrs))
+        (encProd encIn encB) (encProd encSK (encProd encB encSK)) :=
+      ComputableInPolyTime.of_finite _
+    have hRearr : ComputableInPolyTime (fun t : (SK × B × SK) × State => (t.1.1, t.1.2.1, t.2,
+        t.1.2.2)) (encProd (encProd encSK (encProd encB encSK)) encState)
+        (encProd encSK (encProd encB (encProd encState encSK))) := by realize_ppt
+    exact hRearr.comp ((hFin.comp hInM1).prod hSt)
+  let fPost : ((B × SK) × (B × State)) → (B × SK) → WOTSTCRClaim params :=
     fun s out => wotsExtractTCR spec params hspec adrs s.1.1 s.1.2 s.2.1 out.1 out.2
-  have hproj := (hS1toIn.comp (ComputableInPolyTime.fst encS1 (encProd encB encSK))).prod
-    ((hS1toM1.comp (ComputableInPolyTime.fst encS1 (encProd encB encSK))).prod
-      (ComputableInPolyTime.snd encS1 (encProd encB encSK)))
+  have hproj : ComputableInPolyTime
+      (fun q : ((B × SK) × (B × State)) × (B × SK) => (q.1.1, q.1.2.1, q.2))
+      (encProd encS1 (encProd encB encSK)) (encProd encIn (encProd encB (encProd encB encSK))) := by
+    realize_ppt
   have hfin : ComputableInPolyTime
-      (fun r : (FixedBytes params.n × (Fin params.len → FixedBytes params.n)) ×
-          FixedBytes params.n × FixedBytes params.n × (Fin params.len → FixedBytes params.n) =>
+      (fun r : (B × SK) × B × B × SK =>
         wotsExtractTCR spec params hspec adrs r.1.1 r.1.2 r.2.1 r.2.2.1 r.2.2.2)
       (encProd encIn (encProd encB (encProd encB encSK))) (encWOTSTCRClaim params) :=
     ComputableInPolyTime.of_finite _
-  have hpost : ComputableInPolyTime
-      (fun q => fPost q.1 q.2)
-      (encProd encS1 (encProd (encFixedBytes params.n) (encFixedBytesVec params.len params.n)))
-      (encWOTSTCRClaim params) := (hfin.comp hproj).of_enc_eq fun _ => rfl
-  have hrun := (hA1.preprocess hmkPK).keep_input.bind
-    ((hA2.preprocess hstage2In).map_with (f := fPost) hpost)
-  refine hrun.congr fun p => ?_
-  rcases p with ⟨seed, sk⟩
-  simp only [wotsChainTCRFinder, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-    Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨m₁, st⟩ _ => ?_
-  rw [PMF.map]
-  simp only [ProbComp.eval_pure, fPost, Function.comp_def]
+  have hpost : ComputableInPolyTime (fun q => fPost q.1 q.2)
+      (encProd encS1 (encProd encB encSK)) (encWOTSTCRClaim params) :=
+    (hfin.comp hproj).of_enc_eq fun _ => rfl
+  have hrun := (hA.chooseMsg.preprocess hmkPK).keep_input.bind
+    ((hA.forge.preprocess hstage2In).map_with (f := fPost) hpost)
+  refine hrun.congr fun ⟨seed, sk⟩ => ?_
+  simp only [wotsChainTCRFinder, ProbComp.eval_bind, ProbComp.eval_map, PMF.map, PMF.bind_bind,
+    PMF.pure_bind, ProbComp.eval_pure, fPost, Function.comp_def]
+  rfl
 
 /-! ### 4. Checked WOTS+ state-reuse attack witness (exact advantage = 1) -/
 

@@ -14,14 +14,10 @@ public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Digits
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.GetD
 
 /-!
@@ -284,13 +280,6 @@ theorem base2b_injective_of_mul_eq {b outLen : ℕ} {xs ys : List Byte}
   have hj := congrArg (fun f => (f j).val) heq
   simpa only [SLHDSA.base2b_val] using congrArg (· * (2 ^ b) ^ (outLen - 1 - j.val)) hj
 
-/-- The binary value of `k` repeated `false` bits is `0`. -/
-theorem binaryValue_replicate_false (k : ℕ) :
-    binaryValue (List.replicate k false) = 0 := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [List.replicate_succ', binaryValue_snoc, ih]; rfl
-
 private theorem binaryWord_mul_two_pow {w p c : ℕ} (hc : c < 2 ^ w) :
     binaryWord (w + p) (c * 2 ^ p) = binaryWord w c ++ List.replicate p false := by
   have hlt : c * 2 ^ p < 2 ^ (w + p) := by
@@ -526,6 +515,74 @@ theorem isPPTOn_sampleFixedBytesVec {γ : Type} (encIn : γ ↪ List Bool) (k n 
       (encList (encFixedBytes n)) (encFixedBytesVec k n) :=
     ComputableInPolyTime.finFn fun i => by realize_ppt
   exact hrep.map hvec
+
+/-- Canonical encoding of an `m × k` table of `FixedBytes n` blocks (e.g., all `2 ^ h` leaf
+one-time secret keys of an LMS or XMSS tree). -/
+abbrev encFixedBytesTable (m k n : ℕ) : (Fin m → Fin k → FixedBytes n) ↪ List Bool :=
+  encFinFn m (encFixedBytesVec k n)
+
+/-- Sample an `m × k` table of independent uniform `FixedBytes n` blocks. -/
+@[expose] noncomputable def sampleFixedBytesTable (m k n : ℕ) :
+    ProbComp (Fin m → Fin k → FixedBytes n) :=
+  (fun xs (u : Fin m) => xs.getD u.val (fun _ => zeroFixedBytes n)) <$>
+    OracleComp.replicate m (sampleFixedBytesVec k n)
+
+/-- Coordinate-update invariance specialized to `sampleFixedBytesTable`. -/
+theorem eval_sampleFixedBytesTable_update (m k n : ℕ) (u : Fin m) :
+    ProbComp.eval (do
+      let skU ← sampleFixedBytesVec k n
+      let other ← sampleFixedBytesTable m k n
+      return Function.update other u skU) =
+    ProbComp.eval (sampleFixedBytesTable m k n) :=
+  eval_sampleVec_update (sampleFixedBytesVec k n) (fun _ => zeroFixedBytes n) u
+
+/-- `sampleFixedBytesTable m k n` is uniformly strict PPT (fixed `m`, `k`, and `n`). -/
+theorem isPPTOn_sampleFixedBytesTable {γ : Type} (encIn : γ ↪ List Bool) (m k n : ℕ) :
+    IsPPTOn encIn (encFixedBytesTable m k n) (fun _ => sampleFixedBytesTable m k n) := by
+  have hrep : IsPPTOn encIn (encList (encFixedBytesVec k n))
+      (fun _ => OracleComp.replicate m (sampleFixedBytesVec k n)) :=
+    (isPPTOn_sampleFixedBytesVec encIn k n).replicate (ComputableInPolyTime.const m)
+  have hvec : ComputableInPolyTime
+      (fun (xs : List (Fin k → FixedBytes n)) (u : Fin m) =>
+        xs.getD u.val (fun _ => zeroFixedBytes n))
+      (encList (encFixedBytesVec k n)) (encFixedBytesTable m k n) :=
+    ComputableInPolyTime.finFn fun _ => by realize_ppt
+  exact hrep.map hvec
+
+/-- Wrapping a polytime `List Byte`-valued function of constant length `n` into
+`FixedBytes.ofListExact` preserves `ComputableInPolyTime`. -/
+theorem computableInPolyTime_ofListExact {α : Type} {encIn : α ↪ List Bool} {n : ℕ}
+    {f : α → List Byte} (hf : ComputableInPolyTime f encIn encByteString)
+    (hlen : ∀ x, (f x).length = n) :
+    ComputableInPolyTime (fun x => FixedBytes.ofListExact (f x) (hlen x)) encIn
+      (encFixedBytes n) := by
+  refine ComputableInPolyTime.finFn fun i => ?_
+  have hget : ComputableInPolyTime (fun x => (f x).getD i.val 0) encIn (encFinEnum Byte) := by
+    realize_ppt
+  exact hget.of_enc_eq fun x => congrArg (encFinEnum Byte) (by
+    have h2 : (FixedBytes.ofListExact (f x) (hlen x)).toList.getD i.val 0 =
+        FixedBytes.ofListExact (f x) (hlen x) i := by
+      rw [List.getD_eq_getElem _ _ (by rw [FixedBytes.length_toList]; exact i.isLt)]
+      simp [FixedBytes.toList]
+    rw [← h2, FixedBytes.toList_ofListExact])
+
+/-- Pointwise `PMF.bind` union-bound step: if `f a true ≤ g a true + ∑ u, h u a true` for all `a`,
+then `(μ.bind f) true ≤ (μ.bind g) true + ∑ u, (μ.bind (h u)) true`. -/
+theorem pmf_bind_sum_le {α : Type} {k : ℕ} (μ : PMF α) (f g : α → PMF Bool)
+    (h : Fin k → α → PMF Bool)
+    (hle : ∀ a, f a true ≤ g a true + ∑ u : Fin k, h u a true) :
+    (μ.bind f) true ≤ (μ.bind g) true + ∑ u : Fin k, (μ.bind (h u)) true := by
+  have hswap : ∀ {ι : Type} (s : Finset ι) (F : ι → α → ℝ≥0∞),
+      (∑ u ∈ s, ∑' a, F u a) = ∑' a, ∑ u ∈ s, F u a := fun s F => by
+    classical
+    induction s using Finset.induction_on with
+    | empty => simp
+    | insert a s ha ih => simp only [Finset.sum_insert ha, ih, tsum_add]
+  simp only [PMF.bind_apply]
+  rw [hswap, ← tsum_add]
+  refine tsum_le_tsum fun a => ?_
+  simp_rw [← Finset.mul_sum, ← mul_add]
+  exact mul_le_mul_of_nonneg_left (hle a) zero_le
 
 /-- Uniform guessing inequality for a pair `(i : Fin k, j : Fin m)` with guarded outcomes:
 used by one-time WOTS+ and LM-OTS chain-inversion reductions. -/

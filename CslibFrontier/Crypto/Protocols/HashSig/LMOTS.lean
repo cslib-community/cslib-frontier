@@ -10,16 +10,10 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.HashSig.Common
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Log
 
 /-!
 # Leighton-Micali One-Time Signatures (LM-OTS, RFC 8554 Section 4)
@@ -36,8 +30,8 @@ fixed-parameter strict-PPT efficiency certificates:
    and checksum incomparability (`lmots_msgWithChecksum_exists_gt`).
 3. **One-time `EUF-CMA` reduction:** explicit two-stage game (`lmotsOneTimeEufCmaGame`), explicit
    chain-inversion reduction (`lmotsChainInverter`), explicit hash-collision reduction
-   (`lmotsTCRFinder`), concrete bound (`lmots_oneTime_eufCma_bound`), and strict-PPT certificates
-   (`isPPTOn_lmotsChainInverter`, `isPPTOn_lmotsTCRFinder`).
+   (`lmotsCollisionFinder`), concrete bound (`lmots_oneTime_eufCma_bound`), and strict-PPT
+   certificates (`isPPTOn_lmotsChainInverter`, `isPPTOn_lmotsCollisionFinder`).
 
 ## References
 
@@ -120,9 +114,6 @@ theorem v_mul_w_add_ls (p : LMOTSParams) : p.v * p.w + p.ls = 16 := by
   have := p.ls_valid
   unfold ls v base u
   omega
-
-/-- `p.chains < 2 ^ 16`. -/
-theorem chains_lt (p : LMOTSParams) : p.chains < 2 ^ 16 := p.p_lt
 
 /-- `0 < p.chains`. -/
 theorem chains_pos (p : LMOTSParams) : 0 < p.chains := by
@@ -219,8 +210,7 @@ theorem lmotsChainInput_injective {ident₁ ident₂ tmp₁ tmp₂ : List Byte}
     (q : Fin (2 ^ 32)) (i : Fin (2 ^ 16)) (x : List Byte) (start : ℕ) (h : start + 0 < 2 ^ 8) :
     lmotsChain spec ident q i x start 0 h = x := rfl
 
-/-- Unfolding the last step of `lmotsChain`. -/
-theorem lmotsChain_succ (spec : LMOTSHashSpec) (ident : List Byte) (q : Fin (2 ^ 32))
+private theorem lmotsChain_succ (spec : LMOTSHashSpec) (ident : List Byte) (q : Fin (2 ^ 32))
     (i : Fin (2 ^ 16)) (x : List Byte) (start s : ℕ) (h : start + (s + 1) < 2 ^ 8) :
     lmotsChain spec ident q i x start (s + 1) h =
       lmotsChainStep spec ident q i ⟨start + s, by omega⟩
@@ -601,9 +591,9 @@ structure LMOTSHashCollision where
 enc_structure encLMOTSHashCollision : LMOTSHashCollision where
   first : encByteString, second : encByteString
 
-/-- Multi-target hash collision game for LM-OTS given `(sk, C₁)`: find `x₁ ≠ x₂` with
-`spec.h x₁ = spec.h x₂`. -/
-@[expose] noncomputable def lmotsTCRGame (spec : LMOTSHashSpec) (params : LMOTSParams)
+/-- Plain collision-resistance (`CR`) game for LM-OTS given sampled `(sk, C₁)`: find any two
+distinct inputs `x₁ ≠ x₂` with `spec.h x₁ = spec.h x₂`. -/
+@[expose] noncomputable def lmotsCollisionGame (spec : LMOTSHashSpec) (params : LMOTSParams)
     (B : (Fin params.chains → FixedBytes params.n) × FixedBytes params.n →
       ProbComp LMOTSHashCollision) : Game :=
   ProbComp.eval do
@@ -667,8 +657,7 @@ private theorem findLMOTSChainCollision_spec (spec : LMOTSHashSpec) (ident : Lis
         ih _ _ (start + 1) (by omega) hneNext heqNext
       exact ⟨t, xt, yt, by omega, by omega, by simp [hnow, hfc], hdiff, hstep⟩
 
-/-- Canonical (first) LM-OTS chain index `i` where `dStar i < d₁ i`. -/
-@[expose] def firstLMOTSBackwardsIndex (params : LMOTSParams)
+private def firstLMOTSBackwardsIndex (params : LMOTSParams)
     (d₁ dStar : Fin params.chains → Fin params.base) : Option (Fin params.chains) :=
   (List.finRange params.chains).find? fun i => decide ((dStar i).val < (d₁ i).val)
 
@@ -727,7 +716,7 @@ private theorem firstLMOTSBackwardsIndex_isSome (params : LMOTSParams) {Q₁ QSt
 
 /-- Deterministic LM-OTS hash collision extractor from `(sk, C₁, m₁, m*, σ*)`: handles
 message-hash collision, `D_PBLC` public-key compression collision, and chain-step divergence. -/
-@[expose] def lmotsExtractTCR (spec : LMOTSHashSpec) (params : LMOTSParams)
+@[expose] def lmotsExtractCollision (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
     (sk : Fin params.chains → FixedBytes params.n) (C₁ : FixedBytes params.n)
     (m₁ mStar : List Byte) (σStar : LMOTSFixedSig params) : LMOTSHashCollision :=
@@ -747,7 +736,7 @@ message-hash collision, `D_PBLC` public-key compression collision, and chain-ste
       let hQStar : QStar.length = params.n := (spec.h_length _).trans hspec
       let d₁ := lmotsMsgWithChecksum params Q₁ hQ₁
       let dStar := lmotsMsgWithChecksum params QStar hQStar
-      match firstLMOTSBackwardsIndex params d₁ dStar with
+      match (List.finRange params.chains).find? fun i => decide ((dStar i).val < (d₁ i).val) with
       | none => ⟨[], []⟩
       | some i =>
         let i16 : Fin (2 ^ 16) := ⟨i.val, lt_trans i.isLt params.p_lt⟩
@@ -764,8 +753,8 @@ message-hash collision, `D_PBLC` public-key compression collision, and chain-ste
             else ⟨[], []⟩
         | none => ⟨[], []⟩
 
-/-- Explicit LM-OTS hash collision reduction `B_tcr(A)`. -/
-@[expose] def lmotsTCRFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
+/-- Explicit LM-OTS collision-resistance (`CR`) reduction `B_cr(A)`. -/
+@[expose] def lmotsCollisionFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32)) {State : Type}
     (A : LMOTSOneTimeForger params State) :
     (Fin params.chains → FixedBytes params.n) × FixedBytes params.n →
@@ -774,11 +763,9 @@ message-hash collision, `D_PBLC` public-key compression collision, and chain-ste
   let (m₁, st) ← A.chooseMsg pk
   let σ₁ := lmotsSignFixed spec params hspec ident q sk C₁ m₁
   let (mStar, σStar) ← A.forge pk st σ₁
-  return lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar
+  return lmotsExtractCollision spec params hspec ident q sk C₁ m₁ mStar σStar
 
-/-- Deterministic extraction succeeds whenever an LM-OTS forgery triggers message-hash collision,
-public-key compression collision, or chain-step divergence. -/
-theorem lmotsExtractTCR_wins_of_collision_case (spec : LMOTSHashSpec)
+private theorem lmotsExtractCollision_wins_of_collision_case (spec : LMOTSHashSpec)
     (params : LMOTSParams) (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
     (sk : Fin params.chains → FixedBytes params.n) (C₁ : FixedBytes params.n)
     (m₁ mStar : List Byte) (σStar : LMOTSFixedSig params) (hne : mStar ≠ m₁)
@@ -802,7 +789,7 @@ theorem lmotsExtractTCR_wins_of_collision_case (spec : LMOTSHashSpec)
               have := (lmotsMsgWithChecksum params QStar ((spec.h_length _).trans hspec) i₀).isLt
               omega)) ≠
             ((lmotsSignFixed spec params hspec ident q sk C₁ m₁).y i₀).toList) :
-    let col := lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar
+    let col := lmotsExtractCollision spec params hspec ident q sk C₁ m₁ mStar σStar
     col.first ≠ col.second ∧ spec.h col.first = spec.h col.second := by
   have hpkEq : lmotsPublicKeyHash spec params ident q
       (lmotsReconstructEnds spec params hspec ident q σStar.toByteSig mStar) =
@@ -813,21 +800,20 @@ theorem lmotsExtractTCR_wins_of_collision_case (spec : LMOTSHashSpec)
     exact hv.2.2.trans hto
   by_cases hQ : lmotsMessageHash spec ident q σStar.c.toList mStar =
       lmotsMessageHash spec ident q C₁.toList m₁
-  · simp only [lmotsExtractTCR, hQ, ↓reduceIte]
+  · simp only [lmotsExtractCollision, hQ, ↓reduceIte]
     refine ⟨fun h => hne (List.append_inj h ?_).2, hQ⟩
     simp only [List.length_append, FixedBytes.length_toList]
   · by_cases hEnds : lmotsReconstructEnds spec params hspec ident q σStar.toByteSig mStar ≠
         lmotsChainEnds spec params ident q (toByteListVec sk)
-    · have hcol : lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar =
+    · have hcol : lmotsExtractCollision spec params hspec ident q sk C₁ m₁ mStar σStar =
           ⟨ident ++ u32Bytes q ++ lmotsDPblc ++
               (List.ofFn (lmotsReconstructEnds spec params hspec ident q σStar.toByteSig
                 mStar)).flatten,
            ident ++ u32Bytes q ++ lmotsDPblc ++
               (List.ofFn (lmotsChainEnds spec params ident q (toByteListVec sk))).flatten⟩ := by
-        simp only [lmotsExtractTCR, hQ, ↓reduceIte, ne_eq, hEnds, not_false_eq_true]
-      rw [show (let col := lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar;
-          col.first ≠ col.second ∧ spec.h col.first = spec.h col.second) ↔ _ from Iff.rfl]
-      simp only [hcol]
+        simp only [lmotsExtractCollision, hQ, ↓reduceIte, ne_eq, hEnds, not_false_eq_true]
+      dsimp only
+      rw [hcol]
       refine ⟨fun h => hEnds (flatten_ofFn_injective (n := spec.n)
         (fun i => lmotsChain_length spec ident q _ (by
           simp only [LMOTSFixedSig.toByteSig, toByteListVec,
@@ -835,8 +821,7 @@ theorem lmotsExtractTCR_wins_of_collision_case (spec : LMOTSHashSpec)
         (fun i => lmotsChain_length spec ident q _ (by
           simp only [toByteListVec, FixedBytes.length_toList, hspec]) _ _ _)
         (List.append_cancel_left h)), hpkEq⟩
-    · simp only [lmotsExtractTCR, hQ, hEnds, ↓reduceIte]
-      push Not at hEnds
+    · push Not at hEnds
       rcases hcase with h1 | h2 | ⟨i₀, hfind, hdiv⟩
       · exact absurd h1 hQ
       · exact absurd hEnds h2
@@ -851,7 +836,7 @@ theorem lmotsExtractTCR_wins_of_collision_case (spec : LMOTSHashSpec)
           (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len i₁).isLt
         have hdS_lt := (lmotsMsgWithChecksum params
           (lmotsMessageHash spec ident q σStar.c.toList mStar) hQSlen i₁).isLt
-        let i16 : Fin (2 ^ 16) := ⟨i₁.val, lt_trans i₁.isLt params.chains_lt⟩
+        let i16 : Fin (2 ^ 16) := ⟨i₁.val, lt_trans i₁.isLt params.p_lt⟩
         let d₁ := (lmotsMsgWithChecksum params
           (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len i₁).val
         let dStar := (lmotsMsgWithChecksum params
@@ -884,10 +869,11 @@ theorem lmotsExtractTCR_wins_of_collision_case (spec : LMOTSHashSpec)
           findLMOTSChainCollision_spec spec ident q i16 xAt yAt d₁ (params.base - 1 - d₁) _
             hdiv hsameEnd
         have ht8 : t < 2 ^ 8 := by have := params.base_le_256; omega
-        have hcol : lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar =
+        have hcol : lmotsExtractCollision spec params hspec ident q sk C₁ m₁ mStar σStar =
             ⟨lmotsChainInput ident q i16 ⟨t, ht8⟩ yt, lmotsChainInput ident q i16 ⟨t, ht8⟩ xt⟩ := by
-          dsimp only [lmotsExtractTCR]
+          dsimp only [lmotsExtractCollision]
           simp only [hQ, hEnds, ne_eq, not_true_eq_false, ↓reduceIte]
+          dsimp only [firstLMOTSBackwardsIndex] at hfind
           rw [hfind]
           dsimp only
           change (match findLMOTSChainCollision spec ident q i16 xAt yAt d₁
@@ -900,45 +886,8 @@ theorem lmotsExtractTCR_wins_of_collision_case (spec : LMOTSHashSpec)
             | none => ⟨[], []⟩) = _
           rw [hfc]
           simp only [ht8, ↓reduceDIte]
-        have hcol' : (match firstLMOTSBackwardsIndex params
-              (lmotsMsgWithChecksum params (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len)
-              (lmotsMsgWithChecksum params (lmotsMessageHash spec ident q σStar.c.toList mStar)
-                hQSlen) with
-            | none => (⟨[], []⟩ : LMOTSHashCollision)
-            | some i =>
-              let i16' : Fin (2 ^ 16) := ⟨i.val, lt_trans i.isLt params.p_lt⟩
-              let xAt' := ((lmotsSignFixed spec params hspec ident q sk C₁ m₁).y i).toList
-              let yAt' := lmotsChain spec ident q i16' (σStar.y i).toList
-                (lmotsMsgWithChecksum params (lmotsMessageHash spec ident q σStar.c.toList mStar)
-                  hQSlen i).val
-                ((lmotsMsgWithChecksum params (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len
-                  i).val -
-                  (lmotsMsgWithChecksum params (lmotsMessageHash spec ident q σStar.c.toList mStar)
-                    hQSlen i).val)
-                (params.chain_bound (by
-                  have := (lmotsMsgWithChecksum params
-                    (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len i).isLt
-                  have := (lmotsMsgWithChecksum params
-                    (lmotsMessageHash spec ident q σStar.c.toList mStar) hQSlen i).isLt
-                  omega))
-              match findLMOTSChainCollision spec ident q i16' xAt' yAt'
-                  (lmotsMsgWithChecksum params (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len
-                    i).val
-                  (params.base - 1 - (lmotsMsgWithChecksum params
-                    (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len i).val)
-                  (params.chain_bound (by
-                    have := (lmotsMsgWithChecksum params
-                      (lmotsMessageHash spec ident q C₁.toList m₁) hQ₁len i).isLt
-                    omega)) with
-              | some (t, xt, yt) =>
-                  if ht : t < 2 ^ 8 then
-                    ⟨lmotsChainInput ident q i16' ⟨t, ht⟩ yt,
-                     lmotsChainInput ident q i16' ⟨t, ht⟩ xt⟩
-                  else ⟨[], []⟩
-              | none => ⟨[], []⟩) =
-            ⟨lmotsChainInput ident q i16 ⟨t, ht8⟩ yt, lmotsChainInput ident q i16 ⟨t, ht8⟩ xt⟩ := by
-          simpa only [lmotsExtractTCR, hQ, hEnds, ne_eq, not_true_eq_false, ↓reduceIte] using hcol
-        rw [hcol']
+        dsimp only
+        rw [hcol]
         exact ⟨fun h => hdiff (List.append_cancel_left h), hstep⟩
 
 private def lmotsInvHit (spec : LMOTSHashSpec) (params : LMOTSParams) (hspec : spec.n = params.n)
@@ -1128,7 +1077,8 @@ private theorem eval_lmotsChainInversionGame_lmotsChainInverter (spec : LMOTSHas
 
 /-- **Concrete LM-OTS one-time EUF-CMA reduction**: for every two-stage one-time forger `A`,
 forging probability is bounded by `p * (2^w - 1)` times the chain-step inversion probability of
-`lmotsChainInverter A` plus the hash collision probability of `lmotsTCRFinder A`. -/
+`lmotsChainInverter A` plus the plain collision-resistance (`CR`) probability of
+`lmotsCollisionFinder A`. -/
 theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32)) {State : Type}
     (A : LMOTSOneTimeForger params State) :
@@ -1136,15 +1086,15 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
       ((params.chains * (params.base - 1) : ℕ) : ℝ≥0) *
         Game.succProbability (lmotsChainInversionGame spec params hspec ident q
           (lmotsChainInverter spec params hspec ident q A)) +
-      Game.succProbability (lmotsTCRGame spec params
-        (lmotsTCRFinder spec params hspec ident q A)) := by
+      Game.succProbability (lmotsCollisionGame spec params
+        (lmotsCollisionFinder spec params hspec ident q A)) := by
   let : Nonempty (Fin params.chains) := ⟨⟨0, params.chains_pos⟩⟩
   let : Nonempty (Fin (params.base - 1)) := ⟨⟨0, params.base_sub_one_pos⟩⟩
   rw [Game.succProbability_le_iff_apply_true_le, ENNReal.coe_add, ENNReal.coe_mul,
     Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     eval_lmotsChainInversionGame_lmotsChainInverter]
-  simp only [lmotsOneTimeEufCmaGame, lmotsTCRGame, lmotsTCRFinder,
+  simp only [lmotsOneTimeEufCmaGame, lmotsCollisionGame, lmotsCollisionFinder,
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
   rw [ENNReal.coe_natCast, Nat.cast_mul, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply,
     ← ENNReal.tsum_mul_left, ← tsum_add]
@@ -1183,18 +1133,20 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
     simp only [hneD, hwin.2, Bool.and_self, PMF.pure_apply_self]
     set QStar := lmotsMessageHash spec ident q σStar.c.toList mStar
     by_cases hQ : QStar = Q₁
-    · have htcr := lmotsExtractTCR_wins_of_collision_case spec params hspec ident q sk C₁ m₁ mStar
-        σStar hwin.1 hwin.2 (Or.inl hQ)
-      have hd : decide (let col := lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar
-          col.first ≠ col.second ∧ spec.h col.first = spec.h col.second) = true :=
+    · have htcr := lmotsExtractCollision_wins_of_collision_case spec params hspec ident q sk C₁ m₁
+        mStar σStar hwin.1 hwin.2 (Or.inl hQ)
+      have hd : decide (
+            let col := lmotsExtractCollision spec params hspec ident q sk C₁ m₁ mStar σStar
+            col.first ≠ col.second ∧ spec.h col.first = spec.h col.second) = true :=
         decide_eq_true htcr
       simp only [hd, PMF.pure_apply_self, le_add_self]
     · by_cases hEnds : lmotsReconstructEnds spec params hspec ident q σStar.toByteSig mStar ≠
           lmotsChainEnds spec params ident q (toByteListVec sk)
-      · have htcr := lmotsExtractTCR_wins_of_collision_case spec params hspec ident q sk C₁ m₁ mStar
-          σStar hwin.1 hwin.2 (Or.inr (Or.inl hEnds))
-        have hd : decide (let col := lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar
-            col.first ≠ col.second ∧ spec.h col.first = spec.h col.second) = true :=
+      · have htcr := lmotsExtractCollision_wins_of_collision_case spec params hspec ident q sk C₁ m₁
+          mStar σStar hwin.1 hwin.2 (Or.inr (Or.inl hEnds))
+        have hd : decide (
+              let col := lmotsExtractCollision spec params hspec ident q sk C₁ m₁ mStar σStar
+              col.first ≠ col.second ∧ spec.h col.first = spec.h col.second) = true :=
           decide_eq_true htcr
         simp only [hd, PMF.pure_apply_self, le_add_self]
       · have hQ₁len : Q₁.length = params.n := (lmotsMessageHash_length ..).trans hspec
@@ -1202,7 +1154,7 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
         obtain ⟨i₀, hfind, hlt₀⟩ := firstLMOTSBackwardsIndex_isSome params hQ₁len hQSlen hQ
         have hd₁_lt := (lmotsMsgWithChecksum params Q₁ hQ₁len i₀).isLt
         have hdS_lt := (lmotsMsgWithChecksum params QStar hQSlen i₀).isLt
-        let i16 : Fin (2 ^ 16) := ⟨i₀.val, lt_trans i₀.isLt params.chains_lt⟩
+        let i16 : Fin (2 ^ 16) := ⟨i₀.val, lt_trans i₀.isLt params.p_lt⟩
         by_cases heq : lmotsChain spec ident q i16 (σStar.y i₀).toList
             (lmotsMsgWithChecksum params QStar hQSlen i₀).val
             ((lmotsMsgWithChecksum params Q₁ hQ₁len i₀).val -
@@ -1288,10 +1240,10 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
                     else 0)
                   (fun _ _ => zero_le) (Finset.mem_univ i₀)
           exact h1.trans le_self_add
-        · have htcr := lmotsExtractTCR_wins_of_collision_case spec params hspec ident q sk C₁ m₁
-            mStar σStar hwin.1 hwin.2 (Or.inr (Or.inr ⟨i₀, hfind, heq⟩))
+        · have htcr := lmotsExtractCollision_wins_of_collision_case spec params hspec ident q sk
+            C₁ m₁ mStar σStar hwin.1 hwin.2 (Or.inr (Or.inr ⟨i₀, hfind, heq⟩))
           have hd : decide (let col :=
-                lmotsExtractTCR spec params hspec ident q sk C₁ m₁ mStar σStar
+                lmotsExtractCollision spec params hspec ident q sk C₁ m₁ mStar σStar
               col.first ≠ col.second ∧ spec.h col.first = spec.h col.second) = true :=
             decide_eq_true htcr
           simp only [hd, PMF.pure_apply_self, le_add_self]
@@ -1303,9 +1255,7 @@ theorem lmots_oneTime_eufCma_bound (spec : LMOTSHashSpec) (params : LMOTSParams)
         simp [hne']
     simp only [hfalse, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
 
-/-- Fixed-size `FixedBytes` message digest computation `Q = lmotsMessageHash` is polytime when
-`spec.h` is polytime. -/
-theorem computableInPolyTime_lmotsMessageHashFixed (spec : LMOTSHashSpec)
+private theorem computableInPolyTime_lmotsMessageHashFixed (spec : LMOTSHashSpec)
     (params : LMOTSParams) (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
     (hH : ComputableInPolyTime spec.h encByteString encByteString) :
     ComputableInPolyTime
@@ -1320,20 +1270,7 @@ theorem computableInPolyTime_lmotsMessageHashFixed (spec : LMOTSHashSpec)
     unfold lmotsMessageHash
     have h1 := htoList.comp (ComputableInPolyTime.fst (encFixedBytes params.n) encByteString)
     exact hH.comp (by realize_ppt)
-  refine ComputableInPolyTime.finFn fun i => ?_
-  have hget : ComputableInPolyTime
-      (fun p : FixedBytes params.n × List Byte =>
-        (lmotsMessageHash spec ident q p.1.toList p.2).getD i.val 0)
-      (encProd (encFixedBytes params.n) encByteString) (encFinEnum Byte) := by realize_ppt
-  exact hget.of_enc_eq fun p => congrArg (encFinEnum Byte) (by
-    have hlen : (lmotsMessageHash spec ident q p.1.toList p.2).length = params.n :=
-      (lmotsMessageHash_length ..).trans hspec
-    have h2 : (FixedBytes.ofListExact (lmotsMessageHash spec ident q p.1.toList p.2)
-        hlen).toList.getD i.val 0 =
-      FixedBytes.ofListExact (lmotsMessageHash spec ident q p.1.toList p.2) hlen i := by
-      rw [List.getD_eq_getElem _ _ (by rw [FixedBytes.length_toList]; exact i.isLt)]
-      simp [FixedBytes.toList]
-    rw [← h2, FixedBytes.toList_ofListExact])
+  exact computableInPolyTime_ofListExact hhash fun _ => (lmotsMessageHash_length ..).trans hspec
 
 private theorem computableInPolyTime_lmotsMsgCol (ident : List Byte) (q : Fin (2 ^ 32)) :
     ComputableInPolyTime
@@ -1345,7 +1282,9 @@ private theorem computableInPolyTime_lmotsMsgCol (ident : List Byte) (q : Fin (2
       encLMOTSHashCollision := by
   realize_ppt
 
-/-- `lmotsSignFixed` is polynomial-time computable in `(sk, C, msg)` when `spec.h` is polytime. -/
+/-- `lmotsSignFixed` is polynomial-time computable in `(sk, C, msg)` for fixed `params` when
+`spec.h` is polytime on arbitrary byte strings (the fixed-size chain mapping uses
+`ComputableInPolyTime.of_finite`). -/
 theorem computableInPolyTime_lmotsSignFixed (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
     (hH : ComputableInPolyTime spec.h encByteString encByteString) :
@@ -1355,12 +1294,13 @@ theorem computableInPolyTime_lmotsSignFixed (spec : LMOTSHashSpec) (params : LMO
       (encProd (encProd (encFixedBytesVec params.chains params.n) (encFixedBytes params.n))
         encByteString) (encLMOTSFixedSig params) := by
   have hQ := computableInPolyTime_lmotsMessageHashFixed spec params hspec ident q hH
+  let SK := Fin params.chains → FixedBytes params.n
+  let B := FixedBytes params.n
   let encSK := encFixedBytesVec params.chains params.n
   let encB := encFixedBytes params.n
   let encK := encProd encSK encB
   have hfin : ComputableInPolyTime
-      (fun r : ((Fin params.chains → FixedBytes params.n) × FixedBytes params.n) ×
-          FixedBytes params.n =>
+      (fun r : (SK × B) × B =>
         (⟨r.1.2, fun i =>
           let a := (lmotsMsgWithChecksum params r.2.toList (FixedBytes.length_toList r.2) i).val
           lmotsChainFixed spec params hspec ident q ⟨i.val, lt_trans i.isLt params.p_lt⟩
@@ -1368,22 +1308,23 @@ theorem computableInPolyTime_lmotsSignFixed (spec : LMOTSHashSpec) (params : LMO
             (params.chain_bound (by
               have := (lmotsMsgWithChecksum params r.2.toList
                 (FixedBytes.length_toList r.2) i).isLt; omega))⟩ : LMOTSFixedSig params))
-      (encProd encK encB) (encLMOTSFixedSig params) :=
-    ComputableInPolyTime.of_finite _
-  have hK := ComputableInPolyTime.fst encK encByteString
-  have hC := (ComputableInPolyTime.snd encSK encB).comp hK
-  have hM := ComputableInPolyTime.snd encK encByteString
-  have hQIn := hQ.comp (hC.prod hM)
-  exact (hfin.comp (hK.prod hQIn)).of_enc_eq fun p => congrArg (encLMOTSFixedSig params) (by
-    simp only [Function.comp_def, lmotsSignFixed]
-    refine LMOTSFixedSig.ext rfl (funext fun i => ?_)
-    have hdig := congrArg (fun f => (f i).val) (lmotsMsgWithChecksum_ofListExact params
-      (lmotsMessageHash spec ident q p.1.2.toList p.2)
-      ((lmotsMessageHash_length ..).trans hspec) (FixedBytes.length_toList _))
-    exact lmotsChainFixed_congr_args spec params hspec ident q _ (p.1.1 i) rfl hdig.symm _ _)
+      (encProd encK encB) (encLMOTSFixedSig params) := ComputableInPolyTime.of_finite _
+  have hK : ComputableInPolyTime (fun p : (SK × B) × List Byte => p.1)
+      (encProd encK encByteString) encK := by realize_ppt
+  have hCM : ComputableInPolyTime (fun p : (SK × B) × List Byte => (p.1.2, p.2))
+      (encProd encK encByteString) (encProd encB encByteString) := by realize_ppt
+  exact (hfin.comp (hK.prod (hQ.comp hCM))).of_enc_eq fun p =>
+    congrArg (encLMOTSFixedSig params) (by
+      simp only [Function.comp_def, lmotsSignFixed]
+      refine LMOTSFixedSig.ext rfl (funext fun i => ?_)
+      have hdig := congrArg (fun f => (f i).val) (lmotsMsgWithChecksum_ofListExact params
+        (lmotsMessageHash spec ident q p.1.2.toList p.2)
+        ((lmotsMessageHash_length ..).trans hspec) (FixedBytes.length_toList _))
+      exact lmotsChainFixed_congr_args spec params hspec ident q _ (p.1.1 i) rfl hdig.symm _ _)
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `lmotsChainInverter`**: requires
-`spec.h` polytime on arbitrary `List Byte` messages and `A.IsPPT`. -/
+`spec.h` polytime on arbitrary `List Byte` messages (`hH`) and `A.IsPPT`. For fixed `params`,
+fixed-size chain/public-key maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
 theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32)) {State : Type}
     {encState : State ↪ List Bool}
@@ -1393,19 +1334,23 @@ theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
       (lmotsChainInverter spec params hspec ident q A) := by
   have : Finite (LMOTSInversionChallenge params) := finite_lmotsInversionChallenge params
   have : Finite (LMOTSFixedSig params) := finite_lmotsFixedSig params
+  let Ch := LMOTSInversionChallenge params
+  let SK := Fin params.chains → FixedBytes params.n
+  let B := FixedBytes params.n
+  let Sig := LMOTSFixedSig params
+  let S1 := (Ch × SK) × B
+  let S2 := S1 × (List Byte × State)
   let encCh := encLMOTSInversionChallenge params
   let encSK := encFixedBytesVec params.chains params.n
   let encB := encFixedBytes params.n
+  let encSig := encLMOTSFixedSig params
   let encS1 := encProd (encProd encCh encSK) encB
   let encS2 := encProd encS1 (encProd encByteString encState)
-  let encS3 := encProd encS2 (encProd encByteString (encLMOTSFixedSig params))
-  have hA1 := hA.chooseMsg
-  have hA2 := hA.forge
+  let encS3 := encProd encS2 (encProd encByteString encSig)
   have hQ := computableInPolyTime_lmotsMessageHashFixed spec params hspec ident q hH
   have hSign := computableInPolyTime_lmotsSignFixed spec params hspec ident q hH
   have hmkPK : ComputableInPolyTime
-      (fun p : (LMOTSInversionChallenge params × (Fin params.chains → FixedBytes params.n)) ×
-          FixedBytes params.n =>
+      (fun p : S1 =>
         let ch := p.1.1
         let ends := Function.update (lmotsChainEnds spec params ident q (toByteListVec p.1.2))
           ch.chainIdx
@@ -1415,32 +1360,29 @@ theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
         FixedBytes.ofListExact (lmotsPublicKeyHash spec params ident q ends)
           ((spec.h_length _).trans hspec))
       encS1 encB := ComputableInPolyTime.of_finite _
-  have hS2toS1 := ComputableInPolyTime.fst encS1 (encProd encByteString encState)
-  have hS2toChSK := (ComputableInPolyTime.fst (encProd encCh encSK) encB).comp hS2toS1
-  have hS2toCh := (ComputableInPolyTime.fst encCh encSK).comp hS2toChSK
-  have hS2toSK := (ComputableInPolyTime.snd encCh encSK).comp hS2toChSK
+  have hS2toS1 : ComputableInPolyTime (fun p : S2 => p.1) encS2 encS1 := by realize_ppt
+  have hS2toOut := ComputableInPolyTime.snd encS1 (encProd encByteString encState)
+  have hS2toCS := (ComputableInPolyTime.fst (encProd encCh encSK) encB).comp hS2toS1
+  have hS2toCh := (ComputableInPolyTime.fst encCh encSK).comp hS2toCS
+  have hS2toSK := (ComputableInPolyTime.snd encCh encSK).comp hS2toCS
   have hS2toC1 := (ComputableInPolyTime.snd (encProd encCh encSK) encB).comp hS2toS1
-  have hS2toM1 := (ComputableInPolyTime.fst encByteString encState).comp
-    (ComputableInPolyTime.snd encS1 (encProd encByteString encState))
-  have hS2toSt := (ComputableInPolyTime.snd encByteString encState).comp
-    (ComputableInPolyTime.snd encS1 (encProd encByteString encState))
+  have hS2toM1 := (ComputableInPolyTime.fst encByteString encState).comp hS2toOut
+  have hS2toSt := (ComputableInPolyTime.snd encByteString encState).comp hS2toOut
   have hQ1 := hQ.comp (hS2toC1.prod hS2toM1)
   have hcond : ComputableInPolyTime
-      (fun p : ((LMOTSInversionChallenge params × (Fin params.chains → FixedBytes params.n)) ×
-          FixedBytes params.n) × (List Byte × State) =>
+      (fun p : S2 =>
         decide ((lmotsMsgWithChecksum params (lmotsMessageHash spec ident q p.1.2.toList p.2.1)
           ((spec.h_length _).trans hspec) p.1.1.1.chainIdx).val = p.1.1.1.stepIdx.val + 1))
       encS2 encBool := by
     have hchk : ComputableInPolyTime
-        (fun r : LMOTSInversionChallenge params × FixedBytes params.n =>
+        (fun r : Ch × B =>
           decide ((lmotsMsgWithChecksum params r.2.toList (FixedBytes.length_toList r.2)
             r.1.chainIdx).val = r.1.stepIdx.val + 1))
         (encProd encCh encB) encBool := ComputableInPolyTime.of_finite _
     exact (hchk.comp (hS2toCh.prod hQ1)).of_enc_eq fun p => congrArg encBool (by
       simp only [Function.comp_def, lmotsMsgWithChecksum_ofListExact])
   have hstage2In : ComputableInPolyTime
-      (fun p : ((LMOTSInversionChallenge params × (Fin params.chains → FixedBytes params.n)) ×
-          FixedBytes params.n) × (List Byte × State) =>
+      (fun p : S2 =>
         let ch := p.1.1.1
         let pk := FixedBytes.ofListExact
           (lmotsPublicKeyHash spec params ident q
@@ -1450,46 +1392,38 @@ theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
                 ch.target.toList (ch.stepIdx.val + 1) (params.base - 1 - (ch.stepIdx.val + 1))
                 (params.chain_bound (by omega)))))
           ((spec.h_length _).trans hspec)
-        let σ₁ : LMOTSFixedSig params :=
+        let σ₁ : Sig :=
           ⟨p.1.2, Function.update (lmotsSignFixed spec params hspec ident q p.1.1.2 p.1.2 p.2.1).y
             ch.chainIdx ch.target⟩
         (pk, p.2.2, σ₁))
-      encS2 (encProd encB (encProd encState (encLMOTSFixedSig params))) := by
+      encS2 (encProd encB (encProd encState encSig)) := by
     have hupd : ComputableInPolyTime
-        (fun r : LMOTSInversionChallenge params × LMOTSFixedSig params =>
-          (⟨r.2.c, Function.update r.2.y r.1.chainIdx r.1.target⟩ : LMOTSFixedSig params))
-        (encProd encCh (encLMOTSFixedSig params)) (encLMOTSFixedSig params) :=
-      ComputableInPolyTime.of_finite _
-    have hsig0 := hSign.comp ((hS2toSK.prod hS2toC1).prod hS2toM1)
-    have hsigP := (hupd.comp (hS2toCh.prod hsig0)).of_enc_eq fun p =>
-      congrArg (encLMOTSFixedSig params) (by
-        simp only [Function.comp_def]
-        exact LMOTSFixedSig.ext rfl rfl)
+        (fun r : Ch × Sig => (⟨r.2.c, Function.update r.2.y r.1.chainIdx r.1.target⟩ : Sig))
+        (encProd encCh encSig) encSig := ComputableInPolyTime.of_finite _
+    have hsigP := (hupd.comp (hS2toCh.prod
+      (hSign.comp ((hS2toSK.prod hS2toC1).prod hS2toM1)))).of_enc_eq fun p =>
+      congrArg encSig (by simp only [Function.comp_def]; exact LMOTSFixedSig.ext rfl rfl)
     exact (hmkPK.comp hS2toS1).prod (hS2toSt.prod hsigP)
-  have hpost : ComputableInPolyTime
-      (fun r : (((LMOTSInversionChallenge params × (Fin params.chains → FixedBytes params.n)) ×
-          FixedBytes params.n) × (List Byte × State)) ×
-          (List Byte × LMOTSFixedSig params) =>
-        let ch := r.1.1.1.1
-        let QStar := lmotsMessageHash spec ident q r.2.2.c.toList r.2.1
-        let dStar := (lmotsMsgWithChecksum params QStar ((spec.h_length _).trans hspec)
-          ch.chainIdx).val
-        if hlt : dStar ≤ ch.stepIdx.val then
-          lmotsChainFixed spec params hspec ident q
-            ⟨ch.chainIdx.val, lt_trans ch.chainIdx.isLt params.p_lt⟩
-            (r.2.2.y ch.chainIdx) dStar (ch.stepIdx.val - dStar) (params.chain_bound (by omega))
-        else zeroFixedBytes params.n)
-      encS3 encB := by
-    have hRtoS2 := ComputableInPolyTime.fst encS2 (encProd encByteString (encLMOTSFixedSig params))
-    have hRtoOut := ComputableInPolyTime.snd encS2 (encProd encByteString (encLMOTSFixedSig params))
-    have hRtoMStar :=
-      (ComputableInPolyTime.fst encByteString (encLMOTSFixedSig params)).comp hRtoOut
-    have hRtoSig := (ComputableInPolyTime.snd encByteString (encLMOTSFixedSig params)).comp hRtoOut
-    have hSigC : ComputableInPolyTime (fun s : LMOTSFixedSig params => s.c)
-        (encLMOTSFixedSig params) encB := ComputableInPolyTime.of_finite _
+  let fPost : S2 → (List Byte × Sig) → B := fun s out =>
+    let ch := s.1.1.1
+    let QStar := lmotsMessageHash spec ident q out.2.c.toList out.1
+    let dStar := (lmotsMsgWithChecksum params QStar ((spec.h_length _).trans hspec) ch.chainIdx).val
+    if hlt : dStar ≤ ch.stepIdx.val then
+      lmotsChainFixed spec params hspec ident q
+        ⟨ch.chainIdx.val, lt_trans ch.chainIdx.isLt params.p_lt⟩
+        (out.2.y ch.chainIdx) dStar (ch.stepIdx.val - dStar) (params.chain_bound (by omega))
+    else zeroFixedBytes params.n
+  have hpost : ComputableInPolyTime (fun r => fPost r.1 r.2) encS3 encB := by
+    have hRtoS2 := ComputableInPolyTime.fst encS2 (encProd encByteString encSig)
+    have hRtoOut := ComputableInPolyTime.snd encS2 (encProd encByteString encSig)
+    have hRtoCh := hS2toCh.comp hRtoS2
+    have hRtoMStar := (ComputableInPolyTime.fst encByteString encSig).comp hRtoOut
+    have hRtoSig := (ComputableInPolyTime.snd encByteString encSig).comp hRtoOut
+    have hSigC : ComputableInPolyTime (fun s : Sig => s.c) encSig encB :=
+      ComputableInPolyTime.of_finite _
     have hQStar := hQ.comp ((hSigC.comp hRtoSig).prod hRtoMStar)
     have hfin : ComputableInPolyTime
-        (fun t : LMOTSInversionChallenge params × LMOTSFixedSig params × FixedBytes params.n =>
+        (fun t : Ch × Sig × B =>
           let dStar := (lmotsMsgWithChecksum params t.2.2.toList
             (FixedBytes.length_toList t.2.2) t.1.chainIdx).val
           if hlt : dStar ≤ t.1.stepIdx.val then
@@ -1498,11 +1432,10 @@ theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
               (t.2.1.y t.1.chainIdx) dStar (t.1.stepIdx.val - dStar)
               (params.chain_bound (by omega))
           else zeroFixedBytes params.n)
-        (encProd encCh (encProd (encLMOTSFixedSig params) encB)) encB :=
-      ComputableInPolyTime.of_finite _
-    exact (hfin.comp ((hS2toCh.comp hRtoS2).prod (hRtoSig.prod hQStar))).of_enc_eq fun r =>
+        (encProd encCh (encProd encSig encB)) encB := ComputableInPolyTime.of_finite _
+    exact (hfin.comp (hRtoCh.prod (hRtoSig.prod hQStar))).of_enc_eq fun r =>
       congrArg encB (by
-        simp only [Function.comp_def]
+        simp only [Function.comp_def, fPost]
         have hdig := congrArg (fun f => (f r.1.1.1.1.chainIdx).val)
           (lmotsMsgWithChecksum_ofListExact params
             (lmotsMessageHash spec ident q r.2.2.c.toList r.2.1)
@@ -1526,18 +1459,9 @@ theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
           simp only [hlt, hlt', ↓reduceDIte])
   have hrun := (isPPTOn_sampleFixedBytesVec encCh params.chains params.n).keep_input.bind
     ((isPPTOn_sampleFixedBytes (encProd encCh encSK) params.n).keep_input.bind
-      ((hA1.preprocess hmkPK).keep_input.bind
+      ((hA.chooseMsg.preprocess hmkPK).keep_input.bind
         (IsPPTOn.cond hcond
-          ((hA2.preprocess hstage2In).map_with (f := fun s out =>
-            let ch := s.1.1.1
-            let QStar := lmotsMessageHash spec ident q out.2.c.toList out.1
-            let dStar := (lmotsMsgWithChecksum params QStar ((spec.h_length _).trans hspec)
-              ch.chainIdx).val
-            if hlt : dStar ≤ ch.stepIdx.val then
-              lmotsChainFixed spec params hspec ident q
-                ⟨ch.chainIdx.val, lt_trans ch.chainIdx.isLt params.p_lt⟩
-                (out.2.y ch.chainIdx) dStar (ch.stepIdx.val - dStar) (params.chain_bound (by omega))
-            else zeroFixedBytes params.n) hpost)
+          ((hA.forge.preprocess hstage2In).map_with (f := fPost) hpost)
           (ComputableInPolyTime.const (encIn := encS2) (zeroFixedBytes params.n)).isPPTOn)))
   refine hrun.congr fun ch => ?_
   simp only [lmotsChainInverter, ProbComp.eval_bind, ProbComp.eval_map,
@@ -1548,88 +1472,82 @@ theorem isPPTOn_lmotsChainInverter (spec : LMOTSHashSpec) (params : LMOTSParams)
   by_cases hhit : (lmotsMsgWithChecksum params (lmotsMessageHash spec ident q C₁.toList m₁)
       ((spec.h_length _).trans hspec) ch.chainIdx).val = ch.stepIdx.val + 1
   · simp only [hhit, decide_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map, PMF.map,
-      Function.comp_def]
+      fPost, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun qOut _ => ?_
     split_ifs <;> rfl
   · simp only [hhit, decide_false, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `lmotsTCRFinder`**. -/
-theorem isPPTOn_lmotsTCRFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
+/-- **Fixed-parameter strict-PPT efficiency certificate for `lmotsCollisionFinder`**: requires
+`spec.h` polytime on arbitrary `List Byte` messages (`hH`) and `A.IsPPT`. For fixed `params`,
+fixed-size chain/public-key/extraction maps use `ComputableInPolyTime.of_finite` (non-uniform in
+`params`). -/
+theorem isPPTOn_lmotsCollisionFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32)) {State : Type}
     {encState : State ↪ List Bool}
     (hH : ComputableInPolyTime spec.h encByteString encByteString)
     {A : LMOTSOneTimeForger params State} (hA : A.IsPPT encState) :
     IsPPTOn (encProd (encFixedBytesVec params.chains params.n) (encFixedBytes params.n))
-      encLMOTSHashCollision (lmotsTCRFinder spec params hspec ident q A) := by
+      encLMOTSHashCollision (lmotsCollisionFinder spec params hspec ident q A) := by
   have : Finite (LMOTSFixedSig params) := finite_lmotsFixedSig params
+  let SK := Fin params.chains → FixedBytes params.n
+  let B := FixedBytes params.n
+  let Sig := LMOTSFixedSig params
+  let S1 := (SK × B) × (List Byte × State)
   let encSK := encFixedBytesVec params.chains params.n
   let encB := encFixedBytes params.n
+  let encSig := encLMOTSFixedSig params
   let encK := encProd encSK encB
   let encS1 := encProd encK (encProd encByteString encState)
-  let encS2 := encProd encS1 (encProd encByteString (encLMOTSFixedSig params))
-  have hA1 := hA.chooseMsg
-  have hA2 := hA.forge
+  let encS2 := encProd encS1 (encProd encByteString encSig)
   have hQ := computableInPolyTime_lmotsMessageHashFixed spec params hspec ident q hH
   have hSign := computableInPolyTime_lmotsSignFixed spec params hspec ident q hH
-  have hpk : ComputableInPolyTime
-      (fun p : (Fin params.chains → FixedBytes params.n) × FixedBytes params.n =>
-        lmotsGenPKFixed spec params hspec ident q p.1)
+  have hpk : ComputableInPolyTime (fun p : SK × B => lmotsGenPKFixed spec params hspec ident q p.1)
       encK encB := ComputableInPolyTime.of_finite _
-  have hS1toK := ComputableInPolyTime.fst encK (encProd encByteString encState)
-  have hS1toM1 := (ComputableInPolyTime.fst encByteString encState).comp
-    (ComputableInPolyTime.snd encK (encProd encByteString encState))
-  have hS1toSt := (ComputableInPolyTime.snd encByteString encState).comp
-    (ComputableInPolyTime.snd encK (encProd encByteString encState))
+  have hS1toK : ComputableInPolyTime (fun p : S1 => p.1) encS1 encK := by realize_ppt
+  have hS1toOut := ComputableInPolyTime.snd encK (encProd encByteString encState)
+  have hS1toM1 := (ComputableInPolyTime.fst encByteString encState).comp hS1toOut
+  have hS1toSt := (ComputableInPolyTime.snd encByteString encState).comp hS1toOut
   have hstage2In : ComputableInPolyTime
-      (fun p : ((Fin params.chains → FixedBytes params.n) × FixedBytes params.n) ×
-          (List Byte × State) =>
-        (lmotsGenPKFixed spec params hspec ident q p.1.1, p.2.2,
-          lmotsSignFixed spec params hspec ident q p.1.1 p.1.2 p.2.1))
-      encS1 (encProd encB (encProd encState (encLMOTSFixedSig params))) :=
+      (fun p : S1 => (lmotsGenPKFixed spec params hspec ident q p.1.1, p.2.2,
+        lmotsSignFixed spec params hspec ident q p.1.1 p.1.2 p.2.1))
+      encS1 (encProd encB (encProd encState encSig)) :=
     (hpk.comp hS1toK).prod (hS1toSt.prod (hSign.comp (hS1toK.prod hS1toM1)))
   have hpost : ComputableInPolyTime
-      (fun r : (((Fin params.chains → FixedBytes params.n) × FixedBytes params.n) ×
-          (List Byte × State)) × (List Byte × LMOTSFixedSig params) =>
-        lmotsExtractTCR spec params hspec ident q r.1.1.1 r.1.1.2 r.1.2.1 r.2.1 r.2.2)
+      (fun r : S1 × (List Byte × Sig) =>
+        lmotsExtractCollision spec params hspec ident q r.1.1.1 r.1.1.2 r.1.2.1 r.2.1 r.2.2)
       encS2 encLMOTSHashCollision := by
-    have hRtoS1 := ComputableInPolyTime.fst encS1 (encProd encByteString (encLMOTSFixedSig params))
-    have hRtoOut := ComputableInPolyTime.snd encS1 (encProd encByteString (encLMOTSFixedSig params))
+    have hRtoS1 := ComputableInPolyTime.fst encS1 (encProd encByteString encSig)
+    have hRtoOut := ComputableInPolyTime.snd encS1 (encProd encByteString encSig)
     have hRtoK := hS1toK.comp hRtoS1
     have hRtoC1 := (ComputableInPolyTime.snd encSK encB).comp hRtoK
     have hRtoM1 := hS1toM1.comp hRtoS1
-    have hRtoMStar :=
-      (ComputableInPolyTime.fst encByteString (encLMOTSFixedSig params)).comp hRtoOut
-    have hRtoSig := (ComputableInPolyTime.snd encByteString (encLMOTSFixedSig params)).comp hRtoOut
-    have hSigC : ComputableInPolyTime (fun s : LMOTSFixedSig params => s.c)
-        (encLMOTSFixedSig params) encB := ComputableInPolyTime.of_finite _
+    have hRtoMStar := (ComputableInPolyTime.fst encByteString encSig).comp hRtoOut
+    have hRtoSig := (ComputableInPolyTime.snd encByteString encSig).comp hRtoOut
+    have hSigC : ComputableInPolyTime (fun s : Sig => s.c) encSig encB :=
+      ComputableInPolyTime.of_finite _
     have hQ1r := hQ.comp (hRtoC1.prod hRtoM1)
     have hQStar := hQ.comp ((hSigC.comp hRtoSig).prod hRtoMStar)
     have hqEq : ComputableInPolyTime
-        (fun r : (((Fin params.chains → FixedBytes params.n) × FixedBytes params.n) ×
-            (List Byte × State)) × (List Byte × LMOTSFixedSig params) =>
+        (fun r : S1 × (List Byte × Sig) =>
           decide (lmotsMessageHash spec ident q r.2.2.c.toList r.2.1 =
             lmotsMessageHash spec ident q r.1.1.2.toList r.1.2.1)) encS2 encBool := by
-      have hfin : ComputableInPolyTime
-          (fun p : FixedBytes params.n × FixedBytes params.n => decide (p.1.toList = p.2.toList))
+      have hfin : ComputableInPolyTime (fun p : B × B => decide (p.1.toList = p.2.toList))
           (encProd encB encB) encBool := ComputableInPolyTime.of_finite _
       exact (hfin.comp (hQStar.prod hQ1r)).of_enc_eq fun r => congrArg encBool (by
         simp only [Function.comp_def]
         rw [FixedBytes.toList_ofListExact, FixedBytes.toList_ofListExact])
     have hbr1 : ComputableInPolyTime
-        (fun r : (((Fin params.chains → FixedBytes params.n) × FixedBytes params.n) ×
-            (List Byte × State)) × (List Byte × LMOTSFixedSig params) =>
+        (fun r : S1 × (List Byte × Sig) =>
           LMOTSHashCollision.mk
             (ident ++ u32Bytes q ++ lmotsDMesg ++ r.2.2.c.toList ++ r.2.1)
             (ident ++ u32Bytes q ++ lmotsDMesg ++ r.1.1.2.toList ++ r.1.2.1))
         encS2 encLMOTSHashCollision := by
       have htoList := computableInPolyTime_fixedBytes_toList params.n
-      have hc1 := htoList.comp (hSigC.comp hRtoSig)
-      have hc2 := htoList.comp hRtoC1
       exact (computableInPolyTime_lmotsMsgCol ident q).comp
-        ((hc1.prod hRtoMStar).prod (hc2.prod hRtoM1))
+        (((htoList.comp (hSigC.comp hRtoSig)).prod hRtoMStar).prod
+          ((htoList.comp hRtoC1).prod hRtoM1))
     have hbr2 : ComputableInPolyTime
-        (fun t : ((Fin params.chains → FixedBytes params.n) × FixedBytes params.n) ×
-            LMOTSFixedSig params × FixedBytes params.n × FixedBytes params.n =>
+        (fun t : (SK × B) × Sig × B × B =>
           let endsHonest := lmotsChainEnds spec params ident q (toByteListVec t.1.1)
           let endsForged : Fin params.chains → List Byte := fun i =>
             let a := (lmotsMsgWithChecksum params t.2.2.2.toList
@@ -1647,7 +1565,8 @@ theorem isPPTOn_lmotsTCRFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
             let d₁ := lmotsMsgWithChecksum params t.2.2.1.toList (FixedBytes.length_toList t.2.2.1)
             let dStar := lmotsMsgWithChecksum params t.2.2.2.toList
               (FixedBytes.length_toList t.2.2.2)
-            match firstLMOTSBackwardsIndex params d₁ dStar with
+            match (List.finRange params.chains).find? fun i =>
+                decide ((dStar i).val < (d₁ i).val) with
             | none => ⟨[], []⟩
             | some i =>
               let i16 : Fin (2 ^ 16) := ⟨i.val, lt_trans i.isLt params.p_lt⟩
@@ -1665,7 +1584,7 @@ theorem isPPTOn_lmotsTCRFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
                      lmotsChainInput ident q i16 ⟨step, ht⟩ xt⟩
                   else ⟨[], []⟩
               | none => ⟨[], []⟩)
-        (encProd encK (encProd (encLMOTSFixedSig params) (encProd encB encB)))
+        (encProd encK (encProd encSig (encProd encB encB)))
         encLMOTSHashCollision := ComputableInPolyTime.of_finite _
     exact (ComputableInPolyTime.ite hqEq hbr1
         (hbr2.comp (hRtoK.prod (hRtoSig.prod (hQ1r.prod hQStar))))).of_enc_eq fun r =>
@@ -1673,19 +1592,15 @@ theorem isPPTOn_lmotsTCRFinder (spec : LMOTSHashSpec) (params : LMOTSParams)
         simp only [Function.comp_def]
         by_cases hQ : lmotsMessageHash spec ident q r.2.2.c.toList r.2.1 =
             lmotsMessageHash spec ident q r.1.1.2.toList r.1.2.1
-        · simp only [lmotsExtractTCR, hQ, decide_true, ↓reduceIte]
-        · simp only [lmotsExtractTCR, hQ, decide_false, Bool.false_eq_true, ↓reduceIte,
+        · simp only [lmotsExtractCollision, hQ, decide_true, ↓reduceIte]
+        · simp only [lmotsExtractCollision, hQ, decide_false, Bool.false_eq_true, ↓reduceIte,
             lmotsReconstructEnds, LMOTSFixedSig.toByteSig, toByteListVec, lmotsSignFixed,
             toList_lmotsChainFixed, lmotsMsgWithChecksum_ofListExact])
-  have hrun := (hA1.preprocess hpk).keep_input.bind
-    ((hA2.preprocess hstage2In).map_with (f := fun s out =>
-      lmotsExtractTCR spec params hspec ident q s.1.1 s.1.2 s.2.1 out.1 out.2) hpost)
-  refine hrun.congr fun p => ?_
-  rcases p with ⟨sk, C₁⟩
-  simp only [lmotsTCRFinder, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-    Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨m₁, st⟩ _ => ?_
-  rw [PMF.map]
-  simp only [ProbComp.eval_pure, Function.comp_def]
+  have hrun := (hA.chooseMsg.preprocess hpk).keep_input.bind
+    ((hA.forge.preprocess hstage2In).map_with (f := fun s out =>
+      lmotsExtractCollision spec params hspec ident q s.1.1 s.1.2 s.2.1 out.1 out.2) hpost)
+  refine hrun.congr fun ⟨sk, C₁⟩ => ?_
+  simp only [lmotsCollisionFinder, ProbComp.eval_bind, ProbComp.eval_map, PMF.map, PMF.bind_bind,
+    PMF.pure_bind, ProbComp.eval_pure, Function.comp_def]
 
 end Cslib.Crypto.Protocols.HashSig
