@@ -17,15 +17,16 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Reduction from Real Convolution 3SUM to Integer 3SUM
+# Supporting Components for Real Convolution 3SUM to Integer 3SUM (§5.2–§5.6)
 
-This module formalizes Sections 5.2–5.6 of [FischerPolakSchmidt2026] (pp. 25–33), reducing
-symmetric Real Convolution 3SUM (`HasSymmRealConv`, bridged to canonical
-`Cslib.Query.ThreeSum.HasRealConvolution` in `RealToConv.lean`) to canonical three-set Integer
-3SUM (`Cslib.Algorithms.ThreeSum.HasThreeSetSolution`, paired with the §5.1 Lemma 5.2
-listing-to-decision reduction in `ListingToDecision.lean`):
+This module formalizes supporting combinatorial, hashing, counting, and algebraic
+exponent-inequality steps for Sections 5.2–5.6 of [FischerPolakSchmidt2026] (pp. 24–34;
+computational model §1.1, p. 3; input conventions §2.2, p. 9), linking symmetric Real Convolution
+3SUM (`HasSymmRealConv`, bridged to `Cslib.Query.ThreeSum.HasRealConvolution` in `RealToConv.lean`)
+with canonical three-set Integer 3SUM (`Cslib.Algorithms.ThreeSum.HasThreeSetSolution`). It does
+not formalize a comparison-addition or Word-RAM machine decider or certified running time:
 
-1. **Indexed sequences and additive-structure embedding (§5.2, p. 25):**
+1. **Indexed sequences and additive-structure embedding (§5.2, pp. 25–26):**
    `embedVal W a i = i * W + a[i]` embeds a partial sequence `a : ℤ → Option ℝ` on `[-n, n]`
    into a `(2 * Δ)`-spaced set `indexedSet n W a` preserving 3-sums, additive quadruples, and
    5-tuples identically (`embed_threeSum_iff`, `embed_quad_iff`, `embed_fiveTuple_iff`).
@@ -37,23 +38,20 @@ listing-to-decision reduction in `ListingToDecision.lean`):
      representation lower bounds and unpopular energy upper bounds.
    * `conv_four_type_cover`, `card_nonPop_approxConv_le`, and `popular_card_lower_bound` prove the
      4-type cover and `2 * K * (#P) ^ 2 ≥ (n + 1) ^ 2` (`#P = Ω(n / √K)`).
-3. **Type 1 & Type 2 hashing to Integer 3SUM listing (Lemmas 5.7–5.8, §5.4, pp. 28–30):**
+3. **Type 1 & Type 2 hashing steps (a step of Lemmas 5.7–5.8, §5.4, pp. 29–31):**
    `conv_pop_hash_to_int_listing`, `type1_to_int_listing`, and `type2_to_int_listing` reuse
    `ComposedPopHash` (from `RealToConv.lean`) to achieve `1 / (2 * 27 * 25 ^ 3)` simultaneous
    completeness and zero false positives outside `±Δ`, bounding integer solutions by
    `T₁ < N / K` (Type 1) and `T₂ ≤ 3 * (2 * n + 1) ^ 2 / √L` (Type 2).
-4. **Type 3 Fredman's trick for convolutions (Lemmas 5.9–5.10, §5.5, pp. 30–32):**
+4. **Type 3 Fredman's trick for convolutions (a step of Lemmas 5.9–5.10, §5.5, pp. 31–33):**
    `card_fiveTuples_slice_sq_le` and `card_fiveTuples_le` bound 5-tuples by
    `3 * (2 * n + 1) ^ 4 / √M`, `type3_fredman_completeness` proves `4 * L * hitCount ≥ (#P) ^ 2`,
    and `type3_fredman_expected_work` proves average work `≤ 3 * (2 * n + 1) ^ 2 / √M`.
-5. **Iterative peeling & exponent transfer (Theorem 5.1, §5.6, pp. 32–33):**
-   `peeling_rounds_sq_le` proves `I ^ 2 ≤ 8 * K` peeling rounds, and
-   `convToInt_exponent_transfer` proves the explicit `2 - ε ↦ 2 - ε ^ 2 / (80 * D)` exponent
-   transfer (fixing the factor-`K` dependence of Lemma 5.10 via `M = L ^ 2 * K ^ 4`).
-
-This module formalizes the mathematical and combinatorial reduction, oracle call bounds,
-completeness/false-positive counts, and real-exponent transfer. No native Word-RAM or real-RAM
-machine step count is asserted here.
+5. **Single peeling round, round-count bound & exponent inequalities (steps of Theorem 5.1,
+   §5.6, pp. 24, 33–34):** `peeling_rounds_sq_le` proves `I ^ 2 ≤ 8 * K` peeling rounds,
+   `conv3Sum_peeling_round` packages one peeling round, and `convToInt_exponent_transfer` proves
+   the numerical `2 - ε ↦ 2 - ε ^ 2 / (80 * D)` inequalities on the chosen work terms (with
+   `M = L ^ 2 * K ^ 4` reflecting Lemma 5.6's factor-`K` lower bound).
 
 ## Main definitions
 
@@ -78,12 +76,14 @@ machine step count is asserted here.
   `Cslib.Algorithms.ThreeSum.RealToInt.type3_fredman_expected_work`: Lemmas 5.9 & 5.10.
 * `Cslib.Algorithms.ThreeSum.RealToInt.peeling_rounds_sq_le`,
   `Cslib.Algorithms.ThreeSum.RealToInt.conv3Sum_peeling_round`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.convToInt_exponent_transfer`: Theorem 5.1.
+  `Cslib.Algorithms.ThreeSum.RealToInt.convToInt_exponent_transfer`: supporting steps for
+  Theorem 5.1 (pp. 24, 33–34).
 
 ## References
 
 * [N. Fischer, A. Polak, and J. Schmidt, *3SUM Is Really Hard: A Real-to-Integer
-  Reduction*][FischerPolakSchmidt2026], §5.2–§5.6 (Lemmas 5.3–5.10, Theorem 5.1, pp. 25–33).
+  Reduction*][FischerPolakSchmidt2026], §1.1 (p. 3), §2.2 (p. 9), and §5.2–§5.6 (Theorem 5.1,
+  Lemmas 5.3–5.10, Corollary 5.5, pp. 24–34).
 -/
 
 public section
@@ -460,7 +460,7 @@ theorem exists_approx_threshold (n : ℕ) (a : ℤ → Option ℝ) {K : ℕ} (hK
       exact hKr_ge.trans (Nat.mul_le_mul_left K hge_r)
 
 /-- Pullback of `exists_popular_unpopular_decomp` through `embedVal W a` on any active subset `S`
-([FischerPolakSchmidt2026], Lemma 5.4, p. 26). -/
+([FischerPolakSchmidt2026], Lemma 5.4, p. 27). -/
 private theorem exists_conv_popular_unpopular {n K : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
     (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) {S : Finset ℤ} (hS : S ⊆ activeDom n a) :
     ∃ P ⊆ S,
@@ -796,12 +796,12 @@ theorem popular_card_lower_bound {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ W 
 
 /-! ### Section 5.4: Type 1 and Type 2 Reduction to Integer 3SUM Listing (Lemmas 5.7 & 5.8) -/
 
-/-- Unified hashing reduction for popular subsets `S ⊆ activeDom n a` ([FischerPolakSchmidt2026],
-Lemmas 5.7 & 5.8, pp. 28–30): reuses `ComposedPopHash` at threshold `Δ / 100` (`C = 200`) and
-range `m ≥ 2 * (27 * 25 ^ 3) * 50 * (#S) ^ 3 + 1` to obtain a seed family where, for every exact
-convolution triple `(i, j, k) ∈ S ^ 3`, at least a `1 / (2 * 27 * 25 ^ 3)` fraction of seeds
-simultaneously preserve `(i, j, k)` as an integer zero-sum AND introduce ZERO false positives
-outside `±Δ`. -/
+/-- Unified hashing step for popular subsets `S ⊆ activeDom n a` (a step of
+[FischerPolakSchmidt2026], Lemmas 5.7 & 5.8, pp. 29–31): reuses `ComposedPopHash` at threshold
+`Δ / 100` (`C = 200`) and range `m ≥ 2 * (27 * 25 ^ 3) * 50 * (#S) ^ 3 + 1` to obtain a seed family
+where, for every exact convolution triple `(i, j, k) ∈ S ^ 3`, at least a `1 / (2 * 27 * 25 ^ 3)`
+fraction of seeds simultaneously preserve `(i, j, k)` as an integer zero-sum AND introduce ZERO
+false positives outside `±Δ`. -/
 theorem conv_pop_hash_to_int_listing {n R m : ℕ}
     {a : ℤ → Option ℝ} {Δ W : ℝ} (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W)
     {S : Finset ℤ} (hS_sub : S ⊆ activeDom n a)
@@ -902,7 +902,7 @@ theorem conv_pop_hash_to_int_listing {n R m : ℕ}
   have hcard_le := (card_le_card hsub).trans (card_union_le Good BadSeeds)
   nlinarith
 
-/-- **Type-1 Reduction to Integer 3SUM Listing** ([FischerPolakSchmidt2026], Lemma 5.7, pp. 28–29):
+/-- **Type-1 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.7, pp. 29–30):
 instantiating `conv_pop_hash_to_int_listing` on `d.P` with `R = 4 * L` yields a hash family
 whose zero-false-positive seeds have strictly fewer than `#(convIdxTriples n) / K` integer
 3SUM triples. -/
@@ -939,7 +939,7 @@ theorem type1_to_int_listing {n K L M m : ℕ}
       ⟨mem_product.mpr ⟨hP_sub hu, mem_product.mpr ⟨hP_sub hv, hP_sub hw⟩⟩, huvw⟩, habs⟩
   exact (Nat.mul_le_mul_left K (card_le_card hsub)).trans_lt hΔ_lt
 
-/-- **Type-2 Reduction to Integer 3SUM Listing** ([FischerPolakSchmidt2026], Lemma 5.8, p. 30):
+/-- **Type-2 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.8, pp. 30–31):
 instantiating `conv_pop_hash_to_int_listing` on `S = d.P ∪ d.Q` with `R = 4 * M` yields a hash
 family whose zero-false-positive seeds have at most `3 * (2 * n + 1) ^ 2 / √L` integer triples
 in `S × Q × S`. -/
@@ -1095,7 +1095,7 @@ theorem card_fiveTuples_slice_sq_le {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W
   exact ((Nat.pow_le_pow_left hcard_le 2).trans hsq).trans
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 9 hCpq_le))
 
-/-- **Unpopular 5-Tuple Bound** ([FischerPolakSchmidt2026], Lemma 5.9, pp. 30–31):
+/-- **Unpopular 5-Tuple Bound** ([FischerPolakSchmidt2026], Lemma 5.9, pp. 31–32):
 `M * (#(fiveTuples n a d.U Δ)) ^ 2 ≤ 9 * (2 * n + 1) ^ 8` (i.e., `≤ 3 * (2n + 1)^4 / √M`). -/
 theorem card_fiveTuples_le {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
     (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) (d : ConvPQUDecomp n L M a Δ W) :
@@ -1142,7 +1142,7 @@ theorem card_fiveTuples_le {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
 
 open Classical in
 /-- Candidate pairs `(j, k) ∈ U × activeDom n a` enumerated in one Type-3 Fredman iteration at
-shift pair `(g, h)` ([FischerPolakSchmidt2026], Lemma 5.10, eq. (6), p. 31). -/
+shift pair `(g, h)` ([FischerPolakSchmidt2026], Lemma 5.10, eq. (2), p. 32). -/
 @[expose] noncomputable def fredmanCandidates (n : ℕ) (a : ℤ → Option ℝ) (U : Finset ℤ)
     (Δ : ℝ) (g h : ℤ) : Finset (ℤ × ℤ) :=
   (U ×ˢ activeDom n a).filter fun (j, k) =>
@@ -1150,9 +1150,9 @@ shift pair `(g, h)` ([FischerPolakSchmidt2026], Lemma 5.10, eq. (6), p. 31). -/
     |(a j).getD 0 + (a (g - j)).getD 0 + (a k).getD 0 + (a (h - k)).getD 0 -
       (a (g + h)).getD 0| ≤ 2 * Δ
 
-/-- **Type-3 Fredman Completeness** ([FischerPolakSchmidt2026], Lemma 5.10, p. 31):
-every Type-3 exact solution `(i, j, k) ∈ d.P × d.U × activeDom n a` is detected on at least
-`(#d.P) ^ 2 / (4 * L)` shift pairs `(g, h) ∈ [-2n, 2n] ^ 2`. -/
+/-- **Type-3 Fredman Completeness** (a step of [FischerPolakSchmidt2026], Lemma 5.10, eq. (3),
+pp. 32–33): every Type-3 exact solution `(i, j, k) ∈ d.P × d.U × activeDom n a` is detected on at
+least `(#d.P) ^ 2 / (4 * L)` shift pairs `(g, h) ∈ [-2n, 2n] ^ 2`. -/
 theorem type3_fredman_completeness {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
     (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) (d : ConvPQUDecomp n L M a Δ W)
     {i j k : ℤ} (hi : i ∈ d.P) (hj : j ∈ d.U) (hk : k ∈ activeDom n a)
@@ -1236,9 +1236,9 @@ theorem type3_fredman_completeness {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W 
       exact Prod.ext h3 (Prod.ext h4 h2)
   exact (d.pop_P i hi).trans (Nat.mul_le_mul_left (4 * L) (hQ_ge.trans hQ_to_gh))
 
-/-- **Type-3 Fredman Expected Work Bound** ([FischerPolakSchmidt2026], Lemma 5.10, p. 32):
-the total number of Fredman candidate pairs summed over all `(g, h) ∈ [-2n, 2n] ^ 2` equals
-`#(fiveTuples n a d.U Δ)` and therefore satisfies
+/-- **Type-3 Fredman Expected Work Bound** (a step of [FischerPolakSchmidt2026], Lemma 5.10,
+eq. (4), pp. 32–33): the total number of Fredman candidate pairs summed over `(g, h) ∈ [-2n, 2n]^2`
+equals `#(fiveTuples n a d.U Δ)` and therefore satisfies
 `M * (∑ (g, h) ∈ [-2n, 2n] ^ 2, #(fredmanCandidates n a d.U Δ g h)) ^ 2 ≤ 9 * (2 * n + 1) ^ 8`. -/
 theorem type3_fredman_expected_work {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
     (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) (d : ConvPQUDecomp n L M a Δ W) :
@@ -1273,9 +1273,9 @@ theorem type3_fredman_expected_work {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W
       exact Sigma.ext (Prod.ext hg hh) (heq_of_eq (Prod.ext hj hk))
   exact (Nat.mul_le_mul_left M (Nat.pow_le_pow_left hsum_le 2)).trans (card_fiveTuples_le hΔ hW d)
 
-/-! ### Section 5.6: Iterative Peeling Round Count & Theorem 5.1 Exponent Transfer -/
+/-! ### Section 5.6: Peeling Round Bound, Single Round, and Exponent Inequalities (pp. 33–34) -/
 
-/-- **Peeling round count bound** ([FischerPolakSchmidt2026], Theorem 5.1, p. 32):
+/-- **Peeling round count bound** (a step of [FischerPolakSchmidt2026], §5.6, p. 34):
 any list of `I` pairwise-disjoint subsets `P_1, ..., P_I ⊆ idxDom n`, each satisfying
 `(n + 1) ^ 2 ≤ 2 * K * (#P_r) ^ 2`, has length `I` bounded by `I ^ 2 ≤ 8 * K`. -/
 theorem peeling_rounds_sq_le {n K : ℕ} {rounds : List (Finset ℤ)}
@@ -1319,8 +1319,9 @@ theorem peeling_rounds_sq_le {n K : ℕ} {rounds : List (Finset ℤ)}
   have hfin : (rounds.length : ℝ) ^ 2 ≤ 8 * (K : ℝ) := by nlinarith
   exact_mod_cast hfin
 
-/-- **Composed Stage-2 Peeling Round** ([FischerPolakSchmidt2026], §5.3–§5.6, Theorem 5.1,
-pp. 26–32): given a sequence `a` on `[-n, n]` and threshold `Δ > 0` satisfying Lemma 5.3's
+/-- **Supporting Single Stage-2 Peeling Round** (a step of [FischerPolakSchmidt2026], §5.3–§5.6,
+Theorem 5.1, pp. 24, 26–34; single combinatorial peeling round, not a full comparison-addition
+runtime reduction): given a sequence `a` on `[-n, n]` and threshold `Δ > 0` satisfying Lemma 5.3's
 bracket with `L ≤ M` and `20736 * K ^ 2 ≤ L`, constructs a `ConvPQUDecomp` `d`, Type-1 and Type-2
 `ComposedPopHash` families `H₁, H₂`, and the peeled remainder `a_rem` deleting `d.P` such that:
 1. **Progress (Lemma 5.6):** `(n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2` (bounding peeling rounds via
@@ -1469,13 +1470,11 @@ private theorem convToInt_KLM_eq {ε D n : ℝ} (hn : 0 < n) :
         rw [← Real.rpow_mul hn.le]
     _ = n ^ ((5 + 12 / ε) * (ε / (40 * D))) := by congr 1; ring
 
-/-- **Exponent transfer for Real Convolution 3SUM → Integer 3SUM** ([FischerPolakSchmidt2026],
-Theorem 5.1, pp. 24, 32–33):
-for any `ε ∈ (0, 1]`, polynomial preprocessing degree `D ≥ 1`, and `n ≥ 1`, setting
+/-- **Supporting algebraic exponent inequalities for Stage 2** (a step of [FischerPolakSchmidt2026],
+Theorem 5.1, pp. 24, 33–34; numerical inequalities on chosen work terms, not a comparison-addition
+runtime bound): for any real `ε ∈ (0, 1]`, degree `D ≥ 1`, and `n ≥ 1`, setting
 `K = n ^ (ε / (40 * D))`, `L = K ^ (4 / ε)`, `M = L ^ 2 * K ^ 4`, and `α = ε ^ 2 / (80 * D)`,
-every work term in the iterative peeling schedule (polynomial Frank–Tardos/Freiman overhead,
-Type-1 listing, Type-2 listing, and Type-3 Fredman listing across `O(√K)` rounds) is bounded by
-`n ^ (2 - α)`. -/
+each chosen work term in the peeling schedule is bounded by `n ^ (2 - α)`. -/
 theorem convToInt_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hD : 1 ≤ D)
     {n : ℝ} (hn : 1 ≤ n) :
     let K : ℝ := n ^ (ε / (40 * D))

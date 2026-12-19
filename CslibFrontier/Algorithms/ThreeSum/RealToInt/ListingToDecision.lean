@@ -18,12 +18,15 @@ import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Ring
 
 /-!
-# Listing-to-Decision Reduction for Three-Set Integer 3SUM
+# Listing-to-Decision Query Components for Three-Set Integer 3SUM (§5.1)
 
-This module formalizes Section 5.1 (Lemma 5.2, p. 25) of [FischerPolakSchmidt2026], reducing
+This module formalizes supporting constructive oracle-query and exponent-identity steps after
+Section 5.1 (Lemma 5.2, p. 25; input conventions §2.2, p. 9) of [FischerPolakSchmidt2026],
 listing up to `T` solutions of canonical three-set Integer 3SUM
-(`Cslib.Algorithms.ThreeSum.HasThreeSetSolution`) to decision queries on blocks of size
-`≤ ⌈n / (⌊√T⌋ + 1)⌉ + 1` using canonical `Cslib.Algorithms.ThreeSum.ThreeSets (Finset ℤ)` boxes:
+(`Cslib.Algorithms.ThreeSum.HasThreeSetSolution`) via queries to a correctness-specified Boolean
+decision oracle on blocks of size `≤ ⌈n / (⌊√T⌋ + 1)⌉ + 1` using canonical
+`Cslib.Algorithms.ThreeSum.ThreeSets (Finset ℤ)` boxes (no comparison-addition or Word-RAM machine
+running time is asserted here):
 
 1. **Sorted block partitioning & 3D diagonal antichain (`card_feasibleBlockTriples_le`):**
    partitioning sorted integer sets `A, B, C` into `k` consecutive blocks yields at most

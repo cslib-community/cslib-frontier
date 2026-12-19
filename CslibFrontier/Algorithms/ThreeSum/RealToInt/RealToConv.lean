@@ -21,10 +21,12 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Reduction from Real 3SUM to Real Convolution 3SUM
+# Supporting Components for Real 3SUM to Real Convolution 3SUM (§4)
 
-This module formalizes Section 4 of [FischerPolakSchmidt2026] (pp. 20–23), reducing finite-set
-Real 3SUM to canonical one-array Real Convolution 3SUM (`Cslib.Query.ThreeSum.HasRealConvolution`):
+This module formalizes supporting set-based decomposition, probabilistic-counting, and algebraic
+exponent-inequality steps for Section 4 of [FischerPolakSchmidt2026] (pp. 20–24; computational
+model §1.1, p. 3; input conventions §2.2, p. 9). It does not formalize a comparison-addition or
+Real-RAM machine decider or certified running time:
 
 1. **Symmetric-to-canonical convolution bridges:** exact equivalences between symmetric
    three-sequence and one-sequence `[-M, M]` Real Convolution 3SUM (`HasSymmThreeRealConv`,
@@ -34,25 +36,21 @@ Real 3SUM to canonical one-array Real Convolution 3SUM (`Cslib.Query.ThreeSum.Ha
 2. **Modeled instances (Definition 4.2, p. 20):** `RealModeling g s c A` packages a map
    `phi : ℝ → ℝ` and threshold `delta ≥ 0` with `|phi(A)| ≤ g`, `(delta, c)`-spacing of `phi(A)`,
    fiber size `≤ s`, and `|phi a + phi b + phi c| ≤ delta` on every exact 3SUM triple in `A`.
-3. **Scale separation and reduction to modeled instances (Lemma 4.3, pp. 20–22):**
+3. **Scale separation and modeled decomposition (a step of Lemma 4.3, pp. 20–22):**
    `exists_modeled_decomp` uses minimum-width `s`-element windows and greedy width-`Δ` covers
-   (`greedyStarts`, satisfying `|S| * t ≤ 5 * |E|`) to decompose any Real 3SUM instance `A` of
-   size `n` into explicitly bounded direct candidate pairs (`case1` and `case21`) plus at most
-   `B * n / M` modeled subinstances of size `(5 * n / tLow, s, 5)`.
-4. **Composed popular-to-linear hashing & Modeled Real 3SUM → Real Convolution 3SUM
-   (Lemma 4.4, pp. 22–23):** `ComposedPopHash` bundles `PopularIntHash` + `LinearHashFamily` +
-   random shifts from `shiftSet3 m` (reused in Section 5 Lemmas 5.7–5.8), proving `1 / (27 * 25^3)`
+   (`greedyStarts`, satisfying `|S| * t ≤ 5 * |E|`) to decompose any finite real set `A` of
+   size `≤ n` into bounded direct candidate pairs (`case1` and `case21`) plus at most `B * n / M`
+   modeled subinstances of size `(5 * n / tLow, s, 5)`.
+4. **Composed popular-to-linear hashing & modeled bucket sampling (a step of Lemma 4.4,
+   pp. 22–23):** `ComposedPopHash` bundles `PopularIntHash` + `LinearHashFamily` + random shifts
+   from `shiftSet3 m` (reused in §5 Lemmas 5.7–5.8, pp. 29–31), proving `1 / (27 * 25^3)`
    completeness, false-positive probability `≤ 50 / m` outside `±100 Δ`, and expected bad-bucket
    count `≤ (65 * c + 4) * g * s / t`. `exists_modeled_conv_reduction` and `goodBuckets_to_realConv`
-   lower modeled instances into canonical `Cslib.Query.ThreeSum.HasRealConvolution` arrays of
-   length `48 * g + 20`.
-5. **Exponent transfer (Theorem 4.1, pp. 20, 23):** `realToConv_exponent_transfer` proves the
-   explicit `2 - ε ↦ 2 - ε ^ 2 / 5000` exponent transfer across all Lemma 4.3 + Lemma 4.4 work
-   terms.
-
-This module formalizes the mathematical and combinatorial reduction, its exact soundness,
-completeness probabilities, candidate-pair counts, and real-exponent transfer. No native
-real-RAM or Word-RAM machine step count is asserted here.
+   lower good buckets into canonical `Cslib.Query.ThreeSum.HasRealConvolution` arrays of length
+   `48 * g + 20`.
+5. **Algebraic exponent inequalities (a step of Theorem 4.1, pp. 20, 24):**
+   `realToConv_exponent_transfer` proves the numerical `2 - ε ↦ 2 - ε ^ 2 / 5000` inequalities on
+   the chosen Lemma 4.3 + Lemma 4.4 work terms.
 
 ## Main definitions
 
@@ -84,14 +82,14 @@ real-RAM or Word-RAM machine step count is asserted here.
   completeness and false-positive guarantees for Sections 4 and 5.
 * `Cslib.Algorithms.ThreeSum.RealToInt.exists_modeled_conv_reduction`,
   `Cslib.Algorithms.ThreeSum.RealToInt.goodBuckets_to_realConv`: Lemma 4.4 reduction.
-* `Cslib.Algorithms.ThreeSum.RealToInt.realToConv_exponent_transfer`: Theorem 4.1 exponent
-  transfer `2 - ε ↦ 2 - Ω(ε²)`.
+* `Cslib.Algorithms.ThreeSum.RealToInt.realToConv_exponent_transfer`: supporting algebraic
+  exponent inequalities (`2 - ε ↦ 2 - Ω(ε²)`, a step of Theorem 4.1, pp. 20, 24).
 
 ## References
 
 * [N. Fischer, A. Polak, and J. Schmidt, *3SUM Is Really Hard: A Real-to-Integer
-  Reduction*][FischerPolakSchmidt2026], §4 (Definition 4.2, Lemmas 4.3–4.4, Theorem 4.1,
-  pp. 20–23).
+  Reduction*][FischerPolakSchmidt2026], §1.1 (p. 3), §2.2 (p. 9), and §4 (Definition 4.2,
+  Lemmas 4.3–4.4, Theorem 4.1, pp. 20–24).
 -/
 
 public section
@@ -166,7 +164,7 @@ private theorem markov_joint_hit_and_bound {Ω : Type*} [Fintype Ω]
 
 /-! ### Finite-set Real 3SUM and symmetric-to-canonical convolution bridges -/
 
-/-- Set-based Real 3SUM predicate (§2.2 of [FischerPolakSchmidt2026], p. 5):
+/-- Set-based Real 3SUM predicate (§2.2 of [FischerPolakSchmidt2026], p. 9):
 there exist `a, b, c ∈ A` with `a + b + c = 0`. -/
 @[expose] def HasFinsetThreeSum (A : Finset ℝ) : Prop :=
   ∃ a ∈ A, ∃ b ∈ A, ∃ c ∈ A, a + b + c = 0
@@ -178,8 +176,8 @@ there exist `a, b, c ∈ A` with `a + b + c = 0`. -/
     ∃ k ∈ Finset.Icc (-(M : ℤ)) M, i + j + k = 0 ∧
       ∃ a b c : ℝ, u i = some a ∧ v j = some b ∧ w k = some c ∧ a + b + c = 0
 
-/-- Symmetric one-sequence Real Convolution 3SUM on `[-M, M]` (§2.2 & §5.2 of
-[FischerPolakSchmidt2026], pp. 5, 25). -/
+/-- Symmetric one-sequence Real Convolution 3SUM on `[-M, M]` (§2.2, p. 9 & §5.2, pp. 25–26 of
+[FischerPolakSchmidt2026]). -/
 @[expose] def HasSymmRealConv (M : ℕ) (v : ℤ → Option ℝ) : Prop :=
   HasSymmThreeRealConv M v v v
 
@@ -1426,7 +1424,7 @@ theorem ComposedPopHash.completeness {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
     _ = (27 * 25 ^ 3) * #G := by ring
 
 /-- **False-positive probability bound for `ComposedPopHash`** (Lemmas 5.7(ii) and 5.8(ii) of
-[FischerPolakSchmidt2026], pp. 28–30):
+[FischerPolakSchmidt2026], pp. 29–31):
 for any triple `x, y, z ∈ P` with `100 * Δ < |x + y + z|`, the fraction of seeds `ω : H.Seed`
 yielding a false positive `H.eval ω x + H.eval ω y + H.eval ω z = 0` is at most `50 / m`. -/
 theorem ComposedPopHash.falsePositive_count_le {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
@@ -1934,13 +1932,13 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
       _ = (s * t) ^ 3 * #(FA ×ˢ FB ×ˢ FC) := by rw [card_product, card_product]; ring
       _ ≤ (s * t) ^ 3 * _ := Nat.mul_le_mul_left _ (card_le_card hsub)
 
-/-! ### Theorem 4.1: Real 3SUM to Real Convolution 3SUM exponent transfer -/
+/-! ### Supporting algebraic exponent inequalities for §4 (after Theorem 4.1, pp. 20, 24) -/
 
-/-- **Exponent transfer for Real 3SUM → Real Convolution 3SUM** ([FischerPolakSchmidt2026],
-Theorem 4.1, pp. 20, 23):
-for any `ε ∈ (0, 1]`, choosing `γ = ε / 100`, `δ = 4 * γ = ε / 25`, `β = ε / 8`, and
-`α = ε ^ 2 / 5000`, every work term in Lemma 4.3 + Lemma 4.4 with `g = n ^ (1 - δ / 2)` and
-`s = n ^ δ` is bounded by `n ^ (2 - α)` for all `n ≥ 1`. -/
+/-- **Supporting algebraic exponent inequalities for Stage 1** (a step of [FischerPolakSchmidt2026],
+Theorem 4.1, pp. 20, 24; numerical inequalities on chosen work terms, not a comparison-addition
+runtime bound): for real `ε ∈ (0, 1]` and `n ≥ 1`, setting `γ = ε / 100`, `δ = 4 * γ`, `β = ε / 8`,
+and `α = ε ^ 2 / 5000`, every chosen Lemma 4.3 + Lemma 4.4 work term with `g = n ^ (1 - δ / 2)`
+and `s = n ^ δ` is bounded by `n ^ (2 - α)`. -/
 theorem realToConv_exponent_transfer {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     {n : ℝ} (hn : 1 ≤ n) :
     let γ : ℝ := ε / 100

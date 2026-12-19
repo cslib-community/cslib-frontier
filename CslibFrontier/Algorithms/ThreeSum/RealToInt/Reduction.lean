@@ -17,12 +17,14 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# End-to-End Real-to-Integer 3SUM Reduction and Real Exact Triangle Corollary
+# Supporting Components for the Real-to-Integer 3SUM Reduction and Real Exact Triangle
 
-This module composes Sections 4 (`RealToConv.lean`) and 5 (`ListingToDecision.lean`,
-`ConvToInt.lean`) of [FischerPolakSchmidt2026] to establish the headline Real-to-Integer 3SUM
-reduction (Theorem 1.1, p. 1) and the Real 3SUM → Real Exact Triangle reduction
-(Corollary 1.2, p. 2), bridging directly to canonical `Cslib` / `CslibFrontier` predicates:
+This module collects supporting combinatorial, Boolean-oracle, and algebraic exponent-inequality
+steps after Sections 4 (`RealToConv.lean`) and 5 (`ListingToDecision.lean`, `ConvToInt.lean`) of
+[FischerPolakSchmidt2026] (`arXiv:2610.10153v1`: Theorem 1.1 & Corollary 1.2, p. 2; computational
+model §1.1, p. 3; input conventions §2.2, p. 9; §4, pp. 20–24; §5, pp. 24–34). It does **not**
+compose these steps into a certified Real 3SUM decider with comparison-addition model operation
+costs; the full comparison-addition runtime endpoints for Theorem 1.1 and Corollary 1.2 remain open:
 
 1. **Canonical 3SUM bridges:**
    * `hasDistinctThreeSum_to_cases` decomposes canonical `Cslib.Query.ThreeSum.HasDistinctThreeSum`
@@ -32,42 +34,39 @@ reduction (Theorem 1.1, p. 1) and the Real 3SUM → Real Exact Triangle reductio
      Integer 3SUM (`Cslib.Algorithms.ThreeSum.HasThreeSetSolution`) to canonical distinct-position
      Integer 3SUM (`Cslib.Algorithms.ThreeSum.HasSolution`) with size `#A + #B + #C` via modular
      tagging (`10 * a + 1`, `10 * b + 2`, `10 * c - 3`).
-   * `listing_to_decision_via_hasSolution` instantiates the constructive Lemma 5.2 procedure
-     `listThreeSumBoxes` / `listThreeSumOut` directly from a canonical
+   * `listing_to_decision_via_hasSolution` instantiates the constructive Lemma 5.2 (p. 25)
+     procedure `listThreeSumBoxes` / `listThreeSumOut` against a correctness-specified Boolean
      `Cslib.Algorithms.ThreeSum.HasSolution` oracle, bounding singleton box width `#b.first ≤ 1`,
      query count `≤ 3 * k ^ 2 + 2 * T * Nat.clog 2 blkSize`, and every queried array length
      `≤ 3 * blkSize`.
-2. **End-to-End Stage-1 + Stage-2 Composition & Exponent Transfer
-   ([FischerPolakSchmidt2026], Theorem 1.1, p. 1):**
-   * `modeledConvReduction_full_spec` and `real3Sum_to_realConv_reduction` compose Stage 1
-     (`exists_modeled_decomp`, `exists_modeled_conv_reduction`, `goodBuckets_to_realConv`, and
-     `hasRealConvolution_iff_hasSymmRealConv`), covering `directPairs`, `unpopPairs`,
-     `badSet ω ×ˢ A`, and good-bucket `HasSymmRealConv` instances with full soundness and
-     quantitative completeness.
-   * `conv3Sum_peeling_round_via_hasSolution` composes Stage 2 (`conv3Sum_peeling_round`) directly
-     with `listing_to_decision_via_hasSolution`, showing that Type-1 and Type-2 exact solutions
-     appear explicitly inside `listThreeSumOut` driven by a canonical `HasSolution` oracle, while
-     Type-3 solutions hit `fredmanCandidates` and Type-4 solutions pass to the strictly smaller
-     peeled remainder `a_rem`.
-   * `realToInt_3sum_exponent_transfer` composes `convToInt_exponent_transfer`,
-     `realToConv_exponent_transfer`, and `listing_to_decision_exponent` to yield the explicit
-     quartic transfer `2 - ε ↦ 2 - ε ^ 4 / (32000000 * D ^ 2)` (`2 - Ω(ε ^ 4)`).
-3. **Real Convolution 3SUM → Real Exact Triangle ([FischerPolakSchmidt2026], Corollary 1.2, p. 2;
-   [VassilevskaWilliamsWilliams2013], Theorem 4.3):**
-   * Reuses the polymorphic `Cslib.Algorithms.ExactTriangle.HasZeroTriangleOver` and
-     `Cslib.Algorithms.ThreeSum.convolutionOver_iff` / `convolutionOver_iff_sqrt` directly via
-     `realArrayPad`, avoiding any parallel Exact Triangle construction.
-   * `hasRealConvolution_iff_exists_hasZeroTriangle` and `hasRealConvolution_iff_sqrt` reduce
-     length-`N` `Cslib.Query.ThreeSum.HasRealConvolution` to `2 * (Nat.sqrt N + 1)` instances of
-     `HasZeroTriangleOver` on `ℝ` with `Nat.sqrt N + 1` vertices per part.
+2. **Supporting Stage-1, Stage-2, and algebraic exponent steps (after Theorem 1.1, p. 2;
+   §4, pp. 20–24; §5, pp. 24–34):**
+   * `modeledConvReduction_full_spec` and `real3Sum_to_realConv_reduction` combine the Stage-1
+     set-based decomposition (`exists_modeled_decomp`, `exists_modeled_conv_reduction`,
+     `goodBuckets_to_realConv`, and `hasRealConvolution_iff_hasSymmRealConv`), covering
+     `directPairs`, `unpopPairs`, `badSet ω ×ˢ A`, and good-bucket `HasSymmRealConv` instances.
+   * `conv3Sum_peeling_round_via_hasSolution` wires a single Stage-2 peeling round
+     (`conv3Sum_peeling_round`) into `listThreeSumOut` driven by a correctness-specified Boolean
+     `HasSolution` oracle, with Type 3 hitting `fredmanCandidates` and Type 4 passing to the
+     smaller peeled remainder `a_rem`.
+   * `realToInt_3sum_exponent_transfer` proves numerical real-exponent inequalities
+     (`2 - ε ↦ 2 - ε ^ 4 / (32000000 * D ^ 2)`) on the chosen Stage-1, Stage-2, and Lemma 5.2 work
+     terms (quantifying over real `ε, D, n` rather than certifying comparison-addition runtime).
+3. **Real Convolution 3SUM → Real Exact Triangle instance reduction & separate `3 - ε` exponent
+   algebra ([VassilevskaWilliamsWilliams2013], Theorem 4.3; background for
+   [FischerPolakSchmidt2026], Corollary 1.2, p. 2):**
+   * Reuses polymorphic `Cslib.Algorithms.ExactTriangle.HasZeroTriangleOver` and
+     `Cslib.Algorithms.ThreeSum.convolutionOver_iff` / `convolutionOver_iff_sqrt` via
+     `realArrayPad` to reduce length-`N` `Cslib.Query.ThreeSum.HasRealConvolution` to
+     `2 * (Nat.sqrt N + 1)` instances of `HasZeroTriangleOver` on `ℝ` with `Nat.sqrt N + 1`
+     vertices per part (`hasRealConvolution_iff_exists_hasZeroTriangle`,
+     `hasRealConvolution_iff_sqrt`).
    * `realExactTriangle_to_conv_exponent` and `realExactTriangle_to_real3Sum_exponent_transfer`
-     establish the `3 - ε ↦ 2 - ε / 2 ↦ 2 - ε ^ 2 / 20000` (`2 - Ω(ε ^ 2)`) exponent transfer.
-     (Note: Corollary 1.2 in arXiv:2610.10153v1 p. 2 prints `$O(n^{2-\epsilon})$` for Real Exact
-     Triangle; on `n`-vertex graphs Exact Triangle is cubic, and the truly subcubic hypothesis
-     `O(n ^ (3 - ε))` is what produces `O(N ^ (2 - ε / 2))` for length-`N` Real Convolution 3SUM
-     and hence `O(N ^ (2 - Ω(ε ^ 2)))` for Real 3SUM via Theorem 4.1.)
-
-No native Word-RAM or real-RAM machine step count is asserted here.
+     prove separate algebraic exponent inequalities starting from a subcubic `3 - ε` exponent
+     (`3 - ε ↦ 2 - ε / 2 ↦ 2 - ε ^ 2 / 20000`). Note that the pinned preprint
+     ([FischerPolakSchmidt2026], Corollary 1.2, p. 2) prints an `O(n ^ (2 - ε))` Real Exact
+     Triangle hypothesis; this separate `3 - ε` algebraic calculation is kept distinct from the
+     printed hypothesis, and neither certifies a comparison-addition runtime implication.
 
 ## Main definitions
 
@@ -82,28 +81,31 @@ No native Word-RAM or real-RAM machine step count is asserted here.
 * `Cslib.Algorithms.ThreeSum.RealToInt.hasThreeSetSolution_iff_hasSolution`: exact equivalence
   between `HasThreeSetSolution` and `HasSolution (threeSetsToArray A B C)`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.listing_to_decision_via_hasSolution`: constructive
-  Lemma 5.2 listing via `listThreeSumBoxes` / `listThreeSumOut` over a canonical `HasSolution`
-  oracle.
+  Lemma 5.2 (p. 25) listing via `listThreeSumBoxes` / `listThreeSumOut` over a Boolean
+  `HasSolution` oracle.
 * `Cslib.Algorithms.ThreeSum.RealToInt.modeledConvReduction_full_spec`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.real3Sum_to_realConv_reduction`: complete Stage-1 reduction
-  from `HasFinsetThreeSum` to `HasSymmRealConv` covering `directPairs`, `unpopPairs`, `badSet`,
-  and good buckets.
-* `Cslib.Algorithms.ThreeSum.RealToInt.conv3Sum_peeling_round_via_hasSolution`: Stage-2 peeling
-  round wired directly into `listThreeSumOut` over a canonical `HasSolution` oracle.
-* `Cslib.Algorithms.ThreeSum.RealToInt.realToInt_3sum_exponent_transfer`: Theorem 1.1 explicit
-  `2 - ε ↦ 2 - ε ^ 4 / (32000000 * D ^ 2)` exponent transfer.
+  `Cslib.Algorithms.ThreeSum.RealToInt.real3Sum_to_realConv_reduction`: supporting Stage-1
+  set-based decomposition from `HasFinsetThreeSum` to `HasSymmRealConv` covering `directPairs`,
+  `unpopPairs`, `badSet`, and good buckets.
+* `Cslib.Algorithms.ThreeSum.RealToInt.conv3Sum_peeling_round_via_hasSolution`: supporting single
+  Stage-2 peeling round wired into `listThreeSumOut` over a Boolean `HasSolution` oracle.
+* `Cslib.Algorithms.ThreeSum.RealToInt.realToInt_3sum_exponent_transfer`: supporting algebraic
+  exponent inequalities (`2 - ε ↦ 2 - ε ^ 4 / (32000000 * D ^ 2)`) for the chosen work terms
+  (a step of Theorem 1.1, p. 2).
 * `Cslib.Algorithms.ThreeSum.RealToInt.hasZeroTriangle_iff_real`,
   `Cslib.Algorithms.ThreeSum.RealToInt.hasRealConvolution_iff_exists_hasZeroTriangle`,
   `Cslib.Algorithms.ThreeSum.RealToInt.hasRealConvolution_iff_sqrt`: exact Real Convolution 3SUM
-  → Real Exact Triangle reduction reusing `ThreeSum.convolutionOver_iff`.
+  → Real Exact Triangle instance reduction reusing `ThreeSum.convolutionOver_iff`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.realExactTriangle_to_conv_exponent`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.realExactTriangle_to_real3Sum_exponent_transfer`:
-  Corollary 1.2 explicit `3 - ε ↦ 2 - ε ^ 2 / 20000` exponent transfer.
+  `Cslib.Algorithms.ThreeSum.RealToInt.realExactTriangle_to_real3Sum_exponent_transfer`: separate
+  algebraic exponent inequalities starting from `3 - ε` (`3 - ε ↦ 2 - ε ^ 2 / 20000`, distinct
+  from the printed `O(n ^ (2 - ε))` hypothesis of Corollary 1.2, p. 2).
 
 ## References
 
 * [N. Fischer, A. Polak, and J. Schmidt, *3SUM Is Really Hard: A Real-to-Integer
-  Reduction*][FischerPolakSchmidt2026], Theorem 1.1 (p. 1) & Corollary 1.2 (p. 2).
+  Reduction*][FischerPolakSchmidt2026], Theorem 1.1 & Corollary 1.2 (p. 2), §1.1 (p. 3),
+  §2.2 (p. 9), §4 (pp. 20–24), and §5 (pp. 24–34).
 * [V. Vassilevska Williams and R. Williams, *Finding, minimizing, and counting weighted
   subgraphs*][VassilevskaWilliamsWilliams2013], Theorem 4.3.
 -/
@@ -281,14 +283,14 @@ theorem listing_to_decision_via_hasSolution
   obtain ⟨h1, h2, h3⟩ := hspec.2.2.2.2.2.2 q hq
   omega
 
-/-! ### Section 2: End-to-End Stage-1 + Stage-2 Composition & Exponent Transfer (Theorem 1.1) -/
+/-! ### Section 2: Supporting Stage-1 + Stage-2 Steps & Exponent Inequalities (Theorem 1.1, p. 2) -/
 
 open Classical in
-/-- **Complete Stage-1 coverage for a modeled instance** ([FischerPolakSchmidt2026], Lemma 4.4,
-pp. 22–23): combines `unpopPairs`, bad-bucket pairs `badSet ω ×ˢ A` (under the Markov bound
+/-- **Supporting Stage-1 coverage step for a modeled instance** (a step of
+[FischerPolakSchmidt2026], Lemma 4.4, pp. 22–23): combines `unpopPairs`, bad-bucket pairs
+`badSet ω ×ˢ A` (under the Markov bound
 `#(badSet ω) * t ≤ 2 * (27 * 25 ^ 3) * (65 * c + 4) * g * s`), and `goodBuckets_to_realConv`
-(bridged via `oneArrayToSymmConv` directly into Stage-2 `HasSymmRealConv`) to establish full
-soundness and quantitative completeness for `HasFinsetThreeSum A`. -/
+(bridged via `oneArrayToSymmConv` into Stage-2 `HasSymmRealConv`) for `HasFinsetThreeSum A`. -/
 theorem modeledConvReduction_full_spec {g s c K t : ℕ} {A : Finset ℝ}
     (red : ModeledConvReduction g s c K t A) :
     let Idx := ↥(Finset.Icc (-(3 * g + 1 : ℤ)) (3 * g + 1))
@@ -340,13 +342,13 @@ theorem modeledConvReduction_full_spec {g s c K t : ℕ} {A : Finset ℝ}
           (hasRealConvolution_iff_hasSymmRealConv _).mp (mem_filter.mp ht).2⟩
 
 open Classical in
-/-- **Composed Stage-1 Real 3SUM → Symmetric Real Convolution 3SUM Reduction**
-([FischerPolakSchmidt2026], Theorem 4.1, pp. 20–23): combines Lemma 4.3 (`exists_modeled_decomp`),
+/-- **Supporting Stage-1 Set-Based Decomposition into Symmetric Real Convolution 3SUM**
+(a step of [FischerPolakSchmidt2026], Theorem 4.1, pp. 20–24; set-based combinatorial decomposition,
+not a comparison-addition runtime decider): combines Lemma 4.3 (`exists_modeled_decomp`),
 Lemma 4.4 (`exists_modeled_conv_reduction`), `modeledConvReduction_full_spec`, and
-`hasRealConvolution_iff_hasSymmRealConv` to reduce any `HasFinsetThreeSum A` (`#A ≤ n`) to
-explicit direct/unpopular/bad-bucket pair checks plus symmetric `HasSymmRealConv` instances of
-domain parameter `Mconv = 3 * (4 * (4 * (3 * (5 * n / tLow) + 1) + 1)) + 2` ready for Stage 2
-(`ConvToInt.lean`). -/
+`hasRealConvolution_iff_hasSymmRealConv` to decompose `HasFinsetThreeSum A` (`#A ≤ n`) into
+direct/unpopular/bad-bucket pair checks plus symmetric `HasSymmRealConv` instances of
+domain parameter `Mconv = 3 * (4 * (4 * (3 * (5 * n / tLow) + 1) + 1)) + 2`. -/
 theorem real3Sum_to_realConv_reduction {n tLow R L B M s K t : ℕ}
     (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s) (hg : 1 ≤ 5 * n / tLow)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s) {A : Finset ℝ} (hA : #A ≤ n) :
@@ -446,10 +448,11 @@ private theorem card_image_zeroSum_le (A B C : Finset ℤ) (f : ℤ → ℤ) :
   exact mem_image.mpr ⟨(u, v, w),
     mem_filter.mpr ⟨mem_product.mpr ⟨hu, mem_product.mpr ⟨hv, hw⟩⟩, hsum⟩, rfl⟩
 
-/-- **Composed Stage-2 Peeling Round Wired to Canonical `HasSolution` Listing**
-([FischerPolakSchmidt2026], Theorem 5.1 + Lemma 5.2, pp. 24–32): composes
+/-- **Supporting Single Stage-2 Peeling Round Wired to a Boolean `HasSolution` Oracle**
+(a step of [FischerPolakSchmidt2026], Theorem 5.1 + Lemma 5.2, pp. 24–34; single peeling round with
+a correctness-specified Boolean oracle, not a full comparison-addition runtime reduction): composes
 `conv3Sum_peeling_round` directly with constructive `listThreeSumBoxes` / `listThreeSumOut` driven
-by a canonical `Cslib.Algorithms.ThreeSum.HasSolution` decision oracle `intOracle`. Every exact
+by a canonical `Cslib.Algorithms.ThreeSum.HasSolution` Boolean oracle `intOracle`. Every exact
 solution in `HasSymmRealConv n a` either:
 1. appears explicitly inside `listThreeSumOut` on the Type-1 hashed integer instance (`T₁ = N / K`,
    `≤ 3 * k₁² + 2 * T₁ * ⌈log₂ blk₁⌉` queries of length `≤ 3 * blk₁`),
@@ -563,15 +566,15 @@ theorem conv3Sum_peeling_round_via_hasSolution
   · exact Or.inr (Or.inr (Or.inl hT3))
   · exact Or.inr (Or.inr (Or.inr hT4))
 
-/-- **End-to-End Real-to-Integer 3SUM Exponent Transfer** ([FischerPolakSchmidt2026],
-Theorem 1.1, p. 1):
-composing Theorem 5.1 (`convToInt_exponent_transfer`: `2 - ε ↦ 2 - ε ^ 2 / (80 * D)`),
-Lemma 5.2 (`listing_to_decision_exponent`), and Theorem 4.1
-(`realToConv_exponent_transfer`: `2 - ε' ↦ 2 - (ε') ^ 2 / 5000`), any `ε ∈ (0, 1]` and
-polynomial preprocessing degree `D ≥ 1` yield `ε' = ε ^ 2 / (80 * D)` and
-`η = ε ^ 4 / (32000000 * D ^ 2) > 0` (`Ω(ε ^ 4)`) such that for all `n ≥ 1`, every Stage-2
-work term is `≤ n ^ (2 - ε')`, the Lemma 5.2 listing identity holds at `T = n ^ 2 / K`, and every
-Stage-1 work term is `≤ n ^ (2 - η)`. -/
+/-- **Supporting Algebraic Exponent Inequalities for Real-to-Integer 3SUM**
+(a step of [FischerPolakSchmidt2026], Theorem 1.1, p. 2; numerical inequalities on chosen work
+terms quantifying over real `ε, D, n`, not a comparison-addition runtime decider):
+composing `convToInt_exponent_transfer` (`2 - ε ↦ 2 - ε ^ 2 / (80 * D)`),
+`listing_to_decision_exponent`, and `realToConv_exponent_transfer`
+(`2 - ε' ↦ 2 - (ε') ^ 2 / 5000`), any `ε ∈ (0, 1]` and `D ≥ 1` yield `ε' = ε ^ 2 / (80 * D)` and
+`η = ε ^ 4 / (32000000 * D ^ 2) > 0` (`Ω(ε ^ 4)`) such that for all `n ≥ 1`, each chosen Stage-2
+work term is `≤ n ^ (2 - ε')`, the Lemma 5.2 listing identity holds at `T = n ^ 2 / K`, and each
+chosen Stage-1 work term is `≤ n ^ (2 - η)`. -/
 theorem realToInt_3sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hD : 1 ≤ D)
     {n : ℝ} (hn : 1 ≤ n) :
     let ε' : ℝ := ε ^ 2 / (80 * D)
@@ -609,7 +612,7 @@ theorem realToInt_3sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε
   exact ⟨hη0, listing_to_decision_exponent hn_pos hT_pos,
     hc1, hc2, hc3, hc4, hr1, hr2, hr3, hr4, hr5, hr6⟩
 
-/-! ### Section 3: Real Convolution 3SUM → Real Exact Triangle (Corollary 1.2) -/
+/-! ### Section 3: Real Convolution 3SUM → Real Exact Triangle & `3 - ε` Exponent Algebra -/
 
 /-- Zero-padded `ℕ → ℝ` view of `x : Fin N → ℝ`, bridging `HasRealConvolution x` to polymorphic
 `Cslib.Algorithms.ThreeSum.ConvolutionOver N`. -/
@@ -642,8 +645,9 @@ theorem hasZeroTriangle_iff_real {t : ℕ} (wAB wBC wAC : Fin t → Fin t → �
   · rintro ⟨a, b, c, h⟩; exact ⟨a, b, c, by dsimp only; exact_mod_cast h⟩
   · rintro ⟨a, b, c, h⟩; dsimp only at h; exact ⟨a, b, c, by exact_mod_cast h⟩
 
-/-- **Real Convolution 3SUM → Real Exact Triangle Reduction** ([VassilevskaWilliamsWilliams2013],
-Theorem 4.3; [FischerPolakSchmidt2026], Corollary 1.2, p. 2):
+/-- **Real Convolution 3SUM → Real Exact Triangle Instance Reduction**
+([VassilevskaWilliamsWilliams2013], Theorem 4.3; supporting combinatorial step related to
+[FischerPolakSchmidt2026], Corollary 1.2, p. 2):
 instantiates polymorphic `Cslib.Algorithms.ThreeSum.convolutionOver_iff` over `ℝ` so that for any
 `N < t * t` and `U ≥ 0` bounding `|x i| ≤ U`, `HasRealConvolution x` holds iff at least one of the
 `2 * t` tripartite `t`-vertex instances `s < 2 * t` has a real zero-weight triangle
@@ -681,12 +685,13 @@ theorem realExactTriangle_to_conv_exponent {N ε : ℝ} (hN : 0 < N) :
   rw [Real.sqrt_eq_rpow, ← Real.rpow_mul hN.le, ← Real.rpow_add hN]
   congr 1; ring
 
-/-- **Real Exact Triangle → Real 3SUM Exponent Transfer** ([FischerPolakSchmidt2026],
-Corollary 1.2, p. 2):
-composing the square-root Real Convolution 3SUM → Real Exact Triangle reduction
-(`3 - ε ↦ 2 - ε / 2`) with Theorem 4.1 (`realToConv_exponent_transfer`:
-`2 - ε / 2 ↦ 2 - ε ^ 2 / 20000`), for any `ε ∈ (0, 2]` and `n ≥ 1`, every Stage-1 work term is
-bounded by `n ^ (2 - ε ^ 2 / 20000)` (`2 - Ω(ε ^ 2)`). -/
+/-- **Supporting Algebraic Exponent Inequalities Starting from Subcubic `3 - ε`**
+(separate algebraic calculation kept distinct from the printed `O(n ^ (2 - ε))` Real Exact Triangle
+hypothesis of [FischerPolakSchmidt2026], Corollary 1.2, p. 2; numerical inequalities only, not a
+certified comparison-addition runtime implication):
+combining `realExactTriangle_to_conv_exponent` (`3 - ε ↦ 2 - ε / 2`) with
+`realToConv_exponent_transfer` (`2 - ε / 2 ↦ 2 - ε ^ 2 / 20000`), for any real `ε ∈ (0, 2]` and
+`n ≥ 1`, each chosen Stage-1 work term is bounded by `n ^ (2 - ε ^ 2 / 20000)`. -/
 theorem realExactTriangle_to_real3Sum_exponent_transfer {ε : ℝ} (hε0 : 0 < ε) (hε2 : ε ≤ 2)
     {n : ℝ} (hn : 1 ≤ n) :
     let ε' : ℝ := ε / 2

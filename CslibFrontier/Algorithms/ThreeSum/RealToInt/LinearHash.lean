@@ -628,8 +628,8 @@ theorem linearHash_eq_const_le {p U m : ℕ} [NeZero p] (hp : p.Prime) (hU : 4 *
     _ = p * (2 * p) := by simp only [Finset.sum_const, card_univ, ZMod.card, smul_eq_mul]
     _ = 2 * p ^ 2 := by ring
 
-/-- **Nonzero triple-sum false-positive bound** (used in Lemmas 5.7 & 5.8 of
-[FischerPolakSchmidt2026], pp. 28–30): for any `x, y, z ∈ [-U, U]` with `x + y + z ≠ 0` and any
+/-- **Nonzero triple-sum false-positive bound** (supporting step for Lemmas 5.7 & 5.8 of
+[FischerPolakSchmidt2026], pp. 29–31): for any `x, y, z ∈ [-U, U]` with `x + y + z ≠ 0` and any
 fixed target `c : ℤ`,
 `m * #{seed | linearHash x + linearHash y + linearHash z = c} ≤ 50 * p ^ 2`. -/
 theorem linearHash_triple_eq_const_le {p U m : ℕ} [NeZero p] (hp : p.Prime) (hU : 4 * U < p)
