@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Logic.Relation
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
@@ -54,8 +55,8 @@ multi-lane, multi-pass memory-dependency DAG of RFC 9106 Argon2 (`argon2MemoryDA
   block reaches `finalSink` and every parallel pebbling satisfies
   `t * m' + 1 ≤ P.cumulativeMemoryComplexity`.
 * `Cslib.Crypto.Protocols.Argon2.argon2_cmc_ge_of_depthRobust`,
-  `argon2i_cmc_ge_of_depthRobust`: whenever `argon2MemoryDAG` (or `argon2iMemoryDAG`) is
-  `(e, d)`-depth-robust, every parallel pebbling has `CMC ≥ (e + 1) * d` (and `≥ e * d`).
+  `argon2i_cmc_ge_of_depthRobust`: whenever `2 ≤ params.passes` and `argon2MemoryDAG` (or
+  `argon2iMemoryDAG`) is `(e, d)`-depth-robust, every parallel pebbling has `CMC ≥ (e + 1) * d`.
 * `Cslib.Crypto.Protocols.Argon2.completeDAG_isDepthRobust`, `argon2iMemoryDAG_small_depthRobust`:
   non-vacuity witnesses on `completeDAG` and on a concrete 2-pass Argon2i DAG.
 
@@ -146,21 +147,12 @@ theorem ParallelPebbling.configs_zero {n : ℕ} {G : DAG n} {targets : Finset (F
     P.configs[0]'P.length_pos = ∅ := by
   simpa [List.head_eq_getElem_zero] using P.init_empty
 
-/-- Sum of a mapped list equals the `Fin`-indexed sum. -/
-private theorem list_sum_map_eq_sum_fin {α : Type*} (l : List α) (f : α → ℕ) :
-    (l.map f).sum = ∑ i : Fin l.length, f (l[i.val]'i.isLt) := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Fin.sum_univ_succ,
-      Fin.val_zero, List.getElem_cons_zero, Fin.val_succ, List.getElem_cons_succ, ih]
-
 /-- Express `cumulativeMemoryComplexity` as a finite sum over `Fin P.configs.length`. -/
 theorem ParallelPebbling.cmc_eq_sum {n : ℕ} {G : DAG n} {targets : Finset (Fin n)}
     (P : ParallelPebbling G targets) :
     P.cumulativeMemoryComplexity =
       ∑ i : Fin P.configs.length, (P.configs[i.val]'i.isLt).card :=
-  list_sum_map_eq_sum_fin P.configs Finset.card
+  (Fin.sum_univ_fun_getElem P.configs Finset.card).symm
 
 /-- Any vertex `v` pebbled at some step forces every predecessor `u ∈ G.parents v` to have been
 pebbled at an earlier step. -/
@@ -505,7 +497,7 @@ theorem decode_argon2Vertex {params : Argon2Params} (hval : params.Valid)
 
 /-- Helper: when `idx = 0`, `slice = 0`, and `segmentStartIdx pass slice ≤ idx`, we have
 `0 < pass`. -/
-theorem pass_pos_of_segmentStartIdx_zero {pass slice idx : ℕ}
+private theorem pass_pos_of_segmentStartIdx_zero {pass slice idx : ℕ}
     (hstart : segmentStartIdx pass slice ≤ idx) (hi : ¬ 0 < idx) (hs : ¬ 0 < slice) :
     0 < pass := by
   unfold segmentStartIdx at hstart
@@ -516,7 +508,7 @@ theorem pass_pos_of_segmentStartIdx_zero {pass slice idx : ℕ}
   omega
 
 /-- Predecessor set of vertex `v` in `argon2MemoryDAG`. -/
-@[expose] def argon2Parents (params : Argon2Params) (hval : params.Valid)
+def argon2Parents (params : Argon2Params) (hval : params.Valid)
     (refFn : ℕ → ℕ → ℕ → ℕ → RefTarget) (href : ValidRefSchedule params refFn)
     (v : Fin (argon2DAGSize params)) : Finset (Fin (argon2DAGSize params)) :=
   if hv : v.val < params.passes * params.memoryBlocks then
@@ -610,15 +602,12 @@ private theorem argon2Ref_lt {params : Argon2Params} (hval : params.Valid)
     · exact argon2VertexVal_lt_of_lex hrefSlice htgt.1 hrefIdx
         (Or.inr ⟨rfl, Or.inr ⟨hseq, Or.inr ⟨hleq, hilt⟩⟩⟩)
   · simp only [hp0, ↓reduceIte]
-    by_cases hle : (refFn pass slice lane idx).col / params.segmentLength ≤ slice
-    · simp only [hle, ↓reduceIte]
-      rcases lt_or_eq_of_le hle with hslt | hseq
+    split_ifs with hle
+    · rcases lt_or_eq_of_le hle with hslt | hseq
       · exact argon2VertexVal_lt_of_lex hrefSlice htgt.1 hrefIdx (Or.inr ⟨rfl, Or.inl hslt⟩)
-      · obtain ⟨hleq, hilt⟩ := htgt.2.2.2 (by omega) hseq
-        exact argon2VertexVal_lt_of_lex hrefSlice htgt.1 hrefIdx
-          (Or.inr ⟨rfl, Or.inr ⟨hseq, Or.inr ⟨hleq, hilt⟩⟩⟩)
-    · simp only [hle, ↓reduceIte]
-      exact argon2VertexVal_lt_of_lex hrefSlice htgt.1 hrefIdx (Or.inl (by omega))
+      · exact argon2VertexVal_lt_of_lex hrefSlice htgt.1 hrefIdx
+          (Or.inr ⟨rfl, Or.inr ⟨hseq, Or.inr (htgt.2.2.2 (by omega) hseq)⟩⟩)
+    · exact argon2VertexVal_lt_of_lex hrefSlice htgt.1 hrefIdx (Or.inl (by omega))
 
 /-- Helper: the lane-predecessor vertex of any non-source block `(pass, slice, lane, idx)` strictly
 precedes `(pass, slice, lane, idx)` in topological order. -/
@@ -661,37 +650,34 @@ theorem argon2Parents_acyclic (params : Argon2Params) (hval : params.Valid)
     by_cases hstart : segmentStartIdx (v.val / params.segmentLength / params.lanes / 4)
         ((v.val / params.segmentLength / params.lanes) % 4) ≤ v.val % params.segmentLength
     · rw [dite_eq_left hstart] at hu
-      have hprev_lt := argon2Prev_lt hval hdec.1 hdec.2.1 hdec.2.2.1 hdec.2.2.2.1 hstart
-      have href_lt := argon2Ref_lt hval href hdec.1 hdec.2.1 hdec.2.2.1 hdec.2.2.2.1 hstart
+      have hprev_lt := lt_of_lt_of_eq
+        (argon2Prev_lt hval hdec.1 hdec.2.1 hdec.2.2.1 hdec.2.2.2.1 hstart) hveq
+      have href_lt := lt_of_lt_of_eq
+        (argon2Ref_lt hval href hdec.1 hdec.2.1 hdec.2.2.1 hdec.2.2.2.1 hstart) hveq
       by_cases hpp : 0 < v.val / params.segmentLength / params.lanes / 4
       · rw [dite_eq_left hpp] at hu
         simp only [Finset.mem_insert, Finset.mem_singleton] at hu
         rcases hu with rfl | rfl | rfl
-        · exact Fin.lt_def.2 (lt_of_lt_of_eq hprev_lt hveq)
-        · exact Fin.lt_def.2 (lt_of_lt_of_eq href_lt hveq)
+        · exact Fin.lt_def.2 hprev_lt
+        · exact Fin.lt_def.2 href_lt
         · exact Fin.lt_def.2 (lt_of_lt_of_eq
             (argon2VertexVal_lt_of_lex hdec.2.1 hdec.2.2.1 hdec.2.2.2.1 (Or.inl (by omega))) hveq)
       · rw [dite_eq_right hpp] at hu
         simp only [Finset.mem_insert, Finset.mem_singleton] at hu
         rcases hu with rfl | rfl
-        · exact Fin.lt_def.2 (lt_of_lt_of_eq hprev_lt hveq)
-        · exact Fin.lt_def.2 (lt_of_lt_of_eq href_lt hveq)
+        · exact Fin.lt_def.2 hprev_lt
+        · exact Fin.lt_def.2 href_lt
     · rw [dite_eq_right hstart] at hu
       exact absurd hu (Finset.notMem_empty u)
   · rw [dite_eq_right hv] at hu
     simp only [Finset.mem_image, Finset.mem_univ, true_and] at hu
     obtain ⟨l, rfl⟩ := hu
-    apply Fin.lt_def.2
     have hlt := argon2VertexVal_lt hval (pass := params.passes - 1) (slice := 3) (lane := l.val)
       (idx := params.segmentLength - 1)
       (by have := hval.passes_pos; omega) (by decide) l.isLt
       (by have := hval.two_le_segmentLength; omega)
-    have hveq : v.val = params.passes * params.memoryBlocks := by
-      have hvl := v.isLt
-      unfold argon2DAGSize at hvl
-      omega
-    dsimp only [argon2BlockVertex]
-    omega
+    have hvl : v.val < params.passes * params.memoryBlocks + 1 := v.isLt
+    exact Fin.lt_def.2 (by dsimp only [argon2BlockVertex]; omega)
 
 /-- The exact multi-lane, multi-pass memory-dependency DAG of RFC 9106 Argon2 for any causal
 reference schedule `refFn`. -/
@@ -702,19 +688,15 @@ reference schedule `refFn`. -/
   acyclic := argon2Parents_acyclic params hval refFn href
 
 /-- The exact data-independent memory-dependency DAG of RFC 9106 `Argon2i`, constructed directly
-from `dataIndependentRefTarget params`. -/
+from `dataIndependentRefTarget { params with variant := .argon2i }` (forcing the `Argon2i`
+variant tag `y = 1` in `addressInputBlock`). -/
 @[expose] def argon2iMemoryDAG (params : Argon2Params) (hval : params.Valid) :
     DAG (argon2DAGSize params) :=
-  argon2MemoryDAG params hval (dataIndependentRefTarget params)
-    (validRefSchedule_dataIndependent hval)
+  let paramsI : Argon2Params := { params with variant := .argon2i }
+  argon2MemoryDAG paramsI hval (dataIndependentRefTarget paramsI)
+    (validRefSchedule_dataIndependent (params := paramsI) hval)
 
 /-! ### Sequential-Chain Reachability and Unconditional / Depth-Robustness Bounds on Argon2 -/
-
-/-- Helper: `(a * b + r) / b = a` when `r < b`. -/
-private theorem mul_add_div_right_of_lt {a b r : ℕ} (hr : r < b) :
-    (a * b + r) / b = a := by
-  have hb : 0 < b := by omega
-  rw [Nat.mul_comm a b, Nat.mul_add_div hb, Nat.div_eq_of_lt hr, Nat.add_zero]
 
 /-- Helper: decode-encode round-trip on `argon2VertexVal`. -/
 private theorem decode_argon2VertexVal {params : Argon2Params}
@@ -729,13 +711,13 @@ private theorem decode_argon2VertexVal {params : Argon2Params}
   have h1 : (((pass * 4 + slice) * params.lanes + lane) * params.segmentLength + idx) %
       params.segmentLength = idx := by
     rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hidx]
-  have hq1 := mul_add_div_right_of_lt (a := (pass * 4 + slice) * params.lanes + lane) hidx
+  have hq1 := Nat.mul_add_div_of_lt ((pass * 4 + slice) * params.lanes + lane) hidx
   have h2 : ((pass * 4 + slice) * params.lanes + lane) % params.lanes = lane := by
     rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hl]
-  have hq2 := mul_add_div_right_of_lt (a := pass * 4 + slice) hl
+  have hq2 := Nat.mul_add_div_of_lt (pass * 4 + slice) hl
   have h3 : (pass * 4 + slice) % 4 = slice := by
     rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hs]
-  have hq3 := mul_add_div_right_of_lt (a := pass) hs
+  have hq3 := Nat.mul_add_div_of_lt pass hs
   exact ⟨h1, by rw [hq1, h2], by rw [hq1, hq2, h3], by rw [hq1, hq2, hq3]⟩
 
 /-- Helper: membership of `prevV` in `argon2Parents` for any non-source block `(pass, slice,
@@ -797,7 +779,7 @@ private theorem mem_argon2Parents_finalSink {params : Argon2Params} (hval : para
   exact Finset.mem_image.2 ⟨⟨lane, hl⟩, Finset.mem_univ _, rfl⟩
 
 /-- Map a linear lane-step position `pos ∈ [0, t * q)` in lane `lane` to its block vertex. -/
-@[expose] def laneStepVertex {params : Argon2Params} (hval : params.Valid)
+def laneStepVertex {params : Argon2Params} (hval : params.Valid)
     {lane : ℕ} (hl : lane < params.lanes) (pos : ℕ)
     (hpos : pos < params.passes * params.laneLength) : Fin (argon2DAGSize params) :=
   let seg := params.segmentLength
@@ -815,45 +797,24 @@ private theorem mem_argon2Parents_finalSink {params : Argon2Params} (hval : para
     hl
     (Nat.mod_lt _ hseg)
 
-/-- Helper: decrementing `k + 1` in base `d` (`0 < d`). -/
-private theorem div_mod_pred_of_mod_pos {n d : ℕ} (hd : 0 < d) (hmod : 0 < (n + 1) % d) :
-    n / d = (n + 1) / d ∧ n % d = (n + 1) % d - 1 := by
-  have h1 := Nat.div_add_mod (n + 1) d
-  have h2 := Nat.div_add_mod n d
-  have hm1 : (n + 1) % d < d := Nat.mod_lt _ hd
-  have hm2 : n % d < d := Nat.mod_lt _ hd
-  have hdiv : n / d = (n + 1) / d := by
-    have hge : ((n + 1) / d) * d ≤ n := by rw [Nat.mul_comm]; omega
-    have hlt : n < ((n + 1) / d + 1) * d := by
-      rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm ((n + 1) / d)]; omega
-    exact le_antisymm
-      (Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul hd).2 hlt))
-      ((Nat.le_div_iff_mul_le hd).2 hge)
-  exact ⟨hdiv, by rw [hdiv] at h2; omega⟩
-
-/-- Helper: decrementing `n + 1` across a multiple of `d` (`(n + 1) % d = 0`). -/
-private theorem div_mod_pred_of_mod_zero {n d : ℕ} (hd : 0 < d) (hmod : (n + 1) % d = 0) :
-    n / d = (n + 1) / d - 1 ∧ n % d = d - 1 := by
-  have h1 := Nat.div_add_mod (n + 1) d
-  have h2 := Nat.div_add_mod n d
-  have hm2 : n % d < d := Nat.mod_lt _ hd
-  have hqpos : 1 ≤ (n + 1) / d := by
-    by_contra h0
-    have hz : (n + 1) / d = 0 := Nat.eq_zero_of_not_pos h0
-    rw [hz, hmod, Nat.mul_zero, Nat.add_zero] at h1
+/-- Helper: `laneStepVertex` at `pos = pass * q + (slice * seg + idx)` equals `argon2BlockVertex`
+at `(pass, slice, lane, idx)`. -/
+private theorem laneStepVertex_eq_argon2BlockVertex {params : Argon2Params} (hval : params.Valid)
+    {pass slice lane idx pos : ℕ} (hp : pass < params.passes) (hs : slice < 4)
+    (hl : lane < params.lanes) (hidx : idx < params.segmentLength)
+    (hpos : pos < params.passes * params.laneLength)
+    (hpos_eq : pos = pass * params.laneLength + (slice * params.segmentLength + idx)) :
+    laneStepVertex hval hl pos hpos = argon2BlockVertex hval hp hs hl hidx := by
+  subst hpos_eq
+  have hq := params.laneLength_eq_four_mul_segmentLength hval.lanes_pos
+  have hcol_lt : slice * params.segmentLength + idx < params.laneLength := by
+    have := Nat.mul_le_mul_right params.segmentLength hs
+    rw [Nat.succ_mul] at this
     omega
-  have hmul : ((n + 1) / d - 1) * d + d = n + 1 := by
-    have : ((n + 1) / d - 1 + 1) * d = ((n + 1) / d) * d := by congr 1; omega
-    rw [Nat.add_mul, Nat.one_mul] at this
-    rw [Nat.mul_comm] at h1
-    omega
-  have hdiv : n / d = (n + 1) / d - 1 := by
-    have hge : ((n + 1) / d - 1) * d ≤ n := by omega
-    have hlt : n < ((n + 1) / d - 1 + 1) * d := by rw [Nat.add_mul, Nat.one_mul]; omega
-    exact le_antisymm
-      (Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul hd).2 hlt))
-      ((Nat.le_div_iff_mul_le hd).2 hge)
-  exact ⟨hdiv, by rw [hdiv, Nat.mul_comm] at h2; omega⟩
+  apply Fin.ext
+  dsimp only [laneStepVertex, argon2BlockVertex]
+  rw [Nat.mul_add_div_of_lt pass hcol_lt, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hcol_lt,
+    Nat.mul_add_div_of_lt slice hidx, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hidx]
 
 /-- Helper: `laneStepVertex` at `pos` matches the 3-way predecessor case split of `pos + 1`. -/
 private theorem laneStepVertex_pred_eq {params : Argon2Params} (hval : params.Valid)
@@ -887,48 +848,31 @@ private theorem laneStepVertex_pred_eq {params : Argon2Params} (hval : params.Va
   have hq : params.laneLength = 4 * params.segmentLength :=
     params.laneLength_eq_four_mul_segmentLength hval.lanes_pos
   have hqpos : 0 < params.laneLength := by omega
-  apply Fin.ext
-  dsimp only [laneStepVertex, argon2BlockVertex]
-  set col := (pos + 1) % params.laneLength
-  have hdm_c1 : params.segmentLength * (col / params.segmentLength) +
-      col % params.segmentLength = col := Nat.div_add_mod col _
+  have hdm_p : (pos + 1) / params.laneLength * params.laneLength +
+      (pos + 1) % params.laneLength = pos + 1 := by
+    rw [Nat.mul_comm]; exact Nat.div_add_mod (pos + 1) _
+  have hdm_c : (pos + 1) % params.laneLength / params.segmentLength * params.segmentLength +
+      (pos + 1) % params.laneLength % params.segmentLength = (pos + 1) % params.laneLength := by
+    rw [Nat.mul_comm]; exact Nat.div_add_mod ((pos + 1) % params.laneLength) _
   split_ifs with hi hs0
-  · change 0 < col % params.segmentLength at hi
-    have hcol_pos : 0 < col := by omega
-    obtain ⟨hd_p, hm_p⟩ := div_mod_pred_of_mod_pos hqpos hcol_pos
-    have hcol_eq : col - 1 + 1 = col := by omega
-    obtain ⟨hd_s, hm_s⟩ := div_mod_pred_of_mod_pos hseg (by rwa [hcol_eq])
-    rw [hcol_eq] at hd_s hm_s
-    simp only [hd_p, hm_p]
-    change argon2VertexVal params ((pos + 1) / params.laneLength)
-      ((col - 1) / params.segmentLength) lane ((col - 1) % params.segmentLength) = _
-    rw [hd_s, hm_s]
-  · change ¬ 0 < col % params.segmentLength at hi
-    change 0 < col / params.segmentLength at hs0
-    have hcol_pos : 0 < col := by
-      have : params.segmentLength ≤ params.segmentLength * (col / params.segmentLength) := by
-        simpa using Nat.mul_le_mul_left params.segmentLength hs0
+  · exact laneStepVertex_eq_argon2BlockVertex hval _ _ hl _ _ (by omega)
+  · have hsmul : ((pos + 1) % params.laneLength / params.segmentLength - 1) * params.segmentLength +
+        params.segmentLength =
+        (pos + 1) % params.laneLength / params.segmentLength * params.segmentLength := by
+      rw [← Nat.succ_mul]; congr 1; omega
+    exact laneStepVertex_eq_argon2BlockVertex hval _ _ hl _ _ (by omega)
+  · have hcol0 : (pos + 1) % params.laneLength = 0 := by
+      rw [Nat.eq_zero_of_not_pos hs0, Nat.eq_zero_of_not_pos hi, Nat.zero_mul,
+        Nat.zero_add] at hdm_c
+      exact hdm_c.symm
+    have hpass_pos : 1 ≤ (pos + 1) / params.laneLength := by
+      by_contra h0
+      rw [Nat.eq_zero_of_not_pos h0, Nat.zero_mul, hcol0] at hdm_p
       omega
-    obtain ⟨hd_p, hm_p⟩ := div_mod_pred_of_mod_pos hqpos hcol_pos
-    have hcol_eq : col - 1 + 1 = col := by omega
-    obtain ⟨hd_s, hm_s⟩ := div_mod_pred_of_mod_zero hseg (by rw [hcol_eq]; omega)
-    rw [hcol_eq] at hd_s
-    simp only [hd_p, hm_p]
-    change argon2VertexVal params ((pos + 1) / params.laneLength)
-      ((col - 1) / params.segmentLength) lane ((col - 1) % params.segmentLength) = _
-    rw [hd_s, hm_s]
-  · change ¬ 0 < col % params.segmentLength at hi
-    change ¬ 0 < col / params.segmentLength at hs0
-    have hcol0 : col = 0 := by
-      have hi0 : col % params.segmentLength = 0 := Nat.eq_zero_of_not_pos hi
-      have hs0' : col / params.segmentLength = 0 := Nat.eq_zero_of_not_pos hs0
-      rw [hs0', hi0, Nat.mul_zero, Nat.add_zero] at hdm_c1
-      exact hdm_c1.symm
-    obtain ⟨hd_p, hm_p⟩ := div_mod_pred_of_mod_zero hqpos hcol0
-    have hq_eq : params.laneLength - 1 + 1 = 4 * params.segmentLength := by omega
-    obtain ⟨hd_s, hm_s⟩ := div_mod_pred_of_mod_zero hseg (by rw [hq_eq]; exact Nat.mul_mod_left 4 _)
-    rw [hq_eq, Nat.mul_div_cancel 4 hseg] at hd_s
-    simp only [hd_p, hm_p, hd_s, hm_s]
+    have hpmul : ((pos + 1) / params.laneLength - 1) * params.laneLength + params.laneLength =
+        (pos + 1) / params.laneLength * params.laneLength := by
+      rw [← Nat.succ_mul]; congr 1; omega
+    exact laneStepVertex_eq_argon2BlockVertex hval _ _ hl _ _ (by omega)
 
 /-- Consecutive blocks along any lane (`pos ≥ 1`) are connected by a direct edge in
 `argon2MemoryDAG`. -/
@@ -966,7 +910,7 @@ theorem laneStepVertex_edge {params : Argon2Params} (hval : params.Valid)
 
 /-- Sequential chain along lane `lane` from step `1` (`(0, lane, 1)`) through `(t-1, lane, q-1)`
 and ending at `argon2FinalSink`, having exact length `t * q`. -/
-@[expose] def argon2LaneChain {params : Argon2Params} (hval : params.Valid)
+def argon2LaneChain {params : Argon2Params} (hval : params.Valid)
     {lane : ℕ} (hl : lane < params.lanes) : List (Fin (argon2DAGSize params)) :=
   (List.ofFn (n := params.passes * params.laneLength - 1) fun i =>
     laneStepVertex hval hl (i.val + 1) (by
@@ -997,21 +941,12 @@ private theorem laneStepVertex_last {params : Argon2Params} (hval : params.Valid
         (idx := params.segmentLength - 1)
         (by have := hval.passes_pos; omega) (by decide) hl
         (by have := hval.two_le_segmentLength; omega) := by
-  have hseg : 0 < params.segmentLength := by have := hval.two_le_segmentLength; omega
-  have hq : params.laneLength = 4 * params.segmentLength :=
-    params.laneLength_eq_four_mul_segmentLength hval.lanes_pos
-  have hqpos : 0 < params.laneLength := by omega
-  have htot_eq : params.passes * params.laneLength - 1 + 1 = params.passes * params.laneLength := by
-    omega
-  obtain ⟨hd_p, hm_p⟩ := div_mod_pred_of_mod_zero hqpos
-    (by rw [htot_eq]; exact Nat.mul_mod_left _ _)
-  rw [htot_eq, Nat.mul_div_cancel params.passes hqpos] at hd_p
-  have hq_eq : params.laneLength - 1 + 1 = 4 * params.segmentLength := by omega
-  obtain ⟨hd_s, hm_s⟩ := div_mod_pred_of_mod_zero hseg (by rw [hq_eq]; exact Nat.mul_mod_left 4 _)
-  rw [hq_eq, Nat.mul_div_cancel 4 hseg] at hd_s
-  apply Fin.ext
-  dsimp only [laneStepVertex, argon2BlockVertex]
-  simp [hd_p, hm_p, hd_s, hm_s]
+  have hseg := hval.two_le_segmentLength
+  have hq := params.laneLength_eq_four_mul_segmentLength hval.lanes_pos
+  have hpmul : (params.passes - 1) * params.laneLength + params.laneLength =
+      params.passes * params.laneLength := by
+    rw [← Nat.succ_mul]; congr 1; have := hval.passes_pos; omega
+  exact laneStepVertex_eq_argon2BlockVertex hval _ _ hl _ hlt (by omega)
 
 /-- Element `i < t * q - 1` of `argon2LaneChain` is `laneStepVertex hval hl (i + 1)`. -/
 private theorem argon2LaneChain_getElem_lt {params : Argon2Params} (hval : params.Valid)
@@ -1107,30 +1042,18 @@ private theorem laneStepVertex_zero_reaches_finalSink {params : Argon2Params} (h
     (argon2MemoryDAG params hval refFn href).Reaches
       (laneStepVertex hval hl 0 h0) (argon2FinalSink params) := by
   have hseg : 0 < params.segmentLength := by have := hval.two_le_segmentLength; omega
-  have hq : params.laneLength = 4 * params.segmentLength :=
-    params.laneLength_eq_four_mul_segmentLength hval.lanes_pos
-  have hv0 : laneStepVertex hval hl 0 h0 =
-      argon2BlockVertex hval (pass := 0) (slice := 0) (lane := lane) (idx := 0)
-        (by omega) (by decide) hl hseg := by
-    apply Fin.ext
-    dsimp only [laneStepVertex, argon2BlockVertex]
-    simp only [Nat.zero_div, Nat.zero_mod]
+  have hqpos : 0 < params.laneLength := by have := hval.eight_le_laneLength; omega
+  have hv0 := laneStepVertex_eq_argon2BlockVertex hval (pass := 0) (slice := 0) (idx := 0)
+    (by omega) (by decide) hl hseg h0 (by simp)
   have hedge := mem_argon2Parents_old hval href (pass := 1) (slice := 0) (lane := lane)
     (idx := 0) (by omega) (by decide) (by decide) hl hseg
   have hlt_q : params.laneLength < params.passes * params.laneLength := by
-    have : 1 * params.laneLength < params.passes * params.laneLength :=
-      Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
-    simpa using this
-  have hv1_eq : argon2BlockVertex hval (pass := 1) (slice := 0) (lane := lane) (idx := 0)
-      (by omega) (by decide) hl hseg =
-      laneStepVertex hval hl params.laneLength hlt_q := by
-    apply Fin.ext
-    dsimp only [laneStepVertex, argon2BlockVertex]
-    simp only [Nat.div_self (show 0 < params.laneLength by omega), Nat.mod_self,
-      Nat.zero_div, Nat.zero_mod]
+    simpa using Nat.mul_lt_mul_of_pos_right (show 1 < params.passes by omega) hqpos
+  have hv1 := laneStepVertex_eq_argon2BlockVertex hval (pass := 1) (slice := 0) (idx := 0)
+    (by omega) (by decide) hl hseg hlt_q (by simp)
   rw [hv0]
   exact Relation.ReflTransGen.head hedge
-    (hv1_eq ▸ laneStepVertex_reaches_finalSink hval href hl (by omega) hlt_q)
+    (hv1.symm ▸ laneStepVertex_reaches_finalSink hval href hl (by omega) hlt_q)
 
 /-- Every vertex in `argon2MemoryDAG` reaches `argon2FinalSink` whenever `2 ≤ params.passes`
 (since pass 1 overwrites every pass-0 block, including `B[i][0]`). -/
@@ -1148,44 +1071,28 @@ theorem argon2_reaches_finalSink {params : Argon2Params} (hval : params.Valid)
     set pass := v.val / seg / p / 4
     have hq : params.laneLength = 4 * seg :=
       params.laneLength_eq_four_mul_segmentLength hval.lanes_pos
+    have hmul_add_lt : ∀ {a b c d : ℕ}, a < b → c < d → a * d + c < b * d := by
+      intro a b c d hab hcd
+      have := Nat.mul_le_mul_right d hab
+      rw [Nat.succ_mul] at this
+      omega
     let pos := pass * params.laneLength + (slice * seg + idx)
-    have hcol_lt : slice * seg + idx < params.laneLength := by
-      have : (slice + 1) * seg ≤ 4 * seg := Nat.mul_le_mul_right seg hdec.2.1
-      rw [Nat.add_mul, Nat.one_mul] at this
-      omega
-    have hpos_lt : pos < params.passes * params.laneLength := by
-      have : (pass + 1) * params.laneLength ≤ params.passes * params.laneLength :=
-        Nat.mul_le_mul_right _ hdec.1
-      rw [Nat.add_mul, Nat.one_mul] at this
-      omega
+    have hcol_lt : slice * seg + idx < params.laneLength :=
+      hq ▸ hmul_add_lt hdec.2.1 hdec.2.2.2.1
+    have hpos_lt : pos < params.passes * params.laneLength :=
+      hmul_add_lt hdec.1 hcol_lt
     have hv_eq : v = laneStepVertex hval hdec.2.2.1 pos hpos_lt := by
-      apply Fin.ext
-      have hdiv_p : pos / params.laneLength = pass := mul_add_div_right_of_lt hcol_lt
-      have hmod_p : pos % params.laneLength = slice * seg + idx := by
-        dsimp only [pos]
-        rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hcol_lt]
-      have hdiv_s : (slice * seg + idx) / seg = slice := mul_add_div_right_of_lt hdec.2.2.2.1
-      have hmod_s : (slice * seg + idx) % seg = idx := by
-        rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hdec.2.2.2.1]
-      change v.val = argon2VertexVal params (pos / params.laneLength)
-        ((pos % params.laneLength) / seg) lane ((pos % params.laneLength) % seg)
-      rw [hdiv_p, hmod_p, hdiv_s, hmod_s]
-      exact hdec.2.2.2.2.symm
+      rw [laneStepVertex_eq_argon2BlockVertex hval hdec.1 hdec.2.1 hdec.2.2.1 hdec.2.2.2.1
+        hpos_lt rfl]
+      exact Fin.ext hdec.2.2.2.2.symm
     rw [hv_eq]
     by_cases hpos1 : 1 ≤ pos
     · exact laneStepVertex_reaches_finalSink hval href hdec.2.2.1 hpos1 hpos_lt
-    · have hpos0 : pos = 0 := by omega
-      have hv0 : laneStepVertex hval hdec.2.2.1 pos hpos_lt =
-          laneStepVertex hval hdec.2.2.1 0 (by omega) := by
-        congr 1
-      rw [hv0]
-      exact laneStepVertex_zero_reaches_finalSink hval href hp2 hdec.2.2.1 (by omega)
-  · have hveq : v = argon2FinalSink params := by
-      apply Fin.ext
-      have hvl := v.isLt
-      unfold argon2DAGSize at hvl
-      dsimp only [argon2FinalSink]
+    · convert laneStepVertex_zero_reaches_finalSink hval href hp2 hdec.2.2.1 (by omega)
       omega
+  · have hveq : v = argon2FinalSink params := by
+      have hvl : v.val < params.passes * params.memoryBlocks + 1 := v.isLt
+      exact Fin.ext (by dsimp only [argon2FinalSink]; omega)
     rw [hveq]
     exact .refl
 
@@ -1217,21 +1124,17 @@ theorem argon2_cmc_ge_total_blocks {params : Argon2Params} (hval : params.Valid)
   rw [Finset.card_univ, Fintype.card_fin] at h
   exact h
 
-/-- **Argon2 Depth-Robustness CMC Lower Bound (`(e + 1) * d` and `e * d`):**
-Whenever `argon2MemoryDAG` is `(e, d)`-depth-robust (with `2 ≤ params.passes`), EVERY parallel
-black pebbling `P` of Argon2 has `cumulativeMemoryComplexity P ≥ (e + 1) * d` (and `≥ e * d`). -/
+/-- **Argon2 Depth-Robustness CMC Lower Bound:**
+Whenever `argon2MemoryDAG` is `(e, d)`-depth-robust (with `2 ≤ params.passes`), every parallel
+black pebbling `P` of Argon2 satisfies `(e + 1) * d ≤ P.cumulativeMemoryComplexity`. -/
 theorem argon2_cmc_ge_of_depthRobust {params : Argon2Params} (hval : params.Valid)
     {refFn : ℕ → ℕ → ℕ → ℕ → RefTarget} (href : ValidRefSchedule params refFn)
     (hp2 : 2 ≤ params.passes) {e d : ℕ}
     (hdr : (argon2MemoryDAG params hval refFn href).IsDepthRobust e d)
     (P : ParallelPebbling (argon2MemoryDAG params hval refFn href) {argon2FinalSink params}) :
-    (e + 1) * d ≤ P.cumulativeMemoryComplexity ∧ e * d ≤ P.cumulativeMemoryComplexity := by
-  have hreach : ∀ v : Fin (argon2DAGSize params),
-      ∃ t ∈ ({argon2FinalSink params} : Finset _),
-        (argon2MemoryDAG params hval refFn href).Reaches v t :=
-    fun v => ⟨argon2FinalSink params, Finset.mem_singleton_self _,
-      argon2_reaches_finalSink hval href hp2 v⟩
-  exact ⟨cmc_ge_of_depthRobust_sharp P hdr hreach, cmc_ge_of_depthRobust P hdr hreach⟩
+    (e + 1) * d ≤ P.cumulativeMemoryComplexity :=
+  cmc_ge_of_depthRobust_sharp P hdr fun v =>
+    ⟨argon2FinalSink params, Finset.mem_singleton_self _, argon2_reaches_finalSink hval href hp2 v⟩
 
 /-- **Argon2i Depth-Robustness CMC Lower Bound Corollary:**
 Instantiation of `argon2_cmc_ge_of_depthRobust` directly on RFC 9106's data-independent
@@ -1240,8 +1143,10 @@ theorem argon2i_cmc_ge_of_depthRobust {params : Argon2Params} (hval : params.Val
     (hp2 : 2 ≤ params.passes) {e d : ℕ}
     (hdr : (argon2iMemoryDAG params hval).IsDepthRobust e d)
     (P : ParallelPebbling (argon2iMemoryDAG params hval) {argon2FinalSink params}) :
-    (e + 1) * d ≤ P.cumulativeMemoryComplexity ∧ e * d ≤ P.cumulativeMemoryComplexity :=
-  argon2_cmc_ge_of_depthRobust hval (validRefSchedule_dataIndependent hval) hp2 hdr P
+    (e + 1) * d ≤ P.cumulativeMemoryComplexity :=
+  argon2_cmc_ge_of_depthRobust (params := { params with variant := .argon2i }) hval
+    (validRefSchedule_dataIndependent (params := { params with variant := .argon2i }) hval)
+    hp2 hdr P
 
 /-! ### Non-Vacuity Witnesses (`completeDAG` and Concrete Argon2i DAG) -/
 

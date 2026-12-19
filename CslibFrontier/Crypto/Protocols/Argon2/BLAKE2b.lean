@@ -38,13 +38,11 @@ composition avoid intermediate array/vector conversions.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Argon2.le32Bytes_length`, `le64Bytes_length`, `NatState8.toBytes_length`:
-  exact byte lengths of little-endian encodings and chaining-state serialization.
 * `Cslib.Crypto.Protocols.Argon2.blake2b_length`: `blake2b` outputs `outLen` bytes when
   `outLen ≤ 64`.
 * `Cslib.Crypto.Protocols.Argon2.hPrime_le64_eq`: for `outLen ≤ 64`, `H'^T(A) = H^T(LE32(T) || A)`.
-* `Cslib.Crypto.Protocols.Argon2.hPrime_length`, `hPrime_1024_length`: `hPrime outLen input` always
-  outputs exactly `outLen` bytes.
+* `Cslib.Crypto.Protocols.Argon2.hPrime_length`: `hPrime outLen input` always outputs exactly
+  `outLen` bytes.
 
 ## References
 
@@ -387,8 +385,7 @@ theorem blake2b_length {outLen : ℕ} (h : outLen ≤ 64) (key input : List Byte
       prev.take 32 ++ hPrimeChain steps tailLen (blake2b 64 [] prev)
 
 /-- Length of `hPrimeChain` when `prev.length = 64` and `tailLen ≤ 64`. -/
-@[simp, scoped grind =]
-theorem hPrimeChain_length (steps : ℕ) {tailLen : ℕ} (htail : tailLen ≤ 64)
+private theorem hPrimeChain_length (steps : ℕ) {tailLen : ℕ} (htail : tailLen ≤ 64)
     {prev : List Byte} (hprev : prev.length = 64) :
     (hPrimeChain steps tailLen prev).length = 32 * (steps + 1) + tailLen := by
   induction steps generalizing prev with
@@ -434,11 +431,5 @@ theorem hPrime_length (outLen : ℕ) (input : List Byte) :
     have hr : 1 ≤ (outLen + 31) / 32 - 2 := by omega
     rw [hPrimeChain_length _ htail (blake2b_length (by decide) [] _)]
     omega
-
-/-- `hPrime 1024 input` (used to generate initial lane blocks `B[i][0]` and `B[i][1]`) always
-produces a 1024-byte block. -/
-theorem hPrime_1024_length (input : List Byte) :
-    (hPrime 1024 input).length = 1024 :=
-  hPrime_length 1024 input
 
 end Cslib.Crypto.Protocols.Argon2

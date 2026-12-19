@@ -644,9 +644,8 @@ are pre-filled by `H'_{1024}`), and `0` on all other segments. -/
 
 /-- Under valid parameters, `refAreaSize` is strictly positive and stays strictly within the
 eligible causal window. -/
-theorem refAreaSize_pos_and_le {params : Argon2Params} (hval : params.Valid)
-    {pass slice idx : ℕ} (hs : slice < 4) (hidx : idx < params.segmentLength)
-    (hstart : segmentStartIdx pass slice ≤ idx) (sameLane : Bool)
+private theorem refAreaSize_pos_and_le {params : Argon2Params} (hval : params.Valid)
+    {pass slice idx : ℕ} (hstart : segmentStartIdx pass slice ≤ idx) (sameLane : Bool)
     (h0 : pass = 0 → slice = 0 → sameLane = true) :
     1 ≤ refAreaSize params pass slice sameLane idx ∧
     (pass = 0 →
@@ -729,7 +728,7 @@ theorem mapIndices_causal_pass0 {params : Argon2Params} (hval : params.Valid)
   set sameLane := (refLane == lane)
   set areaSize := refAreaSize params 0 slice sameLane idx
   set zz := areaSize - 1 - (areaSize * ((j1 * j1) / 0x100000000)) / 0x100000000
-  have harea := refAreaSize_pos_and_le hval hs hidx hstart sameLane (by
+  have harea := refAreaSize_pos_and_le hval hstart sameLane (by
     intro _ hs0; subst hs0; simp [sameLane, refLane])
   have hzz : zz < areaSize := zz_lt_areaSize harea.1
   have hsp : refStartPos params 0 slice = 0 := rfl
@@ -783,7 +782,7 @@ private theorem wrap_mod_eq_sub_of_div_eq {seg slice zz : ℕ} (hseg : 0 < seg)
 current slice, it must lie in the same lane at a strictly earlier offset. -/
 theorem mapIndices_causal_pass_pos {params : Argon2Params} (hval : params.Valid)
     {pass slice lane idx j1 j2 : ℕ} (hppos : 0 < pass) (hs : slice < 4)
-    (hidx : idx < params.segmentLength) (hstart : segmentStartIdx pass slice ≤ idx) :
+    (hidx : idx < params.segmentLength) :
     let tgt := mapIndices params pass slice lane idx j1 j2
     tgt.col / params.segmentLength = slice →
       tgt.lane = lane ∧ tgt.col % params.segmentLength < idx := by
@@ -791,15 +790,16 @@ theorem mapIndices_causal_pass_pos {params : Argon2Params} (hval : params.Valid)
     Nat.lt_of_lt_of_le (by decide) hval.two_le_segmentLength
   have hq : params.laneLength = 4 * params.segmentLength :=
     params.laneLength_eq_four_mul_segmentLength hval.lanes_pos
+  have hp0 : (pass == 0) = false := beq_false_of_ne (by omega)
   dsimp only [mapIndices]
   set refLane := if (pass == 0 && slice == 0) then lane else j2 % params.lanes
   set sameLane := (refLane == lane)
   set areaSize := refAreaSize params pass slice sameLane idx
   set zz := areaSize - 1 - (areaSize * ((j1 * j1) / 0x100000000)) / 0x100000000
-  have harea := refAreaSize_pos_and_le hval hs hidx hstart sameLane (fun hp0 => by omega)
+  have harea := refAreaSize_pos_and_le hval (pass := pass) (slice := slice) (idx := idx)
+    (by simp [segmentStartIdx, hp0]) sameLane (fun hp0' => by omega)
   have hzz : zz < areaSize := zz_lt_areaSize harea.1
   have hbound := harea.2.2 hppos
-  have hp0 : (pass == 0) = false := beq_false_of_ne (by omega)
   have hsp : refStartPos params pass slice =
       if slice = 3 then 0 else (slice + 1) * params.segmentLength := by
     simp [refStartPos, hp0]
@@ -861,7 +861,7 @@ theorem mapIndices_causal {params : Argon2Params} (hval : params.Valid)
       tgt.col / params.segmentLength = slice →
         tgt.lane = lane ∧ tgt.col % params.segmentLength < idx) :=
   ⟨fun hp0 => hp0 ▸ mapIndices_causal_pass0 hval hs hidx (hp0 ▸ hstart),
-   fun hppos => mapIndices_causal_pass_pos hval hppos hs hidx hstart⟩
+   fun hppos => mapIndices_causal_pass_pos hval hppos hs hidx⟩
 
 /-! ### Memory-filling pass loop and finalization (RFC 9106 Section 3.2) -/
 
@@ -1110,7 +1110,8 @@ private theorem fillSegmentLoop_eq_traceSegmentLoop (params : Argon2Params) (pas
       exact ih (idx + 1) _ cache hcache
 
 /-- `fillSegment` computes the exact same memory state as `traceSegment`. -/
-theorem fillSegment_eq_traceSegment (params : Argon2Params) (pass slice lane : ℕ) (mem : Memory) :
+private theorem fillSegment_eq_traceSegment (params : Argon2Params) (pass slice lane : ℕ)
+    (mem : Memory) :
     fillSegment params pass slice lane mem = (traceSegment params pass slice lane mem).1 :=
   fillSegmentLoop_eq_traceSegmentLoop params pass slice lane _ _ mem ⟨0, Block.zero⟩ (Or.inl rfl)
 
@@ -1145,8 +1146,8 @@ theorem fillMemory_eq_trace (params : Argon2Params) (input : Argon2Input) :
 
 /-- Whenever a segment uses data-independent addressing, its emitted access trace equals the pure
 parameter-only `dataIndependentSegmentTrace` regardless of the memory contents `mem`. -/
-theorem traceSegmentLoop_snd_of_isDataIndependent {params : Argon2Params} {pass slice lane : ℕ}
-    (h : isDataIndependent params.variant pass slice = true)
+private theorem traceSegmentLoop_snd_of_isDataIndependent {params : Argon2Params}
+    {pass slice lane : ℕ} (h : isDataIndependent params.variant pass slice = true)
     (rem idx : ℕ) (mem : Memory) :
     (traceSegmentLoop params pass slice lane rem idx mem).2 =
       dataIndependentSegmentTrace params pass slice lane rem idx := by
@@ -1158,7 +1159,7 @@ theorem traceSegmentLoop_snd_of_isDataIndependent {params : Argon2Params} {pass 
 
 /-- Whenever a slice uses data-independent addressing, its emitted access trace equals the pure
 parameter-only `dataIndependentSliceTrace` regardless of the memory contents `mem`. -/
-theorem traceSliceLoop_snd_of_isDataIndependent {params : Argon2Params} {pass slice : ℕ}
+private theorem traceSliceLoop_snd_of_isDataIndependent {params : Argon2Params} {pass slice : ℕ}
     (h : isDataIndependent params.variant pass slice = true)
     (rem lane : ℕ) (mem : Memory) :
     (traceSliceLoop params pass slice rem lane mem).2 =
@@ -1171,7 +1172,7 @@ theorem traceSliceLoop_snd_of_isDataIndependent {params : Argon2Params} {pass sl
 
 /-- For `Argon2i`, the access trace of any pass equals `dataIndependentPassTrace`, independent of
 memory contents. -/
-theorem tracePass_snd_argon2i {params : Argon2Params} (hv : params.variant = .argon2i)
+private theorem tracePass_snd_argon2i {params : Argon2Params} (hv : params.variant = .argon2i)
     (pass : ℕ) (mem : Memory) :
     (tracePass params pass mem).2 = dataIndependentPassTrace params pass := by
   have hind : ∀ s, isDataIndependent params.variant pass s = true := by
