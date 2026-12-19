@@ -24,6 +24,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
@@ -107,8 +108,8 @@ Let `(V, P)` be a 3-round public-coin proof system for `L` with challenge length
   verifiers (with polynomially bounded auxiliary input) and plain uniform strict PPT distinguishers.
 * `Cslib.Crypto.Impossibilities.gkPolyHashVerifier`, `gkPolyHashDistinguisher`: the polynomial-time
   `m`-wise independent hash verifier and corresponding transcript-verification distinguisher.
-* `Cslib.Crypto.Impossibilities.gkSimChecked`, `gkDecider`, `gkCheatingProverAt`,
-  `gkUnqueriedProver`: the Goldreich–Krawczyk decider and cheating provers.
+* `Cslib.Crypto.Impossibilities.gkSimChecked`, `gkDecider`: the Goldreich–Krawczyk
+  lazy-challenge `BPP` decider and its checked oracle program.
 
 ## Main results
 
@@ -193,6 +194,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- Distribution of transcripts in the honest 3-round interaction between `V` and prover `P` on
 instance `x`: `P` sends `a`, `V` draws uniform `c` of length `V.chalLen |(enc x)|`, and `P` sends
 `z`. -/
+@[expose]
 noncomputable def honestTranscript (V : ThreeRoundVerifier enc) (x : α)
     (P : ThreeRoundProver) : PMF ThreeRoundTranscript :=
   P.firstMsg.bind fun p =>
@@ -201,12 +203,14 @@ noncomputable def honestTranscript (V : ThreeRoundVerifier enc) (x : α)
 
 /-- Boolean acceptance experiment (`Game`) of the honest verifier `V` interacting with `P`
 on `x`. -/
+@[expose]
 noncomputable def honestAccept (V : ThreeRoundVerifier enc) (x : α)
     (P : ThreeRoundProver) : Game :=
   (V.honestTranscript x P).map (V.verify x)
 
 /-- Real transcript distribution when prover `P` interacts with the deterministic malicious
 verifier returning challenge `f a` on first message `a`. -/
+@[expose]
 noncomputable def realTranscriptWith (P : ThreeRoundProver)
     (f : List Bool → List Bool) : PMF ThreeRoundTranscript :=
   P.firstMsg.bind fun p =>
@@ -214,6 +218,7 @@ noncomputable def realTranscriptWith (P : ThreeRoundProver)
 
 /-- Real distinguishing game for prover `P`, PPT distinguisher `D`, and deterministic challenge
 oracle `f`: generate a real transcript with `f`, then run `D` on the resulting transcript. -/
+@[expose]
 noncomputable def realDistinguishGame (P : ThreeRoundProver)
     (D : ThreeRoundTranscript → ProbComp Bool) (f : List Bool → List Bool) : Game :=
   (realTranscriptWith P f).bind fun tr => ProbComp.eval (D tr)
@@ -221,6 +226,7 @@ noncomputable def realDistinguishGame (P : ThreeRoundProver)
 /-- Simulated distinguishing game for black-box simulator `S`, PPT distinguisher `D`, and
 deterministic challenge oracle `f`: run `S` with oracle `f`, then run `D` on the output
 transcript. -/
+@[expose]
 noncomputable def simDistinguishGame
     (S : FunctionOracleComp Unit ThreeRoundTranscript)
     (D : ThreeRoundTranscript → ProbComp Bool) (f : List Bool → List Bool) : Game :=
@@ -229,6 +235,7 @@ noncomputable def simDistinguishGame
 /-- Canonical verifier-consistency oracle postprocessor: given `(x, tr)`, queries the challenge
 oracle on `tr.commit` (reading `V.chalLen |(enc x)|` bits) to get `c`, and accepts iff
 `V.verify x tr && decide (tr.challenge = c)`. -/
+@[expose]
 def verifyOracleDistinguisher (V : ThreeRoundVerifier enc) (x : α)
     (tr : ThreeRoundTranscript) : FunctionOracleComp Unit Bool := do
   let c ← List.take (V.chalLen (enc x).length) <$> ProbOracleComp.query ((), tr.commit)
@@ -265,6 +272,7 @@ structure ThreeRoundProof {α : Type} (enc : α ↪ List Bool) (L : Set α)
 p. 136): there exists a `Negligible` sequence `ε : ℕ → ℝ≥0` such that on every `x ∉ L`, every
 computationally unbounded cheating prover convinces `π.verifier` with probability at most
 `ε |(enc x)|`. -/
+@[expose]
 def ThreeRoundProof.NegligibleSoundness {α : Type} {enc : α ↪ List Bool} {L : Set α}
     {c : ℝ} {s : ℕ → ℝ} (π : ThreeRoundProof enc L c s) : Prop :=
   ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
@@ -289,6 +297,7 @@ PPT (`IsOraclePPTOn`) rather than expected polynomial time (expected-PPT simulat
 under `#5293`), and primary-source locator verification of the black-box zero-knowledge definition
 remains pending. Plausible: satisfied with zero advantage by `blackBoxZeroKnowledge_trivial` and
 unconditionally falsified on languages outside `BPP` (`not_blackBoxZeroKnowledge_nonBPP`). -/
+@[expose]
 def BlackBoxZeroKnowledge {α : Type} (enc : α ↪ List Bool) (L : Set α)
     (V : ThreeRoundVerifier enc) (prover : α → ThreeRoundProver) : Prop :=
   ∃ S : α → FunctionOracleComp Unit ThreeRoundTranscript,
@@ -313,6 +322,7 @@ def BlackBoxZeroKnowledge {α : Type} (enc : α ↪ List Bool) (L : Set α)
 
 /-- The oracle program run by `gkDecider`: execute the black-box simulator `S x` and then check
 both `V.verify x tr` and consistency of `tr.challenge` with the challenge oracle on `tr.commit`. -/
+@[expose]
 def gkSimChecked {α : Type} (enc : α ↪ List Bool) (V : ThreeRoundVerifier enc)
     (S : α → FunctionOracleComp Unit ThreeRoundTranscript) (x : α) :
     FunctionOracleComp Unit Bool :=
@@ -333,6 +343,17 @@ noncomputable def gkDecider {α : Type} (enc : α ↪ List Bool)
   Prod.fst <$> ((gkSimChecked enc V S x).runState fun req =>
     cachedSamplerOracle (fun _ => true) (BitString.sampleList (V.chalLen (enc x).length))
       req.2).run []
+
+/-- Semantic evaluation of `gkDecider`: runs `gkSimChecked enc V S x` against the lazy uniform
+challenge oracle `lazyChallengeHandler (BitString.uniformList (V.chalLen |(enc x)|))`. -/
+theorem eval_gkDecider_eq_runWith {α : Type} (enc : α ↪ List Bool)
+    (V : ThreeRoundVerifier enc) (S : α → FunctionOracleComp Unit ThreeRoundTranscript) (x : α) :
+    ProbComp.eval (gkDecider enc V S x) =
+      (ProbOracleComp.runWith
+          (lazyChallengeHandler (BitString.uniformList (V.chalLen (enc x).length)))
+          (gkSimChecked enc V S x) []).map Prod.fst := by
+  simp only [gkDecider, ProbComp.eval_map, ProbOracleComp.eval_runState,
+    eval_cachedSamplerOracle_true_eq_lazyChallengeHandler, BitString.eval_sampleList]
 
 /-- `gkDecider` is uniform strict PPT in `x`. -/
 theorem isPPTOn_gkDecider {α : Type} {enc : α ↪ List Bool}
@@ -361,6 +382,7 @@ inductive SplitResult (α : Type) where
 /-- Execute `prog` against `lazyChallengeHandler chalDist` until either `prog` halts or it makes
 a fresh cache-miss query when `cache.length = i`, at which point it pauses and returns that query,
 the current cache, and the continuation. -/
+@[expose]
 noncomputable def splitAtFresh {α : Type} (chalDist : PMF (List Bool)) (i : ℕ) :
     FunctionOracleComp Unit α → List (List Bool × List Bool) → PMF (SplitResult α)
   | .pure a, cache => PMF.pure (.done a cache)
@@ -375,6 +397,7 @@ noncomputable def splitAtFresh {α : Type} (chalDist : PMF (List Bool)) (i : ℕ
 
 /-- Resume a `SplitResult` by injecting challenge `cStar` into a paused execution (recording
 `(a, cStar)` in the cache) and running the continuation lazily to completion. -/
+@[expose]
 noncomputable def resumeSplit {α : Type} (chalDist : PMF (List Bool))
     (res : SplitResult α) (cStar : List Bool) :
     PMF (α × List (List Bool × List Bool)) :=
@@ -503,7 +526,7 @@ private theorem length_snd_of_mem_support_lazy {α : Type} (k : ℕ)
 /-- The `i`-th fresh-query cheating prover `P*_i`: runs `S` lazily up to its `(i + 1)`-th fresh
 query `a_i`, forwards `a_i` to the honest verifier, injects the honest verifier's challenge `c*`
 into `S`, resumes `S` lazily to get `tr`, and outputs `tr.response`. -/
-noncomputable def gkCheatingProverAt
+private noncomputable def gkCheatingProverAt
     (S : FunctionOracleComp Unit ThreeRoundTranscript) (chalLen i : ℕ) : ThreeRoundProver where
   State := SplitResult ThreeRoundTranscript
   firstMsg :=
@@ -514,7 +537,7 @@ noncomputable def gkCheatingProverAt
 
 /-- The unqueried-transcript cheating prover: runs `S` lazily to completion, sends `tr.commit`,
 and answers any honest verifier challenge with `tr.response`. -/
-noncomputable def gkUnqueriedProver
+private noncomputable def gkUnqueriedProver
     (S : FunctionOracleComp Unit ThreeRoundTranscript) (chalLen : ℕ) : ThreeRoundProver where
   State := ThreeRoundTranscript
   firstMsg :=
@@ -531,26 +554,9 @@ private structure SplitTrace where
   tr : ThreeRoundTranscript
   cache : List (List Bool × List Bool)
 
-/-- Monotonicity of Boolean acceptance probability under a pointwise implication on the support of
-a common distribution `μ`. -/
-private theorem prob_map_le_of_support {γ : Type} (μ : PMF γ) (p q : γ → Bool)
-    (h : ∀ g ∈ μ.support, p g = true → q g = true) :
-    Pr[μ.map p] ≤ Pr[μ.map q] := by
-  have hle : (μ.map p) true ≤ (μ.map q) true := by
-    simp only [PMF.map_apply]
-    refine tsum_le_tsum fun g => ?_
-    by_cases hg : g ∈ μ.support
-    · by_cases hp : p g = true
-      · simp [hp, h g hg hp]
-      · simp [Bool.eq_false_iff.mpr hp]
-    · have h0 : μ g = 0 := by simpa [PMF.mem_support_iff] using hg
-      simp [h0]
-  ennreal_to_real at hle
-  exact hle
-
 /-- Unfolding `ProbComp.eval (gkDecider enc V S x)` into a lazy run of `S x` followed by the
 final cache lookup / fresh-challenge consistency check. -/
-private theorem eval_gkDecider_eq_bind {α : Type} (enc : α ↪ List Bool)
+theorem eval_gkDecider_eq_bind {α : Type} (enc : α ↪ List Bool)
     (V : ThreeRoundVerifier enc) (S : α → FunctionOracleComp Unit ThreeRoundTranscript) (x : α) :
     ProbComp.eval (gkDecider enc V S x) =
       (ProbOracleComp.runWith
@@ -562,9 +568,8 @@ private theorem eval_gkDecider_eq_bind {α : Type} (enc : α ↪ List Bool)
         | none =>
             (BitString.uniformList (V.chalLen (enc x).length)).map fun c =>
               V.verify x tr && decide (tr.challenge = c.take (V.chalLen (enc x).length)) := by
-  simp only [gkDecider, gkSimChecked, ThreeRoundVerifier.verifyOracleDistinguisher,
-    ProbComp.eval_map, ProbOracleComp.eval_runState,
-    eval_cachedSamplerOracle_true_eq_lazyChallengeHandler, BitString.eval_sampleList,
+  rw [eval_gkDecider_eq_runWith]
+  simp only [gkSimChecked, ThreeRoundVerifier.verifyOracleDistinguisher,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun ⟨tr, cache⟩ => ?_)
@@ -604,47 +609,35 @@ private theorem prob_queried_at_le_cheatingProverAt {α : Type} (enc : α ↪ Li
       gkCheatingProverAt, joint, chalDist, PMF.map_bind, PMF.bind_map, PMF.map_comp,
       Function.comp_def]
   rw [hlhs, hrhs]
-  refine prob_map_le_of_support joint _ _ fun t hmem hp => ?_
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
-  supp_cases hmem [joint] with ⟨res', hres', cStar', _, ⟨tr', cache''⟩, hresum, rfl⟩
-  have hinv := mem_support_splitAtFresh chalDist i S [] (Nat.zero_le i) hres'
-  cases res' with
-  | done out cache_done =>
-    have hlen := hinv.1 out cache_done rfl
-    simp only [resumeSplit] at hresum
-    supp_cases hresum
-    rw [List.getElem?_eq_none (by simp; omega)] at hp
-    exact nomatch hp.2
-  | paused a cache_mid cont =>
-    have hlen := hinv.2 a cache_mid cont rfl
-    obtain ⟨extra, hextra⟩ := cache_prefix_of_mem_support_lazy chalDist (cont cStar')
-      ((a, cStar') :: cache_mid) hresum
-    have hget : cache''.reverse[i]? = some (a, cStar') := by
-      rw [hextra, List.reverse_cons, List.append_assoc,
-        List.getElem?_append_right (by simp [hlen]), List.length_reverse, hlen, Nat.sub_self]
-      rfl
-    have hpair := Option.some.inj (hget.symm.trans hp.2)
-    cases tr'
-    simp_all
-
-/-- Union bound over `Fin q` for a finite family of Boolean predicates on a distribution `μ`
-via `PMF.toOuterMeasure` and `MeasureTheory.measure_iUnion_fintype_le`. -/
-private theorem prob_map_le_sum_fin {γ : Type} (μ : PMF γ) (q : ℕ) (p : γ → Bool)
-    (e : Fin q → γ → Bool)
-    (h : ∀ g ∈ μ.support, p g = true → ∃ i : Fin q, e i g = true) :
-    Pr[μ.map p] ≤ ∑ i : Fin q, Pr[μ.map (e i)] := by
-  have hle : (μ.map p) true ≤ ∑ i : Fin q, (μ.map (e i)) true := by
-    simp only [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    refine le_trans ?_ (MeasureTheory.measure_iUnion_fintype_le μ.toOuterMeasure _)
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun g => ?_
-    by_cases hg : g ∈ μ.support
-    · by_cases hp : p g = true
-      · obtain ⟨i, hi⟩ := h g hg hp
-        rw [Set.indicator_of_mem (by simpa using hp),
-          Set.indicator_of_mem (Set.mem_iUnion.mpr ⟨i, by simpa using hi⟩)]
-      · simp [Set.indicator, hp]
-    · simp [Set.indicator, (PMF.apply_eq_zero_iff μ g).mpr hg]
+  have hle :
+      (joint.map fun t =>
+          V.verify x t.tr && decide (t.cache.reverse[i]? = some (t.tr.commit, t.tr.challenge)))
+        true ≤
+      (joint.map fun t =>
+          V.verify x ⟨match t.res with | .paused a _ _ => a | .done _ _ => [],
+            t.cStar, t.tr.response⟩) true := by
+    refine PMF.map_true_mono joint fun t hmem hp => ?_
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    supp_cases hmem [joint] with ⟨res', hres', cStar', _, ⟨tr', cache''⟩, hresum, rfl⟩
+    have hinv := mem_support_splitAtFresh chalDist i S [] (Nat.zero_le i) hres'
+    cases res' with
+    | done out cache_done =>
+      have hlen := hinv.1 out cache_done rfl
+      simp only [resumeSplit] at hresum
+      supp_cases hresum
+      rw [List.getElem?_eq_none (by simp; omega)] at hp
+      exact nomatch hp.2
+    | paused a cache_mid cont =>
+      have hlen := hinv.2 a cache_mid cont rfl
+      obtain ⟨extra, hextra⟩ := cache_prefix_of_mem_support_lazy chalDist (cont cStar')
+        ((a, cStar') :: cache_mid) hresum
+      have hget : cache''.reverse[i]? = some (a, cStar') := by
+        rw [hextra, List.reverse_cons, List.append_assoc,
+          List.getElem?_append_right (by simp [hlen]), List.length_reverse, hlen, Nat.sub_self]
+        rfl
+      have hpair := Option.some.inj (hget.symm.trans hp.2)
+      cases tr'
+      simp_all
   ennreal_to_real at hle
   exact hle
 
@@ -716,22 +709,31 @@ private theorem prob_queried_le_sum_cheatingProverAt {α : Type} (enc : α ↪ L
       ∑ i : Fin q,
         Pr[V.honestAccept x (gkCheatingProverAt S (V.chalLen (enc x).length) i.val)] := by
   intro chalDist runS
-  refine (prob_map_le_sum_fin runS q _
-      (fun (i : Fin q) p =>
-        V.verify x p.1 && decide (p.2.reverse[i.val]? = some (p.1.commit, p.1.challenge)))
-      fun ⟨tr, cache⟩ hmem hp => ?_).trans
+  have hsum :
+      (runS.map fun p =>
+          match p.2.lookup p.1.commit with
+          | some c => V.verify x p.1 && decide (p.1.challenge = c)
+          | none => false) true ≤
+        ∑ i : Fin q,
+          (runS.map fun p =>
+            V.verify x p.1 &&
+              decide (p.2.reverse[i.val]? = some (p.1.commit, p.1.challenge))) true := by
+    refine PMF.map_true_le_sum runS Finset.univ fun ⟨tr, cache⟩ hmem hp => ?_
+    cases hlook : cache.lookup tr.commit with
+    | none => simp [hlook] at hp
+    | some c =>
+      simp only [hlook, Bool.and_eq_true, decide_eq_true_eq] at hp
+      obtain ⟨hver, rfl⟩ := hp
+      have hlen : cache.length ≤ q := length_le_of_mem_runState_cachedSamplerOracle hQ (by
+        rwa [ProbOracleComp.eval_runState, eval_cachedSamplerOracle_true_eq_lazyChallengeHandler,
+          BitString.eval_sampleList])
+      obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp
+        (List.mem_reverse.mpr (List.mem_of_lookup_eq_some hlook))
+      exact ⟨⟨i, by simp at hi; omega⟩, Finset.mem_univ _,
+        by simp [hver, List.getElem?_eq_getElem hi, hget]⟩
+  ennreal_to_real at hsum
+  exact hsum.trans
     (Finset.sum_le_sum fun i _ => prob_queried_at_le_cheatingProverAt enc V S x i.val)
-  cases hlook : cache.lookup tr.commit with
-  | none => simp [hlook] at hp
-  | some c =>
-    simp only [hlook, Bool.and_eq_true, decide_eq_true_eq] at hp
-    obtain ⟨hver, rfl⟩ := hp
-    have hlen : cache.length ≤ q := length_le_of_mem_runState_cachedSamplerOracle hQ (by
-      rwa [ProbOracleComp.eval_runState, eval_cachedSamplerOracle_true_eq_lazyChallengeHandler,
-        BitString.eval_sampleList])
-    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp
-      (List.mem_reverse.mpr (List.mem_of_lookup_eq_some hlook))
-    exact ⟨⟨i, by simp at hi; omega⟩, by simp [hver, List.getElem?_eq_getElem hi, hget]⟩
 
 /-- The unqueried-commitment acceptance probability is at most `1 / 2 ^ chalLen |(enc x)|`. -/
 private theorem prob_unqueried_le_inv_card {α : Type} (enc : α ↪ List Bool)
@@ -759,19 +761,15 @@ private theorem prob_unqueried_le_inv_card {α : Type} (enc : α ↪ List Bool)
           cases cache.lookup tr.commit with
           | some _ => simp
           | none =>
-            rw [PMF.map_apply]
             have hstep1 :
-                (∑' c, @ite ENNReal (true = (V.verify x tr && decide (tr.challenge = c)))
-                    (Classical.propDecidable _) (chalDist c) 0) ≤
-                  ∑' c, if tr.challenge = c then chalDist c else 0 :=
-              tsum_le_tsum fun c => by
-                by_cases h : tr.challenge = c
-                · rw [ite_eq_left h]
-                  split_ifs <;> simp
-                · simp [h]
-            have hstep2 : (∑' c, if tr.challenge = c then chalDist c else 0) =
+                (chalDist.map fun c => V.verify x tr && decide (tr.challenge = c)) true ≤
+                  (chalDist.map fun c => decide (tr.challenge = c)) true :=
+              PMF.map_true_mono chalDist fun c _ h => by
+                simp only [Bool.and_eq_true] at h
+                exact h.2
+            have hstep2 : (chalDist.map fun c => decide (tr.challenge = c)) true =
                 chalDist tr.challenge := by
-              rw [tsum_eq_single tr.challenge] <;> simp
+              rw [PMF.map_apply, tsum_eq_single tr.challenge] <;> simp
             exact (hstep1.trans_eq hstep2).trans (by
               simpa only [one_div] using
                 BitString.uniformList_apply_le (V.chalLen (enc x).length) tr.challenge)
@@ -816,14 +814,22 @@ private theorem prob_unqueried_le_unqueriedProver {α : Type} (enc : α ↪ List
       PMF.map_comp, Function.comp_def]
     rfl
   rw [hlhs, hrhs]
-  refine prob_map_le_of_support joint _ _ fun ⟨⟨tr, cache⟩, c⟩ _ hp => ?_
-  cases hlook : cache.lookup tr.commit with
-  | some _ => simp [hlook] at hp
-  | none =>
-    simp only [hlook, Bool.and_eq_true, decide_eq_true_eq] at hp
-    obtain ⟨hver, hceq⟩ := hp
-    cases tr
-    simp_all
+  have hle :
+      (joint.map fun q =>
+          match q.1.2.lookup q.1.1.commit with
+          | some _ => false
+          | none => V.verify x q.1.1 && decide (q.1.1.challenge = q.2)) true ≤
+      (joint.map fun q => V.verify x ⟨q.1.1.commit, q.2, q.1.1.response⟩) true := by
+    refine PMF.map_true_mono joint fun ⟨⟨tr, cache⟩, c⟩ _ hp => ?_
+    cases hlook : cache.lookup tr.commit with
+    | some _ => simp [hlook] at hp
+    | none =>
+      simp only [hlook, Bool.and_eq_true, decide_eq_true_eq] at hp
+      obtain ⟨hver, hceq⟩ := hp
+      cases tr
+      simp_all
+  ennreal_to_real at hle
+  exact hle
 
 /-- **Concrete Goldreich–Krawczyk soundness bound (`q · s + 1 / |Challenge|`)**:
 if `x ∉ L` and `(S x).IsQueryBounded q`, then
@@ -868,6 +874,7 @@ theorem gkDecider_soundness_le_succ_mul {α : Type} {enc : α ↪ List Bool} {L 
 
 /-- Uniform deterministic polynomial-time keyed cheating verifier evaluating the polynomial hash
 keyed by `aux` and emitting `V.chalLen |(enc x)|` challenge bits. -/
+@[expose]
 def gkPolyHashVerifier {α : Type} {enc : α ↪ List Bool}
     (V : ThreeRoundVerifier enc) (x : α) (aux a : List Bool) : List Bool :=
   evalPolyHashBits (V.chalLen (enc x).length) aux a
@@ -890,6 +897,7 @@ theorem computableInPolyTime_gkPolyHashVerifier {α : Type} {enc : α ↪ List B
 
 /-- Plain PPT distinguisher checking both `V.verify x tr` and consistency of `tr.challenge` with
 `gkPolyHashVerifier V x aux tr.commit` (no oracle access required). -/
+@[expose]
 def gkPolyHashDistinguisher {α : Type} {enc : α ↪ List Bool}
     (V : ThreeRoundVerifier enc) (x : α) (aux : List Bool) (tr : ThreeRoundTranscript) :
     ProbComp Bool :=
@@ -981,12 +989,7 @@ private theorem advantage_polyHash_sim_avg_gkDecider_le {α : Type} {enc : α �
         (gkSimChecked enc V S x) []).map Prod.fst := by
     simp only [hsim_step]
     exact evalWithChallengeOracle_polynomialHash_eq_lazyChallenge hp (gkSimChecked enc V S x) hQ hL
-  have hdec : ProbComp.eval (gkDecider enc V S x) =
-      (ProbOracleComp.runWith (lazyChallengeHandler (BitString.uniformList k))
-        (gkSimChecked enc V S x) []).map Prod.fst := by
-    simp only [gkDecider, ProbComp.eval_map, ProbOracleComp.eval_runState, k,
-      eval_cachedSamplerOracle_true_eq_lazyChallengeHandler, BitString.eval_sampleList]
-  rw [hsim, hdec]
+  rw [hsim, eval_gkDecider_eq_runWith]
   exact advantage_runWith_lazyChallenge_zmod_le (gkSimChecked enc V S x) hQ []
 
 /-- **Concrete Goldreich–Krawczyk polynomial-hash completeness reduction**: for any `m`-query-
@@ -1355,22 +1358,34 @@ private example (k : ℕ) (x : List Bool) :
   rw [heval, hmap]
   simp [one_div]
 
-/-- Negative witness: there exists a 3-round verifier with challenge length `k` that accepts
-`[false] ∉ { w | w.headD false = true }` with probability `1`, falsifying soundness `≤ s` for every
-`s < 1` and falsifying `ThreeRoundProof.NegligibleSoundness`. -/
-theorem not_threeRoundSound_alwaysAccept (k : ℕ) {s : ℝ} (hs : s < 1) :
-    ∃ V : ThreeRoundVerifier encBits,
-      (∀ n, V.chalLen n = k) ∧
-        ¬ ∀ x ∉ ({ w : List Bool | w.headD false = true }), ∀ P : ThreeRoundProver,
-          Pr[V.honestAccept x P] ≤ s := by
-  refine ⟨alwaysAcceptThreeRoundVerifier k, fun _ => rfl, fun h => ?_⟩
-  have h1 := h [false] (by simp) trivialThreeRoundProver
-  have hacc :
-      Pr[(alwaysAcceptThreeRoundVerifier k).honestAccept [false] trivialThreeRoundProver] = 1 := by
-    simp only [ThreeRoundVerifier.honestAccept, ThreeRoundVerifier.honestTranscript,
-      alwaysAcceptThreeRoundVerifier, trivialThreeRoundProver, PMF.map_bind, PMF.pure_bind,
-      PMF.map_comp, Function.comp_def]
-    simp [PMF.bind_const]
+/-- Unconditional falsification of `ThreeRoundProof.NegligibleSoundness`: for any challenge length
+`k`, the always-accepting verifier accepts every non-member `List.replicate (n + 1) false` of
+`{ w | w.headD false = true }` with probability `1`, directly refuting `π.NegligibleSoundness`. -/
+theorem not_negligibleSoundness_alwaysAccept (k : ℕ) :
+    ∃ (L : Set (List Bool)) (s : ℕ → ℝ) (π : ThreeRoundProof encBits L 1 s),
+      (∀ n, π.verifier.chalLen n = k) ∧ ¬ π.NegligibleSoundness := by
+  let L : Set (List Bool) := { w : List Bool | w.headD false = true }
+  have hacc : ∀ x : List Bool,
+      Pr[(alwaysAcceptThreeRoundVerifier k).honestAccept x trivialThreeRoundProver] = 1 :=
+    fun x => by
+      simp only [ThreeRoundVerifier.honestAccept, ThreeRoundVerifier.honestTranscript,
+        alwaysAcceptThreeRoundVerifier, trivialThreeRoundProver, PMF.map_bind, PMF.pure_bind,
+        PMF.map_comp, Function.comp_def]
+      simp [PMF.bind_const]
+  let π : ThreeRoundProof encBits L 1 (fun _ => 1) :=
+    { verifier := alwaysAcceptThreeRoundVerifier k
+      prover := fun _ => trivialThreeRoundProver
+      complete := fun x _ => (hacc x).ge
+      sound := fun x _ P => PMF.toReal_apply_le_one _ _ }
+  refine ⟨L, fun _ => 1, π, fun _ => rfl, fun ⟨ε, hneg, hbound⟩ => ?_⟩
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp
+    (hneg.eventually_le_inv_polynomial (p := fun _ => 2) (PolynomiallyBounded.const 2)
+      (fun _ => by norm_num))
+  have hb := hbound (List.replicate (N + 1) false) (by simp [L, List.replicate_succ])
+    trivialThreeRoundProver
+  rw [hacc, encBits_apply, List.length_replicate] at hb
+  have hle := hN (N + 1) (Nat.le_succ N)
+  norm_num at hle
   linarith
 
 /-- Unconditional falsification of `BlackBoxZeroKnowledge`: for any language `L ∉ BPP encBits`,

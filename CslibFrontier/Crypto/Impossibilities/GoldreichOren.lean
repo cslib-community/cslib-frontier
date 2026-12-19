@@ -165,6 +165,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 /-- Embed a 2-round verifier as a single-query `FunctionOracleComp Unit Bool` verifier in the
 sense of `Cslib.Complexity.IP`. -/
+@[expose]
 def toOracleVerifier (V : TwoRoundVerifier enc) (x : α) :
     FunctionOracleComp Unit Bool := do
   let out ← ProbOracleComp.sample (V.firstRound x)
@@ -182,6 +183,7 @@ theorem isOraclePPT_toOracleVerifier (V : TwoRoundVerifier enc) :
 
 /-- Acceptance Boolean experiment (`Game`) of a 2-round verifier `V` interacting with an
 arbitrary stateful prover `P : Prover Unit` on instance `x`. -/
+@[expose]
 noncomputable def runAccept (V : TwoRoundVerifier enc) (x : α)
     (P : Prover Unit) : Game :=
   (P.run (V.toOracleVerifier x) P.init).map Prod.fst
@@ -256,6 +258,7 @@ arbitrary, unbounded auxiliary input `z : List Bool`, and every inverse-polynomi
 the distinguishing advantage between `zkRealView (prover x) (Vstar x z)` and `ProbComp.eval (S x z)`
 is eventually at most `1 / (|(enc x)| + 1) ^ k` across all `x ∈ L` and all `z : List Bool`.
 Expected-polynomial-time simulators (as in [GoldreichOren1994]) remain open under `#5293`. -/
+@[expose]
 def AuxInputZeroKnowledge {α : Type} (enc : α ↪ List Bool) (L : Set α)
     (prover : α → Prover Unit) : Prop :=
   ∀ Vstar : α → List Bool → FunctionOracleComp Unit (List Bool),
@@ -278,6 +281,7 @@ def AuxInputZeroKnowledge {α : Type} (enc : α ↪ List Bool) (L : Set α)
 input `z` to `2 * msgCap |(enc x)| + 1` bits, extracts the self-delimited first message
 `undelimit (...)`, sends it to the prover, and returns the prover's reply truncated to
 `V.respBound |(enc x)|`. -/
+@[expose]
 def goAuxVerifier {α : Type} (enc : α ↪ List Bool) (V : TwoRoundVerifier enc)
     (msgCap : ℕ → ℕ) (x : α) (z : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take (V.respBound (enc x).length) <$>
@@ -306,6 +310,7 @@ theorem isOraclePPTWithAux_goAuxVerifier {α : Type} {enc : α ↪ List Bool}
 /-- Goldreich–Oren distinguisher: recovers the honest verifier's private state `st` stored past
 the `2 * padBound |(enc x)| + 1`-bit padding prefix of `z` (reading at most `stCap |(enc x)|`
 bits), and evaluates `V.decide x st (view.take (V.respBound |(enc x)|))`. -/
+@[expose]
 def goDistinguisher {α : Type} (enc : α ↪ List Bool) (V : TwoRoundVerifier enc)
     (padBound stCap : ℕ → ℕ) (x : α) (z view : List Bool) : ProbComp Bool :=
   let padLen := 2 * padBound (enc x).length + 1
@@ -345,6 +350,7 @@ theorem isPPTWithAux_goDistinguisher {α : Type} {enc : α ↪ List Bool}
 /-- The Goldreich–Oren uniform PPT decider: runs `out ← V.firstRound x`, runs the simulator `S`
 on the padded first message `padWord (padBound |(enc x)|) out.msg` (without revealing `out.state`),
 and evaluates `V.decide x out.state (resp.take (V.respBound |(enc x)|))`. -/
+@[expose]
 def goDecider {α : Type} (enc : α ↪ List Bool) (V : TwoRoundVerifier enc)
     (S : α → List Bool → ProbComp (List Bool)) (padBound : ℕ → ℕ) (x : α) : ProbComp Bool := do
   let out ← V.firstRound x
@@ -371,6 +377,7 @@ theorem isPPTOn_goDecider {α : Type} {enc : α ↪ List Bool}
 /-- The Goldreich–Oren cheating prover: on any verifier message `msg`, runs the simulator `S` on
 the padded message `padWord (padBound |(enc x)|) msg` (never seeing the verifier's private state)
 and sends the output as its reply. -/
+@[expose]
 noncomputable def goCheatingProver {α : Type} (enc : α ↪ List Bool)
     (S : α → List Bool → ProbComp (List Bool)) (padBound : ℕ → ℕ) (x : α) : Prover Unit where
   State := Unit

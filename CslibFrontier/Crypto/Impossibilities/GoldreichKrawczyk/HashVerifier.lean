@@ -211,18 +211,6 @@ private theorem evalPolyHashBits_encodePolyHashKey {p m : ℕ} [NeZero p] (chalL
   change BitString.lowBits chalLen r = _
   rw [← hr_cast, ZMod.val_natCast_of_lt hr_lt]
 
-private theorem length_encList_encNat_le (l : List ℕ) {B : ℕ}
-    (hB : ∀ x ∈ l, (encNat x).length ≤ B) :
-    (encList encNat l).length ≤ l.length * (2 * B + 1) := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-    have hx : (encNat x).length ≤ B := hB x (List.mem_cons_self ..)
-    have hxs : (encList encNat xs).length ≤ xs.length * (2 * B + 1) :=
-      ih fun y hy => hB y (List.mem_cons_of_mem _ hy)
-    simp only [encList_cons, List.length_append, length_delimit, List.length_cons]
-    nlinarith
-
 /-- Polynomial length bound on `encodePolyHashKey c` whenever `p ≤ 2 ^ (M + 1)`. -/
 theorem length_encodePolyHashKey_le {p m M : ℕ} [NeZero p] (hp : p ≤ 2 ^ (M + 1))
     (c : Fin m → ZMod p) :
@@ -232,7 +220,7 @@ theorem length_encodePolyHashKey_le {p m M : ℕ} [NeZero p] (hp : p ≤ 2 ^ (M 
   have hp_len : (encNat p).length ≤ M + 2 := length_encNat_le_of_lt_two_pow hp_lt
   have hlist_len : (encList encNat (List.ofFn fun i : Fin m => (c i).val)).length ≤
       m * (2 * (M + 2) + 1) := by
-    have h := length_encList_encNat_le (List.ofFn fun i : Fin m => (c i).val) (B := M + 2)
+    have h := length_encList_le encNat (List.ofFn fun i : Fin m => (c i).val) (b := M + 2)
       fun x hx => by
         obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
         exact length_encNat_le_of_lt_two_pow ((ZMod.val_lt (c i)).trans hp_lt)
