@@ -17,8 +17,9 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 `Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le` bounds the advantage of
 every test on `N` independent masked traces by `√(exp (N · residualCost R ε σsq) - 1) / 2`, where
 `R` bounds the trace's deviation from its mean (`R ≥ ∑ i, |A i|` over the leakage components) and
-`ε` the mean shift between two secrets (`ε ≥ ∑ i, 2 |A i| τ i` with `τ i` the total variation of
-component `i`'s marginals; `τ i = 0` for an exact component). This file turns that bound into a
+`ε` the mean shift between two secrets (`ε ≥ ∑ i, 2 |Z i| τ i`, with `Z i` bounding component `i`'s
+distance from a fixed centre and `τ i` the total variation of its marginals; `τ i = 0` for an
+exact component). This file turns that bound into a
 kernel-decidable check on rational inputs.
 
 * `Cslib.Probability.coshUpper D r y` bounds `cosh y` from above through `Real.expUpper`.
@@ -32,9 +33,9 @@ kernel-decidable check on rational inputs.
   traces has advantage at most `t`
   (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk`).
 
-With `n` components of equal amplitude bound `A` and total variation `τ i` summing to `T`, the
-inputs are `R = n A` and `ε = 2 A T`. The check is evaluated by `decide +kernel`; the grid scale
-`D` (a power of two) and the number `r` of squarings set the precision of `Real.expUpper`.
+With `n` components, each within `a` of a fixed centre, and total variations `τ i` summing to `T`,
+the inputs are `R = 2 n a` and `ε = 2 a T`. The check is evaluated by `decide +kernel`; the grid
+scale `D` (a power of two) and the number `r` of squarings set the precision of `Real.expUpper`.
 
 ## Main definitions
 
@@ -149,8 +150,9 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
     {N d : ℕ} {ℓ : Fin N → ∀ i, U i → Fin d → ℝ} {A τ : ι → ℝ} {R ε σsq t : ℚ} {v : ℝ≥0}
     {D r : ℕ} (hok : advantageBoundOk D r R ε σsq N t = true) (hv : (σsq : ℝ) ≤ v)
     (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
     (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hτ0 : ∀ i, 0 ≤ τ i)
-    (hR : ∑ i, |A i| ≤ R) (hε : ∑ i, 2 * |A i| * τ i ≤ ε) (s s' : S)
+    (hR : ∑ i, |A i| ≤ R) (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
     {B : Set (Fin N → Fin d → ℝ)} (hB : MeasurableSet B) :
     |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
@@ -158,14 +160,14 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
   have hσ : (0 : ℝ) < σsq := by
     simp only [advantageBoundOk, Bool.and_eq_true, decide_eq_true_eq] at hok
     exact_mod_cast hok.1.1.1.1.1.1.2
-  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv hA hτ hτ0 hR hε s s'
+  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv hA hZ hτ hτ0 hR hε s s'
     hB).trans (sqrt_exp_mul_residualCost_le_of_advantageBoundOk hok)
 
 /-! ### Synthetic checks -/
 
-/-- Ten components of amplitude bound `1 / 10` (`R = 1`), quantified total variation summing to
-`1 / 20` (`ε = 2 · (1 / 10) · (1 / 20) = 1 / 100`), noise variance `100`: `1000` traces have
-advantage at most `1 / 2`. -/
+/-- Five components, each within `1 / 10` of a fixed centre (`R = 2 · 5 · (1 / 10) = 1`), with
+total variations summing to `1 / 20` (`ε = 2 · (1 / 10) · (1 / 20) = 1 / 100`), and noise variance
+`100`: `1000` traces have advantage at most `1 / 2`. -/
 private example :
     advantageBoundOk (2 ^ 64) 30 1 (1 / 100) 100 1000 (1 / 2) = true := by
   decide +kernel

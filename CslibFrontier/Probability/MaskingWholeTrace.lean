@@ -76,7 +76,7 @@ The statements and proofs are ours.
   then `Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le`).
 * `Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le`: the same for leakage
   components that are exact (secret-independent marginals) or quantified (marginals within total
-  variation `τ i`), with `R ≥ ∑ i, |A i|` and mean shift `ε ≥ ∑ i, 2 |A i| τ i`.
+  variation `τ i`), with `R ≥ ∑ i, |A i|` and mean shift `ε ≥ ∑ i, 2 |Z i| τ i`.
 -/
 
 public section
@@ -630,12 +630,15 @@ end Advantage
 many leakage components indexed by `ι` whose views `x i` have the joint law `μ s` under secret
 `s`, with single marginal `ν s i`; sample `k` of trace `j` is `∑ i, ℓ j i (x i) k` plus Gaussian
 noise of variance `v ≥ σsq > 0`, and the `N` traces are independent. Each component stays within
-`A i` (Euclidean norm) of its mean under every secret, and its marginals under any two secrets are
-within total variation `τ i` (`∑ u, |ν s i u - ν s' i u| ≤ 2 τ i`; an *exact* component has
-`τ i = 0`). Then the trace stays within `R ≥ ∑ i, |A i|` of its mean (Minkowski), the means of two
-secrets are within `ε ≥ ∑ i, 2 |A i| τ i` of each other, and every measurable test on the record
-has advantage at most `√(exp (N · residualCost R ε σsq) - 1) / 2`
-(`abs_measureReal_pi_gaussianMixture_residual_sub_le`). -/
+`A i` (Euclidean norm) of its mean under every secret and within `Z i` of a fixed centre
+`z j i`, and its marginals under any two secrets are within total variation `τ i`
+(`∑ u, |ν s i u - ν s' i u| ≤ 2 τ i`; an *exact* component has `τ i = 0`). Then the trace stays
+within `R ≥ ∑ i, |A i|` of its mean (Minkowski), the means of two secrets are within
+`ε ≥ ∑ i, 2 |Z i| τ i` of each other, and every measurable test on the record has advantage at
+most `√(exp (N · residualCost R ε σsq) - 1) / 2`
+(`abs_measureReal_pi_gaussianMixture_residual_sub_le`). A component within `a` of a fixed centre
+has `A i = 2 a` and `Z i = a`; the mean under any one secret is also a valid centre, with
+`Z i = A i`. -/
 theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fintype ι]
     [DecidableEq ι] {U : ι → Type*} [∀ i, Fintype (U i)] [∀ i, MeasurableSpace (U i)]
     [∀ i, MeasurableSingletonClass (U i)] (μ : S → Measure (∀ i, U i))
@@ -644,14 +647,15 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     {N d : ℕ} {ℓ : Fin N → ∀ i, U i → Fin d → ℝ} {A τ : ι → ℝ} {R ε σsq : ℝ} {v : ℝ≥0}
     (hσ : 0 < σsq) (hv : σsq ≤ v)
     (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
     (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hτ0 : ∀ i, 0 ≤ τ i)
-    (hR : ∑ i, |A i| ≤ R) (hε : ∑ i, 2 * |A i| * τ i ≤ ε) (s s' : S)
+    (hR : ∑ i, |A i| ≤ R) (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
     {B : Set (Fin N → Fin d → ℝ)} (hB : MeasurableSet B) :
     |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       √(exp (N * residualCost R ε σsq) - 1) / 2 := by
   have hA0 : 0 ≤ ∑ i, |A i| := sum_nonneg fun i _ => abs_nonneg _
-  have hε0' : 0 ≤ ∑ i, 2 * |A i| * τ i :=
+  have hε0' : 0 ≤ ∑ i, 2 * |Z i| * τ i :=
     sum_nonneg fun i _ => mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i)
   have hν1 (s : S) (i : ι) : ∑ u, ν s i u = 1 := by
     have h := hμ s i fun _ => 1
@@ -672,8 +676,8 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
       (fun i k => ℓ j i (x i) k - ∑ u, ν s i u * ℓ j i u k) A fun i => hA s j i (x i)
   · simp only [hmean]
     refine le_trans ?_ (pow_le_pow_left₀ hε0' hε 2)
-    -- the mean shift of component `i`, centred at its mean under `s'`
-    set c : ι → Fin d → ℝ := fun i k => ∑ u, ν s' i u * ℓ j i u k
+    -- the mean shift of component `i`, centred at `z j i`
+    set c : ι → Fin d → ℝ := z j
     have hdiff (k : Fin d) : ∑ i, ∑ u, ν s i u * ℓ j i u k - ∑ i, ∑ u, ν s' i u * ℓ j i u k =
         ∑ i, ∑ u, (ν s i u - ν s' i u) * (ℓ j i u k - c i k) := by
       rw [← sum_sub_distrib]
@@ -684,23 +688,23 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
       linarith
     simp only [hdiff]
     have hcomp (i : ι) : ∑ k, (∑ u, (ν s i u - ν s' i u) * (ℓ j i u k - c i k)) ^ 2 ≤
-        (2 * |A i| * τ i) ^ 2 := by
+        (2 * |Z i| * τ i) ^ 2 := by
       refine (sum_sq_sum_le univ (fun u k => (ν s i u - ν s' i u) * (ℓ j i u k - c i k))
-        (fun u => |ν s i u - ν s' i u| * |A i|) fun u => ?_).trans ?_
+        (fun u => |ν s i u - ν s' i u| * |Z i|) fun u => ?_).trans ?_
       · calc ∑ k, ((ν s i u - ν s' i u) * (ℓ j i u k - c i k)) ^ 2
             = (ν s i u - ν s' i u) ^ 2 * ∑ k, (ℓ j i u k - c i k) ^ 2 := by
               rw [mul_sum]
               exact Finset.sum_congr rfl fun k _ => by ring
-          _ ≤ (ν s i u - ν s' i u) ^ 2 * A i ^ 2 :=
-              mul_le_mul_of_nonneg_left (hA s' j i u) (sq_nonneg _)
-          _ = (|ν s i u - ν s' i u| * |A i|) ^ 2 := by rw [mul_pow, sq_abs, sq_abs]
+          _ ≤ (ν s i u - ν s' i u) ^ 2 * Z i ^ 2 :=
+              mul_le_mul_of_nonneg_left (hZ j i u) (sq_nonneg _)
+          _ = (|ν s i u - ν s' i u| * |Z i|) ^ 2 := by rw [mul_pow, sq_abs, sq_abs]
       · refine pow_le_pow_left₀ (sum_nonneg fun _ _ => abs_nonneg _) ?_ 2
         simp only [abs_mul, abs_abs, ← sum_mul]
-        nlinarith [hτ s s' i, abs_nonneg (A i), sum_nonneg fun u (_ : u ∈ univ) =>
+        nlinarith [hτ s s' i, abs_nonneg (Z i), sum_nonneg fun u (_ : u ∈ univ) =>
           abs_nonneg (ν s i u - ν s' i u)]
     have h := sum_sq_sum_le univ
       (fun i k => ∑ u, (ν s i u - ν s' i u) * (ℓ j i u k - c i k))
-      (fun i => 2 * |A i| * τ i) hcomp
+      (fun i => 2 * |Z i| * τ i) hcomp
     refine h.trans_eq ?_
     congr 1
     exact Finset.sum_congr rfl fun i _ =>
