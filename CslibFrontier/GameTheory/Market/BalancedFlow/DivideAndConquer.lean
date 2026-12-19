@@ -18,8 +18,8 @@ import Mathlib.Tactic.Ring
 
 Formalizes the batched divide-and-conquer balanced-flow algorithm ([Vazirani2007], Section 5.7.1,
 pp. 113–115): `balancedFlowProgram` in `Cslib.FreeM` and **Lemmas 5.6–5.7 / Theorem 5.8**
-(`balancedFlowProgram_spec`, outputting a balanced maximum equality flow in at most
-`Fintype.card G` max-flow oracle calls).
+(`balancedFlowProgram_satisfiesPropertyOne`, outputting a maximum equality flow satisfying
+Property 1 in at most `Fintype.card G` max-flow oracle calls).
 
 ## References
 
@@ -907,17 +907,17 @@ noncomputable def balancedFlowProgram (M : LinearFisherMarket I G) (p : G → �
       (Fintype.card G) [⟨Finset.univ, M.buyerNeighborhood p Finset.univ⟩]
   else pure 0
 
-/-- **Theorem 5.8 (together with Lemmas 5.6 and 5.7)** ([Vazirani2007], Section 5.7.1,
-pp. 113–115): when `N(p)` satisfies the Invariant at nonnegative prices `p`,
-`M.balancedFlowProgram p` evaluated with any valid max-flow oracle outputs a balanced maximum flow
-in `N(p)` while making at most `Fintype.card G` max-flow oracle calls. -/
-theorem balancedFlowProgram_spec {M : LinearFisherMarket I G} {p : G → ℝ}
+/-- **Lemmas 5.6–5.7 / Theorem 5.8 (Property 1 output)**: when `N(p)` satisfies the Invariant at
+nonnegative prices `p`, `M.balancedFlowProgram p` evaluated with any valid max-flow oracle outputs
+a maximum equality flow satisfying Property 1 (`M.SatisfiesPropertyOne p f`) while making at most
+`Fintype.card G` max-flow oracle calls. -/
+theorem balancedFlowProgram_satisfiesPropertyOne {M : LinearFisherMarket I G} {p : G → ℝ}
     (hp : ∀ g, 0 ≤ p g) (hinv : M.SatisfiesInvariant p)
     {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι}
     (horacle : IsValidMaxFlowOracle oracle) :
     let f := (M.balancedFlowProgram p).eval oracle
     M.IsMaxEqualityFlow p f ∧
-      M.IsBalancedFlow p f ∧
+      M.SatisfiesPropertyOne p f ∧
       (M.balancedFlowProgram p).countQueries oracle ≤ Fintype.card G := by
   classical
   dsimp only [balancedFlowProgram]
@@ -953,8 +953,7 @@ theorem balancedFlowProgram_spec {M : LinearFisherMarket I G} {p : G → ℝ}
         fun f' hf' => (Finset.sum_le_sum fun g _ => hf'.2.2.1 g).trans_eq (Finset.sum_congr rfl
           fun g _ => (hPB.2.1 g (Finset.mem_univ g)).symm.trans
             (hPB.1.sum_buyers_of_subset (Finset.subset_univ _) g).symm)⟩
-    refine ⟨hf_max,
-      (isBalancedFlow_iff_satisfiesPropertyOne hf_max).2 fun j i hsurp hreach => ?_, hq⟩
+    refine ⟨hf_max, fun j i hsurp hreach => ?_, hq⟩
     have hne : j ≠ i := fun h => lt_irrefl _ (h ▸ hsurp)
     have hj_in : j ∈ P₀.buyers := hreach.cases_head.elim (absurd · hne)
       fun ⟨_, ⟨g, hpos, _⟩, _⟩ => (hPB.1.2.1 g j hpos).2.1
@@ -966,7 +965,8 @@ theorem balancedFlowProgram_spec {M : LinearFisherMarket I G} {p : G → ℝ}
       ⟨fun _ _ => le_rfl, fun _ _ h => (lt_irrefl (0 : ℝ) h).elim,
         fun g => isEmptyElim g, fun i => by simp [M.budget_nonneg i]⟩
     exact ⟨⟨hf0, fun _ _ => by simp [flowValue]⟩,
-      ⟨hf0, fun _ _ => by simp [surplusSqNorm, surplus]⟩, by simp⟩
+      fun _ _ hsurp hreach => hreach.cases_head.elim (fun h => lt_irrefl _ (h ▸ hsurp))
+        fun ⟨_, ⟨g, _⟩, _⟩ => isEmptyElim g, by simp⟩
 
 end
 
