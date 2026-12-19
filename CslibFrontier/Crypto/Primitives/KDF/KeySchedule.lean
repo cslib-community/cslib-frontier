@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+public import CslibFrontier.Crypto.Primitives.ByteString.Bounded
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
+public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WireFormat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
@@ -19,30 +21,97 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Extract-and-Expand KDF, Dual-PRF, Domain Separation, and Multi-Stage Key Schedules
+# Multi-Stage Extract-and-Expand Key-Schedule Hybrid Reductions and Domain Separation
 
-Formalizes extract-and-expand key derivation (Krawczyk, CRYPTO 2010; RFC 5869) with an HMAC-SHA256
-([NISTFIPS1981]) hook, finite-type Dual-PRF advantage duality over `Cslib.Crypto.PRF.advantage`
-([BonehShoup2023], §4.4), self-delimiting big-endian `i2osp` ([RFC8017]) domain-separation tags
-(`DomainTag`, `labeledExpand`, `BoundedBytes`), unconditional concrete hybrid multi-stage
-key-schedule pseudorandomness reductions (`keySchedule_advantage_le_sum`,
-`keySchedule_advantage_le_count_mul`, `keySchedule_advantage_le_mul`,
-`hmacSHA256KeySchedule_advantage_le_sum`, `hmacSHA256KeySchedule_advantage_le_mul`), and checked
-negative domain-collision attack witnesses (`collidingDomainTag_keySchedule_advantage_one`,
-`collidingDomainTag_keySchedule_distinguishing_advantage`,
-`collidingChainTag_keySchedule_advantage_one`,
-`collidingChainTag_keySchedule_distinguishing_advantage`).
+This module provides **original finite-type concrete reduction infrastructure** for multi-stage
+extract-and-expand key schedules built from a Dual-PRF `extract` step, a PRF `expand` step, and
+self-delimiting domain-separation tags (`DomainTag`), together with concrete negative witnesses
+showing why intra-stage and export/chaining domain collisions break key-schedule pseudorandomness.
+
+The extract-and-expand pattern and multi-stage chaining design are motivated by HKDF and modern
+handshake key schedules (Krawczyk, CRYPTO 2010, locator not verified; RFC 5869, locator not
+verified), but this module does **not** formalize Krawczyk (CRYPTO 2010) or RFC 5869. Single-key
+PRF advantage is taken from `Cslib.Crypto.PRF.advantage` ([BonehShoup2023], Section 4.4);
+Dual-PRF second-key advantage `dualPRFSecondAdv` is defined directly via `Function.swap` on that
+single-key game. Self-delimiting `DomainTag` encoding reuses the 2-byte big-endian framing codec
+`Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.{lenPrefixed, parseLenPrefixed}` together with 4-byte
+big-endian `Cslib.Crypto.i2osp` / `Cslib.Crypto.os2ip` ([RFC8017], Sections 4.1–4.2), and
+`hmacSHA256ExtractFixed` lifts `Cslib.Crypto.HMAC.hmacSHA256` ([NISTFIPS1981]) onto fixed-length
+finite byte strings (`Cslib.Crypto.FixedBytes`).
+
+## Scope
+
+* **Model and distinguisher:** Finite types (`Fintype`, `Nonempty`) with a static (non-adaptive)
+  passive distinguisher `D : (Fin n → Fin m → Out) → ProbComp Bool` that receives only the
+  `n × m` matrix of exported stage keys (no adaptive context/label queries or stage corruptions).
+* **Primitives:** `extract` is analyzed as a uniform-key Dual-PRF (keyed by chaining salt in
+  `.first` mode or fresh uniform `IKM` in `.second` mode), **not** as a min-entropy randomness
+  extractor; `expand` is an abstract finite function `PRK → Info → Out`, **not** RFC 5869's
+  iterated `HKDF-Expand`.
+* **Reductions:** Unconditional concrete non-asymptotic bounds expressed directly in terms of
+  explicit query-bounded PRF reductions (`1` query per `Extract` hop, `m + 1` queries per `Expand`
+  hop), without running-time models or PPT efficiency certificates.
+* **Planned consumers:** Tracked for multi-stage PAKE / PAKE-to-aPAKE key-schedule reductions
+  under `#18075` and Hybrid KEM QSF combiner KDF binding under `#18078`.
+
+## Main definitions
+
+* `Cslib.Crypto.KDF.ExtractAndExpand`, `Cslib.Crypto.KDF.ExtractAndExpand.derive`: abstract
+  two-step extract-and-expand KDF interface.
+* `Cslib.Crypto.KDF.hmacSHA256ExtractFixed`: fixed-length finite-type adapter over
+  `Cslib.Crypto.HMAC.hmacSHA256`.
+* `Cslib.Crypto.KDF.DualPRFMode`, `Cslib.Crypto.KDF.dualPRFSecondAdv`: per-stage Dual-PRF keying
+  mode and second-key PRF advantage via `Function.swap`.
+* `Cslib.Crypto.KDF.DomainTag`, `Cslib.Crypto.KDF.DomainTag.Valid`,
+  `Cslib.Crypto.KDF.encodeDomainTag`, `Cslib.Crypto.KDF.decodeDomainTag`,
+  `Cslib.Crypto.KDF.encodeDomainTagBytes`, `Cslib.Crypto.KDF.encodeDomainTagBounded`:
+  self-delimiting `(protocol, stage, label, context)` domain-separation tags and their
+  `BoundedBytes` embedding.
+* `Cslib.Crypto.KDF.KeyScheduleSpec`, `Cslib.Crypto.KDF.KeyScheduleSpec.StageTagsInjective`,
+  `Cslib.Crypto.KDF.mkDomainTagScheduleSpec`, `Cslib.Crypto.KDF.runRealStages`,
+  `Cslib.Crypto.KDF.keyScheduleRealGame`, `Cslib.Crypto.KDF.keyScheduleIdealGame`: multi-stage
+  key-schedule specification and real/ideal distinguishing games.
+* `Cslib.Crypto.KDF.extractFirstReduction`, `Cslib.Crypto.KDF.extractSecondReduction`,
+  `Cslib.Crypto.KDF.expandReduction`, `Cslib.Crypto.KDF.extractStageAdv`,
+  `Cslib.Crypto.KDF.expandStageAdv`: explicit per-stage PRF reductions and stage advantages.
+* `Cslib.Crypto.KDF.collidingScheduleSpec`, `Cslib.Crypto.KDF.collidingKeyDistinguisher`,
+  `Cslib.Crypto.KDF.collidingChainScheduleSpec`, `Cslib.Crypto.KDF.collidingChainDistinguisher`:
+  negative domain-collision schedule and distinguisher witnesses.
+
+## Main results
+
+* `Cslib.Crypto.KDF.encodeDomainTag_isSome_iff`, `Cslib.Crypto.KDF.encodeDomainTag_length`,
+  `Cslib.Crypto.KDF.encodeDomainTag_append_inj`, `Cslib.Crypto.KDF.encodeDomainTag_injective`,
+  `Cslib.Crypto.KDF.decodeDomainTag_eq_some_iff`, `Cslib.Crypto.KDF.encodeDomainTagBytes_injective`,
+  `Cslib.Crypto.KDF.encodeDomainTagBounded_injective`: definedness, length, prefix-free
+  injectivity, and exact two-way round-trip characterization of `DomainTag` framing.
+* `Cslib.Crypto.KDF.stageTagsInjective_mkDomainTagScheduleSpec`: stage-wise injectivity of
+  schedules built from valid stage-distinct `DomainTag`s.
+* `Cslib.Crypto.KDF.isQueryBounded_extractFirstReduction`,
+  `Cslib.Crypto.KDF.isQueryBounded_extractSecondReduction`,
+  `Cslib.Crypto.KDF.isQueryBounded_expandReduction`: `1`-query and `(m + 1)`-query bounds on the
+  explicit stage reductions.
+* `Cslib.Crypto.KDF.keySchedule_advantage_le_sum`,
+  `Cslib.Crypto.KDF.keySchedule_advantage_le_count_mul`,
+  `Cslib.Crypto.KDF.keySchedule_advantage_le_mul`: unconditional concrete multi-stage hybrid
+  pseudorandomness reductions under `StageTagsInjective`.
+* `Cslib.Crypto.KDF.collidingDomainTag_keySchedule_distinguishing_advantage`,
+  `Cslib.Crypto.KDF.collidingChainTag_keySchedule_distinguishing_advantage`: exact
+  `1 - (Fintype.card Out)⁻¹` distinguishing lower bounds for unframed intra-stage and
+  export/chaining tag collisions.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 4.4.
+  Section 4.4 (source for single-key `Cslib.Crypto.PRF.advantage`, not Dual-PRF duality).
 * [National Institute of Standards and Technology, *The Keyed-Hash Message Authentication Code
-  (HMAC)*, FIPS PUB 198-1, July 2008][NISTFIPS1981].
+  (HMAC)*, FIPS PUB 198-1, July 2008][NISTFIPS1981] (source for `Cslib.Crypto.HMAC.hmacSHA256`).
 * [K. Moriarty, B. Kaliski, J. Jonsson and A. Rusch, *PKCS #1: RSA Cryptography Specifications
-  Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1–4.2.
-* H. Krawczyk, *Cryptographic Extraction and Key Derivation: The HKDF Scheme*, CRYPTO 2010
-  (RFC 5869).
+  Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1–4.2 (source for `i2osp` / `os2ip`).
+* Background motivation only (not formalized here): H. Krawczyk, *Cryptographic Extraction and Key
+  Derivation: The HKDF Scheme*, CRYPTO 2010 (locator not verified); H. Krawczyk and P. Eronen,
+  *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*, IETF RFC 5869, May 2010
+  (locator not verified).
 -/
 
 public section
@@ -50,12 +119,13 @@ public section
 namespace Cslib.Crypto.KDF
 
 open Probability
+open Protocols.OPRF.RFC9497
 open scoped NNReal
 
-/-! ## 1. Extract-and-Expand KDF Interface and HMAC-SHA256 Hook -/
+/-! ## 1. Extract-and-Expand KDF Interface and Fixed-Byte HMAC-SHA256 Adapter -/
 
-/-- Canonical extract-and-expand key derivation function interface (Krawczyk, CRYPTO 2010;
-RFC 5869), pairing a randomness extractor `extract` with a PRF-based expander `expand`. -/
+/-- Abstract two-step extract-and-expand key derivation interface pairing a binary extraction map
+`extract` with a key-expansion map `expand`. -/
 structure ExtractAndExpand (Salt IKM PRK Info Out : Type) where
   /-- Extract a pseudorandom key (`PRK`) from salt and input keying material (`IKM`). -/
   extract : Salt → IKM → PRK
@@ -76,15 +146,8 @@ variable {Salt IKM PRK Info Out : Type}
     (kdf : ExtractAndExpand Salt IKM PRK Info Out) (salt : Salt) (ikm : IKM) (info : Info) :
     kdf.derive salt ikm info = kdf.expand (kdf.extract salt ikm) info := rfl
 
-/-- Concrete HKDF-Extract instantiation using `Cslib.Crypto.HMAC.hmacSHA256` ([NISTFIPS1981]). -/
-@[expose] def hmacSHA256Extract (salt ikm : List Byte) : FixedBytes 32 :=
-  HMAC.hmacSHA256 salt ikm
-
-/-- `hmacSHA256Extract` delegates directly to `HMAC.hmacSHA256`. -/
-@[simp, scoped grind =] theorem hmacSHA256Extract_eq (salt ikm : List Byte) :
-    hmacSHA256Extract salt ikm = HMAC.hmacSHA256 salt ikm := rfl
-
-/-- Fixed-length byte-string wrapper around `hmacSHA256Extract` for finite-type instantiations. -/
+/-- Fixed-length byte-string adapter around `Cslib.Crypto.HMAC.hmacSHA256` ([NISTFIPS1981]) for
+finite-type `ExtractAndExpand` instantiations. -/
 @[expose] def hmacSHA256ExtractFixed {saltLen ikmLen : ℕ}
     (salt : FixedBytes saltLen) (ikm : FixedBytes ikmLen) : FixedBytes 32 :=
   HMAC.hmacSHA256 salt.toList ikm.toList
@@ -94,69 +157,9 @@ variable {Salt IKM PRK Info Out : Type}
     (salt : FixedBytes saltLen) (ikm : FixedBytes ikmLen) :
     hmacSHA256ExtractFixed salt ikm = HMAC.hmacSHA256 salt.toList ikm.toList := rfl
 
-/-- Build an `ExtractAndExpand` scheme whose `extract` step is `hmacSHA256Extract`. -/
-@[expose] def mkHMACSHA256ExtractAndExpand (expand : FixedBytes 32 → Info → Out) :
-    ExtractAndExpand (List Byte) (List Byte) (FixedBytes 32) Info Out where
-  extract := hmacSHA256Extract
-  expand := expand
-
-/-- Projection of `extract` for `mkHMACSHA256ExtractAndExpand`. -/
-@[simp, scoped grind =] theorem mkHMACSHA256ExtractAndExpand_extract
-    (expand : FixedBytes 32 → Info → Out) :
-    (mkHMACSHA256ExtractAndExpand expand).extract = hmacSHA256Extract := rfl
-
-/-- Projection of `expand` for `mkHMACSHA256ExtractAndExpand`. -/
-@[simp, scoped grind =] theorem mkHMACSHA256ExtractAndExpand_expand
-    (expand : FixedBytes 32 → Info → Out) :
-    (mkHMACSHA256ExtractAndExpand expand).expand = expand := rfl
-
-/-- Build a fixed-byte `ExtractAndExpand` scheme whose `extract` step is
-`hmacSHA256ExtractFixed`. -/
-@[expose] def mkHMACSHA256FixedExtractAndExpand {saltLen ikmLen : ℕ}
-    (expand : FixedBytes 32 → Info → Out) :
-    ExtractAndExpand (FixedBytes saltLen) (FixedBytes ikmLen) (FixedBytes 32) Info Out where
-  extract := hmacSHA256ExtractFixed
-  expand := expand
-
-/-- Projection of `extract` for `mkHMACSHA256FixedExtractAndExpand`. -/
-@[simp, scoped grind =] theorem mkHMACSHA256FixedExtractAndExpand_extract
-    {saltLen ikmLen : ℕ} (expand : FixedBytes 32 → Info → Out) :
-    (mkHMACSHA256FixedExtractAndExpand (saltLen := saltLen) (ikmLen := ikmLen) expand).extract =
-      hmacSHA256ExtractFixed := rfl
-
-/-- Projection of `expand` for `mkHMACSHA256FixedExtractAndExpand`. -/
-@[simp, scoped grind =] theorem mkHMACSHA256FixedExtractAndExpand_expand
-    {saltLen ikmLen : ℕ} (expand : FixedBytes 32 → Info → Out) :
-    (mkHMACSHA256FixedExtractAndExpand (saltLen := saltLen) (ikmLen := ikmLen) expand).expand =
-      expand := rfl
-
-/-- Appending zero bytes to an HMAC-SHA256 KDF salt does not change the extracted `PRK` while the
-padded salt still fits within one 64-byte SHA-256 block (`HMAC.hmacSHA256_append_zeros`). -/
-theorem hmacSHA256Extract_append_zeros (salt ikm : List Byte) (padding : ℕ)
-    (h : salt.length + padding ≤ 64) :
-    hmacSHA256Extract (salt ++ List.replicate padding 0) ikm = hmacSHA256Extract salt ikm := by
-  rw [hmacSHA256Extract_eq, hmacSHA256Extract_eq]
-  exact HMAC.hmacSHA256_append_zeros salt ikm padding h
-
-/-- RFC 5869 §2.2 default-salt law: extracting with the empty salt agrees with extracting with
-`32` zero bytes (one SHA-256 digest length of zeros). -/
-theorem hmacSHA256Extract_nil_eq_zeros (ikm : List Byte) :
-    hmacSHA256Extract [] ikm = hmacSHA256Extract (List.replicate 32 0) ikm :=
-  (hmacSHA256Extract_append_zeros [] ikm 32 (by decide)).symm
-
-/-- Zero-padding a salt within one 64-byte SHA-256 block preserves `derive` for every expander
-paired with `hmacSHA256Extract`. -/
-theorem mkHMACSHA256ExtractAndExpand_derive_append_zeros
-    (expand : FixedBytes 32 → Info → Out) (salt ikm : List Byte) (info : Info) (padding : ℕ)
-    (h : salt.length + padding ≤ 64) :
-    (mkHMACSHA256ExtractAndExpand expand).derive (salt ++ List.replicate padding 0) ikm info =
-      (mkHMACSHA256ExtractAndExpand expand).derive salt ikm info := by
-  simp only [ExtractAndExpand.derive_eq, mkHMACSHA256ExtractAndExpand_extract,
-    mkHMACSHA256ExtractAndExpand_expand, hmacSHA256Extract_append_zeros salt ikm padding h]
-
 end ExtractAndExpandAPI
 
-/-! ## 2. Dual-PRF Advantage and Duality -/
+/-! ## 2. Dual-PRF Mode and Second-Key Advantage -/
 
 /-- Which argument of a binary extractor `F : A → B → C` serves as the secret uniform PRF key. -/
 inductive DualPRFMode where
@@ -170,120 +173,21 @@ section DualPRFAPI
 
 variable {A B C : Type}
 
-/-- Swap the two arguments of a binary function `F : A → B → C`. -/
-@[expose] def flipArgs (F : A → B → C) : B → A → C :=
-  fun b a => F a b
-
-/-- Evaluation rule for `flipArgs`. -/
-@[simp, scoped grind =] theorem flipArgs_apply (F : A → B → C) (b : B) (a : A) :
-    flipArgs F b a = F a b := rfl
-
-/-- Swapping arguments twice restores the original function. -/
-@[simp, scoped grind =] theorem flipArgs_flipArgs (F : A → B → C) :
-    flipArgs (flipArgs F) = F := rfl
-
-/-- PRF distinguishing advantage of `adv` when `F : A → B → C` is keyed by its first argument. -/
-noncomputable abbrev dualPRFFirstAdv [Fintype A] [Nonempty A] [Fintype B] [DecidableEq B]
-    [Fintype C] [Nonempty C] (F : A → B → C) (adv : PRF.Adversary B C) : ℝ≥0 :=
-  PRF.advantage F adv
-
-/-- PRF distinguishing advantage of `adv` when `F : A → B → C` is keyed by its second argument. -/
+/-- PRF distinguishing advantage of `adv` when `F : A → B → C` is keyed by its second argument,
+defined via `Function.swap` over `Cslib.Crypto.PRF.advantage`. -/
 noncomputable abbrev dualPRFSecondAdv [Fintype A] [DecidableEq A] [Fintype B] [Nonempty B]
     [Fintype C] [Nonempty C] (F : A → B → C) (adv : PRF.Adversary A C) : ℝ≥0 :=
-  PRF.advantage (flipArgs F) adv
+  PRF.advantage (Function.swap F) adv
 
-/-- First-key advantage of `flipArgs F` equals second-key advantage of `F`. -/
-@[simp, scoped grind =] theorem dualPRFFirstAdv_flip [Fintype A] [DecidableEq A]
-    [Fintype B] [Nonempty B] [Fintype C] [Nonempty C] (F : A → B → C) (adv : PRF.Adversary A C) :
-    dualPRFFirstAdv (flipArgs F) adv = dualPRFSecondAdv F adv := rfl
-
-/-- Second-key advantage of `flipArgs F` equals first-key advantage of `F`. -/
-@[simp, scoped grind =] theorem dualPRFSecondAdv_flip [Fintype A] [Nonempty A]
+/-- Second-key PRF advantage of `Function.swap F` equals first-key PRF advantage of `F`. -/
+@[simp, scoped grind =] theorem dualPRFSecondAdv_swap [Fintype A] [Nonempty A]
     [Fintype B] [DecidableEq B] [Fintype C] [Nonempty C] (F : A → B → C)
     (adv : PRF.Adversary B C) :
-    dualPRFSecondAdv (flipArgs F) adv = dualPRFFirstAdv F adv := by
-  rw [dualPRFSecondAdv, flipArgs_flipArgs]
-
-/-- First-key Dual-PRF advantage is at most `1`. -/
-theorem dualPRFFirstAdv_le_one [Fintype A] [Nonempty A] [Fintype B] [DecidableEq B]
-    [Fintype C] [Nonempty C] (F : A → B → C) (adv : PRF.Adversary B C) :
-    dualPRFFirstAdv F adv ≤ 1 :=
-  Game.advantage_le_one _ _
-
-scoped grind_pattern dualPRFFirstAdv_le_one => dualPRFFirstAdv F adv
-
-/-- Second-key Dual-PRF advantage is at most `1`. -/
-theorem dualPRFSecondAdv_le_one [Fintype A] [DecidableEq A] [Fintype B] [Nonempty B]
-    [Fintype C] [Nonempty C] (F : A → B → C) (adv : PRF.Adversary A C) :
-    dualPRFSecondAdv F adv ≤ 1 := by
-  rw [← dualPRFFirstAdv_flip]
-  exact dualPRFFirstAdv_le_one (flipArgs F) adv
-
-scoped grind_pattern dualPRFSecondAdv_le_one => dualPRFSecondAdv F adv
+    dualPRFSecondAdv (Function.swap F) adv = PRF.advantage F adv := rfl
 
 end DualPRFAPI
 
-/-! ## 3. Provably Injective Length-Prefixed Domain-Separation Tags (`DomainTag` / `LabeledExpand`)
--/
-
-/-- Encode a byte list with a `lenBytes`-byte big-endian `i2osp` length prefix ([RFC8017]). -/
-@[expose] def encodeLengthPrefixed (lenBytes : ℕ) (bs : List Byte) : Option (List Byte) :=
-  (i2osp lenBytes bs.length).map (· ++ bs)
-
-/-- Decode a `lenBytes`-byte big-endian length-prefixed chunk from the front of `bs`, returning
-the decoded payload and the remaining suffix. -/
-@[expose] def decodeLengthPrefixed (lenBytes : ℕ) (bs : List Byte) :
-    Option (List Byte × List Byte) :=
-  if lenBytes ≤ bs.length then
-    let n := os2ip (bs.take lenBytes)
-    let rest := bs.drop lenBytes
-    if n ≤ rest.length then some (rest.take n, rest.drop n) else none
-  else
-    none
-
-/-- `encodeLengthPrefixed` succeeds if and only if `bs.length < 256 ^ lenBytes`. -/
-@[simp, scoped grind =] theorem encodeLengthPrefixed_isSome_iff {lenBytes : ℕ} {bs : List Byte} :
-    (encodeLengthPrefixed lenBytes bs).isSome ↔ bs.length < 256 ^ lenBytes := by
-  simp only [encodeLengthPrefixed, Option.isSome_map, i2osp_isSome_iff]
-
-/-- Length of a successful `encodeLengthPrefixed` output is `lenBytes + bs.length`. -/
-theorem encodeLengthPrefixed_length {lenBytes : ℕ} {bs out : List Byte}
-    (h : encodeLengthPrefixed lenBytes bs = some out) :
-    out.length = lenBytes + bs.length := by
-  obtain ⟨hdr, hhdr, rfl⟩ := Option.map_eq_some_iff.mp h
-  rw [List.length_append, i2osp_length hhdr]
-
-/-- Prefix-freeness of fixed-width `i2osp` encodings. -/
-theorem i2osp_append_inj {len n₁ n₂ : ℕ} {b₁ b₂ r₁ r₂ : List Byte}
-    (h₁ : i2osp len n₁ = some b₁) (h₂ : i2osp len n₂ = some b₂)
-    (heq : b₁ ++ r₁ = b₂ ++ r₂) : n₁ = n₂ ∧ r₁ = r₂ := by
-  obtain ⟨hb, hr⟩ := List.append_inj heq ((i2osp_length h₁).trans (i2osp_length h₂).symm)
-  subst hb
-  exact ⟨i2osp_injective h₁ h₂, hr⟩
-
-/-- Prefix-freeness of `encodeLengthPrefixed`: matching prefixes determine both the payload and
-the trailing suffix. -/
-theorem encodeLengthPrefixed_append_inj {lenBytes : ℕ} {x₁ x₂ p₁ p₂ r₁ r₂ : List Byte}
-    (h₁ : encodeLengthPrefixed lenBytes x₁ = some p₁)
-    (h₂ : encodeLengthPrefixed lenBytes x₂ = some p₂)
-    (heq : p₁ ++ r₁ = p₂ ++ r₂) : x₁ = x₂ ∧ r₁ = r₂ := by
-  obtain ⟨l₁, hl₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
-  obtain ⟨l₂, hl₂, rfl⟩ := Option.map_eq_some_iff.mp h₂
-  rw [List.append_assoc, List.append_assoc] at heq
-  obtain ⟨hlenEq, htail⟩ := i2osp_append_inj hl₁ hl₂ heq
-  exact List.append_inj htail hlenEq
-
-/-- Round-trip decoding of a length-prefixed byte list followed by an arbitrary suffix. -/
-theorem decodeLengthPrefixed_encodeLengthPrefixed {lenBytes : ℕ} {bs out rest : List Byte}
-    (h : encodeLengthPrefixed lenBytes bs = some out) :
-    decodeLengthPrefixed lenBytes (out ++ rest) = some (bs, rest) := by
-  obtain ⟨hdr, hhdr, rfl⟩ := Option.map_eq_some_iff.mp h
-  have hlenHdr : hdr.length = lenBytes := i2osp_length hhdr
-  rw [List.append_assoc]
-  unfold decodeLengthPrefixed
-  rw [← hlenHdr]
-  simp only [List.length_append, Nat.le_add_right, ↓reduceIte, List.take_left, List.drop_left,
-    os2ip_i2osp hhdr]
+/-! ## 3. Provably Injective Length-Prefixed Domain-Separation Tags (`DomainTag`) -/
 
 /-- A structured domain-separation tag identifying a protocol suite, key-schedule stage,
 key-derivation purpose label, and application or transcript context. -/
@@ -299,29 +203,24 @@ structure DomainTag where
   deriving DecidableEq, Repr
 
 /-- Validity bounds ensuring every field of a `DomainTag` fits in its big-endian `i2osp` header
-(`2`-byte length prefixes for `protocol`, `label`, and `context`; `4`-byte `stage` counter). -/
-@[expose] def DomainTag.Valid (tag : DomainTag) : Prop :=
-  tag.protocol.length < 256 ^ 2 ∧
-  tag.stage < 256 ^ 4 ∧
-  tag.label.length < 256 ^ 2 ∧
-  tag.context.length < 256 ^ 2
+(`2`-byte length prefixes `< 65536` for `protocol`, `label`, and `context`; `4`-byte `stage`
+counter `< 256 ^ 4`). -/
+structure DomainTag.Valid (tag : DomainTag) : Prop where
+  /-- Protocol identifier length fits in a 2-byte big-endian length prefix. -/
+  protocol_lt : tag.protocol.length < 65536
+  /-- Stage counter fits in a 4-byte big-endian integer. -/
+  stage_lt : tag.stage < 256 ^ 4
+  /-- Purpose label length fits in a 2-byte big-endian length prefix. -/
+  label_lt : tag.label.length < 65536
+  /-- Context length fits in a 2-byte big-endian length prefix. -/
+  context_lt : tag.context.length < 65536
 
-instance (tag : DomainTag) : Decidable tag.Valid := by
-  unfold DomainTag.Valid
-  infer_instance
-
-/-- Extract the protocol-length bound from `DomainTag.Valid`. -/
-theorem DomainTag.Valid.protocol_lt {tag : DomainTag} (h : tag.Valid) :
-    tag.protocol.length < 256 ^ 2 := h.1
-/-- Extract the stage-counter bound from `DomainTag.Valid`. -/
-theorem DomainTag.Valid.stage_lt {tag : DomainTag} (h : tag.Valid) :
-    tag.stage < 256 ^ 4 := h.2.1
-/-- Extract the label-length bound from `DomainTag.Valid`. -/
-theorem DomainTag.Valid.label_lt {tag : DomainTag} (h : tag.Valid) :
-    tag.label.length < 256 ^ 2 := h.2.2.1
-/-- Extract the context-length bound from `DomainTag.Valid`. -/
-theorem DomainTag.Valid.context_lt {tag : DomainTag} (h : tag.Valid) :
-    tag.context.length < 256 ^ 2 := h.2.2.2
+instance (tag : DomainTag) : Decidable tag.Valid :=
+  decidable_of_iff
+    (tag.protocol.length < 65536 ∧ tag.stage < 256 ^ 4 ∧
+      tag.label.length < 65536 ∧ tag.context.length < 65536)
+    ⟨fun ⟨hp, hs, hl, hc⟩ => ⟨hp, hs, hl, hc⟩,
+      fun ⟨hp, hs, hl, hc⟩ => ⟨hp, hs, hl, hc⟩⟩
 
 /-- Exact encoded byte length of a valid `DomainTag` (10 bytes of `i2osp` headers plus payloads). -/
 @[expose] def DomainTag.encodedLength (tag : DomainTag) : ℕ :=
@@ -331,38 +230,37 @@ theorem DomainTag.Valid.context_lt {tag : DomainTag} (h : tag.Valid) :
 @[scoped grind =] theorem DomainTag.encodedLength_eq (tag : DomainTag) :
     tag.encodedLength = 10 + tag.protocol.length + tag.label.length + tag.context.length := rfl
 
-/-- Self-delimiting big-endian `i2osp` encoding of a `DomainTag`:
-`i2osp 2 protocol.length || protocol || i2osp 4 stage || i2osp 2 label.length || label`
-`|| i2osp 2 context.length || context`. -/
-@[expose] def encodeDomainTag (tag : DomainTag) : Option (List Byte) :=
-  (encodeLengthPrefixed 2 tag.protocol).bind fun p =>
-    (i2osp 4 tag.stage).bind fun s =>
-      (encodeLengthPrefixed 2 tag.label).bind fun l =>
-        (encodeLengthPrefixed 2 tag.context).map fun c =>
-          p ++ s ++ l ++ c
+/-- Self-delimiting big-endian encoding of a `DomainTag` reusing `Wire.lenPrefixed` and `i2osp 4`:
+`I2OSP(|protocol|, 2) || protocol || I2OSP(stage, 4) || I2OSP(|label|, 2) || label`
+`|| I2OSP(|context|, 2) || context`. -/
+@[expose] def encodeDomainTag (tag : DomainTag) : Option (List Byte) := do
+  let p ← Wire.lenPrefixed tag.protocol
+  let s ← i2osp 4 tag.stage
+  let l ← Wire.lenPrefixed tag.label
+  let c ← Wire.lenPrefixed tag.context
+  pure (p ++ s ++ l ++ c)
 
 /-- Decode a framed `DomainTag` byte string produced by `encodeDomainTag`. -/
-@[expose] def decodeDomainTag (bs : List Byte) : Option DomainTag :=
-  (decodeLengthPrefixed 2 bs).bind fun pr₁ =>
-    if 4 ≤ pr₁.2.length then
-      let stage := os2ip (pr₁.2.take 4)
-      let rest₂ := pr₁.2.drop 4
-      (decodeLengthPrefixed 2 rest₂).bind fun pr₃ =>
-        (decodeLengthPrefixed 2 pr₃.2).bind fun pr₄ =>
-          if pr₄.2 = [] then some ⟨pr₁.1, stage, pr₃.1, pr₄.1⟩ else none
-    else
-      none
+@[expose] def decodeDomainTag (bs : List Byte) : Option DomainTag := do
+  let (prot, rest₁) ← Wire.parseLenPrefixed bs
+  if 4 ≤ rest₁.length then
+    let stage := os2ip (rest₁.take 4)
+    let (lbl, rest₂) ← Wire.parseLenPrefixed (rest₁.drop 4)
+    let (ctx, rem) ← Wire.parseLenPrefixed rest₂
+    if rem = [] then some ⟨prot, stage, lbl, ctx⟩ else none
+  else
+    none
 
 private theorem encodeDomainTag_eq_some_iff {tag : DomainTag} {bs : List Byte} :
     encodeDomainTag tag = some bs ↔
       ∃ p s l c,
-        encodeLengthPrefixed 2 tag.protocol = some p ∧
+        Wire.lenPrefixed tag.protocol = some p ∧
         i2osp 4 tag.stage = some s ∧
-        encodeLengthPrefixed 2 tag.label = some l ∧
-        encodeLengthPrefixed 2 tag.context = some c ∧
+        Wire.lenPrefixed tag.label = some l ∧
+        Wire.lenPrefixed tag.context = some c ∧
         bs = p ++ s ++ l ++ c := by
   unfold encodeDomainTag
-  simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff]
+  simp only [Bind.bind, Pure.pure, Option.bind_eq_some_iff, Option.some.injEq]
   exact ⟨fun ⟨p, hp, s, hs, l, hl, c, hc, h⟩ => ⟨p, s, l, c, hp, hs, hl, hc, h.symm⟩,
     fun ⟨p, s, l, c, hp, hs, hl, hc, h⟩ => ⟨p, hp, s, hs, l, hl, c, hc, h.symm⟩⟩
 
@@ -373,26 +271,26 @@ private theorem encodeDomainTag_eq_some_iff {tag : DomainTag} {bs : List Byte} :
   constructor
   · rintro ⟨bs, hbs⟩
     obtain ⟨p, s, l, c, hp, hs, hl, hc, _⟩ := encodeDomainTag_eq_some_iff.mp hbs
-    exact ⟨encodeLengthPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨p, hp⟩),
+    exact ⟨Wire.lenPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨p, hp⟩),
       i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨s, hs⟩),
-      encodeLengthPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨l, hl⟩),
-      encodeLengthPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨c, hc⟩)⟩
+      Wire.lenPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨l, hl⟩),
+      Wire.lenPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨c, hc⟩)⟩
   · intro h
     obtain ⟨p, hp⟩ :=
-      Option.isSome_iff_exists.mp (encodeLengthPrefixed_isSome_iff.mpr h.protocol_lt)
+      Option.isSome_iff_exists.mp (Wire.lenPrefixed_isSome_iff.mpr h.protocol_lt)
     obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr h.stage_lt)
     obtain ⟨l, hl⟩ :=
-      Option.isSome_iff_exists.mp (encodeLengthPrefixed_isSome_iff.mpr h.label_lt)
+      Option.isSome_iff_exists.mp (Wire.lenPrefixed_isSome_iff.mpr h.label_lt)
     obtain ⟨c, hc⟩ :=
-      Option.isSome_iff_exists.mp (encodeLengthPrefixed_isSome_iff.mpr h.context_lt)
+      Option.isSome_iff_exists.mp (Wire.lenPrefixed_isSome_iff.mpr h.context_lt)
     exact ⟨p ++ s ++ l ++ c, encodeDomainTag_eq_some_iff.mpr ⟨p, s, l, c, hp, hs, hl, hc, rfl⟩⟩
 
 /-- Length of a successful `encodeDomainTag` output equals `tag.encodedLength`. -/
 theorem encodeDomainTag_length {tag : DomainTag} {bs : List Byte}
     (h : encodeDomainTag tag = some bs) : bs.length = tag.encodedLength := by
   obtain ⟨p, s, l, c, hp, hs, hl, hc, rfl⟩ := encodeDomainTag_eq_some_iff.mp h
-  simp only [List.length_append, encodeLengthPrefixed_length hp, i2osp_length hs,
-    encodeLengthPrefixed_length hl, encodeLengthPrefixed_length hc, DomainTag.encodedLength_eq]
+  simp only [List.length_append, Wire.lenPrefixed_length hp, i2osp_length hs,
+    Wire.lenPrefixed_length hl, Wire.lenPrefixed_length hc, DomainTag.encodedLength_eq]
   omega
 
 /-- Prefix-freeness of `encodeDomainTag`: matching prefixes determine both the `DomainTag` and the
@@ -403,10 +301,10 @@ theorem encodeDomainTag_append_inj {t₁ t₂ : DomainTag} {b₁ b₂ r₁ r₂ 
   obtain ⟨p₁, s₁, l₁, c₁, hp₁, hs₁, hl₁, hc₁, rfl⟩ := encodeDomainTag_eq_some_iff.mp h₁
   obtain ⟨p₂, s₂, l₂, c₂, hp₂, hs₂, hl₂, hc₂, rfl⟩ := encodeDomainTag_eq_some_iff.mp h₂
   simp only [List.append_assoc] at heq
-  obtain ⟨hprot, heq₁⟩ := encodeLengthPrefixed_append_inj hp₁ hp₂ heq
+  obtain ⟨hprot, heq₁⟩ := Wire.lenPrefixed_append_inj hp₁ hp₂ heq
   obtain ⟨hstage, heq₂⟩ := i2osp_append_inj hs₁ hs₂ heq₁
-  obtain ⟨hlabel, heq₃⟩ := encodeLengthPrefixed_append_inj hl₁ hl₂ heq₂
-  obtain ⟨hctx, hr⟩ := encodeLengthPrefixed_append_inj hc₁ hc₂ heq₃
+  obtain ⟨hlabel, heq₃⟩ := Wire.lenPrefixed_append_inj hl₁ hl₂ heq₂
+  obtain ⟨hctx, hr⟩ := Wire.lenPrefixed_append_inj hc₁ hc₂ heq₃
   cases t₁
   cases t₂
   simp only [DomainTag.mk.injEq] at *
@@ -417,6 +315,47 @@ encoded byte string. -/
 theorem encodeDomainTag_injective {t₁ t₂ : DomainTag} {bs : List Byte}
     (h₁ : encodeDomainTag t₁ = some bs) (h₂ : encodeDomainTag t₂ = some bs) : t₁ = t₂ :=
   (encodeDomainTag_append_inj h₁ h₂ (r₁ := []) (r₂ := []) rfl).1
+
+/-- Exact two-way round-trip characterization of `decodeDomainTag`: a byte string decodes to `tag`
+if and only if `encodeDomainTag tag` produces that byte string. -/
+theorem decodeDomainTag_eq_some_iff {bs : List Byte} {tag : DomainTag} :
+    decodeDomainTag bs = some tag ↔ encodeDomainTag tag = some bs := by
+  constructor
+  · intro h
+    unfold decodeDomainTag at h
+    obtain ⟨⟨prot, rest₁⟩, h₁, h⟩ := Option.bind_eq_some_iff.mp h
+    dsimp only at h
+    split at h
+    · next h4 =>
+      obtain ⟨⟨lbl, rest₂⟩, h₂, h⟩ := Option.bind_eq_some_iff.mp h
+      dsimp only at h
+      obtain ⟨⟨ctx, rem⟩, h₃, h⟩ := Option.bind_eq_some_iff.mp h
+      dsimp only at h
+      split at h
+      · next hrem =>
+        cases h
+        subst hrem
+        obtain ⟨p, hp, rfl⟩ := Wire.parseLenPrefixed_eq_some_iff.mp h₁
+        obtain ⟨l, hl, hrest₂⟩ := Wire.parseLenPrefixed_eq_some_iff.mp h₂
+        obtain ⟨c, hc, rfl⟩ := Wire.parseLenPrefixed_eq_some_iff.mp h₃
+        have hs : i2osp 4 (os2ip (rest₁.take 4)) = some (rest₁.take 4) := by
+          simpa only [List.length_take_of_le h4] using i2osp_os2ip (rest₁.take 4)
+        simp only [List.append_nil] at hrest₂
+        refine encodeDomainTag_eq_some_iff.mpr ⟨p, rest₁.take 4, l, c, hp, hs, hl, hc, ?_⟩
+        simp only [List.append_assoc, ← hrest₂, List.take_append_drop]
+      · cases h
+    · cases h
+  · intro h
+    obtain ⟨p, s, l, c, hp, hs, hl, hc, rfl⟩ := encodeDomainTag_eq_some_iff.mp h
+    have hlenS : s.length = 4 := i2osp_length hs
+    have hrew : p ++ s ++ l ++ c = p ++ (s ++ (l ++ (c ++ []))) := by
+      simp only [List.append_nil, List.append_assoc]
+    rw [hrew]
+    unfold decodeDomainTag
+    simp only [Bind.bind, Option.bind, Wire.parseLenPrefixed_append hp]
+    rw [← hlenS]
+    simp only [List.length_append, Nat.le_add_right, ↓reduceIte, List.take_left, List.drop_left,
+      os2ip_i2osp hs, Wire.parseLenPrefixed_append hl, Wire.parseLenPrefixed_append hc]
 
 /-- Total byte-list encoder for a valid `DomainTag`. -/
 @[expose] def encodeDomainTagBytes (tag : DomainTag) (h : tag.Valid) : List Byte :=
@@ -442,120 +381,8 @@ theorem encodeDomainTagBytes_injective {t₁ t₂ : DomainTag} (h₁ : t₁.Vali
 
 /-- Round-trip decoding of `encodeDomainTagBytes` recovers the original `DomainTag`. -/
 @[simp, scoped grind =] theorem decodeDomainTag_encodeDomainTagBytes (tag : DomainTag)
-    (h : tag.Valid) : decodeDomainTag (encodeDomainTagBytes tag h) = some tag := by
-  obtain ⟨p, s, l, c, hp, hs, hl, hc, hbs⟩ :=
-    encodeDomainTag_eq_some_iff.mp (some_encodeDomainTagBytes tag h).symm
-  have hlenS : s.length = 4 := i2osp_length hs
-  have hrew : encodeDomainTagBytes tag h = p ++ (s ++ (l ++ (c ++ []))) := by
-    rw [hbs]
-    simp only [List.append_nil, List.append_assoc]
-  rw [hrew]
-  unfold decodeDomainTag
-  simp only [decodeLengthPrefixed_encodeLengthPrefixed hp, Option.bind_some]
-  rw [← hlenS]
-  simp only [List.length_append, Nat.le_add_right, ↓reduceIte, List.take_left, List.drop_left,
-    os2ip_i2osp hs, decodeLengthPrefixed_encodeLengthPrefixed hl, Option.bind_some,
-    decodeLengthPrefixed_encodeLengthPrefixed hc]
-
-/-- The framed `Expand` input byte list produced by `labeledExpand` for a valid `DomainTag`. -/
-@[expose] def labeledExpandInput (tag : DomainTag) (h : tag.Valid) : List Byte :=
-  encodeDomainTagBytes tag h
-
-/-- Defining equation for `labeledExpandInput`. -/
-@[simp, scoped grind =] theorem labeledExpandInput_eq (tag : DomainTag) (h : tag.Valid) :
-    labeledExpandInput tag h = encodeDomainTagBytes tag h := rfl
-
-/-- Domain-separated `LabeledExpand` wrapper invoking `kdf.expand prk` on the framed encoding of
-a valid `DomainTag`. -/
-@[expose] def labeledExpand {Salt IKM PRK Out : Type}
-    (kdf : ExtractAndExpand Salt IKM PRK (List Byte) Out)
-    (prk : PRK) (tag : DomainTag) (h : tag.Valid) : Out :=
-  kdf.expand prk (labeledExpandInput tag h)
-
-/-- Defining equation for `labeledExpand`. -/
-@[simp, scoped grind =] theorem labeledExpand_eq {Salt IKM PRK Out : Type}
-    (kdf : ExtractAndExpand Salt IKM PRK (List Byte) Out)
-    (prk : PRK) (tag : DomainTag) (h : tag.Valid) :
-    labeledExpand kdf prk tag h = kdf.expand prk (encodeDomainTagBytes tag h) := rfl
-
-/-- Zero-padding an HMAC-SHA256 salt within one 64-byte block preserves `labeledExpand` on the
-extracted `PRK`. -/
-theorem mkHMACSHA256ExtractAndExpand_labeledExpand_append_zeros {Out : Type}
-    (expand : FixedBytes 32 → List Byte → Out) (salt ikm : List Byte) (padding : ℕ)
-    (hpad : salt.length + padding ≤ 64) (tag : DomainTag) (htag : tag.Valid) :
-    labeledExpand (mkHMACSHA256ExtractAndExpand expand)
-        (hmacSHA256Extract (salt ++ List.replicate padding 0) ikm) tag htag =
-      labeledExpand (mkHMACSHA256ExtractAndExpand expand)
-        (hmacSHA256Extract salt ikm) tag htag := by
-  simp only [labeledExpand_eq, mkHMACSHA256ExtractAndExpand_expand,
-    hmacSHA256Extract_append_zeros salt ikm padding hpad]
-
-/-- **Injectivity of `labeledExpand` inputs**: distinct valid `DomainTag`s (differing in
-`protocol`, `stage`, `label`, or `context`) always produce distinct `Expand` input byte lists,
-guaranteeing cross-stage, cross-label, and cross-protocol input disjointness. -/
-theorem labeledExpand_input_injective {t₁ t₂ : DomainTag} (h₁ : t₁.Valid) (h₂ : t₂.Valid)
-    (heq : labeledExpandInput t₁ h₁ = labeledExpandInput t₂ h₂) : t₁ = t₂ :=
-  encodeDomainTagBytes_injective h₁ h₂ heq
-
-/-- Distinct valid `DomainTag`s map to distinct `labeledExpandInput` byte lists. -/
-theorem labeledExpandInput_ne_of_ne {t₁ t₂ : DomainTag} (h₁ : t₁.Valid) (h₂ : t₂.Valid)
-    (hne : t₁ ≠ t₂) : labeledExpandInput t₁ h₁ ≠ labeledExpandInput t₂ h₂ :=
-  fun heq => hne (labeledExpand_input_injective h₁ h₂ heq)
-
-/-- Byte lists of length at most `maxLen`, forming a finite nonempty `Info` type for connecting
-`DomainTag` encodings to finite-type PRF and multi-stage key-schedule experiments. -/
-structure BoundedBytes (maxLen : ℕ) where
-  /-- The underlying byte string. -/
-  bytes : List Byte
-  /-- Upper bound on the byte length. -/
-  length_le : bytes.length ≤ maxLen
-  deriving DecidableEq
-
-/-- Extensionality for `BoundedBytes`. -/
-@[ext] theorem BoundedBytes.ext {maxLen : ℕ} {x y : BoundedBytes maxLen}
-    (h : x.bytes = y.bytes) : x = y := by
-  cases x
-  cases y
-  cases h
-  rfl
-
-/-- Length upper bound for a `BoundedBytes` value. -/
-theorem BoundedBytes.length_bytes_le {maxLen : ℕ} (x : BoundedBytes maxLen) :
-    x.bytes.length ≤ maxLen := x.length_le
-
-scoped grind_pattern BoundedBytes.length_bytes_le => x.bytes.length
-
-instance (maxLen : ℕ) : Nonempty (BoundedBytes maxLen) :=
-  ⟨⟨[], Nat.zero_le maxLen⟩⟩
-
-private theorem fixedBytes_ofListExact_toList_heq {k m : ℕ} (fb : FixedBytes k)
-    (h : fb.toList.length = m) (hm : m = k) :
-    HEq (FixedBytes.ofListExact fb.toList h) fb := by
-  subst hm
-  apply heq_of_eq
-  apply List.ofFn_injective
-  exact FixedBytes.toList_ofListExact fb.toList h
-
-/-- Equivalence identifying `BoundedBytes maxLen` with the finite dependent sum of fixed-length
-byte arrays of length `0, 1, ..., maxLen`. -/
-def boundedBytesEquiv (maxLen : ℕ) :
-    BoundedBytes maxLen ≃ Σ k : Fin (maxLen + 1), FixedBytes k.val where
-  toFun b :=
-    ⟨⟨b.bytes.length, Nat.lt_succ_of_le b.length_bytes_le⟩, FixedBytes.ofListExact b.bytes rfl⟩
-  invFun p := ⟨p.2.toList, by
-    rw [FixedBytes.length_toList]
-    exact Nat.le_of_lt_succ p.1.isLt⟩
-  left_inv b := by
-    apply BoundedBytes.ext
-    exact FixedBytes.toList_ofListExact b.bytes rfl
-  right_inv p := by
-    rcases p with ⟨⟨k, hk⟩, fb⟩
-    have hlen : fb.toList.length = k := FixedBytes.length_toList fb
-    refine Sigma.ext (Fin.ext hlen) ?_
-    exact fixedBytes_ofListExact_toList_heq fb rfl hlen
-
-noncomputable instance (maxLen : ℕ) : Fintype (BoundedBytes maxLen) :=
-  Fintype.ofEquiv _ (boundedBytesEquiv maxLen).symm
+    (h : tag.Valid) : decodeDomainTag (encodeDomainTagBytes tag h) = some tag :=
+  decodeDomainTag_eq_some_iff.mpr (some_encodeDomainTagBytes tag h).symm
 
 /-- Embed a valid `DomainTag` whose encoded length is at most `maxLen` into
 `BoundedBytes maxLen`. -/
@@ -590,7 +417,7 @@ At each stage `i : Fin n`:
    chaining salt entering stage `i + 1` is `salt_{i+1} = kdf.expand prk_i (chainTag i)`.
 
 When stage `0` is `.first`-keyed, the initial salt is uniform in `Out`; when `.second`-keyed, the
-initial salt is the public `initSalt` (matching TLS 1.3 Early Secret derivation). -/
+initial salt is the public `initSalt`. -/
 structure KeyScheduleSpec (Out IKM Info : Type) (n m : ℕ) where
   /-- Fixed public initial salt used when stage `0` is `.second`-keyed (or when `n = 0`). -/
   initSalt : Out
@@ -658,9 +485,25 @@ theorem KeyScheduleSpec.stageTagsInjective_iff (spec : KeyScheduleSpec Out IKM I
         rw [spec.stageTag_some, spec.stageTag_some] at heq
         exact congrArg some (hexp i heq)
 
-/-- Any `KeyScheduleSpec` over `BoundedBytes maxLen` populated with pairwise-distinct valid
-`DomainTag`s at each stage satisfies `StageTagsInjective` via `encodeDomainTagBounded_injective`. -/
-theorem KeyScheduleSpec.stageTagsInjective_of_domainTags {maxLen : ℕ}
+/-- Build a `KeyScheduleSpec` over `BoundedBytes maxLen` from stage-valid `DomainTag` families. -/
+@[expose] def mkDomainTagScheduleSpec {maxLen : ℕ}
+    (initSalt : Out) (mode : Fin n → DualPRFMode) (fixedIkm : Fin n → IKM)
+    (exportTag : Fin n → Fin m → DomainTag) (chainTag : Fin n → DomainTag)
+    (hexpValid : ∀ i j, (exportTag i j).Valid) (hchainValid : ∀ i, (chainTag i).Valid)
+    (hexpLen : ∀ i j, (exportTag i j).encodedLength ≤ maxLen)
+    (hchainLen : ∀ i, (chainTag i).encodedLength ≤ maxLen) :
+    KeyScheduleSpec Out IKM (BoundedBytes maxLen) n m where
+  initSalt := initSalt
+  mode := mode
+  fixedIkm := fixedIkm
+  exportTag := fun i j =>
+    encodeDomainTagBounded maxLen (exportTag i j) (hexpValid i j) (hexpLen i j)
+  chainTag := fun i =>
+    encodeDomainTagBounded maxLen (chainTag i) (hchainValid i) (hchainLen i)
+
+/-- Any `mkDomainTagScheduleSpec` populated with pairwise-distinct valid `DomainTag`s at each
+stage satisfies `StageTagsInjective` via `encodeDomainTagBounded_injective`. -/
+theorem stageTagsInjective_mkDomainTagScheduleSpec {maxLen : ℕ}
     (initSalt : Out) (mode : Fin n → DualPRFMode) (fixedIkm : Fin n → IKM)
     (exportTag : Fin n → Fin m → DomainTag) (chainTag : Fin n → DomainTag)
     (hexpValid : ∀ i j, (exportTag i j).Valid) (hchainValid : ∀ i, (chainTag i).Valid)
@@ -668,14 +511,8 @@ theorem KeyScheduleSpec.stageTagsInjective_of_domainTags {maxLen : ℕ}
     (hchainLen : ∀ i, (chainTag i).encodedLength ≤ maxLen)
     (hexpInj : ∀ i, Function.Injective (exportTag i))
     (hdisj : ∀ i j, exportTag i j ≠ chainTag i) :
-    KeyScheduleSpec.StageTagsInjective
-      { initSalt := initSalt
-        mode := mode
-        fixedIkm := fixedIkm
-        exportTag := fun i j =>
-          encodeDomainTagBounded maxLen (exportTag i j) (hexpValid i j) (hexpLen i j)
-        chainTag := fun i =>
-          encodeDomainTagBounded maxLen (chainTag i) (hchainValid i) (hchainLen i) } := by
+    (mkDomainTagScheduleSpec initSalt mode fixedIkm exportTag chainTag
+      hexpValid hchainValid hexpLen hchainLen).StageTagsInjective := by
   rw [KeyScheduleSpec.stageTagsInjective_iff]
   exact ⟨fun i j₁ j₂ heq => hexpInj i
       (encodeDomainTagBounded_injective (hexpValid i j₁) (hexpValid i j₂)
@@ -697,7 +534,7 @@ noncomputable def KeyScheduleSpec.initSaltComp [Fintype Out] [Nonempty Out]
 
 /-- Chaining-salt sampler entering stage `k` in hybrid `k`: `spec.initSaltComp` at `k = 0`, and
 independent uniform `Out` for every `k > 0`. -/
-noncomputable def KeyScheduleSpec.hybridSaltComp [Fintype Out] [Nonempty Out]
+private noncomputable def KeyScheduleSpec.hybridSaltComp [Fintype Out] [Nonempty Out]
     (spec : KeyScheduleSpec Out IKM Info n m) (k : ℕ) : ProbComp Out :=
   if k = 0 then spec.initSaltComp else ProbComp.uniform Out
 
@@ -799,7 +636,7 @@ noncomputable def expandReduction (i : Fin n) : PRF.Adversary Info Out :=
 noncomputable def extractStageAdv [DecidableEq Out] [DecidableEq IKM] [Fintype PRK] [Nonempty PRK]
     (i : Fin n) : ℝ≥0 :=
   match spec.mode i with
-  | .first => dualPRFFirstAdv kdf.extract (extractFirstReduction kdf spec D i)
+  | .first => PRF.advantage kdf.extract (extractFirstReduction kdf spec D i)
   | .second => dualPRFSecondAdv kdf.extract (extractSecondReduction kdf spec D i)
 
 /-- Per-stage `Expand` PRF advantage. -/
@@ -970,11 +807,11 @@ omit [DecidableEq Out] [DecidableEq IKM] [Fintype PRK] [Nonempty PRK] [Fintype I
 private theorem eval_realExperiment_extractSecondReduction (i : Fin n)
     (hmode : spec.mode i = .second) :
     ProbComp.eval
-        (PRF.realExperiment (flipArgs kdf.extract) (extractSecondReduction kdf spec D i)) =
+        (PRF.realExperiment (Function.swap kdf.extract) (extractSecondReduction kdf spec D i)) =
       hybridGame kdf spec D i.val := by
   have hsub : n - i.val = (n - (i.val + 1)) + 1 := by omega
   simp only [PRF.realExperiment, extractSecondReduction, hybridGame, hsub, runRealStages, i.isLt,
-    ↓reduceDIte, hmode, flipArgs_apply, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ↓reduceDIte, hmode, Function.swap, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbOracleComp.run_query, pmf_norm, ProbComp.eval_uniform]
   pmf_swap
 
@@ -1032,29 +869,17 @@ private theorem eval_idealExperiment_expandReduction (i : Fin n)
       (PMF.uniformOfFintype Out).bind fun nextSalt =>
         (PMF.uniformOfFintype (Fin m → Out)).bind fun stageOuts =>
           suffix nextSalt (Function.update initOuts i stageOuts) := by
-    have hcomp :
-        ((PMF.uniformOfFintype (Info → Out)).bind fun f =>
-          suffix (f (spec.chainTag i))
-            (Function.update initOuts i fun j => f (spec.exportTag i j))) =
-        ((PMF.uniformOfFintype (Info → Out)).map (fun f o => f (emb o))).bind fun g =>
-          suffix (g none) (Function.update initOuts i fun j => g (some j)) := by
-      rw [PMF.bind_map]
+    trans ((PMF.uniformOfFintype (Info → Out)).map (fun f o => f (emb o))).bind fun g =>
+        suffix (g none) (Function.update initOuts i fun j => g (some j))
+    · rw [PMF.bind_map]
       rfl
-    rw [hcomp, hsplit, PMF.bind_bind]
-    congr 1
-    funext nextSalt
-    rw [PMF.bind_map]
-    rfl
+    · rw [hsplit, PMF.bind_bind]
+      exact congrArg _ (funext fun _ => PMF.bind_map _ _ _)
   simp only [PRF.idealExperiment, expandReduction, hybridGame, KeyScheduleSpec.hybridSaltComp,
     Nat.succ_ne_zero, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbOracleComp.run_pi_query, ProbOracleComp.run_query, pmf_norm, ProbComp.eval_uniform]
   pmf_hoist (PMF.uniformOfFintype (Fin n → Fin m → Out))
-  change ((PMF.uniformOfFintype (Fin n → Fin m → Out)).bind fun initOuts =>
-      (PMF.uniformOfFintype (Info → Out)).bind fun f =>
-        suffix (f (spec.chainTag i)) (Function.update initOuts i fun j => f (spec.exportTag i j))) =
-    (PMF.uniformOfFintype (Fin n → Fin m → Out)).bind fun initOuts =>
-      (PMF.uniformOfFintype Out).bind fun nextSalt => suffix nextSalt initOuts
-  simp only [hstep]
+  refine (congrArg _ (funext hstep)).trans ?_
   pmf_hoist (PMF.uniformOfFintype Out)
   pmf_swap with nextSalt
   pmf_hoist (PMF.uniformOfFintype (Fin m → Out))
@@ -1063,31 +888,30 @@ private theorem eval_idealExperiment_expandReduction (i : Fin n)
 private theorem hybridGame_step_le (hTags : spec.StageTagsInjective) (i : Fin n) :
     Game.advantage (hybridGame kdf spec D i.val) (hybridGame kdf spec D (i.val + 1)) ≤
       extractStageAdv kdf spec D i + expandStageAdv kdf spec D i := by
-  refine (Game.advantage_triangle _ (hybridMidGame kdf spec D i) _).trans ?_
-  refine add_le_add ?_ ?_
+  refine (Game.advantage_triangle _ (hybridMidGame kdf spec D i) _).trans (add_le_add ?_ ?_)
   · unfold extractStageAdv
     cases hmode : spec.mode i with
     | first =>
-      rw [dualPRFFirstAdv, PRF.advantage,
-        eval_realExperiment_extractFirstReduction kdf spec D i hmode,
+      dsimp only
+      rw [PRF.advantage, eval_realExperiment_extractFirstReduction kdf spec D i hmode,
         eval_idealExperiment_extractFirstReduction kdf spec D i]
     | second =>
+      dsimp only
       rw [dualPRFSecondAdv, PRF.advantage,
         eval_realExperiment_extractSecondReduction kdf spec D i hmode,
         eval_idealExperiment_extractSecondReduction kdf spec D i]
-  · rw [expandStageAdv, PRF.advantage,
-      eval_realExperiment_expandReduction kdf spec D i,
+  · rw [expandStageAdv, PRF.advantage, eval_realExperiment_expandReduction kdf spec D i,
       eval_idealExperiment_expandReduction kdf spec D i (hTags i)]
 
 /-- **Multi-stage key-schedule pseudorandomness (per-stage sum bound)**: for any
 `ExtractAndExpand` scheme and `n`-stage `KeyScheduleSpec` with stage-wise injective domain tags
-(`spec.StageTagsInjective`), the distinguishing advantage between the real multi-stage key
-schedule and independent uniform stage keys is at most the sum over all `n` stages of the
-explicit per-stage 1-query `Extract` Dual-PRF reduction advantage (`extractStageAdv`) plus the
-explicit per-stage `(m + 1)`-query `Expand` PRF reduction advantage (`expandStageAdv`). This is a
-concrete finite reduction bounding advantage by the explicit reductions
-`extractFirstReduction`, `extractSecondReduction`, and `expandReduction`, without modeling
-running time. -/
+(`spec.StageTagsInjective`), the distinguishing advantage of a static passive distinguisher `D`
+between the real multi-stage key schedule and independent uniform stage keys is at most the sum
+over all `n` stages of the explicit per-stage 1-query `Extract` Dual-PRF reduction advantage
+(`extractStageAdv`) plus the explicit per-stage `(m + 1)`-query `Expand` PRF reduction advantage
+(`expandStageAdv`). This is a concrete finite-type reduction bounding advantage by the explicit
+reductions `extractFirstReduction`, `extractSecondReduction`, and `expandReduction`, without
+modeling running time. -/
 theorem keySchedule_advantage_le_sum (hTags : spec.StageTagsInjective) :
     Game.advantage (keyScheduleRealGame kdf spec D) (keyScheduleIdealGame D) ≤
       ∑ i : Fin n, (extractStageAdv kdf spec D i + expandStageAdv kdf spec D i) := by
@@ -1100,8 +924,9 @@ theorem keySchedule_advantage_le_sum (hTags : spec.StageTagsInjective) :
 unconditionally bounds the multi-stage distinguishing advantage by charging each Dual-PRF
 direction's worst explicit 1-query stage reduction (`Finset.sup`) only on the stages that invoke
 that mode, plus `n` times the worst explicit `(m + 1)`-query `Expand` stage reduction. This is a
-concrete finite reduction bounding advantage by the explicit reductions `extractFirstReduction`,
-`extractSecondReduction`, and `expandReduction`, without modeling running time. -/
+concrete finite-type reduction bounding advantage by the explicit reductions
+`extractFirstReduction`, `extractSecondReduction`, and `expandReduction`, without modeling running
+time. -/
 theorem keySchedule_advantage_le_count_mul (hTags : spec.StageTagsInjective) :
     Game.advantage (keyScheduleRealGame kdf spec D) (keyScheduleIdealGame D) ≤
       ((Finset.univ.filter fun i : Fin n => spec.mode i = .first).card : ℝ≥0) *
@@ -1119,32 +944,18 @@ theorem keySchedule_advantage_le_count_mul (hTags : spec.StageTagsInjective) :
     ext i
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     cases spec.mode i <;> decide
-  have hsplit := (Finset.sum_filter_add_sum_filter_not Finset.univ
-    (fun i : Fin n => spec.mode i = .first) (fun i => extractStageAdv kdf spec D i)).symm
-  rw [hcomp] at hsplit
-  refine add_le_add ?_ ?_
-  · rw [hsplit]
-    refine add_le_add ?_ ?_
-    · exact (Finset.sum_le_sum
-        (g := fun _ =>
-          (Finset.univ.filter fun i : Fin n => spec.mode i = .first).sup
-            (extractStageAdv kdf spec D))
-        fun i hi => Finset.le_sup (f := extractStageAdv kdf spec D) hi).trans_eq
-        (by simp only [Finset.sum_const, nsmul_eq_mul])
-    · exact (Finset.sum_le_sum
-        (g := fun _ =>
-          (Finset.univ.filter fun i : Fin n => spec.mode i = .second).sup
-            (extractStageAdv kdf spec D))
-        fun i hi => Finset.le_sup (f := extractStageAdv kdf spec D) hi).trans_eq
-        (by simp only [Finset.sum_const, nsmul_eq_mul])
-  · exact (Finset.sum_le_sum (g := fun _ => Finset.univ.sup (expandStageAdv kdf spec D))
-      fun i hi => Finset.le_sup (f := expandStageAdv kdf spec D) hi).trans_eq
-      (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
+  have hle (s : Finset (Fin n)) (f : Fin n → ℝ≥0) :
+      ∑ i ∈ s, f i ≤ (s.card : ℝ≥0) * s.sup f := by
+    simpa only [nsmul_eq_mul] using Finset.sum_le_card_nsmul s f (s.sup f) fun _ hi =>
+      Finset.le_sup (f := f) hi
+  rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun i => spec.mode i = .first), hcomp]
+  exact add_le_add (add_le_add (hle _ _) (hle _ _))
+    (by simpa only [Finset.card_univ, Fintype.card_fin] using hle Finset.univ _)
 
 /-- **Multi-stage key-schedule pseudorandomness (uniform `n * (sup_ext + sup_exp)` concrete
 reduction bound)**: unconditionally bounds an `n`-stage injective-tag schedule by `n` times the
 sum of the maximum explicit 1-query `Extract` stage advantage and the maximum explicit `(m + 1)`-
-query `Expand` stage advantage. This is a concrete finite reduction bounding advantage by the
+query `Expand` stage advantage. This is a concrete finite-type reduction bounding advantage by the
 explicit reductions `extractFirstReduction`, `extractSecondReduction`, and `expandReduction`,
 without modeling running time. -/
 theorem keySchedule_advantage_le_mul (hTags : spec.StageTagsInjective) :
@@ -1153,135 +964,29 @@ theorem keySchedule_advantage_le_mul (hTags : spec.StageTagsInjective) :
         (Finset.univ.sup (extractStageAdv kdf spec D) +
           Finset.univ.sup (expandStageAdv kdf spec D)) := by
   refine (keySchedule_advantage_le_sum kdf spec D hTags).trans ?_
-  refine (Finset.sum_le_sum
-    (g := fun _ =>
-      Finset.univ.sup (extractStageAdv kdf spec D) +
-        Finset.univ.sup (expandStageAdv kdf spec D))
-    fun i hi => add_le_add (Finset.le_sup (f := extractStageAdv kdf spec D) hi)
-      (Finset.le_sup (f := expandStageAdv kdf spec D) hi)).trans_eq
-    (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
+  simpa only [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
+    Finset.sum_le_card_nsmul Finset.univ _ _ fun _ hi =>
+      add_le_add (Finset.le_sup (f := extractStageAdv kdf spec D) hi)
+        (Finset.le_sup (f := expandStageAdv kdf spec D) hi)
 
 end HybridProofs
 
-/-- Build a `KeyScheduleSpec` over `BoundedBytes maxLen` from stage-valid `DomainTag` families. -/
-@[expose] def mkDomainTagScheduleSpec {Out IKM : Type} {n m maxLen : ℕ}
-    (initSalt : Out) (mode : Fin n → DualPRFMode) (fixedIkm : Fin n → IKM)
-    (exportTag : Fin n → Fin m → DomainTag) (chainTag : Fin n → DomainTag)
-    (hexpValid : ∀ i j, (exportTag i j).Valid) (hchainValid : ∀ i, (chainTag i).Valid)
-    (hexpLen : ∀ i j, (exportTag i j).encodedLength ≤ maxLen)
-    (hchainLen : ∀ i, (chainTag i).encodedLength ≤ maxLen) :
-    KeyScheduleSpec Out IKM (BoundedBytes maxLen) n m where
-  initSalt := initSalt
-  mode := mode
-  fixedIkm := fixedIkm
-  exportTag := fun i j =>
-    encodeDomainTagBounded maxLen (exportTag i j) (hexpValid i j) (hexpLen i j)
-  chainTag := fun i =>
-    encodeDomainTagBounded maxLen (chainTag i) (hchainValid i) (hchainLen i)
-
-/-- **Concrete HMAC-SHA256 multi-stage key-schedule instantiation (per-stage sum bound)**: pairs
-`hmacSHA256ExtractFixed` over 32-byte keys with any expander
-`expand : FixedBytes 32 → BoundedBytes maxLen → FixedBytes 32` and valid stage-distinct
-`DomainTag`s. This is a concrete finite reduction bounding advantage by the explicit 1-query and
-`(m + 1)`-query reductions (`extractFirstReduction`, `extractSecondReduction`, `expandReduction`),
-without modeling running time. -/
-theorem hmacSHA256KeySchedule_advantage_le_sum {n m maxLen : ℕ}
-    (expand : FixedBytes 32 → BoundedBytes maxLen → FixedBytes 32)
-    (initSalt : FixedBytes 32) (mode : Fin n → DualPRFMode)
-    (fixedIkm : Fin n → FixedBytes 32)
-    (exportTag : Fin n → Fin m → DomainTag) (chainTag : Fin n → DomainTag)
-    (hexpValid : ∀ i j, (exportTag i j).Valid) (hchainValid : ∀ i, (chainTag i).Valid)
-    (hexpLen : ∀ i j, (exportTag i j).encodedLength ≤ maxLen)
-    (hchainLen : ∀ i, (chainTag i).encodedLength ≤ maxLen)
-    (hexpInj : ∀ i, Function.Injective (exportTag i))
-    (hdisj : ∀ i j, exportTag i j ≠ chainTag i)
-    (D : (Fin n → Fin m → FixedBytes 32) → ProbComp Bool) :
-    let kdf := mkHMACSHA256FixedExtractAndExpand (saltLen := 32) (ikmLen := 32) expand
-    let spec := mkDomainTagScheduleSpec initSalt mode fixedIkm exportTag chainTag
-      hexpValid hchainValid hexpLen hchainLen
-    Game.advantage (keyScheduleRealGame kdf spec D) (keyScheduleIdealGame D) ≤
-      ∑ i : Fin n, (extractStageAdv kdf spec D i + expandStageAdv kdf spec D i) :=
-  keySchedule_advantage_le_sum _ _ D
-    (KeyScheduleSpec.stageTagsInjective_of_domainTags initSalt mode fixedIkm exportTag chainTag
-      hexpValid hchainValid hexpLen hchainLen hexpInj hdisj)
-
-/-- **Concrete HMAC-SHA256 multi-stage key-schedule instantiation (uniform `n`-stage sup bound)**:
-pairs `hmacSHA256ExtractFixed` over 32-byte keys with any expander
-`expand : FixedBytes 32 → BoundedBytes maxLen → FixedBytes 32` and valid stage-distinct
-`DomainTag`s. This is a concrete finite reduction bounding advantage by the explicit 1-query and
-`(m + 1)`-query reductions (`extractFirstReduction`, `extractSecondReduction`, `expandReduction`),
-without modeling running time. -/
-theorem hmacSHA256KeySchedule_advantage_le_mul {n m maxLen : ℕ}
-    (expand : FixedBytes 32 → BoundedBytes maxLen → FixedBytes 32)
-    (initSalt : FixedBytes 32) (mode : Fin n → DualPRFMode)
-    (fixedIkm : Fin n → FixedBytes 32)
-    (exportTag : Fin n → Fin m → DomainTag) (chainTag : Fin n → DomainTag)
-    (hexpValid : ∀ i j, (exportTag i j).Valid) (hchainValid : ∀ i, (chainTag i).Valid)
-    (hexpLen : ∀ i j, (exportTag i j).encodedLength ≤ maxLen)
-    (hchainLen : ∀ i, (chainTag i).encodedLength ≤ maxLen)
-    (hexpInj : ∀ i, Function.Injective (exportTag i))
-    (hdisj : ∀ i j, exportTag i j ≠ chainTag i)
-    (D : (Fin n → Fin m → FixedBytes 32) → ProbComp Bool) :
-    let kdf := mkHMACSHA256FixedExtractAndExpand (saltLen := 32) (ikmLen := 32) expand
-    let spec := mkDomainTagScheduleSpec initSalt mode fixedIkm exportTag chainTag
-      hexpValid hchainValid hexpLen hchainLen
-    Game.advantage (keyScheduleRealGame kdf spec D) (keyScheduleIdealGame D) ≤
-      (n : ℝ≥0) *
-        (Finset.univ.sup (extractStageAdv kdf spec D) +
-          Finset.univ.sup (expandStageAdv kdf spec D)) :=
-  keySchedule_advantage_le_mul _ _ D
-    (KeyScheduleSpec.stageTagsInjective_of_domainTags initSalt mode fixedIkm exportTag chainTag
-      hexpValid hchainValid hexpLen hchainLen hexpInj hdisj)
-
 /-! ## 5. Negative Domain-Collision Attack Witnesses and Non-Vacuity -/
 
-/-- Unframed concatenation `tag.protocol ++ tag.label` without length prefixes. -/
-@[expose] def naiveDomainConcat (tag : DomainTag) : List Byte :=
+private def naiveDomainConcat (tag : DomainTag) : List Byte :=
   tag.protocol ++ tag.label
 
-/-- Defining equation for `naiveDomainConcat`. -/
-@[simp, scoped grind =] theorem naiveDomainConcat_eq (tag : DomainTag) :
-    naiveDomainConcat tag = tag.protocol ++ tag.label := rfl
+private def collidingTagA : DomainTag := ⟨[0x61], 0, [0x62, 0x63], []⟩
 
-/-- First witness tag for naive-concatenation collision: protocol `"a"`, label `"bc"`. -/
-@[expose] def collidingTagA : DomainTag := ⟨[0x61], 0, [0x62, 0x63], []⟩
+private def collidingTagB : DomainTag := ⟨[0x61, 0x62], 0, [0x63], []⟩
 
-/-- Second witness tag for naive-concatenation collision: protocol `"ab"`, label `"c"`. -/
-@[expose] def collidingTagB : DomainTag := ⟨[0x61, 0x62], 0, [0x63], []⟩
-
-/-- The two witness `DomainTag`s are distinct. -/
-theorem collidingTagA_ne_collidingTagB : collidingTagA ≠ collidingTagB := by decide
-
-/-- `collidingTagA` is valid. -/
-theorem collidingTagA_valid : collidingTagA.Valid := by decide
-
-/-- `collidingTagB` is valid. -/
-theorem collidingTagB_valid : collidingTagB.Valid := by decide
-
-/-- Naive unframed concatenation collides `collidingTagA` (`"a" || "bc"`) and `collidingTagB`
-(`"ab" || "c"`) to the exact same byte string `"abc"`. -/
-theorem naiveDomainConcat_collision :
-    naiveDomainConcat collidingTagA = naiveDomainConcat collidingTagB := by
-  rw [naiveDomainConcat_eq, naiveDomainConcat_eq]
-  rfl
-
-/-- In contrast to `naiveDomainConcat`, length-prefixed `encodeDomainTag` separates `collidingTagA`
-and `collidingTagB`. -/
-theorem encodeDomainTag_collidingTags_ne :
-    encodeDomainTag collidingTagA ≠ encodeDomainTag collidingTagB := by
-  intro heq
-  have hbytes :
-      labeledExpandInput collidingTagA collidingTagA_valid =
-        labeledExpandInput collidingTagB collidingTagB_valid := by
-    apply Option.some.inj
-    rw [labeledExpandInput_eq, labeledExpandInput_eq, some_encodeDomainTagBytes,
-      some_encodeDomainTagBytes, heq]
-  exact collidingTagA_ne_collidingTagB
-    (labeledExpand_input_injective collidingTagA_valid collidingTagB_valid hbytes)
+private theorem naiveDomainConcat_collision :
+    naiveDomainConcat collidingTagA = naiveDomainConcat collidingTagB := rfl
 
 /-- A 1-stage, 2-export key-schedule specification whose two exported labels use unframed
-`naiveDomainConcat` on `collidingTagA` and `collidingTagB`, causing an exact domain collision. -/
-@[expose] def collidingScheduleSpec {Out IKM : Type} (initSalt : Out) (fixedIkm : IKM)
+concatenation on distinct tags (`"a" || "bc"` vs. `"ab" || "c"`), causing an exact domain
+collision. -/
+def collidingScheduleSpec {Out IKM : Type} (initSalt : Out) (fixedIkm : IKM)
     (mode0 : DualPRFMode) : KeyScheduleSpec Out IKM (BoundedBytes 4) 1 2 where
   initSalt := initSalt
   mode := fun _ => mode0
@@ -1292,8 +997,8 @@ theorem encodeDomainTag_collidingTags_ne :
     | ⟨1, _⟩ => ⟨naiveDomainConcat collidingTagB, by decide⟩
   chainTag := fun _ => ⟨[0x64], by decide⟩
 
-/-- Explicit adversary predicting the second exported key from the first by testing equality
-`outs 0 0 = outs 0 1`. -/
+/-- Explicit adversary testing equality `outs 0 0 = outs 0 1` between two exported keys in the
+same stage. -/
 @[expose] def collidingKeyDistinguisher {Out : Type} [DecidableEq Out]
     (outs : Fin 1 → Fin 2 → Out) : ProbComp Bool :=
   pure (decide (outs 0 0 = outs 0 1))
@@ -1309,28 +1014,12 @@ private theorem succProbability_uniform_prod_eq_fn (g : Out → Out) :
     Game.succProbability
         ((PMF.uniformOfFintype (Out × Out)).map (fun p => decide (p.2 = g p.1))) =
       (Fintype.card Out : ℝ≥0)⁻¹ := by
-  have hmass :
-      ((PMF.uniformOfFintype (Out × Out)).map (fun p => decide (p.2 = g p.1))) true =
-        (Fintype.card Out : ENNReal)⁻¹ := by
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
-    dsimp only
-    trans ∑ _a : Out, ((Fintype.card Out : ENNReal) * (Fintype.card Out : ENNReal))⁻¹
-    · refine Finset.sum_congr rfl fun a _ => ?_
-      rw [Finset.sum_eq_single (g a)]
-      · simp only [decide_true, ↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_prod,
-          Nat.cast_mul]
-      · intro b _ hne
-        simp only [hne, decide_false, Bool.true_eq_false, ↓reduceIte]
-      · intro hmem
-        exact (hmem (Finset.mem_univ (g a))).elim
-    · simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-          (Or.inl (ENNReal.natCast_ne_top _)),
-        ← mul_assoc,
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _),
-        one_mul]
-  rw [Game.succProbability, hmass, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  have h := Game.succProbability_bind_uniformOfFintype_decide_eq
+    (PMF.uniformOfFintype Out) (fun a => PMF.pure (g a))
+  rw [← h]
+  congr 1
+  simp only [← PMF.uniformOfFintype_prod, PMF.map, PMF.bind_bind, PMF.pure_bind,
+    Function.comp_def, eq_comm]
 
 section IntraStageCollision
 
@@ -1373,23 +1062,9 @@ private theorem succProbability_keyScheduleIdealGame_colliding :
   rw [hlaw]
   exact succProbability_uniform_prod_eq_fn (Out := Out) id
 
-/-- **Negative domain-collision attack witness (exact key-prediction advantage `= 1`)**: when a
-schedule uses unframed `naiveDomainConcat` on `collidingTagA` (`"a" || "bc"`) and `collidingTagB`
-(`"ab" || "c"`), `collidingKeyDistinguisher` predicts the second exported key from the first with
-probability `1` (`Game.advantage ... (PMF.pure false) = 1`) for *every* `ExtractAndExpand` scheme
-and every keying mode. -/
-theorem collidingDomainTag_keySchedule_advantage_one :
-    Game.advantage
-        (keyScheduleRealGame kdf (collidingScheduleSpec initSalt fixedIkm mode0)
-          collidingKeyDistinguisher)
-        (PMF.pure false) = 1 := by
-  rw [eval_keyScheduleRealGame_colliding, Game.advantage_pure_false, Game.succProbability,
-    PMF.pure_apply_self, ENNReal.toNNReal_one]
-
-/-- **Negative domain-collision attack witness (tight distinguishing advantage against ideal
-independent uniform keys)**: for every `ExtractAndExpand` scheme, the colliding unframed schedule
-is distinguished from independent uniform keys with exact advantage
-`1 - (Fintype.card Out : ℝ≥0)⁻¹`. -/
+/-- **Negative intra-stage domain-collision attack witness**: for every `ExtractAndExpand` scheme
+and keying mode, the unframed colliding schedule `collidingScheduleSpec` is distinguished from
+independent uniform stage keys with exact advantage `1 - (Fintype.card Out : ℝ≥0)⁻¹`. -/
 theorem collidingDomainTag_keySchedule_distinguishing_advantage :
     Game.advantage
         (keyScheduleRealGame kdf (collidingScheduleSpec initSalt fixedIkm mode0)
@@ -1399,32 +1074,12 @@ theorem collidingDomainTag_keySchedule_distinguishing_advantage :
   rw [eval_keyScheduleRealGame_colliding, Game.advantage_pure_true_left, Game.failProbability_eq,
     succProbability_keyScheduleIdealGame_colliding]
 
-/-- Whenever `2 ≤ Fintype.card Out`, the unframed domain-collision distinguisher achieves
-distinguishing advantage at least `1 / 2` against independent uniform keys. -/
-theorem collidingDomainTag_keySchedule_advantage_ge_half (hcard : 2 ≤ Fintype.card Out) :
-    (1 : ℝ≥0) / 2 ≤
-      Game.advantage
-        (keyScheduleRealGame kdf (collidingScheduleSpec initSalt fixedIkm mode0)
-          collidingKeyDistinguisher)
-        (keyScheduleIdealGame (collidingKeyDistinguisher (Out := Out))) := by
-  rw [collidingDomainTag_keySchedule_distinguishing_advantage]
-  have hinv : (Fintype.card Out : ℝ≥0)⁻¹ ≤ (2 : ℝ≥0)⁻¹ := by
-    refine inv_anti₀ (by norm_num) ?_
-    exact_mod_cast hcard
-  have hle1 : (Fintype.card Out : ℝ≥0)⁻¹ ≤ 1 := hinv.trans (by norm_num)
-  rw [← NNReal.coe_le_coe, NNReal.coe_sub hle1, NNReal.coe_one, NNReal.coe_div, NNReal.coe_one,
-    NNReal.coe_ofNat, NNReal.coe_inv, NNReal.coe_natCast]
-  have hinvR : ((Fintype.card Out : ℝ)⁻¹) ≤ 1 / 2 := by
-    simpa only [one_div] using (show ((Fintype.card Out : ℝ)⁻¹) ≤ (2 : ℝ)⁻¹ from by
-      exact_mod_cast hinv)
-  linarith
-
 end IntraStageCollision
 
 /-- A 2-stage, 1-export schedule whose stage-`0` export tag collides with its stage-`0` chaining
 salt tag (with stage `1` in `.first` salt-keyed mode), leaking stage `1`'s salt directly as
 stage `0`'s exported key. -/
-@[expose] def collidingChainScheduleSpec (initSalt : Out)
+def collidingChainScheduleSpec (initSalt : Out)
     (fixedIkm₀ fixedIkm₁ : IKM) (mode0 : DualPRFMode) (sharedTag stage1Export stage1Chain : Info) :
     KeyScheduleSpec Out IKM Info 2 1 where
   initSalt := initSalt
@@ -1458,27 +1113,10 @@ private theorem eval_keyScheduleRealGame_collidingChain
       h0, h1, Function.update_self, Function.update_of_ne hne, decide_true, pmf_norm,
       PMF.bind_const]
 
-/-- **Cross-stage chain/export collision witness (exact key-prediction advantage `= 1`)**: if stage
-`0`'s exported key tag collides with stage `0`'s chaining-salt tag (`sharedTag`) and stage `1` is
-salt-keyed, an adversary deterministically derives stage `1`'s exported key from stage `0`'s
-exported key with probability `1`. -/
-theorem collidingChainTag_keySchedule_advantage_one
-    (kdf : ExtractAndExpand Out IKM PRK Info Out)
-    (initSalt : Out) (fixedIkm₀ fixedIkm₁ : IKM) (mode0 : DualPRFMode)
-    (sharedTag stage1Export stage1Chain : Info) :
-    Game.advantage
-        (keyScheduleRealGame kdf
-          (collidingChainScheduleSpec initSalt fixedIkm₀ fixedIkm₁ mode0
-            sharedTag stage1Export stage1Chain)
-          (collidingChainDistinguisher kdf fixedIkm₁ stage1Export))
-        (PMF.pure false) = 1 := by
-  rw [eval_keyScheduleRealGame_collidingChain, Game.advantage_pure_false, Game.succProbability,
-    PMF.pure_apply_self, ENNReal.toNNReal_one]
-
-/-- **Cross-stage chain/export collision witness (tight distinguishing advantage against ideal
-independent uniform keys)**: for every `ExtractAndExpand` scheme, the colliding 2-stage
-chain/export schedule is distinguished from independent uniform keys with exact advantage
-`1 - (Fintype.card Out : ℝ≥0)⁻¹`. -/
+/-- **Negative cross-stage chain/export collision witness**: for every `ExtractAndExpand` scheme,
+when stage `0`'s export tag collides with its chaining-salt tag (`sharedTag`) and stage `1` is
+`.first`-keyed, `collidingChainDistinguisher` distinguishes the real schedule from independent
+uniform stage keys with exact advantage `1 - (Fintype.card Out : ℝ≥0)⁻¹`. -/
 theorem collidingChainTag_keySchedule_distinguishing_advantage
     (kdf : ExtractAndExpand Out IKM PRK Info Out)
     (initSalt : Out) (fixedIkm₀ fixedIkm₁ : IKM) (mode0 : DualPRFMode)
@@ -1522,43 +1160,57 @@ private example :
     let tagTls0 : DomainTag := ⟨[0x74, 0x6c, 0x73], 0, [0x6b, 0x65, 0x79], [0x01]⟩
     let tagTls1 : DomainTag := ⟨[0x74, 0x6c, 0x73], 1, [0x6b, 0x65, 0x79], [0x01]⟩
     let tagHpke0 : DomainTag := ⟨[0x68, 0x70, 0x6b], 0, [0x6b, 0x65, 0x79], [0x01]⟩
-    labeledExpandInput tagTls0 (by decide) ≠ labeledExpandInput tagTls1 (by decide) ∧
-    labeledExpandInput tagTls0 (by decide) ≠ labeledExpandInput tagHpke0 (by decide) ∧
+    encodeDomainTagBytes tagTls0 (by decide) ≠ encodeDomainTagBytes tagTls1 (by decide) ∧
+    encodeDomainTagBytes tagTls0 (by decide) ≠ encodeDomainTagBytes tagHpke0 (by decide) ∧
+    encodeDomainTag collidingTagA ≠ encodeDomainTag collidingTagB ∧
     decodeDomainTag (encodeDomainTagBytes tagTls0 (by decide)) = some tagTls0 :=
-  ⟨labeledExpandInput_ne_of_ne (by decide) (by decide) (by decide),
-    labeledExpandInput_ne_of_ne (by decide) (by decide) (by decide),
+  ⟨fun h => (by decide : _ ≠ _) (encodeDomainTagBytes_injective (by decide) (by decide) h),
+    fun h => (by decide : _ ≠ _) (encodeDomainTagBytes_injective (by decide) (by decide) h),
+    fun h => by
+      have hA : collidingTagA.Valid := by decide
+      have hB : collidingTagB.Valid := by decide
+      have hne : collidingTagA ≠ collidingTagB := by decide
+      exact hne (encodeDomainTag_injective (some_encodeDomainTagBytes collidingTagA hA).symm
+        (h.symm.trans (some_encodeDomainTagBytes collidingTagA hA).symm)),
     decodeDomainTag_encodeDomainTagBytes _ (by decide)⟩
 
-private example (salt ikm : FixedBytes 32) (msg : List Byte) :
-    hmacSHA256Extract [] msg = hmacSHA256Extract (List.replicate 32 0) msg ∧
-    hmacSHA256ExtractFixed salt ikm = HMAC.hmacSHA256 salt.toList ikm.toList :=
-  ⟨hmacSHA256Extract_nil_eq_zeros msg, hmacSHA256ExtractFixed_eq salt ikm⟩
-
 private example (F : Byte → Byte → Byte) (adv : PRF.Adversary Byte Byte) :
-    dualPRFSecondAdv (flipArgs F) adv = dualPRFFirstAdv F adv ∧
+    dualPRFSecondAdv (Function.swap F) adv = PRF.advantage F adv ∧
     dualPRFSecondAdv F adv ≤ 1 :=
-  ⟨dualPRFSecondAdv_flip F adv, dualPRFSecondAdv_le_one F adv⟩
+  ⟨dualPRFSecondAdv_swap F adv, Game.advantage_le_one _ _⟩
 
 private example (kdf : ExtractAndExpand Byte Byte Byte (BoundedBytes 4) Byte)
-    (initSalt fixedIkm : Byte) (mode0 : DualPRFMode) :
+    (initSalt fixedIkm₀ fixedIkm₁ : Byte) (mode0 : DualPRFMode)
+    (sharedTag stage1Export stage1Chain : BoundedBytes 4) :
     Game.advantage
-        (keyScheduleRealGame kdf (collidingScheduleSpec initSalt fixedIkm mode0)
+        (keyScheduleRealGame kdf (collidingScheduleSpec initSalt fixedIkm₀ mode0)
           collidingKeyDistinguisher)
-        (keyScheduleIdealGame (collidingKeyDistinguisher (Out := Byte))) = 255 / 256 := by
-  rw [collidingDomainTag_keySchedule_distinguishing_advantage]
-  have hcard : Fintype.card Byte = 256 := by
-    simp only [Byte, Fintype.card_fin]
-  rw [hcard]
-  have hle : (((256 : ℕ) : ℝ≥0)⁻¹) ≤ 1 := by
-    rw [← NNReal.coe_le_coe]
+        (keyScheduleIdealGame (collidingKeyDistinguisher (Out := Byte))) = 255 / 256 ∧
+    Game.advantage
+        (keyScheduleRealGame kdf
+          (collidingChainScheduleSpec initSalt fixedIkm₀ fixedIkm₁ mode0
+            sharedTag stage1Export stage1Chain)
+          (collidingChainDistinguisher kdf fixedIkm₁ stage1Export))
+        (keyScheduleIdealGame (collidingChainDistinguisher kdf fixedIkm₁ stage1Export)) =
+      255 / 256 := by
+  have hbyte : (1 : ℝ≥0) - (Fintype.card Byte : ℝ≥0)⁻¹ = 255 / 256 := by
+    have hcard : Fintype.card Byte = 256 := by simp only [Byte, Fintype.card_fin]
+    rw [hcard]
+    have hle : (((256 : ℕ) : ℝ≥0)⁻¹) ≤ 1 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    apply NNReal.eq
+    rw [NNReal.coe_sub hle]
     norm_num
-  apply NNReal.eq
-  rw [NNReal.coe_sub hle]
-  norm_num
+  exact
+    ⟨(collidingDomainTag_keySchedule_distinguishing_advantage kdf initSalt fixedIkm₀ mode0).trans
+        hbyte,
+      (collidingChainTag_keySchedule_distinguishing_advantage kdf initSalt fixedIkm₀ fixedIkm₁
+        mode0 sharedTag stage1Export stage1Chain).trans hbyte⟩
 
 /-- Hypothesis-free concrete 2-stage mixed `.second`/`.first` HMAC-SHA256 instantiation of
-`hmacSHA256KeySchedule_advantage_le_mul` with valid stage-distinct `DomainTag`s and explicit
-1-query / 2-query bounds on all stage reductions. -/
+`keySchedule_advantage_le_count_mul` with valid stage-distinct `DomainTag`s, an input-reading
+distinguisher, and verified 1-query / 2-query bounds on all stage reductions. -/
 private example :
     let expand : FixedBytes 32 → BoundedBytes 20 → FixedBytes 32 :=
       fun prk info => HMAC.hmacSHA256 prk.toList (info.bytes ++ [1])
@@ -1568,30 +1220,37 @@ private example :
     let expTag : Fin 2 → Fin 1 → DomainTag := fun i _ =>
       ⟨[0x74, 0x6c, 0x73], i.val, [0x6b, 0x65, 0x79], []⟩
     let chTag : Fin 2 → DomainTag := fun i => ⟨[0x74, 0x6c, 0x73], i.val, [0x64, 0x65, 0x72], []⟩
-    let kdf := mkHMACSHA256FixedExtractAndExpand (saltLen := 32) (ikmLen := 32) expand
+    let kdf : ExtractAndExpand (FixedBytes 32) (FixedBytes 32) (FixedBytes 32)
+        (BoundedBytes 20) (FixedBytes 32) :=
+      ⟨hmacSHA256ExtractFixed, expand⟩
     let spec := mkDomainTagScheduleSpec initSalt mode fixedIkm expTag chTag
       (fun i j => by fin_cases i <;> fin_cases j <;> decide) (fun i => by fin_cases i <;> decide)
       (fun i j => by fin_cases i <;> fin_cases j <;> decide) (fun i => by fin_cases i <;> decide)
-    let D : (Fin 2 → Fin 1 → FixedBytes 32) → ProbComp Bool := fun _ => ProbComp.uniform Bool
+    let D : (Fin 2 → Fin 1 → FixedBytes 32) → ProbComp Bool :=
+      fun outs => pure (decide (outs 0 0 0 = outs 1 0 0))
     Game.advantage (keyScheduleRealGame kdf spec D) (keyScheduleIdealGame D) ≤
-      (2 : ℝ≥0) *
-        (Finset.univ.sup (extractStageAdv kdf spec D) +
-          Finset.univ.sup (expandStageAdv kdf spec D)) ∧
+      ((Finset.univ.filter fun i : Fin 2 => spec.mode i = .first).card : ℝ≥0) *
+        ((Finset.univ.filter fun i : Fin 2 => spec.mode i = .first).sup
+          (extractStageAdv kdf spec D)) +
+      ((Finset.univ.filter fun i : Fin 2 => spec.mode i = .second).card : ℝ≥0) *
+        ((Finset.univ.filter fun i : Fin 2 => spec.mode i = .second).sup
+          (extractStageAdv kdf spec D)) +
+      (2 : ℝ≥0) * (Finset.univ.sup (expandStageAdv kdf spec D)) ∧
     (extractSecondReduction kdf spec D 0).IsQueryBounded 1 ∧
     (extractFirstReduction kdf spec D 1).IsQueryBounded 1 ∧
     (expandReduction kdf spec D 0).IsQueryBounded 2 ∧
     (expandReduction kdf spec D 1).IsQueryBounded 2 := by
   intro expand initSalt mode fixedIkm expTag chTag kdf spec D
-  refine ⟨?_,
+  refine ⟨keySchedule_advantage_le_count_mul kdf spec D ?_,
     isQueryBounded_extractSecondReduction kdf spec D 0,
     isQueryBounded_extractFirstReduction kdf spec D 1,
     isQueryBounded_expandReduction kdf spec D 0,
     isQueryBounded_expandReduction kdf spec D 1⟩
-  exact hmacSHA256KeySchedule_advantage_le_mul expand initSalt mode fixedIkm expTag chTag
+  exact stageTagsInjective_mkDomainTagScheduleSpec initSalt mode fixedIkm expTag chTag
     (fun i j => by fin_cases i <;> fin_cases j <;> decide) (fun i => by fin_cases i <;> decide)
     (fun i j => by fin_cases i <;> fin_cases j <;> decide) (fun i => by fin_cases i <;> decide)
     (fun i j₁ j₂ _ => Subsingleton.elim j₁ j₂)
-    (fun i j => by fin_cases i <;> fin_cases j <;> decide) D
+    (fun i j => by fin_cases i <;> fin_cases j <;> decide)
 
 /-- Hypothesis-free unconditional 2-stage information-theoretic non-vacuity witness: for every
 distinguisher `D`, every stage's `Extract` and `Expand` reduction advantage vanishes identically
@@ -1620,9 +1279,7 @@ private example (D : (Fin 2 → Fin 1 → Bool) → ProbComp Bool) :
       simp only [hybridGame, hybridMidGame, hsub, runRealStages, i.isLt, ↓reduceDIte, spec, kdf,
         pmf_norm, ProbComp.eval_uniform, PMF.bind_const]
     rw [hgame, Game.advantage_self]
-  have hExp : ∀ i : Fin 2, expandStageAdv kdf spec D i = 0 := by
-    intro i
-    exact Game.advantage_self _
+  have hExp : ∀ i : Fin 2, expandStageAdv kdf spec D i = 0 := fun _ => Game.advantage_self _
   have hTags : spec.StageTagsInjective := by
     rw [KeyScheduleSpec.stageTagsInjective_iff]
     refine ⟨fun _ j₁ j₂ _ => Subsingleton.elim j₁ j₂, fun i _ heq => ?_⟩
