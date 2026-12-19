@@ -14,31 +14,39 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Crypto.Impossibilities.GoldreichKrawczyk.HashVerifier
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Impossibilities.GoldreichOren
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Set.Finite.List
 
 /-!
 # Goldreich–Krawczyk Impossibility of 3-Round Black-Box Zero Knowledge
 
-This module formalizes the Goldreich–Krawczyk impossibility theorem [GoldreichKrawczyk1996]:
-any language `L` admitting a 3-round public-coin (prover-first: `P₁ → commit`, `V → challenge`,
-`P₂ → response`, `V_dec(x, commit, challenge, response)`) interactive proof system with positive
-completeness `c > 0`, negligible soundness (or sufficiently small `q · s + 1 / |Challenge|`), and
-black-box PPT zero knowledge (`BlackBoxZeroKnowledge`) belongs to `BPP`. Consequently, no language
-outside `BPP` has such a 3-round black-box zero-knowledge proof, and `NP` admits 3-round black-box
-zero-knowledge proofs with negligible soundness only if `NP ⊆ BPP`.
+This module formalizes the strict-PPT Goldreich–Krawczyk impossibility step toward
+[GoldreichKrawczyk1996]: any language `L` admitting a 3-round public-coin (prover-first:
+`P₁ → commit`, `V → challenge`, `P₂ → response`, `V_dec(x, commit, challenge, response)`)
+interactive proof system with positive completeness `c > 0`, negligible soundness (or sufficiently
+small `q · s + 1 / |Challenge|`), and black-box computational zero knowledge against
+polynomial-time keyed verifiers (`BlackBoxZeroKnowledge`) belongs to `BPP`. Consequently, no
+language outside `BPP` has such a 3-round black-box zero-knowledge proof, and `NP` admits such
+proofs with negligible soundness only if `NP ⊆ BPP`.
+
+## Scope and limitations
+
+`BlackBoxZeroKnowledge` restricts malicious verifiers to deterministic polynomial-time keyed
+algorithms with polynomially bounded auxiliary input (matching [GoldreichKrawczyk1996]) and uses
+uniform strict oracle-PPT simulators (`IsOraclePPTOn`) rather than expected-polynomial-time
+simulators. Expected-polynomial-time simulation, non-black-box simulation, and ≥ 4-round protocols
+are outside scope.
 
 ## Proof outline
 
@@ -68,15 +76,21 @@ Let `(V, P)` be a 3-round public-coin proof system for `L` with challenge length
    - Together these yield both `Pr[gkDecider x] ≤ q * s + 1 / 2 ^ chalLen |(enc x)|`
      (`gkDecider_soundness_le_add_inv_card`) and `Pr[gkDecider x] ≤ (q + 1) * s`
      (`gkDecider_soundness_le_succ_mul`).
-3. **Completeness via lazy-vs-eager random oracle (`gkDecider_completeness_ge`)**: For any `x ∈ L`
-   and any `δ > 0`, choose a finite domain `dom` covering all queries of `gkSimChecked` and all
-   but `δ` mass of `P.firstMsg`. By `RandomOracle.interpret_prob_eq_memoize_map`, averaging the
-   simulated game over a uniform table `table : dom → (Fin (chalLen n) → Bool)` equals
-   `ProbComp.eval (gkDecider x)` exactly, while averaging the real game equals `V.honestAccept x P`
-   up to `δ`. Applying black-box zero knowledge to `verifyOracleDistinguisher` and letting `δ → 0`
-   gives `Pr[V.honestAccept x P] - ε ≤ Pr[gkDecider x]`.
+3. **Completeness via `(q + 1)`-wise independent polynomial-time hashing
+   (`exists_polyHashKey_gkDecider_completeness_gap`)**: Let `m` bound the queries of `gkSimChecked`
+   (`1 ≤ m`) and `L` bound their lengths, and choose a prime `p ≥ 2 ^ (L + 1)` (existing with
+   `2 ^ M < p ≤ 2 ^ (M + 1)` by Bertrand's postulate). Consider the uniform polynomial-time keyed
+   challenge verifier `gkPolyHashVerifier V` (evaluating a degree-`< m` polynomial over `ZMod p`
+   via `evalPolyHashBits`) and the plain PPT distinguisher `gkPolyHashDistinguisher V`. By exact
+   `m`-wise independence (`evalWithChallengeOracle_polynomialHash_eq_lazyChallenge`), averaging the
+   simulated game over uniform `c : Fin m → ZMod p` matches `gkDecider` within `m * 2 ^ k / p`,
+   while 1-wise marginal uniformity (`uniform_polynomialHash_eval_eq`) matches `V.honestAccept x P`
+   within `2 ^ k / p` for any prover `P` regardless of message length. Choosing a maximizing key
+   `c₀` yields a polynomially bounded auxiliary input `aux₀ = encodePolyHashKey c₀` bounding the
+   completeness gap up to `(m + 1) * 2 ^ k / p`.
 4. Combining completeness and soundness through `mem_BPP_of_isPPTOn_eventually_gap` yields
-   `L ∈ BPP enc` (`goldreichKrawczyk_mem_BPP`, `goldreichKrawczyk_mem_BPP_of_eventually_gap`).
+   `L ∈ BPP enc` (`mem_BPP_of_blackBoxZeroKnowledge`,
+   `mem_BPP_of_blackBoxZeroKnowledge_of_eventually_gap`).
 
 ## Main definitions
 
@@ -85,8 +99,10 @@ Let `(V, P)` be a 3-round public-coin proof system for `L` with challenge length
 * `Cslib.Crypto.Impossibilities.ThreeRoundVerifier`, `ThreeRoundProver`, `ThreeRoundProof`:
   3-round public-coin interactive proof system with completeness `c` and soundness `s`.
 * `Cslib.Crypto.Impossibilities.BlackBoxZeroKnowledge`: black-box computational zero knowledge
-  with a single uniform strict oracle PPT simulator against all deterministic challenge verifiers
-  and uniform strict oracle PPT distinguishers.
+  with a single uniform strict oracle-PPT simulator against polynomial-time keyed challenge
+  verifiers (with polynomially bounded auxiliary input) and plain uniform strict PPT distinguishers.
+* `Cslib.Crypto.Impossibilities.gkPolyHashVerifier`, `gkPolyHashDistinguisher`: the polynomial-time
+  `m`-wise independent hash verifier and corresponding transcript-verification distinguisher.
 * `Cslib.Crypto.Impossibilities.gkSimChecked`, `gkDecider`, `gkCheatingProverAt`,
   `gkRandomIndexCheatingProver`, `gkUnqueriedProver`: the Goldreich–Krawczyk decider and
   cheating provers.
@@ -98,21 +114,26 @@ Let `(V, P)` be a 3-round public-coin proof system for `L` with challenge length
   `Cslib.Crypto.Impossibilities.gkDecider_soundness_le_add_inv_card`,
   `Cslib.Crypto.Impossibilities.gkDecider_soundness_le_succ_mul`: concrete quantitative soundness
   bounds.
-* `Cslib.Crypto.Impossibilities.gkDecider_completeness_ge`: concrete quantitative completeness
-  bound.
-* `Cslib.Crypto.Impossibilities.goldreichKrawczyk_mem_BPP`,
-  `Cslib.Crypto.Impossibilities.goldreichKrawczyk_mem_BPP_of_eventually_gap`,
-  `Cslib.Crypto.Impossibilities.not_exists_threeRoundBBZK_of_not_mem_BPP`,
-  `Cslib.Crypto.Impossibilities.NP_subset_BPP_of_forall_threeRoundBBZK`: the Goldreich–Krawczyk
-  impossibility theorems and `NP ⊆ BPP` corollary.
+* `Cslib.Crypto.Impossibilities.exists_polyHashKey_gkDecider_completeness_gap`: concrete
+  polynomial-hash averaging completeness reduction.
+* `Cslib.Crypto.Impossibilities.mem_BPP_of_blackBoxZeroKnowledge`,
+  `Cslib.Crypto.Impossibilities.mem_BPP_of_blackBoxZeroKnowledge_of_eventually_gap`,
+  `Cslib.Crypto.Impossibilities.not_exists_threeRound_blackBoxZeroKnowledge_of_not_mem_BPP`,
+  `Cslib.Crypto.Impossibilities.NP_subset_BPP_of_forall_threeRound_blackBoxZeroKnowledge`:
+  strict-PPT black-box zero-knowledge impossibility steps toward [GoldreichKrawczyk1996] and
+  `NP ⊆ BPP` corollary.
 * Non-vacuity and boundary/negative witnesses: `trivialThreeRoundProof`,
-  `blackBoxZeroKnowledge_trivial`, `prob_gkDecider_unqueried_eq_inv_card`,
-  `not_threeRoundSound_alwaysAccept`, `not_blackBoxZeroKnowledge_nonBPP`.
+  `negligibleSoundness_trivialThreeRoundProof`, `blackBoxZeroKnowledge_trivial`,
+  `prob_gkDecider_unqueried_eq_inv_card`, `not_threeRoundSound_alwaysAccept`,
+  `not_blackBoxZeroKnowledge_nonBPP`.
 
 ## References
 
 * [O. Goldreich, H. Krawczyk,
   *On the Composition of Zero-Knowledge Proof Systems*][GoldreichKrawczyk1996]
+* [O. Goldreich,
+  *Foundations of Cryptography (Fragments of a Book – Version 2.03)*][Goldreich1998Fragments],
+  Definition 4.2.6 (p. 136), p. 145, and Definition 4.3.8 (pp. 151–152)
 -/
 
 public section
@@ -167,12 +188,6 @@ structure ThreeRoundProver where
   /-- Third-round response distribution given private state and verifier challenge. -/
   secondMsg : State → List Bool → PMF (List Bool)
 
-/-- Run a single-channel `FunctionOracleComp Unit β` against a deterministic challenge oracle
-`f : List Bool → List Bool`, with fresh uniform private coins. -/
-@[expose] noncomputable def evalWithChallengeOracle {β : Type} (f : List Bool → List Bool)
-    (prog : FunctionOracleComp Unit β) : PMF β :=
-  ProbComp.eval (prog.run fun q => pure (f q.2))
-
 /-- Returning a pure value makes no oracle query. -/
 @[simp, scoped grind =]
 theorem evalWithChallengeOracle_pure {β : Type} (f : List Bool → List Bool) (a : β) :
@@ -226,23 +241,21 @@ verifier returning challenge `f a` on first message `a`. -/
   P.firstMsg.bind fun p =>
     (P.secondMsg p.2 (f p.1)).map fun z => ⟨p.1, f p.1, z⟩
 
-/-- Real distinguishing game for prover `P`, oracle distinguisher `D`, and deterministic challenge
-oracle `f`: generate a real transcript with `f`, then run `D` with oracle access to `f`. -/
+/-- Real distinguishing game for prover `P`, PPT distinguisher `D`, and deterministic challenge
+oracle `f`: generate a real transcript with `f`, then run `D` on the resulting transcript. -/
 @[expose] noncomputable def realDistinguishGame (P : ThreeRoundProver)
-    (D : ThreeRoundTranscript → FunctionOracleComp Unit Bool)
-    (f : List Bool → List Bool) : Game :=
-  (realTranscriptWith P f).bind fun tr => evalWithChallengeOracle f (D tr)
+    (D : ThreeRoundTranscript → ProbComp Bool) (f : List Bool → List Bool) : Game :=
+  (realTranscriptWith P f).bind fun tr => ProbComp.eval (D tr)
 
-/-- Simulated distinguishing game for black-box simulator `S`, oracle distinguisher `D`, and
-deterministic challenge oracle `f`: run `S` with oracle `f`, then run `D` on the resulting
-transcript with the same oracle `f`. -/
+/-- Simulated distinguishing game for black-box simulator `S`, PPT distinguisher `D`, and
+deterministic challenge oracle `f`: run `S` with oracle `f`, then run `D` on the output
+transcript. -/
 @[expose] noncomputable def simDistinguishGame
     (S : FunctionOracleComp Unit ThreeRoundTranscript)
-    (D : ThreeRoundTranscript → FunctionOracleComp Unit Bool)
-    (f : List Bool → List Bool) : Game :=
-  evalWithChallengeOracle f (S >>= D)
+    (D : ThreeRoundTranscript → ProbComp Bool) (f : List Bool → List Bool) : Game :=
+  (evalWithChallengeOracle f S).bind fun tr => ProbComp.eval (D tr)
 
-/-- Canonical verifier-consistency oracle distinguisher: given `(x, tr)`, queries the challenge
+/-- Canonical verifier-consistency oracle postprocessor: given `(x, tr)`, queries the challenge
 oracle on `tr.commit` (reading `V.chalLen |(enc x)|` bits) to get `c`, and accepts iff
 `V.verify x tr && decide (tr.challenge = c)`. -/
 @[expose] def verifyOracleDistinguisher (V : ThreeRoundVerifier enc) (x : α)
@@ -283,22 +296,6 @@ theorem isOraclePPTOn_verifyOracleDistinguisher (V : ThreeRoundVerifier enc) :
       (ComputableInPolyTime.decide_eq' hch (ComputableInPolyTime.snd _ _))
   exact hquery.map_with (f := fun p c => V.verify p.1 p.2 && decide (p.2.challenge = c)) hpost
 
-/-- Against any valid challenge function `f` (`∀ a, (f a).length = V.chalLen |(enc x)|`),
-`verifyOracleDistinguisher` on `realTranscriptWith P f` accepts iff `V.verify x` accepts. -/
-theorem realDistinguishGame_verifyOracleDistinguisher (V : ThreeRoundVerifier enc)
-    (P : ThreeRoundProver) (x : α) (f : List Bool → List Bool)
-    (hf : ∀ a, (f a).length = V.chalLen (enc x).length) :
-    realDistinguishGame P (V.verifyOracleDistinguisher x) f =
-      (realTranscriptWith P f).map (V.verify x) := by
-  simp only [realDistinguishGame, realTranscriptWith, verifyOracleDistinguisher,
-    evalWithChallengeOracle_bind, evalWithChallengeOracle_map, evalWithChallengeOracle_query,
-    evalWithChallengeOracle_pure, PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-    PMF.pure_map, PMF.pure_bind, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun p => ?_)
-  rw [PMF.map]
-  refine congrArg (PMF.bind _) (funext fun z => ?_)
-  simp [List.take_of_length_le (hf p.1).le]
-
 end ThreeRoundVerifier
 
 /-- A 3-round public-coin interactive proof system for a language `L : Set α` with completeness
@@ -317,7 +314,8 @@ structure ThreeRoundProof {α : Type} (enc : α ↪ List Bool) (L : Set α)
   sound : ∀ x ∉ L, ∀ P : ThreeRoundProver,
     Pr[verifier.honestAccept x P] ≤ s (enc x).length
 
-/-- Negligible soundness for a 3-round proof system: `s n` is dominated by a `Negligible`
+/-- Negligible soundness for a 3-round proof system ([Goldreich1998Fragments], Definition 4.2.6,
+p. 136): the length-indexed unbounded-prover soundness error `s n` is dominated by a `Negligible`
 nonnegative sequence. -/
 def ThreeRoundProof.NegligibleSoundness {α : Type} {enc : α ↪ List Bool} {L : Set α}
     {c : ℝ} {s : ℕ → ℝ} (_π : ThreeRoundProof enc L c s) : Prop :=
@@ -325,27 +323,42 @@ def ThreeRoundProof.NegligibleSoundness {α : Type} {enc : α ↪ List Bool} {L 
 
 /-! ### Black-box computational zero knowledge -/
 
-/-- **Black-box computational zero knowledge** for a 3-round public-coin proof system `(V, prover)`
-on `L`: there exists a single uniform strict oracle PPT black-box simulator
-`S : α → FunctionOracleComp Unit ThreeRoundTranscript` such that for every uniform strict oracle
-PPT distinguisher `D` (with oracle access to the verifier's challenge function) and every exponent
-`k : ℕ`, eventually in `n = |(enc x)|`, every `x ∈ L` of length `n` and every deterministic
-challenge function `f : List Bool → List Bool` outputting `V.chalLen n`-bit challenges have
-distinguishing advantage at most `1 / (n + 1) ^ k`. -/
+/-- **Black-box computational zero knowledge** (novel to this library; relates to
+[GoldreichKrawczyk1996] and [Goldreich1998Fragments], p. 145 and Definition 4.3.8, pp. 151–152) for
+a 3-round public-coin proof system `(V, prover)` on `L`: there exists a single uniform strict
+oracle-PPT black-box simulator `S : α → FunctionOracleComp Unit ThreeRoundTranscript` such that for
+every deterministic polynomial-time keyed cheating verifier
+`Vstar : α → List Bool → List Bool → List Bool` outputting `V.chalLen |(enc x)|`-bit challenges,
+every polynomially bounded auxiliary-input length bound `pAux`, every plain uniform strict PPT
+distinguisher `D : α → List Bool → ThreeRoundTranscript → ProbComp Bool`, and every exponent
+`k : ℕ`, eventually in `n = |(enc x)|`, every `x ∈ L` of length `n` and every auxiliary input `aux`
+of length at most `pAux n` have distinguishing advantage at most `1 / (n + 1) ^ k`.
+
+Malicious verifiers are restricted to deterministic polynomial-time keyed algorithms with
+polynomial-length auxiliary input (matching [GoldreichKrawczyk1996]); simulators are uniform strict
+PPT (`IsOraclePPTOn`) rather than expected polynomial time, and primary-source locator verification
+of the black-box zero-knowledge definition remains pending. Plausible: satisfied with zero
+advantage by `trivialThreeRoundProof` (`blackBoxZeroKnowledge_trivial`) and unconditionally
+falsified on languages outside `BPP` (`not_blackBoxZeroKnowledge_nonBPP`). -/
 def BlackBoxZeroKnowledge {α : Type} (enc : α ↪ List Bool) (L : Set α)
     (V : ThreeRoundVerifier enc) (prover : α → ThreeRoundProver) : Prop :=
   ∃ S : α → FunctionOracleComp Unit ThreeRoundTranscript,
     IsOraclePPTOn enc encThreeRoundTranscript S ∧
-    ∀ D : α → ThreeRoundTranscript → FunctionOracleComp Unit Bool,
-      IsOraclePPTOn (encProd enc encThreeRoundTranscript) encBool (fun p => D p.1 p.2) →
-      ∀ k : ℕ, ∀ᶠ n in Filter.atTop,
-        ∀ (x : α) (f : List Bool → List Bool),
-          x ∈ L → (enc x).length = n →
-          (∀ a, (f a).length = V.chalLen n) →
-          Game.advantage
-            (ThreeRoundVerifier.realDistinguishGame (prover x) (D x) f)
-            (ThreeRoundVerifier.simDistinguishGame (S x) (D x) f) ≤
-            (1 : ℝ≥0) / ((n : ℝ≥0) + 1) ^ k
+    ∀ (Vstar : α → List Bool → List Bool → List Bool),
+      ComputableInPolyTime (fun p : (α × List Bool) × List Bool => Vstar p.1.1 p.1.2 p.2)
+        (encProd (encProd enc encBits) encBits) encBits →
+      (∀ x aux a, (Vstar x aux a).length = V.chalLen (enc x).length) →
+      ∀ (pAux : ℕ → ℕ), PolynomiallyBounded pAux →
+        ∀ (D : α → List Bool → ThreeRoundTranscript → ProbComp Bool),
+          IsPPTOn (encProd (encProd enc encBits) encThreeRoundTranscript) encBool
+            (fun p => D p.1.1 p.1.2 p.2) →
+          ∀ k : ℕ, ∀ᶠ n in Filter.atTop,
+            ∀ (x : α) (aux : List Bool),
+              x ∈ L → (enc x).length = n → aux.length ≤ pAux n →
+              Game.advantage
+                (ThreeRoundVerifier.realDistinguishGame (prover x) (D x aux) (Vstar x aux))
+                (ThreeRoundVerifier.simDistinguishGame (S x) (D x aux) (Vstar x aux)) ≤
+                (1 : ℝ≥0) / ((n : ℝ≥0) + 1) ^ k
 
 /-! ### The Goldreich–Krawczyk lazy-random-challenge BPP decider -/
 
@@ -395,12 +408,6 @@ inductive SplitResult (α : Type) where
   continuation `cont`. -/
   | paused (commit : List Bool) (cache : List (List Bool × List Bool))
       (cont : List Bool → FunctionOracleComp Unit α)
-
-/-- Lazy memoized challenge-oracle handler drawing fresh challenges from `chalDist`. -/
-@[expose] noncomputable def lazyChallengeHandler (chalDist : PMF (List Bool)) :
-    Unit × List Bool → List (List Bool × List Bool) →
-      PMF (List Bool × List (List Bool × List Bool)) :=
-  fun q cache => Cslib.memoize (fun _ => chalDist) q.2 cache
 
 /-- Execute `prog` against `lazyChallengeHandler chalDist` until either `prog` halts or it makes
 a fresh cache-miss query when `cache.length = i`, at which point it pauses and returns that query,
@@ -1074,152 +1081,168 @@ theorem gkDecider_soundness_le_succ_mul {α : Type} {enc : α ↪ List Bool} {L 
   push_cast
   linarith
 
-/-! ### Lazy-vs-eager random-oracle completeness bound -/
+/-! ### Polynomial-hash keyed verifier and completeness reduction -/
 
-/-- Restrict a `FunctionOracleComp Unit β` whose queries all lie in a finite domain `dom` to a
-`ProbOracleComp` over the finite query type `dom`. -/
-private def restrictProbQueries {β : Type} (dom : Finset (List Bool)) :
-    (prog : FunctionOracleComp Unit β) →
-    prog.QueriesSatisfy (fun q => q.2 ∈ dom) →
-    ProbOracleComp (fun _ : dom => List Bool) β
-  | .pure a, _ => .pure a
-  | .liftBind (.inl n) cont, hdom =>
-      let h := OracleComp.QueriesSatisfy.liftBind_iff.mp hdom
-      .liftBind (.inl n) fun r => restrictProbQueries dom (cont r) (h.2 r)
-  | .liftBind (.inr ((), a)) cont, hdom =>
-      let h := OracleComp.QueriesSatisfy.liftBind_iff.mp hdom
-      .liftBind (.inr ⟨a, h.1⟩) fun c => restrictProbQueries dom (cont c) (h.2 c)
+/-- Uniform deterministic polynomial-time keyed cheating verifier evaluating the polynomial hash
+keyed by `aux` and emitting `V.chalLen |(enc x)|` challenge bits. -/
+@[expose] def gkPolyHashVerifier {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) (x : α) (aux a : List Bool) : List Bool :=
+  evalPolyHashBits (V.chalLen (enc x).length) aux a
 
-/-- List memoization commutes with `restrictProbQueries`. -/
-private theorem run_memoize_restrictProbQueries {β : Type} (dom : Finset (List Bool))
-    (chalDist : PMF (List Bool)) (prog : FunctionOracleComp Unit β)
-    (hdom : prog.QueriesSatisfy (fun q => q.2 ∈ dom)) (cache : List (List Bool × List Bool)) :
-    (OracleComp.interpret
-        (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-          (fun k : dom => Cslib.memoize (fun _ => chalDist) k.val))
-        (restrictProbQueries dom prog hdom)).run cache =
-      ProbOracleComp.runWith (lazyChallengeHandler chalDist) prog cache := by
-  let handler := OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-    (fun k : dom => Cslib.memoize (fun _ => chalDist) k.val)
-  change (OracleComp.interpret handler (restrictProbQueries dom prog hdom)).run cache = _
-  induction prog generalizing cache with
-  | pure a => rfl
-  | liftBind q cont ih =>
-    have h := OracleComp.QueriesSatisfy.liftBind_iff.mp hdom
-    cases q with
-    | inl n =>
-      have hlhs :
-          (OracleComp.interpret handler
-            (restrictProbQueries dom (PFunctor.FreeM.liftBind (Sum.inl n) cont) hdom)).run cache =
-          (ProbComp.unifOracle n).bind fun r =>
-            (OracleComp.interpret handler
-              (restrictProbQueries dom (cont r) (h.2 r))).run cache := by
-        change (OracleComp.interpret handler
-            (ProbOracleComp.sample (ProbComp.unifFin n) >>=
-              fun r => restrictProbQueries dom (cont r) (h.2 r))).run cache = _
-        simp only [handler, OracleComp.interpret_bind, ProbOracleComp.sample_unifFin,
-          OracleComp.interpret_query, OracleComp.sumHandler, StateT.run_bind, StateT.run_lift,
-          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-      have hrhs :
-          ProbOracleComp.runWith (lazyChallengeHandler chalDist)
-              (PFunctor.FreeM.liftBind (Sum.inl n) cont) cache =
-            (ProbComp.unifOracle n).bind fun r =>
-              ProbOracleComp.runWith (lazyChallengeHandler chalDist) (cont r) cache := by
-        change (ProbOracleComp.runWith (lazyChallengeHandler chalDist)
-            (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont) cache) = _
-        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map,
-          ProbComp.eval_unifFin]
-        rfl
-      rw [hlhs, hrhs]
-      exact congrArg (PMF.bind _) (funext fun r => ih r (h.2 r) cache)
-    | inr uq =>
-      rcases uq with ⟨⟨⟩, a⟩
-      have hlhs :
-          (OracleComp.interpret handler
-            (restrictProbQueries dom (PFunctor.FreeM.liftBind (Sum.inr ((), a)) cont) hdom)).run
-              cache =
-          (Cslib.memoize (fun _ => chalDist) a cache).bind fun p =>
-            (OracleComp.interpret handler
-              (restrictProbQueries dom (cont p.1) (h.2 p.1))).run p.2 := by
-        change (OracleComp.interpret handler
-            (ProbOracleComp.query (spec := fun _ : dom => List Bool) ⟨a, h.1⟩ >>=
-              fun c => restrictProbQueries dom (cont c) (h.2 c))).run cache = _
-        simp only [handler, ProbOracleComp.query, OracleComp.interpret_bind,
-          OracleComp.interpret_query, OracleComp.sumHandler, StateT.run_bind,
-          PMF.monad_bind_eq_bind]
-        rfl
-      have hrhs :
-          ProbOracleComp.runWith (lazyChallengeHandler chalDist)
-              (PFunctor.FreeM.liftBind (Sum.inr ((), a)) cont) cache =
-            (Cslib.memoize (fun _ => chalDist) a cache).bind fun p =>
-              ProbOracleComp.runWith (lazyChallengeHandler chalDist) (cont p.1) p.2 := by
-        change (ProbOracleComp.runWith (lazyChallengeHandler chalDist)
-            (ProbOracleComp.query ((), a) >>= cont) cache) = _
-        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-        rfl
-      rw [hlhs, hrhs]
-      exact congrArg (PMF.bind _) (funext fun p => ih p.1 (h.2 p.1) p.2)
+/-- `gkPolyHashVerifier` always outputs a challenge of length `V.chalLen |(enc x)|`. -/
+@[simp, scoped grind =]
+theorem length_gkPolyHashVerifier {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) (x : α) (aux a : List Bool) :
+    (gkPolyHashVerifier V x aux a).length = V.chalLen (enc x).length :=
+  length_evalPolyHashBits _ _ _
 
-/-- Evaluating against a completed table `f_table` agrees with interpreting `restrictProbQueries`
-against `table`. -/
-private theorem evalWithChallengeOracle_restrictProbQueries {β : Type} (dom : Finset (List Bool))
-    (k : ℕ) (table : dom → Fin k → Bool) (prog : FunctionOracleComp Unit β)
-    (hdom : prog.QueriesSatisfy (fun q => q.2 ∈ dom)) :
-    let f_table : List Bool → List Bool := fun a =>
-      if h : a ∈ dom then List.ofFn (table ⟨a, h⟩) else List.replicate k false
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun q : dom => PMF.pure (List.ofFn (table q))))
-        (restrictProbQueries dom prog hdom) =
-      evalWithChallengeOracle f_table prog := by
-  intro f_table
-  rw [evalWithChallengeOracle, ← ProbOracleComp.interpret_pure_eq_eval_run]
-  induction prog with
-  | pure a => rfl
-  | liftBind q cont ih =>
-    have h := OracleComp.QueriesSatisfy.liftBind_iff.mp hdom
-    cases q with
-    | inl n =>
-      change (ProbComp.unifOracle n).bind (fun r =>
-          OracleComp.interpret _ (restrictProbQueries dom (cont r) (h.2 r))) =
-        (ProbComp.unifOracle n).bind (fun r => OracleComp.interpret _ (cont r))
-      exact congrArg (PMF.bind _) (funext fun r => ih r (h.2 r))
-    | inr uq =>
-      rcases uq with ⟨⟨⟩, a⟩
-      have ha : a ∈ dom := h.1
-      have hfa : f_table a = List.ofFn (table ⟨a, ha⟩) := by simp [f_table, ha]
-      change (PMF.pure (List.ofFn (table ⟨a, ha⟩))).bind (fun c =>
-          OracleComp.interpret _ (restrictProbQueries dom (cont c) (h.2 c))) =
-        (PMF.pure (f_table a)).bind (fun c => OracleComp.interpret _ (cont c))
-      rw [hfa, PMF.pure_bind, PMF.pure_bind]
-      exact ih (List.ofFn (table ⟨a, ha⟩)) (h.2 _)
+/-- `gkPolyHashVerifier` is polynomial-time computable in `((x, aux), a)`. -/
+theorem computableInPolyTime_gkPolyHashVerifier {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) :
+    ComputableInPolyTime
+      (fun p : (α × List Bool) × List Bool => gkPolyHashVerifier V p.1.1 p.1.2 p.2)
+      (encProd (encProd enc encBits) encBits) encBits := by
+  have hc : ComputableInPolyTime
+      (fun p : (α × List Bool) × List Bool => V.chalLen (enc p.1.1).length)
+      (encProd (encProd enc encBits) encBits) encUnary :=
+    V.polyTime_chalLen.comp ((ComputableInPolyTime.encoding_length enc).comp
+      ((ComputableInPolyTime.fst enc encBits).comp (ComputableInPolyTime.fst _ _)))
+  have haux : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.2)
+      (encProd (encProd enc encBits) encBits) encBits :=
+    (ComputableInPolyTime.snd enc encBits).comp (ComputableInPolyTime.fst _ _)
+  exact computableInPolyTime_evalPolyHashBits hc haux (ComputableInPolyTime.snd _ _)
 
-/-- Lazy-to-eager equivalence for `gkDecider`: averaging `simDistinguishGame` over a uniform
-challenge table on any finite domain `dom` covering all queries of `gkSimChecked` equals
-`ProbComp.eval (gkDecider enc V S x)` identically. -/
-private theorem eval_gkDecider_eq_uniform_table {α : Type} (enc : α ↪ List Bool)
+/-- Plain PPT distinguisher checking both `V.verify x tr` and consistency of `tr.challenge` with
+`gkPolyHashVerifier V x aux tr.commit` (no oracle access required). -/
+@[expose] def gkPolyHashDistinguisher {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) (x : α) (aux : List Bool) (tr : ThreeRoundTranscript) :
+    ProbComp Bool :=
+  pure (V.verify x tr && decide (tr.challenge = gkPolyHashVerifier V x aux tr.commit))
+
+/-- `gkPolyHashDistinguisher` is uniform strict PPT in `((x, aux), tr)`. -/
+theorem isPPTOn_gkPolyHashDistinguisher {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) :
+    IsPPTOn (encProd (encProd enc encBits) encThreeRoundTranscript) encBool
+      (fun p => gkPolyHashDistinguisher V p.1.1 p.1.2 p.2) := by
+  let E := encProd (encProd enc encBits) encThreeRoundTranscript
+  have hx : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript => p.1.1)
+      E enc :=
+    (ComputableInPolyTime.fst enc encBits).comp (ComputableInPolyTime.fst _ _)
+  have haux : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript => p.1.2)
+      E encBits :=
+    (ComputableInPolyTime.snd enc encBits).comp (ComputableInPolyTime.fst _ _)
+  have htr : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript => p.2)
+      E encThreeRoundTranscript :=
+    ComputableInPolyTime.snd _ _
+  have hv : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript =>
+      V.verify p.1.1 p.2) E encBool :=
+    V.polyTime_verify.comp (hx.prod htr)
+  have hch : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript =>
+      p.2.challenge) E encBits :=
+    encThreeRoundTranscript_challenge_polyTime htr
+  have hcom : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript =>
+      p.2.commit) E encBits :=
+    encThreeRoundTranscript_commit_polyTime htr
+  have hc : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript =>
+      V.chalLen (enc p.1.1).length) E encUnary :=
+    V.polyTime_chalLen.comp ((ComputableInPolyTime.encoding_length enc).comp hx)
+  have hhash : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript =>
+      gkPolyHashVerifier V p.1.1 p.1.2 p.2.commit) E encBits :=
+    computableInPolyTime_evalPolyHashBits hc haux hcom
+  have hdec : ComputableInPolyTime (fun p : (α × List Bool) × ThreeRoundTranscript =>
+      V.verify p.1.1 p.2 &&
+        decide (p.2.challenge = gkPolyHashVerifier V p.1.1 p.1.2 p.2.commit)) E encBool :=
+    ComputableInPolyTime.bool_and' hv (ComputableInPolyTime.decide_eq' hch hhash)
+  exact hdec.isPPTOn
+
+private theorem realDistinguishGame_gkPolyHashDistinguisher {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) (P : ThreeRoundProver) (x : α) (aux : List Bool) :
+    ThreeRoundVerifier.realDistinguishGame P (gkPolyHashDistinguisher V x aux)
+        (gkPolyHashVerifier V x aux) =
+      (ThreeRoundVerifier.realTranscriptWith P (gkPolyHashVerifier V x aux)).map (V.verify x) := by
+  simp only [ThreeRoundVerifier.realDistinguishGame, ThreeRoundVerifier.realTranscriptWith,
+    gkPolyHashDistinguisher, ProbComp.eval_pure, PMF.bind_bind, PMF.bind_map, PMF.map_bind,
+    PMF.map_comp, Function.comp_def, decide_true, Bool.and_true]
+  refine congrArg (PMF.bind _) (funext fun p => ?_)
+  rw [PMF.map]
+  rfl
+
+private theorem simDistinguishGame_gkPolyHashDistinguisher {α : Type} {enc : α ↪ List Bool}
     (V : ThreeRoundVerifier enc) (S : α → FunctionOracleComp Unit ThreeRoundTranscript)
-    (x : α) (dom : Finset (List Bool))
-    (hdom : (gkSimChecked enc V S x).QueriesSatisfy (fun q => q.2 ∈ dom)) :
+    (x : α) (aux : List Bool) :
+    ThreeRoundVerifier.simDistinguishGame (S x) (gkPolyHashDistinguisher V x aux)
+        (gkPolyHashVerifier V x aux) =
+      evalWithChallengeOracle (gkPolyHashVerifier V x aux) (gkSimChecked enc V S x) := by
+  simp only [ThreeRoundVerifier.simDistinguishGame, gkSimChecked,
+    ThreeRoundVerifier.verifyOracleDistinguisher, gkPolyHashDistinguisher,
+    evalWithChallengeOracle_bind, evalWithChallengeOracle_map, evalWithChallengeOracle_query,
+    evalWithChallengeOracle_pure, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun tr => ?_)
+  rw [List.take_of_length_le (length_gkPolyHashVerifier V x aux tr.commit).le]
+
+private theorem advantage_honestAccept_polyHash_avg_le {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) (P : ThreeRoundProver) (x : α)
+    {p m : ℕ} [Fact p.Prime] (hm : 1 ≤ m) :
     let k := V.chalLen (enc x).length
-    let fOf (table : dom → Fin k → Bool) : List Bool → List Bool := fun a =>
-      if h : a ∈ dom then List.ofFn (table ⟨a, h⟩) else List.replicate k false
-    ProbComp.eval (gkDecider enc V S x) =
-      (PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
+    (Game.advantage (V.honestAccept x P)
+      ((PMF.uniformOfFintype (Fin m → ZMod p)).bind fun c =>
+        ThreeRoundVerifier.realDistinguishGame P
+          (gkPolyHashDistinguisher V x (encodePolyHashKey c))
+          (gkPolyHashVerifier V x (encodePolyHashKey c))) : ℝ) ≤
+      (2 : ℝ) ^ k / p := by
+  intro k
+  have havg :
+      ((PMF.uniformOfFintype (Fin m → ZMod p)).bind fun c =>
+        ThreeRoundVerifier.realDistinguishGame P
+          (gkPolyHashDistinguisher V x (encodePolyHashKey c))
+          (gkPolyHashVerifier V x (encodePolyHashKey c))) =
+      P.firstMsg.bind fun pr =>
+        (zmodLowBitsDist p k).bind fun ch =>
+          (P.secondMsg pr.2 ch).map fun z => V.verify x ⟨pr.1, ch, z⟩ := by
+    simp only [realDistinguishGame_gkPolyHashDistinguisher, ThreeRoundVerifier.realTranscriptWith,
+      PMF.map_bind, PMF.map_comp, Function.comp_def]
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun pr => ?_)
+    rw [← uniform_polynomialHash_eval_eq (p := p) hm k pr.1, PMF.bind_map]
+    rfl
+  have hhon : V.honestAccept x P =
+      P.firstMsg.bind fun pr =>
+        (BitString.uniformList k).bind fun ch =>
+          (P.secondMsg pr.2 ch).map fun z => V.verify x ⟨pr.1, ch, z⟩ := by
+    simp only [ThreeRoundVerifier.honestAccept, ThreeRoundVerifier.honestTranscript,
+      PMF.map_bind, PMF.map_comp, Function.comp_def]
+    rfl
+  rw [hhon, havg]
+  let ε : ℝ≥0 := ⟨(2 : ℝ) ^ k / p, by positivity⟩
+  refine NNReal.coe_le_coe.mpr (Game.advantage_bind_le_nnreal P.firstMsg _ _ (ε := ε) fun pr => ?_)
+  refine NNReal.coe_le_coe.mp ?_
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, abs_sub_comm]
+  exact abs_bind_zmodLowBitsDist_sub_uniformList
+    (fun ch => (P.secondMsg pr.2 ch).map fun z => V.verify x ⟨pr.1, ch, z⟩)
+
+private theorem advantage_polyHash_sim_avg_gkDecider_le {α : Type} {enc : α ↪ List Bool}
+    (V : ThreeRoundVerifier enc) (S : α → FunctionOracleComp Unit ThreeRoundTranscript) (x : α)
+    {p m L : ℕ} [Fact p.Prime] (hp : 2 ^ (L + 1) ≤ p)
+    (hQ : (gkSimChecked enc V S x).IsQueryBounded m)
+    (hL : (gkSimChecked enc V S x).QueriesSatisfy (fun q => q.2.length ≤ L)) :
+    let k := V.chalLen (enc x).length
+    (Game.advantage
+      ((PMF.uniformOfFintype (Fin m → ZMod p)).bind fun c =>
         ThreeRoundVerifier.simDistinguishGame (S x)
-          (V.verifyOracleDistinguisher x) (fOf table) := by
-  intro k fOf
-  have hsample : ∀ _ : dom,
-      BitString.uniformList k = (PMF.uniformOfFintype (Fin k → Bool)).map List.ofFn :=
-    fun _ => rfl
-  have hlazy := RandomOracle.interpret_prob_eq_memoize_map
-    (Query := dom) (Value := Fin k → Bool) (Key' := List Bool) (Value' := List Bool)
-    (Function.Embedding.subtype (· ∈ dom)) List.ofFn
-    (fun _ => PMF.uniformOfFintype (Fin k → Bool))
-    (fun _ => BitString.uniformList k) hsample
-    (restrictProbQueries dom (gkSimChecked enc V S x) hdom)
-  rw [Probability.PMF.pi_uniformOfFintype] at hlazy
-  simp only [Function.Embedding.coe_subtype] at hlazy
-  rw [run_memoize_restrictProbQueries dom (BitString.uniformList k) _ hdom []] at hlazy
+          (gkPolyHashDistinguisher V x (encodePolyHashKey c))
+          (gkPolyHashVerifier V x (encodePolyHashKey c)))
+      (ProbComp.eval (gkDecider enc V S x)) : ℝ) ≤
+      (m : ℝ) * ((2 : ℝ) ^ k / p) := by
+  intro k
+  have hsim :
+      ((PMF.uniformOfFintype (Fin m → ZMod p)).bind fun c =>
+        ThreeRoundVerifier.simDistinguishGame (S x)
+          (gkPolyHashDistinguisher V x (encodePolyHashKey c))
+          (gkPolyHashVerifier V x (encodePolyHashKey c))) =
+      (ProbOracleComp.runWith (lazyChallengeHandler (zmodLowBitsDist p k))
+        (gkSimChecked enc V S x) []).map Prod.fst := by
+    simp only [simDistinguishGame_gkPolyHashDistinguisher]
+    exact evalWithChallengeOracle_polynomialHash_eq_lazyChallenge hp (gkSimChecked enc V S x) hQ hL
   have hdec : ProbComp.eval (gkDecider enc V S x) =
       (ProbOracleComp.runWith (lazyChallengeHandler (BitString.uniformList k))
         (gkSimChecked enc V S x) []).map Prod.fst := by
@@ -1232,228 +1255,158 @@ private theorem eval_gkDecider_eq_uniform_table {α : Type} (enc : α ↪ List B
       simp [cachedSamplerOracle, lazyChallengeHandler, ProbComp.eval_memoize,
         BitString.eval_sampleList]
     simp only [gkDecider, ProbComp.eval_map, ProbOracleComp.eval_runState, k, hcacheEq]
-  rw [hdec, ← hlazy]
-  refine congrArg (PMF.bind _) (funext fun table => ?_)
-  exact evalWithChallengeOracle_restrictProbQueries dom k table (gkSimChecked enc V S x) hdom
+  rw [hsim, hdec]
+  exact advantage_runWith_lazyChallenge_zmod_le (gkSimChecked enc V S x) hQ []
 
-/-- Evaluating a uniform random function `table : dom → Fin k → Bool` at a fixed point `q : dom`
-yields `BitString.uniformList k`. -/
-private theorem uniform_table_eval_apply (dom : Finset (List Bool)) (k : ℕ) (q : dom) :
-    (PMF.uniformOfFintype (dom → Fin k → Bool)).map (fun table => List.ofFn (table q)) =
-      BitString.uniformList k := by
-  have hlazy := RandomOracle.interpret_prob_eq_memoize_map
-    (Query := dom) (Value := Fin k → Bool) (Key' := List Bool) (Value' := List Bool)
-    (Function.Embedding.subtype (· ∈ dom)) List.ofFn
-    (fun _ => PMF.uniformOfFintype (Fin k → Bool))
-    (fun _ => BitString.uniformList k) (fun _ => rfl)
-    (ProbOracleComp.query (spec := fun _ : dom => List Bool) q)
-  rw [Probability.PMF.pi_uniformOfFintype] at hlazy
-  simp only [Function.Embedding.coe_subtype, ProbOracleComp.query, OracleComp.interpret_query,
-    OracleComp.sumHandler, StateT.run, PMF.monad_bind_eq_bind, Cslib.memoize, List.lookup_nil,
-    PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, PMF.bind_pure] at hlazy
-  simpa only [PMF.map, Function.comp_def] using hlazy
-
-/-- Any discrete distribution `μ : PMF γ` places all but at most `δ` probability mass on some
-finite subset `F : Finset γ`. -/
-private theorem exists_finset_prob_compl_le {γ : Type} [DecidableEq γ] (μ : PMF γ)
-    {δ : ℝ} (hδ : 0 < δ) :
-    ∃ F : Finset γ, Pr[μ.map fun a => decide (a ∉ F)] ≤ δ := by
-  have hlt : 1 - ENNReal.ofReal δ < ∑' a, μ a := by
-    rw [μ.tsum_coe]
-    exact ENNReal.sub_lt_self ENNReal.one_ne_top one_ne_zero (ENNReal.ofReal_pos.mpr hδ).ne'
-  rw [tsum_eq_iSup_sum] at hlt
-  obtain ⟨F, hF⟩ := lt_iSup_iff.mp hlt
-  refine ⟨F, ?_⟩
-  have hsum : ∑ a ∈ F, μ a + (μ.map fun a => decide (a ∉ F)) true = 1 := by
-    rw [← μ.tsum_coe, PMF.map_apply]
-    have hsplit : ∑' a, μ a =
-        (∑' a, if a ∈ F then μ a else 0) + (∑' a, if a ∉ F then μ a else 0) := by
-      rw [← tsum_add]
-      refine tsum_congr fun a => ?_
-      by_cases ha : a ∈ F <;> simp [ha]
-    have hfinSum : (∑' a, if a ∈ F then μ a else 0) = ∑ a ∈ F, μ a := by
-      rw [tsum_eq_sum (s := F) fun a ha => ite_eq_right ha]
-      exact Finset.sum_congr rfl fun a ha => ite_eq_left ha
-    rw [hsplit, hfinSum]
-    congr 1
-    refine tsum_congr fun a => ?_
-    by_cases ha : a ∈ F <;> simp [ha]
-  have hcompl_le : (μ.map fun a => decide (a ∉ F)) true ≤ ENNReal.ofReal δ := by
-    have h1 : 1 - ENNReal.ofReal δ ≤ ∑ a ∈ F, μ a := hF.le
-    have hsub : (μ.map fun a => decide (a ∉ F)) true = 1 - ∑ a ∈ F, μ a :=
-      ENNReal.eq_sub_of_add_eq (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _)
-        ((add_comm _ _).trans hsum)
-    rw [hsub]
-    refine tsub_le_iff_left.mpr ?_
-    exact tsub_le_iff_right.mp h1
-  exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hcompl_le).trans
-    (by rw [ENNReal.toReal_ofReal hδ.le])
-
-/-- Averaging `realDistinguishGame` over a uniform challenge table on `dom` agrees with
-`V.honestAccept x P` up to the probability that `P.firstMsg` falls outside `dom`. -/
-private theorem prob_honestAccept_sub_le_uniform_table {α : Type} (enc : α ↪ List Bool)
-    (V : ThreeRoundVerifier enc) (P : ThreeRoundProver) (x : α) (dom : Finset (List Bool)) :
-    let k := V.chalLen (enc x).length
-    let fOf (table : dom → Fin k → Bool) : List Bool → List Bool := fun a =>
-      if h : a ∈ dom then List.ofFn (table ⟨a, h⟩) else List.replicate k false
-    Pr[V.honestAccept x P] - Pr[(P.firstMsg.map Prod.fst).map fun a => decide (a ∉ dom)] ≤
-      Pr[(PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
-        ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table)] := by
-  intro k fOf
-  have hvalid : ∀ table a, (fOf table a).length = k := fun table a => by
-    dsimp only [fOf]
-    split_ifs <;> simp
-  have hreal_avg :
-      ((PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
-        ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table)) =
-      P.firstMsg.bind fun p =>
-        (PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
-          (P.secondMsg p.2 (fOf table p.1)).map fun z => V.verify x ⟨p.1, fOf table p.1, z⟩ := by
-    have hstep : ∀ table,
-        ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table) =
-          P.firstMsg.bind fun p =>
-            (P.secondMsg p.2 (fOf table p.1)).map fun z => V.verify x ⟨p.1, fOf table p.1, z⟩ :=
-      fun table => by
-        rw [V.realDistinguishGame_verifyOracleDistinguisher P x (fOf table) (hvalid table)]
-        simp [ThreeRoundVerifier.realTranscriptWith, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    simp only [hstep]
-    rw [PMF.bind_comm]
-  have hle_enn :
-      (V.honestAccept x P) true ≤
-        ((PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
-          ThreeRoundVerifier.realDistinguishGame P
-            (V.verifyOracleDistinguisher x) (fOf table)) true +
-        ((P.firstMsg.map Prod.fst).map fun a => decide (a ∉ dom)) true := by
-    rw [hreal_avg, ThreeRoundVerifier.honestAccept, ThreeRoundVerifier.honestTranscript,
-      PMF.map_bind, PMF.bind_apply, PMF.bind_apply, PMF.map_comp, PMF.map_apply,
-      ← tsum_add]
-    refine tsum_le_tsum fun p => ?_
-    by_cases hp : p.1 ∈ dom
-    · simp only [Function.comp_def, hp, not_true_eq_false, decide_false, Bool.true_eq_false,
-        ↓reduceIte, add_zero]
-      refine le_of_eq (congrArg (P.firstMsg p * ·) ?_)
-      have hmarg :
-          ((PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
-              (P.secondMsg p.2 (fOf table p.1)).map fun z => V.verify x ⟨p.1, fOf table p.1, z⟩) =
-            (BitString.uniformList k).bind fun c =>
-              (P.secondMsg p.2 c).map fun z => V.verify x ⟨p.1, c, z⟩ := by
-        rw [← uniform_table_eval_apply dom k ⟨p.1, hp⟩, PMF.bind_map]
-        refine congrArg (PMF.bind _) (funext fun table => ?_)
-        simp [fOf, hp]
-      simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-        using (congrArg (· true) hmarg).symm
-    · simp only [Function.comp_def, hp, not_false_eq_true, decide_true, ↓reduceIte]
-      have hle1 : ((BitString.uniformList k).bind fun c =>
-          (P.secondMsg p.2 c).map fun z => V.verify x ⟨p.1, c, z⟩) true ≤ 1 := PMF.coe_le_one _ _
-      calc P.firstMsg p * (((BitString.uniformList k).bind fun c =>
-              (P.secondMsg p.2 c).map fun z => ⟨p.1, c, z⟩).map (V.verify x)) true
-          ≤ P.firstMsg p * 1 := by
-            refine mul_le_mul' le_rfl ?_
-            simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using hle1
-        _ = P.firstMsg p := mul_one _
-        _ ≤ _ := le_add_left le_rfl
-  have hreal := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hle_enn
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hreal
-  linarith
-
-/-- **Concrete Goldreich–Krawczyk completeness reduction** (averaging over random challenge
-oracles): for any oracle-PPT simulator `S`, prover `P`, instance `x`, and slack `δ > 0`, there
-exists a deterministic length-preserving challenge oracle `f` (`∀ a, (f a).length = V.chalLen
-|(enc x)|`) whose distinguishing advantage under `V.verifyOracleDistinguisher` bounds the
-completeness gap `Pr[V.honestAccept x P] - Pr[gkDecider enc V S x]` up to `δ`. -/
-theorem exists_challengeOracle_gkDecider_completeness_gap {α : Type} {enc : α ↪ List Bool}
+/-- **Concrete Goldreich–Krawczyk polynomial-hash completeness reduction**: for any `m`-query-
+bounded `gkSimChecked` (`1 ≤ m`) with queries of length at most `L` and any prime `p ≥ 2 ^ (L + 1)`,
+there exists a degree-`< m` polynomial key `c₀ : Fin m → ZMod p` whose polynomial-time keyed
+verifier `gkPolyHashVerifier V` and plain PPT distinguisher `gkPolyHashDistinguisher V` witness any
+completeness gap of `gkDecider` up to `(m + 1) * 2 ^ (V.chalLen |(enc x)|) / p`. -/
+theorem exists_polyHashKey_gkDecider_completeness_gap {α : Type} {enc : α ↪ List Bool}
     (V : ThreeRoundVerifier enc) (P : ThreeRoundProver)
-    {S : α → FunctionOracleComp Unit ThreeRoundTranscript}
-    (hS : IsOraclePPTOn enc encThreeRoundTranscript S) (x : α) {δ : ℝ} (hδ : 0 < δ) :
-    ∃ f : List Bool → List Bool,
-      (∀ a, (f a).length = V.chalLen (enc x).length) ∧
+    (S : α → FunctionOracleComp Unit ThreeRoundTranscript) (x : α)
+    {p m L : ℕ} [Fact p.Prime] (hm : 1 ≤ m) (hp : 2 ^ (L + 1) ≤ p)
+    (hQ : (gkSimChecked enc V S x).IsQueryBounded m)
+    (hL : (gkSimChecked enc V S x).QueriesSatisfy (fun q => q.2.length ≤ L)) :
+    ∃ c₀ : Fin m → ZMod p,
+      let aux := encodePolyHashKey c₀
       Pr[V.honestAccept x P] - Pr[gkDecider enc V S x] ≤
         (Game.advantage
-          (ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) f)
-          (ThreeRoundVerifier.simDistinguishGame (S x) (V.verifyOracleDistinguisher x) f) : ℝ) +
-          δ := by
-  obtain ⟨cL, dL, hqbounds⟩ := (isOraclePPTOn_gkSimChecked V hS).query_bounds
-  let L : ℕ := cL * ((enc x).length + 1) ^ dL
-  let baseDom : Finset (List Bool) := (List.finite_length_lt Bool (L + 1)).toFinset
-  have hbase : ∀ q : Unit × List Bool, q.2.length ≤ L → q.2 ∈ baseDom := fun q hq => by
-    simp only [baseDom, Set.Finite.mem_toFinset, Set.mem_ofPred_eq]
-    omega
-  obtain ⟨F, hF⟩ := exists_finset_prob_compl_le (P.firstMsg.map Prod.fst) hδ
-  let dom : Finset (List Bool) := baseDom ∪ F
-  have hdom : (gkSimChecked enc V S x).QueriesSatisfy (fun q => q.2 ∈ dom) :=
-    (hqbounds x).2.mono fun q hq => Finset.mem_union_left F (hbase q hq)
-  let k := V.chalLen (enc x).length
-  let fOf (table : dom → Fin k → Bool) : List Bool → List Bool := fun a =>
-    if h : a ∈ dom then List.ofFn (table ⟨a, h⟩) else List.replicate k false
-  have hvalid : ∀ table a, (fOf table a).length = k := fun table a => by
-    dsimp only [fOf]
-    split_ifs <;> simp
-  have hdec_eq := eval_gkDecider_eq_uniform_table enc V S x dom hdom
-  obtain ⟨table₀, _, hmax⟩ := Finset.exists_max_image Finset.univ
-    (fun table : dom → Fin k → Bool =>
-      Game.advantage
-        (ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table))
-        (ThreeRoundVerifier.simDistinguishGame (S x) (V.verifyOracleDistinguisher x) (fOf table)))
-    Finset.univ_nonempty
-  refine ⟨fOf table₀, hvalid table₀, ?_⟩
-  have havg_adv :
-      Game.advantage
-        ((PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
-          ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table))
-        (ProbComp.eval (gkDecider enc V S x)) ≤
-      Game.advantage
-        (ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table₀))
-        (ThreeRoundVerifier.simDistinguishGame (S x) (V.verifyOracleDistinguisher x)
-          (fOf table₀)) := by
-    rw [hdec_eq]
-    exact Game.advantage_bind_le_nnreal _ _ _ fun table => hmax table (Finset.mem_univ table)
-  have havg_real :
-      Pr[(PMF.uniformOfFintype (dom → Fin k → Bool)).bind fun table =>
-          ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table)] -
-        (Game.advantage
-          (ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) (fOf table₀))
-          (ThreeRoundVerifier.simDistinguishGame (S x) (V.verifyOracleDistinguisher x)
-            (fOf table₀)) : ℝ) ≤
-        Pr[gkDecider enc V S x] := by
-    have h1 := NNReal.coe_le_coe.mpr havg_adv
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at h1
-    linarith [(le_abs_self _).trans h1]
-  have hcompl_dom : Pr[(P.firstMsg.map Prod.fst).map fun a => decide (a ∉ dom)] ≤ δ := by
-    refine (prob_map_le_of_support (P.firstMsg.map Prod.fst) _ _ fun a _ ha => ?_).trans hF
-    simp only [decide_eq_true_eq] at ha ⊢
-    exact fun hmemF => ha (Finset.mem_union_right baseDom hmemF)
-  have hhonest := prob_honestAccept_sub_le_uniform_table enc V P x dom
+          (ThreeRoundVerifier.realDistinguishGame P (gkPolyHashDistinguisher V x aux)
+            (gkPolyHashVerifier V x aux))
+          (ThreeRoundVerifier.simDistinguishGame (S x) (gkPolyHashDistinguisher V x aux)
+            (gkPolyHashVerifier V x aux)) : ℝ) +
+          ((m + 1 : ℕ) : ℝ) * ((2 : ℝ) ^ V.chalLen (enc x).length / p) := by
+  let realG (c : Fin m → ZMod p) : Game :=
+    ThreeRoundVerifier.realDistinguishGame P (gkPolyHashDistinguisher V x (encodePolyHashKey c))
+      (gkPolyHashVerifier V x (encodePolyHashKey c))
+  let simG (c : Fin m → ZMod p) : Game :=
+    ThreeRoundVerifier.simDistinguishGame (S x) (gkPolyHashDistinguisher V x (encodePolyHashKey c))
+      (gkPolyHashVerifier V x (encodePolyHashKey c))
+  obtain ⟨c₀, _, hmax⟩ := Finset.exists_max_image Finset.univ
+    (fun c : Fin m → ZMod p => Game.advantage (realG c) (simG c)) Finset.univ_nonempty
+  refine ⟨c₀, ?_⟩
+  let μ := PMF.uniformOfFintype (Fin m → ZMod p)
+  have h1 := advantage_honestAccept_polyHash_avg_le V P x (p := p) hm
+  have h2 : (Game.advantage (μ.bind realG) (μ.bind simG) : ℝ) ≤
+      (Game.advantage (realG c₀) (simG c₀) : ℝ) :=
+    NNReal.coe_le_coe.mpr (Game.advantage_bind_le_nnreal μ realG simG fun c =>
+      hmax c (Finset.mem_univ c))
+  have h3 := advantage_polyHash_sim_avg_gkDecider_le V S x hp hQ hL
+  have htri1 : (Game.advantage (V.honestAccept x P) (μ.bind simG) : ℝ) ≤
+      (Game.advantage (V.honestAccept x P) (μ.bind realG) : ℝ) +
+        (Game.advantage (μ.bind realG) (μ.bind simG) : ℝ) := by
+    exact_mod_cast Game.advantage_triangle (V.honestAccept x P) (μ.bind realG) (μ.bind simG)
+  have htri2 : (Game.advantage (V.honestAccept x P) (ProbComp.eval (gkDecider enc V S x)) : ℝ) ≤
+      (Game.advantage (V.honestAccept x P) (μ.bind simG) : ℝ) +
+        (Game.advantage (μ.bind simG) (ProbComp.eval (gkDecider enc V S x)) : ℝ) := by
+    exact_mod_cast Game.advantage_triangle (V.honestAccept x P) (μ.bind simG)
+      (ProbComp.eval (gkDecider enc V S x))
+  have hdiff : Pr[V.honestAccept x P] - Pr[gkDecider enc V S x] ≤
+      (Game.advantage (V.honestAccept x P) (ProbComp.eval (gkDecider enc V S x)) : ℝ) := by
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+    exact le_abs_self _
+  have hcast : ((m + 1 : ℕ) : ℝ) * ((2 : ℝ) ^ V.chalLen (enc x).length / p) =
+      (2 : ℝ) ^ V.chalLen (enc x).length / p +
+        (m : ℝ) * ((2 : ℝ) ^ V.chalLen (enc x).length / p) := by
+    push_cast
+    ring
   linarith
 
-/-- Helper: uniform bound over all deterministic challenge oracles yields `Pr[honestAccept] - ε ≤
-Pr[gkDecider]`. -/
-private theorem gkDecider_completeness_ge_of_bound {α : Type} {enc : α ↪ List Bool}
-    (V : ThreeRoundVerifier enc) (P : ThreeRoundProver)
+/-- Helper: when `p > 2 ^ (k + m + n + 2)`, the polynomial-hash truncation error
+`(m + 1) * (2 ^ k / p)` is bounded by `1 / (n + 1)`. -/
+private theorem polyHash_err_le_inv_succ {k m n p : ℕ} (hp_gt : 2 ^ (k + m + n + 2) < p) :
+    ((m + 1 : ℕ) : ℝ) * ((2 : ℝ) ^ k / p) ≤ 1 / ((n : ℝ) + 1) := by
+  have hpow_nat : 2 ^ k * (m + 1) * (n + 1) ≤ p := by
+    have hm_lt : m + 1 < 2 ^ (m + 1) := Nat.lt_two_pow_self
+    have hn_lt : n + 1 < 2 ^ (n + 1) := Nat.lt_two_pow_self
+    have hprod : 2 ^ k * (m + 1) * (n + 1) ≤ 2 ^ k * 2 ^ (m + 1) * 2 ^ (n + 1) :=
+      Nat.mul_le_mul (Nat.mul_le_mul_left _ hm_lt.le) hn_lt.le
+    have hexp : 2 ^ k * 2 ^ (m + 1) * 2 ^ (n + 1) ≤ 2 ^ (k + m + n + 2) := by
+      rw [← pow_add, ← pow_add]
+      exact Nat.pow_le_pow_right (by norm_num) (by omega)
+    exact hprod.trans (hexp.trans hp_gt.le)
+  have hpow_r : (2 : ℝ) ^ k * ((m + 1 : ℕ) : ℝ) * ((n : ℝ) + 1) ≤ p := by
+    exact_mod_cast hpow_nat
+  have hp_pos : (0 : ℝ) < p := Nat.cast_pos.mpr ((Nat.pos_of_ne_zero (by positivity)).trans hp_gt)
+  rw [mul_div_assoc', div_le_div_iff₀ hp_pos (by positivity)]
+  linarith
+
+/-- Helper: asymptotic completeness bound for `gkDecider` from a simulator satisfying the
+`BlackBoxZeroKnowledge` indistinguishability property against polynomial-time keyed verifiers. -/
+private theorem gkDecider_eventually_completeness_ge {α : Type} {enc : α ↪ List Bool}
+    {L : Set α} (V : ThreeRoundVerifier enc) (prover : α → ThreeRoundProver)
     {S : α → FunctionOracleComp Unit ThreeRoundTranscript}
-    (hS : IsOraclePPTOn enc encThreeRoundTranscript S) (x : α) (ε : ℝ≥0)
-    (hadv : ∀ f : List Bool → List Bool,
-      (∀ a, (f a).length = V.chalLen (enc x).length) →
-      Game.advantage
-        (ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) f)
-        (ThreeRoundVerifier.simDistinguishGame (S x) (V.verifyOracleDistinguisher x) f) ≤ ε) :
-    Pr[V.honestAccept x P] - (ε : ℝ) ≤ Pr[gkDecider enc V S x] := by
-  refine le_of_forall_pos_le_add fun δ hδ => ?_
-  obtain ⟨f, hf, hgap⟩ := exists_challengeOracle_gkDecider_completeness_gap V P hS x hδ
-  have hε : (Game.advantage
-      (ThreeRoundVerifier.realDistinguishGame P (V.verifyOracleDistinguisher x) f)
-      (ThreeRoundVerifier.simDistinguishGame (S x) (V.verifyOracleDistinguisher x) f) : ℝ) ≤
-      (ε : ℝ) := NNReal.coe_le_coe.mpr (hadv f hf)
+    (hS : IsOraclePPTOn enc encThreeRoundTranscript S)
+    (hS_zk : ∀ (Vstar : α → List Bool → List Bool → List Bool),
+      ComputableInPolyTime (fun p : (α × List Bool) × List Bool => Vstar p.1.1 p.1.2 p.2)
+        (encProd (encProd enc encBits) encBits) encBits →
+      (∀ x aux a, (Vstar x aux a).length = V.chalLen (enc x).length) →
+      ∀ (pAux : ℕ → ℕ), PolynomiallyBounded pAux →
+        ∀ (D : α → List Bool → ThreeRoundTranscript → ProbComp Bool),
+          IsPPTOn (encProd (encProd enc encBits) encThreeRoundTranscript) encBool
+            (fun p => D p.1.1 p.1.2 p.2) →
+          ∀ k : ℕ, ∀ᶠ n in Filter.atTop,
+            ∀ (x : α) (aux : List Bool),
+              x ∈ L → (enc x).length = n → aux.length ≤ pAux n →
+              Game.advantage
+                (ThreeRoundVerifier.realDistinguishGame (prover x) (D x aux) (Vstar x aux))
+                (ThreeRoundVerifier.simDistinguishGame (S x) (D x aux) (Vstar x aux)) ≤
+                (1 : ℝ≥0) / ((n : ℝ≥0) + 1) ^ k) :
+    ∃ N₁ : ℕ, ∀ x : α, N₁ ≤ (enc x).length → x ∈ L →
+      Pr[V.honestAccept x (prover x)] - 2 / (((enc x).length : ℝ) + 1) ≤
+        Pr[gkDecider enc V S x] := by
+  obtain ⟨cM, dM, hqbounds⟩ := (isOraclePPTOn_gkSimChecked V hS).query_bounds
+  obtain ⟨fC, hfC_poly, hC⟩ := V.polyTime_chalLen.polyBounded_length
+  let qLen : ℕ → ℕ := fun n => cM * (n + 1) ^ dM
+  let m : ℕ → ℕ := fun n => qLen n + 1
+  let M : ℕ → ℕ := fun n => (qLen n + 1) + (V.chalLen n + m n + n + 2)
+  let pAux : ℕ → ℕ := fun n => (m n + 1) * (2 * (M n + 2) + 1)
+  have hchal_poly : PolynomiallyBounded V.chalLen :=
+    hfC_poly.mono_of_le fun n => by
+      simpa only [encUnary_apply, List.length_replicate] using hC n
+  have hq_poly : PolynomiallyBounded qLen := PolynomiallyBounded.of_forall_le cM dM fun _ => le_rfl
+  have hm_poly : PolynomiallyBounded m := hq_poly.add (.const 1)
+  have hM_poly : PolynomiallyBounded M :=
+    (hq_poly.add (.const 1)).add (((hchal_poly.add hm_poly).add .id).add (.const 2))
+  have hpAux_poly : PolynomiallyBounded pAux :=
+    (hm_poly.add (.const 1)).mul (((PolynomiallyBounded.const 2).mul
+      (hM_poly.add (.const 2))).add (.const 1))
+  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp
+    (hS_zk (gkPolyHashVerifier V) (computableInPolyTime_gkPolyHashVerifier V)
+      (length_gkPolyHashVerifier V) pAux hpAux_poly (gkPolyHashDistinguisher V)
+      (isPPTOn_gkPolyHashDistinguisher V) 1)
+  refine ⟨N₁, fun x hxlen hxL => ?_⟩
+  let n := (enc x).length
+  obtain ⟨p, hp_prime, hp_gt, hp_le⟩ := exists_prime_two_pow_lt_le (M n)
+  have : Fact p.Prime := ⟨hp_prime⟩
+  have hp_L : 2 ^ (qLen n + 1) ≤ p :=
+    (Nat.pow_le_pow_right (by norm_num) (by dsimp only [M]; omega)).trans hp_gt.le
+  have hp_err : 2 ^ (V.chalLen n + m n + n + 2) < p :=
+    lt_of_le_of_lt (Nat.pow_le_pow_right (by norm_num) (by dsimp only [M]; omega)) hp_gt
+  have hQm : (gkSimChecked enc V S x).IsQueryBounded (m n) :=
+    (hqbounds x).1.mono (Nat.le_succ _)
+  obtain ⟨c₀, hgap⟩ := exists_polyHashKey_gkDecider_completeness_gap V (prover x) S x
+    (p := p) (m := m n) (L := qLen n) (Nat.succ_pos _) hp_L hQm (hqbounds x).2
+  have haux_le : (encodePolyHashKey c₀).length ≤ pAux n :=
+    length_encodePolyHashKey_le hp_le c₀
+  have hadv_r := NNReal.coe_le_coe.mpr (hN₁ n hxlen x (encodePolyHashKey c₀) hxL rfl haux_le)
+  simp only [NNReal.coe_div, NNReal.coe_one, pow_one, NNReal.coe_add, NNReal.coe_natCast] at hadv_r
+  have herr_le := polyHash_err_le_inv_succ hp_err
+  dsimp only at hgap
+  change Pr[V.honestAccept x (prover x)] - 2 / ((n : ℝ) + 1) ≤ Pr[gkDecider enc V S x]
+  have htwo : (2 : ℝ) / ((n : ℝ) + 1) = 1 / ((n : ℝ) + 1) + 1 / ((n : ℝ) + 1) := by ring
   linarith
 
-/-! ### Flagship theorems: Goldreich–Krawczyk (1996) -/
+/-! ### Impossibility steps: Goldreich–Krawczyk (1996) -/
 
-/-- **Goldreich–Krawczyk (1996) general-gap impossibility theorem** ([GoldreichKrawczyk1996]):
+/-- Strict-PPT black-box zero-knowledge step toward [GoldreichKrawczyk1996] (general gap):
 if a language `L` has a 3-round public-coin interactive proof with completeness `c`, black-box
 zero knowledge (`BlackBoxZeroKnowledge`), and soundness `s` such that for every polynomial query
 bound `q`, `q n * s n + 1 / 2 ^ chalLen n` eventually stays below some constant `t < c`, then
 `L ∈ BPP enc`. -/
-theorem goldreichKrawczyk_mem_BPP_of_eventually_gap {α : Type} {enc : α ↪ List Bool}
+theorem mem_BPP_of_blackBoxZeroKnowledge_of_eventually_gap {α : Type} {enc : α ↪ List Bool}
     {L : Set α} {c : ℝ} {s : ℕ → ℝ} (π : ThreeRoundProof enc L c s)
     (hzk : BlackBoxZeroKnowledge enc L π.verifier π.prover)
     (hgap : ∀ q : ℕ → ℕ, PolynomiallyBounded q →
@@ -1468,11 +1421,9 @@ theorem goldreichKrawczyk_mem_BPP_of_eventually_gap {α : Type} {enc : α ↪ Li
     dsimp only [q]
     fun_prop
   obtain ⟨t, htc, ht_ev⟩ := hgap q hq_poly
-  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp
-    (hS_zk (fun x tr => π.verifier.verifyOracleDistinguisher x tr)
-      π.verifier.isOraclePPTOn_verifyOracleDistinguisher 1)
+  obtain ⟨N₁, hN₁⟩ := gkDecider_eventually_completeness_ge π.verifier π.prover hS_ppt hS_zk
   obtain ⟨N₂, hN₂⟩ := Filter.eventually_atTop.mp ht_ev
-  obtain ⟨N₃, hN₃⟩ := exists_nat_gt (2 / (c - t))
+  obtain ⟨N₃, hN₃⟩ := exists_nat_gt (4 / (c - t))
   let N₀ : ℕ := max N₁ (max N₂ N₃)
   refine mem_BPP_of_isPPTOn_eventually_gap (D := gkDecider enc π.verifier S)
     (c := (c + t) / 2) (s := t) (N₀ := N₀) (isPPTOn_gkDecider π.verifier hS_ppt) (by linarith)
@@ -1480,15 +1431,12 @@ theorem goldreichKrawczyk_mem_BPP_of_eventually_gap {α : Type} {enc : α ↪ Li
   · intro x hxlen hxL
     have hn1 : N₁ ≤ (enc x).length := (le_max_left _ _).trans hxlen
     have hn3 : N₃ ≤ (enc x).length := ((le_max_right _ _).trans (le_max_right _ _)).trans hxlen
-    let ε : ℝ≥0 := (1 : ℝ≥0) / (((enc x).length : ℝ≥0) + 1) ^ 1
-    have hcomp := gkDecider_completeness_ge_of_bound π.verifier (π.prover x) hS_ppt x ε
-      (fun f hf => hN₁ (enc x).length hn1 x f hxL rfl hf)
-    have hε_le : (ε : ℝ) ≤ (c - t) / 2 := by
-      have hden : 2 / (c - t) < ((enc x).length : ℝ) + 1 := by
+    have hcomp := hN₁ x hn1 hxL
+    have hε_le : 2 / (((enc x).length : ℝ) + 1) ≤ (c - t) / 2 := by
+      have hden : 4 / (c - t) < ((enc x).length : ℝ) + 1 := by
         have : (N₃ : ℝ) ≤ (enc x).length := by exact_mod_cast hn3
         linarith
-      have hε_eq : (ε : ℝ) = 1 / (((enc x).length : ℝ) + 1) := by simp [ε]
-      rw [hε_eq, div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 2), one_mul]
+      rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 2)]
       rw [div_lt_iff₀ (sub_pos.mpr htc)] at hden
       linarith
     linarith [π.complete x hxL]
@@ -1497,11 +1445,11 @@ theorem goldreichKrawczyk_mem_BPP_of_eventually_gap {α : Type} {enc : α ↪ Li
     exact (gkDecider_soundness_le_add_inv_card π S hxL (hqbounds x).1).trans
       (hN₂ (enc x).length hn2)
 
-/-- **Goldreich–Krawczyk (1996) impossibility theorem** ([GoldreichKrawczyk1996]):
+/-- Strict-PPT black-box zero-knowledge step toward [GoldreichKrawczyk1996]:
 any language `L` admitting a 3-round public-coin interactive proof with positive completeness
 `c > 0`, negligible soundness (`π.NegligibleSoundness`), and black-box computational zero
 knowledge (`BlackBoxZeroKnowledge`) belongs to `BPP enc`. -/
-theorem goldreichKrawczyk_mem_BPP {α : Type} {enc : α ↪ List Bool}
+theorem mem_BPP_of_blackBoxZeroKnowledge {α : Type} {enc : α ↪ List Bool}
     {L : Set α} {c : ℝ} {s : ℕ → ℝ} (π : ThreeRoundProof enc L c s)
     (hc : 0 < c) (hs : π.NegligibleSoundness)
     (hzk : BlackBoxZeroKnowledge enc L π.verifier π.prover) :
@@ -1515,22 +1463,23 @@ theorem goldreichKrawczyk_mem_BPP {α : Type} {enc : α ↪ List Bool}
     fun_prop
   have hprod_neg : Negligible (fun n => (q1 n : ℝ≥0) * ε_s n) :=
     hε_s_neg.polynomiallyBounded_mul hq1_poly
-  obtain ⟨M, hM⟩ := exists_nat_gt (3 / c)
+  obtain ⟨M, hM⟩ := exists_nat_gt (6 / c)
   have hMpos : 0 < M := by
     by_contra h0
     have hM0 : M = 0 := by omega
     rw [hM0, Nat.cast_zero] at hM
-    linarith [div_pos (by norm_num : (0 : ℝ) < 3) hc]
+    linarith [div_pos (by norm_num : (0 : ℝ) < 6) hc]
   have hprod_ev := hprod_neg.eventually_le_inv_polynomial (p := fun _ => M)
     (PolynomiallyBounded.const M) (fun _ => hMpos)
-  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp
-    (hS_zk (fun x tr => π.verifier.verifyOracleDistinguisher x tr)
-      π.verifier.isOraclePPTOn_verifyOracleDistinguisher 1)
+  obtain ⟨N₁, hN₁⟩ := gkDecider_eventually_completeness_ge π.verifier π.prover hS_ppt hS_zk
   obtain ⟨N₂, hN₂⟩ := Filter.eventually_atTop.mp hprod_ev
   let N₀ : ℕ := max N₁ (max N₂ M)
-  have hinvM : (1 : ℝ) / M ≤ c / 3 := by
-    rw [div_le_div_iff₀ (Nat.cast_pos.mpr hMpos) (by norm_num : (0 : ℝ) < 3), one_mul]
+  have h2invM : (2 : ℝ) / M ≤ c / 3 := by
+    rw [div_le_div_iff₀ (Nat.cast_pos.mpr hMpos) (by norm_num : (0 : ℝ) < 3)]
     rw [div_lt_iff₀ hc] at hM
+    linarith
+  have hinvM : (1 : ℝ) / M ≤ c / 3 := by
+    have : (1 : ℝ) / M ≤ 2 / M := div_le_div_of_nonneg_right (by norm_num) (Nat.cast_nonneg M)
     linarith
   refine mem_BPP_of_isPPTOn_eventually_gap (D := gkDecider enc π.verifier S)
     (c := 2 * c / 3) (s := c / 3) (N₀ := N₀) (isPPTOn_gkDecider π.verifier hS_ppt)
@@ -1538,16 +1487,14 @@ theorem goldreichKrawczyk_mem_BPP {α : Type} {enc : α ↪ List Bool}
   · intro x hxlen hxL
     have hn1 : N₁ ≤ (enc x).length := (le_max_left _ _).trans hxlen
     have hnM : M ≤ (enc x).length := ((le_max_right _ _).trans (le_max_right _ _)).trans hxlen
-    let ε : ℝ≥0 := (1 : ℝ≥0) / (((enc x).length : ℝ≥0) + 1) ^ 1
-    have hcomp := gkDecider_completeness_ge_of_bound π.verifier (π.prover x) hS_ppt x ε
-      (fun f hf => hN₁ (enc x).length hn1 x f hxL rfl hf)
-    have hε_le : (ε : ℝ) ≤ c / 3 := by
-      have hle_M : (M : ℝ) ≤ ((enc x).length : ℝ) + 1 := by
-        have : (M : ℝ) ≤ (enc x).length := by exact_mod_cast hnM
-        linarith
-      have hε_eq : (ε : ℝ) = 1 / (((enc x).length : ℝ) + 1) := by simp [ε]
-      rw [hε_eq]
-      exact (one_div_le_one_div_of_le (Nat.cast_pos.mpr hMpos) hle_M).trans hinvM
+    have hcomp := hN₁ x hn1 hxL
+    have hle_M : (M : ℝ) ≤ ((enc x).length : ℝ) + 1 := by
+      have : (M : ℝ) ≤ (enc x).length := by exact_mod_cast hnM
+      linarith
+    have hε_le : 2 / (((enc x).length : ℝ) + 1) ≤ c / 3 := by
+      have hstep : 2 / (((enc x).length : ℝ) + 1) ≤ 2 / (M : ℝ) :=
+        div_le_div_of_nonneg_left (by norm_num) (Nat.cast_pos.mpr hMpos) hle_M
+      linarith
     linarith [π.complete x hxL]
   · intro x hxlen hxL
     have hn2 : N₂ ≤ (enc x).length := ((le_max_left _ _).trans (le_max_right _ _)).trans hxlen
@@ -1559,29 +1506,31 @@ theorem goldreichKrawczyk_mem_BPP {α : Type} {enc : α ↪ List Bool}
       exact mul_le_mul_of_nonneg_left (hε_s_le (enc x).length) (by positivity)
     exact hsound.trans (hbound.trans ((hN₂ (enc x).length hn2).trans hinvM))
 
-/-- Contrapositive of `goldreichKrawczyk_mem_BPP`: no language outside `BPP enc` has a 3-round
-public-coin black-box zero-knowledge proof with positive completeness and negligible soundness. -/
-theorem not_exists_threeRoundBBZK_of_not_mem_BPP {α : Type} {enc : α ↪ List Bool}
-    {L : Set α} (hL : L ∉ BPP enc) {c : ℝ} (hc : 0 < c) :
+/-- Contrapositive step of `mem_BPP_of_blackBoxZeroKnowledge`: no language outside `BPP enc` has a
+3-round public-coin black-box zero-knowledge proof with positive completeness and negligible
+soundness. -/
+theorem not_exists_threeRound_blackBoxZeroKnowledge_of_not_mem_BPP {α : Type}
+    {enc : α ↪ List Bool} {L : Set α} (hL : L ∉ BPP enc) {c : ℝ} (hc : 0 < c) :
     ¬ ∃ (s : ℕ → ℝ) (π : ThreeRoundProof enc L c s),
         π.NegligibleSoundness ∧ BlackBoxZeroKnowledge enc L π.verifier π.prover :=
-  fun ⟨_, π, hs, hzk⟩ => hL (goldreichKrawczyk_mem_BPP π hc hs hzk)
+  fun ⟨_, π, hs, hzk⟩ => hL (mem_BPP_of_blackBoxZeroKnowledge π hc hs hzk)
 
-/-- **Goldreich–Krawczyk `NP ⊆ BPP` corollary**: if every language in `NP enc` admits a 3-round
-public-coin black-box zero-knowledge interactive proof with positive completeness and negligible
-soundness, then `NP enc ⊆ BPP enc`. -/
-theorem NP_subset_BPP_of_forall_threeRoundBBZK {α : Type} {enc : α ↪ List Bool}
+/-- Strict-PPT black-box zero-knowledge `NP ⊆ BPP` step toward [GoldreichKrawczyk1996]: if every
+language in `NP enc` admits a 3-round public-coin black-box zero-knowledge interactive proof with
+positive completeness and negligible soundness, then `NP enc ⊆ BPP enc`. -/
+theorem NP_subset_BPP_of_forall_threeRound_blackBoxZeroKnowledge {α : Type}
+    {enc : α ↪ List Bool}
     (h : ∀ L ∈ NP enc, ∃ (c : ℝ) (s : ℕ → ℝ) (π : ThreeRoundProof enc L c s),
       0 < c ∧ π.NegligibleSoundness ∧ BlackBoxZeroKnowledge enc L π.verifier π.prover) :
     NP enc ⊆ BPP enc := by
   intro L hL
   obtain ⟨c, s, π, hc, hs, hzk⟩ := h L hL
-  exact goldreichKrawczyk_mem_BPP π hc hs hzk
+  exact mem_BPP_of_blackBoxZeroKnowledge π hc hs hzk
 
 /-! ### Non-vacuity and negative/boundary witnesses -/
 
-/-- Trivial 3-round public-coin verifier for `headTrueLang`: uses challenge length `n` and accepts
-iff `x.headD false = true`. -/
+/-- Trivial 3-round public-coin verifier for `{ w : List Bool | w.headD false = true }`: uses
+challenge length `n` and accepts iff `x.headD false = true`. -/
 @[expose] def trivialThreeRoundVerifier : ThreeRoundVerifier encBits where
   chalLen n := n
   verify x _ := x.headD false
@@ -1638,15 +1587,14 @@ theorem blackBoxZeroKnowledge_trivial :
       encThreeRoundTranscript_mk_polyTime (ComputableInPolyTime.const [])
         ComputableInPolyTime.id' (ComputableInPolyTime.const [])
     exact hq.map hmk
-  refine ⟨S, hS_ppt, fun D _ _ => Filter.Eventually.of_forall fun n x f _ hx hf => ?_⟩
+  refine ⟨S, hS_ppt, fun Vstar _ hVlen _ _ D _ _ =>
+    Filter.Eventually.of_forall fun n x aux _ _ _ => ?_⟩
   have heq :
-      ThreeRoundVerifier.realDistinguishGame (trivialThreeRoundProof.prover x) (D x) f =
-        ThreeRoundVerifier.simDistinguishGame (S x) (D x) f := by
-    have htake : (f []).take x.length = f [] := by
-      have hlen : (f []).length = x.length := by
-        have hx' : x.length = n := hx
-        simpa [trivialThreeRoundProof, trivialThreeRoundVerifier, hx'] using hf []
-      exact List.take_of_length_le hlen.le
+      ThreeRoundVerifier.realDistinguishGame (trivialThreeRoundProof.prover x) (D x aux)
+          (Vstar x aux) =
+        ThreeRoundVerifier.simDistinguishGame (S x) (D x aux) (Vstar x aux) := by
+    have htake : (Vstar x aux []).take x.length = Vstar x aux [] :=
+      List.take_of_length_le (hVlen x aux []).le
     simp only [ThreeRoundVerifier.realDistinguishGame, ThreeRoundVerifier.realTranscriptWith,
       ThreeRoundVerifier.simDistinguishGame, trivialThreeRoundProof, trivialThreeRoundProver, S,
       evalWithChallengeOracle_bind, evalWithChallengeOracle_map, evalWithChallengeOracle_query,
@@ -1724,87 +1672,53 @@ theorem not_blackBoxZeroKnowledge_nonBPP :
     { State := Unit
       firstMsg := PMF.pure ([], ())
       secondMsg := fun _ _ => PMF.pure [decide (x ∈ L)] }
-  refine ⟨prover, fun hzk => hL ?_⟩
-  obtain ⟨S, hS_ppt, hS_zk⟩ := hzk
-  let D_dist : List Bool → ThreeRoundTranscript → FunctionOracleComp Unit Bool :=
-    fun _ tr => pure (tr.response.headD false)
-  have hD_ppt : IsOraclePPTOn (encProd encBits encThreeRoundTranscript) encBool
-      (fun p => D_dist p.1 p.2) := by
-    have hresp : ComputableInPolyTime (fun p : List Bool × ThreeRoundTranscript => p.2.response)
-        (encProd encBits encThreeRoundTranscript) encBits :=
-      encThreeRoundTranscript_response_polyTime (ComputableInPolyTime.snd _ _)
-    have hhead : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool := by
-      polytime
-    exact (hhead.comp hresp).isOraclePPTOn
-  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp (hS_zk D_dist hD_ppt 1)
+  refine ⟨prover, fun ⟨S, hS_ppt, hS_zk⟩ => hL ?_⟩
+  let V0 : List Bool → List Bool → List Bool → List Bool := fun _ _ _ => []
+  let D_dist : List Bool → List Bool → ThreeRoundTranscript → ProbComp Bool :=
+    fun _ _ tr => pure (tr.response.headD false)
+  have hhead : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool := by
+    polytime
+  have hD_ppt : IsPPTOn (encProd (encProd encBits encBits) encThreeRoundTranscript) encBool
+      (fun p => D_dist p.1.1 p.1.2 p.2) :=
+    (hhead.comp (encThreeRoundTranscript_response_polyTime (ComputableInPolyTime.snd _ _))).isPPTOn
+  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp
+    (hS_zk V0 (ComputableInPolyTime.const []) (fun _ _ _ => rfl) (fun _ => 0)
+      (PolynomiallyBounded.const 0) D_dist hD_ppt 1)
   let decider : List Bool → ProbComp Bool := fun x =>
-    (S x >>= D_dist x).run fun _ => pure []
-  have hdec_ppt : IsPPTOn encBits encBool decider := by
-    have hprog : IsOraclePPTOn encBits encBool (fun x => S x >>= D_dist x) :=
-      hS_ppt.bind_with hD_ppt
-    have hsub := hprog.run_interpret_preprocess_of_finite
-      (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
-      (prepare := id) (initial := fun _ => ())
-      (handler := fun _ _ _ => pure ([], ()))
-      ComputableInPolyTime.id'
-      ((ComputableInPolyTime.const ([] : List Bool)).prod (ComputableInPolyTime.const ())).isPPTOn
-      (ComputableInPolyTime.const ())
-    refine (hsub.map (ComputableInPolyTime.fst _ _)).congr fun x => ?_
-    have hread := ProbOracleComp.runWith_readOnly (State := Unit)
-      (fun (_ : Unit × List Bool) (_ : Unit) => PMF.pure ([] : List Bool))
-      (S x >>= D_dist x) ()
-    have hfst := congrArg (PMF.map Prod.fst) hread
-    have hfst' :
-        (ProbOracleComp.runWith (State := Unit)
-            (fun (_ : Unit × List Bool) (_ : Unit) => PMF.pure (([] : List Bool), ()))
-            (S x >>= D_dist x) ()).map Prod.fst =
-          ProbComp.eval ((S x >>= D_dist x).run fun _ => pure []) := by
-      have hmap_id : PMF.map (Prod.fst ∘ fun a : Bool => (a, ()))
-          (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle fun _ => PMF.pure [])
-            (S x >>= D_dist x)) =
-          OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle fun _ => PMF.pure [])
-            (S x >>= D_dist x) := PMF.map_id _
-      rw [PMF.map_comp] at hfst
-      rw [hmap_id] at hfst
-      simpa only [ProbOracleComp.eval_run, ProbComp.eval_pure, OracleComp.evalWith_eq_interpret,
-        PMF.pure_map] using hfst
-    simpa only [decider, id_eq, ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith,
-      ProbComp.eval_pure] using hfst'
+    (fun tr => tr.response.headD false) <$> (S x).run fun _ => pure []
+  have hdec_ppt : IsPPTOn encBits encBool decider :=
+    hS_ppt.isPPTOn_runEmptyOracle.map
+      (hhead.comp (encThreeRoundTranscript_response_polyTime ComputableInPolyTime.id'))
+  have hclose : ∀ x : List Bool, max N₁ 3 ≤ x.length →
+      |(if x ∈ L then (1 : ℝ) else 0) - Pr[decider x]| ≤ 1 / 3 := fun x hx => by
+    have hadv := hN₁ x.length ((le_max_left N₁ 3).trans hx) x [] trivial rfl (by simp)
+    have hreal : Pr[ThreeRoundVerifier.realDistinguishGame (prover x) (D_dist x []) (V0 x [])] =
+        if x ∈ L then 1 else 0 := by
+      by_cases hxL : x ∈ L <;>
+        simp [ThreeRoundVerifier.realDistinguishGame, ThreeRoundVerifier.realTranscriptWith,
+          prover, D_dist, hxL]
+    have hsim : Pr[ThreeRoundVerifier.simDistinguishGame (S x) (D_dist x []) (V0 x [])] =
+        Pr[decider x] := by
+      simp only [ThreeRoundVerifier.simDistinguishGame, evalWithChallengeOracle, D_dist, V0,
+        decider, ProbComp.eval_map, ProbComp.eval_pure]
+      rfl
+    have h1 := NNReal.coe_le_coe.mpr hadv
+    simp only [NNReal.coe_div, NNReal.coe_one, pow_one, NNReal.coe_add, NNReal.coe_natCast,
+      Game.coe_advantage, Game.coe_succProbability, hreal, hsim] at h1
+    have hge3 : (3 : ℝ) ≤ x.length := by exact_mod_cast (le_max_right N₁ 3).trans hx
+    have hinv : 1 / ((x.length : ℝ) + 1) ≤ 1 / 3 := by
+      rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 3)]
+      linarith
+    exact h1.trans hinv
   refine mem_BPP_of_isPPTOn_eventually_gap (D := decider) (c := 2 / 3) (s := 1 / 3)
     (N₀ := max N₁ 3) hdec_ppt (by norm_num) ?_ ?_
   · intro x hx hxL
-    have hadv := hN₁ x.length ((le_max_left N₁ 3).trans hx) x (fun _ => []) trivial rfl
-      (fun _ => rfl)
-    have hreal : Pr[ThreeRoundVerifier.realDistinguishGame (prover x) (D_dist x) (fun _ => [])] =
-        1 := by
-      simp [ThreeRoundVerifier.realDistinguishGame, ThreeRoundVerifier.realTranscriptWith,
-        prover, D_dist, hxL]
-    have hsim : Pr[ThreeRoundVerifier.simDistinguishGame (S x) (D_dist x) (fun _ => [])] =
-        Pr[decider x] := rfl
-    have h1 := NNReal.coe_le_coe.mpr hadv
-    simp only [NNReal.coe_div, NNReal.coe_one, pow_one, NNReal.coe_add, NNReal.coe_natCast,
-      Game.coe_advantage, Game.coe_succProbability, hreal, hsim] at h1
-    have hge3 : (3 : ℝ) ≤ x.length := by exact_mod_cast (le_max_right N₁ 3).trans hx
-    have hinv : 1 / ((x.length : ℝ) + 1) ≤ 1 / 3 := by
-      rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 3)]
-      linarith
-    linarith [(le_abs_self _).trans (h1.trans hinv)]
+    have habs := hclose x hx
+    rw [ite_eq_left hxL] at habs
+    linarith [(le_abs_self _).trans habs]
   · intro x hx hxL
-    have hadv := hN₁ x.length ((le_max_left N₁ 3).trans hx) x (fun _ => []) trivial rfl
-      (fun _ => rfl)
-    have hreal : Pr[ThreeRoundVerifier.realDistinguishGame (prover x) (D_dist x) (fun _ => [])] =
-        0 := by
-      simp [ThreeRoundVerifier.realDistinguishGame, ThreeRoundVerifier.realTranscriptWith,
-        prover, D_dist, hxL]
-    have hsim : Pr[ThreeRoundVerifier.simDistinguishGame (S x) (D_dist x) (fun _ => [])] =
-        Pr[decider x] := rfl
-    have h1 := NNReal.coe_le_coe.mpr hadv
-    simp only [NNReal.coe_div, NNReal.coe_one, pow_one, NNReal.coe_add, NNReal.coe_natCast,
-      Game.coe_advantage, Game.coe_succProbability, hreal, hsim] at h1
-    have hge3 : (3 : ℝ) ≤ x.length := by exact_mod_cast (le_max_right N₁ 3).trans hx
-    have hinv : 1 / ((x.length : ℝ) + 1) ≤ 1 / 3 := by
-      rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 3)]
-      linarith
-    linarith [(neg_le_abs _).trans (h1.trans hinv)]
+    have habs := hclose x hx
+    rw [ite_eq_right hxL] at habs
+    linarith [(neg_le_abs _).trans habs]
 
 end Cslib.Crypto.Impossibilities

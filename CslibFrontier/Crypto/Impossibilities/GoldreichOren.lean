@@ -37,11 +37,14 @@ import Mathlib.Data.Set.Finite.List
 /-!
 # Goldreich–Oren Impossibility of 2-Round Auxiliary-Input Zero Knowledge
 
-This module formalizes the Goldreich–Oren impossibility theorem [GoldreichOren1994]: any language
-`L` admitting a 2-round (verifier-first: `V₁ → msg`, `P → resp`, `V₂` decides) interactive proof
-system with nontrivial completeness–soundness gap `s < c` and auxiliary-input computational zero
-knowledge belongs to `BPP`. Consequently, no language outside `BPP` has a 2-round auxiliary-input
-zero-knowledge interactive proof.
+This module formalizes the Goldreich–Oren impossibility theorem [GoldreichOren1994] for uniform
+strict-PPT simulators: any language `L` admitting a 2-round (verifier-first: `V₁ → msg`,
+`P → resp`, `V₂` decides) interactive proof system with nontrivial completeness–soundness gap
+`s < c` and uniform strict-PPT auxiliary-input computational zero knowledge belongs to `BPP`.
+Consequently, no language outside `BPP` has such a 2-round auxiliary-input zero-knowledge
+interactive proof. Expected-polynomial-time simulators (as in [GoldreichOren1994]) are outside
+the scope of this formalization; `AuxInputZeroKnowledge` matches the uniform strict-PPT convention
+of [Goldreich1998Fragments], Definition 4.3.8, pp. 151–152, and p. 145.
 
 ## Proof outline
 
@@ -594,13 +597,14 @@ theorem TwoRoundProof.mem_IP {α : Type} {enc : α ↪ List Bool} {L : Set α} {
 /-! ### Auxiliary-input computational zero knowledge -/
 
 /-- **Auxiliary-input computational zero knowledge** ([Goldreich1998Fragments], Definition 4.3.8,
-pp. 151–152, with the clock conventions stated after it on p. 152): for every malicious verifier
-`Vstar` clocked in `|(enc x)|` (`IsOraclePPTWithAux enc encBits Vstar`), there exists a uniform
-strict PPT simulator `S` clocked in `|(enc x)|` (`IsPPTWithAux enc encBits S`) such that for every
-distinguisher `adversary` clocked in `|(enc x, view)|` receiving the same arbitrary, unbounded
-auxiliary input `z : List Bool`, and every inverse-polynomial exponent `k : ℕ`, the distinguishing
-advantage between `zkRealView (prover x) (Vstar x z)` and `ProbComp.eval (S x z)` is eventually at
-most `1 / (|(enc x)| + 1) ^ k` across all `x ∈ L` and all `z : List Bool`. -/
+pp. 151–152, with the strict-PPT convention on p. 145 and clock conventions on p. 152): for every
+malicious verifier `Vstar` clocked in `|(enc x)|` (`IsOraclePPTWithAux enc encBits Vstar`), there
+exists a uniform strict PPT simulator `S` clocked in `|(enc x)|` (`IsPPTWithAux enc encBits S`)
+such that for every distinguisher `adversary` clocked in `|(enc x, view)|` receiving the same
+arbitrary, unbounded auxiliary input `z : List Bool`, and every inverse-polynomial exponent `k : ℕ`,
+the distinguishing advantage between `zkRealView (prover x) (Vstar x z)` and `ProbComp.eval (S x z)`
+is eventually at most `1 / (|(enc x)| + 1) ^ k` across all `x ∈ L` and all `z : List Bool`.
+Expected-polynomial-time simulators (as in [GoldreichOren1994]) are outside scope. -/
 def AuxInputZeroKnowledge {α : Type} (enc : α ↪ List Bool) (L : Set α)
     (prover : α → Prover Unit) : Prop :=
   ∀ Vstar : α → List Bool → FunctionOracleComp Unit (List Bool),
@@ -928,8 +932,10 @@ theorem goDecider_completeness_ge {α : Type} {enc : α ↪ List Bool}
 /-! ### Flagship theorem: Goldreich–Oren (1994) -/
 
 /-- **Goldreich–Oren (1994) impossibility theorem** ([GoldreichOren1994]): any language `L` with a
-2-round interactive proof system having nontrivial completeness–soundness gap `s < c` and
-auxiliary-input computational zero knowledge (`AuxInputZeroKnowledge`) belongs to `BPP enc`. -/
+2-round interactive proof system having nontrivial completeness–soundness gap `s < c` and uniform
+strict-PPT auxiliary-input computational zero knowledge (`AuxInputZeroKnowledge`, matching
+[Goldreich1998Fragments], Definition 4.3.8 and p. 145) belongs to `BPP enc`. Expected-polynomial-
+time simulators are outside scope. -/
 theorem goldreichOren_mem_BPP {α : Type} {enc : α ↪ List Bool} {L : Set α} {c s : ℝ}
     (π : TwoRoundProof enc L c s) (hgap : s < c)
     (hzk : AuxInputZeroKnowledge enc L π.prover) :
@@ -1146,53 +1152,45 @@ theorem not_auxInputZeroKnowledge_nonBPP :
     fun _ _ view => pure (view.headD false)
   let advProg : (List Bool × List Bool) → List Bool → ProbComp Bool :=
     fun (x, view) z => adv x z view
+  have hhead : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool := by
+    polytime
   have hadv_on : IsPPTOn (encProd (encProd encBits encBits) encBits) encBool
-      (fun p : (List Bool × List Bool) × List Bool => advProg p.1 p.2) := by
-    have hhead : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool := by
-      polytime
-    exact (hhead.comp ((ComputableInPolyTime.snd encBits encBits).comp
+      (fun p : (List Bool × List Bool) × List Bool => advProg p.1 p.2) :=
+    (hhead.comp ((ComputableInPolyTime.snd encBits encBits).comp
       (ComputableInPolyTime.fst _ _))).isPPTOn
   have hadv_aux : IsPPTWithAux (encProd encBits encBits) encBool
       (fun (x, view) z => adv x z view) := by
     simpa [advProg, adv] using hadv_on.isPPTWithAux_take (program := advProg) 0 0
   obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp (hS_zk adv hadv_aux 1)
   let D : List Bool → ProbComp Bool := fun x => (fun v => v.headD false) <$> S x []
-  have hD_ppt : IsPPTOn encBits encBool D := by
-    have hhead : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool := by
-      polytime
-    exact (hS_aux.isPPTOn.preprocess
+  have hD_ppt : IsPPTOn encBits encBool D :=
+    (hS_aux.isPPTOn.preprocess
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const []))).map hhead
+  have hclose : ∀ x : List Bool, max N₁ 3 ≤ x.length →
+      |(if x ∈ L then (1 : ℝ) else 0) - Pr[D x]| ≤ 1 / 3 := fun x hx => by
+    have habs := prob_sim_of_advantage_le_inv ((le_max_right N₁ 3).trans hx)
+      (hN₁ x.length ((le_max_left N₁ 3).trans hx) x [] trivial rfl)
+    have hreal : Pr[distinguishingGame (zkRealView (prover x) (Vstar x [])) (adv x [])] =
+        if x ∈ L then 1 else 0 := by
+      simp only [distinguishingGame_eq_bind, zkRealView, prover, Vstar, adv, Prover.const,
+        Prover.stateless, Prover.run_map, Prover.run_query, StateT.run, PMF.monad_bind_eq_bind,
+        PMF.pure_map, PMF.pure_bind, Prod.map_fst, List.take_succ_cons, List.take_zero,
+        List.headD_cons, ProbComp.eval_pure, PMF.pure_apply]
+      by_cases hxL : x ∈ L <;> simp [hxL]
+    have hsim : Pr[distinguishingGame (ProbComp.eval (S x [])) (adv x [])] = Pr[D x] := by
+      simp only [distinguishingGame_eq_bind, adv, D, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.monad_bind_eq_bind, PMF.map]
+      rfl
+    rwa [hreal, hsim] at habs
   refine mem_BPP_of_isPPTOn_eventually_gap (D := D) (c := 2 / 3) (s := 1 / 3) (N₀ := max N₁ 3)
     hD_ppt (by norm_num) ?_ ?_
   · intro x hx hxL
-    have habs := prob_sim_of_advantage_le_inv ((le_max_right N₁ 3).trans hx)
-      (hN₁ x.length ((le_max_left N₁ 3).trans hx) x [] trivial rfl)
-    have hreal : Pr[distinguishingGame (zkRealView (prover x) (Vstar x [])) (adv x [])] = 1 := by
-      simp only [distinguishingGame_eq_bind, zkRealView, prover, Vstar, adv, Prover.const,
-        Prover.stateless, Prover.run_map, Prover.run_query, StateT.run, PMF.monad_bind_eq_bind,
-        PMF.pure_map, PMF.pure_bind, Prod.map_fst, List.take_succ_cons, List.take_zero,
-        List.headD_cons, ProbComp.eval_pure, PMF.pure_apply]
-      simp [hxL]
-    have hsim : Pr[distinguishingGame (ProbComp.eval (S x [])) (adv x [])] = Pr[D x] := by
-      simp only [distinguishingGame_eq_bind, adv, D, ProbComp.eval_map, ProbComp.eval_pure,
-        PMF.monad_bind_eq_bind, PMF.map]
-      rfl
-    rw [hreal, hsim] at habs
+    have habs := hclose x hx
+    rw [ite_eq_left hxL] at habs
     linarith [(le_abs_self _).trans habs]
   · intro x hx hxL
-    have habs := prob_sim_of_advantage_le_inv ((le_max_right N₁ 3).trans hx)
-      (hN₁ x.length ((le_max_left N₁ 3).trans hx) x [] trivial rfl)
-    have hreal : Pr[distinguishingGame (zkRealView (prover x) (Vstar x [])) (adv x [])] = 0 := by
-      simp only [distinguishingGame_eq_bind, zkRealView, prover, Vstar, adv, Prover.const,
-        Prover.stateless, Prover.run_map, Prover.run_query, StateT.run, PMF.monad_bind_eq_bind,
-        PMF.pure_map, PMF.pure_bind, Prod.map_fst, List.take_succ_cons, List.take_zero,
-        List.headD_cons, ProbComp.eval_pure, PMF.pure_apply]
-      simp [hxL]
-    have hsim : Pr[distinguishingGame (ProbComp.eval (S x [])) (adv x [])] = Pr[D x] := by
-      simp only [distinguishingGame_eq_bind, adv, D, ProbComp.eval_map, ProbComp.eval_pure,
-        PMF.monad_bind_eq_bind, PMF.map]
-      rfl
-    rw [hreal, hsim] at habs
+    have habs := hclose x hx
+    rw [ite_eq_right hxL] at habs
     linarith [(neg_le_abs _).trans habs]
 
 end Cslib.Crypto.Impossibilities

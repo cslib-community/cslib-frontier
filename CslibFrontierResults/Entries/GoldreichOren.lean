@@ -28,14 +28,19 @@ register_result "goldreich-oren-two-round-zk-impossibility" where
   ]
   review := .recorded
   scope := "Model: 2-round (verifier-first, private- or public-coin) interactive proofs \
-    (TwoRoundProof enc L c s) with a uniform PPT two-phase verifier (V.firstRound, V.decide) \
-    and an unbounded honest prover, connected to Cslib.Complexity.IP via TwoRoundProof.mem_IP. \
-    Hypotheses: constant completeness-soundness gap s < c (soundness against all unbounded \
-    provers) and uniform auxiliary-input computational zero knowledge AuxInputZeroKnowledge \
-    (matching Goldreich's Foundations of Cryptography Definition 4.3.8 with uniform PPT \
-    verifiers, simulators, and distinguishers clocked in |(enc x)| sharing auxiliary input z). \
-    Conclusion: goldreichOren_mem_BPP constructs an explicit uniform PPT decider goDecider \
-    running the simulator on z := padWord(m₁) ++ st and concludes L ∈ Cslib.Complexity.BPP enc; \
+    (TwoRoundProof enc L c s) with a uniform strict PPT two-phase verifier (V.firstRound, \
+    V.decide) and an unbounded honest prover, connected to Cslib.Complexity.IP via \
+    TwoRoundProof.mem_IP. Hypotheses: constant completeness-soundness gap s < c (soundness \
+    against all unbounded provers) and uniform strict-PPT auxiliary-input computational zero \
+    knowledge AuxInputZeroKnowledge (matching Goldreich's Foundations of Cryptography Definition \
+    4.3.8, pp. 151–152, and strict-PPT convention on p. 145, with uniform strict PPT verifiers, \
+    simulators IsPPTWithAux, and distinguishers clocked in |(enc x)| sharing auxiliary input z). \
+    Conclusion: goldreichOren_mem_BPP constructs an explicit uniform strict PPT decider \
+    goDecider that runs the simulator S on padWord (padBound |(enc x)|) out.msg alone (without \
+    out.state, which is essential for soundness via goCheatingProver), while the ZK reduction \
+    passes z := padWord (padBound |(enc x)|) out.msg ++ out.state to goAuxVerifier, S, and \
+    goDistinguisher and uses prefix locality (IsPPTWithAux.exists_eval_take) to show S ignores \
+    out.state, concluding L ∈ Cslib.Complexity.BPP enc; \
     not_exists_twoRoundAuxInputZK_of_not_mem_BPP rules out such proofs for every L ∉ BPP enc. \
     Quantitative bounds: goDecider_soundness_le proves exact soundness Pr[goDecider x] ≤ s via \
     goCheatingProver, and goDecider_completeness_ge bounds Pr[goDecider x] ≥ c - adv on x ∈ L \
@@ -43,5 +48,6 @@ register_result "goldreich-oren-two-round-zk-impossibility" where
     auxInputZeroKnowledge_trivial on headTrueLang; negative/falsifiability witnesses \
     not_twoRoundSound_alwaysAccept (soundness broken with probability 1) and \
     not_auxInputZeroKnowledge_nonBPP (unconditional falsification via a language outside BPP). \
-    Limitations: covers 2-round verifier-first interactive proofs with unbounded-prover \
-    soundness; computationally sound arguments and ≥ 3-round protocols are outside scope."
+    Limitations: formalizes uniform strict-PPT simulators (IsPPTWithAux); expected-polynomial-time \
+    simulators (as in Goldreich–Oren 1994), computationally sound arguments, and ≥ 3-round \
+    protocols are outside scope."
