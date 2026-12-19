@@ -464,10 +464,10 @@ iterations. Leaving it costs `exit` instructions. -/
         (evalLoop continues exit body fuel y.1).map fun z => (z.1, y.2 + z.2 + 2)
     else some (x, exit)
 
-/-- Run a structured program, allowing each loop at most `fuel` iterations per entry:
-`some (y, n)` if it leads to `y` executing `n` instructions, and `none` if it faults or runs out
-of iterations. This interpreter uses total tests, treating every test that does not hold as
-false. `Exec.of_eval` checks this convention against the instruction set. -/
+/-- Run a structured program with total tests, allowing each loop at most `fuel` iterations
+per entry. Return `some (y, n)` after reaching `y` in `n` instructions, or `none` if an
+operation faults or a loop runs out of iterations. The interpreter treats every test that does
+not hold as false. `Exec.of_eval` requires this convention to agree with the instruction set. -/
 @[expose] def Code.eval (fuel : ℕ) : Code I.Op I.Test → I.Data → Option (I.Data × ℕ)
   | .skip, x => some (x, 0)
   | .op o, x => (I.eval o x).map fun y => (y, 1)

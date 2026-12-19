@@ -68,12 +68,6 @@ private theorem TargetsWithin.mono {a b : ℕ} {i : Instr M r} (h : TargetsWithi
   | jump _ | branch _ _ => exact Nat.le_trans h hab
   | op _ | halt _ => trivial
 
-private theorem mem_of_fetch {p : Program M r} {pc : ℕ} {i : Instr M r}
-    (h : p[pc]? = some i) : i ∈ p := by
-  obtain ⟨hp, hi⟩ := List.getElem?_eq_some_iff.mp h
-  rw [← hi]
-  exact List.getElem_mem hp
-
 private abbrev flatMachine (k : M.Config) : Cslib.Program.FlatMachine (instructionSet (M := M) k r)
     where
   Instr := Instr M r
@@ -94,13 +88,13 @@ private abbrev flatMachine (k : M.Config) : Cslib.Program.FlatMachine (instructi
     intro p pc label x hp hpc hj
     have h := (List.getElem?_eq_some_iff.mp hp).1
     have hhere : M.validPC k pc = true := hpc pc h.le
-    have hl : label ≤ p.length := hj _ (mem_of_fetch hp)
+    have hl : label ≤ p.length := hj _ (List.mem_of_getElem? hp)
     simp [Next, step, hhere, hp, Outcome.continue, hpc label hl]
   step_jumpIf_pos := by
     intro p pc label t x hp ht hpc hj
     have h := (List.getElem?_eq_some_iff.mp hp).1
     have hhere : M.validPC k pc = true := hpc pc h.le
-    have hl : label ≤ p.length := hj _ (mem_of_fetch hp)
+    have hl : label ≤ p.length := hj _ (List.mem_of_getElem? hp)
     change t.eval k x = some true at ht
     simp [Next, step, hhere, hp, ht, Outcome.continue, hpc label hl]
   step_jumpIf_neg := by
@@ -110,26 +104,34 @@ private abbrev flatMachine (k : M.Config) : Cslib.Program.FlatMachine (instructi
     change t.eval k x = some false at ht
     simp [Next, step, hhere, hp, ht, Outcome.continue, hpc (pc + 1) h]
 
-/-- Assemble at a specified instruction label. The emitted instructions are independent of the
-configuration used to certify the execution. -/
-def Code.assemble (c : Code M r) (pc : ℕ) (k : M.Config) : Program M r :=
-  Cslib.Program.Code.assemble (flatMachine k) c pc
+/-- Assemble at a specified instruction label, independently of the execution configuration. -/
+def Code.assemble (c : Code M r) (pc : ℕ) : Program M r :=
+  Cslib.Program.Code.assemble
+    (I := {
+      Data := Unit
+      Op := Op M r
+      Test := Cond M r
+      eval := fun _ _ => none
+      Holds := fun _ _ => False })
+    ⟨Instr M r, .op, .jump, .branch, fun _ _ _ => True,
+      fun _ _ => trivial, fun _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩
+    c pc
 
-theorem Code.assemble_config (c : Code M r) (pc : ℕ) (k k' : M.Config) :
-    c.assemble pc k = c.assemble pc k' := by
+private theorem Code.assemble_eq_flatMachine (c : Code M r) (pc : ℕ) (k : M.Config) :
+    c.assemble pc = Cslib.Program.Code.assemble (flatMachine k) c pc := by
   induction c generalizing pc <;> simp_all [Code.assemble, Cslib.Program.Code.assemble]
 
-@[simp] theorem Code.length_assemble (c : Code M r) (pc : ℕ) (k : M.Config) :
-    (c.assemble pc k).length = c.size := by
-  exact Cslib.Program.Code.length_assemble (flatMachine k) c pc
+@[simp] theorem Code.length_assemble (c : Code M r) (pc : ℕ) :
+    (c.assemble pc).length = c.size := by
+  unfold Code.assemble
+  apply Cslib.Program.Code.length_assemble
 
-/-- Append a halt returning the given register. The assembly configuration can be fixed once
-for the resulting program. -/
-@[expose] def Code.program (c : Code M r) (out : Fin r) (k : M.Config) : Program M r :=
-  c.assemble 0 k ++ [.halt out]
+/-- Assemble at label zero and append a halt returning the given register. -/
+@[expose] def Code.program (c : Code M r) (out : Fin r) : Program M r :=
+  c.assemble 0 ++ [.halt out]
 
-private theorem Code.targets_assemble (c : Code M r) (pc : ℕ) (k : M.Config)
-    {i : Instr M r} (hi : i ∈ c.assemble pc k) : TargetsWithin (pc + c.size) i := by
+private theorem Code.targets_assemble (c : Code M r) (pc : ℕ)
+    {i : Instr M r} (hi : i ∈ c.assemble pc) : TargetsWithin (pc + c.size) i := by
   induction c generalizing pc with
   | skip => simp [Code.assemble, Cslib.Program.Code.assemble] at hi
   | op o =>
@@ -164,45 +166,53 @@ private theorem Code.targets_assemble (c : Code M r) (pc : ℕ) (k : M.Config)
     · exact (ih _ hb).mono (by simp only [Cslib.Program.Code.size]; omega)
     · simp only [TargetsWithin, Cslib.Program.Code.size]; omega
 
+private theorem Next.append {k : M.Config} {p : Program M r} {s t : State M r}
+    (h : Next k p s t) (post : Program M r) : Next k (p ++ post) s t := by
+  unfold Next step at h ⊢
+  split at h
+  · next hpc =>
+    have hfetch : s.pc < p.length := by
+      by_contra! hfetch
+      rw [List.getElem?_eq_none hfetch] at h
+      cases h
+    rw [ite_eq_left hpc, List.getElem?_append_left hfetch]
+    exact h
+  · cases h
+
 /-- Execute the assembled code up to its halt, using exactly the structured instruction count.
-The bound includes one label past the halt, so all possible advancing labels are valid. -/
-theorem Exec.runs_program {k k₀ : M.Config} {c : Code M r} {x y : Data M r} {n : ℕ}
-    (h : Exec k c x y n) (out : Fin r) (hpc : ∀ i ≤ c.size + 1, M.validPC k i = true) :
-    Runs k (c.program out k₀) ⟨0, x⟩ ⟨c.size, y⟩ n := by
-  have run := Cslib.Program.Exec.runs (flatMachine k) h [] [.halt out]
-  simp only [List.length_nil, Nat.zero_add, List.nil_append] at run
+The valid label range ends at the halt itself. -/
+theorem Exec.runs_program {k : M.Config} {c : Code M r} {x y : Data M r} {n : ℕ}
+    (h : Exec k c x y n) (out : Fin r) (hpc : ∀ i ≤ c.size, M.validPC k i = true) :
+    Runs k (c.program out) ⟨0, x⟩ ⟨c.size, y⟩ n := by
+  have run := Cslib.Program.Exec.runs (flatMachine k) h [] []
+  simp only [List.length_nil, Nat.zero_add, List.nil_append, List.append_nil] at run
+  rw [← c.assemble_eq_flatMachine 0 k] at run
   change Relation.RelatesInSteps
     (fun s t : ℕ × Data M r =>
-      (∀ i ≤ (c.program out k).length, M.validPC k i = true) →
-      (∀ i ∈ c.program out k, TargetsWithin (c.program out k).length i) →
-      Next k (c.program out k) ⟨s.1, s.2⟩ ⟨t.1, t.2⟩)
+      (∀ i ≤ (c.assemble 0).length, M.validPC k i = true) →
+      (∀ i ∈ c.assemble 0, TargetsWithin (c.assemble 0).length i) →
+      Next k (c.assemble 0) ⟨s.1, s.2⟩ ⟨t.1, t.2⟩)
     (0, x) (c.size, y) n at run
-  have hlength : (c.program out k).length = c.size + 1 := by simp [Code.program]
-  have hj : ∀ i ∈ c.program out k, TargetsWithin (c.program out k).length i := by
+  have hj : ∀ i ∈ c.assemble 0, TargetsWithin (c.assemble 0).length i := by
     intro i hi
-    rw [Code.program, List.mem_append, List.mem_singleton] at hi
-    rcases hi with hi | rfl
-    · exact (c.targets_assemble 0 k hi).mono (by rw [hlength]; omega)
-    · trivial
-  have hr : Runs k (c.program out k) ⟨0, x⟩ ⟨c.size, y⟩ n :=
-    run.map (fun s : ℕ × Data M r => (⟨s.1, s.2⟩ : State M r))
-      (fun _ _ hstep => hstep (by simpa only [hlength] using hpc) hj)
-  simpa only [Code.program, c.assemble_config 0 k k₀] using hr
+    simpa only [Code.length_assemble, Nat.zero_add] using c.targets_assemble 0 hi
+  exact run.map (fun s : ℕ × Data M r => (⟨s.1, s.2⟩ : State M r))
+    (fun _ _ hstep => (hstep (by simpa only [Code.length_assemble] using hpc) hj).append _)
 
 /-- The final instruction of a compiled program returns the chosen register when admissible. -/
-theorem Code.step_halt (c : Code M r) {k k₀ : M.Config} (out : Fin r) (x : Data M r)
+theorem Code.step_halt (c : Code M r) {k : M.Config} (out : Fin r) (x : Data M r)
     (hpc : M.validPC k c.size = true) (hvalue : M.validMove k (x.regs out) = true) :
-    step k (c.program out k₀) ⟨c.size, x⟩ = .halt (x.regs out) := by
-  have hp : (c.program out k₀)[c.size]? = some (.halt out) := by
+    step k (c.program out) ⟨c.size, x⟩ = .halt (x.regs out) := by
+  have hp : (c.program out)[c.size]? = some (.halt out) := by
     simp [Code.program]
   simp [step, hpc, hp, hvalue]
 
 /-- The compiled program returns the final register value, charging one more step for halt. -/
-theorem Exec.executes {k k₀ : M.Config} {c : Code M r} {x y : Data M r} {n : ℕ}
-    (h : Exec k c x y n) (out : Fin r) (hpc : ∀ i ≤ c.size + 1, M.validPC k i = true)
+theorem Exec.executes {k : M.Config} {c : Code M r} {x y : Data M r} {n : ℕ}
+    (h : Exec k c x y n) (out : Fin r) (hpc : ∀ i ≤ c.size, M.validPC k i = true)
     (hvalue : M.validMove k (y.regs out) = true) :
-    Executes k (c.program out k₀) ⟨0, x⟩ (y.regs out) (n + 1) :=
-  Executes.of_runs (h.runs_program out hpc) (.halt (c.step_halt out y (hpc _ (by omega)) hvalue))
+    Executes k (c.program out) ⟨0, x⟩ (y.regs out) (n + 1) :=
+  Executes.of_runs (h.runs_program out hpc) (.halt (c.step_halt out y (hpc _ le_rfl) hvalue))
 
 /-- A load updates the destination register and preserves memory. -/
 theorem Exec.load {k : M.Config} {x : Data M r} {dst addr : Fin r} {a : M.Address}

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.GenericRAM.Algebraic.Structured
+import CslibFrontier.Computability.Program.Randomized
 
 /-!
 # A linear-time exact Real RAM sum
@@ -156,7 +157,7 @@ private theorem scan {l : List ℝ} {w : ℕ} {x : Data real 7} (hstart : Scan l
 example : RealComputableInO (fun l : List ℝ => l.foldl (· + ·) 0) (· + 1)
     (size := List.length) := by
   apply UniformComputableInOLogWord.of_program (k := 4) (c := 8)
-    (sumCode.program 0 0) (by decide) (by decide)
+    (sumCode.program 0) (by decide) (by decide)
   intro l w hw hinput
   change InputFits w (entries.encode l) at hinput
   have hlen : l.length < 2 ^ w := by
@@ -164,7 +165,7 @@ example : RealComputableInO (fun l : List ℝ => l.foldl (· + ·) 0) (· + 1)
     simpa [admissible] using h
   have hwidth : 4 ≤ w := by unfold Cslib.WordRAM.logWidth at hw; omega
   have hpow : (2 : ℕ) ^ 4 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hwidth
-  have hpc : sumCode.size + 1 < 2 ^ w := (by decide : sumCode.size + 1 < 2 ^ 4).trans_le hpow
+  have hpc : sumCode.size < 2 ^ w := (by decide : sumCode.size < 2 ^ 4).trans_le hpow
   obtain ⟨x, hsetup, hx⟩ := setup_exec l w (by omega) hlen
   obtain ⟨y, ⟨n, hn, hloop⟩, hy⟩ := scan hx hlen
   let total := l.foldl (· + ·) 0
@@ -185,15 +186,33 @@ example : RealComputableInO (fun l : List ℝ => l.foldl (· + ·) 0) (· + 1)
     (by simpa [encField_encode] using (show 1 ≤ 2 ^ w by omega))
     hmem (by simp [encField_encode, admissible]), by omega⟩
 
-example (n : ℕ) (x y : Data real 1) (hx : x.regs 0 = .inr 0) :
-    ¬ Exec (M := real) 0 (.branch (.test .wordLt ![0, 0]) .skip .skip) x y n := by
-  have hf : Cond.eval (M := real) 0 (.test .wordLt ![0, 0]) x = none := by
-    simp [hx, Cond.eval, admissible, evalTest, Fin.forall_fin_two]
-  intro h
-  rcases Cslib.Program.Exec.branch_decided (I := instructionSet (M := real) 0 1) h with ht | ht
-  · change Cond.eval (M := real) 0 (.test .wordLt ![0, 0]) x = some true at ht
-    rw [hf] at ht
-    cases ht
-  · change Cond.eval (M := real) 0 (.test .wordLt ![0, 0]) x = some false at ht
-    rw [hf] at ht
-    cases ht
+example (x : Data real 1) (hx : x.regs 0 = .inl 0) :
+    ExecutesSlice (M := real) 0 (Code.program (M := real) .skip 0) ⟨0, x⟩ [] 1 :=
+  executesSlice_program (c := .skip) .skip 0 (by decide) hx (by decide)
+    (by decide) (by simp [OutputsSlice]) (by simp)
+
+private noncomputable def wrongTagTest : Cond real 1 := .test .wordLt ![0, 0]
+
+example (x : Data real 1) (hx : x.regs 0 = .inr 0) :
+    let I := instructionSet (M := real) 0 1
+    let evalRand (o : Op real 1) (s : Data real 1) : Option (Cslib.ProbComp (Data real 1)) :=
+      (Op.eval (M := real) 0 o s).map pure
+    (¬ ∃ y n, Cslib.Program.Exec I (.branch wrongTagTest .skip .skip) x y n) ∧
+    (¬ ∃ m, Cslib.Program.ExecRand (I := I) evalRand (.branch wrongTagTest .skip .skip) x m) ∧
+    (¬ ∃ m, Cslib.Program.ExecRand (I := I) evalRand (.loop wrongTagTest .skip) x m) ∧
+    (¬ ∃ m, Cslib.Program.ExecRand (I := I) evalRand (.loopUntil wrongTagTest .skip) x m) := by
+  intro I evalRand
+  have hf : Cond.eval (M := real) 0 wrongTagTest x = none := by
+    simp [wrongTagTest, hx, Cond.eval, admissible, evalTest, Fin.forall_fin_two]
+  have hpos : ¬I.Holds wrongTagTest x := by
+    change ¬Cond.eval (M := real) 0 wrongTagTest x = some true
+    simp [hf]
+  have hneg : ¬I.Rejects wrongTagTest x := by
+    change ¬Cond.eval (M := real) 0 wrongTagTest x = some false
+    simp [hf]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rintro ⟨y, n, h⟩
+    exact (Cslib.Program.Exec.branch_decided h).elim hpos hneg
+  all_goals
+    rintro ⟨m, h⟩
+    cases h <;> first | exact hpos ‹I.Holds _ _› | exact hneg ‹I.Rejects _ _›

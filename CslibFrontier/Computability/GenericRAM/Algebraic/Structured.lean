@@ -45,7 +45,8 @@ theorem exec_wordAdd {dst a b : Fin r} {u v : ℕ} (ha : x.regs a = .inl u)
   simp [Op.eval, model, evalOp, admissible, Data.put, Fin.forall_fin_two,
     ha, hb, hu, hv, hfit]
 
-/-- Load from `base + index`. The temporary register receives the computed address. -/
+/-- Load from `base + index`. The temporary register receives the computed address first.
+If the destination is the temporary register, the load replaces that address with the value. -/
 @[expose] def loadAt (dst tmp base index : Fin r) : Code (model K less) r :=
   .seq (.op (.alu .wordAdd tmp ![base, index])) (.op (.load dst tmp))
 
@@ -83,20 +84,20 @@ theorem exec_storeAt {src tmp base index : Fin r} {a i : ℕ}
     rw [hsrc, hv]
 
 /-- A structured run returning a fitting slice pointer yields a flat slice execution and
-charges the final halt. The assembly configuration can be chosen independently of `w`. -/
-theorem executesSlice_program {k₀ n ptr : ℕ} {c : Code (model K less) r}
+charges the final halt. The compiled program is independent of `w`. -/
+theorem executesSlice_program {n ptr : ℕ} {c : Code (model K less) r}
     {y : Data (model K less) r} {out : List (ℕ ⊕ K)}
-    (h : Exec w c x y n) (ret : Fin r) (hpc : c.size + 1 < 2 ^ w)
+    (h : Exec w c x y n) (ret : Fin r) (hpc : c.size < 2 ^ w)
     (hret : y.regs ret = .inl ptr) (hptr : ptr < 2 ^ w)
     (hroom : ptr + out.length ≤ 2 ^ w) (hmem : OutputsSlice y.mem ptr out)
     (hvalues : ∀ v ∈ out, admissible w v = true) :
-    ExecutesSlice w (c.program ret k₀) ⟨0, x⟩ out (n + 1) := by
-  have hlabels (pc : ℕ) (hp : pc ≤ c.size + 1) : (model K less).validPC w pc = true :=
+    ExecutesSlice w (c.program ret) ⟨0, x⟩ out (n + 1) := by
+  have hlabels (pc : ℕ) (hp : pc ≤ c.size) : (model K less).validPC w pc = true :=
     decide_eq_true (hp.trans_lt hpc)
   have hv : (model K less).validMove w (y.regs ret) = true := by
     rw [hret]
     exact decide_eq_true hptr
-  have hh := c.step_halt (k₀ := k₀) ret y (hlabels _ (by omega)) hv
+  have hh := c.step_halt ret y (hlabels _ le_rfl) hv
   rw [hret] at hh
   exact executesSlice_of_runs (h.runs_program ret hlabels) hh hptr hroom hmem hvalues
 
