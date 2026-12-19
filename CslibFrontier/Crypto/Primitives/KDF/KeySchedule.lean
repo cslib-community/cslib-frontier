@@ -523,7 +523,7 @@ theorem stageTagsInjective_mkDomainTagScheduleSpec {maxLen : ℕ}
 
 /-- Initial chaining-salt sampler for `spec`: uniform in `Out` when stage `0` is `.first`-keyed,
 and deterministic `spec.initSalt` otherwise. -/
-noncomputable def KeyScheduleSpec.initSaltComp [Fintype Out] [Nonempty Out]
+@[expose] noncomputable def KeyScheduleSpec.initSaltComp [Fintype Out] [Nonempty Out]
     (spec : KeyScheduleSpec Out IKM Info n m) : ProbComp Out :=
   if h : 0 < n then
     match spec.mode ⟨0, h⟩ with
@@ -540,7 +540,7 @@ private noncomputable def KeyScheduleSpec.hybridSaltComp [Fintype Out] [Nonempty
 
 /-- Run `count` consecutive real key-schedule stages starting at index `start` from chaining salt
 `salt`, writing each stage's `m` exported keys into `outs` (halting at `n`). -/
-noncomputable def runRealStages [Fintype IKM] [Nonempty IKM]
+@[expose] noncomputable def runRealStages [Fintype IKM] [Nonempty IKM]
     (kdf : ExtractAndExpand Out IKM PRK Info Out) (spec : KeyScheduleSpec Out IKM Info n m) :
     (start count : ℕ) → Out → (Fin n → Fin m → Out) → ProbComp (Fin n → Fin m → Out)
   | _, 0, _, outs => pure outs
@@ -563,13 +563,14 @@ variable [Fintype Out] [Nonempty Out]
 
 /-- The ideal multi-stage key-schedule experiment (independent uniform stage keys) as a
 `ProbComp Bool`. -/
-noncomputable def keyScheduleIdealExperiment (D : (Fin n → Fin m → Out) → ProbComp Bool) :
+@[expose] noncomputable def keyScheduleIdealExperiment (D : (Fin n → Fin m → Out) → ProbComp Bool) :
     ProbComp Bool := do
   let outs ← ProbComp.uniform (Fin n → Fin m → Out)
   D outs
 
 /-- The ideal independent uniform stage-keys `Game`. -/
-noncomputable def keyScheduleIdealGame (D : (Fin n → Fin m → Out) → ProbComp Bool) : Game :=
+@[expose] noncomputable def keyScheduleIdealGame
+    (D : (Fin n → Fin m → Out) → ProbComp Bool) : Game :=
   ProbComp.eval (keyScheduleIdealExperiment D)
 
 variable [Fintype IKM] [Nonempty IKM]
@@ -577,19 +578,19 @@ variable (kdf : ExtractAndExpand Out IKM PRK Info Out)
 variable (spec : KeyScheduleSpec Out IKM Info n m)
 
 /-- Run the complete real `n`-stage key schedule and return the matrix of `n × m` exported keys. -/
-noncomputable def keyScheduleRealOutputs : ProbComp (Fin n → Fin m → Out) := do
+@[expose] noncomputable def keyScheduleRealOutputs : ProbComp (Fin n → Fin m → Out) := do
   let salt₀ ← spec.initSaltComp
   runRealStages kdf spec 0 n salt₀ (fun _ _ => spec.initSalt)
 
 variable (D : (Fin n → Fin m → Out) → ProbComp Bool)
 
 /-- The real multi-stage key-schedule experiment as a `ProbComp Bool`. -/
-noncomputable def keyScheduleRealExperiment : ProbComp Bool := do
+@[expose] noncomputable def keyScheduleRealExperiment : ProbComp Bool := do
   let outs ← keyScheduleRealOutputs kdf spec
   D outs
 
 /-- The real multi-stage key-schedule `Game`. -/
-noncomputable def keyScheduleRealGame : Game :=
+@[expose] noncomputable def keyScheduleRealGame : Game :=
   ProbComp.eval (keyScheduleRealExperiment kdf spec D)
 
 /-- Explicit 1-query first-key PRF reduction for stage `i`'s `Extract` hop (used when
@@ -633,15 +634,15 @@ noncomputable def expandReduction (i : Fin n) : PRF.Adversary Info Out :=
     ProbOracleComp.sample (D outs)) : ProbOracleComp (fun _ : Info => Out) Bool)
 
 /-- Per-stage `Extract` Dual-PRF advantage matching `spec.mode i`. -/
-noncomputable def extractStageAdv [DecidableEq Out] [DecidableEq IKM] [Fintype PRK] [Nonempty PRK]
-    (i : Fin n) : ℝ≥0 :=
+@[expose] noncomputable def extractStageAdv [DecidableEq Out] [DecidableEq IKM]
+    [Fintype PRK] [Nonempty PRK] (i : Fin n) : ℝ≥0 :=
   match spec.mode i with
   | .first => PRF.advantage kdf.extract (extractFirstReduction kdf spec D i)
   | .second => dualPRFSecondAdv kdf.extract (extractSecondReduction kdf spec D i)
 
 /-- Per-stage `Expand` PRF advantage. -/
-noncomputable def expandStageAdv [Fintype PRK] [Nonempty PRK] [Fintype Info] [DecidableEq Info]
-    (i : Fin n) : ℝ≥0 :=
+@[expose] noncomputable def expandStageAdv [Fintype PRK] [Nonempty PRK]
+    [Fintype Info] [DecidableEq Info] (i : Fin n) : ℝ≥0 :=
   PRF.advantage kdf.expand (expandReduction kdf spec D i)
 
 /-- `extractFirstReduction` makes at most `1` external PRF query. -/
@@ -973,28 +974,18 @@ end HybridProofs
 
 /-! ## 5. Negative Domain-Collision Attack Witnesses and Non-Vacuity -/
 
-private def naiveDomainConcat (tag : DomainTag) : List Byte :=
-  tag.protocol ++ tag.label
-
-private def collidingTagA : DomainTag := ⟨[0x61], 0, [0x62, 0x63], []⟩
-
-private def collidingTagB : DomainTag := ⟨[0x61, 0x62], 0, [0x63], []⟩
-
-private theorem naiveDomainConcat_collision :
-    naiveDomainConcat collidingTagA = naiveDomainConcat collidingTagB := rfl
-
-/-- A 1-stage, 2-export key-schedule specification whose two exported labels use unframed
-concatenation on distinct tags (`"a" || "bc"` vs. `"ab" || "c"`), causing an exact domain
-collision. -/
-def collidingScheduleSpec {Out IKM : Type} (initSalt : Out) (fixedIkm : IKM)
+/-- A 1-stage, 2-export key-schedule specification whose two exported labels both collapse to the
+same unframed byte string `[0x61, 0x62, 0x63]` (`"a" || "bc"` vs. `"ab" || "c"`), causing an exact
+domain collision. -/
+@[expose] def collidingScheduleSpec {Out IKM : Type} (initSalt : Out) (fixedIkm : IKM)
     (mode0 : DualPRFMode) : KeyScheduleSpec Out IKM (BoundedBytes 4) 1 2 where
   initSalt := initSalt
   mode := fun _ => mode0
   fixedIkm := fun _ => fixedIkm
   exportTag := fun _ j =>
     match j with
-    | ⟨0, _⟩ => ⟨naiveDomainConcat collidingTagA, by decide⟩
-    | ⟨1, _⟩ => ⟨naiveDomainConcat collidingTagB, by decide⟩
+    | ⟨0, _⟩ => ⟨[0x61, 0x62, 0x63], by decide⟩
+    | ⟨1, _⟩ => ⟨[0x61, 0x62, 0x63], by decide⟩
   chainTag := fun _ => ⟨[0x64], by decide⟩
 
 /-- Explicit adversary testing equality `outs 0 0 = outs 0 1` between two exported keys in the
@@ -1029,15 +1020,11 @@ variable (initSalt : Out) (fixedIkm : IKM) (mode0 : DualPRFMode)
 private theorem eval_keyScheduleRealGame_colliding :
     keyScheduleRealGame kdf (collidingScheduleSpec initSalt fixedIkm mode0)
       collidingKeyDistinguisher = PMF.pure true := by
-  have htagEq :
-      (⟨naiveDomainConcat collidingTagA, by decide⟩ : BoundedBytes 4) =
-        ⟨naiveDomainConcat collidingTagB, by decide⟩ :=
-    BoundedBytes.ext naiveDomainConcat_collision
   have h0 : (⟨0, by decide⟩ : Fin 1) = (0 : Fin 1) := rfl
   cases mode0 <;>
     simp only [keyScheduleRealGame, keyScheduleRealExperiment, keyScheduleRealOutputs,
       runRealStages, show (0 : ℕ) < 1 by decide, ↓reduceDIte, collidingScheduleSpec,
-      collidingKeyDistinguisher, h0, Function.update_self, htagEq, decide_true, pmf_norm,
+      collidingKeyDistinguisher, h0, Function.update_self, decide_true, pmf_norm,
       PMF.bind_const]
 
 omit [Fintype IKM] [Nonempty IKM] in
@@ -1079,7 +1066,7 @@ end IntraStageCollision
 /-- A 2-stage, 1-export schedule whose stage-`0` export tag collides with its stage-`0` chaining
 salt tag (with stage `1` in `.first` salt-keyed mode), leaking stage `1`'s salt directly as
 stage `0`'s exported key. -/
-def collidingChainScheduleSpec (initSalt : Out)
+@[expose] def collidingChainScheduleSpec (initSalt : Out)
     (fixedIkm₀ fixedIkm₁ : IKM) (mode0 : DualPRFMode) (sharedTag stage1Export stage1Chain : Info) :
     KeyScheduleSpec Out IKM Info 2 1 where
   initSalt := initSalt
@@ -1160,6 +1147,8 @@ private example :
     let tagTls0 : DomainTag := ⟨[0x74, 0x6c, 0x73], 0, [0x6b, 0x65, 0x79], [0x01]⟩
     let tagTls1 : DomainTag := ⟨[0x74, 0x6c, 0x73], 1, [0x6b, 0x65, 0x79], [0x01]⟩
     let tagHpke0 : DomainTag := ⟨[0x68, 0x70, 0x6b], 0, [0x6b, 0x65, 0x79], [0x01]⟩
+    let collidingTagA : DomainTag := ⟨[0x61], 0, [0x62, 0x63], []⟩
+    let collidingTagB : DomainTag := ⟨[0x61, 0x62], 0, [0x63], []⟩
     encodeDomainTagBytes tagTls0 (by decide) ≠ encodeDomainTagBytes tagTls1 (by decide) ∧
     encodeDomainTagBytes tagTls0 (by decide) ≠ encodeDomainTagBytes tagHpke0 (by decide) ∧
     encodeDomainTag collidingTagA ≠ encodeDomainTag collidingTagB ∧
@@ -1167,6 +1156,8 @@ private example :
   ⟨fun h => (by decide : _ ≠ _) (encodeDomainTagBytes_injective (by decide) (by decide) h),
     fun h => (by decide : _ ≠ _) (encodeDomainTagBytes_injective (by decide) (by decide) h),
     fun h => by
+      let collidingTagA : DomainTag := ⟨[0x61], 0, [0x62, 0x63], []⟩
+      let collidingTagB : DomainTag := ⟨[0x61, 0x62], 0, [0x63], []⟩
       have hA : collidingTagA.Valid := by decide
       have hB : collidingTagB.Valid := by decide
       have hne : collidingTagA ≠ collidingTagB := by decide

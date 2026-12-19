@@ -76,7 +76,7 @@ private theorem fixedBytes_ofListExact_toList_heq {k m : ℕ} (fb : FixedBytes k
 
 /-- Equivalence identifying `BoundedBytes maxLen` with the finite dependent sum of fixed-length
 byte arrays of length `0, 1, ..., maxLen`. -/
-def boundedBytesEquiv (maxLen : ℕ) :
+@[expose] def boundedBytesEquiv (maxLen : ℕ) :
     BoundedBytes maxLen ≃ Σ k : Fin (maxLen + 1), FixedBytes k.val where
   toFun b :=
     ⟨⟨b.bytes.length, Nat.lt_succ_of_le b.length_bytes_le⟩, FixedBytes.ofListExact b.bytes rfl⟩
