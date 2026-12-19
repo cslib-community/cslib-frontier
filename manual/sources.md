@@ -2970,6 +2970,17 @@ Miguel Castro and Barbara Liskov.
 "Practical Byzantine Fault Tolerance and Proactive Recovery."
 *ACM Transactions on Computer Systems* 20(4), 398–461, November 2002. https://doi.org/10.1145/571637.571640 . Bibliographic metadata checked on 2026-11-22 UTC; the ACM journal text was not inspected, so no internal section, theorem or page locator from the 2002 article is asserted (all PBFT protocol and proof locators in [PBFT.lean](../CslibFrontier/Computability/Distributed/ByzantineQuorum/PBFT.lean) refer to [castroliskov1999](#castroliskov1999)).
 
+<a id="castrosilvagolovnevgurwolf2026"></a>
+## castrosilvagolovnevgurwolf2026
+
+Davi Castro-Silva, Alexander Golovnev, Tom Gur, and Julia Wolf.
+"A Quadratic Bogolyubov Theorem and Quantum Worst-Case to Average-Case Reductions."
+Preprint `arXiv:2612.09000` (December 2026; also ECCC TR26-360, bibliography key `CastroSilvaGolovnevGurWolf2026`). https://arxiv.org/abs/2612.09000 ; PDF https://arxiv.org/pdf/2612.09000 (SHA-256 `07df1b09bc0e165c26c738699f85b7d13cc7694ae66a076d5b23abe9d88b2f5d`) and LaTeX source `main.tex` (SHA-256 `bbb77215283b0e7d830284c2ee1cc0197a298fffdef006c19ba6ca3ccc65ce6f`).
+Inspected the arXiv LaTeX source directly on 2026-12-19 UTC for the Quadratic Bogolyubov Theorem over $\mathbb{F}_2^n$: Section 3 (quadratic varieties, rank, local Gowers $U^3$ norms), Section 4 (Theorems 4.1–4.2, Theorem 4.3 relative $U^3$ inverse, Lemma 4.4 counting bound, Lemma 4.5 density increment, Lemma 4.6 regularisation, Theorem 4.7 quadratic uniformity), Appendix D (Facts D.3–D.4, Lemma D.8, Proposition D.10 weighted Gowers–Cauchy–Schwarz, Lemma D.11 cube-fibre counting, Lemma D.12 corner $(1,1,1)$ bound, Lemma D.14 $\mathrm{GL}_3(\mathbb{F}_2)$ invariance, Corollary D.1 relative counting lemma), and Appendix F (Theorem F.2 Local Koopman–von Neumann Theorem, Lemma F.4 factor atom uniformity, Theorem 1.1 / Theorem F.1 Quadratic Bogolyubov Theorem).
+Cited by the nine modules under [CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/Bogolyubov.lean): [QuadraticVariety.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/QuadraticVariety.lean), [VarietyCounts.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/VarietyCounts.lean), [AdditiveEnergy.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/AdditiveEnergy.lean), [U3Inverse.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/U3Inverse.lean), [FactorCounting.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/FactorCounting.lean), [CubeFibreCounts.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/CubeFibreCounts.lean), [RelativeCounting.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/RelativeCounting.lean), [Regularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/Regularity.lean), and [Bogolyubov.lean](../CslibFrontier/Foundations/BooleanAnalysis/QuadraticBogolyubov/Bogolyubov.lean).
+The unconditional formalization is restricted to $p = 2$ ($\mathbb{F}_2^n$) and achieves exponential complexity $2^{\Omega(\alpha^{-4480})}$ (and double-exponentially small global punctured-cube density) via Ruzsa's torsion Freiman bound in `u3_inverse_f2`, while the polynomial-complexity Section 4 pipeline is formalized conditionally on the centered-indicator `RelativeU3InverseHypothesis`; upgrading to $\mathrm{poly}(1/\alpha)$ complexity and general prime $p$ remains tracked in `#18399`.
+Note that Appendix F line 3333 of `main.tex` writes $\eta = 2^{-5}\alpha^7$ while line 3360 requires $(\alpha/2)^7 - 8\eta = \alpha^7/2^8$; the formalization uses the corrected $\eta = \alpha^7/2048$.
+
 <a id="castryckhoubenvercauterenwesolowski2022"></a>
 ## castryckhoubenvercauterenwesolowski2022
 
@@ -4891,6 +4902,15 @@ DOI: [10.4086/toc.2021.v017a010](https://doi.org/10.4086/toc.2021.v017a010); pre
 In [SubsetSum.lean](../CslibFrontier/Logics/Propositional/Algebraic/SubsetSum.lean), `Algebraic.card_le_totalDegree_of_eval_mul_subsetSumPoly_one` formalizes Corollary 5.4 (§5.2, p. 43 of [ECCC TR16-098](https://eccc.weizmann.ac.il/report/2016/098/download/) / [arXiv:1606.05050v1](https://arxiv.org/pdf/1606.05050v1#page=43)) via the top subset Möbius coefficient `n! / (m)_{n + 1}` of the unique multilinear inverse of `m - ∑ Xᵢ` on the Boolean cube (the opposite-sign counterpart of the Appendix B proof via Proposition B.1 and Subclaim B.2, pp. 76–78; sparsity in Corollary B.3 is not formalized).
 As static Nullstellensatz consequences for `n ≥ 1` and `n! ≠ 0`, `NS.not_refutableInDegree_subsetSumPoly_one` rules out refutations of degree at most `n` for every `m`, and pairing this with degree-`n + 1` Nullstellensatz completeness yields the exact threshold `NS.refutableInDegree_subsetSumPoly_one_iff` when `∀ j ≤ n, (j : F) ≠ m`.
 
+<a id="fortnow2025"></a>
+## fortnow2025
+
+Lance Fortnow.
+"Search versus Decision for S₂P."
+Preprint [arXiv:2512.02808v1](https://arxiv.org/abs/2512.02808), December 2025 (bibliography key `Fortnow2025`).
+Inspected the arXiv source and PDF on 2026-12-19: Section 2.1 (Definition 1 of `S₂P`, p. 1; Definition 2 of `S₂P`-Search and Definition 3 of `TFNP^NP`, p. 2), Section 3 (Theorem 4 equivalence of `S₂P`-Search and `TFNP^NP`, Sections 3.1–3.2, pp. 2–3), and Section 4 (Corollary 5: if search reduces to decision for `S₂P`, then `Σ₂P ∩ Π₂P ⊆ ZPP^NP`, p. 3).
+Formalized in [SearchToDecision.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/SearchToDecision.lean).
+
 <a id="fortnowrogers1999"></a>
 ## fortnowrogers1999
 
@@ -6033,6 +6053,15 @@ Felix Hausdorff.
 *Mathematische Zeitschrift* 3, 314–316, 1919 (bibliography key `Hausdorff1919`). https://gdz.sub.uni-goettingen.de/id/PPN266833020_0003 (GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PID=PPN266833020_0003|LOG_0030`, 4 PDF pages: GDZ cover plus pp. 314–316, SHA-256 `471b646aac1071e40ecebdb037f42e7736dbe826a0ddb331bf44cf3827e9d960`).
 Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: main convexity statement in the opening paragraph (p. 314, PDF p. 2) and conclusion (p. 316, PDF p. 4), Hermitian decomposition `C = A + i B` (p. 314), definition of the numerical range `W` as the values of `C(x, x̄) = ∑ c_{αβ} x_α x̄_β` subject to eq. (1) `∑ x_α x̄_α = 1` (pp. 314–315, PDF pp. 2–3), and path-connectedness proof of the slice `A(x, x̄) = u_0` after unitary diagonalization of `A` followed by rotation `e^{i φ} C` (pp. 315–316, PDF pp. 3–4).
 Cited in [ToeplitzHausdorff.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ToeplitzHausdorff.lean) for convexity of the numerical range (`Cslib.ForMathlib.InnerProductSpace.convex_numericalRange` and `Cslib.ForMathlib.Matrix.convex_numericalRange`, generalized to arbitrary seminormed inner product spaces over an `RCLike` scalar field `K` (in particular `ℂ` and `ℝ`) and arbitrary linear endomorphisms via the direct normalized-segment and intermediate-value proof rather than finite-dimensional diagonalization).
+
+<a id="he2025"></a>
+## he2025
+
+Songhua He.
+"A note on a hierarchy theorem for promise-BPTIME."
+Electronic Colloquium on Computational Complexity, Technical Report TR25-004, 2025 (bibliography key `He2025`). https://eccc.weizmann.ac.il/report/2025/004/ ; January 2025 initial posting https://eccc.weizmann.ac.il/report/2025/004/download/ (Corollary 4 on p. 4, Corollary 5 on p. 5) and Revision 1 https://eccc.weizmann.ac.il/report/2025/004/revision/1/download/ (Definition 1 on p. 3, Corollaries 5–6 on p. 5).
+Checked firsthand against both pinned ECCC TR25-004 PDFs by outside-authoring-fleet agent `source_18452_native` on 2026-12-19 at commit `274ddb1ae4359e1a48241cc47646b8165fe069d9` (https://github.com/cslib-community/cslib-frontier/pull/18452#issuecomment-7867456153 ; agent review, not human review; background method references were outside the check), and recorded at `review := .externalAgentReviewed` in [PromiseBPTIMEHierarchy.lean](../CslibFrontierResults/Entries/PromiseBPTIMEHierarchy.lean).
+Cited as the related result in [PromiseProbabilisticTime.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/PromiseProbabilisticTime.lean), [Padding/PromiseBPTIME.lean](../CslibFrontier/Computability/Complexity/Classes/Padding/PromiseBPTIME.lean), and [PromiseProbabilisticPolynomial.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/PromiseProbabilisticPolynomial.lean) for the native total-halting integer-degree `PromiseBPTIME` hierarchy (`PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow`, `PromiseBPTIME_pow_ssubset_PromiseBPP`) in the native multitape PTM model (`SolvesPromiseWithBoundedErrorInTime`, halting on all encoded inputs); correspondence with Revision 1 Definition 1's unrestricted-outside-promise model remains open.
 
 <a id="healkunreuther07"></a>
 ## healkunreuther07
