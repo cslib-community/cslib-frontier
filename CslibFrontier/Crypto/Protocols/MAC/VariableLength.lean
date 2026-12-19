@@ -680,7 +680,7 @@ and logs the query. -/
 `blockwiseSimulator`, then output the first block input of its message that no simulated query
 covered, with the matching block tag. -/
 @[expose] noncomputable def blockwiseReduction (A : BlockwiseMACAdversary) : Forger := fun n _ => do
-  let ((msg, tag), log) ← ((A n).simulateState (M.blockwiseSimulator E n)).run []
+  let ((msg, tag), log) ← (ProbOracleComp.simulateState (M.blockwiseSimulator E n) (A n)).run []
   return freshBlockPair E (M.msgLen n) log msg tag
 
 /-- Output distribution of the blockwise adversary together with the final log. -/
@@ -812,7 +812,7 @@ private theorem runWith_blockwiseSimulator (A : BlockwiseMACAdversary) (n : ℕ)
       b.length = fieldWidth (M.msgLen n) →
         (E (fieldWidth (M.msgLen n)) (M.msgLen n) r len idx b).length = M.msgLen n) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-      (((A n).simulateState (M.blockwiseSimulator E n)).run []) [] =
+      ((ProbOracleComp.simulateState (M.blockwiseSimulator E n) (A n)).run []) [] =
       (M.blockwiseRun E A n sk).map fun out => (out, authenticatedInputs E (M.msgLen n) out.2) := by
   exact ProbOracleComp.runWith_run_interpret_map (M.blockwiseSimulator E n)
     (fun q s => ProbComp.eval (M.signingOracle n sk q s))
@@ -1275,7 +1275,8 @@ variable (E) in
 input of its message that no simulated query covered, with the matching block tag. -/
 @[expose] noncomputable def blockwiseBoundedReduction (tagBound : ℕ → ℕ) (F : BlockwiseMACForger) :
     Forger := fun n _ => do
-  let ((msg, tag), log) ← ((F n []).simulateState (M.blockwiseBoundedSimulator E tagBound n)).run []
+  let ((msg, tag), log) ←
+    (ProbOracleComp.simulateState (M.blockwiseBoundedSimulator E tagBound n) (F n [])).run []
   return freshBlockPair E (M.msgLen n) log msg tag
 
 /-- `blockwiseBoundedSimulator E tagBound` is strict oracle PPT in the caller `(n, aux)`, the
@@ -1331,7 +1332,8 @@ theorem isOraclePPT_blockwiseBoundedReduction (hE : IsPolyTimeEncoder E)
   have := M.msgLen_polyTime
   have hr : IsOraclePPTOn (encProd encUnary encBits) (encProd encForgerOutput encLog)
       (fun c : ℕ × List Bool =>
-        ((F c.1 []).simulateState (M.blockwiseBoundedSimulator E tagBound c.1)).run []) :=
+        (ProbOracleComp.simulateState (M.blockwiseBoundedSimulator E tagBound c.1)
+          (F c.1 [])).run []) :=
     hF.run_interpret_preprocess_open
       (input := encProd encUnary encBits)
       (prepare := fun c : ℕ × List Bool => (c.1, ([] : List Bool)))
@@ -1352,9 +1354,11 @@ private theorem runWith_blockwiseBoundedSimulator (F : BlockwiseMACForger) (tagB
       b.length = fieldWidth (M.msgLen n) →
         (E (fieldWidth (M.msgLen n)) (M.msgLen n) r len idx b).length = M.msgLen n) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-      (((F n []).simulateState (M.blockwiseBoundedSimulator E tagBound n)).run []) [] =
+      ((ProbOracleComp.simulateState (M.blockwiseBoundedSimulator E tagBound n) (F n [])).run [])
+      [] =
       ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-        (((F.toAdversary n).simulateState (M.blockwiseSimulator E n)).run []) [] := by
+        ((ProbOracleComp.simulateState (M.blockwiseSimulator E n) (F.toAdversary n)).run [])
+        [] := by
   rw [BlockwiseMACForger.toAdversary, ProbOracleComp.simulateState_simulate,
     ProbOracleComp.runWith_simulateState, ProbOracleComp.runWith_simulateState]
   refine congrArg (PMF.map _) (congrArg (fun o => ProbOracleComp.runWith o (F n []) ([], []))

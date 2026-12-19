@@ -550,11 +550,12 @@ private theorem eval_interpret_logHandler_le_runWith_adapt
     (prog : FunctionOracleComp Unit Out) (wstate : WState) (tstate : TState)
     (hR : R tstate wstate) :
     ((ProbComp.eval
-      (((prog.simulateState wordHandler).run wstate).run fun req => pure (extOracle req.2))).bind
+      (((ProbOracleComp.simulateState wordHandler prog).run wstate).run fun req =>
+        pure (extOracle req.2))).bind
         fun out => PMF.pure (wordCheck out))
       true ≤
     ((ProbOracleComp.runWith typedHandler
-      ((prog.simulateState adaptStep).run wstate) tstate).bind fun res =>
+      ((ProbOracleComp.simulateState adaptStep prog).run wstate) tstate).bind fun res =>
         PMF.pure (typedCheck res)) true := by
   rw [ProbOracleComp.run_simulateState, ProbOracleComp.eval_runState,
     ProbOracleComp.runWith_simulateState, PMF.bind_map]
@@ -607,7 +608,7 @@ def prfLogDistinguisher {Entry Out : Type}
     (accept : ℕ → List Bool → Out × List Entry → List Bool → Bool) :
     OracleDistinguisher := fun n _ => do
   let k ← ProbOracleComp.sample (seed n)
-  let out ← ((adversary n []).simulateState (logHandler n k)).run []
+  let out ← (ProbOracleComp.simulateState (logHandler n k) (adversary n [])).run []
   (accept n k out) <$> (List.take n <$> ProbOracleComp.query ((), candNonce out))
 
 /-- `prfLogDistinguisher` is uniformly strict oracle-PPT (`IsOraclePPT encBool`) whenever `seed`,
@@ -643,7 +644,8 @@ theorem isOraclePPT_prfLogDistinguisher {Entry Out : Type}
     IsOraclePPT encBool (prfLogDistinguisher seed logHandler adversary candNonce accept) := by
   have hrun : IsOraclePPTOn encLogCaller (encProd encOut (encList encEntry))
       (fun caller : (ℕ × List Bool) × List Bool =>
-        ((adversary caller.1.1 []).simulateState (logHandler caller.1.1 caller.2)).run []) := by
+        (ProbOracleComp.simulateState (logHandler caller.1.1 caller.2)
+          (adversary caller.1.1 [])).run []) := by
     apply hadversary.run_interpret_preprocess_open
       (prepare := fun caller : (ℕ × List Bool) × List Bool => (caller.1.1, ([] : List Bool)))
       (initial := fun _ => ([] : List Entry))
@@ -737,7 +739,8 @@ theorem eval_prfIdealGame_prfLogDistinguisher_le
       Pr[(ProbComp.eval (seed n)).bind fun k =>
         (PMF.uniformOfFintype (BitString n → BitString n)).bind fun table =>
           (ProbOracleComp.runWith (typedHandler k table)
-            (((adversary n []).simulateState adaptStep).run []) initTState).bind fun res =>
+            ((ProbOracleComp.simulateState adaptStep (adversary n [])).run []) initTState).bind
+              fun res =>
             PMF.pure (typedCheck k table res)] := by
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   simp only [pmf_norm, prfIdealGame, id_eq, prfLogDistinguisher, Functor.map_map,

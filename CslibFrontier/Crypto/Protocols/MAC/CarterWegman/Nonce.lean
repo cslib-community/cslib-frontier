@@ -988,7 +988,7 @@ private theorem isPPTOn_nonceSimulateForger {msgLen : ℕ → ℕ} {adversary : 
   · exact Or.inl (congrArg Prod.snd (by simpa using hresult))
 
 private noncomputable def adaptNonceForger (msgLen : ℕ → ℕ) (adversary : NonceMACForger) (n : ℕ) :=
-  ((adversary n []).simulateState (adaptNonceStep msgLen n)).run []
+  (ProbOracleComp.simulateState (adaptNonceStep msgLen n) (adversary n [])).run []
 
 private theorem eval_nonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
     (adversary : NonceMACForger) (n : ℕ) :
