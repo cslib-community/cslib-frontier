@@ -172,7 +172,6 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe
 public import CslibFrontier.Computability.PolyTime.CSP.MetadataRuns
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.SubquadraticEditDistance
 public import CslibFrontier.Algorithms.Lean.DFS.Basic
-public import CslibFrontier.Crypto.Computational.MACInit
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionParity
 public import CslibFrontier.Foundations.Geometry.CAT0.GridHomogeneity
 public import CslibFrontier.Foundations.BooleanAnalysis.Granularity
@@ -359,7 +358,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.CleanDiff
-public import CslibFrontier.Crypto.Computational.SchnorrSignature.Init
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionSymbols
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 public import CslibFrontier.Logics.Propositional.Resolution.SymRes

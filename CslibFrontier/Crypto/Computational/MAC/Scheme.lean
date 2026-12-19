@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.ForgerBridge
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
-public import CslibFrontier.Crypto.Computational.MACInit
 public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -30,6 +29,41 @@ Defines `MACScheme`, its adaptive and one-time strong (`SUFCMA`, `OneTimeSUFCMA`
 fresh-message (`EUFCMA`, `OneTimeEUFCMA`) unforgeability games ([Boneh and Shoup, Attack Game 6.1 /
 Definition 6.2 and Section 7.6][BonehShoup2023]), the `PK = Unit` bridge to `forgeExperiment`,
 unique-tag equivalences, and schedule reindexing (`reindex`, `reindexForger`).
+
+## Main definitions
+
+* `Cslib.Crypto.encBitsTriple`: framed-triple encoding of `(sk, msg, tag)` verification inputs.
+* `Cslib.Crypto.MACScheme`: uniform symmetric message authentication code on `msgLen n`-bit
+  messages ([Boneh and Shoup, Definition 6.1][BonehShoup2023]).
+* `Cslib.Crypto.MACScheme.signingPairOracleOn`, `signingPairOracle`, `oneTimeSigningPairOracle`,
+  `signingOracle`, `oneTimeSigningOracle`: guarded adaptive and one-time tagging oracles.
+* `Cslib.Crypto.MACScheme.sufCmaGame`, `SUFCMA`, `sufOneTimeGame`, `OneTimeSUFCMA`, `eufCmaGame`,
+  `EUFCMA`, `eufOneTimeGame`, `OneTimeEUFCMA`: strong and fresh-message adaptive and one-time
+  unforgeability experiments and predicates.
+* `Cslib.Crypto.MACScheme.toForgeExperiment`, `reindex`, `reindexForger`: `PK = Unit` bridge to
+  `forgeExperiment` and monotone schedule reindexing.
+
+## Main results
+
+* `Cslib.Crypto.MACScheme.isPPTOn_run_signingOracle`, `isPPTOn_sufCmaGame`, `isPPT_sufCmaGame`,
+  `isPPTOn_sufOneTimeGame`, `isPPT_sufOneTimeGame`, `isPPTOn_eufCmaGame`, `isPPT_eufCmaGame`,
+  `isPPTOn_eufOneTimeGame`, `isPPT_eufOneTimeGame`: strict PPT experiment certificates.
+* `Cslib.Crypto.MACScheme.eufCmaGame_eq_forgeExperiment`, `eufOneTimeGame_eq_forgeExperiment`,
+  `sufCmaGame_eq_forgeExperiment`, `sufOneTimeGame_eq_forgeExperiment`: exact distributional
+  identification with `forgeExperiment`.
+* `Cslib.Crypto.MACScheme.succProbability_eufCmaGame_le_sufCmaGame`,
+  `succProbability_eufOneTimeGame_le_sufOneTimeGame`, `SUFCMA.eufCma`, `SUFCMA.oneTimeSUFCMA`,
+  `OneTimeSUFCMA.oneTimeEUFCMA`, `SUFCMA.oneTimeEUFCMA`, `EUFCMA.oneTimeEUFCMA`: implications
+  between strong, fresh-message, and one-time unforgeability.
+* `Cslib.Crypto.MACScheme.sufCma_iff_eufCma_of_unique_tag`,
+  `oneTimeSUFCMA_iff_oneTimeEUFCMA_of_unique_tag`: equivalence for unique-tag MACs.
+* `Cslib.Crypto.MACScheme.SUFCMA.reindex`, `OneTimeSUFCMA.reindex`, `EUFCMA.reindex`,
+  `OneTimeEUFCMA.reindex`: preservation of MAC security under schedule reindexing.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Chapter 6,
+  Sections 6.1–6.2 (Definitions 6.1–6.2) and Chapter 7, Section 7.6.
 -/
 
 @[expose] public section
@@ -134,25 +168,6 @@ noncomputable def signingPairOracleOn (M : MACScheme)
     else
       return ([], queriedPairs)
 
-/-- On an admitted query, `signingPairOracleOn` signs `request.2` and logs `(request.2, tag)`. -/
-@[mac_simps]
-theorem signingPairOracleOn_of_admit (M : MACScheme)
-    {admit : List Bool → List (List Bool × List Bool) → Bool} {sk : List Bool}
-    {request : Unit × List Bool} {queriedPairs : List (List Bool × List Bool)}
-    (hadmit : admit request.2 queriedPairs = true) :
-    M.signingPairOracleOn admit sk request queriedPairs =
-      (fun tag => (tag, (request.2, tag) :: queriedPairs)) <$> M.sign sk request.2 := by
-  simp [signingPairOracleOn, hadmit, bind_pure_comp]
-
-/-- On a rejected query, `signingPairOracleOn` returns `[]` without modifying the log. -/
-@[mac_simps]
-theorem signingPairOracleOn_of_not_admit (M : MACScheme)
-    {admit : List Bool → List (List Bool × List Bool) → Bool} {sk : List Bool}
-    {request : Unit × List Bool} {queriedPairs : List (List Bool × List Bool)}
-    (hadmit : admit request.2 queriedPairs = false) :
-    M.signingPairOracleOn admit sk request queriedPairs = pure ([], queriedPairs) := by
-  simp [signingPairOracleOn, hadmit]
-
 private theorem isPPTOn_run_signingPairOracleOn (M : MACScheme)
     {admit : ℕ → List Bool → List (List Bool × List Bool) → Bool}
     (hadmit : ComputableInPolyTime
@@ -175,10 +190,10 @@ private theorem isPPTOn_run_signingPairOracleOn (M : MACScheme)
     (by realize_ppt) (by realize_ppt [signingPairOracleOn]) (by realize_ppt) (by growth_poly)
   intro caller request queriedPairs result hresult
   cases hpol : admit caller.1 request.2 queriedPairs
-  · simp only [signingPairOracleOn_of_not_admit _ hpol, ProbComp.eval_pure,
+  · simp only [signingPairOracleOn, hpol, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
       PMF.mem_support_pure_iff] at hresult
     exact Or.inl (congrArg Prod.snd hresult)
-  · simp only [signingPairOracleOn_of_admit _ hpol] at hresult
+  · simp only [signingPairOracleOn, hpol, ↓reduceIte] at hresult
     supp_cases hresult with ⟨tag, htag, rfl⟩
     have htagLen := hlen (caller.2, request.2) tag htag
     simp only [encBits_apply, length_encProd] at htagLen
@@ -603,7 +618,7 @@ private theorem logOracle_restrict_eq_signingPairOracle (M : MACScheme) (n : ℕ
         (fun (a, log') => (a, List.reverse log')) =
       ProbComp.eval (M.signingPairOracle n sk request (List.reverse log)) := by
   cases hadm : request.2.length == M.msgLen n <;>
-    simp [ProbOracleComp.logOracle, signingPairOracle, hadm, mac_simps, pmf_norm,
+    simp [ProbOracleComp.logOracle, signingPairOracle, signingPairOracleOn, hadm, pmf_norm,
       show (default : List Bool) = [] from rfl]
 
 private theorem logOracle_restrict_oneTime_eq_oneTimeSigningPairOracle (M : MACScheme) (n : ℕ)
@@ -613,7 +628,7 @@ private theorem logOracle_restrict_oneTime_eq_oneTimeSigningPairOracle (M : MACS
         (fun (a, log') => (a, List.reverse log')) =
       ProbComp.eval (M.oneTimeSigningPairOracle n sk request (List.reverse log)) := by
   cases hadm : request.2.length == M.msgLen n <;> cases log <;>
-    simp [ProbOracleComp.logOracle, oneTimeSigningPairOracle, hadm, mac_simps, pmf_norm,
+    simp [ProbOracleComp.logOracle, oneTimeSigningPairOracle, signingPairOracleOn, hadm, pmf_norm,
       show (default : List Bool) = [] from rfl]
 
 /-- At each parameter `n`, `M.sufCmaGame adversary n` has the distribution of `forgeExperiment`
@@ -706,17 +721,17 @@ private theorem run_limitToOneQuery_eq_oneTimeSigningPairOracle (M : MACScheme)
       cases queriedPairs with
       | nil =>
         cases hadm : msg.length == M.msgLen n
-        · simp [oneTimeSigningPairOracle, SignatureScheme.oneTimeFilterHandler, hadm, mac_simps,
-            OracleComp.interpret_pure, StateT.run_pure, pmf_norm]
-        · simp only [oneTimeSigningPairOracle, signingPairOracle, hadm, List.isEmpty_nil,
-            Bool.and_self, Bool.not_true, SignatureScheme.oneTimeFilterHandler, Bool.false_eq_true,
-            ↓reduceIte, Functor.map_map, OracleComp.interpret_map, StateT.run_map,
-            ProbOracleComp.interpret_query, mac_simps, pmf_norm]
-          simp only [StateT.run, PMF.map_comp]
+        · simp [oneTimeSigningPairOracle, signingPairOracleOn, SignatureScheme.oneTimeFilterHandler,
+            hadm, OracleComp.interpret_pure, StateT.run_pure, pmf_norm]
+        · simp only [oneTimeSigningPairOracle, signingPairOracle, signingPairOracleOn, hadm,
+            List.isEmpty_nil, Bool.and_self, Bool.not_true, SignatureScheme.oneTimeFilterHandler,
+            Bool.false_eq_true, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
+            StateT.run_map, ProbOracleComp.interpret_query, pmf_norm]
+          simp only [StateT.run, pmf_norm]
           refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
           simp [List.take_of_length_le (hbound msg tag htag)]
       | cons _ _ =>
-        simp [oneTimeSigningPairOracle, SignatureScheme.oneTimeFilterHandler, mac_simps,
+        simp [oneTimeSigningPairOracle, signingPairOracleOn, SignatureScheme.oneTimeFilterHandler,
           OracleComp.interpret_pure, StateT.run_pure, pmf_norm])
     prog [])).trans ?_
   rw [PMF.map_comp]

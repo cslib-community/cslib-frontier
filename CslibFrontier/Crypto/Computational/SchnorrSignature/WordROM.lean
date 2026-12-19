@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrSignature
-public import CslibFrontier.Crypto.Computational.SchnorrSignature.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -138,7 +137,6 @@ noncomputable def schnorrWordROMScheme (m : ℕ) :
 
 /-- Final verification queries the encoded message/commitment pair and invokes the native verifier.
 Every other hash word remains available to the adversary. -/
-@[schnorr_fork_simps]
 theorem schnorrWordROMScheme_verify (m : ℕ) (u : F.Carrier d) (msg : List Bool)
     (sig : List Bool × List Bool) :
     (F.schnorrWordROMScheme d m).verify u msg sig =
@@ -147,7 +145,6 @@ theorem schnorrWordROMScheme_verify (m : ℕ) (u : F.Carrier d) (msg : List Bool
 
 /-- With canonical commitment coins, signing invokes the existing native signing arithmetic on
 exactly the challenge returned by the shared random oracle. -/
-@[schnorr_fork_simps]
 theorem schnorrWordROMScheme_sign (m : ℕ) (x r : ZMod (F.order d)) (u : F.Carrier d)
     (msg : List Bool) :
     (F.schnorrWordROMScheme d m).sign (x, u) msg (F.encode d (r • F.generator d), r) =

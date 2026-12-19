@@ -27,6 +27,32 @@ import CslibFrontier.Tactic.SuppCases
 Defines uniform nonce-based message authentication codes (`NonceMACScheme`) and their
 nonce-respecting adaptive chosen-message security experiments (`SUFCMA`, `EUFCMA`) following
 [Boneh and Shoup, Section 7.5, Attack Game 7.4][BonehShoup2023].
+
+## Main definitions
+
+* `Cslib.Crypto.NonceMessage`, `Cslib.Crypto.encNonceMessage`,
+  `Cslib.Crypto.NonceTaggedMessage`, `Cslib.Crypto.encNonceTaggedMessage`: records for
+  nonce-bearing messages `(msg, nonce)` and nonce-tagged messages `((msg, nonce), tag)` with their
+  `enc_structure` encodings.
+* `Cslib.Crypto.NonceMACForger`, `Cslib.Crypto.NonceMACScheme`: uniform nonce-based message
+  authentication code and adaptive forger.
+* `Cslib.Crypto.NonceMACScheme.signingPairOracle`, `sufCmaGame`, `eufCmaGame`, `SUFCMA`,
+  `EUFCMA`: nonce-respecting adaptive chosen-message security experiments and predicates requiring
+  distinct queried nonces (`(tr.map (·.nonce)).Nodup`).
+
+## Main results
+
+* `Cslib.Crypto.NonceMACScheme.exists_sign_length_bound`, `isPPTOn_run_signingPairOracle`,
+  `isPPTOn_sufCmaGame`, `isPPT_sufCmaGame`, `isPPTOn_eufCmaGame`, `isPPT_eufCmaGame`: polynomial
+  tag-length bound and strict PPT certificates.
+* `Cslib.Crypto.NonceMACScheme.succProbability_eufCmaGame_le_sufCmaGame`, `SUFCMA.eufCma`,
+  `eval_sufCmaGame_eq_freshPair_of_unique_tag`: implication from `SUFCMA` to `EUFCMA` and
+  unique-tag pair-freshness characterization.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Chapter 7,
+  Section 7.5 (Attack Game 7.4).
 -/
 
 @[expose] public section
@@ -196,22 +222,6 @@ noncomputable def signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bo
     else
       return ([], queriedTriples)
 
-private theorem signingPairOracle_of_valid (M : NonceMACScheme) {n : ℕ} {sk : List Bool}
-    {request : Unit × List Bool} {queriedTriples : List NonceTaggedMessage}
-    (hv : (((undelimit request.2).length == M.msgLen n) &&
-        ((dropDelimited request.2).length == M.nonceLen n)) = true) :
-    M.signingPairOracle n sk request queriedTriples =
-      (fun tag => (tag, ⟨⟨undelimit request.2, dropDelimited request.2⟩, tag⟩ :: queriedTriples))
-        <$> M.sign sk (undelimit request.2) (dropDelimited request.2) := by
-  simp [signingPairOracle, hv, bind_pure_comp]
-
-private theorem signingPairOracle_of_not_valid (M : NonceMACScheme) {n : ℕ} {sk : List Bool}
-    {request : Unit × List Bool} {queriedTriples : List NonceTaggedMessage}
-    (hv : (((undelimit request.2).length == M.msgLen n) &&
-        ((dropDelimited request.2).length == M.nonceLen n)) = false) :
-    M.signingPairOracle n sk request queriedTriples = pure ([], queriedTriples) := by
-  simp [signingPairOracle, hv]
-
 /-- The strong nonce-based MAC SUF-CMA experiment
 ([Boneh and Shoup, Section 7.5, Attack Game 7.4][BonehShoup2023]): sample `sk ← M.keyGen n`, run
 the adaptive forger on `(n, [])` with oracle access to `M.signingPairOracle n sk`, and accept when:
@@ -268,10 +278,10 @@ theorem isPPTOn_run_signingPairOracle (M : NonceMACScheme) {adversary : NonceMAC
   intro caller request queriedTriples result hresult
   cases hv : ((undelimit request.2).length == M.msgLen caller.1) &&
       ((dropDelimited request.2).length == M.nonceLen caller.1)
-  · simp only [signingPairOracle_of_not_valid _ hv, ProbComp.eval_pure,
+  · simp only [signingPairOracle, hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
       PMF.mem_support_pure_iff] at hresult
     exact Or.inl (congrArg Prod.snd hresult)
-  · simp only [signingPairOracle_of_valid _ hv] at hresult
+  · simp only [signingPairOracle, hv, ↓reduceIte] at hresult
     supp_cases hresult with ⟨tag, htag, rfl⟩
     have htagLen := hlen (caller.2, undelimit request.2, dropDelimited request.2) tag htag
     simp only [encBits_apply, length_encProd] at htagLen
@@ -408,10 +418,10 @@ private theorem mem_support_signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk
     (fun request s hs _ s' hstep entry hentry => ?_) prog [] (by simp) result queriedTriples hmem
   cases hv : ((undelimit request.2).length == M.msgLen n) &&
       ((dropDelimited request.2).length == M.nonceLen n)
-  · simp only [signingPairOracle_of_not_valid _ hv, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hstep
+  · simp only [signingPairOracle, hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
     exact hs entry (hstep.2 ▸ hentry)
-  · simp only [signingPairOracle_of_valid _ hv] at hstep
+  · simp only [signingPairOracle, hv, ↓reduceIte] at hstep
     supp_cases hstep with ⟨tag, htag, rfl, rfl⟩
     exact (List.mem_cons.mp hentry).elim (· ▸ htag) (hs entry)
 

@@ -29,6 +29,39 @@ Constructs deterministic MACs from keyed function families (`prfMACOver`, `prfMA
 shared channel-aware logging handler `macChannelLogHandlerOn`, deterministic signing oracle
 `macChannelSigningOracleOn`, and MAC-to-PRF reduction `macToPrfOnDistinguisher`, and proves
 [Boneh and Shoup, Section 6.3, Theorem 6.2][BonehShoup2023].
+
+## Main definitions
+
+* `Cslib.Crypto.prfMACOver`, `Cslib.Crypto.prfMAC`: canonical deterministic MACs constructed from a
+  keyed function family ([Boneh and Shoup, Section 6.3][BonehShoup2023]).
+* `Cslib.Crypto.macChannelLogHandlerOn`, `Cslib.Crypto.macChannelSigningOracleOn`: query logging
+  and deterministic tagging on oracle channels with a caller-chosen log entry.
+* `Cslib.Crypto.macLogHandlerOn`, `Cslib.Crypto.macToPrfOnDistinguisher`,
+  `Cslib.Crypto.macToPrfDistinguisher`: domain-parameterized and fixed-length MAC-to-PRF
+  reductions.
+
+## Main results
+
+* `Cslib.Crypto.isQueryBounded_macChannelLogHandlerOn`,
+  `isOraclePPTOn_run_macChannelLogHandlerOn`, `eval_run_macChannelLogHandlerOn`: query-bound,
+  strict oracle-PPT, and deterministic-oracle joint-law certificates for the channel log handler.
+* `Cslib.Crypto.eval_sufCmaGame_prfMAC`, `sufCma_prfMAC_iff_eufCma`,
+  `eval_sufOneTimeGame_prfMAC`, `oneTimeSUFCMA_prfMAC_iff_oneTimeEUFCMA`: unique-tag SUF/EUF
+  equivalences for `prfMAC`.
+* `Cslib.Crypto.isOraclePPT_macToPrfOnDistinguisher`, `isQueryBounded_macToPrfOnDistinguisher`,
+  `queriesSatisfy_macToPrfOnDistinguisher`, `eval_prfRealGameOn_macToPrfOnDistinguisher`,
+  `succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le`, `succProbability_macEufCmaGameOn_le`,
+  `succProbability_sufCmaGame_prfMACOver_le`, `succProbability_sufCmaGame_prfMAC_le`: quantitative
+  PRF-to-MAC forgery reduction ([Boneh and Shoup, Theorem 6.2][BonehShoup2023]).
+* `Cslib.Crypto.PseudorandomFunctionOver.sufCma_prfMACOver`,
+  `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`, `oneTimeSUFCMA_prfMAC`, `eufCma_prfMAC`,
+  `oneTimeEUFCMA_prfMAC`: asymptotic MAC security from uniform PRFs.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Chapter 6,
+  Section 6.3 (Theorem 6.2).
+* [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random Functions*][GGM1986].
 -/
 
 @[expose] public section
@@ -83,25 +116,6 @@ def macChannelLogHandlerOn {K L : Type} (valid : ℕ → List Bool → Bool) (ou
     else
       pure ([], queried)
 
-/-- On a `valid n`-admissible query, `macChannelLogHandlerOn` forwards the request, truncates the
-reply to `outLen n` bits, and logs `record request`. -/
-@[mac_simps]
-theorem macChannelLogHandlerOn_of_valid {K L : Type} {valid : ℕ → List Bool → Bool}
-    {outLen : ℕ → ℕ} {record : K × List Bool → L} {n : ℕ} {request : K × List Bool}
-    {queried : List L} (hv : valid n request.2 = true) :
-    macChannelLogHandlerOn valid outLen record n request queried =
-      (fun raw => (raw.take (outLen n), record request :: queried)) <$>
-        ProbOracleComp.query request := by
-  simp [macChannelLogHandlerOn, hv, Functor.map_map]
-
-/-- On an invalid query, `macChannelLogHandlerOn` returns `[]` without querying or logging. -/
-@[mac_simps]
-theorem macChannelLogHandlerOn_of_not_valid {K L : Type} {valid : ℕ → List Bool → Bool}
-    {outLen : ℕ → ℕ} {record : K × List Bool → L} {n : ℕ} {request : K × List Bool}
-    {queried : List L} (hv : valid n request.2 = false) :
-    macChannelLogHandlerOn valid outLen record n request queried = pure ([], queried) := by
-  simp [macChannelLogHandlerOn, hv]
-
 /-- Open stateful handler forwarding `valid n`-admissible MAC signing requests to the external
 PRF/random-function oracle (truncating the reply to `outLen n` bits) and recording the queried
 message in the query log; invalid requests receive `[]` without querying or recording
@@ -116,12 +130,11 @@ theorem isQueryBounded_macChannelLogHandlerOn {K L : Type} (valid : ℕ → List
     (outLen : ℕ → ℕ) (record : K × List Bool → L) (n : ℕ) (request : K × List Bool)
     (queried : List L) :
     (macChannelLogHandlerOn valid outLen record n request queried).IsQueryBounded 1 := by
-  cases hv : valid n request.2
-  · rw [macChannelLogHandlerOn_of_not_valid hv]
-    exact OracleComp.IsCostBounded.pure ([], queried) 1
-  · simp only [macChannelLogHandlerOn_of_valid hv, ProbOracleComp.IsQueryBounded,
-      OracleComp.isCostBounded_map_iff]
+  unfold macChannelLogHandlerOn
+  split_ifs
+  · simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
     exact ProbOracleComp.IsQueryBounded.query _
+  · exact OracleComp.IsCostBounded.pure ([], queried) 1
 
 /-- Running a strict oracle-PPT program against `macChannelLogHandlerOn` is uniformly strict
 oracle-PPT in the unary security parameter and auxiliary input. The channel encoding `encK`, the
@@ -154,16 +167,15 @@ theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [DecidableEq K]
     (entryBound := fun _ query => c * (2 * opMax + query.length + 2 + 1) ^ d)
     (by realize_ppt) (by realize_ppt [macChannelLogHandlerOn]) (by realize_ppt) (by growth_poly) ?_
   intro caller request queried result hresult
-  cases hv : valid caller.1 request.2
-  · rw [macChannelLogHandlerOn_of_not_valid hv] at hresult
-    exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hresult))
-  · rw [macChannelLogHandlerOn_of_valid hv] at hresult
-    obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+  unfold macChannelLogHandlerOn at hresult
+  split_ifs at hresult
+  · obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     have hop : (encK request.1).length ≤ opMax :=
       Finset.le_sup (f := fun k : K => (encK k).length) (Finset.mem_univ request.1)
     refine Or.inr ⟨record request, rfl, (hrec request).trans (Nat.mul_le_mul_left c ?_)⟩
     gcongr
     enc_len
+  · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hresult))
 
 /-- Running an oracle-PPT forger against `macLogHandlerOn valid` is uniformly strict oracle-PPT in
 the unary security parameter and auxiliary input whenever `valid` is computable in polynomial time
@@ -241,11 +253,11 @@ theorem queriesSatisfy_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bo
       rcases q with k | req
       · exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
           (fun a => OracleComp.QueriesSatisfy.pure (a, st))
-      · cases hv : valid n req.2
-        · simp only [StateT.run, macLogHandlerOn, mac_simps, hv]
-          exact OracleComp.IsCostBounded.pure ([], st) 0
-        · simp only [StateT.run, macLogHandlerOn, mac_simps, hv, OracleComp.isCostBounded_map_iff]
-          exact ProbOracleComp.QueriesSatisfy.query hv)
+      · simp only [StateT.run, macLogHandlerOn, macChannelLogHandlerOn]
+        split_ifs with hv
+        · simp only [OracleComp.isCostBounded_map_iff]
+          exact ProbOracleComp.QueriesSatisfy.query hv
+        · exact OracleComp.IsCostBounded.pure ([], st) 0)
     (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) (adversary n [])) [])
     fun ⟨⟨msg, tag⟩, queried⟩ => ?_
   dsimp only
@@ -285,24 +297,6 @@ def macChannelSigningOracleOn {K L : Type} (valid : ℕ → List Bool → Bool)
       pure (tag request, record request :: queried)
     else
       pure ([], queried)
-
-/-- On a `valid n`-admissible query, `macChannelSigningOracleOn` returns `tag request` and logs
-`record request`. -/
-@[mac_simps]
-theorem macChannelSigningOracleOn_of_valid {K L : Type} {valid : ℕ → List Bool → Bool}
-    {tag : K × List Bool → List Bool} {record : K × List Bool → L} {n : ℕ}
-    {request : K × List Bool} {queried : List L} (hv : valid n request.2 = true) :
-    macChannelSigningOracleOn valid tag record n request queried =
-      pure (tag request, record request :: queried) := by
-  simp [macChannelSigningOracleOn, hv]
-
-/-- On an invalid query, `macChannelSigningOracleOn` returns `[]` without modifying the log. -/
-@[mac_simps]
-theorem macChannelSigningOracleOn_of_not_valid {K L : Type} {valid : ℕ → List Bool → Bool}
-    {tag : K × List Bool → List Bool} {record : K × List Bool → L} {n : ℕ}
-    {request : K × List Bool} {queried : List L} (hv : valid n request.2 = false) :
-    macChannelSigningOracleOn valid tag record n request queried = pure ([], queried) := by
-  simp [macChannelSigningOracleOn, hv]
 
 /-- Message-logging tagging oracle for a deterministic keyed family `tagFamily` on `valid n`: valid
 messages return `tagFamily sk msg` and record `msg`, while invalid requests receive `[]` without
@@ -366,10 +360,12 @@ theorem eval_run_macChannelLogHandlerOn {K L α : Type}
       rw [ProbOracleComp.runWith_eq_run_interpret]
       dsimp only [StateT.run]
       cases hv : valid n request.2
-      · simp only [mac_simps, hv, OracleComp.interpret_pure, ProbComp.eval_pure]
+      · simp only [macChannelLogHandlerOn, macChannelSigningOracleOn, hv, Bool.false_eq_true,
+          ↓reduceIte, OracleComp.interpret_pure, ProbComp.eval_pure]
         dsimp only [Pure.pure, StateT.pure]
         simp only [PMF.pure_map]
-      · simp only [mac_simps, hv, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+      · simp only [macChannelLogHandlerOn, macChannelSigningOracleOn, hv, ↓reduceIte,
+          Functor.map_map, OracleComp.interpret_map, ProbOracleComp.interpret_query,
           ProbComp.eval_pure]
         dsimp only [Functor.map, StateT.map]
         simp only [List.take_of_length_le (hlen request hv), id_eq, pmf_norm])
@@ -394,7 +390,7 @@ theorem eval_run_macToPrfOnDistinguisher
   have hSigning : macChannelSigningOracleOn valid oracle Prod.snd n =
       macChannelSigningOracleOn valid (fun req : Unit × List Bool => tag req.2) Prod.snd n := by
     funext req log
-    cases hv : valid n req.2 <;> simp [mac_simps, oracle, hv]
+    cases hv : valid n req.2 <;> simp [macChannelSigningOracleOn, oracle, hv]
   have hRun := eval_run_macChannelLogHandlerOn (valid := valid) (outLen := outLen) Prod.snd n oracle
     (fun req hv => by simp [oracle, hv, hLength req.2 hv])
     (adversary n []) []
@@ -448,11 +444,9 @@ private theorem eval_macEufCmaGameOn_length_eq
   have horacle : macSigningOracleOn (fun m msg => msg.length == inLen m) family n sk =
       (prfMACOver inLen hinLen family hpoly).signingOracle n sk := by
     funext request queried
-    cases hv : request.2.length == inLen n
-    · simp [macSigningOracleOn, MACScheme.signingOracle, SignatureScheme.signingOracleOn,
-        prfMACOver, hv, mac_simps]
-    · simp [macSigningOracleOn, MACScheme.signingOracle, SignatureScheme.signingOracleOn,
-        prfMACOver, prfOracle, hskLen, beq_iff_eq.mp hv, mac_simps]
+    by_cases hv : request.2.length = inLen n <;>
+      simp [macSigningOracleOn, macChannelSigningOracleOn, MACScheme.signingOracle,
+        SignatureScheme.signingOracleOn, prfMACOver, prfOracle, hskLen, hv]
   rw [horacle]
   refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
   by_cases hmsg : out.1.1.length == inLen n <;> simp [hskLen, hmsg]
@@ -512,13 +506,14 @@ private theorem prfIdealLogOracleOn_inv (valid : ℕ → List Bool → Bool) (ou
     (fun ⟨⟨⟩, msg⟩ ⟨queried, cache⟩ hstate _ ⟨queried', cache'⟩ hstep => ?_)
     (adversary n []) ([], []) (by simp) result state hmem
   cases hv : valid n msg
-  · simp only [prfIdealLogOracleOn, macLogHandlerOn, StateT.run, mac_simps, hv,
-      OracleComp.interpret_pure] at hstep
+  · simp only [prfIdealLogOracleOn, macLogHandlerOn, macChannelLogHandlerOn, StateT.run, hv,
+      Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure] at hstep
     dsimp only [Pure.pure, StateT.pure] at hstep
     supp_cases hstep
     exact hstate
-  · simp only [prfIdealLogOracleOn, macLogHandlerOn, StateT.run, mac_simps, hv,
-      OracleComp.interpret_map, ProbOracleComp.interpret_query] at hstep
+  · simp only [prfIdealLogOracleOn, macLogHandlerOn, macChannelLogHandlerOn, StateT.run, hv,
+      ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
+      ProbOracleComp.interpret_query] at hstep
     dsimp only [Functor.map, StateT.map, StateT.run] at hstep
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hstep
     supp_cases hstep with ⟨_, ⟨⟨v, nextCache⟩, hans, rfl⟩, -, hq, hc⟩

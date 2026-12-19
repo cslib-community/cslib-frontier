@@ -252,19 +252,6 @@ private theorem ForkTableBounded.cons {M : ℕ} {entry : SchnorrForkEntry}
   · exact he
   · exact h e hmem
 
-private theorem length_enc_getD_transcript_le
-    (transcripts : List (List Bool × List Bool × List Bool)) (used : ℕ) :
-    (encProd encBits (encProd encBits encBits) (transcripts.getD used ([], [], []))).length ≤
-      (encList (encProd encBits (encProd encBits encBits)) transcripts).length + 2 := by
-  rw [List.getD_eq_getElem?_getD]
-  cases hget : transcripts[used]? with
-  | none => simp
-  | some tr =>
-    have := length_le_encList_of_mem (encProd encBits (encProd encBits encBits))
-      (List.mem_of_getElem? hget)
-    simp only [Option.getD_some]
-    omega
-
 /-- Hash-branch step invariant for `schnorrForkStep` with an arbitrary challenge-length cap `M`
 bounding `(encList encBits answers).length`. -/
 theorem forkTableBounded_schnorrForkStep_hash {M : ℕ}
@@ -314,7 +301,14 @@ theorem forkInvariant_schnorrForkStep (banks : SchnorrForkBanks) (request : Bool
     enc_len [encSchnorrForkBanks_apply]
   cases hash with
   | false =>
-    have hmem := length_enc_getD_transcript_le transcripts used
+    have hmem : (encProd encBits (encProd encBits encBits)
+        (transcripts.getD used ([], [], []))).length ≤
+        (encList (encProd encBits (encProd encBits encBits)) transcripts).length + 2 := by
+      cases hget : transcripts[used]?
+      · simp [List.getD_eq_getElem?_getD, hget]
+      · simpa [List.getD_eq_getElem?_getD, hget] using
+          (length_le_encList_of_mem (encProd encBits (encProd encBits encBits))
+            (List.mem_of_getElem? hget)).trans (Nat.le_add_right _ 2)
     simp only [schnorrForkStep, Bool.false_eq_true, ite_false]
     generalize transcripts.getD used ([], [], []) = tr at hmem ⊢
     obtain ⟨t, ch, z⟩ := tr
@@ -456,14 +450,6 @@ theorem isPPTOn_schnorrForkPass {k : ℕ} {Control : Type} [Finite Control]
   | none => 0
   | some i => i + 1
 
-/-- Unprogrammed table entries receive tag `0`. -/
-@[schnorr_fork_simps]
-theorem forkPositionTag_none : forkPositionTag none = 0 := rfl
-
-/-- Own hash query `i` receives `1`-based tag `i + 1`. -/
-@[schnorr_fork_simps]
-theorem forkPositionTag_some (i : ℕ) : forkPositionTag (some i) = i + 1 := rfl
-
 /-- The native view of a typed table entry. -/
 @[expose] def forkNativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → SchnorrForkEntry
   | (x, c, position) => ⟨x, List.ofFn c, forkPositionTag position⟩
@@ -473,15 +459,6 @@ theorem forkPositionTag_some (i : ℕ) : forkPositionTag (some i) = i + 1 := rfl
     (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ) :
     SchnorrForkState :=
   ⟨st.table.map forkNativeEntry, st.log, st.count, used⟩
-
-private theorem headD_drop_of_lt {α : Type*} (xs : List α) {i : ℕ} (hi : i < xs.length) (d : α) :
-    (xs.drop i).headD d = xs[i] := by
-  rw [List.headD_eq_head?_getD, List.head?_drop, List.getElem?_eq_getElem hi, Option.getD_some]
-
-private theorem getD_map_of_lt {α β : Type*} (f : α → β) (xs : List α) {i : ℕ}
-    (hi : i < xs.length) (d : β) : (xs.map f).getD i d = f xs[i] := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi,
-    Option.map_some, Option.getD_some]
 
 /-- A native `SchnorrForkState` table lookup agrees with the typed `List.lookup`. -/
 private theorem find?_forkNativeTable {m : ℕ}
@@ -526,10 +503,10 @@ theorem schnorrForkStep_hash_nativeState {m : ℕ} {Reply S : Type}
       forkNativeEntry, htail, List.length_nil, Nat.add_zero, Nat.zero_le, and_self]
   | none =>
     simp only [ForkingReduction.handler, StateT.run, hlookup, OracleComp.runWithAnswers_map_query,
-      headD_drop_of_lt answers hcount, schnorrForkStep, ite_true, forkNativeState,
+      List.headD_eq_head?_getD, List.head?_drop, schnorrForkStep, ite_true, forkNativeState,
       find?_forkNativeTable, Option.map_none, List.getElem?_map,
-      List.getElem?_eq_getElem hcount, Option.map_some, List.map_cons, forkNativeEntry,
-      schnorr_fork_simps, htail, List.length_singleton, le_refl, and_self]
+      List.getElem?_eq_getElem hcount, Option.map_some, Option.getD_some, List.map_cons,
+      forkNativeEntry, forkPositionTag, htail, List.length_singleton, le_refl, and_self]
 
 /-- Lift a pure `SchnorrForkState` transition function into a `ProbComp` state handler. -/
 abbrev forkNativeHandler
@@ -645,10 +622,12 @@ private theorem schnorrForkStep_nativeState (trs : List (List Bool × BitString 
   obtain ⟨false | true, word⟩ := request
   · rw [typedRawStep_false, StateT.run_map, OracleComp.runWithAnswers_map]
     simp only [ForkingReduction.handler, StateT.run, runWithAnswers_pure, hsamples,
-      headD_drop_of_lt trs hused, List.tail_drop, FiatShamir.signer, ForkingReduction.State.record,
-      schnorrForkStep, Bool.false_eq_true, ite_false, forkNativeState,
-      getD_map_of_lt transcriptWords trs hused, transcriptWords, List.map_cons, forkNativeEntry,
-      schnorr_fork_simps, List.length_nil, Nat.add_zero, Nat.zero_le, and_self]
+      List.headD_eq_head?_getD, List.head?_drop, List.tail_drop, FiatShamir.signer,
+      ForkingReduction.State.record, schnorrForkStep, Bool.false_eq_true, ite_false,
+      forkNativeState, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_getElem hused, Option.map_some, Option.getD_some, transcriptWords,
+      List.map_cons, forkNativeEntry, forkPositionTag, List.length_nil, Nat.add_zero, Nat.zero_le,
+      and_self]
   · rw [typedRawStep_true]
     exact schnorrForkStep_hash_nativeState _ (trs.map transcriptWords) trs answers default st used
       hsamples hcount word
@@ -688,18 +667,10 @@ end Agreement
   | none => 0
   | some j => j.val + 1
 
-/-- `none` encodes to index code `0`. -/
-@[schnorr_fork_simps]
-theorem forkIndexCode_none {q : ℕ} : forkIndexCode (q := q) none = 0 := rfl
-
-/-- `some j` encodes to `1`-based index code `j.val + 1`. -/
-@[schnorr_fork_simps]
-theorem forkIndexCode_some {q : ℕ} (j : Fin q) : forkIndexCode (some j) = j.val + 1 := rfl
-
 /-- The code of a named index determines the index. -/
 theorem forkIndexCode_injective {q : ℕ} : Function.Injective (forkIndexCode (q := q)) := by
   intro a b h
-  cases a <;> cases b <;> simp_all [schnorr_fork_simps, Fin.ext_iff]
+  cases a <;> cases b <;> simp_all [forkIndexCode, Fin.ext_iff]
 
 /-- The words a native pass returns for one run of the typed forking algorithm: the code of the
 named index, the forgery's challenge as a word, and its response. -/
@@ -707,14 +678,6 @@ named index, the forgery's challenge as a word, and its response. -/
     Option (Fin q) × ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) × List Query) →
       ℕ × List Bool × Z
   | (index, (_, outcome), _) => (forkIndexCode index, List.ofFn outcome.challenge, outcome.response)
-
-/-- Componentwise projection of `forkRunWords`. -/
-@[schnorr_fork_simps]
-theorem forkRunWords_apply {q m : ℕ} {M T Z Query : Type} (index : Option (Fin q))
-    (pos : Option ℕ) (outcome : ForkingReduction.Outcome M T (BitString m) Z)
-    (queries : List Query) :
-    forkRunWords (index, (pos, outcome), queries) =
-      (forkIndexCode index, List.ofFn outcome.challenge, outcome.response) := rfl
 
 /-- The second pass's answers are the two banks spliced at the index that the first pass names. -/
 theorem take_append_drop_forkRunWords {q m : ℕ} {M T Z Query : Type}
@@ -726,7 +689,7 @@ theorem take_append_drop_forkRunWords {q m : ℕ} {M T Z Query : Type}
       (List.ofFn (Probability.Forking.splice (r.1.getD 0) answers answers')).map List.ofFn := by
   obtain ⟨index, ⟨pos, outcome⟩, queries⟩ := r
   rw [Probability.Forking.ofFn_splice, List.map_append, List.map_take, List.map_drop]
-  cases index <;> simp [schnorr_fork_simps]
+  cases index <;> simp [forkRunWords, forkIndexCode]
 
 /-- The code of a valid named index, as the native final check computes it. -/
 theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
@@ -734,9 +697,9 @@ theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
       if (won && decide (0 < j + 1) && decide (j + 1 ≤ q) && decide (j + 1 ≤ count)) = true
       then j + 1 else 0 := by
   cases won
-  · simp [OracleComp.validIndex, schnorr_fork_simps]
+  · simp [OracleComp.validIndex, forkIndexCode]
   · by_cases h : j < q ∧ j < count <;>
-      simp [OracleComp.validIndex, schnorr_fork_simps, h]
+      simp [OracleComp.validIndex, forkIndexCode, h]
 
 /-- Shared final-check agreement between `forkResolve` and `ForkingReduction.finish` for any
 `ForkingReduction.Check κ`. -/
@@ -761,15 +724,16 @@ theorem forkResolve_nativeState {m : ℕ} {T S : Type}
     simp only [Option.map_some, Option.elim_some, forkNativeEntry, ForkingReduction.finish, hlookup,
       OracleComp.runWithAnswers_pure, List.append_nil, ForkingReduction.verdict, hacc, hfresh]
     cases position with
-    | none => simp [schnorr_fork_simps, OracleComp.validIndex]
+    | none => simp [forkPositionTag, forkIndexCode, OracleComp.validIndex]
     | some j =>
-      simp only [schnorr_fork_simps, List.length_map, ← hcount, forkIndexCode_validIndex]
+      simp only [forkPositionTag, List.length_map, ← hcount, forkIndexCode_validIndex]
       rfl
   | none =>
     simp only [Option.map_none, Option.elim_none, ForkingReduction.finish, hlookup,
-      OracleComp.runWithAnswers_map_query, getD_map_of_lt List.ofFn answers hlt,
-      ForkingReduction.verdict, hacc, hfresh, List.length_map, List.length_append,
-      List.length_singleton, ← hcount, headD_drop_of_lt answers hlt, forkIndexCode_validIndex]
+      OracleComp.runWithAnswers_map_query, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.headD_eq_head?_getD, List.head?_drop, List.getElem?_eq_getElem hlt, Option.map_some,
+      Option.getD_some, ForkingReduction.verdict, hacc, hfresh, List.length_map, List.length_append,
+      List.length_singleton, ← hcount, forkIndexCode_validIndex]
 
 /-- Shared native-to-typed forking pass agreement for any `SchnorrForkState` native pass matching
 a `ForkingReduction.program`. -/

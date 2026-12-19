@@ -1213,7 +1213,7 @@ theorem eval_macSufCmaGameOn_eq_macEufCmaGameOn (valid : ℕ → List Bool → B
     (represent := List.map fun m => (m, tagFamily sk m))
     (step := fun req queried => by
       cases hv : valid n req.2 <;>
-        simp [macSigningOracleOn, macSigningPairOracleOn, mac_simps, hv])
+        simp [macSigningOracleOn, macSigningPairOracleOn, macChannelSigningOracleOn, hv])
     (adversary n []) []
   simp only [List.map_nil] at hsim
   rw [ProbOracleComp.eval_run_interpret_eq_runWith,
@@ -1401,8 +1401,8 @@ private theorem eval_macSufCmaGameOn_oneQueryForger
   rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
   simp only [macEufCmaGameOn, hadv, Functor.map_map, OracleComp.interpret_map, StateT.run_map,
     ProbOracleComp.interpret_query, BitString.eval_sampleList, pmf_norm]
-  simp only [StateT.run, macSigningOracleOn, mac_simps, hval, pmf_norm, List.contains_cons,
-    List.contains_nil, Bool.or_false]
+  simp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn, hval, ↓reduceIte,
+    pmf_norm, List.contains_cons, List.contains_nil, Bool.or_false]
 
 private theorem cbcExtensionForger_wins_of_le {family : List Bool → List Bool → List Bool}
     {n : ℕ} (hn : 0 < n) {sk : List Bool} (hsk : sk.length = n)
@@ -1573,7 +1573,8 @@ private theorem eval_sufCmaGame_detBlockMAC (blocks : ℕ → ℕ)
         macSigningPairOracleOn (fun m q => q.length == blocks m * m) tagFamily n sk := by
     funext ⟨⟨⟩, msg⟩ issued
     cases hm : msg.length == blocks n * n <;>
-      simp [MACScheme.signingPairOracle, macSigningPairOracleOn, detBlockMAC, mac_simps, hm]
+      simp [MACScheme.signingPairOracle, MACScheme.signingPairOracleOn, macSigningPairOracleOn,
+        macChannelSigningOracleOn, detBlockMAC, hm]
   simp only [horacle]
   simp only [detBlockMAC]
 

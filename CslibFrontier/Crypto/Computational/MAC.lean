@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.MACInit
 public import CslibFrontier.Crypto.Computational.MAC.Scheme
 public import CslibFrontier.Crypto.Computational.MAC.PRF
 public import CslibFrontier.Crypto.Computational.MAC.Nonce
@@ -17,7 +16,6 @@ public import CslibFrontier.Crypto.Computational.MAC.Nonce
 
 Barrel module re-exporting:
 
-* `CslibFrontier.Crypto.Computational.MACInit`: the `mac_simps` domain simp set.
 * `CslibFrontier.Crypto.Computational.MAC.Scheme`: `MACScheme`, guarded tagging oracles,
   `SUFCMA` / `OneTimeSUFCMA` / `EUFCMA` / `OneTimeEUFCMA`, the `forgeExperiment` bridge,
   unique-tag equivalences, and schedule reindexing.

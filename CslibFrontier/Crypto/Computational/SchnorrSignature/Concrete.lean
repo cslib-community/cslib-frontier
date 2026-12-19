@@ -310,18 +310,26 @@ theorem succProbability_wordEufCmaGame_schnorrNativeROMScheme_le (F : PrimeOrder
     (F.schnorrNativeROMScheme n d (width n)) machine
     (keyGen_length_le_of_encode_le F n (width n) pkLen d hpk) hq hadv
   have hcall := callBounded_concreteCoinForger machine (encBitString (width n)) pkLen clock q n
-  have hdl := discreteLogGame_eq_oneWayGame_of_map_eval (F := F)
-    (adv := F.schnorrConcreteForkingAdversary machine width clock q pkLen)
-    (setup := fun _ => PMF.pure d) (n := n) (d := d) rfl
-    (fun u => map_eval_schnorrTwoPassAdversary (n := n) d u A rfl rfl
-      (fun tape trs bank => F.schnorrConcreteForkPass machine d
-        ⟨n, clock, q, pkLen, F.encode d u, tape, ⟨trs, bank⟩⟩)
-      (fun tape hlen trs htrs ans =>
-        F.eval_schnorrConcreteForkPass machine pkLen clock q n d u tape hlen trs htrs ans
-          (Classical.arbitrary _)))
+  have hdl : F.discreteLogGame (fun _ => PMF.pure d)
+      (F.schnorrConcreteForkingAdversary machine width clock q pkLen) n =
+      oneWayGame (schnorrKeyGen (F.generator d)) (fun α u => α • F.generator d = u)
+        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d (width n))
+          (schnorrSampledSimulate n d) (F.schnorrWordExtract d) 0
+          (F.schnorrDecodedForger d A) q q) :=
+    discreteLogGame_eq_oneWayGame_of_map_eval (F := F) rfl fun u => by
+      rw [FiatShamir.reduction]
+      refine (map_eval_schnorrTwoPassAdversary (n := n) d u A rfl rfl
+        (fun tape trs bank => F.schnorrConcreteForkPass machine d
+          ⟨n, clock, q, pkLen, F.encode d u, tape, ⟨trs, bank⟩⟩)
+        (fun tape hlen trs htrs ans =>
+          F.eval_schnorrConcreteForkPass machine pkLen clock q n d u tape hlen trs htrs ans
+            (Classical.arbitrary _))).trans ?_
+      exact congrArg (PMF.map · _) (funext fun r => by cases r <;> rfl)
   rw [← NNReal.coe_le_coe, heq, coe_schnorrConcreteError, hdl]
-  exact succProbability_eufCmaGame_schnorrNativeROMScheme_le n d hm A hcall
+  exact succProbability_le_of_closeTo_sampled_bound n d hm
     (F.closeTo_eufCmaGame_schnorrNativeROMScheme d n (width n) A hcall)
+    (succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le n d hm
+      (F.schnorrDecodedForger d A) (F.callBounded_schnorrDecodedForger d hcall))
 
 /-- **Concrete reduction certificate from `ComputesOracleInTime`.** Unpacking
 `ComputesOracleInTime` once yields a single machine and uniform runtime constants `(C, D)` valid

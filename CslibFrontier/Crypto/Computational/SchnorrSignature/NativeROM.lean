@@ -105,11 +105,11 @@ theorem runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.Carrier d
         (OracleComp.runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg
           (F.encode d (r • F.generator d), r)) state).map
             (Prod.map (encProd encBits encBits) id) := by
-  simp only [schnorrROMSign, runWith_norm, pmf_norm, schnorr_fork_simps]
+  simp only [schnorrROMSign, runWith_norm, pmf_norm, schnorrWordROMScheme_sign]
   congr 1 with r : 1
   have hnonce : (r % F.order d).bits = F.encScalar d (r : ZMod (F.order d)) := by
     simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast]
-  simp only [hnonce, schnorrCommitBits_encScalar, runWith_norm, pmf_norm, schnorr_fork_simps]
+  simp only [hnonce, schnorrCommitBits_encScalar, runWith_norm, pmf_norm]
   congr 1 with ⟨c, st⟩ : 1
   simp [List.take_of_length_le (show (List.ofFn c).length ≤ m by simp),
     schnorrSignCoins_encScalar, Prod.map_apply]
@@ -122,7 +122,7 @@ theorem runWith_schnorrROMVerify (u : F.Carrier d) (msg sig : List Bool) (state 
       (F.schnorrROMVerify d m (F.encode d u) msg sig) state =
       OracleComp.runWith reply ((F.schnorrWordROMScheme d m).verify u msg
         ((Decoder.bits.pair Decoder.bits).decode sig)) state := by
-  simp only [schnorrROMVerify, runWith_norm, pmf_norm, schnorr_fork_simps]
+  simp only [schnorrROMVerify, runWith_norm, pmf_norm, schnorrWordROMScheme_verify]
   congr 1 with ⟨c, st⟩ : 1
   simp [List.take_of_length_le (show (List.ofFn c).length ≤ m by simp), Prod.map_apply]
 

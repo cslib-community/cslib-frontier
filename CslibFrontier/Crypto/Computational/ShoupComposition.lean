@@ -159,7 +159,6 @@ private def shoupLastOcc (iStar j : ℕ) : ℕ :=
   let q := iStar / 2 ^ j
   2 ^ j * (if q % 2 = 1 then q else q - 1)
 
-@[local grind =]
 private theorem shoupIsLastOcc_self {iStar : ℕ} (hi : 1 ≤ iStar) :
     shoupIsLastOcc iStar iStar = true := by
   simp only [shoupIsLastOcc, decide_eq_true_eq]
@@ -192,8 +191,6 @@ private theorem shoupLastOcc_le {iStar j : ℕ} : shoupLastOcc iStar j ≤ iStar
   split_ifs
   · exact Nat.mul_div_le iStar (2 ^ j)
   · exact (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le iStar (2 ^ j))
-
-local grind_pattern shoupLastOcc_le => shoupLastOcc iStar j
 
 private theorem shoupLastOcc_oddPart {iStar j : ℕ} (hi : 1 ≤ iStar)
     (hj : j ≤ Nat.log 2 iStar) :
