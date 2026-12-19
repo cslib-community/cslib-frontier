@@ -576,6 +576,26 @@ private lemma bad_anchor_weight_le_one [Fintype F] {A : ℕ}
   rw [h1]
   exact sum_rankIndicator_le hd T hark s0
 
+private lemma schwartz_zippel_half [Fintype F] {σ : Type*} [Fintype σ] [DecidableEq σ]
+    {P : MvPolynomial σ F} (hP : P ≠ 0) {D : ℕ} (hdeg : P.totalDegree ≤ D)
+    (hq : 2 * D ≤ Fintype.card F) :
+    letI := Classical.decEq F
+    Fintype.card F ^ Fintype.card σ ≤
+      2 * (Finset.univ.filter fun u : σ → F => MvPolynomial.eval u P ≠ 0).card := by
+  classical
+  let e := Fintype.equivFin σ
+  have hcard : (Finset.univ.filter fun v : Fin (Fintype.card σ) → F =>
+      MvPolynomial.eval (fun i => id (v i)) (MvPolynomial.rename e P) ≠ 0).card =
+      (Finset.univ.filter fun u : σ → F => MvPolynomial.eval u P ≠ 0).card :=
+    Finset.card_equiv (Equiv.arrowCongr e.symm (Equiv.refl F)) fun v => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, MvPolynomial.eval_rename]
+      rfl
+  rw [← hcard]
+  exact MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero
+    (fun h => hP (MvPolynomial.rename_injective e e.injective (by rw [h, map_zero])))
+    Function.injective_id
+    ((Nat.mul_le_mul_left 2 ((MvPolynomial.totalDegree_rename_le e P).trans hdeg)).trans hq)
+
 private lemma gibbsChain_ge_half_of_bad [Fintype F] {A : ℕ}
     (hq_2D : 2 * ((A + 2) * muSeq A (d - 1) - (d - 2)) ≤ Fintype.card F)
     (ω : Anchor d N F) (s : Fin (d - 1)) (hs1 : 1 ≤ s.val)

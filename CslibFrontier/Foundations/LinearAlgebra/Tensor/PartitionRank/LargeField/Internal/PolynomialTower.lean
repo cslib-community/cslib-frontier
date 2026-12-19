@@ -12,7 +12,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Variables
 public import Mathlib.LinearAlgebra.Matrix.Adjugate
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
@@ -24,10 +23,9 @@ import Mathlib.FieldTheory.Finiteness
 
 Internal algebra and polynomial-tower layer for the large-field partition-rank proof (`d ≥ 3`):
 determinantal rank `detRank`, the adjugate Schur-complement identity and kernel projection
-`adjProj`, finite-field fiber averaging (`adjProj_avg_eq`), half-mass Schwartz–Zippel, the
-degree-growth recurrence `muSeq`, and the inductively defined polynomial adjugate-projection tower
-(`towerY`, `towerMat`, `towerRank`, `towerI`, `towerJ`, `towerDet`) with variable-support and
-total-degree bounds.
+`adjProj`, finite-field fiber averaging (`adjProj_avg_eq`), the degree-growth recurrence `muSeq`,
+and the inductively defined polynomial adjugate-projection tower (`towerY`, `towerMat`, `towerRank`,
+`towerI`, `towerJ`, `towerDet`) with variable-support and total-degree bounds.
 -/
 
 public section
@@ -408,27 +406,6 @@ private lemma totalDegree_adjProj_le {N r μ d_v : ℕ} {M : Matrix (Fin N) (Fin
     total_degree [hdet, hadj, hdeg, hv, hmul]
 
 end PolyBounds
-
-/-- Half-mass Schwartz–Zippel lower bound for arbitrary finite variable types `σ`. -/
-theorem schwartz_zippel_half {F σ : Type*} [Field F] [Fintype F] [Fintype σ] [DecidableEq σ]
-    {P : MvPolynomial σ F} (hP : P ≠ 0) {D : ℕ} (hdeg : P.totalDegree ≤ D)
-    (hq : 2 * D ≤ Fintype.card F) :
-    letI := Classical.decEq F
-    Fintype.card F ^ Fintype.card σ ≤
-      2 * (Finset.univ.filter fun u : σ → F => MvPolynomial.eval u P ≠ 0).card := by
-  classical
-  let e := Fintype.equivFin σ
-  have hcard : (Finset.univ.filter fun v : Fin (Fintype.card σ) → F =>
-      MvPolynomial.eval (fun i => id (v i)) (MvPolynomial.rename e P) ≠ 0).card =
-      (Finset.univ.filter fun u : σ → F => MvPolynomial.eval u P ≠ 0).card :=
-    Finset.card_equiv (Equiv.arrowCongr e.symm (Equiv.refl F)) fun v => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, MvPolynomial.eval_rename]
-      rfl
-  rw [← hcard]
-  exact MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero
-    (fun h => hP (MvPolynomial.rename_injective e e.injective (by rw [h, map_zero])))
-    Function.injective_id
-    ((Nat.mul_le_mul_left 2 ((MvPolynomial.totalDegree_rename_le e P).trans hdeg)).trans hq)
 
 /-! ### Degree-growth recurrence `muSeq` -/
 

@@ -880,30 +880,24 @@ private lemma psiFn_base_eq_sum
     simp only [Function.update_of_ne (mZero_ne_mLast hd), Z, psiArgs, mZero, ↓reduceDIte]
     rw [hM_fac i₀ (J α), Function.update_comm (mZero_ne_mLast hd)]
     ring
-  have hp_beta : ∀ α, pL * betaCoeff hd T ω u sL α x (x (mLast hd)) =
-      ∑ β, ∑ j₀, ev ((M.submatrix I J).adjugate α β) * M_ev (I β) j₀ *
-        algebraMap F (IterDual F (d - 2)) (x (mLast hd) j₀) :=
-    fun α => pDual_mul_betaCoeff hd T ω u sL (hu sL) α x (x (mLast hd))
-  have hpsi_exp : psiFn hd T ω u (d - 2) le_rfl x =
-      ∑ i₀, ∑ j₀, algebraMap F (IterDual F (d - 2)) (x (mZero hd) i₀) *
-        algebraMap F (IterDual F (d - 2)) (x (mLast hd) j₀) *
-        extendTensor T (Function.update (Function.update Z (mZero hd) (Pi.single i₀ 1))
-          (mLast hd) (Pi.single j₀ 1)) := by
-    simpa only [psiFn, Z, psiArgs, mZero, mLast, show d - 1 ≠ 0 by omega,
-      show ¬ (d - 1 ≤ d - 2) by omega, ↓reduceDIte] using
-      multilinear_expand_two_modes (extendTensor T) Z (mZero_ne_mLast hd)
+  have hpsi_exp := multilinear_expand_two_modes (extendTensor T) Z (mZero_ne_mLast hd)
+  simp only [Z, psiArgs, mZero, mLast, show d - 1 ≠ 0 by omega,
+    show ¬ (d - 1 ≤ d - 2) by omega, ↓reduceDIte] at hpsi_exp
   have hR : Λ * pL * psiFn hd T ω u (d - 2) le_rfl x =
       Λ * pL * ∑ α, extendTensor T (Function.update Z (mLast hd) (Pi.single (J α) 1)) *
         betaCoeff hd T ω u sL α x (x (mLast hd)) := by
     calc Λ * pL * psiFn hd T ω u (d - 2) le_rfl x
         = ∑ i₀, ∑ j₀, algebraMap F (IterDual F (d - 2)) (x (mZero hd) i₀) * (pL * M_ev i₀ j₀) *
             algebraMap F (IterDual F (d - 2)) (x (mLast hd) j₀) := by
-          rw [hpsi_exp]
+          rw [psiFn, hpsi_exp]
           simp_rw [hM_fac]
           sum_ring
       _ = ∑ α, (Λ * extendTensor T (Function.update Z (mLast hd) (Pi.single (J α) 1))) *
             (pL * betaCoeff hd T ω u sL α x (x (mLast hd))) := by
-          simp_rw [hschur, hA_exp, hp_beta]
+          simp_rw [hschur, hA_exp]
+          refine Eq.trans ?_ (Finset.sum_congr rfl fun α _ =>
+            congrArg (_ * ·) (pDual_mul_betaCoeff hd T ω u sL (hu sL) α x (x (mLast hd))).symm)
+          dsimp only [M_ev, ev, M, I, J]
           sum_ring
       _ = _ := by sum_ring
   have hΛ_inv : Λ * dualInv F (d - 2) Λ = 1 :=
@@ -914,8 +908,8 @@ private lemma psiFn_base_eq_sum
         rw [constCoeff_pDual_eq]
         exact hu (stepOf hd t))
   have hunit : (dualInv F (d - 2) Λ * dualInv F (d - 2) pL) * (Λ * pL) = 1 := by
-    calc _ = (Λ * dualInv F (d - 2) Λ) * (pL * dualInv F (d - 2) pL) := by ring
-      _ = 1 := by rw [hΛ_inv, pDual_mul_dualInv hd T ω u sL (hu sL) x, one_mul]
+    rw [mul_mul_mul_comm, mul_comm _ Λ, mul_comm _ pL, hΛ_inv,
+      pDual_mul_dualInv hd T ω u sL (hu sL) x, one_mul]
   rw [← one_mul (psiFn hd T ω u (d - 2) le_rfl x), ← hunit, mul_assoc, hR, ← mul_assoc, hunit,
     one_mul]
 
