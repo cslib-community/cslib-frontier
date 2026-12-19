@@ -342,10 +342,6 @@ p. 31). -/
 @[expose] def piCCSSZDegree (s d t K_inst k_inst : ℕ) : ℕ :=
   k_inst * d * (t + 1) + 2 * K_inst + k_inst + s
 
-private theorem degreeOf_C_mul_le {σ K : Type*} [CommRing K] (v : σ) (c : K)
-    (p : MvPolynomial σ K) : (MvPolynomial.C c * p).degreeOf v ≤ p.degreeOf v :=
-  (MvPolynomial.degreeOf_mul_le v _ _).trans (by rw [MvPolynomial.degreeOf_C, zero_add])
-
 private theorem degreeOf_eqPoly_mul_sum_le {K : Type*} [CommRing K] {s : ℕ}
     (r : Fin s → K) (p : MvPolynomial (Fin s) K) (v : Fin s) (hp : p.degreeOf v ≤ 1) :
     (eqPoly r * p).degreeOf v ≤ 2 := by
@@ -365,16 +361,16 @@ theorem degreeOf_piCCSSumcheckPoly_le {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     degreeOf_eqPoly_mul_sum_le r _ v <|
       (MvPolynomial.degreeOf_sum_le v _ _).trans <| Finset.sup_le fun _ _ =>
         (MvPolynomial.degreeOf_sum_le v _ _).trans <| Finset.sup_le fun _ _ =>
-          (degreeOf_C_mul_le v _ _).trans (degreeOf_multilinearExtension_le_one _ v)
+          (MvPolynomial.degreeOf_C_mul_le _ v _).trans (degreeOf_multilinearExtension_le_one _ v)
   have hEA : (piCCSEvalAPoly S r zs γ).degreeOf v ≤ 2 :=
     degreeOf_eqPoly_mul_sum_le r _ v <|
       (MvPolynomial.degreeOf_sum_le v _ _).trans <| Finset.sup_le fun _ _ =>
         (MvPolynomial.degreeOf_sum_le v _ _).trans <| Finset.sup_le fun _ _ =>
           (MvPolynomial.degreeOf_sum_le v _ _).trans <| Finset.sup_le fun _ _ =>
-            (degreeOf_C_mul_le v _ _).trans (degreeOf_multilinearExtension_le_one _ v)
+            (MvPolynomial.degreeOf_C_mul_le _ v _).trans (degreeOf_multilinearExtension_le_one _ v)
   have hF : (piCCSConstraintPoly S zs γ).degreeOf v ≤ S.f.totalDegree := by
     refine (MvPolynomial.degreeOf_sum_le v _ _).trans <| Finset.sup_le fun i _ =>
-      (degreeOf_C_mul_le v _ _).trans ?_
+      (MvPolynomial.degreeOf_C_mul_le _ v _).trans ?_
     have hmap : (MvPolynomial.map (algebraMap (ZMod q) K)
         (S.evalPoly (zs (Fin.castAdd k_inst i)))).degreeOf v ≤
         (S.evalPoly (zs (Fin.castAdd k_inst i))).degreeOf v :=
@@ -386,7 +382,7 @@ theorem degreeOf_piCCSSumcheckPoly_le {q s nR_in nR_wit d t K_inst k_inst : ℕ}
       (fun _ u => degreeOf_multilinearExtension_le_one _ u) _ v)
   have hNC : (piCCSNormPoly b zs γ).degreeOf v ≤ 2 * b - 1 := by
     refine (MvPolynomial.degreeOf_sum_le v _ _).trans <| Finset.sup_le fun i _ =>
-      (degreeOf_C_mul_le v _ _).trans <| (MvPolynomial.degreeOf_prod_le v _ _).trans ?_
+      (MvPolynomial.degreeOf_C_mul_le _ v _).trans <| (MvPolynomial.degreeOf_prod_le v _ _).trans ?_
     have hterm : ∀ a : ℤ,
         (multilinearExtension (fun x => algebraMap (ZMod q) K (padToCube (zs i) x)) -
           MvPolynomial.C (a : K)).degreeOf v ≤ 1 := fun a =>
@@ -400,18 +396,18 @@ theorem degreeOf_piCCSSumcheckPoly_le {q s nR_in nR_wit d t K_inst k_inst : ℕ}
       MvPolynomial.C (γ ^ K_inst) * piCCSNormPoly b zs γ).degreeOf v ≤
       max S.f.totalDegree (2 * b - 1) :=
     (MvPolynomial.degreeOf_add_le v _ _).trans
-      (max_le_max hF ((degreeOf_C_mul_le v _ _).trans hNC))
+      (max_le_max hF ((MvPolynomial.degreeOf_C_mul_le _ v _).trans hNC))
   have hTail : (MvPolynomial.C (γ ^ (k_inst * d * (t + 1))) * eqPoly α *
       (piCCSConstraintPoly S zs γ +
         MvPolynomial.C (γ ^ K_inst) * piCCSNormPoly b zs γ)).degreeOf v ≤
       1 + max S.f.totalDegree (2 * b - 1) := by
     refine (MvPolynomial.degreeOf_mul_le v _ _).trans ?_
-    have h1 := (degreeOf_C_mul_le v (γ ^ (k_inst * d * (t + 1))) (eqPoly α)).trans
+    have h1 := (MvPolynomial.degreeOf_C_mul_le (eqPoly α) v (γ ^ (k_inst * d * (t + 1)))).trans
       (degreeOf_eqPoly_le_one α v)
     omega
   refine (MvPolynomial.degreeOf_add_le v _ _).trans (max_le ?_ ?_)
   · refine (MvPolynomial.degreeOf_add_le v _ _).trans
-      (max_le (hEK.trans ?_) (((degreeOf_C_mul_le v _ _).trans hEA).trans ?_)) <;>
+      (max_le (hEK.trans ?_) (((MvPolynomial.degreeOf_C_mul_le _ v _).trans hEA).trans ?_)) <;>
       · unfold piCCSSumcheckDeg; omega
   · exact hTail.trans (by unfold piCCSSumcheckDeg; omega)
 

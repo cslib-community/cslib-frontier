@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Probability.PMF
 
-import CslibFrontier.Probability.IID
+import CslibFrontier.Foundations.Analysis.BernoulliInequality
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Ring
 
 /-!
@@ -322,33 +322,12 @@ theorem strong_weak_composition_fin {In U₂ St₂ U₃ W₁ W₂ W₃ : Type*} 
 
 /-! #### Bounded-Retry Uniqueness Reduction (Appendix B.2 Core) -/
 
-private theorem one_add_mul_one_sub_pow_le_one (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∀ n : ℕ, (1 + (n : ℝ) * p) * (1 - p) ^ n ≤ 1
-  | 0 => by simp
-  | n + 1 => by
-    have ih := one_add_mul_one_sub_pow_le_one p hp0 hp1 n
-    have hpow : 0 ≤ (1 - p) ^ n := pow_nonneg (by linarith) n
-    have hn0 : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
-    have hstep : (1 + ((n + 1 : ℕ) : ℝ) * p) * (1 - p) ≤ 1 + (n : ℝ) * p := by
-      cast_nlinarith [sq_nonneg p, mul_nonneg hn0 (sq_nonneg p)]
-    calc (1 + ((n + 1 : ℕ) : ℝ) * p) * (1 - p) ^ (n + 1)
-        = ((1 + ((n + 1 : ℕ) : ℝ) * p) * (1 - p)) * (1 - p) ^ n := by rw [pow_succ']; ring
-      _ ≤ (1 + (n : ℝ) * p) * (1 - p) ^ n := mul_le_mul_of_nonneg_right hstep hpow
-      _ ≤ 1 := ih
-
-private theorem mul_one_sub_pow_le_inv (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) {n : ℕ} (hn : 1 ≤ n) :
+private theorem mul_one_sub_pow_le_inv (p : ℝ) (hp1 : p ≤ 1) {n : ℕ} (hn : 1 ≤ n) :
     p * (1 - p) ^ n ≤ 1 / (n : ℝ) := by
   have hnPos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (show 0 < n by omega)
-  have h1 := one_add_mul_one_sub_pow_le_one p hp0 hp1 n
+  have h1 := Real.one_sub_pow_mul_one_add_mul_le_one hp1 n
   rw [le_div_iff₀ hnPos]
   nlinarith [pow_nonneg (show 0 ≤ 1 - p by linarith) n]
-
-private theorem mul_geom_sum_one_sub (p : ℝ) :
-    ∀ n : ℕ, p * ∑ k ∈ Finset.range n, (1 - p) ^ k = 1 - (1 - p) ^ n
-  | 0 => by simp
-  | n + 1 => by
-    rw [Finset.sum_range_succ, mul_add, mul_geom_sum_one_sub p n, pow_succ]
-    ring
 
 private def retryStep {α : Type*} (P : α → Bool) : ℕ → ℕ → OracleTree α (Option (ℕ × ℕ))
   | _, 0 => .pure none
@@ -461,7 +440,6 @@ private theorem retryStep_pointwise_le {U W : Type*} (O : PMF (Option U × Optio
   intro p g
   have hp1 : p ≤ 1 := Probability.PMF.toOuterMeasure_toReal_le_one O {a | P a = true}
   have hg0 : 0 ≤ g := Finset.sum_nonneg fun k _ => pow_nonneg (by linarith) k
-  have hpg : p * g = 1 - (1 - p) ^ N := mul_geom_sum_one_sub p N
   have hq2 := toOuterMeasure_retryStep_eq O P a₁ (fun a₂ => P a₂ = true ∧ a₂.2 ≠ a₁.2)
     (fun _ h => h.1) N [a₁] rfl
   have heq : O.toOuterMeasure {a₂ | P a₂ = true ∧ a₂.2 = a₁.2} +
@@ -486,7 +464,7 @@ private theorem retryStep_pointwise_le {U W : Type*} (O : PMF (Option U × Optio
     exact ⟨a₁.1, w₁, a₂.1, w₂, by cases a₁; cases a₂; simp_all, fun h => hne (by rw [hw₁, hw₂, h])⟩
   rw [show [a₁].length = 1 from rfl] at hq2
   rw [hq2] at hq2_le
-  nlinarith [mul_le_mul_of_nonneg_right hq1_le hg0]
+  nlinarith [mul_neg_geom_sum (1 - p) N, mul_le_mul_of_nonneg_right hq1_le hg0]
 
 private theorem retryUniqueness_pointwise {U W : Type*} (O : PMF (Option U × Option W))
     (P E : (Option U × Option W) → Bool) (ε_test : ℝ≥0∞) (htestTop : ε_test ≠ ⊤)
@@ -533,7 +511,7 @@ private theorem retryUniqueness_pointwise {U W : Type*} (O : PMF (Option U × Op
     ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
       (MeasureTheory.measure_mono fun a ha => hErrSub a ha)
   have hterm1 := (mul_le_mul_of_nonneg_right ha_le_p (pow_nonneg (by linarith) N)).trans
-    (mul_one_sub_pow_le_inv p ENNReal.toReal_nonneg hp1 hN)
+    (mul_one_sub_pow_le_inv p hp1 hN)
   have hR : (O.toOuterMeasure {a | E a = true}).toReal ≤
       (O.toOuterMeasure {a | E a = true}).toReal * c +
         (((retryUniquenessTree N P E).evalHist O []).toOuterMeasure
@@ -543,7 +521,7 @@ private theorem retryUniqueness_pointwise {U W : Type*} (O : PMF (Option U × Op
       ENNReal.toReal_mono (by finiteness) hsum
   ennreal_to_real
   rw [← one_div]
-  nlinarith [mul_geom_sum_one_sub p N, mul_le_mul_of_nonneg_right ha_le_p hg0,
+  nlinarith [mul_neg_geom_sum (1 - p) N, mul_le_mul_of_nonneg_right ha_le_p hg0,
     pow_nonneg (show 0 ≤ 1 - p by linarith) N, ENNReal.toReal_nonneg (a := ε_test)]
 
 /-- **Appendix B.2 Finite-Retry Uniqueness Bound** ([NguyenSetty2026], Appendix B.2, pp. 46–48):
@@ -614,19 +592,6 @@ structure CoordWiseOutput (C W : Type*) (ℓ : ℕ) where
   forkChal : Fin ℓ → Fin ℓ → C
   /-- Forked accepting witnesses `w^{(i)}` for each `i : Fin ℓ`. -/
   forkWit : Fin ℓ → W
-
-private theorem toOuterMeasure_piFin_exists_le {α : Type*} {n : ℕ} (ds : Fin n → PMF α)
-    (Bad : Fin n → α → Prop) :
-    (Probability.PMF.piFin ds).toOuterMeasure {f | ∃ i, Bad i (f i)} ≤
-      ∑ i : Fin n, (ds i).toOuterMeasure {a | Bad i a} := by
-  have hunion : {f : Fin n → α | ∃ i, Bad i (f i)} =
-      ⋃ i : Fin n, (fun f => f i) ⁻¹' {a | Bad i a} := by
-    ext f; simp
-  rw [hunion]
-  refine (MeasureTheory.measure_iUnion_le _).trans ?_
-  rw [tsum_fintype]
-  refine Finset.sum_le_sum fun i _ => le_of_eq ?_
-  rw [← PMF.toOuterMeasure_map_apply, Probability.PMF.piFin_map_eval]
 
 private noncomputable def lineDist {C W : Type*} [Fintype C] [Nonempty C] {ℓ : ℕ}
     (A : (Fin ℓ → C) → PMF W) (c : Fin ℓ → C) (i : Fin ℓ) : PMF (C × W) :=
@@ -780,8 +745,7 @@ private theorem coordWiseExtractor_pointwise {C W : Type*} [Fintype C] [Nonempty
   by_cases hV : V c w
   · by_cases hw : w ∈ (A c).support
     · have hpos := fun i => lineDist_exists_accept A V hw hV i
-      dsimp only
-      rw [Set.indicator_of_mem hV, ← mul_add]
+      simp only [Set.indicator_of_mem (s := {w | V c w}) hV, ← mul_add]
       refine le_mul_of_one_le_right zero_le ?_
       let ds := fun i : Fin ℓ =>
         (lineDist A c i).filter {cw | V (Function.update c i cw.1) cw.2} (hpos i)
@@ -793,7 +757,7 @@ private theorem coordWiseExtractor_pointwise {C W : Type*} [Fintype C] [Nonempty
           (MeasureTheory.measure_mono fun f _ =>
             (em (∀ i, (f i).1 ≠ c i)).imp_right not_forall_not.mp)).trans
         (MeasureTheory.measure_union_le _ _)).trans (add_le_add (le_of_eq hmap.symm)
-          ((toOuterMeasure_piFin_exists_le ds (fun i cw => cw.1 = c i)).trans_eq
+          ((Probability.PMF.toOuterMeasure_piFin_exists_le ds fun i => {cw | cw.1 = c i}).trans_eq
             (Finset.sum_congr rfl fun i _ => filter_lineDist_hit_eq A V c i (hpos i))))
     · simp [Set.indicator, hV, show A c w = 0 by simpa [PMF.mem_support_iff] using hw]
   · simp [Set.indicator, hV]
