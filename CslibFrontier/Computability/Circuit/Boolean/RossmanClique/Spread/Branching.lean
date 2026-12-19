@@ -330,8 +330,9 @@ private theorem sum_extSum_branch_le {p γ K M : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 
           simp only [hEAS, ↓reduceIte, sdiff_eq_empty_iff_subset.mpr hEAS, card_empty,
             pow_zero, mul_one])
       · rw [nsmul_eq_mul]
-        exact mul_le_mul_of_nonneg_right
-          (card_le_two_pow_of_subset fun _ hA => (mem_filter.mp hA).2) (mul_nonneg hγ0 hK0)
+        refine mul_le_mul_of_nonneg_right ?_ (mul_nonneg hγ0 hK0)
+        exact_mod_cast (card_le_card fun _ hA => mem_powerset.mpr (mem_filter.mp hA).2).trans_eq
+          (card_powerset S)
     have h2 : ∑ A ∈ D.filter (fun A => ¬A ⊆ S), extSum p (child A) S ≤
         (2 : ℝ) ^ S.card * γ * K := by
       refine ((sum_le_sum (g := fun A => K * p ^ (A \ S).card) fun A hA => ?_).trans_eq

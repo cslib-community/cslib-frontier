@@ -145,8 +145,8 @@ private theorem lightBad_peel_sub_B0 {p M_lo τ : ℝ} {e : ℕ}
               (pow_nonneg hp0 _)
       _ ≤ (2 : ℝ) ^ F'.card * (τ * ((B.card : ℝ) * p ^ e)) := by
             rw [sum_const, nsmul_eq_mul]
-            have hc := card_le_two_pow_of_subset
-              (D := F'.powerset.filter (· ∈ L)) fun _ hB₀ => mem_powerset.mp (mem_filter.mp hB₀).1
+            have hc : ((F'.powerset.filter (· ∈ L)).card : ℝ) ≤ (2 : ℝ) ^ F'.card := by
+              exact_mod_cast (card_filter_le _ _).trans_eq (card_powerset F')
             exact (mul_le_mul_of_nonneg_left
               (mul_le_mul_of_nonneg_right hc (mul_nonneg hτ0 (Nat.cast_nonneg _)))
               (pow_nonneg hp0 _)).trans_eq (by ring)
@@ -227,8 +227,10 @@ private theorem lightBad_peel_le {p γ M_lo τ θ : ℝ} {e : ℕ}
         fun _ _ _ => pow_nonneg hp0 _).trans (sum_sdiff_all_le hp0 (hD P hP.1) F')).trans ?_).trans
       (by nlinarith : K * (K * (1 + γ)) ≤ _)
     rw [nsmul_eq_mul]
-    exact mul_le_mul_of_nonneg_right
-      (card_le_two_pow_of_subset fun _ hP => (mem_filter.mp hP).2) (by positivity)
+    refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+    dsimp only [K]
+    exact_mod_cast (card_le_card fun _ hP => mem_powerset.mpr (mem_filter.mp hP).2).trans_eq
+      (card_powerset F')
   conv_lhs =>
     arg 2
     rw [sum_congr rfl fun P _ => by

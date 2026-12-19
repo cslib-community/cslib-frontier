@@ -191,18 +191,14 @@ theorem extSum_eq_zero_of_width {p : ℝ} {r : ℕ} {D : PosDNF n}
 
 /-! ### Powerset-fiber peeling bounds -/
 
-/-- Any family of subsets of `E` has real cardinality at most `2 ^ #E`. -/
-theorem card_le_two_pow_of_subset {α : Type*} {D : Finset (Finset α)}
-    {E : Finset α} (hD : ∀ A ∈ D, A ⊆ E) : (D.card : ℝ) ≤ (2 : ℝ) ^ E.card := by
-  exact_mod_cast (card_le_card fun A hA => mem_powerset.mpr (hD A hA)).trans_eq (card_powerset E)
-
 /-- Summing `p ^ #(A \ E)` over terms of `D` contained in `E` yields at most `2 ^ #E`. -/
 theorem sum_pow_sdiff_filter_subset_le (p : ℝ) (D : PosDNF n) (E : Finset (Edge n)) :
     ∑ A ∈ D.filter (· ⊆ E), p ^ (A \ E).card ≤ (2 : ℝ) ^ E.card := by
   rw [sum_congr rfl fun A hA => by
       rw [sdiff_eq_empty_iff_subset.mpr (mem_filter.mp hA).2, card_empty, pow_zero],
     sum_const, nsmul_eq_mul, mul_one]
-  exact card_le_two_pow_of_subset fun _ hA => (mem_filter.mp hA).2
+  exact_mod_cast (card_le_card fun _ hA => mem_powerset.mpr (mem_filter.mp hA).2).trans_eq
+    (card_powerset E)
 
 /-- Fiberwise peeling over `E.powerset`: if no member of `D'` is contained in `E` and every
 nonempty fiber `T = A ∩ E` has strict extension sum bounded by `M`, then
