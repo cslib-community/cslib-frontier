@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Pebbling.Basic
 public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni.FanIn
 public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni.Superconcentrator
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -23,9 +22,8 @@ interval placement-counting lemmas needed for the Paul–Tarjan–Celoni recursi
 * `PebblingTrace`, `PebblingTrace.ofMTr`, `PebblingTrace.step_place`, and `PebblingTrace.restrict`:
   indexed trace representation and restriction along an injective subgraph embedding.
 * `IsPlaced`, `placedSet`, `mem_cfg_or_isPlaced_le`, `avoidingPath_isPlaced`, `sc_isPlaced_lower`,
-  `placedSet_pred_of_placed`, and `expander_fanIn_placed`: backward placement propagation.
-* `exists_first_lt`, `exists_last_lt`, `exists_last_lt_of_ex`, and
-  `placedSet_pred_ge_of_first_drop`: extremal low-pebble time extraction.
+  `placedSet_pred_of_placed`, `expander_fanIn_placed`, and `placedSet_pred_ge_of_first_drop`:
+  backward placement propagation and first-drop placement bounds.
 -/
 
 public section
@@ -185,29 +183,6 @@ private theorem PebblingTrace.pred_mem_or_isPlaced {V : Type*} [DecidableEq V] {
   obtain ⟨t, ht1, ht2, hmv⟩ := hv
   exact (mem_cfg_or_isPlaced_le tr ht1 (by omega)
     ((tr.step_place (by omega) hmv).1 u huv)).imp_right (isPlaced_mono tr le_rfl (by omega))
-
-/-- Least time `t_first ∈ [a, b]` with `f t_first < K`, given existence in `[a, b]`. -/
-theorem exists_first_lt {f : ℕ → ℕ} {a b K : ℕ} (hex : ∃ t, a ≤ t ∧ t ≤ b ∧ f t < K) :
-    ∃ t_first, a ≤ t_first ∧ t_first ≤ b ∧ f t_first < K ∧
-      ∀ t, a ≤ t → t < t_first → K ≤ f t := by
-  obtain ⟨t0, ht0a, ht0b, hft0⟩ := hex
-  obtain ⟨tf, hfa, hft0', hft, hmin⟩ := Nat.exists_least_between (P := fun t => f t < K) ht0a hft0
-  exact ⟨tf, hfa, le_trans hft0' ht0b, hft, fun t ht1 ht2 => not_lt.1 (hmin t ht1 ht2)⟩
-
-/-- Greatest time `t_last ∈ [a, b]` with `f t_last < K`, given `f a < K`. -/
-theorem exists_last_lt {f : ℕ → ℕ} {a b K : ℕ} (hab : a ≤ b) (ha : f a < K) :
-    ∃ t_last, a ≤ t_last ∧ t_last ≤ b ∧ f t_last < K ∧
-      ∀ t, t_last < t → t ≤ b → K ≤ f t := by
-  obtain ⟨tl, hla, hlb, hlt, hmax⟩ := Nat.exists_greatest_between (P := fun t => f t < K) hab ha
-  exact ⟨tl, hla, hlb, hlt, fun t ht1 ht2 => not_lt.1 (hmax t ht1 ht2)⟩
-
-/-- Greatest time `t_last ∈ [a, b]` with `f t_last < K`, given existence in `[a, b]`. -/
-theorem exists_last_lt_of_ex {f : ℕ → ℕ} {a b K : ℕ} (hex : ∃ t, a ≤ t ∧ t ≤ b ∧ f t < K) :
-    ∃ t_last, a ≤ t_last ∧ t_last ≤ b ∧ f t_last < K ∧
-      ∀ t, t_last < t → t ≤ b → K ≤ f t := by
-  obtain ⟨t0, ht0a, ht0b, ht0⟩ := hex
-  obtain ⟨tl, h1, h2, h3, h4⟩ := exists_last_lt ht0b ht0
-  exact ⟨tl, by omega, h2, h3, h4⟩
 
 /-- At the first strict drop `t0 > a` below `K` pebbles, if `M ≥ 2` injective vertices are placed
 during `[a, t0)`, then `a + 1 < t0` and all `M` placements already occurred in `[a, t0 - 1)`. -/

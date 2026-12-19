@@ -19,13 +19,13 @@ Shared graph-construction primitives used across the superconcentrator, pebbling
 DAG, and target-tree layers of the Paul–Tarjan–Celoni lower bound:
 
 * `AvoidingPath`: directed paths avoiding a forbidden vertex set `U`.
-* `fanInChild`, `fanInTarget`, `map_fanInTarget`: `1`-based heap binarization of an `n`-leaf
-  fan-in tree into in-degree-`≤ 2` internal nodes (`Fin (n - 1)`) and leaves (`Fin n`), with
-  `fanInAvoiding`, `acc_fanIn`, and `ncard_fanInTarget_le_two`.
+* `fanInTarget`, `map_fanInTarget`: `1`-based heap binarization of an `n`-leaf fan-in tree into
+  in-degree-`≤ 2` internal nodes (`Fin (n - 1)`) and leaves (`Fin n`), with `fanInAvoiding`,
+  `acc_fanIn`, and `ncard_fanInTarget_le_two`.
 * `acc_of_embed`, `ncard_subset_pair_le`, `ncard_eq_le_two`, `ncard_pred_eq_empty_le`,
-  `ncard_equiv_preimage_le`, `ncard_image_subset_le`, `ncard_step_noninput_le`,
-  `card_filter_exists_le`, and `exists_clean_of_card_lt`: accessibility, in-degree-`≤ 2`, and
-  injective-fiber cardinality bounds.
+  `ncard_equiv_preimage_le`, `ncard_image_subset_le`, `card_filter_exists_le`, and
+  `exists_clean_of_card_lt`: accessibility, in-degree-`≤ 2`, and injective-fiber cardinality
+  bounds.
 -/
 
 public section
@@ -80,7 +80,7 @@ theorem AvoidingPath.map_equiv {V W : Type*} [DecidableEq V] {r : V → V → Pr
 
 /-- `1`-based heap child inside an `n`-leaf complete binary fan-in tree (`Fin (n - 1)` internal
 nodes indexed `1 .. n - 1` via `h.1 + 1`, and `Fin n` leaves). -/
-@[expose] def fanInChild (n : ℕ) (h : Fin (n - 1)) (b : Bool) : Fin (n - 1) ⊕ Fin n :=
+private def fanInChild (n : ℕ) (h : Fin (n - 1)) (b : Bool) : Fin (n - 1) ⊕ Fin n :=
   if hc : 2 * (h.val + 1) + (if b then 1 else 0) < n then
     .inl ⟨2 * (h.val + 1) + (if b then 1 else 0) - 1, by omega⟩
   else
@@ -90,7 +90,7 @@ nodes indexed `1 .. n - 1` via `h.1 + 1`, and `Fin n` leaves). -/
 
 /-- The `bit`-th child of internal node `h` in an `n`-leaf binary fan-in tree mapped into `V` via
 internal embedding `node` and leaf embedding `leaf`. -/
-@[expose] def fanInTarget {V : Type*} (n : ℕ) (node : Fin (n - 1) → V) (leaf : Fin n → V)
+def fanInTarget {V : Type*} (n : ℕ) (node : Fin (n - 1) → V) (leaf : Fin n → V)
     (h : Fin (n - 1)) (bit : Bool) : V :=
   Sum.elim node leaf (fanInChild n h bit)
 
@@ -242,18 +242,6 @@ theorem ncard_image_subset_le {V W : Type*} [Finite W]
     (hsub : S ⊆ f '' T) {k : ℕ} (hk : T.ncard ≤ k) : S.ncard ≤ k :=
   (Set.ncard_le_ncard hsub (Set.Finite.image f (Set.toFinite T))).trans
     (by rwa [Set.ncard_image_of_injective _ hf])
-
-/-- At a non-input vertex of an embedded subgraph, external input-wiring edges are absent, so its
-in-degree inherits the subgraph's in-degree bound. -/
-theorem ncard_step_noninput_le {V W I : Type*} [Finite W]
-    (f : W → V) (hf : Function.Injective f) (adjW : W → W → Prop)
-    (v : W) (inPred : I → W → Prop) (P : I → V → Prop) (hv : ¬ ∃ i, inPred i v)
-    (hind : {u' | adjW u' v}.ncard ≤ 2) :
-    {u | (∃ u', u = f u' ∧ adjW u' v) ∨ ∃ i, inPred i v ∧ P i u}.ncard ≤ 2 := by
-  refine ncard_image_subset_le f hf _ {u' | adjW u' v} ?_ hind
-  rintro _ (⟨u', rfl, hu'⟩ | ⟨i, hi, _⟩)
-  · exact ⟨u', hu', rfl⟩
-  · exact absurd ⟨i, hi⟩ hv
 
 /-- If `f : ∀ a, β a → γ` has disjoint images across distinct indices `a`, then at most `U.card`
 elements `a ∈ S` have some witness `f a b ∈ U`. -/

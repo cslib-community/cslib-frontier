@@ -26,7 +26,7 @@ Self-contained probabilistic graph building blocks for the Paul–Tarjan–Celon
 * `SCData`, `SCData.inIdx`, `SCData.outIdx`, and `valiantSCData`: linear-size (`≤ 108 * m`
   vertices) in-degree-`≤ 2` acyclic superconcentrators built from probabilistic
   `(m, ⌊3 * m / 4⌋)`-concentrators of out-degree `12` ([Pinsker1973]) via Valiant's recursive
-  construction ([Valiant1976]) and `fanInChild` binary fan-in trees.
+  construction ([Valiant1976]) and `fanInTarget` binary fan-in trees.
 * `exists_in_expander` and `exists_out_expander`: degree-`16` `(256·2^d, 512·2^d)` and degree-`8`
   `(512·2^d, 256·2^d)` bipartite vertex expanders used in the recursive Paul–Tarjan–Celoni step.
 -/
@@ -705,16 +705,6 @@ termination_by m
 
 /-! ### 3. Scaled bipartite expanders for the Paul–Tarjan–Celoni recursion -/
 
-private lemma choose_pred_le_choose {n k : ℕ} (hk : 1 ≤ k) (h2k : 2 * k ≤ n + 1) :
-    Nat.choose n (k - 1) ≤ Nat.choose n k := by
-  have hrec := Nat.choose_succ_right_eq n (k - 1)
-  rw [show k - 1 + 1 = k by omega] at hrec
-  refine Nat.le_of_mul_le_mul_left ?_ (by omega : 0 < k)
-  calc k * Nat.choose n (k - 1)
-      ≤ (n - (k - 1)) * Nat.choose n (k - 1) := Nat.mul_le_mul_right _ (by omega)
-    _ = Nat.choose n k * k := by rw [Nat.mul_comm, ← hrec]
-    _ = k * Nat.choose n k := Nat.mul_comm _ _
-
 private lemma exists_scaled_bipartite_expander {L0 R0 deg s0 t0 p L R s t : ℕ}
     (hp : 1 ≤ p) (ht0 : 1 ≤ t0) (htR : 2 * t0 ≤ R0)
     (hL : L0 * p = L) (hR : R0 * p = R) (hs : s0 * p = s) (ht : t0 * p = t)
@@ -729,7 +719,9 @@ private lemma exists_scaled_bipartite_expander {L0 R0 deg s0 t0 p L R s t : ℕ}
   have ht_pos : 0 < t := Nat.mul_pos ht0 hp
   have h2t_le : 2 * t ≤ R0 * p := by simpa only [t, mul_assoc] using Nat.mul_le_mul_right p htR
   have h1 := Nat.choose_mul_pow_le_three_mul_pow (L0 * p) s
-  have h2 := choose_pred_le_choose (n := R0 * p) ht_pos (by omega)
+  have h2 : (R0 * p).choose (t - 1) ≤ (R0 * p).choose t := by
+    simpa only [Nat.sub_add_cancel ht_pos] using
+      Nat.choose_le_succ_of_lt_half_left (n := R0 * p) (r := t - 1) (by omega)
   have h3 := Nat.choose_mul_pow_le_three_mul_pow (R0 * p) t
   have hLHS : Nat.choose (L0 * p) s * Nat.choose (R0 * p) (t - 1) * (t - 1) ^ (deg * s) *
       (s ^ s * t ^ t) ≤

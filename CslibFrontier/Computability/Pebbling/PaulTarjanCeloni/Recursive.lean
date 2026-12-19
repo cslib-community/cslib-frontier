@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni.Trace
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Linarith
@@ -75,6 +76,19 @@ structure PTCData (d : ℕ) where
       42 * 2 ^ d ≤ (placedSet tr t₁ t₂ inV).card
 
 /-! ### 1. Base level `d = 0` (`65,536` vertices) -/
+
+private theorem exists_first_lt {f : ℕ → ℕ} {a b K : ℕ} (hex : ∃ t, a ≤ t ∧ t ≤ b ∧ f t < K) :
+    ∃ t_first, a ≤ t_first ∧ t_first ≤ b ∧ f t_first < K ∧
+      ∀ t, a ≤ t → t < t_first → K ≤ f t := by
+  obtain ⟨t0, ht0a, ht0b, hft0⟩ := hex
+  obtain ⟨tf, hfa, hft0', hft, hmin⟩ := Nat.exists_least_between (P := fun t => f t < K) ht0a hft0
+  exact ⟨tf, hfa, le_trans hft0' ht0b, hft, fun t ht1 ht2 => not_lt.1 (hmin t ht1 ht2)⟩
+
+private theorem exists_last_lt {f : ℕ → ℕ} {a b K : ℕ} (hab : a ≤ b) (ha : f a < K) :
+    ∃ t_last, a ≤ t_last ∧ t_last ≤ b ∧ f t_last < K ∧
+      ∀ t, t_last < t → t ≤ b → K ≤ f t := by
+  obtain ⟨tl, hla, hlb, hlt, hmax⟩ := Nat.exists_greatest_between (P := fun t => f t < K) hab ha
+  exact ⟨tl, hla, hlb, hlt, fun t ht1 ht2 => not_lt.1 (hmax t ht1 ht2)⟩
 
 private inductive PTCZeroV : Type
   | inV (i : Fin 256)
@@ -165,9 +179,11 @@ private theorem ptcZero_interval_prop (tr : PebblingTrace ⟨ptcZeroMappedAdj⟩
       (∀ h, ptcZeroEquiv (.tree y h) ∉ tr.cfg t1) ∧
       (∀ t, t1 < t → t ≤ ty → 1 ≤ (tr.cfg t).card) := by
     by_cases hlow : ∃ t, a ≤ t ∧ t ≤ ty ∧ (tr.cfg t).card < 1
-    · obtain ⟨t1, ht1a, ht1b, ht1c, ht1ge⟩ := exists_last_lt_of_ex hlow
+    · obtain ⟨t0, ht0a, ht0y, ht0c⟩ := hlow
+      obtain ⟨t1, ht1a, ht1b, ht1c, ht1ge⟩ :=
+        exists_last_lt (f := fun t => (tr.cfg t).card) ht0y ht0c
       have hemp : tr.cfg t1 = ∅ := Finset.card_eq_zero.1 (by omega)
-      exact ⟨t1, ht1a, ht1b, by omega, fun h => by simp [hemp], ht1ge⟩
+      exact ⟨t1, by omega, ht1b, by omega, fun h => by simp [hemp], ht1ge⟩
     · push Not at hlow
       exact ⟨a, le_rfl, hty1, by omega, hy_clean, fun t _ htb => hlow t (by omega) htb⟩
   obtain ⟨t1, ht1a, ht1y, ht1c, hy_t1, ht1_ge⟩ := ht1_ex
@@ -294,6 +310,16 @@ private theorem wf_ptcStepAdj {d : ℕ} (sub : PTCData d) (sc12 : SCData (256 * 
     | .eOut side j h => h_eOut side j h
     | .outV j => ⟨_, fun _ hu => hu.elim (fun h => h ▸ h_eOut true j _)
         fun h => h ▸ h_eOut false j _⟩⟩
+
+private theorem ncard_step_noninput_le {V W I : Type*} [Finite W]
+    (f : W → V) (hf : Function.Injective f) (adjW : W → W → Prop)
+    (v : W) (inPred : I → W → Prop) (P : I → V → Prop) (hv : ¬ ∃ i, inPred i v)
+    (hind : {u' | adjW u' v}.ncard ≤ 2) :
+    {u | (∃ u', u = f u' ∧ adjW u' v) ∨ ∃ i, inPred i v ∧ P i u}.ncard ≤ 2 := by
+  refine ncard_image_subset_le f hf _ {u' | adjW u' v} ?_ hind
+  rintro _ (⟨u', rfl, hu'⟩ | ⟨i, hi, _⟩)
+  · exact ⟨u', hu', rfl⟩
+  · exact absurd ⟨i, hi⟩ hv
 
 private theorem indeg_ptcStepAdj {d : ℕ} (sub : PTCData d) (sc12 : SCData (256 * 2 ^ d))
     (fIn : Fin (256 * 2 ^ d) → Fin 16 → Fin (2 * (256 * 2 ^ d)))
