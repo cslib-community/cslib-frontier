@@ -16,7 +16,6 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Foundations.Data.BitString.List.ZipWith
-import Mathlib.Data.List.OfFn
 
 /-!
 # Automation spine for byte strings, endian codecs, blocks, and XOR operations
@@ -27,17 +26,17 @@ pointwise bit/byte XOR operations:
 
 * **Byte and fixed-length string lengths**: `FixedBytes.length_toList`, `toList_ofListExact`,
   `ofListExact_toList`, `getElem_toList`, `ofListExact_apply`, `length_byteBitsBE`,
-  `length_bytesToBitsBE`, `bytesToBitsBE_append`, and `byte_val_lt`.
-* **Endian and bit-byte round-trips**: `bitsToFixedBytesBE_bytesToBitsBE`, `os2ip_singleton`,
-  `i2osp_length`, `os2ip_i2osp`, `fixedBytesToNatLE_natToFixedBytesLE_mod`, and
-  `fixedBytesToNatLE_lt` alongside the existing `BigEndian` and `LittleEndian` round-trips.
+  `length_bytesToBitsBE`, and `bytesToBitsBE_append`.
+* **Endian and bit-byte round-trips**: `bitsToFixedBytesBE_bytesToBitsBE`,
+  `bitsToFixedBytesBE_bytesToBitsBE_append`, `os2ip_singleton`, `i2osp_length`, `os2ip_i2osp`,
+  `fixedBytesToNatLE_natToFixedBytesLE_mod`, and `fixedBytesToNatLE_lt` alongside the existing
+  `BigEndian` and `LittleEndian` round-trips.
 * **Block pairing and slicing**: `FixedBytes.toList_pairBlocks`, `pairBlocks_left`,
   `pairBlocks_right`, `BitString.blocksEquiv` cancellation, and `length_listBlock` /
-  `length_listBlock_le` / `length_listBlock_of_le`.
+  `length_listBlock_le`.
 * **XOR involutions and lengths**: `Byte` bitwise XOR (`^^^`) laws (`byte_xor_val`, `byte_xor_self`,
-  `byte_xor_zero`, `zero_xor_byte`, `byte_xor_self_left`, `byte_xor_self_right`, `byte_xor_comm`,
-  `byte_xor_assoc`), `List Byte` pointwise XOR (`zipWith_byteXor_*`), and `List Bool` pointwise XOR
-  (`zipWith_xor_*`, `listXor_*`).
+  `byte_xor_zero`, `zero_xor_byte`, `byte_xor_self_left`, `byte_xor_self_right`), `List Byte`
+  pointwise XOR (`zipWith_byteXor_*`), and `List Bool` pointwise XOR (`zipWith_xor_*`, `listXor_*`).
 
 All scoped `grind` rules live in `Cslib.Crypto` (matching `BigEndian` and `LittleEndian`), so
 `open scoped Cslib.Crypto` activates the full byte-string `grind` theory at once.
@@ -47,23 +46,19 @@ All scoped `grind` rules live in `Cslib.Crypto` (matching `BigEndian` and `Littl
 * `Cslib.Crypto.FixedBytes.ofListExact_toList`, `Cslib.Crypto.FixedBytes.getElem_toList`,
   `Cslib.Crypto.FixedBytes.ofListExact_apply`, `Cslib.Crypto.FixedBytes.toList_pairBlocks`:
   round-trip, indexing, and concatenation equations for `FixedBytes`.
-* `Cslib.Crypto.byte_val_lt`, `Cslib.Crypto.length_byteBitsBE`,
-  `Cslib.Crypto.bytesToBitsBE_nil`, `Cslib.Crypto.bytesToBitsBE_cons`,
-  `Cslib.Crypto.bytesToBitsBE_append`, `Cslib.Crypto.bitsToFixedBytesBE_bytesToBitsBE`,
-  `Cslib.Crypto.bitsToFixedBytesBE_bytesToBitsBE_append`:
-  bit-serialization lengths, append homomorphism, and inverse round-trips.
+* `Cslib.Crypto.length_byteBitsBE`, `Cslib.Crypto.bytesToBitsBE_append`,
+  `Cslib.Crypto.bitsToFixedBytesBE_bytesToBitsBE`,
+  `Cslib.Crypto.bitsToFixedBytesBE_bytesToBitsBE_append`: bit-serialization lengths, append
+  homomorphism, and inverse round-trips.
 * `Cslib.Crypto.os2ip_singleton`, `Cslib.Crypto.fixedBytesToNatLE_natToFixedBytesLE_mod`:
   big-endian singleton decoding and unconditional little-endian modulo round-trip.
-* `Cslib.Crypto.length_listBlock`, `Cslib.Crypto.length_listBlock_le`,
-  `Cslib.Crypto.length_listBlock_of_le`: chunk-length equations and bounds for
-  `BitString.listBlock`.
+* `Cslib.Crypto.length_listBlock`, `Cslib.Crypto.length_listBlock_le`: chunk-length equation and
+  bound for `BitString.listBlock`.
 * `Cslib.Crypto.byte_xor_val`, `Cslib.Crypto.byte_xor_self`, `Cslib.Crypto.byte_xor_zero`,
-  `Cslib.Crypto.zero_xor_byte`, `Cslib.Crypto.byte_xor_comm`, `Cslib.Crypto.byte_xor_assoc`,
-  `Cslib.Crypto.byte_xor_self_left`, `Cslib.Crypto.byte_xor_self_right`,
-  `Cslib.Crypto.zipWith_byteXor_self_left`, `Cslib.Crypto.zipWith_byteXor_self_right`,
-  `Cslib.Crypto.zipWith_byteXor_self`, `Cslib.Crypto.zipWith_byteXor_comm`,
-  `Cslib.Crypto.zipWith_xor_self`, `Cslib.Crypto.zipWith_xor_comm`,
-  `Cslib.Crypto.zipWith_xor_assoc`: byte and bit-list XOR algebra and involutions.
+  `Cslib.Crypto.zero_xor_byte`, `Cslib.Crypto.byte_xor_self_left`,
+  `Cslib.Crypto.byte_xor_self_right`, `Cslib.Crypto.zipWith_byteXor_self_left`,
+  `Cslib.Crypto.zipWith_byteXor_self_right`, `Cslib.Crypto.zipWith_byteXor_self`,
+  `Cslib.Crypto.zipWith_xor_self`: byte and bit-list XOR involutions and self-cancellation.
 -/
 
 public section
@@ -121,10 +116,7 @@ namespace FixedBytes
 
 end FixedBytes
 
-/-! ### Byte bounds, bit serialization, and endian round-trips -/
-
-/-- Every `Byte` has unsigned integer value strictly below `256`. -/
-theorem byte_val_lt (b : Byte) : b.val < 256 := b.isLt
+/-! ### Bit serialization and endian round-trips -/
 
 /-- Every byte serializes to exactly eight big-endian bits. -/
 @[byte_simps, scoped grind =] theorem length_byteBitsBE (x : Byte) :
@@ -150,24 +142,17 @@ theorem byte_val_lt (b : Byte) : b.val < 256 := b.isLt
 @[byte_simps, scoped grind =] theorem bitsToFixedBytesBE_bytesToBitsBE {n : ℕ}
     (X : FixedBytes n) :
     bitsToFixedBytesBE n (bytesToBitsBE X.toList) = X := by
-  have hlen : (bytesToBitsBE X.toList).length = 8 * n := by
-    simp [length_bytesToBitsBE]
-  have hbits : bytesToBitsBE (bitsToFixedBytesBE n (bytesToBitsBE X.toList)).toList =
-      bytesToBitsBE X.toList :=
-    bytesToBitsBE_bitsToFixedBytesBE n (bytesToBitsBE X.toList) hlen
+  have hl : (bitsToFixedBytesBE n (bytesToBitsBE X.toList)).toList.length = X.toList.length := by
+    simp
+  have hbits := bytesToBitsBE_bitsToFixedBytesBE n (bytesToBitsBE X.toList)
+    (by simp [length_bytesToBitsBE])
   have hlist : (bitsToFixedBytesBE n (bytesToBitsBE X.toList)).toList = X.toList := by
-    have hlt_iff := fun {A B : List Byte} (hl : A.length = B.length) =>
-      bytesToBitsBE_lt_iff_lt (X := A) (Y := B) hl
-    have hl : (bitsToFixedBytesBE n (bytesToBitsBE X.toList)).toList.length = X.toList.length := by
-      simp
     rcases lt_trichotomy (bitsToFixedBytesBE n (bytesToBitsBE X.toList)).toList X.toList with
       h | h | h
-    · exact absurd ((hlt_iff hl).mpr h) (by rw [hbits]; exact lt_irrefl _)
+    · exact absurd (hbits ▸ (bytesToBitsBE_lt_iff_lt hl).2 h) (lt_irrefl _)
     · exact h
-    · exact absurd ((hlt_iff hl.symm).mpr h) (by rw [hbits]; exact lt_irrefl _)
-  exact funext fun i => by
-    have := congrArg (fun l : List Byte => l[i.val]?) hlist
-    simpa [FixedBytes.toList] using this
+    · exact absurd (hbits ▸ (bytesToBitsBE_lt_iff_lt hl.symm).2 h) (lt_irrefl _)
+  exact List.ofFn_inj.mp hlist
 
 /-- Converting two fixed-length byte strings to big-endian bits, concatenating them, and decoding
 into `FixedBytes (2 * w)` recovers `FixedBytes.pairBlocks L R`. -/
@@ -208,15 +193,7 @@ theorem length_listBlock_le {α : Type*} (k : ℕ) (z : List α) (i : ℕ) :
     (BitString.listBlock k z i).length ≤ k := by
   simp [BitString.listBlock]
 
-/-- An in-bounds block extracted by `BitString.listBlock` has exact length `k`. -/
-theorem length_listBlock_of_le {α : Type*} {k : ℕ} {z : List α} {i : ℕ}
-    (h : (i + 1) * k ≤ z.length) :
-    (BitString.listBlock k z i).length = k := by
-  rw [length_listBlock, Nat.min_eq_left]
-  rw [Nat.add_mul, Nat.one_mul] at h
-  omega
-
-/-! ### Byte and bit-list XOR algebra, involutions, and lengths -/
+/-! ### Byte and bit-list XOR involutions and self-cancellation -/
 
 /-- Bitwise XOR on `Byte` computes `Nat.xor` on unsigned values without wraparound. -/
 @[byte_simps, scoped grind =] theorem byte_xor_val (a b : Byte) :
@@ -239,25 +216,17 @@ theorem length_listBlock_of_le {α : Type*} {k : ℕ} {z : List α} {i : ℕ}
   apply Fin.ext
   simp
 
-/-- Bitwise XOR on `Byte` is commutative. -/
-theorem byte_xor_comm (a b : Byte) : a ^^^ b = b ^^^ a := by
-  apply Fin.ext
-  simp [Nat.xor_comm]
-
-/-- Bitwise XOR on `Byte` is associative. -/
-theorem byte_xor_assoc (a b c : Byte) : (a ^^^ b) ^^^ c = a ^^^ (b ^^^ c) := by
-  apply Fin.ext
-  simp [Nat.xor_assoc]
-
 /-- Left involution of bitwise XOR on `Byte`. -/
 @[byte_simps, scoped grind =] theorem byte_xor_self_left (a b : Byte) :
     a ^^^ (a ^^^ b) = b := by
-  rw [← byte_xor_assoc, byte_xor_self, zero_xor_byte]
+  apply Fin.ext
+  simp [← Nat.xor_assoc]
 
 /-- Right involution of bitwise XOR on `Byte`. -/
 @[byte_simps, scoped grind =] theorem byte_xor_self_right (a b : Byte) :
     (a ^^^ b) ^^^ b = a := by
-  rw [byte_xor_assoc, byte_xor_self, byte_xor_zero]
+  apply Fin.ext
+  simp [Nat.xor_assoc]
 
 /-- Pointwise XOR of equal-length byte lists is left-involutive. -/
 @[byte_simps, scoped grind =] theorem zipWith_byteXor_self_left :
@@ -285,15 +254,6 @@ theorem byte_xor_assoc (a b c : Byte) : (a ^^^ b) ^^^ c = a ^^^ (b ^^^ c) := by
     simp only [List.zipWith_cons_cons, byte_xor_self, zipWith_byteXor_self bs, List.length_cons,
       List.replicate_succ]
 
-/-- Pointwise XOR on byte lists is commutative. -/
-theorem zipWith_byteXor_comm :
-    ∀ xs ys : List Byte, List.zipWith (· ^^^ ·) xs ys = List.zipWith (· ^^^ ·) ys xs
-  | [], [] => rfl
-  | [], _ :: _ => rfl
-  | _ :: _, [] => rfl
-  | x :: xs, y :: ys => by
-    simp only [List.zipWith_cons_cons, byte_xor_comm, zipWith_byteXor_comm xs ys]
-
 /-- Pointwise XOR of a bit list with itself produces all `false` bits of the same length. -/
 @[byte_simps, scoped grind =] theorem zipWith_xor_self :
     ∀ bs : List Bool, List.zipWith Bool.xor bs bs = List.replicate bs.length false
@@ -301,26 +261,6 @@ theorem zipWith_byteXor_comm :
   | b :: bs => by
     simp only [List.zipWith_cons_cons, Bool.xor_self, zipWith_xor_self bs, List.length_cons,
       List.replicate_succ]
-
-/-- Pointwise XOR on bit lists is commutative. -/
-theorem zipWith_xor_comm :
-    ∀ xs ys : List Bool, List.zipWith Bool.xor xs ys = List.zipWith Bool.xor ys xs
-  | [], [] => rfl
-  | [], _ :: _ => rfl
-  | _ :: _, [] => rfl
-  | x :: xs, y :: ys => by
-    simp only [List.zipWith_cons_cons, Bool.xor_comm, zipWith_xor_comm xs ys]
-
-/-- Pointwise XOR on bit lists is associative. -/
-theorem zipWith_xor_assoc :
-    ∀ xs ys zs : List Bool,
-      List.zipWith Bool.xor (List.zipWith Bool.xor xs ys) zs =
-        List.zipWith Bool.xor xs (List.zipWith Bool.xor ys zs)
-  | [], _, _ => rfl
-  | _ :: _, [], _ => rfl
-  | _ :: _, _ :: _, [] => rfl
-  | x :: xs, y :: ys, z :: zs => by
-    simp only [List.zipWith_cons_cons, Bool.xor_assoc, zipWith_xor_assoc xs ys zs]
 
 /-! ### Tier 4 (`byte_simps`) and Tier 2/3 (`scoped grind`) registrations -/
 
@@ -342,7 +282,7 @@ attribute [byte_simps]
   i2osp_os2ip
   os2ip_natToFixedBytesBE
   natToFixedBytesLE_fixedBytesToNatLE
-  fixedBytesToNatLE_natToFixedBytesLE
+  Nat.mod_eq_of_lt
   BitString.block_apply
   BitString.blocksEquiv_apply
   BitString.block_blocksEquiv_symm
@@ -354,7 +294,7 @@ attribute [byte_simps]
   BitString.length_listXor
   BitString.ofList_listXor_pair
   BitString.listXor_pair_self_left
-  BitString.listXor_pair_self_left_of_length
+  BitString.ofFn_ofList
   List.length_append
   List.length_take
   List.length_drop
@@ -393,9 +333,8 @@ attribute [scoped grind =]
   BitString.length_listXor
   BitString.ofList_listXor_pair
   BitString.listXor_pair_self_left
-  BitString.listXor_pair_self_left_of_length
+  BitString.ofFn_ofList
 
-scoped grind_pattern byte_val_lt => b.val
 scoped grind_pattern i2osp_length => i2osp len n, bs.length
 scoped grind_pattern os2ip_i2osp => i2osp len n, os2ip bs
 scoped grind_pattern fixedBytesToNatLE_lt => fixedBytesToNatLE b

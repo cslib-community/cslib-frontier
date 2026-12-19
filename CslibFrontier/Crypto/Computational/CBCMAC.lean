@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
+import CslibFrontier.Crypto.Primitives.ByteString.Automation
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -1364,14 +1365,6 @@ def cbcExtensionForger : Forger := fun n _ =>
 theorem isOraclePPT_cbcExtensionForger :
     IsOraclePPT (encProd encBits encBits) cbcExtensionForger := by
   realize_ppt [cbcExtensionForger]
-
-private theorem zipWith_xor_self : ∀ l : List Bool,
-    List.zipWith xor l l = List.replicate l.length false
-  | [] => rfl
-  | b :: bs => by
-    simp only [List.zipWith_cons_cons, bne_self_eq_false, List.length_cons, List.replicate_succ,
-      List.cons.injEq, true_and]
-    exact zipWith_xor_self bs
 
 private theorem cbcMacFamily_replicate_false (family : List Bool → List Bool → List Bool)
     {n : ℕ} (hn : 0 < n) {sk : List Bool} (hsk : sk.length = n) :

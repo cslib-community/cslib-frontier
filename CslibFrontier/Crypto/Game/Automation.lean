@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Automation.Init
 public import CslibFrontier.Crypto.Game.CloseTo
-public import CslibFrontier.Crypto.Game.Eval
-public import CslibFrontier.Crypto.Game.Order
-public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 
@@ -31,40 +28,33 @@ without modifying `CslibFrontier.Crypto.Game`:
 * **Scoped `grind` equations and patterns (`open scoped Cslib.Crypto.Game`)**: Tier 2 equations
   for `ℝ≥0` and `ℝ`-coerced game probabilities and advantages together with Tier 3
   `scoped grind_pattern` inequality and transitivity rules (`0 ≤`, `≤ 1`, symmetry, triangle
-  inequality, `CloseTo` symmetry/monotonicity/transitivity, `Indistinguishable` and
-  `IndistinguishableWithError` symmetry/monotonicity/transitivity, and `Negligible` monotonicity).
+  inequality, `CloseTo` symmetry/monotonicity/target-gated transitivity, `Indistinguishable` and
+  `IndistinguishableWithError` symmetry/monotonicity/target-gated transitivity, and `Negligible`
+  monotonicity).
 
 ## Main results
 
 * `Cslib.Crypto.Game.succProbability_pure_true`, `Cslib.Crypto.Game.succProbability_pure_false`,
-  `Cslib.Crypto.Game.failProbability_pure_true`, `Cslib.Crypto.Game.failProbability_pure_false`,
-  `Cslib.Crypto.Game.succProbability_pure`, `Cslib.Crypto.Game.failProbability_pure`: exact
-  success and failure probabilities of deterministic games.
+  `Cslib.Crypto.Game.failProbability_pure_true`, `Cslib.Crypto.Game.failProbability_pure_false`:
+  exact success and failure probabilities of deterministic Boolean games.
 * `Cslib.Crypto.Game.failProbability_not`, `Cslib.Crypto.Game.failProbability_le_one`,
   `Cslib.Crypto.Game.failProbability_add_succProbability`,
   `Cslib.Crypto.Game.advantage_eq_zero_iff`: complementation, upper bound, and zero-advantage
   characterization.
-* `Cslib.Crypto.Game.coe_advantage_self`, `Cslib.Crypto.Game.coe_advantage_nonneg`,
-  `Cslib.Crypto.Game.coe_advantage_le_one`, `Cslib.Crypto.Game.coe_advantage_comm`,
-  `Cslib.Crypto.Game.coe_advantage_triangle`, `Cslib.Crypto.Game.coe_succProbability_nonneg`,
-  `Cslib.Crypto.Game.coe_succProbability_le_one`, `Cslib.Crypto.Game.coe_failProbability_nonneg`,
-  `Cslib.Crypto.Game.coe_failProbability_le_one`,
+* `Cslib.Crypto.Game.coe_advantage_nonneg`, `Cslib.Crypto.Game.coe_advantage_le_one`,
+  `Cslib.Crypto.Game.coe_advantage_comm`, `Cslib.Crypto.Game.coe_advantage_triangle`,
+  `Cslib.Crypto.Game.coe_succProbability_nonneg`, `Cslib.Crypto.Game.coe_succProbability_le_one`,
+  `Cslib.Crypto.Game.coe_failProbability_nonneg`, `Cslib.Crypto.Game.coe_failProbability_le_one`,
   `Cslib.Crypto.Game.coe_succProbability_add_failProbability`,
   `Cslib.Crypto.Game.coe_succProbability_sub_le_advantage`,
   `Cslib.Crypto.Game.coe_advantage_le_of_closeTo`: `ℝ`-valued bounds and identities
   enabling linear-arithmetic closure in `grind`.
 * `Cslib.Crypto.Game.IndistinguishableWithError.refl`,
-  `Cslib.Crypto.Game.IndistinguishableWithError.trans_le`,
-  `Cslib.Crypto.Game.IndistinguishableWithError.congr`,
-  `Cslib.Crypto.Game.IndistinguishableWithError.symm_iff`,
-  `Cslib.Crypto.Game.Indistinguishable.congr`, `Cslib.Crypto.Game.Indistinguishable.symm_iff`:
-  reflexivity, monotone transitivity, congruence, and symmetry equivalences for game families.
-* `Cslib.Probability.CloseTo.refl_any`, `Cslib.Probability.CloseTo.of_eq`,
-  `Cslib.Probability.CloseTo.symm_iff`, `Cslib.Probability.CloseTo.of_one_le`,
-  `Cslib.Probability.CloseTo.trans_le`: reflexivity at any budget, equality, symmetry equivalence,
-  unit-budget closeness, and monotone transitivity.
-* `Cslib.Crypto.Negligible.congr_iff`, `Cslib.Crypto.Negligible.of_eventually_zero`: pointwise
-  congruence equivalence and eventual-zero negligibility.
+  `Cslib.Crypto.Game.IndistinguishableWithError.trans_le`: reflexivity and monotone transitivity
+  for concrete error game families.
+* `Cslib.Probability.CloseTo.refl_any`, `Cslib.Probability.CloseTo.of_one_le`,
+  `Cslib.Probability.CloseTo.trans_le`: reflexivity at any budget, unit-budget closeness, and
+  monotone transitivity.
 -/
 
 public section
@@ -96,18 +86,6 @@ open scoped ENNReal NNReal
     failProbability (PMF.pure false) = 1 := by
   simp [failProbability]
 
-/-- A deterministic game `PMF.pure b` succeeds with probability `1` if `b` is `true` and `0`
-otherwise. -/
-theorem succProbability_pure (b : Bool) :
-    succProbability (PMF.pure b) = if b then 1 else 0 := by
-  cases b <;> simp [succProbability]
-
-/-- A deterministic game `PMF.pure b` fails with probability `0` if `b` is `true` and `1`
-otherwise. -/
-theorem failProbability_pure (b : Bool) :
-    failProbability (PMF.pure b) = if b then 0 else 1 := by
-  cases b <;> simp [failProbability]
-
 /-- Complementing a game's answer sends failure probability to success probability. -/
 @[game_norm] theorem failProbability_not (game : Game) :
     failProbability (game.map Bool.not) = succProbability game := by
@@ -136,11 +114,6 @@ distribution. -/
     exact advantage_self g₁
 
 /-! ### Real-valued bounds and identities for linear arithmetic -/
-
-/-- As a real number, the advantage of a game against itself is `0`. -/
-theorem coe_advantage_self (g : Game) :
-    (advantage g g : ℝ) = 0 := by
-  rw [advantage_self, NNReal.coe_zero]
 
 /-- As a real number, distinguishing advantage is nonnegative. -/
 theorem coe_advantage_nonneg (g₁ g₂ : Game) :
@@ -203,8 +176,7 @@ theorem coe_advantage_le_of_closeTo {g₁ g₂ : Game} {ε : ℝ≥0∞}
     rwa [ENNReal.coe_toNNReal hε]
   exact NNReal.coe_le_coe.mpr (closeTo_iff_advantage_le.mp hnn)
 
-/-! ### Reflexivity, congruence, and symmetry for `Indistinguishable` and
-`IndistinguishableWithError` -/
+/-! ### Reflexivity and monotone transitivity for `IndistinguishableWithError` -/
 
 /-- Every family of games is concretely indistinguishable from itself at any nonnegative error
 budget `ε`. -/
@@ -224,50 +196,9 @@ theorem IndistinguishableWithError.trans_le {Adversary : Type*}
     IndistinguishableWithError first last Admissible η :=
   (h₁.trans h₂).mono hle
 
-/-- Replacing either family by a game family that agrees on every admissible adversary preserves
-`IndistinguishableWithError`. -/
-theorem IndistinguishableWithError.congr {Adversary : Type*}
-    {game₁ game₂ game₁' game₂' : Adversary → ℕ → Game} {Admissible : Adversary → Prop}
-    {ε : ℕ → ℝ≥0}
-    (h₁ : ∀ a, Admissible a → ∀ n, game₁ a n = game₁' a n)
-    (h₂ : ∀ a, Admissible a → ∀ n, game₂ a n = game₂' a n) :
-    IndistinguishableWithError game₁ game₂ Admissible ε ↔
-      IndistinguishableWithError game₁' game₂' Admissible ε := by
-  constructor <;> intro h a ha n
-  · rw [← h₁ a ha n, ← h₂ a ha n]
-    exact h a ha n
-  · rw [h₁ a ha n, h₂ a ha n]
-    exact h a ha n
-
-/-- Swapping the two families gives an equivalent `IndistinguishableWithError` statement. -/
-theorem IndistinguishableWithError.symm_iff {Adversary : Type*}
-    {game₁ game₂ : Adversary → ℕ → Game} {Admissible : Adversary → Prop} {ε : ℕ → ℝ≥0} :
-    IndistinguishableWithError game₁ game₂ Admissible ε ↔
-      IndistinguishableWithError game₂ game₁ Admissible ε :=
-  ⟨IndistinguishableWithError.symm, IndistinguishableWithError.symm⟩
-
-/-- Replacing either family by a game family that agrees on every admissible adversary preserves
-`Indistinguishable`. -/
-theorem Indistinguishable.congr {Adversary : Type*}
-    {game₁ game₂ game₁' game₂' : Adversary → ℕ → Game} {Admissible : Adversary → Prop}
-    (h₁ : ∀ a, Admissible a → ∀ n, game₁ a n = game₁' a n)
-    (h₂ : ∀ a, Admissible a → ∀ n, game₂ a n = game₂' a n) :
-    Indistinguishable game₁ game₂ Admissible ↔
-      Indistinguishable game₁' game₂' Admissible := by
-  constructor <;> intro h a ha
-  · exact (h a ha).congr fun n => by rw [h₁ a ha n, h₂ a ha n]
-  · exact (h a ha).congr fun n => by rw [h₁ a ha n, h₂ a ha n]
-
-/-- Swapping the two families gives an equivalent `Indistinguishable` statement. -/
-theorem Indistinguishable.symm_iff {Adversary : Type*}
-    {game₁ game₂ : Adversary → ℕ → Game} {Admissible : Adversary → Prop} :
-    Indistinguishable game₁ game₂ Admissible ↔
-      Indistinguishable game₂ game₁ Admissible :=
-  ⟨Indistinguishable.symm, Indistinguishable.symm⟩
-
 end Cslib.Crypto.Game
 
-/-! ### `CloseTo` and `Negligible` normalization helpers -/
+/-! ### `CloseTo` normalization helpers -/
 
 namespace Cslib.Probability.CloseTo
 
@@ -276,15 +207,6 @@ open scoped ENNReal
 /-- Every distribution is `ε`-close to itself for any budget `ε : ℝ≥0∞`. -/
 @[game_norm] theorem refl_any {α : Type*} (μ : PMF α) (ε : ℝ≥0∞) : CloseTo μ μ ε :=
   (CloseTo.refl μ).mono zero_le
-
-/-- Equal distributions are `ε`-close for any budget `ε : ℝ≥0∞`. -/
-theorem of_eq {α : Type*} {μ ν : PMF α} (h : μ = ν) (ε : ℝ≥0∞) : CloseTo μ ν ε :=
-  h ▸ refl_any μ ε
-
-/-- Statistical closeness is symmetric as a logical equivalence. -/
-theorem symm_iff {α : Type*} {μ ν : PMF α} {ε : ℝ≥0∞} :
-    CloseTo μ ν ε ↔ CloseTo ν μ ε :=
-  ⟨CloseTo.symm, CloseTo.symm⟩
 
 /-- Any two distributions are within statistical distance `ε` whenever `1 ≤ ε`. -/
 theorem of_one_le {α : Type*} (μ ν : PMF α) {ε : ℝ≥0∞} (hε : 1 ≤ ε) :
@@ -300,22 +222,6 @@ theorem trans_le {α : Type*} {μ ν ρ : PMF α} {ε δ η : ℝ≥0∞}
 
 end Cslib.Probability.CloseTo
 
-namespace Cslib.Crypto.Negligible
-
-open scoped NNReal
-
-/-- Pointwise equal functions are equally negligible. -/
-theorem congr_iff {ε δ : ℕ → ℝ≥0} (h : ∀ n, ε n = δ n) :
-    Negligible ε ↔ Negligible δ :=
-  ⟨fun hε => hε.congr h, fun hδ => hδ.congr fun n => (h n).symm⟩
-
-/-- Any function that is eventually zero is negligible. -/
-theorem of_eventually_zero {ε : ℕ → ℝ≥0} (h : ∀ᶠ n in Filter.atTop, ε n = 0) :
-    Negligible ε :=
-  negligible_zero.congr' (h.mono fun _ hn => hn.symm)
-
-end Cslib.Crypto.Negligible
-
 /-! ### Tier 4 (`game_norm`) and Tier 2/3 (`scoped grind`) registrations -/
 
 attribute [game_norm]
@@ -328,7 +234,6 @@ attribute [game_norm]
   Cslib.Crypto.Game.succProbability_not
   Cslib.Crypto.Game.succProbability_add_failProbability
   Cslib.Crypto.Game.Indistinguishable.refl
-  Cslib.Probability.CloseTo.refl
   Cslib.Crypto.negligible_zero
   NNReal.coe_zero
   NNReal.coe_one
@@ -354,8 +259,9 @@ attribute [scoped grind =]
   succProbability_add_failProbability
   failProbability_add_succProbability
   advantage_eq_zero_iff
-  coe_advantage_self
   coe_succProbability_add_failProbability
+  NNReal.coe_zero
+  NNReal.coe_one
 
 scoped grind_pattern Indistinguishable.refl => Indistinguishable game game Admissible
 scoped grind_pattern IndistinguishableWithError.refl =>

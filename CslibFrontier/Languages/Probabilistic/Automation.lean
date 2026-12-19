@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Languages.Probabilistic.Automation.Init
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-public import CslibFrontier.Languages.Probabilistic.RandomPermutation
+public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Basic
+public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Lazy
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Automation spine for probability notation, until-bad hops, random oracles, and random permutations
@@ -26,46 +26,37 @@ with `pmf_norm` and `runWith_norm` without overlapping or looping:
 
 * **Probability notation (`Cslib.Probability`, `Cslib.ProbComp`)**: exact `Pr[e]` pure/bind normal
   forms, event-probability normalization (`Pr[μ, ∅]`, `Pr[μ, Set.univ]`), and `scoped grind` rules
-  reusing `PMF.toReal_apply_le_one`, `PMF.toOuterMeasure_toReal_le_one`,
-  `PMF.toOuterMeasure_toReal_mono`, and `PMF.toOuterMeasure_toReal_add_compl`.
+  reusing `PMF.toReal_apply_le_one`, `PMF.toOuterMeasure_ne_top`,
+  `PMF.toOuterMeasure_toReal_le_one`, `PMF.toOuterMeasure_toReal_mono`, and
+  `PMF.toOuterMeasure_toReal_add_compl`.
 * **Identical-until-bad (`Cslib.OracleComp`, `Cslib.ProbOracleComp`)**: `scoped grind_pattern`
   registrations for `IdenticalUntilBad` symmetry, bad-event equality, two-sided difference bounds
   (`abs_sub_le`, covering `Pr[·]`), and `CloseTo` lifts, plus `withBadFlag` `ro_simps` rules.
-* **Random oracles (`Cslib.RandomOracle`)**: cache lookup/insert/freshness rules (`ofList`,
-  `answer`, `memoize`), immediate query idempotence (`answer_repeat`), and query-bounded cache
-  length bounds (`length_le_of_mem_support_run_memoize`).
-* **Random permutations (`Cslib.RandomPermutation`)**: forward/inverse cancellation and
-  injectivity (`evalPerm`), bidirectional cache lookups (`cachedAnswer`, `invLookup`), fresh-answer
-  and domain/range cardinality bounds, and per-step cache-growth bounds.
+* **Random oracles (`Cslib.RandomOracle`)**: cache lookup/insert rules (`ofList`, `answer`,
+  `memoize`) and query-bounded cache length bounds (`length_le_of_mem_support_run_memoize`).
+* **Random permutations (`Cslib.RandomPermutation`)**: forward/inverse evaluation and cancellation
+  via `evalPerm_forward`/`evalPerm_inverse` + `Equiv` simp/grind rules, bidirectional cache lookups
+  (`cachedAnswer`, `invLookup`), fresh-answer and domain/range cardinality bounds, and per-step
+  cache-growth bounds.
 
 ## Main results
 
 * `Cslib.Probability.probability_pure_true`, `Cslib.Probability.probability_pure_false`,
   `Cslib.Probability.PMF.probability_pure_true`, `Cslib.Probability.PMF.probability_pure_false`,
-  `Cslib.Probability.PMF.probability_pure`, `Cslib.Probability.PMF.probability_event_empty`,
-  `Cslib.Probability.PMF.probability_event_univ`, `Cslib.ProbComp.probability_pure_bind`,
-  `Cslib.ProbComp.probability_bind_assoc`, `Cslib.ProbComp.probability_bind_pure`:
-  `Pr[·]` pure, event, and monad-law normal forms.
+  `Cslib.Probability.PMF.probability_event_empty`, `Cslib.Probability.PMF.probability_event_univ`,
+  `Cslib.ProbComp.probability_pure_bind`, `Cslib.ProbComp.probability_bind_assoc`,
+  `Cslib.ProbComp.probability_bind_pure`: `Pr[·]` pure, event, and monad-law normal forms.
 * `Cslib.OracleComp.IdenticalUntilBad.probability_bad_eq`,
   `Cslib.ProbOracleComp.IdenticalUntilBad.probability_bad_eq`: real-valued bad-event probability
   equality under identical-until-bad handlers.
 * `Cslib.RandomOracle.ofList_cons_self`, `Cslib.RandomOracle.ofList_cons_of_ne`,
-  `Cslib.RandomOracle.ofList_eq_none_of_forall_ne`, `Cslib.RandomOracle.answer_update_self`,
-  `Cslib.RandomOracle.answer_ofList_cons_self`, `Cslib.RandomOracle.answer_repeat`,
+  `Cslib.RandomOracle.answer_update_self`, `Cslib.RandomOracle.answer_ofList_cons_self`,
   `Cslib.RandomOracle.memoize_cons_self`, `Cslib.RandomOracle.memoize_nil`,
-  `Cslib.RandomOracle.length_le_of_mem_support_run_memoize`: random-oracle lookup, freshness,
-  idempotence, and cache-growth lemmas.
-* `Cslib.RandomPermutation.evalPerm_forward_inverse`,
-  `Cslib.RandomPermutation.evalPerm_inverse_forward`,
-  `Cslib.RandomPermutation.evalPerm_forward_inj`,
-  `Cslib.RandomPermutation.evalPerm_inverse_inj`,
-  `Cslib.RandomPermutation.cachedAnswer_forward`,
-  `Cslib.RandomPermutation.cachedAnswer_inverse`,
-  `Cslib.RandomPermutation.cachedAnswer_nil`,
+  `Cslib.RandomOracle.length_le_of_mem_support_run_memoize`: random-oracle lookup, insert, and
+  cache-growth lemmas.
+* `Cslib.RandomPermutation.cachedAnswer_nil`,
   `Cslib.RandomPermutation.invLookup_cons_self`,
   `Cslib.RandomPermutation.invLookup_cons_of_ne`,
-  `Cslib.RandomPermutation.freshAnswers_forward`,
-  `Cslib.RandomPermutation.freshAnswers_inverse`,
   `Cslib.RandomPermutation.unusedDomain_nil`,
   `Cslib.RandomPermutation.unusedRange_nil`,
   `Cslib.RandomPermutation.freshAnswers_nil`,
@@ -75,7 +66,7 @@ with `pmf_norm` and `runWith_norm` without overlapping or looping:
   `Cslib.RandomPermutation.card_freshAnswers_le`,
   `Cslib.RandomPermutation.length_le_of_mem_support_answer`,
   `Cslib.RandomPermutation.length_le_of_mem_support_forgetfulAnswer`: bidirectional permutation
-  cancellation, injectivity, lookup, domain-size, and cache-growth laws.
+  lookup, domain-size, and cache-growth laws.
 -/
 
 public section
@@ -107,12 +98,6 @@ namespace PMF
 @[ro_simps, scoped grind =] theorem probability_pure_false :
     Pr[(_root_.PMF.pure false : _root_.PMF Bool)] = 0 := by
   simp
-
-/-- The point mass at `b : Bool` succeeds with probability `1` if `b` is `true` and `0`
-otherwise. -/
-theorem probability_pure (b : Bool) :
-    Pr[(_root_.PMF.pure b : _root_.PMF Bool)] = if b then 1 else 0 := by
-  cases b <;> simp
 
 /-- The empty event has probability `0`. -/
 @[ro_simps, scoped grind =] theorem probability_event_empty {α : Type*} (μ : _root_.PMF α) :
@@ -160,6 +145,7 @@ attribute [scoped grind =]
 
 scoped grind_pattern ENNReal.toReal_nonneg => ENNReal.toReal a
 scoped grind_pattern PMF.toReal_apply_le_one => (μ a).toReal
+scoped grind_pattern PMF.toOuterMeasure_ne_top => p.toOuterMeasure event
 scoped grind_pattern PMF.toOuterMeasure_toReal_le_one => Pr[μ, s]
 scoped grind_pattern PMF.toOuterMeasure_toReal_mono => Pr[μ, s], Pr[μ, t]
 
@@ -200,7 +186,7 @@ theorem probability_bad_eq (h : ProbOracleComp.IdenticalUntilBad first second ba
 
 end Cslib.ProbOracleComp.IdenticalUntilBad
 
-/-! ### Random oracle lookup, insert, freshness, idempotence, and cache-growth laws -/
+/-! ### Random oracle lookup, insert, and cache-growth laws -/
 
 namespace Cslib.RandomOracle
 
@@ -223,14 +209,6 @@ variable {Query Value : Type u} [BEq Query] [LawfulBEq Query]
     {q q' : Query} (v : Value) (h : q' ≠ q) :
     ofList ((q, v) :: cache) q' = ofList cache q' := by
   simp [ofList, List.lookup_cons, beq_eq_false_iff_ne.mpr h]
-
-/-- Freshness: a key not appearing as the first component of any cache entry maps to `none`. -/
-theorem ofList_eq_none_of_forall_ne {cache : List (Query × Value)} {q : Query}
-    (h : ∀ e ∈ cache, e.1 ≠ q) :
-    ofList cache q = none := by
-  rw [ofList, List.lookup_eq_none_iff]
-  intro p hp
-  exact bne_iff_ne.mpr (h p hp).symm
 
 /-- Answering a query at a key just prepended to `ofList cache` returns the stored value without
 modifying the cache. -/
@@ -259,7 +237,7 @@ omit [LawfulBEq Query] in
 
 end LookupAndInsert
 
-section AnswerIdempotence
+section AnswerAndBounds
 
 variable {Query : Type u} {Response : Query → Type u}
 
@@ -271,25 +249,6 @@ deterministically without changing the cache. -/
     answer distribution q (Function.update cache q (some v)) =
       PMF.pure (v, Function.update cache q (some v)) :=
   answer_of_some distribution _ q v (Function.update_self q (some v) cache)
-
-/-- Idempotence of `RandomOracle.answer`: two consecutive calls at the same query `q` return the
-same answer and draw fresh randomness at most once. -/
-theorem answer_repeat [DecidableEq Query]
-    (distribution : (q : Query) → PMF (Response q)) (q : Query) (cache : Cache Response) :
-    (do
-      let (first, cache') ← answer distribution q cache
-      let (second, cache'') ← answer distribution q cache'
-      pure ((first, second), cache'')) =
-    (do
-      let (value, cache') ← answer distribution q cache
-      pure ((value, value), cache')) := by
-  cases h : cache q with
-  | some v =>
-    simp [answer_of_some distribution cache q v h, pmf_norm]
-  | none =>
-    simp only [answer_of_none distribution cache q h, pmf_norm]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun v _ => ?_
-    simp [answer_update_self, pmf_norm]
 
 /-- A `Q`-query-bounded program running against `memoize distribution` increases the list-cache
 length by at most `Q`. -/
@@ -305,11 +264,11 @@ theorem length_le_of_mem_support_run_memoize {Value α : Type u} [BEq Query]
     (OracleComp.QueriesSatisfy.of_forall (fun _ => Nat.le_refl 0) program)
     cache cache' result h).1
 
-end AnswerIdempotence
+end AnswerAndBounds
 
 end Cslib.RandomOracle
 
-/-! ### Random permutation injectivity, lookup, domain-size, and cache-growth laws -/
+/-! ### Random permutation lookup, domain-size, and cache-growth laws -/
 
 namespace Cslib.RandomPermutation
 
@@ -317,29 +276,7 @@ open Cslib.Probability
 
 section BasicLaws
 
-variable {α : Type}
-
-/-- Forward evaluation cancels inverse evaluation of a permutation. -/
-@[scoped grind =] theorem evalPerm_forward_inverse (π : Equiv.Perm α) (y : α) :
-    evalPerm π (.forward (evalPerm π (.inverse y))) = y :=
-  π.apply_symm_apply y
-
-/-- Inverse evaluation cancels forward evaluation of a permutation. -/
-@[scoped grind =] theorem evalPerm_inverse_forward (π : Equiv.Perm α) (x : α) :
-    evalPerm π (.inverse (evalPerm π (.forward x))) = x :=
-  π.symm_apply_apply x
-
-/-- Forward evaluation of a permutation is injective. -/
-@[scoped grind =] theorem evalPerm_forward_inj (π : Equiv.Perm α) (x₁ x₂ : α) :
-    evalPerm π (.forward x₁) = evalPerm π (.forward x₂) ↔ x₁ = x₂ :=
-  π.injective.eq_iff
-
-/-- Inverse evaluation of a permutation is injective. -/
-@[scoped grind =] theorem evalPerm_inverse_inj (π : Equiv.Perm α) (y₁ y₂ : α) :
-    evalPerm π (.inverse y₁) = evalPerm π (.inverse y₂) ↔ y₁ = y₂ :=
-  π.symm.injective.eq_iff
-
-variable [DecidableEq α]
+variable {α : Type} [DecidableEq α]
 
 /-- `cachedAnswer` on a forward query is forward list lookup. -/
 @[ro_simps, scoped grind =] theorem cachedAnswer_forward (cache : Cache α) (x : α) :
@@ -446,9 +383,7 @@ attribute [ro_simps]
   Cslib.ProbOracleComp.identicalUntilBad_iff
   Cslib.RandomOracle.ofList_nil
   Cslib.RandomOracle.complete_empty
-  Cslib.RandomOracle.answer_of_some
   Cslib.RandomOracle.answer_of_none
-  Cslib.memoize_of_some
   Cslib.memoize_of_none
   Cslib.ProbComp.eval_memoize
   Cslib.RandomPermutation.evalPerm_forward
@@ -468,8 +403,6 @@ attribute [ro_simps]
   Cslib.RandomPermutation.mem_extPerms_iff
   Cslib.RandomPermutation.extPerms_nil
   Cslib.RandomPermutation.complete_nil
-  Cslib.RandomPermutation.answer_of_cachedAnswer_eq_some
-  Cslib.RandomPermutation.forgetfulAnswer_of_cachedAnswer_eq_some
   Equiv.apply_symm_apply
   Equiv.symm_apply_apply
   Equiv.apply_eq_iff_eq
@@ -543,6 +476,9 @@ namespace Cslib.RandomPermutation
 attribute [scoped grind =]
   evalPerm_forward
   evalPerm_inverse
+  Equiv.apply_symm_apply
+  Equiv.symm_apply_apply
+  Equiv.apply_eq_iff_eq
   PermQuery.ofBoolProd_false
   PermQuery.ofBoolProd_true
   PermQuery.equivBoolProd_forward

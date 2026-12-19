@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Automation
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.PMF.EventCalculus
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
@@ -450,12 +451,10 @@ private theorem perm_digest_collision_prob
     simp [prog, Probability.PMF.monad_bind_eq_bind, OracleComp.interpret_bind,
       OracleComp.interpret_query, evalPerm_forward]
   have h1lt : 1 < Fintype.card State := Fintype.one_lt_card_iff.mpr ⟨x₀, x₁, hne⟩
-  have hunused0 : unusedRange ([] : Cache State) = Finset.univ := by
-    ext y; simp [unusedRange, invLookup]
   have hunused1 (y₀ : State) : unusedRange [(x₀, y₀)] = Finset.univ.erase y₀ := by
     ext y; by_cases hy : y = y₀ <;> simp [unusedRange, invLookup, hy]
   have hne0 : (freshAnswers ([] : Cache State) (.forward x₀)).Nonempty := by
-    simp [freshAnswers, hunused0]
+    simp only [ro_simps, Finset.univ_nonempty]
   have hne1 (y₀ : State) : (freshAnswers [(x₀, y₀)] (.forward x₁)).Nonempty := by
     refine Finset.card_pos.mp ?_
     rw [freshAnswers, hunused1, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]

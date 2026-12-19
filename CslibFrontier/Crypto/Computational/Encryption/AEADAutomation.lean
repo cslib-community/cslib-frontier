@@ -38,15 +38,10 @@ symmetric ciphers, adaptive and one-time IND-CPA, ciphertext integrity, plaintex
 * `Cslib.Crypto.SymmetricCipher.CiphertextLength.le`,
   `Cslib.Crypto.SymmetricCipher.CiphertextLengthLE.mono`: monotonicity bridges for ciphertext
   length bounds.
-* `Cslib.Crypto.SymmetricCipher.authenticatedEncryption_iff`,
-  `Cslib.Crypto.SymmetricCipher.oneTimeAuthenticatedEncryption_iff`: conjunction normal forms for
-  multi-query and one-time authenticated encryption.
 * `Cslib.Crypto.blockPairValid_iff`, `Cslib.Crypto.blockPairValid_self`,
   `Cslib.Crypto.symmetricCPAReplyOn_encProd`, `Cslib.Crypto.symmetricCPAReplyOn_of_invalid`:
   pair-framing and admissibility normal forms for `symmetricCPAReplyOn`.
 * `Cslib.Crypto.encryptThenMAC_decrypt_pair`,
-  `Cslib.Crypto.encryptThenMAC_decrypt_of_valid`,
-  `Cslib.Crypto.encryptThenMAC_decrypt_of_verify_false`,
   `Cslib.Crypto.encryptThenMAC_decrypt_of_unframed`,
   `Cslib.Crypto.encryptThenMAC_ctSpace_pair`: framed decryption and ciphertext-space normal forms
   for `encryptThenMAC`.
@@ -169,25 +164,6 @@ theorem encryptThenMAC_decrypt_pair (E : SymmetricCipher) (M : MACScheme)
       if (c.length == M.msgLen n) && M.verify km c tag then E.decrypt n ke c else none := by
   simp only [encryptThenMAC, undelimit_encProd_encBits, dropDelimited_encProd_encBits,
     beq_self_eq_true, Bool.true_and]
-
-/-- Framed `encryptThenMAC` decryption succeeds and returns `E.decrypt n ke c` whenever `c` has
-length `M.msgLen n` and `M.verify km c tag = true`. -/
-theorem encryptThenMAC_decrypt_of_valid (E : SymmetricCipher) (M : MACScheme)
-    (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n)) {n : ℕ} {ke km c tag : List Bool}
-    (hc : c.length = M.msgLen n) (hver : M.verify km c tag = true) :
-    (encryptThenMAC E M hctLen).decrypt n (encProd encBits encBits (ke, km))
-        (encProd encBits encBits (c, tag)) =
-      E.decrypt n ke c := by
-  simp only [encryptThenMAC_decrypt_pair, hc, beq_self_eq_true, hver, Bool.and_self, ↓reduceIte]
-
-/-- Framed `encryptThenMAC` decryption rejects whenever MAC verification returns `false`. -/
-theorem encryptThenMAC_decrypt_of_verify_false (E : SymmetricCipher) (M : MACScheme)
-    (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n)) {n : ℕ} {ke km c tag : List Bool}
-    (hver : M.verify km c tag = false) :
-    (encryptThenMAC E M hctLen).decrypt n (encProd encBits encBits (ke, km))
-        (encProd encBits encBits (c, tag)) =
-      none := by
-  simp only [encryptThenMAC_decrypt_pair, hver, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
 
 /-- `encryptThenMAC` decryption rejects any ciphertext that is not canonically pair-framed. -/
 @[aead_simps]
@@ -358,9 +334,9 @@ scoped grind_pattern _root_.Cslib.Crypto.otpLinearHashCipher_oneTimeINDCPA =>
 /-! #### Query-Budget Preservation Patterns -/
 
 scoped grind_pattern isEncryptionQueryBounded_of_isQueryBounded =>
-  IsEncryptionQueryBounded program Q
+  program.IsQueryBounded Q
 scoped grind_pattern isDecryptionQueryBounded_of_isQueryBounded =>
-  IsDecryptionQueryBounded program Q
+  program.IsQueryBounded Q
 scoped grind_pattern _root_.Cslib.Crypto.aeWithinQueries_of_withinQueries =>
   AEWithinQueries n (q, q) adversary
 scoped grind_pattern isQueryBounded_ccaToCPAAdversary_of_isEncryptionQueryBounded =>

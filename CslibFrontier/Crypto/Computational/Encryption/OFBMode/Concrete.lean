@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.OFBMode
 public import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Computational.Encryption.AEADAutomation
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.BitString.List.ZipWith
@@ -419,8 +420,7 @@ private theorem eval_symmetricCPAGameOn_constZero {n : ℕ} (hn : 1 ≤ n) (b : 
   rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure b)]
   simp only [symmetricCPAGameOn, ofbWordSingleBlockAdversary, ProbComp.eval_bind,
     BitString.eval_sampleList, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, symmetricCPAReplyOn, undelimit_encProd_encBits,
-    dropDelimited_encProd_encBits, hvalid, ↓reduceIte, ProbOracleComp.run_pure,
+    ProbOracleComp.run_query, aead_simps, hvalid, ↓reduceIte, ProbOracleComp.run_pure,
     ProbComp.eval_pure]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   have hklen : k.length = n := BitString.length_of_mem_support_uniformList hk
@@ -533,8 +533,7 @@ private theorem eval_symmetricCPAGameOn_xorWordFamily {n : ℕ} (hn : 1 ≤ n) (
   rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure (!b))]
   simp only [symmetricCPAGameOn, ofbWordTwoBlockInvolutionAdversary, ProbComp.eval_bind,
     BitString.eval_sampleList, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, symmetricCPAReplyOn, undelimit_encProd_encBits,
-    dropDelimited_encProd_encBits, hvalid, ↓reduceIte, ProbOracleComp.run_pure,
+    ProbOracleComp.run_query, aead_simps, hvalid, ↓reduceIte, ProbOracleComp.run_pure,
     ProbComp.eval_pure]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   have hklen : k.length = n := BitString.length_of_mem_support_uniformList hk
