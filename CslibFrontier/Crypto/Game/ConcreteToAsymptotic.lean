@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Models.AIROM
 public import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete-to-Asymptotic Functor and Negligible Error-Surface Algebra
@@ -60,15 +57,11 @@ repeated `PolynomiallyBounded` and `Negligible` boilerplate.
   `Cslib.Crypto.Game.Indistinguishable.of_concretePolyReduction_timeAndQueryBounded`,
   `Cslib.Crypto.Game.Indistinguishable.of_concreteTwoPolyReduction_queryBounded`: direct lifts of
   `c * Q^d * Adv_source + num / 2^(a * n + b)` bounds.
-* `Cslib.Crypto.Game.negligible_airom_roPreimage`, `Cslib.Crypto.Game.negligible_airom_roInvert`,
-  `Cslib.Crypto.Game.negligible_airom_distinguish`: asymptotic `Negligible` lifts for `AI-ROM`
-  preimage search, OWF inversion, and distinguishing games under polynomially bounded `(S, T)`.
 
 ## References
 
 This error-surface algebra and functorial concrete-to-asymptotic lifting layer is original
-infrastructure built over `CslibFrontier.Crypto.Game.Concrete` and
-`CslibFrontier.Crypto.Models.AIROM`.
+infrastructure built over `CslibFrontier.Crypto.Game.Concrete`.
 -/
 
 public section
@@ -108,6 +101,16 @@ theorem PolyTimeAndQueries.snd {r : ℕ → ℕ × ℕ} (h : PolyTimeAndQueries 
     PolynomiallyBounded (fun n => (r n).2) :=
   h.2
 
+/-- Specializing a two-variable polynomial bound at second argument `0` is polynomially bounded. -/
+private theorem polynomiallyBounded_eval_zero {f : ℕ → ℕ → ℕ}
+    (hf : PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry f)) :
+    PolynomiallyBounded (fun n => f n 0) := by
+  obtain ⟨c, d, hle⟩ := hf.exists_le
+  have hpoly : PolynomiallyBounded (fun n => c * (n + 1) ^ d) :=
+    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow d)
+  obtain ⟨e, he⟩ := hpoly
+  exact ⟨e, he.mono fun n hn => le_trans (by simpa using hle (n, 0)) hn⟩
+
 /-- Every `IsOraclePPT` adversary admits a global `PolyTimeAndQueries` schedule certifying
 `WithinTimeAndQueries`. -/
 private theorem exists_polyTimeAndQueries_of_isOraclePPT {Operation β : Type}
@@ -118,18 +121,9 @@ private theorem exists_polyTimeAndQueries_of_isOraclePPT {Operation β : Type}
       ∀ n, WithinTimeAndQueries output n (r n) adversary := by
   obtain ⟨T₀, Q₀, hT₀, hQ₀, hcomp, hqueries⟩ :=
     isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries.mp hadversary
-  obtain ⟨ct, dt, hlet⟩ := hT₀.exists_le
-  obtain ⟨cq, dq, hleq⟩ := hQ₀.exists_le
-  let T : ℕ → ℕ := fun n => ct * (n + 1) ^ dt
-  let Q : ℕ → ℕ := fun n => cq * (n + 1) ^ dq
-  have hT : PolynomiallyBounded T :=
-    (PolynomiallyBounded.const ct).mul ((PolynomiallyBounded.id.add (.const 1)).pow dt)
-  have hQ : PolynomiallyBounded Q :=
-    (PolynomiallyBounded.const cq).mul ((PolynomiallyBounded.id.add (.const 1)).pow dq)
-  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, fun n => ?_⟩
-  refine ⟨withinOracleTime_iff.mpr ⟨T₀, ?_, hcomp⟩, ?_⟩
-  · simpa [T] using hlet (n, 0)
-  · exact (hqueries n []).mono (by simpa [Q] using hleq (n, 0))
+  exact ⟨fun n => (T₀ n 0, Q₀ n 0),
+    ⟨polynomiallyBounded_eval_zero hT₀, polynomiallyBounded_eval_zero hQ₀⟩,
+    fun n => ⟨withinOracleTime_iff.mpr ⟨T₀, le_rfl, hcomp⟩, hqueries n []⟩⟩
 
 /-- Every `IsOraclePPT` adversary admits a global `PolynomiallyBounded` query schedule certifying
 `WithinQueries`. -/
@@ -523,27 +517,26 @@ theorem toAsymptotic_real {Adversary Resource : Type*}
     Indistinguishable game (fun _ _ => PMF.pure false) Admissible :=
   toAsymptotic e (fun n r adv hw => NNReal.coe_le_coe.mp (hbound n r adv hw)) hsched
 
-/-- One-shot query-bounded lift for `SuccWithin` against `IsOraclePPT`. -/
+/-- One-shot query-bounded lift for `SuccWithin` with a certified `ErrorSurface` against
+`IsOraclePPT`. -/
 theorem toAsymptotic_queryBounded {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool}
     {game : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
-    {ε : ℕ → ℕ → ℝ≥0}
-    (h : SuccWithin game WithinQueries ε)
-    (hneg : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible (fun n => ε n (Q n))) :
+    (e : ErrorSurface PolynomiallyBounded)
+    (h : SuccWithin game WithinQueries e.bound) :
     Indistinguishable game (fun _ _ => PMF.pure false) (IsOraclePPT output) :=
-  Indistinguishable.of_succProbability_queryBounded ε h hneg
+  Indistinguishable.of_succProbability_queryBounded e.bound h e.negligible
 
-/-- One-shot `(t, q)`-bounded lift for `SuccWithin` against `IsOraclePPT`. -/
+/-- One-shot `(t, q)`-bounded lift for `SuccWithin` with a certified `ErrorSurface` against
+`IsOraclePPT`. -/
 theorem toAsymptotic_timeAndQueryBounded {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool}
     {game : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (h : SuccWithin game (WithinTimeAndQueries output) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
+    (e : ErrorSurface PolyTimeAndQueries)
+    (h : SuccWithin game (WithinTimeAndQueries output) e.bound) :
     Indistinguishable game (fun _ _ => PMF.pure false) (IsOraclePPT output) :=
-  Indistinguishable.of_timeAndQueryBounded ε
-    ((indistinguishableWithin_pure_false_iff game (WithinTimeAndQueries output) ε).mpr h) hneg
+  IndistinguishableWithin.toAsymptotic_timeAndQueryBounded e
+    ((indistinguishableWithin_pure_false_iff game (WithinTimeAndQueries output) e.bound).mpr h)
 
 end SuccWithin
 
@@ -897,117 +890,5 @@ theorem Indistinguishable.of_concreteTwoPolyReduction_queryBounded
       err := ErrorSurface.ofPolyNumDivTwoPow num hnum a b ha
       bound := hbound }
     hsource₁ hsource₂
-
-/-! ### Asymptotic `AI-ROM` Concrete-to-Asymptotic Bridges -/
-
-/-- **Asymptotic `AI-ROM` Random-Target Preimage Security.** Any family of `(S n, T n)`-`AI-ROM`
-adversaries with polynomially bounded advice `S` and online queries `T` has negligible success
-probability in `AIROM.roPreimageGame` whenever `2 ^ n ≤ |R n|`. -/
-theorem negligible_airom_roPreimage
-    {D R : ℕ → Type} [∀ n, Fintype (D n)] [∀ n, DecidableEq (D n)]
-    [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
-    {S T : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
-    (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
-    (A : ∀ n, AIROM.AIROMAdversary (D n) (R n) (S n) (R n) (D n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
-    Negligible (fun n => succProbability (AIROM.roPreimageGame (A n))) := by
-  let P : ℕ → ℕ := fun n => (S n + (n + 1)) * (T n + 1)
-  have hP_poly : PolynomiallyBounded P :=
-    (hS.add (PolynomiallyBounded.id.add (.const 1))).mul (hT.add (.const 1))
-  have hle : ∀ n, (succProbability (AIROM.roPreimageGame (A n)) : ℝ) ≤
-      (2 : ℝ) * (((P n + T n + 1 : ℕ) : ℝ) / ((2 : ℝ) ^ n)) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    intro n
-    have hP_pos : 1 ≤ P n := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-    have hslack : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
-    have h := AIROM.airom_roPreimage_le (A n) (hA n) hP_pos hslack
-    have hexp : Real.exp (Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-        ((T n + 1 : ℕ) : ℝ) / (P n : ℝ)) = 2 := by
-      have hP_eq : (P n : ℝ) = ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) := by
-        dsimp only [P]; push_cast; ring
-      have hP_ne : (P n : ℝ) ≠ 0 := by positivity
-      rw [mul_assoc, ← hP_eq, mul_div_cancel_right₀ _ hP_ne, Real.exp_log two_pos]
-    have hcardR' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hcardR n
-    have hrpow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ) ^ (n + 1))⁻¹ := by
-      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
-    rw [hexp, hrpow] at h
-    refine h.trans (add_le_add ?_ le_rfl)
-    gcongr
-  negligible using hle
-
-/-- **Asymptotic `AI-ROM` OWF Inversion Security.** Any family of `(S n, T n)`-`AI-ROM` adversaries
-with polynomially bounded advice `S` and online queries `T` has negligible inversion probability in
-`AIROM.roInvertGame` whenever `2 ^ n ≤ |D n|` and `2 ^ n ≤ |R n|`. -/
-theorem negligible_airom_roInvert
-    {D R : ℕ → Type} [∀ n, Fintype (D n)] [∀ n, Nonempty (D n)] [∀ n, DecidableEq (D n)]
-    [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
-    {S T : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
-    (hcardD : ∀ n, 2 ^ n ≤ Fintype.card (D n))
-    (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
-    (A : ∀ n, AIROM.AIROMAdversary (D n) (R n) (S n) (R n) (D n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
-    Negligible (fun n => succProbability (AIROM.roInvertGame (A n))) := by
-  let P : ℕ → ℕ := fun n => (S n + (n + 1)) * (T n + 2)
-  have hP_poly : PolynomiallyBounded P :=
-    (hS.add (PolynomiallyBounded.id.add (.const 1))).mul (hT.add (.const 2))
-  have hle : ∀ n, (succProbability (AIROM.roInvertGame (A n)) : ℝ) ≤
-      (4 : ℝ) * (((P n + T n + 1 : ℕ) : ℝ) / ((2 : ℝ) ^ n)) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    intro n
-    have hP_pos : 1 ≤ P n := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-    have hslack : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
-    have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 2 : ℕ) : ℝ) ≤ (P n : ℝ) := by
-      dsimp only [P]; push_cast; linarith
-    have h := AIROM.airom_roInvert_le_two (A n) (hA n) hP_pos hslack hregime
-    have hcardD' : (2 : ℝ) ^ n ≤ (Fintype.card (D n) : ℝ) := by exact_mod_cast hcardD n
-    have hcardR' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hcardR n
-    have hrpow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ) ^ (n + 1))⁻¹ := by
-      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
-    rw [hrpow] at h
-    have hD : ((P n + T n + 1 : ℕ) : ℝ) / (Fintype.card (D n) : ℝ) ≤
-        ((P n + T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
-    have hR : ((P n + T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ) ≤
-        ((P n + T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
-    linarith
-  negligible using hle
-
-/-- **Asymptotic `AI-ROM` Distinguishing Bridge.** Lifting `AIROM.airom_to_bfrom_distinguish` via
-`ErrorSurface.airomPresample`: if `S, T_exp` are polynomially bounded, `P` is superpolynomial with
-`1 ≤ P n`, and the `(P n, T n)`-`BF-ROM` distinguishing advantage between `exp₀ n` and `exp₁ n` is
-negligible, then any `(S n, T n)`-`AI-ROM` adversary has negligible distinguishing advantage. -/
-theorem negligible_airom_distinguish
-    {D R γ α : ℕ → Type} [∀ n, Fintype (D n)] [∀ n, DecidableEq (D n)]
-    [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
-    {S T T_exp P : ℕ → ℕ} (hS : PolynomiallyBounded S) (hTexp : PolynomiallyBounded T_exp)
-    (hP_pos : ∀ n, 1 ≤ P n) (hP_neg : Negligible (fun n => ((P n : ℝ≥0))⁻¹))
-    (exp₀ exp₁ : ∀ n, (γ n → ProbOracleComp (fun _ : D n => R n) (α n)) →
-      ProbOracleComp (fun _ : D n => R n) Bool)
-    (hexp₀ : ∀ n (B : γ n → ProbOracleComp (fun _ : D n => R n) (α n)),
-      (∀ c, (B c).IsQueryBounded (T n)) → (exp₀ n B).IsQueryBounded (T_exp n))
-    (hexp₁ : ∀ n (B : γ n → ProbOracleComp (fun _ : D n => R n) (α n)),
-      (∀ c, (B c).IsQueryBounded (T n)) → (exp₁ n B).IsQueryBounded (T_exp n))
-    (hbf : Negligible (fun n => AIROM.bfromMaxAdvantage (D n) (R n) (P n) (T n) (exp₀ n) (exp₁ n)))
-    (A : ∀ n, AIROM.AIROMAdversary (D n) (R n) (S n) (γ n) (α n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
-    Negligible (fun n => advantage (AIROM.airomGame (exp₀ n) (A n))
-      (AIROM.airomGame (exp₁ n) (A n))) := by
-  let c : ℝ≥0 := Real.toNNReal (2 * Real.log 2)
-  let surf := ErrorSurface.airomPresample c (fun n => n + 1) P
-    (PolynomiallyBounded.id.add (.const 1)) (PolynomiallyLowerBounded.id.add_right _) hP_neg
-  have hsurf : Negligible (fun n => surf.bound n (S n, T_exp n)) :=
-    surf.negligible (fun n => (S n, T_exp n)) ⟨hS, hTexp⟩
-  refine negligible_of_le (hbf.add hsurf) fun n => ?_
-  rw [← NNReal.coe_le_coe]
-  have hslack : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
-  have h := AIROM.airom_to_bfrom_distinguish (exp₀ n) (exp₁ n) (hexp₀ n) (hexp₁ n)
-    (A n) (hA n) (hP_pos n) hslack
-  have hc_eq : (c : ℝ) = 2 * Real.log 2 :=
-    Real.coe_toNNReal _ (mul_nonneg zero_le_two (Real.log_nonneg (by norm_num)))
-  have hrpow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
-  refine h.trans_eq ?_
-  simp only [Pi.add_apply, surf, ErrorSurface.airomPresample_bound, NNReal.coe_add, NNReal.coe_mul,
-    NNReal.coe_div, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, hc_eq,
-    hrpow]
-  push_cast
-  ring
 
 end Cslib.Crypto.Game

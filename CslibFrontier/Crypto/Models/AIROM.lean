@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+import CslibFrontier.Crypto.Game.ConcreteToAsymptotic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -42,6 +45,9 @@ zero-query full-table preprocessing attack when advice suffices to store the loo
   inversion upper bounds.
 * `Cslib.Crypto.AIROM.succProbability_roInvertGame_fullTable`: zero-query full-table break with
   inversion probability `1`.
+* `Cslib.Crypto.AIROM.negligible_airom_roPreimage`, `Cslib.Crypto.AIROM.negligible_airom_roInvert`,
+  `Cslib.Crypto.AIROM.negligible_airom_distinguish`: asymptotic `Negligible` lifts for `AI-ROM`
+  preimage search, OWF inversion, and distinguishing games under polynomially bounded `(S, T)`.
 
 ## References
 
@@ -56,24 +62,6 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
-
-private theorem uniformOfFintype_toReal' {α : Type} [Fintype α] [Nonempty α] (a : α) :
-    (PMF.uniformOfFintype α a).toReal = (Fintype.card α : ℝ)⁻¹ := by
-  simp [PMF.uniformOfFintype_apply]
-
-private theorem abs_sub_prob_le_one' (p₁ p₂ : ProbComp Bool) : |Pr[p₁] - Pr[p₂]| ≤ 1 :=
-  abs_le.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := ProbComp.eval p₁ true),
-      Probability.PMF.toReal_apply_le_one (ProbComp.eval p₂) true],
-    by linarith [ENNReal.toReal_nonneg (a := ProbComp.eval p₂ true),
-      Probability.PMF.toReal_apply_le_one (ProbComp.eval p₁) true]⟩
-
-private theorem exp_log_two_mul_div_le_two' {a b : ℝ} (hb : 0 < b) (hab : a ≤ b) :
-    Real.exp (Real.log 2 * a / b) ≤ 2 := by
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  calc Real.exp (Real.log 2 * a / b)
-      ≤ Real.exp (Real.log 2) :=
-        Real.exp_le_exp.mpr ((div_le_iff₀ hb).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
 
 /-! ### Application: Random-Target Preimage Search and OWF Inversion in `BF-ROM` and `AI-ROM` -/
 
@@ -202,10 +190,15 @@ theorem pointUpdate_sensitivity_le {D R : Type} [Fintype D] [DecidableEq D]
             Pr[ProbOracleComp.run (cont (H q)) fun d => pure (H d)]| :=
         Finset.sum_congr rfl fun x _ => by rw [prob_run_query_inr, prob_run_query_inr]
       rw [heq, ← Finset.add_sum_erase _ _ (Finset.mem_univ q)]
-      have hq_le := abs_sub_prob_le_one'
-        (ProbOracleComp.run (cont (Function.update H q y q))
-          fun d => pure (Function.update H q y d))
-        (ProbOracleComp.run (cont (H q)) fun d => pure (H d))
+      have hq_le : |Pr[ProbOracleComp.run (cont (Function.update H q y q))
+            fun d => pure (Function.update H q y d)] -
+          Pr[ProbOracleComp.run (cont (H q)) fun d => pure (H d)]| ≤ 1 := by
+        simpa only [Game.coe_advantage, Game.coe_succProbability] using
+          (show (Game.advantage
+              (ProbComp.eval (ProbOracleComp.run (cont (Function.update H q y q))
+                fun d => pure (Function.update H q y d)))
+              (ProbComp.eval (ProbOracleComp.run (cont (H q)) fun d => pure (H d))) : ℝ) ≤ 1 by
+            exact_mod_cast Game.advantage_le_one _ _)
       have hrest :
           ∑ x ∈ Finset.univ.erase q,
             |Pr[ProbOracleComp.run (cont (Function.update H x y q))
@@ -245,7 +238,7 @@ private theorem bfrom_roPreimage_eq_avg {P : ℕ} (O : BitFixingOracle D R P)
         (Fintype.card R : ℝ)⁻¹ * ∑ y : R, Pr[(hitTargetProg y (B y)).run fun x => pure (H x)] := by
     unfold roPreimageExp hitTargetProg
     simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      uniformOfFintype_toReal']
+      Probability.PMF.uniformOfFintype_apply_toReal]
     rw [← Finset.mul_sum]
   simp_rw [hrun, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
   exact sum_mul_scalar_sum_comm (fun H => (O.toPMF H).toReal) (Fintype.card R : ℝ)⁻¹
@@ -456,7 +449,7 @@ theorem bfrom_roInvert_le [Nonempty D] {P T : ℕ} (O : BitFixingOracle D R P)
             Pr[(hitTargetProg (H x) (B (H x))).run fun q => pure (H q)] := by
       unfold roInvertExp hitTargetProg
       simp only [run_bind, run_sample, run_query, pure_bind, ProbComp.probability_bind,
-        ProbComp.eval_uniform, uniformOfFintype_toReal']
+        ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
       rw [← Finset.mul_sum]
     simp_rw [hrun]
     exact sum_mul_scalar_sum_comm (fun H => (O.toPMF H).toReal) (Fintype.card D : ℝ)⁻¹
@@ -489,7 +482,7 @@ theorem bfrom_roInvert_le [Nonempty D] {P T : ℕ} (O : BitFixingOracle D R P)
         Pr[ν.bind fun H => ProbComp.eval ((hitTargetProg (H x) (B (H x))).run fun q => pure (H q))])
         (O.toPMF_bind_update_uniform hx).symm
       simp only [PMF.bind_bind, PMF.bind_map, Function.comp_apply, Function.update_self,
-        Probability.PMF.bind_apply_toReal, uniformOfFintype_toReal'] at hprob
+        Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal] at hprob
       have hunfixed :
           (∑ H : D → R, (O.toPMF H).toReal *
               Pr[(hitTargetProg (H x) (B (H x))).run fun q => pure (H q)]) =
@@ -575,7 +568,7 @@ theorem airom_roPreimage_le {S T P : ℕ} (A : AIROMAdversary D R S R D) (hA : A
         (2 : ℝ) ^ (-slack) := by
   rw [roPreimageGame_eq]
   exact airom_to_bfrom_search_of_le roPreimageExp (fun _ hB => isQueryBounded_roPreimageExp hB)
-    A hA hP hslack (by positivity) fun O σ => by
+    A hA hP hslack fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_roPreimage_le O (A.online σ) (hA.online_bounded σ)
 
@@ -592,24 +585,35 @@ theorem airom_roInvert_le [Nonempty D] {S T P : ℕ} (A : AIROMAdversary D R S R
         (2 : ℝ) ^ (-slack) := by
   rw [roInvertGame_eq]
   exact airom_to_bfrom_search_of_le roInvertExp (fun _ hB => isQueryBounded_roInvertExp hB)
-    A hA hP hslack (by positivity) fun O σ => by
+    A hA hP hslack fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_roInvert_le O (A.online σ) (hA.online_bounded σ)
 
 /-- **AI-ROM OWF Inversion Bound in the Standard Regime `(S + slack) * (T + 2) ≤ P`.** -/
 theorem airom_roInvert_le_two [Nonempty D] {S T P : ℕ} (A : AIROMAdversary D R S R D)
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack)
+    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (roInvertGame A) : ℝ) ≤
       2 * (((P + T + 1 : ℕ) : ℝ) / (Fintype.card D : ℝ) +
             ((P + T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  have hP_pos : (0 : ℝ) < P := by exact_mod_cast hP
-  have hexp_le :
-      Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) / (P : ℝ)) ≤ 2 := by
-    simpa only [mul_assoc] using exp_log_two_mul_div_le_two' hP_pos hregime
-  exact (airom_roInvert_le A hA hP hslack).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp_le (by positivity)) le_rfl)
+  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (by positivity) hregime
+  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
+  have hbf : (bfromMaxSucc D R P T roInvertExp : ℝ) ≤
+      ((P + T + 1 : ℕ) : ℝ) / (Fintype.card D : ℝ) +
+        ((P + T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
+    let bound : ℝ≥0 :=
+      ((P + T + 1 : ℕ) : ℝ≥0) / (Fintype.card D : ℝ≥0) +
+        ((P + T + 1 : ℕ) : ℝ≥0) / (Fintype.card R : ℝ≥0)
+    have hle : bfromMaxSucc D R P T roInvertExp ≤ bound :=
+      bfromMaxSucc_le fun O B hB => by
+        rw [← NNReal.coe_le_coe]
+        simpa [bound] using bfrom_roInvert_le O B hB
+    simpa [bound] using NNReal.coe_le_coe.mpr hle
+  rw [roInvertGame_eq]
+  exact (airom_to_bfrom_search_two roInvertExp (fun _ hB => isQueryBounded_roInvertExp hB)
+    A hA hP hslack hregime).trans
+    (add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl)
 
 end PreimageBounds
 
@@ -678,5 +682,126 @@ theorem succProbability_roInvertGame_fullTable {D R : Type} [Fintype D] [Nonempt
     simp only [dite_eq_left hex, Classical.choose_spec hex, decide_true]
   rw [hgame]
   simp [Game.succProbability]
+
+/-! ### Asymptotic `AI-ROM` Concrete-to-Asymptotic Bridges -/
+
+private theorem negligible_of_airom_dyadic_bound {c k : ℕ} {S T : ℕ → ℕ}
+    (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
+    {g : ℕ → Game}
+    (hbound : ∀ n, (Game.succProbability (g n) : ℝ) ≤
+      (c : ℝ) * ((((S n + (n + 1)) * (T n + k) + T n + 1 : ℕ) : ℝ) / ((2 : ℝ) ^ n)) +
+        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    Negligible (fun n => Game.succProbability (g n)) := by
+  let P : ℕ → ℕ := fun n => (S n + (n + 1)) * (T n + k)
+  have hP : PolynomiallyBounded P :=
+    (hS.add (PolynomiallyBounded.id.add (.const 1))).mul (hT.add (.const k))
+  have hle : ∀ n, Game.succProbability (g n) ≤
+      (c : ℝ≥0) * (((P n + T n + 1 : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n)) +
+        ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
+    rw [← NNReal.coe_le_coe]
+    have hb := hbound n
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    simpa [P] using hb
+  negligible using hle
+
+/-- **Asymptotic `AI-ROM` Random-Target Preimage Security.** Any family of `(S n, T n)`-`AI-ROM`
+adversaries with polynomially bounded advice `S` and online queries `T` has negligible success
+probability in `roPreimageGame` whenever `2 ^ n ≤ |R n|`. -/
+theorem negligible_airom_roPreimage
+    {D R : ℕ → Type} [∀ n, Fintype (D n)] [∀ n, DecidableEq (D n)]
+    [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
+    {S T : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
+    (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
+    (A : ∀ n, AIROMAdversary (D n) (R n) (S n) (R n) (D n))
+    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    Negligible (fun n => Game.succProbability (roPreimageGame (A n))) := by
+  refine negligible_of_airom_dyadic_bound (c := 2) (k := 1) hS hT fun n => ?_
+  set P : ℕ := (S n + (n + 1)) * (T n + 1)
+  have hP_pos : 1 ≤ P := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+  have hslack : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
+  have h := airom_roPreimage_le (A n) (hA n) hP_pos hslack
+  have hexp : Real.exp (Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
+      ((T n + 1 : ℕ) : ℝ) / (P : ℝ)) = 2 := by
+    have hP_eq : (P : ℝ) = ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) := by
+      dsimp only [P]
+      push_cast
+      ring
+    have hP_ne : (P : ℝ) ≠ 0 := by positivity
+    rw [mul_assoc, ← hP_eq, mul_div_cancel_right₀ _ hP_ne, Real.exp_log two_pos]
+  have hcardR' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hcardR n
+  rw [hexp] at h
+  refine h.trans (add_le_add ?_ le_rfl)
+  push_cast
+  gcongr
+
+/-- **Asymptotic `AI-ROM` OWF Inversion Security.** Any family of `(S n, T n)`-`AI-ROM` adversaries
+with polynomially bounded advice `S` and online queries `T` has negligible inversion probability in
+`roInvertGame` whenever `2 ^ n ≤ |D n|` and `2 ^ n ≤ |R n|`. -/
+theorem negligible_airom_roInvert
+    {D R : ℕ → Type} [∀ n, Fintype (D n)] [∀ n, Nonempty (D n)] [∀ n, DecidableEq (D n)]
+    [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
+    {S T : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
+    (hcardD : ∀ n, 2 ^ n ≤ Fintype.card (D n))
+    (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
+    (A : ∀ n, AIROMAdversary (D n) (R n) (S n) (R n) (D n))
+    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    Negligible (fun n => Game.succProbability (roInvertGame (A n))) := by
+  refine negligible_of_airom_dyadic_bound (c := 4) (k := 2) hS hT fun n => ?_
+  set P : ℕ := (S n + (n + 1)) * (T n + 2)
+  have hslack : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
+  have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 2 : ℕ) : ℝ) ≤ (P : ℝ) := by
+    dsimp only [P]
+    push_cast
+    linarith
+  have h := airom_roInvert_le_two (A n) (hA n) hslack hregime
+  have hcardD' : (2 : ℝ) ^ n ≤ (Fintype.card (D n) : ℝ) := by exact_mod_cast hcardD n
+  have hcardR' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hcardR n
+  have hD : ((P + T n + 1 : ℕ) : ℝ) / (Fintype.card (D n) : ℝ) ≤
+      ((P + T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
+  have hR : ((P + T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ) ≤
+      ((P + T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
+  rw [Nat.cast_ofNat]
+  linarith
+
+/-- **Asymptotic `AI-ROM` Distinguishing Bridge.** Lifting `airom_to_bfrom_distinguish` via
+`Game.ErrorSurface.airomPresample`: if `S, T_exp` are polynomially bounded, `P` is superpolynomial
+with `1 ≤ P n`, and the `(P n, T n)`-`BF-ROM` distinguishing advantage between `exp₀ n` and `exp₁ n`
+is negligible, then any `(S n, T n)`-`AI-ROM` adversary has negligible distinguishing advantage. -/
+theorem negligible_airom_distinguish
+    {D R γ α : ℕ → Type} [∀ n, Fintype (D n)] [∀ n, DecidableEq (D n)]
+    [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
+    {S T T_exp P : ℕ → ℕ} (hS : PolynomiallyBounded S) (hTexp : PolynomiallyBounded T_exp)
+    (hP_pos : ∀ n, 1 ≤ P n) (hP_neg : Negligible (fun n => ((P n : ℝ≥0))⁻¹))
+    (exp₀ exp₁ : ∀ n, (γ n → ProbOracleComp (fun _ : D n => R n) (α n)) →
+      ProbOracleComp (fun _ : D n => R n) Bool)
+    (hexp₀ : ∀ n (B : γ n → ProbOracleComp (fun _ : D n => R n) (α n)),
+      (∀ c, (B c).IsQueryBounded (T n)) → (exp₀ n B).IsQueryBounded (T_exp n))
+    (hexp₁ : ∀ n (B : γ n → ProbOracleComp (fun _ : D n => R n) (α n)),
+      (∀ c, (B c).IsQueryBounded (T n)) → (exp₁ n B).IsQueryBounded (T_exp n))
+    (hbf : Negligible (fun n => bfromMaxAdvantage (D n) (R n) (P n) (T n) (exp₀ n) (exp₁ n)))
+    (A : ∀ n, AIROMAdversary (D n) (R n) (S n) (γ n) (α n))
+    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    Negligible (fun n => Game.advantage (airomGame (exp₀ n) (A n))
+      (airomGame (exp₁ n) (A n))) := by
+  let c : ℝ≥0 := Real.toNNReal (2 * Real.log 2)
+  let surf := Game.ErrorSurface.airomPresample c (fun n => n + 1) P
+    (PolynomiallyBounded.id.add (.const 1)) (PolynomiallyLowerBounded.id.add_right _) hP_neg
+  have hsurf : Negligible (fun n => surf.bound n (S n, T_exp n)) :=
+    surf.negligible (fun n => (S n, T_exp n)) (Game.PolyTimeAndQueries.mk hS hTexp)
+  refine negligible_of_le (hbf.add hsurf) fun n => ?_
+  rw [← NNReal.coe_le_coe]
+  have hslack : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
+  have h := airom_to_bfrom_distinguish (exp₀ n) (exp₁ n) (hexp₀ n) (hexp₁ n)
+    (A n) (hA n) (hP_pos n) hslack
+  have hc_eq : (c : ℝ) = 2 * Real.log 2 :=
+    Real.coe_toNNReal _ (mul_nonneg zero_le_two (Real.log_nonneg (by norm_num)))
+  have hrpow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
+  refine h.trans_eq ?_
+  simp only [Pi.add_apply, surf, Game.ErrorSurface.airomPresample_bound, NNReal.coe_add,
+    NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_natCast,
+    NNReal.coe_ofNat, hc_eq, hrpow]
+  push_cast
+  ring
 
 end Cslib.Crypto.AIROM
