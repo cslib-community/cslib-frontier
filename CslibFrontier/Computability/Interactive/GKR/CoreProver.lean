@@ -44,19 +44,16 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 3. **Line-restriction polynomial** (`linePolyCoeffs`, re-exported from
    `CslibFrontier.Computability.Interactive.GKR.LinePoly`): computes the `width i + 1` coefficients
    of `restrictLine y w W_i` modulo `max p 1` without division.
-4. **Core GKR prover, completeness, and total runtime bounds** (`coreHistoryReply`,
-   `coreHistoryProver`, `length_coreHistoryReply_le`,
-   `support_run_verifierWithLineCheck_coreHistoryProver_bounds`,
-   `acceptProb_verifierWithLineCheck_coreHistoryProver`,
-   `exists_polyTimeCoreProver_of_paddedWiring`,
-   `exists_polyTimeCoreProver_of_isLogSpaceUniform`): achieves exact `acceptProb = 1` against
+4. **Core completeness.** The deterministic prover achieves exact `acceptProb = 1` against
    `verifierWithLineCheck C (fun q => pure (check q)) inst` whenever `inst.modulus.Prime`,
    `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, `wiring` recognizes
-   the circuit's wiring on valid layer queries, and `check` accepts all
-   correct line equations, with native multi-tape `ComputableInOWithOutput` time and space
-   polynomial in
-   `S + |encReplyInput|` per message and total prover time polynomial in `S + |encInstance|` across
-   all rounds of the core interaction. The delegated line-equation subprotocol prover remains open
+   the circuit's wiring on valid layer queries, and `check` accepts all correct line equations.
+5. **Prover cost.** Both runtime theorems require polynomial-time wiring. The padded version
+   also requires polynomial-time depth and width functions, with `S` bounding both the natural
+   index and the circuit's `sizeBound`. The `IsLogSpaceUniform` version takes `S` equal to
+   `sizeBound`. Both certify native multi-tape time and space polynomial in
+   `S + |encReplyInput|` per message and total prover time polynomial in `S + |encInstance|`
+   over the core interaction. The delegated line-equation subprotocol prover remains open
    under #892.
 
 ## Main definitions
@@ -84,12 +81,11 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_paddedWiring`: native multi-tape
   `ComputableInOWithOutput` per-message and total-interaction `poly(S, log p, |encInstance|)`
-  runtime
-  certificates with completeness `acceptProb = 1` under polynomial-time padded wiring.
+  runtime certificates under the padded wiring, depth and width hypotheses above.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_isLogSpaceUniform`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_isLogSpaceUniform`: matching per-message and
-  total-interaction `poly(sizeBound, log p, |encInstance|)` certificates for any
-  `LayeredCircuit.IsLogSpaceUniform` circuit family.
+  total-interaction `poly(sizeBound, log p, |encInstance|)` certificates for a
+  `LayeredCircuit.IsLogSpaceUniform` family with polynomial-time wiring.
 
 ## References
 
