@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Interactive.RbrKnowledge
 public import CslibFrontier.Crypto.Protocols.Neo.InteractiveReductions
 public import CslibFrontier.Crypto.Protocols.Neo.PayPerBitAjtai
 
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Ring
 
@@ -81,16 +82,15 @@ structure PiRLCInput (q : ℕ) (C K : Type*) [CommRing K] (s nR_in d t ℓ : ℕ
   insts : Fin ℓ → CEInstance q C K s nR_in d t
 
 /-- Input relation `CE(b, L)^ℓ` for `Π_RLC` ([NguyenSetty2026], Section 4 & Section 7.4,
-pp. 21, 32): all `ℓ` instances share `u.point` and satisfy `CERel S hnF b L`. -/
+pp. 21, 32): all `ℓ` instances share `u.point` and satisfy `CERel S b L`. -/
 def piRLCInputRel {q s nR_in nR_wit d t ℓ : ℕ} {C K : Type*} [AddCommGroup C] [CommRing K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
-    (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) (b : ℕ)
+    (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ)
     (L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C)
     (u : PiRLCInput q C K s nR_in d t ℓ)
     (zs : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q) : Prop :=
   (∀ i : Fin ℓ, (u.insts i).point = u.point) ∧
-    ∀ i : Fin ℓ, CERel S hnF b L (u.insts i) (zs i)
+    ∀ i : Fin ℓ, CERel S b L (u.insts i) (zs i)
 
 /-- Commitment projection `ϕ : PiRLCInput → (Fin ℓ → C)` used in Strong–Weak Composition
 ([NguyenSetty2026], Lemmas 7–8, pp. 31–32). -/
@@ -126,13 +126,12 @@ satisfying `ℓ * T * (b - 1) < B`, `piRLCReduction` is perfectly complete (`0` 
 theorem piRLC_complete {q s nR_in nR_wit d t ℓ T b B : ℕ} {C K : Type} [AddCommGroup C]
     [CommRing K] [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s}
     {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C}
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T) (hB : ℓ * T * (b - 1) < B) :
     (piRLCReduction (C := C) (K := K) (s := s) (nR_in := nR_in) (nR_wit := nR_wit) (t := t)
       (ℓ := ℓ) C_set).Complete World.plain
-      (piRLCInputRel S hnF b L) (CERel S hnF B L) 0 := by
+      (piRLCInputRel S b L) (CERel S B L) 0 := by
   intro u zs ⟨hpt, hsat⟩
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   simp only [piRLCReduction, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample,
@@ -173,12 +172,12 @@ private theorem sum_sub_of_differsAt {R M : Type*} [Ring R] [AddCommGroup M] [Mo
   · intro j _ hj; rw [h.2 j hj, sub_self]
   · intro hm; exact absurd (Finset.mem_univ _) hm
 
-private theorem sum_liftNegacyclic_sub_of_differsAt {q d ℓ : ℕ} {K : Type*} [CommRing K]
+private theorem sum_mapPoly_sub_of_differsAt {q d ℓ : ℕ} {K : Type*} [CommRing K]
     [Algebra (ZMod q) K] {i : Fin ℓ} {a b : Fin ℓ → Negacyclic (ZMod q) d}
     (h : DiffersAt i a b) (v : Fin ℓ → Negacyclic K d) :
-    (∑ j : Fin ℓ, liftNegacyclicHom q d K (a j) * v j) -
-        (∑ j : Fin ℓ, liftNegacyclicHom q d K (b j) * v j) =
-      liftNegacyclicHom q d K (a i - b i) * v i := by
+    (∑ j : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (a j) * v j) -
+        (∑ j : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (b j) * v j) =
+      Negacyclic.mapPoly (algebraMap (ZMod q) K) (a i - b i) * v i := by
   rw [← Finset.sum_sub_distrib, Finset.sum_eq_single i]
   · rw [map_sub, sub_mul]
   · intro j _ hj; rw [h.2 j hj, sub_self]
@@ -188,7 +187,7 @@ private theorem negacyclicEvalMLE_matEval_sub_smul {q s nR d : ℕ} {K : Type*} 
     [Algebra (ZMod q) K] (M : (Fin s → Bool) → Fin (nR * d) → ZMod q)
     (c : Negacyclic (ZMod q) d) (u v : Fin nR → Negacyclic (ZMod q) d) (r : Fin s → K) :
     negacyclicEvalMLE (negacyclicMatEval M (c • (u - v))) r =
-      liftNegacyclicHom q d K c *
+      Negacyclic.mapPoly (algebraMap (ZMod q) K) c *
         (negacyclicEvalMLE (negacyclicMatEval M u) r -
           negacyclicEvalMLE (negacyclicMatEval M v) r) := by
   have hmat : negacyclicMatEval M (c • (u - v)) =
@@ -198,8 +197,8 @@ private theorem negacyclicEvalMLE_matEval_sub_smul {q s nR d : ℕ} {K : Type*} 
       Finset.mul_sum]
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun j _ => by ring
-  have h2 := ringEvalMLEWith_linearCombo (A := K) (liftNegacyclicHom q d K) ![c, -c]
-    ![negacyclicMatEval M u, negacyclicMatEval M v] r
+  have h2 := ringEvalMLEWith_linearCombo (A := K) (Negacyclic.mapPoly (algebraMap (ZMod q) K))
+    ![c, -c] ![negacyclicMatEval M u, negacyclicMatEval M v] r
   have hmat' :
       (fun x => ∑ i : Fin 2, (![c, -c] i) *
         (![negacyclicMatEval M u, negacyclicMatEval M v] i) x) =
@@ -221,7 +220,7 @@ theorem packNegacyclic_sub_norm_lt {q nR d B : ℕ} {z z' : Fin (nR * d) → ZMo
   rw [hsub]
   have h1 := hz (finProdFinEquiv (j, r))
   have h2 := hz' (finProdFinEquiv (j, r))
-  have hle := abs_valMinAbs_sub_le ((packNegacyclic z j).coeffs r)
+  have hle := Cslib.ForMathlib.ZMod.abs_valMinAbs_sub_le ((packNegacyclic z j).coeffs r)
     ((packNegacyclic z' j).coeffs r)
   simp only [packNegacyclic, Negacyclic.coeffs_ofCoeffs, unflattenPolyVec] at hle ⊢
   have htwo : ((2 * B : ℕ) : ℤ) = (B : ℤ) + (B : ℤ) := by push_cast; ring
@@ -234,7 +233,6 @@ theorem piRLC_extract_of_specialSet {q s nR_in nR_wit d t ℓ T B : ℕ} [NeZero
     {C K : Type*} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s}
     {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C}
     {C_set : Finset (Negacyclic (ZMod q) d)} (hC : StrongSamplingSet q d C_set T)
     {u : PiRLCInput q C K s nR_in d t ℓ} (hpt : ∀ i, (u.insts i).point = u.point)
@@ -242,10 +240,10 @@ theorem piRLC_extract_of_specialSet {q s nR_in nR_wit d t ℓ T B : ℕ} [NeZero
     (hSS : IsSpecialSet ρ ρs)
     {z : Fin ((nR_in + nR_wit) * d) → ZMod q}
     {zs : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q}
-    (hbase : CERel S hnF B L (combineCEInstance (fun i => (ρ i).val) u.point u.insts) z)
+    (hbase : CERel S B L (combineCEInstance (fun i => (ρ i).val) u.point u.insts) z)
     (hfork : ∀ i : Fin ℓ,
-      CERel S hnF B L (combineCEInstance (fun j => (ρs i j).val) u.point u.insts) (zs i)) :
-    piRLCInputRel S hnF (q / 2 + 1) L u (piRLCExtractWitness hC ρ ρs hSS z zs) := by
+      CERel S B L (combineCEInstance (fun j => (ρs i j).val) u.point u.insts) (zs i)) :
+    piRLCInputRel S (q / 2 + 1) L u (piRLCExtractWitness hC ρ ρs hSS z zs) := by
   refine ⟨hpt, fun i => ?_⟩
   have hdiff : DiffersAt i (fun j => (ρ j).val) (fun j => (ρs i j).val) :=
     ⟨fun h => (hSS i).1 (Subtype.ext h), fun j hj => congrArg Subtype.val ((hSS i).2 j hj)⟩
@@ -270,23 +268,27 @@ theorem piRLC_extract_of_specialSet {q s nR_in nR_wit d t ℓ T B : ℕ} [NeZero
     dsimp only [combineCEInstance]
     simp only [packNegacyclic_unpackNegacyclic]
     rw [sum_sub_of_differsAt hdiff, smul_smul, hinvΔ, one_smul]
-  · have hbF : negacyclicEvalMLE (negacyclicMatEval (padMatrix hnF) (packNegacyclic z)) u.point =
-        ∑ a : Fin ℓ, liftNegacyclicHom q d K (ρ a).val * (u.insts a).evalFlat :=
+  · have hbF : negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic z)) u.point =
+        ∑ a : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (ρ a).val *
+          (u.insts a).evalFlat :=
       hbase.evalFlat_eq.symm
     have hfF :
-        negacyclicEvalMLE (negacyclicMatEval (padMatrix hnF) (packNegacyclic (zs i))) u.point =
-          ∑ a : Fin ℓ, liftNegacyclicHom q d K (ρs i a).val * (u.insts a).evalFlat :=
+        negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic (zs i))) u.point =
+          ∑ a : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (ρs i a).val *
+            (u.insts a).evalFlat :=
       (hfork i).evalFlat_eq.symm
     rw [hpack, hpt i, negacyclicEvalMLE_matEval_sub_smul, hbF, hfF]
-    rw [sum_liftNegacyclic_sub_of_differsAt hdiff, ← mul_assoc, ← map_mul, hinvΔ, map_one, one_mul]
+    rw [sum_mapPoly_sub_of_differsAt hdiff, ← mul_assoc, ← map_mul, hinvΔ, map_one, one_mul]
   · have hbM : negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic z)) u.point =
-        ∑ a : Fin ℓ, liftNegacyclicHom q d K (ρ a).val * (u.insts a).evalMat j :=
+        ∑ a : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (ρ a).val *
+          (u.insts a).evalMat j :=
       (hbase.evalMat_eq j).symm
     have hfM : negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic (zs i))) u.point =
-        ∑ a : Fin ℓ, liftNegacyclicHom q d K (ρs i a).val * (u.insts a).evalMat j :=
+        ∑ a : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (ρs i a).val *
+          (u.insts a).evalMat j :=
       ((hfork i).evalMat_eq j).symm
     rw [hpack, hpt i, negacyclicEvalMLE_matEval_sub_smul, hbM, hfM]
-    rw [sum_liftNegacyclic_sub_of_differsAt hdiff, ← mul_assoc, ← map_mul, hinvΔ, map_one, one_mul]
+    rw [sum_mapPoly_sub_of_differsAt hdiff, ← mul_assoc, ← map_mul, hinvΔ, map_one, one_mul]
 
 /-- **Appendix B.3 Collision-to-Relaxed-Binding Reduction** ([NguyenSetty2026], Appendix B.3,
 Eqs. (35)–(38), pp. 52–54): if two valid special-set extractions on instances sharing commitments
@@ -295,7 +297,6 @@ produce distinct witnesses `w₁ ≠ w₂`, then at some coordinate `i` the diff
 theorem piRLC_collision_to_relaxedBinding {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s}
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} (hC : StrongSamplingSet q d C_set T)
     {u₁ u₂ : PiRLCInput q (Fin κ → Negacyclic (ZMod q) d) K s nR_in d t ℓ}
@@ -304,13 +305,13 @@ theorem piRLC_collision_to_relaxedBinding {q s κ nR_in nR_wit d t ℓ T B : ℕ
     (hSS₁ : IsSpecialSet ρ₁ ρs₁) (hSS₂ : IsSpecialSet ρ₂ ρs₂)
     {z₁ z₂ : Fin ((nR_in + nR_wit) * d) → ZMod q}
     {zs₁ zs₂ : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q}
-    (hbase₁ : CERel S hnF B (ajtaiCommitLin A)
+    (hbase₁ : CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun i => (ρ₁ i).val) u₁.point u₁.insts) z₁)
-    (hfork₁ : ∀ i, CERel S hnF B (ajtaiCommitLin A)
+    (hfork₁ : ∀ i, CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun j => (ρs₁ i j).val) u₁.point u₁.insts) (zs₁ i))
-    (hbase₂ : CERel S hnF B (ajtaiCommitLin A)
+    (hbase₂ : CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun i => (ρ₂ i).val) u₂.point u₂.insts) z₂)
-    (hfork₂ : ∀ i, CERel S hnF B (ajtaiCommitLin A)
+    (hfork₂ : ∀ i, CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun j => (ρs₂ i j).val) u₂.point u₂.insts) (zs₂ i))
     (hne : piRLCExtractWitness hC ρ₁ ρs₁ hSS₁ z₁ zs₁ ≠
       piRLCExtractWitness hC ρ₂ ρs₂ hSS₂ z₂ zs₂) :
@@ -333,8 +334,8 @@ theorem piRLC_collision_to_relaxedBinding {q s κ nR_in nR_wit d t ℓ T B : ℕ
       {ρ : Fin ℓ → {x // x ∈ C_set}} {ρs : Fin ℓ → Fin ℓ → {x // x ∈ C_set}}
       {z : Fin ((nR_in + nR_wit) * d) → ZMod q} {zs : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q},
       DiffersAt i (fun j => (ρ j).val) (fun j => (ρs i j).val) →
-      CERel S hnF B (ajtaiCommitLin A) (combineCEInstance (fun j => (ρ j).val) u.point u.insts) z →
-      CERel S hnF B (ajtaiCommitLin A)
+      CERel S B (ajtaiCommitLin A) (combineCEInstance (fun j => (ρ j).val) u.point u.insts) z →
+      CERel S B (ajtaiCommitLin A)
         (combineCEInstance (fun j => (ρs i j).val) u.point u.insts) (zs i) →
       ((ρ i).val - (ρs i i).val) • (u.insts i).comm =
         ajtaiCommit A (packNegacyclic z - packNegacyclic (zs i)) := by
@@ -385,7 +386,6 @@ explicitly yield a canonical `ModuleSIS.IsSolution` with `ℓ_∞` norm bound
 theorem piRLC_collision_to_moduleSIS {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s}
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} (hC : StrongSamplingSet q d C_set T)
     {u₁ u₂ : PiRLCInput q (Fin κ → Negacyclic (ZMod q) d) K s nR_in d t ℓ}
@@ -394,13 +394,13 @@ theorem piRLC_collision_to_moduleSIS {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     (hSS₁ : IsSpecialSet ρ₁ ρs₁) (hSS₂ : IsSpecialSet ρ₂ ρs₂)
     {z₁ z₂ : Fin ((nR_in + nR_wit) * d) → ZMod q}
     {zs₁ zs₂ : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q}
-    (hbase₁ : CERel S hnF B (ajtaiCommitLin A)
+    (hbase₁ : CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun i => (ρ₁ i).val) u₁.point u₁.insts) z₁)
-    (hfork₁ : ∀ i, CERel S hnF B (ajtaiCommitLin A)
+    (hfork₁ : ∀ i, CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun j => (ρs₁ i j).val) u₁.point u₁.insts) (zs₁ i))
-    (hbase₂ : CERel S hnF B (ajtaiCommitLin A)
+    (hbase₂ : CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun i => (ρ₂ i).val) u₂.point u₂.insts) z₂)
-    (hfork₂ : ∀ i, CERel S hnF B (ajtaiCommitLin A)
+    (hfork₂ : ∀ i, CERel S B (ajtaiCommitLin A)
       (combineCEInstance (fun j => (ρs₂ i j).val) u₂.point u₂.insts) (zs₂ i))
     (hne : piRLCExtractWitness hC ρ₁ ρs₁ hSS₁ z₁ zs₁ ≠
       piRLCExtractWitness hC ρ₂ ρs₂ hSS₂ z₂ zs₂) :
@@ -422,7 +422,6 @@ tuple and the underlying `CoordWiseOutput` certificate. -/
 noncomputable def piRLCCertExtractor {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -433,7 +432,7 @@ noncomputable def piRLCCertExtractor {q s κ nR_in nR_wit d t ℓ T B : ℕ}
         (Option (Fin ((nR_in + nR_wit) * d) → ZMod q)) ℓ)) :=
   let V : (Fin ℓ → {x // x ∈ C_set}) → Option (Fin ((nR_in + nR_wit) * d) → ZMod q) → Prop :=
     fun ρ oz => ∃ z, oz = some z ∧
-      CERel S hnF B (ajtaiCommitLin A) (combineCEInstance (fun i => (ρ i).val) u.point u.insts) z
+      CERel S B (ajtaiCommitLin A) (combineCEInstance (fun i => (ρ i).val) u.point u.insts) z
   (coordWiseExtractor P₂_wit V).map fun o =>
     match o with
     | none => (none, none)
@@ -451,14 +450,13 @@ certificate from `piRLCCertExtractor`. -/
 noncomputable def piRLCWitExtractor {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
     (u : PiRLCInput q (Fin κ → Negacyclic (ZMod q) d) K s nR_in d t ℓ)
     (P₂_wit : (Fin ℓ → {x // x ∈ C_set}) → PMF (Option (Fin ((nR_in + nR_wit) * d) → ZMod q))) :
     PMF (Option (Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q)) :=
-  (piRLCCertExtractor (B := B) S hnF A hC u P₂_wit).map Prod.fst
+  (piRLCCertExtractor (B := B) S A hC u P₂_wit).map Prod.fst
 
 /-- Stage-2 prover execution `P₂` for `Π_RLC` from a challenge-to-witness strategy `P₂_wit`. -/
 noncomputable def piRLCStageRun {q s κ nR_in nR_wit d t ℓ : ℕ}
@@ -476,7 +474,6 @@ noncomputable def piRLCStageRun {q s κ nR_in nR_wit d t ℓ : ℕ}
 theorem piRLCCertExtractor_mem_support_spec {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -485,13 +482,13 @@ theorem piRLCCertExtractor_mem_support_spec {q s κ nR_in nR_wit d t ℓ T B : �
     {ow : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q}
     {oc : Option (CoordWiseOutput {x // x ∈ C_set}
       (Option (Fin ((nR_in + nR_wit) * d) → ZMod q)) ℓ)}
-    (hmem : (some ow, oc) ∈ (piRLCCertExtractor (B := B) S hnF A hC u P₂_wit).support) :
+    (hmem : (some ow, oc) ∈ (piRLCCertExtractor (B := B) S A hC u P₂_wit).support) :
     ∃ out, oc = some out ∧
       ∃ (hSS : IsSpecialSet out.baseChal out.forkChal) (z : Fin ((nR_in + nR_wit) * d) → ZMod q)
         (zs : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q),
-        CERel S hnF B (ajtaiCommitLin A)
+        CERel S B (ajtaiCommitLin A)
           (combineCEInstance (fun i => (out.baseChal i).val) u.point u.insts) z ∧
-        (∀ i, CERel S hnF B (ajtaiCommitLin A)
+        (∀ i, CERel S B (ajtaiCommitLin A)
           (combineCEInstance (fun j => (out.forkChal i j).val) u.point u.insts) (zs i)) ∧
         ow = piRLCExtractWitness hC out.baseChal out.forkChal hSS z zs := by
   classical
@@ -523,7 +520,6 @@ for any fixed `u` whose component instances share `u.point`, `piRLCWitExtractor`
 theorem piRLC_extract_pointwise {q s κ nR_in nR_wit d t ℓ T B : ℕ} [NeZero q]
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -531,17 +527,17 @@ theorem piRLC_extract_pointwise {q s κ nR_in nR_wit d t ℓ T B : ℕ} [NeZero 
     (hpt : ∀ i, (u.insts i).point = u.point)
     (P₂_wit : (Fin ℓ → {x // x ∈ C_set}) → PMF (Option (Fin ((nR_in + nR_wit) * d) → ZMod q))) :
     (piRLCStageRun u P₂_wit).toOuterMeasure
-        {o | ∃ u₃ w₃, o = (some u₃, some w₃) ∧ CERel S hnF B (ajtaiCommitLin A) u₃ w₃} ≤
-      ((piRLCWitExtractor (B := B) S hnF A hC u P₂_wit).map fun ow => (some u, ow)).toOuterMeasure
+        {o | ∃ u₃ w₃, o = (some u₃, some w₃) ∧ CERel S B (ajtaiCommitLin A) u₃ w₃} ≤
+      ((piRLCWitExtractor (B := B) S A hC u P₂_wit).map fun ow => (some u, ow)).toOuterMeasure
         {o | ∃ u₂ w₂, o = (some u₂, some w₂) ∧
-          piRLCInputRel S hnF (q / 2 + 1) (ajtaiCommitLin A) u₂ w₂} +
+          piRLCInputRel S (q / 2 + 1) (ajtaiCommitLin A) u₂ w₂} +
         (ℓ : ℝ≥0∞) / (C_set.card : ℝ≥0∞) := by
   classical
   let V : (Fin ℓ → {y // y ∈ C_set}) → Option (Fin ((nR_in + nR_wit) * d) → ZMod q) → Prop :=
     fun ρ oz => ∃ z, oz = some z ∧
-      CERel S hnF B (ajtaiCommitLin A) (combineCEInstance (fun i => (ρ i).val) u.point u.insts) z
+      CERel S B (ajtaiCommitLin A) (combineCEInstance (fun i => (ρ i).val) u.point u.insts) z
   have hL : (piRLCStageRun u P₂_wit).toOuterMeasure
-      {o | ∃ u₃ w₃, o = (some u₃, some w₃) ∧ CERel S hnF B (ajtaiCommitLin A) u₃ w₃} =
+      {o | ∃ u₃ w₃, o = (some u₃, some w₃) ∧ CERel S B (ajtaiCommitLin A) u₃ w₃} =
       ((PMF.uniformOfFintype (Fin ℓ → {y // y ∈ C_set})).bind fun ρ =>
         (P₂_wit ρ).map fun oz => (ρ, oz)).toOuterMeasure {p | V p.1 p.2} := by
     simp only [piRLCStageRun, PMF.toOuterMeasure_bind_apply]
@@ -552,9 +548,9 @@ theorem piRLC_extract_pointwise {q s κ nR_in nR_wit d t ℓ T B : ℕ} [NeZero 
   rw [show (Fintype.card {x // x ∈ C_set} : ℝ≥0∞) = (C_set.card : ℝ≥0∞) by simp [Fintype.card_coe]]
     at hThm7
   have hR : (coordWiseExtractor P₂_wit V).toOuterMeasure {o | o.isSome} ≤
-      ((piRLCWitExtractor (B := B) S hnF A hC u P₂_wit).map fun ow => (some u, ow)).toOuterMeasure
+      ((piRLCWitExtractor (B := B) S A hC u P₂_wit).map fun ow => (some u, ow)).toOuterMeasure
         {o | ∃ u₂ w₂, o = (some u₂, some w₂) ∧
-          piRLCInputRel S hnF (q / 2 + 1) (ajtaiCommitLin A) u₂ w₂} := by
+          piRLCInputRel S (q / 2 + 1) (ajtaiCommitLin A) u₂ w₂} := by
     rw [piRLCWitExtractor, piRLCCertExtractor, PMF.map_comp, PMF.map_comp,
       PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
     refine tsum_le_tsum fun o => ?_
@@ -567,7 +563,7 @@ theorem piRLC_extract_pointwise {q s κ nR_in nR_wit d t ℓ T B : ℕ} [NeZero 
             out.baseWit.isSome ∧ ∀ i, (out.forkWit i).isSome :=
           ⟨hSS, by simp [hzEq], fun i => by rcases hfork i with ⟨_, heq, _⟩; simp [heq]⟩
         have hgetBase : out.baseWit.get hcond.2.1 = z := by simp [hzEq]
-        have hgetFork : ∀ i, CERel S hnF B (ajtaiCommitLin A)
+        have hgetFork : ∀ i, CERel S B (ajtaiCommitLin A)
             (combineCEInstance (fun j => (out.forkChal i j).val) u.point u.insts)
             ((out.forkWit i).get (hcond.2.2 i)) := fun i => by
           rcases hfork i with ⟨z_i, heq, hrel⟩
@@ -588,7 +584,6 @@ pp. 49–52). -/
 theorem piRLC_extract_bound {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B : ℕ} [NeZero q]
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -599,24 +594,23 @@ theorem piRLC_extract_bound {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B 
     (P₂_wit : In → PiRLCInput q (Fin κ → Negacyclic (ZMod q) d) K s nR_in d t ℓ → St₂ →
       (Fin ℓ → {x // x ∈ C_set}) → PMF (Option (Fin ((nR_in + nR_wit) * d) → ZMod q))) :
     validProb inDist (seqRun B' (fun x u st => piRLCStageRun u (P₂_wit x u st)))
-        (fun _ u z => CERel S hnF B (ajtaiCommitLin A) u z) ≤
+        (fun _ u z => CERel S B (ajtaiCommitLin A) u z) ≤
       validProb inDist (extractOracle B' (fun x u st =>
-          piRLCWitExtractor (B := B) S hnF A hC u (P₂_wit x u st)))
-        (fun _ u w => piRLCInputRel S hnF (q / 2 + 1) (ajtaiCommitLin A) u w) +
+          piRLCWitExtractor (B := B) S A hC u (P₂_wit x u st)))
+        (fun _ u w => piRLCInputRel S (q / 2 + 1) (ajtaiCommitLin A) u w) +
         (ℓ : ℝ≥0∞) / (C_set.card : ℝ≥0∞) :=
   validProb_seqRun_le_extractOracle inDist B' (fun x u st => piRLCStageRun u (P₂_wit x u st))
-    (fun x u st => piRLCWitExtractor (B := B) S hnF A hC u (P₂_wit x u st))
-    (fun _ u w => piRLCInputRel S hnF (q / 2 + 1) (ajtaiCommitLin A) u w)
-    (fun _ u z => CERel S hnF B (ajtaiCommitLin A) u z)
+    (fun x u st => piRLCWitExtractor (B := B) S A hC u (P₂_wit x u st))
+    (fun _ u w => piRLCInputRel S (q / 2 + 1) (ajtaiCommitLin A) u w)
+    (fun _ u z => CERel S B (ajtaiCommitLin A) u z)
     ((ℓ : ℝ≥0∞) / (C_set.card : ℝ≥0∞))
-    fun x hx u st ho => piRLC_extract_pointwise S hnF A hC u (hpt x hx u st ho) (P₂_wit x u st)
+    fun x hx u st ho => piRLC_extract_pointwise S A hC u (hpt x hx u st ho) (P₂_wit x u st)
 
 /-- Certified stage-2 oracle for `Π_RLC` pairing `extractOracle` with the `CoordWiseOutput`
 certificate ([NguyenSetty2026], Appendix B.3, p. 53). -/
 noncomputable def piRLCCertOracle {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -630,7 +624,7 @@ noncomputable def piRLCCertOracle {In St₂ : Type*} {q s κ nR_in nR_wit d t �
   (B' x).bind fun o =>
     match o.1 with
     | none => PMF.pure ((none, none), none)
-    | some u => (piRLCCertExtractor (B := B) S hnF A hC u (P₂_wit x u o.2)).map
+    | some u => (piRLCCertExtractor (B := B) S A hC u (P₂_wit x u o.2)).map
         fun ⟨ow, oc⟩ => ((some u, ow), oc)
 
 /-- Projecting certificates out of `piRLCCertOracle` recovers `extractOracle` with
@@ -639,16 +633,15 @@ noncomputable def piRLCCertOracle {In St₂ : Type*} {q s κ nR_in nR_wit d t �
 theorem piRLCCertOracle_map_fst {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
     (B' : In → PMF (Option (PiRLCInput q (Fin κ → Negacyclic (ZMod q) d) K s nR_in d t ℓ) × St₂))
     (P₂_wit : In → PiRLCInput q (Fin κ → Negacyclic (ZMod q) d) K s nR_in d t ℓ → St₂ →
       (Fin ℓ → {x // x ∈ C_set}) → PMF (Option (Fin ((nR_in + nR_wit) * d) → ZMod q))) (x : In) :
-    (piRLCCertOracle (B := B) S hnF A hC B' P₂_wit x).map Prod.fst =
+    (piRLCCertOracle (B := B) S A hC B' P₂_wit x).map Prod.fst =
       extractOracle B' (fun x u st =>
-        piRLCWitExtractor (B := B) S hnF A hC u (P₂_wit x u st)) x := by
+        piRLCWitExtractor (B := B) S A hC u (P₂_wit x u st)) x := by
   simp only [piRLCCertOracle, extractOracle, piRLCWitExtractor, PMF.map_bind]
   congr 1; funext ⟨ou, st⟩
   cases ou with
@@ -660,7 +653,6 @@ theorem piRLCCertOracle_map_fst {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ 
 theorem piRLCCertOracle_mem_support_spec {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -671,13 +663,13 @@ theorem piRLCCertOracle_mem_support_spec {In St₂ : Type*} {q s κ nR_in nR_wit
     {ow : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q}
     {oc : Option (CoordWiseOutput {y // y ∈ C_set}
       (Option (Fin ((nR_in + nR_wit) * d) → ZMod q)) ℓ)}
-    (hmem : ((ou, some ow), oc) ∈ (piRLCCertOracle (B := B) S hnF A hC B' P₂_wit x).support) :
+    (hmem : ((ou, some ow), oc) ∈ (piRLCCertOracle (B := B) S A hC B' P₂_wit x).support) :
     ∃ u st out, ou = some u ∧ (some u, st) ∈ (B' x).support ∧ oc = some out ∧
       ∃ (hSS : IsSpecialSet out.baseChal out.forkChal) (z : Fin ((nR_in + nR_wit) * d) → ZMod q)
         (zs : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q),
-        CERel S hnF B (ajtaiCommitLin A)
+        CERel S B (ajtaiCommitLin A)
           (combineCEInstance (fun i => (out.baseChal i).val) u.point u.insts) z ∧
-        (∀ i, CERel S hnF B (ajtaiCommitLin A)
+        (∀ i, CERel S B (ajtaiCommitLin A)
           (combineCEInstance (fun j => (out.forkChal i j).val) u.point u.insts) (zs i)) ∧
         ow = piRLCExtractWitness hC out.baseChal out.forkChal hSS z zs := by
   simp only [piRLCCertOracle, PMF.mem_support_bind_iff] at hmem
@@ -690,7 +682,7 @@ theorem piRLCCertOracle_mem_support_spec {In St₂ : Type*} {q s κ nR_in nR_wit
     simp only [Prod.mk.injEq] at hEq
     rcases hEq with ⟨⟨rfl, rfl⟩, rfl⟩
     obtain ⟨out, rfl, hSS, z, zs, hbase, hfork, rfl⟩ :=
-      piRLCCertExtractor_mem_support_spec S hnF A hC u (P₂_wit x u st) hcert
+      piRLCCertExtractor_mem_support_spec S A hC u (P₂_wit x u st) hcert
     exact ⟨u, st, out, rfl, hB', rfl, hSS, z, zs, hbase, hfork, rfl⟩
 
 /-- **Condition (ii) of Lemma 8 (Uniqueness reduces to canonical `ModuleSIS`)**
@@ -700,7 +692,6 @@ explicit `ModuleSIS` solver at norm bound `4 * T * (2 * B - 1) ≤ 8 * T * B`. -
 theorem piRLC_uniqueness_le_moduleSIS {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -718,12 +709,12 @@ theorem piRLC_uniqueness_le_moduleSIS {In St₂ : Type*} {q s κ nR_in nR_wit d 
     ∃ sisAdv : PMF (Fin (nR_in + nR_wit) → Fin d → ℤ),
       (inDist.bind fun x => (adv x).evalHist
         (extractOracle B' (fun x u st =>
-          piRLCWitExtractor (B := B) S hnF A hC u (P₂_wit x u st)) x) []).toOuterMeasure
+          piRLCWitExtractor (B := B) S A hC u (P₂_wit x u st)) x) []).toOuterMeasure
         (UniquenessEvent _ _) ≤
       sisAdv.toOuterMeasure
         {v | ModuleSIS.IsSolution (A.map Negacyclic.coeffs) (4 * T * (2 * B - 1)) v} := by
   classical
-  let O_cert := piRLCCertOracle (B := B) S hnF A hC B' P₂_wit
+  let O_cert := piRLCCertOracle (B := B) S A hC B' P₂_wit
   let Ans := Option (PiRLCInput q (Fin κ → Negacyclic (ZMod q) d) K s nR_in d t ℓ) ×
     Option (Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q)
   let Cert := Option (CoordWiseOutput {x // x ∈ C_set}
@@ -738,7 +729,7 @@ theorem piRLC_uniqueness_le_moduleSIS {In St₂ : Type*} {q s κ nR_in nR_wit d 
   refine ⟨(inDist.bind fun x => (adv x).evalCert (O_cert x) []).map extractSol, ?_⟩
   have hevalEq : (inDist.bind fun x => (adv x).evalHist
       (extractOracle B' (fun x u st =>
-        piRLCWitExtractor (B := B) S hnF A hC u (P₂_wit x u st)) x) []) =
+        piRLCWitExtractor (B := B) S A hC u (P₂_wit x u st)) x) []) =
       (inDist.bind fun x => (adv x).evalCert (O_cert x) []).map
         (Option.map (Prod.map Prod.fst Prod.fst)) := by
     rw [PMF.map_bind]
@@ -763,9 +754,9 @@ theorem piRLC_uniqueness_le_moduleSIS {In St₂ : Type*} {q s κ nR_in nR_wit d 
         rcases hmapEq with ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
         obtain ⟨h1, h2⟩ := OracleTree.mem_support_evalCert (adv x) (O_cert x) [] (by simp) ho'
         obtain ⟨u₁, st₁, out₁, rfl, hB₁, rfl, hSS₁, z₁, zs₁, hbase₁, hfork₁, rfl⟩ :=
-          piRLCCertOracle_mem_support_spec S hnF A hC B' P₂_wit h1
+          piRLCCertOracle_mem_support_spec S A hC B' P₂_wit h1
         obtain ⟨u₂, st₂, out₂, rfl, hB₂, rfl, hSS₂, z₂, zs₂, hbase₂, hfork₂, rfl⟩ :=
-          piRLCCertOracle_mem_support_spec S hnF A hC B' P₂_wit h2
+          piRLCCertOracle_mem_support_spec S A hC B' P₂_wit h2
         obtain ⟨i, hsis⟩ := piRLC_collision_to_moduleSIS A hC (hcomm x hx u₁ st₁ u₂ st₂ hB₁ hB₂)
           hSS₁ hSS₂ hbase₁ hfork₁ hbase₂ hfork₂ hne
         have hex : ∃ v, ModuleSIS.IsSolution (A.map Negacyclic.coeffs) (4 * T * (2 * B - 1)) v ∧
@@ -793,7 +784,6 @@ and uniqueness error `ε_msis`. -/
 theorem piRLC_weakReduction {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B : ℕ} [NeZero q]
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -808,14 +798,14 @@ theorem piRLC_weakReduction {In St₂ : Type*} {q s κ nR_in nR_wit d t ℓ T B 
       sisAdv.toOuterMeasure
         {v | ModuleSIS.IsSolution (A.map Negacyclic.coeffs) (4 * T * (2 * B - 1)) v} ≤ ε_msis) :
     WeakReductionRel inDist
-      (fun _ u w => piRLCInputRel S hnF (q / 2 + 1) (ajtaiCommitLin A) u w)
-      (fun _ u z => CERel S hnF B (ajtaiCommitLin A) u z)
+      (fun _ u w => piRLCInputRel S (q / 2 + 1) (ajtaiCommitLin A) u w)
+      (fun _ u z => CERel S B (ajtaiCommitLin A) u z)
       piRLCCommProj B' (fun x u st => piRLCStageRun u (P₂_wit x u st))
       ((ℓ : ℝ≥0∞) / (C_set.card : ℝ≥0∞)) ε_msis :=
-  ⟨⟨fun x u st => piRLCWitExtractor (B := B) S hnF A hC u (P₂_wit x u st),
-    piRLC_extract_bound S hnF A hC inDist B' hpt P₂_wit,
+  ⟨⟨fun x u st => piRLCWitExtractor (B := B) S A hC u (P₂_wit x u st),
+    piRLC_extract_bound S A hC inDist B' hpt P₂_wit,
     fun hcomm adv => by
-      obtain ⟨sisAdv, hle⟩ := piRLC_uniqueness_le_moduleSIS S hnF A hC inDist B' hcomm P₂_wit adv
+      obtain ⟨sisAdv, hle⟩ := piRLC_uniqueness_le_moduleSIS S A hC inDist B' hcomm P₂_wit adv
       exact hle.trans (hmsis sisAdv)⟩⟩
 
 end PiRLC
@@ -859,28 +849,35 @@ def piDECOutputInsts {q s nR_in d t k_dec : ℕ} {C K : Type*} [CommRing K] (b :
 abbrev piDECSpec (C K : Type) [CommRing K] (d t k_dec : ℕ) : Spec :=
   [.prover (PiDECMsg C K d t k_dec) (OracleInterface.full _)]
 
+/-- Honest `Π_DEC` prover message for a base-`b` decomposed witness vector `z`. -/
+noncomputable def piDECHonestMsg {q s nR_in nR_wit d t k_dec : ℕ} {C K : Type} [AddCommGroup C]
+    [CommRing K] [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
+    (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ)
+    (L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C)
+    (r' : Fin s → K) (z : Fin ((nR_in + nR_wit) * d) → ZMod q) :
+    PiDECMsg C K d t k_dec :=
+  let zs := splitZModVec b k_dec z
+  { comm := fun i => L (packNegacyclic (zs i))
+    evalFlat := fun i =>
+      negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic (zs i))) r'
+    evalMat := fun i j =>
+      negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic (zs i))) r' }
+
 /-- **Decomposition interactive reduction `Π_DEC`** ([NguyenSetty2026], Section 7.5, p. 33) on
 `Cslib.Interactive.Reduction`: decomposes a `CE(b^k, L)` witness into `k` base-`b` digits via
 `splitZModVec` and checks base-`b` recombination of commitments and evaluations. -/
 noncomputable def piDECReduction {q s nR_in nR_wit d t k_dec : ℕ} {C K : Type} [AddCommGroup C]
     [CommRing K] [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
-    (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) (b : ℕ)
+    (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ)
     (L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C) :
     Reduction OracleSpec.empty OracleSpec.empty (piDECSpec C K d t k_dec)
       (CEInstance q C K s nR_in d t) (Fin ((nR_in + nR_wit) * d) → ZMod q)
       (Fin k_dec → CEInstance q C K s nR_in d t)
       (Fin k_dec → Fin ((nR_in + nR_wit) * d) → ZMod q) where
   prover u z :=
-    let zs : Fin k_dec → Fin ((nR_in + nR_wit) * d) → ZMod q := splitZModVec b k_dec z
-    let msg : PiDECMsg C K d t k_dec :=
-      { comm := fun i => L (packNegacyclic (zs i))
-        evalFlat := fun i =>
-          negacyclicEvalMLE (negacyclicMatEval (padMatrix hnF) (packNegacyclic (zs i))) u.point
-        evalMat := fun i j =>
-          negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic (zs i))) u.point }
+    let msg := piDECHonestMsg (k_dec := k_dec) S b L u.point z
     pure (show ProbOracleComp OracleSpec.empty (PiDECMsg C K d t k_dec × _) from
-      pure (msg, (piDECOutputInsts b u msg, zs)))
+      pure (msg, (piDECOutputInsts b u msg, splitZModVec b k_dec z)))
   verifier :=
     { samplers := ()
       decide := fun u _ => do
@@ -961,11 +958,6 @@ private theorem combineCEWitness_pow_eq_sum {q nR d b k_dec : ℕ}
     rw [hsm, algebraMap_smul, packNegacyclic_smul]
   simp only [combineCEWitness, hcast, ← packNegacyclic_finset_sum, unpackNegacyclic_packNegacyclic]
 
-private theorem liftNegacyclicHom_natCast_pow {q d b n : ℕ} {K : Type*} [CommRing K]
-    [Algebra (ZMod q) K] :
-    liftNegacyclicHom q d K ((b : Negacyclic (ZMod q) d) ^ n) = (b : Negacyclic K d) ^ n := by
-  simp [map_pow, map_natCast]
-
 /-- **Theorem 13 (Completeness of `Π_DEC`)** ([NguyenSetty2026], Section 7.5 & Appendix B.4,
 pp. 33, 54–55): for any base `b ≥ 2` and digit count `k_dec`, `piDECReduction` is perfectly
 complete (`0` error) from `CE(b^k, L)` to `CE(b, L)^k`. -/
@@ -973,20 +965,14 @@ theorem piDEC_complete {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤ b)
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s}
     {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C} :
-    (piDECReduction (K := K) (k_dec := k_dec) S hnF b L).Complete World.plain
-      (CERel S hnF (b ^ k_dec) L)
-      (fun us zs => ∀ i : Fin k_dec, CERel S hnF b L (us i) (zs i)) 0 := by
+    (piDECReduction (K := K) (k_dec := k_dec) S b L).Complete World.plain
+      (CERel S (b ^ k_dec) L)
+      (fun us zs => ∀ i : Fin k_dec, CERel S b L (us i) (zs i)) 0 := by
   intro u z hz
   let zs := splitZModVec b k_dec z
-  let msg : PiDECMsg C K d t k_dec :=
-    { comm := fun i => L (packNegacyclic (zs i))
-      evalFlat := fun i =>
-        negacyclicEvalMLE (negacyclicMatEval (padMatrix hnF) (packNegacyclic (zs i))) u.point
-      evalMat := fun i j =>
-        negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic (zs i))) u.point }
-  have hzs : ∀ i, CERel S hnF b L (piDECOutputInsts b u msg i) (zs i) := fun i =>
+  let msg := piDECHonestMsg (k_dec := k_dec) S b L u.point z
+  have hzs : ∀ i, CERel S b L (piDECOutputInsts b u msg i) (zs i) := fun i =>
     { comm_eq := rfl
       pubIn_eq := projInLin_packNegacyclic_splitZModVec hz.pubIn_eq i
       norm_lt := fun p => valMinAbs_splitZModVec_lt (by omega) z i p
@@ -994,7 +980,7 @@ theorem piDEC_complete {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤ b)
       evalMat_eq := fun _ => rfl }
   have hrecomb : ∑ i : Fin k_dec, ((b : ZMod q) ^ i.val) • zs i = z :=
     sum_pow_smul_splitZModVec hz.norm_lt
-  have hcomb : CERel S hnF (b ^ k_dec) L
+  have hcomb : CERel S (b ^ k_dec) L
       (combineCEInstance (fun i : Fin k_dec => (b : Negacyclic (ZMod q) d) ^ i.val) u.point
         (piDECOutputInsts b u msg)) z := by
     have hce := ceRel_linearCombo (fun i : Fin k_dec => (b : Negacyclic (ZMod q) d) ^ i.val)
@@ -1004,16 +990,16 @@ theorem piDEC_complete {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤ b)
   have hacc : piDECAccepts (q := q) (d := d) b u msg := by
     refine ⟨pubIn_norm_lt_of_projInLin hz.pubIn_eq hz.norm_lt, ?_, ?_, fun j => ?_⟩
     · rw [hz.comm_eq, ← hcomb.comm_eq]; rfl
-    · have hF : negacyclicEvalMLE (negacyclicMatEval (padMatrix hnF) (packNegacyclic z)) u.point =
-          ∑ i : Fin k_dec, liftNegacyclicHom q d K ((b : Negacyclic (ZMod q) d) ^ i.val) *
-            msg.evalFlat i := hcomb.evalFlat_eq.symm
+    · have hF : negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic z)) u.point =
+          ∑ i : Fin k_dec, Negacyclic.mapPoly (algebraMap (ZMod q) K)
+            ((b : Negacyclic (ZMod q) d) ^ i.val) * msg.evalFlat i := hcomb.evalFlat_eq.symm
       rw [hz.evalFlat_eq, hF]
-      simp [liftNegacyclicHom_natCast_pow]
+      simp [map_pow, map_natCast]
     · have hM : negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic z)) u.point =
-          ∑ i : Fin k_dec, liftNegacyclicHom q d K ((b : Negacyclic (ZMod q) d) ^ i.val) *
-            msg.evalMat i j := (hcomb.evalMat_eq j).symm
+          ∑ i : Fin k_dec, Negacyclic.mapPoly (algebraMap (ZMod q) K)
+            ((b : Negacyclic (ZMod q) d) ^ i.val) * msg.evalMat i j := (hcomb.evalMat_eq j).symm
       rw [hz.evalMat_eq j, hM]
-      simp [liftNegacyclicHom_natCast_pow]
+      simp [map_pow, map_natCast]
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   simp only [piDECReduction, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
   exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
@@ -1026,11 +1012,10 @@ theorem piDEC_rbrKnowledgeSound {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s}
     {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C} :
-    (piDECReduction (K := K) (k_dec := k_dec) S hnF b L).verifier.RbrKnowledgeSound
-      (CERel S hnF (b ^ k_dec) L)
-      (fun us zs => ∀ i : Fin k_dec, CERel S hnF b L (us i) (zs i))
+    (piDECReduction (K := K) (k_dec := k_dec) S b L).verifier.RbrKnowledgeSound
+      (CERel S (b ^ k_dec) L)
+      (fun us zs => ∀ i : Fin k_dec, CERel S b L (us i) (zs i))
       (piDECExtract b) () := by
   refine ⟨fun _ _ => False, fun _ h => h, fun u => ⟨fun _ _ h => h, fun msg _ => ?_⟩⟩
   rintro ⟨us, zs, hout, hzs, hnot⟩
@@ -1047,7 +1032,7 @@ theorem piDEC_rbrKnowledgeSound {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤
       (b ^ k_dec : ℕ) := by
     intro p
     simp only [piDECExtract, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-    have htri := abs_valMinAbs_sum_le Finset.univ
+    have htri := Cslib.ForMathlib.ZMod.abs_valMinAbs_sum_le Finset.univ
       (fun i : Fin k_dec => ((b : ZMod q) ^ i.val) * zs i p)
     have hterm : ∀ i : Fin k_dec,
         |(((b : ZMod q) ^ i.val) * zs i p).valMinAbs| ≤ ((b ^ i.val * (b - 1) : ℕ) : ℤ) := by
@@ -1059,7 +1044,7 @@ theorem piDEC_rbrKnowledgeSound {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤
         simp [Int.cast_mul, Int.cast_pow, ZMod.coe_valMinAbs]
       rw [hcast]
       calc |((((b : ℤ) ^ i.val * (zs i p).valMinAbs : ℤ) : ZMod q)).valMinAbs|
-          ≤ |(b : ℤ) ^ i.val * (zs i p).valMinAbs| := abs_valMinAbs_intCast_le _
+          ≤ |(b : ℤ) ^ i.val * (zs i p).valMinAbs| := ZMod.abs_valMinAbs_intCast_le _
         _ = (b : ℤ) ^ i.val * |(zs i p).valMinAbs| := by
             rw [abs_mul, abs_of_nonneg (by positivity)]
         _ ≤ (b : ℤ) ^ i.val * (b - 1 : ℕ) := mul_le_mul_of_nonneg_left hzi (by positivity)
@@ -1078,7 +1063,7 @@ theorem piDEC_rbrKnowledgeSound {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤
     rcases hacc with ⟨hpubNorm, hcommEq, hflatEq, hmatEq⟩
     cases u with
     | mk c x r y ym =>
-      simp only [combineCEInstance, piDECOutputInsts, liftNegacyclicHom_natCast_pow] at *
+      simp only [combineCEInstance, piDECOutputInsts, map_pow, map_natCast] at *
       congr 1
       · exact hcommEq.symm
       · have hx := sum_pow_smul_splitZModVec (b := b) (k := k_dec) hpubNorm
@@ -1094,13 +1079,12 @@ theorem piDEC_knowledgeSound {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 2 ≤ b)
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s}
     {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C} :
-    (piDECReduction (K := K) (k_dec := k_dec) S hnF b L).verifier.KnowledgeSound
-      (CERel S hnF (b ^ k_dec) L)
-      (fun us zs => ∀ i : Fin k_dec, CERel S hnF b L (us i) (zs i))
+    (piDECReduction (K := K) (k_dec := k_dec) S b L).verifier.KnowledgeSound
+      (CERel S (b ^ k_dec) L)
+      (fun us zs => ∀ i : Fin k_dec, CERel S b L (us i) (zs i))
       (piDECExtract b) 0 :=
-  (piDEC_rbrKnowledgeSound (C := C) (K := K) (S := S) (hnF := hnF) (L := L) hb).toKnowledgeSound
+  (piDEC_rbrKnowledgeSound (C := C) (K := K) (S := S) (L := L) hb).toKnowledgeSound
 
 end PiDEC
 
