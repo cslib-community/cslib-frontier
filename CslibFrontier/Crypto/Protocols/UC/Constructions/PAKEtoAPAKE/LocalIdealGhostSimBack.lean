@@ -7,9 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSimTestPwd
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostBase
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostInv
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostInvBack
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSim
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSimConfirm
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSimTestPwd
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -129,18 +133,26 @@ private theorem g2Relate_comm_newKey_setup {α : Type} (outLen keyLen kcLen : �
   rw [PMF.bind_comm]
   exact PMF.bind_congr_on_support _ _ _ hro
 
-private theorem ghostInv_of_ghostStep_map {α : Type}
+private theorem ghostInv_of_ghostStep_newKey_map {α : Type}
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
-    (g : GhostState) (hinv : GhostInv C g) (μ : PMF α) (resp : PAKEtoAPAKELocalExecSpec q)
+    (sid : PAKESessionId) (p : Fin 2) (chosen? : Option PAKEKeyBundle)
+    (g : GhostState) (hinv : GhostInv C g) (μ : PMF α)
+    (resp : PAKEtoAPAKELocalExecSpec (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))))
     (mkG : α → GhostState)
-    (hstep : ghostStep saltLen outLen keyLen kcLen κ C q g = μ.map fun b => (resp, mkG b))
-    (hsb : ∀ b, (mkG b).saltBad = false) :
-    ∀ b ∈ μ.support, GhostInv C (mkG b) := fun b hb =>
-  ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C q g hinv resp (mkG b)
-    (by
-      rw [hstep, PMF.mem_support_map_iff]
-      exact ⟨b, hb, rfl⟩) (hsb b)
+    (hstep : ghostStep saltLen outLen keyLen kcLen κ C
+        (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))) g =
+      μ.map fun b => (resp, mkG b)) :
+    ∀ b ∈ μ.support, GhostInv C (mkG b) := fun b hb => by
+  have hm : (resp, mkG b) ∈ (ghostStep saltLen outLen keyLen kcLen κ C
+      (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))) g).support := by
+    rw [hstep, PMF.mem_support_map_iff]
+    exact ⟨b, hb, rfl⟩
+  by_cases hp : p = 0
+  · subst hp
+    exact ghostStep_newKey_server_inv saltLen outLen keyLen kcLen κ C sid chosen? g hinv resp
+      (mkG b) hm
+  · exact ghostStep_newKey_client_inv saltLen outLen keyLen kcLen κ C sid p hp chosen? g hinv resp
+      (mkG b) hm
 
 private theorem buildMidState_eq_of_svr_cl (C : Finset (Fin 2)) (g g' : GhostState)
     (hinv : GhostInv C g) (hinv' : GhostInv C g')
@@ -172,12 +184,11 @@ private theorem g2Relate_comm_newKey_indep
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sid : PAKESessionId) (p : Fin 2) (keepSnd : Bool)
     (st : PAKEStatus) (chosen? : Option PAKEKeyBundle)
-    (g : GhostState) (hinv : GhostInv C g) (hgood : g.saltBad = false)
+    (g : GhostState) (hinv : GhostInv C g)
     (mkG : PAKEKeyBundle → GhostState)
     (hpend : ∀ b, (mkG b).pendingRO = g.pendingRO)
     (hact : ∀ b, (mkG b).activeSids =
       if sid ∈ g.activeSids then g.activeSids else sid :: g.activeSids)
-    (hsb : ∀ b, (mkG b).saltBad = g.saltBad)
     (hgs : ghostStep saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))) g =
       (match (generalizing := false) st, chosen? with
@@ -242,8 +253,8 @@ private theorem g2Relate_comm_newKey_indep
     .inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))
   let a : PAKEtoAPAKELocalExecSpec q :=
     .inr (.inr ⟨0, .inr (.keyDelivered (some { status := st, completed := true }))⟩)
-  have hinv_b := ghostInv_of_ghostStep_map saltLen outLen keyLen kcLen κ C q g hinv _ a mkG
-    hgs (fun b => (hsb b).trans hgood)
+  have hinv_b := ghostInv_of_ghostStep_newKey_map saltLen outLen keyLen kcLen κ C sid p chosen? g
+    hinv _ a mkG hgs
   rw [hgs]
   refine g2Relate_comm_newKey_setup outLen keyLen kcLen κ C g _ a mkG
     (if sid ∈ g.activeSids then g.activeSids else sid :: g.activeSids)
@@ -488,7 +499,7 @@ private theorem buildMidState_setServerBundle_freshMatch (C : Finset (Fin 2)) (g
 
 private theorem g2Relate_comm_newKeyServer_indep (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (chosen? : Option PAKEKeyBundle)
-    (g : GhostState) (hinv : GhostInv C g) (hgood : g.saltBad = false) (sv : SimServerRec)
+    (g : GhostState) (hinv : GhostInv C g) (sv : SimServerRec)
     (hss : g.e.simServers sid = some sv) (hbn : sv.pakeBundle = none)
     (hnot_fm : ∀ b,
       GhostState.isFreshMatch C
@@ -511,7 +522,7 @@ private theorem g2Relate_comm_newKeyServer_indep (saltLen outLen keyLen kcLen : 
           (.inr (.inr (.sub 0 (.inr (.newKey sid 0 chosen?)))))) := by
   have h0 : (0 : Fin 2) ∉ C := (hinv.simSvr sid sv hss).1
   refine g2Relate_comm_newKey_indep saltLen outLen keyLen kcLen κ C sid 0 true sv.pakeStatus
-    chosen? g hinv hgood
+    chosen? g hinv
     (fun b =>
       { g with
         e := { g.e with simServers := (Function.update g.e.simServers sid
@@ -519,7 +530,7 @@ private theorem g2Relate_comm_newKeyServer_indep (saltLen outLen keyLen kcLen : 
         activeSids := if sid ∈ g.activeSids then g.activeSids else sid :: g.activeSids
         eagerTagHit := g.eagerTagHit || ((sv.pakeStatus != .compromised) &&
           g.blindTagS.any (fun p => p.1 == sid && p.2 == b.kcS)) })
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl) (fun _ => rfl)
     (by
       simp only [ghostStep, ↓reduceIte, h0, hss, hbn, Option.isSome_none, Bool.false_eq_true]
       rfl)
@@ -530,7 +541,7 @@ private theorem g2Relate_comm_newKeyServer_indep (saltLen outLen keyLen kcLen : 
       | some msv => { s with servers := (Function.update s.servers sid
           (some { msv with pakeBundle := some mb })) }
       | none => s)
-    (fun roFn _ _ ex1 ex0 fRest => congrArg _ (buildMidState_indep_ex0_of_svrNone C g hinv sid sv
+    (fun roFn _ _ ex1 ex0 fRest => congrArg _ (buildMidState_indep_ex0_of_svrNone C g sid sv
       hss hbn roFn fRest ex0 emptyKeyBundle ex1))
     (fun roFn _ hn ex1 fRest => congrArg _ (buildMidState_update_unused_sid C g hinv sid hn roFn
       fRest (emptyKeyBundle, ex1)).symm)
@@ -572,7 +583,7 @@ private theorem g2Relate_comm_newKeyServer_indep (saltLen outLen keyLen kcLen : 
 
 private theorem g2Relate_comm_newKeyServer_freshMatch (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (chosen? : Option PAKEKeyBundle)
-    (g : GhostState) (hinv : GhostInv C g) (hgood : g.saltBad = false) (sv : SimServerRec)
+    (g : GhostState) (hinv : GhostInv C g) (sv : SimServerRec)
     (hss : g.e.simServers sid = some sv) (hbn : sv.pakeBundle = none) (hst : sv.pakeStatus = .fresh)
     (h1 : (1 : Fin 2) ∉ C) (cl : SimClientRec) (b₁ : PAKEKeyBundle)
     (hsc : g.e.simClients sid = some cl) (hcb : cl.pakeBundle = some b₁)
@@ -603,8 +614,8 @@ private theorem g2Relate_comm_newKeyServer_freshMatch (saltLen outLen keyLen kcL
           mkG b) := by
     dsimp only [ghostStep, mkG]
     simp only [↓reduceIte, h0, hss, hbn, Option.isSome_none, Bool.false_eq_true, hact, hst]
-  have hinv_b := ghostInv_of_ghostStep_map saltLen outLen keyLen kcLen κ C _ g hinv _ _ mkG
-    hgs (fun _ => hgood)
+  have hinv_b := ghostInv_of_ghostStep_newKey_map saltLen outLen keyLen kcLen κ C sid 0 chosen? g
+    hinv _ _ mkG hgs
   rw [hgs]
   refine g2Relate_comm_newKey_setup outLen keyLen kcLen κ C g _ _ mkG g.activeSids
     (midStep false saltLen outLen keyLen kcLen κ C
@@ -623,7 +634,7 @@ private theorem g2Relate_comm_newKeyServer_freshMatch (saltLen outLen keyLen kcL
     (fun extras => midStep false saltLen outLen keyLen kcLen κ C
       (.inr (.inr (.sub 0 (.inr (.newKey sid 0 chosen?))))) (buildMidState C g roFn extras))
     updS (fun ex0' ex1 fRest => ?_) (fun b hb ex0 ex1 fRest => ?_)
-  · rw [buildMidState_indep_ex0_of_svrNone C g hinv sid sv hss hbn roFn fRest ex0' emptyKeyBundle
+  · rw [buildMidState_indep_ex0_of_svrNone C g sid sv hss hbn roFn fRest ex0' emptyKeyBundle
       ex1]
     cases hmsv : (buildMidState C g roFn
         (Function.update fRest sid (emptyKeyBundle, ex1))).servers sid with
@@ -660,7 +671,7 @@ private theorem g2Relate_comm_newKeyServer_freshMatch (saltLen outLen keyLen kcL
 
 private theorem g2Relate_comm_newKeyServer (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (chosen? : Option PAKEKeyBundle)
-    (g : GhostState) (hinv : GhostInv C g) (hgood : g.saltBad = false) :
+    (g : GhostState) (hinv : GhostInv C g) :
     (ghostStep saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.sub 0 (.inr (.newKey sid 0 chosen?))))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
@@ -688,9 +699,9 @@ private theorem g2Relate_comm_newKeyServer (saltLen outLen keyLen kcLen : ℕ �
             g.clientPw sid = some pw1 ∧ g.regPw sv.uid = some pw1
       · obtain ⟨hst, h1, cl, b₁, pw1, hsc, hcb, hcl_fr, hu, hs, hpw1, hreg1⟩ := hfm_cond
         exact g2Relate_comm_newKeyServer_freshMatch saltLen outLen keyLen kcLen κ C sid chosen? g
-          hinv hgood sv hss hbn hst h1 cl b₁ hsc hcb hcl_fr hu hs pw1 hpw1 hreg1
+          hinv sv hss hbn hst h1 cl b₁ hsc hcb hcl_fr hu hs pw1 hpw1 hreg1
       · refine g2Relate_comm_newKeyServer_indep saltLen outLen keyLen kcLen κ C sid chosen? g hinv
-          hgood sv hss hbn (fun b => ?_) (fun hst h1 roFn extras mcl hmc hcl_fr hu hs hreg => ?_)
+          sv hss hbn (fun b => ?_) (fun hst h1 roFn extras mcl hmc hcl_fr hu hs hreg => ?_)
         · unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
           by_cases h1 : (1 : Fin 2) ∈ C
           · simp [h1]
@@ -868,7 +879,7 @@ private theorem buildMidState_setClientBundle_freshMatch (C : Finset (Fin 2)) (g
 private theorem g2Relate_comm_newKeyClient_indep (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (hp : p ≠ 0)
     (chosen? : Option PAKEKeyBundle) (g : GhostState) (hinv : GhostInv C g)
-    (hgood : g.saltBad = false) (cl : SimClientRec)
+    (cl : SimClientRec)
     (hsc : g.e.simClients sid = some cl) (hbn : cl.pakeBundle = none)
     (hnot_fm : ∀ b,
       GhostState.isFreshMatch C
@@ -892,7 +903,7 @@ private theorem g2Relate_comm_newKeyClient_indep (saltLen outLen keyLen kcLen : 
           (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?)))))) := by
   obtain ⟨_, ⟨rec1, pw1, hfs1, huid1, hpw1, hknown1, _⟩, _⟩ := hinv.simCl sid cl hsc
   refine g2Relate_comm_newKey_indep saltLen outLen keyLen kcLen κ C sid p false cl.pakeStatus
-    chosen? g hinv hgood
+    chosen? g hinv
     (fun b =>
       { g with
         e := { g.e with simClients := (Function.update g.e.simClients sid
@@ -900,7 +911,7 @@ private theorem g2Relate_comm_newKeyClient_indep (saltLen outLen keyLen kcLen : 
         activeSids := if sid ∈ g.activeSids then g.activeSids else sid :: g.activeSids
         eagerTagHit := g.eagerTagHit || ((cl.pakeStatus != .compromised) &&
           g.blindTagC.any (fun p => p.1 == sid && p.2 == b.kcC)) })
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl) (fun _ => rfl)
     (by
       simp only [ghostStep, hp, ↓reduceIte, hsc, hbn, Option.isSome_none, Bool.false_eq_true]
       rfl)
@@ -911,7 +922,7 @@ private theorem g2Relate_comm_newKeyClient_indep (saltLen outLen keyLen kcLen : 
       | some mcl => { s with clients := (Function.update s.clients sid
           (some { mcl with pakeBundle := some mb })) }
       | none => s)
-    (fun roFn _ _ ex0 ex1 fRest => congrArg _ (buildMidState_indep_ex1_of_clNone C g hinv sid cl
+    (fun roFn _ _ ex0 ex1 fRest => congrArg _ (buildMidState_indep_ex1_of_clNone C g sid cl
       hsc hbn roFn fRest ex0 ex1 emptyKeyBundle))
     (fun roFn _ hn ex0 fRest => congrArg _ (buildMidState_update_unused_sid C g hinv sid hn roFn
       fRest (ex0, emptyKeyBundle)).symm)
@@ -957,7 +968,7 @@ private theorem g2Relate_comm_newKeyClient_indep (saltLen outLen keyLen kcLen : 
 private theorem g2Relate_comm_newKeyClient_freshMatch (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (hp : p ≠ 0)
     (chosen? : Option PAKEKeyBundle) (g : GhostState) (hinv : GhostInv C g)
-    (hgood : g.saltBad = false) (cl : SimClientRec)
+    (cl : SimClientRec)
     (hsc : g.e.simClients sid = some cl) (hbn : cl.pakeBundle = none) (hst : cl.pakeStatus = .fresh)
     (h0 : (0 : Fin 2) ∉ C) (sv : SimServerRec) (b₀ : PAKEKeyBundle)
     (hss : g.e.simServers sid = some sv) (hsb : sv.pakeBundle = some b₀)
@@ -989,8 +1000,8 @@ private theorem g2Relate_comm_newKeyClient_freshMatch (saltLen outLen keyLen kcL
           mkG b) := by
     dsimp only [ghostStep, mkG]
     simp only [hp, ↓reduceIte, hsc, hbn, Option.isSome_none, Bool.false_eq_true, hact, hst]
-  have hinv_b := ghostInv_of_ghostStep_map saltLen outLen keyLen kcLen κ C _ g hinv _ _ mkG
-    hgs (fun _ => hgood)
+  have hinv_b := ghostInv_of_ghostStep_newKey_map saltLen outLen keyLen kcLen κ C sid p chosen? g
+    hinv _ _ mkG hgs
   rw [hgs]
   refine g2Relate_comm_newKey_setup outLen keyLen kcLen κ C g _ _ mkG g.activeSids
     (midStep false saltLen outLen keyLen kcLen κ C
@@ -1011,7 +1022,7 @@ private theorem g2Relate_comm_newKeyClient_freshMatch (saltLen outLen keyLen kcL
     (fun extras => midStep false saltLen outLen keyLen kcLen κ C
       (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))) (buildMidState C g roFn extras))
     updC (fun ex0 ex1' fRest => ?_) (fun b hb ex0 ex1 fRest => ?_)
-  · rw [buildMidState_indep_ex1_of_clNone C g hinv sid cl hsc hbn roFn fRest ex0 ex1'
+  · rw [buildMidState_indep_ex1_of_clNone C g sid cl hsc hbn roFn fRest ex0 ex1'
       emptyKeyBundle]
     cases hmcl : (buildMidState C g roFn
         (Function.update fRest sid (ex0, emptyKeyBundle))).clients sid with
@@ -1051,8 +1062,7 @@ private theorem g2Relate_comm_newKeyClient_freshMatch (saltLen outLen keyLen kcL
 
 private theorem g2Relate_comm_newKeyClient (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (hp : p ≠ 0)
-    (chosen? : Option PAKEKeyBundle) (g : GhostState) (hinv : GhostInv C g)
-    (hgood : g.saltBad = false) :
+    (chosen? : Option PAKEKeyBundle) (g : GhostState) (hinv : GhostInv C g) :
     (ghostStep saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
@@ -1081,10 +1091,10 @@ private theorem g2Relate_comm_newKeyClient (saltLen outLen keyLen kcLen : ℕ �
             g.regPw sv.uid = some pw1
       · obtain ⟨hst, h0, sv, b₀, hss, hsb, hsv_fr, hu, hs, hreg1⟩ := hfm_cond
         exact g2Relate_comm_newKeyClient_freshMatch saltLen outLen keyLen kcLen κ C sid p hp chosen?
-          g hinv hgood cl hsc hbn hst h0 sv b₀ hss hsb hsv_fr hu hs pw1
+          g hinv cl hsc hbn hst h0 sv b₀ hss hsb hsv_fr hu hs pw1
           (by simp [GhostState.clientPw, hfs1, hpw1]) hreg1
       · refine g2Relate_comm_newKeyClient_indep saltLen outLen keyLen kcLen κ C sid p hp chosen? g
-          hinv hgood cl hsc hbn (fun b => ?_)
+          hinv cl hsc hbn (fun b => ?_)
           (fun hst h0 roFn extras mcl msv hmcl hms hsv_fr hu hs hreg => ?_)
         · unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
           by_cases h0 : (0 : Fin 2) ∈ C
@@ -1118,8 +1128,7 @@ private theorem g2Relate_comm_newKeyClient (saltLen outLen keyLen kcLen : ℕ �
 
 private theorem g2Relate_comm_newKey (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2)
-    (chosen? : Option PAKEKeyBundle) (g : GhostState) (hinv : GhostInv C g)
-    (hgood : g.saltBad = false) :
+    (chosen? : Option PAKEKeyBundle) (g : GhostState) (hinv : GhostInv C g) :
     (ghostStep saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
@@ -1128,8 +1137,8 @@ private theorem g2Relate_comm_newKey (saltLen outLen keyLen kcLen : ℕ → ℕ)
           (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?)))))) := by
   by_cases hp : p = 0
   · subst hp
-    exact g2Relate_comm_newKeyServer saltLen outLen keyLen kcLen κ C sid chosen? g hinv hgood
-  · exact g2Relate_comm_newKeyClient saltLen outLen keyLen kcLen κ C sid p hp chosen? g hinv hgood
+    exact g2Relate_comm_newKeyServer saltLen outLen keyLen kcLen κ C sid chosen? g hinv
+  · exact g2Relate_comm_newKeyClient saltLen outLen keyLen kcLen κ C sid p hp chosen? g hinv
 
 /-! ### 4. Full `G₂`-to-`G₁` simulation theorem and corollaries -/
 
@@ -1187,7 +1196,7 @@ private theorem ghostStep_inr_saltBad_eq (saltLen outLen keyLen kcLen : ℕ → 
 
 private theorem g2Relate_comm_sub (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (j : Fin 2) (sq : _)
-    (g : GhostState) (hinv : GhostInv C g) (hgood : g.saltBad = false) :
+    (g : GhostState) (hinv : GhostInv C g) :
     (ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.sub j sq))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
       (g2Relate outLen keyLen kcLen κ C g).bind
@@ -1201,9 +1210,9 @@ private theorem g2Relate_comm_sub (saltLen outLen keyLen kcLen : ℕ → ℕ)
       | readSession sid p =>
         exact g2Relate_comm_readSession saltLen outLen keyLen kcLen κ C sid p g hinv
       | testPwd sid p rwGuess =>
-        exact g2Relate_comm_testPwd saltLen outLen keyLen kcLen κ C sid p rwGuess g hinv hgood
+        exact g2Relate_comm_testPwd saltLen outLen keyLen kcLen κ C sid p rwGuess g hinv
       | newKey sid p chosen? =>
-        exact g2Relate_comm_newKey saltLen outLen keyLen kcLen κ C sid p chosen? g hinv hgood
+        exact g2Relate_comm_newKey saltLen outLen keyLen kcLen κ C sid p chosen? g hinv
   · rcases sq with ⟨i, hq⟩ | hq
     · change (ghostStep saltLen outLen keyLen kcLen κ C
           (.inr (.inr (.sub 1 (.inl (i, hq))))) g).bind _ =
@@ -1254,7 +1263,7 @@ private theorem g2_simulates_g1_until_saltBad (saltLen outLen keyLen kcLen : ℕ
           · cases nq with
             | outer nq => exact g2Relate_comm_outer saltLen outLen keyLen kcLen κ C nq g hinv
             | sub j sq =>
-              exact g2Relate_comm_sub saltLen outLen keyLen kcLen κ C j sq g hinv hgood
+              exact g2Relate_comm_sub saltLen outLen keyLen kcLen κ C j sq g hinv
         · have hgood' : g'.saltBad = false :=
             (ghostStep_inr_saltBad_eq saltLen outLen keyLen kcLen κ C q g a g' hm).trans hgood
           exact ⟨ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C (.inr q) g hinv

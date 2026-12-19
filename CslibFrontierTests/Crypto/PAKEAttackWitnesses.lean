@@ -1424,7 +1424,10 @@ example :
           exec (fapakeUniform (fun _ => 128)).toProtocol
             (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
             {1} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
-      Realizes (pakeToApakeStaticProtocol id id id id) (fapakeStaticUniform id) := by
+      Realizes (pakeToApakeStaticProtocol id id id id) (fapakeStaticUniform id) ∧
+      EmulatesDummyWithin (pakeToApakeStaticProtocol id id id id)
+        (fapakeStaticUniform id).toProtocol (Polynomial.C 7)
+        (fun pZ κ => pakeToApakeLocalDummyError id id id (pZ.eval κ) κ) := by
   have hpolyZ : realizeWitnessEnv.PolyBounded (Polynomial.C 2) := fun κ z => by
     rw [Polynomial.eval_C]
     change (realizeWitnessEnv κ z).IsCostBounded (fun _ => 1) (1 + (1 + 0))
@@ -1474,7 +1477,8 @@ example :
       (fun _ => 128) {1} hnc 128 [] (hqb 128 [])).trans_lt herr2,
     realizes_pakeToApakeStatic (Filter.Eventually.of_forall fun _ => le_rfl)
       (Filter.Eventually.of_forall fun _ => le_rfl)
-      (Filter.Eventually.of_forall fun _ => le_rfl)⟩
+      (Filter.Eventually.of_forall fun _ => le_rfl),
+    emulatesDummyWithin_pakeToApakeStatic id id id id⟩
 
 end PAKEtoAPAKERealizeWitnesses
 

@@ -25,9 +25,10 @@ projection evolves identically to `idealEagerStep` (`eval_ghost_eq_idealEager`),
 3. exact PMF pull/swap lemmas for `samplePendingRO`, `sampleSessionExtras`, and `sampleKeyBundle`.
 
 Together with `Cslib.ProbOracleComp.closeTo_runWith_simulation_untilBad`, this provides the
-foundational Hop 2a state, invariant, and deferred-sampling relation staged for the planned Hop 2b
-assembly (`#18075`), which couples `G₂` to `G₁` (`midStep false`) until `saltBad` and bounds the
-bad-event probability for `pakeToApakeStaticProtocol` vs `fapakeStaticUniform`.
+foundational Hop 2a state, invariant, and deferred-sampling relation consumed by the Hop 2b
+assembly (`LocalIdealGhost.lean`, `Realize.lean`), which couples `G₂` to `G₁` (`midStep false`)
+until `saltBad` and bounds the bad-event probability for `pakeToApakeStaticProtocol` vs
+`fapakeStaticUniform`.
 
 ## Main definitions
 
