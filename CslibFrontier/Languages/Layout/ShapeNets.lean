@@ -13,33 +13,40 @@ public import CslibFrontier.Init
 # Net labels of layout shapes, checked
 
 An extraction of a layout assigns every shape (a rectangle on a layer) a net. This file checks
-such an assignment against a contact relation between shapes and proves that a checked
-assignment is exactly the partition of the shapes into connected components: two shapes carry
-the same net if and only if a chain of contacts joins them
-(`Cslib.Layout.label_eq_iff_connected`). The extractor that proposes the labels is not trusted.
+such an assignment and proves that a checked assignment is exactly the partition of the shapes
+into connected components (`Cslib.Layout.label_eq_iff_connected`). The extractor that proposes
+the labels is not trusted.
 
-Two checks make up the certificate:
+Two relations between shapes enter, one per direction:
 
-* **no short** (`Cslib.Layout.NoShort`): shapes in contact carry the same label;
-* **no open** (`Cslib.Layout.connCheck`): in the order of the list, every shape whose label
-  occurred before touches an earlier shape with that label. So each label's shapes form one
-  connected component, grown shape by shape.
+* **touch**, any contact (for rectangles: a shared point, a corner included). Shapes that touch
+  might be connected, so they must not carry different nets: **no short**
+  (`Cslib.Layout.NoShort`), checked with the generous relation.
+* **link**, a contact that certainly conducts (for rectangles: a shared edge of positive length,
+  or an overlap). Every net must be connected by links: **no open**
+  (`Cslib.Layout.connCheck`): in the order of the list, every shape whose label occurred before
+  links to an earlier shape with that label, so each label's shapes are grown shape by shape.
 
-The contact relation is a parameter. For rectangles on layers
-(`Cslib.Layout.LayerRect.contact`), two shapes are in contact when their (closed) rectangles
-touch or overlap and the layer stack joins their layers (the same conducting layer, or a cut
-layer and a layer it connects). Touching is decided on integer coordinates
-(`Cslib.Layout.Rect.touches`).
+When every link is a touch, the two checks make the labels exactly the components of the link
+relation, and also exactly the components of the touch relation
+(`Cslib.Layout.label_eq_iff_touchConnected`): a corner-only contact can neither join two nets
+nor be the only connection inside one. For rectangles on layers, the relations are
+`Cslib.Layout.LayerRect.contact` and `Cslib.Layout.LayerRect.link`: the rectangles touch
+(`Cslib.Layout.Rect.touches`) or join (`Cslib.Layout.Rect.joins`) on integer coordinates, and
+the layer stack joins their layers (the same conducting layer, or a cut layer and a layer it
+connects).
 
 ## Main definitions
 
-* `Cslib.Layout.Rect`, `Cslib.Layout.Rect.touches`: closed axis-aligned rectangles and contact.
+* `Cslib.Layout.Rect`, `Cslib.Layout.Rect.touches`, `Cslib.Layout.Rect.joins`: closed
+  axis-aligned rectangles, any contact, and contact along a positive length.
 * `Cslib.Layout.NoShort`, `Cslib.Layout.connCheck`: the two checks.
 * `Cslib.Layout.Linked`: contact between two labelled shapes of a list.
 
 ## Main results
 
-* `Cslib.Layout.label_eq_iff_connected`: under both checks, equal labels mean connected.
+* `Cslib.Layout.label_eq_iff_connected`, `Cslib.Layout.label_eq_iff_touchConnected`: under
+  both checks, equal labels mean connected by links, and by touches.
 * `Cslib.Layout.noShort_of_sweep`: the no-short check by a sweep over shapes sorted by their
   left edge (each shape is compared only with the shapes starting before its right edge).
 -/
@@ -129,13 +136,36 @@ private theorem connected_of_connCheck {ls : List (α × Nat)} :
     have := connected_of_connCheck (seen ++ [x]) rest hrest hsub' hI'
     simpa using this
 
-/-- **Checked labels are the connected components**: if no two shapes in contact carry
-different labels and every label's shapes are grown by contacts (`connCheck`), then two shapes
-of the list carry the same label exactly when a chain of contacts joins them. -/
-theorem label_eq_iff_connected {ls : List (α × Nat)} (hs : NoShort adj ls)
-    (hc : connCheck adj [] ls = true) {p q : α × Nat} (hp : p ∈ ls) (hq : q ∈ ls) :
-    p.2 = q.2 ↔ Relation.ReflTransGen (Linked adj ls) p q :=
+/-- A chain of links is a chain of touches, when every link is a touch. -/
+theorem connected_mono {touch link : α → α → Bool}
+    (hlt : ∀ a b, link a b = true → touch a b = true) {ls : List (α × Nat)} {p q : α × Nat}
+    (h : Relation.ReflTransGen (Linked link ls) p q) :
+    Relation.ReflTransGen (Linked touch ls) p q := by
+  induction h with
+  | refl => exact .refl
+  | tail _ hbc ih =>
+    obtain ⟨hb, hc, hl⟩ := hbc
+    exact .tail ih ⟨hb, hc, hl.imp (hlt _ _) (hlt _ _)⟩
+
+/-- **Checked labels are the connected components**: if every link is a touch, no two touching
+shapes carry different labels and every label's shapes are grown by links (`connCheck`), then
+two shapes of the list carry the same label exactly when a chain of links joins them. -/
+theorem label_eq_iff_connected {touch link : α → α → Bool}
+    (hlt : ∀ a b, link a b = true → touch a b = true) {ls : List (α × Nat)}
+    (hs : NoShort touch ls) (hc : connCheck link [] ls = true) {p q : α × Nat} (hp : p ∈ ls)
+    (hq : q ∈ ls) :
+    p.2 = q.2 ↔ Relation.ReflTransGen (Linked link ls) p q :=
   ⟨fun h => connected_of_connCheck [] ls hc (by simp) (by simp) p (by simpa) q (by simpa) h,
+    fun h => label_eq_of_connected hs (connected_mono hlt h)⟩
+
+/-- Under the same checks, the labels are also the components of the touch relation: touches
+join no more shapes than links do. -/
+theorem label_eq_iff_touchConnected {touch link : α → α → Bool}
+    (hlt : ∀ a b, link a b = true → touch a b = true) {ls : List (α × Nat)}
+    (hs : NoShort touch ls) (hc : connCheck link [] ls = true) {p q : α × Nat} (hp : p ∈ ls)
+    (hq : q ∈ ls) :
+    p.2 = q.2 ↔ Relation.ReflTransGen (Linked touch ls) p q :=
+  ⟨fun h => connected_mono hlt ((label_eq_iff_connected hlt hs hc hp hq).1 h),
     label_eq_of_connected hs⟩
 
 end Generic
@@ -163,6 +193,15 @@ theorem Rect.touches_comm (r s : Rect) : r.touches s = s.touches r := by
   simp only [Rect.touches]
   exact decide_eq_decide.mpr ⟨fun ⟨a, b, c, d⟩ => ⟨b, a, d, c⟩, fun ⟨a, b, c, d⟩ => ⟨b, a, d, c⟩⟩
 
+/-- Two closed rectangles meet along a positive length: they touch, and their projections on
+one axis overlap in an interval of positive length (so a shared corner alone does not count). -/
+def Rect.joins (r s : Rect) : Bool :=
+  r.touches s && decide (r.x0 < s.x1 ∧ s.x0 < r.x1 ∨ r.y0 < s.y1 ∧ s.y0 < r.y1)
+
+theorem Rect.touches_of_joins {r s : Rect} (h : r.joins s = true) : r.touches s = true := by
+  simp only [Rect.joins, Bool.and_eq_true] at h
+  exact h.1
+
 /-- A rectangle on a layer (the layer is a number, as in GDSII). -/
 abbrev LayerRect := Nat × Rect
 
@@ -170,6 +209,16 @@ abbrev LayerRect := Nat × Rect
 layers. -/
 def LayerRect.contact (join : Nat → Nat → Bool) (a b : LayerRect) : Bool :=
   join a.1 b.1 && a.2.touches b.2
+
+/-- Conducting contact between rectangles on layers: they join along a positive length and the
+layer stack `join` joins their layers. -/
+def LayerRect.link (join : Nat → Nat → Bool) (a b : LayerRect) : Bool :=
+  join a.1 b.1 && a.2.joins b.2
+
+theorem LayerRect.contact_of_link {join : Nat → Nat → Bool} {a b : LayerRect}
+    (h : LayerRect.link join a b = true) : LayerRect.contact join a b = true := by
+  simp only [LayerRect.link, LayerRect.contact, Bool.and_eq_true] at h ⊢
+  exact ⟨h.1, Rect.touches_of_joins h.2⟩
 
 /-! ### The no-short check by a sweep -/
 
@@ -260,14 +309,21 @@ private def toy : List (LayerRect × Nat) :=
     ((3, ⟨8, 0, 10, 30⟩), 0)]
 
 private example : NoShort (LayerRect.contact join) toy ∧
-    connCheck (LayerRect.contact join) [] toy = true := by decide +kernel
+    connCheck (LayerRect.link join) [] toy = true := by decide +kernel
 
 private example : toy.Pairwise (fun a b => a.1.2.x0 ≤ b.1.2.x0) ∧
     sweep (LayerRect.contact join) (·.2) toy = true := by decide +kernel
 
 /-- Relabelling the layer-1 wire of net `1` as net `0` breaks `connCheck`: it is not
 connected to the rest of net `0`. -/
-private example : connCheck (LayerRect.contact join) []
+private example : connCheck (LayerRect.link join) []
     (toy.set 1 ((1, ⟨5, 4, 20, 6⟩), 0)) = false := by decide +kernel
+
+/-- Two wires that share only a corner: with one label they are not connected (`connCheck`
+fails), and with two labels they are a possible short (`NoShort` fails). -/
+private example :
+    connCheck (LayerRect.link join) [] [((1, ⟨0, 0, 2, 2⟩), 0), ((1, ⟨2, 2, 4, 4⟩), 0)] = false ∧
+    ¬ NoShort (LayerRect.contact join) [((1, ⟨0, 0, 2, 2⟩), 0), ((1, ⟨2, 2, 4, 4⟩), 1)] := by
+  decide +kernel
 
 end Cslib.Layout
