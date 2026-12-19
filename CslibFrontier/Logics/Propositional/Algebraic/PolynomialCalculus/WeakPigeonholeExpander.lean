@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
@@ -154,7 +155,7 @@ theorem prob_forall_edge_of_finset {m n : ℕ} (p : I) (S : Finset (Fin m × Fin
 
 /-- In a column of independent `p`-biased coins, the probability that `J` has a unique `true`
 entry is `#J * p * (1 - p) ^ (#J - 1)`. -/
-theorem prob_card_filter_eq_one {m : ℕ} (p : I) (J : Finset (Fin m)) :
+private theorem prob_card_filter_eq_one {m : ℕ} (p : I) (J : Finset (Fin m)) :
     ((pi fun _ : Fin m => coin p).toOuterMeasure
         {col | #{u ∈ J | col u = true} = 1}).toReal =
       (#J : ℝ) * p * (1 - p) ^ (#J - 1) := by
@@ -210,104 +211,107 @@ theorem prob_card_filter_eq_one {m : ℕ} (p : I) (J : Finset (Fin m)) :
     rw [hprod, Finset.prod_const, card_erase_of_mem hu₀]
   rw [Finset.sum_congr rfl heach, Finset.sum_const, nsmul_eq_mul, mul_assoc]
 
+/-- Shared upper-tail row-degree bound: in `bipartiteRandomGraph m n p`, if the expected row
+degree `n * p` is at most `μ`, the probability that some row has degree exceeding `2 μ` is at most
+`m * exp (-μ / 3)`. -/
+private theorem prob_exists_row_deg_gt_le {m n : ℕ} (p : I) {μ : ℝ}
+    (hμ : (n : ℝ) * (p : ℝ) ≤ μ) :
+    ((bipartiteRandomGraph m n p).toOuterMeasure
+        {G | ∃ u : Fin m, 2 * μ < (#{v : Fin n | G u v = true} : ℝ)}).toReal ≤
+      (m : ℝ) * Real.exp (-(μ / 3)) := by
+  refine (toOuterMeasure_toReal_le_card_mul (bipartiteRandomGraph m n p) (univ : Finset (Fin m))
+    (E := {G | ∃ u : Fin m, 2 * μ < (#{v : Fin n | G u v = true} : ℝ)})
+    (c := Real.exp (-(μ / 3)))
+    (fun u => {G | 2 * μ < (#{v : Fin n | G u v = true} : ℝ)})
+    (fun G ⟨u, hu⟩ => ⟨u, mem_univ u, hu⟩) fun u _ => ?_).trans_eq
+    (by simp only [card_univ, Fintype.card_fin])
+  let score : Fin n → Bool → ℝ := fun _ b => if b then 1 else 0
+  have hmean : ∑ _v : Fin n, ∑ b : Bool, (coin p b).toReal * score _v b ≤ μ := by
+    simpa only [score, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, mul_one, mul_zero,
+      add_zero, coin_apply_toReal, Finset.sum_const, card_univ, Fintype.card_fin,
+      nsmul_eq_mul] using hμ
+  have hchern := pi_sum_ge_one_add_mul_of_le_one (fun _ : Fin n => coin p) score
+    (fun _ b _ => by cases b <;> simp [score]) hmean zero_le_one le_rfl
+  have hmap : (bipartiteRandomGraph m n p).map (fun G => G u) = pi fun _ : Fin n => coin p :=
+    pi_map_eval _ u
+  have hmono : ((bipartiteRandomGraph m n p).toOuterMeasure
+      {G | 2 * μ < (#{v : Fin n | G u v = true} : ℝ)}).toReal ≤
+      ((pi fun _ : Fin n => coin p).toOuterMeasure
+        {row | (1 + 1) * μ ≤ ∑ v : Fin n, score v (row v)}).toReal := by
+    rw [← hmap, PMF.toOuterMeasure_map_apply]
+    refine ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
+      (MeasureTheory.measure_mono fun G hG => ?_)
+    change (1 + 1) * μ ≤ ∑ v : Fin n, score v (G u v)
+    have hcard : (∑ v : Fin n, score v (G u v)) = (#{v : Fin n | G u v = true} : ℝ) := by
+      simp [score, Finset.sum_boole]
+    rw [hcard]
+    have hlt : 2 * μ < (#{v : Fin n | G u v = true} : ℝ) := hG
+    linarith
+  exact hmono.trans (hchern.trans_eq (by ring_nf))
+
 /-- Failure bound for the left-degree condition of Lemma 7.4: the probability that some pigeon has
 degree exceeding `2 Δ` is at most `2 n * exp (-Δ / 3)`. -/
-theorem prob_exists_left_deg_gt_le {n Δ : ℕ} (hΔn : Δ ≤ n) (hn : 0 < n) :
+private theorem prob_exists_left_deg_gt_le {n Δ : ℕ} (hΔn : Δ ≤ n) :
     let p : I := ⟨(Δ : ℝ) / n, by positivity, div_le_one_of_le₀ (by exact_mod_cast hΔn)
       (by positivity)⟩
     ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
         {G | ∃ u : Fin (2 * n), 2 * Δ < #{v : Fin n | G u v = true}}).toReal ≤
       (2 * n : ℝ) * Real.exp (-((Δ : ℝ) / 3)) := by
   intro p
-  have hsub : {G : Fin (2 * n) → Fin n → Bool | ∃ u, 2 * Δ < #{v | G u v = true}} =
-      ⋃ u ∈ (univ : Finset (Fin (2 * n))), {G | 2 * Δ < #{v | G u v = true}} := by
-    ext G; simp
-  rw [hsub]
-  refine (toOuterMeasure_toReal_biUnion_finset_le _ _ _).trans ?_
-  have heach (u : Fin (2 * n)) :
-      ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
-          {G | 2 * Δ < #{v | G u v = true}}).toReal ≤ Real.exp (-((Δ : ℝ) / 3)) := by
-    let score : Fin n → Bool → ℝ := fun _ b => if b then 1 else 0
-    have hmean : ∑ _v : Fin n, ∑ b : Bool, (coin p b).toReal * score _v b ≤ (Δ : ℝ) := by
-      have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hn.ne'
-      simp only [score, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, mul_one, mul_zero,
-        add_zero, coin_apply_toReal, Finset.sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, p]
-      field_simp [hn0]
+  have hμ : (n : ℝ) * (p : ℝ) ≤ (Δ : ℝ) := by
+    by_cases hn0 : n = 0
+    · simp [hn0]
+    · have : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hn0
+      simp only [p]
+      field_simp [this]
       exact le_rfl
-    have hchern := pi_sum_ge_one_add_mul_of_le_one (fun _ : Fin n => coin p) score
-      (fun _ b _ => by cases b <;> simp [score]) hmean zero_le_one le_rfl
-    have hmap : (bipartiteRandomGraph (2 * n) n p).map (fun G => G u) =
-        pi fun _ : Fin n => coin p := pi_map_eval _ u
-    have hmono : ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
-        {G | 2 * Δ < #{v | G u v = true}}).toReal ≤
-        ((pi fun _ : Fin n => coin p).toOuterMeasure
-          {row | (1 + 1) * (Δ : ℝ) ≤ ∑ v : Fin n, score v (row v)}).toReal := by
-      rw [← hmap, PMF.toOuterMeasure_map_apply]
-      refine ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-        (MeasureTheory.measure_mono fun G hG => ?_)
-      change (1 + 1) * (Δ : ℝ) ≤ ∑ v : Fin n, score v (G u v)
-      have hcard : (∑ v : Fin n, score v (G u v)) = (#{v : Fin n | G u v = true} : ℝ) := by
-        simp [score, Finset.sum_boole]
-      rw [hcard]
-      have hlt : 2 * Δ < #{v : Fin n | G u v = true} := hG
-      cast_linarith [hlt]
-    refine hmono.trans (hchern.trans_eq ?_)
-    ring_nf
-  exact (Finset.sum_le_sum fun u _ => heach u).trans (by simp [mul_comm])
+  have heq : {G : Fin (2 * n) → Fin n → Bool | ∃ u, 2 * Δ < #{v | G u v = true}} =
+      {G | ∃ u, 2 * (Δ : ℝ) < (#{v | G u v = true} : ℝ)} := by
+    ext G
+    simp only [Set.mem_ofPred_eq]
+    exact exists_congr fun _ => by exact_mod_cast Iff.rfl
+  rw [heq]
+  exact (prob_exists_row_deg_gt_le (m := 2 * n) p hμ).trans_eq (by push_cast; rfl)
 
 /-- Failure bound for the right-degree condition of Lemma 7.4: the probability that some hole has
 degree exceeding `4 Δ` is at most `n * exp (-2 Δ / 3)`. -/
-theorem prob_exists_right_deg_gt_le {n Δ : ℕ} (hΔn : Δ ≤ n) (hn : 0 < n) :
+private theorem prob_exists_right_deg_gt_le {n Δ : ℕ} (hΔn : Δ ≤ n) :
     let p : I := ⟨(Δ : ℝ) / n, by positivity, div_le_one_of_le₀ (by exact_mod_cast hΔn)
       (by positivity)⟩
     ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
         {G | ∃ v : Fin n, 4 * Δ < #{u : Fin (2 * n) | G u v = true}}).toReal ≤
       (n : ℝ) * Real.exp (-(2 * (Δ : ℝ) / 3)) := by
   intro p
-  have hsub : {G : Fin (2 * n) → Fin n → Bool | ∃ v, 4 * Δ < #{u | G u v = true}} =
-      ⋃ v ∈ (univ : Finset (Fin n)), {G | 4 * Δ < #{u | G u v = true}} := by
-    ext G; simp
-  rw [hsub]
-  refine (toOuterMeasure_toReal_biUnion_finset_le _ _ _).trans ?_
-  have heach (v : Fin n) :
-      ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
-          {G | 4 * Δ < #{u | G u v = true}}).toReal ≤ Real.exp (-(2 * (Δ : ℝ) / 3)) := by
-    let score : Fin (2 * n) → Bool → ℝ := fun _ b => if b then 1 else 0
-    have hmean : ∑ _u : Fin (2 * n), ∑ b : Bool, (coin p b).toReal * score _u b ≤ 2 * (Δ : ℝ) := by
-      have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hn.ne'
-      simp only [score, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, mul_one, mul_zero,
-        add_zero, coin_apply_toReal, Finset.sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-        Nat.cast_mul, Nat.cast_ofNat, p]
-      field_simp [hn0]
+  have hμ : ((2 * n : ℕ) : ℝ) * (p : ℝ) ≤ 2 * (Δ : ℝ) := by
+    by_cases hn0 : n = 0
+    · simp [hn0]
+    · have : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hn0
+      simp only [p, Nat.cast_mul, Nat.cast_ofNat]
+      field_simp [this]
       exact le_rfl
-    have hchern := pi_sum_ge_one_add_mul_of_le_one (fun _ : Fin (2 * n) => coin p) score
-      (fun _ b _ => by cases b <;> simp [score]) hmean zero_le_one le_rfl
-    have hcol : (bipartiteRandomGraph (2 * n) n p).map (fun G u => G u v) =
-        pi fun _ : Fin (2 * n) => coin p := by
-      have h1 : (fun G : Fin (2 * n) → Fin n → Bool => fun u => G u v) =
-          (fun H : Fin n → Fin (2 * n) → Bool => H v) ∘ (fun G v u => G u v) := rfl
-      rw [h1, ← PMF.map_comp, map_flip_bipartiteRandomGraph, bipartiteRandomGraph, pi_map_eval]
-    have hmono : ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
-        {G | 4 * Δ < #{u | G u v = true}}).toReal ≤
-        ((pi fun _ : Fin (2 * n) => coin p).toOuterMeasure
-          {col | (1 + 1) * (2 * (Δ : ℝ)) ≤ ∑ u : Fin (2 * n), score u (col u)}).toReal := by
-      rw [← hcol, PMF.toOuterMeasure_map_apply]
-      refine ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-        (MeasureTheory.measure_mono fun G hG => ?_)
-      change (1 + 1) * (2 * (Δ : ℝ)) ≤ ∑ u : Fin (2 * n), score u (G u v)
-      have hcard : (∑ u : Fin (2 * n), score u (G u v)) =
-          (#{u : Fin (2 * n) | G u v = true} : ℝ) := by
-        simp [score, Finset.sum_boole]
-      rw [hcard]
-      have hlt : 4 * Δ < #{u : Fin (2 * n) | G u v = true} := hG
-      cast_linarith [hlt]
-    refine hmono.trans (hchern.trans_eq ?_)
-    ring_nf
-  exact (Finset.sum_le_sum fun v _ => heach v).trans (by simp)
+  have hpre : {G : Fin (2 * n) → Fin n → Bool | ∃ v, 4 * Δ < #{u | G u v = true}} =
+      (fun G v u => G u v) ⁻¹'
+        {H : Fin n → Fin (2 * n) → Bool |
+          ∃ v, 2 * (2 * (Δ : ℝ)) < (#{u | H v u = true} : ℝ)} := by
+    ext G
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq]
+    exact exists_congr fun _ => by
+      rw [show (2 : ℝ) * (2 * (Δ : ℝ)) = ((4 * Δ : ℕ) : ℝ) by push_cast; ring]
+      exact_mod_cast Iff.rfl
+  rw [hpre, ← PMF.toOuterMeasure_map_apply, map_flip_bipartiteRandomGraph]
+  exact prob_exists_row_deg_gt_le (m := n) (n := 2 * n) p hμ
+
+/-- Shared conversion `exp (-c) ≤ ((2 n) ^ k)⁻¹` whenever `k ln (2 n) ≤ c`. -/
+private theorem exp_neg_le_two_mul_pow_inv {n k : ℕ} {c : ℝ} (hn : 0 < n)
+    (hk : (k : ℝ) * Real.log (2 * (n : ℝ)) ≤ c) :
+    Real.exp (-c) ≤ ((2 * (n : ℝ)) ^ k)⁻¹ := by
+  have h2n_pos : (0 : ℝ) < 2 * n := by positivity
+  refine (Real.exp_le_exp.2 (show -c ≤ -((k : ℝ) * Real.log (2 * n)) by linarith)).trans_eq ?_
+  rw [Real.exp_neg, Real.exp_natCast_mul, Real.exp_log h2n_pos]
 
 /-- For a fixed nonempty set `J` of at most `n / (4 Δ)` pigeons, the probability that `J` has fewer
 than `(Δ / 4) |J|` unique neighbours is at most `exp (-|J| Δ / 6)`. -/
-theorem prob_uniqueNeighbors_lt_le {n Δ : ℕ} (hΔn : Δ ≤ n) (hΔ : 0 < Δ)
+private theorem prob_uniqueNeighbors_lt_le {n Δ : ℕ} (hΔn : Δ ≤ n) (hΔ : 0 < Δ)
     {J : Finset (Fin (2 * n))} (hJ : (#J : ℝ) ≤ (n : ℝ) / (4 * Δ)) :
     let p : I := ⟨(Δ : ℝ) / n, by positivity, div_le_one_of_le₀ (by exact_mod_cast hΔn)
       (by positivity)⟩
@@ -374,7 +378,7 @@ theorem prob_uniqueNeighbors_lt_le {n Δ : ℕ} (hΔn : Δ ≤ n) (hΔ : 0 < Δ)
 
 /-- Union bound for boundary expansion: when `24 ln (2 n) ≤ Δ ≤ n` and `n ≥ 2`, the probability
 that `G` fails `(n / (4 Δ), Δ / 4)`-boundary expansion is at most `1 / (4 n ^ 3)`. -/
-theorem prob_not_boundary_expander_le {n Δ : ℕ} (hn : 2 ≤ n) (hΔn : Δ ≤ n)
+private theorem prob_not_boundary_expander_le {n Δ : ℕ} (hn : 2 ≤ n) (hΔn : Δ ≤ n)
     (hΔlog : 24 * Real.log (2 * n) ≤ Δ) :
     let p : I := ⟨(Δ : ℝ) / n, by positivity, div_le_one_of_le₀ (by exact_mod_cast hΔn)
       (by positivity)⟩
@@ -401,12 +405,10 @@ theorem prob_not_boundary_expander_le {n Δ : ℕ} (hn : 2 ≤ n) (hΔn : Δ ≤
   have heach (J : Finset (Fin (2 * n))) (hJ : J ∈ 𝒥) :
       ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
           {G | (#(uniqueNeighbors (fun u v => G u v = true) J) : ℝ) <
-            ((Δ : ℝ) / 4) * #J}).toReal ≤ ((2 * n : ℝ) ^ (4 * #J))⁻¹ := by
-    refine (prob_uniqueNeighbors_lt_le hΔn hΔpos (mem_filter.1 hJ).2.2).trans ?_
-    refine (Real.exp_le_exp.2 (show -((#J : ℝ) * Δ / 6) ≤ -(4 * (#J : ℝ) * Real.log (2 * n)) by
-      nlinarith [hΔlog, Nat.cast_nonneg (α := ℝ) #J])).trans_eq ?_
-    rw [Real.exp_neg, show 4 * (#J : ℝ) * Real.log (2 * n) = ((4 * #J : ℕ) : ℝ) * Real.log (2 * n)
-      by push_cast; ring, Real.exp_natCast_mul, Real.exp_log h2n_pos]
+            ((Δ : ℝ) / 4) * #J}).toReal ≤ ((2 * n : ℝ) ^ (4 * #J))⁻¹ :=
+    (prob_uniqueNeighbors_lt_le hΔn hΔpos (mem_filter.1 hJ).2.2).trans
+      (exp_neg_le_two_mul_pow_inv (by omega)
+        (by cast_nlinarith [hΔlog, Nat.cast_nonneg (α := ℝ) #J]))
   set r : ℝ := ((2 * n : ℝ) ^ 3)⁻¹ with hr_def
   have hr_half : r ≤ 1 / 2 := by
     rw [hr_def, inv_le_comm₀ (by positivity) (by norm_num)]
@@ -471,6 +473,7 @@ theorem prob_not_isSparseBoundaryExpander_le {n Δ : ℕ} (hn : 2 ≤ n) (hΔn :
   intro p
   have hn0 : 0 < n := by omega
   have h2n_pos : (0 : ℝ) < 2 * n := by positivity
+  let μ := bipartiteRandomGraph (2 * n) n p
   let E₁ : Set (Fin (2 * n) → Fin n → Bool) :=
     {G | ¬ ∀ J : Finset (Fin (2 * n)), (#J : ℝ) ≤ (n : ℝ) / (4 * Δ) →
       ((Δ : ℝ) / 4) * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J)}
@@ -478,56 +481,43 @@ theorem prob_not_isSparseBoundaryExpander_le {n Δ : ℕ} (hn : 2 ≤ n) (hΔn :
     {G | ∃ u : Fin (2 * n), 2 * Δ < #{v : Fin n | G u v = true}}
   let E₃ : Set (Fin (2 * n) → Fin n → Bool) :=
     {G | ∃ v : Fin n, 4 * Δ < #{u : Fin (2 * n) | G u v = true}}
-  have hcov : {G : Fin (2 * n) → Fin n → Bool | ¬ IsSparseBoundaryExpander G Δ} ⊆
-      (E₁ ∪ E₂) ∪ E₃ := by
-    intro G hG
-    simp only [Set.mem_ofPred_eq, IsSparseBoundaryExpander, not_and_or, not_forall, not_le] at hG
-    rcases hG with h1 | h2 | h3
-    · exact Or.inl (Or.inl (by simpa [E₁] using h1))
-    · exact Or.inl (Or.inr h2)
-    · exact Or.inr h3
-  have hmeas : ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
-        {G | ¬ IsSparseBoundaryExpander G Δ}).toReal ≤
-      ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure E₁).toReal +
-        ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure E₂).toReal +
-        ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure E₃).toReal := by
-    have h1 := ENNReal.toReal_le_add ((MeasureTheory.measure_mono
-      (μ := (bipartiteRandomGraph (2 * n) n p).toOuterMeasure) hcov).trans
-      (MeasureTheory.measure_union_le (E₁ ∪ E₂) E₃)) (toOuterMeasure_ne_top _ _)
-      (toOuterMeasure_ne_top _ _)
-    have h2 := ENNReal.toReal_le_add (MeasureTheory.measure_union_le
-      (μ := (bipartiteRandomGraph (2 * n) n p).toOuterMeasure) E₁ E₂)
-      (toOuterMeasure_ne_top _ _) (toOuterMeasure_ne_top _ _)
+  have hmeas : (μ.toOuterMeasure {G | ¬ IsSparseBoundaryExpander G Δ}).toReal ≤
+      (μ.toOuterMeasure E₁).toReal + (μ.toOuterMeasure E₂).toReal +
+        (μ.toOuterMeasure E₃).toReal := by
+    have h12 := toOuterMeasure_toReal_le_add μ (E := E₁ ∪ E₂) (s := E₁) (t := E₂) fun _ h => h
+    have hcov := toOuterMeasure_toReal_le_add μ
+      (E := {G | ¬ IsSparseBoundaryExpander G Δ}) (s := E₁ ∪ E₂) (t := E₃) fun G hG => by
+      simp only [Set.mem_ofPred_eq, IsSparseBoundaryExpander, not_and_or, not_forall, not_le] at hG
+      rcases hG with h1 | h2 | h3
+      · exact Or.inl (Or.inl (by simpa [E₁] using h1))
+      · exact Or.inl (Or.inr h2)
+      · exact Or.inr h3
     linarith
-  have hexp_inv (k : ℕ) (c : ℝ) (hk : (k : ℝ) * Real.log (2 * n) ≤ c) :
-      Real.exp (-c) ≤ ((2 * n : ℝ) ^ k)⁻¹ := by
-    refine (Real.exp_le_exp.2 (show -c ≤ -((k : ℝ) * Real.log (2 * n)) by linarith)).trans_eq ?_
-    rw [Real.exp_neg, Real.exp_natCast_mul, Real.exp_log h2n_pos]
-  have hE : ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure E₁).toReal ≤
-      1 / (4 * (n : ℝ) ^ 3) := prob_not_boundary_expander_le hn hΔn hΔlog
-  have hL : ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure E₂).toReal ≤
-      (2 * (n : ℝ)) * ((2 * n : ℝ) ^ 8)⁻¹ :=
-    (prob_exists_left_deg_gt_le hΔn hn0).trans
-      (mul_le_mul_of_nonneg_left (hexp_inv 8 _ (by cast_linarith [hΔlog])) (by positivity))
-  have hR : ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure E₃).toReal ≤
-      (n : ℝ) * ((2 * n : ℝ) ^ 16)⁻¹ :=
-    (prob_exists_right_deg_gt_le hΔn hn0).trans
-      (mul_le_mul_of_nonneg_left (hexp_inv 16 _ (by cast_linarith [hΔlog])) (by positivity))
+  have hE : (μ.toOuterMeasure E₁).toReal ≤ 1 / (4 * (n : ℝ)) :=
+    (prob_not_boundary_expander_le hn hΔn hΔlog).trans
+      (one_div_le_one_div_of_le (by positivity)
+        (by nlinarith [sq_nonneg (n : ℝ), show (2 : ℝ) ≤ n by exact_mod_cast hn]))
   have hn2 : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  have hL' : (2 * (n : ℝ)) * ((2 * n : ℝ) ^ 8)⁻¹ ≤ 1 / (8 * (n : ℝ)) := by
+  have hL : (μ.toOuterMeasure E₂).toReal ≤ 1 / (8 * (n : ℝ)) := by
+    refine (prob_exists_left_deg_gt_le hΔn).trans <|
+      (mul_le_mul_of_nonneg_left
+        (exp_neg_le_two_mul_pow_inv (k := 8) hn0 (by cast_linarith [hΔlog]))
+        (by positivity)).trans ?_
     rw [show (2 * (n : ℝ)) * ((2 * n : ℝ) ^ 8)⁻¹ = 1 / (2 * (n : ℝ)) ^ 7 by
       field_simp [h2n_pos.ne']]
     exact one_div_le_one_div_of_le (by positivity)
       ((by nlinarith : (8 : ℝ) * n ≤ (2 * (n : ℝ)) ^ 2).trans
         (pow_le_pow_right₀ (by linarith) (by norm_num)))
-  have hR' : (n : ℝ) * ((2 * n : ℝ) ^ 16)⁻¹ ≤ 1 / (8 * (n : ℝ)) := by
+  have hR : (μ.toOuterMeasure E₃).toReal ≤ 1 / (8 * (n : ℝ)) := by
+    refine (prob_exists_right_deg_gt_le hΔn).trans <|
+      (mul_le_mul_of_nonneg_left
+        (exp_neg_le_two_mul_pow_inv (k := 16) hn0 (by cast_linarith [hΔlog]))
+        (by positivity)).trans ?_
     rw [show (n : ℝ) * ((2 * n : ℝ) ^ 16)⁻¹ = (n : ℝ) / (2 * (n : ℝ)) ^ 16 by ring,
       div_le_div_iff₀ (by positivity) (by positivity)]
     have h1 : (2 * (n : ℝ)) ^ 3 ≤ (2 * (n : ℝ)) ^ 16 :=
       pow_le_pow_right₀ (by linarith) (by norm_num)
     nlinarith [sq_nonneg (n : ℝ)]
-  have hE' : 1 / (4 * (n : ℝ) ^ 3) ≤ 1 / (4 * (n : ℝ)) :=
-    one_div_le_one_div_of_le (by positivity) (by nlinarith [sq_nonneg (n : ℝ)])
   have hsum : 1 / (4 * (n : ℝ)) + 1 / (8 * (n : ℝ)) + 1 / (8 * (n : ℝ)) = 1 / (2 * (n : ℝ)) := by
     field_simp [h2n_pos.ne']
     ring
@@ -536,16 +526,13 @@ theorem prob_not_isSparseBoundaryExpander_le {n Δ : ℕ} (hn : 2 ≤ n) (hΔn :
 /-- For every fixed constant `C`, eventually `C * ⌈24 ln (2 n)⌉ ≤ n`. -/
 theorem eventually_mul_ceil_log_le (C : ℕ) :
     ∀ᶠ n : ℕ in atTop, C * ⌈24 * Real.log (2 * (n : ℝ))⌉₊ ≤ n := by
-  have hlog : (fun x : ℝ => Real.log x) =o[atTop] (fun x : ℝ => x ^ (1 : ℝ)) :=
-    isLittleO_log_rpow_atTop zero_lt_one
-  have hbound := hlog.bound (show (0 : ℝ) < 1 / (96 * ((C : ℝ) + 1)) by positivity)
   have hnat : ∀ᶠ n : ℕ in atTop,
-      ‖Real.log (2 * (n : ℝ))‖ ≤ 1 / (96 * ((C : ℝ) + 1)) * ‖(2 * (n : ℝ)) ^ (1 : ℝ)‖ :=
-    ((tendsto_natCast_atTop_atTop.const_mul_atTop zero_lt_two).eventually hbound)
+      Real.log (2 * (n : ℝ)) ≤ 1 / (96 * ((C : ℝ) + 1)) * (2 * (n : ℝ)) ^ (1 : ℝ) :=
+    (tendsto_natCast_atTop_atTop.const_mul_atTop zero_lt_two).eventually
+      (Real.eventually_log_le_mul_rpow zero_lt_one (by positivity))
   filter_upwards [hnat, eventually_ge_atTop (2 * (C + 1))] with n hn hge
   have h2n : (1 : ℝ) ≤ 2 * (n : ℝ) := by cast_linarith [hge]
-  rw [Real.norm_of_nonneg (Real.log_nonneg h2n), Real.rpow_one,
-    Real.norm_of_nonneg (by positivity)] at hn
+  rw [Real.rpow_one] at hn
   have h24 : 24 * Real.log (2 * (n : ℝ)) ≤ (n : ℝ) / (2 * ((C : ℝ) + 1)) := by
     have : 24 * Real.log (2 * (n : ℝ)) ≤ 24 * (1 / (96 * ((C : ℝ) + 1)) * (2 * (n : ℝ))) :=
       mul_le_mul_of_nonneg_left hn (by norm_num)
@@ -610,5 +597,30 @@ theorem tendsto_prob_isSparseBoundaryExpander :
         {G | ¬ IsSparseBoundaryExpander G Δ} := rfl
     rw [hcompl] at hcomp
     linarith [hcomp, hfail]
+
+/-! ### Non-vacuity witness -/
+
+/-- Non-vacuity of `IsSparseBoundaryExpander`: on `8` pigeons and `4` holes with `Δ = 1`,
+assigning pigeon `u` exclusively to hole `u % 4` satisfies boundary expansion on all sets of size
+at most `n / (4 Δ) = 1`, left degree `≤ 2`, and right degree `≤ 4`. -/
+private example : IsSparseBoundaryExpander (n := 4) (fun u v => decide (u.val % 4 = v.val)) 1 := by
+  refine ⟨fun J hJ => ?_, fun u => ?_, fun v => ?_⟩
+  · have hJ1 : #J ≤ 1 := by
+      have : (#J : ℝ) ≤ 1 := hJ.trans (by norm_num)
+      exact_mod_cast this
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hJ1 with h0 | h1
+    · simp [h0]
+    · obtain ⟨u, rfl⟩ := Finset.card_eq_one.1 h1
+      have hmem : (⟨u.val % 4, Nat.mod_lt _ (by omega)⟩ : Fin 4) ∈
+          uniqueNeighbors
+            (fun (u : Fin 8) (v : Fin 4) => decide (u.val % 4 = v.val) = true) {u} := by
+        simp [mem_uniqueNeighbors, Finset.bipartiteBelow, Finset.filter_singleton]
+      have hpos : (1 : ℝ) ≤ #(uniqueNeighbors
+          (fun (u : Fin 8) (v : Fin 4) => decide (u.val % 4 = v.val) = true) {u}) := by
+        exact_mod_cast Finset.card_pos.2 ⟨_, hmem⟩
+      simp only [card_singleton, Nat.cast_one, mul_one]
+      linarith
+  · fin_cases u <;> decide
+  · fin_cases v <;> decide
 
 end Cslib.Logic.PL.SemanticPC

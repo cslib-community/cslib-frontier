@@ -11,7 +11,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.StandardMonomials
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphPigeonholeSize
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Graph
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -53,8 +55,10 @@ large `n`, every semantic `ΣΠΣΠ`-PC refutation `π` of `PHP^{2n}_n` satisfie
   bottom `ΣΠ` gates. Here, matching `SigmaPiSigmaPiSize.lean`, a `ΣΠΣΠ` circuit records each bottom
   gate by the Boolean function `(V → Bool) → ZMod 2` it computes rather than a DAG syntax tree, and
   `max (topProductTerms π).ncard (bottomMonomials π).ncard` counts the distinct top product terms
-  and distinct multilinear bottom monomials. Any circuit DAG computing those bottom gates has size
-  at least this maximum.
+  and distinct multilinear bottom monomials. Any `ΣΠΣΠ` circuit DAG whose bottom `Π` gates are
+  products of variables (monomials) computing those bottom gates has size at least this maximum;
+  arbitrary circuit DAGs or bottom gates allowing negated literals can represent a `2 ^ k`-monomial
+  polynomial in `O(k)` size and are not covered by this count alone.
 * **Sharper exponent range.** Because `exp_le_ncard_topProductTerms_graphPigeonhole` has base
   `O(Δ)` rather than `O(Δ ^ 2)` in the exponent denominator, Theorem 7.14 holds for every
   `0 < γ < 1` (strictly covering the report's `0 < γ < 1 / 2`).
@@ -104,55 +108,23 @@ family `π` of `ΣΠΣΠ` circuits over `V`. -/
 @[expose] def restrictSigmaPiSigmaPi {m n : ℕ} (G : Fin m → Fin n → Bool)
     (g : SigmaPiSigmaPi (Fin m × Fin n)) :
     SigmaPiSigmaPi {e : Fin m × Fin n // G e.fst e.snd = true} :=
-  g.map fun T => T.map fun p => p ∘ CNF.extendByFalse G
-
-private theorem eval_map_extendByFalse {m n : ℕ} (G : Fin m → Fin n → Bool)
-    (T : PiSigmaPi (Fin m × Fin n)) :
-    PiSigmaPi.eval (T.map fun p => p ∘ CNF.extendByFalse G) = T.eval ∘ CNF.extendByFalse G := by
-  funext σ
-  induction T with
-  | nil => rfl
-  | cons p T ih =>
-    simp only [PiSigmaPi.eval, List.map_cons, List.prod_cons, Pi.mul_apply,
-      Function.comp_apply] at ih ⊢
-    rw [ih]
+  pullbackSigmaPiSigmaPi (CNF.extendByFalse G) g
 
 /-- Evaluating `restrictSigmaPiSigmaPi G g` on `σ` agrees with evaluating `g` on
 `CNF.extendByFalse G σ`. -/
 theorem eval_restrictSigmaPiSigmaPi {m n : ℕ} (G : Fin m → Fin n → Bool)
     (g : SigmaPiSigmaPi (Fin m × Fin n))
     (σ : {e : Fin m × Fin n // G e.fst e.snd = true} → Bool) :
-    (restrictSigmaPiSigmaPi G g).eval σ = g.eval (CNF.extendByFalse G σ) := by
-  induction g with
-  | nil => rfl
-  | cons T g ih =>
-    simp only [restrictSigmaPiSigmaPi, List.map_cons, SigmaPiSigmaPi.eval_cons, Pi.add_apply]
-      at ih ⊢
-    rw [ih, eval_map_extendByFalse, Function.comp_apply]
+    (restrictSigmaPiSigmaPi G g).eval σ = g.eval (CNF.extendByFalse G σ) :=
+  eval_pullbackSigmaPiSigmaPi (CNF.extendByFalse G) g σ
 
 /-- Restricting along `CNF.extendByFalse G` does not increase the number of distinct non-zero top
 product terms. -/
 theorem ncard_topProductTerms_restrict_le {m n : ℕ} (G : Fin m → Fin n → Bool) {ι : Type*}
     [Finite ι] (π : ι → SigmaPiSigmaPi (Fin m × Fin n)) :
     (topProductTerms fun j => restrictSigmaPiSigmaPi G (π j)).ncard ≤
-      (topProductTerms π).ncard := by
-  have hfin : (topProductTerms π).Finite := by
-    have h : (⋃ i, {T | T ∈ π i}).Finite := Set.finite_iUnion fun i => (π i).finite_toSet
-    refine (h.image PiSigmaPi.eval).subset fun g hg => ?_
-    obtain ⟨-, i, T, hT, rfl⟩ := hg
-    exact ⟨T, Set.mem_iUnion.2 ⟨i, hT⟩, rfl⟩
-  let φ : ((Fin m × Fin n → Bool) → ZMod 2) →
-      (({e : Fin m × Fin n // G e.fst e.snd = true} → Bool) → ZMod 2) :=
-    fun g => g ∘ CNF.extendByFalse G
-  have hsub : topProductTerms (fun j => restrictSigmaPiSigmaPi G (π j)) ⊆
-      φ '' topProductTerms π := by
-    rintro g' ⟨hg', j, T', hT', rfl⟩
-    obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
-    have heval := eval_map_extendByFalse G T
-    refine ⟨T.eval, ⟨fun h0 => hg' ?_, j, T, hT, rfl⟩, heval.symm⟩
-    rw [heval, h0]
-    rfl
-  exact (Set.ncard_le_ncard hsub (hfin.image φ)).trans (Set.ncard_image_le hfin)
+      (topProductTerms π).ncard :=
+  ncard_topProductTerms_pullback_le (CNF.extendByFalse G) π
 
 /-- Restricting a semantic `ΣΠΣΠ`-PC refutation of `PHP^m_n` along `CNF.extendByFalse G` yields a
 semantic `ΣΠΣΠ`-PC refutation of `PHP(G)`. -/
@@ -166,42 +138,31 @@ theorem isSemanticRefutation_restrictSigmaPiSigmaPi {m n t : ℕ} (G : Fin m →
       ((fun g => {x | g x = 0}) ''
         (evalCubeHom _ (ZMod 2) '' {p | p ∈ (CNF.graphPigeonhole G).toBoolPolys (ZMod 2)}))
       fun j => {x | (restrictSigmaPiSigmaPi G (π j)).eval x = 0} := by
-  have hpre := hπ.preimage (CNF.extendByFalse G)
-  have hlines : (fun j => CNF.extendByFalse G ⁻¹' {x | (π j).eval x = 0}) =
-      fun j => {x | (restrictSigmaPiSigmaPi G (π j)).eval x = 0} := by
-    funext j
+  refine isSemanticRefutation_pullback id (CNF.extendByFalse G) hπ ?_
+  rintro _ ⟨_, ⟨_, hp, rfl⟩, rfl⟩
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hp
+  rcases CNF.mem_pigeonhole.1 hc with ⟨u, rfl⟩ | ⟨u, u', v, hlt, rfl⟩
+  · refine Or.inl ⟨evalCubeHom _ (ZMod 2)
+        (Clause.toBoolPoly (ZMod 2) (CNF.graphPigeonClause G u)),
+      ⟨Clause.toBoolPoly (ZMod 2) (CNF.graphPigeonClause G u),
+        List.mem_map.2 ⟨_, CNF.mem_graphPigeonhole.2 (.inl ⟨u, rfl⟩), rfl⟩, rfl⟩, ?_⟩
     ext σ
-    simp [eval_restrictSigmaPiSigmaPi]
-  rw [hlines] at hpre
-  refine ⟨fun j => ?_, hpre.2⟩
-  rcases hpre.1 j with ⟨S, ⟨g, ⟨p, hp, rfl⟩, rfl⟩, hS⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
-  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hp
-    rcases CNF.mem_pigeonhole.1 hc with ⟨u, rfl⟩ | ⟨u, u', v, hlt, rfl⟩
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, id_eq, evalCubeHom_apply,
+      Clause.eval_toBoolPoly, CNF.eval_pigeonClause_extendByFalse]
+  · by_cases hG : G u v = true ∧ G u' v = true
     · refine Or.inl ⟨evalCubeHom _ (ZMod 2)
-          (Clause.toBoolPoly (ZMod 2) (CNF.graphPigeonClause G u)),
-        ⟨Clause.toBoolPoly (ZMod 2) (CNF.graphPigeonClause G u),
-          List.mem_map.2 ⟨_, CNF.mem_graphPigeonhole.2 (.inl ⟨u, rfl⟩), rfl⟩, rfl⟩, ?_⟩
-      rw [← hS]
+          (Clause.toBoolPoly (ZMod 2) (CNF.graphHoleClause G u u' v hG.1 hG.2)),
+        ⟨Clause.toBoolPoly (ZMod 2) (CNF.graphHoleClause G u u' v hG.1 hG.2),
+          List.mem_map.2 ⟨_, CNF.mem_graphPigeonhole.2
+            (.inr ⟨u, u', v, hG.1, hG.2, hlt, rfl⟩), rfl⟩, rfl⟩, ?_⟩
       ext σ
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, evalCubeHom_apply, Clause.eval_toBoolPoly,
-        CNF.eval_pigeonClause_extendByFalse]
-    · by_cases hG : G u v = true ∧ G u' v = true
-      · refine Or.inl ⟨evalCubeHom _ (ZMod 2)
-            (Clause.toBoolPoly (ZMod 2) (CNF.graphHoleClause G u u' v hG.1 hG.2)),
-          ⟨Clause.toBoolPoly (ZMod 2) (CNF.graphHoleClause G u u' v hG.1 hG.2),
-            List.mem_map.2 ⟨_, CNF.mem_graphPigeonhole.2
-              (.inr ⟨u, u', v, hG.1, hG.2, hlt, rfl⟩), rfl⟩, rfl⟩, ?_⟩
-        rw [← hS]
-        ext σ
-        simp only [Set.mem_preimage, Set.mem_ofPred_eq, evalCubeHom_apply, Clause.eval_toBoolPoly,
-          CNF.eval_holeClause_extendByFalse, dite_eq_left hG]
-      · refine Or.inr (Or.inl ?_)
-        rw [← hS]
-        ext σ
-        simp only [Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_univ, evalCubeHom_apply,
-          Clause.eval_toBoolPoly, CNF.eval_holeClause_extendByFalse, dite_eq_right hG, ↓reduceIte]
-  · exact Or.inr (Or.inl huniv)
-  · exact Or.inr (Or.inr ⟨i₁, i₂, h₁, h₂, hsub⟩)
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, id_eq, evalCubeHom_apply,
+        Clause.eval_toBoolPoly, CNF.eval_holeClause_extendByFalse, dite_eq_left hG]
+    · refine Or.inr ?_
+      ext σ
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, id_eq, Set.mem_univ,
+        evalCubeHom_apply, Clause.eval_toBoolPoly, CNF.eval_holeClause_extendByFalse,
+        dite_eq_right hG, ↓reduceIte]
 
 /-- If every monomial of degree `> w` in the support of `p` contains a non-edge of `G`, then
 restricting `p` along `CNF.extendByFalse G` has degree at most `w`. -/
@@ -312,13 +273,11 @@ theorem prob_sparsification_ge {n Δ w t : ℕ} (hn : 2 ≤ n) (hΔn : Δ ≤ n)
     · exact Or.inl hExp
   have hunion : (μ.toOuterMeasure Goodᶜ).toReal ≤
       (μ.toOuterMeasure {G | ¬ IsSparseBoundaryExpander G Δ}).toReal +
-        (μ.toOuterMeasure (⋃ S ∈ badMon, {G | ∀ e ∈ S, G e.fst e.snd = true})).toReal := by
-    ennreal_to_real using (MeasureTheory.measure_mono (μ := μ.toOuterMeasure) hcompl_sub).trans
-      (MeasureTheory.measure_union_le _ _)
+        (μ.toOuterMeasure (⋃ S ∈ badMon, {G | ∀ e ∈ S, G e.fst e.snd = true})).toReal :=
+    toOuterMeasure_toReal_le_add μ hcompl_sub
   have hbi : (μ.toOuterMeasure (⋃ S ∈ badMon, {G | ∀ e ∈ S, G e.fst e.snd = true})).toReal ≤
-      ∑ S ∈ badMon, (μ.toOuterMeasure {G | ∀ e ∈ S, G e.fst e.snd = true}).toReal := by
-    ennreal_to_real using MeasureTheory.measure_biUnion_finset_le (μ := μ.toOuterMeasure) badMon
-      (fun S => {G | ∀ e ∈ S, G e.fst e.snd = true})
+      ∑ S ∈ badMon, (μ.toOuterMeasure {G | ∀ e ∈ S, G e.fst e.snd = true}).toReal :=
+    toOuterMeasure_toReal_biUnion_finset_le μ badMon _
   have hmon_sum : ∑ S ∈ badMon, (μ.toOuterMeasure {G | ∀ e ∈ S, G e.fst e.snd = true}).toReal ≤
       ((bottomMonomials π).ncard : ℝ) * ((Δ : ℝ) / n) ^ (w + 1) := by
     have heach (S : Finset (Fin (2 * n) × Fin n)) (hS : S ∈ badMon) :
@@ -360,25 +319,6 @@ theorem exists_sparse_expander_and_lowDegree {n Δ w t : ℕ} (hn : 2 ≤ n) (h�
 
 /-! ### Asymptotic bounds for Theorem 7.14 -/
 
-private theorem eventually_log_le_mul_rpow {α c : ℝ} (hα : 0 < α) (hc : 0 < c) :
-    ∀ᶠ n : ℕ in atTop, Real.log (n : ℝ) ≤ c * (n : ℝ) ^ α := by
-  have h := (isLittleO_log_rpow_atTop hα).bound hc
-  filter_upwards [tendsto_natCast_atTop_atTop.eventually h, eventually_ge_atTop 2] with n hn h2
-  rw [Real.norm_of_nonneg (Real.log_nonneg (by cast_linarith [h2])),
-    Real.norm_of_nonneg (Real.rpow_nonneg (by positivity) α)] at hn
-  exact hn
-
-private theorem eventually_log_log_le_mul_log {c : ℝ} (hc : 0 < c) :
-    ∀ᶠ n : ℕ in atTop, Real.log (Real.log (n : ℝ)) ≤ c * Real.log (n : ℝ) := by
-  have h := (isLittleO_log_rpow_atTop zero_lt_one).bound hc
-  have hlog_atTop : Tendsto (fun n : ℕ => Real.log (n : ℝ)) atTop atTop :=
-    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
-  filter_upwards [hlog_atTop.eventually h, hlog_atTop.eventually (eventually_ge_atTop 1)]
-    with n hn h1
-  rw [Real.norm_of_nonneg (Real.log_nonneg h1), Real.rpow_one,
-    Real.norm_of_nonneg (by linarith)] at hn
-  exact hn
-
 private theorem eventually_const_le_mul_log {C c : ℝ} (hc : 0 < c) :
     ∀ᶠ n : ℕ in atTop, C ≤ c * Real.log (n : ℝ) := by
   have hlog : Tendsto (fun n : ℕ => c * Real.log (n : ℝ)) atTop atTop :=
@@ -418,15 +358,20 @@ private theorem eventually_wphp_params {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1
   set ε := (1 - γ) / 2 with hε
   have hε0 : 0 < ε := by rw [hε]; linarith
   have h1ε : 0 < 1 - ε := by rw [hε]; linarith
+  have h1ε : 0 < 1 - ε := by rw [hε]; linarith
+  have hlog_atTop : Tendsto (fun n : ℕ => Real.log (n : ℝ)) atTop atTop :=
+    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
   filter_upwards [eventually_ceil_log_le_mul_log,
     eventually_const_le_mul_log_log (C := 1) zero_lt_one,
-    eventually_log_log_le_mul_log h1ε,
-    eventually_log_log_le_mul_log zero_lt_one,
-    eventually_ge_atTop 2] with n hΔ49 hll1 hll_w hlllog hn2
+    hlog_atTop.eventually (Real.eventually_log_le_mul_rpow zero_lt_one h1ε),
+    eventually_ge_atTop 2] with n hΔ49 hll1 hll_w hn2
   dsimp only
+  rw [Real.rpow_one] at hll_w
   set Δ := ⌈24 * Real.log (2 * (n : ℝ))⌉₊
   set w := ⌊(1 - ε) * Real.log (n : ℝ) / Real.log (Real.log (n : ℝ))⌋₊
   have hlog_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by cast_linarith [hn2])
+  have hlllog : Real.log (Real.log (n : ℝ)) ≤ Real.log (n : ℝ) :=
+    (Real.log_le_sub_one_of_pos hlog_pos).trans (by linarith)
   have hll_pos : 0 < Real.log (Real.log (n : ℝ)) := by linarith
   have hΔ_pos : (0 : ℝ) < Δ := lt_of_lt_of_le
     (mul_pos (by norm_num) (Real.log_pos (by cast_linarith [hn2]))) (Nat.le_ceil _)
@@ -453,12 +398,17 @@ private theorem eventually_sparsification_factor_le {γ : ℝ} (hγ0 : 0 < γ) (
         ((Δ : ℝ) / n) ^ (w + 1) ≤ 1 / 2 := by
   set ε := (1 - γ) / 2 with hε
   have hε0 : 0 < ε := by rw [hε]; linarith
+  have h1ε : 0 < 1 - ε := by rw [hε]; linarith
   have h1ε2 : 0 ≤ 1 - ε / 2 := by rw [hε]; linarith
+  have hlog_atTop : Tendsto (fun n : ℕ => Real.log (n : ℝ)) atTop atTop :=
+    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
   filter_upwards [eventually_wphp_params hγ0 hγ1,
     eventually_const_le_mul_log (C := Real.log 49) (show 0 < ε / 4 by positivity),
-    eventually_log_log_le_mul_log (show 0 < ε / 4 by positivity),
+    hlog_atTop.eventually
+      (Real.eventually_log_le_mul_rpow zero_lt_one (show 0 < ε / 4 by positivity)),
     eventually_const_le_mul_log (C := Real.log 2) (show 0 < ε / 2 by positivity)]
     with n hp h49 hllε hlog2
+  rw [Real.rpow_one] at hllε
   obtain ⟨hn2, hlog_pos, hll1, hlllog, hΔ_pos, hΔ49, -, -, -, -⟩ := hp
   dsimp only
   set Δ := ⌈24 * Real.log (2 * (n : ℝ))⌉₊
@@ -499,20 +449,25 @@ private theorem eventually_graph_lower_ge_target {γ : ℝ} (hγ0 : 0 < γ) (hγ
       let w := ⌊(1 - ε) * Real.log (n : ℝ) / Real.log (Real.log (n : ℝ))⌋₊
       Real.exp (γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) ≤
         (1 / 4 : ℝ) * Real.exp ((n : ℝ) / (2048 * (w : ℝ) * (4096 * (Δ : ℝ)) ^ w)) := by
-  set ε := (1 - γ) / 2 with hε
-  have hε0 : 0 < ε := by rw [hε]; linarith
-  have h1ε : 0 < 1 - ε := by rw [hε]; linarith
-  have hrpow_atTop : Tendsto (fun n : ℕ => (n : ℝ) ^ (ε / 4)) atTop atTop :=
-    (tendsto_rpow_atTop (show 0 < ε / 4 by positivity)).comp tendsto_natCast_atTop_atTop
+  set ε := (1 - γ) / 2
+  have hε0 : 0 < ε := by dsimp only [ε]; linarith
+  have h1ε : 0 < 1 - ε := by dsimp only [ε]; linarith
+  have hlog_atTop : Tendsto (fun n : ℕ => Real.log (n : ℝ)) atTop atTop :=
+    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
   filter_upwards [eventually_wphp_params hγ0 hγ1,
     eventually_const_le_mul_log_log (C := Real.log 200704) (show 0 < ε / 2 by positivity),
     eventually_const_le_mul_log (C := Real.log 2048) (show 0 < ε / 8 by positivity),
-    eventually_log_log_le_mul_log (show 0 < ε / 8 by positivity),
-    eventually_log_le_mul_rpow (α := ε / 8) (c := 1 / 2) (by positivity) (by norm_num),
-    hrpow_atTop.eventually (eventually_ge_atTop (4 * Real.log 4))]
-    with n hp h4096 h2048 hll8 hlog_rpow hrpow4
+    hlog_atTop.eventually
+      (Real.eventually_log_le_mul_rpow zero_lt_one (show 0 < ε / 8 by positivity)),
+    tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_log_rpow_le_rpow 4 2 (show 0 < ε / 4 by positivity)),
+    ((tendsto_rpow_atTop (show 0 < ε / 4 by positivity)).comp
+      tendsto_natCast_atTop_atTop).eventually (eventually_ge_atTop (4 * Real.log 4))]
+    with n hp h4096 h2048 hll8 hlog_sq hrpow4
+  rw [Real.rpow_one] at hll8
+  rw [Real.rpow_two] at hlog_sq
   obtain ⟨hn2, hlog_pos, hll1, -, hΔ_pos, hΔ49, hw1, -, hw_log, hw_le⟩ := hp
-  dsimp only
+  dsimp only [Function.comp_apply] at hrpow4 ⊢
   set Δ := ⌈24 * Real.log (2 * (n : ℝ))⌉₊
   set w := ⌊(1 - ε) * Real.log (n : ℝ) / Real.log (Real.log (n : ℝ))⌋₊
   have hn_pos : (0 : ℝ) < n := by positivity
@@ -521,7 +476,6 @@ private theorem eventually_graph_lower_ge_target {γ : ℝ} (hγ0 : 0 < γ) (hγ
   have hlog_4096Δ : Real.log (4096 * (Δ : ℝ)) ≤ (1 + ε / 2) * Real.log (Real.log (n : ℝ)) := by
     have h2 := Real.log_le_log (by positivity) (by linarith : 4096 * (Δ : ℝ) ≤ 200704 * Real.log n)
     rw [Real.log_mul (by norm_num) hlog_pos.ne'] at h2
-    rw [add_mul, one_mul]
     linarith [h2, h4096]
   have hlog_2048w : Real.log (2048 * (w : ℝ)) ≤ (ε / 4) * Real.log (n : ℝ) := by
     have h1 := Real.log_le_log (by positivity)
@@ -543,22 +497,18 @@ private theorem eventually_graph_lower_ge_target {γ : ℝ} (hγ0 : 0 < γ) (hγ
       rw [Real.log_mul (by positivity) (by positivity), Real.log_pow]
       linarith
     rw [show (n : ℝ) ^ (ε / 4) = (n : ℝ) / (n : ℝ) ^ (1 - ε / 4) by
-      rw [eq_div_iff (Real.rpow_pos_of_pos hn_pos _).ne', ← Real.rpow_add hn_pos]
-      ring_nf
-      exact Real.rpow_one _]
+      rw [eq_div_iff (Real.rpow_pos_of_pos hn_pos _).ne', ← Real.rpow_add hn_pos,
+        add_sub_cancel, Real.rpow_one]]
     exact div_le_div_of_nonneg_left (by positivity) (by positivity) hdenom
-  have hsq : (Real.log (n : ℝ)) ^ 2 ≤ (1 / 4 : ℝ) * (n : ℝ) ^ (ε / 4) := by
-    refine (pow_le_pow_left₀ hlog_pos.le hlog_rpow 2).trans_eq ?_
-    rw [mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ (ε / 8)) 2, ← Real.rpow_mul hn_pos.le]
-    ring_nf
   have hγq : γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) ≤ (Real.log (n : ℝ)) ^ 2 :=
     (div_le_self (by positivity) hll1).trans (by nlinarith)
   rw [show Real.exp (γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) =
       (1 / 4 : ℝ) * Real.exp (Real.log 4 +
         γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) by
-    rw [Real.exp_add, Real.exp_log (by norm_num)]; ring]
+    rw [Real.exp_add, Real.exp_log (by norm_num)]
+    ring]
   exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.2
-    (le_trans (by linarith [hγq, hsq, hrpow4, Real.rpow_nonneg hn_pos.le (ε / 4)]) hquot))
+    (le_trans (by linarith [hγq, hlog_sq, hrpow4, Real.rpow_nonneg hn_pos.le (ε / 4)]) hquot))
     (by norm_num)
 
 /-! ### Main lower bound for semantic `ΣΠΣΠ`-PC on `PHP^{2n}_n` (Theorem 7.14) -/
@@ -620,5 +570,24 @@ theorem eventually_exp_le_max_sigmaPiSigmaPi_pigeonhole {γ : ℝ} (hγ0 : 0 < �
   have hrest : ((topProductTerms fun j => restrictSigmaPiSigmaPi G (π j)).ncard : ℝ) ≤
       (topProductTerms π).ncard := Nat.cast_le.2 (ncard_topProductTerms_restrict_le G π)
   linarith [hgl, hlb, hrest, htop_lt]
+
+/-! ### Non-vacuity witness -/
+
+/-- Restricting a degree-2 monomial along a graph that drops edge `(1, 0)` kills it into
+`lowDegree (ZMod 2) _ 1`. -/
+private example :
+    let G : Fin 2 → Fin 1 → Bool := fun u _ => decide (u = 0)
+    let p : (Fin 2 × Fin 1 → Bool) → ZMod 2 :=
+      monomial (ZMod 2) ({(0, 0), (1, 0)} : Finset (Fin 2 × Fin 1))
+    p ∘ CNF.extendByFalse G ∈ lowDegree (ZMod 2) {e : Fin 2 × Fin 1 // G e.fst e.snd = true} 1 := by
+  intro G p
+  refine mem_lowDegree_restrict_of_forall_not_edges G fun S hrepr _ => ?_
+  have hS : S = {(0, 0), (1, 0)} := by
+    by_contra hne
+    apply hrepr
+    dsimp only [p]
+    rw [← monomialBasis_apply, Module.Basis.repr_self, Finsupp.single_apply, ite_eq_right hne]
+  subst hS
+  exact ⟨(1, 0), by simp, by simp [G]⟩
 
 end Cslib.Logic.PL.SemanticPC

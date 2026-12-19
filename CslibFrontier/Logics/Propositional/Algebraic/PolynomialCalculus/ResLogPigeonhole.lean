@@ -23,7 +23,7 @@ has list length at most `s`), starting from the initial clauses of `φ`. The sym
 `d : DNF V` is `DNF.symbolSize d = max 1 (d.map fun t => max 1 t.length).sum`, so every line
 contributes at least `1` and at least its number of terms. A syntactic `Res(s)` refutation
 (`Cslib.Logic.PL.ResSIsProof`) translates directly to a semantic `Res(s)` refutation with the same
-total symbol size (`ResSIsProof.toSemanticResSRefutation`).
+total symbol size (`toSemanticResSRefutation_of_resSIsProof`).
 
 **Proposition 7.15** (`IsSemanticResSRefutation.exists_sigmaPiSigmaPi` and
 `IsSemanticResSRefutation.exists_sigmaPiSigmaPi_of_resLog`) simulates semantic `Res(s)` by
@@ -40,6 +40,22 @@ yields **Corollary 7.16** for both semantic `Res(log)` (`eventually_exp_le_resLo
 syntactic `ResSIsProof` (`eventually_exp_le_resSIsProof_pigeonhole`): for every `0 < δ < 1 / 2`
 (strictly covering the report's `0 < δ < 1 / 4`) and all sufficiently large `n`, every `Res(log)`
 refutation of `PHP^{2n}_n` has symbol size at least `exp (δ (ln n) ^ 2 / ln ln n)`.
+
+## Implementation notes
+
+* **Size accounting vs. circuit-DAG size (Proposition 7.15).** In TR26-316 (p. 60), Proposition
+  7.15 bounds the total `ΣΠΣΠ` circuit-DAG size of the simulated refutation by `O(S ^ 2)` where `S`
+  is the symbol size of the `Res(log)` refutation (with term width `≤ ⌈log₂ S⌉`). Matching
+  `WeakPigeonholeSize.lean` and `ResXorSimulation.lean`, we do not formalize circuit DAGs and
+  instead bound `max (topProductTerms π).ncard (bottomMonomials π).ncard ≤ 3 * S ^ 2`, which
+  matches the exact quantity lower-bounded by Theorem 7.14
+  (`eventually_exp_le_max_sigmaPiSigmaPi_pigeonhole`).
+* **Symbol size convention.** `DNF.symbolSize d = max 1 (d.map fun t => max 1 t.length).sum` counts
+  each literal once, counts an empty term `[]` as `1`, and counts the empty DNF `⊥` as `1`. Every
+  non-empty line therefore contributes at least its term count and at least `1`, so total symbol
+  size `S` satisfies `1 ≤ L ≤ S` on any refutation of `L` lines.
+* **Sharper exponent range.** Because Theorem 7.14 here holds for all `0 < γ < 1`, Corollary 7.16
+  holds for every `0 < δ < 1 / 2` (strictly covering the report's `0 < δ < 1 / 4`).
 
 ## Main definitions
 
@@ -406,8 +422,8 @@ private theorem exists_fin_getElem_of_mem_reverse {α : Type*} {ls : List α} {a
   exact ⟨⟨i, hi⟩, rfl⟩
 
 /-- Reversing a syntactic `ResSIsProof` yields a semantic derivation from the clauses of `φ`. -/
-theorem isSemanticDerivation_of_resSIsProof {V : Type*} {s : ℕ} {φ : CNF V} {ls : List (DNF V)}
-    (h : ResSIsProof s φ ls) :
+private theorem isSemanticDerivation_of_resSIsProof {V : Type*} {s : ℕ} {φ : CNF V}
+    {ls : List (DNF V)} (h : ResSIsProof s φ ls) :
     IsSemanticDerivation ((fun c : Clause V => {σ | c.eval σ = true}) '' {c | c ∈ φ})
       fun j : Fin ls.reverse.length => {σ | (ls.reverse[j]).eval σ = true} := by
   induction h with
@@ -506,20 +522,12 @@ theorem eventually_exp_le_resLog_pigeonhole {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : �
   have hgap : 0 < γ - 2 * δ := by rw [hγ]; linarith
   have hlog : Tendsto (fun n : ℕ => (γ - 2 * δ) * Real.log (n : ℝ)) atTop atTop :=
     (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hgap
-  have hll_le : ∀ᶠ n : ℕ in atTop, Real.log (Real.log (n : ℝ)) ≤ Real.log (n : ℝ) := by
-    have h := (isLittleO_log_rpow_atTop zero_lt_one).bound zero_lt_one
-    have hlt : Tendsto (fun n : ℕ => Real.log (n : ℝ)) atTop atTop :=
-      Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
-    filter_upwards [hlt.eventually h, hlt.eventually (eventually_ge_atTop 1)] with n hn h1
-    rw [Real.norm_of_nonneg (Real.log_nonneg h1), Real.rpow_one,
-      Real.norm_of_nonneg (by linarith)] at hn
-    linarith
   have hll_pos : ∀ᶠ n : ℕ in atTop, (0 : ℝ) < Real.log (Real.log (n : ℝ)) :=
     ((Real.tendsto_log_atTop.comp Real.tendsto_log_atTop).comp
       tendsto_natCast_atTop_atTop).eventually (eventually_gt_atTop 0)
   filter_upwards [eventually_exp_le_max_sigmaPiSigmaPi_pigeonhole hγ0 hγ1,
-    hlog.eventually (eventually_ge_atTop (Real.log 3)), hll_le, hll_pos, eventually_ge_atTop 2]
-    with n hlb hlog3 hll hllp hn2
+    hlog.eventually (eventually_ge_atTop (Real.log 3)), hll_pos, eventually_ge_atTop 2]
+    with n hlb hlog3 hllp hn2
   intro L D hD
   obtain ⟨π, hπ, hsize⟩ := hD.exists_sigmaPiSigmaPi_of_resLog
   set S : ℕ := ∑ j : Fin L, (D j).symbolSize
@@ -527,6 +535,8 @@ theorem eventually_exp_le_resLog_pigeonhole {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : �
       3 * (S : ℝ) ^ 2 :=
     (hlb L π hπ).trans (by exact_mod_cast hsize)
   have hlog_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by cast_linarith [hn2])
+  have hll : Real.log (Real.log (n : ℝ)) ≤ Real.log (n : ℝ) :=
+    (Real.log_le_sub_one_of_pos hlog_pos).trans (by linarith)
   have hfrac : Real.log (n : ℝ) ≤ (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) := by
     rw [le_div_iff₀ hllp]
     nlinarith [hll, hlog_pos]
@@ -567,5 +577,51 @@ theorem eventually_exp_le_resSIsProof_pigeonhole {δ : ℝ} (hδ0 : 0 < δ) (hδ
   obtain ⟨hres, hsum⟩ := toSemanticResSRefutation_of_resSIsProof hproof hbot
   rw [← hsum] at hres ⊢
   exact hsem ls.reverse.length (fun j => ls.reverse[j]) hres
+
+/-! ### Non-vacuity witness -/
+
+/-- End-to-end non-vacuity check: a concrete 5-line syntactic `Res(1)` refutation of `PHP^2_1`
+(`CNF.pigeonhole 2 1`) converts via `toSemanticResSRefutation_of_resSIsProof` and translates via
+Proposition 7.15 (`exists_sigmaPiSigmaPi_of_resLog`) into a semantic `ΣΠΣΠ`-PC refutation
+satisfying the `3 S ^ 2` bound. -/
+private example :
+    let ls : List (DNF (Fin 2 × Fin 1)) :=
+      [[], [[((1, 0), false)]], [[((0, 0), false)], [((1, 0), false)]],
+        [[((1, 0), true)]], [[((0, 0), true)]]]
+    ∃ π : Fin ls.reverse.length → SigmaPiSigmaPi (Fin 2 × Fin 1),
+      IsSemanticRefutation
+        ((fun g => {x | g x = 0}) ''
+          (evalCubeHom (Fin 2 × Fin 1) (ZMod 2) ''
+            {p | p ∈ (CNF.pigeonhole 2 1).toBoolPolys (ZMod 2)}))
+        (fun j => {x | (π j).eval x = 0}) ∧
+      max (topProductTerms π).ncard (bottomMonomials π).ncard ≤
+        3 * (ls.map DNF.symbolSize).sum ^ 2 := by
+  intro ls
+  have hp0 : CNF.pigeonClause 1 (0 : Fin 2) ∈ CNF.pigeonhole 2 1 :=
+    CNF.mem_pigeonhole.2 (.inl ⟨0, rfl⟩)
+  have hp1 : CNF.pigeonClause 1 (1 : Fin 2) ∈ CNF.pigeonhole 2 1 :=
+    CNF.mem_pigeonhole.2 (.inl ⟨1, rfl⟩)
+  have hh01 : CNF.holeClause (0 : Fin 2) 1 0 ∈ CNF.pigeonhole 2 1 :=
+    CNF.mem_pigeonhole.2 (.inr ⟨0, 1, 0, by decide, rfl⟩)
+  have h1 : ResSIsProof 1 (CNF.pigeonhole 2 1) [[[((0, 0), true)]]] :=
+    ResSIsProof.nil.mem hp0 le_rfl
+  have h2 : ResSIsProof 1 (CNF.pigeonhole 2 1) [[[((1, 0), true)]], [[((0, 0), true)]]] :=
+    h1.mem hp1 le_rfl
+  have h3 : ResSIsProof 1 (CNF.pigeonhole 2 1)
+      [[[((0, 0), false)], [((1, 0), false)]], [[((1, 0), true)]], [[((0, 0), true)]]] :=
+    h2.mem hh01 le_rfl
+  have h4 : ResSIsProof 1 (CNF.pigeonhole 2 1)
+      [[[((1, 0), false)]], [[((0, 0), false)], [((1, 0), false)]],
+        [[((1, 0), true)]], [[((0, 0), true)]]] :=
+    h3.cut (J := [((0, 0), false)]) (D₁ := [[((1, 0), false)]]) (D₂ := [])
+      (by simp) (by simp [Std.Sat.Literal.negate]) (by simp)
+  have h5 : ResSIsProof 1 (CNF.pigeonhole 2 1) ls :=
+    h4.cut (J := [((1, 0), false)]) (D₁ := []) (D₂ := [])
+      (by simp) (by simp [Std.Sat.Literal.negate]) (by simp)
+  have hproof : ResSIsProof (Nat.clog 2 (ls.map DNF.symbolSize).sum)
+      (CNF.pigeonhole 2 1) ls := h5.mono_s (by decide)
+  obtain ⟨hsem, hsum⟩ := toSemanticResSRefutation_of_resSIsProof hproof (by simp [ls])
+  rw [← hsum] at hsem ⊢
+  exact hsem.exists_sigmaPiSigmaPi_of_resLog
 
 end Cslib.Logic.PL.SemanticPC

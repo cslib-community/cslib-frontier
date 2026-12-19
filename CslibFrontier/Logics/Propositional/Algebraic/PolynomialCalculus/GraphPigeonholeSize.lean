@@ -47,15 +47,20 @@ implies the report's Theorem 7.5 (`eventually_exp_le_ncard_topProductTerms_graph
 
 ## Main definitions
 
+* `Cslib.Logic.PL.SemanticPC.pullbackSigmaPiSigmaPi`: pulling back a `ΣΠΣΠ` circuit along a map
+  between Boolean cubes (shared with `WeakPigeonholeSize.lean`).
 * `Cslib.Logic.PL.SemanticPC.graphPHPCluster`: clustered axiom presentation of `PHP(G)` on the
   padded `n`-division `Fin n × Fin (4 * Δ)`.
-* `Cslib.Logic.PL.SemanticPC.liftSigmaPiSigmaPi`: lifting a `ΣΠΣΠ` circuit from the edges of `G`
-  to the padded `n`-division.
 
 ## Main results
 
-* `Cslib.Logic.PL.SemanticPC.isStandard_nDivisionIdeal`: every partial transversal is standard
+* `Cslib.Logic.PL.PC.isStandard_nDivisionIdeal`: every partial transversal is standard
   modulo `nDivisionIdeal` under any admissible order.
+* `Cslib.Logic.PL.SemanticPC.eval_pullbackSigmaPiSigmaPi`,
+  `Cslib.Logic.PL.SemanticPC.ncard_topProductClasses_pullback_le`,
+  `Cslib.Logic.PL.SemanticPC.ncard_topProductTerms_pullback_le`,
+  `Cslib.Logic.PL.SemanticPC.isSemanticRefutation_pullback`: general pullback API for `ΣΠΣΠ`
+  circuits and semantic refutations.
 * `Cslib.Logic.PL.SemanticPC.finrank_range_expansionOperator_graphPHPCluster_ge`: Theorem 5.4
   expansion-operator rank lower bound instantiated for `PHP(G)`.
 * `Cslib.Logic.PL.SemanticPC.exp_le_ncard_topProductTerms_graphPigeonhole`: explicit form of
@@ -73,9 +78,162 @@ implies the report's Theorem 7.5 (`eventually_exp_le_ncard_topProductTerms_graph
 
 public section
 
+namespace Cslib.Logic.PL.PC
+
+open Finset Module Cslib.BitString
+
+/-- Every partial transversal (set meeting each cluster at most once) is a standard monomial modulo
+the `n`-division ideal, for every admissible order. -/
+theorem isStandard_nDivisionIdeal {ι κ : Type*} [Fintype ι] [Fintype κ]
+    [DecidableEq ι] [DecidableEq κ] (o : AdmissibleOrder (ι × κ))
+    {S : Finset (ι × κ)} (hS : Set.InjOn Prod.fst (S : Set (ι × κ))) :
+    IsStandard o (nDivisionIdeal ι κ) S := by
+  classical
+  intro g hg hlead
+  have hPT : IsPartialTransversal S := fun a ha b hb hab => hS ha hb hab
+  have hzero : nDivisionIndicator ι κ * g = 0 := nDivisionIndicator_mul_eq_zero_iff.2 hg
+  have hexp : nDivisionIndicator ι κ * g =
+      ∑ T : {T : Finset (ι × κ) // IsPartialTransversal T},
+        (monomialBasis (ZMod 2) (ι × κ)).repr g T.val •
+          (nDivisionIndicator ι κ * monomial (ZMod 2) T.val) := by
+    conv_lhs => rw [eq_sum_repr_smul_monomial g]
+    rw [Finset.mul_sum]
+    rw [Finset.sum_congr rfl fun T _ => mul_smul_comm _ _ _]
+    symm
+    calc ∑ T : {T : Finset (ι × κ) // IsPartialTransversal T},
+          (monomialBasis (ZMod 2) (ι × κ)).repr g T.val •
+            (nDivisionIndicator ι κ * monomial (ZMod 2) T.val)
+        = ∑ T ∈ univ.filter IsPartialTransversal,
+            (monomialBasis (ZMod 2) (ι × κ)).repr g T •
+              (nDivisionIndicator ι κ * monomial (ZMod 2) T) :=
+          (Finset.sum_subtype (univ.filter IsPartialTransversal) (fun _ => by simp)
+            (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T •
+              (nDivisionIndicator ι κ * monomial (ZMod 2) T))).symm
+      _ = ∑ T, (monomialBasis (ZMod 2) (ι × κ)).repr g T •
+            (nDivisionIndicator ι κ * monomial (ZMod 2) T) := by
+          refine Finset.sum_subset (subset_univ _) fun T _ hT => ?_
+          rw [mem_filter, not_and] at hT
+          have hnot : ¬ IsPartialTransversal T := hT (mem_univ T)
+          have hmon : nDivisionIndicator ι κ * monomial (ZMod 2) T = 0 := by
+            rw [nDivisionIndicator_mul_eq_zero_iff, mem_nDivisionIdeal_iff]
+            intro x hx
+            rw [monomial_apply]
+            split_ifs with hall
+            swap
+            · rfl
+            exfalso
+            refine hnot fun a ha b hb hab => ?_
+            rcases a with ⟨i, t⟩
+            rcases b with ⟨i', t'⟩
+            obtain rfl : i = i' := hab
+            rw [hx i t t' (hall _ ha) (hall _ hb)]
+          rw [hmon, smul_zero]
+  rw [hzero] at hexp
+  have hcoeff := (linearIndependent_iff'.1
+    (linearIndependent_nDivisionIndicator_mul_monomial (ι := ι) (κ := κ)))
+    univ (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T.val) hexp.symm ⟨S, hPT⟩ (mem_univ _)
+  exact hlead.1 hcoeff
+
+end Cslib.Logic.PL.PC
+
 namespace Cslib.Logic.PL.SemanticPC
 
 open Finset Filter Module Cslib.BitString Cslib.Bipartite Cslib.Logic.PL Cslib.Logic.PL.PC
+
+/-! ### Pullback of `ΣΠΣΠ` circuits along Boolean-cube maps -/
+
+/-- Pull back a `ΣΠΣΠ` circuit along a map `φ : (W → Bool) → (V → Bool)` by precomposing every
+bottom gate with `φ`. -/
+@[expose] def pullbackSigmaPiSigmaPi {V W : Type*} (φ : (W → Bool) → (V → Bool))
+    (g : SigmaPiSigmaPi V) : SigmaPiSigmaPi W :=
+  g.map fun T => T.map fun p => p ∘ φ
+
+private theorem eval_map_comp {V W : Type*} (φ : (W → Bool) → (V → Bool)) (T : PiSigmaPi V) :
+    PiSigmaPi.eval (T.map fun p => p ∘ φ) = T.eval ∘ φ := by
+  funext y
+  induction T with
+  | nil => rfl
+  | cons p T ih =>
+    simp only [PiSigmaPi.eval, List.map_cons, List.prod_cons, Pi.mul_apply,
+      Function.comp_apply] at ih ⊢
+    rw [ih]
+
+/-- Evaluating `pullbackSigmaPiSigmaPi φ g` on `y` agrees with evaluating `g` on `φ y`. -/
+theorem eval_pullbackSigmaPiSigmaPi {V W : Type*} (φ : (W → Bool) → (V → Bool))
+    (g : SigmaPiSigmaPi V) (y : W → Bool) :
+    (pullbackSigmaPiSigmaPi φ g).eval y = g.eval (φ y) := by
+  induction g with
+  | nil => rfl
+  | cons T g ih =>
+    simp only [pullbackSigmaPiSigmaPi, List.map_cons, SigmaPiSigmaPi.eval_cons, Pi.add_apply]
+      at ih ⊢
+    rw [ih, eval_map_comp, Function.comp_apply]
+
+private theorem finite_topProductTerms {V ι : Type*} [Finite ι] (π : ι → SigmaPiSigmaPi V) :
+    (topProductTerms π).Finite := by
+  have h : (⋃ i, {T | T ∈ π i}).Finite := Set.finite_iUnion fun i => (π i).finite_toSet
+  refine (h.image PiSigmaPi.eval).subset fun g hg => ?_
+  obtain ⟨-, i, T, hT, rfl⟩ := hg
+  exact ⟨T, Set.mem_iUnion.2 ⟨i, hT⟩, rfl⟩
+
+/-- Pulling back a family of `ΣΠΣΠ` circuits along `φ` does not increase the number of distinct
+non-zero top product classes modulo any ideal `I`. -/
+theorem ncard_topProductClasses_pullback_le {V W ι : Type*} [Finite ι]
+    (I : Ideal ((W → Bool) → ZMod 2)) (φ : (W → Bool) → (V → Bool)) (π : ι → SigmaPiSigmaPi V) :
+    (topProductClasses I fun j => pullbackSigmaPiSigmaPi φ (π j)).ncard ≤
+      (topProductTerms π).ncard := by
+  have hfin := finite_topProductTerms π
+  let q : ((V → Bool) → ZMod 2) → (((W → Bool) → ZMod 2) ⧸ I) :=
+    fun g => Ideal.Quotient.mk I (g ∘ φ)
+  have hsub : topProductClasses I (fun j => pullbackSigmaPiSigmaPi φ (π j)) ⊆
+      q '' topProductTerms π := by
+    rintro c ⟨hc, j, T', hT', rfl⟩
+    obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
+    have heval := eval_map_comp φ T
+    refine ⟨T.eval, ⟨fun h0 => hc ?_, j, T, hT, rfl⟩, ?_⟩
+    · rw [heval, h0]
+      exact map_zero _
+    · simp only [q, heval]
+  exact (Set.ncard_le_ncard hsub (hfin.image q)).trans (Set.ncard_image_le hfin)
+
+/-- Pulling back a family of `ΣΠΣΠ` circuits along `φ` does not increase the number of distinct
+non-zero top product terms. -/
+theorem ncard_topProductTerms_pullback_le {V W ι : Type*} [Finite ι]
+    (φ : (W → Bool) → (V → Bool)) (π : ι → SigmaPiSigmaPi V) :
+    (topProductTerms fun j => pullbackSigmaPiSigmaPi φ (π j)).ncard ≤
+      (topProductTerms π).ncard := by
+  have hfin := finite_topProductTerms π
+  have hsub : topProductTerms (fun j => pullbackSigmaPiSigmaPi φ (π j)) ⊆
+      (fun g => g ∘ φ) '' topProductTerms π := by
+    rintro g' ⟨hg', j, T', hT', rfl⟩
+    obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
+    have heval := eval_map_comp φ T
+    refine ⟨T.eval, ⟨fun h0 => hg' ?_, j, T, hT, rfl⟩, heval.symm⟩
+    rw [heval, h0]
+    rfl
+  exact (Set.ncard_le_ncard hsub (hfin.image _)).trans (Set.ncard_image_le hfin)
+
+/-- Pulling back a semantic `ΣΠΣΠ`-PC refutation along `φ ∘ ψ` yields a semantic refutation on `Ω`
+whenever the preimage of every initial axiom is either a target axiom or `Set.univ`. -/
+theorem isSemanticRefutation_pullback {V W Ω : Type*} {t : ℕ}
+    (ψ : Ω → W → Bool) (φ : (W → Bool) → (V → Bool))
+    {F : Set (Set (V → Bool))} {F' : Set (Set Ω)} {π : Fin t → SigmaPiSigmaPi V}
+    (hπ : IsSemanticRefutation F fun j => {x | (π j).eval x = 0})
+    (hF : ∀ S ∈ F, (φ ∘ ψ) ⁻¹' S ∈ F' ∨ (φ ∘ ψ) ⁻¹' S = Set.univ) :
+    IsSemanticRefutation F' fun j => {ω | (pullbackSigmaPiSigmaPi φ (π j)).eval (ψ ω) = 0} := by
+  have hpre := hπ.preimage (φ ∘ ψ)
+  have hlines : (fun j => (φ ∘ ψ) ⁻¹' {x | (π j).eval x = 0}) =
+      fun j => {ω | (pullbackSigmaPiSigmaPi φ (π j)).eval (ψ ω) = 0} := by
+    funext j
+    ext ω
+    simp [eval_pullbackSigmaPiSigmaPi]
+  rw [hlines] at hpre
+  refine ⟨fun j => ?_, hpre.2⟩
+  rcases hpre.1 j with ⟨S, hSF, hS⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
+  · rw [← hS]
+    exact (hF S hSF).elim Or.inl (Or.inr ∘ Or.inl)
+  · exact Or.inr (Or.inl huniv)
+  · exact Or.inr (Or.inr ⟨i₁, i₂, h₁, h₂, hsub⟩)
 
 /-! ### Embedding `PHP(G)` into the padded `n`-division clustered axioms -/
 
@@ -141,6 +299,52 @@ noncomputable def graphPHPCluster
   background := nDivisionAxioms (Fin n) (Fin (4 * Δ))
   cluster := Prod.fst
   nbrs u := {v : Fin n | G u v = true}
+
+/-- The background axioms of `graphPHPCluster hR` are `nDivisionAxioms (Fin n) (Fin (4 * Δ))`. -/
+@[simp] theorem graphPHPCluster_background
+    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) :
+    (graphPHPCluster hR).background = nDivisionAxioms (Fin n) (Fin (4 * Δ)) := by rfl
+
+/-- The cluster map of `graphPHPCluster hR` is the first projection `Prod.fst`. -/
+@[simp] theorem graphPHPCluster_cluster
+    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) :
+    (graphPHPCluster hR).cluster = Prod.fst := by rfl
+
+/-- The neighbours of pigeon `u` in `graphPHPCluster hR` are its neighbours in `G`. -/
+@[simp] theorem graphPHPCluster_nbrs
+    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) (u : Fin (2 * n)) :
+    (graphPHPCluster hR).nbrs u = univ.filter (fun v : Fin n => G u v = true) := by rfl
+
+/-- Every pigeon axiom in `graphPHPCluster hR` has degree at most `2 Δ`. -/
+theorem graphPHPCluster_axioms_mem_lowDegree
+    (hL : ∀ u : Fin (2 * n), #{v : Fin n | G u v = true} ≤ 2 * Δ)
+    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ)
+    (u : Fin (2 * n)) {f : (Fin n × Fin (4 * Δ) → Bool) → ZMod 2}
+    (hf : f ∈ (graphPHPCluster hR).axioms u) :
+    f ∈ lowDegree (ZMod 2) (Fin n × Fin (4 * Δ)) (2 * Δ) := by
+  rw [show (graphPHPCluster hR).axioms u = {pigeonPoly hR u} from rfl, Set.mem_singleton_iff] at hf
+  exact hf ▸ pigeonPoly_mem_lowDegree hL hR u
+
+/-- Specification of the pigeon axioms of `graphPHPCluster hR`: there is a coordinate projection
+`φ` from the padded `n`-division `Fin n × Fin (4 * Δ)` to the edges of `G` whose coordinates have
+degree at most `1`, such that each pigeon `u` has a clustered axiom whose zero set matches
+`CNF.graphPigeonClause G u` along `φ`, and every graph hole clause holds on `nDivisionPoints`. -/
+theorem exists_edgeProj_graphPHPCluster
+    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) :
+    ∃ φ : (Fin n × Fin (4 * Δ) → Bool) → ({e : Fin (2 * n) × Fin n // G e.1 e.2 = true} → Bool),
+      (∀ e, (fun y => bitVal (ZMod 2) (φ y e)) ∈ lowDegree (ZMod 2) (Fin n × Fin (4 * Δ)) 1) ∧
+      (∀ u, ∃ f ∈ (graphPHPCluster hR).axioms u,
+        ∀ y, f y = 0 ↔ (CNF.graphPigeonClause G u).eval (φ y) = true) ∧
+      (∀ u u' v hu hu', u < u' → ∀ y : nDivisionPoints (Fin n) (Fin (4 * Δ)),
+        (CNF.graphHoleClause G u u' v hu hu').eval (φ y.val) = true) := by
+  refine ⟨edgeProj hR, fun _ => bitVal_mem_lowDegree _,
+    fun u => ⟨pigeonPoly hR u, Set.mem_singleton _, pigeonPoly_eq_zero_iff hR u⟩,
+    fun u u' v hu hu' hlt y => ?_⟩
+  rw [CNF.eval_graphHoleClause]
+  by_contra! hboth
+  have h1 : y.val (v, holeSlot hR v ⟨u, hu⟩) = true := by simpa [edgeProj] using hboth.1
+  have h2 : y.val (v, holeSlot hR v ⟨u', hu'⟩) = true := by simpa [edgeProj] using hboth.2
+  exact hlt.ne (congrArg Subtype.val ((holeSlot hR v).injective (y.property v _ _ h1 h2)))
 
 /-- Each pigeon axiom in `graphPHPCluster hR` depends only on the clusters of its neighbouring
 holes. -/
@@ -210,120 +414,15 @@ theorem graphPHPCluster_isBoundaryExpander (hG : IsSparseBoundaryExpander G Δ) 
   rw [hbd]
   exact hG.1 J hJ
 
-/-- Every partial transversal (set meeting each cluster at most once) is a standard monomial modulo
-the `n`-division ideal, for every admissible order. -/
-theorem isStandard_nDivisionIdeal {ι κ : Type*} [Fintype ι] [Fintype κ]
-    [DecidableEq ι] [DecidableEq κ] (o : AdmissibleOrder (ι × κ))
-    {S : Finset (ι × κ)} (hS : Set.InjOn Prod.fst (S : Set (ι × κ))) :
-    IsStandard o (nDivisionIdeal ι κ) S := by
-  classical
-  intro g hg hlead
-  have hPT : IsPartialTransversal S := fun a ha b hb hab => hS ha hb hab
-  have hzero : nDivisionIndicator ι κ * g = 0 := nDivisionIndicator_mul_eq_zero_iff.2 hg
-  have hexp : nDivisionIndicator ι κ * g =
-      ∑ T : {T : Finset (ι × κ) // IsPartialTransversal T},
-        (monomialBasis (ZMod 2) (ι × κ)).repr g T.val •
-          (nDivisionIndicator ι κ * monomial (ZMod 2) T.val) := by
-    conv_lhs => rw [eq_sum_repr_smul_monomial g]
-    rw [Finset.mul_sum]
-    rw [Finset.sum_congr rfl fun T _ => mul_smul_comm _ _ _]
-    symm
-    calc ∑ T : {T : Finset (ι × κ) // IsPartialTransversal T},
-          (monomialBasis (ZMod 2) (ι × κ)).repr g T.val •
-            (nDivisionIndicator ι κ * monomial (ZMod 2) T.val)
-        = ∑ T ∈ univ.filter IsPartialTransversal,
-            (monomialBasis (ZMod 2) (ι × κ)).repr g T •
-              (nDivisionIndicator ι κ * monomial (ZMod 2) T) :=
-          (Finset.sum_subtype (univ.filter IsPartialTransversal) (fun _ => by simp)
-            (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T •
-              (nDivisionIndicator ι κ * monomial (ZMod 2) T))).symm
-      _ = ∑ T, (monomialBasis (ZMod 2) (ι × κ)).repr g T •
-            (nDivisionIndicator ι κ * monomial (ZMod 2) T) := by
-          refine Finset.sum_subset (subset_univ _) fun T _ hT => ?_
-          rw [mem_filter, not_and] at hT
-          have hnot : ¬ IsPartialTransversal T := hT (mem_univ T)
-          have hmon : nDivisionIndicator ι κ * monomial (ZMod 2) T = 0 := by
-            rw [nDivisionIndicator_mul_eq_zero_iff, mem_nDivisionIdeal_iff]
-            intro x hx
-            rw [monomial_apply]
-            split_ifs with hall
-            swap
-            · rfl
-            exfalso
-            refine hnot fun a ha b hb hab => ?_
-            rcases a with ⟨i, t⟩
-            rcases b with ⟨i', t'⟩
-            obtain rfl : i = i' := hab
-            rw [hx i t t' (hall _ ha) (hall _ hb)]
-          rw [hmon, smul_zero]
-  rw [hzero] at hexp
-  have hcoeff := (linearIndependent_iff'.1
-    (linearIndependent_nDivisionIndicator_mul_monomial (ι := ι) (κ := κ)))
-    univ (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T.val) hexp.symm ⟨S, hPT⟩ (mem_univ _)
-  exact hlead.1 hcoeff
-
-/-- Lifting a `ΣΠΣΠ` circuit from the edges of `G` to the padded `n`-division `Fin n × Fin (4 * Δ)`
-by reading each edge from its assigned hole slot. -/
-noncomputable def liftSigmaPiSigmaPi
-    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ)
-    (g : SigmaPiSigmaPi {e : Fin (2 * n) × Fin n // G e.1 e.2 = true}) :
-    SigmaPiSigmaPi (Fin n × Fin (4 * Δ)) :=
-  g.map fun T => T.map fun p => p ∘ edgeProj hR
-
-private theorem eval_map_edgeProj
-    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ)
-    (T : PiSigmaPi {e : Fin (2 * n) × Fin n // G e.1 e.2 = true}) :
-    PiSigmaPi.eval (T.map fun p => p ∘ edgeProj hR) = T.eval ∘ edgeProj hR := by
-  funext y
-  induction T with
-  | nil => rfl
-  | cons p T ih =>
-    simp only [PiSigmaPi.eval, List.map_cons, List.prod_cons, Pi.mul_apply,
-      Function.comp_apply] at ih ⊢
-    rw [ih]
-
-private theorem eval_liftSigmaPiSigmaPi
-    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ)
-    (g : SigmaPiSigmaPi {e : Fin (2 * n) × Fin n // G e.1 e.2 = true})
-    (y : Fin n × Fin (4 * Δ) → Bool) :
-    (liftSigmaPiSigmaPi hR g).eval y = g.eval (edgeProj hR y) := by
-  induction g with
-  | nil => rfl
-  | cons T g ih =>
-    simp only [liftSigmaPiSigmaPi, List.map_cons, SigmaPiSigmaPi.eval_cons, Pi.add_apply] at ih ⊢
-    rw [ih, eval_map_edgeProj, Function.comp_apply]
-
-/-- Lifting a family of `ΣΠΣΠ` circuits to the padded `n`-division does not increase the number of
-distinct non-zero top product classes modulo `nDivisionIdeal`. -/
-theorem ncard_topProductClasses_lift_le
-    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) {t : ℕ}
-    (π : Fin t → SigmaPiSigmaPi {e : Fin (2 * n) × Fin n // G e.1 e.2 = true}) :
-    (topProductClasses (nDivisionIdeal (Fin n) (Fin (4 * Δ)))
-        fun j => liftSigmaPiSigmaPi hR (π j)).ncard ≤
-      (topProductTerms π).ncard := by
-  have hfin : (topProductTerms π).Finite := by
-    have h : (⋃ i, {T | T ∈ π i}).Finite := Set.finite_iUnion fun i => (π i).finite_toSet
-    refine (h.image PiSigmaPi.eval).subset fun g hg => ?_
-    obtain ⟨-, i, T, hT, rfl⟩ := hg
-    exact ⟨T, Set.mem_iUnion.2 ⟨i, hT⟩, rfl⟩
-  let φ : ((_ → Bool) → ZMod 2) → (((Fin n × Fin (4 * Δ) → Bool) → ZMod 2) ⧸
-      nDivisionIdeal (Fin n) (Fin (4 * Δ))) :=
-    fun g => Ideal.Quotient.mk _ (g ∘ edgeProj hR)
-  have hsub : topProductClasses (nDivisionIdeal (Fin n) (Fin (4 * Δ)))
-      (fun j => liftSigmaPiSigmaPi hR (π j)) ⊆ φ '' topProductTerms π := by
-    rintro c ⟨hc, j, T', hT', rfl⟩
-    obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
-    have heval := eval_map_edgeProj hR T
-    refine ⟨T.eval, ⟨fun h0 => hc ?_, j, T, hT, rfl⟩, ?_⟩
-    · rw [heval, h0]
-      exact map_zero _
-    · simp only [φ, heval]
-  exact (Set.ncard_le_ncard hsub (hfin.image φ)).trans (Set.ncard_image_le hfin)
-
 /-- Pullback of a semantic refutation of `PHP(G)` to `nDivisionPoints (Fin n) (Fin (4 * Δ))` for
 the clustered axioms `graphPHPCluster hR`. -/
-theorem isSemanticRefutation_lift
+private theorem isSemanticRefutation_lift
     (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) {t : ℕ}
+    {φ : (Fin n × Fin (4 * Δ) → Bool) → ({e : Fin (2 * n) × Fin n // G e.1 e.2 = true} → Bool)}
+    (hpig : ∀ u, ∃ f ∈ (graphPHPCluster hR).axioms u,
+      ∀ y, f y = 0 ↔ (CNF.graphPigeonClause G u).eval (φ y) = true)
+    (hhole : ∀ u u' v hu hu', u < u' → ∀ y : nDivisionPoints (Fin n) (Fin (4 * Δ)),
+      (CNF.graphHoleClause G u u' v hu hu').eval (φ y.val) = true)
     {π : Fin t → SigmaPiSigmaPi {e : Fin (2 * n) × Fin n // G e.1 e.2 = true}}
     (hπ : IsSemanticRefutation
         ((fun g => {x | g x = 0}) ''
@@ -333,41 +432,20 @@ theorem isSemanticRefutation_lift
       ((fun g => {x : nDivisionPoints (Fin n) (Fin (4 * Δ)) | g x = 0}) ''
         ((graphPHPCluster hR).background ∪ ⋃ u, (graphPHPCluster hR).axioms u))
       fun j => {x : nDivisionPoints (Fin n) (Fin (4 * Δ)) |
-        (liftSigmaPiSigmaPi hR (π j)).eval x = 0} := by
-  have hpre := hπ.preimage (fun y : nDivisionPoints (Fin n) (Fin (4 * Δ)) => edgeProj hR y.val)
-  have hlines : (fun j => (fun y : nDivisionPoints (Fin n) (Fin (4 * Δ)) => edgeProj hR y.val) ⁻¹'
-      {x | (π j).eval x = 0}) =
-      fun j => {x : nDivisionPoints (Fin n) (Fin (4 * Δ)) |
-        (liftSigmaPiSigmaPi hR (π j)).eval x = 0} := by
-    funext j
+        (pullbackSigmaPiSigmaPi φ (π j)).eval x = 0} := by
+  refine isSemanticRefutation_pullback Subtype.val φ hπ ?_
+  rintro _ ⟨_, ⟨_, hp, rfl⟩, rfl⟩
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hp
+  rcases CNF.mem_graphPigeonhole.1 hc with ⟨u, rfl⟩ | ⟨u, u', v, hu, hu', hlt, rfl⟩
+  · obtain ⟨f, hf, hfeq⟩ := hpig u
+    refine Or.inl ⟨f, Or.inr (Set.mem_iUnion.2 ⟨u, hf⟩), ?_⟩
     ext y
-    simp [eval_liftSigmaPiSigmaPi]
-  rw [hlines] at hpre
-  refine ⟨fun j => ?_, hpre.2⟩
-  rcases hpre.1 j with ⟨S, ⟨g, ⟨p, hp, rfl⟩, rfl⟩, hS⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
-  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hp
-    rcases CNF.mem_graphPigeonhole.1 hc with ⟨u, rfl⟩ | ⟨u, u', v, hu, hu', hlt, rfl⟩
-    · refine Or.inl ⟨pigeonPoly hR u, Or.inr (Set.mem_iUnion.2 ⟨u, Set.mem_singleton _⟩), ?_⟩
-      rw [← hS]
-      ext y
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, evalCubeHom_apply, Clause.eval_toBoolPoly]
-      rw [pigeonPoly_eq_zero_iff]
-      cases (CNF.graphPigeonClause G u).eval (edgeProj hR y.val) <;> simp
-    · refine Or.inr (Or.inl ?_)
-      rw [← hS]
-      refine Set.eq_univ_of_forall fun y => ?_
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, evalCubeHom_apply, Clause.eval_toBoolPoly]
-      have hhole : (CNF.graphHoleClause G u u' v hu hu').eval (edgeProj hR y.val) = true := by
-        rw [CNF.eval_graphHoleClause]
-        by_contra! hboth
-        have h1 : y.val (v, holeSlot hR v ⟨u, hu⟩) = true := by simpa [edgeProj] using hboth.1
-        have h2 : y.val (v, holeSlot hR v ⟨u', hu'⟩) = true := by simpa [edgeProj] using hboth.2
-        have hslot := y.property v _ _ h1 h2
-        have heq := (holeSlot hR v).injective hslot
-        exact hlt.ne (congrArg Subtype.val heq)
-      simp [hhole]
-  · exact Or.inr (Or.inl huniv)
-  · exact Or.inr (Or.inr ⟨i₁, i₂, h₁, h₂, hsub⟩)
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, evalCubeHom_apply,
+      Clause.eval_toBoolPoly, hfeq]
+    cases (CNF.graphPigeonClause G u).eval (φ y.val) <;> simp
+  · refine Or.inr (Set.eq_univ_of_forall fun y => ?_)
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, evalCubeHom_apply,
+      Clause.eval_toBoolPoly, hhole u u' v hu hu' hlt y, ↓reduceIte]
 
 end ClusteredGraphPHP
 
@@ -557,26 +635,27 @@ theorem exp_le_ncard_topProductTerms_graphPigeonhole {n Δ w t : ℕ}
       ∃ g' ∈ lowDegree (ZMod 2) (Fin n × Fin (4 * Δ)) (2 * Δ),
         g' - g ∈ nDivisionIdeal (Fin n) (Fin (4 * Δ)) := by
     rintro g (hg | hg)
-    · exact ⟨0, zero_mem _, by simpa using (nDivisionIdeal _ _).neg_mem (Ideal.subset_span hg)⟩
+    · rw [graphPHPCluster_background] at hg
+      exact ⟨0, zero_mem _, by simpa using (nDivisionIdeal _ _).neg_mem (Ideal.subset_span hg)⟩
     · obtain ⟨u, hu⟩ := Set.mem_iUnion.1 hg
-      rw [Set.mem_singleton_iff.1 hu]
-      exact ⟨pigeonPoly hG.2.2 u, pigeonPoly_mem_lowDegree hG.2.1 hG.2.2 u, by simp⟩
+      exact ⟨g, graphPHPCluster_axioms_mem_lowDegree hG.2.1 hG.2.2 u hu, by simp⟩
   have hB_45 : 3 * (k + max (2 * Δ) (r * w)) ≤ B := by
     have hdiv : r * (256 * w) ≤ n := Nat.div_mul_le_self n (256 * w)
     have hrw : r * w ≤ n / 256 := (Nat.le_div_iff_mul_le (by norm_num)).2 (by linarith)
     have h2Δ : 2 * Δ ≤ n / 256 := (Nat.le_div_iff_mul_le (by norm_num)).2 (by omega)
     omega
+  obtain ⟨φ, hφ_deg, hφ_pig, hφ_hole⟩ := exists_edgeProj_graphPHPCluster hG.2.2
   have hrank_hi := finrank_range_le_exp_mul_ncard_topProductClasses (ι := Fin n) (κ := Fin (4 * Δ))
-    hF_deg hB_45 hR_pr (π := fun j => liftSigmaPiSigmaPi hG.2.2 (π j))
+    hF_deg hB_45 hR_pr (π := fun j => pullbackSigmaPiSigmaPi φ (π j))
     (fun j T' hT' p' hp' => by
       obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hp'
-      exact comp_mem_lowDegree (φ := edgeProj hG.2.2) (fun e => bitVal_mem_lowDegree _)
-        (hw j T hT p hp))
-    (isSemanticRefutation_lift hG.2.2 hπ)
+      exact comp_mem_lowDegree (φ := φ) hφ_deg (hw j T hT p hp))
+    (isSemanticRefutation_lift hG.2.2 hφ_pig hφ_hole hπ)
   simp only [Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat] at hrank_hi
   exact exp_lower_of_rank_ineq hΔpos hw1 hwn (hrank_lo.trans (hrank_hi.trans
-    (mul_le_mul_of_nonneg_left (Nat.cast_le.2 (ncard_topProductClasses_lift_le hG.2.2 π))
+    (mul_le_mul_of_nonneg_left
+      (Nat.cast_le.2 (ncard_topProductClasses_pullback_le _ φ π))
       (by positivity))))
 
 /-- **Theorem 7.5** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026] (asymptotic form).

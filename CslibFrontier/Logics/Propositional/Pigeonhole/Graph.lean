@@ -219,4 +219,14 @@ theorem eval_pigeonhole_extendByFalse (G : Fin m → Fin n → Bool)
       split_ifs at h2 with hu'
       exact hh u u' v hu hu' h1 h2
 
+/-! ### Non-vacuity witness -/
+
+/-- `PHP(I_2)` (a 2-matching between 2 pigeons and 2 holes) is satisfiable by the all-`true`
+edge assignment. -/
+private example : (graphPigeonhole (fun (u v : Fin 2) => decide (u = v))).Satisfiable := by
+  refine ⟨fun _ => true, (eval_graphPigeonhole_eq_true_iff _ _).2 ⟨fun u => ⟨u, by simp, rfl⟩, ?_⟩⟩
+  intro u u' v hu hu' _ _
+  simp only [decide_eq_true_eq] at hu hu'
+  exact hu.trans hu'.symm
+
 end Cslib.Logic.PL.CNF
