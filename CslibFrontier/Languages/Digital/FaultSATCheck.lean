@@ -224,20 +224,22 @@ variable {N P us x k}
 
 /-- The node by lookup is the node. -/
 theorem nodeFast_eq {t j : ℕ} : N.nodeFast P us x t j = N.node P us x t j := by
-  unfold nodeFast node nodeWith
-  beta_reduce
+  have hn (i : ℕ) : (N.nextTable.get? i).getD 0 = N.next.getD i 0 := by
+    rw [nextTable, List.IndexTree.get?_ofList, List.getD_eq_getElem?_getD]
+  have hg (i : ℕ) : (N.gateTable.get? i).getD (.not, []) = N.gates.getD i (.not, []) := by
+    rw [gateTable, List.IndexTree.get?_ofList, List.getD_eq_getElem?_getD]
+  simp only [nodeFast, hn, hg]
+  unfold node nodeWith
   by_cases h1 : j < N.inputs
   · simp only [h1, ↓reduceIte, List.getD_ofFn_eq_dite]
     exact congrArg _ (funext fun _ => testBit_packBits (us t) ⟨j, h1⟩)
   by_cases h2 : j < N.inputs + N.regs
-  · simp only [h1, h2, ↓reduceIte, nextTable, List.IndexTree.get?_ofList,
-      ← List.getD_eq_getElem?_getD, List.getD_ofFn_eq_dite, show j - N.inputs < N.regs by omega,
+  · simp only [h1, h2, ↓reduceIte, List.getD_ofFn_eq_dite, show j - N.inputs < N.regs by omega,
       dite_true]
     split_ifs
     · exact congrArg _ (funext fun _ => testBit_packBits x ⟨j - N.inputs, by omega⟩)
     · rfl
-  · simp only [h1, h2, ↓reduceIte, gateTable, List.IndexTree.get?_ofList,
-      ← List.getD_eq_getElem?_getD]
+  · simp only [h1, h2, ↓reduceIte]
 
 /-- **The clauses of a node by lookup** are its clauses. -/
 theorem nodeClausesFast_eq (t j : ℕ) :
