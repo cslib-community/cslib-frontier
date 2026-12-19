@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Models.GGM
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.KZG
@@ -273,21 +274,51 @@ private theorem isPPT_primeFieldsMultiRelAdversary :
     realize_ppt
   exact hdet.isPPTOn
 
-/-- Concrete check exercising `agmMultiRelGame` and `agmMultiRelToDL`:
-`primeFieldsMultiRelAdversary` satisfies `IsNonTrivialMultiRel` on every `gens : Fin 1 → ZMod p.val`
-and is certified by `isPPT_agmMultiRelToDL`. -/
-example (p : PrimeDesc) (gens : Fin 1 → primeFields.Carrier p) :
-    IsNonTrivialMultiRel primeFields p gens
-      [p.val - ofBits ((List.ofFn fun j => primeFields.encode p (gens j)).getD 0 []) % p.val,
-        1] := by
-  have : Fact p.val.Prime := ⟨p.property⟩
-  have hlt : (gens 0).val < p.val := (gens 0).val_lt
-  refine ⟨rfl, ⟨1, by simp, by simp⟩, ?_⟩
-  simp only [List.ofFn_succ, List.ofFn_zero, List.getD_cons_zero, List.map_cons, List.map_nil,
-    evalLinearRep_cons, evalLinearRep_nil_left, add_zero, primeFields, ofBits_bits,
-    Nat.mod_eq_of_lt hlt, Nat.cast_sub hlt.le, Nat.cast_one, ZMod.natCast_self,
-    ZMod.natCast_zmod_val, zero_sub, smul_eq_mul, mul_one, one_mul, neg_add_cancel]
+/-- `primeFieldsMultiRelAdversary` breaks `agmMultiRelGame` at `len _ := 1` with probability `1`. -/
+private theorem succProbability_agmMultiRelGame_primeFields (setup : ℕ → PMF PrimeDesc) (n : ℕ) :
+    Game.succProbability (agmMultiRelGame primeFields setup (fun _ => 1)
+      primeFieldsMultiRelAdversary n) = 1 := by
+  have htrue : agmMultiRelGame primeFields setup (fun _ => 1)
+      primeFieldsMultiRelAdversary n true = 1 := by
+    unfold agmMultiRelGame primeFieldsMultiRelAdversary
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
+    have hinner (p : PrimeDesc) (gens : Fin 1 → primeFields.Carrier p) :
+        IsNonTrivialMultiRel primeFields p gens
+          [p.val - ofBits ((List.ofFn fun j => primeFields.encode p (gens j)).getD 0 []) % p.val,
+            1] := by
+      have : Fact p.val.Prime := ⟨p.property⟩
+      have hlt : (gens 0).val < p.val := (gens 0).val_lt
+      refine ⟨rfl, ⟨1, by simp, by simp⟩, ?_⟩
+      simp only [List.ofFn_succ, List.ofFn_zero, List.getD_cons_zero, List.map_cons, List.map_nil,
+        evalLinearRep_cons, evalLinearRep_nil_left, add_zero, primeFields, ofBits_bits,
+        Nat.mod_eq_of_lt hlt, Nat.cast_sub hlt.le, Nat.cast_one, ZMod.natCast_self,
+        ZMod.natCast_zmod_val, zero_sub, smul_eq_mul, mul_one, one_mul, neg_add_cancel]
+    have hbind (p : PrimeDesc) :
+        ((ProbComp.eval (primeFields.vectorSampleGensWord n p 1)).bind fun gensWord =>
+          PMF.pure (@decide
+            (∃ gens : Fin 1 → primeFields.Carrier p,
+              gensWord = List.ofFn (fun j => primeFields.encode p (gens j)) ∧
+              IsNonTrivialMultiRel primeFields p gens
+                [p.val - ofBits (gensWord.getD 0 []) % p.val, 1])
+            (Classical.propDecidable _))) = PMF.pure true := by
+      rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun gw hgw => ?_, PMF.bind_const]
+      obtain ⟨gens, rfl⟩ := primeFields.mem_support_vectorSampleGensWord n p 1 hgw
+      exact congrArg PMF.pure
+        (@decide_eq_true _ (Classical.propDecidable _) ⟨gens, rfl, hinner p gens⟩)
+    simp_rw [hbind]
+    simp [PMF.bind_const]
+  simp [Game.succProbability, htrue]
 
+/-- Combining `succProbability_agmMultiRelGame_primeFields` with
+`negligible_agmMultiRelGame_of_discreteLog` refutes `primeFields.DiscreteLog setup`. -/
+example (setup : ℕ → PMF PrimeDesc) : ¬ primeFields.DiscreteLog setup := by
+  intro hDL
+  have hneg := negligible_agmMultiRelGame_of_discreteLog hDL (len := fun _ => 1)
+    (by realize_ppt) isPPT_primeFieldsMultiRelAdversary
+  simp_rw [succProbability_agmMultiRelGame_primeFields setup] at hneg
+  exact not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0) hneg
+
+/-- `agmMultiRelToDL` applied to `primeFieldsMultiRelAdversary` is uniform strict PPT. -/
 example :
     IsPPTOn primeFields.encDiscreteLogInput encBits fun input =>
       agmMultiRelToDL primeFields (fun _ => 1) primeFieldsMultiRelAdversary input.1 input.2 :=
@@ -337,15 +368,16 @@ private theorem succProbability_agmCDHGame_primeFields (setup : ℕ → PMF Prim
   have htrue : agmCDHGame primeFields setup primeFieldsAGMCDHAdversary n true = 1 := by
     unfold agmCDHGame primeFieldsAGMCDHAdversary
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
-    have hinner (p : PrimeDesc) (x y : ZMod p.val) :
-        let out : AlgebraicWordOutput :=
-          ⟨((ofBits (primeFields.encode p (x • primeFields.generator p)) *
-              ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits,
-            [0, 0, ofBits (primeFields.encode p (x • primeFields.generator p))]⟩
-        IsValidWordAlgebraicRep primeFields p
-            [primeFields.generator p, x • primeFields.generator p, y • primeFields.generator p]
-            out ∧
-          out.elemWord = primeFields.encode p ((x * y) • primeFields.generator p) := by
+    let pred (p : PrimeDesc) (x y : ZMod (primeFields.order p)) : Prop :=
+      let out : AlgebraicWordOutput :=
+        ⟨((ofBits (primeFields.encode p (x • primeFields.generator p)) *
+            ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits,
+          [0, 0, ofBits (primeFields.encode p (x • primeFields.generator p))]⟩
+      IsValidWordAlgebraicRep primeFields p
+          [primeFields.generator p, x • primeFields.generator p, y • primeFields.generator p]
+          out ∧
+        out.elemWord = primeFields.encode p ((x * y) • primeFields.generator p)
+    have hinner (p : PrimeDesc) (x y : ZMod (primeFields.order p)) : pred p x y := by
       have : NeZero p.val := ⟨p.property.ne_zero⟩
       have hword :
           ((ofBits (primeFields.encode p (x • primeFields.generator p)) *
@@ -358,47 +390,24 @@ private theorem succProbability_agmCDHGame_primeFields (setup : ℕ → PMF Prim
       simp only [List.map_cons, List.map_nil, evalLinearRep_cons, evalLinearRep_nil_left,
         add_zero, primeFields, smul_eq_mul, mul_one, ofBits_bits, Nat.cast_zero, zero_mul,
         zero_add, ZMod.natCast_zmod_val]
-    have hbind : ∀ p : PrimeDesc,
+    have hbind (p : PrimeDesc) :
         ((PMF.uniformOfFintype (ZMod (primeFields.order p))).bind fun x =>
           (PMF.uniformOfFintype (ZMod (primeFields.order p))).bind fun y =>
-            PMF.pure (@decide
-              (IsValidWordAlgebraicRep primeFields p
-                [primeFields.generator p, x • primeFields.generator p, y • primeFields.generator p]
-                ⟨((ofBits (primeFields.encode p (x • primeFields.generator p)) *
-                    ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits,
-                  [0, 0, ofBits (primeFields.encode p (x • primeFields.generator p))]⟩ ∧
-                ((ofBits (primeFields.encode p (x • primeFields.generator p)) *
-                    ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits =
-                  primeFields.encode p ((x * y) • primeFields.generator p))
-              (Classical.propDecidable _))) = PMF.pure true := fun p => by
-      have h1 : ∀ x : ZMod (primeFields.order p),
+            PMF.pure (@decide (pred p x y) (Classical.propDecidable _))) = PMF.pure true := by
+      have h1 (x : ZMod (primeFields.order p)) :
           ((PMF.uniformOfFintype (ZMod (primeFields.order p))).bind fun y =>
-            PMF.pure (@decide
-              (IsValidWordAlgebraicRep primeFields p
-                [primeFields.generator p, x • primeFields.generator p, y • primeFields.generator p]
-                ⟨((ofBits (primeFields.encode p (x • primeFields.generator p)) *
-                    ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits,
-                  [0, 0, ofBits (primeFields.encode p (x • primeFields.generator p))]⟩ ∧
-                ((ofBits (primeFields.encode p (x • primeFields.generator p)) *
-                    ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits =
-                  primeFields.encode p ((x * y) • primeFields.generator p))
-              (Classical.propDecidable _))) = PMF.pure true := fun x => by
+            PMF.pure (@decide (pred p x y) (Classical.propDecidable _))) = PMF.pure true := by
         have h2 : (fun y : ZMod (primeFields.order p) =>
-            PMF.pure (@decide
-              (IsValidWordAlgebraicRep primeFields p
-                [primeFields.generator p, x • primeFields.generator p, y • primeFields.generator p]
-                ⟨((ofBits (primeFields.encode p (x • primeFields.generator p)) *
-                    ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits,
-                  [0, 0, ofBits (primeFields.encode p (x • primeFields.generator p))]⟩ ∧
-                ((ofBits (primeFields.encode p (x • primeFields.generator p)) *
-                    ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits =
-                  primeFields.encode p ((x * y) • primeFields.generator p))
-              (Classical.propDecidable _))) = fun _ => PMF.pure true :=
+            PMF.pure (@decide (pred p x y) (Classical.propDecidable _))) = fun _ => PMF.pure true :=
           funext fun y =>
             congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) (hinner p x y))
         rw [h2, PMF.bind_const]
       simp_rw [h1]
       exact PMF.bind_const _ _
+    change ((setup n).bind fun p =>
+      (PMF.uniformOfFintype (ZMod (primeFields.order p))).bind fun x =>
+        (PMF.uniformOfFintype (ZMod (primeFields.order p))).bind fun y =>
+          PMF.pure (@decide (pred p x y) (Classical.propDecidable _))) true = 1
     simp_rw [hbind]
     simp [PMF.bind_const]
   simp [Game.succProbability, htrue]
