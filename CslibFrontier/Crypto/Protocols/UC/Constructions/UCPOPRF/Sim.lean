@@ -17,7 +17,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 This module defines the candidate unified dummy-adversary simulator `poprfSim` for `poprfReal`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCPOPRF/Protocol.lean`) against `fpoprf`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/POPRF.lean`) across all four static corruption
-`C : Finset (Fin 2)` and certifies its constant-polynomial call budget `Polynomial.C 7`
+sets `C : Finset (Fin 2)` and certifies its constant-polynomial call budget `Polynomial.C 7`
 (`poprfSim_polyBounded`).
 
 This is an original simulator construction in the local call-bounded typed pull and programmable
@@ -117,7 +117,6 @@ abbrev POPRFIdealNetR (F : DecodablePrimeOrderGroupFamily) : Type :=
 abbrev SimProg (F : DecodablePrimeOrderGroupFamily) (α : Type) : Type :=
   ProbOracleComp (netSpec POPRFIdealNetQ (POPRFIdealNetR F)) α
 
-open Classical in
 /-- Given trapdoor `H₁(d, x) = h₁ • g`, `m = H₃(d, info)`, and a valid non-identity word `u`,
 extract the unique group element `pk` such that `u = (t⁻¹ * h₁) • g` where
 `t • g = pk + m • g` (`t ≠ 0`), enabling consistent pre-registration `offlineEvalForKey`
@@ -128,11 +127,9 @@ queries under `0 ∈ C ∧ 1 ∉ C`. -/
     match F.decode d (unblindWord F d sc u) with
     | none => none
     | some v =>
-      if h : ∃ α : (ZMod (F.order d))ˣ, α • F.generator d = v then
-        let α := Classical.choose h
-        some (F.encode d ((((α⁻¹ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) -
-          (m : ZMod (F.order d))) • F.generator d))
-      else none
+      let α := (Equiv.ofBijective _ (F.smul_generator_bijective d)).symm v
+      if α == 0 then none
+      else some (F.encode d ((α⁻¹ - (m : ZMod (F.order d))) • F.generator d))
   else none
 
 /-- Exact characterization of `poprfCandidatePK F d (.ofUnit h₁) m u = some pk`. -/
@@ -142,7 +139,8 @@ theorem poprfCandidatePK_eq_some_iff (F : DecodablePrimeOrderGroupFamily) (d : F
       ∃ t : (ZMod (F.order d))ˣ,
         u = F.encode d (((t⁻¹ * h₁ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) • F.generator d) ∧
         pk = F.encode d (((t : ZMod (F.order d)) - (m : ZMod (F.order d))) • F.generator d) := by
-  classical
+  let e : ZMod (F.order d) ≃ F.Carrier d :=
+    Equiv.ofBijective _ (F.smul_generator_bijective d)
   constructor
   · intro h
     unfold poprfCandidatePK at h
@@ -151,16 +149,21 @@ theorem poprfCandidatePK_eq_some_iff (F : DecodablePrimeOrderGroupFamily) (d : F
     obtain ⟨U, _, rfl⟩ := F.exists_decode_eq_some_of_isElem hcond.1
     rw [unblindWord_ofUnit_encode, F.decode_encode] at h
     dsimp only at h
-    split_ifs at h with hex
-    · set α := Classical.choose hex
-      have hα : α • F.generator d = h₁⁻¹ • U := Classical.choose_spec hex
-      rw [Option.some.injEq] at h
-      refine ⟨α⁻¹, ?_, h.symm⟩
-      have hUeq : (((α⁻¹⁻¹ * h₁ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) • F.generator d) =
-          U := by
-        rw [inv_inv, Units.val_mul, mul_comm, ← smul_smul, ← Units.smul_def, ← Units.smul_def,
-          hα, smul_inv_smul]
+    split_ifs at h with hzero
+    rw [Option.some.injEq] at h
+    simp only [beq_iff_eq] at hzero
+    set α := e.symm (h₁⁻¹ • U)
+    have hα : α • F.generator d = h₁⁻¹ • U := e.apply_symm_apply _
+    let αu : (ZMod (F.order d))ˣ := Units.mk0 α hzero
+    refine ⟨αu⁻¹, ?_, ?_⟩
+    · have hUeq :
+          ((((αu⁻¹)⁻¹ * h₁ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) • F.generator d) = U := by
+        rw [inv_inv, Units.val_mul, mul_comm, ← smul_smul, ← Units.smul_def]
+        change h₁ • (α • F.generator d) = U
+        rw [hα, smul_inv_smul]
       exact congrArg (F.encode d) hUeq.symm
+    · rw [Units.val_inv_eq_inv_val]
+      exact h.symm
   · rintro ⟨t, rfl, rfl⟩
     have hnz : F.encode d (((t⁻¹ * h₁ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) •
         F.generator d) ≠ F.encode d 0 := by
@@ -176,14 +179,14 @@ theorem poprfCandidatePK_eq_some_iff (F : DecodablePrimeOrderGroupFamily) (d : F
         F.encode d ((t⁻¹ : (ZMod (F.order d))ˣ) • F.generator d) := by
       rw [unblindWord_ofUnit_encode, ← Units.smul_def, ← mul_smul, mul_comm t⁻¹ h₁,
         ← mul_assoc, inv_mul_cancel, one_mul]
+    have hsymm : (Equiv.ofBijective _ (F.smul_generator_bijective d)).symm
+        ((t⁻¹ : (ZMod (F.order d))ˣ) • F.generator d) =
+        ((t⁻¹ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) := by
+      rw [Units.smul_def]
+      exact (Equiv.ofBijective _ (F.smul_generator_bijective d)).symm_apply_apply _
     simp only [F.isElem_encode, bne_iff_ne.mpr hnz, Bool.and_self, ↓reduceIte, hunb,
-      F.decode_encode]
-    have hex : ∃ α : (ZMod (F.order d))ˣ, α • F.generator d =
-        (t⁻¹ : (ZMod (F.order d))ˣ) • F.generator d := ⟨t⁻¹, rfl⟩
-    simp only [hex, ↓reduceDIte]
-    have hch : Classical.choose hex = t⁻¹ :=
-      Units.val_injective (F.smul_generator_injective d (Classical.choose_spec hex))
-    rw [hch, inv_inv]
+      F.decode_encode, hsymm, Units.val_inv_eq_inv_val, beq_iff_eq, inv_eq_zero, Units.ne_zero,
+      inv_inv]
 
 /-- Recover `poprfCandidatePK = some pk` whenever `pk` is a valid group word whose tweaked key
 `tweakPKWord F d pk m` equals `t • g` (`t` a unit) and `u = (t⁻¹ * h₁) • g`. -/
@@ -639,14 +642,6 @@ private theorem simSampleH2_isQueryBounded (F : DecodablePrimeOrderGroupFamily) 
     OracleComp.IsQueryBounded (simSampleH2 F outBits κ x info u c) 1 :=
   (Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind_pure
 
-private theorem poprfROSample_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (q : POPRFROQuery F) : (poprfROSample F outBits κ q).IsQueryBounded 1 := by
-  cases q with
-  | hashGroup d _ => exact (sampleUnitElem_isQueryBounded F d).bind_pure
-  | hashInfo d _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
-  | hashOut _ _ _ => exact (dyadicSample_isQueryBounded outBits κ).bind_pure
-  | hashChal d _ _ _ _ _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
-
 private theorem simHandleROOther_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (q : POPRFROQuery F) (c : POPRFSimCore F) :
     OracleComp.IsQueryBounded (simHandleROOther F outBits κ q c) 1 := by
@@ -759,14 +754,12 @@ private theorem simHandleNet_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
           · simp only [htw, ↓reduceIte]
             exact .pure _ 2
           · simp only [htw]
-            refine ((simEnsureHChal_isQueryBounded F _ c₁).bind (m := 1) fun (ch, c₂) => ?_).mono
-              (by omega)
-            dsimp only
-            by_cases hch : ch == π.challenge
-            · simp only [hch, ↓reduceIte]
-              exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure
-            · simp only [hch]
-              exact .pure _ 1
+            refine ((simEnsureHChal_isQueryBounded F _ c₁).bind (m := 1)
+                fun (ch, c₂) => by
+              split_ifs
+              all_goals first
+                | exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure
+                | exact .pure _ 1).mono (by omega)
       · simp only [hallow]
         exact .pure _ 3
 

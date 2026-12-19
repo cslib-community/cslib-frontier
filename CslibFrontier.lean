@@ -15567,6 +15567,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Co
 public import CslibFrontier.Foundations.LinearAlgebra.PivotSpace
 public import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 public import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
+public import CslibFrontier.Crypto.Protocols.UC.FROFunctionTable
 public import CslibFrontier.Computability.BSS.Machine
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Positive
 public import CslibFrontier.Crypto.Protocols.Ligero.ColBound
