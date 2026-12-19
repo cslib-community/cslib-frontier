@@ -28,23 +28,21 @@ lifts immediately to straight-line round-by-round knowledge soundness
 ## Main definitions
 
 * `Cslib.Interactive.answerProverOracle`: `Id`-valued oracle answer handler for a Round-0 oracle
-  message `msg : M` followed by a body transcript `τ`.
+  message `msg : M` followed by a body transcript `τ` (with single-query unfolding
+  `Cslib.Interactive.interpret_answerProverOracle_query`).
 * `Cslib.Interactive.queryOracleFin`: executes a finite vector of `k` uniform-response queries
   against a Round-0 prover oracle.
 * `Cslib.Interactive.withProverOracleVerifier`: lifts a witness-independent body verifier behind
   a Round-0 prover oracle `I` and final Boolean oracle check `check`.
 * `Cslib.Interactive.withProverOracle`: wraps a prover-oracle-parameterized body reduction behind
-  a Round-0 honest oracle message `honestMsg`.
+  a Round-0 honest oracle message `honestMsg` (with verifier equality
+  `Cslib.Interactive.withProverOracle_verifier_eq`).
 
 ## Main results
 
-* `Cslib.Interactive.interpret_answerProverOracle_query`: evaluating a single Round-0 oracle query
-  under `answerProverOracle` returns `I.answer msg q`.
 * `Cslib.Interactive.interpret_queryOracleFin`: interpreting `queryOracleFin` evaluates
   `I.answer msg` pointwise.
 * `Cslib.Interactive.outputOn_withProverOracleVerifier`: exact output characterization of
-  `withProverOracleVerifier`.
-* `Cslib.Interactive.withProverOracle_verifier_eq`: the verifier of `withProverOracle` equals
   `withProverOracleVerifier`.
 * `Cslib.Interactive.withProverOracle_complete`: perfect completeness lifted from the body
   reduction and oracle check.

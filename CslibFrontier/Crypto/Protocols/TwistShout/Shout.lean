@@ -70,12 +70,13 @@ The Shout PIOP (`shoutPIOP`) proceeds in three components:
 
 * `ShoutInstance`, `ShoutInstance.Valid`, `ShoutReadConsistent`: read-only lookup statement,
   validity relation, and tensor-address read-consistency invariant.
-* `ShoutReadParam`, `ShoutVirtParam`, `shoutReadSpec`, `ShoutReadEnd`, `shoutReadTarget`,
+* `ShoutVirtParam`, `shoutReadSpec`, `ShoutReadEnd`, `shoutReadTarget`,
   `shoutReadCoreVerifier`, `shoutReadCore`, `shoutReadCoreRbrError`: 4-stage read-checking and
   tensor virtualization core reduction.
 * `shoutBodySpec`, `shoutSpec`, `ShoutBodyEnd`, `ShoutBodyRel`, `shoutBodyTarget`,
   `shoutBodyVerifier`, `shoutBody`, `shoutVerifier`, `shoutPIOP`, `shoutExtractor`,
-  `shoutRbrError`: Shout body interface and end-to-end `d`-dimensional Shout PIOP,
+  `shoutRbrError` (with `shoutPIOP_verifier_eq`): Shout body interface and end-to-end
+  `d`-dimensional Shout PIOP,
   witness-independent verifier, straight-line extractor, and per-challenge soundness profile.
 
 ## Main results
@@ -173,12 +174,8 @@ section ShoutReadCore
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {d c t : ℕ}
 
-/-- Parameters carried into the Shout read-value sumcheck: the lookup instance and sampled cycle
-point `rJ`. -/
-structure ShoutReadParam (F : Type) (d c t : ℕ) where
-  /-- Public lookup statement. -/
+private structure ShoutReadParam (F : Type) (d c t : ℕ) where
   inst : ShoutInstance F d c t
-  /-- Random cycle challenge `rJ ∈ F^t`. -/
   cyclePoint : Fin t → F
 
 /-- Parameters carried into the Shout tensor virtualization sumcheck: the cycle point `rJ` and
@@ -710,6 +707,11 @@ noncomputable def shoutPIOP (F : Type) [Field F] [Fintype F] [DecidableEq F]
   withProverOracle (chunkMleOracleInterface F d c t)
     (fun _ addr => honestChunkTable addr) id
     shoutBody (shoutBodyVerifier F d c t) shoutOracleCheck
+
+/-- The verifier of `shoutPIOP F d c t` is identically `shoutVerifier F d c t`. -/
+theorem shoutPIOP_verifier_eq :
+    (shoutPIOP F d c t).verifier = shoutVerifier F d c t :=
+  withProverOracle_verifier_eq _ _ _ _ _ _
 
 /-- Straight-line witness extractor for `shoutPIOP`: reads the Round-0 chunk tables from the
 transcript and extracts the unique active address at each cycle via `extractTensorAddr`. -/

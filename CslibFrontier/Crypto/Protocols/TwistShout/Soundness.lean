@@ -76,9 +76,10 @@ not inspected locally, not a primary-source checked `register_result` claim — 
 
 * `TwistQuery`, `twistMleOracleInterface`: Round-0 multilinear evaluation oracle interface for
   `TwistOracleTable F d c t`.
-* `twistBodySpec`, `twistSpec`, `TwistBodyEnd`, `TwistBodyRel`, `twistVerifier`, `twistPIOP`,
-  `twistExtractor`, `twistRbrError`: end-to-end `d`-dimensional Twist PIOP, witness-independent
-  verifier, straight-line extractor, and per-challenge soundness profile.
+* `twistBodySpec`, `twistSpec`, `TwistBodyRel`, `twistVerifier`, `twistPIOP`,
+  `twistExtractor`, `twistRbrError` (with `twistPIOP_verifier_eq`): end-to-end `d`-dimensional
+  Twist PIOP, witness-independent verifier, straight-line extractor, and per-challenge soundness
+  profile.
 * `ShoutPcsOpenMsg`, `shoutCommittedSpec`, `shoutCommittedVerifier`, `shoutCommittedIOP`,
   `shoutCommittedRbrError`: committed-witness Shout IOP over `PolyCommitScheme`.
 * `TwistPcsOpenMsg`, `twistCommittedSpec`, `twistCommittedVerifier`, `twistCommittedIOP`,
@@ -161,9 +162,7 @@ abbrev twistBodySpec (F : Type) [Semiring F] (d c t : ℕ) : Spec :=
 noncomputable abbrev twistSpec (F : Type) [CommRing F] (d c t : ℕ) : Spec :=
   .prover (TwistOracleTable F d c t) (twistMleOracleInterface F d c t) :: twistBodySpec F d c t
 
-/-- Output statement of the Twist body: one-hot evaluation targets paired with Read-Write and
-`Val`-evaluation targets. -/
-abbrev TwistBodyEnd (F : Type) (d c t : ℕ) : Type :=
+private abbrev TwistBodyEnd (F : Type) (d c t : ℕ) : Type :=
   OneHotCheckEnd F (d + d) c t × TwistRWValEnd F d c t
 
 /-- Combined algebraic invariant checked by the Twist body on `(tbl, inst)`. -/
@@ -329,6 +328,11 @@ noncomputable def twistPIOP (F : Type) [Field F] [Fintype F] [DecidableEq F]
       (TwistInstance F d c t) (TwistWitness d c t) Unit Unit :=
   withProverOracle (twistMleOracleInterface F d c t)
     honestTwistTable id twistBody (twistBodyVerifier F d c t) twistOracleCheck
+
+/-- The verifier of `twistPIOP F d c t` is identically `twistVerifier F d c t`. -/
+theorem twistPIOP_verifier_eq :
+    (twistPIOP F d c t).verifier = twistVerifier F d c t :=
+  withProverOracle_verifier_eq _ _ _ _ _ _
 
 /-- Straight-line witness extractor for `twistPIOP`: extracts both `readAddr` and `writeAddr`
 sequences directly from the Round-0 Twist oracle table. -/
