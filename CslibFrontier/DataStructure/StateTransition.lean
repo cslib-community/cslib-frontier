@@ -55,7 +55,6 @@ The relational semantics is **demonic** for callers and **angelic** for implemen
   constructor and typeclass for specifications given by a transition function.
 * `StateTransitionSpec.toFLTS`, `StateTransitionSpec.run`, `StateTransitionSpec.ValidHistory`,
   `StateTransitionSpec.totalCost`, `StateTransitionSpec.runClient`,
-  `StateTransitionSpec.runClientState`, `StateTransitionSpec.runClientHistory`,
   `StateTransitionSpec.clientResult`, `StateTransitionSpec.clientState`,
   `StateTransitionSpec.clientHistory`, `eval`: functional execution and history interpretation
   under `[StateTransitionSpec.HasStepFn]`.
@@ -83,13 +82,10 @@ The relational semantics is **demonic** for callers and **angelic** for implemen
   `StateTransitionSpec.clientHistory_bind`, `StateTransitionSpec.clientResult_pure`,
   `StateTransitionSpec.clientState_pure`, `StateTransitionSpec.clientHistory_pure`, `eval_bind`,
   `eval_eq_liftM`: functional history and client laws under `[StateTransitionSpec.HasStepFn]`.
-* `StateTransitionSpec.fst_snd_runClient_bind`, `StateTransitionSpec.snd_snd_runClient_bind`,
-  `StateTransitionSpec.fst_snd_runClient_pure`, `StateTransitionSpec.snd_snd_runClient_pure`: the
-  state and history laws in the form that `simp` indexes. With `clientResult_bind`,
-  `clientResult_pure`, `run_runClient`, `totalCost_append`, `validHistory_append` and
-  `PFunctor.FreeM.bind_eq_bind` they form the simp set `client_simps`: `simp only [client_simps]`
-  splits the result, final state, history, cost and admissibility of a sequential client at its
-  binds.
+  With `PFunctor.FreeM.bind_eq_bind`, the client result/state/history laws, `run_runClient`,
+  `totalCost_append` and `validHistory_append` form the simp set `client_simps`:
+  `simp only [client_simps]` splits the result, final state, history, cost and admissibility of a
+  sequential client at its binds.
 
 ## References
 
@@ -823,25 +819,17 @@ def runClient {α : Type y} (s : D.State) : D.Client α → α × D.State × Lis
     let (v, s', os) := runClient nextState (k ans)
     (v, s', o :: os)
 
-/-- Final state component of a `runClient` triple `(result, state, history)`.
-Unlike `clientState`, this reducible projection accessor lets `simp` index lemmas directly. -/
-abbrev runClientState {α : Type y} (r : α × D.State × List D.Op) : D.State := r.2.1
-
-/-- Operation history component of a `runClient` triple `(result, state, history)`.
-Unlike `clientHistory`, this reducible projection accessor lets `simp` index lemmas directly. -/
-abbrev runClientHistory {α : Type y} (r : α × D.State × List D.Op) : List D.Op := r.2.2
-
 /-- Value returned by a deterministic client run `D.runClient s p`. -/
 abbrev clientResult {α : Type y} (s : D.State) (p : D.Client α) : α :=
   (D.runClient s p).1
 
 /-- Final abstract state reached by a deterministic client run `D.runClient s p`. -/
-abbrev clientState {α : Type y} (s : D.State) (p : D.Client α) : D.State :=
+def clientState {α : Type y} (s : D.State) (p : D.Client α) : D.State :=
   let (_, s', _) := D.runClient s p
   s'
 
 /-- Operation history selected by a deterministic client run `D.runClient s p`. -/
-abbrev clientHistory {α : Type y} (s : D.State) (p : D.Client α) : List D.Op :=
+def clientHistory {α : Type y} (s : D.State) (p : D.Client α) : List D.Op :=
   let (_, _, os) := D.runClient s p
   os
 
@@ -928,61 +916,37 @@ theorem clientResult_bind (p : D.Client α) (k : α → D.Client β) (s : D.Stat
     D.clientResult s (p >>= k) = D.clientResult (D.clientState s p) (k (D.clientResult s p)) := by
   change D.clientResult s (p.bind k) = _
   rw [clientResult, runClient_bind]
+  rfl
 
 /-- A sequential client stops where its continuation, run from where the first client stopped,
 stops. -/
+@[client_simps]
 theorem clientState_bind (p : D.Client α) (k : α → D.Client β) (s : D.State) :
     D.clientState s (p >>= k) = D.clientState (D.clientState s p) (k (D.clientResult s p)) := by
   change D.clientState s (p.bind k) = _
   rw [clientState, runClient_bind]
+  rfl
 
 /-- The history of a sequential client is the first client's history, then its continuation's. -/
+@[client_simps]
 theorem clientHistory_bind (p : D.Client α) (k : α → D.Client β) (s : D.State) :
     D.clientHistory s (p >>= k) =
       D.clientHistory s p ++ D.clientHistory (D.clientState s p) (k (D.clientResult s p)) := by
   change D.clientHistory s (p.bind k) = _
   rw [clientHistory, runClient_bind]
+  rfl
 
 /-- A client that only returns a value answers with it. -/
 @[client_simps] theorem clientResult_pure (s : D.State) (a : α) :
     D.clientResult s (pure a : D.Client α) = a := rfl
 
 /-- A client that only returns a value leaves the state unchanged. -/
-theorem clientState_pure (s : D.State) (a : α) :
+@[client_simps] theorem clientState_pure (s : D.State) (a : α) :
     D.clientState s (pure a : D.Client α) = s := rfl
 
 /-- A client that only returns a value issues no operation. -/
-theorem clientHistory_pure (s : D.State) (a : α) :
+@[client_simps] theorem clientHistory_pure (s : D.State) (a : α) :
     D.clientHistory s (pure a : D.Client α) = [] := rfl
-
-/-! `clientState` and `clientHistory` unfold to a `match` on `D.runClient s p`. Under its
-metavariables `simp` cannot reduce that `match`, so it would index `clientState_bind` and
-`clientHistory_bind` under a key that no goal has; in a goal it sees the tuple projections
-exposed by the reducible accessors `runClientState` and `runClientHistory`. The following
-restatements use those accessors, and put `client_simps` in the normal form of `clientState`
-and `clientHistory`. -/
-
-/-- `clientState_bind`, stated in the form that `simp` indexes. -/
-@[client_simps] theorem fst_snd_runClient_bind (p : D.Client α) (k : α → D.Client β)
-    (s : D.State) :
-    D.runClientState (D.runClient s (p >>= k)) =
-      D.clientState (D.clientState s p) (k (D.clientResult s p)) :=
-  clientState_bind p k s
-
-/-- `clientHistory_bind`, stated in the form that `simp` indexes. -/
-@[client_simps] theorem snd_snd_runClient_bind (p : D.Client α) (k : α → D.Client β)
-    (s : D.State) :
-    D.runClientHistory (D.runClient s (p >>= k)) =
-      D.clientHistory s p ++ D.clientHistory (D.clientState s p) (k (D.clientResult s p)) :=
-  clientHistory_bind p k s
-
-/-- `clientState_pure`, stated in the form that `simp` indexes. -/
-@[client_simps] theorem fst_snd_runClient_pure (s : D.State) (a : α) :
-    D.runClientState (D.runClient s (pure a : D.Client α)) = s := rfl
-
-/-- `clientHistory_pure`, stated in the form that `simp` indexes. -/
-@[client_simps] theorem snd_snd_runClient_pure (s : D.State) (a : α) :
-    D.runClientHistory (D.runClient s (pure a : D.Client α)) = [] := rfl
 
 attribute [client_simps] PFunctor.FreeM.bind_eq_bind
 
