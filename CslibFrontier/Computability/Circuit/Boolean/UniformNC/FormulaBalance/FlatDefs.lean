@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.HeavyPath
-import Mathlib.Data.List.GetD
 
 /-!
 # Flat Boolean specification definitions (Layers 0–8)

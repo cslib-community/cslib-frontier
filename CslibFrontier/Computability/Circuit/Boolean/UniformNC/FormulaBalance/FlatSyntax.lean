@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.FlatDefs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
@@ -338,7 +337,7 @@ private theorem exists_delimit_of_validOuter {n : ℕ} (w : BitString n) (hvo : 
 private def chunkOff (chunks : List (List Bool)) (u : ℕ) : ℕ :=
   (encList encBits (chunks.take u)).length
 
-@[local simp, local grind =]
+@[local simp]
 private theorem chunkOff_zero (chunks : List (List Bool)) : chunkOff chunks 0 = 0 := rfl
 
 private theorem chunkOff_succ (chunks : List (List Bool)) {u : ℕ} (hu : u < chunks.length) :
@@ -522,7 +521,9 @@ private theorem ChunkCtx.tokIdx_chunkOff (cc : ChunkCtx w chunks v) :
   | succ u ih =>
     have hstep := chunkOff_succ chunks (by omega : u < chunks.length)
     have hpos : 1 ≤ (delimit chunks[u]).length := by enc_len
-    rw [tokIdx, range_split_mid (a := chunkOff chunks u) (b := chunkOff chunks (u + 1)) (by omega),
+    rw [tokIdx, show chunkOff chunks (u + 1) = (chunkOff chunks u + 1) +
+        (chunkOff chunks (u + 1) - chunkOff chunks u - 1) by omega,
+      List.range_add, List.range_succ, List.append_assoc, List.singleton_append,
       List.countP_append, List.countP_cons, (cc.isTokStart_iff _).mpr ⟨u, by omega, rfl⟩]
     have hrest : ((List.range (chunkOff chunks (u + 1) - chunkOff chunks u - 1)).map
         (chunkOff chunks u + 1 + ·)).countP (isTokStart w) = 0 := by
@@ -677,16 +678,6 @@ structure CompactedSpec {n : ℕ} (w : BitString n) (toks : List FormulaToken)
   /-- `noNotTok w` holds iff no `.not` token occurs in `toks`. -/
   hnoNot : noNotTok w = true ↔ ∀ t ∈ toks, t ≠ .not
 
-private theorem five_mul_le_length_encList_toks (toks : List FormulaToken) :
-    5 * toks.length ≤ (encList encFormulaToken toks).length := by
-  induction toks with
-  | nil => simp
-  | cons t ts ih =>
-    rw [encList_cons, List.length_append, List.length_cons]
-    have h5 : 5 ≤ (delimit (encFormulaToken t)).length := by
-      cases t <;> simp [encFormulaToken, length_delimit]
-    omega
-
 private theorem encList_encFormulaToken_eq_chunks (toks : List FormulaToken) :
     encList encFormulaToken toks = encList encBits (toks.map fun t => encFormulaToken t) := by
   induction toks with
@@ -786,7 +777,7 @@ private theorem compacted_tokens_spec {n : ℕ} (w : BitString n)
     have := congrArg List.length hw'
     simpa only [List.length_ofFn, List.length_append, length_delimit] using this
   have h5 : 5 * toks.length ≤ (encList encBits chunks).length :=
-    hT_eq ▸ five_mul_le_length_encList_toks toks
+    hT_eq ▸ FormulaValue.five_mul_length_le_encList toks
   have hch_len : chunks.length = toks.length := by simp [chunks]
   have htoks_pos : 0 < toks.length := List.length_pos_of_ne_nil hne
   have hco_lt : ∀ u < toks.length, chunkOff chunks u < innerLen n := fun u hu =>
@@ -876,7 +867,7 @@ theorem compacted_tokens_of_encFormulaValue {n : ℕ} (w : BitString n)
     (x : FormulaValueInstance) (hx : encFormulaValue x = List.ofFn w) :
     CompactedSpec w x.formula.tokens (List.ofFn x.input) :=
   compacted_tokens_spec w x.formula.tokens (List.ofFn x.input)
-    (List.ne_nil_of_length_pos (tokens_length_pos x.formula))
+    (List.ne_nil_of_length_pos (FormulaValue.formula_tokens_pos x.formula))
     (fun t ht i hi => by rw [List.length_ofFn]; exact formula_tokens_input_lt x.formula t ht i hi)
     (by rw [← hx, encFormulaValue_apply, encFormula_apply])
 
@@ -952,7 +943,7 @@ theorem validSyntax_eq_true_iff {n : ℕ} (w : BitString n) :
   refine ⟨exists_of_validSyntax w, fun ⟨x, hx⟩ => ?_⟩
   have hc := compacted_tokens_of_encFormulaValue w x hx
   have hvpre := (validPrefix_iff_balance hc
-    (List.ne_nil_of_length_pos (tokens_length_pos x.formula))).mpr
+    (List.ne_nil_of_length_pos (FormulaValue.formula_tokens_pos x.formula))).mpr
       (formula_tokens_balance x.formula)
   simp [validSyntax, hc.hvo, hc.hvi, hc.hallv, hvpre]
 

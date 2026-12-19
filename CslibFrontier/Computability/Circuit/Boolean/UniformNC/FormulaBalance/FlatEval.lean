@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.FlatSyntax
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.FlatDefs
+import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.FlatSyntax
 import Mathlib.Data.List.GetD
 
 /-!
@@ -45,7 +47,8 @@ private def instTokTag (x : FormulaValueInstance) (u : ℕ) : TreeTag :=
 
 private theorem instTokTag_of_head (x : FormulaValueInstance) {u : ℕ}
     (hu : u < x.formula.tokens.length) :
-    instTokTag x u = match (subformulaAt x.formula u).tokens[0]'(tokens_length_pos _) with
+    instTokTag x u =
+      match (subformulaAt x.formula u).tokens[0]'(FormulaValue.formula_tokens_pos _) with
       | .const false => .const0
       | .const true => .const1
       | .input i => if (List.ofFn x.input).getD i false then .const1 else .const0
@@ -72,11 +75,6 @@ private theorem bool_eq_ite_of_iff {b c : Bool} {P : Prop} [Decidable P]
   split_ifs with hP
   · exact Bool.eq_iff_iff.mpr (by simpa only [hP, true_and] using h)
   · exact Bool.eq_false_iff.mpr fun hb => hP (h.mp hb).1
-
-private theorem range_split_le {a b : ℕ} (h : a ≤ b) :
-    List.range b = List.range a ++ (List.range (b - a)).map (a + ·) := by
-  conv_lhs => rw [show b = a + (b - a) by omega]
-  exact List.range_add
 
 private def bHeavyOff {a : ℕ} (F : Formula Boolean.signature a) (u : ℕ)
     (f0 f1 : Formula Boolean.signature a) : ℕ :=
@@ -113,7 +111,8 @@ private theorem binSplit_of_sub {a : ℕ} (F : Formula Boolean.signature a) {u :
     (hu : u < F.tokens.length) {isOr : Bool} {f0 f1 : Formula Boolean.signature a}
     (hs : subformulaAt F u = binGate isOr f0 f1) : BinSplit F u f0 f1 := by
   obtain ⟨hl_lt, hr_lt, hsubL, hendL, hsubR, hendR, hend_u⟩ := subformulaAt_bin_children F hu hs
-  have hpos0 := tokens_length_pos f0; have hpos1 := tokens_length_pos f1
+  have hpos0 := FormulaValue.formula_tokens_pos f0
+  have hpos1 := FormulaValue.formula_tokens_pos f1
   have hlen : (subformulaAt F u).tokens.length = 1 + f0.tokens.length + f1.tokens.length := by
     rw [hs, tokens_binGate]; simp only [List.length_cons, List.length_append]; omega
   by_cases hle : f1.tokens.length ≤ f0.tokens.length <;>
@@ -222,8 +221,8 @@ private theorem Ctx.tokBin_iff (c : Ctx w x) (u : ℕ) :
     | gate op args =>
       cases op with
       | const _ | not => rw [hs] at htb; simp [Formula.tokens] at htb
-      | and => exact ⟨hu, false, args 0, args 1, gate_and_eq args⟩
-      | or => exact ⟨hu, true, args 0, args 1, gate_or_eq args⟩
+      | and => exact ⟨hu, false, args 0, args 1, Formula.gate_and_eq args⟩
+      | or => exact ⟨hu, true, args 0, args 1, Formula.gate_or_eq args⟩
   · rintro ⟨hu, isOr, f0, f1, hs⟩
     refine ⟨hu, ?_⟩
     rw [List.getD_eq_getElem _ _ hu, subformulaAt_head_tok x.formula hu, hs]; cases isOr <;> rfl
@@ -233,7 +232,7 @@ private theorem Ctx.leftHeavier_iff (c : Ctx w x) {u : ℕ} (hu : u < x.formula.
     (hs : subformulaAt x.formula u = binGate isOr f0 f1) :
     leftHeavier w u = true ↔ f1.tokens.length ≤ f0.tokens.length := by
   obtain ⟨hl_lt, _, _, hendL, _, _, hend_u⟩ := subformulaAt_bin_children x.formula hu hs
-  have hpos1 := tokens_length_pos f1; have hmlt := c.spec.hmlt
+  have hpos1 := FormulaValue.formula_tokens_pos f1; have hmlt := c.spec.hmlt
   have hle_e1 := endTok_le_length x.formula hl_lt; have hle_e2 := endTok_le_length x.formula hu
   have hbin_u : tokBin w u = true := (c.tokBin_iff u).mpr ⟨hu, isOr, f0, f1, hs⟩
   simp only [leftHeavier, hbin_u, Bool.true_and, List.any_eq_true, List.mem_range,
@@ -404,7 +403,12 @@ private theorem Ctx.headDepth_of_lightChild (c : Ctx w x) {hp u_p h : ℕ}
       obtain ⟨_, hu_p_m, _, hup_lt_hp⟩ := (c.isAnc_iff hp u_p).mp hhp_isAnc
       exact ((c.lightChild_strict_anc hlc_p).mpr
         ⟨by omega, (c.isAnc_iff a u_p).mpr ⟨ha_m, hu_p_m, by omega, by omega⟩⟩).2
-  rw [headDepth, range_split_mid hhp_lt_h, List.countP_append, List.countP_cons, hpref_eq, htail0,
+  rw [headDepth]
+  conv_lhs =>
+    arg 2
+    rw [show h = (hp + 1) + (h - hp - 1) by omega, List.range_add, List.range_succ,
+      List.append_assoc, List.singleton_append]
+  rw [List.countP_append, List.countP_cons, hpref_eq, htail0,
     show headAnc w hp h = true by
       simp [headAnc, hhp_head, ((c.lightChild_strict_anc hlc_p).mpr ⟨hhp_le_up, hhp_isAnc⟩).2]]
   simp [headDepth]
@@ -421,7 +425,7 @@ private theorem Ctx.headDepth_add_log_le (c : Ctx w x) :
     · simp only [isHead, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, h0, false_or,
         List.any_eq_true, List.mem_range] at hh_head
       obtain ⟨u_p, hu_p_lt, hlc_p⟩ := hh_head.2
-      have hpos_m := tokens_length_pos x.formula
+      have hpos_m := FormulaValue.formula_tokens_pos x.formula
       set S := Finset.filter (fun a => headAnc w a u_p = true) (Finset.range (u_p + 1))
       have hfin : S.Nonempty := ⟨0, Finset.mem_filter.mpr
         ⟨Finset.mem_range.mpr (Nat.zero_lt_succ _), by simp [headAnc, isHead, c.spec.hact, hpos_m,
@@ -446,7 +450,10 @@ private theorem Ctx.headDepth_add_log_le (c : Ctx w x) :
           rw [hc_eq, bs.subL]; exact bs.light_half
         obtain ⟨hhp_m, _, hhp_le_up, hup_lt_hp⟩ := (c.isAnc_iff hp u_p).mp hhp_anc.2
         have hlam := subformulaAt_laminar x.formula hhp_m hhp_le_up hup_lt_hp; grind
-      have hlog_drop := log2_lt_of_two_mul_lt (tokens_length_pos _) hsz_drop
+      have hlog_drop : Nat.log 2 (subformulaAt x.formula h).tokens.length <
+          Nat.log 2 (subformulaAt x.formula hp).tokens.length := Nat.lt_of_succ_le
+        ((Nat.log_mul_base (by decide) (FormulaValue.formula_tokens_pos _).ne').symm.trans_le
+          (Nat.log_mono_right (by omega)))
       have := ihh hp (by omega) (by omega) hhp_anc.1; omega
 
 /-! ### Layers 4–5: Structured heavy-chain invariants and flat-path equivalence -/
@@ -519,7 +526,7 @@ private theorem Ctx.isChainHead_and_off_spec (c : Ctx w x) {u₀ cur q_cur : ℕ
     (∀ o, xOffEq w cur o = true ↔ o = basePath.length) ∧
     (∀ d, pathLenEq w cur d = true ↔ d = basePath.length + (rS + 2 - q_cur)) := by
   dsimp only
-  have hpos_m := tokens_length_pos x.formula
+  have hpos_m := FormulaValue.formula_tokens_pos x.formula
   have hrS_le_r0 : Nat.log 2 (subformulaAt x.formula u₀).tokens.length ≤
       Nat.log 2 x.formula.tokens.length :=
     Nat.log_mono_right (by have := endTok_le_length x.formula hi.hu₀; grind)
@@ -638,9 +645,9 @@ private theorem Ctx.cur_path_spec (c : Ctx w x) {u₀ cur q_cur : ℕ} {basePath
     fun t ht => ?_⟩, hseg⟩
   have hcur_in : inPathSeg w cur cur = true := by
     simp [inPathSeg, c.spec.hact, show cur < x.formula.tokens.length from hn.hcur]
-  rw [pathBit, List.range_succ, range_split_le hn.hcur_ge, List.append_assoc,
-    List.any_append, List.any_append, List.any_cons, List.any_nil,
-    Bool.or_false, hcur_in, Bool.true_and]
+  rw [pathBit, List.range_succ, ← Nat.add_sub_cancel' hn.hcur_ge, List.range_add,
+    Nat.add_sub_cancel' hn.hcur_ge, List.append_assoc, List.any_append, List.any_append,
+    List.any_cons, List.any_nil, Bool.or_false, hcur_in, Bool.true_and]
   have hmid_any : ((List.range (cur - u₀)).map (u₀ + ·)).any
       (fun y => inPathSeg w cur y && segBitAt w y t) = false := by
     rw [List.any_eq_false]; intro y hy
@@ -724,7 +731,8 @@ private theorem Ctx.lightChild_bp_bits (c : Ctx w x) {u₀ cur uL : ℕ} {basePa
           hiny ▸ hsy,
         fun hsc => ⟨cur, ⟨cur - u₀, by have := hn.hcur_ge; omega, by have := hn.hcur_ge; omega⟩,
           (hmid_eq cur hn.hcur_ge huL_in.1).mpr rfl, hsc⟩⟩
-    rw [range_split_le (by have := hn.hcur_ge; omega : u₀ ≤ uL), List.any_append, hmid_any]
+    have hu0_le : u₀ ≤ uL := by have := hn.hcur_ge; omega
+    rw [← Nat.add_sub_cancel' hu0_le, List.range_add, List.any_append, hmid_any]
     by_cases htb : t < basePath.length
     · have hsc_f : segBitAt w cur t = false := by rw [hseg_cur t]; simp [Nat.not_le.mpr htb]
       rw [hsc_f, Bool.or_false, hbp_u.2 t htb]
@@ -818,13 +826,14 @@ private theorem Ctx.chain_bin_step (c : Ctx w x) {u₀ cur : ℕ} {basePath : Li
   have bs := binSplit_of_sub x.formula hn.hcur hSc
   have ⟨huH_lt, huL_lt, hsubH, hsubLi, huH_in, huL_in, hlen_eq, hlight_half, hpart⟩ := bs
   have hge := hn.hcur_ge
-  have hposL := tokens_length_pos (bLightF f0 f1)
+  have hposL := FormulaValue.formula_tokens_pos (bLightF f0 f1)
   have hcur_lam := subformulaAt_laminar x.formula hi.hu₀ hge hn.hcur_lt
   have hSc_le_S : csz ≤ S.tokens.length := by
     dsimp only [csz, S, endTok] at hcur_lam ⊢
     omega
-  have hq_lt_rS := log2_lt_of_two_mul_lt hposL
-    (by omega : 2 * (bLightF f0 f1).tokens.length < S.tokens.length)
+  have hq_lt_rS : Nat.log 2 (bLightF f0 f1).tokens.length < Nat.log 2 S.tokens.length :=
+    Nat.lt_of_succ_le ((Nat.log_mul_base (by decide) hposL.ne').symm.trans_le
+      (Nat.log_mono_right (by omega)))
   have htag_eq : instTokTag x cur = chainItemTag (.bin isOr a (bLightF f0 f1)) := by
     rw [instTokTag_of_head x hn.hcur, hSc]
     cases isOr <;> rfl
@@ -958,7 +967,8 @@ private theorem Ctx.flat_embed_iff (c : Ctx w x) :
       | ind csz ihc =>
         intro cur hcsz hn
         let ihc' := fun cur' hn' hlt => ihc _ (hcsz ▸ hlt) cur' rfl hn'
-        have hnb_of (h : tokIsBin ((subformulaAt x.formula cur).tokens[0]'(tokens_length_pos _)) =
+        have hnb_of (h : tokIsBin
+            ((subformulaAt x.formula cur).tokens[0]'(FormulaValue.formula_tokens_pos _)) =
             false) : tokBin w cur = false := by
           rw [c.spec.hbn, decide_eq_true hn.hcur, Bool.true_and, List.getD_eq_getElem _ _ hn.hcur,
             subformulaAt_head_tok x.formula hn.hcur, h]
@@ -987,10 +997,10 @@ private theorem Ctx.flat_embed_iff (c : Ctx w x) :
             refine c.chain_leaf_step hi hn hSc rfl (hnb_of (by simp [hSc, Formula.tokens]))
               (fun _ => rfl) (by rw [instTokTag_of_head x hn.hcur, hSc]; cases b <;> rfl)
           | not =>
-            rw [← hcsz, gate_not_eq args]
-            exact c.chain_not_step hi hn ihc' (hSc.trans (gate_not_eq args))
-          | and => exact hbin_step false hSc (gate_and_eq args)
-          | or => exact hbin_step true hSc (gate_or_eq args)
+            rw [← hcsz, Formula.gate_not_eq args]
+            exact c.chain_not_step hi hn ihc' (hSc.trans (Formula.gate_not_eq args))
+          | and => exact hbin_step false hSc (Formula.gate_and_eq args)
+          | or => exact hbin_step true hSc (Formula.gate_or_eq args)
     have ⟨hw1, hw2⟩ := hchain_walk sz u₀ hsz
       ⟨hi.hu₀, le_rfl, lt_endTok_self x.formula u₀, fun _ h1 h2 => by omega⟩
     rw [← hsz, Nat.sub_self] at hw1 hw2
@@ -1073,7 +1083,7 @@ private theorem nodeEvalB_root_eq_eval {n : ℕ} (w : BitString n) (x : FormulaV
     (hx : encFormulaValue x = List.ofFn w) :
     (nodeEvalB w (treeHeight n) 0).1 = x.formula.eval Boolean.interpretation x.input := by
   have c := Ctx.ofEnc w x hx
-  have hpos_m : 0 < x.formula.tokens.length := tokens_length_pos x.formula
+  have hpos_m : 0 < x.formula.tokens.length := FormulaValue.formula_tokens_pos x.formula
   have hroot := c.flat_embed_iff x.formula.tokens.length 0 [] (by rw [subformulaAt_zero])
     ⟨hpos_m, by simp [isHead, c.spec.hact, hpos_m],
       by simp [headDepth], fun _ _ _ => ⟨fun _ hy => by omega, fun _ ht => by simp at ht⟩⟩

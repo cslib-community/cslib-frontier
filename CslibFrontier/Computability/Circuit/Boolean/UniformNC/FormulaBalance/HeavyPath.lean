@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.PrefixBalance
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Heavy-path dyadic decomposition and complete binary tree evaluation
@@ -36,23 +35,23 @@ open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
   (if f.1 then g.2 else g.1, if f.2 then g.2 else g.1)
 
 /-- Associativity of `T₂` composition. -/
-@[simp, scoped grind =] theorem t2Comp_assoc (h g f : Bool × Bool) :
+@[simp] theorem t2Comp_assoc (h g f : Bool × Bool) :
     t2Comp (t2Comp h g) f = t2Comp h (t2Comp g f) := by
   revert h g f; decide
 
 /-- Left identity law for `t2Id` under `t2Comp`. -/
-@[simp, scoped grind =] theorem t2Comp_id_left (f : Bool × Bool) : t2Comp t2Id f = f := by
+@[simp] theorem t2Comp_id_left (f : Bool × Bool) : t2Comp t2Id f = f := by
   revert f; decide
 
 /-- Right identity law for `t2Id` under `t2Comp`. -/
-@[simp, scoped grind =] theorem t2Comp_id_right (f : Bool × Bool) : t2Comp f t2Id = f := by
+@[simp] theorem t2Comp_id_right (f : Bool × Bool) : t2Comp f t2Id = f := by
   revert f; decide
 
 /-- Constant unary function `fun _ => c` in `T₂`. -/
 @[expose] def t2Const (c : Bool) : Bool × Bool := (c, c)
 
 /-- Composition on a constant `T₂` element `t2Const c`. -/
-@[simp, scoped grind =] theorem t2Comp_const (g : Bool × Bool) (c : Bool) :
+@[simp] theorem t2Comp_const (g : Bool × Bool) (c : Bool) :
     t2Comp g (t2Const c) = t2Const (if c then g.2 else g.1) := by
   cases c <;> rfl
 
@@ -74,14 +73,14 @@ private theorem dyadicK_interval {a span q : ℕ} (hlen : 2 ^ q ≤ span) :
   (List.range len).map fun t => k.testBit (len - 1 - t)
 
 /-- `natBitsBE` of length `0` is empty. -/
-@[simp, scoped grind =] theorem natBitsBE_zero (k : ℕ) : natBitsBE 0 k = [] := rfl
+@[simp] theorem natBitsBE_zero (k : ℕ) : natBitsBE 0 k = [] := rfl
 
 /-- Length of `natBitsBE len k` equals `len`. -/
-@[simp, scoped grind =] theorem length_natBitsBE (len k : ℕ) : (natBitsBE len k).length = len := by
+@[simp] theorem length_natBitsBE (len k : ℕ) : (natBitsBE len k).length = len := by
   simp [natBitsBE]
 
 /-- Element `t` of `natBitsBE len k` is bit `len - 1 - t` of `k`. -/
-@[scoped grind =] theorem natBitsBE_getElem (len k t : ℕ) (ht : t < len) :
+theorem natBitsBE_getElem (len k t : ℕ) (ht : t < len) :
     (natBitsBE len k)[t]'(by rw [length_natBitsBE]; exact ht) = k.testBit (len - 1 - t) := by
   simp [natBitsBE]
 
@@ -207,7 +206,7 @@ inductive ChainItem (arity : ℕ) where
         .bin true a (args 0) :: heavyChain v (args 1) (a + 1 + (args 0).tokens.length)
 
 /-- Action of a single `ChainItem` in the 4-element monoid `T₂`. -/
-@[expose, simp, scoped grind =] def chainItemT2 {arity : ℕ} (v : BitString arity) :
+@[expose, simp] def chainItemT2 {arity : ℕ} (v : BitString arity) :
     ChainItem arity → Bool × Bool
   | .leaf b _ => t2Const b
   | .not _ => (true, false)
@@ -249,19 +248,19 @@ theorem foldr_t2Comp_heavyChain {arity : ℕ} (v : BitString arity)
 
 /-- Dyadic scale exponent `q` of a `ChainItem`: `0` for leaves and `.not`, and
 `Nat.log 2 light.tokens.length` for binary gates. -/
-@[expose, simp, scoped grind =] def chainItemQ {arity : ℕ} : ChainItem arity → ℕ
+@[expose, simp] def chainItemQ {arity : ℕ} : ChainItem arity → ℕ
   | .leaf _ _ => 0
   | .not _ => 0
   | .bin _ _ light => Nat.log 2 light.tokens.length
 
 /-- Starting token offset `a` associated with a `ChainItem`. -/
-@[expose, simp, scoped grind =] def chainItemA {arity : ℕ} : ChainItem arity → ℕ
+@[expose, simp] def chainItemA {arity : ℕ} : ChainItem arity → ℕ
   | .leaf _ a => a
   | .not a => a
   | .bin _ a _ => a
 
 /-- Token span covered by a `ChainItem` along its heavy chain. -/
-@[expose, simp, scoped grind =] def chainItemSpan {arity : ℕ} : ChainItem arity → ℕ
+@[expose, simp] def chainItemSpan {arity : ℕ} : ChainItem arity → ℕ
   | .leaf _ _ => 1
   | .not _ => 1
   | .bin _ _ light => 1 + light.tokens.length
@@ -271,7 +270,7 @@ private theorem chainItem_pow_le_span {arity : ℕ} (item : ChainItem arity) :
   cases item with
   | leaf _ _ | not _ => simp
   | bin _ _ light =>
-    have hle := Nat.pow_log_le_self 2 (tokens_length_pos light).ne'
+    have hle := Nat.pow_log_le_self 2 (FormulaValue.formula_tokens_pos light).ne'
     simp only [chainItemQ, chainItemSpan]; omega
 
 /-- Bundled interval invariant for `heavyChain_intervals`. -/
@@ -614,7 +613,7 @@ private theorem evalTreeB_dyadic_fold (H : ℕ) (tag : List Bool → TreeTag) :
 /-! ### Recursive heavy-path dyadic embedding `recEmbed` -/
 
 /-- Tag assigned to a single `ChainItem` in the complete binary evaluation tree `B`. -/
-@[expose, simp, scoped grind =] def chainItemTag {arity : ℕ} : ChainItem arity → TreeTag
+@[expose, simp] def chainItemTag {arity : ℕ} : ChainItem arity → TreeTag
   | .leaf false _ => .const0
   | .leaf true _ => .const1
   | .not _ => .not
@@ -672,12 +671,6 @@ theorem mem_recEmbed_iff {arity : ℕ} (v : BitString arity)
       · cases isOr <;> simp
       · cases h; cases isOr <;> exact List.mem_cons_of_mem _ hrec
 
-private theorem prefix_cancel_left {α : Type*} {a b c : List α} (h : a ++ b <+: a ++ c) :
-    b <+: c := by
-  obtain ⟨suf, hsuf⟩ := h
-  rw [List.append_assoc] at hsuf
-  exact ⟨suf, List.append_cancel_left hsuf⟩
-
 private theorem recEmbed_prefix {arity : ℕ} (v : BitString arity) :
     ∀ (m : ℕ) (F : Formula Boolean.signature arity) (basePath : List Bool),
       F.tokens.length = m →
@@ -702,7 +695,9 @@ private theorem recEmbed_prefix {arity : ℕ} (v : BitString arity) :
       | not _ => simp
     · have hlt2 := (heavyChain_intervals v F 0).2.2 _ hmem isOr a' light hitem
       have hq_eq : q = Nat.log 2 light.tokens.length := by simp [q, hitem]
-      have hq_lt : q < r := hq_eq ▸ log2_lt_of_two_mul_lt (tokens_length_pos light) hlt2
+      have hq_lt : q < r := hq_eq ▸ Nat.lt_of_succ_le
+        ((Nat.log_mul_base (by decide) (FormulaValue.formula_tokens_pos light).ne').symm.trans_le
+          (Nat.log_mono_right (by omega)))
       obtain ⟨hpre, hgt, hle, hne⟩ :=
         ih light.tokens.length (by omega) light (p ++ [false]) rfl e he_rec
       refine ⟨((List.prefix_append _ _).trans (List.prefix_append _ _)).trans hpre, ?_, ?_, hne⟩
@@ -796,8 +791,8 @@ private theorem heavyChain_item_eq_of_common_ext {arity : ℕ} {v : BitString ar
   obtain ⟨i2, hi2, rfl⟩ := List.getElem_of_mem hm2
   by_contra hne
   have hdisj := (heavyChain_dyadic_spec v F).2.2 i1 i2 hi1 hi2 (fun h => hne (by subst h; rfl))
-  exact ((List.prefix_or_prefix_of_prefix hp1 hp2).imp prefix_cancel_left prefix_cancel_left).elim
-    hdisj.1 hdisj.2
+  exact ((List.prefix_or_prefix_of_prefix hp1 hp2).imp
+    (List.prefix_append_right_inj _).mp (List.prefix_append_right_inj _).mp).elim hdisj.1 hdisj.2
 
 /-- Functional tag consistency of `recEmbed`: any two entries in `recEmbed v G bp` with the
 same tree path carry the same `TreeTag`. -/
@@ -905,7 +900,9 @@ private theorem evalTreeB_recEmbed_item {arity : ℕ} (v : BitString arity)
   | bin isOr a' light =>
     rw [hitem] at htag_p
     have hlt2 := (heavyChain_intervals v F 0).2.2 item hmem isOr a' light hitem
-    have hq_lt := log2_lt_of_two_mul_lt (tokens_length_pos light) hlt2
+    have hq_lt : Nat.log 2 light.tokens.length < Nat.log 2 F.tokens.length := Nat.lt_of_succ_le
+      ((Nat.log_mul_base (by decide) (FormulaValue.formula_tokens_pos light).ne').symm.trans_le
+        (Nat.log_mono_right (by omega)))
     rcases Nat.exists_eq_succ_of_ne_zero
         (show rem - (H - Nat.log 2 light.tokens.length) ≠ 0 by omega) with ⟨remL, hremL⟩
     have hsub_eval : evalTreeB tag remL (p ++ [false]) =
@@ -982,6 +979,6 @@ theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (v : BitString arity)
       refine hnone q hq fun e he heq => ?_
       obtain ⟨item, hmem, he_item⟩ := (mem_recEmbed_iff v F basePath e).mp he
       exact hnp _ (List.mem_map.mpr ⟨item, hmem, rfl⟩)
-        (hrel0 item hmem ▸ prefix_cancel_left (heq ▸ recEmbed_item_prefix he_item))
+        (hrel0 item hmem ▸ (List.prefix_append_right_inj _).mp (heq ▸ recEmbed_item_prefix he_item))
 
 end Cslib.Circuits.Boolean.UniformNCFormulaBalance

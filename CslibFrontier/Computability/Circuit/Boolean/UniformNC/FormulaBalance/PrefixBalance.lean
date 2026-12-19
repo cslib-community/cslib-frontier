@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.FormulaValue
-import Mathlib.Tactic.FinCases
 
 /-!
 # Sizing parameters, prefix-token balance, and subformula geometry
@@ -49,29 +48,16 @@ theorem log2_le_logMaxToks {n s : ℕ} (hs : s ≤ maxToks n) :
   (Nat.log_mono_right hs).trans
     (Nat.le_sub_one_of_lt (Nat.lt_size.mpr (Nat.pow_log_le_self 2 (Nat.succ_ne_zero _))))
 
-/-- Strict base-2 logarithm drop when `2 * a < b` for positive `a`. -/
-theorem log2_lt_of_two_mul_lt {a b : ℕ} (ha : 0 < a) (h : 2 * a < b) :
-    Nat.log 2 a < Nat.log 2 b := by
-  have hpow := Nat.pow_log_le_self 2 ha.ne'
-  exact Nat.lt_of_succ_le (Nat.le_log_of_pow_le (by decide) (by rw [pow_succ']; omega))
-
-/-- Split `List.range b` around an interior element `a < b`. -/
-theorem range_split_mid {a b : ℕ} (hab : a < b) :
-    List.range b = List.range a ++ a :: (List.range (b - a - 1)).map (a + 1 + ·) := by
-  conv_lhs => rw [show b = a + 1 + (b - a - 1) by omega]
-  simp only [List.range_add, List.range_one, List.map_singleton, Nat.add_zero,
-    List.append_assoc, List.singleton_append]
-
 /-! ### Prefix-token balance and syntax characterization -/
 
 /-- Predicate recognizing leaf tokens (`.input` or `.const`). -/
-@[expose, simp, scoped grind =] def tokIsLeaf : FormulaToken → Bool
+@[expose, simp] def tokIsLeaf : FormulaToken → Bool
   | .input _ => true
   | .const _ => true
   | _ => false
 
 /-- Predicate recognizing binary gate tokens (`.and` or `.or`). -/
-@[expose, simp, scoped grind =] def tokIsBin : FormulaToken → Bool
+@[expose, simp] def tokIsBin : FormulaToken → Bool
   | .and => true
   | .or => true
   | _ => false
@@ -80,20 +66,7 @@ theorem range_split_mid {a b : ℕ} (hab : a < b) :
 @[expose] def tokBalWt (t : FormulaToken) : ℕ :=
   (tokIsBin t).toNat + (!(tokIsLeaf t)).toNat
 
-/-- Shifted balance weight of an `.input` leaf token is `0`. -/
-@[simp, scoped grind =] theorem tokBalWt_input (i : ℕ) : tokBalWt (.input i) = 0 := rfl
-
-/-- Shifted balance weight of a `.const` leaf token is `0`. -/
-@[simp, scoped grind =] theorem tokBalWt_const (b : Bool) : tokBalWt (.const b) = 0 := rfl
-
-/-- Shifted balance weight of a `.not` token is `1`. -/
-@[simp, scoped grind =] theorem tokBalWt_not : tokBalWt .not = 1 := rfl
-
-/-- Shifted balance weight of an `.and` token is `2`. -/
-@[simp, scoped grind =] theorem tokBalWt_and : tokBalWt .and = 2 := rfl
-
-/-- Shifted balance weight of an `.or` token is `2`. -/
-@[simp, scoped grind =] theorem tokBalWt_or : tokBalWt .or = 2 := rfl
+private theorem tokBalWt_not : tokBalWt .not = 1 := rfl
 
 /-- Sum of `tokBalWt` over a token list. -/
 @[expose] def listBalSum (toks : List FormulaToken) : ℕ :=
@@ -116,38 +89,13 @@ theorem range_split_mid {a b : ℕ} (hab : a < b) :
     (f0 f1 : Formula Boolean.signature arity) : Formula Boolean.signature arity :=
   if isOr then f0.or f1 else f0.and f1
 
-/-- Canonicalization of a `.not` gate with arbitrary `Fin 1` argument vector. -/
-theorem gate_not_eq {arity : ℕ}
-    (args : Fin (Boolean.signature.Arity .not) → Formula Boolean.signature arity) :
-    Formula.gate (σ := Boolean.signature) .not args = (args 0).not := by
-  dsimp only [Formula.not]; congr 1; funext i; fin_cases i; rfl
-
-/-- Canonicalization of an `.and` gate with arbitrary `Fin 2` argument vector. -/
-theorem gate_and_eq {arity : ℕ}
-    (args : Fin (Boolean.signature.Arity .and) → Formula Boolean.signature arity) :
-    Formula.gate (σ := Boolean.signature) .and args = (args 0).and (args 1) := by
-  dsimp only [Formula.and]; congr 1; funext i; fin_cases i <;> rfl
-
-/-- Canonicalization of an `.or` gate with arbitrary `Fin 2` argument vector. -/
-theorem gate_or_eq {arity : ℕ}
-    (args : Fin (Boolean.signature.Arity .or) → Formula Boolean.signature arity) :
-    Formula.gate (σ := Boolean.signature) .or args = (args 0).or (args 1) := by
-  dsimp only [Formula.or]; congr 1; funext i; fin_cases i <;> rfl
-
 /-- Prefix token stream of `binGate isOr f0 f1`. -/
-@[simp, scoped grind =] theorem tokens_binGate {arity : ℕ} (isOr : Bool)
+@[simp] theorem tokens_binGate {arity : ℕ} (isOr : Bool)
     (f0 f1 : Formula Boolean.signature arity) :
     (binGate isOr f0 f1).tokens = (if isOr then .or else .and) :: (f0.tokens ++ f1.tokens) := by
   cases isOr <;> rfl
 
-/-- Every De Morgan formula has a nonempty prefix token stream. -/
-theorem tokens_length_pos {arity : ℕ} (F : Formula Boolean.signature arity) :
-    0 < F.tokens.length := by
-  cases F with
-  | input _ => simp [Formula.tokens]
-  | gate op args => cases op <;> simp [Formula.tokens]
-
-scoped grind_pattern tokens_length_pos => F.tokens.length
+scoped grind_pattern FormulaValue.formula_tokens_pos => F.tokens.length
 
 private theorem listBalSum_bin_cons {tok : FormulaToken} (hw : tokBalWt tok = 2)
     {t0 t1 : List FormulaToken}
@@ -334,7 +282,7 @@ tokens form the slice `[u, endTok F u)`. -/
 attribute [scoped grind =] endTok
 
 /-- Offset `0` selects the root formula `F`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem subformulaAt_zero {arity : ℕ} (F : Formula Boolean.signature arity) :
     subformulaAt F 0 = F := by
   cases F with
@@ -347,7 +295,7 @@ theorem subformulaAt_zero {arity : ℕ} (F : Formula Boolean.signature arity) :
 /-- Every subformula has strictly positive token span, so `u < endTok F u`. -/
 theorem lt_endTok_self {arity : ℕ} (F : Formula Boolean.signature arity) (u : ℕ) :
     u < endTok F u := by
-  have := tokens_length_pos (subformulaAt F u); grind
+  have := FormulaValue.formula_tokens_pos (subformulaAt F u); grind
 
 scoped grind_pattern lt_endTok_self => endTok F u
 
@@ -412,10 +360,10 @@ theorem slice_eq_subformulaAt_tokens {arity : ℕ} (F : Formula Boolean.signatur
 /-- The token at offset `u` equals the head token of `subformulaAt F u`. -/
 theorem subformulaAt_head_tok {arity : ℕ} (F : Formula Boolean.signature arity)
     {u : ℕ} (hu : u < F.tokens.length) :
-    F.tokens[u]'hu = (subformulaAt F u).tokens[0]'(tokens_length_pos _) := by
+    F.tokens[u]'hu = (subformulaAt F u).tokens[0]'(FormulaValue.formula_tokens_pos _) := by
   obtain ⟨suf, hsuf⟩ := drop_eq_subformulaAt_append F u hu
   have h0 : 0 < (F.tokens.drop u).length := by rw [List.length_drop]; omega
-  have hpos : 0 < (subformulaAt F u).tokens.length := tokens_length_pos _
+  have hpos : 0 < (subformulaAt F u).tokens.length := FormulaValue.formula_tokens_pos _
   calc F.tokens[u]'hu = (F.tokens.drop u)[0]'h0 := by simp [List.getElem_drop]
     _ = ((subformulaAt F u).tokens ++ suf)[0]'(by rw [← hsuf]; exact h0) := by simp only [hsuf]
     _ = (subformulaAt F u).tokens[0]'hpos := List.getElem_append_left hpos
@@ -541,7 +489,7 @@ theorem subformulaAt_bin_children {arity : ℕ} (F : Formula Boolean.signature a
   have hsubL : subformulaAt F (u + 1) = f0 := by
     rw [subformulaAt_subformulaAt F hu (by omega : u ≤ u + 1) (by grind),
       show u + 1 - u = 1 by omega, h, subformulaAt_binGate_succ,
-      ite_eq_left (tokens_length_pos f0), subformulaAt_zero]
+      ite_eq_left (FormulaValue.formula_tokens_pos f0), subformulaAt_zero]
   have hsubR : subformulaAt F (u + 1 + f0.tokens.length) = f1 := by
     rw [subformulaAt_subformulaAt F hu (by omega : u ≤ u + 1 + f0.tokens.length) (by grind),
       show u + 1 + f0.tokens.length - u = f0.tokens.length + 1 by omega, h,
