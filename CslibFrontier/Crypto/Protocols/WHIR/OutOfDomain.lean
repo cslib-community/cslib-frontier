@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.DeepALI
 public import CslibFrontier.Crypto.Protocols.WHIR.ConstrainedRS
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Tactic.IntervalCases
 
@@ -41,8 +42,6 @@ folding ([ArnonChiesaFenziYogev2025], locator not verified):
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.WHIR.concatVec`: index-safe concatenation of `Fin s → α` and `Fin t → α`
-  into `Fin (s + t) → α`.
 * `Cslib.Crypto.Protocols.WHIR.oodCollisionSet`: set of `s`-tuples on which two distinct
   polynomials in `L` collide everywhere.
 * `Cslib.Crypto.Protocols.WHIR.shiftQueryPassSet`: set of `t`-tuples of shift queries all matching
@@ -80,23 +79,7 @@ namespace Cslib.Crypto.Protocols.WHIR
 open Finset Polynomial Cslib.Code Cslib.Crypto.Protocols.FRI Cslib.Probability
 open scoped BigOperators ENNReal
 
-/-! ### Section 1: Concatenated Claim Vectors -/
-
-/-- Concatenate vectors `a : Fin s → α` and `b : Fin t → α` into `Fin (s + t) → α`. -/
-def concatVec {α : Type*} {s t : ℕ} (a : Fin s → α) (b : Fin t → α) (j : Fin (s + t)) : α :=
-  if h : j.val < s then a ⟨j.val, h⟩ else b ⟨j.val - s, by omega⟩
-
-@[simp, scoped grind =]
-theorem concatVec_left {α : Type*} {s t : ℕ} (a : Fin s → α) (b : Fin t → α) (i : Fin s) :
-    concatVec a b ⟨i.val, by omega⟩ = a i := by
-  simp [concatVec, i.isLt]
-
-@[simp, scoped grind =]
-theorem concatVec_right {α : Type*} {s t : ℕ} (a : Fin s → α) (b : Fin t → α) (j : Fin t) :
-    concatVec a b ⟨s + j.val, by omega⟩ = b j := by
-  simp [concatVec]
-
-/-! ### Section 2: Out-of-Domain Sampling List Collapse -/
+/-! ### Section 1: Out-of-Domain Sampling List Collapse -/
 
 section OODSampling
 
@@ -115,13 +98,10 @@ private theorem card_eval_eq_on_finset_le {k : ℕ} {p q : F[X]} (hp : p.degree 
   have hdeg_lt : (p - q).natDegree < k :=
     (Polynomial.natDegree_lt_iff_degree_lt hsub_ne).mpr
       ((Polynomial.degree_sub_le p q).trans_lt (max_lt hp hq))
-  have hsub : U.filter (fun ζ => p.eval ζ = q.eval ζ) ⊆ (p - q).roots.toFinset := fun ζ hζ => by
-    refine Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hsub_ne).mpr ?_)
-    rw [Polynomial.IsRoot.def, Polynomial.eval_sub, sub_eq_zero]
-    exact (Finset.mem_filter.mp hζ).2
   have hle : (U.filter fun ζ => p.eval ζ = q.eval ζ).card ≤ (p - q).natDegree :=
-    (Finset.card_le_card hsub).trans
-      ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' _))
+    Polynomial.card_le_natDegree_of_forall_eval_eq_zero hsub_ne fun ζ hζ => by
+      rw [Polynomial.eval_sub, sub_eq_zero]
+      exact (Finset.mem_filter.mp hζ).2
   omega
 
 /-- **Out-of-domain `s`-sample collision cardinality bound:** for any finite list `L` of polynomials
@@ -225,7 +205,7 @@ theorem toOuterMeasure_oodCollision_eq_zero_of_unique [Fintype F] {ι : Type*} [
 /-- **Johnson-regime OOD collision bound:** plugging `FRI.card_agreePolyList_le_of_johnson` into
 `toOuterMeasure_oodCollision_le` bounds OOD collisions by `C(ℓ_J, 2) * ((k - 1) / |F|) ^ s`. -/
 theorem toOuterMeasure_oodCollision_le_of_johnson [Fintype F] {ι : Type*} [Fintype ι]
-    {α : ι → F} (hα : Function.Injective α) {k a s : ℕ} (hk : 1 ≤ k)
+    {α : ι → F} (hα : Function.Injective α) {k a s : ℕ}
     (hjohnson : Fintype.card ι * (k - 1) < a ^ 2) (w : ι → F) :
     let ℓ := (Fintype.card ι * (a - (k - 1))) / (a ^ 2 - Fintype.card ι * (k - 1))
     (PMF.uniformOfFintype (Fin s → F)).toOuterMeasure
@@ -235,13 +215,31 @@ theorem toOuterMeasure_oodCollision_le_of_johnson [Fintype F] {ι : Type*} [Fint
   intro ℓ
   have hle := toOuterMeasure_oodCollision_le (s := s) (agreePolyList α k w a)
     fun p hp => (mem_agreePolyList.mp hp).1
-  have hcard : (agreePolyList α k w a).card ≤ ℓ := card_agreePolyList_le_of_johnson hα hk hjohnson w
-  exact hle.trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.choose_le_choose 2 hcard))
-    zero_le)
+  cases k with
+  | zero =>
+    have hcard : (agreePolyList α 0 w a).card ≤ 1 := by
+      refine Finset.card_le_one.mpr fun p hp q hq => ?_
+      have hp0 : p = 0 := by
+        by_contra hne
+        have := (Polynomial.natDegree_lt_iff_degree_lt hne).mpr (mem_agreePolyList.mp hp).1
+        omega
+      have hq0 : q = 0 := by
+        by_contra hne
+        have := (Polynomial.natDegree_lt_iff_degree_lt hne).mpr (mem_agreePolyList.mp hq).1
+        omega
+      exact hp0.trans hq0.symm
+    have hchoose : (agreePolyList α 0 w a).card.choose 2 = 0 := Nat.choose_eq_zero_of_lt (by omega)
+    rw [hchoose, Nat.cast_zero, zero_mul] at hle
+    exact hle.trans zero_le
+  | succ k' =>
+    have hcard : (agreePolyList α (k' + 1) w a).card ≤ ℓ :=
+      card_agreePolyList_le_of_johnson hα (Nat.succ_pos k') hjohnson w
+    exact hle.trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.choose_le_choose 2 hcard))
+      zero_le)
 
 end OODSampling
 
-/-! ### Section 3: Shift-Query Soundness and Constraint Combination Soundness -/
+/-! ### Section 2: Shift-Query Soundness and Constraint Combination Soundness -/
 
 section ShiftAndCombine
 
@@ -316,13 +314,9 @@ theorem card_combineBadSet_le (m : ℕ) (w₀ : (Fin m → Bool) → F) (σ₀ :
     have hQdeg : Q.natDegree ≤ c :=
       (Polynomial.natDegree_le_iff_degree_le).mpr
         (degree_constraintMismatchPoly_le m w₀ σ₀ pts vals p)
-    have hroots : badOf p ⊆ Q.roots.toFinset := fun γ hγ => by
-      refine Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hQne).mpr ?_)
-      rw [Polynomial.IsRoot.def,
-        ← hypercubeWeightSum_combineWeights_sub m w₀ σ₀ pts vals (hdeg p hp) γ, sub_eq_zero]
-      exact (Finset.mem_filter.mp hγ).2
-    exact (Finset.card_le_card hroots).trans
-      ((Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' Q).trans hQdeg))
+    exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hQne fun γ hγ => by
+      rw [← hypercubeWeightSum_combineWeights_sub m w₀ σ₀ pts vals (hdeg p hp) γ, sub_eq_zero]
+      exact (Finset.mem_filter.mp hγ).2).trans hQdeg
   calc (combineBadSet m w₀ σ₀ pts vals L U).card
       ≤ (L.biUnion badOf).card := Finset.card_le_card hsub
     _ ≤ ∑ p ∈ L, (badOf p).card := Finset.card_biUnion_le
@@ -362,15 +356,15 @@ theorem toOuterMeasure_shiftCombine_escape_le [Fintype F] {ι : Type*} [Fintype 
     (PMF.uniformOfFintype ((Fin t → ι) × F)).toOuterMeasure
         {qg | ∃ p ∈ L,
           hypercubeWeightSum m
-              (combineWeights m w₀ (concatVec z (fun j => α_fold (qg.1 j))) qg.2) p =
-            combineTargets σ₀ (concatVec y (fun j => u_fold (qg.1 j))) qg.2} ≤
+              (combineWeights m w₀ (Fin.append z (fun j => α_fold (qg.1 j))) qg.2) p =
+            combineTargets σ₀ (Fin.append y (fun j => u_fold (qg.1 j))) qg.2} ≤
       ((B : ℝ≥0∞) / (Fintype.card ι : ℝ≥0∞)) ^ t +
         ((ℓ * (s + t) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   classical
   let G : (Fin t → ι) → Prop := fun q =>
     ∀ p ∈ L, hypercubeWeightSum m w₀ p ≠ σ₀ ∨
       ∃ j : Fin (s + t),
-        p.eval (concatVec z (fun r => α_fold (q r)) j) ≠ concatVec y (fun r => u_fold (q r)) j
+        p.eval (Fin.append z (fun r => α_fold (q r)) j) ≠ Fin.append y (fun r => u_fold (q r)) j
   refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_cond_le
     (Equiv.refl ((Fin t → ι) × F)) G _ ?_ ?_
   · by_cases hex : ∃ p ∈ L, hypercubeWeightSum m w₀ p = σ₀ ∧ ∀ r : Fin s, p.eval (z r) = y r
@@ -381,11 +375,11 @@ theorem toOuterMeasure_shiftCombine_escape_le [Fintype F] {ι : Type*} [Fintype 
         simp only [Set.mem_ofPred_eq, G, not_forall, not_or, not_exists, not_not] at hnotG
         obtain ⟨p, hpL, hpW, hpAll⟩ := hnotG
         have hpOOD : ∀ r : Fin s, p.eval (z r) = y r := fun r => by
-          simpa only [concatVec_left] using hpAll ⟨r.val, by omega⟩
+          simpa only [Fin.append_left] using hpAll (Fin.castAdd t r)
         have hpeq : p = pStar := unique_of_not_oodCollision hsep hpL hpStarL hpOOD hpStarOOD
         subst hpeq
         intro j
-        simpa only [concatVec_right] using hpAll ⟨s + j.val, by omega⟩
+        simpa only [Fin.append_right] using hpAll (Fin.natAdd s j)
       exact (MeasureTheory.measure_mono hsub).trans
         (toOuterMeasure_shiftQueryPass_le α_fold u_fold pStar
           (hfar pStar (hLdeg pStar hpStarL) hpStarW))
@@ -398,13 +392,13 @@ theorem toOuterMeasure_shiftCombine_escape_le [Fintype F] {ι : Type*} [Fintype 
           have hnoOOD : ¬∀ r : Fin s, p.eval (z r) = y r := fun hall => hex ⟨p, hpL, hw, hall⟩
           push Not at hnoOOD
           obtain ⟨r, hr⟩ := hnoOOD
-          exact ⟨⟨r.val, by omega⟩, by simpa only [concatVec_left] using hr⟩
+          exact ⟨Fin.castAdd t r, by simpa only [Fin.append_left] using hr⟩
         · exact Or.inl hw
       rw [hempty]
       exact (MeasureTheory.OuterMeasure.empty _).trans_le zero_le
   · intro q hGq
     exact (toOuterMeasure_combineBad_le m w₀ σ₀
-        (concatVec z (fun j => α_fold (q j))) (concatVec y (fun j => u_fold (q j))) L hLdeg
+        (Fin.append z (fun j => α_fold (q j))) (Fin.append y (fun j => u_fold (q j))) L hLdeg
         hGq).trans
       (ENNReal.div_le_div_right (Nat.cast_le.mpr (Nat.mul_le_mul_right (s + t) hLcard)) _)
 
