@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.ElGamalMixnet
+public import CslibFrontier.Crypto.Protocols.Subversion.ReverseFirewall
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Module.Defs
@@ -20,6 +21,7 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.NormNum
@@ -35,11 +37,12 @@ encryption of `m_fake`.
 
 ## Main definitions
 
-* `KeyPair`, `DeniabilityView`, `SenderDeniableScheme`: public-key sender-deniable encryption
-  schemes with explicit randomness `R` and faking algorithm `fake`.
-* `deniabilityRealGame`, `deniabilityFakeGame`, `SenderDeniableWithError`, `SenderDeniable`,
-  `consistencyCheck`: canonical `Cslib.Crypto.Game`-based sender-deniability games and
-  ciphertext-consistency coercer.
+* `DeniabilityView`, `SenderDeniableScheme`: public-key sender-deniable encryption schemes over
+  `Cslib.Crypto.Protocols.Subversion.KeyPair` with explicit randomness `R` and faking algorithm
+  `fake`.
+* `PerfectlyCorrect`, `CorrectWithError`, `deniabilityRealGame`, `deniabilityFakeGame`,
+  `SenderDeniableWithError`, `SenderDeniable`, `consistencyCheck`: canonical
+  `Cslib.Crypto.Game`-based sender-deniability games and ciphertext-consistency coercer.
 * `TranslucentSet`, `CDNOCoins`, `cdnoScheme`, `cdnoHybridGame`, `translucentChallengeGame`,
   `cdnoSlotDistinguisher`: the `2 * n`-slot translucent-set parity bit-encryption construction of
   [CanettiDworkNaorOstrovsky1997] and its single-slot translucency reduction distinguisher.
@@ -52,7 +55,7 @@ encryption of `m_fake`.
   every worst-case zero-error public-key `SenderDeniableScheme` fails sender-deniability with
   `Game.advantage = 1` against `consistencyCheck` for every faking algorithm and any
   `m_real ≠ m_fake` (and fails asymptotic `SenderDeniable` whenever `consistencyCheck` is
-  admissible), instantiated on binding encryption and ElGamal.
+  admissible and `∀ᶠ n, m_real n ≠ m_fake n`), instantiated on binding encryption and ElGamal.
 * `cdnoScheme_correctWithError`: the `2 * n`-slot CDNO parity scheme has decryption error at most
   `(2 * n) * δ` for false-positive density `δ`.
 * `cdnoScheme_hybrid_advantage_le`, `cdnoScheme_advantage_le_inv_add_hybrid`,
@@ -64,7 +67,7 @@ encryption of `m_fake`.
   translucent set.
 * `otpDeniableScheme_correct`, `otpDeniableScheme_deniability_advantage_eq_zero`: exact
   correctness and exact `Game.advantage = 0` sender-deniability of the one-time-pad / group-mask
-  scheme over any finite additive commutative group.
+  scheme over any finite additive group.
 
 ## Scope
 
@@ -74,7 +77,8 @@ against unbounded tests trades off against false-positive density `δ`. We there
 unconditional `(n : ℝ≥0)⁻¹` count-shift hybrid bound, the exact single-slot black-box translucency
 reduction identities for `cdnoSlotDistinguisher`, and the unconditional `(n : ℝ≥0)⁻¹`
 consistency-check bound; computational PPT translucent-set instantiations, PPT certification of
-`cdnoSlotDistinguisher`, and interactive receiver/bi-deniable schemes remain open.
+`cdnoSlotDistinguisher`, interactive receiver/bi-deniable schemes, and independent primary-source
+verification remain open under #18400 (cf. #5293).
 
 ## References
 
@@ -90,14 +94,6 @@ open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
 /-! ### Public-key sender-deniable encryption framework -/
-
-/-- A public/secret key pair. -/
-@[ext]
-structure KeyPair (PK SK : Type*) where
-  /-- Public encryption key. -/
-  pk : PK
-  /-- Secret decryption key. -/
-  sk : SK
 
 /-- The transcript handed to a coercer in the sender-deniability game: public key, claimed message,
 opened encryption coins, and ciphertext. -/
@@ -134,7 +130,7 @@ variable {PK SK M R CT : Type*}
 
 /-- Worst-case zero-error decryption correctness across all keys in `keyGen.support`, all
 messages, and all random coins `r : R`. -/
-def PerfectlyCorrect (S : SenderDeniableScheme PK SK M R CT) : Prop :=
+@[expose] def PerfectlyCorrect (S : SenderDeniableScheme PK SK M R CT) : Prop :=
   ∀ kp ∈ S.keyGen.support, ∀ (m : M) (r : R), S.dec kp.sk (S.enc kp.pk m r) = m
 
 /-- Boolean experiment outputting `true` iff decrypting an honest encryption of `m` under `kp`
@@ -145,7 +141,8 @@ fails to recover `m`. -/
 
 /-- Probabilistic decryption correctness with error at most `ε : ℝ≥0` on every generated key pair
 and plaintext. -/
-def CorrectWithError [DecidableEq M] (S : SenderDeniableScheme PK SK M R CT) (ε : ℝ≥0) : Prop :=
+@[expose] def CorrectWithError [DecidableEq M] (S : SenderDeniableScheme PK SK M R CT)
+    (ε : ℝ≥0) : Prop :=
   ∀ kp ∈ S.keyGen.support, ∀ m : M, Game.succProbability (decryptionErrorGame S kp m) ≤ ε
 
 /-- Real-world coercer view: sample `kp ← S.keyGen` and `r ← S.randGen kp.pk`, then encrypt
@@ -175,7 +172,7 @@ def CorrectWithError [DecidableEq M] (S : SenderDeniableScheme PK SK M R CT) (ε
   (deniabilityFakeView S m_real m_fake).bind D
 
 /-- Concrete `ε`-bounded sender-deniability against every coercer `D`. -/
-def SenderDeniableWithError (S : SenderDeniableScheme PK SK M R CT) (ε : ℝ≥0) : Prop :=
+@[expose] def SenderDeniableWithError (S : SenderDeniableScheme PK SK M R CT) (ε : ℝ≥0) : Prop :=
   ∀ (m_real m_fake : M) (D : DeniabilityView PK M R CT → Game),
     Game.advantage (deniabilityRealGame S m_fake D) (deniabilityFakeGame S m_real m_fake D) ≤ ε
 
@@ -235,7 +232,7 @@ end Framework
 
 /-- Asymptotic family-level sender-deniability via `Game.Indistinguishable` for an admitted
 adversary class `Admissible`. -/
-def SenderDeniable {PK SK M R CT : ℕ → Type*} {Adversary : Type*}
+@[expose] def SenderDeniable {PK SK M R CT : ℕ → Type*} {Adversary : Type*}
     (S : ∀ n, SenderDeniableScheme (PK n) (SK n) (M n) (R n) (CT n))
     (m_real m_fake : ∀ n, M n)
     (D : Adversary → ∀ n, DeniabilityView (PK n) (M n) (R n) (CT n) → Game)
@@ -245,22 +242,25 @@ def SenderDeniable {PK SK M R CT : ℕ → Type*} {Adversary : Type*}
     (fun A n => deniabilityFakeGame (S n) (m_real n) (m_fake n) (D A n))
     Admissible
 
-/-- Any family of worst-case perfectly correct public-key schemes with `m_real n ≠ m_fake n`
-cannot satisfy asymptotic `SenderDeniable` whenever `consistencyCheck` is admissible. -/
+/-- Any family of worst-case perfectly correct public-key schemes with eventually distinct
+messages `∀ᶠ n, m_real n ≠ m_fake n` cannot satisfy asymptotic `SenderDeniable` whenever
+`consistencyCheck` is admissible. -/
 theorem not_senderDeniable_of_perfectCorrect
     {PK SK M R CT : ℕ → Type*} [∀ n, DecidableEq (CT n)] {Adversary : Type*}
     {S : ∀ n, SenderDeniableScheme (PK n) (SK n) (M n) (R n) (CT n)}
     (hcorr : ∀ n, PerfectlyCorrect (S n))
-    {m_real m_fake : ∀ n, M n} (hne : ∀ n, m_real n ≠ m_fake n)
+    {m_real m_fake : ∀ n, M n} (hne : ∀ᶠ n in Filter.atTop, m_real n ≠ m_fake n)
     (D : Adversary → ∀ n, DeniabilityView (PK n) (M n) (R n) (CT n) → Game)
     (Admissible : Adversary → Prop)
     (hcheck : ∃ adv, Admissible adv ∧ ∀ n, D adv n = consistencyCheck (S n)) :
     ¬ SenderDeniable S m_real m_fake D Admissible := by
   intro hden
   obtain ⟨adv, hadm, hD⟩ := hcheck
-  obtain ⟨m, hm⟩ := (negligible_iff _).mp (hden adv hadm) 0 1 zero_lt_one
-  have hlt := hm m le_rfl
-  simp [hD m, advantage_consistencyCheck_eq_one_of_perfectCorrect (hcorr m) (hne m)] at hlt
+  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp hne
+  obtain ⟨N₂, hN₂⟩ := (negligible_iff _).mp (hden adv hadm) 0 1 zero_lt_one
+  have hlt := hN₂ (max N₁ N₂) (le_max_right _ _)
+  simp [hD (max N₁ N₂),
+    advantage_consistencyCheck_eq_one_of_perfectCorrect (hcorr _) (hN₁ _ (le_max_left _ _))] at hlt
 
 /-! ### Negative attack witnesses: deterministic binding encryption and ElGamal -/
 
@@ -456,9 +456,8 @@ and outputs their parity. -/
 /-- Faking algorithm of the CDNO translucent-set parity scheme: drops the last `S`-slot into the
 ambient array (while resampling its unused witness coin) to flip the parity count by `1`, falling
 back on the `block = 0` boundary event (probability `1 / n`) when faking `false` as `true`. -/
-@[expose] noncomputable def cdnoFake {PK SK U W : Type*} [Fintype W] [Nonempty W]
-    (_TS : TranslucentSet PK SK U W) (n : ℕ) (_pk : PK)
-    (b_real : Bool) (r_real : CDNOCoins n U W) (b_fake : Bool)
+@[expose] noncomputable def cdnoFake {U W : Type*} [Fintype W] [Nonempty W]
+    (n : ℕ) (b_real : Bool) (r_real : CDNOCoins n U W) (b_fake : Bool)
     (ct : Fin (2 * n) → U) : PMF (CDNOCoins n U W) :=
   match b_real, b_fake with
   | false, false => PMF.pure r_real
@@ -489,7 +488,7 @@ back on the `block = 0` boundary event (probability `1 / n`) when faking `false`
   randGen _ := PMF.uniformOfFintype (CDNOCoins n U W)
   enc := cdnoEnc TS n
   dec := cdnoDec TS n
-  fake := cdnoFake TS n
+  fake _ := cdnoFake n
 
 section CDNOAlgebra
 
@@ -645,14 +644,6 @@ theorem cdnoScheme_correctWithError (TS : TranslucentSet PK SK U W) (n : ℕ) [N
     _ ≤ (((2 * n : ℝ≥0) * δ : ℝ≥0) : ENNReal) := by
         exact ENNReal.coe_le_coe.mpr (mul_le_mul_of_nonneg_left (hδ kp hkp) zero_le)
 
-/-- Real-probability form of `cdnoScheme_correctWithError`. -/
-theorem cdnoScheme_prob_decryptionError_le (TS : TranslucentSet PK SK U W) (n : ℕ) [NeZero n]
-    {δ : ℝ≥0} (hδ : ∀ kp ∈ TS.keyGen.support, TS.falsePositiveProb kp ≤ δ)
-    {kp : KeyPair PK SK} (hkp : kp ∈ TS.keyGen.support) (b : Bool) :
-    Pr[decryptionErrorGame (cdnoScheme TS n) kp b] ≤ (2 * n : ℝ) * (δ : ℝ) := by
-  simpa [Game.coe_succProbability] using
-    NNReal.coe_le_coe.mpr (cdnoScheme_correctWithError TS n hδ kp hkp b)
-
 /-- Involution swapping the witness at `idx` with an independent fresh witness `w_fresh`. -/
 private def swapWitnessAt {n : ℕ} (idx : Fin (2 * n)) :
     ((Fin (2 * n) → W) × W) ≃ ((Fin (2 * n) → W) × W) where
@@ -797,18 +788,39 @@ private noncomputable def cdnoZeroFallback (TS : TranslucentSet PK SK U W) (n : 
 `(b_real = true ∧ b_fake = false)`, and for `(b_real = false ∧ b_fake = true)` shifts nonzero block
 indices `j ↦ j - 1` while keeping the `j = 0` fallback branch of `deniabilityFakeGame` (replacing
 the single hidden `S`-element by an independent uniform ambient element). -/
-noncomputable def cdnoHybridGame (TS : TranslucentSet PK SK U W) (n : ℕ) [NeZero n]
+@[expose] noncomputable def cdnoHybridGame (TS : TranslucentSet PK SK U W) (n : ℕ) [NeZero n]
     (b_real b_fake : Bool)
     (D : DeniabilityView PK Bool (CDNOCoins n U W) (Fin (2 * n) → U) → Game) : Game :=
   match b_real, b_fake with
   | false, true =>
     TS.keyGen.bind fun kp =>
-      (PMF.uniformOfFintype (Fin n)).bind fun j =>
-        if h : 0 < j.val then
-          cdnoRealAtBlock TS n kp.pk true ⟨j.val - 1, by omega⟩ D
+      (PMF.uniformOfFintype (CDNOCoins n U W)).bind fun r =>
+        if h : 0 < r.block.val then
+          let r' : CDNOCoins n U W := ⟨⟨r.block.val - 1, by omega⟩, r.perm, r.witness, r.ambient⟩
+          D ⟨kp.pk, true, r', cdnoEnc TS n kp.pk true r'⟩
         else
-          cdnoZeroFallback TS n kp.pk D
+          D ⟨kp.pk, true, r, cdnoEnc TS n kp.pk false r⟩
   | _, _ => deniabilityRealGame (cdnoScheme TS n) b_fake D
+
+/-- Unfolding `cdnoHybridGame` on `(false, true)` by `kp` and block index `j`. -/
+private lemma cdnoHybridGame_false_true_eq (TS : TranslucentSet PK SK U W) (n : ℕ) [NeZero n]
+    (D : DeniabilityView PK Bool (CDNOCoins n U W) (Fin (2 * n) → U) → Game) :
+    cdnoHybridGame TS n false true D =
+      TS.keyGen.bind fun kp =>
+        (PMF.uniformOfFintype (Fin n)).bind fun j =>
+          if h : 0 < j.val then
+            cdnoRealAtBlock TS n kp.pk true ⟨j.val - 1, by omega⟩ D
+          else
+            cdnoZeroFallback TS n kp.pk D := by
+  rw [cdnoHybridGame]
+  refine congrArg (PMF.bind _) (funext fun kp => ?_)
+  rw [uniform_cdnoCoins_bind]
+  refine congrArg (PMF.bind _) (funext fun j => ?_)
+  by_cases hpos : 0 < j.val
+  · simp only [hpos, ↓reduceDIte, cdnoRealAtBlock]
+  · have hj0 : j = ⟨0, NeZero.pos n⟩ := Fin.ext (by dsimp only; omega)
+    subst hj0
+    simp only [hpos, ↓reduceDIte, cdnoZeroFallback]
 
 /-- Unfolding `deniabilityRealGame` of `cdnoScheme` by `kp` and block index `j`. -/
 private lemma deniabilityRealGame_cdno_eq (TS : TranslucentSet PK SK U W) (n : ℕ) [NeZero n]
@@ -840,7 +852,7 @@ theorem cdnoScheme_hybrid_advantage_le (TS : TranslucentSet PK SK U W) (n : ℕ)
       (cdnoHybridGame TS n b_real b_fake D) ≤ (n : ℝ≥0)⁻¹ := by
   cases b_real <;> cases b_fake
   · simp [cdnoHybridGame]
-  · rw [deniabilityRealGame_cdno_eq, cdnoHybridGame]
+  · rw [deniabilityRealGame_cdno_eq, cdnoHybridGame_false_true_eq]
     refine Game.advantage_bind_le_nnreal TS.keyGen _ _ fun kp => ?_
     rw [← Probability.PMF.uniformOfFintype_bind_equiv (shiftPred (n := n))]
     refine advantage_bind_fin_of_pos_eq _ _ fun j hpos => ?_
@@ -924,30 +936,30 @@ receiving `kp.pk` and either a uniform element of `U` (`inS = false`) or a sampl
 
 /-- Explicit single-slot black-box distinguisher turning a coercer `D` on `cdnoScheme TS n` into a
 public-key translucency test `(pk, x) ↦ Game` (using no secret key): embeds `x` into the dropped
-slot of a freshly sampled `(j, π, w, u)` when `b_real ≠ b_fake`. -/
-noncomputable def cdnoSlotDistinguisher (TS : TranslucentSet PK SK U W) (n : ℕ) [NeZero n]
+slot of freshly sampled `CDNOCoins` when `b_real ≠ b_fake`. -/
+@[expose] noncomputable def cdnoSlotDistinguisher (TS : TranslucentSet PK SK U W) (n : ℕ) [NeZero n]
     (b_real b_fake : Bool)
     (D : DeniabilityView PK Bool (CDNOCoins n U W) (Fin (2 * n) → U) → Game) :
     PK → U → Game :=
   fun pk x =>
-    match b_real, b_fake with
-    | false, true =>
-      (PMF.uniformOfFintype (Fin n)).bind fun j =>
-        if h : 0 < j.val then
-          (PMF.uniformOfFintype (Equiv.Perm (Fin (2 * n)))).bind fun π =>
-            (PMF.uniformOfFintype (Fin (2 * n) → W)).bind fun w =>
-              (PMF.uniformOfFintype (Fin (2 * n) → U)).bind fun u =>
-                D (cdnoSingleSlotView TS pk true ⟨j.val - 1, by omega⟩ π w u x)
+    (PMF.uniformOfFintype (CDNOCoins n U W)).bind fun r =>
+      match b_real, b_fake with
+      | false, true =>
+        if h : 0 < r.block.val then
+          let j' : Fin n := ⟨r.block.val - 1, by omega⟩
+          let idx : Fin (2 * n) := r.perm ⟨cdnoSlotCount true j', cdnoSlotCount_lt true j'⟩
+          let r' : CDNOCoins n U W := ⟨j', r.perm, r.witness, Function.update r.ambient idx x⟩
+          D ⟨pk, true, r', cdnoEnc TS n pk true r'⟩
         else
-          cdnoZeroFallback TS n pk D
-    | true, false =>
-      (PMF.uniformOfFintype (Fin n)).bind fun j =>
-        (PMF.uniformOfFintype (Equiv.Perm (Fin (2 * n)))).bind fun π =>
-          (PMF.uniformOfFintype (Fin (2 * n) → W)).bind fun w =>
-            (PMF.uniformOfFintype (Fin (2 * n) → U)).bind fun u =>
-              D (cdnoSingleSlotView TS pk false j π w u x)
-    | _, _ =>
-      (PMF.uniformOfFintype (Fin n)).bind fun j => cdnoRealAtBlock TS n pk b_fake j D
+          D ⟨pk, true, r, cdnoEnc TS n pk false r⟩
+      | true, false =>
+        let idx : Fin (2 * n) :=
+          r.perm ⟨cdnoSlotCount false r.block, cdnoSlotCount_lt false r.block⟩
+        let r' : CDNOCoins n U W :=
+          ⟨r.block, r.perm, r.witness, Function.update r.ambient idx x⟩
+        D ⟨pk, false, r', cdnoEnc TS n pk false r'⟩
+      | _, _ =>
+        D ⟨pk, b_fake, r, cdnoEnc TS n pk b_fake r⟩
 
 /-- Pulling an independent challenge draw `μ` inside `cdnoSlotDistinguisher` matches the
 block-wise `cdnoInjectAtBlock` representation. -/
@@ -967,19 +979,49 @@ private lemma bind_cdnoSlotDistinguisher_eq (TS : TranslucentSet PK SK U W) (n :
           cdnoInjectAtBlock TS n pk false j μ D
       | _, _ =>
         (PMF.uniformOfFintype (Fin n)).bind fun j => cdnoRealAtBlock TS n pk b_fake j D := by
+  have hunf (x : U) :
+      cdnoSlotDistinguisher TS n b_real b_fake D pk x =
+        (PMF.uniformOfFintype (Fin n)).bind fun j =>
+          match b_real, b_fake with
+          | false, true =>
+            if h : 0 < j.val then
+              (PMF.uniformOfFintype (Equiv.Perm (Fin (2 * n)))).bind fun π =>
+                (PMF.uniformOfFintype (Fin (2 * n) → W)).bind fun w =>
+                  (PMF.uniformOfFintype (Fin (2 * n) → U)).bind fun u =>
+                    D (cdnoSingleSlotView TS pk true ⟨j.val - 1, by omega⟩ π w u x)
+            else
+              cdnoZeroFallback TS n pk D
+          | true, false =>
+            (PMF.uniformOfFintype (Equiv.Perm (Fin (2 * n)))).bind fun π =>
+              (PMF.uniformOfFintype (Fin (2 * n) → W)).bind fun w =>
+                (PMF.uniformOfFintype (Fin (2 * n) → U)).bind fun u =>
+                  D (cdnoSingleSlotView TS pk false j π w u x)
+          | _, _ => cdnoRealAtBlock TS n pk b_fake j D := by
+    rw [cdnoSlotDistinguisher, uniform_cdnoCoins_bind]
+    refine congrArg (PMF.bind _) (funext fun j => ?_)
+    cases b_real <;> cases b_fake
+    · rfl
+    · by_cases hpos : 0 < j.val
+      · simp only [hpos, ↓reduceDIte, cdnoSingleSlotView]
+      · have hj0 : j = ⟨0, NeZero.pos n⟩ := Fin.ext (by dsimp only; omega)
+        subst hj0
+        simp only [hpos, ↓reduceDIte, cdnoZeroFallback]
+    · rfl
+    · rfl
   change μ.bind (fun x => cdnoSlotDistinguisher TS n b_real b_fake D pk x) = _
+  simp only [hunf]
   cases b_real <;> cases b_fake
-  · simp only [cdnoSlotDistinguisher, PMF.bind_const]
-  · dsimp only [cdnoSlotDistinguisher]
+  · simp only [PMF.bind_const]
+  · dsimp only
     pmf_hoist (PMF.uniformOfFintype (Fin n))
     pmf_swap with j
     split_ifs with hpos
     · dsimp only [cdnoInjectAtBlock]
       pmf_swap
     · simp only [PMF.bind_const]
-  · dsimp only [cdnoSlotDistinguisher, cdnoInjectAtBlock]
+  · dsimp only [cdnoInjectAtBlock]
     pmf_swap
-  · simp only [cdnoSlotDistinguisher, PMF.bind_const]
+  · simp only [PMF.bind_const]
 
 /-- **CDNO single-slot reduction identity (uniform branch)**: feeding a uniform element of `U` to
 `cdnoSlotDistinguisher` reproduces `cdnoHybridGame` identically. -/
@@ -992,7 +1034,7 @@ theorem translucentChallengeGame_false_cdnoSlotDistinguisher (TS : TranslucentSe
   simp only [Bool.false_eq_true, ↓reduceIte, bind_cdnoSlotDistinguisher_eq]
   cases b_real <;> cases b_fake
   · exact (deniabilityRealGame_cdno_eq TS n false D).symm
-  · dsimp only [cdnoHybridGame]
+  · rw [cdnoHybridGame_false_true_eq]
     simp only [cdnoInjectAtBlock_uniform_eq_real]
   · dsimp only [cdnoHybridGame]
     rw [deniabilityRealGame_cdno_eq]
@@ -1086,7 +1128,7 @@ section SymmetricOTP
 variable {M K CT : Type*}
 
 /-- Decryption correctness of a symmetric sender-deniable encryption scheme. -/
-def SymmetricDeniableScheme.Correct (S : SymmetricDeniableScheme M K CT) : Prop :=
+@[expose] def SymmetricDeniableScheme.Correct (S : SymmetricDeniableScheme M K CT) : Prop :=
   ∀ k ∈ S.keyGen.support, ∀ m : M, S.dec k (S.enc m k) = m
 
 /-- Real-world game for a symmetric sender-deniable encryption scheme. -/
@@ -1102,7 +1144,8 @@ def SymmetricDeniableScheme.Correct (S : SymmetricDeniableScheme M K CT) : Prop 
     (S.fake m_real k_real m_fake ct).bind fun k_fake => D ⟨m_fake, k_fake, ct⟩
 
 /-- Concrete `ε`-bounded symmetric sender-deniability against every coercer `D`. -/
-def SymmetricSenderDeniableWithError (S : SymmetricDeniableScheme M K CT) (ε : ℝ≥0) : Prop :=
+@[expose] def SymmetricSenderDeniableWithError (S : SymmetricDeniableScheme M K CT)
+    (ε : ℝ≥0) : Prop :=
   ∀ (m_real m_fake : M) (D : SymmetricDeniableView M K CT → Game),
     Game.advantage (symmetricDeniabilityRealGame S m_fake D)
       (symmetricDeniabilityFakeGame S m_real m_fake D) ≤ ε
@@ -1149,15 +1192,15 @@ theorem plaintextExposingSymmetricScheme_advantage_eq_one {M : Type*} [Decidable
   dsimp only
   rw [hreal, hfake, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
-variable (G : Type*) [AddCommGroup G] [Fintype G] [Nonempty G]
+variable (G : Type*) [AddGroup G] [Fintype G]
 
-/-- **One-time-pad / group-mask sender-deniable scheme** over any finite additive commutative group
-`G`: `enc m k = m + k`, `dec k ct = ct - k`, and `fake _ _ m_fake ct = PMF.pure (ct - m_fake)`. -/
+/-- **One-time-pad / group-mask sender-deniable scheme** over any finite additive group `G`:
+`enc m k = m + k`, `dec k ct = ct - k`, and `fake _ _ m_fake ct = PMF.pure (-m_fake + ct)`. -/
 @[expose] noncomputable def otpDeniableScheme : SymmetricDeniableScheme G G G where
   keyGen := PMF.uniformOfFintype G
   enc m k := m + k
   dec k ct := ct - k
-  fake _ _ m_fake ct := PMF.pure (ct - m_fake)
+  fake _ _ m_fake ct := PMF.pure (-m_fake + ct)
 
 /-- Exact decryption correctness of `otpDeniableScheme`. -/
 theorem otpDeniableScheme_correct : (otpDeniableScheme G).Correct := fun _ _ m =>
@@ -1165,32 +1208,31 @@ theorem otpDeniableScheme_correct : (otpDeniableScheme G).Correct := fun _ _ m =
 
 /-- Exact consistency of the faked key in `otpDeniableScheme`. -/
 @[simp, scoped grind =]
-theorem otpDeniableScheme_fake_consistent {G : Type*} [AddCommGroup G] [Fintype G] [Nonempty G]
+theorem otpDeniableScheme_fake_consistent {G : Type*} [AddGroup G] [Fintype G]
     (m_real k_real m_fake : G) :
-    (otpDeniableScheme G).enc m_fake ((otpDeniableScheme G).enc m_real k_real - m_fake) =
-      (otpDeniableScheme G).enc m_real k_real := by
-  change m_fake + (m_real + k_real - m_fake) = m_real + k_real
-  abel
+    (otpDeniableScheme G).enc m_fake (-m_fake + (otpDeniableScheme G).enc m_real k_real) =
+      (otpDeniableScheme G).enc m_real k_real :=
+  add_neg_cancel_left m_fake (m_real + k_real)
 
 /-- Every faked view of `otpDeniableScheme` deterministically passes `symmetricConsistencyCheck`. -/
-theorem otpDeniableScheme_fake_passes_consistencyCheck {G : Type*} [AddCommGroup G] [DecidableEq G]
-    [Fintype G] [Nonempty G] (m_real m_fake : G) :
+theorem otpDeniableScheme_fake_passes_consistencyCheck {G : Type*} [AddGroup G] [DecidableEq G]
+    [Fintype G] (m_real m_fake : G) :
     symmetricDeniabilityFakeGame (otpDeniableScheme G) m_real m_fake
       (symmetricConsistencyCheck (otpDeniableScheme G)) = PMF.pure true := by
   rw [symmetricDeniabilityFakeGame]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k _ => ?_
-  change ((PMF.pure ((otpDeniableScheme G).enc m_real k - m_fake)).bind fun k_fake =>
+  change ((PMF.pure (-m_fake + (otpDeniableScheme G).enc m_real k)).bind fun k_fake =>
     PMF.pure (decide ((otpDeniableScheme G).enc m_fake k_fake =
       (otpDeniableScheme G).enc m_real k))) = PMF.pure true
   rw [PMF.pure_bind, otpDeniableScheme_fake_consistent]
   simp
 
 /-- **Exact `0`-advantage sender-deniability of the one-time-pad / group-mask scheme**: for every
-finite additive commutative group `G`, every pair of messages `m_real, m_fake : G`, and every
-computationally unbounded coercer `D`, the real and faked games are identically distributed
+finite additive group `G`, every pair of messages `m_real, m_fake : G`, and every computationally
+unbounded coercer `D`, the real and faked games are identically distributed
 (`Game.advantage = 0`). -/
-theorem otpDeniableScheme_deniability_advantage_eq_zero {G : Type*} [AddCommGroup G] [Fintype G]
-    [Nonempty G] (m_real m_fake : G) (D : SymmetricDeniableView G G G → Game) :
+theorem otpDeniableScheme_deniability_advantage_eq_zero {G : Type*} [AddGroup G] [Fintype G]
+    (m_real m_fake : G) (D : SymmetricDeniableView G G G → Game) :
     Game.advantage
       (symmetricDeniabilityRealGame (otpDeniableScheme G) m_fake D)
       (symmetricDeniabilityFakeGame (otpDeniableScheme G) m_real m_fake D) = 0 := by
@@ -1199,12 +1241,14 @@ theorem otpDeniableScheme_deniability_advantage_eq_zero {G : Type*} [AddCommGrou
     simp only [symmetricDeniabilityFakeGame, symmetricDeniabilityRealGame, otpDeniableScheme,
       PMF.pure_bind]
     have hstep (k : G) :
-        D ⟨m_fake, m_real + k - m_fake, m_real + k⟩ =
-          D ⟨m_fake, k + (m_real - m_fake), m_fake + (k + (m_real - m_fake))⟩ := by
-      congr 2 <;> abel
+        D ⟨m_fake, -m_fake + (m_real + k), m_real + k⟩ =
+          D ⟨m_fake, (-m_fake + m_real) + k, m_fake + ((-m_fake + m_real) + k)⟩ := by
+      congr 2
+      · rw [add_assoc]
+      · rw [← add_assoc, ← add_assoc, add_neg_cancel, zero_add]
     simp only [hstep]
-    simpa only [Equiv.coe_addRight] using
-      Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight (m_real - m_fake))
+    simpa only [Equiv.coe_addLeft] using
+      Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (-m_fake + m_real))
         (fun k => D ⟨m_fake, k, m_fake + k⟩)
   rw [heq, Game.advantage_self]
 
@@ -1215,15 +1259,14 @@ theorem otpDeniableScheme_senderDeniable :
 
 end SymmetricOTP
 
-/-! ### Mandatory concrete checked witnesses -/
+/-! ### Checked boundary and non-vacuity witnesses -/
 
 section ConcreteWitnesses
 
 open Cslib.Crypto.Protocols.ElGamalMixnet
 
-/-- **Negative attack witness**: concrete `ZMod 5` deterministic binding scheme fails
-sender-deniability with exact `Game.advantage = 1` for every faking algorithm. -/
-theorem zmod5_deterministicBinding_advantage_eq_one
+-- Negative attack witness: concrete `ZMod 5` deterministic binding scheme fails with advantage `1`.
+private example
     (fakeFn : Unit → ZMod 5 → ZMod 5 → ZMod 5 →
       BindingCiphertext (ZMod 5) (ZMod 5) → PMF (ZMod 5)) :
     let S := deterministicBindingScheme (ZMod 5) (ZMod 5) fakeFn
@@ -1231,9 +1274,8 @@ theorem zmod5_deterministicBinding_advantage_eq_one
       (deniabilityFakeGame S (0 : ZMod 5) (1 : ZMod 5) (consistencyCheck S)) = 1 :=
   deterministicBinding_advantage_eq_one fakeFn (by decide)
 
-/-- **Negative attack witness**: concrete `ZMod 5` ElGamal encryption fails sender-deniability
-with exact `Game.advantage = 1` for every faking algorithm. -/
-theorem zmod5_elGamal_deniability_advantage_eq_one
+-- Negative attack witness: concrete `ZMod 5` ElGamal fails sender-deniability with advantage `1`.
+private example
     (fakeFn : ZMod 5 → ZMod 5 → ZMod 5 → ZMod 5 → Ciphertext (ZMod 5) → PMF (ZMod 5)) :
     let S := elGamalDeniableScheme 5 (1 : ZMod 5) (PMF.uniformOfFintype (ZMod 5)) fakeFn
     Game.advantage
@@ -1242,9 +1284,8 @@ theorem zmod5_elGamal_deniability_advantage_eq_one
   elGamalDeniableScheme_deniability_advantage_eq_one 5 (1 : ZMod 5)
     (PMF.uniformOfFintype (ZMod 5)) fakeFn (by decide)
 
-/-- **Negative attack witness (symmetric)**: concrete `ZMod 5` plaintext-exposing symmetric scheme
-is correct yet fails symmetric sender-deniability with exact `Game.advantage = 1`. -/
-theorem zmod5_brokenSymmetric_advantage_eq_one
+-- Negative attack witness (symmetric): `ZMod 5` plaintext-exposing scheme fails with advantage `1`.
+private example
     (fakeFn : ZMod 5 → ZMod 5 → ZMod 5 → ZMod 5 → PMF (ZMod 5)) :
     let S := plaintextExposingSymmetricScheme (ZMod 5) fakeFn
     S.Correct ∧
@@ -1254,68 +1295,120 @@ theorem zmod5_brokenSymmetric_advantage_eq_one
   ⟨plaintextExposingSymmetricScheme_correct (ZMod 5) fakeFn,
     plaintextExposingSymmetricScheme_advantage_eq_one fakeFn (by decide)⟩
 
-/-- **Non-vacuity witness (OTP)**: concrete `ZMod 5` group-mask scheme is exactly correct and
-achieves `Game.advantage = 0 < 1` against every coercer `D`. -/
-theorem zmod5_otp_deniability_advantage_lt_one (m_real m_fake : ZMod 5)
+-- Non-vacuity witness (OTP): concrete `ZMod 5` group-mask scheme is correct with advantage `0`.
+private example (m_real m_fake : ZMod 5)
     (D : SymmetricDeniableView (ZMod 5) (ZMod 5) (ZMod 5) → Game) :
     (otpDeniableScheme (ZMod 5)).Correct ∧
       Game.advantage
         (symmetricDeniabilityRealGame (otpDeniableScheme (ZMod 5)) m_fake D)
-        (symmetricDeniabilityFakeGame (otpDeniableScheme (ZMod 5)) m_real m_fake D) < 1 := by
-  refine ⟨otpDeniableScheme_correct (ZMod 5), ?_⟩
-  rw [otpDeniableScheme_deniability_advantage_eq_zero]
-  exact zero_lt_one
+        (symmetricDeniabilityFakeGame (otpDeniableScheme (ZMod 5)) m_real m_fake D) = 0 :=
+  ⟨otpDeniableScheme_correct (ZMod 5),
+    otpDeniableScheme_deniability_advantage_eq_zero m_real m_fake D⟩
 
-/-- Concrete finite translucent set over `Fin 100` with singleton translucent subset `S = {0}`
-(false-positive density `1 / 100`). -/
-@[expose] noncomputable def fin100TranslucentSet : TranslucentSet Unit Unit (Fin 100) Unit where
+private noncomputable def fin100TranslucentSet : TranslucentSet Unit Unit (Fin 100) Unit where
   keyGen := PMF.pure ⟨(), ()⟩
   sampleS _ _ := 0
   inSet _ u := decide (u = 0)
   inSet_sampleS _ _ _ := by decide
 
-open scoped ENNReal in
-/-- Exact false-positive probability `1 / 100` of `fin100TranslucentSet`. -/
-theorem fin100TranslucentSet_falsePositiveProb (kp : KeyPair Unit Unit) :
-    fin100TranslucentSet.falsePositiveProb kp = (100 : ℝ≥0)⁻¹ := by
-  have hfilt : (Finset.univ.filter fun u : Fin 100 => decide (u = 0) = true) = {0} := by
-    ext u
-    simp
-  have hmeas : (PMF.uniformOfFintype (Fin 100)).toOuterMeasure
-      {u : Fin 100 | decide (u = 0) = true} = (((100 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    rw [Probability.PMF.toOuterMeasure_uniformOfFintype]
-    change ((Finset.univ.filter fun u : Fin 100 => decide (u = 0) = true).card : ℝ≥0∞) *
-      (Fintype.card (Fin 100) : ℝ≥0∞)⁻¹ = _
-    rw [hfilt, Finset.card_singleton, Fintype.card_fin, Nat.cast_one, one_mul,
-      ENNReal.coe_inv (by norm_num : (100 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat, Nat.cast_ofNat]
-  rw [TranslucentSet.falsePositiveProb, Game.succProbability_map_eq_toOuterMeasure]
-  dsimp only [fin100TranslucentSet]
-  rw [hmeas, ENNReal.toNNReal_coe]
+private lemma fin100_prob_eq_zero :
+    Game.succProbability ((PMF.uniformOfFintype (Fin 100)).map fun u => decide (u = 0)) =
+      (100 : ℝ≥0)⁻¹ := by
+  rw [Game.succProbability, Probability.PMF.map_decide_eq_apply_true,
+    PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toNNReal_inv,
+    ENNReal.toNNReal_natCast, Nat.cast_ofNat]
 
-/-- **Non-vacuity witness (CDNO at `n = 2`)**: on `fin100TranslucentSet` at `n = 2`, the 4-slot
-CDNO parity scheme has decryption error `≤ 1 / 25`, count-shift hybrid advantage `≤ 1 / 2 < 1`
-against every unbounded coercer `D`, and consistency-check advantage `≤ 1 / 2 < 1`. -/
-theorem fin100_cdno2_nonvacuity (b_real b_fake : Bool)
+-- Non-vacuity witness (CDNO at `n = 2` on `Fin 100` with singleton `S = {0}`): decryption error
+-- `≤ 1 / 25`, count-shift hybrid advantage `≤ 1 / 2`, and consistency-check advantage `≤ 1 / 2`.
+private example (b_real b_fake : Bool)
     (D : DeniabilityView Unit Bool (CDNOCoins 2 (Fin 100) Unit) (Fin 4 → Fin 100) → Game) :
     CorrectWithError (cdnoScheme fin100TranslucentSet 2) (1 / 25) ∧
       Game.advantage
         (deniabilityRealGame (cdnoScheme fin100TranslucentSet 2) b_fake D)
-        (cdnoHybridGame fin100TranslucentSet 2 b_real b_fake D) < 1 ∧
+        (cdnoHybridGame fin100TranslucentSet 2 b_real b_fake D) ≤ (2 : ℝ≥0)⁻¹ ∧
       Game.advantage
         (deniabilityRealGame (cdnoScheme fin100TranslucentSet 2) b_fake
           (consistencyCheck (cdnoScheme fin100TranslucentSet 2)))
         (deniabilityFakeGame (cdnoScheme fin100TranslucentSet 2) b_real b_fake
-          (consistencyCheck (cdnoScheme fin100TranslucentSet 2))) < 1 := by
-  have hlt : ((2 : ℕ) : ℝ≥0)⁻¹ < 1 := by norm_num
+          (consistencyCheck (cdnoScheme fin100TranslucentSet 2))) ≤ (2 : ℝ≥0)⁻¹ := by
   have hcorr : CorrectWithError (cdnoScheme fin100TranslucentSet 2) (1 / 25) := by
     have hval : (2 * 2 : ℝ≥0) * (100 : ℝ≥0)⁻¹ = 1 / 25 := by norm_num
     simpa only [Nat.cast_ofNat, hval] using
       cdnoScheme_correctWithError fin100TranslucentSet 2 (δ := (100 : ℝ≥0)⁻¹)
-        fun kp _ => le_of_eq (fin100TranslucentSet_falsePositiveProb kp)
+        fun _ _ => le_of_eq fin100_prob_eq_zero
   exact ⟨hcorr,
-    lt_of_le_of_lt (cdnoScheme_hybrid_advantage_le fin100TranslucentSet 2 b_real b_fake D) hlt,
-    lt_of_le_of_lt (cdnoScheme_consistencyCheck_advantage_le fin100TranslucentSet 2 b_real b_fake)
-      hlt⟩
+    by simpa only [Nat.cast_ofNat] using
+      cdnoScheme_hybrid_advantage_le fin100TranslucentSet 2 b_real b_fake D,
+    by simpa only [Nat.cast_ofNat] using
+      cdnoScheme_consistencyCheck_advantage_le fin100TranslucentSet 2 b_real b_fake⟩
+
+-- Negative witness (`decryptionErrorGame`): a scheme that always decrypts to `false` fails
+-- decryption on `true` with exact probability `1`.
+private example :
+    let S : SenderDeniableScheme Unit Unit Bool Unit Unit :=
+      ⟨PMF.pure ⟨(), ()⟩, fun _ => PMF.pure (), fun _ _ _ => (), fun _ _ => false,
+        fun _ _ _ _ _ => PMF.pure ()⟩
+    decryptionErrorGame S ⟨(), ()⟩ true = PMF.pure true := by
+  simp [decryptionErrorGame]
+
+-- Negative witness (`translucentChallengeGame`): testing `u = 0` distinguishes
+-- `fin100TranslucentSet` samples from uniform elements of `Fin 100` with advantage `99 / 100`.
+private example :
+    let T : Unit → Fin 100 → Game := fun _ u => PMF.pure (decide (u = 0))
+    Game.advantage (translucentChallengeGame fin100TranslucentSet false T)
+      (translucentChallengeGame fin100TranslucentSet true T) = 99 / 100 := by
+  have htrue : translucentChallengeGame fin100TranslucentSet true
+      (fun _ u => PMF.pure (decide (u = 0))) = PMF.pure true := by
+    simp [translucentChallengeGame, fin100TranslucentSet, TranslucentSet.sampleSDist,
+      Function.comp_def, PMF.bind_const]
+  have hfalse : translucentChallengeGame fin100TranslucentSet false
+      (fun _ u => PMF.pure (decide (u = 0))) =
+      (PMF.uniformOfFintype (Fin 100)).map fun u => decide (u = 0) := by
+    simp only [translucentChallengeGame, fin100TranslucentSet, Bool.false_eq_true, ↓reduceIte,
+      PMF.pure_bind]
+    exact PMF.bind_pure_comp (fun u : Fin 100 => decide (u = 0)) _
+  have hpTrue : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+  dsimp only
+  rw [htrue, hfalse, ← NNReal.coe_inj, Game.coe_advantage, fin100_prob_eq_zero, hpTrue]
+  norm_num
+
+-- Negative witness (`cdnoHybridGame`, tightness at `n = 1`): checking whether the first permuted
+-- slot equals `0` separates `deniabilityRealGame` from `cdnoHybridGame` with advantage `99 / 100`.
+private example :
+    let D : DeniabilityView Unit Bool (CDNOCoins 1 (Fin 100) Unit) (Fin 2 → Fin 100) → Game :=
+      fun v => PMF.pure (decide (v.ct (v.coins.perm 0) = 0))
+    Game.advantage (deniabilityRealGame (cdnoScheme fin100TranslucentSet 1) true D)
+      (cdnoHybridGame fin100TranslucentSet 1 false true D) = 99 / 100 := by
+  let D : DeniabilityView Unit Bool (CDNOCoins 1 (Fin 100) Unit) (Fin 2 → Fin 100) → Game :=
+    fun v => PMF.pure (decide (v.ct (v.coins.perm 0) = 0))
+  have hreal : deniabilityRealGame (cdnoScheme fin100TranslucentSet 1) true D = PMF.pure true := by
+    rw [deniabilityRealGame, deniabilityRealView, cdnoScheme]
+    simp only [fin100TranslucentSet, pmf_norm, D]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => ?_
+    simp [cdnoEnc, cdnoSlotCount_true]
+  have hhyb : cdnoHybridGame fin100TranslucentSet 1 false true D =
+      (PMF.uniformOfFintype (Fin 100)).map fun u => decide (u = 0) := by
+    rw [cdnoHybridGame_false_true_eq]
+    simp only [fin100TranslucentSet, PMF.pure_bind]
+    refine (congrArg (PMF.bind _) (funext fun j => ?_)).trans (PMF.bind_const _ _)
+    have hj0 : ¬ 0 < j.val := by omega
+    simp only [hj0, ↓reduceDIte, cdnoZeroFallback, D, cdnoEnc, cdnoSlotCount_false,
+      Nat.mul_zero, Nat.not_lt_zero, ↓reduceIte, PMF.bind_const]
+    have hperm (π : Equiv.Perm (Fin (2 * 1))) :
+        ((PMF.uniformOfFintype (Fin (2 * 1) → Fin 100)).bind fun u =>
+          PMF.pure (decide (u (π 0) = 0))) =
+        (PMF.uniformOfFintype (Fin 100)).map fun u => decide (u = 0) := by
+      change (PMF.uniformOfFintype (Fin (2 * 1) → Fin 100)).bind
+        (PMF.pure ∘ fun u => decide (u (π 0) = 0)) = _
+      have heval := Probability.PMF.uniformOfFintype_pi_map_eval
+        (ι := Fin (2 * 1)) (π := fun _ => Fin 100) (π 0)
+      rw [PMF.bind_pure_comp, ← heval, PMF.map_comp]
+      rfl
+    simp only [hperm, PMF.bind_const]
+  have hpTrue : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+  dsimp only
+  rw [hreal, hhyb, ← NNReal.coe_inj, Game.coe_advantage, fin100_prob_eq_zero, hpTrue]
+  norm_num
 
 end ConcreteWitnesses
 
