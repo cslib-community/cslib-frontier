@@ -586,62 +586,66 @@ dyadic exponents `k i` (`i < j → k i < k j`) and every `i ∈ S` satisfies
 Used by both the online parallel black pebbling lower bound (`romix_pebblingCMC_ge_goodSteps`)
 and the parallel random oracle lower bound (`romix_prom_evalGame_prob_le`). -/
 theorem geometric_doubling_sum_le {ι : Type*} [LinearOrder ι] (S : Finset ι)
-    (k : ι → ℕ) {A c M : ℝ} (hA : 0 ≤ A) (hc : 0 < c) (hM : 0 ≤ M)
+    (k : ι → ℕ) {A c M : ℝ} (hc : 0 < c) (hM : 0 ≤ M)
     (hmono : ∀ i ∈ S, ∀ j ∈ S, i < j → k i < k j)
     (hbound : ∀ i ∈ S, A / (c * (2 : ℝ) ^ (k i)) ≤ M) :
     ∑ i ∈ S, A / (c * (2 : ℝ) ^ (k i)) ≤ 2 * M := by
   classical
-  by_cases hne : S.Nonempty
-  · let i₀ : ι := S.min' hne
-    have hi₀ : i₀ ∈ S := S.min'_mem hne
-    have hk_le : ∀ i ∈ S, k i₀ ≤ k i := fun i hi => by
-      rcases eq_or_lt_of_le (S.min'_le i hi) with heq | hlt
-      · exact heq ▸ le_rfl
-      · exact (hmono i₀ hi₀ i hi hlt).le
-    have hk_inj : Set.InjOn (fun i => k i - k i₀) (S : Set ι) := by
-      intro a ha b hb hab
-      dsimp only at hab
-      rcases lt_trichotomy a b with hlt | rfl | hgt
-      · have := hmono a ha b hb hlt
-        have := hk_le a ha
-        have := hk_le b hb
-        omega
-      · rfl
-      · have := hmono b hb a ha hgt
-        have := hk_le a ha
-        have := hk_le b hb
-        omega
-    let mMax : ℕ := (S.image fun i => k i - k i₀).sup id + 1
-    have hsub_range : S.image (fun i => k i - k i₀) ⊆ Finset.range mMax := fun x hx =>
-      Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup (f := id) hx))
-    have hfactor : ∀ i ∈ S,
-        A / (c * (2 : ℝ) ^ (k i)) =
-          (A / (c * (2 : ℝ) ^ (k i₀))) * ((1 / 2 : ℝ) ^ (k i - k i₀)) := fun i hi => by
-      have hadd : k i = k i₀ + (k i - k i₀) := (Nat.add_sub_cancel' (hk_le i hi)).symm
-      conv_lhs => rw [hadd, pow_add]
-      field_simp
-      rw [mul_assoc, ← mul_pow]
-      norm_num
-    have hgeom : ∑ m ∈ Finset.range mMax, (1 / 2 : ℝ) ^ m ≤ 2 := by
-      rw [geom_sum_eq (by norm_num)]
-      have hpow : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ mMax := by positivity
-      have hrew : ((1 / 2 : ℝ) ^ mMax - 1) / (1 / 2 - 1) = 2 - 2 * (1 / 2 : ℝ) ^ mMax := by ring
+  by_cases hA : 0 ≤ A
+  · by_cases hne : S.Nonempty
+    · let i₀ : ι := S.min' hne
+      have hi₀ : i₀ ∈ S := S.min'_mem hne
+      have hk_le : ∀ i ∈ S, k i₀ ≤ k i := fun i hi => by
+        rcases eq_or_lt_of_le (S.min'_le i hi) with heq | hlt
+        · exact heq ▸ le_rfl
+        · exact (hmono i₀ hi₀ i hi hlt).le
+      have hk_inj : Set.InjOn (fun i => k i - k i₀) (S : Set ι) := by
+        intro a ha b hb hab
+        dsimp only at hab
+        rcases lt_trichotomy a b with hlt | rfl | hgt
+        · have := hmono a ha b hb hlt
+          have := hk_le a ha
+          have := hk_le b hb
+          omega
+        · rfl
+        · have := hmono b hb a ha hgt
+          have := hk_le a ha
+          have := hk_le b hb
+          omega
+      let mMax : ℕ := (S.image fun i => k i - k i₀).sup id + 1
+      have hsub_range : S.image (fun i => k i - k i₀) ⊆ Finset.range mMax := fun x hx =>
+        Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup (f := id) hx))
+      have hfactor : ∀ i ∈ S,
+          A / (c * (2 : ℝ) ^ (k i)) =
+            (A / (c * (2 : ℝ) ^ (k i₀))) * ((1 / 2 : ℝ) ^ (k i - k i₀)) := fun i hi => by
+        have hadd : k i = k i₀ + (k i - k i₀) := (Nat.add_sub_cancel' (hk_le i hi)).symm
+        conv_lhs => rw [hadd, pow_add]
+        field_simp
+        rw [mul_assoc, ← mul_pow]
+        norm_num
+      have hgeom : ∑ m ∈ Finset.range mMax, (1 / 2 : ℝ) ^ m ≤ 2 := by
+        rw [geom_sum_eq (by norm_num)]
+        have hpow : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ mMax := by positivity
+        have hrew : ((1 / 2 : ℝ) ^ mMax - 1) / (1 / 2 - 1) = 2 - 2 * (1 / 2 : ℝ) ^ mMax := by ring
+        linarith
+      have hsum_img :
+          ∑ i ∈ S, (1 / 2 : ℝ) ^ (k i - k i₀) ≤ ∑ m ∈ Finset.range mMax, (1 / 2 : ℝ) ^ m := by
+        rw [← Finset.sum_image hk_inj]
+        exact Finset.sum_le_sum_of_subset_of_nonneg hsub_range fun _ _ _ => by positivity
+      calc ∑ i ∈ S, A / (c * (2 : ℝ) ^ (k i))
+          = ∑ i ∈ S, (A / (c * (2 : ℝ) ^ (k i₀))) * ((1 / 2 : ℝ) ^ (k i - k i₀)) :=
+              Finset.sum_congr rfl hfactor
+        _ = (A / (c * (2 : ℝ) ^ (k i₀))) * ∑ i ∈ S, (1 / 2 : ℝ) ^ (k i - k i₀) :=
+              (Finset.mul_sum _ _ _).symm
+        _ ≤ (A / (c * (2 : ℝ) ^ (k i₀))) * 2 := by
+              gcongr
+              exact hsum_img.trans hgeom
+        _ ≤ M * 2 := by gcongr; exact hbound i₀ hi₀
+        _ = 2 * M := mul_comm _ _
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.sum_empty]
       linarith
-    have hsum_img :
-        ∑ i ∈ S, (1 / 2 : ℝ) ^ (k i - k i₀) ≤ ∑ m ∈ Finset.range mMax, (1 / 2 : ℝ) ^ m := by
-      rw [← Finset.sum_image hk_inj]
-      exact Finset.sum_le_sum_of_subset_of_nonneg hsub_range fun _ _ _ => by positivity
-    calc ∑ i ∈ S, A / (c * (2 : ℝ) ^ (k i))
-        = ∑ i ∈ S, (A / (c * (2 : ℝ) ^ (k i₀))) * ((1 / 2 : ℝ) ^ (k i - k i₀)) :=
-            Finset.sum_congr rfl hfactor
-      _ = (A / (c * (2 : ℝ) ^ (k i₀))) * ∑ i ∈ S, (1 / 2 : ℝ) ^ (k i - k i₀) :=
-            (Finset.mul_sum _ _ _).symm
-      _ ≤ (A / (c * (2 : ℝ) ^ (k i₀))) * 2 := by
-            gcongr
-            exact hsum_img.trans hgeom
-      _ ≤ M * 2 := by gcongr; exact hbound i₀ hi₀
-      _ = 2 * M := mul_comm _ _
-  · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.sum_empty]
+  · have hle0 : ∑ i ∈ S, A / (c * (2 : ℝ) ^ (k i)) ≤ 0 :=
+      Finset.sum_nonpos fun i _ => div_nonpos_of_nonpos_of_nonneg (le_of_not_ge hA) (by positivity)
     linarith
 
 end GeometricDoubling
@@ -983,7 +987,7 @@ private theorem cmc_ge_backward_goodSteps {N : ℕ} (hN : 1 ≤ N) {c : Fin N �
       ∑ i ∈ Gbw.filter (fun i => r ∈ W i), (N : ℝ) / (12 * (2 : ℝ) ^ (k i)) ≤
         2 * ((pebbleConfig P r).card : ℝ) := fun r _ => by
     refine geometric_doubling_sum_le (Gbw.filter fun i => r ∈ W i) k
-      (Nat.cast_nonneg N) (by norm_num) (Nat.cast_nonneg _) ?_ ?_
+      (by norm_num) (Nat.cast_nonneg _) ?_ ?_
     · intro i hi j hj hij
       obtain ⟨hi1, hri⟩ := Finset.mem_filter.mp hi
       obtain ⟨_, hrj⟩ := Finset.mem_filter.mp hj
@@ -1334,7 +1338,7 @@ private theorem prefix_martingale_step_le {N : ℕ} {α : Type*} [Fintype α] [N
 fiber, the exponential moment satisfies
 `∑ y : Fin N → α, (1 / 2) ^ |{i | Good y i}| ≤ (1 - p / 2) ^ N * |Fin N → α|`. -/
 theorem prefix_martingale_half_sum_le {N : ℕ} {α : Type*} [Fintype α] [Nonempty α]
-    (Good : (Fin N → α) → Fin N → Prop) {p : ℝ} (hp : p ≤ 2)
+    (Good : (Fin N → α) → Fin N → Prop) {p : ℝ}
     (hcausal : ∀ (y₁ y₂ : Fin N → α) (i j : Fin N),
       j < i → (∀ l : Fin N, l < i → y₁ l = y₂ l) → (Good y₁ j ↔ Good y₂ j))
     (hfiber : ∀ (i : Fin N) (y : Fin N → α),
@@ -1345,6 +1349,15 @@ theorem prefix_martingale_half_sum_le {N : ℕ} {α : Type*} [Fintype α] [Nonem
     ∑ y : Fin N → α, (1 / 2 : ℝ) ^ (Finset.univ.filter fun i : Fin N => Good y i).card ≤
       (1 - p / 2) ^ N * (Fintype.card (Fin N → α) : ℝ) := by
   classical
+  rcases Nat.eq_zero_or_pos N with rfl | hN
+  · simp
+  have hp : p ≤ 2 := by
+    have h0 := hfiber ⟨0, hN⟩ (fun _ => Classical.arbitrary α)
+    have hle : ((Finset.univ.filter fun x : α =>
+        Good (Function.update (fun _ => Classical.arbitrary α) ⟨0, hN⟩ x) ⟨0, hN⟩).card : ℝ) ≤
+        (Fintype.card α : ℝ) := Nat.cast_le.mpr (Finset.card_le_univ _)
+    have hpos : (0 : ℝ) < (Fintype.card α : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+    nlinarith
   suffices ∀ m ≤ N,
       ∑ y : Fin N → α,
           (1 / 2 : ℝ) ^ (Finset.univ.filter fun i : Fin N => i.val < m ∧ Good y i).card ≤
@@ -1419,7 +1432,7 @@ theorem prob_lowCMC_onlineROMix_le {N : ℕ} {hN : 1 ≤ N} (P : OnlineROMixPebb
           (1 / 2 : ℝ) ^ (Finset.univ.filter fun i : Fin N => IsGoodStep (P.run c) c i).card ≤
         (3 / 4 : ℝ) ^ N * (Fintype.card (Fin N → Fin N) : ℝ) := by
     have h := prefix_martingale_half_sum_le (p := 1 / 2)
-      (fun c i => IsGoodStep (P.run c) c i) (by norm_num)
+      (fun c i => IsGoodStep (P.run c) c i)
       (fun c₁ c₂ i j hji hag => online_isGoodStep_eq_of_lt P hji hag)
       (fun i c => by
         rw [Fintype.card_fin]

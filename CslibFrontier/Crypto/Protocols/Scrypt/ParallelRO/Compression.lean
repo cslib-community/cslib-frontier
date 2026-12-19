@@ -1397,12 +1397,12 @@ private theorem combAdv_succeeds_of_allGood {N w : ℕ} (hN : 1 ≤ N)
     rfl
 
 /-- Under `IsUniformIndex idx`, every bucket `v : Fin N` has exact fiber size `2 ^ w / N`. -/
-theorem card_fiber_of_isUniformIndex {N w : ℕ} (hN : 1 ≤ N) {idx : Cslib.BitString w → Fin N}
+theorem card_fiber_of_isUniformIndex {N w : ℕ} {idx : Cslib.BitString w → Fin N}
     (hidx : IsUniformIndex idx) (v : Fin N) :
     (Finset.univ.filter fun y : Cslib.BitString w => idx y = v).card = 2 ^ w / N := by
   have h0 := hidx v
   have hmul : N * (2 ^ w / N) = 2 ^ w := Nat.mul_div_cancel' ⟨_, h0.symm⟩
-  have hNpos : 0 < N := by omega
+  have hNpos : 0 < N := v.pos
   nlinarith
 
 /-- Product-filter counting by the first coordinate. -/
@@ -1508,7 +1508,7 @@ private theorem card_goodFillForS_pairs_ge {N w : ℕ} (hN : 1 ≤ N)
   rw [hprod, show (4 : ℕ) ^ S.card = ∏ _ : S, 4 by simp,
     show (2 ^ w / N) ^ S.card = ∏ _ : S, (2 ^ w / N) by simp, ← Finset.prod_mul_distrib]
   refine Finset.prod_le_prod fun v _ => ?_
-  simpa [FastAt, card_fiber_of_isUniformIndex hN hidx] using hfast v.property
+  simpa [FastAt, card_fiber_of_isUniformIndex hidx] using hfast v.property
 
 /-- Fixed-witness-table compression bound for `GoodFillForS`: for any fixed separated set `S` and
 bucket witness table `Y`, the number of fill oracles satisfying `GoodFillForS` and simultaneously
@@ -1622,7 +1622,7 @@ private theorem card_badCompressAt_fixedS_le {N w : ℕ} (hN : 1 ≤ N)
     nlinarith
   have hVY_card : Fintype.card ValidY = (2 ^ w / N) ^ t := by
     rw [Fintype.card_pi]
-    simp [Fintype.card_subtype, card_fiber_of_isUniformIndex hN hidx, t]
+    simp [Fintype.card_subtype, card_fiber_of_isUniformIndex hidx, t]
   have hlow : GoodH.card * (2 ^ w / N) ^ t ≤ 4 ^ t * Pairs.card :=
     card_goodFillForS_pairs_ge hN hidx A r i Δ H_mix S
   have hup : Pairs.card * (2 ^ w) ^ t ≤

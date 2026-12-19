@@ -191,16 +191,28 @@ end RFC7914IndexBridge
 
 section ConcreteCorollaries
 
+private theorem one_le_r_of_bounds {r k q b h r_sec : ℕ}
+    (hb : 4 * (2 ^ k) ^ 2 * (q + 1) * (2 ^ k * q + 1) ^ 2 ≤ 2 ^ b)
+    (hw : h + r_sec + b ≤ 1024 * r) : 1 ≤ r := by
+  have h1 : 1 ≤ (2 ^ k) ^ 2 := Nat.one_le_pow _ _ Nat.one_le_two_pow
+  have h2 : 1 ≤ (q + 1) * (2 ^ k * q + 1) ^ 2 :=
+    Nat.mul_pos (Nat.succ_pos q) (Nat.pow_pos (Nat.succ_pos _))
+  have h4 : 4 ≤ 2 ^ b := by nlinarith
+  have hb_pos : 1 ≤ b := by
+    by_contra hb0
+    simp [Nat.eq_zero_of_not_pos hb0] at h4
+  omega
+
 /-- **Concrete RFC 7914 `ROMix` Deterministic `pROM` Lower Bound**: in the domain-separated
 `ROMixOracle` model (independent fill-chain oracle with random seed `V[0] = H.fill (0, ![])` and
-step-tagged mixing oracle `H.mix`), for block-size parameter `r ≥ 1` (`w = 1024 * r` bits), cost
+step-tagged mixing oracle `H.mix`), for block-size parameter `r` (`w = 1024 * r` bits), cost
 parameter `N = 2 ^ k` (`k ≤ 512`), and RFC 7914's exact `integerify` index extractor
 `rfc7914Index r k`, every deterministic `pROM` adversary `A` (with fixed round count and fixed
 non-adaptive per-round state schedule `stateBits`) satisfying `640 * A.cumulativeState < h * N²`
 succeeds with probability at most
 `(9 / 10) ^ N + (A.rounds + 1) * (N * (N + 1) * q + 1) / 2 ^ r_sec`. -/
-theorem rfc7914_romix_prom_evalGame_prob_le {r k : ℕ} (hr : 1 ≤ r) (hk : k ≤ 512)
-    (A : ROMixParallelROAdversary (2 ^ k) (1024 * r)) {q b h r_sec : ℕ} (hh : 1 ≤ h)
+theorem rfc7914_romix_prom_evalGame_prob_le {r k : ℕ} (hk : k ≤ 512)
+    (A : ROMixParallelROAdversary (2 ^ k) (1024 * r)) {q b h r_sec : ℕ}
     (hq : A.IsQueryBounded q)
     (hb : 4 * (2 ^ k) ^ 2 * (q + 1) * (2 ^ k * q + 1) ^ 2 ≤ 2 ^ b)
     (hw : h + r_sec + b ≤ 1024 * r)
@@ -209,16 +221,16 @@ theorem rfc7914_romix_prom_evalGame_prob_le {r k : ℕ} (hr : 1 ≤ r) (hk : k �
       (9 / 10 : ℝ) ^ (2 ^ k) +
         ((A.rounds + 1 : ℕ) * (2 ^ k * (2 ^ k + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
   simpa using romix_prom_evalGame_prob_le Nat.one_le_two_pow
-    (isUniformIndex_rfc7914Index r k hr hk) A hh hq hb hw hcmc
+    (isUniformIndex_rfc7914Index r k (one_le_r_of_bounds hb hw) hk) A hq hb hw hcmc
 
 /-- **Concrete RFC 7914 `ROMix` Randomized `pROM` Tail Bound**: in the domain-separated
 `ROMixOracle` model, averages `rfc7914_romix_prom_evalGame_prob_le` over any finite coin space `Ω`
 where each coin-fixed `R.adv ω` has fixed non-adaptive schedule `stateBits` and uniform per-coin
 bounds `rounds ≤ R_max` and `IsQueryBounded q`. -/
 theorem rfc7914_randomized_romix_prom_evalGame_prob_le {r k : ℕ} {Ω : Type} [Fintype Ω]
-    [Nonempty Ω] (hr : 1 ≤ r) (hk : k ≤ 512)
+    [Nonempty Ω] (hk : k ≤ 512)
     (R : RandomizedROMixParallelROAdversary (2 ^ k) (1024 * r) Ω)
-    {R_max q b h r_sec : ℕ} (hh : 1 ≤ h)
+    {R_max q b h r_sec : ℕ}
     (hrounds : ∀ ω : Ω, (R.adv ω).rounds ≤ R_max)
     (hq : ∀ ω : Ω, (R.adv ω).IsQueryBounded q)
     (hb : 4 * (2 ^ k) ^ 2 * (q + 1) * (2 ^ k * q + 1) ^ 2 ≤ 2 ^ b)
@@ -228,7 +240,7 @@ theorem rfc7914_randomized_romix_prom_evalGame_prob_le {r k : ℕ} {Ω : Type} [
       (9 / 10 : ℝ) ^ (2 ^ k) +
         ((R_max + 1 : ℕ) * (2 ^ k * (2 ^ k + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
   simpa using randomized_romix_prom_evalGame_prob_le Nat.one_le_two_pow
-    (isUniformIndex_rfc7914Index r k hr hk) R hh hrounds hq hb hw hcmc
+    (isUniformIndex_rfc7914Index r k (one_le_r_of_bounds hb hw) hk) R hrounds hq hb hw hcmc
 
 /-- **Concrete RFC 7914 `ROMix` Expected Cumulative Memory Complexity Lower Bound
 (`Ω(ε · h · N²)`)**: in the domain-separated `ROMixOracle` model, any randomized `pROM` adversary
@@ -237,9 +249,9 @@ theorem rfc7914_randomized_romix_prom_evalGame_prob_le {r k : ℕ} {Ω : Type} [
 (with error budget at most `ε / 2`) incurs expected cumulative state at least `ε * h * N² / 1280`
 bits. -/
 theorem rfc7914_randomized_romix_prom_expected_cmc_ge {r k : ℕ} {Ω : Type} [Fintype Ω]
-    [Nonempty Ω] (hr : 1 ≤ r) (hk : k ≤ 512)
+    [Nonempty Ω] (hk : k ≤ 512)
     (R : RandomizedROMixParallelROAdversary (2 ^ k) (1024 * r) Ω)
-    {R_max q b h r_sec : ℕ} (hh : 1 ≤ h)
+    {R_max q b h r_sec : ℕ}
     (hrounds : ∀ ω : Ω, (R.adv ω).rounds ≤ R_max)
     (hq : ∀ ω : Ω, (R.adv ω).IsQueryBounded q)
     (hb : 4 * (2 ^ k) ^ 2 * (q + 1) * (2 ^ k * q + 1) ^ 2 ≤ 2 ^ b)
@@ -250,7 +262,8 @@ theorem rfc7914_randomized_romix_prom_expected_cmc_ge {r k : ℕ} {Ω : Type} [F
     (hwin : ε ≤ Pr[randomizedRomixEvalGame Nat.one_le_two_pow (rfc7914Index r k) R]) :
     ε * (h : ℝ) * ((2 ^ k : ℕ) : ℝ) ^ 2 / 1280 ≤ R.expectedCumulativeState :=
   randomized_romix_prom_expected_cmc_ge Nat.one_le_two_pow
-    (isUniformIndex_rfc7914Index r k hr hk) R hh hrounds hq hb hw (by simpa using herr) hwin
+    (isUniformIndex_rfc7914Index r k (one_le_r_of_bounds hb hw) hk) R hrounds hq hb hw
+    (by simpa using herr) hwin
 
 /-- **Matching Honest Upper Bound for RFC 7914 `ROMix`**: in the domain-separated `ROMixOracle`
 model, the honest fixed-schedule evaluator achieves success probability `1`, query count

@@ -22,11 +22,10 @@ This test suite verifies:
 2. **Negative and algebraic checks:** parameter validation (`ValidScryptParams`), tamper sensitivity
    under password, salt, and cost-factor mutations, PBKDF2 prefix consistency, and `Salsa20`
    double-round invertibility on the Section 8 state.
-3. **Concrete pebbling and `pROM` non-vacuity witnesses:** exact small-`N` `honestROMixPebbling`
-   CMC evaluation and a concrete RFC 7914 (`r = 1`, `N = 64`, `w = 1024`, `q = 65536`, `h = 887`)
-   instantiation of `rfc7914_romix_prom_evalGame_prob_le` and
-   `rfc7914_randomized_romix_prom_expected_cmc_ge` whose security bound evaluates strictly below
-   `1 / 500`.
+3. **Concrete `pROM` non-vacuity witnesses:** concrete RFC 7914 (`r = 1`, `N = 64`, `w = 1024`,
+   `q = 65536`, `h = 887`) instantiations of `rfc7914_romix_prom_evalGame_prob_le`,
+   `rfc7914_randomized_romix_prom_expected_cmc_ge`, and `rfc7914_romix_honest_upper_bound` whose
+   security bound evaluates strictly below `1 / 500`.
 -/
 
 -- This test module checks the exported Scrypt API and exports no test fixtures.
@@ -155,8 +154,8 @@ example (A : ROMixParallelROAdversary (2 ^ 6) (1024 * 1))
     (hcmc : 640 * A.cumulativeState < 887 * (2 ^ 6) ^ 2) :
     Pr[romixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6) A] <
       1 / 500 := by
-  have hbound := rfc7914_romix_prom_evalGame_prob_le (r := 1) (k := 6) (by decide) (by decide) A
-    (q := 65536) (b := 77) (h := 887) (r_sec := 60) (by decide) hq (by norm_num) (by decide) hcmc
+  have hbound := rfc7914_romix_prom_evalGame_prob_le (r := 1) (k := 6) (by decide) A
+    (q := 65536) (b := 77) (h := 887) (r_sec := 60) hq (by norm_num) (by decide) hcmc
   have hR : ((A.rounds + 1 : ℕ) : ℝ) ≤ (65537 : ℝ) := by
     exact_mod_cast Nat.add_le_add_right hrounds 1
   have hstep :
@@ -183,9 +182,9 @@ example {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (1400 : ℝ) ≤ R.expectedCumulativeState ∧
       (honestROMixPROMAdversary Nat.one_le_two_pow
         (rfc7914Index 1 6)).cumulativeState ≤ 8586240 := by
-  have hlow := rfc7914_randomized_romix_prom_expected_cmc_ge (r := 1) (k := 6) (by decide)
-    (by decide) R (R_max := 65536) (q := 65536) (b := 77) (h := 887) (r_sec := 60)
-    (by decide) hrounds hq (by norm_num) (by decide) (ε := 1 / 2) (by norm_num) hwin
+  have hlow := rfc7914_randomized_romix_prom_expected_cmc_ge (r := 1) (k := 6) (by decide) R
+    (R_max := 65536) (q := 65536) (b := 77) (h := 887) (r_sec := 60) hrounds hq (by norm_num)
+    (by decide) (ε := 1 / 2) (by norm_num) hwin
   have hhon := (rfc7914_romix_honest_upper_bound (r := 1) (k := 6)).2.2
   refine ⟨?_, ?_⟩
   · have h1400 : (1400 : ℝ) ≤ (1 / 2 : ℝ) * (887 : ℝ) * ((2 ^ 6 : ℕ) : ℝ) ^ 2 / 1280 := by norm_num

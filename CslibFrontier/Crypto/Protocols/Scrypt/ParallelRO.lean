@@ -434,7 +434,7 @@ private theorem card_nonSolvable_ge {N w : ℕ} (hN : 1 ≤ N) {idx : Cslib.BitS
                 idx x = v ∧ SolvableWithin A hN idx H_base i r Δ x) ⊆
               Finset.univ.filter fun x => idx x = v from fun x hx =>
                 Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hx).2.1⟩)
-            rw [card_fiber_of_isUniformIndex hN hidx v] at hsub; omega
+            rw [card_fiber_of_isUniformIndex hidx v] at hsub; omega
         _ = F.card * (4 * M) := by simp
     have hNF_le : ∑ v ∈ Finset.univ.filter (· ∉ F),
         4 * (Finset.univ.filter fun x : Cslib.BitString w =>
@@ -443,7 +443,7 @@ private theorem card_nonSolvable_ge {N w : ℕ} (hN : 1 ≤ N) {idx : Cslib.BitS
             have hv_not : v ∉ F := (Finset.mem_filter.mp hv).2
             have hlt : 4 * (Finset.univ.filter fun x : Cslib.BitString w =>
                 idx x = v ∧ SolvableWithin A hN idx H_base i r Δ x).card < M := by
-              have hfib := card_fiber_of_isUniformIndex hN hidx v
+              have hfib := card_fiber_of_isUniformIndex hidx v
               simpa [F, FastAt, hfib] using hv_not
             omega
         _ = (Finset.univ.filter (· ∉ F)).card * M := by simp
@@ -488,7 +488,7 @@ private theorem prob_lowGoodSteps_fixedPrefix_le {N w : ℕ} (hN : 1 ≤ N)
   classical
   let mkS (y : Fin N → Cslib.BitString w) : ReparamSample N w := ⟨fill, bg, Fin.snoc y yLast⟩
   have hmart := prefix_martingale_half_sum_le (p := (3 / 8 : ℝ))
-    (fun y i => StepGood A hN idx (mkS y) i) (by norm_num)
+    (fun y i => StepGood A hN idx (mkS y) i)
     (fun y₁ y₂ i j hji hag => by
       have hbase : prefixBaseOracle hN idx (mkS y₁) j = prefixBaseOracle hN idx (mkS y₂) j :=
         prefixBaseOracle_congr hN idx j rfl rfl fun t ht => by
@@ -938,7 +938,7 @@ private theorem cmc_ge_backward_goodSteps_prom {N w : ℕ} (hN : 1 ≤ N)
         2 * (stAt r : ℝ) := fun r hr => by
     have hr_le : r ≤ A.rounds := (Finset.mem_Icc.mp hr).2
     refine geometric_doubling_sum_le (Gbw.filter fun i => r ∈ W i) k
-      (Nat.cast_nonneg _) (by norm_num) (Nat.cast_nonneg _) ?_ ?_
+      (by norm_num) (Nat.cast_nonneg _) ?_ ?_
     · intro i hi j hj hij
       obtain ⟨hi1, hri⟩ := Finset.mem_filter.mp hi
       obtain ⟨_, hrj⟩ := Finset.mem_filter.mp hj
@@ -1012,7 +1012,7 @@ state schedule `A.stateBits` making at most `q` total queries with cumulative st
 `(9 / 10) ^ N + (A.rounds + 1) * (N * (N + 1) * q + 1) / 2 ^ r_sec`. -/
 theorem romix_prom_evalGame_prob_le {N w : ℕ} (hN : 1 ≤ N)
     {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
-    (A : ROMixParallelROAdversary N w) {q b h r_sec : ℕ} (hh : 1 ≤ h)
+    (A : ROMixParallelROAdversary N w) {q b h r_sec : ℕ}
     (hq : A.IsQueryBounded q)
     (hb : 4 * N ^ 2 * (q + 1) * (N * q + 1) ^ 2 ≤ 2 ^ b)
     (hw : h + r_sec + b ≤ w)
@@ -1021,6 +1021,9 @@ theorem romix_prom_evalGame_prob_le {N w : ℕ} (hN : 1 ≤ N)
       (9 / 10 : ℝ) ^ N +
         ((A.rounds + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
   classical
+  have hh : 1 ≤ h := by
+    by_contra h0
+    simp [Nat.eq_zero_of_not_pos h0] at hcmc
   rw [romixEvalGame_prob_eq, ← prob_reparamOracle_eq hN idx (A.succeeds hN idx)]
   let GoodS := Finset.univ.filter fun s : ReparamSample N w =>
     A.succeeds hN idx (reparamOracle hN idx s)
@@ -1139,7 +1142,7 @@ and coin-fixed adversaries `R.adv ω` having fixed non-adaptive `stateBits` sche
 per-coin bounds `R_max` on rounds and `q` on total queries. -/
 theorem randomized_romix_prom_evalGame_prob_le {N w : ℕ} {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (hN : 1 ≤ N) {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
-    (R : RandomizedROMixParallelROAdversary N w Ω) {R_max q b h r_sec : ℕ} (hh : 1 ≤ h)
+    (R : RandomizedROMixParallelROAdversary N w Ω) {R_max q b h r_sec : ℕ}
     (hrounds : ∀ ω : Ω, (R.adv ω).rounds ≤ R_max)
     (hq : ∀ ω : Ω, (R.adv ω).IsQueryBounded q)
     (hb : 4 * N ^ 2 * (q + 1) * (N * q + 1) ^ 2 ≤ 2 ^ b)
@@ -1154,7 +1157,7 @@ theorem randomized_romix_prom_evalGame_prob_le {N w : ℕ} {Ω : Type} [Fintype 
       ≤ ∑ _ : Ω, ((9 / 10 : ℝ) ^ N +
           ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec) := by
         refine Finset.sum_le_sum fun ω _ => ?_
-        have hω := romix_prom_evalGame_prob_le hN hidx (R.adv ω) hh (hq ω) hb hw (hcmc ω)
+        have hω := romix_prom_evalGame_prob_le hN hidx (R.adv ω) (hq ω) hb hw (hcmc ω)
         have hr : (((R.adv ω).rounds + 1 : ℕ) : ℝ) ≤ ((R_max + 1 : ℕ) : ℝ) := by
           exact_mod_cast Nat.add_le_add_right (hrounds ω) 1
         have hstep : (((R.adv ω).rounds + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec ≤
@@ -1174,7 +1177,7 @@ with probability at least `ε` (where the error budget is at most `ε / 2`) incu
 state at least `ε * h * N² / 1280`. -/
 theorem randomized_romix_prom_expected_cmc_ge {N w : ℕ} {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (hN : 1 ≤ N) {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
-    (R : RandomizedROMixParallelROAdversary N w Ω) {R_max q b h r_sec : ℕ} (hh : 1 ≤ h)
+    (R : RandomizedROMixParallelROAdversary N w Ω) {R_max q b h r_sec : ℕ}
     (hrounds : ∀ ω : Ω, (R.adv ω).rounds ≤ R_max)
     (hq : ∀ ω : Ω, (R.adv ω).IsQueryBounded q)
     (hb : 4 * N ^ 2 * (q + 1) * (N * q + 1) ^ 2 ≤ 2 ^ b)
@@ -1208,7 +1211,7 @@ theorem randomized_romix_prom_expected_cmc_ge {N w : ℕ} {Ω : Type} [Fintype �
     calc _ ≤ ∑ _ ∈ Low, (ε / 2) := Finset.sum_le_sum fun ω hω => by
             have hlt : 640 * (R.adv ω).cumulativeState < h * N ^ 2 :=
               not_le.mp (Finset.mem_filter.mp hω).2
-            have hωb := romix_prom_evalGame_prob_le hN hidx (R.adv ω) hh (hq ω) hb hw hlt
+            have hωb := romix_prom_evalGame_prob_le hN hidx (R.adv ω) (hq ω) hb hw hlt
             have hr : (((R.adv ω).rounds + 1 : ℕ) : ℝ) ≤ ((R_max + 1 : ℕ) : ℝ) := by
               exact_mod_cast Nat.add_le_add_right (hrounds ω) 1
             have hstep :
