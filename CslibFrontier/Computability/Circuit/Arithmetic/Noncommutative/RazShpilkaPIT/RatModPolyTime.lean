@@ -33,9 +33,9 @@ certificates backing deterministic rational non-commutative PIT and equivalence 
   `natCast_cleared_eq_mul_ratToZMod`, `ratModNat`, `natCast_ratModNat`, and
   `ratModNat_polyTime`.
 * **Runtime-`p` modular basis reduction and layered/general PIT helpers**: `razShpilkaNatIsZero`,
-  `matMulNat`, `constClosureNat`, `generalLayerWidthsNat`, and `generalLayerWeightsNat`, operating
-  on unary integers `< max p 1` with `ComputableInPolyTime` certificates and exact `ZMod p`
-  correspondence.
+  `matMulNat`, `constClosureNat`, and `generalLayerWeightsNat`, operating on unary integers
+  `< max p 1` with `ComputableInPolyTime` certificates and exact `ZMod p` correspondence
+  (sharing `generalLayerWidthsNat` from `RazShpilkaPIT.LayeredPolyTime`).
 -/
 
 public section
@@ -1037,11 +1037,6 @@ private def constClosureStepNat (p m : ℕ) (C T : List (List ℕ)) (_ : ℕ) : 
 def constClosureNat (p m : ℕ) (C : List (List ℕ)) : List (List ℕ) :=
   (List.range m).foldl (constClosureStepNat p m C) (matZeroNat m)
 
-/-- Homogenized degree-`d` layer width schedule `[1, inner, …, inner, 1]` for general ABPs
-(for `d = 0`, returns `[1]`). -/
-def generalLayerWidthsNat (inner d : ℕ) : List ℕ :=
-  (List.range (d + 1)).map fun k => if (k == 0) || (k == d) then 1 else inner
-
 private def generalLayerMatNat (inner d k : ℕ) (stepM lastM : List (List ℕ)) :
     List (List ℕ) :=
   if d == 1 then [[(lastM.getD 0 []).getD (inner + 1) 0]]
@@ -1163,13 +1158,6 @@ theorem constClosureNat_entry_lt {p m : ℕ} [Fact p.Prime] (Cnat : List (List �
     constClosureStepNat, matAddNat, List.getD_map_range _ _ hi, List.getD_map_range _ _ hj]
   exact (Nat.mod_lt _ (by omega : 0 < max p 1)).trans_eq
     (Nat.max_eq_left (Fact.out : p.Prime).one_lt.le)
-
-/-- Entry lookup for `generalLayerWidthsNat`. -/
-theorem generalLayerWidthsNat_getD (inner d k : ℕ) (hk : k ≤ d) :
-    (generalLayerWidthsNat inner d).getD k 0 = if k = 0 ∨ k = d then 1 else inner := by
-  dsimp only [generalLayerWidthsNat]
-  rw [List.getD_map_range _ _ (Nat.lt_succ_of_le hk)]
-  simp
 
 /-- Entry lookup for `generalLayerWeightsNat`. -/
 theorem generalLayerWeightsNat_entry {n inner d k x l j : ℕ}
@@ -1313,15 +1301,6 @@ theorem constClosureNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p m : �
           fun y hy => ((hinv.2 r hr).2 y hy).trans hp_le
       nlinarith
   exact (hfold.comp ((hp.prod hm).prod hC |>.prod hm)).of_enc_eq fun _ => rfl
-
-/-- Polynomial-time computability of `generalLayerWidthsNat`. -/
-@[local fun_prop]
-theorem generalLayerWidthsNat_polyTime {α : Type} {encIn : α ↪ List Bool} {inner d : α → ℕ}
-    (hi : ComputableInPolyTime inner encIn encUnary)
-    (hd : ComputableInPolyTime d encIn encUnary) :
-    ComputableInPolyTime (fun z => generalLayerWidthsNat (inner z) (d z))
-      encIn (encList encUnary) := by
-  polytime [generalLayerWidthsNat]
 
 @[local fun_prop]
 private theorem generalLayerMatNat_polyTime {α : Type} {encIn : α ↪ List Bool} {inner d k : α → ℕ}

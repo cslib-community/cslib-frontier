@@ -48,6 +48,9 @@ non-commutative ABPs** over each fixed prime field `ZMod p` (`[Fact p.Prime]`), 
   pairs.
 * `Cslib.Circuits.Arithmetic.razShpilkaDataIsZero`, `NoncommABPPIT`,
   `razShpilkaDataEquiv`, `NoncommABPEquiv`: deciders and languages for layered PIT and equivalence.
+* `Cslib.Circuits.Arithmetic.generalLayerWidthsNat`: shared degree-`d` layer width schedule
+  `[1, inner, …, inner, 1]` used by general-ABP homogenization (`GeneralPolyTime` and
+  `RatPolyTime`).
 
 ## Main results
 
@@ -57,6 +60,9 @@ non-commutative ABPs** over each fixed prime field `ZMod p` (`[Fact p.Prime]`), 
 * `Cslib.Circuits.Arithmetic.razShpilkaDataEquiv_eq_true_iff`,
   `Cslib.Circuits.Arithmetic.razShpilkaDataEquiv_polyTime`: correctness and polynomial-time
   computability for layered equivalence.
+* `Cslib.Circuits.Arithmetic.generalLayerWidthsNat_getD`,
+  `Cslib.Circuits.Arithmetic.generalLayerWidthsNat_polyTime`: entry lookup and polynomial-time
+  computability for `generalLayerWidthsNat`.
 
 ## Implementation notes
 
@@ -1089,5 +1095,26 @@ theorem razShpilkaDataEquiv_polyTime :
     NoncommABPPairData.subEntryPos, NoncommABPPairData.subWidthAt]
 
 end NoncommABPPolyTime
+
+/-! ### Shared homogenized layer width schedule for general ABPs -/
+
+/-- Homogenized degree-`d` layer width schedule `[1, inner, …, inner, 1]` for general ABPs
+(for `d = 0`, returns `[1]`). -/
+@[expose] def generalLayerWidthsNat (inner d : ℕ) : List ℕ :=
+  (List.range (d + 1)).map fun k => if (k == 0) || (k == d) then 1 else inner
+
+/-- Entry lookup for `generalLayerWidthsNat`. -/
+theorem generalLayerWidthsNat_getD (inner d k : ℕ) (hk : k ≤ d) :
+    (generalLayerWidthsNat inner d).getD k 0 = if k = 0 ∨ k = d then 1 else inner := by
+  simp [generalLayerWidthsNat, List.getD_eq_getElem?_getD, Nat.lt_succ_of_le hk]
+
+/-- Polynomial-time computability of `generalLayerWidthsNat`. -/
+@[local fun_prop]
+theorem generalLayerWidthsNat_polyTime {α : Type} {encIn : α ↪ List Bool} {inner d : α → ℕ}
+    (hi : ComputableInPolyTime inner encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun z => generalLayerWidthsNat (inner z) (d z))
+      encIn (encList encUnary) := by
+  polytime [generalLayerWidthsNat]
 
 end Cslib.Circuits.Arithmetic
