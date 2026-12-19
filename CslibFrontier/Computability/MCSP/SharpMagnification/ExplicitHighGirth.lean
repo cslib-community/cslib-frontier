@@ -116,8 +116,7 @@ private theorem find?_range_getD_le (m : ℕ) (p : ℕ → Bool) :
     simp only [Option.getD_some]
     omega
 
-/-- Every endpoint of every edge in `greedyHighGirthEdges m d g E` is at most `m`. -/
-theorem greedyHighGirthEdges_mem_le (m d g E : ℕ) :
+private theorem greedyHighGirthEdges_mem_le (m d g E : ℕ) :
     ∀ e ∈ greedyHighGirthEdges m d g E, e.1 ≤ m ∧ e.2 ≤ m := by
   induction E with
   | zero => simp [greedyHighGirthEdges]
@@ -145,8 +144,7 @@ private theorem graphOfEdgeList_nil (m : ℕ) : graphOfEdgeList m [] = ⊥ := by
   ext x y
   simp [graphOfEdgeList]
 
-/-- Appending a single non-loop edge `(u, v)` adds `SimpleGraph.edge u v` to `graphOfEdgeList`. -/
-theorem graphOfEdgeList_append_singleton {m : ℕ} (edges : List (ℕ × ℕ))
+private theorem graphOfEdgeList_append_singleton {m : ℕ} (edges : List (ℕ × ℕ))
     {u v : Fin m} (huv : u ≠ v) :
     graphOfEdgeList m (edges ++ [(u.val, v.val)]) =
       graphOfEdgeList m edges ⊔ SimpleGraph.edge u v := by
@@ -167,9 +165,7 @@ theorem graphOfEdgeList_append_singleton {m : ℕ} (edges : List (ℕ × ℕ))
       · exact Or.inl ⟨rfl, rfl⟩
       · exact Or.inr ⟨rfl, rfl⟩
 
-/-- Validity invariant for an edge list representing a simple graph on `Fin m` without duplicates
-or self-loops. -/
-@[expose] def ValidEdgeList (m : ℕ) (edges : List (ℕ × ℕ)) : Prop :=
+private def ValidEdgeList (m : ℕ) (edges : List (ℕ × ℕ)) : Prop :=
   (∀ e ∈ edges, e.1 < m ∧ e.2 < m ∧ e.1 ≠ e.2) ∧
   (∀ i j (hi : i < edges.length) (hj : j < edges.length),
     s(edges[i].1, edges[i].2) = s(edges[j].1, edges[j].2) → i = j)
@@ -220,19 +216,12 @@ private theorem edgeListDeg_eq_degree {m : ℕ} {edges : List (ℕ × ℕ)} (hV 
     have hj_inc := (mem_filter.mp hj).2
     have hsym : s(edges[i.val].1, edges[i.val].2) = s(edges[j.val].1, edges[j.val].2) := by
       dsimp only at heq
-      split_ifs at heq with h1 h2 h2
-      · have hval := congrArg Fin.val heq
-        dsimp only at hval
-        rw [h1, h2, hval]
-      · have hval := congrArg Fin.val heq
-        dsimp only at hval
-        rw [h1, hj_inc.resolve_left h2, hval, Sym2.eq_swap]
-      · have hval := congrArg Fin.val heq
-        dsimp only at hval
-        rw [hi_inc.resolve_left h1, h2, hval, Sym2.eq_swap]
-      · have hval := congrArg Fin.val heq
-        dsimp only at hval
-        rw [hi_inc.resolve_left h1, hj_inc.resolve_left h2, hval]
+      split_ifs at heq with h1 h2 h2 <;>
+        (have hval : _ := congrArg Fin.val heq; dsimp only at hval)
+      · rw [h1, h2, hval]
+      · rw [h1, hj_inc.resolve_left h2, hval, Sym2.eq_swap]
+      · rw [hi_inc.resolve_left h1, h2, hval, Sym2.eq_swap]
+      · rw [hi_inc.resolve_left h1, hj_inc.resolve_left h2, hval]
     exact Fin.ext (hV.2 i.val j.val i.isLt j.isLt hsym)
   · intro w hw
     rw [SimpleGraph.mem_neighborFinset] at hw
@@ -349,9 +338,7 @@ private theorem card_edgeFinset_graphOfEdgeList {m : ℕ} {edges : List (ℕ × 
       · exact Or.inr ⟨Fin.ext h1, Fin.ext h2⟩
 
 open Classical in
-/-- Single-step invariant of `greedyHighGirthStep`: preserves validity, maximum degree `≤ 2 * d`,
-and girth `≥ g` while `edges.length < d * m / 2`. -/
-theorem greedyHighGirthStep_invariant {m d g : ℕ} (hg : 3 ≤ g)
+private theorem greedyHighGirthStep_invariant {m d g : ℕ} (hg : 3 ≤ g)
     (hball : (2 * d + 1) ^ (g - 2) ≤ m / 2) {edges : List (ℕ × ℕ)}
     (hV : ValidEdgeList m edges) (hE : edges.length < d * m / 2)
     (hdeg : ∀ v, (graphOfEdgeList m edges).degree v ≤ 2 * d)
@@ -363,43 +350,24 @@ theorem greedyHighGirthStep_invariant {m d g : ℕ} (hg : 3 ≤ g)
   let G := graphOfEdgeList m edges
   have hcard : G.edgeFinset.card = edges.length := card_edgeFinset_graphOfEdgeList hV
   obtain ⟨u₀, _, _, hu₀, _, _⟩ := exists_lowDeg_pair G hdeg (hcard ▸ hE) hball
-  have hu_ex : ∃ u ∈ List.range m, decide (edgeListDeg edges u < 2 * d) = true :=
-    ⟨u₀.val, List.mem_range.mpr u₀.isLt, decide_eq_true (by rwa [edgeListDeg_eq_degree hV u₀])⟩
-  obtain ⟨uNat, hu_find⟩ : ∃ uNat,
-      (List.range m).find? (fun v => decide (edgeListDeg edges v < 2 * d)) = some uNat := by
-    cases hf : (List.range m).find? (fun v => decide (edgeListDeg edges v < 2 * d)) with
-    | some x => exact ⟨x, rfl⟩
-    | none =>
-      exfalso
-      obtain ⟨x, hx, hpx⟩ := hu_ex
-      exact List.find?_eq_none.mp hf x hx hpx
-  have hu_lt : uNat < m := List.mem_range.mp (List.mem_of_find?_eq_some hu_find)
-  let u : Fin m := ⟨uNat, hu_lt⟩
+  obtain ⟨uNat, hu_find⟩ := Option.isSome_iff_exists.mp
+    ((List.find?_isSome (p := fun w => decide (edgeListDeg edges w < 2 * d))).mpr
+      ⟨u₀.val, List.mem_range.mpr u₀.isLt, decide_eq_true (by rwa [edgeListDeg_eq_degree hV u₀])⟩)
+  let u : Fin m := ⟨uNat, List.mem_range.mp (List.mem_of_find?_eq_some hu_find)⟩
   have hdu : G.degree u < 2 * d := by
     rw [← edgeListDeg_eq_degree hV u]
     exact of_decide_eq_true (List.find?_some (p := fun v => decide (edgeListDeg edges v < 2 * d))
       hu_find)
   obtain ⟨v₀, hv₀_deg, hv₀_ball⟩ := exists_lowDeg_outside_ball G hdeg (hcard ▸ hE) hball u
-  have hv_ex : ∃ w ∈ List.range m,
-      (decide (edgeListDeg edges w < 2 * d) && !(edgeListBall m edges uNat (g - 2)).getD w false) =
-        true := by
-    refine ⟨v₀.val, List.mem_range.mpr v₀.isLt, Bool.and_eq_true _ _ |>.mpr ⟨?_, ?_⟩⟩
-    · exact decide_eq_true (by rwa [edgeListDeg_eq_degree hV v₀])
-    · rw [Bool.not_eq_true', Bool.eq_false_iff]
-      intro hmem
-      exact hv₀_ball ((edgeListBall_spec hV u (g - 2) v₀).mp hmem)
-  obtain ⟨vNat, hv_find⟩ : ∃ vNat,
-      (List.range m).find? (fun w =>
-        decide (edgeListDeg edges w < 2 * d) &&
-          !(edgeListBall m edges uNat (g - 2)).getD w false) = some vNat := by
-    cases hf : (List.range m).find? _ with
-    | some x => exact ⟨x, rfl⟩
-    | none =>
-      exfalso
-      obtain ⟨x, hx, hpx⟩ := hv_ex
-      exact List.find?_eq_none.mp hf x hx hpx
-  have hv_lt : vNat < m := List.mem_range.mp (List.mem_of_find?_eq_some hv_find)
-  let v : Fin m := ⟨vNat, hv_lt⟩
+  obtain ⟨vNat, hv_find⟩ := Option.isSome_iff_exists.mp
+    ((List.find?_isSome (p := fun w => decide (edgeListDeg edges w < 2 * d) &&
+      !(edgeListBall m edges uNat (g - 2)).getD w false)).mpr
+      ⟨v₀.val, List.mem_range.mpr v₀.isLt, (Bool.and_eq_true _ _).mpr
+        ⟨decide_eq_true (by rwa [edgeListDeg_eq_degree hV v₀]),
+          by
+            rw [Bool.not_eq_true', Bool.eq_false_iff]
+            exact fun h => hv₀_ball ((edgeListBall_spec hV u (g - 2) v₀).mp h)⟩⟩)
+  let v : Fin m := ⟨vNat, List.mem_range.mp (List.mem_of_find?_eq_some hv_find)⟩
   have hv_prop := Bool.and_eq_true _ _ |>.mp (List.find?_some
     (p := fun w => decide (edgeListDeg edges w < 2 * d) &&
       !(edgeListBall m edges uNat (g - 2)).getD w false) hv_find)
@@ -412,48 +380,36 @@ theorem greedyHighGirthStep_invariant {m d g : ℕ} (hg : 3 ≤ g)
       simpa using hv_prop.2
     rw [htrue] at hfalse
     cases hfalse
-  have huv : u ≠ v := fun he => hdist (by rw [← he]; simp [SimpleGraph.closedBall])
+  have huv : u ≠ v := fun he => hdist (by
+    rw [← he]
+    simp [SimpleGraph.closedBall])
   have hnot_adj : ¬ G.Adj u v := fun hadj =>
     hdist ((G.edist_le hadj.toWalk).trans (by exact_mod_cast (by omega : 1 ≤ g - 2)))
   have hstep_eq : greedyHighGirthStep m d g edges = edges ++ [(u.val, v.val)] := by
     simp only [greedyHighGirthStep, hu_find, hv_find, Option.getD_some, u, v]
   have hgraph_eq : graphOfEdgeList m (greedyHighGirthStep m d g edges) =
-      G ⊔ SimpleGraph.edge u v := by
-    rw [hstep_eq]
-    exact graphOfEdgeList_append_singleton edges huv
-  refine ⟨?_, ?_, ?_⟩
+      G ⊔ SimpleGraph.edge u v := hstep_eq ▸ graphOfEdgeList_append_singleton edges huv
+  refine ⟨?_, fun w => ?_, hgraph_eq ▸ noShortCycle_sup_edge G hcyc hdist⟩
   · rw [hstep_eq]
-    refine ⟨fun e he => ?_, fun i j hi hj hsym => ?_⟩
-    · rcases List.mem_append.mp he with he | he
-      · exact hV.1 e he
-      · rcases List.mem_singleton.mp he with rfl
-        exact ⟨hu_lt, hv_lt, fun h => huv (Fin.ext h)⟩
-    · rw [List.length_append, List.length_singleton] at hi hj
-      by_cases hi' : i < edges.length <;> by_cases hj' : j < edges.length
-      · simp only [List.getElem_append_left hi', List.getElem_append_left hj'] at hsym
-        exact hV.2 i j hi' hj' hsym
+    refine ⟨fun e he => (List.mem_append.mp he).elim (hV.1 e) fun h =>
+      (List.mem_singleton.mp h) ▸ ⟨u.isLt, v.isLt, fun h' => huv (Fin.ext h')⟩,
+      fun i j hi hj hsym => ?_⟩
+    wlog hle : i ≤ j generalizing i j
+    · exact (this j i hj hi hsym.symm (by omega)).symm
+    rw [List.length_append, List.length_singleton] at hi hj
+    by_cases hj' : j < edges.length
+    · simp only [List.getElem_append_left (by omega : i < edges.length),
+        List.getElem_append_left hj'] at hsym
+      exact hV.2 i j (by omega) hj' hsym
+    · by_cases hi' : i < edges.length
       · have hjeq : j = edges.length := by omega
         subst hjeq
         simp only [List.getElem_append_left hi', List.getElem_append_right (le_refl _),
           Nat.sub_self, List.getElem_singleton] at hsym
-        exfalso
-        apply hnot_adj
-        refine ⟨huv, edges[i], List.getElem_mem hi', ?_⟩
-        exact Sym2.eq_iff.mp hsym
-      · have hieq : i = edges.length := by omega
-        subst hieq
-        simp only [List.getElem_append_left hj', List.getElem_append_right (le_refl _),
-          Nat.sub_self, List.getElem_singleton] at hsym
-        exfalso
-        apply hnot_adj
-        refine ⟨huv, edges[j], List.getElem_mem hj', ?_⟩
-        exact Sym2.eq_iff.mp hsym.symm
+        exact (hnot_adj ⟨huv, edges[i], List.getElem_mem hi', Sym2.eq_iff.mp hsym⟩).elim
       · omega
   · rw [hgraph_eq]
-    intro w
     convert degree_sup_edge_le G hdeg huv hdu hdv w
-  · rw [hgraph_eq]
-    exact noShortCycle_sup_edge G hcyc hdist
 
 /-- Edge map `Fin E → Sym2 (Fin m)` read directly from `greedyHighGirthEdges m d g E`. -/
 @[expose] def greedyHighGirthEdgeMap (m d g E : ℕ) (hm : 0 < m) (i : Fin E) : Sym2 (Fin m) :=
@@ -477,51 +433,46 @@ theorem greedyHighGirthEdges_spec {m d g E : ℕ} (hm : 0 < m) (hg : 3 ≤ g)
     (∀ i : Fin E, greedyHighGirthEdgeMap m d g E hm i ∈ G.edgeSet) := by
   have hinv : ∀ k ≤ E,
       let edges := greedyHighGirthEdges m d g k
-      ValidEdgeList m edges ∧
-        (∀ v, (graphOfEdgeList m edges).degree v ≤ 2 * d) ∧
+      ValidEdgeList m edges ∧ (∀ v, (graphOfEdgeList m edges).degree v ≤ 2 * d) ∧
         (g : ℕ∞) ≤ (graphOfEdgeList m edges).egirth := by
     intro k hk
     induction k with
     | zero =>
-      refine ⟨⟨by simp [greedyHighGirthEdges], by simp [greedyHighGirthEdges]⟩, fun v => ?_, ?_⟩
-      · rw [greedyHighGirthEdges, List.range_zero, List.foldl_nil, graphOfEdgeList_nil]
-        simp
-      · rw [greedyHighGirthEdges, List.range_zero, List.foldl_nil, graphOfEdgeList_nil]
-        refine SimpleGraph.le_egirth.mpr fun u p hp => ?_
-        exfalso
-        cases p with
-        | nil => have h3 := hp.three_le_length; simp at h3
-        | cons hadj _ => exact hadj
+      refine ⟨⟨by simp [greedyHighGirthEdges], by simp [greedyHighGirthEdges]⟩,
+        fun v => by
+          rw [greedyHighGirthEdges, List.range_zero, List.foldl_nil, graphOfEdgeList_nil]
+          simp, ?_⟩
+      rw [greedyHighGirthEdges, List.range_zero, List.foldl_nil, graphOfEdgeList_nil]
+      refine SimpleGraph.le_egirth.mpr fun u p hp => ?_
+      cases p with
+      | nil => have h3 := hp.three_le_length; simp at h3
+      | cons hadj _ => exact hadj.elim
     | succ k ih =>
       obtain ⟨hV, hdeg, hcyc⟩ := ih (Nat.le_of_succ_le hk)
       have hlen : (greedyHighGirthEdges m d g k).length < d * m / 2 := by
         rw [length_greedyHighGirthEdges]; omega
-      have hstep := greedyHighGirthStep_invariant hg hball hV hlen hdeg hcyc
-      have heq : greedyHighGirthEdges m d g (k + 1) =
+      have hnext : greedyHighGirthEdges m d g (k + 1) =
           greedyHighGirthStep m d g (greedyHighGirthEdges m d g k) := by
         simp [greedyHighGirthEdges, List.range_succ]
-      rw [heq]
-      exact hstep
+      rw [hnext]
+      exact greedyHighGirthStep_invariant hg hball hV hlen hdeg hcyc
   obtain ⟨hV, hdeg, hcyc⟩ := hinv E le_rfl
   let edges := greedyHighGirthEdges m d g E
   have hlen : edges.length = E := length_greedyHighGirthEdges m d g E
-  have hcard : (graphOfEdgeList m edges).edgeFinset.card = E :=
-    (card_edgeFinset_graphOfEdgeList hV).trans hlen
   have hget : ∀ i : Fin E,
       greedyHighGirthEdgeMap m d g E hm i =
         s(⟨edges[i.val]'(hlen.symm ▸ i.isLt) |>.1,
             (hV.1 _ (List.getElem_mem (hlen.symm ▸ i.isLt))).1⟩,
           ⟨edges[i.val]'(hlen.symm ▸ i.isLt) |>.2,
-            (hV.1 _ (List.getElem_mem (hlen.symm ▸ i.isLt))).2.1⟩) := by
-    intro i
+            (hV.1 _ (List.getElem_mem (hlen.symm ▸ i.isLt))).2.1⟩) := fun i => by
     have hi : i.val < edges.length := hlen.symm ▸ i.isLt
     have ⟨h1, h2, _⟩ := hV.1 edges[i.val] (List.getElem_mem hi)
     have hd : (greedyHighGirthEdges m d g E).getD i.val (0, 0) = edges[i.val] := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
     simp only [greedyHighGirthEdgeMap, hd, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2]
-  refine ⟨hV.1, hcard, hdeg, hcyc, ?_, ?_⟩
-  · intro i j heq
-    rw [hget i, hget j, Sym2.eq_iff] at heq
+  refine ⟨hV.1, (card_edgeFinset_graphOfEdgeList hV).trans hlen, hdeg, hcyc, fun i j heq => ?_,
+    fun i => ?_⟩
+  · rw [hget i, hget j, Sym2.eq_iff] at heq
     have hsym : s(edges[i.val]'(hlen.symm ▸ i.isLt) |>.1,
         edges[i.val]'(hlen.symm ▸ i.isLt) |>.2) =
         s(edges[j.val]'(hlen.symm ▸ j.isLt) |>.1,
@@ -531,12 +482,10 @@ theorem greedyHighGirthEdges_spec {m d g E : ℕ} (hm : 0 < m) (hg : 3 ≤ g)
       · exact Or.inl ⟨congrArg Fin.val h1, congrArg Fin.val h2⟩
       · exact Or.inr ⟨congrArg Fin.val h1, congrArg Fin.val h2⟩
     exact Fin.ext (hV.2 i.val j.val (hlen.symm ▸ i.isLt) (hlen.symm ▸ j.isLt) hsym)
-  · intro i
-    rw [hget i]
+  · rw [hget i]
     have hi : i.val < edges.length := hlen.symm ▸ i.isLt
-    have hmem := List.getElem_mem hi
-    have ⟨_, _, hne⟩ := hV.1 edges[i.val] hmem
-    exact ⟨fun h => hne (congrArg Fin.val h), edges[i.val], hmem, Or.inl ⟨rfl, rfl⟩⟩
+    have hmem : edges[i.val]'hi ∈ edges := List.getElem_mem hi
+    exact ⟨fun h => (hV.1 _ hmem).2.2 (congrArg Fin.val h), _, hmem, Or.inl ⟨rfl, rfl⟩⟩
 
 end GreedySpec
 
@@ -544,9 +493,12 @@ end GreedySpec
 
 section GreedyPolyTime
 
-private theorem polyTime_edgeListDeg :
-    ComputableInPolyTime (fun p : List (ℕ × ℕ) × ℕ => edgeListDeg p.1 p.2)
-      (encProd (encList (encProd encUnary encUnary)) encUnary) encUnary := by
+@[local fun_prop]
+private theorem polyTime_edgeListDeg {α : Type} {encIn : α ↪ List Bool}
+    {es : α → List (ℕ × ℕ)} {v : α → ℕ}
+    (hes : ComputableInPolyTime es encIn (encList (encProd encUnary encUnary)))
+    (hv : ComputableInPolyTime v encIn encUnary) :
+    ComputableInPolyTime (fun a => edgeListDeg (es a) (v a)) encIn encUnary := by
   unfold edgeListDeg
   polytime
 
@@ -557,7 +509,7 @@ private theorem polyTime_edgeListBallStep :
   unfold edgeListBallStep
   polytime
 
-private theorem polyTime_edgeListBall :
+private theorem polyTime_edgeListBall_core :
     ComputableInPolyTime
       (fun p : (ℕ × List (ℕ × ℕ)) × (ℕ × ℕ) => edgeListBall p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encUnary (encList (encProd encUnary encUnary))) (encProd encUnary encUnary))
@@ -587,6 +539,17 @@ private theorem polyTime_edgeListBall :
   change (edgeListBall p.1.1 p.1.2 p.2.1 i).length ≤ p.1.1
   rw [length_edgeListBall]
 
+@[local fun_prop]
+private theorem polyTime_edgeListBall {α : Type} {encIn : α ↪ List Bool}
+    {m u r : α → ℕ} {es : α → List (ℕ × ℕ)}
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hes : ComputableInPolyTime es encIn (encList (encProd encUnary encUnary)))
+    (hu : ComputableInPolyTime u encIn encUnary)
+    (hr : ComputableInPolyTime r encIn encUnary) :
+    ComputableInPolyTime (fun a => edgeListBall (m a) (es a) (u a) (r a)) encIn encBits :=
+  polyTime_edgeListBall_core.comp
+    (by polytime : ComputableInPolyTime (fun a => ((m a, es a), (u a, r a))) encIn _)
+
 private theorem polyTime_greedyHighGirthStep :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × List (ℕ × ℕ) =>
@@ -594,74 +557,8 @@ private theorem polyTime_greedyHighGirthStep :
       (encProd (encProd (encProd encUnary encUnary) encUnary)
         (encList (encProd encUnary encUnary)))
       (encList (encProd encUnary encUnary)) := by
-  let EEdge := encProd encUnary encUnary
-  let EIn := encProd (encProd (encProd encUnary encUnary) encUnary) (encList EEdge)
-  have _ := polyTime_edgeListDeg
-  have _ := polyTime_edgeListBall
-  have hu : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (ℕ × ℕ) =>
-        ((List.range p.1.1.1).find? fun v => decide (edgeListDeg p.2 v < 2 * p.1.1.2)).getD 0)
-      EIn encUnary := by
-    polytime [EIn, EEdge]
-  have hballArg : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (ℕ × ℕ) =>
-        ((p.1.1.1, p.2),
-          (((List.range p.1.1.1).find? fun v => decide (edgeListDeg p.2 v < 2 * p.1.1.2)).getD 0,
-            p.1.2 - 2)))
-      EIn (encProd (encProd encUnary (encList EEdge)) (encProd encUnary encUnary)) :=
-    ((by polytime : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × List (ℕ × ℕ) => p.1.1.1)
-        EIn encUnary).prod (snd _ _)).prod
-      (hu.prod
-        (by polytime :
-          ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × List (ℕ × ℕ) => p.1.2 - 2)
-            EIn encUnary))
-  have hball : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (ℕ × ℕ) =>
-        edgeListBall p.1.1.1 p.2
-          (((List.range p.1.1.1).find? fun v => decide (edgeListDeg p.2 v < 2 * p.1.1.2)).getD 0)
-          (p.1.2 - 2))
-      EIn encBits :=
-    polyTime_edgeListBall.comp hballArg
-  have hv : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × List (ℕ × ℕ) =>
-        let u := ((List.range p.1.1.1).find? fun v =>
-          decide (edgeListDeg p.2 v < 2 * p.1.1.2)).getD 0
-        let ball := edgeListBall p.1.1.1 p.2 u (p.1.2 - 2)
-        ((List.range p.1.1.1).find? fun w =>
-          decide (edgeListDeg p.2 w < 2 * p.1.1.2) && !ball.getD w false).getD 0)
-      EIn encUnary := by
-    have htest : ComputableInPolyTime
-        (fun q : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × ℕ) =>
-          let u := ((List.range q.1.1.1.1).find? fun v =>
-            decide (edgeListDeg q.1.2 v < 2 * q.1.1.1.2)).getD 0
-          let ball := edgeListBall q.1.1.1.1 q.1.2 u (q.1.1.2 - 2)
-          decide (edgeListDeg q.1.2 q.2 < 2 * q.1.1.1.2) && !ball.getD q.2 false)
-        (encProd EIn encUnary) encBool := by
-      have h1 : ComputableInPolyTime
-          (fun q : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × ℕ) =>
-            decide (edgeListDeg q.1.2 q.2 < 2 * q.1.1.1.2))
-          (encProd EIn encUnary) encBool := by polytime [EIn, EEdge]
-      have h2 : ComputableInPolyTime
-          (fun q : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × ℕ) =>
-            !(edgeListBall q.1.1.1.1 q.1.2
-              (((List.range q.1.1.1.1).find? fun v =>
-                decide (edgeListDeg q.1.2 v < 2 * q.1.1.1.2)).getD 0)
-              (q.1.1.2 - 2)).getD q.2 false)
-          (encProd EIn encUnary) encBool :=
-        (of_finite Bool.not).comp (bitsGetDWithInput (hball.comp (fst _ _)) (snd _ _) false)
-      exact (of_finite fun b : Bool × Bool => b.1 && b.2).comp (h1.prod h2)
-    have hfind := findWithInput (encIn := EIn) (encA := encUnary)
-      (list := fun p => List.range p.1.1.1)
-      (test := fun p w =>
-        let u := ((List.range p.1.1.1).find? fun v =>
-          decide (edgeListDeg p.2 v < 2 * p.1.1.2)).getD 0
-        let ball := edgeListBall p.1.1.1 p.2 u (p.1.2 - 2)
-        decide (edgeListDeg p.2 w < 2 * p.1.1.2) && !ball.getD w false)
-      (by polytime) htest
-    exact (optionGetD encUnary).comp (hfind.prod (const 0))
   unfold greedyHighGirthStep
-  exact (listAppend EEdge).comp
-    ((snd _ _).prod ((ComputableInPolyTime.cons EEdge).comp ((hu.prod hv).prod (const []))))
+  polytime
 
 /-- `greedyHighGirthEdges` is computable in uniform polynomial time on unary `(m, d, g, E)`. -/
 @[fun_prop]

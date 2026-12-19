@@ -887,6 +887,40 @@ theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
     rw [div_le_div_iff₀ hS_pos (by exact_mod_cast hchoose_r_pos), one_mul]
     exact_mod_cast hnat
 
+/-- For any edge-labelling `edgeMap : Fin k → Sym2 (Fin m)` into `G.edgeSet` and any seed-indexed
+assignment `label : ι → Fin n → Fin k` with `1 ≤ n`, the incidence-parity rows
+`{i | v ∈ edgeMap (label σ i)}` admit a `B₂` circuit of size at most `2 * n`. -/
+theorem exists_incidence_detCircuit_of_edgeMap {n m k : ℕ} {ι : Type}
+    (hn : 1 ≤ n) {G : SimpleGraph (Fin m)}
+    {edgeMap : Fin k → Sym2 (Fin m)} (hmem : ∀ e, edgeMap e ∈ G.edgeSet)
+    (label : ι → Fin n → Fin k) (σ : ι) :
+    ∃ c : Circuit (fullSignature 2 Bool) n m,
+      c.Computes fullInterpretation
+        (fun x v => parityOn (Finset.univ.filter fun i => v ∈ edgeMap (label σ i)) x) ∧
+      c.size ≤ 2 * n := by
+  classical
+  let detRows : Fin m → Finset (Fin n) := fun v =>
+    Finset.univ.filter fun i => v ∈ edgeMap (label σ i)
+  have hrow_sum : ∑ v : Fin m, (detRows v).card = 2 * n := by
+    simp only [detRows, Finset.card_filter]
+    rw [Finset.sum_comm]
+    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (label σ i) then 1 else 0) = 2 := by
+      intro i
+      rw [← Finset.card_filter]
+      have hGe := hmem (label σ i)
+      rcases heq : edgeMap (label σ i) with ⟨a, b⟩
+      rw [heq] at hGe
+      have hpair : (Finset.univ.filter fun v : Fin m => v ∈ s(a, b)) = {a, b} := by
+        ext v
+        simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
+      rw [hpair, card_pair (G.ne_of_adj hGe)]
+    simp [hpt, Nat.mul_comm]
+  have hrow_ne : ∃ v : Fin m, (detRows v).Nonempty := by
+    let i₀ : Fin n := ⟨0, hn⟩
+    rcases heq : edgeMap (label σ i₀) with ⟨a, b⟩
+    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by simp [heq]⟩⟩
+  exact exists_b2Circuit_multiParity_le_of_sum_le detRows hrow_ne hrow_sum.le
+
 /-- The incidence parity detector costs at most two gates per input, also when a
 seed labels the inputs by a subset of the graph edges. -/
 private theorem exists_incidence_detCircuit {n m k : ℕ} {ι : Type}
@@ -909,30 +943,10 @@ private theorem exists_incidence_detCircuit {n m k : ℕ} {ι : Type}
     SimpleGraph.mem_edgeFinset.mp (edgeEquiv e).prop
   let detRows : ι → Fin m → Finset (Fin n) := fun σ v =>
     Finset.univ.filter fun i => v ∈ edgeMap (label σ i)
-  have hrow_sum : ∀ σ : ι, ∑ v : Fin m, (detRows σ v).card = 2 * n := by
-    intro σ
-    simp only [detRows, Finset.card_filter]
-    rw [Finset.sum_comm]
-    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (label σ i) then 1 else 0) = 2 := by
-      intro i
-      rw [← Finset.card_filter]
-      have hGe := hmem (label σ i)
-      rcases heq : edgeMap (label σ i) with ⟨a, b⟩
-      rw [heq] at hGe
-      have hpair : (Finset.univ.filter fun v : Fin m => v ∈ s(a, b)) = {a, b} := by
-        ext v
-        simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
-      rw [hpair, card_pair (G.ne_of_adj hGe)]
-    simp [hpt, Nat.mul_comm]
-  have hrow_ne : ∀ σ : ι, ∃ v : Fin m, (detRows σ v).Nonempty := by
-    intro σ
-    let i₀ : Fin n := ⟨0, hn⟩
-    rcases heq : edgeMap (label σ i₀) with ⟨a, b⟩
-    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by simp [heq]⟩⟩
   have detExists : ∀ σ : ι,
       ∃ c : Circuit (fullSignature 2 Bool) n m,
         c.Computes fullInterpretation (fun x v => parityOn (detRows σ v) x) ∧ c.size ≤ 2 * n :=
-    fun σ => exists_b2Circuit_multiParity_le_of_sum_le (detRows σ) (hrow_ne σ) (hrow_sum σ).le
+    exists_incidence_detCircuit_of_edgeMap hn hmem label
   refine ⟨edgeMap, detRows, fun σ => Classical.choose (detExists σ), hinj, hmem,
     fun σ v i => by simp [detRows], fun σ => Classical.choose_spec (detExists σ)⟩
 
