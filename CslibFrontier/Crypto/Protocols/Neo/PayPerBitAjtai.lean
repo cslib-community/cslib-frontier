@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Crypto.Computational.SIS.Module
+public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.Crypto.Protocols.Neo.CCS
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Ring
 
@@ -30,10 +32,11 @@ spine.
 This module formalizes:
 
 1. **Centered `ℓ_∞` norm and norm-preserving embeddings (Definition 3, Sections 2.2–2.3)**:
-   proves centered triangle inequalities (`abs_valMinAbs_intCast_le`, `abs_valMinAbs_sub_le`,
-   `abs_valMinAbs_sum_le`) alongside Mathlib's `ZMod.valMinAbs_natAbs_eq_min`, and
-   proves exact norm preservation for both the SuperNeo packed embedding (`packNegacyclic`) and the
-   Neo SIMD embedding (`neoEmbed`) relative to `ModuleSIS.inInfNormBound` and `SIS.inInfNormBound`.
+   reuses `ZMod.abs_valMinAbs_intCast_le`, `Cslib.ForMathlib.ZMod.abs_valMinAbs_sub_le`, and
+   `Cslib.ForMathlib.ZMod.abs_valMinAbs_sum_le` from `CslibFrontier.Foundations.Data.ZMod.Basic`
+   and proves exact norm
+   preservation for both the SuperNeo packed embedding (`packNegacyclic`) and the Neo SIMD
+   embedding (`neoEmbed`) relative to `ModuleSIS.inInfNormBound` and `SIS.inInfNormBound`.
 2. **Signed base-`b` decomposition `split_b` and pay-per-bit Ajtai commitments (Section 2.3,
    Section 4, Section 7.5)**:
    defines computable sign-preserving base-`b` digit decomposition `signedDigit`, `splitIntVec`, and
@@ -82,11 +85,9 @@ This module formalizes:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Neo.abs_valMinAbs_sub_le`,
-  `Cslib.Crypto.Protocols.Neo.abs_valMinAbs_sum_le`,
-  `Cslib.Crypto.Protocols.Neo.inInfNormBound_packNegacyclic_iff`,
-  `Cslib.Crypto.Protocols.Neo.inInfNormBound_neoEmbed_iff`: Definition 3 norm bounds and
-  norm preservation of Neo and SuperNeo embeddings.
+* `Cslib.Crypto.Protocols.Neo.inInfNormBound_packNegacyclic_iff`,
+  `Cslib.Crypto.Protocols.Neo.inInfNormBound_neoEmbed_iff`: Definition 3 norm preservation of Neo
+  and SuperNeo embeddings.
 * `Cslib.Crypto.Protocols.Neo.sum_pow_smul_splitZModVec`,
   `Cslib.Crypto.Protocols.Neo.valMinAbs_splitZModVec_lt`,
   `Cslib.Crypto.Protocols.Neo.ajtaiCommit_payPerBit_decomp`: signed decomposition completeness and
@@ -128,60 +129,6 @@ open scoped BigOperators ENNReal NNReal _root_.Matrix
 
 section CenteredNorm
 
-/-- The centered integer lift of any cast `(m : ZMod q)` never exceeds `|m|` in magnitude. -/
-theorem abs_valMinAbs_intCast_le {q : ℕ} (m : ℤ) :
-    |((m : ZMod q)).valMinAbs| ≤ |m| := by
-  cases q with
-  | zero =>
-    exact le_rfl
-  | succ q' =>
-    have : NeZero (q' + 1) := inferInstance
-    have hle : ((m : ZMod (q' + 1)).valMinAbs).natAbs ≤ m.natAbs := by
-      have h1 := ZMod.natAbs_valMinAbs_le (m : ZMod (q' + 1))
-      have hdiv : ((q' + 1 : ℕ) : ℤ) ∣ m - ((m : ZMod (q' + 1)).valMinAbs) := by
-        rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_sub, ZMod.coe_valMinAbs, sub_self]
-      rcases hdiv with ⟨k, hk⟩
-      push_cast at hk
-      have hval : (m : ZMod (q' + 1)).valMinAbs = m - (q' + 1 : ℤ) * k := by linarith
-      rcases eq_or_ne k 0 with rfl | hk0
-      · simp [hval]
-      · have hq : (q' + 1 : ℤ) ≤ |(q' + 1 : ℤ) * k| := by
-          rw [abs_mul, abs_of_nonneg (by positivity)]
-          exact le_mul_of_one_le_right (by positivity) (Int.one_le_abs hk0)
-        have htri : |(q' + 1 : ℤ) * k| ≤ |m| + |(m : ZMod (q' + 1)).valMinAbs| := by
-          have : (q' + 1 : ℤ) * k = m - (m : ZMod (q' + 1)).valMinAbs := by linarith
-          rw [this]
-          exact abs_sub _ _
-        have h2 : 2 * ((m : ZMod (q' + 1)).valMinAbs).natAbs ≤ q' + 1 := by omega
-        have h2z : 2 * |(m : ZMod (q' + 1)).valMinAbs| ≤ (q' + 1 : ℤ) := by
-          rw [← Int.natCast_natAbs]
-          exact_mod_cast h2
-        have hmabs : |(m : ZMod (q' + 1)).valMinAbs| ≤ |m| := by linarith
-        rw [← Int.natCast_natAbs, ← Int.natCast_natAbs] at hmabs
-        exact_mod_cast hmabs
-    rw [← Int.natCast_natAbs, ← Int.natCast_natAbs]
-    exact Nat.cast_le.mpr hle
-
-/-- Difference triangle inequality for centered `ℓ_∞` norms in `ZMod q`. -/
-theorem abs_valMinAbs_sub_le {q : ℕ} (a b : ZMod q) :
-    |(a - b).valMinAbs| ≤ |a.valMinAbs| + |b.valMinAbs| := by
-  calc |(a - b).valMinAbs|
-      = |(((a.valMinAbs - b.valMinAbs : ℤ) : ZMod q)).valMinAbs| := by
-        rw [Int.cast_sub, ZMod.coe_valMinAbs, ZMod.coe_valMinAbs]
-    _ ≤ |a.valMinAbs - b.valMinAbs| := abs_valMinAbs_intCast_le _
-    _ ≤ |a.valMinAbs| + |b.valMinAbs| := abs_sub _ _
-
-/-- Finite-sum triangle inequality for centered `ℓ_∞` norms in `ZMod q`. -/
-theorem abs_valMinAbs_sum_le {q : ℕ} {ι : Type*} (s : Finset ι) (f : ι → ZMod q) :
-    |(∑ i ∈ s, f i).valMinAbs| ≤ ∑ i ∈ s, |(f i).valMinAbs| := by
-  calc |(∑ i ∈ s, f i).valMinAbs|
-      = |(((∑ i ∈ s, (f i).valMinAbs : ℤ) : ZMod q)).valMinAbs| := by
-        rw [Int.cast_sum]
-        congr 2
-        refine Finset.sum_congr rfl fun i _ => (ZMod.coe_valMinAbs (f i)).symm
-    _ ≤ |∑ i ∈ s, (f i).valMinAbs| := abs_valMinAbs_intCast_le _
-    _ ≤ ∑ i ∈ s, |(f i).valMinAbs| := Finset.abs_sum_le_sum_abs _ _
-
 /-- **Norm preservation of SuperNeo's `packNegacyclic` embedding**
 ([NguyenSetty2026], Section 2.3, p. 15): packing `z : Fin (nR * d) → ZMod q` into
 `Fin nR → Negacyclic (ZMod q) d` preserves `ℓ_∞` bounds identically. -/
@@ -208,30 +155,6 @@ end CenteredNorm
 /-! ### Section 2: Signed Base-`b` Decomposition (`split_b`) and Pay-per-Bit Ajtai Commitments -/
 
 section DecompositionAndAjtai
-
-/-- Standard unsigned base-`b` reconstruction on `ℕ`: for `n < b^k`,
-`∑ i : Fin k, b^i * ((n / b^i) % b) = n`. -/
-private theorem sum_base_digits_nat (b : ℕ) :
-    ∀ k n : ℕ, n < b ^ k → ∑ i : Fin k, b ^ i.val * ((n / b ^ i.val) % b) = n
-  | 0, n, hn => by
-    simp only [pow_zero] at hn
-    simp only [Finset.univ_eq_empty, Finset.sum_empty]
-    omega
-  | k + 1, n, hn => by
-    rw [Fin.sum_univ_succ]
-    simp only [Fin.val_zero, pow_zero, Nat.div_one, one_mul, Fin.val_succ]
-    have hlt : n / b < b ^ k := by
-      rw [pow_succ'] at hn
-      exact Nat.div_lt_of_lt_mul hn
-    have hih := sum_base_digits_nat b k (n / b) hlt
-    have hshift : ∑ i : Fin k, b ^ (i.val + 1) * (n / b ^ (i.val + 1) % b) =
-        b * ∑ i : Fin k, b ^ i.val * ((n / b) / b ^ i.val % b) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [pow_succ', Nat.div_div_eq_div_mul, mul_comm b (b ^ i.val)]
-      ring
-    rw [hshift, hih, add_comm]
-    exact Nat.div_add_mod n b
 
 /-- Computable sign-preserving base-`b` digit `i` of an integer `x`:
 if `0 ≤ x`, returns `((x.natAbs / b^i) % b : ℤ)`, else its negation
@@ -260,9 +183,13 @@ theorem sum_pow_mul_signedDigit {b k : ℕ} {x : ℤ} (hx : |x| < (b : ℤ) ^ k)
   have hnat : x.natAbs < b ^ k := by
     have h1 : (x.natAbs : ℤ) = |x| := Int.natCast_natAbs x
     exact_mod_cast h1.symm ▸ hx
+  have hsumNat : ∑ i : Fin k, b ^ i.val * (x.natAbs / b ^ i.val % b) = x.natAbs := by
+    rw [Fin.sum_univ_eq_sum_range (fun i => b ^ i * (x.natAbs / b ^ i % b))]
+    simpa only [Cslib.Radix.digit_eq_div_pow_mod, Nat.mod_eq_of_lt hnat] using
+      Cslib.Radix.sum_digit_mul_pow b x.natAbs k
   have hsum : (∑ i : Fin k, (b : ℤ) ^ i.val * ((x.natAbs / b ^ i.val) % b : ℤ)) =
       (x.natAbs : ℤ) := by
-    exact_mod_cast sum_base_digits_nat b k x.natAbs hnat
+    exact_mod_cast hsumNat
   unfold signedDigit
   split_ifs with h0
   · rw [hsum, Int.natAbs_of_nonneg h0]
@@ -279,7 +206,7 @@ def splitZModVec {q m : ℕ} (b k : ℕ) (z : Fin m → ZMod q) : Fin k → Fin 
 theorem valMinAbs_splitZModVec_lt {q m b k : ℕ} (hb : 0 < b) (z : Fin m → ZMod q)
     (i : Fin k) (j : Fin m) :
     |(splitZModVec b k z i j).valMinAbs| < b :=
-  lt_of_le_of_lt (abs_valMinAbs_intCast_le _) (abs_signedDigit_lt hb _ _)
+  lt_of_le_of_lt (ZMod.abs_valMinAbs_intCast_le _) (abs_signedDigit_lt hb _ _)
 
 /-- Exact recombination of `splitZModVec`: if every coordinate of `z` has `|(z j).valMinAbs| < b^k`,
 then `∑ i : Fin k, ((b : ZMod q) ^ i.val) • splitZModVec b k z i = z`. -/
@@ -429,7 +356,7 @@ theorem expansion_bound_negacyclic {q d M β : ℕ}
   calc |((negacyclicMul (fun j => (ρ.coeffs j).valMinAbs)
           (fun j => (v.coeffs j).valMinAbs) i : ℤ) : ZMod q).valMinAbs|
       ≤ |negacyclicMul (fun j => (ρ.coeffs j).valMinAbs)
-          (fun j => (v.coeffs j).valMinAbs) i| := abs_valMinAbs_intCast_le _
+          (fun j => (v.coeffs j).valMinAbs) i| := ZMod.abs_valMinAbs_intCast_le _
     _ ≤ (d : ℤ) * M * β := abs_negacyclicMul_le hρ hv i
     _ = ((d * M : ℕ) : ℤ) * β := by push_cast; ring
 
@@ -447,7 +374,7 @@ theorem diff_expansion_le_of_strongSamplingSet {q d T β : ℕ}
   have h2 := hC.expansion_le ρ₂ hρ₂ v β hv i
   calc |((ρ₁ * v).coeffs i - (ρ₂ * v).coeffs i).valMinAbs|
       ≤ |((ρ₁ * v).coeffs i).valMinAbs| + |((ρ₂ * v).coeffs i).valMinAbs| :=
-        abs_valMinAbs_sub_le _ _
+        Cslib.ForMathlib.ZMod.abs_valMinAbs_sub_le _ _
     _ ≤ (T : ℤ) * β + (T : ℤ) * β := add_le_add h1 h2
     _ = ((2 * T : ℕ) : ℤ) * β := by push_cast; ring
 
@@ -477,7 +404,7 @@ theorem combineCEWitness_norm_lt_of_strongSamplingSet {q nR d ℓ T b B : ℕ}
     omega
   calc |(∑ i : Fin ℓ, (ρ i * packNegacyclic (zs i) j).coeffs r).valMinAbs|
       ≤ ∑ i : Fin ℓ, |((ρ i * packNegacyclic (zs i) j).coeffs r).valMinAbs| :=
-        abs_valMinAbs_sum_le _ _
+        Cslib.ForMathlib.ZMod.abs_valMinAbs_sum_le _ _
     _ ≤ ∑ _i : Fin ℓ, ((T : ℤ) * (b - 1 : ℕ)) := Finset.sum_le_sum fun i _ => hterm i
     _ = ((ℓ * T * (b - 1) : ℕ) : ℤ) := by
         simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
@@ -628,7 +555,8 @@ theorem isRelaxedBindingCollision_to_moduleSIS {κ nR d q B T : ℕ}
     rw [hsub]
     calc |(((a₁ - b₁) * z₂ j).coeffs ℓ - ((a₂ - b₂) * z₁ j).coeffs ℓ).valMinAbs|
         ≤ |(((a₁ - b₁) * z₂ j).coeffs ℓ).valMinAbs| +
-            |(((a₂ - b₂) * z₁ j).coeffs ℓ).valMinAbs| := abs_valMinAbs_sub_le _ _
+            |(((a₂ - b₂) * z₁ j).coeffs ℓ).valMinAbs| :=
+              Cslib.ForMathlib.ZMod.abs_valMinAbs_sub_le _ _
       _ ≤ ((2 * T : ℕ) : ℤ) * (B - 1 : ℕ) + ((2 * T : ℕ) : ℤ) * (B - 1 : ℕ) :=
           add_le_add hd₁ hd₂
       _ = ((4 * T * (B - 1) : ℕ) : ℤ) := by push_cast; ring
@@ -751,32 +679,17 @@ def AjtaiBindingFinder.IsPPT {M : ModuleSISParams} (F : AjtaiBindingFinder M) : 
     (fun p => (ModuleSIS.encodeVec (liftRingVec p.1), ModuleSIS.encodeVec (liftRingVec p.2))) <$>
       F x.secParam x.matrix
 
-private def subEncodedIntVecs (p : List Bool × List Bool) : List Bool :=
-  encList encIntBin
-    (((Decoder.list Decoder.intBin).decode p.1).zip
-      ((Decoder.list Decoder.intBin).decode p.2) |>.map fun q => q.1 - q.2)
-
-private theorem subEncodedIntVecs_encodeVec {k n : ℕ} (u v : Fin k → Fin n → ℤ) :
-    subEncodedIntVecs (ModuleSIS.encodeVec u, ModuleSIS.encodeVec v) =
-      ModuleSIS.encodeVec (u - v) := by
-  simp only [subEncodedIntVecs, ModuleSIS.encodeVec, SIS.encodeVec, Decoder.decode_enc]
-  refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun i h₁ _ => ?_)
-  simp [flattenPolyVec]
-
 /-- `bindingToModuleSIS` is a uniform strict PPT `ModuleSIS` solver whenever the typed Ajtai
 binding finder `F` is uniform strict PPT. -/
 theorem isPPT_bindingToModuleSIS {M : ModuleSISParams} {F : AjtaiBindingFinder M} (hF : F.IsPPT) :
     ModuleSISParams.Solver.IsPPT (fun κ => bindingToModuleSIS (F κ)) := by
-  have _ := (Decoder.list Decoder.intBin).computableInPolyTime
-  have hsub : ComputableInPolyTime subEncodedIntVecs (encProd encBits encBits) encBits := by
-    unfold subEncodedIntVecs
-    exact ComputableInPolyTime.encoding_comp (by realize_ppt)
-  refine (hF.map hsub).congr fun x => ?_
+  refine (hF.map computableInPolyTime_subEncodedVecs).congr fun x => ?_
   simp only [bindingToModuleSIS, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.map_comp, PMF.map_bind, PMF.pure_map]
   rw [PMF.map]
   refine congrArg ((F x.secParam x.matrix).eval.bind) (funext fun ⟨z₁, z₂⟩ => ?_)
-  exact congrArg PMF.pure (subEncodedIntVecs_encodeVec (liftRingVec z₁) (liftRingVec z₂))
+  exact congrArg PMF.pure
+    (subEncodedVecs_encodeVec (flattenPolyVec (liftRingVec z₁)) (flattenPolyVec (liftRingVec z₂)))
 
 private theorem moduleSISExperiment_mono_bound (q : ℕ) [NeZero q] {d k n β₁ β₂ : ℕ}
     (hβ : β₁ ≤ β₂)
@@ -794,7 +707,11 @@ private theorem moduleSISExperiment_mono_bound (q : ℕ) [NeZero q] {d k n β₁
 
 /-- **Asymptotic `B`-binding under canonical `ModuleSIS`** ([NguyenSetty2026], Theorem 6(a),
 p. 20): if `ModuleSIS M` holds and `2 * (B κ - 1) ≤ M.β κ`, then every uniform strict PPT Ajtai
-binding finder has negligible advantage in `ajtaiBindingExperiment`. -/
+binding finder has negligible advantage in `ajtaiBindingExperiment`.
+
+*Scope notes relative to [NguyenSetty2026], Theorem 6(a):* the quotient ring is specialized to
+`ℤ_q[X]/(X^n + 1)` (`Cslib.Crypto.ModuleSIS`), and adversaries are uniform classical strict-PPT
+machines (`AjtaiBindingFinder.IsPPT`) rather than non-uniform or quantum adversaries. -/
 theorem ajtaiBindingAdvantage_negligible_of_moduleSIS {M : ModuleSISParams}
     (B : ℕ → ℕ) (hB : ∀ κ, 2 * (B κ - 1) ≤ M.β κ) (hMSIS : ModuleSIS M)
     (F : AjtaiBindingFinder M) (hF : F.IsPPT) :
@@ -804,28 +721,20 @@ theorem ajtaiBindingAdvantage_negligible_of_moduleSIS {M : ModuleSISParams}
     fun κ => (ajtaiBindingAdvantage_le_moduleSISAdvantage (M.q κ) (B κ) (F κ)).trans
       (moduleSISExperiment_mono_bound (M.q κ) (hB κ) (bindingToModuleSIS (F κ)))
 
-/-- Canonical residue-list encoding of a `Negacyclic (ZMod q) d` ring element. -/
-def encodeNegacyclicResidues {q d : ℕ} (a : Negacyclic (ZMod q) d) : List ℕ :=
-  List.ofFn fun i => (a.coeffs i).val
-
-/-- Canonical residue-list encoding of a ring vector `Fin nR → Negacyclic (ZMod q) d`. -/
-def encodeNegacyclicVecResidues {q nR d : ℕ} (v : Fin nR → Negacyclic (ZMod q) d) :
-    List (List ℕ) :=
-  List.ofFn fun j => encodeNegacyclicResidues (v j)
-
 /-- Residue-list tuple encoding the four opening components `(delta₁, delta₂, open₁, open₂)` of a
-`RelaxedBindingOutput`. -/
+`RelaxedBindingOutput` via `Cslib.Crypto.polyResidues` and `Cslib.Crypto.polyVecResidues`. -/
 def encodeRelaxedOpening {κ nR d q : ℕ} (out : RelaxedBindingOutput κ nR d q) :
     List ℕ × List ℕ × List (List ℕ) × List (List ℕ) :=
-  (encodeNegacyclicResidues out.delta₁, encodeNegacyclicResidues out.delta₂,
-    encodeNegacyclicVecResidues out.open₁, encodeNegacyclicVecResidues out.open₂)
+  (polyResidues out.delta₁.coeffs, polyResidues out.delta₂.coeffs,
+    polyVecResidues (fun j => (out.open₁ j).coeffs),
+    polyVecResidues (fun j => (out.open₂ j).coeffs))
 
 /-- Encoding on `(List ℕ × List ℕ × List (List ℕ) × List (List ℕ))` used by PPT relaxed-binding
-adversaries. -/
+adversaries, reusing `Cslib.Crypto.encPolyVecResidues`. -/
 abbrev encRelaxedOpening :
     (List ℕ × List ℕ × List (List ℕ) × List (List ℕ)) ↪ List Bool :=
   encProd (encList encNat)
-    (encProd (encList encNat) (encProd (encList (encList encNat)) (encList (encList encNat))))
+    (encProd (encList encNat) (encProd encPolyVecResidues encPolyVecResidues))
 
 /-- Family-level typed Ajtai `(B, C)`-relaxed binding finder for a `ModuleSISParams` family `M`. -/
 abbrev AjtaiRelaxedBindingFinder (M : ModuleSISParams) : Type :=
@@ -838,75 +747,13 @@ def AjtaiRelaxedBindingFinder.IsPPT {M : ModuleSISParams}
     (F : AjtaiRelaxedBindingFinder M) : Prop :=
   IsPPTOn M.encInput encRelaxedOpening fun x => encodeRelaxedOpening <$> F x.secParam x.matrix
 
-private def centeredResidue (z : ℤ) (q : ℕ) : ℤ :=
-  let r : ℕ := (z % (q : ℤ)).toNat
-  if r ≤ q / 2 then (r : ℤ) else (r : ℤ) - (q : ℤ)
-
-private theorem centeredResidue_eq_valMinAbs {q : ℕ} [NeZero q] (z : ℤ) :
-    centeredResidue z q = (z : ZMod q).valMinAbs := by
-  have hnn : 0 ≤ z % (q : ℤ) := Int.emod_nonneg z (Nat.cast_ne_zero.mpr (NeZero.ne q))
-  have hval : (z : ZMod q).val = (z % (q : ℤ)).toNat := by
-    have h1 : ((z : ZMod q).val : ℤ) = z % (q : ℤ) := ZMod.val_intCast z
-    omega
-  simp only [centeredResidue, ZMod.valMinAbs_def_pos, hval, Int.toNat_of_nonneg hnn]
-
-private def negacyclicCrossCoeff (n q : ℕ) (d₁ d₂ z₁ z₂ : List ℕ) (ℓ : ℕ) : ℤ :=
-  centeredResidue
-    (((List.range n).map fun s =>
-      let idx := if s ≤ ℓ then ℓ - s else n + ℓ - s
-      let term : ℤ :=
-        ((d₁.getD idx 0 : ℕ) : ℤ) * ((z₂.getD s 0 : ℕ) : ℤ) -
-          ((d₂.getD idx 0 : ℕ) : ℤ) * ((z₁.getD s 0 : ℕ) : ℤ)
-      if s ≤ ℓ then term else -term).sum) q
-
 private def relaxedCrossDiffList (k n q : ℕ)
     (o : List ℕ × List ℕ × List (List ℕ) × List (List ℕ)) : List ℤ :=
   (List.range (k * n)).map fun idx =>
-    negacyclicCrossCoeff n q o.1 o.2.1
-      (o.2.2.1.getD (idx / n) []) (o.2.2.2.getD (idx / n) []) (idx % n)
-
-private theorem getD_ofFn_of_lt {α : Type*} {n : ℕ} (f : Fin n → α) (d : α) {i : ℕ} (hi : i < n) :
-    (List.ofFn f).getD i d = f ⟨i, hi⟩ := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
-private theorem negacyclicCrossCoeff_eq {q n : ℕ} [NeZero q]
-    (d₁ d₂ z₁ z₂ : Negacyclic (ZMod q) n) (ℓ : Fin n) :
-    negacyclicCrossCoeff n q (encodeNegacyclicResidues d₁) (encodeNegacyclicResidues d₂)
-        (encodeNegacyclicResidues z₁) (encodeNegacyclicResidues z₂) ℓ.val =
-      ((d₁ * z₂ - d₂ * z₁).coeffs ℓ).valMinAbs := by
-  rw [negacyclicCrossCoeff, centeredResidue_eq_valMinAbs]
-  congr 1
-  have hcastSum :
-      ((((List.range n).map fun s =>
-        let idx := if s ≤ ℓ.val then ℓ.val - s else n + ℓ.val - s
-        let term : ℤ :=
-          (((encodeNegacyclicResidues d₁).getD idx 0 : ℕ) : ℤ) *
-            (((encodeNegacyclicResidues z₂).getD s 0 : ℕ) : ℤ) -
-          (((encodeNegacyclicResidues d₂).getD idx 0 : ℕ) : ℤ) *
-            (((encodeNegacyclicResidues z₁).getD s 0 : ℕ) : ℤ)
-        if s ≤ ℓ.val then term else -term).sum : ℤ) : ZMod q) =
-      ∑ s : Fin n,
-        (rotMatrix d₁.coeffs ℓ s * z₂.coeffs s - rotMatrix d₂.coeffs ℓ s * z₁.coeffs s) := by
-    have hlistSum : ∀ (f : ℕ → ℤ), ((List.range n).map f).sum = ∑ s : Fin n, f s.val := fun f => by
-      rw [← List.sum_ofFn, List.ofFn_eq_map, List.finRange_eq_pmap_range]
-      simp [List.map_pmap]
-    rw [hlistSum, Int.cast_sum]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    have hs : s.val < n := s.isLt
-    simp only [rotMatrix, Matrix.of_apply]
-    by_cases h : s.val ≤ ℓ.val
-    · have hidx : ℓ.val - s.val < n := by omega
-      simp only [h, ↓reduceIte, ↓reduceDIte, encodeNegacyclicResidues,
-        getD_ofFn_of_lt _ _ hidx, getD_ofFn_of_lt _ _ hs,
-        Int.cast_sub, Int.cast_mul, Int.cast_natCast, ZMod.natCast_zmod_val]
-    · have hidx : n + ℓ.val - s.val < n := by omega
-      simp only [h, ↓reduceIte, ↓reduceDIte, encodeNegacyclicResidues,
-        getD_ofFn_of_lt _ _ hidx, getD_ofFn_of_lt _ _ hs,
-        Int.cast_neg, Int.cast_sub, Int.cast_mul, Int.cast_natCast, ZMod.natCast_zmod_val]
-      ring
-  rw [hcastSum, Finset.sum_sub_distrib]
-  simp only [Negacyclic.coeffs_sub, Pi.sub_apply, Negacyclic.coeffs_mul, negacyclicMul,
-    Matrix.mulVec, dotProduct]
+    valMinAbsResidue q
+      ((subResidues q
+        (negacyclicMulResidues n q o.1 (o.2.2.2.getD (idx / n) []))
+        (negacyclicMulResidues n q o.2.1 (o.2.2.1.getD (idx / n) []))).getD (idx % n) 0)
 
 private theorem encList_relaxedCrossDiffList_eq {κ nR d q : ℕ} [NeZero q]
     (out : RelaxedBindingOutput κ nR d q) :
@@ -916,24 +763,27 @@ private theorem encList_relaxedCrossDiffList_eq {κ nR d q : ℕ} [NeZero q]
   refine congrArg (encList encIntBin)
     (List.ext_getElem (by simp [relaxedCrossDiffList]) fun i hi _ => ?_)
   have hi' : i < nR * d := by simpa [relaxedCrossDiffList] using hi
-  have hdPos : 0 < d := by
-    rcases Nat.eq_zero_or_pos d with rfl | hpos
-    · simp at hi'
-    · exact hpos
+  have hdPos : 0 < d := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hi'
   have hj : i / d < nR := Nat.div_lt_of_lt_mul (by rwa [mul_comm])
   have hℓ : i % d < d := Nat.mod_lt i hdPos
-  have hsymm : finProdFinEquiv.symm ⟨i, hi'⟩ = (⟨i / d, hj⟩, ⟨i % d, hℓ⟩) := by
-    apply finProdFinEquiv.injective
-    rw [Equiv.apply_symm_apply]
-    ext
-    simp only [finProdFinEquiv, Equiv.coe_fn_mk]
-    exact (Nat.mod_add_div i d).symm
-  simp only [relaxedCrossDiffList, encodeRelaxedOpening, encodeNegacyclicVecResidues,
+  have hsymm : finProdFinEquiv.symm ⟨i, hi'⟩ = (⟨i / d, hj⟩, ⟨i % d, hℓ⟩) :=
+    finProdFinEquiv.injective (by
+      rw [Equiv.apply_symm_apply]; ext; exact (Nat.mod_add_div i d).symm)
+  simp only [relaxedCrossDiffList, encodeRelaxedOpening, polyVecResidues,
     List.getElem_map, List.getElem_range, List.getElem_ofFn, flattenPolyVec, Function.comp_apply,
-    hsymm, Function.uncurry, getD_ofFn_of_lt _ _ hj, liftRingVec, Pi.sub_apply, Pi.smul_apply,
-    smul_eq_mul]
-  exact negacyclicCrossCoeff_eq out.delta₁ out.delta₂ (out.open₁ ⟨i / d, hj⟩)
-    (out.open₂ ⟨i / d, hj⟩) ⟨i % d, hℓ⟩
+    hsymm, Function.uncurry, liftRingVec, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD_some]
+  have hmul1 : negacyclicMulResidues d q (polyResidues out.delta₁.coeffs)
+      (polyResidues (out.open₂ ⟨i / d, hj⟩).coeffs) =
+      polyResidues (negacyclicMul out.delta₁.coeffs (out.open₂ ⟨i / d, hj⟩).coeffs) :=
+    negacyclicMulResidues_ofFn (NeZero.pos q) _ _
+  have hmul2 : negacyclicMulResidues d q (polyResidues out.delta₂.coeffs)
+      (polyResidues (out.open₁ ⟨i / d, hj⟩).coeffs) =
+      polyResidues (negacyclicMul out.delta₂.coeffs (out.open₁ ⟨i / d, hj⟩).coeffs) :=
+    negacyclicMulResidues_ofFn (NeZero.pos q) _ _
+  rw [hmul1, hmul2, subResidues_polyResidues, polyResidues, List.getElem?_ofFn, dite_eq_left hℓ,
+    Option.getD_some, valMinAbsResidue_val]
+  rfl
 
 private theorem computableInPolyTime_relaxedCrossDiffWord :
     ComputableInPolyTime
@@ -945,13 +795,8 @@ private theorem computableInPolyTime_relaxedCrossDiffWord :
         relaxedCrossDiffList p.1.1 p.1.2.1 p.1.2.2 p.2)
       (encProd (encProd encUnary (encProd encUnary encNat)) encRelaxedOpening)
       (encList encIntBin) := by
-    realize_ppt [relaxedCrossDiffList, negacyclicCrossCoeff, centeredResidue]
+    realize_ppt [relaxedCrossDiffList]
   exact hlist.encoding_comp
-
-private theorem computableInPolyTime_moduleSIS_secParam {M : ModuleSISParams} :
-    ComputableInPolyTime (fun x : M.Input => x.secParam) M.encInput encUnary :=
-  (ComputableInPolyTime.fst encUnary encBits).comp
-    (ComputableInPolyTime.of_eq (f := ModuleSISParams.Input.words) fun _ => rfl)
 
 /-- `relaxedBindingToModuleSIS` is a uniform strict PPT `ModuleSIS` solver whenever `M.k` and `M.n`
 are unary polynomial-time, `M.q` is binary polynomial-time, and the relaxed-binding finder `F` is
@@ -962,7 +807,7 @@ theorem isPPT_relaxedBindingToModuleSIS {M : ModuleSISParams}
     (hq : ComputableInPolyTime M.q encUnary encNat)
     {F : AjtaiRelaxedBindingFinder M} (hF : F.IsPPT) :
     ModuleSISParams.Solver.IsPPT (fun κ => relaxedBindingToModuleSIS (F κ)) := by
-  have _ := computableInPolyTime_moduleSIS_secParam (M := M)
+  have _ := ModuleSISParams.computableInPolyTime_secParam (M := M)
   have _ := computableInPolyTime_relaxedCrossDiffWord
   have _ : IsPPTOn M.encInput encRelaxedOpening fun x =>
       encodeRelaxedOpening <$> F x.secParam x.matrix := hF
@@ -982,7 +827,14 @@ theorem isPPT_relaxedBindingToModuleSIS {M : ModuleSISParams}
 Theorem 6(b), p. 20): if `ModuleSIS M` holds with polynomial-time `M.k`, `M.n`, `M.q`, each `C κ`
 is a `StrongSamplingSet` with expansion factor `T κ`, and `4 * T κ * (B κ - 1) ≤ M.β κ`, then every
 uniform strict PPT relaxed-binding finder has negligible advantage in
-`ajtaiRelaxedBindingExperiment`. -/
+`ajtaiRelaxedBindingExperiment`.
+
+*Scope notes relative to [NguyenSetty2026], Theorem 6(b):* the quotient ring is specialized to
+`ℤ_q[X]/(X^n + 1)` (`Cslib.Crypto.ModuleSIS`), adversaries are uniform classical strict-PPT
+machines, `AjtaiRelaxedBindingFinder.IsPPT` constrains only the four opening components in
+`encodeRelaxedOpening` (omitting `comm`, which enlarges the adversary class and strengthens the
+universal implication), and `InDiffSet` permits `0` alongside the cleared-denominator collision
+condition `Δ₁ • z₂ ≠ Δ₂ • z₁`. -/
 theorem ajtaiRelaxedBindingAdvantage_negligible_of_moduleSIS {M : ModuleSISParams}
     (hk : ComputableInPolyTime M.k encUnary encUnary)
     (hn : ComputableInPolyTime M.n encUnary encUnary)
@@ -1034,8 +886,9 @@ structure SuperNeoConcreteParams where
   /-- Strong sampling set expansion factor `T`. -/
   T : ℕ
 
-/-- Arithmetic validity conditions required by Definition 1, Definition 22, and Section 8
-([NguyenSetty2026], pp. 18, 29, 34). -/
+/-- Five arithmetic side conditions from Definition 1, Definition 22, and Section 8
+([NguyenSetty2026], pp. 18, 29, 34). This predicate checks only these five arithmetic relations and
+does not check primality of `q`, `d = φ(η)`, or positivity of `kappa` / `b`. -/
 def SuperNeoConcreteParams.Valid (p : SuperNeoConcreteParams) : Prop :=
   p.nF = p.d * p.nR ∧
   p.nF + p.npad = 2 ^ p.s ∧
@@ -1094,17 +947,17 @@ def mersenne61Params : SuperNeoConcreteParams where
   B := 2 ^ 14
   T := 216
 
-/-- Section 8.1 Almost Goldilocks parameters satisfy all Definition 22 and Section 8 bounds. -/
+/-- Section 8.1 Almost Goldilocks parameters satisfy the five arithmetic relations in `Valid`. -/
 theorem almostGoldilocksParams_valid : almostGoldilocksParams.Valid := by
   dsimp only [SuperNeoConcreteParams.Valid, almostGoldilocksParams]
   omega
 
-/-- Section 8.2 Goldilocks parameters satisfy all Definition 22 and Section 8 bounds. -/
+/-- Section 8.2 Goldilocks parameters satisfy the five arithmetic relations in `Valid`. -/
 theorem goldilocksParams_valid : goldilocksParams.Valid := by
   dsimp only [SuperNeoConcreteParams.Valid, goldilocksParams]
   omega
 
-/-- Section 8.3 Mersenne 61 parameters satisfy all Definition 22 and Section 8 bounds. -/
+/-- Section 8.3 Mersenne 61 parameters satisfy the five arithmetic relations in `Valid`. -/
 theorem mersenne61Params_valid : mersenne61Params.Valid := by
   dsimp only [SuperNeoConcreteParams.Valid, mersenne61Params]
   omega
@@ -1152,33 +1005,36 @@ private example :
   refine isBindingCollision_to_moduleSIS ?_
   decide
 
-/-- Concrete `StrongSamplingSet` over `Negacyclic (ZMod 7) 2`, relaxed binding to `ModuleSIS`,
-and `CERel` linear combination witness (`ceRel_linearCombo`). -/
+/-- Concrete `StrongSamplingSet` over `Negacyclic (ZMod 7) 2`, non-degenerate relaxed binding
+(`c = ![1] ≠ 0`, `Δ₁ = 1 ≠ X = Δ₂`) to `ModuleSIS` with positive/negative witnesses, and non-zero
+`CCSStructure` `CERel` positive/negative + `ceRel_linearCombo` witness. -/
 private example :
     let smallChalSet : Finset (Negacyclic (ZMod 7) 2) :=
       Finset.univ.filter fun a => decide (∀ i : Fin 2, |(a.coeffs i).valMinAbs| ≤ 1) = true
-    let A₁ : Matrix (Fin 1) (Fin 2) (Negacyclic (ZMod 7) 2) :=
-      !![1, Negacyclic.ofCoeffs ![6, 0]]
+    let Xring : Negacyclic (ZMod 7) 2 := Negacyclic.ofCoeffs ![0, 1]
+    let A₁ : Matrix (Fin 1) (Fin 2) (Negacyclic (ZMod 7) 2) := !![1, Xring]
     let A₂ : Matrix (Fin 1) (Fin 2) (Negacyclic (ZMod 7) 2) :=
       !![Negacyclic.ofCoeffs ![1, 2], Negacyclic.ofCoeffs ![3, 1]]
     let L := ajtaiCommitLin A₂
-    let S : CCSStructure (ZMod 7) 2 ((1 + 1) * 2) 1 := { M := fun _ _ _ => 0, f := 0 }
-    have hnF : (1 + 1) * 2 ≤ 2 ^ 2 := by omega
+    let S : CCSStructure (ZMod 7) 2 ((1 + 1) * 2) 1 :=
+      { M := fun _ _ j => if j.val = 0 then 1 else 0, f := MvPolynomial.X 0 }
     let r : Fin 2 → ZMod 7 := ![1, 2]
     let z : Fin ((1 + 1) * 2) → ZMod 7 := ![1, 0, 1, 0]
     let u : CEInstance 7 (Fin 1 → Negacyclic (ZMod 7) 2) (ZMod 7) 2 1 2 1 :=
       { comm := L (packNegacyclic z)
         pubIn := ![1, 0]
         point := r
-        evalFlat := negacyclicEvalMLE (negacyclicMatEval (padMatrix hnF) (packNegacyclic z)) r
+        evalFlat := negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic z)) r
         evalMat := fun j => negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic z)) r }
     let ρ : Fin 1 → Negacyclic (ZMod 7) 2 := ![1]
     StrongSamplingSet 7 2 smallChalSet 2 ∧
     ModuleSIS.IsSolution (A₁.map Negacyclic.coeffs) (4 * 2 * (2 - 1))
-      (liftRingVec ((1 : Negacyclic (ZMod 7) 2) • (![0, 0] : Fin 2 → Negacyclic (ZMod 7) 2) -
-        (1 : Negacyclic (ZMod 7) 2) • ![1, 1])) ∧
-    CERel S hnF 3 L (combineCEInstance ρ r ![u]) (combineCEWitness ρ ![z]) := by
-  intro smallChalSet A₁ A₂ L S hnF r z u ρ
+      (liftRingVec ((1 : Negacyclic (ZMod 7) 2) • (![0, 1] : Fin 2 → Negacyclic (ZMod 7) 2) -
+        Xring • ![1, 0])) ∧
+    ¬ IsRelaxedBindingCollision A₁ 2 smallChalSet ![1] 1 Xring ![1, 0] ![1, 0] ∧
+    CERel S 3 L (combineCEInstance ρ r ![u]) (combineCEWitness ρ ![z]) ∧
+    ¬ CERel S 2 L { u with evalMat := fun _ => 0 } z := by
+  intro smallChalSet Xring A₁ A₂ L S r z u ρ
   have hunit : ∀ a : Negacyclic (ZMod 7) 2, a ≠ 0 → IsUnit a := fun a ha => by
     have hex : ∀ x : Negacyclic (ZMod 7) 2, x ≠ 0 → ∃ y : Negacyclic (ZMod 7) 2, x * y = 1 := by
       decide
@@ -1191,31 +1047,176 @@ private example :
             decide_eq_true_eq] at hρ
           exact hρ
         simpa only [mul_one] using expansion_bound_negacyclic hρ' hv i }
-  have hsat : CERel S hnF 2 L u z :=
+  have hsat : CERel S 2 L u z :=
     { comm_eq := rfl
       pubIn_eq := by decide
       norm_lt := fun i => by fin_cases i <;> decide
       evalFlat_eq := rfl
       evalMat_eq := fun _ => rfl }
-  have hcoll : IsRelaxedBindingCollision A₁ 2 smallChalSet ![0] 1 1 ![1, 1] ![0, 0] := by
-    have h1mem : (1 : Negacyclic (ZMod 7) 2) ∈ smallChalSet := by
+  have hcoll : IsRelaxedBindingCollision A₁ 2 smallChalSet ![1] 1 Xring ![1, 0] ![0, 1] := by
+    have hmem : ∀ a : Negacyclic (ZMod 7) 2,
+        (∀ i : Fin 2, |(a.coeffs i).valMinAbs| ≤ 1) → a ∈ smallChalSet := fun a ha => by
       simp only [smallChalSet, Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq]
-      decide
-    have h0mem : (0 : Negacyclic (ZMod 7) 2) ∈ smallChalSet := by
-      simp only [smallChalSet, Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq]
-      decide
-    refine ⟨⟨1, h1mem, 0, h0mem, (sub_zero _).symm⟩, ⟨1, h1mem, 0, h0mem, (sub_zero _).symm⟩,
+      exact ha
+    refine ⟨⟨1, hmem 1 (by decide), 0, hmem 0 (by decide), (sub_zero _).symm⟩,
+      ⟨Xring, hmem Xring (by decide), 0, hmem 0 (by decide), (sub_zero _).symm⟩,
       by decide, by decide, by decide, by decide, by decide⟩
-  refine ⟨hSS, isRelaxedBindingCollision_to_moduleSIS hSS hcoll, ?_⟩
-  refine ceRel_linearCombo ρ r ![u] ![z] (fun i => by fin_cases i; rfl)
-    (fun i => by fin_cases i; exact hsat) ?_
-  refine combineCEWitness_norm_lt_of_strongSamplingSet hSS (b := 2) ρ
-    (fun i => by fin_cases i; decide) ![z] (fun i p => by fin_cases i; fin_cases p <;> decide)
-    (by omega)
+  refine ⟨hSS, isRelaxedBindingCollision_to_moduleSIS hSS hcoll, fun hbad => ?_, ?_, fun hbad => ?_⟩
+  · have heq := congrFun hbad.2.2.2.1 0
+    revert heq; decide
+  · refine ceRel_linearCombo ρ r ![u] ![z] (fun i => by fin_cases i; rfl)
+      (fun i => by fin_cases i; exact hsat) ?_
+    refine combineCEWitness_norm_lt_of_strongSamplingSet hSS (b := 2) ρ
+      (fun i => by fin_cases i; decide) ![z] (fun i p => by fin_cases i; fin_cases p <;> decide)
+      (by omega)
+  · have hev := hbad.evalMat_eq 0
+    have h0 := congrArg (fun a => a.coeffs 0) hev
+    simp only [u, negacyclicEvalMLE, ringEvalMLEWith, negacyclicMatEval, S, r, z,
+      Negacyclic.coeffs_zero, Pi.zero_apply] at h0
+    revert h0; decide
 
-/-- Section 8 concrete parameter sets are all arithmetically valid. -/
-private example : almostGoldilocksParams.Valid ∧ goldilocksParams.Valid ∧ mersenne61Params.Valid :=
-  ⟨almostGoldilocksParams_valid, goldilocksParams_valid, mersenne61Params_valid⟩
+private abbrev witnessModuleSISParams : ModuleSISParams where
+  n _ := 1
+  d _ := 1
+  k κ := κ + 1
+  q _ := 7
+  β _ := 3
+  hq _ := ⟨by decide⟩
+
+private def witnessRow0 (x : witnessModuleSISParams.Input) : List ℕ :=
+  ((Decoder.list (Decoder.list Decoder.nat)).decode (ModuleSIS.encodeMatrix x.matrix)).getD 0 []
+
+private theorem witnessRow0_eq (x : witnessModuleSISParams.Input) :
+    witnessRow0 x = List.ofFn fun j : Fin (x.secParam + 1) => (x.matrix 0 j 0).val := by
+  have h0lt : 0 < 1 * 1 := by omega
+  simp only [witnessRow0, ModuleSIS.encodeMatrix, SIS.encodeMatrix, Decoder.decode_enc,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn, h0lt, ↓reduceDIte, Option.getD_some]
+  refine List.ext_getElem (by simp) fun j hj _ => ?_
+  have hj' : j < x.secParam + 1 := by simpa using hj
+  have h0symm : finProdFinEquiv.symm (⟨0, h0lt⟩ : Fin (1 * 1)) = (0, 0) :=
+    finProdFinEquiv.injective (by simp [finProdFinEquiv])
+  have hjsymm : finProdFinEquiv.symm (⟨j, by simpa using hj⟩ :
+      Fin ((x.secParam + 1) * 1)) = (⟨j, hj'⟩, 0) :=
+    finProdFinEquiv.injective (by simp [finProdFinEquiv])
+  simp only [List.getElem_ofFn, expandModuleMatrix, Matrix.of_apply, h0symm, hjsymm, rotMatrix,
+    Fin.val_zero, le_refl, Nat.sub_zero]
+  rfl
+
+private theorem witnessRow0_polyTime :
+    ComputableInPolyTime witnessRow0 witnessModuleSISParams.encInput (encList encNat) := by
+  have hwords : ComputableInPolyTime (ModuleSISParams.Input.words (M := witnessModuleSISParams))
+      witnessModuleSISParams.encInput (encProd encUnary encBits) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have hmat : ComputableInPolyTime (fun x : witnessModuleSISParams.Input =>
+      ModuleSIS.encodeMatrix x.matrix) witnessModuleSISParams.encInput encBits :=
+    (ComputableInPolyTime.snd encUnary encBits).comp hwords
+  have hrows : ComputableInPolyTime
+      (fun x : witnessModuleSISParams.Input =>
+        (Decoder.list (Decoder.list Decoder.nat)).decode (ModuleSIS.encodeMatrix x.matrix))
+      witnessModuleSISParams.encInput (encList (encList encNat)) :=
+    (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hmat
+  unfold witnessRow0
+  realize_ppt
+
+/-- Non-vacuity input-reading PPT witness for `AjtaiBindingFinder.IsPPT` on the growing-width
+family `witnessModuleSISParams` (`k κ = κ + 1`), reading every entry of `x.matrix 0 j`. -/
+private example :
+    let F_bind : AjtaiBindingFinder witnessModuleSISParams := fun _ A =>
+      pure (fun j => Negacyclic.ofCoeffs (A 0 j), 0)
+    F_bind.IsPPT ∧
+      F_bind 0 (fun _ _ _ => (1 : ZMod 7)) ≠ F_bind 0 (fun _ _ _ => (2 : ZMod 7)) := by
+  intro F_bind
+  have _ := ModuleSISParams.computableInPolyTime_secParam (M := witnessModuleSISParams)
+  have _ := witnessRow0_polyTime
+  have hf1 : ComputableInPolyTime
+      (fun x : witnessModuleSISParams.Input =>
+        encList encIntBin ((witnessRow0 x).map (valMinAbsResidue 7)))
+      witnessModuleSISParams.encInput encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt)
+  have hf2 : ComputableInPolyTime
+      (fun x : witnessModuleSISParams.Input =>
+        encList encIntBin ((List.range (x.secParam + 1)).map fun _ => (0 : ℤ)))
+      witnessModuleSISParams.encInput encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt)
+  have heq : (fun x : witnessModuleSISParams.Input =>
+        (encList encIntBin ((witnessRow0 x).map (valMinAbsResidue 7)),
+         encList encIntBin ((List.range (x.secParam + 1)).map fun _ => (0 : ℤ)))) =
+      (fun x : witnessModuleSISParams.Input =>
+        (ModuleSIS.encodeVec (liftRingVec (fun j => Negacyclic.ofCoeffs (x.matrix 0 j))),
+         ModuleSIS.encodeVec
+           (liftRingVec (0 : Fin (x.secParam + 1) → Negacyclic (ZMod 7) 1)))) := by
+    funext x
+    refine Prod.ext ?_ ?_
+    · simp only [ModuleSIS.encodeVec, SIS.encodeVec, witnessRow0_eq]
+      refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun j hj _ => ?_)
+      have hj' : j < x.secParam + 1 := by simpa using hj
+      have hjsymm : finProdFinEquiv.symm (⟨j, by simpa using hj⟩ :
+          Fin ((x.secParam + 1) * 1)) = (⟨j, hj'⟩, 0) :=
+        finProdFinEquiv.injective (by simp [finProdFinEquiv])
+      simp only [List.getElem_map, List.getElem_ofFn, flattenPolyVec, Function.comp_apply,
+        hjsymm, Function.uncurry, liftRingVec, valMinAbsResidue_val]
+    · simp only [ModuleSIS.encodeVec, SIS.encodeVec]
+      refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun j hj _ => ?_)
+      simp only [List.getElem_map, List.getElem_ofFn, flattenPolyVec, Function.comp_apply,
+        Function.uncurry, liftRingVec, Pi.zero_apply, Negacyclic.coeffs_zero, ZMod.valMinAbs_zero]
+  have hcomp := heq ▸ (hf1.prod hf2)
+  refine ⟨by simpa [AjtaiBindingFinder.IsPPT, F_bind] using hcomp.isPPTOn, fun h => ?_⟩
+  have h2 : ((fun _ : Fin 1 => Negacyclic.ofCoeffs (fun _ : Fin 1 => (1 : ZMod 7))),
+      (0 : Fin 1 → Negacyclic (ZMod 7) 1)) ∈
+      (ProbComp.eval (F_bind 0 (fun _ _ _ => (1 : ZMod 7)))).support := by
+    simp [F_bind]
+  rw [h] at h2
+  simp only [F_bind, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
+    Prod.mk.injEq] at h2
+  have h3 := congrArg (fun v => (v 0).coeffs 0) h2.1
+  revert h3; decide
+
+/-- Non-vacuity input-reading PPT witness for `AjtaiRelaxedBindingFinder.IsPPT` on the growing-width
+family `witnessModuleSISParams` (`k κ = κ + 1`), reading every entry of `x.matrix 0 j`. -/
+private example :
+    let F_rel : AjtaiRelaxedBindingFinder witnessModuleSISParams := fun _ A =>
+      pure { comm := 0, delta₁ := Negacyclic.ofCoeffs (A 0 0), delta₂ := 1,
+             open₁ := fun j => Negacyclic.ofCoeffs (A 0 j), open₂ := 0 }
+    F_rel.IsPPT ∧
+      F_rel 0 (fun _ _ _ => (1 : ZMod 7)) ≠ F_rel 0 (fun _ _ _ => (2 : ZMod 7)) := by
+  intro F_rel
+  have _ := ModuleSISParams.computableInPolyTime_secParam (M := witnessModuleSISParams)
+  have _ := witnessRow0_polyTime
+  have hcomp : ComputableInPolyTime
+      (fun x : witnessModuleSISParams.Input =>
+        ([(witnessRow0 x).getD 0 0], [1], (witnessRow0 x).map fun c => [c],
+          (List.range (x.secParam + 1)).map fun _ => [0]))
+      witnessModuleSISParams.encInput encRelaxedOpening := by
+    realize_ppt
+  have heq : (fun x : witnessModuleSISParams.Input =>
+        ([(witnessRow0 x).getD 0 0], [1], (witnessRow0 x).map fun c => [c],
+          (List.range (x.secParam + 1)).map fun _ => [0])) =
+      (fun x : witnessModuleSISParams.Input => encodeRelaxedOpening
+        ({ comm := 0, delta₁ := Negacyclic.ofCoeffs (x.matrix 0 0), delta₂ := 1,
+           open₁ := fun j => Negacyclic.ofCoeffs (x.matrix 0 j), open₂ := 0 } :
+          RelaxedBindingOutput 1 (x.secParam + 1) 1 7)) := by
+    funext x
+    simp only [encodeRelaxedOpening, Prod.mk.injEq]
+    refine ⟨?_, by decide, ?_, ?_⟩
+    · simp [witnessRow0_eq, polyResidues, List.getD_eq_getElem?_getD]
+    · rw [witnessRow0_eq, List.map_ofFn]
+      refine List.ext_getElem (by simp [polyVecResidues]) fun j hj _ => ?_
+      simp [polyVecResidues, polyResidues]
+    · refine List.ext_getElem (by simp [polyVecResidues]) fun j hj _ => ?_
+      simp only [List.getElem_map, polyVecResidues, polyResidues,
+        Pi.zero_apply, Negacyclic.coeffs_zero, List.ofFn_succ, List.ofFn_zero, ZMod.val_zero]
+      cases j <;> simp
+  have hcomp' := heq ▸ hcomp
+  refine ⟨by simpa [AjtaiRelaxedBindingFinder.IsPPT, F_rel] using hcomp'.isPPTOn, fun h => ?_⟩
+  let out1 : RelaxedBindingOutput 1 1 1 7 :=
+    { comm := 0, delta₁ := Negacyclic.ofCoeffs (fun _ => (1 : ZMod 7)), delta₂ := 1,
+      open₁ := fun _ => Negacyclic.ofCoeffs (fun _ => (1 : ZMod 7)), open₂ := 0 }
+  have h2 : out1 ∈ (ProbComp.eval (F_rel 0 (fun _ _ _ => (1 : ZMod 7)))).support := by
+    simp [F_rel, out1]
+  rw [h] at h2
+  simp only [F_rel, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h2
+  have h3 := congrArg (fun o => o.delta₁.coeffs 0) h2
+  revert h3; decide
 
 end ConcreteWitnesses
 

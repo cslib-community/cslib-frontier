@@ -7,15 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Interactive.Sumcheck
 public import CslibFrontier.Crypto.Computational.SIS.Module
 public import CslibFrontier.Crypto.Computational.SIS.Polynomial
 public import CslibFrontier.Crypto.Protocols.SpartanSumcheck
 public import CslibFrontier.Foundations.Algebra.Negacyclic
+public import CslibFrontier.Foundations.Algebra.Negacyclic.Map
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.RingTheory.AdjoinRoot
 
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Tactic.Ring
 
 /-!
@@ -115,10 +117,6 @@ open scoped BigOperators ENNReal Polynomial _root_.Matrix
 
 section CCSDefs
 
-/-- Canonical enumeration of the Boolean hypercube `(Fin s → Bool) ≃ Fin (2 ^ s)`. -/
-noncomputable def cubeEquivFin (s : ℕ) : (Fin s → Bool) ≃ Fin (2 ^ s) :=
-  Fintype.equivFinOfCardEq (by simp)
-
 /-- A hypercube-indexed Customizable Constraint System structure over a ring `L`
 ([NguyenSetty2026], Definition 19, p. 28): `t` matrices `M : Fin t → ({0,1}^s → Fin nL → L)`
 defining `2^s` constraints over `nL` variables, together with a multivariate constraint polynomial
@@ -134,25 +132,6 @@ variable {L : Type*} [CommRing L] {s nL t : ℕ}
 /-- Matrix-vector product `(M · z)(x) = ∑ j, M x j * z j` for a hypercube-indexed matrix `M`. -/
 def ccsMatVec (M : (Fin s → Bool) → (Fin nL → L)) (z : Fin nL → L) (x : Fin s → Bool) : L :=
   ∑ j : Fin nL, M x j * z j
-
-@[simp, scoped grind =]
-theorem ccsMatVec_zero_right (M : (Fin s → Bool) → (Fin nL → L)) :
-    ccsMatVec M 0 = 0 := by
-  funext x
-  simp [ccsMatVec]
-
-/-- Linearity of `ccsMatVec` in the witness vector `z`. -/
-theorem ccsMatVec_add (M : (Fin s → Bool) → (Fin nL → L)) (z₁ z₂ : Fin nL → L) :
-    ccsMatVec M (z₁ + z₂) = ccsMatVec M z₁ + ccsMatVec M z₂ := by
-  funext x
-  simp only [ccsMatVec, Pi.add_apply, mul_add, Finset.sum_add_distrib]
-
-/-- Scalar-multiplication linearity of `ccsMatVec`. -/
-theorem ccsMatVec_smul (M : (Fin s → Bool) → (Fin nL → L)) (c : L) (z : Fin nL → L) :
-    ccsMatVec M (c • z) = c • ccsMatVec M z := by
-  funext x
-  simp only [ccsMatVec, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun j _ => by ring
 
 /-- Satisfiability of a CCS structure ([NguyenSetty2026], Definition 20, p. 29):
 `f((M₁ z)(x), …, (M_t z)(x)) = 0` for every hypercube row `x ∈ {0, 1}^s`. -/
@@ -193,22 +172,11 @@ theorem CCSStructure.sat_iff_evalPoly_vanishes (S : CCSStructure L s nL t) (z : 
 theorem degreeOf_aeval_le_totalDegree_of_degreeOf_le_one {ι κ R : Type*} [CommRing R]
     (g : ι → MvPolynomial κ R) (hg : ∀ j i, (g j).degreeOf i ≤ 1)
     (f : MvPolynomial ι R) (i : κ) :
-    (MvPolynomial.aeval g f).degreeOf i ≤ f.totalDegree := by
-  classical
-  conv_lhs => rw [f.as_sum, map_sum]
-  refine (MvPolynomial.degreeOf_sum_le i _ _).trans (Finset.sup_le fun m hm => ?_)
-  rw [MvPolynomial.aeval_monomial, Algebra.algebraMap_eq_smul_one, smul_mul_assoc, one_mul,
-    ← MvPolynomial.C_mul']
-  refine (MvPolynomial.degreeOf_C_mul_le _ _ _).trans ?_
-  rw [Finsupp.prod]
-  refine (MvPolynomial.degreeOf_prod_le i _ _).trans ?_
-  calc ∑ j ∈ m.support, (g j ^ m j).degreeOf i
-      ≤ ∑ j ∈ m.support, m j * (g j).degreeOf i :=
-        Finset.sum_le_sum fun j _ => MvPolynomial.degreeOf_pow_le i (g j) (m j)
-    _ ≤ ∑ j ∈ m.support, m j * 1 :=
-        Finset.sum_le_sum fun j _ => Nat.mul_le_mul_left _ (hg j i)
-    _ = ∑ j ∈ m.support, m j := by simp
-    _ ≤ f.totalDegree := MvPolynomial.le_totalDegree hm
+    (MvPolynomial.aeval g f).degreeOf i ≤ f.totalDegree :=
+  MvPolynomial.degreeOf_aeval_le_of_support fun _ hm =>
+    (Finset.sum_le_sum fun j _ =>
+      (Nat.mul_le_mul_left _ (hg j i)).trans_eq (mul_one _)).trans
+      (MvPolynomial.le_totalDegree hm)
 
 /-- Every variable in `S.evalPoly z` has individual degree at most `S.f.totalDegree`. -/
 theorem CCSStructure.degreeOf_evalPoly_le (S : CCSStructure L s nL t) (z : Fin nL → L)
@@ -281,7 +249,7 @@ and constraint polynomial `X₀ * X₁ - X₂` (total degree `2 < 3`). -/
 noncomputable def CCSStructure.ofR1CS {F : Type} [CommRing F] {s : ℕ}
     (inst : Spartan.SpartanR1CS F s) : CCSStructure F s (2 ^ s) 3 where
   M j x i :=
-    let y : Fin s → Bool := (cubeEquivFin s).symm i
+    let y : Fin s → Bool := (BitString.equivFin s).symm i
     match j with
     | ⟨0, _⟩ => inst.A x y
     | ⟨1, _⟩ => inst.B x y
@@ -291,20 +259,20 @@ noncomputable def CCSStructure.ofR1CS {F : Type} [CommRing F] {s : ℕ}
 /-- `CCSStructure.ofR1CS` faithfully preserves `Spartan.SpartanR1CS.Sat`. -/
 theorem CCSStructure.sat_ofR1CS_iff {F : Type} [CommRing F] {s : ℕ}
     (inst : Spartan.SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
-    (CCSStructure.ofR1CS inst).Sat (Z ∘ (cubeEquivFin s).symm) ↔ inst.Sat Z := by
+    (CCSStructure.ofR1CS inst).Sat (Z ∘ (BitString.equivFin s).symm) ↔ inst.Sat Z := by
   have hmv (M : (Fin s → Bool) → (Fin s → Bool) → F) (x : Fin s → Bool) :
-      (∑ i : Fin (2 ^ s), M x ((cubeEquivFin s).symm i) * Z ((cubeEquivFin s).symm i)) =
+      (∑ i : Fin (2 ^ s), M x ((BitString.equivFin s).symm i) * Z ((BitString.equivFin s).symm i)) =
         Spartan.matVec M Z x := by
     simpa only [Spartan.matVec] using
-      Fintype.sum_equiv (cubeEquivFin s).symm
-        (fun i => M x ((cubeEquivFin s).symm i) * Z ((cubeEquivFin s).symm i))
+      Fintype.sum_equiv (BitString.equivFin s).symm
+        (fun i => M x ((BitString.equivFin s).symm i) * Z ((BitString.equivFin s).symm i))
         (fun y => M x y * Z y) (fun _ => rfl)
   simp only [CCSStructure.Sat, CCSStructure.ofR1CS, Spartan.SpartanR1CS.Sat, ccsMatVec,
     map_sub, map_mul, MvPolynomial.eval_X, Function.comp_apply, sub_eq_zero]
   refine forall_congr' fun x => ?_
-  change (∑ i, inst.A x ((cubeEquivFin s).symm i) * Z ((cubeEquivFin s).symm i)) *
-      (∑ i, inst.B x ((cubeEquivFin s).symm i) * Z ((cubeEquivFin s).symm i)) =
-      (∑ i, inst.C x ((cubeEquivFin s).symm i) * Z ((cubeEquivFin s).symm i)) ↔ _
+  change (∑ i, inst.A x ((BitString.equivFin s).symm i) * Z ((BitString.equivFin s).symm i)) *
+      (∑ i, inst.B x ((BitString.equivFin s).symm i) * Z ((BitString.equivFin s).symm i)) =
+      (∑ i, inst.C x ((BitString.equivFin s).symm i) * Z ((BitString.equivFin s).symm i)) ↔ _
   rw [hmv inst.A x, hmv inst.B x, hmv inst.C x]
 
 end CCSDefs
@@ -617,6 +585,7 @@ noncomputable def transB {B : Type*} [CommRing B] [Nontrivial B] [Algebra F B] {
     congr 1; funext ℓ; simp [mul_assoc]
 
 /-- Entrywise evaluation formula for `transB`. -/
+@[simp]
 theorem transB_apply {B : Type*} [CommRing B] [Nontrivial B] [Algebra F B] {Φ : F[X]}
     (hΦ : Φ.Monic) (hd : 0 < Φ.natDegree) {δ n s : ℕ} (β : Module.Basis (Fin δ) F B)
     (hdim : n * δ = s * Φ.natDegree) (a : Fin n → B) (j : Fin s) :
@@ -1027,48 +996,48 @@ end NegacyclicSpecialization
 section NormBoundedRelations
 
 /-- Zero-padding vector `Pad · v` ([NguyenSetty2026], Definition 21, p. 29) extending a length-`nF`
-vector to the Boolean hypercube `{0, 1}^s` when `nF ≤ 2^s`. -/
-noncomputable def padToCube {R : Type*} [Zero R] {s nF : ℕ} (_hnF : nF ≤ 2 ^ s)
+vector to the Boolean hypercube `{0, 1}^s` via `BitString.equivFin`. -/
+def padToCube {R : Type*} [Zero R] {s nF : ℕ}
     (v : Fin nF → R) : (Fin s → Bool) → R := fun x =>
-  if h : (cubeEquivFin s x).val < nF then v ⟨(cubeEquivFin s x).val, h⟩ else 0
+  if h : (BitString.equivFin s x).val < nF then v ⟨(BitString.equivFin s x).val, h⟩ else 0
 
-/-- Matrix rows of `Pad` (`I_{nF}` on the first `nF` cube rows, `0` on the remaining `2^s - nF`). -/
-noncomputable def padMatrix {R : Type*} [Zero R] [One R] {s nF : ℕ} (_hnF : nF ≤ 2 ^ s) :
+/-- Matrix rows of `Pad` (`I_{nF}` on the first `nF` cube rows, `0` on the remaining rows). -/
+def padMatrix {R : Type*} [Zero R] [One R] {s nF : ℕ} :
     (Fin s → Bool) → Fin nF → R := fun x j =>
-  if (cubeEquivFin s x).val = j.val then 1 else 0
+  if (BitString.equivFin s x).val = j.val then 1 else 0
 
 /-- `padMatrix` times `v` equals `padToCube v`. -/
 @[simp, scoped grind =]
-theorem ccsMatVec_padMatrix {R : Type*} [CommRing R] {s nF : ℕ} (hnF : nF ≤ 2 ^ s)
+theorem ccsMatVec_padMatrix {R : Type*} [CommRing R] {s nF : ℕ}
     (v : Fin nF → R) :
-    ccsMatVec (padMatrix hnF) v = padToCube hnF v := by
+    ccsMatVec (padMatrix (R := R) (s := s) (nF := nF)) v = padToCube v := by
   funext x
-  change (∑ j : Fin nF, (if (cubeEquivFin s x).val = j.val then (1 : R) else 0) * v j) =
-    if h : (cubeEquivFin s x).val < nF then v ⟨(cubeEquivFin s x).val, h⟩ else 0
-  by_cases h : (cubeEquivFin s x).val < nF
-  · rw [dite_eq_left h, Finset.sum_eq_single ⟨(cubeEquivFin s x).val, h⟩]
+  change (∑ j : Fin nF, (if (BitString.equivFin s x).val = j.val then (1 : R) else 0) * v j) =
+    if h : (BitString.equivFin s x).val < nF then v ⟨(BitString.equivFin s x).val, h⟩ else 0
+  by_cases h : (BitString.equivFin s x).val < nF
+  · rw [dite_eq_left h, Finset.sum_eq_single ⟨(BitString.equivFin s x).val, h⟩]
     · simp
     · intro j _ hj
-      have hne : (cubeEquivFin s x).val ≠ j.val := fun heq => hj (Fin.ext heq.symm)
+      have hne : (BitString.equivFin s x).val ≠ j.val := fun heq => hj (Fin.ext heq.symm)
       simp [hne]
     · intro hm; exact absurd (Finset.mem_univ _) hm
   · rw [dite_eq_right h]
     refine Finset.sum_eq_zero fun j _ => ?_
-    have hne : (cubeEquivFin s x).val ≠ j.val := by omega
+    have hne : (BitString.equivFin s x).val ≠ j.val := by omega
     simp [hne]
 
-/-- Padding with zeros preserves the `ℓ_∞` bound `SIS.inInfNormBound`. -/
+/-- Padding with zeros preserves the `ℓ_∞` bound `SIS.inInfNormBound` whenever `nF ≤ 2 ^ s`. -/
 @[simp, scoped grind =]
 theorem inInfNormBound_padToCube_iff {q s nF β : ℕ} (hnF : nF ≤ 2 ^ s) (v : Fin nF → ZMod q) :
-    SIS.inInfNormBound β (padToCube hnF v) ↔ SIS.inInfNormBound β v := by
+    SIS.inInfNormBound β (padToCube (s := s) v) ↔ SIS.inInfNormBound β v := by
   constructor
   · intro h i
-    have hi := h ((cubeEquivFin s).symm ⟨i.val, lt_of_lt_of_le i.isLt hnF⟩)
+    have hi := h ((BitString.equivFin s).symm ⟨i.val, lt_of_lt_of_le i.isLt hnF⟩)
     simpa only [padToCube, Equiv.apply_symm_apply, i.isLt, ↓reduceDIte, Fin.eta] using hi
   · intro h x
     simp only [padToCube]
     split_ifs with hx
-    · exact h ⟨(cubeEquivFin s x).val, hx⟩
+    · exact h ⟨(BitString.equivFin s x).val, hx⟩
     · simp [ZMod.valMinAbs_zero]
 
 /-- Prefix projection `L_in : R^{nR_in + nR_wit} →ₗ[R] R^{nR_in}`
@@ -1101,28 +1070,6 @@ structure CEInstance (q : ℕ) (C K : Type*) [CommRing K] (s nR_in d t : ℕ) wh
   /-- Claimed ring evaluations `y_j ∈ R_K` of `h_j = Emb(Trans(M_j)) · z̄` for `j ∈ Fin t`. -/
   evalMat : Fin t → Negacyclic K d
 
-/-- Lift a `Negacyclic (ZMod q) d` element into `Negacyclic K d` along
-`algebraMap (ZMod q) K`. -/
-def liftNegacyclic {q d : ℕ} {K : Type*} [CommRing K] [Algebra (ZMod q) K]
-    (a : Negacyclic (ZMod q) d) : Negacyclic K d :=
-  Negacyclic.ofCoeffs (algebraMap (ZMod q) K ∘ a.coeffs)
-
-/-- `liftNegacyclic` is a ring homomorphism `Negacyclic (ZMod q) d →+* Negacyclic K d`. -/
-def liftNegacyclicHom (q d : ℕ) (K : Type*) [CommRing K] [Algebra (ZMod q) K] :
-    Negacyclic (ZMod q) d →+* Negacyclic K d where
-  toFun := liftNegacyclic
-  map_one' := by
-    ext i
-    simp only [liftNegacyclic, Negacyclic.coeffs_ofCoeffs, Function.comp_apply,
-      Negacyclic.coeffs_one]
-    split_ifs <;> simp
-  map_mul' a b := by
-    ext i
-    simpa only [liftNegacyclic, Negacyclic.coeffs_ofCoeffs, Negacyclic.coeffs_mul] using
-      congrFun (map_negacyclicMul (algebraMap (ZMod q) K) a.coeffs b.coeffs) i
-  map_zero' := by ext i; simp [liftNegacyclic]
-  map_add' a b := by ext i; simp [liftNegacyclic]
-
 /-- Helper computing the `Negacyclic (ZMod q) d` vector `h = Emb(Trans(M)) · z̄`. -/
 def negacyclicMatEval {q s nR d : ℕ} (M : (Fin s → Bool) → Fin (nR * d) → ZMod q)
     (zbar : Fin nR → Negacyclic (ZMod q) d) (x : Fin s → Bool) : Negacyclic (ZMod q) d :=
@@ -1131,7 +1078,7 @@ def negacyclicMatEval {q s nR d : ℕ} (M : (Fin s → Bool) → Fin (nR * d) �
 /-- Helper computing the ring multilinear evaluation `h~(r) ∈ Negacyclic K d`. -/
 def negacyclicEvalMLE {q s d : ℕ} {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (h : (Fin s → Bool) → Negacyclic (ZMod q) d) (r : Fin s → K) : Negacyclic K d :=
-  ringEvalMLEWith (A := K) (liftNegacyclicHom q d K) h r
+  ringEvalMLEWith (A := K) (Negacyclic.mapPoly (algebraMap (ZMod q) K)) h r
 
 /-- Constant term of `negacyclicEvalMLE (negacyclicMatEval M (packNegacyclic z)) r` equals the
 multilinear evaluation of `M · z` at `r` (Theorem 10 specialized to `Negacyclic`). -/
@@ -1146,8 +1093,7 @@ theorem negacyclicCt_evalMLE_matEval {q s nR d : ℕ} {K : Type*} [CommRing K] [
     indicatorWeight_eq_eval_indicatorPoly, Algebra.algebraMap_self, RingHom.id_apply]
   refine Finset.sum_congr rfl fun x _ => ?_
   have hct := negacyclicCt_trans_dot_pack hd (M x) z
-  simp only [liftNegacyclicHom, RingHom.coe_mk, MonoidHom.coe_mk, OneHom.coe_mk, liftNegacyclic,
-    Negacyclic.coeffs_ofCoeffs, Function.comp_apply, negacyclicMatEval]
+  simp only [Negacyclic.coeffs_mapPoly, negacyclicMatEval]
   have hdot : (transNegacyclic (M x) ⬝ᵥ packNegacyclic z).coeffs ⟨0, hd⟩ = ccsMatVec M z x := by
     simpa only [negacyclicCt, ccsMatVec, dotProduct] using hct
   rw [hdot, mul_comm]
@@ -1200,7 +1146,6 @@ a witness `z ∈ F^{(nR_in + nR_wit) · d}` satisfies `c = L(pack(z))`, `pack(x)
 structure CERel {q s nR_in nR_wit d t : ℕ} {C K : Type*} [AddCommGroup C] [CommRing K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s)
     (b : ℕ) (L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C)
     (u : CEInstance q C K s nR_in d t) (z : Fin ((nR_in + nR_wit) * d) → ZMod q) : Prop where
   /-- Commitment opening: `c = L(pack(z))`. -/
@@ -1212,7 +1157,7 @@ structure CERel {q s nR_in nR_wit d t : ℕ} {C K : Type*} [AddCommGroup C] [Com
   norm_lt : ∀ i, |(z i).valMinAbs| < b
   /-- Padded flattened-witness ring evaluation `y = h~(r)`. -/
   evalFlat_eq :
-    u.evalFlat = negacyclicEvalMLE (negacyclicMatEval (padMatrix hnF) (packNegacyclic z)) u.point
+    u.evalFlat = negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic z)) u.point
   /-- Matrix-vector ring evaluations `y_j = h_j~(r)` for each `j ∈ Fin t`. -/
   evalMat_eq : ∀ j : Fin t,
     u.evalMat j = negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic z)) u.point
@@ -1220,11 +1165,10 @@ structure CERel {q s nR_in nR_wit d t : ℕ} {C K : Type*} [AddCommGroup C] [Com
 /-- Monotonicity of `CERel` in the norm bound `b`. -/
 theorem CERel.mono_bound {q s nR_in nR_wit d t : ℕ} {C K : Type*} [AddCommGroup C] [CommRing K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
-    {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s} {b₁ b₂ : ℕ}
+    {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t} {b₁ b₂ : ℕ}
     {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C}
     {u : CEInstance q C K s nR_in d t} {z : Fin ((nR_in + nR_wit) * d) → ZMod q}
-    (hb : b₁ ≤ b₂) (h : CERel S hnF b₁ L u z) : CERel S hnF b₂ L u z where
+    (hb : b₁ ≤ b₂) (h : CERel S b₁ L u z) : CERel S b₂ L u z where
   comm_eq := h.comm_eq
   pubIn_eq := h.pubIn_eq
   norm_lt i := lt_of_lt_of_le (h.norm_lt i) (Nat.cast_le.mpr hb)
@@ -1240,13 +1184,30 @@ def combineCEInstance {q s nR_in d t ℓ : ℕ} {C K : Type*} [AddCommGroup C] [
   comm := ∑ i : Fin ℓ, ρ i • (us i).comm
   pubIn := unpackNegacyclic (∑ i : Fin ℓ, ρ i • packNegacyclic (us i).pubIn)
   point := r
-  evalFlat := ∑ i : Fin ℓ, liftNegacyclicHom q d K (ρ i) * (us i).evalFlat
-  evalMat j := ∑ i : Fin ℓ, liftNegacyclicHom q d K (ρ i) * (us i).evalMat j
+  evalFlat := ∑ i : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (ρ i) * (us i).evalFlat
+  evalMat j := ∑ i : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (ρ i) * (us i).evalMat j
 
 /-- Combine `ℓ` witness vectors via `unpack(∑ ρ_i • pack(z_i))`. -/
 def combineCEWitness {q nR d ℓ : ℕ} (ρ : Fin ℓ → Negacyclic (ZMod q) d)
     (zs : Fin ℓ → Fin (nR * d) → ZMod q) : Fin (nR * d) → ZMod q :=
   unpackNegacyclic (∑ i : Fin ℓ, ρ i • packNegacyclic (zs i))
+
+/-- Linearity of `negacyclicEvalMLE ∘ negacyclicMatEval` across `combineCEWitness`. -/
+theorem negacyclicEvalMLE_matEval_combineCEWitness {q s nR d ℓ : ℕ} {K : Type*} [CommRing K]
+    [Algebra (ZMod q) K] (M : (Fin s → Bool) → Fin (nR * d) → ZMod q)
+    (ρ : Fin ℓ → Negacyclic (ZMod q) d) (zs : Fin ℓ → Fin (nR * d) → ZMod q) (r : Fin s → K) :
+    negacyclicEvalMLE (negacyclicMatEval M (packNegacyclic (combineCEWitness ρ zs))) r =
+      ∑ i : Fin ℓ, Negacyclic.mapPoly (algebraMap (ZMod q) K) (ρ i) *
+        negacyclicEvalMLE (negacyclicMatEval M (packNegacyclic (zs i))) r := by
+  have hlin : negacyclicMatEval M (packNegacyclic (combineCEWitness ρ zs)) =
+      fun x => ∑ i : Fin ℓ, ρ i * negacyclicMatEval M (packNegacyclic (zs i)) x := by
+    funext x
+    simp only [negacyclicMatEval, combineCEWitness, packNegacyclic_unpackNegacyclic, dotProduct,
+      Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+  rw [hlin, negacyclicEvalMLE, ringEvalMLEWith_linearCombo (A := K)]
+  rfl
 
 /-- **Linear combination preservation for `CERel` (Theorem 11 / Lemma 11 algebraic core)**
 ([NguyenSetty2026], Theorem 11, p. 26 & Lemma 11, p. 48):
@@ -1255,16 +1216,15 @@ a valid `CERel` claim for `combineCEWitness ρ zs` whenever the combined witness
 target norm bound `B`. -/
 theorem ceRel_linearCombo {q s nR_in nR_wit d t ℓ : ℕ} {C K : Type*} [AddCommGroup C] [CommRing K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
-    {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {hnF : (nR_in + nR_wit) * d ≤ 2 ^ s} {b B : ℕ}
+    {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t} {b B : ℕ}
     {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C}
     (ρ : Fin ℓ → Negacyclic (ZMod q) d) (r : Fin s → K)
     (us : Fin ℓ → CEInstance q C K s nR_in d t)
     (zs : Fin ℓ → Fin ((nR_in + nR_wit) * d) → ZMod q)
     (hpt : ∀ i, (us i).point = r)
-    (hsat : ∀ i, CERel S hnF b L (us i) (zs i))
+    (hsat : ∀ i, CERel S b L (us i) (zs i))
     (hnorm : ∀ p, |(combineCEWitness ρ zs p).valMinAbs| < B) :
-    CERel S hnF B L (combineCEInstance ρ r us) (combineCEWitness ρ zs) where
+    CERel S B L (combineCEInstance ρ r us) (combineCEWitness ρ zs) where
   comm_eq := by
     simp only [combineCEInstance, combineCEWitness, packNegacyclic_unpackNegacyclic, map_sum,
       map_smul]
@@ -1275,30 +1235,11 @@ theorem ceRel_linearCombo {q s nR_in nR_wit d t ℓ : ℕ} {C K : Type*} [AddCom
     exact Finset.sum_congr rfl fun i _ => congrArg (ρ i • ·) (hsat i).pubIn_eq
   norm_lt := hnorm
   evalFlat_eq := by
-    have hlin : negacyclicMatEval (padMatrix hnF) (packNegacyclic (combineCEWitness ρ zs)) =
-        fun x => ∑ i : Fin ℓ,
-          ρ i * negacyclicMatEval (padMatrix hnF) (packNegacyclic (zs i)) x := by
-      funext x
-      simp only [negacyclicMatEval, combineCEWitness, packNegacyclic_unpackNegacyclic, dotProduct,
-        Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-    rw [hlin, negacyclicEvalMLE, ringEvalMLEWith_linearCombo (A := K)]
-    simp only [combineCEInstance]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [(hsat i).evalFlat_eq, hpt i, negacyclicEvalMLE]
+    simp only [combineCEInstance, negacyclicEvalMLE_matEval_combineCEWitness]
+    exact Finset.sum_congr rfl fun i _ => by rw [(hsat i).evalFlat_eq, hpt i]
   evalMat_eq j := by
-    have hlin : negacyclicMatEval (S.M j) (packNegacyclic (combineCEWitness ρ zs)) =
-        fun x => ∑ i : Fin ℓ, ρ i * negacyclicMatEval (S.M j) (packNegacyclic (zs i)) x := by
-      funext x
-      simp only [negacyclicMatEval, combineCEWitness, packNegacyclic_unpackNegacyclic, dotProduct,
-        Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ => by ring
-    rw [hlin, negacyclicEvalMLE, ringEvalMLEWith_linearCombo (A := K)]
-    simp only [combineCEInstance]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [(hsat i).evalMat_eq j, hpt i, negacyclicEvalMLE]
+    simp only [combineCEInstance, negacyclicEvalMLE_matEval_combineCEWitness]
+    exact Finset.sum_congr rfl fun i _ => by rw [(hsat i).evalMat_eq j, hpt i]
 
 end NormBoundedRelations
 
@@ -1315,7 +1256,7 @@ private example :
           if x 0 = false ∧ y 0 = true then 1 else if x 0 = true ∧ y 0 = false then 1 else 0
         C := fun _ y => if y 0 = true then 1 else 0 }
     let toyZ : (Fin 1 → Bool) → ZMod 7 := fun b => if b 0 then 2 else 1
-    (CCSStructure.ofR1CS toyR1CS).Sat (toyZ ∘ (cubeEquivFin 1).symm) := by
+    (CCSStructure.ofR1CS toyR1CS).Sat (toyZ ∘ (BitString.equivFin 1).symm) := by
   intro toyR1CS toyZ
   refine (CCSStructure.sat_ofR1CS_iff toyR1CS toyZ).mpr fun x => ?_
   have hx : x = (fun _ => x 0) := funext fun i => by fin_cases i; rfl
@@ -1323,22 +1264,36 @@ private example :
   cases x 0 <;> decide
 
 /-- Concrete Plonkish CCS over `ZMod 7` (`z₀² = z₁`) separates satisfying and unsatisfying
-witnesses. -/
+witnesses, and witnesses both positive and negative `CCSRel` instances with a non-trivial linear
+commitment `L(z̄) = z̄₀ + 2 • z̄₁`. -/
 private example :
-    let toyCCS : CCSStructure (ZMod 7) 1 2 2 :=
+    let toyCCS : CCSStructure (ZMod 7) 1 ((1 + 1) * 2) 2 :=
       { M := fun j _ i =>
           match j with
           | ⟨0, _⟩ => if i.val = 0 then 1 else 0
-          | ⟨1, _⟩ => if i.val = 1 then 1 else 0
+          | ⟨1, _⟩ => if i.val = 2 then 1 else 0
         f := MvPolynomial.X 0 * MvPolynomial.X 0 - MvPolynomial.X 1 }
-    toyCCS.Sat ![2, 4] ∧ ¬ toyCCS.Sat ![2, 3] := by
-  intro toyCCS
-  refine ⟨fun x => ?_, fun h => ?_⟩
-  · simp only [toyCCS, ccsMatVec, map_sub, map_mul, MvPolynomial.eval_X]
-    decide
-  · have h1 := h (fun _ => true)
-    simp only [toyCCS, ccsMatVec, map_sub, map_mul, MvPolynomial.eval_X] at h1
-    revert h1; decide
+    let L : (Fin (1 + 1) → Negacyclic (ZMod 7) 2) →ₗ[Negacyclic (ZMod 7) 2] Negacyclic (ZMod 7) 2 :=
+      { toFun := fun v => v 0 + (2 : Negacyclic (ZMod 7) 2) * v 1
+        map_add' := fun a b => by simp [mul_add]; ring
+        map_smul' := fun r a => by simp [mul_add, mul_left_comm] }
+    let pubIn : Fin (1 * 2) → ZMod 7 := ![2, 0]
+    let witGood : Fin (1 * 2) → ZMod 7 := ![4, 0]
+    let witBadSat : Fin (1 * 2) → ZMod 7 := ![3, 0]
+    let u : CCSInstance 7 (Negacyclic (ZMod 7) 2) 1 2 :=
+      { comm := L (packNegacyclic (assembleWitness pubIn witGood)), pubIn := pubIn }
+    CCSRel toyCCS 4 L u witGood ∧ ¬ CCSRel toyCCS 4 L u witBadSat ∧
+      ¬ CCSRel toyCCS 3 L u witGood := by
+  intro toyCCS L pubIn witGood witBadSat u
+  refine ⟨⟨rfl, fun i => by fin_cases i <;> decide, fun _ => by
+      simp only [toyCCS, ccsMatVec, map_sub, map_mul, MvPolynomial.eval_X]
+      decide⟩,
+    fun h => ?_, fun h => ?_⟩
+  · have hsat := h.ccs_sat (fun _ => false)
+    simp only [toyCCS, ccsMatVec, map_sub, map_mul, MvPolynomial.eval_X] at hsat
+    revert hsat; decide
+  · have hnorm := h.norm_lt ⟨2, by omega⟩
+    revert hnorm; decide
 
 /-- Lemma 5 on the trinomial cyclotomic `Φ₃(X) = X^2 + X + 1` over `ZMod 7`. -/
 private example :
@@ -1367,16 +1322,6 @@ private example :
   have h0 : Φ.coeff 0 = 1 := by simp [Φ]
   rw [h0]
   exact isUnit_one
-
-/-- Computable `negacyclicTrans` and `packNegacyclic` inner-product identities over `ZMod 23`. -/
-private example :
-    let v₁ : Fin (2 * 2) → ZMod 23 := ![1, 2, 3, 4]
-    let v₂ : Fin (2 * 2) → ZMod 23 := ![5, 6, 7, 8]
-    negacyclicMul (negacyclicTrans (![3, 5] : Fin 2 → ZMod 23)) ![4, 7] ⟨0, by omega⟩ =
-      (![3, 5] : Fin 2 → ZMod 23) ⬝ᵥ ![4, 7] ∧
-    negacyclicCt (by omega : 0 < 2) (transNegacyclic v₁ ⬝ᵥ packNegacyclic v₂) = v₁ ⬝ᵥ v₂ :=
-  ⟨negacyclicMul_trans_zero (by omega) ![3, 5] ![4, 7],
-   negacyclicCt_trans_dot_pack (by omega) _ _⟩
 
 end ConcreteWitnesses
 
