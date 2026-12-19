@@ -36,25 +36,39 @@ word may be empty.
 
 * `List.flatMap_inj_of_length_eq`: two words of the same length with the same concatenation of
   self-delimiting code words are equal.
+- `List.flatMap_append_inj_of_length_eq`: the same cancellation also identifies a trailing suffix.
 -/
 
 public section
 
 section
 
+/-- With the same number of self-delimiting code words, equal concatenations determine both the
+original words and any trailing suffix. -/
+theorem List.flatMap_append_inj_of_length_eq {α β : Type*} {c : α → List β}
+    (hc : ∀ a a' r r', c a ++ r = c a' ++ r' → a = a' ∧ r = r') {l l' : List α} {r r' : List β}
+    (hlen : l.length = l'.length) (h : l.flatMap c ++ r = l'.flatMap c ++ r') :
+    l = l' ∧ r = r' := by
+  induction l generalizing l' with
+  | nil =>
+    have := List.length_eq_zero_iff.1 hlen.symm
+    subst l'
+    exact ⟨rfl, h⟩
+  | cons a l ih =>
+    obtain _ | ⟨a', l'⟩ := l'
+    · simp at hlen
+    · simp only [List.flatMap_cons, List.append_assoc] at h
+      obtain ⟨rfl, htail⟩ := hc a a' _ _ h
+      obtain ⟨rfl, rfl⟩ := ih (by simpa using hlen) htail
+      exact ⟨rfl, rfl⟩
+
 /-- Two words of the same length are equal if the concatenations of the code words of their
 letters are equal, for a code in which a code word followed by anything determines the letter and
 what follows. -/
 theorem List.flatMap_inj_of_length_eq {α β : Type*} {c : α → List β}
     (hc : ∀ a a' r r', c a ++ r = c a' ++ r' → a = a' ∧ r = r') {l l' : List α}
-    (hlen : l.length = l'.length) (h : l.flatMap c = l'.flatMap c) : l = l' := by
-  induction l generalizing l' with
-  | nil => exact (List.length_eq_zero_iff.1 hlen.symm).symm
-  | cons a l ih =>
-    obtain _ | ⟨a', l'⟩ := l'
-    · simp at hlen
-    · obtain ⟨rfl, h'⟩ := hc a a' _ _ (by simpa using h)
-      rw [ih (by simpa using hlen) h']
+    (hlen : l.length = l'.length) (h : l.flatMap c = l'.flatMap c) : l = l' :=
+  (List.flatMap_append_inj_of_length_eq hc (r := []) (r' := []) hlen (by simpa using h)).1
 
 end
 
