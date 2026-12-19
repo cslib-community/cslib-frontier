@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.ZK.Folding
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIOPPSoundness
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 
+import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Ring
 
 /-!
@@ -811,5 +812,90 @@ theorem whirCRSFoldingScheme_soundness [Fintype F] (α : ι → F) (m : ℕ)
       (whirCRSFoldingScheme_twoSpecialSoundness α m w)
 
 end CRSFoldingScheme
+
+/-! ### Concrete Non-Vacuity Witnesses over `ZMod 17` -/
+
+private example :
+    ∃ _ : Fact (Nat.Prime 17),
+      let f : (ZMod 17)[X] := C 1 + C 3 * X + C 5 * X ^ 2 + C 2 * X ^ 3
+      let α8 : Fin 8 → ZMod 17 := cosetPoint (1 : ZMod 17) (2 : ZMod 17) 8
+      let u : Fin 8 → ZMod 17 := fun i => f.eval (α8 i)
+      hypercubeWeightSum 2 (powWeight 2 (5 : ZMod 17)) f = f.eval 5 ∧
+      hypercubeWeightSum 2 (eqWeight 2 ![3, 7]) f = Cslib.Code.Capacity.mleEval 2 f ![3, 7] ∧
+      u ∈ constrainedRS α8 2 (powWeight 2 5) (f.eval 5) ∧
+      u ∈ Cslib.Code.reedSolomon α8 4 ∧
+      u ∉ constrainedRS α8 2 (powWeight 2 5) (f.eval 5 + 1) := by
+  have hprim8 : IsPrimitiveRoot (2 : ZMod 17) 8 :=
+    IsPrimitiveRoot.mk_of_lt (2 : ZMod 17) (by decide) (by decide) fun l hl hlt => by
+      interval_cases l <;> decide
+  have h1_ne : (1 : ZMod 17) ≠ 0 := by decide
+  have h01_ne : (0 : ZMod 17) ≠ 1 := by decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  refine ⟨this, ?_⟩
+  intro f α8 u
+  have hinj8 : Function.Injective α8 := cosetPoint_injective h1_ne hprim8
+  have hdeg : f.degree < (2 ^ 2 : ℕ) := by
+    dsimp only [f]
+    have hd0 : (C (1 : ZMod 17)).degree < ((4 : ℕ) : WithBot ℕ) :=
+      Polynomial.degree_C_le.trans_lt (by decide)
+    have hd1 : (C (3 : ZMod 17) * X).degree < ((4 : ℕ) : WithBot ℕ) :=
+      (Polynomial.smul_eq_C_mul (3 : ZMod 17) ▸ Polynomial.degree_smul_le (3 : ZMod 17) _).trans_lt
+        (Polynomial.degree_X_le.trans_lt (by decide))
+    have hd2 : (C (5 : ZMod 17) * X ^ 2).degree < ((4 : ℕ) : WithBot ℕ) :=
+      (Polynomial.smul_eq_C_mul (5 : ZMod 17) ▸ Polynomial.degree_smul_le (5 : ZMod 17) _).trans_lt
+        ((Polynomial.degree_X_pow_le 2).trans_lt (by decide))
+    have hd3 : (C (2 : ZMod 17) * X ^ 3).degree < ((4 : ℕ) : WithBot ℕ) :=
+      (Polynomial.smul_eq_C_mul (2 : ZMod 17) ▸ Polynomial.degree_smul_le (2 : ZMod 17) _).trans_lt
+        ((Polynomial.degree_X_pow_le 3).trans_lt (by decide))
+    exact (Polynomial.degree_add_le _ _).trans_lt
+      (max_lt ((Polynomial.degree_add_le _ _).trans_lt
+        (max_lt ((Polynomial.degree_add_le _ _).trans_lt (max_lt hd0 hd1)) hd2)) hd3)
+  refine ⟨hypercubeWeightSum_powWeight 2 5 hdeg, hypercubeWeightSum_eqWeight 2 ![3, 7] f,
+    ⟨f, hdeg, fun _ => rfl, hypercubeWeightSum_powWeight 2 5 hdeg⟩,
+    Cslib.Code.eval_mem_reedSolomon α8 hdeg, ?_⟩
+  rintro ⟨g, hg_deg, hg_ev, hg_sum⟩
+  have heq : g = f := by
+    by_contra hne
+    have hsub_ne : g - f ≠ 0 := sub_ne_zero.mpr hne
+    have hdeg_sub : (g - f).natDegree < (Finset.univ.image α8).card := by
+      rw [Finset.card_image_of_injective _ hinj8, Finset.card_univ, Fintype.card_fin]
+      exact ((Polynomial.natDegree_lt_iff_degree_lt hsub_ne).mpr
+        ((Polynomial.degree_sub_le _ _).trans_lt (max_lt hg_deg hdeg))).trans (by decide)
+    exact hsub_ne (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' (g - f)
+      (Finset.univ.image α8) (fun x hx => by
+        obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hx
+        simp only [Polynomial.eval_sub, hg_ev i, u, sub_self]) hdeg_sub)
+  rw [heq, hypercubeWeightSum_powWeight 2 5 hdeg] at hg_sum
+  exact h01_ne (add_left_cancel (by simpa only [add_zero] using hg_sum))
+
+private example :
+    ∃ _ : Fact (Nat.Prime 17),
+      ∀ (w : (Fin 2 → Bool) → ZMod 17) (w₁ : (Fin 1 → Bool) → ZMod 17) (z : ZMod 17),
+        let f : (ZMod 17)[X] := C 1 + C 3 * X
+        let α8 : Fin 8 → ZMod 17 := cosetPoint (1 : ZMod 17) (2 : ZMod 17) 8
+        let α4 : Fin 4 → ZMod 17 := cosetPoint ((1 : ZMod 17) ^ 2) ((2 : ZMod 17) ^ 2) 4
+        let h := sumcheckRoundPoly 1 w (polyComp 2 f 0) (polyComp 2 f 1)
+        h.degree ≤ 2 ∧
+        h.eval 0 + h.eval 1 = hypercubeWeightSum 2 w f ∧
+        affineFoldWord (1 : ZMod 17) (2 : ZMod 17) (fun i => f.eval (α8 i)) z ∈
+          constrainedRS α4 1 (foldWeight w z) (h.eval z) ∧
+        (whirCRSFoldingScheme α4 1 w₁).FoldingComplete ∧
+        (whirCRSFoldingScheme α4 1 w₁).FoldingSoundness ((1 : ℝ≥0) / 17) := by
+  have hprim8 : IsPrimitiveRoot (2 : ZMod 17) 8 :=
+    IsPrimitiveRoot.mk_of_lt (2 : ZMod 17) (by decide) (by decide) fun l hl hlt => by
+      interval_cases l <;> decide
+  have h1_ne : (1 : ZMod 17) ≠ 0 := by decide
+  have h2_ne : (2 : ZMod 17) ≠ 0 := by decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  refine ⟨this, fun w w₁ z => ?_⟩
+  have hdeg : (C (1 : ZMod 17) + C 3 * X).degree < ((2 ^ 2 : ℕ) : WithBot ℕ) :=
+    (Polynomial.degree_add_le _ _).trans_lt (max_lt (Polynomial.degree_C_le.trans_lt (by decide))
+      ((Polynomial.smul_eq_C_mul (3 : ZMod 17) ▸ Polynomial.degree_smul_le (3 : ZMod 17) _).trans_lt
+        (Polynomial.degree_X_le.trans_lt (by decide))))
+  refine ⟨degree_sumcheckRoundPoly_le 1 w _ _, ?_, ?_, whirCRSFoldingScheme_complete _ 1 w₁, ?_⟩
+  · rw [sumcheckRoundPoly_eval_zero_add_one, even_odd_polyComp_eq]
+  · exact affineFoldWord_mem_constrainedRS h1_ne h2_ne (by decide : 0 < 4) hprim8 w hdeg z
+  · simpa only [ZMod.card, Nat.cast_ofNat] using whirCRSFoldingScheme_soundness
+      (cosetPoint ((1 : ZMod 17) ^ 2) ((2 : ZMod 17) ^ 2) 4) 1 w₁
 
 end Cslib.Crypto.Protocols.WHIR

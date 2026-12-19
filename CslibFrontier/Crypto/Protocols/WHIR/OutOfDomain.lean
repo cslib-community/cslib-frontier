@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.DeepALI
 public import CslibFrontier.Crypto.Protocols.WHIR.ConstrainedRS
 
 import CslibFrontier.Probability.PMF.UniformBound
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Out-of-Domain Sampling, Shift Queries, and Constraint Combination for WHIR
@@ -408,5 +409,23 @@ theorem toOuterMeasure_shiftCombine_escape_le [Fintype F] {ι : Type*} [Fintype 
       (ENNReal.div_le_div_right (Nat.cast_le.mpr (Nat.mul_le_mul_right (s + t) hLcard)) _)
 
 end ShiftAndCombine
+
+/-! ### Concrete Non-Vacuity Witness over `ZMod 17` -/
+
+private example :
+    ∃ _ : Fact (Nat.Prime 17),
+      ∀ u : Fin 4 → ZMod 17,
+        let α4 : Fin 4 → ZMod 17 := cosetPoint (1 : ZMod 17) (4 : ZMod 17) 4
+        (PMF.uniformOfFintype (Fin 2 → ZMod 17)).toOuterMeasure
+          {z | ∃ p ∈ agreePolyList α4 2 u 3, ∃ q ∈ agreePolyList α4 2 u 3,
+            p ≠ q ∧ ∀ r : Fin 2, p.eval (z r) = q.eval (z r)} = 0 := by
+  have hprim4 : IsPrimitiveRoot (4 : ZMod 17) 4 :=
+    IsPrimitiveRoot.mk_of_lt (4 : ZMod 17) (by decide) (by decide) fun l hl hlt => by
+      interval_cases l <;> decide
+  have h1_ne : (1 : ZMod 17) ≠ 0 := by decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  refine ⟨this, fun u => ?_⟩
+  exact toOuterMeasure_oodCollision_eq_zero_of_unique
+    (cosetPoint_injective h1_ne hprim4) (k := 2) (a := 3) (by decide) u
 
 end Cslib.Crypto.Protocols.WHIR

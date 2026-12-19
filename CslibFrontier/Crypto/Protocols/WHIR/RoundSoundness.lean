@@ -14,7 +14,9 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
 import CslibFrontier.Foundations.Data.Hamming
+import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -677,5 +679,54 @@ theorem whir_capacity_frs_sumcheck_rbr_step {p d t : ℕ}
     μ₀ hμ₀_nn hμ₀_le hτ wPt a₀ a₁ σ hsumchk hstate0 z Lfin hLdeg hbij hagr hz_con
 
 end SumcheckFoldSoundness
+
+/-! ### Concrete Non-Vacuity Witnesses over `ZMod 17` -/
+
+private example :
+    ∃ _ : Fact (Nat.Prime 17),
+      ∀ (w : (Fin 2 → Bool) → ZMod 17) (σ : ZMod 17) (f : Fin 8 → ZMod 17),
+        (∀ P : (ZMod 17)[X], P.degree < (4 : ℕ) → hypercubeWeightSum 2 w P = σ →
+          (rsAgreeSet (cosetPoint (1 : ZMod 17) (2 : ZMod 17) 8) f P).card < 6) →
+        ∀ (h : (ZMod 17)[X]), h.degree ≤ 2 → h.eval 0 + h.eval 1 = σ →
+          let α4 := cosetPoint ((1 : ZMod 17) ^ 2) ((2 : ZMod 17) ^ 2) 4
+          HasRSLineExactMCA α4 2 3 4 1 ∧
+          (PMF.uniformOfFintype (ZMod 17)).toOuterMeasure
+              {z : ZMod 17 | ∃ q : (ZMod 17)[X], q.degree < (2 : ℕ) ∧
+                hypercubeWeightSum 1 (foldWeight w z) q = h.eval z ∧
+                3 ≤ (rsAgreeSet α4 (affineFoldWord (1 : ZMod 17) (2 : ZMod 17) f z) q).card} ≤
+            (6 : ℝ≥0∞) / 17 := by
+  have hprim8 : IsPrimitiveRoot (2 : ZMod 17) 8 :=
+    IsPrimitiveRoot.mk_of_lt (2 : ZMod 17) (by decide) (by decide) fun l hl hlt => by
+      interval_cases l <;> decide
+  have h1_ne : (1 : ZMod 17) ≠ 0 := by decide
+  have h2_ne : (2 : ZMod 17) ≠ 0 := by decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  refine ⟨this, fun w σ f hfar h hh_deg hh_sum => ?_⟩
+  have hinj4 : Function.Injective (cosetPoint ((1 : ZMod 17) ^ 2) ((2 : ZMod 17) ^ 2) 4) :=
+    cosetPoint_sq_injective h1_ne hprim8
+  refine ⟨hasRSLineExactMCA_of_unique hinj4 (by decide : Fintype.card (Fin 4) + 2 ≤ 2 * 3), ?_⟩
+  have hcard : (Fintype.card (ZMod 17) : ℝ≥0∞) = 17 := by simp
+  simpa only [hcard, pow_one, Nat.reduceAdd, Nat.cast_ofNat] using
+    whir_sumcheck_fold_soundness_of_unique (g := (1 : ZMod 17)) (ω := (2 : ZMod 17)) (N := 4)
+      (m := 1) (a := 3) h1_ne h2_ne (by decide) hprim8 (by decide) w σ f hfar h hh_deg hh_sum
+
+private example :
+    ∃ _ : Fact (Nat.Prime 17),
+      HasRSLineMCA (cosetPoint (1 : ZMod 17) (3 : ZMod 17) 16) 2 7
+        ⌊Cslib.Code.LinearCodeIOPP.curveMcaBound 16 15 1 1 7⌋₊
+        ⌊Cslib.Code.LinearCodeIOPP.johnsonListBound 16 15 9⌋₊ := by
+  have hprim16 : IsPrimitiveRoot (3 : ZMod 17) 16 :=
+    IsPrimitiveRoot.mk_of_lt (3 : ZMod 17) (by decide) (by decide) fun l hl hlt => by
+      interval_cases l <;> decide
+  have h1_ne : (1 : ZMod 17) ≠ 0 := by decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  refine ⟨this, ?_⟩
+  have hinj16 : Function.Injective (cosetPoint (1 : ZMod 17) (3 : ZMod 17) 16) :=
+    cosetPoint_injective h1_ne hprim16
+  have hgap : 0 < (1 - ((Fintype.card (Fin 16) - 7 : ℕ) : ℝ) / Fintype.card (Fin 16)) ^ 3 -
+      (1 - ((Fintype.card (Fin 16) - 2 + 1 : ℕ) : ℝ) / Fintype.card (Fin 16)) := by
+    norm_num
+  simpa only [Fintype.card_fin] using
+    hasRSLineMCA_beyond_unique hinj16 (k := 2) (a := 7) (by decide) (by decide) (by decide) hgap
 
 end Cslib.Crypto.Protocols.WHIR
