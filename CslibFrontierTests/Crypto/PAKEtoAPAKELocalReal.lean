@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalBridges
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEager
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealMid
 
 set_option linter.privateModule false
@@ -170,6 +171,56 @@ example :
   simpa only [Z, ProbOracleComp.runWith_pure, PMF.toOuterMeasure_pure_apply,
     Set.mem_ofPred_eq, midInit, Bool.false_eq_true, ↓reduceIte]
     using h
+
+/-! ### 5. External-`module` `LocalIdealEager` (`EagerIdealState` / Hop 1) witnesses -/
+
+/-- `eagerIdealInit`, `applyAbort`, `applyTestPwd`, and `applyImpersonate` reduce cleanly on
+concrete states from an external `module` without `import all`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let e0 : EagerIdealState := eagerIdealInit
+    let e1 : EagerIdealState :=
+      { e0 with
+        files := Function.update e0.files uid (some (pw, { salt := [false], rw := [true] }))
+        fSessions := Function.update e0.fSessions { party := 1, sid := sid }
+          (some { uid := uid, password := some pw }) }
+    e0.pakeViewOf { party := 0, sid := sid } = { status := .fresh, completed := false } ∧
+      (e1.applyTestPwd sid 1 pw).1 = true ∧
+      (e1.applyImpersonate {0} sid uid).1 = true ∧
+      (e1.applyAbort sid 1).fSessions { party := 1, sid := sid } =
+        some { uid := uid, password := some pw, outcome := some .abort } := by
+  refine ⟨rfl, ?_, ?_, ?_⟩
+  · simp [EagerIdealState.applyTestPwd, EagerIdealState.sessionPassword]
+  · simp [EagerIdealState.applyImpersonate]
+  · simp [EagerIdealState.applyAbort]
+
+/-- Concrete 1-query `.storePwdFile` non-vacuity check: `idealLocalStep false` and
+`idealEagerStep` agree via `eval_idealLocal_eq_idealEager` and both output `PMF.pure true` at
+`κ = 128` from an external `module`. -/
+example :
+    let Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
+        (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+        (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
+      fun _ _ => do
+        let r : Option (APAKEOutput (List Bool)) ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inl (0, .storePwdFile ⟨[true]⟩ [false]))
+        pure r.isNone
+    (ProbOracleComp.runWith (idealLocalStep false (fun _ => 128) (fun _ => 128) (fun _ => 128)
+        (fun _ => 128) 128 ∅) (Z 128 []) (idealLocalInit 128 ∅)).map Prod.fst = PMF.pure true ∧
+      (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+        (fun _ => 128) 128 ∅) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+  intro Z
+  have hEq := eval_idealLocal_eq_idealEager (fun _ => 128) (fun _ => 128) (fun _ => 128)
+    (fun _ => 128) ∅ Z 128 []
+  have hLoc : (ProbOracleComp.runWith (idealLocalStep false (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) (fun _ => 128) 128 ∅) (Z 128 []) (idealLocalInit 128 ∅)).map Prod.fst =
+      PMF.pure true := by
+    simp [Z, ProbOracleComp.runWith_query, idealLocalStep, fapakeStaticOnInput, fapakeOnInput,
+      APAKEState.isCorrupt, APAKEState.getFile, idealLocalInit]
+  exact ⟨hLoc, hEq.symm.trans hLoc⟩
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKELocalRealTests
 
