@@ -125,6 +125,7 @@ import CslibFrontierResults.Entries.ParityLearningLowerBound
 import CslibFrontierResults.Entries.AdlerPLL
 import CslibFrontierResults.Entries.SpanningForestAndPRAM
 import CslibFrontierResults.Entries.BravermanPolyHash
+import CslibFrontierResults.Entries.GoldreichKrawczyk
 import CslibFrontierResults.Entries.SubspaceRankEntropy
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
@@ -145,6 +146,7 @@ import CslibFrontierResults.Entries.BallCubeSlicing
 import CslibFrontierResults.Entries.DepthThreeLowerBounds
 import CslibFrontierResults.Entries.RiceManyOne
 import CslibFrontierResults.Entries.PermutationAllWidth
+import CslibFrontierResults.Entries.GoldreichOren
 import CslibFrontierResults.Entries.ODonnellBribery
 import CslibFrontierResults.Entries.NoncommutativeFormula
 import CslibFrontierResults.Entries.NetworkFormation
