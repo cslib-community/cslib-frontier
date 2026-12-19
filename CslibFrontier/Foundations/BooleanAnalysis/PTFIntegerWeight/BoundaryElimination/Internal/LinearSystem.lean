@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.BoundaryElimination.Internal.Features
 import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.TensorHadamard
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Sum
@@ -337,20 +336,20 @@ private theorem negAtZero_pm_one {d t : ℕ} (hd : 1 ≤ d) (s : Fin d)
   · exact h
 
 private theorem rowRailTarget_pm_one_or_zero {d t : ℕ} (hd : 1 ≤ d) (blk : RailBlock)
-    (r : RowB d t) (s : Fin d) (o : Option (Fin (2 ^ t))) :
-    (o = none → rowRailTarget hd blk r s none = -1 ∨ rowRailTarget hd blk r s none = 0 ∨
+    (r : RowB d t) (s : Fin d) :
+    (rowRailTarget hd blk r s none = -1 ∨ rowRailTarget hd blk r s none = 0 ∨
       rowRailTarget hd blk r s none = 1) ∧
-    (∀ j, o = some j → rowRailTarget hd blk r s (some j) = 1 ∨
+    (∀ j, rowRailTarget hd blk r s (some j) = 1 ∨
       rowRailTarget hd blk r s (some j) = -1) := by
   have ofPmOne {v : Option (Fin (2 ^ t)) → ℚ} (hv : ∀ o', v o' = 1 ∨ v o' = -1) :
-      (o = none → v none = -1 ∨ v none = 0 ∨ v none = 1) ∧
-      (∀ j, o = some j → v (some j) = 1 ∨ v (some j) = -1) :=
-    ⟨fun _ => (hv none).elim (Or.inr ∘ Or.inr) Or.inl, fun j _ => hv (some j)⟩
+      (v none = -1 ∨ v none = 0 ∨ v none = 1) ∧
+      (∀ j, v (some j) = 1 ∨ v (some j) = -1) :=
+    ⟨(hv none).elim (Or.inr ∘ Or.inr) Or.inl, fun j => hv (some j)⟩
   have fromH (a : Fin (2 ^ t)) :
-      (o = none → hVec t a none = -1 ∨ hVec t a none = 0 ∨ hVec t a none = 1) ∧
-      (∀ j, o = some j → hVec t a (some j) = 1 ∨ hVec t a (some j) = -1) :=
-    ⟨fun _ => Or.inr (Or.inl rfl),
-     fun j _ => Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℚ t a j⟩
+      (hVec t a none = -1 ∨ hVec t a none = 0 ∨ hVec t a none = 1) ∧
+      (∀ j, hVec t a (some j) = 1 ∨ hVec t a (some j) = -1) :=
+    ⟨Or.inr (Or.inl rfl),
+     fun j => Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℚ t a j⟩
   cases blk with
   | X =>
     cases r with
@@ -374,9 +373,9 @@ private theorem railFeat_rowInput {d t : ℕ} (hd : 1 ≤ d) (blk : RailBlock)
   funext o
   cases o with
   | none =>
-    cases blk <;> exact realizeRail_avg ((rowRailTarget_pm_one_or_zero hd _ r s none).1 rfl)
+    cases blk <;> exact realizeRail_avg (rowRailTarget_pm_one_or_zero hd _ r s).1
   | some j =>
-    cases blk <;> exact realizeBit_sgn ((rowRailTarget_pm_one_or_zero hd _ r s (some j)).2 j rfl)
+    cases blk <;> exact realizeBit_sgn ((rowRailTarget_pm_one_or_zero hd _ r s).2 j)
 
 private theorem sBar_rowInput {d t : ℕ} (hd : 1 ≤ d) (r : RowB d t) (s : Fin d) :
     sBar (rowInput hd r) s = rowSTarget hd r s := by

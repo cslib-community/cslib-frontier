@@ -91,7 +91,7 @@ private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 1 ≤ d) (ht : 2
         sgnQ (chiSign g) * bVec r := by
       calc ∑ j : ColB d t, wStar j * PhiQ (actSwap σ (actSign g (rowInput hd r))) j
           = sgnQ (chiSign g) * (matA (t := t) hd).mulVec wStar r := by
-            simp only [PhiQ_actSwap, PhiQ_actSign hd, Matrix.mulVec, dotProduct, Finset.mul_sum]
+            simp only [PhiQ_actSwap, PhiQ_actSign, Matrix.mulVec, dotProduct, Finset.mul_sum]
             refine Finset.sum_congr rfl fun j _ => ?_
             dsimp only [matA]
             ring
@@ -114,7 +114,7 @@ private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 1 ≤ d) (ht : 2
       1 ≤ (bVec r : ℝ) * ∑ j : ColB d t, (matA (t := t) hd r j : ℝ) * wTilde q j := by
     rw [show ∑ j : ColB d t, (matA (t := t) hd r j : ℝ) * wTilde q j =
         qTilde q (rowInput hd r) from by
-      rw [qTilde_eq_sum_wTilde hd hq.left]
+      rw [qTilde_eq_sum_wTilde hq.left]
       exact Finset.sum_congr rfl fun _ _ => by simp only [matA, PhiR, mul_comm]]
     simp only [qTilde, mul_expect]
     refine (expect_const Finset.univ_nonempty (1 : ℝ)).symm.le.trans (expect_le_expect fun g _ =>

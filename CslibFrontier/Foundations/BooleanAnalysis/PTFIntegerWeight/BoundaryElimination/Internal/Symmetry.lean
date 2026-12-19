@@ -96,12 +96,14 @@ private theorem tailShift_succ {m : ℕ} (c : Bool) (tail : Fin m → Bool) :
   funext s
   refine Fin.cases ?_ ?_ s <;> simp [tailShift]
 
-private theorem parityOn_tail_shift {d : ℕ} (hd : 1 ≤ d) (c : Bool) (tail : Fin (d - 1) → Bool) :
-    parityOn Finset.univ (tailShift c tail) = c := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
-  rw [tailShift_succ, parityOn_eq_sum, Fin.sum_univ_succ]
-  simp only [Fin.cons_zero, Fin.cons_succ, ← parityOn_eq_sum]
-  cases c <;> cases parityOn Finset.univ tail <;> rfl
+private theorem parityOn_tailShift_chiSign {d : ℕ} (g : GSign d) (tail : Fin (d - 1) → Bool) :
+    parityOn Finset.univ (tailShift (chiSign g) tail) = chiSign g := by
+  cases d with
+  | zero => simp [chiSign, parityOn_eq_sum]
+  | succ m =>
+    rw [tailShift_succ, parityOn_eq_sum, Fin.sum_univ_succ]
+    simp only [Fin.cons_zero, Fin.cons_succ, ← parityOn_eq_sum]
+    cases chiSign g <;> cases parityOn Finset.univ tail <;> rfl
 
 private theorem prod_sgnQ_eq_sgnQ_parity {α : Type*} [Fintype α] (f : α → Bool) :
     (∏ a : α, sgnQ (f a)) = sgnQ (parityOn Finset.univ f) :=
@@ -114,14 +116,14 @@ private def railEps {d : ℕ} : RailBlock → GSign d → Fin d → Bool
   | .X => epsX
   | .U => epsU
 
-private theorem parityOn_railEps {d : ℕ} (hd : 1 ≤ d) (blk : RailBlock) (g : GSign d) :
+private theorem parityOn_railEps {d : ℕ} (blk : RailBlock) (g : GSign d) :
     parityOn Finset.univ (railEps blk g) = chiSign g := by
   cases blk with
   | X => rfl
-  | U => exact parityOn_tail_shift hd (chiSign g) (fun j => g (Sum.inr (Sum.inl j)))
+  | U => exact parityOn_tailShift_chiSign g (fun j => g (Sum.inr (Sum.inl j)))
 
 /-- Equivariance of the rational feature map `PhiQ` under `actSign`. -/
-public theorem PhiQ_actSign {d t : ℕ} (hd : 1 ≤ d) (g : GSign d)
+public theorem PhiQ_actSign {d t : ℕ} (g : GSign d)
     (Z : VarB d t → Bool) (j : ColB d t) :
     PhiQ (actSign g Z) j = sgnQ (chiSign g) * PhiQ Z j := by
   have hrail (blk : RailBlock) (q : Idx d t) (s : Fin d) :
@@ -133,15 +135,15 @@ public theorem PhiQ_actSign {d t : ℕ} (hd : 1 ≤ d) (g : GSign d)
     | some _ => cases blk <;> exact (sgnQ_xor _ _).trans (mul_comm _ _)
   rcases j with q | (q | ⟨⟩)
   · simp only [PhiQ, hrail .X q, Finset.prod_mul_distrib, prod_sgnQ_eq_sgnQ_parity,
-      parityOn_railEps hd .X]
+      parityOn_railEps .X]
   · simp only [PhiQ, hrail .U q, Finset.prod_mul_distrib, prod_sgnQ_eq_sgnQ_parity,
-      parityOn_railEps hd .U]
+      parityOn_railEps .U]
   · have hs (s : Fin d) : sBar (actSign g Z) s = sgnQ (epsS g s) * sBar Z s := by
       simp only [sBar, actSign, Pi.add_apply, Bool.add_eq_xor, maskSign, sgnQ_xor]
       rw [mul_div_assoc', Finset.mul_sum]
       exact congrArg (· / 4) (Finset.sum_congr rfl fun _ _ => by ring)
     simp only [PhiQ, hs, Finset.prod_mul_distrib, prod_sgnQ_eq_sgnQ_parity]
-    rw [epsS, parityOn_tail_shift hd]
+    rw [epsS, parityOn_tailShift_chiSign]
 
 /-! ### Swap and cyclic-shift group `G_swap` -/
 
@@ -320,15 +322,17 @@ private theorem expect_signVal_chiSign_mul_chi {d t : ℕ} (T : Finset (VarB d t
 
 /-- Classification of degree-`≤ d` monomials surviving `G_sign`: they pick exactly one variable
 from each of the `d` slots within a single block (`X`, `U`, or `S`). -/
-private theorem classify_surviving_sign {d t : ℕ} (hd : 1 ≤ d)
+private theorem classify_surviving_sign {d t : ℕ}
     {T : Finset (VarB d t)} (hcard : #T ≤ d) (hsupp : signSupport T = ∅) :
     ∃ blk : SlotBlock,
       (∀ s : Fin d, #(T.filter fun v => blockSlot v = (blk, s)) = 1) ∧
       (∀ blk' : SlotBlock, blk' ≠ blk →
         ∀ s : Fin d, #(T.filter fun v => blockSlot v = (blk', s)) = 0) := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact ⟨.X, fun s => s.elim0, fun _ _ s => s.elim0⟩
   classical
   set P := projectSet blockSlot T
-  let s0 : Fin d := ⟨0, by omega⟩
+  let s0 : Fin d := ⟨0, hd⟩
   have hzero (idx : GSignIdx d) : slotSignCoeff P idx = false := by
     have hnot : idx ∉ signSupport T := hsupp ▸ Finset.notMem_empty idx
     simpa [signSupport] using hnot
@@ -347,7 +351,7 @@ private theorem classify_surviving_sign {d t : ℕ} (hd : 1 ≤ d)
       exact (hxor hz).symm
   have hx_eq (s : Fin d) :
       (true ^^ slotHas P .X s ^^ (slotHas P .U s0 ^^ slotHas P .S s0)) = false := by
-    simpa [slotSignCoeff, s0, show 0 < d by omega] using hzero (.inl s)
+    simpa [slotSignCoeff, s0, hd] using hzero (.inl s)
   have hblk_ex : ∃ blk : SlotBlock, ∀ s : Fin d, slotHas P blk s = true := by
     cases hX : slotHas P .X s0
     · cases hU : slotHas P .U s0
@@ -490,12 +494,15 @@ private theorem expect_swap_chi_railBlock {d t : ℕ} (blk : RailBlock) {T : Fin
     simp only [hex, ↓reduceDIte, hchoose, railFeat, step, hi]
     cases blk <;> simp only [railVarInt, expect_const Finset.univ_nonempty, sgnQ_cast]
 
-private theorem expect_swap_chi_surviving {d t : ℕ} (hd : 1 ≤ d)
+private theorem expect_swap_chi_surviving {d t : ℕ}
     {T : Finset (VarB d t)} (hcard : #T ≤ d) (hsupp : signSupport T = ∅)
     (Z : VarB d t → Bool) :
     𝔼 σ : GSwap d, chi ℝ T (actSwap σ Z) = PhiR Z (colOfT T) := by
-  obtain ⟨blk, hcount, hother⟩ := classify_surviving_sign hd hcard hsupp
-  let s0 : Fin d := ⟨0, by omega⟩
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · have hT : T = ∅ := Finset.card_eq_zero.1 (Nat.eq_zero_of_le_zero hcard)
+    simp [hT, colOfT, PhiR, PhiQ]
+  obtain ⟨blk, hcount, hother⟩ := classify_surviving_sign hcard hsupp
+  let s0 : Fin d := ⟨0, hd⟩
   have hexBlk : ∃ s : Fin d, ∃ v ∈ T, blockSlot v = (blk, s) := by
     obtain ⟨v0, hv0⟩ := Finset.card_eq_one.1 (hcount s0)
     exact ⟨s0, v0, Finset.mem_filter.1 (hv0 ▸ Finset.mem_singleton_self _)⟩
@@ -533,7 +540,7 @@ private theorem expect_swap_chi_surviving {d t : ℕ} (hd : 1 ≤ d)
       expect_eq_sum_div_card, Finset.card_univ, Fintype.card_fin, Nat.cast_ofNat]
     exact congrArg (· / 4) (Fintype.sum_equiv (Equiv.addLeft (k s)) _ _ fun _ => rfl)
 
-private theorem targetSet_survives {d t : ℕ} (hd : 1 ≤ d) :
+private theorem targetSet_survives {d t : ℕ} :
     signSupport (targetSet d t) = ∅ := by
   classical
   have hmem (blk : SlotBlock) (s : Fin d) :
@@ -561,7 +568,7 @@ private theorem targetSet_survives {d t : ℕ} (hd : 1 ≤ d) :
   simp only [signSupport, Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
     iff_false]
   rcases idx with s | j | j
-  · simp [slotSignCoeff, slotHas, hmem, show 0 < d by omega]
+  · simp [slotSignCoeff, slotHas, hmem, Fin.pos s]
   · simp [slotSignCoeff, slotHas, hmem]
   · simp [slotSignCoeff, slotHas, hmem]
 
@@ -619,7 +626,7 @@ public noncomputable def wTilde {d t : ℕ} (q : (VarB d t → Bool) → ℝ) : 
       #T ≤ d ∧ signSupport T = ∅ ∧ colOfT T = j), fourierCoeff q T
 
 /-- Any degree-`≤ d` Boolean polynomial projects under `qTilde` into the `PhiR` feature span. -/
-public theorem qTilde_eq_sum_wTilde {d t : ℕ} (hd : 1 ≤ d)
+public theorem qTilde_eq_sum_wTilde {d t : ℕ}
     {q : (VarB d t → Bool) → ℝ} (hdeg : ∀ T : Finset (VarB d t), d < #T → fourierCoeff q T = 0)
     (Z : VarB d t → Bool) :
     qTilde q Z = ∑ j : ColB d t, wTilde q j * PhiR Z j := by
@@ -645,7 +652,7 @@ public theorem qTilde_eq_sum_wTilde {d t : ℕ} (hd : 1 ≤ d)
     by_cases hle : #T ≤ d
     · by_cases hsupp : signSupport T = ∅
       · simp only [hle, hsupp, and_self, ↓reduceIte, one_mul,
-          expect_swap_chi_surviving hd hle hsupp Z]
+          expect_swap_chi_surviving hle hsupp Z]
       · simp only [hle, hsupp, and_false, ↓reduceIte, zero_mul, mul_zero]
     · simp only [hle, false_and, ↓reduceIte, hdeg T (Nat.lt_of_not_le hle), zero_mul]
   rw [hsurv, ← Finset.sum_fiberwise_of_maps_to
@@ -665,7 +672,7 @@ public theorem wTilde_targetCol {d t : ℕ} (hd : 1 ≤ d) (q : (VarB d t → Bo
     ext T
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
     exact ⟨fun ⟨hcard, _, hcol⟩ => eq_targetSet_of_colOfT_eq_targetCol hcard hcol,
-      fun h => h ▸ ⟨(card_targetSet d t).le, targetSet_survives hd, colOfT_targetSet hd⟩⟩
+      fun h => h ▸ ⟨(card_targetSet d t).le, targetSet_survives, colOfT_targetSet hd⟩⟩
   simp only [wTilde, hfilt, Finset.sum_singleton]
 
 end Cslib.BitString.BoundaryElimination.Internal
