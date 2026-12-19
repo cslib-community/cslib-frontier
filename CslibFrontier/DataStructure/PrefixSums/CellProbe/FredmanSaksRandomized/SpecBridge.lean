@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Amortized
 import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Randomized
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Certified `PrefixSums.spec (ZMod 2)` bridges for Fredman–Saks lower bounds
@@ -71,14 +72,10 @@ private theorem labelToSpec_injective {n : ℕ} : Function.Injective (labelToSpe
 
 private theorem sum_take_eq_sum_range (s : List (ZMod 2)) {m : ℕ} (hm : m ≤ s.length) :
     (s.take m).sum = ∑ k ∈ range m, s.getD k 0 := by
-  induction m generalizing s with
-  | zero => simp
-  | succ m ih =>
-    cases s with
-    | nil => simp at hm
-    | cons x xs =>
-      rw [List.take_succ_cons, List.sum_cons, sum_range_succ', ih xs (by simp_all)]
-      simp [add_comm]
+  have h := (List.sum_range_getD_eq_sum_map (s.take m) 0 id).symm
+  rw [List.map_id, List.length_take, Nat.min_eq_left hm] at h
+  exact h.trans (sum_congr rfl fun k hk => by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt (mem_range.mp hk)])
 
 private def updateIndices {n : ℕ} (ops : List (Op n)) : List (Fin n) :=
   ops.filterMap fun
@@ -162,10 +159,8 @@ private theorem run_prefixSums_fsFullSeq {β L n : ℕ} (hβ : 0 < β) (hn : β 
 
 private theorem validHistory_prefixSums_zmod2 (s : List (ZMod 2))
     (ops : List (PrefixSums.Op (ZMod 2))) :
-    (PrefixSums.spec (ZMod 2)).ValidHistory s ops := by
-  induction ops generalizing s with
-  | nil => trivial
-  | cons _ _ ih => exact ⟨trivial, ih _⟩
+    (PrefixSums.spec (ZMod 2)).ValidHistory s ops :=
+  (PrefixSums.spec (ZMod 2)).validHistory_of_forall_valid (fun _ _ => trivial) s ops
 
 private theorem validOpSeq_prefixSums_zmod2 (n : ℕ) (ops : List (PrefixSums.Op (ZMod 2))) :
     ((PrefixSums.spec (ZMod 2)).toObliviousSequenceSpec (List.replicate n 0)).ValidOpSeq ops :=
@@ -219,7 +214,7 @@ theorem log_le_of_prefixSums_det_stateTransitionImpl {n S c w tu tq : ℕ}
       (∀ o ∈ ops, ∃ pos δ, pos < n ∧ o = .add pos δ) →
       ∀ len, 1 ≤ len → len ≤ n → (P.step (.sum len)).probes (P.runSeq ops).2 ≤ tq) :
     Nat.log (max 32 (32 * (C.initPotential + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq :=
-  FredmanSaksInternal.log_le_of_fs_params (m := 32) (k := 16) (Tu := C.initPotential + tu) hS rfl
+  FredmanSaksInternal.log_le_of_fs_params (k := 16) (Tu := C.initPotential + tu) hS
     fun hβ hn hβ32 hβ2 hH => by
       let D := P.toIndexed.pullback (opToSpec n) (resultToSpecEquiv n)
       refine FredmanSaksInternal.le_mul_of_query_probe_bound hβ hn D hβ32 hβ2

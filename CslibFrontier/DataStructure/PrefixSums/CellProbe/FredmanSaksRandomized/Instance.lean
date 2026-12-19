@@ -33,9 +33,6 @@ with the exact answer identity `prefixParity_fsPrefix`.
 
 ## Main results
 
-* `Cslib.DataStructure.PrefixSums.CellProbe.length_fsUpdates`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.length_fsPrefix`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.length_fsFullSeq`: exact sequence lengths.
 * `Cslib.DataStructure.PrefixSums.CellProbe.prefixParity_fsPrefix`: prefix parity after
   `fsPrefix` equals `fsAnswer`.
 * `Cslib.DataStructure.PrefixSums.CellProbe.AnswersQueries.fsAnswersOn`: global prefix-parity
@@ -70,7 +67,7 @@ variable {β L n : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n)
   (fsUpdates hβ hn X).take t.val
 
 /-- Query index for `q < β ^ L`. -/
-@[expose] def fsQueryIdx (q : Fin (β ^ L)) : Fin n :=
+def fsQueryIdx (q : Fin (β ^ L)) : Fin n :=
   ⟨q.val, q.isLt.trans_le hn⟩
 
 /-- Sequence of prefix updates followed by a single query at `q`. -/

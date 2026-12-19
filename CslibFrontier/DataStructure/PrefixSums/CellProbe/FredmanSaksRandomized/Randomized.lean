@@ -7,7 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.CellProbe.Randomized.ObliviousSequence
+public import CslibFrontier.Computability.CellProbe.Randomized
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Instance
 
 import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Amortized
@@ -61,10 +61,6 @@ private theorem tsum_mul_finsetSum {α ι : Type*} (s : Finset ι) (μ : α → 
     (∑' a, μ a * ∑ i ∈ s, f a i) = ∑ i ∈ s, ∑' a, μ a * f a i :=
   (tsum_congr fun _ => Finset.mul_sum ..).trans
     (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable)
-
-private theorem nat_le_two_mul_of_ennreal {a b : ℕ} (h : (a : ℝ≥0∞) ≤ 2 * (b : ℝ≥0∞)) :
-    a ≤ 2 * b :=
-  Nat.cast_le (α := ℝ≥0∞).mp (by simpa [Nat.cast_mul] using h)
 
 /-- **Zero-error (Las Vegas) correctness** for a randomized cell-probe scheme on dynamic prefix
 parity: every supported transcript of `P.runSeq (ops ++ [.query i])` outputs
@@ -151,12 +147,17 @@ theorem le_mul_expectedProbes_of_randomized {β L n S w Tu tq : ℕ} (hβ : 0 < 
     Cslib.Probability.PMF.exists_mem_support_two_bounds μ f₁ f₂
       (ENNReal.natCast_ne_top _) (ENNReal.natCast_ne_top _)
       (htsum₁.trans_le htu) (htsum₂.trans_le htq)
+  dsimp only [f₁, f₂] at hD₁ hD₂
   have hsum := card_fs_mul_le_sum_probes (tu := 2 * Tu) hβ hn D_det hβ32 hβ2
     (fsAnswersOn_of_mem_indexedSchemeLaw hβ hn P hP hD_mem)
-    ((nat_le_two_mul_of_ennreal hD₁).trans_eq (by ring))
+    ((show _ ≤ 2 * (Fintype.card (FSInput β L) * (β ^ L * Tu)) by exact_mod_cast hD₁).trans_eq
+      (by ring))
     (by simpa [show 16 * (2 * Tu) = 32 * Tu by ring] using hH)
-  exact FredmanSaksInternal.le_mul_of_card_fs_mul_le hβ
-    (hsum.trans ((Nat.mul_le_mul_left 1024 (nat_le_two_mul_of_ennreal hD₂)).trans_eq (by ring)))
+  exact Nat.le_of_mul_le_mul_left
+    (hsum.trans ((Nat.mul_le_mul_left 1024
+      (show _ ≤ 2 * (Fintype.card (FSInput β L) * (β ^ L) ^ 2 * tq) by
+        exact_mod_cast hD₂)).trans_eq (by ring)))
+    (Nat.mul_pos Fintype.card_pos (pow_pos (pow_pos hβ L) 2))
 
 /-- Logarithmic Las Vegas Fredman–Saks lower bound assuming pointwise chronogram correctness and
 expected amortized update cost on `fsUpdates`. -/
@@ -171,7 +172,7 @@ theorem FredmanSaksInternal.log_le_of_randomized_fsUpdates {n S c w initPot tu t
     (htq : ∀ ops : List (Op n), (∀ o ∈ ops, ∃ j b, o = .update j b) →
       ∀ i, P.expectedStepProbes ops (.query i) ≤ (tq : ℝ≥0∞)) :
     Nat.log (max 32 (64 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 2048 * tq :=
-  FredmanSaksInternal.log_le_of_fs_params (m := 64) (k := 32) (Tu := initPot + tu) hS rfl
+  FredmanSaksInternal.log_le_of_fs_params (k := 32) (Tu := initPot + tu) hS
     fun {β L} hβ hn hβ32 hβ2 hH =>
       le_mul_expectedProbes_of_randomized hβ hn hβ32 hβ2 P (hP hβ hn)
         ((sum_le_sum fun X _ => (htu hβ hn X).trans

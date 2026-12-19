@@ -10,7 +10,8 @@ module
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Instance
 
 import CslibFrontier.Foundations.Data.Code.HammingBound
-import CslibFrontier.Foundations.Data.Nat.Radix
+import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -58,10 +59,6 @@ private def spreadDigit (β c u : ℕ) : ℕ := (u / c) * β + u % c
 private def segRevPos (β L t k idx : ℕ) : ℕ :=
   spreadDigit β (baseDigit β L t k) idx * β ^ k + rev β k (t / β ^ (L - k))
 
-private theorem baseDigit_lt {β L t k : ℕ} (hβ : 0 < β) : baseDigit β L t k < β := by
-  rw [baseDigit, Cslib.Radix.digit_eq_div_pow_mod]
-  exact Nat.mod_lt _ hβ
-
 private theorem pos_of_lt_mul_right {a b m : ℕ} (h : m < a * b) : 0 < a :=
   Nat.pos_of_ne_zero fun h0 => by simp [h0] at h
 
@@ -95,13 +92,6 @@ private theorem segStartIdx_add_lt {β L t : ℕ} (k : Fin L) {m : ℕ} (hm : m 
 private theorem pow_eq_mul_mul {β L : ℕ} (k : Fin L) :
     β ^ L = β ^ (L - 1 - k.val) * β * β ^ k.val := by
   rw [← pow_succ, ← pow_add, show L - 1 - k.val + 1 + k.val = L by omega]
-
-private theorem mul_card_filter_le_sum {α : Type*} (s : Finset α) (f : α → ℕ) (c : ℕ) :
-    c * #{x ∈ s | c ≤ f x} ≤ ∑ x ∈ s, f x :=
-  calc c * #{x ∈ s | c ≤ f x}
-      = #{x ∈ s | c ≤ f x} • c := by rw [smul_eq_mul, mul_comm]
-    _ ≤ ∑ x ∈ s with c ≤ f x, f x := card_nsmul_le_sum _ _ _ fun _ hx => (mem_filter.mp hx).2
-    _ ≤ ∑ x ∈ s, f x := sum_le_sum_of_subset (filter_subset _ _)
 
 /-! ### Epoch segmentation and child-block probe accounting -/
 
@@ -317,7 +307,7 @@ private theorem rev_segPos (t : Fin (β ^ L)) (k : Fin L) (idx : Fin (segLen β 
   have hc0 : 0 < c := pos_of_lt_mul_right idx.isLt
   have hoff : segOffset β h c idx.val < β ^ (h + 1) :=
     (segOffset_lt hβ hc0).trans_le
-      ((Nat.mul_le_mul_right _ (baseDigit_lt hβ).le).trans_eq (pow_succ' β h).symm)
+      ((Nat.mul_le_mul_right _ (digit_lt hβ _ _).le).trans_eq (pow_succ' β h).symm)
   dsimp only [segPos, segRevPos, spreadDigit]
   rw [segStartIdx, show L - k.val = h + 1 by omega]
   have hrev :=
@@ -329,7 +319,7 @@ private theorem rev_segPos (t : Fin (β ^ L)) (k : Fin L) (idx : Fin (segLen β 
   rw [rev_add_mul_pow hβ 1 h _ _ (rev_lt hβ h _),
     rev_involutive hβ (Nat.div_lt_of_lt_mul idx.isLt), pow_one]
   simp only [rev_succ, rev_zero, pow_zero, mul_one, add_zero,
-    Nat.mod_eq_of_lt ((Nat.mod_lt idx.val hc0).trans (baseDigit_lt hβ))]
+    Nat.mod_eq_of_lt ((Nat.mod_lt idx.val hc0).trans (digit_lt hβ _ _))]
   rfl
 
 private theorem fsAnswer_replaceSeg (X : FSInput β L) (t : Fin (β ^ L)) (k : Fin L)
@@ -436,7 +426,7 @@ private theorem fsQMap_lt {β L : ℕ} (hβ : 0 < β) (t : Fin (β ^ L)) (k : Fi
     split_ifs <;> omega
   have htop : spreadDigit β c idx' < β ^ h * β := by
     have hdiv : idx' / c < β ^ h := Nat.div_lt_of_lt_mul (mul_comm c (β ^ h) ▸ hidx')
-    have hmod : idx' % c < β := (Nat.mod_lt _ (by omega)).trans_le (baseDigit_lt hβ).le
+    have hmod : idx' % c < β := (Nat.mod_lt _ (by omega)).trans_le (digit_lt hβ _ _).le
     simpa [spreadDigit] using mul_add_lt_mul_add (a' := 0) hmod hdiv
   exact lt_of_lt_of_eq (by simpa only [add_zero] using mul_add_lt_mul_add (a' := 0) p.2.isLt htop)
     (pow_eq_mul_mul k).symm
@@ -456,7 +446,8 @@ private theorem fsQMap_injective {β L : ℕ} (hβ : 0 < β) (t : Fin (β ^ L)) 
   have hd : d₁ = d₂ := Fin.ext (by stride_omega)
   have htop := Nat.mul_right_cancel (pow_pos hβ k.val)
     (Nat.add_right_cancel (congrArg Fin.val hd ▸ hval))
-  have hidx := (spreadDigit_strictMono (by omega) (baseDigit_lt hβ).le).injective htop
+  have hidx := (spreadDigit_strictMono (Nat.zero_lt_two.trans_le hc)
+    (digit_lt hβ t.val (L - 1 - k.val)).le).injective htop
   exact Prod.ext (Fin.ext (Nat.add_right_cancel hidx)) hd
 
 private theorem sum_le_fsQMap_eq_initVec {β L : ℕ} (hβ : 0 < β) (t : Fin (β ^ L)) (k : Fin L)
@@ -470,7 +461,7 @@ private theorem sum_le_fsQMap_eq_initVec {β L : ℕ} (hβ : 0 < β) (t : Fin (�
   let c := baseDigit β L t.val k.val
   let M := β ^ k.val
   let v' := rev β k.val (t.val / β ^ (L - k.val))
-  have hmono := spreadDigit_strictMono (c := c) (β := β) (by omega) (baseDigit_lt hβ).le
+  have hmono := spreadDigit_strictMono (c := c) (β := β) (by omega) (digit_lt hβ _ _).le
   rw [initVec, prefixParity, ← sum_filter]
   refine sum_congr ?_ fun _ _ => rfl
   ext idx
@@ -782,12 +773,8 @@ private theorem eight_mul_sum_heavy_later_le {tu : ℕ}
               4 * tu * β ^ h < #(fsLater hβ hn D X t k.val)} := by
             rw [← mul_assoc, mul_sum]
             exact sum_congr rfl fun _ _ => by ring
-        _ ≤ ∑ t : Fin (β ^ L), (4 * tu * β ^ h) * #{X : FSInput β L |
-              4 * tu * β ^ h ≤ #(fsLater hβ hn D X t k.val)} :=
-            sum_le_sum fun _ _ => Nat.mul_le_mul_left _
-              (card_le_card (monotone_filter_right univ fun _ _ => le_of_lt))
         _ ≤ ∑ t : Fin (β ^ L), ∑ X : FSInput β L, #(fsLater hβ hn D X t k.val) :=
-            sum_le_sum fun _ _ => mul_card_filter_le_sum _ _ _
+            sum_le_sum fun _ _ => Finset.mul_card_filter_le_sum _ _ _ fun _ _ => le_of_lt
         _ = ∑ X : FSInput β L, ∑ t : Fin (β ^ L), #(fsLater hβ hn D X t k.val) := sum_comm
         _ ≤ ∑ X : FSInput β L, β ^ h * D.seqProbes (fsUpdates hβ hn X) :=
             sum_le_sum fun X _ => sum_laterCells_fsSeg_le hβ hn D X k
@@ -827,7 +814,8 @@ private theorem card_fs_mul_le_sum_fsBadSet_epoch {tu : ℕ} (hβ32 : 32 ≤ β)
           β ^ L * #{X : FSInput β L | β ^ L ≤ 128 * #(fsBadSet hβ hn D X t k.val)} :=
         (Nat.mul_le_mul_left _ hbad_single).trans_eq (by rw [mul_left_comm, mul_sum])
     _ ≤ 8 * ∑ t : Fin (β ^ L), ∑ X : FSInput β L, 128 * #(fsBadSet hβ hn D X t k.val) :=
-        Nat.mul_le_mul_left 8 (sum_le_sum fun _ _ => mul_card_filter_le_sum _ _ _)
+        Nat.mul_le_mul_left 8 (sum_le_sum fun _ _ =>
+          Finset.mul_card_filter_le_sum _ _ _ fun _ _ => id)
     _ = 1024 * ∑ X : FSInput β L, ∑ t : Fin (β ^ L), #(fsBadSet hβ hn D X t k.val) := by
         rw [sum_comm]
         simp only [← mul_sum]
@@ -885,13 +873,6 @@ end AmortizedLowerBound
 
 namespace FredmanSaksInternal
 
-/-- Cancel the positive chronogram multiplicity `Fintype.card (FSInput β L) * (β ^ L) ^ 2`. -/
-theorem le_mul_of_card_fs_mul_le {β L rhs : ℕ} (hβ : 0 < β)
-    (h : Fintype.card (FSInput β L) * (β ^ L) ^ 2 * L ≤
-      Fintype.card (FSInput β L) * (β ^ L) ^ 2 * rhs) :
-    L ≤ rhs :=
-  Nat.le_of_mul_le_mul_left h (Nat.mul_pos Fintype.card_pos (pow_pos (pow_pos hβ L) 2))
-
 /-- Depth-form amortized lower bound assuming only pointwise `FSAnswersOn` correctness. -/
 theorem le_mul_of_query_probe_bound {β L n S w tu tq : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n)
     (D : IndexedScheme (Op n) Result S w) (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
@@ -908,34 +889,34 @@ theorem le_mul_of_query_probe_bound {β L n S w tu tq : ℕ} (hβ : 0 < β) (hn 
     (sum_le_sum fun X _ => sum_le_sum fun t _ => sum_le_sum fun q _ => htq X t q).trans_eq (by
       simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
       ring)
-  exact le_mul_of_card_fs_mul_le hβ
+  exact Nat.le_of_mul_le_mul_left
     ((card_fs_mul_le_sum_probes hβ hn D hβ32 hβ2 hD htu hH).trans
       ((Nat.mul_le_mul_left 1024 hq).trans_eq (by ring)))
+    (Nat.mul_pos Fintype.card_pos (pow_pos (pow_pos hβ L) 2))
 
-/-- Choose the radix `β = max 32 (m * Tu * ((c + 1) * w + 1))` and `L = Nat.log β n` for a
+/-- Choose the radix `β = max 32 (2 * k * Tu * ((c + 1) * w + 1))` and `L = Nat.log β n` for a
 Fredman–Saks lower bound. -/
-theorem log_le_of_fs_params {n S c w m k Tu rhs : ℕ} (hS : S ≤ 2 ^ (c * w))
-    (hm : m = 2 * k)
+theorem log_le_of_fs_params {n S c w k Tu rhs : ℕ} (hS : S ≤ 2 ^ (c * w))
     (hstep : ∀ {β L : ℕ}, 0 < β → β ^ L ≤ n →
       32 ≤ β → 2 ∣ β → (S * 2 ^ w + 1) ^ (k * Tu) ≤ 2 ^ (β / 2) → L ≤ rhs) :
-    Nat.log (max 32 (m * Tu * ((c + 1) * w + 1))) n ≤ rhs := by
+    Nat.log (max 32 (2 * k * Tu * ((c + 1) * w + 1))) n ≤ rhs := by
   rcases Nat.eq_zero_or_pos n with rfl | hn0
   · simp only [Nat.log_zero_right, Nat.zero_le]
-  let β := max 32 (m * Tu * ((c + 1) * w + 1))
+  let β := max 32 (2 * k * Tu * ((c + 1) * w + 1))
   have hβ2 : 2 ∣ β := by
-    rcases max_cases 32 (m * Tu * ((c + 1) * w + 1)) with ⟨h, _⟩ | ⟨h, _⟩
+    rcases max_cases 32 (2 * k * Tu * ((c + 1) * w + 1)) with ⟨h, _⟩ | ⟨h, _⟩
     · rw [show β = 32 from h]
       exact ⟨16, rfl⟩
-    · rw [show β = m * Tu * ((c + 1) * w + 1) from h]
-      exact dvd_mul_of_dvd_left ⟨k * Tu, by simp only [hm, mul_assoc]⟩ _
+    · rw [show β = 2 * k * Tu * ((c + 1) * w + 1) from h]
+      exact dvd_mul_of_dvd_left ⟨k * Tu, mul_assoc 2 k Tu⟩ _
   have hH : (S * 2 ^ w + 1) ^ (k * Tu) ≤ 2 ^ (β / 2) := by
     have h1 : S * 2 ^ w + 1 ≤ 2 ^ ((c + 1) * w + 1) :=
       (Nat.add_le_add ((Nat.mul_le_mul_right _ hS).trans_eq
           (show 2 ^ (c * w) * 2 ^ w = 2 ^ ((c + 1) * w) by rw [← pow_add, add_mul, one_mul]))
         (Nat.one_le_pow ((c + 1) * w) 2 (by norm_num))).trans_eq (by rw [pow_succ, mul_two])
     have hk' : 2 * (k * Tu * ((c + 1) * w + 1)) ≤ β :=
-      (show 2 * (k * Tu * ((c + 1) * w + 1)) = m * Tu * ((c + 1) * w + 1) by
-        simp only [hm, mul_assoc]).trans_le (le_max_right _ _)
+      (show 2 * (k * Tu * ((c + 1) * w + 1)) = 2 * k * Tu * ((c + 1) * w + 1) by
+        simp only [mul_assoc]).trans_le (le_max_right _ _)
     calc (S * 2 ^ w + 1) ^ (k * Tu) ≤ (2 ^ ((c + 1) * w + 1)) ^ (k * Tu) :=
           Nat.pow_le_pow_left h1 _
       _ = 2 ^ (k * Tu * ((c + 1) * w + 1)) := by rw [← pow_mul, mul_comm]
@@ -985,7 +966,7 @@ theorem log_le_of_amortized {n S c w initPot tu tq : ℕ}
     (htq : ∀ ops : List (Op n), (∀ o ∈ ops, ∃ j b, o = .update j b) →
       ∀ i, (D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq) :
     Nat.log (max 32 (32 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq :=
-  FredmanSaksInternal.log_le_of_fs_params (m := 32) (k := 16) (Tu := initPot + tu) hS rfl
+  FredmanSaksInternal.log_le_of_fs_params (k := 16) (Tu := initPot + tu) hS
     fun {β L} hβ hn hβ32 hβ2 hH =>
       le_mul_of_amortized hβ hn D hβ32 hβ2 hD
         ((sum_le_sum (s := univ) (f := fun X => D.seqProbes (fsUpdates hβ hn X))
