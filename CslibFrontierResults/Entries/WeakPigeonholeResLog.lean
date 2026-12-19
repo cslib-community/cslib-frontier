@@ -22,7 +22,7 @@ register_result "weak-pigeonhole-sparse-boundary-expander" where
   sources := [
     { paper := AlekseevGryaznovItsyksonPitassiRobereTzameret2026,
       theorem := "Lemma 7.4",
-      locator := "ECCC TR26-316, Section 7.2, Lemma 7.4 (p. 52), proof in Appendix A (p. 73)" }
+      locator := "ECCC TR26-316, Section 7.2, Lemma 7.4 (p. 52), proof in Appendix D (p. 73)" }
   ]
   theorems := [
     Cslib.Logic.PL.SemanticPC.tendsto_prob_isSparseBoundaryExpander,
@@ -72,9 +72,13 @@ register_result "graph-pigeonhole-sigma-pi-sigma-pi-size" where
     and 1 ≤ w ≤ n / 512, every semantic ΣΠΣΠ[w]-PC refutation π of PHP(G) (lines in \
     SigmaPiSigmaPi whose bottom gates lie in BitString.lowDegree (ZMod 2) _ w) satisfies \
     (1 / 4) exp (n / (2048 w (4096 Δ) ^ w)) ≤ (topProductTerms π).ncard \
-    (exp_le_ncard_topProductTerms_graphPigeonhole). This padding into the n-division \
-    Fin n × Fin (4 * Δ) yields base O(Δ) rather than O(Δ ^ 2) and directly implies the report's \
-    asymptotic form (1 / 4) exp (c₀ n / (w Δ (C₀ Δ ^ 2) ^ w)) for 1 ≤ w ≤ ln n / ln ln n \
+    (exp_le_ncard_topProductTerms_graphPigeonhole). Theorem 7.5's second paragraph (soundness \
+    only on the padded hole domain Ω_{F₀} for PHP'(G)) is used internally via nDivisionPoints \
+    in the proof rather than exported as a separate public theorem. Choosing B = ⌊n / 32⌋ - 1 \
+    and k = ⌊n / 256⌋ (exploiting c s / 2 = n / 32 on the padded n-division Fin n × Fin (4 * Δ), \
+    instead of the report's B₀ = ⌊s / 32⌋ and k = ⌊s / 512⌋) yields base O(Δ) rather than \
+    O(Δ ^ 2) and directly implies the report's asymptotic form \
+    (1 / 4) exp (c₀ n / (w Δ (C₀ Δ ^ 2) ^ w)) for 1 ≤ w ≤ ln n / ln ln n \
     (eventually_exp_le_ncard_topProductTerms_graphPigeonhole)."
 
 register_result "weak-pigeonhole-sigma-pi-sigma-pi-size" where
@@ -84,7 +88,7 @@ register_result "weak-pigeonhole-sigma-pi-sigma-pi-size" where
   sources := [
     { paper := AlekseevGryaznovItsyksonPitassiRobereTzameret2026,
       theorem := "Lemma 7.13 and Theorem 7.14",
-      locator := "ECCC TR26-316, Section 7.4, Lemma 7.13 (p. 58) and Theorem 7.14 (p. 59)" }
+      locator := "ECCC TR26-316, Section 7.4, Lemma 7.13 (pp. 58–59) and Theorem 7.14 (p. 59)" }
   ]
   theorems := [
     Cslib.Logic.PL.SemanticPC.eventually_exp_le_max_sigmaPiSigmaPi_pigeonhole,
@@ -111,7 +115,9 @@ register_result "weak-pigeonhole-sigma-pi-sigma-pi-size" where
     arbitrary circuit DAGs or literal-product bottom gates are not covered by this count alone. \
     Lemma 7.13 (prob_sparsification_ge, exists_sparse_expander_and_lowDegree, \
     eventually_exists_sparse_expander_and_lowDegree) restricts non-edge variables to false along a \
-    random bipartite graph from Lemma 7.4 to kill all bottom monomials of degree > w. Theorem 7.14 \
+    random bipartite graph from Lemma 7.4 to kill all bottom monomials of degree > w, preserving \
+    soundness on the full edge cube {0, 1}^{E(G)} (stronger than the report's restricted domain \
+    Ω_G). Theorem 7.14 \
     (eventually_exp_le_max_sigmaPiSigmaPi_pigeonhole) proves exp (γ (ln n) ^ 2 / ln ln n) ≤ \
     max (topProductTerms π).ncard (bottomMonomials π).ncard for every fixed 0 < γ < 1 and all \
     sufficiently large n, strictly covering the report's 0 < γ < 1 / 2 because Theorem 7.5 here \
@@ -124,7 +130,8 @@ register_result "weak-pigeonhole-res-log-size" where
   sources := [
     { paper := AlekseevGryaznovItsyksonPitassiRobereTzameret2026,
       theorem := "Proposition 7.15 and Corollary 7.16",
-      locator := "ECCC TR26-316, Section 7.4, Proposition 7.15 and Corollary 7.16 (p. 60)" }
+      locator := "ECCC TR26-316, Section 7.4, Proposition 7.15 (p. 60) and Corollary 7.16 \
+        (pp. 60–61)" }
   ]
   theorems := [
     Cslib.Logic.PL.SemanticPC.eventually_exp_le_resLog_pigeonhole,
@@ -144,8 +151,11 @@ register_result "weak-pigeonhole-res-log-size" where
     consists of L DNF lines whose terms have list length at most s, forming an \
     IsSemanticRefutation from the clauses of φ; syntactic ResSIsProof refutations translate to \
     semantic Res(s) refutations with identical total symbol size \
-    (toSemanticResSRefutation_of_resSIsProof). Line \
-    symbol size is DNF.symbolSize d = max 1 (d.map fun t => max 1 t.length).sum, so total symbol \
+    (toSemanticResSRefutation_of_resSIsProof), and IsSemanticResSRefutation allows arbitrary \
+    tautologies and sound binary rules so it also subsumes syntactic Res(log) systems with \
+    tautology axioms beyond ResSIsProof. Line symbol size is \
+    DNF.symbolSize d = max 1 (d.map fun t => max 1 t.length).sum (counting literal occurrences \
+    rather than ∧/∨ connectives, with empty terms and empty DNFs weighted 1), so total symbol \
     size S satisfies 1 ≤ L ≤ S. Proposition 7.15 translates any semantic Res(s) refutation into a \
     semantic ΣΠΣΠ-PC refutation π with (topProductTerms π).ncard ≤ S and \
     (bottomMonomials π).ncard ≤ 1 + S * 2 ^ s (exists_sigmaPiSigmaPi); for Res(log) where \

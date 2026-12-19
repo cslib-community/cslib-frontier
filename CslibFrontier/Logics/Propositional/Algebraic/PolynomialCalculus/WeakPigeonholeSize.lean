@@ -51,8 +51,9 @@ large `n`, every semantic `ΣΠΣΠ`-PC refutation `π` of `PHP^{2n}_n` satisfie
 ## Implementation notes
 
 * **Bottom monomial count vs. circuit DAG size.** In TR26-316, lines are depth-four `ΣΠΣΠ`
-  circuits (DAGs) with total size `S(π)` counting all gates/wires, including the monomials in
-  bottom `ΣΠ` gates. Here, matching `SigmaPiSigmaPiSize.lean`, a `ΣΠΣΠ` circuit records each bottom
+  circuits (DAGs) with total circuit size `size(π)` / `|π|_4` / `M` counting DAG vertices
+  (including the monomials in bottom `ΣΠ` gates, while reserving `S(π)` for distinct non-zero top
+  product terms). Here, matching `SigmaPiSigmaPiSize.lean`, a `ΣΠΣΠ` circuit records each bottom
   gate by the Boolean function `(V → Bool) → ZMod 2` it computes rather than a DAG syntax tree, and
   `max (topProductTerms π).ncard (bottomMonomials π).ncard` counts the distinct top product terms
   and distinct multilinear bottom monomials. Any `ΣΠΣΠ` circuit DAG whose bottom `Π` gates are
