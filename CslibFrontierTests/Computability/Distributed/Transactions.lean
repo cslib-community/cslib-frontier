@@ -30,12 +30,6 @@ namespace CslibFrontierTests.Distributed.Transactions
 open Cslib Relation Cslib.Distributed.AtomicCommit Cslib.Distributed.Transactions
 open Cslib.Distributed.Transactions.TxnHistory
 
-private theorem idx_lt_len {α : Type*} {l : List α} {i : ℕ} {a : α}
-    (h : l[i]? = some a) : i < l.length := by
-  by_contra hge
-  rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at h
-  cases h
-
 /-! ### 1. Separation counterexamples and executable trace checks -/
 
 example :
@@ -336,7 +330,7 @@ private theorem twoPCS2PL_handover (k : Fin 2) (t₁ t₂ : Fin 3) (w₂ : ℕ) 
         | none => true
       | _ => true) = true := by decide
   obtain ⟨c₂, hc₂⟩ := exists_commitPos_iff.mpr hcom₂
-  have h1 := List.all_eq_true.mp hchk w₂ (List.mem_range.mpr (idx_lt_len hw₂))
+  have h1 := List.all_eq_true.mp hchk w₂ (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hw₂).1)
   simp only [hw₂, hc₂, decide_eq_true_eq] at h1
   have hc0 : twoPCS2PLHistory.commitPos 0 = some 2 := by decide
   have hc1 : twoPCS2PLHistory.commitPos 1 = some 6 := by decide
@@ -370,7 +364,7 @@ private theorem twoPCS2PL_read_from_committed (s : Fin 2) (t : Fin 3) (r : ℕ) 
       | some (.read tx key (.written wr) val) =>
         decide (tx = 1 ∧ wr = 0 ∧ ((i = 3 ∧ key = 0 ∧ val = 10) ∨ (i = 4 ∧ key = 1 ∧ val = 20)))
       | _ => true) = true := by decide
-  have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr (idx_lt_len hr))
+  have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
   simp only [hr, decide_eq_true_eq] at hm
   have hc0 : twoPCS2PLHistory.commitPos 0 = some 2 := by decide
   rcases hm with ⟨rfl, rfl, ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩⟩
@@ -382,7 +376,8 @@ private theorem twoPCS2PL_read_from_committed (s : Fin 2) (t : Fin 3) (r : ℕ) 
           match twoPCS2PLHistory.events[i]? with
           | some (.write 0 0 _) => decide (i ≤ 0)
           | _ => true) = true := by decide
-      have hm' := List.all_eq_true.mp hfin j (List.mem_range.mpr (idx_lt_len hj))
+      have hm' :=
+        List.all_eq_true.mp hfin j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj).1)
       simp only [hj, decide_eq_true_eq] at hm'
       exact hm'
   · subst hsk
@@ -393,7 +388,8 @@ private theorem twoPCS2PL_read_from_committed (s : Fin 2) (t : Fin 3) (r : ℕ) 
           match twoPCS2PLHistory.events[i]? with
           | some (.write 0 1 _) => decide (i ≤ 1)
           | _ => true) = true := by decide
-      have hm' := List.all_eq_true.mp hfin j (List.mem_range.mpr (idx_lt_len hj))
+      have hm' :=
+        List.all_eq_true.mp hfin j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj).1)
       simp only [hj, decide_eq_true_eq] at hm'
       exact hm'
 
@@ -411,8 +407,8 @@ private theorem twoPCS2PL_localShard (s : Fin 2) :
               | _, _ => true
             else true
           | _, _ => true) = true := by decide
-    have h1 := List.all_eq_true.mp hchk w₁ (List.mem_range.mpr (idx_lt_len hw₁))
-    have h2 := List.all_eq_true.mp h1 w₂ (List.mem_range.mpr (idx_lt_len hw₂))
+    have h1 := List.all_eq_true.mp hchk w₁ (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hw₁).1)
+    have h2 := List.all_eq_true.mp h1 w₂ (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hw₂).1)
     simp only [hw₁, hw₂, beq_iff_eq, hne, ↓reduceIte, hc₁, hc₂, decide_eq_true_eq] at h2
     exact h2
   · intro k t₁ t₂ r₁ w₂ ver v₁ v₂ c₁ c₂ _ hne hr₁ hw₂ hc₁ hc₂
@@ -426,8 +422,8 @@ private theorem twoPCS2PL_localShard (s : Fin 2) :
               | _, _ => true
             else true
           | _, _ => true) = true := by decide
-    have h1 := List.all_eq_true.mp hchk r₁ (List.mem_range.mpr (idx_lt_len hr₁))
-    have h2 := List.all_eq_true.mp h1 w₂ (List.mem_range.mpr (idx_lt_len hw₂))
+    have h1 := List.all_eq_true.mp hchk r₁ (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr₁).1)
+    have h2 := List.all_eq_true.mp h1 w₂ (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hw₂).1)
     simp only [hr₁, hw₂, beq_iff_eq, hne, ↓reduceIte, hc₁, hc₂, decide_eq_true_eq] at h2
     exact h2
   · intro k t₁ t₂ w₂ v₂ c₁ _ _ hc₁ hw₂ hcom₂ hlt
@@ -439,7 +435,7 @@ private theorem twoPCS2PL_localShard (s : Fin 2) :
         match twoPCS2PLHistory.events[i]? with
         | some (.read _ _ version _) => decide (version = .written 0 ∧ i ≤ 4)
         | _ => true) = true := by decide
-    have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr (idx_lt_len hr))
+    have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
     simp only [hr, decide_eq_true_eq] at hm
     rcases hm with ⟨rfl, hr_le⟩
     match w with

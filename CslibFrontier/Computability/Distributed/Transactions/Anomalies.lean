@@ -108,12 +108,6 @@ private theorem disjoint_writes_of_all {T K V : Type*} [DecidableEq T] [Decidabl
   simp only [beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at h2
   exact hne h2
 
-private theorem idx_lt_len {α : Type*} {l : List α} {i : ℕ} {a : α}
-    (h : l[i]? = some a) : i < l.length := by
-  by_contra hge
-  rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at h
-  cases h
-
 /-- Shared decidable checker discharging `IsSnapshotIsolation` for a finite `Fin n`-indexed
 history with `finVerOrder` and pairwise disjoint write sets. -/
 private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
@@ -159,7 +153,7 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
     exact hne h2
   refine ⟨snap, ⟨howner, ?_, ?_, hread, ?_, ?_⟩⟩
   · intro t r k ver v _ hr
-    have hm := List.all_eq_true.mp hle r (List.mem_range.mpr (idx_lt_len hr))
+    have hm := List.all_eq_true.mp hle r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
     simp only [hr, decide_eq_true_eq] at hm
     exact hm
   · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
@@ -170,9 +164,11 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
       omega
     exact (hdisj' hne hw₁ hw₂).elim
   · intro t r k ver v w c_w _ hr hself ⟨j, v', hj⟩ hc_w hlt
-    have hm := List.all_eq_true.mp hlatest r (List.mem_range.mpr (idx_lt_len hr))
+    have hm :=
+      List.all_eq_true.mp hlatest r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
     simp only [hr, beq_iff_eq, hself, ↓reduceIte] at hm
-    have hm' := List.all_eq_true.mp hm j (List.mem_range.mpr (idx_lt_len hj))
+    have hm' :=
+      List.all_eq_true.mp hm j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj).1)
     simp only [hj, ↓reduceIte, hc_w, hlt, decide_eq_true_eq] at hm'
     exact hm'
   · intro k t₁ t₂ _ _ hne hw₁ hw₂ _ _
@@ -346,7 +342,7 @@ theorem readOnlyAnomalyHistory_snapshotIsolation : IsSnapshotIsolation readOnlyA
         | some (.write 0 1 _) => decide (i ≤ 3)
         | _ => true) = true := by decide
     have hj' : readOnlyAnomalyHistory.events[j]? = some (.write 0 1 v') := hj
-    have hm' := List.all_eq_true.mp hfin j (List.mem_range.mpr (idx_lt_len hj'))
+    have hm' := List.all_eq_true.mp hfin j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj').1)
     simp only [hj', decide_eq_true_eq] at hm'
     exact hm'
 

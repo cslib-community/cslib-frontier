@@ -523,12 +523,6 @@ list `ev`. -/
         | _ => true
     | _ => true
 
-private theorem lt_length_of_getElem?_eq_some {α : Type*} {l : List α} {i : ℕ} {a : α}
-    (h : l[i]? = some a) : i < l.length := by
-  by_contra hge
-  rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at h
-  cases h
-
 /-- Any finite `Fin n`-indexed trace passing `checkTraceWF` paired with `finVerOrder` is
 `WellFormed`. -/
 theorem WellFormed.of_checkTraceWF_fin {n : ℕ} [DecidableEq K] [DecidableEq V]
@@ -538,26 +532,26 @@ theorem WellFormed.of_checkTraceWF_fin {n : ℕ} [DecidableEq K] [DecidableEq V]
   refine ⟨?_, ?_, ?_, ?_, fun _ _ => Nat.lt_irrefl _, fun _ _ _ _ => Nat.lt_trans,
     fun _ _ _ _ => Nat.zero_lt_succ _, fun _ _ => Nat.not_lt_zero _, ?_⟩
   · intro i j tx e hi hj htx
-    have hi' := hall i (List.mem_range.mpr (lt_length_of_getElem?_eq_some hi))
+    have hi' := hall i (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hi).1)
     simp only [hi] at hi'
-    have hj' := List.all_eq_true.mp hi' j (List.mem_range.mpr (lt_length_of_getElem?_eq_some hj))
+    have hj' := List.all_eq_true.mp hi' j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj).1)
     simp only [hj, htx, beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at hj'
     exact hj'
   · intro i j tx e hi hj htx
-    have hi' := hall i (List.mem_range.mpr (lt_length_of_getElem?_eq_some hi))
+    have hi' := hall i (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hi).1)
     simp only [hi] at hi'
-    have hj' := List.all_eq_true.mp hi' j (List.mem_range.mpr (lt_length_of_getElem?_eq_some hj))
+    have hj' := List.all_eq_true.mp hi' j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj).1)
     simp only [hj, htx, beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at hj'
     exact hj'
   · intro i tx k w v hi
-    have hi' := hall i (List.mem_range.mpr (lt_length_of_getElem?_eq_some hi))
+    have hi' := hall i (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hi).1)
     simp only [hi] at hi'
     obtain ⟨j, hjmem, hjeq⟩ := List.any_eq_true.mp hi'
     exact ⟨j, List.mem_range.mp hjmem, eq_of_beq hjeq⟩
   · intro i j t₁ t₂ k v₁ v₂ hi hj
-    have hi' := hall i (List.mem_range.mpr (lt_length_of_getElem?_eq_some hi))
+    have hi' := hall i (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hi).1)
     simp only [hi] at hi'
-    have hj' := List.all_eq_true.mp hi' j (List.mem_range.mpr (lt_length_of_getElem?_eq_some hj))
+    have hj' := List.all_eq_true.mp hi' j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj).1)
     simp only [hj, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hj'
     exact hj'
   · intro _ t₁ t₂ _ _ _ _ hne
