@@ -39,4 +39,25 @@ theorem eval_sampleEach {ι β : Type} [Fintype ι] [Finite β] (programs : ι �
   rw [← h]
   rfl
 
+/-- A tuple is in the support of `sampleEach programs` if and only if each coordinate value is in
+the support of its coordinate program (without assuming finiteness of `β`). -/
+theorem mem_support_sampleEach_iff {ι β : Type} [Fintype ι] (programs : ι → ProbComp β)
+    (f : ι → β) :
+    f ∈ (eval (sampleEach programs)).support ↔
+      ∀ i, f i ∈ (eval (programs i)).support := by
+  simp only [sampleEach, eval_map, PMF.mem_support_map_iff, mem_support_pi_iff]
+  constructor
+  · rintro ⟨x, hx, rfl⟩ i
+    simpa only [Equiv.symm_apply_apply] using hx (Fintype.equivFin ι i)
+  · intro hf
+    refine ⟨fun k => f ((Fintype.equivFin ι).symm k), fun k => hf _, ?_⟩
+    funext i
+    simp
+
+/-- Evaluating `sampleEach` on pure coordinate programs yields `PMF.pure`. -/
+@[simp] theorem eval_sampleEach_pure {ι β : Type} [Fintype ι] (f : ι → β) :
+    eval (sampleEach fun i => (pure (f i) : ProbComp β)) = PMF.pure f := by
+  simp only [sampleEach, eval_map, eval_pi_pure, PMF.pure_map]
+  exact congrArg PMF.pure (funext fun i => by simp)
+
 end Cslib.ProbComp

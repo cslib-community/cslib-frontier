@@ -174,29 +174,6 @@ structure ThreshBLSSchedule (P : PairingGroupFamily) where
   computableInPolyTime_corrupt :
     ComputableInPolyTime corrupt encUnary (encList encNat)
 
-/-- Convert a list of party indices `< N` into a `Finset (Fin N)`. -/
-private def listToFinsetFin (N : ℕ) (l : List ℕ) : Finset (Fin N) :=
-  Finset.univ.filter fun i : Fin N => l.contains i.val
-
-private theorem mem_listToFinsetFin {N : ℕ} {l : List ℕ} {i : Fin N} :
-    i ∈ listToFinsetFin N l ↔ i.val ∈ l := by
-  simp [listToFinsetFin, List.contains_eq_mem]
-
-private theorem card_listToFinsetFin {N : ℕ} {l : List ℕ} (hnd : l.Nodup)
-    (hlt : ∀ i ∈ l, i < N) :
-    (listToFinsetFin N l).card = l.length := by
-  have hbij : (listToFinsetFin N l).card = l.toFinset.card :=
-    Finset.card_bij (fun i _ => i.val)
-      (fun i hi => List.mem_toFinset.mpr (mem_listToFinsetFin.mp hi))
-      (fun _ _ _ _ h => Fin.ext h)
-      (fun x hx => ⟨⟨x, hlt x (List.mem_toFinset.mp hx)⟩,
-        mem_listToFinsetFin.mpr (List.mem_toFinset.mp hx), rfl⟩)
-  rw [hbij, List.toFinset_card_of_nodup hnd]
-
-private theorem subset_extendCorruptList_finset {N t : ℕ} (corrupt : List ℕ) :
-    listToFinsetFin N corrupt ⊆ listToFinsetFin N (extendCorruptList N t corrupt) := fun _ hi =>
-  mem_listToFinsetFin.mpr (List.mem_append_left _ (mem_listToFinsetFin.mp hi))
-
 private theorem extendCorruptList_cfg {P : PairingGroupFamily} (cfg : ThreshBLSSchedule P) (n : ℕ) :
     let jList := extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)
     jList.Nodup ∧ (∀ j ∈ jList, j < cfg.numParties n) ∧ jList.length = cfg.threshold n :=

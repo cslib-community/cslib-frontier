@@ -25,11 +25,16 @@ uncorrupted indices from `List.range N`.
 
 * `Cslib.Crypto.Protocols.Threshold.extendCorruptList`: deterministically extend `corrupt` to
   length `t` using unused indices from `0 ..< N`.
+* `Cslib.Crypto.Protocols.Threshold.listToFinsetFin`: interpret a `List ℕ` of party indices as a
+  `Finset (Fin N)`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.Threshold.extendCorruptList_nodup`, `.extendCorruptList_lt`,
   `.extendCorruptList_length`: structural properties of the extended coalition list.
+* `Cslib.Crypto.Protocols.Threshold.card_listToFinsetFin`,
+  `.subset_extendCorruptList_finset`: cardinality and coalition-extension lemmas for
+  `listToFinsetFin`.
 * `Cslib.Crypto.Protocols.Threshold.computableInPolyTime_extendCorruptList`,
   `.computableInPolyTime_extendCorruptList_unary`: uniform polynomial-time certificates for binary
   (`encList encNat`) and unary (`encList encUnary`) index lists.
@@ -82,6 +87,32 @@ theorem extendCorruptList_length {N t : ℕ} {corrupt : List ℕ}
     hc.trans ((List.toFinset_card_le _).trans (by rw [List.length_append]))
   rw [List.length_append, List.length_take_of_le (by omega)]
   omega
+
+/-- Convert a list of party indices into a `Finset (Fin N)`, keeping indices `< N`. -/
+@[expose] def listToFinsetFin (N : ℕ) (l : List ℕ) : Finset (Fin N) :=
+  Finset.univ.filter fun i : Fin N => l.contains i.val
+
+/-- Membership in `listToFinsetFin N l` reduces to list membership of `i.val` in `l`. -/
+@[simp] theorem mem_listToFinsetFin {N : ℕ} {l : List ℕ} {i : Fin N} :
+    i ∈ listToFinsetFin N l ↔ i.val ∈ l := by
+  simp [listToFinsetFin, List.contains_eq_mem]
+
+/-- A duplicate-free list `l` of indices `< N` has `Finset (Fin N)` cardinality `l.length`. -/
+theorem card_listToFinsetFin {N : ℕ} {l : List ℕ} (hnd : l.Nodup)
+    (hlt : ∀ i ∈ l, i < N) :
+    (listToFinsetFin N l).card = l.length := by
+  have hbij : (listToFinsetFin N l).card = l.toFinset.card :=
+    Finset.card_bij (fun i _ => i.val)
+      (fun i hi => List.mem_toFinset.mpr (mem_listToFinsetFin.mp hi))
+      (fun _ _ _ _ h => Fin.ext h)
+      (fun x hx => ⟨⟨x, hlt x (List.mem_toFinset.mp hx)⟩,
+        mem_listToFinsetFin.mpr (List.mem_toFinset.mp hx), rfl⟩)
+  rw [hbij, List.toFinset_card_of_nodup hnd]
+
+/-- `listToFinsetFin` preserves subset inclusion under `extendCorruptList`. -/
+theorem subset_extendCorruptList_finset {N t : ℕ} (corrupt : List ℕ) :
+    listToFinsetFin N corrupt ⊆ listToFinsetFin N (extendCorruptList N t corrupt) := fun _ hi =>
+  mem_listToFinsetFin.mpr (List.mem_append_left _ (mem_listToFinsetFin.mp hi))
 
 /-- `extendCorruptList` is polynomial-time computable on binary-encoded party lists. -/
 @[fun_prop, program_certificate]
