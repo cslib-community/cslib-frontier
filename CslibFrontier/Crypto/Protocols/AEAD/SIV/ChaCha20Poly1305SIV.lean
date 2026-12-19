@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
+public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 public import CslibFrontier.Crypto.Protocols.AEAD.SIV
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 
@@ -389,7 +390,7 @@ counter `initCtr` and 12-byte nonce `nonce12`. -/
 byte of `msg` with the corresponding keystream byte from `block`. -/
 @[expose] def chacha20Encrypt (block : ChaChaBlockFn) (key : Key)
     (initCtr : Counter32) (nonce12 : ChaChaNonce) (msg : List Byte) : List Byte :=
-  msg.mapIdx fun i b => byteXor b (chacha20KeystreamByte block key initCtr nonce12 i)
+  msg.mapIdx fun i b => xorByte b (chacha20KeystreamByte block key initCtr nonce12 i)
 
 /-- ChaCha20 encryption preserves message byte length. -/
 @[simp, scoped grind =]
@@ -405,13 +406,13 @@ theorem chacha20Encrypt_involutive (block : ChaChaBlockFn) (key : Key)
     chacha20Encrypt block key initCtr nonce12
       (chacha20Encrypt block key initCtr nonce12 msg) = msg := by
   refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
-  simp only [chacha20Encrypt, List.getElem_mapIdx, byteXor_cancel_right]
+  simp only [chacha20Encrypt, List.getElem_mapIdx, xorByte_cancel_right]
 
 /-- Fixed-length ChaCha20 XOR stream encryption on `FixedBytes mLen`. -/
 @[expose] def chacha20EncryptFixed (block : ChaChaBlockFn) (key : Key)
     (initCtr : Counter32) (nonce12 : ChaChaNonce) {mLen : ℕ}
     (msg : FixedBytes mLen) : FixedBytes mLen :=
-  fun i => byteXor (msg i) (chacha20KeystreamByte block key initCtr nonce12 i.val)
+  fun i => xorByte (msg i) (chacha20KeystreamByte block key initCtr nonce12 i.val)
 
 /-- Fixed-length ChaCha20 stream encryption is an involution. -/
 @[simp, scoped grind =]
@@ -420,7 +421,7 @@ theorem chacha20EncryptFixed_involutive (block : ChaChaBlockFn) (key : Key)
     chacha20EncryptFixed block key initCtr nonce12
       (chacha20EncryptFixed block key initCtr nonce12 msg) = msg := by
   funext i
-  exact byteXor_cancel_right (msg i) _
+  exact xorByte_cancel_right (msg i) _
 
 /-- `chacha20EncryptFixed` agrees byte-for-byte with `chacha20Encrypt` on `toList`. -/
 theorem toList_chacha20EncryptFixed (block : ChaChaBlockFn) (key : Key)
@@ -1178,8 +1179,8 @@ private theorem ccpSivStreamEnc_rfc8439_eq (k : Key) (n : Nonce) (tag : Tag)
     (hks1 : 64 < payload.length →
       chacha20Core (hi32 (stateToBlock64 ekSt)) ⟨1, by decide⟩ (tagEncNonce tag) = ks1) :
     ccpSivStreamEnc rfc8439ChaChaBlock k n tag payload =
-      List.zipWith byteXor (payload.take 64) (stateToList ks0) ++
-      List.zipWith byteXor (payload.drop 64) (stateToList ks1) := by
+      List.zipWith xorByte (payload.take 64) (stateToList ks0) ++
+      List.zipWith xorByte (payload.drop 64) (stateToList ks1) := by
   simp only [ccpSivStreamEnc, ccpSivEncKeyFromSubkey, ccpSivTagKey, ccpSivSubkeys,
     chacha20Encrypt, rfc8439ChaChaBlock, hsub, hek]
   refine List.ext_getElem (by simp only [List.length_mapIdx, List.length_append,
@@ -1212,8 +1213,8 @@ private theorem ccpSivCipher_rfc8439_decrypt_none_of_tag0_ne
     (hek : chacha20Core (hi32 (stateToBlock64 subSt))
       (splitNonce16 (tagEncKeyInput tag)).1 (splitNonce16 (tagEncKeyInput tag)).2 = ekSt)
     (hks0 : chacha20Core (hi32 (stateToBlock64 ekSt)) ⟨0, by decide⟩ (tagEncNonce tag) = ks0)
-    (hdec : List.zipWith byteXor (ct.take 64) (stateToList ks0) ++
-      List.zipWith byteXor (ct.drop 64) (stateToList ks0) = decPt)
+    (hdec : List.zipWith xorByte (ct.take 64) (stateToList ks0) ++
+      List.zipWith xorByte (ct.drop 64) (stateToList ks0) = decPt)
     (hpoly : poly1305Val (lo32 (stateToBlock64 subSt)) (poly1305AeadInput ad decPt) = pVal)
     (hretag : chacha20Core (hi32 (stateToBlock64 subSt))
       (splitNonce16 (natToFixedBytesLE 16 pVal)).1
@@ -1491,12 +1492,12 @@ primitives (`rfc8439ChaChaBlock`, `rfc8439Poly1305`): tampering with key or nonc
 to return `none` ([C2SPChaCha20Poly1305SIV] lines 302–305). -/
 private example :
     let E := ccpSivCipher rfc8439ChaChaBlock rfc8439Poly1305
-    let badKey : Key := fun i => if i.val = 0 then byteXor (tvKey i) 1 else tvKey i
-    let badNonce : Nonce := fun i => if i.val = 0 then byteXor (tvNonce i) 1 else tvNonce i
+    let badKey : Key := fun i => if i.val = 0 then xorByte (tvKey i) 1 else tvKey i
+    let badNonce : Nonce := fun i => if i.val = 0 then xorByte (tvNonce i) 1 else tvNonce i
     E.decrypt badKey (tv6Tag, tv6Ct) tv6Ad tvNonce = none ∧
     E.decrypt tvKey (tv6Tag, tv6Ct) tv6Ad badNonce = none := by
-  let badKey : Key := fun i => if i.val = 0 then byteXor (tvKey i) 1 else tvKey i
-  let badNonce : Nonce := fun i => if i.val = 0 then byteXor (tvNonce i) 1 else tvNonce i
+  let badKey : Key := fun i => if i.val = 0 then xorByte (tvKey i) 1 else tvKey i
+  let badNonce : Nonce := fun i => if i.val = 0 then xorByte (tvNonce i) 1 else tvNonce i
   let kSub : ChaCha20State :=
     ⟨0xb67550f2, 0x12d195be, 0x22cbc176, 0xe61e245c, 0xbaf105e6, 0x2b1b74ac, 0x709c92a2,
      0xa3542c42, 0x154cb2da, 0xdb8b5b1c, 0xc47a6c37, 0x9d70794a, 0x2411c355, 0x0d14f464,
@@ -1543,13 +1544,13 @@ or tag individually causes decryption to return `none` ([C2SPChaCha20Poly1305SIV
 lines 302–305). -/
 private example :
     let E := ccpSivCipher rfc8439ChaChaBlock rfc8439Poly1305
-    let badTag : Tag := fun i => if i.val = 0 then byteXor (tv6Tag i) 1 else tv6Tag i
-    let badCt : List Byte := match tv6Ct with | b :: rest => byteXor b 1 :: rest | [] => []
+    let badTag : Tag := fun i => if i.val = 0 then xorByte (tv6Tag i) 1 else tv6Tag i
+    let badCt : List Byte := match tv6Ct with | b :: rest => xorByte b 1 :: rest | [] => []
     E.decrypt tvKey (tv6Tag, tv6Ct) [] tvNonce = none ∧
     E.decrypt tvKey (tv6Tag, badCt) tv6Ad tvNonce = none ∧
     E.decrypt tvKey (badTag, tv6Ct) tv6Ad tvNonce = none := by
-  let badTag : Tag := fun i => if i.val = 0 then byteXor (tv6Tag i) 1 else tv6Tag i
-  let badCt : List Byte := match tv6Ct with | b :: rest => byteXor b 1 :: rest | [] => []
+  let badTag : Tag := fun i => if i.val = 0 then xorByte (tv6Tag i) 1 else tv6Tag i
+  let badCt : List Byte := match tv6Ct with | b :: rest => xorByte b 1 :: rest | [] => []
   let adRetag : ChaCha20State :=
     ⟨0x9a8a00d7, 0x999fe817, 0x8bd17e71, 0x8a49cc9d, 0x5abc527d, 0xa4771b16, 0x37d81387,
      0xa6d2312c, 0x4791d118, 0x0f66c02d, 0x76a6a785, 0x62a8d878, 0xc31e9449, 0x7626be36,

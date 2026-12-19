@@ -1078,11 +1078,11 @@ private theorem toyPad_length (n : ℕ) (bs : List Byte) : (toyPad n bs).length 
 
 private def toyKEM : KEMSpec :=
   { EncRand := List Byte, nSeed := 4, nCt := 4, nPk := 4
-    deriveKeyPair := fun seed => (seed, seed.map (byteXor 0x5a))
+    deriveKeyPair := fun seed => (seed, seed.map (xorByte 0x5a))
     encaps := fun pk r =>
       if pk.length = 4 then let ct := toyPad 4 r; some (xorBytes pk ct, ct) else none
     decaps := fun ct sk =>
-      if ct.length = 4 ∧ sk.length = 4 then some (xorBytes (sk.map (byteXor 0x5a)) ct) else none
+      if ct.length = 4 ∧ sk.length = 4 then some (xorBytes (sk.map (xorByte 0x5a)) ct) else none
     deriveKeyPair_pk_length := fun _ hs => by simp only [List.length_map, hs]
     encaps_ct_length := fun _ _ _ _ h => by
       split at h
@@ -1098,12 +1098,12 @@ private def toyBUA : BUASkemSpec where
   nRho := 2
   nCt := 4
   nUt_add_nRho := rfl
-  keyGen kgRand := let sk := toyPad 6 kgRand; (sk, sk.map (byteXor 0x33))
+  keyGen kgRand := let sk := toyPad 6 kgRand; (sk, sk.map (xorByte 0x33))
   split pk := (pk.take 4, pk.drop 4)
   combine ut rho := ut ++ rho
   encaps pk r := let ct := toyPad 4 r; (xorBytes (pk.take 4) ct, ct)
   decaps ct sk :=
-    if ct.length = 4 then some (xorBytes ((sk.map (byteXor 0x33)).take 4) ct) else none
+    if ct.length = 4 then some (xorBytes ((sk.map (xorByte 0x33)).take 4) ct) else none
   keyGen_pk_length _ := by simp only [List.length_map, toyPad_length]
   split_ut_length pk hpk := (List.length_take (i := 4)).trans (hpk ▸ rfl)
   split_rho_length pk hpk := (List.length_drop (i := 4)).trans (hpk ▸ rfl)
@@ -1118,7 +1118,7 @@ private def toyBUA : BUASkemSpec where
 private example : toyKEM.IsPerfectlyCorrect := by
   intro seed (r : List Byte) hseed
   dsimp only [toyKEM] at hseed ⊢
-  refine ⟨xorBytes (seed.map (byteXor 0x5a)) (toyPad 4 r), toyPad 4 r, ?_, ?_⟩
+  refine ⟨xorBytes (seed.map (xorByte 0x5a)) (toyPad 4 r), toyPad 4 r, ?_, ?_⟩
   · simp only [List.length_map, hseed, ↓reduceIte]
   · simp only [toyPad_length, hseed, and_self, ↓reduceIte]
 
