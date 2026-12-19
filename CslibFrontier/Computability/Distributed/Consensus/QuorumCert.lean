@@ -39,13 +39,11 @@ importing this spine.
   `Cslib.Distributed.Consensus.QuorumCert.IsCrashQuorum`: threshold specializations bundling the
   resilience preconditions `3 * f < |P|` and `2 * f < |P|` alongside `|P| - f ≤ |voters|` (ruling
   out truncated-subtraction degeneracies when `|P| ≤ 3 * f` or `|P| ≤ 2 * f`).
-* `Cslib.Distributed.Consensus.toPaxosQuorumSystem`: embeds any `f`-threshold dissemination quorum
-  system into a symmetric `Paxos.QuorumSystem`.
 * `Cslib.Distributed.Consensus.HonestNonEquivocating`,
   `Cslib.Distributed.Consensus.QuorumCert.BackedBy`,
   `Cslib.Distributed.Consensus.EquivocatedAt`: abstract voting-soundness and equivocation
   predicates.
-* `Cslib.Distributed.Consensus.LockedOnAtLeast`,
+* `Cslib.Distributed.Consensus.LockedAtLeast`,
   `Cslib.Distributed.Consensus.HighestLocked`,
   `Cslib.Distributed.Consensus.QuorumExtends`: generic lock-transfer algebra over ordered views.
 
@@ -226,16 +224,6 @@ theorem QuorumCert.IsByzQuorum.validFor_thresholdQuorums {P Tag Val : Type*} [Fi
     qc.ValidFor (ByzantineQuorum.thresholdQuorums P (Fintype.card P - f)) :=
   QuorumCert.validFor_thresholdQuorums_iff.mpr h.2
 
-/-- Every threshold Byzantine QC is valid for
-`ByzantineQuorum.disseminationThresholdQuorums P f`. -/
-theorem QuorumCert.IsByzQuorum.validFor_disseminationThresholdQuorums {P Tag Val : Type*}
-    [Fintype P] {f : ℕ} {qc : QuorumCert P Tag Val} (h : qc.IsByzQuorum f) :
-    qc.ValidFor (ByzantineQuorum.disseminationThresholdQuorums P f) := by
-  rw [QuorumCert.validFor_disseminationThresholdQuorums_iff]
-  have := h.1
-  have := h.2
-  omega
-
 /-- When `Fintype.card P = 3 * f + 1`, `2 * f + 1 ≤ qc.voters.card` suffices for `IsByzQuorum f`.
 -/
 theorem QuorumCert.IsByzQuorum.of_three_mul_add_one {P Tag Val : Type*} [Fintype P]
@@ -243,14 +231,6 @@ theorem QuorumCert.IsByzQuorum.of_three_mul_add_one {P Tag Val : Type*} [Fintype
     (hn : Fintype.card P = 3 * f + 1) (hcard : 2 * f + 1 ≤ qc.voters.card) :
     qc.IsByzQuorum f :=
   ⟨by omega, by omega⟩
-
-/-- Every threshold Byzantine QC is also a threshold crash QC. -/
-theorem QuorumCert.IsByzQuorum.toCrashQuorum {P Tag Val : Type*} [Fintype P]
-    {f : ℕ} {qc : QuorumCert P Tag Val} (h : qc.IsByzQuorum f) :
-    qc.IsCrashQuorum f := by
-  refine ⟨?_, h.2⟩
-  have := h.1
-  omega
 
 /-- A threshold crash QC satisfies `2 * f < Fintype.card P`. -/
 theorem QuorumCert.IsCrashQuorum.two_mul_lt_card {P Tag Val : Type*} [Fintype P]
@@ -289,17 +269,6 @@ theorem QuorumCert.IsCrashQuorum.validAcceptFor_majorityQuorums {P Tag Val : Typ
     [DecidableEq P] {f : ℕ} {qc : QuorumCert P Tag Val} (h : qc.IsCrashQuorum f) :
     qc.ValidAcceptFor (Paxos.majorityQuorums h.1) :=
   (QuorumCert.validAcceptFor_majorityQuorums_iff h.1).mpr h.2
-
-/-- Any `f`-threshold dissemination quorum system induces a symmetric `Paxos.QuorumSystem` whose
-prepare and accept families both equal `qs.quorums`. -/
-@[expose] def toPaxosQuorumSystem {P : Type*} [DecidableEq P]
-    {qs : ByzantineQuorum.QuorumSystem P} {f : ℕ}
-    (hqs : qs.IsThresholdDisseminationQuorumSystem f) : Paxos.QuorumSystem P where
-  prepareQuorums := qs.quorums
-  acceptQuorums := qs.quorums
-  prepare_nonempty := hqs.quorums_nonempty
-  accept_nonempty := hqs.quorums_nonempty
-  inter_nonempty := fun _ h₁ _ h₂ => hqs.inter_nonempty h₁ h₂
 
 /-! ### Quorum intersection and honest-overlap lemmas -/
 
@@ -456,32 +425,32 @@ theorem quorumCert_fork_equivocators_card_ge {P Tag Val : Type*} [Fintype P] [De
   have hp0 : p ∉ (∅ : Finset P) := Finset.notMem_empty p
   exact ⟨qc₁.val, qc₂.val, hne, hb₁ p hp₁ hp0, htag ▸ hb₂ p hp₂ hp0⟩
 
-/-- **Accountability fault-budget violation:** under the hypotheses of
-`quorumCert_fork_equivocators_card_ge`, if every validator outside `F` is non-equivocating, then
-`qc₁.voters ∩ qc₂.voters ⊆ F` and therefore `f < F.card` (more than `f` validators are provably
-Byzantine). -/
+/-- **Accountability fault-budget violation:** if two threshold Byzantine QCs with the same `tag`
+and distinct values `qc₁.val ≠ qc₂.val` are backed for honest validators (`BackedBy F Voted`) and
+validators outside `F` do not equivocate, then `qc₁.voters ∩ qc₂.voters ⊆ F` and therefore
+`f < F.card` (more than `f` validators are provably Byzantine, even without authentication of
+faulty votes). -/
 theorem quorumCert_fork_byzantine_card_gt {P Tag Val : Type*} [Fintype P] [DecidableEq P]
     {F : Finset P} {f : ℕ} {Voted : P → Tag → Val → Prop}
     (huniq : HonestNonEquivocating F Voted)
     {qc₁ qc₂ : QuorumCert P Tag Val}
     (h₁ : qc₁.IsByzQuorum f) (h₂ : qc₂.IsByzQuorum f)
-    (hb₁ : qc₁.BackedBy ∅ Voted) (hb₂ : qc₂.BackedBy ∅ Voted)
+    (hb₁ : qc₁.BackedBy F Voted) (hb₂ : qc₂.BackedBy F Voted)
     (htag : qc₁.tag = qc₂.tag) (hne : qc₁.val ≠ qc₂.val) :
     qc₁.voters ∩ qc₂.voters ⊆ F ∧ f < F.card := by
-  obtain ⟨hcard, hequiv⟩ := quorumCert_fork_equivocators_card_ge h₁ h₂ hb₁ hb₂ htag hne
-  have hsub : qc₁.voters ∩ qc₂.voters ⊆ F := by
-    intro p hp
+  have hsub : qc₁.voters ∩ qc₂.voters ⊆ F := fun p hp => by
     by_contra hpF
-    obtain ⟨v₁, v₂, hne', hv₁, hv₂⟩ := hequiv p hp
-    exact hne' (huniq p hpF qc₁.tag v₁ v₂ hv₁ hv₂)
-  exact ⟨hsub, Nat.lt_of_succ_le (hcard.trans (Finset.card_le_card hsub))⟩
+    obtain ⟨hp₁, hp₂⟩ := Finset.mem_inter.mp hp
+    exact hne (huniq p hpF qc₁.tag qc₁.val qc₂.val (hb₁ p hp₁ hpF) (htag ▸ hb₂ p hp₂ hpF))
+  exact ⟨hsub,
+    Nat.lt_of_succ_le ((quorumCert_inter_card_ge h₁ h₂).trans (Finset.card_le_card hsub))⟩
 
 /-! ### Lock-transfer and quorum-extension algebra -/
 
-/-- Every validator in `L` holds a lock certificate at view at least `v₀` carrying `val₀`. -/
-@[expose] def LockedOnAtLeast {P View Val : Type*} [Preorder View]
-    (locked : P → Option (QuorumCert P View Val)) (L : Finset P) (v₀ : View) (val₀ : Val) : Prop :=
-  ∀ p ∈ L, ∃ qc, locked p = some qc ∧ v₀ ≤ qc.tag ∧ qc.val = val₀
+/-- Every validator in `L` holds a lock certificate at view at least `v₀`. -/
+@[expose] def LockedAtLeast {P View Val : Type*} [Preorder View]
+    (locked : P → Option (QuorumCert P View Val)) (L : Finset P) (v₀ : View) : Prop :=
+  ∀ p ∈ L, ∃ qc, locked p = some qc ∧ v₀ ≤ qc.tag
 
 /-- `qc` is a highest-view certificate reported among voters in `Q` under `locked`. -/
 @[expose] def HighestLocked {P View Val : Type*} [Preorder View]
@@ -526,16 +495,15 @@ theorem highestLocked_tag_ge_of_mem {P View Val : Type*} [Preorder View]
     v₀ ≤ hi.tag :=
   hv₀.trans (hhi.2 p hp qcₚ hlp)
 
-/-- **Generic lock-transfer step:** if `Q` intersects a set `L` whose members are locked at view
-`≥ v₀`, and every certificate reported by `Q` at view `≥ v₀` carries `val₀`, then
-`QuorumExtends locked Q v₀ val₀`. -/
+/-- **Generic lock-transfer step:** if some voter `p ∈ Q` holds a lock at view `≥ v₀`, and every
+certificate reported by `Q` at view `≥ v₀` carries `val₀`, then `QuorumExtends locked Q v₀ val₀`.
+-/
 theorem quorumExtends_of_inter_locked {P View Val : Type*} [Preorder View]
-    {locked : P → Option (QuorumCert P View Val)} {L Q : Finset P} {v₀ : View} {val₀ : Val}
-    {p : P} (hpL : p ∈ L) (hpQ : p ∈ Q)
-    (hlocked : LockedOnAtLeast locked L v₀ val₀)
+    {locked : P → Option (QuorumCert P View Val)} {Q : Finset P} {v₀ : View} {val₀ : Val}
+    {p : P} (hpQ : p ∈ Q) {qcₚ : QuorumCert P View Val}
+    (hlp : locked p = some qcₚ) (hv₀ : v₀ ≤ qcₚ.tag)
     (hinv : ∀ q ∈ Q, ∀ qc, locked q = some qc → v₀ ≤ qc.tag → qc.val = val₀) :
     QuorumExtends locked Q v₀ val₀ := by
-  obtain ⟨qcₚ, hlp, hv₀, _⟩ := hlocked p hpL
   refine ⟨⟨p, hpQ, qcₚ, hlp, hv₀⟩, fun hi hhi => ?_⟩
   have hge : v₀ ≤ hi.tag := highestLocked_tag_ge_of_mem hpQ hlp hv₀ hhi
   obtain ⟨q, hqQ, hlq⟩ := hhi.1
@@ -543,37 +511,39 @@ theorem quorumExtends_of_inter_locked {P View Val : Type*} [Preorder View]
 
 /-- **Byzantine quorum lock-transfer (`quorumExtends_of_byzQuorum_lock`):** if `qc₀` is a threshold
 Byzantine QC (`IsByzQuorum f`), `Q` is a threshold quorum (`|P| - f ≤ Q.card`), `F.card ≤ f`,
-every honest voter in `qc₀.voters \ F` holds a lock at view `≥ qc₀.tag` on `qc₀.val`, and every
-certificate reported in `Q` at view `≥ qc₀.tag` carries `qc₀.val`, then
+every honest voter in `qc₀.voters \ F` holds a lock at view `≥ qc₀.tag`, and every certificate
+reported in `Q` at view `≥ qc₀.tag` carries `qc₀.val`, then
 `QuorumExtends locked Q qc₀.tag qc₀.val`. -/
 theorem quorumExtends_of_byzQuorum_lock {P View Val : Type*} [Fintype P] [DecidableEq P]
     [Preorder View] {F Q : Finset P} {f : ℕ} (hF : F.card ≤ f)
     {qc₀ : QuorumCert P View Val} (hqc₀ : qc₀.IsByzQuorum f)
     (hQ : Fintype.card P - f ≤ Q.card)
     {locked : P → Option (QuorumCert P View Val)}
-    (hlocked : LockedOnAtLeast locked (qc₀.voters \ F) qc₀.tag qc₀.val)
+    (hlocked : LockedAtLeast locked (qc₀.voters \ F) qc₀.tag)
     (hinv : ∀ q ∈ Q, ∀ qc, locked q = some qc → qc₀.tag ≤ qc.tag → qc.val = qc₀.val) :
     QuorumExtends locked Q qc₀.tag qc₀.val := by
   let qcQ : QuorumCert P View Val := ⟨qc₀.tag, qc₀.val, Q⟩
   have hqcQ : qcQ.IsByzQuorum f := ⟨hqc₀.1, hQ⟩
   obtain ⟨p, hp, hpF⟩ := quorumCert_inter_honest hF hqc₀ hqcQ
   obtain ⟨hp₁, hp₂⟩ := Finset.mem_inter.mp hp
-  exact quorumExtends_of_inter_locked (Finset.mem_sdiff.mpr ⟨hp₁, hpF⟩) hp₂ hlocked hinv
+  obtain ⟨qcₚ, hlp, hv₀⟩ := hlocked p (Finset.mem_sdiff.mpr ⟨hp₁, hpF⟩)
+  exact quorumExtends_of_inter_locked hp₂ hlp hv₀ hinv
 
 /-- **Flexible Paxos lock-transfer (`quorumExtends_of_paxosQuorum_lock`):** if `qc₀` is an accept
 quorum certificate for `qs`, `Q ∈ qs.prepareQuorums`, every voter in `qc₀.voters` holds a lock at
-view `≥ qc₀.tag` on `qc₀.val`, and every certificate reported in `Q` at view `≥ qc₀.tag` carries
-`qc₀.val`, then `QuorumExtends locked Q qc₀.tag qc₀.val`. -/
+view `≥ qc₀.tag`, and every certificate reported in `Q` at view `≥ qc₀.tag` carries `qc₀.val`, then
+`QuorumExtends locked Q qc₀.tag qc₀.val`. -/
 theorem quorumExtends_of_paxosQuorum_lock {P View Val : Type*} [DecidableEq P] [Preorder View]
     {qs : Paxos.QuorumSystem P} {Q : Finset P}
     {qc₀ : QuorumCert P View Val} (hqc₀ : qc₀.ValidAcceptFor qs) (hQ : Q ∈ qs.prepareQuorums)
     {locked : P → Option (QuorumCert P View Val)}
-    (hlocked : LockedOnAtLeast locked qc₀.voters qc₀.tag qc₀.val)
+    (hlocked : LockedAtLeast locked qc₀.voters qc₀.tag)
     (hinv : ∀ q ∈ Q, ∀ qc, locked q = some qc → qc₀.tag ≤ qc.tag → qc.val = qc₀.val) :
     QuorumExtends locked Q qc₀.tag qc₀.val := by
   obtain ⟨p, hp⟩ := qs.inter_nonempty Q hQ qc₀.voters hqc₀
   obtain ⟨hpQ, hp₀⟩ := Finset.mem_inter.mp hp
-  exact quorumExtends_of_inter_locked hp₀ hpQ hlocked hinv
+  obtain ⟨qcₚ, hlp, hv₀⟩ := hlocked p hp₀
+  exact quorumExtends_of_inter_locked hpQ hlp hv₀ hinv
 
 /-! ### Sharpness counterexample at `|P| = 3 * f` (`Fin 3, f = 1`) -/
 

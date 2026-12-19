@@ -75,7 +75,7 @@ theorem fin4_lock_transfer_witness :
     have hp01 : p = 0 ∨ p = 1 := by
       revert p hp
       decide
-    exact ⟨qc₀, by simp only [locked, hp01, ↓reduceIte], le_rfl, rfl⟩
+    exact ⟨qc₀, by simp only [locked, hp01, ↓reduceIte], le_rfl⟩
   · intro q _ qc hq _
     simp only [locked] at hq
     split_ifs at hq with h01
@@ -95,17 +95,6 @@ example :
       qc₁.voters ∩ qc₂.voters = {2} ∧
       (qc₁.voters ∩ qc₂.voters).card = 1 := by
   decide
-
-/-- The library theorem `exists_splitBrain_quorumCerts_fin3` produces a valid `Fin 3` split-brain
-instance with `F.card ≤ 1` and honest non-equivocation. -/
-example :
-    ∃ (F : Finset (Fin 3)) (Voted : Fin 3 → Unit → Bool → Prop)
-      (qc₁ qc₂ : QuorumCert (Fin 3) Unit Bool),
-      F.card ≤ 1 ∧ HonestNonEquivocating F Voted ∧ qc₁.val ≠ qc₂.val ∧
-      (qc₁.voters ∩ qc₂.voters).card ≤ 1 := by
-  obtain ⟨F, Voted, qc₁, qc₂, hF, huniq, _, _, _, _, _, hne, hcard, _⟩ :=
-    exists_splitBrain_quorumCerts_fin3
-  exact ⟨F, Voted, qc₁, qc₂, hF, huniq, hne, hcard⟩
 
 /-! ### 3. Concrete SMR counter/register execution and prefix safety -/
 
@@ -138,7 +127,9 @@ example :
   decide
 
 /-- Concrete single-slot decision map on `Fin 3` lifting to multi-slot `SMRLogAgreement`,
-`SMRValidity`, and `counterSMR` state-machine safety via `smr_of_singleSlotConsensus`. -/
+non-trivial `SMRValidity` (against `{.add 3, .add 5, .write 1}`), and `counterSMR` state-machine
+safety via `smrLogAgreement_of_singleSlotConsensus`, `smrValidity_of_singleSlotConsensus`, and
+`smr_stateMachineSafety`. -/
 theorem concrete_singleSlot_to_smr_witness :
     let decided : ℕ → Fin 3 → ℕ → Option CounterCmd := fun t _ s =>
       if s < t then
@@ -149,11 +140,13 @@ theorem concrete_singleSlot_to_smr_witness :
       else none
     let log : ℕ → Fin 3 → List CounterCmd := fun t p =>
       (contiguousPrefix (decided t p) t).getD []
+    let proposed : Set CounterCmd := {.add 3, .add 5, .write 1}
     SMRLogAgreement (∅ : Finset (Fin 3)) log ∧
+      SMRValidity (∅ : Finset (Fin 3)) proposed log ∧
       counterSMR.execLog (log 2 0) = counterSMR.execLog ((log 4 1).take (log 2 0).length) ∧
       counterSMR.execOutputs (log 2 0) =
         counterSMR.execOutputs ((log 4 1).take (log 2 0).length) := by
-  intro decided log
+  intro decided log proposed
   have hlog_eq : ∀ t p, ∃ l, contiguousPrefix (decided t p) t = some l ∧ log t p = l := by
     intro t p
     have hsome : (contiguousPrefix (decided t p) t).isSome = true := by
@@ -176,17 +169,31 @@ theorem concrete_singleSlot_to_smr_witness :
     split_ifs at h₁ with hs₁
     split_ifs at h₂ with hs₂
     exact Option.some.inj (h₁.symm.trans h₂)
-  obtain ⟨hlogAg, _, hsafe⟩ :=
-    smr_of_singleSlotConsensus (State := ℕ) (Output := ℕ) (proposed := Set.univ)
-      hmat hag (fun _ _ _ _ _ _ => trivial)
+  have hval_slots : ∀ s t, ∀ p ∉ (∅ : Finset (Fin 3)), ∀ c,
+      decided t p s = some c → c ∈ proposed := by
+    intro s t _ _ c hc
+    simp only [decided] at hc
+    split_ifs at hc with hs
+    match s with
+    | 0 =>
+      cases hc
+      exact Set.mem_insert _ _
+    | 1 =>
+      cases hc
+      exact Set.mem_insert_of_mem _ (Set.mem_insert _ _)
+    | _ + 2 =>
+      cases hc
+      exact Set.mem_insert_of_mem _ (Set.mem_insert_of_mem _ rfl)
+  have hlogAg := smrLogAgreement_of_singleSlotConsensus hmat hag
+  have hsmrVal := smrValidity_of_singleSlotConsensus hmat hval_slots
   have hlen : (log 2 0).length ≤ (log 4 1).length := by
     obtain ⟨l₁, hl₁, hEq₁⟩ := hlog_eq 2 0
     obtain ⟨l₂, hl₂, hEq₂⟩ := hlog_eq 4 1
     rw [hEq₁, hEq₂, (contiguousPrefix_spec hl₁).1, (contiguousPrefix_spec hl₂).1]
     omega
-  obtain ⟨hst, hout⟩ := hsafe counterSMR 2 4 0 (Finset.notMem_empty 0) 1
-    (Finset.notMem_empty 1) hlen
-  exact ⟨hlogAg, hst, hout⟩
+  obtain ⟨hst, hout⟩ := smr_stateMachineSafety counterSMR hlogAg
+    (Finset.notMem_empty 0) (Finset.notMem_empty 1) hlen
+  exact ⟨hlogAg, hsmrVal, hst, hout⟩
 
 /-! ### 4. `MaxDelayBounded`, `IsGST` bridge, and `OptimisticallyResponsive` witnesses -/
 
@@ -223,16 +230,16 @@ private lemma syntheticDelayTrace_actualDelayBounded (F : Finset (Fin 4)) {gst �
 
 open scoped Classical in
 /-- Non-vacuity witness for `OptimisticallyResponsive`: a 3-phase event-driven protocol whose
-commit latency equals `3 * δ` on any `δ`-delay trace is optimistically responsive (`c = 3`),
-independent of `Δ`. -/
+commit latency equals `3 * δ + 1` on any `δ`-delay trace is optimistically responsive (`c = 3`,
+`d = 1`), independent of `Δ` and accommodating positive local overhead even at `δ = 0`. -/
 theorem eventDriven_optimisticallyResponsive_witness :
     let Optimistic : ℕ → ℕ → TimedTrace (Fin 4) ℕ → Prop :=
       fun _ gst tr => ∃ δ, tr = syntheticDelayTrace gst δ
     let latency : ℕ → ℕ → TimedTrace (Fin 4) ℕ → ℕ := fun _ gst tr =>
-      if h : ∃ δ, tr = syntheticDelayTrace gst δ then 3 * Classical.choose h else 0
+      if h : ∃ δ, tr = syntheticDelayTrace gst δ then 3 * Classical.choose h + 1 else 0
     OptimisticallyResponsive ({3} : Finset (Fin 4)) Optimistic latency := by
   intro Optimistic latency
-  refine ⟨3, fun Δ gst δ tr hact hopt => ?_⟩
+  refine ⟨3, 1, fun Δ gst δ tr hact hopt => ?_⟩
   change ∃ δ', tr = syntheticDelayTrace gst δ' at hopt
   simp only [latency, hopt, ↓reduceDIte]
   have htr_eq : tr = syntheticDelayTrace gst (Classical.choose hopt) := Classical.choose_spec hopt
@@ -247,7 +254,7 @@ theorem eventDriven_optimisticallyResponsive_witness :
   have hch_le : Classical.choose hopt ≤ δ := by
     rw [max_self] at hdel_eq hle
     omega
-  exact Nat.mul_le_mul_left 3 hch_le
+  omega
 
 /-- Non-triviality witness for `OptimisticallyResponsive`: a `Δ`-paced timeout protocol whose
 latency is `Δ` fails `OptimisticallyResponsive` via

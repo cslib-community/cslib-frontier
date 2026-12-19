@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.List.TakeDrop
+import Mathlib.Tactic.WLOG
 
 /-!
 # Replicated State Machine Specification and Safety Spine
@@ -49,8 +49,10 @@ implementing these predicates live in protocol modules importing this spine.
 * `Cslib.Distributed.Consensus.stateMachineSafety_of_logPrefixCompat`,
   `Cslib.Distributed.Consensus.smr_stateMachineSafety`: prefix-compatible committed logs yield
   identical state trajectories and output lists at every shared prefix index.
-* `Cslib.Distributed.Consensus.smr_of_singleSlotConsensus`: lifts single-slot consensus agreement
-  and validity to multi-slot `SMRLogAgreement`, `SMRValidity`, and state-machine safety.
+* `Cslib.Distributed.Consensus.smrLogAgreement_of_singleSlotConsensus`,
+  `Cslib.Distributed.Consensus.smrValidity_of_singleSlotConsensus`: lift single-slot consensus
+  agreement and validity separately to multi-slot `SMRLogAgreement` and `SMRValidity` (composing
+  directly with `smr_stateMachineSafety`).
 * `Cslib.Distributed.Consensus.slotDecision_agreement_of_smrLogAgreement`,
   `Cslib.Distributed.Consensus.slotDecision_validity_of_smrValidity`: extracts single-slot
   agreement and validity at every slot from an SMR log.
@@ -130,11 +132,6 @@ theorem SMRSpec.execLog_nil : spec.execLog [] = spec.init := rfl
 theorem SMRSpec.execLog_append (l₁ l₂ : List Cmd) :
     spec.execLog (l₁ ++ l₂) = spec.execLogFrom (spec.execLog l₁) l₂ :=
   spec.execLogFrom_append spec.init l₁ l₂
-
-/-- Appending a single command `c` advances `execLog l` by one `spec.step`. -/
-theorem SMRSpec.execLog_concat (l : List Cmd) (c : Cmd) :
-    spec.execLog (l ++ [c]) = (spec.step (spec.execLog l) c).1 := by
-  simp only [SMRSpec.execLog_append, SMRSpec.execLogFrom_cons, SMRSpec.execLogFrom_nil]
 
 /-- Executing the empty log from `s` emits no outputs. -/
 @[simp, scoped grind =]
@@ -258,16 +255,9 @@ theorem logPrefixCompat_nil_right {Cmd : Type*} (l : List Cmd) : LogPrefixCompat
 
 /-- If `l₁` and `l₂` are prefix-compatible and `l₁.length ≤ l₂.length`, then `l₁ <+: l₂`. -/
 theorem LogPrefixCompat.prefix_of_length_le {Cmd : Type*} {l₁ l₂ : List Cmd}
-    (h : LogPrefixCompat l₁ l₂) (hlen : l₁.length ≤ l₂.length) : l₁ <+: l₂ := by
-  rcases h with h₁₂ | h₂₁
-  · exact h₁₂
-  · obtain ⟨t, ht⟩ := h₂₁
-    have hlen_t : t.length = 0 := by
-      have hlen_eq := congrArg List.length ht
-      rw [List.length_append] at hlen_eq
-      omega
-    rw [List.length_eq_zero_iff.mp hlen_t, List.append_nil] at ht
-    exact ht ▸ List.prefix_rfl
+    (h : LogPrefixCompat l₁ l₂) (hlen : l₁.length ≤ l₂.length) : l₁ <+: l₂ :=
+  h.elim id fun h₂₁ =>
+    h₂₁.eq_of_length (Nat.le_antisymm h₂₁.length_le hlen) ▸ List.prefix_rfl
 
 /-- If `l₁` and `l₂` are prefix-compatible and `l₁.length ≤ l₂.length`, then
 `l₂.take l₁.length = l₁`. -/
@@ -288,29 +278,19 @@ theorem logPrefixCompat_iff_getElem {Cmd : Type*} {l₁ l₂ : List Cmd} :
     · simp only [List.getElem_append_left h₁]
     · simp only [List.getElem_append_left h₂]
   · intro h
-    rcases le_total l₁.length l₂.length with hle | hle
-    · refine Or.inl ⟨l₂.drop l₁.length, ?_⟩
-      refine List.ext_getElem ?_ ?_
-      · simp only [List.length_append, List.length_drop]
+    wlog hle : l₁.length ≤ l₂.length generalizing l₁ l₂
+    · exact (this (fun i h₂ h₁ => (h i h₁ h₂).symm) (Nat.le_of_not_le hle)).symm
+    refine Or.inl ⟨l₂.drop l₁.length, ?_⟩
+    refine List.ext_getElem ?_ ?_
+    · simp only [List.length_append, List.length_drop]
+      omega
+    · intro i hi₁ hi₂
+      by_cases hlt : i < l₁.length
+      · rw [List.getElem_append_left hlt]
+        exact h i hlt hi₂
+      · rw [List.getElem_append_right (Nat.not_lt.mp hlt), List.getElem_drop]
+        congr 1
         omega
-      · intro i hi₁ hi₂
-        by_cases hlt : i < l₁.length
-        · rw [List.getElem_append_left hlt]
-          exact h i hlt hi₂
-        · rw [List.getElem_append_right (Nat.not_lt.mp hlt), List.getElem_drop]
-          congr 1
-          omega
-    · refine Or.inr ⟨l₁.drop l₂.length, ?_⟩
-      refine List.ext_getElem ?_ ?_
-      · simp only [List.length_append, List.length_drop]
-        omega
-      · intro i hi₁ hi₂
-        by_cases hlt : i < l₂.length
-        · rw [List.getElem_append_left hlt]
-          exact (h i hi₂ hlt).symm
-        · rw [List.getElem_append_right (Nat.not_lt.mp hlt), List.getElem_drop]
-          congr 1
-          omega
 
 /-- **SMR log agreement:** at any times `t₁, t₂`, the committed logs of any two honest replicas
 `p₁, p₂ ∉ F` are prefix-compatible. -/
@@ -469,33 +449,32 @@ theorem isSome_contiguousPrefix_iff {Cmd : Type*} {decided : ℕ → Option Cmd}
       obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h k (Nat.lt_succ_self k))
       simp only [contiguousPrefix, hl₀, hc, Option.isSome_some]
 
-/-- **Single-slot consensus → multi-slot SMR lifting (`smr_of_singleSlotConsensus`):** if per-slot
-consensus achieves agreement and validity across all slots and `log` materializes decided slots,
-then `log` satisfies `SMRLogAgreement`, `SMRValidity`, and state-machine safety for every
-`SMRSpec`. -/
-theorem smr_of_singleSlotConsensus {P Time State Cmd Output : Type*}
+/-- **Single-slot consensus → multi-slot SMR log agreement
+(`smrLogAgreement_of_singleSlotConsensus`):** if per-slot consensus achieves agreement across all
+slots and `log` materializes decided slots, then `log` satisfies `SMRLogAgreement` (and hence
+state-machine safety via `smr_stateMachineSafety`). -/
+theorem smrLogAgreement_of_singleSlotConsensus {P Time Cmd : Type*}
+    {F : Finset P} {decided : Time → P → ℕ → Option Cmd} {log : Time → P → List Cmd}
+    (hmat : CommittedLogOfSlots decided log)
+    (hag : ∀ s t₁ t₂, ∀ p₁ ∉ F, ∀ p₂ ∉ F, ∀ c₁ c₂,
+      decided t₁ p₁ s = some c₁ → decided t₂ p₂ s = some c₂ → c₁ = c₂) :
+    SMRLogAgreement F log := by
+  rw [smrLogAgreement_iff_slotAgreement]
+  intro t₁ t₂ p₁ hp₁ p₂ hp₂ i h₁ h₂
+  exact hag i t₁ t₂ p₁ hp₁ p₂ hp₂ _ _ (hmat t₁ p₁ i h₁) (hmat t₂ p₂ i h₂)
+
+/-- **Single-slot consensus → multi-slot SMR validity (`smrValidity_of_singleSlotConsensus`):** if
+every per-slot decision belongs to `proposed` and `log` materializes decided slots, then `log`
+satisfies `SMRValidity`. -/
+theorem smrValidity_of_singleSlotConsensus {P Time Cmd : Type*}
     {F : Finset P} {proposed : Set Cmd}
     {decided : Time → P → ℕ → Option Cmd} {log : Time → P → List Cmd}
     (hmat : CommittedLogOfSlots decided log)
-    (hag : ∀ s t₁ t₂, ∀ p₁ ∉ F, ∀ p₂ ∉ F, ∀ c₁ c₂,
-      decided t₁ p₁ s = some c₁ → decided t₂ p₂ s = some c₂ → c₁ = c₂)
     (hval : ∀ s t, ∀ p ∉ F, ∀ c, decided t p s = some c → c ∈ proposed) :
-    SMRLogAgreement F log ∧ SMRValidity F proposed log ∧
-      ∀ (spec : SMRSpec State Cmd Output) t₁ t₂, ∀ p₁ ∉ F, ∀ p₂ ∉ F,
-        (log t₁ p₁).length ≤ (log t₂ p₂).length →
-          spec.execLog (log t₁ p₁) = spec.execLog ((log t₂ p₂).take (log t₁ p₁).length) ∧
-            spec.execOutputs (log t₁ p₁) =
-              spec.execOutputs ((log t₂ p₂).take (log t₁ p₁).length) := by
-  have hlogAg : SMRLogAgreement F log := by
-    rw [smrLogAgreement_iff_slotAgreement]
-    intro t₁ t₂ p₁ hp₁ p₂ hp₂ i h₁ h₂
-    exact hag i t₁ t₂ p₁ hp₁ p₂ hp₂ _ _ (hmat t₁ p₁ i h₁) (hmat t₂ p₂ i h₂)
-  have hlogVal : SMRValidity F proposed log := by
-    intro t p hp c hc
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-    exact hval i t p hp _ (hmat t p i hi)
-  exact ⟨hlogAg, hlogVal, fun spec _ _ _ hp₁ _ hp₂ hlen =>
-    smr_stateMachineSafety spec hlogAg hp₁ hp₂ hlen⟩
+    SMRValidity F proposed log := by
+  intro t p hp c hc
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
+  exact hval i t p hp _ (hmat t p i hi)
 
 /-- Extract the optional command committed at slot `s` from a replica's committed log. -/
 @[expose] def slotDecision {P Time Cmd : Type*}

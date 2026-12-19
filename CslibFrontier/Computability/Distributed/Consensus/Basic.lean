@@ -26,19 +26,21 @@ Barrel module re-exporting the foundational Layer-A consensus infrastructure und
   (`IsByzQuorum`, `3 * f < |P|`) and crash (`IsCrashQuorum`, `2 * f < |P|`) specializations,
   honest-overlap and non-equivocation uniqueness, unconditional Byzantine equivocation
   accountability (`quorumCert_fork_equivocators_card_ge`), generic lock-transfer algebra
-  (`HighestLocked`, `QuorumExtends`), and the `Fin 3, f = 1` split-brain counterexample
-  (`exists_splitBrain_quorumCerts_fin3`).
+  (`LockedAtLeast`, `HighestLocked`, `QuorumExtends`), and the `Fin 3, f = 1` split-brain
+  counterexample (`exists_splitBrain_quorumCerts_fin3`).
 * `CslibFrontier.Computability.Distributed.Consensus.SMR`: deterministic `SMRSpec`, log and output
   execution (`execLog`, `execOutputs`), `LogPrefixCompat`, `SMRLogAgreement`, `SMRSlotAgreement`,
   `SMRLogMonotone`, `SMRValidity`, `SMRLiveness`, the equivalence
   `smrLogAgreement_iff_slotAgreement`, state-machine safety
   (`stateMachineSafety_of_logPrefixCompat`), and the bidirectional single-slot consensus ↔
-  multi-slot SMR bridge (`smr_of_singleSlotConsensus`, `slotDecision`).
+  multi-slot SMR bridge (`smrLogAgreement_of_singleSlotConsensus`,
+  `smrValidity_of_singleSlotConsensus`, `slotDecision`).
 * `CslibFrontier.Computability.Distributed.Consensus.PartialSyncTiming`: discrete-time
-  `TimedEvent`/`TimedTrace`, `AfterGST`, `MaxDelayBounded`, `ActualDelayBounded`,
-  `OptimisticallyResponsive` (with `Δ`-paced separation), exact `IsGST` round-model bridge
+  `TimedEvent`/`TimedTrace`, `MaxDelayBounded`, `ActualDelayBounded`, `OptimisticallyResponsive`
+  (`c * δ + d`, with `Δ`-paced separation), exact `IsGST` round-model bridge
   (`isGST_iff_maxDelayBounded_roundModelTrace`), and the FLP-to-SMR impossibility bridge
-  (`not_exists_async_oneCrash_deterministic_smr`) via upstream `Cslib.FLP.Consensus.one_not_exists`.
+  (`not_exists_async_oneCrash_deterministic_smr`, for all `1 ≤ f`) via upstream
+  `Cslib.FLP.Consensus.one_not_exists`.
 
 ## References
 

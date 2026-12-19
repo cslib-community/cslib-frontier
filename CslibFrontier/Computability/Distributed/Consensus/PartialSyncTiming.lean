@@ -7,11 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import Cslib.Computability.Distributed.FLP.Impossibility
 public import CslibFrontier.Computability.Distributed.AsyncNet
 public import CslibFrontier.Computability.Distributed.Consensus.SMR
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Model
 public import CslibFrontier.Init
+
+import Cslib.Computability.Distributed.FLP.Impossibility
 
 /-!
 # Timed Partial Synchrony, Optimistic Responsiveness, and FLP-to-SMR Impossibility
@@ -23,8 +24,8 @@ Tendermint, and HotStuff), connecting three components:
    [DworkLynchStockmeyer1988], §2.1): discrete-time traces `TimedTrace` over
    `Cslib.Distributed.Envelope`, post-`GST` delivery bounds `MaxDelayBounded`
    (`t' ≤ max t gst + Δ`), actual network delay `ActualDelayBounded` (`δ ≤ Δ`), and
-   `OptimisticallyResponsive` (latency bounded by `c * δ` with `c` independent of `Δ`), plus a
-   separation theorem showing `Δ`-paced protocols are not optimistically responsive.
+   `OptimisticallyResponsive` (latency bounded by `c * δ + d` with `c, d` independent of `Δ`), plus
+   a separation theorem showing `Δ`-paced protocols are not optimistically responsive.
 2. **Round-model `IsGST` bridge**: `isGST_iff_maxDelayBounded_roundModelTrace` connects
    `Cslib.Distributed.PartialSynchrony.IsGST` in the basic round model
    (`CslibFrontier.Computability.Distributed.PartialSynchrony.Model`) to `MaxDelayBounded` with
@@ -33,17 +34,18 @@ Tendermint, and HotStuff), connecting three components:
    `MaxDelayBounded` buffers pre-`GST` messages until `gst + Δ`).
 3. **FLP-to-SMR impossibility bridge**: `not_exists_async_oneCrash_deterministic_smr` models
    deterministic asynchronous message-passing SMR (`AsyncSMRProtocol`) using the predicates of
-   `SMR.lean` (`SMRSlotAgreement`, `SMRValidity`, `SMRLiveness`), compiles any 1-crash-tolerant
-   protocol over `[Nontrivial Cmd]` directly into upstream `Cslib.FLP.Algorithm`, and derives a
-   contradiction from `Cslib.FLP.Consensus.one_not_exists` ([FLP1985]; [Volzer2004]) without
-   re-proving FLP. Thus partial synchrony / `GST` is necessary for deterministic SMR consensus.
+   `SMR.lean` (`SMRSlotAgreement`, `SMRValidity` over all proposals `Set.range prop`, and
+   `SMRLiveness` restricted to commands proposed at non-faulty replicas so a step-0 crash does not
+   create an unobservable liveness obligation), compiles any `f`-crash-tolerant (`1 ≤ f`) protocol
+   over `[Nontrivial Cmd]` directly into upstream `Cslib.FLP.Algorithm`, and derives a contradiction
+   from `Cslib.FLP.Consensus.one_not_exists` ([FLP1985]; [Volzer2004]) without re-proving FLP. Thus
+   partial synchrony / `GST` is necessary for deterministic SMR consensus.
 
 ## Main definitions
 
 * `Cslib.Distributed.Consensus.TimedEventKind`, `Cslib.Distributed.Consensus.TimedEvent`,
   `Cslib.Distributed.Consensus.TimedTrace`: discrete-time event traces over `Envelope P M`.
-* `Cslib.Distributed.Consensus.AfterGST`,
-  `Cslib.Distributed.Consensus.MaxDelayBounded`,
+* `Cslib.Distributed.Consensus.MaxDelayBounded`,
   `Cslib.Distributed.Consensus.ActualDelayBounded`,
   `Cslib.Distributed.Consensus.OptimisticallyResponsive`: partial-synchrony delay bounds and
   optimistic responsiveness.
@@ -66,7 +68,8 @@ Tendermint, and HotStuff), connecting three components:
   between `PartialSynchrony.IsGST` and post-`GST` `MaxDelayBounded` with `Δ = 1`.
 * `Cslib.Distributed.Consensus.solvesSMR_singleReplica`: non-vacuity of `SolvesSMR` for `|P| ≤ 1`.
 * `Cslib.Distributed.Consensus.not_exists_async_oneCrash_deterministic_smr`: no deterministic
-  asynchronous SMR protocol over `≥ 2` processes and `[Nontrivial Cmd]` tolerates 1 crash fault.
+  asynchronous SMR protocol over `≥ 2` processes and `[Nontrivial Cmd]` tolerates `f ≥ 1` crash
+  faults.
 
 ## References
 
@@ -121,14 +124,6 @@ variable {P M : Type*}
 @[expose] def TimedTrace.DeliveredAt (tr : TimedTrace P M) (t : ℕ) (env : Envelope P M) : Prop :=
   tr.occurs ⟨t, .deliver env⟩
 
-/-- Build a `TimedTrace` from an infinite sequence of timestamped events. -/
-@[expose] def TimedTrace.ofSeq (seq : ωSequence (TimedEvent P M)) : TimedTrace P M where
-  occurs e := ∃ k : ℕ, seq k = e
-
-/-- Build a `TimedTrace` from a finite list of timestamped events. -/
-@[expose] def TimedTrace.ofList (es : List (TimedEvent P M)) : TimedTrace P M where
-  occurs e := e ∈ es
-
 /-- Restrict trace `tr` to events occurring at or after timestamp `gst`. -/
 @[expose] def TimedTrace.since (gst : ℕ) (tr : TimedTrace P M) : TimedTrace P M where
   occurs e := gst ≤ e.time ∧ tr.occurs e
@@ -146,25 +141,6 @@ theorem TimedTrace.deliveredAt_since_iff {tr : TimedTrace P M} {gst t : ℕ} {en
   Iff.rfl
 
 end TimedTraceOps
-
-/-- Timestamp `t` lies at or after the Global Stabilization Time `gst`. -/
-@[expose] def AfterGST (gst t : ℕ) : Prop :=
-  gst ≤ t
-
-/-- `AfterGST` is closed upward under `≤`. -/
-theorem AfterGST.mono {gst t₁ t₂ : ℕ} (h : AfterGST gst t₁) (hle : t₁ ≤ t₂) :
-    AfterGST gst t₂ :=
-  h.trans hle
-
-/-- `max t gst` always satisfies `AfterGST gst`. -/
-@[simp]
-theorem afterGST_max_right (gst t : ℕ) : AfterGST gst (max t gst) :=
-  le_max_right t gst
-
-/-- When `AfterGST gst t` holds, `max t gst = t`. -/
-@[scoped grind =]
-theorem max_eq_left_of_afterGST {gst t : ℕ} (h : AfterGST gst t) : max t gst = t :=
-  max_eq_left h
 
 /-- **Partial-synchrony maximum delay bound (`MaxDelayBounded`):** every message sent at time `t`
 between honest processes (`env.src ∉ F`, `env.dest ∉ F`) is delivered at some time `t'` satisfying
@@ -196,14 +172,14 @@ theorem MaxDelayBounded.mono_faults {P M : Type*} {F₁ F₂ : Finset P} {gst Δ
     MaxDelayBounded F₂ gst Δ tr :=
   fun t env hsrc hdest hsent => h t env (fun hs => hsrc (hF hs)) (fun hd => hdest (hF hd)) hsent
 
-/-- After `GST` (`AfterGST gst t`), `MaxDelayBounded` delivers honest messages within `Δ` ticks
+/-- After `GST` (`gst ≤ t`), `MaxDelayBounded` delivers honest messages within `Δ` ticks
 (`t ≤ t' ≤ t + Δ`). -/
 theorem MaxDelayBounded.postGST_delivery {P M : Type*} {F : Finset P} {gst Δ t : ℕ}
-    {tr : TimedTrace P M} (h : MaxDelayBounded F gst Δ tr) (hafter : AfterGST gst t)
+    {tr : TimedTrace P M} (h : MaxDelayBounded F gst Δ tr) (hgst : gst ≤ t)
     {env : Envelope P M} (hsrc : env.src ∉ F) (hdest : env.dest ∉ F) (hsent : tr.SentAt t env) :
     ∃ t', t ≤ t' ∧ t' ≤ t + Δ ∧ tr.DeliveredAt t' env := by
   obtain ⟨t', hge, hle, hdel⟩ := h t env hsrc hdest hsent
-  rw [max_eq_left_of_afterGST hafter] at hle
+  rw [max_eq_left hgst] at hle
   exact ⟨t', hge, hle, hdel⟩
 
 /-- **Actual post-GST delay bound (`ActualDelayBounded`):** the unknown actual network delay `δ`
@@ -227,15 +203,15 @@ theorem ActualDelayBounded.toMaxDelayBounded {P M : Type*} {F : Finset P} {gst �
 
 /-- **Optimistic responsiveness (`OptimisticallyResponsive`):** a protocol family parameterized by
 maximum delay parameter `Δ` (with optimistic post-`GST` execution predicate `Optimistic Δ gst tr`
-and measured latency `latency Δ gst tr`) is optimistically responsive if there exists a constant
-factor `c : ℕ` independent of `Δ` such that every optimistic trace with actual network delay
-`δ ≤ Δ` commits within `c * δ` time. -/
+and measured latency `latency Δ gst tr`) is optimistically responsive if there exist constants
+`c d : ℕ` independent of `Δ` such that every optimistic trace with actual network delay `δ ≤ Δ`
+commits within `c * δ + d` time (allowing constant local overhead even when `δ = 0`). -/
 @[expose] def OptimisticallyResponsive {P M : Type*}
     (F : Finset P)
     (Optimistic : ℕ → ℕ → TimedTrace P M → Prop)
     (latency : ℕ → ℕ → TimedTrace P M → ℕ) : Prop :=
-  ∃ c : ℕ, ∀ (Δ gst δ : ℕ) (tr : TimedTrace P M),
-    ActualDelayBounded F gst δ Δ tr → Optimistic Δ gst tr → latency Δ gst tr ≤ c * δ
+  ∃ c d : ℕ, ∀ (Δ gst δ : ℕ) (tr : TimedTrace P M),
+    ActualDelayBounded F gst δ Δ tr → Optimistic Δ gst tr → latency Δ gst tr ≤ c * δ + d
 
 /-- **Separation from `Δ`-paced protocols (`not_optimisticallyResponsive_of_delta_lowerBound`):**
 if for every `Δ ≥ 1` there is an optimistic trace with actual delay `δ = 1` whose latency is at
@@ -247,9 +223,9 @@ theorem not_optimisticallyResponsive_of_delta_lowerBound {P M : Type*}
     (hlb : ∀ Δ : ℕ, 1 ≤ Δ → ∃ gst tr,
       ActualDelayBounded F gst 1 Δ tr ∧ Optimistic Δ gst tr ∧ Δ ≤ latency Δ gst tr) :
     ¬ OptimisticallyResponsive F Optimistic latency := by
-  rintro ⟨c, hc⟩
-  obtain ⟨gst, tr, hact, hopt, hlat⟩ := hlb (c + 1) (Nat.succ_le_succ (Nat.zero_le c))
-  have hle := hc (c + 1) gst 1 tr hact hopt
+  rintro ⟨c, d, hc⟩
+  obtain ⟨gst, tr, hact, hopt, hlat⟩ := hlb (c + d + 1) (Nat.succ_le_succ (Nat.zero_le _))
+  have hle := hc (c + d + 1) gst 1 tr hact hopt
   omega
 
 /-! ### Bridge to basic-round-model `PartialSynchrony.IsGST` -/
@@ -409,8 +385,9 @@ has at most `f` crash-faulty replicas. -/
   proto.committedLog ((ss k).localState p)
 
 /-- `proto` solves `f`-crash-tolerant asynchronous SMR if every `f`-admissible execution satisfies
-`SMRSlotAgreement`, `SMRValidity`, and `SMRLiveness` (relative to the execution's crash-faulty
-replicas `faultyFinset ss xs` and proposed commands `Set.range prop`). -/
+`SMRSlotAgreement`, `SMRValidity` over `Set.range prop` (since a faulty replica may propagate its
+proposal before crashing), and `SMRLiveness` restricted to commands proposed at non-faulty replicas
+(`prop '' {q | q ∉ faultyFinset ss xs}`). -/
 structure SolvesSMR [Fintype P] [DecidableEq P] [DecidableEq Cmd] [DecidableEq M]
     (proto : AsyncSMRProtocol P Cmd M S) (f : ℕ) : Prop where
   /-- All honest replicas agree at every commonly committed slot. -/
@@ -419,9 +396,10 @@ structure SolvesSMR [Fintype P] [DecidableEq P] [DecidableEq Cmd] [DecidableEq M
   /-- Every command committed by an honest replica was proposed by some client. -/
   validity : ∀ prop ss xs, proto.AdmissibleExec prop f ss xs →
     SMRValidity (faultyFinset ss xs) (Set.range prop) (proto.execLog ss)
-  /-- Every proposed command is eventually committed by every honest replica. -/
+  /-- Every command proposed at a non-faulty replica is eventually committed by every non-faulty
+  replica. -/
   liveness : ∀ prop ss xs, proto.AdmissibleExec prop f ss xs →
-    SMRLiveness (faultyFinset ss xs) (Set.range prop) (proto.execLog ss)
+    SMRLiveness (faultyFinset ss xs) (prop '' {q | q ∉ faultyFinset ss xs}) (proto.execLog ss)
 
 /-- Monotonicity of `SolvesSMR` in the fault budget. -/
 theorem SolvesSMR.fault_mono [Fintype P] [DecidableEq P] [DecidableEq Cmd] [DecidableEq M]
@@ -539,7 +517,7 @@ theorem solvesSMR_singleReplica {P Cmd : Type*} [Fintype P] [DecidableEq P] [Dec
   validity prop ss xs hadm t p _ c hc :=
     (singleReplicaSMR_state_subset hadm.1 hadm.2.1 t).2 p c hc
   liveness prop ss xs hadm c hc p hp := by
-    obtain ⟨q, rfl⟩ := hc
+    obtain ⟨q, _, rfl⟩ := hc
     have hqp : q = p := Subsingleton.elim q p
     subst hqp
     have hfair : AsyncSMRProtocol.ProcFair q ss xs :=
@@ -605,8 +583,7 @@ private lemma eraseFLPOut_tr [DecidableEq P] [DecidableEq Cmd] [DecidableEq M]
     (htr : (toFLPAlgorithm proto encode decode).lts.Tr s x s') :
     proto.lts.Tr (eraseFLPOut encode s) (x.map (flpMsgToSMR encode)) (eraseFLPOut encode s') := by
   cases x with
-  | none =>
-    exact congrArg (eraseFLPOut encode) htr
+  | none => exact congrArg (eraseFLPOut encode) htr
   | some m =>
     obtain ⟨hm, rfl⟩ := htr
     refine ⟨Multiset.mem_map_of_mem _ hm, ?_⟩
@@ -616,11 +593,9 @@ private lemma eraseFLPOut_tr [DecidableEq P] [DecidableEq Cmd] [DecidableEq M]
         toFLPAlgorithm, Multiset.map_add, Multiset.map_erase_of_mem (flpMsgToSMR encode) s.msgs hm,
         Multiset.map_map, Function.comp_def, flpMsgToSMR_smrMsgToFLP, Multiset.map_id', hdest]
     · rename_i q
-      simp only [eraseFLPOut, Cslib.FLP.Algorithm.recvMsg, AsyncSMRProtocol.recv,
-        toFLPAlgorithm, hdest]
-      rcases eq_or_ne q m.dest with rfl | hne
-      · simp only [↓reduceIte, Function.update_self]
-      · simp only [hne, ↓reduceIte, Function.update_of_ne hne]
+      by_cases hq : q = m.dest <;>
+        simp [eraseFLPOut, Cslib.FLP.Algorithm.recvMsg, AsyncSMRProtocol.recv, toFLPAlgorithm,
+          hdest, hq]
 
 private lemma eraseFLPOut_procFaulty_iff (encode : Bool → Cmd)
     (ss : ωSequence (Cslib.FLP.State P (Cmd ⊕ M) S))
@@ -630,22 +605,15 @@ private lemma eraseFLPOut_procFaulty_iff (encode : Bool → Cmd)
         (xs.map (Option.map (flpMsgToSMR encode))) := by
   constructor
   · rintro ⟨k, ⟨m, hm, hdest⟩, hnever⟩
-    refine ⟨k, ⟨flpMsgToSMR encode m, Multiset.mem_map_of_mem _ hm, hdest⟩, ?_⟩
-    intro j hj m' hm'
-    simp only [ωSequence.get_map] at hm'
-    cases hxj : xs j with
-    | none => simp only [hxj, Option.map_none, reduceCtorEq] at hm'
-    | some m₀ =>
-      simp only [hxj, Option.map_some, Option.some.injEq] at hm'
-      rw [← hm']
-      exact hnever j hj m₀ hxj
+    refine ⟨k, ⟨flpMsgToSMR encode m, Multiset.mem_map_of_mem _ hm, hdest⟩, fun j hj m' hm' => ?_⟩
+    obtain ⟨m₀, hxj, rfl⟩ : ∃ m₀, xs j = some m₀ ∧ flpMsgToSMR encode m₀ = m' := by
+      simpa only [ωSequence.get_map, Option.map_eq_some_iff] using hm'
+    exact hnever j hj m₀ hxj
   · rintro ⟨k, ⟨m', hm', hdest⟩, hnever⟩
     simp only [ωSequence.get_map, eraseFLPOut, Multiset.mem_map] at hm'
     obtain ⟨m, hm, rfl⟩ := hm'
-    refine ⟨k, ⟨m, hm, hdest⟩, ?_⟩
-    intro j hj m₀ hxj
-    exact hnever j hj (flpMsgToSMR encode m₀)
-      (by simp only [ωSequence.get_map, hxj, Option.map_some])
+    exact ⟨k, ⟨m, hm, hdest⟩, fun j hj m₀ hxj =>
+      hnever j hj (flpMsgToSMR encode m₀) (by simp only [ωSequence.get_map, hxj, Option.map_some])⟩
 
 private lemma eraseFLPOut_procFair (encode : Bool → Cmd)
     {ss : ωSequence (Cslib.FLP.State P (Cmd ⊕ M) S)}
@@ -669,22 +637,18 @@ private lemma eraseFLPOut_admissible [Fintype P] [DecidableEq P] [DecidableEq Cm
     proto.AdmissibleExec (encode ∘ inp) f (ss.map (eraseFLPOut encode))
       (xs.map (Option.map (flpMsgToSMR encode))) := by
   obtain ⟨h0, hexec, hfair, hnum⟩ := hadm
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · simp only [ωSequence.get_map, h0, eraseFLPOut_start]
-  · intro k
-    simpa only [ωSequence.get_map] using eraseFLPOut_tr proto encode decode (hexec k)
-  · intro p
-    rcases hfair p with hf | hfr
-    · exact Or.inl ((eraseFLPOut_procFaulty_iff encode ss xs p).mp hf)
-    · exact Or.inr (eraseFLPOut_procFair encode hfr)
-  · have hcard : (AsyncSMRProtocol.faultyFinset (ss.map (eraseFLPOut encode))
-        (xs.map (Option.map (flpMsgToSMR encode)))).card = Cslib.FLP.numProcFaulty ss xs := by
-      rw [Cslib.FLP.numProcFaulty, ← Set.ncard_coe_finset]
-      congr 1
-      ext p
-      simp only [Finset.mem_coe, AsyncSMRProtocol.mem_faultyFinset_iff, Set.mem_ofPred_eq]
-      exact (eraseFLPOut_procFaulty_iff encode ss xs p).symm
-    exact hcard.le.trans hnum
+  refine ⟨by simp only [ωSequence.get_map, h0, eraseFLPOut_start],
+    fun k => by simpa only [ωSequence.get_map] using eraseFLPOut_tr proto encode decode (hexec k),
+    fun p => (hfair p).imp (eraseFLPOut_procFaulty_iff encode ss xs p).mp
+      (eraseFLPOut_procFair encode), ?_⟩
+  have hcard : (AsyncSMRProtocol.faultyFinset (ss.map (eraseFLPOut encode))
+      (xs.map (Option.map (flpMsgToSMR encode)))).card = Cslib.FLP.numProcFaulty ss xs := by
+    rw [Cslib.FLP.numProcFaulty, ← Set.ncard_coe_finset]
+    congr 1
+    ext p
+    simp only [Finset.mem_coe, AsyncSMRProtocol.mem_faultyFinset_iff, Set.mem_ofPred_eq]
+    exact (eraseFLPOut_procFaulty_iff encode ss xs p).symm
+  exact hcard.le.trans hnum
 
 private lemma flp_out_sound [Fintype P] [DecidableEq P] [DecidableEq Cmd] [DecidableEq M]
     (proto : AsyncSMRProtocol P Cmd M S)
@@ -699,8 +663,7 @@ private lemma flp_out_sound [Fintype P] [DecidableEq P] [DecidableEq Cmd] [Decid
   induction k with
   | zero =>
     intro p b hb
-    rw [h0] at hb
-    simp only [Cslib.FLP.Algorithm.start, reduceCtorEq] at hb
+    simp [h0, Cslib.FLP.Algorithm.start] at hb
   | succ k ih =>
     intro p b hb
     have htr := hexec k
@@ -712,20 +675,15 @@ private lemma flp_out_sound [Fintype P] [DecidableEq P] [DecidableEq Cmd] [Decid
     | some m =>
       rw [hact] at htr
       obtain ⟨_, hEq⟩ := htr
-      rcases eq_or_ne p m.dest with rfl | hne
-      · have hb' := hb
-        rw [hEq] at hb'
-        simp only [Cslib.FLP.Algorithm.recvMsg, ↓reduceIte] at hb'
-        split_ifs at hb' with hnone
-        · simp only [toFLPAlgorithm, Option.map_eq_some_iff] at hb'
-          obtain ⟨c, hc, hdec⟩ := hb'
-          refine ⟨k + 1, le_rfl, c, ?_, hdec⟩
-          simpa only [hEq, Cslib.FLP.Algorithm.recvMsg, ↓reduceIte, toFLPAlgorithm] using hc
-        · obtain ⟨j, hj, c, hc, hdec⟩ := ih m.dest b hb'
-          exact ⟨j, hj.trans (Nat.le_succ k), c, hc, hdec⟩
-      · rw [hEq] at hb
-        simp only [Cslib.FLP.Algorithm.recvMsg, hne, ↓reduceIte] at hb
-        obtain ⟨j, hj, c, hc, hdec⟩ := ih p b hb
+      by_cases hnew : p = m.dest ∧ ((ss k).proc m.dest).out.isNone
+      · simp only [hEq, Cslib.FLP.Algorithm.recvMsg, hnew.1, hnew.2, ↓reduceIte, toFLPAlgorithm,
+          Option.map_eq_some_iff] at hb
+        obtain ⟨c, hc, hdec⟩ := hb
+        exact ⟨k + 1, le_rfl, c, by simpa [hEq, Cslib.FLP.Algorithm.recvMsg, hnew.1,
+          toFLPAlgorithm] using hc, hdec⟩
+      · have hb' : ((ss k).proc p).out = some b := by
+          grind [Cslib.FLP.Algorithm.recvMsg]
+        obtain ⟨j, hj, c, hc, hdec⟩ := ih p b hb'
         exact ⟨j, hj.trans (Nat.le_succ k), c, hc, hdec⟩
 
 private lemma flp_out_complete [Fintype P] [DecidableEq P] [DecidableEq Cmd] [DecidableEq M]
@@ -740,95 +698,68 @@ private lemma flp_out_complete [Fintype P] [DecidableEq P] [DecidableEq Cmd] [De
       ((ss k).proc p).out.isSome = true := by
   intro k
   induction k with
-  | zero =>
-    intro p hsome
-    rw [h0] at hsome
-    simp only [Cslib.FLP.Algorithm.start, toFLPAlgorithm, hinit p, List.getElem?_nil,
-      Option.isSome_none, Bool.false_eq_true] at hsome
+  | zero => exact fun p h => by simp [h0, Cslib.FLP.Algorithm.start, toFLPAlgorithm, hinit p] at h
   | succ k ih =>
     intro p hsome
-    have htr := hexec k
-    cases hact : xs k with
-    | none =>
-      rw [hact] at htr
-      exact htr ▸ ih p (htr ▸ hsome)
-    | some m =>
-      rw [hact] at htr
-      obtain ⟨_, hEq⟩ := htr
+    rcases hact : xs k with _ | m
+    · have hEq : ss (k + 1) = ss k := by simpa [Cslib.FLP.Algorithm.lts, hact] using hexec k
+      exact hEq ▸ ih p (hEq ▸ hsome)
+    · have hEq := (show _ ∧ _ by simpa [Cslib.FLP.Algorithm.lts, hact] using hexec k).2
       rw [hEq] at hsome ⊢
-      rcases eq_or_ne p m.dest with rfl | hne
-      · simp only [Cslib.FLP.Algorithm.recvMsg, ↓reduceIte] at hsome ⊢
-        cases hout : ((ss k).proc m.dest).out with
-        | none =>
-          simp only [Option.isNone_none, ↓reduceIte, toFLPAlgorithm, Option.isSome_map]
-          exact hsome
-        | some b =>
-          simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
-      · simp only [Cslib.FLP.Algorithm.recvMsg, hne, ↓reduceIte] at hsome ⊢
-        exact ih p hsome
+      by_cases hp : p = m.dest <;>
+        simp only [Cslib.FLP.Algorithm.recvMsg, hp, ↓reduceIte] at hsome ⊢
+      · cases hout : ((ss k).proc m.dest).out <;> simp_all [toFLPAlgorithm]
+      · exact ih p hsome
 
-/-- Any reachable state of a `Cslib.FLP.Algorithm` lies on a 0-fault admissible infinite execution
-(constructed via `Cslib.Distributed.exists_fair_omegaExecution_of_multisetDrain` and
-`Cslib.Distributed.exists_fair_append`). -/
-private lemma flp_reachable_extends_to_zeroFault_run [Fintype P] [DecidableEq P]
-    {M' : Type*} [DecidableEq M']
-    (a : Cslib.FLP.Algorithm P M' S) {inp : P → Bool} {s : Cslib.FLP.State P M' S}
-    (hreach : a.Reachable inp s) :
-    ∃ ss xs k, a.AdmissibleRun inp 0 ss xs ∧ ss k = s := by
+/-- Any reachable state of `toFLPAlgorithm proto encode decode` lies on a 0-fault admissible run
+whose erased SMR execution is `1`-admissible with no faulty replicas (via upstream
+`Cslib.FLP.FairScheduler.fair_omegaExecution` and `LTS.OmegaExecution.append`). -/
+private lemma flp_reachable_zeroFault_smr [Fintype P] [DecidableEq P] [DecidableEq Cmd]
+    [DecidableEq M] (proto : AsyncSMRProtocol P Cmd M S)
+    (encode : Bool → Cmd) (decode : Cmd → Bool)
+    {inp : P → Bool} {s : Cslib.FLP.State P (Cmd ⊕ M) S}
+    (hreach : (toFLPAlgorithm proto encode decode).Reachable inp s) :
+    ∃ ss xs k, ss 0 = (toFLPAlgorithm proto encode decode).start inp ∧
+      (toFLPAlgorithm proto encode decode).lts.OmegaExecution ss xs ∧ ss k = s ∧
+      proto.AdmissibleExec (encode ∘ inp) 1 (ss.map (eraseFLPOut encode))
+        (xs.map (Option.map (flpMsgToSMR encode))) ∧
+      ∀ p, p ∉ AsyncSMRProtocol.faultyFinset (ss.map (eraseFLPOut encode))
+        (xs.map (Option.map (flpMsgToSMR encode))) := by
+  let a := toFLPAlgorithm proto encode decode
   obtain ⟨xl, hmtr⟩ := hreach
-  have hpersist : ∀ {u x u' m}, a.lts.Tr u x u' → m ∈ u.msgs → x ≠ some m → m ∈ u'.msgs := by
-    intro u x u' m htr hm hne
-    cases x with
-    | none => exact htr ▸ hm
-    | some m' =>
-      obtain ⟨_, rfl⟩ := htr
-      have hne' : m ≠ m' := fun heq => hne (congrArg some heq.symm)
-      exact Multiset.mem_add.mpr (Or.inl ((Multiset.mem_erase_of_ne hne').mpr hm))
-  obtain ⟨ss', xs', h0', hexec', hfair', _⟩ :=
-    exists_fair_omegaExecution_of_multisetDrain (lts := a.lts)
-      (msgs := fun u => u.msgs) (P := fun _ => True)
-      some a.recvMsg none (fun _ => True) s
-      (fun u m hm _ => ⟨hm, rfl⟩)
-      (fun u m => Multiset.le_add_right _ _)
-      (fun _ => rfl)
-      (fun htr hm hne => hpersist htr hm hne)
-      (fun _ _ => trivial) trivial
-  obtain ⟨ss, xs, k, ⟨hstart, hω, hfair⟩, hat, _⟩ :=
-    exists_fair_append (P := fun _ => True) (Ready := fun m u => m ∈ u.msgs)
-      (Serves := fun m x => x = some m) (ActPred := fun _ => True)
-      hmtr h0' hexec' (fun m _ j hm => hfair' m trivial j hm) (fun _ => trivial)
-      (fun htr hm hne => hpersist htr hm hne)
-  refine ⟨ss, xs, k, Cslib.FLP.AdmissibleRun.fault_zero.mpr ⟨hstart, hω, ?_⟩, hat⟩
-  intro p m _ j hm
-  exact hfair m trivial j hm
+  obtain ⟨ss_t, he_t, hs0_t, _, _, _, hfair_t⟩ :=
+    Cslib.FLP.FairScheduler.fair_omegaExecution
+      (Cslib.FLP.PseudoConsensus.simpleDeliver_fair (a := a) Set.univ) s trivial
+  let xs_t := (a.fairSegActions (a.simpleDeliver Set.univ) Set.univ s).flatten
+  obtain ⟨ss, he, hs0, hsK, hdrop⟩ := LTS.OmegaExecution.append hmtr he_t hs0_t
+  have hfair : ∀ p, Cslib.FLP.ProcFair p ss (xl ++ω xs_t) := fun p => by
+    rw [← Cslib.FLP.Algorithm.drop_procFair_iff he p xl.length, hdrop,
+      ωSequence.drop_append_ωSequence]
+    exact hfair_t p (Set.mem_univ p)
+  have hadm0 : a.AdmissibleRun inp 0 ss (xl ++ω xs_t) :=
+    Cslib.FLP.AdmissibleRun.fault_zero.mpr ⟨hs0, he, hfair⟩
+  refine ⟨ss, xl ++ω xs_t, xl.length, hs0, he, hsK,
+    eraseFLPOut_admissible proto encode decode
+      (Cslib.FLP.AdmissibleRun.fault_mono (Nat.zero_le 1) hadm0), fun p => ?_⟩
+  rw [AsyncSMRProtocol.mem_faultyFinset_iff, ← eraseFLPOut_procFaulty_iff]
+  exact fun hf => Cslib.FLP.not_procFaulty_and_procFair p ss (xl ++ω xs_t) ⟨hf, hfair p⟩
 
 private lemma init_committedLog_eq_nil [Fintype P] [DecidableEq P] [DecidableEq Cmd] [DecidableEq M]
-    [Nontrivial Cmd] (proto : AsyncSMRProtocol P Cmd M S) (hsol : proto.SolvesSMR 1) (p : P) :
+    (proto : AsyncSMRProtocol P Cmd M S) (hsol : proto.SolvesSMR 1)
+    (encode : Bool → Cmd) (decode : Cmd → Bool) (hne : encode false ≠ encode true) (p : P) :
     proto.committedLog (proto.init p) = [] := by
-  classical
-  obtain ⟨c₀, c₁, hne⟩ := exists_pair_ne Cmd
-  let encode : Bool → Cmd := fun b => if b then c₁ else c₀
-  let decode : Cmd → Bool := fun c => decide (c = c₁)
-  let a := toFLPAlgorithm proto encode decode
   cases hlog : proto.committedLog (proto.init p) with
   | nil => rfl
   | cons c cs =>
     exfalso
-    have hvalOf : ∀ b : Bool, c = encode b := by
-      intro b
-      obtain ⟨ss, xs, _, hadm0, _⟩ :=
-        flp_reachable_extends_to_zeroFault_run a (a.reachable_start (inp := fun _ => b))
-      have hadm1 := eraseFLPOut_admissible proto encode decode
-        (Cslib.FLP.AdmissibleRun.fault_mono (Nat.zero_le 1) hadm0)
-      have hpNotF : p ∉ AsyncSMRProtocol.faultyFinset (ss.map (eraseFLPOut encode))
-          (xs.map (Option.map (flpMsgToSMR encode))) := by
-        rw [AsyncSMRProtocol.mem_faultyFinset_iff, ← eraseFLPOut_procFaulty_iff]
-        have hfairAll := (Cslib.FLP.AdmissibleRun.fault_zero.mp hadm0).2.2 p
-        exact fun hf => Cslib.FLP.not_procFaulty_and_procFair p ss xs ⟨hf, hfairAll⟩
+    have hvalOf : ∀ b : Bool, c = encode b := fun b => by
+      let a := toFLPAlgorithm proto encode decode
+      obtain ⟨ss, xs, _, h0, _, _, hadm1, hnotF⟩ :=
+        flp_reachable_zeroFault_smr proto encode decode (a.reachable_start (inp := fun _ => b))
       have hmem : c ∈ proto.execLog (ss.map (eraseFLPOut encode)) 0 p := by
-        simp only [AsyncSMRProtocol.execLog, ωSequence.get_map, hadm0.1, eraseFLPOut,
-          Cslib.FLP.Algorithm.start, a, toFLPAlgorithm, hlog, List.mem_cons, true_or]
-      obtain ⟨_, hq⟩ := hsol.validity (encode ∘ fun _ => b) _ _ hadm1 0 p hpNotF c hmem
+        simp [AsyncSMRProtocol.execLog, h0, eraseFLPOut, Cslib.FLP.Algorithm.start,
+          toFLPAlgorithm, hlog]
+      obtain ⟨_, hq⟩ := hsol.validity (encode ∘ fun _ => b) _ _ hadm1 0 p (hnotF p) c hmem
       exact hq.symm
     exact hne ((hvalOf false).symm.trans (hvalOf true))
 
@@ -837,40 +768,28 @@ private lemma toFLPAlgorithm_safeConsensus [Fintype P] [DecidableEq P] [Decidabl
     (encode : Bool → Cmd) (decode : Cmd → Bool)
     (hdec_enc : ∀ b : Bool, decode (encode b) = b) :
     (toFLPAlgorithm proto encode decode).SafeConsensus := by
-  let a := toFLPAlgorithm proto encode decode
   intro inp s hreach
-  obtain ⟨ss, xs, K, hadm0, hssK⟩ := flp_reachable_extends_to_zeroFault_run a hreach
-  have ⟨h0, hexec, _, _⟩ := hadm0
-  have hadm1 := eraseFLPOut_admissible proto encode decode
-    (Cslib.FLP.AdmissibleRun.fault_mono (Nat.zero_le 1) hadm0)
-  have hnotF : ∀ p, p ∉ AsyncSMRProtocol.faultyFinset (ss.map (eraseFLPOut encode))
-      (xs.map (Option.map (flpMsgToSMR encode))) := fun p => by
-    rw [AsyncSMRProtocol.mem_faultyFinset_iff, ← eraseFLPOut_procFaulty_iff]
-    exact fun hf =>
-      Cslib.FLP.not_procFaulty_and_procFair p ss xs
-        ⟨hf, (Cslib.FLP.AdmissibleRun.fault_zero.mp hadm0).2.2 p⟩
-  have hslotAg := hsol.slotAgreement (encode ∘ inp) _ _ hadm1
-  have hval := hsol.validity (encode ∘ inp) _ _ hadm1
+  obtain ⟨ss, xs, K, h0, hexec, hssK, hadm1, hnotF⟩ :=
+    flp_reachable_zeroFault_smr proto encode decode hreach
   refine ⟨?_, ?_⟩
   · rintro b₁ b₂ ⟨⟨p₁, hp₁⟩, ⟨p₂, hp₂⟩⟩
-    obtain ⟨j₁, _, c₁', hc₁', rfl⟩ :=
+    obtain ⟨j₁, _, c₁, hc₁, rfl⟩ :=
       flp_out_sound proto encode decode h0 hexec K p₁ b₁ (hssK.symm ▸ hp₁)
-    obtain ⟨j₂, _, c₂', hc₂', rfl⟩ :=
+    obtain ⟨j₂, _, c₂, hc₂, rfl⟩ :=
       flp_out_sound proto encode decode h0 hexec K p₂ b₂ (hssK.symm ▸ hp₂)
-    obtain ⟨hpos₁, hget₁⟩ := List.getElem?_eq_some_iff.mp hc₁'
-    obtain ⟨hpos₂, hget₂⟩ := List.getElem?_eq_some_iff.mp hc₂'
-    have heq : c₁' = c₂' := by
-      rw [← hget₁, ← hget₂]
-      exact hslotAg j₁ j₂ p₁ (hnotF p₁) p₂ (hnotF p₂) 0 hpos₁ hpos₂
-    rw [heq]
+    obtain ⟨hpos₁, hget₁⟩ := List.getElem?_eq_some_iff.mp hc₁
+    obtain ⟨hpos₂, hget₂⟩ := List.getElem?_eq_some_iff.mp hc₂
+    have heq := hsol.slotAgreement (encode ∘ inp) _ _ hadm1
+      j₁ j₂ p₁ (hnotF p₁) p₂ (hnotF p₂) 0 hpos₁ hpos₂
+    exact congrArg decode (hget₁.symm.trans (heq.trans hget₂))
   · rintro b ⟨p, hp⟩
-    obtain ⟨j, _, c, hc', rfl⟩ :=
+    obtain ⟨j, _, c, hc, rfl⟩ :=
       flp_out_sound proto encode decode h0 hexec K p b (hssK.symm ▸ hp)
-    obtain ⟨hpos, hget⟩ := List.getElem?_eq_some_iff.mp hc'
+    obtain ⟨hpos, hget⟩ := List.getElem?_eq_some_iff.mp hc
     have hmem : c ∈ proto.execLog (ss.map (eraseFLPOut encode)) j p := by
       simpa only [AsyncSMRProtocol.execLog, ωSequence.get_map, eraseFLPOut, ← hget] using
         List.getElem_mem hpos
-    obtain ⟨q, hq⟩ := hval j p (hnotF p) c hmem
+    obtain ⟨q, hq⟩ := hsol.validity (encode ∘ inp) _ _ hadm1 j p (hnotF p) c hmem
     exact ⟨q, by rw [← hq, Function.comp_apply, hdec_enc]⟩
 
 private lemma toFLPAlgorithm_termination [Fintype P] [DecidableEq P] [DecidableEq Cmd]
@@ -879,40 +798,37 @@ private lemma toFLPAlgorithm_termination [Fintype P] [DecidableEq P] [DecidableE
     (hinit : ∀ p, proto.committedLog (proto.init p) = []) :
     (toFLPAlgorithm proto encode decode).Termination 1 := by
   intro inp ss xs hadm p
-  have ⟨h0, hexec, _, _⟩ := hadm
   by_cases hf : Cslib.FLP.ProcFaulty p ss xs
   · exact Or.inl hf
   · right
-    have hadmSMR := eraseFLPOut_admissible proto encode decode hadm
     have hpNotF : p ∉ AsyncSMRProtocol.faultyFinset (ss.map (eraseFLPOut encode))
         (xs.map (Option.map (flpMsgToSMR encode))) := by
       rwa [AsyncSMRProtocol.mem_faultyFinset_iff, ← eraseFLPOut_procFaulty_iff]
-    obtain ⟨t, ht⟩ := hsol.liveness (encode ∘ inp) _ _ hadmSMR (encode (inp p)) ⟨p, rfl⟩ p hpNotF
-    have hne_log : proto.committedLog ((ss t).proc p).state ≠ [] := by
-      intro hnil
-      simp only [AsyncSMRProtocol.execLog, ωSequence.get_map, eraseFLPOut, hnil,
-        List.not_mem_nil] at ht
+    obtain ⟨t, ht⟩ := hsol.liveness (encode ∘ inp) _ _
+      (eraseFLPOut_admissible proto encode decode hadm) (encode (inp p)) ⟨p, hpNotF, rfl⟩ p hpNotF
     have hsome0 : ((proto.committedLog ((ss t).proc p).state)[0]?).isSome = true := by
       cases hlst : proto.committedLog ((ss t).proc p).state with
-      | nil => exact absurd hlst hne_log
+      | nil => simp [AsyncSMRProtocol.execLog, eraseFLPOut, hlst] at ht
       | cons _ _ => rfl
-    have hout := flp_out_complete proto encode decode hinit h0 hexec t p hsome0
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hout
-    exact ⟨t, b, hb⟩
+    exact ⟨t, Option.isSome_iff_exists.mp
+      (flp_out_complete proto encode decode hinit hadm.1 hadm.2.1 t p hsome0)⟩
 
 /-- **FLP-to-SMR Impossibility Bridge (`not_exists_async_oneCrash_deterministic_smr`):**
 over `2 ≤ Fintype.card P` replicas and any nontrivial command domain `[Nontrivial Cmd]`, no
-deterministic asynchronous SMR protocol satisfies `SolvesSMR 1` (`SMRSlotAgreement`, `SMRValidity`,
-and `SMRLiveness` under at most 1 crash fault).
+deterministic asynchronous SMR protocol satisfies `SolvesSMR f` for any `1 ≤ f`
+(`SMRSlotAgreement`, `SMRValidity` over `Set.range prop`, and `SMRLiveness` for commands proposed
+at non-faulty replicas).
 
-Proved by compiling any putative protocol into upstream `Cslib.FLP.Algorithm` and invoking
-`Cslib.FLP.Consensus.one_not_exists` ([FLP1985]; [Volzer2004]), establishing that partial
-synchrony / `GST` (or randomization / failure detectors) is necessary for deterministic SMR. -/
+Proved by reducing `f` to `1` via `SolvesSMR.fault_mono`, compiling any putative protocol into
+upstream `Cslib.FLP.Algorithm`, and invoking `Cslib.FLP.Consensus.one_not_exists` ([FLP1985];
+[Volzer2004]), establishing that partial synchrony / `GST` (or randomization / failure detectors)
+is necessary for deterministic SMR. -/
 theorem not_exists_async_oneCrash_deterministic_smr [Fintype P] [DecidableEq P] [DecidableEq Cmd]
-    [DecidableEq M] [Nontrivial Cmd] (hc : 2 ≤ Fintype.card P) :
-    ¬ ∃ proto : AsyncSMRProtocol P Cmd M S, proto.SolvesSMR 1 := by
+    [DecidableEq M] [Nontrivial Cmd] {f : ℕ} (hc : 2 ≤ Fintype.card P) (hf : 1 ≤ f) :
+    ¬ ∃ proto : AsyncSMRProtocol P Cmd M S, proto.SolvesSMR f := by
   classical
   rintro ⟨proto, hsol⟩
+  have hsol1 : proto.SolvesSMR 1 := hsol.fault_mono hf
   obtain ⟨c₀, c₁, hne⟩ := exists_pair_ne Cmd
   let encode : Bool → Cmd := fun b => if b then c₁ else c₀
   let decode : Cmd → Bool := fun c => decide (c = c₁)
@@ -921,8 +837,9 @@ theorem not_exists_async_oneCrash_deterministic_smr [Fintype P] [DecidableEq P] 
     cases b <;> simp [encode, decode, hne]
   exact Cslib.FLP.Consensus.one_not_exists (M := Cmd ⊕ M) (S := S) hc
     ⟨toFLPAlgorithm proto encode decode,
-      toFLPAlgorithm_safeConsensus proto hsol encode decode hdec_enc,
-      toFLPAlgorithm_termination proto hsol encode decode (init_committedLog_eq_nil proto hsol)⟩
+      toFLPAlgorithm_safeConsensus proto hsol1 encode decode hdec_enc,
+      toFLPAlgorithm_termination proto hsol1 encode decode
+        (init_committedLog_eq_nil proto hsol1 encode decode (by simp [encode, hne]))⟩
 
 end FLPBridge
 
