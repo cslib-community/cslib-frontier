@@ -509,6 +509,7 @@ import CslibFrontierResults.Entries.SemanticPolynomialCalculus
 import CslibFrontierResults.Entries.RegularityConditions
 import CslibFrontierResults.Entries.SL2F4OreCommutator
 import CslibFrontierResults.Entries.TriangleSupportDensity
+import CslibFrontierResults.Entries.CKKSAndTFHE
 import CslibFrontierResults.Entries.LupanovRectifier
 import CslibFrontierResults.Entries.IrregularMooreBound
 import CslibFrontierResults.Entries.OperatorScalingDecision
