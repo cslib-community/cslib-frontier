@@ -19,7 +19,9 @@ public import Mathlib.Combinatorics.Additive.Energy
 public import Mathlib.Data.Finset.Card
 
 import CslibFrontier.Foundations.Analysis.Fourier.GowersProperties
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
 import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
+import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -32,35 +34,39 @@ import Mathlib.Tactic.Ring
 This module proves the unconditional Samorodnitsky–Green–Tao `U³` inverse theorem over `𝔽₂ⁿ` and
 its transfer to arbitrary affine subspaces `t + V ⊆ 𝔽₂ⁿ`, in five self-contained steps:
 
-1. **Large derivative Fourier spectrum (`exists_large_deriv_fourier_set`):** large `‖f‖_{U³} ≥ ε`
-   yields a dense set `H ⊆ 𝔽₂ⁿ` and frequency map `φ : 𝔽₂ⁿ → 𝔽₂ⁿ` with
-   `‖f̂_{Δ_h}(φ h)‖² ≥ ε⁸ / 2`.
-2. **Gowers fourth-moment Cauchy–Schwarz (`sum_deriv_fourier_pow_four_le_addEnergy`):**
+1. **Large derivative Fourier spectrum:** large `‖f‖_{U³} ≥ ε` yields a dense set `H ⊆ 𝔽₂ⁿ` and
+   frequency map `φ : 𝔽₂ⁿ → 𝔽₂ⁿ` with `‖f̂_{Δ_h}(φ h)‖² ≥ ε⁸ / 2`.
+2. **Gowers fourth-moment Cauchy–Schwarz:**
    `(∑_{h ∈ H} ‖f̂_{Δ_h}(φ h)‖²)⁴ ≤ 2ⁿ · E^+(graph(φ|_H))`.
-3. **BSG + Ruzsa torsion Freiman + linear section (`exists_linear_deriv_approx_of_u3`):** extracts
-   a global linear map `M : 𝔽₂ⁿ →ₗ 𝔽₂ⁿ` and shift `b` with large average derivative correlation
-   `𝔼_h ‖f̂_{Δ_h}(M h + b)‖² ≥ u3LinearApproxConst ε`.
-4. **Symmetry argument (`symmetry_argument_rank_bound`):** forces `W = ker(M + Mᵀ)` to satisfy
+3. **BSG + Ruzsa torsion Freiman + linear section:** extracts a global linear map
+   `M : 𝔽₂ⁿ →ₗ 𝔽₂ⁿ` and shift `b` with large average derivative correlation
+   `𝔼_h ‖f̂_{Δ_h}(M h + b)‖² ≥ c₁(ε) = 2^{-Ω(ε^{-640})}`.
+4. **Symmetry argument:** forces `W = ker(M + Mᵀ)` (using `DicksonBent.dualLinearMap`) to satisfy
    `c₁² ≤ (|W| / 2ⁿ) · 𝔼_{d ∈ W} ‖f̂_{Δ_d}(M d)‖²`.
 5. **Symmetric-bilinear integration, classicalization, and coset extension (`u3_inverse_f2`,
    `u3_inverse_affineSubspace`):** lifts `M|_W` to a classical quadratic plus rank-1 quarter phase,
-   classicalizes, and averages over `W^⊥` to obtain a global degree-`≤ 2` polynomial correlating
-   with `f` by at least `u3InverseBound ε > 0`, independently of `n`.
+   classicalizes, and averages over `Cslib.BitString.orthogonal W` to obtain a global degree-`≤ 2`
+   polynomial correlating with `f` by at least `u3InverseBound ε = 2^{-Ω(ε^{-640})} > 0`,
+   independently of `n`.
+
+Note that the Ruzsa torsion Freiman bound yields an exponential dependence `2^{-Ω(ε^{-640})}`
+rather than the polynomial Tulsiani–Wolf bound; upgrading to polynomial `U³` inverse bounds is
+tracked in #18399.
 
 ## Main definitions
 
-* `Cslib.BooleanAnalysis.QuadraticBogolyubov.linearMapTranspose`, `symKer`: transpose and
-  symmetry kernel `ker(M + Mᵀ)` of a linear map on `𝔽₂ⁿ`.
 * `Cslib.BooleanAnalysis.QuadraticBogolyubov.quarterPhase`: non-classical quarter phase
-  `0 ↦ 1, 1 ↦ i`.
-* `Cslib.BooleanAnalysis.QuadraticBogolyubov.u3LinearApproxConst`, `u3InverseBound`: explicit
-  `n`-independent lower bounds for linear derivative approximation and quadratic correlation.
+  `0 ↦ 1, 1 ↦ i` (also consumed by downstream quantum worst-case to average-case reductions).
+* `Cslib.BooleanAnalysis.QuadraticBogolyubov.u3InverseBound`: explicit `n`-independent exponential
+  correlation lower bound `2^{-Ω(ε^{-640})}` for `u3_inverse_f2`.
 
 ## Main results
 
-* `u3_inverse_f2`: unconditional global `U³` inverse theorem over `𝔽₂ⁿ`.
+* `u3_inverse_f2`: unconditional global `U³` inverse theorem over `𝔽₂ⁿ` (exponential bound).
 * `u3_inverse_affineSubspace`: unconditional `U³` inverse theorem on any affine subspace
-  `t + V ⊆ 𝔽₂ⁿ`.
+  `t + V ⊆ 𝔽₂ⁿ` (exponential bound).
+* `extend_quad_corr_from_coset`: lifts quadratic correlation from a coset `t₀ + W` to `𝔽₂ⁿ` by
+  averaging over `W^⊥`.
 
 ## References
 
@@ -88,7 +94,7 @@ open scoped BigOperators ComplexConjugate Pointwise
 /-- Step 1 of the `U³` inverse theorem: large `‖f‖_{U³} ≥ ε` yields a dense set `H ⊆ 𝔽₂ⁿ` and
 frequency map `φ : 𝔽₂ⁿ → 𝔽₂ⁿ` with large derivative Fourier coefficients
 `‖f̂_{Δ_h}(φ h)‖² ≥ ε⁸ / 2`. -/
-theorem exists_large_deriv_fourier_set {n : ℕ} {f : (Fin n → ZMod 2) → ℂ}
+private theorem exists_large_deriv_fourier_set {n : ℕ} {f : (Fin n → ZMod 2) → ℂ}
     (hf : ∀ x, ‖f x‖ ≤ 1) {ε : ℝ} (hε : 0 < ε) (hu3 : ε ≤ gowersNorm 3 f) :
     ∃ (H : Finset (Fin n → ZMod 2)) (φ : (Fin n → ZMod 2) → (Fin n → ZMod 2)),
       (ε ^ 8 / 2) * (2 : ℝ) ^ n ≤ (H.card : ℝ) ∧
@@ -161,7 +167,7 @@ theorem exists_large_deriv_fourier_set {n : ℕ} {f : (Fin n → ZMod 2) → ℂ
 /-- Plancherel identity for derivative Fourier squares:
 `‖f̂_{Δ_h}(α)‖² = 𝔼_u (∑_ξ ‖(g_u)̂(ξ)‖² (-1)^{ξ·h}) (-1)^{α·u}`
 where `g_u(x) = f(x) conj(f(x+u))`. -/
-theorem norm_sq_fourierCoeff_mulDeriv_eq_expect {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
+private theorem norm_sq_fourierCoeff_mulDeriv_eq_expect {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
     (h α : Fin n → ZMod 2) :
     ((‖fourierCoeff (mulDeriv h f) (zmodPiChar α)‖ ^ 2 : ℝ) : ℂ) =
       𝔼 u : Fin n → ZMod 2,
@@ -205,7 +211,8 @@ theorem norm_sq_fourierCoeff_mulDeriv_eq_expect {n : ℕ} (f : (Fin n → ZMod 2
 
 /-- Weighted fourth-moment Cauchy–Schwarz inequality: if `0 ≤ w p ≤ M` and `∑ p, w p ≤ 1`, then
 `(∑ p, w p * ‖S p‖)⁴ ≤ M * ∑ p, ‖S p‖⁴`. -/
-theorem sum_weighted_norm_pow_four_le {ι : Type*} [Fintype ι] (w : ι → ℝ) (S : ι → ℂ) {M : ℝ}
+private theorem sum_weighted_norm_pow_four_le {ι : Type*} [Fintype ι]
+    (w : ι → ℝ) (S : ι → ℂ) {M : ℝ}
     (hw0 : ∀ p, 0 ≤ w p) (hwM : ∀ p, w p ≤ M) (hwSum : ∑ p : ι, w p ≤ 1) :
     (∑ p : ι, w p * ‖S p‖) ^ 4 ≤ M * ∑ p : ι, ‖S p‖ ^ 4 := by
   have hcs1 : (∑ p : ι, w p * ‖S p‖) ^ 2 ≤ (∑ p : ι, w p) * (∑ p : ι, w p * ‖S p‖ ^ 2) := by
@@ -243,7 +250,7 @@ theorem sum_weighted_norm_pow_four_le {ι : Type*} [Fintype ι] (w : ι → ℝ)
 
 /-- Bijection identifying the additive energy of `graph(φ|_H)` with additive quadruples in `H⁴`
 that simultaneously preserve `φ`. -/
-theorem card_graph_addEnergy_eq {n : ℕ} (H : Finset (Fin n → ZMod 2))
+private theorem card_graph_addEnergy_eq {n : ℕ} (H : Finset (Fin n → ZMod 2))
     (φ : (Fin n → ZMod 2) → (Fin n → ZMod 2)) :
     (((H ×ˢ H) ×ˢ (H ×ˢ H)).filter fun ((a, b), (c, d)) =>
         a + b = c + d ∧ φ a + φ b = φ c + φ d).card =
@@ -281,7 +288,7 @@ theorem card_graph_addEnergy_eq {n : ℕ} (H : Finset (Fin n → ZMod 2))
         rfl⟩)
 
 /-- Fourth-moment character expansion of the additive energy of `graph(φ|_H)` over `𝔽₂ⁿ × 𝔽₂ⁿ`. -/
-theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMod 2))
+private theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMod 2))
     (φ : (Fin n → ZMod 2) → (Fin n → ZMod 2)) :
     (∑ p : (Fin n → ZMod 2) × (Fin n → ZMod 2),
       ‖∑ h ∈ H, zmod2SignC (dotProduct (φ h) p.fst + dotProduct p.snd h)‖ ^ 4) =
@@ -296,7 +303,8 @@ theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMo
     have him : (S p).im = 0 := by simp [S, zmod2SignC]
     have hre : S p = ((S p).re : ℂ) := Complex.ext rfl (by simp [him])
     conv_rhs => rw [hre]
-    rw [← Complex.ofReal_pow]; congr 1
+    rw [← Complex.ofReal_pow]
+    congr 1
     have hn : ‖S p‖ = |(S p).re| := by
       conv_lhs => rw [hre]
       rw [Complex.norm_real, Real.norm_eq_abs]
@@ -315,11 +323,15 @@ theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMo
         dsimp only [S]
         rw [sq, Finset.sum_mul_sum, Finset.sum_product]
         refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-        simp only [← zmod2SignC_add, add_dotProduct, dotProduct_comm p.snd]; congr 1; ring
+        simp only [← zmod2SignC_add, add_dotProduct, dotProduct_comm p.snd]
+        congr 1
+        ring
       rw [show (4 : ℕ) = 2 * 2 by decide, pow_mul, sq, h2, Finset.sum_mul_sum]
       conv_rhs => rw [Finset.sum_product]
       refine Finset.sum_congr rfl fun q₁ _ => Finset.sum_congr rfl fun q₂ _ => ?_
-      simp only [← zmod2SignC_add, add_dotProduct]; congr 1; ring
+      simp only [← zmod2SignC_add, add_dotProduct]
+      congr 1
+      ring
   simp_rw [hexpand]
   rw [Finset.sum_comm]
   have horth : ∀ v : Fin n → ZMod 2,
@@ -330,9 +342,11 @@ theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMo
       Fintype.card_fun, Fintype.card_fin, ZMod.card] at h
     have hsum_eq : (∑ u : Fin n → ZMod 2, zmod2SignC (dotProduct v u)) =
         ∑ u : Fin n → ZMod 2, zmod2SignC (∑ j, u j * v j) :=
-      Finset.sum_congr rfl fun _ _ => by rw [dotProduct_comm]; rfl
+      Finset.sum_congr rfl fun _ _ => by
+        rw [dotProduct_comm]
+        rfl
     rw [hsum_eq, h]
-    have hv0 : (∀ j, v j = 0) ↔ v = 0 := by rw [funext_iff]; rfl
+    have hv0 : (∀ j, v j = 0) ↔ v = 0 := funext_iff.symm
     simp [hv0]
   have hquad :
       ∀ t : ((Fin n → ZMod 2) × (Fin n → ZMod 2)) × ((Fin n → ZMod 2) × (Fin n → ZMod 2)),
@@ -346,10 +360,14 @@ theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMo
     rw [← Finset.sum_mul_sum, horth, horth]
     have h1 : φ a + φ b + φ c + φ d = 0 ↔ φ a + φ b = φ c + φ d := by
       rw [add_assoc (φ a + φ b), funext_iff, funext_iff]
-      exact forall_congr' fun _ => by simp only [Pi.add_apply]; exact CharTwo.add_eq_zero
+      refine forall_congr' fun _ => ?_
+      simp only [Pi.add_apply]
+      exact CharTwo.add_eq_zero
     have h2 : a + b + c + d = 0 ↔ a + b = c + d := by
       rw [add_assoc (a + b), funext_iff, funext_iff]
-      exact forall_congr' fun _ => by simp only [Pi.add_apply]; exact CharTwo.add_eq_zero
+      refine forall_congr' fun _ => ?_
+      simp only [Pi.add_apply]
+      exact CharTwo.add_eq_zero
     simp only [h1, h2]
     by_cases ha : φ a + φ b = φ c + φ d <;> by_cases hb : a + b = c + d <;>
       simp [ha, hb, ← pow_add, two_mul]
@@ -359,7 +377,7 @@ theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMo
 
 /-- Step 2 of the `U³` inverse theorem (Gowers 4th-moment Cauchy–Schwarz):
 `(∑_{h ∈ H} ‖f̂_{Δ_h}(φ h)‖²)⁴ ≤ 2ⁿ · E^+(graph(φ|_H))`. -/
-theorem sum_deriv_fourier_pow_four_le_addEnergy {n : ℕ} {f : (Fin n → ZMod 2) → ℂ}
+private theorem sum_deriv_fourier_pow_four_le_addEnergy {n : ℕ} {f : (Fin n → ZMod 2) → ℂ}
     (hf : ∀ x, ‖f x‖ ≤ 1) (H : Finset (Fin n → ZMod 2))
     (φ : (Fin n → ZMod 2) → (Fin n → ZMod 2)) :
     (∑ h ∈ H, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (φ h))‖ ^ 2) ^ 4 ≤
@@ -385,7 +403,8 @@ theorem sum_deriv_fourier_pow_four_le_addEnergy {n : ℕ} {f : (Fin n → ZMod 2
       Complex.ofReal_ofNat, Finset.mul_sum, Fintype.card_fun, Fintype.card_fin, ZMod.card,
       Nat.cast_pow, Nat.cast_ofNat, div_eq_inv_mul]
     refine Finset.sum_congr rfl fun h _ => ?_
-    rw [zmod2SignC_add]; ring
+    rw [zmod2SignC_add]
+    ring
   have hw0 : ∀ p, 0 ≤ w p := fun p => by positivity
   have hg1 : ∀ u x, ‖g u x‖ ≤ 1 := fun u x => by
     simp only [g, norm_mul, RCLike.norm_conj]
@@ -398,7 +417,7 @@ theorem sum_deriv_fourier_pow_four_le_addEnergy {n : ℕ} {f : (Fin n → ZMod 2
   have hw_sum : ∑ p : (Fin n → ZMod 2) × (Fin n → ZMod 2), w p ≤ 1 := by
     rw [Fintype.sum_prod_type]
     have hinner : ∀ u, ∑ ξ : Fin n → ZMod 2, w (u, ξ) ≤ ((2 : ℝ) ^ n)⁻¹ := fun u => by
-      simp only [w, ← Finset.mul_sum, sum_norm_sq_fourierCoeff_zmod2]
+      simp only [w, ← Finset.mul_sum, sum_norm_sq_fourierCoeff_zmodPiChar]
       refine mul_le_of_le_one_right (by positivity) ?_
       calc 𝔼 x : Fin n → ZMod 2, ‖g u x‖ ^ 2
           ≤ 𝔼 _x : Fin n → ZMod 2, (1 : ℝ) := Finset.expect_le_expect fun x _ => by
@@ -408,7 +427,8 @@ theorem sum_deriv_fourier_pow_four_le_addEnergy {n : ℕ} {f : (Fin n → ZMod 2
         ≤ ∑ _u : Fin n → ZMod 2, ((2 : ℝ) ^ n)⁻¹ := Finset.sum_le_sum fun u _ => hinner u
       _ = 1 := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card,
-            nsmul_eq_mul]; push_cast; exact mul_inv_cancel₀ (by positivity)
+            nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
+          exact mul_inv_cancel₀ (by positivity)
   have h1 : ∑ h ∈ H, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (φ h))‖ ^ 2 ≤
       ∑ p, w p * ‖S p‖ := by
     have hnorm : ‖((∑ h ∈ H, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (φ h))‖ ^ 2 : ℝ) : ℂ)‖ =
@@ -429,18 +449,20 @@ theorem sum_deriv_fourier_pow_four_le_addEnergy {n : ℕ} {f : (Fin n → ZMod 2
 
 /-- Explicit linear-approximation density constant extracted by BSG + Ruzsa torsion Freiman from
 a `U³` norm lower bound `ε`. -/
-@[expose] noncomputable def u3LinearApproxConst (ε : ℝ) : ℝ :=
+private noncomputable def u3LinearApproxConst (ε : ℝ) : ℝ :=
   let ξ := ε ^ 40 / 32
   let K := 16384 * ξ⁻¹ ^ 4
   (ε ^ 16 / 16) * ξ / (K * (2 : ℝ) ^ Nat.floor (K ^ 4))
 
 /-- Positivity of `u3LinearApproxConst ε` for `ε > 0`. -/
-theorem u3LinearApproxConst_pos {ε : ℝ} (hε : 0 < ε) : 0 < u3LinearApproxConst ε := by
-  unfold u3LinearApproxConst; dsimp only; positivity
+private theorem u3LinearApproxConst_pos {ε : ℝ} (hε : 0 < ε) : 0 < u3LinearApproxConst ε := by
+  unfold u3LinearApproxConst
+  dsimp only
+  positivity
 
 /-- Linear section and vertical-kernel size bound for a subspace `U ≤ 𝔽₂ⁿ × 𝔽₂ⁿ` containing a
 graph-like subset `A₀` on which the first projection is injective. -/
-theorem exists_linear_section_and_kernel_bound {n : ℕ}
+private theorem exists_linear_section_and_kernel_bound {n : ℕ}
     (U : Submodule (ZMod 2) ((Fin n → ZMod 2) × (Fin n → ZMod 2)))
     [DecidablePred fun p => p ∈ U]
     (A₀ : Finset ((Fin n → ZMod 2) × (Fin n → ZMod 2)))
@@ -469,18 +491,17 @@ theorem exists_linear_section_and_kernel_bound {n : ℕ}
       Submodule.projectionOnto_apply_left hU₁c ⟨p.fst, hp1⟩
     let u := s ⟨p.fst, hp1⟩
     have hu_fst : u.val.fst = p.fst := by
-      have h := DFunLike.congr_fun hs ⟨p.fst, hp1⟩
-      exact congrArg Subtype.val h
+      simpa [u, π₁', π₁] using congrArg Subtype.val (DFunLike.congr_fun hs ⟨p.fst, hp1⟩)
     have hu_snd : u.val.snd = M p.fst := by simp [M, u, hp_proj]
     have hsum : p + u.val = (0, p.snd + M p.fst) := by
-      refine Prod.ext ?_ ?_
-      · simp only [Prod.fst_add, hu_fst]; ext i; exact CharTwo.add_self_eq_zero (p.fst i)
-      · simp only [Prod.snd_add, hu_snd]
+      refine Prod.ext ?_ (by simp only [Prod.snd_add, hu_snd])
+      simp only [Prod.fst_add, hu_fst]
+      exact funext fun i => CharTwo.add_self_eq_zero (p.fst i)
     exact mem_filter.mpr ⟨mem_univ _, hsum ▸ U.add_mem hp u.property⟩
-  · have hcardU : (univ.filter fun p => p ∈ U).card = 2 ^ Module.finrank (ZMod 2) U := by
-      rw [← Fintype.card_subtype]; exact card_submodule_zmod2 (V := U)
-    have hcardU₁ : (univ.filter fun x => x ∈ U₁).card = 2 ^ Module.finrank (ZMod 2) U₁ := by
-      rw [← Fintype.card_subtype]; exact card_submodule_zmod2 (V := U₁)
+  · have hcardU : (univ.filter fun p => p ∈ U).card = 2 ^ Module.finrank (ZMod 2) U :=
+      (Fintype.card_subtype _).symm.trans (card_submodule_zmod2 (V := U))
+    have hcardU₁ : (univ.filter fun x => x ∈ U₁).card = 2 ^ Module.finrank (ZMod 2) U₁ :=
+      (Fintype.card_subtype _).symm.trans (card_submodule_zmod2 (V := U₁))
     have hcardK₀ : K₀.card = 2 ^ Module.finrank (ZMod 2) (LinearMap.ker π₁) := by
       have hbij : K₀.card = Fintype.card (LinearMap.ker π₁) := by
         refine Finset.card_bij
@@ -489,18 +510,16 @@ theorem exists_linear_section_and_kernel_bound {n : ℕ}
           (fun _ _ _ _ h => congrArg (fun z => z.val.val.snd) h)
           (fun z _ => ⟨z.val.val.snd, mem_filter.mpr ⟨mem_univ _, by
             have hz0 : z.val.val.fst = 0 := LinearMap.mem_ker.mp z.property
-            have heq : (0, z.val.val.snd) = z.val.val := Prod.ext hz0.symm rfl
-            rw [heq]; exact z.val.property⟩, by
-            apply Subtype.ext; apply Subtype.ext
-            exact Prod.ext (LinearMap.mem_ker.mp z.property).symm rfl⟩)
-      rw [hbij]; exact card_submodule_zmod2 (V := LinearMap.ker π₁)
+            exact (Prod.ext hz0.symm rfl : (0, z.val.val.snd) = z.val.val) ▸ z.val.property⟩,
+            Subtype.ext (Subtype.ext (Prod.ext (LinearMap.mem_ker.mp z.property).symm rfl))⟩)
+      exact hbij.trans (card_submodule_zmod2 (V := LinearMap.ker π₁))
     have hA₀_le : A₀.card ≤ (univ.filter fun x => x ∈ U₁).card := by
       have hsub : A₀.image Prod.fst ⊆ univ.filter fun x => x ∈ U₁ := fun x hx => by
         rcases mem_image.mp hx with ⟨p, hp, rfl⟩
         exact mem_filter.mpr ⟨mem_univ _, ⟨⟨p, hA₀_sub p hp⟩, rfl⟩⟩
       have hinj : (A₀.image Prod.fst).card = A₀.card :=
         Finset.card_image_of_injOn fun p hp q hq h => hA₀_inj p hp q hq h
-      rw [← hinj]; exact Finset.card_le_card hsub
+      exact hinj ▸ Finset.card_le_card hsub
     have hrn := LinearMap.finrank_range_add_finrank_ker π₁
     calc K₀.card * A₀.card
         ≤ K₀.card * (univ.filter fun x => x ∈ U₁).card := Nat.mul_le_mul_left _ hA₀_le
@@ -511,7 +530,7 @@ theorem exists_linear_section_and_kernel_bound {n : ℕ}
 
 /-- Translating a finite subset of an `𝔽₂`-vector space turns its sumset into its difference set:
 `(g₀ +ᵥ Γ') + (g₀ +ᵥ Γ') = Γ' - Γ'`. -/
-theorem vadd_add_vadd_eq_sub_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+private theorem vadd_add_vadd_eq_sub_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
     [DecidableEq E] (g₀ : E) (Γ' : Finset E) :
     (g₀ +ᵥ Γ') + (g₀ +ᵥ Γ') = Γ' - Γ' := by
   have hself : ∀ z : E, z + z = 0 := fun z => by
@@ -537,11 +556,11 @@ theorem vadd_add_vadd_eq_sub_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2)
 
 /-- Pigeonhole extraction of a dense affine fiber `p.snd = M p.fst + b` from a graph subset `Γ'`
 whose translated `𝔽₂`-span has bounded doubling `K`. -/
-theorem exists_affine_graph_fiber {n : ℕ}
+private theorem exists_affine_graph_fiber {n : ℕ}
     (Γ' : Finset ((Fin n → ZMod 2) × (Fin n → ZMod 2)))
     (hΓ'_ne : Γ'.Nonempty)
     (hΓ'_inj : ∀ p ∈ Γ', ∀ q ∈ Γ', p.fst = q.fst → p = q)
-    {K : ℝ} (hK1 : 1 ≤ K) (hΓ'_dbl : ((Γ' - Γ').card : ℝ) ≤ K * (Γ'.card : ℝ)) :
+    {K : ℝ} (hK0 : 0 < K) (hΓ'_dbl : ((Γ' - Γ').card : ℝ) ≤ K * (Γ'.card : ℝ)) :
     ∃ (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) (b : Fin n → ZMod 2),
       (Γ'.card : ℝ) / (K * (2 : ℝ) ^ Nat.floor (K ^ 4)) ≤
         ((Γ'.filter fun p => p.snd = M p.fst + b).card : ℝ) := by
@@ -554,13 +573,16 @@ theorem exists_affine_graph_fiber {n : ℕ}
       (funext fun i => CharTwo.add_self_eq_zero (g₀.snd i))⟩
   have hA₀_card : A₀.card = Γ'.card := by
     refine Finset.card_bij (fun y _ => y - g₀)
-      (fun y hy => by rcases mem_vadd_finset.mp hy with ⟨x, hx, rfl⟩; simpa [vadd_eq_add] using hx)
+      (fun y hy => by
+        rcases mem_vadd_finset.mp hy with ⟨x, hx, rfl⟩
+        simpa [vadd_eq_add] using hx)
       (fun _ _ _ _ h => sub_left_injective h)
       (fun x hx => ⟨g₀ +ᵥ x, vadd_mem_vadd_finset hx, by simp [vadd_eq_add]⟩)
   have hA₀_dbl : ((A₀ + A₀).card : ℝ) ≤ K * (A₀.card : ℝ) := by
-    rw [vadd_add_vadd_eq_sub_zmod2, hA₀_card]; exact hΓ'_dbl
+    rw [vadd_add_vadd_eq_sub_zmod2, hA₀_card]
+    exact hΓ'_dbl
   let U := Submodule.span (ZMod 2) (A₀ : Set ((Fin n → ZMod 2) × (Fin n → ZMod 2)))
-  have hU_card := card_submodule_span_le_of_doubling A₀ h0A₀ hK1 hA₀_dbl
+  have hU_card := card_submodule_span_le_of_doubling A₀ h0A₀ hA₀_dbl
   have hA₀_inj : ∀ p ∈ A₀, ∀ q ∈ A₀, p.fst = q.fst → p = q := by
     intro p hp q hq hfst
     rcases mem_vadd_finset.mp hp with ⟨x, hx, rfl⟩
@@ -580,13 +602,17 @@ theorem exists_affine_graph_fiber {n : ℕ}
     have hgp : g₀ + p ∈ U := Submodule.subset_span (mem_vadd_finset.mpr ⟨p, hp, rfl⟩)
     refine ⟨(g₀ + p).snd + M (g₀ + p).fst, hK₀_mem _ hgp, mem_filter.mpr ⟨hp, ?_⟩⟩
     simp only [Prod.fst_add, Prod.snd_add, map_add]
-    ext i; simp only [Pi.add_apply]
+    ext i
+    simp only [Pi.add_apply]
     linear_combination -(CharTwo.add_self_eq_zero (M p.fst i) +
       CharTwo.add_self_eq_zero (M g₀.fst i) + CharTwo.add_self_eq_zero (g₀.snd i))
-  have hK₀_ne : K₀.Nonempty := by obtain ⟨v, hv, _⟩ := hcover g₀ hg₀; exact ⟨v, hv⟩
+  have hK₀_ne : K₀.Nonempty := by
+    obtain ⟨v, hv, _⟩ := hcover g₀ hg₀
+    exact ⟨v, hv⟩
   have hsum_fib : (Γ'.card : ℝ) ≤ ∑ v ∈ K₀, ((fiber v).card : ℝ) := by
     have hsub : Γ' ⊆ K₀.biUnion fiber := fun p hp => by
-      obtain ⟨v, hv, hpf⟩ := hcover p hp; exact mem_biUnion.mpr ⟨v, hv, hpf⟩
+      obtain ⟨v, hv, hpf⟩ := hcover p hp
+      exact mem_biUnion.mpr ⟨v, hv, hpf⟩
     exact_mod_cast (Finset.card_le_card hsub).trans Finset.card_biUnion_le
   obtain ⟨v₀, _, hv₀_max⟩ := Finset.exists_max_image K₀ (fun v => (fiber v).card) hK₀_ne
   refine ⟨M, M g₀.fst + g₀.snd + v₀, ?_⟩
@@ -599,12 +625,13 @@ theorem exists_affine_graph_fiber {n : ℕ}
 /-- Step 3 of the `U³` inverse theorem: BSG + Ruzsa's torsion Freiman + linear section +
 pigeonhole produces a linear map `M : 𝔽₂ⁿ →ₗ 𝔽₂ⁿ` and shift `b` with large average derivative
 correlation `𝔼_h ‖f̂_{Δ_h}(M h + b)‖² ≥ u3LinearApproxConst ε`. -/
-theorem exists_linear_deriv_approx_of_u3 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ}
-    (hf : ∀ x, ‖f x‖ ≤ 1) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hu3 : ε ≤ gowersNorm 3 f) :
+private theorem exists_linear_deriv_approx_of_u3 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ}
+    (hf : ∀ x, ‖f x‖ ≤ 1) {ε : ℝ} (hε0 : 0 < ε) (hu3 : ε ≤ gowersNorm 3 f) :
     ∃ (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) (b : Fin n → ZMod 2),
       u3LinearApproxConst ε ≤
         𝔼 h : Fin n → ZMod 2, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (M h + b))‖ ^ 2 := by
   classical
+  have hε1 : ε ≤ 1 := hu3.trans (gowersNorm_le_one_of_norm_le_one 3 hf)
   obtain ⟨H, φ, hH_card, hH_fourier⟩ := exists_large_deriv_fourier_set hf hε0 hu3
   let Γ : Finset ((Fin n → ZMod 2) × (Fin n → ZMod 2)) := H.image fun h => (h, φ h)
   have hΓ_card : Γ.card = H.card :=
@@ -612,17 +639,13 @@ theorem exists_linear_deriv_approx_of_u3 {n : ℕ} {f : (Fin n → ZMod 2) → �
   set ξ : ℝ := ε ^ 40 / 32
   set K : ℝ := 16384 * ξ⁻¹ ^ 4
   have hξ_pos : 0 < ξ := by positivity
-  have hK1 : 1 ≤ K := by
-    have hξ_le : ξ ≤ 1 := by
-      have hpow : ε ^ 40 ≤ 1 := pow_le_one₀ hε0.le hε1
-      dsimp only [ξ]; linarith
-    have hinv4 : 1 ≤ ξ⁻¹ ^ 4 := one_le_pow₀ ((one_le_inv₀ hξ_pos).mpr hξ_le)
-    dsimp only [K]; linarith
+  have hK0 : 0 < K := by positivity
   have hE : ξ * (Γ.card : ℝ) ^ 3 ≤ (Finset.addEnergy Γ Γ : ℝ) := by
     have hsum_lo : (ε ^ 8 / 2) * (H.card : ℝ) ≤
         ∑ h ∈ H, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (φ h))‖ ^ 2 := by
       calc (ε ^ 8 / 2) * (H.card : ℝ) = ∑ _h ∈ H, (ε ^ 8 / 2) := by
-            rw [Finset.sum_const, nsmul_eq_mul]; ring
+            rw [Finset.sum_const, nsmul_eq_mul]
+            ring
         _ ≤ _ := Finset.sum_le_sum hH_fourier
     have h4 := (pow_le_pow_left₀ (by positivity) hsum_lo 4).trans
       (sum_deriv_fourier_pow_four_le_addEnergy hf H φ)
@@ -631,7 +654,8 @@ theorem exists_linear_deriv_approx_of_u3 {n : ℕ} {f : (Fin n → ZMod 2) → �
       rw [hΓ_card]
       calc (2 : ℝ) ^ n * (ξ * (H.card : ℝ) ^ 3)
           = (ε ^ 32 / 16) * ((ε ^ 8 / 2) * (2 : ℝ) ^ n) * (H.card : ℝ) ^ 3 := by
-              dsimp only [ξ]; ring
+              dsimp only [ξ]
+              ring
         _ ≤ (ε ^ 32 / 16) * (H.card : ℝ) * (H.card : ℝ) ^ 3 := by gcongr
         _ = ((ε ^ 8 / 2) * (H.card : ℝ)) ^ 4 := by ring
         _ ≤ (2 : ℝ) ^ n * (Finset.addEnergy Γ Γ : ℝ) := h4
@@ -650,8 +674,9 @@ theorem exists_linear_deriv_approx_of_u3 {n : ℕ} {f : (Fin n → ZMod 2) → �
     intro p hp q hq hfst
     rcases mem_image.mp (hΓ'_sub hp) with ⟨x, _, rfl⟩
     rcases mem_image.mp (hΓ'_sub hq) with ⟨y, _, rfl⟩
-    cases hfst; rfl
-  obtain ⟨M, b, hfib_ge⟩ := exists_affine_graph_fiber Γ' hΓ'_ne hΓ'_inj hK1 hΓ'_dbl
+    cases hfst
+    rfl
+  obtain ⟨M, b, hfib_ge⟩ := exists_affine_graph_fiber Γ' hΓ'_ne hΓ'_inj hK0 hΓ'_dbl
   refine ⟨M, b, ?_⟩
   let fib := Γ'.filter fun p => p.snd = M p.fst + b
   let S : Finset (Fin n → ZMod 2) := fib.image Prod.fst
@@ -678,66 +703,57 @@ theorem exists_linear_deriv_approx_of_u3 {n : ℕ} {f : (Fin n → ZMod 2) → �
   rw [le_div_iff₀ (by positivity)]
   calc u3LinearApproxConst ε * (2 : ℝ) ^ n
       = ((1 / 4) * ξ * ((ε ^ 8 / 2) * (2 : ℝ) ^ n)) / (K * (2 : ℝ) ^ Nat.floor (K ^ 4)) *
-          (ε ^ 8 / 2) := by unfold u3LinearApproxConst; dsimp only [ξ, K]; ring
+          (ε ^ 8 / 2) := by
+          unfold u3LinearApproxConst
+          dsimp only [ξ, K]
+          ring
     _ ≤ ((1 / 4) * ξ * (Γ.card : ℝ)) / (K * (2 : ℝ) ^ Nat.floor (K ^ 4)) * (ε ^ 8 / 2) := by
-        rw [hΓ_card]; gcongr
+        rw [hΓ_card]
+        gcongr
     _ ≤ (Γ'.card : ℝ) / (K * (2 : ℝ) ^ Nat.floor (K ^ 4)) * (ε ^ 8 / 2) := by gcongr
-    _ ≤ (S.card : ℝ) * (ε ^ 8 / 2) := by rw [hS_card]; gcongr
+    _ ≤ (S.card : ℝ) * (ε ^ 8 / 2) := by
+        rw [hS_card]
+        gcongr
     _ ≤ _ := hsum_S
 
 /-! ### Step 4: Symmetry Argument and Rank Bound for `M + Mᵀ` -/
 
-/-- Dot-product transpose `Mᵀ` of an `𝔽₂`-linear map `M : 𝔽₂ⁿ →ₗ 𝔽₂ⁿ`. -/
-@[expose] def linearMapTranspose {n : ℕ}
-    (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) :
-    (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2) where
-  toFun d i := dotProduct (M (Pi.single i 1)) d
-  map_add' d₁ d₂ := funext fun i => dotProduct_add _ d₁ d₂
-  map_smul' c d := funext fun i => by simp [dotProduct_smul]
-
-/-- Adjoint identity `Mᵀ d ⬝ᵥ u = M u ⬝ᵥ d`. -/
-@[simp, scoped grind =]
-theorem dotProduct_linearMapTranspose {n : ℕ}
-    (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) (d u : Fin n → ZMod 2) :
-    dotProduct (linearMapTranspose M d) u = dotProduct (M u) d := by
-  have hu : u = ∑ i : Fin n, u i • Pi.single i (1 : ZMod 2) := by ext k; simp [Pi.single_apply]
-  conv_rhs => rw [hu, map_sum]
-  simp only [linearMapTranspose, LinearMap.coe_mk, AddHom.coe_mk, dotProduct, sum_mul,
-    LinearMap.map_smul, Pi.smul_apply, Finset.sum_apply, smul_eq_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-
-/-- Symmetry kernel `W = ker(M + Mᵀ)` of a linear map `M : 𝔽₂ⁿ →ₗ 𝔽₂ⁿ`. -/
-@[expose] def symKer {n : ℕ} (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) :
+/-- Symmetry kernel `W = ker(M + Mᵀ)` of a linear map `M : 𝔽₂ⁿ →ₗ 𝔽₂ⁿ`, using
+`Cslib.BooleanAnalysis.DicksonBent.dualLinearMap`. -/
+private def symKer {n : ℕ} (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) :
     Submodule (ZMod 2) (Fin n → ZMod 2) :=
-  LinearMap.ker (M + linearMapTranspose M)
+  LinearMap.ker (M + dualLinearMap M)
 
 /-- Membership in `symKer M` is symmetry of `(M d) ⬝ᵥ u` against `(M u) ⬝ᵥ d`. -/
-theorem mem_symKer_iff {n : ℕ} (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2))
+private theorem mem_symKer_iff {n : ℕ} (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2))
     (d : Fin n → ZMod 2) :
     d ∈ symKer M ↔ ∀ u : Fin n → ZMod 2, dotProduct (M d) u = dotProduct (M u) d := by
   rw [symKer, LinearMap.mem_ker, LinearMap.add_apply]
   constructor
   · intro h0 u
     have h := congrArg (fun v => dotProduct v u) h0
-    rw [add_dotProduct, dotProduct_linearMapTranspose, zero_dotProduct] at h
+    rw [add_dotProduct, dotProduct_comm (dualLinearMap M d) u, dotProduct_dualLinearMap,
+      zero_dotProduct] at h
     exact CharTwo.add_eq_zero.mp h
   · intro hsym
     ext i
-    have h := hsym (Pi.single i 1)
-    simp only [Pi.add_apply, Pi.zero_apply, linearMapTranspose, LinearMap.coe_mk, AddHom.coe_mk]
-    have h1 : dotProduct (M d) (Pi.single i 1) = M d i := by simp [dotProduct, Pi.single_apply]
-    rw [h1] at h
-    exact CharTwo.add_eq_zero.mpr h
+    simp only [Pi.add_apply, Pi.zero_apply]
+    have h1 : dotProduct (Pi.single i (1 : ZMod 2)) (M d) = M d i := by
+      simp [dotProduct, Pi.single_apply]
+    have h2 : dotProduct (Pi.single i (1 : ZMod 2)) (dualLinearMap M d) =
+        dualLinearMap M d i := by
+      simp [dotProduct, Pi.single_apply]
+    rw [← h1, ← h2, dotProduct_dualLinearMap, dotProduct_comm (Pi.single i 1)]
+    exact CharTwo.add_eq_zero.mpr (hsym (Pi.single i 1))
 
 /-- Pointwise squared-norm expansion used inside the symmetry argument. -/
-theorem symmetry_argument_pointwise_sq {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
+private theorem symmetry_argument_pointwise_sq {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
     (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) (b x z : Fin n → ZMod 2) :
     ((‖𝔼 h : Fin n → ZMod 2, f (x + h) * f (z + h) *
         zmod2SignC (dotProduct (M h) (x + z + h) + dotProduct b h)‖ ^ 2 : ℝ) : ℂ) =
       𝔼 h₁ : Fin n → ZMod 2, 𝔼 d : Fin n → ZMod 2,
         f (x + h₁) * f (z + h₁) * conj (f (x + h₁ + d)) * conj (f (z + h₁ + d)) *
-          zmod2SignC (dotProduct ((M + linearMapTranspose M) d) h₁ +
+          zmod2SignC (dotProduct ((M + dualLinearMap M) d) h₁ +
             dotProduct (M d) (x + z) + (dotProduct (M d) d + dotProduct b d)) := by
   rw [← Complex.normSq_eq_norm_sq, ← Complex.mul_conj]
   have hconj :
@@ -758,17 +774,18 @@ theorem symmetry_argument_pointwise_sq {n : ℕ} (f : (Fin n → ZMod 2) → ℂ
   have hphase :
       (dotProduct (M h₁) (x + z + h₁) + dotProduct b h₁) +
         (dotProduct (M (h₁ + d)) (x + z + (h₁ + d)) + dotProduct b (h₁ + d)) =
-      dotProduct ((M + linearMapTranspose M) d) h₁ +
+      dotProduct ((M + dualLinearMap M) d) h₁ +
         dotProduct (M d) (x + z) + (dotProduct (M d) d + dotProduct b d) := by
-    simp only [map_add, LinearMap.add_apply, add_dotProduct, dotProduct_add,
-      dotProduct_linearMapTranspose]
+    simp only [map_add, LinearMap.add_apply, add_dotProduct, dotProduct_add]
+    rw [dotProduct_comm (dualLinearMap M d) h₁, dotProduct_dualLinearMap]
     have h2z : (2 : ZMod 2) = 0 := by decide
     linear_combination (dotProduct (M h₁) x + dotProduct (M h₁) z + dotProduct (M h₁) h₁ +
       dotProduct b h₁) * h2z
-  rw [← hphase, zmod2SignC_add]; ring
+  rw [← hphase, zmod2SignC_add]
+  ring
 
 /-- Exact algebraic identity behind the Green–Tao / Samorodnitsky symmetry argument. -/
-theorem symmetry_argument_identity {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
+private theorem symmetry_argument_identity {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
     (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) (b : Fin n → ZMod 2)
     [DecidablePred fun d => d ∈ symKer M] :
     (𝔼 x : Fin n → ZMod 2, 𝔼 z : Fin n → ZMod 2,
@@ -783,7 +800,7 @@ theorem symmetry_argument_identity {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
   let F : (Fin n → ZMod 2) → (Fin n → ZMod 2) → (Fin n → ZMod 2) → (Fin n → ZMod 2) → ℂ :=
     fun x z h₁ d =>
       f (x + h₁) * f (z + h₁) * conj (f (x + h₁ + d)) * conj (f (z + h₁ + d)) *
-        zmod2SignC (dotProduct ((M + linearMapTranspose M) d) h₁ +
+        zmod2SignC (dotProduct ((M + dualLinearMap M) d) h₁ +
           dotProduct (M d) (x + z) + (dotProduct (M d) d + dotProduct b d))
   calc (𝔼 x, 𝔼 z, 𝔼 h₁, 𝔼 d, F x z h₁ d)
       = 𝔼 x, 𝔼 h₁, 𝔼 z, 𝔼 d, F x z h₁ d :=
@@ -794,7 +811,7 @@ theorem symmetry_argument_identity {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
             Finset.expect_congr rfl fun _ _ => by rw [Finset.expect_comm]
     _ = 𝔼 h₁, 𝔼 d, 𝔼 x, 𝔼 z, F x z h₁ d :=
           Finset.expect_congr rfl fun _ _ => by rw [Finset.expect_comm]
-    _ = 𝔼 d, 𝔼 h₁, zmod2SignC (dotProduct ((M + linearMapTranspose M) d) h₁) *
+    _ = 𝔼 d, 𝔼 h₁, zmod2SignC (dotProduct ((M + dualLinearMap M) d) h₁) *
           (zmod2SignC (dotProduct (M d) d + dotProduct b d) *
             conj (fourierCoeff (mulDeriv d f) (zmodPiChar (M d))) ^ 2) := by
         rw [Finset.expect_comm]
@@ -803,12 +820,13 @@ theorem symmetry_argument_identity {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
             (𝔼 x : Fin n → ZMod 2, 𝔼 z : Fin n → ZMod 2, F x z h₁ d) =
             𝔼 x' : Fin n → ZMod 2, 𝔼 z' : Fin n → ZMod 2,
               f x' * f z' * conj (f (x' + d)) * conj (f (z' + d)) *
-                zmod2SignC (dotProduct ((M + linearMapTranspose M) d) h₁ +
+                zmod2SignC (dotProduct ((M + dualLinearMap M) d) h₁ +
                   dotProduct (M d) (x' + z') + (dotProduct (M d) d + dotProduct b d)) := by
           refine Fintype.expect_equiv (Equiv.addRight h₁) _ _ fun x => ?_
           refine Fintype.expect_equiv (Equiv.addRight h₁) _ _ fun z => ?_
-          have hxz : x + h₁ + (z + h₁) = x + z := by
-            ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (h₁ i)
+          have hxz : x + h₁ + (z + h₁) = x + z := funext fun i => by
+            simp only [Pi.add_apply]
+            linear_combination CharTwo.add_self_eq_zero (h₁ i)
           simp only [F, Equiv.coe_addRight, hxz]
         rw [hshift_xz]
         have hconj_fc : conj (fourierCoeff (mulDeriv d f) (zmodPiChar (M d))) =
@@ -816,27 +834,31 @@ theorem symmetry_argument_identity {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
           rw [fourierCoeff_zmod2_eq]
           simp only [Fintype.expect_eq_sum_div_card, map_div₀, map_sum, map_mul, map_natCast,
             mulDeriv_apply, Complex.conj_conj, zmod2SignC_conj]
-          congr 1; refine Finset.sum_congr rfl fun _ _ => by ring
+          exact congrArg (· / _) (Finset.sum_congr rfl fun _ _ => by ring)
         rw [hconj_fc, sq, Finset.expect_mul, Finset.mul_expect, Finset.mul_expect]
         refine Finset.expect_congr rfl fun x' _ => ?_
         rw [Finset.mul_expect, Finset.mul_expect, Finset.mul_expect]
         refine Finset.expect_congr rfl fun z' _ => ?_
-        simp only [dotProduct_add, zmod2SignC_add]; ring
+        simp only [dotProduct_add, zmod2SignC_add]
+        ring
     _ = _ := by
         refine Finset.expect_congr rfl fun d _ => ?_
         rw [← Finset.expect_mul, ← mul_assoc]
-        congr 1; congr 1
-        have horth := expect_zmod2SignC_linComb ((M + linearMapTranspose M) d)
+        refine congrArg (· * _) (congrArg (· * _) ?_)
+        have horth := expect_zmod2SignC_linComb ((M + dualLinearMap M) d)
         have hsum_eq :
-            (𝔼 h₁ : Fin n → ZMod 2, zmod2SignC (dotProduct ((M + linearMapTranspose M) d) h₁)) =
-            𝔼 h₁ : Fin n → ZMod 2, zmod2SignC (∑ j, h₁ j * (M + linearMapTranspose M) d j) :=
-          Finset.expect_congr rfl fun _ _ => by rw [dotProduct_comm]; rfl
+            (𝔼 h₁ : Fin n → ZMod 2, zmod2SignC (dotProduct ((M + dualLinearMap M) d) h₁)) =
+            𝔼 h₁ : Fin n → ZMod 2, zmod2SignC (∑ j, h₁ j * (M + dualLinearMap M) d j) :=
+          Finset.expect_congr rfl fun _ _ => by
+            rw [dotProduct_comm]
+            rfl
         rw [hsum_eq, horth]
-        congr 1; rw [propext_iff, symKer, LinearMap.mem_ker, funext_iff]; rfl
+        refine if_congr ?_ rfl rfl
+        exact funext_iff.symm
 
 /-- Algebraic rewriting of `𝔼_h ‖f̂_{Δ_h}(M h + b)‖²` separating the `(x, z)`-dependent factor
 from the inner `h`-expectation. -/
-theorem expect_fourierCoeff_mulDeriv_rewrite {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
+private theorem expect_fourierCoeff_mulDeriv_rewrite {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
     (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) (b : Fin n → ZMod 2) :
     ((𝔼 h : Fin n → ZMod 2, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (M h + b))‖ ^ 2 : ℝ) : ℂ) =
       𝔼 x : Fin n → ZMod 2, 𝔼 z : Fin n → ZMod 2,
@@ -888,7 +910,8 @@ theorem expect_fourierCoeff_mulDeriv_rewrite {n : ℕ} (f : (Fin n → ZMod 2) �
 /-- Step 4 of the `U³` inverse theorem (symmetry argument): large average correlation with a
 linear map `M h + b` forces `W = symKer M` to satisfy
 `c₁² ≤ (|W| / 2ⁿ) · 𝔼_{d ∈ W} ‖f̂_{Δ_d}(M d)‖²`. -/
-theorem symmetry_argument_rank_bound {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x, ‖f x‖ ≤ 1)
+private theorem symmetry_argument_rank_bound {n : ℕ} {f : (Fin n → ZMod 2) → ℂ}
+    (hf : ∀ x, ‖f x‖ ≤ 1)
     (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) [Fintype (symKer M)] (b : Fin n → ZMod 2)
     {c₁ : ℝ} (hc₁ : 0 ≤ c₁)
     (hcorr : c₁ ≤ 𝔼 h : Fin n → ZMod 2, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (M h + b))‖ ^ 2) :
@@ -963,8 +986,9 @@ theorem symmetry_argument_rank_bound {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} 
 
 /-! ### Step 5: Symmetric-Bilinear Integration, Classicalization, and Global `U³` Inverse -/
 
-/-- Non-classical quarter phase `i ^ |a|` (`0 ↦ 1`, `1 ↦ i`) on `ZMod 2`. -/
-@[expose] def quarterPhase (a : ZMod 2) : ℂ :=
+/-- Non-classical quarter phase `i ^ |a|` (`0 ↦ 1`, `1 ↦ i`) on `ZMod 2`.
+Kept public for downstream quantum worst-case to average-case reductions. -/
+def quarterPhase (a : ZMod 2) : ℂ :=
   if a = 0 then 1 else Complex.I
 
 /-- Unit complex norm of `quarterPhase`. -/
@@ -989,7 +1013,7 @@ theorem quarterPhase_eq_classical (a : ZMod 2) :
 /-- Integrating a symmetric bilinear map on `W = symKer M`: there exist a global quadratic `q₀`
 (`boolAlgDeg q₀ ≤ 2`) and diagonal vector `c` with
 `quadPolarForm q₀ u v = (M u) ⬝ᵥ v + (c ⬝ᵥ u) * (c ⬝ᵥ v)` for all `u, v ∈ W`. -/
-theorem exists_quad_diagonal_lift_on_symKer {n : ℕ}
+private theorem exists_quad_diagonal_lift_on_symKer {n : ℕ}
     (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) :
     ∃ (q₀ : (Fin n → ZMod 2) → ZMod 2) (c : Fin n → ZMod 2),
       boolAlgDeg q₀ ≤ 2 ∧
@@ -1011,7 +1035,9 @@ theorem exists_quad_diagonal_lift_on_symKer {n : ℕ}
   let ℓ : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2 := D.comp pW
   let c : Fin n → ZMod 2 := fun i => ℓ (Pi.single i 1)
   have hc_dot : ∀ x : Fin n → ZMod 2, dotProduct c x = ℓ x := fun x => by
-    have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by ext k; simp [Pi.single_apply]
+    have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
+      ext k
+      simp [Pi.single_apply]
     conv_rhs => rw [hx, map_sum]
     simp [dotProduct, c, mul_comm]
   have hc_diag : ∀ u ∈ W, dotProduct c u = dotProduct (M u) u := fun u hu => by
@@ -1026,36 +1052,14 @@ theorem exists_quad_diagonal_lift_on_symKer {n : ℕ}
       self_zero := fun u hu => by
         have hsq : dotProduct c u * dotProduct c u = dotProduct c u := by
           rcases ZMod.eq_zero_or_one (dotProduct c u) with h | h <;> simp [h]
-        simp only [B']; rw [hsq, hc_diag u hu, CharTwo.add_self_eq_zero] }
+        simp only [B']
+        rw [hsq, hc_diag u hu, CharTwo.add_self_eq_zero] }
   obtain ⟨q₀, hq₀_deg, _, hq₀_pol, _⟩ := exists_quadLift_of_isAltSymBilinOn W hB'
   exact ⟨q₀, c, hq₀_deg, hq₀_pol⟩
 
-/-- `U²` norm fourth-power formula on a finite abelian group:
-`gowersNorm 2 g ^ 4 = 𝔼 d, ‖𝔼 u, mulDeriv d g u‖ ^ 2`. -/
-theorem gowersNorm_two_pow_four_eq_expect_mulDeriv {V : Type*} [AddCommGroup V] [Fintype V]
-    (g : V → ℂ) :
-    gowersNorm 2 g ^ 4 = 𝔼 d : V, ‖𝔼 u : V, mulDeriv d g u‖ ^ 2 := by
-  have h1 : gowersNorm 2 g ^ 4 = ‖gowersNormPow 2 g‖ := by
-    simpa using gowersNorm_pow_two_pow 2 g
-  have hstep : ∀ d : V, gowersNormPow 1 (mulDeriv d g) =
-      ((‖𝔼 u : V, mulDeriv d g u‖ ^ 2 : ℝ) : ℂ) := fun d => by
-    rw [gowersNormPow_eq 1, Fintype.expect_eq_sum_div_card, norm_div, Complex.norm_natCast, div_pow]
-    have hsum : (∑ h : Fin 1 → V, ∑ x : V, iterMulDeriv h (mulDeriv d g) x) =
-        ∑ k : V, ∑ x : V, mulDeriv k (mulDeriv d g) x :=
-      Fintype.sum_equiv (Equiv.funUnique (Fin 1) V) _ _ fun h => by
-        refine Finset.sum_congr rfl fun x _ => ?_
-        simp [iterMulDeriv_succ, iterMulDeriv_zero]
-    rw [hsum, sum_mulDeriv_eq_norm_sq]
-    push_cast; ring
-  rw [h1, gowersNormPow_succ_eq_avg_mulDeriv 1 g]
-  simp_rw [hstep]
-  rw [← Complex.ofReal_sum, ← Complex.ofReal_natCast, ← Complex.ofReal_div,
-    Complex.norm_real, Real.norm_of_nonneg (div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _)
-      (Nat.cast_nonneg _)), Fintype.expect_eq_sum_div_card]
-
 /-- Integrating `g_t(u) = f(t + u) (-1)^{q₀ u} ψ(c · u)` on `W = symKer M` yields average `U²(W)⁴`
 norm at least `𝔼_{d ∈ W} ‖f̂_{Δ_d}(M d)‖²`. -/
-theorem expect_gowersNorm_two_pow_four_ge_symKer {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
+private theorem expect_gowersNorm_two_pow_four_ge_symKer {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
     (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2)) [Fintype (symKer M)]
     (q₀ : (Fin n → ZMod 2) → ZMod 2) (c : Fin n → ZMod 2)
     (hq₀ : ∀ u ∈ symKer M, ∀ v ∈ symKer M,
@@ -1162,7 +1166,7 @@ theorem expect_gowersNorm_two_pow_four_ge_symKer {n : ℕ} (f : (Fin n → ZMod 
 
 /-- Every complex additive character on a subspace `W ≤ 𝔽₂ⁿ` lifts to a global `𝔽₂`-linear
 functional `ℓ : 𝔽₂ⁿ →ₗ 𝔽₂` satisfying `χ u = (-1) ^ ℓ(u)` for all `u ∈ W`. -/
-theorem exists_linearMap_of_addChar_zmod2 {n : ℕ} (W : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem exists_linearMap_of_addChar_zmod2 {n : ℕ} (W : Submodule (ZMod 2) (Fin n → ZMod 2))
     (χ : AddChar W ℂ) :
     ∃ ℓ : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2,
       ∀ u : W, χ u = zmod2SignC (ℓ u.val) := by
@@ -1178,7 +1182,8 @@ theorem exists_linearMap_of_addChar_zmod2 {n : ℕ} (W : Submodule (ZMod 2) (Fin
     rcases hpm u with h | h
     · simp [φ_fun, h]
     · have hne : χ u ≠ 1 := by rw [h]; norm_num
-      rw [show φ_fun u = 1 by simp [φ_fun, hne]]; simp [h]
+      rw [show φ_fun u = 1 by simp [φ_fun, hne]]
+      simp [h]
   let φ : W →ₗ[ZMod 2] ZMod 2 :=
     { toFun := φ_fun
       map_add' := fun u v => zmod2SignC_injective (by
@@ -1192,72 +1197,31 @@ theorem exists_linearMap_of_addChar_zmod2 {n : ℕ} (W : Submodule (ZMod 2) (Fin
   refine ⟨ℓ, fun u => ?_⟩
   simp [ℓ, Submodule.projectionOnto_apply_left hWc u, φ, hφ_eq]
 
-/-- Dot-product orthogonal complement `W^⊥ = {r ∈ 𝔽₂ⁿ | ∀ u ∈ W, r ⬝ᵥ u = 0}` of a subspace
-`W ≤ 𝔽₂ⁿ`. -/
-@[expose] def dotOrth {n : ℕ} (W : Submodule (ZMod 2) (Fin n → ZMod 2)) :
-    Submodule (ZMod 2) (Fin n → ZMod 2) where
-  carrier := {r | ∀ u ∈ W, dotProduct r u = 0}
-  zero_mem' u _ := zero_dotProduct u
-  add_mem' {r₁ r₂} h₁ h₂ u hu := by rw [add_dotProduct, h₁ u hu, h₂ u hu, add_zero]
-  smul_mem' c {r} hr u hu := by rw [smul_dotProduct, hr u hu, smul_zero]
-
-/-- Dimension complement identity `dim W + dim (dotOrth W) = n` over `𝔽₂ⁿ`. -/
-theorem finrank_add_finrank_dotOrth {n : ℕ} (W : Submodule (ZMod 2) (Fin n → ZMod 2)) :
-    Module.finrank (ZMod 2) W + Module.finrank (ZMod 2) (dotOrth W) = n := by
+/-- Indicator formula for a subspace `W ≤ 𝔽₂ⁿ` via averaging characters over
+`Cslib.BitString.orthogonal W`. -/
+private theorem expect_zmod2SignC_orthogonal {n : ℕ} (W : Submodule (ZMod 2) (Fin n → ZMod 2))
+    [Fintype (Cslib.BitString.orthogonal W)] [DecidablePred fun y => y ∈ W] (y : Fin n → ZMod 2) :
+    (𝔼 r : Cslib.BitString.orthogonal W, zmod2SignC (dotProduct r.val y)) =
+      if y ∈ W then (1 : ℂ) else 0 := by
   classical
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  let ev : (Fin n → ZMod 2) →ₗ[ZMod 2] (W →ₗ[ZMod 2] ZMod 2) :=
-    { toFun := fun r =>
-        { toFun := fun u => dotProduct r u.val
-          map_add' := fun u₁ u₂ => dotProduct_add r u₁.val u₂.val
-          map_smul' := fun c u => by simp [dotProduct_smul] }
-      map_add' := fun r₁ r₂ => LinearMap.ext fun u => add_dotProduct r₁ r₂ u.val
-      map_smul' := fun c r => LinearMap.ext fun u => smul_dotProduct c r u.val }
-  have hker : LinearMap.ker ev = dotOrth W := by
-    ext r; simp only [LinearMap.mem_ker, LinearMap.ext_iff, ev, LinearMap.coe_mk,
-      AddHom.coe_mk, LinearMap.zero_apply, Subtype.forall]; rfl
-  have hsurj : Function.Surjective ev := fun ℓ => by
-    obtain ⟨Wc, hWc⟩ := Submodule.exists_isCompl W
-    let ℓ' := ℓ.comp (Submodule.projectionOnto W Wc hWc)
-    refine ⟨fun i => ℓ' (Pi.single i 1), LinearMap.ext fun u => ?_⟩
-    have hu : u.val = ∑ i : Fin n, u.val i • Pi.single i (1 : ZMod 2) := by
-      ext k; simp [Pi.single_apply]
-    have h1 : ℓ' u.val = ℓ u := by simp [ℓ', Submodule.projectionOnto_apply_left hWc u]
-    rw [← h1]; conv_rhs => rw [hu, map_sum]
-    simp [ev, dotProduct, mul_comm]
-  have hrn := LinearMap.finrank_range_add_finrank_ker ev
-  rw [LinearMap.range_eq_top.mpr hsurj, hker, finrank_top,
-    Module.finrank_fintype_fun_eq_card, Fintype.card_fin, Subspace.dual_finrank_eq] at hrn
-  omega
-
-/-- Indicator formula for a subspace `W ≤ 𝔽₂ⁿ` via averaging characters over `dotOrth W`. -/
-theorem expect_zmod2SignC_dotOrth {n : ℕ} (W : Submodule (ZMod 2) (Fin n → ZMod 2))
-    [Fintype (dotOrth W)] [DecidablePred fun y => y ∈ W] (y : Fin n → ZMod 2) :
-    (𝔼 r : dotOrth W, zmod2SignC (dotProduct r.val y)) = if y ∈ W then (1 : ℂ) else 0 := by
-  classical
-  let ψ : dotOrth W →ₗ[ZMod 2] ZMod 2 :=
+  let ψ : Cslib.BitString.orthogonal W →ₗ[ZMod 2] ZMod 2 :=
     { toFun := fun r => dotProduct r.val y
       map_add' := fun r₁ r₂ => add_dotProduct r₁.val r₂.val y
       map_smul' := fun c r => smul_dotProduct c r.val y }
-  rw [show (𝔼 r : dotOrth W, zmod2SignC (dotProduct r.val y)) =
-      𝔼 r : dotOrth W, zmod2SignC (ψ r) from rfl, expect_zmod2SignC_linearMap ψ]
-  congr 1; rw [propext_iff]
-  constructor
-  · intro hψ
-    have hW_le : W ≤ dotOrth (dotOrth W) := fun u hu r hr => by
-      rw [dotProduct_comm]; exact hr u hu
-    have hdim1 := finrank_add_finrank_dotOrth W
-    have hdim2 := finrank_add_finrank_dotOrth (dotOrth W)
-    have hWeq : W = dotOrth (dotOrth W) :=
-      Submodule.eq_of_le_of_finrank_le hW_le (by omega)
-    rw [hWeq]
-    intro r hr
-    rw [dotProduct_comm]
-    exact DFunLike.congr_fun hψ ⟨r, hr⟩
-  · intro hyW; exact LinearMap.ext fun r => r.property y hyW
+  rw [show (𝔼 r : Cslib.BitString.orthogonal W, zmod2SignC (dotProduct r.val y)) =
+      𝔼 r : Cslib.BitString.orthogonal W, zmod2SignC (ψ r) from rfl,
+    expect_zmod2SignC_linearMap ψ]
+  refine if_congr ⟨fun hψ => ?_, fun hyW => ?_⟩ rfl rfl
+  · rw [← Cslib.BitString.orthogonal_orthogonal W, Cslib.BitString.mem_orthogonal]
+    exact fun r hr => DFunLike.congr_fun hψ ⟨r, hr⟩
+  · exact LinearMap.ext fun r => by
+      change dotProduct r.val y = 0
+      rw [dotProduct_comm]
+      exact (Cslib.BitString.mem_orthogonal.mp r.property) y hyW
 
 /-- Extending a quadratic correlation from a coset `t₀ + W` of a subspace `W ≤ 𝔽₂ⁿ` to the whole
-space `𝔽₂ⁿ` by averaging over the orthogonal complement `W^⊥`. -/
+space `𝔽₂ⁿ` by averaging over `Cslib.BitString.orthogonal W`. -/
 theorem extend_quad_corr_from_coset {n : ℕ} (W : Submodule (ZMod 2) (Fin n → ZMod 2)) [Fintype W]
     (f : (Fin n → ZMod 2) → ℂ) (t₀ : Fin n → ZMod 2)
     {q₁ : (Fin n → ZMod 2) → ZMod 2} (hq₁ : boolAlgDeg q₁ ≤ 2) {δ : ℝ}
@@ -1267,22 +1231,26 @@ theorem extend_quad_corr_from_coset {n : ℕ} (W : Submodule (ZMod 2) (Fin n →
         ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x)‖ := by
   classical
   let q₂ : (Fin n → ZMod 2) → ZMod 2 := fun x => q₁ (x + t₀)
+  have hcancel : ∀ v : Fin n → ZMod 2, t₀ + v + t₀ = v := fun v => funext fun i => by
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (t₀ i)
   have havg :
-      𝔼 r : dotOrth W, zmod2SignC (dotProduct r.val t₀) *
+      𝔼 r : Cslib.BitString.orthogonal W, zmod2SignC (dotProduct r.val t₀) *
         (𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q₂ x + dotProduct r.val x)) =
       (((Fintype.card W : ℝ) / (2 : ℝ) ^ n : ℝ) : ℂ) *
         𝔼 u : W, f (t₀ + u.val) * zmod2SignC (q₁ u.val) := by
     simp_rw [Finset.mul_expect]
     rw [Finset.expect_comm]
     have hpt : ∀ x : Fin n → ZMod 2,
-        (𝔼 r : dotOrth W, zmod2SignC (dotProduct r.val t₀) *
+        (𝔼 r : Cslib.BitString.orthogonal W, zmod2SignC (dotProduct r.val t₀) *
           (f x * zmod2SignC (q₂ x + dotProduct r.val x))) =
         if x + t₀ ∈ W then f x * zmod2SignC (q₂ x) else 0 := fun x => by
-      have h1 : ∀ r : dotOrth W, zmod2SignC (dotProduct r.val t₀) *
+      have h1 : ∀ r : Cslib.BitString.orthogonal W, zmod2SignC (dotProduct r.val t₀) *
           (f x * zmod2SignC (q₂ x + dotProduct r.val x)) =
           (f x * zmod2SignC (q₂ x)) * zmod2SignC (dotProduct r.val (x + t₀)) := fun r => by
-        simp only [dotProduct_add, zmod2SignC_add]; ring
-      simp_rw [h1, ← Finset.mul_expect, expect_zmod2SignC_dotOrth]
+        simp only [dotProduct_add, zmod2SignC_add]
+        ring
+      simp_rw [h1, ← Finset.mul_expect, expect_zmod2SignC_orthogonal]
       split_ifs <;> simp
     simp_rw [hpt, Fintype.expect_eq_sum_div_card]
     have hsum_eq : (∑ x : Fin n → ZMod 2, if x + t₀ ∈ W then f x * zmod2SignC (q₂ x) else 0) =
@@ -1291,22 +1259,20 @@ theorem extend_quad_corr_from_coset {n : ℕ} (W : Submodule (ZMod 2) (Fin n →
       refine Finset.sum_bij (fun x hx => ⟨x + t₀, (mem_filter.mp hx).right⟩)
         (fun _ _ => mem_univ _)
         (fun x₁ _ x₂ _ h => add_right_cancel (congrArg Subtype.val h))
-        (fun u _ => ⟨t₀ + u.val, mem_filter.mpr ⟨mem_univ _, by
-          have h1 : t₀ + u.val + t₀ = u.val := by
-            ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (t₀ i)
-          rw [h1]; exact u.property⟩, by
-          apply Subtype.ext; ext i; simp only [Pi.add_apply]
-          linear_combination CharTwo.add_self_eq_zero (t₀ i)⟩)
+        (fun u _ => ⟨t₀ + u.val, mem_filter.mpr ⟨mem_univ _, (hcancel u.val).symm ▸ u.property⟩,
+          Subtype.ext (hcancel u.val)⟩)
         (fun x _ => by
           have h1 : t₀ + (x + t₀) = x := by
-            ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (t₀ i)
+            rw [← add_assoc]
+            exact hcancel x
           simp [q₂, h1])
     rw [hsum_eq, Fintype.card_fun, Fintype.card_fin, ZMod.card]
     push_cast
     rw [← Finset.mul_sum, mul_div_assoc, div_mul_div_comm, mul_comm ((2 : ℂ) ^ n),
       mul_div_mul_left _ _ ((Nat.cast_ne_zero (R := ℂ)).mpr Fintype.card_ne_zero)]
   have hle_avg : ((Fintype.card W : ℝ) / (2 : ℝ) ^ n) * δ ≤
-      𝔼 r : dotOrth W, ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q₂ x + dotProduct r.val x)‖ := by
+      𝔼 r : Cslib.BitString.orthogonal W,
+        ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q₂ x + dotProduct r.val x)‖ := by
     calc ((Fintype.card W : ℝ) / (2 : ℝ) ^ n) * δ
         ≤ ((Fintype.card W : ℝ) / (2 : ℝ) ^ n) *
             ‖𝔼 u : W, f (t₀ + u.val) * zmod2SignC (q₁ u.val)‖ :=
@@ -1314,27 +1280,29 @@ theorem extend_quad_corr_from_coset {n : ℕ} (W : Submodule (ZMod 2) (Fin n →
       _ = ‖(((Fintype.card W : ℝ) / (2 : ℝ) ^ n : ℝ) : ℂ) *
             𝔼 u : W, f (t₀ + u.val) * zmod2SignC (q₁ u.val)‖ := by
           rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (by positivity)]
-      _ = ‖𝔼 r : dotOrth W, zmod2SignC (dotProduct r.val t₀) *
+      _ = ‖𝔼 r : Cslib.BitString.orthogonal W, zmod2SignC (dotProduct r.val t₀) *
             (𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q₂ x + dotProduct r.val x))‖ := by
           rw [← havg]
-      _ ≤ 𝔼 r : dotOrth W, ‖zmod2SignC (dotProduct r.val t₀) *
+      _ ≤ 𝔼 r : Cslib.BitString.orthogonal W, ‖zmod2SignC (dotProduct r.val t₀) *
             (𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q₂ x + dotProduct r.val x))‖ :=
           RCLike.norm_expect_le (K := ℝ)
       _ = _ := Finset.expect_congr rfl fun r _ => by rw [norm_mul, norm_zmod2SignC, one_mul]
-  obtain ⟨r₀, _, hr₀_max⟩ := Finset.exists_max_image (univ : Finset (dotOrth W))
+  obtain ⟨r₀, _, hr₀_max⟩ := Finset.exists_max_image (univ : Finset (Cslib.BitString.orthogonal W))
     (fun r => ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q₂ x + dotProduct r.val x)‖) univ_nonempty
   refine ⟨fun x => q₂ x + dotProduct r₀.val x, ?_, ?_⟩
   · refine (boolAlgDeg_add_le _ _).trans (max_le ((boolAlgDeg_translate_le q₁ t₀).trans hq₁) ?_)
     have hdot : (fun x => dotProduct r₀.val x) = fun x => dotProduct x r₀.val :=
       funext fun x => dotProduct_comm r₀.val x
     change boolAlgDeg (fun x => dotProduct r₀.val x) ≤ 2
-    rw [hdot]; exact (boolAlgDeg_dotProduct_le_one r₀.val).trans (by decide)
+    rw [hdot]
+    exact (boolAlgDeg_dotProduct_le_one r₀.val).trans (by decide)
   · exact hle_avg.trans ((Finset.expect_le_expect fun r hr => hr₀_max r hr).trans_eq
       (Finset.expect_const Finset.univ_nonempty _))
 
-/-- Explicit `n`-independent correlation lower bound for the unconditional global `U³` inverse
-theorem over `𝔽₂ⁿ`. -/
-@[expose] noncomputable def u3InverseBound (ε : ℝ) : ℝ :=
+/-- Explicit `n`-independent exponential correlation lower bound `2^{-Ω(ε^{-640})}` for the
+unconditional global `U³` inverse theorem over `𝔽₂ⁿ` (derived via Ruzsa's torsion Freiman
+theorem rather than Tulsiani–Wolf's polynomial bound). -/
+noncomputable def u3InverseBound (ε : ℝ) : ℝ :=
   (u3LinearApproxConst ε) ^ 3 / 2
 
 /-- Positivity of `u3InverseBound ε` for `ε > 0`. -/
@@ -1343,18 +1311,18 @@ theorem u3InverseBound_pos {ε : ℝ} (hε : 0 < ε) : 0 < u3InverseBound ε := 
   have hc := u3LinearApproxConst_pos hε
   positivity
 
-/-- **Unconditional Global `U³` Inverse Theorem over `𝔽₂ⁿ`** (Samorodnitsky 2007 / Green–Tao
-2008): every `1`-bounded function `f : 𝔽₂ⁿ → ℂ` with `‖f‖_{U³} ≥ ε` (`0 < ε ≤ 1`) correlates
-with a classical quadratic phase `(-1) ^ q(x)` (`boolAlgDeg q ≤ 2`) by at least
-`u3InverseBound ε > 0`, independently of `n`. -/
+/-- **Unconditional Global `U³` Inverse Theorem over `𝔽₂ⁿ` (exponential Ruzsa bound)**
+(Samorodnitsky 2007 / Green–Tao 2008): every `1`-bounded function `f : 𝔽₂ⁿ → ℂ` with
+`‖f‖_{U³} ≥ ε` (`0 < ε`) correlates with a classical quadratic phase `(-1) ^ q(x)`
+(`boolAlgDeg q ≤ 2`) by at least `u3InverseBound ε = 2^{-Ω(ε^{-640})} > 0`, independently of `n`. -/
 theorem u3_inverse_f2 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x, ‖f x‖ ≤ 1)
-    {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hu3 : ε ≤ gowersNorm 3 f) :
+    {ε : ℝ} (hε0 : 0 < ε) (hu3 : ε ≤ gowersNorm 3 f) :
     ∃ q : (Fin n → ZMod 2) → ZMod 2, boolAlgDeg q ≤ 2 ∧
       u3InverseBound ε ≤ ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x)‖ := by
   classical
   set c₁ : ℝ := u3LinearApproxConst ε
   have hc₁_pos : 0 < c₁ := u3LinearApproxConst_pos hε0
-  obtain ⟨M, b, hcorrM⟩ := exists_linear_deriv_approx_of_u3 hf hε0 hε1 hu3
+  obtain ⟨M, b, hcorrM⟩ := exists_linear_deriv_approx_of_u3 hf hε0 hu3
   have hsym := symmetry_argument_rank_bound hf M b hc₁_pos.le hcorrM
   set W := symKer M
   set pW : ℝ := (Fintype.card W : ℝ) / (2 : ℝ) ^ n
@@ -1382,7 +1350,8 @@ theorem u3_inverse_f2 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x, �
   have hL2 : 𝔼 u : W, ‖g t₀ u‖ ^ 2 ≤ 1 := by
     calc _ ≤ 𝔼 _u : W, (1 : ℝ) := Finset.expect_le_expect fun u _ => by
           have hg1 : ‖g t₀ u‖ ≤ 1 := by
-            simp only [g, norm_mul, norm_zmod2SignC, norm_quarterPhase, mul_one]; exact hf _
+            simp only [g, norm_mul, norm_zmod2SignC, norm_quarterPhase, mul_one]
+            exact hf _
           nlinarith [norm_nonneg (g t₀ u)]
       _ = 1 := by simp
   have hfc_ge : c₁ ≤ ‖fourierCoeff (g t₀) χ‖ := by
@@ -1397,19 +1366,25 @@ theorem u3_inverse_f2 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x, �
     rw [fourierCoeff_apply]
     simp only [S0, S1, Finset.mul_expect, ← Finset.expect_add_distrib]
     refine Finset.expect_congr rfl fun u _ => ?_
-    simp only [g, hℓ u, zmod2SignC_conj, quarterPhase_eq_classical, zmod2SignC_add]; ring
+    simp only [g, hℓ u, zmod2SignC_conj, quarterPhase_eq_classical, zmod2SignC_add]
+    ring
   have hcoeff_le1 : ‖(1 + Complex.I) / 2‖ ≤ 1 ∧ ‖(1 - Complex.I) / 2‖ ≤ 1 := by
     constructor <;> (
       rw [norm_div, Complex.norm_ofNat, div_le_one (by positivity)]
       have hsq : ‖(1 + Complex.I : ℂ)‖ ^ 2 = 2 := by
-        rw [← Complex.normSq_eq_norm_sq]; simp [Complex.normSq_apply]; norm_num
+        rw [← Complex.normSq_eq_norm_sq]
+        simp [Complex.normSq_apply]
+        norm_num
       have hsq' : ‖(1 - Complex.I : ℂ)‖ ^ 2 = 2 := by
-        rw [← Complex.normSq_eq_norm_sq]; simp [Complex.normSq_apply]; norm_num
+        rw [← Complex.normSq_eq_norm_sq]
+        simp [Complex.normSq_apply]
+        norm_num
       nlinarith [norm_nonneg (1 + Complex.I), norm_nonneg (1 - Complex.I)])
   have hsum_norm : c₁ ≤ ‖S0‖ + ‖S1‖ := by
     calc c₁ ≤ ‖fourierCoeff (g t₀) χ‖ := hfc_ge
       _ ≤ ‖((1 + Complex.I) / 2) * S0‖ + ‖((1 - Complex.I) / 2) * S1‖ := by
-          rw [hsplit]; exact norm_add_le _ _
+          rw [hsplit]
+          exact norm_add_le _ _
       _ = ‖(1 + Complex.I) / 2‖ * ‖S0‖ + ‖(1 - Complex.I) / 2‖ * ‖S1‖ := by rw [norm_mul, norm_mul]
       _ ≤ 1 * ‖S0‖ + 1 * ‖S1‖ := add_le_add
           (mul_le_mul_of_nonneg_right hcoeff_le1.left (norm_nonneg _))
@@ -1423,7 +1398,8 @@ theorem u3_inverse_f2 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x, �
       have hdot : (fun x => dotProduct c x) = fun x => dotProduct x c :=
         funext fun x => dotProduct_comm c x
       change boolAlgDeg (fun x => dotProduct c x) ≤ 2
-      rw [hdot]; exact (boolAlgDeg_dotProduct_le_one c).trans (by decide)))
+      rw [hdot]
+      exact (boolAlgDeg_dotProduct_le_one c).trans (by decide)))
   have hex_q1 : ∃ q₁ : (Fin n → ZMod 2) → ZMod 2, boolAlgDeg q₁ ≤ 2 ∧
       c₁ / 2 ≤ ‖𝔼 u : W, f (t₀ + u.val) * zmod2SignC (q₁ u.val)‖ := by
     by_cases h0 : c₁ / 2 ≤ ‖S0‖
@@ -1433,18 +1409,19 @@ theorem u3_inverse_f2 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x, �
   obtain ⟨q, hq_deg, hq_corr⟩ := extend_quad_corr_from_coset W f t₀ hq₁_deg hq₁_corr
   refine ⟨q, hq_deg, ?_⟩
   have hbound : u3InverseBound ε ≤ pW * (c₁ / 2) := by
-    unfold u3InverseBound; dsimp only [c₁]
+    unfold u3InverseBound
+    dsimp only [c₁]
     nlinarith [hpW_ge, hc₁_pos]
   exact hbound.trans hq_corr
 
-/-- **Unconditional `U³` Inverse Theorem on any affine subspace `t + V ⊆ 𝔽₂ⁿ`**:
-if `f : 𝔽₂ⁿ → ℂ` is `1`-bounded on `t + V` and the restricted function `v ↦ f (t + v)` on `V`
-satisfies `‖f|_{t+V}‖_{U³(V)} ≥ ε` (`0 < ε ≤ 1`), then there exists a global quadratic polynomial
-`q : 𝔽₂ⁿ → 𝔽₂` (`boolAlgDeg q ≤ 2`) with
+/-- **Unconditional `U³` Inverse Theorem on any affine subspace `t + V ⊆ 𝔽₂ⁿ` (exponential Ruzsa
+bound)**: if `f : 𝔽₂ⁿ → ℂ` is `1`-bounded on `t + V` and the restricted function `v ↦ f (t + v)`
+on `V` satisfies `‖f|_{t+V}‖_{U³(V)} ≥ ε` (`0 < ε`), then there exists a global quadratic
+polynomial `q : 𝔽₂ⁿ → 𝔽₂` (`boolAlgDeg q ≤ 2`) with
 `u3InverseBound ε ≤ ‖𝔼_{v ∈ V} f(t + v) (-1)^{q(t + v)}‖`. -/
 theorem u3_inverse_affineSubspace {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2)) [Fintype V]
     (t : Fin n → ZMod 2) {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ v : V, ‖f (t + v.val)‖ ≤ 1)
-    {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1)
+    {ε : ℝ} (hε0 : 0 < ε)
     (hu3 : ε ≤ gowersNorm 3 (fun v : V => f (t + v.val))) :
     ∃ q : (Fin n → ZMod 2) → ZMod 2, boolAlgDeg q ≤ 2 ∧
       u3InverseBound ε ≤ ‖𝔼 v : V, f (t + v.val) * zmod2SignC (q (t + v.val))‖ := by
@@ -1457,10 +1434,12 @@ theorem u3_inverse_affineSubspace {n : ℕ} (V : Submodule (ZMod 2) (Fin n → Z
   have hf' : ∀ y, ‖f' y‖ ≤ 1 := fun y => hf (e y)
   have hu3_eq : gowersNorm 3 f' = gowersNorm 3 (fun v : V => f (t + v.val)) := by
     rw [gowersNorm_eq, gowersNorm_eq]
-    congr 1; congr 1
+    congr 1
+    congr 1
     rw [gowersNormPow_eq, gowersNormPow_eq]
     have hcard : Fintype.card (Fin k → ZMod 2) = Fintype.card V := Fintype.card_congr e.toEquiv
-    rw [hcard]; congr 1
+    rw [hcard]
+    congr 1
     refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin 3)) e.toEquiv) _ _ fun h => ?_
     refine Fintype.sum_equiv e.toEquiv _ _ fun x => ?_
     have hiter : ∀ (m : ℕ) (hs : Fin m → (Fin k → ZMod 2)) (y : Fin k → ZMod 2),
@@ -1468,14 +1447,16 @@ theorem u3_inverse_affineSubspace {n : ℕ} (V : Submodule (ZMod 2) (Fin n → Z
           iterMulDeriv (fun i => e (hs i)) (fun v : V => f (t + v.val)) (e y) := by
       intro m
       induction m with
-      | zero => intro _ y; simp [iterMulDeriv_zero, f']
+      | zero =>
+        intro _ y
+        simp [iterMulDeriv_zero, f']
       | succ m ih =>
         intro hs y
         rw [iterMulDeriv_succ, iterMulDeriv_succ, mulDeriv_apply, mulDeriv_apply, ← map_add]
         exact congrArg₂ (· * conj ·) (ih (fun i => hs i.succ) (y + hs 0))
           (ih (fun i => hs i.succ) y)
     exact hiter 3 h x
-  obtain ⟨q', hq'_deg, hq'_corr⟩ := u3_inverse_f2 hf' hε0 hε1 (hu3_eq.symm ▸ hu3)
+  obtain ⟨q', hq'_deg, hq'_corr⟩ := u3_inverse_f2 hf' hε0 (hu3_eq.symm ▸ hu3)
   obtain ⟨Vc, hVc⟩ := Submodule.exists_isCompl V
   let pV : (Fin n → ZMod 2) →ₗ[ZMod 2] V := Submodule.projectionOnto V Vc hVc
   let L : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2) := e.symm.toLinearMap.comp pV
@@ -1487,7 +1468,9 @@ theorem u3_inverse_affineSubspace {n : ℕ} (V : Submodule (ZMod 2) (Fin n → Z
   have hLy : L (t + (e y).val) + L t = y := by
     have h1 : L (t + (e y).val) + L t = L (e y).val := by
       rw [map_add]
-      ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (L t i)
+      ext i
+      simp only [Pi.add_apply]
+      linear_combination CharTwo.add_self_eq_zero (L t i)
     rw [h1]
     dsimp only [L, pV]
     rw [LinearMap.comp_apply, Submodule.projectionOnto_apply_left hVc (e y)]

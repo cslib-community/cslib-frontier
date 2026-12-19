@@ -16,6 +16,7 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
+import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
 import Mathlib.Tactic.Linarith
@@ -76,8 +77,7 @@ open scoped BigOperators ComplexConjugate Pointwise
 /-! ### Bridge between `Cslib.Fourier.zmodPiChar` and `zmod2SignC` -/
 
 /-- On `ZMod 2`, Mathlib's `ZMod.stdAddChar` agrees with `zmod2SignC`. -/
-@[simp, scoped grind =]
-theorem stdAddChar_zmod2 (a : ZMod 2) : ZMod.stdAddChar a = zmod2SignC a := by
+private theorem stdAddChar_zmod2 (a : ZMod 2) : ZMod.stdAddChar a = zmod2SignC a := by
   rcases ZMod.eq_zero_or_one a with rfl | rfl
   · simp [AddChar.map_zero_eq_one]
   · simp only [zmod2SignC_one]
@@ -95,79 +95,65 @@ theorem zmodPiChar_zmod2_apply {n : ℕ} (α x : Fin n → ZMod 2) :
   rw [zmodPiChar_apply, stdAddChar_zmod2]
   rfl
 
-/-- `zmodPiChar` on `𝔽₂ⁿ` is real-valued, hence fixed by conjugation. -/
-@[scoped grind =]
-theorem zmodPiChar_zmod2_conj {n : ℕ} (α x : Fin n → ZMod 2) :
-    conj (zmodPiChar α x) = zmodPiChar α x := by
-  simp
-
 /-- Fourier coefficient on `𝔽₂ⁿ` written explicitly with `zmod2SignC`. -/
 theorem fourierCoeff_zmod2_eq {n : ℕ} (f : (Fin n → ZMod 2) → ℂ) (α : Fin n → ZMod 2) :
     fourierCoeff f (zmodPiChar α) = 𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (dotProduct α x) := by
   simp [fourierCoeff_apply]
-
-/-- Parseval identity on `𝔽₂ⁿ` indexed by frequency vectors `α : Fin n → ZMod 2`. -/
-theorem sum_norm_sq_fourierCoeff_zmod2 {n : ℕ} (f : (Fin n → ZMod 2) → ℂ) :
-    ∑ α : Fin n → ZMod 2, ‖fourierCoeff f (zmodPiChar α)‖ ^ 2 =
-      𝔼 x : Fin n → ZMod 2, ‖f x‖ ^ 2 := by
-  rw [← sum_norm_sq_fourierCoeff f]
-  exact Fintype.sum_equiv zmodPiChar.toEquiv _ _ fun _ => rfl
 
 /-- Injectivity of `zmod2SignC` on `ZMod 2`. -/
 theorem zmod2SignC_injective : Function.Injective zmod2SignC := by
   intro a b h
   rcases ZMod.eq_zero_or_one a with rfl | rfl <;> rcases ZMod.eq_zero_or_one b with rfl | rfl
   · rfl
-  · simp only [zmod2SignC_zero, zmod2SignC_one] at h; norm_num at h
-  · simp only [zmod2SignC_zero, zmod2SignC_one] at h; norm_num at h
+  · simp only [zmod2SignC_zero, zmod2SignC_one] at h
+    norm_num at h
+  · simp only [zmod2SignC_zero, zmod2SignC_one] at h
+    norm_num at h
   · rfl
 
 /-! ### Robust Linear Bogolyubov Lemma (Lemma 5.6 / `lem:rob_Bog` of TR26-360) -/
 
 /-- Number of 4-tuples `(x₀, x₁, x₂, x₃) ∈ A⁴` summing to `u ∈ 𝔽₂ⁿ`. -/
-@[expose] def fourSumCount {n : ℕ} (A : Finset (Fin n → ZMod 2)) (u : Fin n → ZMod 2) : ℕ :=
+def fourSumCount {n : ℕ} (A : Finset (Fin n → ZMod 2)) (u : Fin n → ZMod 2) : ℕ :=
   (univ.filter fun t : Fin 4 → (Fin n → ZMod 2) =>
     (∀ i, t i ∈ A) ∧ t 0 + t 1 + t 2 + t 3 = u).card
 
-/-- Orthogonal annihilator subspace `{u ∈ 𝔽₂ⁿ | ∀ r ∈ R, u ⬝ᵥ r = 0}` of a finite set `R`. -/
-@[expose] def annihilatorSubmodule {n : ℕ} (R : Finset (Fin n → ZMod 2)) :
-    Submodule (ZMod 2) (Fin n → ZMod 2) where
-  carrier := {u | ∀ r ∈ R, dotProduct u r = 0}
-  zero_mem' r _ := zero_dotProduct r
-  add_mem' {u₁ u₂} h₁ h₂ r hr := by rw [add_dotProduct, h₁ r hr, h₂ r hr, add_zero]
-  smul_mem' c {u} hu r hr := by rw [smul_dotProduct, hu r hr, smul_zero]
+/-- Orthogonal annihilator subspace `{u ∈ 𝔽₂ⁿ | ∀ r ∈ R, u ⬝ᵥ r = 0}` of a finite set `R`,
+defined via `Cslib.BitString.orthogonal`. -/
+def annihilatorSubmodule {n : ℕ} (R : Finset (Fin n → ZMod 2)) :
+    Submodule (ZMod 2) (Fin n → ZMod 2) :=
+  Cslib.BitString.orthogonal (Submodule.span (ZMod 2) (R : Set (Fin n → ZMod 2)))
 
 /-- Membership characterization for `annihilatorSubmodule`. -/
 @[simp, scoped grind =]
 theorem mem_annihilatorSubmodule {n : ℕ} {R : Finset (Fin n → ZMod 2)} {u : Fin n → ZMod 2} :
-    u ∈ annihilatorSubmodule R ↔ ∀ r ∈ R, dotProduct u r = 0 :=
-  Iff.rfl
+    u ∈ annihilatorSubmodule R ↔ ∀ r ∈ R, dotProduct u r = 0 := by
+  simp only [annihilatorSubmodule, Cslib.BitString.mem_orthogonal]
+  refine ⟨fun h r hr => by rw [dotProduct_comm]; exact h r (Submodule.subset_span hr),
+    fun h x hx => ?_⟩
+  rw [Submodule.mem_span_finset] at hx
+  obtain ⟨f, _, rfl⟩ := hx
+  rw [sum_dotProduct]
+  refine Finset.sum_eq_zero fun r hr => ?_
+  rw [smul_dotProduct, dotProduct_comm, h r hr, smul_zero]
 
 /-- Dimension lower bound for an annihilator subspace:
 `n ≤ finrank (annihilatorSubmodule R) + |R|`. -/
-theorem finrank_annihilatorSubmodule_add_card_ge {n : ℕ} (R : Finset (Fin n → ZMod 2)) :
+private theorem finrank_annihilatorSubmodule_add_card_ge {n : ℕ} (R : Finset (Fin n → ZMod 2)) :
     n ≤ Module.finrank (ZMod 2) (annihilatorSubmodule R) + R.card := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  let φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (R → ZMod 2) :=
-    { toFun := fun u r => dotProduct u r.val
-      map_add' := fun u₁ u₂ => funext fun r => add_dotProduct u₁ u₂ r.val
-      map_smul' := fun c u => funext fun r => smul_dotProduct c u r.val }
-  have hker : LinearMap.ker φ = annihilatorSubmodule R := by
-    ext u
-    simp only [LinearMap.mem_ker, funext_iff, Pi.zero_apply, mem_annihilatorSubmodule,
-      Subtype.forall]
-    rfl
-  have hrn := LinearMap.finrank_range_add_finrank_ker φ
-  have hrange : Module.finrank (ZMod 2) (LinearMap.range φ) ≤ R.card := by
-    calc Module.finrank (ZMod 2) (LinearMap.range φ)
-        ≤ Module.finrank (ZMod 2) (R → ZMod 2) := Submodule.finrank_le _
-      _ = Fintype.card R := Module.finrank_fintype_fun_eq_card (ZMod 2)
-      _ = R.card := Fintype.card_coe R
-  rw [hker, Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hrn
+  have horth := Cslib.BitString.finrank_orthogonal_add_finrank
+    (Submodule.span (ZMod 2) (R : Set (Fin n → ZMod 2)))
+  have hspan : Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (R : Set (Fin n → ZMod 2))) ≤
+      R.card := by
+    simpa using finrank_span_le_card (R := ZMod 2) (R : Set (Fin n → ZMod 2))
+  rw [Fintype.card_fin] at horth
+  change n ≤ Module.finrank (ZMod 2)
+    (Cslib.BitString.orthogonal (Submodule.span (ZMod 2) (R : Set (Fin n → ZMod 2)))) + R.card
   omega
 
 /-- Fourth power of a Fourier coefficient of `indicatorC A` expanded as a 4-tuple expectation. -/
-theorem fourierCoeff_indicator_pow_four_eq_expect {n : ℕ} (A : Finset (Fin n → ZMod 2))
+private theorem fourierCoeff_indicator_pow_four_eq_expect {n : ℕ} (A : Finset (Fin n → ZMod 2))
     (r : Fin n → ZMod 2) :
     fourierCoeff (indicatorC A) (zmodPiChar r) ^ 4 =
       𝔼 t : Fin 4 → (Fin n → ZMod 2),
@@ -189,7 +175,7 @@ theorem fourierCoeff_indicator_pow_four_eq_expect {n : ℕ} (A : Finset (Fin n �
 
 /-- Fourier expansion of the 4-fold sumset representation count over `𝔽₂ⁿ`:
 `fourSumCount A u / 2 ^ (3 n) = ∑ r, (f̂_A(r))⁴ (-1) ^ (r ⬝ᵥ u)`. -/
-theorem fourSumCount_div_eq_sum_fourier_pow_four {n : ℕ} (A : Finset (Fin n → ZMod 2))
+private theorem fourSumCount_div_eq_sum_fourier_pow_four {n : ℕ} (A : Finset (Fin n → ZMod 2))
     (u : Fin n → ZMod 2) :
     ((fourSumCount A u : ℝ) / ((2 : ℝ) ^ (3 * n)) : ℂ) =
       ∑ r : Fin n → ZMod 2,
@@ -207,7 +193,8 @@ theorem fourSumCount_div_eq_sum_fourier_pow_four {n : ℕ} (A : Finset (Fin n �
           zmod2SignC (dotProduct r (t 0 + t 1 + t 2 + t 3)) * zmod2SignC (dotProduct r u) =
         (∏ i : Fin 4, indicatorC A (t i)) *
           zmod2SignC (∑ j : Fin n, r j * (t 0 + t 1 + t 2 + t 3 + u) j) := fun r => by
-      rw [mul_assoc, ← zmod2SignC_add, ← dotProduct_add]; rfl
+      rw [mul_assoc, ← zmod2SignC_add, ← dotProduct_add]
+      rfl
     simp_rw [hmul, ← Finset.mul_sum]
     have horth := expect_zmod2SignC_linComb (t 0 + t 1 + t 2 + t 3 + u)
     rw [Fintype.expect_eq_sum_div_card,
@@ -216,7 +203,9 @@ theorem fourSumCount_div_eq_sum_fourier_pow_four {n : ℕ} (A : Finset (Fin n �
     have heq_iff : (∀ j : Fin n, (t 0 + t 1 + t 2 + t 3 + u) j = 0) ↔
         t 0 + t 1 + t 2 + t 3 = u := by
       rw [funext_iff]
-      exact forall_congr' fun j => by simp only [Pi.add_apply]; exact CharTwo.add_eq_zero
+      refine forall_congr' fun j => ?_
+      simp only [Pi.add_apply]
+      exact CharTwo.add_eq_zero
     simp only [heq_iff]
     by_cases hA : ∀ i, t i ∈ A
     · have hprod1 : (∏ i : Fin 4, indicatorC A (t i)) = 1 :=
@@ -234,19 +223,22 @@ theorem fourSumCount_div_eq_sum_fourier_pow_four {n : ℕ} (A : Finset (Fin n �
       (∑ t : Fin 4 → (Fin n → ZMod 2),
         if (∀ i, t i ∈ A) ∧ t 0 + t 1 + t 2 + t 3 = u then ((2 : ℝ) ^ n : ℂ) else 0) =
       (fourSumCount A u : ℂ) * ((2 : ℝ) ^ n : ℂ) := by
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]; rfl
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+    rfl
   rw [hsum]
   have hcard : (Fintype.card (Fin 4 → (Fin n → ZMod 2)) : ℂ) = ((2 : ℝ) ^ (4 * n) : ℂ) := by
     simp only [Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow, Nat.cast_ofNat]
-    push_cast; rw [← pow_mul, mul_comm n 4]
+    rw [← pow_mul, mul_comm n 4]
+    norm_cast
   have h4n : ((2 : ℝ) ^ (4 * n) : ℂ) = ((2 : ℝ) ^ (3 * n) : ℂ) * ((2 : ℝ) ^ n : ℂ) := by
-    push_cast; rw [← pow_add]; congr 1; omega
+    rw [show 4 * n = 3 * n + n by omega, pow_add]
   rw [hcard, h4n, mul_div_mul_right _ _ (by positivity)]
-  push_cast; rfl
+  push_cast
+  rfl
 
 /-- Real-valued Fourier coefficients of an indicator function on `𝔽₂ⁿ`: its fourth power equals
 `‖f̂_A(r)‖⁴`. -/
-theorem fourierCoeff_indicator_pow_four_eq_norm {n : ℕ} (A : Finset (Fin n → ZMod 2))
+private theorem fourierCoeff_indicator_pow_four_eq_norm {n : ℕ} (A : Finset (Fin n → ZMod 2))
     (r : Fin n → ZMod 2) :
     fourierCoeff (indicatorC A) (zmodPiChar r) ^ 4 =
       ((‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 : ℝ) : ℂ) := by
@@ -255,7 +247,9 @@ theorem fourierCoeff_indicator_pow_four_eq_norm {n : ℕ} (A : Finset (Fin n →
       Complex.div_ofReal_im, Complex.im_sum]
     have h0 : ∑ x : Fin n → ZMod 2,
         (indicatorC A x * zmod2SignC (dotProduct r x)).im = 0 :=
-      Finset.sum_eq_zero fun x _ => by simp only [indicatorC, zmod2SignC]; split_ifs <;> simp
+      Finset.sum_eq_zero fun x _ => by
+        simp only [indicatorC, zmod2SignC]
+        split_ifs <;> simp
     rw [h0, zero_div]
   have heq : fourierCoeff (indicatorC A) (zmodPiChar r) =
       ((fourierCoeff (indicatorC A) (zmodPiChar r)).re : ℂ) :=
@@ -270,28 +264,32 @@ theorem fourierCoeff_indicator_pow_four_eq_norm {n : ℕ} (A : Finset (Fin n →
   rw [hnorm, show (4 : ℕ) = 2 * 2 by decide, pow_mul, pow_mul, sq_abs]
 
 /-- Parseval identity for an indicator function on `𝔽₂ⁿ`: `∑ r, ‖f̂_A(r)‖² = |A| / 2ⁿ`. -/
-theorem parseval_indicatorC_zmod2 {n : ℕ} (A : Finset (Fin n → ZMod 2)) :
+private theorem parseval_indicatorC_zmod2 {n : ℕ} (A : Finset (Fin n → ZMod 2)) :
     ∑ r : Fin n → ZMod 2, ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 2 =
       (A.card : ℝ) / (2 : ℝ) ^ n := by
-  rw [sum_norm_sq_fourierCoeff_zmod2, Fintype.expect_eq_sum_div_card]
+  rw [sum_norm_sq_fourierCoeff_zmodPiChar, Fintype.expect_eq_sum_div_card]
   have hsum : ∑ x : Fin n → ZMod 2, ‖indicatorC A x‖ ^ 2 = (A.card : ℝ) := by
     rw [show (A.card : ℝ) = ∑ x : Fin n → ZMod 2, if x ∈ A then (1 : ℝ) else 0 by simp]
-    refine Finset.sum_congr rfl fun x _ => by simp only [indicatorC]; split_ifs <;> simp
-  rw [hsum, Fintype.card_fun, Fintype.card_fin, ZMod.card]; push_cast; rfl
+    refine Finset.sum_congr rfl fun x _ => by
+      simp only [indicatorC]
+      split_ifs <;> simp
+  rw [hsum, Fintype.card_fun, Fintype.card_fin, ZMod.card]
+  norm_cast
 
 /-- Zero-frequency Fourier coefficient of an indicator equals its density `|A| / 2ⁿ`. -/
-theorem norm_fourierCoeff_indicatorC_zero {n : ℕ} (A : Finset (Fin n → ZMod 2)) :
+private theorem norm_fourierCoeff_indicatorC_zero {n : ℕ} (A : Finset (Fin n → ZMod 2)) :
     ‖fourierCoeff (indicatorC A) (zmodPiChar 0)‖ = (A.card : ℝ) / (2 : ℝ) ^ n := by
   rw [fourierCoeff_zmod2_eq]
   simp only [zero_dotProduct, zmod2SignC_zero, mul_one, Fintype.expect_eq_sum_div_card]
   have hsum : ∑ x : Fin n → ZMod 2, indicatorC A x = (A.card : ℂ) := by simp [indicatorC]
   rw [hsum, Fintype.card_fun, Fintype.card_fin, ZMod.card, norm_div, Complex.norm_natCast,
     Complex.norm_natCast]
-  push_cast; rfl
+  norm_cast
 
 /-- Parseval bound on the cardinality of a large-Fourier spectrum set `R`. -/
-theorem card_large_fourier_le {n : ℕ} (A : Finset (Fin n → ZMod 2)) (R : Finset (Fin n → ZMod 2))
-    {c : ℝ} (hc : 0 < c) (hR : ∀ r ∈ R, c ≤ ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖) :
+private theorem card_large_fourier_le {n : ℕ} (A : Finset (Fin n → ZMod 2))
+    (R : Finset (Fin n → ZMod 2)) {c : ℝ} (hc : 0 < c)
+    (hR : ∀ r ∈ R, c ≤ ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖) :
     (R.card : ℝ) ≤ 1 / c ^ 2 := by
   have hδ_le : (A.card : ℝ) / (2 : ℝ) ^ n ≤ 1 := (div_le_one (by positivity)).mpr (by
     have hle : A.card ≤ Fintype.card (Fin n → ZMod 2) := Finset.card_le_univ A
@@ -307,7 +305,7 @@ theorem card_large_fourier_le {n : ℕ} (A : Finset (Fin n → ZMod 2)) (R : Fin
   exact (le_div_iff₀ (by positivity)).mpr (h1.trans h2)
 
 /-- Tail fourth-moment Fourier bound outside a spectrum set containing `0`. -/
-theorem sum_tail_fourier_pow_four_le {n : ℕ} (A : Finset (Fin n → ZMod 2))
+private theorem sum_tail_fourier_pow_four_le {n : ℕ} (A : Finset (Fin n → ZMod 2))
     (S : Finset (Fin n → ZMod 2)) (h0S : (0 : Fin n → ZMod 2) ∈ S) {c : ℝ} (hc : 0 ≤ c)
     (hsmall : ∀ r ∈ univ \ S, ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 2 ≤ c) :
     ∑ r ∈ univ \ S, ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 ≤
@@ -334,12 +332,12 @@ theorem sum_tail_fourier_pow_four_le {n : ℕ} (A : Finset (Fin n → ZMod 2))
         linarith
 
 /-- **Lemma 5.6 (`lem:rob_Bog`) of TR26-360 — Robust Linear Bogolyubov Lemma**:
-if `A ⊆ 𝔽₂ⁿ` has `|A| ≥ α · 2ⁿ` (`0 < α ≤ 1`) and `R` captures the large nonzero Fourier
+if `A ⊆ 𝔽₂ⁿ` has `|A| ≥ α · 2ⁿ` (`0 < α`) and `R` captures the large nonzero Fourier
 coefficients `{r ≠ 0 | ‖f̂_A(r)‖ ≥ α^(3/2)} ⊆ R ⊆ {r ≠ 0 | ‖f̂_A(r)‖ ≥ α^(3/2) / 2}`, then
 `U = annihilatorSubmodule R` satisfies `dim(U) ≥ n - 4 / α³` and every `u ∈ U` has at least
 `α⁵ · 2^(3n)` representations as `x₁ + x₂ + x₃ + x₄` with `xᵢ ∈ A`. -/
 theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α : ℝ}
-    (hα0 : 0 < α) (_hα1 : α ≤ 1) (hA : α * (2 : ℝ) ^ n ≤ (A.card : ℝ))
+    (hα0 : 0 < α) (hA : α * (2 : ℝ) ^ n ≤ (A.card : ℝ))
     (R : Finset (Fin n → ZMod 2))
     (hR_lo : ∀ r : Fin n → ZMod 2, r ≠ 0 →
       α ^ ((3 : ℝ) / 2) ≤ ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ → r ∈ R)
@@ -350,7 +348,8 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
   set δ : ℝ := (A.card : ℝ) / (2 : ℝ) ^ n
   have hδ_ge : α ≤ δ := (le_div_iff₀ (by positivity)).mpr hA
   have hα3 : (α ^ ((3 : ℝ) / 2)) ^ 2 = α ^ 3 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hα0.le]; norm_num
+    rw [← Real.rpow_natCast, ← Real.rpow_mul hα0.le]
+    norm_num
   constructor
   · have hR_card : (R.card : ℝ) ≤ 4 / α ^ 3 := by
       have h := card_large_fourier_le A R (c := α ^ ((3 : ℝ) / 2) / 2) (by positivity)
@@ -366,7 +365,7 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
     have hlhs : ((fourSumCount A u : ℝ) / ((2 : ℝ) ^ (3 * n)) : ℂ).re =
         (fourSumCount A u : ℝ) / (2 : ℝ) ^ (3 * n) := by
       have hcast : ((fourSumCount A u : ℝ) / ((2 : ℝ) ^ (3 * n)) : ℂ) =
-          (((fourSumCount A u : ℝ) / (2 : ℝ) ^ (3 * n) : ℝ) : ℂ) := by push_cast; rfl
+          (((fourSumCount A u : ℝ) / (2 : ℝ) ^ (3 * n) : ℝ) : ℂ) := by norm_cast
       rw [hcast, Complex.ofReal_re]
     rw [hlhs, Complex.re_sum] at hre
     rw [hre]
@@ -378,7 +377,7 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
       have hcast : ((‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 : ℝ) : ℂ) *
           ((zmod2Sign (dotProduct r u) : ℤ) : ℂ) =
           (((‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 *
-            (zmod2Sign (dotProduct r u) : ℝ)) : ℝ) : ℂ) := by push_cast; rfl
+            (zmod2Sign (dotProduct r u) : ℝ)) : ℝ) : ℂ) := by norm_cast
       rw [hcast, Complex.ofReal_re]
     simp_rw [hterm_re]
     let S_good : Finset (Fin n → ZMod 2) := insert 0 R
@@ -391,7 +390,9 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
         (∑ r ∈ univ \ S_good,
           ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 * (zmod2Sign (dotProduct r u) : ℝ)) := by
       rw [← Finset.sum_union Finset.disjoint_sdiff]
-      congr 1; ext r; simp
+      congr 1
+      ext r
+      simp
     have hgood_ge : δ ^ 4 ≤ ∑ r ∈ S_good,
         ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 * (zmod2Sign (dotProduct r u) : ℝ) := by
       dsimp only [S_good, δ]
@@ -399,8 +400,12 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
         zmod2Sign_zero]
       simp only [Int.cast_one, mul_one, le_add_iff_nonneg_right]
       refine Finset.sum_nonneg fun r hr => ?_
-      have hdot : dotProduct r u = 0 := by rw [dotProduct_comm]; exact hu r hr
-      rw [hdot, zmod2Sign_zero]; simp only [Int.cast_one, mul_one]; positivity
+      have hdot : dotProduct r u = 0 := by
+        rw [dotProduct_comm]
+        exact (mem_annihilatorSubmodule.mp hu) r hr
+      rw [hdot, zmod2Sign_zero]
+      simp only [Int.cast_one, mul_one]
+      positivity
     have htail_le : ∑ r ∈ univ \ S_good, ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 ≤
         α ^ 3 * (δ - δ ^ 2) :=
       sum_tail_fourier_pow_four_le A S_good (mem_insert_self 0 R) (by positivity) fun r hr => by
@@ -409,7 +414,8 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
         have hrR : r ∉ R := fun h => hr_not (mem_insert_of_mem h)
         have hlt : ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ < α ^ ((3 : ℝ) / 2) :=
           lt_of_not_ge fun hge => hrR (hR_lo r hr0 hge)
-        rw [← hα3]; exact pow_le_pow_left₀ (norm_nonneg _) hlt.le 2
+        rw [← hα3]
+        exact pow_le_pow_left₀ (norm_nonneg _) hlt.le 2
     have htail_ge : -(α ^ 3 * (δ - δ ^ 2)) ≤ ∑ r ∈ univ \ S_good,
         ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖ ^ 4 * (zmod2Sign (dotProduct r u) : ℝ) := by
       have h1 : ∑ r ∈ univ \ S_good,
@@ -425,13 +431,14 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
         mul_nonneg (hα0.le.trans hδ_ge) (sub_nonneg.mpr (pow_le_pow_left₀ hα0.le hδ_ge 3))
       have hsq : α ^ 2 ≤ δ ^ 2 := pow_le_pow_left₀ hα0.le hδ_ge 2
       nlinarith [pow_pos hα0 3]
-    rw [hsplit]; linarith
+    rw [hsplit]
+    linarith
 
 /-! ### Ruzsa's Torsion Freiman Theorem over `𝔽₂`-vector spaces -/
 
 /-- Every element in the `𝔽₂`-span of a finite set `A` containing `0` lies in `k • A` for some
 `k ≥ 2`. -/
-theorem mem_nsmul_of_mem_span_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+private theorem mem_nsmul_of_mem_span_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
     [DecidableEq E] {A : Finset E} (h0 : (0 : E) ∈ A) {x : E}
     (hx : x ∈ Submodule.span (ZMod 2) (A : Set E)) :
     ∃ k : ℕ, 2 ≤ k ∧ x ∈ k • A := by
@@ -452,12 +459,13 @@ theorem mem_nsmul_of_mem_span_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2
         exact Finset.add_mem_add hk (hs a (mem_insert_self a s))
   obtain ⟨k, hk⟩ := hsum A (fun _ h => h)
   have hmono : ∀ m : ℕ, ∀ y ∈ m • A, y ∈ (m + 1) • A := fun m y hy => by
-    rw [succ_nsmul]; simpa using Finset.add_mem_add hy h0
+    rw [succ_nsmul]
+    simpa using Finset.add_mem_add hy h0
   exact ⟨k + 2, by omega, hmono (k + 1) _ (hmono k _ hk)⟩
 
 /-- Cardinality of the `𝔽₂`-span of a finite set `T` is at most `2 ^ |T|`. -/
-theorem card_submodule_span_finset_le_two_pow {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [Fintype E] (T : Finset E)
+private theorem card_submodule_span_finset_le_two_pow {E : Type*} [AddCommGroup E]
+    [Module (ZMod 2) E] [Fintype E] (T : Finset E)
     [DecidablePred fun x : E => x ∈ Submodule.span (ZMod 2) (T : Set E)] :
     (univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (T : Set E)).card ≤ 2 ^ T.card := by
   classical
@@ -477,7 +485,7 @@ theorem card_submodule_span_finset_le_two_pow {E : Type*} [AddCommGroup E] [Modu
 
 /-- Maximal disjoint-translate cover for Ruzsa's torsion Freiman theorem over `𝔽₂`: given `0 ∈ A`
 and `|A + A| ≤ K |A|`, there exists `T ⊆ 3 • A` with `|T| ≤ ⌊K⁴⌋` and `3 • A ⊆ span(T) + 2 • A`. -/
-theorem exists_disjoint_translate_cover {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+private theorem exists_disjoint_translate_cover {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
     [DecidableEq E] (A : Finset E) (h0 : (0 : E) ∈ A) {K : ℝ}
     (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
     ∃ T : Finset E, T.card ≤ Nat.floor (K ^ 4) ∧
@@ -557,7 +565,7 @@ theorem exists_disjoint_translate_cover {E : Type*} [AddCommGroup E] [Module (ZM
       by rw [two_nsmul]; exact Finset.add_mem_add ha₁ ha₂, hx_eq⟩
 
 /-- Induction extending `3 • A ⊆ span(T) + 2 • A` to all `k • A` (`k ≥ 2`). -/
-theorem nsmul_subset_span_add_two_nsmul {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+private theorem nsmul_subset_span_add_two_nsmul {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
     [DecidableEq E] {A T : Finset E}
     (h3 : ∀ x ∈ 3 • A, ∃ s ∈ Submodule.span (ZMod 2) (T : Set E), ∃ w ∈ 2 • A, s + w = x)
     {k : ℕ} (hk : 2 ≤ k) :
@@ -574,15 +582,16 @@ theorem nsmul_subset_span_add_two_nsmul {E : Type*} [AddCommGroup E] [Module (ZM
     rcases Finset.mem_add.mp hx with ⟨y, hy, a, ha, rfl⟩
     obtain ⟨s, hs, z, hz, rfl⟩ := ih y hy
     have hza : z + a ∈ 3 • A := by
-      rw [show (3 : ℕ) • A = 2 • A + A from succ_nsmul A 2]; exact Finset.add_mem_add hz ha
+      rw [show (3 : ℕ) • A = 2 • A + A from succ_nsmul A 2]
+      exact Finset.add_mem_add hz ha
     obtain ⟨s', hs', w, hw, hzw⟩ := h3 (z + a) hza
     exact ⟨s + s', Submodule.add_mem _ hs hs', w, hw, by rw [add_assoc, hzw, add_assoc]⟩
 
 /-- **Ruzsa's Torsion Freiman Theorem over `𝔽₂`**: if `A` is a finite subset of a finite
-`𝔽₂`-vector space containing `0` with `|A + A| ≤ K |A|` (`1 ≤ K`), then the `𝔽₂`-linear span of
+`𝔽₂`-vector space containing `0` with `|A + A| ≤ K |A|`, then the `𝔽₂`-linear span of
 `A` has cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`. -/
 theorem card_submodule_span_le_of_doubling {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [Fintype E] [DecidableEq E] (A : Finset E) (h0 : (0 : E) ∈ A) {K : ℝ} (_hK : 1 ≤ K)
+    [Fintype E] [DecidableEq E] (A : Finset E) (h0 : (0 : E) ∈ A) {K : ℝ}
     (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
     [DecidablePred fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)] :
     ((univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ) ≤
@@ -607,7 +616,7 @@ theorem card_submodule_span_le_of_doubling {E : Type*} [AddCommGroup E] [Module 
               (Nat.pow_le_pow_right (by omega) hT_card))
   calc ((univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ)
       ≤ ((2 ^ Nat.floor (K ^ 4) * (A + A).card : ℕ) : ℝ) := by exact_mod_cast hcard_le
-    _ = (2 : ℝ) ^ Nat.floor (K ^ 4) * ((A + A).card : ℝ) := by push_cast; rfl
+    _ = (2 : ℝ) ^ Nat.floor (K ^ 4) * ((A + A).card : ℝ) := by norm_cast
     _ ≤ (2 : ℝ) ^ Nat.floor (K ^ 4) * (K * (A.card : ℝ)) :=
         mul_le_mul_of_nonneg_left hdouble (by positivity)
     _ = K * (2 : ℝ) ^ Nat.floor (K ^ 4) * (A.card : ℝ) := by ring

@@ -34,14 +34,6 @@ estimates (`CubeFibreCounts.lean`).
 
 ## Main results
 
-* `expect_bilinWeight_le`, `expect_bilinWeight_sq_le`, `expect_bilinWeight_quad_le`: upper bounds
-  `M₁₂ ≤ 1 + 8η`, `M₁₃ ≤ 1 + 12η`, `M₂₃ ≤ 1 + 20η` on the bilinear-weight moments.
-* `weightedCubeAvg_bilinWeight_le`: fibre disintegration bound
-  `B ≤ (1 + 40η) ‖f‖_{U³(W)}⁸ + 6η` via Lemma D.11.
-* `rootedVarietyExpect_le_localU3_corner111` (Lemma D.12 / `lem:corner111`): `U³(W)` control of
-  slot `(1, 1, 1)` in `Φ_W`.
-* `rootedVarietyExpect_le_localU3` (Lemma D.14 + Proposition D.9 / `prop:direct-rooted-vn`):
-  `GL₃(𝔽₂)`-invariance extends `U³(W)` control to every slot `s : Fin 7`.
 * `relative_counting_lemma` (Proposition 4.3 / Corollary D.1 / `prop:relative_counting`):
   for every `1`-bounded `fs : Fin 7 → 𝔽₂ⁿ → ℂ` supported on a high-rank quadratic variety `W`
   with `0 ∈ W`, `‖Λ(fs)‖ ≤ (‖fs s‖_{U³(W)} + ε) · ‖Λ(1_W)‖`.
@@ -63,8 +55,8 @@ open scoped BigOperators ComplexConjugate
 
 /-- Shared carrier and bilinear-variety density bounds under the rank hypothesis
 `2 ^ (-r / 2) ≤ η * 2 ^ (-20 d)`. -/
-theorem bilin_carrier_density_bounds {n r : ℕ} (W : QuadraticVariety n) (hr : W.RankAtLeast r)
-    {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
+private theorem bilin_carrier_density_bounds {n r : ℕ} (W : QuadraticVariety n)
+    (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ)))) :
     let d : ℕ := W.quadCount
     let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
@@ -93,16 +85,19 @@ theorem bilin_carrier_density_bounds {n r : ℕ} (W : QuadraticVariety n) (hr : 
   have hκ_pos : 0 < κ := lt_of_lt_of_le (by nlinarith) hκ_lo
   have hWne : (W.carrier.card : ℝ) ≠ 0 :=
     (show (0 : ℝ) < (W.carrier.card : ℝ) by
-      have := mul_pos hw_pos hV_pos; simpa [w, div_mul_cancel₀ _ hV_pos.ne'] using this).ne'
+      have hpos := mul_pos hw_pos hV_pos
+      simpa [w, div_mul_cancel₀ _ hV_pos.ne'] using hpos).ne'
   have hBne : (W.bilinVariety.card : ℝ) ≠ 0 :=
     (show (0 : ℝ) < (W.bilinVariety.card : ℝ) by
-      have := mul_pos hκ_pos (pow_pos hV_pos 2)
-      simpa [κ, div_mul_cancel₀ _ (by positivity : Vcard ^ 2 ≠ 0)] using this).ne'
+      have hpos := mul_pos hκ_pos (pow_pos hV_pos 2)
+      simpa [κ, div_mul_cancel₀ _ (by positivity : Vcard ^ 2 ≠ 0)] using hpos).ne'
   refine ⟨hw_lo, hw_hi, hκ_lo, hκ_hi, hWne, hBne, ?_⟩
   have hpow18 : (2 : ℝ) ^ (-(18 * (d : ℝ))) =
       ((2 : ℝ) ^ (-(d : ℝ))) ^ 12 * ((2 : ℝ) ^ (-(d : ℝ))) ^ 6 := by
     rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-      ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]; congr 1; ring
+      ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]
+    congr 1
+    ring
   have hden18 : (1 - η) ^ 18 * (2 : ℝ) ^ (-(18 * (d : ℝ))) ≤ κ ^ 12 * w ^ 6 := by
     rw [hpow18]
     calc (1 - η) ^ 18 * (((2 : ℝ) ^ (-(d : ℝ))) ^ 12 * ((2 : ℝ) ^ (-(d : ℝ))) ^ 6)
@@ -112,23 +107,80 @@ theorem bilin_carrier_density_bounds {n r : ℕ} (W : QuadraticVariety n) (hr : 
   have h18_lo : 1 - 18 * η ≤ (1 - η) ^ 18 := by
     have hge1 : 1 - 3 * η ≤ (1 - η) ^ 3 := by nlinarith [sq_nonneg η]
     have hge2 : (1 - 3 * η) ^ 2 ≤ (1 - η) ^ 6 := by
-      rw [show (6 : ℕ) = 3 * 2 by decide, pow_mul]; exact pow_le_pow_left₀ (by linarith) hge1 2
+      rw [show (6 : ℕ) = 3 * 2 by decide, pow_mul]
+      exact pow_le_pow_left₀ (by linarith) hge1 2
     have hge3 : 1 - 6 * η ≤ (1 - η) ^ 6 := by nlinarith [sq_nonneg η]
     have hge4 : (1 - 6 * η) ^ 3 ≤ (1 - η) ^ 18 := by
-      rw [show (18 : ℕ) = 6 * 3 by decide, pow_mul]; exact pow_le_pow_left₀ (by linarith) hge3 3
+      rw [show (18 : ℕ) = 6 * 3 by decide, pow_mul]
+      exact pow_le_pow_left₀ (by linarith) hge3 3
     nlinarith [sq_nonneg η]
   rw [inv_le_iff_one_le_mul₀ (by positivity)]
   calc (1 : ℝ) ≤ (1 + 30 * η) * (1 - η) ^ 18 := by nlinarith [sq_nonneg η]
     _ = (1 + 30 * η) * (2 : ℝ) ^ (18 * (d : ℝ)) *
           ((1 - η) ^ 18 * (2 : ℝ) ^ (-(18 * (d : ℝ)))) := by
         have h20 : (2 : ℝ) ^ (18 * (d : ℝ)) * (2 : ℝ) ^ (-(18 * (d : ℝ))) = 1 := by
-          rw [← Real.rpow_add (by norm_num)]; simp
+          rw [← Real.rpow_add (by norm_num)]
+          simp
         linear_combination -(1 + 30 * η) * (1 - η) ^ 18 * h20
     _ ≤ (1 + 30 * η) * (2 : ℝ) ^ (18 * (d : ℝ)) * (κ ^ 12 * w ^ 6) :=
         mul_le_mul_of_nonneg_left hden18 (by positivity)
 
+/-- Shared ratio-bound lemma deriving `num / (κ ^ a * w ^ b) ≤ C` from an additive error bound
+`|num - 2 ^ (-((a + b) * d))| ≤ 2 ^ (-r / 2)` and `1 + η ≤ C * (1 - η) ^ (a + b)`. -/
+private theorem moment_ratio_le_of_rank {n r : ℕ} (W : QuadraticVariety n) (hr : W.RankAtLeast r)
+    {η num C : ℝ} {a b : ℕ} (hab : a + b ≤ 20) (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
+    (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ))))
+    (hnum : |num - (2 : ℝ) ^ (-(((a + b : ℕ) : ℝ) * (W.quadCount : ℝ)))| ≤
+      (2 : ℝ) ^ (-(r : ℝ) / 2))
+    (h1η : 1 + η ≤ C * (1 - η) ^ (a + b)) :
+    let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
+    let w : ℝ := (W.carrier.card : ℝ) / Vcard
+    let κ : ℝ := (W.bilinVariety.card : ℝ) / Vcard ^ 2
+    num / (κ ^ a * w ^ b) ≤ C := by
+  intro Vcard w κ
+  set d : ℕ := W.quadCount
+  obtain ⟨hw_lo, _, hκ_lo, _, _, _, _⟩ :=
+    bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
+  have h2d : 0 < (2 : ℝ) ^ (-(d : ℝ)) := Real.rpow_pos_of_pos (by norm_num) _
+  have hw_pos : 0 < w := lt_of_lt_of_le (by nlinarith) hw_lo
+  have hκ_pos : 0 < κ := lt_of_lt_of_le (by nlinarith) hκ_lo
+  have habR : ((a + b : ℕ) : ℝ) ≤ 20 := by exact_mod_cast hab
+  have hδ : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(((a + b : ℕ) : ℝ) * (d : ℝ))) :=
+    hrank.trans (mul_le_mul_of_nonneg_left
+      (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+        (by nlinarith [Nat.cast_nonneg (α := ℝ) d]))
+      hη0.le)
+  have hnum_hi := (abs_le.mp (hnum.trans hδ)).right
+  have hpow : (2 : ℝ) ^ (-(((a + b : ℕ) : ℝ) * (d : ℝ))) =
+      ((2 : ℝ) ^ (-(d : ℝ))) ^ a * ((2 : ℝ) ^ (-(d : ℝ))) ^ b := by
+    rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
+      ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]
+    congr 1
+    push_cast
+    ring
+  have hden_lo : (1 - η) ^ (a + b) * (2 : ℝ) ^ (-(((a + b : ℕ) : ℝ) * (d : ℝ))) ≤
+      κ ^ a * w ^ b := by
+    have h1m : 0 ≤ (1 - η) * (2 : ℝ) ^ (-(d : ℝ)) := by nlinarith
+    rw [hpow, pow_add]
+    calc (1 - η) ^ a * (1 - η) ^ b * (((2 : ℝ) ^ (-(d : ℝ))) ^ a * ((2 : ℝ) ^ (-(d : ℝ))) ^ b)
+        = ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) ^ a * ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) ^ b := by
+          rw [mul_pow, mul_pow]
+          ring
+      _ ≤ κ ^ a * w ^ b := mul_le_mul (pow_le_pow_left₀ h1m hκ_lo a)
+          (pow_le_pow_left₀ h1m hw_lo b) (pow_nonneg h1m b) (by positivity)
+  have hC_nn : 0 ≤ C := by
+    have h1m_pos : 0 < (1 - η) ^ (a + b) := pow_pos (by linarith) _
+    nlinarith
+  have h2pos : 0 < (2 : ℝ) ^ (-(((a + b : ℕ) : ℝ) * (d : ℝ))) :=
+    Real.rpow_pos_of_pos (by norm_num) _
+  rw [div_le_iff₀ (by positivity)]
+  calc num ≤ (1 + η) * (2 : ℝ) ^ (-(((a + b : ℕ) : ℝ) * (d : ℝ))) := by linarith
+    _ ≤ C * ((1 - η) ^ (a + b) * (2 : ℝ) ^ (-(((a + b : ℕ) : ℝ) * (d : ℝ)))) := by
+        nlinarith
+    _ ≤ C * (κ ^ a * w ^ b) := mul_le_mul_of_nonneg_left hden_lo hC_nn
+
 /-- Exact ratio expression for the first bilinear-weight moment `M₁₂`. -/
-theorem expect_bilinWeight_eq {n : ℕ} (W : QuadraticVariety n)
+private theorem expect_bilinWeight_eq {n : ℕ} (W : QuadraticVariety n)
     (hB : (W.bilinVariety.card : ℝ) ≠ 0) (hW : (W.carrier.card : ℝ) ≠ 0) :
     let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
     let w : ℝ := (W.carrier.card : ℝ) / Vcard
@@ -147,7 +199,9 @@ theorem expect_bilinWeight_eq {n : ℕ} (W : QuadraticVariety n)
           (p.fst.val, p.snd.val) ∈ W.bilinVariety).card : ℝ) *
           (Vcard ^ 2 / (W.bilinVariety.card : ℝ)) := by
       simp only [bilinWeight, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Vcard]
-    rw [h1]; congr 1; congr 1
+    rw [h1]
+    congr 1
+    congr 1
     refine Finset.card_bij (fun p _ => (p.fst.val, p.snd.val))
       (fun p hp => mem_filter.mpr ⟨(mem_filter.mp hp).right, p.fst.property, p.snd.property⟩)
       (fun _ _ _ _ h => Prod.ext (Subtype.ext (congrArg Prod.fst h))
@@ -159,44 +213,24 @@ theorem expect_bilinWeight_eq {n : ℕ} (W : QuadraticVariety n)
   field_simp
 
 /-- Upper bound `M₁₂ ≤ 1 + 8 η` under the high-rank hypothesis. -/
-theorem expect_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
+private theorem expect_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
     (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ)))) :
     haveI : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
     (𝔼 a : W.carrier, 𝔼 b : W.carrier, bilinWeight W a.val b.val) ≤ 1 + 8 * η := by
   have : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
-  set d : ℕ := W.quadCount
-  set Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
-  set w : ℝ := (W.carrier.card : ℝ) / Vcard
-  set κ : ℝ := (W.bilinVariety.card : ℝ) / Vcard ^ 2
-  obtain ⟨hw_lo, _, hκ_lo, _, hWne, hBne, _⟩ :=
-    bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
-  have h2d : 0 < (2 : ℝ) ^ (-(d : ℝ)) := Real.rpow_pos_of_pos (by norm_num) _
-  have hw_pos : 0 < w := lt_of_lt_of_le (by nlinarith) hw_lo
-  have hκ_pos : 0 < κ := lt_of_lt_of_le (by nlinarith) hκ_lo
-  have hδ3 : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(3 * (d : ℝ))) :=
-    hrank.trans (mul_le_mul_of_nonneg_left
-      (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith [Nat.cast_nonneg (α := ℝ) d]))
-      hη0.le)
-  rw [expect_bilinWeight_eq W hBne hWne, div_le_iff₀ (by positivity)]
-  have hnum := (abs_le.mp ((W.card_bilinVariety_inter_carrier_sub_le h0 hr).trans hδ3)).right
-  have hpow3 : (2 : ℝ) ^ (-(3 * (d : ℝ))) = (2 : ℝ) ^ (-(d : ℝ)) * ((2 : ℝ) ^ (-(d : ℝ))) ^ 2 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]
-    congr 1; ring
-  have hden_lo : (1 - η) ^ 3 * (2 : ℝ) ^ (-(3 * (d : ℝ))) ≤ κ * w ^ 2 := by
-    rw [hpow3]
-    calc (1 - η) ^ 3 * ((2 : ℝ) ^ (-(d : ℝ)) * ((2 : ℝ) ^ (-(d : ℝ))) ^ 2)
-        = ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) * ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) ^ 2 := by ring
-      _ ≤ κ * w ^ 2 := mul_le_mul hκ_lo (pow_le_pow_left₀ (by nlinarith) hw_lo 2)
-          (by positivity) hκ_pos.le
-  have h1η : (1 + η) ≤ (1 + 8 * η) * (1 - η) ^ 3 := by
+  obtain ⟨_, _, _, _, hWne, hBne, _⟩ := bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
+  rw [expect_bilinWeight_eq W hBne hWne]
+  have h1η : 1 + η ≤ (1 + 8 * η) * (1 - η) ^ 3 := by
     have h3 : 1 - 3 * η ≤ (1 - η) ^ 3 := by nlinarith [sq_nonneg η]
     nlinarith [sq_nonneg η]
-  have h2pos : 0 < (2 : ℝ) ^ (-(3 * (d : ℝ))) := Real.rpow_pos_of_pos (by norm_num) _
-  nlinarith
+  have hnum := W.card_bilinVariety_inter_carrier_sub_le h0 hr
+  simpa only [pow_one, Nat.cast_ofNat] using
+    moment_ratio_le_of_rank (a := 1) (b := 2) W hr (by decide) hη0 hη_tiny hrank
+      (by simpa [Nat.cast_ofNat] using hnum) h1η
 
 /-- Exact ratio expression for the second bilinear-weight moment `M₁₃`. -/
-theorem expect_bilinWeight_sq_eq {n : ℕ} (W : QuadraticVariety n)
+private theorem expect_bilinWeight_sq_eq {n : ℕ} (W : QuadraticVariety n)
     (hB : (W.bilinVariety.card : ℝ) ≠ 0) (hW : (W.carrier.card : ℝ) ≠ 0) :
     let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
     let w : ℝ := (W.carrier.card : ℝ) / Vcard
@@ -231,52 +265,27 @@ theorem expect_bilinWeight_sq_eq {n : ℕ} (W : QuadraticVariety n)
   field_simp
 
 /-- Upper bound `M₁₃ ≤ 1 + 12 η` under the high-rank hypothesis. -/
-theorem expect_bilinWeight_sq_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
+private theorem expect_bilinWeight_sq_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
     (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ)))) :
     haveI : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
     (𝔼 a : W.carrier, 𝔼 c₀ : W.carrier, 𝔼 c₁ : W.carrier,
       bilinWeight W a.val c₀.val * bilinWeight W a.val c₁.val) ≤ 1 + 12 * η := by
   have : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
-  set d : ℕ := W.quadCount
-  set Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
-  set w : ℝ := (W.carrier.card : ℝ) / Vcard
-  set κ : ℝ := (W.bilinVariety.card : ℝ) / Vcard ^ 2
-  obtain ⟨hw_lo, _, hκ_lo, _, hWne, hBne, _⟩ :=
-    bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
-  have h2d : 0 < (2 : ℝ) ^ (-(d : ℝ)) := Real.rpow_pos_of_pos (by norm_num) _
-  have hw_pos : 0 < w := lt_of_lt_of_le (by nlinarith) hw_lo
-  have hκ_pos : 0 < κ := lt_of_lt_of_le (by nlinarith) hκ_lo
-  have hδ5 : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(5 * (d : ℝ))) :=
-    hrank.trans (mul_le_mul_of_nonneg_left
-      (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith [Nat.cast_nonneg (α := ℝ) d]))
-      hη0.le)
-  rw [expect_bilinWeight_sq_eq W hBne hWne, div_le_iff₀ (by positivity)]
-  have hnum := (abs_le.mp ((card_moment13_sub_le W h0 hr).trans hδ5)).right
-  have hpow5 : (2 : ℝ) ^ (-(5 * (d : ℝ))) =
-      ((2 : ℝ) ^ (-(d : ℝ))) ^ 2 * ((2 : ℝ) ^ (-(d : ℝ))) ^ 3 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-      ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]
-    congr 1; ring
-  have hden_lo : (1 - η) ^ 5 * (2 : ℝ) ^ (-(5 * (d : ℝ))) ≤ κ ^ 2 * w ^ 3 := by
-    have h1m : 0 ≤ (1 - η) * (2 : ℝ) ^ (-(d : ℝ)) := by nlinarith
-    rw [hpow5]
-    calc (1 - η) ^ 5 * (((2 : ℝ) ^ (-(d : ℝ))) ^ 2 * ((2 : ℝ) ^ (-(d : ℝ))) ^ 3)
-        = ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) ^ 2 * ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) ^ 3 := by ring
-      _ ≤ κ ^ 2 * w ^ 3 := mul_le_mul (pow_le_pow_left₀ h1m hκ_lo 2)
-          (pow_le_pow_left₀ h1m hw_lo 3) (pow_nonneg h1m 3) (by positivity)
-  have h1η : (1 + η) ≤ (1 + 12 * η) * (1 - η) ^ 5 := by
+  obtain ⟨_, _, _, _, hWne, hBne, _⟩ := bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
+  rw [expect_bilinWeight_sq_eq W hBne hWne]
+  have h1η : 1 + η ≤ (1 + 12 * η) * (1 - η) ^ 5 := by
     have h2 : 1 - 2 * η ≤ (1 - η) ^ 2 := by nlinarith [sq_nonneg η]
     have h3 : 1 - 3 * η ≤ (1 - η) ^ 3 := by nlinarith [sq_nonneg η]
     have h5 : (1 - 2 * η) * (1 - 3 * η) ≤ (1 - η) ^ 5 := by
       rw [show (5 : ℕ) = 2 + 3 by decide, pow_add]
       exact mul_le_mul h2 h3 (by linarith) (by positivity)
     nlinarith [sq_nonneg η]
-  have h2pos : 0 < (2 : ℝ) ^ (-(5 * (d : ℝ))) := Real.rpow_pos_of_pos (by norm_num) _
-  nlinarith
+  exact moment_ratio_le_of_rank (a := 2) (b := 3) W hr (by decide) hη0 hη_tiny hrank
+    (by simpa [Nat.cast_ofNat] using card_moment13_sub_le W h0 hr) h1η
 
 /-- Exact ratio expression for the fourth bilinear-weight moment `M₂₃`. -/
-theorem expect_bilinWeight_quad_eq {n : ℕ} (W : QuadraticVariety n)
+private theorem expect_bilinWeight_quad_eq {n : ℕ} (W : QuadraticVariety n)
     (hB : (W.bilinVariety.card : ℝ) ≠ 0) (hW : (W.carrier.card : ℝ) ≠ 0) :
     let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
     let w : ℝ := (W.carrier.card : ℝ) / Vcard
@@ -319,7 +328,8 @@ theorem expect_bilinWeight_quad_eq {n : ℕ} (W : QuadraticVariety n)
       · by_cases h2 : (b₀.val, c₁.val) ∈ W.bilinVariety
         · by_cases h3 : (b₁.val, c₀.val) ∈ W.bilinVariety
           · by_cases h4 : (b₁.val, c₁.val) ∈ W.bilinVariety
-            · simp [bilinWeight, h1, h2, h3, h4, Vcard]; ring
+            · simp [bilinWeight, h1, h2, h3, h4, Vcard]
+              ring
             · simp [bilinWeight, h1, h2, h3, h4]
           · simp [bilinWeight, h1, h2, h3]
         · simp [bilinWeight, h1, h2]
@@ -342,7 +352,7 @@ theorem expect_bilinWeight_quad_eq {n : ℕ} (W : QuadraticVariety n)
   field_simp
 
 /-- Upper bound `M₂₃ ≤ 1 + 20 η` under the high-rank hypothesis. -/
-theorem expect_bilinWeight_quad_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
+private theorem expect_bilinWeight_quad_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
     (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ)))) :
     haveI : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
@@ -350,44 +360,21 @@ theorem expect_bilinWeight_quad_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 
       bilinWeight W b₀.val c₀.val * bilinWeight W b₀.val c₁.val *
       bilinWeight W b₁.val c₀.val * bilinWeight W b₁.val c₁.val) ≤ 1 + 20 * η := by
   have : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
-  set d : ℕ := W.quadCount
-  set Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
-  set w : ℝ := (W.carrier.card : ℝ) / Vcard
-  set κ : ℝ := (W.bilinVariety.card : ℝ) / Vcard ^ 2
-  obtain ⟨hw_lo, _, hκ_lo, _, hWne, hBne, _⟩ :=
-    bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
-  have h2d : 0 < (2 : ℝ) ^ (-(d : ℝ)) := Real.rpow_pos_of_pos (by norm_num) _
-  have hw_pos : 0 < w := lt_of_lt_of_le (by nlinarith) hw_lo
-  have hκ_pos : 0 < κ := lt_of_lt_of_le (by nlinarith) hκ_lo
-  have hδ8 : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(8 * (d : ℝ))) :=
-    hrank.trans (mul_le_mul_of_nonneg_left
-      (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith [Nat.cast_nonneg (α := ℝ) d]))
-      hη0.le)
-  rw [expect_bilinWeight_quad_eq W hBne hWne, div_le_iff₀ (by positivity)]
-  have hnum := (abs_le.mp ((card_moment23_sub_le W h0 hr).trans hδ8)).right
-  have hpow8 : (2 : ℝ) ^ (-(8 * (d : ℝ))) =
-      ((2 : ℝ) ^ (-(d : ℝ))) ^ 4 * ((2 : ℝ) ^ (-(d : ℝ))) ^ 4 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]
-    congr 1; ring
-  have hden_lo : (1 - η) ^ 8 * (2 : ℝ) ^ (-(8 * (d : ℝ))) ≤ κ ^ 4 * w ^ 4 := by
-    rw [hpow8]
-    calc (1 - η) ^ 8 * (((2 : ℝ) ^ (-(d : ℝ))) ^ 4 * ((2 : ℝ) ^ (-(d : ℝ))) ^ 4)
-        = ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) ^ 4 * ((1 - η) * (2 : ℝ) ^ (-(d : ℝ))) ^ 4 := by ring
-      _ ≤ κ ^ 4 * w ^ 4 := mul_le_mul (pow_le_pow_left₀ (by nlinarith) hκ_lo 4)
-          (pow_le_pow_left₀ (by nlinarith) hw_lo 4) (by positivity) (by positivity)
-  have h1η : (1 + η) ≤ (1 + 20 * η) * (1 - η) ^ 8 := by
+  obtain ⟨_, _, _, _, hWne, hBne, _⟩ := bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
+  rw [expect_bilinWeight_quad_eq W hBne hWne]
+  have h1η : 1 + η ≤ (1 + 20 * η) * (1 - η) ^ 8 := by
     have hge1 : 1 - 4 * η ≤ (1 - η) ^ 4 := by nlinarith [sq_nonneg η, pow_nonneg hη0.le 3]
     have hge2 : (1 - 4 * η) ^ 2 ≤ (1 - η) ^ 8 := by
       rw [show (8 : ℕ) = 4 * 2 by decide, pow_mul]
       exact pow_le_pow_left₀ (by linarith) hge1 2
     nlinarith [sq_nonneg η]
-  have h2pos : 0 < (2 : ℝ) ^ (-(8 * (d : ℝ))) := Real.rpow_pos_of_pos (by norm_num) _
-  nlinarith
+  exact moment_ratio_le_of_rank (a := 4) (b := 4) W hr (by decide) hη0 hη_tiny hrank
+    (by simpa [Nat.cast_ofNat] using card_moment23_sub_le W h0 hr) h1η
 
 /-! ### Fibre Disintegration of the Weighted Cube Average `ℬ(F)` -/
 
 /-- Eight-corner alternating product `∏_{ω ∈ {0, 1}³} C^{|ω|} f(c_ω)` on a 3-cube `c`. -/
-@[expose] def cubeProdOf {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
+private def cubeProdOf {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
     (c : QuadraticVariety.GowersCube3 n) : ℂ :=
   f c.root * conj (f (c.root + c.step1)) * conj (f (c.root + c.step2)) *
   f (c.root + c.step1 + c.step2) * conj (f (c.root + c.step3)) *
@@ -395,25 +382,14 @@ theorem expect_bilinWeight_quad_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 
   conj (f (c.root + c.step1 + c.step2 + c.step3))
 
 /-- Every `1`-bounded function on `W.carrier` satisfies `‖cubeProdOf f c‖ ≤ 1` for `c ∈ W.cubes`. -/
-theorem norm_cubeProdOf_le_one {n : ℕ} (W : QuadraticVariety n) {f : (Fin n → ZMod 2) → ℂ}
+private theorem norm_cubeProdOf_le_one {n : ℕ} (W : QuadraticVariety n) {f : (Fin n → ZMod 2) → ℂ}
     (hf : ∀ x ∈ W.carrier, ‖f x‖ ≤ 1) {c : QuadraticVariety.GowersCube3 n} (hc : c ∈ W.cubes) :
-    ‖cubeProdOf f c‖ ≤ 1 := by
-  rcases (QuadraticVariety.mem_cubes W c).mp hc with
-    ⟨h000, h100, h010, h001, h110, h101, h011, h111⟩
-  simp only [cubeProdOf, norm_mul, RCLike.norm_conj]
-  have b1 := hf _ h000; have b2 := hf _ h100; have b3 := hf _ h010; have b4 := hf _ h110
-  have b5 := hf _ h001; have b6 := hf _ h101; have b7 := hf _ h011; have b8 := hf _ h111
-  have p1 := (mul_le_mul b1 b2 (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
-  have p2 := (mul_le_mul p1 b3 (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
-  have p3 := (mul_le_mul p2 b4 (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
-  have p4 := (mul_le_mul p3 b5 (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
-  have p5 := (mul_le_mul p4 b6 (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
-  have p6 := (mul_le_mul p5 b7 (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
-  exact (mul_le_mul p6 b8 (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
+    ‖cubeProdOf f c‖ ≤ 1 :=
+  norm_cube_prod_le_one W hf hc
 
 /-- Pointwise 12-weight bilinear product identity on `W.carrier⁶`: the product equals
 `(|V|² / |B(W)|)¹²` on `W.sextupleSet` and `0` outside. -/
-theorem bilinWeight_twelve_prod_eq_ite {n : ℕ} (W : QuadraticVariety n)
+private theorem bilinWeight_twelve_prod_eq_ite {n : ℕ} (W : QuadraticVariety n)
     (a₀ a₁ b₀ b₁ c₀ c₁ : W.carrier) :
     let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
     (bilinWeight W a₀.val b₀.val * bilinWeight W a₀.val b₁.val *
@@ -429,38 +405,39 @@ theorem bilinWeight_twelve_prod_eq_ite {n : ℕ} (W : QuadraticVariety n)
   by_cases hm : (![a₀.val, a₁.val], ![b₀.val, b₁.val], ![c₀.val, c₁.val]) ∈ W.sextupleSet
   · rw [ite_eq_left hm]
     rcases (QuadraticVariety.mem_sextupleSet W _ _ _).mp hm with ⟨_, _, _, hxy, hxz, hyz⟩
-    have h00 := hxy 0 0; have h01 := hxy 0 1; have h10 := hxy 1 0; have h11 := hxy 1 1
-    have g00 := hxz 0 0; have g01 := hxz 0 1; have g10 := hxz 1 0; have g11 := hxz 1 1
-    have k00 := hyz 0 0; have k01 := hyz 0 1; have k10 := hyz 1 0; have k11 := hyz 1 1
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one] at h00 h01 h10 h11
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one] at g00 g01 g10 g11 k00 k01 k10 k11
-    simp only [bilinWeight, h00, h01, h10, h11, g00, g01, g10, g11, k00, k01, k10, k11,
-      ite_true, Vcard]
+    have hbw : ∀ u v, (u, v) ∈ W.bilinVariety →
+        bilinWeight W u v = Vcard ^ 2 / (W.bilinVariety.card : ℝ) := fun u v h => by
+      simp [bilinWeight, h, Vcard]
+    rw [hbw a₀.val b₀.val (hxy 0 0), hbw a₀.val b₁.val (hxy 0 1),
+      hbw a₁.val b₀.val (hxy 1 0), hbw a₁.val b₁.val (hxy 1 1),
+      hbw a₀.val c₀.val (hxz 0 0), hbw a₀.val c₁.val (hxz 0 1),
+      hbw a₁.val c₀.val (hxz 1 0), hbw a₁.val c₁.val (hxz 1 1),
+      hbw b₀.val c₀.val (hyz 0 0), hbw b₀.val c₁.val (hyz 0 1),
+      hbw b₁.val c₀.val (hyz 1 0), hbw b₁.val c₁.val (hyz 1 1)]
     ring
   · rw [ite_eq_right hm]
-    rw [QuadraticVariety.mem_sextupleSet] at hm
-    by_cases h00 : (a₀.val, b₀.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h00]
-    by_cases h01 : (a₀.val, b₁.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h01]
-    by_cases h10 : (a₁.val, b₀.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h10]
-    by_cases h11 : (a₁.val, b₁.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h11]
-    by_cases g00 : (a₀.val, c₀.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, g00]
-    by_cases g01 : (a₀.val, c₁.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, g01]
-    by_cases g10 : (a₁.val, c₀.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, g10]
-    by_cases g11 : (a₁.val, c₁.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, g11]
-    by_cases k00 : (b₀.val, c₀.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, k00]
-    by_cases k01 : (b₀.val, c₁.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, k01]
-    by_cases k10 : (b₁.val, c₀.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, k10]
-    by_cases k11 : (b₁.val, c₁.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, k11]
-    exfalso; apply hm
-    exact ⟨fun i => match i with | 0 => a₀.property | 1 => a₁.property,
-      fun j => match j with | 0 => b₀.property | 1 => b₁.property,
-      fun k => match k with | 0 => c₀.property | 1 => c₁.property,
-      fun i j => match i, j with | 0, 0 => h00 | 0, 1 => h01 | 1, 0 => h10 | 1, 1 => h11,
-      fun i k => match i, k with | 0, 0 => g00 | 0, 1 => g01 | 1, 0 => g10 | 1, 1 => g11,
-      fun j k => match j, k with | 0, 0 => k00 | 0, 1 => k01 | 1, 0 => k10 | 1, 1 => k11⟩
+    by_contra hne
+    have hmem : ∀ u v, bilinWeight W u v ≠ 0 → (u, v) ∈ W.bilinVariety := fun u v h => by
+      by_contra hn
+      exact h (by simp [bilinWeight, hn])
+    simp only [mul_eq_zero, not_or] at hne
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h00, h01⟩, h10⟩, h11⟩, g00⟩, g01⟩, g10⟩, g11⟩, k00⟩, k01⟩, k10⟩, k11⟩ := hne
+    exact hm ((QuadraticVariety.mem_sextupleSet W _ _ _).mpr
+      ⟨fun i => match i with | 0 => a₀.property | 1 => a₁.property,
+       fun j => match j with | 0 => b₀.property | 1 => b₁.property,
+       fun k => match k with | 0 => c₀.property | 1 => c₁.property,
+       fun i j => match i, j with
+         | 0, 0 => hmem _ _ h00 | 0, 1 => hmem _ _ h01
+         | 1, 0 => hmem _ _ h10 | 1, 1 => hmem _ _ h11,
+       fun i k => match i, k with
+         | 0, 0 => hmem _ _ g00 | 0, 1 => hmem _ _ g01
+         | 1, 0 => hmem _ _ g10 | 1, 1 => hmem _ _ g11,
+       fun j k => match j, k with
+         | 0, 0 => hmem _ _ k00 | 0, 1 => hmem _ _ k01
+         | 1, 0 => hmem _ _ k10 | 1, 1 => hmem _ _ k11⟩)
 
 /-- Bijection between the 12-weight bilinear sum over `W.carrier⁶` and `W.sextupleSet`. -/
-theorem sum_bilinWeight_six_eq_sum_sextupleSet {n : ℕ} (W : QuadraticVariety n)
+private theorem sum_bilinWeight_six_eq_sum_sextupleSet {n : ℕ} (W : QuadraticVariety n)
     (f : (Fin n → ZMod 2) → ℂ) :
     let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
     (∑ a₀ : W.carrier, ∑ a₁ : W.carrier, ∑ b₀ : W.carrier, ∑ b₁ : W.carrier,
@@ -509,7 +486,8 @@ theorem sum_bilinWeight_six_eq_sum_sextupleSet {n : ℕ} (W : QuadraticVariety n
       (![a₀.val, a₁.val], ![b₀.val, b₁.val], ![c₀.val, c₁.val]))
     (fun ((a₀, a₁), (b₀, b₁), (c₀, c₁)) hp => (mem_filter.mp hp).right)
     (fun _ _ _ _ h => by
-      rcases Prod.mk.inj h with ⟨hx, hyz⟩; rcases Prod.mk.inj hyz with ⟨hy, hz⟩
+      rcases Prod.mk.inj h with ⟨hx, hyz⟩
+      rcases Prod.mk.inj hyz with ⟨hy, hz⟩
       exact Prod.ext
         (Prod.ext (Subtype.ext (congrFun hx 0)) (Subtype.ext (congrFun hx 1)))
         (Prod.ext
@@ -530,8 +508,52 @@ theorem sum_bilinWeight_six_eq_sum_sextupleSet {n : ℕ} (W : QuadraticVariety n
             (funext fun i => by fin_cases i <;> rfl))⟩)
     (fun ((_, _), (_, _), (_, _)) _ => rfl)
 
+/-- The 8-corner product on `cubeParamMap (![a₀, a₁], ![b₀, b₁], ![c₀, c₁])` matches the
+weighted-cube-average integrand in characteristic `2`. -/
+private theorem cubeProdOf_cubeParamMap {n : ℕ} (f : (Fin n → ZMod 2) → ℂ)
+    (a₀ a₁ b₀ b₁ c₀ c₁ : Fin n → ZMod 2) :
+    f (a₀ + b₀ + c₀) * conj (f (a₁ + b₀ + c₀)) *
+    conj (f (a₀ + b₁ + c₀)) * f (a₁ + b₁ + c₀) *
+    conj (f (a₀ + b₀ + c₁)) * f (a₁ + b₀ + c₁) *
+    f (a₀ + b₁ + c₁) * conj (f (a₁ + b₁ + c₁)) =
+    cubeProdOf f (QuadraticVariety.cubeParamMap (![a₀, a₁], ![b₀, b₁], ![c₀, c₁])) := by
+  simp only [cubeProdOf, QuadraticVariety.cubeParamMap, Matrix.cons_val_zero, Matrix.cons_val_one]
+  have e1 : a₀ + b₀ + c₀ + (a₁ + a₀) = a₁ + b₀ + c₀ := by
+    ext i
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (a₀ i)
+  have e2 : a₀ + b₀ + c₀ + (b₁ + b₀) = a₀ + b₁ + c₀ := by
+    ext i
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (b₀ i)
+  have e3 : a₀ + b₀ + c₀ + (c₁ + c₀) = a₀ + b₀ + c₁ := by
+    ext i
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (c₀ i)
+  have e12 : a₀ + b₀ + c₀ + (a₁ + a₀) + (b₁ + b₀) = a₁ + b₁ + c₀ := by
+    rw [e1]
+    ext i
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (b₀ i)
+  have e13 : a₀ + b₀ + c₀ + (a₁ + a₀) + (c₁ + c₀) = a₁ + b₀ + c₁ := by
+    rw [e1]
+    ext i
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (c₀ i)
+  have e23 : a₀ + b₀ + c₀ + (b₁ + b₀) + (c₁ + c₀) = a₀ + b₁ + c₁ := by
+    rw [e2]
+    ext i
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (c₀ i)
+  have e123 : a₀ + b₀ + c₀ + (a₁ + a₀) + (b₁ + b₀) + (c₁ + c₀) = a₁ + b₁ + c₁ := by
+    rw [e12]
+    ext i
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (c₀ i)
+  rw [e123, e12, e13, e23, e1, e2, e3]
+
 /-- Disintegration of `weightedCubeAvg` along `cubeParamMap : K(W) → Ω(W)`. -/
-theorem weightedCubeAvg_bilinWeight_eq_sum_fibres {n : ℕ} (W : QuadraticVariety n)
+private theorem weightedCubeAvg_bilinWeight_eq_sum_fibres {n : ℕ} (W : QuadraticVariety n)
     (h0 : 0 ∈ W.carrier) (hB : (W.bilinVariety.card : ℝ) ≠ 0)
     (hW : (W.carrier.card : ℝ) ≠ 0) (f : (Fin n → ZMod 2) → ℂ) :
     haveI : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
@@ -566,39 +588,7 @@ theorem weightedCubeAvg_bilinWeight_eq_sum_fibres {n : ℕ} (W : QuadraticVariet
       (((Vcard ^ 2 / (W.bilinVariety.card : ℝ)) ^ 12 : ℝ) : ℂ) *
         ∑ t ∈ W.sextupleSet, cubeProdOf f (QuadraticVariety.cubeParamMap t) := by
     rw [← sum_bilinWeight_six_eq_sum_sextupleSet W f]
-    have hreidx : ∀ a₀ a₁ b₀ b₁ c₀ c₁ : W.carrier,
-        f (a₀.val + b₀.val + c₀.val) * conj (f (a₁.val + b₀.val + c₀.val)) *
-        conj (f (a₀.val + b₁.val + c₀.val)) * f (a₁.val + b₁.val + c₀.val) *
-        conj (f (a₀.val + b₀.val + c₁.val)) * f (a₁.val + b₀.val + c₁.val) *
-        f (a₀.val + b₁.val + c₁.val) * conj (f (a₁.val + b₁.val + c₁.val)) =
-        cubeProdOf f (QuadraticVariety.cubeParamMap
-          (![a₀.val, a₁.val], ![b₀.val, b₁.val], ![c₀.val, c₁.val])) := fun a₀ a₁ b₀ b₁ c₀ c₁ => by
-      simp only [cubeProdOf, QuadraticVariety.cubeParamMap, Matrix.cons_val_zero,
-        Matrix.cons_val_one]
-      have e1 : a₀.val + b₀.val + c₀.val + (a₁.val + a₀.val) = a₁.val + b₀.val + c₀.val := by
-        ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (a₀.val i)
-      have e2 : a₀.val + b₀.val + c₀.val + (b₁.val + b₀.val) = a₀.val + b₁.val + c₀.val := by
-        ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (b₀.val i)
-      have e3 : a₀.val + b₀.val + c₀.val + (c₁.val + c₀.val) = a₀.val + b₀.val + c₁.val := by
-        ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (c₀.val i)
-      have e12 : a₀.val + b₀.val + c₀.val + (a₁.val + a₀.val) + (b₁.val + b₀.val) =
-          a₁.val + b₁.val + c₀.val := by
-        rw [e1]; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (b₀.val i)
-      have e13 : a₀.val + b₀.val + c₀.val + (a₁.val + a₀.val) + (c₁.val + c₀.val) =
-          a₁.val + b₀.val + c₁.val := by
-        rw [e1]; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (c₀.val i)
-      have e23 : a₀.val + b₀.val + c₀.val + (b₁.val + b₀.val) + (c₁.val + c₀.val) =
-          a₀.val + b₁.val + c₁.val := by
-        rw [e2]; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (c₀.val i)
-      have e123 : a₀.val + b₀.val + c₀.val + (a₁.val + a₀.val) + (b₁.val + b₀.val) +
-          (c₁.val + c₀.val) = a₁.val + b₁.val + c₁.val := by
-        rw [e12]; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (c₀.val i)
-      rw [e123, e12, e13, e23, e1, e2, e3]
-    simp_rw [hreidx]
+    simp_rw [cubeProdOf_cubeParamMap]
   simp only [Fintype.expect_eq_sum_div_card, ← Finset.sum_div, hsumK, Fintype.card_coe]
   rw [← Finset.sum_fiberwise_of_maps_to (g := QuadraticVariety.cubeParamMap) (t := W.cubes)
     (fun t ht => QuadraticVariety.cubeParamMap_mem_cubes W h0 ht)]
@@ -621,7 +611,8 @@ theorem weightedCubeAvg_bilinWeight_eq_sum_fibres {n : ℕ} (W : QuadraticVariet
         ((W.carrier.card : ℝ)⁻¹ * (W.carrier.card : ℝ)⁻¹ * (W.carrier.card : ℝ)⁻¹ *
          (W.carrier.card : ℝ)⁻¹ * (W.carrier.card : ℝ)⁻¹ * (W.carrier.card : ℝ)⁻¹) =
         (κ ^ 12 * w ^ 6 * Vcard ^ 6)⁻¹ := by
-      simp only [κ, w]; field_simp
+      simp only [κ, w]
+      field_simp
     simpa [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_natCast] using
       congrArg Complex.ofReal hR
   calc _ = (((Vcard ^ 2 / (W.bilinVariety.card : ℝ)) ^ 12 : ℝ) : ℂ) *
@@ -633,7 +624,7 @@ theorem weightedCubeAvg_bilinWeight_eq_sum_fibres {n : ℕ} (W : QuadraticVariet
     _ = _ := by rw [hcoef]
 
 /-- Bad-cube fibre-size deviation bound: `∑_{c ∈ Ω_bad} |fib(c) - M₀| ≤ 3 η · 2^(-18 d) · |V|⁶`. -/
-theorem sum_badCubes_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
+private theorem sum_badCubes_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
     (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ)))) :
     let d : ℕ := W.quadCount
@@ -675,17 +666,24 @@ theorem sum_badCubes_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 �
     rw [abs_le]
     have hnn_card : (0 : ℝ) ≤ ((W.sextupleSet.filter fun t =>
         QuadraticVariety.cubeParamMap t = c).card : ℝ) := Nat.cast_nonneg _
-    have hM0_nn : 0 ≤ M0 := by dsimp only [M0]; positivity
+    have hM0_nn : 0 ≤ M0 := by
+      dsimp only [M0]
+      positivity
     constructor <;> linarith
   have h2r : (2 : ℝ) ^ (-(r : ℝ)) ≤ η * (2 : ℝ) ^ (-(19 * (d : ℝ))) := by
     have hsq : (2 : ℝ) ^ (-(r : ℝ)) = ((2 : ℝ) ^ (-(r : ℝ) / 2)) ^ 2 := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]; congr 1; ring
+      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
+      congr 1
+      ring
     rw [hsq]
     calc ((2 : ℝ) ^ (-(r : ℝ) / 2)) ^ 2
         ≤ (η * (2 : ℝ) ^ (-(20 * (d : ℝ)))) ^ 2 := pow_le_pow_left₀ (by positivity) hrank 2
       _ = η ^ 2 * (2 : ℝ) ^ (-(40 * (d : ℝ))) := by
-          rw [mul_pow]; congr 1
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]; congr 1; ring
+          rw [mul_pow]
+          congr 1
+          rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
+          congr 1
+          ring
       _ ≤ η * (2 : ℝ) ^ (-(19 * (d : ℝ))) :=
           mul_le_mul (by nlinarith)
             (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)) (by positivity) hη0.le
@@ -700,13 +698,15 @@ theorem sum_badCubes_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 �
         have hpow : (2 : ℝ) ^ (4 * d) * (2 : ℝ) ^ (-(19 * (d : ℝ))) *
             (2 : ℝ) ^ (-(3 * (d : ℝ))) = (2 : ℝ) ^ (-(18 * (d : ℝ))) := by
           rw [← Real.rpow_natCast, ← Real.rpow_add (by norm_num), ← Real.rpow_add (by norm_num)]
-          congr 1; push_cast; ring
+          congr 1
+          push_cast
+          ring
         calc _ = 3 * η * ((2 : ℝ) ^ (4 * d) * (2 : ℝ) ^ (-(19 * (d : ℝ))) *
                 (2 : ℝ) ^ (-(3 * (d : ℝ)))) * Vcard ^ 6 := by ring
           _ = _ := by rw [hpow]
 
 /-- Total fibre-size deviation over good and bad cubes is bounded by `6 η` after normalization. -/
-theorem sum_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
+private theorem sum_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
     (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ))))
     (hinv18 : (((W.bilinVariety.card : ℝ) / (2 ^ Module.finrank (ZMod 2) W.dir : ℝ) ^ 2) ^ 12 *
@@ -741,8 +741,7 @@ theorem sum_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carr
         |((W.sextupleSet.filter fun t => QuadraticVariety.cubeParamMap t = c).card : ℝ) - M0|) +
       (∑ c ∈ W.badCubes,
         |((W.sextupleSet.filter fun t => QuadraticVariety.cubeParamMap t = c).card : ℝ) - M0|) := by
-    have hsub : W.badCubes ⊆ W.cubes := Finset.filter_subset _ _
-    rw [← Finset.sum_union Finset.sdiff_disjoint, Finset.sdiff_union_of_subset hsub]
+    rw [← Finset.sum_union Finset.sdiff_disjoint, Finset.sdiff_union_of_subset W.badCubes_subset]
   have hgood_part :
       (∑ c ∈ W.cubes \ W.badCubes,
         |((W.sextupleSet.filter fun t => QuadraticVariety.cubeParamMap t = c).card : ℝ) - M0|) ≤
@@ -756,12 +755,16 @@ theorem sum_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carr
                 QuadraticVariety.cubeParamMap t = c).card : ℝ) / Vcard ^ 2 -
                 (2 : ℝ) ^ (-(11 * (d : ℝ)))| * Vcard ^ 2 := by
             have hVabs : Vcard ^ 2 = |Vcard ^ 2| := (abs_of_pos (pow_pos hV_pos 2)).symm
-            conv_rhs => arg 2; rw [hVabs]
+            conv_rhs =>
+              arg 2
+              rw [hVabs]
             rw [← abs_mul, sub_mul, div_mul_cancel₀ _ hV2_ne]
           rw [heq]
           calc _ ≤ (η * (2 : ℝ) ^ (-(11 * (d : ℝ)))) * Vcard ^ 2 :=
                 mul_le_mul_of_nonneg_right hle (by positivity)
-            _ = η * M0 := by dsimp only [M0]; ring
+            _ = η * M0 := by
+                dsimp only [M0]
+                ring
       _ ≤ (W.cubes.card : ℝ) * (η * M0) := by
           rw [Finset.sum_const, nsmul_eq_mul]
           exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Finset.card_le_card sdiff_subset))
@@ -781,7 +784,9 @@ theorem sum_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carr
     have h1 : (κ ^ 12 * w ^ 6)⁻¹ * (2 : ℝ) ^ (-(18 * (d : ℝ))) ≤ 1 + 30 * η := by
       calc _ ≤ ((1 + 30 * η) * (2 : ℝ) ^ (18 * (d : ℝ))) * (2 : ℝ) ^ (-(18 * (d : ℝ))) :=
             mul_le_mul_of_nonneg_right hinv18 (by positivity)
-        _ = 1 + 30 * η := by rw [mul_assoc, ← Real.rpow_add (by norm_num)]; simp
+        _ = 1 + 30 * η := by
+            rw [mul_assoc, ← Real.rpow_add (by norm_num)]
+            simp
     nlinarith
   have hle1 := mul_le_mul_of_nonneg_left hgood_part
     (by positivity : 0 ≤ (κ ^ 12 * w ^ 6 * Vcard ^ 6)⁻¹)
@@ -791,8 +796,8 @@ theorem sum_fibre_err_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carr
 
 /-- Upper bound `B ≤ (1 + 40 η) * ‖f‖_{U³(W)}⁸ + 6 η` for the nonnegative real scalar `B` equal to
 `weightedCubeAvg` on `bilinWeight`. -/
-theorem weightedCubeAvg_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
-    (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
+private theorem weightedCubeAvg_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n)
+    (h0 : 0 ∈ W.carrier) (hr : W.RankAtLeast r) {η : ℝ} (hη0 : 0 < η) (hη_tiny : η ≤ 1 / 1000000)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ))))
     {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x ∈ W.carrier, ‖f x‖ ≤ 1)
     {B : ℝ} (hB_nn : 0 ≤ B)
@@ -823,8 +828,8 @@ theorem weightedCubeAvg_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n) (h0 
     have hpos : 0 < ω := lt_of_lt_of_le
       (by nlinarith [Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) (-(7 * (d : ℝ)))]) hω_lo
     have hnum : (0 : ℝ) < (W.cubes.card : ℝ) := by
-      have := mul_pos hpos (pow_pos hV_pos 4)
-      simpa [ω, div_mul_cancel₀ _ (by positivity : Vcard ^ 4 ≠ 0)] using this
+      have hmul := mul_pos hpos (pow_pos hV_pos 4)
+      simpa [ω, div_mul_cancel₀ _ (by positivity : Vcard ^ 4 ≠ 0)] using hmul
     exact_mod_cast hnum
   have hB_fib : (B : ℂ) = (((κ ^ 12 * w ^ 6 * Vcard ^ 6)⁻¹ : ℝ) : ℂ) *
       ∑ c ∈ W.cubes,
@@ -840,7 +845,9 @@ theorem weightedCubeAvg_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n) (h0 
         ((((W.sextupleSet.filter fun t => QuadraticVariety.cubeParamMap t = c).card : ℝ) -
             M0 : ℝ) : ℂ) * cubeProdOf f c := by
     rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun _ _ => by push_cast; ring
+    exact Finset.sum_congr rfl fun _ _ => by
+      push_cast
+      ring
   have hB_norm : B ≤ (κ ^ 12 * w ^ 6 * Vcard ^ 6)⁻¹ *
       (M0 * (localGowersU3 W f ^ 8 * (W.cubes.card : ℝ)) +
        ∑ c ∈ W.cubes,
@@ -858,7 +865,8 @@ theorem weightedCubeAvg_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n) (h0 
   have hmain_coef : (κ ^ 12 * w ^ 6 * Vcard ^ 6)⁻¹ * (M0 * (W.cubes.card : ℝ)) ≤ 1 + 40 * η := by
     have hrew_m : (κ ^ 12 * w ^ 6 * Vcard ^ 6)⁻¹ * (M0 * (W.cubes.card : ℝ)) =
         (κ ^ 12 * w ^ 6)⁻¹ * ((2 : ℝ) ^ (-(11 * (d : ℝ))) * ω) := by
-      simp only [M0, ω]; field_simp
+      simp only [M0, ω]
+      field_simp
     rw [hrew_m]
     calc (κ ^ 12 * w ^ 6)⁻¹ * ((2 : ℝ) ^ (-(11 * (d : ℝ))) * ω)
         ≤ ((1 + 30 * η) * (2 : ℝ) ^ (18 * (d : ℝ))) *
@@ -888,7 +896,7 @@ theorem weightedCubeAvg_bilinWeight_le {n r : ℕ} (W : QuadraticVariety n) (h0 
 
 /-- Rewriting `rootedVarietyExpect W fs` as a `weightedTrilinearAvg` with `1`-bounded bivariate
 factors `P', Q', R'` on `W.carrier × W.carrier`. -/
-theorem rootedVarietyExpect_eq_weightedTrilinearAvg {n : ℕ} (W : QuadraticVariety n)
+private theorem rootedVarietyExpect_eq_weightedTrilinearAvg {n : ℕ} (W : QuadraticVariety n)
     (h0 : 0 ∈ W.carrier) (fs : Fin 7 → (Fin n → ZMod 2) → ℂ)
     (hfs : ∀ i x, x ∈ W.carrier → ‖fs i x‖ ≤ 1) :
     haveI : Nonempty W.carrier := ⟨⟨0, h0⟩⟩
@@ -923,11 +931,13 @@ theorem rootedVarietyExpect_eq_weightedTrilinearAvg {n : ℕ} (W : QuadraticVari
                   (quadPolarForm_isAltSymBilin (W.quads_deg j)) _⟩⟩).right.right.right.left
   refine ⟨P', Q', R',
     fun a b => by
-      dsimp only [P']; split_ifs with h
+      dsimp only [P']
+      split_ifs with h
       · exact hfs 3 _ (hmem_add a b h)
       · simp,
     fun a c => by
-      dsimp only [Q']; split_ifs with h
+      dsimp only [Q']
+      split_ifs with h
       · simp only [norm_mul]
         have h02 : ‖fs 0 a.val‖ * ‖fs 2 c.val‖ ≤ 1 :=
           (mul_le_mul (hfs 0 _ a.property) (hfs 2 _ c.property)
@@ -936,7 +946,8 @@ theorem rootedVarietyExpect_eq_weightedTrilinearAvg {n : ℕ} (W : QuadraticVari
           (one_mul 1)
       · simp,
     fun b c => by
-      dsimp only [R']; split_ifs with h
+      dsimp only [R']
+      split_ifs with h
       · simp only [norm_mul]
         exact (mul_le_mul (hfs 1 _ b.property) (hfs 5 _ (hmem_add b c h))
           (norm_nonneg _) zero_le_one).trans_eq (one_mul 1)
@@ -944,15 +955,19 @@ theorem rootedVarietyExpect_eq_weightedTrilinearAvg {n : ℕ} (W : QuadraticVari
   unfold rootedVarietyExpect weightedTrilinearAvg
   refine Finset.expect_congr rfl fun a _ => Finset.expect_congr rfl fun b _ =>
     Finset.expect_congr rfl fun c _ => ?_
-  by_cases hab : (a.val, b.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, hab]
-  by_cases hac : (a.val, c.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, hac]
-  by_cases hbc : (b.val, c.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, hbc]
-  simp only [P', Q', R', hab, hac, hbc, ite_true]; ring
+  by_cases hab : (a.val, b.val) ∈ W.bilinVariety
+  · by_cases hac : (a.val, c.val) ∈ W.bilinVariety
+    · by_cases hbc : (b.val, c.val) ∈ W.bilinVariety
+      · simp only [P', Q', R', hab, hac, hbc, ite_true]
+        ring
+      · simp [bilinWeight, hbc]
+    · simp [bilinWeight, hac]
+  · simp [bilinWeight, hab]
 
 /-- **Lemma D.12 (`lem:corner111`) of TR26-360**: under the explicit rank condition
 `2 ^ (-r / 2) ≤ (ε / 64) ^ 8 * 2 ^ (-20 d₂)` (`0 < ε ≤ 1 / 2`),
 `‖Φ_W(fs)‖ ≤ ‖fs 6‖_{U³(W)} + ε / 16`. -/
-theorem rootedVarietyExpect_le_localU3_corner111 {n r : ℕ} (W : QuadraticVariety n)
+private theorem rootedVarietyExpect_le_localU3_corner111 {n r : ℕ} (W : QuadraticVariety n)
     (h0 : 0 ∈ W.carrier) (hr : W.RankAtLeast r) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 2)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ (ε / 64) ^ 8 * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ))))
     (fs : Fin 7 → (Fin n → ZMod 2) → ℂ) (hfs : ∀ i x, x ∈ W.carrier → ‖fs i x‖ ≤ 1) :
@@ -964,9 +979,12 @@ theorem rootedVarietyExpect_le_localU3_corner111 {n r : ℕ} (W : QuadraticVarie
   have hη_tiny : η ≤ 1 / 1000000 := by
     have h1 : ε / 64 ≤ 1 / 128 := by linarith
     have h2 : (ε / 64) ^ 8 ≤ (1 / 128 : ℝ) ^ 8 := pow_le_pow_left₀ (by positivity) h1 8
-    dsimp only [η]; norm_num at h2 ⊢; linarith
+    dsimp only [η]
+    norm_num at h2 ⊢
+    linarith
   have hρ_nn : ∀ a b : W.carrier, 0 ≤ bilinWeight W a.val b.val := fun a b => by
-    unfold bilinWeight; split_ifs <;> positivity
+    unfold bilinWeight
+    split_ifs <;> positivity
   obtain ⟨P', Q', R', hP', hQ', hR', hrew⟩ :=
     rootedVarietyExpect_eq_weightedTrilinearAvg W h0 fs hfs
   obtain ⟨B, hB_nn, hB_eq, hbound⟩ := weighted_gowers_cauchy_schwarz
@@ -1019,8 +1037,12 @@ theorem rootedVarietyExpect_le_localU3_corner111 {n r : ℕ} (W : QuadraticVarie
     have h8_2 : (1 + 100 * η) * ((1 + 40 * η) * localGowersU3 W (fs 6) ^ 8 + 6 * η) ≤
         localGowersU3 W (fs 6) ^ 8 + 200 * η := by nlinarith [sq_nonneg η]
     have h200 : 200 * η ≤ (ε / 16) ^ 8 := by
-      have h1 : (ε / 16) ^ 8 = 4 ^ 8 * η := by dsimp only [η]; ring
-      rw [h1]; norm_num; linarith
+      have h1 : (ε / 16) ^ 8 = 4 ^ 8 * η := by
+        dsimp only [η]
+        ring
+      rw [h1]
+      norm_num
+      linarith
     have hbinom : localGowersU3 W (fs 6) ^ 8 + (ε / 16) ^ 8 ≤
         (localGowersU3 W (fs 6) + ε / 16) ^ 8 := by
       have hfac : (localGowersU3 W (fs 6) + ε / 16) ^ 8 - localGowersU3 W (fs 6) ^ 8 -
@@ -1033,15 +1055,17 @@ theorem rootedVarietyExpect_le_localU3_corner111 {n r : ℕ} (W : QuadraticVarie
           28 * localGowersU3 W (fs 6) ^ 2 * (ε / 16) ^ 6 +
           8 * localGowersU3 W (fs 6) * (ε / 16) ^ 7 := by ring
       have hsub : 0 ≤ (localGowersU3 W (fs 6) + ε / 16) ^ 8 - localGowersU3 W (fs 6) ^ 8 -
-          (ε / 16) ^ 8 := by rw [hfac]; positivity
+          (ε / 16) ^ 8 := by
+        rw [hfac]
+        positivity
       linarith
     linarith
   exact le_of_pow_le_pow_left₀ (by decide : 8 ≠ 0) (by positivity) hpow8
 
 /-- Closure of pairwise bilinearly orthogonal triples in `W` under every `3 × 3` matrix over
 `𝔽₂` (core of Lemma D.14). -/
-theorem bilinTriple_closed_under_matrix {n : ℕ} (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
-    (M : Matrix (Fin 3) (Fin 3) (ZMod 2)) (y : Fin 3 → Fin n → ZMod 2)
+private theorem bilinTriple_closed_under_matrix {n : ℕ} (W : QuadraticVariety n)
+    (h0 : 0 ∈ W.carrier) (M : Matrix (Fin 3) (Fin 3) (ZMod 2)) (y : Fin 3 → Fin n → ZMod 2)
     (hy : ∀ i, y i ∈ W.carrier) (hB : ∀ i j, i < j → (y i, y j) ∈ W.bilinVariety) :
     (∀ i, ∑ j : Fin 3, M i j • y j ∈ W.carrier) ∧
     (∀ i j, i < j → (∑ k, M i k • y k, ∑ l, M j l • y l) ∈ W.bilinVariety) := by
@@ -1050,7 +1074,9 @@ theorem bilinTriple_closed_under_matrix {n : ℕ} (W : QuadraticVariety n) (h0 :
   have hy_dir : ∀ i, y i ∈ W.dir := fun i => by
     have h := W.dir.add_mem ((QuadraticVariety.mem_carrier W (y i)).mp (hy i)).left horig
     have heq : y i + W.origin + W.origin = y i := by
-      ext l; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (W.origin l)
+      ext l
+      simp only [Pi.add_apply]
+      linear_combination CharTwo.add_self_eq_zero (W.origin l)
     rwa [heq] at h
   have hBall : ∀ i j : Fin 3, ∀ k : Fin W.quadCount,
       quadPolarForm (W.quads k) (y i) (y j) = 0 := fun i j k => by
@@ -1067,7 +1093,8 @@ theorem bilinTriple_closed_under_matrix {n : ℕ} (W : QuadraticVariety n) (h0 :
     have hq : ∀ j : Fin 3, W.quads k (c j • y j) = W.rhs k := fun j => by
       rcases ZMod.eq_zero_or_one (c j) with h | h
       · rw [h, zero_smul, h0'.right k]
-      · rw [h, one_smul]; exact ((QuadraticVariety.mem_carrier W (y j)).mp (hy j)).right k
+      · rw [h, one_smul]
+        exact ((QuadraticVariety.mem_carrier W (y j)).mp (hy j)).right k
     have h2z : (2 : ZMod 2) = 0 := by decide
     rw [quad_add_eq (W.quads k), quad_add_eq (W.quads k), h0'.right k, hq 0, hq 1, hq 2,
       quadPolarForm_add_left (W.quads_deg k), quadPolarForm_smul_left, quadPolarForm_smul_left,
@@ -1089,7 +1116,7 @@ theorem bilinTriple_closed_under_matrix {n : ℕ} (W : QuadraticVariety n) (h0 :
     hpol_ij, add_zero]
 
 /-- Expressing `rootedVarietyExpect` as a sum over pairwise bilinearly orthogonal triples `D_W`. -/
-theorem rootedVarietyExpect_eq_sum_bilinTriple {n : ℕ} (W : QuadraticVariety n)
+private theorem rootedVarietyExpect_eq_sum_bilinTriple {n : ℕ} (W : QuadraticVariety n)
     (hs : Fin 7 → (Fin n → ZMod 2) → ℂ) :
     let DW : Finset (Fin 3 → W.carrier) := univ.filter fun y =>
       ((y 0).val, (y 1).val) ∈ W.bilinVariety ∧
@@ -1130,16 +1157,19 @@ theorem rootedVarietyExpect_eq_sum_bilinTriple {n : ℕ} (W : QuadraticVariety n
         simp only [bilinWeight, b01, b02, b12, ite_true, Fin.prod_univ_seven, nonzeroFin3Vecs,
           Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
           Matrix.head_cons, Matrix.tail_cons, zero_smul, one_smul, add_zero, zero_add, add_assoc]
-        push_cast; ring
+        push_cast
+        ring
       · rw [ite_eq_right hy]
         have hnot : ¬ (((y 0).val, (y 1).val) ∈ W.bilinVariety ∧
             ((y 0).val, (y 2).val) ∈ W.bilinVariety ∧
             ((y 1).val, (y 2).val) ∈ W.bilinVariety) :=
           fun h => hy (mem_filter.mpr ⟨mem_univ _, h⟩)
-        by_cases h1 : ((y 0).val, (y 1).val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h1]
-        by_cases h2 : ((y 0).val, (y 2).val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h2]
-        have h3 : ((y 1).val, (y 2).val) ∉ W.bilinVariety := fun h => hnot ⟨h1, h2, h⟩
-        simp [bilinWeight, h3]
+        by_cases h1 : ((y 0).val, (y 1).val) ∈ W.bilinVariety
+        · by_cases h2 : ((y 0).val, (y 2).val) ∈ W.bilinVariety
+          · have h3 : ((y 1).val, (y 2).val) ∉ W.bilinVariety := fun h => hnot ⟨h1, h2, h⟩
+            simp [bilinWeight, h3]
+          · simp [bilinWeight, h2]
+        · simp [bilinWeight, h1]
     have hstep := Fintype.sum_equiv
       { toFun := fun p : (W.carrier × W.carrier) × W.carrier => ![p.fst.fst, p.fst.snd, p.snd]
         invFun := fun y : Fin 3 → W.carrier => ((y 0, y 1), y 2)
@@ -1160,12 +1190,16 @@ theorem rootedVarietyExpect_eq_sum_bilinTriple {n : ℕ} (W : QuadraticVariety n
         hs 5 ((y 1).val + (y 2).val) * hs 6 ((y 0).val + (y 1).val + (y 2).val))
       fun _ => rfl
     rw [hstep, Finset.sum_congr rfl fun y _ => hreidx y, ← Finset.sum_filter, ← Finset.mul_sum]
-    congr 2; ext y; simp [DW]
-  rw [hsum_eq]; push_cast; ring
+    congr 2
+    ext y
+    simp [DW]
+  rw [hsum_eq]
+  push_cast
+  ring
 
 /-- **Lemma D.14 (`lem:GL3-invariance`) & Proposition D.9 (`prop:direct-rooted-vn`) of TR26-360**:
 `GL₃(𝔽₂)` invariance of `D_W` extends corner `(1, 1, 1)` control to every slot `s : Fin 7`. -/
-theorem rootedVarietyExpect_le_localU3 {n r : ℕ} (W : QuadraticVariety n)
+private theorem rootedVarietyExpect_le_localU3 {n r : ℕ} (W : QuadraticVariety n)
     (h0 : 0 ∈ W.carrier) (hr : W.RankAtLeast r) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 2)
     (hrank : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ (ε / 64) ^ 8 * (2 : ℝ) ^ (-(20 * (W.quadCount : ℝ))))
     (fs : Fin 7 → (Fin n → ZMod 2) → ℂ) (hfs : ∀ i x, x ∈ W.carrier → ‖fs i x‖ ≤ 1) (s : Fin 7) :
@@ -1206,7 +1240,8 @@ theorem rootedVarietyExpect_le_localU3 {n r : ℕ} (W : QuadraticVariety n)
             ∑ i : Fin 3, A.val k i • ∑ j : Fin 3, A.inv i j • y j = y k := fun y => by
           calc ∑ i : Fin 3, A.val k i • ∑ j : Fin 3, A.inv i j • y j
               = ∑ j : Fin 3, (∑ i : Fin 3, A.val k i * A.inv i j) • y j := by
-                simp only [Finset.smul_sum, smul_smul, Finset.sum_smul]; rw [Finset.sum_comm]
+                simp only [Finset.smul_sum, smul_smul, Finset.sum_smul]
+                rw [Finset.sum_comm]
             _ = ∑ j : Fin 3, (1 : Matrix (Fin 3) (Fin 3) (ZMod 2)) k j • y j :=
                 Finset.sum_congr rfl fun j _ => by rw [← Matrix.mul_apply, A.val_inv]
             _ = y k := by simp [Matrix.one_apply]
@@ -1220,14 +1255,16 @@ theorem rootedVarietyExpect_le_localU3 {n r : ℕ} (W : QuadraticVariety n)
             hcl.right 1 2 (by decide)⟩, funext fun i => Subtype.ext ?_⟩
         calc ∑ j : Fin 3, A.inv i j • ∑ k : Fin 3, A.val j k • (x k).val
             = ∑ k : Fin 3, (∑ j : Fin 3, A.inv i j * A.val j k) • (x k).val := by
-              simp only [Finset.smul_sum, smul_smul, Finset.sum_smul]; rw [Finset.sum_comm]
+              simp only [Finset.smul_sum, smul_smul, Finset.sum_smul]
+              rw [Finset.sum_comm]
           _ = ∑ k : Fin 3, (1 : Matrix (Fin 3) (Fin 3) (ZMod 2)) i k • (x k).val :=
               Finset.sum_congr rfl fun k _ => by rw [← Matrix.mul_apply, A.inv_val]
           _ = (x i).val := by simp [Matrix.one_apply])
       (fun y _ => by
         conv_rhs => rw [← Fintype.prod_equiv σ _ _ fun _ => rfl]
         refine Finset.prod_congr rfl fun k _ => ?_
-        dsimp only [gs]; congr 1
+        dsimp only [gs]
+        congr 1
         have hlin : ∑ i : Fin 3, nonzeroFin3Vecs (σ k) i •
               (∑ j : Fin 3, A.inv i j • (y j).val) =
             ∑ j : Fin 3, (A.inv.transpose.mulVec (nonzeroFin3Vecs (σ k)) j) • (y j).val := by
@@ -1243,7 +1280,7 @@ theorem rootedVarietyExpect_le_localU3 {n r : ℕ} (W : QuadraticVariety n)
 
 /-- Restricting a punctured-cube sum of `W.carrier`-supported functions to pairwise bilinearly
 orthogonal triples in `W.carrier³`. -/
-theorem sum_puncturedCube_eq_filter_bilin {n : ℕ} (W : QuadraticVariety n)
+private theorem sum_puncturedCube_eq_filter_bilin {n : ℕ} (W : QuadraticVariety n)
     (h0 : 0 ∈ W.carrier) (fs : Fin 7 → (Fin n → ZMod 2) → ℂ)
     (hsupp : ∀ i x, x ∉ W.carrier → fs i x = 0) :
     (∑ x : Fin 3 → (Fin n → ZMod 2),
@@ -1262,20 +1299,17 @@ theorem sum_puncturedCube_eq_filter_bilin {n : ℕ} (W : QuadraticVariety n)
       (x 0, x 1) ∈ W.bilinVariety ∧ (x 0, x 2) ∈ W.bilinVariety ∧ (x 1, x 2) ∈ W.bilinVariety
   · rw [ite_eq_left h]
   · rw [ite_eq_right h]
-    have hnot : ¬ (x 0 ∈ W.carrier ∧ x 1 ∈ W.carrier ∧ x 2 ∈ W.carrier ∧
-        x 0 + x 1 ∈ W.carrier ∧ x 0 + x 2 ∈ W.carrier ∧ x 1 + x 2 ∈ W.carrier) :=
-      fun hc => h ((QuadraticVariety.mem_carrier_cube_iff_bilin W h0 (x 0) (x 1) (x 2)).mp hc)
-    by_cases h1 : x 0 ∈ W.carrier; swap; · simp [hsupp 0 _ h1]
-    by_cases h2 : x 1 ∈ W.carrier; swap; · simp [hsupp 1 _ h2]
-    by_cases h3 : x 2 ∈ W.carrier; swap; · simp [hsupp 2 _ h3]
-    by_cases h12 : x 0 + x 1 ∈ W.carrier; swap; · simp [hsupp 3 _ h12]
-    by_cases h13 : x 0 + x 2 ∈ W.carrier; swap; · simp [hsupp 4 _ h13]
-    have h23 : x 1 + x 2 ∉ W.carrier := fun hc => hnot ⟨h1, h2, h3, h12, h13, hc⟩
-    simp [hsupp 5 _ h23]
+    by_contra hne
+    simp only [mul_eq_zero, not_or] at hne
+    obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h12⟩, h13⟩, h23⟩, _⟩ := hne
+    have hm : ∀ i y, fs i y ≠ 0 → y ∈ W.carrier := fun i y hy =>
+      by_contra fun hn => hy (hsupp i y hn)
+    exact h ((QuadraticVariety.mem_carrier_cube_iff_bilin W h0 (x 0) (x 1) (x 2)).mp
+      ⟨hm 0 _ h1, hm 1 _ h2, hm 2 _ h3, hm 3 _ h12, hm 4 _ h13, hm 5 _ h23⟩)
 
 /-- Sum-level bijection between global 3-tuple punctured-cube sums for functions supported on
 `W.carrier` and bilinear-weighted triple sums over `W.carrier³`. -/
-theorem sum_puncturedCube_eq_sum_bilinWeight {n : ℕ} (W : QuadraticVariety n)
+private theorem sum_puncturedCube_eq_sum_bilinWeight {n : ℕ} (W : QuadraticVariety n)
     (h0 : 0 ∈ W.carrier) (hB : (W.bilinVariety.card : ℝ) ≠ 0)
     (fs : Fin 7 → (Fin n → ZMod 2) → ℂ) (hsupp : ∀ i x, x ∉ W.carrier → fs i x = 0) :
     let Vcard : ℝ := (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)
@@ -1311,28 +1345,34 @@ theorem sum_puncturedCube_eq_sum_bilinWeight {n : ℕ} (W : QuadraticVariety n)
         fs 5 (p.fst.snd.val + p.snd.val) * fs 6 (p.fst.fst.val + p.fst.snd.val + p.snd.val) := by
     rw [Finset.sum_filter]
     refine Finset.sum_congr rfl fun p _ => ?_
-    by_cases h1 : (p.fst.fst.val, p.fst.snd.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h1]
-    by_cases h2 : (p.fst.fst.val, p.snd.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h2]
-    by_cases h3 : (p.fst.snd.val, p.snd.val) ∈ W.bilinVariety; swap; · simp [bilinWeight, h3]
-    simp only [h1, h2, h3, and_self, ite_true, bilinWeight, Vcard]
-    have hcancel : (((W.bilinVariety.card : ℝ) / Vcard ^ 2 : ℝ) : ℂ) ^ 3 *
-        (((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
-         ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
-         ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ)) = 1 := by
-      have hR : ((W.bilinVariety.card : ℝ) / Vcard ^ 2) ^ 3 *
-          ((Vcard ^ 2 / (W.bilinVariety.card : ℝ)) * (Vcard ^ 2 / (W.bilinVariety.card : ℝ)) *
-           (Vcard ^ 2 / (W.bilinVariety.card : ℝ))) = 1 := by field_simp
-      simpa [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_natCast] using
-        congrArg Complex.ofReal hR
-    calc _ = ((((W.bilinVariety.card : ℝ) / Vcard ^ 2 : ℝ) : ℂ) ^ 3 *
-          (((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
-           ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
-           ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ))) *
-          (fs 0 p.fst.fst.val * fs 1 p.fst.snd.val * fs 2 p.snd.val *
-           fs 3 (p.fst.fst.val + p.fst.snd.val) * fs 4 (p.fst.fst.val + p.snd.val) *
-           fs 5 (p.fst.snd.val + p.snd.val) *
-           fs 6 (p.fst.fst.val + p.fst.snd.val + p.snd.val)) := by dsimp only [Vcard]; ring
-      _ = _ := by rw [hcancel, one_mul]
+    by_cases h1 : (p.fst.fst.val, p.fst.snd.val) ∈ W.bilinVariety
+    · by_cases h2 : (p.fst.fst.val, p.snd.val) ∈ W.bilinVariety
+      · by_cases h3 : (p.fst.snd.val, p.snd.val) ∈ W.bilinVariety
+        · simp only [h1, h2, h3, and_self, ite_true, bilinWeight, Vcard]
+          have hcancel : (((W.bilinVariety.card : ℝ) / Vcard ^ 2 : ℝ) : ℂ) ^ 3 *
+              (((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
+               ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
+               ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ)) = 1 := by
+            have hR : ((W.bilinVariety.card : ℝ) / Vcard ^ 2) ^ 3 *
+                ((Vcard ^ 2 / (W.bilinVariety.card : ℝ)) *
+                 (Vcard ^ 2 / (W.bilinVariety.card : ℝ)) *
+                 (Vcard ^ 2 / (W.bilinVariety.card : ℝ))) = 1 := by field_simp
+            simpa [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_natCast] using
+              congrArg Complex.ofReal hR
+          calc _ = ((((W.bilinVariety.card : ℝ) / Vcard ^ 2 : ℝ) : ℂ) ^ 3 *
+                (((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
+                 ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ) *
+                 ((Vcard ^ 2 / (W.bilinVariety.card : ℝ) : ℝ) : ℂ))) *
+                (fs 0 p.fst.fst.val * fs 1 p.fst.snd.val * fs 2 p.snd.val *
+                 fs 3 (p.fst.fst.val + p.fst.snd.val) * fs 4 (p.fst.fst.val + p.snd.val) *
+                 fs 5 (p.fst.snd.val + p.snd.val) *
+                 fs 6 (p.fst.fst.val + p.fst.snd.val + p.snd.val)) := by
+                  dsimp only [Vcard]
+                  ring
+            _ = _ := by rw [hcancel, one_mul]
+        · simp [bilinWeight, h3]
+      · simp [bilinWeight, h2]
+    · simp [bilinWeight, h1]
   rw [sum_puncturedCube_eq_filter_bilin W h0 fs hsupp, hRHS_filt]
   refine Finset.sum_bij
     (fun x hx => by
@@ -1342,7 +1382,8 @@ theorem sum_puncturedCube_eq_sum_bilinWeight {n : ℕ} (W : QuadraticVariety n)
       rcases (mem_filter.mp hx).right with ⟨_, _, _, b1, b2, b3⟩
       exact mem_filter.mpr ⟨mem_univ _, b1, b2, b3⟩)
     (fun x₁ _ x₂ _ h => funext fun i => by
-      rcases Prod.mk.inj h with ⟨h12, h3⟩; rcases Prod.mk.inj h12 with ⟨h1, h2⟩
+      rcases Prod.mk.inj h with ⟨h12, h3⟩
+      rcases Prod.mk.inj h12 with ⟨h1, h2⟩
       fin_cases i
       · exact congrArg Subtype.val h1
       · exact congrArg Subtype.val h2
@@ -1356,7 +1397,7 @@ theorem sum_puncturedCube_eq_sum_bilinWeight {n : ℕ} (W : QuadraticVariety n)
 
 /-- Global-to-local identity (Eq. `eq:global-local-identity` of TR26-360):
 `Λ(fs) = 2 ^ (-3 d₁) * (|W| / |V|)³ * (|B(W)| / |V|²)³ * Φ_W(fs)` for functions supported on `W`. -/
-theorem puncturedCubeExpect_eq_mul_rootedVarietyExpect {n : ℕ} (W : QuadraticVariety n)
+private theorem puncturedCubeExpect_eq_mul_rootedVarietyExpect {n : ℕ} (W : QuadraticVariety n)
     (h0 : 0 ∈ W.carrier) (hB : (W.bilinVariety.card : ℝ) ≠ 0) (hW : (W.carrier.card : ℝ) ≠ 0)
     (fs : Fin 7 → (Fin n → ZMod 2) → ℂ) (hsupp : ∀ i x, x ∉ W.carrier → fs i x = 0) :
     let d₁ : ℕ := W.linCodim
@@ -1381,13 +1422,16 @@ theorem puncturedCubeExpect_eq_mul_rootedVarietyExpect {n : ℕ} (W : QuadraticV
         ((2 : ℝ) ^ (-(3 * (d₁ : ℝ))) * w ^ 3 * κ ^ 3) /
           ((W.carrier.card : ℝ) * (W.carrier.card : ℝ) * (W.carrier.card : ℝ)) := by
       have h2n : (((2 ^ n : ℕ) ^ 3 : ℕ) : ℝ) = (2 : ℝ) ^ (3 * d₁) * Vcard ^ 3 := by
-        dsimp only [Vcard, d₁]; push_cast
+        dsimp only [Vcard, d₁]
+        push_cast
         rw [← pow_mul, ← pow_mul, ← pow_add, mul_comm n 3,
           mul_comm (Module.finrank (ZMod 2) W.dir) 3]
-        congr 1; omega
+        congr 1
+        omega
       rw [h2n, Real.rpow_neg (by norm_num),
         show (3 * (d₁ : ℝ)) = ((3 * d₁ : ℕ) : ℝ) by push_cast; rfl, Real.rpow_natCast]
-      simp only [w, κ]; field_simp
+      simp only [w, κ]
+      field_simp
     simpa [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_natCast] using
       congrArg Complex.ofReal hR
   calc _ = ((((W.bilinVariety.card : ℝ) / Vcard ^ 2 : ℝ) : ℂ) ^ 3 /
@@ -1398,7 +1442,9 @@ theorem puncturedCubeExpect_eq_mul_rootedVarietyExpect {n : ℕ} (W : QuadraticV
           fs 0 a.val * fs 1 b.val * fs 2 c.val *
           fs 3 (a.val + b.val) * fs 4 (a.val + c.val) * fs 5 (b.val + c.val) *
           fs 6 (a.val + b.val + c.val)) := by ring
-    _ = _ := by rw [hC]; ring
+    _ = _ := by
+        rw [hC]
+        ring
 
 /-- **Proposition 4.3 / Corollary D.1 (`prop:relative_counting`) of TR26-360 — Relative Counting
 Lemma**: for any quadratic variety `W ⊆ 𝔽₂ⁿ` containing `0` of complexity `(d₁, d₂)` and rank
@@ -1424,7 +1470,9 @@ theorem relative_counting_lemma {n r : ℕ} (W : QuadraticVariety n)
   have hη_tiny : η ≤ 1 / 1000000 := by
     have h1 : ε / 64 ≤ 1 / 128 := by linarith
     have h2 : (ε / 64) ^ 8 ≤ (1 / 128 : ℝ) ^ 8 := pow_le_pow_left₀ (by positivity) h1 8
-    dsimp only [η]; norm_num at h2 ⊢; linarith
+    dsimp only [η]
+    norm_num at h2 ⊢
+    linarith
   obtain ⟨_, hw_hi, _, hκ_hi, hWne, hBne, _⟩ :=
     bilin_carrier_density_bounds W hr hη0 hη_tiny hrank
   have hδ6 : (2 : ℝ) ^ (-(r : ℝ) / 2) ≤ η * (2 : ℝ) ^ (-(6 * (d₂ : ℝ))) :=
@@ -1435,7 +1483,9 @@ theorem relative_counting_lemma {n r : ℕ} (W : QuadraticVariety n)
   have hΦ := rootedVarietyExpect_le_localU3 W h0 hr hε0 hε1 hrank fs hfs s
   have hL1 : (1 - η) * (2 : ℝ) ^ (-(3 * (d₁ : ℝ)) - 6 * (d₂ : ℝ)) ≤
       ‖puncturedCubeExpectDiag (indicatorC W.carrier)‖ := by
-    have htr : W.translate 0 = W := by cases W; simp [QuadraticVariety.translate]
+    have htr : W.translate 0 = W := by
+      cases W
+      simp [QuadraticVariety.translate]
     have h44 := puncturedCubeExpect_indicator_sub_le W h0 hr
     rw [htr] at h44
     have htri := norm_sub_norm_le (((2 : ℝ) ^ (-(3 * (d₁ : ℝ)) - 6 * (d₂ : ℝ)) : ℝ) : ℂ)
@@ -1445,7 +1495,9 @@ theorem relative_counting_lemma {n r : ℕ} (W : QuadraticVariety n)
         η * (2 : ℝ) ^ (-(3 * (d₁ : ℝ)) - 6 * (d₂ : ℝ)) := by
       have ha : (2 : ℝ) ^ (-(3 * (d₁ : ℝ)) - (r : ℝ) / 2) =
           (2 : ℝ) ^ (-(3 * (d₁ : ℝ))) * (2 : ℝ) ^ (-(r : ℝ) / 2) := by
-        rw [← Real.rpow_add (by norm_num)]; congr 1; ring
+        rw [← Real.rpow_add (by norm_num)]
+        congr 1
+        ring
       have hb : (2 : ℝ) ^ (-(3 * (d₁ : ℝ)) - 6 * (d₂ : ℝ)) =
           (2 : ℝ) ^ (-(3 * (d₁ : ℝ))) * (2 : ℝ) ^ (-(6 * (d₂ : ℝ))) := by
         rw [← Real.rpow_add (by norm_num), sub_eq_add_neg]
@@ -1458,7 +1510,9 @@ theorem relative_counting_lemma {n r : ℕ} (W : QuadraticVariety n)
         (2 : ℝ) ^ (-(3 * (d₁ : ℝ))) * ((2 : ℝ) ^ (-(d₂ : ℝ))) ^ 3 *
           ((2 : ℝ) ^ (-(d₂ : ℝ))) ^ 3 := by
       rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num),
-        ← Real.rpow_add (by norm_num)]; congr 1; ring
+        ← Real.rpow_add (by norm_num)]
+      congr 1
+      ring
     rw [hpow]
     calc (2 : ℝ) ^ (-(3 * (d₁ : ℝ))) * w ^ 3 * κ ^ 3
         ≤ (2 : ℝ) ^ (-(3 * (d₁ : ℝ))) * ((1 + η) * (2 : ℝ) ^ (-(d₂ : ℝ))) ^ 3 *
@@ -1474,12 +1528,15 @@ theorem relative_counting_lemma {n r : ℕ} (W : QuadraticVariety n)
       (1 - η) * (localGowersU3 W (fs s) + ε) := by
     have h3 : (1 + η) ^ 3 ≤ 1 + 3.1 * η := by nlinarith [sq_nonneg η]
     have h6 : (1 + η) ^ 6 ≤ (1 + 3.1 * η) ^ 2 := by
-      rw [show (6 : ℕ) = 3 * 2 by decide, pow_mul]; exact pow_le_pow_left₀ (by positivity) h3 2
+      rw [show (6 : ℕ) = 3 * 2 by decide, pow_mul]
+      exact pow_le_pow_left₀ (by positivity) h3 2
     have h16 : (1 + η) ^ 6 ≤ 1 + 7 * η := by nlinarith [sq_nonneg η]
     have hη_eps : 8 * η ≤ ε / 16 := by
       have h1 : ε / 64 ≤ 1 / 128 := by linarith
       have h7 : (ε / 64) ^ 7 ≤ (1 / 128 : ℝ) ^ 7 := pow_le_pow_left₀ (by positivity) h1 7
-      have h8 : η = (ε / 64) * (ε / 64) ^ 7 := by dsimp only [η]; ring
+      have h8 : η = (ε / 64) * (ε / 64) ^ 7 := by
+        dsimp only [η]
+        ring
       nlinarith
     nlinarith
   calc ((2 : ℝ) ^ (-(3 * (d₁ : ℝ))) * w ^ 3 * κ ^ 3) * ‖rootedVarietyExpect W fs‖

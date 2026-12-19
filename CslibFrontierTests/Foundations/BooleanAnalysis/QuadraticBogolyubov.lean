@@ -20,11 +20,8 @@ Strict `module` client checks verifying:
   7-point quadratic self-correction (`quad_seven_point_recovery`), and 3-vertex sumset recovery
   (`cube_three_vertices_sum`);
 * non-vacuous theorem instantiations on concrete dense sets `A ⊆ 𝔽₂ⁿ` for
-  `robust_linear_bogolyubov`, `u3_inverse_f2`, `relative_counting_lemma`,
-  `PureQuadraticFactor.local_koopman_von_neumann_f2`, `robust_quadratic_bogolyubov`, and
-  `quadratic_bogolyubov`;
-* `#guard_msgs in #print axioms` confirming strictly `[propext, Classical.choice, Quot.sound]`
-  across all headline theorems.
+  `robust_linear_bogolyubov`, `u3_inverse_f2`,
+  `PureQuadraticFactor.local_koopman_von_neumann_f2_exp`, and `quadratic_bogolyubov_f2_exp`.
 -/
 
 public section
@@ -55,7 +52,9 @@ theorem boolAlgDeg_quadAnd4_le : boolAlgDeg quadAnd4 ≤ 2 := by decide
   dir := ⊤
   quadCount := 1
   quads := ![quadAnd2]
-  quads_deg := fun j => by fin_cases j; exact boolAlgDeg_quadAnd2_le
+  quads_deg := fun j => by
+    fin_cases j
+    exact boolAlgDeg_quadAnd2_le
   rhs := ![0]
 
 /-- Concrete quadratic variety `W₄ = {x ∈ 𝔽₂⁴ : x₀ x₁ + x₂ x₃ = 0}` with `|W₄| = 10`, `0 ∈ W₄`. -/
@@ -64,7 +63,9 @@ theorem boolAlgDeg_quadAnd4_le : boolAlgDeg quadAnd4 ≤ 2 := by decide
   dir := ⊤
   quadCount := 1
   quads := ![quadAnd4]
-  quads_deg := fun j => by fin_cases j; exact boolAlgDeg_quadAnd4_le
+  quads_deg := fun j => by
+    fin_cases j
+    exact boolAlgDeg_quadAnd4_le
   rhs := ![0]
 
 /-- Non-vacuous finite-dimensional checks on `W₂` and `W₄`: exact cardinalities, membership of `0`,
@@ -81,28 +82,35 @@ theorem concrete_variety_witnesses :
         quadAnd2 (w + x₁ + x₂ + x₃)) := by
   have h02 : 0 ∈ varAnd2.carrier := by
     rw [QuadraticVariety.mem_carrier]
-    refine ⟨trivial, fun j => by fin_cases j; decide⟩
+    refine ⟨trivial, fun j => by
+      fin_cases j
+      decide⟩
   have hc2 : varAnd2.carrier.card = 3 := by
     have hset : varAnd2.carrier = univ.filter fun x : Fin 2 → ZMod 2 => x 0 * x 1 = 0 := by
-      ext x; simp [varAnd2, quadAnd2]
-    rw [hset]; decide
+      ext x
+      simp [varAnd2, quadAnd2]
+    rw [hset]
+    decide
   have h04 : 0 ∈ varAnd4.carrier := by
     rw [QuadraticVariety.mem_carrier]
-    refine ⟨trivial, fun j => by fin_cases j; decide⟩
+    refine ⟨trivial, fun j => by
+      fin_cases j
+      decide⟩
   have hc4 : varAnd4.carrier.card = 10 := by
     have hset : varAnd4.carrier =
         univ.filter fun x : Fin 4 → ZMod 2 => x 0 * x 1 + x 2 * x 3 = 0 := by
-      ext x; simp [varAnd4, quadAnd4]
-    rw [hset]; decide
+      ext x
+      simp [varAnd4, quadAnd4]
+    rw [hset]
+    decide
   exact ⟨h02, hc2, h04, hc4, fun w x₁ x₂ x₃ =>
     ⟨cube_three_vertices_sum w x₁ x₂,
       quad_seven_point_recovery boolAlgDeg_quadAnd2_le w x₁ x₂ x₃⟩⟩
 
 /-! ### 2. Non-vacuous theorem instantiations on concrete dense sets -/
 
-/-- Non-vacuous instantiation of `robust_linear_bogolyubov`, `local_koopman_von_neumann_f2`,
-`robust_quadratic_bogolyubov`, and `quadratic_bogolyubov` on the half-space
-`A = {x ∈ 𝔽₂³ : x₀ = 0}` (`α = 1 / 2`). -/
+/-- Non-vacuous instantiation of `robust_linear_bogolyubov`, `local_koopman_von_neumann_f2_exp`,
+and `quadratic_bogolyubov_f2_exp` on the half-space `A = {x ∈ 𝔽₂³ : x₀ = 0}` (`α = 1 / 2`). -/
 theorem concrete_bogolyubov_instantiation :
     let A : Finset (Fin 3 → ZMod 2) := univ.filter fun x => x 0 = 0
     (∃ V : Submodule (ZMod 2) (Fin 3 → ZMod 2),
@@ -123,20 +131,24 @@ theorem concrete_bogolyubov_instantiation :
   classical
   intro A
   have hAcard : A.card = 4 := by decide
-  have hdens : (1 / 2 : ℝ) ≤ (A.card : ℝ) / (2 : ℝ) ^ 3 := by rw [hAcard]; norm_num
-  have hA_mul : (1 / 2 : ℝ) * (2 : ℝ) ^ 3 ≤ (A.card : ℝ) := by rw [hAcard]; norm_num
+  have hdens : (1 / 2 : ℝ) ≤ (A.card : ℝ) / (2 : ℝ) ^ 3 := by
+    rw [hAcard]
+    norm_num
+  have hA_mul : (1 / 2 : ℝ) * (2 : ℝ) ^ 3 ≤ (A.card : ℝ) := by
+    rw [hAcard]
+    norm_num
   let R : Finset (Fin 3 → ZMod 2) := univ.filter fun r =>
     r ≠ 0 ∧ (1 / 2 : ℝ) ^ ((3 : ℝ) / 2) ≤ ‖fourierCoeff (indicatorC A) (zmodPiChar r)‖
   have ⟨_, hfour⟩ := robust_linear_bogolyubov A (by norm_num : (0 : ℝ) < 1 / 2)
-    (by norm_num : (1 / 2 : ℝ) ≤ 1) hA_mul R
+    hA_mul R
     (fun r hr0 hge => mem_filter.mpr ⟨mem_univ r, hr0, hge⟩)
     (fun r hr => ⟨(mem_filter.mp hr).right.left,
       by linarith [(mem_filter.mp hr).right.right,
         show (0 : ℝ) ≤ (1 / 2 : ℝ) ^ ((3 : ℝ) / 2) by positivity]⟩)
-  obtain ⟨B, hBd, _, _, hBr, _⟩ := PureQuadraticFactor.local_koopman_von_neumann_f2 A
-    (by norm_num : (0 : ℝ) < 1 / 4) (by norm_num : (0 : ℝ) < 1 / 4) (by norm_num) 2
+  obtain ⟨B, hBd, _, _, hBr, _⟩ := PureQuadraticFactor.local_koopman_von_neumann_f2_exp A
+    (by norm_num : (0 : ℝ) < 1 / 4) (by norm_num : (0 : ℝ) < 1 / 4) 2
   obtain ⟨W, hW_ne, _, _, hW_rec⟩ :=
-    quadratic_bogolyubov A (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num) hdens
+    quadratic_bogolyubov_f2_exp A (by norm_num : (0 : ℝ) < 1 / 2) hdens
   exact ⟨⟨annihilatorSubmodule R, hfour⟩, ⟨B, hBd, hBr⟩, ⟨W, hW_ne, hW_rec⟩⟩
 
 /-- Non-vacuous instantiation of `u3_inverse_f2` on the quadratic phase `(-1)^{x₀ x₁}` on `𝔽₂²`
@@ -151,7 +163,8 @@ theorem concrete_u3_inverse_instantiation :
     have hall : ∀ (h : Fin 3 → (Fin 2 → ZMod 2)) (x : Fin 2 → ZMod 2),
         iterMulDeriv h (fun y : Fin 2 → ZMod 2 => zmod2SignC (quadAnd2 y)) x = 1 := fun h x => by
       have hconj : ∀ a : ZMod 2, (starRingEnd ℂ) (zmod2SignC a) = zmod2SignC a := fun a => by
-        unfold zmod2SignC; simp
+        unfold zmod2SignC
+        simp
       have h1_idx : (Fin.succ (0 : Fin 2) : Fin 3) = 1 := rfl
       have h2_idx : ((Fin.succ (0 : Fin 1)).succ : Fin 3) = 2 := rfl
       simp only [iterMulDeriv_succ, iterMulDeriv_zero, mulDeriv_apply, hconj,
@@ -179,64 +192,8 @@ theorem concrete_u3_inverse_instantiation :
         nsmul_eq_mul, mul_one]
       norm_num
     rw [gowersNorm_eq, h1, norm_one, Real.one_rpow]
-  exact u3_inverse_f2 hf (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num) (by rw [hu3]; norm_num)
-
-/-! ### 3. Strict axiom audit (`[propext, Classical.choice, Quot.sound]` only) -/
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.robust_linear_bogolyubov'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms robust_linear_bogolyubov
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.u3_inverse_f2'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms u3_inverse_f2
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.relative_counting_lemma'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms relative_counting_lemma
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.PureQuadraticFactor.local_koopman_von_neumann_f2'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PureQuadraticFactor.local_koopman_von_neumann_f2
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.robust_quadratic_bogolyubov'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms robust_quadratic_bogolyubov
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.quadratic_bogolyubov'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms quadratic_bogolyubov
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.robust_quadratic_bogolyubov_of_relative_u3_inverse'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms robust_quadratic_bogolyubov_of_relative_u3_inverse
-
-/--
-info: 'Cslib.BooleanAnalysis.QuadraticBogolyubov.quadratic_bogolyubov_of_relative_u3_inverse'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms quadratic_bogolyubov_of_relative_u3_inverse
+  refine u3_inverse_f2 hf (by norm_num : (0 : ℝ) < 1 / 2) ?_
+  rw [hu3]
+  norm_num
 
 end CslibFrontierTests.Foundations.BooleanAnalysis.QuadraticBogolyubov

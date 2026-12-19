@@ -59,7 +59,7 @@ open scoped BigOperators ComplexConjugate
 
 /-- Weighted Cauchy–Schwarz inequality for finite expectations:
 if `0 ≤ w x` and `‖u x‖ ≤ 1`, then `‖𝔼 x, w x * u x * v x‖² ≤ (𝔼 x, w x) * (𝔼 x, w x * ‖v x‖²)`. -/
-theorem norm_expect_weighted_sq_le {ι : Type*} [Fintype ι] [Nonempty ι]
+private theorem norm_expect_weighted_sq_le {ι : Type*} [Fintype ι] [Nonempty ι]
     (w : ι → ℝ) (hw : ∀ x, 0 ≤ w x) (u v : ι → ℂ) (hu : ∀ x, ‖u x‖ ≤ 1) :
     ‖𝔼 x : ι, (w x : ℂ) * u x * v x‖ ^ 2 ≤
       (𝔼 x : ι, w x) * 𝔼 x : ι, w x * ‖v x‖ ^ 2 := by
@@ -106,7 +106,7 @@ theorem norm_expect_weighted_sq_le {ι : Type*} [Fintype ι] [Nonempty ι]
      F (ι₁ a₀ + ι₂ b₁ + ι₃ c₁) * conj (F (ι₁ a₁ + ι₂ b₁ + ι₃ c₁)))
 
 /-- Step 1 of Proposition D.10: eliminating `P(a, b)` by Cauchy–Schwarz over `(a, b)`. -/
-theorem weighted_gcs_step1 {D₁ D₂ D₃ G : Type*}
+private theorem weighted_gcs_step1 {D₁ D₂ D₃ G : Type*}
     [Fintype D₁] [Fintype D₂] [Fintype D₃] [Nonempty D₁] [Nonempty D₂]
     [AddCommGroup G] (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
     (ρ₁₂ : D₁ → D₂ → ℝ) (ρ₁₃ : D₁ → D₃ → ℝ) (ρ₂₃ : D₂ → D₃ → ℝ)
@@ -145,7 +145,7 @@ theorem weighted_gcs_step1 {D₁ D₂ D₃ G : Type*}
 
 /-- Step 2 of Proposition D.10: eliminating `Q(a, c₀) conj(Q(a, c₁))` by Cauchy–Schwarz over
 `(a, c₀, c₁)`. -/
-theorem weighted_gcs_step2 {D₁ D₂ D₃ G : Type*}
+private theorem weighted_gcs_step2 {D₁ D₂ D₃ G : Type*}
     [Fintype D₁] [Fintype D₂] [Fintype D₃] [Nonempty D₁] [Nonempty D₃]
     [AddCommGroup G] (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
     (ρ₁₂ : D₁ → D₂ → ℝ) (ρ₁₃ : D₁ → D₃ → ℝ) (ρ₂₃ : D₂ → D₃ → ℝ)
@@ -247,7 +247,7 @@ theorem weighted_gcs_step2 {D₁ D₂ D₃ G : Type*}
       Finset.sum_congr rfl fun c₁ _ => by ring
 
 /-- Exact squared-norm representation of `weightedCubeAvg` showing it is real and nonnegative. -/
-theorem weightedCubeAvg_eq_expect_norm_sq {D₁ D₂ D₃ G : Type*}
+private theorem weightedCubeAvg_eq_expect_norm_sq {D₁ D₂ D₃ G : Type*}
     [Fintype D₁] [Fintype D₂] [Fintype D₃] [AddCommGroup G]
     (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
     (ρ₁₂ : D₁ → D₂ → ℝ) (ρ₁₃ : D₁ → D₃ → ℝ) (ρ₂₃ : D₂ → D₃ → ℝ) (F : G → ℂ) :
@@ -320,7 +320,7 @@ theorem weightedCubeAvg_eq_expect_norm_sq {D₁ D₂ D₃ G : Type*}
       simp only [w, Complex.ofReal_mul]; ring
 
 /-- Four-fold finite sum commutation swapping two outer indices with two inner indices. -/
-theorem sum_swap_two_two {A B C D M : Type*} [Fintype A] [Fintype B] [Fintype C] [Fintype D]
+private theorem sum_swap_two_two {A B C D M : Type*} [Fintype A] [Fintype B] [Fintype C] [Fintype D]
     [AddCommMonoid M] (G : A → B → C → D → M) :
     (∑ a : A, ∑ b : B, ∑ c : C, ∑ d : D, G a b c d) =
       ∑ c : C, ∑ d : D, ∑ a : A, ∑ b : B, G a b c d := by
@@ -335,7 +335,7 @@ theorem sum_swap_two_two {A B C D M : Type*} [Fintype A] [Fintype B] [Fintype C]
 
 /-- Step 3 of Proposition D.10: eliminating `R` by Cauchy–Schwarz over `(b₀, b₁, c₀, c₁)` and
 matching the doubled cube average `ℬ(F)`. -/
-theorem weighted_gcs_step3 {D₁ D₂ D₃ G : Type*}
+private theorem weighted_gcs_step3 {D₁ D₂ D₃ G : Type*}
     [Fintype D₁] [Fintype D₂] [Fintype D₃] [Nonempty D₂] [Nonempty D₃]
     [AddCommGroup G] (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
     (ρ₁₂ : D₁ → D₂ → ℝ) (ρ₁₃ : D₁ → D₃ → ℝ) (ρ₂₃ : D₂ → D₃ → ℝ)
@@ -404,14 +404,19 @@ theorem weighted_gcs_step3 {D₁ D₂ D₃ G : Type*}
             conj (F (ι₁ a + ι₂ b + ι₃ c₁))‖ ^ 2 : ℝ) : ℂ) := by
       simp only [Fintype.expect_eq_sum_div_card, Complex.ofReal_div, Complex.ofReal_sum,
         Complex.ofReal_mul, Complex.ofReal_natCast]
-    rw [hpush]; simp_rw [hsq, Finset.mul_expect]; symm; simp_rw [v, Finset.mul_expect]
+    rw [hpush]
+    simp_rw [hsq, Finset.mul_expect]
+    symm
+    simp_rw [v, Finset.mul_expect]
     rw [Finset.expect_comm]
     refine Finset.expect_congr rfl fun a _ => ?_
     simp only [Fintype.expect_eq_sum_div_card, Fintype.sum_prod_type, Fintype.card_prod,
       Nat.cast_mul, Finset.sum_div, div_div]
     rw [sum_swap_two_two]
     refine Finset.sum_congr rfl fun c₀ _ => Finset.sum_congr rfl fun c₁ _ =>
-      Finset.sum_congr rfl fun b₀ _ => Finset.sum_congr rfl fun b₁ _ => by push_cast; ring
+      Finset.sum_congr rfl fun b₀ _ => Finset.sum_congr rfl fun b₁ _ => by
+        push_cast
+        ring
   have hT2_nn : 0 ≤ 𝔼 a : D₁, 𝔼 c₀ : D₃, 𝔼 c₁ : D₃, (ρ₁₃ a c₀ * ρ₁₃ a c₁) *
       ‖𝔼 b : D₂, (ρ₁₂ a b : ℂ) * (ρ₂₃ b c₀ : ℂ) * (ρ₂₃ b c₁ : ℂ) *
         R b c₀ * conj (R b c₁) * F (ι₁ a + ι₂ b + ι₃ c₀) *
@@ -596,7 +601,7 @@ theorem gl3_permutes_nonzeroFin3Vecs (A : Matrix.GeneralLinearGroup (Fin 3) (ZMo
   cubeDualOn V f f f f f f f w
 
 /-- Unweighted `weightedCubeAvg` on a finite abelian group `V` equals `gowersNormPow 3 F`. -/
-theorem weightedCubeAvg_one_eq_gowersNormPow {V : Type*} [AddCommGroup V] [Fintype V]
+private theorem weightedCubeAvg_one_eq_gowersNormPow {V : Type*} [AddCommGroup V] [Fintype V]
     (F : V → ℂ) :
     weightedCubeAvg (id : V → V) id id (fun _ _ => 1) (fun _ _ => 1) (fun _ _ => 1) F =
       gowersNormPow 3 F := by
@@ -689,7 +694,8 @@ theorem weightedCubeAvg_one_eq_gowersNormPow {V : Type*} [AddCommGroup V] [Finty
   rw [hsum]; congr 1; ring
 
 /-- `U³(V)` control of the seventh slot `f₇` in `cubeDualOn` (via Proposition D.10). -/
-theorem norm_cubeDualOn_le_gowersNorm_seven {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem norm_cubeDualOn_le_gowersNorm_seven {n : ℕ}
+    (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     [Fintype V] (f₁ f₂ f₃ f₄ f₅ f₆ f₇ : (Fin n → ZMod 2) → ℂ) (w : Fin n → ZMod 2)
     (h1 : ∀ v : V, ‖f₁ (w + v.val)‖ ≤ 1) (h2 : ∀ v : V, ‖f₂ (w + v.val)‖ ≤ 1)
     (h3 : ∀ v : V, ‖f₃ (w + v.val)‖ ≤ 1) (h4 : ∀ v : V, ‖f₄ (w + v.val)‖ ≤ 1)
@@ -827,22 +833,24 @@ theorem norm_cubeDualDiagOn_sub_le_seven_u3 {n : ℕ} (V : Submodule (ZMod 2) (F
     ‖cubeDualDiagOn V f w - cubeDualDiagOn V g w‖ ≤
       7 * gowersNorm 3 (fun v : V => f (t + v.val) - g (t + v.val)) := by
   have hshift_mem : ∀ v : V, ∃ u : V, w + v.val = t + u.val := fun v =>
-    ⟨⟨w + t, hw⟩ + v, by
-      simp only [Submodule.coe_add]
-      ext i; simp only [Pi.add_apply]; linear_combination -CharTwo.add_self_eq_zero (t i)⟩
+    ⟨⟨w + t, hw⟩ + v, funext fun i => by
+      simp only [Submodule.coe_add, Pi.add_apply]
+      linear_combination -CharTwo.add_self_eq_zero (t i)⟩
   have hf_w : ∀ v : V, ‖f (w + v.val)‖ ≤ 1 := fun v => by
-    obtain ⟨u, hu⟩ := hshift_mem v; rw [hu]; exact hf u
+    obtain ⟨u, hu⟩ := hshift_mem v
+    exact hu.symm ▸ hf u
   have hg_w : ∀ v : V, ‖g (w + v.val)‖ ≤ 1 := fun v => by
-    obtain ⟨u, hu⟩ := hshift_mem v; rw [hu]; exact hg u
+    obtain ⟨u, hu⟩ := hshift_mem v
+    exact hu.symm ▸ hg u
   have hgn_eq : gowersNorm 3 (fun v : V => f (w + v.val) - g (w + v.val)) =
       gowersNorm 3 (fun v : V => f (t + v.val) - g (t + v.val)) := by
     let wt : V := ⟨w + t, hw⟩
     have hfun : (fun v : V => f (w + v.val) - g (w + v.val)) =
         fun v : V => (fun u : V => f (t + u.val) - g (t + u.val)) (v + wt) := funext fun v => by
-      have heq : t + (v + wt).val = w + v.val := by
-        simp only [Submodule.coe_add, wt]
-        ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (t i)
-      dsimp only; rw [heq]
+      have heq : t + (v + wt).val = w + v.val := funext fun i => by
+        simp only [Submodule.coe_add, wt, Pi.add_apply]
+        linear_combination CharTwo.add_self_eq_zero (t i)
+      exact congrArg (fun z => f z - g z) heq.symm
     rw [hfun, gowersNorm_translate 3 (fun u : V => f (t + u.val) - g (t + u.val)) wt]
   let h : Fin 8 → ℂ := fun k =>
     cubeDualOn V
@@ -853,8 +861,9 @@ theorem norm_cubeDualDiagOn_sub_le_seven_u3 {n : ℕ} (V : Submodule (ZMod 2) (F
   have htele : cubeDualDiagOn V f w - cubeDualDiagOn V g w =
       ∑ k : Fin 7, (h k.succ - h k.castSucc) := by
     have h7 : h 7 - h 0 = ∑ k : Fin 7, (h k.succ - h k.castSucc) := by
-      simp [Fin.sum_univ_seven]; ring
-    rw [← h7]; rfl
+      simp [Fin.sum_univ_seven]
+      ring
+    exact h7
   have hstep : ∀ k : Fin 7,
       ‖h k.succ - h k.castSucc‖ ≤
         gowersNorm 3 (fun v : V => f (w + v.val) - g (w + v.val)) := fun k => by
@@ -871,7 +880,8 @@ theorem norm_cubeDualDiagOn_sub_le_seven_u3 {n : ℕ} (V : Submodule (ZMod 2) (F
       if i = k then (fun x => (2 : ℂ)⁻¹ * (f x - g x)) else fs i
     have hfs'_bdd : ∀ i : Fin 7, ∀ v : V, ‖fs' i (w + v.val)‖ ≤ 1 := fun i v => by
       by_cases hi : i = k
-      · subst hi; simp only [fs', ite_true, norm_mul, norm_inv, Complex.norm_ofNat]
+      · subst hi
+        simp only [fs', ite_true, norm_mul, norm_inv, Complex.norm_ofNat]
         have hfg : ‖f (w + v.val) - g (w + v.val)‖ ≤ 2 :=
           (norm_sub_le _ _).trans (by linarith [hf_w v, hg_w v])
         linarith
@@ -902,7 +912,8 @@ theorem norm_cubeDualDiagOn_sub_le_seven_u3 {n : ℕ} (V : Submodule (ZMod 2) (F
     _ ≤ ∑ _k : Fin 7, gowersNorm 3 (fun v : V => f (w + v.val) - g (w + v.val)) :=
         Finset.sum_le_sum fun k _ => hstep k
     _ = 7 * gowersNorm 3 (fun v : V => f (w + v.val) - g (w + v.val)) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; norm_cast
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+        norm_cast
 
 /-- **Lemma F.4 (`lem:atoms`) of TR26-360**: atom size of a high-rank pure quadratic factor
 `(Φ₁, …, Φ_q)` on an affine subspace `t + V`. -/
@@ -918,7 +929,7 @@ theorem card_factorAtom_sub_le {n q r : ℕ} (t : Fin n → ZMod 2)
   QuadraticVariety.card_carrier_sub_le (QuadraticVariety.mk t V q Φ hΦ b) hr
 
 /-- Configuration-space kernel `K(b)` of Lemma F.5 (`lem:counting`, Eq. `eq:kernel`) over `𝔽₂^q`. -/
-@[expose] noncomputable def atomKernel {q : ℕ} (F : (Fin q → ZMod 2) → ℝ)
+noncomputable def atomKernel {q : ℕ} (F : (Fin q → ZMod 2) → ℝ)
     (b : Fin q → ZMod 2) : ℝ :=
   𝔼 t : Fin 6 → (Fin q → ZMod 2),
     (∏ s : Fin 6, F (t s)) * F (b + ∑ s : Fin 6, t s)
@@ -949,7 +960,7 @@ theorem expect_atomKernel_eq_pow_seven {q : ℕ} (F : (Fin q → ZMod 2) → ℝ
 
 /-- Six-coordinate quadratic/bilinear trace map on `(x₀, x₁, x₂) ∈ V³` relative to `w` for a
 quadratic factor `Φ`. -/
-@[expose] def factorCubeTrace {n q : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private def factorCubeTrace {n q : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (Φ : Fin q → (Fin n → ZMod 2) → ZMod 2) (w : Fin n → ZMod 2) (x : Fin 3 → V) :
     Fin 6 → Fin q → ZMod 2
   | 0 => fun j => Φ j (w + (x 0).val) + Φ j w
@@ -960,7 +971,8 @@ quadratic factor `Φ`. -/
   | 5 => fun j => quadPolarForm (Φ j) (x 1).val (x 2).val
 
 /-- Character-sum representation of the joint distribution of `factorCubeTrace` on `V³`. -/
-theorem card_factorCubeTrace_div_eq_expect {n q : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem card_factorCubeTrace_div_eq_expect {n q : ℕ}
+    (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     [Fintype V] (Φ : Fin q → (Fin n → ZMod 2) → ZMod 2) (w : Fin n → ZMod 2)
     (t : Fin 6 → Fin q → ZMod 2) :
     (((univ.filter fun x : Fin 3 → V => factorCubeTrace V Φ w x = t).card : ℝ) /
@@ -975,14 +987,15 @@ theorem card_factorCubeTrace_div_eq_expect {n q : ℕ} (V : Submodule (ZMod 2) (
       if factorCubeTrace V Φ w x = t then (1 : ℂ) else 0 := fun x => by
     rw [show _ = _ from QuadraticVariety.expect_zmod2SignC_block_system
       (fun a j => factorCubeTrace V Φ w x a j + t a j)]
-    congr 1; rw [propext_iff]
+    refine if_congr ?_ rfl rfl
     simp only [funext_iff, CharTwo.add_eq_zero]
   simp_rw [hpt, Fintype.expect_eq_sum_div_card]
-  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]; push_cast; rfl
+  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]
+  norm_cast
 
 /-- Joint equidistribution of `(u₁, u₂, u₃, v₁₂, v₁₃, v₂₃)` for a rank-`≥ r` quadratic factor `Φ`
 on `V` (Eq. `eq:joint` of Lemma F.5). -/
-theorem factor_joint_equidist_sub_le {n q r : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem factor_joint_equidist_sub_le {n q r : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     [Fintype V] (Φ : Fin q → (Fin n → ZMod 2) → ZMod 2) (hΦ : ∀ j, boolAlgDeg (Φ j) ≤ 2)
     (hr : ∀ c : Fin q → ZMod 2, c ≠ 0 →
       r ≤ quadRankOn V (fun x => ∑ j, c j * Φ j x) (boolAlgDeg_linComb_le_two Φ hΦ c))
@@ -1074,7 +1087,7 @@ theorem factor_joint_equidist_sub_le {n q r : ℕ} (V : Submodule (ZMod 2) (Fin 
 
 /-- Affine-shift bijection on `(Fin 6 → Fin q → ZMod 2)` mapping `factorCubeTrace` to the six
 non-maximal cube vertices of Eq. (3321) in Lemma F.5. -/
-@[expose] def factorCubeRelabel {q : ℕ} (wΦ : Fin q → ZMod 2) :
+private def factorCubeRelabel {q : ℕ} (wΦ : Fin q → ZMod 2) :
     (Fin 6 → Fin q → ZMod 2) ≃ (Fin 6 → Fin q → ZMod 2) where
   toFun t
     | 0 => wΦ + t 0
@@ -1093,9 +1106,12 @@ non-maximal cube vertices of Eq. (3321) in Lemma F.5. -/
   left_inv t := funext fun i => funext fun j => by
     have h2z : (2 : ZMod 2) = 0 := by decide
     fin_cases i
-    · change wΦ j + t 0 j + wΦ j = t 0 j; linear_combination wΦ j * h2z
-    · change wΦ j + t 1 j + wΦ j = t 1 j; linear_combination wΦ j * h2z
-    · change wΦ j + t 2 j + wΦ j = t 2 j; linear_combination wΦ j * h2z
+    · change wΦ j + t 0 j + wΦ j = t 0 j
+      linear_combination wΦ j * h2z
+    · change wΦ j + t 1 j + wΦ j = t 1 j
+      linear_combination wΦ j * h2z
+    · change wΦ j + t 2 j + wΦ j = t 2 j
+      linear_combination wΦ j * h2z
     · change (wΦ j + t 0 j + t 1 j + t 3 j) + (wΦ j + t 0 j) + (wΦ j + t 1 j) + wΦ j = t 3 j
       linear_combination (2 * wΦ j + t 0 j + t 1 j) * h2z
     · change (wΦ j + t 0 j + t 2 j + t 4 j) + (wΦ j + t 0 j) + (wΦ j + t 2 j) + wΦ j = t 4 j
@@ -1105,9 +1121,12 @@ non-maximal cube vertices of Eq. (3321) in Lemma F.5. -/
   right_inv b := funext fun i => funext fun j => by
     have h2z : (2 : ZMod 2) = 0 := by decide
     fin_cases i
-    · change wΦ j + (b 0 j + wΦ j) = b 0 j; linear_combination wΦ j * h2z
-    · change wΦ j + (b 1 j + wΦ j) = b 1 j; linear_combination wΦ j * h2z
-    · change wΦ j + (b 2 j + wΦ j) = b 2 j; linear_combination wΦ j * h2z
+    · change wΦ j + (b 0 j + wΦ j) = b 0 j
+      linear_combination wΦ j * h2z
+    · change wΦ j + (b 1 j + wΦ j) = b 1 j
+      linear_combination wΦ j * h2z
+    · change wΦ j + (b 2 j + wΦ j) = b 2 j
+      linear_combination wΦ j * h2z
     · change wΦ j + (b 0 j + wΦ j) + (b 1 j + wΦ j) + (b 3 j + b 0 j + b 1 j + wΦ j) = b 3 j
       linear_combination (2 * wΦ j + b 0 j + b 1 j) * h2z
     · change wΦ j + (b 0 j + wΦ j) + (b 2 j + wΦ j) + (b 4 j + b 0 j + b 2 j + wΦ j) = b 4 j
@@ -1117,7 +1136,7 @@ non-maximal cube vertices of Eq. (3321) in Lemma F.5. -/
 
 /-- Evaluating a factor function `F ∘ Φ` on the 7 cube vertices equals the relabeled kernel
 integrand evaluated at `factorCubeTrace V Φ w x`. -/
-theorem factorCube_prod_eq_relabel {n q : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem factorCube_prod_eq_relabel {n q : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (Φ : Fin q → (Fin n → ZMod 2) → ZMod 2) (hΦ : ∀ j, boolAlgDeg (Φ j) ≤ 2)
     (F : (Fin q → ZMod 2) → ℝ) (w : Fin n → ZMod 2) (x : Fin 3 → V) :
     F (fun j => Φ j (w + (x 0).val)) * F (fun j => Φ j (w + (x 1).val)) *
@@ -1129,39 +1148,28 @@ theorem factorCube_prod_eq_relabel {n q : ℕ} (V : Submodule (ZMod 2) (Fin n �
         factorCubeRelabel (fun j => Φ j w) (factorCubeTrace V Φ w x) s) := by
   have h2z : (2 : ZMod 2) = 0 := by decide
   let wΦ : Fin q → ZMod 2 := fun j => Φ j w
+  have hsingle : ∀ (u : Fin n → ZMod 2) (j : Fin q), wΦ j + (Φ j (w + u) + Φ j w) = Φ j (w + u) :=
+    fun u j => by
+      dsimp only [wΦ]
+      linear_combination Φ j w * h2z
+  have hpair : ∀ (u v : Fin n → ZMod 2) (j : Fin q),
+      wΦ j + (Φ j (w + u) + Φ j w) + (Φ j (w + v) + Φ j w) + quadPolarForm (Φ j) u v =
+        Φ j (w + u + v) := fun u v j => by
+    have hp := quad_second_deriv_eq_polar (hΦ j) w u v
+    dsimp only [wΦ]
+    linear_combination -hp + (Φ j (w + u) + Φ j (w + v) + 2 * Φ j w) * h2z
   have h0 : factorCubeRelabel wΦ (factorCubeTrace V Φ w x) 0 =
-      fun j => Φ j (w + (x 0).val) := funext fun j => by
-    change wΦ j + (Φ j (w + (x 0).val) + Φ j w) = Φ j (w + (x 0).val)
-    dsimp only [wΦ]; linear_combination Φ j w * h2z
+      fun j => Φ j (w + (x 0).val) := funext (hsingle (x 0).val)
   have h1 : factorCubeRelabel wΦ (factorCubeTrace V Φ w x) 1 =
-      fun j => Φ j (w + (x 1).val) := funext fun j => by
-    change wΦ j + (Φ j (w + (x 1).val) + Φ j w) = Φ j (w + (x 1).val)
-    dsimp only [wΦ]; linear_combination Φ j w * h2z
+      fun j => Φ j (w + (x 1).val) := funext (hsingle (x 1).val)
   have h2 : factorCubeRelabel wΦ (factorCubeTrace V Φ w x) 2 =
-      fun j => Φ j (w + (x 2).val) := funext fun j => by
-    change wΦ j + (Φ j (w + (x 2).val) + Φ j w) = Φ j (w + (x 2).val)
-    dsimp only [wΦ]; linear_combination Φ j w * h2z
+      fun j => Φ j (w + (x 2).val) := funext (hsingle (x 2).val)
   have h3 : factorCubeRelabel wΦ (factorCubeTrace V Φ w x) 3 =
-      fun j => Φ j (w + (x 0).val + (x 1).val) := funext fun j => by
-    have hp := quad_second_deriv_eq_polar (hΦ j) w (x 0).val (x 1).val
-    change wΦ j + (Φ j (w + (x 0).val) + Φ j w) + (Φ j (w + (x 1).val) + Φ j w) +
-      quadPolarForm (Φ j) (x 0).val (x 1).val = Φ j (w + (x 0).val + (x 1).val)
-    dsimp only [wΦ]
-    linear_combination -hp + (Φ j (w + (x 0).val) + Φ j (w + (x 1).val) + 2 * Φ j w) * h2z
+      fun j => Φ j (w + (x 0).val + (x 1).val) := funext (hpair (x 0).val (x 1).val)
   have h4 : factorCubeRelabel wΦ (factorCubeTrace V Φ w x) 4 =
-      fun j => Φ j (w + (x 0).val + (x 2).val) := funext fun j => by
-    have hp := quad_second_deriv_eq_polar (hΦ j) w (x 0).val (x 2).val
-    change wΦ j + (Φ j (w + (x 0).val) + Φ j w) + (Φ j (w + (x 2).val) + Φ j w) +
-      quadPolarForm (Φ j) (x 0).val (x 2).val = Φ j (w + (x 0).val + (x 2).val)
-    dsimp only [wΦ]
-    linear_combination -hp + (Φ j (w + (x 0).val) + Φ j (w + (x 2).val) + 2 * Φ j w) * h2z
+      fun j => Φ j (w + (x 0).val + (x 2).val) := funext (hpair (x 0).val (x 2).val)
   have h5 : factorCubeRelabel wΦ (factorCubeTrace V Φ w x) 5 =
-      fun j => Φ j (w + (x 1).val + (x 2).val) := funext fun j => by
-    have hp := quad_second_deriv_eq_polar (hΦ j) w (x 1).val (x 2).val
-    change wΦ j + (Φ j (w + (x 1).val) + Φ j w) + (Φ j (w + (x 2).val) + Φ j w) +
-      quadPolarForm (Φ j) (x 1).val (x 2).val = Φ j (w + (x 1).val + (x 2).val)
-    dsimp only [wΦ]
-    linear_combination -hp + (Φ j (w + (x 1).val) + Φ j (w + (x 2).val) + 2 * Φ j w) * h2z
+      fun j => Φ j (w + (x 1).val + (x 2).val) := funext (hpair (x 1).val (x 2).val)
   have h6 : wΦ + ∑ s : Fin 6, factorCubeRelabel wΦ (factorCubeTrace V Φ w x) s =
       fun j => Φ j (w + (x 0).val + (x 1).val + (x 2).val) := funext fun j => by
     have hcube := quad_cube_sum_eq_zero (hΦ j) w (x 0).val (x 1).val (x 2).val
@@ -1190,18 +1198,13 @@ theorem norm_cubeDualDiagOn_factor_sub_kernel_le {n q r : ℕ}
   have hg_bdd : ∀ t, |g t| ≤ 1 := fun t => by
     have hnn : 0 ≤ g t := mul_nonneg (Finset.prod_nonneg fun s _ => (hF _).left) (hF _).left
     have hp : (∏ s : Fin 6, F (e t s)) ≤ 1 := by
-      rw [Fin.prod_univ_six]
-      have b0 := hF (e t 0); have b1 := hF (e t 1); have b2 := hF (e t 2)
-      have b3 := hF (e t 3); have b4 := hF (e t 4); have b5 := hF (e t 5)
-      have p1 := (mul_le_mul b0.right b1.right b1.left zero_le_one).trans_eq (one_mul 1)
-      have p2 := (mul_le_mul p1 b2.right b2.left zero_le_one).trans_eq (one_mul 1)
-      have p3 := (mul_le_mul p2 b3.right b3.left zero_le_one).trans_eq (one_mul 1)
-      have p4 := (mul_le_mul p3 b4.right b4.left zero_le_one).trans_eq (one_mul 1)
-      exact (mul_le_mul p4 b5.right b5.left zero_le_one).trans_eq (one_mul 1)
-    have hle : g t ≤ 1 := by
-      calc g t ≤ 1 * 1 := mul_le_mul hp (hF _).right (hF _).left zero_le_one
-        _ = 1 := one_mul 1
-    rw [abs_of_nonneg hnn]; exact hle
+      refine (Finset.prod_induction (p := fun x : ℝ => 0 ≤ x ∧ x ≤ 1) _ ?_
+        ⟨zero_le_one, le_rfl⟩ (fun s _ => hF _)).right
+      rintro a b ⟨ha0, ha1⟩ ⟨hb0, hb1⟩
+      exact ⟨mul_nonneg ha0 hb0, (mul_le_mul ha1 hb1 hb0 zero_le_one).trans_eq (one_mul 1)⟩
+    have hle : g t ≤ 1 :=
+      (mul_le_mul hp (hF _).right (hF _).left zero_le_one).trans_eq (one_mul 1)
+    rwa [abs_of_nonneg hnn]
   have hT_real : cubeDualDiagOn V (fun z => (F (fun j => Φ j z) : ℂ)) w =
       ((∑ t : Fin 6 → Fin q → ZMod 2,
         g t * ((univ.filter fun x : Fin 3 → V => factorCubeTrace V Φ w x = t).card : ℝ) /
@@ -1210,7 +1213,9 @@ theorem norm_cubeDualDiagOn_factor_sub_kernel_le {n q r : ℕ}
     rw [Fintype.expect_eq_sum_div_card]
     simp_rw [← Complex.ofReal_mul, factorCube_prod_eq_relabel V Φ hΦ F w,
       ← Complex.ofReal_sum, ← Complex.ofReal_natCast, ← Complex.ofReal_div]
-    congr 1; rw [← Finset.sum_div]; congr 1
+    refine congrArg (fun r : ℝ => (r : ℂ)) ?_
+    rw [← Finset.sum_div]
+    refine congrArg (· / _) ?_
     rw [← Finset.sum_fiberwise_of_maps_to (g := factorCubeTrace V Φ w) (t := univ)
       (fun _ _ => mem_univ _)]
     refine Finset.sum_congr rfl fun t _ => ?_
@@ -1221,11 +1226,12 @@ theorem norm_cubeDualDiagOn_factor_sub_kernel_le {n q r : ℕ}
     unfold atomKernel
     rw [← Fintype.expect_equiv e _ _ fun _ => rfl, Fintype.expect_eq_sum_div_card, Finset.sum_div]
     refine Finset.sum_congr rfl fun t _ => ?_
-    rw [div_eq_mul_inv]; congr 1
+    rw [div_eq_mul_inv]
+    refine congrArg (g t * ·) ?_
     rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, ZMod.card,
       ← pow_mul, mul_comm q 6, Real.rpow_neg (by positivity),
-      show (6 * (q : ℝ)) = ((6 * q : ℕ) : ℝ) by push_cast; rfl, Real.rpow_natCast]
-    push_cast; rfl
+      show (6 * (q : ℝ)) = ((6 * q : ℕ) : ℝ) by norm_cast, Real.rpow_natCast]
+    norm_cast
   rw [hT_real, ← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, hK_eq,
     ← Finset.sum_sub_distrib]
   refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
@@ -1234,10 +1240,8 @@ theorem norm_cubeDualDiagOn_factor_sub_kernel_le {n q r : ℕ}
           (Fintype.card (Fin 3 → V) : ℝ) - g t * (2 : ℝ) ^ (-(6 * (q : ℝ)))| ≤
         (2 : ℝ) ^ (-(r : ℝ) / 2) := fun t => by
     rw [mul_div_assoc, ← mul_sub, abs_mul]
-    calc |g t| * _ ≤ 1 * (2 : ℝ) ^ (-(r : ℝ) / 2) :=
-          mul_le_mul (hg_bdd t) (factor_joint_equidist_sub_le V Φ hΦ hr w t)
-            (abs_nonneg _) zero_le_one
-      _ = (2 : ℝ) ^ (-(r : ℝ) / 2) := one_mul _
+    exact (mul_le_mul (hg_bdd t) (factor_joint_equidist_sub_le V Φ hΦ hr w t)
+      (abs_nonneg _) zero_le_one).trans_eq (one_mul _)
   calc ∑ t : Fin 6 → Fin q → ZMod 2, _
       ≤ ∑ _t : Fin 6 → Fin q → ZMod 2, (2 : ℝ) ^ (-(r : ℝ) / 2) :=
         Finset.sum_le_sum fun t _ => hterm t
@@ -1247,6 +1251,8 @@ theorem norm_cubeDualDiagOn_factor_sub_kernel_le {n q r : ℕ}
         rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, ZMod.card,
           ← pow_mul, mul_comm q 6, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast,
           ← Real.rpow_add (by positivity)]
-        congr 1; push_cast; ring
+        refine congrArg ((2 : ℝ) ^ ·) ?_
+        push_cast
+        ring
 
 end Cslib.BooleanAnalysis.QuadraticBogolyubov

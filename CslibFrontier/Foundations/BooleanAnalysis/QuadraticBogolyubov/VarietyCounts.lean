@@ -141,6 +141,17 @@ theorem norm_expect_block_system_sub_le {s m r : ℕ} (W : QuadraticVariety n) [
     _ ≤ 1 * (2 : ℝ) ^ (-(r : ℝ) / 2) := mul_le_mul_of_nonneg_right hle1 (by positivity)
     _ = (2 : ℝ) ^ (-(r : ℝ) / 2) := one_mul _
 
+/-- Expectation of a `{0, 1}`-valued predicate on `Fin m → W.dir` equals the filtered
+cardinality divided by `|W.dir| ^ m`. -/
+private theorem expect_ite_fin_dir_eq_card_div {m : ℕ} (W : QuadraticVariety n) [Fintype W.dir]
+    (P : (Fin m → W.dir) → Prop) [DecidablePred P] :
+    (𝔼 x : Fin m → W.dir, if P x then (1 : ℂ) else 0) =
+      (((univ.filter P).card : ℝ) / ((2 ^ Module.finrank (ZMod 2) W.dir : ℝ) ^ m) : ℂ) := by
+  rw [Fintype.expect_eq_sum_div_card, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul,
+    mul_one, Fintype.card_fun, Fintype.card_fin, card_submodule_zmod2]
+  push_cast
+  rfl
+
 /-- **Fact D.3 (`fct:sizeofvariety`) of TR26-360 — Size of a high-rank quadratic variety**:
 `|(|W| / |V₀|) - 2 ^ (-d₂)| ≤ 2 ^ (-r / 2)` whenever `W.RankAtLeast r`. -/
 theorem card_carrier_sub_le (W : QuadraticVariety n) {r : ℕ} (hr : W.RankAtLeast r) :
@@ -149,6 +160,9 @@ theorem card_carrier_sub_le (W : QuadraticVariety n) {r : ℕ} (hr : W.RankAtLea
   classical
   let U := W.translate W.origin
   have hrU : U.RankAtLeast r := (rankAtLeast_translate_iff W W.origin r).mpr hr
+  have hcancel : ∀ v : Fin n → ZMod 2, v + W.origin + W.origin = v := fun v => funext fun i => by
+    simp only [Pi.add_apply]
+    linear_combination CharTwo.add_self_eq_zero (W.origin i)
   let P : (Fin 1 → Fin U.quadCount → ZMod 2) → (Fin 1 → U.dir) → ZMod 2 := fun c x =>
     ∑ k : Fin U.quadCount, c 0 k * (U.quads k (x 0).val + U.rhs k)
   have hchar : (((W.carrier.card : ℝ) / (2 ^ Module.finrank (ZMod 2) W.dir : ℝ)) : ℂ) =
@@ -163,27 +177,19 @@ theorem card_carrier_sub_le (W : QuadraticVariety n) {r : ℕ} (hr : W.RankAtLea
       rw [show (𝔼 c : Fin 1 → Fin U.quadCount → ZMod 2, zmod2SignC (P c x)) =
         𝔼 c : Fin 1 → Fin U.quadCount → ZMod 2,
           zmod2SignC (∑ k, c 0 k * (U.quads k (x 0).val + U.rhs k)) from rfl, hP]
-      congr 1; rw [propext_iff, mem_carrier]
-      have hdir : (x 0).val + W.origin + W.origin ∈ W.dir := by
-        have heq : (x 0).val + W.origin + W.origin = (x 0).val := by
-          ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (W.origin i)
-        rw [heq]; exact (x 0).property
-      simp only [hdir, true_and, U, translate, CharTwo.add_eq_zero, Fin.forall_fin_one]
-    simp_rw [hpt, Fintype.expect_eq_sum_div_card]
-    have hcardV : (Fintype.card (Fin 1 → U.dir) : ℂ) =
-        ((2 ^ Module.finrank (ZMod 2) W.dir : ℝ) : ℂ) := by
-      rw [Fintype.card_fun, Fintype.card_fin, pow_one, card_submodule_zmod2]; push_cast; rfl
-    rw [hcardV]; push_cast; congr 1
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]; congr 1
+      refine if_congr ?_ rfl rfl
+      rw [mem_carrier, hcancel]
+      simp only [U, translate, CharTwo.add_eq_zero, Fin.forall_fin_one]
+      exact ⟨fun h => ⟨(x 0).property, h⟩, fun h => h.right⟩
+    simp_rw [hpt]
+    rw [expect_ite_fin_dir_eq_card_div U, pow_one]
+    refine congrArg (fun k : ℕ => ((k : ℝ) : ℂ) / _) ?_
     refine Finset.card_bij (fun y hy => fun _ => ⟨y + W.origin, ((mem_carrier W y).mp hy).left⟩)
-      (fun y hy => mem_filter.mpr ⟨mem_univ _, by
-        have heq : y + W.origin + W.origin = y := by
-          ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (W.origin i)
-        simpa [heq] using hy⟩)
+      (fun y hy => mem_filter.mpr ⟨mem_univ _, (hcancel y).symm ▸ hy⟩)
       (fun y₁ _ y₂ _ h => add_right_cancel (congrArg Subtype.val (congrFun h 0)))
       (fun x hx => ⟨(x 0).val + W.origin, (mem_filter.mp hx).right, funext fun i => by
-        rw [Fin.eq_zero i]; apply Subtype.ext
-        ext j; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (W.origin j)⟩)
+        rw [Fin.eq_zero i]
+        exact Subtype.ext (hcancel (x 0).val)⟩)
   have hsys := norm_expect_block_system_sub_le (s := 1) (m := 1) U hrU P (fun _ => by simp [P])
     (fun c hc => by
       refine ⟨![c 0], fun _ _ => 0, 0, ∑ k, c 0 k * U.rhs k,
@@ -199,7 +205,8 @@ theorem card_carrier_sub_le (W : QuadraticVariety n) {r : ℕ} (hr : W.RankAtLea
         (((2 : ℝ) ^ (-((1 : ℕ) * (U.quadCount : ℝ))) : ℝ) : ℂ) := by
     rw [Complex.ofReal_sub, Complex.ofReal_div, hchar]
     simp [U]
-  rw [hcast]; exact hsys
+  rw [hcast]
+  exact hsys
 
 /-- **Fact D.4 (`fct:sizeofbilsets`, part 1) of TR26-360 — Size of the bilinear variety `B(W)`**:
 `|(|B(W)| / |V₀|²) - 2 ^ (-d₂)| ≤ 2 ^ (-r / 2)` whenever `W.RankAtLeast r`. -/
@@ -221,14 +228,12 @@ theorem card_bilinVariety_sub_le (W : QuadraticVariety n) {r : ℕ} (hr : W.Rank
       rw [show (𝔼 c : Fin 1 → Fin W.quadCount → ZMod 2, zmod2SignC (P c x)) =
         𝔼 c : Fin 1 → Fin W.quadCount → ZMod 2,
           zmod2SignC (∑ k, c 0 k * quadPolarForm (W.quads k) (x 0).val (x 1).val) from rfl, hP]
-      congr 1; rw [propext_iff, mem_bilinVariety]
+      refine if_congr ?_ rfl rfl
+      rw [mem_bilinVariety]
       simp [(x 0).property, (x 1).property]
-    simp_rw [hpt, Fintype.expect_eq_sum_div_card]
-    have hcardV2 : (Fintype.card (Fin 2 → W.dir) : ℂ) =
-        (((2 ^ Module.finrank (ZMod 2) W.dir : ℝ) ^ 2 : ℝ) : ℂ) := by
-      rw [Fintype.card_fun, Fintype.card_fin, card_submodule_zmod2]; push_cast; rfl
-    rw [hcardV2]; push_cast; congr 1
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]; congr 1
+    simp_rw [hpt]
+    rw [expect_ite_fin_dir_eq_card_div W]
+    refine congrArg (fun k : ℕ => ((k : ℝ) : ℂ) / _) ?_
     refine Finset.card_bij
       (fun p hp => ![⟨p.fst, ((mem_bilinVariety W p.fst p.snd).mp hp).left⟩,
                      ⟨p.snd, ((mem_bilinVariety W p.fst p.snd).mp hp).right.left⟩])
@@ -255,7 +260,8 @@ theorem card_bilinVariety_sub_le (W : QuadraticVariety n) {r : ℕ} (hr : W.Rank
         (((2 : ℝ) ^ (-((1 : ℕ) * (W.quadCount : ℝ))) : ℝ) : ℂ) := by
     rw [Complex.ofReal_sub, Complex.ofReal_div, Complex.ofReal_pow, hchar]
     simp
-  rw [hcast]; exact hsys
+  rw [hcast]
+  exact hsys
 
 /-- **Fact D.4 (`fct:sizeofbilsets`, part 2) of TR26-360**: for `0 ∈ W` of rank `≥ r`,
 `|(|B(W) ∩ (W × W)| / |V₀|²) - 2 ^ (-3 d₂)| ≤ 2 ^ (-r / 2)`. -/
@@ -267,7 +273,8 @@ theorem card_bilinVariety_inter_carrier_sub_le (W : QuadraticVariety n) (h0 : 0 
   classical
   have horig : W.origin ∈ W.dir := by simpa using ((mem_carrier W 0).mp h0).left
   have hmemW : ∀ x : W.dir, x.val ∈ W.carrier ↔ ∀ k, W.quads k x.val + W.rhs k = 0 := fun x => by
-    rw [mem_carrier]; simp only [W.dir.add_mem x.property horig, true_and, CharTwo.add_eq_zero]
+    rw [mem_carrier]
+    simp only [W.dir.add_mem x.property horig, true_and, CharTwo.add_eq_zero]
   let v : (Fin 2 → W.dir) → Fin 3 → Fin W.quadCount → ZMod 2 := fun x =>
     ![fun k => W.quads k (x 0).val + W.rhs k,
       fun k => W.quads k (x 1).val + W.rhs k,
@@ -285,15 +292,13 @@ theorem card_bilinVariety_inter_carrier_sub_le (W : QuadraticVariety n) (h0 : 0 
             then (1 : ℂ) else 0 := fun x => by
       rw [show (𝔼 c : Fin 3 → Fin W.quadCount → ZMod 2, zmod2SignC (P c x)) = _ from
         expect_zmod2SignC_block_system (v x)]
-      congr 1; rw [propext_iff, mem_bilinVariety, hmemW (x 0), hmemW (x 1)]
+      refine if_congr ?_ rfl rfl
+      rw [mem_bilinVariety, hmemW (x 0), hmemW (x 1)]
       simp only [(x 0).property, (x 1).property, true_and]
       exact ⟨fun h => ⟨h 2, h 0, h 1⟩, fun ⟨hB, h1, h2⟩ a => by fin_cases a <;> assumption⟩
-    simp_rw [hpt, Fintype.expect_eq_sum_div_card]
-    have hcardV2 : (Fintype.card (Fin 2 → W.dir) : ℂ) =
-        (((2 ^ Module.finrank (ZMod 2) W.dir : ℝ) ^ 2 : ℝ) : ℂ) := by
-      rw [Fintype.card_fun, Fintype.card_fin, card_submodule_zmod2]; push_cast; rfl
-    rw [hcardV2]; push_cast; congr 1
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]; congr 1
+    simp_rw [hpt]
+    rw [expect_ite_fin_dir_eq_card_div W]
+    refine congrArg (fun k : ℕ => ((k : ℝ) : ℂ) / _) ?_
     refine Finset.card_bij
       (fun p hp =>
         ![⟨p.fst, ((mem_bilinVariety W p.fst p.snd).mp (mem_filter.mp hp).left).left⟩,
@@ -305,7 +310,8 @@ theorem card_bilinVariety_inter_carrier_sub_le (W : QuadraticVariety n) (h0 : 0 
       (fun _ _ _ _ h => Prod.ext
         (congrArg Subtype.val (congrFun h 0)) (congrArg Subtype.val (congrFun h 1)))
       (fun x hx => ⟨((x 0).val, (x 1).val), by
-        rcases (mem_filter.mp hx).right with ⟨hb, hc1, hc2⟩; exact mem_filter.mpr ⟨hb, hc1, hc2⟩,
+        rcases (mem_filter.mp hx).right with ⟨hb, hc1, hc2⟩
+        exact mem_filter.mpr ⟨hb, hc1, hc2⟩,
         funext fun i => by fin_cases i <;> rfl⟩)
   have hsys := norm_expect_block_system_sub_le (s := 3) (m := 2) W hr P (fun _ => by simp [P])
     (fun c hc => by
@@ -343,7 +349,8 @@ theorem card_bilinVariety_inter_carrier_sub_le (W : QuadraticVariety n) (h0 : 0 
         (((2 : ℝ) ^ (-((3 : ℕ) * (W.quadCount : ℝ))) : ℝ) : ℂ) := by
     rw [Complex.ofReal_sub, Complex.ofReal_div, Complex.ofReal_pow, hchar]
     simp
-  rw [hcast]; exact hsys
+  rw [hcast]
+  exact hsys
 
 /-- Equivalence characterizing Gowers 3-cubes in `W` (when `0 ∈ W`) by 7 quadratic/bilinear
 equations (Eqs. (18)–(20) of TR26-360). -/
@@ -362,7 +369,8 @@ theorem mem_cubes_iff_seven_eqs (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
   have horig : W.origin ∈ W.dir := by simpa using h0'.left
   have hmemW : ∀ y : Fin n → ZMod 2, y ∈ W.dir →
       (y ∈ W.carrier ↔ ∀ k, W.quads k y + W.rhs k = 0) := fun y hyd => by
-    rw [mem_carrier]; simp only [W.dir.add_mem hyd horig, true_and, CharTwo.add_eq_zero]
+    rw [mem_carrier]
+    simp only [W.dir.add_mem hyd horig, true_and, CharTwo.add_eq_zero]
   have hadd_q : ∀ (a b : W.dir) (k : Fin W.quadCount),
       W.quads k (a.val + b.val) =
         W.quads k a.val + W.quads k b.val + W.rhs k + quadPolarForm (W.quads k) a.val b.val :=
@@ -374,76 +382,66 @@ theorem mem_cubes_iff_seven_eqs (W : QuadraticVariety n) (h0 : 0 ∈ W.carrier)
     have hp := quad_second_deriv_eq_polar (W.quads_deg k) u.val a.val b.val
     linear_combination hp -
       (W.quads k (u.val + a.val) + W.quads k (u.val + b.val) + W.quads k u.val) * h2z
+  have hstep1_fwd : ∀ (a : W.dir),
+      (∀ k, W.quads k (x 0).val + W.rhs k = 0) →
+      (x 0).val + a.val ∈ W.carrier →
+      ∀ k, W.quads k a.val + quadPolarForm (W.quads k) (x 0).val a.val + W.rhs k = 0 := by
+    intro a h0k ha k
+    have h := (hmemW _ (W.dir.add_mem (x 0).property a.property)).mp ha k
+    rw [hadd_q (x 0) a k] at h
+    linear_combination h + h0k k - (W.quads k (x 0).val + W.rhs k) * h2z
+  have hstep2_fwd : ∀ (a b : W.dir),
+      (∀ k, W.quads k (x 0).val + W.rhs k = 0) →
+      (x 0).val + a.val ∈ W.carrier → (x 0).val + b.val ∈ W.carrier →
+      (x 0).val + a.val + b.val ∈ W.carrier →
+      ∀ k, quadPolarForm (W.quads k) a.val b.val = 0 := by
+    intro a b h0k ha hb hab k
+    have h :=
+      (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property a.property) b.property)).mp hab k
+    have h1 := (hmemW _ (W.dir.add_mem (x 0).property a.property)).mp ha k
+    have h2 := (hmemW _ (W.dir.add_mem (x 0).property b.property)).mp hb k
+    rw [hadd2 (x 0) a b k] at h
+    linear_combination h + h1 + h2 + h0k k -
+      (W.quads k ((x 0).val + a.val) + W.quads k ((x 0).val + b.val) +
+        W.quads k (x 0).val + 2 * W.rhs k) * h2z
+  have hstep1_bwd : ∀ (a : W.dir),
+      (∀ k, W.quads k (x 0).val + W.rhs k = 0) →
+      (∀ k, W.quads k a.val + quadPolarForm (W.quads k) (x 0).val a.val + W.rhs k = 0) →
+      (x 0).val + a.val ∈ W.carrier := fun a h0k hak =>
+    (hmemW _ (W.dir.add_mem (x 0).property a.property)).mpr fun k => by
+      rw [hadd_q (x 0) a k]
+      linear_combination h0k k + hak k
+  have hstep2_bwd : ∀ (a b : W.dir),
+      (∀ k, W.quads k (x 0).val + W.rhs k = 0) →
+      (x 0).val + a.val ∈ W.carrier → (x 0).val + b.val ∈ W.carrier →
+      (∀ k, quadPolarForm (W.quads k) a.val b.val = 0) →
+      (x 0).val + a.val + b.val ∈ W.carrier := fun a b h0k ha hb hab =>
+    (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property a.property) b.property)).mpr fun k => by
+      rw [hadd2 (x 0) a b k]
+      linear_combination (hmemW _ (W.dir.add_mem (x 0).property a.property)).mp ha k +
+        (hmemW _ (W.dir.add_mem (x 0).property b.property)).mp hb k + h0k k + hab k -
+        W.rhs k * h2z
   rw [mem_cubes]
   constructor
   · rintro ⟨hu, hu1, hu2, hu3, hu12, hu13, hu23, _⟩
     have h0k := (hmemW _ (x 0).property).mp hu
-    have h1k := (hmemW _ (W.dir.add_mem (x 0).property (x 1).property)).mp hu1
-    have h2k := (hmemW _ (W.dir.add_mem (x 0).property (x 2).property)).mp hu2
-    have h3k := (hmemW _ (W.dir.add_mem (x 0).property (x 3).property)).mp hu3
-    have h12k := (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property (x 1).property)
-      (x 2).property)).mp hu12
-    have h13k := (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property (x 1).property)
-      (x 3).property)).mp hu13
-    have h23k := (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property (x 2).property)
-      (x 3).property)).mp hu23
-    refine ⟨h0k, fun k => ?_, fun k => ?_, fun k => ?_, fun k => ?_, fun k => ?_, fun k => ?_⟩
-    · have h := h1k k; rw [hadd_q (x 0) (x 1) k] at h
-      linear_combination h + h0k k - (W.quads k (x 0).val + W.rhs k) * h2z
-    · have h := h2k k; rw [hadd_q (x 0) (x 2) k] at h
-      linear_combination h + h0k k - (W.quads k (x 0).val + W.rhs k) * h2z
-    · have h := h3k k; rw [hadd_q (x 0) (x 3) k] at h
-      linear_combination h + h0k k - (W.quads k (x 0).val + W.rhs k) * h2z
-    · have h := h12k k; rw [hadd2 (x 0) (x 1) (x 2) k] at h
-      linear_combination h + h1k k + h2k k + h0k k -
-        (W.quads k ((x 0).val + (x 1).val) + W.quads k ((x 0).val + (x 2).val) +
-          W.quads k (x 0).val + 2 * W.rhs k) * h2z
-    · have h := h13k k; rw [hadd2 (x 0) (x 1) (x 3) k] at h
-      linear_combination h + h1k k + h3k k + h0k k -
-        (W.quads k ((x 0).val + (x 1).val) + W.quads k ((x 0).val + (x 3).val) +
-          W.quads k (x 0).val + 2 * W.rhs k) * h2z
-    · have h := h23k k; rw [hadd2 (x 0) (x 2) (x 3) k] at h
-      linear_combination h + h2k k + h3k k + h0k k -
-        (W.quads k ((x 0).val + (x 2).val) + W.quads k ((x 0).val + (x 3).val) +
-          W.quads k (x 0).val + 2 * W.rhs k) * h2z
+    exact ⟨h0k, hstep1_fwd (x 1) h0k hu1, hstep1_fwd (x 2) h0k hu2, hstep1_fwd (x 3) h0k hu3,
+      hstep2_fwd (x 1) (x 2) h0k hu1 hu2 hu12, hstep2_fwd (x 1) (x 3) h0k hu1 hu3 hu13,
+      hstep2_fwd (x 2) (x 3) h0k hu2 hu3 hu23⟩
   · rintro ⟨h0k, h1k, h2k, h3k, b12, b13, b23⟩
     have hu : (x 0).val ∈ W.carrier := (hmemW _ (x 0).property).mpr h0k
-    have hu1 : (x 0).val + (x 1).val ∈ W.carrier :=
-      (hmemW _ (W.dir.add_mem (x 0).property (x 1).property)).mpr fun k => by
-        rw [hadd_q (x 0) (x 1) k]; linear_combination h0k k + h1k k
-    have hu2 : (x 0).val + (x 2).val ∈ W.carrier :=
-      (hmemW _ (W.dir.add_mem (x 0).property (x 2).property)).mpr fun k => by
-        rw [hadd_q (x 0) (x 2) k]; linear_combination h0k k + h2k k
-    have hu3 : (x 0).val + (x 3).val ∈ W.carrier :=
-      (hmemW _ (W.dir.add_mem (x 0).property (x 3).property)).mpr fun k => by
-        rw [hadd_q (x 0) (x 3) k]; linear_combination h0k k + h3k k
-    have hu12 : (x 0).val + (x 1).val + (x 2).val ∈ W.carrier :=
-      (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property (x 1).property)
-        (x 2).property)).mpr fun k => by
-        rw [hadd2 (x 0) (x 1) (x 2) k]
-        linear_combination (hmemW _ (W.dir.add_mem (x 0).property (x 1).property)).mp hu1 k +
-          (hmemW _ (W.dir.add_mem (x 0).property (x 2).property)).mp hu2 k + h0k k + b12 k -
-          W.rhs k * h2z
-    have hu13 : (x 0).val + (x 1).val + (x 3).val ∈ W.carrier :=
-      (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property (x 1).property)
-        (x 3).property)).mpr fun k => by
-        rw [hadd2 (x 0) (x 1) (x 3) k]
-        linear_combination (hmemW _ (W.dir.add_mem (x 0).property (x 1).property)).mp hu1 k +
-          (hmemW _ (W.dir.add_mem (x 0).property (x 3).property)).mp hu3 k + h0k k + b13 k -
-          W.rhs k * h2z
-    have hu23 : (x 0).val + (x 2).val + (x 3).val ∈ W.carrier :=
-      (hmemW _ (W.dir.add_mem (W.dir.add_mem (x 0).property (x 2).property)
-        (x 3).property)).mpr fun k => by
-        rw [hadd2 (x 0) (x 2) (x 3) k]
-        linear_combination (hmemW _ (W.dir.add_mem (x 0).property (x 2).property)).mp hu2 k +
-          (hmemW _ (W.dir.add_mem (x 0).property (x 3).property)).mp hu3 k + h0k k + b23 k -
-          W.rhs k * h2z
+    have hu1 := hstep1_bwd (x 1) h0k h1k
+    have hu2 := hstep1_bwd (x 2) h0k h2k
+    have hu3 := hstep1_bwd (x 3) h0k h3k
+    have hu12 := hstep2_bwd (x 1) (x 2) h0k hu1 hu2 b12
+    have hu13 := hstep2_bwd (x 1) (x 3) h0k hu1 hu3 b13
+    have hu23 := hstep2_bwd (x 2) (x 3) h0k hu2 hu3 b23
     exact ⟨hu, hu1, hu2, hu3, hu12, hu13, hu23,
       mem_carrier_eighth_corner W hu hu1 hu2 hu3 hu12 hu13 hu23⟩
 
 /-- Character-sum representation of `|Ω(W)| / |V₀|⁴` using the 7-equation system of
 `mem_cubes_iff_seven_eqs`. -/
-theorem card_cubes_div_eq_expect_block (W : QuadraticVariety n) [Fintype W.dir]
+private theorem card_cubes_div_eq_expect_block (W : QuadraticVariety n) [Fintype W.dir]
     (h0 : 0 ∈ W.carrier) :
     (((W.cubes.card : ℝ) / ((2 ^ Module.finrank (ZMod 2) W.dir : ℝ) ^ 4)) : ℂ) =
       𝔼 c : Fin 7 → Fin W.quadCount → ZMod 2, 𝔼 x : Fin 4 → W.dir,
@@ -471,24 +469,24 @@ theorem card_cubes_div_eq_expect_block (W : QuadraticVariety n) [Fintype W.dir]
       if (⟨(x 0).val, (x 1).val, (x 2).val, (x 3).val⟩ : GowersCube3 n) ∈ W.cubes
         then (1 : ℂ) else 0 := fun x => by
     rw [expect_zmod2SignC_block_system]
-    congr 1; rw [propext_iff, mem_cubes_iff_seven_eqs W h0 x]
+    refine if_congr ?_ rfl rfl
+    rw [mem_cubes_iff_seven_eqs W h0 x]
     exact ⟨fun h => ⟨h 0, h 1, h 2, h 3, h 4, h 5, h 6⟩,
       fun ⟨h0k, h1k, h2k, h3k, b12, b13, b23⟩ a => by fin_cases a <;> assumption⟩
-  simp_rw [hpt, Fintype.expect_eq_sum_div_card]
-  have hcardV4 : (Fintype.card (Fin 4 → W.dir) : ℂ) =
-      (((2 ^ Module.finrank (ZMod 2) W.dir : ℝ) ^ 4 : ℝ) : ℂ) := by
-    rw [Fintype.card_fun, Fintype.card_fin, card_submodule_zmod2]; push_cast; rfl
-  rw [hcardV4]; push_cast; congr 1
-  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]; congr 1
+  simp_rw [hpt]
+  rw [expect_ite_fin_dir_eq_card_div W]
+  refine congrArg (fun k : ℕ => ((k : ℝ) : ℂ) / _) ?_
   have hmem_dir : ∀ y, y ∈ W.carrier → y ∈ W.dir := fun y hy => by
     have h := W.dir.add_mem ((mem_carrier W y).mp hy).left horig
-    have heq : y + W.origin + W.origin = y := by
-      ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (W.origin i)
+    have heq : y + W.origin + W.origin = y := funext fun i => by
+      simp only [Pi.add_apply]
+      linear_combination CharTwo.add_self_eq_zero (W.origin i)
     rwa [heq] at h
   have hstep_dir : ∀ y s, y ∈ W.carrier → y + s ∈ W.carrier → s ∈ W.dir := fun y s hy hys => by
     have h := W.dir.add_mem (hmem_dir (y + s) hys) (hmem_dir y hy)
-    have heq : y + s + y = s := by
-      ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (y i)
+    have heq : y + s + y = s := funext fun i => by
+      simp only [Pi.add_apply]
+      linear_combination CharTwo.add_self_eq_zero (y i)
     rwa [heq] at h
   refine Finset.card_bij
     (fun g hg => by
@@ -499,7 +497,8 @@ theorem card_cubes_div_eq_expect_block (W : QuadraticVariety n) [Fintype W.dir]
       rcases (mem_cubes W g).mp hg with ⟨hu, hu1, hu2, hu3, _⟩
       exact mem_filter.mpr ⟨mem_univ _, by simpa using hg⟩)
     (fun g₁ _ g₂ _ h => by
-      cases g₁; cases g₂
+      cases g₁
+      cases g₂
       congr <;> [exact congrArg Subtype.val (congrFun h 0);
         exact congrArg Subtype.val (congrFun h 1);
         exact congrArg Subtype.val (congrFun h 2);
@@ -658,8 +657,11 @@ theorem gowersNorm_three_indicator_pow_eight {n : ℕ} (W : QuadraticVariety n) 
         (Fintype.card (Fin n → ZMod 2) : ℂ) * (Fintype.card (Fin 3 → (Fin n → ZMod 2)) : ℂ) =
           (((2 : ℝ) ^ (4 * n) : ℝ) : ℂ) := by
       simp only [Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow, Nat.cast_ofNat]
-      push_cast; rw [← pow_mul, ← pow_add]; congr 1; omega
-    rw [hdenom]; push_cast; congr 1
+      rw [← pow_mul, ← pow_add, show n + n * 3 = 4 * n by omega]
+      norm_cast
+    rw [hdenom]
+    push_cast
+    refine congrArg (· / _) ?_
     have hsum :
         (∑ h : Fin 3 → (Fin n → ZMod 2), ∑ u : Fin n → ZMod 2,
           if (⟨u, h 0, h 1, h 2⟩ : QuadraticVariety.GowersCube3 n) ∈ W.cubes
@@ -669,12 +671,14 @@ theorem gowersNorm_three_indicator_pow_eight {n : ℕ} (W : QuadraticVariety n) 
           ℂ) := by
       rw [← Fintype.sum_prod_type', Finset.card_filter, Nat.cast_sum]
       refine Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp
-    rw [hsum]; congr 1
+    rw [hsum]
+    refine congrArg (Nat.cast (R := ℂ)) ?_
     refine Finset.card_bij
       (fun p _ => ⟨p.snd, p.fst 0, p.fst 1, p.fst 2⟩)
       (fun p hp => (mem_filter.mp hp).right)
       (fun p₁ _ p₂ _ h => by
-        cases p₁; cases p₂
+        cases p₁
+        cases p₂
         have hr := congrArg QuadraticVariety.GowersCube3.root h
         have hs1 := congrArg QuadraticVariety.GowersCube3.step1 h
         have hs2 := congrArg QuadraticVariety.GowersCube3.step2 h
@@ -707,7 +711,9 @@ theorem puncturedCubeExpect_indicator_eq_zero_of_not_mem {n : ℕ} (W : Quadrati
   refine Finset.expect_eq_zero fun x _ => ?_
   by_contra hne
   have hmem : ∀ y, indicatorC (W.translate x₀).carrier y ≠ 0 → y ∈ (W.translate x₀).carrier :=
-    fun y hy => by unfold indicatorC at hy; split_ifs at hy with h <;> simp_all
+    fun y hy => by
+      unfold indicatorC at hy
+      split_ifs at hy with h <;> simp_all
   have h1 := hmem _ (left_ne_zero_of_mul (left_ne_zero_of_mul (left_ne_zero_of_mul
     (left_ne_zero_of_mul (left_ne_zero_of_mul (left_ne_zero_of_mul hne))))))
   have h2 := hmem _ (right_ne_zero_of_mul (left_ne_zero_of_mul (left_ne_zero_of_mul
@@ -720,30 +726,32 @@ theorem puncturedCubeExpect_indicator_eq_zero_of_not_mem {n : ℕ} (W : Quadrati
   have h6 := hmem _ (right_ne_zero_of_mul (left_ne_zero_of_mul hne))
   have h7 := hmem _ (right_ne_zero_of_mul hne)
   rw [QuadraticVariety.mem_carrier_translate] at h1 h2 h3 h4 h5 h6 h7
-  have h8 := QuadraticVariety.mem_carrier_eighth_corner W
-    (u := x 0 + x 1 + x 2 + x₀) (x₁ := x 0) (x₂ := x 1) (x₃ := x 2) h7
-    (by convert h6 using 1; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (x 0 i))
-    (by convert h5 using 1; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (x 1 i))
-    (by convert h4 using 1; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (x 2 i))
-    (by convert h3 using 1; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (x 0 i) + CharTwo.add_self_eq_zero (x 1 i))
-    (by convert h2 using 1; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (x 0 i) + CharTwo.add_self_eq_zero (x 2 i))
-    (by convert h1 using 1; ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (x 1 i) + CharTwo.add_self_eq_zero (x 2 i))
+  have hself : ∀ v : Fin n → ZMod 2, v + v = 0 := fun v =>
+    funext fun i => CharTwo.add_self_eq_zero (v i)
+  have hcancel : ∀ a b : Fin n → ZMod 2, a + b + b = a := fun a b => by
+    rw [add_assoc, hself, add_zero]
+  have e6 : x 0 + x 1 + x 2 + x₀ + x 0 = x 1 + x 2 + x₀ := by
+    rw [show x 0 + x 1 + x 2 + x₀ + x 0 = x 1 + x 2 + x₀ + x 0 + x 0 by abel, hcancel]
+  have e5 : x 0 + x 1 + x 2 + x₀ + x 1 = x 0 + x 2 + x₀ := by
+    rw [show x 0 + x 1 + x 2 + x₀ + x 1 = x 0 + x 2 + x₀ + x 1 + x 1 by abel, hcancel]
+  have e4 : x 0 + x 1 + x 2 + x₀ + x 2 = x 0 + x 1 + x₀ := by
+    rw [show x 0 + x 1 + x 2 + x₀ + x 2 = x 0 + x 1 + x₀ + x 2 + x 2 by abel, hcancel]
+  have e3 : x 0 + x 1 + x 2 + x₀ + x 0 + x 1 = x 2 + x₀ := by
+    rw [e6, show x 1 + x 2 + x₀ + x 1 = x 2 + x₀ + x 1 + x 1 by abel, hcancel]
+  have e2 : x 0 + x 1 + x 2 + x₀ + x 0 + x 2 = x 1 + x₀ := by
+    rw [e6, show x 1 + x 2 + x₀ + x 2 = x 1 + x₀ + x 2 + x 2 by abel, hcancel]
+  have e1 : x 0 + x 1 + x 2 + x₀ + x 1 + x 2 = x 0 + x₀ := by
+    rw [e5, show x 0 + x 2 + x₀ + x 2 = x 0 + x₀ + x 2 + x 2 by abel, hcancel]
   have hx0_eq : x 0 + x 1 + x 2 + x₀ + x 0 + x 1 + x 2 = x₀ := by
-    ext i; simp only [Pi.add_apply]
-    linear_combination CharTwo.add_self_eq_zero (x 0 i) + CharTwo.add_self_eq_zero (x 1 i) +
-      CharTwo.add_self_eq_zero (x 2 i)
-  rw [hx0_eq] at h8
-  exact hx₀ h8
+    rw [e3, show x 2 + x₀ + x 2 = x₀ + x 2 + x 2 by abel, hcancel]
+  have h8 := QuadraticVariety.mem_carrier_eighth_corner W
+    (u := x 0 + x 1 + x 2 + x₀) (x₁ := x 0) (x₂ := x 1) (x₃ := x 2)
+    h7 (e6 ▸ h6) (e5 ▸ h5) (e4 ▸ h4) (e3 ▸ h3) (e2 ▸ h2) (e1 ▸ h1)
+  exact hx₀ (hx0_eq ▸ h8)
 
 /-- Restricting `Λ(1_U)` (when `0 ∈ U`) from `(𝔽₂ⁿ)³` to `(U.dir)³` pulls out `2 ^ (-3 d₁)`. -/
-theorem puncturedCubeExpect_indicator_restrict {n : ℕ} (U : QuadraticVariety n) [Fintype U.dir]
-    (h0U : 0 ∈ U.carrier) :
+private theorem puncturedCubeExpect_indicator_restrict {n : ℕ} (U : QuadraticVariety n)
+    [Fintype U.dir] (h0U : 0 ∈ U.carrier) :
     puncturedCubeExpectDiag (indicatorC U.carrier) =
       (((2 : ℝ) ^ (-(3 * (U.linCodim : ℝ))) : ℝ) : ℂ) *
         𝔼 x : Fin 3 → U.dir,
@@ -772,13 +780,11 @@ theorem puncturedCubeExpect_indicator_restrict {n : ℕ} (U : QuadraticVariety n
       have hnot : ¬ (x 0 ∈ U.carrier ∧ x 1 ∈ U.carrier ∧ x 2 ∈ U.carrier ∧
           x 0 + x 1 ∈ U.carrier ∧ x 0 + x 2 ∈ U.carrier ∧ x 1 + x 2 ∈ U.carrier) := fun hc =>
         h ((QuadraticVariety.mem_carrier_cube_iff_bilin U h0U (x 0) (x 1) (x 2)).mp hc)
-      by_cases h1 : x 0 ∈ U.carrier; swap; · simp [indicatorC, h1]
-      by_cases h2 : x 1 ∈ U.carrier; swap; · simp [indicatorC, h2]
-      by_cases h3 : x 2 ∈ U.carrier; swap; · simp [indicatorC, h3]
-      by_cases h12 : x 0 + x 1 ∈ U.carrier; swap; · simp [indicatorC, h12]
-      by_cases h13 : x 0 + x 2 ∈ U.carrier; swap; · simp [indicatorC, h13]
-      have h23 : x 1 + x 2 ∉ U.carrier := fun hc => hnot ⟨h1, h2, h3, h12, h13, hc⟩
-      simp [indicatorC, h23]
+      simp only [indicatorC]
+      split_ifs with h1 h2 h3 h12 h13 h23
+      · exfalso
+        exact hnot ⟨h1, h2, h3, h12, h13, h23⟩
+      all_goals ring
   simp_rw [hpt, Fintype.expect_eq_sum_div_card]
   have hsum_eq :
       (∑ x : Fin 3 → (Fin n → ZMod 2),
@@ -791,7 +797,7 @@ theorem puncturedCubeExpect_indicator_restrict {n : ℕ} (U : QuadraticVariety n
           ((x 1).val, (x 2).val) ∈ U.bilinVariety then (1 : ℂ) else 0 := by
     rw [← Finset.sum_filter, ← Finset.sum_filter, Finset.sum_const, Finset.sum_const,
       nsmul_eq_mul, nsmul_eq_mul, mul_one, mul_one]
-    congr 1
+    refine congrArg (Nat.cast (R := ℂ)) ?_
     refine Finset.card_bij
       (fun x hx => fun i => ⟨x i, by
         rcases (mem_filter.mp hx).right with ⟨_, _, _, b12, b13, _⟩
@@ -805,19 +811,19 @@ theorem puncturedCubeExpect_indicator_restrict {n : ℕ} (U : QuadraticVariety n
       (fun _ _ _ _ h => funext fun i => congrArg Subtype.val (congrFun h i))
       (fun x hx => ⟨fun i => (x i).val, mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).right⟩, rfl⟩)
   rw [hsum_eq, div_eq_mul_inv, ← mul_div_assoc, mul_comm _ (∑ _ : Fin 3 → U.dir, _), mul_div_assoc]
-  congr 1
+  refine congrArg (_ * ·) ?_
   have hcod := U.linCodim_add_finrank
   have hcard_full : (Fintype.card (Fin 3 → (Fin n → ZMod 2)) : ℝ) = (2 : ℝ) ^ (3 * n) := by
-    simp only [Fintype.card_fun, Fintype.card_fin, ZMod.card]
-    push_cast; rw [← pow_mul, mul_comm n 3]
+    simp only [Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow, Nat.cast_ofNat]
+    rw [← pow_mul, mul_comm n 3]
   have hcard_dir : (Fintype.card (Fin 3 → U.dir) : ℝ) =
       (2 : ℝ) ^ (3 * Module.finrank (ZMod 2) U.dir) := by
-    rw [Fintype.card_fun, Fintype.card_fin, card_submodule_zmod2]
-    push_cast; rw [← pow_mul, mul_comm _ 3]
+    rw [Fintype.card_fun, Fintype.card_fin, card_submodule_zmod2, Nat.cast_pow, Nat.cast_pow,
+      Nat.cast_ofNat, ← pow_mul, mul_comm _ 3]
   have hratio : ((2 : ℝ) ^ (-(3 * (U.linCodim : ℝ)))) / (Fintype.card (Fin 3 → U.dir) : ℝ) =
       (1 : ℝ) / (Fintype.card (Fin 3 → (Fin n → ZMod 2)) : ℝ) := by
     rw [hcard_dir, hcard_full, Real.rpow_neg (by positivity),
-      show (3 * (U.linCodim : ℝ)) = ((3 * U.linCodim : ℕ) : ℝ) by push_cast; rfl,
+      show (3 * (U.linCodim : ℝ)) = ((3 * U.linCodim : ℕ) : ℝ) by norm_cast,
       Real.rpow_natCast, div_eq_mul_inv, ← mul_inv, ← pow_add, one_div,
       show 3 * U.linCodim + 3 * Module.finrank (ZMod 2) U.dir = 3 * n by omega]
   have hratioC := congrArg (fun t : ℝ => (t : ℂ)) hratio
@@ -923,9 +929,11 @@ theorem puncturedCubeExpect_indicator_sub_le {n r : ℕ} (W : QuadraticVariety n
   have hfactor_r :
       (2 : ℝ) ^ (-(3 * (W.linCodim : ℝ)) - (r : ℝ) / 2) =
         (2 : ℝ) ^ (-(3 * (W.linCodim : ℝ))) * (2 : ℝ) ^ (-(r : ℝ) / 2) := by
-    rw [← Real.rpow_add (by positivity)]; congr 1; ring
-  rw [hfactor, show U.linCodim = W.linCodim from rfl, ← mul_sub, norm_mul, Complex.norm_real,
-    Real.norm_of_nonneg (by positivity), hfactor_r]
+    rw [← Real.rpow_add (by positivity)]
+    congr 1
+    ring
+  rw [hfactor, show U.linCodim = W.linCodim by simp [U, QuadraticVariety.translate],
+    ← mul_sub, norm_mul, Complex.norm_real, Real.norm_of_nonneg (by positivity), hfactor_r]
   exact mul_le_mul_of_nonneg_left (by simpa [U] using hsys) (by positivity)
 
 end Cslib.BooleanAnalysis.QuadraticBogolyubov

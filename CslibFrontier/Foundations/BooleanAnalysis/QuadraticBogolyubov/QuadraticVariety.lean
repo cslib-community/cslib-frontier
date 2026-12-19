@@ -128,7 +128,7 @@ theorem zmod2SignC_sum {ι : Type*} (s : Finset ι) (g : ι → ZMod 2) :
   simp only [zmod2SignC, zmod2Sign_sum, Int.cast_prod]
 
 /-- Single-bit character orthogonality over `ZMod 2`. -/
-theorem expect_zmod2SignC_mul (a : ZMod 2) :
+private theorem expect_zmod2SignC_mul (a : ZMod 2) :
     (𝔼 c : ZMod 2, zmod2SignC (c * a)) = if a = 0 then 1 else 0 := by
   rw [Fintype.expect_eq_sum_div_card, ZMod.card]
   have hsum : ∀ f : ZMod 2 → ℂ, (∑ c : ZMod 2, f c) = f 0 + f 1 := fun f =>
@@ -284,15 +284,6 @@ theorem quad_seven_point_recovery {n : ℕ} {q : (Fin n → ZMod 2) → ZMod 2}
   have h := quad_cube_sum_eq_zero hq x h₁ h₂ h₃
   exact CharTwo.add_eq_zero.mp (by linear_combination h)
 
-/-- Sum of the seven non-origin vertices of a 3-cube over `𝔽₂ⁿ` equals the origin `x`. -/
-theorem cube_seven_vertices_sum {n : ℕ} (x h₁ h₂ h₃ : Fin n → ZMod 2) :
-    (x + h₁) + (x + h₂) + (x + h₃) +
-      (x + h₁ + h₂) + (x + h₁ + h₃) + (x + h₂ + h₃) + (x + h₁ + h₂ + h₃) = x := by
-  ext i
-  simp only [Pi.add_apply]
-  have hz : ∀ a : ZMod 2, a + a = 0 := CharTwo.add_self_eq_zero
-  linear_combination 3 * hz (x i) + 2 * hz (h₁ i) + 2 * hz (h₂ i) + 2 * hz (h₃ i)
-
 /-- Three of the seven cube vertices already sum to `x`, showing `x ∈ A + A + A`. -/
 theorem cube_three_vertices_sum {n : ℕ} (x h₁ h₂ : Fin n → ZMod 2) :
     (x + h₁) + (x + h₂) + (x + h₁ + h₂) = x := by
@@ -319,7 +310,7 @@ theorem quadPolarForm_linComb {n d : ℕ}
 
 /-- The restricted symplectic radical `{u ∈ V | ∀ v ∈ V, quadPolarForm q u v = 0}` of a quadratic
 function `q` on a subspace `V ≤ 𝔽₂ⁿ`. -/
-@[expose] def quadRadicalOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+def quadRadicalOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (q : (Fin n → ZMod 2) → ZMod 2) (hq : boolAlgDeg q ≤ 2) :
     Submodule (ZMod 2) (Fin n → ZMod 2) where
   carrier := {u | u ∈ V ∧ ∀ v ∈ V, quadPolarForm q u v = 0}
@@ -335,20 +326,28 @@ function `q` on a subspace `V ≤ 𝔽₂ⁿ`. -/
 @[simp, scoped grind =]
 theorem mem_quadRadicalOn {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
     {q : (Fin n → ZMod 2) → ZMod 2} {hq : boolAlgDeg q ≤ 2} {u : Fin n → ZMod 2} :
-    u ∈ quadRadicalOn V q hq ↔ u ∈ V ∧ ∀ v ∈ V, quadPolarForm q u v = 0 :=
-  Iff.rfl
+    u ∈ quadRadicalOn V q hq ↔ u ∈ V ∧ ∀ v ∈ V, quadPolarForm q u v = 0 := by
+  rfl
 
 /-- The restricted radical is contained in `V`. -/
 theorem quadRadicalOn_le {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (q : (Fin n → ZMod 2) → ZMod 2) (hq : boolAlgDeg q ≤ 2) :
-    quadRadicalOn V q hq ≤ V :=
-  fun _ hu => hu.left
+    quadRadicalOn V q hq ≤ V := by
+  intro _ hu
+  exact hu.left
 
 /-- The rank `rk_V(q) = dim(V) - dim(rad_V(B_q))` of a quadratic function `q` on a subspace `V`
 (Definition 3.1 of TR26-360). -/
-@[expose] noncomputable def quadRankOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+noncomputable def quadRankOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (q : (Fin n → ZMod 2) → ZMod 2) (hq : boolAlgDeg q ≤ 2) : ℕ :=
   Module.finrank (ZMod 2) V - Module.finrank (ZMod 2) (quadRadicalOn V q hq)
+
+/-- Defining equation of `quadRankOn`. -/
+theorem quadRankOn_eq_sub {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+    (q : (Fin n → ZMod 2) → ZMod 2) (hq : boolAlgDeg q ≤ 2) :
+    quadRankOn V q hq =
+      Module.finrank (ZMod 2) V - Module.finrank (ZMod 2) (quadRadicalOn V q hq) := by
+  rfl
 
 /-- `quadRankOn V q hq + finrank (quadRadicalOn V q hq) = finrank V`. -/
 theorem quadRankOn_add_finrank_radical {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
@@ -363,13 +362,13 @@ theorem quadRankOn_add_finrank_radical {n : ℕ} (V : Submodule (ZMod 2) (Fin n 
 /-- The restricted bilinear rank is bounded above by `finrank V`. -/
 theorem quadRankOn_le_finrank {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (q : (Fin n → ZMod 2) → ZMod 2) (hq : boolAlgDeg q ≤ 2) :
-    quadRankOn V q hq ≤ Module.finrank (ZMod 2) V :=
-  Nat.sub_le _ _
+    quadRankOn V q hq ≤ Module.finrank (ZMod 2) V := by
+  exact Nat.sub_le _ _
 
 scoped grind_pattern quadRankOn_le_finrank => quadRankOn V q hq
 
 /-- Translating a quadratic function preserves its restricted radical on any subspace `V`. -/
-theorem quadRadicalOn_translate {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem quadRadicalOn_translate {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     {q : (Fin n → ZMod 2) → ZMod 2} (hq : boolAlgDeg q ≤ 2) (t : Fin n → ZMod 2) :
     quadRadicalOn V (fun x => q (x + t)) ((boolAlgDeg_translate_le q t).trans hq) =
       quadRadicalOn V q hq := by
@@ -396,7 +395,7 @@ structure IsAltSymBilinOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
   self_zero : ∀ u ∈ V, B u u = 0
 
 /-- Radical of an alternating bilinear form restricted to a subspace `V ≤ 𝔽₂ⁿ`. -/
-@[expose] def bilinRadicalOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private def bilinRadicalOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B) :
     Submodule (ZMod 2) (Fin n → ZMod 2) where
   carrier := {u | u ∈ V ∧ ∀ v ∈ V, B u v = 0}
@@ -424,7 +423,7 @@ structure IsAltSymBilinOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     · simpa using hu.right v hv⟩
 
 /-- Additivity in the first argument for `IsAltSymBilinOn`. -/
-theorem IsAltSymBilinOn.add_left {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
+private theorem IsAltSymBilinOn.add_left {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B)
     {u₁ u₂ v : Fin n → ZMod 2} (hu₁ : u₁ ∈ V) (hu₂ : u₂ ∈ V) (hv : v ∈ V) :
     B (u₁ + u₂) v = B u₁ v + B u₂ v := by
@@ -432,9 +431,9 @@ theorem IsAltSymBilinOn.add_left {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZM
     hB.symm v hv u₁ hu₁, hB.symm v hv u₂ hu₂]
 
 /-- Scalar-multiplication linearity in the second argument for `IsAltSymBilinOn`. -/
-theorem IsAltSymBilinOn.smul_right {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
+private theorem IsAltSymBilinOn.smul_right {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B)
-    (c : ZMod 2) {u v : Fin n → ZMod 2} (hu : u ∈ V) (_hv : v ∈ V) :
+    (c : ZMod 2) {u v : Fin n → ZMod 2} (hu : u ∈ V) :
     B u (c • v) = c * B u v := by
   rcases ZMod.eq_zero_or_one c with rfl | rfl
   · rw [zero_smul, zero_mul]
@@ -446,14 +445,15 @@ theorem IsAltSymBilinOn.smul_right {n : ℕ} {V : Submodule (ZMod 2) (Fin n → 
   · simp
 
 /-- Scalar-multiplication linearity in the first argument for `IsAltSymBilinOn`. -/
-theorem IsAltSymBilinOn.smul_left {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
+private theorem IsAltSymBilinOn.smul_left {n : ℕ} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B)
     (c : ZMod 2) {u v : Fin n → ZMod 2} (hu : u ∈ V) (hv : v ∈ V) :
     B (c • u) v = c * B u v := by
-  rw [hB.symm _ (V.smul_mem c hu) v hv, hB.smul_right c hv hu, hB.symm v hv u hu]
+  rw [hB.symm _ (V.smul_mem c hu) v hv, hB.smul_right c hv, hB.symm v hv u hu]
 
 /-- Linear expansion in the first argument for `IsAltSymBilinOn`. -/
-theorem IsAltSymBilinOn.sum_left {n : ℕ} {ι : Type*} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
+private theorem IsAltSymBilinOn.sum_left {n : ℕ} {ι : Type*}
+    {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B)
     (s : Finset ι) (g : ι → Fin n → ZMod 2) (hg : ∀ i ∈ s, g i ∈ V)
     {v : Fin n → ZMod 2} (hv : v ∈ V) :
@@ -469,7 +469,8 @@ theorem IsAltSymBilinOn.sum_left {n : ℕ} {ι : Type*} {V : Submodule (ZMod 2) 
       hB.add_left hga (V.sum_mem hgs) hv, ih hgs]
 
 /-- Linear expansion in the second argument for `IsAltSymBilinOn`. -/
-theorem IsAltSymBilinOn.sum_right {n : ℕ} {ι : Type*} {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
+private theorem IsAltSymBilinOn.sum_right {n : ℕ} {ι : Type*}
+    {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B)
     {u : Fin n → ZMod 2} (hu : u ∈ V) (s : Finset ι) (g : ι → Fin n → ZMod 2)
     (hg : ∀ i ∈ s, g i ∈ V) :
@@ -483,7 +484,8 @@ theorem boolAlgDeg_linearMap_le_one {n : ℕ} (ℓ : (Fin n → ZMod 2) →ₗ[Z
   let α : Fin n → ZMod 2 := fun i => ℓ (Pi.single i 1)
   have hfun : (fun x : Fin n → ZMod 2 => ℓ x) = fun x => dotProduct x α := funext fun x => by
     have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
-      ext k; simp [Pi.single_apply]
+      ext k
+      simp [Pi.single_apply]
     conv_lhs => rw [hx, map_sum]
     simp [dotProduct, α]
   rw [hfun]
@@ -491,7 +493,7 @@ theorem boolAlgDeg_linearMap_le_one {n : ℕ} (ℓ : (Fin n → ZMod 2) →ₗ[Z
 
 /-- Upper-triangular bilinear-pair expansion for an alternating form `B` in a finite family of
 vectors `b : Fin r → V`: `B (∑ aᵢ bᵢ) (∑ cⱼ bⱼ) = ∑_{i < j} B(bᵢ, bⱼ) (aᵢ cⱼ + cᵢ aⱼ)`. -/
-theorem IsAltSymBilinOn.eval_sum_eq_upperTriangular {n r : ℕ}
+private theorem IsAltSymBilinOn.eval_sum_eq_upperTriangular {n r : ℕ}
     {V : Submodule (ZMod 2) (Fin n → ZMod 2)}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B)
     (b : Fin r → Fin n → ZMod 2) (hb : ∀ i, b i ∈ V) (a c : Fin r → ZMod 2) :
@@ -500,68 +502,50 @@ theorem IsAltSymBilinOn.eval_sum_eq_upperTriangular {n r : ℕ}
         B (b i) (b j) * (a i * c j + c i * a j) := by
   rw [hB.sum_left univ _ (fun i _ => V.smul_mem _ (hb i))
     (V.sum_mem fun j _ => V.smul_mem _ (hb j))]
-  have hexpand :
-      (∑ i : Fin r, B (a i • b i) (∑ j : Fin r, c j • b j)) =
-        ∑ i : Fin r, ∑ j : Fin r, B (b i) (b j) * (a i * c j) := by
-    refine Finset.sum_congr rfl fun i _ => ?_
+  have hexpand : ∀ i : Fin r, B (a i • b i) (∑ j : Fin r, c j • b j) =
+      ∑ j : Fin r, B (b i) (b j) * (a i * c j) := fun i => by
     rw [hB.sum_right (V.smul_mem _ (hb i)) univ _ (fun j _ => V.smul_mem _ (hb j))]
     refine Finset.sum_congr rfl fun j _ => ?_
-    rw [hB.smul_left _ (hb i) (V.smul_mem _ (hb j)), hB.smul_right _ (hb i) (hb j)]
+    rw [hB.smul_left _ (hb i) (V.smul_mem _ (hb j)), hB.smul_right _ (hb i)]
     ring
-  rw [hexpand]
-  have hsplit : ∀ i : Fin r,
-      (∑ j : Fin r, B (b i) (b j) * (a i * c j)) =
-        (∑ j ∈ univ.filter (fun j : Fin r => i < j), B (b i) (b j) * (a i * c j)) +
-        (∑ j ∈ univ.filter (fun j : Fin r => j < i), B (b i) (b j) * (a i * c j)) := fun i => by
-    have hunion : (univ : Finset (Fin r)) =
-        ({i} ∪ univ.filter (fun j : Fin r => i < j)) ∪
-          univ.filter (fun j : Fin r => j < i) := by
-      ext j; simp only [mem_univ, mem_union, mem_singleton, mem_filter, true_and, true_iff]
-      rcases lt_trichotomy j i with h | rfl | h <;> tauto
-    have hd1 : Disjoint ({i} : Finset (Fin r)) (univ.filter fun j => i < j) := by
-      simp [Finset.disjoint_singleton_left]
-    have hd2 : Disjoint ({i} ∪ univ.filter fun j => i < j) (univ.filter fun j => j < i) := by
-      rw [Finset.disjoint_left]
-      intro j hj1 hj2
-      simp only [mem_union, mem_singleton, mem_filter, mem_univ, true_and] at hj1 hj2
-      rcases hj1 with rfl | h <;> omega
-    conv_lhs => rw [hunion]
-    rw [Finset.sum_union hd2, Finset.sum_union hd1, Finset.sum_singleton,
-      hB.self_zero _ (hb i), zero_mul, zero_add]
+  simp_rw [hexpand]
+  have hsplit : ∀ i : Fin r, (∑ j : Fin r, B (b i) (b j) * (a i * c j)) =
+      (∑ j : Fin r, if i < j then B (b i) (b j) * (a i * c j) else 0) +
+      (∑ j : Fin r, if j < i then B (b i) (b j) * (a i * c j) else 0) := fun i => by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rcases lt_trichotomy i j with h | rfl | h
+    · simp [h, h.not_gt]
+    · simp [hB.self_zero _ (hb i)]
+    · simp [h, h.not_gt]
   simp_rw [hsplit, Finset.sum_add_distrib]
-  have hswap :
-      (∑ i : Fin r, ∑ j ∈ univ.filter (fun j : Fin r => j < i),
-          B (b i) (b j) * (a i * c j)) =
-        ∑ i : Fin r, ∑ j ∈ univ.filter (fun j : Fin r => i < j),
-          B (b i) (b j) * (c i * a j) := by
-    simp_rw [Finset.sum_filter]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    split_ifs
-    · rw [hB.symm _ (hb j) _ (hb i)]; ring
-    · rfl
-  rw [hswap, ← Finset.sum_add_distrib]
+  rw [Finset.sum_comm (s := univ) (t := univ)
+    (f := fun i j => if j < i then B (b i) (b j) * (a i * c j) else 0),
+    ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun j _ => by ring
+  rw [Finset.sum_filter, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  split_ifs
+  · rw [hB.symm _ (hb j) _ (hb i)]
+    ring
+  · simp
 
 /-- **Canonical upper-triangular quadratic lift on a subspace `V`** (used in Lemma 4.6
 `lem:regularisation` and in the `U³` integration step): every alternating symmetric bilinear
 form `B` on `V ≤ 𝔽₂ⁿ` lifts to a global quadratic polynomial `q : 𝔽₂ⁿ → 𝔽₂` (`boolAlgDeg q ≤ 2`)
 with `q 0 = 0`, `quadPolarForm q = B` on `V × V`, and `q (x + k) = q x` for every `x : 𝔽₂ⁿ` and
-every `k` in the radical `bilinRadicalOn V hB`. -/
+every `k ∈ V` in the radical of `B` on `V`. -/
 theorem exists_quadLift_of_isAltSymBilinOn {n : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilinOn V B) :
     ∃ q : (Fin n → ZMod 2) → ZMod 2,
       boolAlgDeg q ≤ 2 ∧
       q 0 = 0 ∧
       (∀ u ∈ V, ∀ v ∈ V, quadPolarForm q u v = B u v) ∧
-      (∀ x : Fin n → ZMod 2, ∀ k ∈ bilinRadicalOn V hB, q (x + k) = q x) := by
+      (∀ x : Fin n → ZMod 2, ∀ k ∈ V, (∀ v ∈ V, B k v = 0) → q (x + k) = q x) := by
   classical
   let K := bilinRadicalOn V hB
   have hKV : K ≤ V := fun _ hu => hu.left
-  let Ksub : Submodule (ZMod 2) V := K.comap V.subtype
-  obtain ⟨Usub, hUcomp⟩ := Submodule.exists_isCompl Ksub
+  obtain ⟨Usub, hUcomp⟩ := Submodule.exists_isCompl (K.comap V.subtype)
   let U : Submodule (ZMod 2) (Fin n → ZMod 2) := Usub.map V.subtype
   have hUV : U ≤ V := by rintro _ ⟨u, _, rfl⟩; exact u.property
   have hKU_disj : Disjoint K U := by
@@ -569,37 +553,26 @@ theorem exists_quadLift_of_isAltSymBilinOn {n : ℕ} (V : Submodule (ZMod 2) (Fi
     rintro x hxK ⟨u, huU, rfl⟩
     have hu0 : u = 0 := Submodule.disjoint_def.mp hUcomp.disjoint u hxK huU
     simp [hu0]
-  have hKU_sup : K ⊔ U = V := by
-    apply le_antisymm (sup_le hKV hUV)
-    intro x hxV
-    have hmem : (⟨x, hxV⟩ : V) ∈ Ksub ⊔ Usub := by rw [hUcomp.sup_eq_top]; exact Submodule.mem_top
+  have hKU_sup : K ⊔ U = V := le_antisymm (sup_le hKV hUV) fun x hxV => by
+    have hmem : (⟨x, hxV⟩ : V) ∈ K.comap V.subtype ⊔ Usub := hUcomp.sup_eq_top ▸ Submodule.mem_top
     rcases Submodule.mem_sup.mp hmem with ⟨k, hk, u, hu, hku⟩
-    have hx_eq : k.val + u.val = x := by
-      simpa only [Submodule.coe_add] using congrArg Subtype.val hku
-    rw [← hx_eq]
+    rw [← show k.val + u.val = x by simpa using congrArg Subtype.val hku]
     exact Submodule.add_mem_sup hk ⟨u, hu, rfl⟩
   obtain ⟨Vcomp, hVcomp⟩ := Submodule.exists_isCompl V
   let W : Submodule (ZMod 2) (Fin n → ZMod 2) := K ⊔ Vcomp
-  have hKW : K ≤ W := le_sup_left
   have hWcomp : IsCompl U W := by
-    refine ⟨?_, ?_⟩
-    · rw [Submodule.disjoint_def]
-      intro x hxU hxW
-      rcases Submodule.mem_sup.mp hxW with ⟨k, hk, c, hc, rfl⟩
-      have hcV : c ∈ V := by
-        have h1 : k + c - k ∈ V := V.sub_mem (hUV hxU) (hKV hk)
-        simpa using h1
+    refine ⟨Submodule.disjoint_def.mpr fun x hxU hxW => ?_, ?_⟩
+    · rcases Submodule.mem_sup.mp hxW with ⟨k, hk, c, hc, rfl⟩
+      have hcV : c ∈ V := by simpa using V.sub_mem (hUV hxU) (hKV hk)
       have hc0 : c = 0 := Submodule.disjoint_def.mp hVcomp.disjoint c hcV hc
       subst hc0
       rw [add_zero] at hxU ⊢
       exact Submodule.disjoint_def.mp hKU_disj k hk hxU
-    · rw [codisjoint_iff]
-      calc U ⊔ (K ⊔ Vcomp) = (K ⊔ U) ⊔ Vcomp := by rw [sup_comm K U, sup_assoc]
-        _ = V ⊔ Vcomp := by rw [hKU_sup]
-        _ = ⊤ := hVcomp.sup_eq_top
+    · rw [codisjoint_iff, show U ⊔ (K ⊔ Vcomp) = (K ⊔ U) ⊔ Vcomp by rw [sup_comm K U, sup_assoc],
+        hKU_sup, hVcomp.sup_eq_top]
   let π : (Fin n → ZMod 2) →ₗ[ZMod 2] U := Submodule.projectionOnto U W hWcomp
   have hπ_K : ∀ k ∈ K, π k = 0 := fun k hk =>
-    Submodule.projectionOnto_apply_right hWcomp ⟨k, hKW hk⟩
+    Submodule.projectionOnto_apply_right hWcomp ⟨k, Submodule.mem_sup_left hk⟩
   let r := Module.finrank (ZMod 2) U
   let b : Basis (Fin r) (ZMod 2) U := Module.finBasis (ZMod 2) U
   let coord : Fin r → (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2 := fun i => (b.coord i).comp π
@@ -611,8 +584,9 @@ theorem exists_quadLift_of_isAltSymBilinOn {n : ℕ} (V : Submodule (ZMod 2) (Fi
       (boolAlgDeg_const_mul_le _ _).trans ((boolAlgDeg_mul_le _ _).trans
         (Nat.add_le_add (boolAlgDeg_linearMap_le_one (coord i))
           (boolAlgDeg_linearMap_le_one (coord j))))
-  have hq_inv : ∀ x : Fin n → ZMod 2, ∀ k ∈ K, q (x + k) = q x := fun x k hk => by
-    simp only [q, coord, LinearMap.comp_apply, map_add, hπ_K k hk, add_zero]
+  have hq_inv : ∀ x : Fin n → ZMod 2, ∀ k ∈ V, (∀ v ∈ V, B k v = 0) → q (x + k) = q x :=
+    fun x k hkV hkB => by
+      simp only [q, coord, LinearMap.comp_apply, map_add, hπ_K k ⟨hkV, hkB⟩, add_zero]
   have hq_pol : ∀ u ∈ V, ∀ v ∈ V, quadPolarForm q u v = B u v := by
     intro u hu v hv
     have hpair : ∀ x₁ x₂ y₁ y₂ : ZMod 2,
@@ -626,14 +600,14 @@ theorem exists_quadLift_of_isAltSymBilinOn {n : ℕ} (V : Submodule (ZMod 2) (Fi
       refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
       rw [← mul_add, ← mul_add, hpair]
     have hdecomp : ∀ w ∈ V, w - (π w).val ∈ K := fun w hw => by
-      rw [← hKU_sup] at hw
-      rcases Submodule.mem_sup.mp hw with ⟨kw, hkw, uw, huw, rfl⟩
+      rcases Submodule.mem_sup.mp (hKU_sup.symm ▸ hw) with ⟨kw, hkw, uw, huw, rfl⟩
       have hπw : π (kw + uw) = ⟨uw, huw⟩ := by
         rw [map_add, hπ_K kw hkw, zero_add]
         exact Submodule.projectionOnto_apply_left hWcomp ⟨uw, huw⟩
       simpa [hπw] using hkw
     have hBu : B u v = B (π u).val (π v).val := by
-      have h1 := hdecomp u hu; have h2 := hdecomp v hv
+      have h1 := hdecomp u hu
+      have h2 := hdecomp v hv
       have hku : u = (u - (π u).val) + (π u).val := by abel
       have hkv : v = (v - (π v).val) + (π v).val := by abel
       calc B u v = B ((u - (π u).val) + (π u).val) v := by rw [← hku]
@@ -644,8 +618,7 @@ theorem exists_quadLift_of_isAltSymBilinOn {n : ℕ} (V : Submodule (ZMod 2) (Fi
         _ = B (π u).val (π v).val := by
             rw [hB.symm _ (hUV (π u).property) _ (hKV h2),
               h2.right _ (hUV (π u).property), zero_add]
-    have hrep : ∀ w : Fin n → ZMod 2,
-        (π w).val = ∑ i : Fin r, coord i w • (b i).val := fun w => by
+    have hrep : ∀ w : Fin n → ZMod 2, (π w).val = ∑ i : Fin r, coord i w • (b i).val := fun w => by
       have h := congrArg Subtype.val (b.sum_repr (π w)).symm
       rw [Submodule.coe_sum] at h
       simpa only [SetLike.val_smul, coord, LinearMap.comp_apply, Basis.coord_apply] using h
@@ -767,7 +740,7 @@ on `Fin m → V`. -/
     ∑ k : Fin d, cOff i j k * quadPolarForm (qs k) (x i).val (x j).val)
 
 /-- Associated bilinear form `B_P(x, h) = P(x + h) + P(x) + P(h) + P(0)` of `blockQuadPoly`. -/
-@[expose] def blockQuadBilin {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private def blockQuadBilin {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (qs : Fin d → (Fin n → ZMod 2) → ZMod 2)
     (cDiag : Fin m → Fin d → ZMod 2) (cOff : Fin m → Fin m → Fin d → ZMod 2)
     (x h : Fin m → V) : ZMod 2 :=
@@ -777,7 +750,7 @@ on `Fin m → V`. -/
       (quadPolarForm (qs k) (x i).val (h j).val + quadPolarForm (qs k) (h i).val (x j).val))
 
 /-- Polar addition identity for `blockQuadPoly`. -/
-theorem blockQuadPoly_add {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem blockQuadPoly_add {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (qs : Fin d → (Fin n → ZMod 2) → ZMod 2) (hqs : ∀ k, boolAlgDeg (qs k) ≤ 2)
     (cDiag : Fin m → Fin d → ZMod 2) (cOff : Fin m → Fin m → Fin d → ZMod 2)
     (x h : Fin m → V) :
@@ -828,7 +801,7 @@ theorem blockQuadPoly_add {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 
   linear_combination hsum1 + hsum2
 
 /-- Bilinear adjoint linear map `h ↦ (x ↦ blockQuadBilin V qs cDiag cOff x h)`. -/
-@[expose] def blockQuadBilinMap {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private def blockQuadBilinMap {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (qs : Fin d → (Fin n → ZMod 2) → ZMod 2) (hqs : ∀ k, boolAlgDeg (qs k) ≤ 2)
     (cDiag : Fin m → Fin d → ZMod 2) (cOff : Fin m → Fin m → Fin d → ZMod 2) :
     (Fin m → V) →ₗ[ZMod 2] ((Fin m → V) →ₗ[ZMod 2] ZMod 2) where
@@ -863,7 +836,7 @@ theorem blockQuadPoly_add {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 
 
 /-- Extracting a nonzero single-block evaluation of `blockQuadBilinMap` from a nonzero block
 coefficient. -/
-theorem exists_nonzero_block_eval {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
+private theorem exists_nonzero_block_eval {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (qs : Fin d → (Fin n → ZMod 2) → ZMod 2) (hqs : ∀ k, boolAlgDeg (qs k) ≤ 2)
     (cDiag : Fin m → Fin d → ZMod 2) (cOff : Fin m → Fin m → Fin d → ZMod 2)
     (hnonzero : (∃ i, cDiag i ≠ 0) ∨ (∃ i j, i < j ∧ cOff i j ≠ 0)) :
@@ -942,7 +915,7 @@ theorem exists_nonzero_block_eval {n d m : ℕ} (V : Submodule (ZMod 2) (Fin n �
     rw [hdiag_zero, zero_add, hoff_sum]
 
 /-- Rank inheritance for `blockQuadBilinMap`: a nonzero block forces `codim(ker BpLin) ≥ r`. -/
-theorem codim_ker_blockQuadBilinMap_ge {n d m r : ℕ}
+private theorem codim_ker_blockQuadBilinMap_ge {n d m r : ℕ}
     (V : Submodule (ZMod 2) (Fin n → ZMod 2))
     (qs : Fin d → (Fin n → ZMod 2) → ZMod 2) (hqs : ∀ k, boolAlgDeg (qs k) ≤ 2)
     (hrank : ∀ c : Fin d → ZMod 2, c ≠ 0 →
@@ -1110,20 +1083,32 @@ namespace QuadraticVariety
 variable {n : ℕ}
 
 /-- Linear codimension `d₁ = n - dim(dir)` of the ambient affine subspace. -/
-@[expose] noncomputable def linCodim (W : QuadraticVariety n) : ℕ :=
+noncomputable def linCodim (W : QuadraticVariety n) : ℕ :=
   n - Module.finrank (ZMod 2) W.dir
 
+/-- Defining equation of `W.linCodim`. -/
+@[simp, scoped grind =]
+theorem linCodim_eq (W : QuadraticVariety n) :
+    W.linCodim = n - Module.finrank (ZMod 2) W.dir := by
+  rfl
+
 /-- Total complexity `d₁ + d₂` of a quadratic variety. -/
-@[expose] noncomputable def complexity (W : QuadraticVariety n) : ℕ :=
+noncomputable def complexity (W : QuadraticVariety n) : ℕ :=
   W.linCodim + W.quadCount
 
+/-- Defining equation of `W.complexity`. -/
+@[simp, scoped grind =]
+theorem complexity_eq (W : QuadraticVariety n) :
+    W.complexity = W.linCodim + W.quadCount := by
+  rfl
+
 /-- Ambient affine subspace `origin + dir` as a `Finset`. -/
-@[expose] noncomputable def ambient (W : QuadraticVariety n) : Finset (Fin n → ZMod 2) :=
+noncomputable def ambient (W : QuadraticVariety n) : Finset (Fin n → ZMod 2) :=
   open Classical in
   univ.filter fun x => x + W.origin ∈ W.dir
 
 /-- Carrier `W = {x ∈ origin + dir | ∀ j, quads j x = rhs j}` as a `Finset`. -/
-@[expose] noncomputable def carrier (W : QuadraticVariety n) : Finset (Fin n → ZMod 2) :=
+noncomputable def carrier (W : QuadraticVariety n) : Finset (Fin n → ZMod 2) :=
   open Classical in
   univ.filter fun x => x + W.origin ∈ W.dir ∧ ∀ j, W.quads j x = W.rhs j
 
@@ -1202,10 +1187,6 @@ theorem mem_carrier_translate (W : QuadraticVariety n) (x₀ x : Fin n → ZMod 
   have heq : x + (W.origin + x₀) = x + x₀ + W.origin := by abel
   rw [heq]
 
-/-- Claim 3.2 of TR26-360: translation preserves linear codimension. -/
-theorem translate_linCodim (W : QuadraticVariety n) (x₀ : Fin n → ZMod 2) :
-    (W.translate x₀).linCodim = W.linCodim := rfl
-
 /-- Translation preserves `quadCount`. -/
 @[simp, scoped grind =]
 theorem translate_quadCount (W : QuadraticVariety n) (x₀ : Fin n → ZMod 2) :
@@ -1221,7 +1202,7 @@ theorem rankAtLeast_translate_iff (W : QuadraticVariety n) (x₀ : Fin n → ZMo
 
 /-- Associated bilinear variety `B(W) = {(x, y) ∈ dir × dir | ∀ j, B_{q_j}(x, y) = 0}`
 (Eq. (15) of TR26-360). -/
-@[expose] noncomputable def bilinVariety (W : QuadraticVariety n) :
+noncomputable def bilinVariety (W : QuadraticVariety n) :
     Finset ((Fin n → ZMod 2) × (Fin n → ZMod 2)) :=
   open Classical in
   univ.filter fun p => p.fst ∈ W.dir ∧ p.snd ∈ W.dir ∧
@@ -1243,31 +1224,31 @@ theorem mem_carrier_eighth_corner (W : QuadraticVariety n) {u x₁ x₂ x₃ : F
     (h101 : u + x₁ + x₃ ∈ W.carrier) (h011 : u + x₂ + x₃ ∈ W.carrier) :
     u + x₁ + x₂ + x₃ ∈ W.carrier := by
   rw [mem_carrier] at *
+  have hself : ∀ v : Fin n → ZMod 2, v + v = 0 := fun v =>
+    funext fun i => CharTwo.add_self_eq_zero (v i)
+  have hcancel : ∀ a b : Fin n → ZMod 2, a + b + b = a := fun a b => by
+    rw [add_assoc, hself, add_zero]
   refine ⟨?_, fun j => ?_⟩
   · have h1 : x₁ ∈ W.dir := by
       have h := W.dir.add_mem h100.left h000.left
       have heq : u + x₁ + W.origin + (u + W.origin) = x₁ := by
-        ext i; simp only [Pi.add_apply]
-        linear_combination CharTwo.add_self_eq_zero (u i) + CharTwo.add_self_eq_zero (W.origin i)
+        rw [show u + x₁ + W.origin + (u + W.origin) = x₁ + (u + u) + (W.origin + W.origin) by abel,
+          hself, hself, add_zero, add_zero]
       rwa [heq] at h
     have h2 : u + x₁ + x₂ + x₃ + W.origin = (u + x₂ + x₃ + W.origin) + x₁ := by abel
     rw [h2]
     exact W.dir.add_mem h011.left h1
   · have hrec := quad_seven_point_recovery (W.quads_deg j) (u + x₁ + x₂ + x₃) x₁ x₂ x₃
     have e1 : u + x₁ + x₂ + x₃ + x₁ = u + x₂ + x₃ := by
-      ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (x₁ i)
+      rw [show u + x₁ + x₂ + x₃ + x₁ = u + x₂ + x₃ + x₁ + x₁ by abel, hcancel]
     have e2 : u + x₁ + x₂ + x₃ + x₂ = u + x₁ + x₃ := by
-      ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (x₂ i)
-    have e3 : u + x₁ + x₂ + x₃ + x₃ = u + x₁ + x₂ := by
-      ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (x₃ i)
+      rw [show u + x₁ + x₂ + x₃ + x₂ = u + x₁ + x₃ + x₂ + x₂ by abel, hcancel]
+    have e3 : u + x₁ + x₂ + x₃ + x₃ = u + x₁ + x₂ := hcancel _ _
     have e4 : u + x₁ + x₂ + x₃ + x₁ + x₂ = u + x₃ := by
-      rw [e1]; ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (x₂ i)
-    have e5 : u + x₁ + x₂ + x₃ + x₁ + x₃ = u + x₂ := by
-      rw [e1]; ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (x₃ i)
-    have e6 : u + x₁ + x₂ + x₃ + x₂ + x₃ = u + x₁ := by
-      rw [e2]; ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (x₃ i)
-    have e7 : u + x₁ + x₂ + x₃ + x₁ + x₂ + x₃ = u := by
-      rw [e4]; ext i; simp only [Pi.add_apply]; linear_combination CharTwo.add_self_eq_zero (x₃ i)
+      rw [e1, show u + x₂ + x₃ + x₂ = u + x₃ + x₂ + x₂ by abel, hcancel]
+    have e5 : u + x₁ + x₂ + x₃ + x₁ + x₃ = u + x₂ := by rw [e1, hcancel]
+    have e6 : u + x₁ + x₂ + x₃ + x₂ + x₃ = u + x₁ := by rw [e2, hcancel]
+    have e7 : u + x₁ + x₂ + x₃ + x₁ + x₂ + x₃ = u := by rw [e4, hcancel]
     rw [e7, e6, e5, e4, e3, e2, e1, h011.right j, h101.right j, h110.right j, h001.right j,
       h010.right j, h100.right j, h000.right j] at hrec
     rw [hrec]
@@ -1344,7 +1325,7 @@ noncomputable instance instFintypeGowersCube3 (n : ℕ) : Fintype (GowersCube3 n
       right_inv := fun _ => rfl }
 
 /-- Set `Ω(W)` of all Gowers 3-cubes whose eight corners lie in `W` (Appendix D.1 of TR26-360). -/
-@[expose] noncomputable def cubes (W : QuadraticVariety n) : Finset (GowersCube3 n) :=
+noncomputable def cubes (W : QuadraticVariety n) : Finset (GowersCube3 n) :=
   open Classical in
   univ.filter fun c =>
     c.root ∈ W.carrier ∧
