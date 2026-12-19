@@ -73,9 +73,9 @@ private theorem firstBit_holdsAt (u : List Bool) (p : ℕ) (g args : List ℕ) :
 example : ComputableInSpaceWithOutput (fun w : List Bool => readCode w[0]?) encBits encNat
     fun w => 0 + 10 + 10 + 1 + Nat.log2 (encBits w).length := by
   refine firstBit.computableInSpace 0 (glob := fun _ => []) (args := fun _ => [])
-    (S := fun _ => 0) (W := fun _ => 10) (G := fun _ => 10) (B := fun _ => 1)
-    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
-    fun w => ?_
+    (S := fun _ => 0) (W := fun _ => 10) (G := fun _ => 10) (B := fun _ => 1) (by simp [firstBit])
+    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const []) fun
+    w => ?_
   obtain ⟨v, hv, _, -, rfl⟩ :=
     (firstBit_holdsAt (encBits w) 0 [] []).returns (.inl ⟨rfl, rfl, rfl⟩)
   exact hv
@@ -108,15 +108,18 @@ private theorem nested_returns (w : List Bool) : nested.Returns w 16 0 0 [] [] 1
 example : ComputableInSpaceWithOutput (fun _ : List Bool => 8) encBits encNat
     fun w => 0 + 16 + 0 + 16 + Nat.log2 (encBits w).length :=
   nested.computableInSpace 0 (glob := fun _ => []) (args := fun _ => []) (S := fun _ => 0)
-    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
-    fun w =>
-    nested_returns (encBits w)
+    (by simp [nested]) (ComputableInSpaceWithOutput.budget_const [])
+    (ComputableInSpaceWithOutput.budget_const [])
+    fun w => nested_returns (encBits w)
 
 /-! ### The length of the input -/
 
 /-- The length of the input word, as a primitive. -/
-private def inputLength : Prim :=
-  ⟨fun x => x.2.length, ComputableInSpaceWithOutput.budget_inputLength (encA := encBits) (.refl _)⟩
+private def inputLength : Prim := ⟨fun x => x.2.length⟩
+
+private theorem inputLength_inSpace {α : Type} (encA : α ↪ List Bool) :
+    inputLength.InSpace encA :=
+  .of_bits (ComputableInSpaceWithOutput.budget_inputLength (encA := encBits) (.refl _)) encA
 
 /-- Procedure `0` stores the length of the input in its local register `0`. -/
 private def length : WithCalls where
@@ -126,8 +129,9 @@ private def length : WithCalls where
 example : ComputableInSpaceWithOutput (fun w : List Bool => w.length) encBits encNat
     fun w => 0 + width [w.length] + 0 + 0 + Nat.log2 (encBits w).length :=
   length.computableInSpace 0 (glob := fun _ => []) (args := fun _ => []) (S := fun _ => 0)
-    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
-    fun w => by
+    (by simpa [length] using inputLength_inSpace encBits)
+    (ComputableInSpaceWithOutput.budget_const [])
+    (ComputableInSpaceWithOutput.budget_const []) fun w => by
     obtain ⟨x, hx, hv⟩ := Triple.prim (P := length) (w := encBits w) (i := 0) (k := 0) (args := [])
       (pre := (· = ([], [])))
       (post := fun x => x.2.getD 0 0 = w.length) (fun g r h => by
@@ -248,8 +252,9 @@ example : ComputableInLogSpace (fun w : List Bool => Nat.log2 w.length) encBits 
   refine log2Length.computableInLogSpace 0 (glob := fun _ => []) (args := fun _ => [])
     (S := fun _ => 0) (W := fun w => log2Width w.length) (G := fun w => log2Width w.length)
     (B := fun w => 2 * Nat.log2 w.length + 2)
-    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
-    (fun w => ?_)
+    (by simpa [log2Length] using inputLength_inSpace encBits)
+    (ComputableInSpaceWithOutput.budget_const [])
+    (ComputableInSpaceWithOutput.budget_const []) (fun w => ?_)
     (.const 0 _) ?_ ?_ ?_
   · obtain ⟨v, hv, -, -, hval⟩ :=
       (log2_holdsAt (encBits w) 0 [] []).returns ⟨rfl, .inl ⟨rfl, rfl⟩⟩

@@ -1438,6 +1438,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DeterministicEstimation
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Simulation
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.DigitCodes
 public import CslibFrontier.Foundations.Data.ZMod.Multiples
+public import CslibFrontier.Computability.Catalytic.VertexEqualityWithCalls
 public import CslibFrontier.Computability.WordRAM.Power.Rename
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead
 public import CslibFrontier.Logics.SecondOrder.WordMSO.ToRegular
@@ -4176,6 +4177,7 @@ public import CslibFrontier.Computability.Languages.BlockPumping
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.DomDfsCode
 public import CslibFrontier.Algorithms.WordRAM.CSP.WilliamsTwoCSP
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Primitives
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.LinearMatchingWidth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordMachines
