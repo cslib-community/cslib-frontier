@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedResources
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
