@@ -20,31 +20,38 @@ meta import CslibFrontier.Crypto.Primitives.Hash.SHA2
 # Official FIPS 197, FIPS 202, FIPS 180-4, and RFC 4231 known-answer test vectors
 
 Centralized known-answer test (KAT) suite invoking the canonical library definitions in
-`CslibFrontier.Crypto.Primitives` directly (with zero local redefinitions of any hash, MAC,
-sponge, or S-box primitive):
+`CslibFrontier.Crypto.Primitives` directly (zero local redefinitions of any hash, MAC, sponge, or
+S-box primitive, and zero duplication of vectors already tested in
+`CslibFrontierTests.Crypto.{SHA2,Keccak,HMACMGF1}`):
 
 1. **FIPS 197 (AES `GF(2⁸)` arithmetic, S-box, and Canright RTL) [NIST2023FIPS197]:**
    Kernel-checked theorems (`decide` / `decide +kernel`) covering Section 4.2/4.2.1 `xtime` and
-   `GF(2⁸)` multiplication worked examples, Section 5.1.1 inverse/affine/S-box check points,
-   Appendix B Round 1 `SubBytes` (16-byte state), Appendix C.1 AES-128 Round 1 `SubBytes`
+   `GF(2⁸)` multiplication worked examples, Section 5.1.1 / Table 4 inverse/affine/S-box check
+   points, Appendix B Round 1 `SubBytes` (16-byte state), Appendix C.1 AES-128 Round 1 `SubBytes`
    (16-byte state), and agreement/inversion with `Cslib.Crypto.AES.Canright`.
 2. **FIPS 202 (Keccak-p[1600, 24], SHA3-512, SHAKE128, SHAKE256) [NISTFIPS202]:**
    Kernel-checked theorems (`decide` / `decide +kernel`) covering the complete 25-lane 24-round
    `keccakP1600Rounds24` permutation on the all-zero state, Round 0 Algorithms 1–6
    (`theta`, `rho`, `pi`, `chi`, `iota`, `round`) on the SHA3-512 empty-message padded state,
-   LSB-first byte conversion (`byteBitsLE`, `bitsToByteLE`), and Table 2 rotation offsets; plus
-   interpreter-evaluated (`#guard`) NIST CAVP byte-sponge KATs for `sha3512`, `shake128`, and
-   `shake256` on `"abc"`, 448-bit `"abcdbcde…nopq"`, and 896-bit `"abcdefgh…qrstu"`.
+   LSB-first byte conversion (`byteBitsLE`, `bitsToByteLE`), Table 2 rotation offsets, and Section
+   3.2.5 round constants; plus interpreter-evaluated (`#guard`) FIPS 202 reference outputs for
+   `sha3512`, `shake128` (32 bytes), and `shake256` (64 bytes) on the three NIST SHS (FIPS 180-4)
+   messages `"abc"`, 448-bit `"abcdbcde…nopq"`, and 896-bit `"abcdefgh…qrstu"` (complementing the
+   0-bit and 1600-bit messages in `CslibFrontierTests.Crypto.Keccak` and
+   `CslibFrontierTests.Crypto.SHA2`).
 3. **FIPS 180-4 (SHA-256 and SHA-512) [NISTFIPS1804]:**
    Kernel-checked `ValidSHA256Input` / `ValidSHA512Input` domain checks, plus interpreter-evaluated
-   (`#guard`) NIST Example Values and CAVP `ShortMsg` KATs for `sha256Bytes`, `sha512Bytes`,
-   `sha256Pad`, and `sha512Pad` across empty `""`, 1-byte `"a"`, `"abc"`, 448-bit
-   `"abcdbcde…nopq"`, and 896-bit `"abcdefgh…qrstu"` messages.
+   (`#guard`) NIST Example Values and SHS KATs not already covered in
+   `CslibFrontierTests.Crypto.SHA2`: exact empty-message padding blocks (`sha256Pad []`,
+   `sha512Pad []`), `sha256Bytes` on `""`, `"a"`, and 896-bit `"abcdefgh…qrstu"`, and
+   `sha512Bytes` on `""`, `"a"`, and 448-bit `"abcdbcde…nopq"` (SHA-256 `"abc"` / 448-bit and
+   SHA-512 `"abc"` / 896-bit remain in `CslibFrontierTests.Crypto.SHA2`).
 4. **RFC 4231 / FIPS 198-1 (HMAC-SHA-256 and HMAC-SHA-512) [RFC4231, NISTFIPS1981]:**
-   Complete interpreter-evaluated (`#guard`) coverage of all seven official IETF RFC 4231 test
-   cases (Test Cases 1–7, Sections 4.2–4.8), including Test Case 5's 128-bit truncation (`Fin.take`)
-   and Test Case 7's 131-byte key with 152-byte multi-block data, for both `hmacSHA256` and
-   `hmacSHA512`.
+   Interpreter-evaluated (`#guard`) coverage of the five official IETF RFC 4231 test cases not
+   already in `CslibFrontierTests.Crypto.HMACMGF1`: Test Cases 2, 3, 4, 5 (128-bit truncation via
+   `Fin.take`), and 7 (131-byte key with 152-byte multi-block data), Sections 4.3–4.6 and 4.8, for
+   both `hmacSHA256` and `hmacSHA512` (together with Test Cases 1 and 6 in `HMACMGF1.lean`, all
+   seven RFC 4231 test cases are covered).
 
 ## Verification boundary
 
@@ -92,7 +99,7 @@ theorem fips197_sbox_and_canright_checkpoints :
     AES.Canright.invSbox 0x63 = 0x00 ∧
     AES.inv 0x01 = 0x01 ∧ AES.sbox 0x01 = 0x7C ∧ AES.Canright.sbox 0x01 = 0x7C ∧
     AES.inv 0x02 = 0x8D ∧ AES.sbox 0x02 = 0x77 ∧ AES.Canright.invSbox 0x77 = 0x02 ∧
-    AES.inv 0x53 = 0xCA ∧ AES.affine 0xCA = 0xED ∧ AES.sbox 0x53 = 0xED ∧
+    AES.inv 0x53 = 0xCA ∧ AES.affine 0xCA = 0xED ∧
     AES.Canright.sbox 0x53 = 0xED ∧ AES.Canright.invSbox 0xED = 0x53 ∧
     AES.sbox 0x7F = 0xD2 ∧ AES.sbox 0x80 = 0xCD ∧
     AES.inv 0xCA = 0x53 ∧ AES.sbox 0xCA = 0x74 ∧
@@ -130,10 +137,11 @@ theorem fips197_appendixC1_aes128_round1_subBytes :
     stateOut.map AES.Canright.invSbox = stateIn := by
   decide +kernel
 
-/-! ### 2. FIPS 202: Keccak-p[1600, 24] kernel permutation vectors and CAVP sponge KATs -/
+/-! ### 2. FIPS 202: Keccak-p[1600, 24] kernel permutation vectors and sponge KATs -/
 
 /-- FIPS 202 Sections 3.1–3.3 and Table 2 [NISTFIPS202]: LSB-first byte conversion (`byteBitsLE`,
-`bitsToByteLE`), rotation offsets, and Section 3.2.5 round constants at rounds 0, 1, and 23. -/
+`bitsToByteLE`), Table 2 rotation offsets, and Section 3.2.5 round constants at rounds 0, 1, and
+23 (disjoint from the `#guard` check points in `CslibFrontierTests.Crypto.Keccak`). -/
 theorem fips202_byte_convention_and_table2 :
     Keccak.byteBitsLE 0x06 = [false, true, true, false, false, false, false, false] ∧
     Keccak.byteBitsLE 0x1F = [true, true, true, true, true, false, false, false] ∧
@@ -142,11 +150,11 @@ theorem fips202_byte_convention_and_table2 :
     Keccak.bitsToByteLE (Keccak.byteBitsLE 0x1F) = 0x1F ∧
     Keccak.bitsToByteLE (Keccak.byteBitsLE 0xFF) = 0xFF ∧
     Keccak.rotationOffset 0 0 = 0 ∧
-    Keccak.rotationOffset 1 0 = 1 ∧
     Keccak.rotationOffset 2 0 = 62 ∧
+    Keccak.rotationOffset 2 1 = 6 ∧
     Keccak.rotationOffset 3 1 = 55 ∧
-    Keccak.rotationOffset 4 4 = 14 ∧
-    Keccak.roundConstants.length = 24 ∧
+    Keccak.rotationOffset 3 3 = 21 ∧
+    Keccak.rotationOffset 4 2 = 39 ∧
     Keccak.roundConstants.getD 0 0 = 0x0000000000000001 ∧
     Keccak.roundConstants.getD 1 0 = 0x0000000000008082 ∧
     Keccak.roundConstants.getD 23 0 = 0x8000000080008008 := by
@@ -197,19 +205,18 @@ theorem fips202_keccakP1600Rounds24_zero_state :
        0x75f644e97f30a13b, 0xeaf1ff7b5ceca249] := by
   decide +kernel
 
-/-! ### 3. FIPS 180-4: SHA-256 and SHA-512 domain checks and NIST CAVP KATs -/
+/-! ### 3. FIPS 180-4: SHA-256 and SHA-512 domain checks and NIST SHS KATs -/
 
-/-- FIPS 180-4 Section 1 [NISTFIPS1804]: standard NIST KAT message lengths (0, 1, 3, 56, and
-112 bytes) satisfy both `ValidSHA256Input` (`< 2^61` bytes) and `ValidSHA512Input` (`< 2^125`
-bytes). -/
+/-- FIPS 180-4 Section 1 [NISTFIPS1804]: message lengths not already checked in
+`CslibFrontierTests.Crypto.SHA2` (`0`, `1`, and `112` bytes for SHA-256; `0`, `1`, and `56` bytes
+for SHA-512) satisfy `ValidSHA256Input` and `ValidSHA512Input`. -/
 theorem fips1804_valid_input_domains :
     SHA2.ValidSHA256Input [] ∧
     SHA2.ValidSHA256Input [0x61] ∧
-    SHA2.ValidSHA256Input [0x61, 0x62, 0x63] ∧
-    SHA2.ValidSHA256Input (List.replicate 56 0x61) ∧
     SHA2.ValidSHA256Input (List.replicate 112 0x61) ∧
     SHA2.ValidSHA512Input [] ∧
-    SHA2.ValidSHA512Input (List.replicate 112 0x61) := by
+    SHA2.ValidSHA512Input [0x61] ∧
+    SHA2.ValidSHA512Input (List.replicate 56 0x61) := by
   decide
 
 section HashAndHMACEvaluations
@@ -220,7 +227,7 @@ private def msgA : List Byte := [0x61]
 
 private def msgABC : List Byte := [0x61, 0x62, 0x63]
 
-/-- Official NIST 448-bit (56-byte) test message
+/-- Official NIST SHS (FIPS 180-4) 448-bit (56-byte) test message
 `"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"`. -/
 private def msg448 : List Byte :=
   [0x61, 0x62, 0x63, 0x64, 0x62, 0x63, 0x64, 0x65,
@@ -231,7 +238,7 @@ private def msg448 : List Byte :=
    0x6b, 0x6c, 0x6d, 0x6e, 0x6c, 0x6d, 0x6e, 0x6f,
    0x6d, 0x6e, 0x6f, 0x70, 0x6e, 0x6f, 0x70, 0x71]
 
-/-- Official NIST 896-bit (112-byte) two-block test message
+/-- Official NIST SHS (FIPS 180-4) 896-bit (112-byte) two-block test message
 `"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno…nopqrstu"`. -/
 private def msg896 : List Byte :=
   [0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
@@ -253,7 +260,8 @@ private def msg896 : List Byte :=
 #guard SHA2.sha256Pad [] == 0x80 :: List.replicate 63 0
 #guard SHA2.sha512Pad [] == 0x80 :: List.replicate 127 0
 
--- FIPS 180-4 / NIST CAVP SHA-256 KATs: `""`, `"a"`, `"abc"`, 448-bit, and 896-bit messages.
+-- FIPS 180-4 / NIST SHS SHA-256 KATs (`""`, `"a"`, and 896-bit 2-block `msg896`;
+-- `"abc"` and 448-bit `msg448` live in `CslibFrontierTests.Crypto.SHA2`).
 #guard SHA2.sha256Bytes [] ==
   [0xe3, 0xb0, 0xc4, 0x42, 0x98, 0xfc, 0x1c, 0x14,
    0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f, 0xb9, 0x24,
@@ -266,25 +274,14 @@ private def msg896 : List Byte :=
    0xa7, 0x86, 0xef, 0xf8, 0x14, 0x7c, 0x4e, 0x72,
    0xb9, 0x80, 0x77, 0x85, 0xaf, 0xee, 0x48, 0xbb]
 
-#guard SHA2.sha256Bytes msgABC ==
-  [0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea,
-   0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
-   0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c,
-   0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad]
-
-#guard SHA2.sha256Bytes msg448 ==
-  [0x24, 0x8d, 0x6a, 0x61, 0xd2, 0x06, 0x38, 0xb8,
-   0xe5, 0xc0, 0x26, 0x93, 0x0c, 0x3e, 0x60, 0x39,
-   0xa3, 0x3c, 0xe4, 0x59, 0x64, 0xff, 0x21, 0x67,
-   0xf6, 0xec, 0xed, 0xd4, 0x19, 0xdb, 0x06, 0xc1]
-
 #guard SHA2.sha256Bytes msg896 ==
   [0xcf, 0x5b, 0x16, 0xa7, 0x78, 0xaf, 0x83, 0x80,
    0x03, 0x6c, 0xe5, 0x9e, 0x7b, 0x04, 0x92, 0x37,
    0x0b, 0x24, 0x9b, 0x11, 0xe8, 0xf0, 0x7a, 0x51,
    0xaf, 0xac, 0x45, 0x03, 0x7a, 0xfe, 0xe9, 0xd1]
 
--- FIPS 180-4 / NIST CAVP SHA-512 KATs: `""`, `"a"`, and 448-bit `"abcdbcde…nopq"` (1 block).
+-- FIPS 180-4 / NIST SHS SHA-512 KATs (`""`, `"a"`, and 448-bit 1-block `msg448`;
+-- `"abc"` and 896-bit `msg896` live in `CslibFrontierTests.Crypto.SHA2`).
 #guard SHA2.sha512Bytes [] ==
   [0xcf, 0x83, 0xe1, 0x35, 0x7e, 0xef, 0xb8, 0xbd,
    0xf1, 0x54, 0x28, 0x50, 0xd6, 0x6d, 0x80, 0x07,
@@ -315,8 +312,8 @@ private def msg896 : List Byte :=
    0x31, 0xad, 0x85, 0xc7, 0xa7, 0x1d, 0xd7, 0x03,
    0x54, 0xec, 0x63, 0x12, 0x38, 0xca, 0x34, 0x45]
 
--- FIPS 202 / NIST CAVP SHA3-512, SHAKE128, and SHAKE256 KATs on `"abc"`, 448-bit, and 896-bit
--- messages (896-bit crosses the 72-byte SHA3-512 rate boundary).
+-- FIPS 202 reference outputs on the three NIST SHS (FIPS 180-4) messages (`"abc"`, 448-bit
+-- `msg448`, and 896-bit `msg896`; 896-bit crosses the 72-byte SHA3-512 rate boundary).
 #guard Keccak.sha3512 msgABC ==
   [0xb7, 0x51, 0x85, 0x0b, 0x1a, 0x57, 0x16, 0x8a,
    0x56, 0x93, 0xcd, 0x92, 0x4b, 0x6b, 0x09, 0x6e,
@@ -385,28 +382,20 @@ private def msg896 : List Byte :=
    0xac, 0xa3, 0xc6, 0x96, 0xa8, 0xb6, 0x62, 0x79,
    0xdc, 0x67, 0x2c, 0x74, 0x0b, 0xb2, 0x24, 0xec]
 
-/-! ### 4. RFC 4231: Complete IETF HMAC-SHA-256 and HMAC-SHA-512 Test Cases 1–7 -/
+#guard Keccak.shake256 msg896 64 ==
+  [0x98, 0xbe, 0x04, 0x51, 0x6c, 0x04, 0xcc, 0x73,
+   0x59, 0x3f, 0xef, 0x3e, 0xd0, 0x35, 0x2e, 0xa9,
+   0xf6, 0x44, 0x39, 0x42, 0xd6, 0x95, 0x0e, 0x29,
+   0xa3, 0x72, 0xa6, 0x81, 0xc3, 0xde, 0xaf, 0x45,
+   0x35, 0x42, 0x37, 0x09, 0xb0, 0x28, 0x43, 0x94,
+   0x86, 0x84, 0xe0, 0x29, 0x01, 0x0b, 0xad, 0xcc,
+   0x0a, 0xcd, 0x83, 0x03, 0xfc, 0x85, 0xfd, 0xad,
+   0x3e, 0xab, 0xf4, 0xf7, 0x8c, 0xae, 0x16, 0x56]
 
--- Test Case 1 (RFC 4231 Section 4.2): 20-byte key `0x0b * 20`, data `"Hi There"`.
-private def rfc4231Case1Key : List Byte := List.replicate 20 0x0b
-private def rfc4231Case1Data : List Byte :=
-  [0x48, 0x69, 0x20, 0x54, 0x68, 0x65, 0x72, 0x65]
+/-! ### 4. RFC 4231: HMAC-SHA-256 and HMAC-SHA-512 Test Cases 2, 3, 4, 5, and 7 -/
 
-#guard (HMAC.hmacSHA256 rfc4231Case1Key rfc4231Case1Data).toList ==
-  [0xb0, 0x34, 0x4c, 0x61, 0xd8, 0xdb, 0x38, 0x53,
-   0x5c, 0xa8, 0xaf, 0xce, 0xaf, 0x0b, 0xf1, 0x2b,
-   0x88, 0x1d, 0xc2, 0x00, 0xc9, 0x83, 0x3d, 0xa7,
-   0x26, 0xe9, 0x37, 0x6c, 0x2e, 0x32, 0xcf, 0xf7]
-
-#guard (HMAC.hmacSHA512 rfc4231Case1Key rfc4231Case1Data).toList ==
-  [0x87, 0xaa, 0x7c, 0xde, 0xa5, 0xef, 0x61, 0x9d,
-   0x4f, 0xf0, 0xb4, 0x24, 0x1a, 0x1d, 0x6c, 0xb0,
-   0x23, 0x79, 0xf4, 0xe2, 0xce, 0x4e, 0xc2, 0x78,
-   0x7a, 0xd0, 0xb3, 0x05, 0x45, 0xe1, 0x7c, 0xde,
-   0xda, 0xa8, 0x33, 0xb7, 0xd6, 0xb8, 0xa7, 0x02,
-   0x03, 0x8b, 0x27, 0x4e, 0xae, 0xa3, 0xf4, 0xe4,
-   0xbe, 0x9d, 0x91, 0x4e, 0xeb, 0x61, 0xf1, 0x70,
-   0x2e, 0x69, 0x6c, 0x20, 0x3a, 0x12, 0x68, 0x54]
+-- Note: RFC 4231 Test Cases 1 and 6 (Sections 4.2 and 4.7) live in
+-- `CslibFrontierTests.Crypto.HMACMGF1`; the five cases below complete Sections 4.2–4.8.
 
 -- Test Case 2 (RFC 4231 Section 4.3): key `"Jefe"`, data `"what do ya want for nothing?"`.
 private def rfc4231Case2Key : List Byte := [0x4a, 0x65, 0x66, 0x65]
@@ -488,32 +477,6 @@ private def rfc4231Case5Data : List Byte :=
 #guard List.ofFn (Fin.take 16 (by decide) (HMAC.hmacSHA512 rfc4231Case5Key rfc4231Case5Data)) ==
   [0x41, 0x5f, 0xad, 0x62, 0x71, 0x58, 0x0a, 0x53,
    0x1d, 0x41, 0x79, 0xbc, 0x89, 0x1d, 0x87, 0xa6]
-
--- Test Case 6 (RFC 4231 Section 4.7): 131-byte key `0xaa * 131` hashed before HMAC keying.
-private def rfc4231Case6Key : List Byte := List.replicate 131 0xaa
-private def rfc4231Case6Data : List Byte :=
-  [0x54, 0x65, 0x73, 0x74, 0x20, 0x55, 0x73, 0x69, 0x6e, 0x67,
-   0x20, 0x4c, 0x61, 0x72, 0x67, 0x65, 0x72, 0x20, 0x54, 0x68,
-   0x61, 0x6e, 0x20, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x2d, 0x53,
-   0x69, 0x7a, 0x65, 0x20, 0x4b, 0x65, 0x79, 0x20, 0x2d, 0x20,
-   0x48, 0x61, 0x73, 0x68, 0x20, 0x4b, 0x65, 0x79, 0x20, 0x46,
-   0x69, 0x72, 0x73, 0x74]
-
-#guard (HMAC.hmacSHA256 rfc4231Case6Key rfc4231Case6Data).toList ==
-  [0x60, 0xe4, 0x31, 0x59, 0x1e, 0xe0, 0xb6, 0x7f,
-   0x0d, 0x8a, 0x26, 0xaa, 0xcb, 0xf5, 0xb7, 0x7f,
-   0x8e, 0x0b, 0xc6, 0x21, 0x37, 0x28, 0xc5, 0x14,
-   0x05, 0x46, 0x04, 0x0f, 0x0e, 0xe3, 0x7f, 0x54]
-
-#guard (HMAC.hmacSHA512 rfc4231Case6Key rfc4231Case6Data).toList ==
-  [0x80, 0xb2, 0x42, 0x63, 0xc7, 0xc1, 0xa3, 0xeb,
-   0xb7, 0x14, 0x93, 0xc1, 0xdd, 0x7b, 0xe8, 0xb4,
-   0x9b, 0x46, 0xd1, 0xf4, 0x1b, 0x4a, 0xee, 0xc1,
-   0x12, 0x1b, 0x01, 0x37, 0x83, 0xf8, 0xf3, 0x52,
-   0x6b, 0x56, 0xd0, 0x37, 0xe0, 0x5f, 0x25, 0x98,
-   0xbd, 0x0f, 0xd2, 0x21, 0x5d, 0x6a, 0x1e, 0x52,
-   0x95, 0xe6, 0x4f, 0x73, 0xf6, 0x3f, 0x0a, 0xec,
-   0x8b, 0x91, 0x5a, 0x98, 0x5d, 0x78, 0x65, 0x98]
 
 -- Test Case 7 (RFC 4231 Section 4.8): 131-byte key `0xaa * 131` and 152-byte multi-block data.
 private def rfc4231Case7Key : List Byte := List.replicate 131 0xaa
