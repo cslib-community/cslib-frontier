@@ -3717,6 +3717,7 @@ public import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
 public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Protocol
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingUnits
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
+public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic.DirectNotDAG
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.FurstenbergDiagonal
 public import CslibFrontier.Foundations.Order.Changes
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronousReduction
@@ -8817,6 +8818,7 @@ public import CslibFrontier.Languages.Electrical.IbisPrint
 public import CslibFrontier.Foundations.Data.Polynomial.TwoWitnessSyndromeCollision
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Declared
 public import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
+public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic.TopoDAG
 public import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TableSynthesis
 public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SuffixLink
@@ -12363,6 +12365,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold
 public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Input
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
+public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic.DegreeBound
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendAcceptance
 public import CslibFrontier.Probability.NearStar
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.AssignSL
