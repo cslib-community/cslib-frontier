@@ -7,6 +7,7 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.UniformBase
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -17,8 +18,8 @@ import CslibFrontier.Tactic.RealizePPT
 # Uniform Strict-PPT Asymptotic Security of Interactive SPVOLE
 
 Completes the uniform strict-PPT asymptotic security layer for interactive Single-Point VOLE
-(`CslibFrontier/Crypto/Protocols/VOLE/SPVOLE.lean`) on top of the shared word records,
-exact-width ring family `bitStringRingFamily`, and polynomial-time GGM/level-sum/peeling
+(`CslibFrontier/Crypto/Protocols/VOLE/SPVOLE.lean`) on top of the shared word records and
+polynomial-time GGM/level-sum/peeling
 infrastructure in `CslibFrontier/Crypto/Protocols/VOLE/SPVOLE/UniformBase.lean`:
 
 * **Novel randomized-root level-sum Base-OT games and assumptions:** `LevelSumOTSenderInd` and
@@ -794,7 +795,7 @@ section SPVOLEWitness
 private def witnessSPVOLEFamOf (g : List Bool → List Bool) (len : ℕ → ℕ)
     (hgenLen : ∀ s, (g s).length = len s.length) (hdouble : ∀ n, 2 * n ≤ len n) :
     SPVOLEFamily where
-  R := bitStringRingFamily
+  R := bitVecRingFamilyOf id
   hbitLen _ := rfl
   generator := g
   genLen := len
@@ -814,7 +815,7 @@ private theorem witnessSPVOLEFamOf_isEfficient {g : List Bool → List Bool} {le
     (hgenLen : ∀ s, (g s).length = len s.length) (hdouble : ∀ n, 2 * n ≤ len n)
     (hg : ComputableInPolyTime g encBits encBits) :
     (witnessSPVOLEFamOf g len hgenLen hdouble).IsEfficient where
-  ring := bitStringRingFamily_isEfficient
+  ring := bitVecRingFamilyOf_isEfficient (by polytime)
   twoPowD := by unfold witnessSPVOLEFamOf SPVOLEFamily.d; exact PolynomiallyBounded.const 2
   generator := hg
   ot :=

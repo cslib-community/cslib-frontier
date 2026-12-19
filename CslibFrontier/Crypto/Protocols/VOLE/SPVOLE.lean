@@ -659,18 +659,6 @@ theorem spvoleExec_eval_recv_sim_eq {κ d : ℕ} {F TrOTS : Type} [CommRing F]
   simp only [spvoleReceiverSim, spvoleToOTSenderDist, pmf_norm, ProbComp.eval_uniform,
     spvoleSenderOut_eq_honest G leaf hwBase]
 
-private theorem advantage_bind_uniformOfFintype_le_avg {α : Type*} [Fintype α] [Nonempty α]
-    (f g : α → Game) :
-    Game.advantage ((PMF.uniformOfFintype α).bind f) ((PMF.uniformOfFintype α).bind g) ≤
-      (∑ a : α, Game.advantage (f a) (g a)) / Fintype.card α := by
-  rw [← ENNReal.coe_le_coe]
-  refine (Game.coe_advantage_bind_le_tsum (PMF.uniformOfFintype α) f g).trans_eq ?_
-  rw [tsum_fintype, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), div_eq_mul_inv,
-    mul_comm]
-  push_cast
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun a _ => by rw [PMF.uniformOfFintype_apply]
-
 /-- **Concrete Semi-Honest Corrupted VOLE-Receiver Reduction (Zero PRG Loss):** compares the real
 SPVOLE execution against `spvoleReceiverSim` paired with the honest sender share
 `v x = w x - u x * Δ`, bounded unconditionally by the uniform average over root seeds `s` of
@@ -694,7 +682,7 @@ theorem spvoleExec_corruptReceiverAdvantage_le {κ d : ℕ} {F TrOTS TrOTR : Typ
           (spvoleToOTSenderDist G leaf wBase α vBase D s)) /
         Fintype.card (BitString κ) := by
   rw [spvoleExec_eval_recv_real_eq, spvoleExec_eval_recv_sim_eq G leaf simOTS hwBase]
-  exact advantage_bind_uniformOfFintype_le_avg _ _
+  exact Game.advantage_bind_uniformOfFintype_le_avg _ _
 
 /-- Exact randomized-root OT identity for the real SPVOLE corrupted-Sender experiment. -/
 theorem spvoleExec_eval_sender_real_eq {κ d : ℕ} {F TrOTS TrOTR : Type} [CommRing F]
@@ -813,7 +801,7 @@ theorem spvoleExec_corruptSenderAdvantage_le {κ d : ℕ} {F TrOTS TrOTR : Type}
       ProbComp.eval (spvoleToPPRFDist G leafEquiv simOTR wBase α uBase vBase D p)) _).trans ?_
   refine add_le_add ?_ le_rfl
   rw [← spvoleExec_eval_sender_otSim_eq G leafEquiv simOTR wBase α uBase vBase D]
-  exact advantage_bind_uniformOfFintype_le_avg _ _
+  exact Game.advantage_bind_uniformOfFintype_le_avg _ _
 
 end ProtocolProofs
 

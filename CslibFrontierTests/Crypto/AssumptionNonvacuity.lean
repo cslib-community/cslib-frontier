@@ -963,7 +963,7 @@ private def secretLeakingSPVOLEOT (n : ℕ) :
     exact CloseTo.refl _
 
 private noncomputable def secretLeakingSPVOLEFam : SPVOLEFamily where
-  R := bitStringRingFamily
+  R := bitVecRingFamilyOf id
   hbitLen _ := rfl
   generator s := s ++ s
   genLen n := 2 * n

@@ -7,17 +7,17 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
+public import CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme
 public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformBase
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Shared Word-Level SPVOLE Records, Exact-Width Ring Family, and GGM Operations
+# Shared Word-Level SPVOLE Records and GGM Operations
 
 Provides the shared uniform-complexity infrastructure for
 `CslibFrontier/Crypto/Protocols/VOLE/SPVOLE/Uniform.lean`, lifting the typed GGM level-sum,
@@ -29,10 +29,6 @@ co-path peeling, and sender mask operations of
   named compound input `abbrev`s (`encSPVOLERecvInput`, `encSPVOLESenderInput`,
   `encLevelSumOTSenderChalInput`, `encLevelSumOTRecvChalInput`, `encSPVOLERecvSimInput`,
   `encSPVOLESenderSimInput`).
-* **Exact-width growing ring family (`bitStringRingFamily`):** `Fin n → ZMod 2` with
-  `bitLen n = n` and polynomial-time word arithmetic (`bitStringRingFamily_isEfficient`), parallel
-  to `bitVecRingFamily` (`bitLen n = n + 1`) because `PseudorandomGenerator` and
-  `GGM.SelectivePuncturedSecure` fix seed/leaf width `n`.
 * **Uniform `SPVOLEFamily` and GGM bridges:** reuses `F.otFam : BaseOTFamily` directly for tree
   depth (`F.d := F.otFam.d`), Base-OT execution/simulators, and word message canonicalization;
   `SPVOLEFamily.fixedGen` links fixed-width `GGM.evalBits`, `ggmPuncture`, and `ggmEvalPunc` to
@@ -57,7 +53,6 @@ co-path peeling, and sender mask operations of
   `Cslib.Crypto.Protocols.VOLE.encLevelSumOTRecvChalInput`,
   `Cslib.Crypto.Protocols.VOLE.encSPVOLERecvSimInput`,
   `Cslib.Crypto.Protocols.VOLE.encSPVOLESenderSimInput`: word-level SPVOLE records and encodings.
-* `Cslib.Crypto.Protocols.VOLE.bitStringRingFamily`: exact-width ring family `Fin n → ZMod 2`.
 * `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.d`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.IsEfficient`,
@@ -73,8 +68,6 @@ co-path peeling, and sender mask operations of
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.VOLE.bitStringRingFamily_isEfficient`: efficiency of
-  `bitStringRingFamily`.
 * `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.ofFn_evalBits_fixedGen`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.ggmPunctureWord_ofFn_fixedGen`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.ggmEvalPuncWord_ofFn_fixedGen`,
@@ -218,63 +211,7 @@ abbrev encSPVOLESenderSimInput : ℕ × List Bool × List Bool × List Bool ↪ 
 
 end WordRecords
 
-/-! ## 2. Exact-Width Growing Ring Family `(ZMod 2)^n` (`bitLen n = n`) -/
-
-section BitStringRing
-
-/-- Growing characteristic-2 product ring family `Carrier n := Fin n → ZMod 2` with `bitLen n = n`
-and bitwise coordinate arithmetic, inhabiting `BitRingFamily` at exact width `n`.
-
-Parallel to `bitVecRingFamily` (`Fin (n + 1) → ZMod 2`, `bitLen n = n + 1` in
-`CslibFrontier/Crypto/Protocols/VOLE/GilboaBaseVOLE/UniformBase.lean`): `bitVecRingFamily` shifts
-to `n + 1` coordinates so that `CharP (Carrier n) 2` holds at `n = 0` for Forward Gilboa, whereas
-`PseudorandomGenerator` and `GGM.SelectivePuncturedSecure` fix seed and leaf width to `n`, so
-`SPVOLEFamily` requires exact width `R.bitLen n = n` (`BitString n ≃ R.Carrier n`). -/
-@[expose] def bitStringRingFamily : BitRingFamily where
-  Carrier n := Fin n → ZMod 2
-  bitLen n := n
-  equiv n := Equiv.piCongrRight fun _ => BitString.bitEquiv.toEquiv
-  wordZero n := List.replicate n false
-  wordAdd n a b := BitString.listXor n [a, b]
-  wordNeg n a := BitString.listRow n 0 a
-  wordMul n a b := (List.range n).map fun i => a.getD i false && b.getD i false
-  wordAdd_length n _ _ := by simp
-  wordNeg_length n _ := by simp
-  wordMul_length n _ _ := by simp
-  wordZero_eq n := by
-    change List.replicate n false = List.ofFn (fun _ : Fin n => false)
-    exact (List.ofFn_const n false).symm
-  wordAdd_eq n x y := by
-    rw [BitString.listXor_pair, BitString.ofList_ofFn, BitString.ofList_ofFn]
-    exact congrArg List.ofFn (funext fun i => by simp [Pi.add_apply, map_add])
-  wordNeg_eq n x := by
-    rw [BitString.listRow_zero, BitString.ofList_ofFn]
-    exact congrArg List.ofFn (funext fun i => by simp [CharTwo.neg_eq])
-  wordMul_eq n x y := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [List.length_map, List.length_range] at hi
-    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
-      List.getElem?_ofFn, hi, ↓reduceDIte, Option.getD_some, List.getElem_ofFn,
-      Equiv.piCongrRight_apply, Pi.map_apply, Pi.mul_apply]
-    exact (BitString.bitEquiv.map_mul _ _).symm
-
-/-- `bitStringRingFamily` has polynomial-time word arithmetic. -/
-theorem bitStringRingFamily_isEfficient : bitStringRingFamily.IsEfficient where
-  bitLen := by dsimp only [bitStringRingFamily]; polytime
-  wordZero := by dsimp only [bitStringRingFamily]; polytime
-  wordAdd := by dsimp only [bitStringRingFamily]; polytime
-  wordNeg := by dsimp only [bitStringRingFamily]; polytime
-  wordMul := by
-    dsimp only [bitStringRingFamily]
-    have hs : ComputableInPolyTime
-        (fun ⟨⟨⟨_, a⟩, b⟩, i⟩ => a.getD i false && b.getD i false)
-        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBool := by polytime
-    exact ComputableInPolyTime.mapToBitsWithInput (by polytime) hs
-
-end BitStringRing
-
-/-! ## 3. Uniform `SPVOLEFamily`, GGM Bridges, and Word Operations -/
+/-! ## 2. Uniform `SPVOLEFamily`, GGM Bridges, and Word Operations -/
 
 /-- Uniform asymptotic interactive SPVOLE family over an arbitrary dyadic finite commutative ring
 family `R` with `R.bitLen n = n` (no `CharP _ 2` restriction), a word-level length-doubling
