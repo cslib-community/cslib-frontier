@@ -1,16 +1,14 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic.Challenge
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure

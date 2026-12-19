@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
@@ -271,7 +271,7 @@ malformed or unreduced challenges evaluate `guess state none`, so completeness i
   | .inr j => if h : j < N then some (.inr ⟨j, h⟩) else none
 
 /-- Decode a `WordSwitchGate` to a typed `SwitchGate` over `ZMod (2 ^ (b + 1))`. -/
-@[expose] def toGate? (b n N : ℕ) (g : WordSwitchGate) :
+def toGate? (b n N : ℕ) (g : WordSwitchGate) :
     Option (SwitchGate n N (ZMod (2 ^ (b + 1)))) :=
   if g.kind == 0 then
     (g.terms.mapM fun p => (toWire? n N p.1).map fun w' =>

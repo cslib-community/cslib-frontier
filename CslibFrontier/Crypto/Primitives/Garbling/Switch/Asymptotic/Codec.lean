@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
@@ -17,7 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.ZModPow2
-public import CslibFrontier.Probability.BitString.List
+public import CslibFrontier.Probability.BitString
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.UniformRelabel
@@ -94,7 +95,7 @@ private def wordNat (b : ℕ) (w : List Bool) : ℕ :=
 private def wordToRing (b : ℕ) (w : List Bool) : ZMod (2 ^ (b + 1)) :=
   BitString.equivZModPow2 (b + 1) (BitString.ofList (b + 1) w)
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem length_ringWord (b : ℕ) (x : ZMod (2 ^ (b + 1))) :
     (ringWord b x).length = b + 1 := by
   simp [ringWord]
@@ -103,7 +104,6 @@ private theorem ringWord_eq_ofFn_symm (b : ℕ) (x : ZMod (2 ^ (b + 1))) :
     ringWord b x = List.ofFn ((BitString.equivZModPow2 (b + 1)).symm x) :=
   BitString.lowBits_eq_ofFn_equivFin_symm (b + 1) ⟨x.val, x.val_lt⟩
 
-@[local simp]
 private theorem wordToRing_ringWord (b : ℕ) (x : ZMod (2 ^ (b + 1))) :
     wordToRing b (ringWord b x) = x := by
   rw [wordToRing, ringWord_eq_ofFn_symm, BitString.ofList_ofFn, Equiv.apply_symm_apply]
@@ -145,7 +145,6 @@ private theorem wordNat_eq_val_wordToRing (b : ℕ) (w : List Bool) :
   simp only [switchLabelBits, List.length_flatten, List.map_ofFn, Function.comp_def,
     BitString.length_lowBits, List.sum_ofFn, Finset.sum_const, Finset.card_fin, smul_eq_mul]
 
-@[local simp]
 private theorem listRow_switchLabelBits (b d : ℕ) (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1)))
     (i : Fin (d + 1)) :
     BitString.listRow (b + 1) i.val (switchLabelBits b d lbl) = ringWord b (lbl i) :=
@@ -316,7 +315,7 @@ def codec (b d : ℕ) :
   encodeReply _ := ⟨switchLabelBits b d, switchLabelBits_injective b d⟩
 
 /-- Tweak-indicator cost on word-channel requests for tweak `t`. -/
-@[expose] def tweakCost (b d t : ℕ) (request : Unit × List Bool) : ℕ :=
+def tweakCost (b d t : ℕ) (request : Unit × List Bool) : ℕ :=
   let hdrLen := (d + 1) * (b + 1) + (b + 1)
   if hdrLen ≤ request.2.length ∧ request.2.drop hdrLen = encNat t then 1 else 0
 
@@ -367,7 +366,7 @@ private def ringSmulWord (b c : ℕ) (x : List Bool) : List Bool :=
   BitString.lowBits (b + 1) (c * wordNat b x)
 
 /-- Zero label word of `(d + 1) * (b + 1)` `false` bits. -/
-@[expose] def labelZeroWord (b d : ℕ) : List Bool :=
+def labelZeroWord (b d : ℕ) : List Bool :=
   List.replicate ((d + 1) * (b + 1)) false
 
 /-- Read the label word of wire `w` from a flat table of `n` input and `N` internal labels. -/
@@ -380,7 +379,7 @@ private def ringSmulWord (b c : ℕ) (x : List Bool) : List Bool :=
   labels.set (n + y) lbl
 
 /-- Pad or truncate a bit word `bs` to exact width `w` with trailing `false` bits. -/
-@[expose] def padWord (w : ℕ) (bs : List Bool) : List Bool :=
+def padWord (w : ℕ) (bs : List Bool) : List Bool :=
   bs.take w ++ List.replicate (w - bs.length) false
 
 private def labelBinWord (op : ℕ → List Bool → List Bool → List Bool)

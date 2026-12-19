@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic.Execution
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
