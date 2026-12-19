@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 
 /-!
 # SequenceHash and SequenceMAC Tuple Framing
@@ -352,7 +353,7 @@ theorem encodeItems_eq_none_iff {items : List (List Byte)} :
 /-- XOR the first byte of a bytestring with a one-byte tweak `t` (leaving empty strings empty). -/
 @[expose] def xorFirstByte (t : Byte) : List Byte → List Byte
   | [] => []
-  | b₀ :: rest => ⟨b₀.val ^^^ t.val, Nat.xor_lt_two_pow b₀.isLt t.isLt⟩ :: rest
+  | b₀ :: rest => xorByte b₀ t :: rest
 
 /-- `xorFirstByte t` preserves byte length. -/
 @[simp, scoped grind =] theorem length_xorFirstByte (t : Byte) (bs : List Byte) :
@@ -364,9 +365,7 @@ theorem encodeItems_eq_none_iff {items : List (List Byte)} :
     xorFirstByte t (xorFirstByte t bs) = bs := by
   cases bs with
   | nil => rfl
-  | cons b₀ rest =>
-    simp only [xorFirstByte, List.cons.injEq, and_true]
-    exact Fin.ext (by simp only [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
+  | cons b₀ rest => simp only [xorFirstByte, xorByte_cancel_right]
 
 /-- `xorFirstByte t` is injective. -/
 theorem xorFirstByte_injective (t : Byte) : Function.Injective (xorFirstByte t) := fun x y h => by

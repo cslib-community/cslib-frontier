@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.B
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -42,25 +41,28 @@ Listing 1, pp. 15–17):
    root digest at `outputCounter = 0` (Section 4.3.2, not full 64-byte / multi-block XOF from
    Section 4.4); and `setup : ℕ → PMF Param` is arbitrary.
 2. **Game 2 — Keyed-Hash (`Mode.keyedHash`) PRF (concrete reduction bound):** models keyed BLAKE3
-   in the split-compression / domain-separated hash-then-PRF setting where `compressNonRoot`
-   evaluates `treeRootOutput` (calling `compressNonRoot` strictly on inputs with
-   `flags &&& flagRoot = 0#32`) and a uniform root key evaluates `compressRoot k (o.toRootInput 0)`
-   (with `ROOT | KEYED_HASH` set, strictly disjoint from every non-root call via
-   `rootInput_flags_ne_nonRoot`, and matching `treeRoot` identically on split compressions via
-   `treeRoot_splitCompress_eq`). Proves the concrete fixed-instance bound
-   `prfAdvantage_blake3Keyed_le` (root-PRF + non-root subtree CRHF) with uniform PPT / oracle-PPT
-   certificates.
-3. **Game 3 — Keyed-Hash MAC (`EUF-CMA`, concrete reduction bound):** defines `blake3MacEufCmaGame`,
-   reduces adaptive forgery directly to `blake3KeyedPRFAdvantage + 1 / Fintype.card CV` via
-   `blake3MacToPRFDistinguisher`, and composes with Game 2 for end-to-end root-PRF + non-root CRHF +
-   `1 / Fintype.card CV`.
+   in the split-key, split-compression hash-then-PRF setting where a fixed public `keyInner : CV`
+   parameterizes all non-root `compressNonRoot` calls in `treeRootOutput` (strictly on inputs with
+   `flags &&& flagRoot = 0#32`) and an independent uniform external root key `k : RootKey`
+   evaluates `compressRoot k (o.toRootInput 0)` (with `ROOT | KEYED_HASH` set, strictly disjoint
+   from every non-root call via `rootInput_flags_ne_nonRoot`, and matching `treeRoot` identically
+   on split compressions via `treeRoot_splitCompress_eq`). Collapsing `keyInner` and `k` to
+   BLAKE3's single 32-byte key requires a related-key / dual-PRF assumption outside this module's
+   scope. Proves the concrete fixed-instance bound `prfAdvantage_blake3Keyed_le` (root-PRF +
+   non-root subtree CRHF) with uniform PPT / oracle-PPT certificates for downstream asymptotic
+   composition (#18171).
+3. **Game 3 — Keyed-Hash MAC (`EUF-CMA`, concrete reduction bound):** defines `blake3MacEufCmaGame`
+   in the same split-key model, reduces adaptive forgery directly to
+   `blake3KeyedPRFAdvantage + 1 / Fintype.card CV` via `blake3MacToPRFDistinguisher`, and composes
+   with Game 2 for end-to-end root-PRF + non-root CRHF + `1 / Fintype.card CV`.
 4. **Game 4 — Multi-Mode Flag Domain-Separation PRF (concrete reduction bound):** simultaneously
-   serves queries across all BLAKE3 compression modes (`Mode`) under a shared secret root key and
-   proves `prfAdvantage_blake3MultiMode_le`, bounding joint multi-mode PRF advantage by the SAME
+   serves queries across all BLAKE3 compression modes (`Mode`) under a fixed public `keyInner : CV`
+   for non-root calls and a single independent secret root key `k : RootKey`, proving
+   `prfAdvantage_blake3MultiMode_le`, bounding joint multi-mode PRF advantage by the SAME
    single-oracle `rootPRFAdvantage` plus non-root subtree collision probability (zero cross-mode
    flag leakage via `rootInput_flags_ne_of_mode_ne`; note that in [C2SPBLAKE3] Section 4.1 Phase 1
    of `derive_key` hashes the context string with public `IV` rather than a secret key, so Game 4
-   specifically analyzes cross-mode compression-flag separation under a shared secret root key).
+   specifically analyzes cross-mode compression-flag separation under a shared external root key).
 
 ## References
 
@@ -741,8 +743,9 @@ noncomputable abbrev blake3MultiModeSubtreeCollisionFinder (A : FunctionOracleCo
 
 end KeyedGames
 
-/-- Strict oracle-PPT certificate for `blake3MacToPRFDistinguisher`. -/
-theorem isOraclePPTOn_blake3MacToPRFDistinguisher {Block : Type} {encBlock : Block ↪ List Bool}
+/-- Strict oracle-PPT certificate for `blake3MacToPRFDistinguisher`, intended for downstream
+asymptotic PRF/MAC security composition (#18171). -/
+theorem isOraclePPT_blake3MacToPRFDistinguisher {Block : Type} {encBlock : Block ↪ List Bool}
     (decBlock : Decoder encBlock) {replyCap : ℕ} {forger : Forger}
     (hForger : IsOraclePPT encWordPair forger) :
     IsOraclePPT encBool (fun n _ => blake3MacToPRFDistinguisher decBlock replyCap (forger n [])) :=
@@ -767,7 +770,8 @@ variable {α CV Block : Type} [DecidableEq CV] [DecidableEq Block]
 include hCompress hPair hKey hCVBound hCVLen
 
 omit [DecidableEq CV] [DecidableEq Block] in
-/-- Strict oracle-PPT certificate for `blake3ToRootPRFAdversary`. -/
+/-- Strict oracle-PPT certificate for `blake3ToRootPRFAdversary`, intended for downstream
+asymptotic PRF/MAC security composition (#18171). -/
 theorem isOraclePPTOn_blake3ToRootPRFAdversary {replyCap : α → ℕ}
     (hCap : ComputableInPolyTime replyCap encIn encUnary)
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
@@ -779,22 +783,22 @@ theorem isOraclePPTOn_blake3ToRootPRFAdversary {replyCap : α → ℕ}
     (computableInPolyTime_blake3KeyedRootInputWord encCV decBlock hCompress hPair hKey hCVBound
       hCVLen) hCap hA
 
-/-- Strict-PPT certificate for `blake3SubtreeCollisionFinder`. -/
+/-- Strict-PPT certificate for `blake3SubtreeCollisionFinder`, intended for downstream asymptotic
+PRF/MAC security composition (#18171). -/
 theorem isPPTOn_blake3SubtreeCollisionFinder [Fintype CV] [Nonempty CV]
     (hSample : IsPPTOn encIn encBits (fun _ => encCV <$> ProbComp.uniform CV))
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
     IsPPTOn encIn encWordPair (fun a =>
       blake3SubtreeCollisionFinder encCV decBlock (compressNonRoot a) (pairCV a) (keyInner a)
         (A a)) :=
-  isPPTOn_wordHashCollisionFinder
-    ((computableInPolyTime_validBlake3KeyedWord decBlock).comp (.snd _ _))
-    (computableInPolyTime_blake3KeyedRootInputWord encCV decBlock hCompress hPair hKey hCVBound
-      hCVLen)
-    (computableInPolyTime_extractBlake3KeyedSubtreeWord encCV decBlock hCompress hPair hKey
-      hCVBound hCVLen) hSample hA
+  isPPTOn_wordHashCollisionFinder ((computableInPolyTime_validBlake3KeyedWord decBlock).comp
+    (.snd _ _)) (computableInPolyTime_blake3KeyedRootInputWord encCV decBlock hCompress hPair hKey
+    hCVBound hCVLen) (computableInPolyTime_extractBlake3KeyedSubtreeWord encCV decBlock hCompress
+    hPair hKey hCVBound hCVLen) hSample hA
 
 omit [DecidableEq CV] [DecidableEq Block] in
-/-- Strict oracle-PPT certificate for `blake3MultiModeToRootPRFAdversary`. -/
+/-- Strict oracle-PPT certificate for `blake3MultiModeToRootPRFAdversary`, intended for downstream
+asymptotic PRF/MAC security composition (#18171). -/
 theorem isOraclePPTOn_blake3MultiModeToRootPRFAdversary {replyCap : α → ℕ}
     (hCap : ComputableInPolyTime replyCap encIn encUnary)
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
@@ -806,19 +810,18 @@ theorem isOraclePPTOn_blake3MultiModeToRootPRFAdversary {replyCap : α → ℕ}
     (computableInPolyTime_blake3MultiModeRootInputWord encCV decBlock hCompress hPair hKey hCVBound
       hCVLen) hCap hA
 
-/-- Strict-PPT certificate for `blake3MultiModeSubtreeCollisionFinder`. -/
+/-- Strict-PPT certificate for `blake3MultiModeSubtreeCollisionFinder`, intended for downstream
+asymptotic PRF/MAC security composition (#18171). -/
 theorem isPPTOn_blake3MultiModeSubtreeCollisionFinder [Fintype CV] [Nonempty CV]
     (hSample : IsPPTOn encIn encBits (fun _ => encCV <$> ProbComp.uniform CV))
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
     IsPPTOn encIn encWordPair (fun a =>
       blake3MultiModeSubtreeCollisionFinder encCV decBlock (compressNonRoot a) (pairCV a)
         (keyInner a) (A a)) :=
-  isPPTOn_wordHashCollisionFinder
-    ((computableInPolyTime_validBlake3MultiModeWord decBlock).comp (.snd _ _))
-    (computableInPolyTime_blake3MultiModeRootInputWord encCV decBlock hCompress hPair hKey hCVBound
-      hCVLen)
-    (computableInPolyTime_extractBlake3MultiModeSubtreeWord encCV decBlock hCompress hPair hKey
-      hCVBound hCVLen) hSample hA
+  isPPTOn_wordHashCollisionFinder ((computableInPolyTime_validBlake3MultiModeWord decBlock).comp
+    (.snd _ _)) (computableInPolyTime_blake3MultiModeRootInputWord encCV decBlock hCompress hPair
+    hKey hCVBound hCVLen) (computableInPolyTime_extractBlake3MultiModeSubtreeWord encCV decBlock
+    hCompress hPair hKey hCVBound hCVLen) hSample hA
 
 end KeyedPolyTime
 
@@ -855,8 +858,11 @@ private theorem isCollisionFor_nonRootSubtree
   exact ⟨fun h => hpne ((encCompressInput CV Block encCV encBlock).injective h), hpcol⟩
 
 /-- **Game 2 — Hash-then-PRF Security Reduction for Keyed BLAKE3 (`Mode.keyedHash`)**: bounds
-`blake3KeyedPRFAdvantage` by `rootPRFAdvantage` of `blake3ToRootPRFAdversary` (Hop 1) plus the
-non-root `compressNonRoot`-collision probability of `blake3SubtreeCollisionFinder` (Hop 2). -/
+`blake3KeyedPRFAdvantage` in the split-key model (fixed public `keyInner : CV` for non-root calls
+and independent uniform external `k : RootKey` for `compressRoot k (o.toRootInput 0)`; collapsing to
+BLAKE3's single 32-byte key requires a related-key / dual-PRF assumption outside scope) by
+`rootPRFAdvantage` of `blake3ToRootPRFAdversary` (Hop 1) plus the non-root
+`compressNonRoot`-collision probability of `blake3SubtreeCollisionFinder` (Hop 2). -/
 theorem prfAdvantage_blake3Keyed_le
     (hPairInj : ∀ i₁ i₂ j₁ j₂,
       pairCV (compressNonRoot i₁) (compressNonRoot i₂) =
@@ -969,10 +975,13 @@ theorem succProbability_blake3MacEufCmaGame_le_rootPRF_add_crhf
     compressNonRoot pairCV keyInner compressRoot hPairInj hcap D) le_rfl)
 
 /-- **Game 4 — Multi-Mode Flag Domain-Separation PRF Reduction**: an adversary querying all BLAKE3
-compression modes (`Mode`) simultaneously under a shared secret root key has its joint PRF advantage
-bounded by the SAME single-oracle `rootPRFAdvantage` plus non-root subtree collision probability
-(zero cross-mode flag leakage via `rootInput_flags_ne_of_mode_ne`; see [C2SPBLAKE3] Section 4.1 for
-the distinction between public-`IV` Phase-1 `derive_key_context` and shared-key mode separation). -/
+compression modes (`Mode`) simultaneously in the split-key model (fixed public `keyInner : CV` for
+non-root calls and a single independent external `k : RootKey` for `compressRoot`; collapsing to
+BLAKE3's single 32-byte key requires a related-key / dual-PRF assumption outside scope) has its
+joint PRF advantage bounded by the SAME single-oracle `rootPRFAdvantage` plus non-root subtree
+collision probability (zero cross-mode flag leakage via `rootInput_flags_ne_of_mode_ne`; see
+[C2SPBLAKE3] Section 4.1 for the distinction between public-`IV` Phase-1 `derive_key_context` and
+shared-key mode separation). -/
 theorem prfAdvantage_blake3MultiMode_le
     (hPairInj : ∀ i₁ i₂ j₁ j₂,
       pairCV (compressNonRoot i₁) (compressNonRoot i₂) =
@@ -1048,12 +1057,7 @@ end KeyedSecurity
 
 /-! ### Concrete finite non-vacuity and negative attack witnesses (`BitString 4`) -/
 
-/-- Concrete finite non-vacuity witness: all BLAKE3 reduction hypotheses hold jointly on
-`CV = BitString 4` (`Fintype.card = 16`, guessing loss `1 / 16 < 1`), `Block = BitString 4 ×
-BitString 4`, raw fixed-length list concatenation `l ++ r` satisfies the weakened on-output
-parent-pairing hypothesis, exact diagonal agreement (`treeRoot_splitCompress_eq`), and strict
-cross-mode `toRootInput` separation across all distinct `Mode`s. -/
-theorem blake3_concrete_nonvacuous_witness :
+private example :
     (∀ (compress : CompressInput (List Bool) (List Bool) → List Bool),
       (∀ inp, (compress inp).length = 32) →
       ∀ i₁ i₂ j₁ j₂, compress i₁ ++ compress i₂ = compress j₁ ++ compress j₂ →
@@ -1095,10 +1099,8 @@ private example :
     let out₀ : CV := fun _ => false
     let compress : Unit → CompressInput CV Block → CV := fun _ _ => out₀
     let pairCV : Unit → CV → CV → Block := fun _ a b => (a, b)
-    let c₁ : Chunk Block := ⟨⟨(out₀, out₀), 0⟩, []⟩
-    let c₂ : Chunk Block := ⟨⟨(out₀, out₀), 1⟩, []⟩
-    let q₁ : TreeQuery CV Block := ⟨out₀, .keyedHash, [c₁]⟩
-    let q₂ : TreeQuery CV Block := ⟨out₀, .keyedHash, [c₂]⟩
+    let q₁ : TreeQuery CV Block := ⟨out₀, .keyedHash, [⟨⟨(out₀, out₀), 0⟩, []⟩]⟩
+    let q₂ : TreeQuery CV Block := ⟨out₀, .keyedHash, [⟨⟨(out₀, out₀), 1⟩, []⟩]⟩
     let adv : CollisionFinderFor Unit := fun _ _ =>
       pure (encTreeQuery CV Block encCV encBlock q₁, encTreeQuery CV Block encCV encBlock q₂)
     Game.succProbability (blake3CollisionGame decCV decBlock (fun _ => PMF.pure ())
@@ -1113,50 +1115,44 @@ private example :
       ¬ CollisionResistantForOn encUnit (fun _ => PMF.pure ())
         (blake3TreeRootWord decCV decBlock compress pairCV)
         (validBlake3FixedModeWord decCV decBlock (fun _ => out₀) .keyedHash) := by
-  intro CV Block encCV encBlock decCV decBlock out₀ compress pairCV c₁ c₂ q₁ q₂ adv
+  intro CV Block encCV encBlock decCV decBlock out₀ compress pairCV q₁ q₂ adv
   have hcolFix : ∀ n, isCollisionFor (blake3TreeRootWord decCV decBlock compress pairCV)
       (validBlake3FixedModeWord decCV decBlock (fun _ => out₀) .keyedHash) n ()
       (encTreeQuery CV Block encCV encBlock q₁) (encTreeQuery CV Block encCV encBlock q₂) = true :=
     fun _ => by
       rw [isCollisionFor_eq_true_iff]
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · simp only [validBlake3FixedModeWord, PartialDecoder.decode_enc, q₁]
-        decide
-      · simp only [validBlake3FixedModeWord, PartialDecoder.decode_enc, q₂]
-        decide
-      · intro h
-        have hq := (encTreeQuery CV Block encCV encBlock).injective h
-        have hbl := congrArg (fun q => (q.chunks.headD c₁).first.blockLen) hq
-        simp [q₁, q₂, c₁, c₂] at hbl
-      · simp only [blake3TreeRootWord, PartialDecoder.decode_enc, Option.bind_some, q₁, q₂,
+      refine ⟨by simp only [validBlake3FixedModeWord, PartialDecoder.decode_enc, q₁]; decide,
+        by simp only [validBlake3FixedModeWord, PartialDecoder.decode_enc, q₂]; decide,
+        fun h => by
+          have hq := (encTreeQuery CV Block encCV encBlock).injective h
+          have hbl := congrArg (fun q => (q.chunks.headD ⟨⟨(out₀, out₀), 0⟩, []⟩).first.blockLen) hq
+          simp [q₁, q₂] at hbl,
+        by simp only [blake3TreeRootWord, PartialDecoder.decode_enc, Option.bind_some, q₁, q₂,
           ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceDIte, treeRoot,
-          Output.rootChainingValue, compress]
-  have hprobFix : ∀ n, Game.succProbability (blake3FixedModeCollisionGame decCV decBlock
-      (fun _ => PMF.pure ()) compress pairCV (fun _ => out₀) .keyedHash adv n) = 1 := fun n => by
-    simp only [blake3FixedModeCollisionGame, collisionGameFor, Game.withSetup, collisionExperiment,
-      adv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hcolFix n,
-      Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
-  have hprobTree : ∀ n, Game.succProbability (blake3CollisionGame decCV decBlock
-      (fun _ => PMF.pure ()) compress pairCV adv n) = 1 := fun n =>
-    le_antisymm (Game.succProbability_le_one _) ((hprobFix n).symm.le.trans <| by
-      apply Game.succProbability_mono
-      simp only [blake3FixedModeCollisionGame, blake3CollisionGame, collisionGameFor,
-        Game.withSetup, collisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-      exact PMF.bind_apply_mono_on_support _ _ fun _ _ => PMF.map_true_mono _ fun _ _ hc => by
-        rw [isCollisionFor_eq_true_iff] at hc ⊢
-        exact ⟨validBlake3TreeWord_of_fixedMode decCV decBlock hc.1,
-          validBlake3TreeWord_of_fixedMode decCV decBlock hc.2.1, hc.2.2⟩)
-  have hprobComp : Game.succProbability (compressCollisionGame decCV decBlock
-      (fun _ => PMF.pure ()) compress
-      (blake3ToCompressCollisionFinder decCV decBlock compress pairCV adv) 0) = 1 :=
-    le_antisymm (Game.succProbability_le_one _) ((hprobTree 0).symm.le.trans
+          Output.rootChainingValue, compress]⟩
+  have hcolTree : ∀ n, isCollisionFor (blake3TreeRootWord decCV decBlock compress pairCV)
+      (validBlake3TreeWord decCV decBlock) n ()
+      (encTreeQuery CV Block encCV encBlock q₁) (encTreeQuery CV Block encCV encBlock q₂) = true :=
+    fun n => by
+      have hc := (isCollisionFor_eq_true_iff ..).mp (hcolFix n)
+      exact (isCollisionFor_eq_true_iff ..).mpr
+        ⟨validBlake3TreeWord_of_fixedMode decCV decBlock hc.1,
+          validBlake3TreeWord_of_fixedMode decCV decBlock hc.2.1, hc.2.2⟩
+  have hprob {v} (n : ℕ) (h : isCollisionFor (blake3TreeRootWord decCV decBlock compress pairCV) v n
+      () (encTreeQuery CV Block encCV encBlock q₁) (encTreeQuery CV Block encCV encBlock q₂) =
+      true) : Game.succProbability (collisionGameFor (fun _ => PMF.pure ())
+        (blake3TreeRootWord decCV decBlock compress pairCV) v adv n) = 1 := by
+    simp only [collisionGameFor, Game.withSetup, collisionExperiment, adv, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, h, Game.succProbability, PMF.pure_apply_self,
+      ENNReal.toNNReal_one]
+  refine ⟨hprob 0 (hcolTree 0), hprob 0 (hcolFix 0),
+    le_antisymm (Game.succProbability_le_one _) ((hprob 0 (hcolTree 0)).symm.le.trans
       (succProbability_blake3CollisionGame_le decCV decBlock (fun _ => PMF.pure ()) compress pairCV
-        (fun _ _ _ _ _ h => Prod.mk.inj h) adv 0))
-  exact ⟨hprobTree 0, hprobFix 0, hprobComp,
-    not_collisionResistantForOn_of_le_succProbability one_ne_zero adv
-      (by realize_ppt) fun n => (hprobTree n).symm.le,
-    not_collisionResistantForOn_of_le_succProbability one_ne_zero adv
-      (by realize_ppt) fun n => (hprobFix n).symm.le⟩
+        (fun _ _ _ _ _ h => Prod.mk.inj h) adv 0)),
+    not_collisionResistantForOn_of_le_succProbability one_ne_zero adv (by realize_ppt)
+      fun n => (hprob n (hcolTree n)).symm.le,
+    not_collisionResistantForOn_of_le_succProbability one_ne_zero adv (by realize_ppt)
+      fun n => (hprob n (hcolFix n)).symm.le⟩
 
 private example :
     let CV := BitString 4
@@ -1170,19 +1166,16 @@ private example :
     let c₁ : Chunk Block := ⟨⟨(out₀, out₀), 0⟩, []⟩
     let mKeyed : List Bool := encChunks encBlock [c₁]
     let mMulti : List Bool := encModeQuery Block encBlock ⟨.keyedHash, [c₁]⟩
-    let forger₀ : FunctionOracleComp Unit (List Bool × List Bool) := pure (mKeyed, encCV out₀)
-    let distKeyed : FunctionOracleComp Unit Bool :=
-      ProbOracleComp.query ((), mKeyed) >>= fun r => pure (decide (r = encCV out₀))
-    let distMulti : FunctionOracleComp Unit Bool :=
-      ProbOracleComp.query ((), mMulti) >>= fun r => pure (decide (r = encCV out₀))
     Game.succProbability (ProbComp.eval
-        (blake3MacEufCmaGame encCV decBlock cNonRoot Prod.mk out₀ cRoot forger₀)) = 1 ∧
-      blake3KeyedPRFAdvantage encCV decBlock cNonRoot Prod.mk out₀ cRoot distKeyed =
+        (blake3MacEufCmaGame encCV decBlock cNonRoot Prod.mk out₀ cRoot
+          (pure (mKeyed, encCV out₀)))) = 1 ∧
+      blake3KeyedPRFAdvantage encCV decBlock cNonRoot Prod.mk out₀ cRoot
+        (ProbOracleComp.query ((), mKeyed) >>= fun r => pure (decide (r = encCV out₀))) =
         (15 : ℝ≥0) / 16 ∧
-      blake3MultiModePRFAdvantage encCV decBlock cNonRoot Prod.mk out₀ cRoot distMulti =
+      blake3MultiModePRFAdvantage encCV decBlock cNonRoot Prod.mk out₀ cRoot
+        (ProbOracleComp.query ((), mMulti) >>= fun r => pure (decide (r = encCV out₀))) =
         (15 : ℝ≥0) / 16 := by
-  intro CV Block encCV encBlock decBlock out₀ cNonRoot cRoot c₁ mKeyed mMulti forger₀
-    distKeyed distMulti
+  intro CV Block encCV encBlock decBlock out₀ cNonRoot cRoot c₁ mKeyed mMulti
   have hvk : validBlake3KeyedWord decBlock mKeyed = true := by
     simp only [validBlake3KeyedWord, mKeyed, PartialDecoder.decode_enc]
     rfl
@@ -1190,54 +1183,26 @@ private example :
     simp only [validBlake3MultiModeWord, mMulti, PartialDecoder.decode_enc]
     rfl
   have hcard : Fintype.card CV = 16 := by simp [CV, Fintype.card_pi]
-  have htagK : ∀ k : Unit, ((partialDecChunks decBlock).decode mKeyed).bind (fun cs =>
+  let evalK (k : Unit) (w : List Bool) : Option CV :=
+    ((partialDecChunks decBlock).decode w).bind fun cs =>
       (treeRootOutputOpt cNonRoot Prod.mk out₀ .keyedHash cs).map fun o =>
-        cRoot k (o.toRootInput 0)) = some out₀ := fun _ => by
-    simp only [mKeyed, PartialDecoder.decode_enc, Option.bind_some, treeRootOutputOpt, ne_eq,
-      reduceCtorEq, not_false_eq_true, ↓reduceDIte, Option.map_some, cRoot]
-  have htagM : ∀ k : Unit, ((partialDecModeQuery decBlock).decode mMulti).bind (fun q =>
+        cRoot k (o.toRootInput 0)
+  let evalM (k : Unit) (w : List Bool) : Option CV :=
+    ((partialDecModeQuery decBlock).decode w).bind fun q =>
       (treeRootOutputOpt cNonRoot Prod.mk out₀ q.mode q.chunks).map fun o =>
-        cRoot k (o.toRootInput 0)) = some out₀ := fun _ => by
-    simp only [mMulti, PartialDecoder.decode_enc, Option.bind_some, treeRootOutputOpt, ne_eq,
+        cRoot k (o.toRootInput 0)
+  have htagK : ∀ k : Unit, evalK k mKeyed = some out₀ := fun _ => by
+    simp only [evalK, mKeyed, PartialDecoder.decode_enc, Option.bind_some, treeRootOutputOpt, ne_eq,
       reduceCtorEq, not_false_eq_true, ↓reduceDIte, Option.map_some, cRoot]
-  have hforger : Game.succProbability (ProbComp.eval
-      (blake3MacEufCmaGame encCV decBlock cNonRoot Prod.mk out₀ cRoot forger₀)) = 1 := by
-    simp only [blake3MacEufCmaGame, wordMacEufCmaGame, wordMacTagWord, forger₀,
-      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
-      ProbOracleComp.runWith_pure, PMF.pure_bind, hvk, htagK, List.contains_nil, Bool.not_false,
-      Bool.true_and, beq_self_eq_true, PMF.bind_const, Game.succProbability, PMF.pure_apply_self,
-      ENNReal.toNNReal_one]
-  have hadv {evalK : Unit → List Bool → Option CV} {valid : List Bool → Bool} {m : List Bool}
-      (hv : valid m = true) (htag : ∀ k, evalK k m = some out₀) :
-      wordPRFAdvantage evalK valid encCV
-        (ProbOracleComp.query ((), m) >>= fun r => pure (decide (r = encCV out₀))) =
-        (15 : ℝ≥0) / 16 := by
-    have hreal : ProbComp.eval (wordPRFRealGame evalK encCV
-        (ProbOracleComp.query ((), m) >>= fun r => pure (decide (r = encCV out₀)))) =
-        PMF.pure true := by
-      simp only [wordPRFRealGame, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run,
-        OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_pure,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, htag, decide_true, PMF.pure_bind,
-        PMF.bind_const]
-    have hpmf : (ProbComp.eval (wordPRFIdealGame valid encCV
-        (ProbOracleComp.query ((), m) >>= fun r => pure (decide (r = encCV out₀))))) true =
-        (16 : ENNReal)⁻¹ := by
-      simp only [wordPRFIdealGame, ProbComp.eval_map, ProbOracleComp.eval_runState,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        cachedSamplerOracle, hv, ↓reduceIte, memoize, List.lookup_nil, ProbComp.eval_bind,
-        ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-        PMF.bind_map, PMF.pure_map, Function.comp_def, encCV.injective.eq_iff]
-      refine (PMF.bind_pure_decide_eq_apply_true' (PMF.uniformOfFintype CV) out₀).trans ?_
-      rw [PMF.uniformOfFintype_apply, hcard]
-      norm_num
-    rw [wordPRFAdvantage, hreal, Game.advantage_pure_true_left]
-    have hsum := Game.succProbability_add_failProbability (ProbComp.eval (wordPRFIdealGame valid
-      encCV (ProbOracleComp.query ((), m) >>= fun r => pure (decide (r = encCV out₀)))))
-    rw [Game.succProbability, hpmf, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] at hsum
-    have h' := congrArg (fun x : ℝ≥0 => (x : ℝ)) hsum
-    apply NNReal.coe_injective
-    push_cast at h' ⊢
-    linarith
-  exact ⟨hforger, hadv hvk htagK, hadv hvm htagM⟩
+  have htagM : ∀ k : Unit, evalM k mMulti = some out₀ := fun _ => by
+    simp only [evalM, mMulti, PartialDecoder.decode_enc, Option.bind_some, treeRootOutputOpt, ne_eq,
+      reduceCtorEq, not_false_eq_true, ↓reduceDIte, Option.map_some, cRoot]
+  refine ⟨succProbability_wordMacEufCmaGame_const (evalKey := evalK) hvk htagK,
+    (wordPRFAdvantage_const_query (evalKey := evalK) (encOut := encCV) hvk htagK).trans ?_,
+    (wordPRFAdvantage_const_query (evalKey := evalM) (encOut := encCV) hvm htagM).trans ?_⟩
+  · rw [hcard]
+    exact tsub_eq_of_eq_add (by norm_num)
+  · rw [hcard]
+    exact tsub_eq_of_eq_add (by norm_num)
 
 end Cslib.Crypto.Protocols.Hash.Blake3

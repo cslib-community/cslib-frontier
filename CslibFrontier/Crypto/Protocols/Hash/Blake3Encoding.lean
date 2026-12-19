@@ -7,13 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitVec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Crypto.Protocols.Hash.Blake3Tree
-public import CslibFrontier.Foundations.Data.BitString.BitVec
 
 /-!
 # Canonical Domain Encodings and Strict Decoders for BLAKE3 Tree Mode
@@ -52,14 +50,6 @@ structure ModeQuery (Block : Type) where
   chunks : List (Chunk Block)
   deriving DecidableEq
 
-/-- Fixed 32-bit canonical encoding of `BitVec 32` via `BitString.equivBitVec`. -/
-abbrev encBitVec32 : BitVec 32 ↪ List Bool :=
-  (BitString.equivBitVec (w := 32)).symm.toEmbedding.trans (encBitString 32)
-
-/-- Total polynomial-time decoder for `BitVec 32`. -/
-@[expose] def decBitVec32 : Decoder encBitVec32 :=
-  (Decoder.bitString 32).mapEquiv (BitString.equivBitVec (w := 32)).symm
-
 /-- Two-bit equivalence for `Blake3Tree.Mode`. -/
 @[expose] def modeEquivBoolProd : Mode ≃ Bool × Bool where
   toFun
@@ -95,12 +85,12 @@ enc_structure encChunk (Block : Type) (encBlock : Block ↪ List Bool) : Chunk B
 /-- Structure encoding of `CompressInput CV Block` (unary `counter` and `blockLen`). -/
 enc_structure encCompressInput (CV : Type) (Block : Type) (encCV : CV ↪ List Bool)
     (encBlock : Block ↪ List Bool) : CompressInput CV Block where
-  cv : encCV, block : encBlock, counter : encUnary, blockLen : encUnary, flags : encBitVec32
+  cv : encCV, block : encBlock, counter : encUnary, blockLen : encUnary, flags : (encBitVec 32)
 
 /-- Structure encoding of `Output CV Block`. -/
 enc_structure encOutput (CV : Type) (Block : Type) (encCV : CV ↪ List Bool)
     (encBlock : Block ↪ List Bool) : Output CV Block where
-  inputCV : encCV, block : encBlock, counter : encUnary, blockLen : encUnary, flags : encBitVec32
+  inputCV : encCV, block : encBlock, counter : encUnary, blockLen : encUnary, flags : (encBitVec 32)
 
 /-- Structure encoding of `TreeQuery CV Block`. -/
 enc_structure encTreeQuery (CV : Type) (Block : Type) (encCV : CV ↪ List Bool)
@@ -139,7 +129,7 @@ abbrev encChunks (encBlock : Block ↪ List Bool) : List (Chunk Block) ↪ List 
 /-- Total polynomial-time decoder for `CompressInput CV Block`. -/
 @[expose] def decCompressInput (decCV : Decoder encCV) (decBlock : Decoder encBlock) :
     Decoder (encCompressInput CV Block encCV encBlock) :=
-  (decCV.pair (decBlock.pair (Decoder.unary.pair (Decoder.unary.pair decBitVec32)))).map
+  (decCV.pair (decBlock.pair (Decoder.unary.pair (Decoder.unary.pair (Decoder.bitVec 32))))).map
     (fun ⟨cv, block, counter, blockLen, flags⟩ => ⟨cv, block, counter, blockLen, flags⟩)
     (fun i => (i.cv, i.block, i.counter, i.blockLen, i.flags)) (fun _ => rfl) (fun _ => rfl)
 

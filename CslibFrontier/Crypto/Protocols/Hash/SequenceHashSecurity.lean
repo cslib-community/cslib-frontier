@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.Hash.HashThenPRFWord
 public import CslibFrontier.Crypto.Protocols.Hash.SequenceHash
 public import CslibFrontier.Crypto.Protocols.Hash.SequenceHashPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -65,12 +63,12 @@ section CRHF
 variable {Param : Type} {encParam : Param ↪ List Bool} (setup : ℕ → PMF Param)
   (H : Param → HashSpec)
 
-/-- Underlying byte-oriented hash family `H d` lifted to canonical `encBytes`-encoded words. -/
+/-- Underlying byte-oriented hash family `H d` lifted to canonical `encByteList`-encoded words. -/
 @[expose] def underlyingHashWord (d : Param) (w : List Bool) : List Byte :=
-  match partialDecBytes.decode w with | some bs => (H d).hash bs | none => []
+  match partialDecByteList.decode w with | some bs => (H d).hash bs | none => []
 
-/-- Validity test for canonical `encBytes`-encoded inputs to the underlying hash `H`. -/
-@[expose] def validBytesWord (w : List Bool) : Bool := (partialDecBytes.decode w).isSome
+/-- Validity test for canonical `encByteList`-encoded inputs to the underlying hash `H`. -/
+@[expose] def validBytesWord (w : List Bool) : Bool := (partialDecByteList.decode w).isSome
 
 /-- Canonical `collisionGameFor` experiment for the underlying hash family `H`. -/
 noncomputable abbrev underlyingCollisionGame
@@ -123,7 +121,7 @@ noncomputable abbrev sequenceHashMACCollisionGame (adversary : CollisionFinderFo
   | some q₁, some q₂ =>
     let p := extractSequenceCollision Hspec q₁.key q₁.custom q₁.indicator q₁.items
       q₂.key q₂.custom q₂.indicator q₂.items
-    (encBytes p.1, encBytes p.2)
+    (encByteList p.1, encByteList p.2)
   | _, _ => ([], [])
 
 /-- Explicit collision-finding reduction from `SequenceFunction`/`SequenceHash`/`SequenceMAC`
@@ -138,7 +136,7 @@ theorem isPPTOn_sequenceToUnderlyingCollisionFinder {H : Param → HashSpec}
     (hBlock : ComputableInPolyTime (fun d => (H d).blockSize) encParam encUnary)
     (hDigest : ComputableInPolyTime (fun d => (H d).digestLen) encParam encUnary)
     (hHash : ComputableInPolyTime (fun p : Param × List Byte => (H p.1).hash p.2)
-      (encParamBytes encParam) encBytes)
+      (encParamBytes encParam) encByteList)
     {adversary : CollisionFinderFor Param}
     (hAdv : IsPPTOn (encParamWith encParam) encWordPair (fun p => adversary p.1 p.2)) :
     IsPPTOn (encParamWith encParam) encWordPair
@@ -146,7 +144,7 @@ theorem isPPTOn_sequenceToUnderlyingCollisionFinder {H : Param → HashSpec}
   let ext : Param × SequenceInput × SequenceInput → List Bool × List Bool := fun p =>
     let r := extractSequenceCollision (H p.1) p.2.1.key p.2.1.custom p.2.1.indicator p.2.1.items
       p.2.2.key p.2.2.custom p.2.2.indicator p.2.2.items
-    (encBytes r.1, encBytes r.2)
+    (encByteList r.1, encByteList r.2)
   have _ : ComputableInPolyTime ext (encParamSeqPair encParam) encWordPair :=
     computableInPolyTime_extractSequenceCollision hBlock hHash hDigest
   have _ := partialDecSequenceInput.computable
@@ -202,7 +200,7 @@ private theorem isCollisionFor_extractSequenceCollisionWord {H : Param → HashS
   obtain ⟨hpne, hpcol⟩ := extractSequenceCollision_spec hHlen hLb hqne hs₁ hs₂
   simp only [extractSequenceCollisionWord, hq₁, hq₂, validBytesWord, underlyingHashWord,
     PartialDecoder.decode_enc, Option.isSome_some, true_and]
-  exact ⟨fun h => hpne (encBytes.injective h), hpcol⟩
+  exact ⟨fun h => hpne (encByteList.injective h), hpcol⟩
 
 section CRHFBounds
 
@@ -265,7 +263,7 @@ variable {setup : ℕ → PMF Param} {H : Param → HashSpec}
   (hBlock : ComputableInPolyTime (fun d => (H d).blockSize) encParam encUnary)
   (hDigest : ComputableInPolyTime (fun d => (H d).digestLen) encParam encUnary)
   (hHash : ComputableInPolyTime (fun p : Param × List Byte => (H p.1).hash p.2)
-    (encParamBytes encParam) encBytes)
+    (encParamBytes encParam) encByteList)
   (hHlen : ∀ d, ∀ x, ((H d).hash x).length = (H d).digestLen)
   (hLb : ∀ d, (H d).digestLen ≤ (H d).blockSize)
 include hCR hBlock hDigest hHash hHlen hLb
@@ -365,11 +363,11 @@ theorem extractSequenceMACInnerCollision_spec {H : HashSpec}
 @[expose] def validSequenceMACBodyWord (H : HashSpec) (keyInner : List Byte) (w : List Bool) :
     Bool := ((partialDecCustomItems.decode w).bind (sequenceMACOuterBody H keyInner)).isSome
 
-/-- Map a canonical `CustomItems` word to the `encBytes`-encoded `sequenceMACOuterBody`. -/
+/-- Map a canonical `CustomItems` word to the `encByteList`-encoded `sequenceMACOuterBody`. -/
 @[expose] def sequenceMACBodyWord (H : HashSpec) (keyInner : List Byte) (w : List Bool) :
     List Bool :=
   match (partialDecCustomItems.decode w).bind (sequenceMACOuterBody H keyInner) with
-  | some body => encBytes body | none => []
+  | some body => encByteList body | none => []
 
 /-- Extract encoded `H`-collision words from two canonical `CustomItems` words. -/
 @[expose] def extractMACInnerPairWord (HInner : HashSpec) (keyInner : List Byte)
@@ -378,7 +376,7 @@ theorem extractSequenceMACInnerCollision_spec {H : HashSpec}
   | some q₁, some q₂ =>
     let p := extractSequenceCollision HInner keyInner q₁.custom .seqMAC q₁.items
       keyInner q₂.custom .seqMAC q₂.items
-    (encBytes p.1, encBytes p.2)
+    (encByteList p.1, encByteList p.2)
   | _, _ => ([], [])
 
 section SequenceMACGames
@@ -386,18 +384,18 @@ section SequenceMACGames
 variable {OuterKey Digest : Type} [Fintype OuterKey] [Nonempty OuterKey]
   [Fintype Digest] [Nonempty Digest]
 
-/-- Real PRF experiment for `outerF : OuterKey → List Byte → Digest` on `encBytes` words. -/
+/-- Real PRF experiment for `outerF : OuterKey → List Byte → Digest` on `encByteList` words. -/
 noncomputable abbrev outerPRFRealGame (outerF : OuterKey → List Byte → Digest)
     (encDigest : Digest ↪ List Bool) (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
-  wordPRFRealGame (fun k w => (partialDecBytes.decode w).map (outerF k)) encDigest A
-/-- Ideal PRF experiment on canonical `encBytes` words returning lazy uniform `Digest` values. -/
+  wordPRFRealGame (fun k w => (partialDecByteList.decode w).map (outerF k)) encDigest A
+/-- Ideal PRF experiment on canonical `encByteList` words returning lazy uniform `Digest` values. -/
 noncomputable abbrev outerPRFIdealGame (encDigest : Digest ↪ List Bool)
     (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
   wordPRFIdealGame validBytesWord encDigest A
 /-- PRF distinguishing advantage of `A` against the outer keyed function `outerF`. -/
 noncomputable abbrev outerPRFAdvantage (outerF : OuterKey → List Byte → Digest)
     (encDigest : Digest ↪ List Bool) (A : FunctionOracleComp Unit Bool) : ℝ≥0 :=
-  wordPRFAdvantage (fun k w => (partialDecBytes.decode w).map (outerF k)) validBytesWord
+  wordPRFAdvantage (fun k w => (partialDecByteList.decode w).map (outerF k)) validBytesWord
     encDigest A
 /-- Real PRF experiment for `SequenceMAC` (inner hash composed with uniform outer PRF key). -/
 noncomputable abbrev sequenceMACPRFRealGame (HInner : HashSpec) (keyInner : List Byte)
@@ -448,18 +446,18 @@ variable {α : Type} {encIn : α ↪ List Bool} {HInner : α → HashSpec} {keyI
   (hBlock : ComputableInPolyTime (fun a => (HInner a).blockSize) encIn encUnary)
   (hDigest : ComputableInPolyTime (fun a => (HInner a).digestLen) encIn encUnary)
   (hHash : ComputableInPolyTime (fun p : α × List Byte => (HInner p.1).hash p.2)
-    (encParamBytes encIn) encBytes)
-  (hKey : ComputableInPolyTime keyInner encIn encBytes)
+    (encParamBytes encIn) encByteList)
+  (hKey : ComputableInPolyTime keyInner encIn encByteList)
 include hBlock hDigest hHash hKey
 
 private theorem computableInPolyTime_sequenceMACBodyOpt :
     ComputableInPolyTime (fun p : α × List Bool =>
       (partialDecCustomItems.decode p.2).bind (sequenceMACOuterBody (HInner p.1) (keyInner p.1)))
-      (encProd encIn encBits) (encSilentOption encBytes) := by
+      (encProd encIn encBits) (encSilentOption encByteList) := by
   have houter : ComputableInPolyTime
       (fun p : α × CustomItems =>
         outerBody (HInner p.1) ⟨keyInner p.1, p.2.custom, .seqMAC, p.2.items⟩)
-      (encProd encIn encCustomItems) (encSilentOption encBytes) :=
+      (encProd encIn encCustomItems) (encSilentOption encByteList) :=
     (computableInPolyTime_outerBody hBlock hHash hDigest).comp
       (by
         have _ := hKey
@@ -469,7 +467,7 @@ private theorem computableInPolyTime_sequenceMACBodyOpt :
   let bodyFn : α × CustomItems → Option (List Byte) :=
     fun p => sequenceMACOuterBody (HInner p.1) (keyInner p.1) p.2
   have _ : ComputableInPolyTime bodyFn (encProd encIn encCustomItems)
-      (encSilentOption encBytes) := by
+      (encSilentOption encByteList) := by
     have _ := hKey
     change ComputableInPolyTime (fun p : α × CustomItems =>
       if (keyInner p.1).length < 32 then none
@@ -498,16 +496,17 @@ private theorem computableInPolyTime_sequenceMACBodyWord :
       (encProd encIn encBits) encBits := by
   let opt : α × List Bool → Option (List Byte) := fun p =>
     (partialDecCustomItems.decode p.2).bind (sequenceMACOuterBody (HInner p.1) (keyInner p.1))
-  have _ : ComputableInPolyTime opt (encProd encIn encBits) (encSilentOption encBytes) :=
+  have _ : ComputableInPolyTime opt (encProd encIn encBits) (encSilentOption encByteList) :=
     computableInPolyTime_sequenceMACBodyOpt hBlock hDigest hHash hKey
-  have _ : ComputableInPolyTime (fun bs : List Byte => encBytes bs) encBytes encBits :=
+  have _ : ComputableInPolyTime (fun bs : List Byte => encByteList bs) encByteList encBits :=
     ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
   change ComputableInPolyTime (fun p : α × List Bool =>
-    match opt p with | some b => encBytes b | none => []) _ _
+    match opt p with | some b => encByteList b | none => []) _ _
   option_match_to_elim
   polytime
 
-/-- Strict oracle-PPT certificate for `sequenceMACToOuterPRFAdversary`. -/
+/-- Strict oracle-PPT certificate for `sequenceMACToOuterPRFAdversary`, intended for downstream
+asymptotic `SequenceMAC` PRF/MAC security composition (#18171). -/
 theorem isOraclePPTOn_sequenceMACToOuterPRFAdversary {replyCap : α → ℕ}
     (hCap : ComputableInPolyTime replyCap encIn encUnary)
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
@@ -517,7 +516,8 @@ theorem isOraclePPTOn_sequenceMACToOuterPRFAdversary {replyCap : α → ℕ}
     (computableInPolyTime_validSequenceMACBodyWord hBlock hDigest hHash hKey)
     (computableInPolyTime_sequenceMACBodyWord hBlock hDigest hHash hKey) hCap hA
 
-/-- Strict-PPT certificate for `sequenceMACInnerCollisionFinder`. -/
+/-- Strict-PPT certificate for `sequenceMACInnerCollisionFinder`, intended for downstream
+asymptotic `SequenceMAC` PRF/MAC security composition (#18171). -/
 theorem isPPTOn_sequenceMACInnerCollisionFinder {Digest : Type} [Fintype Digest] [Nonempty Digest]
     {encDigest : Digest ↪ List Bool}
     (hSample : IsPPTOn encIn encBits (fun _ => encDigest <$> ProbComp.uniform Digest))
@@ -530,7 +530,7 @@ theorem isPPTOn_sequenceMACInnerCollisionFinder {Digest : Type} [Fintype Digest]
     let ext : α × CustomItems × CustomItems → List Bool × List Bool := fun p =>
       let r := extractSequenceCollision (HInner p.1) (keyInner p.1) p.2.1.custom .seqMAC p.2.1.items
         (keyInner p.1) p.2.2.custom .seqMAC p.2.2.items
-      (encBytes r.1, encBytes r.2)
+      (encByteList r.1, encByteList r.2)
     have _ : ComputableInPolyTime ext (encProd encIn (encProd encCustomItems encCustomItems))
         encWordPair :=
       (computableInPolyTime_extractSequenceCollision hBlock hHash hDigest).comp
@@ -576,7 +576,7 @@ theorem prfAdvantage_sequenceMAC_le
   refine prfAdvantage_wordHashThenPRF_le
     (fun k w => ((partialDecCustomItems.decode w).bind
       (sequenceMACOuterBody HInner keyInner)).map (outerF k))
-    (fun k w => (partialDecBytes.decode w).map (outerF k))
+    (fun k w => (partialDecByteList.decode w).map (outerF k))
     (validSequenceMACBodyWord HInner keyInner) validBytesWord
     (sequenceMACBodyWord HInner keyInner)
     (underlyingHashWord fun _ => HInner) (fun _ _ w => validBytesWord w)
@@ -593,7 +593,7 @@ theorem prfAdvantage_sequenceMAC_le
     obtain ⟨q₁, hq₁, hmb₁⟩ := Option.bind_eq_some_iff.mp hb₁
     obtain ⟨q₂, hq₂, hmb₂⟩ := Option.bind_eq_some_iff.mp hb₂
     have hbeq : b₁ = b₂ :=
-      encBytes.injective (by simpa [sequenceMACBodyWord, hb₁, hb₂] using hbe)
+      encByteList.injective (by simpa [sequenceMACBodyWord, hb₁, hb₂] using hbe)
     subst hbeq
     have hqne : q₁ ≠ q₂ := fun h => hwne <| by
       rw [← (partialDecCustomItems.decode_eq_some_iff w₁ q₁).mp hq₁,
@@ -601,11 +601,12 @@ theorem prfAdvantage_sequenceMAC_le
     obtain ⟨hpne, hpcol, _⟩ := extractSequenceMACInnerCollision_spec hHlen hLb hqne hmb₁ hmb₂
     simp only [extractMACInnerPairWord, hq₁, hq₂, isCollisionFor_eq_true_iff, validBytesWord,
       underlyingHashWord, PartialDecoder.decode_enc, Option.isSome_some, true_and]
-    exact ⟨fun h => hpne (encBytes.injective h), hpcol⟩
+    exact ⟨fun h => hpne (encByteList.injective h), hpcol⟩
 
-/-- Strict oracle-PPT certificate for `sequenceMACForgerToPRFDistinguisher`. -/
-theorem isOraclePPTOn_sequenceMACForgerToPRFDistinguisher {replyCap : ℕ}
-    (hHash : ComputableInPolyTime HInner.hash encBytes encBytes)
+/-- Strict oracle-PPT certificate for `sequenceMACForgerToPRFDistinguisher`, intended for
+downstream asymptotic `SequenceMAC` PRF/MAC security composition (#18171). -/
+theorem isOraclePPT_sequenceMACForgerToPRFDistinguisher {replyCap : ℕ}
+    (hHash : ComputableInPolyTime HInner.hash encByteList encByteList)
     {forger : Forger} (hForger : IsOraclePPT encWordPair forger) :
     IsOraclePPT encBool (fun n _ =>
       sequenceMACForgerToPRFDistinguisher HInner keyInner replyCap (forger n [])) := by
@@ -659,43 +660,34 @@ end SequenceMACSecurity
 
 private def witnessInnerHash : HashSpec := ⟨fun bs => List.replicate 4 (bs.headD 0), 64, 4⟩
 
-/-- Concrete non-vacuity witness: all `SequenceMAC` reduction hypotheses hold jointly on
-`BitString 4` (`Fintype.card = 16`, guessing loss `1 / 16 < 1`) with exact diagonal agreement. -/
-theorem sequenceMAC_concrete_nonvacuous_witness :
-    let H : HashSpec := ⟨fun bs => List.replicate 4 (bs.headD 0), 64, 4⟩
-    (∀ x, (H.hash x).length = H.digestLen) ∧
-    H.digestLen ≤ H.blockSize ∧
+private example :
+    (∀ x, (witnessInnerHash.hash x).length = witnessInnerHash.digestLen) ∧
+    witnessInnerHash.digestLen ≤ witnessInnerHash.blockSize ∧
     ((1 : ℝ≥0) / (Fintype.card (BitString 4) : ℝ≥0) < 1) ∧
     (∀ d : BitString 4, (List.ofFn d).length ≤ 4) ∧
     (∀ key q,
-      sequenceMAC H key q.custom q.items =
-        (sequenceMACOuterBody H key q).map
-          (fun body => H.hash
-            (deriveBlock H.hash H.blockSize 0xaa key ++ body))) := by
-  intro H
+      sequenceMAC witnessInnerHash key q.custom q.items =
+        (sequenceMACOuterBody witnessInnerHash key q).map fun body =>
+          witnessInnerHash.hash (deriveBlock witnessInnerHash.hash 64 0xaa key ++ body)) := by
   refine ⟨fun _ => List.length_replicate, by decide, ?_, fun d => by simp,
-    fun key q => sequenceMAC_eq_outerBody H key q⟩
+    fun key q => sequenceMAC_eq_outerBody witnessInnerHash key q⟩
   norm_num [Fintype.card_pi]
 
 private example :
     let q₁ : SequenceInput := ⟨[], [], .seqHash, [[0]]⟩
     let q₂ : SequenceInput := ⟨[], [], .seqHash, [[1]]⟩
     let adv : CollisionFinderFor Unit := fun _ _ => pure (encSequenceInput q₁, encSequenceInput q₂)
-    Game.succProbability (sequenceCollisionGame (fun _ => PMF.pure ())
-        (fun _ => witnessInnerHash) adv 0) = 1 ∧
-      Game.succProbability (sequenceHashCollisionGame (fun _ => PMF.pure ())
-        (fun _ => witnessInnerHash) adv 0) = 1 ∧
-      Game.succProbability (sequenceHashMACCollisionGame (fun _ => PMF.pure ())
-        (fun _ => witnessInnerHash) adv 0) = 1 ∧
-      Game.succProbability (underlyingCollisionGame (fun _ => PMF.pure ())
-        (fun _ => witnessInnerHash)
-        (sequenceToUnderlyingCollisionFinder (fun _ => witnessInnerHash) adv) 0) = 1 ∧
-      ¬ CollisionResistantForOn encUnit (fun _ => PMF.pure ())
-        (sequenceFunctionWord fun _ => witnessInnerHash)
-        (validSequenceHashWord fun _ => witnessInnerHash) := by
-  intro q₁ q₂ adv
-  have hcolHash : ∀ n, isCollisionFor (sequenceFunctionWord fun _ => witnessInnerHash)
-      (validSequenceHashWord fun _ => witnessInnerHash) n ()
+    let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
+    let H : Unit → HashSpec := fun _ => witnessInnerHash
+    Game.succProbability (sequenceCollisionGame setup H adv 0) = 1 ∧
+      Game.succProbability (sequenceHashCollisionGame setup H adv 0) = 1 ∧
+      Game.succProbability (sequenceHashMACCollisionGame setup H adv 0) = 1 ∧
+      Game.succProbability (underlyingCollisionGame setup H
+        (sequenceToUnderlyingCollisionFinder H adv) 0) = 1 ∧
+      ¬ CollisionResistantForOn encUnit setup (sequenceFunctionWord H)
+        (validSequenceHashWord H) := by
+  intro q₁ q₂ adv setup H
+  have hcol : ∀ n, isCollisionFor (sequenceFunctionWord H) (validSequenceHashWord H) n ()
       (encSequenceInput q₁) (encSequenceInput q₂) = true := fun _ => by
     rw [isCollisionFor_eq_true_iff]
     refine ⟨?_, ?_, ?_, ?_⟩
@@ -706,43 +698,30 @@ private example :
         PartialDecoder.decode_enc]
       decide
     · intro h
-      have hitems := congrArg SequenceInput.items (encSequenceInput.injective h)
-      simp [q₁, q₂] at hitems
+      have h' := congrArg SequenceInput.items (encSequenceInput.injective h)
+      simp [q₁, q₂] at h'
     · simp only [sequenceFunctionWord, PartialDecoder.decode_enc]
       decide
-  have hprobHash : ∀ n, Game.succProbability (sequenceHashCollisionGame (fun _ => PMF.pure ())
-      (fun _ => witnessInnerHash) adv n) = 1 := fun n => by
-    simp only [sequenceHashCollisionGame, collisionGameFor, Game.withSetup, collisionExperiment,
-      adv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hcolHash n,
-      Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
-  have hprobSeq : Game.succProbability (sequenceCollisionGame (fun _ => PMF.pure ())
-      (fun _ => witnessInnerHash) adv 0) = 1 :=
-    le_antisymm (Game.succProbability_le_one _) ((hprobHash 0).symm.le.trans <| by
-      apply Game.succProbability_mono
-      simp only [sequenceHashCollisionGame, sequenceCollisionGame, collisionGameFor,
-        Game.withSetup, collisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-      exact PMF.bind_apply_mono_on_support _ _ fun _ _ => PMF.map_true_mono _ fun _ _ hc => by
-        rw [isCollisionFor_eq_true_iff] at hc ⊢
-        exact ⟨validSequenceWord_of_hash hc.1, validSequenceWord_of_hash hc.2.1, hc.2.2⟩)
-  have hprobHM : Game.succProbability (sequenceHashMACCollisionGame (fun _ => PMF.pure ())
-      (fun _ => witnessInnerHash) adv 0) = 1 :=
-    le_antisymm (Game.succProbability_le_one _) ((hprobHash 0).symm.le.trans <| by
-      apply Game.succProbability_mono
-      simp only [sequenceHashCollisionGame, sequenceHashMACCollisionGame, collisionGameFor,
-        Game.withSetup, collisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-      exact PMF.bind_apply_mono_on_support _ _ fun _ _ => PMF.map_true_mono _ fun _ _ hc => by
-        rw [isCollisionFor_eq_true_iff] at hc ⊢
-        exact ⟨by simp [validSequenceHashMACWord, hc.1],
-          by simp [validSequenceHashMACWord, hc.2.1], hc.2.2⟩)
-  have hprobUnd : Game.succProbability (underlyingCollisionGame (fun _ => PMF.pure ())
-      (fun _ => witnessInnerHash)
-      (sequenceToUnderlyingCollisionFinder (fun _ => witnessInnerHash) adv) 0) = 1 :=
+  have hprob {v : ℕ → Unit → List Bool → Bool} (hv : ∀ n w, validSequenceHashWord H n () w = true →
+      v n () w = true) (n : ℕ) :
+      Game.succProbability (collisionGameFor setup (sequenceFunctionWord H) v adv n) = 1 := by
+    have hc : isCollisionFor (sequenceFunctionWord H) v n () (encSequenceInput q₁)
+        (encSequenceInput q₂) = true := by
+      have h0 := (isCollisionFor_eq_true_iff ..).mp (hcol n)
+      exact (isCollisionFor_eq_true_iff ..).mpr ⟨hv n _ h0.1, hv n _ h0.2.1, h0.2.2⟩
+    simp only [collisionGameFor, Game.withSetup, collisionExperiment, setup, adv,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hc, Game.succProbability,
+      PMF.pure_apply_self, ENNReal.toNNReal_one]
+  have hprobHash := hprob fun _ _ h => h
+  have hprobUnd : Game.succProbability (underlyingCollisionGame setup H
+      (sequenceToUnderlyingCollisionFinder H adv) 0) = 1 :=
     le_antisymm (Game.succProbability_le_one _) ((hprobHash 0).symm.le.trans
-      (succProbability_sequenceHashCollisionGame_le (fun _ => PMF.pure ())
-        (fun _ => witnessInnerHash) (fun _ _ => List.length_replicate) (fun _ => by decide) adv 0))
-  exact ⟨hprobSeq, hprobHash 0, hprobHM, hprobUnd,
-    not_collisionResistantForOn_of_le_succProbability one_ne_zero adv
-      (by realize_ppt) fun n => (hprobHash n).symm.le⟩
+      (succProbability_sequenceHashCollisionGame_le setup H (fun _ _ => List.length_replicate)
+        (fun _ => by decide) adv 0))
+  exact ⟨hprob (fun _ _ => validSequenceWord_of_hash) 0, hprobHash 0,
+    hprob (fun _ _ h => by simp [validSequenceHashMACWord, h]) 0, hprobUnd,
+    not_collisionResistantForOn_of_le_succProbability one_ne_zero adv (by realize_ppt)
+      fun n => (hprobHash n).symm.le⟩
 
 private example :
     let key32 : List Byte := List.replicate 32 7
@@ -751,9 +730,8 @@ private example :
     let outerF : Unit → List Byte → BitString 4 := fun _ _ => out₀
     let forger₀ : FunctionOracleComp Unit (List Bool × List Bool) :=
       pure (m₀, encBitString 4 out₀)
-    let dist₁ : FunctionOracleComp Unit Bool := do
-      let r ← ProbOracleComp.query ((), m₀)
-      return decide (r = encBitString 4 out₀)
+    let dist₁ : FunctionOracleComp Unit Bool :=
+      ProbOracleComp.query ((), m₀) >>= fun r => pure (decide (r = encBitString 4 out₀))
     validSequenceMACBodyWord witnessInnerHash (List.replicate 31 7) m₀ = false ∧
       Game.succProbability (ProbComp.eval
         (sequenceMACEufCmaGame witnessInnerHash key32 outerF (encBitString 4) forger₀)) = 1 ∧
@@ -769,47 +747,12 @@ private example :
   obtain ⟨b₀, hb₀⟩ := Option.isSome_iff_exists.mp hvalid
   have htag : ∀ k : Unit, ((partialDecCustomItems.decode m₀).bind
       (sequenceMACOuterBody witnessInnerHash key32)).map (outerF k) = some out₀ := fun _ => by
-    rw [hb₀]; rfl
-  have hforger : Game.succProbability (ProbComp.eval
-      (sequenceMACEufCmaGame witnessInnerHash key32 outerF (encBitString 4) forger₀)) = 1 := by
-    simp only [sequenceMACEufCmaGame, wordMacEufCmaGame, wordMacTagWord, forger₀,
-      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
-      ProbOracleComp.runWith_pure, PMF.pure_bind, hvalid, htag,
-      List.contains_nil, Bool.not_false, Bool.true_and, beq_self_eq_true, PMF.bind_const,
-      Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
-  have hreal : ProbComp.eval (sequenceMACPRFRealGame witnessInnerHash key32 outerF
-      (encBitString 4) dist₁) = PMF.pure true := by
-    simp only [sequenceMACPRFRealGame, wordPRFRealGame, dist₁, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbOracleComp.eval_run, OracleComp.interpret_bind,
-      ProbOracleComp.interpret_query, OracleComp.interpret_pure, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, htag, decide_true, PMF.pure_bind, PMF.bind_const]
-  have hideal : Game.succProbability (ProbComp.eval
-      (sequenceMACPRFIdealGame witnessInnerHash key32 (encBitString 4) dist₁)) =
-      (1 : ℝ≥0) / 16 := by
-    have hcard : Fintype.card (BitString 4) = 16 := by simp [Fintype.card_pi]
-    have hpmf : (ProbComp.eval (sequenceMACPRFIdealGame witnessInnerHash key32
-        (encBitString 4) dist₁)) true = (16 : ENNReal)⁻¹ := by
-      simp only [sequenceMACPRFIdealGame, wordPRFIdealGame, dist₁, ProbComp.eval_map,
-        ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, cachedSamplerOracle, hvalid, ↓reduceIte,
-        memoize, List.lookup_nil, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-        PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def,
-        (encBitString 4).injective.eq_iff]
-      exact (PMF.bind_pure_decide_eq_apply_true' (PMF.uniformOfFintype (BitString 4)) out₀).trans
-        (by rw [PMF.uniformOfFintype_apply, hcard]; norm_num)
-    rw [Game.succProbability, hpmf, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
-  have hadv : sequenceMACPRFAdvantage witnessInnerHash key32 outerF (encBitString 4) dist₁ =
-      (15 : ℝ≥0) / 16 := by
-    rw [sequenceMACPRFAdvantage, wordPRFAdvantage, hreal, Game.advantage_pure_true_left]
-    have hsum := Game.succProbability_add_failProbability
-      (ProbComp.eval (sequenceMACPRFIdealGame witnessInnerHash key32 (encBitString 4) dist₁))
-    rw [hideal] at hsum
-    have hreal_eq : (Game.failProbability (ProbComp.eval
-        (sequenceMACPRFIdealGame witnessInnerHash key32 (encBitString 4) dist₁)) : ℝ) =
-        ((15 : ℝ≥0) / 16 : ℝ≥0) := by
-      have h' := congrArg (fun x : ℝ≥0 => (x : ℝ)) hsum
-      push_cast at h' ⊢; linarith
-    exact NNReal.coe_injective hreal_eq
-  exact ⟨hshort, hforger, hadv⟩
+    rw [hb₀]
+    rfl
+  refine ⟨hshort, succProbability_wordMacEufCmaGame_const hvalid htag, ?_⟩
+  rw [sequenceMACPRFAdvantage, wordPRFAdvantage_const_query hvalid htag]
+  have hcard : Fintype.card (BitString 4) = 16 := by simp [Fintype.card_pi]
+  rw [hcard]
+  exact tsub_eq_of_eq_add (by norm_num)
 
 end Cslib.Crypto.Protocols.Hash.SequenceHash

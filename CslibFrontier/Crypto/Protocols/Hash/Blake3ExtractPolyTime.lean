@@ -105,67 +105,38 @@ section ExtractFold
 
 variable {CV Block : Type} [DecidableEq CV] [DecidableEq Block]
 
+private def extractHeadChunkCol (c : CompressInput CV Block → CV) (key₁ key₂ : CV) (idx : ℕ)
+    (mode : Mode) (isRoot : Bool) (cs₁ cs₂ : List (Chunk Block)) :
+    Option (CompressInput CV Block × CompressInput CV Block) :=
+  match cs₁.head?, cs₂.head? with
+  | some c₁, some c₂ => some (extractChunkCollision c key₁ key₂ idx mode isRoot c₁ c₂)
+  | _, _ => none
+
 private def extractStep (c : CompressInput CV Block → CV) (p : CV → CV → Block)
     (key₁ key₂ : CV) (mode : Mode) (st : ExtractState CV Block) (_ : Unit) :
     ExtractState CV Block :=
   match st.found with
   | some res => ⟨0, false, [], [], some res⟩
   | none =>
-    match st.chunks₁.head?, st.chunks₂.head? with
-    | some c₁, some c₂ =>
-      if st.chunks₁.length = 1 ∧ st.chunks₂.length = 1 then
-        ⟨0, false, [], [], some (extractChunkCollision c key₁ key₂ st.base mode st.isRoot c₁ c₂)⟩
-      else
-        match subtreeOutputOpt c p key₁ mode st.base st.chunks₁,
-          subtreeOutputOpt c p key₂ mode st.base st.chunks₂ with
-        | some o₁, some o₂ =>
-          let in₁ := if st.isRoot then o₁.toRootInput 0 else o₁.toInput
-          let in₂ := if st.isRoot then o₂.toRootInput 0 else o₂.toInput
-          if st.chunks₁.length = 1 ∨ st.chunks₂.length = 1 ∨ in₁ ≠ in₂ then
-            ⟨0, false, [], [], some (in₁, in₂)⟩
-          else
-            let k₁ := largestPowerOfTwoLt st.chunks₁.length
-            let k₂ := largestPowerOfTwoLt st.chunks₂.length
-            let (l₁, l₂) := (st.chunks₁.take k₁, st.chunks₂.take k₂)
-            if l₁ ≠ l₂ then ⟨st.base, false, l₁, l₂, none⟩
-            else ⟨st.base + k₁, false, st.chunks₁.drop k₁, st.chunks₂.drop k₂, none⟩
-        | _, _ => ⟨0, false, [], [], none⟩
-    | _, _ => ⟨0, false, [], [], none⟩
-
-private theorem extractStep_eq_of_some (c : CompressInput CV Block → CV) (p : CV → CV → Block)
-    (k₁ k₂ : CV) (m : Mode) (st : ExtractState CV Block)
-    (res : CompressInput CV Block × CompressInput CV Block)
-    (h : (extractStep c p k₁ k₂ m st ()).found = some res) :
-    extractStep c p k₁ k₂ m st () = ⟨0, false, [], [], some res⟩ := by
-  dsimp only [extractStep] at h ⊢
-  cases hf : st.found with
-  | some r => simp only [hf] at h ⊢; cases h; rfl
-  | none =>
-    simp only [hf] at h ⊢
-    cases h1 : st.chunks₁.head? with
-    | none => simp [h1] at h
-    | some c₁ =>
-      cases h2 : st.chunks₂.head? with
-      | none => simp [h1, h2] at h
-      | some c₂ =>
-        simp only [h1, h2] at h ⊢
-        by_cases hlen : st.chunks₁.length = 1 ∧ st.chunks₂.length = 1
-        · simp only [hlen] at h ⊢
-          cases h
-          rfl
-        · simp only [hlen, ↓reduceIte] at h ⊢
-          cases ho₁ : subtreeOutputOpt c p k₁ m st.base st.chunks₁ with
-          | none => simp [ho₁] at h
-          | some o₁ =>
-            cases ho₂ : subtreeOutputOpt c p k₂ m st.base st.chunks₂ with
-            | none => simp [ho₁, ho₂] at h
-            | some o₂ =>
-              simp only [ho₁, ho₂] at h ⊢
-              by_cases hc : st.chunks₁.length = 1 ∨ st.chunks₂.length = 1 ∨
-                  (if st.isRoot then o₁.toRootInput 0 else o₁.toInput) ≠
-                    (if st.isRoot then o₂.toRootInput 0 else o₂.toInput)
-              · simp only [hc, ↓reduceIte] at h ⊢; cases h; rfl
-              · simp only [hc, ↓reduceIte] at h; split_ifs at h
+    if st.chunks₁.isEmpty ∨ st.chunks₂.isEmpty then ⟨0, false, [], [], none⟩
+    else if st.chunks₁.length = 1 ∧ st.chunks₂.length = 1 then
+      ⟨0, false, [], [],
+        extractHeadChunkCol c key₁ key₂ st.base mode st.isRoot st.chunks₁ st.chunks₂⟩
+    else
+      match subtreeOutputOpt c p key₁ mode st.base st.chunks₁,
+        subtreeOutputOpt c p key₂ mode st.base st.chunks₂ with
+      | some o₁, some o₂ =>
+        let in₁ := if st.isRoot then o₁.toRootInput 0 else o₁.toInput
+        let in₂ := if st.isRoot then o₂.toRootInput 0 else o₂.toInput
+        if st.chunks₁.length = 1 ∨ st.chunks₂.length = 1 ∨ in₁ ≠ in₂ then
+          ⟨0, false, [], [], some (in₁, in₂)⟩
+        else
+          let k₁ := largestPowerOfTwoLt st.chunks₁.length
+          let k₂ := largestPowerOfTwoLt st.chunks₂.length
+          let (l₁, l₂) := (st.chunks₁.take k₁, st.chunks₂.take k₂)
+          if l₁ ≠ l₂ then ⟨st.base, false, l₁, l₂, none⟩
+          else ⟨st.base + k₁, false, st.chunks₁.drop k₁, st.chunks₂.drop k₂, none⟩
+      | _, _ => ⟨0, false, [], [], none⟩
 
 private theorem extractStep_done (c : CompressInput CV Block → CV) (p : CV → CV → Block)
     (k₁ k₂ : CV) (m : Mode) (res : CompressInput CV Block × CompressInput CV Block) :
@@ -188,32 +159,33 @@ private theorem extractSubtreeCollisionFuel_eq_foldl (c : CompressInput CV Block
     match cs₁, h₁, cs₂, h₂ with
     | [], h, _, _ | _, _, [], h => exact absurd rfl h
     | [c₁], _, [c₂], _ =>
-      simpa only [List.replicate_succ, List.foldl_cons, extractStep, List.head?_cons,
-        List.length_singleton, and_self, ↓reduceIte, extractSubtreeCollisionFuel]
+      simpa only [List.replicate_succ, List.foldl_cons, extractStep, extractHeadChunkCol,
+        List.isEmpty_cons, Bool.false_eq_true, or_self, List.head?_cons, List.length_singleton,
+        and_self, ↓reduceIte, extractSubtreeCollisionFuel]
         using extractStep_done c p k₁ k₂ m _ fuel
     | [c₁], _, c₂₁ :: c₂₂ :: r₂, _ =>
       have hne2 : (c₂₁ :: c₂₂ :: r₂).length ≠ 1 := by simp
       cases isRoot <;>
-        simpa only [List.replicate_succ, List.foldl_cons, extractStep, List.head?_cons,
-          subtreeOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceDIte,
-          List.length_singleton, hne2, and_false, true_or, ↓reduceIte, Bool.false_eq_true,
+        simpa only [List.replicate_succ, List.foldl_cons, extractStep, List.isEmpty_cons,
+          Bool.false_eq_true, or_self, subtreeOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true,
+          ↓reduceDIte, List.length_singleton, hne2, and_false, true_or, ↓reduceIte,
           extractSubtreeCollisionFuel, subtreeOutput_singleton]
           using extractStep_done c p k₁ k₂ m _ fuel
     | c₁₁ :: c₁₂ :: r₁, _, [c₂], _ =>
       have hne1 : (c₁₁ :: c₁₂ :: r₁).length ≠ 1 := by simp
       cases isRoot <;>
-        simpa only [List.replicate_succ, List.foldl_cons, extractStep, List.head?_cons,
-          subtreeOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceDIte,
-          List.length_singleton, hne1, false_and, or_true, true_or, ↓reduceIte, Bool.false_eq_true,
+        simpa only [List.replicate_succ, List.foldl_cons, extractStep, List.isEmpty_cons,
+          Bool.false_eq_true, or_self, subtreeOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true,
+          ↓reduceDIte, List.length_singleton, hne1, false_and, or_true, true_or, ↓reduceIte,
           extractSubtreeCollisionFuel, subtreeOutput_singleton]
           using extractStep_done c p k₁ k₂ m _ fuel
     | c₁₁ :: c₁₂ :: r₁, _, c₂₁ :: c₂₂ :: r₂, _ =>
       have hne1 : (c₁₁ :: c₁₂ :: r₁).length ≠ 1 := by simp
       have hne2 : (c₂₁ :: c₂₂ :: r₂).length ≠ 1 := by simp
       cases isRoot <;>
-        simp only [List.replicate_succ, List.foldl_cons, extractStep, List.head?_cons,
-          subtreeOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceDIte, hne1, hne2,
-          and_self, false_or, Bool.false_eq_true, ↓reduceIte, extractSubtreeCollisionFuel] <;>
+        simp only [List.replicate_succ, List.foldl_cons, extractStep, List.isEmpty_cons,
+          Bool.false_eq_true, or_self, subtreeOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true,
+          ↓reduceDIte, hne1, hne2, and_self, false_or, ↓reduceIte, extractSubtreeCollisionFuel] <;>
         split_ifs
       · exact extractSubtreeCollisionFuel_eq_foldl c p k₁ k₂ m fuel _ false _ _ _ _ _
       · exact extractSubtreeCollisionFuel_eq_foldl c p k₁ k₂ m fuel base false _ _ _ _ _
@@ -222,59 +194,62 @@ private theorem extractSubtreeCollisionFuel_eq_foldl (c : CompressInput CV Block
       · exact extractSubtreeCollisionFuel_eq_foldl c p k₁ k₂ m fuel base false _ _ _ _ _
       · exact extractStep_done c p k₁ k₂ m _ fuel
 
-private theorem extractStep_inv_none {encBlock : Block ↪ List Bool}
+omit [DecidableEq Block] in
+private theorem encChunks_take_drop_le {encBlock : Block ↪ List Bool}
+    (l : List (Chunk Block)) (k : ℕ) :
+    (encChunks encBlock (l.take k)).length ≤ (encChunks encBlock l).length ∧
+    (encChunks encBlock (l.drop k)).length ≤ (encChunks encBlock l).length := by
+  have : (encChunks encBlock l).length =
+      (encChunks encBlock (l.take k)).length + (encChunks encBlock (l.drop k)).length := by
+    rw [← List.length_append, ← encList_append, List.take_append_drop]
+  omega
+
+private theorem extractStep_spec {encBlock : Block ↪ List Bool}
     (c : CompressInput CV Block → CV) (p : CV → CV → Block) (k₁ k₂ : CV) (m : Mode)
     (cs₁₀ cs₂₀ : List (Chunk Block)) (st : ExtractState CV Block)
     (hnone : st.found = none) (hb : st.base + st.chunks₁.length ≤ cs₁₀.length)
     (h1 : (encChunks encBlock st.chunks₁).length ≤ (encChunks encBlock cs₁₀).length)
-    (h2 : (encChunks encBlock st.chunks₂).length ≤ (encChunks encBlock cs₂₀).length)
-    (hnext : (extractStep c p k₁ k₂ m st ()).found = none) :
+    (h2 : (encChunks encBlock st.chunks₂).length ≤ (encChunks encBlock cs₂₀).length) :
     let st' := extractStep c p k₁ k₂ m st ()
-    st'.base + st'.chunks₁.length ≤ cs₁₀.length ∧
+    (∀ res, st'.found = some res → st' = ⟨0, false, [], [], some res⟩) ∧
+    (st'.found = none →
+      st'.base + st'.chunks₁.length ≤ cs₁₀.length ∧
       (encChunks encBlock st'.chunks₁).length ≤ (encChunks encBlock cs₁₀).length ∧
-      (encChunks encBlock st'.chunks₂).length ≤ (encChunks encBlock cs₂₀).length := by
-  have hsub (l : List (Chunk Block)) (k : ℕ) :
-      (encChunks encBlock (l.take k)).length ≤ (encChunks encBlock l).length ∧
-      (encChunks encBlock (l.drop k)).length ≤ (encChunks encBlock l).length := by
-    have hlen : (encChunks encBlock l).length =
-        (encChunks encBlock (l.take k)).length + (encChunks encBlock (l.drop k)).length := by
-      conv_lhs => rw [← List.take_append_drop k l]
-      simp only [encChunks, encList_append, List.length_append]
-    omega
-  dsimp only [extractStep] at hnext ⊢
-  simp only [hnone] at hnext ⊢
-  cases hhd1 : st.chunks₁.head? with
-  | none => simp
-  | some c₁ =>
-    cases hhd2 : st.chunks₂.head? with
-    | none => simp
-    | some c₂ =>
-      simp only [hhd1, hhd2] at hnext ⊢
-      by_cases hlen : st.chunks₁.length = 1 ∧ st.chunks₂.length = 1
-      · simp [hlen] at hnext
-      · simp only [hlen, ↓reduceIte] at hnext ⊢
-        cases ho₁ : subtreeOutputOpt c p k₁ m st.base st.chunks₁ with
-        | none => simp
-        | some o₁ =>
-          cases ho₂ : subtreeOutputOpt c p k₂ m st.base st.chunks₂ with
-          | none => simp
-          | some o₂ =>
-            simp only [ho₁, ho₂] at hnext ⊢
-            by_cases hc : st.chunks₁.length = 1 ∨ st.chunks₂.length = 1 ∨
-                (if st.isRoot then o₁.toRootInput 0 else o₁.toInput) ≠
-                  (if st.isRoot then o₂.toRootInput 0 else o₂.toInput)
-            · simp [hc] at hnext
-            · simp only [hc, ↓reduceIte] at hnext ⊢
-              have hpos : 1 ≤ st.chunks₁.length := by
-                cases hcs : st.chunks₁ <;> simp [hcs] at hhd1 ⊢
-              split_ifs
-              · have htk1 := hsub st.chunks₁ (largestPowerOfTwoLt st.chunks₁.length)
-                have htk2 := hsub st.chunks₂ (largestPowerOfTwoLt st.chunks₂.length)
-                exact ⟨by simp only [List.length_take]; omega, htk1.1.trans h1, htk2.1.trans h2⟩
-              · have hdp1 := hsub st.chunks₁ (largestPowerOfTwoLt st.chunks₁.length)
-                have hdp2 := hsub st.chunks₂ (largestPowerOfTwoLt st.chunks₂.length)
-                have hlt := largestPowerOfTwoLt_lt hpos
-                exact ⟨by simp only [List.length_drop]; omega, hdp1.2.trans h1, hdp2.2.trans h2⟩
+      (encChunks encBlock st'.chunks₂).length ≤ (encChunks encBlock cs₂₀).length) := by
+  dsimp only [extractStep]
+  rw [hnone]
+  dsimp only
+  by_cases hemp : st.chunks₁.isEmpty ∨ st.chunks₂.isEmpty
+  · simp only [eq_true hemp, ↓reduceIte, encChunks]
+    simp
+  · simp only [eq_false hemp, ↓reduceIte]
+    by_cases hlen : st.chunks₁.length = 1 ∧ st.chunks₂.length = 1
+    · simp only [eq_true hlen, ↓reduceIte]
+      exact ⟨fun _ h => congrArg (ExtractState.mk 0 false [] []) h, fun _ => by simp [encChunks]⟩
+    · simp only [eq_false hlen, ↓reduceIte]
+      cases subtreeOutputOpt c p k₁ m st.base st.chunks₁ with
+      | none => simp [encChunks]
+      | some o₁ =>
+        cases subtreeOutputOpt c p k₂ m st.base st.chunks₂ with
+        | none => simp [encChunks]
+        | some o₂ =>
+          dsimp only
+          by_cases hc : st.chunks₁.length = 1 ∨ st.chunks₂.length = 1 ∨
+              (if st.isRoot then o₁.toRootInput 0 else o₁.toInput) ≠
+                (if st.isRoot then o₂.toRootInput 0 else o₂.toInput)
+          · simp only [eq_true hc, ↓reduceIte]
+            exact ⟨fun _ h => congrArg (ExtractState.mk 0 false [] []) h, fun h => nomatch h⟩
+          · simp only [eq_false hc, ↓reduceIte]
+            by_cases htk : st.chunks₁.take (largestPowerOfTwoLt st.chunks₁.length) ≠
+                st.chunks₂.take (largestPowerOfTwoLt st.chunks₂.length)
+            · simp only [eq_true htk, ↓reduceIte]
+              exact ⟨(fun _ h => nomatch h), fun _ => ⟨by simp only [List.length_take]; omega,
+                (encChunks_take_drop_le _ _).1.trans h1, (encChunks_take_drop_le _ _).1.trans h2⟩⟩
+            · simp only [eq_false htk, ↓reduceIte]
+              have hlt := largestPowerOfTwoLt_lt
+                (by cases hcs : st.chunks₁ <;> simp [hcs] at hemp ⊢ : 1 ≤ st.chunks₁.length)
+              exact ⟨(fun _ h => nomatch h), fun _ => ⟨by simp only [List.length_drop]; omega,
+                (encChunks_take_drop_le _ _).2.trans h1, (encChunks_take_drop_le _ _).2.trans h2⟩⟩
 
 end ExtractFold
 
@@ -300,33 +275,68 @@ private theorem computableInPolyTime_extractChunkCollision :
       (encChunkColReq Param CV Block encParam encCV encBlock)
       (encProd (encCompressInput CV Block encCV encBlock)
         (encCompressInput CV Block encCV encBlock)) := by
-  let co (r : ChunkEvalReq Param CV Block) :=
-    chunkOutput (compress r.param) r.key r.idx r.mode r.chunk
-  let ct (r : ChunkTraceReq Param CV Block) :=
-    chunkTrace (compress r.param) r.key r.idx r.mode r.isRoot r.chunk
-  have _ : ComputableInPolyTime (fun f : BitVec 32 => f ||| flagRoot) encBitVec32 encBitVec32 :=
-    of_finite _
-  have _ : ComputableInPolyTime co (encChunkEvalReq Param CV Block encParam encCV encBlock)
-      (encOutput CV Block encCV encBlock) :=
-    computableInPolyTime_chunkOutput hCompress hCVBound hCVLen
-  have _ : ComputableInPolyTime ct (encChunkTraceReq Param CV Block encParam encCV encBlock)
-      (encList (encCompressInput CV Block encCV encBlock)) :=
-    computableInPolyTime_chunkTrace hCompress hCVBound hCVLen
-  change ComputableInPolyTime
-    (fun r : ChunkColReq Param CV Block =>
-      let t₁ := ct ⟨r.param, r.key₁, r.idx, r.mode, r.isRoot, r.c₁⟩
-      let t₂ := ct ⟨r.param, r.key₂, r.idx, r.mode, r.isRoot, r.c₂⟩
-      match (t₁.zip t₂).find? (fun p => decide (p.1 ≠ p.2)) with
-      | some p => p
-      | none =>
-        let o₁ := co ⟨r.param, r.key₁, r.idx, r.mode, r.c₁⟩
-        let o₂ := co ⟨r.param, r.key₂, r.idx, r.mode, r.c₂⟩
-        if r.isRoot then (o₁.toRootInput 0, o₂.toRootInput 0) else (o₁.toInput, o₂.toInput)) _ _
-  unfold Output.toRootInput Output.toInput
+  let encIn := encChunkColReq Param CV Block encParam encCV encBlock
+  have hco := computableInPolyTime_chunkOutput hCompress hCVBound hCVLen
+  have hct := computableInPolyTime_chunkTrace hCompress hCVBound hCVLen
+  have _ : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      chunkOutput (compress r.param) r.key₁ r.idx r.mode r.c₁) encIn _ :=
+    hco.comp (by polytime : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      (⟨r.param, r.key₁, r.idx, r.mode, r.c₁⟩ : ChunkEvalReq Param CV Block)) encIn _)
+  have _ : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      chunkOutput (compress r.param) r.key₂ r.idx r.mode r.c₂) encIn _ :=
+    hco.comp (by polytime : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      (⟨r.param, r.key₂, r.idx, r.mode, r.c₂⟩ : ChunkEvalReq Param CV Block)) encIn _)
+  have _ : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      chunkTrace (compress r.param) r.key₁ r.idx r.mode r.isRoot r.c₁) encIn _ :=
+    hct.comp (by polytime : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      (⟨r.param, r.key₁, r.idx, r.mode, r.isRoot, r.c₁⟩ : ChunkTraceReq Param CV Block)) encIn _)
+  have _ : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      chunkTrace (compress r.param) r.key₂ r.idx r.mode r.isRoot r.c₂) encIn _ :=
+    hct.comp (by polytime : ComputableInPolyTime (fun r : ChunkColReq Param CV Block =>
+      (⟨r.param, r.key₂, r.idx, r.mode, r.isRoot, r.c₂⟩ : ChunkTraceReq Param CV Block)) encIn _)
+  unfold extractChunkCollision Output.toRootInput Output.toInput
+  option_match_to_elim
+  polytime
+
+private theorem computableInPolyTime_extractHeadChunkCol :
+    ComputableInPolyTime
+      (fun q : (ExtractPar Param CV × ExtractState CV Block) × Unit =>
+        extractHeadChunkCol (compress q.1.1.param) q.1.1.key₁ q.1.1.key₂ q.1.2.base q.1.1.mode
+          q.1.2.isRoot q.1.2.chunks₁ q.1.2.chunks₂)
+      (encProd (encProd (encExtractPar Param CV encParam encCV)
+        (encExtractState CV Block encCV encBlock)) encUnit)
+      (encSilentOption (encProd (encCompressInput CV Block encCV encBlock)
+        (encCompressInput CV Block encCV encBlock))) := by
+  let cc (r : ChunkColReq Param CV Block) :=
+    extractChunkCollision (compress r.param) r.key₁ r.key₂ r.idx r.mode r.isRoot r.c₁ r.c₂
+  have _ : ComputableInPolyTime (List.head? (α := Chunk Block)) (encChunks encBlock)
+      (encSilentOption (encChunk Block encBlock)) := head? _
+  have _ : ComputableInPolyTime cc _ _ :=
+    computableInPolyTime_extractChunkCollision hCompress hCVBound hCVLen
+  change ComputableInPolyTime (fun q : (ExtractPar Param CV × ExtractState CV Block) × Unit =>
+    match q.1.2.chunks₁.head?, q.1.2.chunks₂.head? with
+    | some c₁, some c₂ => some (cc ⟨q.1.1.param, q.1.1.key₁, q.1.1.key₂, q.1.2.base, q.1.1.mode,
+        q.1.2.isRoot, c₁, c₂⟩)
+    | _, _ => none) _ _
   option_match_to_elim
   polytime
 
 include hPair
+
+omit [DecidableEq CV] [DecidableEq Block] in
+private theorem subtreeOutputOpt_comp {α : Type} (encIn : α ↪ List Bool)
+    {fP : α → Param} {fK : α → CV} {fM : α → Mode} {fB : α → ℕ} {fC : α → List (Chunk Block)}
+    (hP : ComputableInPolyTime fP encIn encParam := by polytime)
+    (hK : ComputableInPolyTime fK encIn encCV := by polytime)
+    (hM : ComputableInPolyTime fM encIn encMode := by polytime)
+    (hB : ComputableInPolyTime fB encIn encUnary := by polytime)
+    (hC : ComputableInPolyTime fC encIn (encChunks encBlock) := by polytime) :
+    ComputableInPolyTime
+      (fun a => subtreeOutputOpt (compress (fP a)) (pairCV (fP a)) (fK a) (fM a) (fB a) (fC a))
+      encIn (encSilentOption (encOutput CV Block encCV encBlock)) :=
+  (computableInPolyTime_subtreeOutputOpt hCompress hPair hCVBound hCVLen).comp
+    (by polytime : ComputableInPolyTime
+      (fun a => (⟨fP a, fK a, fM a, fB a, fC a⟩ : SubtreeEvalReq Param CV Block)) encIn _)
 
 private theorem computableInPolyTime_extractStep :
     ComputableInPolyTime
@@ -336,48 +346,17 @@ private theorem computableInPolyTime_extractStep :
       (encProd (encProd (encExtractPar Param CV encParam encCV)
         (encExtractState CV Block encCV encBlock)) encUnit)
       (encExtractState CV Block encCV encBlock) := by
-  let sub (r : SubtreeEvalReq Param CV Block) :=
-    subtreeOutputOpt (compress r.param) (pairCV r.param) r.key r.mode r.base r.chunks
-  let cc (r : ChunkColReq Param CV Block) :=
-    extractChunkCollision (compress r.param) r.key₁ r.key₂ r.idx r.mode r.isRoot r.c₁ r.c₂
-  have _ : ComputableInPolyTime (fun f : BitVec 32 => f ||| flagRoot) encBitVec32 encBitVec32 :=
-    of_finite _
-  have _ : ComputableInPolyTime (List.head? (α := Chunk Block)) (encChunks encBlock)
-      (encSilentOption (encChunk Block encBlock)) := head? _
+  let encQ := encProd (encProd (encExtractPar Param CV encParam encCV)
+    (encExtractState CV Block encCV encBlock)) encUnit
   have _ := computableInPolyTime_largestPowerOfTwoLt
-  have _ : ComputableInPolyTime sub (encSubtreeEvalReq Param CV Block encParam encCV encBlock)
-      (encSilentOption (encOutput CV Block encCV encBlock)) :=
-    computableInPolyTime_subtreeOutputOpt hCompress hPair hCVBound hCVLen
-  have _ : ComputableInPolyTime cc (encChunkColReq Param CV Block encParam encCV encBlock)
-      (encProd (encCompressInput CV Block encCV encBlock)
-        (encCompressInput CV Block encCV encBlock)) :=
-    computableInPolyTime_extractChunkCollision hCompress hCVBound hCVLen
-  change ComputableInPolyTime (fun q : (ExtractPar Param CV × ExtractState CV Block) × Unit =>
-    match q.1.2.found with
-    | some res => (⟨0, false, [], [], some res⟩ : ExtractState CV Block)
-    | none =>
-      match q.1.2.chunks₁.head?, q.1.2.chunks₂.head? with
-      | some c₁, some c₂ =>
-        if q.1.2.chunks₁.length = 1 ∧ q.1.2.chunks₂.length = 1 then
-          ⟨0, false, [], [], some (cc ⟨q.1.1.param, q.1.1.key₁, q.1.1.key₂, q.1.2.base,
-            q.1.1.mode, q.1.2.isRoot, c₁, c₂⟩)⟩
-        else
-          match sub ⟨q.1.1.param, q.1.1.key₁, q.1.1.mode, q.1.2.base, q.1.2.chunks₁⟩,
-            sub ⟨q.1.1.param, q.1.1.key₂, q.1.1.mode, q.1.2.base, q.1.2.chunks₂⟩ with
-          | some o₁, some o₂ =>
-            let in₁ := if q.1.2.isRoot then o₁.toRootInput 0 else o₁.toInput
-            let in₂ := if q.1.2.isRoot then o₂.toRootInput 0 else o₂.toInput
-            if q.1.2.chunks₁.length = 1 ∨ q.1.2.chunks₂.length = 1 ∨ in₁ ≠ in₂ then
-              ⟨0, false, [], [], some (in₁, in₂)⟩
-            else
-              let k₁ := largestPowerOfTwoLt q.1.2.chunks₁.length
-              let k₂ := largestPowerOfTwoLt q.1.2.chunks₂.length
-              let (l₁, l₂) := (q.1.2.chunks₁.take k₁, q.1.2.chunks₂.take k₂)
-              if l₁ ≠ l₂ then ⟨q.1.2.base, false, l₁, l₂, none⟩
-              else ⟨q.1.2.base + k₁, false, q.1.2.chunks₁.drop k₁, q.1.2.chunks₂.drop k₂, none⟩
-          | _, _ => ⟨0, false, [], [], none⟩
-      | _, _ => ⟨0, false, [], [], none⟩) _ _
-  unfold Output.toRootInput Output.toInput
+  have _ := computableInPolyTime_extractHeadChunkCol hCompress hCVBound hCVLen
+  have _ := subtreeOutputOpt_comp hCompress hPair hCVBound hCVLen encQ
+    (fP := (·.1.1.param)) (fK := (·.1.1.key₁)) (fM := (·.1.1.mode))
+    (fB := (·.1.2.base)) (fC := (·.1.2.chunks₁))
+  have _ := subtreeOutputOpt_comp hCompress hPair hCVBound hCVLen encQ
+    (fP := (·.1.1.param)) (fK := (·.1.1.key₂)) (fM := (·.1.1.mode))
+    (fB := (·.1.2.base)) (fC := (·.1.2.chunks₂))
+  unfold extractStep Output.toRootInput Output.toInput
   option_match_to_elim
   polytime
 
@@ -414,60 +393,51 @@ private theorem extractSubtree_fold_poly :
       (encExtractState CV Block encCV encBlock) := by
   let encIn := encSubtreeColReq Param CV Block encParam encCV encBlock
   let encSt := encExtractState CV Block encCV encBlock
+  let encArg := encProd (encProd (encExtractPar Param CV encParam encCV) encSt) encUnit
   have hstep := computableInPolyTime_extractStep hCompress hPair hCVBound hCVLen
   obtain ⟨cS, dS, hSpoly⟩ := hstep.polyBounded_length.exists_le
   let baseB (r : SubtreeColReq Param CV Block) : ℕ := 6 * (encIn r).length + 12
   let stepB (r : SubtreeColReq Param CV Block) : ℕ :=
     cS * (8 * (encIn r).length + 2 * baseB r + 24) ^ dS + baseB r + 8
+  have baseLen := @extractSubtree_base_len Param CV Block encParam encCV encBlock
   exact foldlWith_inv (encA := encUnit) (encL := encList encUnit)
-    (step := fun (par : ExtractPar Param CV) st (_ : Unit) =>
+    (step := fun (par : ExtractPar Param CV) st _ =>
       extractStep (compress par.param) (pairCV par.param) par.key₁ par.key₂ par.mode st ())
-    (par := fun r : SubtreeColReq Param CV Block =>
-      (⟨r.param, r.key₁, r.key₂, r.mode⟩ : ExtractPar Param CV))
-    (list := fun r : SubtreeColReq Param CV Block =>
-      List.replicate (r.chunks₁.length + r.chunks₂.length) ())
-    (init := fun r : SubtreeColReq Param CV Block =>
-      (⟨0, r.isRoot, r.chunks₁, r.chunks₂, none⟩ : ExtractState CV Block))
+    (par := fun r : SubtreeColReq Param CV Block => ⟨r.param, r.key₁, r.key₂, r.mode⟩)
+    (list := fun r => List.replicate (r.chunks₁.length + r.chunks₂.length) ())
+    (init := fun r => ⟨0, r.isRoot, r.chunks₁, r.chunks₂, none⟩)
     (by polytime) (by polytime) (by polytime) hstep
-    (inv := fun r st =>
-      (st.found = none ∧ st.base + st.chunks₁.length ≤ r.chunks₁.length ∧
+    (inv := fun r st => (st.found = none ∧ st.base + st.chunks₁.length ≤ r.chunks₁.length ∧
         (encChunks encBlock st.chunks₁).length ≤ (encChunks encBlock r.chunks₁).length ∧
         (encChunks encBlock st.chunks₂).length ≤ (encChunks encBlock r.chunks₂).length) ∨
       (∃ res, st = ⟨0, false, [], [], some res⟩ ∧ (encSt st).length ≤ stepB r))
     (fun _ => Or.inl ⟨rfl, by simp, le_rfl, le_rfl⟩)
     (fun r st _ _ hinv => by
       rcases hinv with ⟨hnone, hb, h1, h2⟩ | ⟨res, rfl, hlen⟩
-      · cases hnext :
-            (extractStep (compress r.param) (pairCV r.param) r.key₁ r.key₂ r.mode st ()).found with
+      · have hsp := extractStep_spec (compress r.param) (pairCV r.param) r.key₁ r.key₂ r.mode
+          r.chunks₁ r.chunks₂ st hnone hb h1 h2
+        cases hnext : (extractStep (compress r.param) (pairCV r.param) r.key₁ r.key₂ r.mode st
+            ()).found with
         | some res =>
-          have hstLen := extractSubtree_base_len (encParam := encParam) (encCV := encCV)
-            (encBlock := encBlock) r st hnone hb h1 h2
-          have hparLen : (encExtractPar Param CV encParam encCV
-              ⟨r.param, r.key₁, r.key₂, r.mode⟩).length ≤ 2 * (encIn r).length + 4 := by
-            enc_len [encIn, encExtractPar_apply, encExtractParFields, encSubtreeColReq_apply,
-              encSubtreeColReqFields]
-          have hargLen : (encProd (encProd (encExtractPar Param CV encParam encCV) encSt) encUnit
-              ((⟨r.param, r.key₁, r.key₂, r.mode⟩, st), ())).length ≤
-              8 * (encIn r).length + 2 * baseB r + 23 := by
-            rw [length_encProd, length_encProd, encUnit_apply, List.length_nil]
-            dsimp only [baseB, encSt, encIn] at hstLen hparLen ⊢; omega
-          have hpow := Nat.mul_le_mul_left cS (Nat.pow_le_pow_left (by omega :
-            (encProd (encProd (encExtractPar Param CV encParam encCV) encSt) encUnit
-              ((⟨r.param, r.key₁, r.key₂, r.mode⟩, st), ())).length + 1 ≤
-              8 * (encIn r).length + 2 * baseB r + 24) dS)
-          exact Or.inr ⟨res, extractStep_eq_of_some _ _ _ _ _ st res hnext,
-            (hSpoly ((⟨r.param, r.key₁, r.key₂, r.mode⟩, st), ())).trans
-              (hpow.trans (by dsimp only [stepB]; omega))⟩
-        | none =>
-          exact Or.inl ⟨rfl,
-            extractStep_inv_none _ _ _ _ _ r.chunks₁ r.chunks₂ st hnone hb h1 h2 hnext⟩
+          let arg : (ExtractPar Param CV × ExtractState CV Block) × Unit :=
+            ((⟨r.param, r.key₁, r.key₂, r.mode⟩, st), ())
+          have hstLen := baseLen r st hnone hb h1 h2
+          have hpar : (encExtractPar Param CV encParam encCV
+              ⟨r.param, r.key₁, r.key₂, r.mode⟩).length ≤
+              2 * (encSubtreeColReq Param CV Block encParam encCV encBlock r).length + 4 := by
+            enc_len [encExtractPar_apply, encExtractParFields,
+              encSubtreeColReq_apply, encSubtreeColReqFields]
+          have hargLen : (encArg arg).length + 1 ≤ 8 * (encIn r).length + 2 * baseB r + 24 := by
+            enc_len [encArg, encSt, encIn, baseB, arg, encUnit_apply]
+          exact Or.inr ⟨res, hsp.1 res hnext, (hSpoly arg).trans
+            ((Nat.mul_le_mul_left cS (Nat.pow_le_pow_left hargLen dS)).trans
+              (by dsimp only [stepB]; omega))⟩
+        | none => exact Or.inl ⟨rfl, hsp.2 hnext⟩
       · exact Or.inr ⟨res, rfl, hlen⟩)
-    (size := stepB) (by dsimp only [stepB, baseB]; growth_poly) fun r st hinv => by
-      rcases hinv with ⟨hnone, hb, h1, h2⟩ | ⟨_, _, hlen⟩
-      · have hbl := extractSubtree_base_len (encParam := encParam) (encCV := encCV)
-          (encBlock := encBlock) r st hnone hb h1 h2
-        dsimp only [stepB, baseB, encSt, encIn] at hbl ⊢; omega
-      · exact hlen
+    (size := stepB) (by dsimp only [stepB, baseB]; growth_poly) fun r st hinv =>
+      hinv.elim (fun ⟨hnone, hb, h1, h2⟩ =>
+        (baseLen r st hnone hb h1 h2).trans (by dsimp only [stepB, baseB, encIn]; omega))
+        fun ⟨_, _, h⟩ => h
 
 private theorem computableInPolyTime_extractSubtreeCollisionOpt :
     ComputableInPolyTime
@@ -483,23 +453,17 @@ private theorem computableInPolyTime_extractSubtreeCollisionOpt :
         ((List.replicate (r.chunks₁.length + r.chunks₂.length) ()).foldl
           (extractStep (compress r.param) (pairCV r.param) r.key₁ r.key₂ r.mode)
           ⟨0, r.isRoot, r.chunks₁, r.chunks₂, none⟩).found
-      else none)
-      (encSubtreeColReq Param CV Block encParam encCV encBlock)
-      (encSilentOption (encProd (encCompressInput CV Block encCV encBlock)
-        (encCompressInput CV Block encCV encBlock)))).of_enc_eq
-    fun ⟨d, k₁, k₂, m, r, cs₁, cs₂⟩ => by
-    dsimp only [extractSubtreeCollisionOpt]
-    by_cases h1 : cs₁ = []
-    · simp [h1]
-    · by_cases h2 : cs₂ = []
-      · simp [h1, h2]
-      · have h1' : cs₁.isEmpty = false := List.isEmpty_eq_false_iff.mpr h1
-        have h2' : cs₂.isEmpty = false := List.isEmpty_eq_false_iff.mpr h2
-        simp only [h1, h2, h1', h2', ne_eq, not_false_eq_true, ↓reduceDIte,
-          Bool.false_eq_true, and_self, ↓reduceIte]
-        exact congrArg (encSilentOption _)
-          (extractSubtreeCollisionFuel_eq_foldl (compress d) (pairCV d) k₁ k₂ m
-            (cs₁.length + cs₂.length) 0 r cs₁ h1 cs₂ h2 le_rfl).symm
+      else none) _ _).of_enc_eq fun ⟨d, k₁, k₂, m, r, cs₁, cs₂⟩ => by
+    cases cs₁ with
+    | nil => simp [extractSubtreeCollisionOpt]
+    | cons _ _ =>
+      cases cs₂ with
+      | nil => simp [extractSubtreeCollisionOpt]
+      | cons _ _ =>
+        simp only [extractSubtreeCollisionOpt, List.isEmpty_cons, Bool.false_eq_true,
+          not_false_eq_true, and_self, ne_eq, reduceCtorEq, ↓reduceDIte, ↓reduceIte]
+        exact congrArg _ (extractSubtreeCollisionFuel_eq_foldl (compress d) (pairCV d) k₁ k₂ m _
+          0 r _ (List.cons_ne_nil _ _) _ (List.cons_ne_nil _ _) le_rfl).symm
 
 private theorem computableInPolyTime_extractTreeCollisionOpt :
     ComputableInPolyTime
@@ -513,14 +477,9 @@ private theorem computableInPolyTime_extractTreeCollisionOpt :
   let es (r : SubtreeColReq Param CV Block) :=
     extractSubtreeCollisionOpt (compress r.param) (pairCV r.param) r.key₁ r.key₂ r.mode r.isRoot
       r.chunks₁ r.chunks₂
-  have _ : ComputableInPolyTime (fun f : BitVec 32 => f ||| flagRoot) encBitVec32 encBitVec32 :=
-    of_finite _
-  have _ : ComputableInPolyTime tr (encTreeEvalReq Param CV Block encParam encCV encBlock)
-      (encSilentOption (encOutput CV Block encCV encBlock)) :=
+  have _ : ComputableInPolyTime tr _ _ :=
     computableInPolyTime_treeRootOutputOpt hCompress hPair hCVBound hCVLen
-  have _ : ComputableInPolyTime es (encSubtreeColReq Param CV Block encParam encCV encBlock)
-      (encSilentOption (encProd (encCompressInput CV Block encCV encBlock)
-        (encCompressInput CV Block encCV encBlock))) :=
+  have _ : ComputableInPolyTime es _ _ :=
     computableInPolyTime_extractSubtreeCollisionOpt hCompress hPair hCVBound hCVLen
   exact (by unfold Output.toRootInput; option_match_to_elim; polytime :
     ComputableInPolyTime (fun r : TreeColReq Param CV Block =>
@@ -710,16 +669,15 @@ theorem computableInPolyTime_extractBlake3CollisionWord {Param CV Block : Type}
     ComputableInPolyTime
       (fun x : (ℕ × Param) × (List Bool × List Bool) =>
         extractBlake3CollisionWord decCV decBlock (compress x.1.2) (pairCV x.1.2) x.2.1 x.2.2)
-      (encProd (encParamWith encParam) encWordPair) encWordPair := by
+      (encProd (encProd encUnary encParam) (encProd encBits encBits))
+      (encProd encBits encBits) := by
   let et (r : TreeColReq Param CV Block) :=
     extractTreeCollisionOpt (compress r.param) (pairCV r.param) r.q₁ r.q₂
   have _ : ComputableInPolyTime (fun x : CompressInput CV Block =>
       encCompressInput CV Block encCV encBlock x)
       (encCompressInput CV Block encCV encBlock) encBits := id'.of_enc_eq fun _ => rfl
   have _ := (partialDecTreeQuery decCV decBlock).computable
-  have _ : ComputableInPolyTime et (encTreeColReq Param CV Block encParam encCV encBlock)
-      (encSilentOption (encProd (encCompressInput CV Block encCV encBlock)
-        (encCompressInput CV Block encCV encBlock))) :=
+  have _ : ComputableInPolyTime et _ _ :=
     computableInPolyTime_extractTreeCollisionOpt hCompress hPair hCVBound hCVLen
   change ComputableInPolyTime (fun x : (ℕ × Param) × (List Bool × List Bool) =>
     match (partialDecTreeQuery decCV decBlock).decode x.2.1,
@@ -730,6 +688,52 @@ theorem computableInPolyTime_extractBlake3CollisionWord {Param CV Block : Type}
           encCompressInput CV Block encCV encBlock r.2)
       | none => ([], [])
     | _, _ => ([], [])) _ _
+  option_match_to_elim
+  polytime
+
+private theorem computableInPolyTime_blake3RootInputWord_of_dec {α CV Block Q : Type}
+    {encIn : α ↪ List Bool} (encCV : CV ↪ List Bool) {encBlock : Block ↪ List Bool}
+    {encQ : Q ↪ List Bool} (pdec : PartialDecoder encQ)
+    (modeOf : Q → Mode) (chunksOf : Q → List (Chunk Block))
+    (hMode : ComputableInPolyTime modeOf encQ encMode)
+    (hChunks : ComputableInPolyTime chunksOf encQ (encChunks encBlock))
+    {compressNonRoot : α → CompressInput CV Block → CV} {pairCV : α → CV → CV → Block}
+    {keyInner : α → CV} {cvBound : α → ℕ}
+    (hCompress : ComputableInPolyTime
+      (fun p : α × CompressInput CV Block => compressNonRoot p.1 p.2)
+      (encParamCompress encIn encCV encBlock) encCV)
+    (hPair : ComputableInPolyTime (fun p : α × CV × CV => pairCV p.1 p.2.1 p.2.2)
+      (encParamPairCV encIn encCV) encBlock)
+    (hKey : ComputableInPolyTime keyInner encIn encCV)
+    (hCVBound : ComputableInPolyTime cvBound encIn encUnary)
+    (hCVLen : ∀ a inp, (encCV (compressNonRoot a inp)).length ≤ cvBound a) :
+    ComputableInPolyTime (fun p : α × List Bool =>
+      match pdec.decode p.2 with
+      | some q =>
+        match treeRootOutputOpt (compressNonRoot p.1) (pairCV p.1) (keyInner p.1)
+            (modeOf q) (chunksOf q) with
+        | some o => encCompressInput CV Block encCV encBlock (o.toRootInput 0)
+        | none => []
+      | none => []) (encProd encIn encBits) encBits := by
+  let tr (r : TreeEvalReq α CV Block) :=
+    treeRootOutputOpt (compressNonRoot r.param) (pairCV r.param) r.key r.mode r.chunks
+  have _ : ComputableInPolyTime (fun x : CompressInput CV Block =>
+      encCompressInput CV Block encCV encBlock x)
+      (encCompressInput CV Block encCV encBlock) encBits := id'.of_enc_eq fun _ => rfl
+  have _ := pdec.computable
+  have _ := hMode
+  have _ := hChunks
+  have _ : ComputableInPolyTime tr _ _ :=
+    computableInPolyTime_treeRootOutputOpt hCompress hPair hCVBound hCVLen
+  have _ := hKey
+  change ComputableInPolyTime (fun p : α × List Bool =>
+    match pdec.decode p.2 with
+    | some q =>
+      match tr ⟨p.1, keyInner p.1, modeOf q, chunksOf q⟩ with
+      | some o => encCompressInput CV Block encCV encBlock (o.toRootInput 0)
+      | none => []
+    | none => []) _ _
+  unfold Output.toRootInput
   option_match_to_elim
   polytime
 
@@ -749,29 +753,12 @@ theorem computableInPolyTime_blake3KeyedRootInputWord {α CV Block : Type}
     (hCVLen : ∀ a inp, (encCV (compressNonRoot a inp)).length ≤ cvBound a) :
     ComputableInPolyTime (fun p : α × List Bool =>
       blake3KeyedRootInputWord encCV decBlock (compressNonRoot p.1) (pairCV p.1) (keyInner p.1) p.2)
-      (encProd encIn encBits) encBits := by
-  let tr (r : TreeEvalReq α CV Block) :=
-    treeRootOutputOpt (compressNonRoot r.param) (pairCV r.param) r.key r.mode r.chunks
-  have _ : ComputableInPolyTime (fun f : BitVec 32 => f ||| flagRoot) encBitVec32 encBitVec32 :=
-    of_finite _
-  have _ : ComputableInPolyTime (fun x : CompressInput CV Block =>
-      encCompressInput CV Block encCV encBlock x)
-      (encCompressInput CV Block encCV encBlock) encBits := id'.of_enc_eq fun _ => rfl
-  have _ := (partialDecChunks decBlock).computable
-  have _ : ComputableInPolyTime tr (encTreeEvalReq α CV Block encIn encCV encBlock)
-      (encSilentOption (encOutput CV Block encCV encBlock)) :=
-    computableInPolyTime_treeRootOutputOpt hCompress hPair hCVBound hCVLen
-  have _ := hKey
-  change ComputableInPolyTime (fun p : α × List Bool =>
-    match (partialDecChunks decBlock).decode p.2 with
-    | some cs =>
-      match tr ⟨p.1, keyInner p.1, .keyedHash, cs⟩ with
-      | some o => encCompressInput CV Block encCV encBlock (o.toRootInput 0)
-      | none => []
-    | none => []) _ _
-  unfold Output.toRootInput
-  option_match_to_elim
-  polytime
+      (encProd encIn encBits) encBits :=
+  (computableInPolyTime_blake3RootInputWord_of_dec encCV (partialDecChunks decBlock)
+    (fun _ => .keyedHash) id (.const _) .id' hCompress hPair hKey hCVBound hCVLen).of_enc_eq
+    fun p => by
+      simp only [blake3KeyedRootInputWord]
+      cases (partialDecChunks decBlock).decode p.2 <;> rfl
 
 /-- Polynomial-time certificate for `blake3MultiModeRootInputWord`. -/
 theorem computableInPolyTime_blake3MultiModeRootInputWord {α CV Block : Type}
@@ -789,27 +776,59 @@ theorem computableInPolyTime_blake3MultiModeRootInputWord {α CV Block : Type}
     (hCVLen : ∀ a inp, (encCV (compressNonRoot a inp)).length ≤ cvBound a) :
     ComputableInPolyTime (fun p : α × List Bool =>
       blake3MultiModeRootInputWord encCV decBlock (compressNonRoot p.1) (pairCV p.1)
-        (keyInner p.1) p.2) (encProd encIn encBits) encBits := by
-  let tr (r : TreeEvalReq α CV Block) :=
-    treeRootOutputOpt (compressNonRoot r.param) (pairCV r.param) r.key r.mode r.chunks
-  have _ : ComputableInPolyTime (fun f : BitVec 32 => f ||| flagRoot) encBitVec32 encBitVec32 :=
-    of_finite _
+        (keyInner p.1) p.2) (encProd encIn encBits) encBits :=
+  (computableInPolyTime_blake3RootInputWord_of_dec encCV (partialDecModeQuery decBlock)
+    ModeQuery.mode ModeQuery.chunks (by polytime) (by polytime) hCompress hPair hKey hCVBound
+    hCVLen).of_enc_eq fun p => by
+      simp only [blake3MultiModeRootInputWord]
+      cases (partialDecModeQuery decBlock).decode p.2 <;> rfl
+
+private theorem computableInPolyTime_extractBlake3SubtreeWord_of_dec {α CV Block Q : Type}
+    [DecidableEq CV] [DecidableEq Block]
+    {encIn : α ↪ List Bool} (encCV : CV ↪ List Bool) {encBlock : Block ↪ List Bool}
+    {encQ : Q ↪ List Bool} (pdec : PartialDecoder encQ)
+    (modeOf : Q → Mode) (chunksOf : Q → List (Chunk Block))
+    (hMode : ComputableInPolyTime modeOf encQ encMode)
+    (hChunks : ComputableInPolyTime chunksOf encQ (encChunks encBlock))
+    {compressNonRoot : α → CompressInput CV Block → CV} {pairCV : α → CV → CV → Block}
+    {keyInner : α → CV} {cvBound : α → ℕ}
+    (hCompress : ComputableInPolyTime
+      (fun p : α × CompressInput CV Block => compressNonRoot p.1 p.2)
+      (encParamCompress encIn encCV encBlock) encCV)
+    (hPair : ComputableInPolyTime (fun p : α × CV × CV => pairCV p.1 p.2.1 p.2.2)
+      (encParamPairCV encIn encCV) encBlock)
+    (hKey : ComputableInPolyTime keyInner encIn encCV)
+    (hCVBound : ComputableInPolyTime cvBound encIn encUnary)
+    (hCVLen : ∀ a inp, (encCV (compressNonRoot a inp)).length ≤ cvBound a) :
+    ComputableInPolyTime (fun p : α × List Bool × List Bool =>
+      match pdec.decode p.2.1, pdec.decode p.2.2 with
+      | some q₁, some q₂ =>
+        match extractSubtreeCollisionOpt (compressNonRoot p.1) (pairCV p.1) (keyInner p.1)
+            (keyInner p.1) (modeOf q₁) false (chunksOf q₁) (chunksOf q₂) with
+        | some r => (encCompressInput CV Block encCV encBlock r.1,
+            encCompressInput CV Block encCV encBlock r.2)
+        | none => ([], [])
+      | _, _ => ([], [])) (encProd encIn (encProd encBits encBits)) (encProd encBits encBits) := by
+  let es (r : SubtreeColReq α CV Block) :=
+    extractSubtreeCollisionOpt (compressNonRoot r.param) (pairCV r.param) r.key₁ r.key₂ r.mode
+      r.isRoot r.chunks₁ r.chunks₂
   have _ : ComputableInPolyTime (fun x : CompressInput CV Block =>
       encCompressInput CV Block encCV encBlock x)
       (encCompressInput CV Block encCV encBlock) encBits := id'.of_enc_eq fun _ => rfl
-  have _ := (partialDecModeQuery decBlock).computable
-  have _ : ComputableInPolyTime tr (encTreeEvalReq α CV Block encIn encCV encBlock)
-      (encSilentOption (encOutput CV Block encCV encBlock)) :=
-    computableInPolyTime_treeRootOutputOpt hCompress hPair hCVBound hCVLen
+  have _ := pdec.computable
+  have _ := hMode
+  have _ := hChunks
+  have _ : ComputableInPolyTime es _ _ :=
+    computableInPolyTime_extractSubtreeCollisionOpt hCompress hPair hCVBound hCVLen
   have _ := hKey
-  change ComputableInPolyTime (fun p : α × List Bool =>
-    match (partialDecModeQuery decBlock).decode p.2 with
-    | some q =>
-      match tr ⟨p.1, keyInner p.1, q.mode, q.chunks⟩ with
-      | some o => encCompressInput CV Block encCV encBlock (o.toRootInput 0)
-      | none => []
-    | none => []) _ _
-  unfold Output.toRootInput
+  change ComputableInPolyTime (fun p : α × List Bool × List Bool =>
+    match pdec.decode p.2.1, pdec.decode p.2.2 with
+    | some q₁, some q₂ =>
+      match es ⟨p.1, keyInner p.1, keyInner p.1, modeOf q₁, false, chunksOf q₁, chunksOf q₂⟩ with
+      | some r => (encCompressInput CV Block encCV encBlock r.1,
+          encCompressInput CV Block encCV encBlock r.2)
+      | none => ([], [])
+    | _, _ => ([], [])) _ _
   option_match_to_elim
   polytime
 
@@ -830,29 +849,14 @@ theorem computableInPolyTime_extractBlake3KeyedSubtreeWord {α CV Block : Type}
     (hCVLen : ∀ a inp, (encCV (compressNonRoot a inp)).length ≤ cvBound a) :
     ComputableInPolyTime (fun p : α × List Bool × List Bool =>
       extractBlake3KeyedSubtreeWord encCV decBlock (compressNonRoot p.1) (pairCV p.1)
-        (keyInner p.1) p.2.1 p.2.2) (encProd encIn encWordPair) encWordPair := by
-  let es (r : SubtreeColReq α CV Block) :=
-    extractSubtreeCollisionOpt (compressNonRoot r.param) (pairCV r.param) r.key₁ r.key₂ r.mode
-      r.isRoot r.chunks₁ r.chunks₂
-  have _ : ComputableInPolyTime (fun x : CompressInput CV Block =>
-      encCompressInput CV Block encCV encBlock x)
-      (encCompressInput CV Block encCV encBlock) encBits := id'.of_enc_eq fun _ => rfl
-  have _ := (partialDecChunks decBlock).computable
-  have _ : ComputableInPolyTime es (encSubtreeColReq α CV Block encIn encCV encBlock)
-      (encSilentOption (encProd (encCompressInput CV Block encCV encBlock)
-        (encCompressInput CV Block encCV encBlock))) :=
-    computableInPolyTime_extractSubtreeCollisionOpt hCompress hPair hCVBound hCVLen
-  have _ := hKey
-  change ComputableInPolyTime (fun p : α × List Bool × List Bool =>
-    match (partialDecChunks decBlock).decode p.2.1, (partialDecChunks decBlock).decode p.2.2 with
-    | some cs₁, some cs₂ =>
-      match es ⟨p.1, keyInner p.1, keyInner p.1, .keyedHash, false, cs₁, cs₂⟩ with
-      | some q => (encCompressInput CV Block encCV encBlock q.1,
-          encCompressInput CV Block encCV encBlock q.2)
-      | none => ([], [])
-    | _, _ => ([], [])) _ _
-  option_match_to_elim
-  polytime
+        (keyInner p.1) p.2.1 p.2.2)
+      (encProd encIn (encProd encBits encBits)) (encProd encBits encBits) :=
+  (computableInPolyTime_extractBlake3SubtreeWord_of_dec encCV (partialDecChunks decBlock)
+    (fun _ => .keyedHash) id (.const _) .id' hCompress hPair hKey hCVBound hCVLen).of_enc_eq
+    fun p => by
+      simp only [extractBlake3KeyedSubtreeWord]
+      cases (partialDecChunks decBlock).decode p.2.1 <;>
+        cases (partialDecChunks decBlock).decode p.2.2 <;> rfl
 
 /-- Polynomial-time certificate for `extractBlake3MultiModeSubtreeWord`. -/
 theorem computableInPolyTime_extractBlake3MultiModeSubtreeWord {α CV Block : Type}
@@ -871,30 +875,14 @@ theorem computableInPolyTime_extractBlake3MultiModeSubtreeWord {α CV Block : Ty
     (hCVLen : ∀ a inp, (encCV (compressNonRoot a inp)).length ≤ cvBound a) :
     ComputableInPolyTime (fun p : α × List Bool × List Bool =>
       extractBlake3MultiModeSubtreeWord encCV decBlock (compressNonRoot p.1) (pairCV p.1)
-        (keyInner p.1) p.2.1 p.2.2) (encProd encIn encWordPair) encWordPair := by
-  let es (r : SubtreeColReq α CV Block) :=
-    extractSubtreeCollisionOpt (compressNonRoot r.param) (pairCV r.param) r.key₁ r.key₂ r.mode
-      r.isRoot r.chunks₁ r.chunks₂
-  have _ : ComputableInPolyTime (fun x : CompressInput CV Block =>
-      encCompressInput CV Block encCV encBlock x)
-      (encCompressInput CV Block encCV encBlock) encBits := id'.of_enc_eq fun _ => rfl
-  have _ := (partialDecModeQuery decBlock).computable
-  have _ : ComputableInPolyTime es (encSubtreeColReq α CV Block encIn encCV encBlock)
-      (encSilentOption (encProd (encCompressInput CV Block encCV encBlock)
-        (encCompressInput CV Block encCV encBlock))) :=
-    computableInPolyTime_extractSubtreeCollisionOpt hCompress hPair hCVBound hCVLen
-  have _ := hKey
-  change ComputableInPolyTime (fun p : α × List Bool × List Bool =>
-    match (partialDecModeQuery decBlock).decode p.2.1,
-      (partialDecModeQuery decBlock).decode p.2.2 with
-    | some q₁, some q₂ =>
-      match es ⟨p.1, keyInner p.1, keyInner p.1, q₁.mode, false, q₁.chunks, q₂.chunks⟩ with
-      | some q => (encCompressInput CV Block encCV encBlock q.1,
-          encCompressInput CV Block encCV encBlock q.2)
-      | none => ([], [])
-    | _, _ => ([], [])) _ _
-  option_match_to_elim
-  polytime
+        (keyInner p.1) p.2.1 p.2.2)
+      (encProd encIn (encProd encBits encBits)) (encProd encBits encBits) :=
+  (computableInPolyTime_extractBlake3SubtreeWord_of_dec encCV (partialDecModeQuery decBlock)
+    ModeQuery.mode ModeQuery.chunks (by polytime) (by polytime) hCompress hPair hKey hCVBound
+    hCVLen).of_enc_eq fun p => by
+      simp only [extractBlake3MultiModeSubtreeWord]
+      cases (partialDecModeQuery decBlock).decode p.2.1 <;>
+        cases (partialDecModeQuery decBlock).decode p.2.2 <;> rfl
 
 end WordPolyTime
 

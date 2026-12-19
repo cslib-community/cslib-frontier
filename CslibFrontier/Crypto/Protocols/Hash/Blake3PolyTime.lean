@@ -7,14 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Protocols.Hash.Blake3Encoding
 public import CslibFrontier.Crypto.Protocols.Hash.Blake3Tree
-public import CslibFrontier.Crypto.Protocols.Hash.HashThenPRFWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -150,6 +148,47 @@ enc_structure encSubtreeEvalReq (Param : Type) (CV : Type) (Block : Type)
     SubtreeEvalReq Param CV Block where
   param : encParam, key : encCV, mode : encMode, base : encUnary, chunks : (encChunks encBlock)
 
+/-- Structured request for parameterized `mergeWhileEven` CV-stack merging. -/
+structure MergeReq (Param CV : Type) where
+  /-- Compression family parameter. -/
+  param : Param
+  /-- Initial 8-word chaining value. -/
+  key : CV
+  /-- BLAKE3 hashing mode. -/
+  mode : Mode
+  /-- Completed chunk count driving trailing-zero parent merges. -/
+  total : ℕ
+  /-- Newly computed chaining value to push and merge. -/
+  cv : CV
+  /-- Active subtree CV stack (most recent subtree first). -/
+  stack : List CV
+
+/-- Structure encoding of `MergeReq`. -/
+enc_structure encMergeReq (Param : Type) (CV : Type) (encParam : Param ↪ List Bool)
+    (encCV : CV ↪ List Bool) : MergeReq Param CV where
+  param : encParam, key : encCV, mode : encMode, total : encUnary, cv : encCV,
+  stack : (encList encCV)
+
+/-- Structured request for parameterized `finalizeStack` CV-stack finalization. -/
+structure FinalizeReq (Param CV Block : Type) where
+  /-- Compression family parameter. -/
+  param : Param
+  /-- Initial 8-word chaining value. -/
+  key : CV
+  /-- BLAKE3 hashing mode. -/
+  mode : Mode
+  /-- Rightmost pending `Output` node to fold upward. -/
+  out : Output CV Block
+  /-- Remaining left-subtree CV stack to fold into parent nodes. -/
+  stack : List CV
+
+/-- Structure encoding of `FinalizeReq`. -/
+enc_structure encFinalizeReq (Param : Type) (CV : Type) (Block : Type)
+    (encParam : Param ↪ List Bool) (encCV : CV ↪ List Bool) (encBlock : Block ↪ List Bool) :
+    FinalizeReq Param CV Block where
+  param : encParam, key : encCV, mode : encMode, out : (encOutput CV Block encCV encBlock),
+  stack : (encList encCV)
+
 /-! ### Private fold parameter/state records and shift reduction -/
 
 private structure ChunkPar (Param : Type) where
@@ -195,32 +234,6 @@ private structure MergeState (CV : Type) where
 
 private enc_structure encMergeState (CV : Type) (encCV : CV ↪ List Bool) : MergeState CV where
   total : encUnary, cv : encCV, stack : (encList encCV)
-
-private structure MergeReq (Param CV : Type) where
-  param : Param
-  key : CV
-  mode : Mode
-  total : ℕ
-  cv : CV
-  stack : List CV
-
-private enc_structure encMergeReq (Param : Type) (CV : Type) (encParam : Param ↪ List Bool)
-    (encCV : CV ↪ List Bool) : MergeReq Param CV where
-  param : encParam, key : encCV, mode : encMode, total : encUnary, cv : encCV,
-  stack : (encList encCV)
-
-private structure FinalizeReq (Param CV Block : Type) where
-  param : Param
-  key : CV
-  mode : Mode
-  out : Output CV Block
-  stack : List CV
-
-private enc_structure encFinalizeReq (Param : Type) (CV : Type) (Block : Type)
-    (encParam : Param ↪ List Bool) (encCV : CV ↪ List Bool) (encBlock : Block ↪ List Bool) :
-    FinalizeReq Param CV Block where
-  param : encParam, key : encCV, mode : encMode, out : (encOutput CV Block encCV encBlock),
-  stack : (encList encCV)
 
 private structure StreamState (CV Block : Type) where
   idx : ℕ
@@ -350,16 +363,17 @@ private theorem subtreeOutput_eq_treeRootOutput_shift {CV Block : Type}
 
 private local instance : Finite Mode := Finite.of_equiv (Bool × Bool) modeEquivBoolProd.symm
 
-private theorem encBitVec32_length (bv : BitVec 32) : (encBitVec32 bv).length = 32 := by
-  simp only [encBitVec32, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, encBitString_apply,
-    List.length_ofFn]
+@[local fun_prop]
+private theorem computableInPolyTime_modeFlag :
+    ComputableInPolyTime Mode.flag encMode (encBitVec 32) :=
+  ComputableInPolyTime.of_finite _
 
 private theorem encCompressInput_length_le {CV Block : Type} {encCV : CV ↪ List Bool}
     {encBlock : Block ↪ List Bool} (inp : CompressInput CV Block) :
     (encCompressInput CV Block encCV encBlock inp).length ≤
       2 * (encCV inp.cv).length + 2 * (encBlock inp.block).length +
         2 * inp.counter + 2 * inp.blockLen + 40 := by
-  have hbv := encBitVec32_length inp.flags
+  have hbv := length_encBitVec 32 inp.flags
   simp only [encCompressInput_apply, encCompressInputFields]
   enc_len
 
@@ -463,10 +477,10 @@ private theorem chunkTraceTail_eq_foldl (c : CompressInput CV Block → CV) (idx
 private def mergeStep (c : CompressInput CV Block → CV) (p : CV → CV → Block)
     (key : CV) (m : Mode) (st : MergeState CV) (_ : Unit) : MergeState CV :=
   if 0 < st.total ∧ st.total % 2 = 0 then
-    match st.stack with
-    | [] => ⟨0, st.cv, []⟩
-    | leftCV :: rest =>
-      ⟨st.total / 2, (parentOutput p key m leftCV st.cv).chainingValue c, rest⟩
+    match st.stack.head? with
+    | none => ⟨0, st.cv, []⟩
+    | some leftCV =>
+      ⟨st.total / 2, (parentOutput p key m leftCV st.cv).chainingValue c, st.stack.tail⟩
   else st
 
 private theorem mergeWhileEven_eq_foldl (c : CompressInput CV Block → CV) (p : CV → CV → Block)
@@ -487,7 +501,9 @@ private theorem mergeWhileEven_eq_foldl (c : CompressInput CV Block → CV) (p :
     by_cases hev : (tot + 1) % 2 = 0
     · simp only [Nat.zero_lt_succ, hev, and_self, ↓reduceIte]
       cases stk with
-      | nil => rw [foldl_replicate_fixed _ _ (by simp [mergeStep])]
+      | nil =>
+        rw [foldl_replicate_fixed _ _ (by simp [mergeStep])]
+        rfl
       | cons leftCV rest =>
         exact mergeWhileEven_eq_foldl c p key m k ((tot + 1) / 2) _ rest (by simp at hle; omega)
     · simp only [Nat.zero_lt_succ, hev, and_false, ↓reduceIte]
@@ -501,12 +517,16 @@ private theorem finalizeStack_eq_foldl (c : CompressInput CV Block → CV) (p : 
   | nil => rfl
   | cons _ _ ih => exact ih _
 
+private def streamStep (c : CompressInput CV Block → CV) (p : CV → CV → Block)
+    (key : CV) (m : Mode) (st : StreamState CV Block) (next : Chunk Block) :
+    StreamState CV Block :=
+  ⟨st.idx + 1, mergeWhileEven c p key m (st.idx + 1)
+    ((chunkOutput c key st.idx m st.cur).chainingValue c) st.stack, next⟩
+
 private theorem streamLoop_eq_foldl (c : CompressInput CV Block → CV) (p : CV → CV → Block)
     (key : CV) (m : Mode) (idx : ℕ) (stk : List CV) (cur : Chunk Block)
     (rest : List (Chunk Block)) :
-    let r := rest.foldl (fun (st : StreamState CV Block) next =>
-      ⟨st.idx + 1, mergeWhileEven c p key m (st.idx + 1)
-        ((chunkOutput c key st.idx m st.cur).chainingValue c) st.stack, next⟩) ⟨idx, stk, cur⟩
+    let r := rest.foldl (streamStep c p key m) ⟨idx, stk, cur⟩
     finalizeStack c p key m (chunkOutput c key r.idx m r.cur) r.stack =
       streamLoop c p key m idx stk cur rest := by
   induction rest generalizing idx stk cur with
@@ -542,10 +562,6 @@ private theorem chunkFirstInput_poly :
           flagChunkStart ||| r.mode.flag⟩ : CompressInput CV Block))
       (encChunkEvalReq Param CV Block encParam encCV encBlock)
       (encCompressInput CV Block encCV encBlock) := by
-  have _ : ComputableInPolyTime (fun r : ChunkEvalReq Param CV Block =>
-      flagChunkStart ||| r.mode.flag)
-      (encChunkEvalReq Param CV Block encParam encCV encBlock) encBitVec32 :=
-    (of_finite (fun m : Mode => flagChunkStart ||| m.flag)).comp (by polytime)
   polytime
 
 omit hCVBound hCVLen in
@@ -555,13 +571,8 @@ private theorem chunkFirstCompress_poly :
         compress r.param ⟨r.key, r.chunk.first.block, r.idx, r.chunk.first.blockLen,
           flagChunkStart ||| r.mode.flag⟩)
       (encChunkEvalReq Param CV Block encParam encCV encBlock) encCV := by
-  let encIn := encChunkEvalReq Param CV Block encParam encCV encBlock
-  have _ := chunkFirstInput_poly (Param := Param) (CV := CV) (Block := Block)
-    (encParam := encParam) (encCV := encCV) (encBlock := encBlock)
-  exact hCompress.comp (by polytime : ComputableInPolyTime (fun r : ChunkEvalReq Param CV Block =>
-    (r.param, (⟨r.key, r.chunk.first.block, r.idx, r.chunk.first.blockLen,
-      flagChunkStart ||| r.mode.flag⟩ : CompressInput CV Block)))
-    encIn (encParamCompress encParam encCV encBlock))
+  have _ := hCompress
+  polytime
 
 private theorem chunkOutput_foldl_poly :
     let step : ChunkPar Param → ChunkAcc CV Block → BlockInput Block → ChunkAcc CV Block :=
@@ -581,7 +592,6 @@ private theorem chunkOutput_foldl_poly :
   let fc (r : ChunkEvalReq Param CV Block) : CV :=
     compress r.param ⟨r.key, r.chunk.first.block, r.idx, r.chunk.first.blockLen,
       flagChunkStart ||| r.mode.flag⟩
-  have _ : ComputableInPolyTime Mode.flag encMode encBitVec32 := of_finite _
   have _ := hCompress
   have _ : ComputableInPolyTime fc encIn encCV := chunkFirstCompress_poly hCompress
   have _ : ComputableInPolyTime (fun r : ChunkEvalReq Param CV Block =>
@@ -635,10 +645,6 @@ theorem computableInPolyTime_chunkOutput :
         chunkOutput (compress r.param) r.key r.idx r.mode r.chunk)
       (encChunkEvalReq Param CV Block encParam encCV encBlock)
       (encOutput CV Block encCV encBlock) := by
-  have _ : ComputableInPolyTime (fun m : Mode => flagChunkStart ||| flagChunkEnd ||| m.flag)
-      encMode encBitVec32 := of_finite _
-  have _ : ComputableInPolyTime (fun m : Mode => flagChunkEnd ||| m.flag) encMode encBitVec32 :=
-    of_finite _
   have _ := chunkOutput_foldl_poly hCompress hCVBound hCVLen
   exact (by polytime : ComputableInPolyTime (fun r : ChunkEvalReq Param CV Block =>
       let res : ChunkAcc CV Block := match r.chunk.rest with
@@ -706,7 +712,6 @@ private theorem chunkTrace_foldl_poly :
   let inp0 (r : ChunkEvalReq Param CV Block) : CompressInput CV Block :=
     ⟨r.key, r.chunk.first.block, r.idx, r.chunk.first.blockLen, flagChunkStart ||| r.mode.flag⟩
   let fc (r : ChunkEvalReq Param CV Block) : CV := compress r.param (inp0 r)
-  have _ : ComputableInPolyTime Mode.flag encMode encBitVec32 := of_finite _
   have _ : ComputableInPolyTime inp0 encIn _ := chunkFirstInput_poly
   have _ := hCompress
   have _ : ComputableInPolyTime fc encIn encCV := chunkFirstCompress_poly hCompress
@@ -776,12 +781,6 @@ theorem computableInPolyTime_chunkTrace :
         let inp : CompressInput CV Block :=
           ⟨st.cv, st.cur.block, r.idx, st.cur.blockLen, r.mode.flag⟩
         ⟨compress r.param inp, next, inp :: st.trace⟩) ⟨compress r.param inp₀, next, [inp₀]⟩
-  have _ : ComputableInPolyTime (fun q : Mode × Bool =>
-      flagChunkEnd ||| q.1.flag ||| (if q.2 then flagRoot else 0#32))
-      (encProd encMode encBool) encBitVec32 := of_finite _
-  have _ : ComputableInPolyTime (fun q : Mode × Bool =>
-      flagChunkStart ||| (flagChunkEnd ||| q.1.flag ||| (if q.2 then flagRoot else 0#32)))
-      (encProd encMode encBool) encBitVec32 := of_finite _
   have _ : ComputableInPolyTime fold (encChunkEvalReq Param CV Block encParam encCV encBlock)
       (encTraceAcc CV Block encCV encBlock) := chunkTrace_foldl_poly hCompress hCVBound hCVLen
   exact (by polytime : ComputableInPolyTime (fun r : ChunkTraceReq Param CV Block =>
@@ -811,118 +810,63 @@ private theorem computableInPolyTime_mergeStep :
         mergeStep (compress q.1.1.param) (pairCV q.1.1.param) q.1.1.key q.1.1.mode q.1.2 q.2)
       (encProd (encProd (encTreePar Param CV encParam encCV) (encMergeState CV encCV)) encUnit)
       (encMergeState CV encCV) := by
-  have _ := hCompress
-  have _ := hPair
-  have _ : ComputableInPolyTime (fun m : Mode => flagParent ||| m.flag) encMode encBitVec32 :=
-    of_finite _
-  have _ : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      q.1.2.stack.headD q.1.2.cv)
-      (encProd (encProd (encTreePar Param CV encParam encCV) (encMergeState CV encCV)) encUnit)
-      encCV := listHeadDWithInput (by polytime) (by polytime)
   let encQ :=
     encProd (encProd (encTreePar Param CV encParam encCV) (encMergeState CV encCV)) encUnit
+  have _ := hCompress
+  have _ := hPair
+  have _ : ComputableInPolyTime (List.head? (α := CV)) (encList encCV)
+      (encSilentOption encCV) := head? _
   have _ := unary_div' (by polytime : ComputableInPolyTime
     (fun q : (TreePar Param CV × MergeState CV) × Unit => q.1.2.total) encQ encUnary) (.const 2)
   have _ := unary_mod' (by polytime : ComputableInPolyTime
     (fun q : (TreePar Param CV × MergeState CV) × Unit => q.1.2.total) encQ encUnary) (.const 2)
-  have hblk : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      pairCV q.1.1.param (q.1.2.stack.headD q.1.2.cv) q.1.2.cv) encQ encBlock :=
-    hPair.comp (by polytime : ComputableInPolyTime
-      (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-        (q.1.1.param, q.1.2.stack.headD q.1.2.cv, q.1.2.cv))
-      encQ (encParamPairCV encParam encCV))
-  have hfl : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      flagParent ||| q.1.1.mode.flag) encQ encBitVec32 :=
-    (of_finite (fun m : Mode => flagParent ||| m.flag)).comp (by polytime)
-  have hinp : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      (⟨q.1.1.key, pairCV q.1.1.param (q.1.2.stack.headD q.1.2.cv) q.1.2.cv, 0, 64,
-        flagParent ||| q.1.1.mode.flag⟩ : CompressInput CV Block)) encQ
-      (encCompressInput CV Block encCV encBlock) := by polytime
-  have _ : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      compress q.1.1.param ⟨q.1.1.key, pairCV q.1.1.param (q.1.2.stack.headD q.1.2.cv) q.1.2.cv,
-        0, 64, flagParent ||| q.1.1.mode.flag⟩) encQ encCV :=
-    hCompress.comp (by polytime : ComputableInPolyTime
-      (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-        (q.1.1.param, (⟨q.1.1.key, pairCV q.1.1.param (q.1.2.stack.headD q.1.2.cv) q.1.2.cv,
-          0, 64, flagParent ||| q.1.1.mode.flag⟩ : CompressInput CV Block)))
-      encQ (encParamCompress encParam encCV encBlock))
-  have hbr : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      if q.1.2.stack.isEmpty then (⟨0, q.1.2.cv, []⟩ : MergeState CV)
-      else ⟨q.1.2.total / 2, compress q.1.1.param ⟨q.1.1.key,
-        pairCV q.1.1.param (q.1.2.stack.headD q.1.2.cv) q.1.2.cv, 0, 64,
-        flagParent ||| q.1.1.mode.flag⟩, q.1.2.stack.tail⟩) encQ (encMergeState CV encCV) :=
-    ComputableInPolyTime.ite
-      (by polytime : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-        q.1.2.stack.isEmpty) encQ encBool)
-      (by polytime : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-        (⟨0, q.1.2.cv, []⟩ : MergeState CV)) encQ (encMergeState CV encCV)) (by polytime)
-  exact (ite_decide
-    (by polytime : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      decide (0 < q.1.2.total ∧ q.1.2.total % 2 = 0)) encQ encBool)
-    hbr (by polytime : ComputableInPolyTime (fun q : (TreePar Param CV × MergeState CV) × Unit =>
-      q.1.2) encQ (encMergeState CV encCV))).of_enc_eq fun q => by
-    dsimp only [mergeStep, parentOutput, Output.chainingValue, Output.toInput]
-    by_cases h1 : 0 < q.1.2.total ∧ q.1.2.total % 2 = 0
-    · cases q.1.2.stack <;> simp [h1]
-    · simp [h1]
+  unfold mergeStep parentOutput Output.chainingValue Output.toInput
+  option_match_to_elim
+  polytime
 
-private theorem computableInPolyTime_mergeWhileEven :
+/-- Polynomial-time certificate for `Blake3Tree.mergeWhileEven`. -/
+theorem computableInPolyTime_mergeWhileEven :
     ComputableInPolyTime
       (fun r : MergeReq Param CV =>
         mergeWhileEven (compress r.param) (pairCV r.param) r.key r.mode r.total r.cv r.stack)
       (encMergeReq Param CV encParam encCV) (encList encCV) := by
   let encIn := encMergeReq Param CV encParam encCV
   obtain ⟨cB, dB, hBpoly⟩ := hCVBound.polyBounded_length.exists_le
-  have hfold : ComputableInPolyTime (fun r : MergeReq Param CV =>
-      (List.replicate r.stack.length ()).foldl
-        (mergeStep (compress r.param) (pairCV r.param) r.key r.mode) ⟨r.total, r.cv, r.stack⟩)
-      encIn (encMergeState CV encCV) :=
-    foldlWith_inv (encA := encUnit) (encL := encList encUnit)
-      (par := fun r : MergeReq Param CV => (⟨r.param, r.key, r.mode⟩ : TreePar Param CV))
-      (list := fun r : MergeReq Param CV => List.replicate r.stack.length ())
-      (step := fun par st _ =>
-        mergeStep (compress par.param) (pairCV par.param) par.key par.mode st ())
-      (init := fun r : MergeReq Param CV => (⟨r.total, r.cv, r.stack⟩ : MergeState CV))
-      (by polytime) (by polytime) (by polytime) (computableInPolyTime_mergeStep hCompress hPair)
-      (inv := fun r st => st.total ≤ r.total ∧
-        (encCV st.cv).length ≤ max (encCV r.cv).length (cvBound r.param) ∧
-        (encList encCV st.stack).length ≤ (encList encCV r.stack).length)
-      (fun _ => ⟨le_rfl, Nat.le_max_left _ _, le_rfl⟩)
-      (fun r st _ _ ⟨h1, h2, h3⟩ => by
-        dsimp only [mergeStep]; split_ifs
-        · cases hs : st.stack with
-          | nil => exact ⟨Nat.zero_le _, h2, by simp [hs] at h3 ⊢⟩
-          | cons l rest =>
-            have hsub : (encList encCV rest).length ≤ (encList encCV (l :: rest)).length := by
-              enc_len
-            exact ⟨(Nat.div_le_self _ _).trans h1, (hCVLen r.param _).trans (Nat.le_max_right _ _),
-              hsub.trans (hs ▸ h3)⟩
-        · exact ⟨h1, h2, h3⟩)
-      (size := fun r => 2 * (encIn r).length + 2 * ((encIn r).length +
-        cB * ((encIn r).length + 1) ^ dB) + (encIn r).length + 6) (by growth_poly)
-      fun r ⟨s1, s2, s3⟩ ⟨h1, h2, h3⟩ => by
-        dsimp only at h1 h2 h3
-        have hcb := cvBound_le_poly hBpoly (by enc_len [encIn, encMergeReq_apply,
-          encMergeReqFields] : (encParam r.param).length ≤ (encIn r).length)
-        have : s1 ≤ (encIn r).length :=
-          h1.trans (by enc_len [encIn, encMergeReq_apply, encMergeReqFields])
-        have : (encCV s2).length ≤ (encIn r).length + cB * ((encIn r).length + 1) ^ dB := by
-          have : (encCV r.cv).length ≤ (encIn r).length := by
-            enc_len [encIn, encMergeReq_apply, encMergeReqFields]
-          omega
-        have : (encList encCV s3).length ≤ (encIn r).length :=
-          h3.trans (by enc_len [encIn, encMergeReq_apply, encMergeReqFields])
-        enc_len [encMergeState_apply, encMergeStateFields]
-  have _ := hfold
-  exact (by polytime : ComputableInPolyTime (fun r : MergeReq Param CV =>
-      let st := (List.replicate r.stack.length ()).foldl
-        (mergeStep (compress r.param) (pairCV r.param) r.key r.mode) ⟨r.total, r.cv, r.stack⟩
-      st.cv :: st.stack) encIn (encList encCV)).of_enc_eq fun r =>
-    congrArg (encList encCV)
-      (mergeWhileEven_eq_foldl (compress r.param) (pairCV r.param) r.key r.mode _ r.total r.cv
-        r.stack le_rfl).symm
+  have hfold := foldlWith_inv (encIn := encIn) (encA := encUnit) (encL := encList encUnit)
+    (encP := encTreePar Param CV encParam encCV) (encB := encMergeState CV encCV)
+    (par := fun r : MergeReq Param CV => ⟨r.param, r.key, r.mode⟩)
+    (list := fun r : MergeReq Param CV => List.replicate r.stack.length ())
+    (step := fun par st _ =>
+      mergeStep (compress par.param) (pairCV par.param) par.key par.mode st ())
+    (init := fun r : MergeReq Param CV => ⟨r.total, r.cv, r.stack⟩)
+    (by polytime) (by polytime) (by polytime) (computableInPolyTime_mergeStep hCompress hPair)
+    (inv := fun r st => st.total ≤ r.total ∧
+      (encCV st.cv).length ≤ max (encCV r.cv).length (cvBound r.param) ∧
+      (encList encCV st.stack).length ≤ (encList encCV r.stack).length)
+    (fun _ => ⟨le_rfl, Nat.le_max_left _ _, le_rfl⟩)
+    (fun r st _ _ ⟨h1, h2, h3⟩ => by
+      dsimp only [mergeStep]
+      split_ifs
+      · cases hs : st.stack with
+        | nil => exact ⟨Nat.zero_le _, h2, by simp [hs] at h3 ⊢⟩
+        | cons l rest => exact ⟨(Nat.div_le_self _ _).trans h1,
+            (hCVLen r.param _).trans (Nat.le_max_right _ _),
+            (by enc_len : (encList encCV rest).length ≤ _).trans (hs ▸ h3)⟩
+      · exact ⟨h1, h2, h3⟩)
+    (size := fun r => 5 * (encIn r).length + 2 * (cB * ((encIn r).length + 1) ^ dB) + 6)
+    (by growth_poly) fun r ⟨s1, s2, s3⟩ ⟨h1, h2, h3⟩ => by
+      have hreq : (encParam r.param).length + r.total + (encCV r.cv).length +
+          (encList encCV r.stack).length ≤ (encIn r).length := by
+        enc_len [encIn, encMergeReq_apply, encMergeReqFields]
+      have hcb := cvBound_le_poly hBpoly (by omega : (encParam r.param).length ≤ (encIn r).length)
+      dsimp only at h1 h2 h3
+      enc_len [encMergeState_apply, encMergeStateFields]
+  exact ((by polytime : ComputableInPolyTime (fun st : MergeState CV => st.cv :: st.stack)
+      (encMergeState CV encCV) (encList encCV)).comp hfold).of_enc_eq fun r =>
+    congrArg (encList encCV) (mergeWhileEven_eq_foldl _ _ r.key r.mode _ r.total r.cv _ le_rfl).symm
 
-private theorem computableInPolyTime_finalizeStack :
+/-- Polynomial-time certificate for `Blake3Tree.finalizeStack`. -/
+theorem computableInPolyTime_finalizeStack :
     ComputableInPolyTime
       (fun r : FinalizeReq Param CV Block =>
         finalizeStack (compress r.param) (pairCV r.param) r.key r.mode r.out r.stack)
@@ -931,117 +875,92 @@ private theorem computableInPolyTime_finalizeStack :
   let encIn := encFinalizeReq Param CV Block encParam encCV encBlock
   have _ := hCompress
   have _ := hPair
-  have _ : ComputableInPolyTime (fun m : Mode => flagParent ||| m.flag) encMode encBitVec32 :=
-    of_finite _
   obtain ⟨cB, dB, hBpoly⟩ := hCVBound.polyBounded_length.exists_le
   obtain ⟨cP, dP, hPpoly⟩ := hPair.polyBounded_length.exists_le
   let bCap (r : FinalizeReq Param CV Block) : ℕ :=
     cP * (2 * ((encIn r).length + 2 * ((encIn r).length + cB * ((encIn r).length + 1) ^ dB) + 4) +
       1) ^ dP
-  have hstep : ComputableInPolyTime
-      (fun q : (TreePar Param CV × Output CV Block) × CV =>
-        parentOutput (pairCV q.1.1.param) q.1.1.key q.1.1.mode q.2
-          (q.1.2.chainingValue (compress q.1.1.param)))
-      (encProd (encProd (encTreePar Param CV encParam encCV) (encOutput CV Block encCV encBlock))
-        encCV) (encOutput CV Block encCV encBlock) := by
-    dsimp only [parentOutput, Output.chainingValue, Output.toInput]; polytime
   exact (foldlWith_inv (encA := encCV) (encL := encList encCV)
     (step := fun (par : TreePar Param CV) (out : Output CV Block) (l : CV) =>
       parentOutput (pairCV par.param) par.key par.mode l (out.chainingValue (compress par.param)))
-    (par := fun r : FinalizeReq Param CV Block => (⟨r.param, r.key, r.mode⟩ : TreePar Param CV))
-    (list := fun r : FinalizeReq Param CV Block => r.stack)
-    (init := fun r : FinalizeReq Param CV Block => r.out)
-    (by polytime) (by polytime) (by polytime) hstep
+    (par := fun r : FinalizeReq Param CV Block => ⟨r.param, r.key, r.mode⟩)
+    (list := fun r => r.stack) (init := fun r => r.out)
+    (by polytime) (by polytime) (by polytime)
+    (by unfold parentOutput Output.chainingValue Output.toInput; polytime)
     (inv := fun r out => out = r.out ∨ (out.inputCV = r.key ∧ out.counter = 0 ∧
       out.blockLen = 64 ∧ (encBlock out.block).length ≤ bCap r))
     (fun _ => Or.inl rfl)
     (fun r out l hl _ => Or.inr ⟨rfl, rfl, rfl, by
-      have hcb := cvBound_le_poly hBpoly (by enc_len [encIn, encFinalizeReq_apply,
-        encFinalizeReqFields] : (encParam r.param).length ≤ (encIn r).length)
-      have hll : (encCV l).length ≤ (encIn r).length :=
-        (SizedListEncoding.length_elem_le (encA := encCV) (encL := encList encCV) r.stack l
-          hl).trans (by enc_len [encIn, encFinalizeReq_apply, encFinalizeReqFields])
-      have hrl : (encCV (out.chainingValue (compress r.param))).length ≤
-          cB * ((encIn r).length + 1) ^ dB := (hCVLen r.param _).trans hcb
-      have hpLen : (encParamPairCV encParam encCV (r.param, l, out.chainingValue
-          (compress r.param))).length ≤
-          2 * ((encIn r).length + 2 * ((encIn r).length +
-            cB * ((encIn r).length + 1) ^ dB) + 4) := by
-        have : (encParam r.param).length ≤ (encIn r).length := by
-          enc_len [encIn, encFinalizeReq_apply, encFinalizeReqFields]
-        enc_len
+      have hreq : (encParam r.param).length + (encList encCV r.stack).length ≤ (encIn r).length :=
+        by enc_len [encIn, encFinalizeReq_apply, encFinalizeReqFields]
+      have hcb := cvBound_le_poly hBpoly (by omega : (encParam r.param).length ≤ (encIn r).length)
+      have hll := (SizedListEncoding.length_elem_le (encA := encCV) (encL := encList encCV)
+        r.stack l hl).trans (by omega : (encList encCV r.stack).length ≤ (encIn r).length)
+      have hrl := (hCVLen r.param out.toInput).trans hcb
       exact (hPpoly (r.param, l, out.chainingValue (compress r.param))).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))⟩)
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+          (by enc_len [Output.chainingValue]) _))⟩)
     (size := fun r => 2 * (encIn r).length + 2 * bCap r + 200) (by dsimp only [bCap]; growth_poly)
     fun r out hinv => by
       rcases hinv with rfl | ⟨hcv, hcnt, hbl, hblk⟩
       · enc_len [encIn, encFinalizeReq_apply, encFinalizeReqFields]
-      · have hbv := encBitVec32_length out.flags
+      · have hbv := length_encBitVec 32 out.flags
         have : (encCV out.inputCV).length ≤ (encIn r).length := by
           rw [hcv]; enc_len [encIn, encFinalizeReq_apply, encFinalizeReqFields]
-        simp only [encOutput_apply, encOutputFields, hcnt, hbl]; enc_len).of_enc_eq fun r =>
-    congrArg (encOutput CV Block encCV encBlock)
-      (finalizeStack_eq_foldl (compress r.param) (pairCV r.param) r.key r.mode r.out r.stack).symm
+        simp only [encOutput_apply, encOutputFields, hcnt, hbl]
+        enc_len).of_enc_eq fun r =>
+    congrArg _ (finalizeStack_eq_foldl _ _ r.key r.mode r.out r.stack).symm
 
 omit hCompress hPair hCVBound in
 private theorem mergeWhileEven_bounds (d : Param) (key : CV) (mode : Mode) :
     ∀ tot cv stk,
       (mergeWhileEven (compress d) (pairCV d) key mode tot cv stk).length ≤ stk.length + 1 ∧
       ∀ c ∈ mergeWhileEven (compress d) (pairCV d) key mode tot cv stk,
-        (encCV c).length ≤ max (encCV cv).length (cvBound d) ∨ c ∈ stk := by
-  intro tot
-  induction tot using Nat.strong_induction_on with
-  | ind tot ih =>
-    intro cv stk
-    rw [mergeWhileEven.eq_def]
-    cases tot with
-    | zero =>
-      exact ⟨by simp, fun c hc => (List.mem_cons.mp hc).imp
+        (encCV c).length ≤ max (encCV cv).length (cvBound d) ∨ c ∈ stk
+  | 0, _, _ => ⟨by simp [mergeWhileEven], fun _ hc =>
+      (List.mem_cons.mp (by simpa [mergeWhileEven] using hc)).imp
         (fun h => by subst h; exact Nat.le_max_left _ _) id⟩
-    | succ m =>
-      dsimp only; split_ifs
-      · cases stk with
-        | nil =>
-          exact ⟨by simp, fun c hc => Or.inl (by
-            simp only [List.mem_singleton] at hc; subst hc; exact Nat.le_max_left _ _)⟩
-        | cons l r =>
-          obtain ⟨hl, hall⟩ := ih ((m + 1) / 2) (by omega)
-            ((parentOutput (pairCV d) key mode l cv).chainingValue (compress d)) r
-          refine ⟨by simp only [List.length_cons]; omega, fun c hc =>
-            (hall c hc).imp (fun hle => ?_) (List.mem_cons_of_mem _)⟩
-          have := hCVLen d (parentOutput (pairCV d) key mode l cv).toInput
-          simp only [Output.chainingValue] at hle; omega
-      · exact ⟨by simp, fun c hc => (List.mem_cons.mp hc).imp
-          (fun h => by subst h; exact Nat.le_max_left _ _) id⟩
+  | m + 1, _, [] => by
+    rw [mergeWhileEven.eq_def]
+    dsimp only
+    split_ifs <;>
+      exact ⟨by simp, fun _ hc => Or.inl ((by simpa using hc : _ = _) ▸ Nat.le_max_left _ _)⟩
+  | m + 1, _, l :: r => by
+    rw [mergeWhileEven.eq_def]
+    dsimp only
+    split_ifs
+    · obtain ⟨hl, hall⟩ := mergeWhileEven_bounds d key mode ((m + 1) / 2) _ r
+      exact ⟨by simp only [List.length_cons]; omega, fun c hc => (hall c hc).imp
+        (fun hle => (hle.trans (max_le (hCVLen d _) le_rfl)).trans (Nat.le_max_right _ _))
+        (List.mem_cons_of_mem _)⟩
+    · exact ⟨by simp, fun _ hc =>
+        (List.mem_cons.mp hc).imp (fun h => by subst h; exact Nat.le_max_left _ _) id⟩
+termination_by tot => tot
 
 private theorem streamLoop_fold_poly :
-    let step : TreePar Param CV → StreamState CV Block → Chunk Block → StreamState CV Block :=
-      fun par st next =>
-        ⟨st.idx + 1, mergeWhileEven (compress par.param) (pairCV par.param) par.key par.mode
-          (st.idx + 1) ((chunkOutput (compress par.param) par.key st.idx par.mode
-            st.cur).chainingValue (compress par.param)) st.stack, next⟩
     ComputableInPolyTime
       (fun r : StreamReq Param CV Block =>
-        r.rest.foldl (step ⟨r.param, r.key, r.mode⟩) ⟨0, [], r.first⟩)
+        r.rest.foldl (streamStep (compress r.param) (pairCV r.param) r.key r.mode)
+          ⟨0, [], r.first⟩)
       (encStreamReq Param CV Block encParam encCV encBlock)
       (encStreamState CV Block encCV encBlock) := by
-  intro step
   let encNe := encStreamReq Param CV Block encParam encCV encBlock
   let co (r : ChunkEvalReq Param CV Block) :=
     chunkOutput (compress r.param) r.key r.idx r.mode r.chunk
   let mw (r : MergeReq Param CV) :=
     mergeWhileEven (compress r.param) (pairCV r.param) r.key r.mode r.total r.cv r.stack
   have _ := hCompress
-  have _ : ComputableInPolyTime co (encChunkEvalReq Param CV Block encParam encCV encBlock)
-      (encOutput CV Block encCV encBlock) :=
-    computableInPolyTime_chunkOutput hCompress hCVBound hCVLen
-  have _ : ComputableInPolyTime mw (encMergeReq Param CV encParam encCV) (encList encCV) :=
+  have _ : ComputableInPolyTime co _ _ := computableInPolyTime_chunkOutput hCompress hCVBound hCVLen
+  have _ : ComputableInPolyTime mw _ _ :=
     computableInPolyTime_mergeWhileEven hCompress hPair hCVBound hCVLen
   obtain ⟨cB, dB, hBpoly⟩ := hCVBound.polyBounded_length.exists_le
-  exact (foldlWith_spec (encA := encChunk Block encBlock) (encL := encChunks encBlock)
-    (par := fun r : StreamReq Param CV Block => (⟨r.param, r.key, r.mode⟩ : TreePar Param CV))
-    (list := fun r : StreamReq Param CV Block => r.rest)
-    (init := fun r : StreamReq Param CV Block => (⟨0, [], r.first⟩ : StreamState CV Block))
+  exact (foldlWith_spec (encIn := encNe) (encA := encChunk Block encBlock)
+    (encL := encChunks encBlock) (encP := encTreePar Param CV encParam encCV)
+    (encB := encStreamState CV Block encCV encBlock)
+    (par := fun r : StreamReq Param CV Block => ⟨r.param, r.key, r.mode⟩)
+    (list := fun r => r.rest) (init := fun r => ⟨0, [], r.first⟩)
+    (step := fun par st next =>
+      streamStep (compress par.param) (pairCV par.param) par.key par.mode st next)
     (by polytime) (by polytime) (by polytime)
     (by
       change ComputableInPolyTime
@@ -1049,37 +968,35 @@ private theorem streamLoop_fold_poly :
           (⟨q.1.2.idx + 1, mw ⟨q.1.1.param, q.1.1.key, q.1.1.mode, q.1.2.idx + 1,
             (co ⟨q.1.1.param, q.1.1.key, q.1.2.idx, q.1.1.mode, q.1.2.cur⟩).chainingValue
               (compress q.1.1.param), q.1.2.stack⟩, q.2⟩ : StreamState CV Block)) _ _
-      dsimp only [Output.chainingValue, Output.toInput]
+      unfold Output.chainingValue Output.toInput
       polytime)
     (invariant := fun r pre st => st.idx = pre.length ∧ st.stack.length ≤ pre.length ∧
       (∀ c ∈ st.stack, (encCV c).length ≤ cvBound r.param) ∧ (st.cur = r.first ∨ st.cur ∈ r.rest))
     (fun _ => ⟨rfl, le_rfl, fun _ h => by simp at h, Or.inl rfl⟩)
     (fun r pre st _ hpre ⟨h1, h2, h3, _⟩ => by
-      dsimp only [step]
       obtain ⟨hl, hall⟩ := mergeWhileEven_bounds (pairCV := pairCV) hCVLen r.param r.key r.mode
         (st.idx + 1) ((chunkOutput (compress r.param) r.key st.idx r.mode st.cur).chainingValue
           (compress r.param)) st.stack
-      refine ⟨by simp [h1], by simp only [List.length_append, List.length_singleton]; omega,
-        fun c hc => (hall c hc).elim (fun hle => ?_) (h3 c), Or.inr (hpre.subset (by simp))⟩
-      have := hCVLen r.param (chunkOutput (compress r.param) r.key st.idx r.mode st.cur).toInput
-      simp only [Output.chainingValue] at hle; omega)
-    (size := fun r => 2 * (encNe r).length +
-      2 * ((encNe r).length * (2 * (cB * ((encNe r).length + 1) ^ dB) + 1)) +
-      (encNe r).length + 8)
+      exact ⟨by simp [streamStep, h1],
+        by simp only [streamStep, List.length_append, List.length_singleton]; omega,
+        fun c hc => (hall c hc).elim (fun hle => hle.trans (max_le (hCVLen r.param _) le_rfl))
+          (h3 c), Or.inr (hpre.subset (by simp [streamStep]))⟩)
+    (size := fun r => 3 * (encNe r).length +
+      2 * ((encNe r).length * (2 * (cB * ((encNe r).length + 1) ^ dB) + 1)) + 8)
     (by growth_poly) fun r pre ⟨s1, stk, cur⟩ hpre ⟨h1, h2, h3, h4⟩ => by
       dsimp only at h1 h2 h3 h4
-      have hcb := cvBound_le_poly hBpoly (by enc_len [encNe, encStreamReq_apply,
-        encStreamReqFields] : (encParam r.param).length ≤ (encNe r).length)
+      have hreq : (encParam r.param).length + (encChunk Block encBlock r.first).length +
+          (encList (encChunk Block encBlock) r.rest).length ≤ (encNe r).length := by
+        enc_len [encNe, encStreamReq_apply, encStreamReqFields, encChunks]
+      have hcb := cvBound_le_poly hBpoly (by omega : (encParam r.param).length ≤ (encNe r).length)
       have hpreLen : pre.length ≤ (encNe r).length := (List.IsPrefix.length_le hpre).trans
         ((Turing.MultiTapeTM.length_le_length_encList (encChunk Block encBlock) r.rest).trans
-          (by enc_len [encNe, encStreamReq_apply, encStreamReqFields, encChunks]))
-      have hstkLen :=
-        length_encList_le_mul encCV (h2.trans hpreLen) (fun c hc => (h3 c hc).trans hcb)
+          (by omega))
+      have hstkLen := length_encList_le_mul encCV (h2.trans hpreLen) fun c hc => (h3 c hc).trans hcb
       have hcurLen : (encChunk Block encBlock cur).length ≤ (encNe r).length :=
-        h4.elim (fun h => h ▸ by enc_len [encNe, encStreamReq_apply, encStreamReqFields]) fun hm =>
+        h4.elim (fun h => h ▸ by omega) fun hm =>
           (SizedListEncoding.length_elem_le (encA := encChunk Block encBlock)
-            (encL := encChunks encBlock) r.rest cur hm).trans
-            (by enc_len [encNe, encStreamReq_apply, encStreamReqFields, encChunks])
+            (encL := encList (encChunk Block encBlock)) r.rest cur hm).trans (by omega)
       have : s1 ≤ (encNe r).length := h1 ▸ hpreLen
       enc_len [encStreamState_apply, encStreamStateFields]).1
 
@@ -1094,53 +1011,34 @@ theorem computableInPolyTime_treeRootOutputOpt :
     chunkOutput (compress r.param) r.key r.idx r.mode r.chunk
   let fin (r : FinalizeReq Param CV Block) :=
     finalizeStack (compress r.param) (pairCV r.param) r.key r.mode r.out r.stack
-  let sl (r : StreamReq Param CV Block) : StreamState CV Block :=
-    r.rest.foldl (fun st next =>
-      ⟨st.idx + 1, mergeWhileEven (compress r.param) (pairCV r.param) r.key r.mode
-        (st.idx + 1) ((chunkOutput (compress r.param) r.key st.idx r.mode st.cur).chainingValue
-          (compress r.param)) st.stack, next⟩) ⟨0, [], r.first⟩
-  have _ : ComputableInPolyTime co (encChunkEvalReq Param CV Block encParam encCV encBlock)
-      (encOutput CV Block encCV encBlock) :=
-    computableInPolyTime_chunkOutput hCompress hCVBound hCVLen
-  have _ : ComputableInPolyTime fin (encFinalizeReq Param CV Block encParam encCV encBlock)
-      (encOutput CV Block encCV encBlock) :=
+  let sl (r : StreamReq Param CV Block) :=
+    r.rest.foldl (streamStep (compress r.param) (pairCV r.param) r.key r.mode) ⟨0, [], r.first⟩
+  have _ : ComputableInPolyTime co _ _ := computableInPolyTime_chunkOutput hCompress hCVBound hCVLen
+  have _ : ComputableInPolyTime fin _ _ :=
     computableInPolyTime_finalizeStack hCompress hPair hCVBound hCVLen
-  have _ : ComputableInPolyTime sl (encStreamReq Param CV Block encParam encCV encBlock)
-      (encStreamState CV Block encCV encBlock) :=
-    streamLoop_fold_poly hCompress hPair hCVBound hCVLen
-  have hhd : ComputableInPolyTime (fun r : TreeEvalReq Param CV Block => r.chunks.head?)
-      (encTreeEvalReq Param CV Block encParam encCV encBlock)
-      (encSilentOption (encChunk Block encBlock)) := (head? _).comp (by polytime)
-  let body (r : TreeEvalReq Param CV Block) (c : Chunk Block) : Option (Output CV Block) :=
-    let st := sl ⟨r.param, r.key, r.mode, c, r.chunks.tail⟩
-    some (fin ⟨r.param, r.key, r.mode, co ⟨r.param, r.key, st.idx, r.mode, st.cur⟩, st.stack⟩)
-  have hbody : ComputableInPolyTime
-      (fun p : TreeEvalReq Param CV Block × Chunk Block => body p.1 p.2)
-      (encProd (encTreeEvalReq Param CV Block encParam encCV encBlock) (encChunk Block encBlock))
-      (encSilentOption (encOutput CV Block encCV encBlock)) := by
-    dsimp only [body]; polytime
-  exact (hhd.optionElimWithInput (const none) hbody).of_enc_eq fun ⟨d, k, m, cs⟩ => by
-    cases cs with
-    | nil => rfl
-    | cons c rest =>
-      simp only [treeRootOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceDIte,
-        List.head?_cons, Option.elim_some, body, List.tail_cons, fin, co, sl]
-      rw [streamLoop_eq_foldl, ← streamRootOutput, streamRootOutput_eq_treeRootOutput]
+  have _ : ComputableInPolyTime sl _ _ := streamLoop_fold_poly hCompress hPair hCVBound hCVLen
+  have _ : ComputableInPolyTime (List.head? (α := Chunk Block)) (encChunks encBlock)
+      (encSilentOption (encChunk Block encBlock)) := head? _
+  refine (by option_match_to_elim; polytime :
+    ComputableInPolyTime (fun r : TreeEvalReq Param CV Block =>
+      match r.chunks.head? with
+      | none => none
+      | some c =>
+        let st := sl ⟨r.param, r.key, r.mode, c, r.chunks.tail⟩
+        some (fin ⟨r.param, r.key, r.mode, co ⟨r.param, r.key, st.idx, r.mode, st.cur⟩,
+          st.stack⟩)) _ _).of_enc_eq fun ⟨d, k, m, cs⟩ => ?_
+  cases cs with
+  | nil => rfl
+  | cons c rest =>
+    simp only [treeRootOutputOpt, ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceDIte,
+      List.head?_cons, List.tail_cons, fin, co, sl]
+    rw [streamLoop_eq_foldl, ← streamRootOutput, streamRootOutput_eq_treeRootOutput]
 
 omit hPair hCVBound hCVLen in
 private theorem computableInPolyTime_shiftCompress :
     ComputableInPolyTime
       (fun q : (Param × ℕ) × CompressInput CV Block => shiftCompress q.1.2 (compress q.1.1) q.2)
       (encParamCompress (encProd encParam encUnary) encCV encBlock) encCV := by
-  let encQ := encParamCompress (encProd encParam encUnary) encCV encBlock
-  have hflag : ComputableInPolyTime (fun f : BitVec 32 => decide (f &&& flagParent = 0#32))
-      encBitVec32 encBool := of_finite _
-  have hcond : ComputableInPolyTime
-      (fun q : (Param × ℕ) × CompressInput CV Block => decide (q.2.flags &&& flagParent = 0#32))
-      encQ encBool := hflag.comp (by polytime)
-  have _ : ComputableInPolyTime (fun q : (Param × ℕ) × CompressInput CV Block =>
-      if q.2.flags &&& flagParent = 0#32 then q.2.counter + q.1.2 else q.2.counter)
-      encQ encUnary := ite_decide hcond (by polytime) (by polytime)
   have _ := hCompress
   unfold shiftCompress
   polytime

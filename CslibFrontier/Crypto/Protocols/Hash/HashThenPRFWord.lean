@@ -97,13 +97,13 @@ noncomputable abbrev wordPRFAdvantage {Key Out : Type} [Fintype Key] [Nonempty K
     else pure []) A
 
 /-- Scan a list of words for the first distinct pair colliding under `f`. -/
-@[expose] def findWordCollisionPair (f : List Bool → List Bool) (ws : List (List Bool)) :
+private def findWordCollisionPair (f : List Bool → List Bool) (ws : List (List Bool)) :
     Option (List Bool × List Bool) :=
   (ws.flatMap fun a => ws.map fun b => (a, b)).find? fun p =>
     decide (p.1 ≠ p.2 ∧ f p.1 = f p.2)
 
 /-- Extract a collision pair from an ideal-PRF query cache using `extract`. -/
-@[expose] def extractCacheCollision (hashWord : List Bool → List Bool)
+private def extractCacheCollision (hashWord : List Bool → List Bool)
     (extract : List Bool → List Bool → List Bool × List Bool)
     (cache : List (List Bool × List Bool)) : List Bool × List Bool :=
   match findWordCollisionPair hashWord (cache.map Prod.fst) with
@@ -112,7 +112,7 @@ noncomputable abbrev wordPRFAdvantage {Key Out : Type} [Fintype Key] [Nonempty K
 
 /-- Hop-2 collision finder: run `A` in `wordPRFIdealGame` and apply `extract` to the first
 distinct pair of queried words colliding under `hashWord`. -/
-@[expose] noncomputable def wordHashCollisionFinder {Out : Type} [Fintype Out] [Nonempty Out]
+noncomputable def wordHashCollisionFinder {Out : Type} [Fintype Out] [Nonempty Out]
     (valid : List Bool → Bool) (hashWord : List Bool → List Bool)
     (extract : List Bool → List Bool → List Bool × List Bool) (encOut : Out ↪ List Bool)
     (A : FunctionOracleComp Unit Bool) : ProbComp (List Bool × List Bool) := do
@@ -492,10 +492,6 @@ theorem succProbability_wordMacEufCmaGame_le {Key Out : Type}
     simp only [wordPRFRealGame, wordMacEufCmaGame, wordMacForgerToPRFDistinguisher,
       ProbComp.eval_bind, ProbComp.eval_uniform]
     refine congrArg ((PMF.uniformOfFintype Key).bind ·) (funext fun k => ?_)
-    have hlen : ∀ msg, valid msg = true → (wordMacTagWord evalKey encOut k msg).length ≤ replyCap :=
-      fun msg _ => by
-        unfold wordMacTagWord
-        cases evalKey k msg <;> simp [hCap]
     have hO : (fun req : Unit × List Bool =>
           (match evalKey k req.2 with | some d => pure (encOut d) | none => pure [] :
             ProbComp (List Bool))) =
@@ -509,12 +505,63 @@ theorem succProbability_wordMacEufCmaGame_le {Key Out : Type}
     rw [hO]
     simpa only [ProbComp.eval_pure, ← PMF.bind_pure_comp, Function.comp_def] using
       eval_run_macToPrfOnDistinguisher (valid := fun _ => valid) (outLen := fun _ => replyCap)
-        (fun _ _ => forger) 0 (wordMacTagWord evalKey encOut k) hlen
+        (fun _ _ => forger) 0 (wordMacTagWord evalKey encOut k) fun msg _ => by
+          unfold wordMacTagWord
+          cases evalKey k msg <;> simp [hCap]
   rw [← hreal, ← Game.advantage_pure_false]
   game_trans (ProbComp.eval (wordPRFIdealGame valid encOut
     (wordMacForgerToPRFDistinguisher valid replyCap forger))) using [
       le_rfl,
       by simpa only [Game.advantage_pure_false] using
         succProbability_wordPRFIdeal_macForger_le valid encOut hCap forger]
+
+/-- A 0-query forger outputting `(m, encOut out₀)` succeeds with probability `1` against
+`wordMacEufCmaGame` whenever `valid m = true` and `evalKey k m = some out₀` for every key `k`. -/
+theorem succProbability_wordMacEufCmaGame_const {Key Out : Type}
+    [Fintype Key] [Nonempty Key]
+    {evalKey : Key → List Bool → Option Out} {valid : List Bool → Bool}
+    {encOut : Out ↪ List Bool} {m : List Bool} {out₀ : Out}
+    (hValid : valid m = true) (hTag : ∀ k, evalKey k m = some out₀) :
+    Game.succProbability (ProbComp.eval
+      (wordMacEufCmaGame evalKey valid encOut (pure (m, encOut out₀)))) = 1 := by
+  simp only [wordMacEufCmaGame, wordMacTagWord, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.eval_runState, ProbOracleComp.runWith_pure, PMF.pure_bind, hValid, hTag,
+    List.contains_nil, Bool.not_false, Bool.true_and, beq_self_eq_true, PMF.bind_const,
+    Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+/-- A 1-query distinguisher checking whether `m` maps to `encOut out₀` attains exact
+`wordPRFAdvantage = 1 - 1 / Fintype.card Out` whenever `valid m = true` and
+`evalKey k m = some out₀` for every key `k`. -/
+theorem wordPRFAdvantage_const_query {Key Out : Type}
+    [Fintype Key] [Nonempty Key] [Fintype Out] [Nonempty Out]
+    {evalKey : Key → List Bool → Option Out} {valid : List Bool → Bool}
+    {encOut : Out ↪ List Bool} {m : List Bool} {out₀ : Out}
+    (hValid : valid m = true) (hTag : ∀ k, evalKey k m = some out₀) :
+    wordPRFAdvantage evalKey valid encOut
+      (ProbOracleComp.query ((), m) >>= fun r => pure (decide (r = encOut out₀))) =
+      1 - (1 : ℝ≥0) / (Fintype.card Out : ℝ≥0) := by
+  classical
+  let D : FunctionOracleComp Unit Bool :=
+    ProbOracleComp.query ((), m) >>= fun r => pure (decide (r = encOut out₀))
+  have hreal : ProbComp.eval (wordPRFRealGame evalKey encOut D) = PMF.pure true := by
+    simp only [wordPRFRealGame, D, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run,
+      OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_pure,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, hTag, decide_true, PMF.pure_bind,
+      PMF.bind_const]
+  have hpmf : (ProbComp.eval (wordPRFIdealGame valid encOut D)) true =
+      ((Fintype.card Out : ℝ≥0∞))⁻¹ := by
+    simp only [wordPRFIdealGame, D, ProbComp.eval_map, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      cachedSamplerOracle, hValid, ↓reduceIte, memoize, List.lookup_nil, ProbComp.eval_bind,
+      ProbComp.eval_pure, ProbComp.eval_uniform, pmf_norm, Function.comp_def,
+      encOut.injective.eq_iff]
+    exact (PMF.bind_pure_decide_eq_apply_true' (PMF.uniformOfFintype Out) out₀).trans
+      (PMF.uniformOfFintype_apply out₀)
+  rw [wordPRFAdvantage, hreal, Game.advantage_pure_true_left]
+  have hsum := Game.succProbability_add_failProbability
+    (ProbComp.eval (wordPRFIdealGame valid encOut D))
+  rw [Game.succProbability, hpmf, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, ← one_div,
+    add_comm] at hsum
+  exact eq_tsub_of_add_eq hsum
 
 end Cslib.Crypto.Protocols.Hash
