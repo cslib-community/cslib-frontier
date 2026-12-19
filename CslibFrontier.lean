@@ -5410,6 +5410,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelIteration
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.Reduction
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BoundaryMatrix
+public import CslibFrontier.Computability.Circuit.Boolean.WindowColoring
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 public import CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky
