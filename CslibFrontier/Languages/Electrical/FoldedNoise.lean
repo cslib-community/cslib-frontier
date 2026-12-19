@@ -375,16 +375,36 @@ the tail is accepted. -/
 
 end FullBandCert
 
-/-- An accepted list of consecutive bands from `a` to `c` satisfies `a ≤ c`. -/
-private theorem bandsOk_le' : ∀ {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ},
-    bandsOk src k₁ k₂ a bs c = true → a ≤ c
-  | a, [], c, h => by
-    simp only [bandsOk, decide_eq_true_eq] at h
-    exact h.le
-  | a, b :: bs, c, h => by
-    simp only [bandsOk, BandIntegral.ok, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨rfl, hch, -⟩, htl⟩ := h
-    exact (chainOk_bounds hch).2.trans (bandsOk_le' htl)
+/-- The low band, pointwise: the transfer functions are replaced by the sources' own away from
+the point, so that agreement is needed only on `(0, a]`. -/
+private theorem portPSD_le_lowLimit {c : FullBandCert m}
+    (hlow : budgetCheck src k₁ k₂ [c.lowRow] = true) {S : Fin m → ℝ → ℝ}
+    (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂) {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, 0 < f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I)) :
+    ∀ x ∈ Ioc (0 : ℝ) c.lowHi, portPSD H S x ≤ c.lowLimit := by
+  intro x hx
+  let H' : Fin m → ℂ → ℂ := fun k z =>
+    if z = ((2 * Real.pi * x : ℝ) : ℂ) * Complex.I then H k z else (src k).tf.eval κ z
+  have hH' : ∀ r ∈ [c.lowRow], ∀ k f, r.band.Mem f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H' k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) := by
+    intro r _ k f _ hden
+    dsimp only [H']
+    split_ifs with heq
+    · have hfx : f = x := mul_left_cancel₀ (by positivity : (2 * Real.pi : ℝ) ≠ 0)
+        (Complex.ofReal_inj.1 (mul_right_cancel₀ Complex.I_ne_zero heq))
+      subst hfx
+      exact hH k f hx.1 hden
+    · rfl
+  have hmem : (c.lowRow).band.Mem x :=
+    FreqBand.mem_of_nonneg hx.1.le (by simpa [FullBandCert.lowRow] using hx.1.le)
+      (by simpa [FullBandCert.lowRow] using hx.2)
+  simpa [portPSD, H', FullBandCert.lowRow] using
+    portPSD_le_of_budgetCheck hlow hS hκ hH' _ List.mem_cons_self x hmem
 
 /-- **The integrated noise over the whole band.** If the full-band checks accept, then for every
 parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
@@ -403,30 +423,8 @@ theorem integral_Ioi_zero_portPSD_le {c : FullBandCert m} (h : c.ok src k₁ k�
   simp only [FullBandCert.ok, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨ha, hlow⟩, hbands⟩, htail⟩ := h
   have ha' : (0 : ℝ) ≤ c.lowHi := by exact_mod_cast ha
-  have haF : (c.lowHi : ℝ) ≤ c.tail.F := by exact_mod_cast bandsOk_le' hbands
-  -- the low band, pointwise: the transfer functions are replaced by the sources' own away from
-  -- the point, so that agreement is needed only on `(0, a]`
-  have hlowPt : ∀ x ∈ Ioc (0 : ℝ) c.lowHi, portPSD H S x ≤ c.lowLimit := by
-    intro x hx
-    let H' : Fin m → ℂ → ℂ := fun k z =>
-      if z = ((2 * Real.pi * x : ℝ) : ℂ) * Complex.I then H k z else (src k).tf.eval κ z
-    have hH' : ∀ r ∈ [c.lowRow], ∀ k f, r.band.Mem f →
-        sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
-        H' k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
-          (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) := by
-      intro r _ k f _ hden
-      dsimp only [H']
-      split_ifs with heq
-      · have hfx : f = x := mul_left_cancel₀ (by positivity : (2 * Real.pi : ℝ) ≠ 0)
-          (Complex.ofReal_inj.1 (mul_right_cancel₀ Complex.I_ne_zero heq))
-        subst hfx
-        exact hH k f hx.1 hden
-      · rfl
-    have hmem : (c.lowRow).band.Mem x :=
-      FreqBand.mem_of_nonneg hx.1.le (by simpa [FullBandCert.lowRow] using hx.1.le)
-        (by simpa [FullBandCert.lowRow] using hx.2)
-    simpa [portPSD, H', FullBandCert.lowRow] using
-      portPSD_le_of_budgetCheck hlow hS hκ hH' _ List.mem_cons_self x hmem
+  have haF : (c.lowHi : ℝ) ≤ c.tail.F := by exact_mod_cast bandsOk_le hbands
+  have hlowPt := portPSD_le_lowLimit hlow hS hκ hH
   have hP0 : ∀ x, 0 ≤ portPSD H S x := fun x =>
     Finset.sum_nonneg fun k _ => mul_nonneg ((hS k).1 x) (sq_nonneg _)
   have hconst : IntegrableOn (fun _ : ℝ => ((c.lowLimit : ℚ) : ℝ)) (Ioc 0 (c.lowHi : ℝ)) :=

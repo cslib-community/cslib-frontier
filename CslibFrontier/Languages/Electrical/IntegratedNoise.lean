@@ -331,7 +331,7 @@ ends, the last ends at `c`, and each band passes `BandIntegral.ok`. -/
   | a, b :: bs, c => decide (b.lo = a) && b.ok src k₁ k₂ && bandsOk src k₁ k₂ b.hi bs c
 
 /-- An accepted list of consecutive bands from `a` to `c` satisfies `a ≤ c`. -/
-private theorem bandsOk_le : ∀ {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ},
+theorem bandsOk_le : ∀ {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ},
     bandsOk src k₁ k₂ a bs c = true → a ≤ c
   | a, [], c, h => by
     simp only [bandsOk, decide_eq_true_eq] at h
