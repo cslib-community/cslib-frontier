@@ -17,6 +17,7 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -205,8 +206,9 @@ private theorem eq_sum_pauliCoeff_smul {ι : Type*} [Fintype ι] [DecidableEq ι
     A = ∑ w : ι → Option PauliBasis, (pauliCoeff w A : ℂ) • pauliWordMatrix w := by
   conv_lhs => rw [eq_sum_pauliWordMatrix A, Finset.smul_sum]
   refine Finset.sum_congr rfl fun w _ => ?_
-  rw [smul_smul, pauliCoeff,
-    ← ofReal_re_trace_mul_of_isHermitian (isHermitian_pauliWordMatrix w) hA]
+  have hre : ((pauliWordMatrix w * A).trace.re : ℂ) = (pauliWordMatrix w * A).trace :=
+    Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul (isHermitian_pauliWordMatrix w) hA
+  rw [smul_smul, pauliCoeff, ← hre]
   push_cast
   rfl
 
@@ -724,8 +726,7 @@ private theorem trace_tracelessPart_sq_re_le {ι : Type*} [Fintype ι] [Decidabl
       smul_eq_mul]
     field_simp [hd]
     ring
-  have hOtr : (O.trace.re : ℂ) = O.trace := by
-    simpa only [Matrix.one_mul] using ofReal_re_trace_mul_of_isHermitian Matrix.isHermitian_one hO
+  have hOtr : (O.trace.re : ℂ) = O.trace := hO.ofReal_re_trace
   have hre :
       (tracelessPart O * tracelessPart O).trace.re =
         (O * O).trace.re - (Fintype.card ι : ℝ)⁻¹ * (O.trace.re) ^ 2 := by

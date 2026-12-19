@@ -270,7 +270,7 @@ theorem trace_singleQubitSnapshot (b : PauliBasis) (s : Bool) :
   rw [singleQubitSnapshot, trace_singleQubitShadowChannelInv,
     (isDensityMatrix_pureState (norm_pauliEigenvec b s)).trace_eq_one]
 
-/-! ### Traceless component and Hermitian trace reality -/
+/-! ### Traceless component -/
 
 /-- The traceless component `O₀ = O - (tr(O) / d) I` of a matrix on `ℂ^ι`. -/
 noncomputable def tracelessPart {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -289,14 +289,6 @@ theorem trace_tracelessPart {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty
   simp only [tracelessPart, Matrix.trace_sub, Matrix.trace_smul, Matrix.trace_one, smul_eq_mul]
   field_simp [hd]
   ring
-
-/-- The trace of a product of two Hermitian matrices is real. -/
-theorem ofReal_re_trace_mul_of_isHermitian {ι : Type*} [Fintype ι]
-    {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
-    ((A * B).trace.re : ℂ) = (A * B).trace :=
-  Complex.conj_eq_iff_re.mp (by
-    rw [← Complex.star_def, ← Matrix.trace_conjTranspose, Matrix.conjTranspose_mul,
-      hA.eq, hB.eq, Matrix.trace_mul_comm])
 
 /-- The traceless component of a Hermitian matrix is Hermitian. -/
 theorem isHermitian_tracelessPart {ι : Type*} [Fintype ι] [DecidableEq ι]

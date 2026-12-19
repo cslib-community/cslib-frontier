@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.ClassicalShadows.SingleQubit
 public import CslibFrontier.Foundations.Quantum.POVM
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 
@@ -340,9 +341,12 @@ theorem expect_shadowSnapshot [DecidableEq ι] (ρ : Matrix (ι → Bool) (ι �
           shadowSnapshot o := by
     have hp : ((shadowPMF ρ hρ o).toReal : ℂ) =
         ((3 : ℂ)⁻¹) ^ Fintype.card ι * (pauliShadowProj o.basis o.bits * ρ).trace := by
-      rw [shadowPMF_toReal, ofReal_re_trace_mul_of_isHermitian
-        ((pauliShadowPOVM ι).posSemidef o).isHermitian hρ.posSemidef.isHermitian,
-        pauliShadowPOVM_effect, Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, inv_pow]
+      have hre : (((pauliShadowPOVM ι).effect o * ρ).trace.re : ℂ) =
+          ((pauliShadowPOVM ι).effect o * ρ).trace :=
+        Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul
+          ((pauliShadowPOVM ι).posSemidef o).isHermitian hρ.posSemidef.isHermitian
+      rw [shadowPMF_toReal, hre, pauliShadowPOVM_effect, Matrix.smul_mul, Matrix.trace_smul,
+        smul_eq_mul, inv_pow]
       rfl
     rw [← hp]
     ext x y

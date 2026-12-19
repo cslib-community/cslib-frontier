@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -50,7 +51,7 @@ verification that the six single-qubit Pauli stabilizer eigenstates form a proje
 
 set_option autoImplicit false
 
-open scoped ComplexOrder
+open scoped MatrixOrder ComplexOrder
 
 namespace Cslib.Quantum
 
@@ -396,8 +397,8 @@ private theorem expect_snapshot_eq [Nonempty ι] (D : Projective3Design ι α)
       (Fintype.card ι : ℂ) * (D.weight x : ℂ) * (pureState (D.state x) * ρ).trace := by
     rw [D.densityProb_toPOVM ρ x]
     push_cast
-    rw [ofReal_re_trace_mul_of_isHermitian (posSemidef_pureState (D.state x)).isHermitian
-      hρ.posSemidef.isHermitian]
+    exact congrArg _ (Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul
+      (posSemidef_pureState (D.state x)).isHermitian hρ.posSemidef.isHermitian)
   simp_rw [hprob, snapshot]
   have hlin (c : α → ℂ) (B : α → Matrix ι ι ℂ) :
       (∑ x, c x • depolShadowChannelInv (B x)) = depolShadowChannelInv (∑ x, c x • B x) := by
@@ -543,10 +544,12 @@ private theorem secondMoment_traceless_estimator_eq [Nonempty ι] (D : Projectiv
           ((Fintype.card ι : ℂ) + 1) * (pureState (D.state x) * O0).trace := by
         rw [D.snapshot_eq, Matrix.mul_sub, Matrix.mul_smul, Matrix.mul_one, Matrix.trace_sub,
           Matrix.trace_smul, hO0tr, sub_zero, smul_eq_mul, Matrix.trace_mul_comm]
+      have hre : ((pureState (D.state x) * ρ).trace.re : ℂ) = (pureState (D.state x) * ρ).trace :=
+        Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul
+          (posSemidef_pureState (D.state x)).isHermitian hρ.posSemidef.isHermitian
       rw [D.densityProb_toPOVM ρ x]
       push_cast
-      rw [ofReal_re_trace_mul_of_isHermitian (posSemidef_pureState (D.state x)).isHermitian
-        hρ.posSemidef.isHermitian, hsnap]
+      rw [hre, hsnap]
       ring
     simp_rw [hterm]
     rw [← Finset.mul_sum, D.sum_weight_mul_trace_three ρ O0 O0, hρ.trace_eq_one, hO0tr,
@@ -565,12 +568,16 @@ private theorem secondMoment_traceless_estimator_eq [Nonempty ι] (D : Projectiv
   have hlhs : ∑ x, ((D.toPOVM.densityProb ρ x : ℂ) * ((O0 * D.snapshot x).trace) ^ 2).re =
       ∑ x, D.toPOVM.densityProb ρ x * ((O0 * D.snapshot x).trace.re) ^ 2 :=
     Finset.sum_congr rfl fun x _ => by
-      rw [← ofReal_re_trace_mul_of_isHermitian hO0 (D.snapshot_isHermitian x)]
+      have hx : ((O0 * D.snapshot x).trace.re : ℂ) = (O0 * D.snapshot x).trace :=
+        Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul hO0 (D.snapshot_isHermitian x)
+      rw [← hx]
       simp only [← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re]
   rw [← hlhs, hre]
-  conv_lhs =>
-    rw [← ofReal_re_trace_mul_of_isHermitian hO0 hO0,
-      ← ofReal_re_trace_mul_of_isHermitian hρ.posSemidef.isHermitian hO0sq]
+  have h1 : ((O0 * O0).trace.re : ℂ) = (O0 * O0).trace :=
+    Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul hO0 hO0
+  have h2 : ((ρ * (O0 * O0)).trace.re : ℂ) = (ρ * (O0 * O0)).trace :=
+    Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul hρ.posSemidef.isHermitian hO0sq
+  conv_lhs => rw [← h1, ← h2]
   simp only [← Complex.ofReal_natCast, ← Complex.ofReal_one, ← Complex.ofReal_ofNat,
     ← Complex.ofReal_add, ← Complex.ofReal_div, ← Complex.ofReal_mul, Complex.ofReal_re]
   rfl
@@ -615,21 +622,7 @@ private theorem posSemidef_one_sub_of_isDensityMatrix {ρ : Matrix ι ι ℂ}
     simpa [RCLike.ofReal_re] using htr.symm
   have hle1 (i : ι) : hH.eigenvalues i ≤ 1 :=
     hsum ▸ Finset.single_le_sum (fun j _ => hnn j) (Finset.mem_univ i)
-  let Dρ : Matrix ι ι ℂ := Matrix.diagonal fun i => ((hH.eigenvalues i : ℝ) : ℂ)
-  let D1 : Matrix ι ι ℂ := Matrix.diagonal fun i => ((1 - hH.eigenvalues i : ℝ) : ℂ)
-  let U : Matrix ι ι ℂ := hH.eigenvectorUnitary
-  have hdiag : D1.PosSemidef :=
-    Matrix.PosSemidef.diagonal fun i => Complex.nonneg_iff.mpr ⟨sub_nonneg.mpr (hle1 i), rfl⟩
-  have hU : U * U.conjTranspose = 1 := Matrix.mem_unitaryGroup_iff.mp hH.eigenvectorUnitary.prop
-  have hspec : ρ = U * Dρ * U.conjTranspose := by
-    simpa [U, Dρ, Unitary.conjStarAlgAut_apply, Function.comp_def, Matrix.star_eq_conjTranspose]
-      using hH.spectral_theorem
-  have hsub : D1 = 1 - Dρ := by
-    ext i j
-    by_cases hij : i = j <;> simp [D1, Dρ, hij]
-  have heq : (1 : Matrix ι ι ℂ) - ρ = U * D1 * U.conjTranspose := by
-    rw [hsub, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hU, ← hspec]
-  exact heq ▸ hdiag.mul_mul_conjTranspose_same U
+  exact Matrix.le_iff.mp (by simpa only [one_smul] using hH.le_smul_one_iff_eigenvalues_le.mpr hle1)
 
 /-- Universal projective 3-design shadow variance bound `Var(tr(O ρ̂)) ≤ 3 tr(O₀²)`
 ([Huang, Kueng, and Preskill][HuangKuengPreskill2020]). -/
