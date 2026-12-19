@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.EncLen
@@ -378,26 +377,9 @@ section Runtime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] binary_max' binary_min_unary' lineMod_pt linePolyCoeffs_pt
-  encodeResidues_pt encCoreState_mk_polyTime
-
-@[local fun_prop]
-private theorem listTake_nat {α : Type} {enc : α ↪ List Bool} {l : α → List ℕ} {n : α → ℕ}
-    (hl : ComputableInPolyTime l enc encNatList) (hn : ComputableInPolyTime n enc encUnary) :
-    ComputableInPolyTime (fun x => (l x).take (n x)) enc encNatList :=
-  listTakeWithInput hl hn
-
-@[local fun_prop]
-private theorem listDrop_nat {α : Type} {enc : α ↪ List Bool} {l : α → List ℕ} {n : α → ℕ}
-    (hl : ComputableInPolyTime l enc encNatList) (hn : ComputableInPolyTime n enc encUnary) :
-    ComputableInPolyTime (fun x => (l x).drop (n x)) enc encNatList :=
-  listDropWithInput hl hn
-
-private theorem exists_poly_mono {α : Type} {size f : α → ℕ} (h : PolyBounded size f) :
-    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧ ∀ a, f a ≤ P (size a) := by
-  obtain ⟨c, d, hle⟩ := h.exists_le
-  exact ⟨fun n => c * (n + 1) ^ d, by fun_prop, fun _ _ hab =>
-    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d), hle⟩
+attribute [local fun_prop] binary_min_unary' lineMod_pt linePolyCoeffs_pt
+  encodeResidues_pt encCoreState_mk_polyTime encLayerTableQuery_mk_polyTime
+  encSumcheckRoundQuery_mk_polyTime
 
 private theorem polyBounded_add3 {α : Type} (f g h : α → ℕ) :
     let sz := fun a => f a + g a + h a
@@ -412,7 +394,7 @@ private theorem exists_poly_mono_bound {α β : Type} {f : α → β} {encIn : �
     (hT : PolyBounded size T) (hS : PolyBounded size S) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
       ComputableInOWithOutput f encIn encOut (fun a => P (size a)) (fun a => P (size a)) := by
-  obtain ⟨P, hP, hmP, hle⟩ := exists_poly_mono (hT.add hS)
+  obtain ⟨P, hP, hmP, hle⟩ := Cslib.GenericRAM.exists_mono_poly (hT.add hS)
   exact ⟨P, hP, hmP, hO.mono_le (fun a => (Nat.le_add_right _ _).trans (hle a))
     (fun a => (Nat.le_add_left _ _).trans (hle a))⟩
 
@@ -496,9 +478,10 @@ private theorem computableInPolyTime_paddedCoreStateOfHistory {I : Type} {encI :
   let encHist := encList (encProd encBits encBits)
   let encIn := encProd (encProd (encInstance I encI) encHist) encUnary
   obtain ⟨pL, hpL, hmL, hbL⟩ :=
-    exists_poly_mono (Decoder.list Decoder.nat).computableInPolyTime.polyBounded_length
+    Cslib.GenericRAM.exists_mono_poly
+      (Decoder.list Decoder.nat).computableInPolyTime.polyBounded_length
   obtain ⟨pN, hpN, hmN, hbN⟩ :=
-    exists_poly_mono Decoder.nat.computableInPolyTime.polyBounded_length
+    Cslib.GenericRAM.exists_mono_poly Decoder.nat.computableInPolyTime.polyBounded_length
   let inv (u : U) (pre : Interaction.History) (s : CoreState) : Prop :=
     s.remaining ≤ u.2 ∧ s.challenges.length ≤ pre.length ∧
       (encNatList s.point).length ≤
@@ -561,26 +544,25 @@ private theorem exists_paddedCoreHistoryReply_pt_eq {I : Type} {encI : I ↪ Lis
         f (x, pad) = coreHistoryReply C wiring x.1 x.2.1 x.2.2 := by
   let U := (Instance I × (Interaction.History × List Bool)) × ℕ
   let encU := encProd (Interaction.encReplyInput (encInstance I encI)) encUnary
-  obtain ⟨fTbl, hfTbl_pt, hfTbl_eq⟩ := exists_computableInPolyTime_evalLayerTable_of_padded
-    (P := fun ι p => W ι + (C ι).sizeBound ≤ p) (fun _ _ h => by omega)
-    acc.widthP_polyTime acc.wiringP_polyTime acc.widthP_eq acc.wiringP_eq
-  obtain ⟨fSc, hfSc_pt, hfSc_eq⟩ := exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded
-    (P := fun ι p => W ι + (C ι).sizeBound ≤ p)
-    (fun ι _ i h hi => ((C ι).two_pow_width_le_sizeBound hi).trans (by omega))
-    acc.wiringP_polyTime acc.wiringP_eq
+  obtain ⟨fTbl, hfTbl_pt, hfTbl_eq⟩ :=
+    exists_computableInPolyTime_evalLayerTable_of_padded (wiring := wiring)
+      acc.widthP_polyTime acc.wiringP_polyTime
+  obtain ⟨fSc, hfSc_pt, hfSc_eq⟩ :=
+    exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded (wiring := wiring)
+      acc.wiringP_polyTime
   let s (u : U) : CoreState :=
     coreStateOfHistoryWith (acc.depthP (u.1.1.index, u.2))
       (fun i => acc.widthP ((u.1.1.index, u.2), i)) u.1.1.modulus u.1.2.1
   let kIn (u : U) : ℕ := acc.widthP ((u.1.1.index, u.2), (s u).remaining - 1)
   let kOut (u : U) : ℕ := acc.widthP ((u.1.1.index, u.2), (s u).remaining - 1 + 1)
   let tbl (u : U) : List ℕ :=
-    fTbl ((((u.1.1.index, u.1.1.modulus), u.1.1.input), (s u).remaining - 1), u.2)
+    fTbl ⟨u.1.1.index, u.1.1.modulus, u.1.1.input, (s u).remaining - 1, u.2⟩
   let paddedReply (u : U) : List Bool :=
     if !(s u).started || (s u).remaining = 0 || (s u).awaitingChallenge then []
     else if (s u).challenges.length < 2 * kIn u then
       encodeResidues u.1.1.modulus
-        (fSc ((((u.1.1.index, (s u).remaining - 1), (kIn u, kOut u)),
-          (u.1.1.modulus, (tbl u, ((s u).point, (s u).challenges)))), u.2))
+        (fSc ⟨u.1.1.index, (s u).remaining - 1, kIn u, kOut u, u.1.1.modulus, tbl u,
+          (s u).point, (s u).challenges, u.2⟩)
     else
       encodeResidues u.1.1.modulus
         (linePolyCoeffs u.1.1.modulus (kIn u) (tbl u) ((s u).challenges.take (kIn u))
@@ -597,20 +579,28 @@ private theorem exists_paddedCoreHistoryReply_pt_eq {I : Type} {encI : I ↪ Lis
   · have hst : s (x, pad) = coreStateOfHistory C x.1 x.2.1 :=
       coreStateOfHistoryWith_congr (acc.depthP_eq _ _ hpad) (acc.widthP_eq _ _ · hpad) _
     have hrem := coreStateOfHistory_remaining_le C x.1 x.2.1
-    dsimp only [paddedReply, coreHistoryReply, coreReply, kIn, kOut, tbl]
-    simp only [hst]
+    simp only [paddedReply, coreHistoryReply, coreReply, kIn, kOut, tbl, hst]
     set st := coreStateOfHistory C x.1 x.2.1
     by_cases hskip : !st.started || st.remaining = 0 || st.awaitingChallenge
     · simp [hskip]
     · have hr0 : st.remaining ≠ 0 := fun h => hskip (by simp [h])
       have hi : st.remaining - 1 < (C x.1.index).depth := by omega
+      have hsb : (C x.1.index).sizeBound ≤ pad := (Nat.le_add_left _ _).trans hpad
+      have htbl_eq :=
+        hfTbl_eq C ⟨x.1.index, x.1.modulus, x.1.input, st.remaining - 1, pad⟩
+          (hi.le.trans ((C x.1.index).depth_le_sizeBound.trans hsb))
+          (fun j hj => ((C x.1.index).two_pow_width_le_sizeBound (hj.trans hi.le)).trans hsb)
+          (fun j hj => acc.widthP_eq x.1.index pad j hpad (hj.trans hi.le))
+          (fun g r a b c hr => acc.wiringP_eq ⟨x.1.index, g, r, a, b, c⟩ pad hpad (hr.trans hi))
       simp only [hskip, Bool.false_eq_true, ↓reduceIte,
         acc.widthP_eq x.1.index _ _ hpad hi.le,
-        acc.widthP_eq x.1.index _ (st.remaining - 1 + 1) hpad hi,
-        hfTbl_eq x.1.index x.1.modulus x.1.input (st.remaining - 1) _ hpad hi.le]
+        acc.widthP_eq x.1.index _ (st.remaining - 1 + 1) hpad hi, htbl_eq]
       split_ifs
-      · rw [hfSc_eq x.1.index (st.remaining - 1) x.1.modulus _ st.point st.challenges _ hpad hi]
-      · rw [Nat.min_eq_right (((C x.1.index).two_pow_width_le_sizeBound hi.le).trans (by omega)),
+      · exact congrArg (encodeResidues x.1.modulus) (hfSc_eq C _ rfl rfl
+          (((C x.1.index).two_pow_width_le_sizeBound hi.le).trans hsb)
+          (((C x.1.index).two_pow_width_le_sizeBound hi).trans hsb)
+          (fun g a u v => acc.wiringP_eq ⟨x.1.index, g, st.remaining - 1, a, u, v⟩ pad hpad hi))
+      · rw [Nat.min_eq_right (((C x.1.index).two_pow_width_le_sizeBound hi.le).trans hsb),
           hst, acc.widthP_eq x.1.index _ _ hpad hi.le]
 
 private theorem exists_computableInO_of_paddedAccess {I : Type} {encI : I ↪ List Bool}

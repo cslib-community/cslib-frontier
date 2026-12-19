@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure -- shake: keep
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import CslibFrontier.Tactic.PolyTime
 
@@ -31,6 +30,8 @@ polynomial-time certificate (`exists_computableInPolyTime_sumcheckRoundCoeffs_of
 
 ## Main definitions
 
+* `Cslib.Interactive.GKR.SumcheckRoundQuery`, `Cslib.Interactive.GKR.encSumcheckRoundQuery`:
+  padded sumcheck round-polynomial query record and encoding.
 * `Cslib.Interactive.GKR.sumcheckRoundCoeffs`: 3-coefficient honest GKR sumcheck round polynomial.
 
 ## Main results
@@ -38,8 +39,8 @@ polynomial-time certificate (`exists_computableInPolyTime_sumcheckRoundCoeffs_of
 * `Cslib.Interactive.GKR.ofNatCoeffList_sumcheckRoundCoeffs`: `sumcheckRoundCoeffs` computes the
   exact honest GKR sumcheck round polynomial.
 * `Cslib.Interactive.GKR.exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded`: polynomial-time
-  padded evaluation agreeing with `sumcheckRoundCoeffs` once the unary size pad dominates the layer
-  sizes.
+  padded evaluation agreeing with `sumcheckRoundCoeffs` whenever the unary size pad dominates the
+  two layer sizes `2 ^ kIn` and `2 ^ kOut`.
 -/
 
 public section
@@ -50,21 +51,31 @@ open MvPolynomial Cslib.BitString Cslib.Complexity Turing.MultiTapeTM
 
 /-! ### Division-free honest GKR sumcheck round polynomial -/
 
-/-- Query parameters for computing one coefficient (`coeffIdx ∈ {0, 1, 2}`) of a GKR sumcheck
-round polynomial modulo `max modulus 1`. -/
-private structure SumcheckRoundQuery (I : Type) where
+/-- Padded query for computing the 3 coefficients of a GKR sumcheck round polynomial modulo
+`max modulus 1` under unary size pad `pad`. -/
+structure SumcheckRoundQuery (I : Type) where
+  /-- Circuit-family index. -/
   index : I
+  /-- Input layer index `i`. -/
   layer : ℕ
+  /-- Bit-width of input layer `i`. -/
   kIn : ℕ
+  /-- Bit-width of output layer `i + 1`. -/
   kOut : ℕ
+  /-- Field modulus. -/
   modulus : ℕ
+  /-- Evaluated values of layer `i`. -/
   table : List ℕ
+  /-- Layer-`i + 1` evaluation point `z`. -/
   point : List ℕ
+  /-- Sumcheck challenges received so far for layer `i`. -/
   challenges : List ℕ
-  coeffIdx : ℕ
+  /-- Unary size pad dominating `2 ^ kIn` and `2 ^ kOut`. -/
+  pad : ℕ
 
-/-- Tuple encoding of `SumcheckRoundQuery I`. -/
-private enc_structure encSumcheckRoundQuery (I : Type) (encI : I ↪ List Bool) :
+/-- Tuple encoding of `SumcheckRoundQuery I`, encoding `kIn`, `kOut`, and `pad` in unary and
+`layer` and `modulus` in binary. -/
+enc_structure encSumcheckRoundQuery (I : Type) (encI : I ↪ List Bool) :
     SumcheckRoundQuery I where
   index : encI,
   layer : encNat,
@@ -74,7 +85,7 @@ private enc_structure encSumcheckRoundQuery (I : Type) (encI : I ↪ List Bool) 
   table : encNatList,
   point : encNatList,
   challenges : encNatList,
-  coeffIdx : encUnary
+  pad : encUnary
 
 /-- Linear evaluations `((L0, L1), (R0, R1))` of the two `valuePoly` halves for a wiring triple
 `(uBits, vBits)` at challenges `ch` modulo `max p 1`. -/
@@ -125,10 +136,10 @@ private def sumcheckCombineCoeff (p : ℕ) (isAdd isMul uvBit : Bool)
     | 1 => (weight * subModNat p A1 A0) % m
     | _ => (weight * subModNat p 0 A1) % m
 
-/-- Coefficient `q.coeffIdx` (`0`, `1`, or `2`) of the contribution of bit-label triple
+/-- Coefficient `coeffIdx` (`0`, `1`, or `2`) of the contribution of bit-label triple
 `(aBits, uBits, vBits)` to the GKR sumcheck round polynomial modulo `max q.modulus 1`. -/
 private def sumcheckTripleCoeffBits {I : Type} (wiring : WiringQuery I → Bool)
-    (q : SumcheckRoundQuery I) (aBits uBits vBits : List Bool) (vIdx : ℕ) : ℕ :=
+    (q : SumcheckRoundQuery I) (coeffIdx : ℕ) (aBits uBits vBits : List Bool) (vIdx : ℕ) : ℕ :=
   let m := max q.modulus 1
   let isAdd := wiring ⟨q.index, .add, q.layer, aBits, uBits, vBits⟩
   let isMul := wiring ⟨q.index, .mul, q.layer, aBits, uBits, vBits⟩
@@ -140,14 +151,14 @@ private def sumcheckTripleCoeffBits {I : Type} (wiring : WiringQuery I → Bool)
     let chWeight := evalIndicatorMod q.modulus (uvBits.take j) q.challenges
     let weight := (zWeight * chWeight) % m
     let lr := sumcheckLinearCoeffs q.modulus q.kIn q.table q.challenges uBits vBits vIdx
-    sumcheckCombineCoeff q.modulus isAdd isMul (uvBits.getD j false) q.coeffIdx weight
+    sumcheckCombineCoeff q.modulus isAdd isMul (uvBits.getD j false) coeffIdx weight
       lr.1.1 lr.1.2 lr.2.1 lr.2.2
 
-/-- Coefficient `q.coeffIdx` of wiring triple `t` modulo `max q.modulus 1`. -/
+/-- Coefficient `coeffIdx` of wiring triple `t` modulo `max q.modulus 1`. -/
 private def sumcheckTripleCoeff {I : Type} (wiring : WiringQuery I → Bool)
-    (q : SumcheckRoundQuery I) (t : ℕ) : ℕ :=
+    (q : SumcheckRoundQuery I) (coeffIdx t : ℕ) : ℕ :=
   let n := 2 ^ q.kIn
-  sumcheckTripleCoeffBits wiring q
+  sumcheckTripleCoeffBits wiring q coeffIdx
     (binaryWord q.kOut (t / n / n)) (binaryWord q.kIn (t / n % n)) (binaryWord q.kIn (t % n))
     (t % n)
 
@@ -156,7 +167,7 @@ private def sumcheckRoundCoeff {I : Type} (C : I → LayeredCircuit) (wiring : W
     (ι : I) (i p : ℕ) (W z ch : List ℕ) (d : ℕ) : ℕ :=
   let kIn := (C ι).width i
   let kOut := (C ι).width (i + 1)
-  rangeModSum (sumcheckTripleCoeff wiring ⟨ι, i, kIn, kOut, p, W, z, ch, d⟩)
+  rangeModSum (sumcheckTripleCoeff wiring ⟨ι, i, kIn, kOut, p, W, z, ch, 0⟩ d)
     (max p 1) (2 ^ kOut * 2 ^ kIn * 2 ^ kIn)
 
 /-- Compute the 3 coefficients `[c₀, c₁, c₂]` (modulo `max p 1`) of the honest GKR sumcheck round
@@ -374,13 +385,13 @@ private theorem sumcheckTripleCoeffBits_poly {I : Type} (C : I → LayeredCircui
       (C ι).isWiring g i a u v) :
     let kIn := (C ι).width i
     let kOut := (C ι).width (i + 1)
-    let q d : SumcheckRoundQuery I := ⟨ι, i, kIn, kOut, p, W, z, ch, d⟩
+    let q : SumcheckRoundQuery I := ⟨ι, i, kIn, kOut, p, W, z, ch, 0⟩
     let φ := roundPhi (vecOfList p ch.length ch) (suffixBits (Fin.append u v))
     let Wf := tableFn p kIn W
     let zf := vecOfList p kOut z
     Polynomial.ofNatCoeffList p
         ([0, 1, 2].map fun d =>
-          sumcheckTripleCoeffBits wiring (q d) (List.ofFn a) (List.ofFn u) (List.ofFn v)
+          sumcheckTripleCoeffBits wiring q d (List.ofFn a) (List.ofFn u) (List.ofFn v)
             (binaryValue (List.ofFn v))) =
       Polynomial.C (MvPolynomial.eval zf (indicatorPoly a)) *
         Polynomial.C (∏ l : Fin ch.length,
@@ -512,10 +523,10 @@ theorem ofNatCoeffList_sumcheckRoundCoeffs {I : Type} (C : I → LayeredCircuit)
   set kOut := (C ι).width (i + 1)
   set n := 2 ^ kIn
   set m := 2 ^ kOut
-  let q d : SumcheckRoundQuery I := ⟨ι, i, kIn, kOut, p, W, z, ch, d⟩
+  let q : SumcheckRoundQuery I := ⟨ι, i, kIn, kOut, p, W, z, ch, 0⟩
   let termPoly (aBits uBits vBits : List Bool) : Polynomial (ZMod p) :=
     Polynomial.ofNatCoeffList p ([0, 1, 2].map fun d =>
-      sumcheckTripleCoeffBits wiring (q d) aBits uBits vBits (binaryValue vBits))
+      sumcheckTripleCoeffBits wiring q d aBits uBits vBits (binaryValue vBits))
   have hlhs : Polynomial.ofNatCoeffList p (sumcheckRoundCoeffs C wiring ι i p W z ch) =
       ∑ t ∈ Finset.range (m * n * n),
         termPoly (binaryWord kOut (t / n / n)) (binaryWord kIn (t / n % n))
@@ -552,9 +563,8 @@ section PaddedPolyTime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] binaryWord_polyTime computableInPolyTime_subModNat
-  computableInPolyTime_evalIndicatorMod evalTableMLEMod_pt binary_max' range_binary'
-  bitsTakeWithInput bitsDropWithInput
+attribute [local fun_prop] binaryWord_polyTime computableInPolyTime_evalIndicatorMod
+  binary_max' range_binary'
 
 @[local fun_prop]
 private theorem bitsGetD_false {α : Type} {enc : α ↪ List Bool}
@@ -563,7 +573,6 @@ private theorem bitsGetD_false {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun x => (l x)[i x]?.getD false) enc encBool := by
   simpa only [List.getD_eq_getElem?_getD] using bitsGetDWithInput hl hi false
 
-@[local fun_prop]
 private theorem map_boolToNat_bits {α : Type} {enc : α ↪ List Bool} {l : α → List Bool}
     (hl : ComputableInPolyTime l enc encBits) :
     ComputableInPolyTime (fun x => (l x).map Bool.toNat) enc encNatList :=
@@ -648,10 +657,10 @@ private theorem sumcheckCombineCoeff_pt {α : Type} {enc : α ↪ List Bool}
       (hscale (computableInPolyTime_subModNat hp (const 0) hA1)))
 
 private def paddedSumcheckRoundCoeff {I : Type} (wiringP : WiringQuery I × ℕ → Bool)
-    (q : SumcheckRoundQuery I) (pad : ℕ) : ℕ :=
-  let nIn := min pad (2 ^ q.kIn)
-  let nOut := min pad (2 ^ q.kOut)
-  rangeModSum (sumcheckTripleCoeff (fun wq => wiringP (wq, pad)) q)
+    (q : SumcheckRoundQuery I) (coeffIdx : ℕ) : ℕ :=
+  let nIn := min q.pad (2 ^ q.kIn)
+  let nOut := min q.pad (2 ^ q.kOut)
+  rangeModSum (sumcheckTripleCoeff (fun wq => wiringP (wq, q.pad)) q coeffIdx)
     (max q.modulus 1) (nOut * nIn * nIn)
 
 private theorem computableInPolyTime_paddedSumcheckRoundCoeff {I : Type} {encI : I ↪ List Bool}
@@ -664,12 +673,13 @@ private theorem computableInPolyTime_paddedSumcheckRoundCoeff {I : Type} {encI :
   let P := (SumcheckRoundQuery I × ℕ) × ℕ
   let encP := encProd (encProd (encSumcheckRoundQuery I encI) encUnary) encNat
   have hterm : ComputableInPolyTime
-      (fun p : P => sumcheckTripleCoeff (fun wq => wiringP (wq, p.1.2)) p.1.1 p.2) encP encNat := by
+      (fun p : P => sumcheckTripleCoeff (fun wq => wiringP (wq, p.1.1.pad)) p.1.1 p.1.2 p.2)
+      encP encNat := by
     have hwp : ∀ g : Gate, ComputableInPolyTime
         (fun p : P => wiringP (⟨p.1.1.index, g, p.1.1.layer,
           binaryWord p.1.1.kOut (p.2 / 2 ^ p.1.1.kIn / 2 ^ p.1.1.kIn),
           binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn),
-          binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)⟩, p.1.2)) encP encBool := fun g => by
+          binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)⟩, p.1.1.pad)) encP encBool := fun g => by
       refine hwiring_pt.comp (ComputableInPolyTime.prod ?_ (by polytime))
       exact encWiringQuery_mk_polyTime I encI encNat (by polytime) (const g)
         (by polytime) (by polytime) (by polytime) (by polytime)
@@ -698,66 +708,54 @@ private theorem computableInPolyTime_paddedSumcheckRoundCoeff {I : Type} {encI :
     have hcomb := sumcheckCombineCoeff_pt
       (by polytime : ComputableInPolyTime (fun p : P => p.1.1.modulus) encP encNat)
       (hwp .add) (hwp .mul) huvBit
-      (by polytime : ComputableInPolyTime (fun p : P => p.1.1.coeffIdx) encP encUnary)
+      (by polytime : ComputableInPolyTime (fun p : P => p.1.2) encP encUnary)
       hwt hL0 hL1 hR0 hR1
     unfold sumcheckTripleCoeff sumcheckTripleCoeffBits
     exact ite' (by polytime) (const 0) hcomb
   unfold paddedSumcheckRoundCoeff
   exact rangeModSum_pt_of_range hterm (by polytime) (by polytime)
 
-/-- Any polynomial-time padded wiring oracle agreeing with `wiring` under a size pad predicate `P`
-dominating the layer sizes yields a polynomial-time padded evaluator agreeing with
-`sumcheckRoundCoeffs C wiring` on every valid layer `i < (C ι).depth`. -/
+/-- Any polynomial-time padded wiring oracle yields a polynomial-time evaluator on
+`SumcheckRoundQuery I` agreeing with `sumcheckRoundCoeffs C wiring` whenever the query carries the
+true layer widths, its unary size pad dominates `2 ^ kIn` and `2 ^ kOut`, and `wiringP` agrees with
+`wiring` on that layer. -/
 theorem exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded {I : Type}
-    {encI : I ↪ List Bool} {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    {P : I → ℕ → Prop} {wiringP : WiringQuery I × ℕ → Bool}
-    (hP_pow : ∀ ι pad i, P ι pad → i ≤ (C ι).depth → 2 ^ (C ι).width i ≤ pad)
+    {encI : I ↪ List Bool} {wiring : WiringQuery I → Bool} {wiringP : WiringQuery I × ℕ → Bool}
     (hwiring_pt :
-      ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool)
-    (hwiring_eq : ∀ q pad, P q.index pad → q.layer < (C q.index).depth →
-      wiringP (q, pad) = wiring q) :
-    ∃ f : ((((I × ℕ) × (ℕ × ℕ)) × (ℕ × (List ℕ × (List ℕ × List ℕ)))) × ℕ) → List ℕ,
-      ComputableInPolyTime f
-        (encProd
-          (encProd (encProd (encProd encI encNat) (encProd encUnary encUnary))
-            (encProd encNat (encProd encNatList (encProd encNatList encNatList))))
-          encUnary)
-        encNatList ∧
-      ∀ ι i p tbl z ch pad, P ι pad → i < (C ι).depth →
-        f ((((ι, i), ((C ι).width i, (C ι).width (i + 1))), (p, (tbl, (z, ch)))), pad) =
-          sumcheckRoundCoeffs C wiring ι i p tbl z ch := by
-  let encIn := encProd
-    (encProd (encProd (encProd encI encNat) (encProd encUnary encUnary))
-      (encProd encNat (encProd encNatList (encProd encNatList encNatList)))) encUnary
+      ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool) :
+    ∃ f : SumcheckRoundQuery I → List ℕ,
+      ComputableInPolyTime f (encSumcheckRoundQuery I encI) encNatList ∧
+      ∀ (C : I → LayeredCircuit) (q : SumcheckRoundQuery I),
+        q.kIn = (C q.index).width q.layer →
+        q.kOut = (C q.index).width (q.layer + 1) →
+        2 ^ q.kIn ≤ q.pad → 2 ^ q.kOut ≤ q.pad →
+        (∀ (g : Gate) (a u v : List Bool),
+          wiringP (⟨q.index, g, q.layer, a, u, v⟩, q.pad) =
+            wiring ⟨q.index, g, q.layer, a, u, v⟩) →
+        f q = sumcheckRoundCoeffs C wiring q.index q.layer q.modulus q.table q.point
+          q.challenges := by
+  let encIn := encSumcheckRoundQuery I encI
   have hsc := computableInPolyTime_paddedSumcheckRoundCoeff hwiring_pt
-  let mkQ (u : (((I × ℕ) × (ℕ × ℕ)) × (ℕ × (List ℕ × (List ℕ × List ℕ)))) × ℕ) (d : ℕ) :
-      SumcheckRoundQuery I :=
-    ⟨u.1.1.1.1, u.1.1.1.2, u.1.1.2.1, u.1.1.2.2, u.1.2.1, u.1.2.2.1, u.1.2.2.2.1, u.1.2.2.2.2, d⟩
   have hcoeff : ∀ d : ℕ, ComputableInPolyTime
-      (fun u => paddedSumcheckRoundCoeff wiringP (mkQ u d) u.2) encIn encNat := fun d => by
-    refine hsc.comp (ComputableInPolyTime.prod ?_ (by polytime))
-    exact encSumcheckRoundQuery_mk_polyTime I encI (by polytime) (by polytime) (by polytime)
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (const d)
-  refine ⟨fun u => [0, 1, 2].map fun d => paddedSumcheckRoundCoeff wiringP (mkQ u d) u.2,
+      (fun q : SumcheckRoundQuery I => paddedSumcheckRoundCoeff wiringP q d) encIn encNat :=
+    fun d => hsc.comp ((ComputableInPolyTime.id' (encIn := encIn)).prod (const d))
+  refine ⟨fun q => [0, 1, 2].map fun d => paddedSumcheckRoundCoeff wiringP q d,
     by
       have _ := hcoeff 0
       have _ := hcoeff 1
       have _ := hcoeff 2
       simpa only [List.map_cons, List.map_nil] using
-        (by polytime : ComputableInPolyTime (fun u =>
-          [paddedSumcheckRoundCoeff wiringP (mkQ u 0) u.2,
-           paddedSumcheckRoundCoeff wiringP (mkQ u 1) u.2,
-           paddedSumcheckRoundCoeff wiringP (mkQ u 2) u.2]) encIn encNatList),
-    fun ι i p tbl z ch pad hpad hi => ?_⟩
-  have h1 : min pad (2 ^ (C ι).width i) = 2 ^ (C ι).width i :=
-    Nat.min_eq_right (hP_pow ι pad i hpad hi.le)
-  have h2 : min pad (2 ^ (C ι).width (i + 1)) = 2 ^ (C ι).width (i + 1) :=
-    Nat.min_eq_right (hP_pow ι pad (i + 1) hpad hi)
+        (by polytime : ComputableInPolyTime (fun q =>
+          [paddedSumcheckRoundCoeff wiringP q 0,
+           paddedSumcheckRoundCoeff wiringP q 1,
+           paddedSumcheckRoundCoeff wiringP q 2]) encIn encNatList),
+    fun C q hkIn hkOut h1 h2 hwiring_eq => ?_⟩
   refine List.map_congr_left fun d _ => ?_
-  simp only [paddedSumcheckRoundCoeff, sumcheckRoundCoeff, mkQ, h1, h2]
+  simp only [paddedSumcheckRoundCoeff, sumcheckRoundCoeff, ← hkIn, ← hkOut,
+    Nat.min_eq_right h1, Nat.min_eq_right h2]
   refine rangeModSum_congr fun t _ => ?_
   simp only [sumcheckTripleCoeff, sumcheckTripleCoeffBits,
-    hwiring_eq ⟨ι, .add, i, _, _, _⟩ pad hpad hi, hwiring_eq ⟨ι, .mul, i, _, _, _⟩ pad hpad hi]
+    hwiring_eq .add _ _ _, hwiring_eq .mul _ _ _]
 
 end PaddedPolyTime
 

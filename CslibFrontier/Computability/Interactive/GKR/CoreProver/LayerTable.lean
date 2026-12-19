@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
@@ -38,12 +37,15 @@ and bottom-up modular layer-table evaluation `Cslib.Interactive.GKR.evalLayerTab
 * `Cslib.Interactive.GKR.LayeredCircuit.sizeBound`: uniform size parameter
   `max depth (max_{i ≤ depth} 2 ^ width i)` (at least `1`).
 * `Cslib.Interactive.GKR.evalLayerTable`: bottom-up modular evaluation of layer `m`.
+* `Cslib.Interactive.GKR.LayerTableQuery`, `Cslib.Interactive.GKR.encLayerTableQuery`: padded
+  layer-evaluation query record and encoding.
 
 ## Main results
 
 * `Cslib.Interactive.GKR.tableFn_evalLayerTable`: `evalLayerTable` computes `LayeredCircuit.value`.
 * `Cslib.Interactive.GKR.exists_computableInPolyTime_evalLayerTable_of_padded`: polynomial-time
-  padded evaluation agreeing with `evalLayerTable` once the unary size pad dominates `sizeBound`.
+  padded evaluation agreeing with `evalLayerTable` whenever the unary size pad dominates the layer
+  index and layer widths up to that layer.
 -/
 
 public section
@@ -81,10 +83,6 @@ theorem LayeredCircuit.sizeBound_le (C : LayeredCircuit) {S : ℕ} (hd : C.depth
   rintro _ hx
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
   exact hw i (Nat.lt_succ_iff.mp (List.mem_range.mp hi))
-
-scoped grind_pattern LayeredCircuit.one_le_sizeBound => C.sizeBound
-scoped grind_pattern LayeredCircuit.depth_le_sizeBound => C.sizeBound
-scoped grind_pattern LayeredCircuit.width_le_sizeBound => C.sizeBound, C.width i
 
 /-! ### Bottom-up layer value table evaluation -/
 
@@ -260,6 +258,29 @@ theorem tableFn_evalLayerTable {I : Type} (C : I → LayeredCircuit) (wiring : W
 
 /-! ### Padded polynomial-time layer evaluation -/
 
+/-- Padded query for bottom-up modular evaluation of layer `layer` of circuit `index` on `input`
+modulo `modulus` under unary size pad `pad`. -/
+structure LayerTableQuery (I : Type) where
+  /-- Circuit-family index. -/
+  index : I
+  /-- Field modulus. -/
+  modulus : ℕ
+  /-- Base-layer input residues. -/
+  input : List ℕ
+  /-- Target layer index. -/
+  layer : ℕ
+  /-- Unary size pad dominating `layer` and `2 ^ width i` for `i ≤ layer`. -/
+  pad : ℕ
+
+/-- Tuple encoding of `LayerTableQuery I`, encoding `modulus` and `layer` in binary and `pad` in
+unary. -/
+enc_structure encLayerTableQuery (I : Type) (encI : I ↪ List Bool) : LayerTableQuery I where
+  index : encI,
+  modulus : encNat,
+  input : encNatList,
+  layer : encNat,
+  pad : encUnary
+
 section PaddedPolyTime
 
 open ComputableInPolyTime
@@ -286,47 +307,47 @@ private def paddedStepLayerTable {I : Type} (widthP : (I × ℕ) × ℕ → ℕ)
     paddedEvalGateMod wiringP ⟨ι, r, kIn, p, tbl, binaryWord kOut aIdx⟩ pad
 
 private def paddedEvalLayerTable {I : Type} (widthP : (I × ℕ) × ℕ → ℕ)
-    (wiringP : WiringQuery I × ℕ → Bool) (ι : I) (p : ℕ) (input : List ℕ) (m pad : ℕ) : List ℕ :=
-  let init := (List.range (min pad (2 ^ widthP ((ι, pad), 0)))).map fun idx =>
-    input.getD idx 0 % max p 1
-  (List.range (min pad m)).foldl (paddedStepLayerTable widthP wiringP ι p pad) init
+    (wiringP : WiringQuery I × ℕ → Bool) (q : LayerTableQuery I) : List ℕ :=
+  let init := (List.range (min q.pad (2 ^ widthP ((q.index, q.pad), 0)))).map fun idx =>
+    q.input.getD idx 0 % max q.modulus 1
+  (List.range (min q.pad q.layer)).foldl
+    (paddedStepLayerTable widthP wiringP q.index q.modulus q.pad) init
 
-private theorem paddedEvalLayerTable_eq {I : Type} {C : I → LayeredCircuit}
-    {wiring : WiringQuery I → Bool} {P : I → ℕ → Prop}
+private theorem paddedEvalLayerTable_eq {I : Type} {wiring : WiringQuery I → Bool}
     {widthP : (I × ℕ) × ℕ → ℕ} {wiringP : WiringQuery I × ℕ → Bool}
-    (hP_size : ∀ ι pad, P ι pad → (C ι).sizeBound ≤ pad)
-    (hwidth_eq : ∀ ι pad i, P ι pad → i ≤ (C ι).depth → widthP ((ι, pad), i) = (C ι).width i)
-    (hwiring_eq : ∀ q pad, P q.index pad → q.layer < (C q.index).depth →
-      wiringP (q, pad) = wiring q)
-    (ι : I) (p : ℕ) (input : List ℕ) (m pad : ℕ) (hpad : P ι pad) (hm : m ≤ (C ι).depth) :
-    paddedEvalLayerTable widthP wiringP ι p input m pad = evalLayerTable C wiring ι p input m := by
-  have hsb := hP_size ι pad hpad
-  have hpow {i : ℕ} (hi : i ≤ (C ι).depth) : min pad (2 ^ (C ι).width i) = 2 ^ (C ι).width i :=
-    Nat.min_eq_right (((C ι).two_pow_width_le_sizeBound hi).trans hsb)
-  have hmin : min pad m = m := Nat.min_eq_right (hm.trans ((C ι).depth_le_sizeBound.trans hsb))
-  simp only [paddedEvalLayerTable, evalLayerTable, hmin, hwidth_eq ι pad 0 hpad (Nat.zero_le _),
-    hpow (Nat.zero_le _), initLayerTable]
-  have hfold : ∀ (l : List ℕ) (W : List ℕ), (∀ r ∈ l, r < (C ι).depth) →
-      l.foldl (paddedStepLayerTable widthP wiringP ι p pad) W =
-        l.foldl (fun tbl r => stepLayerTable C wiring ι r p tbl) W := by
+    (C : I → LayeredCircuit) (q : LayerTableQuery I)
+    (hlayer : q.layer ≤ q.pad)
+    (hpow_le : ∀ i ≤ q.layer, 2 ^ (C q.index).width i ≤ q.pad)
+    (hwidth_eq : ∀ i ≤ q.layer, widthP ((q.index, q.pad), i) = (C q.index).width i)
+    (hwiring_eq : ∀ (g : Gate) (r : ℕ) (a b c : List Bool), r < q.layer →
+      wiringP (⟨q.index, g, r, a, b, c⟩, q.pad) = wiring ⟨q.index, g, r, a, b, c⟩) :
+    paddedEvalLayerTable widthP wiringP q =
+      evalLayerTable C wiring q.index q.modulus q.input q.layer := by
+  have hpow {i : ℕ} (hi : i ≤ q.layer) :
+      min q.pad (2 ^ (C q.index).width i) = 2 ^ (C q.index).width i :=
+    Nat.min_eq_right (hpow_le i hi)
+  simp only [paddedEvalLayerTable, evalLayerTable, Nat.min_eq_right hlayer,
+    hwidth_eq 0 (Nat.zero_le _), hpow (Nat.zero_le _), initLayerTable]
+  have hfold : ∀ (l : List ℕ) (W : List ℕ), (∀ r ∈ l, r < q.layer) →
+      l.foldl (paddedStepLayerTable widthP wiringP q.index q.modulus q.pad) W =
+        l.foldl (fun tbl r => stepLayerTable C wiring q.index r q.modulus tbl) W := by
     intro l
     induction l with
     | nil => exact fun _ _ => rfl
     | cons r l ih =>
       intro W hmem
-      have hr : r < (C ι).depth := hmem r List.mem_cons_self
-      have hstep : paddedStepLayerTable widthP wiringP ι p pad W r =
-          stepLayerTable C wiring ι r p W := by
+      have hr : r < q.layer := hmem r List.mem_cons_self
+      have hstep : paddedStepLayerTable widthP wiringP q.index q.modulus q.pad W r =
+          stepLayerTable C wiring q.index r q.modulus W := by
         simp only [paddedStepLayerTable, stepLayerTable,
-          hwidth_eq ι pad r hpad hr.le, hwidth_eq ι pad (r + 1) hpad hr, hpow hr]
+          hwidth_eq r hr.le, hwidth_eq (r + 1) hr, hpow hr]
         refine List.map_congr_left fun aIdx _ => ?_
         simp only [paddedEvalGateMod, evalGateMod, hpow hr.le]
         refine rangeModSum_congr fun t _ => ?_
-        simp only [gatePairTerm, hwiring_eq ⟨ι, .add, r, _, _, _⟩ pad hpad hr,
-          hwiring_eq ⟨ι, .mul, r, _, _, _⟩ pad hpad hr]
+        simp only [gatePairTerm, hwiring_eq .add r _ _ _ hr, hwiring_eq .mul r _ _ _ hr]
       simp only [List.foldl_cons, hstep]
       exact ih _ fun x hx => hmem x (List.mem_cons_of_mem r hx)
-  exact hfold _ _ fun r hr => (List.mem_range.mp hr).trans_le hm
+  exact hfold _ _ fun r hr => List.mem_range.mp hr
 
 private theorem computableInPolyTime_paddedEvalGateMod {I : Type} {encI : I ↪ List Bool}
     {wiringP : WiringQuery I × ℕ → Bool}
@@ -358,12 +379,9 @@ private theorem computableInPolyTime_paddedEvalLayerTable {I : Type} {encI : I �
     (hwidth_pt : ComputableInPolyTime widthP (encProd (encProd encI encUnary) encNat) encUnary)
     (hwiring_pt :
       ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool) :
-    ComputableInPolyTime
-      (fun u : (((I × ℕ) × List ℕ) × ℕ) × ℕ =>
-        paddedEvalLayerTable widthP wiringP u.1.1.1.1 u.1.1.1.2 u.1.1.2 u.1.2 u.2)
-      (encProd (encProd (encProd (encProd encI encNat) encNatList) encNat) encUnary)
-      encNatList := by
-  let encIn := encProd (encProd (encProd (encProd encI encNat) encNatList) encNat) encUnary
+    ComputableInPolyTime (paddedEvalLayerTable widthP wiringP)
+      (encLayerTableQuery I encI) encNatList := by
+  let encIn := encLayerTableQuery I encI
   let encP := encProd (encProd encI encNat) encUnary
   let encS := encProd (encProd encP encNatList) encNat
   have hgate := computableInPolyTime_paddedEvalGateMod hwiring_pt
@@ -376,56 +394,56 @@ private theorem computableInPolyTime_paddedEvalLayerTable {I : Type} {encI : I �
     exact encGateEvalQuery_mk_polyTime I encI (by polytime) (by polytime) (by polytime)
       (by polytime) (by polytime) (by polytime)
   have hinit : ComputableInPolyTime
-      (fun u : (((I × ℕ) × List ℕ) × ℕ) × ℕ =>
-        (List.range (min u.2 (2 ^ widthP ((u.1.1.1.1, u.2), 0)))).map fun idx =>
-          u.1.1.2.getD idx 0 % max u.1.1.1.2 1) encIn encNatList :=
+      (fun q : LayerTableQuery I =>
+        (List.range (min q.pad (2 ^ widthP ((q.index, q.pad), 0)))).map fun idx =>
+          q.input.getD idx 0 % max q.modulus 1) encIn encNatList :=
     mapWithInput (by polytime) (by polytime)
   refine foldlWith_inv (encP := encP)
-    (par := fun u => ((u.1.1.1.1, u.1.1.1.2), u.2))
+    (par := fun q : LayerTableQuery I => ((q.index, q.modulus), q.pad))
     (step := fun par tbl r => paddedStepLayerTable widthP wiringP par.1.1 par.1.2 par.2 tbl r)
     (by polytime) (by polytime) hinit hstep
-    (fun u tbl => tbl.length ≤ u.2 ∧ ∀ v ∈ tbl, v < max u.1.1.1.2 1)
+    (fun q tbl => tbl.length ≤ q.pad ∧ ∀ v ∈ tbl, v < max q.modulus 1)
     (fun _ => ⟨by simp, fun _ hv =>
       (List.mem_map.mp hv).elim fun _ h => h.2 ▸ Nat.mod_lt _ (by omega)⟩)
     (fun _ _ _ _ _ => ⟨by simp [paddedStepLayerTable], fun _ hv =>
       (List.mem_map.mp hv).elim fun _ h => h.2 ▸ rangeModSum_lt _ (by omega) _⟩)
-    (size := fun u => u.2 * (2 * ((encNat u.1.1.1.2).length + 1) + 1))
+    (size := fun q => q.pad * (2 * ((encNat q.modulus).length + 1) + 1))
     (by
-      have h1 (u : (((I × ℕ) × List ℕ) × ℕ) × ℕ) : u.2 ≤ (encIn u).length := by enc_len [encIn]
-      have h2 (u : (((I × ℕ) × List ℕ) × ℕ) × ℕ) :
-          (encNat u.1.1.1.2).length ≤ (encIn u).length := by enc_len [encIn]
+      have h1 (q : LayerTableQuery I) : q.pad ≤ (encIn q).length := by
+        enc_len [encIn, encLayerTableQuery_apply, encLayerTableQueryFields]
+      have h2 (q : LayerTableQuery I) : (encNat q.modulus).length ≤ (encIn q).length := by
+        enc_len [encIn, encLayerTableQuery_apply, encLayerTableQueryFields]
       growth_poly [h1, h2])
-    fun u tbl ⟨hlen, hlt⟩ =>
+    fun q tbl ⟨hlen, hlt⟩ =>
       length_encList_le_mul encNat hlen fun v hv =>
         (length_encNat_mono (hlt v hv).le).trans <| by
-          by_cases hp : u.1.1.1.2 = 0
+          by_cases hp : q.modulus = 0
           · rw [hp]
             decide
           · rw [max_eq_left (by omega)]
             omega
 
-/-- Any polynomial-time padded width and wiring oracles agreeing with `C` and `wiring` under a size
-pad predicate `P` dominating `(C ι).sizeBound` yield a polynomial-time padded evaluator agreeing
-with `evalLayerTable C wiring` on every layer `m ≤ (C ι).depth`. -/
+/-- Any polynomial-time padded width and wiring oracles yield a polynomial-time evaluator on
+`LayerTableQuery I` agreeing with `evalLayerTable C wiring` whenever the unary size pad dominates
+the target layer and the layer sizes up to that layer. -/
 theorem exists_computableInPolyTime_evalLayerTable_of_padded {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {P : I → ℕ → Prop}
+    {wiring : WiringQuery I → Bool}
     {widthP : (I × ℕ) × ℕ → ℕ} {wiringP : WiringQuery I × ℕ → Bool}
-    (hP_size : ∀ ι pad, P ι pad → (C ι).sizeBound ≤ pad)
     (hwidth_pt : ComputableInPolyTime widthP (encProd (encProd encI encUnary) encNat) encUnary)
     (hwiring_pt :
-      ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool)
-    (hwidth_eq : ∀ ι pad i, P ι pad → i ≤ (C ι).depth → widthP ((ι, pad), i) = (C ι).width i)
-    (hwiring_eq : ∀ q pad, P q.index pad → q.layer < (C q.index).depth →
-      wiringP (q, pad) = wiring q) :
-    ∃ f : (((I × ℕ) × List ℕ) × ℕ) × ℕ → List ℕ,
-      ComputableInPolyTime f
-        (encProd (encProd (encProd (encProd encI encNat) encNatList) encNat) encUnary)
-        encNatList ∧
-      ∀ ι p input m pad, P ι pad → m ≤ (C ι).depth →
-        f ((((ι, p), input), m), pad) = evalLayerTable C wiring ι p input m :=
-  ⟨fun u => paddedEvalLayerTable widthP wiringP u.1.1.1.1 u.1.1.1.2 u.1.1.2 u.1.2 u.2,
+      ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool) :
+    ∃ f : LayerTableQuery I → List ℕ,
+      ComputableInPolyTime f (encLayerTableQuery I encI) encNatList ∧
+      ∀ (C : I → LayeredCircuit) (q : LayerTableQuery I),
+        q.layer ≤ q.pad →
+        (∀ i ≤ q.layer, 2 ^ (C q.index).width i ≤ q.pad) →
+        (∀ i ≤ q.layer, widthP ((q.index, q.pad), i) = (C q.index).width i) →
+        (∀ (g : Gate) (r : ℕ) (a b c : List Bool), r < q.layer →
+          wiringP (⟨q.index, g, r, a, b, c⟩, q.pad) = wiring ⟨q.index, g, r, a, b, c⟩) →
+        f q = evalLayerTable C wiring q.index q.modulus q.input q.layer :=
+  ⟨paddedEvalLayerTable widthP wiringP,
     computableInPolyTime_paddedEvalLayerTable hwidth_pt hwiring_pt,
-    paddedEvalLayerTable_eq hP_size hwidth_eq hwiring_eq⟩
+    paddedEvalLayerTable_eq⟩
 
 end PaddedPolyTime
 

@@ -22,11 +22,12 @@ division-free line-restriction polynomial (`CslibFrontier.Computability.Interact
 * `CslibFrontier.Computability.Interactive.GKR.CoreProver.LayerTable`: uniform circuit size bound
   (`LayeredCircuit.sizeBound`), bottom-up modular layer-table evaluation (`evalLayerTable`),
   value-table agreement (`tableFn_evalLayerTable`), and padded polynomial-time evaluation
-  (`exists_computableInPolyTime_evalLayerTable_of_padded`).
+  (`LayerTableQuery`, `encLayerTableQuery`, `exists_computableInPolyTime_evalLayerTable_of_padded`).
 * `CslibFrontier.Computability.Interactive.GKR.CoreProver.Sumcheck`: division-free 3-coefficient
   honest GKR sumcheck round polynomial (`sumcheckRoundCoeffs`), exact algebraic agreement
   (`ofNatCoeffList_sumcheckRoundCoeffs`), and padded polynomial-time evaluation
-  (`exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded`).
+  (`SumcheckRoundQuery`, `encSumcheckRoundQuery`,
+  `exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded`).
 * `CslibFrontier.Computability.Interactive.GKR.CoreProver.Prover`: `Prover.ofHistoryFun`
   deterministic core honest prover (`coreHistoryReply`, `coreHistoryProver`), reply-length and
   transcript bounds (`length_coreHistoryReply_le`,
