@@ -318,11 +318,6 @@ when a new bin is opened). -/
   | b :: bs, b' :: bs' =>
       if b = b' then (findInsertedBin bs bs').map (· + 1) else some 0
 
-private theorem onlineInsert_map_succ (C a : ℕ) (o : Option ℕ) (b : List ℕ)
-    (bs : List (List ℕ)) :
-    onlineInsert C a (o.map (· + 1)) (b :: bs) = b :: onlineInsert C a o bs := by
-  cases o <;> rfl
-
 /-- `findInsertedBin` recovers an exact `onlineInsert` choice for every valid bin-packing step. -/
 theorem onlineInsert_findInsertedBin (C a : ℕ) (o : Option ℕ) (bins : List (List ℕ)) :
     onlineInsert C a (findInsertedBin bins (onlineInsert C a o bins)) bins =

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound.Sylvester
 public import CslibFrontier.Algorithms.Lean.BinPacking.Online
+import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -40,7 +41,6 @@ six-phase `386569703/250995257 > 1.5401474`).
 
 ## Main results
 
-- `Cslib.Algorithms.Lean.BinPacking.IsPacking.of_replicate`: uniform replicated-bin validity.
 - `Cslib.Algorithms.Lean.BinPacking.SylvesterProfile.sum_weight_le_run`,
   `Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_optimal_sylvester_lower_bound`,
   `Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_ratio_violation_of_lt_sylvester`,
@@ -61,14 +61,6 @@ namespace Cslib.Algorithms.Lean.BinPacking
 public section
 
 /-! ### 1. Generic Sylvester LP-Dual Profile Engine -/
-
-/-- Uniform replicated-bin packing criterion: `n` copies of a feasible bin `bin` pack `l` whenever
-every item's multiplicity in `l` equals `n` times its multiplicity in `bin`. -/
-theorem IsPacking.of_replicate {C n : ℕ} {l bin : List ℕ} (hsum : bin.sum ≤ C)
-    (hcnt : ∀ x, l.count x = n * bin.count x) : IsPacking C l (List.replicate n bin) :=
-  ⟨List.perm_iff_count.2 fun x => by
-    simp [List.count_flatten, List.map_replicate, List.sum_replicate, hcnt x],
-   fun _ hb => List.eq_of_mem_replicate hb ▸ hsum⟩
 
 /-- Generic item-size profile for the `k`-phase Sylvester LP-dual engine at capacity `C`. -/
 structure SylvesterProfile (k C : ℕ) (sz : ℕ → ℕ) : Prop where
@@ -222,14 +214,6 @@ theorem SylvesterProfile.le_cap_of_mem_prefix {k C r p a : ℕ} {sz : ℕ → �
   rcases ha with ⟨t, ht, _, rfl⟩
   exact profile_sz_le_cap P (by omega)
 
-private theorem sum_map_range_nat (n : ℕ) (f : ℕ → ℕ) :
-    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    simp only [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
-      List.sum_singleton, Finset.sum_range_succ, ih]
-
 private theorem sum_range_sub_eq_sum_Ico {k p : ℕ} (hp : p ≤ k) (f : ℕ → ℕ) :
     ∑ t ∈ Finset.range (k - p), f (k - 1 - t) = ∑ i ∈ Finset.Ico p k, f i := by
   refine Finset.sum_bij (fun t _ => k - 1 - t) ?_ ?_ ?_ (fun _ _ => rfl)
@@ -259,8 +243,8 @@ private theorem sum_profileOptBin_le {k C p : ℕ} {sz : ℕ → ℕ}
   have hsum : (SylvesterProfile.optBin k sz p).sum =
       sylvesterPred p * ∑ i ∈ Finset.Ico p k, sz i := by
     simp only [SylvesterProfile.optBin, List.flatMap_def, List.sum_flatten, List.map_map,
-      Function.comp_def, List.sum_replicate, nsmul_eq_mul, Nat.cast_id, sum_map_range_nat,
-      ← Finset.mul_sum]
+      Function.comp_def, List.sum_replicate, nsmul_eq_mul, Nat.cast_id,
+      List.sum_map_range_eq_sum_range, ← Finset.mul_sum]
     rw [sum_range_sub_eq_sum_Ico (Nat.le_of_lt hp)]
   exact hsum ▸ P.opt_le p hp
 
@@ -318,10 +302,8 @@ private theorem sum_map_profileWeight_prefix_zero {k C : ℕ} {sz : ℕ → ℕ}
     (P : SylvesterProfile k C sz) (r : ℕ) :
     ((SylvesterProfile.prefix k sz r 0).map (profileWeight k sz)).sum =
       sylvesterPred (k - 1) * r * ∑ i ∈ Finset.range k, sylvesterIdxWeight k i := by
-  rw [SylvesterProfile.prefix, List.map_flatMap]
-  simp only [List.flatMap_def, List.sum_flatten, List.map_map, Function.comp_def,
-    List.map_replicate, List.sum_replicate, nsmul_eq_mul, Nat.cast_id, sum_map_range_nat,
-    ← Finset.mul_sum]
+  simp only [SylvesterProfile.prefix, List.sum_map_flatMap, List.map_replicate, List.sum_replicate,
+    nsmul_eq_mul, Nat.cast_id, List.sum_map_range_eq_sum_range, ← Finset.mul_sum]
   congr 1
   rw [sum_range_sub_eq_sum_Ico (Nat.zero_le k) (fun i => profileWeight k sz (sz i)),
     Nat.Ico_zero_eq_range]

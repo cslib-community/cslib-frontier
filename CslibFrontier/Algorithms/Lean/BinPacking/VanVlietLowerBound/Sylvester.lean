@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
@@ -416,23 +417,15 @@ private theorem sylvesterIdxWeight_eq_list (k i : ℕ) :
   · rw [Finset.Ico_eq_empty_of_le hge, Finset.prod_empty, Nat.sub_eq_zero_of_le hge,
       List.range_zero, List.map_nil, List.prod_nil]
 
-private theorem sum_range_eq_list (n : ℕ) (f : ℕ → ℕ) :
-    ∑ i ∈ Finset.range n, f i = ((List.range n).map f).sum := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Finset.sum_range_succ, List.range_succ, List.map_append, List.sum_append,
-      List.map_singleton, List.sum_singleton, ih]
-
 private theorem sylvesterNum_eq_list (k : ℕ) :
     sylvesterNum k = sylvesterPred (k - 1) * ((List.range k).map (idxWeightList k)).sum := by
-  simp only [sylvesterNum, sylvesterIdxWeight_eq_list, sum_range_eq_list]
+  simp only [sylvesterNum, sylvesterIdxWeight_eq_list, ← List.sum_map_range_eq_sum_range]
 
 private theorem sylvesterDen_eq_list (k : ℕ) :
     sylvesterDen k = ((List.range k).map fun p =>
       (match p with | 0 => idxWeightList k 0 | p' + 1 => idxWeightList k p') *
         (sylvesterPred (k - 1) / sylvesterPred p)).sum := by
-  rw [sylvesterDen, sum_range_eq_list]
+  rw [sylvesterDen, ← List.sum_map_range_eq_sum_range]
   congr 1
   refine List.map_congr_left fun p _ => ?_
   cases p <;> simp only [sylvesterPhaseMult, sylvesterIdxWeight_eq_list]
