@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree.Encoding
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.GetD
 
@@ -117,17 +116,14 @@ descendants precede ancestors, and at the first differing bit `false` precedes `
     decide (p₂.length < p₁.length))
 
 /-- The root `[]` never strictly precedes any node in post-order. -/
-@[scoped grind =]
 theorem postOrderLt_nil_left (p : List Bool) : postOrderLt [] p = false := by
   simp [postOrderLt]
 
 /-- Every non-empty path precedes the root `[]` in post-order. -/
-@[scoped grind =]
 theorem postOrderLt_cons_nil (a : Bool) (as : List Bool) : postOrderLt (a :: as) [] = true := by
   simp [postOrderLt]
 
 /-- Recursive characterization of `postOrderLt` on non-empty paths. -/
-@[scoped grind =]
 theorem postOrderLt_cons_cons (a b : Bool) (as bs : List Bool) :
     postOrderLt (a :: as) (b :: bs) = if a = b then postOrderLt as bs else !a && b := by
   have hmin : min (a :: as).length (b :: bs).length = min as.length bs.length + 1 := by

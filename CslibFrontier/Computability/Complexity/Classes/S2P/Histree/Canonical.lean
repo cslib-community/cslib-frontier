@@ -272,16 +272,16 @@ leaves and has lex-minimal `binaryValue` among `N`-bit `C`-preimages at internal
 theorem evalDesc_canonicalHistreeDesc_spec {C : List Bool → List Bool} {N d : ℕ}
     (hC : ∀ x, x.length = N → (C x).length = 2 * N)
     {f : List Bool → List Bool} (hf : ∀ j, j.length = d → (f j).length = N)
-    {π v : List Bool} (hπ : π.length ≤ d)
+    {π v : List Bool}
     (hv : evalDesc C N (canonicalHistreeDesc C N d f) π = some v) :
     (π.length = d → v = f π) ∧
     (π.length < d → ∀ v' : List Bool, v'.length = N → C v' = C v →
       BitString.binaryValue v ≤ BitString.binaryValue v') := by
-  have h := evalDesc_descOfSubtree_eq_inl hC hf d [] (by simp) π v hπ hv
-  exact ⟨fun hlen => by
-    have h1 := h.1
-    simp only [List.nil_append, hlen, Nat.sub_self, buildSubtree, Sum.inl.injEq] at h1
-    exact h1.symm, h.2⟩
+  refine ⟨fun hlen => ?_, fun hlt =>
+    (evalDesc_descOfSubtree_eq_inl hC hf d [] (by simp) π v hlt.le hv).2 hlt⟩
+  have h1 := (evalDesc_descOfSubtree_eq_inl hC hf d [] (by simp) π v hlen.le hv).1
+  simp only [List.nil_append, hlen, Nat.sub_self, buildSubtree, Sum.inl.injEq] at h1
+  exact h1.symm
 
 /-- `canonicalHistreeDesc` is always well-formed. -/
 theorem canonicalHistreeDesc_wellFormed {C : List Bool → List Bool} {N d : ℕ}
@@ -325,7 +325,6 @@ theorem canonicalHistreeDesc_inRange_eval {C : List Bool → List Bool} {N d : �
     (hok : (canonicalHistreeDesc C N d f).isFailed = false) :
     ∀ j : List Bool, j.length = d →
       ggmEval C N (canonicalHistreeDesc C N d f).rootSeed j = f j := fun j hj =>
-  (evalDesc_canonicalHistreeDesc_spec hC hf hj.le
-    (evalDesc_of_isFailed_false hok j)).1 hj
+  (evalDesc_canonicalHistreeDesc_spec hC hf (evalDesc_of_isFailed_false hok j)).1 hj
 
 end Cslib.Complexity

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree.Canonical
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.GetD
 
@@ -596,7 +595,7 @@ private theorem selectDesc_inner_honest {C : List Bool → List Bool} {N d : ℕ
       if pickEarly then De else Dl) = canonicalHistreeDesc C N d f := by
   set Dstar := canonicalHistreeDesc C N d f
   have hleaf (j v : List Bool) (hj : j.length = d) (hv : evalDesc C N Dstar j = some v) :
-      v = f j := (evalDesc_canonicalHistreeDesc_spec hC hf hj.le hv).1 hj
+      v = f j := (evalDesc_canonicalHistreeDesc_spec hC hf hv).1 hj
   dsimp only
   set diff := findFirstDiff C N De Dl
   cases hfound : diff.found
@@ -647,10 +646,10 @@ private theorem selectDesc_inner_honest {C : List Bool → List Bool} {N d : ℕ
       have hlt_iff := wordLt_iff_binaryValue_lt (hve_len.trans hvl_len.symm)
       rw [hpick]
       rcases hor with rfl | rfl
-      · have := (evalDesc_canonicalHistreeDesc_spec hC hf hlt_d.le he).2
+      · have := (evalDesc_canonicalHistreeDesc_spec hC hf he).2
           hlt_d final.vl hvl_len hclamp.symm
         simp [hlt_iff.2 (by omega)]
-      · have := (evalDesc_canonicalHistreeDesc_spec hC hf hlt_d.le hl).2
+      · have := (evalDesc_canonicalHistreeDesc_spec hC hf hl).2
           hlt_d final.ve hve_len hclamp
         simp [Bool.eq_false_iff.2 fun hw => (by omega : ¬_ < _) (hlt_iff.1 hw)]
 
@@ -705,7 +704,7 @@ private theorem computableInPolyTime_bits_bne {α : Type} {encIn : α ↪ List B
     {f g : α → List Bool} (hf : ComputableInPolyTime f encIn encBits)
     (hg : ComputableInPolyTime g encIn encBits) :
     ComputableInPolyTime (fun a => f a != g a) encIn encBool :=
-  ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.beq hf hg)
+  ComputableInPolyTime.bne hf hg
 
 /-- `findFirstDiff` is computable in polynomial time when `C` is. -/
 theorem computableInPolyTime_findFirstDiff {γ π : Type} {encIn : γ ↪ List Bool}
