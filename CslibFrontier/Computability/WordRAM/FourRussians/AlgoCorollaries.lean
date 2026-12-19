@@ -452,7 +452,6 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
     omega
   have hch_cap : ch ≤ L / r + 1 :=
     Nat.add_le_add_right (Nat.div_le_div_left (Nat.le_succ r) hr) 1
-  have hpc_le : popcountBitOp L x ≤ L := popcountBitOp_le L x
   have hL_fit : Fits w L := hLw.trans_lt Nat.lt_two_pow_self
   have hpow_fit : Fits w (1 <<< ch) := by
     rw [Nat.one_shiftLeft]
@@ -468,7 +467,7 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
       rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod]
     have hqx : st.rem &&& ((1 <<< ch) - 1) < 2 ^ ch :=
       hmod_eq ▸ Nat.mod_lt _ (Nat.two_pow_pos ch)
-    refine ⟨⟨hch ▸ hpow_fit, (by omega : st.acc + ans ≤ L).trans_lt hL_fit⟩, rfl,
+    refine ⟨⟨hch ▸ hpow_fit, (by grind : st.acc + ans ≤ L).trans_lt hL_fit⟩, rfl,
       ⟨ch, st.rem >>> ch, st.acc + ans⟩, ch, st.rem &&& ((1 <<< ch) - 1),
       by simp only [StateTransitionSpec.clientResult_pure, hch], hch_cap, hqx, ?_, rfl, ?_, ?_⟩
     · exact (popcountBitOp_le ch ⟨_, hqx⟩).trans_lt (hch_lt.trans Nat.lt_two_pow_self)
@@ -481,7 +480,7 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
     have hzero : st.rem = 0 := hrem.trans <| Nat.div_eq_of_lt <|
       x.isLt.trans_le (Nat.pow_le_pow_right two_pos (Nat.lt_mul_div_succ L (Nat.succ_pos r)).le)
     rw [hzero, Nat.bitIndices_zero, List.length_nil, Nat.add_zero] at hsum
-    exact ⟨(by omega : st.acc + ans ≤ L).trans_lt hL_fit, rfl, hsum⟩
+    exact ⟨(by grind : st.acc + ans ≤ L).trans_lt hL_fit, rfl, hsum⟩
 
 end
 
@@ -504,19 +503,13 @@ theorem popcountFamily_op_eval {Lc Lf w r k v : ℕ} {d : Data r}
     (capMixedOp Lc Lf (.alu (B := popcountFamily.toBasis .standard none none)
       (Sum.inr ⟨0, Nat.zero_lt_one⟩) dst ![a0, a1])).eval w d =
       some (d.set dst v.bitIndices.length) := by
-  dsimp only [capMixedOp, Sum.map, Op.eval, MixedOpFamily.toBasis, extendBitOps, Basis.interp,
-    popcountFamily]
-  refine Option.bind_eq_some_iff.mpr ⟨v.bitIndices.length, ?_,
-    by simp only [Data.put_of_fits hfit]⟩
-  have hcond : Option.all (fun x => decide ((d.regs ∘ ![a0, a1]) 0 ≤ x))
-      (Fin.addCases (m := popcountFamily.qCompat) (n := popcountFamily.qFriendly)
-        (fun _ => some Lc) (fun _ => some Lf) ⟨0, Nat.zero_lt_one⟩) = true ∧
-      (d.regs ∘ ![a0, a1]) 1 < 2 ^ (d.regs ∘ ![a0, a1]) 0 := by
-    change ((some Lf).all fun x => decide (d.regs a0 ≤ x)) = true ∧ d.regs a1 < 2 ^ d.regs a0
-    rw [h0, h1]
-    simp only [Option.all_some, hk, decide_true, hv, and_self]
-  exact (dite_eq_left_of_eq_true (eq_true hcond)).trans
-    (congrArg some (popcountBitOp_congr (k₂ := k) (x₂ := ⟨v, hv⟩) h1))
+  have hargs : d.regs ∘ ![a0, a1] = ![k, v] := funext fun i => by fin_cases i <;> assumption
+  have hi : (popcountFamily.toBasis .standard (some Lc) (some Lf)).interp w
+      (.inr ⟨0, Nat.zero_lt_one⟩) (d.regs ∘ ![a0, a1]) = some v.bitIndices.length :=
+    (congrArg ((popcountFamily.toBasis .standard (some Lc) (some Lf)).interp w
+      (.inr ⟨0, Nat.zero_lt_one⟩)) hargs).trans
+      (extendBitOps_interp_inr_eq (fun _ hm => Option.some.inj hm ▸ hk) hv)
+  exact Option.bind_eq_some_iff.mpr ⟨_, hi, Data.put_of_fits hfit⟩
 
 private theorem exec_popcountFamily_alu {w M r v : ℕ} {d : Data r}
     (dst a0 a1 : Fin r) (h0 : d.regs a0 = w) (h1 : d.regs a1 = v) (hv : v < 2 ^ w)
@@ -583,9 +576,8 @@ private theorem realizesBounded_arrayPopcountStep :
   · exact ⟨fun _ hm => Option.some.inj hm ▸ hkw, hv,
       (popcountBitOp_le k ⟨s.mem (i + 1), hv⟩).trans_lt (hkw.trans_lt Nat.lt_two_pow_self)⟩
   · rw [clientResult_bitOpProg, dite_eq_left_of_eq_true (eq_true hv)]
-    have hpc : popcountBitOp k ⟨s.mem (i + 1), hv⟩ ≤ k := popcountBitOp_le k ⟨s.mem (i + 1), hv⟩
     change Fits w (acc + popcountBitOp k ⟨s.mem (i + 1), hv⟩)
-    exact (Nat.add_le_add_left hpc acc).trans_lt hacc
+    grind [Fits]
 
 private theorem realizesBounded_arrayPopcountProg :
     RealizesBounded popWidthBasis arrayPopcountProg
@@ -1013,25 +1005,17 @@ private example :
     (show M + extra w < 2 ^ w by omega) hdb
     (fun i => by fin_cases i <;> rfl) rfl rfl rfl rfl (fun _ _ => rfl) hge0 hge0
     ⟨show 5 < w + 1 by omega, show w < w + 1 by omega⟩
-    (fun z dst src v ⟨h0, h1⟩ hv =>
+    (fun z dst src v ⟨h0, h1⟩ hv => by
       have hv' : v < w + 1 := hv.trans_lt (by fin_cases src <;> assumption)
-      have hg (i : Fin 2) (hi : z.regs i < w + 1) : (z.set dst v).regs i < w + 1 := by
-        by_cases h : i = dst
-        · simpa only [h, Data.set_regs, Function.update_self] using hv'
-        · simpa only [Data.set_regs, Function.update_of_ne h] using hi
-      ⟨hg 0 h0, hg 1 h1⟩)
+      grind)
     (· = .alu (.inr (0 : Fin (0 + 1))) 0 ![1, 0]) rfl
     (by
       rintro _ rfl z y ⟨_, hz1⟩ ho
-      rcases Option.bind_eq_some_iff.mp ho with ⟨v, hv, hp⟩
-      dsimp only [popcountFamily, MixedOpFamily.toBasis, extendBitOps, Data.put] at hv hp
-      split_ifs at hv
-      split_ifs at hp
-      obtain ⟨rfl, rfl⟩ : _ ∧ _ := ⟨Option.some.inj hv, Option.some.inj hp⟩
-      exact ⟨trivial, by rw [Data.set_regs, Function.update_self]
-                         exact Nat.lt_of_le_of_lt (popcountBitOp_le _ _) hz1,
-        by simpa only [Data.set_regs, Function.update_of_ne (show (1 : Fin 2) ≠ 0 by decide)]
-          using hz1⟩)
+      obtain ⟨v, hv, hp⟩ := Option.bind_eq_some_iff.mp ho
+      obtain ⟨_, hx, hv'⟩ := extendBitOps_interp_inr_eq_some.mp hv
+      obtain ⟨_, rfl⟩ := Data.put_eq_some.mp hp
+      have hle : v ≤ z.regs 1 := hv' ▸ popcountBitOp_le (z.regs 1) ⟨z.regs 0, hx⟩
+      exact ⟨trivial, by grind, by grind⟩)
     (by
       simpa only [Nat.cast_one] using (ExecCodeDist.of_execWithin (exec_popcountFamily_alu
         (w := w) (M := M) (d := x) (v := 5) 0 1 0 rfl rfl (h01 5 (by decide))

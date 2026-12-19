@@ -62,18 +62,54 @@ open scoped ENNReal
 
 /-! ## §1. Embeddings, `shiftAddr` / `memInsert`, and Scratch Clear -/
 
+/-- Scoped `grind` projection for register reads after `Data.set`. -/
+@[scoped grind =]
+theorem data_set_regs_apply {r : ℕ} (d : Data r) (i j : Fin r) (v : ℕ) :
+    (d.set i v).regs j = if j = i then v else d.regs j := by
+  simp [Data.set, Function.update_apply]
+
+/-- Scoped `grind` projection for memory reads after `Data.set`. -/
+@[scoped grind =]
+theorem data_set_mem_apply {r : ℕ} (d : Data r) (i : Fin r) (v a : ℕ) :
+    (d.set i v).mem a = d.mem a := rfl
+
+/-- Scoped `grind` projection for register reads after `Data.write`. -/
+@[scoped grind =]
+theorem data_write_regs_apply {r : ℕ} (d : Data r) (a v : ℕ) (j : Fin r) :
+    (d.write a v).regs j = d.regs j := rfl
+
+/-- Scoped `grind` projection for memory reads after `Data.write`. -/
+@[scoped grind =]
+theorem data_write_mem_apply {r : ℕ} (d : Data r) (a b v : ℕ) :
+    (d.write a v).mem b = if b = a then v else d.mem b := by
+  simp [Data.write, Function.update_apply]
+
+attribute [scoped grind =] Fin.val_castAdd Fin.val_natAdd
+
 /-- Embed `Data r` into `Data (r + s)` with appended `extra` registers and identical memory. -/
 @[expose] def embedData {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) : Data (r + s) :=
   ⟨Fin.append x.regs extra, x.mem⟩
 
-@[simp] theorem embedData_regs_castAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) :
+/-- `embedData` leaves memory unchanged. -/
+@[simp, scoped grind =]
+theorem embedData_mem {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) :
+    (embedData extra x).mem = x.mem := rfl
+
+/-- `embedData` preserves original registers at `Fin.castAdd`. -/
+@[simp, scoped grind =]
+theorem embedData_regs_castAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) :
     (embedData extra x).regs (Fin.castAdd s i) = x.regs i := by simp [embedData]
 
-@[simp] theorem embedData_regs_natAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (j : Fin s) :
+/-- `embedData` exposes the appended `extra` registers at `Fin.natAdd`. -/
+@[simp]
+theorem embedData_regs_natAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (j : Fin s) :
     (embedData extra x).regs (Fin.natAdd r j) = extra j := by simp [embedData]
 
-@[simp] theorem comap_embedData {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) :
-    (embedData extra x).comap (Fin.castAdd s) = x := by ext i <;> simp [Data.comap, embedData]
+/-- Projecting `embedData extra x` back along `Fin.castAdd` recovers `x`. -/
+@[simp]
+theorem comap_embedData {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) :
+    (embedData extra x).comap (Fin.castAdd s) = x := by
+  ext i <;> simp [Data.comap, embedData]
 
 theorem embedData_injective {r s : ℕ} (extra : Fin s → ℕ) :
     Function.Injective (embedData (r := r) extra) := fun ⟨_, _⟩ ⟨_, _⟩ h =>
@@ -84,16 +120,14 @@ private theorem embedRegs_update_left {r s : ℕ} (extra : Fin s → ℕ) (regs 
     (i : Fin r) (v : ℕ) : Function.update (Fin.append regs extra) (Fin.castAdd s i) v =
       Fin.append (Function.update regs i v) extra := by
   ext j
-  refine Fin.addCases (fun a => ?_) (fun b => ?_) j
-  · by_cases hia : a = i
-    · exact hia ▸ by simp
-    · simp [Function.update_of_ne ((Fin.castAdd_injective r s).ne hia), Function.update_of_ne hia]
-  · rw [Function.update_of_ne]
-    · simp
-    · exact (Fin.ne_of_lt (show Fin.castAdd s i < Fin.natAdd r b from
-        Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right r b.val))).symm
+  refine Fin.addCases (fun a => ?_) (fun b => ?_) j <;>
+    simp only [Function.update_apply, Fin.append_left, Fin.append_right]
+  · grind [Fin.castAdd_injective]
+  · exact ite_eq_right_iff.mpr (by grind)
 
-@[simp] theorem embedData_set {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) (v : ℕ) :
+/-- `embedData` commutes with `Data.set` on original registers. -/
+@[simp]
+theorem embedData_set {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) (v : ℕ) :
     embedData extra (x.set i v) = (embedData extra x).set (Fin.castAdd s i) v := by
   simp [embedData, Data.set, embedRegs_update_left]
 
@@ -112,55 +146,59 @@ theorem embedData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : Data (r + n
     (fun j => by simp only [embedData, Fin.append_right, h j]) reg) rfl
 
 /-- Open a gap `[base, base + len)` in addresses while keeping `[0, base)` unchanged. -/
-@[expose] def shiftAddr (base len a : ℕ) : ℕ :=
+@[expose, scoped grind =] def shiftAddr (base len a : ℕ) : ℕ :=
   if a < base then a else a + len
 
+/-- `shiftAddr` leaves addresses below `base` unchanged. -/
+@[simp, scoped grind =]
 theorem shiftAddr_lt {base len a : ℕ} (h : a < base) :
-    shiftAddr base len a = a := by simp [shiftAddr, h]
+    shiftAddr base len a = a := by grind
 
+/-- `shiftAddr` shifts addresses at or above `base` up by `len`. -/
+@[simp, scoped grind =]
 theorem shiftAddr_ge {base len a : ℕ} (h : base ≤ a) :
-    shiftAddr base len a = a + len := by simp [shiftAddr, show ¬a < base by omega]
+    shiftAddr base len a = a + len := by grind
 
 theorem shiftAddr_injective (base len : ℕ) : Function.Injective (shiftAddr base len) := by
   intro a b h
-  unfold shiftAddr at h
-  split_ifs at h <;> omega
+  grind
 
 /-- Insert read-only `tabMem` into `[base, base + len)`, shifting virtual addresses `a ≥ base`. -/
-@[expose] def memInsert (base len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) : ℕ :=
+@[expose, scoped grind =] def memInsert (base len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) : ℕ :=
   if a < base then mem a else if a < base + len then tabMem a else mem (a - len)
 
+/-- Reading `memInsert` at a shifted virtual address `shiftAddr base len a` recovers `mem a`. -/
+@[scoped grind =]
 theorem memInsert_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) :
-    memInsert base len tabMem mem (shiftAddr base len a) = mem a := by
-  unfold memInsert shiftAddr
-  split_ifs <;> first | rfl | (congr 1; omega)
+    memInsert base len tabMem mem (shiftAddr base len a) = mem a := by grind
 
+/-- Reading `memInsert` below `base` returns `mem a`. -/
+@[scoped grind =]
+theorem memInsert_lt {base len a : ℕ} (tabMem mem : ℕ → ℕ) (ha : a < base) :
+    memInsert base len tabMem mem a = mem a := by grind
+
+/-- Reading `memInsert` inside `[base, base + len)` returns `tabMem a`. -/
+@[scoped grind =]
 theorem memInsert_tab {base len a : ℕ} (tabMem mem : ℕ → ℕ) (hlo : base ≤ a)
-    (hhi : a < base + len) : memInsert base len tabMem mem a = tabMem a := by
-  unfold memInsert
-  split_ifs <;> first | rfl | omega
+    (hhi : a < base + len) : memInsert base len tabMem mem a = tabMem a := by grind
+
+/-- Reading `memInsert` at or above `base + len` returns `mem (a - len)`. -/
+@[scoped grind =]
+theorem memInsert_ge {base len a : ℕ} (tabMem mem : ℕ → ℕ) (ha : base + len ≤ a) :
+    memInsert base len tabMem mem a = mem (a - len) := by grind
 
 theorem memInsert_injective (base len : ℕ) (tabMem : ℕ → ℕ) :
     Function.Injective (memInsert base len tabMem) := fun _ _ h =>
   funext fun a => by simpa only [memInsert_shiftAddr] using congrFun h (shiftAddr base len a)
 
+/-- Updating `memInsert` at `shiftAddr base len a` commutes with `memInsert`. -/
+@[simp]
 theorem memInsert_update_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (a v : ℕ) :
     Function.update (memInsert base len tabMem mem) (shiftAddr base len a) v =
       memInsert base len tabMem (Function.update mem a v) := by
   ext b
-  by_cases hba : b = shiftAddr base len a
-  · subst hba
-    rw [Function.update_self, memInsert_shiftAddr, Function.update_self]
-  · rw [Function.update_of_ne hba]
-    unfold memInsert
-    by_cases hb1 : b < base
-    · have hne : b ≠ a := fun h => hba (by rw [h, shiftAddr_lt (h ▸ hb1)])
-      simp [hb1, Function.update_of_ne hne]
-    · by_cases hb2 : b < base + len
-      · simp [hb1, hb2]
-      · have hne : b - len ≠ a :=
-          fun h => hba (by rw [shiftAddr_ge (by omega), ← h, Nat.sub_add_cancel (by omega)])
-        simp [hb1, hb2, Function.update_of_ne hne]
+  simp only [Function.update_apply]
+  grind
 
 /-- Zero `k` consecutive registers starting at `base`. -/
 def clearRangeCode {B : Basis} {N : ℕ} (base : ℕ) : (k : ℕ) → base + k ≤ N → Code B N
@@ -171,23 +209,23 @@ def clearRangeCode {B : Basis} {N : ℕ} (base : ℕ) : (k : ℕ) → base + k �
 def clearScratchCode {B : Basis} (r nEnv : ℕ) (nScr : ℕ) : Code B (r + (nEnv + nScr)) :=
   clearRangeCode (r + nEnv) nScr (by omega)
 
-theorem clearRangeCode_not_readsWidth {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
+@[simp] theorem clearRangeCode_not_readsWidth {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
     ¬(clearRangeCode (B := B) base k hk).ReadsWidth := by
   induction k with
   | zero => exact id
   | succ _ ih => exact fun h => h.elim (ih _) id
 
-theorem clearScratchCode_not_readsWidth {B : Basis} (r nEnv nScr : ℕ) :
+@[simp] theorem clearScratchCode_not_readsWidth {B : Basis} (r nEnv nScr : ℕ) :
     ¬(clearScratchCode (B := B) r nEnv nScr).ReadsWidth :=
   clearRangeCode_not_readsWidth (r + nEnv) nScr (by omega)
 
-theorem clearRangeCode_isRegOnly {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
+@[simp] theorem clearRangeCode_isRegOnly {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
     IsRegOnlyCode (clearRangeCode (B := B) base k hk) := by
   induction k with
   | zero => exact trivial
   | succ _ ih => exact ⟨ih _, trivial⟩
 
-theorem clearScratchCode_isRegOnly {B : Basis} (r nEnv nScr : ℕ) :
+@[simp] theorem clearScratchCode_isRegOnly {B : Basis} (r nEnv nScr : ℕ) :
     IsRegOnlyCode (clearScratchCode (B := B) r nEnv nScr) :=
   clearRangeCode_isRegOnly (r + nEnv) nScr (by omega)
 
@@ -199,17 +237,8 @@ theorem clearRangeCode_execBounded {B : Basis} {N w L : ℕ} (base k : ℕ) (hk 
   | zero => exact ⟨d, ExecBoundedExact.skip.within, rfl, fun _ _ => rfl, fun _ h1 h2 => by omega⟩
   | succ k ih =>
     obtain ⟨y₁, hy₁, hm₁, hpres, hzero⟩ := ih (by omega)
-    let regK : Fin N := ⟨base + k, hk⟩
-    refine ⟨y₁.set regK 0, hy₁.seq (.const (fits_zero w)), hm₁, fun i hi => ?_, fun j hlo hhi => ?_⟩
-    · have hne : i ≠ regK := fun h => by
-        simp only [Fin.ext_iff, regK] at h
-        omega
-      rw [Data.set_regs, Function.update_of_ne hne]
-      exact hpres i (by omega)
-    · by_cases hjk : j = regK
-      · exact hjk ▸ by simp [Data.set]
-      · rw [Data.set_regs, Function.update_of_ne hjk]
-        exact hzero j hlo (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hhi) fun h => hjk (Fin.ext h))
+    refine ⟨y₁.set ⟨base + k, hk⟩ 0, hy₁.seq (.const (fits_zero w)), hm₁,
+      fun i hi => by grind, fun j hlo hhi => by grind⟩
 
 theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
     (x : Data r) (env : Fin nEnv → ℕ) (scr : Fin nScr → ℕ) :
@@ -222,14 +251,12 @@ theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
   have heq : y = embedData (Fin.append env (fun _ => 0)) x := by
     refine Data.ext (funext fun i => ?_) hm
     refine Fin.addCases (fun a => ?_) (Fin.addCases (fun u => ?_) (fun v => ?_)) i
-    · simpa [embedData] using hpres (Fin.castAdd (nEnv + nScr) a)
-        (Or.inl (Nat.lt_of_lt_of_le a.isLt (Nat.le_add_right r nEnv)))
-    · simpa [embedData, Fin.append_left] using hpres (Fin.natAdd r (Fin.castAdd nScr u))
-        (Or.inl (by simp))
-    · have hhi : (Fin.natAdd r (Fin.natAdd nEnv v)).val < r + nEnv + nScr := by
-        simp only [Fin.val_natAdd]
-        omega
-      simpa [embedData, Fin.append_right] using hzero _ (by simp) hhi
+    · have := hpres (Fin.castAdd (nEnv + nScr) a) (Or.inl (by grind))
+      simp_all
+    · have := hpres (Fin.natAdd r (Fin.castAdd nScr u)) (Or.inl (by grind))
+      simp_all
+    · have := hzero (Fin.natAdd r (Fin.natAdd nEnv v)) (by grind) (by grind)
+      simp_all
   exact heq ▸ hy.toExecWithin
 
 /-! ## §2. Generic Macro-Expansion (`expandCode`) -/
@@ -242,7 +269,7 @@ theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
   | .loop _ body | .loopUntil _ body => Code.AllOps P body
 
 /-- Every `Code` satisfies the trivial all-true `Code.AllOps` predicate. -/
-theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
+@[simp] theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
     Code.AllOps (fun _ => True) c := by induction c <;> simp_all [Code.AllOps]
 
 /-- `expandCode` preserves width-blindness (`¬ReadsWidth`) when `compileOp` does on every op. -/
@@ -909,11 +936,7 @@ private theorem embedData_set_slot {r_p : ℕ} (a b c a' b' c' : ℕ) (d : Data 
     (embedData ![a, b, c] d).set (Fin.natAdd r_p 2) c' = embedData ![a, b, c'] d := by
   refine ⟨?_, ?_, ?_⟩ <;>
     · refine Data.ext (funext (Fin.addCases (fun i => ?_) (fun j => ?_))) rfl
-      · dsimp only [embedData, Data.set]
-        rw [Function.update_of_ne]
-        · simp
-        · exact fun h => Nat.ne_of_lt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right r_p _))
-            (congrArg Fin.val h)
+      · grind
       · fin_cases j <;> simp [embedData, Data.set, Fin.ext_iff]
 
 private theorem Data.extend_embedData {r s : ℕ} (extra : Fin s → ℕ) (d d' : Data r) :

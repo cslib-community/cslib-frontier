@@ -58,6 +58,13 @@ open Cslib.WordRAM
   hnw := fun t => (L.subOps_compatible t).2.choose_spec.choose_spec.1
   hrun := fun t k x => (L.subOps_compatible t).2.choose_spec.choose_spec.2 k x
 
+/-- `mixedBankSpec L` preserves the capacity function `L.subCap`. -/
+@[simp]
+theorem mixedBankSpec_cap {F : MixedOpFamily} {S : StorageBackend} {ε : ℝ}
+    (L : MixedLowering F S ε) (Lc Lf : ℕ) (t : Fin L.qTab) :
+    (mixedBankSpec L).cap Lc Lf t = L.subCap Lc Lf t :=
+  (L.subCap_eq Lc Lf t).symm
+
 /-- Bound both `extraWords` and `buildTime + extraBuild` by a uniform constant times
 `2 ^ ((L.cMax + 1) * Lc) + 2 ^ (ε * Lf)`. -/
 theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
@@ -79,9 +86,7 @@ theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
   have h1le : (1 : ℝ) ≤ X :=
     le_add_of_le_of_nonneg (one_le_pow₀ (by norm_num)) (by positivity)
   have hS : (Ssum : ℝ) ≤ (C : ℝ) * X := by
-    have hcap_eq : (fun t => B.cap Lc Lf t) = L.subCap Lc Lf :=
-      funext fun t => (L.subCap_eq Lc Lf t).symm
-    simpa only [Ssum, hcap_eq] using hsum Lc Lf
+    simpa [Ssum, B, X] using hsum Lc Lf
   have hbt : B.buildTime Lc Lf + extraBuild =
       B.buildCostConst * Ssum + (B.buildCostConst + extraBuild) :=
     Nat.add_assoc _ _ _
@@ -139,10 +144,7 @@ theorem elimMixed_prefix_bounds' {F : MixedOpFamily} {ε : ℝ}
   let B := mixedBankSpec L
   obtain ⟨_, hw0, _, hprog_all⟩ := mixedWMin_bounds L ((le_max_right _ _).trans haw)
   have hcap_all : ∀ t, B.cMax * (B.cap Lc Lf t + 1) ≤ w := fun t =>
-    (B.cMax_mul_cap_add_one_lt_of_fits_scr
-      (hfit.of_le ((Nat.le_add_left _ _).trans (Nat.le_add_left _ _))) t).le
-  have hfit_tb : Fits w (M + B.tableWords Lc Lf) :=
-    (Nat.add_le_add_left (Nat.le_add_right _ _) M).trans_lt hfit
-  exact ⟨hw0, hprog_all, B.bank_ok M w Lc Lf hfit_tb hcap_all, Nat.lt_two_pow_self⟩
+    (B.cMax_mul_cap_add_one_lt_of_fits_scr (by grind [Fits]) t).le
+  exact ⟨hw0, hprog_all, B.bank_ok M w Lc Lf (by grind [Fits]) hcap_all, Nat.lt_two_pow_self⟩
 
 end Cslib.WordRAM.FourRussians

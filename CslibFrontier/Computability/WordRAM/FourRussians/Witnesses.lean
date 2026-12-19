@@ -80,6 +80,8 @@ theorem popcountBitOp_le (k : ℕ) (x : Fin (2 ^ k)) : popcountBitOp k x ≤ k :
   rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
   exact popcount_mod_le k x.val
 
+scoped grind_pattern popcountBitOp_le => popcountBitOp k x
+
 private theorem popcount_mod_succ (k x : ℕ) :
     (x % 2 ^ (k + 1)).bitIndices.length =
       (x &&& 1) + ((x >>> 1) % 2 ^ k).bitIndices.length := by
@@ -206,11 +208,11 @@ theorem countZerosBitOp_lookupTableCompatible : LookupTableCompatible countZeros
     simp [Code.ReadsWidth, Op.ReadsWidth, Op.exactBin] at h
   refine LookupTableCompatible.of_exact (c := 4) code 2 hnw ?_
   intro k x
-  have hle : popcountBitOp k x ≤ k := popcountBitOp_le k x
+  have hle : popcountBitOp k x ≤ k := by grind
   have hsub : k - popcountBitOp k x < 2 ^ (4 * (k + 1)) := by
     have hk_lt : k < 2 ^ (4 * (k + 1)) :=
       Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-    omega
+    grind
   obtain ⟨y, hy, hy2, hy6⟩ := popcountCode_exec k x
   refine WP.exists_execWithin ?_
   wram_exec
@@ -405,12 +407,7 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
     ⟨0, by omega⟩, ⟨1, by omega⟩, ⟨2, by omega⟩, qK, qX, qAns,
     pcSplitCode r, pcCombineAux r r le_rfl, Fin.ne_of_val_ne Nat.zero_ne_one,
     fun j₁ j₂ h => Fin.ext (by simpa [qAns, Fin.ext_iff] using h),
-    fun j₁ j₂ => ⟨Fin.ne_of_val_ne <| by
-        dsimp [qAns, qK]
-        omega,
-      Fin.ne_of_val_ne <| by
-        dsimp [qAns, qX]
-        omega⟩,
+    fun j₁ j₂ => ⟨Fin.ne_of_val_ne (by grind), Fin.ne_of_val_ne (by grind)⟩,
     (pcSplitCode_reg_nw r).1, (pcSplitCode_reg_nw r).2,
     (pcCombineAux_reg_nw r r le_rfl).1, (pcCombineAux_reg_nw r r le_rfl).2,
     fun L w x d hw _ hL hX => ?_⟩
