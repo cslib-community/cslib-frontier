@@ -23,8 +23,8 @@ import CslibFrontier.Tactic.SuppCases
 Defines the adaptive EUF-ID-CMA random-oracle security game (`shamirIBSEufIdCmaGame`, `EUFIDCMA`),
 the strict-PPT RSA unit-inversion reduction (`shamirToRSAInverter`, `isPPT_shamirToRSAInverter`),
 shared presampled bank and typed-execution abstractions (`banksOfVals`, `typedRun`, `typedEval`),
-and a 4-tier `simp` / `scoped grind` automation layer for `shamirEnsureId`, `banksOfVals`, and
-RSA unit arithmetic consumed by the game-hop proofs in `ShamirIBS/Security/`.
+and a `simp` automation layer for `shamirEnsureId` and `banksOfVals` consumed by the game-hop
+proofs in `ShamirIBS/Security/`.
 -/
 
 public section
@@ -221,7 +221,9 @@ theorem isPPT_shamirToRSAInverter {k : ℕ} {Control : Type} [Finite Control]
       (ProbComp.eval (shamirSampleBanks c d keyC keyD challengeWidth x)) p ≠ 0 →
         p.1.publicKey = x.publicKey := fun x p hp => by
     have hmem : p ∈ (ProbComp.eval (shamirSampleBanks c d keyC keyD challengeWidth x)).support := hp
-    dsimp only [shamirSampleBanks] at hmem; supp_cases hmem; rfl
+    dsimp only [shamirSampleBanks] at hmem
+    supp_cases hmem
+    rfl
   refine hcomb.congr fun x => PMF.ext fun z => ?_
   simp only [shamirToRSAInverter, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind,
     shamirRunFork, bind_pure_comp, PMF.bind_apply]
@@ -232,31 +234,11 @@ theorem isPPT_shamirToRSAInverter {k : ℕ} {Control : Type} [Finite Control]
 
 /-! ### Shared RSA arithmetic and replay helpers -/
 
-/-- Cardinality of `(ZMod desc.modulus)ˣ` equals `desc.totient`. -/
-theorem rsadesc_card_units (desc : RSADesc) :
-    Fintype.card (ZMod desc.modulus)ˣ = desc.totient := by
-  rw [ZMod.card_units_eq_totient,
-    Nat.totient_mul ((Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq),
-    Nat.totient_prime desc.hp, Nat.totient_prime desc.hq]
-
 /-- `zmodUnitToNat` commutes with raising to the RSA public exponent `desc.e`. -/
 theorem zmodUnitToNat_pow_e (desc : RSADesc) (u : (ZMod desc.modulus)ˣ) :
     zmodUnitToNat (u ^ desc.e) = powMod desc.modulus (zmodUnitToNat u) desc.e := by
   simp only [zmodUnitToNat, powMod, desc.modulus_pos.ne', ↓reduceIte, Units.val_pow_eq_pow_val]
   rw [← ZMod.val_natCast desc.modulus, Nat.cast_pow, ZMod.natCast_zmod_val]
-
-/-- Raising an RSA unit to `e` then `d` recovers the unit. -/
-theorem pow_e_inv (desc : RSADesc) (u : (ZMod desc.modulus)ˣ) : (u ^ desc.e) ^ desc.d = u := by
-  have htot : u ^ desc.totient = 1 := by
-    simpa only [← rsadesc_card_units desc, Fintype.card_eq_nat_card] using pow_card_eq_one (x := u)
-  rw [← pow_mul, pow_eq_pow_of_modEq desc.hed htot, pow_one]
-
-/-- Strict challenge-width bound `2 ^ w < desc.e.minFac` forces `2 ≤ desc.e`. -/
-theorem minFac_lt_implies_two_le_e {w : ℕ} (desc : RSADesc) (hw : 2 ^ w < desc.e.minFac) :
-    2 ≤ desc.e := by
-  have h0 : desc.e ≠ 0 := fun hz => absurd (by simpa [hz] using desc.he) desc.totient_gt_one.ne'
-  have : 1 ≤ 2 ^ w := Nat.one_le_two_pow
-  exact (show 2 ≤ desc.e.minFac by omega).trans (Nat.minFac_le (Nat.pos_of_ne_zero h0))
 
 /-- Query bound for `savedShamirReplay` against raw Shamir oracle queries. -/
 theorem isQueryBounded_rawSavedShamirReplay {k : ℕ} {Control : Type}
@@ -268,7 +250,7 @@ theorem isQueryBounded_rawSavedShamirReplay {k : ℕ} {Control : Type}
   isQueryBounded_savedShamirReplay machine _ (fun _ _ => .liftBind _ _ 0 fun _ => .pure _ _)
     c d keyC keyD n pk coins
 
-/-! ### Presampled banks, typed execution helpers, and 4-tier automation API -/
+/-! ### Presampled banks, typed execution helpers, and `simp` automation API -/
 
 /-- Construct `ShamirForkBanks` from presampled unit vectors and challenge vectors. -/
 @[expose] def banksOfVals {w B : ℕ} (desc : RSADesc) (y targetIdx : ℕ)
@@ -313,103 +295,116 @@ variable {w B : ℕ} (desc : RSADesc) (y targetIdx : ℕ)
   (cVec : Fin (B + 1) → BitString w) (answers : List (List Bool))
 
 /-- `y` projection of `banksOfVals`. -/
-@[simp, scoped grind =] theorem banksOfVals_y :
+@[simp] theorem banksOfVals_y :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).y = y := rfl
 
 /-- `targetIdx` projection of `banksOfVals`. -/
-@[simp, scoped grind =] theorem banksOfVals_targetIdx :
+@[simp] theorem banksOfVals_targetIdx :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).targetIdx = targetIdx := rfl
 
 /-- `uSlots` projection of `banksOfVals`. -/
-@[simp, scoped grind =] theorem banksOfVals_uSlots :
+@[simp] theorem banksOfVals_uSlots :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).uSlots =
       List.ofFn fun i => zmodUnitToNat (uVec i) := rfl
 
 /-- `signNonces` projection of `banksOfVals`. -/
-@[simp, scoped grind =] theorem banksOfVals_signNonces :
+@[simp] theorem banksOfVals_signNonces :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).signNonces =
       List.ofFn fun i => zmodUnitToNat (rVec i) := rfl
 
 /-- `signChals` projection of `banksOfVals`. -/
-@[simp, scoped grind =] theorem banksOfVals_signChals :
+@[simp] theorem banksOfVals_signChals :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).signChals =
       List.ofFn fun i => List.ofFn (cVec i) := rfl
 
 /-- `answers` projection of `banksOfVals`. -/
-@[simp, scoped grind =] theorem banksOfVals_answers :
+@[simp] theorem banksOfVals_answers :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).answers = answers := rfl
 
 /-- In-bounds `getD` into `(banksOfVals ...).uSlots`. -/
-@[scoped grind =] theorem banksOfVals_uSlots_getD {i : ℕ} (hi : i < B + 1) :
+theorem banksOfVals_uSlots_getD {i : ℕ} (hi : i < B + 1) :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).uSlots.getD i 1 =
       zmodUnitToNat (uVec ⟨i, hi⟩) :=
   List.getD_ofFn_of_lt _ hi 1
 
 /-- In-bounds `getD` into `(banksOfVals ...).signNonces`. -/
-@[scoped grind =] theorem banksOfVals_signNonces_getD {i : ℕ} (hi : i < B + 1) :
+theorem banksOfVals_signNonces_getD {i : ℕ} (hi : i < B + 1) :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).signNonces.getD i 1 =
       zmodUnitToNat (rVec ⟨i, hi⟩) :=
   List.getD_ofFn_of_lt _ hi 1
 
 /-- In-bounds `getD` into `(banksOfVals ...).signChals`. -/
-@[scoped grind =] theorem banksOfVals_signChals_getD {i : ℕ} (hi : i < B + 1) :
+theorem banksOfVals_signChals_getD {i : ℕ} (hi : i < B + 1) :
     (banksOfVals desc y targetIdx uVec rVec cVec answers).signChals.getD i [] =
       List.ofFn (cVec ⟨i, hi⟩) :=
   List.getD_ofFn_of_lt _ hi []
 
 end BanksOfValsAPI
 
+/-- Updated `ShamirForkState` component of a `shamirEnsureId` triple `(slot, idVal, st')`. -/
+abbrev shamirEnsureState (r : ℕ × ℕ × ShamirForkState) : ShamirForkState := r.2.2
+
 section ShamirEnsureIdAPI
 variable (pk : RSAPublicKey) (banks : ShamirForkBanks) (st : ShamirForkState) (id : List Bool)
 
 /-- `shamirEnsureId` leaves `h2Table` unchanged. -/
-@[simp, scoped grind =] theorem shamirEnsureId_h2Table :
-    (shamirEnsureId pk banks st id).2.2.h2Table = st.h2Table := by
-  unfold shamirEnsureId; cases st.h1Table.find? _ <;> [split_ifs <;> rfl; rfl]
+@[simp] theorem shamirEnsureId_h2Table :
+    (shamirEnsureState (shamirEnsureId pk banks st id)).h2Table = st.h2Table := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
 
 /-- `shamirEnsureId` leaves `extractLog` unchanged. -/
-@[simp, scoped grind =] theorem shamirEnsureId_extractLog :
-    (shamirEnsureId pk banks st id).2.2.extractLog = st.extractLog := by
-  unfold shamirEnsureId; cases st.h1Table.find? _ <;> [split_ifs <;> rfl; rfl]
-
-/-- `shamirEnsureId` leaves `signLog` unchanged. -/
-@[simp, scoped grind =] theorem shamirEnsureId_signLog :
-    (shamirEnsureId pk banks st id).2.2.signLog = st.signLog := by
-  unfold shamirEnsureId; cases st.h1Table.find? _ <;> [split_ifs <;> rfl; rfl]
+@[simp] theorem shamirEnsureId_extractLog :
+    (shamirEnsureState (shamirEnsureId pk banks st id)).extractLog = st.extractLog := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
 
 /-- `shamirEnsureId` leaves `aborted` unchanged. -/
-@[simp, scoped grind =] theorem shamirEnsureId_aborted :
-    (shamirEnsureId pk banks st id).2.2.aborted = st.aborted := by
-  unfold shamirEnsureId; cases st.h1Table.find? _ <;> [split_ifs <;> rfl; rfl]
+@[simp] theorem shamirEnsureId_aborted :
+    (shamirEnsureState (shamirEnsureId pk banks st id)).aborted = st.aborted := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
 
 /-- `shamirEnsureId` leaves `count` unchanged. -/
-@[simp, scoped grind =] theorem shamirEnsureId_count :
-    (shamirEnsureId pk banks st id).2.2.count = st.count := by
-  unfold shamirEnsureId; cases st.h1Table.find? _ <;> [split_ifs <;> rfl; rfl]
+@[simp] theorem shamirEnsureId_count :
+    (shamirEnsureState (shamirEnsureId pk banks st id)).count = st.count := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
 
 /-- `shamirEnsureId` leaves `used` unchanged. -/
-@[simp, scoped grind =] theorem shamirEnsureId_used :
-    (shamirEnsureId pk banks st id).2.2.used = st.used := by
-  unfold shamirEnsureId; cases st.h1Table.find? _ <;> [split_ifs <;> rfl; rfl]
+@[simp] theorem shamirEnsureId_used :
+    (shamirEnsureState (shamirEnsureId pk banks st id)).used = st.used := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
 
 end ShamirEnsureIdAPI
 
 /-- Existing `h1Table` entries remain present after `shamirEnsureId`. -/
 theorem shamirEnsureId_mem_h1Table {pk : RSAPublicKey} {banks : ShamirForkBanks}
     {st : ShamirForkState} {id : List Bool} {e : ShamirH1Entry} (he : e ∈ st.h1Table) :
-    e ∈ (shamirEnsureId pk banks st id).2.2.h1Table := by
+    e ∈ (shamirEnsureState (shamirEnsureId pk banks st id)).h1Table := by
   unfold shamirEnsureId
   cases st.h1Table.find? _ with
   | none => by_cases h : st.used < banks.uSlots.length <;> simp [h, he]
   | some _ => exact he
 
 /-- `typedRun` on a pure program returns `(a, st)`. -/
-@[simp, scoped grind =] theorem typedRun_pure (w : ℕ) (pk : RSAPublicKey) (banks : ShamirForkBanks)
+@[simp] theorem typedRun_pure (w : ℕ) (pk : RSAPublicKey) (banks : ShamirForkBanks)
     {α : Type} (a : α) (st : ShamirForkState) :
     typedRun w pk banks (pure a) st = pure (a, st) := rfl
 
 /-- `typedEval` on a pure program reduces directly to `shamirFinishPMF`. -/
-@[simp, scoped grind =] theorem typedEval_pure (w B : ℕ) (pk : RSAPublicKey)
+@[simp] theorem typedEval_pure (w B : ℕ) (pk : RSAPublicKey)
     (banks : ShamirForkBanks) (a : List Bool × List Bool × List Bool) (st : ShamirForkState)
     (cnt : ℕ) :
     typedEval w B pk banks (pure a) st cnt = shamirFinishPMF w (B + 1) pk banks a st cnt := by
@@ -422,17 +417,15 @@ theorem typedEval_liftBind (w B : ℕ) (pk : RSAPublicKey) (banks : ShamirForkBa
     (cont : List Bool → OracleComp RawShamirSpec (List Bool × List Bool × List Bool))
     (st : ShamirForkState) (cnt : ℕ) :
     typedEval w B pk banks (OracleComp.query (spec := RawShamirSpec) q >>= cont) st cnt =
-      (shamirStepPMF w pk banks q st cnt).bind fun p =>
-        typedEval w B pk banks (cont p.1.1) p.1.2 p.2 := by
+      (shamirStepPMF w pk banks q st cnt).bind fun ((res, st'), cnt') =>
+        typedEval w B pk banks (cont res) st' cnt' := by
   simp only [typedEval, typedRun, shamirStepPMF, PFunctor.FreeM.bind_eq_bind, interp_norm,
     pmf_norm]
-  rfl
+  exact congrArg (PMF.bind _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
 
 /-- `zmodUnitToNat` on an `RSADesc` unit is strictly below `desc.modulus`. -/
 theorem zmodUnitToNat_lt_modulus (desc : RSADesc) (u : (ZMod desc.modulus)ˣ) :
     zmodUnitToNat u < desc.modulus :=
   @zmodUnitToNat_lt desc.modulus ⟨desc.modulus_pos.ne'⟩ u
-
-scoped grind_pattern zmodUnitToNat_lt_modulus => zmodUnitToNat u, desc.modulus
 
 end Cslib.Crypto.ShamirIBS

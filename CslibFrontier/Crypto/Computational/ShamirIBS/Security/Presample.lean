@@ -94,14 +94,14 @@ private theorem simOverwrite_withFinishH1 {w : ℕ} (desc : RSADesc)
       ((interpret (simOverwriteOracle w desc) (withFinishH1 prog)).run st).bind
         fun p => shamirSimFinishCheck w desc p.1 p.2 := by
   simp only [withFinishH1, interp_norm, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun p => ?_)
+  refine congrArg (PMF.bind _) (funext fun ⟨⟨id, msg, sig⟩, s⟩ => ?_)
   simp only [StateT.run, Pure.pure, simOverwriteOracle, shamirSimFinishCheck, pmf_norm]
   have hrep := congrArg (fun m => m.bind fun r =>
-      (realH2Query w (hashPoint p.1.1 (decodeSig p.1.2.2).1 p.1.2.1) p.2.h2Table).bind fun ch =>
+      (realH2Query w (hashPoint id (decodeSig sig).1 msg) s.h2Table).bind fun ch =>
         PMF.pure (verifyWord desc.publicKey (zmodUnitToNat (r.1.2 ^ desc.e))
-          (challengeVal ch.1) p.1.2.2 && !p.2.extractLog.contains p.1.1 &&
-          !p.2.signLog.contains (p.1.1, p.1.2.1)))
-    (memoize_repeat (fun _ => PMF.uniformOfFintype (ZMod desc.modulus)ˣ) p.1.1 p.2.h1Table)
+          (challengeVal ch.1) sig && !s.extractLog.contains id &&
+          !s.signLog.contains (id, msg)))
+    (memoize_repeat (fun _ => PMF.uniformOfFintype (ZMod desc.modulus)ˣ) id s.h1Table)
   simpa only [realH1Query, pmf_norm] using hrep.symm
 
 private structure ShamirSlotState (N : ℕ) where
@@ -127,30 +127,35 @@ private def slotH1Step {N : ℕ} (id : List Bool) (u : (ZMod N)ˣ) (s : ShamirSl
   | some e => (e.2.2, s)
   | none => (u, { s with h1Table := (id, s.used, u) :: s.h1Table })
 
-@[local simp, local grind =]
+@[local simp]
 private theorem slotH1Step_h2Table {N : ℕ} (k : List Bool) (u : (ZMod N)ˣ)
     (st : ShamirSlotState N) : (slotH1Step k u st).2.h2Table = st.h2Table := by
-  unfold slotH1Step; cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
+  unfold slotH1Step
+  cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem slotH1Step_extractLog {N : ℕ} (k : List Bool) (u : (ZMod N)ˣ)
     (st : ShamirSlotState N) : (slotH1Step k u st).2.extractLog = st.extractLog := by
-  unfold slotH1Step; cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
+  unfold slotH1Step
+  cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem slotH1Step_signLog {N : ℕ} (k : List Bool) (u : (ZMod N)ˣ)
     (st : ShamirSlotState N) : (slotH1Step k u st).2.signLog = st.signLog := by
-  unfold slotH1Step; cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
+  unfold slotH1Step
+  cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem slotH1Step_count {N : ℕ} (k : List Bool) (u : (ZMod N)ˣ)
     (st : ShamirSlotState N) : (slotH1Step k u st).2.count = st.count := by
-  unfold slotH1Step; cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
+  unfold slotH1Step
+  cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem slotH1Step_used {N : ℕ} (k : List Bool) (u : (ZMod N)ˣ)
     (st : ShamirSlotState N) : (slotH1Step k u st).2.used = st.used := by
-  unfold slotH1Step; cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
+  unfold slotH1Step
+  cases List.find? (fun e => e.1 == k) st.h1Table <;> rfl
 
 private theorem lookup_map_proj {α β : Type} (k : List Bool) (f : α → List Bool) (g : α → β)
     (l : List α) :
@@ -172,8 +177,10 @@ private theorem unif_bind_slotH1Step {N : ℕ} [NeZero N] (id : List Bool)
   unfold slotH1Step realH1Query
   have hlook := lookup_map_proj id Prod.fst (fun e : List Bool × ℕ × (ZMod N)ˣ => e.2.2) st.h1Table
   cases hf : List.find? (fun e => e.1 == id) st.h1Table <;> rw [hf] at hlook
-  · rw [memoize_of_none _ _ _ hlook]; simp
-  · rw [memoize_of_some _ _ _ _ hlook]; simp [PMF.bind_const]
+  · rw [memoize_of_none _ _ _ hlook]
+    simp
+  · rw [memoize_of_some _ _ _ _ hlook]
+    simp [PMF.bind_const]
 
 private theorem realH1Query_slotH1Step {N : ℕ} [NeZero N] (id : List Bool) (u : (ZMod N)ˣ)
     (st : ShamirSlotState N) :
@@ -348,7 +355,8 @@ private theorem shamirEnsureId_slotToForkState (st : ShamirSlotState desc.modulu
   have hfind : List.find? (fun e => e.id == id) (slotToForkState desc st).h1Table =
       (List.find? (fun e => e.1 == id) st.h1Table).map
         (fun e => ⟨e.1, e.2.1, zmodUnitToNat (e.2.2 ^ desc.e)⟩) := by
-    simp only [slotToForkState, List.find?_map]; rfl
+    simp only [slotToForkState, List.find?_map]
+    rfl
   rw [hfind]
   cases hf : List.find? (fun e => e.1 == id) st.h1Table with
   | some e =>
@@ -382,7 +390,8 @@ private theorem shamirTypedStep_h1_eq_slot (st : ShamirSlotState desc.modulus)
       slotH1Step_signLog, slotH1Step_count, slotH1Step_used, interp_norm, pmf_norm]
   · obtain ⟨_, _, hens, _, _⟩ :=
       shamirEnsureId_slotToForkState desc uVec rVec cVec answers st hused hv (idOfHashPoint word)
-    simp only [shamirStepPMF, shamirTypedStep, ↓reduceIte]; rw [hens]
+    simp only [shamirStepPMF, shamirTypedStep, ↓reduceIte]
+    rw [hens]
     simp only [simPresampledSlotOracle, slotToForkState, slotH1Step_h2Table, slotH1Step_extractLog,
       slotH1Step_signLog, slotH1Step_count, slotH1Step_used]
     cases List.find? (fun e => e.point == word) st.h2Table with
@@ -469,7 +478,8 @@ private theorem withSampleList_simPresampled_support {m : ℕ}
       validH1Slots desc uVec st' ∧ slotH2TagInv st' := by
   induction hprog generalizing st a with
   | pure a₀ n =>
-    supp_cases hmem [interp_norm, pmf_norm]; exact ⟨Nat.le_add_right _ _, rfl, hv, hinv⟩
+    supp_cases hmem [interp_norm, pmf_norm]
+    exact ⟨Nat.le_add_right _ _, rfl, hv, hinv⟩
   | liftBind q cont n hc ih =>
     have hlt : st.used < B + 1 := by omega
     simp only [interp_norm, pmf_norm, PMF.mem_support_bind_iff] at hmem
@@ -504,13 +514,15 @@ private theorem run_withSampleList_simPresampled_eq_typed {m : ℕ}
     have hlt : st.used < B + 1 := by omega
     simp only [interp_norm, pmf_norm]
     have hstep := shamirTypedStep_h1_eq_slot desc uVec rVec cVec answers st hlt hv q
-    dsimp only [StateT.run] at hstep ⊢; rw [← hstep]
+    dsimp only [StateT.run] at hstep ⊢
+    rw [← hstep]
     simp only [OracleComp.withSampleList, drop_ofFn_eq_cons _ hlt, List.headD_cons,
       List.tail_cons, pmf_norm]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
     obtain ⟨hu₁, hv₁, hinv₁⟩ :=
       simPresampledSlotOracle_preserves desc uVec rVec cVec st hlt hv hinv q hp
-    rw [← hu₁]; exact ih p.1 p.2 (by omega) hv₁ hinv₁
+    rw [← hu₁]
+    exact ih p.1 p.2 (by omega) hv₁ hinv₁
 
 private theorem slotH2TagInv_tag_ne_zero {N : ℕ} {st : ShamirSlotState N}
     (hinv : slotH2TagInv st) {id msg : List Bool} {t : ℕ} {e : ShamirForkEntry}
@@ -531,23 +543,28 @@ private theorem shamirSimFinish_eq_typedFinish
         (st, List.drop st.used samples0)).bind
         fun (_, st₂, _) => shamirSimFinishCheck w desc out (slotToSimState st₂)) =
       (shamirFinishPMF w (B + 1) desc.publicKey banks0 out (slotToForkState desc st) st.count).map
-        fun run => decide (0 < run.1.2.forkTag) := by
+        fun ((_, res), _) => decide (0 < res.forkTag) := by
+  rcases out with ⟨id, msg, sig⟩
   have hlt : st.used < B + 1 := Nat.lt_succ_of_le hused
   obtain ⟨_, _, hens, _, _⟩ :=
-    shamirEnsureId_slotToForkState desc uVec rVec cVec answers st hlt hv out.1
-  have hu := @realH1Query_slotH1Step desc.modulus ⟨desc.modulus_pos.ne'⟩ out.1
+    shamirEnsureId_slotToForkState desc uVec rVec cVec answers st hlt hv id
+  have hu := @realH1Query_slotH1Step desc.modulus ⟨desc.modulus_pos.ne'⟩ id
     (uVec ⟨st.used, hlt⟩) st
   simp only [OracleComp.withSampleList, drop_ofFn_eq_cons _ hlt, List.headD_cons, List.tail_cons,
     simPresampledSlotOracle, shamirSimFinishCheck, slotToSimState, slotH1Step_h2Table,
     slotH1Step_extractLog, slotH1Step_signLog, pmf_norm]
-  rw [hu, shamirFinishPMF, shamirTypedFinish]; dsimp only; rw [hens]; dsimp only
+  rw [hu, shamirFinishPMF, shamirTypedFinish]
+  dsimp only
+  rw [hens]
+  dsimp only
   simp only [slotToForkState, slotH1Step_h2Table, slotH1Step_extractLog, slotH1Step_signLog,
     slotH1Step_count, pmf_norm]
-  set pt := hashPoint out.1 (decodeSig out.2.2).1 out.2.1
+  set pt := hashPoint id (decodeSig sig).1 msg
   have hh2 := lookup_map_proj pt ShamirForkEntry.point ShamirForkEntry.challenge st.h2Table
   cases hf : List.find? (fun entry => entry.point == pt) st.h2Table with
   | none =>
-    rw [hf] at hh2; rw [realH2Query, memoize_of_none _ _ _ hh2]
+    rw [hf] at hh2
+    rw [realH2Query, memoize_of_none _ _ _ hh2]
     dsimp only [pt] at hf
     simp only [Option.elim_none, interp_norm, BitString.uniformList]
     simp only [OracleComp.countingUniform, StateT.run, PMF.map, pmf_norm, Bool.not_false,
@@ -555,29 +572,34 @@ private theorem shamirSimFinish_eq_typedFinish
     refine congrArg (PMF.bind _) (funext fun ch => ?_)
     have hcntB : st.count ≤ B := hinv.1.trans hused
     generalize (verifyWord desc.publicKey
-      (zmodUnitToNat ((slotH1Step out.1 (uVec ⟨st.used, hlt⟩) st).1 ^ desc.e))
-      (challengeVal (List.ofFn ch)) out.2.2 &&
-      !st.extractLog.contains out.1 && !st.signLog.contains (out.1, out.2.1)) = won
+      (zmodUnitToNat ((slotH1Step id (uVec ⟨st.used, hlt⟩) st).1 ^ desc.e))
+      (challengeVal (List.ofFn ch)) sig &&
+      !st.extractLog.contains id && !st.signLog.contains (id, msg)) = won
     cases won <;> simp [hcntB]
   | some e =>
-    rw [hf] at hh2; rw [realH2Query, memoize_of_some _ _ _ _ hh2]
+    rw [hf] at hh2
+    rw [realH2Query, memoize_of_some _ _ _ _ hh2]
     dsimp only [pt] at hf
     simp only [Option.elim_some, interp_norm, PMF.map, pmf_norm, Bool.not_false, Bool.true_and]
-    by_cases hsgn : !st.signLog.contains (out.1, out.2.1) = true
+    by_cases hsgn : !st.signLog.contains (id, msg) = true
     · have hne := slotH2TagInv_tag_ne_zero hinv hf hsgn
       have hbounds := (hinv.2 e (List.mem_of_find?_eq_some hf)).2 hne
       have hpos : (if e.tag = 0 then (none : Option ℕ) else some (e.tag - 1)).elim 0 (· + 1) =
-          e.tag := by simp [hne]; omega
+          e.tag := by
+        simp [hne]
+        omega
       have h1 : decide (0 < e.tag) = true := decide_eq_true hbounds.1
-      simp only [hpos, h1, decide_eq_true (show e.tag ≤ B + 1 by have := hinv.1; omega),
-        decide_eq_true hbounds.2, Bool.and_true]
+      have hle : e.tag ≤ B + 1 := by
+        have := hinv.1
+        omega
+      simp only [hpos, h1, decide_eq_true hle, decide_eq_true hbounds.2, Bool.and_true]
       generalize (verifyWord desc.publicKey
-        (zmodUnitToNat ((slotH1Step out.1 (uVec ⟨st.used, hlt⟩) st).1 ^ desc.e))
-        (challengeVal e.challenge) out.2.2 &&
-        !st.extractLog.contains out.1 && !st.signLog.contains (out.1, out.2.1)) = won
+        (zmodUnitToNat ((slotH1Step id (uVec ⟨st.used, hlt⟩) st).1 ^ desc.e))
+        (challengeVal e.challenge) sig &&
+        !st.extractLog.contains id && !st.signLog.contains (id, msg)) = won
       cases won <;> simp [h1]
-    · have hmem : (out.1, out.2.1) ∈ st.signLog := List.contains_iff_mem.mp
-        (by cases h : st.signLog.contains (out.1, out.2.1) <;> simp_all)
+    · have hmem : (id, msg) ∈ st.signLog := List.contains_iff_mem.mp
+        (by cases h : st.signLog.contains (id, msg) <;> simp_all)
       simp [hmem]
 
 private theorem hop5_fixed_vals_eq_typed
@@ -588,7 +610,7 @@ private theorem hop5_fixed_vals_eq_typed
         (withFinishH1 prog)).run (⟨[], [], [], [], 0, 0⟩, samples0)).bind
       (fun p => shamirSimFinishCheck w desc p.1 (slotToSimState p.2.1)) =
       (typedEval w B desc.publicKey banks0 prog initForkState 0).map
-        fun run => decide (0 < run.1.2.forkTag) := by
+        fun ((_, res), _) => decide (0 < res.forkTag) := by
   let st0 : ShamirSlotState desc.modulus := ⟨[], [], [], [], 0, 0⟩
   have hv0 : validH1Slots desc uVec st0 := fun _ h => by cases h
   have hinv0 : slotH2TagInv st0 := ⟨le_rfl, fun _ h => by cases h⟩
@@ -633,7 +655,7 @@ theorem hop5_simOverwrite_eq_noTargetTyped {w B : ℕ} (desc : RSADesc)
         (Probability.PMF.iid (PMF.uniformOfFintype (ZMod desc.modulus)ˣ) (B + 1)).bind fun rVec =>
           (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun cVec =>
             (typedEval w B desc.publicKey (banksOfVals desc 0 (B + 1) uVec rVec cVec answers)
-              prog initForkState 0).map fun run => decide (0 < run.1.2.forkTag) := by
+              prog initForkState 0).map fun ((_, res), _) => decide (0 < res.forkTag) := by
   let st0 : ShamirSlotState desc.modulus := ⟨[], [], [], [], 0, 0⟩
   let fallback : (ZMod desc.modulus)ˣ × (ZMod desc.modulus)ˣ × BitString w := (1, 1, fun _ => false)
   have hpre := congrArg (fun m => m.bind fun p =>
@@ -642,7 +664,8 @@ theorem hop5_simOverwrite_eq_noTargetTyped {w B : ℕ} (desc : RSADesc)
       (shamirSlotSampleSource w desc) fallback (simPresampledSlotOracle w desc) st0)
   have hsim : (fun q state => (shamirSlotSampleSource w desc).bind fun value =>
       simPresampledSlotOracle w desc value q state) = simSlotOracle w desc := rfl
-  rw [hsim] at hpre; simp only [pmf_norm] at hpre
+  rw [hsim] at hpre
+  simp only [pmf_norm] at hpre
   rw [simOverwrite_withFinishH1, show (⟨[], [], [], []⟩ : ShamirOracleState desc.modulus) =
     slotToSimState st0 from rfl, ← simOverwrite_eq_simSlotOracle desc (withFinishH1 prog) st0,
     ← hpre, iid_shamirSlotSampleSource_eq w desc (B + 1)]

@@ -119,7 +119,8 @@ private theorem shamirEnsureId_slotInv (st : ShamirForkState) (hinv : ShamirSlot
       (∀ e₁ ∈ ens.2.2.h1Table, ∀ e₂ ∈ ens.2.2.h1Table, e₁.slot = e₂.slot → e₁.id = e₂.id) ∧
       (∀ e₁ ∈ ens.2.2.h1Table, ∀ e₂ ∈ ens.2.2.h1Table, e₁.id = e₂.id → e₁.slot = e₂.slot) ∧
       (∀ id' ∈ ens.2.2.extractLog, ∃ e ∈ ens.2.2.h1Table, e.id = id') := by
-  dsimp only; unfold shamirEnsureId
+  dsimp only
+  unfold shamirEnsureId
   cases hf : st.h1Table.find? (fun entry => entry.id == id) with
   | some e =>
     have he := List.mem_of_find?_eq_some hf
@@ -131,7 +132,8 @@ private theorem shamirEnsureId_slotInv (st : ShamirForkState) (hinv : ShamirSlot
   | none =>
     simp only [Option.elim_none, banksOfVals_uSlots, List.length_ofFn, hused, ↓reduceIte]
     have hno : ∀ e ∈ st.h1Table, e.id ≠ id := fun e he heq => by
-      have := List.find?_eq_none.mp hf e he; simp [heq] at this
+      have := List.find?_eq_none.mp hf e he
+      simp [heq] at this
     refine ⟨trivial, ⟨_, List.mem_cons_self, rfl, rfl⟩, fun e he => ?_,
       fun e₁ he₁ e₂ he₂ hs => ?_, fun e₁ he₁ e₂ he₂ hi => ?_, fun id' hid' => ?_⟩
     · rcases List.mem_cons.mp he with rfl | he'
@@ -160,11 +162,14 @@ private theorem shamirEnsureId_noSlotExtract (k : ℕ) (st : ShamirForkState)
   obtain ⟨e₀, he₀, hid₀⟩ := hinv.extract_mem e.id hex'
   unfold shamirEnsureId at he
   cases hf : st.h1Table.find? (fun entry => entry.id == id) with
-  | some _ => rw [hf] at he; exact hnse e he hs hex'
+  | some _ =>
+    rw [hf] at he
+    exact hnse e he hs hex'
   | none =>
     simp only [hf, Option.elim_none, banksOfVals_uSlots, List.length_ofFn, hused, ↓reduceIte] at he
     rcases List.mem_cons.mp he with rfl | he'
-    · have := List.find?_eq_none.mp hf e₀ he₀; simp [hid₀] at this
+    · have := List.find?_eq_none.mp hf e₀ he₀
+      simp [hid₀] at this
     · exact hnse e he' hs hex'
 
 private theorem shamirTypedStep_noTarget_slotInv (k : ℕ) (req : ShamirOracleOp × List Bool)
@@ -190,7 +195,8 @@ private theorem shamirTypedStep_noTarget_slotInv (k : ℕ) (req : ShamirOracleOp
         hnse e (hh1 ▸ shamirEnsureId_mem_h1Table he) hs (hex_sub _ hin)⟩
     rcases hex id' hid' with rfl | hid''
     · exact ⟨e₀, hh1 ▸ he₀, hid₀⟩
-    · obtain ⟨e, he, hid⟩ := hext id' (by simpa using hid''); exact ⟨e, hh1 ▸ he, hid⟩
+    · obtain ⟨e, he, hid⟩ := hext id' (by simpa using hid'')
+      exact ⟨e, hh1 ▸ he, hid⟩
   rcases req with ⟨op, word⟩
   cases op <;> simp only [shamirStepPMF, shamirTypedStep, reduceCtorEq, ↓reduceIte] at hmem
   · supp_cases hmem [interp_norm, shamirForkStep, shamirStepHashId, pmf_norm]
@@ -298,25 +304,31 @@ private theorem shamirTypedFinish_support_fields (out : List Bool × List Bool �
     rw [hf] at hrun
   · simp only [Option.elim_none, interp_norm] at hrun
     supp_cases hrun [OracleComp.countingUniform, StateT.run, pmf_norm]
-    exact ⟨rfl, fun hpos => by by_contra hfalse; simp_all⟩
+    refine ⟨rfl, fun hpos => ?_⟩
+    by_contra hfalse
+    simp_all
   · supp_cases hrun [Option.elim_some, interp_norm, pmf_norm]
-    exact ⟨rfl, fun hpos => by by_contra hfalse; simp_all⟩
+    refine ⟨rfl, fun hpos => ?_⟩
+    by_contra hfalse
+    simp_all
 
 private theorem shamirTypedFinish_bad_slot_zero (k : ℕ) (out : List Bool × List Bool × List Bool)
     (st : ShamirForkState) (hinv : ShamirSlotInv (B + 1) st) (hused : st.used < B + 1)
     (hbad : ¬ noSlotExtract k st) (cnt : ℕ) :
     ((shamirFinishPMF w (B + 1) desc.publicKey banksA out st cnt).map
-      fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k)) true = 0 := by
+      fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = k)) true = 0 := by
   obtain ⟨e₀, he₀, hs₀, hext₀⟩ : ∃ e ∈ st.h1Table, e.slot = k ∧ e.id ∈ st.extractLog := by
-    by_contra hnone; exact hbad fun e he hs hex => hnone ⟨e, he, hs, hex⟩
+    by_contra hnone
+    exact hbad fun e he hs hex => hnone ⟨e, he, hs, hex⟩
   obtain ⟨_, ⟨e₁, he₁, hid₁, hsl₁⟩, _, hinj1, _, _⟩ :=
     shamirEnsureId_slotInv desc uVec rVec cVec answers st hinv hused out.1
   rw [PMF.map_apply, tsum_eq_zero_iff]
-  intro run
-  by_cases hr : run ∈ (shamirFinishPMF w (B + 1) desc.publicKey banksA out st cnt).support
+  rintro ⟨⟨tag, res⟩, c⟩
+  by_cases hr : ((tag, res), c) ∈
+      (shamirFinishPMF w (B + 1) desc.publicKey banksA out st cnt).support
   · obtain ⟨hslot, hpos_not⟩ :=
       shamirTypedFinish_support_fields desc uVec rVec cVec answers out st cnt hr
-    have hfalse : decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k) = false := by
+    have hfalse : decide (0 < res.forkTag ∧ res.slot = k) = false := by
       rw [decide_eq_false_iff_not]
       rintro ⟨hpos, hsk'⟩
       have hid_eq := hinj1 e₁ he₁ e₀ (shamirEnsureId_mem_h1Table he₀)
@@ -325,14 +337,15 @@ private theorem shamirTypedFinish_bad_slot_zero (k : ℕ) (out : List Bool × Li
       rw [List.contains_iff_mem.mpr (by simpa [← hid₁, hid_eq] using hext₀)] at hcontra
       simp at hcontra
     simp [hfalse]
-  · simp only [PMF.mem_support_iff, ne_eq, not_not] at hr; simp [hr]
+  · simp only [PMF.mem_support_iff, ne_eq, not_not] at hr
+    simp [hr]
 
 private theorem hop6_bad_run_zero {m : ℕ} (k : ℕ)
     (prog : OracleComp RawShamirSpec (List Bool × List Bool × List Bool))
     (hprog : IsQueryBounded prog m) (st : ShamirForkState) (hinv : ShamirSlotInv (B + 1) st)
     (hused : st.used + m ≤ B) (hbad : ¬ noSlotExtract k st) (cnt : ℕ) :
     ((typedEval w B desc.publicKey banksA prog st cnt).map
-      fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k)) true = 0 := by
+      fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = k)) true = 0 := by
   induction hprog generalizing st cnt with
   | pure a n =>
     rw [typedEval_pure]
@@ -345,16 +358,17 @@ private theorem hop6_bad_run_zero {m : ℕ} (k : ℕ)
     · obtain ⟨hinv₁, hu₁, hbad₁⟩ := shamirTypedStep_noTarget_slotInv desc uVec rVec cVec answers
         k q st hinv (by omega) hp
       rw [ih res₁ st₁ hinv₁ (by omega) (hbad₁ hbad) cnt₁, mul_zero]
-    · simp only [PMF.mem_support_iff, ne_eq, not_not] at hp; simp [hp]
+    · simp only [PMF.mem_support_iff, ne_eq, not_not] at hp
+      simp [hp]
 
 private theorem hop6_fixed_slot_le {m : ℕ} (k : Fin (B + 1)) (x : (ZMod desc.modulus)ˣ)
     (prog : OracleComp RawShamirSpec (List Bool × List Bool × List Bool))
     (hprog : IsQueryBounded prog m) (st : ShamirForkState) (hinv : ShamirSlotInv (B + 1) st)
     (hused : st.used + m ≤ B) (hnse : noSlotExtract k.val st) (cnt : ℕ) :
     ((typedEval w B desc.publicKey banksA prog st cnt).map
-        fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k.val)) true ≤
+        fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = k.val)) true ≤
       ((typedEval w B desc.publicKey banksB(k, x) prog st cnt).map
-        fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k.val)) true := by
+        fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = k.val)) true := by
   induction hprog generalizing st cnt with
   | pure a n =>
     simp only [typedEval_pure, shamirFinishPMF, shamirTypedFinish]
@@ -380,7 +394,8 @@ private theorem hop6_fixed_slot_le {m : ℕ} (k : Fin (B + 1)) (x : (ZMod desc.m
           k.val q st hinv (by omega) hp
         rw [hop6_bad_run_zero desc uVec rVec cVec answers k.val (cont res₁) (hc res₁)
           st₁ hinv₁ (by omega) (hbad _ hp) cnt₁, mul_zero]
-      · simp only [PMF.mem_support_iff, ne_eq, not_not] at hp; simp [hp]
+      · simp only [PMF.mem_support_iff, ne_eq, not_not] at hp
+        simp [hp]
 
 private theorem hop6_noTarget_slot_lt {m : ℕ}
     (prog : OracleComp RawShamirSpec (List Bool × List Bool × List Bool))
@@ -404,20 +419,21 @@ end FixedBanks
 
 private theorem pmf_map_forkTag_le_sum_slot {B : ℕ} (μ : PMF ((Option ℕ × ShamirForkResult) × ℕ))
     (hlt : ∀ run ∈ μ.support, run.1.2.slot < B + 1) :
-    (μ.map fun run => decide (0 < run.1.2.forkTag)) true ≤
-      ∑ k : Fin (B + 1), (μ.map fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k.val))
+    (μ.map fun ((_, res), _) => decide (0 < res.forkTag)) true ≤
+      ∑ k : Fin (B + 1), (μ.map fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = k.val))
         true := by
   simp only [PMF.map_apply]
   rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine tsum_le_tsum fun run => ?_
-  by_cases hr : run ∈ μ.support
-  · by_cases htag : 0 < run.1.2.forkTag
-    · let k0 : Fin (B + 1) := ⟨run.1.2.slot, hlt run hr⟩
+  refine tsum_le_tsum fun ⟨⟨tag, res⟩, c⟩ => ?_
+  by_cases hr : ((tag, res), c) ∈ μ.support
+  · by_cases htag : 0 < res.forkTag
+    · let k0 : Fin (B + 1) := ⟨res.slot, hlt _ hr⟩
       simpa [htag, k0] using Finset.single_le_sum
-        (f := fun k : Fin (B + 1) => if 0 < run.1.2.forkTag ∧ run.1.2.slot = k.val then μ run
+        (f := fun k : Fin (B + 1) => if 0 < res.forkTag ∧ res.slot = k.val then μ ((tag, res), c)
           else 0) (fun _ _ => zero_le) (Finset.mem_univ k0)
     · simp [htag]
-  · simp only [PMF.mem_support_iff, ne_eq, not_not] at hr; simp [hr]
+  · simp only [PMF.mem_support_iff, ne_eq, not_not] at hr
+    simp [hr]
 
 private theorem sum_fin_le_dyadic_bind {m : ℕ} (f : ℕ → PMF Bool) :
     ∑ k : Fin m, f k.val true ≤
@@ -428,7 +444,8 @@ private theorem sum_fin_le_dyadic_bind {m : ℕ} (f : ℕ → PMF Bool) :
     let emb : Fin m → Fin (Probability.dyadicSize m) :=
       Fin.castLE (Probability.lt_dyadicSize m).le
     rw [show ∑ k : Fin m, f k.val true = ∑ idx ∈ Finset.univ.image emb, f idx.val true from by
-      rw [Finset.sum_image (fun _ _ _ _ h => Fin.castLE_injective _ h)]; rfl]
+      rw [Finset.sum_image (fun _ _ _ _ h => Fin.castLE_injective _ h)]
+      rfl]
     exact Finset.sum_le_sum_of_subset (Finset.subset_univ _)
   refine hcast.trans_eq ?_
   rw [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_apply, tsum_fintype]
@@ -447,13 +464,13 @@ theorem hop6_noTarget_le_dyadic_target {w B : ℕ} (desc : RSADesc) (answers : L
     (x : (ZMod desc.modulus)ˣ) :
     ((Probability.PMF.iid (PMF.uniformOfFintype (ZMod desc.modulus)ˣ) (B + 1)).bind fun uVec =>
       (typedEval w B desc.publicKey (banksOfVals desc 0 (B + 1) uVec rVec cVec answers)
-        prog initForkState 0).map fun run => decide (0 < run.1.2.forkTag)) true ≤
+        prog initForkState 0).map fun ((_, res), _) => decide (0 < res.forkTag)) true ≤
       (Probability.dyadicSize (B + 1) : ℝ≥0∞) *
         ((ProbComp.eval (ProbComp.sampleDyadicIndex (B + 1))).bind fun targetIdx =>
           (Probability.PMF.iid (PMF.uniformOfFintype (ZMod desc.modulus)ˣ) (B + 1)).bind fun uVec =>
             (typedEval w B desc.publicKey (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) targetIdx
               uVec rVec cVec answers) prog initForkState 0).map
-              fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = targetIdx)) true := by
+              fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = targetIdx)) true := by
   let _ : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
   have hinv0 : ShamirSlotInv (B + 1) initForkState :=
     ⟨Nat.zero_le _, (fun _ h => by cases h), (fun _ h => by cases h), (fun _ h => by cases h),
@@ -466,32 +483,36 @@ theorem hop6_noTarget_le_dyadic_target {w B : ℕ} (desc : RSADesc) (answers : L
     uIID.bind fun uVec =>
       (typedEval w B desc.publicKey (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) idx
         uVec rVec cVec answers) prog initForkState 0).map
-        fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = idx)
-  refine (?_ : (uIID.bind fun uVec => (evalNo uVec).map fun run =>
-      decide (0 < run.1.2.forkTag)) true ≤ ∑ k : Fin (B + 1), fTgt k.val true).trans
+        fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = idx)
+  refine (?_ : (uIID.bind fun uVec => (evalNo uVec).map fun ((_, res), _) =>
+      decide (0 < res.forkTag)) true ≤ ∑ k : Fin (B + 1), fTgt k.val true).trans
     (sum_fin_le_dyadic_bind fTgt)
   rw [PMF.bind_apply]
   calc _ ≤ ∑' uVec, uIID uVec * ∑ k : Fin (B + 1),
-          ((evalNo uVec).map fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k.val)) true :=
+          ((evalNo uVec).map fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = k.val))
+            true :=
         tsum_le_tsum fun uVec => mul_le_mul_of_nonneg_left
           (pmf_map_forkTag_le_sum_slot _ fun _ hr => hop6_noTarget_slot_lt desc uVec rVec cVec
             answers prog hprog initForkState hinv0 (by simp [initForkState]) 0 hr) zero_le
     _ = ∑ k : Fin (B + 1), (uIID.bind fun uVec =>
-          (evalNo uVec).map fun run =>
-            decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k.val)) true := by
+          (evalNo uVec).map fun ((_, res), _) =>
+            decide (0 < res.forkTag ∧ res.slot = k.val)) true := by
         simp_rw [Finset.mul_sum, PMF.bind_apply]
         rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
     _ ≤ ∑ k : Fin (B + 1), fTgt k.val true := Finset.sum_le_sum fun k _ => by
         calc _ ≤ (uIID.bind fun uVec =>
               (typedEval w B desc.publicKey (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) k.val
                 (shiftUnitAt k x uVec) rVec cVec answers) prog initForkState 0).map
-                fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = k.val)) true := by
+                fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = k.val)) true := by
               rw [PMF.bind_apply, PMF.bind_apply]
               exact tsum_le_tsum fun uVec => mul_le_mul_of_nonneg_left
                 (hop6_fixed_slot_le desc uVec rVec cVec answers k x prog hprog initForkState
                   hinv0 (by simp [initForkState]) (fun _ h => by cases h) 0) zero_le
           _ = fTgt k.val true := by
-              conv_rhs => dsimp only [fTgt, uIID]; rw [← iid_map_shiftUnitAt k x]
-              rw [PMF.bind_map]; rfl
+              conv_rhs =>
+                dsimp only [fTgt, uIID]
+                rw [← iid_map_shiftUnitAt k x]
+              rw [PMF.bind_map]
+              rfl
 
 end Cslib.Crypto.ShamirIBS.Internal

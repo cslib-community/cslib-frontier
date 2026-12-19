@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Game
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Tactic.GameHop.ROReprogram
@@ -37,6 +36,24 @@ namespace Cslib.Crypto.ShamirIBS.Internal
 
 open Cslib.Crypto.ShamirIBS Probability OracleComp Turing.MultiTapeTM RandomOracle
 open scoped ENNReal NNReal
+
+private theorem rsadesc_card_units (desc : RSADesc) :
+    Fintype.card (ZMod desc.modulus)ˣ = desc.totient := by
+  rw [ZMod.card_units_eq_totient,
+    Nat.totient_mul ((Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq),
+    Nat.totient_prime desc.hp, Nat.totient_prime desc.hq]
+
+private theorem pow_e_inv (desc : RSADesc) (u : (ZMod desc.modulus)ˣ) :
+    (u ^ desc.e) ^ desc.d = u := by
+  have htot : u ^ desc.totient = 1 := by
+    simpa only [← rsadesc_card_units desc, Fintype.card_eq_nat_card] using pow_card_eq_one (x := u)
+  rw [← pow_mul, pow_eq_pow_of_modEq desc.hed htot, pow_one]
+
+private theorem minFac_lt_implies_two_le_e {w : ℕ} (desc : RSADesc) (hw : 2 ^ w < desc.e.minFac) :
+    2 ≤ desc.e := by
+  have h0 : desc.e ≠ 0 := fun hz => absurd (by simpa [hz] using desc.he) desc.totient_gt_one.ne'
+  have : 1 ≤ 2 ^ w := Nat.one_le_two_pow
+  exact (show 2 ≤ desc.e.minFac by omega).trans (Nat.minFac_le (Nat.pos_of_ne_zero h0))
 
 /-! ### `H₁` lookup equivalence and pre-touch commutation -/
 
@@ -75,7 +92,9 @@ private theorem memoize_congr_h1 {N : ℕ} [NeZero N] {k : List Bool}
       (realH1Query N k b).bind (fun p => f p.1 p.2) := by
   simp only [realH1Query, memoize, hab k]
   cases b.lookup k with
-  | some u => simp only [pmf_norm]; exact hf u a b hab
+  | some u =>
+    simp only [pmf_norm]
+    exact hf u a b hab
   | none =>
     simp only [pmf_norm]
     exact congrArg (PMF.bind _) (funext fun u => hf u _ _ (h1LookupEqv_cons hab k u))
@@ -156,7 +175,8 @@ private theorem shamirFinishCheck_congr_h1 {w : ℕ} {desc : RSADesc}
     (out : List Bool × List Bool × List Bool) {st₁ st₂ : ShamirOracleState desc.modulus}
     (hst : h1StateEqv st₁ st₂) :
     shamirFinishCheck w desc out st₁ = shamirFinishCheck w desc out st₂ := by
-  rcases out with ⟨id, msg, sig⟩; rcases hst with ⟨h1, h2, hx, hs⟩
+  rcases out with ⟨id, msg, sig⟩
+  rcases hst with ⟨h1, h2, hx, hs⟩
   simp only [shamirFinishCheck, h2, hx, hs]
   exact memoize_congr_h1 h1 (fun u _ =>
     (realH2Query w (hashPoint id (decodeSig sig).1 msg) st₂.h2Table).bind fun p =>
@@ -169,8 +189,10 @@ private theorem uniformSignOracle_congr_h1 {w : ℕ} {desc : RSADesc}
     (hg : ∀ r s₁ s₂, h1StateEqv s₁ s₂ → g r s₁ = g r s₂) :
     (uniformSignOracle w desc req st₁).bind (fun p => g p.1 p.2) =
       (uniformSignOracle w desc req st₂).bind (fun p => g p.1 p.2) := by
-  rcases st₁ with ⟨h1a, h2a, exa, sga⟩; rcases st₂ with ⟨h1b, h2b, exb, sgb⟩
-  rcases hst with ⟨h1, rfl, rfl, rfl⟩; rcases req with ⟨op, word⟩
+  rcases st₁ with ⟨h1a, h2a, exa, sga⟩
+  rcases st₂ with ⟨h1b, h2b, exb, sgb⟩
+  rcases hst with ⟨h1, rfl, rfl, rfl⟩
+  rcases req with ⟨op, word⟩
   cases op <;> simp only [uniformSignOracle, realShamirOracle, reduceCtorEq, ↓reduceIte, pmf_norm]
   · exact memoize_congr_h1 h1 (fun u c => g (encNat (zmodUnitToNat u)) ⟨c, h2a, exa, sga⟩)
       fun _ _ _ hcc => hg _ _ _ ⟨hcc, rfl, rfl, rfl⟩
@@ -203,7 +225,8 @@ private theorem touchH1_uniformSignOracle_step {w : ℕ} {desc : RSADesc}
       (fun u c => g (encNat (zmodUnitToNat u)) { st with h1Table := c })
       (fun _ _ _ hcc => hg _ _ _ ⟨hcc, rfl, rfl, rfl⟩)
       (fun _ c => htouch _ { st with h1Table := c })
-  · pmf_swap with p; exact htouch p.1 { st with h2Table := p.2 }
+  · pmf_swap with p
+    exact htouch p.1 { st with h2Table := p.2 }
   · exact touchH1_bind_realH1Query k word st.h1Table
       (fun u c => g (encNat (extractKeyWord desc (zmodUnitToNat u)))
         { st with h1Table := c, extractLog := word :: st.extractLog })
@@ -218,7 +241,9 @@ private theorem touchH1_uniformSignOracle_step {w : ℕ} {desc : RSADesc}
             ⟨c, p.2, st.extractLog, im :: st.signLog⟩)
       (fun _ _ _ hcc => congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _)
         (funext fun _ => hg _ _ _ ⟨hcc, rfl, rfl, rfl⟩)))
-      (fun _ c => by pmf_swap with r p; exact htouch _ ⟨c, p.2, st.extractLog, im :: st.signLog⟩)
+      (fun _ c => by
+        pmf_swap with r p
+        exact htouch _ ⟨c, p.2, st.extractLog, im :: st.signLog⟩)
 
 private theorem touchH1_uniformOracle_exec {w : ℕ} {desc : RSADesc}
     (prog : OracleComp RawShamirSpec (List Bool × List Bool × List Bool)) (k : List Bool)
@@ -259,7 +284,8 @@ private theorem hop2_eq_touchSignOracle {w : ℕ} {desc : RSADesc}
   | query_bind req cont ih =>
     simp only [PFunctor.FreeM.bind_eq_bind, interp_norm, pmf_norm]
     by_cases hop : req.1 = .hashMsg
-    · rcases req with ⟨op, word⟩; subst hop
+    · rcases req with ⟨op, word⟩
+      subst hop
       simp only [StateT.run, touchSignOracle, uniformSignOracle, realShamirOracle, reduceCtorEq,
         ↓reduceIte, pmf_norm]
       pmf_swap with p
@@ -525,13 +551,14 @@ pre-touches `H₁` on `hashMsg`, extracts `u` directly, and programs `H₂` via 
         ShamirOracleState.mk h1' ((pt, chBits) :: st.h2Table) st.extractLog (im :: st.signLog))
 
 /-- Final verification check paired with `simOverwriteOracle` (evaluating `H₁(id)` at `u ^ e`). -/
-@[expose] noncomputable def shamirSimFinishCheck (w : ℕ) (desc : RSADesc)
-    (out : List Bool × List Bool × List Bool) (st : ShamirOracleState desc.modulus) : Game := do
-  let (u, _) ← realH1Query desc.modulus out.1 st.h1Table
-  let pt := hashPoint out.1 (decodeSig out.2.2).1 out.2.1
-  let (chBits, _) ← realH2Query w pt st.h2Table
-  return verifyWord desc.publicKey (zmodUnitToNat (u ^ desc.e)) (challengeVal chBits) out.2.2 &&
-    !(st.extractLog.contains out.1) && !(st.signLog.contains (out.1, out.2.1))
+@[expose] noncomputable def shamirSimFinishCheck (w : ℕ) (desc : RSADesc) :
+    List Bool × List Bool × List Bool → ShamirOracleState desc.modulus → Game
+  | (id, msg, sig), st => do
+    let (u, _) ← realH1Query desc.modulus id st.h1Table
+    let pt := hashPoint id (decodeSig sig).1 msg
+    let (chBits, _) ← realH2Query w pt st.h2Table
+    return verifyWord desc.publicKey (zmodUnitToNat (u ^ desc.e)) (challengeVal chBits) sig &&
+      !(st.extractLog.contains id) && !(st.signLog.contains (id, msg))
 
 private def mapStatePowE (desc : RSADesc) (st : ShamirOracleState desc.modulus) :
     List (List Bool × List Bool) × ShamirProgLog desc.modulus :=

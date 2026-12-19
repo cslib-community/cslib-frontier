@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Game
 import CslibFrontier.Crypto.Computational.ShamirIBS.Security.ForkExtract
 import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Presample
-import CslibFrontier.Crypto.Computational.ShamirIBS.Security.SimHops
 import CslibFrontier.Crypto.Computational.ShamirIBS.Security.TargetGuess
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.DensityBounds
@@ -28,7 +27,7 @@ security reductions to `RSAUnitOneWay` and `RSAOneWay` by chaining the modular g
 
 * `ShamirIBS.Security.Game`: `ShamirOracleState`, `realH1Query`, `realH2Query`, `realShamirOracle`,
   `shamirFinishCheck`, `shamirIBSEufIdCmaGame`, `EUFIDCMA`, `shamirToRSAInverter`,
-  `isPPT_shamirToRSAInverter`, and the `simp` / `scoped grind` automation API.
+  `isPPT_shamirToRSAInverter`, and the `simp` automation API.
 * `ShamirIBS.Security.SimHops`: Hops 1–4 (uniform nonces, `H₁` pre-touches, `H₂` reprogramming via
   `ro_reprogram`, and `u ↦ u ^ e` reindexing with witness-indistinguishable signing).
 * `ShamirIBS.Security.Presample`: Hop 5 (saved-coin replay and presampling into `banksOfVals`).
@@ -59,7 +58,7 @@ private noncomputable def idealTargetDesc {k : ℕ} {Control : Type}
   ((interpret OracleComp.countingUniform (shamirTypedProgram (w := w) machine c d keyC keyD n
     desc.publicKey (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) targetIdx uVec rVec cVec
       (List.replicate (B + 1) [])) tape)).run 0).map
-    fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = targetIdx)
+    fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = targetIdx)
 
 private theorem hop5to6_le_ideal_desc {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
@@ -81,12 +80,12 @@ private theorem hop5to6_le_ideal_desc {k : ℕ} {Control : Type}
         (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun cVec =>
           (typedEval w B desc.publicKey (banksOfVals desc 0 (B + 1) uVec rVec cVec
             (List.replicate (B + 1) [])) prog initForkState 0).map
-            fun run => decide (0 < run.1.2.forkTag)) =
+            fun ((_, res), _) => decide (0 < res.forkTag)) =
       ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun _ =>
         uIID.bind fun rVec => (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun cVec =>
           uIID.bind fun uVec => (typedEval w B desc.publicKey (banksOfVals desc 0 (B + 1) uVec rVec
             cVec (List.replicate (B + 1) [])) prog initForkState 0).map
-            fun run => decide (0 < run.1.2.forkTag)) := by pmf_swap
+            fun ((_, res), _) => decide (0 < res.forkTag)) := by pmf_swap
   rw [hsw1]
   have hmid : _ ≤ (Probability.dyadicSize (B + 1) : ℝ≥0∞) *
       ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun x =>
@@ -96,7 +95,7 @@ private theorem hop5to6_le_ideal_desc {k : ℕ} {Control : Type}
               (shamirTypedProgram (w := w) machine c d keyC keyD n desc.publicKey
                 (banksOfVals desc (zmodUnitToNat (x ^ desc.e)) targetIdx uVec rVec cVec
                   (List.replicate (B + 1) [])) tape)).run 0).map
-              fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = targetIdx)) true :=
+              fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = targetIdx)) true :=
     Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun x _ =>
       Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun rVec _ =>
         Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun cVec _ => by
@@ -104,7 +103,9 @@ private theorem hop5to6_le_ideal_desc {k : ℕ} {Control : Type}
             List.length_replicate, B, prog, PFunctor.FreeM.bind_eq_bind] using
             hop6_noTarget_le_dyadic_target desc (List.replicate (B + 1) []) prog hbd rVec cVec x
   exact hmid.trans_eq (congrArg ((Probability.dyadicSize (B + 1) : ℝ≥0∞) * ·)
-    (congrArg (fun m : PMF Bool => m true) (by dsimp only [idealTargetDesc]; pmf_swap)))
+    (congrArg (fun m : PMF Bool => m true) (by
+      dsimp only [idealTargetDesc]
+      pmf_swap)))
 
 private theorem hop1to6_le_idealTarget {k : ℕ} {Control : Type}
     (gen : RSAGen) (challengeWidth : ℕ → ℕ)
@@ -134,7 +135,7 @@ private theorem hop1to6_le_idealTarget {k : ℕ} {Control : Type}
           ((interpret OracleComp.countingUniform
             (shamirTypedProgram (w := w) machine c d keyC keyD n s.desc.publicKey
               s.zeroBanks s.tape)).run 0).map
-            fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = s.targetIdx)) true + err := by
+            fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = s.targetIdx)) true + err := by
   intro B w err
   let simGame : Game := (gen n).bind fun desc =>
     (BitString.uniformList B).bind fun tape =>
@@ -208,7 +209,7 @@ theorem succProbability_shamirIBSEufIdCma_le {k : ℕ} {Control : Type}
       ((interpret OracleComp.countingUniform
         (shamirTypedProgram (w := w) machine c d keyC keyD n s.desc.publicKey
           s.zeroBanks s.tape)).run 0).map
-        fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = s.targetIdx)) true
+        fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = s.targetIdx)) true
   set err : ℝ≥0∞ := (B : ℝ≥0∞) * (5 / 2 ^ n : ℝ≥0∞) +
     (((2 * B) * B + (2 * B).choose 2 : ℕ) : ℝ≥0∞) * (4 / 2 ^ n : ℝ≥0∞)
   have hrhsNe : rhsMid ≠ ⊤ :=

@@ -113,15 +113,21 @@ private theorem isQueryBounded_interpret_shamirTypedStep {w B : ℕ} (pk : RSAPu
       | none =>
         simp only [Option.elim, ← bind_pure_comp, bind_assoc, pure_bind]
         exact .liftBind _ _ m fun _ => ih _ _
-      | some _ => simp only [Option.elim, pure_bind]; exact (ih _ _).mono (Nat.le_succ m)
-    · simp only [pure_bind]; exact (ih _ _).mono (Nat.le_succ m)
+      | some _ =>
+        simp only [Option.elim, pure_bind]
+        exact (ih _ _).mono (Nat.le_succ m)
+    · simp only [pure_bind]
+      exact (ih _ _).mono (Nat.le_succ m)
 
 private theorem isQueryBounded_shamirTypedFinish {w : ℕ} (len : ℕ) (pk : RSAPublicKey)
     (banks : ShamirForkBanks) (out : (List Bool × List Bool × List Bool) × ShamirForkState) :
     OracleComp.IsQueryBounded (shamirTypedFinish (w := w) len pk banks out) 1 := by
-  rcases out with ⟨⟨id, msg, sig⟩, st⟩; dsimp only [shamirTypedFinish]
+  rcases out with ⟨⟨id, msg, sig⟩, st⟩
+  dsimp only [shamirTypedFinish]
   cases ((shamirEnsureId pk banks st id).2.2.h2Table.find? _) with
-  | none => simp only [Option.elim, ← bind_pure_comp]; exact .liftBind _ _ 0 fun _ => .pure _ _
+  | none =>
+    simp only [Option.elim, ← bind_pure_comp]
+    exact .liftBind _ _ 0 fun _ => .pure _ _
   | some _ => exact .pure _ _
 
 section MachineProg
@@ -141,7 +147,9 @@ private theorem shamirTypedProgram_withAnswers (pk : RSAPublicKey) (banks : Sham
   dsimp only [shamirTypedProgram]
   have hfin : shamirTypedFinish (w := w) (withAnswers banks answers).answers.length pk
       (withAnswers banks answers) = shamirTypedFinish (w := w) banks.answers.length pk banks := by
-    funext ⟨⟨id, msg, sig⟩, st⟩; simp only [shamirTypedFinish, withAnswers, hlen]; rfl
+    funext ⟨⟨id, msg, sig⟩, st⟩
+    simp only [shamirTypedFinish, withAnswers, hlen]
+    rfl
   simp only [shamirTypedStep_withAnswers, hfin]
 
 private theorem isQueryBounded_shamirTypedProgram (pk : RSAPublicKey) (banks : ShamirForkBanks)
@@ -242,7 +250,8 @@ private theorem shamirEnsureId_eq_of_h1Stable {st st' : ShamirForkState} (k : Li
       (shamirEnsureId pk banks st' k).2.1 = (shamirEnsureId pk banks st k).2.1 := by
   cases hfd : st.h1Table.find? (fun entry => entry.id == k) with
   | some e =>
-    dsimp only [shamirEnsureId] at hstab ⊢; simp only [hfd, Option.elim_some] at hstab ⊢
+    dsimp only [shamirEnsureId] at hstab ⊢
+    simp only [hfd, Option.elim_some] at hstab ⊢
     simp [hstab.1 k e hfd]
   | none =>
     by_cases hlt : st.used < banks.uSlots.length
@@ -256,10 +265,12 @@ private theorem shamirEnsureId_eq_of_h1Stable {st st' : ShamirForkState} (k : Li
       simp only [hfd, Option.elim_none, hlt, ↓reduceIte] at hstab ⊢
       have hfd' := hstab.1 k _ hhead
       have hlt_val := (hok' _ (List.mem_of_find?_eq_some hfd')).1
-      simp only [hfd', Option.elim_some]; refine ⟨trivial, ?_⟩
+      simp only [hfd', Option.elim_some]
+      refine ⟨trivial, ?_⟩
       by_cases hN : pk.N = 0
       · simp [hN]
-      · dsimp only [v] at hlt_val ⊢; simp only [hN, ↓reduceIte] at hlt_val ⊢
+      · dsimp only [v] at hlt_val ⊢
+        simp only [hN, ↓reduceIte] at hlt_val ⊢
         exact Nat.mod_eq_of_lt (hlt_val (Nat.pos_of_ne_zero hN))
     · dsimp only [shamirEnsureId] at hstab ⊢
       simp only [hfd, Option.elim_none, hlt, ↓reduceIte] at hstab ⊢
@@ -284,10 +295,13 @@ private theorem shamirEnsureId_eq_of_settled {st st' : ShamirForkState} (k : Lis
       (shamirEnsureId pk banks st' k).2.1 = (shamirEnsureId pk banks st k).2.1 := by
   have hnoop : (shamirEnsureId pk banks st k).2.2 = st := by
     cases hfd : st.h1Table.find? (fun entry => entry.id == k) with
-    | some _ => dsimp only [shamirEnsureId]; simp [hfd]
+    | some _ =>
+      dsimp only [shamirEnsureId]
+      simp [hfd]
     | none =>
       simp only [hfd, Option.isSome_none, Bool.false_eq_true, false_or] at hset
-      dsimp only [shamirEnsureId]; simp [hfd, Nat.not_lt.mpr hset]
+      dsimp only [shamirEnsureId]
+      simp [hfd, Nat.not_lt.mpr hset]
   exact shamirEnsureId_eq_of_h1Stable pk banks k hok' (hnoop.symm ▸ hstab)
 
 private def H2ForkInv {w : ℕ} (default : BitString w) (answers : List (BitString w))
@@ -325,7 +339,8 @@ private theorem H2ForkInv_step_preserve {w : ℕ} (default : BitString w)
     have hset' : (st'.h1Table.find? (fun x => x.id == idOfHashPoint entry.point)).isSome ∨
         banks.uSlots.length ≤ st'.used := by
       rcases hset with hs | hle
-      · rcases Option.isSome_iff_exists.mp hs with ⟨e, he⟩; exact Or.inl (by simp [hstab.1 _ _ he])
+      · rcases Option.isSome_iff_exists.mp hs with ⟨e, he⟩
+        exact Or.inl (by simp [hstab.1 _ _ he])
       · exact Or.inr (hle.trans hstab.2.1)
     have heq := shamirEnsureId_eq_of_settled pk banks (idOfHashPoint entry.point) hset hok' hstab
     refine ⟨idx, htag_eq, by rw [List.length_append]; omega, hset', ?_, hch⟩
@@ -394,7 +409,8 @@ private theorem shamirTypedStep_runWithAnswers_h2ForkInv {w : ℕ} (default : Bi
   · simp only [OracleComp.runWithAnswers_pure, shamirForkStep, reduceCtorEq, ↓reduceIte,
       shamirStepSign]
     exact hnoq ((Decoder.bits.pair Decoder.bits).decode word).1 fun entry he hnz => by
-      rcases List.mem_cons.mp he with rfl | hmem; exacts [absurd rfl hnz, by simpa using hmem]
+      rcases List.mem_cons.mp he with rfl | hmem
+      exacts [absurd rfl hnz, by simpa using hmem]
 
 private theorem shamirTypedProgram_queries_len_and_used {k w : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
@@ -469,11 +485,14 @@ private theorem shamirTypedFinish_checkWith_spec {w B : ℕ} (id msg sig : List 
           (if out.2.slot == banks.targetIdx then out.1 else none) = some j.val ∧
           j.val < runQs.length) := by
   intro ens won tag valid out
-  have hlt_u : st.used < banks.uSlots.length := by rw [huLen]; exact Nat.lt_succ_of_le hst_used
+  have hlt_u : st.used < banks.uSlots.length := by
+    rw [huLen]
+    exact Nat.lt_succ_of_le hst_used
   have hs := shamirEnsureId_h1Stable pk banks st id hok
   have hslot_lt : ens.1 < B + 1 := huLen ▸ hs.slot_lt hlt_u
   constructor
-  · intro j hj; dsimp only [out] at hj ⊢
+  · intro j hj
+    dsimp only [out] at hj ⊢
     split_ifs at hj with hslot hwon
     · have htarget : ens.1 = banks.targetIdx := by simpa using hslot
       obtain ⟨hj_lt_q, _, hch, hq⟩ := hpos j.val hj
@@ -485,7 +504,8 @@ private theorem shamirTypedFinish_checkWith_spec {w B : ℕ} (id msg sig : List 
       have hidVal := hs.target_idVal hlt_u htarget hN
       simp only [won, Bool.and_eq_true] at hwon
       exact ⟨hidVal ▸ hwon.1.1.2, by rwa [← hidVal, ← htarget]⟩
-  · rintro ⟨hgt, htarget⟩; dsimp only [out] at hgt htarget ⊢
+  · rintro ⟨hgt, htarget⟩
+    dsimp only [out] at hgt htarget ⊢
     split_ifs at hgt with hvalid
     · simp only [valid, Bool.and_eq_true, decide_eq_true_eq] at hvalid
       rcases hvalid with ⟨⟨⟨hwon, _⟩, hle_B⟩, _⟩
@@ -640,15 +660,18 @@ private theorem shamirForkExtractOut_eq_of_runs {w B : ℕ} (desc : RSADesc)
       Nat.Coprime (a % desc.modulus) desc.modulus := fun a ha => by
     rwa [Nat.Coprime, ← Nat.gcd_rec, Nat.gcd_comm]
   have hu_cop : Nat.Coprime (banks.uSlots.getD banks.targetIdx 1) desc.modulus := by
-    rw [hu]; exact ZMod.val_coe_unit_coprime u_unit
+    rw [hu]
+    exact ZMod.val_coe_unit_coprime u_unit
   have hid_cop : Nat.Coprime (targetIdVal desc.publicKey banks) desc.modulus := by
-    dsimp only [targetIdVal]; rw [hy, powMod_of_ne_zero desc.modulus_pos.ne']
+    dsimp only [targetIdVal]
+    rw [hy, powMod_of_ne_zero desc.modulus_pos.ne']
     exact hmod_cop _ ((ZMod.val_coe_unit_coprime (x ^ desc.e)).mul_left
       (hmod_cop _ (hu_cop.pow_left desc.e)))
   have hid_eq : targetIdVal desc.publicKey banks ≡
       zmodUnitToNat (x ^ desc.e) * (banks.uSlots.getD banks.targetIdx 1) ^ desc.e
         [MOD desc.modulus] := by
-    dsimp only [targetIdVal]; rw [hy, powMod_of_ne_zero desc.modulus_pos.ne']
+    dsimp only [targetIdVal]
+    rw [hy, powMod_of_ne_zero desc.modulus_pos.ne']
     exact (Nat.mod_modEq _ _).trans ((Nat.mod_modEq _ _).mul_left _)
   have hy_zmod : (zmodUnitToNat (x ^ desc.e) : ZMod desc.modulus) =
       ((desc.unitResidue x : ℕ) : ZMod desc.modulus) ^ desc.e := by
@@ -940,7 +963,7 @@ private theorem hop7_countingUniform_le_validIndex (gen : RSAGen) (challengeWidt
       ((interpret OracleComp.countingUniform
         (shamirTypedProgram (w := challengeWidth n) machine c d keyC keyD n s.desc.publicKey
           s.zeroBanks s.tape)).run 0).map
-        fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = s.targetIdx)) true ≤
+        fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = s.targetIdx)) true ≤
       (first.bind fun s =>
         ((interpret OracleComp.countingUniform
           (shamirTargetForkProgram (w := challengeWidth n) machine c d keyC keyD n
@@ -977,7 +1000,8 @@ private theorem hop7_countingUniform_le_validIndex (gen : RSAGen) (challengeWidt
     simp only [OracleComp.validIndex, OracleComp.forkNamedPosition,
       OracleComp.runWithAnswersOutput, hj1, Option.bind_some, j.isLt, hj2,
       and_self, ↓reduceDIte, Option.isSome_some, le_rfl]
-  · rw [decide_eq_false hpos, PMF.pure_apply]; simp
+  · rw [decide_eq_false hpos, PMF.pure_apply]
+    simp
 
 /-- Game hop 7: applies the general forking lemma (`OracleComp.toReal_le_add_sqrt_fork_of_le`)
 and RSA root extraction to bound any `p : ℝ≥0∞` dominated by `dyadicSize (B + 1)` times the
@@ -991,7 +1015,7 @@ theorem hop7_ideal_toReal_le (gen : RSAGen) (challengeWidth : ℕ → ℕ)
           ((interpret OracleComp.countingUniform
             (shamirTypedProgram (w := challengeWidth n) machine c d keyC keyD n s.desc.publicKey
               s.zeroBanks s.tape)).run 0).map
-            fun run => decide (0 < run.1.2.forkTag ∧ run.1.2.slot = s.targetIdx)) true) :
+            fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = s.targetIdx)) true) :
     let w := challengeWidth n
     let succ := Game.succProbability
       (rsaUnitInversionGame gen (shamirToRSAInverter machine c d keyC keyD challengeWidth) n)
@@ -1027,7 +1051,10 @@ theorem hop7_ideal_toReal_le (gen : RSAGen) (challengeWidth : ℕ → ℕ)
   ennreal_to_real at hp'
   refine hp'.trans (mul_le_mul_of_nonneg_left (hrhs_real.trans_eq ?_) (Nat.cast_nonneg _))
   rw [show Fintype.card (BitString w) = 2 ^ w by simp]
-  ennreal_to_real; dsimp only [w]; push_cast; ring_nf
+  ennreal_to_real
+  dsimp only [w]
+  push_cast
+  ring_nf
 
 end Reduction
 
