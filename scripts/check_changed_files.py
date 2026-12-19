@@ -15,8 +15,9 @@ REF itself.
    and other syntax that the library declares (`syntax`, `macro`, `elab`,
    `declare_aesop_rule_sets`, `register_simp_attr`) also count, as do the upstream names in
    `UPSTREAM_SYNTAX`. Backquoted text that is not an identifier, such as notation or a pattern
-   like `foo_*`, is not checked. Declarations come from the `.ilean` files of `lake build`
-   (and `lake test`); stale outputs are refused unless `--no-build-check` is given.
+   like `foo_*`, is not checked. Declarations come from the `.ilean` files of
+   `lake build CslibFrontier CslibFrontierTests` (`lake build` and `lake test`); stale outputs are
+   refused unless `--no-build-check` is given.
    This is a post-build audit; the default freshness probe invokes Lake and may materialize
    dependencies.
 2. Test files. A new file under `CslibFrontierTests/` (or another test library in
@@ -51,6 +52,7 @@ import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
@@ -214,11 +216,12 @@ def syntax_names(text: str) -> set[str]:
     return names - {""}
 
 
-def known_names(ileans: dict[str, dict]) -> dict[str, set[str]]:
+def known_names(ileans: dict[str, dict] | Iterable[dict]) -> dict[str, set[str]]:
     """Every constant some module defines or refers to, without a private prefix, by its last
     component."""
     names: set[str] = set()
-    for ilean in ileans.values():
+    values = ileans.values() if isinstance(ileans, dict) else ileans
+    for ilean in values:
         names.update(ilean.get("decls", ()))
         names.update(name for name, _, _ in lo.constant_references(ilean))
     by_last: dict[str, set[str]] = defaultdict(set)
@@ -1335,9 +1338,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     modules = [rel for rel in added + modified
                if rel.startswith("CslibFrontier/") and rel.endswith(".lean")]
 
-    def load_ileans() -> dict[str, dict]:
+    def load_ileans() -> Iterable[dict]:
         lo.check_outputs(lo.DEFAULT_BUILD_DIR, args.no_build_check)
-        return lo.load_ileans(lo.DEFAULT_BUILD_DIR)
+        return (ilean for _, ilean in lo.iter_ileans(lo.DEFAULT_BUILD_DIR))
 
     base = comparison_base(root, args.base)
     errors = (
