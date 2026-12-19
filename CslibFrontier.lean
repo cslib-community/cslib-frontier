@@ -15035,6 +15035,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.Prog
 public import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.Cochain
 public import CslibFrontier.Foundations.Data.BitString.PadBlocks
+public import CslibFrontier.Computability.Circuit.Boolean.NoisyUniversalRelationAndEIRS.FRPU
 public import CslibFrontier.Foundations.Algebra.Polynomial.ThreeTermOrthogonal
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Reorient
 public import CslibFrontier.Computability.GenericRAM.Algebraic.Encoding
