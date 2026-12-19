@@ -293,10 +293,7 @@ private abbrev hStep (sb ob : ℕ → ℕ) (C : Finset (Fin 2)) (x : SimCtx) (q 
     FunctionOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
   low x.param.replyBound (((roCommitSim sb ob x.param.secParam C).handle q).run x.state)
 
-@[local fun_prop] private theorem oppt_low_pure {lim : α → ℕ} {f : α → β} (hf : CPT f ea eb) :
-    IsOraclePPTOn ea eb fun x => ProbOracleComp.lowerWith idealIf (lim x) (pure (f x)) := by
-  simp only [ProbOracleComp.lowerWith_pure]
-  exact hf.isOraclePPTOn
+attribute [local fun_prop] WordPort.lowerWith_pure
 
 private theorem oppt_simReadCommit {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
     (C : Finset (Fin 2)) :
@@ -311,7 +308,7 @@ private theorem oppt_simReadCommit {sb ob : ℕ → ℕ} (hp : ROCommitParamsEff
     simp only [ProbOracleComp.lowerWith_option_elim, ProbOracleComp.lowerWith_pure]
     refine IsOraclePPTOn.optionElim (by realize_ppt) ?_ (by realize_ppt)
     refine oppt_net (by realize_ppt) (by realize_ppt) fun
-      | .inl _ | .inr none => oppt_low_pure (by realize_ppt)
+      | .inl _ | .inr none => fcomIdealNetPort.lowerWith_pure (by realize_ppt)
       | .inr (some _) => by
         simp only [low, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
           ProbOracleComp.lowerWith_pure]
@@ -331,7 +328,8 @@ private theorem oppt_simReadOpen {sb ob : ℕ → ℕ} (hp : ROCommitParamsEffic
     simp only [ProbOracleComp.lowerWith_option_elim, ProbOracleComp.lowerWith_pure]
     refine IsOraclePPTOn.optionElim (by realize_ppt) ?_ (by realize_ppt)
     refine oppt_net (by realize_ppt) (by realize_ppt) fun
-      | .inl _ | .inr none | .inr (some .receipt) => oppt_low_pure (by realize_ppt)
+      | .inl _ | .inr none | .inr (some .receipt) =>
+          fcomIdealNetPort.lowerWith_pure (by realize_ppt)
       | .inr (some (.opened b)) => by
         simp only [low, ProbOracleComp.lowerWith_option_elim, ProbOracleComp.lowerWith_bind,
           ProbOracleComp.lowerWith_sample, ProbOracleComp.lowerWith_pure]
@@ -355,7 +353,7 @@ private theorem oppt_simDeliverCommit_wait {sb ob : ℕ → ℕ} (hp : ROCommitP
       ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure]
     refine IsOraclePPTOn.optionElim (by realize_ppt) ?_ (by realize_ppt)
     refine oppt_net (by realize_ppt) (by realize_ppt) fun
-      | .inl _ | .inr none => oppt_low_pure (by realize_ppt)
+      | .inl _ | .inr none => fcomIdealNetPort.lowerWith_pure (by realize_ppt)
       | .inr (some _) => by
         simp only [low, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
           ProbOracleComp.lowerWith_ite, ProbOracleComp.lowerWith_pure]
@@ -367,7 +365,7 @@ private theorem oppt_simDeliverCommit {sb ob : ℕ → ℕ} (hp : ROCommitParams
       hStep sb ob C z.1 (.inr (.inl (.deliverCommit z.2))) := by
   by_cases h1 : (1 : Fin 2) ∈ C
   · simp only [hStep, roCommitSim, StateT.run, h1, ↓reduceIte]
-    exact oppt_low_pure (by realize_ppt)
+    exact fcomIdealNetPort.lowerWith_pure (by realize_ppt)
   have hrec : CPT (fun z : SimCtx × ℕ => simRecEquiv z.1.state.recState)
       (encProd encCtx encNat) (encSilentOption encN) :=
     (ComputableInPolyTime.of_eq (fun _ => rfl) : CPT simRecEquiv encR _).comp (by realize_ppt)
@@ -392,7 +390,7 @@ private theorem oppt_simDeliverOpen_h0 {sb ob : ℕ → ℕ} (hp : ROCommitParam
     ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure]
   refine IsOraclePPTOn.optionElim (by realize_ppt) ?_ (by realize_ppt)
   refine oppt_net (by realize_ppt) (by realize_ppt) fun
-    | .inl _ | .inr none | .inr (some .receipt) => oppt_low_pure (by realize_ppt)
+    | .inl _ | .inr none | .inr (some .receipt) => fcomIdealNetPort.lowerWith_pure (by realize_ppt)
     | .inr (some (.opened b)) => by
       simp only [low, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
         ProbOracleComp.lowerWith_ite, ProbOracleComp.lowerWith_pure]
@@ -416,7 +414,7 @@ private theorem oppt_simDeliverOpen {sb ob : ℕ → ℕ} (hp : ROCommitParamsEf
       hStep sb ob C z.1 (.inr (.inl (.deliverOpen z.2))) := by
   by_cases h1 : (1 : Fin 2) ∈ C
   · simp only [hStep, roCommitSim, StateT.run, h1, ↓reduceIte]
-    exact oppt_low_pure (by realize_ppt)
+    exact fcomIdealNetPort.lowerWith_pure (by realize_ppt)
   have hrecH : CPT (fun z : SimCtx × ROCommitQuery =>
       match z.1.state.recState with | .committed h => some h | _ => none)
       (encProd encCtx encQ) encN := by

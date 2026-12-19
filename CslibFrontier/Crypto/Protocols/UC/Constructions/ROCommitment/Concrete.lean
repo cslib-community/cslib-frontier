@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
-import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.SupportTsum

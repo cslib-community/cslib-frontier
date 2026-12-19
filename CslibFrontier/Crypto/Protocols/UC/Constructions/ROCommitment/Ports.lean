@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Init
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Tactic.EncLen
 
@@ -199,9 +200,6 @@ theorem length_encNat_le_roCommitRealNetPort_deliverOpen (o : ROCommitQuery) :
     (encNat o.2).length ≤ (roCommitRealNetPort.query (.inr (.inl (.deliverOpen o)))).length := by
   change (encNat o.2).length ≤ (true :: false :: true :: true :: encROCommitQuery o).length
   enc_len [encROCommitQuery]
-
-scoped grind_pattern length_encNat_le_roCommitRealNetPort_deliverOpen =>
-  PlainNetQ.deliverOpen o
 
 /-- A routed random-oracle party query salt fits inside its encoded `roCommitRealNetPort` query. -/
 theorem length_encNat_le_roCommitRealNetPort_roParty (i : Fin 2) (q : ROCommitQuery) :

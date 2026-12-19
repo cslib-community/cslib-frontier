@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -547,23 +545,23 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
 /-! ### `G₂` simulates `G₁` -/
 
 /-- Map a simulator receiver delivery state to the honest receiver's local state given bit `b`. -/
-@[expose] def simRecToRO (b : Bool) : ROCommitSimRec → ROReceiverState
+def simRecToRO (b : Bool) : ROCommitSimRec → ROReceiverState
   | .waiting => .waiting
   | .committed hRec => .committed hRec
   | .opened => .opened b
 
 /-- Waiting simulator receiver state maps to `.waiting`. -/
-@[simp, scoped grind =, ro_commit_simps]
-theorem simRecToRO_waiting (b : Bool) : simRecToRO b .waiting = .waiting := rfl
+@[simp, ro_commit_simps]
+theorem simRecToRO_waiting (b : Bool) : simRecToRO b .waiting = .waiting := by rw [simRecToRO]
 
 /-- Committed simulator receiver state maps to `.committed hRec`. -/
-@[simp, scoped grind =, ro_commit_simps]
+@[simp, ro_commit_simps]
 theorem simRecToRO_committed (b : Bool) (hRec : ℕ) :
-    simRecToRO b (.committed hRec) = .committed hRec := rfl
+    simRecToRO b (.committed hRec) = .committed hRec := by rw [simRecToRO]
 
 /-- Opened simulator receiver state maps to `.opened b`. -/
-@[simp, scoped grind =, ro_commit_simps]
-theorem simRecToRO_opened (b : Bool) : simRecToRO b .opened = .opened b := rfl
+@[simp, ro_commit_simps]
+theorem simRecToRO_opened (b : Bool) : simRecToRO b .opened = .opened b := by rw [simRecToRO]
 
 /-- Probabilistic state relation coupling `G₂` to `G₁`: it samples the digest `h` and the salt
 `r` of the honest committer where the simulator has not recorded a digest or an opening yet. -/

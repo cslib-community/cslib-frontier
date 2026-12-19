@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Init
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Tactic.SuppCases
 
@@ -270,17 +270,15 @@ theorem not_badG_mk_idle (cache : List (ROCommitQuery × ℕ)) (opened : Bool)
     (recState : ROReceiverState) :
     ¬badG ⟨cache, .idle, opened, recState⟩ := id
 
-scoped grind_pattern not_badG_mk_idle => badG ⟨cache, .idle, opened, recState⟩
-
 /-- `badG` on a pending honest-committer state holds iff `(b, r)` is cached. -/
-@[simp, scoped grind =, ro_commit_simps]
+@[simp, ro_commit_simps]
 theorem badG_mk_pending (cache : List (ROCommitQuery × ℕ)) (b : Bool) (h r : ℕ) (opened : Bool)
     (recState : ROReceiverState) :
     badG ⟨cache, .pending b h r, opened, recState⟩ ↔ (cache.lookup (b, r)).isSome = true :=
   Iff.rfl
 
 /-- `badG` on a revealed honest-committer state equals its recorded `badAtReveal` flag. -/
-@[simp, scoped grind =, ro_commit_simps]
+@[simp, ro_commit_simps]
 theorem badG_mk_revealed (cache : List (ROCommitQuery × ℕ)) (b : Bool) (h r : ℕ)
     (badF opened : Bool) (recState : ROReceiverState) :
     badG ⟨cache, .revealed b h r badF, opened, recState⟩ ↔ badF = true :=

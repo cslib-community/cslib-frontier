@@ -43,8 +43,6 @@ theorem lt_two_pow_dyadic {bits : ℕ → ℕ} {κ y : ℕ}
   rw [PMF.mem_support_iff, eval_dyadicSample_apply] at hy
   simp only [h, ↓reduceIte, ne_eq, not_true_eq_false] at hy
 
-scoped grind_pattern lt_two_pow_dyadic => y ∈ (dyadicSample bits κ).eval.support
-
 /-- Single-step support classification for `roCommitSim saltBits outBits`. -/
 inductive SimStepCase (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : ROCommitRoutedQ) (s : ROCommitSimState) (r : ROCommitRoutedR)
@@ -224,8 +222,7 @@ private theorem step_delOpen (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2
     by_cases h0 : (0 : Fin 2) ∈ C
     · supp_cases hy [roCommitSim, StateT.run, h1, hrs, h0, ↓reduceIte] with ⟨⟨v, _⟩, hs₁, h2⟩
       obtain ⟨ca', hm, rfl⟩ := supp_ro hs₁
-      have hqL : (encNat o.2).length ≤
-          (roCommitRealNetPort.query (.inr (.inl (.deliverOpen o)))).length := by grind
+      have hqL := length_encNat_le_roCommitRealNetPort_deliverOpen o
       rcases h2 with ⟨hc, _, _, _, _, rfl⟩ | ⟨_, rfl⟩
       · exact .roEval o v ca' .opened hqL hm (.inr ⟨⟨hRec, hrs⟩, rfl⟩) (.inl rfl)
           (by simp only [hc.2])
