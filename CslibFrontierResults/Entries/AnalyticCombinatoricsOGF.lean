@@ -14,12 +14,13 @@ import CslibFrontier.Foundations.Combinatorics.Analytic.OGF
 -/
 
 register_result "flajolet-sedgewick-unlabelled-ogf-admissibility" where
-  title := "Basic OGF admissibility for unlabelled constructions (sum, product, sequence, \
-    multiset, powerset)"
+  title := "Basic OGF admissibility for unlabelled constructions (sum, product, sequence, and \
+    Euler-product multiset/powerset; excluding CYC and Pólya exp–log forms)"
   topic := "combinatorics"
   sources := [
     { paper := FlajoletSedgewick2009,
-      theorem := "Theorem I.1 (Basic admissibility, unlabelled universe)",
+      theorem := "Theorem I.1 (Basic admissibility, unlabelled universe: sum, product, sequence, \
+        and Euler-product multiset/powerset clauses; excluding CYC and Pólya exp–log forms)",
       locator := "Chapter I, §I.2.2, Theorem I.1, printed pp. 27–30 \
         (Eqs. (22) and (25), pp. 28–29)" }
   ]
@@ -51,9 +52,9 @@ register_result "flajolet-sedgewick-unlabelled-ogf-admissibility" where
     formal convergence of (1 - A(X))⁻¹. For pset, finite subsets of the finite fiber A_0 remain \
     finite and multiply every count by 2 ^ A.count 0, so pset and hasProd_ogf_pset omit B_0 = ∅ \
     and keep the k = 0 factor, while hasProd_ogf_pset_of_count_zero adds A.count 0 = 0 to match \
-    Theorem I.1's k ≥ 1 indexing. The cycle construction (CYC) and the Pólya exp-log forms \
+    Theorem I.1's k ≥ 1 indexing. The cycle construction (CYC) and the Pólya exp–log forms \
     exp(∑_{k ≥ 1} B(z^k)/k) and exp(∑_{k ≥ 1} (-1)^{k-1} B(z^k)/k) of Theorem I.1 are not \
-    formalized in this entry."
+    formalized in this entry and remain open under #18163."
 
 register_result "flajolet-sedgewick-ogf-pointing-and-substitution" where
   title := "OGF admissibility of pointing and combinatorial substitution"
@@ -84,9 +85,9 @@ register_result "flajolet-sedgewick-ogf-classical-families" where
   topic := "combinatorics"
   sources := [
     { paper := FlajoletSedgewick2009,
-      theorem := "Example I.1, §I.2.3 (Binary words), §I.3.1 Eqs. (36)–(39) and (49), \
-        Proposition I.1 (T = I), and Example I.13 (Binary trees)",
-      locator := "Chapter I, printed pp. 16, 31, 34, 39–42, 47–48, 65, 67" }
+      theorem := "Example I.1, §I.2.3 (Binary words), §I.3.1 Eqs. (36)–(39), \
+        §I.3.2 Eq. (49), and Example I.13 (Binary trees)",
+      locator := "Chapter I, printed pp. 16, 31, 34, 39–41, 47–48, 65, 67" }
   ]
   theorems := [
     Cslib.Combinatorics.Analytic.CombClass.ogf_binaryWords_mul,
@@ -108,11 +109,11 @@ register_result "flajolet-sedgewick-ogf-classical-families" where
   scope := "Applies the symbolic OGF transfer theorems to five classical Chapter I families and \
     identifies their counting sequences with Mathlib's canonical types: binary words \
     SEQ(Z + Z) (2^n, pp. 16, 31, 34), integer compositions SEQ(SEQ₊(Z)) (2^(n-1) for n ≥ 1 and \
-    Composition n, Eqs. (36)–(37), pp. 40–41; unrestricted T = I case of Proposition I.1, p. 42), \
-    plane binary trees T ≃ ε + Z × (T × T) (T(X) = 1 + X * T(X)^2, BinaryTree Unit, catalan n, \
-    and PowerSeries.catalanSeries, Figure I.13 and Example I.13, pp. 65, 67), integer partitions \
-    MSET(SEQ₊(Z)) (Euler product Eq. (39) and Nat.Partition n, pp. 41–42), and partitions into \
-    distinct parts PSET(SEQ₊(Z)) (Euler product Eq. (49) and Nat.Partition.distincts n, p. 48). \
-    Restricted-summand subsets T ⊂ Z_{≥1} of Proposition I.1, cyclic compositions (wheels), \
-    general simple varieties of trees (Proposition I.5), and asymptotic formulas are not part of \
-    this entry."
+    Composition n, §I.3.1 Eqs. (36)–(37), pp. 40–41), plane binary trees T ≃ ε + Z × (T × T) \
+    (T(X) = 1 + X * T(X)^2, BinaryTree Unit, catalan n, and PowerSeries.catalanSeries, \
+    Figure I.13 and Example I.13, pp. 65, 67), integer partitions MSET(SEQ₊(Z)) (Euler product \
+    §I.3.1 Eq. (39) and Nat.Partition n, p. 41), and partitions into distinct parts \
+    PSET(SEQ₊(Z)) (Euler product §I.3.2 Eq. (49) and Nat.Partition.distincts n, p. 48). \
+    Restricted-summand Proposition I.1 (arbitrary T ⊆ Z_{≥1}, p. 42), cyclic compositions \
+    (wheels), general simple varieties of trees (Proposition I.5), and asymptotic formulas are \
+    not part of this entry and remain open under #18163."
