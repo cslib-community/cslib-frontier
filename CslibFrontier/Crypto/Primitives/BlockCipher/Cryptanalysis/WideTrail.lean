@@ -178,8 +178,9 @@ theorem bundleWeight_eq_of_zero_iff {β : Type*} [Zero β] [DecidableEq β]
   ext i
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq, h]
 
-/-- The **differential / linear branch number** `β(M) = min_{x ≠ 0} (wt(x) + wt(M x))` of a
-bundle diffusion map `M : (Fin k → α) → (Fin k → α)`. The underlying set is guaranteed nonempty
+/-- The **branch number** `β(M) = min_{x ≠ 0} (wt(x) + wt(M x))` of a bundle trail-propagation
+map `M : (Fin k → α) → (Fin k → α)` (the column diffusion matrix `M_col` for differential trails,
+or its inverse transpose `(M_col⁻¹)ᵀ` for linear trails). The underlying set is guaranteed nonempty
 whenever `1 ≤ k` and `Nontrivial α`, and all characterizations require those hypotheses. -/
 @[expose] noncomputable def branchNumber (M : (Fin k → α) → (Fin k → α)) : ℕ :=
   sInf { n : ℕ | ∃ x : Fin k → α, x ≠ 0 ∧ bundleWeight x + bundleWeight (M x) = n }
@@ -664,7 +665,8 @@ theorem activeColCount_pos_iff {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
     refine ⟨c, Finset.mem_filter.mpr ⟨Finset.mem_univ c, fun h0 => hrc (congrFun h0 r)⟩⟩
 
 /-- **AES-style distinct-column `ShiftRows`**: row `r` is cyclically shifted left by `r` columns
-(`(shiftRows s) r c = s r (c + r)` in `Fin k`, matching FIPS 197, Section 5.1.2). -/
+(`(shiftRows s) r c = s r (c + r)` in `Fin k`, matching FIPS 197, Section 5.1.2, locator not
+verified). -/
 @[expose] def shiftRows {k : ℕ} {α : Type*} (s : State k α) : State k α :=
   fun r c => s r (c + r)
 
@@ -860,7 +862,8 @@ theorem SameActivePattern.ne_zero {k : ℕ} {α : Type*} [Zero α]
   exact (h r c).mp (congrFun (congrFun hb r) c)
 
 /-- A **2-round differential or linear trail** through a `k × k` SPN cipher with `SubBytes`,
-distinct-column `shiftRows`, and columnwise diffusion `mixColumns M`. -/
+distinct-column `shiftRows`, and columnwise trail-propagation map `mixColumns M` (where `M` is the
+column diffusion map `M_col` for differential trails and `(M_col⁻¹)ᵀ` for linear trails). -/
 structure TwoRoundTrail {k : ℕ} {α : Type*} [Zero α]
     (M : (Fin k → α) → (Fin k → α)) where
   /-- Input state to Round 1 `SubBytes`. -/
@@ -909,7 +912,8 @@ theorem twoRoundTrail_activeSBoxes_ge_branchNumber {k : ℕ} {α : Type*} [Zero 
     _ ≤ t.activeSBoxes := twoRoundTrail_activeColCount_mul_le t
 
 /-- A **4-round differential or linear trail** through a `k × k` SPN cipher with `SubBytes`,
-distinct-column `shiftRows`, and columnwise diffusion `mixColumns M`. -/
+distinct-column `shiftRows`, and columnwise trail-propagation map `mixColumns M` (where `M` is the
+column diffusion map `M_col` for differential trails and `(M_col⁻¹)ᵀ` for linear trails). -/
 structure FourRoundTrail {k : ℕ} {α : Type*} [Zero α]
     (M : (Fin k → α) → (Fin k → α)) where
   /-- Input state to Round 1 `SubBytes`. -/
@@ -1151,7 +1155,7 @@ private theorem byteToGF256_matMul (A B : Fin 4 → Fin 4 → ℕ) (r c : Fin 4)
     byteToGF256_xor, byteToGF256_mul]
 
 /-- The AES MixColumns matrix satisfies `M ^ 4 = 1` over `BinaryField 8` (and hence `M ^ 3` is
-the exact FIPS 197 `InvMixColumns` matrix). -/
+the exact FIPS 197 `InvMixColumns` matrix, locator not verified). -/
 theorem aesMixColumnsMatrix_pow_four : aesMixColumnsMatrix ^ 4 = 1 := by
   let M2 : Fin 4 → Fin 4 → ℕ := matMulGF256Byte aesMixColsByteMatrix aesMixColsByteMatrix
   let M4 : Fin 4 → Fin 4 → ℕ := matMulGF256Byte M2 M2
@@ -1330,9 +1334,10 @@ theorem aesMixColumns_zero : aesMixColumns 0 = 0 := by
   unfold aesMixColumns
   exact Matrix.mulVec_zero aesMixColumnsMatrix
 
-/-- **AES 4-round Wide-Trail Theorem**: every nonzero 4-round trail through the actual AES
-`ShiftRows` and `MixColumns` layers over `GF(2⁸)` activates **at least `25` S-boxes**
-([DaemenRijmen2001], [DaemenRijmen2002], [NIST2023FIPS197], locator not verified). -/
+/-- **AES 4-round Wide-Trail Theorem (differential MixColumns)**: every nonzero 4-round trail
+through the actual AES `ShiftRows` and differential `MixColumns` layers over `GF(2⁸)` activates
+**at least `25` S-boxes** ([DaemenRijmen2001], [DaemenRijmen2002], [NIST2023FIPS197], locator not
+verified). -/
 theorem wideTrail_aes_fourRound_activeSBoxes_ge_25
     (t : FourRoundTrail aesMixColumns) (hnonzero : t.inSB1 ≠ 0) :
     25 ≤ t.activeSBoxes :=

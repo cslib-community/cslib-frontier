@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.SBox
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Data.FinEnum
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.BitVec
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Tactic.FinsetCard
@@ -24,8 +25,8 @@ This module formalizes the foundational tables and algebraic resistance bounds o
 verified) cryptanalysis for block-cipher S-boxes:
 
 1. **Difference Distribution Table (`ddt`) and differential uniformity (`differentialUniformity`)**:
-   defined over arbitrary finite additive abelian groups, with specializations to `BitString n`,
-   `Fin n → ZMod 2`, `BitVec n`, and `Fin (2 ^ n)` under bitwise XOR.
+   defined over arbitrary finite additive abelian groups, with specializations to `BitString n`
+   and `BitVec n` under bitwise XOR.
 2. **Almost Perfect Nonlinear (APN) lower bound (`two_le_differentialUniformity_of_two_torsion`)**:
    for every function `S : G → H` between finite elementary abelian `2`-groups with `2 ≤ |G|`,
    every nonzero input difference yields even DDT entries summing to `|G|`, forcing
@@ -60,9 +61,6 @@ verified) cryptanalysis for block-cipher S-boxes:
   `Cslib.Crypto.BlockCipher.Cryptanalysis.IsBitVecAPN`,
   `Cslib.Crypto.BlockCipher.Cryptanalysis.cubeBitVec3`: `BitVec` XOR specializations and concrete
   3-bit APN witness.
-* `Cslib.Crypto.BlockCipher.Cryptanalysis.finXorDDT`,
-  `Cslib.Crypto.BlockCipher.Cryptanalysis.finXorDifferentialUniformity`: `Fin (2 ^ n)` XOR
-  specializations.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.lat`: unshifted Walsh–Hadamard Linear Approximation
   Table on `Fin n → ZMod 2`.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.byteToGF256`: algebraic map from bytes `< 256` to
@@ -368,18 +366,6 @@ theorem two_le_differentialUniformity_bitString {n m : ℕ} (hn : 1 ≤ n)
   rw [BitString.card]
   exact Nat.le_self_pow (by omega) 2
 
-/-- Every S-box on `Fin n → ZMod 2` with `1 ≤ n` has differential uniformity at least `2`. -/
-theorem two_le_differentialUniformity_zmodTwo {n m : ℕ} (hn : 1 ≤ n)
-    (S : (Fin n → ZMod 2) → (Fin m → ZMod 2)) :
-    2 ≤ differentialUniformity S := by
-  have h2 : ∀ {k : ℕ} (v : Fin k → ZMod 2), v + v = 0 := by
-    intro k v
-    funext i
-    exact CharTwo.add_self_eq_zero (v i)
-  refine two_le_differentialUniformity_of_two_torsion h2 h2 ?_ S
-  simp only [Fintype.card_pi, ZMod.card, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  exact Nat.le_self_pow (by omega) 2
-
 /-- **Gold's cube APN theorem**: for any finite field `K` of characteristic `2`, the cubic power
 map `x ↦ x ^ 3` is Almost Perfect Nonlinear (`differentialUniformity = 2`)
 ([Nyberg1993], locator not verified). -/
@@ -431,7 +417,7 @@ theorem isAPN_cube {K : Type*} [Field K] [Fintype K] [DecidableEq K] [CharP K 2]
 
 private example : IsAPN (fun x : BinaryField 3 => x ^ 3) := isAPN_cube
 
-/-! ### `BitVec` and `Fin (2 ^ n)` XOR Specializations -/
+/-! ### `BitVec` XOR Specializations -/
 
 private theorem equivBitVec_add {n : ℕ} (x y : BitString n) :
     BitString.equivBitVec (x + y) = BitString.equivBitVec x ^^^ BitString.equivBitVec y :=
@@ -444,12 +430,6 @@ private theorem equivBitVec_symm_xor {n : ℕ} (u v : BitVec n) :
       BitString.equivBitVec.symm u + BitString.equivBitVec.symm v := by
   apply BitString.equivBitVec.injective
   simp only [equivBitVec_add, Equiv.apply_symm_apply]
-
-private theorem val_equivFin_add {n : ℕ} (x y : BitString n) :
-    (BitString.equivFin n (x + y) : ℕ) =
-      (BitString.equivFin n x : ℕ) ^^^ (BitString.equivFin n y : ℕ) := by
-  rw [← BitString.toNat_equivBitVec_eq_equivFin, ← BitString.toNat_equivBitVec_eq_equivFin,
-    ← BitString.toNat_equivBitVec_eq_equivFin, equivBitVec_add, BitVec.toNat_xor]
 
 /-- Difference Distribution Table entry for a `BitVec` S-box under bitwise XOR `^^^`. -/
 @[expose] def bitVecDDT {n m : ℕ} (S : BitVec n → BitVec m)
@@ -555,115 +535,6 @@ theorem two_le_bitVecDifferentialUniformity {n m : ℕ} (hn : 1 ≤ n)
     (S : BitVec n → BitVec m) :
     2 ≤ bitVecDifferentialUniformity S := by
   rw [bitVecDifferentialUniformity_eq]
-  exact two_le_differentialUniformity_bitString hn _
-
-/-- Difference Distribution Table entry for a `Fin (2 ^ n) → Fin (2 ^ m)` S-box under bitwise
-XOR (`Nat.xor`). -/
-@[expose] def finXorDDT {n m : ℕ} (S : Fin (2 ^ n) → Fin (2 ^ m))
-    (Δx : Fin (2 ^ n)) (Δy : Fin (2 ^ m)) : ℕ :=
-  (Finset.univ.filter fun x : Fin (2 ^ n) =>
-    (S ⟨x.val ^^^ Δx.val, Nat.xor_lt_two_pow x.isLt Δx.isLt⟩).val ^^^ (S x).val = Δy.val).card
-
-/-- Differential uniformity of a `Fin (2 ^ n) → Fin (2 ^ m)` S-box under bitwise XOR. -/
-@[expose] def finXorDifferentialUniformity {n m : ℕ} (S : Fin (2 ^ n) → Fin (2 ^ m)) : ℕ :=
-  Finset.univ.sup fun Δx : Fin (2 ^ n) =>
-    if Δx.val = 0 then 0 else Finset.univ.sup fun Δy : Fin (2 ^ m) => finXorDDT S Δx Δy
-
-private theorem finXorDDT_eq_ddt {n m : ℕ} (S : Fin (2 ^ n) → Fin (2 ^ m))
-    (Δx : Fin (2 ^ n)) (Δy : Fin (2 ^ m)) :
-    finXorDDT S Δx Δy =
-      ddt (fun x : BitString n => (BitString.equivFin m).symm (S (BitString.equivFin n x)))
-        ((BitString.equivFin n).symm Δx) ((BitString.equivFin m).symm Δy) := by
-  unfold finXorDDT ddt
-  have hsub : ∀ a b : BitString m, a - b = a + b := fun a b => by
-    have hneg : -b = b := neg_eq_of_add_eq_zero_right (BitString.add_self b)
-    rw [sub_eq_add_neg, hneg]
-  refine Finset.card_bij (fun x _ => (BitString.equivFin n).symm x) ?_ ?_ ?_
-  · intro x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-    rw [hsub]
-    apply (BitString.equivFin m).injective
-    apply Fin.ext
-    rw [val_equivFin_add, Equiv.apply_symm_apply, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-    have harg :
-        BitString.equivFin n ((BitString.equivFin n).symm x + (BitString.equivFin n).symm Δx) =
-          ⟨x.val ^^^ Δx.val, Nat.xor_lt_two_pow x.isLt Δx.isLt⟩ := by
-      apply Fin.ext
-      rw [val_equivFin_add, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-    rw [harg, Equiv.apply_symm_apply]
-    exact hx
-  · intro x₁ _ x₂ _ h
-    exact (BitString.equivFin n).symm.injective h
-  · intro x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-    refine ⟨BitString.equivFin n x, ?_, Equiv.symm_apply_apply _ x⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [hsub] at hx
-    have hval := congrArg (fun z : BitString m => (BitString.equivFin m z).val) hx
-    rw [val_equivFin_add, Equiv.apply_symm_apply, Equiv.apply_symm_apply,
-      Equiv.apply_symm_apply] at hval
-    have harg :
-        BitString.equivFin n (x + (BitString.equivFin n).symm Δx) =
-          ⟨(BitString.equivFin n x).val ^^^ Δx.val,
-            Nat.xor_lt_two_pow (BitString.equivFin n x).isLt Δx.isLt⟩ := by
-      apply Fin.ext
-      rw [val_equivFin_add, Equiv.apply_symm_apply]
-    rwa [harg] at hval
-
-private theorem finXorDifferentialUniformity_eq {n m : ℕ} (S : Fin (2 ^ n) → Fin (2 ^ m)) :
-    finXorDifferentialUniformity S =
-      differentialUniformity
-        (fun x : BitString n => (BitString.equivFin m).symm (S (BitString.equivFin n x))) := by
-  let S' : BitString n → BitString m :=
-    fun x => (BitString.equivFin m).symm (S (BitString.equivFin n x))
-  have hzero : (BitString.equivFin n 0).val = 0 := by
-    rw [← BitString.toNat_equivBitVec_eq_equivFin, BitString.equivBitVec_zero, BitVec.toNat_ofNat]
-    rfl
-  apply le_antisymm
-  · unfold finXorDifferentialUniformity
-    refine Finset.sup_le fun Δx _ => ?_
-    by_cases hΔx : Δx.val = 0
-    · rw [ite_eq_left hΔx]
-      exact Nat.zero_le _
-    · rw [ite_eq_right hΔx]
-      refine Finset.sup_le fun Δy _ => ?_
-      rw [finXorDDT_eq_ddt]
-      have hne : (BitString.equivFin n).symm Δx ≠ 0 := by
-        intro h0
-        apply hΔx
-        have := congrArg (fun z => (BitString.equivFin n z).val) h0
-        rw [Equiv.apply_symm_apply, hzero] at this
-        exact this
-      exact ddt_le_differentialUniformity S' hne ((BitString.equivFin m).symm Δy)
-  · rw [differentialUniformity_le_iff]
-    intro Δx hΔx Δy
-    have hne : (BitString.equivFin n Δx).val ≠ 0 := by
-      intro h0
-      apply hΔx
-      apply (BitString.equivFin n).injective
-      exact Fin.ext (h0.trans hzero.symm)
-    have hddt := finXorDDT_eq_ddt S (BitString.equivFin n Δx) (BitString.equivFin m Δy)
-    simp only [Equiv.symm_apply_apply] at hddt
-    rw [← hddt]
-    unfold finXorDifferentialUniformity
-    calc
-      finXorDDT S (BitString.equivFin n Δx) (BitString.equivFin m Δy)
-          ≤ Finset.univ.sup (fun y : Fin (2 ^ m) => finXorDDT S (BitString.equivFin n Δx) y) :=
-            Finset.le_sup (f := fun y : Fin (2 ^ m) => finXorDDT S (BitString.equivFin n Δx) y)
-              (Finset.mem_univ _)
-      _ = (if (BitString.equivFin n Δx).val = 0 then 0
-            else Finset.univ.sup fun y : Fin (2 ^ m) => finXorDDT S (BitString.equivFin n Δx) y) :=
-            by rw [ite_eq_right hne]
-      _ ≤ _ :=
-            Finset.le_sup (f := fun d : Fin (2 ^ n) =>
-              if d.val = 0 then 0 else Finset.univ.sup fun y : Fin (2 ^ m) => finXorDDT S d y)
-              (Finset.mem_univ _)
-
-/-- Every `Fin (2 ^ n) → Fin (2 ^ m)` S-box with `1 ≤ n` has XOR differential uniformity `≥ 2`. -/
-theorem two_le_finXorDifferentialUniformity {n m : ℕ} (hn : 1 ≤ n)
-    (S : Fin (2 ^ n) → Fin (2 ^ m)) :
-    2 ≤ finXorDifferentialUniformity S := by
-  rw [finXorDifferentialUniformity_eq]
   exact two_le_differentialUniformity_bitString hn _
 
 /-- Concrete 3-bit APN S-box on `BitVec 3`: the cubic map `x ↦ x ^ 3` in
@@ -1359,7 +1230,7 @@ private def aesAffineLinearEquiv : BitString 8 ≃+ BitString 8 where
   map_add' x y := by
     apply (BitString.equivFin 8).injective
     apply Fin.ext
-    simp only [val_equivFin_add, Equiv.apply_symm_apply]
+    simp only [BitString.val_equivFin_add, Equiv.apply_symm_apply]
     exact aesAffineLinear_xor _ _
 
 private def aesConst63 : BitString 8 :=
@@ -1393,7 +1264,7 @@ private theorem aesSBox_eq_affine_comp_inv (x : BitString 8) :
   rw [hinv_eq]
   apply (BitString.equivFin 8).injective
   apply Fin.ext
-  rw [val_equivFin_add]
+  rw [BitString.val_equivFin_add]
   simp only [aesSBox, aesAffineLinearEquiv, aesConst63, AddEquiv.coe_mk, Equiv.coe_fn_mk,
     Equiv.apply_symm_apply, AES.sbox, AES.affine, aesAffineLinear]
 
@@ -1436,8 +1307,8 @@ theorem differentialUniformity_aesSBox : differentialUniformity aesSBox = 4 := b
       rw [sub_eq_add_neg, hneg]
       apply (BitString.equivFin 8).injective
       apply Fin.ext
-      rw [val_equivFin_add]
-      simp only [aesSBox, Δx, Δy, Equiv.apply_symm_apply, val_equivFin_add]
+      rw [BitString.val_equivFin_add]
+      simp only [aesSBox, Δx, Δy, Equiv.apply_symm_apply, BitString.val_equivFin_add]
       exact hS4_check m hm
     have h4 : 4 ≤ ddt aesSBox Δx Δy := by
       unfold ddt
