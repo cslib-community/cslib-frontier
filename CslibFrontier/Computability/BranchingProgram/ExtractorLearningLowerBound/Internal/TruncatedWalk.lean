@@ -485,7 +485,7 @@ open Classical in
 /-- Exact probabilistic identity: `cfg.walkMass t s x` equals the uniform fraction of
 `(x, samples)` in `X × (Fin m → A)` that survive layers `< t` and reach `(t, s)`. -/
 theorem walkMass_eq_card_survives [Nonempty A] :
-    ∀ t ≤ m, ∀ (s : S) (x : X),
+    ∀ (t : ℕ) (s : S) (x : X),
       cfg.walkMass t s x =
         (#{samples : Fin m → A |
           cfg.survives t x samples ∧ cfg.runPrefix x samples t = s} : ℝ) /
@@ -493,7 +493,7 @@ theorem walkMass_eq_card_survives [Nonempty A] :
   intro t
   induction t with
   | zero =>
-    intro _ s x
+    intro s x
     simp only [walkMass, survives, true_and, runPrefix]
     have hAm : (Fintype.card (Fin m → A) : ℝ) ≠ 0 := by positivity
     split_ifs with hs
@@ -505,34 +505,39 @@ theorem walkMass_eq_card_survives [Nonempty A] :
         exact fun _ _ hEq => hs hEq.symm
       rw [hempty, Nat.cast_zero, zero_div]
   | succ t ih =>
-    intro ht s' x
-    have hlt : t < m := Nat.lt_of_succ_le ht
-    rw [cfg.walkMass_succ_eq hlt, cfg.card_survives_succ_eq_sum hlt s' x, Finset.sum_div]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    by_cases hstop : cfg.isSigVert t s ∨ cfg.isSigVal t s x
-    · rw [ite_eq_left hstop, truncMass, ite_eq_left hstop, zero_mul, zero_div]
-    · rw [ite_eq_right hstop, truncMass, ite_eq_right hstop, ih (Nat.le_of_succ_le ht) s x]
-      have hsplit := card_pi_split_pred ⟨t, hlt⟩
-        (fun samples => cfg.survives t x samples ∧ cfg.runPrefix x samples t = s)
-        (fun a => ¬ cfg.isBadEdge t s a ∧ cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s')
-        (fun s₁ s₂ heq =>
-          have hlt' : ∀ i : Fin m, i.val < t → s₁ i = s₂ i :=
-            fun i hi => heq i (Fin.ne_of_val_ne (Nat.ne_of_lt hi))
-          and_congr (cfg.survives_congr_lt x hlt') (by rw [cfg.runPrefix_congr_lt x hlt']))
-      have hcard_a : (#{a : A | ¬ cfg.isBadEdge t s a ∧
-          cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s'} : ℝ) =
-          ∑ a : A, if ¬ cfg.isBadEdge t s a ∧
-              cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s'
-            then (1 : ℝ) else 0 := by
-        simp only [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
-      rw [show (#{samples : Fin m → A |
-          (cfg.survives t x samples ∧ cfg.runPrefix x samples t = s) ∧
-          (¬ cfg.isBadEdge t s (samples ⟨t, hlt⟩) ∧
-            cfg.prog.step ⟨t, hlt⟩ s (samples ⟨t, hlt⟩, cfg.matrix (samples ⟨t, hlt⟩) x) = s')} :
-          ℝ) = _ from by simpa only [Finset.filter_congr_decidable] using hsplit, hcard_a]
-      ring
+    intro s' x
+    by_cases hlt : t < m
+    · rw [cfg.walkMass_succ_eq hlt, cfg.card_survives_succ_eq_sum hlt s' x, Finset.sum_div]
+      refine Finset.sum_congr rfl fun s _ => ?_
+      by_cases hstop : cfg.isSigVert t s ∨ cfg.isSigVal t s x
+      · rw [ite_eq_left hstop, truncMass, ite_eq_left hstop, zero_mul, zero_div]
+      · rw [ite_eq_right hstop, truncMass, ite_eq_right hstop, ih s x]
+        have hsplit := card_pi_split_pred ⟨t, hlt⟩
+          (fun samples => cfg.survives t x samples ∧ cfg.runPrefix x samples t = s)
+          (fun a => ¬ cfg.isBadEdge t s a ∧ cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s')
+          (fun s₁ s₂ heq =>
+            have hlt' : ∀ i : Fin m, i.val < t → s₁ i = s₂ i :=
+              fun i hi => heq i (Fin.ne_of_val_ne (Nat.ne_of_lt hi))
+            and_congr (cfg.survives_congr_lt x hlt') (by rw [cfg.runPrefix_congr_lt x hlt']))
+        have hcard_a : (#{a : A | ¬ cfg.isBadEdge t s a ∧
+            cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s'} : ℝ) =
+            ∑ a : A, if ¬ cfg.isBadEdge t s a ∧
+                cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s'
+              then (1 : ℝ) else 0 := by
+          simp only [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+        rw [show (#{samples : Fin m → A |
+            (cfg.survives t x samples ∧ cfg.runPrefix x samples t = s) ∧
+            (¬ cfg.isBadEdge t s (samples ⟨t, hlt⟩) ∧
+              cfg.prog.step ⟨t, hlt⟩ s (samples ⟨t, hlt⟩, cfg.matrix (samples ⟨t, hlt⟩) x) = s')} :
+            ℝ) = _ from by simpa only [Finset.filter_congr_decidable] using hsplit, hcard_a]
+        ring
+    · rw [walkMass, dite_eq_right hlt, ih s' x]
+      congr 3
+      ext samples
+      simp [survives, runPrefix, hlt]
 
-private theorem walkMass_eq_min (t : ℕ) (s : S) (x : X) :
+/-- Walk mass freezes once `t` reaches `m`: `walkMass t = walkMass (min t m)`. -/
+theorem walkMass_eq_min (t : ℕ) (s : S) (x : X) :
     cfg.walkMass t s x = cfg.walkMass (min t m) s x := by
   induction t with
   | zero => simp
@@ -551,7 +556,7 @@ theorem sum_vProb_le_one (t : ℕ) : ∑ s : S, cfg.vProb t s ≤ 1 := by
   by_cases hX : Nonempty X
   · by_cases hA : Nonempty A
     · have hden : (0 : ℝ) < (Fintype.card X : ℝ) * (Fintype.card (Fin m → A) : ℝ) := by positivity
-      simp only [vProb, cfg.walkMass_eq_card_survives (min t m) (min_le_right t m)]
+      simp only [vProb, cfg.walkMass_eq_card_survives (min t m)]
       rw [Finset.sum_comm]
       simp only [← Finset.sum_div]
       rw [div_le_one hden]

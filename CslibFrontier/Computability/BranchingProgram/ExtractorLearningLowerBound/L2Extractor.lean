@@ -71,11 +71,11 @@ variable {m : ℕ} {S A X : Type*} [Fintype S] [Fintype A] [Fintype X]
 private noncomputable def walkProb (W : Finset (X × (Fin m → A))) : ℝ :=
   (W.card : ℝ) / ((Fintype.card X : ℝ) * (Fintype.card (Fin m → A) : ℝ))
 
-private theorem walkProb_mono [Nonempty A] [Nonempty X] {W₁ W₂ : Finset (X × (Fin m → A))}
+private theorem walkProb_mono {W₁ W₂ : Finset (X × (Fin m → A))}
     (h : W₁ ⊆ W₂) : walkProb W₁ ≤ walkProb W₂ :=
   div_le_div_of_nonneg_right (Nat.cast_le.mpr (Finset.card_le_card h)) (by positivity)
 
-private theorem walkProb_union_le [Nonempty A] [Nonempty X] [DecidableEq (X × (Fin m → A))]
+private theorem walkProb_union_le [DecidableEq (X × (Fin m → A))]
     (W₁ W₂ : Finset (X × (Fin m → A))) :
     walkProb (W₁ ∪ W₂) ≤ walkProb W₁ + walkProb W₂ := by
   have hcard : ((W₁ ∪ W₂).card : ℝ) ≤ W₁.card + W₂.card := by
@@ -234,7 +234,7 @@ private theorem prob_sigVertWalks_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
         simp only [Finset.sum_div]
         refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun s _ => ?_
         split_ifs
-        · simp only [WalkConfig.vProb, cfg.walkMass_eq_card_survives _ i.isLt, ← Finset.sum_div]
+        · simp only [WalkConfig.vProb, cfg.walkMass_eq_card_survives _, ← Finset.sum_div]
           congr 1
           exact card_filter_prod_eq_sum (fun x samples =>
             cfg.survives (i.val + 1) x samples ∧ cfg.runPrefix x samples (i.val + 1) = s)
@@ -242,7 +242,7 @@ private theorem prob_sigVertWalks_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     _ ≤ ∑ _i : Fin m, ∑ _s : S, ((m + 1 : ℝ) * R ^ m * (2 : ℝ) ^ (-(k : ℝ) * cfg.ℓ₀)) := by
         refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun s _ => ?_
         split_ifs with hsig
-        · have hv := cfg.vProb_le_of_isSigVert hExt hℓ1_def hδ hk1 i.isLt hsig
+        · have hv := cfg.vProb_le_of_isSigVert hExt hℓ1_def hδ hk1 hsig
           have hle1 : ((i.val + 1 : ℕ) + 1 : ℝ) ≤ (m + 1 : ℝ) := by
             exact_mod_cast Nat.succ_le_succ i.isLt
           exact hv.trans (mul_le_mul_of_nonneg_right
@@ -303,7 +303,7 @@ private theorem prob_sigValWalks_le [Nonempty A] [Nonempty X] :
     refine Finset.sum_congr rfl fun x _ => ?_
     by_cases hx : cfg.isSigVal i.val s x
     · simp only [hx, and_true, ↓reduceIte]
-      exact (cfg.walkMass_eq_card_survives i.val i.isLt.le s x).symm
+      exact (cfg.walkMass_eq_card_survives i.val s x).symm
     · simp [hx]
   · intro i s _ hvp0
     have hm0 (x : X) : cfg.walkMass i.val s x = 0 := by
@@ -409,7 +409,7 @@ private theorem prob_badEdgeWalks_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
         (cfg.survives i.val x samples ∧ cfg.runPrefix x samples i.val = s) ∧
         cfg.isBadEdge i.val s (samples i)} : ℝ) = _ from by
       simpa only [Finset.filter_congr_decidable] using hsp,
-    cfg.walkMass_eq_card_survives i.val i.isLt.le s x]
+    cfg.walkMass_eq_card_survives i.val s x]
   ring
 
 open Classical in
@@ -443,7 +443,7 @@ private theorem prob_survWinWalks_le [Nonempty A] [Nonempty X] [DecidableEq X] (
     by_cases hsig : cfg.isSigVert m s
     · simp [hsig]
     · simp only [hsig, not_false_eq_true, ↓reduceIte]
-      exact (cfg.walkMass_eq_card_survives m le_rfl s (guess s)).symm
+      exact (cfg.walkMass_eq_card_survives m s (guess s)).symm
   rw [hdiv_eq]
   refine sum_nonSigVert_layer_le cfg (fun s => cfg.walkMass m s (guess s)) (by positivity)
     (fun s _ hvp0 => by rw [cfg.walkMass_eq_vProb_mul_post m s (guess s), hvp0, zero_mul]) ?_

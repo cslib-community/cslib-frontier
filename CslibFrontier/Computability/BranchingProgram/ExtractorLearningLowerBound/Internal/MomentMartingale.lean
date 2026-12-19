@@ -221,10 +221,11 @@ private theorem post_succ_le (hδ : cfg.δ ≤ 1 / 2)
 private noncomputable def momentPot (f : X → ℝ) (k t : ℕ) : ℝ :=
   ∑ s : S, cfg.vProb t s * (∑ x : X, cfg.post t s x * f x) ^ k
 
-private theorem momentPot_zero [Nonempty X] {f : X → ℝ}
+private theorem momentPot_zero {f : X → ℝ}
     (hf_avg : (∑ x : X, f x) / Fintype.card X = 1) (k : ℕ) :
     cfg.momentPot f k 0 = 1 := by
   classical
+  have : Nonempty X := not_isEmpty_iff.mp fun _ => by simp at hf_avg
   have hterm (s : S) : cfg.vProb 0 s * (∑ x : X, cfg.post 0 s x * f x) ^ k =
       if s = cfg.prog.start then 1 else 0 := by
     rw [cfg.vProb_zero_eq]
@@ -563,15 +564,29 @@ private theorem momentPot_succ_le {C_step : ℝ}
         add_le_add (mul_le_mul_of_nonneg_left (cfg.sum_vProb_le_one t) hR0) le_rfl
     _ = R + R * cfg.momentPot f k t := by rw [mul_one]
 
-/-- Reach probability of any fixed significant vertex `(t₀, sStar)` (`t₀ ≤ m`) is bounded by
+/-- Reach probability of any fixed significant vertex `(t₀, sStar)` is bounded by
 `(t₀ + 1) * R ^ t₀ * 2 ^ (-k * ℓ₀)` via the `k`-th moment progress martingale. -/
 theorem vProb_le_of_isSigVert [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     (hExt : IsL2Extractor cfg.matrix k' ℓ' cfg.r') (hℓ1_def : 2 * cfg.ℓ₁ + 3 ≤ 2 * ℓ')
     (hδ : cfg.δ ≤ 1 / 2) {k : ℕ} (hk1 : 1 ≤ k)
-    {t₀ : ℕ} (ht₀ : t₀ ≤ m) {sStar : S} (hsig : cfg.isSigVert t₀ sStar) :
+    {t₀ : ℕ} {sStar : S} (hsig : cfg.isSigVert t₀ sStar) :
     let R := ((1 + (2 : ℝ) ^ (-cfg.r')) ^ k + (2 : ℝ) ^ ((k : ℝ) - k')) / (1 - cfg.δ) ^ (k - 1)
     cfg.vProb t₀ sStar ≤ (t₀ + 1 : ℝ) * R ^ t₀ * (2 : ℝ) ^ (-(k : ℝ) * cfg.ℓ₀) := by
   intro R
+  have hR1 : 1 ≤ R := one_le_l2MomentRatio cfg.δ_nonneg (by linarith) k
+  wlog ht₀ : t₀ ≤ m generalizing t₀
+  · have hv : cfg.vProb t₀ sStar = cfg.vProb (min t₀ m) sStar :=
+      Finset.sum_congr rfl fun x _ => cfg.walkMass_eq_min t₀ sStar x
+    have hp (y : X) : cfg.post t₀ sStar y = cfg.post (min t₀ m) sStar y := by
+      simp only [post, hv, cfg.walkMass_eq_min t₀]
+    have hsig' : cfg.isSigVert (min t₀ m) sStar := by simpa only [isSigVert, hv, hp] using hsig
+    have hmin : min t₀ m ≤ t₀ := min_le_left t₀ m
+    calc cfg.vProb t₀ sStar = cfg.vProb (min t₀ m) sStar := hv
+      _ ≤ ((min t₀ m : ℕ) + 1 : ℝ) * R ^ (min t₀ m) * (2 : ℝ) ^ (-(k : ℝ) * cfg.ℓ₀) :=
+          this hsig' (min_le_right t₀ m)
+      _ ≤ (t₀ + 1 : ℝ) * R ^ t₀ * (2 : ℝ) ^ (-(k : ℝ) * cfg.ℓ₀) :=
+          mul_le_mul_of_nonneg_right (mul_le_mul (by exact_mod_cast Nat.succ_le_succ hmin)
+            (pow_le_pow_right₀ hR1 hmin) (by positivity) (by positivity)) (by positivity)
   rcases t₀ with _ | t
   · by_cases hℓ₀ : 0 ≤ cfg.ℓ₀
     · exact absurd hsig (cfg.not_isSigVert_zero hℓ₀ sStar)
@@ -589,8 +604,7 @@ theorem vProb_le_of_isSigVert [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     simp only [f, ← Finset.mul_sum, cfg.sum_post_eq_one (t + 1) sStar hsig.1, mul_one]
     exact div_self hXpos.ne'
   have hZ_ub : cfg.momentPot f k (t + 1) ≤ ((t + 1 : ℕ) + 1 : ℝ) * R ^ (t + 1) :=
-    recurrence_le_succ_mul_pow (one_le_l2MomentRatio cfg.δ_nonneg (by linarith) k)
-      (cfg.momentPot_zero hf_avg k).le
+    recurrence_le_succ_mul_pow hR1 (cfg.momentPot_zero hf_avg k).le
       (fun j hj => cfg.momentPot_succ_le (one_le_l2StepConst cfg.r' k' k) hδ hf0 hk1
         (lt_of_lt_of_le hj ht₀)
         (cfg.avg_half_add_sub_pow_le_of_isL2Extractor hExt hℓ1_def hf0 hf_ub k j))
@@ -598,28 +612,19 @@ theorem vProb_le_of_isSigVert [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
   have hinner_ge : (2 : ℝ) ^ cfg.ℓ₀ ≤ ∑ x : X, cfg.post (t + 1) sStar x * f x := by
     have hrew : ∑ x : X, cfg.post (t + 1) sStar x * f x =
         (Fintype.card X : ℝ) * ∑ x : X, cfg.post (t + 1) sStar x ^ 2 := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      dsimp only [f]
-      ring
-    rw [hrew]
+      simp_rw [f, mul_left_comm, ← sq, ← Finset.mul_sum]
     linarith [(div_lt_iff₀ hXpos).mp hsig.2]
   have hZ_lb : cfg.vProb (t + 1) sStar * (2 : ℝ) ^ ((k : ℝ) * cfg.ℓ₀) ≤
-      cfg.momentPot f k (t + 1) := by
-    have hsingle : cfg.vProb (t + 1) sStar * (∑ x : X, cfg.post (t + 1) sStar x * f x) ^ k ≤
-        cfg.momentPot f k (t + 1) :=
-      Finset.single_le_sum (fun s _ => mul_nonneg (cfg.vProb_nonneg (t + 1) s)
-        (pow_nonneg (Finset.sum_nonneg fun x _ => mul_nonneg (cfg.post_nonneg (t + 1) s x) (hf0 x))
-          k)) (Finset.mem_univ sStar)
-    have hpow : (2 : ℝ) ^ ((k : ℝ) * cfg.ℓ₀) ≤ (∑ x : X, cfg.post (t + 1) sStar x * f x) ^ k := by
-      rw [mul_comm, Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast]
-      exact pow_le_pow_left₀ (by positivity) hinner_ge k
-    exact (mul_le_mul_of_nonneg_left hpow hsig.1.le).trans hsingle
-  have h2pow_pos : (0 : ℝ) < (2 : ℝ) ^ ((k : ℝ) * cfg.ℓ₀) := by positivity
-  have hle : cfg.vProb (t + 1) sStar ≤
-      ((t + 1 : ℕ) + 1 : ℝ) * R ^ (t + 1) / (2 : ℝ) ^ ((k : ℝ) * cfg.ℓ₀) :=
-    ((le_div_iff₀ h2pow_pos).mpr hZ_lb).trans (div_le_div_of_nonneg_right hZ_ub h2pow_pos.le)
-  exact hle.trans_eq (by rw [div_eq_mul_inv, ← Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), neg_mul])
+      cfg.momentPot f k (t + 1) :=
+    (mul_le_mul_of_nonneg_left ((by rw [mul_comm, Real.rpow_mul (by norm_num),
+      Real.rpow_natCast] : (2 : ℝ) ^ ((k : ℝ) * cfg.ℓ₀) = ((2 : ℝ) ^ cfg.ℓ₀) ^ k).le.trans
+      (pow_le_pow_left₀ (by positivity) hinner_ge k)) hsig.1.le).trans
+      (Finset.single_le_sum (fun s _ => mul_nonneg (cfg.vProb_nonneg (t + 1) s) (pow_nonneg
+        (Finset.sum_nonneg fun x _ => mul_nonneg (cfg.post_nonneg (t + 1) s x) (hf0 x)) k))
+        (Finset.mem_univ sStar))
+  exact (((le_div_iff₀ (by positivity)).mpr hZ_lb).trans
+    (div_le_div_of_nonneg_right hZ_ub (by positivity))).trans_eq
+    (by rw [div_eq_mul_inv, ← Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), neg_mul])
 
 end WalkConfig
 
