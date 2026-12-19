@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
+import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Data.Fintype.BigOperators
@@ -381,28 +382,12 @@ private theorem few_bad (u : Fin n × (Fin b → Fin n)) (hq : q = 2 * (b + 1)) 
 
 private theorem family (n b q k : ℕ) (hq : q = 2 * (b + 1)) (hk : n ^ (b + 1) < 2 ^ k) :
     ∃ H : Fin k → MapN n q, ∀ u : Fin n × (Fin b → Fin n), ∃ j, H j ∉ bad q u := by
-  let U := Fin n × (Fin b → Fin n)
-  let badSeq (u : U) := Fintype.piFinset (fun _ : Fin k => bad q u)
-  let T := univ.biUnion badSeq
-  have hbound (u : U) : #(badSeq u) * 2 ^ k ≤ (q ^ n) ^ k := by
-    simp only [badSeq, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin]
-    rw [← mul_pow, mul_comm]
-    exact Nat.pow_le_pow_left (few_bad u hq) _
-  have lt : #T < #(univ : Finset (Fin k → MapN n q)) := by
-    apply lt_of_mul_lt_mul_right _ (Nat.zero_le (2 ^ k))
-    calc
-      #T * 2 ^ k ≤ (∑ u : U, #(badSeq u)) * 2 ^ k := Nat.mul_le_mul_right _ card_biUnion_le
-      _ = ∑ u : U, #(badSeq u) * 2 ^ k := sum_mul _ _ _
-      _ ≤ ∑ _u : U, (q ^ n) ^ k := sum_le_sum fun u _ => hbound u
-      _ = n ^ (b + 1) * (q ^ n) ^ k := by
-        simp [U, pow_succ, Nat.mul_comm]
-      _ < 2 ^ k * (q ^ n) ^ k := Nat.mul_lt_mul_of_pos_right hk
-        (pow_pos (pow_pos (by omega) _) _)
-      _ = _ := by simp [MapN, Nat.mul_comm]
-  obtain ⟨H, _, hh⟩ := exists_mem_notMem_of_card_lt_card lt
-  refine ⟨H, fun u => ?_⟩
-  by_contra! h
-  exact hh (mem_biUnion.mpr ⟨u, mem_univ _, Fintype.mem_piFinset.mpr h⟩)
+  have : NeZero q := ⟨by omega⟩
+  refine exists_cover_of_scaled_card_lt
+    (fun f : MapN n q => fun u : Fin n × (Fin b → Fin n) => f ∉ bad q u)
+    1 2 k (fun u => ?_) ?_
+  · simpa [Fintype.card_subtype, MapN] using few_bad u hq
+  · simpa [pow_succ, Nat.mul_comm] using hk
 
 def countMasks (n b : ℕ) := ((b + 1) * Nat.clog 2 n + 1) * (2 * (b + 1))
 
