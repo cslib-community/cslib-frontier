@@ -19,9 +19,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -55,7 +53,10 @@ A. Mityagin, *Stronger Security of Authenticated Key Exchange*, ProvSec 2007; co
   combinations without a hash/PRF over the full transcript do not hide static-DH components across
   unrelated revealed sessions; under this model, `splitDH F` achieves concrete and asymptotic
   `ECKSecure` directly from `F.toPrimeOrderGroupFamily.DDH setup` with no random oracle and no
-  extra setup computability assumption.
+  extra setup computability assumption. Note also that `eckFreshBool`'s `peerMatched` check compares
+  only the tested party's received share against the honest peer's outgoing share (more permissive
+  than full two-sided transcript matching, so proving `ECKSecure` here yields a stronger security
+  guarantee for `splitDH`).
 
 ## Main definitions
 
@@ -649,8 +650,7 @@ structure ECKSimCtx (F : PrimeOrderGroupFamily) where
   /-- Sixth honest exponent parameter. -/
   e5 : ℕ
 
-/-- Framing encoding of `ECKSimCtx F`. -/
-enc_structure encECKSimCtx (F : PrimeOrderGroupFamily) : ECKSimCtx F where
+private enc_structure encECKSimCtx (F : PrimeOrderGroupFamily) : ECKSimCtx F where
   n : encUnary, d : F.encDesc, slot : (encFinEnum (Fin 4)), uWord : encBits, vWord : encBits,
   wWord : encBits, e0 : encNat, e1 : encNat, e2 : encNat, e3 : encNat, e4 : encNat, e5 : encNat
 
@@ -663,8 +663,7 @@ structure ECKSimState where
   aborted : Bool := false
   deriving DecidableEq, Repr
 
-/-- Framing encoding of `ECKSimState`. -/
-enc_structure encECKSimState : ECKSimState where
+private enc_structure encECKSimState : ECKSimState where
   st : encECKState, aborted : encBool
 
 /-- Derived static/ephemeral public words for a given `ECKSimCtx F` (assigning the 6 honest

@@ -8,9 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AKE.BR93
 import CslibFrontier.Crypto.Protocols.AKE.ECK
 import CslibFrontier.Crypto.Protocols.AKE.MSKE
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
@@ -26,6 +28,10 @@ Includes:
 * concrete session partnering, uniqueness, key confirmation, and forward-secrecy witnesses;
 * a concrete **negative attack witness** showing `unauthDH` on `schnorrDecodableGroups` (`d23`) has
   active MITM advantage `= 1` under the PPT adversary `unauthDHMitmAdv` and is not `BR93Secure`;
+* concrete **active falsifiability / freshness witnesses** for both `ECK` (dual-static weak-PFS
+  attack achieving exact advantage `10 / 11 ≥ 1 / 2` and `¬ ECKSecure`) and `MSKE` (post-acceptance
+  dual-corruption + complementary-stage reveal attack achieving exact advantage `10 / 11 ≥ 1 / 2`
+  and `¬ MSKESecure`) on `schnorrDecodableGroups` (`d23`);
 * concrete correctness and `< 1` non-vacuity witnesses for `signedDH`, `splitDH`, and
   `twoStageSignedDH` on `d23`;
 * checked eCK freshness separation witnesses (KCI, ephemeral-key leakage, dual-static compromise,
@@ -178,15 +184,6 @@ example (n : ℕ) :
   rw [hzero]
   exact zero_lt_one
 
--- Asymptotic `BR93Secure` theorem instantiation check.
-example (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
-    (setupComp : ℕ → ProbComp F.Desc)
-    (hsetup : IsPPTOn encUnary F.encDesc setupComp)
-    (hddh : F.DDH (fun m => ProbComp.eval (setupComp m)))
-    (heuf : S.EUFCMA) :
-    BR93Secure (signedDH F S) (fun m => ProbComp.eval (setupComp m)) :=
-  br93Secure_signedDH F S setupComp hsetup hddh heuf
-
 /-! ### 3. CK / eCK freshness separation and `splitDH` witnesses -/
 
 -- KCI separation: corrupting Alice preserves `ECKFresh` while falsifying `BR93Fresh` and `CKFresh`.
@@ -270,11 +267,97 @@ example (n : ℕ) :
   rw [hzero]
   exact zero_lt_one
 
--- Asymptotic `ECKSecure` theorem instantiation check.
-example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    (hddh : F.toPrimeOrderGroupFamily.DDH setup) :
-    ECKSecure F.toPrimeOrderGroupFamily (splitDH F) setup :=
-  eckSecure_splitDH F setup hddh
+/-- Uniform `ZMod (schnorrF.order d)`-indexed ideal key law mapping `0 ↦ []` and nonzero elements
+to `[true]`, giving hit probability `1 / 11` on `d23`. -/
+private noncomputable def constIdealKey (d : schnorrF.Desc) : PMF (List Bool) :=
+  (PMF.uniformOfFintype (ZMod (schnorrF.order d))).map fun c => if c = 0 then [] else [true]
+
+private theorem constIdealKey_hit_d23 :
+    ((constIdealKey d23).map fun k =>
+      (List.take 2 (encSilentOption encBits (some k)) ==
+        encSilentOption encBits (some []))) true = (1 : ENNReal) / 11 := by
+  rw [constIdealKey, PMF.map_comp, PMF.map_apply]
+  have h0 : ∀ c : ZMod (schnorrF.order d23),
+      (List.take 2 (encSilentOption encBits (some (if c = 0 then [] else [true]))) ==
+        encSilentOption encBits (some [])) = decide (c = 0) := by
+    intro c
+    by_cases hc : c = 0 <;> simp [hc, encSilentOption_some, encBits]
+  simp_rw [Function.comp_def, h0]
+  rw [tsum_eq_single (0 : ZMod (schnorrF.order d23))]
+  · have hcard : Fintype.card (ZMod (schnorrF.order d23)) = 11 := by
+      change Fintype.card (ZMod 11) = 11
+      exact ZMod.card 11
+    simp [PMF.uniformOfFintype_apply, hcard]
+  · intro c hc
+    simp [hc]
+
+private theorem advantage_pure_true_of_hit_one_eleventh (G : Game)
+    (hG : G true = (1 : ENNReal) / 11) :
+    Game.advantage (PMF.pure true) G = (10 : ℝ≥0) / 11 := by
+  apply NNReal.eq
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
+    PMF.pure_apply_self, hG]
+  norm_num
+
+/-- Insecure constant-key eCK protocol outputting `[]` against `constIdealKey`. -/
+private noncomputable def constKeyECK : ECKProtocol schnorrF.Desc where
+  staticKeyGen _ _ := pure ([], [])
+  init _ _ _ _ := pure ([], [])
+  respond _ _ _ _ _ _ := pure ([], [], [], true)
+  finish _ _ _ _ _ _ _ := pure ([], true)
+  idealKey := constIdealKey
+
+/-- Active 6-query eCK adversary exercising slot 3 (weak-PFS dual static corruption) before `test`.
+-/
+private def eckWeakPfsAttackAdv : ECKAdversary := fun _ _ => do
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendInit, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendRespond, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendFinish, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .left)
+  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .right)
+  let chall ← List.take 2 <$> ProbOracleComp.query (.test, encRole .left)
+  return (chall == encSilentOption encBits (some []))
+
+private theorem isOraclePPT_eckWeakPfsAttackAdv : IsOraclePPT encBool eckWeakPfsAttackAdv := by
+  realize_ppt [eckWeakPfsAttackAdv]
+
+private theorem eckAdvantage_constKeyECK (n : ℕ) :
+    eckAdvantage schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n = (10 : ℝ≥0) / 11 := by
+  have hReal : eckRealGame schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n = PMF.pure true := by
+    simp only [eckRealGame, eckGame, setup23, constKeyECK, eckWeakPfsAttackAdv,
+      ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, eckChallenger,
+      eckFreshBool, decRole_encRole, Prod.map]
+    simp [encSilentOption_some, encBits]
+  have hIdeal : (eckIdealGame schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n) true =
+      (1 : ENNReal) / 11 := by
+    have hEq : eckIdealGame schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n =
+        (constIdealKey d23).map fun k =>
+          (List.take 2 (encSilentOption encBits (some k)) ==
+            encSilentOption encBits (some [])) := by
+      simp only [eckIdealGame, eckGame, setup23, constKeyECK, eckWeakPfsAttackAdv,
+        ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, eckChallenger,
+        eckFreshBool, decRole_encRole, Prod.map]
+      simp [PMF.map, Function.comp_def]
+    rw [hEq]
+    exact constIdealKey_hit_d23
+  rw [eckAdvantage, hReal]
+  exact advantage_pure_true_of_hit_one_eleventh _ hIdeal
+
+-- Negative falsifiability & active weak-PFS witness: `constKeyECK` is broken with exact advantage
+-- `10 / 11 ≥ 1 / 2` under slot-3 dual static corruption and is not `ECKSecure`.
+example (n : ℕ) :
+    eckAdvantage schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n = (10 : ℝ≥0) / 11 ∧
+    (1 : ℝ≥0) / 2 ≤ eckAdvantage schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n ∧
+    IsOraclePPT encBool eckWeakPfsAttackAdv ∧
+    ¬ ECKSecure schnorrF constKeyECK setup23 := by
+  refine ⟨eckAdvantage_constKeyECK n,
+    by rw [eckAdvantage_constKeyECK]; exact_mod_cast (by norm_num : (1 : ℝ) / 2 ≤ 10 / 11),
+    isOraclePPT_eckWeakPfsAttackAdv, ?_⟩
+  intro hsec
+  exact not_negligible_const (c := (10 : ℝ≥0) / 11) (by norm_num)
+    ((hsec eckWeakPfsAttackAdv isOraclePPT_eckWeakPfsAttackAdv).congr eckAdvantage_constKeyECK)
 
 /-! ### 4. MSKE forward-secrecy, stage-key independence, and `twoStageSignedDH` witnesses -/
 
@@ -398,13 +481,77 @@ example (n : ℕ) :
   rw [hzero]
   exact zero_lt_one
 
--- Asymptotic `MSKESecure` theorem instantiation check.
-example (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
-    (setupComp : ℕ → ProbComp F.Desc)
-    (hsetup : IsPPTOn encUnary F.encDesc setupComp)
-    (hddh : F.DDH (fun m => ProbComp.eval (setupComp m)))
-    (heuf : S.EUFCMA) :
-    MSKESecure (twoStageSignedDH F S) (fun m => ProbComp.eval (setupComp m)) :=
-  mskeSecure_twoStageSignedDH F S setupComp hsetup hddh heuf
+/-- Insecure constant-key 2-stage MSKE protocol outputting `[]` in both stages against
+`constIdealKey`. -/
+private noncomputable def constKeyMSKE : MSKEProtocol schnorrF where
+  longTermKeyGen _ := pure ([], [])
+  stage0Init _ _ _ _ _ := pure ([], [])
+  stage0Respond _ _ _ _ _ _ := pure ([], [], true)
+  stage0Finish _ _ _ _ _ _ _ _ := pure ([], true)
+  stage1Init _ _ _ _ _ _ _ := pure ([], [])
+  stage1Respond _ _ _ _ _ _ _ _ := pure ([], [], true)
+  stage1Finish _ _ _ _ _ _ _ _ _ _ := pure ([], true)
+  idealKey := constIdealKey
+
+/-- Active 11-query MSKE adversary completing Stage 0 and Stage 1, issuing post-acceptance dual
+long-term `corrupt` queries and revealing the complementary Stage 1 keys on both sides, then
+challenging Stage 0 via `testStage`. -/
+private def mskeForwardSecretAttackAdv : MSKEAdversary := fun _ _ => do
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Init, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Respond, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Finish, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Init, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Respond, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Finish, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .left)
+  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .right)
+  let _ ← List.take 0 <$> ProbOracleComp.query (.revealStage, encMSKEStageQuery ⟨.left, 1⟩)
+  let _ ← List.take 0 <$> ProbOracleComp.query (.revealStage, encMSKEStageQuery ⟨.right, 1⟩)
+  let chall ← List.take 2 <$> ProbOracleComp.query (.testStage, encMSKEStageQuery ⟨.left, 0⟩)
+  return (chall == encSilentOption encBits (some []))
+
+private theorem isOraclePPT_mskeForwardSecretAttackAdv :
+    IsOraclePPT encBool mskeForwardSecretAttackAdv := by
+  realize_ppt [mskeForwardSecretAttackAdv]
+
+private theorem mskeAdvantage_constKeyMSKE (n : ℕ) :
+    mskeAdvantage constKeyMSKE setup23 mskeForwardSecretAttackAdv n = (10 : ℝ≥0) / 11 := by
+  have hReal : mskeRealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n = PMF.pure true := by
+    simp only [mskeRealGame, mskeGame, setup23, constKeyMSKE, mskeForwardSecretAttackAdv,
+      ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, mskeChallenger,
+      mskeFreshBool, decRole_encRole, decMSKEStageQuery.decode_enc, Prod.map]
+    simp [encSilentOption_some, encBits]
+  have hIdeal : (mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n) true =
+      (1 : ENNReal) / 11 := by
+    have hEq : mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n =
+        (constIdealKey d23).map fun k =>
+          (List.take 2 (encSilentOption encBits (some k)) ==
+            encSilentOption encBits (some [])) := by
+      simp only [mskeIdealGame, mskeGame, setup23, constKeyMSKE, mskeForwardSecretAttackAdv,
+        ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, mskeChallenger,
+        mskeFreshBool, decRole_encRole, decMSKEStageQuery.decode_enc, Prod.map]
+      simp [PMF.map, Function.comp_def]
+    rw [hEq]
+    exact constIdealKey_hit_d23
+  rw [mskeAdvantage, hReal]
+  exact advantage_pure_true_of_hit_one_eleventh _ hIdeal
+
+-- Negative falsifiability & active forward-secrecy / stage-independence witness: `constKeyMSKE`
+-- is broken with exact advantage `10 / 11 ≥ 1 / 2` despite post-acceptance dual corruption and
+-- Stage 1 key reveals, and is not `MSKESecure`.
+example (n : ℕ) :
+    mskeAdvantage constKeyMSKE setup23 mskeForwardSecretAttackAdv n = (10 : ℝ≥0) / 11 ∧
+    (1 : ℝ≥0) / 2 ≤ mskeAdvantage constKeyMSKE setup23 mskeForwardSecretAttackAdv n ∧
+    IsOraclePPT encBool mskeForwardSecretAttackAdv ∧
+    ¬ MSKESecure constKeyMSKE setup23 := by
+  refine ⟨mskeAdvantage_constKeyMSKE n,
+    by rw [mskeAdvantage_constKeyMSKE]; exact_mod_cast (by norm_num : (1 : ℝ) / 2 ≤ 10 / 11),
+    isOraclePPT_mskeForwardSecretAttackAdv, ?_⟩
+  intro hsec
+  exact not_negligible_const (c := (10 : ℝ≥0) / 11) (by norm_num)
+    ((hsec mskeForwardSecretAttackAdv isOraclePPT_mskeForwardSecretAttackAdv).congr
+      mskeAdvantage_constKeyMSKE)
 
 end CslibFrontierTests.Crypto.AKE

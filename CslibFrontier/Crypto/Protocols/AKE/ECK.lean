@@ -9,20 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AKE.ECK.Defs
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Computational.DiscreteLog
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop1
-import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop3State
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Crypto.Protocols.AKE.ECK.Lazy
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Extended Canetti–Krawczyk (eCK) authenticated key exchange security proof
@@ -876,39 +868,39 @@ theorem eckAdvantage_splitDH_le (F : DecodablePrimeOrderGroupFamily)
       let dS := ProbComp.eval (Fp.sampleExp n d)
       have s2 (f : ℕ → ℕ → ℕ → Game) :
           (dS.bind fun x => dS.bind fun y₁ => dS.bind fun y₂ => f x y₁ y₂) =
-          (dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun x => f x y₁ y₂) :=
-        (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun _ => PMF.bind_comm _ _ _))
+          (dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun x => f x y₁ y₂) := by
+        rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
       have s3 (f : ℕ → ℕ → ℕ → ℕ → Game) :
           (dS.bind fun x => dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ => f x y₁ y₂ y₃) =
           (dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ =>
-            dS.bind fun x => f x y₁ y₂ y₃) :=
-        (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun _ => s2 _))
+            dS.bind fun x => f x y₁ y₂ y₃) := by
+        rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => s2 _)
       have s4 (f : ℕ → ℕ → ℕ → ℕ → ℕ → Game) :
           (dS.bind fun x => dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ =>
             dS.bind fun y₄ => f x y₁ y₂ y₃ y₄) =
           (dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ => dS.bind fun y₄ =>
-            dS.bind fun x => f x y₁ y₂ y₃ y₄) :=
-        (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun _ => s3 _))
+            dS.bind fun x => f x y₁ y₂ y₃ y₄) := by
+        rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => s3 _)
       have s5 (f : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Game) :
           (dS.bind fun x => dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ =>
             dS.bind fun y₄ => dS.bind fun y₅ => f x y₁ y₂ y₃ y₄ y₅) =
           (dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ => dS.bind fun y₄ =>
-            dS.bind fun y₅ => dS.bind fun x => f x y₁ y₂ y₃ y₄ y₅) :=
-        (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun _ => s4 _))
+            dS.bind fun y₅ => dS.bind fun x => f x y₁ y₂ y₃ y₄ y₅) := by
+        rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => s4 _)
       have s6 (f : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Game) :
           (dS.bind fun x => dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ =>
             dS.bind fun y₄ => dS.bind fun y₅ => dS.bind fun y₆ => f x y₁ y₂ y₃ y₄ y₅ y₆) =
           (dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ => dS.bind fun y₄ =>
-            dS.bind fun y₅ => dS.bind fun y₆ => dS.bind fun x => f x y₁ y₂ y₃ y₄ y₅ y₆) :=
-        (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun _ => s5 _))
+            dS.bind fun y₅ => dS.bind fun y₆ => dS.bind fun x => f x y₁ y₂ y₃ y₄ y₅ y₆) := by
+        rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => s5 _)
       have s7 (f : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Game) :
           (dS.bind fun x => dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ =>
             dS.bind fun y₄ => dS.bind fun y₅ => dS.bind fun y₆ => dS.bind fun y₇ =>
               f x y₁ y₂ y₃ y₄ y₅ y₆ y₇) =
           (dS.bind fun y₁ => dS.bind fun y₂ => dS.bind fun y₃ => dS.bind fun y₄ =>
             dS.bind fun y₅ => dS.bind fun y₆ => dS.bind fun y₇ => dS.bind fun x =>
-              f x y₁ y₂ y₃ y₄ y₅ y₆ y₇) :=
-        (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun _ => s6 _))
+              f x y₁ y₂ y₃ y₄ y₅ y₆ y₇) := by
+        rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => s6 _)
       fin_cases slot
       · rw [s7]; exact congrArg _ (funext fun _ => s6 _)
       · exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
@@ -941,20 +933,8 @@ theorem eckAdvantage_splitDH_le (F : DecodablePrimeOrderGroupFamily)
           ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith, PMF.map,
           Function.comp_def]
         refine congrArg (PMF.bind (setup n)) (funext fun d => ?_)
-        -- Commute `e0..e5` outside `α, β`, then apply `eckSimStep_eq_lazy`.
-        have hMove (μ₁ μ₂ : PMF (ZMod (F.order d))) (dS : PMF ℕ)
-            (f : ZMod (F.order d) → ZMod (F.order d) → ℕ → Game) :
-            (μ₁.bind fun α => μ₂.bind fun β => dS.bind fun e => f α β e) =
-            (dS.bind fun e => μ₁.bind fun α => μ₂.bind fun β => f α β e) := by
-          conv_lhs => arg 2; ext α; rw [PMF.bind_comm]
-          rw [PMF.bind_comm]
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e0 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e1 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e2 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e3 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e4 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e5 => ?_)
-        refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun β => ?_))
+        pmf_hoist (ProbComp.eval (Fp.sampleExp n d))
+        peel_binds e0 e1 e2 e3 e4 e5 α β
         simpa only [PMF.map, Function.comp_def] using
           eckSimStep_eq_lazy F n d slot (F.encode d (α • F.generator d))
             (F.encode d (β • F.generator d)) e0 e1 e2 e3 e4 e5 (α * β) (adversary n [])
@@ -963,20 +943,8 @@ theorem eckAdvantage_splitDH_le (F : DecodablePrimeOrderGroupFamily)
           eval_ddhRandomExperiment, splitDHToDDH, ProbComp.eval_bind, ProbComp.eval_pure,
           ProbOracleComp.eval_run_interpret_eq_runWith, PMF.map, Function.comp_def]
         refine congrArg (PMF.bind (setup n)) (funext fun d => ?_)
-        have hMove (μ₁ μ₂ μ₃ : PMF (ZMod (F.order d))) (dS : PMF ℕ)
-            (f : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → ℕ → Game) :
-            (μ₁.bind fun α => μ₂.bind fun β => μ₃.bind fun γ => dS.bind fun e => f α β γ e) =
-            (dS.bind fun e => μ₁.bind fun α => μ₂.bind fun β => μ₃.bind fun γ => f α β γ e) := by
-          conv_lhs => arg 2; ext α; arg 2; ext β; rw [PMF.bind_comm]
-          conv_lhs => arg 2; ext α; rw [PMF.bind_comm]
-          rw [PMF.bind_comm]
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e0 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e1 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e2 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e3 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e4 => ?_)
-        rw [hMove]; refine congrArg (PMF.bind _) (funext fun e5 => ?_)
-        refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun β => ?_))
+        pmf_hoist (ProbComp.eval (Fp.sampleExp n d))
+        peel_binds e0 e1 e2 e3 e4 e5 α β
         have hLazy := eckSimLazy_presample_w F n d slot (F.encode d (α • F.generator d))
           (F.encode d (β • F.generator d)) e0 e1 e2 e3 e4 e5
           (PMF.uniformOfFintype (ZMod (F.order d))) (adversary n [])
@@ -1005,13 +973,7 @@ theorem eckAdvantage_splitDH_le (F : DecodablePrimeOrderGroupFamily)
           (if ideal then Fp.ddhRandomGame setup (splitDHToDDH F slot adversary) n
            else Fp.ddhRealGame setup (splitDHToDDH F slot adversary) n) ≤ 2 / (2 : ℝ≥0) ^ n := by
       rw [hSlotEq ideal, hDDHEq ideal]
-      refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-      refine Game.advantage_bind_le_nnreal _ _ _ fun e0 => ?_
-      refine Game.advantage_bind_le_nnreal _ _ _ fun e1 => ?_
-      refine Game.advantage_bind_le_nnreal _ _ _ fun e2 => ?_
-      refine Game.advantage_bind_le_nnreal _ _ _ fun e3 => ?_
-      refine Game.advantage_bind_le_nnreal _ _ _ fun e4 => ?_
-      refine Game.advantage_bind_le_nnreal _ _ _ fun e5 => ?_
+      peel_binds d e0 e1 e2 e3 e4 e5
       have hLHS : ((ProbComp.eval (Fp.sampleExp n d)).bind fun u =>
             (ProbComp.eval (Fp.sampleExp n d)).bind fun v =>
               let ex := eckSlotExps slot u v e0 e1 e2 e3 e4 e5
@@ -1054,17 +1016,8 @@ theorem eckAdvantage_splitDH_le (F : DecodablePrimeOrderGroupFamily)
     have h1 := hHalf true
     simp only [Bool.false_eq_true, ↓reduceIte] at h0
     simp only [↓reduceIte] at h1
-    have hT := (Game.advantage_triangle (slotGame false slot)
-      (Fp.ddhRealGame setup (splitDHToDDH F slot adversary) n) (slotGame true slot)).trans
-      (add_le_add le_rfl (Game.advantage_triangle
-        (Fp.ddhRealGame setup (splitDHToDDH F slot adversary) n)
-        (Fp.ddhRandomGame setup (splitDHToDDH F slot adversary) n) (slotGame true slot)))
-    rw [Game.advantage_comm (Fp.ddhRandomGame setup (splitDHToDDH F slot adversary) n)
-      (slotGame true slot)] at hT
-    refine hT.trans ((add_le_add h0 (add_le_add le_rfl h1)).trans (le_of_eq ?_))
-    have h22 : (2 : ℝ≥0) / 2 ^ n + 2 / 2 ^ n = 4 / 2 ^ n := by
-      rw [← add_div]; congr 1; norm_num
-    rw [← h22]; ring
+    game_trans Fp.ddhRealGame setup (splitDHToDDH F slot adversary) n,
+      Fp.ddhRandomGame setup (splitDHToDDH F slot adversary) n using [h0, le_rfl, h1]
   -- 3. Combine the 4 slot bounds via triangle inequality on `Fin 4`.
   rw [eckAdvantage, eckRealGame, eckIdealGame, ← NNReal.coe_le_coe, Game.coe_advantage,
     hPart false, hPart true, ← Finset.sum_sub_distrib, NNReal.coe_add, NNReal.coe_sum]

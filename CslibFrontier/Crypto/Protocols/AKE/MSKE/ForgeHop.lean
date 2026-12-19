@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Forge
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop3State
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.ToReal
 
 /-!
 # MSKE Hop 1 (`sampleExp` ideal key) and Hop 2 (EUF-CMA forgery elimination)

@@ -11,21 +11,12 @@ public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Defs
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Forge
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.DDH
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.AKE.MSKE.ForgeHop
-import CslibFrontier.Crypto.Protocols.AKE.MSKE.DDHPre
 import CslibFrontier.Crypto.Protocols.AKE.MSKE.DDHCouple
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Fischlin–Günther Multi-Stage Key Exchange (`MSKE`) security proof
@@ -199,22 +190,7 @@ theorem mskeAdvantage_twoStageSignedDH_le (F : PrimeOrderGroupFamily) (S : WordS
               (ProbComp.eval (F.sampleExp n d)).bind fun y =>
                 (ProbComp.eval (S.keyGen n)).bind fun kA =>
                   (ProbComp.eval (S.keyGen n)).bind fun kB => f kA kB x y) := by
-          trans ((ProbComp.eval (S.keyGen n)).bind fun kA =>
-            (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-              (ProbComp.eval (S.keyGen n)).bind fun kB =>
-                (ProbComp.eval (F.sampleExp n d)).bind fun y => f kA kB x y)
-          · exact congrArg _ (funext fun kA => PMF.bind_comm _ _ _)
-          trans ((ProbComp.eval (F.sampleExp n d)).bind fun x =>
-            (ProbComp.eval (S.keyGen n)).bind fun kA =>
-              (ProbComp.eval (S.keyGen n)).bind fun kB =>
-                (ProbComp.eval (F.sampleExp n d)).bind fun y => f kA kB x y)
-          · exact PMF.bind_comm _ _ _
-          refine congrArg _ (funext fun x => ?_)
-          trans ((ProbComp.eval (S.keyGen n)).bind fun kA =>
-            (ProbComp.eval (F.sampleExp n d)).bind fun y =>
-              (ProbComp.eval (S.keyGen n)).bind fun kB => f kA kB x y)
-          · exact congrArg _ (funext fun kA => PMF.bind_comm _ _ _)
-          exact PMF.bind_comm _ _ _
+          pmf_swap
         rw [hSwap]
         refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun y => ?_))
         cases ideal with
@@ -281,25 +257,8 @@ theorem mskeAdvantage_twoStageSignedDH_le (F : PrimeOrderGroupFamily) (S : WordS
     have hT := hDiff true
     simp only [Bool.false_eq_true, ↓reduceIte] at hF
     simp only [↓reduceIte] at hT
-    have hTri : Game.advantage (stageGame false stage) (stageGame true stage) ≤
-        Game.advantage (stageGame false stage)
-          (F.ddhRealGame setup (mskeToDDH F S stage adversary) n) +
-        (Game.advantage (F.ddhRealGame setup (mskeToDDH F S stage adversary) n)
-          (F.ddhRandomGame setup (mskeToDDH F S stage adversary) n) +
-         Game.advantage (F.ddhRandomGame setup (mskeToDDH F S stage adversary) n)
-          (stageGame true stage)) :=
-      (Game.advantage_triangle _ _ _).trans
-        (add_le_add le_rfl (Game.advantage_triangle _ _ _))
-    rw [Game.advantage_comm (F.ddhRandomGame _ _ _)] at hTri
-    calc Game.advantage (stageGame false stage) (stageGame true stage)
-        ≤ _ := hTri
-      _ ≤ 2 / (2 : ℝ≥0) ^ n +
-          (Game.advantage (F.ddhRealGame setup (mskeToDDH F S stage adversary) n)
-            (F.ddhRandomGame setup (mskeToDDH F S stage adversary) n) +
-           2 / (2 : ℝ≥0) ^ n) := add_le_add hF (add_le_add le_rfl hT)
-      _ = Game.advantage (F.ddhRealGame setup (mskeToDDH F S stage adversary) n)
-            (F.ddhRandomGame setup (mskeToDDH F S stage adversary) n) +
-          4 / (2 : ℝ≥0) ^ n := by ring
+    game_trans F.ddhRealGame setup (mskeToDDH F S stage adversary) n,
+      F.ddhRandomGame setup (mskeToDDH F S stage adversary) n using [hF, le_rfl, hT]
   have hHop3 : Game.advantage gR gI ≤
       ∑ stage : Fin 2,
         Game.advantage (F.ddhRealGame setup (mskeToDDH F S stage adversary) n)
@@ -329,58 +288,19 @@ theorem mskeAdvantage_twoStageSignedDH_le (F : PrimeOrderGroupFamily) (S : WordS
           8 / (2 : ℝ≥0) ^ n := by
           rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin]
           simp only [nsmul_eq_mul, Nat.cast_ofNat]; ring
-  -- 3. Combine all hops via triangle inequality.
+  -- 3. Combine all hops via `game_trans`.
   unfold mskeAdvantage mskeRealGame mskeIdealGame
   rw [hReal0, hIdeal0]
-  have h12 : Game.advantage
-      (simMSKEGame F S setup false false (fun _ => none) adversary n) gR ≤
-      Game.succProbability (ProbComp.eval (S.eufCmaGame
-        (mskeToEUFCMAA F S setupComp sigBound false adversary) n)) +
-      Game.succProbability (ProbComp.eval (S.eufCmaGame
-        (mskeToEUFCMAB F S setupComp sigBound false adversary) n)) :=
-    (Game.advantage_triangle _ _ _).trans (add_le_add hHop2AF hHop2BF)
-  have h34 : Game.advantage gI
-      (simMSKEGame F S setup false false
-        (fun d => some ((twoStageSignedDH F S).idealKey d)) adversary n) ≤
-      Game.succProbability (ProbComp.eval (S.eufCmaGame
-        (mskeToEUFCMAA F S setupComp sigBound true adversary) n)) +
-      Game.succProbability (ProbComp.eval (S.eufCmaGame
-        (mskeToEUFCMAB F S setupComp sigBound true adversary) n)) +
-      2 / (2 : ℝ≥0) ^ n := by
-    let gTTs := simMSKEGame F S setup true true (fun d => some (mskeSampleExpKeyLaw F n d))
-      adversary n
-    let gTFs := simMSKEGame F S setup true false (fun d => some (mskeSampleExpKeyLaw F n d))
-      adversary n
-    let gFFs := simMSKEGame F S setup false false (fun d => some (mskeSampleExpKeyLaw F n d))
-      adversary n
-    let gFFi := simMSKEGame F S setup false false
-      (fun d => some ((twoStageSignedDH F S).idealKey d)) adversary n
-    have hT1 := Game.advantage_triangle gI gTTs gFFi
-    have hT2 := Game.advantage_triangle gTTs gTFs gFFi
-    have hT3 := Game.advantage_triangle gTFs gFFs gFFi
-    have h2BT' : Game.advantage gTTs gTFs ≤ Game.succProbability (ProbComp.eval (S.eufCmaGame
-        (mskeToEUFCMAB F S setupComp sigBound true adversary) n)) := by
-      rw [Game.advantage_comm]; exact hHop2BT
-    have h2AT' : Game.advantage gTFs gFFs ≤ Game.succProbability (ProbComp.eval (S.eufCmaGame
-        (mskeToEUFCMAA F S setupComp sigBound true adversary) n)) := by
-      rw [Game.advantage_comm]; exact hHop2AT
-    have h1F' : Game.advantage gFFs gFFi ≤ 1 / (2 : ℝ≥0) ^ n := by
-      rw [Game.advantage_comm]; exact hHop1F
-    have hComb : Game.advantage gI gFFi ≤
-        1 / (2 : ℝ≥0) ^ n +
-        (Game.succProbability (ProbComp.eval (S.eufCmaGame
-          (mskeToEUFCMAB F S setupComp sigBound true adversary) n)) +
-         (Game.succProbability (ProbComp.eval (S.eufCmaGame
-          (mskeToEUFCMAA F S setupComp sigBound true adversary) n)) +
-          1 / (2 : ℝ≥0) ^ n)) :=
-      hT1.trans (add_le_add hHop1T (hT2.trans (add_le_add h2BT'
-        (hT3.trans (add_le_add h2AT' h1F')))))
-    calc Game.advantage gI gFFi ≤ _ := hComb
-      _ = _ := by ring
-  have hAll := (Game.advantage_triangle _ gR _).trans
-    (add_le_add h12 ((Game.advantage_triangle gR gI _).trans (add_le_add hHop3 h34)))
-  calc _ ≤ _ := hAll
-    _ = _ := by ring
+  let gFFn := simMSKEGame F S setup false false (fun _ => none) adversary n
+  let gTFn := simMSKEGame F S setup true false (fun _ => none) adversary n
+  let gTTs := simMSKEGame F S setup true true (fun d => some (mskeSampleExpKeyLaw F n d))
+    adversary n
+  let gTFs := simMSKEGame F S setup true false (fun d => some (mskeSampleExpKeyLaw F n d))
+    adversary n
+  let gFFs := simMSKEGame F S setup false false (fun d => some (mskeSampleExpKeyLaw F n d))
+    adversary n
+  game_trans gTFn, gR, gI, gTTs, gTFs, gFFs using
+    [hHop2AF, hHop2BF, hHop3, hHop1T, hHop2BT, hHop2AT, hHop1F]
 
 /-- **Asymptotic active 2-stage MSKE security of `twoStageSignedDH`**: if `setupComp` is PPT,
 `F` satisfies `DDH` under `setupComp`, and `S` is `EUFCMA`-secure, then `twoStageSignedDH F S` is

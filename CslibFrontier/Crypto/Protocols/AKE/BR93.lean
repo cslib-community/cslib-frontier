@@ -10,20 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Defs
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Forge
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.DDH
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop3Couple
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
@@ -1027,28 +1017,8 @@ theorem br93Advantage_signedDH_le (F : PrimeOrderGroupFamily) (S : WordSignature
       Game.advantage g0 g1 + Game.advantage g1 g2 + Game.advantage g2 g3 +
       Game.advantage g3 g4 + Game.advantage g4 g5 + Game.advantage g5 g6 +
       Game.advantage g6 g7 := by
-    calc Game.advantage g0 g7
-      _ ≤ Game.advantage g0 g1 + Game.advantage g1 g7 := Game.advantage_triangle g0 g1 g7
-      _ ≤ Game.advantage g0 g1 + (Game.advantage g1 g2 + Game.advantage g2 g7) :=
-          add_le_add le_rfl (Game.advantage_triangle g1 g2 g7)
-      _ ≤ Game.advantage g0 g1 + (Game.advantage g1 g2 +
-            (Game.advantage g2 g3 + Game.advantage g3 g7)) :=
-          add_le_add le_rfl (add_le_add le_rfl (Game.advantage_triangle g2 g3 g7))
-      _ ≤ Game.advantage g0 g1 + (Game.advantage g1 g2 +
-            (Game.advantage g2 g3 + (Game.advantage g3 g4 + Game.advantage g4 g7))) :=
-          add_le_add le_rfl (add_le_add le_rfl (add_le_add le_rfl
-            (Game.advantage_triangle g3 g4 g7)))
-      _ ≤ Game.advantage g0 g1 + (Game.advantage g1 g2 +
-            (Game.advantage g2 g3 + (Game.advantage g3 g4 +
-              (Game.advantage g4 g5 + Game.advantage g5 g7)))) :=
-          add_le_add le_rfl (add_le_add le_rfl (add_le_add le_rfl (add_le_add le_rfl
-            (Game.advantage_triangle g4 g5 g7))))
-      _ ≤ Game.advantage g0 g1 + (Game.advantage g1 g2 +
-            (Game.advantage g2 g3 + (Game.advantage g3 g4 +
-              (Game.advantage g4 g5 + (Game.advantage g5 g6 + Game.advantage g6 g7))))) :=
-          add_le_add le_rfl (add_le_add le_rfl (add_le_add le_rfl (add_le_add le_rfl
-            (add_le_add le_rfl (Game.advantage_triangle g5 g6 g7)))))
-      _ = _ := by simp only [add_assoc]
+    game_trans g1, g2, g3, g4, g5, g6 using [le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl,
+      le_rfl]
   refine hTri.trans ?_
   have hSum := add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add h01 h12)
     h23) h34) h45) h56) h67

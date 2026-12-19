@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -61,8 +59,7 @@ structure MSKEDDHSimCtx (F : PrimeOrderGroupFamily) where
   /-- Encoded DDH challenge element `w`. -/
   wWord : List Bool
 
-/-- Framing encoding of `MSKEDDHSimCtx F`. -/
-enc_structure encMSKEDDHSimCtx (F : PrimeOrderGroupFamily) : MSKEDDHSimCtx F where
+private enc_structure encMSKEDDHSimCtx (F : PrimeOrderGroupFamily) : MSKEDDHSimCtx F where
   n : encUnary, d : F.encDesc, stage : encFin2, pkA : encBits, skA : encBits,
   pkB : encBits, skB : encBits, uWord : encBits, vWord : encBits, wWord : encBits
 
@@ -75,8 +72,7 @@ structure MSKEDDHSimState where
   aborted : Bool := false
   deriving DecidableEq, Repr
 
-/-- Framing encoding of `MSKEDDHSimState`. -/
-enc_structure encMSKEDDHSimState : MSKEDDHSimState where
+private enc_structure encMSKEDDHSimState : MSKEDDHSimState where
   st : encMSKEState, aborted : encBool
 
 /-- Stage-0 sub-handler for `mskeDDHHandler` (`getParams`, `sendStage0Init`,

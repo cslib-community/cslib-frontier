@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop3State
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
 
 /-!
 # BR93 Hop 3 relational DDH coupling

@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Defs
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Forge
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.DDH
-import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop1
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Presampling and invariants for the MSKE DDH hop

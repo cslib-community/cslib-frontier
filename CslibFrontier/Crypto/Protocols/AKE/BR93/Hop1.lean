@@ -8,22 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
 
 /-!
 # BR93 hybrid scaffolding and Hop 1 (`Corrupt`-before-`Test` elimination)
 
-Provides the parameterized BR93 hybrid challenger `simBR93Challenger`, reusable `runWith`
-coupling lemmas, Hop 1 (`br93Advantage_signedDH_eq_sim`), and the exact-vs-`sampleExp` ideal key
-bound (`advantage_simBR93Game_idealExact_idealSampleExp_le`) used by the EUF-CMA and DDH hops of
+Provides the parameterized BR93 hybrid challenger `simBR93Challenger`, Hop 1
+(`br93Advantage_signedDH_eq_sim`), and the exact-vs-`sampleExp` ideal key bound
+(`advantage_simBR93Game_idealExact_idealSampleExp_le`) used by the EUF-CMA and DDH hops of
 `CslibFrontier.Crypto.Protocols.AKE.BR93`.
 -/
 
@@ -34,76 +28,7 @@ namespace Cslib.Crypto.Protocols.AKE
 open Cslib Cslib.Crypto Cslib.Crypto.AKE Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-- Encoding length of appending a single element to a list. -/
-theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool) (l : List α)
-    (x : α) :
-    (encList enc (l ++ [x])).length = (encList enc l).length + 2 * (enc x).length + 1 := by
-  simp only [length_encList, List.map_append, List.map_singleton, List.sum_append,
-    List.sum_singleton]; omega
-
-/-- `encRole` encodes every party role in exactly 1 bit. -/
-theorem length_encRole (r : Role) : (encRole r).length = 1 := by
-  cases r <;> rfl
-
-/-- `encFinEnum Phase` encodes every session phase in at most 4 bits. -/
-theorem length_encPhase_le (p : Phase) : (encFinEnum Phase p).length ≤ 4 := by
-  cases p <;> decide
-
 /-! ### Stateful oracle helpers and Hop 1 (`Corrupt`-before-`Test` elimination) -/
-
-/-- Two stateful handlers that agree on an invariant induce identical `runWith` distributions. -/
-theorem runWith_eq_of_inv {Query α State : Type} {spec : Query → Type}
-    (h₁ h₂ : (q : Query) → StateT State PMF (spec q)) (inv : State → Prop)
-    (hpres : ∀ q s, inv s → ∀ a s', (a, s') ∈ (h₁ q s).support → inv s')
-    (heq : ∀ q s, inv s → h₁ q s = h₂ q s)
-    (prog : ProbOracleComp spec α) (s : State) (hs : inv s) :
-    ProbOracleComp.runWith h₁ prog s = ProbOracleComp.runWith h₂ prog s := by
-  have hid₁ : (fun x : α × State => (x.1, id x.2)) = id := funext fun ⟨_, _⟩ => rfl
-  have h := ProbOracleComp.runWith_map_state_of_invariant h₁ h₂ id inv hpres
-    (fun q s hs => by
-      have hid₂ : (fun x : spec q × State => (x.1, id x.2)) = id := funext fun ⟨_, _⟩ => rfl
-      rw [hid₂, PMF.map_id]
-      exact heq q s hs) prog s hs
-  rw [hid₁, PMF.map_id] at h
-  exact h
-
-/-- Presampling a one-shot draw outside `ProbOracleComp.runWith` once a monotone `done` predicate
-is triggered yields the same distribution. -/
-theorem runWith_presample_once {Query α State R : Type} {spec : Query → Type}
-    (h : PMF R → (q : Query) → StateT State PMF (spec q)) (dR : PMF R) (done : State → Prop)
-    (hdone_eq : ∀ d₁ d₂ q s, done s → h d₁ q s = h d₂ q s)
-    (hdone_pres : ∀ d q s, done s → ∀ a s', (a, s') ∈ (h d q s).support → done s')
-    (hstep : ∀ q s, ¬ done s →
-      ((∀ d₁ d₂, h d₁ q s = h d₂ q s) ∧ ∀ a s', (a, s') ∈ (h dR q s).support → ¬ done s') ∨
-      (h dR q s = dR.bind (fun r => h (PMF.pure r) q s) ∧
-        ∀ r a s', (a, s') ∈ (h (PMF.pure r) q s).support → done s'))
-    (prog : ProbOracleComp spec α) (s : State) (hs : ¬ done s) :
-    ProbOracleComp.runWith (h dR) prog s =
-      dR.bind fun r => ProbOracleComp.runWith (h (PMF.pure r)) prog s := by
-  induction prog using OracleComp.induction generalizing s with
-  | pure a => simp only [ProbOracleComp.runWith_pure, PMF.bind_const]
-  | query_bind q cont ih =>
-    cases q with
-    | inl k =>
-      simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_eq_run_interpret]
-      simp only [interp_norm, pmf_norm]
-      simp only [← ProbOracleComp.runWith_eq_run_interpret]
-      rw [PMF.bind_comm]
-      exact congrArg (PMF.bind _) (funext fun r => ih r s hs)
-    | inr req =>
-      simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_eq_run_interpret]
-      simp only [interp_norm, pmf_norm]
-      simp only [← ProbOracleComp.runWith_eq_run_interpret]
-      dsimp only [StateT.run]
-      rcases hstep req s hs with ⟨heq, hnot⟩ | ⟨hbind, hdone⟩
-      · simp_rw [heq (PMF.pure _) dR]
-        rw [PMF.bind_comm]
-        exact PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ hm => ih a s' (hnot a s' hm)
-      · rw [hbind, PMF.bind_bind]
-        refine congrArg dR.bind (funext fun x =>
-          PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ hm => ?_)
-        exact runWith_eq_of_inv (h dR) (h (PMF.pure x)) done (hdone_pres dR)
-          (hdone_eq dR (PMF.pure x)) (cont a) s' (hdone x a s' hm)
 
 private theorem map_fst_true_eq_add_bad {S : Type} (μ : PMF (Bool × S)) (bad : S → Bool) :
     (μ.map Prod.fst) true =
@@ -125,9 +50,7 @@ private theorem advantage_map_fst_eq_mask_bad {S : Type} (μ₁ μ₂ : PMF (Boo
     ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), hbad]
   ring_nf
 
-/-- If `bad` never holds on a reachable invariant, masking output by `!bad` is unchanged and
-`bad` occurs with probability zero. -/
-theorem runWith_map_bad_eq_pure_false {Query State : Type} {spec : Query → Type}
+private theorem runWith_map_bad_eq_pure_false {Query State : Type} {spec : Query → Type}
     (h : (q : Query) → StateT State PMF (spec q)) (inv : State → Prop) (bad : State → Bool)
     (hinv_false : ∀ s, inv s → bad s = false)
     (hinv_pres : ∀ q s, inv s → ∀ a s', (a, s') ∈ (h q s).support → inv s')
@@ -137,8 +60,7 @@ theorem runWith_map_bad_eq_pure_false {Query State : Type} {spec : Query → Typ
   refine PMF.bind_congr_on_support _ _ _ fun ⟨b, s'⟩ hm => ?_
   simp [hinv_false s' (ProbOracleComp.runWith_invariant h inv hinv_pres prog s hs b s' hm)]
 
-/-- Two handlers agreeing whenever `bad = false` induce the same `!bad`-masked output law. -/
-theorem runWith_map_not_bad_eq {Query State : Type} {spec : Query → Type}
+private theorem runWith_map_not_bad_eq {Query State : Type} {spec : Query → Type}
     (h₁ h₂ : (q : Query) → StateT State PMF (spec q)) (bad : State → Bool)
     (hpres₁ : ∀ q s, bad s = true → ∀ a s', (a, s') ∈ (h₁ q s).support → bad s' = true)
     (hpres₂ : ∀ q s, bad s = true → ∀ a s', (a, s') ∈ (h₂ q s).support → bad s' = true)
@@ -615,9 +537,7 @@ theorem advantage_simBR93Game_idealExact_idealSampleExp_le
       (simBR93Game F S setup rejA rejB (fun d => some (sampleExpKeyLaw F n d)) adversary n) ≤
       1 / 2 ^ n := by
   simp only [simBR93Game]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    Game.advantage_bind_le_nnreal _ _ _ fun keysA =>
-      Game.advantage_bind_le_nnreal _ _ _ fun keysB => ?_
+  peel_binds d keysA keysB
   let hParam (dC : PMF (ZMod (F.order d))) :
       BR93Op × List Bool → StateT BR93State PMF (List Bool) :=
     simBR93Challenger F S n d keysA.1 keysA.2 keysB.1 keysB.2 false rejA rejB

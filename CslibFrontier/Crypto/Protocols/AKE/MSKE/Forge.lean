@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop1
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -49,8 +45,7 @@ structure MSKEForgeCtx (F : PrimeOrderGroupFamily) where
   /-- Honest peer's secret signing key. -/
   skOther : List Bool
 
-/-- Framing encoding of `MSKEForgeCtx F`. -/
-enc_structure encMSKEForgeCtx (F : PrimeOrderGroupFamily) : MSKEForgeCtx F where
+private enc_structure encMSKEForgeCtx (F : PrimeOrderGroupFamily) : MSKEForgeCtx F where
   n : encUnary, d : F.encDesc, pkSelf : encBits, pkOther : encBits, skOther : encBits
 
 /-- State carried by `mskeForgeHandler`. -/
@@ -68,8 +63,7 @@ structure MSKEForgeState where
   aborted : Bool := false
   deriving DecidableEq, Repr
 
-/-- Framing encoding of `MSKEForgeState`. -/
-enc_structure encMSKEForgeState : MSKEForgeState where
+private enc_structure encMSKEForgeState : MSKEForgeState where
   st : encMSKEState, forged : encBool, forgeMsg : encBits, forgeSig : encBits, aborted : encBool
 
 /-- Stage-0 sub-handler of `mskeForgeHandler` (`getParams`, `sendStage0Init`, `sendStage0Respond`,
@@ -894,9 +888,7 @@ private theorem mskeForge_preserve_stage1 {F : PrimeOrderGroupFamily} {S : WordS
           obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
           exact ⟨hSame, Nat.le_add_right _ _⟩
 
-/-- Unified `mskeToEUFCMA` is uniform strict oracle-PPT whenever `setupComp`, `sigBound`, and
-`adversary` are. -/
-theorem isOraclePPT_mskeToEUFCMA (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
+private theorem isOraclePPT_mskeToEUFCMA (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (setupComp : ℕ → ProbComp F.Desc) (sigBound : ℕ → ℕ → ℕ) (forBob ideal : Bool)
     (adversary : MSKEAdversary)
     (hsetup : IsPPTOn encUnary F.encDesc setupComp)
@@ -1351,9 +1343,9 @@ theorem advantage_simMSKEGame_idealKey_le (F : PrimeOrderGroupFamily) (S : WordS
         (fun d => some (mskeSampleExpKeyLaw F n d)) adversary n) ≤
       1 / (2 : ℝ≥0) ^ n := by
   simp only [simMSKEGame]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (S.keyGen n)) _ _ fun ⟨pkA, skA⟩ => ?_
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (S.keyGen n)) _ _ fun ⟨pkB, skB⟩ => ?_
+  peel_binds d keysA keysB
+  rcases keysA with ⟨pkA, skA⟩
+  rcases keysB with ⟨pkB, skB⟩
   let hParam (dC : PMF (ZMod (F.order d))) :=
     simMSKEChallenger F S n d pkA skA pkB skB rejectForgeA rejectForgeB
       (some (dC.map fun c => F.encode d (c • F.generator d)))

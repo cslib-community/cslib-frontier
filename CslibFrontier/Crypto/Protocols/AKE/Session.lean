@@ -46,9 +46,8 @@ documented `structure`s with explicit framing encodings via `enc_structure` and 
   `Cslib.Crypto.Protocols.AKE.HasPartner`: matching conversations, symmetric partnering, and
   session-ID equivalence.
 * `Cslib.Crypto.Protocols.AKE.Corrupt`, `Cslib.Crypto.Protocols.AKE.Reveal`,
-  `Cslib.Crypto.Protocols.AKE.EphemeralReveal`, `Cslib.Crypto.Protocols.AKE.Send`,
-  `Cslib.Crypto.Protocols.AKE.Test`, `Cslib.Crypto.Protocols.AKE.CompromiseRecord`:
-  structured adversary query and compromise records with step timestamps.
+  `Cslib.Crypto.Protocols.AKE.EphemeralReveal`, `Cslib.Crypto.Protocols.AKE.CompromiseRecord`:
+  structured adversary compromise records with step timestamps.
 * `Cslib.Crypto.Protocols.AKE.BR93Fresh`, `Cslib.Crypto.Protocols.AKE.ForwardSecretFresh`:
   generic timeless and forward-secret session freshness predicates.
 * `Cslib.Crypto.Protocols.AKE.KeyConfirmed`: explicit key confirmation between partnered sessions.
@@ -149,6 +148,14 @@ theorem flipRole_injective : Function.Injective flipRole := by
 /-- `decRole` inverts `encRole`. -/
 @[simp, scoped grind =] theorem decRole_encRole (r : Role) : decRole.decode (encRole r) = r :=
   decRole.decode_enc r
+
+/-- `encRole` encodes every party role in exactly 1 bit. -/
+@[simp, scoped grind =] theorem length_encRole (r : Role) : (encRole r).length = 1 := by
+  cases r <;> rfl
+
+/-- `encFinEnum Phase` encodes every session phase in at most 4 bits. -/
+theorem length_encPhase_le (p : Phase) : (encFinEnum Phase p).length ≤ 4 := by
+  cases p <;> decide
 
 /-! ### Session handles, transcripts, session IDs, and session states -/
 
@@ -489,26 +496,6 @@ structure EphemeralReveal (Party : Type) where
   /-- Handle of the session whose ephemeral secret state was revealed. -/
   target : SessionHandle Party
   /-- Monotone query step index at which the ephemeral reveal occurred. -/
-  step : ℕ := 0
-  deriving DecidableEq, Repr
-
-/-- Record of an active network `Send` query delivering `message` to `target` at step `step`. -/
-@[ext]
-structure Send (Party Msg : Type) where
-  /-- Handle of the session receiving the message. -/
-  target : SessionHandle Party
-  /-- Delivered protocol message payload. -/
-  message : Msg
-  /-- Monotone query step index at which the delivery occurred. -/
-  step : ℕ := 0
-  deriving DecidableEq, Repr
-
-/-- Record of a `Test` challenge query issued against session `target` at step `step`. -/
-@[ext]
-structure Test (Party : Type) where
-  /-- Handle of the challenged session. -/
-  target : SessionHandle Party
-  /-- Monotone query step index at which the challenge occurred. -/
   step : ℕ := 0
   deriving DecidableEq, Repr
 

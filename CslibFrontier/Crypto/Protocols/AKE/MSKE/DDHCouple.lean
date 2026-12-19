@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Defs
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.DDH
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.DDHPre
-import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop3State
+import CslibFrontier.Crypto.Protocols.AKE.Coupling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Relational DDH coupling for `twoStageSignedDH`
