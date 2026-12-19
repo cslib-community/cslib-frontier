@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Reductions
-public import CslibFrontier.Crypto.Computational.Encryption.Init
 public import CslibFrontier.Crypto.Game.HiddenBit
 public import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.Encryption.Init
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -24,30 +24,57 @@ import CslibFrontier.Tactic.PMFSwap
 /-!
 # Authenticated Encryption Implies Chosen-Ciphertext Security (Boneh–Shoup Theorem 9.1)
 
-Proves `AE ⇒ CCA` and `1AE ⇒ 1CCA` with quantitative bounds (9.3') and (9.4') (dyadic-index
-variants of equations (9.3) and (9.4)) in the decryption-query budget `Qd` ([BonehShoup2023],
-§9.2.3, Theorem 9.1, pp. 363–365). Every intermediate step is proved once for an arbitrary
-encryption-admission policy `allow : List (List Bool) → Bool` and instantiated at `fun _ => true`
-(multi-query) and `List.isEmpty` (one-time).
+This module proves that authenticated encryption implies adaptive chosen-ciphertext security, in
+both the multi-query (`AE ⇒ CCA`) and one-time (`1AE ⇒ 1CCA`) settings, together with the
+quantitative bounds (9.3') and (9.4') (dyadic-index variants of equations (9.3) and (9.4)) in the
+decryption-query budget `Qd` ([BonehShoup2023], Section 9.2.3, Theorem 9.1, printed pp. 363–365).
 
 ## Main results
 
-* `advantage_ccaGame_le_sum`, `advantage_ccaOneTimeGame_le_sum`,
-  `advantage_ccaGame_ccaRejectGame_le_sum`, `sum_succProbability_ccaToCIAtIndexAdversary_le`:
-  decryption-rejection hop, dyadic averaging bound, and sum-form quantitative bounds.
-* `eval_ciGame_ccaToCIAdversary`, `eval_ciGame_ccaToCIHiddenBitAdversary`,
-  `eval_ciOneTimeGame_ccaToCIAdversary`, `eval_ciOneTimeGame_ccaToCIHiddenBitAdversary`:
-  uniform-mixture characterizations of the CI reductions.
-* `advantage_ccaGame_le`, `advantage_ccaGame_le_two_mul`, `guessingAdvantage_guessBit_ccaGame_le`,
-  `guessingAdvantage_guessBit_ccaGame_le_two_mul`, and their `OneTime` counterparts: quantitative
-  bounds (9.3') and (9.4').
-* `AuthenticatedEncryption.indcca`, `OneTimeAuthenticatedEncryption.oneTimeINDCCA`: asymptotic
-  `AE ⇒ CCA` and `1AE ⇒ 1CCA` security.
+* `Cslib.Crypto.SymmetricCipher.advantage_ccaGame_le_sum`,
+  `Cslib.Crypto.SymmetricCipher.advantage_ccaOneTimeGame_le_sum`: sum-over-indices quantitative
+  `AE ⇒ CCA` and `1AE ⇒ 1CCA` bounds without `dyadicSize` overhead.
+* `Cslib.Crypto.SymmetricCipher.advantage_ccaGame_ccaRejectGame_le_sum`,
+  `Cslib.Crypto.SymmetricCipher.sum_succProbability_ccaToCIAtIndexAdversary_le`: the
+  decryption-rejection difference-lemma hop and its dyadic averaging bound.
+* `Cslib.Crypto.SymmetricCipher.eval_ciGame_ccaToCIAdversary`,
+  `Cslib.Crypto.SymmetricCipher.eval_ciGame_ccaToCIHiddenBitAdversary`,
+  `Cslib.Crypto.SymmetricCipher.eval_ciOneTimeGame_ccaToCIAdversary`,
+  `Cslib.Crypto.SymmetricCipher.eval_ciOneTimeGame_ccaToCIHiddenBitAdversary`: uniform-mixture
+  characterizations of `ccaToCIAdversary` and `ccaToCIHiddenBitAdversary`.
+* `Cslib.Crypto.SymmetricCipher.advantage_ccaGame_le`,
+  `Cslib.Crypto.SymmetricCipher.advantage_ccaGame_le_two_mul`,
+  `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaGame_le`,
+  `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul`,
+  `Cslib.Crypto.SymmetricCipher.advantage_ccaOneTimeGame_le`,
+  `Cslib.Crypto.SymmetricCipher.advantage_ccaOneTimeGame_le_two_mul`,
+  `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaOneTimeGame_le`,
+  `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul`: quantitative
+  bounds (9.3') and (9.4') for multi-query and one-time CCA security.
+* `Cslib.Crypto.SymmetricCipher.AuthenticatedEncryption.indcca`,
+  `Cslib.Crypto.SymmetricCipher.OneTimeAuthenticatedEncryption.oneTimeINDCCA`: asymptotic
+  `AE ⇒ CCA` and `1AE ⇒ 1CCA` security ([BonehShoup2023], Theorem 9.1).
+
+## Implementation notes
+
+* **Unified policy-generic proof**: every intermediate step—the sticky-bad-flag game hop
+  (`identicalUntilBad_ccaBadStepOn`), the planted decryption-query union bound
+  (`bad_ccaBadStepOn_le_sum_planted`), the planted-handler simulation
+  (`eval_ciGameOn_ccaToCIAtIndexAdversary_key`), the quantitative bounds, and the asymptotic
+  reduction (`indccaOn`)—is proved once for an arbitrary encryption-admission policy
+  `allow : List (List Bool) → Bool` and instantiated at `fun _ => true` (multi-query) and
+  `List.isEmpty` (one-time).
+* **Dyadic index factor**: because `ccaToCIAdversary` draws its index uniformly via
+  `sampleDyadicIndex (Qd n - 1)` from fair coins, the CI term carries `dyadicSize (Qd n - 1)`
+  (`2` when `Qd n ≤ 1`, and at most `2 * Qd n` when `Qd n ≥ 1`).
+  `guessingAdvantage_guessBit_ccaGame_le_two_mul` and
+  `guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul` split on `Qd n = 0` to recover the
+  `2 * Qd n` bound uniformly across all `Qd n : ℕ`.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], §9.2.3, Theorem 9.1 (pp. 363–365).
+  Version 0.6][BonehShoup2023], Chapter 9, Section 9.2.3, Theorem 9.1 (pp. 363–365).
 -/
 
 public section
@@ -57,9 +84,8 @@ namespace Cslib.Crypto.SymmetricCipher
 open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-attribute [enc_simps]
+attribute [local enc_simps]
   ciOneTimeGame_eq_on ccaOneTimeGame_eq_on ccaOneTimeRejectGame_eq_on
-  oneTimeCIEncryptionOracle_eq_on encSilentOption_none encSilentOption_some
 
 /-! ### Policy-Generic Difference-Lemma Hop and Planted-Query Bound -/
 
@@ -72,13 +98,9 @@ private structure CCABadState where
 private def CCABadState.badLens : StateLens CCABadState Bool :=
   ⟨(·.bad), fun s b => { s with bad := b }, fun _ _ => rfl, fun _ => rfl, fun _ _ _ => rfl⟩
 
-@[local simp, local grind =]
+@[local simp]
 private theorem CCABadState.badLens_get (s : CCABadState) :
     CCABadState.badLens.get s = s.bad := rfl
-
-@[local simp, local grind =]
-private theorem CCABadState.badLens_set (s : CCABadState) (b : Bool) :
-    CCABadState.badLens.set s b = { s with bad := b } := rfl
 
 /-- Halving a two-sided advantage bound via
 `Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit`. -/
@@ -147,7 +169,7 @@ private theorem identicalUntilBad_ccaBadStepOn (n : ℕ) (k : List Bool) (bit : 
   split_ifs
   · rfl
   · cases hdec : E.decrypt n k request.2
-    · simp [enc_simps]
+    · simp
     · have hne : s' ≠ ⟨st.queried, true⟩ := fun h => by
         subst h
         simp at hs'
@@ -503,7 +525,6 @@ theorem advantage_ccaGame_ccaRejectGame_le_sum
 
 /-- `ccaToCIAdversary` in `ciGame` averages `ccaToCIAtIndexAdversary` over
 `Fin (dyadicSize (Qd n - 1))`. -/
-@[scoped grind =, enc_simps]
 theorem eval_ciGame_ccaToCIAdversary (bit : Bool) (adversary : CCAAdversary) (n : ℕ) :
     ProbComp.eval (E.ciGame (ccaToCIAdversary ctBound Qd bit adversary) n) =
       (PMF.uniformOfFintype (Fin (dyadicSize (Qd n - 1)))).bind fun i =>
@@ -526,7 +547,6 @@ theorem sum_succProbability_ccaToCIAtIndexAdversary_le
       n bit
 
 /-- `ccaToCIHiddenBitAdversary` in `ciGame` averages `ccaToCIAdversary` over `bit : Bool`. -/
-@[scoped grind =, enc_simps]
 theorem eval_ciGame_ccaToCIHiddenBitAdversary (adversary : CCAAdversary) (n : ℕ) :
     ProbComp.eval (E.ciGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n) =
       (PMF.uniformOfFintype Bool).bind fun bit =>
@@ -536,7 +556,6 @@ theorem eval_ciGame_ccaToCIHiddenBitAdversary (adversary : CCAAdversary) (n : �
 
 /-- `ccaToCIAdversary` in `ciOneTimeGame` averages `ccaToCIAtIndexAdversary` over
 `Fin (dyadicSize (Qd n - 1))`. -/
-@[scoped grind =, enc_simps]
 theorem eval_ciOneTimeGame_ccaToCIAdversary (bit : Bool) (adversary : CCAAdversary) (n : ℕ) :
     ProbComp.eval (E.ciOneTimeGame (ccaToCIAdversary ctBound Qd bit adversary) n) =
       (PMF.uniformOfFintype (Fin (dyadicSize (Qd n - 1)))).bind fun i =>
@@ -546,7 +565,6 @@ theorem eval_ciOneTimeGame_ccaToCIAdversary (bit : Bool) (adversary : CCAAdversa
     E.eval_ciGameOn_ccaToCIAdversary List.isEmpty ctBound Qd adversary n bit
 
 /-- `ccaToCIHiddenBitAdversary` in `ciOneTimeGame` averages `ccaToCIAdversary` over `bit`. -/
-@[scoped grind =, enc_simps]
 theorem eval_ciOneTimeGame_ccaToCIHiddenBitAdversary (adversary : CCAAdversary) (n : ℕ) :
     ProbComp.eval (E.ciOneTimeGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n) =
       (PMF.uniformOfFintype Bool).bind fun bit =>

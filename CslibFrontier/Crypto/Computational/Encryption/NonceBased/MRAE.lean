@@ -53,9 +53,7 @@ namespace Cslib.Crypto.NonceCipher
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-attribute [enc_simps]
-  eval_aeRealExperiment eval_aeIdealExperiment aeadTwoChannelCodec_functionOracle_inl
-  aeadTwoChannelCodec_functionOracle_inr
+attribute [local enc_simps] eval_aeRealExperiment eval_aeIdealExperiment
 
 /-! ### Typed real and ideal MRAE experiments -/
 
@@ -148,7 +146,7 @@ noncomputable def mraeIdealExperiment [DecidableEq M] [DecidableEq D] [Decidable
   return (st.ok && guess)
 
 /-- Output distribution of `NonceCipher.mraeRealExperiment` via `ProbOracleComp.runWith`. -/
-@[scoped grind =, enc_simps]
+@[enc_simps]
 theorem eval_mraeRealExperiment [DecidableEq M] [DecidableEq C] [DecidableEq D] [DecidableEq N]
     (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
     (validMsg : M → Bool) (validNonce : N → Bool)
@@ -163,7 +161,7 @@ theorem eval_mraeRealExperiment [DecidableEq M] [DecidableEq C] [DecidableEq D] 
   simp only [mraeRealExperiment, runWith_norm, pmf_norm, PMF.map]
 
 /-- Output distribution of `NonceCipher.mraeIdealExperiment` via `ProbOracleComp.runWith`. -/
-@[scoped grind =, enc_simps]
+@[enc_simps]
 theorem eval_mraeIdealExperiment [DecidableEq M] [DecidableEq D] [DecidableEq N]
     (sampleCt : M → ProbComp C) (validMsg : M → Bool) (validNonce : N → Bool)
     (adversary : ProbOracleComp
@@ -194,8 +192,13 @@ noncomputable def mraeIdealGame (ctLen : ℕ → ℕ) (validMsg validNonce : Lis
   mraeIdealExperiment (D := List Bool) (fun msg => BitString.sampleList (ctLen msg.length))
     validMsg validNonce (aeadTwoChannelCodec.adapt adversary)
 
-/-- Real-or-random misuse-resistant authenticated encryption (`MRAE`, Rogaway and Shrimpton,
-EUROCRYPT 2006) under fixed canonical codec `aeadTwoChannelCodec`. -/
+/-- Real-or-random misuse-resistant authenticated encryption (`MRAE`) for a family of word-level
+nonce-based ciphers with associated data and ciphertext-length schedule `ctLen`. This uniform
+strict oracle-PPT totalization with fixed canonical word codec `aeadTwoChannelCodec` is novel to
+this library (modeled on the deterministic / misuse-resistant AE definition of Rogaway and
+Shrimpton, EUROCRYPT 2006; primary-source section/page locators have not been verified against
+the published PDF). It implies nonce-respecting `AE`, `INDCPAAD`, `INTCTXT`, `CiphertextIntegrity`,
+and `AEAD`. -/
 @[expose]
 def MRAE (E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ℕ → ProbComp (List Bool))
@@ -292,76 +295,6 @@ local notation "WordDecQ" => DecQuery (List Bool) (List Bool) (List Bool)
 local notation "WordNonceCipher" =>
   NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
 
-private theorem decodeEncQuery_proj {word : List Bool} {q : WordEncQ}
-    (h : decodeEncQuery word = some q) :
-    q.msg = undelimit word ∧ q.nonce.length ≤ word.length := by
-  have hw : delimit q.msg ++ delimit q.ad ++ q.nonce = word := by
-    simpa [encEncQuery_apply, encBits_apply] using (decodeEncQuery_eq_some_iff word q).mp h
-  refine ⟨by rw [← hw, List.append_assoc, undelimit_delimit_append], ?_⟩
-  rw [← hw]
-  simp
-  omega
-
-private theorem decodeDecQuery_ct_eq {word : List Bool} {q : WordDecQ}
-    (h : decodeDecQuery word = some q) : q.ct = undelimit word := by
-  have hw : delimit q.ct ++ delimit q.ad ++ q.nonce = word := by
-    simpa [encForgery_apply, encBits_apply] using (decodeDecQuery_eq_some_iff word q).mp h
-  rw [← hw, List.append_assoc, undelimit_delimit_append]
-
-private theorem aeToMRAEHandler_bound {ctLen decBound : ℕ → ℕ → ℕ} (caller : ℕ × List Bool)
-    (ch : Bool) (word : List Bool) (ok : Bool) (seen : List (List Bool))
-    (result : List Bool × Bool × List (List Bool))
-    (hresult : result ∈
-      (aeToMRAEHandler (ctLen caller.1) (decBound caller.1) (ch, word) (ok, seen)).supportWith
-        (fun _ => Set.univ)) :
-    True ∧ result.1.length ≤
-        ctLen caller.1 (undelimit word).length + decBound caller.1 (undelimit word).length +
-          2 * word.length + 4 ∧
-      (encProd encBool (encList encBits) result.2).length ≤
-        (encProd encBool (encList encBits) (ok, seen)).length +
-          (ctLen caller.1 (undelimit word).length + decBound caller.1 (undelimit word).length +
-            2 * word.length + 4) := by
-  unfold aeToMRAEHandler at hresult
-  cases ch
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hresult
-    cases hdec : decodeEncQuery word with
-    | none =>
-      supp_cases hresult [hdec]
-      exact ⟨trivial, by simp, by
-        dsimp only
-        omega⟩
-    | some q =>
-      obtain ⟨hmsg, hnonceLen⟩ := decodeEncQuery_proj hdec
-      simp only [hdec] at hresult
-      split_ifs at hresult
-      · supp_cases hresult with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
-        have htk := List.length_take_le (ctLen caller.1 q.msg.length + 1) raw
-        split_ifs <;> exact ⟨trivial, by
-          dsimp only
-          rw [hmsg] at htk ⊢
-          omega, by enc_len⟩
-      · supp_cases hresult
-        exact ⟨trivial, by simp, by enc_len⟩
-  · simp only [↓reduceIte] at hresult
-    cases hdec : decodeDecQuery word with
-    | none =>
-      supp_cases hresult [hdec]
-      exact ⟨trivial, by simp, by
-        dsimp only
-        omega⟩
-    | some q =>
-      have hctw := decodeDecQuery_ct_eq hdec
-      simp only [hdec] at hresult
-      split_ifs at hresult
-      · supp_cases hresult with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
-        have htk := List.length_take_le (decBound caller.1 q.ct.length + 1) raw
-        exact ⟨trivial, by
-          dsimp only
-          rw [hctw] at htk ⊢
-          omega, by enc_len⟩
-      · supp_cases hresult
-        exact ⟨trivial, by simp, by enc_len⟩
-
 /-- `aeToMRAEAdversary` preserves uniform strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_aeToMRAEAdversary {ctLen decBound : ℕ → ℕ → ℕ}
     (hctLen : ComputableInPolyTime (fun p : ℕ × ℕ => ctLen p.1 p.2)
@@ -377,17 +310,67 @@ theorem isOraclePPT_aeToMRAEAdversary {ctLen decBound : ℕ → ℕ → ℕ}
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
             (aeToMRAEHandler (ctLen caller.1) (decBound caller.1)))
-          (adversary caller.1 [])).run (true, [])) :=
-    hadversary.run_interpret_preprocess_open
+          (adversary caller.1 [])).run (true, [])) := by
+    refine hadversary.run_interpret_preprocess_open
       (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
       (initial := fun _ => (true, ([] : List (List Bool))))
       (resources := fun caller word =>
         ctLen caller.1 (undelimit word).length + decBound caller.1 (undelimit word).length +
           2 * word.length + 4)
       (by realize_ppt) (isOraclePPTOn_aeToMRAEHandler hctLen hdecBound)
-      (ComputableInPolyTime.const _) (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
-      fun caller ⟨ch, word⟩ ⟨ok, seen⟩ _ result hresult =>
-        aeToMRAEHandler_bound caller ch word ok seen result hresult
+      (ComputableInPolyTime.const _) (fun _ _ => True) (fun _ => trivial) (by realize_ppt) ?_
+    rintro caller ⟨ch, word⟩ ⟨ok, seen⟩ _ result hresult
+    unfold aeToMRAEHandler at hresult
+    cases ch
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hresult
+      cases hdec : decodeEncQuery word with
+      | none =>
+        supp_cases hresult [hdec]
+        exact ⟨trivial, by simp, by
+          dsimp only
+          omega⟩
+      | some q =>
+        have hw : delimit q.msg ++ delimit q.ad ++ q.nonce = word := by
+          simpa [encEncQuery_apply, encBits_apply] using (decodeEncQuery_eq_some_iff word q).mp hdec
+        have hmsg : q.msg = undelimit word := by
+          rw [← hw, List.append_assoc, undelimit_delimit_append]
+        have hnonceLen : q.nonce.length ≤ word.length := by
+          rw [← hw]
+          simp
+          omega
+        simp only [hdec] at hresult
+        split_ifs at hresult
+        · supp_cases hresult with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
+          have htk := List.length_take_le (ctLen caller.1 q.msg.length + 1) raw
+          split_ifs <;> exact ⟨trivial, by
+            dsimp only
+            rw [hmsg] at htk ⊢
+            omega, by enc_len⟩
+        · supp_cases hresult
+          exact ⟨trivial, by simp, by enc_len⟩
+    · simp only [↓reduceIte] at hresult
+      cases hdec : decodeDecQuery word with
+      | none =>
+        supp_cases hresult [hdec]
+        exact ⟨trivial, by simp, by
+          dsimp only
+          omega⟩
+      | some q =>
+        have hctw : q.ct = undelimit word := by
+          have hw : delimit q.ct ++ delimit q.ad ++ q.nonce = word := by
+            simpa [encForgery_apply, encBits_apply] using
+              (decodeDecQuery_eq_some_iff word q).mp hdec
+          rw [← hw, List.append_assoc, undelimit_delimit_append]
+        simp only [hdec] at hresult
+        split_ifs at hresult
+        · supp_cases hresult with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
+          have htk := List.length_take_le (decBound caller.1 q.ct.length + 1) raw
+          exact ⟨trivial, by
+            dsimp only
+            rw [hctw] at htk ⊢
+            omega, by enc_len⟩
+        · supp_cases hresult
+          exact ⟨trivial, by simp, by enc_len⟩
   realize_ppt [aeToMRAEAdversary]
 
 section AEToMRAEStep
@@ -517,8 +500,7 @@ private theorem mraeTuple_step
       cases hlocal : hOk && decide (q.nonce ∉ hSeen)
       · simp only [Bool.false_eq_true, ↓reduceIte]
         split_ifs with hr
-        · exfalso
-          simp_all
+        · simp_all
         · simp only [pmf_norm, encSilentOption_none, Bool.false_and]
       · simp only [↓reduceIte]
         split_ifs with h1 h2 h2
@@ -528,11 +510,10 @@ private theorem mraeTuple_step
           rw [take_encSilentOption_some_of_le (hctLen q ct h1.1.1.2 h1.1.2 hctSupp)]
           simp only [encSilentOption_some, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
             Bool.true_and]
-        · exfalso
-          simp_all
-        · exfalso
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hlocal h1 h2
-          exact h1 ⟨⟨⟨h2.1.1.1.2, h2.1.1.2⟩, h2.1.2⟩, fun hm => h2.2 (hinv h2.1.1.1.2 q hm)⟩
+        · simp_all
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hlocal h1 h2
+          exact absurd ⟨⟨⟨h2.1.1.1.2, h2.1.1.2⟩, h2.1.2⟩,
+            fun hm => h2.2 (hinv h2.1.1.1.2 q hm)⟩ h1
         · simp only [pmf_norm, encSilentOption_none, List.take_nil, List.isEmpty_nil,
             ↓reduceIte, Bool.false_and]
   · cases hdecQ : decodeDecQuery word with
@@ -630,7 +611,6 @@ variable (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List 
   (adversary : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ)
 
 /-- In the real MRAE world, `aeToMRAEAdversary` has the exact same output law as `aeRealGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_mraeRealGame_aeToMRAEAdversary
     (hct : E.CiphertextLengthLE sampleKey validMsg validNonce (ctLen n))
     (hdec : E.DecryptionLengthLE sampleKey validNonce (decBound n)) :
@@ -665,7 +645,6 @@ theorem eval_mraeRealGame_aeToMRAEAdversary
     (adversary n [])
 
 /-- In the ideal MRAE world, `aeToMRAEAdversary` has the exact same output law as `aeIdealGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_mraeIdealGame_aeToMRAEAdversary :
     ProbComp.eval (mraeIdealGame (ctLen n) validMsg validNonce
         (aeToMRAEAdversary ctLen decBound adversary n [])) =

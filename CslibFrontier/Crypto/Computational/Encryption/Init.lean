@@ -18,19 +18,18 @@ attribute cannot be used in the module that declares it.
 
 ## Main definitions
 
-* `enc_simps`: normalizes encryption framing/encoding round-trips (`encProd`, `undelimit`,
-  `dropDelimited`, `encSilentOption`), oracle state/log projections, policy-generic game equations,
-  and deterministic cipher/nonce-counter algebraic reductions alongside `pmf_norm` and
-  `runWith_norm`.
+* `enc_simps`: normalizes encryption experiment/game reduction normal forms and file-local
+  framing round-trips (`undelimit_encProd_encBits`, `dropDelimited_encProd_encBits`,
+  `undelimit_delimit_append`, `dropDelimited_delimit_append`) and scheme-unfolding equations
+  alongside `pmf_norm` and `runWith_norm`.
 -/
 
 public meta section
 
-/-- The simp set `enc_simps` normalizes encryption framing and encoding round-trips (`encProd`,
-`undelimit`, `dropDelimited`, `encSilentOption`), oracle state and query-log projections,
-policy-generic AE/CCA/CI game normal forms, and deterministic cipher/nonce-counter algebraic
-reductions while leaving black-box adversary runs and cryptographic primitives unexpanded.
-Compose with `pmf_norm` and `runWith_norm` via `simp only [enc_simps, runWith_norm, pmf_norm]`. -/
+/-- The simp set `enc_simps` normalizes encryption experiment and game reduction normal forms
+alongside file-local framing round-trips and scheme-unfolding rules, while leaving black-box
+adversary runs and cryptographic primitives unexpanded. Compose with `pmf_norm` and `runWith_norm`
+via `simp only [enc_simps, runWith_norm, pmf_norm]`. -/
 register_simp_attr enc_simps
 
 end

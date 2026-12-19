@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Mallea
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Computational.Encryption.Init
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -68,7 +69,6 @@ open scoped NNReal ENNReal
 
 attribute [local enc_simps] undelimit_encProd_encBits dropDelimited_encProd_encBits
 
-@[local simp, local grind =]
 private theorem take_append_singleton_sub_one (c : List Bool) (b : Bool) :
     (c ++ [b]).take ((c ++ [b]).length - 1) = c := by
   simp only [List.length_append, List.length_singleton, Nat.add_sub_cancel]
@@ -175,7 +175,6 @@ include hmono
 
 /-- `E.cpaGame` running `mteToCPAAdversary` at `ptLen n` matches
 `(macThenEncrypt E M ptLen ...).cpaGame` at `n`. -/
-@[enc_simps]
 theorem eval_cpaGame_mteToCPAAdversary
     (ctBound : ℕ → ℕ) (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ)
     (hctBound : E.CiphertextLengthLE (ptLen n) (ctBound (ptLen n))) :
@@ -296,7 +295,6 @@ theorem isOraclePPT_extendCPAAdversary {ctBound : ℕ → ℕ}
   realize_oracle_ppt [extendCPAAdversary, extendCPAHandler]
 
 /-- `E.cpaGame` on `extendCPAAdversary` matches `E.extendCipher.cpaGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_cpaGame_extendCPAAdversary (E : SymmetricCipher) (ctBound : ℕ → ℕ)
     (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
@@ -362,7 +360,6 @@ theorem isOraclePPT_extendOneTimeCPAAdversary {ctBound : ℕ → ℕ}
     (post := (· ++ [false])) (by fun_prop) hctBound (by fun_prop) hadversary
 
 /-- `E.cpaOneTimeGame` on `extendOneTimeCPAAdversary` matches `E.extendCipher.cpaOneTimeGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_cpaOneTimeGame_extendOneTimeCPAAdversary (E : SymmetricCipher) (ctBound : ℕ → ℕ)
     (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
@@ -469,7 +466,6 @@ private theorem malleate_macThenEncrypt_extendCipher_ciphertext (n : ℕ) {k msg
   simp [macThenEncrypt, SymmetricCipher.extendCipher, enc_simps, hdecE, hmLen, hver]
 
 /-- `macThenEncryptExtendCIAdversary` succeeds with probability `1` in `ciOneTimeGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_ciOneTimeGame_macThenEncrypt_extendCipher (ctBound : ℕ → ℕ) (n : ℕ)
     (hctBound : (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
       hpairLen).CiphertextLengthLE n (ctBound n)) :
@@ -498,7 +494,6 @@ theorem not_ciphertextIntegrity_macThenEncrypt_extendCipher :
 
 /-- `macThenEncryptExtendCCAAdversary` outputs `bit` with probability `1` when `bit = true` or
 `1 ≤ n`. -/
-@[scoped grind =, enc_simps]
 theorem eval_ccaOneTimeGame_macThenEncrypt_extendCipher (ctBound : ℕ → ℕ) (bit : Bool) {n : ℕ}
     (hn : bit = true ∨ 1 ≤ n)
     (hctBound : (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen

@@ -77,7 +77,7 @@ def nonceCTRCounter (n s : ℕ) (nonce : List Bool) (j : ℕ) : List Bool :=
   BitString.lowBits (n - s) j ++ nonce
 
 /-- When `s ≤ n` and `nonce` has `s` bits, `nonceCTRCounter n s nonce j` has `n` bits. -/
-@[simp, scoped grind =, enc_simps]
+@[simp]
 theorem length_nonceCTRCounter {n s : ℕ} (hs : s ≤ n) {nonce : List Bool}
     (hnonce : nonce.length = s) (j : ℕ) :
     (nonceCTRCounter n s nonce j).length = n := by
@@ -86,7 +86,6 @@ theorem length_nonceCTRCounter {n s : ℕ} (hs : s ≤ n) {nonce : List Bool}
 
 /-- Little-endian numeric value of `nonceCTRCounter n s nonce j` for `j < 2 ^ (n - s)`
 (`x = N · 2 ^ (n - s) + j`). -/
-@[scoped grind =]
 theorem lsbValue_nonceCTRCounter {n s : ℕ} (nonce : List Bool) {j : ℕ} (hj : j < 2 ^ (n - s)) :
     BitString.lsbValue (nonceCTRCounter n s nonce j) =
       BitString.lsbValue nonce * 2 ^ (n - s) + j := by
@@ -96,7 +95,6 @@ theorem lsbValue_nonceCTRCounter {n s : ℕ} (nonce : List Bool) {j : ℕ} (hj :
 
 /-- Advancing `ctrWordCounter n` from `nonceCTRCounter n s nonce 0` by `j < 2 ^ (n - s)` yields
 `nonceCTRCounter n s nonce j`. -/
-@[scoped grind =]
 theorem ctrWordCounter_nonceCTRCounter_zero {n s : ℕ} (hs : s ≤ n) {nonce : List Bool}
     (hnonce : nonce.length = s) {j : ℕ} (hj : j < 2 ^ (n - s)) :
     ctrWordCounter n (nonceCTRCounter n s nonce 0) j = nonceCTRCounter n s nonce j := by
@@ -109,14 +107,12 @@ private def xorWithStream (msg stream : List Bool) : List Bool :=
   List.zipWith Bool.xor msg
     (stream.take msg.length ++ List.replicate (msg.length - stream.length) false)
 
-@[local simp, local grind =]
 private theorem length_xorWithStream (msg stream : List Bool) :
     (xorWithStream msg stream).length = msg.length := by
   simp only [xorWithStream, List.length_zipWith, List.length_append, List.length_take,
     List.length_replicate]
   omega
 
-@[local simp, local grind =]
 private theorem xorWithStream_self (msg stream : List Bool) :
     xorWithStream (xorWithStream msg stream) stream = msg := by
   nth_rw 1 [xorWithStream]
@@ -150,25 +146,21 @@ def nonceStreamCipher (family : List Bool → List Bool → List Bool) (n : ℕ)
   { encrypt := fun k m _ nonce => mask k m nonce
     decrypt := fun k c _ nonce => some (mask k c nonce) }
 
-@[local enc_simps]
 private theorem nonceStreamCipher_encrypt_eq (family : List Bool → List Bool → List Bool)
     (n : ℕ) (toIV : List Bool → List Bool) (k m nonce : List Bool) :
     (nonceStreamCipher family n toIV).encrypt k m () nonce =
       xorWithStream m
         (ctrWordKeystream family n k (toIV nonce) ((m.length + n - 1) / n)) := rfl
 
-@[local enc_simps]
-private theorem nonceStreamCipher_decrypt_eq (family : List Bool → List Bool → List Bool)
-    (n : ℕ) (toIV : List Bool → List Bool) (k c nonce : List Bool) :
-    (nonceStreamCipher family n toIV).decrypt k c () nonce =
-      some (xorWithStream c
-        (ctrWordKeystream family n k (toIV nonce) ((c.length + n - 1) / n))) := rfl
-
 /-- Decryption inverts encryption for `nonceStreamCipher` on all keys, messages, and nonces. -/
 theorem correct_nonceStreamCipher (family : List Bool → List Bool → List Bool) (n : ℕ)
     (toIV : List Bool → List Bool) :
-    (nonceStreamCipher family n toIV).Correct := fun _ _ ⟨⟩ _ => by
-  simp only [enc_simps, length_xorWithStream, xorWithStream_self]
+    (nonceStreamCipher family n toIV).Correct := fun k m ⟨⟩ nonce => by
+  change some (xorWithStream ((nonceStreamCipher family n toIV).encrypt k m () nonce)
+      (ctrWordKeystream family n k (toIV nonce)
+        ((((nonceStreamCipher family n toIV).encrypt k m () nonce).length + n - 1) / n))) =
+      some m
+  rw [nonceStreamCipher_encrypt_eq, length_xorWithStream, xorWithStream_self]
 
 /-- Deterministic nonce-based counter-mode cipher ([BonehShoup2023], §5.5.2, p. 203) under
 `nonce ↦ nonceCTRCounter n s nonce 0`. -/
@@ -533,90 +525,6 @@ private theorem lazyRandomFunctionOracle_of_none {n : ℕ} {query : List Bool} (
     RandomOracle.answer_of_none _ _ _ hnone, PMF.map_comp]
   rfl
 
-private theorem runWith_ctrKeystreamStep_lazy {n s k : ℕ} (hs : s ≤ n)
-    {nonce : List Bool} (hnonce : nonce.length = s) (hkPow : k < 2 ^ (n - s))
-    {cache : LazyCache n} (hnone : cache (BitString.ofList n (nonceCTRCounter n s nonce k)) = none)
-    (stream : List Bool) :
-    ProbOracleComp.runWith (fun req => lazyRandomFunctionOracle n n req.2)
-        (ctrKeystreamStep n (nonceCTRCounter n s nonce 0) (k, stream)) cache =
-      (PMF.uniformOfFintype (BitString n)).map fun y =>
-        ((k + 1, stream ++ List.ofFn y),
-          Function.update cache (BitString.ofList n (nonceCTRCounter n s nonce k)) (some y)) := by
-  classical
-  simp only [ctrKeystreamStep, ctrWordCounter_nonceCTRCounter_zero hs hnonce hkPow,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    lazyRandomFunctionOracle_of_none (length_nonceCTRCounter hs hnonce k) hnone,
-    PMF.map_comp, Function.comp_def]
-  refine congrArg ((PMF.uniformOfFintype (BitString n)).map ·) (funext fun y => ?_)
-  simp [Prod.map, List.take_of_length_le (List.length_ofFn (f := y)).le]
-
-private theorem runWith_ctrKeystreamLoop_lazy {n s : ℕ} (hs : s ≤ n)
-    {nonce : List Bool} (hnonce : nonce.length = s) {seen : List (List Bool)}
-    (hfresh : nonce ∉ seen) {blocks : ℕ} (hblocks : blocks ≤ 2 ^ (n - s)) {cache : LazyCache n}
-    (hcache : ∀ x : BitString n, cache x ≠ none → (List.ofFn x).drop (n - s) ∈ seen) :
-    ∀ k ≤ blocks,
-      let runK := ProbOracleComp.runWith (fun req => lazyRandomFunctionOracle n n req.2)
-        (OracleComp.iterate k (ctrKeystreamStep n (nonceCTRCounter n s nonce 0)) (0, [])) cache
-      (∀ res ∈ runK.support, res.1.1 = k ∧ res.1.2.length = k * n ∧
-        ∀ x : BitString n, res.2 x ≠ none →
-          (List.ofFn x).drop (n - s) ∈ seen ∨
-            ((List.ofFn x).drop (n - s) = nonce ∧
-              BitString.lsbValue ((List.ofFn x).take (n - s)) < k)) ∧
-        runK.map (fun res => res.1.2) = BitString.uniformList (k * n) := by
-  classical
-  intro k hk
-  induction k with
-  | zero =>
-    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-      zero_mul, BitString.uniformList_zero, PMF.pure_map, and_true]
-    rintro _ rfl
-    exact ⟨rfl, rfl, fun x hx => Or.inl (hcache x hx)⟩
-  | succ k ih =>
-    obtain ⟨hsupp, hlaw⟩ := ih (Nat.le_of_succ_le hk)
-    have hkPow : k < 2 ^ (n - s) := lt_of_lt_of_le (Nat.lt_succ_self k) (hk.trans hblocks)
-    let xk := BitString.ofList n (nonceCTRCounter n s nonce k)
-    have hxkOfFn : List.ofFn xk = BitString.lowBits (n - s) k ++ nonce :=
-      BitString.ofFn_ofList (length_nonceCTRCounter hs hnonce k)
-    have hxkDrop : (List.ofFn xk).drop (n - s) = nonce :=
-      hxkOfFn ▸ List.drop_left' (BitString.length_lowBits (n - s) k)
-    have hxkTake : BitString.lsbValue ((List.ofFn xk).take (n - s)) = k := by
-      rw [hxkOfFn, List.take_left' (BitString.length_lowBits (n - s) k),
-        BitString.lsbValue_lowBits hkPow]
-    have hstep {mid} (hmid : mid ∈ (ProbOracleComp.runWith
-        (fun req => lazyRandomFunctionOracle n n req.2)
-        (OracleComp.iterate k (ctrKeystreamStep n (nonceCTRCounter n s nonce 0)) (0, []))
-        cache).support) :
-        ProbOracleComp.runWith (fun req => lazyRandomFunctionOracle n n req.2)
-          (ctrKeystreamStep n (nonceCTRCounter n s nonce 0) mid.1) mid.2 =
-        (PMF.uniformOfFintype (BitString n)).map fun y =>
-          ((k + 1, mid.1.2 ++ List.ofFn y), Function.update mid.2 xk (some y)) := by
-      rcases mid with ⟨⟨idx, stream⟩, cacheMid⟩
-      obtain ⟨hidx, _, hmidCache⟩ := hsupp _ hmid
-      dsimp only at hidx ⊢
-      subst idx
-      refine runWith_ctrKeystreamStep_lazy hs hnonce hkPow ?_ stream
-      by_contra hne
-      rcases hmidCache xk hne with hmem | ⟨_, hlt⟩
-      · exact hfresh (hxkDrop ▸ hmem)
-      · exact Nat.lt_irrefl k (hxkTake ▸ hlt)
-    dsimp only
-    rw [OracleComp.iterate_succ, ProbOracleComp.runWith_bind]
-    refine ⟨fun res hres => ?_, ?_⟩
-    · obtain ⟨mid, hmid, hresMid⟩ := (PMF.mem_support_bind_iff _ _ _).mp hres
-      rw [hstep hmid, PMF.mem_support_map_iff] at hresMid
-      obtain ⟨y, -, rfl⟩ := hresMid
-      obtain ⟨_, hstreamLen, hmidCache⟩ := hsupp mid hmid
-      refine ⟨rfl, by simp [hstreamLen, Nat.succ_mul], fun x hx => ?_⟩
-      dsimp only at hx
-      by_cases hxx : x = xk
-      · exact hxx ▸ Or.inr ⟨hxkDrop, hxkTake ▸ Nat.lt_succ_self k⟩
-      · rw [Function.update_of_ne hxx] at hx
-        exact (hmidCache x hx).imp_right fun ⟨hd, hlt⟩ => ⟨hd, Nat.lt_succ_of_lt hlt⟩
-    · rw [PMF.map_bind, Nat.succ_mul, BitString.uniformList_add, ← hlaw, PMF.bind_map]
-      refine PMF.bind_congr_on_support _ _ _ fun mid hmid => ?_
-      rw [Function.comp_apply, hstep hmid]
-      simp [BitString.uniformList, PMF.map_comp, Function.comp_def]
-
 private theorem runWith_ctrKeystreamQueries_lazy {n s : ℕ} (hs : s ≤ n)
     {nonce : List Bool} (hnonce : nonce.length = s) {seen : List (List Bool)}
     (hfresh : nonce ∉ seen) {blocks : ℕ} (hblocks : blocks ≤ 2 ^ (n - s)) {cache : LazyCache n}
@@ -626,8 +534,72 @@ private theorem runWith_ctrKeystreamQueries_lazy {n s : ℕ} (hs : s ≤ n)
     (∀ res ∈ run.support,
       ∀ x : BitString n, res.2 x ≠ none → (List.ofFn x).drop (n - s) ∈ nonce :: seen) ∧
       run.map Prod.fst = BitString.uniformList (blocks * n) := by
-  obtain ⟨hsupp, hlaw⟩ :=
-    runWith_ctrKeystreamLoop_lazy hs hnonce hfresh hblocks hcache blocks le_rfl
+  classical
+  have hloop : ∀ k ≤ blocks,
+      let runK := ProbOracleComp.runWith (fun req => lazyRandomFunctionOracle n n req.2)
+        (OracleComp.iterate k (ctrKeystreamStep n (nonceCTRCounter n s nonce 0)) (0, [])) cache
+      (∀ res ∈ runK.support, res.1.1 = k ∧ res.1.2.length = k * n ∧
+        ∀ x : BitString n, res.2 x ≠ none →
+          (List.ofFn x).drop (n - s) ∈ seen ∨
+            ((List.ofFn x).drop (n - s) = nonce ∧
+              BitString.lsbValue ((List.ofFn x).take (n - s)) < k)) ∧
+        runK.map (fun res => res.1.2) = BitString.uniformList (k * n) := by
+    intro k hk
+    induction k with
+    | zero =>
+      simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
+        zero_mul, BitString.uniformList_zero, PMF.pure_map, and_true]
+      rintro _ rfl
+      exact ⟨rfl, rfl, fun x hx => Or.inl (hcache x hx)⟩
+    | succ k ih =>
+      obtain ⟨hsupp, hlaw⟩ := ih (Nat.le_of_succ_le hk)
+      have hkPow : k < 2 ^ (n - s) := lt_of_lt_of_le (Nat.lt_succ_self k) (hk.trans hblocks)
+      let xk := BitString.ofList n (nonceCTRCounter n s nonce k)
+      have hxkOfFn : List.ofFn xk = BitString.lowBits (n - s) k ++ nonce :=
+        BitString.ofFn_ofList (length_nonceCTRCounter hs hnonce k)
+      have hxkDrop : (List.ofFn xk).drop (n - s) = nonce :=
+        hxkOfFn ▸ List.drop_left' (BitString.length_lowBits (n - s) k)
+      have hxkTake : BitString.lsbValue ((List.ofFn xk).take (n - s)) = k := by
+        rw [hxkOfFn, List.take_left' (BitString.length_lowBits (n - s) k),
+          BitString.lsbValue_lowBits hkPow]
+      have hstep {mid} (hmid : mid ∈ (ProbOracleComp.runWith
+          (fun req => lazyRandomFunctionOracle n n req.2)
+          (OracleComp.iterate k (ctrKeystreamStep n (nonceCTRCounter n s nonce 0)) (0, []))
+          cache).support) :
+          ProbOracleComp.runWith (fun req => lazyRandomFunctionOracle n n req.2)
+            (ctrKeystreamStep n (nonceCTRCounter n s nonce 0) mid.1) mid.2 =
+          (PMF.uniformOfFintype (BitString n)).map fun y =>
+            ((k + 1, mid.1.2 ++ List.ofFn y), Function.update mid.2 xk (some y)) := by
+        obtain ⟨hidx, _, hmidCache⟩ := hsupp _ hmid
+        have hnone : mid.2 xk = none := by
+          by_contra hne
+          rcases hmidCache xk hne with hmem | ⟨_, hlt⟩
+          · exact hfresh (hxkDrop ▸ hmem)
+          · exact Nat.lt_irrefl k (hxkTake ▸ hlt)
+        simp only [ctrKeystreamStep, hidx, ctrWordCounter_nonceCTRCounter_zero hs hnonce hkPow,
+          ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+          lazyRandomFunctionOracle_of_none (length_nonceCTRCounter hs hnonce k) hnone,
+          PMF.map_comp, Function.comp_def]
+        exact congrArg ((PMF.uniformOfFintype (BitString n)).map ·) (funext fun y => by
+          simp [Prod.map, List.take_of_length_le (List.length_ofFn (f := y)).le, xk])
+      dsimp only
+      rw [OracleComp.iterate_succ, ProbOracleComp.runWith_bind]
+      refine ⟨fun res hres => ?_, ?_⟩
+      · obtain ⟨mid, hmid, hresMid⟩ := (PMF.mem_support_bind_iff _ _ _).mp hres
+        rw [hstep hmid, PMF.mem_support_map_iff] at hresMid
+        obtain ⟨y, -, rfl⟩ := hresMid
+        obtain ⟨_, hstreamLen, hmidCache⟩ := hsupp mid hmid
+        refine ⟨rfl, by simp [hstreamLen, Nat.succ_mul], fun x hx => ?_⟩
+        dsimp only at hx
+        by_cases hxx : x = xk
+        · exact hxx ▸ Or.inr ⟨hxkDrop, hxkTake ▸ Nat.lt_succ_self k⟩
+        · rw [Function.update_of_ne hxx] at hx
+          exact (hmidCache x hx).imp_right fun ⟨hd, hlt⟩ => ⟨hd, Nat.lt_succ_of_lt hlt⟩
+      · rw [PMF.map_bind, Nat.succ_mul, BitString.uniformList_add, ← hlaw, PMF.bind_map]
+        refine PMF.bind_congr_on_support _ _ _ fun mid hmid => ?_
+        rw [Function.comp_apply, hstep hmid]
+        simp [BitString.uniformList, PMF.map_comp, Function.comp_def]
+  obtain ⟨hsupp, hlaw⟩ := hloop blocks le_rfl
   dsimp only [ctrKeystreamQueries]
   rw [ProbOracleComp.runWith_map]
   refine ⟨fun res hres x hx => ?_, by

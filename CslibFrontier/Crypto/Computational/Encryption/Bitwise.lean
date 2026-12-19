@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-public import CslibFrontier.Crypto.Computational.Encryption.Init
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Traverse
@@ -27,35 +26,84 @@ import Mathlib.Data.List.GetD
 /-!
 # Multi-bit chosen-plaintext security of bitwise public-key encryption
 
-Bitwise multi-bit public-key encryption (`bitwiseEncrypt`, `bitwiseDecrypt`, `bitwiseReEncrypt`)
-and its single-challenge coordinate hybrid reduction (after [KatzLindell2020], §12.2.2, locator not
-verified; cf. [BonehShoup2023], §11.3.2, Attack Game 11.2 and Theorem 11.1, pp. 438–440). Sampling
-the split index via `ProbComp.sampleDyadicIndex (maxLen n)` yields a strict fair-coin PPT reduction
-with zero approximation error, and polynomial public-key bounds lift single-bit `INDCPA` to
-`WordINDCPA`.
+Library infrastructure for bitwise multi-bit public-key encryption (`bitwiseEncrypt`,
+`bitwiseDecrypt`) and its single-challenge coordinate hybrid reduction step (after
+[KatzLindell2020], Section 12.2.2, locator not verified, rather than Theorem 12.6's
+multi-encryption oracle endpoint; cf. [BonehShoup2023], Section 11.3.2, Attack Game 11.2 and
+Theorem 11.1, pp. 438–440, which instead lifts single-challenge to multi-challenge CPA security
+over the same message space `M` as in `Cslib.Crypto.Encryption.LoRCPA.FromSingle`, rather than
+1-bit-to-multi-bit bitwise encryption `{0, 1} → {0, 1}^ℓ`). Encrypting each bit of a message word
+independently under a single-bit public-key scheme yields a bit-word encryption scheme. Any
+chosen-message adversary against equal-length challenge words of length at most `maxLen n` reduces
+to a single-bit chosen-message adversary (`bitwiseToSingle`) by a hybrid argument across the
+coordinates: the reduction chooses its challenge pair first, samples an index `split` from
+`Fin (dyadicSize (maxLen n))` via `ProbComp.sampleDyadicIndex (maxLen n)` so that sampling runs in
+strict fair-coin polynomial time with zero approximation error, submits `(m₀[split], m₁[split])` to
+the single-bit challenger, and encrypts the prefix `m₁.take split` and suffix `m₀.drop (split + 1)`
+itself using the public key.
+
+Because all bits of the challenge word are chosen before any ciphertext is produced, the prefix and
+suffix ciphertexts are sampled non-adaptively with `List.mapM`, so `isPPT_bitwiseToSingle` needs
+only `hvalid`, `hencrypt`, and `hmax` (with no ciphertext-length hypothesis beyond `hencrypt`).
+
+For unrestricted equal-length challenges (`WordINDCPA`), the length of the adversary's chosen words
+is bounded by a polynomial in `n` plus the public-key length (`IsPPTOn.length_le`). Whenever the
+honest key generator produces public keys of polynomially bounded length—in particular whenever key
+generation is uniform strict PPT—every strict-PPT word adversary's challenge words satisfy a
+uniform unary polynomial-time length schedule `maxLen`, so single-bit `INDCPA` implies
+`WordINDCPA`. Without a polynomial bound on public-key length, a single-bit `INDCPA` scheme with
+exponentially long public keys and `2⁻ⁿ` per-bit leakage fails `WordINDCPA`.
 
 ## Main definitions
 
-* `bitwiseEncrypt`, `bitwiseDecrypt`, `bitwiseReEncrypt`, `validBoundedWords`: bit-by-bit framed
-  encryption/decryption/re-encryption and bounded equal-length word admissibility.
-* `bitwiseToSingleAt`, `bitwiseToSingle`, `bitwiseHybridGameOn`: fixed-coordinate and
-  dyadically-sampled single-bit reductions and coordinate hybrid game.
+* `Cslib.Crypto.Encryption.bitwiseEncrypt`, `Cslib.Crypto.Encryption.bitwiseDecrypt`,
+  `Cslib.Crypto.Encryption.bitwiseReEncrypt`: framed bit-by-bit encryption, decryption, and
+  re-encryption of bit words from a single-bit scheme.
+* `Cslib.Crypto.Encryption.validBoundedWords`: equal-length challenge admissibility with an explicit
+  upper bound `maxLen n`.
+* `Cslib.Crypto.Encryption.bitwiseToSingleAt`, `Cslib.Crypto.Encryption.bitwiseToSingle`:
+  single-bit chosen-message adversaries at a fixed coordinate and at a dyadically sampled
+  coordinate.
+* `Cslib.Crypto.Encryption.bitwiseHybridGameOn`: coordinate hybrid experiment encrypting
+  `m₁.take split ++ m₀.drop split`.
 
 ## Main results
 
-* `bitwiseDecrypt_bitwiseEncrypt`, `bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt`,
-  `toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le`: round-trip correctness and error bound.
-* `isPPT_bitwiseToSingleAt`, `isPPT_bitwiseToSingle`, `exists_bitwiseToSingleAt_choose_decomp`,
-  `exists_bitwiseToSingle_guess_decomp`, `bitwiseHybridGameOn_step_gap`,
-  `advantage_bitwiseEncrypt_eq`: PPT certificates, stage decompositions, and hybrid identity.
-* `INDCPA.indcpaOn_bitwiseEncrypt`, `INDCPA.wordINDCPA_bitwiseEncrypt_of_publicKey_length_le`,
-  `INDCPA.wordINDCPA_bitwiseEncrypt`: single-bit to multi-bit CPA security.
+* `Cslib.Crypto.Encryption.isPPTOn_bitwiseEncrypt`,
+  `Cslib.Crypto.Encryption.computableInPolyTime_bitwiseDecrypt`,
+  `Cslib.Crypto.Encryption.computableInPolyTime_bitwiseReEncrypt`,
+  `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseEncrypt`,
+  `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt`,
+  `Cslib.Crypto.Encryption.toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le`: efficiency,
+  support-level round-trip correctness, and bitwise decryption-error union bound for
+  `bitwiseEncrypt`, `bitwiseDecrypt`, and `bitwiseReEncrypt`.
+* `Cslib.Crypto.Encryption.computableInPolyTime_validBoundedWords`: polynomial-time evaluation of
+  `validBoundedWords maxLen` for unary polynomial-time `maxLen`.
+* `Cslib.Crypto.Encryption.isPPT_bitwiseToSingleAt`,
+  `Cslib.Crypto.Encryption.isPPT_bitwiseToSingle`,
+  `Cslib.Crypto.Encryption.exists_bitwiseToSingleAt_choose_decomp`,
+  `Cslib.Crypto.Encryption.exists_bitwiseToSingle_guess_decomp`: uniform strict-PPT certificates
+  and stage decompositions for the coordinate hybrid reductions.
+* `Cslib.Crypto.Encryption.bitwiseHybridGameOn_step_gap`,
+  `Cslib.Crypto.Encryption.eval_game_bitwiseToSingleAt_of_le`,
+  `Cslib.Crypto.Encryption.eval_game_bitwiseToSingle`,
+  `Cslib.Crypto.Encryption.advantage_bitwiseEncrypt_eq`: single-step hybrid identity, out-of-range
+  rejection law, mixture decomposition, and exact strict-PPT advantage identity with factor
+  `dyadicSize (maxLen n)`.
+* `Cslib.Crypto.Encryption.INDCPA.indcpaOn_bitwiseEncrypt`,
+  `Cslib.Crypto.Encryption.INDCPA.wordINDCPA_bitwiseEncrypt_of_publicKey_length_le`,
+  `Cslib.Crypto.Encryption.INDCPA.wordINDCPA_bitwiseEncrypt`: asymptotic single-bit-to-multi-bit
+  chosen-plaintext security for bounded challenge predicates, public-key-bounded schemes, and
+  uniform strict-PPT key generators.
 
 ## References
 
-* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020], §12.2.2.
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
+  Section 12.2.2 (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], §11.2 (p. 436) and §11.3.2 (pp. 438–440).
+  Version 0.6][BonehShoup2023], Section 11.2 (Attack Game 11.1, p. 436) and Section 11.3.2
+  (Attack Game 11.2 and Theorem 11.1, pp. 438–440; multi-challenge hybrid over a fixed message
+  space `M`).
 -/
 
 public section
@@ -106,7 +154,7 @@ theorem computableInPolyTime_bitwiseDecrypt {decrypt : List Bool → List Bool �
   realize_ppt [bitwiseDecrypt]
 
 /-- `bitwiseDecrypt decrypt sk` on a framed list of bit ciphertexts maps `decrypt sk` across it. -/
-@[simp, scoped grind =, enc_simps]
+@[simp]
 theorem bitwiseDecrypt_encList (decrypt : List Bool → List Bool → Bool) (sk : List Bool)
     (cts : List (List Bool)) :
     bitwiseDecrypt decrypt sk (encList encBits cts) = cts.map (decrypt sk) := by
@@ -124,7 +172,7 @@ theorem computableInPolyTime_bitwiseReEncrypt {reEnc : List Bool → List Bool �
     (by have := hre; polytime)).encoding_comp
 
 /-- `bitwiseReEncrypt reEnc rk` on a framed list maps `reEnc rk` across it. -/
-@[simp, scoped grind =, enc_simps]
+@[simp]
 theorem bitwiseReEncrypt_encList (reEnc : List Bool → List Bool → List Bool)
     (rk : List Bool) (cts : List (List Bool)) :
     bitwiseReEncrypt reEnc rk (encList encBits cts) = encList encBits (cts.map (reEnc rk)) := by
@@ -235,7 +283,6 @@ private dec_structure encBitwiseToSingleState bitwiseToSingleStateDecoder :
 private def rejectBitwiseToSingleState : List Bool :=
   encBitwiseToSingleState ⟨false, [], [], [], []⟩
 
-@[local simp, local grind =]
 private theorem decode_rejectBitwiseToSingleState :
     bitwiseToSingleStateDecoder.decode rejectBitwiseToSingleState = ⟨false, [], [], [], []⟩ :=
   bitwiseToSingleStateDecoder.decode_enc ⟨false, [], [], [], []⟩
@@ -280,7 +327,6 @@ noncomputable def bitwiseToSingle : Adversary where
 
 /-- `bitwiseToSingle`'s `choose` stage draws `split ← sampleDyadicIndex (maxLen n)` and invokes
 `(bitwiseToSingleAt ... split).choose`. -/
-@[scoped grind =, enc_simps]
 theorem eval_bitwiseToSingle_choose (n : ℕ) (pk : List Bool) :
     ProbComp.eval ((bitwiseToSingle valid encrypt maxLen adversary).choose n pk) =
       ProbComp.eval (do
@@ -289,7 +335,6 @@ theorem eval_bitwiseToSingle_choose (n : ℕ) (pk : List Bool) :
   rfl
 
 /-- `bitwiseToSingle`'s `guess` stage agrees with `bitwiseToSingleAt`'s at any `split`. -/
-@[scoped grind =_, enc_simps]
 theorem bitwiseToSingle_guess_eq_at (split : ℕ) :
     (bitwiseToSingle valid encrypt maxLen adversary).guess =
       (bitwiseToSingleAt valid encrypt maxLen adversary split).guess := by
@@ -516,7 +561,7 @@ noncomputable def bitwiseHybridGameOn (split n : ℕ) : ProbComp Bool := do
     return false
 
 /-- At `split = 0`, `bitwiseHybridGameOn` is the `false` side of `gameOn`. -/
-@[simp, scoped grind =, enc_simps]
+@[simp]
 theorem eval_bitwiseHybridGameOn_zero (n : ℕ) :
     ProbComp.eval (bitwiseHybridGameOn valid keyGen encrypt adversary 0 n) =
       ProbComp.eval (gameOn valid keyGen (bitwiseEncrypt encrypt) adversary false n) := by
@@ -594,7 +639,6 @@ theorem bitwiseHybridGameOn_step_gap {split n : ℕ} (hlt : split < maxLen n)
 
 /-- Whenever `maxLen n ≤ split`, `bitwiseToSingleAt ... split` always evaluates to
 `PMF.pure false`. -/
-@[scoped grind =, enc_simps]
 theorem eval_game_bitwiseToSingleAt_of_le {split : ℕ} (bit : Bool) {n : ℕ}
     (hle : maxLen n ≤ split) :
     ProbComp.eval
@@ -727,9 +771,10 @@ theorem INDCPA.wordINDCPA_bitwiseEncrypt_of_publicKey_length_le
         simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hv
 
 /-- Single-challenge bitwise reduction step (library infrastructure after [KatzLindell2020],
-Section 12.2.2, locator not verified; cf. [BonehShoup2023], Section 11.3.2): when `keyGen` and
-`encrypt` are uniform strict PPT, single-bit `INDCPA` implies `WordINDCPA` for
-`bitwiseEncrypt encrypt`. -/
+Section 12.2.2, locator not verified, rather than Theorem 12.6's multi-encryption oracle endpoint;
+cf. [BonehShoup2023], Section 11.3.2, which lifts single- to multi-challenge CPA security over one
+message space `M` rather than `{0, 1} → {0, 1}^ℓ`): when `keyGen` and `encrypt` are uniform strict
+PPT, single-bit `INDCPA keyGen encrypt` implies `WordINDCPA keyGen (bitwiseEncrypt encrypt)`. -/
 theorem INDCPA.wordINDCPA_bitwiseEncrypt
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}

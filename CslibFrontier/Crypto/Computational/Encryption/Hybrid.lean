@@ -196,21 +196,19 @@ noncomputable abbrev demGame (n : ℕ) : ProbComp Bool :=
   demGameOn (fun _ _ _ _ => true) encryptSym adversary bit n
 
 /-- At `keyLen n = n`, `demKeyGameOn` is definitionally `demGameOn`. -/
-@[scoped grind =, enc_simps]
 theorem demKeyGameOn_id (n : ℕ) :
     demKeyGameOn valid (fun m => m) encryptSym adversary bit n =
       demGameOn valid encryptSym adversary bit n :=
   rfl
 
 /-- Whenever `keyLen n = n`, `demKeyGameOn` at `n` coincides with `demGameOn`. -/
-@[scoped grind =, enc_simps]
 theorem demKeyGameOn_eq_demGameOn_of_eq {n : ℕ} (h : keyLen n = n) :
     demKeyGameOn valid keyLen encryptSym adversary bit n =
       demGameOn valid encryptSym adversary bit n := by
   simp only [demKeyGameOn, demGameOn, h]
 
 /-- Running unrestricted `demKeyGame` on `adversary.restrict valid` matches `demKeyGameOn valid`. -/
-@[scoped grind =, enc_simps]
+@[enc_simps]
 theorem eval_demKeyGame_restrict (n : ℕ) :
     ProbComp.eval (demKeyGame keyLen encryptSym (adversary.restrict valid) bit n) =
       ProbComp.eval (demKeyGameOn valid keyLen encryptSym adversary bit n) := by
@@ -221,7 +219,6 @@ theorem eval_demKeyGame_restrict (n : ℕ) :
   cases valid n [] choice.msg₀ choice.msg₁ <;> simp [PMF.bind_const]
 
 /-- Running unrestricted `demGame` on `adversary.restrict valid` matches `demGameOn valid`. -/
-@[scoped grind =, enc_simps]
 theorem eval_demGame_restrict (n : ℕ) :
     ProbComp.eval (demGame encryptSym (adversary.restrict valid) bit n) =
       ProbComp.eval (demGameOn valid encryptSym adversary bit n) :=
@@ -302,17 +299,27 @@ def DEMOneTimeKeyINDCPAOn : Prop :=
     (fun adversary n => ProbComp.eval (demKeyGameOn valid keyLen encryptSym adversary true n))
     (AdversaryOf.IsPPT encMsg)
 
-/-- Unrestricted one-time symmetric IND-CPA at key length `keyLen` (for equal-length bit words,
-see `DEMOneTimeKeyWordINDCPA`). -/
+/-- One-time symmetric IND-CPA at key-length function `keyLen` with every challenge pair
+admissible: semantic security, [BonehShoup2023], Attack Game 2.1 and Definition 2.2 (p. 16), with
+a uniform `keyLen n`-bit key and every pair of messages admitted as a challenge in place of the
+source's rule that the two messages have the same length. The notion is generic in the message type
+`Msg`. It is exactly the source's notion when all messages of `Msg` have one length. At `List Bool`
+it is strictly stronger, so it is not the source's notion there; `DEMOneTimeKeyWordINDCPA` is. -/
 abbrev DEMOneTimeKeyINDCPAOf : Prop :=
   DEMOneTimeKeyINDCPAOn (fun _ _ _ _ => true) encMsg keyLen encryptSym
 
-/-- Normalized (`n`-bit key) one-time symmetric IND-CPA with admissibility `valid`. -/
+/-- Normalized (`n`-bit key) one-time symmetric IND-CPA / semantic security over message encoding
+`encMsg` with challenge-pair admissibility predicate `valid` ([BonehShoup2023], Section 2.2, Attack
+Game 2.1, p. 16, and Definition 2.2): `DEMOneTimeKeyINDCPAOn` specialized to `keyLen n = n`. -/
 abbrev DEMOneTimeINDCPAOn : Prop :=
   DEMOneTimeKeyINDCPAOn valid encMsg (fun n => n) encryptSym
 
-/-- Normalized (`n`-bit key) unrestricted one-time symmetric IND-CPA (for equal-length bit words,
-see `DEMOneTimeWordINDCPA`). -/
+/-- Normalized (`n`-bit key) one-time symmetric IND-CPA with every challenge pair admissible:
+semantic security, [BonehShoup2023], Attack Game 2.1 and Definition 2.2 (p. 16), with a uniform
+`n`-bit key and every pair of messages admitted as a challenge in place of the source's rule that
+the two messages have the same length. The notion is generic in the message type `Msg`. It is
+exactly the source's notion when all messages of `Msg` have one length. At `List Bool` it is
+strictly stronger, so it is not the source's notion there; `DEMOneTimeWordINDCPA` is. -/
 abbrev DEMOneTimeINDCPAOf : Prop :=
   DEMOneTimeINDCPAOn (fun _ _ _ _ => true) encMsg encryptSym
 
@@ -408,14 +415,12 @@ def hybridDecrypt (ct : List Bool) : Option Msg :=
     none
 
 /-- Malformed ciphertext-pair encodings are rejected before either component is used. -/
-@[scoped grind =, enc_simps]
 theorem hybridDecrypt_of_not_canonical (ct : List Bool)
     (hct : encProd encBits encBits (undelimit ct, dropDelimited ct) ≠ ct) :
     hybridDecrypt ctSpace decaps decryptSym n sk ct = none := by
   simp only [hybridDecrypt, beq_false_of_ne hct, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 /-- Ciphertexts whose KEM projection lies outside `ctSpace` are rejected without decapsulating. -/
-@[scoped grind =, enc_simps]
 theorem hybridDecrypt_of_ctSpace_eq_false (ct : List Bool)
     (hct : ctSpace n (undelimit ct) = false) :
     hybridDecrypt ctSpace decaps decryptSym n sk ct = none := by
@@ -423,7 +428,6 @@ theorem hybridDecrypt_of_ctSpace_eq_false (ct : List Bool)
 
 /-- Decryption of a canonical pair checks `ctSpace`, decapsulates the KEM component, and decrypts
 the DEM component. -/
-@[scoped grind =, enc_simps]
 theorem hybridDecrypt_encProd (ctKem ctDem : List Bool) :
     hybridDecrypt ctSpace decaps decryptSym n sk (encProd encBits encBits (ctKem, ctDem)) =
       if ctSpace n ctKem then do
@@ -597,7 +601,6 @@ variable {Msg : Type} {keyGen : ℕ → ProbComp (List Bool × List Bool)}
 
 /-- The word-level hybrid experiment is the typed hybrid experiment of `wordKEM` and `wordCipher`
 played by `adversary.toHybridTwoStage n`. -/
-@[scoped grind =_, enc_simps]
 theorem eval_game_hybridEncrypt (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decryptSym : ℕ → List Bool → List Bool → Option Msg) (adversary : AdversaryOf Msg)
     (bit : Bool) (n : ℕ) :
@@ -640,7 +643,6 @@ theorem eval_kemIdealGame_eq_cpaExperiment (keyLen : ℕ → ℕ)
     ↓reduceIte, Prod.fst_swap, hD, pmf_norm]
 
 /-- On a framed challenge, `hybridToKEMDistinguisher` equals `KEM.hybridDistinguisher`. -/
-@[scoped grind =_, enc_simps]
 theorem eval_hybridToKEMDistinguisher_encKEMChallenge
     (decryptSym : ℕ → List Bool → List Bool → Option Msg) (adversary : AdversaryOf Msg)
     (bit : Bool) (n : ℕ) (pk ct key : List Bool) :
@@ -656,7 +658,6 @@ theorem eval_hybridToKEMDistinguisher_encKEMChallenge
 
 /-- On a framed challenge, `hybridToKEMHiddenBitDistinguisher` has the law of
 `KEM.hybridHiddenBitDistinguisher`. -/
-@[scoped grind =_, enc_simps]
 theorem eval_hybridToKEMHiddenBitDistinguisher_encKEMChallenge
     (decryptSym : ℕ → List Bool → List Bool → Option Msg) (adversary : AdversaryOf Msg) (n : ℕ)
     (pk ct key : List Bool) :
@@ -672,7 +673,6 @@ theorem eval_hybridToKEMHiddenBitDistinguisher_encKEMChallenge
 
 /-- The one-time experiment of `hybridToDEMAdversary` is the typed experiment of
 `KEM.hybridCipherAdversary`. -/
-@[enc_simps]
 theorem eval_demKeyGame_eq_oneTimeExperiment (keyLen : ℕ → ℕ)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decryptSym : ℕ → List Bool → List Bool → Option Msg) (adversary : AdversaryOf Msg)
@@ -778,7 +778,6 @@ theorem KEMINDCPA.hybrid_indcpa {keyLen : ℕ → ℕ} {Msg : Type} {encMsg : Ms
 
 /-- When `valid` ignores the public key, unrestricted `demKeyGame` on the DEM adversary built from
 `adversary.restrict valid` matches `demKeyGameOn valid`. -/
-@[scoped grind =, enc_simps]
 theorem eval_demKeyGame_hybridToDEMAdversary_restrict {Msg : Type} (keyLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (hpk : ∀ n pk m₀ m₁, valid n pk m₀ m₁ = valid n [] m₀ m₁)
@@ -840,7 +839,6 @@ def otpDecrypt (_ : ℕ) (k ct : List Bool) : Bool :=
   k.headD false ^^ ct.headD false
 
 /-- One-time pad decryption inverts one-time pad encryption on every supported ciphertext. -/
-@[enc_simps]
 theorem otpDecrypt_otpEncrypt (n : ℕ) (k : List Bool) (bit : Bool) :
     otpDecrypt n k [k.headD false ^^ bit] = bit :=
   Bool.bne_self_left (k.headD false) bit
@@ -873,7 +871,6 @@ theorem eval_demGame_otpEncrypt_false_eq_true {n : ℕ} (hn : 1 ≤ n) (adversar
     simp only [Bool.bne_true, Bool.bne_false, Bool.not_true, Bool.not_false, add_comm]
 
 /-- For `1 ≤ n`, every adversary has exact advantage `0` in `demGame otpEncrypt`. -/
-@[scoped grind =, enc_simps]
 theorem advantage_demGame_otpEncrypt_eq_zero {n : ℕ} (hn : 1 ≤ n) (adversary : Adversary) :
     Game.advantage (ProbComp.eval (demGame otpEncrypt adversary false n))
       (ProbComp.eval (demGame otpEncrypt adversary true n)) = 0 := by
@@ -908,7 +905,6 @@ def otpKeyWordDecrypt (keyLen : ℕ → ℕ) (n : ℕ) (k ct : List Bool) : List
 
 /-- One-time pad word decryption at key length `keyLen` inverts encryption on `keyLen n`-bit
 words. -/
-@[scoped grind =, enc_simps]
 theorem otpKeyWordDecrypt_otpKeyWordEncrypt (keyLen : ℕ → ℕ) (n : ℕ) (k : List Bool)
     {m : List Bool} (hm : m.length = keyLen n) :
     otpKeyWordDecrypt keyLen n k (BitString.listXor (keyLen n) [k, m]) = m :=
@@ -954,7 +950,6 @@ theorem eval_demKeyGame_otpKeyWordEncrypt_false_eq_true (keyLen : ℕ → ℕ) (
 
 /-- Every word adversary has exact advantage `0` in
 `demKeyGame keyLen (otpKeyWordEncrypt keyLen)`. -/
-@[simp, scoped grind =, enc_simps]
 theorem advantage_demKeyGame_otpKeyWordEncrypt_eq_zero (keyLen : ℕ → ℕ) (n : ℕ)
     (adversary : WordAdversary) :
     Game.advantage
@@ -982,7 +977,6 @@ abbrev otpWordDecrypt (n : ℕ) (k ct : List Bool) : List Bool :=
   otpKeyWordDecrypt (fun m => m) n k ct
 
 /-- One-time pad word decryption inverts encryption on `n`-bit plaintext words. -/
-@[scoped grind =, enc_simps]
 theorem otpWordDecrypt_otpWordEncrypt {n : ℕ} (k : List Bool) {m : List Bool}
     (hm : m.length = n) :
     otpWordDecrypt n k (BitString.listXor n [k, m]) = m :=
@@ -1008,7 +1002,6 @@ theorem eval_demGame_otpWordEncrypt_false_eq_true (n : ℕ) (adversary : WordAdv
   eval_demKeyGame_otpKeyWordEncrypt_false_eq_true (fun m => m) n adversary
 
 /-- Every word adversary has exact advantage `0` in `demGame otpWordEncrypt`. -/
-@[scoped grind =, enc_simps]
 theorem advantage_demGame_otpWordEncrypt_eq_zero (n : ℕ) (adversary : WordAdversary) :
     Game.advantage (ProbComp.eval (demGame otpWordEncrypt adversary false n))
       (ProbComp.eval (demGame otpWordEncrypt adversary true n)) = 0 :=

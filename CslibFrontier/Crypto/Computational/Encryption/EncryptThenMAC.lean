@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Computational.Encryption.Init
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
@@ -422,7 +423,6 @@ theorem isQueryBounded_etmToOneTimeMACForger (E : SymmetricCipher) (M : MACSchem
   isQueryBounded_sample_run_interpret (E.keyGen n) (etmToOneTimeMACHandler E n (tagBound n))
     (isQueryBounded_etmMACHandlerOn (! ·) (fun _ => true) E n (tagBound n)) _ hq false
 
-@[local simp, local grind =]
 private theorem list_contains_map_encProd (pairs : List (List Bool × List Bool))
     (p : List Bool × List Bool) :
     (pairs.map (encProd encBits encBits)).contains (encProd encBits encBits p) =
@@ -580,7 +580,6 @@ include htagBound
 
 /-- `etmToMACForger` in `M.sufCmaGame` matches `adversary` in
 `(encryptThenMAC E M hctLen).ciGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_sufCmaGame_etmToMACForger :
     ProbComp.eval (M.sufCmaGame (etmToMACForger E M tagBound adversary) n) =
       ProbComp.eval ((encryptThenMAC E M hctLen).ciGame adversary n) := by
@@ -601,7 +600,6 @@ theorem succProbability_ciGame_encryptThenMAC_eq :
 
 /-- `etmToOneTimeMACForger` in `M.sufOneTimeGame` matches `adversary` in
 `(encryptThenMAC E M hctLen).ciOneTimeGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_sufOneTimeGame_etmToOneTimeMACForger :
     ProbComp.eval (M.sufOneTimeGame (etmToOneTimeMACForger E M tagBound adversary) n) =
       ProbComp.eval ((encryptThenMAC E M hctLen).ciOneTimeGame adversary n) := by
@@ -610,6 +608,7 @@ theorem eval_sufOneTimeGame_etmToOneTimeMACForger :
     (fun pairs => !pairs.isEmpty) (fun _ => by rw [Bool.not_not, List.isEmpty_map])
     (fun _ _ hcLen h => by simpa [hcLen] using h) (fun _ _ _ => rfl)
   simpa only [MACScheme.sufOneTimeGame, MACScheme.oneTimeSigningPairOracle, etmToOneTimeMACForger,
+    SymmetricCipher.ciOneTimeGame_eq_on, SymmetricCipher.oneTimeCIEncryptionOracle_eq_on,
     enc_simps, List.isEmpty_nil, Bool.not_true,
     ProbOracleComp.eval_run_interpret_eq_runWith, pmf_norm] using h
 
@@ -802,7 +801,6 @@ variable (E : SymmetricCipher) (M : MACScheme)
 
 /-- `etmToCPAAdversary` in `E.cpaGame` matches `adversary` in
 `(encryptThenMAC E M hctLen).cpaGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_cpaGame_etmToCPAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval (E.cpaGame (etmToCPAAdversary M adversary) bit n) =
       ProbComp.eval ((encryptThenMAC E M hctLen).cpaGame adversary bit n) := by
@@ -832,7 +830,6 @@ theorem advantage_cpaGame_encryptThenMAC_eq (n : ℕ) :
 
 /-- `etmToOneTimeCPAAdversary` in `E.cpaOneTimeGame` matches `adversary` in
 `(encryptThenMAC E M hctLen).cpaOneTimeGame`. -/
-@[scoped grind =, enc_simps]
 theorem eval_cpaOneTimeGame_etmToOneTimeCPAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval (E.cpaOneTimeGame (etmToOneTimeCPAAdversary M adversary) bit n) =
       ProbComp.eval ((encryptThenMAC E M hctLen).cpaOneTimeGame adversary bit n) := by
@@ -1090,7 +1087,6 @@ theorem isOraclePPT_cpaToPrfDistinguisher {adversary : OracleDistinguisher}
 
 /-- `cpaToPrfDistinguisher adversary bit` in `prfRealGame id family` matches `adversary` in
 `(prfCipher family hpoly hlen).cpaGame` ([BonehShoup2023], Theorem 5.2, Game 0). -/
-@[scoped grind =, enc_simps]
 theorem eval_prfRealGame_cpaToPrfDistinguisher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
       (encProd encBits encBits) encBits)

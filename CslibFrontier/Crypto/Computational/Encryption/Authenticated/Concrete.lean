@@ -29,33 +29,73 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Authenticated Encryption Bounds and Linear Dependence on Decryption Queries
 
-Query-bounded (`AEWithinQueries` and `Game.WithinQueries`) transfers, a one-time AE example
-(`otpLinearHashCipher`) witnessing linear dependence on decryption queries, and concrete
-malleability and missing-integrity separations complementing
-`CslibFrontier/Crypto/Computational/Encryption/Authenticated/`.
+Provides query-bounded (`AEWithinQueries` and `Game.WithinQueries`) transfers, a one-time
+AE example showing linear dependence on decryption queries, and concrete malleability and
+missing-integrity separations complementing
+`CslibFrontier/Crypto/Computational/Encryption/Authenticated/`:
+
+* **Query-bounded concrete transfers (`AEWithinQueries` / `Game.WithinQueries`):** reuses
+  `Cslib.Crypto.AEWithinQueries` (`Authenticated.Reductions`) and
+  `SymmetricCipher.advantage_ccaGame_le_sum` / `SymmetricCipher.advantage_ccaOneTimeGame_le_sum`
+  (`Authenticated.AEImpliesCCA`) to derive the upper bound `εCPA n r.1 + 2 * r.2 * εCI n r.1`
+  (`cca_indistinguishableWithin_queries_of_ae`, `cca_withinQueries_of_ae`,
+  `ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`, avoiding `dyadicSize` overhead).
+  Because `AEWithinQueries` and `Game.WithinQueries` charge `0` for private samples and impose
+  no runtime or description-size bounds, `cca_indistinguishableWithin_queries_of_ae` is expected
+  to be non-vacuous only below a key-length barrier `r.1 < K n + 2` (for `n ≥ 1` and
+  `r.1 ≥ K n + 2`, exhaustive key search over keys of length at most `K n` from `keyGen_ppt`
+  would break `εCPA` without runtime bounds; not formalized here); uniform strict-PPT
+  computational `AE ⇒ INDCCA` and `1AE ⇒ 1CCA` live in `Authenticated.AEImpliesCCA`.
+* **Non-vacuous `1AE ⇒ 1CCA` witness and `Qd`-scaling sharpness (`otpLinearHashCipher`):**
+  one-time pad encryption authenticated with a strongly universal linear-hash affine tag
+  (`A * c ⊕ B`) has **exact `0`** one-time CPA advantage (`otpLinearHashCipher_oneTimeCPA_zero`)
+  and `≤ 2 ^ (-tagLen n)` one-time ciphertext integrity (`otpLinearHashCipher_oneTimeCI_le`)
+  against unbounded adversaries. The resulting `1CCA` bound is below one whenever
+  `2 * qd < 2 ^ tagLen n`. If `2 ^ (-tagLen n)` is negligible, the cipher satisfies asymptotic
+  `OneTimeAuthenticatedEncryption` and hence `OneTimeINDCCA`. Multi-query `INDCPA` fails for every
+  tag length. An original/folklore `(1, qd)`-query attack (`tagGuessCCAAdv`, query-bounded only
+  with no `IsOraclePPT` certificate since `BitString.enumList (tagLen n)` builds all
+  `2 ^ tagLen n` tags) achieves exact advantage `qd / 2 ^ tagLen n` for `1 ≤ n` and
+  `qd ≤ 2 ^ tagLen n`. This matches the upper bound up to a factor of two.
+* **Malleability and missing-integrity separations:** `AEWithinQueries n (1, 1)` certification for
+  `maulCCAAdversary`, exact `= 1` CCA refutations via `Game.IndistinguishableWithin.not_of_lt`,
+  `OneTimeINDCPA ∧ ¬ OneTimeINDCCA` on the zero-tag case `otpLinearHashCipher (fun _ => 0) _`,
+  and conditional `AEWithinQueries`-preserving concrete `constForgeExtension` CCA lifts plus an
+  unconditional `< 1` `1CCA` vs `0`-query `1CI` separation (`INDCCA ⇏ 1CI` only up to the
+  `constForgeExtension` premise and `0`-query `1CI` refutation).
 
 ## Main definitions
 
 * `Cslib.Crypto.otpLinearHashCipher`: one-time pad with affine linear-hash MAC (`1AE ⇒ 1CCA`
-  non-vacuity, linear-`Qd` sharpness, and zero-tag `1CPA ∧ ¬ 1CCA` witness).
-* `Cslib.Crypto.tagGuessCCAAdv`: `(1, qd)`-query decryption-tag guessing distinguisher.
+  non-vacuity and linear-`Qd` sharpness witness, and zero-tag `1CPA ∧ ¬ 1CCA` witness).
+* `Cslib.Crypto.tagGuessCCAAdv`: original/folklore `(1, qd)`-query decryption-tag guessing
+  distinguisher against `otpLinearHashCipher` (query-bounded only, no `IsOraclePPT` certificate).
 
 ## Main results
 
 * `Cslib.Crypto.cca_indistinguishableWithin_queries_of_ae`,
   `Cslib.Crypto.cca_withinQueries_of_ae`,
   `Cslib.Crypto.ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`: concrete upper bounds
-  `εCPA n r.1 + 2 * r.2 * εCI n r.1`.
+  `εCPA n r.1 + 2 * r.2 * εCI n r.1` for separate query budgets, also specialized to a total budget.
 * `Cslib.Crypto.otpLinearHashCipher_oneTimeCPA_zero`,
+  `Cslib.Crypto.otpLinearHashCipher_oneTimeINDCPA`,
   `Cslib.Crypto.otpLinearHashCipher_oneTimeCI_le`,
+  `Cslib.Crypto.otpLinearHashCipher_ccaOneTime_indistinguishableWithin_queries`,
   `Cslib.Crypto.oneTimeAuthenticatedEncryption_otpLinearHashCipher`,
+  `Cslib.Crypto.not_indcpa_otpLinearHashCipher`,
+  `Cslib.Crypto.aeWithinQueries_tagGuessCCAAdv`,
   `Cslib.Crypto.advantage_ccaOneTimeGame_otpLinearHashCipher_tagGuess`: non-vacuous `1AE` witness
   and linear-`Qd` sharpness lower bound.
-* `Cslib.Crypto.not_ccaOneTime_indistinguishableWithin_of_maul`,
+* `Cslib.Crypto.aeWithinQueries_maulCCAAdversary`,
+  `Cslib.Crypto.advantage_ccaOneTimeGame_maulCCAAdversary_eq_one`,
+  `Cslib.Crypto.not_ccaOneTime_indistinguishableWithin_of_maul`,
+  `Cslib.Crypto.otpLinearHashCipher_zero_bitFlip_maul`,
   `Cslib.Crypto.not_oneTimeINDCCA_otpLinearHashCipher_zero`,
+  `Cslib.Crypto.aeWithinQueries_simConstForgeCCA`,
   `Cslib.Crypto.constForgeExtension_cca_indistinguishableWithin_queries`,
+  `Cslib.Crypto.constForgeExtension_ccaOneTime_indistinguishableWithin_queries`,
   `Cslib.Crypto.not_ciOneTime_succWithin_constForgeExtension`: malleability and missing-integrity
-  separations.
+  concrete separations.
 
 ## References
 
@@ -69,8 +109,6 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
-
-attribute [local enc_simps] undelimit_encProd_encBits dropDelimited_encProd_encBits
 
 /-! ### Section 1: Query-Bounded Concrete Transfers (`AEWithinQueries`, `WithinQueries`) -/
 
@@ -130,8 +168,13 @@ variable (E : SymmetricCipher) {εCPA εCI : ℕ → ℕ → ℝ≥0}
 include hCPA hCI
 
 /-- **Concrete `AE ⇒ IND-CCA` query-bounded transfer (`AEWithinQueries`):**
-an `(εCPA, εCI)` cipher against `Game.WithinQueries` adversaries achieves `AEWithinQueries`
-IND-CCA advantage at most `εCPA n r.1 + 2 * r.2 * εCI n r.1` (without `dyadicSize` loss). -/
+an information-theoretic `(εCPA, εCI)` cipher against `Game.WithinQueries` adversaries achieves
+`AEWithinQueries` IND-CCA advantage at most `εCPA n r.1 + 2 * r.2 * εCI n r.1` (without
+`dyadicSize` loss). Because `Game.WithinQueries` and `AEWithinQueries` charge `0` for private
+samples and impose no runtime or description-size bounds, this bound is expected to be non-vacuous
+only below a key-length barrier `r.1 < K n + 2` (for `n ≥ 1` and `r.1 ≥ K n + 2`, exhaustive key
+search over keys of length at most `K n` from `keyGen_ppt` would break `hCPA` without runtime
+bounds; not formalized here). -/
 theorem cca_indistinguishableWithin_queries_of_ae :
     Game.IndistinguishableWithin
       (fun adv n => ProbComp.eval (E.ccaGame adv false n))
@@ -172,18 +215,15 @@ end ConcreteQueryTransfers
 
 section OTPLinearHashWitness
 
-@[local simp, local grind =]
 private theorem otpKey_take {n : ℕ} {kEnc kA kB : List Bool} (hEnc : kEnc.length = n) :
     (kEnc ++ kA ++ kB).take n = kEnc := by
   rw [List.append_assoc, List.take_left' hEnc]
 
-@[local simp, local grind =]
 private theorem otpKey_mid {m n : ℕ} {kEnc kA kB : List Bool} (hEnc : kEnc.length = n)
     (hA : kA.length = m * n) :
     ((kEnc ++ kA ++ kB).drop n).take (m * n) = kA := by
   rw [List.append_assoc, List.drop_left' hEnc, List.take_left' hA]
 
-@[local simp, local grind =]
 private theorem otpKey_drop {m n : ℕ} {kEnc kA kB : List Bool} (hEnc : kEnc.length = n)
     (hA : kA.length = m * n) :
     (kEnc ++ kA ++ kB).drop (n + m * n) = kB :=
@@ -310,7 +350,6 @@ noncomputable def otpLinearHashCipher : SymmetricCipher where
     exact congrArg some (BitString.zipWith_xor_self_left kEnc msg (hkEncLen.trans hmsg.symm))
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by simp [h]
 
-@[local simp, local grind =]
 private theorem otpLinearHashCipher_decrypt {n : ℕ}
     {kEnc kA kB ct : List Bool} (hEnc : kEnc.length = n) (hA : kA.length = tagLen n * n) :
     (otpLinearHashCipher tagLen htag).decrypt n (kEnc ++ kA ++ kB) ct =
@@ -323,7 +362,6 @@ private theorem otpLinearHashCipher_decrypt {n : ℕ}
   simp only [otpKey_take hEnc, otpKey_mid hEnc hA, otpKey_drop hEnc hA]
   by_cases hlen : ct.length = n + tagLen n <;> simp [hlen]
 
-@[local simp, local grind =]
 private theorem otpLinearHashCipher_decrypt_append {n : ℕ}
     {kEnc kA kB c tag : List Bool} (hEnc : kEnc.length = n) (hA : kA.length = tagLen n * n)
     (hc : c.length = n) (htagLen : tag.length = tagLen n) :
@@ -336,7 +374,6 @@ private theorem otpLinearHashCipher_decrypt_append {n : ℕ}
 
 /-- **Exact `0` one-time CPA advantage for `otpLinearHashCipher`:** holds unconditionally against
 every `OracleDistinguisher`. -/
-@[simp, scoped grind =, enc_simps]
 theorem otpLinearHashCipher_oneTimeCPA_zero (adversary : OracleDistinguisher) (n : ℕ) :
     Game.advantage
       (ProbComp.eval ((otpLinearHashCipher tagLen htag).cpaOneTimeGame adversary false n))
@@ -519,10 +556,6 @@ theorem otpLinearHashCipher_oneTimeCI_le (adversary : CIAdversary) (n : ℕ) :
     otpLinearHash_ciRun_preQuery_le tagLen htag kEnc
       (BitString.length_of_mem_support_uniformList hkEnc) (adversary n [])
 
-scoped grind_pattern otpLinearHashCipher_oneTimeCI_le =>
-  Game.succProbability
-    (ProbComp.eval ((otpLinearHashCipher tagLen htag).ciOneTimeGame adversary n))
-
 /-- **Non-vacuous concrete `AEWithinQueries` `1CCA` bound for `otpLinearHashCipher`:**
 advantage at most `2 * qd / 2 ^ tagLen n`. -/
 theorem otpLinearHashCipher_ccaOneTime_indistinguishableWithin_queries :
@@ -534,9 +567,7 @@ theorem otpLinearHashCipher_ccaOneTime_indistinguishableWithin_queries :
     ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE
       (otpLinearHashCipher tagLen htag) (ε1CI := fun n _ => ((2 : ℝ≥0) ^ tagLen n)⁻¹)
       (fun n _ adv _ => (otpLinearHashCipher_oneTimeCPA_zero tagLen htag adv n).le)
-      (fun n _ adv _ => by
-        dsimp only
-        grind)
+      (fun n _ adv _ => otpLinearHashCipher_oneTimeCI_le tagLen htag adv n)
 
 /-- Whenever `((2 : ℝ≥0) ^ tagLen n)⁻¹` is negligible, `otpLinearHashCipher` satisfies asymptotic
 `OneTimeAuthenticatedEncryption`. -/
@@ -545,11 +576,7 @@ theorem oneTimeAuthenticatedEncryption_otpLinearHashCipher
     (otpLinearHashCipher tagLen htag).OneTimeAuthenticatedEncryption :=
   ⟨otpLinearHashCipher_oneTimeINDCPA tagLen htag,
    SymmetricCipher.OneTimeCiphertextIntegrity.of_negligible fun adv _ => by
-     have hle (n : ℕ) :
-         Game.succProbability
-           (ProbComp.eval ((otpLinearHashCipher tagLen htag).ciOneTimeGame adv n)) ≤
-           ((2 : ℝ≥0) ^ tagLen n)⁻¹ := by grind
-     negligible using hle⟩
+     negligible using fun n => otpLinearHashCipher_oneTimeCI_le tagLen htag adv n⟩
 
 /-- Deterministic encryption breaks multi-query `INDCPA` for every tag length. -/
 theorem not_indcpa_otpLinearHashCipher : ¬ (otpLinearHashCipher tagLen htag).INDCPA :=
@@ -663,9 +690,9 @@ private theorem eval_ccaOneTimeGame_tagGuess (tagLen qd : ℕ → ℕ)
   let msg : List Bool := List.replicate (m + 1) bit
   let tgt : List Bool := flipHeadBit (List.replicate (m + 1) true)
   simp only [SymmetricCipher.ccaOneTimeGame, tagGuessCCAAdv, otpLinearHashCipher,
-    SymmetricCipher.oneTimeCCAOracle, enc_simps, List.isEmpty_nil, List.length_replicate,
-    beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte, BitString.eval_sampleList,
-    runWith_norm, pmf_norm]
+    SymmetricCipher.oneTimeCCAOracle, undelimit_encProd_encBits, dropDelimited_encProd_encBits,
+    List.isEmpty_nil, List.length_replicate, beq_self_eq_true, Bool.and_self,
+    Bool.false_eq_true, ↓reduceIte, BitString.eval_sampleList, runWith_norm, pmf_norm]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun kEnc hkEnc =>
     (Probability.PMF.bind_congr_on_support _ _ _ fun kA hkA => ?_).trans
       (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
@@ -693,7 +720,7 @@ private theorem eval_ccaOneTimeGame_tagGuess (tagLen qd : ℕ → ℕ)
       (flipHeadBit_ne_self _)
       (fun t ht => BitString.length_of_mem_enumList (List.mem_of_mem_take ht)) false
     simp only [otpLinearHashCipher, SymmetricCipher.oneTimeCCAOracle, otpKey_take hEnc,
-      otpKey_mid hEnc hA, otpKey_drop hEnc hA, encOption_some, tgt] at hloop
+      otpKey_mid hEnc hA, otpKey_drop hEnc hA, tgt] at hloop
     rw [show (fun a : Bool × List (List Bool) => PMF.pure a.1) = PMF.pure ∘ Prod.fst from rfl,
       PMF.bind_pure_comp, hloop, PMF.pure_map, hexp, hcmp]
     cases bit <;> simp [g, w]
@@ -704,8 +731,12 @@ private theorem eval_ccaOneTimeGame_tagGuess (tagLen qd : ℕ → ℕ)
       simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, w,
         BitString.LinearHash.length_wordHash] using hmapXor
 
-/-- **Linear-`Qd` sharpness lower bound for Theorem 9.1 (`1AE ⇒ 1CCA`):** for `1 ≤ n` and
-`qd n ≤ 2 ^ tagLen n`, `tagGuessCCAAdv` achieves exact advantage `qd n / 2 ^ tagLen n`. -/
+/-- **Linear-`Qd` sharpness lower bound for Theorem 9.1 (`1AE ⇒ 1CCA`):**
+original/folklore witness (`tagGuessCCAAdv`, query-bounded only with no `IsOraclePPT` certificate).
+For `1 ≤ n` and `qd n ≤ 2 ^ tagLen n`, `tagGuessCCAAdv tagLen qd` makes `(1, qd n)` queries
+(`AEWithinQueries`) against `otpLinearHashCipher tagLen htag` and achieves exact `ccaOneTimeGame`
+advantage `(qd n : ℝ≥0) / (2 : ℝ≥0) ^ tagLen n` (matching the `2 * qd * 2^(-tagLen n)` upper
+bound up to the constant factor `2`). -/
 theorem advantage_ccaOneTimeGame_otpLinearHashCipher_tagGuess (tagLen qd : ℕ → ℕ)
     (htag : ComputableInPolyTime tagLen encUnary encUnary) {n : ℕ} (hn : 1 ≤ n)
     (hqd : qd n ≤ 2 ^ tagLen n) :
@@ -881,7 +912,8 @@ private theorem constForgeExtension_ccaOn_indistinguishableWithin (E : Symmetric
     heval ctBound decBound adv true n (hct n) (hdec n)]
   exact h n r _ (aeWithinQueries_simConstForgeCCA oneTime ctBound decBound hadv)
 
-/-- Conditional `AEWithinQueries` multi-query CCA preservation for `constForgeExtension`. -/
+/-- Conditional `AEWithinQueries` multi-query CCA preservation for
+`SymmetricCipher.constForgeExtension` (non-trivial only below the key-length barrier on `r.1`). -/
 theorem constForgeExtension_cca_indistinguishableWithin_queries (E : SymmetricCipher)
     {ε : ℕ → ℕ × ℕ → ℝ≥0}
     (h : Game.IndistinguishableWithin
