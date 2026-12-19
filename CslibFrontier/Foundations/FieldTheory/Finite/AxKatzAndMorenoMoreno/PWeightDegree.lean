@@ -13,7 +13,6 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Nat.Digits.Defs
 import CslibFrontier.Foundations.Data.Nat.DigitSum
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Nat.Digits.Lemmas
 
 /-!
 # Frobenius `p`-Weight Degree of Multivariate Polynomials
@@ -89,7 +88,7 @@ theorem pWeightDegree_add_le (p : ℕ) {σ R : Type*} [CommSemiring R]
   rw [pWeightDegree]
   exact (Finset.sup_mono MvPolynomial.support_add).trans Finset.sup_union.le
 
-private theorem frobeniusPWeight_add_le {p : ℕ} (_hp : 2 ≤ p) {σ : Type*} (m₁ m₂ : σ →₀ ℕ) :
+private theorem frobeniusPWeight_add_le {p : ℕ} {σ : Type*} (m₁ m₂ : σ →₀ ℕ) :
     frobeniusPWeight p (m₁ + m₂) ≤ frobeniusPWeight p m₁ + frobeniusPWeight p m₂ := by
   classical
   let S := m₁.support ∪ m₂.support
@@ -109,6 +108,7 @@ theorem pWeightDegree_mul_le {p : ℕ} (hp : 2 ≤ p) {σ R : Type*} [CommSemiri
     (P Q : MvPolynomial σ R) :
     pWeightDegree p (P * Q) ≤ pWeightDegree p P + pWeightDegree p Q := by
   classical
+  have _ := hp
   rw [pWeightDegree, Finset.sup_le_iff]
   intro m hm
   have hne : (P * Q).coeff m ≠ 0 := MvPolynomial.mem_support_iff.mp hm
@@ -117,7 +117,7 @@ theorem pWeightDegree_mul_le {p : ℕ} (hp : 2 ≤ p) {σ R : Type*} [CommSemiri
   have hm₁ : m₁ ∈ P.support := MvPolynomial.mem_support_iff.mpr (left_ne_zero_of_mul hmul_ne)
   have hm₂ : m₂ ∈ Q.support := MvPolynomial.mem_support_iff.mpr (right_ne_zero_of_mul hmul_ne)
   rw [← Finset.mem_antidiagonal.mp hmem_anti]
-  exact (frobeniusPWeight_add_le hp m₁ m₂).trans
+  exact (frobeniusPWeight_add_le m₁ m₂).trans
     (Nat.add_le_add (Finset.le_sup hm₁) (Finset.le_sup hm₂))
 
 end Cslib.FieldTheory.Finite

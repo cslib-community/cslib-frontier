@@ -22,7 +22,6 @@ import Mathlib.Algebra.CharP.Basic
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -151,7 +150,8 @@ private theorem exists_normSum_exact_valuation_galoisField (p f : ℕ) [Fact p.P
           (q : ℤ) * (∑ m ∈ range (s - 1), (q : ℤ) ^ m) + 1 := by
         rw [Nat.cast_sum, ← geom_sum_succ, Nat.sub_add_cancel (by omega : 1 ≤ s)]
         simp only [Nat.cast_pow]
-      linarith
+      rw [hcast]
+      ring
     by_cases hL'_nil : L' = []
     · subst hL'_nil
       simp only [List.length_singleton, range_one, prod_singleton, List.getD_cons_zero]
@@ -344,7 +344,7 @@ private theorem exists_single_poly_exact_q_dvd_galoisField (p f D m : ℕ) [Fact
   have hmod_lt : (m - 1) % D < D := Nat.mod_lt _ (by omega)
   set ρ := (m - 1) % D + 1
   have hm_decomp : μ * D + ρ = m := by omega
-  have h2μ : 2 * μ ≤ μ * D := by nlinarith
+  have h2μ : 2 * μ ≤ μ * D := mul_comm 2 μ ▸ Nat.mul_le_mul_left μ hD2
   by_cases hρ1 : ρ = 1
   · let L := List.replicate μ D
     have hL_sum : L.sum = μ * D := List.sum_replicate_nat
@@ -393,7 +393,7 @@ private theorem exists_single_poly_exact_q_dvd_galoisField (p f D m : ℕ) [Fact
     exact ⟨G_m, (MvPolynomial.totalDegree_rename_le _ _).trans hG_deg,
       hGm_ncard ▸ ⟨hG_pos, hG_dvd, hG_ndvd⟩⟩
 
-private theorem ncard_common_zeros_glue_max {K : Type*} [Field K] [Finite K]
+private theorem ncard_common_zeros_glue_max {K : Type*} [CommSemiring K] [Finite K]
     {r S_other m : ℕ} (i_max : Fin r)
     (P_other : Fin r → MvPolynomial (Fin S_other) K) (G_m : MvPolynomial (Fin m) K)
     (hPo_zero : ∀ y : Fin S_other → K, (∀ i : Fin r, eval y (P_other i) = 0) ↔ y = 0)

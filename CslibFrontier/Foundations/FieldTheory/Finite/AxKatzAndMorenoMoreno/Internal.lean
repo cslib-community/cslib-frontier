@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.Eval
@@ -18,13 +17,16 @@ public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.Set.Card
 public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Foundations.Data.Nat.DigitSum
+import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.KummerAndAnton
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Basic
+import Mathlib.Algebra.CharP.CharAndCard
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.GroupWithZero.Units.Equiv
 import Mathlib.Algebra.MvPolynomial.Rename
+import Mathlib.Algebra.Polynomial.Lifts
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
@@ -32,7 +34,6 @@ import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.Data.Nat.Choose.Multinomial
 import Mathlib.Data.Nat.Digits.Lemmas
 import Mathlib.Data.Nat.Factorization.Basic
-import Mathlib.Data.Nat.Multiplicity
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
@@ -64,8 +65,6 @@ equivalence counting lemmas, and homogeneous finite-field norm forms strictly wi
   `Cslib.FieldTheory.Finite.sum_digits_pow_mul_pow_sub_one`: base-`p` digit-sum identities.
 * `Cslib.FieldTheory.Finite.prod_sub_one_dvd`: `d ∣ a i - 1` for all `i ∈ s` implies
   `d ∣ (∏ i ∈ s, a i) - 1`.
-* `Cslib.FieldTheory.Finite.charP_of_card_eq_prime_pow`: `Fintype.card F = p ^ f` implies
-  `CharP F p`.
 * `Cslib.FieldTheory.Finite.prime_pow_dvd_ncard_common_zeros_of_multinomial_bound`: master
   Teichmüller-lift divisibility theorem.
 * `Cslib.FieldTheory.Finite.ncard_setOf_eq_one`,
@@ -92,27 +91,16 @@ universe u
 /-! ### Base-`p` digit-sum block identities and elementary divisibility helpers -/
 
 /-- Base-`p` digit sum splits additively on `b + p ^ f * a` when `b < p ^ f`. -/
-theorem sum_digits_add_mul_pow {p : ℕ} (hp : 2 ≤ p) :
-    ∀ (f a b : ℕ), b < p ^ f →
-      (Nat.digits p (b + p ^ f * a)).sum = (Nat.digits p b).sum + (Nat.digits p a).sum
-  | 0, a, b, hb => by
-    have hb0 : b = 0 := by simpa using hb
-    subst hb0
-    simp
-  | f + 1, a, b, hb => by
-    have hb_div : b / p < p ^ f := by
-      rw [Nat.div_lt_iff_lt_mul (by omega)]
-      simpa only [pow_succ] using hb
-    have hrew : b + p ^ (f + 1) * a = b % p + p * (b / p + p ^ f * a) := by
-      have hmd := Nat.mod_add_div b p
-      conv_lhs => rw [← hmd, pow_succ']
-      ring
-    have hmod_lt : b % p < p := Nat.mod_lt b (by omega)
-    rw [hrew, Nat.sum_digits_eq_mod_add_div p (b % p + p * (b / p + p ^ f * a)),
-      Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hmod_lt,
-      Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt hmod_lt, zero_add,
-      sum_digits_add_mul_pow hp f a (b / p) hb_div, ← add_assoc,
-      ← Nat.sum_digits_eq_mod_add_div p b]
+theorem sum_digits_add_mul_pow {p : ℕ} (hp : 2 ≤ p) (f a b : ℕ) (hb : b < p ^ f) :
+    (Nat.digits p (b + p ^ f * a)).sum = (Nat.digits p b).sum + (Nat.digits p a).sum := by
+  rcases eq_or_ne a 0 with rfl | ha
+  · simp
+  · have hlen : (Nat.digits p b).length ≤ f :=
+      (Nat.digits_length_le_iff (by omega) b).mpr hb
+    have hdig := Nat.digits_append_zeroes_append_digits (b := p)
+      (k := f - (Nat.digits p b).length) (n := b) (by omega) (Nat.pos_of_ne_zero ha)
+    rw [Nat.add_sub_of_le hlen] at hdig
+    simpa using (congrArg List.sum hdig).symm
 
 /-- The base-`p` digit sum of `p ^ f - 1` equals `f * (p - 1)`. -/
 theorem sum_digits_pow_sub_one {p : ℕ} (hp : 2 ≤ p) :
@@ -147,93 +135,7 @@ theorem prod_sub_one_dvd {R : Type*} [CommRing R] {ι : Type*} (s : Finset ι)
     exact dvd_add (dvd_mul_of_dvd_left (ha i (mem_insert_self i s)) _)
       (ih fun j hj => ha j (mem_insert_of_mem hj))
 
-/-- A finite field of cardinality `p ^ f` (`p` prime) has characteristic `p`. -/
-theorem charP_of_card_eq_prime_pow (F : Type u) [Field F] [Fintype F]
-    {p f : ℕ} [Fact p.Prime] (hcard : Fintype.card F = p ^ f) : CharP F p := by
-  have hp : p.Prime := Fact.out
-  obtain ⟨p_ch, hp_ch_inst⟩ := CharP.exists F
-  obtain ⟨_, hp_ch, hcard_ch⟩ := FiniteField.card F p_ch
-  have hp_eq : p = p_ch := ((Nat.prime_dvd_prime_iff_eq hp_ch hp).mp
-    (hp_ch.dvd_of_dvd_pow (hcard ▸ hcard_ch.symm ▸ dvd_pow_self p_ch (PNat.ne_zero _)))).symm
-  exact hp_eq ▸ hp_ch_inst
-
-/-! ### Multinomial `p`-adic valuation and unramified Teichmüller lift ring -/
-
-private theorem sub_one_mul_factorization_multinomial {α : Type*} {p : ℕ} (hp : p.Prime)
-    (s : Finset α) (k : α → ℕ) :
-    (p - 1) * (Nat.multinomial s k).factorization p + (Nat.digits p (∑ i ∈ s, k i)).sum =
-      ∑ i ∈ s, (Nat.digits p (k i)).sum := by
-  have hfac (n : ℕ) : (p - 1) * n.factorial.factorization p + (Nat.digits p n).sum = n := by
-    rw [← Nat.multiplicity_eq_factorization hp, hp.sub_one_mul_multiplicity_factorial]
-    exact Nat.sub_add_cancel (Nat.digit_sum_le p n)
-  have hmul : (∑ i ∈ s, (k i).factorial.factorization p) + (Nat.multinomial s k).factorization p =
-      (∑ i ∈ s, k i).factorial.factorization p := by
-    rw [← Nat.multinomial_spec s k,
-      Nat.factorization_mul (Finset.prod_pos fun i _ => Nat.factorial_pos (k i)).ne'
-        (Nat.multinomial_pos s k).ne',
-      add_apply, Nat.factorization_prod fun i _ => (Nat.factorial_pos (k i)).ne', sum_apply]
-  have hsum_each : (∑ i ∈ s, (p - 1) * (k i).factorial.factorization p) +
-      ∑ i ∈ s, (Nat.digits p (k i)).sum = ∑ i ∈ s, k i :=
-    (Finset.sum_add_distrib).symm.trans (Finset.sum_congr rfl fun i _ => hfac (k i))
-  have hN := hfac (∑ i ∈ s, k i)
-  have hmul' := congrArg ((p - 1) * ·) hmul
-  rw [mul_add, Finset.mul_sum] at hmul'
-  omega
-
-private theorem exists_monic_int_lift {p : ℕ} [NeZero p] (hbar : Polynomial (ZMod p))
-    (hbar_monic : hbar.Monic) (hd_pos : 0 < hbar.natDegree) :
-    ∃ h : Polynomial ℤ, h.Monic ∧ h.natDegree = hbar.natDegree ∧
-      Polynomial.map (Int.castRingHom (ZMod p)) h = hbar := by
-  set d := hbar.natDegree
-  let low : Polynomial ℤ :=
-    ∑ i ∈ range d, Polynomial.C ((hbar.coeff i).val : ℤ) * Polynomial.X ^ i
-  let h : Polynomial ℤ := Polynomial.X ^ d + low
-  have hlow_deg : low.natDegree < d :=
-    (Polynomial.natDegree_sum_le (range d) _).trans_lt <| (Finset.sup_lt_iff hd_pos).mpr fun i hi =>
-      (Polynomial.natDegree_C_mul_X_pow_le _ i).trans_lt (mem_range.mp hi)
-  have hh_deg : h.natDegree = d := by
-    dsimp only [h]
-    rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt (by rwa [Polynomial.natDegree_X_pow]),
-      Polynomial.natDegree_X_pow]
-  refine ⟨h, ?_, hh_deg, ?_⟩
-  · rw [Polynomial.Monic, Polynomial.leadingCoeff, hh_deg]
-    simp [h, Polynomial.coeff_eq_zero_of_natDegree_lt hlow_deg]
-  · ext k
-    simp only [h, low, Polynomial.map_add, Polynomial.map_pow, Polynomial.map_X, Polynomial.map_sum,
-      Polynomial.map_mul, Polynomial.map_C, Polynomial.coeff_add, Polynomial.coeff_X_pow,
-      Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Int.coe_castRingHom, Int.cast_natCast,
-      ZMod.natCast_zmod_val, mul_ite, mul_one, mul_zero]
-    rcases lt_trichotomy k d with hk | rfl | hk
-    · rw [ite_eq_right hk.ne, zero_add, Finset.sum_eq_single k
-        (fun _ _ hbk => ite_eq_right hbk.symm) (fun hnot => absurd (mem_range.mpr hk) hnot),
-        ite_eq_left rfl]
-    · rw [ite_eq_left rfl, Finset.sum_eq_zero fun b hb => ite_eq_right (mem_range.mp hb).ne',
-        add_zero, hbar_monic.coeff_natDegree]
-    · rw [ite_eq_right hk.ne', Finset.sum_eq_zero fun b hb =>
-          ite_eq_right ((mem_range.mp hb).trans hk).ne',
-        add_zero, Polynomial.coeff_eq_zero_of_natDegree_lt hk]
-
-private theorem coeff_eq_zero_of_aeval_sum_eq_zero {K : Type u} [Field K] {p : ℕ}
-    [Fact p.Prime] [Algebra (ZMod p) K] {α : K} {hbar : Polynomial (ZMod p)}
-    (hd_pos : 0 < hbar.natDegree)
-    (hbar_dvd : ∀ q, Polynomial.aeval α q = 0 → hbar ∣ q) {m : ℕ} (hm : m = hbar.natDegree)
-    (c : Fin m → ZMod p)
-    (hc : (∑ i : Fin m, algebraMap (ZMod p) K (c i) * α ^ i.val) = 0) :
-    ∀ i : Fin m, c i = 0 := by
-  let qPoly : Polynomial (ZMod p) := ∑ i : Fin m, Polynomial.C (c i) * Polynomial.X ^ i.val
-  have hq_zero : qPoly = 0 := Polynomial.eq_zero_of_dvd_of_natDegree_lt
-    (hbar_dvd qPoly (by
-      simpa only [qPoly, map_sum, map_mul, Polynomial.aeval_C, Polynomial.aeval_X_pow] using hc))
-    ((Polynomial.natDegree_sum_le univ _).trans_lt <| (Finset.sup_lt_iff hd_pos).mpr fun i _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le _ _).trans_lt (hm ▸ i.isLt))
-  intro i₀
-  have hcoeff : qPoly.coeff i₀.val = c i₀ := by
-    simp only [qPoly, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
-      mul_ite, mul_one, mul_zero]
-    rw [Finset.sum_eq_single i₀ (fun b _ hb => ite_eq_right (Fin.val_ne_of_ne hb.symm))
-      (fun hnot => absurd (mem_univ i₀) hnot), ite_eq_left rfl]
-  rw [hq_zero, Polynomial.coeff_zero] at hcoeff
-  exact hcoeff.symm
+/-! ### Unramified Teichmüller lift ring and multinomial divisibility -/
 
 private theorem exists_unramified_lift_ring (K : Type u) [Field K] [Finite K]
     {p : ℕ} [Fact p.Prime] [CharP K p] :
@@ -249,8 +151,10 @@ private theorem exists_unramified_lift_ring (K : Type u) [Field K] [Finite K]
   have hα_int : IsIntegral (ZMod p) α := Algebra.IsIntegral.isIntegral α
   set hbar := minpoly (ZMod p) α
   have hd_pos : 0 < hbar.natDegree := minpoly.natDegree_pos hα_int
-  obtain ⟨h, hh_monic, hh_deg, hmap_hbar⟩ :=
-    exists_monic_int_lift hbar (minpoly.monic hα_int) hd_pos
+  obtain ⟨h, hmap_hbar, hh_deg, hh_monic⟩ := Polynomial.lifts_and_natDegree_eq_and_monic
+    (Polynomial.mem_lifts_of_surjective (f := Int.castRingHom (ZMod p))
+      ZMod.intCast_surjective hbar)
+    (minpoly.monic hα_int)
   have heval_zero : Polynomial.eval₂ (Int.castRingHom K) α h = 0 := by
     rw [show Int.castRingHom K = (algebraMap (ZMod p) K).comp (Int.castRingHom (ZMod p)) by
       ext n; simp, ← Polynomial.eval₂_map, hmap_hbar]
@@ -275,10 +179,13 @@ private theorem exists_unramified_lift_ring (K : Type u) [Field K] [Finite K]
     refine ⟨fun hπ0 => ?_, fun ⟨y, hy⟩ => by
       rw [hy, map_mul, map_natCast, CharP.cast_eq_zero K p, zero_mul]⟩
     rw [hx_sum, map_sum] at hπ0
-    have hall0 := coeff_eq_zero_of_aeval_sum_eq_zero hd_pos (fun _ => minpoly.dvd (ZMod p) α)
-      hB_dim (fun i => (B.basis.repr x i : ZMod p)) <|
-      (Finset.sum_congr rfl fun i _ => by
-        rw [map_mul, map_pow, hB_gen, AdjoinRoot.lift_root]; simp).trans hπ0
+    have hall0 : ∀ i : Fin B.dim, (B.basis.repr x i : ZMod p) = 0 :=
+      Fintype.linearIndependent_iff.mp
+        ((linearIndependent_pow (K := ZMod p) α).comp (finCongr hB_dim) (finCongr hB_dim).injective)
+        (fun i => (B.basis.repr x i : ZMod p)) <|
+        (Finset.sum_congr rfl fun i _ => by
+          rw [Algebra.smul_def, map_mul, map_pow, hB_gen, AdjoinRoot.lift_root]
+          simp).trans hπ0
     choose q_i hq_i using fun i => (ZMod.intCast_zmod_eq_zero_iff_dvd _ p).mp (hall0 i)
     refine ⟨∑ i : Fin B.dim, (q_i i : R) * B.gen ^ i.val, ?_⟩
     rw [hx_sum, Finset.mul_sum]
@@ -437,8 +344,10 @@ private theorem commonZeros_dvd_of_character_sums {K : Type*} [CommSemiring K] [
         ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun i hi => ?_
       rw [← sum_digits_pow_mul_pow_sub_one (k := s) hp_prime.two_le,
-        ← show ∑ m ∈ (P i).support, k_ext i m = (p ^ f) ^ s * (p ^ f - 1) from hk_sum i hi]
-      exact sub_one_mul_factorization_multinomial hp_prime (P i).support (k_ext i)
+        ← show ∑ m ∈ (P i).support, k_ext i m = (p ^ f) ^ s * (p ^ f - 1) from hk_sum i hi,
+        Nat.factorization_def _ hp_prime, ← Nat.padicValNat_def]
+      exact Cslib.NumberTheory.SylvesterSchurAndKummer.kummer_multinomial_padicVal hp_prime
+        (P i).support (k_ext i)
     rw [show (∏ x ∈ I.attach, (Nat.multinomial (P x.val).support (k x.val x.property) : R)) =
           (M_prod : R) by simp [M_prod, k_ext, ← Finset.prod_attach I], mul_assoc]
     exact (pow_dvd_pow (p : R)
@@ -503,7 +412,7 @@ theorem prime_pow_dvd_ncard_common_zeros_of_multinomial_bound
   classical
   have hf1 : 1 ≤ f := Nat.pos_of_ne_zero fun hf0 =>
     Fintype.one_lt_card.ne' (by simpa [hf0] using hcard)
-  have : CharP F p := charP_of_card_eq_prime_pow F hcard
+  have : CharP F p := charP_of_card_eq_prime_pow hcard
   set q := p ^ f
   have hq2 : 2 ≤ q := hcard ▸ Fintype.one_lt_card
   obtain ⟨R, _, π, hπ_surj, hker, hreflect⟩ := exists_unramified_lift_ring F (p := p)
@@ -564,9 +473,7 @@ theorem ncard_setOf_eq_one {α : Type*} {P : α → Prop} {a : α} (h : ∀ x, P
 theorem ncard_setOf_congr_equiv {α β : Type*}
     {P : α → Prop} {Q : β → Prop} (e : α ≃ β) (h : ∀ x, P x ↔ Q (e x)) :
     Set.ncard {x : α | P x} = Set.ncard {y : β | Q y} :=
-  Set.ncard_congr (fun x _ => e x) (fun x hx => (h x).mp hx) (fun _ _ _ _ hxy => e.injective hxy)
-    (fun y hy => ⟨e.symm y, (h (e.symm y)).mpr ((e.apply_symm_apply y).symm ▸ hy),
-      e.apply_symm_apply y⟩)
+  Set.ncard_congr' (Equiv.subtypeEquiv e h)
 
 /-- Splitting equivalence `(Fin (a + b) → α) ≃ (Fin a → α) × (Fin b → α)`. -/
 @[expose] def finAddArrowEquiv (a b : ℕ) (α : Type*) :
@@ -579,7 +486,7 @@ theorem ncard_setOf_congr_equiv {α β : Type*}
 /-- Canonical ring equivalence `F ≃+* GaloisField p f` for any finite field `F` of size `p ^ f`. -/
 noncomputable def galoisFieldRingEquiv (F : Type u) [Field F] [Fintype F]
     {p f : ℕ} [Fact p.Prime] (hcard : Fintype.card F = p ^ f) : F ≃+* GaloisField p f :=
-  let : CharP F p := charP_of_card_eq_prime_pow F hcard
+  let : CharP F p := charP_of_card_eq_prime_pow hcard
   let : Algebra (ZMod p) F := ZMod.algebra F p
   (GaloisField.algEquivGaloisFieldOfFintype p f hcard).toRingEquiv
 
@@ -604,7 +511,7 @@ theorem totalDegree_map_ringEquiv {F K : Type*} [CommSemiring F] [CommSemiring K
     MvPolynomial.support_map_of_injective (f := e.toRingHom) P e.injective]
 
 /-- Adjoining `k` dummy variables multiplies the common-zero count by `|K| ^ k`. -/
-theorem ncard_common_zeros_castAdd {K : Type*} [Field K] [Fintype K]
+theorem ncard_common_zeros_castAdd {K : Type*} [CommSemiring K] [Fintype K]
     {r m k : ℕ} (P : Fin r → MvPolynomial (Fin m) K) :
     Set.ncard {z : Fin (m + k) → K |
         ∀ i : Fin r, eval z (MvPolynomial.rename (Fin.castAdd k) (P i)) = 0} =
@@ -624,7 +531,7 @@ theorem ncard_common_zeros_castAdd {K : Type*} [Field K] [Fintype K]
 
 /-- If every nonzero fiber of `eval · G` over `K` has cardinality `u`, then
 `#Z(G) + (|K| - 1) * u = |K| ^ s`. -/
-theorem card_zero_add_card_sub_one_mul_eq_pow {K : Type*} [Field K] [Fintype K]
+theorem card_zero_add_card_sub_one_mul_eq_pow {K : Type*} [CommSemiring K] [Fintype K]
     {s u : ℕ} (G : MvPolynomial (Fin s) K)
     (hu : ∀ a : K, a ≠ 0 → Set.ncard {x : Fin s → K | eval x G = a} = u) :
     Set.ncard {x : Fin s → K | eval x G = 0} + (Fintype.card K - 1) * u =

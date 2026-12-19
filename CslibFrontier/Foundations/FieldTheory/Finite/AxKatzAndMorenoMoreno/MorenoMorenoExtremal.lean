@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno.Divisi
 import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno.Internal
 import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno.KatzExtremal
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.CharP.CharAndCard
 import Mathlib.Algebra.CharP.Frobenius
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.Rename
@@ -83,7 +84,7 @@ private theorem pWeightDegree_C_eq_zero {σ R : Type*} [CommSemiring R] (p : ℕ
       exact MvPolynomial.mem_support_iff.mp hm (by simp [MvPolynomial.coeff_C, h])
     simp [hm0, frobeniusPWeight]
 
-private theorem pWeightDegree_finset_sum_le {ι σ R : Type*} [CommRing R] (p B : ℕ)
+private theorem pWeightDegree_finset_sum_le {ι σ R : Type*} [CommSemiring R] (p B : ℕ)
     (s : Finset ι) (g : ι → MvPolynomial σ R) (hg : ∀ i ∈ s, pWeightDegree p (g i) ≤ B) :
     pWeightDegree p (∑ i ∈ s, g i) ≤ B := by
   classical
@@ -284,7 +285,7 @@ theorem exists_common_zeros_exact_morenoMoreno_valuation (F : Type u) [Field F] 
   dsimp only
   have hf : 1 ≤ f := Nat.pos_of_ne_zero fun hf0 =>
     Fintype.one_lt_card.ne' (by simpa [hf0] using hcard)
-  have : CharP F p := charP_of_card_eq_prime_pow F hcard
+  have : CharP F p := charP_of_card_eq_prime_pow hcard
   let K := GaloisField p f
   let : Fintype K := Fintype.ofFinite K
   let e : F ≃+* K := galoisFieldRingEquiv F hcard
@@ -334,7 +335,7 @@ theorem exists_frobenius_morenoMoreno_beats_katz (F : Type u) [Field F] [Fintype
       Set.ncard {x : Fin n → F | eval x P = 0} = Fintype.card F ^ (n - 1) := by
   classical
   have hp : p.Prime := Fact.out
-  have : CharP F p := charP_of_card_eq_prime_pow F hcard
+  have : CharP F p := charP_of_card_eq_prime_pow hcard
   let P : MvPolynomial (Fin n) F := ∑ v : Fin n, (X v : MvPolynomial (Fin n) F) ^ (p ^ a)
   let v₀ : Fin n := ⟨0, by omega⟩
   let m₀ : Fin n →₀ ℕ := Finsupp.single v₀ (p ^ a)
