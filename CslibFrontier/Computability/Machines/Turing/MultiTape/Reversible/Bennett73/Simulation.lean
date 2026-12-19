@@ -165,7 +165,6 @@ private def b73Cfg {input : List Bool}
   workTapePos := Fin.lastCases hPos c.workTapePos
   output := out
 
-@[local simp]
 private theorem b73Cfg_inputSymbol {input : List Bool} (st : Option (B73State k State))
     (c : Cfg k Bool (BdState State) input) (hTape : ℤ → Option Bool) (hPos : ℤ) (out : List Bool) :
     (b73Cfg st c hTape hPos out).inputSymbol = c.inputSymbol := by
@@ -231,7 +230,6 @@ private theorem apply_histOnlyAction_b73Cfg {input : List Bool}
   simpa [histOnlyAction, b73Cfg] using
     apply_liftWorkAction_b73Cfg 0 (fun _ => none) (fun _ => 0) hWrite dHist next st c hTape hPos out
 
-@[local simp]
 private theorem apply_moveOnlyAction_b73Cfg {input : List Bool}
     (dIn : SignType) (dW : Fin k → SignType) (dHist : SignType)
     (next st : Option (B73State k State)) (c : Cfg k Bool (BdState State) input)
@@ -308,7 +306,9 @@ private theorem B73Run.of_b73Cfg_zeroMove {M : MultiTapeTM k Bool State} {emptyA
     (hP : ∀ i : Fin k, P i (c.workTapePos i)) (hlo : lo ≤ hPos) (hhi : hPos ≤ hi) :
     B73Run M emptyAns (b73Cfg (some q) c hTape hPos []) finish 1 P lo hi :=
   B73Run.of_b73Cfg_step hstep
-    (noInputClamp_of_zero_move (q := q) (Eq.refl _) (by simpa [b73TM_tr] using hd0)) hP hlo hhi
+    (noInputClamp_of_zero_move (q := q) (Eq.refl _)
+      (by simpa [b73TM_tr, b73Cfg_inputSymbol] using hd0))
+    hP hlo hhi
 
 private theorem B73Run.mono {M : MultiTapeTM k Bool State} {emptyAns : Bool} {input : List Bool}
     {start finish : Cfg (k + 1) Bool (B73State k State) input} {n : ℕ}
@@ -680,7 +680,7 @@ private theorem b73_revStep (M : MultiTapeTM k Bool State) (emptyAns : Bool) {in
   have hrdec := B73Run.of_b73Cfg_step (P := P) (lo := base) (hi := top) hdec
     (by simpa only [NoInputClamp, b73Cfg, b73TM_tr, bs, q', b73Tr_decodePop_encode, moveOnlyAction,
           hc'_eq, Action.apply_inputPos, Mbd, r] using
-        noInputClamp_rev_move (by simpa only [NoInputClamp, hc_st] using hnc))
+        noInputClamp_rev_move c.inputPos _)
     (fun _ => Or.inr rfl) le_rfl hbase_le
   have hrwr := B73Run.of_b73Cfg_zeroMove (P := P) (lo := base) (hi := top) hwr
     (by simpa [writeOnlyAction, show cMid.inputSymbol = r.inp from rfl] using

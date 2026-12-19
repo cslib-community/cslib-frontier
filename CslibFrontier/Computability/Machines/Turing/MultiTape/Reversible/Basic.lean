@@ -31,7 +31,8 @@ local finite-table reversibility criteria [Bennett1973].
 * `Turing.MultiTapeTM.moveInputPos_injective_of_noClamp`: non-clamping input moves are injective
   for every input length (including `0`).
 * `Turing.MultiTapeTM.noInputClamp_rev_move`, `Turing.MultiTapeTM.moveInputPos_neg_moveInputPos`:
-  reversing a non-clamping input move is non-clamping and recovers the previous position.
+  reversing any input move is non-clamping, and reversing a non-clamping move recovers the previous
+  position.
 * `Turing.MultiTapeTM.IsReversible.of_local`, `Turing.MultiTapeTM.IsReversible.of_local_witness`:
   local finite-table criteria for `IsReversible`.
 
@@ -64,20 +65,17 @@ theorem noInputClamp_of_zero_move {tm : MultiTapeTM k Symbol State} {input : Lis
   simp only [NoInputClamp, hq, hd]
   exact ⟨fun _ => by decide, fun _ => by decide⟩
 
-/-- Reversing a non-clamping input move is again non-clamping at the destination position. -/
-theorem noInputClamp_rev_move {n : ℕ} {p : Fin (n + 2)} {d : SignType}
-    (h : (p.val = 0 → d ≠ .neg) ∧ (p.val = n + 1 → d ≠ .pos)) :
+/-- Reversing any input-head move is non-clamping at the destination position. -/
+theorem noInputClamp_rev_move {n : ℕ} (p : Fin (n + 2)) (d : SignType) :
     ((moveInputPos p d).val = 0 → -d ≠ .neg) ∧
       ((moveInputPos p d).val = n + 1 → -d ≠ .pos) := by
   have hp := p.isLt
   cases d with
   | zero => exact ⟨fun _ => by decide, fun _ => by decide⟩
   | neg =>
-    have h0 : p.val ≠ 0 := fun h0 => h.1 h0 rfl
     have hv : (moveInputPos p .neg).val = p.val - 1 := val_moveInputPos_neg p
     exact ⟨fun _ => by decide, fun hn => by omega⟩
   | pos =>
-    have h1 : p.val ≠ n + 1 := fun h1 => h.2 h1 rfl
     have hv : (moveInputPos p .pos).val = min (p.val + 1) (n + 1) := val_moveInputPos_pos p
     exact ⟨fun h0 => by omega, fun _ => by decide⟩
 

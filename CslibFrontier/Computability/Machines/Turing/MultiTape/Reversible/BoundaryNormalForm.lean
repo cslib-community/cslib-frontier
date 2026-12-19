@@ -40,7 +40,6 @@ single-emit normal form `Turing.MultiTapeTM.normalizeBoundaryTM M emptyAns` with
 * `Turing.MultiTapeTM.card_bdState_le`: explicit state-count bound `≤ 15 * card State + 3`.
 * `Turing.MultiTapeTM.normalizeBoundaryTM_noInputClamp`,
   `Turing.MultiTapeTM.normalizeBoundaryTM_spec`,
-  `Turing.MultiTapeTM.normalizeBoundaryTM_live_until_emitHalt`,
   `Turing.MultiTapeTM.normalizeBoundaryTM_first_emitHalt`.
 
 ## References
@@ -112,18 +111,6 @@ private theorem posBd_eq_one_iff {n : ℕ} (pos : Fin (n + 2)) :
 private theorem clampInputMove_one (d : SignType) : clampInputMove 1 d = d := by
   simp [clampInputMove]
 
-private theorem val_moveInputPos_pos' {n : ℕ} (p : Fin (n + 2)) :
-    (moveInputPos p .pos).val = min (p.val + 1) (n + 1) :=
-  val_moveInputPos_pos p
-
-private theorem val_moveInputPos_neg' {n : ℕ} (p : Fin (n + 2)) :
-    (moveInputPos p .neg).val = p.val - 1 :=
-  val_moveInputPos_neg p
-
-private theorem moveInputPos_zero' {n : ℕ} (p : Fin (n + 2)) :
-    moveInputPos p .zero = p :=
-  moveInputPos_zero p
-
 private theorem clampInputMove_noClamp_pos {n : ℕ} (pos : Fin (n + 2)) (d : SignType) :
     (pos.val = 0 → clampInputMove (posBd pos) d ≠ .neg) ∧
       (pos.val = n + 1 → clampInputMove (posBd pos) d ≠ .pos) := by
@@ -165,11 +152,17 @@ theorem posBd_after_checkBd {input : List Bool}
     exact ((posBd_eq_one_iff _).mpr ⟨by omega, by omega⟩).symm
   | none =>
     have hor := (inputAt_eq_none_iff input (moveInputPos pos dAct).val).mp hsym
-    cases dAct <;>
-      simp only [moveInputPos_zero', val_moveInputPos_neg', val_moveInputPos_pos'] at hor
-    · omega
-    · exact ((posBd_eq_zero_iff _).mpr (by simp; omega)).symm
-    · exact ((posBd_eq_two_iff _).mpr (by simp; omega)).symm
+    cases dAct with
+    | zero =>
+      have hv : (moveInputPos pos .zero).val = pos.val := congrArg Fin.val (moveInputPos_zero pos)
+      omega
+    | neg =>
+      have hv : (moveInputPos pos .neg).val = pos.val - 1 := val_moveInputPos_neg pos
+      exact ((posBd_eq_zero_iff _).mpr (by omega)).symm
+    | pos =>
+      have hv : (moveInputPos pos .pos).val = min (pos.val + 1) (input.length + 1) :=
+        val_moveInputPos_pos pos
+      exact ((posBd_eq_two_iff _).mpr (by omega)).symm
 
 private theorem checkBd_move_bounds {n : ℕ} {pos : Fin (n + 2)} {dAct : SignType}
     (h1 : posBd pos = 1) (hdir : clampInputMove (posBd pos) dAct = .neg ∨
@@ -823,7 +816,7 @@ theorem normalizeBoundaryTM_spec {k : ℕ} {State : Type*} (M : MultiTapeTM k Bo
 
 /-- Until `normalizeBoundaryTM` reaches an `emitHalt` state, every configuration along its run is
 live and has empty output. -/
-theorem normalizeBoundaryTM_live_until_emitHalt {k : ℕ} {State : Type*}
+private theorem normalizeBoundaryTM_live_until_emitHalt {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) (input : List Bool) :
     ∀ m : ℕ,
       (∀ j < m, ¬ ∃ ans, ((normalizeBoundaryTM M emptyAns).runFrom
