@@ -80,9 +80,10 @@ obligations they cannot prove as goals; their references say which.
 
 The tactics search simp sets and Aesop rule sets that modules extend by registering lemmas: the
 simp sets `wram_simps` (used by `wram_exec` and `wram_simp`), `cp_simps` (used by `cp_step`),
-`fo_realize` (used by `fo_simp`), `supp_norm` (used by `supp_cases`) and `runWith_norm` (used with
-`pmf_norm` on oracle experiments), and the Aesop rule sets
-`PolyTime`, `PPT`, `OraclePPT`, `LogSpace`, `FirstOrder` and `FODefinable`.
+`fo_realize` (used by `fo_simp`), `supp_norm` (used by `supp_cases`), `uc_norm` (declared in
+`Crypto.Protocols.UC.Norm.Init` and used with `pmf_norm` by the `uc_norm` tactic in
+`Crypto.Protocols.UC.Norm`) and `runWith_norm` (used with `pmf_norm` on oracle experiments), and
+the Aesop rule sets `PolyTime`, `PPT`, `OraclePPT`, `LogSpace`, `FirstOrder` and `FODefinable`.
 
 ## Assemble joint time and space bounds
 

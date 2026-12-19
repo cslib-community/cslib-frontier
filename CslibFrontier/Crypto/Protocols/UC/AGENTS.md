@@ -22,6 +22,11 @@ sanitization). Keep this file under 4 KB (`scripts/check_hygiene.py`).
 - **Core compatibility:** Keep new composition-core APIs compatible with additive-first
   ambient-oracle unification (#10823) and machine-model-polymorphic resource budgets (#11047), and
   keep `CostedIR` proof-side only (#2205).
+- **Prefer `uc_norm` over `erw`:** Normalize wrapper, router, and monad steps with the `uc_norm` /
+  `uc_norm […]` tactic ([Norm.lean](Norm.lean), which runs `uc_norm` + `pmf_norm` under `.default`
+  state-type transparency; use `simp only [uc_norm, pmf_norm]` only when state types already match
+  reducibly) and register missing `@[uc_norm]` / `@[scoped grind =]` equation lemmas on new
+  wrappers instead of repeating `erw` in protocol proofs.
 
 ## Construction Layout and Audits
 

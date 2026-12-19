@@ -168,23 +168,24 @@ aggregates (`lake exe mk_all`).
 
 ## Proof hygiene
 
-Deviate only when a rule worsens the case (explain in PR and propose amending it):
+Deviate only when a rule worsens the case (explain in PR; propose amending it):
 
 - No `sorry`, custom `axiom`, or `native_decide`; no `opaque` in `CslibFrontier/`.
 - New `.lean` files ≤2000 lines; no new `Foundations/` → downstream imports.
-- `set_option maxHeartbeats` / `maxRecDepth` need a comment; >200000 / 512 or 0 also need
-  `scripts/heartbeat_allowlist.txt` / `scripts/rec_depth_allowlist.txt` (`check_hygiene.py`).
-- No `[simp]` on machine step functions or transition tables.
+- `set_option maxHeartbeats`/`maxRecDepth` need a comment; >200000/512 or 0 also need
+  `scripts/{heartbeat,rec_depth}_allowlist.txt` (`check_hygiene.py`).
+- No `[simp]` on machine step functions/transition tables; ship
+  [`simp`/`scoped grind` APIs](policy/taste.md#simp-and-grind-interfaces).
 - Non-terminal `simp` only as `simp only`; terminal with `omega`/`linarith`/`nlinarith`/
   `norm_num`/`ring`/`grind`/`tauto` (`linter.flexible`; `check_hygiene.py` allows `lrat_tauto`).
 - Term-mode defs over `by` blocks where possible.
 - Prefer `do` for sequential monadic code; keep explicit `bind` in bind laws, proof steps using
   them, `PMF.bind`, and point-free style.
-- Before first release, no deprecated aliases/wrappers: update all clients and delete old API in
-  the same PR (upstream shims excepted).
-- `CslibFrontierTests/Axioms.lean` audits axioms; add `#print axioms` guards only when expecting
-  fewer than `{propext, Classical.choice, Quot.sound}`.
-- Supply at least one satisfying instance (library or test) for bound-bundling structures.
+- Pre-release, no deprecated aliases/wrappers: update all clients and delete old API in one PR
+  (upstream shims excepted).
+- `CslibFrontierTests/Axioms.lean` audits axioms; add `#print axioms` only when expecting fewer
+  than `{propext, Classical.choice, Quot.sound}`.
+- Supply a satisfying instance (library or test) for bound-bundling structures.
 
 ## Agent roles and task ownership
 
