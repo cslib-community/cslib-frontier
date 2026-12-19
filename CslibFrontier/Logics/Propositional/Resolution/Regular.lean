@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Resolution.Regular.BinaryStone
 public import CslibFrontier.Logics.Propositional.Resolution.Regular.DecisionDAG
-public import CslibFrontier.Logics.Propositional.Resolution.Regular.Init
 public import CslibFrontier.Logics.Propositional.Resolution.Regular.Pyramid
-public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.Resolution.Regular.Internal.LowerBound

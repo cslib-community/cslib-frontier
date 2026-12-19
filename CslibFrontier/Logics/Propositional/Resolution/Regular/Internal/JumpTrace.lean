@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Resolution.Regular.DecisionDAG
-public import CslibFrontier.Logics.Propositional.Resolution.Regular.Init
 public import CslibFrontier.Logics.Propositional.Resolution.Regular.Internal.XorPath
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Ring
@@ -51,7 +50,7 @@ public section
 namespace Cslib.Logic.PL.Regular.Internal
 
 open Cslib.Logic.PL
-open scoped Cslib.Logic.PL Cslib.Logic.PL.Regular.Internal Finset
+open scoped Cslib.Logic.PL Finset
 
 /-! ### 1. Live variables, `PrefixPath`, and `tracePrefix` -/
 
@@ -63,19 +62,15 @@ variable {V α : Type*}
 def isLiveVar (D : DecisionDAG V α) (u : Fin D.size) (v : V) : Prop :=
   ∃ vs, D.Path u vs ∧ v ∈ vs
 
-/-- Next node taken by a branch instruction on Boolean outcome `b`. -/
-def branchNext {D : DecisionDAG V α} {i : Fin D.size}
+private def branchNext {D : DecisionDAG V α} {i : Fin D.size}
     (b : Bool) (zero one : Fin i.val) : Fin D.size :=
   if b then ⟨one.val, Nat.lt_trans one.isLt i.isLt⟩ else ⟨zero.val, Nat.lt_trans zero.isLt i.isLt⟩
 
-/-- Every branch successor has strictly smaller topological index. -/
-theorem branchNext_lt {D : DecisionDAG V α} {i : Fin D.size}
+private theorem branchNext_lt {D : DecisionDAG V α} {i : Fin D.size}
     (b : Bool) (zero one : Fin i.val) : (branchNext (D := D) b zero one).val < i.val := by
   cases b
   · exact zero.isLt
   · exact one.isLt
-
-scoped grind_pattern branchNext_lt => branchNext b zero one
 
 /-- Two assignments agreeing on all live variables at `u` yield the same `evalFrom u`. -/
 theorem evalFrom_eq_of_eq_on_live (D : DecisionDAG V α) {u : Fin D.size} {σ τ : V → Bool}
@@ -223,7 +218,7 @@ noncomputable def DeadRed (D : StoneDAG r) (u : Fin D.size) : Finset (StoneId r)
   Finset.univ.filter fun s => ¬ isLiveVar D u (.inr s)
 
 /-- Membership characterization for `DeadRed`. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp]
 theorem mem_deadRed_iff (D : StoneDAG r) (u : Fin D.size) (s : StoneId r) :
     s ∈ DeadRed D u ↔ ¬ isLiveVar D u (.inr s) := by
   classical
@@ -261,7 +256,7 @@ noncomputable def touchedLayer1 (acc : TraceLog r) : Finset (GridCol r) :=
     ∃ (hl1 : 1 < 2 ^ (r - 2) * r + 1) (j : Fin (stoneBits r)), .inl (.grid ⟨1, hl1⟩ x, j) ∈ acc
 
 /-- Membership characterization for `touchedLayer1`. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp]
 theorem mem_touchedLayer1_iff (acc : TraceLog r) (x : GridCol r) :
     x ∈ touchedLayer1 acc ↔
       ∃ (hl1 : 1 < 2 ^ (r - 2) * r + 1) (j : Fin (stoneBits r)),
@@ -289,15 +284,14 @@ noncomputable def queriedRedVerts (π : StoneEmb r) (acc : TraceLog r) : Finset 
   Finset.univ.filter fun v => .inr (π v) ∈ acc
 
 /-- Membership characterization for `queriedRedVerts`. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp]
 theorem mem_queriedRedVerts_iff (π : StoneEmb r) (acc : TraceLog r) (v : XorDagVertex r) :
     v ∈ queriedRedVerts π acc ↔ .inr (π v) ∈ acc := by
   classical
   simp only [queriedRedVerts, Finset.mem_filter, Finset.mem_univ, true_and]
 
-/-- Empty trace has no queried red vertices. -/
-@[simp, res_regular_simps, scoped grind =]
-theorem queriedRedVerts_nil (π : StoneEmb r) : queriedRedVerts π [] = ∅ := by
+@[local simp]
+private theorem queriedRedVerts_nil (π : StoneEmb r) : queriedRedVerts π [] = ∅ := by
   ext v
   simp
 
@@ -309,7 +303,7 @@ noncomputable def stopPred (D : StoneDAG r) (π : StoneEmb r) (_ : Fin D.size)
     (queriedRedVerts π acc).card = 2 * 2 ^ (r - 7))
 
 /-- Characterization of when `stopPred` fires. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp]
 theorem stopPred_eq_true_iff (D : StoneDAG r) (π : StoneEmb r) (i : Fin D.size)
     (acc : TraceLog r) :
     stopPred D π i acc = true ↔
@@ -393,7 +387,7 @@ theorem tracePrefix_stop_card_le (D : StoneDAG r) (π : StoneEmb r) (σ : StoneV
 /-! ### 3. First-jump trace witness and the `JumpHit` bound -/
 
 /-- Witness data recorded at the first clean-block jump along a DAG trace. -/
-structure JumpWitness (r : ℕ) (D : StoneDAG r) where
+structure JumpWitness (r : ℕ) where
   /-- Number of distinct vertex red-variables queried strictly before the jump. -/
   tStep : ℕ
   /-- Highest clean block strictly above `wTarget` and below previously queried on-path nodes. -/
@@ -402,13 +396,11 @@ structure JumpWitness (r : ℕ) (D : StoneDAG r) where
   wTarget : XorDagVertex r
   /-- Set of vertex stones queried strictly before the jump. -/
   rvBefore : Finset (XorDagVertex r)
-  /-- Decision DAG node where the jump query occurs. -/
-  node : Fin D.size
 
 /-- Scan along the stopped trace of `D` on `stoneAssign π P ρ` and return the first `JumpWitness`,
 if any. -/
 noncomputable def firstJumpTrace (D : StoneDAG r) (π : StoneEmb r) (P : XorPath r)
-    (ρ : StoneColor r) (i : Fin D.size) (acc : TraceLog r) : Option (JumpWitness r D) :=
+    (ρ : StoneColor r) (i : Fin D.size) (acc : TraceLog r) : Option (JumpWitness r) :=
   if stopPred D π i acc then none
   else match D.step i with
     | .leaf _ => none
@@ -419,7 +411,7 @@ noncomputable def firstJumpTrace (D : StoneDAG r) (π : StoneEmb r) (P : XorPath
       | some v =>
         let rv := queriedRedVerts π acc
         let cb := cleanBlocksAbove P rv v
-        if hcb : isOnPath P v = true ∧ cb.Nonempty then some ⟨rv.card, cb.max' hcb.2, v, rv, i⟩
+        if hcb : isOnPath P v = true ∧ cb.Nonempty then some ⟨rv.card, cb.max' hcb.2, v, rv⟩
         else next
       | none => next
 termination_by i.val
@@ -427,14 +419,14 @@ decreasing_by exact branchNext_lt _ _ _
 
 private noncomputable def nthRedStep (D : StoneDAG r) (π : StoneEmb r) (σ : StoneV r → Bool)
     (tStep : ℕ) (i : Fin D.size) (acc : TraceLog r) :
-    Option (Fin D.size × Finset (XorDagVertex r) × XorDagVertex r) :=
+    Option (Finset (XorDagVertex r) × XorDagVertex r) :=
   if stopPred D π i acc then none
   else match D.step i with
     | .leaf _ => none
     | .branch var zero one =>
       let next := nthRedStep D π σ tStep (branchNext (D := D) (σ var) zero one) (var :: acc)
       match redVertOfVar π var with
-      | some v => if (queriedRedVerts π acc).card = tStep then some (i, queriedRedVerts π acc, v)
+      | some v => if (queriedRedVerts π acc).card = tStep then some (queriedRedVerts π acc, v)
                   else next
       | none => next
 termination_by i.val
@@ -543,7 +535,7 @@ private theorem isOnPath_shiftBlock_eq_of_mem_rv {P : XorPath r} {jStar : ℕ} {
 private theorem nthRedStep_of_branch_cont {D : StoneDAG r} {π : StoneEmb r}
     {σ σ' : StoneV r → Bool} {tStep : ℕ} {i : Fin D.size} {acc : TraceLog r}
     {var : StoneV r} {zero one : Fin i.val}
-    {res : Option (Fin D.size × Finset (XorDagVertex r) × XorDagVertex r)}
+    {res : Option (Finset (XorDagVertex r) × XorDagVertex r)}
     (hsf : stopPred D π i acc = false) (hst : D.step i = .branch var zero one)
     (hval_eq : σ' var = σ var)
     (hne_t : ∀ v, redVertOfVar π var = some v → (queriedRedVerts π acc).card ≠ tStep)
@@ -569,7 +561,7 @@ private theorem not_mem_queriedRedVerts_of_readOnce {D : StoneDAG r} (hro : D.Is
     (.inr (π v)) (List.mem_reverse.2 hmem) (.inr (π v)) List.mem_cons_self rfl
 
 private def FirstJumpProp (D : StoneDAG r) (π : StoneEmb r) (P : XorPath r) (ρ : StoneColor r)
-    (w : JumpWitness r D) (i : Fin D.size) (acc : TraceLog r) : Prop :=
+    (w : JumpWitness r) (i : Fin D.size) (acc : TraceLog r) : Prop :=
   w.tStep < 2 * 2 ^ (r - 7) ∧ w.rvBefore.card = w.tStep ∧ isOnPath P w.wTarget = true ∧
   w.jStar ∈ cleanBlocksAbove P w.rvBefore w.wTarget ∧
   (∀ j ∈ cleanBlocksAbove P w.rvBefore w.wTarget, j ≤ w.jStar) ∧
@@ -580,10 +572,10 @@ private def FirstJumpProp (D : StoneDAG r) (π : StoneEmb r) (P : XorPath r) (ρ
       isOnPath (shiftBlock P w.jStar δ) u = false) →
     isOnPath (shiftBlock P w.jStar δ) w.wTarget = false →
     nthRedStep D π (stoneAssign π (shiftBlock P w.jStar δ) ρ) w.tStep i acc =
-      some (w.node, w.rvBefore, w.wTarget)
+      some (w.rvBefore, w.wTarget)
 
 private theorem firstJumpProp_of_cont {D : StoneDAG r} {π : StoneEmb r} {P : XorPath r}
-    {ρ : StoneColor r} {w : JumpWitness r D} {i : Fin D.size} {acc : TraceLog r}
+    {ρ : StoneColor r} {w : JumpWitness r} {i : Fin D.size} {acc : TraceLog r}
     {var : StoneV r} {zero one : Fin i.val} (hsf : stopPred D π i acc = false)
     (hst : D.step i = .branch var zero one)
     (hnext : FirstJumpProp D π P ρ w
@@ -604,7 +596,7 @@ private theorem firstJumpProp_of_cont {D : StoneDAG r} {π : StoneEmb r} {P : Xo
   exact nthRedStep_of_branch_cont hsf hst hval_eq hne_t (hnth δ hq hw)
 
 private theorem firstJumpTrace_props_aux {D : StoneDAG r} (hro : D.IsReadOnce)
-    {π : StoneEmb r} {P : XorPath r} {ρ : StoneColor r} {w : JumpWitness r D} (i : Fin D.size)
+    {π : StoneEmb r} {P : XorPath r} {ρ : StoneColor r} {w : JumpWitness r} (i : Fin D.size)
     (acc : TraceLog r) (hrv : (queriedRedVerts π acc).card ≤ 2 * 2 ^ (r - 7))
     (hpre : PrefixPath D D.start i acc.reverse) (hjmp : firstJumpTrace D π P ρ i acc = some w) :
     FirstJumpProp D π P ρ w i acc := by
@@ -678,7 +670,7 @@ private noncomputable def jumpFiber (D : StoneDAG r) (π : StoneEmb r) (ρ : Sto
   | some w => (jumpGoodShifts D π ρ P).image (shiftBlock P w.jStar)
 
 private theorem jumpFiber_card_ge (hr10 : 10 ≤ r) {D : StoneDAG r} (hro : D.IsReadOnce)
-    (π : StoneEmb r) (ρ : StoneColor r) {P : XorPath r} {w : JumpWitness r D}
+    (π : StoneEmb r) (ρ : StoneColor r) {P : XorPath r} {w : JumpWitness r}
     (hjmp : firstJumpTrace D π P ρ D.start [] = some w) :
     126 * 2 ^ (r - 7) ≤ (jumpFiber D π ρ P).card := by
   classical
@@ -745,7 +737,7 @@ private theorem jumpFiber_pairwiseDisjoint (hr10 : 10 ≤ r) {D : StoneDAG r} (h
   have h2 := hnth₂ δ₂ hδ₂_rv hδ₂_w
   rw [ht₂.trans ht₁.symm, hQeq, hnth₁ δ₁ hδ₁_rv hδ₁_w] at h2
   simp only [Option.some.injEq, Prod.mk.injEq] at h2
-  obtain ⟨_, hrv_eq, hw_eq⟩ := h2
+  obtain ⟨hrv_eq, hw_eq⟩ := h2
   have hcb_eq : cleanBlocksAbove P₁ w₁.rvBefore w₁.wTarget =
       cleanBlocksAbove P₂ w₂.rvBefore w₂.wTarget := by
     rw [← hrv_eq, ← hw_eq]

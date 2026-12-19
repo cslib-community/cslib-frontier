@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-public import CslibFrontier.Logics.Propositional.Resolution.Regular.Init
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sigma
@@ -171,19 +170,19 @@ abbrev StoneVar (V : Type*) (q : ℕ) : Type _ := (V × Fin q) ⊕ Fin (2 ^ q)
   stoneNeq q t s ++ [(.inr s, false)]
 
 /-- Length of a `stoneNeq` disjunction equals `q`. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp]
 theorem stoneNeq_length {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
     (stoneNeq q v s).length = q := by
   simp only [stoneNeq, List.length_ofFn]
 
 /-- Length of a source clause equals `q + 1`. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem stoneSourceClause_length {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
     (stoneSourceClause q v s).length = q + 1 := by
   simp only [stoneSourceClause, List.length_append, stoneNeq_length, List.length_singleton]
 
 /-- Length of an internal propagation clause equals `3 * q + 3`. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem stoneInternalClause_length {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
     (stoneInternalClause q v u₁ u₂ s₃ s₁ s₂).length = 3 * q + 3 := by
   simp only [stoneInternalClause, List.length_append, stoneNeq_length, List.length_cons,
@@ -191,7 +190,7 @@ theorem stoneInternalClause_length {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃
   omega
 
 /-- Length of a sink clause equals `q + 1`. -/
-@[simp, res_regular_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem stoneSinkClause_length {V : Type*} (q : ℕ) (t : V) (s : Fin (2 ^ q)) :
     (stoneSinkClause q t s).length = q + 1 := by
   simp only [stoneSinkClause, List.length_append, stoneNeq_length, List.length_singleton]
@@ -292,7 +291,6 @@ theorem binaryStoneCNF_length_le {V : Type*} [Fintype V]
 
 /-- The stone-assignment negation clause `stoneNeq q v s` is falsified iff `v` carries stone `s`
 in binary. -/
-@[res_regular_simps, scoped grind =]
 theorem stoneNeq_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin (2 ^ q)}
     {σ : StoneVar V q → Bool} :
     (stoneNeq q v s).eval σ = false ↔ ∀ j : Fin q, σ (.inl (v, j)) = s.val.testBit j.val := by
@@ -300,7 +298,6 @@ theorem stoneNeq_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin (2 ^ q)}
   simp only [stoneNeq, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, Bool.not_not]
 
 /-- Falsification characterization for `stoneSourceClause`. -/
-@[res_regular_simps, scoped grind =]
 theorem stoneSourceClause_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin (2 ^ q)}
     {σ : StoneVar V q → Bool} :
     (stoneSourceClause q v s).eval σ = false ↔
@@ -310,7 +307,6 @@ theorem stoneSourceClause_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin 
     Bool.not_eq_true]
 
 /-- Falsification characterization for `stoneInternalClause`. -/
-@[res_regular_simps, scoped grind =]
 theorem stoneInternalClause_eval_false_iff {V : Type*} {q : ℕ} {v u₁ u₂ : V}
     {s₃ s₁ s₂ : Fin (2 ^ q)} {σ : StoneVar V q → Bool} :
     (stoneInternalClause q v u₁ u₂ s₃ s₁ s₂).eval σ = false ↔
@@ -322,7 +318,6 @@ theorem stoneInternalClause_eval_false_iff {V : Type*} {q : ℕ} {v u₁ u₂ : 
     Bool.not_eq_true, Bool.not_eq_false, and_assoc]
 
 /-- Falsification characterization for `stoneSinkClause`. -/
-@[res_regular_simps, scoped grind =]
 theorem stoneSinkClause_eval_false_iff {V : Type*} {q : ℕ} {t : V} {s : Fin (2 ^ q)}
     {σ : StoneVar V q → Bool} :
     (stoneSinkClause q t s).eval σ = false ↔

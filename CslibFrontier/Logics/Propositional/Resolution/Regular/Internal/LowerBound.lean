@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Resolution.Regular.Init
-public import CslibFrontier.Logics.Propositional.Resolution.Regular.Internal.JumpTrace
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.Internal.XorPath
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Logics.Propositional.Resolution.Regular.Internal.JumpTrace
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.CardEmbedding
@@ -40,7 +40,7 @@ public section
 namespace Cslib.Logic.PL.Regular.Internal
 
 open Cslib.Logic.PL
-open scoped Cslib.Logic.PL Cslib.Logic.PL.Regular.Internal Finset
+open scoped Finset
 
 section LowerBound
 
@@ -72,13 +72,12 @@ private def RerouteAvoids (P : XorPath r) (R : Finset (XorDagVertex r))
     isOnPath (reroutePath P w.jStar.val w.y w.v_x) u = false
 
 open scoped Classical in
-private theorem reroute_badPairs_card_le (hr10 : 10 ≤ r) (P : XorPath r)
+private theorem reroute_badPairs_card_le (hr : 0 < r) (P : XorPath r)
     (R : Finset (XorDagVertex r)) {jStar : ℕ} (hj2 : 2 ≤ jStar) (hjB : jStar < 2 ^ (r - 2))
     (hclean : ∀ u ∈ R, blockOfVertex r u ≠ jStar) :
     (Finset.univ.filter fun p : GridCol r × GridCol r =>
       ∃ u ∈ R, blockOfVertex r u ≤ jStar ∧
         isOnPath (reroutePath P jStar p.2 p.1) u = true).card ≤ R.card * 2 ^ r := by
-  have hr : 0 < r := by omega
   let sliceU : XorDagVertex r → Finset (GridCol r × GridCol r) := fun u =>
     Finset.univ.filter fun p =>
       blockOfVertex r u ≤ jStar ∧ isOnPath (reroutePath P jStar p.2 p.1) u = true
@@ -167,7 +166,7 @@ private theorem exists_clean_block_and_badPairs (hr10 : 10 ≤ r) (P : XorPath r
     fun u hu heq => hj_not (Finset.mem_image.2 ⟨u, hu, heq⟩)
   have hB := two_pow_sub_two_eq hr10
   exact ⟨⟨jStar, hj_int.2⟩, hj_int.1, hclean,
-    reroute_badPairs_card_le hr10 P R hj_int.1 (by omega) hclean⟩
+    reroute_badPairs_card_le (by omega) P R hj_int.1 (by omega) hclean⟩
 
 private theorem reroute_exists_avoiding (hr10 : 10 ≤ r) {D : StoneDAG r} (π : StoneEmb r)
     (P : XorPath r) (ρ : StoneColor r) (forbid : Finset (GridCol r))
@@ -212,7 +211,7 @@ private theorem no_leaf_of_not_jump (hr10 : 10 ≤ r) {D : StoneDAG r}
       decisionDAGEval_leaf _ hleaf]
   obtain ⟨hc_mem, hc_false⟩ := hfind (stoneAssign π P ρ)
   rw [heval_c] at hc_mem hc_false
-  obtain ⟨hl1, hmem_red, _⟩ := stoneAssign_falsifies_layer1 hr10 π P ρ hc_mem hc_false
+  obtain ⟨hl1, hmem_red, _⟩ := stoneAssign_falsifies_layer1 hr π P ρ hc_mem hc_false
   have hforb : (insert (pathGrid P 1) (touchedLayer1 (stoneTrace D π P ρ).2)).card ≤
       32 * 2 ^ (r - 7) + 1 :=
     (Finset.card_insert_le _ _).trans
@@ -387,7 +386,7 @@ private noncomputable def embHittingSet {α β : Type*} [Fintype α] [Fintype β
   Finset.univ.filter fun π : α ↪ β => k ≤ (Finset.univ.filter fun x => π x ∈ S).card
 
 private theorem card_emb_hitting_ge_le {α β : Type*} [Fintype α] [Fintype β] [DecidableEq β]
-    (S : Finset β) (k : ℕ) (hk : k ≤ Fintype.card α) (hba : Fintype.card α ≤ Fintype.card β) :
+    (S : Finset β) (k : ℕ) (hk : k ≤ Fintype.card α) :
     (embHittingSet (α := α) S k).card * (Fintype.card β - Fintype.card α) ^ k ≤
       (Fintype.card α * S.card) ^ k * Fintype.card (α ↪ β) := by
   classical
@@ -416,8 +415,11 @@ private theorem card_emb_hitting_ge_le {α β : Type*} [Fintype α] [Fintype β]
       rw [Fintype.card_prod, Fintype.card_embedding_eq, Fintype.card_embedding_eq,
         Fintype.card_subtype_compl, Fintype.card_coe, Fintype.card_coe,
         (Finset.mem_powersetCard.1 hR).2]
-    have h2 : (b - a) ^ k ≤ (b - (a - k)).descFactorial k :=
-      (Nat.pow_le_pow_left (by omega) k).trans (Nat.pow_sub_le_descFactorial (b - (a - k)) k)
+    have h2 : (b - a) ^ k ≤ (b - (a - k)).descFactorial k := by
+      rcases Nat.eq_zero_or_pos k with rfl | hkpos
+      · simp
+      · exact (Nat.pow_le_pow_left (by omega) k).trans
+          (Nat.pow_sub_le_descFactorial (b - (a - k)) k)
     calc (piece R).card * (b - a) ^ k
         ≤ S.card ^ k * b.descFactorial (a - k) * (b - (a - k)).descFactorial k :=
           (Nat.mul_le_mul_right _ hcard_le).trans
@@ -425,11 +427,6 @@ private theorem card_emb_hitting_ge_le {α β : Type*} [Fintype α] [Fintype β]
       _ = S.card ^ k * Fintype.card (α ↪ β) := by
           rw [mul_assoc, ← descFactorial_add_right, Nat.sub_add_cancel hk,
             Fintype.card_embedding_eq]
-  have hch : a.choose k ≤ a ^ k := by
-    have := Nat.descFactorial_eq_factorial_mul_choose a k
-    have := Nat.descFactorial_le_pow a k
-    have := Nat.le_mul_of_pos_left (a.choose k) (Nat.factorial_pos k)
-    omega
   calc (embHittingSet (α := α) S k).card * (b - a) ^ k
       ≤ (∑ R ∈ (Finset.univ : Finset α).powersetCard k, (piece R).card) * (b - a) ^ k :=
         Nat.mul_le_mul_right _ ((Finset.card_le_card hcover).trans Finset.card_biUnion_le)
@@ -438,7 +435,7 @@ private theorem card_emb_hitting_ge_le {α β : Type*} [Fintype α] [Fintype β]
         exact (Finset.sum_le_sum hpiece_le).trans (by simp [Finset.card_powersetCard, a])
     _ ≤ (a * S.card) ^ k * Fintype.card (α ↪ β) := by
         rw [mul_pow, mul_assoc]
-        exact Nat.mul_le_mul_right _ hch
+        exact Nat.mul_le_mul_right _ (Nat.choose_le_pow a k)
 
 /-! ### 3. The `DeadRed` parity killer -/
 
@@ -520,7 +517,7 @@ private theorem deadRed_enc_inj_ordered (hr10 : 10 ≤ r) {D : StoneDAG r}
   obtain ⟨hc_mem, hc₁_f⟩ := hfind σ₁
   obtain ⟨_, hc₂_f⟩ := hfind σ₂
   rw [← hev_eq] at hc₂_f
-  exact deadRed_overwrite_contradiction hr10 π P' ρ₁ ρ₂ (hF_disj s₀ hs₀F)
+  exact deadRed_overwrite_contradiction (by omega) π P' ρ₁ ρ₂ (hF_disj s₀ hs₀F)
     hρ₁_f hρ₂_t hl1 hc_mem hc₁_f hc₂_f
 
 open scoped Classical in
@@ -699,7 +696,7 @@ private theorem case1_flipMap_inj_of_ne (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r - 2)
   obtain ⟨hc_mem, hc_f₁⟩ := hfind σ₁
   obtain ⟨_, hc_f₂⟩ := hfind σ₂
   rw [← hev_eq] at hc_f₂
-  obtain ⟨hl1', _, hneq_c⟩ := stoneAssign_falsifies_layer1 hr10 π₁ P' ρ hc_mem hc_f₁
+  obtain ⟨hl1', _, hneq_c⟩ := stoneAssign_falsifies_layer1 (by omega) π₁ P' ρ hc_mem hc_f₁
   have hB := two_pow_sub_two_eq hr10
   have hjlt := jStar.isLt
   have hpg1 : pathGrid P' 1 = w₁ := pathGrid_reroutePath_one (by omega) P hj2 (by omega) y w₁
@@ -897,7 +894,6 @@ private theorem case2_emb_bound (hr10 : 10 ≤ r) {D : StoneDAG r} {u : Fin D.si
     have : N * (DeadRed D u).card ≤ N * (2 * N) := Nat.mul_le_mul_left _ hdead.le
     exact Nat.le_sub_of_add_le (by nlinarith)
   have hhit := card_emb_hitting_ge_le (α := XorDagVertex r) (DeadRed D u) k hk_N
-    (Fintype.card_fin _ ▸ hN_lt_m.le)
   rw [Fintype.card_fin] at hhit
   have hpow6 : 2 ^ (6 * 2 ^ (r - 7)) = (2 ^ 3) ^ k := by
     rw [← pow_mul]

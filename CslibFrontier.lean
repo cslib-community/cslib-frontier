@@ -2008,7 +2008,6 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Computability.Circuit.NNF.ReadOnce
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore.LpWitness
 public import CslibFrontier.Foundations.Combinatorics.BitGate
-public import CslibFrontier.Logics.Propositional.Resolution.Regular.Init
 public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection.Bounds
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Completeness
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
