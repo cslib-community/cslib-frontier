@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -755,16 +756,6 @@ private def fromHybridState {ιE : Type} {E : ιE → Type}
       (Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k).State :=
   s
 
-private theorem pmf_bind_congr_on_support {α β : Type} (p : PMF α) (f g : α → PMF β)
-    (h : ∀ x ∈ p.support, f x = g x) : p.bind f = p.bind g := by
-  ext y
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun x => ?_
-  by_cases hx : x ∈ p.support
-  · rw [h x hx]
-  · have h0 : p x = 0 := not_ne_iff.mp (mt (PMF.mem_support_iff p x).mpr hx)
-    simp only [h0, zero_mul]
-
 private def encodeHopTable {ιE : Type} {E : ιE → Type}
     {real ideal : Machine OracleSpec.empty E}
     (realCodec : WordCodec real.State) (idealCodec : WordCodec ideal.State)
@@ -1159,7 +1150,7 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
         ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
         ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
       simp only [PMF.bind_map]
-      refine pmf_bind_congr_on_support _ _ _ fun x hx => ?_
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
       dsimp only [Function.comp_apply, Prod.map]
       have hupd : Function.update table slot
             (fun _ => cast (congrArg Machine.State hM.symm) x.2) =
@@ -1195,7 +1186,7 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
         rw [hlowQ, bind_map_left, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_map]
         simp only [PMF.bind_map]
-        refine pmf_bind_congr_on_support _ _ _ fun ⟨w, ext'⟩ _ => ?_
+        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨w, ext'⟩ _ => ?_
         dsimp only [Function.comp_apply, Prod.map]
         rw [List.take_of_length_le (hfitExt eq w), iE.decodeReply_reply]
         exact ih (iE.decodeReply eq (List.take e.replyBound w)) seen' table ext'
@@ -1230,7 +1221,7 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
           ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
           ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
         simp only [PMF.bind_map]
-        refine pmf_bind_congr_on_support _ _ _ fun x hx => ?_
+        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
         dsimp only [Function.comp_apply, Prod.map]
         have hupd : Function.update table slot
               (fun _ => cast (congrArg Machine.State hM.symm) x.2) =
