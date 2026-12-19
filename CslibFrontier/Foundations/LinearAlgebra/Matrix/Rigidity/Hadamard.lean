@@ -57,7 +57,8 @@ commutative `*`-ring, and full rank `Matrix.rank_sylvesterHadamard_of_two_ne_zer
 characteristic other than two, establishes Midrijānis's combinatorial block-tiling bound for
 power-of-two target ranks `r = 2 ^ t` (`t < k`) over every field of characteristic other than two
 (`Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow`, [Lokam2009], §2.2, Theorem 2.11;
-[Midrijanis2005], §2, Theorem 1), and deduces the general bound
+[Midrijanis2005], §2, Theorem 1), extends the tiling argument to arbitrary positive target ranks
+up to half the order with constant `9/2` in place of `4`, and deduces the bound
 `2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r` for all `1 ≤ r` with `2 * r ≤ 2 ^ k`
 over every field of characteristic zero (`Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard`).
 
@@ -92,6 +93,8 @@ over every field of characteristic zero (`Matrix.two_pow_le_four_mul_rigidity_sy
 * `Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow`: Midrijānis's bound
   `2 ^ (2 * k) ≤ 4 * 2 ^ t * (sylvesterHadamard K k).rigidity (2 ^ t)` for `t < k` over any field
   with `(2 : K) ≠ 0` ([Lokam2009], §2.2, Theorem 2.11; [Midrijanis2005], Theorem 1).
+* `Matrix.two_mul_two_pow_le_nine_mul_rigidity_sylvesterHadamard`: arbitrary target ranks
+  up to half the order over fields of characteristic other than two.
 * `Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard`:
   `2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r` for `1 ≤ r` and `2 * r ≤ 2 ^ k` over
   any field of characteristic zero.
@@ -504,18 +507,15 @@ theorem rank_sylvesterHadamard_of_two_ne_zero {K : Type*} [Field K] (hchar : (2 
     exact pow_ne_zero k hchar
   rw [(isHadamard_sylvesterHadamard K k).rank_eq_card hcard, Fintype.card_fin]
 
-/-- **Midrijānis's Sylvester–Hadamard rigidity bound** ([Lokam2009], §2.2, Theorem 2.11;
-[Midrijanis2005], §2, Theorem 1). Over any field `K` of characteristic other than two
-(`(2 : K) ≠ 0`), for every power-of-two target rank `r = 2 ^ t` with `t < k` (`2 * r ≤ 2 ^ k`),
-tiling `sylvesterHadamard K k` into `2 ^ (2 * (k - t - 1))` blocks equal to
-`± sylvesterHadamard K (t + 1)` of full rank `2 ^ (t + 1)` gives
-`2 ^ (2 * k) ≤ 4 * 2 ^ t * (sylvesterHadamard K k).rigidity (2 ^ t)`. -/
-theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Field K]
-    (hchar : (2 : K) ≠ 0) {k t : ℕ} (ht : t < k) :
-    2 ^ (2 * k) ≤ 4 * 2 ^ t * (sylvesterHadamard K k).rigidity (2 ^ t) := by
+/-- Sum the rank deficits of the dyadic tiles. A bound on the cost of one tile
+scales to the same bound on the full matrix. -/
+private theorem sylvesterHadamard_tile_bound {K : Type*} [Field K]
+    (hchar : (2 : K) ≠ 0) {k t r a b : ℕ} (ht : t < k)
+    (tile : a * (2 ^ (t + 1)) ^ 2 ≤ b * (2 ^ (t + 1) - r)) :
+    a * 2 ^ (2 * k) ≤ b * (sylvesterHadamard K k).rigidity r := by
   classical
   obtain ⟨k₁, rfl⟩ : ∃ k₁, k₁ + (t + 1) = k := ⟨k - (t + 1), Nat.sub_add_cancel ht⟩
-  obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq (sylvesterHadamard K (k₁ + (t + 1))) (2 ^ t)
+  obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq (sylvesterHadamard K (k₁ + (t + 1))) r
   rw [← hAB]
   let e : Fin (2 ^ k₁) × Fin (2 ^ (t + 1)) ≃ Fin (2 ^ (k₁ + (t + 1))) :=
     finProdFinEquiv.trans (finCongr (pow_add 2 k₁ (t + 1)).symm)
@@ -526,7 +526,7 @@ theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Fiel
     have hsub := congr_fun₂ (sylvesterHadamard_add_submatrix K k₁ (t + 1)) (u, x) (v, y)
     simpa only [e, submatrix_apply, kroneckerMap_apply, Matrix.smul_apply, smul_eq_mul] using hsub
   have htile_diff (u v : Fin (2 ^ k₁)) :
-      2 ^ t ≤ diffCount
+      2 ^ (t + 1) - r ≤ diffCount
         ((sylvesterHadamard K (k₁ + (t + 1))).submatrix (fun x => e (u, x)) (fun y => e (v, y)))
         (B.submatrix (fun x => e (u, x)) (fun y => e (v, y))) := by
     let Stile :=
@@ -539,11 +539,10 @@ theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Fiel
       · rw [h1, one_smul, rank_sylvesterHadamard_of_two_ne_zero hchar]
       · rw [h1, neg_one_smul, Cslib.ForMathlib.Matrix.rank_neg,
           rank_sylvesterHadamard_of_two_ne_zero hchar]
-    have hBrank : Btile.rank ≤ 2 ^ t := (rank_submatrix_le B _ _).trans hB
+    have hBrank : Btile.rank ≤ r := (rank_submatrix_le B _ _).trans hB
     have hrd := rank_sub_diffCount_le_rank Stile Btile
     rw [hSrank] at hrd
     dsimp only [Stile, Btile] at hBrank hrd
-    have hpow : 2 ^ (t + 1) = 2 ^ t + 2 ^ t := by ring
     omega
   have hpart : diffCount (sylvesterHadamard K (k₁ + (t + 1))) B =
       ∑ u : Fin (2 ^ k₁), ∑ v : Fin (2 ^ k₁),
@@ -559,14 +558,56 @@ theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Fiel
     exact sum_congr rfl fun u _ => by
       rw [sum_comm]; exact sum_congr rfl fun v _ => by rw [hrow_card]; rfl
   have hsum_le :
-      (2 ^ k₁) * (2 ^ k₁) * 2 ^ t ≤ diffCount (sylvesterHadamard K (k₁ + (t + 1))) B := by
+      (2 ^ k₁) * (2 ^ k₁) * (2 ^ (t + 1) - r) ≤
+        diffCount (sylvesterHadamard K (k₁ + (t + 1))) B := by
     rw [hpart]
-    calc (2 ^ k₁) * (2 ^ k₁) * 2 ^ t
-        = ∑ _u : Fin (2 ^ k₁), ∑ _v : Fin (2 ^ k₁), 2 ^ t := by
+    calc (2 ^ k₁) * (2 ^ k₁) * (2 ^ (t + 1) - r)
+        = ∑ _u : Fin (2 ^ k₁), ∑ _v : Fin (2 ^ k₁), (2 ^ (t + 1) - r) := by
           simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
       _ ≤ _ := sum_le_sum fun u _ => sum_le_sum fun v _ => htile_diff u v
-  calc 2 ^ (2 * (k₁ + (t + 1))) = 4 * 2 ^ t * ((2 ^ k₁) * (2 ^ k₁) * 2 ^ t) := by ring
+  calc
+    a * 2 ^ (2 * (k₁ + (t + 1))) = 2 ^ k₁ * 2 ^ k₁ * (a * (2 ^ (t + 1)) ^ 2) := by ring
+    _ ≤ 2 ^ k₁ * 2 ^ k₁ * (b * (2 ^ (t + 1) - r)) := Nat.mul_le_mul_left _ tile
+    _ = b * (2 ^ k₁ * 2 ^ k₁ * (2 ^ (t + 1) - r)) := by ring
     _ ≤ _ := Nat.mul_le_mul_left _ hsum_le
+
+/-- **Midrijānis's Sylvester–Hadamard rigidity bound** ([Lokam2009], §2.2, Theorem 2.11;
+[Midrijanis2005], §2, Theorem 1). Over any field `K` of characteristic other than two
+(`(2 : K) ≠ 0`), for every power-of-two target rank `r = 2 ^ t` with `t < k` (`2 * r ≤ 2 ^ k`),
+tiling `sylvesterHadamard K k` into `2 ^ (2 * (k - t - 1))` blocks equal to
+`± sylvesterHadamard K (t + 1)` of full rank `2 ^ (t + 1)` gives
+`2 ^ (2 * k) ≤ 4 * 2 ^ t * (sylvesterHadamard K k).rigidity (2 ^ t)`. -/
+theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Field K]
+    (hchar : (2 : K) ≠ 0) {k t : ℕ} (ht : t < k) :
+    2 ^ (2 * k) ≤ 4 * 2 ^ t * (sylvesterHadamard K k).rigidity (2 ^ t) := by
+  rw [← one_mul (2 ^ (2 * k))]
+  apply sylvesterHadamard_tile_bound hchar ht
+  rw [pow_succ 2 t, mul_two, Nat.add_sub_cancel]
+  exact le_of_eq (by ring)
+
+/-- **Sylvester–Hadamard rigidity for arbitrary positive target ranks up to half the order**.
+Over any field of characteristic other than two, a rank-`r` approximation must change at
+least `2 * (2 ^ k) ^ 2 / (9 * r)` entries. This variant of the tiling proof of
+[Midrijanis2005, §2, Theorem 1] rounds the tile size down from `3 * r` to a power of two.
+For tile size `d` the inequality follows from `(2 * d - 3 * r) * (3 * r - d) ≥ 0`. -/
+theorem two_mul_two_pow_le_nine_mul_rigidity_sylvesterHadamard {K : Type*} [Field K]
+    (hchar : (2 : K) ≠ 0) {k r : ℕ} (hr0 : 1 ≤ r) (hr : 2 * r ≤ 2 ^ k) :
+    2 * 2 ^ (2 * k) ≤ 9 * r * (sylvesterHadamard K k).rigidity r := by
+  obtain ⟨t, ht⟩ : ∃ t, Nat.log 2 (3 * r) = t + 1 := by
+    exact Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (Nat.log_pos (by decide) (by omega)))
+  have hi := Nat.pow_log_le_self 2 (show 3 * r ≠ 0 by omega)
+  have lo := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (3 * r)
+  rw [ht] at hi
+  rw [ht, pow_succ _ (t + 1)] at lo
+  have htk : t < k := by
+    by_contra! h
+    have hle := Nat.pow_le_pow_right (by decide : 0 < 2) h
+    rw [pow_succ] at hi
+    omega
+  apply sylvesterHadamard_tile_bound hchar htk
+  rw [Nat.mul_sub]
+  apply Nat.le_sub_of_add_le
+  nlinarith only [hi, lo.le]
 
 /-- **Rigidity lower bound for Sylvester–Hadamard matrices in characteristic zero**
 ([Lokam2009], §2.2, Theorem 2.11 and §3.2.1, Theorem 3.8; [deWolf2006], §3, Theorem 2). Over any
