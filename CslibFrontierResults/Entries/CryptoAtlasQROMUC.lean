@@ -33,10 +33,10 @@ import CslibFrontier.Crypto.Quantum.QROM.PreimageQrom
 # Collected results: QROM, quantum cryptography, and Universal Composability atlas
 
 Result registry entries covering Zhandry's compressed standard oracle, QROM collision, preimage,
-Merkle-binding, Fiat–Shamir, BCS soundness, and library-original adaptive reprogramming bounds,
-quantum one-time pad and private-quantum-channel key-entropy lower bounds, and library-original
-Universal Composability snapshot-model composition, adaptive/static relations, and protocol
-realizations.
+Fiat–Shamir, and BCS soundness bounds, library-original QROM Merkle-binding and adaptive
+reprogramming bounds, quantum one-time pad and private-quantum-channel key-entropy lower bounds,
+and library-original Universal Composability snapshot-model composition, adaptive/static relations,
+and protocol realizations.
 -/
 
 section
@@ -46,8 +46,9 @@ register_result "zhandry-compressed-standard-oracle-equivalence" where
   title := "Zhandry's compressed standard oracle equivalence, support bound, and transition norm"
   topic := "cryptography"
   sources := [
-    { paper := Zhandry2019, theorem := unverified, locator := unverified },
-    { paper := CFHL2021, theorem := unverified, locator := unverified }
+    { paper := CFHL2021,
+      theorem := "Sections 4.1 & 4.3, Lemma 5.6, Remark 5.8, and Theorem 5.17 (k = 1)",
+      locator := "arXiv:2010.11658v4, Sections 4.1, 4.3, 5.1, and 5.2.1, pp. 9, 11, 14–15, 17" }
   ]
   theorems := [
     stdJointRun_eq_decompAll_compJointRun,
@@ -60,18 +61,22 @@ register_result "zhandry-compressed-standard-oracle-equivalence" where
     executions for finite additive ranges equipped with a symmetric orthonormal character basis \
     (`QromRange Y`, e.g., `BitString` or `ZMod`), adversary output-distribution invariance, \
     database support size `≤ t`, and per-query transition and bad-database projection norm bounds. \
-    Adversaries are modeled as `QuantumOracleAlg` (purely unitary sequential single-query oracle \
-    algorithms with fixed query count, table-independent step isometries, and a single final \
-    computational-basis measurement; no intermediate measurements, parallel queries, or \
-    oracle-dependent quantum advice)."
+    Originating compressed-oracle framework: Zhandry CRYPTO 2019 (paywalled / ePrint 2018/276 \
+    gated; kept in `scope` as historical credit). Specializes `CFHL2021` Theorem 5.17 to \
+    sequential single-query (`k = 1`) `QuantumOracleAlg` adversaries (purely unitary with fixed \
+    query count, table-independent step isometries, and a single final computational-basis \
+    measurement; no intermediate measurements, parallel queries, or oracle-dependent quantum \
+    advice), uses an explicit `QromRange Y` witness rather than invoking Pontryagin duality, and \
+    obtains tighter single-slot transition constant `6` vs. `CFHL2021` eq. (8)'s `10` (p. 12)."
   review := .recorded
 
 register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
   title := "Multi-slot purified oracle decompression unitaries and Zhandry's recording lemma"
   topic := "cryptography"
   sources := [
-    { paper := Zhandry2019, theorem := unverified, locator := unverified },
-    { paper := CFHL2021, theorem := unverified, locator := unverified }
+    { paper := CFHL2021,
+      theorem := "Lemma 4.1, Corollary 4.2 (ℓ = 1), and Section 4.3 (Comp unitary extension)",
+      locator := "arXiv:2010.11658v4, Sections 4.2–4.3, pp. 10–11" }
   ]
   theorems := [
     decompAll_involutive,
@@ -80,37 +85,47 @@ register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
     norm_mismatch_decompAll_le,
     liftAdv_decompAll_comm
   ]
-  scope := "Lifts the single-slot compression involution `localDecomp` to the multi-slot database \
-    register `OracleDB ι Y = ι → Option Y`, proving involutivity and commutativity of `decompAll` \
-    with adversary operators and adversary-register projections, the dual single-slot recording \
-    lemma, and Zhandry's multi-slot Recording Lemma \
-    `‖P_{D (slotOf a) ≠ some (valOf a)} (decompAll φ)‖ ≤ √(2 / |Y|) * ‖φ‖`."
+  scope := "Lifts the single-slot compression involution `localDecomp` on `Option Y` directly to \
+    the multi-slot database register `OracleDB ι Y = ι → Option Y` (unitarily equivalent to \
+    `CFHL2021` Section 4.3's `Comp` on `ℂ[Ȳ]`; originating framework: Zhandry CRYPTO 2019, \
+    paywalled / ePrint 2018/276 gated, kept in `scope` as historical credit), proving involutivity \
+    and commutativity of `decompAll` with adversary operators and adversary-register projections, \
+    the dual single-slot recording lemma, and the single-slot (`ℓ = 1`) mismatch recording bound \
+    `‖P_{D (slotOf a) ≠ some (valOf a)} (decompAll φ)‖ ≤ √(2 / |Y|) * ‖φ‖` (direct mismatch \
+    amplitude bound on `{D (slotOf a) = some (valOf a)}`-supported states rather than `CFHL2021` \
+    Lemma 4.1's `ℓ`-slot projection-difference bound `√(ℓ / |Y|)`)."
   review := .recorded
 
 register_result "qrom-collision-resistance-cubic-bound" where
   title := "QROM O(q³/N) collision-resistance bound via Zhandry's compressed oracle"
   topic := "cryptography"
   sources := [
-    { paper := Zhandry2019, theorem := unverified, locator := unverified }
+    { paper := CFHL2021,
+      theorem := "Example 5.28 and Theorem 5.29 (k = 1)",
+      locator := "arXiv:2010.11658v4, Section 5.2.3, pp. 20–21" }
   ]
   theorems := [
     qrom_collision_bound,
     qrom_collision_bound_cubic
   ]
   scope := "Proves that any `q`-query `QuantumOracleAlg` (purely unitary sequential single-query \
-    algorithm with fixed query count `q`, additive oracle `addStep`, finite domain `ι`, finite \
-    `[AddCommGroup Y]`, `‖A.init‖ ≤ 1`, and a single final measurement) finds a collision \
-    `x₁ ≠ x₂`, `H x₁ = H x₂` with probability at most \
-    `6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|` (explicit constants differ from Zhandry's \
-    CRYPTO 2019 constant; matching `O(|Y|^{1/3})` quantum collision-finding algorithm: \
-    Brassard–Høyer–Tapp 1998)."
+    algorithm with `k = 1`, fixed query count `q`, additive oracle `addStep`, finite domain `ι`, \
+    finite `[AddCommGroup Y]` equipped with explicit character-basis witness `(R : QromRange Y)`, \
+    `‖A.init‖ ≤ 1`, and a single final measurement) finds a collision `x₁ ≠ x₂`, `H x₁ = H x₂` \
+    with probability at most `6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|`. Avoids the `+1` \
+    readout query and achieves tighter explicit constants than `CFHL2021` Theorem 5.29 (`k = 1`, \
+    `(2(q + 1)e √(10(q + 1)/|Y|) + √(2/|Y|))²`); originating compressed-oracle bound: Zhandry \
+    CRYPTO 2019 (paywalled / ePrint 2018/276 gated, kept in `scope` as historical credit); \
+    matching `O(|Y|^{1/3})` quantum collision-finding algorithm: Brassard–Høyer–Tapp 1998."
   review := .recorded
 
 register_result "qrom-multi-target-preimage-quadratic-bound" where
   title := "QROM multi-target preimage bound and bad/good database splitting reduction"
   topic := "cryptography"
   sources := [
-    { paper := Zhandry2019, theorem := unverified, locator := unverified }
+    { paper := CFHL2021,
+      theorem := "Section 2.3 and Example 5.18 (k = 1, |T| = 1)",
+      locator := "arXiv:2010.11658v4, Section 2.3 (p. 5) and Section 5.2.1 (p. 17)" }
   ]
   theorems := [
     qrom_bad_good_split_bound,
@@ -118,31 +133,37 @@ register_result "qrom-multi-target-preimage-quadratic-bound" where
     qrom_preimage_bound_quad
   ]
   scope := "Proves the shared bad/good compressed-database splitting lemma and shows that any \
-    `q`-query `QuantumOracleAlg` (purely unitary sequential single-query algorithm with additive \
-    oracle `addStep`, finite domain `ι`, finite `[AddCommGroup Y]`, `‖A.init‖ ≤ 1`, and a single \
-    final measurement) finds a preimage in target set `T ⊆ Y` with probability at most \
-    `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|` (explicit constants differ \
-    from Zhandry's CRYPTO 2019 constant)."
+    `q`-query `QuantumOracleAlg` (purely unitary sequential single-query algorithm with `k = 1`, \
+    additive oracle `addStep`, finite domain `ι`, finite `[AddCommGroup Y]` with explicit \
+    character-basis witness `(R : QromRange Y)` on `qrom_preimage_bound[_quad]`, `‖A.init‖ ≤ 1`, \
+    and a single final measurement) finds a preimage in an arbitrary finite target set `T ⊆ Y` \
+    with probability at most `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|`. \
+    Specializes `CFHL2021` Example 5.18 (`(q √(10 k / |Y|) + 1 / √|Y|)²`) to sequential `k = 1` \
+    queries while generalizing from single-target `|T| = 1` to arbitrary finite `T : Finset Y` \
+    with tighter explicit constants; originating bound: Zhandry CRYPTO 2019 (paywalled / ePrint \
+    2018/276 gated, kept in `scope` as historical credit)."
   review := .recorded
 
 register_result "qrom-merkle-tree-position-binding-bound" where
   title := "Coherent QROM Merkle tree position-binding bound via sequential query augmentation"
   topic := "cryptography"
-  sources := [
-    { paper := Zhandry2019, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     qrom_merkle_binding_bound,
     qrom_merkle_binding_run_bound
   ]
-  scope := "Coherently augments any `q`-query `QuantumOracleAlg` (`‖A.init‖ ≤ 1`, purely unitary \
+  scope := "Library-original QROM composition (background: Zhandry CRYPTO 2019 and \
+    Chung–Fehr–Huang–Liao EUROCRYPT 2021 / arXiv:2010.11658v4 for the underlying compressed-\
+    oracle collision bound—note Zhandry 2019 proves Merkle–Damgård indifferentiability rather than \
+    `2 * d` coherent Merkle-tree position binding—plus Boneh–Shoup 2023 Section 8.9.1 for \
+    classical Merkle binding and Brassard–Høyer–Tapp 1998 for the collision-finding exponent). \
+    Coherently augments any `q`-query `QuantumOracleAlg` (`‖A.init‖ ≤ 1`, purely unitary \
     sequential single-query algorithm with a single final measurement, no intermediate \
     measurements, parallel queries, or quantum advice) outputting two conflicting depth-`d` Merkle \
     openings at the same root and position with `2 * d` verification queries, under finite-domain \
     partial left-inverse encodings (`hmt_leaf₁`, `hmt_leaf₂`, `hmt_node`), yielding the QROM \
-    position-binding bound `6 * ((q + 2 * d) * √(q + 2 * d) + 2)² / 2 ^ lam` (background/contrast \
-    context: Brassard–Høyer–Tapp 1998 for the collision-finding exponent and Boneh–Shoup 2023 \
-    Section 8.9.1 for classical Merkle binding)."
+    position-binding bound `6 * ((q + 2 * d) * √(q + 2 * d) + 2)² / 2 ^ lam`."
   review := .recorded
 
 register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
@@ -157,14 +178,17 @@ register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
     ip_decide_false_of_not_ipFsBadDB,
     fiat_shamir_rbr_qrom_soundness
   ]
-  scope := "Proves adaptive single-channel QROM soundness (`6 * (q + r)² * ε + 2 * r / |Chal|`, \
-    explicit compressed-oracle constants unverified against `CMS2019`) for the transcript-chained \
-    Fiat–Shamir transform of message-carrying `r`-round public-coin interactive proofs satisfying \
-    round-by-round soundness (definition background: Canetti–Chen–Holmgren–Lombardi–Rothblum–\
-    Rothblum–Wichs 2019), under finite-domain left-inverse query encoding `hfs_inv`, against \
-    purely unitary sequential fixed-query `QuantumOracleAlg` adversaries (`‖A.init‖ ≤ 1`, \
-    `A.queries ≤ q`) with a single final measurement (no intermediate measurements, parallel \
-    queries, or oracle-dependent quantum advice)."
+  scope := "Proves adaptive single-channel QROM soundness (`6 * (q + r)² * ε + 2 * r / |Chal|`) \
+    for the transcript-chained Fiat–Shamir transform of message-carrying `r`-round public-coin \
+    interactive proofs satisfying round-by-round soundness with a single uniform per-round escape \
+    bound `ε : ℝ≥0` (definition background: Canetti–Chen–Holmgren–Lombardi–Rothblum–Rothblum–Wichs \
+    2019), given an explicit character-basis witness `(R_FS : QromRange Chal)` and finite-domain \
+    left-inverse query encoding `hfs_inv`, against purely unitary sequential fixed-query \
+    `QuantumOracleAlg` adversaries (`‖A.init‖ ≤ 1`, `A.queries ≤ q`) with a single final \
+    measurement (no intermediate measurements, parallel queries, or oracle-dependent quantum \
+    advice). Neither `CMS2019` nor `Zhandry2019` could be inspected firsthand (Springer LNCS \
+    paywalled / IACR ePrint gated), so exact theorem numbers, constant factors, and uniform vs. \
+    round-indexed `ε` correspondence against `CMS2019` remain unverified."
   review := .recorded
 
 register_result "qrom-bcs-transform-soundness" where
@@ -178,18 +202,20 @@ register_result "qrom-bcs-transform-soundness" where
     bcs_qrom_soundness,
     bcs_qrom_soundness_expanded
   ]
-  scope := "Lifts `IOPRoundByRoundSoundness` of an `r`-round, depth-`d` `PublicCoinIOP` to \
-    adaptive two-channel QROM soundness of its Merkle-tree plus Fiat–Shamir BCS compilation \
-    (classical BCS transform background: Ben-Sasson–Chiesa–Spooner 2016) against \
-    `TwoChannelQromAlg` adversaries (`‖A.init‖ ≤ 1`) with fixed deterministic channel-interleaving \
-    schedules `A.sched` (single final measurement, no intermediate measurements or parallel \
-    queries), under finite-domain partial left-inverse encodings (`hdec`, `hmt_leaf`, `hmt_node`, \
-    `hfs_inv`) and verifier query cap `hK` (`q_V = K * (d + 1)`). Explicit compressed-oracle \
-    constants (`(Q_MT' * √(6 * (3 * Q_MT' + r * Q_FS') / 2^σ) + Q_FS' * √(6 * ε))² + 2 * r / \
-    |Chal| + 2 * q_V / 2^σ` and its expanded polynomial form) differ from `CMS2019` (exact \
-    theorem-number and constant correspondence with `CMS2019` is not verified). General \
-    probabilistic and state-restoration QROM knowledge soundness of BCS remain open in #6042 and \
-    #5293, so `bcs_qrom_deterministic_rbr_knowledge_soundness[_expanded]` are excluded here."
+  scope := "Lifts `IOPRoundByRoundSoundness` (with uniform per-round escape rate `ε`) of an \
+    `r`-round, depth-`d` `PublicCoinIOP` to adaptive two-channel QROM soundness of its Merkle-tree \
+    plus Fiat–Shamir BCS compilation (classical BCS transform background: Ben-Sasson–Chiesa–\
+    Spooner 2016) against `TwoChannelQromAlg` adversaries (`‖A.init‖ ≤ 1`) with fixed \
+    deterministic channel-interleaving schedules `A.sched` (single final measurement, no \
+    intermediate measurements or parallel queries), given an explicit `(R_FS : QromRange Chal)`, \
+    finite-domain partial left-inverse encodings (`hdec`, `hmt_leaf`, `hmt_node`, `hfs_inv`), and \
+    verifier query cap `hK` (`q_V = K * (d + 1)`, `Q_MT' = Q_MT + q_V`, `Q_FS' = Q_FS + r`). \
+    Proves `(Q_MT' * √(6 * (3 * Q_MT' + r * Q_FS') / 2^σ) + Q_FS' * √(6 * ε))² + 2 * r / |Chal| + \
+    2 * q_V / 2^σ` and its expanded polynomial form; neither `CMS2019` nor `Zhandry2019` could be \
+    inspected firsthand (paywalled / ePrint gated), so exact theorem-number, channel-model, and \
+    constant correspondence with `CMS2019` remain unverified. General probabilistic and \
+    state-restoration QROM knowledge soundness of BCS remain open in #6042 and #5293, so \
+    `bcs_qrom_deterministic_rbr_knowledge_soundness[_expanded]` are excluded here."
   review := .recorded
 
 register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
@@ -228,7 +254,7 @@ register_result "private-quantum-channel-2n-bit-key-lower-bound" where
   sources := [
     { paper := AmbainisMoscaTappdeWolf2000,
       theorem := "Theorems 5.1 and 5.3, Corollaries 5.4 and 5.5",
-      locator := "Section 5 and Appendix A, FOCS 2000, pp. 550–553" }
+      locator := "Section 5, FOCS 2000, pp. 550–552 (author PDF AMTW00.pdf, pp. 4–6)" }
   ]
   theorems := [
     logb_card_le_entropy_of_basis,
@@ -238,13 +264,17 @@ register_result "private-quantum-channel-2n-bit-key-lower-bound" where
     two_mul_card_le_entropy_noAncilla
   ]
   scope := "Proves that any private quantum channel (`IsPrivateQuantumChannel`, AMTW Definition \
-    3.1 generalized to arbitrary finite key and register types) hiding all `n`-qubit pure states \
-    (even restricted to unentangled product states and allowing an arbitrary finite mixed ancilla \
-    `ρa`) requires at least `2n` bits of Shannon key entropy and at least `4^n` keys in its \
-    support: `logb_card_le_entropy_of_basis` (Theorem 5.3, p. 551), \
-    `two_mul_card_le_entropy_of_unentangled` and `four_pow_card_le_of_unentangled` (Corollary \
-    5.4, p. 551), `two_mul_card_le_entropy_of_pureStates` (Corollary 5.5, p. 551), and \
-    `two_mul_card_le_entropy_noAncilla` (Theorem 5.1, p. 550)."
+    3.1, p. 549 / PDF p. 3, generalized to arbitrary finite key, register, and ancilla types) \
+    hiding all `n`-qubit pure states (even restricted to unentangled product states and allowing \
+    an arbitrary finite mixed ancilla `ρa`) requires at least `2n` bits of Shannon key entropy \
+    and at least `4^n` keys in its support: `logb_card_le_entropy_of_basis` (Theorem 5.3, \
+    pp. 551–552 / PDF pp. 5–6), `two_mul_card_le_entropy_of_unentangled` and \
+    `four_pow_card_le_of_unentangled` (Corollary 5.4, p. 552 / PDF p. 6), \
+    `two_mul_card_le_entropy_of_pureStates` (Corollary 5.5, p. 552 / PDF p. 6), and \
+    `two_mul_card_le_entropy_noAncilla` (Theorem 5.1, pp. 550–551 / PDF pp. 4–5, generalized to \
+    arbitrary fixed `ρ₀`). FOCS 2000 printed pagination is inferred 1-to-1 from the unnumbered \
+    7-page author-hosted `AMTW00.pdf` (the paywalled IEEE proceedings PDF was not directly \
+    inspected)."
   review := .recorded
 
 register_result "quantum-one-time-pad-pauli-twirl-secrecy" where
@@ -253,10 +283,10 @@ register_result "quantum-one-time-pad-pauli-twirl-secrecy" where
   sources := [
     { paper := AmbainisMoscaTappdeWolf2000,
       theorem := "Theorem 4.1 (without ancilla)",
-      locator := "Section 4, FOCS 2000, p. 549" },
+      locator := "Section 4, FOCS 2000, p. 549 (author PDF AMTW00.pdf, p. 3)" },
     { paper := deWolf2019,
-      theorem := "Exercise 5(b) (single-qubit case)",
-      locator := "Chapter 18, arXiv:1907.09415v6" }
+      theorem := "Exercise 5(a)–(b) (single-qubit case)",
+      locator := "Chapter 18, Exercises, Exercise 5(a)–(b), pp. 161–162, arXiv:1907.09415v6" }
   ]
   theorems := [
     OneTimePad.decrypt_encrypt,
@@ -266,10 +296,13 @@ register_result "quantum-one-time-pad-pauli-twirl-secrecy" where
     OneTimePad.averageCiphertextWith_eq_of_partialTraceLeft_eq
   ]
   scope := "Proves exact decryption correctness, key-averaged maximal mixing (`1 / 2^n`) via the \
-    Pauli twirl over `2n`-bit keys `(a, b)` for arbitrary density matrices (following from AMTW \
-    Definition 3.1 pure-state secrecy by linearity), and full entanglement-preserving product \
-    decoupling `1 / 2^n ⊗ Tr_A ρ` against a reference system held by an eavesdropper \
-    (strengthening the proof remark in Theorem 4.1)."
+    Pauli twirl over `2n`-bit keys `(a, b)` using `X^a Z^b` (equivalent to `{I, X, Y, Z}` up to \
+    cancelled global phase under conjugation) for arbitrary density matrices (following from AMTW \
+    Definition 3.1, p. 549 / PDF p. 3, pure-state secrecy by linearity), and full \
+    entanglement-preserving product decoupling `1 / 2^n ⊗ Tr_A ρ` against a reference system held \
+    by an eavesdropper (strengthening the proof remark in Theorem 4.1). FOCS 2000 printed \
+    pagination is inferred 1-to-1 from the unnumbered 7-page author-hosted `AMTW00.pdf` (the \
+    paywalled IEEE proceedings PDF was not directly inspected)."
   review := .recorded
 
 end
