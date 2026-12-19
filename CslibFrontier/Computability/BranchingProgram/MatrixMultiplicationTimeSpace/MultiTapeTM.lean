@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
+public import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.Encodings
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.Ordered
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import Mathlib.Tactic.FinCases
@@ -75,15 +76,10 @@ private def matPairIndexEquiv (n : ℕ) :
   (finProdFinEquiv.sumCongr finProdFinEquiv).trans
     (finSumFinEquiv.trans (finCongr (by ring)))
 
-private def zmodTwoEquivFinTwo : ZMod 2 ≃ Fin 2 where
-  toFun a := ⟨a.val, ZMod.val_lt a⟩
-  invFun a := (a.val : ZMod 2)
-  left_inv a := ZMod.natCast_zmod_val a
-  right_inv a := by fin_cases a <;> rfl
-
 private theorem encodeWordVec_matPairInput {n : ℕ} (A B : Matrix (Fin n) (Fin n) (ZMod 2)) :
     encodeWordVec 1
-        (fun i => zmodTwoEquivFinTwo (matPairInput A B ((matPairIndexEquiv n).symm i))) =
+        (fun i => (ZMod.finEquiv 2).symm.toEquiv
+          (matPairInput A B ((matPairIndexEquiv n).symm i))) =
       encodeMatPair A B := by
   refine List.ext_getElem ?_ fun idx hidx hidxR => ?_
   · rw [length_encodeWordVec, encodeMatPair_eq, List.length_append, length_encodeMatBits,
@@ -93,7 +89,8 @@ private theorem encodeWordVec_matPairInput {n : ℕ} (A B : Matrix (Fin n) (Fin 
       rw [length_encodeWordVec] at hidx
       exact hidx
     rw [getElem_encodeWordVec (le_refl 1) _ idx hlt]
-    have htest (a : ZMod 2) : (zmodTwoEquivFinTwo a).val.testBit 0 = decide (a = 1) := by
+    have htest (a : ZMod 2) :
+        ((ZMod.finEquiv 2).symm.toEquiv a).val.testBit 0 = decide (a = 1) := by
       fin_cases a <;> decide
     simp only [Nat.div_one, Nat.mod_one, htest, encodeMatPair_eq]
     by_cases hleft : idx < n * n
@@ -145,7 +142,7 @@ theorem matMul_timeSpace_lower_bound {k n s T : ℕ} {State : Type*} [Fintype St
       tm.exists_multiOutputBranchingProgram_runsInTime (n := 2 * n * n) (R := 2) (b := 1)
         (by positivity) le_rfl s T
     let eI := matPairIndexEquiv n
-    let eA := zmodTwoEquivFinTwo
+    let eA : ZMod 2 ≃ Fin 2 := (ZMod.finEquiv 2).symm.toEquiv
     let fO : Bool → ZMod 2 := Cslib.BitString.bitEquiv.symm
     let P' : MultiOutputBranchingProgram
         ((Fin n × Fin n) ⊕ (Fin n × Fin n)) (ZMod 2) (ZMod 2) :=

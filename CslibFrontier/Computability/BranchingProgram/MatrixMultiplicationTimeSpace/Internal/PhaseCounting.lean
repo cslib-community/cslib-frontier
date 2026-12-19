@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.Encodings
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.RankProperty
+import CslibFrontier.Foundations.Data.Matrix.Card
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
@@ -29,14 +30,8 @@ public section
 
 namespace Cslib.BranchingPrograms.MatrixMultiplicationTimeSpace.Internal
 
-open Finset Matrix Cslib.BranchingPrograms
+open Finset _root_.Matrix Cslib.BranchingPrograms
 open scoped BigOperators
-
-/-- Cardinality of `r × s` matrices over a finite type `F`. -/
-theorem card_matrix_fin_eq {r s : ℕ} {F : Type*} [Fintype F] :
-    Fintype.card (Matrix (Fin r) (Fin s) F) = Fintype.card F ^ (r * s) := by
-  change Fintype.card (Fin r → Fin s → F) = _
-  simp [Fintype.card_fin, ← pow_mul, mul_comm]
 
 /-- Subcube of `n × p` matrices matching a partial assignment `ρ : Fin n × Fin p → Option F`. -/
 noncomputable def subcube {n p : ℕ} {F : Type*} [Fintype F]
@@ -328,7 +323,8 @@ theorem card_emitFromState_bad_univ_of_leaf {n p h K : ℕ} {F Out : Type*} [Fin
   have hv := card_emitFromState_bad_of_leaf A P Ok hleaf h v (fun _ => none) [] (by
     rw [hdom_none]
     omega)
-  simpa only [List.nil_append, hsub_none, Finset.card_univ, card_matrix_fin_eq] using hv
+  simpa only [List.nil_append, hsub_none, Finset.card_univ, Cslib.Matrix.card_eq_pow,
+    Fintype.card_fin] using hv
 
 private theorem queriedCoords_eq_of_eq_on_queriedCoords {ι α Out : Type*} [DecidableEq ι]
     {x y : ι → α} :
@@ -354,7 +350,7 @@ private theorem queriedCoords_eq_of_eq_on_queriedCoords {ι α Out : Type*} [Dec
 theorem pow_lt_card_mul_univ {n p : ℕ} {F : Type*} [Field F] [Fintype F] :
     Fintype.card F ^ (n * p) <
       Fintype.card F * (Finset.univ : Finset (Matrix (Fin n) (Fin p) F)).card := by
-  rw [Finset.card_univ, card_matrix_fin_eq]
+  rw [Finset.card_univ, Cslib.Matrix.card_eq_pow, Fintype.card_fin, Fintype.card_fin]
   simpa only [one_mul] using Nat.mul_lt_mul_of_pos_right
     (show 1 < Fintype.card F from Fintype.one_lt_card)
     (show 0 < Fintype.card F ^ (n * p) by positivity)
@@ -426,8 +422,8 @@ theorem time_and_size_ge_of_success {n p T : ℕ} {F Out : Type*} [Field F] [Fin
       exact Prod.ext rfl (add_left_cancel (a := B₁ u.1 u.2) (by
         simpa [bump, u, Prod.mk.eta] using congrFun (congrFun heq u.1) u.2))
     have hcard : Fintype.card F * good.card ≤ Fintype.card F ^ (n * p) := by
-      simpa [Fintype.card_prod, Fintype.card_coe, card_matrix_fin_eq, mul_comm] using
-        Fintype.card_le_of_injective bump hinj
+      simpa [Fintype.card_prod, Fintype.card_coe, Cslib.Matrix.card_eq_pow, Fintype.card_fin,
+        mul_comm] using Fintype.card_le_of_injective bump hinj
     exact absurd hmass hcard.not_gt
   obtain ⟨B, hB, hge⟩ := hex
   exact ⟨hge.trans (hT B hB), Nat.succ_le_of_lt (lt_of_le_of_lt hge (P.evalTime_lt_size _))⟩

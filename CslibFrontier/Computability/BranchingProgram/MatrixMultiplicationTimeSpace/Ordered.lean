@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.Encodings
 import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.Internal.PhaseCounting
+import CslibFrontier.Foundations.Data.Matrix.Card
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -26,7 +27,7 @@ public section
 
 namespace Cslib.BranchingPrograms
 
-open Finset Matrix MatrixMultiplicationTimeSpace.Internal
+open Finset _root_.Matrix MatrixMultiplicationTimeSpace.Internal
 open scoped BigOperators
 
 private def labelSlice {n p : ℕ} {F : Type*} (off : ℕ) (L : List F)
@@ -134,17 +135,6 @@ private theorem slice_len_le_of_notMem_badVO {n p h K : ℕ} {F : Type*} [Field 
     List.getElem_append_right (by omega)]
   simp [off]
 
-private theorem sum_list_lengths_le {α : Type*} (ls : List (List α)) (B : ℕ)
-    (hls : ∀ L ∈ ls, L.length ≤ B) :
-    (ls.map List.length).sum ≤ ls.length * B := by
-  induction ls with
-  | nil => simp
-  | cons a as ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, add_mul, one_mul]
-    have h1 := hls a (by simp)
-    have h2 := ih fun x hx => hls x (List.mem_cons_of_mem a hx)
-    omega
-
 /-- **All-finite-field unlabeled ordered row-major stream lower bound (`C = 144`)**
 ([Grigoriev1976], [Yesha1984], [Abrahamson1991]): for all `n, p : ℕ` and every finite field `F`,
 any `MultiOutputBranchingProgram` emitting `rowMajorList (A * B)` in time `T` obeys
@@ -183,7 +173,8 @@ theorem matMul_ordered_rect_timeSpace_lower_bound {n p T : ℕ} {F : Type*} [Fie
         omega)
   have hmass : Fintype.card (Fin P.size × Fin (n * p + 1)) * q ^ (n * p) <
       (Finset.univ : Finset (Matrix (Fin n) (Fin p) F)).card * q ^ K := by
-    rw [Finset.card_univ, card_matrix_fin_eq, mul_comm _ (q ^ K)]
+    rw [Finset.card_univ, Cslib.Matrix.card_eq_pow, Fintype.card_fin, Fintype.card_fin,
+      mul_comm _ (q ^ K)]
     exact Nat.mul_lt_mul_of_pos_right hpair_lt (by positivity)
   obtain ⟨B, _, hB⟩ := exists_notMem_biUnion_of_card_mul_lt Finset.univ hmass
     (fun vo : Fin P.size × Fin (n * p + 1) =>
@@ -204,7 +195,11 @@ theorem matMul_ordered_rect_timeSpace_lower_bound {n p T : ℕ} {F : Type*} [Fie
     calc n * p = (rowMajorList (A * B)).length := (length_rowMajorList _).symm
       _ = slices.flatten.length := by rw [hflat]
       _ = (slices.map List.length).sum := List.length_flatten
-      _ ≤ slices.length * (5 * K - 1) := sum_list_lengths_le slices (5 * K - 1) hslice_le
+      _ ≤ slices.length * (5 * K - 1) := by
+          simpa [smul_eq_mul] using
+            List.sum_le_length_nsmul (slices.map List.length) (5 * K - 1) fun k hk => by
+              rcases List.mem_map.mp hk with ⟨L, hL, rfl⟩
+              exact hslice_le L hL
       _ = (T / h + 1) * (5 * K - 1) := by rw [hlen]
   have hnp_ge : n ≤ n * p := Nat.le_mul_of_pos_right n hp
   exact scale_phase_tradeoff (a := 1) (b := 9) (d := 8) (e := 9)

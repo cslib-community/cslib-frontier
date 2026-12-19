@@ -8418,6 +8418,7 @@ public import CslibFrontier.Probability.LocalitySensitiveHash.SimHash
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.SudanHadamardRegime
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Counter
 public import CslibFrontier.Computability.Complexity.Classes.AWPP
+public import CslibFrontier.Foundations.Data.Matrix.Card
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.WitnessStateCollisions
 public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore

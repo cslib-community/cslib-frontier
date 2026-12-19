@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.Data.Matrix.Card
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
@@ -33,7 +34,7 @@ public section
 
 namespace Cslib.BranchingPrograms
 
-open Finset Matrix
+open Finset _root_.Matrix
 open scoped BigOperators
 
 /-- Division-free `(h, c)`-submatrix rank property: removing at most `h` columns leaves every row
@@ -86,12 +87,6 @@ theorem hasSubmatrixRankProperty_of_isTotallyRegular {n : ℕ} {F : Type*} [Fiel
 
 /-! ### All-finite-field probabilistic existence of `(n / 8, 5)`-rank matrices -/
 
-private theorem card_matrix_eq {α β F : Type*} [Fintype α] [DecidableEq α]
-    [Fintype β] [DecidableEq β] [Fintype F] :
-    Fintype.card (Matrix α β F) = Fintype.card F ^ (Fintype.card α * Fintype.card β) := by
-  change Fintype.card (α → β → F) = _
-  simp [← pow_mul, mul_comm]
-
 private theorem card_matrix_rank_le {α β F : Type*} [Fintype α] [DecidableEq α]
     [Fintype β] [DecidableEq β] [Field F] [Fintype F] (k : ℕ) :
     (Finset.univ.filter fun M : Matrix α β F => M.rank ≤ k).card ≤
@@ -138,8 +133,8 @@ private theorem card_matrix_rank_le {α β F : Type*} [Fintype α] [DecidableEq 
     _ ≤ (Finset.univ : Finset (Matrix α (Fin k) F × Matrix (Fin k) β F)).card :=
         Finset.card_image_le
     _ = (Fintype.card F) ^ (k * (Fintype.card α + Fintype.card β)) := by
-        rw [Finset.card_univ, Fintype.card_prod, card_matrix_eq, card_matrix_eq, Fintype.card_fin,
-          ← pow_add]
+        rw [Finset.card_univ, Fintype.card_prod, Cslib.Matrix.card_eq_pow,
+          Cslib.Matrix.card_eq_pow, Fintype.card_fin, ← pow_add]
         congr 1
         ring
 
@@ -454,7 +449,7 @@ theorem exists_hasSubmatrixRankProperty {F : Type*} [Field F] [Finite F]
       _ < 1 := by norm_num
   have hnat_lt : totalBad.card < (Finset.univ : Finset (Matrix (Fin n) (Fin n) F)).card := by
     have hreal : (totalBad.card : ℝ) < (Fintype.card (Matrix (Fin n) (Fin n) F) : ℝ) := by
-      rw [card_matrix_eq (α := Fin n) (β := Fin n) (F := F), Fintype.card_fin]
+      rw [Cslib.Matrix.card_eq_pow (α := Fin n) (β := Fin n) (R := F), Fintype.card_fin]
       push_cast
       exact (div_lt_one hden_pos).mp hfrac
     rw [Finset.card_univ]

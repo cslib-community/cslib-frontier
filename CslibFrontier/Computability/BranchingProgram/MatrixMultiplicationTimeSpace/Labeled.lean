@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationT
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.RankProperty
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace.Internal.PhaseCounting
+import CslibFrontier.Foundations.Data.Matrix.Card
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -32,7 +33,7 @@ public section
 
 namespace Cslib.BranchingPrograms
 
-open Finset Matrix MatrixMultiplicationTimeSpace.Internal
+open Finset _root_.Matrix MatrixMultiplicationTimeSpace.Internal
 open scoped BigOperators
 
 open scoped Classical in
@@ -148,8 +149,8 @@ private theorem exists_coin_good_of_success {n p : ℕ} {F Ω : Type*} [Fintype 
       simp only [good, Finset.card_filter]
       rw [Finset.sum_comm]
       simp
-    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, card_matrix_fin_eq,
-      ← Finset.mul_sum] at lo ⊢
+    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, Cslib.Matrix.card_eq_pow,
+      Fintype.card_fin, ← Finset.mul_sum] at lo ⊢
     rw [heq, Nat.mul_comm (Fintype.card Ω)]
     exact lo
   obtain ⟨r, _, hr⟩ := Finset.exists_lt_of_sum_lt hsum
