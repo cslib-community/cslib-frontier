@@ -118,6 +118,71 @@ structure StackNode (V : Type u) where
   next : Option ℕ
   deriving @[expose] DecidableEq
 
+/-- `StackSpine heap ptr spine` holds when traversing `.next` links starting from `ptr` through
+`heap` visits the exact in-bounds node indices `spine : List ℕ` and ends at `none`. -/
+@[expose]
+def StackSpine {V : Type u} (heap : List (StackNode V)) : Option ℕ → List ℕ → Prop
+  | none, [] => True
+  | some idx, headIdx :: rest =>
+    idx = headIdx ∧ idx < heap.length ∧
+      ∃ nd : StackNode V, heap[idx]? = some nd ∧ StackSpine heap nd.next rest
+  | _, _ => False
+
+/-- Abstract LIFO stack `List V` read along `spine` in `heap`. -/
+@[expose]
+def stackSpineVals {V : Type u} (heap : List (StackNode V)) (spine : List ℕ) : List V :=
+  spine.filterMap fun idx => (heap[idx]?).map StackNode.val
+
+namespace StackSpine
+
+variable {V : Type u}
+
+/-- A spine starting at `none` is empty. -/
+theorem eq_nil_of_none {heap : List (StackNode V)} {spine : List ℕ}
+    (h : StackSpine heap none spine) : spine = [] :=
+  match spine, h with
+  | [], _ => rfl
+
+/-- A spine starting at `some idx` decomposes into `idx :: rest` with valid head node `nd`. -/
+theorem eq_cons_of_some {heap : List (StackNode V)} {idx : ℕ} {spine : List ℕ}
+    (h : StackSpine heap (some idx) spine) :
+    ∃ rest nd, spine = idx :: rest ∧ idx < heap.length ∧ heap[idx]? = some nd ∧
+      StackSpine heap nd.next rest :=
+  match spine, h with
+  | _ :: rest, ⟨rfl, hlt, nd, hnd, hrest⟩ => ⟨rest, nd, rfl, hlt, hnd, hrest⟩
+
+/-- Every node index along a valid spine lies within `heap`. -/
+theorem mem_lt {heap : List (StackNode V)} {ptr : Option ℕ} {spine : List ℕ}
+    (h : StackSpine heap ptr spine) : ∀ i ∈ spine, i < heap.length := by
+  induction spine generalizing ptr with
+  | nil => simp
+  | cons hd rest ih =>
+    rcases ptr with _ | idx
+    · exact False.elim h
+    · obtain ⟨rfl, hlt, _, _, hrest⟩ := h
+      simpa only [List.mem_cons, forall_eq_or_imp, hlt, true_and] using ih hrest
+
+/-- Any heap update agreeing on all indices in `spine` preserves both `StackSpine` and
+`stackSpineVals`. -/
+theorem congr_heap {heap₁ heap₂ : List (StackNode V)} {ptr : Option ℕ} {spine : List ℕ}
+    (h : StackSpine heap₁ ptr spine)
+    (heq : ∀ i ∈ spine, heap₂[i]? = heap₁[i]? ∧ i < heap₂.length) :
+    StackSpine heap₂ ptr spine ∧ stackSpineVals heap₂ spine = stackSpineVals heap₁ spine := by
+  induction spine generalizing ptr with
+  | nil => cases ptr <;> simp_all [StackSpine, stackSpineVals]
+  | cons hd rest ih =>
+    cases ptr with
+    | none => exact False.elim h
+    | some idx =>
+      obtain ⟨rfl, _, nd, hnd₁, hrest⟩ := h
+      obtain ⟨hnd₂_eq, hlt₂⟩ := heq idx List.mem_cons_self
+      obtain ⟨hsp₂, hvals₂⟩ := ih hrest fun i hi => heq i (List.mem_cons_of_mem _ hi)
+      refine ⟨⟨rfl, hlt₂, nd, hnd₂_eq.trans hnd₁, hsp₂⟩, ?_⟩
+      dsimp only [stackSpineVals] at hvals₂ ⊢
+      simp only [List.filterMap_cons, hnd₂_eq.trans hnd₁, hnd₁, Option.map_some, hvals₂]
+
+end StackSpine
+
 /-- Fine-grained local execution phase of a thread in the fresh-node Treiber stack
 ([Hendler, Shavit, and Yerushalmi, §2.2, Fig. 3, p. 208][HendlerShavitYerushalmi2004]). -/
 inductive TreiberPhase (V : Type u) where

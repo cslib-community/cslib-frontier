@@ -9068,6 +9068,14 @@ In `Lattice.MR07Shorten`, the orthogonal shortening target `ratOrthoTarget` avoi
 In `Crypto.Computational.SIS.MR07Samplers`, `sampleGridGaussian` and `sampleQuotientModS` provide the finite-precision grid Gaussian and HNF-free quotient sampling primitives supporting Lemmas 5.7–5.8, together with typed-law bridges to `idealGridSample` on `GridRep B q × intLattice B` (via `decodeGridPair`) and to `PMF.uniformOfFintype (SublatticeQuot B S)` (via `decodeSublatticeQuot`).
 In `Crypto.Computational.SIS.MR07Reduction` (with helper submodules `MR07Reduction.Shorten` and `MR07Reduction.IncGDD`), `mr07IncGDDReduction` and `mr07GIVPReduction` assemble the finite-parameter strict-PPT (`IsPPTOn`) amplified `IncGDD` and guarded `GIVP` basis-shortening steps toward Theorem 5.9, Lemma 5.10, and Corollary 5.13 on full-rank integer lattice bases (with explicit unary schedules `mr07ErrBits`, `mr07Prec`, `mr07MaxTrials`, `mr07AmpTrials`, and success probability `≥ 1 - (1 / 4) * 2 ^ (-κ)` at `ε = mr07Eps`); the asymptotic worst-case hardness endpoints (Corollary 5.13 and Theorem 5.16) are tracked in #6861.
 
+<a id="michaelscott1996"></a>
+## michaelscott1996
+
+Maged M. Michael and Michael L. Scott.
+*Simple, Fast, and Practical Non-Blocking and Blocking Concurrent Queue Algorithms*.
+Proceedings of the Fifteenth Annual ACM Symposium on Principles of Distributed Computing (PODC '96), pp. 267–275, ACM, 1996 (bibliography key `MichaelScott1996`). https://doi.org/10.1145/248052.248106 . Inspected the author copy (`https://www.cs.rochester.edu/u/scott/papers/1996_PODC_queues.pdf`, SHA-256 `f24685985fe3e806e3fda5ad030092f6ca64bf91899ec82db83a63faaae7b7cf`) on 2026-12-19 UTC: Section 2 (p. 269, sentinel dummy node at `Head` and `≤ 1`-step `Tail` lag), Figure 1 (p. 270, non-blocking queue pseudocode lines `E1`–`E17` and `D1`–`D20`), Section 3.1 (pp. 269–271, safety properties 1–5), Section 3.2 (p. 271, linearizability points), and Section 3.3 (pp. 271–272, non-blocking / lock-free liveness).
+Cited by [ConcurrentObjects/MichaelScottQueue.lean](../CslibFrontier/Computability/Distributed/ConcurrentObjects/MichaelScottQueue.lean) (formalized in the append-only fresh-node pool model without pointer modification counters; ABA under address reuse and version-tagged `CAS` recovery are formalized for Treiber's stack in [ConcurrentObjects/TreiberStack/ABA.lean](../CslibFrontier/Computability/Distributed/ConcurrentObjects/TreiberStack/ABA.lean)).
+
 <a id="midrijanis05"></a>
 ## midrijanis05
 
