@@ -1356,6 +1356,7 @@ public import CslibFrontier.Computability.PCP.Approximation.Hastad.SatSoundness
 public import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Multiplication
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Completeness
+public import CslibFrontier.Crypto.Protocols.Spartan.NIZK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.BalancedParameters
 public import CslibFrontier.GameTheory.Strategic.StrongNash
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Search
@@ -13759,6 +13760,7 @@ public import CslibFrontier.DataStructure.SearchTree.Traversal
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulBothHonestP0
 public import CslibFrontier.Computability.BlumComplexity.Hierarchy
 public import CslibFrontier.Probability.PMF.Coin.Complement
+public import CslibFrontier.Crypto.Protocols.Spartan.ZKNIZK
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.SampleCompression
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputPrefix
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games

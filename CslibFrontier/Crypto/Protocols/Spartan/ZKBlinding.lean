@@ -970,6 +970,17 @@ noncomputable def zkSumcheckSim
   let comm_g := Com.commit 0 rand
   return ((c_g, comm_g), (ρ, (simIterSumcheck n le_rfl (ρ * claimVal x + c_g) hi r).1))
 
+omit [DecidableEq F] in
+/-- `zkSumcheckSim` depends on the statement only through `claimVal x`. -/
+theorem zkSumcheckSim_congr {Stmt₁ Stmt₂ : Type}
+    (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
+    (randSampler : ProbComp Rand) (d : ℕ)
+    (claimVal₁ : Stmt₁ → F) (claimVal₂ : Stmt₂ → F) {x₁ : Stmt₁} {x₂ : Stmt₂}
+    (h : claimVal₁ x₁ = claimVal₂ x₂) :
+    zkSumcheckSim Com randSampler d claimVal₁ x₁ =
+      zkSumcheckSim Com randSampler d claimVal₂ x₂ := by
+  simp only [zkSumcheckSim, h]
+
 /-! #### Completeness, Soundness, and Zero Knowledge -/
 
 private theorem verifier_iterate_round_eq_zero (d : ℕ) (Q : MvPolynomial (Fin n) F) (k : ℕ) :
