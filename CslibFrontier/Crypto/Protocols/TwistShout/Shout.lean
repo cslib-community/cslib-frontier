@@ -11,29 +11,32 @@ public import CslibFrontier.Computability.Interactive.RbrKnowledge.Basic
 public import CslibFrontier.Crypto.Protocols.TwistShout.OneHot
 public import Mathlib.Basic.Real.Basic
 
+import CslibFrontier.Computability.Interactive.ProverOracle
 import CslibFrontier.Computability.Interactive.RbrKnowledge
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.FieldTheory.Finite.Basic -- shake: keep
+import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Ring
 
 /-!
 # Shout Read-Only Lookup Polynomial IOP (`TwistShout.Shout`)
 
-This module formalizes the **`d`-dimensional Shout read-only lookup / batch-evaluation PIOP** of
-Setty, Thaler, and Zhu ([SettyThalerZhu2025], IACR ePrint 2025/105), built directly over
-`Cslib.Interactive.Sumcheck`, `Cslib.Interactive.Verifier.RbrKnowledgeSound`, and the shared
-one-hot tensor decomposition layer in `CslibFrontier.Crypto.Protocols.TwistShout.OneHot`.
+This module is an original formalization of a **`d`-dimensional Shout read-only lookup /
+batch-evaluation PIOP** motivated by Setty, Thaler, and Zhu ([SettyThalerZhu2025], IACR ePrint
+2025/105; ePrint PDF not inspected locally, not a primary-source checked `register_result` claim —
+see `https://github.com/cslib-community/cslib-frontier/issues/18396`), built directly over
+`Cslib.Interactive.Sumcheck`, `Cslib.Interactive.Verifier.RbrKnowledgeSound`,
+`Cslib.Interactive.withProverOracle`, and `CslibFrontier.Crypto.Protocols.TwistShout.OneHot`.
 
 ## Protocol overview
 
 For a finite field `F`, tensor dimension `d`, chunk bit-width `c` (chunk size `2^c`, total table
 size `K = 2^(d * c)`), and cycle bit-width `t` (`T = 2^t` lookups), a public lookup statement
-`inst : ShoutInstance F d c t` specifies:
-* a public lookup table `inst.table : AddrIdx d c → F`, and
-* a vector of claimed lookup outputs `inst.rv : CycleIdx t → F`.
-
-A witness address sequence `addr : CycleIdx t → AddrIdx d c` satisfies `inst.Valid addr` iff
-`inst.rv j = inst.table (addr j)` for every cycle `j ∈ {0, 1}^t`.
+`inst : ShoutInstance F d c t` specifies a public lookup table `inst.table : AddrIdx d c → F` and
+claimed lookup outputs `inst.rv : CycleIdx t → F`. A witness address sequence
+`addr : CycleIdx t → AddrIdx d c` satisfies `inst.Valid addr` iff `inst.rv j = inst.table (addr j)`
+for every cycle `j ∈ {0, 1}^t`.
 
 The Shout PIOP (`shoutPIOP`) proceeds in three components:
 0. **Chunk multilinear oracles**: the prover sends `d` chunk indicator tables
@@ -41,27 +44,51 @@ The Shout PIOP (`shoutPIOP`) proceeds in three components:
    `honestChunkTable addr`), restricting verifier access to multilinear evaluation queries.
 1. **Batched one-hot check (`oneHotCheckCore`)**: checks Booleanity and Hamming-weight-1 of all `d`
    chunk tables with combined RBR error `(5 * c + 5 * t + 2) / |F|`, certifying `AllChunksOneHot`
-   whenever `ringChar F = 0 ∨ 2 ^ c ≤ ringChar F`.
-2. **4-stage read-checking and tensor virtualization (`shoutReadCore`)**:
-   * **Cycle zero-check (`shoutCycleStep`)**: verifier samples `rJ ← F^t`, reducing
-     `ShoutReadConsistent inst chunks` to `∑_k T̃(k) * rã(k, rJ) = rṽ(rJ)` with error `t / |F|`.
-   * **Read-value sumcheck**: `d * c` rounds of degree-2 `Sumcheck.bundleRounds` reduce the sum
-     over `k ∈ {0, 1}^(d*c)` to an evaluation at `rK ∈ F^(d*c)` with error `2 * (d * c) / |F|`.
-   * **Virtualization split (`shoutVirtSplitStep`)**: prover sends `vRa` claiming `rã(rK, rJ)`;
-     verifier evaluates `T̃(rK)` directly and checks `e1 = T̃(rK) * vRa` with error `0` (even when
-     `T̃(rK) = 0`).
-   * **Tensor virtualization sumcheck**: `t` rounds of degree-(d+1) `Sumcheck.bundleRounds` reduce
-     `vRa = ∑_{j ∈ {0,1}^t} eq̃(rJ, j) * ∏ i, rã_i(rK_i, j)` to an evaluation at `rJ' ∈ F^t` with
-     error `(d + 1) * t / |F|`.
-3. **Final oracle check (`shoutOracleCheck`)**: verifier makes `3 * d` evaluation queries to
+   whenever `2 ^ c ≤ ringChar F`.
+2. **4-stage read-checking and tensor virtualization (`shoutReadCore`)**: cycle zero-check
+   (`t / |F|`), `d * c`-round degree-2 read sumcheck (`2 * (d * c) / |F|`), zero-error
+   virtualization split handling `T̃(rK) = 0`, and `t`-round degree-(d+1) virtualization sumcheck
+   (`(d + 1) * t / |F|`).
+3. **Final oracle check**: verifier makes `3 * d` evaluation queries to
    `chunkMleOracleInterface F d c t` (at the Booleanity, Hamming, and virtualization points) and
    checks all three algebraic targets.
 
-The composed PIOP achieves perfect completeness (`shoutPIOP_complete`) and straight-line
-round-by-round knowledge soundness (`shoutPIOP_rbrKnowledgeSound`, `shoutPIOP_knowledgeSound_le`)
-with extractor `shoutExtractor` and total soundness error
-`(2 * d * c + 5 * c + (d + 7) * t + 2 : ℝ) / Fintype.card F` whenever
-`ringChar F = 0 ∨ 2 ^ c ≤ ringChar F`.
+## Scope and model boundary
+
+* **Ideal polynomial-oracle model**: prover chunk tables are accessed through the ideal multilinear
+  oracle `chunkMleOracleInterface F d c t` (`3 * d` evaluation queries), giving straight-line
+  transcript extraction; cryptographic polynomial commitment compilation is outside this module.
+* **Algebraic semantics, no runtime claim**: `T̃` and `rṽ` are evaluated directly via
+  `noncomputable` `multilinearExtension` without formalizing sublinear prover or verifier runtime.
+* **No ZK or Fiat–Shamir**: models the plain-model public-coin PIOP without zero-knowledge
+  blinding or ROM/Fiat–Shamir transformation.
+* **Source scope**: motivated by `[SettyThalerZhu2025]` and tracked in
+  `https://github.com/cslib-community/cslib-frontier/issues/18396`; the ePrint PDF was gated by an
+  anti-bot challenge and not inspected locally, so no `register_result` claim is made.
+
+## Main definitions
+
+* `ShoutInstance`, `ShoutInstance.Valid`, `ShoutReadConsistent`: read-only lookup statement,
+  validity relation, and tensor-address read-consistency invariant.
+* `ShoutReadParam`, `ShoutVirtParam`, `shoutReadSpec`, `ShoutReadEnd`, `shoutReadTarget`,
+  `shoutReadCoreVerifier`, `shoutReadCore`, `shoutReadCoreRbrError`: 4-stage read-checking and
+  tensor virtualization core reduction.
+* `shoutBodySpec`, `shoutSpec`, `ShoutBodyEnd`, `shoutVerifier`, `shoutPIOP`, `shoutExtractor`,
+  `shoutRbrError`: end-to-end `d`-dimensional Shout PIOP, witness-independent verifier,
+  straight-line extractor, and per-challenge soundness profile.
+
+## Main results
+
+* `shoutReadConsistent_honestChunkTable`, `shout_valid_of_invariants`, `shout_exists_valid_iff`:
+  algebraic equivalence between valid lookup witnesses and one-hot read-consistent chunk tables.
+* `shoutReadCore_verifier_eq`, `sum_shoutReadCoreRbrError`, `shoutReadCore_complete`,
+  `shoutReadCore_rbrSound`: witness independence, completeness, and `(2 * (d * c) + (d + 2) * t) /
+  |F|` round-by-round soundness of `shoutReadCore`.
+* `sum_shoutRbrError`, `shoutPIOP_complete`, `shoutPIOP_rbrKnowledgeSound`,
+  `shoutPIOP_knowledgeSound`, `shoutPIOP_knowledgeSound_le`, `shoutPIOP_rbrSound`,
+  `shoutPIOP_sound_le`: perfect completeness, straight-line round-by-round knowledge soundness,
+  and real-valued soundness bound `(2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℝ) / Fintype.card F`
+  whenever `2 ^ c ≤ ringChar F`.
 
 ## References
 
@@ -111,7 +138,9 @@ theorem shoutReadConsistent_honestChunkTable [CommSemiring F] {inst : ShoutInsta
   intro j
   rw [hval j]
   symm
-  simpa only [tensorAddr_honestChunkTable] using sum_oneHotVec_mul (F := F) (addr j) inst.table
+  simpa only [tensorAddr_honestChunkTable] using
+    IsOneHot.sum_mul ⟨Pi.single_eq_same (M := fun _ => F) (addr j) (1 : F),
+      fun _ hne => Pi.single_eq_of_ne (M := fun _ => F) hne (1 : F)⟩ inst.table
 
 /-- **Shout algebraic soundness**: any one-hot `d`-chunk table satisfying `ShoutReadConsistent`
 yields a valid lookup witness via `extractTensorAddr`. -/
@@ -158,28 +187,23 @@ structure ShoutVirtParam (F : Type) (d c t : ℕ) where
   /-- Random address challenge `rK ∈ F^(d*c)`. -/
   addrPoint : Fin (d * c) → F
 
-/-- Round specification for Stage 1 of `shoutReadCore`: verifier samples `rJ : Fin t → F`. -/
-abbrev shoutCycleSpec (F : Type) (t : ℕ) : Spec := [.verifier (Fin t → F)]
+private abbrev shoutCycleSpec (F : Type) (t : ℕ) : Spec := [.verifier (Fin t → F)]
 
-/-- Round specification for Stage 3 of `shoutReadCore`: prover sends `vRa : F`. -/
-abbrev shoutVirtSplitSpec (F : Type) : Spec := [.prover F (OracleInterface.full F)]
+private abbrev shoutVirtSplitSpec (F : Type) : Spec := [.prover F (OracleInterface.full F)]
 
 /-- Complete round specification of `shoutReadCore`: cycle challenge, `d*c`-round read sumcheck,
 virtualization split, and `t`-round tensor virtualization sumcheck. -/
 abbrev shoutReadSpec (F : Type) [Semiring F] (d c t : ℕ) : Spec :=
-  (shoutCycleSpec F t ++ iterSpec (fun _ => Sumcheck.roundSpec F) (d * c)) ++
-    (shoutVirtSplitSpec F ++ iterSpec (fun _ => Sumcheck.roundSpec F) t)
+  ([.verifier (Fin t → F)] ++ iterSpec (fun _ => Sumcheck.roundSpec F) (d * c)) ++
+    ([.prover F (OracleInterface.full F)] ++ iterSpec (fun _ => Sumcheck.roundSpec F) t)
 
-/-- Statement entering the read-value sumcheck. -/
-abbrev ShoutReadStart (F : Type) (d c t : ℕ) : Type :=
+private abbrev ShoutReadStart (F : Type) (d c t : ℕ) : Type :=
   Σ _ : ShoutReadParam F d c t, Sumcheck.Claim F 0
 
-/-- Statement leaving the read-value sumcheck. -/
-abbrev ShoutReadMid (F : Type) (d c t : ℕ) : Type :=
+private abbrev ShoutReadMid (F : Type) (d c t : ℕ) : Type :=
   Σ _ : ShoutReadParam F d c t, Sumcheck.Claim F (d * c)
 
-/-- Statement entering the tensor virtualization sumcheck. -/
-abbrev ShoutVirtStart (F : Type) (d c t : ℕ) : Type :=
+private abbrev ShoutVirtStart (F : Type) (d c t : ℕ) : Type :=
   Σ _ : ShoutVirtParam F d c t, Sumcheck.Claim F 0
 
 /-- Output statement of `shoutReadCore`: virtualization parameters and final sumcheck claim at
@@ -187,39 +211,36 @@ abbrev ShoutVirtStart (F : Type) (d c t : ℕ) : Type :=
 abbrev ShoutReadEnd (F : Type) (d c t : ℕ) : Type :=
   Σ _ : ShoutVirtParam F d c t, Sumcheck.Claim F t
 
-/-- Read-value sumcheck polynomial in `k ∈ F^(d*c)`: `T̃(k) * rã(k, rJ)`. -/
-@[expose] noncomputable def shoutReadPoly (chunks : ChunkTable F d c t)
+private noncomputable def shoutReadPoly (chunks : ChunkTable F d c t)
     (param : ShoutReadParam F d c t) : MvPolynomial (Fin (d * c)) F :=
-  multilinearExtension (fun k => param.inst.table (unflatAddr k)) *
+  multilinearExtension (fun k => param.inst.table (block k)) *
     multilinearExtension (fun k =>
-      eval param.cyclePoint (multilinearExtension fun j => tensorAddr chunks (unflatAddr k) j))
+      eval param.cyclePoint (multilinearExtension fun j => tensorAddr chunks (block k) j))
 
-/-- Tensor virtualization sumcheck polynomial in `j ∈ F^t`:
-`eq̃(rJ, j) * ∏ i, rã_i(rK_i, j)`. -/
-@[expose] noncomputable def shoutVirtPoly (chunks : ChunkTable F d c t)
+private noncomputable def shoutVirtPoly (chunks : ChunkTable F d c t)
     (param : ShoutVirtParam F d c t) : MvPolynomial (Fin t) F :=
   eqPoly param.cyclePoint *
     ∏ i : Fin d, multilinearExtension fun j =>
-      eval (unflatAddr param.addrPoint i) (multilinearExtension fun ki => chunks i ki j)
+      eval (block param.addrPoint i) (multilinearExtension fun ki => chunks i ki j)
 
 /-- Final evaluation target of `shoutReadCore` in terms of the `d` chunk MLE evaluations at
-`(rK_i, rJ')`. -/
+`(block param.addrPoint i, claim.challenges)`. -/
 @[expose] noncomputable def shoutReadTarget (chunks : ChunkTable F d c t)
     (out : ShoutReadEnd F d c t) : Prop :=
   let ⟨param, claim⟩ := out
   eval claim.challenges (eqPoly param.cyclePoint) *
-    ∏ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) claim.challenges)
-      (multilinearExtension (flatPairTable (chunks i))) =
+    ∏ i : Fin d, eval (Fin.append (block param.addrPoint i) claim.challenges)
+      (multilinearExtension fun z : BitString (c + t) => chunks i (fstBits z) (sndBits z)) =
     claim.value
 
 omit [Fintype F] [DecidableEq F] in
 private lemma degreeOf_shoutReadPoly_le (chunks : ChunkTable F d c t)
     (param : ShoutReadParam F d c t) (v : Fin (d * c)) :
     (shoutReadPoly chunks param).degreeOf v ≤ 2 := by
-  have hT := degreeOf_multilinearExtension_le_one (fun k => param.inst.table (unflatAddr k)) v
+  have hT := degreeOf_multilinearExtension_le_one (fun k => param.inst.table (block k)) v
   have hRa := degreeOf_multilinearExtension_le_one
     (fun k => eval param.cyclePoint
-      (multilinearExtension fun j => tensorAddr chunks (unflatAddr k) j)) v
+      (multilinearExtension fun j => tensorAddr chunks (block k) j)) v
   exact (degreeOf_mul_le v _ _).trans (by omega)
 
 omit [Fintype F] [DecidableEq F] in
@@ -228,11 +249,11 @@ private lemma degreeOf_shoutVirtPoly_le (chunks : ChunkTable F d c t)
     (shoutVirtPoly chunks param).degreeOf v ≤ d + 1 := by
   have heq := degreeOf_eqPoly_le_one param.cyclePoint v
   have hprod : (∏ i : Fin d, multilinearExtension fun j =>
-      eval (unflatAddr param.addrPoint i) (multilinearExtension fun ki => chunks i ki j)).degreeOf
+      eval (block param.addrPoint i) (multilinearExtension fun ki => chunks i ki j)).degreeOf
         v ≤ d := by
     refine (MvPolynomial.degreeOf_prod_le v _ _).trans ?_
     calc ∑ i : Fin d, (multilinearExtension fun j =>
-            eval (unflatAddr param.addrPoint i)
+            eval (block param.addrPoint i)
               (multilinearExtension fun ki => chunks i ki j)).degreeOf v
         ≤ ∑ _i : Fin d, 1 := Finset.sum_le_sum fun i _ => degreeOf_multilinearExtension_le_one _ v
       _ = d := by simp
@@ -247,9 +268,8 @@ private lemma partialSum_shoutReadPoly_zero (chunks : ChunkTable F d c t)
   rw [Subsingleton.elim r0 Fin.elim0, Sumcheck.partialSum_zero_eq_sum,
     eval_multilinearExtension_eq_sum_eqPoly]
   simp only [shoutReadPoly, map_mul, eval_multilinearExtension]
-  rw [← (addrFunEquiv d c Bool).sum_comp]
-  simp only [addrFunEquiv, Equiv.coe_fn_mk, unflatAddr_flatAddr,
-    eval_multilinearExtension_eq_sum_eqPoly, Finset.mul_sum]
+  rw [← (blocksEquiv (α := Bool) (m := d) (k := c)).symm.sum_comp]
+  simp only [block_blocksEquiv_symm, eval_multilinearExtension_eq_sum_eqPoly, Finset.mul_sum]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [Finset.sum_mul]
@@ -260,33 +280,31 @@ private lemma partialSum_shoutVirtPoly_zero (chunks : ChunkTable F d c t)
     (param : ShoutVirtParam F d c t) (r0 : Fin 0 → F) :
     Sumcheck.partialSum (shoutVirtPoly chunks param) r0 =
       eval (Fin.append param.addrPoint param.cyclePoint)
-        (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-          fun j => tensorAddr chunks (unflatAddr k) j)) := by
+        (multilinearExtension fun z : BitString (d * c + t) =>
+          tensorAddr chunks (block (fstBits z)) (sndBits z)) := by
   rw [Subsingleton.elim r0 Fin.elim0, Sumcheck.partialSum_zero_eq_sum]
-  have hpt : param.addrPoint = flatAddr (unflatAddr param.addrPoint) :=
-    (flatAddr_unflatAddr param.addrPoint).symm
+  have hpt : param.addrPoint = blocksEquiv.symm (block param.addrPoint) :=
+    (blocksEquiv_symm_block param.addrPoint).symm
   rw [hpt, eval_mle_tensorAddr_eq_sum_cycle]
   refine Finset.sum_congr rfl fun j _ => ?_
   simp only [shoutVirtPoly, map_mul, map_prod, eval_multilinearExtension]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [eval_multilinearExtension_flatPairTable_left, eval_multilinearExtension]
+  rw [eval_multilinearExtension_curry_left, eval_multilinearExtension]
 
 omit [Fintype F] [DecidableEq F] in
 private lemma eval_shoutVirtPoly_eq (chunks : ChunkTable F d c t)
     (param : ShoutVirtParam F d c t) (rJ' : Fin t → F) :
     eval rJ' (shoutVirtPoly chunks param) =
       eval rJ' (eqPoly param.cyclePoint) *
-        ∏ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) rJ')
-          (multilinearExtension (flatPairTable (chunks i))) := by
+        ∏ i : Fin d, eval (Fin.append (block param.addrPoint i) rJ')
+          (multilinearExtension fun z : BitString (c + t) => chunks i (fstBits z) (sndBits z)) := by
   simp only [shoutVirtPoly, map_mul, map_prod]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [eval_multilinearExtension_flatPairTable_left]
+  rw [eval_multilinearExtension_curry_left]
 
-/-- Stage 1 of `shoutReadCore`: verifier samples `rJ ∈ F^t` and initializes the read-value sumcheck
-claim to `rṽ(rJ)`. -/
-@[expose] noncomputable def shoutCycleStep (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
+private noncomputable def shoutCycleStep (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutCycleSpec F t)
       (ShoutInstance F d c t) Unit (ShoutReadStart F d c t) Unit where
   prover inst _ :=
@@ -353,14 +371,12 @@ private theorem shoutCycleStep_rbrSound (chunks : ChunkTable F d c t) :
     obtain ⟨_, hrel⟩ := hy
     exact hS hrel
 
-/-- Verifier check for Stage 3 (`shoutVirtSplitStep`): `claim.value = T̃(rK) * vRa`. -/
-noncomputable abbrev shoutVirtSplitAccepts (x : ShoutReadMid F d c t) (vRa : F) : Prop :=
+private noncomputable abbrev shoutVirtSplitAccepts (x : ShoutReadMid F d c t) (vRa : F) : Prop :=
   let ⟨param, claim⟩ := x
   claim.value =
-    eval claim.challenges (multilinearExtension fun k => param.inst.table (unflatAddr k)) * vRa
+    eval claim.challenges (multilinearExtension fun k => param.inst.table (block k)) * vRa
 
-/-- Witness-independent verifier for Stage 3 (`shoutVirtSplitStep`). -/
-@[expose] noncomputable def shoutVirtSplitVerifier (F : Type) [Field F] [DecidableEq F]
+private noncomputable def shoutVirtSplitVerifier (F : Type) [Field F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (shoutVirtSplitSpec F)
       (ShoutReadMid F d c t) (ShoutVirtStart F d c t) where
@@ -372,16 +388,14 @@ noncomputable abbrev shoutVirtSplitAccepts (x : ShoutReadMid F d c t) (vRa : F) 
       then some ⟨⟨x.1.cyclePoint, x.2.challenges⟩, ⟨Fin.elim0, vRa⟩⟩
       else none
 
-/-- Stage 3 of `shoutReadCore`: prover sends `vRa = rã(rK, rJ)`, verifier checks
-`claim.value = T̃(rK) * vRa` and starts the tensor virtualization sumcheck with claim `vRa`. -/
-@[expose] noncomputable def shoutVirtSplitStep (chunks : ChunkTable F d c t) :
+private noncomputable def shoutVirtSplitStep (chunks : ChunkTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutVirtSplitSpec F)
       (ShoutReadMid F d c t) Unit (ShoutVirtStart F d c t) Unit where
   prover x _ :=
     let ⟨param, claim⟩ := x
     let vRa := eval (Fin.append claim.challenges param.cyclePoint)
-      (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-        fun j => tensorAddr chunks (unflatAddr k) j))
+      (multilinearExtension fun z : BitString (d * c + t) =>
+        tensorAddr chunks (block (fstBits z)) (sndBits z))
     pure (show ProbOracleComp OracleSpec.empty (F × (ShoutVirtStart F d c t × Unit)) from
       pure (vRa, (⟨⟨param.cyclePoint, claim.challenges⟩, ⟨Fin.elim0, vRa⟩⟩, ())))
   verifier := shoutVirtSplitVerifier F d c t
@@ -390,14 +404,14 @@ omit [Fintype F] [DecidableEq F] in
 private lemma eval_shoutReadPoly_eq (chunks : ChunkTable F d c t)
     (param : ShoutReadParam F d c t) (rK : Fin (d * c) → F) :
     eval rK (shoutReadPoly chunks param) =
-      eval rK (multilinearExtension fun k => param.inst.table (unflatAddr k)) *
+      eval rK (multilinearExtension fun k => param.inst.table (block k)) *
         eval (Fin.append rK param.cyclePoint)
-          (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-            fun j => tensorAddr chunks (unflatAddr k) j)) := by
+          (multilinearExtension fun z : BitString (d * c + t) =>
+            tensorAddr chunks (block (fstBits z)) (sndBits z)) := by
   simp only [shoutReadPoly, map_mul]
   congr 1
-  exact (eval_multilinearExtension_flatPairTable_right
-    (fun k j => tensorAddr chunks (unflatAddr k) j) rK param.cyclePoint).symm
+  exact (eval_multilinearExtension_curry_right
+    (fun k j => tensorAddr chunks (block k) j) rK param.cyclePoint).symm
 
 omit [Fintype F] in
 private theorem shoutVirtSplitStep_complete (chunks : ChunkTable F d c t) :
@@ -407,8 +421,8 @@ private theorem shoutVirtSplitStep_complete (chunks : ChunkTable F d c t) :
   rintro ⟨param, claim⟩ _ ⟨_, hrel⟩
   rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_shoutReadPoly_eq] at hrel
   let vRa := eval (Fin.append claim.challenges param.cyclePoint)
-    (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-      fun j => tensorAddr chunks (unflatAddr k) j))
+    (multilinearExtension fun z : BitString (d * c + t) =>
+      tensorAddr chunks (block (fstBits z)) (sndBits z))
   have hacc : shoutVirtSplitAccepts ⟨param, claim⟩ vRa := hrel.symm
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   simp only [shoutVirtSplitStep, shoutVirtSplitVerifier, runStrategy, plainLaw_bind,
@@ -437,7 +451,7 @@ private theorem shoutVirtSplitStep_rbrSound (chunks : ChunkTable F d c t) :
   exact hacc.symm
 
 /-- Witness-independent verifier for `shoutReadCore`. -/
-@[expose] noncomputable def shoutReadCoreVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
+noncomputable def shoutReadCoreVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (shoutReadSpec F d c t)
       (ShoutInstance F d c t) (ShoutReadEnd F d c t) :=
@@ -447,7 +461,7 @@ private theorem shoutVirtSplitStep_rbrSound (chunks : ChunkTable F d c t) :
       (Sumcheck.bundleVerifier F (ShoutVirtParam F d c t) (d + 1) t))
 
 /-- 4-stage Shout read-checking and tensor virtualization reduction. -/
-@[expose] noncomputable def shoutReadCore (chunks : ChunkTable F d c t) :
+noncomputable def shoutReadCore (chunks : ChunkTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutReadSpec F d c t)
       (ShoutInstance F d c t) Unit (ShoutReadEnd F d c t) Unit :=
   ((shoutCycleStep F d c t).append (Sumcheck.bundleRounds 2 (shoutReadPoly chunks) (d * c))).append
@@ -460,7 +474,7 @@ theorem shoutReadCore_verifier_eq (chunks : ChunkTable F d c t) :
     Sumcheck.bundleRounds_verifier]
 
 /-- Per-challenge round-by-round soundness error profile of `shoutReadCore`. -/
-@[expose] noncomputable def shoutReadCoreRbrError (F : Type) [Field F] [Fintype F]
+noncomputable def shoutReadCoreRbrError (F : Type) [Field F] [Fintype F]
     (d c t : ℕ) : PerChallenge (fun _ => ℝ≥0∞) (shoutReadSpec F d c t) :=
   PerChallenge.append _ _
     (PerChallenge.append _ _
@@ -540,7 +554,7 @@ variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {d c t : ℕ}
 /-- Round specification of the Shout body (after Round-0 chunk multilinear oracles): one-hot check
 followed by 4-stage read-checking and tensor virtualization. -/
 abbrev shoutBodySpec (F : Type) [Semiring F] (d c t : ℕ) : Spec :=
-  [] ++ (oneHotCheckSpec F d c t ++ shoutReadSpec F d c t)
+  oneHotCheckSpec F d c t ++ shoutReadSpec F d c t
 
 /-- Complete round specification of `shoutPIOP`: Round 0 sends the `d` chunk indicator tables
 behind `chunkMleOracleInterface F d c t`, followed by `shoutBodySpec`. -/
@@ -552,18 +566,14 @@ virtualization evaluation target. -/
 abbrev ShoutBodyEnd (F : Type) (d c t : ℕ) : Type :=
   OneHotCheckEnd F d c t × ShoutReadEnd F d c t
 
-/-- Combined invariant checked by the Shout body on `(chunks, inst)`. -/
-@[expose] def ShoutBodyRel (chunks : ChunkTable F d c t) (inst : ShoutInstance F d c t) : Prop :=
+private def ShoutBodyRel (chunks : ChunkTable F d c t) (inst : ShoutInstance F d c t) : Prop :=
   AllChunksOneHot chunks ∧ ShoutReadConsistent inst chunks
 
-/-- Combined final evaluation target verified against the Round-0 chunk multilinear oracles. -/
-@[expose] noncomputable def shoutBodyTarget (chunks : ChunkTable F d c t)
+private noncomputable def shoutBodyTarget (chunks : ChunkTable F d c t)
     (out : ShoutBodyEnd F d c t) : Prop :=
   oneHotCheckTarget chunks out.1 ∧ shoutReadTarget chunks out.2
 
-/-- Zero-round adapter lifting `inst : ShoutInstance F d c t` to `(((), ()), inst)` for
-`seqProd`. -/
-@[expose] def shoutPairUnitStep (F : Type) (d c t : ℕ) :
+private def shoutPairUnitStep (F : Type) (d c t : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty []
       (ShoutInstance F d c t) Unit ((Unit × Unit) × ShoutInstance F d c t)
       ((Unit × Unit) × Unit) where
@@ -593,16 +603,14 @@ private theorem shoutPairUnitStep_rbrSound (P : Prop) (Q : ShoutInstance F d c t
   obtain rfl := Option.some.inj hout
   exact hS hy
 
-/-- Witness-independent verifier for the Shout body. -/
-@[expose] noncomputable def shoutBodyVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
+private noncomputable def shoutBodyVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (shoutBodySpec F d c t)
       (ShoutInstance F d c t) (ShoutBodyEnd F d c t) :=
   (shoutPairUnitStep F d c t).verifier.append
     ((oneHotCheckCoreVerifier F d c t).seqProd (shoutReadCoreVerifier F d c t))
 
-/-- Shout body reduction (Stages 1–6) parameterized by the Round-0 chunk tables `chunks`. -/
-@[expose] noncomputable def shoutBody (chunks : ChunkTable F d c t) :
+private noncomputable def shoutBody (chunks : ChunkTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutBodySpec F d c t)
       (ShoutInstance F d c t) Unit (ShoutBodyEnd F d c t) ((Unit × Unit) × Unit) :=
   (shoutPairUnitStep F d c t).append ((oneHotCheckCore chunks).seqProd (shoutReadCore chunks))
@@ -613,20 +621,16 @@ private theorem shoutBody_verifier_eq (chunks : ChunkTable F d c t) :
     Reduction.liftFirst, Reduction.liftSecond,
     oneHotCheckCore_verifier_eq, shoutReadCore_verifier_eq]
 
-/-- Every query to `chunkMleOracleInterface F d c t` returns a field element in `F`. -/
-theorem chunkRespEq (F : Type) [CommRing F] (d c t : ℕ)
+private lemma chunkRespEq (F : Type) [CommRing F] (d c t : ℕ)
     (q : (chunkMleOracleInterface F d c t).Query) :
     (chunkMleOracleInterface F d c t).Response q = F :=
   rfl
 
-/-- Construct a query to `chunkMleOracleInterface F d c t` with explicit interface query type. -/
-@[expose] def mkChunkQuery {F : Type} [CommRing F] {d c t : ℕ}
+private def mkChunkQuery {F : Type} [CommRing F] {d c t : ℕ}
     (i : Fin d) (pt : Fin (c + t) → F) : (chunkMleOracleInterface F d c t).Query :=
   ChunkQuery.mk i pt
 
-/-- Final oracle verification of `ShoutBodyEnd`: makes `3 * d` multilinear evaluation queries to
-`chunkMleOracleInterface F d c t` and checks Booleanity, Hamming-weight-1, and virtualization. -/
-@[expose] noncomputable def shoutOracleCheck (out : ShoutBodyEnd F d c t) :
+private noncomputable def shoutOracleCheck (out : ShoutBodyEnd F d c t) :
     OracleComp (OracleSpec.empty ⊕ₒ msgSpec (shoutSpec F d c t)) Bool := do
   let ⟨⟨⟨boolParam, boolClaim⟩, ⟨hamParam, hamClaim⟩⟩, ⟨virtParam, readClaim⟩⟩ := out
   let I := chunkMleOracleInterface F d c t
@@ -637,7 +641,7 @@ theorem chunkRespEq (F : Type) [CommRing F] (d c t : ℕ)
       mkChunkQuery i (Fin.append hamClaim.challenges hamParam.cyclePoint)
   let evalRead ← queryOracleFin (bodySpec := shoutBodySpec F d c t) (Resp := F) I
     (chunkRespEq F d c t) d fun i =>
-      mkChunkQuery i (Fin.append (unflatAddr virtParam.addrPoint i) readClaim.challenges)
+      mkChunkQuery i (Fin.append (block virtParam.addrPoint i) readClaim.challenges)
   let okBool : Bool :=
     decide (eval boolClaim.challenges (eqPoly boolParam.point) *
       ∑ i : Fin d, boolParam.weights i * (evalBool i * (evalBool i - 1)) = boolClaim.value)
@@ -652,7 +656,7 @@ omit [Fintype F] [DecidableEq F] in
 private lemma cast_chunkAnswer (chunks : ChunkTable F d c t) (i : Fin d) (pt : Fin (c + t) → F) :
     cast (chunkRespEq F d c t (mkChunkQuery i pt))
       ((chunkMleOracleInterface F d c t).answer chunks (mkChunkQuery i pt)) =
-    eval pt (multilinearExtension (flatPairTable (chunks i))) :=
+    eval pt (multilinearExtension fun z : BitString (c + t) => chunks i (fstBits z) (sndBits z)) :=
   rfl
 
 omit [Fintype F] in
@@ -681,19 +685,19 @@ private lemma interpret_shoutOracleCheck_iff (chunks : ChunkTable F d c t)
   exact and_congr decide_eq_true_iff (and_congr decide_eq_true_iff decide_eq_true_iff)
 
 /-- **The `d`-dimensional Shout read-only lookup PIOP verifier**. -/
-@[expose] noncomputable def shoutVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
+noncomputable def shoutVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (shoutSpec F d c t) (ShoutInstance F d c t) Unit :=
-  withProverOracleVerifier (chunkMleOracleInterface F d c t)
+  withProverOracleVerifier (chunkMleOracleInterface F d c t) id
     (shoutBodyVerifier F d c t) shoutOracleCheck
 
 /-- **The `d`-dimensional Shout read-only lookup PIOP**. -/
-@[expose] noncomputable def shoutPIOP (F : Type) [Field F] [Fintype F] [DecidableEq F]
+noncomputable def shoutPIOP (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (d c t : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutSpec F d c t)
       (ShoutInstance F d c t) (CycleIdx t → AddrIdx d c) Unit Unit :=
   withProverOracle (chunkMleOracleInterface F d c t)
-    (fun _ addr => honestChunkTable addr)
+    (fun _ addr => honestChunkTable addr) id
     shoutBody (shoutBodyVerifier F d c t) shoutOracleCheck
 
 /-- Straight-line witness extractor for `shoutPIOP`: reads the Round-0 chunk tables from the
@@ -704,10 +708,10 @@ transcript and extracts the unique active address at each cycle via `extractTens
   fun _ τ _ => extractTensorAddr τ.1
 
 /-- Per-challenge round-by-round soundness error profile of `shoutPIOP`. -/
-@[expose] noncomputable def shoutRbrError (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
+noncomputable def shoutRbrError (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
     PerChallenge (fun _ => ℝ≥0∞) (shoutSpec F d c t) :=
-  PerChallenge.append [] (oneHotCheckSpec F d c t ++ shoutReadSpec F d c t) ()
-    (PerChallenge.append _ _ (oneHotCheckCoreRbrError F d c t) (shoutReadCoreRbrError F d c t))
+  PerChallenge.append (oneHotCheckSpec F d c t) (shoutReadSpec F d c t)
+    (oneHotCheckCoreRbrError F d c t) (shoutReadCoreRbrError F d c t)
 
 omit [DecidableEq F] in
 /-- Total per-challenge soundness error of `shoutPIOP`:
@@ -716,7 +720,7 @@ theorem sum_shoutRbrError :
     PerChallenge.sum (shoutSpec F d c t) (shoutRbrError F d c t) =
       ((2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
   change PerChallenge.sum (shoutBodySpec F d c t) (shoutRbrError F d c t) = _
-  simp only [shoutRbrError, PerChallenge.sum_append, PerChallenge.sum, zero_add,
+  simp only [shoutRbrError, PerChallenge.sum_append,
     sum_oneHotCheckCoreRbrError, sum_shoutReadCoreRbrError]
   simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, div_eq_mul_inv]
   ring
@@ -726,7 +730,7 @@ theorem sum_shoutRbrError :
 theorem shoutPIOP_complete :
     (shoutPIOP F d c t).Complete World.plain ShoutInstance.Valid Accept 0 := by
   refine withProverOracle_complete (chunkMleOracleInterface F d c t)
-    (fun _ addr => honestChunkTable addr) shoutBody (shoutBodyVerifier F d c t)
+    (fun _ addr => honestChunkTable addr) id shoutBody (shoutBodyVerifier F d c t)
     shoutBody_verifier_eq shoutOracleCheck ShoutInstance.Valid ShoutBodyRel shoutBodyTarget
     (fun _ _ hval =>
       ⟨allChunksOneHot_honestChunkTable _, shoutReadConsistent_honestChunkTable hval⟩)
@@ -740,15 +744,15 @@ theorem shoutPIOP_complete :
   exact h12
 
 /-- **Straight-line round-by-round knowledge soundness of `shoutVerifier`**: whenever
-`ringChar F = 0 ∨ 2 ^ c ≤ ringChar F`, `shoutExtractor` extracts a valid lookup address sequence
-for every accepting execution outside the per-challenge error profile `shoutRbrError`. -/
-theorem shoutPIOP_rbrKnowledgeSound (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar F) :
+`2 ^ c ≤ ringChar F`, `shoutExtractor` extracts a valid lookup address sequence for every
+accepting execution outside the per-challenge error profile `shoutRbrError`. -/
+theorem shoutPIOP_rbrKnowledgeSound (hchar : 2 ^ c ≤ ringChar F) :
     (shoutVerifier F d c t).RbrKnowledgeSound ShoutInstance.Valid Accept
       (shoutExtractor F d c t) (shoutRbrError F d c t) := by
-  refine withProverOracle_rbrKnowledgeSound (chunkMleOracleInterface F d c t)
+  refine withProverOracle_rbrKnowledgeSound (chunkMleOracleInterface F d c t) id
     (shoutBodyVerifier F d c t) shoutOracleCheck ShoutInstance.Valid ShoutBodyRel shoutBodyTarget
     extractTensorAddr
-    (fun chunks _ hrel => shout_valid_of_invariants hrel.1 hrel.2)
+    (fun _ _ hrel => shout_valid_of_invariants hrel.1 hrel.2)
     (fun chunks τ out hchk => (interpret_shoutOracleCheck_iff chunks τ out).mp hchk)
     (fun chunks => ?_)
   have h1 := shoutPairUnitStep_rbrSound (F := F) (d := d) (c := c) (t := t)
@@ -760,10 +764,10 @@ theorem shoutPIOP_rbrKnowledgeSound (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringCh
     ext ⟨_, _⟩
     rfl
   unfold shoutBodyVerifier shoutRbrError
-  simpa only [ShoutBodyRel, hout] using h1.append h2
+  simpa only [ShoutBodyRel, hout, PerChallenge.append] using h1.append h2
 
 /-- `ℝ≥0∞` straight-line knowledge soundness of `shoutVerifier`. -/
-theorem shoutPIOP_knowledgeSound (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar F) :
+theorem shoutPIOP_knowledgeSound (hchar : 2 ^ c ≤ ringChar F) :
     (shoutVerifier F d c t).KnowledgeSound ShoutInstance.Valid Accept
       (shoutExtractor F d c t)
       (((2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℕ) : ℝ≥0∞) / Fintype.card F) := by
@@ -773,7 +777,7 @@ theorem shoutPIOP_knowledgeSound (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar 
 /-- Real-valued straight-line knowledge soundness bound for `shoutVerifier`: against every
 plain-model prover strategy, accepting without `shoutExtractor` recovering a valid lookup witness
 occurs with probability at most `(2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℝ) / Fintype.card F`. -/
-theorem shoutPIOP_knowledgeSound_le (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar F)
+theorem shoutPIOP_knowledgeSound_le (hchar : 2 ^ c ≤ ringChar F)
     (inst : ShoutInstance F d c t)
     (P : ProbOracleComp OracleSpec.empty
       (ProverStrategy (ProbOracleComp OracleSpec.empty) (shoutSpec F d c t) Unit)) :
@@ -794,7 +798,7 @@ theorem shoutPIOP_knowledgeSound_le (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringCh
   exact hks.trans_eq (by push_cast; rfl)
 
 /-- Round-by-round language soundness of `shoutVerifier`. -/
-theorem shoutPIOP_rbrSound (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar F) :
+theorem shoutPIOP_rbrSound (hchar : 2 ^ c ≤ ringChar F) :
     (shoutVerifier F d c t).RbrSound (language ShoutInstance.Valid) Set.univ
       (shoutRbrError F d c t) := by
   have h := (shoutPIOP_rbrKnowledgeSound (F := F) (d := d) (c := c) (t := t) hchar).toRbrSound
@@ -806,7 +810,7 @@ theorem shoutPIOP_rbrSound (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar F) :
 /-- Real-valued language soundness bound for `shoutVerifier`: if no lookup address sequence
 realizes `inst.rv` from `inst.table`, every plain-model prover convinces `shoutVerifier` with
 probability at most `(2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℝ) / Fintype.card F`. -/
-theorem shoutPIOP_sound_le (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar F)
+theorem shoutPIOP_sound_le (hchar : 2 ^ c ≤ ringChar F)
     {inst : ShoutInstance F d c t} (hInvalid : ¬ ∃ addr, inst.Valid addr) {α : Type}
     (P : ProbOracleComp OracleSpec.empty
       (ProverStrategy (ProbOracleComp OracleSpec.empty) (shoutSpec F d c t) α)) :
@@ -824,5 +828,71 @@ theorem shoutPIOP_sound_le (hchar : ringChar F = 0 ∨ 2 ^ c ≤ ringChar F)
   exact hsnd.trans_eq (by push_cast; rfl)
 
 end ShoutPIOP
+
+/-! ### Section 4: Concrete Non-Vacuity Witness (`ZMod 37`) -/
+
+/- Concrete `2`-dimensional Shout lookup witness (`d = 2`, `c = 1`, `t = 2`) over `ZMod 37`:
+* Table `T = [3, 5, 11, 17]` with valid 4-cycle lookup outputs `[11, 3, 17, 5]` satisfies
+  `ShoutInstance.Valid`, `shoutPIOP_complete`, and `shoutPIOP_knowledgeSound_le` (`≤ 29 / 37`).
+* An invalid instance claiming output `1` (absent from `T`) satisfies `¬ ∃ addr, instBad.Valid addr`
+  and `shoutPIOP_sound_le` with nontrivial soundness error `29 / 37 < 1`. -/
+private example :
+    have : Fact (Nat.Prime 37) := ⟨by norm_num⟩
+    let table : AddrIdx 2 1 → ZMod 37 := fun k =>
+      match k 0 0, k 1 0 with
+      | false, false => 3
+      | false, true  => 5
+      | true,  false => 11
+      | true,  true  => 17
+    let addr : CycleIdx 2 → AddrIdx 2 1 := fun j =>
+      match j 0, j 1 with
+      | false, false => ![fun _ => true,  fun _ => false]
+      | false, true  => ![fun _ => false, fun _ => false]
+      | true,  false => ![fun _ => true,  fun _ => true]
+      | true,  true  => ![fun _ => false, fun _ => true]
+    let instValid : ShoutInstance (ZMod 37) 2 1 2 :=
+      { table := table
+        rv := fun j =>
+          match j 0, j 1 with
+          | false, false => 11
+          | false, true  => 3
+          | true,  false => 17
+          | true,  true  => 5 }
+    let instBad : ShoutInstance (ZMod 37) 2 1 2 := { table := table, rv := fun _ => 1 }
+    instValid.Valid addr ∧ (¬ ∃ a, instBad.Valid a) ∧
+      (shoutPIOP (ZMod 37) 2 1 2).Complete World.plain ShoutInstance.Valid Accept 0 ∧
+      (∀ P : ProbOracleComp OracleSpec.empty
+          (ProverStrategy (ProbOracleComp OracleSpec.empty) (shoutSpec (ZMod 37) 2 1 2) Unit),
+        ((World.plain.eval ((shoutVerifier (ZMod 37) 2 1 2).execute instValid P)).toOuterMeasure
+          {r | r.output = some () ∧
+            ¬ instValid.Valid (shoutExtractor (ZMod 37) 2 1 2 instValid r.transcript ())}).toReal ≤
+          (29 : ℝ) / 37) ∧
+      (∀ {α : Type} (P : ProbOracleComp OracleSpec.empty
+          (ProverStrategy (ProbOracleComp OracleSpec.empty) (shoutSpec (ZMod 37) 2 1 2) α)),
+        ((World.plain.eval ((shoutVerifier (ZMod 37) 2 1 2).execute instBad P)).toOuterMeasure
+          {r | r.output = some ()}).toReal ≤ (29 : ℝ) / 37) ∧
+      ((29 : ℝ) / 37 < 1) := by
+  intro _ table addr instValid instBad
+  have hchar : 2 ^ 1 ≤ ringChar (ZMod 37) := by
+    rw [ZMod.ringChar_zmod_n]
+    norm_num
+  have hValid : instValid.Valid addr := by
+    intro j
+    fin_cases j <;> decide
+  have hBad : ¬ ∃ a, instBad.Valid a := by
+    rintro ⟨a, ha⟩
+    have h0 := ha ![false, false]
+    have hne : ∀ k : AddrIdx 2 1, (1 : ZMod 37) ≠ table k := by decide
+    exact hne (a ![false, false]) h0
+  refine ⟨hValid, hBad, shoutPIOP_complete, fun P => ?_, fun P => ?_, by norm_num⟩
+  · have h := shoutPIOP_knowledgeSound_le (F := ZMod 37) (d := 2) (c := 1) (t := 2)
+      hchar instValid P
+    refine h.trans_eq ?_
+    rw [ZMod.card 37]
+    norm_num
+  · have h := shoutPIOP_sound_le (F := ZMod 37) (d := 2) (c := 1) (t := 2) hchar hBad P
+    refine h.trans_eq ?_
+    rw [ZMod.card 37]
+    norm_num
 
 end Cslib.Crypto.Protocols.TwistShout

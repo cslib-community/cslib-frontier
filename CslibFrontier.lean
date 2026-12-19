@@ -15503,6 +15503,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Select
 public import CslibFrontier.Crypto.Computational.LWE.Nonuniform
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.SelfCompositionLowerBound
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
+public import CslibFrontier.Computability.Interactive.ProverOracle
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.LogSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.CompParams
 public import CslibFrontier.Computability.PolyTime.PacketPacking
