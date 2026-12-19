@@ -7144,6 +7144,7 @@ public import CslibFrontier.Computability.LocallyDecodable.Hadamard
 public import CslibFrontier.Foundations.Combinatorics.LindstromGesselViennot
 public import CslibFrontier.GameTheory.Mechanism.LinearValuation
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
+public import CslibFrontier.GameTheory.Extensive.NashTransport
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Concrete
 public import CslibFrontier.Probability.PoissonBinomial.Reflection
 public import CslibFrontier.Probability.Forking
@@ -8893,6 +8894,7 @@ public import CslibFrontier.Computability.Communication.GapHamming.GapOrth
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.PolyTime
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Coord
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
+public import CslibFrontier.GameTheory.Extensive.TreeIso
 public import CslibFrontier.Crypto.Protocols.CircuitPSI.Realization
 public import CslibFrontier.Logics.FirstOrder.Tuple
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACT
