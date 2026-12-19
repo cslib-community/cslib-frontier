@@ -55,25 +55,30 @@ key-committing AEAD specification ([C2SPChaCha20Poly1305SIV], v0.0.1 by Samuel L
      length bounds (`poly1305AeadInput_injective_of_spec_bounds`, `ccpSivCipher_cmt4_extract`).
    * `appendTag` / `splitTag` formalize the concatenated `ciphertext || tag` wire layout (line 119).
 
-3. **Correctness and key/context commitment ([BellareHoang2022]; spec lines 42, 196, 226–236):**
+3. **Correctness and key/context commitment (canonical `NonceCipher` `CMT-1` / `CMT-4`, modeled on
+   [BellareHoang2022]; spec lines 42, 196, 226–236):**
    * `correct_ccpSivCipher` and `decrypt_ccpSivCipher_eq_some_iff_encrypt` establish exact
      decryption correctness and decrypt-iff-encrypt equivalence for any `ChaChaBlockFn` and
      `Poly1305Fn`.
    * `ccpSivCipher_cmt2_extract`, `ccpSivCipher_cmt1_extract`, and
-     `succProbability_cmt1Experiment_ccpSivCipher_le` prove that every `CMT-2` / `CMT-1` break
-     against `ccpSivCipher` explicitly extracts a collision in either the subkey map
-     `ccpSivSubkeyCommit` (`subkeys[32..64]`) or the tag map `ccpSivTagCommit` (`tag[0..32]`).
-   * `ccpSivCipher_cmt4_extract` shows that any `CMT-4` break on admissible-length inputs yields a
-     collision in `ccpSivSubkeyCommit`, `ccpSivTagCommit`, or keyed `poly1305` on distinct framed
-     inputs; conversely, `exists_cmt4Break_of_weakPoly1305` exhibits an explicit `CMT-4` break when
-     Poly1305 is constant on a weak key ([RFC8439] Appendix A.3; spec line 236), formalizing why
-     plain `ChaCha20-Poly1305-SIV` is not context-committing (lines 42, 226).
+     `succProbability_cmt1Experiment_ccpSivCipher_le` prove that every `CMT-2` / canonical
+     `NonceCipher.IsCMT1Collision` break against `ccpSivCipher` explicitly extracts a collision in
+     either the subkey map `ccpSivSubkeyCommit` (`subkeys[32..64]`) or the tag map
+     `ccpSivTagCommit` (`tag[0..32]`).
+   * `ccpSivCipher_cmt4_extract` shows that any canonical `NonceCipher.IsCMT4Collision` break on
+     admissible-length inputs yields a collision in `ccpSivSubkeyCommit`, `ccpSivTagCommit`, or
+     keyed `poly1305` on distinct framed inputs; conversely,
+     `exists_cmt4Collision_of_weakPoly1305` exhibits an explicit `CMT-4` collision when Poly1305 is
+     constant on a weak key ([RFC8439] Appendix A.3; spec line 236), formalizing why plain
+     `ChaCha20-Poly1305-SIV` is not context-committing (lines 42, 226).
    * `hteCcpSivCipher_cmt4_extract` and `succProbability_cmt4Experiment_hteCcpSivCipher_le` prove
-     that the Bellare–Hoang Hash-then-Encrypt wrapper `hteCcpSivCipher` ([BellareHoang2022]
-     Section 5; spec line 196) achieves `CMT-4` from collision resistance of `hCtx`,
-     `ccpSivSubkeyCommit`, and `ccpSivTagCommit` without relying on Poly1305 collision resistance.
+     that the Hash-then-Encrypt wrapper `hteCcpSivCipher` ([C2SPChaCha20Poly1305SIV] line 196;
+     modeled on [BellareHoang2022]) achieves canonical `NonceCipher.cmt4Experiment` security from
+     collision resistance of `hCtx`, `ccpSivSubkeyCommit`, and `ccpSivTagCommit` without relying on
+     Poly1305 collision resistance.
 
-4. **Key-split SIV MRAE instantiation ([RogawayShrimpton2006] Sections 3–5):**
+4. **Key-split SIV MRAE instantiation ([RogawayShrimpton2006], full version Sections 3–4, 7,
+   Appendix B):**
    * `ccpSivSplitCipher` instantiates Layer-A `sivCipher` on fixed-length `FixedBytes aLen` /
      `FixedBytes mLen` inputs with `ccpSivS2VFixed` under key `k₁` and `ccpSivEncFixed` using an
      independent static `tagKey` `k₂` directly (omitting per-nonce `ccpSivTagKey` derivation,
@@ -86,8 +91,9 @@ key-committing AEAD specification ([C2SPChaCha20Poly1305SIV], v0.0.1 by Samuel L
    * Section 7 instantiates `ccpSivCipher` with pure executable `rfc8439ChaChaBlock` and
      `rfc8439Poly1305` and verifies Official C2SP Test Vectors 1 (`0B` AD, `0B` PT), 5 (`12B` AD,
      `114B` PT, exercising non-16-aligned padding and multi-block stream counters `ctr = 0` and
-     `ctr = 1`), and 6 (`32B` AD, `32B` PT, plus wire format), as well as real single-bit tampered
-     parameter rejection across key, nonce, AD, ciphertext, and tag.
+     `ctr = 1`), and 6 (`32B` AD, `32B` PT, plus wire format), as well as tampered-parameter
+     rejection across all five parameters (single-bit flips on key, nonce, ciphertext, and tag, and
+     empty-AD substitution on associated data).
 
 ## Main definitions
 
@@ -144,7 +150,7 @@ key-committing AEAD specification ([C2SPChaCha20Poly1305SIV], v0.0.1 by Samuel L
   `Cslib.Crypto.Protocols.AEAD.SIV.ChaCha20Poly1305SIV.ccpSivCipher_cmt1_extract`,
   `succProbability_cmt1Experiment_ccpSivCipher_le`,
   `Cslib.Crypto.Protocols.AEAD.SIV.ChaCha20Poly1305SIV.ccpSivCipher_cmt4_extract`,
-  `Cslib.Crypto.Protocols.AEAD.SIV.ChaCha20Poly1305SIV.exists_cmt4Break_of_weakPoly1305`,
+  `Cslib.Crypto.Protocols.AEAD.SIV.ChaCha20Poly1305SIV.exists_cmt4Collision_of_weakPoly1305`,
   `Cslib.Crypto.Protocols.AEAD.SIV.ChaCha20Poly1305SIV.hteCcpSivCipher_cmt4_extract`,
   `succProbability_cmt4Experiment_hteCcpSivCipher_le`:
   key commitment, weak-key non-`CMT-4` witness, and `HtE` context-commitment lifting.
@@ -161,9 +167,11 @@ key-committing AEAD specification ([C2SPChaCha20Poly1305SIV], v0.0.1 by Samuel L
 * [Y. Nir and A. Langley, *ChaCha20 and Poly1305 for IETF Protocols*, RFC 8439][RFC8439], Sections
   2.3–2.6, 2.8, and Appendix A.3.
 * [P. Rogaway and T. Shrimpton, *A Provable-Security Treatment of the Key-Wrap Problem*,
-  EUROCRYPT 2006][RogawayShrimpton2006], Sections 3–5.
+  EUROCRYPT 2006][RogawayShrimpton2006], full version (ePrint 2006/221, Aug. 2007), Sections 3–4,
+  7, and Appendix B (Definition 1, Theorem 2, Definition 5, Propositions 8–9).
 * [M. Bellare and V. T. Hoang, *Efficient Schemes for Committing Authenticated Encryption*,
-  EUROCRYPT 2022][BellareHoang2022], Sections 3 & 5.
+  EUROCRYPT 2022][BellareHoang2022], full version (July 23, 2024, ePrint 2022/268), Section 3
+  (Figure 4 p. 11, Figure 6 & Theorem 3.1 p. 13).
 -/
 
 public section
@@ -680,121 +688,126 @@ variable (block : ChaChaBlockFn) (poly : Poly1305Fn)
   fun p => ccpSivTagFromSubkey block p.1 p.2
 
 /-- **Explicit `CMT-2` collision extraction for `ChaCha20-Poly1305-SIV`**: every `(key, nonce)`
-commitment break explicitly yields a collision in either `ccpSivSubkeyCommit` or
+commitment collision explicitly yields a collision in either `ccpSivSubkeyCommit` or
 `ccpSivTagCommit`. -/
-theorem ccpSivCipher_cmt2_extract {b : CMTBreak Key Nonce (List Byte) (Tag × List Byte)}
-    (h : IsCMT2Break (ccpSivCipher block poly) b) :
+theorem ccpSivCipher_cmt2_extract {validKey : Key → Bool} {validNonce : Nonce → Bool}
+    {col : NonceCipher.CMTCollision Key (List Byte) Nonce (Tag × List Byte)}
+    (h : IsCMT2Collision (ccpSivCipher block poly) validKey validNonce col) :
     IsCollision (ccpSivSubkeyCommit block)
-        (b.left.key, b.left.nonce) (b.right.key, b.right.nonce) ∨
+        (col.lhs.key, col.lhs.nonce) (col.rhs.key, col.rhs.nonce) ∨
       IsCollision (ccpSivTagCommit block)
-        (ccpSivTagKey block b.left.key b.left.nonce,
-          ccpSivPoly1305Tag block poly b.left.key
-            ⟨b.left.nonce, b.left.ad,
-              ccpSivStreamEnc block b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
-        (ccpSivTagKey block b.right.key b.right.nonce,
-          ccpSivPoly1305Tag block poly b.right.key
-            ⟨b.right.nonce, b.right.ad,
-              ccpSivStreamEnc block b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩) :=
+        (ccpSivTagKey block col.lhs.key col.lhs.nonce,
+          ccpSivPoly1305Tag block poly col.lhs.key
+            ⟨col.lhs.nonce, col.lhs.ad,
+              ccpSivStreamEnc block col.lhs.key col.lhs.nonce col.ct.1 col.ct.2⟩)
+        (ccpSivTagKey block col.rhs.key col.rhs.nonce,
+          ccpSivPoly1305Tag block poly col.rhs.key
+            ⟨col.rhs.nonce, col.rhs.ad,
+              ccpSivStreamEnc block col.rhs.key col.rhs.nonce col.ct.1 col.ct.2⟩) :=
   singleKeySIVCipher_twoStage_cmt2_extract (ccpSivSubkeyCommit block)
     (ccpSivPoly1305Tag block poly) (ccpSivTagCommit block)
     (ccpSivStreamEnc block) (ccpSivStreamEnc block) h
 
 /-- **Explicit `CMT-1` key-commitment collision extraction for `ChaCha20-Poly1305-SIV`**: every
-key-commitment break explicitly yields a collision in either `ccpSivSubkeyCommit` or
-`ccpSivTagCommit`. -/
-theorem ccpSivCipher_cmt1_extract {b : CMTBreak Key Nonce (List Byte) (Tag × List Byte)}
-    (h : IsCMT1Break (ccpSivCipher block poly) b) :
+canonical `NonceCipher.IsCMT1Collision` explicitly yields a collision in either
+`ccpSivSubkeyCommit` or `ccpSivTagCommit`. -/
+theorem ccpSivCipher_cmt1_extract {validKey : Key → Bool} {validNonce : Nonce → Bool}
+    {col : NonceCipher.CMTCollision Key (List Byte) Nonce (Tag × List Byte)}
+    (h : (ccpSivCipher block poly).IsCMT1Collision validKey validNonce col) :
     IsCollision (ccpSivSubkeyCommit block)
-        (b.left.key, b.left.nonce) (b.right.key, b.right.nonce) ∨
+        (col.lhs.key, col.lhs.nonce) (col.rhs.key, col.rhs.nonce) ∨
       IsCollision (ccpSivTagCommit block)
-        (ccpSivTagKey block b.left.key b.left.nonce,
-          ccpSivPoly1305Tag block poly b.left.key
-            ⟨b.left.nonce, b.left.ad,
-              ccpSivStreamEnc block b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
-        (ccpSivTagKey block b.right.key b.right.nonce,
-          ccpSivPoly1305Tag block poly b.right.key
-            ⟨b.right.nonce, b.right.ad,
-              ccpSivStreamEnc block b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩) :=
-  ccpSivCipher_cmt2_extract block poly h.toCMT2Break
+        (ccpSivTagKey block col.lhs.key col.lhs.nonce,
+          ccpSivPoly1305Tag block poly col.lhs.key
+            ⟨col.lhs.nonce, col.lhs.ad,
+              ccpSivStreamEnc block col.lhs.key col.lhs.nonce col.ct.1 col.ct.2⟩)
+        (ccpSivTagKey block col.rhs.key col.rhs.nonce,
+          ccpSivPoly1305Tag block poly col.rhs.key
+            ⟨col.rhs.nonce, col.rhs.ad,
+              ccpSivStreamEnc block col.rhs.key col.rhs.nonce col.ct.1 col.ct.2⟩) :=
+  ccpSivCipher_cmt2_extract block poly (isCMT2Collision_of_isCMT1Collision h)
 
-/-- **Probabilistic `CMT-1` security bound for `ChaCha20-Poly1305-SIV`** ([BellareHoang2022]
-Section 3; [C2SPChaCha20Poly1305SIV] line 226): any adversary's `CMT-1` success probability is
-bounded in `ℝ≥0` by the sum of its extracted collision probabilities in `ccpSivSubkeyCommit` and
-`ccpSivTagCommit`. -/
+/-- **Probabilistic `CMT-1` security bound for `ChaCha20-Poly1305-SIV`** ([C2SPChaCha20Poly1305SIV]
+line 226; [BellareHoang2022], full version Section 3, Figure 4, p. 11): any adversary's canonical
+`NonceCipher.cmt1Experiment` success probability is bounded in `ℝ≥0` by the sum of its extracted
+collision probabilities in `ccpSivSubkeyCommit` and `ccpSivTagCommit`. -/
 theorem succProbability_cmt1Experiment_ccpSivCipher_le
-    (A : ProbComp (CMTBreak Key Nonce (List Byte) (Tag × List Byte))) :
-    Game.succProbability (ProbComp.eval (cmt1Experiment (ccpSivCipher block poly) A)) ≤
+    (validKey : Key → Bool) (validNonce : Nonce → Bool)
+    (A : ProbComp (NonceCipher.CMTCollision Key (List Byte) Nonce (Tag × List Byte))) :
+    Game.succProbability
+        (ProbComp.eval ((ccpSivCipher block poly).cmt1Experiment validKey validNonce A)) ≤
       Game.succProbability
-        (ProbComp.eval ((fun b => decide (IsCollision (ccpSivSubkeyCommit block)
-          (b.left.key, b.left.nonce) (b.right.key, b.right.nonce))) <$> A)) +
+        (ProbComp.eval ((fun col => decide (IsCollision (ccpSivSubkeyCommit block)
+          (col.lhs.key, col.lhs.nonce) (col.rhs.key, col.rhs.nonce))) <$> A)) +
       Game.succProbability
-        (ProbComp.eval ((fun b => decide (IsCollision (ccpSivTagCommit block)
-          (ccpSivTagKey block b.left.key b.left.nonce,
-            ccpSivPoly1305Tag block poly b.left.key
-              ⟨b.left.nonce, b.left.ad,
-                ccpSivStreamEnc block b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
-          (ccpSivTagKey block b.right.key b.right.nonce,
-            ccpSivPoly1305Tag block poly b.right.key
-              ⟨b.right.nonce, b.right.ad,
-                ccpSivStreamEnc block b.right.key b.right.nonce
-                  b.ciphertext.1 b.ciphertext.2⟩))) <$> A)) :=
+        (ProbComp.eval ((fun col => decide (IsCollision (ccpSivTagCommit block)
+          (ccpSivTagKey block col.lhs.key col.lhs.nonce,
+            ccpSivPoly1305Tag block poly col.lhs.key
+              ⟨col.lhs.nonce, col.lhs.ad,
+                ccpSivStreamEnc block col.lhs.key col.lhs.nonce col.ct.1 col.ct.2⟩)
+          (ccpSivTagKey block col.rhs.key col.rhs.nonce,
+            ccpSivPoly1305Tag block poly col.rhs.key
+              ⟨col.rhs.nonce, col.rhs.ad,
+                ccpSivStreamEnc block col.rhs.key col.rhs.nonce col.ct.1 col.ct.2⟩))) <$> A)) :=
   succProbability_cmt1Experiment_le_twoStage_collision (ccpSivSubkeyCommit block)
     (ccpSivPoly1305Tag block poly) (ccpSivTagCommit block)
-    (ccpSivStreamEnc block) (ccpSivStreamEnc block) A
+    (ccpSivStreamEnc block) (ccpSivStreamEnc block) validKey validNonce A
 
 /-- **Complete `CMT-4` trichotomy for `ChaCha20-Poly1305-SIV`**: on admissible-length openings
-(`< 2 ^ 64` bytes), every `CMT-4` break explicitly yields either a collision in
-`ccpSivSubkeyCommit`, a collision in `ccpSivTagCommit`, or a keyed `poly1305` collision on two
-strictly distinct RFC 8439 framed inputs (`poly1305AeadInput`). -/
-theorem ccpSivCipher_cmt4_extract {b : CMTBreak Key Nonce (List Byte) (Tag × List Byte)}
-    (had₁ : b.left.ad.length < 2 ^ 64) (had₂ : b.right.ad.length < 2 ^ 64)
-    (hct : b.ciphertext.2.length < 2 ^ 64)
-    (h : IsCMT4Break (ccpSivCipher block poly) b) :
+(`< 2 ^ 64` bytes), every canonical `NonceCipher.IsCMT4Collision` explicitly yields either a
+collision in `ccpSivSubkeyCommit`, a collision in `ccpSivTagCommit`, or a keyed `poly1305`
+collision on two strictly distinct RFC 8439 framed inputs (`poly1305AeadInput`). -/
+theorem ccpSivCipher_cmt4_extract {validKey : Key → Bool} {validNonce : Nonce → Bool}
+    {col : NonceCipher.CMTCollision Key (List Byte) Nonce (Tag × List Byte)}
+    (had₁ : col.lhs.ad.length < 2 ^ 64) (had₂ : col.rhs.ad.length < 2 ^ 64)
+    (hct : col.ct.2.length < 2 ^ 64)
+    (h : (ccpSivCipher block poly).IsCMT4Collision validKey validNonce col) :
     IsCollision (ccpSivSubkeyCommit block)
-        (b.left.key, b.left.nonce) (b.right.key, b.right.nonce) ∨
+        (col.lhs.key, col.lhs.nonce) (col.rhs.key, col.rhs.nonce) ∨
       IsCollision (ccpSivTagCommit block)
-        (ccpSivTagKey block b.left.key b.left.nonce,
-          ccpSivPoly1305Tag block poly b.left.key
-            ⟨b.left.nonce, b.left.ad,
-              ccpSivStreamEnc block b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
-        (ccpSivTagKey block b.right.key b.right.nonce,
-          ccpSivPoly1305Tag block poly b.right.key
-            ⟨b.right.nonce, b.right.ad,
-              ccpSivStreamEnc block b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩) ∨
-      IsCollision (poly (ccpSivPolyKey block b.left.key b.left.nonce))
-        (poly1305AeadInput b.left.ad
-          (ccpSivStreamEnc block b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2))
-        (poly1305AeadInput b.right.ad
-          (ccpSivStreamEnc block b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2)) := by
-  by_cases hkn : (b.left.key, b.left.nonce) ≠ (b.right.key, b.right.nonce)
-  · rw [isCMT4Break_iff_ne_claim] at h
-    rcases ccpSivCipher_cmt2_extract block poly ⟨h.1, h.2.1, hkn⟩ with hsub | htag
+        (ccpSivTagKey block col.lhs.key col.lhs.nonce,
+          ccpSivPoly1305Tag block poly col.lhs.key
+            ⟨col.lhs.nonce, col.lhs.ad,
+              ccpSivStreamEnc block col.lhs.key col.lhs.nonce col.ct.1 col.ct.2⟩)
+        (ccpSivTagKey block col.rhs.key col.rhs.nonce,
+          ccpSivPoly1305Tag block poly col.rhs.key
+            ⟨col.rhs.nonce, col.rhs.ad,
+              ccpSivStreamEnc block col.rhs.key col.rhs.nonce col.ct.1 col.ct.2⟩) ∨
+      IsCollision (poly (ccpSivPolyKey block col.lhs.key col.lhs.nonce))
+        (poly1305AeadInput col.lhs.ad
+          (ccpSivStreamEnc block col.lhs.key col.lhs.nonce col.ct.1 col.ct.2))
+        (poly1305AeadInput col.rhs.ad
+          (ccpSivStreamEnc block col.rhs.key col.rhs.nonce col.ct.1 col.ct.2)) := by
+  by_cases hkn : (col.lhs.key, col.lhs.nonce) ≠ (col.rhs.key, col.rhs.nonce)
+  · rw [NonceCipher.isCMT4Collision_iff_ne_claim] at h
+    rcases h with ⟨hk₁, hk₂, hn₁, hn₂, _, hd₁, hd₂⟩
+    rcases ccpSivCipher_cmt2_extract block poly ⟨hk₁, hk₂, hn₁, hn₂, hkn, hd₁, hd₂⟩ with hsub | htag
     · exact Or.inl hsub
     · exact Or.inr (Or.inl htag)
   · push Not at hkn
     rcases Prod.mk.inj hkn with ⟨hk, hn⟩
-    rcases h with ⟨m₁, m₂, hm₁, hm₂, hne⟩
+    rcases h with ⟨_, _, _, _, m₁, m₂, hm₁, hm₂, hne⟩
     simp only [ccpSivCipher, decrypt_singleKeySIVCipher_eq_some_iff] at hm₁ hm₂
     rcases hm₁ with ⟨rfl, ht₁⟩
     rcases hm₂ with ⟨rfl, ht₂⟩
     by_cases hptag :
-        ccpSivPoly1305Tag block poly b.left.key
-            ⟨b.left.nonce, b.left.ad,
-              ccpSivStreamEnc block b.left.key b.left.nonce b.ciphertext.1 b.ciphertext.2⟩ =
-          ccpSivPoly1305Tag block poly b.right.key
-            ⟨b.right.nonce, b.right.ad,
-              ccpSivStreamEnc block b.right.key b.right.nonce b.ciphertext.1 b.ciphertext.2⟩
+        ccpSivPoly1305Tag block poly col.lhs.key
+            ⟨col.lhs.nonce, col.lhs.ad,
+              ccpSivStreamEnc block col.lhs.key col.lhs.nonce col.ct.1 col.ct.2⟩ =
+          ccpSivPoly1305Tag block poly col.rhs.key
+            ⟨col.rhs.nonce, col.rhs.ad,
+              ccpSivStreamEnc block col.rhs.key col.rhs.nonce col.ct.1 col.ct.2⟩
     · right
       right
       refine ⟨fun hframe => hne ?_, ?_⟩
-      · have hlen₁ : (ccpSivStreamEnc block b.left.key b.left.nonce b.ciphertext.1
-            b.ciphertext.2).length < 2 ^ 64 := by
+      · have hlen₁ : (ccpSivStreamEnc block col.lhs.key col.lhs.nonce col.ct.1
+            col.ct.2).length < 2 ^ 64 := by
           simpa [ccpSivStreamEnc] using hct
-        have hlen₂ : (ccpSivStreamEnc block b.right.key b.right.nonce b.ciphertext.1
-            b.ciphertext.2).length < 2 ^ 64 := by
+        have hlen₂ : (ccpSivStreamEnc block col.rhs.key col.rhs.nonce col.ct.1
+            col.ct.2).length < 2 ^ 64 := by
           simpa [ccpSivStreamEnc] using hct
-        obtain ⟨hadEq, hmEq⟩ := poly1305AeadInput_injective had₁ hlen₁ had₂ hlen₂ hframe
-        exact Prod.ext (CMTClaim.ext hk hn hadEq) hmEq
+        obtain ⟨hadEq, _⟩ := poly1305AeadInput_injective had₁ hlen₁ had₂ hlen₂ hframe
+        simp only [hk, hn, hadEq]
       · simpa only [ccpSivPoly1305Tag, hk, hn] using hptag
     · right
       left
@@ -802,22 +815,22 @@ theorem ccpSivCipher_cmt4_extract {b : CMTBreak Key Nonce (List Byte) (Tag × Li
 
 /-- **Non-`CMT-4` witness for weak Poly1305 keys** ([C2SPChaCha20Poly1305SIV] lines 42, 226, 236):
 whenever `poly` is constant on the derived Poly1305 subkey `ccpSivPolyKey block k n` (e.g., an
-RFC 8439 weak key with `r = 0`), `ccpSivCipher` admits an explicit `CMT-4` break with distinct
-associated data `[] ≠ [0]` and identical `(key, nonce, plaintext)`, without any collision in
-ChaCha20. -/
-theorem exists_cmt4Break_of_weakPoly1305 (k : Key) (n : Nonce)
+RFC 8439 weak key with `r = 0`), `ccpSivCipher` admits an explicit canonical
+`NonceCipher.IsCMT4Collision` with identical `(key, nonce, plaintext)` and distinct associated data
+`[] ≠ [0]`, without any collision in ChaCha20. -/
+theorem exists_cmt4Collision_of_weakPoly1305 (k : Key) (n : Nonce)
     (hweak : ∀ x y, poly (ccpSivPolyKey block k n) x = poly (ccpSivPolyKey block k n) y) :
-    IsCMT4Break (ccpSivCipher block poly)
-      ⟨⟨k, n, []⟩, ⟨k, n, [0]⟩, (ccpSivCipher block poly).encrypt k [] [] n⟩ := by
+    (ccpSivCipher block poly).IsCMT4Collision (fun _ => true) (fun _ => true)
+      ⟨(ccpSivCipher block poly).encrypt k [] [] n, ⟨k, [], n⟩, ⟨k, [0], n⟩⟩ := by
   have hct : (ccpSivCipher block poly).encrypt k [] [] n =
       (ccpSivCipher block poly).encrypt k [] [0] n := by
     simp only [ccpSivCipher, singleKeySIVCipher, ccpSivS2V, ccpSivPoly1305Tag,
       hweak (poly1305AeadInput [] []) (poly1305AeadInput [0] [])]
-  exact isCMT4Break_of_encrypt (correct_ccpSivCipher block poly) hct
-    fun h => by simp at h
+  exact NonceCipher.IsCMT4Collision.of_encrypt_eq (correct_ccpSivCipher block poly)
+    rfl rfl rfl rfl (fun h => by simp at h) hct
 
-/-- Empty-AD specialization of `ChaCha20-Poly1305-SIV`, for use inside Bellare–Hoang
-Hash-then-Encrypt (`HtE`, [C2SPChaCha20Poly1305SIV] line 196). -/
+/-- Empty-AD specialization of `ChaCha20-Poly1305-SIV`, for use inside Hash-then-Encrypt
+(`HtE`, [C2SPChaCha20Poly1305SIV] line 196). -/
 @[expose] def ccpSivEmptyADCipher :
     NonceCipher Key (List Byte) Unit (Tag × List Byte) Nonce :=
   singleKeySIVCipher
@@ -825,8 +838,8 @@ Hash-then-Encrypt (`HtE`, [C2SPChaCha20Poly1305SIV] line 196). -/
     (ccpSivStreamEnc block) (ccpSivStreamEnc block)
 
 /-- Bellare–Hoang Hash-then-Encrypt (`HtE`) context-committing wrapper over `ChaCha20-Poly1305-SIV`
-([C2SPChaCha20Poly1305SIV] line 196): hashes `(key, nonce, ad)` via `hCtx` to a fresh 32-byte key
-and encrypts with empty AD. -/
+([C2SPChaCha20Poly1305SIV] line 196; [BellareHoang2022], full version Section 3, Figure 6, p. 13):
+hashes `(key, nonce, ad)` via `hCtx` to a fresh 32-byte key and encrypts with empty AD. -/
 @[expose] def hteCcpSivCipher {K D : Type} (hCtx : K → Nonce → D → Key) :
     NonceCipher K (List Byte) D (Tag × List Byte) Nonce :=
   hteCipher (ccpSivEmptyADCipher block poly) hCtx
@@ -841,68 +854,78 @@ theorem correct_hteCcpSivCipher {K D : Type} (hCtx : K → Nonce → D → Key) 
       fun _ _ _ m => chacha20Encrypt_involutive block _ _ _ m)
     hCtx
 
-/-- **Explicit `CMT-4` collision extraction for `hteCcpSivCipher`**: every `CMT-4` break yields a
-collision in `hCtx`, `ccpSivSubkeyCommit`, or `ccpSivTagCommit` — with zero reliance on Poly1305
-collision resistance ([C2SPChaCha20Poly1305SIV] line 196). -/
+/-- **Explicit `CMT-4` collision extraction for `hteCcpSivCipher`**: every canonical
+`NonceCipher.IsCMT4Collision` yields a collision in `hCtx`, `ccpSivSubkeyCommit`, or
+`ccpSivTagCommit` — with zero reliance on Poly1305 collision resistance
+([C2SPChaCha20Poly1305SIV] line 196). -/
 theorem hteCcpSivCipher_cmt4_extract {K D : Type} (hCtx : K → Nonce → D → Key)
-    {b : CMTBreak K Nonce D (Tag × List Byte)}
-    (h : IsCMT4Break (hteCcpSivCipher block poly hCtx) b) :
-    IsCollision (fun c : CMTClaim K Nonce D => hCtx c.key c.nonce c.ad) b.left b.right ∨
+    {validKey : K → Bool} {validNonce : Nonce → Bool}
+    {col : NonceCipher.CMTCollision K D Nonce (Tag × List Byte)}
+    (h : (hteCcpSivCipher block poly hCtx).IsCMT4Collision validKey validNonce col) :
+    IsCollision (fun c : NonceCipher.CMTClaim K D Nonce => hCtx c.key c.nonce c.ad)
+        col.lhs col.rhs ∨
       IsCollision (ccpSivSubkeyCommit block)
-        (hCtx b.left.key b.left.nonce b.left.ad, b.left.nonce)
-        (hCtx b.right.key b.right.nonce b.right.ad, b.right.nonce) ∨
+        (hCtx col.lhs.key col.lhs.nonce col.lhs.ad, col.lhs.nonce)
+        (hCtx col.rhs.key col.rhs.nonce col.rhs.ad, col.rhs.nonce) ∨
       IsCollision (ccpSivTagCommit block)
-        (ccpSivTagKey block (hCtx b.left.key b.left.nonce b.left.ad) b.left.nonce,
-          ccpSivPoly1305Tag block poly (hCtx b.left.key b.left.nonce b.left.ad)
-            ⟨b.left.nonce, [],
-              ccpSivStreamEnc block (hCtx b.left.key b.left.nonce b.left.ad)
-                b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
-        (ccpSivTagKey block (hCtx b.right.key b.right.nonce b.right.ad) b.right.nonce,
-          ccpSivPoly1305Tag block poly (hCtx b.right.key b.right.nonce b.right.ad)
-            ⟨b.right.nonce, [],
-              ccpSivStreamEnc block (hCtx b.right.key b.right.nonce b.right.ad)
-                b.right.nonce b.ciphertext.1 b.ciphertext.2⟩) := by
-  rcases hteCipher_cmt4_extract (ccpSivEmptyADCipher block poly) hCtx h with hctx | h1
+        (ccpSivTagKey block (hCtx col.lhs.key col.lhs.nonce col.lhs.ad) col.lhs.nonce,
+          ccpSivPoly1305Tag block poly (hCtx col.lhs.key col.lhs.nonce col.lhs.ad)
+            ⟨col.lhs.nonce, [],
+              ccpSivStreamEnc block (hCtx col.lhs.key col.lhs.nonce col.lhs.ad)
+                col.lhs.nonce col.ct.1 col.ct.2⟩)
+        (ccpSivTagKey block (hCtx col.rhs.key col.rhs.nonce col.rhs.ad) col.rhs.nonce,
+          ccpSivPoly1305Tag block poly (hCtx col.rhs.key col.rhs.nonce col.rhs.ad)
+            ⟨col.rhs.nonce, [],
+              ccpSivStreamEnc block (hCtx col.rhs.key col.rhs.nonce col.rhs.ad)
+                col.rhs.nonce col.ct.1 col.ct.2⟩) := by
+  rcases hteCipher_cmt4_extract (ccpSivEmptyADCipher block poly) hCtx
+      (validKey' := fun _ => true) (fun _ _ _ _ _ => rfl) h with hctx | h1
   · exact Or.inl hctx
   · right
     exact singleKeySIVCipher_twoStage_cmt1_extract (ccpSivSubkeyCommit block)
       (fun k inp => ccpSivPoly1305Tag block poly k ⟨inp.nonce, [], inp.msg⟩)
       (ccpSivTagCommit block) (ccpSivStreamEnc block) (ccpSivStreamEnc block) h1
 
-/-- **Probabilistic `CMT-4` security bound for `hteCcpSivCipher`** ([BellareHoang2022] Section 5;
-[C2SPChaCha20Poly1305SIV] line 196): bounds `CMT-4` success probability in `ℝ≥0` by the sum of
-extracted collision probabilities in `hCtx`, `ccpSivSubkeyCommit`, and `ccpSivTagCommit`. -/
+/-- **Probabilistic `CMT-4` security bound for `hteCcpSivCipher`** ([C2SPChaCha20Poly1305SIV]
+line 196; [BellareHoang2022], full version Section 3, Theorem 3.1 at `s = 2`, p. 13): bounds
+canonical `NonceCipher.cmt4Experiment` success probability in `ℝ≥0` by the sum of extracted
+collision probabilities in `hCtx`, `ccpSivSubkeyCommit`, and `ccpSivTagCommit`. -/
 theorem succProbability_cmt4Experiment_hteCcpSivCipher_le {K D : Type}
     [DecidableEq K] [DecidableEq D]
     (hCtx : K → Nonce → D → Key)
-    (A : ProbComp (CMTBreak K Nonce D (Tag × List Byte))) :
-    Game.succProbability (ProbComp.eval (cmt4Experiment (hteCcpSivCipher block poly hCtx) A)) ≤
+    (validKey : K → Bool) (validNonce : Nonce → Bool)
+    (A : ProbComp (NonceCipher.CMTCollision K D Nonce (Tag × List Byte))) :
+    Game.succProbability
+        (ProbComp.eval ((hteCcpSivCipher block poly hCtx).cmt4Experiment validKey validNonce A)) ≤
       Game.succProbability
-        (ProbComp.eval ((fun b => decide (IsCollision
-          (fun c : CMTClaim K Nonce D => hCtx c.key c.nonce c.ad) b.left b.right)) <$> A)) +
+        (ProbComp.eval ((fun col => decide (IsCollision
+          (fun c : NonceCipher.CMTClaim K D Nonce => hCtx c.key c.nonce c.ad)
+          col.lhs col.rhs)) <$> A)) +
       Game.succProbability
-        (ProbComp.eval ((fun b => decide (IsCollision (ccpSivSubkeyCommit block)
-          (hCtx b.left.key b.left.nonce b.left.ad, b.left.nonce)
-          (hCtx b.right.key b.right.nonce b.right.ad, b.right.nonce))) <$> A)) +
+        (ProbComp.eval ((fun col => decide (IsCollision (ccpSivSubkeyCommit block)
+          (hCtx col.lhs.key col.lhs.nonce col.lhs.ad, col.lhs.nonce)
+          (hCtx col.rhs.key col.rhs.nonce col.rhs.ad, col.rhs.nonce))) <$> A)) +
       Game.succProbability
-        (ProbComp.eval ((fun b => decide (IsCollision (ccpSivTagCommit block)
-          (ccpSivTagKey block (hCtx b.left.key b.left.nonce b.left.ad) b.left.nonce,
-            ccpSivPoly1305Tag block poly (hCtx b.left.key b.left.nonce b.left.ad)
-              ⟨b.left.nonce, [],
-                ccpSivStreamEnc block (hCtx b.left.key b.left.nonce b.left.ad)
-                  b.left.nonce b.ciphertext.1 b.ciphertext.2⟩)
-          (ccpSivTagKey block (hCtx b.right.key b.right.nonce b.right.ad) b.right.nonce,
-            ccpSivPoly1305Tag block poly (hCtx b.right.key b.right.nonce b.right.ad)
-              ⟨b.right.nonce, [],
-                ccpSivStreamEnc block (hCtx b.right.key b.right.nonce b.right.ad)
-                  b.right.nonce b.ciphertext.1 b.ciphertext.2⟩))) <$> A)) := by
-  have h1 := succProbability_cmt4Experiment_hteCipher_le (ccpSivEmptyADCipher block poly) hCtx A
+        (ProbComp.eval ((fun col => decide (IsCollision (ccpSivTagCommit block)
+          (ccpSivTagKey block (hCtx col.lhs.key col.lhs.nonce col.lhs.ad) col.lhs.nonce,
+            ccpSivPoly1305Tag block poly (hCtx col.lhs.key col.lhs.nonce col.lhs.ad)
+              ⟨col.lhs.nonce, [],
+                ccpSivStreamEnc block (hCtx col.lhs.key col.lhs.nonce col.lhs.ad)
+                  col.lhs.nonce col.ct.1 col.ct.2⟩)
+          (ccpSivTagKey block (hCtx col.rhs.key col.rhs.nonce col.rhs.ad) col.rhs.nonce,
+            ccpSivPoly1305Tag block poly (hCtx col.rhs.key col.rhs.nonce col.rhs.ad)
+              ⟨col.rhs.nonce, [],
+                ccpSivStreamEnc block (hCtx col.rhs.key col.rhs.nonce col.rhs.ad)
+                  col.rhs.nonce col.ct.1 col.ct.2⟩))) <$> A)) := by
+  have h1 := succProbability_cmt4Experiment_hteCipher_le (ccpSivEmptyADCipher block poly) hCtx
+    validKey (fun _ => true) validNonce (fun _ _ _ _ _ => rfl) A
   have h2 := succProbability_cmt1Experiment_le_twoStage_collision (ccpSivSubkeyCommit block)
     (fun k inp => ccpSivPoly1305Tag block poly k ⟨inp.nonce, [], inp.msg⟩)
     (ccpSivTagCommit block) (ccpSivStreamEnc block) (ccpSivStreamEnc block)
-    (hteToCMT1Break hCtx <$> A)
-  simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def, hteToCMT1Break] at h1 h2 ⊢
-  calc Game.succProbability (ProbComp.eval (cmt4Experiment (hteCcpSivCipher block poly hCtx) A))
+    (fun _ => true) validNonce (hteToCMT1Collision hCtx <$> A)
+  simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def, hteToCMT1Collision] at h1 h2 ⊢
+  calc Game.succProbability
+        (ProbComp.eval ((hteCcpSivCipher block poly hCtx).cmt4Experiment validKey validNonce A))
       ≤ _ := h1
     _ ≤ _ := by
         rw [add_assoc]
@@ -932,10 +955,10 @@ per-nonce `ccpSivTagKey` derivation) and 32-byte synthetic IV `tag`. -/
 uses `ccpSivS2VFixed` under key `k₁` and `ccpSivEncFixed` using an independent static `tagKey`
 `k₂` directly (omitting per-nonce `ccpSivTagKey` derivation).
 
-This instantiates the Rogaway–Shrimpton key-split SIV paradigm ([RogawayShrimpton2006] Sections
-3–5) via Layer-A `sivCipher`; a direct single-key multi-nonce MRAE reduction for `ccpSivCipher`
-(where `subkeys[32..64]` is shared across the `lo32` tag and `hi32` encryption-key halves) remains
-open. -/
+This instantiates the Rogaway–Shrimpton key-split SIV paradigm ([RogawayShrimpton2006], full
+version Sections 3–4, 7, and Appendix B) via Layer-A `sivCipher`; a direct single-key multi-nonce
+MRAE reduction for `ccpSivCipher` (where `subkeys[32..64]` is shared across the `lo32` tag and
+`hi32` encryption-key halves) remains open. -/
 @[expose] def ccpSivSplitCipher (aLen mLen : ℕ) :
     NonceCipher (Key × Key) (FixedBytes mLen) (FixedBytes aLen) (Tag × FixedBytes mLen) Nonce :=
   sivCipher (ccpSivS2VFixed block poly) (ccpSivEncFixed block) (ccpSivEncFixed block)

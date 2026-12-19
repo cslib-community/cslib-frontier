@@ -23,9 +23,9 @@ strict oracle-PPT certificates (`PolyTime`) (note that `Basic` transitively impo
 `CslibFrontier.Crypto.Computational.Encryption.NonceBased`'s `INDCPA` dependencies via
 `Cslib.Crypto.NonceCipher`):
 
-1. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic`: nonce-based ciphertext integrity
-   (`NonceCipher.intCtxtExperiment`, `NonceCipher.intCtxtAdvantage`), concrete CPA advantage
-   (`NonceCipher.cpaAdvantage`), the generic construction `extendNonceCipher` and
+1. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic`: concrete CPA and INT-CTXT
+   advantages (`NonceCipher.cpaAdvantage`, `NonceCipher.intCtxtAdvantage`) over the canonical
+   `NonceBased` games, the generic construction `extendNonceCipher` and
    `correct_extendNonceCipher`, adaptive distinct-prefix budgets (`PrefixBudgeted`), and
    discovery-order slot lookup (`lookupSlot`).
 2. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA`: explicit multi-prefix IND-CPA
@@ -35,11 +35,11 @@ strict oracle-PPT certificates (`PolyTime`) (note that `Basic` transitively impo
    reduction (`kdfIntCtxtReduction`, `slotIntCtxtReduction`,
    `intCtxtAdvantage_extendNonceCipher_le`) and a concrete single-prefix one-time-MAC
    non-vacuity witness.
-4. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime`: framed encodings
-   (`NonceCipher.encEncQuery`, `NonceCipher.encForgery`), the syntactic word-level codec bundle
-   `PolyCodec`, and fixed-parameter strict oracle-PPT certificates
-   (`isOraclePPTOn_kdfCPAReduction`, `isOraclePPTOn_hybridCPAReduction`,
-   `isOraclePPTOn_kdfIntCtxtReduction`, `isOraclePPTOn_slotIntCtxtReduction`).
+4. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime`: fixed-parameter strict
+   oracle-PPT certificates (`isOraclePPTOn_kdfCPAReduction`, `isOraclePPTOn_hybridCPAReduction`,
+   `isOraclePPTOn_kdfIntCtxtReduction`, `isOraclePPTOn_slotIntCtxtReduction`) over shared
+   `Cslib.Probability.PolyCodec` (`Computability.Probabilistic.Oracle.Codec`) and canonical
+   `NonceCipher.encEncQuery` / `NonceCipher.encForgery` (`NonceBased`).
 
 ## References
 
