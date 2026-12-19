@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.PCPCode
 
 /-!
-# Collected results: being a prefix or suffix code is undecidable for linear languages
+# Collected results: prefix, suffix, bifix, 4-ps and infix codes are undecidable via PCP
 -/
 
 register_result "linear-language-prefix-suffix-code-undecidability" where
@@ -22,7 +22,6 @@ register_result "linear-language-prefix-suffix-code-undecidability" where
       locator := "Section 9, pp. 581–582" }
   ]
   theorems := [
-    Cslib.Language.PCPCode.isPrefixFree_pcpPrefixLanguage_iff,
     Cslib.Language.PCPCode.not_computablePred_isPrefixFree_pcpPrefixLanguage,
     Cslib.Language.PCPCode.not_computablePred_isSuffixFree_reverse_pcpPrefixLanguage,
     Cslib.Language.PCPCode.not_computablePred_isInfixFree_pcpInfixLanguage,
@@ -30,8 +29,8 @@ register_result "linear-language-prefix-suffix-code-undecidability" where
     Cslib.Language.PCPCode.not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage
   ]
   corollaries := [
+    Cslib.Language.PCPCode.isPrefixFree_pcpPrefixLanguage_iff,
     Cslib.Language.PCPCode.isSuffixFree_reverse_pcpPrefixLanguage_iff,
-    Cslib.Language.PCPCode.isSuffixFree_image_reverse_iff,
     Cslib.Language.PCPCode.isInfixFree_pcpInfixLanguage_iff,
     Cslib.Language.PCPCode.isBiprefix_pcpInfixLanguage_iff,
     Cslib.Language.PCPCode.isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff
@@ -39,14 +38,14 @@ register_result "linear-language-prefix-suffix-code-undecidability" where
   review := .recorded
   scope := "For a PCP instance `P : List (Domino α)`, the language `pcpPrefixLanguage P = K_U ∪ \
     K_V` of the Theorem 3.3 construction (codewords ending in `$` and in `$#`, with unary index \
-    encoding) is prefix-free iff `P` has no solution, and the set of its reversals is \
-    suffix-free iff `P` has no solution; with `not_computablePred_solvable`, neither property \
-    is a computable predicate of instances over an alphabet with two distinct letters. The \
-    source's proof sketch omits the exact words used for prefix codes, so the language here is \
-    the Theorem 3.3 language without `#`, and suffix codes are handled by reversal (the \
-    duality the source invokes). For bifix codes, `4`-ps-codes (`𝓛_p ∪ 𝓛_s`) and infix \
-    codes the language `pcpInfixLanguage P = ⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` with fresh end \
-    markers is used instead of the source's construction: without a solution it is \
-    infix-free (hence bifix and a prefix code), with a solution it is neither prefix-free nor \
-    suffix-free. The linear grammars are not formalized, and the solid-code part of \
-    Theorem 9.5 is not covered."
+    encoding) is prefix-free iff `P` has no solution, and its reversal \
+    `Language.reverse (pcpPrefixLanguage P)` is suffix-free iff `P` has no solution; with \
+    `not_computablePred_solvable`, neither property is a computable predicate of instances over \
+    an alphabet with two distinct letters. The source's proof sketch omits the exact words used \
+    for prefix codes, so the language here is the Theorem 3.3 language without `#`, and suffix \
+    codes are handled by reversal (the duality the source invokes). For bifix codes, \
+    `4`-ps-codes (`𝓛_p ∪ 𝓛_s`) and infix codes the language \
+    `pcpInfixLanguage P = ⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` with fresh end markers is used instead \
+    of the source's construction: without a solution it is infix-free (hence bifix and a prefix \
+    code), with a solution it is neither prefix-free nor suffix-free. The linear grammars are \
+    not formalized, and the solid-code part of Theorem 9.5 is not covered."

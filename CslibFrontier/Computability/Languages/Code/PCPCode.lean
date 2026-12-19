@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
 
 /-!
-# Being a code is undecidable for linear languages
+# Undecidability of code properties via Post's correspondence problem
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, Theorem 3.3] show that no algorithm
 decides, given a linear grammar, whether the generated language is a code. The proof (due to
@@ -20,31 +20,45 @@ S. Yu) assigns to an instance `(U, V)` of Post's correspondence problem the lang
 `K = {#} ∪ K_U ∪ K_V`, where `K_U` consists of the words
 `β(i_{m-1})¢ ⋯ β(i_0)¢ u_{i_0} ⋯ u_{i_{m-1}} $` and `K_V` of the words
 `β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}} $#` for `m ≥ 1`, and shows that `K` is a code
-exactly when the instance has no solution.
+exactly when the instance has no solution. [JurgensenKonstantinidis1997, Theorem 9.5] extends
+this to prefix, suffix, bifix, `4`-ps, and infix codes.
 
-This file formalizes that reduction for PCP instances `P : List (Domino α)` over the alphabet
-`α ⊕ Mark` (the letters of `α` together with fresh markers `0`, `¢`, `$`, `#`). The index
-`i` is written as `0^i ¢`, an injective `¢`-free encoding standing in for the binary
-representation `β(i)¢` of the source (any such encoding works).
+**Scope.** Linear grammars are not formalized here: each language (`pcpCode P`,
+`pcpPrefixLanguage P`, `pcpInfixLanguage P`) is defined directly as a set of words over
+`α ⊕ Mark` indexed by a PCP instance `P : List (Domino α)`, so the undecidability theorems state
+that no computable predicate on PCP instances (over an alphabet with two distinct letters) decides
+the corresponding property for these families rather than taking grammars as input. The index `i`
+is encoded in unary as `0^i ¢` instead of the binary representation `β(i)¢` of the source (any
+injective `¢`-free encoding works). For Theorem 9.5, the solid-code case is not covered, and
+`pcpInfixLanguage P` uses fresh end markers `⊢`, `⊣` in place of the source's construction.
+Following Mathlib's `IsPrefixFree` and `Cslib.Language`'s `IsSuffixFree`, `IsBiprefix`, and
+`IsInfixFree`, the Theorem 9.5 results are stated via those freeness predicates
+(`nil_notMem_pcpPrefixLanguage` and `nil_notMem_pcpInfixLanguage` confirm `[]` is excluded, so
+each implies `IsUniquelyDecodable`).
 
 ## Main results
 
-* `PCPCode.pcpCode`: the language `K` of the instance.
-* `PCPCode.isUniquelyDecodable_pcpCode_iff`: `K` is uniquely decodable iff the instance has no
-  solution.
-* `PCPCode.not_computablePred_isUniquelyDecodable_pcpCode`: hence no computable procedure
-  decides, from the instance, whether its language is a code.
-* `PCPCode.isPrefixFree_pcpPrefixLanguage_iff`,
-  `PCPCode.not_computablePred_isPrefixFree_pcpPrefixLanguage`: dropping `#`, the language
-  `K_U ∪ K_V` is a prefix code iff the instance has no solution, so being a prefix code is
-  undecidable as well; reversing the words gives the same for suffix codes (the prefix and
-  suffix parts of Theorem 9.5).
-* `PCPCode.isInfixFree_pcpInfixLanguage_iff`, `PCPCode.isBiprefix_pcpInfixLanguage_iff`,
-  `PCPCode.isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff`: the language
-  `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` is an infix code, a bifix code, and a prefix or suffix code
-  (a `4`-ps-code) iff the instance has no solution, so these properties are undecidable too
-  (the infix, bifix and `4`-ps parts of Theorem 9.5, with an end-marker construction in place
-  of the source's).
+* `Cslib.Language.PCPCode.pcpCode`: the language `K` of a PCP instance.
+* `Cslib.Language.PCPCode.isUniquelyDecodable_pcpCode_iff`,
+  `Cslib.Language.PCPCode.not_computablePred_isUniquelyDecodable_pcpCode`: `pcpCode P` is uniquely
+  decodable iff `P` has no solution, so deciding unique decodability of `pcpCode P` is
+  undecidable.
+* `Cslib.Language.PCPCode.pcpPrefixLanguage`,
+  `Cslib.Language.PCPCode.isPrefixFree_pcpPrefixLanguage_iff`,
+  `Cslib.Language.PCPCode.isSuffixFree_reverse_pcpPrefixLanguage_iff`,
+  `Cslib.Language.PCPCode.not_computablePred_isPrefixFree_pcpPrefixLanguage`,
+  `Cslib.Language.PCPCode.not_computablePred_isSuffixFree_reverse_pcpPrefixLanguage`: dropping `#`,
+  `pcpPrefixLanguage P` (`K_U ∪ K_V`) is prefix-free—and its reversal is suffix-free—iff `P` has
+  no solution, giving undecidability for prefix-free and suffix-free codes (Theorem 9.5).
+* `Cslib.Language.PCPCode.pcpInfixLanguage`,
+  `Cslib.Language.PCPCode.isInfixFree_pcpInfixLanguage_iff`,
+  `Cslib.Language.PCPCode.isBiprefix_pcpInfixLanguage_iff`,
+  `Cslib.Language.PCPCode.isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff`,
+  `Cslib.Language.PCPCode.not_computablePred_isInfixFree_pcpInfixLanguage`,
+  `Cslib.Language.PCPCode.not_computablePred_isBiprefix_pcpInfixLanguage`,
+  `Cslib.Language.PCPCode.not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage`: the
+  language `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` is infix-free, biprefix, and prefix-free or suffix-free
+  (a `4`-ps-code) iff `P` has no solution, giving undecidability for these families (Theorem 9.5).
 -/
 
 @[expose] public section
@@ -92,7 +106,7 @@ def pcpCode (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
   {w | w = [.inr .hash] ∨ (∃ is, is ≠ [] ∧ w = topWord P is) ∨
     ∃ is, is ≠ [] ∧ w = bottomWord P is}
 
-theorem idx_append_inj {i j : ℕ} {r s : List (α ⊕ Mark)} (h : idx i ++ r = idx j ++ s) :
+private theorem idx_append_inj {i j : ℕ} {r s : List (α ⊕ Mark)} (h : idx i ++ r = idx j ++ s) :
     i = j ∧ r = s := by
   induction i generalizing j with
   | zero => cases j <;> simp_all [idx, List.replicate_succ]
@@ -103,45 +117,39 @@ theorem idx_append_inj {i j : ℕ} {r s : List (α ⊕ Mark)} (h : idx i ++ r = 
       simp only [idx, List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
       exact ⟨congrArg (· + 1) (ih h).1, (ih h).2⟩
 
-theorem cent_mem_indexBlock {is : List ℕ} (h : is ≠ []) :
+private theorem cent_mem_indexBlock {is : List ℕ} (h : is ≠ []) :
     (.inr .cent : α ⊕ Mark) ∈ indexBlock is := by
   obtain ⟨i, is, rfl⟩ := List.exists_cons_of_ne_nil h
   simp [indexBlock, idx]
 
 /-- Index blocks followed by words over `α` parse uniquely. -/
-theorem indexBlock_append_inj {is js : List ℕ} {b c : List α}
+private theorem indexBlock_append_inj {is js : List ℕ} {b c : List α}
     (h : indexBlock is ++ b.map .inl = indexBlock js ++ c.map (.inl : α → α ⊕ Mark)) :
     is = js ∧ b = c := by
+  have hne : ∀ {ks : List ℕ} {d e : List α}, ks ≠ [] →
+      indexBlock ks ++ d.map (.inl : α → α ⊕ Mark) ≠ e.map .inl := fun hks heq => by
+    have : (.inr .cent : α ⊕ Mark) ∈ _ := heq ▸ List.mem_append_left _ (cent_mem_indexBlock hks)
+    simp at this
   induction is generalizing js with
   | nil =>
     cases js with
     | nil => exact ⟨rfl, List.map_injective_iff.mpr Sum.inl_injective (by simpa using h)⟩
-    | cons j js =>
-      have hmem := cent_mem_indexBlock (α := α) (List.cons_ne_nil j js)
-      have : (.inr .cent : α ⊕ Mark) ∈ b.map .inl := by
-        simp only [indexBlock, List.flatMap_nil, List.nil_append] at h
-        exact h ▸ List.mem_append_left _ hmem
-      simp at this
+    | cons j js => exact absurd (by simpa [indexBlock] using h.symm) (hne (List.cons_ne_nil j js))
   | cons i is ih =>
     cases js with
-    | nil =>
-      have hmem := cent_mem_indexBlock (α := α) (List.cons_ne_nil i is)
-      have : (.inr .cent : α ⊕ Mark) ∈ c.map .inl := by
-        simp only [indexBlock, List.flatMap_nil, List.nil_append] at h
-        exact h ▸ List.mem_append_left _ hmem
-      simp at this
+    | nil => exact absurd (by simpa [indexBlock] using h) (hne (List.cons_ne_nil i is))
     | cons j js =>
       simp only [indexBlock, List.flatMap_cons, List.append_assoc] at h
       obtain ⟨rfl, h'⟩ := idx_append_inj h
       obtain ⟨rfl, rfl⟩ := ih (js := js) h'
       exact ⟨rfl, rfl⟩
 
-theorem dollar_notMem_body (P : List (Domino α)) (side : List (Domino α) → List α)
+private theorem dollar_notMem_body (P : List (Domino α)) (side : List (Domino α) → List α)
     (is : List (Fin P.length)) : (.inr .dollar : α ⊕ Mark) ∉ body P side is := by
   simp [body, indexBlock, idx, List.mem_replicate]
 
-/-- Cutting two words at their first `$`. -/
-theorem eq_of_append_dollar {p q r s : List (α ⊕ Mark)} (hp : .inr .dollar ∉ p)
+-- Cutting two words at their first `$`.
+private theorem eq_of_append_dollar {p q r s : List (α ⊕ Mark)} (hp : .inr .dollar ∉ p)
     (hq : .inr .dollar ∉ q) (h : p ++ .inr .dollar :: r = q ++ .inr .dollar :: s) :
     p = q ∧ r = s := by
   induction p generalizing q with
@@ -163,7 +171,7 @@ theorem eq_of_append_dollar {p q r s : List (α ⊕ Mark)} (hp : .inr .dollar �
         (fun hm => hq (List.mem_cons_of_mem _ hm)) h
       exact ⟨by rw [this.1], this.2⟩
 
-theorem exists_cons_body (P : List (Domino α)) (side : List (Domino α) → List α)
+private theorem exists_cons_body (P : List (Domino α)) (side : List (Domino α) → List α)
     {is : List (Fin P.length)} (h : is ≠ []) :
     ∃ m r, m ≠ Mark.hash ∧ body P side is = .inr m :: r := by
   obtain ⟨j, js, hj⟩ := List.exists_cons_of_ne_nil
@@ -172,7 +180,7 @@ theorem exists_cons_body (P : List (Domino α)) (side : List (Domino α) → Lis
   · exact ⟨.cent, _, by simp, by simp [body, hj, indexBlock, idx]; rfl⟩
   · exact ⟨.zero, _, by simp, by simp [body, hj, indexBlock, idx, List.replicate_succ]; rfl⟩
 
-theorem body_top_eq_body_bottom {P : List (Domino α)} {is js : List (Fin P.length)}
+private theorem body_top_eq_body_bottom {P : List (Domino α)} {is js : List (Fin P.length)}
     (h : body P tops is = body P bottoms js) (hne : is ≠ []) : Solvable P := by
   obtain ⟨hidx, hside⟩ := indexBlock_append_inj h
   have hij : is = js := List.reverse_injective
@@ -180,10 +188,11 @@ theorem body_top_eq_body_bottom {P : List (Domino α)} {is js : List (Fin P.leng
   subst hij
   exact (solvable_iff_exists_indices P).mpr ⟨is, hne, hside⟩
 
+/-- The empty word does not belong to `pcpCode P`. -/
 theorem nil_notMem_pcpCode (P : List (Domino α)) : [] ∉ pcpCode P := by
   rintro (h | ⟨is, -, h⟩ | ⟨is, -, h⟩) <;> simp [topWord, bottomWord] at h
 
-theorem hash_append_ne_body {P : List (Domino α)} {side : List (Domino α) → List α}
+private theorem hash_append_ne_body {P : List (Domino α)} {side : List (Domino α) → List α}
     {is : List (Fin P.length)} (hne : is ≠ []) {s t : List (α ⊕ Mark)} :
     [.inr .hash] ++ s ≠ body P side is ++ t := by
   obtain ⟨m, r, hm, hr⟩ := exists_cons_body P side hne
@@ -194,7 +203,7 @@ theorem hash_append_ne_body {P : List (Domino α)} {side : List (Domino α) → 
 
 /-- Two codewords of `K` beginning the same message coincide, unless the instance is
 solvable. -/
-theorem eq_of_append_eq_append {P : List (Domino α)} (hP : ¬Solvable P)
+private theorem eq_of_append_eq_append {P : List (Domino α)} (hP : ¬Solvable P)
     {x y s t : List (α ⊕ Mark)} (hx : x ∈ pcpCode P) (hy : y ∈ pcpCode P)
     (h : x ++ s = y ++ t) : x = y := by
   have hd := dollar_notMem_body P
@@ -219,8 +228,8 @@ theorem eq_of_append_eq_append {P : List (Domino α)} (hP : ¬Solvable P)
   · simp only [bottomWord, List.append_assoc, List.cons_append] at h
     rw [bottomWord, bottomWord, (eq_of_append_dollar (hd _ _) (hd _ _) h).1]
 
-/-- **[JurgensenKonstantinidis1997, proof of Theorem 3.3]** The language `K` of a PCP instance
-is a code exactly when the instance has no solution. -/
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 3.3]** The language `pcpCode P` (`K`) of a
+PCP instance is uniquely decodable (a code) exactly when the instance has no solution. -/
 theorem isUniquelyDecodable_pcpCode_iff (P : List (Domino α)) :
     IsUniquelyDecodable (pcpCode P) ↔ ¬Solvable P := by
   constructor
@@ -234,74 +243,10 @@ theorem isUniquelyDecodable_pcpCode_iff (P : List (Domino α)) :
         (Or.inr (Or.inr ⟨is, hne, rfl⟩) : bottomWord P is ∈ pcpCode P))
       (by simp [topWord, bottomWord, body, heq])
     simp at h
-  · intro hP L₁
-    induction L₁ with
-    | nil =>
-      rintro (_ | ⟨y, L₂⟩) - h₂ h
-      · rfl
-      · simp only [List.flatten_nil, List.flatten_cons] at h
-        have hy := (List.append_eq_nil_iff.mp h.symm).1
-        exact (nil_notMem_pcpCode P (hy ▸ h₂ y List.mem_cons_self)).elim
-    | cons x L₁ ih =>
-      rintro (_ | ⟨y, L₂⟩) h₁ h₂ h
-      · simp only [List.flatten_nil, List.flatten_cons] at h
-        have hx := (List.append_eq_nil_iff.mp h).1
-        exact (nil_notMem_pcpCode P (hx ▸ h₁ x List.mem_cons_self)).elim
-      · simp only [List.flatten_cons] at h
-        have hxy := eq_of_append_eq_append hP (h₁ x List.mem_cons_self)
-          (h₂ y List.mem_cons_self) h
-        subst hxy
-        rw [ih L₂ (fun w hw => h₁ w (List.mem_cons_of_mem _ hw))
-          (fun w hw => h₂ w (List.mem_cons_of_mem _ hw)) (List.append_cancel_left h)]
-
-/-- **[JurgensenKonstantinidis1997, Theorem 3.3]** No computable procedure decides, from a PCP
-instance over an alphabet with two distinct letters, whether its language `K` is a code. -/
-theorem not_computablePred_isUniquelyDecodable_pcpCode [Primcodable α] {a b : α}
-    (hab : a ≠ b) :
-    ¬ComputablePred fun P : List (Domino α) => IsUniquelyDecodable (pcpCode P) := by
-  intro h
-  have hs : (fun P : List (Domino α) => ¬IsUniquelyDecodable (pcpCode P)) = Solvable :=
-    funext fun P => propext <| by rw [isUniquelyDecodable_pcpCode_iff, not_not]
-  exact not_computablePred_solvable hab (hs ▸ h.not)
-
-/-! ### Prefix codes and suffix codes (Theorem 9.5) -/
-
-/-- The language `K_U ∪ K_V` of a PCP instance: `K` without the word `#`. -/
-def pcpPrefixLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
-  {w | (∃ is, is ≠ [] ∧ w = topWord P is) ∨ ∃ is, is ≠ [] ∧ w = bottomWord P is}
-
-theorem pcpPrefixLanguage_subset (P : List (Domino α)) : pcpPrefixLanguage P ⊆ pcpCode P :=
-  fun _ hw => Or.inr hw
-
-/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The language `K_U ∪ K_V` of a PCP
-instance is a prefix code exactly when the instance has no solution. -/
-theorem isPrefixFree_pcpPrefixLanguage_iff (P : List (Domino α)) :
-    IsPrefixFree (pcpPrefixLanguage P) ↔ ¬Solvable P := by
-  constructor
-  · intro hpf hP
-    obtain ⟨is, hne, heq⟩ := (solvable_iff_exists_indices P).mp hP
-    have h := hpf (topWord P is) (Or.inl ⟨is, hne, rfl⟩) (bottomWord P is)
-      (Or.inr ⟨is, hne, rfl⟩) ⟨[.inr .hash], by simp [topWord, bottomWord, body, heq]⟩
-    have := congrArg List.length h
-    simp [topWord, bottomWord, body, heq] at this
-  · rintro hP x hx y hy ⟨t, rfl⟩
-    exact eq_of_append_eq_append hP (pcpPrefixLanguage_subset P hx)
-      (pcpPrefixLanguage_subset P hy) (List.append_nil _).symm
-
-/-- A set of words is suffix-free iff the set of their reversals is prefix-free. -/
-theorem isSuffixFree_image_reverse_iff {β : Type*} (L : Set (List β)) :
-    IsSuffixFree (List.reverse '' L) ↔ IsPrefixFree L := by
-  constructor
-  · intro h x hx y hy hxy
-    exact List.reverse_injective (h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ (by simpa using hxy))
-  · rintro h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
-    rw [h x hx y hy (List.reverse_suffix.mp hxy)]
-
-/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The reversal of `K_U ∪ K_V` is a
-suffix code exactly when the instance has no solution. -/
-theorem isSuffixFree_reverse_pcpPrefixLanguage_iff (P : List (Domino α)) :
-    IsSuffixFree (List.reverse '' pcpPrefixLanguage P) ↔ ¬Solvable P := by
-  rw [isSuffixFree_image_reverse_iff, isPrefixFree_pcpPrefixLanguage_iff]
+  · intro hP
+    exact IsPrefixFree.isUniquelyDecodable
+      (fun _ hx _ hy ⟨_, ht⟩ => eq_of_append_eq_append hP hx hy (ht.trans (List.append_nil _).symm))
+      (nil_notMem_pcpCode P)
 
 private theorem not_computablePred_of_iff [Primcodable α] {a b : α} (hab : a ≠ b)
     {Q : List (Domino α) → Prop} (hQ : ∀ P, Q P ↔ ¬Solvable P) : ¬ComputablePred Q := by
@@ -310,26 +255,79 @@ private theorem not_computablePred_of_iff [Primcodable α] {a b : α} (hab : a �
     funext fun P => propext <| by rw [hQ, not_not]
   exact not_computablePred_solvable hab (hs ▸ h.not)
 
+/-- **[JurgensenKonstantinidis1997, Theorem 3.3]** No computable procedure decides, from a PCP
+instance over an alphabet with two distinct letters, whether `pcpCode P` (`K`) is uniquely
+decodable (`IsUniquelyDecodable`). -/
+theorem not_computablePred_isUniquelyDecodable_pcpCode [Primcodable α] {a b : α}
+    (hab : a ≠ b) :
+    ¬ComputablePred fun P : List (Domino α) => IsUniquelyDecodable (pcpCode P) :=
+  not_computablePred_of_iff hab isUniquelyDecodable_pcpCode_iff
+
+/-! ### Prefix codes and suffix codes (Theorem 9.5) -/
+
+/-- The language `K_U ∪ K_V` of a PCP instance: `K` without the word `#`. -/
+def pcpPrefixLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
+  {w | (∃ is, is ≠ [] ∧ w = topWord P is) ∨ ∃ is, is ≠ [] ∧ w = bottomWord P is}
+
+/-- `pcpPrefixLanguage P` is contained in `pcpCode P`. -/
+theorem pcpPrefixLanguage_subset (P : List (Domino α)) : pcpPrefixLanguage P ⊆ pcpCode P :=
+  fun _ hw => Or.inr hw
+
+/-- The empty word does not belong to `pcpPrefixLanguage P` (so prefix-freeness implies unique
+decodability). -/
+theorem nil_notMem_pcpPrefixLanguage (P : List (Domino α)) : [] ∉ pcpPrefixLanguage P :=
+  fun h => nil_notMem_pcpCode P (pcpPrefixLanguage_subset P h)
+
+private theorem exists_strict_prefix_pcpPrefixLanguage {P : List (Domino α)} (hP : Solvable P) :
+    ∃ x ∈ pcpPrefixLanguage P, ∃ y ∈ pcpPrefixLanguage P, x <+: y ∧ x ≠ y := by
+  obtain ⟨is, hne, heq⟩ := (solvable_iff_exists_indices P).mp hP
+  have hbot : topWord P is ++ [.inr .hash] = bottomWord P is := by
+    simp [topWord, bottomWord, body, heq]
+  exact ⟨topWord P is, Or.inl ⟨is, hne, rfl⟩, bottomWord P is, Or.inr ⟨is, hne, rfl⟩,
+    ⟨[.inr .hash], hbot⟩, fun h => by simp [← h] at hbot⟩
+
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The language `pcpPrefixLanguage P`
+(`K_U ∪ K_V`) of a PCP instance is prefix-free (`IsPrefixFree`) exactly when the instance has no
+solution. -/
+theorem isPrefixFree_pcpPrefixLanguage_iff (P : List (Domino α)) :
+    IsPrefixFree (pcpPrefixLanguage P) ↔ ¬Solvable P := by
+  constructor
+  · intro hpf hP
+    obtain ⟨x, hx, y, hy, hpre, hne⟩ := exists_strict_prefix_pcpPrefixLanguage hP
+    exact hne (hpf x hx y hy hpre)
+  · rintro hP x hx y hy ⟨t, rfl⟩
+    exact eq_of_append_eq_append hP (pcpPrefixLanguage_subset P hx)
+      (pcpPrefixLanguage_subset P hy) (List.append_nil _).symm
+
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The reversal
+`Language.reverse (pcpPrefixLanguage P)` of `K_U ∪ K_V` is suffix-free (`IsSuffixFree`) exactly
+when the instance has no solution. -/
+theorem isSuffixFree_reverse_pcpPrefixLanguage_iff (P : List (Domino α)) :
+    IsSuffixFree (_root_.Language.reverse (pcpPrefixLanguage P)) ↔ ¬Solvable P := by
+  let L : _root_.Language (α ⊕ Mark) := pcpPrefixLanguage P
+  rw [isSuffixFree_iff_isPrefixFree_reverse L.reverse, _root_.Language.reverse_reverse]
+  exact isPrefixFree_pcpPrefixLanguage_iff P
+
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, prefix codes]** No computable procedure decides,
-from a PCP instance over an alphabet with two distinct letters, whether `K_U ∪ K_V` is a prefix
-code. -/
+from a PCP instance over an alphabet with two distinct letters, whether `pcpPrefixLanguage P`
+(`K_U ∪ K_V`) is prefix-free (`IsPrefixFree`). -/
 theorem not_computablePred_isPrefixFree_pcpPrefixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => IsPrefixFree (pcpPrefixLanguage P) :=
   not_computablePred_of_iff hab isPrefixFree_pcpPrefixLanguage_iff
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, suffix codes]** No computable procedure decides,
-from a PCP instance over an alphabet with two distinct letters, whether the reversal of
-`K_U ∪ K_V` is a suffix code. -/
+from a PCP instance over an alphabet with two distinct letters, whether the reversal
+`Language.reverse (pcpPrefixLanguage P)` of `K_U ∪ K_V` is suffix-free (`IsSuffixFree`). -/
 theorem not_computablePred_isSuffixFree_reverse_pcpPrefixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) =>
-      IsSuffixFree (List.reverse '' pcpPrefixLanguage P) :=
+      IsSuffixFree (_root_.Language.reverse (pcpPrefixLanguage P)) :=
   not_computablePred_of_iff hab isSuffixFree_reverse_pcpPrefixLanguage_iff
 
 /-! ### Bifix codes, `4`-ps-codes and infix codes (Theorem 9.5) -/
 
-theorem end_markers_notMem {P : List (Domino α)} {w : List (α ⊕ Mark)}
+private theorem end_markers_notMem {P : List (Domino α)} {w : List (α ⊕ Mark)}
     (hw : w ∈ pcpPrefixLanguage P) : .inr .left ∉ w ∧ .inr .right ∉ w := by
   rcases hw with ⟨is, -, rfl⟩ | ⟨is, -, rfl⟩ <;>
     simp [topWord, bottomWord, body, indexBlock, idx, List.mem_replicate]
@@ -340,6 +338,11 @@ def pcpInfixLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
   (fun w => .inr .left :: w) '' pcpPrefixLanguage P ∪
     (fun w => (.inr .right :: w).reverse) '' pcpPrefixLanguage P
 
+/-- The empty word does not belong to `pcpInfixLanguage P` (so prefix-, suffix-, biprefix-, and
+infix-freeness each imply unique decodability). -/
+theorem nil_notMem_pcpInfixLanguage (P : List (Domino α)) : [] ∉ pcpInfixLanguage P := by
+  rintro (⟨w, -, h⟩ | ⟨w, -, h⟩) <;> simp at h
+
 private theorem prefix_of_cons_infix_cons {m : α ⊕ Mark} {a b : List (α ⊕ Mark)} (hb : m ∉ b)
     (h : (m :: a) <:+: (m :: b)) : a <+: b := by
   obtain ⟨s, t, h⟩ := h
@@ -348,7 +351,7 @@ private theorem prefix_of_cons_infix_cons {m : α ⊕ Mark} {a b : List (α ⊕ 
   · simp only [List.cons_append, List.cons.injEq] at h
     exact absurd (h.2 ▸ by simp) hb
 
-theorem isInfixFree_pcpInfixLanguage {P : List (Domino α)} (hP : ¬Solvable P) :
+private theorem isInfixFree_pcpInfixLanguage {P : List (Domino α)} (hP : ¬Solvable P) :
     IsInfixFree (pcpInfixLanguage P) := by
   have hpf := (isPrefixFree_pcpPrefixLanguage_iff P).mpr hP
   rintro _ (⟨a, ha, rfl⟩ | ⟨a, ha, rfl⟩) _ (⟨b, hb, rfl⟩ | ⟨b, hb, rfl⟩) hxy
@@ -359,59 +362,59 @@ theorem isInfixFree_pcpInfixLanguage {P : List (Domino α)} (hP : ¬Solvable P) 
   · rw [hpf a ha b hb (prefix_of_cons_infix_cons (end_markers_notMem hb).2
       (by simpa using hxy.reverse))]
 
-theorem not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage {P : List (Domino α)}
+private theorem not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage {P : List (Domino α)}
     (hP : Solvable P) :
     ¬IsPrefixFree (pcpInfixLanguage P) ∧ ¬IsSuffixFree (pcpInfixLanguage P) := by
-  obtain ⟨is, hne, heq⟩ := (solvable_iff_exists_indices P).mp hP
-  have ht : topWord P is ∈ pcpPrefixLanguage P := Or.inl ⟨is, hne, rfl⟩
-  have hb : bottomWord P is ∈ pcpPrefixLanguage P := Or.inr ⟨is, hne, rfl⟩
-  have hpre : topWord P is <+: bottomWord P is :=
-    ⟨[.inr .hash], by simp [topWord, bottomWord, body, heq]⟩
-  have hne' : topWord P is ≠ bottomWord P is := fun h => by
-    have := congrArg List.length h
-    simp [topWord, bottomWord, body, heq] at this
-  refine ⟨fun h => hne' ?_, fun h => hne' ?_⟩
-  · simpa using h _ (Or.inl ⟨_, ht, rfl⟩) _ (Or.inl ⟨_, hb, rfl⟩)
+  obtain ⟨x, hx, y, hy, hpre, hne⟩ := exists_strict_prefix_pcpPrefixLanguage hP
+  refine ⟨fun h => hne ?_, fun h => hne ?_⟩
+  · simpa using h _ (Or.inl ⟨_, hx, rfl⟩) _ (Or.inl ⟨_, hy, rfl⟩)
       (List.prefix_cons_inj _ |>.mpr hpre)
-  · simpa using h _ (Or.inr ⟨_, ht, rfl⟩) _ (Or.inr ⟨_, hb, rfl⟩)
+  · simpa using h _ (Or.inr ⟨_, hx, rfl⟩) _ (Or.inr ⟨_, hy, rfl⟩)
       (List.reverse_suffix.mpr (List.prefix_cons_inj _ |>.mpr hpre))
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes]** `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`
-is an infix code iff the instance has no solution. -/
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes]** `pcpInfixLanguage P`
+(`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is infix-free (`IsInfixFree`) iff the PCP instance has no
+solution. -/
 theorem isInfixFree_pcpInfixLanguage_iff (P : List (Domino α)) :
     IsInfixFree (pcpInfixLanguage P) ↔ ¬Solvable P :=
-  ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).1
-    fun x hx y hy hxy => h x hx y hy hxy.isInfix, isInfixFree_pcpInfixLanguage⟩
+  ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).1 h.isBiprefix.1,
+    isInfixFree_pcpInfixLanguage⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes]** `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`
-is a bifix code iff the instance has no solution. -/
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes]** `pcpInfixLanguage P`
+(`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is biprefix (`IsBiprefix`) iff the PCP instance has no
+solution. -/
 theorem isBiprefix_pcpInfixLanguage_iff (P : List (Domino α)) :
     IsBiprefix (pcpInfixLanguage P) ↔ ¬Solvable P :=
   ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).1 h.1,
-    fun hP => ⟨fun x hx y hy hxy => isInfixFree_pcpInfixLanguage hP x hx y hy hxy.isInfix,
-      fun x hx y hy hxy => isInfixFree_pcpInfixLanguage hP x hx y hy hxy.isInfix⟩⟩
+    fun hP => (isInfixFree_pcpInfixLanguage hP).isBiprefix⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes]** `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`
-is a prefix code or a suffix code (that is, a `4`-ps-code) iff the instance has no solution. -/
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes]** `pcpInfixLanguage P`
+(`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is prefix-free or suffix-free (`IsPrefixFree ∨ IsSuffixFree`,
+i.e., a `4`-ps-code) iff the PCP instance has no solution. -/
 theorem isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff (P : List (Domino α)) :
     IsPrefixFree (pcpInfixLanguage P) ∨ IsSuffixFree (pcpInfixLanguage P) ↔ ¬Solvable P :=
   ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).elim
     fun h₁ h₂ => h.elim h₁ h₂, fun hP => Or.inl ((isBiprefix_pcpInfixLanguage_iff P).mpr hP).1⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5]** Being an infix code is undecidable. -/
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes]** No computable procedure decides,
+from a PCP instance over an alphabet with two distinct letters, whether `pcpInfixLanguage P` is
+infix-free (`IsInfixFree`). -/
 theorem not_computablePred_isInfixFree_pcpInfixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => IsInfixFree (pcpInfixLanguage P) :=
   not_computablePred_of_iff hab isInfixFree_pcpInfixLanguage_iff
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5]** Being a bifix code is undecidable. -/
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes]** No computable procedure decides,
+from a PCP instance over an alphabet with two distinct letters, whether `pcpInfixLanguage P` is
+biprefix (`IsBiprefix`). -/
 theorem not_computablePred_isBiprefix_pcpInfixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => IsBiprefix (pcpInfixLanguage P) :=
   not_computablePred_of_iff hab isBiprefix_pcpInfixLanguage_iff
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5]** Being a `4`-ps-code, that is, a prefix code or
-a suffix code, is undecidable. -/
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes]** No computable procedure decides,
+from a PCP instance over an alphabet with two distinct letters, whether `pcpInfixLanguage P` is
+prefix-free or suffix-free (`IsPrefixFree ∨ IsSuffixFree`, i.e., a `4`-ps-code). -/
 theorem not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage [Primcodable α]
     {a b : α} (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) =>

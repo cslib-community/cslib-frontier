@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.PCPCode
 
 /-!
-# Collected results: being a code is undecidable for linear languages
+# Collected results: being a code is undecidable via PCP
 -/
 
 register_result "linear-language-code-undecidability" where
@@ -24,10 +24,6 @@ register_result "linear-language-code-undecidability" where
   theorems := [
     Cslib.Language.PCPCode.isUniquelyDecodable_pcpCode_iff,
     Cslib.Language.PCPCode.not_computablePred_isUniquelyDecodable_pcpCode
-  ]
-  corollaries := [
-    Cslib.Language.PCPCode.eq_of_append_eq_append,
-    Cslib.Language.PCPCode.indexBlock_append_inj
   ]
   review := .recorded
   scope := "Formalizes the reduction in the proof of Theorem 3.3: for a PCP instance \
