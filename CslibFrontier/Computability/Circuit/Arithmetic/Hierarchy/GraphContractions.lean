@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Hierarchy.Classes
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
 public import Mathlib.Logic.Relation
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -28,8 +29,9 @@ its structural invariants (`path_degree_le`, `path_component_unbounded`, `path_c
   edges.
 * `Cslib.Circuits.Arithmetic.Hierarchy.IncidenceGraph.contraction`, `contractionPoly`,
   `contractionFamily`: the vertex-table contraction polynomial and its canonical `PolynomialFamily`.
-* `Cslib.Circuits.Arithmetic.Hierarchy.IncidenceGraph.CutwidthAtMost`, `TreeDecomposition`,
-  `TreewidthAtMost`: structural width parameters of finite loopless multigraphs.
+* `Cslib.Circuits.Arithmetic.Hierarchy.IncidenceGraph.toSimpleGraph`, `CutwidthAtMost`,
+  `TreewidthAtMost`: underlying simple graph and width parameters (with `TreewidthAtMost` defined
+  directly via `SimpleGraph.treewidth`).
 * `Cslib.Circuits.Arithmetic.Hierarchy.GraphFamily`: sequences of finite loopless multigraphs and
   their uniform family predicates (`PolynomialOrder`, `BoundedDegree`, `BoundedComponents`,
   `BoundedCutwidth`, `BoundedTreewidth`).
@@ -164,39 +166,16 @@ every cut position. -/
 @[expose] def CutwidthAtMost (b : ℕ) : Prop :=
   ∃ ord : G.V ≃ Fin (Fintype.card G.V), ∀ cut : ℕ, (G.cutEdges ord cut).card ≤ b
 
-/-- A rooted tree decomposition of a finite loopless multigraph. For each vertex, the bags
-containing it are joined to a single highest bag by parent paths within that set. -/
-structure TreeDecomposition where
-  /-- Index type of bags. -/
-  Bag : Type
-  /-- Finiteness of bags. -/
-  [bagFinite : Fintype Bag]
-  /-- Root bag. -/
-  root : Bag
-  /-- Parent map on bags. -/
-  parent : Bag → Bag
-  /-- Depth of each bag. -/
-  level : Bag → ℕ
-  /-- The root is its own parent. -/
-  parent_root : parent root = root
-  /-- Every nonroot bag has strictly shallower parent. -/
-  parent_lt : ∀ i, i ≠ root → level (parent i) < level i
-  /-- Vertex subset stored at each bag. -/
-  bag : Bag → Finset G.V
-  /-- Every vertex appears in at least one bag. -/
-  vertex_cover : ∀ v, ∃ i, v ∈ bag i
-  /-- Every edge has both endpoints together in at least one bag. -/
-  edge_cover : ∀ e, ∃ i, G.left e ∈ bag i ∧ G.right e ∈ bag i
-  /-- Running intersection property along parent paths. -/
-  running : ∀ v, ∃ top, v ∈ bag top ∧ ∀ i, v ∈ bag i →
-    ∃ k : ℕ, (parent^[k]) i = top ∧ ∀ j ≤ k, v ∈ bag ((parent^[j]) i)
+/-- Underlying simple graph of `G`, forgetting parallel-edge multiplicities. -/
+@[expose] def toSimpleGraph : SimpleGraph G.V where
+  Adj := G.Adjacent
+  symm := ⟨fun _ _ ⟨e, h⟩ => ⟨e, h.symm⟩⟩
+  loopless := ⟨fun _ ⟨e, h⟩ => by
+    rcases h with ⟨hl, hr⟩ | ⟨hl, hr⟩ <;> exact G.loopless e (hl.trans hr.symm)⟩
 
-attribute [instance] TreeDecomposition.bagFinite
-
-/-- `G` has treewidth at most `b` if it admits a rooted tree decomposition with bags of size at
-most `b + 1`. -/
+/-- `G` has treewidth at most `b` if its underlying simple graph has `SimpleGraph.treewidth ≤ b`. -/
 @[expose] def TreewidthAtMost (b : ℕ) : Prop :=
-  ∃ D : G.TreeDecomposition, ∀ i, (D.bag i).card ≤ b + 1
+  G.toSimpleGraph.treewidth ≤ b
 
 end Basic
 
@@ -434,8 +413,7 @@ namespace IncidenceGraph
 @[simp] theorem path_order (n : ℕ) : Fintype.card (path n).V = n :=
   Fintype.card_fin n
 
-/-- Every edge incident to `v` in `path n` starts at `v` or ends at `v`. -/
-theorem path_incident_cases {n : ℕ} {v : Fin n} (e : (path n).Incident v) :
+private theorem path_incident_cases {n : ℕ} {v : Fin n} (e : (path n).Incident v) :
     e.val.val = v.val ∨ e.val.val + 1 = v.val := by
   rcases e.property with h | h
   · exact Or.inl (congrArg Fin.val h)
@@ -780,5 +758,34 @@ theorem pathContractionFamily_mem_VBP (K : Type u) [CommSemiring K] :
   exact (show PolynomiallyBounded (fun n => 3 * (n + 1) ^ 3 + 2) by fun_prop).mono_of_le hPsize
 
 end PathVBP
+
+/-! ### Parallel-edge multigraph boundary witness -/
+
+/-- A 2-vertex multigraph with 2 parallel edges has vertex degree `2`, `8` table variables at
+`q = 2`, and contraction total degree `2` (exercising the multigraph boundary of
+`IncidenceGraph`). -/
+private example :
+    let G : IncidenceGraph :=
+      { V := Bool, E := Bool, left := fun _ => false, right := fun _ => true,
+        loopless := fun _ => Bool.false_ne_true }
+    G.degree false = 2 ∧ Fintype.card (G.TableVar 2) = 8 ∧
+      (G.contraction ℤ 2).totalDegree = 2 := by
+  intro G
+  have hdeg (v : G.V) : G.degree v = 2 := by
+    have heq : G.Incident v ≃ Bool :=
+      { toFun := Subtype.val
+        invFun := fun e => ⟨e, by cases v <;> simp [G]⟩
+        left_inv := fun _ => rfl
+        right_inv := fun _ => rfl }
+    have hcard : G.degree v = Fintype.card Bool :=
+      @Fintype.card_congr _ _ (G.incidentFintype v) _ heq
+    simpa using hcard
+  refine ⟨hdeg false, ?_, ?_⟩
+  · have hcard : Fintype.card (G.TableVar 2) = ∑ v : G.V, 2 ^ G.degree v := by
+      convert G.card_tableVar 2
+    rw [hcard]
+    change ∑ v : Bool, 2 ^ G.degree v = 8
+    simp [hdeg]
+  · simpa [G] using G.totalDegree_contraction ℤ (fun _ => (0 : Fin 2))
 
 end Cslib.Circuits.Arithmetic.Hierarchy

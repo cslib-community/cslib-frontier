@@ -100,24 +100,6 @@ variable {K : Type u} {L : Type v} [CommSemiring K] [CommSemiring L] {n m : ℕ}
       simp only [Formula.mapOp_gate, Formula.arithPoly_const, MvPolynomial.map_C]
       rfl
 
-/-- Formal polynomial of an arithmetic formula is preserved by renaming its input variables. -/
-theorem arithPoly_rename (ρ : Fin n → Fin m) (F : Formula (arithSignature K) n) :
-    (F.rename ρ).arithPoly = MvPolynomial.rename ρ F.arithPoly := by
-  induction F with
-  | input i => simp [Formula.arithPoly]
-  | gate op args ih =>
-    cases op with
-    | add =>
-      simp only [Formula.rename, Formula.gate_bind, Formula.arithPoly, Formula.eval_gate,
-        arithInterpretationWith_add, map_add]
-      exact congrArg₂ (· + ·) (ih 0) (ih 1)
-    | mul =>
-      simp only [Formula.rename, Formula.gate_bind, Formula.arithPoly, Formula.eval_gate,
-        arithInterpretationWith_mul, map_mul]
-      exact congrArg₂ (· * ·) (ih 0) (ih 1)
-    | const c =>
-      simp [Formula.rename, Formula.arithPoly]
-
 /-- Valiant's class `VF` over `K`: p-families computed formally by polynomial-size arithmetic
 formulas over `Cslib.Circuits.arithSignature K`. -/
 @[expose] def VF (K : Type u) [CommSemiring K] : Set (PolynomialFamily K) :=
@@ -221,11 +203,6 @@ variable {K : Type u} {L : Type v} {n m : ℕ}
     AffineLabel L n :=
   ⟨f l.const, fun i => f (l.coeff i)⟩
 
-/-- Rename the variable indices of an affine label along `ρ : Fin n → Fin m`. -/
-@[expose] def rename [AddCommMonoid K] (ρ : Fin n → Fin m) (l : AffineLabel K n) :
-    AffineLabel K m :=
-  ⟨l.const, fun j => ∑ i ∈ Finset.univ.filter (fun i => ρ i = j), l.coeff i⟩
-
 /-- The polynomial of a scalar label is `C c`. -/
 @[simp, scoped grind =] theorem polynomial_ofScalar [CommSemiring K] (c : K) :
     (ofScalar (n := n) c).polynomial = C c := by
@@ -241,23 +218,6 @@ variable {K : Type u} {L : Type v} {n m : ℕ}
     (f : K →+* L) (l : AffineLabel K n) :
     (l.map f).polynomial = MvPolynomial.map f l.polynomial := by
   simp [polynomial, map]
-
-/-- Renaming variables commutes with `AffineLabel.polynomial`. -/
-@[simp, scoped grind =] theorem polynomial_rename [CommSemiring K] (ρ : Fin n → Fin m)
-    (l : AffineLabel K n) :
-    (l.rename ρ).polynomial = MvPolynomial.rename ρ l.polynomial := by
-  classical
-  simp only [polynomial, rename, map_add, rename_C, map_sum, map_mul, rename_X]
-  congr 1
-  calc
-    ∑ j : Fin m, (∑ i ∈ Finset.univ.filter (fun i => ρ i = j), C (l.coeff i)) * X j
-      = ∑ j : Fin m, ∑ i ∈ Finset.univ.filter (fun i => ρ i = j), C (l.coeff i) * X (ρ i) := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [Finset.sum_mul]
-          exact Finset.sum_congr rfl fun i hi => by rw [(Finset.mem_filter.mp hi).2]
-    _ = ∑ i : Fin n, C (l.coeff i) * X (ρ i) := by
-          simpa using (Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := Finset.univ)
-            (g := ρ) (fun _ _ => Finset.mem_univ _) (fun i => C (l.coeff i) * X (ρ i)))
 
 end AffineLabel
 
@@ -324,91 +284,24 @@ variable {K : Type u} {L : Type v} {n k m : ℕ}
     simpa [polynomial, LabelledBP.value, LabelledBP.source, map] using
       sums_map f (.node P edges) (Fin.last _)
 
-/-- Rename the input variables of an affine ABP along `ρ : Fin n → Fin k`. -/
-@[expose] def rename [AddCommMonoid K] (ρ : Fin n → Fin k) :
-    {m : ℕ} → AffineABP K n m → AffineABP K k m
-  | _, .target => .target
-  | _, .node P edges => .node (rename ρ P) (edges.map fun e => (e.1.rename ρ, e.2))
-
-/-- Renaming variables preserves the edge count. -/
-@[simp, scoped grind =] theorem edgeCount_rename [AddCommMonoid K] (ρ : Fin n → Fin k)
-    (P : AffineABP K n m) : (rename ρ P).edgeCount = P.edgeCount := by
-  induction P with
-  | target => rfl
-  | node P edges ih => simp [rename, LabelledBP.edgeCount, ih]
-
-/-- Renaming variables preserves total ABP size. -/
-@[simp, scoped grind =] theorem size_rename [AddCommMonoid K] (ρ : Fin n → Fin k)
-    (P : AffineABP K n m) : (rename ρ P).size = P.size := by
-  simp [size]
-
-/-- Renaming variables commutes with node path sums. -/
-@[simp, scoped grind =] theorem sums_rename [CommSemiring K] (ρ : Fin n → Fin k)
-    (P : AffineABP K n m) (v : Fin m) :
-    (rename ρ P).sums AffineLabel.polynomial v =
-      MvPolynomial.rename ρ (P.sums AffineLabel.polynomial v) := by
-  induction P with
-  | target => simp [rename]
-  | node P edges ih =>
-    induction v using Fin.lastCases with
-    | last =>
-      simp only [rename, LabelledBP.sums_node_last, List.map_map, map_list_sum]
-      congr 1
-      refine List.map_congr_left fun e _ => ?_
-      simp [ih]
-    | cast v =>
-      simp [rename, ih]
-
-/-- Renaming variables commutes with the computed polynomial. -/
-@[simp, scoped grind =] theorem polynomial_rename [CommSemiring K] (ρ : Fin n → Fin k)
-    (P : AffineABP K n m) :
-    (rename ρ P).polynomial = MvPolynomial.rename ρ P.polynomial := by
-  cases P with
-  | target => simp [polynomial, rename, LabelledBP.value, LabelledBP.source]
-  | node P edges =>
-    simpa [polynomial, LabelledBP.value, LabelledBP.source, rename] using
-      sums_rename ρ (.node P edges) (Fin.last _)
-
-private theorem exists_layer_keep [CommSemiring K] {a b : ℕ} (P : AffineABP K n m)
-    (prev : Fin a → Fin m) (edges : Fin a → Fin b → AffineLabel K n) :
-    ∃ (m' : ℕ) (Q : AffineABP K n m') (keep : Fin m → Fin m') (out : Fin b → Fin m'),
-      (∀ v, Q.sums AffineLabel.polynomial (keep v) = P.sums AffineLabel.polynomial v) ∧
-      (∀ j, Q.sums AffineLabel.polynomial (out j) =
-        ∑ i, P.sums AffineLabel.polynomial (prev i) * (edges i j).polynomial) ∧
-      Q.size ≤ P.size + b * (a + 1) := by
-  induction b with
-  | zero =>
-    exact ⟨m, P, id, Fin.elim0, fun _ => rfl, fun j => j.elim0, by simp⟩
-  | succ b ih =>
-    obtain ⟨m', Q, keep, out, hkeep, hvals, hbudget⟩ := ih (fun i j => edges i j.castSucc)
-    let row : List (AffineLabel K n × Fin m') :=
-      List.ofFn fun i => (edges i (Fin.last b), keep (prev i))
-    refine ⟨m' + 1, Q.node row, fun v => (keep v).castSucc,
-      Fin.lastCases (Fin.last m') (fun j => (out j).castSucc), ?_, ?_, ?_⟩
-    · intro v
-      exact (LabelledBP.sums_node_castSucc _ Q row (keep v)).trans (hkeep v)
-    · intro j
-      refine Fin.lastCases ?_ (fun t => ?_) j
-      · simp only [Fin.lastCases_last, LabelledBP.sums_node_last, row, List.map_ofFn, List.sum_ofFn,
-          Function.comp_apply, hkeep, mul_comm]
-      · simpa only [Fin.lastCases_castSucc] using
-          (LabelledBP.sums_node_castSucc _ Q row (out t)).trans (hvals t)
-    · change m' + 1 + (Q.edgeCount + row.length) ≤ P.size + (b + 1) * (a + 1)
-      have hlen : row.length = a := List.length_ofFn
-      have hQ : m' + Q.edgeCount ≤ P.size + b * (a + 1) := hbudget
-      rw [Nat.succ_mul]
-      omega
-
-/-- Appending a layer of `b` new nodes, each with `a` incoming affine edges from `prev`,
-adds at most `b * (a + 1)` to total ABP size. -/
+/-- Appending a layer of `b` new nodes via `LabelledBP.addLayer`, each with `a` incoming affine
+edges from `prev`, adds at most `b * (a + 1)` to total ABP size. -/
 theorem exists_layer [CommSemiring K] {a b : ℕ} (P : AffineABP K n m)
     (prev : Fin a → Fin m) (edges : Fin a → Fin b → AffineLabel K n) :
     ∃ (m' : ℕ) (Q : AffineABP K n m') (out : Fin b → Fin m'),
       (∀ j, Q.sums AffineLabel.polynomial (out j) =
         ∑ i, P.sums AffineLabel.polynomial (prev i) * (edges i j).polynomial) ∧
       Q.size ≤ P.size + b * (a + 1) := by
-  obtain ⟨m', Q, _, out, _, hvals, hbudget⟩ := exists_layer_keep P prev edges
-  exact ⟨m', Q, out, hvals, hbudget⟩
+  let layer : Fin b → List (AffineLabel K n × Fin m) :=
+    fun j => List.ofFn fun i => (edges i j, prev i)
+  refine ⟨m + b, P.addLayer layer, Fin.natAdd m, fun j => ?_, ?_⟩
+  · simp only [LabelledBP.sums_addLayer_natAdd, layer, List.map_ofFn, List.sum_ofFn,
+      Function.comp_apply, mul_comm]
+  · have hlen : (P.addLayer layer).edgeCount ≤ P.edgeCount + b * a :=
+      P.edgeCount_addLayer_le layer fun _ => by simp [layer]
+    change m + b + (P.addLayer layer).edgeCount ≤ m + P.edgeCount + b * (a + 1)
+    rw [Nat.mul_succ]
+    omega
 
 end AffineABP
 
@@ -547,28 +440,17 @@ private theorem synthesis_affineLabel
     (hin : inputs n ⊆ s) (hzero : (fun _ => (0 : MvPolynomial (Fin n) K)) ∈ s)
     (l : AffineLabel K n) :
     Synthesis (arithInterpretationWith K C) s {fun x => l.eval x} (3 * n + 2) := by
-  have hterm (i : Fin n) :
-      Synthesis (arithInterpretationWith K C) s
-        {fun x => C (l.coeff i) * x i} 2 := by
-    have hc : Synthesis (arithInterpretationWith K C) s {fun _ => C (l.coeff i)} 1 :=
-      Synthesis.arith_const (l.coeff i)
-    have hx : Synthesis (arithInterpretationWith K C) s {fun x => x i} 0 :=
-      Synthesis.of_mem (hin ⟨i, rfl⟩)
-    exact (hc.combine hx (Synthesis.arith_mul (Set.mem_insert _ _)
-      (Set.mem_insert_of_mem _ rfl))).mono Set.Subset.rfl Set.Subset.rfl (by omega)
   have hsum : Synthesis (arithInterpretationWith K C) s
       {fun x => ∑ i : Fin n, C (l.coeff i) * x i} (3 * n) := by
     simpa [Finset.sum_const, smul_eq_mul, mul_comm] using
       Synthesis.arith_sum Finset.univ (fun i x => C (l.coeff i) * x i) (fun _ => 2) hzero
-        fun i _ => hterm i
-  have hconst : Synthesis (arithInterpretationWith K C) s {fun _ => C l.const} 1 :=
-    Synthesis.arith_const l.const
-  have hfull := hconst.combine hsum
+        fun i _ => ((Synthesis.arith_const (l.coeff i)).combine (Synthesis.of_mem (hin ⟨i, rfl⟩))
+          (Synthesis.arith_mul (Set.mem_insert _ _) (Set.mem_insert_of_mem _ rfl))).mono
+          Set.Subset.rfl Set.Subset.rfl (by omega)
+  have hfull := (Synthesis.arith_const l.const).combine hsum
     (Synthesis.arith_add (Set.mem_insert _ _) (Set.mem_insert_of_mem _ rfl))
   refine hfull.mono Set.Subset.rfl ?_ (by omega)
-  intro g hg
-  rcases Set.mem_singleton_iff.mp hg with rfl
-  simp only [Set.mem_singleton_iff]
+  simp only [Set.singleton_subset_iff, Set.mem_singleton_iff]
   funext x
   simp [AffineLabel.eval, algebraMap_eq]
 
@@ -580,73 +462,53 @@ private theorem synthesis_affineABP_aux {m : ℕ} (P : AffineABP K n m) :
   induction P with
   | target =>
     simp only [LabelledBP.edgeCount, Nat.zero_mul]
-    refine Synthesis.of_subset ?_
-    rintro _ ⟨v, rfl⟩
-    exact Set.mem_union_right _ (Set.mem_insert_of_mem _ rfl)
+    exact Synthesis.of_subset fun _ ⟨_, h⟩ =>
+      h ▸ Set.mem_union_right _ (Set.mem_insert_of_mem _ rfl)
   | @node m P edges ih =>
     let S₀ : Set ((Fin n → MvPolynomial (Fin n) K) → MvPolynomial (Fin n) K) :=
       inputs n ∪ {fun _ => 0, fun _ => 1}
-    let prevSet : Set ((Fin n → MvPolynomial (Fin n) K) → MvPolynomial (Fin n) K) :=
-      Set.range fun v x => P.sums (AffineLabel.eval x) v
+    let prevSet := Set.range fun (v : Fin m) (x : Fin n → MvPolynomial (Fin n) K) =>
+      P.sums (AffineLabel.eval x) v
     have hstep : Synthesis (arithInterpretationWith K C) (S₀ ∪ prevSet)
         {fun x => (edges.map fun e => e.1.eval x * P.sums (AffineLabel.eval x) e.2).sum}
         (edges.length * (3 * n + 4)) := by
-      have hedge (e : AffineLabel K n × Fin m) :
-          Synthesis (arithInterpretationWith K C) (S₀ ∪ prevSet)
-            {fun x => e.1.eval x * P.sums (AffineLabel.eval x) e.2} (3 * n + 3) := by
-        have hl := synthesis_affineLabel (s := S₀ ∪ prevSet)
-          (Set.subset_union_left.trans Set.subset_union_left)
-          (Set.mem_union_left _ (Set.mem_union_right _ (Set.mem_insert _ _))) e.1
-        have hv : Synthesis (arithInterpretationWith K C) (S₀ ∪ prevSet)
-            {fun x => P.sums (AffineLabel.eval x) e.2} 0 :=
-          Synthesis.of_mem (Set.mem_union_right _ ⟨e.2, rfl⟩)
-        exact (hl.combine hv (Synthesis.arith_mul (Set.mem_insert _ _)
-          (Set.mem_insert_of_mem _ rfl))).mono Set.Subset.rfl Set.Subset.rfl (by omega)
-      have hfold := Synthesis.foldr (I := arithInterpretationWith K C)
-        (s := S₀ ∪ prevSet) (· + ·) 1
-        (fun f g => Synthesis.arith_add (Set.mem_insert _ _) (Set.mem_insert_of_mem _ rfl))
+      have hfold := Synthesis.foldr (I := arithInterpretationWith K C) (s := S₀ ∪ prevSet)
+        (cost := fun _ => 3 * n + 3) (· + ·) 1
+        (fun _ _ => Synthesis.arith_add (Set.mem_insert _ _) (Set.mem_insert_of_mem _ rfl))
         edges (Synthesis.of_mem (Set.mem_union_left _ (Set.mem_union_right _ (Set.mem_insert _ _))))
-        (fun e _ => hedge e)
-      refine hfold.mono Set.Subset.rfl ?_ ?_
-      · intro g hg
-        rcases Set.mem_singleton_iff.mp hg with rfl
-        simp only [Set.mem_singleton_iff]
-        funext x
-        clear hfold
-        induction edges with
-        | nil => rfl
-        | cons e es ih' => simp [List.foldr, ih']
-      · simp [List.map_const']
-    refine (ih.comp hstep).mono Set.Subset.rfl ?_ ?_
-    · rintro _ ⟨v, rfl⟩
-      induction v using Fin.lastCases with
-      | last =>
-        exact Set.mem_union_right _ (by simp [LabelledBP.sums_node_last])
-      | cast v =>
-        exact Set.mem_union_left _
-          ⟨v, funext fun x => (LabelledBP.sums_node_castSucc _ P edges v).symm⟩
-    · rw [LabelledBP.edgeCount, Nat.add_mul]
+        fun e _ => ((synthesis_affineLabel (s := S₀ ∪ prevSet)
+          (Set.subset_union_left.trans Set.subset_union_left)
+          (Set.mem_union_left _ (Set.mem_union_right _ (Set.mem_insert _ _))) e.1).combine
+          (Synthesis.of_mem (Set.mem_union_right _ ⟨e.2, rfl⟩))
+          (Synthesis.arith_mul (Set.mem_insert _ _) (Set.mem_insert_of_mem _ rfl))).mono
+          Set.Subset.rfl Set.Subset.rfl (by omega)
+      refine hfold.mono Set.Subset.rfl ?_ (by simp [List.map_const'])
+      simp only [Set.singleton_subset_iff, Set.mem_singleton_iff]
+      funext x
+      rw [List.sum_eq_foldr, List.foldr_map]
+    refine (ih.comp hstep).mono Set.Subset.rfl ?_ (by rw [LabelledBP.edgeCount, Nat.add_mul])
+    rintro _ ⟨v, rfl⟩
+    induction v using Fin.lastCases with
+    | last => exact Set.mem_union_right _ (by simp [LabelledBP.sums_node_last])
+    | cast v =>
+      exact Set.mem_union_left _
+        ⟨v, funext fun x => (LabelledBP.sums_node_castSucc _ P edges v).symm⟩
 
 /-- Every `AffineABP K n m` is simulated formally by an arithmetic circuit of size at most
 `P.edgeCount * (3 * n + 4) + 2`. -/
 theorem AffineABP.exists_circuit {m : ℕ} (P : AffineABP K n m) :
     ∃ c : Circuit (arithSignature K) n 1,
       c.polynomial 0 = P.polynomial ∧ c.size ≤ P.edgeCount * (3 * n + 4) + 2 := by
+  let cK : K → MvPolynomial (Fin n) K := C
   have hconsts : Synthesis (arithInterpretationWith K C) (inputs n)
       {fun _ => (0 : MvPolynomial (Fin n) K), fun _ => 1} 2 := by
-    let cK : K → MvPolynomial (Fin n) K := C
-    have h01 := (Synthesis.arith_const (K := K) (n := n) (constant := cK) (s := inputs n)
-      (0 : K)).union (Synthesis.arith_const (K := K) (n := n) (constant := cK) (s := inputs n)
-      (1 : K))
-    simpa [cK, Set.union_singleton, Set.pair_comm] using h01
-  have hsyn : Synthesis (arithInterpretationWith K C) (inputs n)
-      {fun x => P.sums (AffineLabel.eval x) P.source} (P.edgeCount * (3 * n + 4) + 2) :=
-    (hconsts.trans (synthesis_affineABP_aux P)).mono Set.Subset.rfl
-      (Set.singleton_subset_iff.mpr ⟨P.source, rfl⟩) (by omega)
-  obtain ⟨c, hc, hsize⟩ := hsyn.exists_circuit_polynomial
-  refine ⟨c, hc.trans ?_, hsize⟩
-  simp only [AffineABP.polynomial, LabelledBP.value]
-  exact congrArg (fun w => P.sums w P.source) (funext AffineLabel.eval_X)
+    simpa [cK, Set.union_singleton, Set.pair_comm] using
+      (Synthesis.arith_const (K := K) (n := n) (constant := cK) (s := inputs n) (0 : K)).union
+        (Synthesis.arith_const (K := K) (n := n) (constant := cK) (s := inputs n) (1 : K))
+  obtain ⟨c, hc, hsize⟩ := ((hconsts.trans (synthesis_affineABP_aux P)).mono
+    (b := P.edgeCount * (3 * n + 4) + 2) Set.Subset.rfl
+    (Set.singleton_subset_iff.mpr ⟨P.source, rfl⟩) (by omega)).exists_circuit_polynomial
+  exact ⟨c, hc.trans (congrArg (fun w => P.sums w P.source) (funext AffineLabel.eval_X)), hsize⟩
 
 /-- **ABP-to-circuit inclusion (`VBP ⊆ VP`)**: over every commutative semiring `K`, polynomial-size
 affine algebraic branching programs can be simulated by polynomial-size arithmetic circuits. -/
@@ -687,5 +549,19 @@ theorem valiant_strict_inclusions_of_witnesses (F : Type u) [Field F]
   ⟨Set.ssubset_iff_exists.mpr ⟨VF_subset_VBP, hPath⟩,
     Set.ssubset_iff_exists.mpr ⟨VBP_subset_VP, hTree⟩,
     VP_ssubset_VNP F⟩
+
+/-! ### Non-vacuity witness for `VF` -/
+
+/-- The input-reading family `n ↦ X 0` in `n + 1` variables lies in `VF K` (and hence also in
+`VBP K`, `VP K`, and `VNP K`). -/
+private example (K : Type u) [CommSemiring K] :
+    (⟨fun n => n + 1, fun n => X (0 : Fin (n + 1))⟩ : PolynomialFamily K) ∈ VF K := by
+  refine ⟨⟨by fun_prop, (show PolynomiallyBounded (fun _ : ℕ => 1) by fun_prop).mono_of_le
+      fun _ => by
+        simpa [MvPolynomial.X] using
+          MvPolynomial.totalDegree_monomial_le (Finsupp.single (0 : Fin (_ + 1)) 1) (1 : K)⟩,
+    fun _ => Formula.input 0,
+    by simpa [Formula.size_input] using (show PolynomiallyBounded (fun _ : ℕ => 0) by fun_prop),
+    fun _ => rfl⟩
 
 end Cslib.Circuits.Arithmetic.Hierarchy

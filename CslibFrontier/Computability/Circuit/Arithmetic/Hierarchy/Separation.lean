@@ -9,28 +9,30 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Hierarchy.BinaryTreeWitness
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+public import Mathlib.RingTheory.Nullstellensatz
 
 /-!
-# Degree-component border closure and conditional strict Valiant hierarchy
+# Degree-component border closure and conditional Valiant hierarchy step
 
-This module defines the Zariski degree-component border closure over `AlgebraicClosure F` for
-exact formula, affine ABP, and arithmetic circuit size models (`DegreeMonomial`, `coeffVector`,
-`zariskiClosure`, `DegreeBorderAtMost`), proves scalar-extension preservation and exact-to-border
-reductions (`polynomialBorderFormula_of_mem_VF`, `polynomialBorderABP_of_mem_VBP`,
-`polynomialBorderCircuit_of_mem_VP`), and combines the unconditional upper bounds
-(`pathContractionFamily_mem_VBP`, `completeBinaryTreesContractionFamily_mem_VP`,
-`valiant_hierarchy_with_VP_ssubset_VNP`) with the graph-family border lower-bound interface
-(`GraphBorderNecessity`) to derive the full strict Valiant hierarchy
-`VF F ⊂ VBP F ⊂ VP F ⊂ VNP F` (`valiant_hierarchy_strict_of_graphBorderNecessity`).
+This module defines the Zariski degree-component border closure over `AlgebraicClosure F` via
+Mathlib's `MvPolynomial.zeroLocus` and `MvPolynomial.vanishingIdeal` (`DegreeMonomial`,
+`coeffVector`, `degreeModelClosure`, `DegreeBorderAtMost`), proves scalar-extension preservation
+and exact-to-border reductions (`polynomialBorderFormula_of_mem_VF`,
+`polynomialBorderABP_of_mem_VBP`, `polynomialBorderCircuit_of_mem_VP`), and combines the
+unconditional upper bounds (`pathContractionFamily_mem_VBP`,
+`completeBinaryTreesContractionFamily_mem_VP`, `valiant_hierarchy_with_VP_ssubset_VNP`) with the
+border lower-bound interface (`GraphBorderNecessity`) as a conditional step toward the strict
+Valiant hierarchy `VF F ⊂ VBP F ⊂ VP F ⊂ VNP F`
+(`valiant_hierarchy_strict_of_graphBorderNecessity`).
 
 ## Relationship to Laurent-series border circuits
 
 `CslibFrontier.Computability.Circuit.Arithmetic.DegreeComponentBorder` defines a Laurent-series
 approximation predicate `ApproximatedWithinDegree` for arithmetic circuits. Here, matching
-[OpenAI2026ValiantHierarchy], `DegreeBorderAtMost` uses the Zariski closure (`zariskiClosure`) of
-attainable degree-`d` coefficient vectors over `AlgebraicClosure F`, which is stated uniformly for
-formulas, affine ABPs, and circuits and admits an exact separating-equation characterization
-(`not_degreeBorderAtMost_iff`).
+[OpenAI2026ValiantHierarchy], `DegreeBorderAtMost` uses the Zariski closure
+`MvPolynomial.zeroLocus _ (MvPolynomial.vanishingIdeal _ _)` of attainable degree-`d` coefficient
+vectors over `AlgebraicClosure F`, which is stated uniformly for formulas, affine ABPs, and
+circuits and admits an exact separating-equation characterization (`not_degreeBorderAtMost_iff`).
 
 ## Open boundary
 
@@ -41,20 +43,20 @@ The inclusions `VF K ⊆ VBP K ⊆ VP K ⊆ VNP K`, the field-level separation
 reductions are all **unconditional**. The strict lower bounds `VF F ⊂ VBP F` and `VBP F ⊂ VP F`
 in `valiant_hierarchy_strict_of_graphBorderNecessity` are **conditional** on
 `GraphBorderNecessity F` (discharging `GraphBorderNecessity F` from Euclidean spectral flats
-remains open).
+remains open under #18394 and #8623).
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.Hierarchy.DegreeMonomial`, `coeffVector`, `zariskiClosure`,
-  `degreeModelClosure`, `DegreeBorderAtMost`: Zariski degree-component border closure over
-  `AlgebraicClosure F`.
+* `Cslib.Circuits.Arithmetic.Hierarchy.DegreeMonomial`, `coeffVector`, `degreeModelClosure`,
+  `DegreeBorderAtMost`: Zariski degree-component border closure over `AlgebraicClosure F` via
+  `MvPolynomial.zeroLocus` and `MvPolynomial.vanishingIdeal`.
 * `Cslib.Circuits.Arithmetic.Hierarchy.HasFormulaSize`, `HasAffineABPSize`, `HasCircuitSize`:
   exact size-bounded model predicates for formulas, affine ABPs, and circuits.
 * `Cslib.Circuits.Arithmetic.Hierarchy.GraphFamily.PolynomialBorderFormula`,
   `PolynomialBorderABP`, `PolynomialBorderCircuit`: polynomial degree-component border complexity
   predicates for graph contraction families.
-* `Cslib.Circuits.Arithmetic.Hierarchy.GraphUpperBounds`, `GraphBorderNecessity`: the upper-bound
-  and border-necessity interfaces of the graph-family classification.
+* `Cslib.Circuits.Arithmetic.Hierarchy.GraphBorderNecessity`: the formula and affine-ABP
+  border-necessity interface of the graph-family classification.
 
 ## Main results
 
@@ -63,12 +65,12 @@ remains open).
 * `Cslib.Circuits.Arithmetic.Hierarchy.GraphFamily.polynomialBorderFormula_of_mem_VF`,
   `polynomialBorderABP_of_mem_VBP`, `polynomialBorderCircuit_of_mem_VP`: exact membership in
   `VF`, `VBP`, or `VP` implies polynomial degree-component border size.
-* `Cslib.Circuits.Arithmetic.Hierarchy.path_not_polynomialBorderFormula_of_graphBorderNecessity`,
-  `completeBinaryTrees_not_polynomialBorderABP_of_graphBorderNecessity`: conditional border lower
-  bounds for paths and complete binary trees.
+* `Cslib.Circuits.Arithmetic.Hierarchy.path_not_polynomialBorderFormula_of_necessity`,
+  `completeBinaryTrees_not_polynomialBorderABP_of_necessity`: conditional border lower bounds for
+  paths and complete binary trees.
 * `Cslib.Circuits.Arithmetic.Hierarchy.valiant_hierarchy_strict_of_graphBorderNecessity`:
-  conditional full strict Valiant hierarchy `VF F ⊂ VBP F ⊂ VP F ⊂ VNP F` together with the
-  corresponding border lower bounds for paths and complete binary trees.
+  conditional step toward `VF F ⊂ VBP F ⊂ VP F ⊂ VNP F` together with the corresponding border
+  lower bounds for paths and complete binary trees under `GraphBorderNecessity F` (#18394).
 
 ## References
 
@@ -98,26 +100,12 @@ abbrev DegreeMonomial (σ : Type*) (d : ℕ) :=
     (p : MvPolynomial σ K) : DegreeMonomial σ d → K :=
   fun m => p.coeff m.val
 
-/-- Zariski closure of a set `S` of points `ι → K`: all points annihilated by every multivariate
-polynomial over `K` that vanishes on `S`. -/
-@[expose] def zariskiClosure {ι K : Type*} [CommSemiring K] (S : Set (ι → K)) : Set (ι → K) :=
-  {x | ∀ q : MvPolynomial ι K, (∀ y ∈ S, MvPolynomial.eval y q = 0) → MvPolynomial.eval x q = 0}
-
-/-- Every set is contained in its Zariski closure. -/
-theorem subset_zariskiClosure {ι K : Type*} [CommSemiring K] (S : Set (ι → K)) :
-    S ⊆ zariskiClosure S :=
-  fun _ hx _ hq => hq _ hx
-
-/-- `zariskiClosure` is monotone with respect to set inclusion. -/
-theorem zariskiClosure_mono {ι K : Type*} [CommSemiring K] {S T : Set (ι → K)} (hST : S ⊆ T) :
-    zariskiClosure S ⊆ zariskiClosure T :=
-  fun _ hx q hq => hx q fun y hy => hq y (hST hy)
-
-/-- Zariski closure of the attainable degree-`d` coefficient vectors of a size-bounded model
+/-- Zariski closure (via `MvPolynomial.zeroLocus` and `MvPolynomial.vanishingIdeal`) of the
+attainable degree-`d` coefficient vectors of a size-bounded model
 `model : ℕ → MvPolynomial σ K → Prop` at size budget `s`. -/
-@[expose] noncomputable def degreeModelClosure {σ K : Type*} [CommSemiring K]
+@[expose] noncomputable def degreeModelClosure {σ K : Type*} [Field K]
     (model : ℕ → MvPolynomial σ K → Prop) (d s : ℕ) : Set (DegreeMonomial σ d → K) :=
-  zariskiClosure (coeffVector d '' {q | model s q})
+  MvPolynomial.zeroLocus K (MvPolynomial.vanishingIdeal K (coeffVector d '' {q | model s q}))
 
 /-- A polynomial `f` over `F` admits degree-`d` border complexity at most `s` in `model` if its
 scalar extension to `AlgebraicClosure F` has degree-`d` coefficient vector in
@@ -129,10 +117,10 @@ scalar extension to `AlgebraicClosure F` has degree-`d` coefficient vector in
     degreeModelClosure model d s
 
 /-- Exact realization implies membership in `degreeModelClosure` at the same budget. -/
-theorem mem_degreeModelClosure_of_exact {σ K : Type*} [CommSemiring K]
+theorem mem_degreeModelClosure_of_exact {σ K : Type*} [Field K]
     {model : ℕ → MvPolynomial σ K → Prop} {d s : ℕ} {q : MvPolynomial σ K} (h : model s q) :
     coeffVector d q ∈ degreeModelClosure model d s :=
-  subset_zariskiClosure _ ⟨q, h, rfl⟩
+  MvPolynomial.zeroLocus_vanishingIdeal_le _ ⟨q, h, rfl⟩
 
 /-- Exact realization after scalar extension to `AlgebraicClosure F` implies `DegreeBorderAtMost`
 at the same budget. -/
@@ -144,11 +132,12 @@ theorem degreeBorderAtMost_of_exact_map {σ : Type*} {F : Type u} [Field F]
 
 /-- A pointwise simulation between exact models induces inclusion of their degree-component
 closures. -/
-theorem degreeModelClosure_mono {σ K : Type*} [CommSemiring K]
+theorem degreeModelClosure_mono {σ K : Type*} [Field K]
     {model other : ℕ → MvPolynomial σ K → Prop} {d s t : ℕ}
     (h : ∀ q, model s q → other t q) :
     degreeModelClosure model d s ⊆ degreeModelClosure other d t :=
-  zariskiClosure_mono (Set.image_mono fun q hq => h q hq)
+  MvPolynomial.zeroLocus_anti_mono
+    (MvPolynomial.vanishingIdeal_anti_mono (Set.image_mono fun q hq => h q hq))
 
 /-- Monotonicity of `DegreeBorderAtMost` under model simulations. -/
 theorem DegreeBorderAtMost.mono {σ : Type*} {F : Type u} [Field F]
@@ -169,8 +158,12 @@ theorem not_degreeBorderAtMost_iff {σ : Type*} {F : Type u} [Field F]
         MvPolynomial.eval
           (coeffVector d (MvPolynomial.map (algebraMap F (AlgebraicClosure F)) f)) q ≠ 0 := by
   classical
-  simp only [DegreeBorderAtMost, degreeModelClosure, zariskiClosure, Set.mem_ofPred_eq,
-    Set.forall_mem_image, not_forall]
+  have haeval (x : DegreeMonomial σ d → AlgebraicClosure F)
+      (q : MvPolynomial (DegreeMonomial σ d) (AlgebraicClosure F)) :
+      MvPolynomial.aeval x q = MvPolynomial.eval x q := by
+    rw [MvPolynomial.aeval_def, Algebra.algebraMap_self, MvPolynomial.eval₂_id]
+  simp only [DegreeBorderAtMost, degreeModelClosure, MvPolynomial.mem_zeroLocus_iff,
+    MvPolynomial.mem_vanishingIdeal_iff, Set.forall_mem_image, haeval, not_forall]
   constructor
   · rintro ⟨q, hq, hx⟩
     exact ⟨q, fun g hg => hq hg, hx⟩
@@ -280,71 +273,59 @@ theorem polynomialBorderCircuit_of_mem_VP (h : contractionFamily F G ∈ VP F) :
 
 end GraphFamily
 
-/-! ### Graph-family classification interface and conditional strict Valiant hierarchy -/
+/-! ### Graph-family border necessity interface and conditional hierarchy step -/
 
-/-- The exact graph-family upper-bound interface of [OpenAI2026ValiantHierarchy]. -/
-structure GraphUpperBounds (F : Type u) [Field F] : Prop where
-  /-- Bounded-degree, bounded-component families of polynomial order lie in `VF`. -/
-  formula : ∀ G : GraphFamily, G.PolynomialOrder → G.BoundedDegree →
-    G.BoundedComponents → contractionFamily F G ∈ VF F
-  /-- Bounded-cutwidth families of polynomial order lie in `VBP`. -/
-  abp : ∀ G : GraphFamily, G.PolynomialOrder → G.BoundedCutwidth →
-    contractionFamily F G ∈ VBP F
-  /-- Bounded-degree, bounded-treewidth families of polynomial order lie in `VP`. -/
-  circuit : ∀ G : GraphFamily, G.PolynomialOrder → G.BoundedDegree →
-    G.BoundedTreewidth → contractionFamily F G ∈ VP F
-
-/-- The degree-component border necessity interface of [OpenAI2026ValiantHierarchy]: polynomial
-degree-component border size over `AlgebraicClosure F` forces bounded components/degree for
-formulas, bounded cutwidth for affine ABPs, and bounded treewidth/degree for circuits. -/
+/-- The formula and affine-ABP degree-component border necessity interface of
+[OpenAI2026ValiantHierarchy]: polynomial degree-component border size over `AlgebraicClosure F`
+forces bounded components for formulas and bounded cutwidth for affine ABPs. -/
 structure GraphBorderNecessity (F : Type u) [Field F] : Prop where
-  /-- Polynomial border formula size forces bounded components and bounded degree. -/
+  /-- Polynomial border formula size forces bounded connected components. -/
   formula : ∀ G : GraphFamily, G.PolynomialOrder → G.PolynomialBorderFormula F →
-    G.BoundedComponents ∧ G.BoundedDegree
+    G.BoundedComponents
   /-- Polynomial border affine ABP size forces bounded cutwidth. -/
   abp : ∀ G : GraphFamily, G.PolynomialOrder → G.PolynomialBorderABP F → G.BoundedCutwidth
-  /-- Polynomial border circuit size forces bounded treewidth and bounded degree. -/
-  circuit : ∀ G : GraphFamily, G.PolynomialOrder → G.PolynomialBorderCircuit F →
-    G.BoundedTreewidth ∧ G.BoundedDegree
 
-/-- Conditional on `GraphBorderNecessity F`, the path contraction family has no polynomial-size
-degree-component border formula over `F`. -/
-theorem path_not_polynomialBorderFormula_of_graphBorderNecessity (F : Type u) [Field F]
-    (hNec : GraphBorderNecessity F) :
+/-- Conditional on the formula border-necessity hypothesis, the path contraction family has no
+polynomial-size degree-component border formula over `F`. -/
+theorem path_not_polynomialBorderFormula_of_necessity (F : Type u) [Field F]
+    (hForm : ∀ G : GraphFamily, G.PolynomialOrder → G.PolynomialBorderFormula F →
+      G.BoundedComponents) :
     ¬ GraphFamily.PolynomialBorderFormula IncidenceGraph.path F := fun h =>
   IncidenceGraph.path_component_unbounded
-    (hNec.formula IncidenceGraph.path IncidenceGraph.path_polynomialOrder h).1
+    (hForm IncidenceGraph.path IncidenceGraph.path_polynomialOrder h)
 
-/-- Conditional on `GraphBorderNecessity F`, the complete binary tree contraction family has no
-polynomial-size degree-component border affine ABP over `F`. -/
-theorem completeBinaryTrees_not_polynomialBorderABP_of_graphBorderNecessity (F : Type u) [Field F]
-    (hNec : GraphBorderNecessity F) :
+/-- Conditional on the affine-ABP border-necessity hypothesis, the complete binary tree contraction
+family has no polynomial-size degree-component border affine ABP over `F`. -/
+theorem completeBinaryTrees_not_polynomialBorderABP_of_necessity (F : Type u) [Field F]
+    (hABP : ∀ G : GraphFamily, G.PolynomialOrder → G.PolynomialBorderABP F → G.BoundedCutwidth) :
     ¬ completeBinaryTrees.PolynomialBorderABP F := fun h =>
   completeBinaryTrees_not_boundedCutwidth
-    (hNec.abp completeBinaryTrees completeBinaryTrees_polynomialOrder h)
+    (hABP completeBinaryTrees completeBinaryTrees_polynomialOrder h)
 
-/-- Conditional on `GraphBorderNecessity F`, the path contraction family lies outside `VF F`. -/
-theorem pathContractionFamily_not_mem_VF_of_graphBorderNecessity (F : Type u) [Field F]
-    (hNec : GraphBorderNecessity F) :
+/-- Conditional on the formula border-necessity hypothesis, the path contraction family lies
+outside `VF F`. -/
+theorem pathContractionFamily_not_mem_VF_of_necessity (F : Type u) [Field F]
+    (hForm : ∀ G : GraphFamily, G.PolynomialOrder → G.PolynomialBorderFormula F →
+      G.BoundedComponents) :
     contractionFamily F IncidenceGraph.path ∉ VF F := fun h =>
-  path_not_polynomialBorderFormula_of_graphBorderNecessity F hNec
+  path_not_polynomialBorderFormula_of_necessity F hForm
     (GraphFamily.polynomialBorderFormula_of_mem_VF IncidenceGraph.path F h)
 
-/-- Conditional on `GraphBorderNecessity F`, the complete binary tree contraction family lies
-outside `VBP F`. -/
-theorem completeBinaryTreesContractionFamily_not_mem_VBP_of_graphBorderNecessity (F : Type u)
-    [Field F] (hNec : GraphBorderNecessity F) :
+/-- Conditional on the affine-ABP border-necessity hypothesis, the complete binary tree contraction
+family lies outside `VBP F`. -/
+theorem completeBinaryTreesContractionFamily_not_mem_VBP_of_necessity (F : Type u) [Field F]
+    (hABP : ∀ G : GraphFamily, G.PolynomialOrder → G.PolynomialBorderABP F → G.BoundedCutwidth) :
     contractionFamily F completeBinaryTrees ∉ VBP F := fun h =>
-  completeBinaryTrees_not_polynomialBorderABP_of_graphBorderNecessity F hNec
+  completeBinaryTrees_not_polynomialBorderABP_of_necessity F hABP
     (GraphFamily.polynomialBorderABP_of_mem_VBP completeBinaryTrees F h)
 
-/-- **Conditional strict Valiant arithmetic hierarchy**: assuming `GraphBorderNecessity F`,
-over any field `F` the full strict chain `VF F ⊂ VBP F ⊂ VP F ⊂ VNP F` holds, witnessed by
-`IncidenceGraph.path` (in `VBP F \ VF F`, unconditionally in `VBP F`) and `completeBinaryTrees`
-(in `VP F \ VBP F`, unconditionally in `VP F`), together with
+/-- Conditional step toward the strict Valiant arithmetic hierarchy of [OpenAI2026ValiantHierarchy]
+under #18394: assuming `GraphBorderNecessity F`, over any field `F` the strict chain
+`VF F ⊂ VBP F ⊂ VP F ⊂ VNP F` holds, witnessed by `IncidenceGraph.path` (unconditionally in
+`VBP F`) and `completeBinaryTrees` (unconditionally in `VP F`), together with
 `Cslib.Circuits.Arithmetic.VP_ssubset_VNP`, and the two lower bounds strengthen to
 degree-component border lower bounds over `AlgebraicClosure F`. Discharging `GraphBorderNecessity F`
-from Euclidean spectral flats remains open. -/
+from Euclidean spectral flats remains open under #18394 and #8623. -/
 theorem valiant_hierarchy_strict_of_graphBorderNecessity (F : Type u) [Field F]
     (hNec : GraphBorderNecessity F) :
     (VF F ⊂ VBP F ∧ VBP F ⊂ VP F ∧ VP F ⊂ VNP F) ∧
@@ -353,11 +334,11 @@ theorem valiant_hierarchy_strict_of_graphBorderNecessity (F : Type u) [Field F]
   ⟨valiant_strict_inclusions_of_witnesses F
       ⟨contractionFamily F IncidenceGraph.path,
         pathContractionFamily_mem_VBP F,
-        pathContractionFamily_not_mem_VF_of_graphBorderNecessity F hNec⟩
+        pathContractionFamily_not_mem_VF_of_necessity F hNec.formula⟩
       ⟨contractionFamily F completeBinaryTrees,
         completeBinaryTreesContractionFamily_mem_VP F,
-        completeBinaryTreesContractionFamily_not_mem_VBP_of_graphBorderNecessity F hNec⟩,
-    path_not_polynomialBorderFormula_of_graphBorderNecessity F hNec,
-    completeBinaryTrees_not_polynomialBorderABP_of_graphBorderNecessity F hNec⟩
+        completeBinaryTreesContractionFamily_not_mem_VBP_of_necessity F hNec.abp⟩,
+    path_not_polynomialBorderFormula_of_necessity F hNec.formula,
+    completeBinaryTrees_not_polynomialBorderABP_of_necessity F hNec.abp⟩
 
 end Cslib.Circuits.Arithmetic.Hierarchy

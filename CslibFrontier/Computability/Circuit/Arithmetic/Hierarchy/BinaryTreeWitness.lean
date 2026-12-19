@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Hierarchy.GraphContractions
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Tactic.Tauto
 
@@ -170,8 +171,15 @@ theorem parent_lt : ∀ h (v : V h), v ≠ root h → level h (parent h v) < lev
 /-- The parent of the child endpoint of an edge is its parent endpoint. -/
 @[simp, scoped grind =] theorem parent_right : ∀ h (e : E h), parent h (right h e) = left h e
   | 0, e => nomatch e
-  | h + 1, .inl c => by classical simp [right, left, child, parent]; rfl
-  | h + 1, .inr (c, e) => by classical simp [right, left, child, parent, parent_right h e]; rfl
+  | h + 1, .inl c => by
+      classical
+      change (if root h = root h then none else child c (parent h (root h))) = none
+      simp
+  | h + 1, .inr (c, e) => by
+      classical
+      change (if right h e = root h then root (h + 1) else child c (parent h (right h e))) =
+        child c (left h e)
+      rw [ite_eq_right (right_ne_root h e), parent_right h e]
 
 /-- No edge in the complete binary tree is a self-loop. -/
 theorem left_ne_right (h : ℕ) (e : E h) : left h e ≠ right h e := by
@@ -265,41 +273,15 @@ theorem degree_le_three (h : ℕ) (v : (graph h).V) : (graph h).degree v ≤ 3 :
       exact Subtype.ext (right_injective h (re.trans rf.symm))
   simpa [IncidenceGraph.degree] using Fintype.card_le_of_injective code injective
 
-/-- Rooted tree decomposition of `BinaryTree.graph h` with bags `{v, parent h v}`. -/
-@[expose] noncomputable def treeDecomposition (h : ℕ) : (graph h).TreeDecomposition where
-  Bag := V h
-  root := root h
-  parent := parent h
-  level := level h
-  parent_root := parent_root h
-  parent_lt := parent_lt h
-  bag v := open Classical in {v, parent h v}
-  vertex_cover v := by
-    classical
-    exact ⟨v, Finset.mem_insert_self v _⟩
-  edge_cover e := by
-    classical
-    refine ⟨right h e, ?_, Finset.mem_insert_self _ _⟩
-    exact Finset.mem_insert_of_mem (Finset.mem_singleton.mpr (parent_right h e).symm)
-  running v := by
-    classical
-    refine ⟨v, Finset.mem_insert_self v _, fun i hi => ?_⟩
-    rcases Finset.mem_insert.mp hi with rfl | hmem
-    · refine ⟨0, rfl, fun j hj => ?_⟩
-      obtain rfl := Nat.eq_zero_of_le_zero hj
-      exact hi
-    · have eqn : v = parent h i := Finset.mem_singleton.mp hmem
-      refine ⟨1, eqn.symm, fun j hj => ?_⟩
-      rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl
-      · exact hi
-      · exact Finset.mem_insert.mpr (.inl eqn)
-
-/-- Every complete binary tree has treewidth at most `1`. -/
+/-- Every complete binary tree has treewidth at most `1`, via
+`SimpleGraph.parentGraph_isTree_of_rank` and `SimpleGraph.IsTree.treewidth_le_one`. -/
 theorem treewidth_one (h : ℕ) : (graph h).TreewidthAtMost 1 := by
-  classical
-  refine ⟨treeDecomposition h, fun v => ?_⟩
-  change (insert v {parent h v} : Finset (V h)).card ≤ 1 + 1
-  exact (Finset.card_insert_le _ _).trans (by simp)
+  have hsub : (graph h).toSimpleGraph ≤ SimpleGraph.parentGraph (parent h) := by
+    rintro u v ⟨e, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+    · exact SimpleGraph.parentGraph_adj.mpr ⟨left_ne_right h e, Or.inr (parent_right h e)⟩
+    · exact SimpleGraph.parentGraph_adj.mpr ⟨(left_ne_right h e).symm, Or.inl (parent_right h e)⟩
+  exact (SimpleGraph.treewidth_mono hsub).trans
+    (SimpleGraph.parentGraph_isTree_of_rank (parent_root h) (parent_lt h)).treewidth_le_one
 
 /-- Indexing complete binary trees by logarithmic height `⌊log₂ n⌋` gives polynomial order. -/
 theorem log_order_polynomial :
@@ -318,16 +300,13 @@ theorem log_order_polynomial :
 
 /-! ### Unbounded cutwidth of complete binary trees -/
 
-/-- Embed a height-`h` vertex into one of the four grandchild subtrees of height `h + 2`. -/
-@[expose] def grandChild {h : ℕ} (d : Bool × Bool) (v : V h) : V (h + 2) :=
+private def grandChild {h : ℕ} (d : Bool × Bool) (v : V h) : V (h + 2) :=
   child d.1 (child d.2 v)
 
-/-- Embed a height-`h` edge into one of the four grandchild subtrees of height `h + 2`. -/
-@[expose] def grandEdge {h : ℕ} (d : Bool × Bool) (e : E h) : E (h + 2) :=
+private def grandEdge {h : ℕ} (d : Bool × Bool) (e : E h) : E (h + 2) :=
   childEdge d.1 (childEdge d.2 e)
 
-/-- `grandChild d` is injective. -/
-theorem grandChild_injective {h : ℕ} (d : Bool × Bool) :
+private theorem grandChild_injective {h : ℕ} (d : Bool × Bool) :
     Function.Injective (grandChild (h := h) d) := by
   intro u v eqn
   exact (child_inj (child_inj eqn).2).2
@@ -336,24 +315,12 @@ private theorem childEdge_inj {h : ℕ} {a b : Bool} {e f : E h}
     (eqn : childEdge a e = childEdge b f) : a = b ∧ e = f :=
   Prod.mk.inj (Sum.inr.inj eqn)
 
-/-- `grandEdge d` is injective. -/
-theorem grandEdge_injective {h : ℕ} (d : Bool × Bool) :
+private theorem grandEdge_injective {h : ℕ} (d : Bool × Bool) :
     Function.Injective (grandEdge (h := h) d) := by
   intro e f eqn
   exact (childEdge_inj (childEdge_inj eqn).2).2
 
-/-- Parent endpoint of a grandchild edge. -/
-@[simp, scoped grind =] theorem left_grandEdge {h : ℕ} (d : Bool × Bool) (e : E h) :
-    left (h + 2) (grandEdge d e) = grandChild d (left h e) :=
-  rfl
-
-/-- Child endpoint of a grandchild edge. -/
-@[simp, scoped grind =] theorem right_grandEdge {h : ℕ} (d : Bool × Bool) (e : E h) :
-    right (h + 2) (grandEdge d e) = grandChild d (right h e) :=
-  rfl
-
-/-- Distinct grandchild subtrees have disjoint edge sets. -/
-theorem grandEdge_not_mem_range {h : ℕ} {a c : Bool × Bool} (diff : a ≠ c) (e : E h) :
+private theorem grandEdge_not_mem_range {h : ℕ} {a c : Bool × Bool} (diff : a ≠ c) (e : E h) :
     grandEdge a e ∉ Set.range (grandEdge (h := h) c) := by
   rintro ⟨x, hx⟩
   have outer := childEdge_inj hx
@@ -374,9 +341,7 @@ private theorem agree_root (h : ℕ) : ∀ (color : V h → Prop),
     · exact (ih (fun z => color (child c z)) (fun e => same (childEdge c e)) v).trans
         (same (rootEdge c)).symm
 
-/-- Opposite colors in two grandchildren other than `c` force a bichromatic edge outside the
-internal edge set of grandchild `c`. -/
-theorem crossing_outside {h : ℕ} (color : V (h + 2) → Prop)
+private theorem crossing_outside {h : ℕ} (color : V (h + 2) → Prop)
     {a b c : Bool × Bool} (ac : a ≠ c) (bc : b ≠ c) {u v : V h}
     (hu : color (grandChild a u)) (hv : ¬ color (grandChild b v)) :
     ∃ e : E (h + 2), ¬ (color (left (h + 2) e) ↔ color (right (h + 2) e)) ∧
@@ -521,9 +486,7 @@ theorem log_cutwidth_unbounded (bound start : ℕ) :
 
 /-! ### Bottom-up message passing and `VP` upper bound -/
 
-/-- Assemble a height-`(h + 1)` edge coloring from the two root-edge colors and two subtree
-colorings. -/
-@[expose] def glueColor {h q : ℕ} (i j : Fin q) (l r : E h → Fin q) : E (h + 1) → Fin q
+private def glueColor {h q : ℕ} (i j : Fin q) (l r : E h → Fin q) : E (h + 1) → Fin q
   | .inl false => i
   | .inl true => j
   | .inr (false, e) => l e
@@ -555,8 +518,7 @@ private theorem prod_vertex_split {h : ℕ} {A : Type*} [CommMonoid A] (f : V (h
   rw [Fintype.prod_option, Fintype.prod_prod_type, Fintype.prod_bool]
   ac_rfl
 
-/-- Local incidence ports at a vertex `v`, including an extra incoming parent port at the root. -/
-abbrev Port (h : ℕ) (v : V h) :=
+private abbrev Port (h : ℕ) (v : V h) :=
   (graph h).Incident v ⊕ PLift (v = root h)
 
 private def portAssignment {h q : ℕ} (z : E h → Fin q) (a : Fin q) (v : V h) : Port h v → Fin q :=
@@ -692,67 +654,38 @@ theorem synthesis (K : Type u) [CommSemiring K] {n : ℕ} :
   induction t with
   | leaf label =>
     simp only [Nat.pow_zero, Nat.sub_self, Nat.zero_mul]
-    refine Synthesis.of_subset ?_
-    rintro _ ⟨a, rfl⟩
-    exact Set.mem_union_left _ ⟨label a, rfl⟩
+    exact Synthesis.of_subset fun _ ⟨a, ha⟩ => ha ▸ Set.mem_union_left _ ⟨label a, rfl⟩
   | @fork h label l r ihl ihr =>
-    let S₀ : Set ((Fin n → MvPolynomial (Fin n) K) → MvPolynomial (Fin n) K) :=
-      inputs n ∪ {fun _ => 0}
-    let LSet : Set ((Fin n → MvPolynomial (Fin n) K) → MvPolynomial (Fin n) K) :=
-      Set.range fun i x => l.evalOn x i
-    let RSet : Set ((Fin n → MvPolynomial (Fin n) K) → MvPolynomial (Fin n) K) :=
-      Set.range fun j x => r.evalOn x j
-    have hchildren : Synthesis (arithInterpretationWith K C) S₀ (LSet ∪ RSet)
-        ((2 ^ h - 1) * (q * (q * (3 * q + 1))) + (2 ^ h - 1) * (q * (q * (3 * q + 1)))) :=
-      ihl.union ihr
-    have hstep : Synthesis (arithInterpretationWith K C) (S₀ ∪ (LSet ∪ RSet))
+    let S := (inputs n ∪ {fun _ => (0 : MvPolynomial (Fin n) K)}) ∪
+      ((Set.range fun i x => l.evalOn x i) ∪ (Set.range fun j x => r.evalOn x j))
+    have hzero : (fun _ => (0 : MvPolynomial (Fin n) K)) ∈ S :=
+      Set.mem_union_left _ (Set.mem_union_right _ rfl)
+    have hstep : Synthesis (arithInterpretationWith K C) S
         (Set.range fun a x =>
           ∑ i : Fin q, ∑ j : Fin q, x (label a i j) * l.evalOn x i * r.evalOn x j)
         (q * (q * (3 * q + 1))) := by
-      have hfam := Synthesis.family (I := arithInterpretationWith K C)
-        (s := S₀ ∪ (LSet ∪ RSet))
-        (f := fun a x =>
-          ∑ i : Fin q, ∑ j : Fin q, x (label a i j) * l.evalOn x i * r.evalOn x j)
-        (cost := fun _ => q * (3 * q + 1)) fun a => by
-        have hzero : (fun _ => (0 : MvPolynomial (Fin n) K)) ∈ S₀ ∪ (LSet ∪ RSet) :=
-          Set.mem_union_left _ (Set.mem_union_right _ rfl)
-        have houter := Synthesis.arith_sum (K := K) (constant := C) (s := S₀ ∪ (LSet ∪ RSet))
-          (Finset.univ : Finset (Fin q))
-          (fun i x => ∑ j : Fin q, x (label a i j) * l.evalOn x i * r.evalOn x j)
-          (fun _ => 3 * q) hzero fun i _ => by
-          have hinner := Synthesis.arith_sum (K := K) (constant := C) (s := S₀ ∪ (LSet ∪ RSet))
-            (Finset.univ : Finset (Fin q))
-            (fun j x => x (label a i j) * l.evalOn x i * r.evalOn x j)
-            (fun _ => 2) hzero fun j _ => by
-            have hvar : (fun x : Fin n → MvPolynomial (Fin n) K => x (label a i j)) ∈
-                S₀ ∪ (LSet ∪ RSet) :=
-              Set.mem_union_left _ (Set.mem_union_left _ ⟨label a i j, rfl⟩)
-            have hl : (fun x : Fin n → MvPolynomial (Fin n) K => l.evalOn x i) ∈
-                S₀ ∪ (LSet ∪ RSet) :=
-              Set.mem_union_right _ (Set.mem_union_left _ ⟨i, rfl⟩)
-            have hr : (fun x : Fin n → MvPolynomial (Fin n) K => r.evalOn x j) ∈
-                S₀ ∪ (LSet ∪ RSet) :=
-              Set.mem_union_right _ (Set.mem_union_right _ ⟨j, rfl⟩)
-            have hmul1 : Synthesis (arithInterpretationWith K C) (S₀ ∪ (LSet ∪ RSet))
-                {fun x => x (label a i j) * l.evalOn x i} 1 :=
-              Synthesis.arith_mul hvar hl
-            exact (hmul1.combine (Synthesis.of_mem hr)
-              (Synthesis.arith_mul (Set.mem_insert _ _)
-                (Set.mem_insert_of_mem _ rfl))).mono Set.Subset.rfl Set.Subset.rfl (by omega)
-          simpa [Finset.sum_const, smul_eq_mul, mul_comm] using hinner
-        simpa [Finset.sum_const, smul_eq_mul] using houter
-      simpa [Finset.sum_const, smul_eq_mul] using hfam
-    refine (hchildren.trans hstep).mono Set.Subset.rfl Set.Subset.rfl ?_
-    have hpow : 1 ≤ 2 ^ h := Nat.one_le_two_pow
-    have hrel : (2 ^ h - 1) + (2 ^ h - 1) + 1 = 2 ^ (h + 1) - 1 := by
-      rw [pow_succ]
-      omega
-    exact le_of_eq <| calc
-      (2 ^ h - 1) * (q * (q * (3 * q + 1))) + (2 ^ h - 1) * (q * (q * (3 * q + 1))) +
-          q * (q * (3 * q + 1))
-        = ((2 ^ h - 1) + (2 ^ h - 1) + 1) * (q * (q * (3 * q + 1))) := by
-            simp only [Nat.add_mul, Nat.one_mul]
-      _ = (2 ^ (h + 1) - 1) * (q * (q * (3 * q + 1))) := by rw [hrel]
+      simpa [Finset.sum_const, smul_eq_mul] using
+        Synthesis.family (I := arithInterpretationWith K C) (s := S)
+          (f := fun a x =>
+            ∑ i : Fin q, ∑ j : Fin q, x (label a i j) * l.evalOn x i * r.evalOn x j)
+          (cost := fun _ => q * (3 * q + 1)) fun a => by
+          simpa [Finset.sum_const, smul_eq_mul] using
+            Synthesis.arith_sum (K := K) (constant := C) (s := S) Finset.univ
+              (fun i x => ∑ j : Fin q, x (label a i j) * l.evalOn x i * r.evalOn x j)
+              (fun _ => 3 * q) hzero fun i _ => by
+              simpa [Finset.sum_const, smul_eq_mul, mul_comm] using
+                Synthesis.arith_sum (K := K) (constant := C) (s := S) Finset.univ
+                  (fun j x => x (label a i j) * l.evalOn x i * r.evalOn x j)
+                  (fun _ => 2) hzero fun j _ =>
+                  ((Synthesis.arith_mul (K := K) (constant := C) (s := S)
+                      (Set.mem_union_left _ (Set.mem_union_left _ ⟨label a i j, rfl⟩))
+                      (Set.mem_union_right _ (Set.mem_union_left _ ⟨i, rfl⟩))).combine
+                    (Synthesis.of_mem (Set.mem_union_right _ (Set.mem_union_right _ ⟨j, rfl⟩)))
+                    (Synthesis.arith_mul (Set.mem_insert _ _)
+                      (Set.mem_insert_of_mem _ rfl))).mono Set.Subset.rfl Set.Subset.rfl (by omega)
+    refine ((ihl.union ihr).trans hstep).mono Set.Subset.rfl Set.Subset.rfl ?_
+    rw [← Nat.add_mul, ← Nat.add_one_mul]
+    exact Nat.mul_le_mul_right _ (by have := @Nat.one_le_two_pow h; rw [pow_succ]; omega)
 
 end MessageTree
 
