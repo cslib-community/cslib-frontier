@@ -5183,6 +5183,7 @@ public import CslibFrontier.Computability.Languages.LSystem.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.HeadRange
+public import CslibFrontier.Computability.WordRAM.Trace.ExactArithmetic
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HMAC.Reduction
 public import CslibFrontier.Computability.Complexity.FineGrained.ContextRectangleTriangles
