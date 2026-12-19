@@ -42,8 +42,8 @@ reductions.
 * `Cslib.Crypto.ModuleLWE.seededSampleLaw_map_fst`: the public seed marginal is unchanged.
 * `Cslib.Crypto.ModuleLWE.seededSampleLaw_pure`: deterministic seed, secret, and error collapse to
   a point mass at `ModuleLWE.sample`.
-* `Cslib.Crypto.ModuleLWE.seededSampleLaw_zero_expand_pure_error`: under the zero expander and a
-  deterministic error, the target is independent of the secret law.
+* `Cslib.Crypto.ModuleLWE.seededSampleLaw_zero_expand`: under the zero expander, the secret
+  marginalizes out and the seeded sample is the independent product of the seed and error laws.
 * `Cslib.Crypto.ModuleLWE.seededSampleLaw_uniform_error`: uniform error yields the ideal product
   distribution for any seed law, expander, and secret law.
 * `Cslib.Crypto.ModuleLWE.seededSampleLaw_uniform_id_eq_sampleLaw`: identity expansion of a uniform
@@ -103,21 +103,22 @@ theorem seededSampleLaw_pure (seed : Seed)
       PMF.pure (seed, sample (expand seed) secret error) := by
   simp [seededSampleLaw, pmf_norm]
 
-/-- Under the zero expander and a deterministic error vector, the secret marginalizes out and the
-seeded sample pairs each seed with that fixed error vector. -/
-@[simp, scoped grind =]
-theorem seededSampleLaw_zero_expand_pure_error (seedLaw : PMF Seed)
+/-- Under the zero expander, the secret marginalizes out and the seeded sample is the
+independent product of `seedLaw` and `errorLaw`. -/
+@[scoped grind =]
+theorem seededSampleLaw_zero_expand (seedLaw : PMF Seed)
     (secretLaw : PMF (Fin d → Fin n → ZMod q))
-    (error : Fin m → Fin n → ZMod q) :
-    seededSampleLaw seedLaw (fun _ => 0) secretLaw (PMF.pure error) =
-      seedLaw.map (·, error) := by
+    (errorLaw : PMF (Fin m → Fin n → ZMod q)) :
+    seededSampleLaw seedLaw (fun _ => 0) secretLaw errorLaw =
+      (do
+        let seed ← seedLaw
+        let error ← errorLaw
+        return (seed, error)) := by
   have h0 (secret : Fin d → Fin n → ZMod q) :
       moduleSISMap (0 : Matrix (Fin m) (Fin d) (Fin n → ZMod q)) secret = 0 := by
     funext i
     simp [moduleSISMap]
   simp only [seededSampleLaw, sample, h0, zero_add, pmf_norm, PMF.bind_const]
-  rw [← PMF.bind_pure_comp]
-  rfl
 
 /-- Uniform error makes the target uniform and independent of the retained public seed, regardless
 of the deterministic expander or the secret distribution. -/
