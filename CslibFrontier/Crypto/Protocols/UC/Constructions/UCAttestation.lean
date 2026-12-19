@@ -7,19 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Computational
+public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.QuoteGame
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Attestation
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 public import Mathlib.Data.FinEnum
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -48,12 +46,13 @@ directly exposing `keys.sk` (matching `sigProtocol`), while `fatt` sets
 `hostCorrupt = true`. Word ports
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Ports.lean`), the strict
 oracle-PPT cut forger `attestCutForger`
-(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`), and
-computational UC closeness `attest_close` under `Computational.ProtocolCap`
-(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`) lower
-`ucAttestForger` to a certified reduction; profile-restricted `UC.Computational.EmulatesOn`
-(requiring a `PPTCertificate` for `attestSim`) and Byzantine corruption exposing `keys.sk` remain
-tracked in #5293 and #8377.
+(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`), the
+concrete certified-forger advantage bound `advantage_piAttest_le_quoteForge`, and computational UC
+closeness `attest_close` under `Computational.ProtocolCap`
+(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`) complete the
+computational UC realization; profile-restricted `UC.Computational.EmulatesOn` (requiring a
+`PPTCertificate` for `attestSim`) and Byzantine corruption exposing `keys.sk` remain tracked in
+#5293 and #8377.
 
 ## Main definitions
 
@@ -61,21 +60,20 @@ tracked in #5293 and #8377.
   `piAttest`: network/resource ports, scheduling machine, private hardware-key resource, and real
   two-party UC hardware-attestation protocol.
 * `attestSim`: black-box UC simulator for the dummy adversary against `fatt`.
-* `attestResDefault`, `AttestForgeState`, `attestForgeMachine`, `ucAttestForger`: quote forger
-  extracted from an environment and adversary for honest-host (`0 ∉ C`) UC security.
+* `attestResDefault`, `AttestForgeState`, `attestForgeMachine`: quote-forger resource machine used
+  for honest-host (`0 ∉ C`) UC security.
 * `attestHonestEnv`: honest UC completeness environment.
-* `StorageOp`, `storageOracle`, `RollbackAdversary`, `rollbackGame`, `rollbackAdversary`:
-  sealed-storage rollback game and explicit 4-step oracle-PPT attacker.
+* `StorageOp`, `storageOracle`, `RollbackAdversary`, `encRollbackOutput`, `rollbackGame`,
+  `rollbackAdversary`: sealed-storage rollback game and explicit 4-step oracle-PPT attacker.
 
 ## Main results
 
 * `eval_exec_piAttest_of_mem`: corrupted-host (`0 ∈ C`) exact `0`-error UC equivalence between
   `piAttest S H` and `fatt` with `compSim (attestSim S H) A`, for every adversary `A` and
   environment `Z`.
-* `advantage_piAttest_le_quoteForge`: honest-host (`0 ∉ C`) concrete UC distinguishing advantage
-  bound reducing `piAttest S H` vs `fatt` to `quoteForgeGame S H (ucAttestForger ...)`.
-* `advantage_piAttest_le_eufCma_collision`: honest-host (`0 ∉ C`) concrete UC distinguishing
-  advantage bound directly in terms of `S.eufCmaGame` and `collisionGame H`.
+* `closeTo_exec_piAttest_of_notMem`: honest-host (`0 ∉ C`) per-input `CloseTo` coupling between
+  `piAttest S H` and `fatt` with `compSim (attestSim S H) A`, bounded by the probability that
+  `attestForgeMachine` latches a fresh verifying quote under `attestQuoteOracle`.
 * `eval_exec_piAttest_honest_complete`, `eval_exec_fatt_honest_complete`: honest-execution
   completeness `1` in both real and ideal worlds.
 * `isOraclePPT_rollbackAdversary`, `eval_rollbackGame_noCounter`, `not_rollbackSecure_noCounter`,
@@ -204,7 +202,7 @@ noncomputable def attestSim (S : WordSignatureScheme) (H : List Bool → List Bo
           return (.inr .ack, keys)
         | _ => return (.inr .ack, keys) }
 
-/-! ### Extracted quote forger `ucAttestForger` -/
+/-! ### Quote-forger resource machine `attestForgeMachine` -/
 
 /-- Default reply of `attestResSpec` after a quote forgery has been latched. -/
 def attestResDefault : (q : AttestResQ) → attestResSpec q
@@ -240,19 +238,6 @@ def attestForgeMachine (S : WordSignatureScheme) (H : List Bool → List Bool �
         let ok := attestVerify S H hk pk stmt quote
         pure (ok, if ok && !f.quoted.contains stmt then { f with latch := some (stmt, quote) }
           else f)
-
-/-- Quote forger extracted from a corruption set `C`, an environment `Z` for the dummy adversary,
-and an auxiliary-input sampler `draw`. -/
-def ucAttestForger (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
-    (C : Finset (Fin 2))
-    (Z : Environment 2 AttestInput AttestOutput (RoutedNetQ 2 AttestInput AttestNetQ)
-      (RoutedNetR AttestOutput AttestNetR))
-    (draw : Computational.Sampler) : QuoteForger := fun κ pub => do
-  let (pk, hk) := decAttestPubKey.decode pub
-  let z ← ProbOracleComp.sample (draw κ)
-  let out ← (attestForgeMachine S H pk hk).runFrom
-    ((routeCorrupt C (attestHybrid.toMachine κ C)).link (Z κ z)) ({} : AttestForgeState)
-  return out.2.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, [])
 
 /-! ### Joint resource coupling for `piAttest` vs `fatt` -/
 
@@ -616,73 +601,51 @@ private theorem closeTo_runWith_real_ideal (S : WordSignatureScheme)
     P (attestJInv_init S H keys false) (by decide)
   exact (hclose.map Prod.fst).mono (attestLatch_le_forgeWins S H keys P)
 
-/-- **Honest-host (`0 ∉ C`) concrete UC advantage bound (to `quoteForgeGame`):** for every
-adversary `A`, environment `Z`, auxiliary-input sampler `draw`, and corruption set `C` with
-`0 ∉ C`, the distinguishing advantage between `piAttest S H` and `fatt` with
-`compSim (attestSim S H) A` is at most the success probability of `ucAttestForger` in
-`quoteForgeGame S H`. -/
-theorem advantage_piAttest_le_quoteForge (S : WordSignatureScheme)
+/-- **Honest-host (`0 ∉ C`) concrete UC closeness coupling:** for every adversary `A`,
+environment `Z`, corruption set `C` with `0 ∉ C`, security parameter `κ`, and auxiliary input `z`,
+the real and ideal executions `exec (piAttest S H) A C Z κ z` and
+`exec fatt.toProtocol (compSim (attestSim S H) A) C Z κ z` are `CloseTo`-bounded by the probability
+that running `attestForgeMachine` against `absorbAdversary C A Z κ z` under `attestQuoteOracle`
+latches a fresh verifying quote. -/
+theorem closeTo_exec_piAttest_of_notMem (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
-    (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR)
-    (draw : Computational.Sampler) (κ : ℕ) :
-    Game.advantage (Computational.sampled (exec (piAttest S H) A C Z) draw κ)
-        (Computational.sampled (exec fatt.toProtocol (compSim (attestSim S H) A) C Z) draw κ) ≤
-      Game.succProbability (quoteForgeGame S H
-        (ucAttestForger S H C (absorbAdversary C A Z) draw) κ).eval := by
-  have hgame : (quoteForgeGame S H
-        (ucAttestForger S H C (absorbAdversary C A Z) draw) κ).eval =
-      (draw κ).eval.bind fun z => (attestKeyGen S κ).eval.bind fun keys =>
+    (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    CloseTo (exec (piAttest S H) A C Z κ z).eval
+      (exec fatt.toProtocol (compSim (attestSim S H) A) C Z κ z).eval
+      (((attestKeyGen S κ).eval.bind fun keys =>
+        (ProbOracleComp.runWith (fun q l => (attestQuoteOracle S H keys.hk keys.sk q l).eval)
+          ((attestForgeMachine S H keys.pk keys.hk).runFrom
+            ((routeCorrupt C (attestHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
+            ({} : AttestForgeState)) []).map fun ((_, forge), log) =>
+          let cand := forge.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, [])
+          !log.any (fun raw => decQuoteStatement.decode raw == cand.1) &&
+            attestVerify S H keys.hk keys.pk cand.1 cand.2) true) := by
+  have hforge (keys : AttestKeys) :
+      ((ProbOracleComp.runWith (fun q l => (attestQuoteOracle S H keys.hk keys.sk q l).eval)
+          ((attestForgeMachine S H keys.pk keys.hk).runFrom
+            ((routeCorrupt C (attestHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
+            ({} : AttestForgeState)) []).map fun ((_, forge), log) =>
+          let cand := forge.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, [])
+          !log.any (fun raw => decQuoteStatement.decode raw == cand.1) &&
+            attestVerify S H keys.hk keys.pk cand.1 cand.2) =
         (ProbOracleComp.runWith (attestFrozenStep S H keys)
           ((routeCorrupt C (attestHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
           (attestJointInit false)).map fun y =>
             attestForgeWins S H keys y.2.toAttestForgeState := by
-    rw [quoteForgeGame]
-    pmf_swap with keys
-    rw [runAttestQuoteOracle, ProbComp.eval_bind, ProbOracleComp.eval_run_interpret_eq_runWith,
-      ucAttestForger, decAttestPubKey.decode_enc]
-    simp only [ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure, runWith_runFrom_attestForgeMachine, pmf_norm, List.any_map,
-      Function.comp_def, decQuoteStatement.decode_enc]
-    refine congrArg _ (funext fun _ => ?_)
-    rw [← PMF.bind_pure_comp]
-    refine congrArg (PMF.bind _) (funext fun _ => ?_)
-    simp only [Function.comp_def, attestForgeWins, List.contains_eq_any_beq]
+    rw [runWith_runFrom_attestForgeMachine, PMF.map_comp]
+    refine congrArg (PMF.map · _) (funext fun y => ?_)
+    simp only [Function.comp_def, attestForgeWins, List.any_map, decQuoteStatement.decode_enc,
+      List.contains_eq_any_beq]
     congr 4
     funext _
     exact Bool.eq_iff_iff.mpr (beq_iff_eq.trans (eq_comm.trans beq_iff_eq.symm))
-  refine ENNReal.coe_le_coe.mp ?_
-  rw [Game.coe_succProbability_ennreal, hgame, ← Game.closeTo_iff_coe_advantage_le]
-  simp only [Computational.sampled, piAttest, HybridFunctionality.exec_close, exec_compSim,
-    eval_exec_fatt_attestSim, eval_run_attestLedger, eval_run_attestResource S H κ false,
-    decide_eq_false h0, PMF.bind_apply]
-  exact CloseTo.bind_right_tsum _ fun _ _ => CloseTo.bind_right_tsum _ fun _ hk =>
-    closeTo_runWith_real_ideal S H hk _
-
-/-- **Honest-host (`0 ∉ C`) concrete UC advantage bound (to `EUF-CMA` + `CRHF`):** chains
-`advantage_piAttest_le_quoteForge` with `succProbability_quoteForgeGame_le` to bound the UC
-distinguishing advantage directly by `S.eufCmaGame` and `collisionGame H`. -/
-theorem advantage_piAttest_le_eufCma_collision (S : WordSignatureScheme)
-    (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
-    (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
-    (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR)
-    (draw : Computational.Sampler) {bound : ℕ → ℕ → ℕ} (κ : ℕ)
-    (hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen κ)).support,
-      ∀ msg sig, sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support →
-        sig.length ≤ bound κ msg.length) :
-    Game.advantage (Computational.sampled (exec (piAttest S H) A C Z) draw κ)
-        (Computational.sampled (exec fatt.toProtocol (compSim (attestSim S H) A) C Z) draw κ) ≤
-      Game.succProbability (ProbComp.eval
-        (S.eufCmaGame (quoteSigForger H bound
-          (ucAttestForger S H C (absorbAdversary C A Z) draw)) κ)) +
-      Game.succProbability (ProbComp.eval
-        (collisionGame H (fun _ _ => true)
-          (quoteCollisionFinder S H (ucAttestForger S H C (absorbAdversary C A Z) draw)) κ)) :=
-  (advantage_piAttest_le_quoteForge S H A h0 Z draw κ).trans
-    (succProbability_quoteForgeGame_le S H
-      (ucAttestForger S H C (absorbAdversary C A Z) draw) κ hbound)
+  simp only [piAttest, HybridFunctionality.exec_close, exec_compSim, eval_exec_fatt_attestSim,
+    eval_run_attestLedger, eval_run_attestResource S H κ false, decide_eq_false h0,
+    PMF.bind_apply]
+  exact CloseTo.bind_right_tsum _ fun keys hk =>
+    (hforge keys).symm ▸ closeTo_runWith_real_ideal S H hk _
 
 /-! ### Honest-execution completeness (`piAttest` and `fatt`) -/
 
@@ -786,6 +749,9 @@ def storageOracle (checkEpoch : Bool) (req : StorageOp × List Bool) :
 /-- Adaptive sealed-storage rollback adversary outputting a candidate `(eid, blob)`. -/
 abbrev RollbackAdversary :=
   ℕ → List Bool → FunctionOracleComp StorageOp (List Bool × SealedBlob)
+
+/-- Encoding of the rollback adversary output `(eid, blob)`. -/
+abbrev encRollbackOutput : (List Bool × SealedBlob) ↪ List Bool := encProd encBits encSealedBlob
 
 /-- Sealed-storage state-rollback experiment (`checkEpoch = true` for `fatt`, `false` for
 `fattNoCounter`): wins iff `unsealState eid blob` accepts a payload strictly different from the

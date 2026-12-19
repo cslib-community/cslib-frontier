@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.Ports
-public import CslibFrontier.Crypto.Protocols.UC.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -20,30 +21,26 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Strict Oracle-PPT Cut Forger for Hardware Attestation (`attestCutForger`)
 
-For a signature scheme `S` and keyed hash function `H`, `advantage_piAttest_le_quoteForge` bounds
-the honest-host (`0 ∉ C`) distinguishing advantage between `piAttest S H` and `fatt` by the success
-probability of `ucAttestForger` in `quoteForgeGame S H`. Because `ucAttestForger` forwards every
-oracle reply unread without a word-level reply cap, it carries no strict polynomial-time bound in
-this library's word model, whereas `QuoteUnforgeable` quantifies over uniform strict oracle-PPT
-forgers (`IsOraclePPT encQuoteForgery`).
-
-This module builds the word-level cut forger `attestCutForger` mirroring `sigCutForger` in
+For a signature scheme `S` and keyed hash function `H`, `closeTo_exec_piAttest_of_notMem` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` bounds honest-host (`0 ∉ C`)
+executions of `piAttest S H` and `fatt` by running `attestForgeMachine` against the quote-signing
+oracle. Because `QuoteUnforgeable` quantifies over uniform strict oracle-PPT forgers
+(`IsOraclePPT encQuoteForgery`), this module builds the word-level cut forger `attestCutForger`
+mirroring `sigCutForger` in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ForgerCertificate.lean`: it places
 `attestHybrid` over `attestForgeResource S H` (which holds `(pk, hk)` in its state), runs the
 lowered environment `Z` against the corruption-routed machine reading at most `cap e` bits per
-reply and `cut e` bits per external quote-oracle reply, and proves the uniform strict oracle-PPT
-certificate `isOraclePPT_attestCutForger` via
+reply and `cut e` bits per external quote-oracle reply (via `WordInterface.unitBits`), and proves
+the uniform strict oracle-PPT certificate `isOraclePPT_attestCutForger` via
 `IsOraclePPTOn.run_interpret_preprocess_open_of_budget` with a query-budget invariant bounding
 enclave program lengths and monotonic storage epochs.
 
-The exact game comparison `eval_quoteForgeGame_attestCutForger` under `Computational.ProtocolCap`
-and the asymptotic computational UC closeness theorem `attest_close` live in
+The concrete certified-forger advantage bound `advantage_piAttest_le_quoteForge` under
+`RepliesFitOn` and the asymptotic computational UC closeness theorem `attest_close` live in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.Attestation.attestQuoteOracleInterface`: word interface of the
-  measured-attestation quote-signing oracle.
 * `Cslib.Crypto.Protocols.UC.Attestation.attestForgeResource`: forger resource keeping `(pk, hk)`
   in its state.
 * `Cslib.Crypto.Protocols.UC.Attestation.attestForgeFamily`: scheduling machine `attestHybrid`
@@ -55,6 +52,8 @@ and the asymptotic computational UC closeness theorem `attest_close` live in
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.Attestation.attestForgeCodec_enc`: explicit framed tuple layout of
+  `attestForgeCodec.enc`.
 * `Cslib.Crypto.Protocols.UC.Attestation.isOraclePPT_attestCutForger`: uniform strict oracle-PPT
   certificate for `attestCutForger` whenever `H` is polynomial-time computable, `Z` is strict PPT
   at `attestPartyPort` / `attestRealNetPort`, `draw` is strict PPT, and `cut` / `cap` are
@@ -71,27 +70,9 @@ public section
 namespace Cslib.Crypto.Protocols.UC.Attestation
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
-open Cslib.ForMathlib.List (upsertAssoc)
+open Cslib.ForMathlib.List (upsertAssoc mem_upsertAssoc_cases)
 
 /-! ### Forger machine family and state codec -/
-
-/-- Word interface of the quote-signing oracle: single channel passing encoded statements and
-returning raw quote signature bitstrings. -/
-abbrev attestQuoteOracleInterface : WordInterface (fun _ : Unit × List Bool => List Bool) where
-  Channel := Unit
-  channel _ := ()
-  request q := q.2
-  decodeQuery _ w := ((), w)
-  decodeQuery_request _ := rfl
-  reply _ := encBits
-  decodeReply _ w := w
-  decodeReply_reply _ _ := rfl
-  replyNormalize _ w := w
-  reply_decodeReply _ _ := rfl
-  computable_replyNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
-  requestNormalize _ w := w
-  request_decodeQuery _ _ := ⟨rfl, rfl⟩
-  computable_requestNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
 
 /-- Forger resource wrapping `attestForgeMachine S H pk hk` with `(pk, hk)` stored in its state so
 one machine serves every challenge public key. -/
@@ -141,6 +122,19 @@ private def decAttestForgeFullTuple : Decoder encAttestForgeFullTuple :=
 def attestForgeCodec :
     WordCodec (AttestSlots × ((List Bool × List Bool) × AttestForgeState)) :=
   WordCodec.ofDecoder decAttestForgeFullTuple
+
+/-- `attestForgeCodec.enc` agrees with the framed slots, public-key, and forger-bookkeeping tuple
+encoding on every state. -/
+theorem attestForgeCodec_enc (slots : AttestSlots) (pub : List Bool × List Bool)
+    (forge : AttestForgeState) :
+    attestForgeCodec.enc (slots, (pub, forge)) =
+      encProd encAttestSlots
+        (encProd encAttestPubKey
+          (encProd (encList encQuoteStatement)
+            (encSilentOption (encProd encQuoteStatement encBits))))
+        (slots, (pub, (forge.quoted, forge.latch))) := by
+  simp only [attestForgeCodec, WordCodec.ofDecoder, decAttestForgeFullTuple, encProd_apply,
+    encAttestForgeState_apply, encAttestForgeStateFields]
 
 private abbrev attestExec :
     WordInterface (execSpec 2 AttestInput AttestOutput (RoutedNetQ 2 AttestInput AttestNetQ)
@@ -201,14 +195,14 @@ private def attestRoutedForgeWord (S : WordSignatureScheme)
   match channel with
   | .inl _ =>
     let q := attestPartyPort.queryDecoder.decode w
-    if q.1 ∈ C then pure (attestPartyPort.reply none, encAttestForgeFull s)
+    if decide (q.1 ∈ C) then pure (attestPartyPort.reply none, encAttestForgeFull s)
     else
       let r := attestForgeOnInput q.1 q.2 s
       pure (attestPartyPort.reply r.1, encAttestForgeFull r.2)
   | .inr _ =>
     match attestRealNetPort.queryDecoder.decode w with
     | .inl q =>
-      if q.1 ∈ C then
+      if decide (q.1 ∈ C) then
         let r := attestForgeOnInput q.1 q.2 s
         pure (attestRealNetPort.reply (.inl r.1), encAttestForgeFull r.2)
       else pure (attestRealNetPort.reply (.inl none), encAttestForgeFull s)
@@ -223,9 +217,9 @@ private theorem lowerWith_attestForge_party (S : WordSignatureScheme)
     (i : Fin 2) (x : AttestInput) (s : AttestForgeFull) :
     (fun r : Option AttestOutput × (AttestSlots × ((List Bool × List Bool) × AttestForgeState)) =>
         (attestPartyPort.reply r.1, attestForgeCodec.enc r.2)) <$>
-      ProbOracleComp.lowerWith attestQuoteOracleInterface limit
+      ProbOracleComp.lowerWith WordInterface.unitBits limit
         (((routeCorrupt C (attestForgeFamily S H κ C)).handle (.inl (i, x))).run s.toTuple) =
-      if i ∈ C then pure (attestPartyPort.reply none, encAttestForgeFull s)
+      if decide (i ∈ C) then pure (attestPartyPort.reply none, encAttestForgeFull s)
       else pure (attestPartyPort.reply (attestForgeOnInput i x s).1,
         encAttestForgeFull (attestForgeOnInput i x s).2) := by
   obtain ⟨p, ⟨pk, hk⟩, f⟩ := s
@@ -233,7 +227,7 @@ private theorem lowerWith_attestForge_party (S : WordSignatureScheme)
     uc_norm [AttestForgeFull.toTuple, routeCorrupt, attestForgeFamily, Machine.comp,
       HybridFunctionality.toMachine, attestHybrid, attestForgeResource, attestForgeMachine,
       StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, attestForgeOnInput,
-      hi, ↓reduceIte]
+      hi, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
 
 private theorem lowerWith_attestForge_net (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (κ : ℕ) (C : Finset (Fin 2)) (limit : ℕ)
@@ -241,7 +235,7 @@ private theorem lowerWith_attestForge_net (S : WordSignatureScheme)
     (fun r : RoutedNetR AttestOutput AttestNetR ×
           (AttestSlots × ((List Bool × List Bool) × AttestForgeState)) =>
         (attestRealNetPort.reply r.1, attestForgeCodec.enc r.2)) <$>
-      ProbOracleComp.lowerWith attestQuoteOracleInterface limit
+      ProbOracleComp.lowerWith WordInterface.unitBits limit
         (((routeCorrupt C (attestForgeFamily S H κ C)).handle (.inr (.inr nq))).run s.toTuple) =
       (fun r => (attestRealNetPort.reply (.inr r.1), encAttestForgeFull r.2)) <$>
         attestForgeNetWord S H limit s nq := by
@@ -259,7 +253,7 @@ private theorem lowerWith_attestForge_net (S : WordSignatureScheme)
     · rcases latch with _ | l <;>
         uc_norm [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
           ProbOracleComp.simulate_query, ProbOracleComp.simulate_map, WordInterface.lowerQuery,
-          attestQuoteOracleInterface, Equiv.prodAssoc_apply, attestForgeNeedsSign,
+          WordInterface.unitBits, Equiv.prodAssoc_apply, attestForgeNeedsSign,
           attestForgeAfterSign, Option.getD_some, Bool.false_eq_true, ↓reduceIte]
   · rcases pv with _ | ⟨stmt, quote⟩
     · uc_norm [ProbOracleComp.simulate_pure, attestForgeTickVerify]
@@ -273,10 +267,10 @@ private theorem lowerWith_attestForge_corruptParty (S : WordSignatureScheme)
     (fun r : RoutedNetR AttestOutput AttestNetR ×
           (AttestSlots × ((List Bool × List Bool) × AttestForgeState)) =>
         (attestRealNetPort.reply r.1, attestForgeCodec.enc r.2)) <$>
-      ProbOracleComp.lowerWith attestQuoteOracleInterface limit
+      ProbOracleComp.lowerWith WordInterface.unitBits limit
         (((routeCorrupt C (attestForgeFamily S H κ C)).handle (.inr (.inl (i, x)))).run
           s.toTuple) =
-      if i ∈ C then
+      if decide (i ∈ C) then
         let r := attestForgeOnInput i x s
         pure (attestRealNetPort.reply (.inl r.1), encAttestForgeFull r.2)
       else
@@ -286,13 +280,13 @@ private theorem lowerWith_attestForge_corruptParty (S : WordSignatureScheme)
     uc_norm [AttestForgeFull.toTuple, routeCorrupt, routeNet, attestForgeFamily, Machine.comp,
       HybridFunctionality.toMachine, attestHybrid, attestForgeResource, attestForgeMachine,
       StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, attestForgeOnInput,
-      hi, ↓reduceIte]
+      hi, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
 
 private theorem wordHandle_attestForgeRouted (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (p : PPTParam 2)
     (request : (Unit ⊕ Unit) × List Bool) (state : List Bool) :
     wordHandle (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-        attestQuoteOracleInterface attestExec (fun _ _ => attestForgeCodec) p request state =
+        WordInterface.unitBits attestExec (fun _ _ => attestForgeCodec) p request state =
       attestRoutedForgeWord S H p.corrupted p.replyBound request.1 request.2
         (decAttestForgeFull.decode state) := by
   obtain ⟨⟨⟩ | ⟨⟩, w⟩ := request
@@ -302,7 +296,7 @@ private theorem wordHandle_attestForgeRouted (S : WordSignatureScheme)
         .inr (attestRealNetPort.queryDecoder.decode w) := rfl
     change (fun result => (attestExec.reply (attestExec.decodeQuery (.inr ()) w) result.1,
         attestForgeCodec.enc result.2)) <$>
-      ProbOracleComp.lowerWith attestQuoteOracleInterface p.replyBound
+      ProbOracleComp.lowerWith WordInterface.unitBits p.replyBound
         (((routeCorrupt p.corrupted (attestForgeFamily S H p.secParam p.corrupted)).handle
           (attestExec.decodeQuery (.inr ()) w)).run (attestForgeCodec.decode state)) = _
     dsimp only [attestRoutedForgeWord]
@@ -387,41 +381,14 @@ private theorem isOraclePPTOn_attestRoutedForgeWord (S : WordSignatureScheme)
         (decAttestForgeFull.decode x.state))
     (by realize_ppt) fun chan => ?_
   rcases chan with ⟨⟩ | ⟨⟩
-  · refine (by realize_ppt [attestPartyPort, WordPort.party] :
-      IsOraclePPTOn encAttestForgeCall (encProd encBits encBits) fun x =>
-        let q := attestPartyPort.queryDecoder.decode x.payload
-        if decide (q.1 ∈ C) then
-          pure (attestPartyPort.reply none, encAttestForgeFull (decAttestForgeFull.decode x.state))
-        else
-          let r := attestForgeOnInput q.1 q.2 (decAttestForgeFull.decode x.state)
-          pure (attestPartyPort.reply r.1, encAttestForgeFull r.2)).of_eq fun x => by
-      simp [attestRoutedForgeWord]
-  · have hleft : IsOraclePPTOn (Operation := Unit)
-        (encProd encAttestForgeCall attestPartyPort.query) (encProd encBits encBits)
-        (fun z : AttestForgeCall × (Fin 2 × AttestInput) =>
-          if z.2.1 ∈ C then
-            let r := attestForgeOnInput z.2.1 z.2.2 (decAttestForgeFull.decode z.1.state)
-            pure (attestRealNetPort.reply (.inl r.1), encAttestForgeFull r.2)
-          else
-            pure (attestRealNetPort.reply (.inl none),
-              encAttestForgeFull (decAttestForgeFull.decode z.1.state))) := by
-      refine (by realize_ppt [attestRealNetPort, WordPort.sum] :
-        IsOraclePPTOn (Operation := Unit) (encProd encAttestForgeCall attestPartyPort.query)
-          (encProd encBits encBits)
-          fun z : AttestForgeCall × (Fin 2 × AttestInput) =>
-            if decide (z.2.1 ∈ C) then
-              let r := attestForgeOnInput z.2.1 z.2.2 (decAttestForgeFull.decode z.1.state)
-              pure (attestRealNetPort.reply (.inl r.1), encAttestForgeFull r.2)
-            else
-              pure (attestRealNetPort.reply (.inl none),
-                encAttestForgeFull (decAttestForgeFull.decode z.1.state))).of_eq fun z => by
-        simp
-    refine ((IsOraclePPTOn.of_sum_snd (Op := Unit) (ea := encAttestForgeCall)
+  · dsimp only [attestRoutedForgeWord]
+    realize_ppt [attestPartyPort, WordPort.party]
+  · refine ((IsOraclePPTOn.of_sum_snd (Op := Unit) (ea := encAttestForgeCall)
       (eb := attestPartyPort.query) (ec := attestNetPort.query) (ed := encProd encBits encBits)
       (f := fun z : AttestForgeCall × ((Fin 2 × AttestInput) ⊕ AttestNetQ) =>
         match z.2 with
         | .inl q =>
-          if q.1 ∈ C then
+          if decide (q.1 ∈ C) then
             let r := attestForgeOnInput q.1 q.2 (decAttestForgeFull.decode z.1.state)
             pure (attestRealNetPort.reply (.inl r.1), encAttestForgeFull r.2)
           else
@@ -430,7 +397,7 @@ private theorem isOraclePPTOn_attestRoutedForgeWord (S : WordSignatureScheme)
         | .inr nq =>
           (fun r => (attestRealNetPort.reply (.inr r.1), encAttestForgeFull r.2)) <$>
             attestForgeNetWord S H z.1.param.replyBound (decAttestForgeFull.decode z.1.state) nq)
-      hleft hnet).preprocess
+      (by realize_ppt [attestRealNetPort, WordPort.sum]) hnet).preprocess
       (prepare := fun x : AttestForgeCall =>
         (x, attestRealNetPort.queryDecoder.decode x.payload))
       (by realize_ppt [attestRealNetPort, WordPort.sum])).of_eq fun x => by
@@ -438,10 +405,6 @@ private theorem isOraclePPTOn_attestRoutedForgeWord (S : WordSignatureScheme)
         cases attestRealNetPort.queryDecoder.decode x.payload <;> rfl
 
 /-! ### Query-budget invariant and state-word growth bounds -/
-
-private theorem length_encNat_le_succ (n : ℕ) : (encNat n).length ≤ n + 1 :=
-  length_encNat_le_of_lt_two_pow (Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right (by omega)
-    (Nat.lt_succ_self n)))
 
 private theorem length_encList_upsertAssoc_le {α β : Type} [DecidableEq α]
     (enc : (α × β) ↪ List Bool) (k : α) (v : β) (xs : List (α × β)) :
@@ -455,39 +418,6 @@ private theorem length_encList_upsertAssoc_le {α β : Type} [DecidableEq α]
     split_ifs
     · enc_len
     · enc_len at ih ⊢
-
-private theorem mem_upsertAssoc_cases {α β : Type} [DecidableEq α]
-    {k : α} {v : β} {xs : List (α × β)} {e : α × β} (h : e ∈ upsertAssoc k v xs) :
-    e = (k, v) ∨ e ∈ xs := by
-  induction xs with
-  | nil =>
-    simp only [upsertAssoc, List.mem_singleton] at h
-    exact Or.inl h
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    simp only [upsertAssoc] at h
-    split_ifs at h
-    · rcases List.mem_cons.mp h with rfl | ht
-      · exact Or.inl rfl
-      · exact Or.inr (List.mem_cons_of_mem _ ht)
-    · rcases List.mem_cons.mp h with rfl | ht
-      · exact Or.inr (List.mem_cons_self ..)
-      · exact (ih ht).imp_right (List.mem_cons_of_mem _)
-
-private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
-    {xs : List (α × β)} {k : α} {v : β} (h : xs.lookup k = some v) : (k, v) ∈ xs := by
-  induction xs with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    simp only [List.lookup_cons] at h
-    cases hk : (k == k')
-    · simp only [hk] at h
-      exact List.mem_cons_of_mem _ (ih h)
-    · simp only [hk, Option.some.injEq] at h
-      obtain rfl := beq_iff_eq.mp hk
-      subst h
-      exact List.mem_cons_self ..
 
 private theorem length_encAttestForgeFull (s : AttestForgeFull) :
     (encAttestForgeFull s).length =
@@ -595,7 +525,7 @@ private theorem attestForgeOnHost_attest_preserves {M k : ℕ} {eid inp out : Li
     simpa only [AttestSlots.onHost, hget] using
       ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
   | some r =>
-    have hrp : r.prog.length ≤ M := (hinv.enclaves _ (mem_of_lookup_eq_some hget)).2.1
+    have hrp : r.prog.length ≤ M := (hinv.enclaves _ (List.mem_of_lookup_eq_some hget)).2.1
     simp only [AttestSlots.onHost, hget]
     split_ifs
     · refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, fun stmt hst => ?_,
@@ -622,10 +552,10 @@ private theorem attestForgeOnHost_seal_preserves {M k : ℕ} {eid payload : List
     simpa only [AttestSlots.onHost, hget] using
       ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
   | some r =>
-    obtain ⟨_, hrp, hre⟩ := hinv.enclaves _ (mem_of_lookup_eq_some hget)
+    obtain ⟨_, hrp, hre⟩ := hinv.enclaves _ (List.mem_of_lookup_eq_some hget)
     dsimp only at hrp hre
-    have hepoch : (encNat (r.epoch + 1)).length ≤ M + 1 :=
-      (length_encNat_le_succ (r.epoch + 1)).trans (by omega)
+    have hepoch : (encNat (r.epoch + 1)).length ≤ M :=
+      (length_encNat_le_self (r.epoch + 1)).trans (by omega)
     simp only [AttestSlots.onHost, hget]
     refine ⟨⟨fun e he => ?_, hinv.pendingAttest, hinv.pendingVerify⟩, ?_⟩
     · rcases mem_upsertAssoc_cases he with rfl | hold
@@ -654,12 +584,7 @@ private theorem attestForgeOnHost_preserves {M k : ℕ} {x : AttestInput} {s : A
   | attest eid inp out => exact attestForgeOnHost_attest_preserves hq hinv
   | sealState eid payload => exact attestForgeOnHost_seal_preserves hk hq hinv
   | unsealState eid blob =>
-    have hsnd : (s.slots.onHost true (.unsealState eid blob)).2 = s.slots := by
-      simp only [AttestSlots.onHost]
-      cases s.slots.getEnclave eid
-      · rfl
-      · dsimp only; split_ifs <;> rfl
-    rw [hsnd]
+    rw [AttestSlots.onHost_unsealState_snd]
     exact ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
   | pollQuote | verify _ _ | pollVerify =>
     exact ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
@@ -724,27 +649,16 @@ private theorem attestForgeNetWord_preserves (S : WordSignatureScheme)
       exact ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
   | tickVerify =>
     supp_cases hres [attestForgeNetWord]
-    cases hpv : s.slots.pendingVerify with
-    | none =>
-      simpa only [attestForgeTickVerify, hpv] using
+    rcases hpv : s.slots.pendingVerify with _ | ⟨stmt, quote⟩
+    · simpa only [attestForgeTickVerify, hpv] using
         ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
-    | some req =>
-      obtain ⟨stmt, quote⟩ := req
-      obtain ⟨hst, hq⟩ := hinv.pendingVerify stmt quote hpv
+    · obtain ⟨hst, hq⟩ := hinv.pendingVerify stmt quote hpv
       simp only [attestForgeTickVerify, hpv]
-      split_ifs
-      · refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hinv.pendingAttest,
-            (fun _ _ h => by cases h)⟩, ?_⟩
-        rw [length_encAttestForgeFull, length_encAttestForgeFull]
-        enc_len
-      · refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hinv.pendingAttest,
-            (fun _ _ h => by cases h)⟩, ?_⟩
-        rw [length_encAttestForgeFull, length_encAttestForgeFull]
-        enc_len
-      · refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hinv.pendingAttest,
-            (fun _ _ h => by cases h)⟩, ?_⟩
-        rw [length_encAttestForgeFull, length_encAttestForgeFull]
-        enc_len
+      split_ifs <;>
+        refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hinv.pendingAttest,
+          (fun _ _ h => by cases h)⟩, by
+            rw [length_encAttestForgeFull, length_encAttestForgeFull]
+            enc_len⟩
 
 private theorem length_attestIOPort_le_party (q : Fin 2 × AttestInput) :
     (attestIOPort.query q.2).length ≤ (attestPartyPort.query q).length := by
@@ -759,8 +673,6 @@ private theorem length_attestIOPort_le_realNet (q : Fin 2 × AttestInput) :
   change (attestIOPort.query q.2).length ≤ (false :: attestPartyPort.query q).length
   simp only [List.length_cons]
   omega
-
-end
 
 /-! ### The cut forger and its strict oracle-PPT certificate -/
 
@@ -780,7 +692,7 @@ at most `cut ⟨κ, 0, z⟩` bits per external quote-oracle reply), and outputs 
           forge.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, [])) <$>
       (ProbOracleComp.sample (draw κ) >>= fun z =>
         (wordRunFrom (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-          attestQuoteOracleInterface attestPartyPort attestRealNetPort
+          WordInterface.unitBits attestPartyPort attestRealNetPort
           (fun _ _ => attestForgeCodec) Z
           (fun e => ⟨e.secParam, cut e, C⟩) (fun e => ⟨e.secParam, cap e, e.aux⟩) ⟨κ, 0, z⟩
           (attestForgeCodec.enc ({}, (decAttestPubKey.decode pub, {}))) :
@@ -806,29 +718,27 @@ private theorem attestRoutedForgeWord_preserves (S : WordSignatureScheme)
     (hres : res ∈ OracleComp.support (attestRoutedForgeWord S H C limit req.1 req.2 s)) :
     (∃ s' : AttestForgeFull, res.2 = encAttestForgeFull s' ∧ AttestForgeInv M (k + 1) s') ∧
       res.2.length ≤ (encAttestForgeFull s).length + (128 * M + 4 * limit + 128) := by
+  dsimp only [attestRoutedForgeWord] at hres
   rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-  · dsimp only [attestRoutedForgeWord] at hres
-    split_ifs at hres with hmem
+  · split_ifs at hres with hmem
     · supp_cases hres
       exact ⟨⟨s, rfl, attestForgeInv_mono hinv (Nat.le_succ k)⟩, Nat.le_add_right _ _⟩
     · supp_cases hres
-      have hio := (length_attestIOPort_le_party _).trans hparty
-      obtain ⟨hinv', hgro⟩ := attestForgeOnInput_preserves hk hio hinv
+      obtain ⟨hinv', hgro⟩ :=
+        attestForgeOnInput_preserves hk ((length_attestIOPort_le_party _).trans hparty) hinv
       exact ⟨⟨_, rfl, hinv'⟩, hgro.trans (by omega)⟩
-  · dsimp only [attestRoutedForgeWord] at hres
-    cases hdec : attestRealNetPort.queryDecoder.decode w with
+  · cases hdec : attestRealNetPort.queryDecoder.decode w with
     | inl q =>
       simp only [hdec] at hres hnet
       split_ifs at hres with hmem
       · supp_cases hres
-        have hio := (length_attestIOPort_le_realNet q).trans hnet
-        obtain ⟨hinv', hgro⟩ := attestForgeOnInput_preserves hk hio hinv
+        obtain ⟨hinv', hgro⟩ :=
+          attestForgeOnInput_preserves hk ((length_attestIOPort_le_realNet q).trans hnet) hinv
         exact ⟨⟨_, rfl, hinv'⟩, hgro.trans (by omega)⟩
       · supp_cases hres
         exact ⟨⟨s, rfl, attestForgeInv_mono hinv (Nat.le_succ k)⟩, Nat.le_add_right _ _⟩
     | inr nq =>
-      simp only [hdec, OracleComp.mem_supportWith_map_iff] at hres
-      obtain ⟨r, hr, rfl⟩ := hres
+      supp_cases hres [hdec] with ⟨r, hr, rfl⟩
       obtain ⟨hinv', hgro⟩ := attestForgeNetWord_preserves S H hinv hr
       exact ⟨⟨r.2, rfl, hinv'⟩, hgro⟩
 
@@ -843,30 +753,19 @@ private theorem isOraclePPTOn_attestWordHandle (S : WordSignatureScheme)
       (encProd encBits encBits)
       (fun y : AttestForgerCall × (attestExec.Channel × List Bool) × List Bool =>
         wordHandle (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-          attestQuoteOracleInterface attestExec (fun _ _ => attestForgeCodec)
+          WordInterface.unitBits attestExec (fun _ _ => attestForgeCodec)
           ⟨y.1.secParam, cut ⟨y.1.secParam, 0, y.1.aux⟩, C⟩ y.2.1 y.2.2) := by
   let param : AttestForgerCall → PPTParam 2 :=
     fun x => ⟨x.secParam, cut ⟨x.secParam, 0, x.aux⟩, C⟩
-  have hParam : ComputableInPolyTime param encAttestForgerCall (encPPTParam 2) := by
-    have : ComputableInPolyTime (fun _ : AttestForgerCall => C) encAttestForgerCall
-        (encFinite (Finset (Fin 2))) := ComputableInPolyTime.const C
-    realize_ppt [param]
-  have hprep : ComputableInPolyTime
-      (fun y : AttestForgerCall × ((Unit ⊕ Unit) × List Bool) × List Bool =>
-        let call := y.2
-        let req := call.1
-        (⟨param y.1, req.1, req.2, call.2⟩ : AttestForgeCall))
-      (encHandlerCall encAttestForgerCall (encFinite (Unit ⊕ Unit)) encBits)
-      encAttestForgeCall :=
-    (by realize_ppt [encHandlerCall] : ComputableInPolyTime
-      (fun y : AttestForgerCall × ((Unit ⊕ Unit) × List Bool) × List Bool =>
-        let call := y.2
-        let req := call.1
-        (param y.1, req.1, req.2, call.2))
-      (encHandlerCall encAttestForgerCall (encFinite (Unit ⊕ Unit)) encBits)
-      (encProd (encPPTParam 2)
-        (encProd (encFinite (Unit ⊕ Unit)) (encProd encBits encBits)))).of_enc_eq fun _ => rfl
-  exact ((isOraclePPTOn_attestRoutedForgeWord S hH C).preprocess hprep).of_eq fun ⟨x, req, st⟩ =>
+  have : ComputableInPolyTime (fun _ : AttestForgerCall => C) encAttestForgerCall
+      (encFinite (Finset (Fin 2))) := ComputableInPolyTime.const C
+  exact ((isOraclePPTOn_attestRoutedForgeWord S hH C).preprocess
+    (prepare := fun y : AttestForgerCall × ((Unit ⊕ Unit) × List Bool) × List Bool =>
+      (⟨param y.1, y.2.1.1, y.2.1.2, y.2.2⟩ : AttestForgeCall))
+    (by
+      change ComputableInPolyTime _
+        (encHandlerCall encAttestForgerCall (encFinite (Unit ⊕ Unit)) encBits) _
+      realize_ppt [encHandlerCall, param])).of_eq fun ⟨x, req, st⟩ =>
     (wordHandle_attestForgeRouted S H (param x) req st).symm
 
 private theorem exists_attestQuery_poly_bound :
@@ -875,23 +774,17 @@ private theorem exists_attestQuery_poly_bound :
           c * (w.length + 1) ^ d ∧
         (attestRealNetPort.query (attestRealNetPort.queryDecoder.decode w)).length ≤
           c * (w.length + 1) ^ d := by
-  have hPnorm : ComputableInPolyTime
-      (fun w : List Bool => attestPartyPort.query (attestPartyPort.queryDecoder.decode w))
-      encBits encBits := by realize_ppt
-  have hNnorm : ComputableInPolyTime
-      (fun w : List Bool => attestRealNetPort.query (attestRealNetPort.queryDecoder.decode w))
-      encBits encBits := by realize_ppt
-  obtain ⟨cP, dP, hP⟩ := hPnorm.isPPTOn.length_le
-  obtain ⟨cN, dN, hN⟩ := hNnorm.isPPTOn.length_le
-  refine ⟨cP + cN, max dP dN, fun w => ⟨?_, ?_⟩⟩
-  · have h1 := hP w (attestPartyPort.query (attestPartyPort.queryDecoder.decode w))
-      (by simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff])
-    exact h1.trans (Nat.mul_le_mul (Nat.le_add_right cP cN)
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left dP dN)))
-  · have h1 := hN w (attestRealNetPort.query (attestRealNetPort.queryDecoder.decode w))
-      (by simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff])
-    exact h1.trans (Nat.mul_le_mul (Nat.le_add_left cN cP)
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right dP dN)))
+  obtain ⟨cP, dP, hP⟩ := (by realize_ppt : ComputableInPolyTime
+    (fun w => attestPartyPort.query (attestPartyPort.queryDecoder.decode w))
+    encBits encBits).polyBounded_length.exists_le
+  obtain ⟨cN, dN, hN⟩ := (by realize_ppt : ComputableInPolyTime
+    (fun w => attestRealNetPort.query (attestRealNetPort.queryDecoder.decode w))
+    encBits encBits).polyBounded_length.exists_le
+  exact ⟨cP + cN, max dP dN, fun w =>
+    ⟨(hP w).trans (Nat.mul_le_mul (Nat.le_add_right cP cN)
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left dP dN))),
+     (hN w).trans (Nat.mul_le_mul (Nat.le_add_left cN cP)
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right dP dN)))⟩⟩
 
 private theorem isOraclePPTOn_attestForgeRun (S : WordSignatureScheme)
     {H : List Bool → List Bool → List Bool}
@@ -907,7 +800,7 @@ private theorem isOraclePPTOn_attestForgeRun (S : WordSignatureScheme)
     IsOraclePPTOn (Operation := Unit) encAttestForgerCall (encProd encBool encBits)
       (fun x : AttestForgerCall =>
         wordRunFrom (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-          attestQuoteOracleInterface attestPartyPort attestRealNetPort
+          WordInterface.unitBits attestPartyPort attestRealNetPort
           (fun _ _ => attestForgeCodec) Z
           (fun e => ⟨e.secParam, cut e, C⟩) (fun e => ⟨e.secParam, cap e, e.aux⟩)
           ⟨x.secParam, 0, x.aux⟩
@@ -916,32 +809,26 @@ private theorem isOraclePPTOn_attestForgeRun (S : WordSignatureScheme)
   let envP : AttestForgerCall → EnvParam := fun x => ⟨x.secParam, cap (envOf x), x.aux⟩
   have hEnvP : ComputableInPolyTime envP encAttestForgerCall encEnvParam := by
     realize_ppt [envP, envOf]
-  have hCutX : ComputableInPolyTime (fun x : AttestForgerCall => cut (envOf x))
-      encAttestForgerCall encUnary := by realize_ppt [envOf]
+  have hCutX : ComputableInPolyTime (fun x => cut (envOf x)) encAttestForgerCall encUnary := by
+    realize_ppt [envOf]
   obtain ⟨qC, qD, hqb⟩ := hZ.query_bounds
   let Q (x : AttestForgerCall) : ℕ := qC * ((encEnvParam (envP x)).length + 1) ^ qD
   have hQ : ComputableInPolyTime Q encAttestForgerCall encUnary := by
-    have : ComputableInPolyTime (fun x => encEnvParam (envP x)) encAttestForgerCall encBits :=
-      hEnvP.of_enc_eq fun _ => rfl
-    dsimp only [Q]
-    fun_prop
+    have := hEnvP.encoding_comp
+    realize_ppt [Q]
   obtain ⟨cN, dN, hnorm⟩ := exists_attestQuery_poly_bound
   let M (x : AttestForgerCall) : ℕ := Q x + cN * (Q x + 1) ^ dN
-  have hM_poly : PolyBounded (fun x : AttestForgerCall => (encAttestForgerCall x).length) M := by
-    growth_poly
-  have hinit : ComputableInPolyTime
-      (fun x : AttestForgerCall => attestForgeCodec.enc ({}, (decAttestPubKey.decode x.pub, {})))
-      encAttestForgerCall encBits := by
-    realize_ppt [attestForgeCodec, WordCodec.ofDecoder, decAttestForgeFullTuple]
+  have hM_poly : PolyBounded (fun x => (encAttestForgerCall x).length) M := by growth_poly
   refine hZ.run_interpret_preprocess_open_of_budget
     (operationEncoding := encFinite attestExec.Channel) (prepare := envP)
     (handler := fun x req st =>
       wordHandle (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-        attestQuoteOracleInterface attestExec (fun _ _ => attestForgeCodec)
+        WordInterface.unitBits attestExec (fun _ _ => attestForgeCodec)
         ⟨x.secParam, cut (envOf x), C⟩ req st)
     (initial := fun x => attestForgeCodec.enc ({}, (decAttestPubKey.decode x.pub, {})))
     (budget := Q) (growth := fun x => 128 * M x + 4 * cut (envOf x) + 128)
-    hEnvP (isOraclePPTOn_attestWordHandle S hH C hcut) hinit hQ
+    hEnvP (isOraclePPTOn_attestWordHandle S hH C hcut)
+    (by realize_ppt [attestForgeCodec, WordCodec.ofDecoder, decAttestForgeFullTuple]) hQ
     (fun x => (hqb (envP x)).1) (fun x => (hqb (envP x)).2)
     (fun x k st => ∃ s : AttestForgeFull, st = encAttestForgeFull s ∧ AttestForgeInv (M x) k s)
     (fun x => ⟨⟨{}, decAttestPubKey.decode x.pub, {}⟩, rfl,
@@ -954,9 +841,8 @@ private theorem isOraclePPTOn_attestForgeRun (S : WordSignatureScheme)
   have hstep : cN * (req.2.length + 1) ^ dN ≤ M x :=
     (Nat.mul_le_mul_left cN (Nat.pow_le_pow_left (Nat.add_le_add_right hreq 1) dN)).trans
       (Nat.le_add_left _ _)
-  obtain ⟨hP, hN⟩ := hnorm req.2
-  exact attestRoutedForgeWord_preserves S H
-    (lt_of_lt_of_le hk (Nat.le_add_right _ _)) hinv (hP.trans hstep) (hN.trans hstep) hres
+  exact attestRoutedForgeWord_preserves S H (lt_of_lt_of_le hk (Nat.le_add_right _ _)) hinv
+    ((hnorm req.2).1.trans hstep) ((hnorm req.2).2.trans hstep) hres
 
 /-- Uniform strict oracle-PPT certificate for `attestCutForger`: for any polynomial-time hash `H`,
 strict-PPT environment `Z`, strict-PPT auxiliary-input sampler `draw`, and polynomial-time caps
@@ -979,5 +865,7 @@ theorem isOraclePPT_attestCutForger (S : WordSignatureScheme)
     (prepare := fun p : (ℕ × List Bool) × List Bool => (⟨p.1.1, p.1.2, p.2⟩ : AttestForgerCall))
     (by realize_ppt)
   realize_ppt [attestCutForger, attestForgeCodec, WordCodec.ofDecoder, decAttestForgeFullTuple]
+
+end
 
 end Cslib.Crypto.Protocols.UC.Attestation

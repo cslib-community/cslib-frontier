@@ -61,7 +61,7 @@ computational UC closeness theorem `attest_close` in
 namespace Cslib.Crypto.Protocols.UC.Attestation
 
 open Cslib.Crypto.Protocols.UC Turing.MultiTapeTM
-open Cslib.ForMathlib.List (upsertAssoc)
+open Cslib.ForMathlib.List (upsertAssoc upsertAssoc_eq_idx)
 
 /-! ### Record, slot, and port encodings -/
 
@@ -138,57 +138,6 @@ abbrev attestRealNetPort :
 
 /-! ### Polynomial-time computability of `AttestSlots` transitions -/
 
-private theorem zipIdx_snd_ge {α : Type} {n : ℕ} {xs : List α} {x : α × ℕ}
-    (h : x ∈ xs.zipIdx n) : n ≤ x.2 := by
-  induction xs generalizing n with
-  | nil => simp at h
-  | cons hd tl ih =>
-    simp only [List.zipIdx_cons, List.mem_cons] at h
-    rcases h with rfl | ht
-    · exact le_rfl
-    · exact Nat.le_of_succ_le (ih ht)
-
-private theorem upsertAssoc_eq_idx {α β : Type} [BEq α] [LawfulBEq α] [DecidableEq α]
-    (k : α) (v : β) (xs : List (α × β)) :
-    upsertAssoc k v xs =
-      match (xs.zipIdx.find? fun p => p.1.1 == k).map Prod.snd with
-      | none => xs ++ [(k, v)]
-      | some j => xs.zipIdx.map fun p => if p.2 == j then (k, v) else p.1 := by
-  have hgen : ∀ (n : ℕ) (ys : List (α × β)),
-      upsertAssoc k v ys =
-        match ((ys.zipIdx n).find? fun p => p.1.1 == k).map Prod.snd with
-        | none => ys ++ [(k, v)]
-        | some j => (ys.zipIdx n).map fun p => if p.2 == j then (k, v) else p.1 := by
-    intro n ys
-    induction ys generalizing n with
-    | nil => rfl
-    | cons hd tl ih =>
-      rcases hd with ⟨k', v'⟩
-      simp only [upsertAssoc, List.zipIdx_cons, List.find?_cons]
-      by_cases h : k' = k
-      · subst h
-        have hnone : ∀ (m : ℕ) (zs : List (α × β)), m > n →
-            ((zs.zipIdx m).map fun p => if p.2 == n then (k', v) else p.1) = zs := by
-          intro m zs hm
-          induction zs generalizing m with
-          | nil => rfl
-          | cons z zs' ihz =>
-            simp only [List.zipIdx_cons, List.map_cons,
-              show (m == n) = false from beq_false_of_ne (by omega), Bool.false_eq_true, ↓reduceIte]
-            exact congrArg (z :: ·) (ihz (m + 1) (by omega))
-        simp only [beq_self_eq_true, Option.map_some, List.map_cons, ↓reduceIte,
-          hnone (n + 1) tl (by omega)]
-      · have hne : (k' == k) = false := beq_false_of_ne h
-        simp only [h, ↓reduceIte, hne, ih (n + 1)]
-        cases hfind : (tl.zipIdx (n + 1)).find? fun p => p.1.1 == k with
-        | none => rfl
-        | some entry =>
-          have hge : n + 1 ≤ entry.2 := zipIdx_snd_ge (List.mem_of_find?_eq_some hfind)
-          simp only [Option.map_some, List.map_cons,
-            show (n == entry.2) = false from beq_false_of_ne (by omega), Bool.false_eq_true,
-            ↓reduceIte]
-  exact hgen 0 xs
-
 private structure UpsertInput : Type where
   eid : List Bool
   val : EnclaveRecord
@@ -235,6 +184,7 @@ private theorem computable_upsertAssoc_enclaves :
         | some j => u.enclaves.zipIdx.map fun q => if q.2 == j then (u.eid, u.val) else q.1)
       encUpsertInput (encList encE)).of_enc_eq fun u => by
     rw [upsertAssoc_eq_idx]
+    rfl
 
 /-- Computing `AttestSlots.enclaveViews` is computable in polynomial time on `encAttestSlots`. -/
 theorem computable_attestSlots_enclaveViews :

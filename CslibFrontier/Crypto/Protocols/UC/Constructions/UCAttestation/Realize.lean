@@ -10,35 +10,34 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.ForgerCertificate
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational UC Closeness for Hardware Attestation (`piAttest` vs `fatt`)
 
-The concrete security reduction in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`
-(`advantage_piAttest_le_quoteForge`) bounds the distinguishing advantage of an honest-host
-(`0 ∉ C`) environment against `piAttest S H` and `fatt` by the success probability of the extracted
-quote forger `ucAttestForger`. Its word-level counterpart `attestCutForger`
+The concrete security coupling `closeTo_exec_piAttest_of_notMem` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` bounds honest-host (`0 ∉ C`)
+executions of `piAttest S H` and `fatt` by the probability that `attestForgeMachine` latches a
+fresh verifying quote under `attestQuoteOracle`. Its word-level counterpart `attestCutForger`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`) reads
 external quote-oracle replies up to a cut and protocol replies to the environment up to a cap, and
 carries a uniform strict oracle-PPT certificate (`isOraclePPT_attestCutForger`).
 
-This module proves that `ucAttestForger` and `attestCutForger` induce identical winning
-distributions in `quoteForgeGame S H` whenever the encoded replies of
-`corruptRouter C (piAttest S H)` fit the cap along the run (`RepliesFitOn`, as supplied by
-`Computational.ProtocolCap`), and combines that equality with
+This module proves the concrete honest-host (`0 ∉ C`) UC distinguishing advantage bound
+`advantage_piAttest_le_quoteForge` directly in terms of the certified cut forger `attestCutForger`
+whenever the encoded replies of `corruptRouter C (piAttest S H)` fit the cap along the run
+(`RepliesFitOn`, as supplied by `Computational.ProtocolCap`), and combines it with
 `quoteUnforgeable_of_eufCma_collisionResistant` to establish computational UC closeness
 `attest_close` from `S.EUFCMA` and `CollisionResistant H`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Attestation.eval_quoteForgeGame_attestCutForger`: `ucAttestForger` and
-  `attestCutForger` have identical output distributions in `quoteForgeGame S H` under
-  `RepliesFitOn`.
+* `Cslib.Crypto.Protocols.UC.Attestation.advantage_piAttest_le_quoteForge`: honest-host (`0 ∉ C`)
+  concrete UC distinguishing advantage bound reducing `piAttest S H` vs `fatt` directly to the
+  certified cut forger `attestCutForger` under `RepliesFitOn`.
 * `Cslib.Crypto.Protocols.UC.Attestation.attest_close`: for an `EUF-CMA` signature scheme `S`, a
   polynomial-time collision-resistant hash `H`, and any `(A, C, Z)` whose absorbed environment
   `absorbAdversary C A Z` is strict-PPT with `Computational.ProtocolCap`, the real execution
@@ -65,59 +64,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.Attestation
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
-
-/-! ### Runs that agree until an observation freezes -/
-
-private theorem map_runWith_window_of_frozen {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
-    {mR : Machine I E} {iI : WordInterface I} (iE : WordInterface E) {b L : ℕ}
-    {StateO : Type} {oracle : iI.Channel × List Bool → StateT StateO PMF (List Bool)}
-    {T Ω : Type} (step : (q : ιE) → StateT T PMF (E q)) (inv live : T → Prop)
-    (toR : T → mR.State) (obs : T → Ω)
-    (hinv : ∀ q t, inv t → ∀ r t', (r, t') ∈ (step q t).support → inv t')
-    (hlive : ∀ q t, inv t → live t → ∀ r t' sO, (r, t') ∈ (step q t).support →
-      ((r, toR t'), sO) ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith iI b ((mR.handle q).run (toR t))) sO).support)
-    (hdead : ∀ q t, ¬ live t → ∀ r t', (r, t') ∈ (step q t).support →
-      ¬ live t' ∧ obs t' = obs t)
-    {prog : ProbOracleComp E α} {sR : mR.State} {sO : StateO}
-    (hfit : RepliesFitOn mR iI iE b L oracle prog sR sO) (t : T) (ht : toR t = sR)
-    (hi : inv t) (hl : live t) :
-    (ProbOracleComp.runWith
-        (fun q t => (step q t).map fun x => (iE.decodeReply q ((iE.reply q x.1).take L), x.2))
-        prog t).map (fun x => obs x.2) =
-      (ProbOracleComp.runWith step prog t).map (fun x => obs x.2) := by
-  let winStep : (q : ιE) → StateT T PMF (E q) :=
-    fun q t => (step q t).map fun x => (iE.decodeReply q ((iE.reply q x.1).take L), x.2)
-  have hdeadW : ∀ q t, ¬ live t → ∀ a t', (a, t') ∈ (winStep q t).support →
-      ¬ live t' ∧ obs t' = obs t := by
-    intro q t h a t' hmem
-    obtain ⟨⟨r, t''⟩, hy, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    obtain rfl := (Prod.mk.inj heq).2
-    exact hdead q t h r t'' hy
-  change (ProbOracleComp.runWith winStep prog t).map (fun x => obs x.2) = _
-  induction hfit generalizing t with
-  | pure a s0 s =>
-    uc_norm [runWith_norm]
-  | @coin k cont s0 s _ ih =>
-    have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ιE) cont =
-        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-    uc_norm [hk, runWith_norm]
-    exact congrArg (PMF.bind _) (funext fun a => ih a t ht hi hl)
-  | @query q cont s0 s fits _ ih =>
-    have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont =
-        (ProbOracleComp.query q >>= cont) := rfl
-    subst ht
-    uc_norm [hq, winStep, runWith_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨r, t'⟩ hx => ?_
-    have hmem := hlive q t hi hl r t' s hx
-    have hwin : iE.decodeReply q ((iE.reply q r).take L) = r := by
-      rw [List.take_of_length_le (fits _ hmem), iE.decodeReply_reply]
-    dsimp only [Function.comp_def]
-    rw [hwin]
-    by_cases hl' : live t'
-    · exact ih _ hmem t' rfl (hinv q t hi r t' hx) hl'
-    · rw [ProbOracleComp.map_runWith_of_frozen winStep (fun u => ¬ live u) obs hdeadW _ _ hl',
-        ProbOracleComp.map_runWith_of_frozen step (fun u => ¬ live u) obs hdead _ _ hl']
 
 /-! ### Routed scheduling machine and cut quotes -/
 
@@ -255,24 +201,7 @@ private theorem hybAct_step (κ : ℕ) (C : Finset (Fin 2)) (b : ℕ) (q : Attes
           simp only [hybAct, attestRouted, routeCorrupt, routeNet, HybridFunctionality.toMachine,
             attestHybrid, StateT.run, Functor.map, StateT.map, cutSlots, bind_assoc, pure_bind]
 
-/-! ### Composition activations and resources -/
-
-private theorem comp_handle_of_pure {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ → Type}
-    {E : ιE → Type} (A : Machine J E) (P : Machine I J) {q : ιE} {sA : A.State}
-    {x : E q × A.State} (h : (A.handle q).run sA = pure x) (sP : P.State) :
-    ((A.comp P).handle q).run (sA, sP) = pure (x.1, (x.2, sP)) := by
-  change Equiv.prodAssoc _ _ _ <$> P.runFrom ((A.handle q).run sA) sP = _
-  uc_norm [h]
-
-private theorem comp_handle_of_query {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ → Type}
-    {E : ιE → Type} (A : Machine J E) (P : Machine I J) {q : ιE} {sA : A.State} {rq : ιJ}
-    {f : J rq → E q × A.State}
-    (h : (A.handle q).run sA = ProbOracleComp.query rq >>= fun r => pure (f r))
-    (sP : P.State) :
-    ((A.comp P).handle q).run (sA, sP) =
-      (P.handle rq).run sP >>= fun y => pure ((f y.1).1, ((f y.1).2, y.2)) := by
-  change Equiv.prodAssoc _ _ _ <$> P.runFrom ((A.handle q).run sA) sP = _
-  uc_norm [h]
+/-! ### Forger and real resources -/
 
 private def forgeRes (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (rq : AttestResQ) (s : (List Bool × List Bool) × AttestForgeState) :
@@ -288,7 +217,7 @@ private noncomputable def realRes (S : WordSignatureScheme)
 private theorem lowerWith_forgeRes (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (b : ℕ) (rq : AttestResQ)
     (s : (List Bool × List Bool) × AttestForgeState) :
-    ProbOracleComp.lowerWith attestQuoteOracleInterface b (forgeRes S H rq s) =
+    ProbOracleComp.lowerWith WordInterface.unitBits b (forgeRes S H rq s) =
       (fun y => (cutRes b rq y.1, y.2)) <$> forgeRes S H rq s := by
   obtain ⟨⟨pk, hk⟩, ⟨quoted, latch⟩⟩ := s
   rcases latch with _ | l <;> rcases rq with _ | stmt | ⟨stmt, quote⟩ <;>
@@ -296,7 +225,7 @@ private theorem lowerWith_forgeRes (S : WordSignatureScheme)
       Option.isSome_none, Option.isSome_some, Bool.not_false, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
-      attestQuoteOracleInterface, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+      WordInterface.unitBits, map_eq_bind_pure_comp, bind_assoc, pure_bind,
       Function.comp_def] <;> rfl
 
 private theorem forgeRes_frozen (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
@@ -362,7 +291,7 @@ private theorem forgeAct_of_pure (S : WordSignatureScheme) (H : List Bool → Li
     (sP : (List Bool × List Bool) × AttestForgeState) :
     forgeAct S H κ C q (p, sP) = pure (x.1, (x.2, sP)) :=
   (forgeAct_eq S H κ C q p sP).trans
-    (comp_handle_of_pure (attestRouted κ C) (attestForgeResource S H) h sP)
+    (Machine.comp_handle_of_pure (attestRouted κ C) (attestForgeResource S H) h sP)
 
 private theorem forgeAct_of_query (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (κ : ℕ) (C : Finset (Fin 2)) {q : AttestExecQ} {p : AttestSlots} {rq : AttestResQ}
@@ -372,14 +301,14 @@ private theorem forgeAct_of_query (S : WordSignatureScheme) (H : List Bool → L
     forgeAct S H κ C q (p, sP) =
       forgeRes S H rq sP >>= fun y => pure ((f y.1).1, ((f y.1).2, y.2)) :=
   (forgeAct_eq S H κ C q p sP).trans
-    (comp_handle_of_query (attestRouted κ C) (attestForgeResource S H) h sP)
+    (Machine.comp_handle_of_query (attestRouted κ C) (attestForgeResource S H) h sP)
 
 private theorem realAct_of_pure (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (κ : ℕ) (C : Finset (Fin 2)) {q : AttestExecQ} {p : AttestSlots}
     {x : attestExecSpec q × AttestSlots} (h : hybAct κ C q p = pure x) (keys : AttestKeys) :
     realAct S H κ C q (p, keys) = pure (x.1, (x.2, keys)) :=
   (realAct_eq S H κ C q p keys).trans
-    (comp_handle_of_pure (attestRouted κ C) (attestResource S H κ) h keys)
+    (Machine.comp_handle_of_pure (attestRouted κ C) (attestResource S H κ) h keys)
 
 private theorem realAct_of_query (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (κ : ℕ) (C : Finset (Fin 2)) {q : AttestExecQ} {p : AttestSlots} {rq : AttestResQ}
@@ -389,7 +318,7 @@ private theorem realAct_of_query (S : WordSignatureScheme) (H : List Bool → Li
     realAct S H κ C q (p, keys) =
       realRes S H κ rq keys >>= fun y => pure ((f y.1).1, ((f y.1).2, y.2)) :=
   (realAct_eq S H κ C q p keys).trans
-    (comp_handle_of_query (attestRouted κ C) (attestResource S H κ) h keys)
+    (Machine.comp_handle_of_query (attestRouted κ C) (attestResource S H κ) h keys)
 
 private theorem forgeAct_frozen (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (κ : ℕ) (C : Finset (Fin 2)) (q : AttestExecQ) (p : AttestSlots)
@@ -420,7 +349,7 @@ private theorem simulate_quote_forgeAct (S : WordSignatureScheme)
 private theorem lowerWith_forgeAct (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (κ : ℕ) (C : Finset (Fin 2)) (b : ℕ)
     (q : AttestExecQ) (p : AttestSlots) (sP : (List Bool × List Bool) × AttestForgeState) :
-    ProbOracleComp.lowerWith attestQuoteOracleInterface b (forgeAct S H κ C q (cutSlots b p, sP)) =
+    ProbOracleComp.lowerWith WordInterface.unitBits b (forgeAct S H κ C q (cutSlots b p, sP)) =
       (fun y => (cutReply b q y.1, (cutSlots b y.2.1, y.2.2))) <$>
         forgeAct S H κ C q (p, sP) := by
   rcases hybAct_step κ C b q p with ⟨x, hx, hx'⟩ | ⟨rq, g, g', hg, hg', hcut⟩
@@ -505,33 +434,28 @@ private theorem mem_support_realAct_of_forgeStep (S : WordSignatureScheme)
   obtain ⟨p, pk, hk', f, l⟩ := t
   dsimp only at hhk ht
   subst hhk
-  let liftReal : attestExecSpec q × (AttestSlots × ((List Bool × List Bool) × AttestForgeState)) →
-      attestExecSpec q × (AttestSlots × AttestKeys) :=
-    fun ⟨res, slots, ⟨pk', hk''⟩, _⟩ => (res, (slots, { pk := pk', hk := hk'', sk := sk }))
+  supp_cases h [forgeStep, ForgeRun.machineState] with ⟨⟨⟨res, ms⟩, l'⟩, hx, rfl, rfl⟩
   have hrun : ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith WordInterface.empty b
         (realAct S H κ C q (p, { pk := pk, hk := hk', sk := sk }))) sO =
-      (ProbOracleComp.runWith
-        (fun (m : Unit × List Bool) (u : σ) =>
-          (attestSign S H hk' sk (decQuoteStatement.decode m.2)).eval.map (·, u))
-        (forgeAct S H κ C q (p, ((pk, hk'), f))) sO).map (Prod.map liftReal id) := by
+      (ProbOracleComp.runWith (attestQuoteStep S H hk' sk)
+        (forgeAct S H κ C q (p, ((pk, hk'), f))) l).map
+        (fun ⟨⟨res, slots, ⟨pk', hk''⟩, _⟩, _⟩ =>
+          ((res, (slots, ({ pk := pk', hk := hk'', sk := sk } : AttestKeys))), sO)) := by
     rw [← simulate_quote_forgeAct S H κ C sk q p pk hk' f ht, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate,
       ProbOracleComp.runWith_simulate]
-    refine congrArg (fun o => (ProbOracleComp.runWith o _ sO).map _)
-      (funext fun m => funext fun u => ProbOracleComp.runWith_sample _ _ _)
-  have hlog : (ProbOracleComp.runWith (attestQuoteStep S H hk' sk)
-        (forgeAct S H κ C q (p, ((pk, hk'), f))) l).map (fun x => (x.1, sO)) =
-      ProbOracleComp.runWith
-        (fun (m : Unit × List Bool) (u : σ) =>
-          (attestSign S H hk' sk (decQuoteStatement.decode m.2)).eval.map (·, u))
-        (forgeAct S H κ C q (p, ((pk, hk'), f))) sO :=
-    ProbOracleComp.runWith_map_state (attestQuoteStep S H hk' sk) _ (fun _ => sO)
-      (fun m l' => map_attestQuoteStep S H hk' sk sO m l') _ l
-  supp_cases h [forgeStep, ForgeRun.machineState] with ⟨⟨⟨res, ms⟩, l'⟩, hx, rfl, rfl⟩
+    have ho : (fun q => ProbOracleComp.runWith
+        (fun q => ProbOracleComp.runWith oracle (WordInterface.empty.lowerQuery b q))
+        (quoteCall S H hk' sk q)) = _ :=
+      funext fun _ => funext fun _ => ProbOracleComp.runWith_sample _ _ _
+    rw [ho, ← ProbOracleComp.runWith_map_state (attestQuoteStep S H hk' sk) _ (fun _ => sO)
+      (fun m l' => map_attestQuoteStep S H hk' sk sO m l')
+      (forgeAct S H κ C q (p, ((pk, hk'), f))) l, PMF.map_comp]
+    rfl
   change ((res, toReal sk (ForgeRun.ofStep ms l')), sO) ∈
     (ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith WordInterface.empty b
       (realAct S H κ C q (p, { pk := pk, hk := hk', sk := sk }))) sO).support
-  rw [hrun, ← hlog, PMF.map_comp]
+  rw [hrun]
   exact (PMF.mem_support_map_iff _ _ _).mpr ⟨((res, ms), l'), hx, rfl⟩
 
 /-! ### The reply window does not observe the cut -/
@@ -569,7 +493,7 @@ private noncomputable def cutStep (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (κ : ℕ) (C : Finset (Fin 2)) (hk sk : List Bool)
     (b L : ℕ) (q : AttestExecQ) (t : ForgeRun) : PMF (attestExecSpec q × ForgeRun) :=
   (ProbOracleComp.runWith (attestQuoteStep S H hk sk)
-      (ProbOracleComp.lowerWith attestQuoteOracleInterface b (forgeAct S H κ C q t.machineState))
+      (ProbOracleComp.lowerWith WordInterface.unitBits b (forgeAct S H κ C q t.machineState))
       t.log).map
     fun ⟨⟨r, ms⟩, log⟩ =>
       (attestExecInterface.decodeReply q ((attestExecInterface.reply q r).take L),
@@ -589,21 +513,7 @@ private theorem cutStep_cutSlots (S : WordSignatureScheme)
   exact Prod.ext
     (congrArg (attestExecInterface.decodeReply q) (take_reply_cutReply hL q r).symm) rfl
 
-/-! ### Relating both forgers to step-function runs -/
-
-private theorem wordHandle_canonical {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : ℕ → Finset (Fin n) → Machine I E) (iI : WordInterface I) (iE : WordInterface E)
-    (codec : StateCodec M) (p : PPTParam n) (q : ιE) (s : (M p.secParam p.corrupted).State) :
-    wordHandle M iI iE codec p (iE.channel q, iE.request q)
-        ((codec p.secParam p.corrupted).enc s) =
-      (fun res => (iE.reply q res.1, (codec p.secParam p.corrupted).enc res.2)) <$>
-        ProbOracleComp.lowerWith iI p.replyBound
-          (((M p.secParam p.corrupted).handle q).run s) := by
-  dsimp only [wordHandle]
-  generalize hq : iE.decodeQuery (iE.channel q) (iE.request q) = q'
-  rw [iE.decodeQuery_request] at hq
-  subst hq
-  rw [(codec p.secParam p.corrupted).decode_enc]
+/-! ### Relating `attestCutForger` and `attestForgeMachine` to step-function runs -/
 
 private theorem runWith_wordRunFrom_attestForge (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (C : Finset (Fin 2))
@@ -612,7 +522,7 @@ private theorem runWith_wordRunFrom_attestForge (S : WordSignatureScheme)
     (cut cap : EnvParam → ℕ) (e : EnvParam) (hk sk : List Bool) (t : ForgeRun) :
     ProbOracleComp.runWith (attestQuoteStep S H hk sk)
         (wordRunFrom (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-          attestQuoteOracleInterface attestPartyPort attestRealNetPort
+          WordInterface.unitBits attestPartyPort attestRealNetPort
           (fun _ _ => attestForgeCodec) Z
           (fun e => ⟨e.secParam, cut e, C⟩) (fun e => ⟨e.secParam, cap e, e.aux⟩) e
           (attestForgeCodec.enc t.machineState)) t.log =
@@ -627,28 +537,28 @@ private theorem runWith_wordRunFrom_attestForge (S : WordSignatureScheme)
               (st : List Bool × List (List Bool)) =>
             (ProbOracleComp.runWith (attestQuoteStep S H hk sk)
               (wordHandle (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-                attestQuoteOracleInterface attestExecInterface (fun _ _ => attestForgeCodec)
+                WordInterface.unitBits attestExecInterface (fun _ _ => attestForgeCodec)
                 ⟨e.secParam, cut e, C⟩ cw st.1)
               st.2).map fun ⟨⟨r, s'⟩, l'⟩ => (r, (s', l')))
           (attestExecInterface.lowerQuery (cap e) q)
           (attestForgeCodec.enc u.machineState, u.log) := by
     intro q u
     have hw : wordHandle (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-          attestQuoteOracleInterface attestExecInterface (fun _ _ => attestForgeCodec)
+          WordInterface.unitBits attestExecInterface (fun _ _ => attestForgeCodec)
           ⟨e.secParam, cut e, C⟩ (attestExecInterface.channel q, attestExecInterface.request q)
           (attestForgeCodec.enc u.machineState) =
         (fun res : attestExecSpec q ×
               (AttestSlots × ((List Bool × List Bool) × AttestForgeState)) =>
             (attestExecInterface.reply q res.1, attestForgeCodec.enc res.2)) <$>
-          ProbOracleComp.lowerWith attestQuoteOracleInterface (cut e)
+          ProbOracleComp.lowerWith WordInterface.unitBits (cut e)
             (forgeAct S H e.secParam C q u.machineState) :=
       wordHandle_canonical (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-        attestQuoteOracleInterface attestExecInterface (fun _ _ => attestForgeCodec)
+        WordInterface.unitBits attestExecInterface (fun _ _ => attestForgeCodec)
         ⟨e.secParam, cut e, C⟩ q u.machineState
     uc_norm [WordInterface.lowerQuery, runWith_norm, hw, cutStep]
   refine (ProbOracleComp.runWith_run_interpret
     (wordHandle (fun κ C => routeCorrupt C (attestForgeFamily S H κ C))
-      attestQuoteOracleInterface attestExecInterface (fun _ _ => attestForgeCodec)
+      WordInterface.unitBits attestExecInterface (fun _ _ => attestForgeCodec)
       ⟨e.secParam, cut e, C⟩)
     (attestQuoteStep S H hk sk)
     (ProbOracleComp.simulate (attestExecInterface.lowerQuery (cap e)) (Z e.secParam e.aux))
@@ -671,8 +581,7 @@ private theorem map_runWith_link_attestForgeMachine (S : WordSignatureScheme)
   have hF : (routeCorrupt C (attestForgeFamily S H κ C)).runFrom prog
         (({} : AttestSlots), ((pk, hk), ({} : AttestForgeState))) =
       (fun ⟨⟨b, sl⟩, fs⟩ => (b, (sl, ((pk, hk), fs)))) <$>
-        (attestForgeMachine S H pk hk).runFrom
-          ((attestRouted κ C).runFrom prog ({} : AttestSlots)) ({} : AttestForgeState) :=
+        (attestForgeMachine S H pk hk).runFrom ((attestRouted κ C).runFrom prog {}) {} :=
     ((Machine.runFrom_map_state (routeCorrupt C (attestForgeFamily S H κ C))
       ((attestRouted κ C).comp (attestForgeMachine S H pk hk))
       (Prod.map id fun fs => ((pk, hk), fs))
@@ -680,20 +589,18 @@ private theorem map_runWith_link_attestForgeMachine (S : WordSignatureScheme)
         (attestForgeResource S H) q _).trans
         (Machine.comp_handle_map_state (attestRouted κ C) (attestForgeResource S H)
           (attestForgeMachine S H pk hk) (fun fs => ((pk, hk), fs)) (fun _ _ => rfl) q s))
-      prog (({} : AttestSlots), ({} : AttestForgeState))).trans
+      prog ({}, {})).trans
       (congrArg (Functor.map _) (Machine.runFrom_comp (attestRouted κ C)
-        (attestForgeMachine S H pk hk) prog ({} : AttestSlots) ({} : AttestForgeState)))).trans
-      (Functor.map_map _ _ _)
+        (attestForgeMachine S H pk hk) prog {} {}))).trans (Functor.map_map _ _ _)
   have hstep : ProbOracleComp.runWith (attestQuoteStep S H hk sk)
         ((routeCorrupt C (attestForgeFamily S H κ C)).runFrom prog
           (({} : AttestSlots), ((pk, hk), ({} : AttestForgeState)))) [] =
       (ProbOracleComp.runWith (forgeStep S H κ C hk sk) prog (forgeInit pk hk)).map
         fun x => ((x.1, x.2.machineState), x.2.log) :=
-    (ProbOracleComp.runWith_run_interpret _ (attestQuoteStep S H hk sk) prog _ []).trans
-      ((congrArg (PMF.map _) (ProbOracleComp.runWith_map_state
-        (forgeStep S H κ C hk sk) _ (fun u : ForgeRun => (u.machineState, u.log))
-        (fun q u => by uc_norm [forgeStep]) prog (forgeInit pk hk)).symm).trans
-        (PMF.map_comp _ _ _))
+    (ProbOracleComp.runWith_run_interpret _ _ prog _ []).trans
+      ((congrArg (PMF.map _) (ProbOracleComp.runWith_map_state (forgeStep S H κ C hk sk) _
+        (fun u : ForgeRun => (u.machineState, u.log)) (fun q u => by uc_norm [forgeStep]) prog
+        (forgeInit pk hk)).symm).trans (PMF.map_comp _ _ _))
   rw [hF] at hstep
   have hstep' := congrArg (PMF.map fun ⟨⟨_, _, _, f⟩, log⟩ => (f.latch, log)) hstep
   erw [ProbOracleComp.runWith_map] at hstep'
@@ -758,86 +665,27 @@ private theorem map_runWith_cutStep (S : WordSignatureScheme)
         (forgeInit keys.pk keys.hk)).map (fun x => (x.2.forge.latch, x.2.log)) =
       (ProbOracleComp.runWith (forgeStep S H κ C keys.hk keys.sk) prog
         (forgeInit keys.pk keys.hk)).map (fun x => (x.2.forge.latch, x.2.log)) := by
-  have hcut : (ProbOracleComp.runWith
-        (fun q t => (forgeStep S H κ C keys.hk keys.sk q t).map fun x =>
-          (attestExecInterface.decodeReply q ((attestExecInterface.reply q x.1).take L), x.2))
-        prog (forgeInit keys.pk keys.hk)).map (fun x => (x.1, x.2.cut L)) =
-      ProbOracleComp.runWith (cutStep S H κ C keys.hk keys.sk L L) prog
+  have hcut : _ = ProbOracleComp.runWith (cutStep S H κ C keys.hk keys.sk L L) prog
         (forgeInit keys.pk keys.hk) :=
-    ProbOracleComp.runWith_map_state _ (cutStep S H κ C keys.hk keys.sk L L) (ForgeRun.cut L)
+    ProbOracleComp.runWith_map_state
+      (fun q t => (forgeStep S H κ C keys.hk keys.sk q t).map fun x =>
+        (attestExecInterface.decodeReply q ((attestExecInterface.reply q x.1).take L), x.2))
+      (cutStep S H κ C keys.hk keys.sk L L) (ForgeRun.cut L)
       (fun q t => cutStep_cutSlots S H κ C keys.hk keys.sk (Nat.le_add_right L 3) q t) prog
       (forgeInit keys.pk keys.hk)
-  have hinv : ∀ (q : AttestExecQ) (t : ForgeRun), t.hk = keys.hk →
-      ∀ (r : attestExecSpec q) (t' : ForgeRun),
-      (r, t') ∈ (forgeStep S H κ C keys.hk keys.sk q t).support → t'.hk = keys.hk :=
-    fun q t hhk _ _ h => (forgeStep_hk_eq S H κ C keys.hk keys.sk q t h).trans hhk
-  have hlive : ∀ (q : AttestExecQ) (t : ForgeRun), t.hk = keys.hk → t.forge.latch = none →
-      ∀ (r : attestExecSpec q) (t' : ForgeRun) (sO' : σ),
-      (r, t') ∈ (forgeStep S H κ C keys.hk keys.sk q t).support →
-      ((r, toReal keys.sk t'), sO') ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith WordInterface.empty b
-          (((corruptRouter C (piAttest S H κ C)).handle q).run (toReal keys.sk t))) sO').support :=
-    fun q t hhk hl r t' sO' h =>
-      mem_support_realAct_of_forgeStep S H κ C keys.hk keys.sk b oracle q t hhk hl r t' sO' h
-  have hdead : ∀ (q : AttestExecQ) (t : ForgeRun), ¬ t.forge.latch = none →
-      ∀ (r : attestExecSpec q) (t' : ForgeRun),
-      (r, t') ∈ (forgeStep S H κ C keys.hk keys.sk q t).support →
-      ¬ t'.forge.latch = none ∧ (t'.forge.latch, t'.log) = (t.forge.latch, t.log) := by
-    intro q t hl r t' h
-    obtain ⟨_, _, hf', hl'⟩ :=
-      forgeStep_frozen S H κ C keys.hk keys.sk q t (Option.ne_none_iff_isSome.mp hl) r t' h
-    rw [hf', hl']
-    exact ⟨hl, rfl⟩
-  exact ((congrArg (PMF.map fun x => (x.2.forge.latch, x.2.log)) hcut).symm.trans
-    (PMF.map_comp _ _ _)).trans
-    (map_runWith_window_of_frozen (mR := corruptRouter C (piAttest S H κ C))
-      (iI := WordInterface.empty) (b := b) (L := L) (oracle := oracle) attestExecInterface
-      (forgeStep S H κ C keys.hk keys.sk) (fun t => t.hk = keys.hk) (fun t => t.forge.latch = none)
-      (toReal keys.sk) (fun t => (t.forge.latch, t.log)) hinv hlive hdead hfit
-      (forgeInit keys.pk keys.hk) rfl rfl rfl)
-
-private theorem eval_quoteForgeGame_eq (S : WordSignatureScheme)
-    (H : List Bool → List Bool → List Bool) (adv : QuoteForger) (κ : ℕ) :
-    (quoteForgeGame S H adv κ).eval = (attestKeyGen S κ).eval.bind fun keys =>
-      (ProbOracleComp.runWith (attestQuoteStep S H keys.hk keys.sk)
-          (adv κ (encAttestPubKey (keys.pk, keys.hk))) []).map fun out =>
-        !out.2.any (fun raw => decQuoteStatement.decode raw == out.1.1) &&
-          attestVerify S H keys.hk keys.pk out.1.1 out.1.2 := by
-  simp only [quoteForgeGame, runAttestQuoteOracle, ProbComp.eval_bind,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
-  rfl
-
-private theorem runWith_ucAttestForger (S : WordSignatureScheme)
-    (H : List Bool → List Bool → List Bool) (C : Finset (Fin 2))
-    (Z : Environment 2 AttestInput AttestOutput (RoutedNetQ 2 AttestInput AttestNetQ)
-      (RoutedNetR AttestOutput AttestNetR))
-    (draw : Computational.Sampler) (κ : ℕ) (keys : AttestKeys) :
-    ProbOracleComp.runWith (attestQuoteStep S H keys.hk keys.sk)
-        (ucAttestForger S H C Z draw κ (encAttestPubKey (keys.pk, keys.hk))) [] =
-      (draw κ).eval.bind fun z =>
-        (ProbOracleComp.runWith (forgeStep S H κ C keys.hk keys.sk) (Z κ z)
-          (forgeInit keys.pk keys.hk)).map fun x =>
-            (x.2.forge.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, []),
-              x.2.log) := by
-  have huf : ucAttestForger S H C Z draw κ (encAttestPubKey (keys.pk, keys.hk)) = do
-      let z ← ProbOracleComp.sample (draw κ)
-      let out ← (attestForgeMachine S H keys.pk keys.hk).runFrom
-        ((routeCorrupt C (attestHybrid.toMachine κ C)).link (Z κ z)) ({} : AttestForgeState)
-      return out.2.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, []) := by
-    unfold ucAttestForger
-    generalize h : decAttestPubKey.decode (encAttestPubKey (keys.pk, keys.hk)) = pub
-    rw [decAttestPubKey.decode_enc] at h
-    subst h
-    rfl
-  rw [huf]
-  uc_norm [runWith_norm]
-  refine congrArg _ (funext fun z => ?_)
-  have h := congrArg (PMF.map fun y : Option (QuoteStatement × List Bool) × List (List Bool) =>
-      (y.1.getD ({ eid := [], prog := [], inp := [], out := [] }, []), y.2))
-    (map_runWith_link_attestForgeMachine S H C κ keys.pk keys.hk keys.sk (Z κ z))
-  uc_norm at h
-  rw [← PMF.bind_pure_comp]
-  exact h
+  rw [← hcut, PMF.map_comp]
+  exact hfit.map_runWith_window_of_frozen attestExecInterface (forgeStep S H κ C keys.hk keys.sk)
+    (fun t => t.hk = keys.hk) (fun t => t.forge.latch = none) (toReal keys.sk)
+    (fun t => (t.forge.latch, t.log))
+    (fun q t hhk _ _ h => (forgeStep_hk_eq S H κ C keys.hk keys.sk q t h).trans hhk)
+    (fun q t hhk hl r t' sO' h =>
+      mem_support_realAct_of_forgeStep S H κ C keys.hk keys.sk b oracle q t hhk hl r t' sO' h)
+    (fun q t hl r t' h => by
+      obtain ⟨_, _, hf', hl'⟩ :=
+        forgeStep_frozen S H κ C keys.hk keys.sk q t (Option.ne_none_iff_isSome.mp hl) r t' h
+      rw [hf', hl']
+      exact ⟨hl, rfl⟩)
+    (forgeInit keys.pk keys.hk) rfl rfl rfl
 
 private theorem runWith_attestCutForger (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (C : Finset (Fin 2))
@@ -861,14 +709,17 @@ private theorem runWith_attestCutForger (S : WordSignatureScheme)
   rw [hr]
   uc_norm [attestForgeCodec.decode_enc]
 
-/-- **Forger equivalence under `RepliesFitOn`:** the abstract extracted forger `ucAttestForger` and
-the strict oracle-PPT word-level cut forger `attestCutForger` induce identical winning distributions
-in `quoteForgeGame S H`, whenever the encoded replies of `corruptRouter C (piAttest S H)` fit `cap`
-along every run from an initial state of `piAttest S H` (`Computational.ProtocolCap`). -/
-theorem eval_quoteForgeGame_attestCutForger (S : WordSignatureScheme)
-    (H : List Bool → List Bool → List Bool) (C : Finset (Fin 2))
-    (Z : Environment 2 AttestInput AttestOutput (RoutedNetQ 2 AttestInput AttestNetQ)
-      (RoutedNetR AttestOutput AttestNetR))
+/-- **Honest-host (`0 ∉ C`) concrete UC advantage bound:** for every adversary `A`, environment `Z`,
+auxiliary-input sampler `draw`, corruption set `C` with `0 ∉ C`, and reply cap `cap` covering the
+encoded replies of `corruptRouter C (piAttest S H)` along `absorbAdversary C A Z` (`RepliesFitOn`,
+as supplied by `Computational.ProtocolCap`), the distinguishing advantage between `piAttest S H`
+and `fatt` with `compSim (attestSim S H) A` is at most the winning probability of the strict
+oracle-PPT cut forger `attestCutForger` in `quoteForgeGame S H`. -/
+theorem advantage_piAttest_le_quoteForge (S : WordSignatureScheme)
+    (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
+    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
+    (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR)
     (draw : Computational.Sampler) (cap : EnvParam → ℕ)
     (hfit : ∀ (e : EnvParam) (State : Type)
       (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
@@ -876,21 +727,36 @@ theorem eval_quoteForgeGame_attestCutForger (S : WordSignatureScheme)
       s0 ∈ (corruptRouter C (piAttest S H e.secParam C)).init.eval.support →
       RepliesFitOn (corruptRouter C (piAttest S H e.secParam C)) WordInterface.empty
         (WordInterface.exec attestPartyPort attestRealNetPort) e.replyBound (cap e) oracle
-        (Z e.secParam e.aux) s0 sO)
+        (absorbAdversary C A Z e.secParam e.aux) s0 sO)
     (κ : ℕ) :
-    (quoteForgeGame S H (ucAttestForger S H C Z draw) κ).eval =
-      (quoteForgeGame S H (attestCutForger S H C Z draw cap cap) κ).eval := by
-  rw [eval_quoteForgeGame_eq, eval_quoteForgeGame_eq]
-  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => congrArg (PMF.map _) ?_
-  rw [runWith_ucAttestForger, runWith_attestCutForger]
-  refine congrArg _ (funext fun z => ?_)
-  have hcore := map_runWith_cutStep S H C κ keys (b := 0) (L := cap ⟨κ, 0, z⟩)
-    (prog := Z κ z) (hfit ⟨κ, 0, z⟩ Unit (fun _ _ => PMF.pure ([], ())) () _
-      (toReal_forgeInit_mem_support S H κ C hkeys))
-  exact ((PMF.map_comp (fun x : Bool × ForgeRun => (x.2.forge.latch, x.2.log)) _
-      (fun y : Option (QuoteStatement × List Bool) × List (List Bool) =>
-        (y.1.getD ({ eid := [], prog := [], inp := [], out := [] }, []), y.2))).symm.trans
-    (congrArg (PMF.map _) hcore.symm)).trans (PMF.map_comp _ _ _)
+    Game.advantage (Computational.sampled (exec (piAttest S H) A C Z) draw κ)
+        (Computational.sampled (exec fatt.toProtocol (compSim (attestSim S H) A) C Z) draw κ) ≤
+      Game.succProbability (quoteForgeGame S H
+        (attestCutForger S H C (absorbAdversary C A Z) draw cap cap) κ).eval := by
+  refine ENNReal.coe_le_coe.mp ?_
+  rw [Game.coe_succProbability_ennreal, ← Game.closeTo_iff_coe_advantage_le]
+  refine (CloseTo.bind_right_tsum (draw κ).eval fun z _ =>
+    closeTo_exec_piAttest_of_notMem S H A h0 Z κ z).mono (le_of_eq ?_)
+  rw [← PMF.bind_apply]
+  refine congrArg (fun p : PMF Bool => p true) (Eq.symm ?_)
+  simp only [quoteForgeGame, runAttestQuoteOracle, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.eval_run_interpret_eq_runWith]
+  refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (by pmf_swap with z; rfl)
+  let evalCand (a : (QuoteStatement × List Bool) × List (List Bool)) : Bool :=
+    !a.2.any (fun raw => decQuoteStatement.decode raw == a.1.1) &&
+      attestVerify S H keys.hk keys.pk a.1.1 a.1.2
+  change (ProbOracleComp.runWith (attestQuoteStep S H keys.hk keys.sk) _ []).map evalCand = _
+  rw [runWith_attestCutForger, PMF.map_bind]
+  refine congrArg (PMF.bind _) (funext fun z => ?_)
+  have hcore := (map_runWith_cutStep S H C κ keys (b := 0) (L := cap ⟨κ, 0, z⟩)
+    (hfit ⟨κ, 0, z⟩ Unit (fun _ _ => PMF.pure ([], ())) () _
+      (toReal_forgeInit_mem_support S H κ C hkeys))).trans
+    (map_runWith_link_attestForgeMachine S H C κ keys.pk keys.hk keys.sk _).symm
+  let check (y : Option (QuoteStatement × List Bool) × List (List Bool)) :=
+    evalCand (y.1.getD ({ eid := [], prog := [], inp := [], out := [] }, []), y.2)
+  exact (PMF.map_comp _ _ _).trans ((PMF.map_comp (fun x : Bool × ForgeRun =>
+    (x.2.forge.latch, x.2.log)) _ check).symm.trans
+    ((congrArg (PMF.map check) hcore).trans (PMF.map_comp _ _ _)))
 
 /-- **Computational UC closeness (`piAttest S H` vs `fatt`):** under signature `EUF-CMA` and
 polynomial-time collision resistance of `H`, the real execution `exec (piAttest S H) A C Z` and the
@@ -899,10 +765,10 @@ whenever `absorbAdversary C A Z` is strict-PPT (`hZ`) and has capped protocol re
 (`Computational.ProtocolCap`).
 
 When the host is corrupted (`0 ∈ C`), the two executions have identical output distributions
-(`eval_exec_piAttest_of_mem`); when the host is honest (`0 ∉ C`), the advantage is bounded by
-`ucAttestForger` (`advantage_piAttest_le_quoteForge`), which wins equally often as the strict
-oracle-PPT `attestCutForger` (`eval_quoteForgeGame_attestCutForger`, `isOraclePPT_attestCutForger`),
-and is therefore negligible by `quoteUnforgeable_of_eufCma_collisionResistant`. -/
+(`eval_exec_piAttest_of_mem`); when the host is honest (`0 ∉ C`), the advantage is bounded directly
+by the strict oracle-PPT cut forger `attestCutForger` (`advantage_piAttest_le_quoteForge`,
+`isOraclePPT_attestCutForger`), and is therefore negligible by
+`quoteUnforgeable_of_eufCma_collisionResistant`. -/
 theorem attest_close (S : WordSignatureScheme) (hS : S.EUFCMA)
     (H : List Bool → List Bool → List Bool) (hCR : CollisionResistant H)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -926,9 +792,7 @@ theorem attest_close (S : WordSignatureScheme) (hS : S.EUFCMA)
       simpa only [Game.advantage_pure_false] using
         hq (attestCutForger S H C (absorbAdversary C A Z) draw cap cap)
           (isOraclePPT_attestCutForger S H hH C hZ hdraw hcap hcap)
-    refine negligible_of_le hneg fun κ => ?_
-    exact (advantage_piAttest_le_quoteForge S H A h0 Z draw κ).trans
-      (le_of_eq (congrArg Game.succProbability
-        (eval_quoteForgeGame_attestCutForger S H C _ draw cap fit κ)))
+    exact negligible_of_le hneg fun κ =>
+      advantage_piAttest_le_quoteForge S H A h0 Z draw cap fit κ
 
 end Cslib.Crypto.Protocols.UC.Attestation

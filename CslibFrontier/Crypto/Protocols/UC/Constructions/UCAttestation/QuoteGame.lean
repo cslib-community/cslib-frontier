@@ -36,17 +36,18 @@ attack witness (`fixedQuoteCollisionForger`, `not_quoteUnforgeable_of_collision`
 This is an original library construction adapting the hash-and-sign attestation paradigm (signing
 `(H hk (eid, prog), inp, out)` with an unrestricted `WordSignatureScheme` and a keyed hash `H`).
 The UC protocol `piAttest`, simulator `attestSim`, corrupted-host (`0 ∈ C`) exact UC equivalence,
-honest-host (`0 ∉ C`) concrete UC advantage bounds reducing to `quoteForgeGame` and
-`S.eufCmaGame` + `collisionGame`, and oracle rollback game live in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`.
+honest-host (`0 ∉ C`) `CloseTo` resource coupling, and oracle rollback game live in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`; the certified cut-forger
+advantage bound `advantage_piAttest_le_quoteForge` and computational UC closeness `attest_close`
+live in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`.
 
 ## Main definitions
 
 * `AttestKeys`: hardware attestation key bundle `(pk, hk, sk)`.
 * `encQuoteStatement`/`decQuoteStatement`, `encSealedBlob`/`decSealedBlob`,
   `encAttestKeys`/`decAttestKeys`, `encEnclaveIdProg`, `encQuotePayload`,
-  `encAttestPubKey`/`decAttestPubKey`, `encQuoteForgery`, `encRollbackOutput`: canonical
-  realization encodings and total decoders.
+  `encAttestPubKey`/`decAttestPubKey`, `encQuoteForgery`: canonical realization encodings and total
+  decoders.
 * `measure`, `quoteMsg`, `attestKeyGen`, `attestSign`, `attestVerify`: measured-attestation
   algorithms backed by a `WordSignatureScheme` and a keyed hash function `H`.
 * `QuoteForger`, `attestQuoteOracle`, `runAttestQuoteOracle`, `quoteForgeGame`,
@@ -134,9 +135,6 @@ abbrev decAttestPubKey : Decoder encAttestPubKey := Decoder.bits.pair Decoder.bi
 /-- Encoding of a candidate quote forgery `(stmt, sig)`. -/
 abbrev encQuoteForgery : (QuoteStatement × List Bool) ↪ List Bool :=
   encProd encQuoteStatement encBits
-
-/-- Encoding of the rollback adversary output `(eid, blob)`. -/
-abbrev encRollbackOutput : (List Bool × SealedBlob) ↪ List Bool := encProd encBits encSealedBlob
 
 private abbrev encQuoteRunLog : ((QuoteStatement × List Bool) × List (List Bool)) ↪ List Bool :=
   encProd encQuoteForgery (encList encBits)
