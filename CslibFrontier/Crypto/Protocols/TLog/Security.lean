@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.TLog.PolyTime.Core
 import CslibFrontier.Crypto.Protocols.TLog.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -64,12 +65,13 @@ exact zero-loss reductions to `collisionGameFor`:
 with byte strings serialized via `encBytes` and indices in unary (`encUnary`), matching
 `CollisionResistantForOn` and `MerklePositionBinding`. The reductions assume only the standard
 assumption `CollisionResistantForOn`, polynomial-time computability of `H` and `toBytes`, a
-polynomial bound on `H`'s encoded digest length in `(encParam d).length`, digest pair-concatenation
-injectivity `hpair`, and membership of byte-aligned inputs in `valid`. Fixed-length RFC 6962 digests
-(e.g., 32-byte SHA-256) directly instantiate the concrete zero-loss bounds
-`succProbability_*_le_collisionGameFor`, whereas the asymptotic `*_of_collisionResistantForOn`
-theorems over a parameter-independent digest type `D` with global `hpair` require a variable-length
-digest family with self-delimiting `toBytes` (e.g., `delimitedToBytes`).
+polynomial bound on `H`'s encoded digest length in `(encParam d).length`, per-parameter
+`DigestPairInjective (byteHash H d) toBytes`, and membership of byte-aligned inputs in `valid`.
+Because `DigestPairInjective.of_fixed_length` only requires `Function.Injective toBytes` and a
+parameter-dependent fixed digest length `∀ d, ∃ ℓ, ∀ x, (toBytes (H d x)).length = ℓ`, all three
+asymptotic theorems directly instantiate exact RFC 6962 `0x01 || l || r` node hashing
+(`D = List UInt8`, `toBytes = id`) over standard keyed CRHFs (while also subsuming globally
+injective serializers via `DigestPairInjective.of_injective_append`).
 
 ## Main definitions
 
@@ -286,7 +288,7 @@ theorem succProbability_tlogInclusionForgeryGame_le_collisionGameFor
     {Param D : Type} [DecidableEq D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (valid : ℕ → Param → List Bool → Bool)
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : InclusionForger Param D) (n : ℕ)
     (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encBytes xs) = true) :
     Game.succProbability (tlogInclusionForgeryGame setup H toBytes adversary n) ≤
@@ -301,7 +303,7 @@ theorem succProbability_tlogInclusionForgeryGame_le_collisionGameFor
   · simp
   · obtain ⟨hi, hne, hver⟩ := isInclusionForgery_eq_true_iff.mp hwin
     have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
-      (hvalid d hd) (extractInclusionCollision_spec hpair hi hver hne)
+      (hvalid d hd) (extractInclusionCollision_spec (hpair d) hi hver hne)
     simp [hcol]
 
 /-- **PPT efficiency witness for `inclusionForgerToCollisionFinder`**: if `H` and `toBytes` are
@@ -321,22 +323,19 @@ theorem isPPTOn_inclusionForgerToCollisionFinder {Param D : Type} [DecidableEq D
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => inclusionForgerToCollisionFinder H toBytes adversary p.1 p.2) := by
-  have hd := (ComputableInPolyTime.snd encUnary encParam).comp
-    (ComputableInPolyTime.fst (encProd encUnary encParam) (encInclusionForgeryOutput D encD))
-  have hout := ComputableInPolyTime.snd (encProd encUnary encParam)
-    (encInclusionForgeryOutput D encD)
-  exact hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
-    (computableInPolyTime_extractInclusionCollision hH hDlen htoBytes hd
-      (encInclusionForgeryOutput_leaves_polyTime D encD hout)
-      (encInclusionForgeryOutput_index_polyTime D encD hout)
-      (encInclusionForgeryOutput_forgedLeaf_polyTime D encD hout)
-      (encInclusionForgeryOutput_proof_polyTime D encD hout)))
+  refine hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
+    (g := fun p : (ℕ × Param) × InclusionForgeryOutput D =>
+      extractInclusionCollision (byteHash H p.1.2) toBytes
+        p.2.leaves p.2.index p.2.forgedLeaf p.2.proof) ?_)
+  exact computableInPolyTime_extractInclusionCollision hH hDlen htoBytes
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- **Asymptotic inclusion unforgeability from collision resistance**: if `H` is
 `CollisionResistantForOn` under `setup` on a domain `valid` eventually containing all byte-aligned
 inputs, `H` and `toBytes` are polynomial-time with polynomially bounded encoded digests, and
-digest pair concatenation `toBytes l ++ toBytes r` is injective, then RFC 6962 inclusion proofs
-are unforgeable (`TLogInclusionUnforgeable`). -/
+`DigestPairInjective (byteHash H d) toBytes` holds at every parameter `d` (covering exact RFC 6962
+fixed-length-per-parameter `0x01 || l || r` hashes), then RFC 6962 inclusion proofs are unforgeable
+(`TLogInclusionUnforgeable`). -/
 theorem inclusionUnforgeable_of_collisionResistantForOn {Param D : Type} [DecidableEq D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
     {setup : ℕ → PMF Param} {H : Param → List Bool → D} {toBytes : D → List UInt8}
@@ -346,7 +345,7 @@ theorem inclusionUnforgeable_of_collisionResistantForOn {Param D : Type} [Decida
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encBytes)
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
       valid n d (encBytes xs) = true) :
     TLogInclusionUnforgeable encParam encD setup H toBytes :=
@@ -472,7 +471,7 @@ theorem succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor
     {Param D : Type} [DecidableEq D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (valid : ℕ → Param → List Bool → Bool)
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : ConsistencyEquivocator Param D) (n : ℕ)
     (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encBytes xs) = true) :
     Game.succProbability (tlogConsistencyEquivocationGame setup H toBytes adversary n) ≤
@@ -487,7 +486,7 @@ theorem succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor
   · simp
   · obtain ⟨_, _, hne, hver⟩ := isConsistencyEquivocation_eq_true_iff.mp hwin
     have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
-      (hvalid d hd) (extractConsistencyCollision_spec hpair hver hne)
+      (hvalid d hd) (extractConsistencyCollision_spec (hpair d) hver hne)
     simp [hcol]
 
 /-- **PPT efficiency witness for `consistencyEquivocatorToCollisionFinder`**: if `H` and `toBytes`
@@ -507,22 +506,19 @@ theorem isPPTOn_consistencyEquivocatorToCollisionFinder {Param D : Type} [Decida
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => consistencyEquivocatorToCollisionFinder H toBytes adversary p.1 p.2) := by
-  have hd := (ComputableInPolyTime.snd encUnary encParam).comp
-    (ComputableInPolyTime.fst (encProd encUnary encParam)
-      (encConsistencyEquivocationOutput D encD))
-  have hout := ComputableInPolyTime.snd (encProd encUnary encParam)
-    (encConsistencyEquivocationOutput D encD)
-  exact hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
-    (computableInPolyTime_extractConsistencyCollision hH hDlen htoBytes hd
-      (encConsistencyEquivocationOutput_firstLeaves_polyTime D encD hout)
-      (encConsistencyEquivocationOutput_secondLeaves_polyTime D encD hout)
-      (encConsistencyEquivocationOutput_proof_polyTime D encD hout)))
+  refine hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
+    (g := fun p : (ℕ × Param) × ConsistencyEquivocationOutput D =>
+      extractConsistencyCollision (byteHash H p.1.2) toBytes
+        p.2.firstLeaves p.2.secondLeaves p.2.proof) ?_)
+  exact computableInPolyTime_extractConsistencyCollision hH hDlen htoBytes
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- **Asymptotic append-only consistency soundness from collision resistance**: if `H` is
 `CollisionResistantForOn` under `setup` on a domain `valid` eventually containing all byte-aligned
 inputs, `H` and `toBytes` are polynomial-time with polynomially bounded encoded digests, and
-digest pair concatenation is injective, then RFC 6962 consistency proofs are split-view sound
-(`TLogConsistencySound`). -/
+`DigestPairInjective (byteHash H d) toBytes` holds at every parameter `d` (covering exact RFC 6962
+fixed-length-per-parameter `0x01 || l || r` hashes), then RFC 6962 / RFC 9162 consistency proofs
+are split-view sound (`TLogConsistencySound`). -/
 theorem consistencySound_of_collisionResistantForOn {Param D : Type} [DecidableEq D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
     {setup : ℕ → PMF Param} {H : Param → List Bool → D} {toBytes : D → List UInt8}
@@ -532,7 +528,7 @@ theorem consistencySound_of_collisionResistantForOn {Param D : Type} [DecidableE
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encBytes)
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
       valid n d (encBytes xs) = true) :
     TLogConsistencySound encParam encD setup H toBytes :=
@@ -651,7 +647,7 @@ theorem succProbability_tlogTiledCollisionGame_le_collisionGameFor
     {Param D : Type} [DecidableEq D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (valid : ℕ → Param → List Bool → Bool) {tileHeight : ℕ} (hTile : 1 ≤ tileHeight)
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : TiledCollisionFinder Param) (n : ℕ)
     (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encBytes xs) = true) :
     Game.succProbability (tlogTiledCollisionGame setup H toBytes tileHeight adversary n) ≤
@@ -667,7 +663,7 @@ theorem succProbability_tlogTiledCollisionGame_le_collisionGameFor
   · obtain ⟨hne, htiled⟩ := isTiledCollision_eq_true_iff.mp hwin
     rw [tiledMth_eq_mth _ _ hTile, tiledMth_eq_mth _ _ hTile] at htiled
     have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
-      (hvalid d hd) (extractMthCollision_spec hpair hne htiled)
+      (hvalid d hd) (extractMthCollision_spec (hpair d) hne htiled)
     simp [hcol]
 
 /-- **PPT efficiency witness for `tiledCollisionFinderToHashCollision`**: if `H` and `toBytes` are
@@ -687,19 +683,18 @@ theorem isPPTOn_tiledCollisionFinderToHashCollision {Param D : Type} [DecidableE
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => tiledCollisionFinderToHashCollision H toBytes adversary p.1 p.2) := by
-  have hd := (ComputableInPolyTime.snd encUnary encParam).comp
-    (ComputableInPolyTime.fst (encProd encUnary encParam) encTiledCollisionOutput)
-  have hout := ComputableInPolyTime.snd (encProd encUnary encParam) encTiledCollisionOutput
-  exact hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
-    (computableInPolyTime_extractMthCollision hH hDlen htoBytes hd
-      (encTiledCollisionOutput_firstLeaves_polyTime hout)
-      (encTiledCollisionOutput_secondLeaves_polyTime hout)))
+  refine hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
+    (g := fun p : (ℕ × Param) × TiledCollisionOutput =>
+      extractMthCollision (byteHash H p.1.2) toBytes p.2.firstLeaves p.2.secondLeaves) ?_)
+  exact computableInPolyTime_extractMthCollision hH hDlen htoBytes
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- **Asymptotic tiled-log root collision resistance from hash collision resistance**: for every
 tile height `1 ≤ tileHeight`, if `H` is `CollisionResistantForOn` under `setup` on a domain `valid`
 eventually containing all byte-aligned inputs, `H` and `toBytes` are polynomial-time with
-polynomially bounded encoded digests, and digest pair concatenation is injective, then
-`c2sp.org/tlog-tiles` height-`tileHeight` tiled roots are collision-resistant
+polynomially bounded encoded digests, and `DigestPairInjective (byteHash H d) toBytes` holds at
+every parameter `d` (covering exact RFC 6962 fixed-length-per-parameter `0x01 || l || r` hashes),
+then `c2sp.org/tlog-tiles` height-`tileHeight` tiled roots are collision-resistant
 (`TLogTiledRootCollisionResistant`). -/
 theorem tiledRootCollisionResistant_of_collisionResistantForOn {Param D : Type} [DecidableEq D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -710,7 +705,7 @@ theorem tiledRootCollisionResistant_of_collisionResistantForOn {Param D : Type} 
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encBytes)
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
       valid n d (encBytes xs) = true) :
     TLogTiledRootCollisionResistant encParam setup H toBytes tileHeight :=
@@ -796,75 +791,121 @@ private example (A₁ : InclusionForger Unit (List Bool))
       exact hne heq
     simp [collisionGameFor, Game.withSetup, collisionExperiment, setup, Game.succProbability,
       hzero, pmf_norm]
+  have hpair : ∀ d : Unit, DigestPairInjective (byteHash H d) delimitedToBytes :=
+    fun _ => DigestPairInjective.of_injective_append delimitedToBytes_pair_injective
   have h1 : Game.succProbability (tlogInclusionForgeryGame setup H delimitedToBytes A₁ n) = 0 :=
     le_antisymm
       ((succProbability_tlogInclusionForgeryGame_le_collisionGameFor setup H delimitedToBytes valid
-        delimitedToBytes_pair_injective A₁ n (fun _ _ _ => rfl)).trans (hcol0 _).le)
+        hpair A₁ n (fun _ _ _ => rfl)).trans (hcol0 _).le)
       bot_le
   have h2 : Game.succProbability
       (tlogConsistencyEquivocationGame setup H delimitedToBytes A₂ n) = 0 :=
     le_antisymm
       ((succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor setup H delimitedToBytes
-        valid delimitedToBytes_pair_injective A₂ n (fun _ _ _ => rfl)).trans (hcol0 _).le)
+        valid hpair A₂ n (fun _ _ _ => rfl)).trans (hcol0 _).le)
       bot_le
   have h3 : Game.succProbability (tlogTiledCollisionGame setup H delimitedToBytes 8 A₃ n) = 0 :=
     le_antisymm
       ((succProbability_tlogTiledCollisionGame_le_collisionGameFor setup H delimitedToBytes valid
-        (by decide) delimitedToBytes_pair_injective A₃ n (fun _ _ _ => rfl)).trans (hcol0 _).le)
+        (by decide) hpair A₃ n (fun _ _ _ => rfl)).trans (hcol0 _).le)
       bot_le
   refine ⟨h1, h2, h3, ?_, ?_, ?_⟩ <;> (rw [hcol0]; exact zero_lt_one)
 
--- Satisfiability witness (constant hash): on `H () _ = (0 : UInt8)` with `toBytes b = [b]`,
--- concrete adversaries win all three games with probability `1` and all three reductions extract
--- valid collisions with probability `1`.
-private example (n : ℕ) :
-    let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
-    let H : Unit → List Bool → UInt8 := fun _ _ => 0
-    let toBytes : UInt8 → List UInt8 := fun b => [b]
-    let valid : ℕ → Unit → List Bool → Bool := fun _ _ _ => true
+-- Satisfiability and predicate-refutation witness (constant byte-string hash): on
+-- `H _ _ = [0x00]` with `toBytes = id` (`D = List UInt8`, exact RFC 6962 `0x01 || l || r`),
+-- constant strict-PPT adversaries win all three games with probability `1`, all three reductions
+-- extract valid collisions with probability `1`, and all three security predicates are refuted.
+private example :
+    let setup : ℕ → PMF (List Bool) := fun _ => PMF.pure []
+    let H : List Bool → List Bool → List UInt8 := fun _ _ => [0x00]
+    let valid : ℕ → List Bool → List Bool → Bool := fun _ _ _ => true
     let L₁ : List (List UInt8) := [[0x10], [0x20]]
     let L₂ : List (List UInt8) := [[0x99], [0x20]]
-    let A₁ : InclusionForger Unit UInt8 := fun _ _ =>
-      pure ⟨L₁, 0, [0x99], inclusionProof (byteHash H ()) toBytes L₁ 0⟩
-    let A₂ : ConsistencyEquivocator Unit UInt8 := fun _ _ =>
-      pure ⟨[[0x10]], L₂, consistencyProof (byteHash H ()) toBytes L₂ 1⟩
-    let A₃ : TiledCollisionFinder Unit := fun _ _ => pure ⟨L₁, L₂⟩
-    Game.succProbability (tlogInclusionForgeryGame setup H toBytes A₁ n) = 1 ∧
-    Game.succProbability (tlogConsistencyEquivocationGame setup H toBytes A₂ n) = 1 ∧
-    Game.succProbability (tlogTiledCollisionGame setup H toBytes 8 A₃ n) = 1 ∧
-    Game.succProbability (collisionGameFor (Digest := fun _ => UInt8) setup H valid
-      (inclusionForgerToCollisionFinder H toBytes A₁) n) = 1 ∧
-    Game.succProbability (collisionGameFor (Digest := fun _ => UInt8) setup H valid
-      (consistencyEquivocatorToCollisionFinder H toBytes A₂) n) = 1 ∧
-    Game.succProbability (collisionGameFor (Digest := fun _ => UInt8) setup H valid
-      (tiledCollisionFinderToHashCollision H toBytes A₃) n) = 1 := by
-  intro setup H toBytes valid L₁ L₂ A₁ A₂ A₃
-  have hpair : Function.Injective (fun p : UInt8 × UInt8 => toBytes p.1 ++ toBytes p.2) :=
-    injective_append_toBytes_of_fixed_length (d := 1) (fun _ => rfl)
-      (fun _ _ h => List.head_eq_of_cons_eq h)
-  have hwin1 : isInclusionForgery (byteHash H ()) toBytes
-      ⟨L₁, 0, [0x99], inclusionProof (byteHash H ()) toBytes L₁ 0⟩ = true := by decide
-  have hwin2 : isConsistencyEquivocation (byteHash H ()) toBytes
-      ⟨[[0x10]], L₂, consistencyProof (byteHash H ()) toBytes L₂ 1⟩ = true := by decide
-  have hwin3 : isTiledCollision (byteHash H ()) toBytes 8 ⟨L₁, L₂⟩ = true := by decide
-  have hg1 : Game.succProbability (tlogInclusionForgeryGame setup H toBytes A₁ n) = 1 := by
+    let A₁ : InclusionForger (List Bool) (List UInt8) := fun _ _ =>
+      pure ⟨L₁, 0, [0x99], inclusionProof (byteHash H []) id L₁ 0⟩
+    let A₂ : ConsistencyEquivocator (List Bool) (List UInt8) := fun _ _ =>
+      pure ⟨[[0x10]], L₂, consistencyProof (byteHash H []) id L₂ 1⟩
+    let A₃ : TiledCollisionFinder (List Bool) := fun _ _ => pure ⟨L₁, L₂⟩
+    (∀ n,
+      Game.succProbability (tlogInclusionForgeryGame setup H id A₁ n) = 1 ∧
+      Game.succProbability (tlogConsistencyEquivocationGame setup H id A₂ n) = 1 ∧
+      Game.succProbability (tlogTiledCollisionGame setup H id 8 A₃ n) = 1 ∧
+      Game.succProbability (collisionGameFor (Digest := fun _ => List UInt8) setup H valid
+        (inclusionForgerToCollisionFinder H id A₁) n) = 1 ∧
+      Game.succProbability (collisionGameFor (Digest := fun _ => List UInt8) setup H valid
+        (consistencyEquivocatorToCollisionFinder H id A₂) n) = 1 ∧
+      Game.succProbability (collisionGameFor (Digest := fun _ => List UInt8) setup H valid
+        (tiledCollisionFinderToHashCollision H id A₃) n) = 1) ∧
+    ¬ TLogInclusionUnforgeable encBits encBytes setup H id ∧
+    ¬ TLogConsistencySound encBits encBytes setup H id ∧
+    ¬ TLogTiledRootCollisionResistant encBits setup H id 8 := by
+  intro setup H valid L₁ L₂ A₁ A₂ A₃
+  have hpair : ∀ d : List Bool, DigestPairInjective (byteHash H d) id :=
+    fun _ => DigestPairInjective.of_fixed_length Function.injective_id ⟨1, fun _ => rfl⟩
+  have hwin1 : isInclusionForgery (byteHash H []) id
+      ⟨L₁, 0, [0x99], inclusionProof (byteHash H []) id L₁ 0⟩ = true := by decide
+  have hwin2 : isConsistencyEquivocation (byteHash H []) id
+      ⟨[[0x10]], L₂, consistencyProof (byteHash H []) id L₂ 1⟩ = true := by decide
+  have hwin3 : isTiledCollision (byteHash H []) id 8 ⟨L₁, L₂⟩ = true := by decide
+  have hg1 : ∀ n, Game.succProbability (tlogInclusionForgeryGame setup H id A₁ n) = 1 := fun n => by
     simp [tlogInclusionForgeryGame, Game.withSetup, setup, A₁, hwin1, Game.succProbability,
       pmf_norm]
-  have hg2 : Game.succProbability (tlogConsistencyEquivocationGame setup H toBytes A₂ n) = 1 := by
-    simp [tlogConsistencyEquivocationGame, Game.withSetup, setup, A₂, hwin2, Game.succProbability,
-      pmf_norm]
-  have hg3 : Game.succProbability (tlogTiledCollisionGame setup H toBytes 8 A₃ n) = 1 := by
+  have hg2 : ∀ n, Game.succProbability (tlogConsistencyEquivocationGame setup H id A₂ n) = 1 :=
+    fun n => by
+      simp [tlogConsistencyEquivocationGame, Game.withSetup, setup, A₂, hwin2,
+        Game.succProbability, pmf_norm]
+  have hg3 : ∀ n, Game.succProbability (tlogTiledCollisionGame setup H id 8 A₃ n) = 1 := fun n => by
     simp [tlogTiledCollisionGame, Game.withSetup, setup, A₃, hwin3, Game.succProbability, pmf_norm]
-  refine ⟨hg1, hg2, hg3, ?_, ?_, ?_⟩
+  have hA1 : IsPPTOn (encProd encUnary encBits) (encInclusionForgeryOutput (List UInt8) encBytes)
+      (fun p => A₁ p.1 p.2) := (ComputableInPolyTime.const _).isPPTOn
+  have hA2 : IsPPTOn (encProd encUnary encBits)
+      (encConsistencyEquivocationOutput (List UInt8) encBytes) (fun p => A₂ p.1 p.2) :=
+    (ComputableInPolyTime.const _).isPPTOn
+  have hA3 : IsPPTOn (encProd encUnary encBits) encTiledCollisionOutput (fun p => A₃ p.1 p.2) :=
+    (ComputableInPolyTime.const _).isPPTOn
+  refine ⟨fun n => ⟨hg1 n, hg2 n, hg3 n, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   · exact le_antisymm (Game.succProbability_le_one _)
-      (hg1 ▸ succProbability_tlogInclusionForgeryGame_le_collisionGameFor setup H toBytes valid
+      (hg1 n ▸ succProbability_tlogInclusionForgeryGame_le_collisionGameFor setup H id valid
         hpair A₁ n (fun _ _ _ => rfl))
   · exact le_antisymm (Game.succProbability_le_one _)
-      (hg2 ▸ succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor setup H toBytes
+      (hg2 n ▸ succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor setup H id
         valid hpair A₂ n (fun _ _ _ => rfl))
   · exact le_antisymm (Game.succProbability_le_one _)
-      (hg3 ▸ succProbability_tlogTiledCollisionGame_le_collisionGameFor setup H toBytes valid
+      (hg3 n ▸ succProbability_tlogTiledCollisionGame_le_collisionGameFor setup H id valid
         (by decide) hpair A₃ n (fun _ _ _ => rfl))
+  · exact fun h => not_negligible_const one_ne_zero
+      (negligible_of_le (h.negligible A₁ hA1) fun n => (hg1 n).ge)
+  · exact fun h => not_negligible_const one_ne_zero
+      (negligible_of_le (h.negligible A₂ hA2) fun n => (hg2 n).ge)
+  · exact fun h => not_negligible_const one_ne_zero
+      (negligible_of_le (h.negligible A₃ hA3) fun n => (hg3 n).ge)
+
+-- Asymptotic RFC 6962 `0x01 || l || r` instantiation witness: any keyed polynomial-time CRHF
+-- `H : List Bool → List Bool → List UInt8` whose digest byte length equals its key length
+-- (`D = List UInt8`, `toBytes = id`) directly instantiates all three asymptotic security theorems.
+private example (setup : ℕ → PMF (List Bool)) (H : List Bool → List Bool → List UInt8)
+    (hCR : CollisionResistantForOn (Digest := fun _ => List UInt8) encBits setup H
+      (fun _ _ _ => true))
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBytes)
+    (hlen : ∀ k x, (H k x).length = k.length) :
+    TLogInclusionUnforgeable encBits encBytes setup H id ∧
+    TLogConsistencySound encBits encBytes setup H id ∧
+    TLogTiledRootCollisionResistant encBits setup H id 8 := by
+  have hDlen : ∃ poly : Polynomial ℕ,
+      ∀ k x, (encBytes (H k x)).length ≤ poly.eval (encBits k).length :=
+    ⟨Polynomial.C 8 * Polynomial.X, fun k x => by
+      simp [length_encBytes, hlen k x, encBits_apply]⟩
+  have hpair : ∀ k, DigestPairInjective (byteHash H k) id :=
+    fun k => DigestPairInjective.of_fixed_length Function.injective_id
+      ⟨k.length, fun xs => hlen k (encBytes xs)⟩
+  have hvalid : ∀ᶠ n in Filter.atTop, ∀ k ∈ (setup n).support, ∀ xs : List UInt8,
+      (fun _ _ _ => true) n k (encBytes xs) = true :=
+    Filter.Eventually.of_forall fun _ _ _ _ => rfl
+  exact ⟨inclusionUnforgeable_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,
+    consistencySound_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,
+    tiledRootCollisionResistant_of_collisionResistantForOn (by decide) hCR hH hDlen .id' hpair
+      hvalid⟩
 
 end SecurityWitnesses
 

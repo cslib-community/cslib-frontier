@@ -32,7 +32,9 @@ with a different within-byte convention, such as FIPS 202's Keccak, keep that co
 
 ## Main results
 
-* `Cslib.Crypto.length_bytesToBitsBE`: byte serialization has eight bits per byte.
+* `Cslib.Crypto.length_bytesToBitsBE`, `Cslib.Crypto.bytesToBitsBE_append`,
+  `Cslib.Crypto.bytesToBitsBE_injective`: byte serialization has eight bits per byte, commutes
+  with concatenation, and is injective.
 * `Cslib.Crypto.byteOfBitsBE_byteBitsBE`, `Cslib.Crypto.byteBitsBE_byteOfBitsBE`: converting one
   byte to bits and back is exact in either direction.
 * `Cslib.Crypto.bytesToBitsBE_bitsToFixedBytesBE`: an exact-length bit string round-trips through
@@ -101,6 +103,13 @@ def bytesToBitsBE : List Byte → List Bool
       length_binaryWord x.isLt]
     omega
 
+/-- Big-endian byte serialization commutes with list concatenation. -/
+@[simp] theorem bytesToBitsBE_append (X Y : List Byte) :
+    bytesToBitsBE (X ++ Y) = bytesToBitsBE X ++ bytesToBitsBE Y := by
+  induction X with
+  | nil => rfl
+  | cons x X ih => simp [bytesToBitsBE, ih]
+
 /-- One byte and its eight-bit big-endian serialization have the same strict order. -/
 private theorem byteBitsBE_lt_iff_lt (x y : Byte) :
     byteBitsBE x < byteBitsBE y ↔ x < y := by
@@ -133,6 +142,18 @@ theorem bytesToBitsBE_lt_iff_lt {X Y : List Byte} (hlength : X.length = Y.length
         | cons _ _ ihs => exact List.lex_cons_iff.trans ihs
       exact (hpre (byteBitsBE x)).trans ((ih hlength).trans List.lex_cons_iff.symm)
     · exact iff_of_false (not_lt_of_gt (happ hgt _ _)) (not_lt_of_gt (List.Lex.rel hgt))
+
+/-- Big-endian byte serialization is injective on byte lists. -/
+theorem bytesToBitsBE_injective : Function.Injective bytesToBitsBE := by
+  intro X Y h
+  have hl : X.length = Y.length := by
+    have hlen := congrArg List.length h
+    simp only [length_bytesToBitsBE] at hlen
+    omega
+  rcases lt_trichotomy X Y with hlt | rfl | hgt
+  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hl).mpr hlt) (lt_irrefl _)
+  · rfl
+  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hl.symm).mpr hgt) (lt_irrefl _)
 
 /-- Read at most eight big-endian bits as one byte. Missing low-order bits are not added; callers
 that require a full byte should supply an eight-bit chunk. -/

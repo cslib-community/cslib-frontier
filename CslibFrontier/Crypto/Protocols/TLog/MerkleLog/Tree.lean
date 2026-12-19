@@ -34,6 +34,9 @@ strictly smaller than `n`, separate empty (`[]`), leaf (`0x00 || x`), and interi
 * `Cslib.Crypto.Protocols.TLog.leafHashInput`, `Cslib.Crypto.Protocols.TLog.nodeHashInput`,
   `Cslib.Crypto.Protocols.TLog.leafHash`, `Cslib.Crypto.Protocols.TLog.nodeHash`: RFC 6962
   Section 2.1 domain-separated leaf (`0x00`) and interior node (`0x01`) hashing.
+* `Cslib.Crypto.Protocols.TLog.DigestPairInjective`: pair-concatenation injectivity on digests
+  whose left or right operands match the serialized byte length of an `H`-output (subsuming both
+  globally injective serializers and per-parameter fixed-length RFC 6962 `0x01 || l || r` hashes).
 * `Cslib.Crypto.Protocols.TLog.mthFromHashes`, `Cslib.Crypto.Protocols.TLog.mth`: unpadded
   RFC 6962 Section 2.1 Merkle Tree Hash over pre-hashed subtree digests and over raw byte leaves.
 * `Cslib.Crypto.Protocols.TLog.extractMthCollision`: explicit deterministic hash-collision
@@ -48,7 +51,9 @@ strictly smaller than `n`, separate empty (`[]`), leaf (`0x00 || x`), and interi
 * `Cslib.Crypto.Protocols.TLog.leafHashInput_ne_nodeHashInput`,
   `Cslib.Crypto.Protocols.TLog.nodeHashInput_injective`,
   `Cslib.Crypto.Protocols.TLog.nodeHashInput_inj`,
-  `Cslib.Crypto.Protocols.TLog.injective_append_toBytes_of_fixed_length`: domain separation
+  `Cslib.Crypto.Protocols.TLog.injective_append_toBytes_of_fixed_length`,
+  `Cslib.Crypto.Protocols.TLog.DigestPairInjective.of_injective_append`,
+  `Cslib.Crypto.Protocols.TLog.DigestPairInjective.of_fixed_length`: domain separation
   between empty, leaf, and interior hash inputs and injectivity under fixed-length digests.
 * `Cslib.Crypto.Protocols.TLog.extractMthCollision_spec`: any two distinct leaf lists (of equal or
   different lengths) with equal `mth` explicitly yield an `H`-collision.
@@ -222,6 +227,57 @@ theorem injective_append_toBytes_of_fixed_length {D : Type*} {toBytes : D → Li
   rintro ⟨l₁, r₁⟩ ⟨l₂, r₂⟩ h
   have ⟨hl, hr⟩ := List.append_inj h ((hlen l₁).trans (hlen l₂).symm)
   exact Prod.ext (hinj hl) (hinj hr)
+
+/-- Pair-concatenation injectivity on pairs where either both left digests or both right digests
+match the serialized byte length of an `H`-output. Holds both when `toBytes l ++ toBytes r` is
+globally injective (`DigestPairInjective.of_injective_append`) and when `toBytes` is injective and
+every `H`-output has the same byte length (`DigestPairInjective.of_fixed_length`), directly
+covering exact RFC 6962 `0x01 || l || r` node hashing for per-parameter fixed-length hashes. -/
+@[expose] def DigestPairInjective {D : Type*} (H : List UInt8 → D)
+    (toBytes : D → List UInt8) : Prop :=
+  ∀ ⦃l₁ r₁ l₂ r₂ : D⦄,
+    ((∃ x, (toBytes l₁).length = (toBytes (H x)).length) ∧
+     (∃ y, (toBytes l₂).length = (toBytes (H y)).length) ∨
+     (∃ x, (toBytes r₁).length = (toBytes (H x)).length) ∧
+     (∃ y, (toBytes r₂).length = (toBytes (H y)).length)) →
+    toBytes l₁ ++ toBytes r₁ = toBytes l₂ ++ toBytes r₂ → l₁ = l₂ ∧ r₁ = r₂
+
+/-- Global pair-concatenation injectivity implies `DigestPairInjective` for every hash `H`. -/
+theorem DigestPairInjective.of_injective_append {D : Type*} {H : List UInt8 → D}
+    {toBytes : D → List UInt8}
+    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2)) :
+    DigestPairInjective H toBytes :=
+  fun _ _ _ _ _ h => Prod.mk.inj (hpair h)
+
+/-- An injective serializer `toBytes` together with fixed serialized byte length on `H`-outputs
+implies `DigestPairInjective H toBytes` (covering exact RFC 6962 `0x01 || l || r` over any
+fixed-length-per-parameter hash `H`). -/
+theorem DigestPairInjective.of_fixed_length {D : Type*} {H : List UInt8 → D}
+    {toBytes : D → List UInt8} (hinj : Function.Injective toBytes)
+    (hlen : ∃ ℓ, ∀ x, (toBytes (H x)).length = ℓ) :
+    DigestPairInjective H toBytes := by
+  obtain ⟨ℓ, hℓ⟩ := hlen
+  intro l₁ r₁ l₂ r₂ hmatch happ
+  rcases hmatch with ⟨⟨x, hx⟩, ⟨y, hy⟩⟩ | ⟨⟨x, hx⟩, ⟨y, hy⟩⟩
+  · have hlen_eq : (toBytes l₁).length = (toBytes l₂).length := by rw [hx, hy, hℓ, hℓ]
+    have ⟨hl, hr⟩ := List.append_inj happ hlen_eq
+    exact ⟨hinj hl, hinj hr⟩
+  · have hlen_eq : (toBytes r₁).length = (toBytes r₂).length := by rw [hx, hy, hℓ, hℓ]
+    have htotal := congrArg List.length happ
+    simp only [List.length_append] at htotal
+    have ⟨hl, hr⟩ := List.append_inj happ (by omega)
+    exact ⟨hinj hl, hinj hr⟩
+
+/-- Unbundled `nodeHashInput` injectivity under `DigestPairInjective`. -/
+theorem DigestPairInjective.nodeHashInput_inj {D : Type*} {H : List UInt8 → D}
+    {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes) {l₁ r₁ l₂ r₂ : D}
+    (hmatch :
+      (∃ x, (toBytes l₁).length = (toBytes (H x)).length) ∧
+        (∃ y, (toBytes l₂).length = (toBytes (H y)).length) ∨
+      (∃ x, (toBytes r₁).length = (toBytes (H x)).length) ∧
+        (∃ y, (toBytes r₂).length = (toBytes (H y)).length))
+    (h : nodeHashInput toBytes l₁ r₁ = nodeHashInput toBytes l₂ r₂) : l₁ = l₂ ∧ r₁ = r₂ :=
+  hpair hmatch (List.cons.inj h).2
 
 /-- Unpadded RFC 6962 Section 2.1 Merkle tree hash over pre-hashed subtree digests: `[] ↦ H []`,
 `[d] ↦ d`, and lists of length `n ≥ 2` split at `largestPowerOfTwoLt n` and combine via `nodeHash`.
@@ -399,7 +455,8 @@ singleton `[x]`, and `0x01 || toBytes (mth (take k)) || toBytes (mth (drop k))` 
     let k := largestPowerOfTwoLt l.length
     nodeHashInput toBytes (mth H toBytes (l.take k)) (mth H toBytes (l.drop k))
 
-private theorem hash_mthInput {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
+/-- Hashing `mthInput H toBytes leaves` recovers `mth H toBytes leaves`. -/
+theorem hash_mthInput {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
     (leaves : List (List UInt8)) : H (mthInput H toBytes leaves) = mth H toBytes leaves := by
   match leaves with
   | [] => rfl
@@ -529,8 +586,7 @@ theorem extractMthCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D
 different lengths) with `mth L₁ = mth L₂` yield an explicit `H`-collision via `extractMthCollision`.
 -/
 theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 → D}
-    {toBytes : D → List UInt8}
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
+    {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes)
     {L₁ L₂ : List (List UInt8)} (hne : L₁ ≠ L₂)
     (heq : mth H toBytes L₁ = mth H toBytes L₂) :
     ∃ u v, extractMthCollision H toBytes L₁ L₂ = some (u, v) ∧ u ≠ v ∧ H u = H v := by
@@ -565,7 +621,10 @@ theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 →
           rw [List.length_drop]
           omega
         simp only [mthInput] at huv_eq
-        obtain ⟨hl_eq, hr_eq⟩ := nodeHashInput_inj hpair huv_eq
+        obtain ⟨hl_eq, hr_eq⟩ := hpair.nodeHashInput_inj
+          (Or.inl ⟨⟨_, congrArg (List.length ∘ toBytes) (hash_mthInput H toBytes _).symm⟩,
+            ⟨_, congrArg (List.length ∘ toBytes) (hash_mthInput H toBytes _).symm⟩⟩)
+          huv_eq
         have hcons_len : (y₁ :: rest₁).length + 1 = n := hn
         rw [List.length_cons]
         unfold extractMthCollisionFuel

@@ -49,14 +49,16 @@ register_result "c2sp-tlog-inclusion-forgery-crhf" where
     (isPPTOn_inclusionForgerToCollisionFinder) whenever H and toBytes are ComputableInPolyTime \
     and H's encoded digests are polynomially bounded in (encParam d).length. (3) Assumption: \
     standard CollisionResistantForOn on a domain valid eventually containing all byte-aligned \
-    words encBytes xs, plus digest pair-concatenation injectivity hpair. (4) Digest-type scope \
-    and limitations: fixed-length RFC 6962 digests (e.g. 32-byte SHA-256) instantiate the \
-    concrete zero-loss bound succProbability_tlogInclusionForgeryGame_le_collisionGameFor, \
-    whereas the asymptotic theorem inclusionUnforgeable_of_collisionResistantForOn over a \
-    parameter-independent digest type D with global hpair requires a variable-length digest \
-    family with self-delimiting toBytes (e.g. delimitedToBytes). Omits textual/HTTP wire \
-    formats, signed checkpoints, and witness cosignatures; uses unary indices (covering \
-    polynomially bounded logs) rather than binary-indexed super-polynomial logs."
+    words encBytes xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes. \
+    (4) Digest-type scope and limitations: DigestPairInjective.of_fixed_length holds whenever \
+    toBytes is injective and H d has parameter-dependent fixed serialized byte length \
+    (∀ d, ∃ ℓ, ∀ x, (toBytes (H d x)).length = ℓ), so \
+    inclusionUnforgeable_of_collisionResistantForOn directly instantiates exact RFC 6962 \
+    0x01 || l || r node hashing (D = List UInt8, toBytes = id) over standard keyed CRHFs while \
+    also subsuming globally injective serializers \
+    (DigestPairInjective.of_injective_append). Omits textual/HTTP wire formats, signed \
+    checkpoints, and witness cosignatures; uses unary indices (covering polynomially bounded \
+    logs) rather than binary-indexed super-polynomial logs."
 
 register_result "c2sp-tlog-consistency-equivocation-crhf" where
   title := "RFC 6962 / RFC 9162 append-only consistency soundness from CRHF"
@@ -90,14 +92,15 @@ register_result "c2sp-tlog-consistency-equivocation-crhf" where
     (isPPTOn_consistencyEquivocatorToCollisionFinder) whenever H and toBytes are \
     ComputableInPolyTime and H's encoded digests are polynomially bounded in (encParam d).length. \
     (3) Assumption: standard CollisionResistantForOn on a domain valid eventually containing all \
-    byte-aligned words encBytes xs, plus digest pair-concatenation injectivity hpair. \
-    (4) Digest-type scope and limitations: fixed-length RFC 6962 digests (e.g. 32-byte SHA-256) \
-    instantiate the concrete zero-loss bound \
-    succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor, whereas the asymptotic \
-    theorem consistencySound_of_collisionResistantForOn over a parameter-independent digest type \
-    D with global hpair requires a variable-length digest family with self-delimiting toBytes \
-    (e.g. delimitedToBytes). Models explicit leaf sequences L₁, L₂ in the split-view game \
-    (omitting checkpoint signatures and witness gossip protocols)."
+    byte-aligned words encBytes xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes \
+    (with verifyConsistency checking that every proof digest matches (toBytes secondRoot).length, \
+    mirroring RFC 6962 / RFC 9162 fixed-width hash nodes and merkleVerify). (4) Digest-type scope \
+    and limitations: DigestPairInjective.of_fixed_length enables \
+    consistencySound_of_collisionResistantForOn to directly instantiate exact RFC 6962 \
+    0x01 || l || r node hashing (D = List UInt8, toBytes = id) over standard keyed CRHFs with \
+    parameter-dependent fixed digest length while also subsuming globally injective serializers \
+    (DigestPairInjective.of_injective_append). Models explicit leaf sequences L₁, L₂ in the \
+    split-view game (omitting checkpoint signatures and witness gossip protocols)."
 
 register_result "c2sp-tlog-tiles-root-collision-crhf" where
   title := "c2sp.org/tlog-tiles multi-level tiled-log equivalence and root collision resistance"
@@ -133,10 +136,10 @@ register_result "c2sp-tlog-tiles-root-collision-crhf" where
     (isPPTOn_tiledCollisionFinderToHashCollision) whenever H and toBytes are ComputableInPolyTime \
     and H's encoded digests are polynomially bounded in (encParam d).length. (3) Assumption: \
     standard CollisionResistantForOn on a domain valid eventually containing all byte-aligned \
-    words encBytes xs, plus digest pair-concatenation injectivity hpair. (4) Digest-type scope \
-    and limitations: fixed-length RFC 6962 digests (e.g. 32-byte SHA-256) instantiate the \
-    concrete zero-loss bound succProbability_tlogTiledCollisionGame_le_collisionGameFor, whereas \
-    the asymptotic theorem tiledRootCollisionResistant_of_collisionResistantForOn over a \
-    parameter-independent digest type D with global hpair requires a variable-length digest \
-    family with self-delimiting toBytes (e.g. delimitedToBytes). Omits HTTP tile path encoding \
-    and static tile storage/caching."
+    words encBytes xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes. \
+    (4) Digest-type scope and limitations: DigestPairInjective.of_fixed_length enables \
+    tiledRootCollisionResistant_of_collisionResistantForOn to directly instantiate exact RFC 6962 \
+    0x01 || l || r node hashing (D = List UInt8, toBytes = id) over standard keyed CRHFs with \
+    parameter-dependent fixed digest length while also subsuming globally injective serializers \
+    (DigestPairInjective.of_injective_append). Omits HTTP tile path encoding and static tile \
+    storage/caching."
