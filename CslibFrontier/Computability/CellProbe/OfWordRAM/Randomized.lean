@@ -535,8 +535,8 @@ private theorem simProgRand_law (L : RegLayout r input base S w regCells wCell) 
 private theorem simProgRand_expectedProbes_bound (L : RegLayout r input base S w regCells wCell)
     (p : Program B r) (argRegs : Fin r → ℕ) (decode : ℕ → (Fin r → ℕ) → Option Out)
     (defaultAns : Out) (K : ℕ) {m : Mem (S + regCells) wCell} (hm : L.ValidMem m)
-    (harg : ∀ i, input i = true → Fits w (argRegs i)) {μ : PMF (ℕ × Data r)} {T : ℝ≥0∞}
-    (hdist : ExecProgramDist w p (L.unpack argRegs m) μ T) :
+    (harg : ∀ i, input i = true → Fits w (argRegs i))
+    (hff : RandFaultFree w p ⟨0, L.unpack argRegs m⟩) :
     (simProgRand (w := w) L p argRegs decode defaultAns K).expectedProbes m ≤
       (∑ t ∈ Finset.range K,
           (evalRand w p t ⟨0, L.unpack argRegs m⟩).toOuterMeasure
@@ -564,7 +564,7 @@ private theorem simProgRand_expectedProbes_bound (L : RegLayout r input base S w
   cases st_l with
   | faulted =>
     exact absurd (support_evalRand w p K _ ▸ hmap_loop ▸
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hz_l, rfl⟩) (hdist.2.1 K)
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hz_l, rfl⟩) (hff K)
   | halted v regs' wb' ext' =>
     rw [Set.indicator_of_notMem (by simp [SimOutcome.toRandCfg])]
     simp only [SimOutcome.dirty, Nat.cast_add]
@@ -640,7 +640,7 @@ theorem simProgRand_lasVegas_spec (L : RegLayout r input base S w regCells wCell
   set x₀ := L.unpack argRegs m
   have hlaw := simProgRand_law L p argRegs decode defaultAns K hm harg
   refine ⟨fun z hz => ?_,
-    simProgRand_expectedProbes_bound L p argRegs decode defaultAns K hm harg hdist,
+    simProgRand_expectedProbes_bound L p argRegs decode defaultAns K hm harg hdist.2.1,
     fun g B_rem hg_le => ?_⟩
   · have hz' := (PMF.mem_support_map_iff Prod.fst _ z.1).mpr ⟨z, hz, rfl⟩
     supp_cases hz' [hlaw] with ⟨vy, ⟨cfg, hcfg, rfl⟩, hvy_eq⟩
@@ -744,7 +744,7 @@ theorem simExecRandLayout (L : RegLayout r input base S w regCells wCell) (c : C
   have hpdist := execProgramDist_of_execCodeDist
     (by simpa [ProbComp.eval_map] using ExecCodeDist.of_execRand hexec) retReg
   have hexp_sim := simProgRand_expectedProbes_bound L (c.program retReg) argRegs
-    (fun _ regs => decode regs) defaultAns K hm harg hpdist
+    (fun _ regs => decode regs) defaultAns K hm harg hpdist.2.1
   rw [hp_run_zero, zero_mul, add_zero] at hexp_sim
   refine ⟨?_, hexp_sim.trans (add_le_add
     (continuing_sum_le_of_almostSurelyHalts hpdist.almostSurelyHalts hpdist.1 K) le_rfl)⟩
