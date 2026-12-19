@@ -13,26 +13,22 @@ import CslibFrontier.Computability.Complexity.Classes.Padding.PromiseBPTIME
 import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
-# Collected results: integer-degree `PromiseBPTIME` hierarchy
+# Collected results: native total-halting integer-degree `PromiseBPTIME` hierarchy
 -/
 
 register_result "promise-bptime-polynomial-hierarchy" where
-  title := "He (ECCC TR25-004): integer-degree PromiseBPTIME hierarchy and separation from \
+  title := "Native total-halting integer-degree PromiseBPTIME hierarchy and separation from \
     PromiseBPP"
   topic := "time complexity"
   sources := [
     { paper := He2025,
-      theorem := "Corollaries 5 and 4 (January 2025); Corollaries 6 and 5 (Revision 1)",
+      theorem := "Related: Corollary 5 and Corollary 4 (January 2025); Corollaries 6 and 5 \
+        (Revision 1)",
       locator := "ECCC TR25-004, January 2025 PDF \
-        (https://eccc.weizmann.ac.il/report/2025/004/download/) Corollaries 4–5 (p. 5); \
-        Revision 1 PDF (https://eccc.weizmann.ac.il/report/2025/004/revision/1/download/) \
-        Definition 1 (p. 3) and Corollaries 5–6 (p. 5)" },
-    { paper := Zak1983,
-      theorem := unverified,
-      locator := unverified },
-    { paper := FortnowSanthanam2006,
-      theorem := "Lemma 5",
-      locator := "Section 3.3" }
+        (https://eccc.weizmann.ac.il/report/2025/004/download/) Corollary 4 (p. 4) and \
+        Corollary 5 (p. 5); Revision 1 PDF \
+        (https://eccc.weizmann.ac.il/report/2025/004/revision/1/download/) Definition 1 (p. 3) \
+        and Corollaries 5–6 (p. 5)" }
   ]
   theorems := [
     Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow,
@@ -46,23 +42,25 @@ register_result "promise-bptime-polynomial-hierarchy" where
   ]
   review := .recorded
   reviewNote := "Recorded at review := .recorded pending a separate outside-fleet primary-source \
-    check against ECCC TR25-004 (January 2025 PDF Corollaries 4–5 and Revision 1 PDF Definition 1 \
-    and Corollaries 5–6); direct PDF download from eccc.weizmann.ac.il was unreachable from this \
-    build host."
-  scope := "Native multi-tape fair-coin probabilistic promise time (PromiseBPTIME encBits, \
-    constant factors absorbed) over binary words, restricted to natural-number polynomial \
-    degrees 1 ≤ a < b (not arbitrary real exponents or general time-constructible gaps \
-    f(n + 1) = o(g(n))). PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow proves \
+    check against ECCC TR25-004 (January 2025 PDF Corollary 4 p. 4 and Corollary 5 p. 5; \
+    Revision 1 PDF Definition 1 p. 3 and Corollaries 5–6 p. 5); direct PDF download from \
+    eccc.weizmann.ac.il was unreachable from this build host."
+  scope := "Native total-halting multi-tape fair-coin probabilistic promise time (PromiseBPTIME \
+    encBits, constant factors absorbed) over binary words, restricted to natural-number \
+    polynomial degrees 1 ≤ a < b (not arbitrary real exponents or general time-constructible \
+    gaps f(n + 1) = o(g(n))). PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow proves \
     PromiseBPTIME encBits (fun n => n ^ a) ⊂ PromiseBPTIME encBits (fun n => n ^ b), and \
     PromiseBPTIME_pow_ssubset_PromiseBPP proves PromiseBPTIME encBits (fun n => n ^ a) ⊂ \
-    PromiseBPP encBits (corresponding to January 2025 Corollaries 5 and 4 / Revision 1 \
-    Corollaries 6 and 5 of ECCC TR25-004). Model boundary: Lean's \
-    SolvesPromiseWithBoundedErrorInTime requires every probabilistic computation branch to halt \
-    within the step bound on all inputs (including instances outside the promise), while \
-    enforcing the >= 2/3 correctness probability only on promised yes- and no-instances; by \
-    contrast, ECCC TR25-004 Revision 1, Definition 1 leaves behavior outside the promise \
-    unrestricted. Thus the upper bound is at least as strong as the source model, while the \
-    lower bound rules out total-halting native solvers and does not by itself exclude a \
-    Revision 1 solver that fails to halt or exceeds the time bound outside the promise without \
-    an additional degree-preserving clock-truncation wrapper. The advice-free language \
-    hierarchy BPTIME (n ^ a) ⊊ BPTIME (n ^ b) remains open and is not claimed."
+    PromiseBPP encBits. Related result: S. He, ECCC TR25-004 (January 2025 Corollary 5 p. 5 and \
+    Corollary 4 p. 4; Revision 1 Corollaries 6 and 5 p. 5). Model boundary (source-model \
+    correspondence open): Lean's SolvesPromiseWithBoundedErrorInTime requires every probabilistic \
+    branch to halt within the step bound on all encoded inputs (including instances outside the \
+    promise), while enforcing the >= 2/3 correctness bound only on promised yes- and \
+    no-instances; by contrast, ECCC TR25-004 Revision 1, Definition 1 (p. 3) leaves runtime and \
+    behavior outside the promise unrestricted. Thus the upper bound is at least as strong as the \
+    source model, while excluding a solver from the narrower native total-halting class does not \
+    by itself exclude a solver in He's broader source model; a checked degree-preserving bridge \
+    to that model remains open. The advice-free language hierarchy \
+    BPTIME (n ^ a) ⊊ BPTIME (n ^ b) remains open and is not claimed. Background proof methods: \
+    delayed diagonalization (Zak1983, not verified directly here) and translational padding \
+    (FortnowSanthanam2006, Section 3.3, Lemma 5)."

@@ -24,8 +24,9 @@ binary-computable padding function `G : ℕ → ℕ` with `n < G n`, whenever `f
 `n ≤ f₁ n`, `n ≤ f₂ n`. Specializing to `G n = (n + 1) ^ k` yields degree-preserving polynomial
 padding with zero degree loss: a collapse from `(n + 1) ^ b` to `(n + 1) ^ a` propagates to a
 collapse from `(n + 1) ^ (b * k)` to `(n + 1) ^ (a * k)`, supplying the integer-degree padding
-step used for the `PromiseBPTIME` hierarchy [He, ECCC TR25-004, January 2025 Corollary 5 /
-Revision 1 Corollary 6][He2025], [Fortnow and Santhanam, §3.3, Lemma 5][FortnowSanthanam2006].
+step used for the native total-halting `PromiseBPTIME` hierarchy (related to [He, ECCC TR25-004,
+January 2025 Corollary 5 (p. 5) / Revision 1 Corollary 6 (p. 5)][He2025]; padding method
+[Fortnow and Santhanam, §3.3, Lemma 5][FortnowSanthanam2006]).
 
 The prefix padding, guarded unpadding transducer, and padding writer are shared with deterministic
 and language probabilistic translation in
@@ -140,10 +141,11 @@ theorem PromiseBPTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ :
       (Translation.length_add_comp_guardedUnpad_le hf₁ hf₁n)))
     (Translation.computableInO_pad hG hlt) (Translation.pad_add_comp_le hf₂n hlt)
 
-/-- **Degree-preserving polynomial padding for `PromiseBPTIME`**: a collapse between positive
-polynomial time degrees propagates after multiplying both exponents by the same positive integer
-`k`, by padding inputs of length `n` to length `(n + 1) ^ k` [He, ECCC TR25-004, January 2025
-Corollary 5 / Revision 1 Corollary 6][He2025]. -/
+/-- **Degree-preserving polynomial padding for native total-halting `PromiseBPTIME`**: a collapse
+between positive polynomial time degrees propagates after multiplying both exponents by the same
+positive integer `k`, by padding inputs of length `n` to length `(n + 1) ^ k` (used for the
+native total-halting integer-degree hierarchy, related to [He, ECCC TR25-004, January 2025
+Corollary 5 (p. 5) / Revision 1 Corollary 6 (p. 5)][He2025]). -/
 theorem PromiseBPTIME_pow_mul_subset_of_subset {a b k : ℕ} (ha : 1 ≤ a) (hab : a ≤ b)
     (hk : 1 ≤ k)
     (h : PromiseBPTIME encBits (fun n => (n + 1) ^ b) ⊆
