@@ -10397,6 +10397,7 @@ public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.PermSpec
 public import CslibFrontier.Probability.StatisticalDistance.UniformBijOn
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Fixed
+public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile.Collapse
 public import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Split
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
@@ -15353,6 +15354,7 @@ public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAn
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.FieldOps
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution
 public import CslibFrontier.Computability.Automata.Tree.InfiniteComplementation
+public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile.Spec
 public import CslibFrontier.Algorithms.Lean.Matroid.PSystem
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
@@ -16270,6 +16272,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.BlockReduction
 public import CslibFrontier.Foundations.Computability.WordRewrite
 public import CslibFrontier.Computability.DecisionTree.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile.Context
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Crypto.Computational.LubyRackoff
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry
