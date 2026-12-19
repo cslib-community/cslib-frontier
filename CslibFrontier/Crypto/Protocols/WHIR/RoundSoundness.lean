@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.WHIR.OutOfDomain
-public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.WeightedCurveMCA
-public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
+public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
+import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.WeightedCurveMCA
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
@@ -49,9 +50,6 @@ soundness theorems for Constrained Reed–Solomon (`CRS`) codes in WHIR
      round soundness.
    * `whir_sumcheck_fold_soundness_beyond_unique`: unconditional beyond-unique-decoding round
      soundness.
-4. **Capacity-regime Folded-RS WHIR bridge (`whir_capacity_frs_sumcheck_rbr_step`)**: directly
-   connects `Cslib.Code.Capacity.whir_constrained_sumcheck_rbr_step`
-   (`BundleIOPPSoundness.lean`) to `WHIR.hypercubeWeightSum` and `WHIR.eqWeight`.
 
 ## Main definitions
 
@@ -77,8 +75,6 @@ soundness theorems for Constrained Reed–Solomon (`CRS`) codes in WHIR
   `Cslib.Crypto.Protocols.WHIR.whir_sumcheck_fold_soundness_of_unique`,
   `Cslib.Crypto.Protocols.WHIR.whir_sumcheck_fold_soundness_beyond_unique`: generic and
   unconditional WHIR sumcheck-folding round soundness bounds.
-* `Cslib.Crypto.Protocols.WHIR.whir_capacity_frs_sumcheck_rbr_step`: capacity-regime Folded-RS
-  multi-constraint WHIR bridge reusing `BundleIOPPSoundness.lean`.
 
 ## References
 
@@ -93,8 +89,8 @@ soundness theorems for Constrained Reed–Solomon (`CRS`) codes in WHIR
 
 namespace Cslib.Crypto.Protocols.WHIR
 
-open Finset Polynomial Cslib.Code Cslib.Code.Capacity Cslib.Code.FoldedRSProximityGaps
-open Cslib.Code.LinearCodeIOPP Cslib.Crypto.Protocols.FRI Cslib.Probability
+open Finset Polynomial Cslib.Code Cslib.Code.LinearCodeIOPP Cslib.Crypto.Protocols.FRI
+open Cslib.Probability
 open scoped BigOperators ENNReal
 
 /-! ### Section 1: Agreement Sets and Affine-Line Mutual Correlated Agreement -/
@@ -111,14 +107,6 @@ def rsAgreeSet (α : ι → F) (u : ι → F) (f : F[X]) : Finset ι :=
 with `(u₀, u₁)` on `α`. -/
 def rsCorrAgreeSet (α : ι → F) (u₀ u₁ : ι → F) (g₀ g₁ : F[X]) : Finset ι :=
   Finset.univ.filter fun i => g₀.eval (α i) = u₀ i ∧ g₁.eval (α i) = u₁ i
-
-omit [Fintype ι] [DecidableEq F] in
-/-- Degree bound for affine combinations `C (1 - z) * g₀ + C z * g₁`. -/
-theorem degree_affineComb_lt {k : ℕ} {g₀ g₁ : F[X]} (hg₀ : g₀.degree < k) (hg₁ : g₁.degree < k)
-    (z : F) : (C (1 - z) * g₀ + C z * g₁).degree < k :=
-  (Polynomial.degree_add_le _ _).trans_lt
-    (max_lt ((Polynomial.smul_eq_C_mul (1 - z) ▸ Polynomial.degree_smul_le (1 - z) g₀).trans_lt hg₀)
-      ((Polynomial.smul_eq_C_mul z ▸ Polynomial.degree_smul_le z g₁).trans_lt hg₁))
 
 /-- Hamming distance from `u` to `i ↦ q.eval (α i)` is at most `|ι| - a` iff `q` agrees with `u` on
 at least `a` coordinates (when `a ≤ |ι|`). -/
@@ -230,20 +218,13 @@ theorem hasRSLineExactMCA_of_unique [Finite F] {α : ι → F} (hα : Function.I
         refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩
         simp only [qz, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, h0, h1,
           Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      have hqz_a : a ≤ (rsAgreeSet α ((1 - z) • u₀ + z • u₁) qz).card :=
-        hga.trans (Finset.card_le_card hDstar_sub)
-      have hinter_ge : k ≤ (rsAgreeSet α ((1 - z) • u₀ + z • u₁) q ∩
-          rsAgreeSet α ((1 - z) • u₀ + z • u₁) qz).card := by
-        have hunion := Finset.card_le_univ (rsAgreeSet α ((1 - z) • u₀ + z • u₁) q ∪
-          rsAgreeSet α ((1 - z) • u₀ + z • u₁) qz)
-        have hadd := Finset.card_union_add_card_inter (rsAgreeSet α ((1 - z) • u₀ + z • u₁) q)
-          (rsAgreeSet α ((1 - z) • u₀ + z • u₁) qz)
-        omega
-      refine ⟨(g₀, g₁), Finset.mem_singleton_self _,
-        eq_of_degree_lt_of_eval_eq_on hα hinter_ge hq
-          (degree_affineComb_lt hg₀ hg₁ z) fun i hi => ?_⟩
-      exact ((Finset.mem_filter.mp (Finset.mem_inter.mp hi).1).2).trans
-        ((Finset.mem_filter.mp (Finset.mem_inter.mp hi).2).2).symm
+      have hq_mem : q ∈ agreePolyList α k ((1 - z) • u₀ + z • u₁) a :=
+        mem_agreePolyList.mpr ⟨hq, by simpa only [rsAgreeSet, eq_comm] using hqa⟩
+      have hqz_mem : qz ∈ agreePolyList α k ((1 - z) • u₀ + z • u₁) a :=
+        mem_agreePolyList.mpr ⟨degree_affineComb_lt hg₀ hg₁ z, by
+          simpa only [rsAgreeSet, eq_comm] using hga.trans (Finset.card_le_card hDstar_sub)⟩
+      exact ⟨(g₀, g₁), Finset.mem_singleton_self _,
+        Finset.card_le_one.mp (card_agreePolyList_le_one_of_unique hα huniq _) q hq_mem qz hqz_mem⟩
     · intro g hg; obtain rfl := Finset.mem_singleton.mp hg
       ext i; simp only [rsAgreeSet, rsCorrAgreeSet, Finset.mem_filter, Finset.mem_univ, true_and]
       refine ⟨fun heq => by_contra fun hnot => hz (Finset.mem_biUnion.mpr ⟨i,
@@ -389,15 +370,16 @@ theorem hasRSLineMCA_beyond_unique [Finite F] {α : ι → F} (hα : Function.In
   refine ⟨L, Bad, hL_card, hBad_card, fun g hg => ?_, fun z hz q hq hqa => ?_⟩
   · obtain ⟨v, hvT, rfl⟩ := Finset.mem_image.mp hg
     have hv := (Finset.mem_filter.mp hvT).2
-    have hspec := Classical.choose_spec (Classical.choose_spec
+    obtain ⟨hg₀, hg₁, _, _, hga⟩ := Classical.choose_spec (Classical.choose_spec
       ((isCorrAgree_iff_rsCorrAgree α ha u₀ u₁ v).mp hv))
-    simpa only [polyOf, hv, ↓reduceDIte] using ⟨hspec.1, hspec.2.1, hspec.2.2.2.2⟩
+    simpa only [polyOf, hv, ↓reduceDIte] using ⟨hg₀, hg₁, hga⟩
   · have hdist : hammingDist (curveEval ![u₀, u₁ - u₀] z) (fun i => q.eval (α i)) ≤ e := by
       rw [curveEval_affine_line_eq]
       exact (hammingDist_le_sub_iff_le_card_rsAgreeSet α _ q ha).mpr hqa
     have hex_v : ∃ v : Fin 2 → ι → F, IsCorrAgree (reedSolomon α k) e ![u₀, u₁ - u₀] v ∧
         (fun i => q.eval (α i)) = curveEval v z := by
-      by_contra hno; push Not at hno
+      by_contra hno
+      push Not at hno
       exact hz (Finset.mem_filter.mpr
         ⟨Finset.mem_univ z, fun i => q.eval (α i), eval_mem_reedSolomon α hq, hdist, hno⟩)
     obtain ⟨v, hv, hqv⟩ := hex_v
@@ -406,14 +388,14 @@ theorem hasRSLineMCA_beyond_unique [Finite F] {α : ι → F} (hα : Function.In
     set g₀ := Classical.choose ((isCorrAgree_iff_rsCorrAgree α ha u₀ u₁ v).mp hv)
     set g₁ := Classical.choose (Classical.choose_spec
       ((isCorrAgree_iff_rsCorrAgree α ha u₀ u₁ v).mp hv))
-    have hspec := Classical.choose_spec (Classical.choose_spec
+    obtain ⟨hg₀, hg₁, hgv₀, hgv₁, _⟩ := Classical.choose_spec (Classical.choose_spec
       ((isCorrAgree_iff_rsCorrAgree α ha u₀ u₁ v).mp hv))
     rw [show polyOf v = (g₀, g₁) by simp [polyOf, hv, g₀, g₁]]
     refine eq_of_degree_lt_of_eval_eq_on hα (by rw [Finset.card_univ]; exact hkn) hq
-      (degree_affineComb_lt hspec.1 hspec.2.1 z) fun i _ => ?_
+      (degree_affineComb_lt hg₀ hg₁ z) fun i _ => ?_
     have hi := congrFun hqv i
-    have hv0 : g₀.eval (α i) = v 0 i := congrFun hspec.2.2.1 i
-    have hv1 : (g₁ - g₀).eval (α i) = v 1 i := congrFun hspec.2.2.2.1 i
+    have hv0 : g₀.eval (α i) = v 0 i := congrFun hgv₀ i
+    have hv1 : (g₁ - g₀).eval (α i) = v 1 i := congrFun hgv₁ i
     rw [hi]
     change (∑ j : Fin 2, z ^ (j : ℕ) * v j i) = (C (1 - z) * g₀ + C z * g₁).eval (α i)
     rw [Fin.sum_univ_two]
@@ -433,43 +415,50 @@ variable {F : Type*} [Field F] [DecidableEq F]
 `(fold2Even f, fold2Odd g ω f)` on `S ⊆ Fin N`, then `G = g₀(X^2) + X * g₁(X^2)` agrees with `f`
 on `≥ 2 * S.card` points. -/
 theorem two_mul_card_rsCorrAgreeSet_le_lift {g ω : F} {N : ℕ} (hg : g ≠ 0) (h2 : (2 : F) ≠ 0)
-    (hN : 0 < N) (hω : IsPrimitiveRoot ω (2 * N)) (f : Fin (2 * N) → F) (g₀ g₁ : F[X]) :
+    (hω : IsPrimitiveRoot ω (2 * N)) (f : Fin (2 * N) → F) (g₀ g₁ : F[X]) :
     2 * (rsCorrAgreeSet (cosetPoint (g ^ 2) (ω ^ 2) N) (fold2Even f) (fold2Odd g ω f) g₀ g₁).card ≤
       (rsAgreeSet (cosetPoint g ω (2 * N)) f (g₀.comp (X ^ 2) + X * g₁.comp (X ^ 2))).card := by
-  let S := rsCorrAgreeSet (cosetPoint (g ^ 2) (ω ^ 2) N) (fold2Even f) (fold2Odd g ω f) g₀ g₁
-  let G := g₀.comp (X ^ 2) + X * g₁.comp (X ^ 2)
-  have h2' : ((2 : ℕ) : F) ≠ 0 := by simpa using h2
-  let emb : Fin N × Fin 2 → Fin (2 * N) := fun p => fiberIdx p.1 p.2
-  have hemb_inj : Function.Injective emb := fun ⟨j₁, t₁⟩ ⟨j₂, t₂⟩ h => by
-    have hval : j₁.val + t₁.val * N = j₂.val + t₂.val * N := congrArg Fin.val h
-    have hj : j₁ = j₂ := Fin.ext (by
-      have hmod := congrArg (· % N) hval
-      rwa [Nat.add_mul_mod_self_right, Nat.add_mul_mod_self_right,
-        Nat.mod_eq_of_lt j₁.isLt, Nat.mod_eq_of_lt j₂.isLt] at hmod)
-    subst hj
-    exact Prod.ext rfl (Fin.ext (Nat.eq_of_mul_eq_mul_right hN (Nat.add_left_cancel hval)))
-  have hsub : (S ×ˢ (Finset.univ : Finset (Fin 2))).image emb ⊆
-      rsAgreeSet (cosetPoint g ω (2 * N)) f G := by
-    intro i hi
-    obtain ⟨⟨j, t⟩, hjt, rfl⟩ := Finset.mem_image.mp hi
-    obtain ⟨h0, h1⟩ := (Finset.mem_filter.mp (Finset.mem_product.mp hjt).1).2
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-    have hpow := cosetPoint_pow_eq g ω hN hω (fiberIdx j t)
-    have hfin : (⟨(fiberIdx j t).val % N, Nat.mod_lt _ hN⟩ : Fin N) = j := Fin.ext <| by
-      simp [fiberIdx, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt j.isLt]
-    rw [hfin] at hpow
-    have hrec := reconstruct_foldComp (a := 2) hg h2' hN hω f j t
-    simp only [G, emb, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_comp,
-      Polynomial.eval_pow, Polynomial.eval_X, hpow, h0, h1]
-    rw [← hrec]
-    simp only [Fin.sum_univ_two, Fin.val_zero, Fin.val_one, pow_zero, one_mul, pow_one,
-      fold2Even_eq_foldComp (g := g) (ω := ω) f, fold2Odd_eq_foldComp hN hω f]
-    rfl
-  have hcard_img : ((S ×ˢ (Finset.univ : Finset (Fin 2))).image emb).card = 2 * S.card := by
-    rw [Finset.card_image_of_injective _ hemb_inj, Finset.card_product, Finset.card_univ,
-      Fintype.card_fin, mul_comm]
-  rw [← hcard_img]
-  exact Finset.card_le_card hsub
+  cases N with
+  | zero =>
+    simp [rsCorrAgreeSet]
+  | succ N' =>
+    have hN : 0 < N' + 1 := Nat.succ_pos N'
+    let S := rsCorrAgreeSet (cosetPoint (g ^ 2) (ω ^ 2) (N' + 1)) (fold2Even f) (fold2Odd g ω f)
+      g₀ g₁
+    let G := g₀.comp (X ^ 2) + X * g₁.comp (X ^ 2)
+    have h2' : ((2 : ℕ) : F) ≠ 0 := by simpa using h2
+    let emb : Fin (N' + 1) × Fin 2 → Fin (2 * (N' + 1)) := fun p => fiberIdx p.1 p.2
+    have hemb_inj : Function.Injective emb := fun ⟨j₁, t₁⟩ ⟨j₂, t₂⟩ h => by
+      have hval : j₁.val + t₁.val * (N' + 1) = j₂.val + t₂.val * (N' + 1) := congrArg Fin.val h
+      have hj : j₁ = j₂ := Fin.ext (by
+        have hmod := congrArg (· % (N' + 1)) hval
+        rwa [Nat.add_mul_mod_self_right, Nat.add_mul_mod_self_right,
+          Nat.mod_eq_of_lt j₁.isLt, Nat.mod_eq_of_lt j₂.isLt] at hmod)
+      subst hj
+      exact Prod.ext rfl (Fin.ext (Nat.eq_of_mul_eq_mul_right hN (Nat.add_left_cancel hval)))
+    have hsub : (S ×ˢ (Finset.univ : Finset (Fin 2))).image emb ⊆
+        rsAgreeSet (cosetPoint g ω (2 * (N' + 1))) f G := by
+      intro i hi
+      obtain ⟨⟨j, t⟩, hjt, rfl⟩ := Finset.mem_image.mp hi
+      obtain ⟨h0, h1⟩ := (Finset.mem_filter.mp (Finset.mem_product.mp hjt).1).2
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      have hpow := cosetPoint_pow_eq g ω hN hω (fiberIdx j t)
+      have hfin : (⟨(fiberIdx j t).val % (N' + 1), Nat.mod_lt _ hN⟩ : Fin (N' + 1)) = j :=
+        Fin.ext <| by
+          simp [fiberIdx, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt j.isLt]
+      rw [hfin] at hpow
+      have hrec := reconstruct_foldComp (a := 2) hg h2' hN hω f j t
+      simp only [G, emb, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_comp,
+        Polynomial.eval_pow, Polynomial.eval_X, hpow, h0, h1]
+      rw [← hrec]
+      simp only [Fin.sum_univ_two, Fin.val_zero, Fin.val_one, pow_zero, one_mul, pow_one,
+        fold2Even_eq_foldComp (g := g) (ω := ω) f, fold2Odd_eq_foldComp hN hω f]
+      rfl
+    have hcard_img : ((S ×ˢ (Finset.univ : Finset (Fin 2))).image emb).card = 2 * S.card := by
+      rw [Finset.card_image_of_injective _ hemb_inj, Finset.card_product, Finset.card_univ,
+        Fintype.card_fin, mul_comm]
+    rw [← hcard_img]
+    exact Finset.card_le_card hsub
 
 /-- Set of sumcheck folding challenges `z ∈ U` for which some pair `(g₀, g₁) ∈ L` matches `h.eval z`
 under the folded weight `foldWeight w z`. -/
@@ -506,12 +495,9 @@ theorem card_sumcheckFoldBadSet_le (m : ℕ) (w : (Fin (m + 1) → Bool) → F) 
       Polynomial.natDegree_le_iff_degree_le.mpr
         ((Polynomial.degree_sub_le _ _).trans (max_le (degree_sumcheckRoundPoly_le m w g.1 g.2)
           hh_deg))
-    have hroots : badOf g ⊆ Q.roots.toFinset := fun z hz => by
-      refine Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hQne).mpr ?_)
-      rw [Polynomial.IsRoot.def, Polynomial.eval_sub, sumcheckRoundPoly_eval, sub_eq_zero]
-      exact (Finset.mem_filter.mp hz).2
-    exact (Finset.card_le_card hroots).trans
-      ((Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' Q).trans hQdeg))
+    exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hQne fun z hz => by
+      rw [Polynomial.eval_sub, sumcheckRoundPoly_eval, sub_eq_zero]
+      exact (Finset.mem_filter.mp hz).2).trans hQdeg
   calc (sumcheckFoldBadSet m w h L U).card
       ≤ (L.biUnion badOf).card := Finset.card_le_card hsub
     _ ≤ ∑ g ∈ L, (badOf g).card := Finset.card_biUnion_le
@@ -526,7 +512,7 @@ achieves `≥ a` agreements with some codeword of
 `CRS[cosetPoint (g^2) (ω^2) N, m, foldWeight w z, h(z)]` with probability at most
 `(B_mca + 2 * ℓ) / |F|`. -/
 theorem whir_sumcheck_fold_soundness_of_mca [Fintype F] {g ω : F} {N m a B_mca ℓ : ℕ}
-    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (2 * N))
+    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hω : IsPrimitiveRoot ω (2 * N))
     (hmca : HasRSLineMCA (cosetPoint (g ^ 2) (ω ^ 2) N) (2 ^ m) a B_mca ℓ)
     (w : (Fin (m + 1) → Bool) → F) (σ : F) (f : Fin (2 * N) → F)
     (hfar : ∀ P : F[X], P.degree < (2 ^ (m + 1) : ℕ) → hypercubeWeightSum (m + 1) w P = σ →
@@ -550,7 +536,7 @@ theorem whir_sumcheck_fold_soundness_of_mca [Fintype F] {g ω : F} {N m a B_mca 
       rw [hP_rec, pow_succ']
       exact degree_reconstructPoly_lt two_pos (Fin.forall_fin_two.mpr ⟨hp1, hp2⟩)
     have hlt := hfar _ hP_deg hsat
-    have hpull := two_mul_card_rsCorrAgreeSet_le_lift hg h2 hN hω f p.1 p.2
+    have hpull := two_mul_card_rsCorrAgreeSet_le_lift hg h2 hω f p.1 p.2
     omega
   have hsub : {z : F | ∃ q : F[X], q.degree < (2 ^ m : ℕ) ∧
         hypercubeWeightSum m (foldWeight w z) q = h.eval z ∧
@@ -590,7 +576,7 @@ private theorem cosetPoint_sq_injective {g ω : F} {N : ℕ} (hg : g ≠ 0)
 whenever `N + 2 ^ m ≤ 2 * a`, escape probability of one WHIR sumcheck-folding round is at most
 `(N + 2) / |F|`. -/
 theorem whir_sumcheck_fold_soundness_of_unique [Fintype F] {g ω : F} {N m a : ℕ}
-    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (2 * N))
+    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hω : IsPrimitiveRoot ω (2 * N))
     (huniq : N + 2 ^ m ≤ 2 * a)
     (w : (Fin (m + 1) → Bool) → F) (σ : F) (f : Fin (2 * N) → F)
     (hfar : ∀ P : F[X], P.degree < (2 ^ (m + 1) : ℕ) → hypercubeWeightSum (m + 1) w P = σ →
@@ -604,14 +590,14 @@ theorem whir_sumcheck_fold_soundness_of_unique [Fintype F] {g ω : F} {N m a : �
   have hmca := hasRSLineMCA_of_unique (cosetPoint_sq_injective hg hω)
     (by simpa only [Fintype.card_fin] using huniq)
   simpa only [Fintype.card_fin, mul_one] using
-    whir_sumcheck_fold_soundness_of_mca hg h2 hN hω hmca w σ f hfar h hh_deg hh_sum
+    whir_sumcheck_fold_soundness_of_mca hg h2 hω hmca w σ f hfar h hh_deg hh_sum
 
 /-- **Unconditional beyond-unique-decoding WHIR sumcheck-folding round soundness:**
 whenever `2 ^ m ≤ N`, `a ≤ N`, and `(1 - (N - a) / N) ^ 3 > (2 ^ m - 1) / N`, escape probability of
 one WHIR sumcheck-folding round is bounded via `LinearCodeIOPP.unweighted_mca_line_beyond_unique`.
 -/
 theorem whir_sumcheck_fold_soundness_beyond_unique [Fintype F] {g ω : F} {N m a : ℕ}
-    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (2 * N))
+    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hω : IsPrimitiveRoot ω (2 * N))
     (hkn : 2 ^ m ≤ N) (ha : a ≤ N)
     (hgap : 0 < (1 - ((N - a : ℕ) : ℝ) / N) ^ 3 - (1 - ((N - 2 ^ m + 1 : ℕ) : ℝ) / N))
     (w : (Fin (m + 1) → Bool) → F) (σ : F) (f : Fin (2 * N) → F)
@@ -630,57 +616,11 @@ theorem whir_sumcheck_fold_soundness_beyond_unique [Fintype F] {g ω : F} {N m a
     (by simpa only [Fintype.card_fin] using ha)
     (by simpa only [Fintype.card_fin] using hgap)
   simpa only [Fintype.card_fin] using
-    whir_sumcheck_fold_soundness_of_mca hg h2 hN hω hmca w σ f hfar h hh_deg hh_sum
-
-/-! ### Section 3: Capacity-Regime Folded-RS WHIR Multi-Constraint Bridge -/
-
-/-- **Capacity-regime Folded-RS WHIR multi-constraint RBR step:** directly connects
-`Cslib.Code.Capacity.whir_constrained_sumcheck_rbr_step` (`BundleIOPPSoundness.lean`) to WHIR's
-`hypercubeWeightSum` + `eqWeight` formulation, preserving zero-overhead (`|B_con| ≤ |Lfin|`)
-multi-constraint lifting in the capacity regime. -/
-theorem whir_capacity_frs_sumcheck_rbr_step {p d t : ℕ}
-    (P₀ P₁ : FRSParams F) (hs : P₀.s = P₁.s)
-    (Φ : PolyFamily F 1 1 1)
-    (hΦ : ∀ (z : F) (v : Fin 2 → F[X]), evalPolyTuple Φ v (fun _ => z) = v 0 + C z * v 1)
-    (sib : P₁.D → Fin 2 → P₀.D)
-    (hsib_inj : Function.Injective (fun q : P₁.D × Fin 2 => sib q.1 q.2))
-    (hsib_pow : ∀ (u : P₁.D) (c : Fin 2) (j : Fin P₁.s),
-      (P₀.γ ^ j.val * (sib u c : F)) ^ 2 = P₁.γ ^ j.val * (u : F))
-    (g : P₀.D → Fin P₀.s → F) (f_c : Fin 2 → P₁.D → Fin P₁.s → F)
-    (hdecomp : ∀ (u : P₁.D) (c : Fin 2) (j : Fin P₁.s),
-      g (sib u c) (j.cast hs.symm) =
-        ∑ c' : Fin 2, (P₀.γ ^ j.val * (sib u c : F)) ^ c'.val * f_c c' u j)
-    (μ₀ : P₀.D → ℝ) (hμ₀_nn : ∀ α, 0 ≤ μ₀ α) (hμ₀_le : ∀ α, μ₀ α ≤ 1)
-    {τ : ℝ} (hτ : Nat.ceil τ = t)
-    (wPt : Fin p → Fin (d + 1) → F) (a₀ a₁ σ : Fin p → F)
-    (hsumchk : ∀ i : Fin p, (1 - wPt i 0) * a₀ i + wPt i 0 * a₁ i = σ i)
-    (hstate0 : ∀ V ∈ Polynomial.degreeLT F (2 * P₁.k),
-      (∀ i : Fin p, hypercubeWeightSum (d + 1) (eqWeight (d + 1) (wPt i)) V = σ i) →
-      ∑ α ∈ frsAgreeSet P₀ g V, μ₀ α < 2 * τ)
-    (z : F) (Lfin : Finset (Fin 2 → F[X]))
-    (hLdeg : ∀ v ∈ Lfin, ∀ b, v b ∈ Polynomial.degreeLT F P₁.k)
-    (hbij : Set.BijOn (fun v => evalPolyTuple Φ v (fun _ => z)) (Lfin : Set _)
-      (frsList P₁ (evalWordFamily P₁ Φ f_c (fun _ => z)) t))
-    (hagr : ∀ v ∈ Lfin,
-      frsAgreeSet P₁ (evalWordFamily P₁ Φ f_c (fun _ => z)) (evalPolyTuple Φ v (fun _ => z)) =
-        corrAgreeSet P₁ f_c v)
-    (hz_con : ¬∃ v ∈ Lfin,
-      (∃ i : Fin p, hypercubeWeightSum d (eqWeight d (wPt i ∘ Fin.succ)) (v 0) ≠ a₀ i ∨
-        hypercubeWeightSum d (eqWeight d (wPt i ∘ Fin.succ)) (v 1) ≠ a₁ i) ∧
-      (∀ i : Fin p,
-        hypercubeWeightSum d (eqWeight d (wPt i ∘ Fin.succ)) (v 0 + C z * v 1) =
-          a₀ i + z * a₁ i)) :
-    let μ₁ : P₁.D → ℝ := fun u => (∑ c : Fin 2, μ₀ (sib u c)) / 2
-    ∀ f ∈ Polynomial.degreeLT F P₁.k,
-      (∀ i : Fin p, hypercubeWeightSum d (eqWeight d (wPt i ∘ Fin.succ)) f = a₀ i + z * a₁ i) →
-      frsWeightedAgr P₁ μ₁ (evalWordFamily P₁ Φ f_c (fun _ => z)) f < τ := by
-  simp_rw [hypercubeWeightSum_eqWeight] at hstate0 hz_con ⊢
-  exact whir_constrained_sumcheck_rbr_step P₀ P₁ hs Φ hΦ sib hsib_inj hsib_pow g f_c hdecomp
-    μ₀ hμ₀_nn hμ₀_le hτ wPt a₀ a₁ σ hsumchk hstate0 z Lfin hLdeg hbij hagr hz_con
+    whir_sumcheck_fold_soundness_of_mca hg h2 hω hmca w σ f hfar h hh_deg hh_sum
 
 end SumcheckFoldSoundness
 
-/-! ### Concrete Non-Vacuity Witnesses over `ZMod 17` -/
+/-! ### Concrete Non-Vacuity Witnesses (`ZMod 17` Unique & `ZMod 577` Beyond-Unique) -/
 
 private example :
     ∃ _ : Fact (Nat.Prime 17),
@@ -708,25 +648,61 @@ private example :
   have hcard : (Fintype.card (ZMod 17) : ℝ≥0∞) = 17 := by simp
   simpa only [hcard, pow_one, Nat.reduceAdd, Nat.cast_ofNat] using
     whir_sumcheck_fold_soundness_of_unique (g := (1 : ZMod 17)) (ω := (2 : ZMod 17)) (N := 4)
-      (m := 1) (a := 3) h1_ne h2_ne (by decide) hprim8 (by decide) w σ f hfar h hh_deg hh_sum
+      (m := 1) (a := 3) h1_ne h2_ne hprim8 (by decide) w σ f hfar h hh_deg hh_sum
 
 private example :
-    ∃ _ : Fact (Nat.Prime 17),
-      HasRSLineMCA (cosetPoint (1 : ZMod 17) (3 : ZMod 17) 16) 2 7
-        ⌊Cslib.Code.LinearCodeIOPP.curveMcaBound 16 15 1 1 7⌋₊
-        ⌊Cslib.Code.LinearCodeIOPP.johnsonListBound 16 15 9⌋₊ := by
-  have hprim16 : IsPrimitiveRoot (3 : ZMod 17) 16 :=
-    IsPrimitiveRoot.mk_of_lt (3 : ZMod 17) (by decide) (by decide) fun l hl hlt => by
+    ∃ _ : Fact (Nat.Prime 577),
+      2 * 8 < 16 + 2 ∧
+      464 + 2 * 5 < Fintype.card (ZMod 577) ∧
+      HasRSLineMCA (cosetPoint ((1 : ZMod 577) ^ 2) ((33 : ZMod 577) ^ 2) 16) 2 8 464 5 ∧
+      ∀ (w : (Fin 2 → Bool) → ZMod 577) (σ : ZMod 577) (f : Fin 32 → ZMod 577),
+        (∀ P : (ZMod 577)[X], P.degree < (4 : ℕ) → hypercubeWeightSum 2 w P = σ →
+          (rsAgreeSet (cosetPoint (1 : ZMod 577) (33 : ZMod 577) 32) f P).card < 16) →
+        ∀ (h : (ZMod 577)[X]), h.degree ≤ 2 → h.eval 0 + h.eval 1 = σ →
+          (PMF.uniformOfFintype (ZMod 577)).toOuterMeasure
+              {z : ZMod 577 | ∃ q : (ZMod 577)[X], q.degree < (2 : ℕ) ∧
+                hypercubeWeightSum 1 (foldWeight w z) q = h.eval z ∧
+                8 ≤ (rsAgreeSet (cosetPoint ((1 : ZMod 577) ^ 2) ((33 : ZMod 577) ^ 2) 16)
+                  (affineFoldWord (1 : ZMod 577) (33 : ZMod 577) f z) q).card} ≤
+            (474 : ℝ≥0∞) / 577 := by
+  have hprim32 : IsPrimitiveRoot (33 : ZMod 577) 32 :=
+    IsPrimitiveRoot.mk_of_lt (33 : ZMod 577) (by decide) (by decide) fun l hl hlt => by
       interval_cases l <;> decide
-  have h1_ne : (1 : ZMod 17) ≠ 0 := by decide
-  have : Fact (Nat.Prime 17) := ⟨by decide⟩
-  refine ⟨this, ?_⟩
-  have hinj16 : Function.Injective (cosetPoint (1 : ZMod 17) (3 : ZMod 17) 16) :=
-    cosetPoint_injective h1_ne hprim16
-  have hgap : 0 < (1 - ((Fintype.card (Fin 16) - 7 : ℕ) : ℝ) / Fintype.card (Fin 16)) ^ 3 -
-      (1 - ((Fintype.card (Fin 16) - 2 + 1 : ℕ) : ℝ) / Fintype.card (Fin 16)) := by
+  have h1_ne : (1 : ZMod 577) ≠ 0 := by decide
+  have h2_ne : (2 : ZMod 577) ≠ 0 := by decide
+  have hprime : Nat.Prime 577 := by
+    refine Nat.prime_def.mpr ⟨by decide, fun m hm => ?_⟩
+    by_cases hle : m ≤ 24
+    · interval_cases m
+      all_goals omega
+    · obtain ⟨k, hk⟩ := hm
+      have hk_le : k ≤ 23 := by nlinarith
+      interval_cases k
+      all_goals omega
+  have hmca_val : ⌊curveMcaBound 16 15 1 1 8⌋₊ = 464 := by
+    have heq : curveMcaBound 16 15 1 1 8 = (464 : ℕ) := by
+      unfold curveMcaBound
+      norm_num
+    rw [heq, Nat.floor_natCast]
+  have hlist_val : ⌊johnsonListBound 16 15 8⌋₊ = 5 := by
+    have heq : johnsonListBound 16 15 8 = (5 : ℕ) := by
+      unfold johnsonListBound
+      norm_num
+    rw [heq, Nat.floor_natCast]
+  have hgap : 0 < (1 - ((16 - 8 : ℕ) : ℝ) / ((16 : ℕ) : ℝ)) ^ 3 -
+      (1 - ((16 - 2 + 1 : ℕ) : ℝ) / ((16 : ℕ) : ℝ)) := by
     norm_num
-  simpa only [Fintype.card_fin] using
-    hasRSLineMCA_beyond_unique hinj16 (k := 2) (a := 7) (by decide) (by decide) (by decide) hgap
+  have : Fact (Nat.Prime 577) := ⟨hprime⟩
+  refine ⟨this, by decide, by simp, ?_, fun w σ f hfar h hh_deg hh_sum => ?_⟩
+  · have hraw := hasRSLineMCA_beyond_unique (cosetPoint_sq_injective (N := 16) h1_ne hprim32)
+      (k := 2) (a := 8) (by decide) (by decide) (by decide)
+      (by simpa only [Fintype.card_fin] using hgap)
+    simpa only [Fintype.card_fin, Nat.reduceSub, Nat.reduceAdd, hmca_val, hlist_val] using hraw
+  · have hcard : (Fintype.card (ZMod 577) : ℝ≥0∞) = 577 := by simp
+    have hres := whir_sumcheck_fold_soundness_beyond_unique (g := (1 : ZMod 577))
+      (ω := (33 : ZMod 577)) (N := 16) (m := 1) (a := 8) h1_ne h2_ne hprim32 (by decide)
+      (by decide) (by simpa only [pow_one] using hgap) w σ f hfar h hh_deg hh_sum
+    simpa only [pow_one, Nat.reduceSub, Nat.reduceMul, Nat.reduceAdd, hmca_val, hlist_val, hcard,
+      Nat.cast_ofNat] using hres
 
 end Cslib.Crypto.Protocols.WHIR

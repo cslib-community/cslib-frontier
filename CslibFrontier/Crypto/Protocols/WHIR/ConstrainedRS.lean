@@ -21,14 +21,14 @@ import Mathlib.Tactic.Ring
 
 This module formalizes Constrained Reed–Solomon (`CRS`) codes, hypercube weight functionals,
 evaluation-as-weight embeddings (`powWeight`, `eqWeight`), affine 2-to-1 polynomial/word folding,
-degree-2 sumcheck round polynomials, multi-constraint batching, and the two-to-one CRS
-`Cslib.Crypto.Protocols.ZK.FoldingScheme` instantiation underlying WHIR
+degree-2 sumcheck round polynomials, multi-constraint batching, and a companion two-to-one affine
+CRS batch-folding `Cslib.Crypto.Protocols.ZK.FoldingScheme` at fixed weight `w`
 ([ArnonChiesaFenziYogev2025], locator not verified).
 
 ## Architecture and Canonical Reuse
 
-* **Reed–Solomon codes:** `constrainedRS` and `multiConstrainedRS` are defined directly as subcodes
-  of `Cslib.Code.reedSolomon`, inheriting MDS distance bounds
+* **Reed–Solomon codes:** `constrainedRS` is defined directly as a subcode of
+  `Cslib.Code.reedSolomon`, inheriting MDS distance bounds
   (`Cslib.Code.le_hammingNorm_of_mem_reedSolomon`).
 * **Multilinear extensions:** `hypercubeWeightSum m (eqWeight m r) f` coincides identically with
   `Cslib.Code.Capacity.mleEval m f r` from
@@ -40,8 +40,10 @@ degree-2 sumcheck round polynomials, multi-constraint batching, and the two-to-o
   `cosetPoint`, and rewrites directly as the affine line
   `fold2Even u + z • (fold2Odd g ω u - fold2Even u)` for Reed–Solomon proximity-gap reuse.
 * **Folding scheme bridge:** `whirCRSFoldingScheme` instantiates
-  `Cslib.Crypto.Protocols.ZK.FoldingScheme` for two-to-one affine CRS folding with completeness,
-  `2`-special soundness, and interactive soundness `≤ 1 / |F|`.
+  `Cslib.Crypto.Protocols.ZK.FoldingScheme` for two-to-one affine CRS batch-folding at fixed
+  hypercube weight `w` (combining two `CRSInstance`s sharing weight `w` via `(1 - z, z)`, distinct
+  from WHIR's 2-to-1 domain-halving sumcheck-folding step) with completeness, `2`-special
+  soundness, and interactive soundness `≤ 1 / |F|`.
 
 ## Main definitions
 
@@ -57,14 +59,13 @@ degree-2 sumcheck round polynomials, multi-constraint batching, and the two-to-o
   `Cslib.Crypto.Protocols.WHIR.affineFoldWord`: affine 2-to-1 polynomial, fiber, and coset-word
   folding operators.
 * `Cslib.Crypto.Protocols.WHIR.sumcheckRoundPoly`: degree-`≤ 2` WHIR sumcheck round polynomial.
-* `Cslib.Crypto.Protocols.WHIR.constrainedRS`,
-  `Cslib.Crypto.Protocols.WHIR.multiConstrainedRS`: single-weight and multi-constraint Constrained
-  Reed–Solomon codes.
+* `Cslib.Crypto.Protocols.WHIR.constrainedRS`: Constrained Reed–Solomon code `CRS[F, α, m, w, σ]`.
 * `Cslib.Crypto.Protocols.WHIR.combineWeights`, `Cslib.Crypto.Protocols.WHIR.combineTargets`,
   `Cslib.Crypto.Protocols.WHIR.constraintMismatchPoly`: power-batching of base weight constraints
   with out-of-domain and shift evaluation claims.
 * `Cslib.Crypto.Protocols.WHIR.whirCRSFoldingScheme`,
-  `Cslib.Crypto.Protocols.WHIR.whirCRSExtract`: two-to-one affine CRS `ZK.FoldingScheme`.
+  `Cslib.Crypto.Protocols.WHIR.whirCRSExtract`: two-to-one affine CRS batch-folding
+  `ZK.FoldingScheme` at fixed weight `w`.
 
 ## Main results
 
@@ -74,7 +75,7 @@ degree-2 sumcheck round polynomials, multi-constraint batching, and the two-to-o
   `powWeight` hypercube sum for `f.degree < 2 ^ m`.
 * `Cslib.Crypto.Protocols.WHIR.sumcheckRoundPoly_eval`,
   `Cslib.Crypto.Protocols.WHIR.sumcheckRoundPoly_eval_zero_add_one`: exact sumcheck folding and
-  hybercube-sum identities.
+  hypercube-sum identities.
 * `Cslib.Crypto.Protocols.WHIR.affineFoldWord_eval`,
   `Cslib.Crypto.Protocols.WHIR.affineFoldWord_mem_reedSolomon`,
   `Cslib.Crypto.Protocols.WHIR.affineFoldWord_mem_constrainedRS`: exact evaluation commutation and
@@ -461,16 +462,18 @@ theorem affineFoldWord_eq_line (g ω : F) {N : ℕ} (u : Fin (2 * N) → F) (z :
   simp only [affineFoldWord, Pi.add_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul]
   ring
 
+/-- Degree bound for affine combinations `C (1 - z) * g₀ + C z * g₁`. -/
+theorem degree_affineComb_lt {k : ℕ} {g₀ g₁ : F[X]} (hg₀ : g₀.degree < k) (hg₁ : g₁.degree < k)
+    (z : F) : (C (1 - z) * g₀ + C z * g₁).degree < k :=
+  (Polynomial.degree_add_le _ _).trans_lt
+    (max_lt ((Polynomial.smul_eq_C_mul (1 - z) ▸ Polynomial.degree_smul_le (1 - z) g₀).trans_lt hg₀)
+      ((Polynomial.smul_eq_C_mul z ▸ Polynomial.degree_smul_le z g₁).trans_lt hg₁))
+
 /-- Degree bound for `affineFoldPoly`: `f.degree < 2 * k` implies `(affineFoldPoly f z).degree < k`.
 -/
 theorem degree_affineFoldPoly_lt {k : ℕ} {f : F[X]} (hf : f.degree < (2 * k : ℕ)) (z : F) :
-    (affineFoldPoly f z).degree < k := by
-  unfold affineFoldPoly
-  refine lt_of_le_of_lt (Polynomial.degree_add_le _ _) (max_lt ?_ ?_)
-  · exact (Polynomial.smul_eq_C_mul (1 - z) ▸
-      Polynomial.degree_smul_le (1 - z) _).trans_lt (degree_polyComp_lt two_pos hf 0)
-  · exact (Polynomial.smul_eq_C_mul z ▸ Polynomial.degree_smul_le z _).trans_lt
-      (degree_polyComp_lt two_pos hf 1)
+    (affineFoldPoly f z).degree < k :=
+  degree_affineComb_lt (degree_polyComp_lt two_pos hf 0) (degree_polyComp_lt two_pos hf 1) z
 
 /-- Reconstruction of `f` from `polyComp 2 f 0` and `polyComp 2 f 1` in even/odd form. -/
 theorem even_odd_polyComp_eq (f : F[X]) :
@@ -481,30 +484,38 @@ theorem even_odd_polyComp_eq (f : F[X]) :
 
 /-- **Commutation of `affineFoldWord` with polynomial evaluation** on the squared coset
 `cosetPoint (g ^ 2) (ω ^ 2) N`. -/
-theorem affineFoldWord_eval {g ω : F} {N : ℕ} (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hN : 0 < N)
+theorem affineFoldWord_eval {g ω : F} {N : ℕ} (hg : g ≠ 0) (h2 : (2 : F) ≠ 0)
     (hω : IsPrimitiveRoot ω (2 * N)) (f : F[X]) (z : F) :
     affineFoldWord g ω (fun i => f.eval (cosetPoint g ω (2 * N) i)) z =
       fun j => (affineFoldPoly f z).eval (cosetPoint (g ^ 2) (ω ^ 2) N j) := by
-  have h2' : ((2 : ℕ) : F) ≠ 0 := by simpa using h2
-  have heven := foldComp_eval (a := 2) hg h2' hN hω f ⟨0, by omega⟩
-  have hodd := foldComp_eval (a := 2) hg h2' hN hω f ⟨1, by omega⟩
-  have heven' : ∀ j : Fin N, fold2Even (fun i => f.eval (cosetPoint g ω (2 * N) i)) j =
-      (polyComp 2 f 0).eval (cosetPoint (g ^ 2) (ω ^ 2) N j) := fun j => by
-    rw [fold2Even_eq_foldComp (g := g) (ω := ω)]; exact heven j
-  have hodd' : ∀ j : Fin N, fold2Odd g ω (fun i => f.eval (cosetPoint g ω (2 * N) i)) j =
-      (polyComp 2 f 1).eval (cosetPoint (g ^ 2) (ω ^ 2) N j) := fun j => by
-    rw [fold2Odd_eq_foldComp hN hω]; exact hodd j
-  ext j
-  simp only [affineFoldWord, affineFoldPoly, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-    Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, heven' j, hodd' j]
+  cases N with
+  | zero =>
+    ext j
+    exact Fin.elim0 j
+  | succ N' =>
+    have hN : 0 < N' + 1 := Nat.succ_pos N'
+    have h2' : ((2 : ℕ) : F) ≠ 0 := by simpa using h2
+    have heven := foldComp_eval (a := 2) hg h2' hN hω f ⟨0, by omega⟩
+    have hodd := foldComp_eval (a := 2) hg h2' hN hω f ⟨1, by omega⟩
+    have heven' : ∀ j : Fin (N' + 1),
+        fold2Even (fun i => f.eval (cosetPoint g ω (2 * (N' + 1)) i)) j =
+          (polyComp 2 f 0).eval (cosetPoint (g ^ 2) (ω ^ 2) (N' + 1) j) := fun j => by
+      rw [fold2Even_eq_foldComp (g := g) (ω := ω)]; exact heven j
+    have hodd' : ∀ j : Fin (N' + 1),
+        fold2Odd g ω (fun i => f.eval (cosetPoint g ω (2 * (N' + 1)) i)) j =
+          (polyComp 2 f 1).eval (cosetPoint (g ^ 2) (ω ^ 2) (N' + 1) j) := fun j => by
+      rw [fold2Odd_eq_foldComp hN hω]; exact hodd j
+    ext j
+    simp only [affineFoldWord, affineFoldPoly, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+      Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, heven' j, hodd' j]
 
 /-- **Reed–Solomon closure of affine 2-to-1 coset folding.** -/
 theorem affineFoldWord_mem_reedSolomon {g ω : F} {N k : ℕ} (hg : g ≠ 0) (h2 : (2 : F) ≠ 0)
-    (hN : 0 < N) (hω : IsPrimitiveRoot ω (2 * N)) {u : Fin (2 * N) → F}
+    (hω : IsPrimitiveRoot ω (2 * N)) {u : Fin (2 * N) → F}
     (hu : u ∈ reedSolomon (cosetPoint g ω (2 * N)) (2 * k)) (z : F) :
     affineFoldWord g ω u z ∈ reedSolomon (cosetPoint (g ^ 2) (ω ^ 2) N) k := by
   obtain ⟨f, hf, rfl⟩ := mem_reedSolomon.mp hu
-  rw [affineFoldWord_eval hg h2 hN hω f z]
+  rw [affineFoldWord_eval hg h2 hω f z]
   exact eval_mem_reedSolomon _ (degree_affineFoldPoly_lt hf z)
 
 /-- **Constrained Reed–Solomon code `CRS[F, α, m, w, σ]`** ([ArnonChiesaFenziYogev2025], locator
@@ -515,23 +526,10 @@ def constrainedRS {ι : Type*} (α : ι → F) (m : ℕ) (w : (Fin m → Bool) �
   {u | ∃ f : F[X], f.degree < (2 ^ m : ℕ) ∧ (∀ i, f.eval (α i) = u i) ∧
     hypercubeWeightSum m w f = σ}
 
-/-- **Multi-constraint Constrained Reed–Solomon code** `CRS[F, α, k, Λ, σ]`: words `u : ι → F`
-evaluated from polynomials `f` of degree `< k` simultaneously satisfying `p` linear constraints
-`Λ t f = σ t`. -/
-def multiConstrainedRS {ι : Type*} (α : ι → F) (k : ℕ) {p : ℕ}
-    (Λ : Fin p → (F[X] →ₗ[F] F)) (σ : Fin p → F) : Set (ι → F) :=
-  {u | ∃ f : F[X], f.degree < k ∧ (∀ i, f.eval (α i) = u i) ∧ ∀ t : Fin p, Λ t f = σ t}
-
 /-- Every codeword of `constrainedRS α m w σ` belongs to `Cslib.Code.reedSolomon α (2 ^ m)`. -/
 theorem constrainedRS_subset_reedSolomon {ι : Type*} (α : ι → F) (m : ℕ)
     (w : (Fin m → Bool) → F) (σ : F) :
     constrainedRS α m w σ ⊆ (reedSolomon α (2 ^ m) : Set (ι → F)) := fun _ ⟨f, hf, hev, _⟩ =>
-  mem_reedSolomon.mpr ⟨f, hf, funext hev⟩
-
-/-- Every codeword of `multiConstrainedRS α k Λ σ` belongs to `Cslib.Code.reedSolomon α k`. -/
-theorem multiConstrainedRS_subset_reedSolomon {ι : Type*} (α : ι → F) (k : ℕ) {p : ℕ}
-    (Λ : Fin p → (F[X] →ₗ[F] F)) (σ : Fin p → F) :
-    multiConstrainedRS α k Λ σ ⊆ (reedSolomon α k : Set (ι → F)) := fun _ ⟨f, hf, hev, _⟩ =>
   mem_reedSolomon.mpr ⟨f, hf, funext hev⟩
 
 /-- With zero weight and zero target, `constrainedRS` coincides with `Cslib.Code.reedSolomon`. -/
@@ -581,13 +579,13 @@ theorem le_hammingDist_of_mem_constrainedRS {ι : Type*} [Fintype ι] [Decidable
 `CRS[cosetPoint (g^2) (ω^2) N, m, foldWeight w z, h.eval z]` for the honest sumcheck polynomial
 `h = sumcheckRoundPoly m w (polyComp 2 f 0) (polyComp 2 f 1)`. -/
 theorem affineFoldWord_mem_constrainedRS {g ω : F} {N m : ℕ} (hg : g ≠ 0) (h2 : (2 : F) ≠ 0)
-    (hN : 0 < N) (hω : IsPrimitiveRoot ω (2 * N)) (w : (Fin (m + 1) → Bool) → F)
+    (hω : IsPrimitiveRoot ω (2 * N)) (w : (Fin (m + 1) → Bool) → F)
     {f : F[X]} (hf : f.degree < (2 ^ (m + 1) : ℕ)) (z : F) :
     let h := sumcheckRoundPoly m w (polyComp 2 f 0) (polyComp 2 f 1)
     affineFoldWord g ω (fun i => f.eval (cosetPoint g ω (2 * N) i)) z ∈
       constrainedRS (cosetPoint (g ^ 2) (ω ^ 2) N) m (foldWeight w z) (h.eval z) := by
   refine ⟨affineFoldPoly f z, degree_affineFoldPoly_lt (by simpa [pow_succ'] using hf) z,
-    fun j => (congrFun (affineFoldWord_eval hg h2 hN hω f z) j).symm, ?_⟩
+    fun j => (congrFun (affineFoldWord_eval hg h2 hω f z) j).symm, ?_⟩
   exact (sumcheckRoundPoly_eval m w (polyComp 2 f 0) (polyComp 2 f 1) z).symm
 
 /-! ### Section 3: Multi-Constraint Power Batching (`combineWeights` / `combineTargets`) -/
@@ -692,9 +690,10 @@ and weight table `w`. -/
   /-- Claimed hypercube weight sum target `σ : F`. -/
   target : F
 
-/-- Two-to-one affine random linear combination `ZK.FoldingScheme` for `CRS[F, α, m, w, ·]`:
-folds `(u₁, σ₁)` and `(u₂, σ₂)` with challenge `z` into
-`((1 - z) • u₁ + z • u₂, (1 - z) * σ₁ + z * σ₂)` and witnesses `C (1 - z) * p₁ + C z * p₂`. -/
+/-- Two-to-one affine batch-folding `ZK.FoldingScheme` for `CRS[F, α, m, w, ·]` at fixed hypercube
+weight `w`: folds two CRS instances `(u₁, σ₁)` and `(u₂, σ₂)` sharing weight `w` with challenge `z`
+into `((1 - z) • u₁ + z • u₂, (1 - z) * σ₁ + z * σ₂)` and witness `C (1 - z) * p₁ + C z * p₂`
+(distinct from WHIR's 2-to-1 domain-halving sumcheck-folding step). -/
 noncomputable def whirCRSFoldingScheme (α : ι → F) (m : ℕ) (w : (Fin m → Bool) → F) :
     ZK.FoldingScheme (CRSInstance F ι) F[X] Unit F Unit where
   Rel U p := p.degree < (2 ^ m : ℕ) ∧ (∀ i, p.eval (α i) = U.word i) ∧
@@ -724,12 +723,6 @@ theorem whirCRSFoldingScheme_foldVerify (α : ι → F) (m : ℕ) (w : (Fin m �
     (whirCRSFoldingScheme α m w).foldVerify U₁ U₂ msg z U ↔
       U = ⟨(1 - z) • U₁.word + z • U₂.word, (1 - z) * U₁.target + z * U₂.target⟩ := Iff.rfl
 
-/-- Witness existence for `whirCRSFoldingScheme` coincides with `constrainedRS` membership. -/
-theorem whirCRSFoldingScheme_exists_rel_iff (α : ι → F) (m : ℕ) (w : (Fin m → Bool) → F)
-    (U : CRSInstance F ι) :
-    (∃ p : F[X], (whirCRSFoldingScheme α m w).Rel U p) ↔
-      U.word ∈ constrainedRS α m w U.target := Iff.rfl
-
 /-- Two-point affine Vandermonde extractor for `whirCRSFoldingScheme`. -/
 noncomputable def whirCRSExtract (_ _ : CRSInstance F ι) (_ : Unit) (chals : Fin 2 → F)
     (resps : Fin 2 → ZK.FoldedPair (CRSInstance F ι) F[X]) : ZK.WitnessPair F[X] :=
@@ -741,11 +734,7 @@ noncomputable def whirCRSExtract (_ _ : CRSInstance F ι) (_ : Unit) (chals : Fi
 theorem whirCRSFoldingScheme_complete (α : ι → F) (m : ℕ) (w : (Fin m → Bool) → F) :
     (whirCRSFoldingScheme α m w).FoldingComplete := by
   intro U₁ U₂ p₁ p₂ ⟨hd₁, he₁, hs₁⟩ ⟨hd₂, he₂, hs₂⟩ _ z
-  refine ⟨rfl, ?_, fun i => ?_, ?_⟩
-  · exact lt_of_le_of_lt (Polynomial.degree_add_le _ _)
-      (max_lt
-        ((Polynomial.smul_eq_C_mul (1 - z) ▸ Polynomial.degree_smul_le (1 - z) p₁).trans_lt hd₁)
-        ((Polynomial.smul_eq_C_mul z ▸ Polynomial.degree_smul_le z p₂).trans_lt hd₂))
+  refine ⟨rfl, degree_affineComb_lt hd₁ hd₂ z, fun i => ?_, ?_⟩
   · simp only [whirCRSFoldingScheme_foldWitness, whirCRSFoldingScheme_foldInstance,
       Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, he₁ i, he₂ i,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul]
@@ -894,7 +883,7 @@ private example :
         (Polynomial.degree_X_le.trans_lt (by decide))))
   refine ⟨degree_sumcheckRoundPoly_le 1 w _ _, ?_, ?_, whirCRSFoldingScheme_complete _ 1 w₁, ?_⟩
   · rw [sumcheckRoundPoly_eval_zero_add_one, even_odd_polyComp_eq]
-  · exact affineFoldWord_mem_constrainedRS h1_ne h2_ne (by decide : 0 < 4) hprim8 w hdeg z
+  · exact affineFoldWord_mem_constrainedRS h1_ne h2_ne hprim8 w hdeg z
   · simpa only [ZMod.card, Nat.cast_ofNat] using whirCRSFoldingScheme_soundness
       (cosetPoint ((1 : ZMod 17) ^ 2) ((2 : ZMod 17) ^ 2) 4) 1 w₁
 

@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.Interactive
 public import CslibFrontier.Crypto.Protocols.WHIR.Protocol
 public import CslibFrontier.Crypto.Protocols.WHIR.RoundSoundness
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -711,7 +713,7 @@ theorem whirIOP_escape_sumcheck_round [Fintype F] (params : WHIRParams F)
         aFold i ≤ (rsAgreeSet (params.sqEvalPt i)
           (affineFoldWord (params.gDom i.castSucc) (params.ωDom i.castSucc)
             (whirWordHalfAt params stmt (prefOracles params pref) i) α) q).card)]
-      refine whir_sumcheck_fold_soundness_of_mca (params.hg i.castSucc) params.h2 (by positivity)
+      refine whir_sumcheck_fold_soundness_of_mca (params.hg i.castSucc) params.h2
         (params.isPrimitiveRoot_two_mul_half i) (hmca i)
         (castBoolFun (params.vars_castSucc_eq_succ i) st.1) st.2
         (whirWordHalfAt params stmt (prefOracles params pref) i)
@@ -838,10 +840,10 @@ theorem whirIOP_escape_shiftCombine_round [Fintype F] (params : WHIRParams F)
         {c : WHIRChalOf params | ∃ p ∈ L,
           hypercubeWeightSum (params.vars i.succ)
               (combineWeights (params.vars i.succ) w'
-                (concatVec z (fun t => params.sqEvalPt i (params.shiftIdx i c t)))
+                (Fin.append z (fun t => params.sqEvalPt i (params.shiftIdx i c t)))
                 c.combineChal) p =
             combineTargets σ'
-              (concatVec y (fun t => fFold (params.shiftIdx i c t))) c.combineChal} := by
+              (Fin.append y (fun t => fFold (params.shiftIdx i c t))) c.combineChal} := by
       intro c hc
       rw [Set.mem_ofPred_eq, whirGoodStep, ite_eq_left hlt,
         whirDoomed_start_iff params a aFold stmt i.isLt (hlen' c)] at hc
@@ -890,8 +892,8 @@ theorem whirIOP_escape_shiftCombine_round [Fintype F] (params : WHIRParams F)
       (P := fun qg => ∃ p ∈ L,
         hypercubeWeightSum (params.vars i.succ)
             (combineWeights (params.vars i.succ) w'
-              (concatVec z (fun t => params.sqEvalPt i (qg.1 t))) qg.2) p =
-          combineTargets σ' (concatVec y (fun t => fFold (qg.1 t))) qg.2)]
+              (Fin.append z (fun t => params.sqEvalPt i (qg.1 t))) qg.2) p =
+          combineTargets σ' (Fin.append y (fun t => fFold (qg.1 t))) qg.2)]
     simpa only [Fintype.card_fin] using toOuterMeasure_shiftCombine_escape_le (params.vars i.succ)
       params.sOOD params.tShift (ℓ_list i) (aFold i - 1) (params.sqEvalPt i) fFold w' σ' z y L
       (fun p hp => (mem_agreePolyList.mp hp).1) (hlist i wNext) hsep
@@ -954,7 +956,7 @@ theorem whirIOP_escape_final_round [Fintype F] (params : WHIRParams F)
       have hfar_fin : (Finset.univ.filter fun j =>
           fFin.eval (params.evalPt (Fin.last params.M) j) = fM j).card ≤
           a (Fin.last params.M) - 1 :=
-        Nat.le_sub_one_of_lt (hfar fFin (degree_polyOfCoeffs_lt (by positivity) cFin) hsum_fin)
+        Nat.le_sub_one_of_lt (hfar fFin (degree_polyOfCoeffs_lt cFin) hsum_fin)
       simpa only [Fintype.card_fin] using
         toOuterMeasure_shiftQueryPass_le (params.evalPt (Fin.last params.M)) fM fFin hfar_fin
     · refine toOuterMeasure_zero_of_good params a aFold stmt pref π fun c => ?_
@@ -1268,23 +1270,80 @@ theorem whirBCS_romSoundness_bound_beyond_unique [Fintype F] (params : WHIRParam
 
 end EndToEndSoundness
 
-/-! ### Concrete Unique-Decoding (`ZMod 17`) & Beyond-Unique (`ZMod 97`) Witnesses -/
+/-! ### Concrete Unique-Decoding (`ZMod 97`) & Beyond-Unique (`ZMod 1153`) Witnesses -/
+
+private theorem zeroWord_powWeight_not_mem_whirProximityLang {F : Type} [Field F] [DecidableEq F]
+    (p : WHIRParams F) {a0 : ℕ} (ha0 : p.dim 0 ≤ a0) (x : F) :
+    (⟨fun _ => 0, powWeight (p.vars 0) x, 1⟩ : WHIRStmt p) ∉ whirProximityLang p a0 := by
+  rintro ⟨f, hf_deg, hf_sum, hf_card⟩
+  have hf_ev : f.eval x = 1 := (hypercubeWeightSum_powWeight (p.vars 0) x hf_deg).symm.trans hf_sum
+  have hf_ne : f ≠ 0 := fun h0 => by simp [h0] at hf_ev
+  have hle : ((rsAgreeSet (p.evalPt 0) (fun _ => (0 : F)) f).image (p.evalPt 0)).card ≤
+      f.natDegree :=
+    Polynomial.card_le_natDegree_of_forall_eval_eq_zero hf_ne fun y hy => by
+      obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hy
+      exact (Finset.mem_filter.mp hj).2
+  rw [Finset.card_image_of_injective _ (p.evalPt_injective 0)] at hle
+  have hdeg_lt : f.natDegree < p.dim 0 :=
+    (Polynomial.natDegree_lt_iff_degree_lt hf_ne).mpr hf_deg
+  have hcard_ge : a0 ≤ (rsAgreeSet (p.evalPt 0) (fun _ => (0 : F)) f).card := hf_card
+  omega
+
+private theorem whirSumError_one_lt_one {F : Type} [Field F] [Fintype F]
+    (params : WHIRParams F) (hM : params.M = 1)
+    (a : Fin (params.M + 1) → ℕ) (aFold B_mca ℓ_mca ℓ_list : Fin params.M → ℕ)
+    (i0 : Fin params.M) {q : ℕ} (hq : Fintype.card F = q)
+    (hreal : ((B_mca i0 + 2 * ℓ_mca i0 : ℕ) : ℝ) / q +
+      ((ℓ_list i0).choose 2 : ℝ) * (((params.dim i0.succ - 1 : ℕ) : ℝ) / q) ^ params.sOOD +
+      ((((aFold i0 - 1 : ℕ) : ℝ) / params.halfDomainSize i0) ^ params.tShift +
+        ((ℓ_list i0 * (params.sOOD + params.tShift) : ℕ) : ℝ) / q) +
+      (((a (Fin.last params.M) - 1 : ℕ) : ℝ) / params.domainSize (Fin.last params.M)) ^
+        params.tFinal < 1) :
+    whirSumError params a aFold B_mca ℓ_mca ℓ_list < 1 := by
+  have huniq : (Finset.univ : Finset (Fin params.M)) = {i0} := by
+    ext j
+    simp only [Finset.mem_univ, Finset.mem_singleton, true_iff]
+    exact Fin.ext (by omega)
+  have hq_pos : (0 : ℝ) < (q : ℝ) := by
+    rw [← hq]
+    exact Nat.cast_pos.mpr Fintype.card_pos
+  have hhalf_pos : (0 : ℝ) < (params.halfDomainSize i0 : ℝ) := by
+    rw [WHIRParams.halfDomainSize]
+    positivity
+  have hlast_pos : (0 : ℝ) < (params.domainSize (Fin.last params.M) : ℝ) := by
+    rw [WHIRParams.domainSize]
+    positivity
+  rw [whirSumError, huniq, Finset.sum_singleton, hq, ← ENNReal.ofReal_one]
+  refine (le_of_eq ?_).trans_lt ((ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr hreal)
+  symm
+  rw [ENNReal.ofReal_add (by positivity) (by positivity),
+    ENNReal.ofReal_add (by positivity) (by positivity),
+    ENNReal.ofReal_add (by positivity) (by positivity),
+    ENNReal.ofReal_add (by positivity) (by positivity),
+    ENNReal.ofReal_mul (by positivity),
+    ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_pow (by positivity),
+    ENNReal.ofReal_pow (by positivity),
+    ENNReal.ofReal_div_of_pos hq_pos, ENNReal.ofReal_div_of_pos hq_pos,
+    ENNReal.ofReal_div_of_pos hq_pos, ENNReal.ofReal_div_of_pos hhalf_pos,
+    ENNReal.ofReal_div_of_pos hlast_pos]
+  simp only [ENNReal.ofReal_natCast]
 
 private example :
-    ∃ (_ : Fact (Nat.Prime 17)) (h2 : (2 : ZMod 17) ≠ 0) (hprim : IsPrimitiveRoot (3 : ZMod 17) 16),
-      let p := WHIRParams.constantDomain (F := ZMod 17) 1 2 4 1 2 2 1 3
+    ∃ (_ : Fact (Nat.Prime 97)) (h2 : (2 : ZMod 97) ≠ 0) (hprim : IsPrimitiveRoot (8 : ZMod 97) 16),
+      let p := WHIRParams.constantDomain (F := ZMod 97) 1 2 4 1 2 2 1 8
         (by decide) (by decide) (by decide) (by decide) one_ne_zero h2 hprim
       let a : Fin 2 → ℕ := ![10, 9]
       let aFold : Fin 1 → ℕ := ![5]
       let stmtBad : WHIRStmt p := ⟨fun _ => 0, powWeight 2 5, 1⟩
       stmtBad ∉ whirProximityLang p (a 0) ∧
-      (∀ P : InteractiveIOPProver p.dMax (ZMod 17) (WHIRChalOf p),
+      whirSumError p a aFold p.halfDomainSize (fun _ => 1) (fun _ => 1) < 1 ∧
+      (∀ P : InteractiveIOPProver p.dMax (ZMod 97) (WHIRChalOf p),
         iopInteractiveGame (whirIOP p) stmtBad P true ≤
           whirSumError p a aFold p.halfDomainSize (fun _ => 1) (fun _ => 1)) ∧
-      (∀ {encSym : ZMod 17 → List Bool} {decSym : List Bool → ZMod 17},
+      (∀ {encSym : ZMod 97 → List Bool} {decSym : List Bool → ZMod 97},
         Function.LeftInverse decSym encSym → ∀ (σ t_MT t_FS : ℕ)
         (P : OracleComp (BCSROMSpec (WHIRStmt p) (WHIRChalOf p))
-          (WHIRStmt p × BCSProof p.numRounds (ZMod 17))),
+          (WHIRStmt p × BCSProof p.numRounds (ZMod 97))),
         IsCostBounded bcsMTCost P t_MT → IsCostBounded bcsFSCost P t_FS →
           let qV := p.proofOracleQueries * (p.dMax + 1)
           bcsSoundnessGame (whirIOP p) encSym (whirProximityLang p (a 0)) P σ true ≤
@@ -1295,28 +1354,23 @@ private example :
               ((t_MT + qV : ℕ) : ℝ≥0∞) *
                 (((3 * (t_MT + qV) + p.numRounds * (t_FS + p.numRounds) : ℕ) : ℝ≥0∞) *
                   ((1 : ℝ≥0∞) / 2 ^ σ))) := by
-  have hprim16 : IsPrimitiveRoot (3 : ZMod 17) 16 :=
-    IsPrimitiveRoot.mk_of_lt (3 : ZMod 17) (by decide) (by decide) fun l hl hlt => by
+  have hprim16 : IsPrimitiveRoot (8 : ZMod 97) 16 :=
+    IsPrimitiveRoot.mk_of_lt (8 : ZMod 97) (by decide) (by decide) fun l hl hlt => by
       interval_cases l <;> decide
-  have h2_ne : (2 : ZMod 17) ≠ 0 := by decide
-  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have h2_ne : (2 : ZMod 97) ≠ 0 := by decide
+  have : Fact (Nat.Prime 97) := ⟨by decide⟩
   refine ⟨this, h2_ne, hprim16, ?_⟩
   intro p a aFold stmtBad
-  have hnotmem : stmtBad ∉ whirProximityLang p (a 0) := by
-    rintro ⟨f, hf_deg, hf_sum, hf_card⟩
-    have hf_ev : f.eval 5 = 1 := (hypercubeWeightSum_powWeight 2 5 hf_deg).symm.trans hf_sum
-    have hf_ne : f ≠ 0 := fun h0 => by simp [h0] at hf_ev
-    have hsub : (rsAgreeSet (p.evalPt 0) (fun _ => (0 : ZMod 17)) f).image (p.evalPt 0) ⊆
-        f.roots.toFinset := fun x hx => by
-      obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hx
-      rw [Multiset.mem_toFinset, Polynomial.mem_roots hf_ne, Polynomial.IsRoot.def]
-      exact (Finset.mem_filter.mp hj).2
-    have hle1 := (Finset.card_image_of_injective _ (p.evalPt_injective 0)).symm.trans_le
-      ((Finset.card_le_card hsub).trans ((Multiset.toFinset_card_le _).trans
-        (Polynomial.card_roots' f)))
-    have hdeg_lt : f.natDegree < 4 := (Polynomial.natDegree_lt_iff_degree_lt hf_ne).mpr hf_deg
-    have hcard_ge : 10 ≤ (rsAgreeSet (p.evalPt 0) (fun _ => (0 : ZMod 17)) f).card := hf_card
-    omega
+  have hnotmem : stmtBad ∉ whirProximityLang p (a 0) :=
+    zeroWord_powWeight_not_mem_whirProximityLang p (show 4 ≤ 10 from by decide) 5
+  have hlt1 : whirSumError p a aFold p.halfDomainSize (fun _ => 1) (fun _ => 1) < 1 :=
+    whirSumError_one_lt_one p rfl a aFold p.halfDomainSize (fun _ => 1) (fun _ => 1)
+      ⟨0, Nat.zero_lt_one⟩ (ZMod.card 97) (by
+        change ((8 + 2 * 1 : ℕ) : ℝ) / 97 +
+          ((1 : ℕ).choose 2 : ℝ) * (((2 - 1 : ℕ) : ℝ) / 97) ^ 1 +
+          ((((5 - 1 : ℕ) : ℝ) / 8) ^ 2 + ((1 * (1 + 2) : ℕ) : ℝ) / 97) +
+          (((9 - 1 : ℕ) : ℝ) / 16) ^ 2 < 1
+        norm_num)
   have ha_fold : ∀ i : Fin p.M, a i.castSucc ≤ 2 * aFold i :=
     Fin.forall_fin_one.mpr (by
       change 10 ≤ 2 * 5
@@ -1329,30 +1383,35 @@ private example :
     Fin.forall_fin_one.mpr (by
       change 16 + 2 ≤ 2 * 9
       decide)
-  refine ⟨hnotmem,
+  refine ⟨hnotmem, hlt1,
     fun P => whirIOP_interactiveGame_le_of_unique p a aFold ha_fold huf hun hnotmem P,
     fun hdec σ _ _ P hMT hFS =>
       whirBCS_romSoundness_bound_of_unique p a aFold ha_fold huf hun hdec σ hMT hFS⟩
 
 private example :
-    ∃ (_ : Fact (Nat.Prime 97)) (h2 : (2 : ZMod 97) ≠ 0)
-        (hprim : IsPrimitiveRoot (28 : ZMod 97) 32),
-      let p := WHIRParams.constantDomain (F := ZMod 97) 1 2 5 2 2 2 1 28
+    ∃ (_ : Fact (Nat.Prime 1153)) (h2 : (2 : ZMod 1153) ≠ 0)
+        (hprim : IsPrimitiveRoot (194 : ZMod 1153) 32),
+      let p := WHIRParams.constantDomain (F := ZMod 1153) 1 2 5 2 3 2 1 194
         (by decide) (by decide) (by decide) (by decide) one_ne_zero h2 hprim
-      let a : Fin 2 → ℕ := ![14, 6]
-      let aFold : Fin 1 → ℕ := ![7]
+      let a : Fin 2 → ℕ := ![16, 6]
+      let aFold : Fin 1 → ℕ := ![8]
+      let stmtBad : WHIRStmt p := ⟨fun _ => 0, powWeight 2 5, 1⟩
+      stmtBad ∉ whirProximityLang p (a 0) ∧
       2 * aFold 0 < p.halfDomainSize ⟨0, Nat.zero_lt_one⟩ + p.dim 1 ∧
       2 * a 1 < p.domainSize 1 + p.dim 1 ∧
+      whirBeyondUniqueMCABound p aFold ⟨0, Nat.zero_lt_one⟩ = 464 ∧
+      whirBeyondUniqueMCAList p aFold ⟨0, Nat.zero_lt_one⟩ = 5 ∧
       whirJohnsonList p a ⟨0, Nat.zero_lt_one⟩ = 40 ∧
-      (∀ {stmt : WHIRStmt p}, stmt ∉ whirProximityLang p (a 0) →
-        ∀ P : InteractiveIOPProver p.dMax (ZMod 97) (WHIRChalOf p),
-          iopInteractiveGame (whirIOP p) stmt P true ≤
-            whirSumError p a aFold (whirBeyondUniqueMCABound p aFold)
-              (whirBeyondUniqueMCAList p aFold) (whirJohnsonList p a)) ∧
-      (∀ {encSym : ZMod 97 → List Bool} {decSym : List Bool → ZMod 97},
+      whirSumError p a aFold (whirBeyondUniqueMCABound p aFold)
+        (whirBeyondUniqueMCAList p aFold) (whirJohnsonList p a) < 1 ∧
+      (∀ P : InteractiveIOPProver p.dMax (ZMod 1153) (WHIRChalOf p),
+        iopInteractiveGame (whirIOP p) stmtBad P true ≤
+          whirSumError p a aFold (whirBeyondUniqueMCABound p aFold)
+            (whirBeyondUniqueMCAList p aFold) (whirJohnsonList p a)) ∧
+      (∀ {encSym : ZMod 1153 → List Bool} {decSym : List Bool → ZMod 1153},
         Function.LeftInverse decSym encSym → ∀ (σ t_MT t_FS : ℕ)
         (P : OracleComp (BCSROMSpec (WHIRStmt p) (WHIRChalOf p))
-          (WHIRStmt p × BCSProof p.numRounds (ZMod 97))),
+          (WHIRStmt p × BCSProof p.numRounds (ZMod 1153))),
         IsCostBounded bcsMTCost P t_MT → IsCostBounded bcsFSCost P t_FS →
           let qV := p.proofOracleQueries * (p.dMax + 1)
           bcsSoundnessGame (whirIOP p) encSym (whirProximityLang p (a 0)) P σ true ≤
@@ -1364,43 +1423,61 @@ private example :
               ((t_MT + qV : ℕ) : ℝ≥0∞) *
                 (((3 * (t_MT + qV) + p.numRounds * (t_FS + p.numRounds) : ℕ) : ℝ≥0∞) *
                   ((1 : ℝ≥0∞) / 2 ^ σ))) := by
-  have hprim32 : IsPrimitiveRoot (28 : ZMod 97) 32 :=
-    IsPrimitiveRoot.mk_of_lt (28 : ZMod 97) (by decide) (by decide) fun l hl hlt => by
+  have hprim32 : IsPrimitiveRoot (194 : ZMod 1153) 32 :=
+    IsPrimitiveRoot.mk_of_lt (194 : ZMod 1153) (by decide) (by decide) fun l hl hlt => by
       interval_cases l <;> decide
-  have h2_ne : (2 : ZMod 97) ≠ 0 := by decide
-  have : Fact (Nat.Prime 97) := ⟨by decide⟩
+  have h2_ne : (2 : ZMod 1153) ≠ 0 := by decide
+  have hprime : Nat.Prime 1153 := by
+    refine Nat.prime_def.mpr ⟨by decide, fun m hm => ?_⟩
+    by_cases hle : m ≤ 33
+    · interval_cases m
+      all_goals omega
+    · obtain ⟨k, hk⟩ := hm
+      have hk_le : k ≤ 33 := by nlinarith
+      interval_cases k
+      all_goals omega
+  have : Fact (Nat.Prime 1153) := ⟨hprime⟩
   refine ⟨this, h2_ne, hprim32, ?_⟩
-  intro p a aFold
+  intro p a aFold stmtBad
+  have hnotmem : stmtBad ∉ whirProximityLang p (a 0) :=
+    zeroWord_powWeight_not_mem_whirProximityLang p (show 4 ≤ 16 from by decide) 5
+  have hmca_val : whirBeyondUniqueMCABound p aFold ⟨0, Nat.zero_lt_one⟩ = 464 := by
+    change ⌊curveMcaBound 16 15 1 1 8⌋₊ = 464
+    rw [show curveMcaBound 16 15 1 1 8 = (464 : ℕ) from by
+      unfold curveMcaBound
+      norm_num, Nat.floor_natCast]
+  have hlist_val : whirBeyondUniqueMCAList p aFold ⟨0, Nat.zero_lt_one⟩ = 5 := by
+    change ⌊johnsonListBound 16 15 8⌋₊ = 5
+    rw [show johnsonListBound 16 15 8 = (5 : ℕ) from by
+      unfold johnsonListBound
+      norm_num, Nat.floor_natCast]
+  have hj_val : whirJohnsonList p a ⟨0, Nat.zero_lt_one⟩ = 40 :=
+    show 32 * (6 - (2 - 1)) / (6 ^ 2 - 32 * (2 - 1)) = 40 from by decide
+  have hlt1 : whirSumError p a aFold (whirBeyondUniqueMCABound p aFold)
+      (whirBeyondUniqueMCAList p aFold) (whirJohnsonList p a) < 1 :=
+    whirSumError_one_lt_one p rfl a aFold _ _ _ ⟨0, Nat.zero_lt_one⟩ (ZMod.card 1153) (by
+      rw [hmca_val, hlist_val, hj_val]
+      change ((464 + 2 * 5 : ℕ) : ℝ) / 1153 +
+        ((40 : ℕ).choose 2 : ℝ) * (((2 - 1 : ℕ) : ℝ) / 1153) ^ 2 +
+        ((((8 - 1 : ℕ) : ℝ) / 16) ^ 3 + ((40 * (2 + 3) : ℕ) : ℝ) / 1153) +
+        (((6 - 1 : ℕ) : ℝ) / 32) ^ 2 < 1
+      rw [show (40 : ℕ).choose 2 = 780 from by decide]
+      norm_num)
   have ha_fold : ∀ i : Fin p.M, a i.castSucc ≤ 2 * aFold i :=
-    Fin.forall_fin_one.mpr (by
-      change 14 ≤ 2 * 7
-      decide)
+    Fin.forall_fin_one.mpr (show 16 ≤ 2 * 8 from by decide)
   have ha_le : ∀ i : Fin p.M, aFold i ≤ p.halfDomainSize i :=
-    Fin.forall_fin_one.mpr (by
-      change 7 ≤ 16
-      decide)
+    Fin.forall_fin_one.mpr (show 8 ≤ 16 from by decide)
   have hgap : ∀ i : Fin p.M,
       0 < (1 - ((p.halfDomainSize i - aFold i : ℕ) : ℝ) / p.halfDomainSize i) ^ 3 -
         (1 - ((p.halfDomainSize i - p.dim i.succ + 1 : ℕ) : ℝ) / p.halfDomainSize i) :=
-    Fin.forall_fin_one.mpr (by
-      change 0 < (1 - ((16 - 7 : ℕ) : ℝ) / (16 : ℕ)) ^ 3 -
-        (1 - ((16 - 2 + 1 : ℕ) : ℝ) / (16 : ℕ))
-      norm_num)
+    Fin.forall_fin_one.mpr (show 0 < (1 - ((16 - 8 : ℕ) : ℝ) / (16 : ℕ)) ^ 3 -
+      (1 - ((16 - 2 + 1 : ℕ) : ℝ) / (16 : ℕ)) from by norm_num)
   have hjohnson : ∀ i : Fin p.M, p.domainSize i.succ * (p.dim i.succ - 1) < a i.succ ^ 2 :=
-    Fin.forall_fin_one.mpr (by
-      change 32 * (2 - 1) < 6 ^ 2
-      decide)
-  refine ⟨by
-      change 2 * 7 < 16 + 2
-      decide,
-    by
-      change 2 * 6 < 32 + 2
-      decide,
-    by
-      change 32 * (6 - (2 - 1)) / (6 ^ 2 - 32 * (2 - 1)) = 40
-      decide,
-    fun hstmt P =>
-      whirIOP_interactiveGame_le_beyond_unique p a aFold ha_fold ha_le hgap hjohnson hstmt P,
+    Fin.forall_fin_one.mpr (show 32 * (2 - 1) < 6 ^ 2 from by decide)
+  refine ⟨hnotmem, show 2 * 8 < 16 + 2 from by decide, show 2 * 6 < 32 + 2 from by decide,
+    hmca_val, hlist_val, hj_val, hlt1,
+    fun P =>
+      whirIOP_interactiveGame_le_beyond_unique p a aFold ha_fold ha_le hgap hjohnson hnotmem P,
     fun hdec σ _ _ P hMT hFS =>
       whirBCS_romSoundness_bound_beyond_unique p a aFold ha_fold ha_le hgap hjohnson hdec σ hMT
         hFS⟩

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.QueryAccounting
 public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.WHIR.ConstrainedRS
-public import CslibFrontier.Crypto.Protocols.WHIR.OutOfDomain
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Positivity
@@ -192,13 +191,13 @@ theorem polyOfCoeffs_coeff {K : ℕ} (c : Fin K → F) (n : ℕ) :
   · rw [dite_eq_right h]
     exact Finset.sum_eq_zero fun b _ => ite_eq_right fun (heq : n = b.val) => h (heq.symm ▸ b.isLt)
 
-/-- `polyOfCoeffs c` has degree strictly less than `K` whenever `0 < K`. -/
-theorem degree_polyOfCoeffs_lt {K : ℕ} (hK : 0 < K) (c : Fin K → F) :
+/-- `polyOfCoeffs c` has degree strictly less than `K`. -/
+theorem degree_polyOfCoeffs_lt {K : ℕ} (c : Fin K → F) :
     (polyOfCoeffs c).degree < (K : ℕ) := by
-  refine lt_of_le_of_lt ((Polynomial.degree_sum_le _ _).trans (Finset.sup_le fun k _ => ?_))
-    (WithBot.coe_lt_coe.mpr (Nat.sub_lt hK one_pos))
+  refine lt_of_le_of_lt (Polynomial.degree_sum_le _ _)
+    ((Finset.sup_lt_iff (WithBot.bot_lt_coe K)).mpr fun k _ => ?_)
   have hle : (C (c k) * X ^ k.val).degree ≤ ((k.val : ℕ) : WithBot ℕ) := by compute_degree!
-  exact hle.trans (WithBot.coe_le_coe.mpr (Nat.le_sub_one_of_lt k.isLt))
+  exact lt_of_le_of_lt hle (WithBot.coe_lt_coe.mpr k.isLt)
 
 @[simp]
 theorem polyOfCoeffs_eval {K : ℕ} (c : Fin K → F) (x : F) :
@@ -686,8 +685,8 @@ def whirStepState (params : WHIRParams F) (i : Fin params.M)
   let w' := foldWeight (castBoolFun (params.vars_castSucc_eq_succ i) w) α
   let σ' := evalQuad h₀ h₁ h₂ α
   let x : Fin params.tShift → F := fun t => params.sqEvalPt i (shiftIdxs t)
-  (combineWeights (params.vars i.succ) w' (concatVec z x) γ,
-    combineTargets σ' (concatVec y v) γ)
+  (combineWeights (params.vars i.succ) w' (Fin.append z x) γ,
+    combineTargets σ' (Fin.append y v) γ)
 
 /-- Active word `f_k : Fin (params.domainSize ⟨k, hk⟩) → F` at iteration `k ≤ M` (`stmt.f₀` when
 `k = 0`, and oracle table `3 * (k - 1) + 1` when `k > 0`). -/
@@ -865,7 +864,7 @@ noncomputable def whirHonestWeight (params : WHIRParams F) (stmt : WHIRStmt para
     let z := (prev ⟨3 * k + 1, by omega⟩).oodPts
     let cOOD := prev ⟨3 * k + 2, by omega⟩
     let x : Fin params.tShift → F := fun t => params.sqEvalPt i (params.shiftIdx i cOOD t)
-    combineWeights (params.vars i.succ) w' (concatVec z x) cOOD.combineChal
+    combineWeights (params.vars i.succ) w' (Fin.append z x) cOOD.combineChal
 
 /-- Honest WHIR prover round function for round `j : Fin (3 * M + 1)`. -/
 noncomputable def whirProveRound (params : WHIRParams F) (j : Fin params.numRounds)
@@ -1508,19 +1507,20 @@ theorem whirHonest_invariant [DecidableEq F] (params : WHIRParams F)
         simpa [whirWordHalfAt, WHIRParams.evalPt, cosetPoint] using
           hword ⟨idx.val, (params.domainSize_eq_two_mul_half i).symm ▸ idx.isLt⟩
       rw [whirFoldedWordAt, hw_eval, whirHonestPolyFull]
-      exact congrFun (affineFoldWord_eval (params.hg i.castSucc) params.h2 (by positivity)
+      exact congrFun (affineFoldWord_eval (params.hg i.castSucc) params.h2
         (params.isPrimitiveRoot_two_mul_half i) _ _) _
     refine ⟨whirHonest_word_succ params stmt f₀Poly chals k hk, hw_next, ?_⟩
     simp only [whirStateAt, whirStepState]
-    refine hypercubeWeightSum_combineWeights_eq _ _ _ _ _ hfNext_deg ?_ (fun idx => ?_) _
-    · rw [← quadPoly_eval]
-      change hypercubeWeightSum _ _ _ = (whirSumcheckPolyAt params oracles i).eval _
-      rw [hsc, sumcheckRoundPoly_eval]
-      rfl
-    · unfold concatVec
-      split_ifs with hlt
-      · exact (honest_ood_eval params stmt f₀Poly chals i ⟨idx.val, hlt⟩).symm
-      · exact (hfold_val ⟨idx.val - params.sOOD, by omega⟩).symm
+    refine hypercubeWeightSum_combineWeights_eq _ _ _ _ _ hfNext_deg ?_
+      (Fin.addCases
+        (fun idx => by
+          simpa only [Fin.append_left] using (honest_ood_eval params stmt f₀Poly chals i idx).symm)
+        (fun idx => by
+          simpa only [Fin.append_right] using (hfold_val idx).symm)) _
+    rw [← quadPoly_eval]
+    change hypercubeWeightSum _ _ _ = (whirSumcheckPolyAt params oracles i).eval _
+    rw [hsc, sumcheckRoundPoly_eval]
+    rfl
 
 /-- **Perfect completeness of the multi-round WHIR IOP:** for every `(stmt, f₀Poly)` satisfying
 `params.completenessRel` and every challenge vector `chals`, `whirIOP` accepts the honest prover's
