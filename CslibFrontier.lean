@@ -1351,6 +1351,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
 public import CslibFrontier.Computability.SymbolicDynamics.KriegerEmbedding
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpNegSqTable
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockCFC
 public import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower
 public import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann.Interface
@@ -8980,6 +8981,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingAgreement
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateDerivative
 public import CslibFrontier.Foundations.Data.Nat.PairIdx
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorJensen
 public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.PTMForest
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg.CsrStep
