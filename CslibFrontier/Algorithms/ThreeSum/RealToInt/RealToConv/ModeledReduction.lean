@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ComposedPopHash
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ConvBridge
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ScaleSeparation
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ComposedPopHash
 import CslibFrontier.Foundations.Data.Finset.Markov
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -76,18 +76,26 @@ private theorem card_pi_filter_eval_eq {Idx : Type*} [Fintype Idx] [DecidableEq 
 nonnegative statistic `val : Ω → ℕ` has average `≤ B / t`, then at least `1 / (2 * C0)` of `Ω`
 satisfies BOTH `Hit` AND `val ω * t ≤ 2 * C0 * B`. -/
 private theorem markov_joint_hit_and_bound {Ω : Type*} [Fintype Ω]
-    {P : Ω → Prop} [DecidablePred P] (val : Ω → ℕ) {C0 B t : ℕ} (hB : 0 < B)
+    {P : Ω → Prop} [DecidablePred P] (val : Ω → ℕ) {C0 B t : ℕ}
     (hhit : Fintype.card Ω ≤ C0 * #(Finset.univ.filter P))
     (hexp : t * ∑ ω : Ω, val ω ≤ B * Fintype.card Ω) :
     Fintype.card Ω ≤
       (2 * C0) * #(Finset.univ.filter fun ω : Ω => P ω ∧ val ω * t ≤ 2 * C0 * B) := by
   classical
   set Overflow := Finset.univ.filter fun ω : Ω => 2 * C0 * B < val ω * t
-  have hover : (2 * C0 * B) * #Overflow ≤ B * Fintype.card Ω :=
-    (Finset.mul_card_filter_le_sum Finset.univ _ (fun ω => val ω * t)
-      fun _ _ h => Nat.le_of_lt h).trans ((Finset.sum_mul _ _ _).symm.trans (mul_comm _ t) ▸ hexp)
-  have hover2 : 2 * C0 * #Overflow ≤ Fintype.card Ω := Nat.le_of_mul_le_mul_left
-    ((show B * (2 * C0 * #Overflow) = (2 * C0 * B) * #Overflow by ring) ▸ hover) hB
+  have hover2 : 2 * C0 * #Overflow ≤ Fintype.card Ω := by
+    rcases Nat.eq_zero_or_pos B with rfl | hB
+    · have hzero : Overflow = ∅ := Finset.filter_eq_empty_iff.mpr fun ω _ hgt => by
+        have hle := (Nat.mul_le_mul_left t
+          (Finset.single_le_sum (f := val) (fun _ _ => Nat.zero_le _) (mem_univ ω))).trans hexp
+        rw [mul_comm] at hle
+        omega
+      simp only [hzero, card_empty, mul_zero, Nat.zero_le]
+    · exact Nat.le_of_mul_le_mul_left
+        ((show B * (2 * C0 * #Overflow) = (2 * C0 * B) * #Overflow by ring) ▸
+          (Finset.mul_card_filter_le_sum Finset.univ _ (fun ω => val ω * t)
+            fun _ _ h => Nat.le_of_lt h).trans
+            ((Finset.sum_mul _ _ _).symm.trans (mul_comm _ t) ▸ hexp)) hB
   have hcard_le := (card_le_card (s := Finset.univ.filter P)
     (t := (Finset.univ.filter fun ω : Ω => P ω ∧ val ω * t ≤ 2 * C0 * B) ∪ Overflow)
     fun ω hω => (le_or_gt (val ω * t) (2 * C0 * B)).elim
@@ -254,7 +262,7 @@ theorem exists_modeled_conv_reduction {g s c K t : ℕ}
     fun ω _ ha => H.eval_range hg ω (hpop_img _ ha), bad, fun _ _ => mem_filter, hcomp, hexp_bad,
     fun a ha b hb c' hc' hsum => by
       simpa only [mul_assoc] using markov_joint_hit_and_bound (fun ω => #(bad ω))
-        (C0 := 27 * 25 ^ 3) (B := (65 * c + 4) * g * s) (t := t) (by nlinarith)
+        (C0 := 27 * 25 ^ 3) (B := (65 * c + 4) * g * s) (t := t)
         (hcomp a ha b hb c' hc' hsum) hexp_bad⟩⟩
   by_cases hu : mod.phi a ∈ X \ P ∨ mod.phi b ∈ X \ P ∨ mod.phi c' ∈ X \ P
   · exact Or.inl (hunpop_cov a ha b hb c' hc' hsum hu)

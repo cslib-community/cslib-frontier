@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.FreimanCompression
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.LinearHash
-public import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -88,12 +87,12 @@ open Classical in
   | (σ, sd, lam) =>
     if hx : x ∈ P then H.linFam.eval sd (H.evalInner σ x) + (lam ⟨x, hx⟩).val else 0
 
-@[local simp] private theorem ComposedPopHash.evalInner_of_mem {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
+private theorem ComposedPopHash.evalInner_of_mem {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
     (H : ComposedPopHash Δ c m P) (σ : ↥P → Fin 3) {x : ℝ} (hx : x ∈ P) :
     H.evalInner σ x = H.popHash.base x + ((σ ⟨x, hx⟩).val : ℤ) := by
   simp only [ComposedPopHash.evalInner, hx, ↓reduceDIte]
 
-@[local simp] private theorem ComposedPopHash.eval_of_mem {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
+private theorem ComposedPopHash.eval_of_mem {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
     (H : ComposedPopHash Δ c m P) (σ : ↥P → Fin 3)
     (sd : ZMod H.linFam.prime × ZMod H.linFam.prime)
     (lam : ↥P → ↥(shiftSet3 m)) {x : ℝ} (hx : x ∈ P) :

@@ -379,7 +379,7 @@ with value `x i + 10 * S`, and `k ∈ [0, N)` at negative index `-(k + 2 * (N + 
     some (-x ⟨(-idx - 2 * (N + 1)).toNat, by omega⟩ - 20 * S)
   else none
 
-private theorem oneArrayToSymmConv_eq_some_iff {N : ℕ} (x : Fin N → ℝ) (idx : ℤ) (v : ℝ) :
+private theorem oneArrayToSymmConv_eq_some {N : ℕ} (x : Fin N → ℝ) (idx : ℤ) (v : ℝ) :
     let S : ℝ := (∑ i : Fin N, |x i|) + 1
     oneArrayToSymmConv x idx = some v →
       (∃ i : Fin N, idx = (i.val : ℤ) + (N + 1) ∧ v = x i + 10 * S ∧ 9 * S < v ∧ v < 11 * S) ∨
@@ -434,11 +434,11 @@ theorem hasRealConvolution_iff_hasSymmRealConv {N : ℕ} (x : Fin N → ℝ) :
       fun i j k hidx hval => ⟨i, j, (by omega : i.val + j.val = k.val) ▸ k.isLt, by
         rw [show (⟨i.val + j.val, _⟩ : Fin N) = k from Fin.ext (by grind)]
         linarith⟩
-    rcases oneArrayToSymmConv_eq_some_iff x p vp hp with
+    rcases oneArrayToSymmConv_eq_some x p vp hp with
       ⟨ip, rfl, rfl, _, _⟩ | ⟨kp, rfl, rfl, _, _⟩ <;>
-    rcases oneArrayToSymmConv_eq_some_iff x q vq hq with
+    rcases oneArrayToSymmConv_eq_some x q vq hq with
       ⟨iq, rfl, rfl, _, _⟩ | ⟨kq, rfl, rfl, _, _⟩ <;>
-    rcases oneArrayToSymmConv_eq_some_iff x r vr hr with
+    rcases oneArrayToSymmConv_eq_some x r vr hr with
       ⟨ir, rfl, rfl, _, _⟩ | ⟨kr, rfl, rfl, _, _⟩
     · linarith
     · exact mkSol ip iq kr hpqr hv
