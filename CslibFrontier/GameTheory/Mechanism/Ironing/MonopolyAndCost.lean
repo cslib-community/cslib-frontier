@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Mechanism.Ironing.Continuous
+public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import CslibFrontier.GameTheory.Mechanism.Ironing.Continuous
 import CslibFrontier.Tactic.SumRing
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.Pi
@@ -461,15 +462,13 @@ private theorem upperLevelInv_le_of_le {h v u : ℝ} (hh : 0 ≤ h) {g : ℝ →
 
 /-- Threshold-mixture identity expressing `v * g v - ∫₀^v g` via `upperLevelInv h g`. -/
 private theorem myersonCurve_eq_integral_upperLevel {h v : ℝ} (hh : 0 ≤ h) (hv : v ∈ Icc 0 h)
-    {g : ℝ → ℝ} (hg : Measurable g) (hgm : MonotoneOn g (Ici 0))
-    (hg01 : ∀ z, 0 ≤ z → 0 ≤ g z ∧ g z ≤ 1) :
+    {g : ℝ → ℝ} (hgm : MonotoneOn g (Ici 0)) (hg01 : ∀ z, 0 ≤ z → 0 ≤ g z ∧ g z ≤ 1) :
     v * g v - (∫ z in (0 : ℝ)..v, g z) =
       ∫ u in Ioc (0 : ℝ) 1, (Iic (g v)).indicator (upperLevelInv h g) u := by
-  have : IsFiniteMeasure (volume.restrict (Ioc 0 v)) :=
-    isFiniteMeasure_restrict.2 measure_Ioc_lt_top.ne
   have hlc := integral_mul_sub_eq_setIntegral_Ioi (μ := volume.restrict (Ioc 0 v)) (a := 0) (b := 1)
-    hh ((ae_restrict_mem measurableSet_Ioc).mono fun _ hz => ⟨hz.1.le, hz.2.trans hv.2⟩)
-    (integrable_const (1 : ℝ)) hg (hgm.mono fun _ hz => hz.1) fun z hz => hg01 z hz.1
+    ((ae_restrict_mem measurableSet_Ioc).mono fun _ hz => ⟨hz.1.le, hz.2.trans hv.2⟩)
+    (integrableOn_const (C := (1 : ℝ)) measure_Ioc_lt_top.ne)
+    (hgm.mono fun _ hz => hz.1) fun z hz => hg01 z hz.1
   simp only [one_mul, sub_zero, setIntegral_const, smul_eq_mul, mul_one,
     ← intervalIntegral.integral_of_le hv.1] at hlc
   have hv_eq : v * g v = ∫ u in Ioc (0 : ℝ) 1, (Iic (g v)).indicator (fun _ => v) u := by
@@ -514,7 +513,7 @@ private theorem integral_myersonCurve_le_monopolyPrice {μ : Measure ℝ} [IsPro
         (measurableSet_le measurable_snd (hg.comp measurable_fst))).aestronglyMeasurable h
       (Filter.Eventually.of_forall fun p =>
         (norm_indicator_le_norm_self _ _).trans (norm_upperLevelInv_le hh g p.2))
-  rw [integral_congr_ae (hμ.mono fun v hv => myersonCurve_eq_integral_upperLevel hh hv hg hgm hg01)]
+  rw [integral_congr_ae (hμ.mono fun v hv => myersonCurve_eq_integral_upperLevel hh hv hgm hg01)]
   change ∫ v, (∫ u, H (v, u) ∂νu) ∂μ ≤ _
   rw [integral_integral_swap (μ := μ) (ν := νu) (f := fun v u => H (v, u)) hH_int]
   refine (setIntegral_mono_on hH_int.integral_prod_right

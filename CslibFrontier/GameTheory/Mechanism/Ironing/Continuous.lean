@@ -90,25 +90,35 @@ end HasValueDensity
 
 /-- Layer-cake Fubini identity for an integrable weight `ψ` against a monotone curve `g` taking
 values in `[a, b]` on `[0, h]`. -/
-theorem integral_mul_sub_eq_setIntegral_Ioi {μ : Measure ℝ} [IsFiniteMeasure μ]
-    [NullSingletonClass μ] {h a b : ℝ} (hh : 0 ≤ h) (hμ : ∀ᵐ z ∂μ, z ∈ Icc 0 h)
-    {ψ g : ℝ → ℝ} (hψ : Integrable ψ μ) (hg : Measurable g) (hgm : MonotoneOn g (Icc 0 h))
+theorem integral_mul_sub_eq_setIntegral_Ioi {μ : Measure ℝ} [SFinite μ]
+    [NullSingletonClass μ] {h a b : ℝ} (hμ : ∀ᵐ z ∂μ, z ∈ Icc 0 h)
+    {ψ g : ℝ → ℝ} (hψ : Integrable ψ μ) (hgm : MonotoneOn g (Icc 0 h))
     (hgab : ∀ z ∈ Icc 0 h, g z ∈ Icc a b) :
     ∫ z, ψ z * (g z - a) ∂μ =
       ∫ t in Ioc a b, ∫ z in Ioi (sInf (insert h {w ∈ Icc 0 h | t ≤ g w})), ψ z ∂μ := by
+  rcases lt_or_ge h 0 with hh | hh
+  · have hμ0 : μ = 0 := by
+      rw [← Measure.measure_univ_eq_zero]
+      simpa [Icc_eq_empty (not_le.2 hh)] using hμ
+    simp [hμ0]
+  set g' : ℝ → ℝ := fun z => g (projIcc 0 h hh z)
+  have hg'_eq : ∀ z ∈ Icc 0 h, g' z = g z :=
+    fun z hz => congrArg (fun x : Icc 0 h => g x) (projIcc_of_mem hh hz)
+  have hg'_meas : Measurable g' := Monotone.measurable fun _ _ hxy =>
+    hgm (projIcc 0 h hh _).property (projIcc 0 h hh _).property (monotone_projIcc hh hxy)
   set ν : Measure ℝ := volume.restrict (Ioc a b) with hν_def
   have : IsFiniteMeasure ν := isFiniteMeasure_restrict.2 measure_Ioc_lt_top.ne
-  set S : Set (ℝ × ℝ) := {p | p.2 ≤ g p.1}
+  set S : Set (ℝ × ℝ) := {p | p.2 ≤ g' p.1}
   set F : ℝ × ℝ → ℝ := S.indicator (fun p => ψ p.1) with hF_def
   have hF_int : Integrable F (μ.prod ν) :=
     ((hψ.mul_prod (integrable_const (1 : ℝ))).congr
       (Filter.Eventually.of_forall fun _ => mul_one _)).indicator
-      (measurableSet_le measurable_snd (hg.comp measurable_fst))
+      (measurableSet_le measurable_snd (hg'_meas.comp measurable_fst))
   have hL : ∀ᵐ z ∂μ, ∫ t, F (z, t) ∂ν = ψ z * (g z - a) := hμ.mono fun z hz => by
-    change ∫ t, (Iic (g z)).indicator (fun _ => ψ z) t ∂ν = _
-    rw [hν_def, integral_indicator measurableSet_Iic, Measure.restrict_restrict measurableSet_Iic,
-      Iic_inter_Ioc_of_le (hgab z hz).2, setIntegral_const,
-      Real.volume_real_Ioc_of_le (hgab z hz).1, smul_eq_mul, mul_comm]
+    change ∫ t, (Iic (g' z)).indicator (fun _ => ψ z) t ∂ν = _
+    rw [hg'_eq z hz, hν_def, integral_indicator measurableSet_Iic,
+      Measure.restrict_restrict measurableSet_Iic, Iic_inter_Ioc_of_le (hgab z hz).2,
+      setIntegral_const, Real.volume_real_Ioc_of_le (hgab z hz).1, smul_eq_mul, mul_comm]
   rw [← integral_congr_ae hL,
     integral_integral_swap (μ := μ) (ν := ν) (f := fun z t => F (z, t)) hF_int, hν_def]
   refine setIntegral_congr_fun measurableSet_Ioc fun t _ => ?_
@@ -117,13 +127,14 @@ theorem integral_mul_sub_eq_setIntegral_Ioi {μ : Measure ℝ} [IsFiniteMeasure 
   have hae_ind : (fun z => F (z, t)) =ᵐ[μ] (Ioi (sInf U)).indicator ψ := by
     filter_upwards [hμ, μ.ae_ne (sInf U)] with z hz hzne
     rcases lt_or_gt_of_ne hzne with hlt | hgt
-    · have hnot : (z, t) ∉ S := fun hle => hlt.not_ge (csInf_le hU_bdd (Or.inr ⟨hz, hle⟩))
+    · have hnot : (z, t) ∉ S := fun hle =>
+        hlt.not_ge (csInf_le hU_bdd (Or.inr ⟨hz, hle.trans_eq (hg'_eq z hz)⟩))
       rw [hF_def, indicator_of_notMem hnot,
         indicator_of_notMem (show z ∉ Ioi _ from not_lt.2 hlt.le)]
     · obtain ⟨w, hw, hwz⟩ := exists_lt_of_csInf_lt ⟨h, mem_insert _ _⟩ hgt
       have hwU : w ∈ Icc 0 h ∧ t ≤ g w := hw.resolve_left fun hwh => not_lt.2 hz.2 (hwh ▸ hwz)
-      rw [hF_def, indicator_of_mem (show (z, t) ∈ S from hwU.2.trans (hgm hwU.1 hz hwz.le)),
-        indicator_of_mem (show z ∈ Ioi _ from hgt)]
+      have hmem : (z, t) ∈ S := (hwU.2.trans (hgm hwU.1 hz hwz.le)).trans_eq (hg'_eq z hz).symm
+      rw [hF_def, indicator_of_mem hmem, indicator_of_mem (show z ∈ Ioi _ from hgt)]
   rw [integral_congr_ae hae_ind, integral_indicator measurableSet_Ioi]
 
 /-- `φBar` is an **ironed virtual valuation** for `(μ, f, h)` ([Myerson1981];
@@ -204,7 +215,7 @@ private theorem integral_mul_sub_eq_setIntegral_tail (hμ : HasValueDensity μ f
       integral_sub hint_sub (hψ_int.mul_const (g 0)), integral_mul_const,
       integral_sub hφ.integrable hμ.integrable_virtualValue, hφ.integral_eq, sub_self, zero_mul,
       sub_zero, integral_sub hint_bar hint_vv]
-  rw [← hL, integral_mul_sub_eq_setIntegral_Ioi hh hμ.ae_mem hψ_int hg hgm
+  rw [← hL, integral_mul_sub_eq_setIntegral_Ioi hμ.ae_mem hψ_int hgm
     fun z hz => ⟨hgm ⟨le_rfl, hh⟩ hz hz.1, hgm hz ⟨hh, le_rfl⟩ hz.2⟩]
   refine setIntegral_congr_fun measurableSet_Ioc fun t ht => ?_
   rw [insert_eq_of_mem (show h ∈ {w ∈ Icc 0 h | t ≤ g w} from ⟨⟨hh, le_rfl⟩, ht.2⟩),
