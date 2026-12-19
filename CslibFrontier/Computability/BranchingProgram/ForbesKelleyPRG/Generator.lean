@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
