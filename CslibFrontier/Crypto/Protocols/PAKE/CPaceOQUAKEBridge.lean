@@ -42,16 +42,15 @@ CFRG CPace draft (`cfrg/draft-irtf-cfrg-cpace`, commit
    end-to-end honest-run existence and agreement for concrete 3-message `CPaceOQUAKE`
    (`bridgedCPaceOquake_honest_correctness`) and 5-message `CPaceOQUAKE+`
    (`bridgedCPaceOquakePlus_honest_correctness`) without assuming transition success as a premise.
-3. **Draft §9 domain separation, cross-stage disjointness, and missing-binding counterexample:**
+3. **Draft §9 domain separation and cross-stage disjointness:**
    Proves `cpaceOquake_ci_domain_separation` (for equal-length outermost `DST`s such as §9's
    32-byte tags), `cpaceOquake_th_domain_separation` (unconditional joint `(dst, fields)`
    injectivity of `PQPAKE.transcriptHash` KDF inputs for any fixed label), and
    `cpaceOquake_th_cross_stage_separation` (unconditional pairwise disjointness of Stage-1
    `"CPace"` (3 fields), Stage-2 `"OQUAKE"` (6 fields), and `"PC"` (4 fields) `KDF.Extract` salts
-   and `frameFields` IKM byte strings, even for variable-length `DST`s), paired with a checked
-   negative theorem (`missingDstBinding_collision`) and concrete `ZMod 7` witnesses showing exact
-   Stage-1 key/transcript collisions when outermost `DST` binding is omitted or unframed
-   variable-length `DST`s collide in `CI`.
+   and `frameFields` IKM byte strings, even for variable-length `DST`s), paired with concrete
+   `ZMod 7` witnesses checking positive separation, Stage-1 key/transcript collisions when
+   outermost `DST` binding is omitted, and unframed variable-length `DST` collisions in `CI`.
 4. **Prime-order `SequentialCombiner` bridge (`CPaceStage1Transcript`, `cpaceStage1`):**
    Instantiates `SequentialCombiner.StagePAKE` with prime-order Appendix B CPace over exact
    `FixedBytes nISK` keys (`|K₁| = 256 ^ nISK`), exposes its full execution law
@@ -59,11 +58,10 @@ CFRG CPace draft (`cfrg/draft-irtf-cfrg-cpace`, commit
    agreement with `cpaceSymmetricPAKE` (`cpaceStage1_matches_cpaceSymmetricPAKE`), exact passive
    transcript law (`cpaceStage1_transcriptLaw_eq`), and unconditional password hiding
    (`cpaceStage1_isUnconditionallyPasswordHiding`, lifted from
-   `CPace.passiveTranscript_distrib_eq_of_ne_zero`), then directly instantiates
+   `CPace.passiveTranscript_distrib_eq_of_ne_zero`), then instantiates
    `SequentialCombiner`'s passive transcript password-hiding bound
    (`cpaceStage1_seqCombine_passwordHiding`, discharging Stage-1 password hiding unconditionally)
-   and passive best-of-both-worlds key-indistinguishability bound
-   (`cpaceStage1_seqCombine_passiveKeyInd_adv_le_min`) with explicit `q / 256 ^ nISK` query loss.
+   with explicit `2 * (q / 256 ^ nISK)` query loss.
 
 ## Scope
 
@@ -104,18 +102,16 @@ and uniform unit scalars in `(ZMod q)ˣ`). Active sessions, multi-session UC rea
   `CPaceOQUAKE+`.
 * `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_ci_domain_separation`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_th_domain_separation`,
-  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_th_cross_stage_separation`,
-  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.missingDstBinding_collision`: Draft §9
-  `CI`/`TH` domain separation and missing-binding collision theorem.
+  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceOquake_th_cross_stage_separation`: Draft §9
+  `CI`/`TH` domain separation and cross-stage disjointness.
 * `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_eval_execute`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_correct`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_matches_cpaceSymmetricPAKE`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_transcriptLaw_eq`,
   `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_isUnconditionallyPasswordHiding`,
-  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_seqCombine_passwordHiding`,
-  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_seqCombine_passiveKeyInd_adv_le_min`:
+  `Cslib.Crypto.Protocols.PAKE.CPaceOQUAKEBridge.cpaceStage1_seqCombine_passwordHiding`:
   prime-order `SequentialCombiner` execution law, correctness, unconditional Stage-1 password
-  hiding, and passive combiner security bounds.
+  hiding, and bridged passive combiner password-hiding bound.
 
 ## References
 
@@ -151,11 +147,6 @@ empty fallback list. -/
   dst := dst
   transcriptHash pubCtx ya yb := (transcriptHash kdf dst "CPace" [pubCtx, ya, yb]).getD []
 
-private theorem units_smul_ne_zero {x : G} (y : (ZMod q)ˣ) (hx : x ≠ 0) : y • x ≠ 0 := by
-  intro h
-  apply hx
-  simpa only [inv_smul_smul, smul_zero] using congrArg (y⁻¹ • ·) h
-
 private theorem cpaceWrapperRespond_eq_some_of_ne_zero [DecidableEq G]
     (w : CPace.CPaceWrapperParams q G) (prsC prsS pubCtx secCtx : List Byte)
     (ya yb : (ZMod q)ˣ)
@@ -173,7 +164,7 @@ private theorem cpaceWrapperRespond_eq_some_of_ne_zero [DecidableEq G]
           (CPace.publicShare w.cpace ⟨prsC, w.dst ++ secCtx, pubCtx⟩ ya)
           (CPace.publicShare w.cpace ⟨prsS, w.dst ++ secCtx, pubCtx⟩ yb)⟩ := by
   have hya : ya • CPace.calcGenerator w.cpace ⟨prsC, w.dst ++ secCtx, pubCtx⟩ ≠ 0 :=
-    units_smul_ne_zero ya hgC
+    (smul_ne_zero_iff_ne ya).mpr hgC
   simp only [CPace.cpaceWrapperRespond, CPace.cpaceWrapperInit, CPace.respond, CPace.initiate,
     CPace.publicShare, CPace.publicShareGroup,
     CPace.scalarMultVfy_encode_of_ne_zero w.cpace yb hya, Option.map_some]
@@ -194,7 +185,7 @@ private theorem cpaceWrapperFinish_eq_some_of_ne_zero [DecidableEq G]
           (CPace.publicShare w.cpace ⟨prsC, w.dst ++ secCtx, pubCtx⟩ ya)
           (CPace.publicShare w.cpace ⟨prsS, w.dst ++ secCtx, pubCtx⟩ yb)⟩ := by
   have hyb : yb • CPace.calcGenerator w.cpace ⟨prsS, w.dst ++ secCtx, pubCtx⟩ ≠ 0 :=
-    units_smul_ne_zero yb hgS
+    (smul_ne_zero_iff_ne yb).mpr hgS
   simp only [CPace.cpaceWrapperFinish, CPace.cpaceWrapperInit, CPace.finish, CPace.initiate,
     CPace.publicShare, CPace.publicShareGroup,
     CPace.scalarMultVfy_encode_of_ne_zero w.cpace ya hyb, Option.map_some]
@@ -754,7 +745,7 @@ theorem bridgedCPaceOquakePlus_honest_correctness [DecidableEq G]
 
 end Stage1Bridge
 
-/-! ### 4. Draft §9 domain separation, cross-stage disjointness, and missing-binding collision -/
+/-! ### 4. Draft §9 domain separation and cross-stage disjointness -/
 
 section DomainSeparation
 
@@ -834,40 +825,6 @@ theorem cpaceOquake_th_cross_stage_separation (dst₁ dst₂ : List Byte)
   · intro b₁ b₂ h₁ h₂ heq
     subst heq
     exact OPRF.RFC9497.Wire.frameFields_ne_of_length_ne (s := []) h₁ h₂ (by omega) rfl
-
-/-- **Negative separation result — why omitting Draft §9 Stage-1 `DST` binding breaks cross-protocol
-isolation:** if two `CPaceOquakeConfig` instances carry distinct outermost tags `dst₁ ≠ dst₂` on
-Stage-2 `OQUAKE` yet omit outermost `DST` binding in Stage-1 CPace (reusing a common `sharedDst`
-such as `[]`), then whenever the Stage-1 derived generator is nonzero and lengths fit under
-`65536`, both distinct protocols succeed in Stage 1 with identical wire shares `(Ya, Yb)`,
-identical Stage-1 keys `ISK`, and identical Stage-1 transcript hashes `th₁`. -/
-theorem missingDstBinding_collision {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
-    [DecidableEq G] (cpace : CPace.CPaceParams q G) (nISK : ℕ)
-    (hashISK_length : ∀ x, (cpace.hashISK x).length = nISK)
-    (bua : BUASkemSpec) (kdf : KDFSpec) (sharedDst dst₁ dst₂ prs pubCtx : List Byte)
-    (secCtx : Option (List Byte)) (ya yb : (ZMod q)ˣ) (hdst : dst₁ ≠ dst₂)
-    (hg : CPace.calcGenerator cpace ⟨prs, sharedDst ++ secCtx.getD [], pubCtx⟩ ≠ 0)
-    (hpub : pubCtx.length < 65536)
-    (hya : (CPace.publicShare cpace ⟨prs, sharedDst ++ secCtx.getD [], pubCtx⟩ ya).length < 65536)
-    (hyb : (CPace.publicShare cpace ⟨prs, sharedDst ++ secCtx.getD [], pubCtx⟩ yb).length < 65536) :
-    let unboundStage1 := cpaceSymmetricPAKE cpace nISK hashISK_length kdf sharedDst
-    let cfg₁ : CPaceOquakeConfig := { stage1 := unboundStage1, oquake := { bua, kdf, dst := dst₁ } }
-    let cfg₂ : CPaceOquakeConfig := { stage1 := unboundStage1, oquake := { bua, kdf, dst := dst₂ } }
-    cfg₁.oquake.dst ≠ cfg₂.oquake.dst ∧
-    ∃ out : Stage1RespOutput,
-      cfg₁.stage1.respond prs pubCtx secCtx (cfg₁.stage1.init prs pubCtx secCtx ya).2 yb =
-        some out ∧
-      cfg₂.stage1.respond prs pubCtx secCtx (cfg₂.stage1.init prs pubCtx secCtx ya).2 yb =
-        some out ∧
-      cfg₁.stage1.finish (cfg₁.stage1.init prs pubCtx secCtx ya).1 pubCtx out.msg =
-        some { key := out.key, th := out.th } ∧
-      cfg₂.stage1.finish (cfg₂.stage1.init prs pubCtx secCtx ya).1 pubCtx out.msg =
-        some { key := out.key, th := out.th } := by
-  intro unboundStage1 cfg₁ cfg₂
-  obtain ⟨out, hresp, hfin, _⟩ :=
-    cpaceSymmetricPAKE_honest_agreement cpace nISK hashISK_length kdf sharedDst prs pubCtx secCtx
-      ya yb hg hpub hya hyb
-  exact ⟨hdst, out, hresp, hresp, hfin, hfin⟩
 
 end DomainSeparation
 
@@ -1156,9 +1113,6 @@ theorem cpaceStage1_isUnconditionallyPasswordHiding [Fact q.Prime] [Fintype G] [
     cpaceStage1_transcriptLaw_eq cpace nISK hashISK_length kdf dst pubCtx secCtx toPRS hNonzero,
     CPace.passiveTranscript_distrib_eq_of_ne_zero hcard cpace (hNonzero pw₁) (hNonzero pw₂)]
 
-private theorem card_fixedBytes (n : ℕ) : Fintype.card (FixedBytes n) = 256 ^ n := by
-  simp only [FixedBytes, Byte, Fintype.card_fun, Fintype.card_fin]
-
 /-- **Bridged sequential passive transcript password hiding for prime-order CPace + arbitrary
 Stage 2** (`draft-vos-cfrg-pqpake.md`, §§7, 11.1, and 11.3): instantiates
 `SequentialCombiner.seqCombine_passwordHiding_of_stage1` on `cpaceStage1`, discharging Stage-1's
@@ -1186,35 +1140,8 @@ theorem cpaceStage1_seqCombine_passwordHiding [Fact q.Prime] [Fintype G] [Decida
   have hph := cpaceStage1_isUnconditionallyPasswordHiding hcard cpace nISK hashISK_length kdf dst
     pubCtx secCtx toPRS hNonzero
   have hle := seqCombine_passwordHiding_of_stage1 S₁ S₂ hsample hph pw₀ pw₁ A hq
-  rw [card_fixedBytes, Nat.cast_pow] at hle
-  simpa only [Nat.cast_ofNat] using hle
-
-/-- **Bridged passive single-session best-of-both-worlds key-indistinguishability for Appendix B
-CPace + Stage 2** (`draft-vos-cfrg-pqpake.md`, §§7, 11.1, and A.5): instantiates
-`SequentialCombiner.seqCombine_passiveKeyInd_adv_le_min` directly on `cpaceStage1` and any Stage 2
-in the classical lazy ROM with explicit `qMax / 256 ^ nISK` Stage-1 query-guessing loss. -/
-theorem cpaceStage1_seqCombine_passiveKeyInd_adv_le_min [NeZero q] [DecidableEq G]
-    (cpace : CPace.CPaceParams q G) (nISK : ℕ)
-    (hashISK_length : ∀ x, (cpace.hashISK x).length = nISK)
-    (kdf : KDFSpec) (dst pubCtx : List Byte) (secCtx : Option (List Byte))
-    {PW KOut T₂ K₂ : Type} [DecidableEq PW] [DecidableEq T₂] [DecidableEq K₂]
-    [Fintype KOut] [Nonempty KOut] [Fintype K₂] [Nonempty K₂] (toPRS : PW → List Byte)
-    (hNonzero : ∀ pw : PW,
-      CPace.calcGenerator cpace ⟨toPRS pw, dst ++ secCtx.getD [], pubCtx⟩ ≠ 0)
-    (S₂ : StagePAKE KOut T₂ K₂) {sampleOut : ProbComp KOut}
-    (hsample : ProbComp.eval sampleOut = PMF.uniformOfFintype KOut)
-    (pw : PW) {qMax : ℕ}
-    (A : CombROAdversary PW CPaceStage1Transcript (FixedBytes nISK) T₂ K₂ KOut)
-    (hq : ∀ v, (A v).IsQueryBounded qMax) :
-    let S₁ := cpaceStage1 cpace nISK hashISK_length kdf dst pubCtx secCtx PW toPRS hNonzero
-    combKeyIndAdv S₁ S₂ pw A ≤ min
-      (2 * pakeKeyIndAdv S₁ pw (stage1Reduction S₂ sampleOut pw A) +
-        (qMax : ℝ≥0) / ((256 : ℝ≥0) ^ nISK))
-      (pakeRandPwKeyIndAdv S₂ (PMF.uniformOfFintype KOut) (stage2Reduction S₁ sampleOut pw A) +
-        (qMax : ℝ≥0) / (Fintype.card K₂ : ℝ≥0)) := by
-  intro S₁
-  have hle := seqCombine_passiveKeyInd_adv_le_min S₁ S₂ hsample pw A hq
-  rw [card_fixedBytes, Nat.cast_pow] at hle
+  rw [show Fintype.card (FixedBytes nISK) = 256 ^ nISK by
+    simp only [FixedBytes, Byte, Fintype.card_fun, Fintype.card_fin], Nat.cast_pow] at hle
   simpa only [Nat.cast_ofNat] using hle
 
 end SequentialCombinerBridge
@@ -1431,9 +1358,9 @@ private example :
     hVer, hInit, hResp, hIC, hRC, hFin, hVerFin⟩
 
 -- Witness 2: Positive Draft §9 separation (`wDstA ≠ wDstB` yields distinct Stage-1 `th₁` and
--- `ISK`), negative missing-binding collision (`missingDstBinding_collision` with shared `dst := []`
--- yields identical Stage-1 `(key, th, msg)` across `wDstA ≠ wDstB`), and variable-length `CI`
--- collision showing the `dst₁.length = dst₂.length` hypothesis is essential.
+-- `ISK`), negative missing-binding collision (shared unbound `dst := []` yields identical Stage-1
+-- `(key, th, msg)` across `wDstA ≠ wDstB`), and variable-length `CI` collision showing the
+-- `dst₁.length = dst₂.length` hypothesis is essential.
 private example :
     let cfgA := cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams
     let cfgB := cpaceOquakeConfig wBridgeB
@@ -1485,10 +1412,10 @@ private example :
     rw [hA, Option.bind_some, hB, Option.bind_some, Option.some.injEq, Bool.and_eq_true,
       bne_iff_ne, bne_iff_ne] at hcomp
     exact hcomp
-  obtain ⟨hdstNe, outBad, hBadA, hBadB, _, _⟩ := missingDstBinding_collision wCPace7 4
-    (fun _ => List.length_replicate) wBUA wKDF [] wDstA wDstB (CPace.asciiBytes "pw1") wPubCtx
-    none wYa wYb (by decide) hg0 (by decide) (by decide) (by decide)
-  exact ⟨⟨outA, outB, hA, hB, hDiff.1, hDiff.2⟩, ⟨hdstNe, outBad, hBadA, hBadB⟩, ⟨by decide, rfl⟩⟩
+  obtain ⟨outBad, hBad, _, _⟩ := cpaceSymmetricPAKE_honest_agreement wCPace7 4
+    (fun _ => List.length_replicate) wKDF [] (CPace.asciiBytes "pw1") wPubCtx none wYa wYb
+    hg0 (by decide) (by decide) (by decide)
+  exact ⟨⟨outA, outB, hA, hB, hDiff.1, hDiff.2⟩, ⟨by decide, outBad, hBad, hBad⟩, ⟨by decide, rfl⟩⟩
 
 -- Witness 3: Concrete `ZMod 7` `SequentialCombiner` bridge (`PW = Bool`, `nISK = 4`,
 -- `256 ^ 4 = 4294967296`, `qMax = 2`, non-trivial quantitative loss `2 * (2 / 256 ^ 4) < 1`).
