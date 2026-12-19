@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Crypto.Computational.ThresholdRSA.Scheme
-public import CslibFrontier.Crypto.Computational.UnitSampling
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Languages.Probabilistic.Repeat
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
@@ -93,8 +92,6 @@ theorem m_eq (w : SafePrimeRSAWitness parties threshold desc) :
 theorem m_pos (w : SafePrimeRSAWitness parties threshold desc) : 0 < w.p' * w.q' :=
   Nat.mul_pos w.hp'.pos w.hq'.pos
 
-scoped grind_pattern m_pos => w.p' * w.q'
-
 /-- For any safe-prime witness `w`, `safePrimeM desc ≠ 0`. -/
 theorem m_ne_zero (w : SafePrimeRSAWitness parties threshold desc) : safePrimeM desc ≠ 0 := by
   rw [w.m_eq]; exact w.m_pos.ne'
@@ -110,14 +107,12 @@ private theorem four_mul_m_le_modulus (w : SafePrimeRSAWitness parties threshold
     4 * (w.p' * w.q') ≤ desc.modulus := by
   rw [RSADesc.modulus, w.hp_eq, w.hq_eq]; nlinarith
 
-/-- Any safe-prime RSA modulus exceeds `1`. -/
-theorem modulus_gt_one (w : SafePrimeRSAWitness parties threshold desc) : 1 < desc.modulus := by
-  have := w.m_pos; have := w.four_mul_m_le_modulus; omega
-
 /-- Quarter modulus `desc.modulus / 4` is strictly positive. -/
 theorem modulus_div_four_pos (w : SafePrimeRSAWitness parties threshold desc) :
     0 < desc.modulus / 4 := by
-  have := w.m_pos; have := w.four_mul_m_le_modulus; omega
+  have := w.m_pos
+  have := w.four_mul_m_le_modulus
+  omega
 
 /-- Lower bound `2 ^ n ≤ w.p'` implies `n ≤ desc.p.size`. -/
 theorem p_size_ge (w : SafePrimeRSAWitness parties threshold desc) {n : ℕ}
@@ -144,8 +139,7 @@ private theorem zmod_pow_eq_one_mod_prime {N p r E : ℕ} [NeZero N] (hp : Nat.P
     rw [pow_mul, hflt, one_pow]
   exact (ZMod.natCast_eq_natCast_iff _ 1 p).mp (by simpa using hcast)
 
-/-- Every unit `x : (ZMod desc.modulus)ˣ` has order dividing `2 * w.p' * w.q'`. -/
-theorem units_pow_two_mul_eq_one (w : SafePrimeRSAWitness parties threshold desc)
+private theorem units_pow_two_mul_eq_one (w : SafePrimeRSAWitness parties threshold desc)
     (x : (ZMod desc.modulus)ˣ) : x ^ (2 * (w.p' * w.q')) = 1 := by
   have hmod := (Nat.modEq_and_modEq_iff_modEq_mul
     ((Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq)).mp
@@ -305,11 +299,6 @@ on `digest = u ^ e mod N` from corrupted shares `shares` and witness root `u`. -
   ⟨i, shares.foldl (thresholdSimPartialStep pk C digest i)
     (if pk.rsa.N = 0 then 0 else base % pk.rsa.N)⟩
 
-/-- `thresholdSimPartialWord` tags its output with server index `i`. -/
-@[simp, scoped grind =]
-theorem thresholdSimPartialWord_index (pk : ThresholdRSAPublicKey) (shares : List ThresholdKeyShare)
-    (digest u i : ℕ) : (thresholdSimPartialWord pk shares digest u i).index = i := rfl
-
 private theorem foldl_thresholdSimPartialStep_eq {pk : ThresholdRSAPublicKey} [NeZero pk.rsa.N]
     (C : List ℕ) (x : (ZMod pk.rsa.N)ˣ) (i : ℕ) (l : List ThresholdKeyShare)
     (acc : (ZMod pk.rsa.N)ˣ) :
@@ -450,7 +439,7 @@ theorem computableInPolyTime_thresholdSimPartialWord :
     ∑ j : Fin k, Polynomial.C ((coeffs j).val : ℤ) * Polynomial.X ^ (j.val + 1)
 
 /-- Evaluating `shamirPoly d coeffs` at `0` recovers the secret `d`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem shamirPoly_eval_zero {k m : ℕ} (d : ℕ) (coeffs : Fin k → ZMod m) :
     (shamirPoly d coeffs).eval 0 = (d : ℤ) := by
   simp [shamirPoly, Polynomial.eval_finsetSum]
@@ -466,8 +455,6 @@ theorem shamirPoly_degree_lt {k m : ℕ} (d : ℕ) (coeffs : Fin k → ZMod m) :
   exact (Polynomial.degree_add_le _ _).trans_lt
     (max_lt (Polynomial.degree_C_le.trans_lt (by norm_cast; omega))
       (lt_of_le_of_lt hsum (by exact_mod_cast Nat.lt_succ_self k)))
-
-scoped grind_pattern shamirPoly_degree_lt => (shamirPoly d coeffs).degree
 
 /-- Evaluation map sending Shamir polynomial coefficients to their values modulo `w.p' * w.q'` on
 a `(threshold - 1)`-element party list `C`. -/
@@ -633,9 +620,8 @@ theorem computableInPolyTime_findKeyShareVal {α : Type} {enc : α ↪ List Bool
   shamirPoly desc.d
     ((Equiv.ofBijective _ (shamirEvalMap_bijective w hC'_nodup hC'_lt hlen)).symm coeffs)
 
-/-- Extracting indices from `simSharesOf C' rawShares` recovers `C'` when lengths match. -/
-@[scoped grind =]
-theorem simSharesOf_map_index (C' rawShares : List ℕ) (hlen : C'.length = rawShares.length) :
+private theorem simSharesOf_map_index (C' rawShares : List ℕ)
+    (hlen : C'.length = rawShares.length) :
     (simSharesOf C' rawShares).map ThresholdKeyShare.index = C' := by
   simpa [simSharesOf, List.map_map, Function.comp_def] using List.map_fst_zip hlen.le
 
@@ -678,9 +664,7 @@ section
 variable (C' : List ℕ) (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties)
   (hlen : C'.length = threshold - 1) (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1)
 
-/-- Every simulated share in `simSharesOf C' rawShares` agrees with `shamirPolyOf` modulo
-`w.p' * w.q'`. -/
-theorem simSharesOf_mem_modEq :
+private theorem simSharesOf_mem_modEq :
     ∀ s ∈ simSharesOf C' rawShares,
       s.share ≡ (shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs).eval ((s.index : ℤ) + 1)
         [ZMOD (w.p' * w.q' : ℕ)] := by
@@ -727,7 +711,7 @@ private theorem partialSig_eq {a b : ThresholdPartialSig}
   cases a; cases b; cases hi; cases hv; rfl
 
 /-- Congruent shares modulo `w.p' * w.q'` produce identical partial signatures on unit digests. -/
-theorem partialSignWord_eq_of_modEq [NeZero desc.modulus]
+theorem partialSignWord_eq_of_modEq
     (pk : ThresholdRSAPublicKey) (hN : pk.rsa.N = desc.modulus) (hpar : pk.parties = parties)
     (i : ℕ) {s s' : ℤ} (hmod : s ≡ s' [ZMOD (w.p' * w.q' : ℕ)]) (d : (ZMod desc.modulus)ˣ) :
     thresholdPartialSignWord pk ⟨i, s⟩ (d : ZMod desc.modulus).val =
@@ -740,7 +724,7 @@ theorem partialSignWord_eq_of_modEq [NeZero desc.modulus]
 
 /-- Simulated partial signatures using `simSharesOf C' rawShares` and `r ^ desc.e = d` coincide
 with real partial signatures under `shamirPolyOf`. -/
-theorem simPartialWord_eq_partialSignWord [NeZero desc.modulus]
+theorem simPartialWord_eq_partialSignWord
     (pk : ThresholdRSAPublicKey) (hN : pk.rsa.N = desc.modulus) (hpar : pk.parties = parties)
     (C' : List ℕ) (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties)
     (hlen : C'.length = threshold - 1) (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1)
@@ -753,7 +737,7 @@ theorem simPartialWord_eq_partialSignWord [NeZero desc.modulus]
   set simSh := simSharesOf C' rawShares
   have hC_idx : simSh.map ThresholdKeyShare.index = C' :=
     simSharesOf_map_index C' rawShares (by omega)
-  refine partialSig_eq (by simp [thresholdPartialSignWord]) ?_
+  refine partialSig_eq rfl ?_
   rw [thresholdSimPartialWord_eq_partialSigShoup w pk hN hpar r d hpow simSh (hC_idx ▸ hC'_nodup)
       (hC_idx ▸ hC'_lt) (by rw [hC_idx, hlen]; exact shamirPoly_degree_lt desc.d _)
       (by simp [shamirPolyOf]) (simSharesOf_mem_modEq w C' hC'_nodup hC'_lt hlen rawShares hrs) i,
@@ -763,42 +747,20 @@ theorem simPartialWord_eq_partialSignWord [NeZero desc.modulus]
 
 end SimShares
 
-/-! ### 4. Modular arithmetic and RSA unit-inversion extraction -/
-
-/-- `powMod` on the canonical residue of a unit `x : (ZMod N)ˣ` returns the canonical residue of
-`x ^ e`. -/
-@[scoped grind =]
-theorem powMod_units_val {N e : ℕ} [NeZero N] (x : (ZMod N)ˣ) :
-    powMod N (x : ZMod N).val e = ((x ^ e : (ZMod N)ˣ) : ZMod N).val := by
-  rw [powMod_of_ne_zero (NeZero.ne N)]
-  have hx : ((x : ZMod N).val ^ e) % N = (((x : ZMod N) ^ e : ZMod N).val) := by
-    rw [← ZMod.val_natCast N ((x : ZMod N).val ^ e), Nat.cast_pow, ZMod.natCast_zmod_val]
-  simpa [Units.val_pow_eq_pow_val] using hx
-
-/-- `unitOrOne N` preserves `< N` whenever `1 < N`. -/
-theorem unitOrOne_lt {N r : ℕ} (hN : 1 < N) (hr : r < N) : unitOrOne N r < N := by
-  unfold unitOrOne
-  split_ifs <;> omega
-
-scoped grind_pattern unitOrOne_lt => unitOrOne N r
-
-/-- `unitOrOne N` is idempotent. -/
-@[simp, scoped grind =]
-theorem unitOrOne_idem (N r : ℕ) : unitOrOne N (unitOrOne N r) = unitOrOne N r :=
-  ite_eq_left (coprime_unitOrOne N r)
+/-! ### 4. RSA unit-inversion extraction -/
 
 /-- Any verifying threshold RSA signature `sig` on a programmed challenge digest
 `dStar = rStar ^ e * u ^ e mod N` with `rStar.Coprime N` yields the RSA unit preimage `u` via
 `sig.value * rStar⁻¹ mod N`. -/
-theorem verify_unit_inversion {desc : RSADesc} [NeZero desc.modulus]
-    (hN1 : 1 < desc.modulus) (he : 0 < desc.e) (rStar : ℕ) (hr_lt : rStar < desc.modulus)
+theorem verify_unit_inversion {desc : RSADesc}
+    (rStar : ℕ) (hr_lt : rStar < desc.modulus)
     (hcop : rStar.Coprime desc.modulus) (u : (ZMod desc.modulus)ˣ)
     {dStar : ℕ} (hd : dStar = powMod desc.modulus rStar desc.e *
       ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val % desc.modulus)
     {par thr : ℕ} {sig : ThresholdRSASig}
     (hver : thresholdVerifyWord ⟨desc.publicKey, par, thr⟩ dStar sig = true) :
     (⟨sig.value * BinaryGcd.modInv rStar desc.modulus % desc.modulus,
-      Nat.mod_lt _ (by omega)⟩ : Fin desc.modulus) = desc.unitResidue u := by
+      Nat.mod_lt _ desc.modulus_pos⟩ : Fin desc.modulus) = desc.unitResidue u := by
   unfold thresholdVerifyWord rsaEval at hver
   rcases (decide_eq_true_eq.mp hver) with ⟨_, hsig_lt, hsig_pow⟩
   let u_r := ZMod.unitOfCoprime rStar hcop
@@ -808,21 +770,24 @@ theorem verify_unit_inversion {desc : RSADesc} [NeZero desc.modulus]
       (((u_r * u) ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus) := by
     have h1 := congrArg (Nat.cast (R := ZMod desc.modulus)) hsig_pow
     rw [show dStar % desc.modulus = dStar from
-        Nat.mod_eq_of_lt (by rw [hd]; exact Nat.mod_lt _ (by omega)),
-      hd, show powMod desc.modulus rStar desc.e = ((u_r ^ desc.e : (ZMod desc.modulus)ˣ) :
-        ZMod desc.modulus).val from hur_val ▸ powMod_units_val u_r] at h1
-    simpa [← Units.val_pow_eq_pow_val, ← Units.val_mul, mul_pow] using h1
+        Nat.mod_eq_of_lt (by rw [hd]; exact Nat.mod_lt _ desc.modulus_pos),
+      hd] at h1
+    simpa [ZMod.natCast_mod, Nat.cast_mul, natCast_powMod desc.modulus_pos.ne',
+      ← hur_val, ZMod.natCast_zmod_val, ← Units.val_pow_eq_pow_val, ← Units.val_mul,
+      mul_pow] using h1
   have hu_sig : IsUnit (sig.value : ZMod desc.modulus) :=
     isUnit_iff_exists_inv.mpr ⟨(sig.value : ZMod desc.modulus) ^ (desc.e - 1) *
       (((u_r * u) ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ), by
-      rw [← mul_assoc, mul_pow_sub_one he.ne' _, hpow_zmod, ← Units.val_mul, mul_inv_cancel,
-        Units.val_one]⟩
+      rw [← mul_assoc, mul_pow_sub_one desc.e_pos.ne' _, hpow_zmod, ← Units.val_mul,
+        mul_inv_cancel, Units.val_one]⟩
   have huSig_eq : hu_sig.unit = u_r * u := (rsaEval_bijective_units desc).injective (by
-    ext; simpa [Units.val_pow_eq_pow_val] using hpow_zmod)
+    ext
+    simpa [Units.val_pow_eq_pow_val] using hpow_zmod)
   have hinv_r : BinaryGcd.modInv rStar desc.modulus =
       ((u_r⁻¹ : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val :=
-    BinaryGcd.modInv_eq_zmod_inv_val (by omega) hcop
-  apply Fin.ext; dsimp only [RSADesc.unitResidue]
+    BinaryGcd.modInv_eq_zmod_inv_val desc.modulus_pos hcop
+  apply Fin.ext
+  dsimp only [RSADesc.unitResidue]
   rw [hinv_r,
     ← show (hu_sig.unit : ZMod desc.modulus).val = sig.value by
       change (sig.value : ZMod desc.modulus).val = sig.value

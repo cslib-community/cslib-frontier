@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.ThresholdRSA.Security.ShareSim
 public import CslibFrontier.Crypto.Computational.ThresholdRSA.Security.Reduction
-import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.Threshold.Coalition
@@ -48,7 +47,7 @@ namespace Cslib.Crypto.ThresholdRSA
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM Protocols.ThresholdRSA
 open Cslib.Crypto.Protocols.Threshold
-open scoped BigOperators ENNReal NNReal Cslib.Crypto.ThresholdRSA
+open scoped BigOperators ENNReal NNReal
 
 /-- Static-corruption, unverified-share, per-message-freshness ROM EUF-CMA security step for the
 core Shoup `2Δ`-scaled threshold RSA scheme under `RSAUnitOneWay` whenever `gen` eventually emits
