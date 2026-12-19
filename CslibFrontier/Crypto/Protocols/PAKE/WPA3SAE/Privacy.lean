@@ -8,15 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.SAEPKSecurity
+import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Privacy and Client/Network Unlinkability Analysis of WPA3 SAE, SAEv2/SAEv3, SAE-PK, and SAE-PK+
 
-Formalizes the privacy and unlinkability analysis of WPA3 SAE, `SAEv2`, `SAEv3`, SAE-PK, and
-`SAE-PK+` (Chen–Pan–Sanina, EUROCRYPT 2026 / IACR ePrint 2026/348):
+Formalizes the passive privacy and unlinkability analysis of WPA3 SAE, `SAEv2`, `SAEv3`, SAE-PK,
+and `SAE-PK+` motivated by Chen–Pan–Sanina (EUROCRYPT 2026 / IACR ePrint 2026/348, abstract
+verified):
 
 1. **Sharpness without MAC randomization (`not_unlinkable_without_mac_randomization`):** If a
    client reuses a fixed hardware MAC address drawn uniformly from a finite `Mac` space across two
@@ -34,12 +37,23 @@ Formalizes the privacy and unlinkability analysis of WPA3 SAE, `SAEv2`, `SAEv3`,
    confirm inputs are unconditionally distinct via `saeConfirmInputs_ne_of_ne_sae`), full passive
    transcripts—even across **two sessions sharing a single lazy random oracle**—are
    computationally indistinguishable from a completely profile-independent uniform ideal game,
-   hiding client identity, password, SSID, and PWE mode under DDH + MAC randomization.
+   hiding client identity, password, SSID, and PWE mode under DDH + MAC randomization, with the
+   expected DDH advantages of the approximate-PPT reductions directly in the bound (and strict
+   fixed-parameter `IsPPTOn` certificate `isPPTOn_saeTailDdhDistinguisher`).
 4. **SAE-PK vs `SAE-PK+` privacy separation (`saepk_plaintext_kAp_breaks_ap_unlinkability`,
    `saepkPlus_macRand_unlinkability_le`, `saepkPlus_crossNetwork_unlinkability_le`):** Standard
    SAE-PK transmits `K_AP` in plaintext, enabling exact advantage-`1` AP/network linkability even
    under MAC randomization, whereas hardened `SAE-PK+` encrypts `(M, K_AP, KeyAuth)` under `KEK`
    and achieves full client and AP/network unlinkability.
+
+## Model Scope
+
+Passive unlinkability reductions assume unconstrained `commitFull` sampling (`ZMod q × ZMod q`,
+within `8 / q` of RFC 7664 unit-scalar commits per session) and an injective KDF group-element
+encoding `encG : G ↪ List Bool`. All DDH reductions sample scalars with fair-coin
+`ProbComp.sampleModNat sampleWidth q` so strict `IsPPTOn` holds unconditionally for every prime
+group order `q`, carrying an explicit `4 * (q / 2 ^ sampleWidth)` (`8 * (q / 2 ^ sampleWidth)` for
+two-profile/two-session bounds) approximate-sampling term.
 
 ## References
 
@@ -53,7 +67,7 @@ Formalizes the privacy and unlinkability analysis of WPA3 SAE, `SAEv2`, `SAEv3`,
 
 namespace Cslib.Crypto.Protocols.PAKE.WPA3SAE
 
-open Cslib Cslib.Crypto Cslib.Crypto.ROBitString Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.ROBitString Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 /-! ### Section 1: Network Profiles and Fixed-MAC Linkability Separation -/
@@ -236,14 +250,14 @@ structure SAEMacRandView (Mac : Type) (q bConfirm : ℕ) (G : Type) where
   /-- Freshly randomized client MAC address. -/
   staMac : Mac
   /-- Passive SAE commit and confirm transcript. -/
-  transcript : SAEPassiveTranscriptView q bConfirm G
+  transcript : WPA3SAETranscript q bConfirm G
   deriving DecidableEq
 
 /-- Completely profile-independent uniform passive SAE transcript distribution (used as the common
 ideal world for cross-network and multi-session unlinkability): uniform commits, uniform confirm
 tags, and an empty RO cache. -/
 noncomputable def saeUniformTranscriptIdealGame [Fintype G]
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) : Experiment := do
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) : Experiment := do
   let msgA ← ProbComp.uniform (CommitMsg q G)
   let msgB ← ProbComp.uniform (CommitMsg q G)
   let cA ← sampleBits bConfirm
@@ -270,7 +284,7 @@ private theorem bind_saeConfirmTags_eq_uniform {α : Type*} (p : DragonflyParams
 private theorem eval_saePassiveTranscriptIdeal_eq_uniform [Fintype G] (p : DragonflyParams q G)
     {variant : SAEVariant} (hv : variant ≠ .sae) (ctxSTA : SAESessionCtx) (scA scB : ℕ)
     (hbConf : bConfirm ≤ w)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) :
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) :
     ProbComp.eval (saePassiveTranscriptIdealGame (w := w) p variant ctxSTA scA scB A) =
       ProbComp.eval (saeUniformTranscriptIdealGame (w := w) A) := by
   have hsample : ProbComp.eval (sampleBits bConfirm) =
@@ -284,6 +298,45 @@ private theorem eval_saePassiveTranscriptIdeal_eq_uniform [Fintype G] (p : Drago
   exact bind_saeConfirmTags_eq_uniform p hv ctxSTA scA scB hbConf msgA msgB (fun cA cB =>
     (ProbOracleComp.runWith (roDistHandler w) (A ⟨msgA, msgB, cA, cB⟩) []).bind
       fun a => PMF.pure a.1)
+
+private theorem avg_le_one {α : Type*} [Fintype α] [Nonempty α] (f : α → ℝ≥0)
+    (hf : ∀ a, f a ≤ 1) : (Fintype.card α : ℝ≥0)⁻¹ * ∑ a : α, f a ≤ 1 := by
+  have hcardNe : (Fintype.card α : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hsum : ∑ a : α, f a ≤ (Fintype.card α : ℝ≥0) := by
+    calc ∑ a : α, f a ≤ ∑ _a : α, (1 : ℝ≥0) := Finset.sum_le_sum fun a _ => hf a
+      _ = (Fintype.card α : ℝ≥0) := by simp
+  calc (Fintype.card α : ℝ≥0)⁻¹ * ∑ a : α, f a
+      ≤ (Fintype.card α : ℝ≥0)⁻¹ * (Fintype.card α : ℝ≥0) :=
+        mul_le_mul_of_nonneg_left hsum zero_le
+    _ = 1 := inv_mul_cancel₀ hcardNe
+
+private theorem advantage_bind_le_tsum_add {α : Type} (μ : PMF α) (f g : α → Game)
+    (err : α → ℝ≥0) (c : ℝ≥0) (herr : ∀ a, err a ≤ 1)
+    (h : ∀ a ∈ μ.support, Game.advantage (f a) (g a) ≤ err a + c) :
+    Game.advantage (μ.bind f) (μ.bind g) ≤ (∑' a, (μ a).toNNReal * err a) + c := by
+  have hsum_mu : Summable (fun a => (μ a).toNNReal) :=
+    ENNReal.summable_toNNReal_of_tsum_ne_top (by rw [PMF.tsum_coe]; exact ENNReal.one_ne_top)
+  have hsum_err : Summable (fun a => (μ a).toNNReal * err a) :=
+    NNReal.summable_coe.mp <| (NNReal.summable_coe.mpr hsum_mu).of_nonneg_of_le
+      (fun _ => NNReal.coe_nonneg _)
+      (fun a => by
+        exact_mod_cast (by
+          simpa only [mul_one] using
+            mul_le_mul_of_nonneg_left (herr a) zero_le :
+          (μ a).toNNReal * err a ≤ (μ a).toNNReal))
+  have hcoe : (∑' a, μ a * ((err a + c : ℝ≥0) : ℝ≥0∞)) =
+      (((∑' a, (μ a).toNNReal * err a) + c : ℝ≥0) : ℝ≥0∞) := by
+    have h1 : (∑' a, μ a * ((err a + c : ℝ≥0) : ℝ≥0∞)) =
+        (∑' a, (((μ a).toNNReal * err a : ℝ≥0) : ℝ≥0∞)) + (∑' a, μ a * (c : ℝ≥0∞)) := by
+      rw [← tsum_add]
+      refine tsum_congr fun a => ?_
+      simp only [ENNReal.coe_add, mul_add, ENNReal.coe_mul,
+        ENNReal.coe_toNNReal (PMF.apply_ne_top μ a)]
+    rw [h1, ← ENNReal.coe_tsum hsum_err, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+      ENNReal.coe_add]
+  rw [← Game.closeTo_iff_advantage_le, ← hcoe]
+  refine CloseTo.bind_right_tsum μ fun a ha => ?_
+  exact Game.closeTo_iff_advantage_le.mpr (h a ha)
 
 /-- Single-session MAC-randomized passive SAE game for profile `prof`. -/
 noncomputable def saeMacRandRealGame {Mac : Type} [Fintype Mac] [Nonempty Mac]
@@ -305,81 +358,119 @@ noncomputable def saeMacRandIdealGame {Mac : Type} [Fintype Mac] [Nonempty Mac] 
 /-- **Single-Session MAC-Randomized Unlinkability (`SAEv2` / `SAEv3`):** for any profile `prof`
 with `prof.variant ≠ .sae` and nonzero derived PWEs, a `qMax`-query passive ROM adversary
 distinguishes `saeMacRandRealGame prof` from the completely profile-independent
-`saeMacRandIdealGame` with advantage at most `ddhBound + qMax / q + qMax / 2 ^ bKck`. -/
+`saeMacRandIdealGame` with advantage at most the `Mac`-averaged approximate-PPT DDH advantage plus
+`4 * (q / 2 ^ sampleWidth) + qMax / q + qMax / 2 ^ bKck`. -/
 theorem sae_macRand_unlink_single_le [Fact q.Prime] [Fintype G]
     {Mac : Type} [Fintype Mac] [Nonempty Mac]
     (p : DragonflyParams q G) (encG : G ↪ List Bool) (macBytes : Mac → List Byte)
-    (hcard : Fintype.card G = q) (prof : SAENetworkProfile) (hv : prof.variant ≠ .sae)
-    (hpwe : ∀ mac : Mac, prof.pweForMac p (macBytes mac) ≠ 0)
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ) (prof : SAENetworkProfile)
+    (hv : prof.variant ≠ .sae) (hpwe : ∀ mac : Mac, prof.pweForMac p (macBytes mac) ≠ 0)
     (hbKck : bKck ≤ w) (hbConf : bConfirm ≤ w)
     (A : SAEMacRandView Mac q bConfirm G → FunctionOracleComp Unit Bool)
-    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax)
-    {ddhBound : ℝ≥0}
-    (hDdh : ∀ mac : Mac,
-      ddhAdvantage q (prof.pweForMac p (macBytes mac))
-        (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG prof.variant
-          (prof.toCtx (macBytes mac)) prof.scA prof.scB (prof.pweForMac p (macBytes mac))
-          (fun tr => A ⟨mac, tr⟩)) ≤ ddhBound) :
+    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Experiment.advantage
         (saeMacRandRealGame (bKck := bKck) (w := w) p encG macBytes prof A)
         (saeMacRandIdealGame (w := w) A) ≤
-      ddhBound + (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
-  rw [Experiment.advantage, ← Game.closeTo_iff_advantage_le]
-  simp only [saeMacRandRealGame, saeMacRandIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine CloseTo.bind_right (PMF.uniformOfFintype Mac) fun mac _ => ?_
-  rw [Game.closeTo_iff_advantage_le,
-    ← eval_saePassiveTranscriptIdeal_eq_uniform p hv (prof.toCtx (macBytes mac)) prof.scA prof.scB
-      hbConf]
-  have hadv := sae_passive_transcript_adv_le (bKck := bKck) (w := w) p encG prof.variant
-    (prof.toCtx (macBytes mac)) prof.scA prof.scB hcard (hpwe mac) hbKck
-    (fun tr => A ⟨mac, tr⟩) (fun tr => hQ ⟨mac, tr⟩)
-  exact hadv.trans (add_le_add (add_le_add (hDdh mac) le_rfl) le_rfl)
+      (Fintype.card Mac : ℝ≥0)⁻¹ *
+        ∑ mac : Mac, ddhAdvantage q (prof.pweForMac p (macBytes mac))
+          (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG prof.variant
+            (prof.toCtx (macBytes mac)) prof.scA prof.scB sampleWidth
+            (prof.pweForMac p (macBytes mac)) (fun tr => A ⟨mac, tr⟩)) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
+        (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
+  let f (mac : Mac) : ℝ≥0 :=
+    ddhAdvantage q (prof.pweForMac p (macBytes mac))
+      (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG prof.variant
+        (prof.toCtx (macBytes mac)) prof.scA prof.scB sampleWidth
+        (prof.pweForMac p (macBytes mac)) (fun tr => A ⟨mac, tr⟩))
+  let c : ℝ≥0 := 4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
+    (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0)
+  have hclose : CloseTo
+      (ProbComp.eval (saeMacRandRealGame (bKck := bKck) (w := w) p encG macBytes prof A))
+      (ProbComp.eval (saeMacRandIdealGame (w := w) A))
+      (((Fintype.card Mac : ℝ≥0)⁻¹ * ∑ mac : Mac, f mac + c : ℝ≥0) : ℝ≥0∞) := by
+    rw [← tsum_uniformOfFintype_add f c]
+    simp only [saeMacRandRealGame, saeMacRandIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine CloseTo.bind_right_tsum (PMF.uniformOfFintype Mac) fun mac _ => ?_
+    rw [Game.closeTo_iff_advantage_le,
+      ← eval_saePassiveTranscriptIdeal_eq_uniform p hv (prof.toCtx (macBytes mac)) prof.scA prof.scB
+        hbConf]
+    have hadv := sae_passive_transcript_adv_le (bKck := bKck) (w := w) p encG prof.variant
+      (prof.toCtx (macBytes mac)) prof.scA prof.scB hcard sampleWidth (hpwe mac) hbKck
+      (fun tr => A ⟨mac, tr⟩) (fun tr => hQ ⟨mac, tr⟩)
+    simpa only [f, c, add_assoc] using hadv
+  exact (Game.closeTo_iff_advantage_le.mp hclose).trans_eq (by dsimp only [f, c]; ring)
 
 /-- **Cross-Network Passive Unlinkability (`SAEv2` / `SAEv3`, MAC Randomization):** distinguishing
 any two arbitrary profiles `prof₁` and `prof₂` (distinct SSIDs, passwords, APs, PWE modes, or
-variants in `{.saev2, .saev3}`) under MAC randomization has advantage at most
-`ddhBound₁ + ddhBound₂ + 2 * qMax / q + 2 * qMax / 2 ^ bKck`. -/
+variants in `{.saev2, .saev3}`) under MAC randomization has advantage at most the sum of their
+`Mac`-averaged approximate-PPT DDH advantages plus
+`8 * (q / 2 ^ sampleWidth) + 2 * (qMax / q) + 2 * (qMax / 2 ^ bKck)`. -/
 theorem sae_crossNetwork_unlinkability_le [Fact q.Prime] [Fintype G]
     {Mac : Type} [Fintype Mac] [Nonempty Mac]
     (p : DragonflyParams q G) (encG : G ↪ List Bool) (macBytes : Mac → List Byte)
-    (hcard : Fintype.card G = q) (prof₁ prof₂ : SAENetworkProfile)
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ) (prof₁ prof₂ : SAENetworkProfile)
     (hv₁ : prof₁.variant ≠ .sae) (hv₂ : prof₂.variant ≠ .sae)
     (hpwe₁ : ∀ mac : Mac, prof₁.pweForMac p (macBytes mac) ≠ 0)
     (hpwe₂ : ∀ mac : Mac, prof₂.pweForMac p (macBytes mac) ≠ 0)
     (hbKck : bKck ≤ w) (hbConf : bConfirm ≤ w)
     (A : SAEMacRandView Mac q bConfirm G → FunctionOracleComp Unit Bool)
-    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax)
-    {ddhBound₁ ddhBound₂ : ℝ≥0}
-    (hDdh₁ : ∀ mac : Mac,
-      ddhAdvantage q (prof₁.pweForMac p (macBytes mac))
-        (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG prof₁.variant
-          (prof₁.toCtx (macBytes mac)) prof₁.scA prof₁.scB (prof₁.pweForMac p (macBytes mac))
-          (fun tr => A ⟨mac, tr⟩)) ≤ ddhBound₁)
-    (hDdh₂ : ∀ mac : Mac,
-      ddhAdvantage q (prof₂.pweForMac p (macBytes mac))
-        (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG prof₂.variant
-          (prof₂.toCtx (macBytes mac)) prof₂.scA prof₂.scB (prof₂.pweForMac p (macBytes mac))
-          (fun tr => A ⟨mac, tr⟩)) ≤ ddhBound₂) :
+    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Experiment.advantage
         (saeMacRandRealGame (bKck := bKck) (w := w) p encG macBytes prof₁ A)
         (saeMacRandRealGame (bKck := bKck) (w := w) p encG macBytes prof₂ A) ≤
-      ddhBound₁ + ddhBound₂ +
+      (Fintype.card Mac : ℝ≥0)⁻¹ *
+          ∑ mac : Mac, ddhAdvantage q (prof₁.pweForMac p (macBytes mac))
+            (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG prof₁.variant
+              (prof₁.toCtx (macBytes mac)) prof₁.scA prof₁.scB sampleWidth
+              (prof₁.pweForMac p (macBytes mac)) (fun tr => A ⟨mac, tr⟩)) +
+        (Fintype.card Mac : ℝ≥0)⁻¹ *
+          ∑ mac : Mac, ddhAdvantage q (prof₂.pweForMac p (macBytes mac))
+            (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG prof₂.variant
+              (prof₂.toCtx (macBytes mac)) prof₂.scA prof₂.scB sampleWidth
+              (prof₂.pweForMac p (macBytes mac)) (fun tr => A ⟨mac, tr⟩)) +
+        8 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
         2 * ((qMax : ℝ≥0) / (q : ℝ≥0)) + 2 * ((qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0)) := by
-  have hb₁ := sae_macRand_unlink_single_le (bKck := bKck) (w := w) p encG macBytes hcard prof₁
-    hv₁ hpwe₁ hbKck hbConf A hQ hDdh₁
-  have hb₂ := sae_macRand_unlink_single_le (bKck := bKck) (w := w) p encG macBytes hcard prof₂
-    hv₂ hpwe₂ hbKck hbConf A hQ hDdh₂
+  have hb₁ := sae_macRand_unlink_single_le (bKck := bKck) (w := w) p encG macBytes hcard
+    sampleWidth prof₁ hv₁ hpwe₁ hbKck hbConf A hQ
+  have hb₂ := sae_macRand_unlink_single_le (bKck := bKck) (w := w) p encG macBytes hcard
+    sampleWidth prof₂ hv₂ hpwe₂ hbKck hbConf A hQ
   simp only [Experiment.advantage] at hb₁ hb₂ ⊢
   game_trans [ProbComp.eval (saeMacRandIdealGame (w := w) A)] using [hb₁, hb₂]
 
 /-! #### Two-Session Shared-ROM Unlinkability -/
 
-/-- DDH distinguisher for one SAE session embedded against an arbitrary background RO cache
-`tail` (enabling compositional multi-session hybrid proofs over a shared lazy ROM). -/
+/-- Approximate-PPT DDH distinguisher for one SAE session embedded against an arbitrary background
+RO cache `tail` (enabling compositional multi-session hybrid proofs over a shared lazy ROM),
+sampling scalar masks via fair-coin `ProbComp.sampleModNat sampleWidth q`. -/
 noncomputable def saeTailDdhDistinguisher (p : DragonflyParams q G) (encG : G ↪ List Bool)
-    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ) (pwe : G)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB sampleWidth : ℕ) (pwe : G)
     (tail : List (List Bool × List Bool))
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool)
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
+    (u v z : G) : ProbComp Bool := do
+  let scaANat ← ProbComp.sampleModNat sampleWidth q
+  let scaBNat ← ProbComp.sampleModNat sampleWidth q
+  let scaA : ZMod q := (scaANat : ZMod q)
+  let scaB : ZMod q := (scaBNat : ZMod q)
+  let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
+  let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
+  let rawKdf ← BitString.sampleList w
+  let rawCA ← BitString.sampleList w
+  let rawCB ← BitString.sampleList w
+  let kck : BitString bKck := BitString.ofList bKck rawKdf
+  let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
+  let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
+  let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
+  let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
+  let initCache := (saeKdfQueryKey encG z kdfCtx, rawKdf) ::
+    (saeConfirmCache kck inA inB rawCA rawCB ++ tail)
+  let out ← ((A ⟨msgA, msgB, tags.1, tags.2⟩).runState (roHandler w)).run initCache
+  return out.1
+
+private noncomputable def saeTailDdhDistinguisherExact (p : DragonflyParams q G)
+    (encG : G ↪ List Bool) (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ) (pwe : G)
+    (tail : List (List Bool × List Bool))
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
     (u v z : G) : ProbComp Bool := do
   let scaA ← ProbComp.uniform (ZMod q)
   let scaB ← ProbComp.uniform (ZMod q)
@@ -398,11 +489,66 @@ noncomputable def saeTailDdhDistinguisher (p : DragonflyParams q G) (encG : G �
   let out ← ((A ⟨msgA, msgB, tags.1, tags.2⟩).runState (roHandler w)).run initCache
   return out.1
 
+attribute [local fun_prop] isPPTOn_sampleModNat
+
+/-- Fixed-parameter strict-PPT (`IsPPTOn`) certificate for `saeTailDdhDistinguisher` on encoded
+DDH triples `(u, v, z) : G × G × G` using fair-coin `ProbComp.sampleModNat sampleWidth q`. -/
+theorem isPPTOn_saeTailDdhDistinguisher (p : DragonflyParams q G) (encG : G ↪ List Bool)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ) (encZ : ZMod q ↪ List Bool)
+    (sampleWidth : ℕ) (pwe : G) (tail : List (List Bool × List Bool))
+    (hsubSmul : ComputableInPolyTime (fun x : G × ZMod q => x.1 - x.2 • pwe)
+      (encProd encG encZ) encG)
+    (hkdfCtx : ComputableInPolyTime
+      (fun m : CommitMsg q G × CommitMsg q G =>
+        bytesToBitsBE (saeKdfContext p variant ctxSTA m.1 m.2))
+      (encProd (encCommitMsg encZ encG) (encCommitMsg encZ encG)) encBits)
+    (hinA : ComputableInPolyTime
+      (fun m : CommitMsg q G × CommitMsg q G =>
+        bytesToBitsBE (saeConfirmInput p variant ctxSTA scA m.1 m.2))
+      (encProd (encCommitMsg encZ encG) (encCommitMsg encZ encG)) encBits)
+    (hinB : ComputableInPolyTime
+      (fun m : CommitMsg q G × CommitMsg q G =>
+        bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB m.2 m.1))
+      (encProd (encCommitMsg encZ encG) (encCommitMsg encZ encG)) encBits)
+    {A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool}
+    (hA : IsOraclePPTOn (encWPA3SAETranscript encZ encG) encBool A) :
+    IsPPTOn (encProd encG (encProd encG encG)) encBool
+      (fun t => saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+        sampleWidth pwe tail A t.1 t.2.1 t.2.2) := by
+  have _ := computableInPolyTime_natCast_zmod (q := q) encZ
+  have hrun : IsPPTOn
+      (encProd (encWPA3SAETranscript encZ encG) (encMemoCache encBits encBits)) encBool
+      (fun x => Prod.fst <$> ((A x.1).runState (roHandler w)).run x.2) :=
+    (isPPTOn_runState_roHandler w hA (by fun_prop) (by fun_prop)).map (by fun_prop)
+  have hprep : IsPPTOn (encProd encG (encProd encG encG))
+      (encProd (encWPA3SAETranscript encZ encG) (encMemoCache encBits encBits))
+      (fun t => do
+        let scaANat ← ProbComp.sampleModNat sampleWidth q
+        let scaBNat ← ProbComp.sampleModNat sampleWidth q
+        let scaA : ZMod q := (scaANat : ZMod q)
+        let scaB : ZMod q := (scaBNat : ZMod q)
+        let rawKdf ← BitString.sampleList w
+        let rawCA ← BitString.sampleList w
+        let rawCB ← BitString.sampleList w
+        let msgA : CommitMsg q G := ⟨scaA, t.1 - scaA • pwe⟩
+        let msgB : CommitMsg q G := ⟨scaB, t.2.1 - scaB • pwe⟩
+        let kck : BitString bKck := BitString.ofList bKck rawKdf
+        let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
+        let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
+        let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
+        let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
+        return (⟨msgA, msgB, tags.1, tags.2⟩,
+          (saeKdfQueryKey encG t.2.2 kdfCtx, rawKdf) ::
+            (saeConfirmCache kck inA inB rawCA rawCB ++ tail))) := by
+    realize_ppt [saeKdfQueryKey, tagSaeKdf, encMemoCache]
+  exact (hprep.bind hrun).congr fun t => by
+    simp only [saeTailDdhDistinguisher, pmf_norm, PMF.map, Function.comp_def]
+
 /-- Single SAE session executed on top of an arbitrary background RO cache `tail`. -/
 noncomputable def saeSessionWithTailGame (p : DragonflyParams q G) (encG : G ↪ List Bool)
     (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ) (pwe : G)
     (tail : List (List Bool × List Bool))
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
   (PMF.uniformOfFintype (ZMod q)).bind fun rA =>
   (PMF.uniformOfFintype (ZMod q)).bind fun mA =>
   (PMF.uniformOfFintype (ZMod q)).bind fun rB =>
@@ -425,7 +571,7 @@ noncomputable def saeSessionWithTailGame (p : DragonflyParams q G) (encG : G ↪
 
 /-- Profile-independent uniform SAE session on top of an arbitrary background RO cache `tail`. -/
 noncomputable def saeUniformWithTailGame [Fintype G] (tail : List (List Bool × List Bool))
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
   (PMF.uniformOfFintype (CommitMsg q G)).bind fun msgA =>
   (PMF.uniformOfFintype (CommitMsg q G)).bind fun msgB =>
   (PMF.uniformOfFintype (BitString bConfirm)).bind fun cA =>
@@ -434,7 +580,7 @@ noncomputable def saeUniformWithTailGame [Fintype G] (tail : List (List Bool × 
 
 private noncomputable def saeTailRun (p : DragonflyParams q G) (variant : SAEVariant)
     (ctxSTA : SAESessionCtx) (scA scB : ℕ)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool)
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
     (msgA msgB : CommitMsg q G) (rawCA rawCB : List Bool)
     (cache : List (List Bool × List Bool)) : Game :=
   let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
@@ -444,7 +590,7 @@ private noncomputable def saeTailRun (p : DragonflyParams q G) (variant : SAEVar
 
 private noncomputable def saeTailMidGame (p : DragonflyParams q G) (variant : SAEVariant)
     (ctxSTA : SAESessionCtx) (scA scB : ℕ) (pwe : G) (tail : List (List Bool × List Bool))
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
   withPubShares pwe fun msgA msgB =>
   (BitString.uniformList w).bind fun rawCA =>
   (BitString.uniformList w).bind fun rawCB =>
@@ -454,77 +600,131 @@ private noncomputable def saeTailMidGame (p : DragonflyParams q G) (variant : SA
         (bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)) rawCA rawCB ++
           tail)
 
+private noncomputable def saeTailDdhInner (p : DragonflyParams q G) (encG : G ↪ List Bool)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ)
+    (tail : List (List Bool × List Bool))
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
+    (msgA msgB : CommitMsg q G) (z : G) : Game :=
+  (BitString.uniformList w).bind fun rawKdf =>
+  (BitString.uniformList w).bind fun rawCA =>
+  (BitString.uniformList w).bind fun rawCB =>
+    saeTailRun (w := w) p variant ctxSTA scA scB A msgA msgB rawCA rawCB
+      ((saeKdfQueryKey encG z (bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)), rawKdf) ::
+        (saeConfirmCache (BitString.ofList bKck rawKdf)
+          (bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB))
+          (bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA))
+          rawCA rawCB ++ tail))
+
+private theorem eval_ddhReal_saeTailExact (p : DragonflyParams q G) (encG : G ↪ List Bool)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ) (pwe : G)
+    (tail : List (List Bool × List Bool))
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) :
+    ProbComp.eval (ddhRealExperiment q pwe
+      (saeTailDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe tail
+        A)) =
+      saeSessionWithTailGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe tail A := by
+  simp only [ddhRealExperiment, saeTailDdhDistinguisherExact, saeSessionWithTailGame,
+    deriveSharedGroup_commitFull, ProbOracleComp.eval_runState, eval_roHandler,
+    BitString.eval_sampleList, ProbComp.eval_uniform, pmf_norm, PMF.map, Function.comp_def]
+  exact (bind_commitFull_eq_bind_publicShare pwe fun rA msgA rB msgB =>
+    saeTailDdhInner (bKck := bKck) (w := w) p encG variant ctxSTA scA scB tail A msgA msgB
+      ((rA * rB) • pwe)).symm
+
+private theorem advantage_saeTailDdhDistinguisher_exact_le (p : DragonflyParams q G)
+    (encG : G ↪ List Bool) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
+    (scA scB sampleWidth : ℕ) (pwe : G) (tail : List (List Bool × List Bool))
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) (u v z : G) :
+    Game.advantage
+        (ProbComp.eval (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA
+          scA scB sampleWidth pwe tail A u v z))
+        (ProbComp.eval (saeTailDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA
+          scA scB pwe tail A u v z)) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+  simp only [saeTailDdhDistinguisher, saeTailDdhDistinguisherExact, ProbOracleComp.eval_runState,
+    eval_roHandler, BitString.eval_sampleList, ProbComp.eval_uniform, pmf_norm]
+  exact advantage_sampleModNat_pair_zmod_le sampleWidth fun scaA scaB =>
+    saeTailDdhInner (bKck := bKck) (w := w) p encG variant ctxSTA scA scB tail A
+      ⟨scaA, u - scaA • pwe⟩ ⟨scaB, v - scaB • pwe⟩ z
+
+private theorem saeTail_hop_drop_kdf [Fact q.Prime]
+    (p : DragonflyParams q G) (encG : G ↪ List Bool) (variant : SAEVariant)
+    (ctxSTA : SAESessionCtx) (scA scB : ℕ) {pwe : G} (hpwe : pwe ≠ 0) (hbKck : bKck ≤ w)
+    (tail : List (List Bool × List Bool))
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
+    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
+    Game.advantage
+        (ProbComp.eval (ddhRandomExperiment q pwe
+          (saeTailDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe
+            tail A)))
+        (saeTailMidGame (bKck := bKck) (w := w) p variant ctxSTA scA scB pwe tail A) ≤
+      (qMax : ℝ≥0) / (q : ℝ≥0) := by
+  have hlhs : ProbComp.eval (ddhRandomExperiment q pwe
+        (saeTailDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe
+          tail A)) =
+      withPubShares pwe fun msgA msgB => (BitString.uniformList w).bind fun rawKdf =>
+      (BitString.uniformList w).bind fun rawCA => (BitString.uniformList w).bind fun rawCB =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun c =>
+        saeTailRun (w := w) p variant ctxSTA scA scB A msgA msgB rawCA rawCB
+          ((saeKdfQueryKey encG (c • pwe)
+            (bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)), rawKdf) ::
+            (saeConfirmCache (BitString.ofList bKck rawKdf)
+              (bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB))
+              (bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA))
+              rawCA rawCB ++ tail)) := by
+    simp only [ddhRandomExperiment, saeTailDdhDistinguisherExact, withPubShares, saeTailRun,
+      ProbOracleComp.eval_runState, eval_roHandler, BitString.eval_sampleList,
+      ProbComp.eval_uniform, pmf_norm, PMF.map, Function.comp_def]
+    refine congrArg _ (funext fun rA => congrArg _ (funext fun rB => ?_))
+    pmf_swap
+  have hmid_raw : saeTailMidGame (bKck := bKck) (w := w) p variant ctxSTA scA scB pwe tail A =
+      withPubShares pwe fun msgA msgB => (BitString.uniformList w).bind fun rawKdf =>
+      (BitString.uniformList w).bind fun rawCA => (BitString.uniformList w).bind fun rawCB =>
+        saeTailRun (w := w) p variant ctxSTA scA scB A msgA msgB rawCA rawCB
+          (saeConfirmCache (BitString.ofList bKck rawKdf)
+            (bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB))
+            (bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA))
+            rawCA rawCB ++ tail) := by
+    dsimp only [saeTailMidGame, withPubShares]
+    refine congrArg _ (funext fun rA => congrArg _ (funext fun rB =>
+      congrArg _ (funext fun scaA => congrArg _ (funext fun scaB => ?_))))
+    rw [← map_ofList_uniformList hbKck]
+    simp only [pmf_norm, PMF.map, Function.comp_def]
+    pmf_swap
+  rw [hlhs, hmid_raw, ← Game.closeTo_iff_advantage_le]
+  dsimp only [withPubShares]
+  peel_binds rA rB scaA scaB rawKdf rawCA rawCB
+  exact closeTo_drop_saeKdf_entry (w := w) p encG variant ctxSTA hpwe _ _ rawKdf _ _ (hQ _)
+
 private theorem sae_session_drop_with_tail [Fact q.Prime] [Fintype G]
     (p : DragonflyParams q G) (encG : G ↪ List Bool) {variant : SAEVariant} (hv : variant ≠ .sae)
-    (ctxSTA : SAESessionCtx) (scA scB : ℕ) (hcard : Fintype.card G = q)
+    (ctxSTA : SAESessionCtx) (scA scB : ℕ) (hcard : Fintype.card G = q) (sampleWidth : ℕ)
     {pwe : G} (hpwe : pwe ≠ 0) (hbKck : bKck ≤ w) (hbConf : bConfirm ≤ w)
     (tail : List (List Bool × List Bool))
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool)
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
     {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Game.advantage
         (saeSessionWithTailGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe tail A)
         (saeUniformWithTailGame (w := w) tail A) ≤
       ddhAdvantage q pwe
-        (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe tail A) +
+          (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+            sampleWidth pwe tail A) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
         (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
-  let D := saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe tail A
+  let D := saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+    sampleWidth pwe tail A
+  let D₀ := saeTailDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe
+    tail A
   let mid := saeTailMidGame (bKck := bKck) (w := w) p variant ctxSTA scA scB pwe tail A
-  have hreal : ProbComp.eval (ddhRealExperiment q pwe D) =
-      saeSessionWithTailGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe tail A := by
-    simp only [ddhRealExperiment, D, saeTailDdhDistinguisher, saeSessionWithTailGame,
-      deriveSharedGroup_commitFull, ProbOracleComp.eval_runState, eval_roHandler,
-      BitString.eval_sampleList, ProbComp.eval_uniform, pmf_norm, PMF.map, Function.comp_def]
-    exact (bind_commitFull_eq_bind_publicShare pwe fun rA msgA rB msgB =>
-      (BitString.uniformList w).bind fun rawKdf =>
-      (BitString.uniformList w).bind fun rawCA =>
-      (BitString.uniformList w).bind fun rawCB =>
-        saeTailRun (w := w) p variant ctxSTA scA scB A msgA msgB rawCA rawCB
-          ((saeKdfQueryKey encG ((rA * rB) • pwe)
-            (bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)), rawKdf) ::
-            (saeConfirmCache (BitString.ofList bKck rawKdf)
-              (bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB))
-              (bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA))
-              rawCA rawCB ++ tail))).symm
-  have hhop1 : Game.advantage (ProbComp.eval (ddhRandomExperiment q pwe D)) mid ≤
-      (qMax : ℝ≥0) / (q : ℝ≥0) := by
-    have hlhs : ProbComp.eval (ddhRandomExperiment q pwe D) =
-        withPubShares pwe fun msgA msgB =>
-        (BitString.uniformList w).bind fun rawKdf =>
-        (BitString.uniformList w).bind fun rawCA =>
-        (BitString.uniformList w).bind fun rawCB =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun c =>
-          saeTailRun (w := w) p variant ctxSTA scA scB A msgA msgB rawCA rawCB
-            ((saeKdfQueryKey encG (c • pwe)
-              (bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)), rawKdf) ::
-              (saeConfirmCache (BitString.ofList bKck rawKdf)
-                (bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB))
-                (bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA))
-                rawCA rawCB ++ tail)) := by
-      simp only [ddhRandomExperiment, D, saeTailDdhDistinguisher, withPubShares, saeTailRun,
-        ProbOracleComp.eval_runState, eval_roHandler, BitString.eval_sampleList,
-        ProbComp.eval_uniform, pmf_norm, PMF.map, Function.comp_def]
-      refine congrArg _ (funext fun rA => congrArg _ (funext fun rB => ?_))
-      pmf_swap
-    have hmid_raw : mid =
-        withPubShares pwe fun msgA msgB =>
-        (BitString.uniformList w).bind fun rawKdf =>
-        (BitString.uniformList w).bind fun rawCA =>
-        (BitString.uniformList w).bind fun rawCB =>
-          saeTailRun (w := w) p variant ctxSTA scA scB A msgA msgB rawCA rawCB
-            (saeConfirmCache (BitString.ofList bKck rawKdf)
-              (bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB))
-              (bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA))
-              rawCA rawCB ++ tail) := by
-      dsimp only [mid, saeTailMidGame, withPubShares]
-      refine congrArg _ (funext fun rA => congrArg _ (funext fun rB =>
-        congrArg _ (funext fun scaA => congrArg _ (funext fun scaB => ?_))))
-      rw [← map_ofList_uniformList hbKck]
-      simp only [pmf_norm, PMF.map, Function.comp_def]
-      pmf_swap
-    rw [hlhs, hmid_raw, ← Game.closeTo_iff_advantage_le]
-    dsimp only [withPubShares]
-    peel_binds rA rB scaA scaB rawKdf rawCA rawCB
-    exact closeTo_drop_saeKdf_entry (w := w) p encG variant ctxSTA hcard hpwe _ _ rawKdf _ _ (hQ _)
+  have hddh : Game.advantage
+      (saeSessionWithTailGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe tail A)
+      (ProbComp.eval (ddhRandomExperiment q pwe D₀)) ≤
+      ddhAdvantage q pwe D + 4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) :=
+    (advantage_ddhReal_ddhRandomExact_le pwe _ D D₀ _
+      (eval_ddhReal_saeTailExact p encG variant ctxSTA scA scB pwe tail A)
+      (advantage_saeTailDdhDistinguisher_exact_le p encG variant ctxSTA scA scB sampleWidth pwe tail
+        A)).trans_eq (by ring)
+  have hhop1 := saeTail_hop_drop_kdf (bKck := bKck) (w := w) p encG variant ctxSTA scA scB hpwe
+    hbKck tail A hQ
   have hhop2 : Game.advantage mid (saeUniformWithTailGame (w := w) tail A) ≤
       (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
     have hunif : saeUniformWithTailGame (w := w) tail A =
@@ -544,8 +744,17 @@ private theorem sae_session_drop_with_tail [Fact q.Prime] [Fintype G]
       closeTo_drop_cache_entries (α := BitString bKck) w
         (fun kck => saeConfirmCache kck _ _ rawCA rawCB)
         (saeConfirmCache_subsingleton _ _ rawCA rawCB) tail _ (hQ _)
-  simp only [ddhAdvantage, ← hreal]
-  game_trans [ProbComp.eval (ddhRandomExperiment q pwe D), mid] using [le_rfl, hhop1, hhop2]
+  game_trans [ProbComp.eval (ddhRandomExperiment q pwe D₀), mid] using [hddh, hhop1, hhop2]
+
+/-- Profile-independent uniform single-session MAC-randomized passive SAE view law. -/
+noncomputable def saeUniformMacRandViewLaw {Mac : Type} [Fintype Mac] [Nonempty Mac] [Fintype G] :
+    PMF (SAEMacRandView Mac q bConfirm G) :=
+  (PMF.uniformOfFintype Mac).bind fun mac =>
+  (PMF.uniformOfFintype (CommitMsg q G)).bind fun msgA =>
+  (PMF.uniformOfFintype (CommitMsg q G)).bind fun msgB =>
+  (PMF.uniformOfFintype (BitString bConfirm)).bind fun cA =>
+  (PMF.uniformOfFintype (BitString bConfirm)).bind fun cB =>
+    PMF.pure ⟨mac, ⟨msgA, msgB, cA, cB⟩⟩
 
 /-- Single MAC-randomized passive SAE session sampling law producing the observed view together with
 its lazy-RO cache entries `(view, cache)`. -/
@@ -607,43 +816,41 @@ noncomputable def saeTwoSessionIdealGame {Mac : Type} [Fintype Mac] [Nonempty Ma
 /-- **Two-Session Shared-ROM Client & Network Unlinkability (`SAEv2` / `SAEv3`):** against any
 `qMax`-query passive adversary with access to a single shared lazy RO across two MAC-randomized
 sessions `(prof₁, prof₂)`, distinguishing the two-session real view from the completely
-profile-independent `saeTwoSessionIdealGame` has advantage at most
-`ddhBound₁ + ddhBound₂ + 2 * qMax / q + 2 * qMax / 2 ^ bKck`. -/
+profile-independent `saeTwoSessionIdealGame` has advantage at most the sum of the two expected
+approximate-PPT `saeTailDdhDistinguisher` DDH advantages plus
+`8 * (q / 2 ^ sampleWidth) + 2 * (qMax / q) + 2 * (qMax / 2 ^ bKck)`. -/
 theorem sae_twoSession_sharedRO_unlinkability_le [Fact q.Prime] [Fintype G]
     {Mac : Type} [Fintype Mac] [Nonempty Mac]
     (p : DragonflyParams q G) (encG : G ↪ List Bool) (macBytes : Mac → List Byte)
-    (hcard : Fintype.card G = q) (prof₁ prof₂ : SAENetworkProfile)
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ) (prof₁ prof₂ : SAENetworkProfile)
     (hv₁ : prof₁.variant ≠ .sae) (hv₂ : prof₂.variant ≠ .sae)
     (hpwe₁ : ∀ mac : Mac, prof₁.pweForMac p (macBytes mac) ≠ 0)
     (hpwe₂ : ∀ mac : Mac, prof₂.pweForMac p (macBytes mac) ≠ 0)
     (hbKck : bKck ≤ w) (hbConf : bConfirm ≤ w)
     (A : SAEMacRandView Mac q bConfirm G → SAEMacRandView Mac q bConfirm G →
       FunctionOracleComp Unit Bool)
-    {qMax : ℕ} (hQ : ∀ v₁ v₂, (A v₁ v₂).IsQueryBounded qMax)
-    {ddhBound₁ ddhBound₂ : ℝ≥0}
-    (hDdh₁ : ∀ (mac₁ : Mac) (tail : List (List Bool × List Bool))
-      (v₂ : SAEMacRandView Mac q bConfirm G),
-      ddhAdvantage q (prof₁.pweForMac p (macBytes mac₁))
-        (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG prof₁.variant
-          (prof₁.toCtx (macBytes mac₁)) prof₁.scA prof₁.scB (prof₁.pweForMac p (macBytes mac₁))
-          tail (fun tr₁ => A ⟨mac₁, tr₁⟩ v₂)) ≤ ddhBound₁)
-    (hDdh₂ : ∀ (mac₂ : Mac) (v₁ : SAEMacRandView Mac q bConfirm G),
-      ddhAdvantage q (prof₂.pweForMac p (macBytes mac₂))
-        (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG prof₂.variant
-          (prof₂.toCtx (macBytes mac₂)) prof₂.scA prof₂.scB (prof₂.pweForMac p (macBytes mac₂))
-          [] (fun tr₂ => A v₁ ⟨mac₂, tr₂⟩)) ≤ ddhBound₂) :
+    {qMax : ℕ} (hQ : ∀ v₁ v₂, (A v₁ v₂).IsQueryBounded qMax) :
     Game.advantage
         (saeTwoSessionRealGame (bKck := bKck) (w := w) p encG macBytes prof₁ prof₂ A)
         (saeTwoSessionIdealGame (w := w) A) ≤
-      ddhBound₁ + ddhBound₂ +
+      (∑' p₂, (saeSessionSampleLaw (bKck := bKck) (w := w) p encG macBytes prof₂ p₂).toNNReal *
+          ((Fintype.card Mac : ℝ≥0)⁻¹ *
+            ∑ mac₁ : Mac, ddhAdvantage q (prof₁.pweForMac p (macBytes mac₁))
+              (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG prof₁.variant
+                (prof₁.toCtx (macBytes mac₁)) prof₁.scA prof₁.scB sampleWidth
+                (prof₁.pweForMac p (macBytes mac₁)) p₂.2 (fun tr₁ => A ⟨mac₁, tr₁⟩ p₂.1)))) +
+        (∑' v₁, (saeUniformMacRandViewLaw (Mac := Mac) (q := q) (bConfirm := bConfirm)
+            (G := G) v₁).toNNReal *
+          ((Fintype.card Mac : ℝ≥0)⁻¹ *
+            ∑ mac₂ : Mac, ddhAdvantage q (prof₂.pweForMac p (macBytes mac₂))
+              (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG prof₂.variant
+                (prof₂.toCtx (macBytes mac₂)) prof₂.scA prof₂.scB sampleWidth
+                (prof₂.pweForMac p (macBytes mac₂)) [] (fun tr₂ => A v₁ ⟨mac₂, tr₂⟩)))) +
+        8 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
         2 * ((qMax : ℝ≥0) / (q : ℝ≥0)) + 2 * ((qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0)) := by
-  let μ₁ : PMF (SAEMacRandView Mac q bConfirm G) :=
-    (PMF.uniformOfFintype Mac).bind fun mac₁ =>
-    (PMF.uniformOfFintype (CommitMsg q G)).bind fun msgA₁ =>
-    (PMF.uniformOfFintype (CommitMsg q G)).bind fun msgB₁ =>
-    (PMF.uniformOfFintype (BitString bConfirm)).bind fun cA₁ =>
-    (PMF.uniformOfFintype (BitString bConfirm)).bind fun cB₁ =>
-      PMF.pure ⟨mac₁, ⟨msgA₁, msgB₁, cA₁, cB₁⟩⟩
+  let μ₁ := saeUniformMacRandViewLaw (Mac := Mac) (q := q) (bConfirm := bConfirm) (G := G)
+  let c : ℝ≥0 := 4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
+    (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0)
   let mid : Game :=
     μ₁.bind fun v₁ =>
       (PMF.uniformOfFintype Mac).bind fun mac₂ =>
@@ -657,31 +864,49 @@ theorem sae_twoSession_sharedRO_unlinkability_le [Fact q.Prime] [Fintype G]
     have hcomm := PMF.bind_comm μ₁
       (saeSessionSampleLaw (bKck := bKck) (w := w) p encG macBytes prof₂) fun v₁ p₂ =>
         (ProbOracleComp.runWith (roDistHandler w) (A v₁ p₂.1) p₂.2).map Prod.fst
-    simpa only [mid, μ₁, saeSessionSampleLaw, saeSessionWithTailGame, saeUniformWithTailGame,
-      List.append_nil, pmf_norm] using hcomm
+    simpa only [mid, μ₁, saeUniformMacRandViewLaw, saeSessionSampleLaw, saeSessionWithTailGame,
+      saeUniformWithTailGame, List.append_nil, pmf_norm] using hcomm
+  have hideal_eq : saeTwoSessionIdealGame (w := w) A =
+      μ₁.bind fun v₁ =>
+        (PMF.uniformOfFintype Mac).bind fun mac₂ =>
+          saeUniformWithTailGame (w := w) [] (fun tr₂ => A v₁ ⟨mac₂, tr₂⟩) := by
+    simp only [saeTwoSessionIdealGame, μ₁, saeUniformMacRandViewLaw, pmf_norm]
   have h1 : Game.advantage
       (saeTwoSessionRealGame (bKck := bKck) (w := w) p encG macBytes prof₁ prof₂ A) mid ≤
-      ddhBound₁ + (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
-    rw [hmid_eq, ← Game.closeTo_iff_advantage_le]
-    dsimp only [saeTwoSessionRealGame]
-    peel_binds p₂ mac₁
+      (∑' p₂, (saeSessionSampleLaw (bKck := bKck) (w := w) p encG macBytes prof₂ p₂).toNNReal *
+        ((Fintype.card Mac : ℝ≥0)⁻¹ *
+          ∑ mac₁ : Mac, ddhAdvantage q (prof₁.pweForMac p (macBytes mac₁))
+            (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG prof₁.variant
+              (prof₁.toCtx (macBytes mac₁)) prof₁.scA prof₁.scB sampleWidth
+              (prof₁.pweForMac p (macBytes mac₁)) p₂.2 (fun tr₁ => A ⟨mac₁, tr₁⟩ p₂.1)))) + c := by
+    rw [hmid_eq]
+    refine advantage_bind_le_tsum_add _ _ _ _ c
+      (fun _ => avg_le_one _ fun _ => Game.advantage_le_one _ _) fun p₂ _ => ?_
     rcases p₂ with ⟨v₂, cache₂⟩
+    rw [← Game.closeTo_iff_advantage_le, ← tsum_uniformOfFintype_add _ c]
+    refine CloseTo.bind_right_tsum (PMF.uniformOfFintype Mac) fun mac₁ _ => ?_
     rw [Game.closeTo_iff_advantage_le]
-    exact (sae_session_drop_with_tail (bKck := bKck) (w := w) p encG hv₁
-      (prof₁.toCtx (macBytes mac₁)) prof₁.scA prof₁.scB hcard (hpwe₁ mac₁) hbKck hbConf cache₂
-      (fun tr₁ => A ⟨mac₁, tr₁⟩ v₂) (fun _ => hQ _ _)).trans
-      (add_le_add (add_le_add (hDdh₁ mac₁ cache₂ v₂) le_rfl) le_rfl)
+    simpa only [c, add_assoc] using
+      sae_session_drop_with_tail (bKck := bKck) (w := w) p encG hv₁ (prof₁.toCtx (macBytes mac₁))
+        prof₁.scA prof₁.scB hcard sampleWidth (hpwe₁ mac₁) hbKck hbConf cache₂
+        (fun tr₁ => A ⟨mac₁, tr₁⟩ v₂) (fun _ => hQ _ _)
   have h2 : Game.advantage mid (saeTwoSessionIdealGame (w := w) A) ≤
-      ddhBound₂ + (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
-    rw [← Game.closeTo_iff_advantage_le]
-    dsimp only [mid, μ₁, saeTwoSessionIdealGame]
-    simp only [pmf_norm]
-    peel_binds mac₁ msgA₁ msgB₁ cA₁ cB₁ mac₂
+      (∑' v₁, (μ₁ v₁).toNNReal *
+        ((Fintype.card Mac : ℝ≥0)⁻¹ *
+          ∑ mac₂ : Mac, ddhAdvantage q (prof₂.pweForMac p (macBytes mac₂))
+            (saeTailDdhDistinguisher (bKck := bKck) (w := w) p encG prof₂.variant
+              (prof₂.toCtx (macBytes mac₂)) prof₂.scA prof₂.scB sampleWidth
+              (prof₂.pweForMac p (macBytes mac₂)) [] (fun tr₂ => A v₁ ⟨mac₂, tr₂⟩)))) + c := by
+    rw [hideal_eq]
+    refine advantage_bind_le_tsum_add _ _ _ _ c
+      (fun _ => avg_le_one _ fun _ => Game.advantage_le_one _ _) fun v₁ _ => ?_
+    rw [← Game.closeTo_iff_advantage_le, ← tsum_uniformOfFintype_add _ c]
+    refine CloseTo.bind_right_tsum (PMF.uniformOfFintype Mac) fun mac₂ _ => ?_
     rw [Game.closeTo_iff_advantage_le]
-    exact (sae_session_drop_with_tail (bKck := bKck) (w := w) p encG hv₂
-      (prof₂.toCtx (macBytes mac₂)) prof₂.scA prof₂.scB hcard (hpwe₂ mac₂) hbKck hbConf []
-      (fun tr₂ => A ⟨mac₁, ⟨msgA₁, msgB₁, cA₁, cB₁⟩⟩ ⟨mac₂, tr₂⟩) (fun _ => hQ _ _)).trans
-      (add_le_add (add_le_add (hDdh₂ mac₂ _) le_rfl) le_rfl)
+    simpa only [c, add_assoc] using
+      sae_session_drop_with_tail (bKck := bKck) (w := w) p encG hv₂ (prof₂.toCtx (macBytes mac₂))
+        prof₂.scA prof₂.scB hcard sampleWidth (hpwe₂ mac₂) hbKck hbConf []
+        (fun tr₂ => A v₁ ⟨mac₂, tr₂⟩) (fun _ => hQ _ _)
   game_trans [mid] using [h1, h2]
 
 end SharedROMUnlinkability
@@ -745,7 +970,7 @@ noncomputable def saePkPlusUniformIdealGame [Fintype G]
   let cA ← sampleBits bConfirm
   let cB ← sampleBits bConfirm
   let ct ← sampleBits bBundle
-  let out ← ((A ⟨msgA, msgB, cA, cB, ct⟩).runState (roHandler w)).run []
+  let out ← ((A ⟨⟨msgA, msgB, cA, cB⟩, ct⟩).runState (roHandler w)).run []
   return out.1
 
 private theorem eval_saePkPlusIdeal_eq_uniform [Fintype G] (p : DragonflyParams q G)
@@ -764,7 +989,7 @@ private theorem eval_saePkPlusIdeal_eq_uniform [Fintype G] (p : DragonflyParams 
   refine congrArg _ (funext fun msgA => congrArg _ (funext fun msgB => ?_))
   exact bind_saeConfirmTags_eq_uniform p hv ctxSTA scA scB hbConf msgA msgB (fun cA cB =>
     (ProbComp.eval (sampleBits bBundle)).bind fun ct =>
-      (ProbOracleComp.runWith (roDistHandler w) (A ⟨msgA, msgB, cA, cB, ct⟩) []).bind
+      (ProbOracleComp.runWith (roDistHandler w) (A ⟨⟨msgA, msgB, cA, cB⟩, ct⟩) []).bind
         fun a => PMF.pure a.1)
 
 /-- Single-session MAC-randomized passive `SAE-PK+` game for profile `prof` and bundle builder
@@ -790,88 +1015,101 @@ noncomputable def saePkPlusMacRandIdealGame {Mac : Type} [Fintype Mac] [Nonempty
 /-- **Full Client and AP/Network Unlinkability of Hardened `SAE-PK+`:** unlike standard SAE-PK
 (broken with advantage `1` via `saepk_plaintext_kAp_breaks_ap_unlinkability`), encrypting
 `(M, K_AP, KeyAuth)` under `KEK` hides `K_AP`, `M`, `SSID`, password, and client identity
-simultaneously under MAC randomization, with advantage at most
-`ddhBound + qMax / q + qMax / 2 ^ bKck + qMax / 2 ^ bKek`. -/
+simultaneously under MAC randomization, with advantage at most the `Mac`-averaged approximate-PPT
+DDH advantage plus `4 * (q / 2 ^ sampleWidth) + qMax / q + qMax / 2 ^ bKck + qMax / 2 ^ bKek`. -/
 theorem saepkPlus_macRand_unlinkability_le [Fact q.Prime] [Fintype G]
     {Mac : Type} [Fintype Mac] [Nonempty Mac]
     (p : DragonflyParams q G) (encG : G ↪ List Bool) (macBytes : Mac → List Byte)
-    (hcard : Fintype.card G = q) (prof : SAENetworkProfile) (hv : prof.variant ≠ .sae)
-    (hpwe : ∀ mac : Mac, prof.pweForMac p (macBytes mac) ≠ 0)
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ) (prof : SAENetworkProfile)
+    (hv : prof.variant ≠ .sae) (hpwe : ∀ mac : Mac, prof.pweForMac p (macBytes mac) ≠ 0)
     (hbKdf : bKck + bKek ≤ w) (hbConf : bConfirm ≤ w) (hbBundle : bBundle ≤ w)
     (mkBundle : Mac → CommitMsg q G → CommitMsg q G → BitString bBundle)
     (A : SAEPKPlusMacRandView Mac q bConfirm bBundle G → FunctionOracleComp Unit Bool)
-    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax)
-    {ddhBound : ℝ≥0}
-    (hDdh : ∀ mac : Mac,
-      ddhAdvantage q (prof.pweForMac p (macBytes mac))
-        (saePkPlusDdhDistinguisher (bKck := bKck) (bKek := bKek) (w := w) p encG prof.variant
-          (prof.toCtx (macBytes mac)) prof.scA prof.scB (prof.pweForMac p (macBytes mac))
-          (mkBundle mac) (fun tr => A ⟨mac, tr⟩)) ≤ ddhBound) :
+    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Experiment.advantage
         (saePkPlusMacRandRealGame (bKck := bKck) (bKek := bKek) (w := w) p encG macBytes prof
           mkBundle A)
         (saePkPlusMacRandIdealGame (w := w) A) ≤
-      ddhBound + (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) +
+      (Fintype.card Mac : ℝ≥0)⁻¹ *
+        ∑ mac : Mac, ddhAdvantage q (prof.pweForMac p (macBytes mac))
+          (saePkPlusDdhDistinguisher (bKck := bKck) (bKek := bKek) (w := w) p encG prof.variant
+            (prof.toCtx (macBytes mac)) prof.scA prof.scB sampleWidth
+            (prof.pweForMac p (macBytes mac)) (mkBundle mac) (fun tr => A ⟨mac, tr⟩)) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
+        (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) +
         (qMax : ℝ≥0) / (2 ^ bKek : ℝ≥0) := by
-  rw [Experiment.advantage, ← Game.closeTo_iff_advantage_le]
-  simp only [saePkPlusMacRandRealGame, saePkPlusMacRandIdealGame, ProbComp.eval_bind,
-    ProbComp.eval_uniform]
-  refine CloseTo.bind_right (PMF.uniformOfFintype Mac) fun mac _ => ?_
-  rw [Game.closeTo_iff_advantage_le,
-    ← eval_saePkPlusIdeal_eq_uniform p hv (prof.toCtx (macBytes mac)) prof.scA prof.scB hbConf]
-  have hadv := saepkPlus_passive_transcript_adv_le (bKck := bKck) (bKek := bKek) (w := w) p encG
-    prof.variant (prof.toCtx (macBytes mac)) prof.scA prof.scB hcard (hpwe mac) hbKdf hbBundle
-    (mkBundle mac) (fun tr => A ⟨mac, tr⟩) (fun tr => hQ ⟨mac, tr⟩)
-  exact hadv.trans (add_le_add (add_le_add (add_le_add (hDdh mac) le_rfl) le_rfl) le_rfl)
+  let f (mac : Mac) : ℝ≥0 :=
+    ddhAdvantage q (prof.pweForMac p (macBytes mac))
+      (saePkPlusDdhDistinguisher (bKck := bKck) (bKek := bKek) (w := w) p encG prof.variant
+        (prof.toCtx (macBytes mac)) prof.scA prof.scB sampleWidth
+        (prof.pweForMac p (macBytes mac)) (mkBundle mac) (fun tr => A ⟨mac, tr⟩))
+  let c : ℝ≥0 := 4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
+    (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKek : ℝ≥0)
+  have hclose : CloseTo
+      (ProbComp.eval (saePkPlusMacRandRealGame (bKck := bKck) (bKek := bKek) (w := w) p encG
+        macBytes prof mkBundle A))
+      (ProbComp.eval (saePkPlusMacRandIdealGame (w := w) A))
+      (((Fintype.card Mac : ℝ≥0)⁻¹ * ∑ mac : Mac, f mac + c : ℝ≥0) : ℝ≥0∞) := by
+    rw [← tsum_uniformOfFintype_add f c]
+    simp only [saePkPlusMacRandRealGame, saePkPlusMacRandIdealGame, ProbComp.eval_bind,
+      ProbComp.eval_uniform]
+    refine CloseTo.bind_right_tsum (PMF.uniformOfFintype Mac) fun mac _ => ?_
+    rw [Game.closeTo_iff_advantage_le,
+      ← eval_saePkPlusIdeal_eq_uniform p hv (prof.toCtx (macBytes mac)) prof.scA prof.scB hbConf]
+    have hadv := saepkPlus_passive_transcript_adv_le (bKck := bKck) (bKek := bKek) (w := w) p encG
+      prof.variant (prof.toCtx (macBytes mac)) prof.scA prof.scB hcard sampleWidth (hpwe mac) hbKdf
+      hbBundle (mkBundle mac) (fun tr => A ⟨mac, tr⟩) (fun tr => hQ ⟨mac, tr⟩)
+    simpa only [f, c, add_assoc] using hadv
+  exact (Game.closeTo_iff_advantage_le.mp hclose).trans_eq (by dsimp only [f, c]; ring)
 
 /-- **Cross-Network & Cross-AP Unlinkability of Hardened `SAE-PK+`:** distinguishing any two
 `SAE-PK+` networks `(prof₁, mkBundle₁)` and `(prof₂, mkBundle₂)` (even with completely distinct AP
-public keys `kAp₁ ≠ kAp₂` and SSIDs) has advantage at most
-`ddhBound₁ + ddhBound₂ + 2 * (qMax / q + qMax / 2 ^ bKck + qMax / 2 ^ bKek)`. -/
+public keys `kAp₁ ≠ kAp₂` and SSIDs) has advantage at most the sum of their `Mac`-averaged
+approximate-PPT DDH advantages plus
+`8 * (q / 2 ^ sampleWidth) + 2 * (qMax / q + qMax / 2 ^ bKck + qMax / 2 ^ bKek)`. -/
 theorem saepkPlus_crossNetwork_unlinkability_le [Fact q.Prime] [Fintype G]
     {Mac : Type} [Fintype Mac] [Nonempty Mac]
     (p : DragonflyParams q G) (encG : G ↪ List Bool) (macBytes : Mac → List Byte)
-    (hcard : Fintype.card G = q) (prof₁ prof₂ : SAENetworkProfile)
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ) (prof₁ prof₂ : SAENetworkProfile)
     (hv₁ : prof₁.variant ≠ .sae) (hv₂ : prof₂.variant ≠ .sae)
     (hpwe₁ : ∀ mac : Mac, prof₁.pweForMac p (macBytes mac) ≠ 0)
     (hpwe₂ : ∀ mac : Mac, prof₂.pweForMac p (macBytes mac) ≠ 0)
     (hbKdf : bKck + bKek ≤ w) (hbConf : bConfirm ≤ w) (hbBundle : bBundle ≤ w)
     (mkBundle₁ mkBundle₂ : Mac → CommitMsg q G → CommitMsg q G → BitString bBundle)
     (A : SAEPKPlusMacRandView Mac q bConfirm bBundle G → FunctionOracleComp Unit Bool)
-    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax)
-    {ddhBound₁ ddhBound₂ : ℝ≥0}
-    (hDdh₁ : ∀ mac : Mac,
-      ddhAdvantage q (prof₁.pweForMac p (macBytes mac))
-        (saePkPlusDdhDistinguisher (bKck := bKck) (bKek := bKek) (w := w) p encG prof₁.variant
-          (prof₁.toCtx (macBytes mac)) prof₁.scA prof₁.scB (prof₁.pweForMac p (macBytes mac))
-          (mkBundle₁ mac) (fun tr => A ⟨mac, tr⟩)) ≤ ddhBound₁)
-    (hDdh₂ : ∀ mac : Mac,
-      ddhAdvantage q (prof₂.pweForMac p (macBytes mac))
-        (saePkPlusDdhDistinguisher (bKck := bKck) (bKek := bKek) (w := w) p encG prof₂.variant
-          (prof₂.toCtx (macBytes mac)) prof₂.scA prof₂.scB (prof₂.pweForMac p (macBytes mac))
-          (mkBundle₂ mac) (fun tr => A ⟨mac, tr⟩)) ≤ ddhBound₂) :
+    {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Experiment.advantage
         (saePkPlusMacRandRealGame (bKck := bKck) (bKek := bKek) (w := w) p encG macBytes prof₁
           mkBundle₁ A)
         (saePkPlusMacRandRealGame (bKck := bKck) (bKek := bKek) (w := w) p encG macBytes prof₂
           mkBundle₂ A) ≤
-      ddhBound₁ + ddhBound₂ +
+      (Fintype.card Mac : ℝ≥0)⁻¹ *
+          ∑ mac : Mac, ddhAdvantage q (prof₁.pweForMac p (macBytes mac))
+            (saePkPlusDdhDistinguisher (bKck := bKck) (bKek := bKek) (w := w) p encG prof₁.variant
+              (prof₁.toCtx (macBytes mac)) prof₁.scA prof₁.scB sampleWidth
+              (prof₁.pweForMac p (macBytes mac)) (mkBundle₁ mac) (fun tr => A ⟨mac, tr⟩)) +
+        (Fintype.card Mac : ℝ≥0)⁻¹ *
+          ∑ mac : Mac, ddhAdvantage q (prof₂.pweForMac p (macBytes mac))
+            (saePkPlusDdhDistinguisher (bKck := bKck) (bKek := bKek) (w := w) p encG prof₂.variant
+              (prof₂.toCtx (macBytes mac)) prof₂.scA prof₂.scB sampleWidth
+              (prof₂.pweForMac p (macBytes mac)) (mkBundle₂ mac) (fun tr => A ⟨mac, tr⟩)) +
+        8 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
         2 * ((qMax : ℝ≥0) / (q : ℝ≥0)) + 2 * ((qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0)) +
         2 * ((qMax : ℝ≥0) / (2 ^ bKek : ℝ≥0)) := by
   have hb₁ := saepkPlus_macRand_unlinkability_le (bKck := bKck) (bKek := bKek) (w := w) p encG
-    macBytes hcard prof₁ hv₁ hpwe₁ hbKdf hbConf hbBundle mkBundle₁ A hQ hDdh₁
+    macBytes hcard sampleWidth prof₁ hv₁ hpwe₁ hbKdf hbConf hbBundle mkBundle₁ A hQ
   have hb₂ := saepkPlus_macRand_unlinkability_le (bKck := bKck) (bKek := bKek) (w := w) p encG
-    macBytes hcard prof₂ hv₂ hpwe₂ hbKdf hbConf hbBundle mkBundle₂ A hQ hDdh₂
+    macBytes hcard sampleWidth prof₂ hv₂ hpwe₂ hbKdf hbConf hbBundle mkBundle₂ A hQ
   simp only [Experiment.advantage] at hb₁ hb₂ ⊢
   game_trans [ProbComp.eval (saePkPlusMacRandIdealGame (w := w) A)] using [hb₁, hb₂]
 
 end SAEPKPrivacySeparation
 
-/-! ### Section 5: Concrete Privacy and Unlinkability Non-Vacuity Witnesses (`ZMod 7`, `Fin 4`) -/
+/-! ### Section 5: Concrete Privacy Non-Vacuity Witnesses (`ZMod 7`, `Fin 4`, `qMax = 1`) -/
 
 section Witnesses
 
-open Cslib.Crypto.Protocols.PAKE.CPace Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.PAKE.CPace
 
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
@@ -949,24 +1187,107 @@ private def privPkConfig : SAEPKConfig 4 where
         simp only [lvCat_cons, lvCat_nil, List.append_nil, Option.bind_eq_bind,
           parsePrependLen_append, Option.bind_some, hlast, hdec] }
 
+private def privMacSta : List Byte := [0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
+private def privMacAp : List Byte := [0x10, 0x20, 0x30, 0x40, 0x50, 0x60]
+
+private def privMacBytes (i : Fin 4) : List Byte :=
+  [⟨i.val, by omega⟩, 0x02, 0x03, 0x04, 0x05, 0x06]
+
+private def privProf₁ : SAENetworkProfile :=
+  ⟨asciiBytes "CafeWiFi", asciiBytes "pass-one", [], privMacAp, .saev3, .hashToElement, 1, 1⟩
+
+private def privProf₂ : SAENetworkProfile :=
+  ⟨asciiBytes "HomeWiFi", asciiBytes "pass-two", [], privMacSta, .saev2, .huntingAndPecking, 1, 1⟩
+
+private theorem privProf₁_pwe_ne_zero (m : Fin 4) :
+    privProf₁.pweForMac privParamsZ7 (privMacBytes m) ≠ 0 := by
+  fin_cases m <;> decide
+
+private theorem privProf₂_pwe_ne_zero (m : Fin 4) :
+    privProf₂.pweForMac privParamsZ7 (privMacBytes m) ≠ 0 := by
+  fin_cases m <;> decide
+
+/-- Non-vacuous fixed-MAC sharpness, commit-layer unlinkability, and single/two-session shared-ROM
+unlinkability witnesses on `ZMod 7`, `Fin 4`, `sampleWidth = 8`, `qMax = 1` (< 1 explicit bound). -/
 private example :
-    let macSta : List Byte := [0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
-    let macAp : List Byte := [0x10, 0x20, 0x30, 0x40, 0x50, 0x60]
+    let A1 : SAEMacRandView (Fin 4) 7 4 (ZMod 7) → FunctionOracleComp Unit Bool :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
+    let A2 : SAEMacRandView (Fin 4) 7 4 (ZMod 7) → SAEMacRandView (Fin 4) 7 4 (ZMod 7) →
+        FunctionOracleComp Unit Bool :=
+      fun _ _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
+    Game.advantage
+        (fixedMacSameClientGame (fun _ : Fin 4 => PMF.pure ()) (fun _ => PMF.pure ())
+          macEqualityDistinguisher)
+        (fixedMacTwoClientsGame (fun _ : Fin 4 => PMF.pure ()) (fun _ => PMF.pure ())
+          macEqualityDistinguisher) =
+      1 - (Fintype.card (Fin 4) : ℝ≥0)⁻¹ ∧
+    macRandCommitFullLaw 7 (fun m : Fin 4 => privProf₁.pweForMac privParamsZ7 (privMacBytes m)) =
+      macRandCommitFullLaw 7
+        (fun m : Fin 4 => privProf₂.pweForMac privParamsZ7 (privMacBytes m)) ∧
+    Experiment.advantage
+        (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits privMacBytes privProf₁
+          A1)
+        (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits privMacBytes privProf₂
+          A1) ≤
+      8 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (7 : ℝ≥0)) +
+        2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) ∧
+    Game.advantage
+        (saeTwoSessionRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits privMacBytes
+          privProf₁ privProf₂ A2)
+        (saeTwoSessionIdealGame (w := 8) A2) ≤
+      8 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (7 : ℝ≥0)) +
+        2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) ∧
+    (8 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (7 : ℝ≥0)) +
+        2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) < 1) := by
+  intro A1 A2
+  have hQ1 : ∀ v, (A1 v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
+  have hQ2 : ∀ v₁ v₂, (A2 v₁ v₂).IsQueryBounded 1 := fun _ _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
+  have hddh1 (prof : SAENetworkProfile) (m : Fin 4) :
+      ddhAdvantage 7 (prof.pweForMac privParamsZ7 (privMacBytes m))
+        (saeTranscriptDdhDistinguisher (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits prof.variant
+          (prof.toCtx (privMacBytes m)) prof.scA prof.scB 8
+          (prof.pweForMac privParamsZ7 (privMacBytes m)) (fun tr => A1 ⟨m, tr⟩)) = 0 := by
+    simp only [A1, ddhAdvantage, Experiment.advantage, ddhRealExperiment, ddhRandomExperiment,
+      saeTranscriptDdhDistinguisher, saeDdhDistinguisher, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      eval_roHandler, pmf_norm, PMF.bind_const, Game.advantage_self]
+  have hddh2 (prof : SAENetworkProfile) (m : Fin 4) (tail : List (List Bool × List Bool)) :
+      ddhAdvantage 7 (prof.pweForMac privParamsZ7 (privMacBytes m))
+        (saeTailDdhDistinguisher (bKck := 4) (bConfirm := 4) (w := 8) privParamsZ7 privEncZ7Bits
+          prof.variant (prof.toCtx (privMacBytes m)) prof.scA prof.scB 8
+          (prof.pweForMac privParamsZ7 (privMacBytes m)) tail
+          (fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false)) = 0 := by
+    simp only [ddhAdvantage, Experiment.advantage, ddhRealExperiment, ddhRandomExperiment,
+      saeTailDdhDistinguisher, ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, eval_roHandler, pmf_norm,
+      PMF.bind_const, Game.advantage_self]
+  have hcross := sae_crossNetwork_unlinkability_le (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits
+    privMacBytes (ZMod.card 7) 8 privProf₁ privProf₂ (by decide) (by decide) privProf₁_pwe_ne_zero
+    privProf₂_pwe_ne_zero (by decide) (by decide) A1 hQ1
+  simp only [hddh1, Finset.sum_const_zero, mul_zero, zero_add] at hcross
+  have htwo := sae_twoSession_sharedRO_unlinkability_le (bKck := 4) (w := 8) privParamsZ7
+    privEncZ7Bits privMacBytes (ZMod.card 7) 8 privProf₁ privProf₂ (by decide) (by decide)
+    privProf₁_pwe_ne_zero privProf₂_pwe_ne_zero (by decide) (by decide) A2 hQ2
+  simp only [A2, hddh2, Finset.sum_const_zero, mul_zero, tsum_zero, zero_add] at htwo
+  exact ⟨
+    not_unlinkable_without_mac_randomization (fun _ : Fin 4 => PMF.pure ()) (fun _ => PMF.pure ()),
+    sae_commit_unlinkable_of_mac_randomization 7 (ZMod.card 7) _ _ privProf₁_pwe_ne_zero
+      privProf₂_pwe_ne_zero,
+    by simpa only [Nat.cast_one, Nat.cast_ofNat] using hcross,
+    by simpa only [Nat.cast_one, Nat.cast_ofNat] using htwo,
+    by norm_num⟩
+
+/-- Non-vacuous SAE-PK vs `SAE-PK+` AP-unlinkability separation witness on `ZMod 7`, `Fin 4`,
+`sampleWidth = 8`, `qMax = 1` (< 1 explicit bound for `SAE-PK+`, exact `1` break for SAE-PK). -/
+private example :
     let ctxSta : SAESessionCtx :=
-      ⟨asciiBytes "CafeWiFi", asciiBytes "wifi-pass", [], macSta, macAp, .sta⟩
+      ⟨asciiBytes "CafeWiFi", asciiBytes "wifi-pass", [], privMacSta, privMacAp, .sta⟩
     let secA : CommitSecrets 7 := ⟨⟨2, 4, by decide, by decide⟩, ⟨3, 5, by decide, by decide⟩⟩
     let secB : CommitSecrets 7 := ⟨⟨5, 3, by decide, by decide⟩, ⟨4, 2, by decide, by decide⟩⟩
-    let macBytes : Fin 4 → List Byte := fun i => [⟨i.val, by omega⟩, 0x02, 0x03, 0x04, 0x05, 0x06]
-    let prof₁ : SAENetworkProfile :=
-      ⟨asciiBytes "CafeWiFi", asciiBytes "pass-one", [], macAp, .saev3, .hashToElement, 1, 1⟩
-    let prof₂ : SAENetworkProfile :=
-      ⟨asciiBytes "HomeWiFi", asciiBytes "pass-two", [], macSta, .saev2, .huntingAndPecking, 1, 1⟩
-    let A1 : SAEMacRandView (Fin 4) 7 4 (ZMod 7) → FunctionOracleComp Unit Bool :=
-      fun _ => pure false
-    let A2 : SAEMacRandView (Fin 4) 7 4 (ZMod 7) → SAEMacRandView (Fin 4) 7 4 (ZMod 7) →
-        FunctionOracleComp Unit Bool := fun _ _ => pure false
     let APk : SAEPKPlusMacRandView (Fin 4) 7 4 4 (ZMod 7) → FunctionOracleComp Unit Bool :=
-      fun _ => pure false
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
     let mkB₁ : Fin 4 → CommitMsg 7 (ZMod 7) → CommitMsg 7 (ZMod 7) → BitString 4 :=
       fun _ _ _ => fun _ => false
     let mkB₂ : Fin 4 → CommitMsg 7 (ZMod 7) → CommitMsg 7 (ZMod 7) → BitString 4 :=
@@ -976,25 +1297,6 @@ private example :
     let kck : BitString 4 := fun _ => false
     let kek : BitString 4 := fun _ => true
     Game.advantage
-        (fixedMacSameClientGame (fun _ : Fin 4 => PMF.pure ()) (fun _ => PMF.pure ())
-          macEqualityDistinguisher)
-        (fixedMacTwoClientsGame (fun _ : Fin 4 => PMF.pure ()) (fun _ => PMF.pure ())
-          macEqualityDistinguisher) =
-      1 - (Fintype.card (Fin 4) : ℝ≥0)⁻¹ ∧
-    macRandCommitFullLaw 7 (fun m : Fin 4 => prof₁.pweForMac privParamsZ7 (macBytes m)) =
-      macRandCommitFullLaw 7 (fun m : Fin 4 => prof₂.pweForMac privParamsZ7 (macBytes m)) ∧
-    Experiment.advantage
-        (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits macBytes prof₁ A1)
-        (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits macBytes prof₂ A1) ≤
-      1 + 1 + 2 * (((0 : ℕ) : ℝ≥0) / ((7 : ℕ) : ℝ≥0)) +
-        2 * (((0 : ℕ) : ℝ≥0) / (2 ^ 4 : ℝ≥0)) ∧
-    Game.advantage
-        (saeTwoSessionRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits macBytes prof₁
-          prof₂ A2)
-        (saeTwoSessionIdealGame (w := 8) A2) ≤
-      1 + 1 + 2 * (((0 : ℕ) : ℝ≥0) / ((7 : ℕ) : ℝ≥0)) +
-        2 * (((0 : ℕ) : ℝ≥0) / (2 ^ 4 : ℝ≥0)) ∧
-    Game.advantage
         ((ProbComp.eval (saePkApConfirm privParamsZ7 privKeySchedule privPkConfig .saev3
           ctxSta.peerCtx kck kek 1 msgB msgA [0x42] [0xaa] [true])).map
           (saePkApKeyDistinguisher [0xaa]))
@@ -1003,35 +1305,54 @@ private example :
           (saePkApKeyDistinguisher [0xaa])) = 1 ∧
     Experiment.advantage
         (saePkPlusMacRandRealGame (bKck := 4) (bKek := 4) (w := 8) privParamsZ7 privEncZ7Bits
-          macBytes prof₁ mkB₁ APk)
+          privMacBytes privProf₁ mkB₁ APk)
         (saePkPlusMacRandRealGame (bKck := 4) (bKek := 4) (w := 8) privParamsZ7 privEncZ7Bits
-          macBytes prof₂ mkB₂ APk) ≤
-      1 + 1 + 2 * (((0 : ℕ) : ℝ≥0) / ((7 : ℕ) : ℝ≥0)) +
-        2 * (((0 : ℕ) : ℝ≥0) / (2 ^ 4 : ℝ≥0)) + 2 * (((0 : ℕ) : ℝ≥0) / (2 ^ 4 : ℝ≥0)) := by
-  intro macSta macAp ctxSta secA secB macBytes prof₁ prof₂ A1 A2 APk mkB₁ mkB₂ msgA msgB kck kek
-  have hpwe₁ : ∀ m : Fin 4, prof₁.pweForMac privParamsZ7 (macBytes m) ≠ 0 := by
-    intro m; fin_cases m <;> decide
-  have hpwe₂ : ∀ m : Fin 4, prof₂.pweForMac privParamsZ7 (macBytes m) ≠ 0 := by
-    intro m; fin_cases m <;> decide
+          privMacBytes privProf₂ mkB₂ APk) ≤
+      8 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (7 : ℝ≥0)) +
+        2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) ∧
+    (8 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (7 : ℝ≥0)) +
+        2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) < 1) := by
+  intro ctxSta secA secB APk mkB₁ mkB₂ msgA msgB kck kek
+  have hQPk : ∀ v, (APk v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
+  have hddhPk (prof : SAENetworkProfile)
+      (mkB : Fin 4 → CommitMsg 7 (ZMod 7) → CommitMsg 7 (ZMod 7) → BitString 4) (m : Fin 4) :
+      ddhAdvantage 7 (prof.pweForMac privParamsZ7 (privMacBytes m))
+        (saePkPlusDdhDistinguisher (bKck := 4) (bKek := 4) (w := 8) privParamsZ7 privEncZ7Bits
+          prof.variant (prof.toCtx (privMacBytes m)) prof.scA prof.scB 8
+          (prof.pweForMac privParamsZ7 (privMacBytes m)) (mkB m) (fun tr => APk ⟨m, tr⟩)) = 0 := by
+    simp only [APk, ddhAdvantage, Experiment.advantage, ddhRealExperiment, ddhRandomExperiment,
+      saePkPlusDdhDistinguisher, ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, eval_roHandler, pmf_norm,
+      PMF.bind_const, Game.advantage_self]
+  have hpk := saepkPlus_crossNetwork_unlinkability_le (bKck := 4) (bKek := 4) (w := 8) privParamsZ7
+    privEncZ7Bits privMacBytes (ZMod.card 7) 8 privProf₁ privProf₂ (by decide) (by decide)
+    privProf₁_pwe_ne_zero privProf₂_pwe_ne_zero (by decide) (by decide) (by decide) mkB₁ mkB₂ APk
+    hQPk
+  simp only [hddhPk, Finset.sum_const_zero, mul_zero, zero_add] at hpk
   exact ⟨
-    not_unlinkable_without_mac_randomization (fun _ : Fin 4 => PMF.pure ()) (fun _ => PMF.pure ()),
-    sae_commit_unlinkable_of_mac_randomization 7 (ZMod.card 7) _ _ hpwe₁ hpwe₂,
-    sae_crossNetwork_unlinkability_le (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits macBytes
-      (ZMod.card 7) prof₁ prof₂ (by decide) (by decide) hpwe₁ hpwe₂ (by decide) (by decide) A1
-      (qMax := 0) (fun _ => .pure _ 0) (ddhBound₁ := 1) (ddhBound₂ := 1)
-      (fun _ => Game.advantage_le_one _ _) (fun _ => Game.advantage_le_one _ _),
-    sae_twoSession_sharedRO_unlinkability_le (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits
-      macBytes (ZMod.card 7) prof₁ prof₂ (by decide) (by decide) hpwe₁ hpwe₂ (by decide)
-      (by decide) A2 (qMax := 0) (fun _ _ => .pure _ 0) (ddhBound₁ := 1) (ddhBound₂ := 1)
-      (fun _ _ _ => Game.advantage_le_one _ _) (fun _ _ => Game.advantage_le_one _ _),
     saepk_plaintext_kAp_breaks_ap_unlinkability privParamsZ7 privKeySchedule privPkConfig .saev3
       .saev3 ctxSta.peerCtx ctxSta.peerCtx kck kck kek kek 1 1 msgB msgA msgB msgA
       [0x42] [0x43] [0xaa] [0xbb] [true] [true] (by decide),
-    saepkPlus_crossNetwork_unlinkability_le (bKck := 4) (bKek := 4) (w := 8) privParamsZ7
-      privEncZ7Bits macBytes (ZMod.card 7) prof₁ prof₂ (by decide) (by decide) hpwe₁ hpwe₂
-      (by decide) (by decide) (by decide) mkB₁ mkB₂ APk (qMax := 0) (fun _ => .pure _ 0)
-      (ddhBound₁ := 1) (ddhBound₂ := 1)
-      (fun _ => Game.advantage_le_one _ _) (fun _ => Game.advantage_le_one _ _)⟩
+    by simpa only [Nat.cast_one, Nat.cast_ofNat] using hpk,
+    by norm_num⟩
+
+/-- Checked concrete `IsPPTOn` witness on odd prime `ZMod 7` (`sampleWidth = 8`), proving
+non-vacuity of `isPPTOn_saeTailDdhDistinguisher`. -/
+private example :
+    let ctxSta : SAESessionCtx :=
+      ⟨asciiBytes "CafeWiFi", asciiBytes "wifi-pass", [],
+        [0x01, 0x02, 0x03, 0x04, 0x05, 0x06], [0x10, 0x20, 0x30, 0x40, 0x50, 0x60], .sta⟩
+    let A0 : WPA3SAETranscript 7 4 (ZMod 7) → FunctionOracleComp Unit Bool := fun _ => pure false
+    IsPPTOn (encProd privEncZ7Bits (encProd privEncZ7Bits privEncZ7Bits)) encBool
+      (fun t => saeTailDdhDistinguisher (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits .saev3
+        ctxSta 1 1 8 (1 : ZMod 7) [] A0 t.1 t.2.1 t.2.2) := by
+  intro ctxSta A0
+  exact isPPTOn_saeTailDdhDistinguisher (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits .saev3
+    ctxSta 1 1 privEncZ7Bits 8 (1 : ZMod 7) []
+    (ComputableInPolyTime.of_finite _) (ComputableInPolyTime.of_finite _)
+    (ComputableInPolyTime.of_finite _) (ComputableInPolyTime.of_finite _)
+    (ComputableInPolyTime.const false).isOraclePPTOn
 
 end Witnesses
 
