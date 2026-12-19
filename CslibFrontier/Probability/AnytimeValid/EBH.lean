@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.AnytimeValid.EValue
+public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 import Mathlib.Tactic.Linarith
@@ -18,12 +19,15 @@ import Mathlib.Tactic.Ring
 # The e-BH procedure and arbitrary-dependence FDR control
 
 Formalizes the **e-BH multiple testing procedure** and its flagship arbitrary-dependence False
-Discovery Rate (FDR) guarantee (Wang & Ramdas 2022, JRSS-B, Theorem 2):
+Discovery Rate (FDR) guarantee ([WangRamdas2022], locator not verified):
 
 1. **The e-BH procedure (`ebhAdmissible`, `ebhCount`, `ebhReject`):**
-   - Given `K` e-values `e : Fin K → ℝ≥0` and target level `α > 0`, choose the largest
-     `k* ∈ {0, ..., K}` such that `|{i | K / (α * k*) ≤ e i}| ≥ k*`, and reject all hypotheses `i`
-     with `e i ≥ K / (α * k*)` (or `∅` when `k* = 0`).
+   - Given `K` finite nonnegative e-values `e : Fin K → ℝ≥0` and target level `α > 0`, choose the
+     largest `k* ∈ {0, ..., K}` such that `|{i | K / (α * k*) ≤ e i}| ≥ k*`, and reject all
+     hypotheses `i` with `e i ≥ K / (α * k*)` (or `∅` when `k* = 0`).
+   - **Domain note:** `ebhReject` takes finite-valued e-vectors `Fin K → ℝ≥0` rather than
+     `Fin K → ℝ≥0∞`; every valid null e-variable is `P`-a.s. finite (`IsEVariable.ae_lt_top`),
+     while infinite non-null realizations are outside this finite-valued carrier.
    - Proves exact rejection cardinality `(ebhReject K α e).card = ebhCount K α e`
      (`ebhReject_card`), monotonicity in both `e` and `α` (`ebhReject_mono_e`,
      `ebhReject_mono_alpha`), permutation equivariance (`mem_ebhReject_comp_equiv`), and
@@ -32,14 +36,14 @@ Discovery Rate (FDR) guarantee (Wang & Ramdas 2022, JRSS-B, Theorem 2):
    `fdp_ebhReject_le`, `fdr_ebhReject_le`, `fdr_ebhReject_le_alpha`):**
    - For any `K ≥ 1`, `α > 0`, null index set `N₀ : Finset (Fin K)`, and e-value vector `e`,
      `fdp N₀ (ebhReject K α e) ≤ (α / K) * ∑ i ∈ N₀, e i`.
-   - Taking expectations under ANY joint probability measure `P` (with ZERO independence or PRDS
+   - Taking expectations under ANY joint measure `P` (with ZERO independence, PRDS, or finite-mass
      assumptions!) where every null coordinate `i ∈ N₀` is a valid e-variable gives the
      **Wang–Ramdas Arbitrary-Dependence FDR Control Theorem**:
      `fdr P N₀ (fun ω => ebhReject K α (E ω)) ≤ (N₀.card / K) * α ≤ α`.
 3. **Exact sharpness / tightness witnesses in opposite dependence regimes:**
    - **Comonotonic (perfect positive dependence)** (`ebh_fdr_tight_comonotonic`): on `Bool` with
-     `bernoulliBoolPMF α`, exact equality `fdr = (N₀.card / K) * α` is attained for every `K ≥ 1`,
-     `α ∈ (0, 1]`, and `N₀ : Finset (Fin K)`.
+     `Cslib.Probability.PMF.coin`, exact equality `fdr = (N₀.card / K) * α` is attained for every
+     `K ≥ 1`, `α ∈ (0, 1]`, and `N₀ : Finset (Fin K)`.
    - **Mutually exclusive (adversarial negative dependence)** (`ebh_fdr_tight_disjoint`): on
      `Fin (K + 1)` with disjoint active atoms of mass `α / K` (`disjointTightPMF`), exact equality
      `fdr = (N₀.card / K) * α` is again attained for every `K ≥ 1`, `α ∈ (0, 1]`, and `N₀`.
@@ -65,6 +69,10 @@ Discovery Rate (FDR) guarantee (Wang & Ramdas 2022, JRSS-B, Theorem 2):
 * `Cslib.Probability.AnytimeValid.ebh_fdr_tight_comonotonic`,
   `Cslib.Probability.AnytimeValid.ebh_fdr_tight_disjoint`: exact sharpness witnesses under
   perfect positive and mutually-exclusive negative dependence.
+
+## References
+
+* [R. Wang and A. Ramdas, *False Discovery Rate Control with E-values*][WangRamdas2022]
 -/
 
 public section
@@ -79,7 +87,8 @@ open scoped BigOperators ENNReal NNReal
 section Procedure
 
 /-- Set of admissible rejection counts `k ∈ {0, ..., K}` for the e-BH procedure at level `α` on
-e-value vector `e : Fin K → ℝ≥0`: `k = 0` or `|{i | K / (α * k) ≤ e i}| ≥ k`. -/
+a finite-valued e-value vector `e : Fin K → ℝ≥0`: `k = 0` or `|{i | K / (α * k) ≤ e i}| ≥ k`. -/
+@[expose]
 noncomputable def ebhAdmissible (K : ℕ) (α : ℝ) (e : Fin K → ℝ≥0) : Finset ℕ :=
   open Classical in
   (Finset.range (K + 1)).filter fun k =>
@@ -93,8 +102,8 @@ theorem zero_mem_ebhAdmissible (K : ℕ) (α : ℝ) (e : Fin K → ℝ≥0) :
   simp [ebhAdmissible]
 
 /-- Characterization of membership in `ebhAdmissible`. -/
-@[local simp, local grind =]
-private theorem mem_ebhAdmissible_iff {K : ℕ} {α : ℝ} {e : Fin K → ℝ≥0} {k : ℕ} :
+@[scoped grind =]
+theorem mem_ebhAdmissible_iff {K : ℕ} {α : ℝ} {e : Fin K → ℝ≥0} {k : ℕ} :
     k ∈ ebhAdmissible K α e ↔
       k ≤ K ∧ (k = 0 ∨
         k ≤ (Finset.univ.filter fun i : Fin K => (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ)).card) := by
@@ -102,11 +111,14 @@ private theorem mem_ebhAdmissible_iff {K : ℕ} {α : ℝ} {e : Fin K → ℝ≥
   simp [ebhAdmissible]
 
 /-- The e-BH rejection count `k* = max {k ≤ K | k = 0 ∨ |{i | K / (α k) ≤ e i}| ≥ k}`. -/
+@[expose]
 noncomputable def ebhCount (K : ℕ) (α : ℝ) (e : Fin K → ℝ≥0) : ℕ :=
   (ebhAdmissible K α e).max' ⟨0, zero_mem_ebhAdmissible K α e⟩
 
-/-- The e-BH rejection set: empty when `ebhCount K α e = 0`, and otherwise all `i : Fin K` with
+/-- The e-BH rejection set for a finite-valued e-value vector `e : Fin K → ℝ≥0`: empty when
+`ebhCount K α e = 0`, and otherwise all `i : Fin K` with
 `(K : ℝ) / (α * ebhCount K α e) ≤ e i`. -/
+@[expose]
 noncomputable def ebhReject (K : ℕ) (α : ℝ) (e : Fin K → ℝ≥0) : Finset (Fin K) :=
   open Classical in
   let k := ebhCount K α e
@@ -343,7 +355,7 @@ theorem fdp_univ {K : ℕ} (hK : 0 < K) (N₀ : Finset (Fin K)) :
   have h1 : (1 : ℝ) ≤ (K : ℝ) := by exact_mod_cast hK
   simp [fdp, max_eq_right h1]
 
-/-- **Deterministic Wang–Ramdas FDP inequality** (Wang & Ramdas 2022, Proof of Theorem 2):
+/-- **Deterministic Wang–Ramdas FDP inequality** ([WangRamdas2022], locator not verified):
 for every `K ≥ 1`, `α > 0`, null subset `N₀ : Finset (Fin K)`, and e-value vector `e : Fin K → ℝ≥0`,
 `fdp N₀ (ebhReject K α e) ≤ (α / K) * ∑ i ∈ N₀, e i`. -/
 theorem fdp_ebhReject_le {K : ℕ} (hK : 0 < K) {α : ℝ} (hα : 0 < α) (N₀ : Finset (Fin K))
@@ -378,37 +390,34 @@ theorem fdp_ebhReject_le {K : ℕ} (hK : 0 < K) {α : ℝ} (hα : 0 < α) (N₀ 
 
 scoped grind_pattern fdp_ebhReject_le => fdp N₀ (ebhReject K α e)
 
-/-- The event `{e | k ∈ ebhAdmissible K α e}` is Borel measurable on `Fin K → ℝ≥0`. -/
+private theorem measurable_card_filter_ge {K : ℕ} (s : Finset (Fin K)) (c : ℝ) :
+    Measurable (fun e : Fin K → ℝ≥0 =>
+      (open Classical in s.filter fun i : Fin K => c ≤ (e i : ℝ)).card) := by
+  classical
+  have hsum : (fun e : Fin K → ℝ≥0 => (s.filter fun i : Fin K => c ≤ (e i : ℝ)).card) =
+      fun e => ∑ i ∈ s, if c ≤ (e i : ℝ) then 1 else 0 := by
+    ext e; rw [Finset.card_filter]
+  rw [hsum]
+  exact Finset.measurable_sum s fun i _ => Measurable.ite
+    (measurableSet_le measurable_const
+      (NNReal.continuous_coe.measurable.comp (measurable_pi_apply i)))
+    measurable_const measurable_const
+
 private theorem measurableSet_mem_ebhAdmissible (K : ℕ) (α : ℝ) (k : ℕ) :
     MeasurableSet {e : Fin K → ℝ≥0 | k ∈ ebhAdmissible K α e} := by
   classical
   by_cases hkK : k ≤ K
   · by_cases hk0 : k = 0
-    · have heq : {e : Fin K → ℝ≥0 | k ∈ ebhAdmissible K α e} = Set.univ := by
-        ext e; simp [hk0]
-      rw [heq]; exact MeasurableSet.univ
-    · have hcard_meas : Measurable (fun e : Fin K → ℝ≥0 =>
-          ((Finset.univ.filter fun i : Fin K =>
-            (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ)).card : ℕ)) := by
-        have hsum : (fun e : Fin K → ℝ≥0 =>
-            (Finset.univ.filter fun i : Fin K => (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ)).card) =
-            fun e => ∑ i : Fin K, if (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ) then 1 else 0 := by
-          ext e; rw [Finset.card_filter]
-        rw [hsum]
-        refine Finset.measurable_sum Finset.univ fun i _ => ?_
-        have hset : MeasurableSet {e : Fin K → ℝ≥0 | (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ)} :=
-          measurableSet_le measurable_const
-            (NNReal.continuous_coe.measurable.comp (measurable_pi_apply i))
-        exact Measurable.ite hset measurable_const measurable_const
-      have heq : {e : Fin K → ℝ≥0 | k ∈ ebhAdmissible K α e} =
+    · simp [hk0]
+    · have heq : {e : Fin K → ℝ≥0 | k ∈ ebhAdmissible K α e} =
           {e : Fin K → ℝ≥0 | k ≤ (Finset.univ.filter fun i : Fin K =>
             (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ)).card} := by
         ext e; simp [mem_ebhAdmissible_iff, hkK, hk0]
-      rw [heq]
-      exact hcard_meas (measurableSet_Ici (a := k))
+      exact heq ▸ measurable_card_filter_ge Finset.univ ((K : ℝ) / (α * (k : ℝ)))
+        (measurableSet_Ici (a := k))
   · have heq : {e : Fin K → ℝ≥0 | k ∈ ebhAdmissible K α e} = ∅ := by
       ext e; simp [mem_ebhAdmissible_iff, hkK]
-    rw [heq]; exact MeasurableSet.empty
+    exact heq ▸ MeasurableSet.empty
 
 /-- The level set `{e | ebhCount K α e = k}` is Borel measurable on `Fin K → ℝ≥0`. -/
 theorem measurableSet_ebhCount_eq (K : ℕ) (α : ℝ) (k : ℕ) :
@@ -429,6 +438,10 @@ theorem measurableSet_ebhCount_eq (K : ℕ) (α : ℝ) (k : ℕ) :
     (MeasurableSet.biInter (Set.to_countable _) fun m _ =>
       (measurableSet_mem_ebhAdmissible K α m).compl)
 
+/-- The e-BH rejection count `e ↦ ebhCount K α e` is Borel measurable on `Fin K → ℝ≥0`. -/
+theorem measurable_ebhCount (K : ℕ) (α : ℝ) : Measurable (ebhCount K α) :=
+  measurable_to_countable' fun k => measurableSet_ebhCount_eq K α k
+
 /-- The e-BH FDP function `e ↦ fdp N₀ (ebhReject K α e)` is Borel measurable on `Fin K → ℝ≥0`. -/
 theorem measurable_fdp_ebhReject (K : ℕ) {α : ℝ} (hα : 0 < α) (N₀ : Finset (Fin K)) :
     Measurable (fun e : Fin K → ℝ≥0 => fdp N₀ (ebhReject K α e)) := by
@@ -436,64 +449,49 @@ theorem measurable_fdp_ebhReject (K : ℕ) {α : ℝ} (hα : 0 < α) (N₀ : Fin
   have hfn : (fun e : Fin K → ℝ≥0 => fdp N₀ (ebhReject K α e)) =
       fun e => ∑ k ∈ Finset.Icc 1 K,
         {e' | ebhCount K α e' = k}.indicator
-          (fun e' => (((Finset.univ.filter fun i : Fin K =>
-            (K : ℝ) / (α * (k : ℝ)) ≤ (e' i : ℝ)) ∩ N₀).card : ℝ) / (k : ℝ)) e := by
+          (fun e' => ((N₀.filter fun i : Fin K =>
+            (K : ℝ) / (α * (k : ℝ)) ≤ (e' i : ℝ)).card : ℝ) / (k : ℝ)) e := by
     ext e
     by_cases hk : ebhCount K α e = 0
-    · have hR0 : ebhReject K α e = ∅ := by simp [ebhReject, hk]
-      rw [hR0, fdp_empty]
-      symm
-      refine Finset.sum_eq_zero fun k hk_mem => ?_
-      have hk_ne : ebhCount K α e ≠ k := by
-        rw [hk]
-        exact (Nat.one_le_iff_ne_zero.mp (Finset.mem_Icc.mp hk_mem).1).symm
-      simp [Set.indicator_of_notMem, hk_ne]
+    · rw [show ebhReject K α e = ∅ by simp [ebhReject, hk], fdp_empty]
+      exact (Finset.sum_eq_zero fun k hk_mem => Set.indicator_of_notMem (by
+        rw [Set.mem_ofPred_eq, hk]
+        exact (Nat.one_le_iff_ne_zero.mp (Finset.mem_Icc.mp hk_mem).1).symm) _).symm
     · have hk_mem : ebhCount K α e ∈ Finset.Icc 1 K :=
         Finset.mem_Icc.mpr ⟨Nat.pos_of_ne_zero hk, ebhCount_le K α e⟩
-      rw [Finset.sum_eq_single (ebhCount K α e) (fun k _ hne => by
-        simp [Set.indicator_of_notMem, Ne.symm hne]) (fun h => absurd hk_mem h)]
-      rw [Set.indicator_of_mem rfl]
+      rw [Finset.sum_eq_single (ebhCount K α e)
+        (fun k _ hne => Set.indicator_of_notMem (Ne.symm hne) _) (fun h => absurd hk_mem h),
+        Set.indicator_of_mem rfl]
       have hcard := ebhReject_card hα e
-      have hR_ne : (ebhReject K α e).Nonempty :=
-        Finset.card_pos.mp (hcard.symm ▸ Nat.pos_of_ne_zero hk)
-      rw [fdp_of_nonempty N₀ hR_ne, hcard]
-      simp [ebhReject, hk]
+      rw [fdp_of_nonempty N₀ (Finset.card_pos.mp (hcard.symm ▸ Nat.pos_of_ne_zero hk)), hcard]
+      congr 3
+      ext i
+      simp [ebhReject, hk, and_comm]
   rw [hfn]
-  refine Finset.measurable_sum (Finset.Icc 1 K) fun k _ => ?_
-  refine Measurable.indicator ?_ (measurableSet_ebhCount_eq K α k)
-  have hsum : (fun e : Fin K → ℝ≥0 =>
-      (((Finset.univ.filter fun i : Fin K =>
-        (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ)) ∩ N₀).card : ℝ)) =
-      fun e => ∑ i ∈ N₀, if (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ) then (1 : ℝ) else 0 := by
-    ext e
-    have hfilt : (Finset.univ.filter fun i : Fin K =>
-        (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ)) ∩ N₀ =
-        N₀.filter fun i : Fin K => (K : ℝ) / (α * (k : ℝ)) ≤ (e i : ℝ) := by
-      ext i; simp [and_comm]
-    rw [hfilt, Finset.card_filter, Nat.cast_sum]
-    exact Finset.sum_congr rfl fun i _ => by split_ifs <;> simp
-  exact (hsum.symm ▸ Finset.measurable_sum N₀ fun i _ => Measurable.ite
-    (measurableSet_le measurable_const
-      (NNReal.continuous_coe.measurable.comp (measurable_pi_apply i)))
-    measurable_const measurable_const).div_const (k : ℝ)
+  refine Finset.measurable_sum (Finset.Icc 1 K) fun k _ => Measurable.indicator ?_
+    (measurableSet_ebhCount_eq K α k)
+  exact ((measurable_from_top.comp
+    (measurable_card_filter_ge N₀ ((K : ℝ) / (α * (k : ℝ))))).div_const (k : ℝ))
 
 /-- **Wang–Ramdas Arbitrary-Dependence FDR Control Theorem (real expectation form)**
-(Wang & Ramdas 2022, JRSS-B, Theorem 2): for ANY joint probability measure `P` (with ZERO
-independence or PRDS assumptions), `K ≥ 1`, `α > 0`, and null set `N₀ : Finset (Fin K)` where
+([WangRamdas2022], locator not verified): for ANY joint measure `P` (with ZERO independence,
+PRDS, or finite-mass assumptions), `K ≥ 1`, `α > 0`, and null set `N₀ : Finset (Fin K)` where
 every null coordinate `i ∈ N₀` has expectation `∫ ω, (E ω i : ℝ) ∂P ≤ 1`,
 `fdr P N₀ (fun ω => ebhReject K α (E ω)) ≤ (N₀.card / K) * α`. -/
 theorem fdr_ebhReject_le_of_integral_le_one {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
-    [IsFiniteMeasure P] {K : ℕ} (hK : 0 < K) {α : ℝ} (hα : 0 < α) (N₀ : Finset (Fin K))
+    {K : ℕ} (hK : 0 < K) {α : ℝ} (hα : 0 < α) (N₀ : Finset (Fin K))
     {E : Ω → Fin K → ℝ≥0} (hEm : ∀ i : Fin K, AEMeasurable (fun ω => E ω i) P)
     (hint : ∀ i ∈ N₀, Integrable (fun ω => (E ω i : ℝ)) P)
     (hmean : ∀ i ∈ N₀, ∫ ω, (E ω i : ℝ) ∂P ≤ 1) :
     fdr P N₀ (fun ω => ebhReject K α (E ω)) ≤ ((N₀.card : ℝ) / (K : ℝ)) * α := by
   have hfdp_m : AEMeasurable (fun ω => fdp N₀ (ebhReject K α (E ω))) P :=
     (measurable_fdp_ebhReject K hα N₀).comp_aemeasurable (aemeasurable_pi_iff.mpr hEm)
-  have hfdp_int : Integrable (fun ω => fdp N₀ (ebhReject K α (E ω))) P :=
-    Integrable.of_mem_Icc 0 1 hfdp_m (ae_of_all _ fun ω => ⟨fdp_nonneg _ _, fdp_le_one _ _⟩)
   have hrhs_int : Integrable (fun ω => (α / (K : ℝ)) * ∑ i ∈ N₀, (E ω i : ℝ)) P :=
     (integrable_finsetSum N₀ hint).const_mul (α / (K : ℝ))
+  have hfdp_int : Integrable (fun ω => fdp N₀ (ebhReject K α (E ω))) P :=
+    hrhs_int.mono' hfdp_m.aestronglyMeasurable (ae_of_all _ fun ω => by
+      rw [Real.norm_of_nonneg (fdp_nonneg _ _)]
+      exact fdp_ebhReject_le hK hα N₀ (E ω))
   calc fdr P N₀ (fun ω => ebhReject K α (E ω))
       ≤ ∫ ω, (α / (K : ℝ)) * ∑ i ∈ N₀, (E ω i : ℝ) ∂P :=
         integral_mono hfdp_int hrhs_int fun ω => fdp_ebhReject_le hK hα N₀ (E ω)
@@ -505,11 +503,11 @@ theorem fdr_ebhReject_le_of_integral_le_one {Ω : Type*} [MeasurableSpace Ω] {P
         rw [Finset.sum_const, nsmul_eq_mul, mul_one]; ring
 
 /-- **Wang–Ramdas Arbitrary-Dependence FDR Control Theorem (`IsEVariable` form)**
-(Wang & Ramdas 2022, JRSS-B, Theorem 2): for ANY joint probability measure `P` (ZERO independence
-or PRDS assumptions), `K ≥ 1`, `α > 0`, and null set `N₀ : Finset (Fin K)` where every null
+([WangRamdas2022], locator not verified): for ANY joint measure `P` (ZERO independence, PRDS, or
+finite-mass assumptions), `K ≥ 1`, `α > 0`, and null set `N₀ : Finset (Fin K)` where every null
 coordinate `i ∈ N₀` is a valid e-variable `IsEVariable {P} (fun ω => (E ω i : ℝ≥0∞))`,
 `fdr P N₀ (fun ω => ebhReject K α (E ω)) ≤ (N₀.card / K) * α`. -/
-theorem fdr_ebhReject_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} [IsFiniteMeasure P]
+theorem fdr_ebhReject_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
     {K : ℕ} (hK : 0 < K) {α : ℝ} (hα : 0 < α) (N₀ : Finset (Fin K))
     {E : Ω → Fin K → ℝ≥0} (hEm : ∀ i : Fin K, AEMeasurable (fun ω => E ω i) P)
     (hE : ∀ i ∈ N₀, IsEVariable {P} (fun ω => (E ω i : ℝ≥0∞))) :
@@ -523,7 +521,7 @@ theorem fdr_ebhReject_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} [IsF
   exact fdr_ebhReject_le_of_integral_le_one hK hα N₀ hEm hint hmean
 
 /-- **Wang–Ramdas FDR control at level `α`:** `fdr P N₀ (fun ω => ebhReject K α (E ω)) ≤ α`. -/
-theorem fdr_ebhReject_le_alpha {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} [IsFiniteMeasure P]
+theorem fdr_ebhReject_le_alpha {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
     {K : ℕ} (hK : 0 < K) {α : ℝ} (hα : 0 < α) (N₀ : Finset (Fin K))
     {E : Ω → Fin K → ℝ≥0} (hEm : ∀ i : Fin K, AEMeasurable (fun ω => E ω i) P)
     (hE : ∀ i ∈ N₀, IsEVariable {P} (fun ω => (E ω i : ℝ≥0∞))) :
@@ -541,47 +539,28 @@ end FDRControl
 
 section TightnessWitnesses
 
-/-- Bernoulli probability mass function on `Bool` assigning mass `α` to `true` and `1 - α` to
-`false`. -/
-@[expose]
-noncomputable def bernoulliBoolPMF (α : ℝ≥0) (hα1 : α ≤ 1) : PMF Bool :=
-  ⟨fun b => if b then (α : ℝ≥0∞) else ENNReal.ofReal (1 - (α : ℝ)), by
-    have hsum : (∑ b : Bool, if b then (α : ℝ≥0∞) else ENNReal.ofReal (1 - (α : ℝ))) = 1 := by
-      rw [Fintype.sum_bool]
-      simp only [↓reduceIte, Bool.false_eq_true]
-      have hαR : (α : ℝ) ≤ 1 := by exact_mod_cast hα1
-      rw [← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_add α.coe_nonneg (sub_nonneg.mpr hαR)]
-      simp
-    exact hsum ▸ hasSum_fintype _⟩
-
-/-- `bernoulliBoolPMF α hα1 true = α`. -/
-@[simp, scoped grind =]
-theorem bernoulliBoolPMF_true (α : ℝ≥0) (hα1 : α ≤ 1) :
-    bernoulliBoolPMF α hα1 true = (α : ℝ≥0∞) := rfl
-
-/-- `bernoulliBoolPMF α hα1 false = ENNReal.ofReal (1 - α)`. -/
-@[simp, scoped grind =]
-theorem bernoulliBoolPMF_false (α : ℝ≥0) (hα1 : α ≤ 1) :
-    bernoulliBoolPMF α hα1 false = ENNReal.ofReal (1 - (α : ℝ)) := rfl
+open scoped unitInterval
 
 /-- **Exact tightness witness 1 (comonotonic / perfect positive dependence):** for every `K ≥ 1`,
-`α ∈ (0, 1]`, and null set `N₀ : Finset (Fin K)`, on `Bool` with `bernoulliBoolPMF α hα1` and
+`α ∈ (0, 1]`, and null set `N₀ : Finset (Fin K)`, on `Bool` with `Cslib.Probability.PMF.coin` and
 `E true i = 1 / α`, `E false i = 0`, every coordinate is a valid e-variable and the e-BH FDR
 attains the Wang–Ramdas upper bound `((N₀.card : ℝ) / K) * α` with exact equality. -/
 theorem ebh_fdr_tight_comonotonic {K : ℕ} (hK : 0 < K) {α : ℝ≥0} (hα0 : 0 < α) (hα1 : α ≤ 1)
     (N₀ : Finset (Fin K)) :
-    let P : Measure Bool := (bernoulliBoolPMF α hα1).toMeasure
+    let αI : I := ⟨(α : ℝ), α.coe_nonneg, NNReal.coe_le_coe.mpr hα1⟩
+    let P : Measure Bool := (Cslib.Probability.PMF.coin αI).toMeasure
     let E : Bool → Fin K → ℝ≥0 := fun b _ => if b then α⁻¹ else 0
     (∀ i : Fin K, IsEVariable {P} (fun b => (E b i : ℝ≥0∞))) ∧
       fdr P N₀ (fun b => ebhReject K (α : ℝ) (E b)) = ((N₀.card : ℝ) / (K : ℝ)) * (α : ℝ) := by
-  intro P E
+  intro αI P E
   have hαR : (0 : ℝ) < (α : ℝ) := NNReal.coe_pos.mpr hα0
   have hEvar (i : Fin K) : IsEVariable {P} (fun b => (E b i : ℝ≥0∞)) := by
     refine ⟨fun _ _ => (measurable_of_countable _).aemeasurable, fun Q hQ => ?_⟩
     obtain rfl : Q = P := Set.mem_singleton_iff.mp hQ
     rw [lintegral_fintype, Fintype.sum_bool]
-    simp only [P, E, ↓reduceIte, Bool.false_eq_true, ENNReal.coe_zero, zero_mul, add_zero,
-      PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), bernoulliBoolPMF_true,
+    simp only [P, E, αI, ↓reduceIte, Bool.false_eq_true, ENNReal.coe_zero, zero_mul, add_zero,
+      PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
+      Cslib.Probability.PMF.coin_apply, ENNReal.ofReal_coe_nnreal,
       ENNReal.coe_inv hα0.ne', ENNReal.inv_mul_cancel (ENNReal.coe_ne_zero.mpr hα0.ne')
         ENNReal.coe_ne_top, le_rfl]
   have hcount_true : ebhCount K (α : ℝ) (E true) = K := by
@@ -605,7 +584,8 @@ theorem ebh_fdr_tight_comonotonic {K : ℕ} (hK : 0 < K) {α : ℝ≥0} (hα0 : 
     simpa [E] using ebhReject_zero_e hK hαR
   refine ⟨hEvar, ?_⟩
   rw [fdr, PMF.integral_eq_sum, Fintype.sum_bool, hrej_true, hrej_false, fdp_univ hK, fdp_empty]
-  simp only [bernoulliBoolPMF_true, ENNReal.coe_toReal, smul_eq_mul, mul_zero, add_zero]
+  simp only [Cslib.Probability.PMF.coin_apply_toReal, αI, ↓reduceIte, smul_eq_mul, mul_zero,
+    add_zero]
   ring
 
 /-- Probability mass function on `Fin (K + 1)` placing mass `α / K` on each `Fin.castSucc j`
@@ -730,7 +710,9 @@ end TightnessWitnesses
 
 private example :
     let hα1 : (1 / 10 : ℝ≥0) ≤ 1 := by rw [← NNReal.coe_le_coe]; norm_num
-    let P : Measure Bool := (bernoulliBoolPMF (1 / 10 : ℝ≥0) hα1).toMeasure
+    let αI : Set.Icc (0 : ℝ) 1 :=
+      ⟨((1 / 10 : ℝ≥0) : ℝ), (1 / 10 : ℝ≥0).coe_nonneg, NNReal.coe_le_coe.mpr hα1⟩
+    let P : Measure Bool := (Cslib.Probability.PMF.coin αI).toMeasure
     let E : Bool → Fin 4 → ℝ≥0 := fun b _ => if b then (1 / 10 : ℝ≥0)⁻¹ else 0
     fdr P Finset.univ (fun b => ebhReject 4 (1 / 10 : ℝ) (E b)) = 1 / 10 := by
   have hα0 : (0 : ℝ≥0) < (1 / 10 : ℝ≥0) := by rw [← NNReal.coe_lt_coe]; norm_num

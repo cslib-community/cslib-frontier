@@ -13,11 +13,11 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Integral
 public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.Independence.InfinitePi
 public import Mathlib.Probability.Martingale.OptionalStopping
-public import Mathlib.Probability.Moments.SubGaussian
-public import Mathlib.Probability.Process.HittingTime
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.Probability.Independence.Integration
+import Mathlib.Probability.Moments.SubGaussian
+import Mathlib.Probability.Process.HittingTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -30,7 +30,7 @@ Formalizes discrete-time measure-theoretic e-processes over Mathlib's `MeasureTh
 the optional stopping theorem for nonnegative supermartingales, general Ville's inequality
 [Ville1939], a reuse bridge to `Cslib.Probability.PMF.seqProcess_ville_le`, and anytime-valid
 confidence sequences with a closed-form sub-Gaussian / Hoeffding normal-mixture witness
-(Robbins 1970; Howard, Ramdas, McAuliffe, & Sekhon 2021; Ramdas, Grünwald, Vovk, & Shafer 2023):
+[Robbins1970], [HowardRamdasMcAuliffeSekhon2021], [RamdasGrunwaldVovkShafer2023]:
 
 1. **E-processes and optional stopping (`IsEProcess`, `stoppedValueLimInf`):**
    - `IsEProcess ℱ H₀ E` requires `E : ℕ → Ω → ℝ≥0∞` to be `Adapted ℱ E` with
@@ -96,6 +96,11 @@ confidence sequences with a closed-form sub-Gaussian / Hoeffding normal-mixture 
 
 * [J. Ville, *Étude critique de la notion de collectif*][Ville1939]
 * [W. Hoeffding, *Probability inequalities for sums of bounded random variables*][Hoeffding1963]
+* [H. Robbins, *Statistical Methods Related to the Law of the Iterated Logarithm*][Robbins1970]
+* [S. R. Howard, A. Ramdas, J. McAuliffe, and J. Sekhon, *Time-uniform, nonparametric,
+  nonasymptotic confidence sequences*][HowardRamdasMcAuliffeSekhon2021]
+* [A. Ramdas, P. Grünwald, V. Vovk, and G. Shafer, *Game-Theoretic Statistics and Safe
+  Anytime-Valid Inference*][RamdasGrunwaldVovkShafer2023]
 -/
 
 public section
@@ -125,36 +130,13 @@ structure IsEProcess (ℱ : Filtration ℕ m) (H₀ : Set (Measure Ω))
 `τ : Ω → WithTop ℕ` is measurable. -/
 theorem measurable_stoppedValue_of_adapted {ℱ : Filtration ℕ m} {E : ℕ → Ω → ℝ≥0∞}
     (hE : Adapted ℱ E) {τ : Ω → WithTop ℕ} (hτ : IsStoppingTime ℱ τ) :
-    Measurable (stoppedValue E τ) := by
-  intro s hs
-  have htop_meas : MeasurableSet {ω : Ω | τ ω = ⊤} := by
-    have heq : {ω : Ω | τ ω = ⊤} = (⋃ n : ℕ, {ω : Ω | τ ω ≤ (n : WithTop ℕ)})ᶜ := by
-      ext ω
-      simp only [mem_ofPred_eq, mem_compl_iff, mem_iUnion, not_exists]
-      cases τ ω with
-      | top => simp
-      | coe k =>
-        simp only [WithTop.coe_ne_top, false_iff, not_forall, not_not]
-        exact ⟨k, le_rfl⟩
-    rw [heq]
-    exact (MeasurableSet.iUnion fun n => ℱ.le n _ (hτ n)).compl
-  have hpre : stoppedValue E τ ⁻¹' s =
-      ({ω : Ω | τ ω = ⊤} ∩ (E (⊤ : WithTop ℕ).untopA ⁻¹' s)) ∪
-        ⋃ n : ℕ, ({ω : Ω | τ ω = (n : WithTop ℕ)} ∩ (E n ⁻¹' s)) := by
-    ext ω
-    simp only [mem_preimage, stoppedValue, mem_union, mem_inter_iff, mem_ofPred_eq, mem_iUnion]
-    cases hω : τ ω with
-    | top => simp
-    | coe k =>
-      have hk : ((k : WithTop ℕ)).untopA = k := rfl
-      simp [hk]
-  rw [hpre]
-  refine (htop_meas.inter ((hE.measurable (i := (⊤ : WithTop ℕ).untopA)) hs)).union
-    (MeasurableSet.iUnion fun n => ?_)
-  exact (ℱ.le n _ (hτ.measurableSet_eq_of_countable n)).inter ((hE.measurable (i := n)) hs)
+    Measurable (stoppedValue E τ) :=
+  (measurable_stoppedValue hE.stronglyAdapted.isStronglyProgressive_of_discrete hτ).mono
+    hτ.measurableSpace_le le_rfl
 
 /-- Stopped value completed at `τ ω = ⊤` by `Filter.liminf (fun n => E n ω) Filter.atTop`, matching
 the limit of truncated stopping times `min (τ ω) N`. -/
+@[expose]
 noncomputable def stoppedValueLimInf (E : ℕ → Ω → ℝ≥0∞) (τ : Ω → WithTop ℕ) (ω : Ω) : ℝ≥0∞ :=
   if τ ω = ⊤ then liminf (fun n => E n ω) atTop else stoppedValue E τ ω
 
@@ -223,17 +205,7 @@ theorem IsEProcess.setLIntegral_stoppedValue_ne_top_le_one {ℱ : Filtration ℕ
     {H₀ : Set (Measure Ω)} {E : ℕ → Ω → ℝ≥0∞} (hE : IsEProcess ℱ H₀ E)
     {P : Measure Ω} (hP : P ∈ H₀) {τ : Ω → WithTop ℕ} (hτ : IsStoppingTime ℱ τ) :
     ∫⁻ ω in {ω | τ ω ≠ ⊤}, stoppedValue E τ ω ∂P ≤ 1 := by
-  have hmeas_set : MeasurableSet {ω : Ω | τ ω ≠ ⊤} := by
-    have heq : {ω : Ω | τ ω ≠ ⊤} = ⋃ n : ℕ, {ω : Ω | τ ω ≤ (n : WithTop ℕ)} := by
-      ext ω
-      simp only [mem_ofPred_eq, mem_iUnion]
-      cases τ ω with
-      | top => simp
-      | coe k =>
-        simp only [ne_eq, WithTop.coe_ne_top, not_false_eq_true, true_iff]
-        exact ⟨k, le_rfl⟩
-    rw [heq]
-    exact MeasurableSet.iUnion fun n => ℱ.le n _ (hτ n)
+  have hmeas_set : MeasurableSet {ω : Ω | τ ω ≠ ⊤} := hτ.measurableSet_eq_top.compl
   calc ∫⁻ ω in {ω | τ ω ≠ ⊤}, stoppedValue E τ ω ∂P
       = ∫⁻ ω, {ω' | τ ω' ≠ ⊤}.indicator (stoppedValue E τ) ω ∂P :=
         (lintegral_indicator hmeas_set _).symm
@@ -407,47 +379,24 @@ theorem isEProcess_finset_prod_of_cond_le {ℱ : Filtration ℕ m} {H₀ : Set (
 
 /-- **Continuous / probability mixtures of e-processes are e-processes:** integrating a jointly
 measurable family `E : Θ → ℕ → Ω → ℝ≥0∞` of e-processes against any sub-probability mixing measure
-`π` (`π univ ≤ 1`, `[SFinite π]`) produces an e-process. -/
+`π` (`π univ ≤ 1`) produces an e-process. -/
 theorem IsEProcess.lintegral_mixture {Θ : Type*} [MeasurableSpace Θ] {π : Measure Θ}
-    [SFinite π] (hπ : π univ ≤ 1) {ℱ : Filtration ℕ m} {H₀ : Set (Measure Ω)}
+    (hπ : π univ ≤ 1) {ℱ : Filtration ℕ m} {H₀ : Set (Measure Ω)}
     (hSFin : ∀ P ∈ H₀, SFinite P)
     {E : Θ → ℕ → Ω → ℝ≥0∞}
-    (hEm : ∀ t, Measurable (Function.uncurry fun θ ω => E θ t ω))
     (hEad : ∀ t, @Measurable (Θ × Ω) ℝ≥0∞ (@Prod.instMeasurableSpace Θ Ω _ (ℱ t)) _
       (Function.uncurry fun θ ω => E θ t ω))
     (hE : ∀ θ, IsEProcess ℱ H₀ (E θ)) :
     IsEProcess ℱ H₀ (fun t ω => ∫⁻ θ, E θ t ω ∂π) where
-  adapted t := @Measurable.lintegral_prod_left' Θ Ω _ (ℱ t) π _ _ (hEad t)
+  adapted t := by
+    have : IsFiniteMeasure π := ⟨hπ.trans_lt ENNReal.one_lt_top⟩
+    exact @Measurable.lintegral_prod_left' Θ Ω _ (ℱ t) π _ _ (hEad t)
   lintegral_stoppedValue_le_one P hP τ hτ hbdd := by
+    have : IsFiniteMeasure π := ⟨hπ.trans_lt ENNReal.one_lt_top⟩
     have : SFinite P := hSFin P hP
+    have hEm (t : ℕ) : Measurable (Function.uncurry fun θ ω => E θ t ω) :=
+      (hEad t).mono (sup_le_sup le_rfl (MeasurableSpace.comap_mono (ℱ.le t))) le_rfl
     have hjoint : Measurable (Function.uncurry fun θ ω => stoppedValue (E θ) τ ω) := by
-      have hmeas_untop : Measurable (fun ω => (τ ω).untopA) := by
-        intro s _
-        have htop_m : MeasurableSet {ω : Ω | τ ω = ⊤} := by
-          have heq : {ω : Ω | τ ω = ⊤} = (⋃ n : ℕ, {ω : Ω | τ ω ≤ (n : WithTop ℕ)})ᶜ := by
-            ext ω
-            simp only [mem_ofPred_eq, mem_compl_iff, mem_iUnion, not_exists]
-            cases τ ω with
-            | top => simp
-            | coe k =>
-              simp only [WithTop.coe_ne_top, false_iff, not_forall, not_not]
-              exact ⟨k, le_rfl⟩
-          rw [heq]
-          exact (MeasurableSet.iUnion fun n => ℱ.le n _ (hτ n)).compl
-        have heq : (fun ω => (τ ω).untopA) ⁻¹' s =
-            ({ω : Ω | τ ω = ⊤} ∩ {ω : Ω | (⊤ : WithTop ℕ).untopA ∈ s}) ∪
-              ⋃ n ∈ s, {ω : Ω | τ ω = (n : WithTop ℕ)} := by
-          ext ω
-          simp only [mem_preimage, mem_union, mem_inter_iff, mem_ofPred_eq, mem_iUnion]
-          cases hω : τ ω with
-          | top => simp
-          | coe k =>
-            have hk : ((k : WithTop ℕ)).untopA = k := rfl
-            simp [hk]
-        rw [heq]
-        refine (htop_m.inter (MeasurableSet.const _)).union ?_
-        exact MeasurableSet.biUnion (Set.to_countable s) fun n _ =>
-          ℱ.le n _ (hτ.measurableSet_eq_of_countable n)
       intro u hu
       have heq : (Function.uncurry fun θ ω => stoppedValue (E θ) τ ω) ⁻¹' u =
           ⋃ n : ℕ, ((Prod.snd ⁻¹' {ω : Ω | (τ ω).untopA = n}) ∩
@@ -456,7 +405,8 @@ theorem IsEProcess.lintegral_mixture {Θ : Type*} [MeasurableSpace Θ] {π : Mea
         simp [stoppedValue]
       rw [heq]
       exact MeasurableSet.iUnion fun n =>
-        ((hmeas_untop (measurableSet_singleton n)).preimage measurable_snd).inter ((hEm n) hu)
+        ((hτ.measurable'.untopA (measurableSet_singleton n)).preimage measurable_snd).inter
+          ((hEm n) hu)
     have hsw : ∫⁻ ω, stoppedValue (fun t ω' => ∫⁻ θ, E θ t ω' ∂π) τ ω ∂P =
         ∫⁻ θ, ∫⁻ ω, stoppedValue (E θ) τ ω ∂P ∂π := by
       change ∫⁻ ω, ∫⁻ θ, stoppedValue (E θ) τ ω ∂π ∂P = _
@@ -522,7 +472,7 @@ theorem IsEProcess.measure_exists_ge_inv_le {ℱ : Filtration ℕ m} {H₀ : Set
     _ ≤ ENNReal.ofReal α * 1 := mul_le_mul_right hm _
     _ = ENNReal.ofReal α := mul_one _
 
-/-- Real-valued Ville's inequality for finite null measures `P ∈ H₀` and `α > 0`. -/
+/-- Real-valued Ville's inequality [Ville1939] for null measures `P ∈ H₀` and `α > 0`. -/
 theorem IsEProcess.measureReal_exists_ge_inv_le {ℱ : Filtration ℕ m} {H₀ : Set (Measure Ω)}
     {E : ℕ → Ω → ℝ≥0∞} (hE : IsEProcess ℱ H₀ E) {P : Measure Ω} (hP : P ∈ H₀)
     {α : ℝ} (hα : 0 < α) :
@@ -599,6 +549,7 @@ def IsConfidenceSequence (H : Θ → Set (Measure Ω)) (α : ℝ) (C : ℕ → �
 
 /-- Canonical confidence sequence obtained by inverting a parameter-indexed family of e-processes
 `E : Θ → ℕ → Ω → ℝ≥0∞` at level `α`: `C t ω = {θ | E θ t ω < (ENNReal.ofReal α)⁻¹}`. -/
+@[expose]
 def eProcessConfidenceSeq (E : Θ → ℕ → Ω → ℝ≥0∞) (α : ℝ) (t : ℕ) (ω : Ω) : Set Θ :=
   {θ | E θ t ω < (ENNReal.ofReal α)⁻¹}
 
@@ -653,14 +604,16 @@ section SubGaussianMixture
 
 /-- Exponential sub-Gaussian test process for a real observation sequence `X : ℕ → Ω → ℝ`,
 candidate mean `μ`, sub-Gaussian scale `σ`, and Laplace parameter `l : ℝ`. -/
+@[expose]
 noncomputable def subGaussianExpProcess {Ω : Type*} (X : ℕ → Ω → ℝ) (μ σ l : ℝ)
     (t : ℕ) (ω : Ω) : ℝ≥0∞ :=
   ENNReal.ofReal (Real.exp (l * (∑ k ∈ Finset.range t, (X k ω - μ)) -
     l ^ 2 * σ ^ 2 * (t : ℝ) / 2))
 
-/-- Closed-form **normal-mixture e-process** (Robbins 1970; Howard, Ramdas, McAuliffe, & Sekhon
-2021) obtained by integrating `subGaussianExpProcess X μ σ l` against `l ~ gaussianReal 0 v₀`:
+/-- Closed-form **normal-mixture e-process** [Robbins1970], [HowardRamdasMcAuliffeSekhon2021]
+obtained by integrating `subGaussianExpProcess X μ σ l` against `l ~ gaussianReal 0 v₀`:
 `(1 + v₀ σ² t)^(-1/2) * exp (v₀ (∑_{k < t} (X_k - μ))² / (2 (1 + v₀ σ² t)))`. -/
+@[expose]
 noncomputable def normalMixtureEProcess {Ω : Type*} (X : ℕ → Ω → ℝ) (μ σ : ℝ) (v₀ : ℝ≥0)
     (t : ℕ) (ω : Ω) : ℝ≥0∞ :=
   ENNReal.ofReal ((Real.sqrt (1 + (v₀ : ℝ) * σ ^ 2 * (t : ℝ)))⁻¹ *
@@ -669,6 +622,7 @@ noncomputable def normalMixtureEProcess {Ω : Type*} (X : ℕ → Ω → ℝ) (�
 
 /-- Anytime-valid sum-deviation radius of the normal-mixture sub-Gaussian confidence sequence:
 `√(((1 + v₀ σ² t) / v₀) * log ((1 + v₀ σ² t) / α²))`. -/
+@[expose]
 noncomputable def normalMixtureRadius (σ : ℝ) (v₀ : ℝ≥0) (α : ℝ) (t : ℕ) : ℝ :=
   Real.sqrt (((1 + (v₀ : ℝ) * σ ^ 2 * (t : ℝ)) / (v₀ : ℝ)) *
     Real.log ((1 + (v₀ : ℝ) * σ ^ 2 * (t : ℝ)) / α ^ 2))
@@ -780,7 +734,6 @@ theorem isEProcess_subGaussianExpProcess {Ω : Type*} {m : MeasurableSpace Ω}
 for every prior variance `v₀ > 0`. -/
 theorem isEProcess_normalMixture {Ω : Type*} {m : MeasurableSpace Ω}
     {ℱ : Filtration ℕ m} {H₀ : Set (Measure Ω)} (hH : ∀ P ∈ H₀, P univ ≤ 1)
-    (hSFin : ∀ P ∈ H₀, SFinite P)
     {X : ℕ → Ω → ℝ} (hXm : ∀ k, Measurable[ℱ (k + 1)] (X k)) (μ σ : ℝ) {v₀ : ℝ≥0} (hv₀ : 0 < v₀)
     (hsubg : ∀ l : ℝ, ∀ P ∈ H₀, ∀ k s, MeasurableSet[ℱ k] s →
       ∫⁻ ω in s, ENNReal.ofReal (Real.exp (l * (X k ω - μ))) ∂P ≤
@@ -799,9 +752,10 @@ theorem isEProcess_normalMixture {Ω : Type*} {m : MeasurableSpace Ω}
     have h2 : Measurable (fun p : ℝ × Ω => p.1 ^ 2 * σ ^ 2 * (t : ℝ) / 2) :=
       (((measurable_fst.pow_const 2).mul measurable_const).mul measurable_const).div_const 2
     exact (h1.sub h2).exp.ennreal_ofReal
-  have hEm (t : ℕ) : Measurable (Function.uncurry fun l ω => subGaussianExpProcess X μ σ l t ω) :=
-    (hEad t).mono (sup_le_sup le_rfl (MeasurableSpace.comap_mono (ℱ.le t))) le_rfl
-  have hmix := IsEProcess.lintegral_mixture (π := gaussianReal 0 v₀) (by simp) hSFin hEm hEad
+  have hSFin : ∀ P ∈ H₀, SFinite P := fun P hP => by
+    have : IsFiniteMeasure P := ⟨(hH P hP).trans_lt ENNReal.one_lt_top⟩
+    infer_instance
+  have hmix := IsEProcess.lintegral_mixture (π := gaussianReal 0 v₀) (by simp) hSFin hEad
     fun l => isEProcess_subGaussianExpProcess hH hXm μ σ l (hsubg l)
   have heq : (fun t ω => ∫⁻ l, subGaussianExpProcess X μ σ l t ω ∂gaussianReal 0 v₀) =
       normalMixtureEProcess X μ σ v₀ := by
@@ -811,25 +765,17 @@ theorem isEProcess_normalMixture {Ω : Type*} {m : MeasurableSpace Ω}
     simpa only [subGaussianExpProcess, normalMixtureEProcess, mul_assoc] using h1
   exact heq ▸ hmix
 
-/-- Exact inversion of the normal-mixture e-process: for `0 < α ≤ 1` and `0 < v₀`,
+/-- Exact inversion of the normal-mixture e-process: for `0 < α` and `0 < v₀`,
 `μ ∈ eProcessConfidenceSeq (fun μ => normalMixtureEProcess X μ σ v₀) α t ω` holds if and only if
 `|∑_{k < t} (X k ω - μ)| < normalMixtureRadius σ v₀ α t`. -/
 theorem mem_eProcessConfidenceSeq_normalMixture_iff {Ω : Type*} (X : ℕ → Ω → ℝ) (σ : ℝ)
-    {v₀ : ℝ≥0} (hv₀ : 0 < v₀) {α : ℝ} (hα0 : 0 < α) (hα1 : α ≤ 1) (t : ℕ) (ω : Ω) (μ : ℝ) :
+    {v₀ : ℝ≥0} (hv₀ : 0 < v₀) {α : ℝ} (hα0 : 0 < α) (t : ℕ) (ω : Ω) (μ : ℝ) :
     μ ∈ eProcessConfidenceSeq (fun μ' => normalMixtureEProcess X μ' σ v₀) α t ω ↔
       |∑ k ∈ Finset.range t, (X k ω - μ)| < normalMixtureRadius σ v₀ α t := by
   set S : ℝ := ∑ k ∈ Finset.range t, (X k ω - μ)
   set D : ℝ := 1 + (v₀ : ℝ) * σ ^ 2 * (t : ℝ)
   have hv_pos : (0 : ℝ) < (v₀ : ℝ) := NNReal.coe_pos.mpr hv₀
-  have hD_ge1 : 1 ≤ D := by
-    dsimp only [D]
-    linarith [show 0 ≤ (v₀ : ℝ) * σ ^ 2 * (t : ℝ) by positivity]
-  have hD_pos : 0 < D := by linarith
-  have hlog_nn : 0 ≤ Real.log (D / α ^ 2) := by
-    refine Real.log_nonneg ?_
-    rw [one_le_div (sq_pos_of_pos hα0)]
-    nlinarith
-  have hrad_nn : 0 ≤ D / (v₀ : ℝ) * Real.log (D / α ^ 2) := by positivity
+  have hD_pos : 0 < D := by positivity
   rw [mem_eProcessConfidenceSeq, normalMixtureEProcess, ← ENNReal.ofReal_inv_of_pos hα0,
     ENNReal.ofReal_lt_ofReal_iff (inv_pos.mpr hα0), normalMixtureRadius]
   have hstep1 :
@@ -858,6 +804,7 @@ theorem mem_eProcessConfidenceSeq_normalMixture_iff {Ω : Type*} (X : ℕ → Ω
 
 /-- Canonical coordinate prefix filtration on the infinite stream space `ℕ → α`:
 `prefixFiltration α t = ⨆ k < t, comap (· k)`. -/
+@[expose]
 def prefixFiltration (α : Type*) [MeasurableSpace α] :
     Filtration ℕ (inferInstance : MeasurableSpace (ℕ → α)) where
   seq t := ⨆ k : {k : ℕ // k < t}, MeasurableSpace.comap (fun ω : ℕ → α => ω k.val) inferInstance
@@ -885,14 +832,13 @@ theorem indep_prefixFiltration_eval_infinitePi {α : Type*} [MeasurableSpace α]
   simpa only [prefixFiltration, iSup_singleton, iSup_subtype, Set.mem_ofPred_eq] using hsub
 
 /-- **Concrete anytime-valid Hoeffding confidence sequence on `Measure.infinitePi`**
-[Hoeffding1963] (Robbins 1970; Howard, Ramdas, McAuliffe, & Sekhon 2021): for any probability
-measure `D` on `ℝ` supported on `[0, 1]` (`∀ᵐ x ∂D, x ∈ Icc 0 1`), prior variance `v₀ > 0`, and
-level `α ∈ (0, 1]`, under `P = Measure.infinitePi (fun _ : ℕ => D)` the empirical averages satisfy
+[Hoeffding1963], [Robbins1970], [HowardRamdasMcAuliffeSekhon2021]: for any probability measure `D`
+on `ℝ` supported on `[0, 1]` (`∀ᵐ x ∂D, x ∈ Icc 0 1`), prior variance `v₀ > 0`, and level `α > 0`,
+under `P = Measure.infinitePi (fun _ : ℕ => D)` the cumulative deviations satisfy
 `|∑_{k < t} (ω k - ∫ x, x ∂D)| < normalMixtureRadius (1 / 2) v₀ α t` simultaneously for all
 `t : ℕ` with probability at least `1 - α`. -/
 theorem hoeffding_confidenceSequence_infinitePi {D : Measure ℝ} [IsProbabilityMeasure D]
-    (hD01 : ∀ᵐ x ∂D, x ∈ Icc (0 : ℝ) 1) {v₀ : ℝ≥0} (hv₀ : 0 < v₀) {α : ℝ}
-    (hα0 : 0 < α) (hα1 : α ≤ 1) :
+    (hD01 : ∀ᵐ x ∂D, x ∈ Icc (0 : ℝ) 1) {v₀ : ℝ≥0} (hv₀ : 0 < v₀) {α : ℝ} (hα0 : 0 < α) :
     1 - α ≤ (Measure.infinitePi fun _ : ℕ => D).real
       {ω : ℕ → ℝ | ∀ t : ℕ,
         |∑ k ∈ Finset.range t, (ω k - ∫ x, x ∂D)| < normalMixtureRadius (1 / 2) v₀ α t} := by
@@ -936,14 +882,13 @@ theorem hoeffding_confidenceSequence_infinitePi {D : Measure ℝ} [IsProbability
       (normalMixtureEProcess (fun k ω => ω k) μ' (1 / 2) v₀) := by
     intro μ'
     refine isEProcess_normalMixture (fun Q hQ => by rw [hQ.1]; simp)
-      (fun Q hQ => by rw [hQ.1]; infer_instance)
       (measurable_eval_prefixFiltration ℝ) μ' (1 / 2) hv₀ fun l Q hQ k s hs => ?_
     rcases hQ with ⟨rfl, rfl⟩
     exact hcond l k s hs
   have hcov := measureReal_forall_mem_eProcessConfidenceSeq_ge hE hα0 (θ := μ) (P := P) ⟨rfl, rfl⟩
   refine hcov.trans_eq (congrArg P.real ?_)
   ext ω
-  simp only [mem_ofPred_eq, mem_eProcessConfidenceSeq_normalMixture_iff _ _ hv₀ hα0 hα1]
+  simp only [mem_ofPred_eq, mem_eProcessConfidenceSeq_normalMixture_iff _ _ hv₀ hα0]
 
 end SubGaussianMixture
 
@@ -954,7 +899,7 @@ private example {D : Measure ℝ} [IsProbabilityMeasure D] (hD : ∀ᵐ x ∂D, 
       {ω : ℕ → ℝ | ∀ t : ℕ,
         |∑ k ∈ Finset.range t, (ω k - ∫ x, x ∂D)| < normalMixtureRadius (1 / 2) 1 (1 / 20) t} := by
   have h := hoeffding_confidenceSequence_infinitePi hD (v₀ := 1) one_pos (α := 1 / 20)
-    (by norm_num) (by norm_num)
+    (by norm_num)
   linarith
 
 end Cslib.Probability.AnytimeValid

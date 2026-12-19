@@ -10,22 +10,21 @@ module
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Measure.Decomposition.RadonNikodym
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
-public import Mathlib.MeasureTheory.Integral.Layercake
+public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Probability.Independence.Basic
 public import Mathlib.Probability.Process.Filtration
+import Mathlib.Analysis.SpecialFunctions.Integrability.Basic
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 import Mathlib.Probability.Independence.Integration
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # E-variables, p-to-e calibrators, and e-value merging
 
 Formalizes the foundational theory of e-variables, p-to-e calibration, admissibility, and e-value
-merging (Vovk & Wang 2021; Ramdas, Grünwald, Vovk, & Shafer 2023):
+merging [VovkWang2021], [RamdasGrunwaldVovkShafer2023]:
 
 1. **E-variables and p-variables (`IsEVariable`, `IsRealEVariable`, `IsPVariable`):**
    - An extended nonnegative random variable `E : Ω → ℝ≥0∞` is an **e-variable** for a composite
@@ -46,8 +45,8 @@ merging (Vovk & Wang 2021; Ramdas, Grünwald, Vovk, & Shafer 2023):
    - The **Vovk–Wang power calibrators** `vovkWangCalibrator κ p = κ * p ^ (κ - 1)` for
      `κ ∈ (0, 1)` are valid calibrators (`isCalibrator_vovkWang`) and are **admissible**
      (`isAdmissibleCalibrator_vovkWang`), proved via the general characterization of admissible
-     calibrators (Vovk & Wang 2021, Proposition 2.1: left-continuous on `(0, 1]`, `f 0 = ⊤`, and
-     `∫⁻ u in Set.Ioc 0 1, f u = 1`, `IsCalibrator.admissible_of_leftContinuous`).
+     calibrators ([VovkWang2021], locator not verified: left-continuous on `(0, 1]`, `f 0 = ⊤`,
+     and `∫⁻ u in Set.Ioc 0 1, f u = 1`, `IsCalibrator.admissible_of_leftContinuous`).
    - Calibrators are closed under finite and countable convex mixtures (`IsCalibrator.finset_sum`,
      `IsCalibrator.tsum`).
 3. **E-value merging:**
@@ -87,6 +86,12 @@ merging (Vovk & Wang 2021; Ramdas, Grünwald, Vovk, & Shafer 2023):
   `Cslib.Probability.AnytimeValid.IsEVariable.mul_of_indepFun`,
   `Cslib.Probability.AnytimeValid.isEVariable_finset_prod_of_cond_le`,
   `Cslib.Probability.AnytimeValid.isEVariable_rnDeriv`: e-value merging and likelihood ratios.
+
+## References
+
+* [V. Vovk and R. Wang, *E-values: Calibration, combination and applications*][VovkWang2021]
+* [A. Ramdas, P. Grünwald, V. Vovk, and G. Shafer, *Game-Theoretic Statistics and Safe
+  Anytime-Valid Inference*][RamdasGrunwaldVovkShafer2023]
 -/
 
 public section
@@ -308,8 +313,9 @@ theorem eToP_of_one_le {E : Ω → ℝ≥0∞} {ω : Ω} (h : 1 ≤ E ω) : eToP
     exact ENNReal.inv_le_inv.mpr h
   simp [eToP, min_eq_right h1]
 
-/-- **e-to-p validity (Vovk & Wang 2021):** for any family `H₀` of sub-probability measures and any
-e-variable `E` for `H₀`, `eToP E = min(1, 1 / E)` is a valid p-variable for `H₀`. -/
+/-- **e-to-p validity** ([VovkWang2021], locator not verified): for any family `H₀` of
+sub-probability measures and any e-variable `E` for `H₀`, `eToP E = min(1, 1 / E)` is a valid
+p-variable for `H₀`. -/
 theorem IsEVariable.eToP_isPVariable {H₀ : Set (Measure Ω)} {E : Ω → ℝ≥0∞}
     (hH : ∀ P ∈ H₀, P univ ≤ 1) (hE : IsEVariable H₀ E) : IsPVariable H₀ (eToP E) where
   aemeasurable P hP := (aemeasurable_const.min (hE.aemeasurable P hP).inv).ennreal_toReal
@@ -360,62 +366,50 @@ end EVariables
 
 section Calibrators
 
-/-- A **p-to-e calibrator** (Vovk & Wang 2021, Section 2) is a measurable antitone function
-`f : ℝ → ℝ≥0∞` vanishing on `(1, ∞)` with `∫⁻ u in Set.Ioc 0 1, f u ∂volume ≤ 1`. -/
+/-- A **p-to-e calibrator** ([VovkWang2021], locator not verified) is an antitone function
+`f : ℝ → ℝ≥0∞` vanishing on `(1, ∞)` with `∫⁻ u in Set.Ioc 0 1, f u ∂volume ≤ 1`.
+Measurability follows automatically from antitonicity (`IsCalibrator.measurable`). -/
 structure IsCalibrator (f : ℝ → ℝ≥0∞) : Prop where
-  measurable : Measurable f
   antitone : Antitone f
   eq_zero_of_one_lt : ∀ u : ℝ, 1 < u → f u = 0
   lintegral_Ioc_le_one : ∫⁻ u in Ioc (0 : ℝ) 1, f u ∂volume ≤ 1
 
-/-- A calibrator `f` is **admissible** (Vovk & Wang 2021, Section 2) if no calibrator `g`
+/-- Every calibrator is Borel measurable (derived from `Antitone.measurable`). -/
+theorem IsCalibrator.measurable {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f) : Measurable f :=
+  hf.antitone.measurable
+
+/-- A calibrator `f` is **admissible** ([VovkWang2021], locator not verified) if no calibrator `g`
 strictly dominates `f` on `[0, 1]`. -/
 def IsAdmissibleCalibrator (f : ℝ → ℝ≥0∞) : Prop :=
   IsCalibrator f ∧ ∀ g : ℝ → ℝ≥0∞, IsCalibrator g → (∀ u ∈ Icc (0 : ℝ) 1, f u ≤ g u) →
     ∀ u ∈ Icc (0 : ℝ) 1, g u = f u
 
-/-- For any calibrator `f` and threshold `t > 0`, there exists `u ∈ [0, 1]` bounding the
-`t`-superlevel set of `f` from above while its Lebesgue mass inside `(0, 1]` is at least `u`. -/
-theorem IsCalibrator.exists_superlevel_bound {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f)
+private theorem exists_superlevel_bound {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f)
     {t : ℝ} (ht : 0 < t) :
-    ∃ u : ℝ, 0 ≤ u ∧ u ≤ 1 ∧
-      (∀ x : ℝ, ENNReal.ofReal t ≤ f x → x ≤ u) ∧
+    ∃ u : ℝ, 0 ≤ u ∧ (∀ x : ℝ, ENNReal.ofReal t ≤ f x → x ≤ u) ∧
       ENNReal.ofReal u ≤ volume (Ioc (0 : ℝ) 1 ∩ {x : ℝ | ENNReal.ofReal t ≤ f x}) := by
   set S : Set ℝ := Ioc (0 : ℝ) 1 ∩ {x : ℝ | ENNReal.ofReal t ≤ f x}
+  have hle1 {x : ℝ} (hx : ENNReal.ofReal t ≤ f x) : x ≤ 1 := by
+    by_contra! h1
+    exact (ENNReal.ofReal_pos.mpr ht).not_ge (hf.eq_zero_of_one_lt x h1 ▸ hx)
   by_cases hne : S.Nonempty
   · set u : ℝ := sSup S
     have hbdd : BddAbove S := ⟨1, fun _ hx => hx.1.2⟩
-    have hu_pos : 0 < u := by
-      obtain ⟨x₀, hx₀⟩ := hne
-      exact hx₀.1.1.trans_le (le_csSup hbdd hx₀)
+    have hu_pos : 0 < u := let ⟨x₀, hx₀⟩ := hne; hx₀.1.1.trans_le (le_csSup hbdd hx₀)
     have hu_le1 : u ≤ 1 := csSup_le hne fun _ hx => hx.1.2
-    have hle_u : ∀ x : ℝ, ENNReal.ofReal t ≤ f x → x ≤ u := by
-      intro x hx
-      by_cases hx0 : x ≤ 0
+    refine ⟨u, hu_pos.le, fun x hx => ?_, ?_⟩
+    · by_cases hx0 : x ≤ 0
       · exact hx0.trans hu_pos.le
-      · have hx_le1 : x ≤ 1 := by
-          by_contra! h1
-          have h0 : f x = 0 := hf.eq_zero_of_one_lt x h1
-          exact (ENNReal.ofReal_pos.mpr ht).not_ge (h0 ▸ hx)
-        exact le_csSup hbdd ⟨⟨not_le.mp hx0, hx_le1⟩, hx⟩
-    have hsub : Ioo (0 : ℝ) u ⊆ S := by
-      intro y ⟨hy0, hyu⟩
-      obtain ⟨z, hzS, hyz⟩ := exists_lt_of_lt_csSup hne hyu
-      exact ⟨⟨hy0, hyu.le.trans hu_le1⟩, hzS.2.trans (hf.antitone hyz.le)⟩
-    have hvol : ENNReal.ofReal u ≤ volume S := by
-      calc ENNReal.ofReal u = volume (Ioo (0 : ℝ) u) := by rw [Real.volume_Ioo, sub_zero]
-        _ ≤ volume S := measure_mono hsub
-    exact ⟨u, hu_pos.le, hu_le1, hle_u, hvol⟩
-  · refine ⟨0, le_rfl, zero_le_one, ?_, by simp⟩
-    intro x hx
+      · exact le_csSup hbdd ⟨⟨not_le.mp hx0, hle1 hx⟩, hx⟩
+    · calc ENNReal.ofReal u = volume (Ioo (0 : ℝ) u) := by rw [Real.volume_Ioo, sub_zero]
+        _ ≤ volume S := measure_mono fun y ⟨hy0, hyu⟩ =>
+            let ⟨z, hzS, hyz⟩ := exists_lt_of_lt_csSup hne hyu
+            ⟨⟨hy0, hyu.le.trans hu_le1⟩, hzS.2.trans (hf.antitone hyz.le)⟩
+  · refine ⟨0, le_rfl, fun x hx => ?_, by simp⟩
     by_contra! hx0
-    have hx_le1 : x ≤ 1 := by
-      by_contra! h1
-      have h0 : f x = 0 := hf.eq_zero_of_one_lt x h1
-      exact (ENNReal.ofReal_pos.mpr ht).not_ge (h0 ▸ hx)
-    exact hne ⟨x, ⟨hx0, hx_le1⟩, hx⟩
+    exact hne ⟨x, ⟨hx0, hle1 hx⟩, hx⟩
 
-/-- **General p-to-e calibration theorem (Vovk & Wang 2021, Proposition 2.1):** every calibrator
+/-- **General p-to-e calibration theorem** ([VovkWang2021], locator not verified): every calibrator
 `f` maps every valid p-variable `p` for `H₀` to a valid e-variable `f ∘ p` for `H₀`. -/
 theorem IsCalibrator.comp_isPVariable {Ω : Type*} [MeasurableSpace Ω] {H₀ : Set (Measure Ω)}
     {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f) {p : Ω → ℝ} (hp : IsPVariable H₀ p) :
@@ -429,7 +423,7 @@ theorem IsCalibrator.comp_isPVariable {Ω : Type*} [MeasurableSpace Ω] {H₀ : 
             (volume.restrict (Ioc (0 : ℝ) 1)) {x | ENNReal.ofReal t ≤ f x} ∂volume := by
           refine lintegral_mono_ae ((ae_restrict_iff' measurableSet_Ioi).mpr ?_)
           refine ae_of_all _ fun t ht => ?_
-          obtain ⟨u, hu0, _, hle_u, hvol⟩ := hf.exists_superlevel_bound ht
+          obtain ⟨u, hu0, hle_u, hvol⟩ := exists_superlevel_bound hf ht
           have hsub : {ω | ENNReal.ofReal t ≤ f (p ω)} ⊆ {ω | p ω ≤ u} := fun ω hω =>
             hle_u (p ω) hω
           have hmeas_t : MeasurableSet {x : ℝ | ENNReal.ofReal t ≤ f x} :=
@@ -445,7 +439,7 @@ theorem IsCalibrator.comp_isPVariable {Ω : Type*} [MeasurableSpace Ω] {H₀ : 
             hf.measurable.aemeasurable).symm
       _ ≤ 1 := hf.lintegral_Ioc_le_one
 
-/-- **Sufficient condition for Vovk–Wang admissibility (Vovk & Wang 2021, Proposition 2.1):**
+/-- **Sufficient condition for Vovk–Wang admissibility** ([VovkWang2021], locator not verified):
 a calibrator `f` that satisfies `f 0 = ⊤`, `∫⁻ u in Ioc 0 1, f u = 1`, and left-continuity on
 `(0, 1]` is admissible. -/
 theorem IsCalibrator.admissible_of_leftContinuous {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f)
@@ -466,7 +460,6 @@ theorem IsCalibrator.admissible_of_leftContinuous {f : ℝ → ℝ≥0∞} (hf :
     have ha_lt : a < x := max_lt (half_lt_self hx_pos) (by linarith)
     have hba : b < a := lt_of_lt_of_le (by linarith) (le_max_right _ _)
     have hfa_lt : f a < g x := hb ⟨hba, ha_lt⟩
-    have hfa_ne_top : f a ≠ ⊤ := ne_top_of_lt hfa_lt
     set c : ℝ≥0∞ := min 1 (g x - f a)
     have hc_pos : 0 < c := lt_min zero_lt_one (tsub_pos_of_lt hfa_lt)
     have hadd_le : ∀ u ∈ Ioc (0 : ℝ) 1,
@@ -481,8 +474,6 @@ theorem IsCalibrator.admissible_of_leftContinuous {f : ℝ → ℝ≥0∞} (hf :
           _ ≤ g u := hgu
       · rw [Set.indicator_of_notMem hu_ax, add_zero]
         exact hfg u ⟨hu.1.le, hu.2⟩
-    have hmeas_ind : Measurable ((Ioc a x).indicator (fun _ => c)) :=
-      measurable_const.indicator measurableSet_Ioc
     have hint_g : (1 : ℝ≥0∞) + c * ENNReal.ofReal (x - a) ≤
         ∫⁻ u in Ioc (0 : ℝ) 1, g u ∂volume := by
       calc (1 : ℝ≥0∞) + c * ENNReal.ofReal (x - a)
@@ -507,7 +498,6 @@ theorem IsCalibrator.admissible_of_leftContinuous {f : ℝ → ℝ≥0∞} (hf :
 theorem IsCalibrator.finset_sum {ι : Type*} (s : Finset ι) {w : ι → ℝ≥0∞}
     (hw : ∑ i ∈ s, w i ≤ 1) {f : ι → ℝ → ℝ≥0∞} (hf : ∀ i ∈ s, IsCalibrator (f i)) :
     IsCalibrator (fun u => ∑ i ∈ s, w i * f i u) where
-  measurable := Finset.measurable_sum s fun i hi => measurable_const.mul (hf i hi).measurable
   antitone _ _ hab := Finset.sum_le_sum fun i hi => mul_le_mul_right ((hf i hi).antitone hab) _
   eq_zero_of_one_lt u hu := Finset.sum_eq_zero fun i hi => by
     rw [(hf i hi).eq_zero_of_one_lt u hu, mul_zero]
@@ -525,11 +515,6 @@ theorem IsCalibrator.finset_sum {ι : Type*} (s : Finset ι) {w : ι → ℝ≥0
 theorem IsCalibrator.tsum {ι : Type*} [Countable ι] {w : ι → ℝ≥0∞}
     (hw : ∑' i, w i ≤ 1) {f : ι → ℝ → ℝ≥0∞} (hf : ∀ i, IsCalibrator (f i)) :
     IsCalibrator (fun u => ∑' i, w i * f i u) where
-  measurable := by
-    classical
-    simp_rw [tsum_eq_iSup_sum]
-    exact Measurable.iSup fun s => Finset.measurable_sum s fun i _ =>
-      (hf i).measurable.const_mul (w i)
   antitone _ _ hab := tsum_le_tsum fun i => mul_le_mul_right ((hf i).antitone hab) _
   eq_zero_of_one_lt u hu := tsum_eq_zero_iff.mpr fun i => by
     rw [(hf i).eq_zero_of_one_lt u hu, mul_zero]
@@ -573,96 +558,26 @@ theorem vovkWangCalibrator_of_mem_Ioc {κ p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1)
 theorem vovkWangCalibrator_one (κ : ℝ) : vovkWangCalibrator κ 1 = ENNReal.ofReal κ := by
   simp [vovkWangCalibrator]
 
-/-- Truncated Lebesgue integral of `vovkWangCalibrator κ` on `(a, 1]` (`0 < a ≤ 1`, `κ > 0`):
-`∫⁻ u in Ioc a 1, vovkWangCalibrator κ u du = ENNReal.ofReal (1 - a ^ κ)`. -/
-theorem lintegral_vovkWangCalibrator_Ioc_sub {κ a : ℝ} (hκ0 : 0 < κ) (ha0 : 0 < a) (ha1 : a ≤ 1) :
-    ∫⁻ u in Ioc a 1, vovkWangCalibrator κ u ∂volume = ENNReal.ofReal (1 - a ^ κ) := by
-  have heq : ∫⁻ u in Ioc a 1, vovkWangCalibrator κ u ∂volume =
-      ∫⁻ u in Ioc a 1, ENNReal.ofReal (κ * u ^ (κ - 1)) ∂volume :=
-    setLIntegral_congr_fun measurableSet_Ioc fun u hu =>
-      vovkWangCalibrator_of_mem_Ioc (ha0.trans hu.1) hu.2
-  rw [heq]
-  have hcont : ContinuousOn (fun u : ℝ => κ * u ^ (κ - 1)) (uIcc a 1) := by
-    refine continuousOn_const.mul (ContinuousOn.rpow_const continuousOn_id fun u hu => Or.inl ?_)
-    rw [uIcc_of_le ha1] at hu
-    exact (ha0.trans_le hu.1).ne'
-  have hint : IntervalIntegrable (fun u : ℝ => κ * u ^ (κ - 1)) volume a 1 :=
-    hcont.intervalIntegrable
-  have hderiv : ∀ u ∈ uIcc a 1, HasDerivAt (fun x : ℝ => x ^ κ) (κ * u ^ (κ - 1)) u := by
-    intro u hu
-    rw [uIcc_of_le ha1] at hu
-    exact Real.hasDerivAt_rpow_const (Or.inl (ha0.trans_le hu.1).ne')
-  have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv hint
-  rw [Real.one_rpow] at hftc
-  have hnn : ∀ᵐ u ∂volume.restrict (Ioc a 1), 0 ≤ κ * u ^ (κ - 1) :=
-    (ae_restrict_iff' measurableSet_Ioc).mpr (ae_of_all _ fun u hu =>
-      mul_nonneg hκ0.le (Real.rpow_nonneg (ha0.trans hu.1).le _))
-  rw [← ofReal_integral_eq_lintegral_ofReal hint.1 hnn,
-    ← intervalIntegral.integral_of_le ha1, hftc]
-
-/-- Exact Lebesgue integral of `vovkWangCalibrator κ` on `(0, 1]` for `κ ∈ (0, 1)`:
+/-- Exact Lebesgue integral of `vovkWangCalibrator κ` on `(0, 1]` for `κ > 0`:
 `∫⁻ u in Ioc 0 1, κ u ^ (κ - 1) du = 1`. -/
-theorem lintegral_vovkWangCalibrator_Ioc {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) :
+theorem lintegral_vovkWangCalibrator_Ioc {κ : ℝ} (hκ0 : 0 < κ) :
     ∫⁻ u in Ioc (0 : ℝ) 1, vovkWangCalibrator κ u ∂volume = 1 := by
-  have hmeas_fn : Measurable (vovkWangCalibrator κ) := by
-    unfold vovkWangCalibrator
-    exact Measurable.ite measurableSet_Iic measurable_const
-      (Measurable.ite measurableSet_Iic
-        ((measurable_const.mul (measurable_id.pow_const (κ - 1))).ennreal_ofReal)
-        measurable_const)
-  set a : ℕ → ℝ := fun n => ((n : ℝ) + 1)⁻¹
-  have ha_pos (n : ℕ) : 0 < a n := by positivity
-  have ha_le1 (n : ℕ) : a n ≤ 1 := inv_le_one_of_one_le₀ (by linarith [Nat.cast_nonneg (α := ℝ) n])
-  have ha_anti : Antitone a := fun m n hmn =>
-    inv_anti₀ (by positivity) (by exact_mod_cast Nat.add_le_add_right hmn 1)
-  have hIoc_eq : Ioc (0 : ℝ) 1 = ⋃ n : ℕ, Ioc (a n) 1 := by
-    ext u
-    simp only [mem_Ioc, mem_iUnion]
-    refine ⟨fun ⟨hu0, hu1⟩ => ?_, fun ⟨n, h1, h2⟩ => ⟨(ha_pos n).trans h1, h2⟩⟩
-    obtain ⟨n, hn⟩ := exists_nat_gt u⁻¹
-    exact ⟨n, (inv_lt_comm₀ hu0 (by positivity)).mp (hn.trans (by linarith)), hu1⟩
-  have hmono : Monotone fun n => Ioc (a n) 1 := fun m n hmn => Ioc_subset_Ioc_left (ha_anti hmn)
-  have hsup_eq : ∫⁻ u in Ioc (0 : ℝ) 1, vovkWangCalibrator κ u ∂volume =
-      ⨆ n : ℕ, ∫⁻ u in Ioc (a n) 1, vovkWangCalibrator κ u ∂volume := by
-    rw [← lintegral_indicator measurableSet_Ioc]
-    simp_rw [← lintegral_indicator measurableSet_Ioc]
-    rw [← lintegral_iSup (fun n => hmeas_fn.indicator measurableSet_Ioc)
-      (fun m n hmn u => Set.indicator_le_indicator_of_subset (hmono hmn) (fun _ => zero_le) u)]
-    refine lintegral_congr fun u => ?_
-    by_cases hu : u ∈ Ioc (0 : ℝ) 1
-    · obtain ⟨n₀, hn₀⟩ := mem_iUnion.mp (hIoc_eq ▸ hu)
-      rw [Set.indicator_of_mem hu]
-      exact le_antisymm (le_iSup_of_le n₀ (by rw [Set.indicator_of_mem hn₀]))
-        (iSup_le fun n => Set.indicator_le_self _ _ u)
-    · rw [Set.indicator_of_notMem hu]
-      exact (le_antisymm (iSup_le fun n => by
-        rw [Set.indicator_of_notMem fun h => hu (hIoc_eq ▸ mem_iUnion.mpr ⟨n, h⟩)]) zero_le).symm
-  rw [hsup_eq]
-  simp_rw [fun n => lintegral_vovkWangCalibrator_Ioc_sub hκ0 (ha_pos n) (ha_le1 n)]
-  have ha0 : Tendsto a atTop (𝓝 0) :=
-    tendsto_inv_atTop_zero.comp
-      (tendsto_atTop_add_const_right atTop 1 tendsto_natCast_atTop_atTop)
-  have hpow : Tendsto (fun n : ℕ => (a n) ^ κ) atTop (𝓝 0) := by
-    simpa [Function.comp_def, Real.zero_rpow hκ0.ne'] using
-      (Real.continuous_rpow_const hκ0.le).continuousAt.tendsto.comp ha0
-  have htend : Tendsto (fun n : ℕ => ENNReal.ofReal (1 - (a n) ^ κ)) atTop (𝓝 1) := by
-    simpa [Function.comp_def, ENNReal.ofReal_one] using
-      (ENNReal.continuous_ofReal.tendsto 1).comp (by simpa using tendsto_const_nhds.sub hpow)
-  have hmono_val : Monotone fun n : ℕ => ENNReal.ofReal (1 - (a n) ^ κ) := fun m n hmn =>
-    ENNReal.ofReal_le_ofReal (sub_le_sub_left
-      (Real.rpow_le_rpow (ha_pos n).le (ha_anti hmn) hκ0.le) 1)
-  have _ := hκ1
-  exact tendsto_nhds_unique (tendsto_atTop_iSup hmono_val) htend
+  have heq : ∫⁻ u in Ioc (0 : ℝ) 1, vovkWangCalibrator κ u ∂volume =
+      ∫⁻ u in Ioc (0 : ℝ) 1, ENNReal.ofReal (κ * u ^ (κ - 1)) ∂volume :=
+    setLIntegral_congr_fun measurableSet_Ioc fun u hu => vovkWangCalibrator_of_mem_Ioc hu.1 hu.2
+  have hint : IntervalIntegrable (fun u : ℝ => κ * u ^ (κ - 1)) volume 0 1 :=
+    (intervalIntegral.intervalIntegrable_rpow' (r := κ - 1) (by linarith)).const_mul κ
+  have hnn : ∀ᵐ u ∂volume.restrict (Ioc (0 : ℝ) 1), 0 ≤ κ * u ^ (κ - 1) :=
+    (ae_restrict_iff' measurableSet_Ioc).mpr (ae_of_all _ fun u hu =>
+      mul_nonneg hκ0.le (Real.rpow_nonneg hu.1.le _))
+  rw [heq, ← ofReal_integral_eq_lintegral_ofReal hint.1 hnn,
+    ← intervalIntegral.integral_of_le zero_le_one, intervalIntegral.integral_const_mul,
+    integral_rpow (Or.inl (by linarith : -1 < κ - 1))]
+  simp [sub_add_cancel, Real.zero_rpow hκ0.ne', mul_inv_cancel₀ hκ0.ne']
 
 /-- **Vovk–Wang power calibrators are valid calibrators** for all `κ ∈ (0, 1)`. -/
 theorem isCalibrator_vovkWang {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) :
     IsCalibrator (vovkWangCalibrator κ) where
-  measurable := by
-    unfold vovkWangCalibrator
-    exact Measurable.ite measurableSet_Iic measurable_const
-      (Measurable.ite measurableSet_Iic
-        ((measurable_const.mul (measurable_id.pow_const (κ - 1))).ennreal_ofReal)
-        measurable_const)
   antitone x y hxy := by
     by_cases hx0 : x ≤ 0
     · simp [hx0]
@@ -675,21 +590,21 @@ theorem isCalibrator_vovkWang {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) :
         exact Real.rpow_le_rpow_of_nonpos (not_le.mp hx0) hxy (by linarith)
       · simp [not_le.mp hy1]
   eq_zero_of_one_lt _ hu := vovkWangCalibrator_of_one_lt hu
-  lintegral_Ioc_le_one := (lintegral_vovkWangCalibrator_Ioc hκ0 hκ1).le
+  lintegral_Ioc_le_one := (lintegral_vovkWangCalibrator_Ioc hκ0).le
 
 /-- **Vovk–Wang power calibrators map every valid p-variable to a valid e-variable**
-(Vovk & Wang 2021, §2). -/
+([VovkWang2021], locator not verified). -/
 theorem isEVariable_vovkWang_comp {Ω : Type*} [MeasurableSpace Ω] {H₀ : Set (Measure Ω)}
     {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) {p : Ω → ℝ} (hp : IsPVariable H₀ p) :
     IsEVariable H₀ (vovkWangCalibrator κ ∘ p) :=
   (isCalibrator_vovkWang hκ0 hκ1).comp_isPVariable hp
 
 /-- **Vovk–Wang admissibility:** every power calibrator `vovkWangCalibrator κ` (`κ ∈ (0, 1)`) is
-admissible (Vovk & Wang 2021, Proposition 2.1). -/
+admissible ([VovkWang2021], locator not verified). -/
 theorem isAdmissibleCalibrator_vovkWang {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) :
     IsAdmissibleCalibrator (vovkWangCalibrator κ) := by
   refine (isCalibrator_vovkWang hκ0 hκ1).admissible_of_leftContinuous
-    (vovkWangCalibrator_of_nonpos le_rfl) (lintegral_vovkWangCalibrator_Ioc hκ0 hκ1) fun x hx => ?_
+    (vovkWangCalibrator_of_nonpos le_rfl) (lintegral_vovkWangCalibrator_Ioc hκ0) fun x hx => ?_
   have hcont : ContinuousAt (fun u : ℝ => ENNReal.ofReal (κ * u ^ (κ - 1))) x :=
     ENNReal.continuous_ofReal.continuousAt.comp
       (continuousAt_const.mul (Real.continuousAt_rpow_const x (κ - 1) (Or.inl hx.1.ne')))
@@ -869,26 +784,36 @@ theorem isEVariable_rnDeriv {P Q : Measure Ω} (hQ : Q univ ≤ 1) :
     obtain rfl : R = P := Set.mem_singleton_iff.mp hR
     exact (Measure.lintegral_rnDeriv_le (μ := Q) (ν := R)).trans hQ
 
+/-- **Dominated density ratio is an e-variable:** if `P = μ.withDensity p`, `p ≤ d` pointwise,
+and `q` is a measurable sub-probability density (`∫⁻ x, q x ∂μ ≤ 1`), then `q / d` is an
+e-variable for `{P}`. -/
+theorem isEVariable_density_div_of_le {μ : Measure Ω} {p d q : Ω → ℝ≥0∞}
+    (hp : Measurable p) (hd : Measurable d) (hq : Measurable q)
+    (hpd : ∀ ω, p ω ≤ d ω) (hq1 : ∫⁻ ω, q ω ∂μ ≤ 1) :
+    IsEVariable {μ.withDensity p} (fun ω => q ω / d ω) where
+  aemeasurable R hR := by
+    obtain rfl : R = μ.withDensity p := Set.mem_singleton_iff.mp hR
+    exact (hq.div hd).aemeasurable
+  lintegral_le_one R hR := by
+    obtain rfl : R = μ.withDensity p := Set.mem_singleton_iff.mp hR
+    change ∫⁻ ω, (q / d) ω ∂(μ.withDensity p) ≤ 1
+    rw [lintegral_withDensity_eq_lintegral_mul _ hp (hq.div hd)]
+    refine (lintegral_mono fun ω => ?_).trans hq1
+    change p ω * (q ω / d ω) ≤ q ω
+    rcases eq_or_ne (d ω) 0 with h0 | h0
+    · simp [nonpos_iff_eq_zero.mp (h0 ▸ hpd ω)]
+    · rcases eq_or_ne (d ω) ⊤ with htop | htop
+      · simp [htop]
+      · exact (mul_le_mul_left (hpd ω) _).trans_eq
+          (by rw [mul_comm, ENNReal.div_mul_cancel h0 htop])
+
 /-- **Density ratio is an e-variable for a simple null:** if `P = μ.withDensity p` and `q` is a
 measurable sub-probability density (`∫⁻ x, q x ∂μ ≤ 1`), then `q / p` is an e-variable for `{P}`.
 -/
 theorem isEVariable_density_div {μ : Measure Ω} {p q : Ω → ℝ≥0∞}
     (hp : Measurable p) (hq : Measurable q) (hq1 : ∫⁻ ω, q ω ∂μ ≤ 1) :
-    IsEVariable {μ.withDensity p} (fun ω => q ω / p ω) where
-  aemeasurable R hR := by
-    obtain rfl : R = μ.withDensity p := Set.mem_singleton_iff.mp hR
-    exact (hq.div hp).aemeasurable
-  lintegral_le_one R hR := by
-    obtain rfl : R = μ.withDensity p := Set.mem_singleton_iff.mp hR
-    change ∫⁻ ω, (q / p) ω ∂(μ.withDensity p) ≤ 1
-    rw [lintegral_withDensity_eq_lintegral_mul _ hp (hq.div hp)]
-    refine (lintegral_mono fun ω => ?_).trans hq1
-    change p ω * (q ω / p ω) ≤ q ω
-    rcases eq_or_ne (p ω) 0 with h0 | h0
-    · simp [h0]
-    · rcases eq_or_ne (p ω) ⊤ with htop | htop
-      · simp [htop]
-      · rw [mul_comm, ENNReal.div_mul_cancel h0 htop]
+    IsEVariable {μ.withDensity p} (fun ω => q ω / p ω) :=
+  isEVariable_density_div_of_le hp hp hq (fun _ => le_rfl) hq1
 
 end Merging
 

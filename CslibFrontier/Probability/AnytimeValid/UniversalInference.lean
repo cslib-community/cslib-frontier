@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.AnytimeValid.EValue
-public import CslibFrontier.Probability.Divergence
+public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 public import Mathlib.MeasureTheory.Measure.Prod
+import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.PMF.ToMeasure
+import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -22,10 +25,13 @@ import Mathlib.Tactic.Ring
 Formalizes the two main optimality and composite-null construction pillars of e-value hypothesis
 testing:
 
-1. **Numeraire and log-optimal (GRO) e-variables** (Larsson, Ramdas, & Ruf 2024; Grünwald, de
-   Heide, & Koolen 2024):
+1. **Numeraire and log-optimal (GRO) e-variables** [LarssonRamdasRuf2025],
+   [GrunwaldDeHeideKoolen2024]:
    - `IsNumeraireEVariable Q H₀ Estar` requires `Estar` to be a valid e-variable for `H₀`,
      `Q`-a.e. measurable, and satisfy `∫⁻ ω, E ω / Estar ω ∂Q ≤ 1` for every valid e-variable `E`.
+     Because `ℝ≥0∞` division satisfies `⊤ / ⊤ = 0`, uniqueness and real-valued log-growth
+     optimality require `Q`-a.e. finiteness of `Estar` (automatic under domination
+     `∃ P ∈ H₀, Q ≪ P` via `IsNumeraireEVariable.ae_lt_top_of_ac`).
    - **Positivity & uniqueness** (`IsNumeraireEVariable.ae_pos`,
      `IsNumeraireEVariable.ae_eq_of_ae_lt_top`, `IsNumeraireEVariable.ae_eq`): every numeraire
      e-variable is `Q`-a.e. strictly positive and unique `Q`-a.e. whenever finite `Q`-a.e. (in
@@ -34,16 +40,17 @@ testing:
      (`IsNumeraireEVariable.integral_log_div_le_zero`, `IsNumeraireEVariable.integral_log_le`,
      `isNumeraireEVariable_of_log_optimal`): `Estar` satisfies `∫ log (E / Estar) ∂Q ≤ 0` and
      maximizes `∫ log E ∂Q` over positive valid e-variables, and conversely log-optimality over
-     bounded convex perturbations implies the numeraire property via Fatou's lemma.
+     bounded convex perturbations implies the numeraire property via dominated convergence and
+     monotone convergence.
    - **KL & Reverse Information Projection (RIPr) characterization:**
      - For a simple null `{P}` with `Q ≪ P`, `Q.rnDeriv P` is the unique numeraire e-variable
        with log-growth rate `KL(Q ‖ P)` (`isNumeraireEVariable_rnDeriv`,
        `integral_log_rnDeriv_eq_toReal_klDiv`).
-     - For a convex family `H₀ : Set (PMF α)` on a finite type `α` and `P* ∈ H₀` with
-       `Q.support ⊆ P*.support`, `pmfRatio Q P*` is the numeraire e-variable for
-       `(Q.toMeasure, PMF.toMeasure '' H₀)` if and only if `P*` minimizes `klDiv Q.toMeasure ·`
-       over `H₀` (`isNumeraireEVariable_pmfRatio_iff_isRIPr`).
-2. **Universal Inference / Split-LRT** (Wasserman, Ramdas, & Balakrishnan 2020, Theorem 1):
+     - For a convex family `H₀ : Set (PMF α)` (closed under `Cslib.Probability.PMF.coin` mixtures)
+       on a finite type `α` and `P* ∈ H₀` with `Q.support ⊆ P*.support`, `pmfRatio Q P*` is the
+       numeraire e-variable for `(Q.toMeasure, PMF.toMeasure '' H₀)` if and only if `P*` minimizes
+       `klDiv Q.toMeasure ·` over `H₀` (`isNumeraireEVariable_pmfRatio_iff_isRIPr`).
+2. **Universal Inference / Split-LRT** ([WassermanRamdasBalakrishnan2020], locator not verified):
    - Given split samples `(x₀, x₁) : Ω₀ × Ω₁`, an arbitrary estimator `θ₁ : Ω₀ → Θ` from `x₀`, and
      a null maximizer `θ₀ : Ω₁ → Θ` on `x₁` (`∀ θ ∈ Θ₀, L θ x₁ ≤ L (θ₀ x₁) x₁`), the split
      likelihood-ratio statistic `splitLRT L θ₁ θ₀ (x₀, x₁) = L (θ₁ x₀) x₁ / L (θ₀ x₁) x₁` is
@@ -55,8 +62,7 @@ testing:
 ## Main definitions
 
 * `Cslib.Probability.AnytimeValid.IsNumeraireEVariable`: numeraire e-variable for `(Q, H₀)`.
-* `Cslib.Probability.AnytimeValid.pmfMix`, `Cslib.Probability.AnytimeValid.pmfRatio`: convex
-  mixtures and likelihood ratios of discrete distributions.
+* `Cslib.Probability.AnytimeValid.pmfRatio`: pointwise likelihood ratio of discrete distributions.
 * `Cslib.Probability.AnytimeValid.splitLRT`, `Cslib.Probability.AnytimeValid.crossFitSplitLRT`:
   Wasserman–Ramdas–Balakrishnan split and cross-fit likelihood-ratio e-statistics.
 
@@ -73,6 +79,14 @@ testing:
 * `Cslib.Probability.AnytimeValid.isEVariable_splitLRT`,
   `Cslib.Probability.AnytimeValid.isEVariable_crossFitSplitLRT`: Universal Inference split-LRT
   and cross-fit split-LRT validity without regularity assumptions.
+
+## References
+
+* [P. Grünwald, R. de Heide, and W. M. Koolen, *Safe testing*][GrunwaldDeHeideKoolen2024]
+* [M. Larsson, A. Ramdas, and J. Ruf, *The numeraire e-variable and reverse information
+  projection*][LarssonRamdasRuf2025]
+* [L. Wasserman, A. Ramdas, and S. Balakrishnan, *Universal
+  inference*][WassermanRamdasBalakrishnan2020]
 -/
 
 public section
@@ -88,9 +102,14 @@ section Numeraire
 
 variable {Ω : Type*} [MeasurableSpace Ω]
 
-/-- A **numeraire e-variable** for alternative `Q` against null family `H₀` (Larsson, Ramdas, &
-Ruf 2024): `Estar` is a valid e-variable for `H₀`, `Q`-a.e. measurable, and satisfies
-`∫⁻ ω, E ω / Estar ω ∂Q ≤ 1` for every valid e-variable `E` for `H₀`. -/
+/-- A **numeraire e-variable** for alternative `Q` against null family `H₀`
+([LarssonRamdasRuf2025], locator not verified): `Estar` is a valid e-variable for `H₀`, `Q`-a.e.
+measurable, and satisfies `∫⁻ ω, E ω / Estar ω ∂Q ≤ 1` for every valid e-variable `E` for `H₀`.
+
+Note: because `ℝ≥0∞` division uses the convention `⊤ / ⊤ = 0`, uniqueness
+(`IsNumeraireEVariable.ae_eq_of_ae_lt_top`) and real-valued log-growth optimality
+(`IsNumeraireEVariable.integral_log_div_le_zero`) require `Q`-a.e. finiteness of `Estar`, which
+holds automatically under domination `∃ P ∈ H₀, Q ≪ P` (`IsNumeraireEVariable.ae_lt_top_of_ac`). -/
 structure IsNumeraireEVariable (Q : Measure Ω) (H₀ : Set (Measure Ω))
     (Estar : Ω → ℝ≥0∞) : Prop where
   isEVariable : IsEVariable H₀ Estar
@@ -125,47 +144,32 @@ theorem IsNumeraireEVariable.ae_lt_top_of_ac {Q : Measure Ω} {H₀ : Set (Measu
     ∀ᵐ ω ∂Q, Estar ω < ⊤ :=
   hstar.isEVariable.ae_lt_top_of_ac hP hQP
 
-private theorem two_le_div_add_div_ennreal {a b : ℝ≥0∞} (ha0 : 0 < a) (ha : a < ⊤)
-    (hb0 : 0 < b) (hb : b < ⊤) : (2 : ℝ≥0∞) ≤ a / b + b / a := by
+private theorem div_add_div_ge_two_and_eq {a b : ℝ≥0∞} (ha0 : 0 < a) (ha : a < ⊤)
+    (hb0 : 0 < b) (hb : b < ⊤) :
+    (2 : ℝ≥0∞) ≤ a / b + b / a ∧ (a / b + b / a = 2 → a = b) := by
   have har : 0 < a.toReal := ENNReal.toReal_pos ha0.ne' ha.ne
   have hbr : 0 < b.toReal := ENNReal.toReal_pos hb0.ne' hb.ne
-  have hreal : (2 : ℝ) ≤ a.toReal / b.toReal + b.toReal / a.toReal := by
-    have hmul : 2 * (a.toReal * b.toReal) ≤ a.toReal ^ 2 + b.toReal ^ 2 := by
-      nlinarith [sq_nonneg (a.toReal - b.toReal)]
-    have hdiv := (div_le_div_iff_of_pos_right (mul_pos har hbr)).mpr hmul
-    have h1 : 2 * (a.toReal * b.toReal) / (a.toReal * b.toReal) = 2 := by
-      field_simp [har.ne', hbr.ne']
-    have h2 : (a.toReal ^ 2 + b.toReal ^ 2) / (a.toReal * b.toReal) =
-        a.toReal / b.toReal + b.toReal / a.toReal := by
-      field_simp [har.ne', hbr.ne']
-    linarith
-  have h1 : a / b = ENNReal.ofReal (a.toReal / b.toReal) := by
-    rw [ENNReal.ofReal_div_of_pos hbr, ENNReal.ofReal_toReal ha.ne, ENNReal.ofReal_toReal hb.ne]
-  have h2 : b / a = ENNReal.ofReal (b.toReal / a.toReal) := by
-    rw [ENNReal.ofReal_div_of_pos har, ENNReal.ofReal_toReal hb.ne, ENNReal.ofReal_toReal ha.ne]
-  rw [h1, h2, ← ENNReal.ofReal_add (by positivity) (by positivity)]
-  exact (ENNReal.ofReal_ofNat 2).symm.trans_le (ENNReal.ofReal_le_ofReal hreal)
-
-private theorem eq_of_div_add_div_eq_two {a b : ℝ≥0∞} (ha0 : 0 < a) (ha : a < ⊤)
-    (hb0 : 0 < b) (hb : b < ⊤) (heq : a / b + b / a = 2) : a = b := by
-  have har : 0 < a.toReal := ENNReal.toReal_pos ha0.ne' ha.ne
-  have hbr : 0 < b.toReal := ENNReal.toReal_pos hb0.ne' hb.ne
-  have htoR : a.toReal / b.toReal + b.toReal / a.toReal = 2 := by
-    have h := congrArg ENNReal.toReal heq
+  have hsum_eq : a.toReal / b.toReal + b.toReal / a.toReal - 2 =
+      (a.toReal - b.toReal) ^ 2 / (a.toReal * b.toReal) := by
+    field_simp [har.ne', hbr.ne']; ring
+  have htoR : (a / b + b / a).toReal = a.toReal / b.toReal + b.toReal / a.toReal := by
     rw [ENNReal.toReal_add (ENNReal.div_ne_top ha.ne hb0.ne') (ENNReal.div_ne_top hb.ne ha0.ne'),
-      ENNReal.toReal_div, ENNReal.toReal_div] at h
-    simpa using h
-  have hsq : (a.toReal - b.toReal) ^ 2 = 0 := by
-    have hmul : (a.toReal / b.toReal + b.toReal / a.toReal) * (a.toReal * b.toReal) =
-        2 * (a.toReal * b.toReal) := by rw [htoR]
-    have hsimp : (a.toReal / b.toReal + b.toReal / a.toReal) * (a.toReal * b.toReal) =
-        a.toReal ^ 2 + b.toReal ^ 2 := by field_simp [har.ne', hbr.ne']
-    nlinarith
-  exact (ENNReal.toReal_eq_toReal_iff' ha.ne hb.ne).mp (sub_eq_zero.mp (sq_eq_zero_iff.mp hsq))
+      ENNReal.toReal_div, ENNReal.toReal_div]
+  have hne_top : a / b + b / a ≠ ⊤ :=
+    ENNReal.add_ne_top.mpr ⟨ENNReal.div_ne_top ha.ne hb0.ne', ENNReal.div_ne_top hb.ne ha0.ne'⟩
+  have h2le : (2 : ℝ) ≤ a.toReal / b.toReal + b.toReal / a.toReal := by
+    linarith [div_nonneg (sq_nonneg (a.toReal - b.toReal)) (mul_pos har hbr).le]
+  refine ⟨(ENNReal.toReal_le_toReal (by norm_num) hne_top).mp (by simpa [htoR] using h2le),
+    fun heq => ?_⟩
+  have h2 : a.toReal / b.toReal + b.toReal / a.toReal = 2 := by
+    simpa [htoR] using congrArg ENNReal.toReal heq
+  have hsq : (a.toReal - b.toReal) ^ 2 / (a.toReal * b.toReal) = 0 := by linarith
+  have hzero := (div_eq_zero_iff.mp hsq).resolve_right (mul_pos har hbr).ne'
+  exact (ENNReal.toReal_eq_toReal_iff' ha.ne hb.ne).mp (sub_eq_zero.mp (sq_eq_zero_iff.mp hzero))
 
-/-- **`Q`-a.e. uniqueness of finite numeraire e-variables** (Larsson, Ramdas, & Ruf 2024): if
-`E₁` and `E₂` are numeraire e-variables for `(Q, H₀)` under a probability measure `Q` and
-`E₁ <ᵐ[Q] ⊤`, then `E₁ =ᵐ[Q] E₂`. -/
+/-- **`Q`-a.e. uniqueness of finite numeraire e-variables** ([LarssonRamdasRuf2025], locator not
+verified): if `E₁` and `E₂` are numeraire e-variables for `(Q, H₀)` under a probability measure `Q`
+and `E₁ <ᵐ[Q] ⊤`, then `E₁ =ᵐ[Q] E₂`. -/
 theorem IsNumeraireEVariable.ae_eq_of_ae_lt_top {Q : Measure Ω} [IsProbabilityMeasure Q]
     {H₀ : Set (Measure Ω)} (hH : ∀ P ∈ H₀, P univ ≤ 1) {E₁ E₂ : Ω → ℝ≥0∞}
     (h₁ : IsNumeraireEVariable Q H₀ E₁) (h₂ : IsNumeraireEVariable Q H₀ E₂)
@@ -175,32 +179,30 @@ theorem IsNumeraireEVariable.ae_eq_of_ae_lt_top {Q : Measure Ω} [IsProbabilityM
   have h12 : ∫⁻ ω, E₂ ω / E₁ ω ∂Q ≤ 1 := h₁.lintegral_div_le_one E₂ h₂.isEVariable
   have h21 : ∫⁻ ω, E₁ ω / E₂ ω ∂Q ≤ 1 := h₂.lintegral_div_le_one E₁ h₁.isEVariable
   have hfin₂ : ∀ᵐ ω ∂Q, E₂ ω < ⊤ := by
-    have hdiv_fin : ∀ᵐ ω ∂Q, E₂ ω / E₁ ω < ⊤ :=
-      ae_lt_top' (h₂.aemeasurable_alt.fun_div h₁.aemeasurable_alt)
-        (h12.trans_lt ENNReal.one_lt_top).ne
+    have hdiv_fin := ae_lt_top' (h₂.aemeasurable_alt.fun_div h₁.aemeasurable_alt)
+      (h12.trans_lt ENNReal.one_lt_top).ne
     filter_upwards [hdiv_fin, hfin₁] with ω hdiv h1
     by_contra h2
-    have h2top : E₂ ω = ⊤ := top_unique (not_lt.mp h2)
-    rw [h2top, ENNReal.top_div_of_ne_top h1.ne] at hdiv
+    rw [top_unique (not_lt.mp h2), ENNReal.top_div_of_ne_top h1.ne] at hdiv
     exact lt_irrefl ⊤ hdiv
   have hsum_le : ∫⁻ ω, (E₁ ω / E₂ ω + E₂ ω / E₁ ω) ∂Q ≤ 2 := by
     rw [lintegral_add_left' (h₁.aemeasurable_alt.fun_div h₂.aemeasurable_alt)]
     exact (add_le_add h21 h12).trans_eq (by norm_num)
   have hge2 : ∀ᵐ ω ∂Q, (2 : ℝ≥0∞) ≤ E₁ ω / E₂ ω + E₂ ω / E₁ ω := by
     filter_upwards [hpos₁, hfin₁, hpos₂, hfin₂] with ω hp1 hf1 hp2 hf2
-    exact two_le_div_add_div_ennreal hp1 hf1 hp2 hf2
+    exact (div_add_div_ge_two_and_eq hp1 hf1 hp2 hf2).1
   have hdiff_zero : ∫⁻ ω, ((E₁ ω / E₂ ω + E₂ ω / E₁ ω) - 2) ∂Q = 0 := by
     have hadd : ∫⁻ ω, (2 + ((E₁ ω / E₂ ω + E₂ ω / E₁ ω) - 2)) ∂Q ≤ 2 :=
       (lintegral_congr_ae (hge2.mono fun ω hω => add_tsub_cancel_of_le hω)).trans_le hsum_le
     rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one] at hadd
     exact le_antisymm
       (ENNReal.le_of_add_le_add_left (by norm_num) (hadd.trans_eq (add_zero 2).symm)) zero_le
-  have hdiff_ae : ∀ᵐ ω ∂Q, (E₁ ω / E₂ ω + E₂ ω / E₁ ω) - 2 = 0 :=
-    (lintegral_eq_zero_iff' (((h₁.aemeasurable_alt.fun_div h₂.aemeasurable_alt).fun_add
-      (h₂.aemeasurable_alt.fun_div h₁.aemeasurable_alt)).fun_sub aemeasurable_const)).mp
-      hdiff_zero
+  have hdiff_ae := (lintegral_eq_zero_iff' (((h₁.aemeasurable_alt.fun_div
+    h₂.aemeasurable_alt).fun_add (h₂.aemeasurable_alt.fun_div h₁.aemeasurable_alt)).fun_sub
+    aemeasurable_const)).mp hdiff_zero
   filter_upwards [hpos₁, hfin₁, hpos₂, hfin₂, hge2, hdiff_ae] with ω hp1 hf1 hp2 hf2 hge hsub
-  exact eq_of_div_add_div_eq_two hp1 hf1 hp2 hf2 (le_antisymm (tsub_eq_zero_iff_le.mp hsub) hge)
+  exact (div_add_div_ge_two_and_eq hp1 hf1 hp2 hf2).2
+    (le_antisymm (tsub_eq_zero_iff_le.mp hsub) hge)
 
 /-- **`Q`-a.e. uniqueness of numeraire e-variables under domination** (`∃ P ∈ H₀, Q ≪ P`). -/
 theorem IsNumeraireEVariable.ae_eq {Q : Measure Ω} [IsProbabilityMeasure Q]
@@ -270,105 +272,23 @@ theorem IsNumeraireEVariable.integral_log_le {Q : Measure Ω} [IsProbabilityMeas
   rw [integral_congr_ae hlog_eq, integral_sub hint_E hint_star] at hle0
   linarith
 
-private theorem neg_two_le_log_one_add_div {t r : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1 / 2)
-    (hr : 0 ≤ r) : -2 ≤ Real.log (1 + t * (r - 1)) / t := by
-  have hge : 1 - t ≤ 1 + t * (r - 1) := by nlinarith
-  have hlog_inv : Real.log (1 - t)⁻¹ ≤ t / (1 - t) := by
-    have h := Real.log_le_sub_one_of_pos (inv_pos.mpr (by linarith : 0 < 1 - t))
-    have heq : (1 - t)⁻¹ - 1 = t / (1 - t) := by field_simp [show 1 - t ≠ 0 by linarith]; ring
-    linarith
-  have hlog_ge : -(t / (1 - t)) ≤ Real.log (1 - t) := by
-    rw [Real.log_inv] at hlog_inv; linarith
-  have h1 : -(t / (1 - t)) ≤ Real.log (1 + t * (r - 1)) :=
-    hlog_ge.trans (Real.log_le_log (by linarith) hge)
-  rw [le_div_iff₀ ht0]
-  have h2 : t / (1 - t) ≤ 2 * t := by
-    rw [div_le_iff₀ (by linarith : 0 < 1 - t)]; nlinarith
-  linarith
-
-private theorem abs_log_one_add_mul_sub_one_le {t r M : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1 / 2)
+private theorem abs_log_one_add_div_le {t r M : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1 / 2)
     (hr0 : 0 ≤ r) (hrM : r ≤ M) :
-    |Real.log (1 + t * (r - 1))| ≤ max (|Real.log (1 / 2)|) (|Real.log (1 + M)|) := by
-  have hpos_arg : (1 / 2 : ℝ) ≤ 1 + t * (r - 1) := by nlinarith
-  have h1 : Real.log (1 / 2) ≤ Real.log (1 + t * (r - 1)) :=
-    Real.log_le_log (by norm_num) hpos_arg
-  have h2 : Real.log (1 + t * (r - 1)) ≤ Real.log (1 + M) :=
-    Real.log_le_log (by linarith) (by nlinarith)
-  set C := max (|Real.log (1 / 2)|) (|Real.log (1 + M)|)
-  have hlow : -C ≤ Real.log (1 / 2) := by
-    have ha := neg_abs_le (Real.log (1 / 2))
-    have hb : |Real.log (1 / 2)| ≤ C := le_max_left _ _
-    linarith
-  have hhigh : Real.log (1 + M) ≤ C :=
-    (le_abs_self (Real.log (1 + M))).trans (le_max_right _ _)
-  exact abs_le.mpr ⟨hlow.trans h1, h2.trans hhigh⟩
+    |Real.log (1 + t * (r - 1)) / t| ≤ max 2 M := by
+  have hlog_hi := Real.log_le_sub_one_of_pos (by nlinarith : 0 < 1 + t * (r - 1))
+  have hhi : Real.log (1 + t * (r - 1)) / t ≤ max 2 M :=
+    ((div_le_iff₀ ht0).mpr (by linarith : Real.log (1 + t * (r - 1)) ≤ (r - 1) * t)).trans
+      (le_trans (by linarith) (le_max_right 2 M))
+  have hlog_inv := Real.log_le_sub_one_of_pos (inv_pos.mpr (by linarith : 0 < 1 - t))
+  rw [Real.log_inv] at hlog_inv
+  have hinv_le : (1 - t)⁻¹ - 1 ≤ 2 * t := by
+    have : (1 - t)⁻¹ - 1 = t / (1 - t) := by field_simp [show 1 - t ≠ 0 by linarith]; ring
+    rw [this, div_le_iff₀ (by linarith : 0 < 1 - t)]; nlinarith
+  have hlog_ge : -(2 * t) ≤ Real.log (1 + t * (r - 1)) :=
+    (by linarith : -(2 * t) ≤ Real.log (1 - t)).trans (Real.log_le_log (by linarith) (by nlinarith))
+  exact abs_le.mpr ⟨(neg_le_neg (le_max_left 2 M)).trans ((le_div_iff₀ ht0).mpr (by linarith)), hhi⟩
 
-/-- Shifted log-difference-quotient bound for convex perturbations of a log-optimal e-variable:
-if `E ≤ M * Estar` and `t ∈ (0, 1/2]`, then
-`∫⁻ ω, ENNReal.ofReal (Real.log (1 + t * ((E ω / Estar ω).toReal - 1)) / t + 2) ∂Q ≤ 2`. -/
-theorem lintegral_log_perturbation_le_two {Q : Measure Ω} [IsProbabilityMeasure Q]
-    {H₀ : Set (Measure Ω)} {Estar E : Ω → ℝ≥0∞}
-    (hEstar : IsEVariable H₀ Estar) (hstar_m : AEMeasurable Estar Q)
-    (hpos_star : ∀ᵐ ω ∂Q, 0 < Estar ω) (hfin_star : ∀ᵐ ω ∂Q, Estar ω < ⊤)
-    (hE : IsEVariable H₀ E) (hEm : AEMeasurable E Q) {M : ℕ}
-    (hbdd : ∀ ω, E ω ≤ (M : ℝ≥0∞) * Estar ω) {t : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1 / 2)
-    (hopt : ∀ E' : Ω → ℝ≥0∞, IsEVariable H₀ E' → AEMeasurable E' Q →
-      (∀ᵐ ω ∂Q, 0 < E' ω) → Integrable (fun ω => Real.log (E' ω / Estar ω).toReal) Q →
-      ∫ ω, Real.log (E' ω / Estar ω).toReal ∂Q ≤ 0) :
-    ∫⁻ ω, ENNReal.ofReal (Real.log (1 + t * ((E ω / Estar ω).toReal - 1)) / t + 2) ∂Q ≤ 2 := by
-  let r : Ω → ℝ := fun ω => (E ω / Estar ω).toReal
-  change ∫⁻ ω, ENNReal.ofReal (Real.log (1 + t * (r ω - 1)) / t + 2) ∂Q ≤ 2
-  have hr_m : AEMeasurable r Q := (hEm.fun_div hstar_m).ennreal_toReal
-  have hr_le (ω : Ω) : r ω ≤ M := by
-    by_cases h0 : Estar ω = 0
-    · have hE0 : E ω = 0 := nonpos_iff_eq_zero.mp (by simpa [h0] using hbdd ω)
-      simp [r, h0, hE0]
-    · by_cases htop : Estar ω = ⊤
-      · simp [r, htop]
-      · exact (ENNReal.toReal_mono (ENNReal.natCast_ne_top M)
-          ((ENNReal.div_le_div_right (hbdd ω) _).trans_eq
-            (ENNReal.mul_div_cancel_right h0 htop))).trans_eq (ENNReal.toReal_natCast M)
-  let Et : Ω → ℝ≥0∞ := fun ω => ENNReal.ofReal (1 - t) * Estar ω + ENNReal.ofReal t * E ω
-  have hEt : IsEVariable H₀ Et := hEstar.convex_combo hE (by
-    rw [← ENNReal.ofReal_add (by linarith) ht0.le]; simp)
-  have hEt_pos : ∀ᵐ ω ∂Q, 0 < Et ω := hpos_star.mono fun ω hsp =>
-    lt_of_lt_of_le (ENNReal.mul_pos (ENNReal.ofReal_pos.mpr (by linarith)).ne' hsp.ne') le_self_add
-  have hratio : ∀ᵐ ω ∂Q, (Et ω / Estar ω).toReal = 1 + t * (r ω - 1) := by
-    filter_upwards [hpos_star, hfin_star] with ω hsp hsf
-    have hdiv : Et ω / Estar ω = ENNReal.ofReal (1 - t) + ENNReal.ofReal t * (E ω / Estar ω) := by
-      dsimp only [Et]
-      rw [ENNReal.add_div, ENNReal.mul_div_cancel_right hsp.ne' hsf.ne, div_eq_mul_inv,
-        div_eq_mul_inv, mul_assoc]
-    have hEfin : E ω / Estar ω ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.natCast_ne_top M)
-      ((ENNReal.div_le_div_right (hbdd ω) _).trans_eq (ENNReal.mul_div_cancel_right hsp.ne' hsf.ne))
-    rw [hdiv, ENNReal.toReal_add ENNReal.ofReal_ne_top
-      (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hEfin),
-      ENNReal.toReal_ofReal (by linarith), ENNReal.toReal_mul, ENNReal.toReal_ofReal ht0.le]
-    dsimp only [r]; ring
-  have hint_log1 : Integrable (fun ω => Real.log (1 + t * (r ω - 1))) Q :=
-    Integrable.of_bound
-      ((aemeasurable_const.fun_add
-        ((hr_m.fun_sub aemeasurable_const).const_mul t)).log).aestronglyMeasurable
-      (max (|Real.log (1 / 2)|) (|Real.log (1 + (M : ℝ))|))
-      (ae_of_all _ fun ω => by
-        rw [Real.norm_eq_abs]
-        exact abs_log_one_add_mul_sub_one_le ht0 ht1 ENNReal.toReal_nonneg (hr_le ω))
-  have hle0 := hopt Et hEt ((hstar_m.const_mul _).fun_add (hEm.const_mul _)) hEt_pos
-    (hint_log1.congr (hratio.mono fun _ hω => (congrArg Real.log hω).symm))
-  rw [integral_congr_ae (hratio.mono fun _ hω => congrArg Real.log hω)] at hle0
-  have hint_g : Integrable (fun ω => Real.log (1 + t * (r ω - 1)) / t + 2) Q :=
-    (hint_log1.div_const t).add (integrable_const 2)
-  have hnn_g : ∀ᵐ ω ∂Q, 0 ≤ Real.log (1 + t * (r ω - 1)) / t + 2 :=
-    ae_of_all _ fun ω => by
-      linarith [neg_two_le_log_one_add_div ht0 ht1 (ENNReal.toReal_nonneg (a := E ω / Estar ω))]
-  rw [← ofReal_integral_eq_lintegral_ofReal hint_g hnn_g, integral_add (hint_log1.div_const _)
-    (integrable_const 2), integral_div, integral_const, probReal_univ, smul_eq_mul, one_mul]
-  exact (ENNReal.ofReal_le_ofReal (by
-    linarith [div_nonpos_of_nonpos_of_nonneg hle0 ht0.le])).trans_eq (ENNReal.ofReal_ofNat 2)
-
-/-- For any boundedly dominated e-variable `E ≤ M * Estar`, log-optimality of `Estar` implies
-`∫⁻ ω, E ω / Estar ω ∂Q ≤ 1` via Fatou's lemma as the perturbation weight `t → 0⁺`. -/
-theorem lintegral_div_le_one_of_bounded_log_optimal {Q : Measure Ω} [IsProbabilityMeasure Q]
+private theorem lintegral_div_le_one_of_bounded_log_optimal {Q : Measure Ω} [IsProbabilityMeasure Q]
     {H₀ : Set (Measure Ω)} {Estar E : Ω → ℝ≥0∞}
     (hEstar : IsEVariable H₀ Estar) (hstar_m : AEMeasurable Estar Q)
     (hpos_star : ∀ᵐ ω ∂Q, 0 < Estar ω) (hfin_star : ∀ᵐ ω ∂Q, Estar ω < ⊤)
@@ -380,56 +300,68 @@ theorem lintegral_div_le_one_of_bounded_log_optimal {Q : Measure Ω} [IsProbabil
     ∫⁻ ω, E ω / Estar ω ∂Q ≤ 1 := by
   set t : ℕ → ℝ := fun n => ((n : ℝ) + 2)⁻¹
   have ht_pos (n : ℕ) : 0 < t n := by positivity
-  have ht_le (n : ℕ) : t n ≤ 1 / 2 := by
-    dsimp only [t]
-    rw [inv_le_comm₀ (by positivity) (by norm_num : (0 : ℝ) < 1 / 2)]
-    linarith [Nat.cast_nonneg (α := ℝ) n]
+  have ht_le (n : ℕ) : t n ≤ 1 / 2 :=
+    (inv_le_comm₀ (by positivity) (by norm_num : (0 : ℝ) < 1 / 2)).mpr
+      (by linarith [Nat.cast_nonneg (α := ℝ) n])
   let r : Ω → ℝ := fun ω => (E ω / Estar ω).toReal
   have hr_m : AEMeasurable r Q := (hEm.fun_div hstar_m).ennreal_toReal
-  let g : ℕ → Ω → ℝ≥0∞ := fun n ω => ENNReal.ofReal (Real.log (1 + t n * (r ω - 1)) / t n + 2)
-  have hg_m (n : ℕ) : AEMeasurable (g n) Q :=
-    ((((aemeasurable_const.fun_add
-      ((hr_m.fun_sub aemeasurable_const).const_mul (t n))).log).div_const
-      (t n)).fun_add aemeasurable_const).ennreal_ofReal
-  have hg_int (n : ℕ) : ∫⁻ ω, g n ω ∂Q ≤ 2 :=
-    lintegral_log_perturbation_le_two hEstar hstar_m hpos_star hfin_star hE hEm hbdd
-      (ht_pos n) (ht_le n) hopt
-  have htend (ω : Ω) : Tendsto (fun n : ℕ => g n ω) atTop (𝓝 (ENNReal.ofReal (r ω + 1))) := by
+  have hdiv_le : ∀ᵐ ω ∂Q, E ω / Estar ω ≤ M := by
+    filter_upwards [hpos_star, hfin_star] with ω hsp hsf
+    exact (ENNReal.div_le_div_right (hbdd ω) _).trans_eq
+      (ENNReal.mul_div_cancel_right hsp.ne' hsf.ne)
+  have hEfin : ∀ᵐ ω ∂Q, E ω / Estar ω ≠ ⊤ :=
+    hdiv_le.mono fun _ h => ne_top_of_le_ne_top (ENNReal.natCast_ne_top M) h
+  have hr_le : ∀ᵐ ω ∂Q, r ω ≤ M :=
+    hdiv_le.mono fun _ h => (ENNReal.toReal_mono (ENNReal.natCast_ne_top M) h).trans_eq (by simp)
+  let F : ℕ → Ω → ℝ := fun n ω => Real.log (1 + t n * (r ω - 1)) / t n
+  have hF_m (n : ℕ) : AEStronglyMeasurable (F n) Q :=
+    ((((hr_m.sub_const 1).const_mul (t n)).const_add 1).log.div_const _).aestronglyMeasurable
+  have hF_bdd (n : ℕ) : ∀ᵐ ω ∂Q, ‖F n ω‖ ≤ max 2 (M : ℝ) :=
+    hr_le.mono fun _ hM => Real.norm_eq_abs _ ▸
+      abs_log_one_add_div_le (ht_pos n) (ht_le n) ENNReal.toReal_nonneg hM
+  have hF_nonpos (n : ℕ) : ∫ ω, F n ω ∂Q ≤ 0 := by
+    let Et : Ω → ℝ≥0∞ := fun ω => ENNReal.ofReal (1 - t n) * Estar ω + ENNReal.ofReal (t n) * E ω
+    have h1mt : 0 ≤ 1 - t n := by linarith [ht_le n]
+    have hratio : ∀ᵐ ω ∂Q, (Et ω / Estar ω).toReal = 1 + t n * (r ω - 1) := by
+      filter_upwards [hpos_star, hfin_star, hEfin] with ω hsp hsf hfin
+      simp only [Et, r, ENNReal.add_div, ENNReal.mul_div_cancel_right hsp.ne' hsf.ne, mul_div_assoc,
+        ENNReal.toReal_add ENNReal.ofReal_ne_top (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hfin),
+        ENNReal.toReal_ofReal h1mt, ENNReal.toReal_mul, ENNReal.toReal_ofReal (ht_pos n).le]
+      ring
+    have hint_log : Integrable (fun ω => Real.log (1 + t n * (r ω - 1))) Q := by
+      simpa [F, div_mul_cancel₀ _ (ht_pos n).ne'] using
+        (Integrable.of_bound (hF_m n) (max 2 (M : ℝ)) (hF_bdd n)).mul_const (t n)
+    have hEt : IsEVariable H₀ Et := hEstar.convex_combo hE
+      ((ENNReal.ofReal_add h1mt (ht_pos n).le).symm.trans_le (by simp))
+    have hle0 := hopt Et hEt ((hstar_m.const_mul _).fun_add (hEm.const_mul _))
+      (hpos_star.mono fun ω hsp => lt_of_lt_of_le (ENNReal.mul_pos
+        (ENNReal.ofReal_pos.mpr (by linarith [ht_le n])).ne' hsp.ne') le_self_add)
+      (hint_log.congr (hratio.mono fun _ hω => (congrArg Real.log hω).symm))
+    rw [integral_congr_ae (hratio.mono fun _ hω => congrArg Real.log hω)] at hle0
+    simpa [F, integral_div] using div_nonpos_of_nonpos_of_nonneg hle0 (ht_pos n).le
+  have ht0 : Tendsto t atTop (nhdsWithin 0 (Ioi 0)) :=
+    tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ (tendsto_inv_atTop_zero.comp
+      (tendsto_atTop_add_const_right atTop 2 tendsto_natCast_atTop_atTop))
+      (Eventually.of_forall fun n => mem_Ioi.mpr (ht_pos n))
+  have hF_lim : ∀ᵐ ω ∂Q, Tendsto (fun n => F n ω) atTop (𝓝 (r ω - 1)) := ae_of_all _ fun ω => by
     have hd : HasDerivAt (fun x : ℝ => Real.log (1 + x * (r ω - 1))) (r ω - 1) 0 := by
       simpa using (((hasDerivAt_id (0 : ℝ)).mul_const (r ω - 1)).const_add 1).log (by norm_num)
-    have hslope : Tendsto (fun x : ℝ => Real.log (1 + x * (r ω - 1)) / x)
-        (nhdsWithin 0 (Ioi 0)) (𝓝 (r ω - 1)) := by
-      simpa [div_eq_inv_mul, smul_eq_mul] using hd.tendsto_slope_zero_right
-    have ht0 : Tendsto t atTop (nhdsWithin 0 (Ioi 0)) :=
-      tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
-        (tendsto_inv_atTop_zero.comp
-          (tendsto_atTop_add_const_right atTop 2 tendsto_natCast_atTop_atTop))
-        (Filter.Eventually.of_forall fun n => mem_Ioi.mpr (ht_pos n))
-    have hadd : Tendsto (fun n : ℕ => Real.log (1 + t n * (r ω - 1)) / t n + 2) atTop
-        (𝓝 (r ω + 1)) := by
-      have h := (hslope.comp ht0).add (tendsto_const_nhds (x := (2 : ℝ)))
-      simpa only [Function.comp_def, show r ω - 1 + 2 = r ω + 1 by ring] using h
-    exact (ENNReal.continuous_ofReal.tendsto _).comp hadd
-  have hfatou : ∫⁻ ω, ENNReal.ofReal (r ω + 1) ∂Q ≤ 2 := by
-    calc ∫⁻ ω, ENNReal.ofReal (r ω + 1) ∂Q
-        = ∫⁻ ω, liminf (fun n => g n ω) atTop ∂Q :=
-          lintegral_congr fun ω => (htend ω).liminf_eq.symm
-      _ ≤ liminf (fun n => ∫⁻ ω, g n ω ∂Q) atTop := lintegral_liminf_le' hg_m
-      _ ≤ 2 := liminf_le_of_le (by isBoundedDefault) fun _ hb =>
-          let ⟨n, hn⟩ := hb.exists; hn.trans (hg_int n)
-  have hsplit : ∫⁻ ω, (E ω / Estar ω + 1) ∂Q ≤ 2 := by
-    refine (lintegral_congr_ae ?_).trans_le hfatou
-    filter_upwards [hpos_star, hfin_star] with ω hsp hsf
-    have hfin : E ω / Estar ω ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.natCast_ne_top M)
-      ((ENNReal.div_le_div_right (hbdd ω) _).trans_eq (ENNReal.mul_div_cancel_right hsp.ne' hsf.ne))
-    rw [ENNReal.ofReal_add ENNReal.toReal_nonneg zero_le_one, ENNReal.ofReal_toReal hfin,
-      ENNReal.ofReal_one]
-  rw [lintegral_add_right _ measurable_const, lintegral_const, measure_univ, mul_one] at hsplit
-  exact ENNReal.le_of_add_le_add_right ENNReal.one_ne_top (hsplit.trans_eq (by norm_num))
+    simpa [F, Function.comp_def, div_eq_inv_mul, smul_eq_mul] using
+      hd.tendsto_slope_zero_right.comp ht0
+  have hint_sub_le : ∫ ω, (r ω - 1) ∂Q ≤ 0 :=
+    le_of_tendsto (tendsto_integral_of_dominated_convergence (fun _ => max 2 (M : ℝ))
+      hF_m (integrable_const _) hF_bdd hF_lim) (Eventually.of_forall hF_nonpos)
+  have hint_r : Integrable r Q := Integrable.of_bound hr_m.aestronglyMeasurable (M : ℝ)
+    (hr_le.mono fun _ hM => (Real.norm_of_nonneg ENNReal.toReal_nonneg).trans_le hM)
+  rw [integral_sub hint_r (integrable_const 1), integral_const, probReal_univ, smul_eq_mul,
+    one_mul] at hint_sub_le
+  rw [lintegral_congr_ae (hEfin.mono fun _ h => (ENNReal.ofReal_toReal h).symm),
+    ← ofReal_integral_eq_lintegral_ofReal hint_r (ae_of_all _ fun _ => ENNReal.toReal_nonneg)]
+  exact (ENNReal.ofReal_le_ofReal (by linarith)).trans_eq ENNReal.ofReal_one
 
-/-- **Converse: log-optimality (`GRO`) implies the numeraire property** (Larsson, Ramdas, & Ruf
-2024, Theorem 2.3): under domination `∃ P ∈ H₀, Q ≪ P`, if a `Q`-a.e. positive e-variable `Estar`
-satisfies `∫ log (E' / Estar) ∂Q ≤ 0` for all `Q`-a.e. positive valid e-variables `E'` with
+/-- **Converse: log-optimality (`GRO`) implies the numeraire property** ([LarssonRamdasRuf2025],
+locator not verified): under domination `∃ P ∈ H₀, Q ≪ P`, if a `Q`-a.e. positive e-variable
+`Estar` satisfies `∫ log (E' / Estar) ∂Q ≤ 0` for all `Q`-a.e. positive valid e-variables `E'` with
 `log (E' / Estar)` integrable, then `IsNumeraireEVariable Q H₀ Estar`. -/
 theorem isNumeraireEVariable_of_log_optimal {Q : Measure Ω} [IsProbabilityMeasure Q]
     {H₀ : Set (Measure Ω)} {P : Measure Ω} (hP : P ∈ H₀) (hQP : Q ≪ P)
@@ -445,28 +377,23 @@ theorem isNumeraireEVariable_of_log_optimal {Q : Measure Ω} [IsProbabilityMeasu
     have hEm : AEMeasurable E Q := (hE.aemeasurable P hP).mono_ac hQP
     have hfin_star : ∀ᵐ ω ∂Q, Estar ω < ⊤ := hEstar.ae_lt_top_of_ac hP hQP
     let EM : ℕ → Ω → ℝ≥0∞ := fun M ω => min (E ω) ((M : ℝ≥0∞) * Estar ω)
-    have hEM_evar (M : ℕ) : IsEVariable H₀ (EM M) :=
-      hE.of_ae_le (fun R hR => (hE.aemeasurable R hR).min ((hEstar.aemeasurable R hR).const_mul _))
-        fun _ _ => ae_of_all _ fun _ => min_le_left _ _
     have hEM_m (M : ℕ) : AEMeasurable (EM M) Q := hEm.min (hstar_m.const_mul _)
-    have hbound (M : ℕ) : ∫⁻ ω, EM M ω / Estar ω ∂Q ≤ 1 :=
-      lintegral_div_le_one_of_bounded_log_optimal hEstar hstar_m hpos_star hfin_star
-        (hEM_evar M) (hEM_m M) (fun _ => min_le_right _ _) hopt
     have hsup : (fun ω => E ω / Estar ω) =ᵐ[Q] fun ω => ⨆ M : ℕ, EM M ω / Estar ω := by
       filter_upwards [hpos_star, hfin_star, hE.ae_lt_top_of_ac hP hQP] with ω hsp hsf hEf
       refine le_antisymm ?_ (iSup_le fun M => ENNReal.div_le_div_right (min_le_left _ _) _)
       obtain ⟨M, hM⟩ := exists_nat_ge ((E ω).toReal / (Estar ω).toReal)
-      have hle : E ω ≤ (M : ℝ≥0∞) * Estar ω := by
-        have hsr : 0 < (Estar ω).toReal := ENNReal.toReal_pos hsp.ne' hsf.ne
-        have hreal : (E ω).toReal ≤ (M : ℝ) * (Estar ω).toReal := (div_le_iff₀ hsr).mp hM
-        rw [← ENNReal.ofReal_toReal hEf.ne, ← ENNReal.ofReal_natCast M,
-          ← ENNReal.ofReal_toReal hsf.ne, ← ENNReal.ofReal_mul (Nat.cast_nonneg M)]
-        exact ENNReal.ofReal_le_ofReal hreal
+      have hle : E ω ≤ (M : ℝ≥0∞) * Estar ω :=
+        (ENNReal.toReal_le_toReal hEf.ne (ENNReal.mul_ne_top (ENNReal.natCast_ne_top M) hsf.ne)).mp
+          (by simpa [ENNReal.toReal_mul] using
+            (div_le_iff₀ (ENNReal.toReal_pos hsp.ne' hsf.ne)).mp hM)
       exact le_iSup_of_le M (by simp [EM, min_eq_left hle])
     rw [lintegral_congr_ae hsup, lintegral_iSup' (fun M => (hEM_m M).fun_div hstar_m)
       (ae_of_all _ fun ω m n hmn => ENNReal.div_le_div_right
         (min_le_min_left _ (mul_le_mul_left (Nat.cast_le.mpr hmn) _)) _)]
-    exact iSup_le hbound
+    exact iSup_le fun M => lintegral_div_le_one_of_bounded_log_optimal hEstar hstar_m hpos_star
+      hfin_star (hE.of_ae_le (fun R hR => (hE.aemeasurable R hR).min
+        ((hEstar.aemeasurable R hR).const_mul _)) fun _ _ => ae_of_all _ fun _ => min_le_left _ _)
+      (hEM_m M) (fun _ => min_le_right _ _) hopt
 
 /-! ### Simple-null KL characterization -/
 
@@ -504,18 +431,9 @@ end Numeraire
 
 section FiniteRIPr
 
-variable {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
+open scoped unitInterval
 
-/-- Convex mixture `(1 - t) P₁ + t P₂` of two PMFs for `t ∈ [0, 1]`. -/
-@[expose]
-noncomputable def pmfMix {β : Type*} (t : ℝ≥0) (ht : t ≤ 1) (P₁ P₂ : PMF β) : PMF β :=
-  ⟨fun a => ENNReal.ofReal (1 - (t : ℝ)) * P₁ a + (t : ℝ≥0∞) * P₂ a, by
-    refine CompleteLattice.summable.hasSum_iff.mpr ?_
-    rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, P₁.tsum_coe, P₂.tsum_coe,
-      mul_one, mul_one]
-    have ht1 : (t : ℝ) ≤ 1 := NNReal.coe_le_coe.mpr ht
-    rw [← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_add (sub_nonneg.mpr ht1) t.coe_nonneg]
-    simp⟩
+variable {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
 
 /-- Pointwise likelihood ratio `Q a / P a` of two PMFs on `α`. -/
 @[expose]
@@ -523,23 +441,30 @@ noncomputable def pmfRatio {β : Type*} (Q P : PMF β) (a : β) : ℝ≥0∞ :=
   Q a / P a
 
 omit [MeasurableSpace α] [MeasurableSingletonClass α] in
-/-- Pointwise formula for `pmfMix`. -/
-@[simp, scoped grind =]
-theorem pmfMix_apply {t : ℝ≥0} (ht : t ≤ 1) (P₁ P₂ : PMF α) (a : α) :
-    pmfMix t ht P₁ P₂ a = ENNReal.ofReal (1 - (t : ℝ)) * P₁ a + (t : ℝ≥0∞) * P₂ a :=
-  rfl
-
-omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 /-- Pointwise formula for `pmfRatio`. -/
 @[simp, scoped grind =]
 theorem pmfRatio_apply (Q P : PMF α) (a : α) : pmfRatio Q P a = Q a / P a :=
   rfl
 
-private theorem lintegral_pmf_toMeasure_eq_sum [Fintype α] (P : PMF α) (f : α → ℝ≥0∞) :
-    ∫⁻ a, f a ∂P.toMeasure = ∑ a : α, f a * P a := by
-  rw [lintegral_fintype]
-  exact Finset.sum_congr rfl fun a _ => by
-    rw [PMF.toMeasure_apply_singleton P a (measurableSet_singleton a)]
+private theorem coin_mix_apply {β : Type*} (t : I) (P₁ P₂ : PMF β) (a : β) :
+    ((Cslib.Probability.PMF.coin t).bind fun b => if b then P₂ else P₁) a =
+      ENNReal.ofReal (t : ℝ) * P₂ a + ENNReal.ofReal (1 - (t : ℝ)) * P₁ a := by
+  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool, Cslib.Probability.PMF.coin_apply,
+    Cslib.Probability.PMF.coin_apply]
+  simp only [↓reduceIte, Bool.false_eq_true]
+
+private theorem pmf_mul_pmfRatio_eq_ofReal {β : Type*} {Q Pstar P : PMF β}
+    (hsupp : Q.support ⊆ Pstar.support) (a : β) :
+    P a * pmfRatio Q Pstar a =
+      ENNReal.ofReal ((P a).toReal * ((Q a).toReal / (Pstar a).toReal)) := by
+  by_cases hqa : Q a = 0
+  · simp [pmfRatio, hqa]
+  · have hpsa : Pstar a ≠ 0 :=
+      (PMF.mem_support_iff Pstar a).mp (hsupp ((PMF.mem_support_iff Q a).mpr hqa))
+    rw [pmfRatio_apply, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+      ENNReal.ofReal_toReal (P.apply_ne_top a),
+      ENNReal.ofReal_div_of_pos (ENNReal.toReal_pos hpsa (Pstar.apply_ne_top a)),
+      ENNReal.ofReal_toReal (Q.apply_ne_top a), ENNReal.ofReal_toReal (Pstar.apply_ne_top a)]
 
 omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 /-- Directional derivative of `t ↦ KL(Q ‖ (1 - t) P* + t P)` at `t = 0` on a finite type:
@@ -632,10 +557,12 @@ theorem klDiv_le_of_sum_mul_ratio_le_one [Fintype α] {Q Pstar P : PMF α}
     simp [htop]
 
 /-- First-order RIPr optimality on a finite convex null family: if `P* ∈ H₀` minimizes
-`klDiv Q.toMeasure ·` over a convex set `H₀ : Set (PMF α)` and `Q.support ⊆ P*.support`, then
-`pmfRatio Q P*` is a valid e-variable for `PMF.toMeasure '' H₀`. -/
+`klDiv Q.toMeasure ·` over a convex set `H₀ : Set (PMF α)` (closed under
+`Cslib.Probability.PMF.coin` mixtures) and `Q.support ⊆ P*.support`, then `pmfRatio Q P*` is a
+valid e-variable for `PMF.toMeasure '' H₀`. -/
 theorem isEVariable_pmfRatio_of_isRIPr [Finite α] {H₀ : Set (PMF α)}
-    (hconv : ∀ P₁ ∈ H₀, ∀ P₂ ∈ H₀, ∀ t : ℝ≥0, ∀ ht : t ≤ 1, pmfMix t ht P₁ P₂ ∈ H₀)
+    (hconv : ∀ P₁ ∈ H₀, ∀ P₂ ∈ H₀, ∀ t : I,
+      (Cslib.Probability.PMF.coin t).bind (fun b => if b then P₂ else P₁) ∈ H₀)
     {Q Pstar : PMF α} (hPstar : Pstar ∈ H₀) (hsupp : Q.support ⊆ Pstar.support)
     (hmin : ∀ P ∈ H₀, klDiv Q.toMeasure Pstar.toMeasure ≤ klDiv Q.toMeasure P.toMeasure) :
     IsEVariable (PMF.toMeasure '' H₀) (pmfRatio Q Pstar) where
@@ -643,23 +570,22 @@ theorem isEVariable_pmfRatio_of_isRIPr [Finite α] {H₀ : Set (PMF α)}
   lintegral_le_one R hR := by
     let _ := Fintype.ofFinite α
     obtain ⟨P, hP, rfl⟩ := hR
-    rw [lintegral_pmf_toMeasure_eq_sum]
+    rw [PMF.lintegral_toMeasure P (measurable_of_countable _), tsum_fintype]
     set g : ℝ → ℝ := fun t => ∑ a : α,
       (Q a).toReal * Real.log ((Q a).toReal / ((1 - t) * (Pstar a).toReal + t * (P a).toReal))
     have hg_ge : ∀ t ∈ Ioo (0 : ℝ) 1, g 0 ≤ g t := by
       intro t ⟨ht0, ht1⟩
-      set tn : ℝ≥0 := ⟨t, ht0.le⟩
-      have htn_coe : (tn : ℝ) = t := rfl
-      have htn1 : tn ≤ 1 := ht1.le
-      have hmix_supp : Q.support ⊆ (pmfMix tn htn1 Pstar P).support := by
+      set tI : I := ⟨t, ht0.le, ht1.le⟩
+      set M : PMF α := (Cslib.Probability.PMF.coin tI).bind fun b => if b then P else Pstar
+      have hmix_supp : Q.support ⊆ M.support := by
         intro a ha
-        rw [PMF.mem_support_iff, pmfMix_apply]
+        rw [PMF.mem_support_iff, coin_mix_apply]
         have hpa : Pstar a ≠ 0 := (PMF.mem_support_iff Pstar a).mp (hsupp ha)
         exact ne_of_gt (lt_of_lt_of_le (ENNReal.mul_pos
-          (ENNReal.ofReal_pos.mpr (by linarith)).ne' hpa) le_self_add)
+          (ENNReal.ofReal_pos.mpr (by linarith)).ne' hpa) le_add_self)
       have hreal := ENNReal.toReal_mono
         (Cslib.Probability.PMF.klDiv_toMeasure_ne_top_iff.mpr hmix_supp)
-        (hmin (pmfMix tn htn1 Pstar P) (hconv Pstar hPstar P hP tn htn1))
+        (hmin M (hconv Pstar hPstar P hP tI))
       rw [Cslib.Probability.PMF.toReal_klDiv_toMeasure hsupp,
         Cslib.Probability.PMF.toReal_klDiv_toMeasure hmix_supp] at hreal
       have hg0 : g 0 = ∑ a : α, (Q a).toReal * Real.log ((Q a).toReal / (Pstar a).toReal) := by
@@ -667,10 +593,10 @@ theorem isEVariable_pmfRatio_of_isRIPr [Finite α] {H₀ : Set (PMF α)}
       rw [hg0]
       refine hreal.trans_eq (Finset.sum_congr rfl fun a _ => ?_)
       have h1mt : 0 ≤ 1 - t := by linarith
-      simp only [pmfMix_apply, ENNReal.toReal_add
-        (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (Pstar.apply_ne_top a))
-        (ENNReal.mul_ne_top ENNReal.coe_ne_top (P.apply_ne_top a)),
-        ENNReal.toReal_mul, ENNReal.coe_toReal, htn_coe, ENNReal.toReal_ofReal h1mt]
+      simp only [M, coin_mix_apply, tI, ENNReal.toReal_add
+        (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (P.apply_ne_top a))
+        (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (Pstar.apply_ne_top a)),
+        ENNReal.toReal_mul, ENNReal.toReal_ofReal ht0.le, ENNReal.toReal_ofReal h1mt, add_comm]
     have hslope_nn : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 ≤ (g t - g 0) / t := by
       filter_upwards [Ioo_mem_nhdsGT zero_lt_one] with t ht
       exact div_nonneg (sub_nonneg.mpr (hg_ge t ht)) ht.1.le
@@ -680,29 +606,21 @@ theorem isEVariable_pmfRatio_of_isRIPr [Finite α] {H₀ : Set (PMF α)}
         (hasDerivAt_klDiv_pmfMix (P := P) hsupp).tendsto_slope_zero_right
     have hd_nn : 0 ≤ 1 - ∑ a : α, (P a).toReal * ((Q a).toReal / (Pstar a).toReal) :=
       ge_of_tendsto hslope_lim hslope_nn
-    calc ∑ a : α, pmfRatio Q Pstar a * P a
-        = ∑ a : α, ENNReal.ofReal ((P a).toReal * ((Q a).toReal / (Pstar a).toReal)) := by
-          refine Finset.sum_congr rfl fun a _ => ?_
-          by_cases hqa : Q a = 0
-          · simp [pmfRatio, hqa]
-          · have hpa : Pstar a ≠ 0 :=
-              (PMF.mem_support_iff Pstar a).mp (hsupp ((PMF.mem_support_iff Q a).mpr hqa))
-            rw [pmfRatio_apply, mul_comm, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-              ENNReal.ofReal_toReal (P.apply_ne_top a),
-              ENNReal.ofReal_div_of_pos (ENNReal.toReal_pos hpa (Pstar.apply_ne_top a)),
-              ENNReal.ofReal_toReal (Q.apply_ne_top a),
-              ENNReal.ofReal_toReal (Pstar.apply_ne_top a)]
+    calc ∑ a : α, P a * pmfRatio Q Pstar a
+        = ∑ a : α, ENNReal.ofReal ((P a).toReal * ((Q a).toReal / (Pstar a).toReal)) :=
+          Finset.sum_congr rfl fun a _ => pmf_mul_pmfRatio_eq_ofReal hsupp a
       _ = ENNReal.ofReal (∑ a : α, (P a).toReal * ((Q a).toReal / (Pstar a).toReal)) :=
           (ENNReal.ofReal_sum_of_nonneg fun _ _ => by positivity).symm
       _ ≤ 1 := (ENNReal.ofReal_le_ofReal (by linarith)).trans_eq ENNReal.ofReal_one
 
-/-- **RIPr $\iff$ Numeraire characterization on a convex finite null family** (Grünwald, de Heide,
-& Koolen 2024; Larsson, Ramdas, & Ruf 2024): for a convex null set `H₀ : Set (PMF α)` and
+/-- **RIPr ↔ Numeraire characterization on a convex finite null family**
+[GrunwaldDeHeideKoolen2024], [LarssonRamdasRuf2025]: for a convex null set `H₀ : Set (PMF α)` and
 `P* ∈ H₀` with `Q.support ⊆ P*.support`, `pmfRatio Q P*` is the numeraire e-variable for
 `(Q.toMeasure, PMF.toMeasure '' H₀)` if and only if `P*` minimizes `klDiv Q.toMeasure ·` over
 `H₀`. -/
 theorem isNumeraireEVariable_pmfRatio_iff_isRIPr [Finite α] {H₀ : Set (PMF α)}
-    (hconv : ∀ P₁ ∈ H₀, ∀ P₂ ∈ H₀, ∀ t : ℝ≥0, ∀ ht : t ≤ 1, pmfMix t ht P₁ P₂ ∈ H₀)
+    (hconv : ∀ P₁ ∈ H₀, ∀ P₂ ∈ H₀, ∀ t : I,
+      (Cslib.Probability.PMF.coin t).bind (fun b => if b then P₂ else P₁) ∈ H₀)
     {Q Pstar : PMF α} (hPstar : Pstar ∈ H₀) (hsupp : Q.support ⊆ Pstar.support) :
     IsNumeraireEVariable Q.toMeasure (PMF.toMeasure '' H₀) (pmfRatio Q Pstar) ↔
       ∀ P ∈ H₀, klDiv Q.toMeasure Pstar.toMeasure ≤ klDiv Q.toMeasure P.toMeasure := by
@@ -710,28 +628,19 @@ theorem isNumeraireEVariable_pmfRatio_iff_isRIPr [Finite α] {H₀ : Set (PMF α
   constructor
   · intro hnum P hP
     have hle1 := hnum.isEVariable.lintegral_le_one P.toMeasure ⟨P, hP, rfl⟩
-    rw [lintegral_pmf_toMeasure_eq_sum] at hle1
-    have hsum_le : ∑ a : α, (P a).toReal * ((Q a).toReal / (Pstar a).toReal) ≤ 1 := by
-      have h1 : ENNReal.ofReal (∑ a : α, (P a).toReal * ((Q a).toReal / (Pstar a).toReal)) ≤ 1 := by
-        rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => by positivity]
-        refine (Finset.sum_le_sum fun a _ => ?_).trans hle1
-        by_cases hqa : Q a = 0
-        · simp [hqa]
-        · have hpsa : Pstar a ≠ 0 :=
-            (PMF.mem_support_iff Pstar a).mp (hsupp ((PMF.mem_support_iff Q a).mpr hqa))
-          rw [pmfRatio_apply, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-            ENNReal.ofReal_toReal (P.apply_ne_top a),
-            ENNReal.ofReal_div_of_pos (ENNReal.toReal_pos hpsa (Pstar.apply_ne_top a)),
-            ENNReal.ofReal_toReal (Q.apply_ne_top a),
-            ENNReal.ofReal_toReal (Pstar.apply_ne_top a), mul_comm]
-      exact (ENNReal.ofReal_le_ofReal_iff zero_le_one).mp (by simpa using h1)
-    exact klDiv_le_of_sum_mul_ratio_le_one hsupp hsum_le
+    rw [PMF.lintegral_toMeasure P (measurable_of_countable _), tsum_fintype] at hle1
+    have h1 : ENNReal.ofReal (∑ a : α, (P a).toReal * ((Q a).toReal / (Pstar a).toReal)) ≤ 1 := by
+      rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => by positivity]
+      exact (Finset.sum_congr rfl fun a _ =>
+        (pmf_mul_pmfRatio_eq_ofReal hsupp a).symm).trans_le hle1
+    exact klDiv_le_of_sum_mul_ratio_le_one hsupp
+      ((ENNReal.ofReal_le_ofReal_iff zero_le_one).mp (by simpa using h1))
   · intro hmin
     refine ⟨isEVariable_pmfRatio_of_isRIPr hconv hPstar hsupp hmin,
       (measurable_of_countable _).aemeasurable, fun E hE => ?_⟩
-    rw [lintegral_pmf_toMeasure_eq_sum]
+    rw [PMF.lintegral_toMeasure Q (measurable_of_countable _), tsum_fintype]
     have hle_star := hE.lintegral_le_one Pstar.toMeasure ⟨Pstar, hPstar, rfl⟩
-    rw [lintegral_pmf_toMeasure_eq_sum] at hle_star
+    rw [PMF.lintegral_toMeasure Pstar (measurable_of_countable _), tsum_fintype] at hle_star
     refine (Finset.sum_le_sum fun a _ => ?_).trans hle_star
     by_cases hqa : Q a = 0
     · simp [hqa]
@@ -741,19 +650,20 @@ theorem isNumeraireEVariable_pmfRatio_iff_isRIPr [Finite α] {H₀ : Set (PMF α
         (ENNReal.div_pos hqa (Pstar.apply_ne_top a)).ne'
       have hrat_ne_top : pmfRatio Q Pstar a ≠ ⊤ :=
         ENNReal.div_ne_top (Q.apply_ne_top a) hpsa
-      have hQ_eq : Q a = pmfRatio Q Pstar a * Pstar a :=
-        (ENNReal.div_mul_cancel hpsa (Pstar.apply_ne_top a)).symm
-      conv_lhs => rw [hQ_eq, ← mul_assoc, ENNReal.div_mul_cancel hrat_ne0 hrat_ne_top]
+      have hQ_eq : Q a = Pstar a * pmfRatio Q Pstar a := by
+        rw [pmfRatio_apply, mul_comm, ENNReal.div_mul_cancel hpsa (Pstar.apply_ne_top a)]
+      conv_lhs => rw [hQ_eq, mul_assoc, mul_comm (pmfRatio Q Pstar a),
+        ENNReal.div_mul_cancel hrat_ne0 hrat_ne_top]
 
 end FiniteRIPr
 
-/-! ### Universal Inference / Split-LRT (Wasserman, Ramdas, & Balakrishnan 2020) -/
+/-! ### Universal Inference / Split-LRT -/
 
 section UniversalInference
 
 variable {Ω₀ Ω₁ Θ : Type*} [MeasurableSpace Ω₀] [MeasurableSpace Ω₁]
 
-/-- **Split likelihood-ratio statistic** (Wasserman, Ramdas, & Balakrishnan 2020, Theorem 1):
+/-- **Split likelihood-ratio statistic** ([WassermanRamdasBalakrishnan2020], locator not verified):
 given likelihood densities `L : Θ → Ω₁ → ℝ≥0∞`, an arbitrary estimator `θ₁ : Ω₀ → Θ` computed from
 the first split `x₀`, and a null maximizer `θ₀ : Ω₁ → Θ` computed from the second split `x₁`,
 `splitLRT L θ₁ θ₀ (x₀, x₁) = L (θ₁ x₀) x₁ / L (θ₀ x₁) x₁`. -/
@@ -762,8 +672,8 @@ noncomputable def splitLRT (L : Θ → Ω₁ → ℝ≥0∞) (θ₁ : Ω₀ → 
     (p : Ω₀ × Ω₁) : ℝ≥0∞ :=
   L (θ₁ p.1) p.2 / L (θ₀ p.2) p.2
 
-/-- **Cross-fit averaged split-LRT** (Wasserman, Ramdas, & Balakrishnan 2020, §2): average of the
-forward split-LRT on `(x₀, x₁)` and the swapped split-LRT on `(x₁, x₀)`. -/
+/-- **Cross-fit averaged split-LRT** ([WassermanRamdasBalakrishnan2020], locator not verified):
+average of the forward split-LRT on `(x₀, x₁)` and the swapped split-LRT on `(x₁, x₀)`. -/
 @[expose]
 noncomputable def crossFitSplitLRT (L₁ : Θ → Ω₁ → ℝ≥0∞) (L₀ : Θ → Ω₀ → ℝ≥0∞)
     (θ₁ : Ω₀ → Θ) (θ₀ : Ω₁ → Θ) (θ₁' : Ω₁ → Θ) (θ₀' : Ω₀ → Θ) (p : Ω₀ × Ω₁) : ℝ≥0∞ :=
@@ -785,15 +695,14 @@ theorem crossFitSplitLRT_apply (L₁ : Θ → Ω₁ → ℝ≥0∞) (L₀ : Θ �
       (splitLRT L₁ θ₁ θ₀ (x₀, x₁) + splitLRT L₀ θ₁' θ₀' (x₁, x₀)) / 2 :=
   rfl
 
-/-- **Universal Inference / Split-LRT Validity (Wasserman, Ramdas, & Balakrishnan 2020,
-Theorem 1):** with ZERO regularity conditions on the null set `Θ₀`, if `L θ` are sub-probability
+/-- **Universal Inference / Split-LRT Validity** ([WassermanRamdasBalakrishnan2020], locator not
+verified): with ZERO regularity conditions on the null set `Θ₀`, if `L θ` are sub-probability
 densities with respect to a dominating measure `μ` on `Ω₁`, `θ₁ : Ω₀ → Θ` is any split-0 estimator,
 and `θ₀ : Ω₁ → Θ` dominates `L θ` for every `θ ∈ Θ₀` (`∀ θ ∈ Θ₀, ∀ x₁, L θ x₁ ≤ L (θ₀ x₁) x₁`),
 then `splitLRT L θ₁ θ₀` is a valid e-variable for every product null
 `(P₀ θ).prod (μ.withDensity (L θ))` (`θ ∈ Θ₀`, `P₀ θ univ ≤ 1`). -/
-theorem isEVariable_splitLRT {μ : Measure Ω₁} [SFinite μ]
+theorem isEVariable_splitLRT {μ : Measure Ω₁}
     {Θ₀ : Set Θ} {P₀ : Θ → Measure Ω₀} (hP₀_fin : ∀ θ ∈ Θ₀, P₀ θ univ ≤ 1)
-    (hP₀_sf : ∀ θ ∈ Θ₀, SFinite (P₀ θ))
     {L : Θ → Ω₁ → ℝ≥0∞} (hLm : ∀ θ, Measurable (L θ))
     (hL_dens : ∀ θ, ∫⁻ x₁, L θ x₁ ∂μ ≤ 1)
     {θ₁ : Ω₀ → Θ} {θ₀ : Ω₁ → Θ}
@@ -805,38 +714,26 @@ theorem isEVariable_splitLRT {μ : Measure Ω₁} [SFinite μ]
   aemeasurable _ _ := (hjoint.div (hden.comp measurable_snd)).aemeasurable
   lintegral_le_one P hP := by
     obtain ⟨θ, hθ, rfl⟩ := hP
-    have : SFinite (P₀ θ) := hP₀_sf θ hθ
+    have : IsFiniteMeasure (P₀ θ) := ⟨(hP₀_fin θ hθ).trans_lt ENNReal.one_lt_top⟩
     have : IsFiniteMeasure (μ.withDensity (L θ)) := ⟨by
       rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
       exact (hL_dens θ).trans_lt ENNReal.one_lt_top⟩
     have hm_stat : Measurable (splitLRT L θ₁ θ₀) := hjoint.div (hden.comp measurable_snd)
     rw [lintegral_prod _ hm_stat.aemeasurable]
     have hinner (x₀ : Ω₀) :
-        ∫⁻ x₁, splitLRT L θ₁ θ₀ (x₀, x₁) ∂(μ.withDensity (L θ)) ≤ 1 := by
-      have hm_x₀ : Measurable (fun x₁ : Ω₁ => splitLRT L θ₁ θ₀ (x₀, x₁)) :=
-        hm_stat.comp (measurable_const.prodMk measurable_id)
-      rw [lintegral_withDensity_eq_lintegral_mul _ (hLm θ) hm_x₀]
-      refine (lintegral_mono fun x₁ => ?_).trans (hL_dens (θ₁ x₀))
-      change L θ x₁ * (L (θ₁ x₀) x₁ / L (θ₀ x₁) x₁) ≤ L (θ₁ x₀) x₁
-      have hdom := hmle θ hθ x₁
-      rcases eq_or_ne (L (θ₀ x₁) x₁) 0 with h0 | h0
-      · have hθ0 : L θ x₁ = 0 := nonpos_iff_eq_zero.mp (h0 ▸ hdom)
-        simp [hθ0]
-      · rcases eq_or_ne (L (θ₀ x₁) x₁) ⊤ with htop | htop
-        · simp [htop]
-        · calc L θ x₁ * (L (θ₁ x₀) x₁ / L (θ₀ x₁) x₁)
-              ≤ L (θ₀ x₁) x₁ * (L (θ₁ x₀) x₁ / L (θ₀ x₁) x₁) := mul_le_mul_left hdom _
-            _ = L (θ₁ x₀) x₁ := by rw [mul_comm, ENNReal.div_mul_cancel h0 htop]
+        ∫⁻ x₁, splitLRT L θ₁ θ₀ (x₀, x₁) ∂(μ.withDensity (L θ)) ≤ 1 :=
+      (isEVariable_density_div_of_le (hLm θ) hden (hLm (θ₁ x₀)) (hmle θ hθ)
+        (hL_dens (θ₁ x₀))).lintegral_le_one _ (mem_singleton _)
     calc ∫⁻ x₀, ∫⁻ x₁, splitLRT L θ₁ θ₀ (x₀, x₁) ∂(μ.withDensity (L θ)) ∂(P₀ θ)
         ≤ ∫⁻ _x₀, (1 : ℝ≥0∞) ∂(P₀ θ) := lintegral_mono hinner
       _ = P₀ θ univ := by simp
       _ ≤ 1 := hP₀_fin θ hθ
 
-/-- **Cross-fit Split-LRT Validity (Wasserman, Ramdas, & Balakrishnan 2020, §2):** averaging the
-forward and swapped split-LRT e-statistics produces a valid e-variable for every product null
-`(μ₀.withDensity (L₀ θ)).prod (μ₁.withDensity (L₁ θ))` (`θ ∈ Θ₀`). -/
+/-- **Cross-fit Split-LRT Validity** ([WassermanRamdasBalakrishnan2020], locator not verified):
+averaging the forward and swapped split-LRT e-statistics produces a valid e-variable for every
+product null `(μ₀.withDensity (L₀ θ)).prod (μ₁.withDensity (L₁ θ))` (`θ ∈ Θ₀`). -/
 theorem isEVariable_crossFitSplitLRT {μ₀ : Measure Ω₀} {μ₁ : Measure Ω₁}
-    [SFinite μ₀] [SFinite μ₁] {Θ₀ : Set Θ}
+    {Θ₀ : Set Θ}
     {L₀ : Θ → Ω₀ → ℝ≥0∞} {L₁ : Θ → Ω₁ → ℝ≥0∞}
     (hL₀m : ∀ θ, Measurable (L₀ θ)) (hL₁m : ∀ θ, Measurable (L₁ θ))
     (hL₀_dens : ∀ θ, ∫⁻ x₀, L₀ θ x₀ ∂μ₀ ≤ 1) (hL₁_dens : ∀ θ, ∫⁻ x₁, L₁ θ x₁ ∂μ₁ ≤ 1)
@@ -861,11 +758,9 @@ theorem isEVariable_crossFitSplitLRT {μ₀ : Measure Ω₀} {μ₁ : Measure Ω
     ⟨(hfin₁ θ).trans_lt ENNReal.one_lt_top⟩
   have hfwd := isEVariable_splitLRT (μ := μ₁) (Θ₀ := Θ₀)
     (P₀ := fun θ => μ₀.withDensity (L₀ θ)) (fun θ _ => hfin₀ θ)
-    (fun θ _ => by have := hfm₀ θ; infer_instance)
     hL₁m hL₁_dens hjoint₁ hden₁ hmle₁
   have hrev_raw := isEVariable_splitLRT (μ := μ₀) (Θ₀ := Θ₀)
     (P₀ := fun θ => μ₁.withDensity (L₁ θ)) (fun θ _ => hfin₁ θ)
-    (fun θ _ => by have := hfm₁ θ; infer_instance)
     hL₀m hL₀_dens hjoint₀ hden₀ hmle₀
   have hrev : IsEVariable
       {P : Measure (Ω₀ × Ω₁) |
@@ -918,11 +813,6 @@ private example :
     (fun p _ => by
       rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
       exact hdens p)
-    (fun p _ => by
-      have : IsFiniteMeasure (Measure.count.withDensity (L p)) := ⟨by
-        rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
-        exact (hdens p).trans_lt ENNReal.one_lt_top⟩
-      infer_instance)
     (fun _ => measurable_of_countable _) hdens (measurable_of_countable _)
     (measurable_of_countable _) fun p hp b => ?_
   have hcl : max (0 : ℝ) (min 1 p) = p := by
