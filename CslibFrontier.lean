@@ -1044,6 +1044,7 @@ public import CslibFrontier.Computability.Complexity.ProofSystem.KrajicekPudlak
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.AndreevLanguage
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW
+public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Instance
 public import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanPacking
 public import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
@@ -5177,6 +5178,7 @@ public import CslibFrontier.Computability.Distributed.SelfStabilization.Dijkstra
 public import CslibFrontier.Algorithms.Lean.Query.Select.Cost
 public import CslibFrontier.Computability.Interactive.GKR.CoreProver
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedReadTrace
+public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Randomized
 public import CslibFrontier.Algorithms.WordRAM.MergeSort.Local
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 public import CslibFrontier.Crypto.Computational.MLDSA.Signing
@@ -16878,6 +16880,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.Radi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.UnaryCursor
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPointVariance
+public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Amortized
 public import CslibFrontier.Algorithms.LatticeReduction.Reduced
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Carriers
 public import CslibFrontier.Computability.GenericRAM.Simulation.Turing
@@ -17180,6 +17183,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential.Concrete
 public import CslibFrontier.Crypto.Protocols.PAKE.SequentialCombiner
 public import CslibFrontier.GameTheory.Network.TriggeringModel
+public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.SpecBridge
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 public import CslibFrontier.Crypto.Protocols.OHTTP.ChunkedSecurity
