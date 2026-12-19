@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.SFrame.Confidentiality
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Forward Secrecy of RFC 9605 SFrame Epoch/KID Key Ratcheting
@@ -383,8 +384,8 @@ private theorem eval_real_sframeRatchetToExtract [DecidableEq CTR]
       ratchetChainHybrid S A j.val := by
   simp only [PRF.realExperiment, sframeRatchetToExtract, ratchetChainHybrid, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, eval_replicateFin_uniform hKey,
-    eval_replicateFin_uniform hSalt]
+    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
+    PMF.pi_uniformOfFintype]
   pmf_swap with aeadKeys salts curBase
   change ProbComp.eval (sframeMuRealRunWith S.aead
     (fun i => if i.val < j.val then aeadKeys i else if i = j then epochAeadKey S j curBase
@@ -409,24 +410,11 @@ private theorem eval_ideal_sframeRatchetToExtract [DecidableEq CTR]
       ratchetMidHybrid S A j := by
   simp only [PRF.idealExperiment, sframeRatchetToExtract, ratchetMidHybrid, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, eval_replicateFin_uniform hKey,
-    eval_replicateFin_uniform hSalt]
-  rw [bind_uniformOfFintype_pi_eval S.aead.extractLabel (fun prkJ =>
-    (PMF.uniformOfFintype (Fin E → AEADKey)).bind fun aeadKeys =>
-      (PMF.uniformOfFintype (Fin E → Salt)).bind fun salts =>
-        ProbComp.eval (sframeMuRealRunWith S.aead
-          (fun i => if i.val < j.val then aeadKeys i
-            else if i = j then S.aead.toAeadKey (S.aead.expand prkJ (S.aead.keyLabel j))
-            else epochAeadKey S i (ratchetFrom S (j.val + 1)
-              (S.toNextBaseKey (S.aead.expand prkJ S.ratchetLabel)) i.val))
-          (fun i => if i.val < j.val then salts i
-            else if i = j then S.aead.toSalt (S.aead.expand prkJ (S.aead.saltLabel j))
-            else epochSalt S i (ratchetFrom S (j.val + 1)
-              (S.toNextBaseKey (S.aead.expand prkJ S.ratchetLabel)) i.val))
-          (A (ratchetFrom S (j.val + 1)
-            (S.toNextBaseKey (S.aead.expand prkJ S.ratchetLabel)) E))))]
-  pmf_swap with aeadKeys salts prkJ
-  rfl
+    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
+    PMF.pi_uniformOfFintype]
+  conv_rhs =>
+    simp only [PMF.bind_comm (PMF.uniformOfFintype (Fin E → _)) (PMF.uniformOfFintype PRK)]
+    rw [← PMF.bind_uniformOfFintype_pi_eval S.aead.extractLabel]
 
 private theorem eval_real_sframeRatchetToExpand [DecidableEq CTR]
     [Fintype PRK] [Nonempty PRK] [Fintype AEADKey] [Nonempty AEADKey]
@@ -442,10 +430,18 @@ private theorem eval_real_sframeRatchetToExpand [DecidableEq CTR]
       ratchetMidHybrid S A j := by
   simp only [PRF.realExperiment, sframeRatchetToExpand, ratchetMidHybrid, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, eval_replicateFin_uniform hKey,
-    eval_replicateFin_uniform hSalt]
+    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
+    PMF.pi_uniformOfFintype]
   pmf_swap with aeadKeys salts prkJ
   rfl
+
+private theorem ratchetHybrid_step_ideal {E : ℕ} {α : Type} (j : Fin E) (v : α)
+    (ideal real : Fin E → α) :
+    (fun i : Fin E => if i.val < j.val then ideal i else if i = j then v else real i) =
+      Game.hybridFamily real (Function.update ideal j v) (j.val + 1) := by
+  rw [← Game.update_hybridFamily_ideal]
+  funext i
+  by_cases h : i = j <;> simp [Game.hybridFamily, h]
 
 private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR]
     [Fintype BaseKey] [Nonempty BaseKey] [Fintype ExpandLabel] [DecidableEq ExpandLabel]
@@ -468,58 +464,30 @@ private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR]
       ratchetChainHybrid S A (j.val + 1) := by
   simp only [PRF.idealExperiment, sframeRatchetToExpand, ratchetChainHybrid, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, eval_replicateFin_uniform hKey,
-    eval_replicateFin_uniform hSalt]
-  let emb : Fin 3 ↪ ExpandLabel :=
-    ⟨fun | 0 => S.aead.keyLabel j | 1 => S.aead.saltLabel j | 2 => S.ratchetLabel, fun a b h => by
-      fin_cases a <;> fin_cases b <;> simp_all⟩
-  let e3 : (Fin 3 → KeyOut) ≃ KeyOut × KeyOut × KeyOut :=
-    { toFun := fun g => (g 0, g 1, g 2)
-      invFun := fun p => fun | 0 => p.1 | 1 => p.2.1 | 2 => p.2.2
-      left_inv := fun g => funext fun i => by fin_cases i <;> rfl
-      right_inv := fun ⟨_, _, _⟩ => rfl }
-  let body : AEADKey × Salt × BaseKey → PMF Bool := fun p =>
-    (PMF.uniformOfFintype (Fin E → AEADKey)).bind fun aeadKeys =>
-      (PMF.uniformOfFintype (Fin E → Salt)).bind fun salts =>
-        ProbComp.eval (sframeMuRealRunWith S.aead
-          (fun i => if i.val < j.val then aeadKeys i else if i = j then p.1
-            else epochAeadKey S i (ratchetFrom S (j.val + 1) p.2.2 i.val))
-          (fun i => if i.val < j.val then salts i else if i = j then p.2.1
-            else epochSalt S i (ratchetFrom S (j.val + 1) p.2.2 i.val))
-          (A (ratchetFrom S (j.val + 1) p.2.2 E)))
-  have hpull : (PMF.uniformOfFintype (ExpandLabel → KeyOut)).map
-      (fun f => (f (S.aead.keyLabel j), f (S.aead.saltLabel j), f S.ratchetLabel)) =
-      PMF.uniformOfFintype (KeyOut × KeyOut × KeyOut) := by
-    trans ((PMF.uniformOfFintype (ExpandLabel → KeyOut)).map fun f i => f (emb i)).map e3
-    · rw [PMF.map_comp]
-      rfl
-    · rw [PMF.uniformOfFintype_pi_map_comp_embedding (α := KeyOut) emb,
-        ← PMF.map_id (PMF.uniformOfFintype (KeyOut × KeyOut × KeyOut))]
-      relabel_uniform e3 with g
-  have hcomp : (PMF.uniformOfFintype (ExpandLabel → KeyOut)).map
-      (fun f => (S.aead.toAeadKey (f (S.aead.keyLabel j)),
-        S.aead.toSalt (f (S.aead.saltLabel j)), S.toNextBaseKey (f S.ratchetLabel))) =
-      PMF.uniformOfFintype (AEADKey × Salt × BaseKey) := by
-    rw [← uniformOfFintype_map_prodMap hToKey (uniformOfFintype_map_prodMap hToSalt hToNext),
-      ← hpull, PMF.map_comp]
-    rfl
-  have hstep := congrArg (fun μ => μ.bind body) hcomp
-  rw [PMF.bind_map, ← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod] at hstep
-  simp only [pmf_norm] at hstep
-  change (PMF.uniformOfFintype (ExpandLabel → KeyOut)).bind
-    (fun f => body (S.aead.toAeadKey (f (S.aead.keyLabel j)),
-      S.aead.toSalt (f (S.aead.saltLabel j)), S.toNextBaseKey (f S.ratchetLabel))) = _
-  rw [hstep]
-  dsimp only [body]
+    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
+    PMF.pi_uniformOfFintype]
   conv_rhs =>
     rw [PMF.bind_uniformOfFintype_update j]
     enter [2, ek, 2, aeadKeys]
     rw [PMF.bind_uniformOfFintype_update j]
-  pmf_swap with ek aeadKeys s salts nb
-  rw [hybridFamily_step_ideal j ek aeadKeys
-      (fun i => epochAeadKey S i (ratchetFrom S (j.val + 1) nb i.val)),
-    hybridFamily_step_ideal j s salts
-      (fun i => epochSalt S i (ratchetFrom S (j.val + 1) nb i.val))]
+  conv_rhs =>
+    simp only [PMF.bind_comm (PMF.uniformOfFintype (Fin E → _)) (PMF.uniformOfFintype Salt),
+      PMF.bind_comm (PMF.uniformOfFintype (Fin E → _)) (PMF.uniformOfFintype BaseKey)]
+    enter [2, ek, 2, s]
+    rw [← PMF.bind_uniformOfFintype_comp hToNext]
+  conv_rhs =>
+    enter [2, ek]
+    rw [← PMF.bind_uniformOfFintype_comp hToSalt]
+  conv_rhs =>
+    rw [← PMF.bind_uniformOfFintype_comp hToKey,
+      ← PMF.bind_uniformOfFintype_pi_triple hKeySalt hKeyRatchet hSaltRatchet]
+  pmf_swap with f aeadKeys salts
+  rw [ratchetHybrid_step_ideal j (S.aead.toAeadKey (f (S.aead.keyLabel j))) aeadKeys
+      (fun i => epochAeadKey S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey (f S.ratchetLabel))
+        i.val)),
+    ratchetHybrid_step_ideal j (S.aead.toSalt (f (S.aead.saltLabel j))) salts
+      (fun i => epochSalt S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey (f S.ratchetLabel))
+        i.val))]
 
 private noncomputable def ratchetAeadHybrid [DecidableEq CTR]
     [Fintype BaseKey] [Nonempty BaseKey] [Fintype AEADKey] [Nonempty AEADKey]
@@ -663,7 +631,8 @@ theorem advantage_sframeRatchetFS_le [DecidableEq CTR] [DecidableEq Nonce]
         (∑ j : Fin E,
           PRF.advantage S.aead.expand (sframeRatchetToExpand S sampleAeadKey sampleSalt j A)) := by
     rw [← Finset.sum_add_distrib]
-    refine advantage_fin_hybrid_le_sum (ratchetChainHybrid S A) _ fun j => ?_
+    hybrid_step
+    intro j
     rw [PRF.advantage, PRF.advantage,
       eval_real_sframeRatchetToExtract S hKey hSalt j A,
       eval_ideal_sframeRatchetToExtract S hKey hSalt j A,
@@ -671,13 +640,15 @@ theorem advantage_sframeRatchetFS_le [DecidableEq CTR] [DecidableEq Nonce]
       eval_ideal_sframeRatchetToExpand S j (hKeySalt j) (hKeyRatchet j) (hSaltRatchet j)
         hToKey hToSalt hToNext hKey hSalt A]
     game_trans [ratchetMidHybrid S A j] using [le_rfl, le_rfl]
-  have haead := advantage_fin_hybrid_le_sum (ratchetAeadHybrid S sampleCt A)
-    (fun j => baseIndDollarAdv S.aead.baseAead sampleAeadKey sampleCt S.aead.validMsg
-      (sframeRatchetToBaseAead S sampleBaseKey sampleAeadKey sampleSalt sampleCt j A))
-    fun j => le_of_eq <| by
-      rw [baseIndDollarAdv,
-        eval_real_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j A,
-        eval_ideal_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j A]
+  have haead : Game.advantage (ratchetAeadHybrid S sampleCt A 0)
+      (ratchetAeadHybrid S sampleCt A E) ≤
+      ∑ j : Fin E, baseIndDollarAdv S.aead.baseAead sampleAeadKey sampleCt S.aead.validMsg
+        (sframeRatchetToBaseAead S sampleBaseKey sampleAeadKey sampleSalt sampleCt j A) := by
+    hybrid_step
+    intro j
+    rw [baseIndDollarAdv,
+      eval_real_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j A,
+      eval_ideal_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j A]
   rw [eval_sframeRatchetFSReal_eq_chainHybrid_zero S hBase A,
     ← ratchetAeadHybrid_E_eq_ideal S hBase sampleCt A]
   rw [ratchetChainHybrid_E_eq_aeadHybrid_zero S sampleCt A] at hchain

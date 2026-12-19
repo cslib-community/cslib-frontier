@@ -14,6 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -434,10 +436,9 @@ theorem isOraclePPTOn_sframeMuCpaToExtract [DecidableEq CTR]
   have hPrep : ComputableInPolyTime mkKeys encDom
       (encProd encUnit (encProd (encFinFn u encAEADKey) (encFinFn u encSalt))) :=
     (ComputableInPolyTime.const (encIn := encDom) ()).prod ((hK.prod hSa).comp hPRK)
-  have hPair := isPPTOn_replicateFin2 (u := u) hSampleBase hSamplePRK
-  have hQ := isOraclePPTOn_queryWord_const
-    (encIn := encProd (encFinFn u encBaseKey) (encFinFn u encPRK))
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut S.extractLabel
+  have hPair := (hSampleBase.replicateFin u).prod_indep (hSamplePRK.replicateFin u)
+  have hQ := (IsOraclePPTOn.queryWord cOut hEncOut hCapOut hDecOut).preprocess
+    (input := encProd (encFinFn u encBaseKey) (encFinFn u encPRK)) (.const S.extractLabel)
   have hRunO := (hRun.preprocess hPrep).isOraclePPTOn (Operation := Unit)
   refine (hPair.isOraclePPTOn.bind (hQ.bind_with
     (second := fun pair prkJ =>
@@ -491,67 +492,47 @@ theorem isOraclePPTOn_sframeMuCpaToExpand [DecidableEq CTR]
     IsOraclePPTOn encUnit encBool fun _ =>
       cOut.toWord replyCap decodeReply
         (sframeMuCpaToExpand S samplePRK sampleAeadKey sampleSalt j (cIn.adapt AWord)) := by
+  let Dom := (((Fin u → PRK) × (Fin u → AEADKey) × (Fin u → Salt)) × KeyOut) × KeyOut
   let encTuple := encProd (encFinFn u encPRK) (encProd (encFinFn u encAEADKey) (encFinFn u encSalt))
   let encDom := encProd (encProd encTuple encKeyOut) encKeyOut
   have hRun := isPPTOn_sframeMuRealRunWith (Caller := Unit) S hDeriveNonce hEncrypt hValidMsg
     cIn defaultQ hDecIn hEncRIn (fun _ => AWord) hA
-  have hK : ComputableInPolyTime
-      (fun p : (((Fin u → PRK) × (Fin u → AEADKey) × (Fin u → Salt)) × KeyOut) × KeyOut =>
-        fun i : Fin u => if i.val < j.val then p.1.1.2.1 i else if i = j then S.toAeadKey p.1.2
-          else S.toAeadKey (S.expand (p.1.1.1 i) (S.keyLabel i)))
-      encDom (encFinFn u encAEADKey) :=
-    computableInPolyTime_finFn_hybrid j
-      (fun i _ => (ComputableInPolyTime.finFn_apply encAEADKey i).comp
-        (by realize_ppt [encDom, encTuple]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => by
-        have hP : ComputableInPolyTime
-            (fun p : (((Fin u → PRK) × (Fin u → AEADKey) × (Fin u → Salt)) × KeyOut) × KeyOut =>
-              p.1.1.1 i) encDom encPRK :=
-          (ComputableInPolyTime.finFn_apply encPRK i).comp (by realize_ppt [encDom, encTuple])
-        realize_ppt [encDom])
-  have hSa : ComputableInPolyTime
-      (fun p : (((Fin u → PRK) × (Fin u → AEADKey) × (Fin u → Salt)) × KeyOut) × KeyOut =>
-        fun i : Fin u => if i.val < j.val then p.1.1.2.2 i else if i = j then S.toSalt p.2
-          else S.toSalt (S.expand (p.1.1.1 i) (S.saltLabel i)))
-      encDom (encFinFn u encSalt) :=
-    computableInPolyTime_finFn_hybrid j
-      (fun i _ => (ComputableInPolyTime.finFn_apply encSalt i).comp
-        (by realize_ppt [encDom, encTuple]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => by
-        have hP : ComputableInPolyTime
-            (fun p : (((Fin u → PRK) × (Fin u → AEADKey) × (Fin u → Salt)) × KeyOut) × KeyOut =>
-              p.1.1.1 i) encDom encPRK :=
-          (ComputableInPolyTime.finFn_apply encPRK i).comp (by realize_ppt [encDom, encTuple])
-        realize_ppt [encDom])
-  let mkKeys (p : (((Fin u → PRK) × (Fin u → AEADKey) × (Fin u → Salt)) × KeyOut) × KeyOut) :
-      Unit × (Fin u → AEADKey) × (Fin u → Salt) :=
+  have hP (i : Fin u) : ComputableInPolyTime (fun p : Dom => p.1.1.1 i) encDom encPRK :=
+    (ComputableInPolyTime.finFn_apply encPRK i).comp (by realize_ppt [encDom, encTuple])
+  let mkKeys (p : Dom) : Unit × (Fin u → AEADKey) × (Fin u → Salt) :=
     ((),
      (fun i => if i.val < j.val then p.1.1.2.1 i else if i = j then S.toAeadKey p.1.2
         else S.toAeadKey (S.expand (p.1.1.1 i) (S.keyLabel i))),
      (fun i => if i.val < j.val then p.1.1.2.2 i else if i = j then S.toSalt p.2
         else S.toSalt (S.expand (p.1.1.1 i) (S.saltLabel i))))
-  have hPrep : ComputableInPolyTime mkKeys encDom
-      (encProd encUnit (encProd (encFinFn u encAEADKey) (encFinFn u encSalt))) :=
-    (ComputableInPolyTime.const (encIn := encDom) ()).prod (hK.prod hSa)
-  have hSampleTuple := isPPTOn_replicateFin3 (u := u) hSamplePRK hSampleKey hSampleSalt
-  have hQK := isOraclePPTOn_queryWord_const (encIn := encTuple)
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut (S.keyLabel j)
-  have hQS := isOraclePPTOn_queryWord_const (encIn := encProd encTuple encKeyOut)
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut (S.saltLabel j)
-  have hRunO := (hRun.preprocess hPrep).isOraclePPTOn (Operation := Unit)
-  have hStep2 := hQS.bind_with (second := fun p sOut =>
-    let keys := mkKeys (p, sOut)
-    ProbOracleComp.sample (sframeMuRealRunWith S keys.2.1 keys.2.2 (cIn.adapt AWord))) hRunO
-  have hStep1 := hQK.bind_with (second := fun t kOut => do
+  have hK : ComputableInPolyTime (fun p => (mkKeys p).2.1) encDom (encFinFn u encAEADKey) :=
+    computableInPolyTime_finFn_hybrid j
+      (fun i _ => (ComputableInPolyTime.finFn_apply encAEADKey i).comp
+        (by realize_ppt [encDom, encTuple]))
+      (by realize_ppt [encDom]) (fun i _ _ => by have := hP i; realize_ppt [encDom])
+  have hSa : ComputableInPolyTime (fun p => (mkKeys p).2.2) encDom (encFinFn u encSalt) :=
+    computableInPolyTime_finFn_hybrid j
+      (fun i _ => (ComputableInPolyTime.finFn_apply encSalt i).comp
+        (by realize_ppt [encDom, encTuple]))
+      (by realize_ppt [encDom]) (fun i _ _ => by have := hP i; realize_ppt [encDom])
+  have hSampleTuple := (hSamplePRK.replicateFin u).prod_indep
+    ((hSampleKey.replicateFin u).prod_indep (hSampleSalt.replicateFin u))
+  have hQ := IsOraclePPTOn.queryWord cOut hEncOut hCapOut hDecOut
+  have hRunO := (hRun.preprocess ((ComputableInPolyTime.const ()).prod (hK.prod hSa))).isOraclePPTOn
+    (Operation := Unit)
+  have hStep2 := (hQ.preprocess (input := encProd encTuple encKeyOut)
+    (.const (S.saltLabel j))).bind_with (second := fun p sOut =>
+      let keys := mkKeys (p, sOut)
+      ProbOracleComp.sample (sframeMuRealRunWith S keys.2.1 keys.2.2 (cIn.adapt AWord))) hRunO
+  have hStep1 := (hQ.preprocess (input := encTuple) (.const (S.keyLabel j))).bind_with
+    (second := fun t kOut => do
       let sOut ← cOut.queryWord replyCap decodeReply (S.saltLabel j)
       let keys := mkKeys ((t, kOut), sOut)
       ProbOracleComp.sample (sframeMuRealRunWith S keys.2.1 keys.2.2 (cIn.adapt AWord))) hStep2
-  refine (hSampleTuple.isOraclePPTOn.bind hStep1).of_eq fun _ => ?_
-  simp only [sframeMuCpaToExpand, mkKeys, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-    OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
-    pure_bind]
+  refine (hSampleTuple.isOraclePPTOn.bind hStep1).of_eq fun _ => by
+    simp only [sframeMuCpaToExpand, mkKeys, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+      OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
+      pure_bind]
 
 private theorem isOraclePPTOn_sframeMuCpaBaseHandler [DecidableEq CTR]
     {Caller : Type} {encCaller : Caller ↪ List Bool}
@@ -589,30 +570,20 @@ private theorem isOraclePPTOn_sframeMuCpaBaseHandler [DecidableEq CTR]
   let encQ := encMuEncQuery u encCTR encAAD encPT
   let encSt := encMuCpaState u encCTR
   let encDom := encProd encAll (encProd encQ encSt)
-  have hCondOuter : ComputableInPolyTime
-      (fun x : Dom =>
-        x.2.2.ok && S.validMsg x.2.1.pt && decide ((x.2.1.user, x.2.1.ctr) ∉ x.2.2.seen))
-      encDom encBool := by realize_ppt [encDom, encQ, encSt]
-  have hTestLt : ComputableInPolyTime (fun x : Dom => decide (x.2.1.user.val < j.val))
-      encDom encBool :=
-    ComputableInPolyTime.unary_lt' (ComputableInPolyTime.finVal (by realize_ppt [encDom, encQ]))
-      (.const j.val)
   have hBrLt : IsOraclePPTOn encDom (encProd (encSilentOption encCT) encSt)
       fun x => (fun ct => (some ct, ⟨true, (x.2.1.user, x.2.1.ctr) :: x.2.2.seen⟩)) <$>
         ProbOracleComp.sample (sampleCt x.2.1.pt) :=
     ((hSampleCt.preprocess (by realize_ppt [encDom, encQ])).isOraclePPTOn
       (Operation := Unit)).map_with (by realize_ppt [encDom, encQ, encSt])
-  have hNonceJ : ComputableInPolyTime
-      (fun x : Dom => S.deriveNonce (x.1.2.2 j) x.2.1.ctr) encDom encNonce :=
-    hDeriveNonce.comp
-      (((ComputableInPolyTime.finFn_apply encSalt j).comp (by realize_ppt [encDom, encAll])).prod
-        (by realize_ppt [encDom, encQ]))
   have hEncQArg : ComputableInPolyTime
       (fun x : Dom => (⟨x.2.1.pt, x.2.1.aad, S.deriveNonce (x.1.2.2 j) x.2.1.ctr⟩ :
         NonceCipher.EncQuery PT AAD Nonce))
       encDom (NonceCipher.encEncQuery encPT encAAD encNonce) :=
     NonceCipher.encEncQuery_mk_polyTime encPT encAAD encNonce
-      (by realize_ppt [encDom, encQ]) (by realize_ppt [encDom, encQ]) hNonceJ
+      (by realize_ppt [encDom, encQ]) (by realize_ppt [encDom, encQ])
+      (hDeriveNonce.comp
+        (((ComputableInPolyTime.finFn_apply encSalt j).comp (by realize_ppt [encDom, encAll])).prod
+          (by realize_ppt [encDom, encQ])))
   have hBrEq : IsOraclePPTOn encDom (encProd (encSilentOption encCT) encSt)
       fun x => (fun ctOpt => (ctOpt, ⟨true, (x.2.1.user, x.2.1.ctr) :: x.2.2.seen⟩)) <$>
         cOut.queryWord replyCap decodeReply
@@ -622,18 +593,22 @@ private theorem isOraclePPTOn_sframeMuCpaBaseHandler [DecidableEq CTR]
   have hEnc := (computableInPolyTime_sframeAeadEncrypt S hDeriveNonce hEncrypt).comp
     (by realize_ppt [encDom, encAll] : ComputableInPolyTime (fun x : Dom => (x.1.2, x.2.1))
       encDom (encProd (encProd (encFinFn u encAEADKey) (encFinFn u encSalt)) encQ))
-  have hBrGt : IsOraclePPTOn (Operation := Unit) encDom (encProd (encSilentOption encCT) encSt)
-      fun x => pure (some (S.baseAead.encrypt (x.1.2.1 x.2.1.user) x.2.1.pt x.2.1.aad
-        (S.deriveNonce (x.1.2.2 x.2.1.user) x.2.1.ctr)),
-        ⟨true, (x.2.1.user, x.2.1.ctr) :: x.2.2.seen⟩) := by
-    realize_ppt [encDom, encQ, encSt]
-  have hTestEq : ComputableInPolyTime (fun x : Dom => decide (x.2.1.user = j)) encDom encBool := by
-    realize_ppt [encDom, encQ]
-  have hBrBad : IsOraclePPTOn (Operation := Unit) encDom (encProd (encSilentOption encCT) encSt)
-      fun x => pure (none, ⟨false, x.2.2.seen⟩) := by realize_ppt [encDom, encSt]
-  refine (IsOraclePPTOn.cond hCondOuter
-    (IsOraclePPTOn.cond hTestLt hBrLt (IsOraclePPTOn.cond hTestEq hBrEq hBrGt)) hBrBad).of_eq
-    fun ⟨p, q, st⟩ => ?_
+  refine (IsOraclePPTOn.cond
+    (condition := fun x : Dom =>
+      x.2.2.ok && S.validMsg x.2.1.pt && decide ((x.2.1.user, x.2.1.ctr) ∉ x.2.2.seen))
+    (by realize_ppt [encDom, encQ, encSt])
+    (IsOraclePPTOn.cond
+      (ComputableInPolyTime.unary_lt'
+        (ComputableInPolyTime.finVal (g := fun x : Dom => x.2.1.user)
+          (by realize_ppt [encDom, encQ])) (.const j.val)) hBrLt
+      (IsOraclePPTOn.cond (condition := fun x : Dom => decide (x.2.1.user = j))
+        (by realize_ppt [encDom, encQ]) hBrEq
+        (no := fun x : Dom => pure (some (S.baseAead.encrypt (x.1.2.1 x.2.1.user) x.2.1.pt
+          x.2.1.aad (S.deriveNonce (x.1.2.2 x.2.1.user) x.2.1.ctr)),
+          ⟨true, (x.2.1.user, x.2.1.ctr) :: x.2.2.seen⟩))
+        (by realize_ppt [encDom, encQ, encSt])))
+    (no := fun x : Dom => pure (none, ⟨false, x.2.2.seen⟩))
+    (by realize_ppt [encDom, encSt])).of_eq fun ⟨p, q, st⟩ => ?_
   dsimp only [sframeMuCpaBaseHandler]
   by_cases hok : st.ok && S.validMsg q.pt && decide ((q.user, q.ctr) ∉ st.seen)
   · simp only [hok, ↓reduceIte]
@@ -707,7 +682,7 @@ private theorem isOraclePPTOn_sframeMuCpaToBaseAead_param [DecidableEq CTR]
         supp_cases hres <;>
         enc_len [encSt, encMuCpaState_apply]
   have hSetup :=
-    ((isPPTOn_replicateFin2 (u := u) hSampleKey hSampleSalt).preprocess
+    (((hSampleKey.replicateFin u).prod_indep (hSampleSalt.replicateFin u)).preprocess
       (input := encCaller) (.const ())).map_with (f := fun a p => (a, p))
       (ComputableInPolyTime.id' (encIn := encAll))
   have hBody := hRun.map (output := encBool) (f := fun p => p.2.ok && p.1) (by realize_ppt)
@@ -717,7 +692,7 @@ private theorem isOraclePPTOn_sframeMuCpaToBaseAead_param [DecidableEq CTR]
     bind_assoc, pure_bind, map_eq_bind_pure_comp, Function.comp_def]
   refine congrArg (ProbOracleComp.sample _ >>= ·) (funext fun aeadKeys => ?_)
   refine congrArg (ProbOracleComp.sample _ >>= ·) (funext fun salts => ?_)
-  rw [OracleCodec.toWord, simulate_simulateState]
+  rw [OracleCodec.toWord, ProbOracleComp.simulate_simulateState]
   dsimp only [ProbOracleComp.simulateState]
   rw [OracleCodec.interpret_adapt]
   rfl
@@ -827,6 +802,49 @@ private theorem computableInPolyTime_epochSalt
     (S.aead.extract bk S.aead.extractLabel) (S.aead.saltLabel i))) encBaseKey encSalt
   realize_ppt
 
+private theorem computableInPolyTime_ratchetHybridState {Dom : Type} {encDom : Dom ↪ List Bool}
+    {encBaseKey : BaseKey ↪ List Bool} {encExtLbl : ExtractLabel ↪ List Bool}
+    {encPRK : PRK ↪ List Bool} {encExpLbl : ExpandLabel ↪ List Bool}
+    {encKeyOut : KeyOut ↪ List Bool} {encAEADKey : AEADKey ↪ List Bool}
+    {encSalt : Salt ↪ List Bool}
+    (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
+      AAD PT CT)
+    (hExtract : ComputableInPolyTime (fun p : BaseKey × ExtractLabel => S.aead.extract p.1 p.2)
+      (encProd encBaseKey encExtLbl) encPRK)
+    (hExpand : ComputableInPolyTime (fun p : PRK × ExpandLabel => S.aead.expand p.1 p.2)
+      (encProd encPRK encExpLbl) encKeyOut)
+    (hToAeadKey : ComputableInPolyTime S.aead.toAeadKey encKeyOut encAEADKey)
+    (hToSalt : ComputableInPolyTime S.aead.toSalt encKeyOut encSalt)
+    (hToNext : ComputableInPolyTime S.toNextBaseKey encKeyOut encBaseKey)
+    (j : Fin E)
+    {prevK : Dom → Fin E → AEADKey} {prevSa : Dom → Fin E → Salt}
+    {curK : Dom → AEADKey} {curSa : Dom → Salt} {nextB : Dom → BaseKey}
+    (hPrevK : ComputableInPolyTime prevK encDom (encFinFn E encAEADKey))
+    (hPrevSa : ComputableInPolyTime prevSa encDom (encFinFn E encSalt))
+    (hCurK : ComputableInPolyTime curK encDom encAEADKey)
+    (hCurSa : ComputableInPolyTime curSa encDom encSalt)
+    (hNext : ComputableInPolyTime nextB encDom encBaseKey) :
+    ComputableInPolyTime
+      (fun p : Dom =>
+        (ratchetFrom S (j.val + 1) (nextB p) E,
+         (fun i : Fin E => if i.val < j.val then prevK p i else if i = j then curK p
+            else epochAeadKey S i (ratchetFrom S (j.val + 1) (nextB p) i.val)),
+         (fun i : Fin E => if i.val < j.val then prevSa p i else if i = j then curSa p
+            else epochSalt S i (ratchetFrom S (j.val + 1) (nextB p) i.val))))
+      encDom (encProd encBaseKey (encProd (encFinFn E encAEADKey) (encFinFn E encSalt))) := by
+  have hStep := computableInPolyTime_ratchetStep S hExtract hExpand hToNext
+  have hFinBase := (computableInPolyTime_iterate hStep (E - (j.val + 1))).comp hNext
+  have hK := computableInPolyTime_finFn_hybrid j
+    (fun i _ => (ComputableInPolyTime.finFn_apply encAEADKey i).comp hPrevK) hCurK
+    (fun i _ _ => (computableInPolyTime_epochAeadKey S hExtract hExpand hToAeadKey i).comp
+      ((computableInPolyTime_iterate hStep (i.val - (j.val + 1))).comp hNext))
+  have hSa := computableInPolyTime_finFn_hybrid j
+    (fun i _ => (ComputableInPolyTime.finFn_apply encSalt i).comp hPrevSa) hCurSa
+    (fun i _ _ => (computableInPolyTime_epochSalt S hExtract hExpand hToSalt i).comp
+      ((computableInPolyTime_iterate hStep (i.val - (j.val + 1))).comp hNext))
+  dsimp only [ratchetFrom, Function.comp_def] at hFinBase hK hSa ⊢
+  realize_ppt
+
 /-- **Fixed-parameter strict oracle-PPT certificate for `sframeRatchetToExtract`**: adapting an
 `IsOraclePPTOn` forward-secrecy adversary (receiving the compromised post-ratchet base key) through
 `sframeRatchetToExtract` yields an `IsOraclePPTOn` `Extract` PRF adversary. -/
@@ -873,65 +891,34 @@ theorem isOraclePPTOn_sframeRatchetToExtract [DecidableEq CTR]
     IsOraclePPTOn encUnit encBool fun _ =>
       cOut.toWord replyCap decodeReply
         (sframeRatchetToExtract S sampleAeadKey sampleSalt j (fun bk => cIn.adapt (AWord bk))) := by
-  have hStep := computableInPolyTime_ratchetStep S hExtract hExpand hToNext
   have hRun := isPPTOn_sframeMuRealRunWith (Caller := BaseKey) S.aead hDeriveNonce hEncrypt
     hValidMsg cIn defaultQ hDecIn hEncRIn AWord hA
   let encDom := encProd (encProd (encFinFn E encAEADKey) (encFinFn E encSalt)) encPRK
-  have hNext : ComputableInPolyTime
-      (fun p : ((Fin E → AEADKey) × (Fin E → Salt)) × PRK =>
-        S.toNextBaseKey (S.aead.expand p.2 S.ratchetLabel)) encDom encBaseKey := by
-    realize_ppt [encDom]
-  have hFinBase := (computableInPolyTime_iterate hStep (E - (j.val + 1))).comp hNext
-  have hK : ComputableInPolyTime
-      (fun p : ((Fin E → AEADKey) × (Fin E → Salt)) × PRK => fun i : Fin E =>
-        if i.val < j.val then p.1.1 i
-        else if i = j then S.aead.toAeadKey (S.aead.expand p.2 (S.aead.keyLabel j))
-        else epochAeadKey S i
-          (ratchetFrom S (j.val + 1) (S.toNextBaseKey (S.aead.expand p.2 S.ratchetLabel)) i.val))
-      encDom (encFinFn E encAEADKey) :=
-    computableInPolyTime_finFn_hybrid j
-      (fun i _ => (ComputableInPolyTime.finFn_apply encAEADKey i).comp (by realize_ppt [encDom]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => (computableInPolyTime_epochAeadKey S hExtract hExpand hToAeadKey i).comp
-        ((computableInPolyTime_iterate hStep (i.val - (j.val + 1))).comp hNext))
-  have hSa : ComputableInPolyTime
-      (fun p : ((Fin E → AEADKey) × (Fin E → Salt)) × PRK => fun i : Fin E =>
-        if i.val < j.val then p.1.2 i
-        else if i = j then S.aead.toSalt (S.aead.expand p.2 (S.aead.saltLabel j))
-        else epochSalt S i
-          (ratchetFrom S (j.val + 1) (S.toNextBaseKey (S.aead.expand p.2 S.ratchetLabel)) i.val))
-      encDom (encFinFn E encSalt) :=
-    computableInPolyTime_finFn_hybrid j
-      (fun i _ => (ComputableInPolyTime.finFn_apply encSalt i).comp (by realize_ppt [encDom]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => (computableInPolyTime_epochSalt S hExtract hExpand hToSalt i).comp
-        ((computableInPolyTime_iterate hStep (i.val - (j.val + 1))).comp hNext))
-  have hPair := isPPTOn_replicateFin2 (u := E) hSampleKey hSampleSalt
-  have hQ := isOraclePPTOn_queryWord_const
-    (encIn := encProd (encFinFn E encAEADKey) (encFinFn E encSalt))
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut S.aead.extractLabel
-  let mkState (p : ((Fin E → AEADKey) × (Fin E → Salt)) × PRK) :
-      BaseKey × (Fin E → AEADKey) × (Fin E → Salt) :=
-    let nextBase := S.toNextBaseKey (S.aead.expand p.2 S.ratchetLabel)
-    (ratchetFrom S (j.val + 1) nextBase E,
-     (fun i => if i.val < j.val then p.1.1 i
-        else if i = j then S.aead.toAeadKey (S.aead.expand p.2 (S.aead.keyLabel j))
-        else epochAeadKey S i (ratchetFrom S (j.val + 1) nextBase i.val)),
-     (fun i => if i.val < j.val then p.1.2 i
-        else if i = j then S.aead.toSalt (S.aead.expand p.2 (S.aead.saltLabel j))
-        else epochSalt S i (ratchetFrom S (j.val + 1) nextBase i.val)))
-  have hPrep : ComputableInPolyTime mkState encDom
-      (encProd encBaseKey (encProd (encFinFn E encAEADKey) (encFinFn E encSalt))) :=
-    hFinBase.prod (hK.prod hSa)
+  have hPrep := computableInPolyTime_ratchetHybridState (encDom := encDom) S hExtract hExpand
+    hToAeadKey hToSalt hToNext j
+    (prevK := fun p => p.1.1) (prevSa := fun p => p.1.2)
+    (curK := fun p => S.aead.toAeadKey (S.aead.expand p.2 (S.aead.keyLabel j)))
+    (curSa := fun p => S.aead.toSalt (S.aead.expand p.2 (S.aead.saltLabel j)))
+    (nextB := fun p => S.toNextBaseKey (S.aead.expand p.2 S.ratchetLabel))
+    (by realize_ppt [encDom]) (by realize_ppt [encDom]) (by realize_ppt [encDom])
+    (by realize_ppt [encDom]) (by realize_ppt [encDom])
+  have hPair := (hSampleKey.replicateFin E).prod_indep (hSampleSalt.replicateFin E)
+  have hQ := (IsOraclePPTOn.queryWord cOut hEncOut hCapOut hDecOut).preprocess
+    (input := encProd (encFinFn E encAEADKey) (encFinFn E encSalt)) (.const S.aead.extractLabel)
   have hRunO := (hRun.preprocess hPrep).isOraclePPTOn (Operation := Unit)
-  refine (hPair.isOraclePPTOn.bind (hQ.bind_with
-    (second := fun pair prkJ =>
-      let st := mkState (pair, prkJ)
-      ProbOracleComp.sample (sframeMuRealRunWith S.aead st.2.1 st.2.2 (cIn.adapt (AWord st.1))))
-    hRunO)).of_eq fun _ => ?_
-  simp only [sframeRatchetToExtract, mkState, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-    OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
-    pure_bind]
+  refine (hPair.isOraclePPTOn.bind (hQ.bind_with (second := fun pair prkJ =>
+    let nextBase := S.toNextBaseKey (S.aead.expand prkJ S.ratchetLabel)
+    ProbOracleComp.sample (sframeMuRealRunWith S.aead
+      (fun i => if i.val < j.val then pair.1 i
+        else if i = j then S.aead.toAeadKey (S.aead.expand prkJ (S.aead.keyLabel j))
+        else epochAeadKey S i (ratchetFrom S (j.val + 1) nextBase i.val))
+      (fun i => if i.val < j.val then pair.2 i
+        else if i = j then S.aead.toSalt (S.aead.expand prkJ (S.aead.saltLabel j))
+        else epochSalt S i (ratchetFrom S (j.val + 1) nextBase i.val))
+      (cIn.adapt (AWord (ratchetFrom S (j.val + 1) nextBase E))))) hRunO)).of_eq fun _ => by
+    simp only [sframeRatchetToExtract, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+      OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
+      pure_bind]
 
 /-- **Fixed-parameter strict oracle-PPT certificate for `sframeRatchetToExpand`**: adapting an
 `IsOraclePPTOn` forward-secrecy adversary through `sframeRatchetToExpand` yields an `IsOraclePPTOn`
@@ -979,46 +966,19 @@ theorem isOraclePPTOn_sframeRatchetToExpand [DecidableEq CTR]
     IsOraclePPTOn encUnit encBool fun _ =>
       cOut.toWord replyCap decodeReply
         (sframeRatchetToExpand S sampleAeadKey sampleSalt j (fun bk => cIn.adapt (AWord bk))) := by
-  have hStep := computableInPolyTime_ratchetStep S hExtract hExpand hToNext
   have hRun := isPPTOn_sframeMuRealRunWith (Caller := BaseKey) S.aead hDeriveNonce hEncrypt
     hValidMsg cIn defaultQ hDecIn hEncRIn AWord hA
   let encPair := encProd (encFinFn E encAEADKey) (encFinFn E encSalt)
   let encDom := encProd (encProd (encProd encPair encKeyOut) encKeyOut) encKeyOut
-  have hNext : ComputableInPolyTime
-      (fun p : ((((Fin E → AEADKey) × (Fin E → Salt)) × KeyOut) × KeyOut) × KeyOut =>
-        S.toNextBaseKey p.2) encDom encBaseKey := by realize_ppt [encDom]
-  have hFinBase := (computableInPolyTime_iterate hStep (E - (j.val + 1))).comp hNext
-  have hK : ComputableInPolyTime
-      (fun p : ((((Fin E → AEADKey) × (Fin E → Salt)) × KeyOut) × KeyOut) × KeyOut =>
-        fun i : Fin E => if i.val < j.val then p.1.1.1.1 i
-          else if i = j then S.aead.toAeadKey p.1.1.2
-          else epochAeadKey S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey p.2) i.val))
-      encDom (encFinFn E encAEADKey) :=
-    computableInPolyTime_finFn_hybrid j
-      (fun i _ => (ComputableInPolyTime.finFn_apply encAEADKey i).comp
-        (by realize_ppt [encDom, encPair]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => (computableInPolyTime_epochAeadKey S hExtract hExpand hToAeadKey i).comp
-        ((computableInPolyTime_iterate hStep (i.val - (j.val + 1))).comp hNext))
-  have hSa : ComputableInPolyTime
-      (fun p : ((((Fin E → AEADKey) × (Fin E → Salt)) × KeyOut) × KeyOut) × KeyOut =>
-        fun i : Fin E => if i.val < j.val then p.1.1.1.2 i
-          else if i = j then S.aead.toSalt p.1.2
-          else epochSalt S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey p.2) i.val))
-      encDom (encFinFn E encSalt) :=
-    computableInPolyTime_finFn_hybrid j
-      (fun i _ => (ComputableInPolyTime.finFn_apply encSalt i).comp
-        (by realize_ppt [encDom, encPair]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => (computableInPolyTime_epochSalt S hExtract hExpand hToSalt i).comp
-        ((computableInPolyTime_iterate hStep (i.val - (j.val + 1))).comp hNext))
-  have hSamplePair := isPPTOn_replicateFin2 (u := E) hSampleKey hSampleSalt
-  have hQK := isOraclePPTOn_queryWord_const (encIn := encPair)
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut (S.aead.keyLabel j)
-  have hQS := isOraclePPTOn_queryWord_const (encIn := encProd encPair encKeyOut)
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut (S.aead.saltLabel j)
-  have hQR := isOraclePPTOn_queryWord_const (encIn := encProd (encProd encPair encKeyOut) encKeyOut)
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut S.ratchetLabel
+  have hPrep := computableInPolyTime_ratchetHybridState (encDom := encDom) S hExtract hExpand
+    hToAeadKey hToSalt hToNext j
+    (prevK := fun p => p.1.1.1.1) (prevSa := fun p => p.1.1.1.2)
+    (curK := fun p => S.aead.toAeadKey p.1.1.2) (curSa := fun p => S.aead.toSalt p.1.2)
+    (nextB := fun p => S.toNextBaseKey p.2)
+    (by realize_ppt [encDom, encPair]) (by realize_ppt [encDom, encPair])
+    (by realize_ppt [encDom]) (by realize_ppt [encDom]) (by realize_ppt [encDom])
+  have hSamplePair := (hSampleKey.replicateFin E).prod_indep (hSampleSalt.replicateFin E)
+  have hQ := IsOraclePPTOn.queryWord cOut hEncOut hCapOut hDecOut
   let mkState (p : ((((Fin E → AEADKey) × (Fin E → Salt)) × KeyOut) × KeyOut) × KeyOut) :
       BaseKey × (Fin E → AEADKey) × (Fin E → Salt) :=
     let nextBase := S.toNextBaseKey p.2
@@ -1027,29 +987,29 @@ theorem isOraclePPTOn_sframeRatchetToExpand [DecidableEq CTR]
         else epochAeadKey S i (ratchetFrom S (j.val + 1) nextBase i.val)),
      (fun i => if i.val < j.val then p.1.1.1.2 i else if i = j then S.aead.toSalt p.1.2
         else epochSalt S i (ratchetFrom S (j.val + 1) nextBase i.val)))
-  have hPrep : ComputableInPolyTime mkState encDom
-      (encProd encBaseKey (encProd (encFinFn E encAEADKey) (encFinFn E encSalt))) :=
-    hFinBase.prod (hK.prod hSa)
   have hRunO := (hRun.preprocess hPrep).isOraclePPTOn (Operation := Unit)
-  have hS3 := hQR.bind_with (second := fun p rOut =>
-    let st := mkState (p, rOut)
-    ProbOracleComp.sample (sframeMuRealRunWith S.aead st.2.1 st.2.2 (cIn.adapt (AWord st.1))))
+  have hS3 := (hQ.preprocess (input := encProd (encProd encPair encKeyOut) encKeyOut)
+    (.const S.ratchetLabel)).bind_with (second := fun p rOut =>
+      let st := mkState (p, rOut)
+      ProbOracleComp.sample (sframeMuRealRunWith S.aead st.2.1 st.2.2 (cIn.adapt (AWord st.1))))
     hRunO
-  have hS2 := hQS.bind_with (second := fun p sOut => do
+  have hS2 := (hQ.preprocess (input := encProd encPair encKeyOut)
+    (.const (S.aead.saltLabel j))).bind_with (second := fun p sOut => do
       let rOut ← cOut.queryWord replyCap decodeReply S.ratchetLabel
       let st := mkState ((p, sOut), rOut)
       ProbOracleComp.sample (sframeMuRealRunWith S.aead st.2.1 st.2.2 (cIn.adapt (AWord st.1))))
     hS3
-  have hS1 := hQK.bind_with (second := fun pair kOut => do
+  have hS1 := (hQ.preprocess (input := encPair) (.const (S.aead.keyLabel j))).bind_with
+    (second := fun pair kOut => do
       let sOut ← cOut.queryWord replyCap decodeReply (S.aead.saltLabel j)
       let rOut ← cOut.queryWord replyCap decodeReply S.ratchetLabel
       let st := mkState (((pair, kOut), sOut), rOut)
       ProbOracleComp.sample (sframeMuRealRunWith S.aead st.2.1 st.2.2 (cIn.adapt (AWord st.1))))
     hS2
-  refine (hSamplePair.isOraclePPTOn.bind hS1).of_eq fun _ => ?_
-  simp only [sframeRatchetToExpand, mkState, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-    OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
-    pure_bind]
+  refine (hSamplePair.isOraclePPTOn.bind hS1).of_eq fun _ => by
+    simp only [sframeRatchetToExpand, mkState, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+      OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
+      pure_bind]
 
 /-- **Fixed-parameter strict oracle-PPT certificate for `sframeRatchetToBaseAead`**: adapting an
 `IsOraclePPTOn` forward-secrecy adversary through `sframeRatchetToBaseAead` yields an

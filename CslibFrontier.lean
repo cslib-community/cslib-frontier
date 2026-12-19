@@ -2933,6 +2933,7 @@ public import CslibFrontier.Algorithms.WordRAM.LRAT.Propagate
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeEvaluator
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.RawBits
 public import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
+public import CslibFrontier.Computability.Probabilistic.Oracle.SumCodec
 public import CslibFrontier.Algorithms.Lean.Query.Select.Correctness
 public import CslibFrontier.Crypto.Protocols.UndeniableSig
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearityDiagonal

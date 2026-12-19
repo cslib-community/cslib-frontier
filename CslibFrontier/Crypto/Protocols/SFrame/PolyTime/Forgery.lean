@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SFrame.PolyTime.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -41,69 +42,7 @@ namespace Cslib.Crypto.Protocols.SFrame
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
-/-! ## 1. Private Replication and Nested-State Fusion Helpers -/
-
-section ForgeryHelpers
-
-private theorem isPPTOn_replicateFin4 {u : ℕ} {A B C D : Type}
-    {encA : A ↪ List Bool} {encB : B ↪ List Bool} {encC : C ↪ List Bool} {encD : D ↪ List Bool}
-    {sA : ProbComp A} {sB : ProbComp B} {sC : ProbComp C} {sD : ProbComp D}
-    (hA : IsPPTOn encUnit encA fun _ => sA) (hB : IsPPTOn encUnit encB fun _ => sB)
-    (hC : IsPPTOn encUnit encC fun _ => sC) (hD : IsPPTOn encUnit encD fun _ => sD) :
-    IsPPTOn encUnit
-      (encProd (encFinFn u encA) (encProd (encFinFn u encB)
-        (encProd (encFinFn u encC) (encFinFn u encD))))
-      fun _ => do
-        let a ← OracleComp.replicateFin u sA
-        let b ← OracleComp.replicateFin u sB
-        let c ← OracleComp.replicateFin u sC
-        let d ← OracleComp.replicateFin u sD
-        return (a, b, c, d) := by
-  have hABC := isPPTOn_replicateFin3 (u := u) hA hB hC
-  let encABC := encProd (encFinFn u encA) (encProd (encFinFn u encB) (encFinFn u encC))
-  have h4 := (hD.replicateFin u).preprocess (input := encProd encUnit encABC) (.const ())
-  refine (hABC.bind_with (second := fun _ abc => do
-      let d ← OracleComp.replicateFin u sD
-      pure (abc.1, abc.2.1, abc.2.2, d))
-    (h4.bind_with (second := fun p d => pure (p.2.1, p.2.2.1, p.2.2.2, d))
-      (by realize_ppt [encABC]))).congr fun _ => ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-
-private def fuseStateHandler {Q₁ Q₂ Q₃ S₁ S₂ : Type}
-    {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
-    (h₁ : (q : Q₁) → StateT S₁ (ProbOracleComp spec₂) (spec₁ q))
-    (h₂ : (q : Q₂) → StateT S₂ (ProbOracleComp spec₃) (spec₂ q))
-    (q : Q₁) (st : S₁ × S₂) : ProbOracleComp spec₃ (spec₁ q × (S₁ × S₂)) :=
-  (fun p => (p.1.1, (p.1.2, p.2))) <$>
-    (ProbOracleComp.simulateState h₂ (h₁ q st.1)).run st.2
-
-private theorem map_run_interpret_nested {Q₁ Q₂ Q₃ S₁ S₂ α : Type}
-    {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
-    (h₁ : (q : Q₁) → StateT S₁ (ProbOracleComp spec₂) (spec₁ q))
-    (h₂ : (q : Q₂) → StateT S₂ (ProbOracleComp spec₃) (spec₂ q))
-    (program : ProbOracleComp spec₁ α) (s₁ : S₁) (s₂ : S₂) :
-    (fun p : (α × S₁) × S₂ => (p.1.1, (p.1.2, p.2))) <$>
-      (ProbOracleComp.simulateState h₂
-        ((ProbOracleComp.simulateState h₁ program).run s₁)).run s₂ =
-      (ProbOracleComp.simulateState (fuseStateHandler h₁ h₂) program).run (s₁, s₂) := by
-  rw [ProbOracleComp.simulateState, ProbOracleComp.simulateState, ProbOracleComp.simulateState,
-    OracleComp.run_interpret_run_interpret, Functor.map_map]
-  change id <$> _ = _
-  rw [id_map]
-  congr 2 with q st : 2
-  cases q with
-  | inl n =>
-    change (fun p : (Fin (n + 1) × S₁) × S₂ => (p.1.1, (p.1.2, p.2))) <$>
-        (ProbOracleComp.simulateState h₂
-          ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))).run st.1)).run st.2 =
-      (StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))).run st
-    simp only [StateT.run_lift]
-    rfl
-  | inr q => rfl
-
-end ForgeryHelpers
-
-/-! ## 2. Strict Oracle-PPT Witnesses for Truncated-Tag Forgery Reductions -/
+/-! ## 1. Strict Oracle-PPT Witnesses for Truncated-Tag Forgery Reductions -/
 
 section TruncatedTagPolyTime
 
@@ -307,25 +246,19 @@ private theorem isPPTOn_muTruncTagRunWith [DecidableEq CTR] [DecidableEq AAD] [D
   let encVq := encMuVerQuery u encCTR encAAD encCT τ
   let encSt := encMuTruncTagState u encCTR encAAD encCT τ
   let Dom := ((Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) × MuEncQuery u CTR AAD PT
-  have hComputeCt : ComputableInPolyTime
-      (fun p : Dom => S.enc (p.1.1 p.2.user) (S.deriveNonce (p.1.2.2 p.2.user) p.2.ctr) p.2.pt)
-      (encProd encKeys encEq) encCT :=
-    (computableInPolyTime_etmEncOutputs S hDeriveNonce hEnc hAuthIn).fst'.comp
-      (by realize_ppt [encKeys, encEq] : ComputableInPolyTime
-        (fun p : Dom => ((p.1.1, p.1.2.2), p.2))
-        (encProd encKeys encEq) (encProd (encProd (encFinFn u encEncKey) (encFinFn u encSalt))
-          encEq))
+  have hComputeCt := (computableInPolyTime_etmEncOutputs S hDeriveNonce hEnc hAuthIn).fst'.comp
+    (by realize_ppt [encKeys, encEq] : ComputableInPolyTime
+      (fun p : Dom => ((p.1.1, p.1.2.2), p.2)) (encProd encKeys encEq) _)
+  dsimp only [Function.comp_def] at hComputeCt
   let g₁ (keys : (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt))
       (eq : MuEncQuery u CTR AAD PT) : ℕ :=
     4 * (encVq ⟨eq.user, eq.ctr, eq.aad,
       S.enc (keys.1 eq.user) (S.deriveNonce (keys.2.2 eq.user) eq.ctr) eq.pt, 0#τ⟩).length + 4
   have hG₁ : PolyBounded (fun p : Dom => (encProd encKeys encEq p).length) fun p => g₁ p.1 p.2 := by
-    have hEntry : ComputableInPolyTime
-        (fun p : Dom => (⟨p.2.user, p.2.ctr, p.2.aad,
-          S.enc (p.1.1 p.2.user) (S.deriveNonce (p.1.2.2 p.2.user) p.2.ctr) p.2.pt, 0#τ⟩ :
-          MuVerQuery u CTR AAD CT τ))
-        (encProd encKeys encEq) encVq := by realize_ppt [encEq, encVq]
-    have hLen := hEntry.polyBounded_length
+    have hLen := (by realize_ppt [encEq, encVq] : ComputableInPolyTime
+      (fun p : Dom => (⟨p.2.user, p.2.ctr, p.2.aad,
+        S.enc (p.1.1 p.2.user) (S.deriveNonce (p.1.2.2 p.2.user) p.2.ctr) p.2.pt, 0#τ⟩ :
+        MuVerQuery u CTR AAD CT τ)) (encProd encKeys encEq) encVq).polyBounded_length
     dsimp only [g₁]
     growth_poly
   have hRun := isPPTOn_run_sumElimCodec_of_bounded_growth cEnc defaultEnc cVer defaultVer
@@ -339,21 +272,18 @@ private theorem isPPTOn_muTruncTagRunWith [DecidableEq CTR] [DecidableEq AAD] [D
     (isPPTOn_muTruncTagOracleWith_inr (encEncKey := encEncKey) S hDeriveNonce hAuthIn hFullMac)
     (.const (⟨[], false⟩ : MuTruncTagState u CTR AAD CT τ)) hG₁ (PolyBounded.const 0)
     (fun keys eq st res hres => by
-      let ct := S.enc (keys.1 eq.user) (S.deriveNonce (keys.2.2 eq.user) eq.ctr) eq.pt
-      let tag := (S.fullMac (keys.2.1 eq.user)
-        (S.authInput (S.deriveNonce (keys.2.2 eq.user) eq.ctr) eq.aad ct)).truncate τ
-      change res ∈ (ProbComp.eval (pure ((ct, tag),
-        ⟨⟨eq.user, eq.ctr, eq.aad, ct, tag⟩ :: st.log, st.won⟩))).support at hres
+      dsimp only [muTruncTagOracleWith, muTruncTagSpec, Sum.elim_inl] at hres
+      rw [ProbComp.eval_pure] at hres
       supp_cases hres
-      dsimp only [g₁, ct]
-      have hT1 := length_encBitVec τ tag
+      dsimp only [g₁]
+      have hT1 := length_encBitVec τ (BitVec.truncate τ (S.fullMac (keys.2.1 eq.user)
+        (S.authInput (S.deriveNonce (keys.2.2 eq.user) eq.ctr) eq.aad
+          (S.enc (keys.1 eq.user) (S.deriveNonce (keys.2.2 eq.user) eq.ctr) eq.pt))))
       have hT0 := length_encBitVec τ 0#τ
       enc_len [encSt, encMuTruncTagState_apply, encVq, encMuVerQuery_apply])
     (fun keys vq st res hres => by
-      let valid := decide ((S.fullMac (keys.2.1 vq.user)
-        (S.authInput (S.deriveNonce (keys.2.2 vq.user) vq.ctr) vq.aad vq.ct)).truncate τ = vq.tag)
-      change res ∈ (ProbComp.eval (pure (valid,
-        ⟨st.log, st.won || (valid && decide (vq ∉ st.log))⟩))).support at hres
+      dsimp only [muTruncTagOracleWith, muTruncTagSpec, Sum.elim_inr] at hres
+      rw [ProbComp.eval_pure] at hres
       supp_cases hres
       enc_len [encSt, encMuTruncTagState_apply])
   refine (hRun.map (f := fun p => p.2.won) (by realize_ppt)).congr fun keys => ?_
@@ -483,10 +413,9 @@ theorem isOraclePPTOn_muTruncTagToExtract [DecidableEq CTR] [DecidableEq AAD] [D
   have hPrep : ComputableInPolyTime mkKeys encDom
       (encProd (encFinFn u encEncKey) (encProd (encFinFn u encAuthKey) (encFinFn u encSalt))) :=
     (computableInPolyTime_deriveEtMKeysFromPRKs S hExpand hSplitKey hToSalt).comp hPRK
-  have hPair := isPPTOn_replicateFin2 (u := u) hSampleBase hSamplePRK
-  have hQ := isOraclePPTOn_queryWord_const
-    (encIn := encProd (encFinFn u encBaseKey) (encFinFn u encPRK))
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut S.extractLabel
+  have hPair := (hSampleBase.replicateFin u).prod_indep (hSamplePRK.replicateFin u)
+  have hQ := (IsOraclePPTOn.queryWord cOut hEncOut hCapOut hDecOut).preprocess
+    (input := encProd (encFinFn u encBaseKey) (encFinFn u encPRK)) (.const S.extractLabel)
   have hTail := (hRun.preprocess hPrep).isOraclePPTOn (Operation := Unit)
   refine (hPair.isOraclePPTOn.bind (hQ.bind_with
     (second := fun pair prkJ =>
@@ -555,91 +484,59 @@ theorem isOraclePPTOn_muTruncTagToExpand [DecidableEq CTR] [DecidableEq AAD] [De
       cOut.toWord replyCap decodeReply
         (muTruncTagToExpand S samplePRK sampleEncKey sampleAuthKey sampleSalt j
           ((sumElimCodec cEnc cVer).adapt AWord)) := by
+  let Dom := (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
+    KeyOut) × KeyOut
   let encTuple := encProd (encFinFn u encPRK) (encProd (encFinFn u encEncKey)
     (encProd (encFinFn u encAuthKey) (encFinFn u encSalt)))
   let encDom := encProd (encProd encTuple encKeyOut) encKeyOut
   have hRun := isPPTOn_muTruncTagRunWith S hDeriveNonce hEnc hAuthIn hFullMac
     cEnc defaultEnc cVer defaultVer hDecEnc hEncREnc hDecVer hEncRVer AWord hA
-  have hE : ComputableInPolyTime
-      (fun p : (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
-        KeyOut) × KeyOut => fun i : Fin u =>
-        if i.val < j.val then p.1.1.2.1 i else if i = j then (S.splitKey p.1.2).1
-        else (S.splitKey (S.expand (p.1.1.1 i) (S.keyLabel i))).1)
-      encDom (encFinFn u encEncKey) :=
+  have hP (i : Fin u) : ComputableInPolyTime (fun p : Dom => p.1.1.1 i) encDom encPRK :=
+    (ComputableInPolyTime.finFn_apply encPRK i).comp (by realize_ppt [encDom, encTuple])
+  let mkKeys (p : Dom) : (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt) :=
+    ((fun i => if i.val < j.val then p.1.1.2.1 i else if i = j then (S.splitKey p.1.2).1
+        else (S.splitKey (S.expand (p.1.1.1 i) (S.keyLabel i))).1),
+     (fun i => if i.val < j.val then p.1.1.2.2.1 i else if i = j then (S.splitKey p.1.2).2
+        else (S.splitKey (S.expand (p.1.1.1 i) (S.keyLabel i))).2),
+     (fun i => if i.val < j.val then p.1.1.2.2.2 i else if i = j then S.toSalt p.2
+        else S.toSalt (S.expand (p.1.1.1 i) (S.saltLabel i))))
+  have hE : ComputableInPolyTime (fun p => (mkKeys p).1) encDom (encFinFn u encEncKey) :=
     computableInPolyTime_finFn_hybrid j
       (fun i _ => (ComputableInPolyTime.finFn_apply encEncKey i).comp
         (by realize_ppt [encDom, encTuple]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => by
-        have hP : ComputableInPolyTime
-            (fun p : (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
-              KeyOut) × KeyOut => p.1.1.1 i) encDom encPRK :=
-          (ComputableInPolyTime.finFn_apply encPRK i).comp (by realize_ppt [encDom, encTuple])
-        realize_ppt [encDom])
-  have hAu : ComputableInPolyTime
-      (fun p : (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
-        KeyOut) × KeyOut => fun i : Fin u =>
-        if i.val < j.val then p.1.1.2.2.1 i else if i = j then (S.splitKey p.1.2).2
-        else (S.splitKey (S.expand (p.1.1.1 i) (S.keyLabel i))).2)
-      encDom (encFinFn u encAuthKey) :=
+      (by realize_ppt [encDom]) (fun i _ _ => by have := hP i; realize_ppt [encDom])
+  have hAu : ComputableInPolyTime (fun p => (mkKeys p).2.1) encDom (encFinFn u encAuthKey) :=
     computableInPolyTime_finFn_hybrid j
       (fun i _ => (ComputableInPolyTime.finFn_apply encAuthKey i).comp
         (by realize_ppt [encDom, encTuple]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => by
-        have hP : ComputableInPolyTime
-            (fun p : (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
-              KeyOut) × KeyOut => p.1.1.1 i) encDom encPRK :=
-          (ComputableInPolyTime.finFn_apply encPRK i).comp (by realize_ppt [encDom, encTuple])
-        realize_ppt [encDom])
-  have hSa : ComputableInPolyTime
-      (fun p : (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
-        KeyOut) × KeyOut => fun i : Fin u =>
-        if i.val < j.val then p.1.1.2.2.2 i else if i = j then S.toSalt p.2
-        else S.toSalt (S.expand (p.1.1.1 i) (S.saltLabel i)))
-      encDom (encFinFn u encSalt) :=
+      (by realize_ppt [encDom]) (fun i _ _ => by have := hP i; realize_ppt [encDom])
+  have hSa : ComputableInPolyTime (fun p => (mkKeys p).2.2) encDom (encFinFn u encSalt) :=
     computableInPolyTime_finFn_hybrid j
       (fun i _ => (ComputableInPolyTime.finFn_apply encSalt i).comp
         (by realize_ppt [encDom, encTuple]))
-      (by realize_ppt [encDom])
-      (fun i _ _ => by
-        have hP : ComputableInPolyTime
-            (fun p : (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
-              KeyOut) × KeyOut => p.1.1.1 i) encDom encPRK :=
-          (ComputableInPolyTime.finFn_apply encPRK i).comp (by realize_ppt [encDom, encTuple])
-        realize_ppt [encDom])
-  have hSampleTuple := isPPTOn_replicateFin4 (u := u) hSamplePRK hSampleEnc hSampleAuth hSampleSalt
-  have hQK := isOraclePPTOn_queryWord_const (encIn := encTuple)
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut (S.keyLabel j)
-  have hQS := isOraclePPTOn_queryWord_const (encIn := encProd encTuple encKeyOut)
-    cOut replyCap decodeReply hEncOut hCapOut hDecOut (S.saltLabel j)
-  let mkKeys (p : (((Fin u → PRK) × (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt)) ×
-      KeyOut) × KeyOut) : (Fin u → EncKey) × (Fin u → AuthKey) × (Fin u → Salt) :=
-    ((fun i : Fin u =>
-        if i.val < j.val then p.1.1.2.1 i else if i = j then (S.splitKey p.1.2).1
-        else (S.splitKey (S.expand (p.1.1.1 i) (S.keyLabel i))).1),
-     (fun i : Fin u =>
-        if i.val < j.val then p.1.1.2.2.1 i else if i = j then (S.splitKey p.1.2).2
-        else (S.splitKey (S.expand (p.1.1.1 i) (S.keyLabel i))).2),
-     (fun i : Fin u =>
-        if i.val < j.val then p.1.1.2.2.2 i else if i = j then S.toSalt p.2
-        else S.toSalt (S.expand (p.1.1.1 i) (S.saltLabel i))))
+      (by realize_ppt [encDom]) (fun i _ _ => by have := hP i; realize_ppt [encDom])
+  have hSampleTuple := (hSamplePRK.replicateFin u).prod_indep
+    ((hSampleEnc.replicateFin u).prod_indep
+      ((hSampleAuth.replicateFin u).prod_indep (hSampleSalt.replicateFin u)))
+  have hQ := IsOraclePPTOn.queryWord cOut hEncOut hCapOut hDecOut
   have hRunO := (hRun.preprocess (hE.prod (hAu.prod hSa))).isOraclePPTOn (Operation := Unit)
-  have hStep2 := hQS.bind_with (second := fun p sOut =>
-    let keys := mkKeys (p, sOut)
-    ProbOracleComp.sample (muTruncTagRunWith S keys.1 keys.2.2
-      (fun i x => (S.fullMac (keys.2.1 i) x).truncate τ)
-      ((sumElimCodec cEnc cVer).adapt AWord))) hRunO
-  have hStep1 := hQK.bind_with (second := fun t kOut => do
+  have hStep2 := (hQ.preprocess (input := encProd encTuple encKeyOut)
+    (.const (S.saltLabel j))).bind_with (second := fun p sOut =>
+      let keys := mkKeys (p, sOut)
+      ProbOracleComp.sample (muTruncTagRunWith S keys.1 keys.2.2
+        (fun i x => (S.fullMac (keys.2.1 i) x).truncate τ)
+        ((sumElimCodec cEnc cVer).adapt AWord))) hRunO
+  have hStep1 := (hQ.preprocess (input := encTuple) (.const (S.keyLabel j))).bind_with
+    (second := fun t kOut => do
       let sOut ← cOut.queryWord replyCap decodeReply (S.saltLabel j)
       let keys := mkKeys ((t, kOut), sOut)
       ProbOracleComp.sample (muTruncTagRunWith S keys.1 keys.2.2
         (fun i x => (S.fullMac (keys.2.1 i) x).truncate τ)
         ((sumElimCodec cEnc cVer).adapt AWord))) hStep2
-  refine (hSampleTuple.isOraclePPTOn.bind hStep1).of_eq fun _ => ?_
-  simp only [muTruncTagToExpand, mkKeys, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-    OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
-    pure_bind]
+  refine (hSampleTuple.isOraclePPTOn.bind hStep1).of_eq fun _ => by
+    simp only [muTruncTagToExpand, mkKeys, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+      OracleCodec.toWord_query, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc,
+      pure_bind]
 
 private theorem isOraclePPTOn_muTruncTagMACHandler [DecidableEq AuthIn]
     {encAuthKey : AuthKey ↪ List Bool} {encAuthIn : AuthIn ↪ List Bool}
@@ -729,7 +626,7 @@ private theorem cache_growth_muTruncTagMACHandler [DecidableEq AuthIn]
     (encList (encProd (encProd (encFinEnum (Fin u)) encAuthIn) (encBitVec fullBits)) res.2).length ≤
       (encList (encProd (encProd (encFinEnum (Fin u)) encAuthIn) (encBitVec fullBits))
           cache).length +
-        4 * (encProd (encFinEnum (Fin u)) encAuthIn (i, x)).length + 2 * fullBits + 3 := by
+        8 * (encFinEnum (Fin u) i).length + 4 * (encAuthIn x).length + 2 * fullBits + 7 := by
   dsimp only [muTruncTagMACHandler] at hres
   by_cases hlt : i.val < j.val
   · simp only [hlt, ↓reduceIte, OracleCodec.toWord_sample] at hres
@@ -926,13 +823,12 @@ private theorem isOraclePPTOn_fusedMACVerHandler [DecidableEq CTR] [DecidableEq 
     (by realize_ppt [encDom] : ComputableInPolyTime (fun p => (p.1.2.1, p.2.1)) encDom _)
   dsimp only [Function.comp_def] at hAI
   have hCall := (isOraclePPTOn_fusedMACLookup S hFullMac hSampleTag j cOut replyCap decodeReply
-    hEncOut hCapOut hDecOut).preprocess (input := encDom) (prepare := fun p =>
-      (p.1.2.2, (p.2.1.user, S.authInput (S.deriveNonce (p.1.2.1 p.2.1.user) p.2.1.ctr) p.2.1.aad
-        p.2.1.ct), p.2.2.2)) (by realize_ppt [encDom])
-  refine (hCall.map_with (f := fun p (res : BitVec τ × _) =>
-      (decide (res.1 = p.2.1.tag), (⟨p.2.2.1.log, p.2.2.1.won ||
-        (decide (res.1 = p.2.1.tag) && decide (p.2.1 ∉ p.2.2.1.log))⟩, res.2)))
-    (by realize_ppt [encDom])).of_eq fun ⟨k, vq, st, c⟩ => by
+    hEncOut hCapOut hDecOut).preprocess (input := encDom) (prepare := fun p => (p.1.2.2,
+      (p.2.1.user, S.authInput (S.deriveNonce (p.1.2.1 p.2.1.user) p.2.1.ctr) p.2.1.aad p.2.1.ct),
+      p.2.2.2)) (by realize_ppt [encDom])
+  refine (hCall.map_with (f := fun p (res : BitVec τ × _) => (decide (res.1 = p.2.1.tag),
+      (⟨p.2.2.1.log, p.2.2.1.won || (decide (res.1 = p.2.1.tag) && decide (p.2.1 ∉ p.2.2.1.log))⟩,
+        res.2))) (by realize_ppt [encDom])).of_eq fun ⟨k, vq, st, c⟩ => by
     simp only [fusedMACVerHandler, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
 
 private theorem fusedMAC_eq_toWord_muTruncTagToMAC_body [DecidableEq CTR] [DecidableEq AAD]
@@ -960,9 +856,11 @@ private theorem fusedMAC_eq_toWord_muTruncTagToMAC_body [DecidableEq CTR] [Decid
           (ProbOracleComp.simulateState (muTruncTagMACHandler S sampleFullTag j authKeys)
             (muTruncTagToMultiMAC S encKeys salts
               ((sumElimCodec cEnc cVer).adapt AWord))).run []) := by
-  have hpost := congrArg ((fun p => p.2.1.won) <$> ·) (map_run_interpret_nested
-    (muTruncTagMultiMACHandler S encKeys salts) (muTruncTagMACHandler S sampleFullTag j authKeys)
-    ((sumElimCodec cEnc cVer).adapt AWord) ⟨[], false⟩ [])
+  have hpost := congrArg ((fun p => p.2.1.won) <$> ·)
+    (ProbOracleComp.map_simulateState_simulateState
+      (muTruncTagMultiMACHandler S encKeys salts)
+      (muTruncTagMACHandler S sampleFullTag j authKeys)
+      ((sumElimCodec cEnc cVer).adapt AWord) ⟨[], false⟩ [])
   conv_lhs at hpost =>
     rw [Functor.map_map, map_eq_bind_pure_comp]
     dsimp only [Function.comp_def]
@@ -972,7 +870,7 @@ private theorem fusedMAC_eq_toWord_muTruncTagToMAC_body [DecidableEq CTR] [Decid
     simp only [ProbOracleComp.simulateState_pure, StateT.run_pure, map_eq_bind_pure_comp,
       bind_assoc, pure_bind, Function.comp_def]
     rw [hpost]
-  rw [OracleCodec.toWord_map, OracleCodec.toWord, simulate_simulateState]
+  rw [OracleCodec.toWord_map, OracleCodec.toWord, ProbOracleComp.simulate_simulateState]
   dsimp only [ProbOracleComp.simulateState]
   rw [OracleCodec.interpret_adapt]
   congr 4
@@ -980,8 +878,8 @@ private theorem fusedMAC_eq_toWord_muTruncTagToMAC_body [DecidableEq CTR] [Decid
   refine congrFun (congrFun (congrArg (sumElimCodec cEnc cVer).functionOracle ?_) req) st
   funext q st'
   cases q <;>
-    simp only [sumElimStateHandler, fusedMACEncHandler, fusedMACVerHandler, fuseStateHandler,
-      muTruncTagMultiMACHandler, ProbOracleComp.simulateState_bind,
+    simp only [sumElimStateHandler, fusedMACEncHandler, fusedMACVerHandler,
+      ProbOracleComp.fuseStateHandler, muTruncTagMultiMACHandler, ProbOracleComp.simulateState_bind,
       ProbOracleComp.simulateState_query, ProbOracleComp.simulateState_pure, StateT.run_bind,
       StateT.run_pure, OracleCodec.toWord, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, bind_assoc, pure_bind,
@@ -1036,13 +934,12 @@ private theorem polyBounded_fusedMACEnc_growth
     (by realize_ppt [encDom] : ComputableInPolyTime (fun p => ((p.1.1, p.1.2.1), p.2)) encDom _)
   have ⟨hCt, hAI⟩ := (⟨hOut.fst', hOut.snd'⟩ : _ ∧ _)
   dsimp only [Function.comp_def] at hCt hAI
-  have hLen1 := (by realize_ppt [encDom] : ComputableInPolyTime (fun p =>
-    (⟨p.2.user, p.2.ctr, p.2.aad, S.enc (p.1.1 p.2.user) (S.deriveNonce (p.1.2.1 p.2.user) p.2.ctr)
-      p.2.pt, 0#τ⟩ : MuVerQuery u CTR AAD CT τ)) encDom _).polyBounded_length
-  have hLen2 := (by realize_ppt [encDom] : ComputableInPolyTime (fun p =>
-    (p.2.user, S.authInput (S.deriveNonce (p.1.2.1 p.2.user) p.2.ctr) p.2.aad
-      (S.enc (p.1.1 p.2.user) (S.deriveNonce (p.1.2.1 p.2.user) p.2.ctr) p.2.pt)))
-    encDom _).polyBounded_length
+  have hLen1 := (by realize_ppt [encDom] : ComputableInPolyTime (fun p => (⟨p.2.user, p.2.ctr,
+    p.2.aad, S.enc (p.1.1 p.2.user) (S.deriveNonce (p.1.2.1 p.2.user) p.2.ctr) p.2.pt, 0#τ⟩ :
+    MuVerQuery u CTR AAD CT τ)) encDom _).polyBounded_length
+  have hLen2 := (by realize_ppt [encDom] : ComputableInPolyTime (fun p => (p.2.user, S.authInput
+    (S.deriveNonce (p.1.2.1 p.2.user) p.2.ctr) p.2.aad (S.enc (p.1.1 p.2.user)
+      (S.deriveNonce (p.1.2.1 p.2.user) p.2.ctr) p.2.pt))) encDom _).polyBounded_length
   dsimp only [fusedMACEncGrowth]
   growth_poly
 
@@ -1130,7 +1027,7 @@ theorem isOraclePPTOn_muTruncTagToMAC [DecidableEq CTR] [DecidableEq AAD] [Decid
           ((sumElimCodec cEnc cVer).adapt AWord)) := by
   let encVq := encMuVerQuery u encCTR encAAD encCT τ
   let encSt := encMuTruncTagState u encCTR encAAD encCT τ
-  let encCache := encList (encProd (encProd (encFinEnum (Fin u)) encAuthIn) (encBitVec fullBits))
+  let encCache := encMuTagCache u fullBits encAuthIn
   let encJoint := encProd encSt encCache
   have hRun := isOraclePPTOn_run_sumElimCodec_open_of_bounded_growth cEnc defaultEnc cVer defaultVer
     hDecEnc hEncREnc hDecVer hEncRVer
@@ -1149,11 +1046,7 @@ theorem isOraclePPTOn_muTruncTagToMAC [DecidableEq CTR] [DecidableEq AAD] [Decid
       dsimp only [fusedMACEncHandler] at hres
       supp_cases hres with ⟨⟨fullTag, cache'⟩, hmem, rfl⟩
       have hc := cache_growth_muTruncTagMACHandler (encAuthIn := encAuthIn) S sampleFullTag j
-        keys.2.2 cOut replyCap decodeReply eq.user
-        (S.authInput (S.deriveNonce (keys.2.1 eq.user) eq.ctr) eq.aad
-          (S.enc (keys.1 eq.user) (S.deriveNonce (keys.2.1 eq.user) eq.ctr) eq.pt))
-        cache hmem
-      rw [length_encProd] at hc
+        keys.2.2 cOut replyCap decodeReply eq.user _ cache hmem
       dsimp only [fusedMACEncGrowth] at hc ⊢
       have hT1 := length_encBitVec τ (fullTag.truncate τ)
       have hT0 := length_encBitVec τ 0#τ
@@ -1162,12 +1055,12 @@ theorem isOraclePPTOn_muTruncTagToMAC [DecidableEq CTR] [DecidableEq AAD] [Decid
       dsimp only [fusedMACVerHandler] at hres
       supp_cases hres with ⟨⟨fullTag, cache'⟩, hmem, rfl⟩
       have hc := cache_growth_muTruncTagMACHandler (encAuthIn := encAuthIn) S sampleFullTag j
-        keys.2.2 cOut replyCap decodeReply vq.user
-        (S.authInput (S.deriveNonce (keys.2.1 vq.user) vq.ctr) vq.aad vq.ct) cache hmem
-      rw [length_encProd] at hc
+        keys.2.2 cOut replyCap decodeReply vq.user _ cache hmem
       dsimp only [fusedMACVerGrowth] at hc ⊢
       enc_len [encJoint, encSt, encMuTruncTagState_apply, encCache])
-  refine ((isPPTOn_replicateFin3 (u := u) hSampleEnc hSampleSalt hSampleAuth).isOraclePPTOn.bind
+  have hSample := (hSampleEnc.replicateFin u).prod_indep
+    ((hSampleSalt.replicateFin u).prod_indep (hSampleAuth.replicateFin u))
+  refine (hSample.isOraclePPTOn.bind
     (hRun.map (f := fun p => p.2.1.won) (by realize_ppt))).of_eq fun _ => by
     simp only [muTruncTagToMAC, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
       ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc, pure_bind,
