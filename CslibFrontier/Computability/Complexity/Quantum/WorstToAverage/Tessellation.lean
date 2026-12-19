@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.QuadraticVariety
+public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
@@ -18,7 +18,8 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.LowWeightChevalleyWarning
-import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.QuadraticVariety
+import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -28,7 +29,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Algorithmic Sparse-Shift Tessellation and Quadratic Shifting (TR26-360 §6)
+# Sparse-Shift Tessellation and Quadratic Shifting (TR26-360 §6)
 
 This module formalizes Section 6 of Castro-Silva, Golovnev, Gur, and Wolf (*A Quadratic Bogolyubov
 Theorem and Quantum Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000):
@@ -42,14 +43,16 @@ Theorem and Quantum Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXi
 2. **Support-shrinking Chernoff bound (`support_gt_prob_le_exp`, `support_gt_prob_le_inv_pow`):**
    for uniform `y ∈ (S → ZMod q)`, the probability that `|supp(y)| > (1 - 1 / (2 q)) |S|` is at
    most `exp (-|S| / (12 q ^ 2))`, and at most `q ^ (-(d * r + 1))` whenever `|S| ≥ 20 d r q ^ 3`.
-3. **Algorithmic sparse-shift tessellation (`tessellation_round_good_prob_ge`,
+3. **Sparse-shift tessellation analysis (`tessellation_round_good_prob_ge`,
    `tessellation_rounds_bound`, `tessellation_success_prob_ge`,
-   `exists_sparse_shift_in_zeroLocus`, Theorem 6.3 / `thm:tessellation`):**
-   Algorithm 3 finds a shift `s` with `x + s ∈ Z(p_1, …, p_r)` and `|supp(s)| < 20 d r q ^ 3` in
-   fewer than `2 q log n` rounds with overall success probability at least `3 / 4 ≥ 2 / 3`.
+   `exists_sparse_shift_in_zeroLocus`, Theorem 6.3 / `thm:tessellation`, Algorithm 3):**
+   reusing `MvPolynomial.shift` and `MvPolynomial.totalDegree_shift_le`, proves the per-round
+   success probability `≥ q ^ (-(d * r + 1))`, round count `< 2 q log n`, union-bound success
+   probability `≥ 3 / 4`, and existential sparse-shift guarantee `x + s ∈ Z(p_1, …, p_r)` with
+   `|supp(s)| < 20 d r q ^ 3` (when `d * r ≥ 1`).
 4. **Quadratic shift recovery (`QuadMap`, `QuadMap.shiftRecover_eq`,
-   `QuadMap.shiftRecover_eq_sum_supp`, `QuadMap.boolAlgDeg_eval_le_two`, Lemma 6.4 /
-   `lem:shifting`):**
+   `QuadMap.shiftRecover_eq_sum_supp`, `QuadMap.boolAlgDeg_eval_le_two`,
+   `QuadMap.seven_point_recovery`, Lemma 6.4 / `lem:shifting`):**
    for `Q_i(x) = xᵀ A_i x + ℓ_i ⬝ᵥ x + c_i`, exact recovery
    `Q_i(x) = Q_i(x + s) - xᵀ A_i s - sᵀ A_i (x + s) - ℓ_i ⬝ᵥ s` (fixing the spurious extra `- c_i`
    in `main.tex` line 1924, matching Algorithm 4 line 2019), expressed as a sparse sum over
@@ -60,7 +63,6 @@ Theorem and Quantum Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXi
 * `Cslib.Complexity.Quantum.WorstToAverage.coordSupp`: support `{i | x i ≠ 0}` of a vector.
 * `Cslib.Complexity.Quantum.WorstToAverage.zeroLocus`, `restrictedZeroLocus`, `embedSub`:
   zero locus and variable zero-extension for multivariate polynomial families over `ZMod q`.
-* `Cslib.Complexity.Quantum.WorstToAverage.translatePoly`: shifted polynomial `p(x + ·)`.
 * `Cslib.Complexity.Quantum.WorstToAverage.QuadMap`, `QuadMap.eval`, `QuadMap.shiftRecover`:
   explicit quadratic map `Q : R^n → R^n` and sparse-shift recovery formula.
 
@@ -72,7 +74,7 @@ Theorem and Quantum Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXi
   `tessellation_success_prob_ge`, `exists_sparse_shift_in_zeroLocus` (Theorem 6.3 /
   `thm:tessellation`).
 * `QuadMap.shiftRecover_eq`, `QuadMap.shiftRecover_eq_sum_supp`,
-  `QuadMap.boolAlgDeg_eval_le_two` (Lemma 6.4 / `lem:shifting`).
+  `QuadMap.boolAlgDeg_eval_le_two`, `QuadMap.seven_point_recovery` (Lemma 6.4 / `lem:shifting`).
 
 ## References
 
@@ -94,7 +96,7 @@ open scoped BigOperators
 /-! ### Supports, variable restriction, and zero loci -/
 
 /-- Support `{i | x i ≠ 0}` of a vector `x : Fin n → R`. -/
-def coordSupp {n : ℕ} {R : Type*} [Zero R] [DecidableEq R] (x : Fin n → R) :
+@[expose] def coordSupp {n : ℕ} {R : Type*} [Zero R] [DecidableEq R] (x : Fin n → R) :
     Finset (Fin n) :=
   univ.filter fun i => x i ≠ 0
 
@@ -118,29 +120,28 @@ theorem card_coordSupp_le {n : ℕ} {R : Type*} [Zero R] [DecidableEq R] (x : Fi
 scoped grind_pattern card_coordSupp_le => (coordSupp x).card
 
 /-- Zero-extension of a vector `y : S → R` supported on `S ⊆ Fin n` to `Fin n → R`. -/
-def embedSub {n : ℕ} {R : Type*} [Zero R] (S : Finset (Fin n)) (y : S → R) :
+@[expose] def embedSub {n : ℕ} {R : Type*} [Zero R] (S : Finset (Fin n)) (y : S → R) :
     Fin n → R :=
   fun i => if h : i ∈ S then y ⟨i, h⟩ else 0
 
 /-- Evaluation of `embedSub` inside `S`. -/
 @[simp, scoped grind =]
 theorem embedSub_of_mem {n : ℕ} {R : Type*} [Zero R] (S : Finset (Fin n)) (y : S → R)
-    {i : Fin n} (hi : i ∈ S) : embedSub S y i = y ⟨i, hi⟩ := by
-  exact dite_eq_left hi
+    {i : Fin n} (hi : i ∈ S) : embedSub S y i = y ⟨i, hi⟩ :=
+  dite_eq_left hi
 
 /-- Evaluation of `embedSub` outside `S`. -/
 @[simp, scoped grind =]
 theorem embedSub_of_notMem {n : ℕ} {R : Type*} [Zero R] (S : Finset (Fin n)) (y : S → R)
-    {i : Fin n} (hi : i ∉ S) : embedSub S y i = 0 := by
-  exact dite_eq_right hi
+    {i : Fin n} (hi : i ∉ S) : embedSub S y i = 0 :=
+  dite_eq_right hi
 
 /-- The support of `embedSub S y` is contained in `S`. -/
 private theorem coordSupp_embedSub_subset {n : ℕ} {R : Type*} [Zero R] [DecidableEq R]
     (S : Finset (Fin n)) (y : S → R) : coordSupp (embedSub S y) ⊆ S := by
   intro i hi
   by_contra hni
-  have hne := (mem_coordSupp (embedSub S y) i).mp hi
-  exact hne (embedSub_of_notMem S y hni)
+  exact ((mem_coordSupp (embedSub S y) i).mp hi) (embedSub_of_notMem S y hni)
 
 /-- Cardinality of the support of `embedSub S y` equals the number of nonzero entries of `y`. -/
 private theorem card_coordSupp_embedSub {n : ℕ} {R : Type*} [Zero R] [DecidableEq R]
@@ -148,16 +149,14 @@ private theorem card_coordSupp_embedSub {n : ℕ} {R : Type*} [Zero R] [Decidabl
     (coordSupp (embedSub S y)).card = (univ.filter fun j : S => y j ≠ 0).card := by
   refine Finset.card_bij (fun i hi => ⟨i, coordSupp_embedSub_subset S y hi⟩) ?_ ?_ ?_
   · intro i hi
-    have hne := (mem_coordSupp (embedSub S y) i).mp hi
     have hiS := coordSupp_embedSub_subset S y hi
-    simpa [embedSub_of_mem S y hiS] using hne
-  · intro i₁ _ i₂ _ h
+    simpa [embedSub_of_mem S y hiS] using (mem_coordSupp (embedSub S y) i).mp hi
+  · intro _ _ _ _ h
     exact congrArg Subtype.val h
   · intro j hj
     refine ⟨j.val, ?_, Subtype.ext rfl⟩
-    have hne : y j ≠ 0 := (mem_filter.mp hj).2
     rw [mem_coordSupp, embedSub_of_mem S y j.property]
-    exact hne
+    exact (mem_filter.mp hj).2
 
 /-- Restricting `x` to `S = coordSupp x` and re-embedding recovers `x`. -/
 private theorem embedSub_restrict_eq_self {n : ℕ} {R : Type*} [Zero R] [DecidableEq R]
@@ -248,8 +247,7 @@ theorem restricted_zeroLocus_density_ge {n r q d : ℕ} [Fact q.Prime]
   classical
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (Fact.out : q.Prime).pos
   obtain ⟨y₀, hy₀⟩ := hne
-  have hy₀' : ∀ i, MvPolynomial.eval y₀ (restrictPoly S (F i)) = 0 := by
-    intro i
+  have hy₀' : ∀ i, MvPolynomial.eval y₀ (restrictPoly S (F i)) = 0 := fun i => by
     have h1 := (mem_zeroLocus F (embedSub S y₀)).mp ((mem_restrictedZeroLocus S F y₀).mp hy₀) i
     rwa [← eval_restrictPoly_eq] at h1
   have hwarn := MvPolynomial.pow_sub_le_card_solutions_zmod (p := q)
@@ -258,137 +256,20 @@ theorem restricted_zeroLocus_density_ge {n r q d : ℕ} [Fact q.Prime]
     calc ∑ i : Fin r, (restrictPoly S (F i)).totalDegree
         ≤ ∑ _i : Fin r, d := Finset.sum_le_sum fun i _ =>
             (totalDegree_restrictPoly_le S (F i)).trans (hdeg i)
-      _ = r * d := by simp
-      _ = d * r := mul_comm r d
+      _ = d * r := by simp [mul_comm]
   have hcard_S : Fintype.card S = S.card := Fintype.card_coe S
   have hpow_le : q ^ (S.card - d * r) ≤ (restrictedZeroLocus S F).card := by
     have h1 : q ^ (S.card - d * r) ≤
         q ^ (Fintype.card S - ∑ i : Fin r, (restrictPoly S (F i)).totalDegree) :=
       Nat.pow_le_pow_right (Fact.out : q.Prime).pos (by omega)
     refine h1.trans (hwarn.trans (le_of_eq (congrArg Finset.card ?_)))
-    ext y
-    simp [restrictedZeroLocus]
+    ext y; simp [restrictedZeroLocus]
   have hpow_real : (q : ℝ) ^ (S.card - d * r) ≤ ((restrictedZeroLocus S F).card : ℝ) := by
     exact_mod_cast hpow_le
   rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul]
   calc (q : ℝ) ^ S.card = (q : ℝ) ^ (S.card - d * r + d * r) := by rw [Nat.sub_add_cancel hS.le]
     _ = (q : ℝ) ^ (S.card - d * r) * (q : ℝ) ^ (d * r) := pow_add _ _ _
     _ ≤ ((restrictedZeroLocus S F).card : ℝ) * (q : ℝ) ^ (d * r) := by gcongr
-
-/-! ### Polynomial translation `p_i'(s) = p_i(x + s)` -/
-
-/-- Translating a multivariate polynomial `p` by a fixed vector `x : Fin n → R`:
-`p'(s) = p(x + s)`. -/
-@[expose] noncomputable def translatePoly {n : ℕ} {R : Type*} [CommSemiring R]
-    (x : Fin n → R) (p : MvPolynomial (Fin n) R) : MvPolynomial (Fin n) R :=
-  MvPolynomial.eval₂ MvPolynomial.C (fun i => MvPolynomial.C (x i) + MvPolynomial.X i) p
-
-/-- Evaluation of `translatePoly x p` at `s` equals `p(x + s)`. -/
-@[simp, scoped grind =]
-theorem eval_translatePoly {n : ℕ} {R : Type*} [CommSemiring R]
-    (x s : Fin n → R) (p : MvPolynomial (Fin n) R) :
-    MvPolynomial.eval s (translatePoly x p) = MvPolynomial.eval (x + s) p := by
-  unfold translatePoly
-  induction p using MvPolynomial.induction_on with
-  | C a => simp
-  | add f g hf hg => simp [hf, hg]
-  | mul_X f i hf => simp [hf]
-
-/-- Translating a polynomial by a constant vector does not increase total degree. -/
-theorem totalDegree_translatePoly_le {n : ℕ} {R : Type*} [CommSemiring R]
-    (x : Fin n → R) (p : MvPolynomial (Fin n) R) :
-    (translatePoly x p).totalDegree ≤ p.totalDegree := by
-  unfold translatePoly
-  rw [MvPolynomial.eval₂_eq']
-  have hterm : ∀ d ∈ p.support, (MvPolynomial.C (p.coeff d) *
-      ∏ i : Fin n, (MvPolynomial.C (x i) + MvPolynomial.X i) ^ d i).totalDegree ≤
-      p.totalDegree := fun d hd => by
-    have h1 : (MvPolynomial.C (p.coeff d) *
-        ∏ i : Fin n, (MvPolynomial.C (x i) + MvPolynomial.X i) ^ d i).totalDegree ≤
-        ∑ i : Fin n, d i := by
-      total_degree
-    rw [← Finsupp.sum_fintype d (fun _ e => e) fun _ => rfl] at h1
-    exact h1.trans (MvPolynomial.le_totalDegree hd)
-  total_degree
-
-/-- Finite difference `Δ_h p = p(· + h) - p(·)` lowers total degree by at least `1`:
-if `p.totalDegree ≤ d + 1`, then `(translatePoly h p - p).totalDegree ≤ d`. -/
-theorem totalDegree_translatePoly_sub_le {n d : ℕ} {R : Type*} [CommRing R]
-    (h : Fin n → R) (p : MvPolynomial (Fin n) R) (hp : p.totalDegree ≤ d + 1) :
-    (translatePoly h p - p).totalDegree ≤ d := by
-  have hmon : ∀ N : ℕ, ∀ m : Fin n →₀ ℕ, (m.sum fun _ e => e) ≤ N + 1 →
-      (translatePoly h (MvPolynomial.monomial m (1 : R)) -
-        MvPolynomial.monomial m (1 : R)).totalDegree ≤ N := by
-    intro N
-    induction N with
-    | zero =>
-      intro m hm
-      rcases m.support.eq_empty_or_nonempty with hemp | ⟨i, hi⟩
-      · simp [Finsupp.support_eq_empty.mp hemp, translatePoly]
-      · have h1 : m = Finsupp.single i 1 := by
-          ext j
-          have hpos : 1 ≤ m i := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hi)
-          have hsum : m.sum (fun _ e => e) = m i + ∑ k ∈ m.support.erase i, m k := by
-            rw [Finsupp.sum, ← Finset.add_sum_erase _ _ hi]
-          by_cases hj : j = i
-          · subst hj; simp; omega
-          · rw [Finsupp.single_eq_of_ne hj]
-            by_contra hnz
-            have hle := Finset.single_le_sum (f := fun k => m k) (fun _ _ => Nat.zero_le _)
-              (mem_erase.mpr ⟨hj, Finsupp.mem_support_iff.mpr hnz⟩)
-            omega
-        rw [h1, ← MvPolynomial.X_pow_eq_monomial, pow_one]
-        simp [translatePoly]
-    | succ k ih =>
-      intro m hm
-      rcases m.support.eq_empty_or_nonempty with hemp | ⟨i, hi⟩
-      · simp [Finsupp.support_eq_empty.mp hemp, translatePoly]
-      · set m' : Fin n →₀ ℕ := m - Finsupp.single i 1
-        have hmi : 1 ≤ m i := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hi)
-        have hsplit : m = Finsupp.single i 1 + m' := by
-          ext j; by_cases hj : j = i
-          · subst hj; simp [m']; omega
-          · simp [m', hj]
-        have hm'_sum : (m'.sum fun _ e => e) ≤ k + 1 := by
-          have hadd : (Finsupp.single i 1 + m').sum (fun _ e => e) = 1 + m'.sum (fun _ e => e) := by
-            rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
-              Finsupp.sum_single_index rfl]
-          rw [← hsplit] at hadd; omega
-        set P : MvPolynomial (Fin n) R := MvPolynomial.monomial m' (1 : R)
-        have hP_eq : MvPolynomial.monomial m (1 : R) = MvPolynomial.X i * P := by
-          rw [hsplit, ← mul_one (1 : R), ← MvPolynomial.monomial_mul_monomial,
-            ← MvPolynomial.X_pow_eq_monomial, pow_one]
-        have hrew : translatePoly h (MvPolynomial.X i * P) - MvPolynomial.X i * P =
-            MvPolynomial.C (h i) * translatePoly h P +
-            MvPolynomial.X i * (translatePoly h P - P) := by
-          simp only [translatePoly, MvPolynomial.eval₂_mul, MvPolynomial.eval₂_X]; ring
-        have htr : (translatePoly h P).totalDegree ≤ k + 1 :=
-          (totalDegree_translatePoly_le h P).trans
-            ((MvPolynomial.totalDegree_monomial_le m' (1 : R)).trans hm'_sum)
-        have hih : (translatePoly h P - P).totalDegree ≤ k := ih m' hm'_sum
-        rw [hP_eq, hrew]; total_degree
-  have heq : translatePoly h p - p = ∑ m ∈ p.support, MvPolynomial.C (p.coeff m) *
-      (translatePoly h (MvPolynomial.monomial m (1 : R)) - MvPolynomial.monomial m (1 : R)) := by
-    conv_lhs => rw [MvPolynomial.as_sum p]
-    rw [show translatePoly h (∑ m ∈ p.support, MvPolynomial.monomial m (p.coeff m)) =
-        ∑ m ∈ p.support, MvPolynomial.C (p.coeff m) *
-          translatePoly h (MvPolynomial.monomial m (1 : R)) by
-        unfold translatePoly; rw [MvPolynomial.eval₂_sum]
-        refine Finset.sum_congr rfl fun m _ => by
-          rw [MvPolynomial.monomial_eq (s := m) (a := p.coeff m),
-            MvPolynomial.monomial_eq (s := m) (a := (1 : R)), MvPolynomial.eval₂_mul,
-            MvPolynomial.eval₂_C, MvPolynomial.eval₂_mul, MvPolynomial.eval₂_C, map_one, one_mul],
-      ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun m _ => ?_
-    rw [MvPolynomial.monomial_eq (s := m) (a := p.coeff m),
-      MvPolynomial.monomial_eq (s := m) (a := (1 : R))]
-    simp [mul_sub]
-  rw [heq]
-  have hterm : ∀ m ∈ p.support, (MvPolynomial.C (p.coeff m) *
-      (translatePoly h (MvPolynomial.monomial m (1 : R)) -
-        MvPolynomial.monomial m (1 : R))).totalDegree ≤ d := fun m hm => by
-    have h1 := hmon d m ((MvPolynomial.le_totalDegree hm).trans hp); total_degree
-  total_degree
 
 /-! ### Chernoff support bound on `S → ZMod q` -/
 
@@ -437,16 +318,14 @@ theorem support_gt_prob_le_exp {n q : ℕ} [NeZero q] (S : Finset (Fin n)) :
   have hq_ge1 : (1 : ℝ) ≤ q := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne q)
   set m : ℝ := (S.card : ℝ)
   have hbad_zero : ∀ y ∈ bad,
-      (((univ.filter fun j : S => y j = 0).card : ℕ) : ℝ) < m / (2 * (q : ℝ)) := by
-    intro y hy
+      (((univ.filter fun j : S => y j = 0).card : ℕ) : ℝ) < m / (2 * (q : ℝ)) := fun y hy => by
     have hgt : (1 - (1 : ℝ) / (2 * (q : ℝ))) * m < ((coordSupp (embedSub S y)).card : ℝ) :=
       (mem_filter.mp hy).2
     rw [card_coordSupp_embedSub] at hgt
     have hpart : (univ.filter fun j : S => y j = 0).card +
         (univ.filter fun j : S => y j ≠ 0).card = S.card := by
-      have h := Finset.card_filter_add_card_filter_not (s := (univ : Finset S))
-        (p := fun j : S => y j = 0)
-      simpa [Fintype.card_coe] using h
+      simpa [Fintype.card_coe] using
+        Finset.card_filter_add_card_filter_not (s := (univ : Finset S)) (p := fun j : S => y j = 0)
     have hpartR : (((univ.filter fun j : S => y j = 0).card : ℕ) : ℝ) +
         (((univ.filter fun j : S => y j ≠ 0).card : ℕ) : ℝ) = m := by
       dsimp only [m]
@@ -456,31 +335,26 @@ theorem support_gt_prob_le_exp {n q : ℕ} [NeZero q] (S : Finset (Fin n)) :
   have hmarkov : (bad.card : ℝ) * (2 : ℝ) ^ (-(m / (2 * (q : ℝ)))) ≤
       ((q : ℝ) - 1 / 2) ^ S.card := by
     calc (bad.card : ℝ) * (2 : ℝ) ^ (-(m / (2 * (q : ℝ))))
-        = ∑ _y ∈ bad, (2 : ℝ) ^ (-(m / (2 * (q : ℝ)))) := by
-            rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ y ∈ bad, (2 : ℝ) ^ (-(((univ.filter fun j : S => y j = 0).card : ℕ) : ℝ)) := by
-            refine Finset.sum_le_sum fun y hy => ?_
-            exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg (hbad_zero y hy).le)
-      _ ≤ ∑ y : S → ZMod q,
-            (2 : ℝ) ^ (-(((univ.filter fun j : S => y j = 0).card : ℕ) : ℝ)) :=
-            Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity
+        = ∑ _y ∈ bad, (2 : ℝ) ^ (-(m / (2 * (q : ℝ)))) := by rw [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ ∑ y ∈ bad, (2 : ℝ) ^ (-(((univ.filter fun j : S => y j = 0).card : ℕ) : ℝ)) :=
+          Finset.sum_le_sum fun y hy =>
+            Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg (hbad_zero y hy).le)
+      _ ≤ ∑ y : S → ZMod q, (2 : ℝ) ^ (-(((univ.filter fun j : S => y j = 0).card : ℕ) : ℝ)) :=
+          Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity
       _ = ((q : ℝ) - 1 / 2) ^ S.card := sum_two_rpow_neg_zeroCount S
   have hdiv : (bad.card : ℝ) / (q : ℝ) ^ S.card ≤
       (2 : ℝ) ^ (m / (2 * (q : ℝ))) * (1 - 1 / (2 * (q : ℝ))) ^ S.card := by
-    have h1 : (bad.card : ℝ) ≤ ((q : ℝ) - 1 / 2) ^ S.card * (2 : ℝ) ^ (m / (2 * (q : ℝ))) := by
-      have hmul := mul_le_mul_of_nonneg_right hmarkov
-        (show (0 : ℝ) ≤ (2 : ℝ) ^ (m / (2 * (q : ℝ))) by positivity)
-      rw [mul_assoc, ← Real.rpow_add (by norm_num), neg_add_cancel, Real.rpow_zero, mul_one] at hmul
-      exact hmul
+    have hmul := mul_le_mul_of_nonneg_right hmarkov
+      (show (0 : ℝ) ≤ (2 : ℝ) ^ (m / (2 * (q : ℝ))) by positivity)
+    rw [mul_assoc, ← Real.rpow_add (by norm_num), neg_add_cancel, Real.rpow_zero, mul_one] at hmul
     rw [div_le_iff₀ (by positivity)]
-    calc (bad.card : ℝ)
-        ≤ ((q : ℝ) - 1 / 2) ^ S.card * (2 : ℝ) ^ (m / (2 * (q : ℝ))) := h1
-      _ = (2 : ℝ) ^ (m / (2 * (q : ℝ))) * ((1 - 1 / (2 * (q : ℝ))) * (q : ℝ)) ^ S.card := by
-            rw [mul_comm]
-            congr 2
-            field_simp
-      _ = (2 : ℝ) ^ (m / (2 * (q : ℝ))) * (1 - 1 / (2 * (q : ℝ))) ^ S.card *
-            (q : ℝ) ^ S.card := by rw [mul_pow, mul_assoc]
+    have hqsub : ((q : ℝ) - 1 / 2) ^ S.card =
+        (1 - 1 / (2 * (q : ℝ))) ^ S.card * (q : ℝ) ^ S.card := by
+      rw [← mul_pow]
+      congr 1
+      field_simp
+    rw [hqsub] at hmul
+    linarith
   have hexp1 : (1 - 1 / (2 * (q : ℝ))) ^ S.card ≤ Real.exp (-(m / (2 * (q : ℝ)))) := by
     have hbase : 0 ≤ 1 - 1 / (2 * (q : ℝ)) := by
       have : 1 / (2 * (q : ℝ)) ≤ 1 / 2 := by
@@ -490,8 +364,8 @@ theorem support_gt_prob_le_exp {n q : ℕ} [NeZero q] (S : Finset (Fin n)) :
     calc (1 - 1 / (2 * (q : ℝ))) ^ S.card
         ≤ (Real.exp (-(1 / (2 * (q : ℝ))))) ^ S.card :=
             pow_le_pow_left₀ hbase
-              (by simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-(1 / (2 * (q : ℝ)))))
-              S.card
+              (by simpa [sub_eq_add_neg, add_comm] using
+                Real.add_one_le_exp (-(1 / (2 * (q : ℝ))))) _
       _ = Real.exp (-(m / (2 * (q : ℝ)))) := by
             rw [← Real.exp_natCast_mul]
             congr 1
@@ -539,8 +413,7 @@ theorem support_gt_prob_le_inv_pow {n q d r : ℕ} [NeZero q] (hq : 2 ≤ q) (hd
     exact_mod_cast this
   have hq_real : (2 : ℝ) ≤ q := by exact_mod_cast hq
   have h1 : (((d * r + 1 : ℕ) : ℝ)) * Real.log (q : ℝ) ≤ (d * r : ℕ) * (q : ℝ) := by
-    have hle : (((d * r + 1 : ℕ) : ℝ)) ≤ 2 * (d * r : ℕ) := by
-      cast_linarith [hdr]
+    have hle : (((d * r + 1 : ℕ) : ℝ)) ≤ 2 * (d * r : ℕ) := by cast_linarith [hdr]
     calc (((d * r + 1 : ℕ) : ℝ)) * Real.log (q : ℝ)
         ≤ (2 * (d * r : ℕ)) * ((q : ℝ) / 2) :=
           mul_le_mul hle hlog (Real.log_nonneg (by linarith)) (by positivity)
@@ -578,17 +451,14 @@ theorem tessellation_round_good_prob_ge {n r q d : ℕ} [Fact q.Prime]
   have hbad := support_gt_prob_le_inv_pow hq2 hdr S hS
   set bad := univ.filter fun y : S → ZMod q =>
     (1 - (1 : ℝ) / (2 * (q : ℝ))) * (S.card : ℝ) < ((coordSupp (embedSub S y)).card : ℝ)
-  have hsub : restrictedZeroLocus S F ⊆ good ∪ bad := by
-    intro y hy
+  have hsub : restrictedZeroLocus S F ⊆ good ∪ bad := fun y hy => by
     rw [mem_union]
     by_cases h : ((coordSupp (embedSub S y)).card : ℝ) ≤
         (1 - (1 : ℝ) / (2 * (q : ℝ))) * (S.card : ℝ)
     · exact Or.inl (mem_filter.mpr ⟨mem_univ _, (mem_restrictedZeroLocus S F y).mp hy, h⟩)
     · exact Or.inr (mem_filter.mpr ⟨mem_univ _, lt_of_not_ge h⟩)
-  have hcard : (restrictedZeroLocus S F).card ≤ good.card + bad.card :=
-    (Finset.card_le_card hsub).trans (Finset.card_union_le good bad)
   have hcardR : ((restrictedZeroLocus S F).card : ℝ) ≤ (good.card : ℝ) + (bad.card : ℝ) := by
-    exact_mod_cast hcard
+    exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le good bad)
   have hdiff : (1 : ℝ) / (q : ℝ) ^ (d * r) - (1 : ℝ) / (q : ℝ) ^ (d * r + 1) ≤
       (good.card : ℝ) / (q : ℝ) ^ S.card := by
     have hdiv : ((restrictedZeroLocus S F).card : ℝ) / (q : ℝ) ^ S.card ≤
@@ -599,9 +469,9 @@ theorem tessellation_round_good_prob_ge {n r q d : ℕ} [Fact q.Prime]
       (1 : ℝ) / (q : ℝ) ^ (d * r) - (1 : ℝ) / (q : ℝ) ^ (d * r + 1) := by
     rw [pow_succ, show (1 : ℝ) / ((q : ℝ) ^ (d * r) * (q : ℝ)) =
       (1 : ℝ) / (q : ℝ) ^ (d * r) * ((q : ℝ)⁻¹) by ring]
-    have hq2R : (2 : ℝ) ≤ q := by exact_mod_cast hq2
     have hinv : (q : ℝ)⁻¹ ≤ 1 / 2 := by
-      rw [inv_le_iff_one_le_mul₀ hq_pos]; linarith
+      rw [inv_le_iff_one_le_mul₀ hq_pos]
+      cast_linarith [hq2]
     have hpow_pos : (0 : ℝ) < (1 : ℝ) / (q : ℝ) ^ (d * r) := by positivity
     nlinarith
   exact hstep.trans hdiff
@@ -621,9 +491,10 @@ theorem tessellation_rounds_bound {n q k : ℕ} (hn : 1 ≤ n) (hq : 1 ≤ q)
     linarith
   have hpow : (1 - (1 : ℝ) / (2 * (q : ℝ))) ^ k ≤ Real.exp (-((k : ℝ) / (2 * (q : ℝ)))) := by
     calc (1 - (1 : ℝ) / (2 * (q : ℝ))) ^ k
-        ≤ (Real.exp (-(1 / (2 * (q : ℝ))))) ^ k := by
-            refine pow_le_pow_left₀ hbase ?_ k
-            simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-(1 / (2 * (q : ℝ))))
+        ≤ (Real.exp (-(1 / (2 * (q : ℝ))))) ^ k :=
+            pow_le_pow_left₀ hbase
+              (by simpa [sub_eq_add_neg, add_comm] using
+                Real.add_one_le_exp (-(1 / (2 * (q : ℝ))))) _
       _ = Real.exp (-((k : ℝ) / (2 * (q : ℝ)))) := by
             rw [← Real.exp_natCast_mul]; congr 1; ring
   have hexp_lt : Real.exp (-((k : ℝ) / (2 * (q : ℝ)))) * (n : ℝ) < 1 := by
@@ -643,9 +514,9 @@ theorem tessellation_success_prob_ge {K t : ℕ} {p : ℝ} (hK : 1 ≤ K) (hp1 :
     (3 / 4 : ℝ) ≤ 1 - (K : ℝ) * (1 - p) ^ t := by
   have hK0 : (0 : ℝ) < K := by positivity
   have h1 : (1 - p) ^ t ≤ Real.exp (-((t : ℝ) * p)) := by
-    calc (1 - p) ^ t ≤ (Real.exp (-p)) ^ t := by
-            refine pow_le_pow_left₀ (by linarith) ?_ t
-            simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-p)
+    calc (1 - p) ^ t ≤ (Real.exp (-p)) ^ t :=
+            pow_le_pow_left₀ (by linarith)
+              (by simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-p)) t
       _ = Real.exp (-((t : ℝ) * p)) := by rw [← Real.exp_natCast_mul]; congr 1; ring
   have h2 : Real.exp (-((t : ℝ) * p)) ≤ 1 / (4 * (K : ℝ)) := by
     have h4K : (0 : ℝ) < 4 * (K : ℝ) := by positivity
@@ -669,43 +540,37 @@ theorem exists_sparse_shift_in_zeroLocus {n r q d : ℕ} [Fact q.Prime]
       (coordSupp s).card ≤ 20 * d * r * q ^ 3 ∧
       (1 ≤ d * r → (coordSupp s).card < 20 * d * r * q ^ 3) := by
   classical
-  let G : Fin r → MvPolynomial (Fin n) (ZMod q) := fun i => translatePoly x (F i)
+  let G : Fin r → MvPolynomial (Fin n) (ZMod q) := fun i => MvPolynomial.shift x (F i)
+  have hG_eval : ∀ (s : Fin n → ZMod q) (i : Fin r),
+      MvPolynomial.eval s (G i) = MvPolynomial.eval (x + s) (F i) := fun s i => by
+    rw [MvPolynomial.eval_shift]
+    exact congrArg (fun v => MvPolynomial.eval v (F i)) (funext fun k => add_comm (s k) (x k))
   have hG_deg : ∀ i, (G i).totalDegree ≤ d := fun i =>
-    (totalDegree_translatePoly_le x (F i)).trans (hdeg i)
+    (MvPolynomial.totalDegree_shift_le x (F i)).trans (hdeg i)
   have hG_ne : (zeroLocus G).Nonempty := by
     obtain ⟨w, hw⟩ := hne
     refine ⟨w - x, (mem_zeroLocus G (w - x)).mpr fun i => ?_⟩
-    rw [eval_translatePoly, add_sub_cancel]
-    exact (mem_zeroLocus F w).mp hw i
+    rw [hG_eval, add_sub_cancel]; exact (mem_zeroLocus F w).mp hw i
   rcases Nat.eq_zero_or_pos (d * r) with hdr0 | hdr
   · obtain ⟨s, hs⟩ := hG_ne
-    have hconst : ∀ i, MvPolynomial.eval (0 : Fin n → ZMod q) (G i) =
-        MvPolynomial.eval s (G i) := fun i => by
-      have hi0 : (G i).totalDegree = 0 := by
-        have hle := hG_deg i
-        rcases mul_eq_zero.mp hdr0 with rfl | hr0
-        · omega
-        · exact Fin.elim0 (hr0 ▸ i)
-      rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hi0]
-      simp
-    refine ⟨0, ?_, by simp, fun h => by omega⟩
-    rw [mem_zeroLocus]
-    intro i
-    have h0 := hconst i
-    rw [(mem_zeroLocus G s).mp hs i, eval_translatePoly] at h0
-    simpa using h0
-  · have hstep : ∀ k : ℕ, ∀ s : Fin n → ZMod q, s ∈ zeroLocus G → (coordSupp s).card ≤ k →
+    refine ⟨0, (mem_zeroLocus F _).mpr fun i => ?_, by simp, fun h => by omega⟩
+    have hi0 : (G i).totalDegree = 0 := by
+      rcases mul_eq_zero.mp hdr0 with rfl | hr0
+      · exact Nat.eq_zero_of_le_zero (hG_deg i)
+      · exact Fin.elim0 (hr0 ▸ i)
+    have hconst : MvPolynomial.eval (0 : Fin n → ZMod q) (G i) = MvPolynomial.eval s (G i) := by
+      rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hi0]; simp
+    rw [hG_eval, add_zero] at hconst
+    simpa [add_zero] using hconst.trans ((mem_zeroLocus G s).mp hs i)
+  · have hq_pos : 0 < q := (Fact.out : q.Prime).pos
+    have hbound_pos : 0 < 20 * d * r * q ^ 3 := by
+      have : 0 < 20 * (d * r) * q ^ 3 := by positivity
+      linarith [show 20 * (d * r) * q ^ 3 = 20 * d * r * q ^ 3 by ring]
+    have hstep : ∀ k : ℕ, ∀ s : Fin n → ZMod q, s ∈ zeroLocus G → (coordSupp s).card ≤ k →
         ∃ s' : Fin n → ZMod q, s' ∈ zeroLocus G ∧ (coordSupp s').card < 20 * d * r * q ^ 3 := by
       intro k
       induction k with
-      | zero =>
-        intro s hs hle
-        have hpos : 0 < 20 * d * r * q ^ 3 := by
-          have hq : 0 < q := (Fact.out : q.Prime).pos
-          have : 0 < 20 * (d * r) * q ^ 3 := by positivity
-          calc 0 < 20 * (d * r) * q ^ 3 := this
-            _ = 20 * d * r * q ^ 3 := by ring
-        exact ⟨s, hs, by omega⟩
+      | zero => intro s hs hle; exact ⟨s, hs, by omega⟩
       | succ k ih =>
         intro s hs hle
         by_cases hlt : (coordSupp s).card < 20 * d * r * q ^ 3
@@ -720,32 +585,22 @@ theorem exists_sparse_shift_in_zeroLocus {n r q d : ℕ} [Fact q.Prime]
             embedSub S y ∈ zeroLocus G ∧
             ((coordSupp (embedSub S y)).card : ℝ) ≤
               (1 - (1 : ℝ) / (2 * (q : ℝ))) * (S.card : ℝ)
-          have hgood_pos : (0 : ℝ) < (good.card : ℝ) := by
-            have hq0 : (0 : ℝ) < q := Nat.cast_pos.mpr (Fact.out : q.Prime).pos
-            have hdiv : (0 : ℝ) < (good.card : ℝ) / (q : ℝ) ^ S.card :=
-              lt_of_lt_of_le (by positivity) hprob
-            exact (div_pos_iff_of_pos_right (by positivity : (0 : ℝ) < (q : ℝ) ^ S.card)).mp hdiv
+          have hq0 : (0 : ℝ) < q := Nat.cast_pos.mpr hq_pos
+          have hgood_pos : (0 : ℝ) < (good.card : ℝ) :=
+            (div_pos_iff_of_pos_right (by positivity : (0 : ℝ) < (q : ℝ) ^ S.card)).mp
+              (lt_of_lt_of_le (by positivity) hprob)
           obtain ⟨y, hy⟩ := Finset.card_pos.mp (Nat.cast_pos.mp hgood_pos)
           obtain ⟨hyZ, hyCard⟩ := (mem_filter.mp hy).2
-          have hS_pos : 0 < S.card := by
-            have hq : 0 < q := (Fact.out : q.Prime).pos
-            have : 0 < 20 * (d * r) * q ^ 3 := by positivity
-            have : 20 * (d * r) * q ^ 3 = 20 * d * r * q ^ 3 := by ring
-            omega
+          have hS0 : (0 : ℝ) < S.card := Nat.cast_pos.mpr (by omega)
           have hstrict : (coordSupp (embedSub S y)).card < S.card := by
-            have hq0 : (0 : ℝ) < q := Nat.cast_pos.mpr (Fact.out : q.Prime).pos
-            have hS0 : (0 : ℝ) < S.card := Nat.cast_pos.mpr hS_pos
-            have hlt1 : (1 - (1 : ℝ) / (2 * (q : ℝ))) * (S.card : ℝ) < (S.card : ℝ) := by
-              have : (0 : ℝ) < (1 : ℝ) / (2 * (q : ℝ)) * (S.card : ℝ) := by positivity
-              linarith
+            have hpos : (0 : ℝ) < (1 : ℝ) / (2 * (q : ℝ)) * (S.card : ℝ) := by positivity
+            have hlt1 : (1 - (1 : ℝ) / (2 * (q : ℝ))) * (S.card : ℝ) < (S.card : ℝ) := by linarith
             exact_mod_cast hyCard.trans_lt hlt1
           exact ih (embedSub S y) hyZ (by omega)
     obtain ⟨s₀, hs₀⟩ := hG_ne
     obtain ⟨s, hs, hlt⟩ := hstep n s₀ hs₀ (card_coordSupp_le s₀)
-    refine ⟨s, ?_, hlt.le, fun _ => hlt⟩
-    rw [mem_zeroLocus]
-    intro i
-    simpa [G] using (mem_zeroLocus G s).mp hs i
+    refine ⟨s, (mem_zeroLocus F _).mpr fun i => ?_, hlt.le, fun _ => hlt⟩
+    simpa [hG_eval] using (mem_zeroLocus G s).mp hs i
 
 /-! ### Explicit quadratic maps and sparse-shift recovery (`lem:shifting`) -/
 
@@ -811,27 +666,19 @@ theorem shiftRecover_eq_sum_supp [CommRing R] [DecidableEq R] (Q : QuadMap R n)
   have h1 : dotProduct x ((Q.quad i).mulVec s) =
       ∑ j ∈ coordSupp s, (∑ k : Fin n, x k * Q.quad i k j) * s j := by
     simp only [dotProduct, Matrix.mulVec, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    rw [← Finset.sum_subset (Finset.subset_univ (coordSupp s))]
+    rw [Finset.sum_comm, ← Finset.sum_subset (Finset.subset_univ (coordSupp s))]
     · refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => by ring
-    · intro j _ hj
-      have hs0 : s j = 0 := by simpa [coordSupp] using hj
-      simp [hs0]
+      rw [Finset.sum_mul]; refine Finset.sum_congr rfl fun k _ => by ring
+    · intro j _ hj; simp [show s j = 0 by simpa [coordSupp] using hj]
   have h2 : dotProduct s ((Q.quad i).mulVec (x + s)) =
       ∑ j ∈ coordSupp s, s j * (∑ k : Fin n, Q.quad i j k * (x k + s k)) := by
     simp only [dotProduct, Matrix.mulVec, Pi.add_apply]
     rw [← Finset.sum_subset (Finset.subset_univ (coordSupp s))]
-    intro j _ hj
-    have hs0 : s j = 0 := by simpa [coordSupp] using hj
-    simp [hs0]
+    intro j _ hj; simp [show s j = 0 by simpa [coordSupp] using hj]
   have h3 : dotProduct (Q.lin i) s = ∑ j ∈ coordSupp s, Q.lin i j * s j := by
     simp only [dotProduct]
     rw [← Finset.sum_subset (Finset.subset_univ (coordSupp s))]
-    intro j _ hj
-    have hs0 : s j = 0 := by simpa [coordSupp] using hj
-    simp [hs0]
+    intro j _ hj; simp [show s j = 0 by simpa [coordSupp] using hj]
   rw [shiftRecover_apply, h1, h2, h3]
 
 /-- Over `ZMod 2`, every coordinate function `x ↦ Q.eval x i` of a `QuadMap` has Boolean algebraic
@@ -839,73 +686,28 @@ degree at most `2` (connecting `QuadMap (ZMod 2) n` directly to Layer A's
 `quad_seven_point_recovery`). -/
 theorem boolAlgDeg_eval_le_two (Q : QuadMap (ZMod 2) n) (i : Fin n) :
     boolAlgDeg (fun x => Q.eval x i) ≤ 2 := by
-  have hsum_le : ∀ (s : Finset (Fin n)) (g : Fin n → (Fin n → ZMod 2) → ZMod 2),
-      (∀ j ∈ s, boolAlgDeg (g j) ≤ 2) → boolAlgDeg (fun x => ∑ j ∈ s, g j x) ≤ 2 := by
-    intro s g hg
-    classical
-    induction s using Finset.induction_on with
-    | empty =>
-      simpa using (boolAlgDeg_const (n := n) (0 : ZMod 2)).le.trans (Nat.zero_le 2)
-    | @insert a s ha ih =>
-      have heq : (fun x => ∑ j ∈ insert a s, g j x) = g a + fun x => ∑ j ∈ s, g j x := by
-        ext x
-        simp [Finset.sum_insert ha]
-      rw [heq]
-      exact (boolAlgDeg_add_le _ _).trans
-        (max_le (hg a (mem_insert_self a s)) (ih fun j hj => hg j (mem_insert_of_mem hj)))
   have hquad : boolAlgDeg (fun x : Fin n → ZMod 2 => dotProduct x ((Q.quad i).mulVec x)) ≤ 2 := by
     have heq : (fun x : Fin n → ZMod 2 => dotProduct x ((Q.quad i).mulVec x)) =
-        fun x => ∑ j : Fin n, ∑ k : Fin n, Q.quad i j k * (x j * x k) := by
-      ext x
+        fun x => ∑ j : Fin n, ∑ k : Fin n, Q.quad i j k * (x j * x k) := funext fun x => by
       simp only [dotProduct, Matrix.mulVec, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun k _ => by ring
+      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
     rw [heq]
-    refine hsum_le univ (fun j x => ∑ k : Fin n, Q.quad i j k * (x j * x k)) fun j _ => ?_
-    refine hsum_le univ (fun k x => Q.quad i j k * (x j * x k)) fun k _ => ?_
-    rcases ZMod.eq_zero_or_one (Q.quad i j k) with h0 | h1
-    · have h0' : (fun x : Fin n → ZMod 2 => Q.quad i j k * (x j * x k)) = fun _ => 0 := by
-        ext x
-        simp [h0]
-      rw [h0', boolAlgDeg_const]
-      exact Nat.zero_le 2
-    · have h1' : (fun x : Fin n → ZMod 2 => Q.quad i j k * (x j * x k)) =
-          fun x => x j * x k := by
-        ext x
-        simp [h1]
-      rw [h1']
-      exact (boolAlgDeg_mul_le (fun x => x j) (fun x => x k)).trans (by
-        have hj := boolAlgDeg_coord_le_one j
-        have hk := boolAlgDeg_coord_le_one k
-        omega)
+    refine boolAlgDeg_sum_le univ _ fun j _ => boolAlgDeg_sum_le univ _ fun k _ => ?_
+    refine (boolAlgDeg_const_mul_le (Q.quad i j k) (fun x => x j * x k)).trans
+      ((boolAlgDeg_mul_le (fun x => x j) (fun x => x k)).trans ?_)
+    exact Nat.add_le_add (boolAlgDeg_coord_le_one j) (boolAlgDeg_coord_le_one k)
   have hlin : boolAlgDeg (fun x : Fin n → ZMod 2 => dotProduct (Q.lin i) x) ≤ 2 := by
     have heq : (fun x : Fin n → ZMod 2 => dotProduct (Q.lin i) x) =
-        fun x => ∑ j : Fin n, Q.lin i j * x j := by
-      ext x
-      simp [dotProduct]
+        fun x => dotProduct x (Q.lin i) := funext fun x => dotProduct_comm _ _
     rw [heq]
-    refine hsum_le univ (fun j x => Q.lin i j * x j) fun j _ => ?_
-    rcases ZMod.eq_zero_or_one (Q.lin i j) with h0 | h1
-    · have h0' : (fun x : Fin n → ZMod 2 => Q.lin i j * x j) = fun _ => 0 := by
-        ext x
-        simp [h0]
-      rw [h0', boolAlgDeg_const]
-      exact Nat.zero_le 2
-    · have h1' : (fun x : Fin n → ZMod 2 => Q.lin i j * x j) = fun x => x j := by
-        ext x
-        simp [h1]
-      rw [h1']
-      exact (boolAlgDeg_coord_le_one j).trans (by decide)
-  have hconst : boolAlgDeg (fun _ : Fin n → ZMod 2 => Q.const i) ≤ 2 := by
-    rw [boolAlgDeg_const]
-    exact Nat.zero_le 2
+    exact (boolAlgDeg_dotProduct_le_one (Q.lin i)).trans (by decide)
   have heval : (fun x => Q.eval x i) =
       ((fun x => dotProduct x ((Q.quad i).mulVec x)) + fun x => dotProduct (Q.lin i) x) +
-        fun _ => Q.const i := by
-    ext x
-    rfl
+        fun _ => Q.const i := funext fun _ => rfl
   rw [heval]
   exact (boolAlgDeg_add_le _ _).trans
-    (max_le ((boolAlgDeg_add_le _ _).trans (max_le hquad hlin)) hconst)
+    (max_le ((boolAlgDeg_add_le _ _).trans (max_le hquad hlin))
+      (by rw [boolAlgDeg_const]; exact Nat.zero_le 2))
 
 /-- **Simultaneous 7-point local self-correction for explicit quadratic maps over `𝔽₂ⁿ`**:
 for every `Q : QuadMap (ZMod 2) n` and every `w, x₁, x₂, x₃ ∈ 𝔽₂ⁿ`,
@@ -920,5 +722,31 @@ theorem seven_point_recovery (Q : QuadMap (ZMod 2) n) (w x₁ x₂ x₃ : Fin n 
     (Q.boolAlgDeg_eval_le_two i) w x₁ x₂ x₃
 
 end QuadMap
+
+/-! ### Concrete finite-dimensional witness -/
+
+private def sampleQuadMap : QuadMap (ZMod 2) 3 where
+  quad
+    | 0 => !![0, 1, 0; 0, 0, 0; 0, 0, 0]
+    | 1 => !![0, 0, 0; 0, 0, 1; 0, 0, 0]
+    | 2 => !![0, 0, 1; 0, 0, 0; 0, 0, 0]
+  lin
+    | 0 => ![0, 0, 1]
+    | 1 => ![0, 0, 0]
+    | 2 => ![1, 0, 0]
+  const := ![0, 1, 0]
+
+private example :
+    sampleQuadMap.eval ![1, 1, 1] = ![0, 0, 0] ∧
+    sampleQuadMap.eval ![1, 0, 1] = ![1, 1, 0] ∧
+    (∀ x s : Fin 3 → ZMod 2,
+      sampleQuadMap.shiftRecover x (sampleQuadMap.eval (x + s)) s = sampleQuadMap.eval x) ∧
+    (∀ w x₁ x₂ x₃ : Fin 3 → ZMod 2,
+      sampleQuadMap.eval w =
+        sampleQuadMap.eval (w + x₁) + sampleQuadMap.eval (w + x₂) + sampleQuadMap.eval (w + x₃) +
+        sampleQuadMap.eval (w + x₁ + x₂) + sampleQuadMap.eval (w + x₁ + x₃) +
+        sampleQuadMap.eval (w + x₂ + x₃) + sampleQuadMap.eval (w + x₁ + x₂ + x₃)) :=
+  ⟨by decide, by decide, fun x s => sampleQuadMap.shiftRecover_eq x s,
+    fun w x₁ x₂ x₃ => sampleQuadMap.seven_point_recovery w x₁ x₂ x₃⟩
 
 end Cslib.Complexity.Quantum.WorstToAverage

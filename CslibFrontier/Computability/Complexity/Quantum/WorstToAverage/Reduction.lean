@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.ImplicitQGL
 public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.QuadraticVerification
 public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.Tessellation
+public import CslibFrontier.Computability.DecisionTree.QueryTree
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Bogolyubov
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.MvPolynomial.Basic
@@ -20,69 +20,81 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Choose.Basic
 
+import CslibFrontier.Foundations.Data.BitString.ZModSpace
+import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
+import CslibFrontier.Probability.Freivalds
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Quantum Worst-Case to Average-Case Reductions and Classical Separation (TR26-360)
+# Algebraic, Combinatorial, and Query-Complexity Reduction Components (TR26-360 §§4, 7 & App. A)
 
 This module is **Part 2 (Layer B) of Issue #18399**, combining Layer A
-(`CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov`) with Layer B
-(`Tessellation`, `QuadraticVerification`, `ImplicitQGL`) to formalize the quantum worst-case to
-average-case reduction components and classical companions of Castro-Silva, Golovnev, Gur, and
-Wolf (*A Quadratic Bogolyubov Theorem and Quantum Worst-Case to Average-Case Reductions*, ECCC
-TR26-360 / arXiv:2612.09000):
+(`CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov`) with `Tessellation`,
+`QuadraticVerification`, `Cslib.QueryTree`, `MvPolynomial.shift`, and `Cslib.Probability.Freivalds`
+to formalize the algebraic, combinatorial, and query-complexity reduction components and classical
+companions of Castro-Silva, Golovnev, Gur, and Wolf (*A Quadratic Bogolyubov Theorem and Quantum
+Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000):
 
 > **Scope & quantitative-bound disclosure (`#18399` remains open):**
-> * The unconditional `𝔽₂ⁿ` sampler (`algorithmic_quad_bogolyubov_sampler_f2_exp`) and reduction
->   (`quantum_wc_to_ac_reduction_f2_exp`) are restricted to `p = 2` and consume Layer A's
->   `robust_quadratic_bogolyubov_f2_exp` (via Ruzsa's torsion Freiman bound), so the variety
->   complexity `quadBogolyubovExpComplexity (α / 2)` is **exponential** (`2 ^ (Ω(α ^ (-4480)))`),
->   not `poly(1 / α)`.
-> * The conditional §4/§7 polynomial-codimension sampler
->   (`algorithmic_quad_bogolyubov_sampler_of_relative_u3_inverse`) and reduction
->   (`quantum_wc_to_ac_reduction_of_relative_u3_inverse`) achieve `poly(1 / α)` codimension
->   assuming Layer A's centered-indicator `RelativeU3InverseHypothesis C₀ k₀`. Upgrading the
->   unconditional complexity to `poly(1 / α)` (via Tulsiani–Wolf or proving
->   `RelativeU3InverseHypothesis`) and generalizing to odd primes `p` remain tracked in `#18399`.
+> * The theorems below formalize the **existential, algebraic, combinatorial, and query-complexity
+>   components** of TR26-360 §§4.3, 6–7, and Appendix A — not the full end-to-end quantum circuit /
+>   runtime reduction of Theorem 7.1 (or the algorithmic sampler of Theorem 4.9), which remain open
+>   in `#18399`.
+> * The unconditional `𝔽₂ⁿ` sparse-shift 7-point recovery results
+>   (`exists_quad_bogolyubov_seven_point_f2_exp`, `exists_verified_sparse_shift_recovery_f2_exp`)
+>   are restricted to `p = 2` and consume Layer A's `robust_quadratic_bogolyubov_f2_exp` (via
+>   Ruzsa's torsion Freiman bound), so the variety complexity `quadBogolyubovExpComplexity (α / 2)`
+>   is **exponential** (`2 ^ (Ω(α ^ (-4480)))`), not `poly(1 / α)`.
+> * The conditional §4/§7 polynomial-codimension versions
+>   (`exists_quad_bogolyubov_seven_point_of_relative_u3_inverse`,
+>   `exists_verified_sparse_shift_recovery_of_relative_u3_inverse`) achieve `poly(1 / α)`
+>   codimension assuming Layer A's centered-indicator `RelativeU3InverseHypothesis C₀ k₀`.
+>   Upgrading the unconditional complexity to `poly(1 / α)`, formalizing the full quantum
+>   algorithm of Theorem 7.1, and generalizing to odd primes `p` remain tracked in `#18399`.
 
 1. **Good-set threshold density and quality (`verifiedGoodSet`,
-   `verified_goodSet_density_and_quality`, §7.2):**
-   if `p(z) ≤ a(z) ≤ p(z) + α / 8`, `𝔼_z a(z) ≥ α`, and `r_z ∈ [α / 4, α / 2]`, then
-   `A_r = {z | r_z ≤ a(z)}` has density `|A_r| / 2^n ≥ α / 2` and every `z ∈ A_r` satisfies
-   `p(z) ≥ α / 8`.
-2. **Algorithmic Quadratic Bogolyubov 7-point samplers
-   (`algorithmic_quad_bogolyubov_sampler_f2_exp`,
-   `algorithmic_quad_bogolyubov_sampler_of_relative_u3_inverse`, §4.3 / Theorem 4.8):**
-   both the unconditional exponential-complexity `𝔽₂ⁿ` instantiation and the conditional
-   polynomial-codimension §4 instantiation produce a nonempty quadratic variety `W` where every
-   `w ∈ W` has positive punctured-3-cube density in `A⁷` and simultaneously recovers
-   `Q(w) = ∑_{j=1}^7 Q(a_j)` for every `Q : QuadMap (ZMod 2) n`.
-3. **Quantum Worst-Case to Average-Case Reductions (`wc_to_ac_amplification_err_le`,
-   `quantum_wc_to_ac_reduction_f2_exp`, `quantum_wc_to_ac_reduction_of_relative_u3_inverse`,
-   §7.2 / Theorem 7.1, Algorithm 4):**
-   combining verified good-set density/quality, Layer A Quadratic Bogolyubov, 7-point local
-   correction, `QuadMap.shiftRecover`, amplification error `(1 - κ/2)^R + R · (δ/(2R)) ≤ δ`, and
-   one-sided sub-cubic `Q_verify` completeness/soundness (`QuadraticVerification`).
-4. **Classical non-uniform WC→AC for degree-`d` maps (Appendix A.1):**
-   `from_tv_advice_to_nonuniform` (Lemma A.2 / `lem:fromTVtoNU`),
-   `freivalds_poly_verification` (Lemma A.3 / `lem:verification`),
-   `tv_advice_amplification` (Lemma A.4 / `lem:TV`),
-   `poly_degree_inclusion_exclusion` (Eq. `eq:incl-excl`), and
-   `classical_nonuniform_wc_to_ac` (Theorem A.1 / `thm:nonuniform`).
+   `verified_goodSet_density_and_quality`, `verified_goodSet_thresholdGrid`, §7.2):**
+   if `p(z) ≤ a(z) ≤ p(z) + α / 8`, `a(z) ≤ 1`, `𝔼_z p(z) ≥ α`, and `r_z ∈ [α / 4, α / 2]` (for
+   instance `r_z = thresholdGrid (α / 4) M (idx z)`), then `A_r = {z | r_z ≤ a(z)}` has density
+   `|A_r| / 2^n ≥ α / 2` and every `z ∈ A_r` satisfies `p(z) ≥ α / 8`.
+2. **Sparse shifts inside quadratic varieties (`exists_sparse_shift_in_quadraticVariety`,
+   connecting `Tessellation.exists_sparse_shift_in_zeroLocus` to Layer A's `QuadraticVariety`):**
+   representing any nonempty `W : QuadraticVariety n` as the common zero locus of `W.complexity`
+   degree-`≤ 2` polynomials over `ZMod 2` (via `Cslib.BitString.orthogonal` and `anf_expansion`),
+   every input `x ∈ 𝔽₂ⁿ` admits a sparse shift `s` with `x + s ∈ W.carrier` and
+   `|(coordSupp s)| ≤ 320 * W.complexity`.
+3. **Existential 7-point Bogolyubov recovery and verified sparse-shift recovery
+   (`exists_quad_bogolyubov_seven_point_f2_exp`,
+   `exists_quad_bogolyubov_seven_point_of_relative_u3_inverse`,
+   `exists_verified_sparse_shift_recovery_f2_exp`,
+   `exists_verified_sparse_shift_recovery_of_relative_u3_inverse`, §§4.3, 6, 7.2):**
+   genuinely wires `verified_goodSet_density_and_quality`, Layer A robust quadratic Bogolyubov,
+   `exists_sparse_shift_in_quadraticVariety`, quantitative punctured-3-cube density,
+   `QuadMap.seven_point_recovery`, and `QuadMap.shiftRecover_eq`.
+4. **Classical non-uniform WC→AC components for degree-`d` maps (Appendix A.1):**
+   `from_tv_advice_to_nonuniform` (Lemma A.3 / `lem:fromTVtoNU`),
+   `freivalds_poly_verification` (Lemma A.4 / `lem:verification`, via
+   `Cslib.Probability.Freivalds`),
+   `tv_advice_amplification` (Lemma A.5 / `lem:TV`),
+   `poly_degree_inclusion_exclusion` (Eq. `eq:incl-excl`, via `MvPolynomial.shift`), and
+   `poly_inclusion_exclusion_self_correct` (randomized inclusion-exclusion self-correction step of
+   Theorem A.1 / `thm:nonuniform`).
 5. **Unconditional `Ω(n^{d+1})` impossibility of uniform classical RSRs (Appendix A.2):**
-   `singleMonomialEval`, `zero_oracle_valid_for_singleMonomial`, `AdaptiveQueryTree`,
-   `card_singleMonomial_tree_wins_le`, and `no_uniform_classical_rsr_degree_d` (Theorem A.5).
+   `singleMonomialEval`, `zero_oracle_valid_for_singleMonomial`, `singleMonomialOracle`,
+   `card_singleMonomial_tree_wins_le`, and `no_uniform_classical_rsr_degree_d` (Theorem A.7,
+   directly over `Cslib.QueryTree`).
 
 ## References
 
 * D. Castro-Silva, A. Golovnev, T. Gur, and J. Wolf, *A Quadratic Bogolyubov Theorem and Quantum
-  Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000 (Dec 2026), §4.3, §7.2,
-  and Appendix A.
+  Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000 (Dec 2026), §4.3, §6,
+  §7.2, and Appendix A.
 -/
 
 set_option autoImplicit false
@@ -92,14 +104,14 @@ public section
 
 namespace Cslib.Complexity.Quantum.WorstToAverage
 
-open Finset Module
+open Finset Module Cslib
 open Cslib.BooleanAnalysis.DicksonBent Cslib.BooleanAnalysis.QuadraticBogolyubov
 open scoped BigOperators
 
-/-! ### Part 1: Good-Set Density, Algorithmic Bogolyubov Sampler, and Theorem 7.1 (`thm:WCAC`) -/
+/-! ### Part 1: Verified Good-Set Density, Sparse Shifts in Varieties, and 7-Point Recovery -/
 
 /-- Good-set `A_r = {z ∈ 𝔽₂ⁿ | r z ≤ a z}` selected by threshold profile `r` (TR26-360 §7.2). -/
-noncomputable def verifiedGoodSet {n : ℕ} (a r : (Fin n → ZMod 2) → ℝ) :
+@[expose] noncomputable def verifiedGoodSet {n : ℕ} (a r : (Fin n → ZMod 2) → ℝ) :
     Finset (Fin n → ZMod 2) :=
   open Classical in univ.filter fun z => r z ≤ a z
 
@@ -113,13 +125,13 @@ theorem mem_verifiedGoodSet {n : ℕ} (a r : (Fin n → ZMod 2) → ℝ) (z : Fi
 if `p(z) ≤ a(z) ≤ p(z) + α / 8`, `a(z) ≤ 1`, `𝔼_z p(z) ≥ α`, and `r(z) ∈ [α / 4, α / 2]` for
 every `z ∈ 𝔽₂ⁿ`, then `|A_r| / 2^n ≥ α / 2` and every `z ∈ A_r` satisfies `p(z) ≥ α / 8`. -/
 theorem verified_goodSet_density_and_quality {n : ℕ} (p a r : (Fin n → ZMod 2) → ℝ)
-    {α : ℝ} (hα0 : 0 < α)
-    (ha_lo : ∀ z, p z ≤ a z) (ha_hi : ∀ z, a z ≤ p z + α / 8)
+    {α : ℝ} (ha_lo : ∀ z, p z ≤ a z) (ha_hi : ∀ z, a z ≤ p z + α / 8)
     (ha_le1 : ∀ z, a z ≤ 1) (hp_avg : α ≤ 𝔼 z : Fin n → ZMod 2, p z)
     (hr_lo : ∀ z, α / 4 ≤ r z) (hr_hi : ∀ z, r z ≤ α / 2) :
     α / 2 ≤ ((verifiedGoodSet a r).card : ℝ) / (2 : ℝ) ^ n ∧
     ∀ z ∈ verifiedGoodSet a r, α / 8 ≤ p z := by
   classical
+  have hα0 : 0 ≤ α := by linarith [hr_lo 0, hr_hi 0]
   have ha_avg : α ≤ 𝔼 z : Fin n → ZMod 2, a z :=
     hp_avg.trans (Finset.expect_le_expect fun z _ => ha_lo z)
   have hqual : ∀ z ∈ verifiedGoodSet a r, α / 8 ≤ p z := fun z hz => by
@@ -142,6 +154,102 @@ theorem verified_goodSet_density_and_quality {n : ℕ} (p a r : (Fin n → ZMod 
     simp only [Finset.filter_mem_eq_inter, Finset.univ_inter]
   exact ⟨by linarith, hqual⟩
 
+/-- Specialization of `verified_goodSet_density_and_quality` to grid thresholds
+`thresholdGrid (α / 4) M (r z) ∈ [α / 4, α / 2]` from `QuadraticVerification`. -/
+theorem verified_goodSet_thresholdGrid {n M : ℕ} (hM : 0 < M)
+    (p a : (Fin n → ZMod 2) → ℝ) (r : (Fin n → ZMod 2) → Fin M)
+    {α : ℝ} (hα0 : 0 ≤ α) (ha_lo : ∀ z, p z ≤ a z) (ha_hi : ∀ z, a z ≤ p z + α / 8)
+    (ha_le1 : ∀ z, a z ≤ 1) (hp_avg : α ≤ 𝔼 z : Fin n → ZMod 2, p z) :
+    let thresh := fun z => thresholdGrid (α / 4) M (r z)
+    α / 2 ≤ ((verifiedGoodSet a thresh).card : ℝ) / (2 : ℝ) ^ n ∧
+    ∀ z ∈ verifiedGoodSet a thresh, α / 8 ≤ p z :=
+  verified_goodSet_density_and_quality p a (fun z => thresholdGrid (α / 4) M (r z))
+    ha_lo ha_hi ha_le1 hp_avg
+    (fun z => (thresholdGrid_mem_Icc (τ := α / 4) (by positivity) hM (r z)).1)
+    (fun z => by
+      have h := (thresholdGrid_mem_Icc (τ := α / 4) (by positivity) hM (r z)).2
+      linarith)
+
+/-- **Sparse shift into any nonempty `QuadraticVariety` over `𝔽₂ⁿ`** (connecting
+`Tessellation.exists_sparse_shift_in_zeroLocus` / Theorem 6.3 directly to Layer A's
+`QuadraticVariety`): representing `W.carrier` as the common zero locus of `W.complexity`
+degree-`≤ 2` polynomials via `Cslib.BitString.orthogonal` and `anf_expansion`, every input
+`x : Fin n → ZMod 2` admits a shift `s` with `x + s ∈ W.carrier` and
+`|(coordSupp s)| ≤ 320 * W.complexity`. -/
+theorem exists_sparse_shift_in_quadraticVariety {n : ℕ} (W : QuadraticVariety n)
+    (hne : W.carrier.Nonempty) (x : Fin n → ZMod 2) :
+    ∃ s : Fin n → ZMod 2, x + s ∈ W.carrier ∧ (coordSupp s).card ≤ 320 * W.complexity := by
+  classical
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  let Vorth := Cslib.BitString.orthogonal W.dir
+  have hdim : Module.finrank (ZMod 2) Vorth = W.linCodim := by
+    have h1 := Cslib.BitString.finrank_orthogonal_add_finrank W.dir
+    have h2 := W.linCodim_add_finrank
+    rw [Fintype.card_fin] at h1
+    dsimp only [Vorth]; omega
+  let b : Basis (Fin W.linCodim) (ZMod 2) Vorth :=
+    (Module.finBasis (ZMod 2) Vorth).reindex (finCongr hdim)
+  let linPoly (k : Fin W.linCodim) : MvPolynomial (Fin n) (ZMod 2) :=
+    (∑ i : Fin n, MvPolynomial.C ((b k).val i) * MvPolynomial.X i) +
+      MvPolynomial.C (dotProduct W.origin (b k).val)
+  let quadPoly (j : Fin W.quadCount) : MvPolynomial (Fin n) (ZMod 2) :=
+    (∑ S ∈ univ.filter (fun S : Finset (Fin n) => S.card ≤ 2),
+      MvPolynomial.C (boolAnfCoeff (W.quads j) S) * ∏ i ∈ S, MvPolynomial.X i) +
+      MvPolynomial.C (W.rhs j)
+  let F : Fin (W.linCodim + W.quadCount) → MvPolynomial (Fin n) (ZMod 2) :=
+    fun m => Sum.elim linPoly quadPoly (finSumFinEquiv.symm m)
+  have hlin_eval (y : Fin n → ZMod 2) (k : Fin W.linCodim) :
+      MvPolynomial.eval y (linPoly k) = dotProduct (y + W.origin) (b k).val := by
+    rw [add_dotProduct]
+    simp only [linPoly, map_add, map_sum, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X,
+      dotProduct]
+    congr 1; exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
+  have hquad_eval (y : Fin n → ZMod 2) (j : Fin W.quadCount) :
+      MvPolynomial.eval y (quadPoly j) = W.quads j y + W.rhs j := by
+    simp only [quadPoly, map_add, map_sum, map_mul, map_prod, MvPolynomial.eval_C,
+      MvPolynomial.eval_X]
+    congr 1
+    rw [anf_expansion (W.quads j) y]
+    refine Finset.sum_subset (Finset.subset_univ _) fun S _ hS => ?_
+    have hgt : 2 < S.card := by simpa using hS
+    rw [(boolAlgDeg_le_iff (W.quads j) 2).mp (W.quads_deg j) S hgt, zero_mul]
+  have hmem_iff (y : Fin n → ZMod 2) : y ∈ zeroLocus F ↔ y ∈ W.carrier := by
+    rw [mem_zeroLocus, QuadraticVariety.mem_carrier]
+    have hsplit : (∀ m : Fin (W.linCodim + W.quadCount), MvPolynomial.eval y (F m) = 0) ↔
+        (∀ k : Fin W.linCodim, MvPolynomial.eval y (linPoly k) = 0) ∧
+        (∀ j : Fin W.quadCount, MvPolynomial.eval y (quadPoly j) = 0) :=
+      ⟨fun h => ⟨fun k => by simpa [F] using h (finSumFinEquiv (Sum.inl k)),
+          fun j => by simpa [F] using h (finSumFinEquiv (Sum.inr j))⟩,
+        fun ⟨hl, hq⟩ m => by
+          rcases h : finSumFinEquiv.symm m with k | j <;> simp [F, h, hl, hq]⟩
+    rw [hsplit]
+    refine and_congr ?_ (forall_congr' fun j => by rw [hquad_eval, CharTwo.add_eq_zero])
+    simp_rw [hlin_eval]
+    refine ⟨fun h => ?_, fun hy k => Cslib.BitString.mem_orthogonal.mp (b k).property _ hy⟩
+    rw [← Cslib.BitString.orthogonal_orthogonal W.dir, Cslib.BitString.mem_orthogonal]
+    intro v hv
+    have hv_eq : v = ∑ k : Fin W.linCodim, b.repr ⟨v, hv⟩ k • (b k).val := by
+      simpa only [Submodule.coe_sum, Submodule.coe_smul_of_tower] using
+        congrArg Subtype.val (b.sum_repr ⟨v, hv⟩).symm
+    rw [hv_eq, sum_dotProduct]
+    exact Finset.sum_eq_zero fun k _ => by rw [smul_dotProduct, dotProduct_comm, h k, smul_zero]
+  have hdeg : ∀ m : Fin (W.linCodim + W.quadCount), (F m).totalDegree ≤ 2 := fun m => by
+    rcases h : finSumFinEquiv.symm m with k | j
+    · simp only [F, h, Sum.elim_inl, linPoly]; total_degree
+    · simp only [F, h, Sum.elim_inr, quadPoly]
+      have hterm : ∀ S ∈ univ.filter (fun S : Finset (Fin n) => S.card ≤ 2),
+          (MvPolynomial.C (boolAnfCoeff (W.quads j) S) * ∏ i ∈ S, MvPolynomial.X i).totalDegree ≤
+            2 := fun S hS => by
+        have hSc : S.card ≤ 2 := (mem_filter.mp hS).2
+        total_degree
+      total_degree
+  obtain ⟨w₀, hw₀⟩ := hne
+  obtain ⟨s, hs, hcard, _⟩ :=
+    exists_sparse_shift_in_zeroLocus F hdeg ⟨w₀, (hmem_iff w₀).mpr hw₀⟩ x
+  refine ⟨s, (hmem_iff (x + s)).mp hs, ?_⟩
+  rw [QuadraticVariety.complexity_eq]
+  omega
+
 /-- Helper: seven lower bounds `c ≤ p_i` (`0 ≤ c`) multiply to `c ^ 7 ≤ p₁ ⋯ p₇`. -/
 private theorem pow_seven_le_mul_seven {c p₁ p₂ p₃ p₄ p₅ p₆ p₇ : ℝ} (hc : 0 ≤ c)
     (h1 : c ≤ p₁) (h2 : c ≤ p₂) (h3 : c ≤ p₃) (h4 : c ≤ p₄) (h5 : c ≤ p₅) (h6 : c ≤ p₆)
@@ -154,15 +262,16 @@ private theorem pow_seven_le_mul_seven {c p₁ p₂ p₃ p₄ p₅ p₆ p₇ : �
       hm (by positivity) hc (hm (by positivity) hc (hm (by positivity) hc
         (hm (by positivity) hc (hm (by positivity) hc (hm hc hc h1 h2) h3) h4) h5) h6) h7
 
-/-- **Unconditional Exponential-Complexity `𝔽₂ⁿ` 7-Point Cube Sampler** (weakening of TR26-360
-Theorem 4.8 / `thm:QBogoAlgo`): restricted to `p = 2` (`𝔽₂ⁿ`) and consuming Layer A's
-`robust_quadratic_bogolyubov_f2_exp`, the complexity bound `quadBogolyubovExpComplexity α` is
-exponential (`2 ^ (Ω(α ^ (-4480)))`) rather than `poly(1 / α)` (tracked in `#18399`). For every
-dense `A ⊆ 𝔽₂ⁿ` (`|A| / 2^n ≥ α > 0`), produces a nonempty quadratic variety `W` of complexity
-`≤ quadBogolyubovExpComplexity α` and size `≥ 2 ^ (n - D(α) - 1)` where every `w ∈ W` has local
-punctured-cube density `≥ α⁷ / 256` on `W.dir³` and admits a 7-point cube in `A⁷` simultaneously
-recovering `Q.eval w = ∑_{ω ≠ 0} Q.eval (w + ω · x)` for every `Q : QuadMap (ZMod 2) n`. -/
-theorem algorithmic_quad_bogolyubov_sampler_f2_exp {n : ℕ} (A : Finset (Fin n → ZMod 2))
+/-- **Existential Exponential-Complexity `𝔽₂ⁿ` 7-Point Recovery Corollary** (existential
+combinatorial corollary of Layer A `robust_quadratic_bogolyubov_f2_exp`, weakening TR26-360
+Theorem 4.2 / Theorem 4.9 to `p = 2` with exponential complexity
+`quadBogolyubovExpComplexity α = 2 ^ (Ω(α ^ (-4480)))`; algorithmic sampling and `poly(1 / α)`
+complexity remain open in `#18399`). For every dense `A ⊆ 𝔽₂ⁿ` (`|A| / 2^n ≥ α > 0`), there exists
+a nonempty quadratic variety `W` of complexity `≤ quadBogolyubovExpComplexity α` and size
+`≥ 2 ^ (n - D(α) - 1)` where every `w ∈ W` has local punctured-cube density `≥ α⁷ / 256` on
+`W.dir³` and admits a 7-point cube in `A⁷` simultaneously recovering
+`Q.eval w = ∑_{ω ≠ 0} Q.eval (w + ω · x)` for every `Q : QuadMap (ZMod 2) n`. -/
+theorem exists_quad_bogolyubov_seven_point_f2_exp {n : ℕ} (A : Finset (Fin n → ZMod 2))
     {α : ℝ} (hα0 : 0 < α) (hdens : α ≤ (A.card : ℝ) / (2 : ℝ) ^ n) :
     ∃ W : QuadraticVariety n,
       W.carrier.Nonempty ∧
@@ -203,21 +312,21 @@ theorem algorithmic_quad_bogolyubov_sampler_f2_exp {n : ℕ} (A : Finset (Fin n 
     exact lt_irrefl 0 hpos
   obtain ⟨x, _, hxne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
   have hmem : ∀ z : Fin n → ZMod 2, indicatorC A z ≠ 0 → z ∈ A := fun z hz => by
-    by_contra hnot
-    exact hz (by simp [indicatorC, hnot])
+    by_contra hnot; exact hz (by simp [indicatorC, hnot])
   simp only [mul_ne_zero_iff] at hxne
   obtain ⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h12⟩, h13⟩, h23⟩, h123⟩ := hxne
   exact ⟨(x 0).val, (x 1).val, (x 2).val, hmem _ h0, hmem _ h1, hmem _ h2,
     hmem _ h12, hmem _ h13, hmem _ h23, hmem _ h123,
     fun Q => Q.seven_point_recovery w (x 0).val (x 1).val (x 2).val⟩
 
-/-- **Conditional §4 Polynomial-Codimension 7-Point Cube Sampler** (conditional reduction for
-TR26-360 Theorem 4.8 / `thm:QBogoAlgo` over `𝔽₂ⁿ`): assuming `RelativeU3InverseHypothesis C₀ k₀`
-(whose unconditional proof is tracked in `#18399`), produces a nonempty quadratic variety `W` of
+/-- **Conditional §4 Polynomial-Codimension Existential 7-Point Recovery Corollary** (conditional
+combinatorial corollary of Layer A `robust_quadratic_bogolyubov_of_relative_u3_inverse`;
+algorithmic sampling and the unconditional proof of `RelativeU3InverseHypothesis` remain tracked in
+`#18399`). Assuming `RelativeU3InverseHypothesis C₀ k₀`, yields a nonempty quadratic variety `W` of
 polynomial codimension `W.quadCount ≤ T`, `W.linCodim ≤ C * T * (T + K)` where every `w ∈ W` has
 punctured-cube density `≥ (α⁷ / 4) · 2 ^ (-3 d₁ - 6 d₂)` in `(A ∩ W)⁷` and admits a 7-point cube
 in `(A ∩ W)⁷` recovering `Q.eval w` for every `Q : QuadMap (ZMod 2) n`. -/
-theorem algorithmic_quad_bogolyubov_sampler_of_relative_u3_inverse {C₀ k₀ n : ℕ}
+theorem exists_quad_bogolyubov_seven_point_of_relative_u3_inverse {C₀ k₀ n : ℕ}
     (hInv : RelativeU3InverseHypothesis C₀ k₀) (A : Finset (Fin n → ZMod 2))
     {α : ℝ} (hα0 : 0 < α) (hdens : α ≤ (A.card : ℝ) / (2 : ℝ) ^ n) :
     let ε := α ^ 7 / 112
@@ -266,13 +375,11 @@ theorem algorithmic_quad_bogolyubov_sampler_of_relative_u3_inverse {C₀ k₀ n 
     dsimp only [g] at hy
     rw [mul_ne_zero_iff] at hy
     have hA : w + y ∈ A := by
-      by_contra hnot
-      exact hy.1 (by simp [indicatorC, add_comm y w, hnot])
+      by_contra hnot; exact hy.1 (by simp [indicatorC, add_comm y w, hnot])
     have hW : w + y ∈ W.carrier := by
       by_contra hnot
       have hnt : y ∉ (W.translate w).carrier := by
-        rw [QuadraticVariety.mem_carrier_translate, add_comm]
-        exact hnot
+        rw [QuadraticVariety.mem_carrier_translate, add_comm]; exact hnot
       exact hy.2 (by simp [indicatorC, hnt])
     exact mem_inter.mpr ⟨hA, hW⟩
   simp only [mul_ne_zero_iff] at hxne
@@ -285,164 +392,69 @@ theorem algorithmic_quad_bogolyubov_sampler_of_relative_u3_inverse {C₀ k₀ n 
     e23 ▸ hmem _ h23, e123 ▸ hmem _ h123,
     fun Q => Q.seven_point_recovery w (x 0) (x 1) (x 2)⟩
 
-/-- **Amplification error bound for Algorithm 4 (TR26-360 §7.2)**:
-if each iteration succeeds with probability at least `κ / 2` (`0 < κ ≤ 1`) and the one-sided
-verifier accepts any wrong candidate with probability at most `δ / (2 R)`, then for
-`R ≥ 1` with `(2 / κ) * log (2 / δ) ≤ R`, the total failure probability satisfies
-`(1 - κ / 2) ^ R + R * (δ / (2 * R)) ≤ δ`. -/
-theorem wc_to_ac_amplification_err_le {κ δ : ℝ} {R : ℕ} (hκ0 : 0 < κ) (hκ1 : κ ≤ 1)
-    (hδ0 : 0 < δ) (hR1 : 1 ≤ R) (hR : (2 / κ) * Real.log (2 / δ) ≤ (R : ℝ)) :
-    (1 - κ / 2) ^ R + (R : ℝ) * (δ / (2 * (R : ℝ))) ≤ δ := by
-  have hR0 : (0 : ℝ) < R := by positivity
-  have h1 : (1 - κ / 2) ^ R ≤ Real.exp (-((R : ℝ) * (κ / 2))) := by
-    calc (1 - κ / 2) ^ R ≤ (Real.exp (-(κ / 2))) ^ R := by
-            refine pow_le_pow_left₀ (by linarith) ?_ R
-            simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-(κ / 2))
-      _ = Real.exp (-((R : ℝ) * (κ / 2))) := by rw [← Real.exp_natCast_mul]; congr 1; ring
-  have h2 : Real.exp (-((R : ℝ) * (κ / 2))) ≤ δ / 2 := by
-    have h2δ : (0 : ℝ) < 2 / δ := by positivity
-    have hlog : Real.log (2 / δ) ≤ (R : ℝ) * (κ / 2) := by
-      have hmul := mul_le_mul_of_nonneg_left hR (show 0 ≤ κ / 2 by positivity)
-      have hL : (κ / 2) * ((2 / κ) * Real.log (2 / δ)) = Real.log (2 / δ) := by field_simp
-      linarith
-    have hinv : δ / 2 = (2 / δ)⁻¹ := by field_simp
-    rw [hinv, ← Real.exp_log h2δ, ← Real.exp_neg]
-    exact Real.exp_le_exp.mpr (by linarith)
-  have h3 : (R : ℝ) * (δ / (2 * (R : ℝ))) = δ / 2 := by field_simp
-  linarith
-
-/-- Single-iteration exact-oracle success constant `κ_α = (2 / 5) * (α / 8) ^ 7` from
-Algorithm 4 (`(2/3) * (2/3) * (9/10) * (α/8)^7`, TR26-360 §7.2). -/
-noncomputable def wcToAcIterSuccess (α : ℝ) : ℝ :=
-  (2 / 5 : ℝ) * (α / 8) ^ 7
-
-/-- Shared reduction core assembling verified good-set bounds, 7-point cube shift recovery,
-amplification error `≤ δ`, and one-sided `Q_verify` completeness/soundness from any Bogolyubov
-punctured-cube witness on `W`. -/
-private theorem wc_to_ac_reduction_of_cube_witness {n : ℕ} (hn : 0 < n) (Q : QuadMap (ZMod 2) n)
-    (p a r : (Fin n → ZMod 2) → ℝ) {α δ : ℝ}
-    (hα0 : 0 < α) (hδ0 : 0 < δ)
-    (ha_lo : ∀ z, p z ≤ a z) (ha_hi : ∀ z, a z ≤ p z + α / 8)
-    (ha_le1 : ∀ z, a z ≤ 1) (hp_avg : α ≤ 𝔼 z : Fin n → ZMod 2, p z)
-    (hr_lo : ∀ z, α / 4 ≤ r z) (hr_hi : ∀ z, r z ≤ α / 2)
-    (W : QuadraticVariety n)
-    (hW_samp : ∀ y ∈ W.carrier,
-      ∃ x₁ x₂ x₃ : Fin n → ZMod 2,
-        y + x₁ ∈ verifiedGoodSet a r ∧ y + x₂ ∈ verifiedGoodSet a r ∧
-        y + x₃ ∈ verifiedGoodSet a r ∧ y + x₁ + x₂ ∈ verifiedGoodSet a r ∧
-        y + x₁ + x₃ ∈ verifiedGoodSet a r ∧ y + x₂ + x₃ ∈ verifiedGoodSet a r ∧
-        y + x₁ + x₂ + x₃ ∈ verifiedGoodSet a r ∧
-        ∀ Q' : QuadMap (ZMod 2) n,
-          Q'.eval y =
-            Q'.eval (y + x₁) + Q'.eval (y + x₂) + Q'.eval (y + x₃) +
-            Q'.eval (y + x₁ + x₂) + Q'.eval (y + x₁ + x₃) + Q'.eval (y + x₂ + x₃) +
-            Q'.eval (y + x₁ + x₂ + x₃)) :
-    let κ := wcToAcIterSuccess α
-    let R := max 1 (Nat.ceil ((2 / κ) * Real.log (2 / δ)))
-    let A := verifiedGoodSet a r
-    α / 2 ≤ (A.card : ℝ) / (2 : ℝ) ^ n ∧
-    (∀ z ∈ A, α / 8 ≤ p z) ∧
-    (∀ x : Fin n → ZMod 2, ∀ s : Fin n → ZMod 2, x + s ∈ W.carrier →
-      ∃ a₁ a₂ a₃ a₄ a₅ a₆ a₇ : Fin n → ZMod 2,
-        a₁ ∈ A ∧ a₂ ∈ A ∧ a₃ ∈ A ∧ a₄ ∈ A ∧ a₅ ∈ A ∧ a₆ ∈ A ∧ a₇ ∈ A ∧
-        (α / 8) ^ 7 ≤ p a₁ * p a₂ * p a₃ * p a₄ * p a₅ * p a₆ * p a₇ ∧
-        Q.shiftRecover x
-          (Q.eval a₁ + Q.eval a₂ + Q.eval a₃ + Q.eval a₄ + Q.eval a₅ + Q.eval a₆ + Q.eval a₇)
-          s = Q.eval x) ∧
-    (1 - κ / 2) ^ R + (R : ℝ) * (δ / (2 * (R : ℝ))) ≤ δ ∧
-    (∀ x b : Fin n → ZMod 2,
-      (Q.eval x = b → quadVerifyRejectProb Q x b (quadVerifyReps (δ / (2 * (R : ℝ)))) = 0) ∧
-      (Q.eval x ≠ b →
-        1 - δ / (2 * (R : ℝ)) ≤
-          quadVerifyRejectProb Q x b (quadVerifyReps (δ / (2 * (R : ℝ)))))) := by
-  intro κ R A
-  obtain ⟨hdens, hqual⟩ :=
-    verified_goodSet_density_and_quality p a r hα0 ha_lo ha_hi ha_le1 hp_avg hr_lo hr_hi
-  have hα1 : α ≤ 1 := by
-    have ha_avg : α ≤ 𝔼 z : Fin n → ZMod 2, a z :=
-      hp_avg.trans (Finset.expect_le_expect fun z _ => ha_lo z)
-    have ha_le : 𝔼 z : Fin n → ZMod 2, a z ≤ 1 :=
-      (Finset.expect_le_expect fun z _ => ha_le1 z).trans_eq
-        (Finset.expect_const Finset.univ_nonempty (1 : ℝ))
-    linarith
-  have hκ0 : 0 < κ := by unfold κ wcToAcIterSuccess; positivity
-  have hκ1 : κ ≤ 1 := by
-    unfold κ wcToAcIterSuccess
-    have h1 : (α / 8) ^ 7 ≤ 1 := pow_le_one₀ (by positivity) (by linarith)
-    nlinarith
-  have hR1 : 1 ≤ R := le_max_left _ _
-  have hR_ge : (2 / κ) * Real.log (2 / δ) ≤ (R : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _)
-  have hR0 : (0 : ℝ) < R := by positivity
-  refine ⟨hdens, hqual, fun x s hxs => ?_,
-    wc_to_ac_amplification_err_le hκ0 hκ1 hδ0 hR1 hR_ge,
-    fun x b => ⟨fun heq => quadVerify_completeness hn Q x b _ heq,
-      fun hne => quadVerify_soundness hn Q x b (by positivity) hne⟩⟩
-  obtain ⟨x₁, x₂, x₃, h1, h2, h3, h12, h13, h23, h123, hrec⟩ := hW_samp (x + s) hxs
-  refine ⟨x + s + x₁, x + s + x₂, x + s + x₃, x + s + x₁ + x₂, x + s + x₁ + x₃,
-    x + s + x₂ + x₃, x + s + x₁ + x₂ + x₃, h1, h2, h3, h12, h13, h23, h123,
-    pow_seven_le_mul_seven (by positivity) (hqual _ h1) (hqual _ h2) (hqual _ h3)
-      (hqual _ h12) (hqual _ h13) (hqual _ h23) (hqual _ h123), ?_⟩
-  rw [← hrec Q, QuadMap.shiftRecover_eq]
-
-/-- **Unconditional Exponential-Complexity `𝔽₂ⁿ` Quantum WC→AC Reduction Core** (weakening of
-TR26-360 Theorem 7.1 / `thm:WCAC`): restricted to `p = 2` (`𝔽₂ⁿ`) and consuming Layer A's
-`robust_quadratic_bogolyubov_f2_exp`, the variety complexity bound
-`quadBogolyubovExpComplexity (α / 2)` is **exponential** (`2 ^ (Ω(α ^ (-4480)))`) rather than
-`poly(1 / α)` (upgrading to `poly(1 / α)` and general `p` is tracked in `#18399`; see
-`quantum_wc_to_ac_reduction_of_relative_u3_inverse` for the conditional polynomial-codimension
-version). Bundles the verified good-set density/quality, Bogolyubov 7-point recovery, sparse-shift
-recovery, amplification error bound `≤ δ`, and one-sided `Q_verify` completeness/soundness. -/
-theorem quantum_wc_to_ac_reduction_f2_exp {n : ℕ} (hn : 0 < n) (Q : QuadMap (ZMod 2) n)
-    (p a r : (Fin n → ZMod 2) → ℝ) {α δ : ℝ}
-    (hα0 : 0 < α) (hδ0 : 0 < δ)
+/-- **Unconditional Exponential-Complexity `𝔽₂ⁿ` Verified Sparse-Shift 7-Point Recovery** (algebraic
+and combinatorial reduction core for TR26-360 §7.2; does not formalize the end-to-end quantum
+algorithm or runtime bound of Theorem 7.1, which remains open in `#18399`, and inherits exponential
+variety complexity `quadBogolyubovExpComplexity (α / 2)` from Layer A). Genuinely wires
+`verified_goodSet_density_and_quality`, `exists_quad_bogolyubov_seven_point_f2_exp`,
+`exists_sparse_shift_in_quadraticVariety`, and `QuadMap.shiftRecover_eq`: for every worst-case
+input `x ∈ 𝔽₂ⁿ`, produces a sparse shift `s` (`x + s ∈ W.carrier`, `|supp(s)| ≤ 320 * W.complexity`)
+with quantitative punctured-cube density `≥ (α / 2)⁷ / 256` in `A = verifiedGoodSet a r` and a
+7-point cube `a₁, …, a₇ ∈ A` with product quality `≥ (α / 8)⁷` recovering `Q.eval x` via
+`Q.shiftRecover`. -/
+theorem exists_verified_sparse_shift_recovery_f2_exp {n : ℕ}
+    (p a r : (Fin n → ZMod 2) → ℝ) {α : ℝ} (hα0 : 0 < α)
     (ha_lo : ∀ z, p z ≤ a z) (ha_hi : ∀ z, a z ≤ p z + α / 8)
     (ha_le1 : ∀ z, a z ≤ 1) (hp_avg : α ≤ 𝔼 z : Fin n → ZMod 2, p z)
     (hr_lo : ∀ z, α / 4 ≤ r z) (hr_hi : ∀ z, r z ≤ α / 2) :
-    let κ := wcToAcIterSuccess α
-    let R := max 1 (Nat.ceil ((2 / κ) * Real.log (2 / δ)))
     let A := verifiedGoodSet a r
     α / 2 ≤ (A.card : ℝ) / (2 : ℝ) ^ n ∧
     (∀ z ∈ A, α / 8 ≤ p z) ∧
-    (∃ W : QuadraticVariety n,
+    ∃ W : QuadraticVariety n,
       W.carrier.Nonempty ∧
       W.complexity ≤ quadBogolyubovExpComplexity (α / 2) ∧
-      ∀ x : Fin n → ZMod 2, ∀ s : Fin n → ZMod 2, x + s ∈ W.carrier →
-        ∃ a₁ a₂ a₃ a₄ a₅ a₆ a₇ : Fin n → ZMod 2,
-          a₁ ∈ A ∧ a₂ ∈ A ∧ a₃ ∈ A ∧ a₄ ∈ A ∧ a₅ ∈ A ∧ a₆ ∈ A ∧ a₇ ∈ A ∧
-          (α / 8) ^ 7 ≤ p a₁ * p a₂ * p a₃ * p a₄ * p a₅ * p a₆ * p a₇ ∧
-          Q.shiftRecover x
-            (Q.eval a₁ + Q.eval a₂ + Q.eval a₃ + Q.eval a₄ + Q.eval a₅ + Q.eval a₆ + Q.eval a₇)
-            s = Q.eval x) ∧
-    (1 - κ / 2) ^ R + (R : ℝ) * (δ / (2 * (R : ℝ))) ≤ δ ∧
-    (∀ x b : Fin n → ZMod 2,
-      (Q.eval x = b → quadVerifyRejectProb Q x b (quadVerifyReps (δ / (2 * (R : ℝ)))) = 0) ∧
-      (Q.eval x ≠ b →
-        1 - δ / (2 * (R : ℝ)) ≤
-          quadVerifyRejectProb Q x b (quadVerifyReps (δ / (2 * (R : ℝ)))))) := by
-  have hdens := (verified_goodSet_density_and_quality p a r hα0 ha_lo ha_hi ha_le1
-    hp_avg hr_lo hr_hi).1
+      let _ : Fintype W.dir := Fintype.ofFinite W.dir
+      ∀ x : Fin n → ZMod 2,
+        ∃ s : Fin n → ZMod 2,
+          x + s ∈ W.carrier ∧
+          (coordSupp s).card ≤ 320 * W.complexity ∧
+          (α / 2) ^ 7 / 256 ≤ (cubeDualDiagOn W.dir (indicatorC A) (x + s)).re ∧
+          ∃ a₁ a₂ a₃ a₄ a₅ a₆ a₇ : Fin n → ZMod 2,
+            a₁ ∈ A ∧ a₂ ∈ A ∧ a₃ ∈ A ∧ a₄ ∈ A ∧ a₅ ∈ A ∧ a₆ ∈ A ∧ a₇ ∈ A ∧
+            (α / 8) ^ 7 ≤ p a₁ * p a₂ * p a₃ * p a₄ * p a₅ * p a₆ * p a₇ ∧
+            ∀ Q : QuadMap (ZMod 2) n,
+              Q.shiftRecover x
+                (Q.eval a₁ + Q.eval a₂ + Q.eval a₃ + Q.eval a₄ +
+                  Q.eval a₅ + Q.eval a₆ + Q.eval a₇) s = Q.eval x := by
+  intro A
+  obtain ⟨hdens, hqual⟩ :=
+    verified_goodSet_density_and_quality p a r ha_lo ha_hi ha_le1 hp_avg hr_lo hr_hi
   obtain ⟨W, hW_ne, hW_comp, _, hW_samp⟩ :=
-    algorithmic_quad_bogolyubov_sampler_f2_exp (verifiedGoodSet a r) (by positivity) hdens
-  obtain ⟨hd, hq, hrec, hamp, hver⟩ := wc_to_ac_reduction_of_cube_witness hn Q p a r hα0 hδ0
-    ha_lo ha_hi ha_le1 hp_avg hr_lo hr_hi W fun y hy => by
-      obtain ⟨_, rest⟩ := hW_samp y hy; exact rest
-  exact ⟨hd, hq, ⟨W, hW_ne, hW_comp, hrec⟩, hamp, hver⟩
+    exists_quad_bogolyubov_seven_point_f2_exp A (by positivity) hdens
+  refine ⟨hdens, hqual, W, hW_ne, hW_comp, fun x => ?_⟩
+  obtain ⟨s, hxs, hsupp⟩ := exists_sparse_shift_in_quadraticVariety W hW_ne x
+  obtain ⟨hcube, x₁, x₂, x₃, h1, h2, h3, h12, h13, h23, h123, hrec⟩ := hW_samp (x + s) hxs
+  refine ⟨s, hxs, hsupp, hcube, x + s + x₁, x + s + x₂, x + s + x₃,
+    x + s + x₁ + x₂, x + s + x₁ + x₃, x + s + x₂ + x₃, x + s + x₁ + x₂ + x₃,
+    h1, h2, h3, h12, h13, h23, h123,
+    pow_seven_le_mul_seven (by positivity) (hqual _ h1) (hqual _ h2) (hqual _ h3)
+      (hqual _ h12) (hqual _ h13) (hqual _ h23) (hqual _ h123),
+    fun Q => by rw [← hrec Q, QuadMap.shiftRecover_eq]⟩
 
-/-- **Conditional §7 Polynomial-Codimension `𝔽₂ⁿ` Quantum WC→AC Reduction Core** (conditional
-reduction for TR26-360 Theorem 7.1 / `thm:WCAC`): assuming `RelativeU3InverseHypothesis C₀ k₀`
-(whose unconditional proof is tracked in `#18399`), delivers the exact same reduction guarantees as
-`quantum_wc_to_ac_reduction_f2_exp` with polynomial variety codimension
-`W.quadCount ≤ T`, `W.linCodim ≤ C * T * (T + K)` (`d₁ + d₂ = O(C · poly(1 / α))`). -/
-theorem quantum_wc_to_ac_reduction_of_relative_u3_inverse {C₀ k₀ n : ℕ}
-    (hInv : RelativeU3InverseHypothesis C₀ k₀) (hn : 0 < n) (Q : QuadMap (ZMod 2) n)
-    (p a r : (Fin n → ZMod 2) → ℝ) {α δ : ℝ}
-    (hα0 : 0 < α) (hδ0 : 0 < δ)
+/-- **Conditional §4/§7 Polynomial-Codimension `𝔽₂ⁿ` Verified Sparse-Shift 7-Point Recovery**
+(conditional algebraic/combinatorial reduction core for TR26-360 §7.2 assuming
+`RelativeU3InverseHypothesis C₀ k₀`; full end-to-end quantum circuit/runtime bounds for Theorem 7.1
+and the unconditional proof of `RelativeU3InverseHypothesis` remain open in `#18399`). Delivers a
+nonempty quadratic variety `W` with polynomial codimension `W.quadCount ≤ T`,
+`W.linCodim ≤ C * T * (T + K)` such that every worst-case input `x ∈ 𝔽₂ⁿ` has a sparse shift `s`
+(`x + s ∈ W.carrier`, `|supp(s)| ≤ 320 * W.complexity`), quantitative punctured-cube density
+`≥ ((α / 2)⁷ / 4) · 2 ^ (-3 d₁ - 6 d₂)` in `(A ∩ W)⁷`, and 7-point shift recovery of `Q.eval x`. -/
+theorem exists_verified_sparse_shift_recovery_of_relative_u3_inverse {C₀ k₀ n : ℕ}
+    (hInv : RelativeU3InverseHypothesis C₀ k₀)
+    (p a r : (Fin n → ZMod 2) → ℝ) {α : ℝ} (hα0 : 0 < α)
     (ha_lo : ∀ z, p z ≤ a z) (ha_hi : ∀ z, a z ≤ p z + α / 8)
     (ha_le1 : ∀ z, a z ≤ 1) (hp_avg : α ≤ 𝔼 z : Fin n → ZMod 2, p z)
     (hr_lo : ∀ z, α / 4 ≤ r z) (hr_hi : ∀ z, r z ≤ α / 2) :
-    let κ := wcToAcIterSuccess α
-    let R := max 1 (Nat.ceil ((2 / κ) * Real.log (2 / δ)))
     let A := verifiedGoodSet a r
     let ε := (α / 2) ^ 7 / 112
     let C := max C₀ 40
@@ -450,40 +462,48 @@ theorem quantum_wc_to_ac_reduction_of_relative_u3_inverse {C₀ k₀ n : ℕ}
     let T := Nat.floor (4 / ε ^ k₀) + 1
     α / 2 ≤ (A.card : ℝ) / (2 : ℝ) ^ n ∧
     (∀ z ∈ A, α / 8 ≤ p z) ∧
-    (∃ W : QuadraticVariety n,
+    ∃ W : QuadraticVariety n,
       W.carrier.Nonempty ∧
       W.RankAtLeast (C * (W.quadCount + K)) ∧
       W.quadCount ≤ T ∧
       W.linCodim ≤ C * T * (T + K) ∧
-      ∀ x : Fin n → ZMod 2, ∀ s : Fin n → ZMod 2, x + s ∈ W.carrier →
-        ∃ a₁ a₂ a₃ a₄ a₅ a₆ a₇ : Fin n → ZMod 2,
-          a₁ ∈ A ∧ a₂ ∈ A ∧ a₃ ∈ A ∧ a₄ ∈ A ∧ a₅ ∈ A ∧ a₆ ∈ A ∧ a₇ ∈ A ∧
-          (α / 8) ^ 7 ≤ p a₁ * p a₂ * p a₃ * p a₄ * p a₅ * p a₆ * p a₇ ∧
-          Q.shiftRecover x
-            (Q.eval a₁ + Q.eval a₂ + Q.eval a₃ + Q.eval a₄ + Q.eval a₅ + Q.eval a₆ + Q.eval a₇)
-            s = Q.eval x) ∧
-    (1 - κ / 2) ^ R + (R : ℝ) * (δ / (2 * (R : ℝ))) ≤ δ ∧
-    (∀ x b : Fin n → ZMod 2,
-      (Q.eval x = b → quadVerifyRejectProb Q x b (quadVerifyReps (δ / (2 * (R : ℝ)))) = 0) ∧
-      (Q.eval x ≠ b →
-        1 - δ / (2 * (R : ℝ)) ≤
-          quadVerifyRejectProb Q x b (quadVerifyReps (δ / (2 * (R : ℝ)))))) := by
-  have hdens := (verified_goodSet_density_and_quality p a r hα0 ha_lo ha_hi ha_le1
-    hp_avg hr_lo hr_hi).1
+      ∀ x : Fin n → ZMod 2,
+        ∃ s : Fin n → ZMod 2,
+          x + s ∈ W.carrier ∧
+          (coordSupp s).card ≤ 320 * W.complexity ∧
+          ((α / 2) ^ 7 / 4) * (2 : ℝ) ^ (-(3 * (W.linCodim : ℝ)) - 6 * (W.quadCount : ℝ)) ≤
+            (puncturedCubeExpectDiag
+              (fun y => indicatorC A (y + (x + s)) *
+                indicatorC (W.translate (x + s)).carrier y)).re ∧
+          ∃ a₁ a₂ a₃ a₄ a₅ a₆ a₇ : Fin n → ZMod 2,
+            a₁ ∈ A ∩ W.carrier ∧ a₂ ∈ A ∩ W.carrier ∧ a₃ ∈ A ∩ W.carrier ∧
+            a₄ ∈ A ∩ W.carrier ∧ a₅ ∈ A ∩ W.carrier ∧ a₆ ∈ A ∩ W.carrier ∧
+            a₇ ∈ A ∩ W.carrier ∧
+            (α / 8) ^ 7 ≤ p a₁ * p a₂ * p a₃ * p a₄ * p a₅ * p a₆ * p a₇ ∧
+            ∀ Q : QuadMap (ZMod 2) n,
+              Q.shiftRecover x
+                (Q.eval a₁ + Q.eval a₂ + Q.eval a₃ + Q.eval a₄ +
+                  Q.eval a₅ + Q.eval a₆ + Q.eval a₇) s = Q.eval x := by
+  intro A ε C K T
+  obtain ⟨hdens, hqual⟩ :=
+    verified_goodSet_density_and_quality p a r ha_lo ha_hi ha_le1 hp_avg hr_lo hr_hi
   obtain ⟨W, hW_ne, hW_r, hW_q, hW_l, hW_samp⟩ :=
-    algorithmic_quad_bogolyubov_sampler_of_relative_u3_inverse hInv (verifiedGoodSet a r)
-      (by positivity) hdens
-  obtain ⟨hd, hq, hrec, hamp, hver⟩ := wc_to_ac_reduction_of_cube_witness hn Q p a r hα0 hδ0
-    ha_lo ha_hi ha_le1 hp_avg hr_lo hr_hi W fun y hy => by
-      obtain ⟨_, x₁, x₂, x₃, h1, h2, h3, h12, h13, h23, h123, hrec⟩ := hW_samp y hy
-      exact ⟨x₁, x₂, x₃, (mem_inter.mp h1).1, (mem_inter.mp h2).1, (mem_inter.mp h3).1,
-        (mem_inter.mp h12).1, (mem_inter.mp h13).1, (mem_inter.mp h23).1,
-        (mem_inter.mp h123).1, hrec⟩
-  exact ⟨hd, hq, ⟨W, hW_ne, hW_r, hW_q, hW_l, hrec⟩, hamp, hver⟩
+    exists_quad_bogolyubov_seven_point_of_relative_u3_inverse hInv A (by positivity) hdens
+  refine ⟨hdens, hqual, W, hW_ne, hW_r, hW_q, hW_l, fun x => ?_⟩
+  obtain ⟨s, hxs, hsupp⟩ := exists_sparse_shift_in_quadraticVariety W hW_ne x
+  obtain ⟨hcube, x₁, x₂, x₃, h1, h2, h3, h12, h13, h23, h123, hrec⟩ := hW_samp (x + s) hxs
+  refine ⟨s, hxs, hsupp, hcube, x + s + x₁, x + s + x₂, x + s + x₃,
+    x + s + x₁ + x₂, x + s + x₁ + x₃, x + s + x₂ + x₃, x + s + x₁ + x₂ + x₃,
+    h1, h2, h3, h12, h13, h23, h123,
+    pow_seven_le_mul_seven (by positivity) (hqual _ (mem_inter.mp h1).1)
+      (hqual _ (mem_inter.mp h2).1) (hqual _ (mem_inter.mp h3).1)
+      (hqual _ (mem_inter.mp h12).1) (hqual _ (mem_inter.mp h13).1)
+      (hqual _ (mem_inter.mp h23).1) (hqual _ (mem_inter.mp h123).1),
+    fun Q => by rw [← hrec Q, QuadMap.shiftRecover_eq]⟩
 
-/-! ### Part 2: Classical Non-Uniform WC→AC for Degree-`d` Maps (TR26-360 Appendix A.1) -/
+/-! ### Part 2: Classical Non-Uniform WC→AC Components for Degree-`d` Maps (Appendix A.1) -/
 
-/-- **Lemma A.2 (`lem:fromTVtoNU`) of TR26-360**: fixing the best randomness string `r*` turns a
+/-- **Lemma A.3 (`lem:fromTVtoNU`) of TR26-360**: fixing the best randomness string `r*` turns a
 randomized algorithm `B(x, r)` (with Trevisan–Vadhan advice determined by `r`) into a
 deterministic non-uniform algorithm `C(x) = B(x, r*)` with at least the same average-case success
 probability. -/
@@ -494,64 +514,13 @@ theorem from_tv_advice_to_nonuniform {X R Y : Type*} [Fintype X] [Fintype R] [No
         𝔼 x : X, if B x r₀ = f x then (1 : ℝ) else 0 := by
   let g : R → ℝ := fun r => 𝔼 x : X, if B x r = f x then (1 : ℝ) else 0
   obtain ⟨r₀, _, hr₀⟩ := Finset.exists_max_image (univ : Finset R) g Finset.univ_nonempty
-  refine ⟨r₀, ?_⟩
-  exact (Finset.expect_le_expect fun r _ => hr₀ r (mem_univ r)).trans_eq
-    (Finset.expect_const Finset.univ_nonempty (g r₀))
+  exact ⟨r₀, (Finset.expect_le_expect fun r _ => hr₀ r (mem_univ r)).trans_eq
+    (Finset.expect_const Finset.univ_nonempty (g r₀))⟩
 
-/-- **Freivalds dot-product collision probability over any finite field `F`**: if `v ≠ y` in
-`Fin n → F`, then `|{r | r ⬝ᵥ v = r ⬝ᵥ y}| = |F| ^ (n - 1)`, i.e., collision probability is
-exactly `1 / |F|`. -/
-private theorem card_dotProduct_eq_of_ne {n : ℕ} {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    {v y : Fin n → F} (hne : v ≠ y) :
-    ((univ.filter fun r : Fin n → F => dotProduct r v = dotProduct r y).card : ℝ) /
-      (Fintype.card F : ℝ) ^ n = 1 / (Fintype.card F : ℝ) := by
-  have ⟨i₀, hi₀⟩ : ∃ i₀ : Fin n, v i₀ - y i₀ ≠ 0 := by
-    by_contra h; push Not at h
-    exact hne (funext fun i => sub_eq_zero.mp (h i))
-  have hn : 1 ≤ n := Nat.pos_of_ne_zero (fun h0 => Fin.elim0 (h0 ▸ i₀))
-  let φ : (Fin n → F) →ₗ[F] F :=
-    { toFun := fun r => dotProduct r (v - y)
-      map_add' := fun r₁ r₂ => add_dotProduct r₁ r₂ (v - y)
-      map_smul' := fun c r => smul_dotProduct c r (v - y) }
-  have hsurj : Function.Surjective φ := fun c =>
-    ⟨Pi.single i₀ (c * (v i₀ - y i₀)⁻¹), by
-      simp [φ, dotProduct, Pi.single_apply, mul_assoc, inv_mul_cancel₀ hi₀]⟩
-  have hker_dim : Module.finrank F (LinearMap.ker φ) = n - 1 := by
-    have hrn := LinearMap.finrank_range_add_finrank_ker φ
-    rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_self,
-      Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hrn
-    omega
-  have hker_card : (univ.filter fun r : Fin n → F => dotProduct r v = dotProduct r y).card =
-      Fintype.card F ^ (n - 1) := by
-    let _ : Fintype (LinearMap.ker φ) := Fintype.ofFinite (LinearMap.ker φ)
-    have hset : (univ.filter fun r : Fin n → F => dotProduct r v = dotProduct r y).card =
-        Fintype.card (LinearMap.ker φ) := by
-      rw [← Fintype.card_subtype]
-      refine Fintype.card_congr
-        { toFun := fun ⟨r, hr⟩ => ⟨r, by
-            rw [LinearMap.mem_ker]
-            change dotProduct r (v - y) = 0
-            rw [dotProduct_sub, sub_eq_zero]
-            exact hr⟩
-          invFun := fun ⟨r, hr⟩ => ⟨r, by
-            rw [LinearMap.mem_ker] at hr
-            change dotProduct r (v - y) = 0 at hr
-            rw [dotProduct_sub, sub_eq_zero] at hr
-            exact hr⟩
-          left_inv := fun ⟨_, _⟩ => rfl
-          right_inv := fun ⟨_, _⟩ => rfl }
-    rw [hset, Module.card_eq_pow_finrank (K := F) (V := LinearMap.ker φ), hker_dim]
-  rw [hker_card, Nat.cast_pow]
-  have hF0 : (Fintype.card F : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hpow : (Fintype.card F : ℝ) ^ n =
-      (Fintype.card F : ℝ) ^ (n - 1) * (Fintype.card F : ℝ) := by
-    rw [← pow_succ, Nat.sub_add_cancel hn]
-  rw [hpow]; field_simp
-
-/-- **Lemma A.3 (`lem:verification`) of TR26-360 — Verification of polynomial map evaluation with
-Trevisan–Vadhan advice**: repeating the random linear-combination check `k = ⌈log_{|F|}(1 / ε)⌉`
-times accepts every valid evaluation `y = p(x)` with probability `1` and rejects every invalid
-`y ≠ p(x)` with probability at least `1 - ε`. -/
+/-- **Lemma A.4 (`lem:verification`) of TR26-360 — Freivalds verification of polynomial map
+evaluation**: repeating the random linear-combination check `k = ⌈log_{|F|}(1 / ε)⌉` times accepts
+every valid evaluation `y = v` with probability `1` and rejects every invalid `y ≠ v` with
+probability at least `1 - ε`, proved via `Cslib.Probability.card_filter_mulVec_eq_mul_card_le`. -/
 theorem freivalds_poly_verification {n : ℕ} {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (v y : Fin n → F) {ε : ℝ} (hε : 0 < ε) :
     let k := Nat.clog (Fintype.card F) (Nat.ceil (1 / ε))
@@ -571,28 +540,42 @@ theorem freivalds_poly_verification {n : ℕ} {F : Type*} [Field F] [Fintype F] 
         Nat.cast_pow]
       exact div_self (by positivity)
     rw [h1, one_pow]
-  · have h1 : acceptOne = 1 / (Fintype.card F : ℝ) := card_dotProduct_eq_of_ne hne.symm
-    rw [h1, one_div, inv_pow, inv_le_comm₀ (by positivity) hε]
+  · let M : Matrix Unit (Fin n) F := Matrix.of fun _ j => v j
+    let N : Matrix Unit (Fin n) F := Matrix.of fun _ j => y j
+    have hMN : M ≠ N := fun h => hne (funext fun j => (congrFun (congrFun h ()) j).symm)
+    have hcnt := Cslib.Probability.card_filter_mulVec_eq_mul_card_le (e := id)
+      (fun d hd => mul_right_injective₀ hd) hMN
+    have hflt : (univ.filter fun r : Fin n → F => dotProduct r v = dotProduct r y) =
+        univ.filter fun r : Fin n → F => M.mulVec (id ∘ r) = N.mulVec (id ∘ r) := by
+      ext r
+      simp only [mem_filter, mem_univ, true_and, funext_iff, Unique.forall_iff, Matrix.mulVec,
+        Matrix.of_apply, Function.id_comp, M, N, dotProduct_comm r]
+    rw [← hflt, Fintype.card_fin] at hcnt
+    have hle1 : acceptOne ≤ 1 / (Fintype.card F : ℝ) := by
+      dsimp only [acceptOne]
+      rw [div_le_div_iff₀ (by positivity) hF0, one_mul]
+      exact_mod_cast hcnt
     have hclog : Nat.ceil (1 / ε) ≤ Fintype.card F ^ k := Nat.le_pow_clog hF2 _
-    simpa [one_div] using (Nat.le_ceil (1 / ε)).trans (by exact_mod_cast hclog)
+    have hpow : (1 / (Fintype.card F : ℝ)) ^ k ≤ ε := by
+      rw [one_div, inv_pow, inv_le_comm₀ (by positivity) hε]
+      simpa [one_div] using (Nat.le_ceil (1 / ε)).trans (by exact_mod_cast hclog)
+    exact (pow_le_pow_left₀ (by dsimp only [acceptOne]; positivity) hle1 k).trans hpow
 
-/-- **Lemma A.4 (`lem:TV`) of TR26-360 — Amplifying average-case success via Trevisan–Vadhan
-advice**: repeating `t` shifted evaluations `A(x + r_j) - Δ_{r_j} p(x)` with verification error
-`β / (2 t)` achieves total error at most `(1 - α) ^ t + t * (β / (2 t)) ≤ β` whenever
-`t ≥ 1` and `Real.log (2 / β) ≤ t * α`. -/
+/-- **Lemma A.5 (`lem:TV`) of TR26-360 — Exponential-tail amplification bound**:
+for `α ≤ 1`, `β > 0`, and `t ≥ 1` with `Real.log (2 / β) ≤ t * α`,
+`(1 - α) ^ t + t * (β / (2 * t)) ≤ β`. -/
 theorem tv_advice_amplification {α β : ℝ} {t : ℕ} (hα1 : α ≤ 1)
     (hβ0 : 0 < β) (ht1 : 1 ≤ t) (ht : Real.log (2 / β) ≤ (t : ℝ) * α) :
     (1 - α) ^ t + (t : ℝ) * (β / (2 * (t : ℝ))) ≤ β := by
   have ht0 : (0 : ℝ) < t := by positivity
   have h1 : (1 - α) ^ t ≤ Real.exp (-((t : ℝ) * α)) := by
-    calc (1 - α) ^ t ≤ (Real.exp (-α)) ^ t := by
-            refine pow_le_pow_left₀ (by linarith) ?_ t
-            simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-α)
+    calc (1 - α) ^ t ≤ (Real.exp (-α)) ^ t :=
+            pow_le_pow_left₀ (by linarith)
+              (by simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-α)) t
       _ = Real.exp (-((t : ℝ) * α)) := by rw [← Real.exp_natCast_mul]; congr 1; ring
   have h2 : Real.exp (-((t : ℝ) * α)) ≤ β / 2 := by
     have h2β : (0 : ℝ) < 2 / β := by positivity
-    have hinv : β / 2 = (2 / β)⁻¹ := by field_simp
-    rw [hinv, ← Real.exp_log h2β, ← Real.exp_neg]
+    rw [show β / 2 = (2 / β)⁻¹ by field_simp, ← Real.exp_log h2β, ← Real.exp_neg]
     exact Real.exp_le_exp.mpr (by linarith)
   have h3 : (t : ℝ) * (β / (2 * (t : ℝ))) = β / 2 := by field_simp
   linarith
@@ -652,17 +635,17 @@ theorem poly_degree_inclusion_exclusion {n : ℕ} {R : Type*} [CommRing R] :
     have hsplit : (∑ S : Finset (Fin (d + 2)),
           (-1 : R) ^ S.card * MvPolynomial.eval (x + ∑ i ∈ S, r i) p) =
         - ∑ T : Finset (Fin (d + 1)), (-1 : R) ^ T.card *
-            MvPolynomial.eval (x + ∑ i ∈ T, r' i) (translatePoly (r last) p - p) := by
+            MvPolynomial.eval (x + ∑ i ∈ T, r' i) (MvPolynomial.shift (r last) p - p) := by
       rw [sum_finset_fin_succ_split, ← Finset.sum_add_distrib, ← Finset.sum_neg_distrib]
       refine Finset.sum_congr rfl fun T _ => ?_
       have hnot : last ∉ T.map Fin.castSuccEmb := by simp [last, Fin.castSucc_ne_last]
       rw [Finset.card_insert_of_notMem hnot, Finset.card_map, Finset.sum_insert hnot,
-        Finset.sum_map, pow_succ, map_sub, eval_translatePoly,
-        show r last + (x + ∑ i ∈ T, r' i) = x + (r last + ∑ i ∈ T, r i.castSucc) by
-          dsimp only [r']; abel]
+        Finset.sum_map, pow_succ, map_sub, MvPolynomial.eval_shift,
+        show (fun k => (x + ∑ i ∈ T, r' i) k + r last k) = x + (r last + ∑ i ∈ T, r i.castSucc) by
+          ext k; simp only [Pi.add_apply, Finset.sum_apply, r']; abel]
       simp only [Fin.coe_castSuccEmb, r']; ring
-    rw [hsplit, poly_degree_inclusion_exclusion d (translatePoly (r last) p - p)
-      (totalDegree_translatePoly_sub_le (r last) p hp) x r', neg_zero]
+    rw [hsplit, poly_degree_inclusion_exclusion d (MvPolynomial.shift (r last) p - p)
+      ((MvPolynomial.totalDegree_shift_sub_le (r last) p).trans (by omega)) x r', neg_zero]
 
 /-- Uniformity of a nonempty random subset sum `x + ∑_{i ∈ S} r_i` over `r : Fin m → Fin n → F`:
 for any nonempty `S : Finset (Fin m)` and any `f : (Fin n → F) → ℝ`,
@@ -696,16 +679,16 @@ private theorem expect_add_sum_subset_eq {n m : ℕ} {F : Type*} [AddCommGroup F
   have hc : (Fintype.card (∀ j : {j : Fin m // j ≠ i₀}, Fin n → F) : ℝ) ≠ 0 := by positivity
   field_simp
 
-/-- **Theorem A.1 (`thm:nonuniform`) of TR26-360 — Classical non-uniform WC→AC reduction for
-degree-`d` polynomial maps**:
+/-- **Randomized inclusion-exclusion self-correction step of TR26-360 Theorem A.1**:
 given a degree-`≤ d` polynomial map `P : Fin n → MvPolynomial (Fin n) F` over a finite field `F`
-and a deterministic non-uniform solver `C : (Fin n → F) → (Fin n → F)` with average-case error
-at most `δ / 2 ^ (d + 1)` (obtained via `tv_advice_amplification` + `from_tv_advice_to_nonuniform`),
-the randomized self-corrector `x ↦ - ∑_{S ≠ ∅} (-1)^|S| · C(x + ∑_{i ∈ S} r_i)` computes `P(x)`
-with probability at least `1 - δ` on EVERY worst-case input `x ∈ F^n`. -/
-theorem classical_nonuniform_wc_to_ac {n d : ℕ} {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+and a low-error deterministic solver `C : (Fin n → F) → (Fin n → F)` with average-case error at
+most `δ / 2 ^ (d + 1)`, the randomized self-corrector
+`x ↦ - ∑_{S ≠ ∅} (-1)^|S| · C(x + ∑_{i ∈ S} r_i)` computes `P(x)` with probability at least
+`1 - δ` on every worst-case input `x ∈ F^n`. -/
+theorem poly_inclusion_exclusion_self_correct {n d : ℕ} {F : Type*} [Field F] [Fintype F]
+    [DecidableEq F]
     (P : Fin n → MvPolynomial (Fin n) F) (hdeg : ∀ j, (P j).totalDegree ≤ d)
-    (C : (Fin n → F) → (Fin n → F)) {δ : ℝ} (hδ0 : 0 ≤ δ)
+    (C : (Fin n → F) → (Fin n → F)) {δ : ℝ}
     (hC : ((univ.filter fun y : Fin n → F => C y ≠ fun j => MvPolynomial.eval y (P j)).card : ℝ) /
         (Fintype.card F : ℝ) ^ n ≤ δ / (2 : ℝ) ^ (d + 1))
     (x : Fin n → F) :
@@ -718,6 +701,11 @@ theorem classical_nonuniform_wc_to_ac {n d : ℕ} {F : Type*} [Field F] [Fintype
   intro selfCorrect
   let evalP : (Fin n → F) → (Fin n → F) := fun y j => MvPolynomial.eval y (P j)
   let errInd : (Fin n → F) → ℝ := fun y => if C y ≠ evalP y then (1 : ℝ) else 0
+  have hδ0 : 0 ≤ δ := by
+    have hnn : 0 ≤ ((univ.filter fun y : Fin n → F => C y ≠ evalP y).card : ℝ) /
+        (Fintype.card F : ℝ) ^ n := by positivity
+    have h2 : (0 : ℝ) < (2 : ℝ) ^ (d + 1) := by positivity
+    exact (le_div_iff₀ h2).mp (hnn.trans hC) |> fun h => by linarith
   have hcorrect : ∀ r : Fin (d + 1) → (Fin n → F),
       (∀ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
         C (x + ∑ i ∈ S, r i) = evalP (x + ∑ i ∈ S, r i)) →
@@ -728,57 +716,57 @@ theorem classical_nonuniform_wc_to_ac {n d : ℕ} {F : Type*} [Field F] [Fintype
     simp only [Finset.card_empty, pow_zero, one_mul, Finset.sum_empty, add_zero] at hsplit
     dsimp only [selfCorrect, evalP]
     rw [Finset.sum_congr rfl fun S hS => by rw [hgood S hS]]
-    exact neg_eq_iff_add_eq_zero.mpr (by rw [add_comm]; exact hsplit)
-  have herr_S : ∀ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
-      (𝔼 r : Fin (d + 1) → (Fin n → F), errInd (x + ∑ i ∈ S, r i)) ≤
-      δ / (2 : ℝ) ^ (d + 1) := fun S hS => by
-    rw [expect_add_sum_subset_eq (Finset.nonempty_of_ne_empty (mem_erase.mp hS).1) x errInd,
-      Fintype.expect_eq_sum_div_card]
-    dsimp only [errInd]
-    rw [Finset.sum_boole, Fintype.card_fun, Fintype.card_fin]
-    simpa [Nat.cast_pow] using hC
-  have hbad : (𝔼 r : Fin (d + 1) → (Fin n → F),
-        if selfCorrect r ≠ evalP x then (1 : ℝ) else 0) ≤ δ := by
-    have hpt : ∀ r : Fin (d + 1) → (Fin n → F),
-        (if selfCorrect r ≠ evalP x then (1 : ℝ) else 0) ≤
-          ∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
-            errInd (x + ∑ i ∈ S, r i) := fun r => by
-      by_cases hne : selfCorrect r ≠ evalP x
-      · rw [ite_eq_left hne]
-        have hex : ∃ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
-            C (x + ∑ i ∈ S, r i) ≠ evalP (x + ∑ i ∈ S, r i) := by
-          by_contra hall; push Not at hall; exact hne (hcorrect r hall)
-        obtain ⟨S₀, hS₀, hneS₀⟩ := hex
-        have hle := Finset.single_le_sum (f := fun S => errInd (x + ∑ i ∈ S, r i))
-          (fun _ _ => by dsimp only [errInd]; split_ifs <;> norm_num) hS₀
-        dsimp only [errInd] at hle; rwa [ite_eq_left hneS₀] at hle
-      · rw [ite_eq_right hne]
-        exact Finset.sum_nonneg fun _ _ => by dsimp only [errInd]; split_ifs <;> norm_num
-    calc (𝔼 r : Fin (d + 1) → (Fin n → F), if selfCorrect r ≠ evalP x then (1 : ℝ) else 0)
-        ≤ 𝔼 r : Fin (d + 1) → (Fin n → F), ∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
-              errInd (x + ∑ i ∈ S, r i) := Finset.expect_le_expect fun r _ => hpt r
-      _ = ∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
-            𝔼 r : Fin (d + 1) → (Fin n → F), errInd (x + ∑ i ∈ S, r i) :=
-          Finset.expect_sum_comm _ _ _
-      _ ≤ ∑ _S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅, (δ / (2 : ℝ) ^ (d + 1)) :=
-          Finset.sum_le_sum fun S hS => herr_S S hS
+    exact neg_eq_iff_add_eq_zero.mpr (by
+      rw [add_comm]
+      exact hsplit)
+  have hpt : ∀ r : Fin (d + 1) → (Fin n → F),
+      1 - ∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅, errInd (x + ∑ i ∈ S, r i) ≤
+        if selfCorrect r = evalP x then (1 : ℝ) else 0 := fun r => by
+    have herr_nn : ∀ S, 0 ≤ errInd (x + ∑ i ∈ S, r i) := fun S => by
+      dsimp only [errInd]
+      split_ifs <;> norm_num
+    by_cases heq : selfCorrect r = evalP x
+    · rw [ite_eq_left heq]
+      have hnn : 0 ≤ ∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
+          errInd (x + ∑ i ∈ S, r i) := Finset.sum_nonneg fun S _ => herr_nn S
+      linarith
+    · rw [ite_eq_right heq]
+      obtain ⟨S₀, hS₀, hneS₀⟩ : ∃ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
+          C (x + ∑ i ∈ S, r i) ≠ evalP (x + ∑ i ∈ S, r i) := by
+        by_contra hall
+        push Not at hall
+        exact heq (hcorrect r hall)
+      have hle := Finset.single_le_sum (f := fun S => errInd (x + ∑ i ∈ S, r i))
+        (fun S _ => herr_nn S) hS₀
+      dsimp only [errInd] at hle
+      rw [ite_eq_left hneS₀] at hle
+      linarith
+  have herr_sum : (∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
+        𝔼 r : Fin (d + 1) → (Fin n → F), errInd (x + ∑ i ∈ S, r i)) ≤ δ := by
+    calc _ ≤ ∑ _S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅, (δ / (2 : ℝ) ^ (d + 1)) :=
+          Finset.sum_le_sum fun S hS => by
+            rw [expect_add_sum_subset_eq (Finset.nonempty_of_ne_empty (mem_erase.mp hS).1) x errInd,
+              Fintype.expect_eq_sum_div_card]
+            dsimp only [errInd]
+            rw [Finset.sum_boole, Fintype.card_fun, Fintype.card_fin]
+            simpa [Nat.cast_pow] using hC
       _ ≤ (2 : ℝ) ^ (d + 1) * (δ / (2 : ℝ) ^ (d + 1)) := by
           rw [Finset.sum_const, nsmul_eq_mul]
           refine mul_le_mul_of_nonneg_right ?_ (by positivity)
           exact_mod_cast (Finset.card_erase_le.trans_eq (by simp :
             (univ : Finset (Finset (Fin (d + 1)))).card = 2 ^ (d + 1)))
       _ = δ := by field_simp
-  have hsum1 : (𝔼 r : Fin (d + 1) → (Fin n → F),
-        if selfCorrect r = evalP x then (1 : ℝ) else 0) +
-      (𝔼 r : Fin (d + 1) → (Fin n → F),
-        if selfCorrect r ≠ evalP x then (1 : ℝ) else 0) = 1 := by
-    rw [← Finset.expect_add_distrib]
-    exact (Finset.expect_congr rfl fun r _ => by
-      by_cases h : selfCorrect r = evalP x <;> simp [h]).trans
-      (Finset.expect_const Finset.univ_nonempty (1 : ℝ))
-  linarith
+  calc 1 - δ ≤ 1 - ∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
+          𝔼 r : Fin (d + 1) → (Fin n → F), errInd (x + ∑ i ∈ S, r i) := by linarith
+    _ = 𝔼 r : Fin (d + 1) → (Fin n → F),
+          (1 - ∑ S ∈ (univ : Finset (Finset (Fin (d + 1)))).erase ∅,
+            errInd (x + ∑ i ∈ S, r i)) := by
+        rw [Finset.expect_sub_distrib, Finset.expect_const Finset.univ_nonempty,
+          Finset.expect_sum_comm]
+    _ ≤ 𝔼 r : Fin (d + 1) → (Fin n → F), if selfCorrect r = evalP x then (1 : ℝ) else 0 :=
+        Finset.expect_le_expect fun r _ => hpt r
 
-/-! ### Part 3: Unconditional Impossibility of Uniform Classical RSRs (Appendix A.2, Thm. A.5) -/
+/-! ### Part 3: Unconditional Impossibility of Uniform Classical RSRs (Appendix A.2, Thm. A.7) -/
 
 /-- Index type `(i, S)` of single-monomial degree-`d` polynomial maps `p_{i,S} : F^n → F^n`
 (`p_i(x) = ∏_{s ∈ S} x_s`, `p_j = 0` for `j ≠ i`, TR26-360 §A.2). -/
@@ -800,19 +788,26 @@ private theorem card_monomialIdx (n d : ℕ) :
   rw [h, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
 
 /-- Evaluation of the single-monomial polynomial map `p_{i,S} : F^n → F^n`. -/
-def singleMonomialEval {n : ℕ} {F : Type*} [CommRing F]
+@[expose] def singleMonomialEval {n : ℕ} {F : Type*} [CommRing F]
     (i : Fin n) (S : Finset (Fin n)) (x : Fin n → F) : Fin n → F :=
   fun j => if j = i then ∏ s ∈ S, x s else 0
 
+/-- Coordinate formula for `singleMonomialEval`. -/
+@[simp, scoped grind =]
+theorem singleMonomialEval_apply {n : ℕ} {F : Type*} [CommRing F]
+    (i : Fin n) (S : Finset (Fin n)) (x : Fin n → F) (j : Fin n) :
+    singleMonomialEval i S x j = if j = i then ∏ s ∈ S, x s else 0 :=
+  rfl
+
 /-- At the all-ones vector `1^n`, `p_{i,S}(1^n) = e_i` (standard basis vector). -/
-@[local simp]
-private theorem singleMonomialEval_ones {n : ℕ} {F : Type*} [CommRing F]
+@[simp, scoped grind =]
+theorem singleMonomialEval_ones {n : ℕ} {F : Type*} [CommRing F]
     (i : Fin n) (S : Finset (Fin n)) :
     singleMonomialEval i S (fun _ => 1) = Pi.single i (1 : F) := by
   ext j
   by_cases hji : j = i
-  · subst hji; simp [singleMonomialEval]
-  · simp [singleMonomialEval, hji]
+  · subst hji; simp
+  · simp [hji]
 
 /-- **Validity of the constant-zero oracle `𝒪_0` for every `p_{i,S}` (TR26-360 §A.2)**:
 for any finite field `F` and `d ≥ 1` with `|S| = d`,
@@ -824,76 +819,49 @@ theorem zero_oracle_valid_for_singleMonomial {n d : ℕ} {F : Type*} [Field F] [
         (Fintype.card F : ℝ) ^ n := by
   have hq_pos : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
   have hq_ge1 : (1 : ℝ) ≤ Fintype.card F := by exact_mod_cast Fintype.card_pos (α := F)
-  -- Nonzero evaluations occur iff `∀ s ∈ S, x s ≠ 0`.
   have hnz_eq : (univ.filter fun x : Fin n → F => singleMonomialEval i S x ≠ 0) =
-      univ.filter fun x : Fin n → F => ∀ s ∈ S, x s ≠ 0 := by
+      Fintype.piFinset fun j : Fin n => if j ∈ S then univ.erase (0 : F) else univ := by
     ext x
-    simp only [mem_filter, mem_univ, true_and, ne_eq, funext_iff, Pi.zero_apply,
-      singleMonomialEval]
+    simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset, ne_eq, funext_iff,
+      Pi.zero_apply, singleMonomialEval_apply]
     constructor
-    · intro hne s hs hx0
-      apply hne
-      intro j
-      by_cases hji : j = i
-      · subst hji
-        rw [ite_eq_left rfl]
-        exact Finset.prod_eq_zero hs hx0
-      · rw [ite_eq_right hji]
+    · intro hne j
+      by_cases hj : j ∈ S
+      · rw [ite_eq_left hj, mem_erase]
+        refine ⟨fun hx0 => hne fun k => ?_, mem_univ _⟩
+        by_cases hki : k = i
+        · subst hki
+          rw [ite_eq_left rfl]
+          exact Finset.prod_eq_zero hj hx0
+        · rw [ite_eq_right hki]
+      · simp [hj]
     · intro hall h0
       have hi := h0 i
       rw [ite_eq_left rfl] at hi
-      exact (Finset.prod_ne_zero_iff.mpr hall) hi
-  have hnz_card : (univ.filter fun x : Fin n → F => ∀ s ∈ S, x s ≠ 0).card =
+      exact (Finset.prod_ne_zero_iff.mpr fun s hs => by simpa [hs] using hall s) hi
+  have hnz_card : (univ.filter fun x : Fin n → F => singleMonomialEval i S x ≠ 0).card =
       (Fintype.card F - 1) ^ d * Fintype.card F ^ (n - d) := by
-    have hbij : (univ.filter fun x : Fin n → F => ∀ s ∈ S, x s ≠ 0).card =
-        Fintype.card ((S → {a : F // a ≠ 0}) × (↥Sᶜ → F)) := by
-      rw [← Fintype.card_coe]
-      refine Fintype.card_congr
-        { toFun := fun ⟨x, hx⟩ =>
-            (fun s => ⟨x s.val, (mem_filter.mp hx).2 s.val s.property⟩,
-             fun s => x s.val)
-          invFun := fun (f, g) =>
-            ⟨fun j => if h : j ∈ S then (f ⟨j, h⟩).val else g ⟨j, mem_compl.mpr h⟩,
-             mem_filter.mpr ⟨mem_univ _, fun s hs => by
-               dsimp only
-               rw [dite_eq_left hs]
-               exact (f ⟨s, hs⟩).property⟩⟩
-          left_inv := fun ⟨x, _⟩ => by
-            apply Subtype.ext
-            ext j
-            by_cases hj : j ∈ S <;> simp [hj]
-          right_inv := fun (f, g) => by
-            apply Prod.ext
-            · ext s
-              simp [s.property]
-            · ext s
-              have hns : s.val ∉ S := mem_compl.mp s.property
-              simp [hns] }
-    rw [hbij, Fintype.card_prod, Fintype.card_fun, Fintype.card_fun, Fintype.card_coe,
-      Fintype.card_coe, Finset.card_compl, Fintype.card_fin, hS]
-    have hsub : Fintype.card {a : F // a ≠ 0} = Fintype.card F - 1 := by
-      rw [Fintype.card_subtype]
-      have hfilt : (univ.filter fun a : F => a ≠ 0) = univ.erase 0 := by
-        ext a
-        simp
-      rw [hfilt, Finset.card_erase_of_mem (mem_univ 0), Finset.card_univ]
-    rw [hsub]
+    rw [hnz_eq, Fintype.card_piFinset]
+    simp_rw [apply_ite Finset.card, Finset.card_erase_of_mem (mem_univ (0 : F)), Finset.card_univ]
+    rw [Finset.prod_ite, Finset.prod_const, Finset.prod_const,
+      Finset.filter_mem_eq_inter, Finset.univ_inter,
+      Finset.filter_notMem_eq_sdiff, ← Finset.compl_eq_univ_sdiff,
+      Finset.card_compl, Fintype.card_fin, hS]
   have hpart : (univ.filter fun x : Fin n → F => singleMonomialEval i S x = 0).card +
       (univ.filter fun x : Fin n → F => singleMonomialEval i S x ≠ 0).card =
       Fintype.card F ^ n := by
-    have h := Finset.card_filter_add_card_filter_not (s := (univ : Finset (Fin n → F)))
-      (p := fun x => singleMonomialEval i S x = 0)
-    simpa [Fintype.card_fun, Fintype.card_fin] using h
+    simpa [Fintype.card_fun, Fintype.card_fin] using
+      Finset.card_filter_add_card_filter_not (s := (univ : Finset (Fin n → F)))
+        (p := fun x => singleMonomialEval i S x = 0)
   have hd_le_n : d ≤ n := hS ▸ (Finset.card_le_univ S).trans_eq (Fintype.card_fin n)
   have hnz_div : ((univ.filter fun x : Fin n → F => singleMonomialEval i S x ≠ 0).card : ℝ) /
       (Fintype.card F : ℝ) ^ n = (1 - 1 / (Fintype.card F : ℝ)) ^ d := by
-    rw [hnz_eq, hnz_card, Nat.cast_mul, Nat.cast_pow, Nat.cast_pow,
-      Nat.cast_sub Fintype.card_pos, Nat.cast_one]
-    have hpow : (Fintype.card F : ℝ) ^ n =
-        (Fintype.card F : ℝ) ^ d * (Fintype.card F : ℝ) ^ (n - d) := by
-      rw [← pow_add, Nat.add_sub_cancel' hd_le_n]
-    rw [hpow, show (Fintype.card F : ℝ) - 1 = (1 - 1 / (Fintype.card F : ℝ)) * Fintype.card F by
-      field_simp, mul_pow]
+    rw [hnz_card, Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_sub Fintype.card_pos,
+      Nat.cast_one, show (Fintype.card F : ℝ) ^ n =
+        (Fintype.card F : ℝ) ^ d * (Fintype.card F : ℝ) ^ (n - d) by
+        rw [← pow_add, Nat.add_sub_cancel' hd_le_n],
+      show (Fintype.card F : ℝ) - 1 = (1 - 1 / (Fintype.card F : ℝ)) * Fintype.card F by
+        field_simp, mul_pow]
     field_simp
   have hzero_div : ((univ.filter fun x : Fin n → F => singleMonomialEval i S x = 0).card : ℝ) /
       (Fintype.card F : ℝ) ^ n = 1 - (1 - 1 / (Fintype.card F : ℝ)) ^ d := by
@@ -904,123 +872,92 @@ theorem zero_oracle_valid_for_singleMonomial {n d : ℕ} {F : Type*} [Field F] [
     rw [add_div, div_self (by positivity), hnz_div] at hdiv
     linarith
   rw [hzero_div]
-  have hbase : 0 ≤ 1 - 1 / (Fintype.card F : ℝ) := by
-    have : 1 / (Fintype.card F : ℝ) ≤ 1 := (div_le_one hq_pos).mpr hq_ge1
-    linarith
+  have hbase : 0 ≤ 1 - 1 / (Fintype.card F : ℝ) := by linarith [(div_le_one hq_pos).mpr hq_ge1]
   have hle1 : 1 - 1 / (Fintype.card F : ℝ) ≤ 1 := by
-    have : 0 ≤ 1 / (Fintype.card F : ℝ) := by positivity
-    linarith
+    linarith [show (0 : ℝ) ≤ 1 / Fintype.card F by positivity]
   have hpow_le : (1 - 1 / (Fintype.card F : ℝ)) ^ d ≤ 1 - 1 / (Fintype.card F : ℝ) := by
     simpa using pow_le_pow_of_le_one hbase hle1 hd
   linarith
 
-/-- Adaptive deterministic query decision tree querying an oracle `α → β` and outputting `γ`. -/
-inductive AdaptiveQueryTree (α β γ : Type*) where
-  /-- Leaf outputting a value in `γ` with 0 further queries. -/
-  | leaf (out : γ) : AdaptiveQueryTree α β γ
-  /-- Internal node querying coordinate `q : α` and branching on the answer `β`. -/
-  | node (q : α) (branch : β → AdaptiveQueryTree α β γ) : AdaptiveQueryTree α β γ
-
-namespace AdaptiveQueryTree
-
-/-- Evaluation of an adaptive query tree on an oracle `o : α → β`. -/
-@[expose] def eval {α β γ : Type*} : AdaptiveQueryTree α β γ → (α → β) → γ
-  | .leaf out, _ => out
-  | .node q branch, o => (branch (o q)).eval o
-
-/-- Predicate that every root-to-leaf path of `T` makes at most `t` queries. -/
-@[expose] def DepthLe {α β γ : Type*} : AdaptiveQueryTree α β γ → ℕ → Prop
-  | .leaf _, _ => True
-  | .node _ branch, t => ∃ t', t' + 1 ≤ t ∧ ∀ b, (branch b).DepthLe t'
-
 /-- Coefficient oracle of the single-monomial map `p_{i,S}`: returns `1` at `idx = (i, S)` and
 `0` everywhere else. -/
-def singleMonomialOracle {n d : ℕ} {F : Type*} [Zero F] [One F]
+@[expose] def singleMonomialOracle {n d : ℕ} {F : Type*} [Zero F] [One F]
     [DecidableEq (MonomialIdx n d)] (idx : MonomialIdx n d) : MonomialIdx n d → F :=
   fun q => if q = idx then 1 else 0
 
+/-- Evaluation of `singleMonomialOracle` at a query coordinate. -/
+@[simp, scoped grind =]
+theorem singleMonomialOracle_apply {n d : ℕ} {F : Type*} [Zero F] [One F]
+    [DecidableEq (MonomialIdx n d)] (idx q : MonomialIdx n d) :
+    singleMonomialOracle (F := F) idx q = if q = idx then 1 else 0 :=
+  rfl
+
 /-- **Deterministic winning-instance bound (TR26-360 §A.2)**: any adaptive coefficient-query tree
-of depth `≤ t` correctly identifies `e_i = p_{i,S}(1^n)` on at most `t + Nat.choose n d` pairs
-`(i, S) ∈ MonomialIdx n d`. -/
+`T : Cslib.QueryTree (MonomialIdx n d) F (Fin n → F) t` of query budget `t` correctly identifies
+`e_i = p_{i,S}(1^n)` on at most `t + Nat.choose n d` pairs `(i, S) ∈ MonomialIdx n d`. -/
 theorem card_singleMonomial_tree_wins_le {n d : ℕ} {F : Type*} [Field F] [DecidableEq F] :
-    ∀ (t : ℕ) (T : AdaptiveQueryTree (MonomialIdx n d) F (Fin n → F)),
-      T.DepthLe t →
+    ∀ {t : ℕ} (T : QueryTree (MonomialIdx n d) F (Fin n → F) t),
       (univ.filter fun idx : MonomialIdx n d =>
         T.eval (singleMonomialOracle idx) = Pi.single idx.fst (1 : F)).card ≤
         t + Nat.choose n d
-  | t, .leaf out, _ => by
-    -- At most one coordinate `i` satisfies `out = Pi.single i 1`, giving `≤ C(n, d)` pairs.
+  | t, .ret out => by
     by_cases hex : ∃ i₀ : Fin n, out = Pi.single i₀ (1 : F)
     · obtain ⟨i₀, hi₀⟩ := hex
       have hsub : (univ.filter fun idx : MonomialIdx n d =>
           out = Pi.single idx.fst (1 : F)) ⊆
           ({i₀} : Finset (Fin n)) ×ˢ (univ : Finset {S : Finset (Fin n) // S.card = d}) := by
         intro idx hidx
-        have hidx' : out = Pi.single idx.fst (1 : F) := (mem_filter.mp hidx).2
-        have heq : (Pi.single i₀ (1 : F) : Fin n → F) = Pi.single idx.fst (1 : F) :=
-          hi₀.symm.trans hidx'
-        have h1 : (Pi.single i₀ (1 : F) : Fin n → F) i₀ =
-            (Pi.single idx.fst (1 : F) : Fin n → F) i₀ :=
-          congrFun heq i₀
-        have hi_eq : idx.fst = i₀ := by
-          by_contra hne
-          simp [Ne.symm hne] at h1
+        have h1 := congrFun (hi₀.symm.trans (mem_filter.mp hidx).2) i₀
+        have hi_eq : idx.fst = i₀ := by by_contra hne; simp [Ne.symm hne] at h1
         exact Finset.mem_product.mpr ⟨Finset.mem_singleton.mpr hi_eq, mem_univ _⟩
       have hcard := Finset.card_le_card hsub
       rw [Finset.card_product, Finset.card_singleton, one_mul, Finset.card_univ] at hcard
       have hch : Fintype.card {S : Finset (Fin n) // S.card = d} = Nat.choose n d := by
         have h1 := card_monomialIdx n d
         rw [Fintype.card_prod, Fintype.card_fin] at h1
-        have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => Fin.elim0 (h0 ▸ i₀)
-        exact Nat.eq_of_mul_eq_mul_left hn h1
+        exact Nat.eq_of_mul_eq_mul_left (Nat.pos_of_ne_zero fun h0 => Fin.elim0 (h0 ▸ i₀)) h1
       rw [hch] at hcard
-      simp only [eval]
+      simp only [QueryTree.eval_ret]
       exact hcard.trans (Nat.le_add_left _ t)
     · have hemp : (univ.filter fun idx : MonomialIdx n d =>
-          (AdaptiveQueryTree.leaf out).eval (singleMonomialOracle (F := F) idx) =
-            Pi.single idx.fst (1 : F)) = ∅ := by
+          (QueryTree.ret out : QueryTree (MonomialIdx n d) F (Fin n → F) t).eval
+            (singleMonomialOracle idx) = Pi.single idx.fst (1 : F)) = ∅ := by
         rw [Finset.filter_eq_empty_iff]
         intro idx _ hEq; exact hex ⟨idx.fst, hEq⟩
-      rw [hemp, card_empty]
-      exact Nat.zero_le _
-  | t, .node q branch, hdepth => by
-    obtain ⟨t', ht', hbr⟩ := hdepth
+      rw [hemp, card_empty]; exact Nat.zero_le _
+  | _ + 1, .query q next => by
     have hsub : (univ.filter fun idx : MonomialIdx n d =>
-        (AdaptiveQueryTree.node q branch).eval (singleMonomialOracle idx) =
+        (QueryTree.query q next).eval (singleMonomialOracle idx) =
           Pi.single idx.fst (1 : F)) ⊆
         insert q (univ.filter fun idx : MonomialIdx n d =>
-          (branch 0).eval (singleMonomialOracle idx) = Pi.single idx.fst (1 : F)) := by
+          (next 0).eval (singleMonomialOracle idx) = Pi.single idx.fst (1 : F)) := by
       intro idx hidx
       by_cases hq : idx = q
       · subst hq; exact Finset.mem_insert_self _ _
       · refine Finset.mem_insert_of_mem (mem_filter.mpr ⟨mem_univ _, ?_⟩)
-        have h0 : singleMonomialOracle idx q = (0 : F) := by
-          simp [singleMonomialOracle, Ne.symm hq]
+        have h0 : singleMonomialOracle idx q = (0 : F) := by simp [Ne.symm hq]
         have hev := (mem_filter.mp hidx).2
-        simpa [eval, h0] using hev
-    have hih := card_singleMonomial_tree_wins_le t' (branch 0) (hbr 0)
-    finset_card [hsub, hih, ht']
+        rw [QueryTree.eval_query, h0] at hev
+        exact hev
+    have hih := card_singleMonomial_tree_wins_le (next 0)
+    finset_card [hsub, hih]
 
-end AdaptiveQueryTree
-
-/-- **Theorem A.5 of TR26-360 — Impossibility of `o(n^{d+1})`-query uniform classical random
+/-- **Theorem A.7 of TR26-360 — Impossibility of `o(n^{d+1})`-query uniform classical random
 self-reductions for degree-`d` polynomial maps**:
 for any finite field `F`, any `n, d ≥ 1` with `d ≤ n`, and any randomized uniform adaptive
-coefficient-query algorithm (a family `alg : Ω → AdaptiveQueryTree (MonomialIdx n d) F (Fin n → F)`
-of depth `≤ t` over a nonempty finite coin space `Ω`), its average success probability over
-uniform `p_{i,S}` at `x = 1^n` with the valid `ε`-average-case zero oracle `𝒪_0` (`ε ≤ 1 / |F|`)
-is at most `t / (n * C(n, d)) + 1 / n`.
-Consequently, NO uniform `ε`-tolerant classical RSR with `t / (n * C(n, d)) + 1 / n < 2 / 3`
-can achieve worst-case success `≥ 2 / 3` across all degree-`d` polynomial maps. -/
+coefficient-query algorithm (`alg : Ω → Cslib.QueryTree (MonomialIdx n d) F (Fin n → F) t` over a
+nonempty finite coin space `Ω`), its average success probability over uniform `p_{i,S}` at
+`x = 1^n` with the valid `ε`-average-case zero oracle `𝒪_0` (`ε ≤ 1 / |F|`) is at most
+`t / (n * C(n, d)) + 1 / n`.
+Consequently, no uniform `ε`-tolerant classical RSR with `t / (n * C(n, d)) + 1 / n < 2 / 3` can
+achieve worst-case success `≥ 2 / 3` across all degree-`d` polynomial maps. -/
 theorem no_uniform_classical_rsr_degree_d {n d t : ℕ} {F Ω : Type*}
     [Field F] [DecidableEq F] [Fintype Ω] [Nonempty Ω]
     (hn : 1 ≤ n) (hdn : d ≤ n)
-    (alg : Ω → AdaptiveQueryTree (MonomialIdx n d) F (Fin n → F))
-    (hdepth : ∀ ω, (alg ω).DepthLe t) :
+    (alg : Ω → QueryTree (MonomialIdx n d) F (Fin n → F) t) :
     (𝔼 idx : MonomialIdx n d, 𝔼 ω : Ω,
       let (i, S) := idx
-      if (alg ω).eval (AdaptiveQueryTree.singleMonomialOracle (i, S)) =
-          singleMonomialEval i S.val (fun _ => 1)
+      if (alg ω).eval (singleMonomialOracle (i, S)) = singleMonomialEval i S.val (fun _ => 1)
       then (1 : ℝ) else 0) ≤
     (t : ℝ) / ((n * Nat.choose n d : ℕ) : ℝ) + 1 / (n : ℝ) := by
   have hch_pos : 0 < Nat.choose n d := Nat.choose_pos hdn
@@ -1030,35 +967,25 @@ theorem no_uniform_classical_rsr_degree_d {n d t : ℕ} {F Ω : Type*}
   refine (Finset.expect_le_expect fun ω _ => ?_).trans_eq
     (Finset.expect_const Finset.univ_nonempty
       ((t : ℝ) / ((n * Nat.choose n d : ℕ) : ℝ) + 1 / (n : ℝ)))
-  have hω : (𝔼 idx : MonomialIdx n d,
+  have hrew : (𝔼 idx : MonomialIdx n d,
       let (i, S) := idx
-      if (alg ω).eval (AdaptiveQueryTree.singleMonomialOracle (i, S)) =
-          singleMonomialEval i S.val (fun _ => 1)
-      then (1 : ℝ) else 0) ≤
-      (t : ℝ) / ((n * Nat.choose n d : ℕ) : ℝ) + 1 / (n : ℝ) := by
-    have hrew : (𝔼 idx : MonomialIdx n d,
-        let (i, S) := idx
-        if (alg ω).eval (AdaptiveQueryTree.singleMonomialOracle (i, S)) =
-            singleMonomialEval i S.val (fun _ => 1)
-        then (1 : ℝ) else 0) =
-      𝔼 idx : MonomialIdx n d,
-        if (alg ω).eval (AdaptiveQueryTree.singleMonomialOracle idx) =
-            Pi.single idx.fst (1 : F)
-        then (1 : ℝ) else 0 :=
-      Finset.expect_congr rfl fun ⟨i, S⟩ _ => by simp [singleMonomialEval_ones]
-    rw [hrew, Fintype.expect_eq_sum_div_card, Finset.sum_boole, card_monomialIdx]
-    have hwin := AdaptiveQueryTree.card_singleMonomial_tree_wins_le t (alg ω) (hdepth ω)
-    have hwinR : (((univ.filter fun idx : MonomialIdx n d =>
-        (alg ω).eval (AdaptiveQueryTree.singleMonomialOracle idx) =
-          Pi.single idx.fst (1 : F)).card : ℕ) : ℝ) ≤
-        (t : ℝ) + (Nat.choose n d : ℝ) := by cast_linarith [hwin]
-    calc _ ≤ ((t : ℝ) + (Nat.choose n d : ℝ)) / ((n * Nat.choose n d : ℕ) : ℝ) :=
-          div_le_div_of_nonneg_right hwinR hN_pos.le
-      _ = (t : ℝ) / ((n * Nat.choose n d : ℕ) : ℝ) + 1 / (n : ℝ) := by
-          rw [add_div, Nat.cast_mul]
-          congr 1
-          have hchR : (Nat.choose n d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hch_pos.ne'
-          field_simp
-  exact hω
+      if (alg ω).eval (singleMonomialOracle (i, S)) = singleMonomialEval i S.val (fun _ => 1)
+      then (1 : ℝ) else 0) =
+    𝔼 idx : MonomialIdx n d,
+      if (alg ω).eval (singleMonomialOracle idx) = Pi.single idx.fst (1 : F)
+      then (1 : ℝ) else 0 :=
+    Finset.expect_congr rfl fun ⟨i, S⟩ _ => by simp
+  rw [hrew, Fintype.expect_eq_sum_div_card, Finset.sum_boole, card_monomialIdx]
+  have hwin := card_singleMonomial_tree_wins_le (alg ω)
+  have hwinR : (((univ.filter fun idx : MonomialIdx n d =>
+      (alg ω).eval (singleMonomialOracle idx) = Pi.single idx.fst (1 : F)).card : ℕ) : ℝ) ≤
+      (t : ℝ) + (Nat.choose n d : ℝ) := by cast_linarith [hwin]
+  calc _ ≤ ((t : ℝ) + (Nat.choose n d : ℝ)) / ((n * Nat.choose n d : ℕ) : ℝ) :=
+        div_le_div_of_nonneg_right hwinR hN_pos.le
+    _ = (t : ℝ) / ((n * Nat.choose n d : ℕ) : ℝ) + 1 / (n : ℝ) := by
+        rw [add_div, Nat.cast_mul]
+        congr 1
+        have hchR : (Nat.choose n d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hch_pos.ne'
+        field_simp
 
 end Cslib.Complexity.Quantum.WorstToAverage
