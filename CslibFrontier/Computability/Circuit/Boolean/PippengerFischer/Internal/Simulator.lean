@@ -19,7 +19,7 @@ import Mathlib.Tactic.FinCases
 Implements the uniform bidirectional hierarchical 2-adic tape `HierTape α K` and the oblivious
 functional multi-tape Turing machine simulator `SimCfg`/`simRun` behind the Pippenger–Fischer
 `O((n + t) log(n + t))` circuit simulation [PippengerFischer1979], [Wegener1987, Theorem 9.2.3],
-together with exact step-by-step correspondence `simRun_correct` against `MachineSimulation.cfgAt`.
+together with exact step-by-step correspondence `simRun_out_eq` against `MachineSimulation.cfgAt`.
 -/
 
 @[expose] public section
@@ -163,7 +163,7 @@ private theorem rebalancePair_cnt_fst {α : Type*} {j : ℕ} (b : Block α j) (p
   fin_cases cb <;> simp [Slack, rebalancePair, rebalanceFstCnt]
 
 private theorem rebalancePair_cnt_snd {α : Type*} {j s : ℕ} (b : Block α j) (p : Block α (j + 1))
-    (hp : Slack s p.cnt.val) (hs : s ≤ 1) :
+    (hp : Slack s p.cnt.val) :
     Slack (s + 1) (rebalancePair b p).2.cnt.val := by
   dsimp only [Slack, rebalancePair, rebalanceSnd, Block.pop, Block.push] at hp ⊢
   split_ifs
@@ -287,10 +287,6 @@ private theorem levelBound_le_one (t j : ℕ) : levelBound t j ≤ 1 := by
   unfold levelBound
   omega
 
-@[local simp]
-private theorem levelBound_zero (j : ℕ) : levelBound 0 j = 0 := by
-  simp [levelBound]
-
 private theorem two_dvd_div_pow_iff {n j : ℕ} (hdvd : 2 ^ j ∣ n) :
     2 ∣ n / 2 ^ j ↔ 2 ^ (j + 1) ∣ n := by
   rw [Nat.dvd_div_iff_mul_dvd hdvd, Nat.pow_succ, Nat.mul_comm]
@@ -378,7 +374,7 @@ private theorem rebalanceUpTo_spec {α : Type*} {K t : ℕ} {ht : HalfTape α K}
           rw [hm1_eq]
           exact hp_valid
         simp only [rebalanceUpTo, hdvd, ↓reduceIte, rebalanceOne_apply_succ]
-        exact rebalancePair_cnt_snd (ht' ⟨m, by omega⟩) (ht' ⟨m + 1, by omega⟩) hp' hlb_p
+        exact rebalancePair_cnt_snd (ht' ⟨m, by omega⟩) (ht' ⟨m + 1, by omega⟩) hp'
     · refine ⟨by simpa [rebalanceUpTo, hdvd] using ih_list, ?_, fun h => absurd h hdvd⟩
       intro j hj
       simp only [rebalanceUpTo, hdvd, ↓reduceIte]
@@ -421,7 +417,7 @@ def initHalfTape {α : Type*} (f : ℕ → α) (blank : α) (K : ℕ) : HalfTape
 
 private theorem initHalfTape_validAt_zero {α : Type*} (f : ℕ → α) (blank : α) (K : ℕ) :
     (initHalfTape f blank K).ValidAt 0 := fun j => by
-  simp [Slack, initHalfTape]
+  simp [Slack, initHalfTape, levelBound]
 
 private theorem toList_initHalfTape {α : Type*} (f : ℕ → α) (blank : α) (K : ℕ) :
     (initHalfTape f blank K).toList =

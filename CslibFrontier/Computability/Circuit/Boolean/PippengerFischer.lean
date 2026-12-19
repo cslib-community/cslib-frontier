@@ -155,17 +155,18 @@ theorem exists_complexity_slice_nlogn_of_computableInTime {α : Type*} {enc : α
       ∀ n, complexity interpretation (single (L.slice n)) ≤
         C * (n + t n + 2) * (Nat.log 2 (n + t n + 2) + 1) := by
   obtain ⟨k, State, hfin, tm, htm⟩ := hf
-  have := Fintype.ofFinite State
   classical
   obtain ⟨C, hC⟩ := complexity_slice_acceptedWithin_le_nlogn tm
   refine ⟨MachineSimulation.acceptedWithin tm t, C, fun a => ?_, hC t⟩
   rw [MachineSimulation.mem_acceptedWithin_iff, ((htm a).runFrom_of_le le_rfl).2, encBool_apply]
   simp [OutView.ofList]
 
-private theorem mul_log_add_one_le_of_le_mul {C₀ u v K : ℕ} (hK : 1 ≤ K) (hv : 1 ≤ v)
-    (hle : u ≤ K * v) :
+private theorem mul_log_add_one_le_of_le_mul {C₀ u v K : ℕ} (hle : u ≤ K * v) :
     C₀ * u * (Nat.log 2 u + 1) ≤
       (C₀ * K * (Nat.log 2 K + 2)) * v * (Nat.log 2 v + 1) := by
+  rcases Nat.eq_zero_or_pos u with rfl | hu
+  · simp
+  have hKv : K * v ≠ 0 := by omega
   have hlog : Nat.log 2 u + 1 ≤ (Nat.log 2 K + 2) * (Nat.log 2 v + 1) := by
     have hlt : K * v < 2 ^ (Nat.log 2 K + Nat.log 2 v + 2) :=
       (Nat.mul_lt_mul'' (Nat.lt_pow_succ_log_self Nat.one_lt_two K)
@@ -173,7 +174,7 @@ private theorem mul_log_add_one_le_of_le_mul {C₀ u v K : ℕ} (hK : 1 ≤ K) (
         rw [← pow_add, show (Nat.log 2 K).succ + (Nat.log 2 v).succ =
           Nat.log 2 K + Nat.log 2 v + 2 by omega])
     have hlogKv : Nat.log 2 (K * v) < Nat.log 2 K + Nat.log 2 v + 2 :=
-      (Nat.log_lt_iff_lt_pow Nat.one_lt_two (Nat.mul_ne_zero (by omega) (by omega))).2 hlt
+      (Nat.log_lt_iff_lt_pow Nat.one_lt_two hKv).2 hlt
     have hmono : Nat.log 2 u ≤ Nat.log 2 (K * v) := Nat.log_mono_right hle
     have hmul : Nat.log 2 v ≤ (Nat.log 2 K + 2) * Nat.log 2 v :=
       Nat.le_mul_of_pos_left _ (by omega)
@@ -200,7 +201,7 @@ theorem exists_mem_SIZE_nlogn_of_mem_DTIME {L : Language Bool} {t : ℕ → ℕ}
   let K : ℕ := c₁ + c₂ + 1
   refine ⟨C₀ * K * (Nat.log 2 K + 2), fun n => ?_⟩
   rw [hLL']
-  refine (hC₀ n).trans (mul_log_add_one_le_of_le_mul (by omega) (by omega) ?_)
+  refine (hC₀ n).trans (mul_log_add_one_le_of_le_mul ?_)
   calc n + (c₁ * t n + c₂) + 2
       ≤ 1 * n + c₁ * t n + (c₂ + 1) * 2 := by omega
     _ ≤ K * n + K * t n + K * 2 := by gcongr <;> omega
@@ -235,7 +236,7 @@ theorem complexity_b2_slice_le_nlogn_of_computableInLinearTime
   let K : ℕ := c₀ + 1
   refine ⟨L, C₀ * K * (Nat.log 2 K + 2), hL, fun n => ?_⟩
   refine (complexity_fullInterpretation_le_deMorgan _).trans
-    ((hC₀ n).trans (mul_log_add_one_le_of_le_mul (by omega) (by omega) ?_))
+    ((hC₀ n).trans (mul_log_add_one_le_of_le_mul ?_))
   have h : K * (n + 2) = n + c₀ * (n + 1) + 2 + c₀ := by
     dsimp only [K]
     ring

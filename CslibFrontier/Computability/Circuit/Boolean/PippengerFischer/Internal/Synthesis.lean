@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Basic
-public import Cslib.Computability.Circuit.Synthesis
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.PippengerFischer.Internal.Simulator
 
@@ -26,11 +25,11 @@ import Mathlib.Tactic.Ring
 
 Synthesizes initialization (`initSimCfg`), Phase A local TM steps (`localStep` at constant cost
 `localStepCost k State`), Phase B oblivious 2-adic rebalancing (`rebalanceSimCfg` at cost
-`2 * (k + 1) * rebalanceCost K stepNum`), and the full `t`-step run `synthesis_simRun`, together
-with the amortized `O(K · T)` gate sum `sum_rebalanceCost_le`.
+`2 * (k + 1) * rebalanceCost K stepNum`), and the full `t`-step run `complexity_simRun_out_le`,
+together with the amortized `O(K · T)` gate sum `sum_rebalanceCost_le`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.PippengerFischer.Internal
 
@@ -456,7 +455,7 @@ private theorem synthesis_hierTape_shift {α : Type*} {n K : ℕ} (code : BitPai
   exact ((hhead.union hL).union hR).mono .rfl Set.Subset.rfl (by omega)
 
 /-- Gate budget for initializing one `HalfTape` of height `K`. -/
-def halfTapeInitCost (K : ℕ) : ℕ :=
+@[expose] def halfTapeInitCost (K : ℕ) : ℕ :=
   6 * (K + 1) + 10 * (2 ^ (K + 1) - 1)
 
 private theorem synthesis_initHalfTape {α : Type*} {n K : ℕ} (code : BitPairCode α)
@@ -609,7 +608,7 @@ private theorem synthesis_inTapeFun_bit {n : ℕ} (z : ℤ) (bit : Bool) :
         cases bit <;> rfl
 
 /-- Gate budget for initializing `initSimCfg tm K` from `inputs n`. -/
-def initCost (k : ℕ) (State : Type) [Fintype State] (K : ℕ) : ℕ :=
+@[expose] def initCost (k : ℕ) (State : Type) [Fintype State] (K : ℕ) : ℕ :=
   (Fintype.card State + 1) + 4 + (k + 1) * (2 + 2 * halfTapeInitCost K)
 
 private theorem synthesis_initSimCfg {k n : ℕ} {State : Type} [Fintype State] [DecidableEq State]
