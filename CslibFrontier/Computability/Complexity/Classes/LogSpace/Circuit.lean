@@ -13,18 +13,15 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Complexity.Problems.STCON.Reduction
 import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.LogSpace
-import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Computability.Circuit.Boolean.Unbounded.LogSpace
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.Space
+import Mathlib.Tactic.FinCases
 
 /-!
 # Circuits for nondeterministic logarithmic space
@@ -101,15 +98,16 @@ noncomputable def STCON.matrixWire (D n u v : ℕ) : Fin (n + n) ⊕ Bool :=
     symbolWire (queryIndex (k := k) (radix D n) u) (edgeWithSymbol ntm (radix D n) n u v)
   else .inr (bad (k := k) (State := State) (radix D n) n u)
 
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace in
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput in
 /-- A deterministic machine computes the binary wire address of a matrix entry within the common
 space budget of its binary parameters. Wire addresses `2n` and `2n + 1` are the shared constants
 false and true. The machine uses only the input length and two vertex addresses. -/
 @[local fun_prop]
 theorem STCON.matrixWire_address_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    (D : ℕ) {n u v : α → ℕ} (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S) (hv : ComputableInSpace v enc encNat S) :
-    ComputableInSpace (fun a => (matrixWire ntm D (n a) (u a) (v a)).elim Fin.val
+    (D : ℕ) {n u v : α → ℕ} (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+      (hv : ComputableInSpaceWithOutput v enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => (matrixWire ntm D (n a) (u a) (v a)).elim Fin.val
       (fun b => n a + n a + b.toNat)) enc encNat S := by
   have hB := radix_budget D hn
   have hi := queryIndex_budget (k := k) hB hu
@@ -224,11 +222,11 @@ private theorem compCodeWire_inputCircuit (D n : ℕ) :
       List.length_append, constantLines, List.length_cons, List.length_nil]
     omega
 
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace in
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput in
 private theorem routedWire_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    (D : ℕ) {n i : α → ℕ} (hn : ComputableInSpace n enc encNat S)
-    (hi : ComputableInSpace i enc encNat S) :
-    ComputableInSpace (fun a => routedWire ntm D (n a) (i a)) enc encNat S := by
+    (D : ℕ) {n i : α → ℕ} (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hi : ComputableInSpaceWithOutput i enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => routedWire ntm D (n a) (i a)) enc encNat S := by
   have := vertexBound_budget (k := k) (radix_budget D hn)
   space [routedWire]
 
@@ -262,7 +260,7 @@ private theorem code_acceptanceCircuit (n : ℕ) :
     simp [List.getD_eq_getElem?_getD]
   rw [hget]
 
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.MultiTapeTM.ComputableInLogSpace
 
 private theorem vertices_logspace (D : ℕ) :
@@ -290,7 +288,7 @@ private theorem finalWire_logspace (nD : ℕ) :
   have hbound := vertexBound_budget (k := k) hB
   have hstart := startID_budget ntm hB
   have ht := unaryToBinary_inSpace (rounds_logspace (k := k) nD)
-  have hsq : ComputableInSpace (fun n =>
+  have hsq : ComputableInSpaceWithOutput (fun n =>
       let B := radix nD n
       let N := vertices k nD n
       squareOutputWire N (Nat.clog 2 N) (vertexBound (k := k) B + N * startID ntm B))
@@ -302,7 +300,6 @@ private theorem finalWire_logspace (nD : ℕ) :
 private theorem acceptanceCircuit_uniform :
     Circuit.IsLogspaceUniform Unbounded.encOp (acceptanceCircuit ntm c) := by
   let D := radixExponent State c
-  let gates := Circuit.encGate Unbounded.encOp
   have hw : ComputableInLogSpace (fun p : ℕ × ℕ => routedWire ntm D p.1 p.2)
       (encProd encUnary encUnary) encNat := by
     obtain ⟨t, b, h, _⟩ := routedWire_budget ntm D
@@ -312,13 +309,8 @@ private theorem acceptanceCircuit_uniform :
   have hsq := computableInLogSpace_iterate_squareGateList
     (wire := routedWire ntm D)
     (vertices_logspace (k := k) D) (rounds_logspace (k := k) D) hw
-  have hneg : ComputableInLogSpace (fun n => List.ofFn fun i : Fin n =>
-      (Unbounded.Op.not, [i.val])) encUnary (encList gates) := by
-    apply (map_range .unary ComputableInLogSpace.id (pair (const Unbounded.Op.not)
-      (listCons (unaryToBinary (snd encUnary encUnary)) (const [])))).congr_fun
-    intro n
-    rw [List.map_range_eq_ofFn]
-  have hgs := listAppend (listAppend hneg (const constantLines)) hsq
+  have hgs := listAppend
+    (listAppend Unbounded.computableInLogSpace_inputNegations (const constantLines)) hsq
   have hout := listCons (finalWire_logspace ntm D) (const [])
   apply (pair (ComputableInLogSpace.id (encIn := encUnary)) (pair hgs hout)).congr
   intro n

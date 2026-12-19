@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
 # Lowering typed quantum programs to device words
@@ -222,7 +223,21 @@ def lentPositions {V L : Type} (pos : WirePos V) {n : ℕ} (lend : L ≃ Fin n) 
     List ℕ :=
   List.ofFn fun j : Fin n => pos (e (lend.symm j))
 
+/-- The number of lent wire positions equals the lending cardinality. -/
+@[simp, scoped grind =]
+theorem length_lentPositions {V L : Type} (pos : WirePos V) {n : ℕ} (lend : L ≃ Fin n)
+    (e : L ↪ V) : (lentPositions pos lend e).length = n :=
+  List.length_ofFn
+
+/-- Indexed lookup of a lent wire position within the lending cardinality. -/
+@[scoped grind =]
+theorem getD_lentPositions {V L : Type} (pos : WirePos V) {n : ℕ} (lend : L ≃ Fin n)
+    (e : L ↪ V) {j : ℕ} (hj : j < n) :
+    (lentPositions pos lend e).getD j 0 = pos (e (lend.symm ⟨j, hj⟩)) := by
+  simp [lentPositions, List.getD_eq_getElem?_getD, hj]
+
 /-- The lent wires of a frame, re-lent in the frame's own lending order, are at `0 … L - 1`. -/
+@[qpt_simps]
 theorem lentPositions_frame_inr {O Λ : Type} (own : WirePos O) {L : ℕ}
     (lend : Λ ≃ Fin L) :
     lentPositions (WirePos.frame own L lend) lend Function.Embedding.inr = List.range L := by
@@ -294,23 +309,29 @@ composition. -/
 /-- Library infrastructure (no cited result): lowering a typed quantum program to words does not
 enlarge its set of possible results. -/
 theorem support_qLowerWith_subset {α : Type} (prog : ProbOracleComp (QPorts V LI I) α) :
-    OracleComp.support (qLowerWith iI lend pos limit prog) ⊆ OracleComp.support prog := by
-  rw [qLowerWith, ProbOracleComp.simulate, OracleComp.support, OracleComp.supportWith_substitute]
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
+    OracleComp.support (qLowerWith iI lend pos limit prog) ⊆ OracleComp.support prog :=
+  ProbOracleComp.support_simulate_subset _ prog
 
 end Simp
 
+/-- Lowering a single typed device operation yields `lowerOp`. -/
+@[qpt_simps]
 theorem qLowerWith_query_inl {ιI V : Type} {LI I : ιI → Type} (iI : WordInterface I)
     {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i)) (pos : WirePos V) (limit : ℕ)
     (op : QOp V) :
-    qLowerWith iI lend pos limit (ProbOracleComp.query (spec := QPorts V LI I) (.inl op)) =
+    qLowerWith (α := QDevice V op) iI lend pos limit
+        (ProbOracleComp.query (spec := QPorts V LI I) (.inl op)) =
       lowerOp pos op :=
   ProbOracleComp.simulate_query _ _
 
+/-- Lowering a single typed port call queries the channel with the encoded request and lent wire
+positions, truncating and decoding the reply. -/
+@[qpt_simps]
 theorem qLowerWith_query_inr {ιI V : Type} {LI I : ιI → Type} (iI : WordInterface I)
     {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i)) (pos : WirePos V) (limit : ℕ)
     (i : ιI) (e : LI i ↪ V) :
-    qLowerWith iI lend pos limit (ProbOracleComp.query (spec := QPorts V LI I) (.inr ⟨i, e⟩)) =
+    qLowerWith (α := I i) iI lend pos limit
+        (ProbOracleComp.query (spec := QPorts V LI I) (.inr ⟨i, e⟩)) =
       iI.decodeReply i <$> (List.take limit <$>
         ProbOracleComp.query (spec := fun _ : (DeviceOperation ⊕ iI.Channel) × List Bool =>
           List Bool)
@@ -333,6 +354,8 @@ private example (ports : WordInterface (fun _ : Unit => Bool)) :
   rw [qLowerWith_query_inr]
   rfl
 
+/-- Lowering commutes with `Functor.map`. -/
+@[qpt_simps]
 theorem qLowerWith_map {ιJ V α β : Type} {LJ J : ιJ → Type} (iJ : WordInterface J)
     {lendCard : ιJ → ℕ} (lend : ∀ j, LJ j ≃ Fin (lendCard j)) (pos : WirePos V) (limit : ℕ)
     (f : α → β) (program : ProbOracleComp (QPorts V LJ J) α) :
@@ -343,12 +366,14 @@ theorem qLowerWith_map {ιJ V α β : Type} {LJ J : ιJ → Type} (iJ : WordInte
 program applies is elementary. Samples and port calls are unconstrained. -/
 @[expose]
 def IsElementaryReq {V ιI : Type} {LI : ιI → Type} :
-    ℕ ⊕ (QOp V ⊕ (Σ i : ιI, LI i ↪ V)) → Prop
-  | .inr (.inl ⟨_, _, .unitary U⟩) => Elementary U
-  | _ => True
+    ℕ ⊕ (QOp V ⊕ (Σ i : ιI, LI i ↪ V)) → Prop :=
+  Sum.elim (fun _ => True) fun
+    | .inl ⟨_, _, .unitary U⟩ => Elementary U
+    | _ => True
 
 /-- The outer word translation, seen through `compWires`, where `QMachine.comp` puts the wires of
 an outer activation: `outerShift_frame`. -/
+@[scoped grind =_]
 theorem outerShift_frame_compWires {OA OP Λ : Type} (ownA : WirePos OA) (ownP : WirePos OP)
     (L : ℕ) (lend : Λ ≃ Fin L) (x : OA ⊕ Λ) :
     outerShift L (WirePos.frame ownA L lend x) =
