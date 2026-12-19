@@ -42,6 +42,7 @@ Imported privately by `CslibFrontier.Foundations.Geometry.CAT0.MetricGraphConeCA
 namespace Cslib.CAT0.MetricGraphConeCAT0.Internal
 
 open SimpleGraph.MetricGraph
+open Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic (dist_left dist_right)
 
 universe u
 
@@ -204,11 +205,6 @@ section Midpoints
 
 variable {V : Type u} [Finite V] {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
 
-private lemma coneAng_ray_right (z : ConeCarrier G ℓ hℓ) (q : ConeBase G ℓ hℓ)
-    {r r' : ℝ} (hr : 0 < r) (hr' : 0 < r') :
-    coneAng z (.ray q r hr) = coneAng z (.ray q r' hr') := by
-  cases z <;> rfl
-
 private lemma exists_mid_apex_left (v : ConeCarrier G ℓ hℓ) :
     ∃ m : ConeCarrier G ℓ hℓ, IsPointAt (.apex : ConeCarrier G ℓ hℓ) v (1 / 2) m := by
   cases v with
@@ -237,9 +233,11 @@ private lemma cos_coneAng_sum_nonpos {p q : ConeBase G ℓ hℓ}
     Real.cos (coneAng z (.ray p r₁ hr₁)) + Real.cos (coneAng z (.ray q r₂ hr₂)) ≤ 0 := by
   cases z with
   | apex =>
-    simp only [coneAng, Real.cos_pi]
+    simp only [coneAng_apex_ray, Real.cos_pi]
     linarith
-  | ray w _ _ => exact hcos_sum w
+  | ray w _ _ =>
+    rw [coneAng_ray_ray, coneAng_ray_ray]
+    exact hcos_sum w
 
 private lemma isPointAt_collinear_ray {p q : ConeBase G ℓ hℓ} (hdpq : dist p q = Real.pi)
     (hcos_sum : ∀ w : ConeBase G ℓ hℓ, Real.cos (dist w p) + Real.cos (dist w q) ≤ 0)
@@ -352,10 +350,10 @@ private lemma cosine_cn_sector_same_comp :
   have hθ_val : θ = dist x₀ y₀ := dist_coneBase_eq_of_lt_pi G ℓ hℓ c hθ_ltπ
   have hα_le : α ≤ dist x₀ y₀ := (hαθ.trans_eq hθ_val).le
   have hang_xm : dist (ConeBase.mk c x₀) ⟨c, γ α⟩ = α := by
-    rw [dist_coneBase_same, geodesic_dist_zero hγ hα0.le hα_le,
+    rw [dist_coneBase_same, dist_left hγ ⟨hα0.le, hα_le⟩,
       min_eq_right (hαθ.trans hθ_ltπ).le]
   have hang_ym : dist (ConeBase.mk c y₀) ⟨c, γ α⟩ = θ - α := by
-    rw [dist_coneBase_same, dist_comm, geodesic_dist_end hγ hα0.le hα_le, ← hθ_val,
+    rw [dist_coneBase_same, dist_comm, dist_right hγ ⟨hα0.le, hα_le⟩, ← hθ_val,
       min_eq_right (by linarith)]
   have hφ1 : dist (ConeBase.mk c w₀) ⟨c, γ α⟩ ≤ dist (ConeBase.mk c w₀) ⟨c, x₀⟩ + α :=
     (dist_triangle (ConeBase.mk c w₀) ⟨c, x₀⟩ ⟨c, γ α⟩).trans_eq (by rw [hang_xm])
@@ -392,18 +390,16 @@ private lemma exists_mid_sector (G : SimpleGraph V) (hℓ : 0 < ℓ)
       2 * r_m * Real.cos (coneAng z (.ray ⟨c₁, γ α⟩ r_m hrm_pos)) := by
     cases z with
     | apex =>
-      simp only [coneAng, Real.cos_pi]
+      simp only [coneAng_apex_ray, Real.cos_pi]
       linarith
     | ray wz r hr_pos =>
+      rw [coneAng_ray_ray, coneAng_ray_ray, coneAng_ray_ray]
       rcases wz with ⟨cw, w₀⟩
       by_cases hcw : cw = c₁
       · subst hcw
         exact cosine_cn_sector_same_comp G hℓ hgirth cw (w₀ := w₀) hγ hr₁ hr₂ hrm_pos hθ_ltπ
           hα0 hαθ hid1 hid2
-      · change r₁ * Real.cos (dist (ConeBase.mk cw w₀) ⟨c₁, x₀⟩) +
-            r₂ * Real.cos (dist (ConeBase.mk cw w₀) ⟨c₁, y₀⟩) ≤
-          2 * r_m * Real.cos (dist (ConeBase.mk cw w₀) ⟨c₁, γ α⟩)
-        rw [dist_coneBase_of_ne G ℓ hℓ (p := ⟨cw, w₀⟩) (q := ⟨c₁, x₀⟩) hcw,
+      · rw [dist_coneBase_of_ne G ℓ hℓ (p := ⟨cw, w₀⟩) (q := ⟨c₁, x₀⟩) hcw,
           dist_coneBase_of_ne G ℓ hℓ (p := ⟨cw, w₀⟩) (q := ⟨c₁, y₀⟩) hcw,
           dist_coneBase_of_ne G ℓ hℓ (p := ⟨cw, w₀⟩) (q := ⟨c₁, γ α⟩) hcw, Real.cos_pi]
         linarith

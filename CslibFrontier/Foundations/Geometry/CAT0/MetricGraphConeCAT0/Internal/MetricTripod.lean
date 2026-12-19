@@ -34,10 +34,6 @@ Imported privately by
 
 ## Main results
 
-* `Cslib.CAT0.MetricGraphConeCAT0.Internal.geodesic_dist_zero`: distance from the start of a
-  unit-speed geodesic to `γ u`.
-* `Cslib.CAT0.MetricGraphConeCAT0.Internal.geodesic_dist_end`: distance from `γ u` to the end of
-  a unit-speed geodesic.
 * `Cslib.CAT0.MetricGraphConeCAT0.Internal.dist_geodesic_tripod_eq`: exact tripod distance
   identity for perimeter-`< 2 * π` triangles in high-girth uniform-weight metric graphs.
 -/
@@ -47,31 +43,11 @@ open scoped unitInterval
 namespace Cslib.CAT0.MetricGraphConeCAT0.Internal
 
 open SimpleGraph.MetricGraph
+open Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic (dist_left dist_right)
 
 universe u
 
-/-! ### 1. Geodesic endpoint-distance helpers and `AddCircle` metric bridge -/
-
-public section GeodesicHelpers
-
-/-- Distance from the start point of a unit-speed geodesic to `γ u`. -/
-theorem geodesic_dist_zero {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
-    {x y : SimpleGraph.MetricGraph W} {γ : ℝ → SimpleGraph.MetricGraph W}
-    (hγ : IsGeodesic x y γ) {u : ℝ} (hu0 : 0 ≤ u) (huy : u ≤ dist x y) :
-    dist x (γ u) = u := by
-  rw [← hγ.map_zero, hγ.dist_eq ⟨le_rfl, dist_nonneg⟩ ⟨hu0, huy⟩,
-    zero_sub, abs_neg, abs_of_nonneg hu0]
-
-/-- Distance from `γ u` to the end point of a unit-speed geodesic. -/
-theorem geodesic_dist_end {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
-    {x y : SimpleGraph.MetricGraph W} {γ : ℝ → SimpleGraph.MetricGraph W}
-    (hγ : IsGeodesic x y γ) {u : ℝ} (hu0 : 0 ≤ u) (huy : u ≤ dist x y) :
-    dist (γ u) y = dist x y - u := by
-  conv_lhs => rw [← hγ.map_dist (x := x)]
-  rw [hγ.dist_eq ⟨hu0, huy⟩ ⟨dist_nonneg, le_rfl⟩, abs_sub_comm,
-    abs_of_nonneg (sub_nonneg.mpr huy)]
-
-end GeodesicHelpers
+/-! ### 1. `AddCircle` metric bridge -/
 
 section AddCircleHelpers
 
@@ -299,12 +275,14 @@ private lemma slitCoordEdge_symm (ℓ : ℝ) (d : W.graph.Dart) (t : unitInterva
       ring
 
 private lemma slitBranch_bounds_and_zero {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart)
-    (t : unitInterval) (ht1 : (t : ℝ) < 1) (u : unitInterval) (hu0 : 0 < (u : ℝ))
-    (hu1 : (u : ℝ) < 1) :
+    (t u : unitInterval) :
     0 ≤ slitBranch ℓ t u ∧ slitBranch ℓ t u < cutCap ℓ + ℓ ∧
       (slitBranch ℓ t u = 0 ↔ edgePoint d u = (edgePoint d t : SimpleGraph.MetricGraph W)) := by
   have hM : 2 * ℓ ≤ cutCap ℓ := le_max_right _ _
   have ht0 : 0 ≤ (t : ℝ) := t.property.1
+  have ht1 : (t : ℝ) ≤ 1 := t.property.2
+  have hu0 : 0 ≤ (u : ℝ) := u.property.1
+  have hu1 : (u : ℝ) ≤ 1 := u.property.2
   unfold slitBranch
   by_cases hut : (u : ℝ) ≤ t
   · rw [ite_eq_left hut]
@@ -422,10 +400,9 @@ private lemma slitCoord_bounds_and_zero (z : SimpleGraph.MetricGraph W) :
     by_cases he : d'.edge = d.edge
     · rcases (SimpleGraph.dart_edge_eq_iff d' d).mp he with rfl | rfl
       · rw [slitCoord_edgePoint_self]
-        exact slitBranch_bounds_and_zero hℓ d' t ht1 s hs0 hs1
+        exact slitBranch_bounds_and_zero hℓ d' t s
       · rw [← edgePoint_symm' d s, slitCoord_edgePoint_self]
-        exact slitBranch_bounds_and_zero hℓ d t ht1 (unitInterval.symm s)
-          (sub_pos.mpr hs1) (sub_lt_self 1 hs0)
+        exact slitBranch_bounds_and_zero hℓ d t (unitInterval.symm s)
     · rw [slitCoord_edgePoint_of_edge_ne hℓ hgirth d t ht1 he s]
       have hpos : 0 < (1 - (s : ℝ)) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.fst) +
           (s : ℝ) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.snd) := by
@@ -561,7 +538,7 @@ private lemma exists_dart_of_geodesic_vertex (hw : W.weight = fun _ => ℓ)
     {ε : ℝ} (hε0 : 0 < ε) (hε_lt : ε < ℓ) (hεy : ε ≤ dist (vertex v₀) y) :
     ∃ (d : W.graph.Dart) (t : unitInterval),
       d.fst = v₀ ∧ 0 < (t : ℝ) ∧ γ ε = edgePoint d t ∧ (t : ℝ) * ℓ = ε := by
-  have hdγ := geodesic_dist_zero hγ hε0.le hεy
+  have hdγ := dist_left hγ ⟨hε0.le, hεy⟩
   have hlt : ∀ u : U, u ≠ v₀ →
       dist (vertex v₀ : SimpleGraph.MetricGraph W) (γ ε) <
         dist (vertex v₀ : SimpleGraph.MetricGraph W) (vertex u) := by
@@ -596,7 +573,7 @@ private lemma contrad_of_slit_rays (d : W.graph.Dart) (t : unitInterval) (ht1 : 
       IsGeodesic (edgePoint d t) z γ → ∀ {u : ℝ},
       u ∈ Set.Icc ε (dist (edgePoint d t) z) → γ u ≠ edgePoint d t := by
     intro z γ hγ u hu heq
-    have hdu := geodesic_dist_zero hγ (hε0.le.trans hu.1) hu.2
+    have hdu := dist_left hγ ⟨hε0.le.trans hu.1, hu.2⟩
     rw [heq, dist_self] at hdu
     linarith [hu.1]
   have hbnd1 := abs_slitCoord_sub_le_of_avoid hℓ hgirth d t ht1 hw hε1
@@ -674,9 +651,9 @@ private lemma mem_interval_of_diverging_edgePoint (d : W.graph.Dart) (t : unitIn
     unfold slitBranch unitIntervalAdd
     rw [ite_eq_right (by linarith [div_pos hε0 hℓ]), add_sub_cancel_left, div_mul_cancel₀ _ hℓ.ne']
   rcases eq_edgePoint_sub_or_add_of_dist_eq hℓ hw d hε0 hε_lo hε_hi
-      (geodesic_dist_zero hγ₁ hε0.le hε1) with h1 | h1 <;>
+      (dist_left hγ₁ ⟨hε0.le, hε1⟩) with h1 | h1 <;>
     rcases eq_edgePoint_sub_or_add_of_dist_eq hℓ hw d hε0 hε_lo hε_hi
-      (geodesic_dist_zero hγ₂ hε0.le hε2) with h2 | h2
+      (dist_left hγ₂ ⟨hε0.le, hε2⟩) with h2 | h2
   · exact hdiv ε hε0 hε_min (h1.trans h2.symm)
   · exact contrad_of_slit_rays hℓ hw hgirth d t ht1 hγ₁ hγ₂ hε0 hε1 hε2
       (h1.symm ▸ hslit_minus) (h2.symm ▸ hslit_plus) hnot_int hperim
@@ -719,14 +696,14 @@ private lemma mem_interval_of_max_tripodSet {x₀ y₀ w : SimpleGraph.MetricGra
     have hsub := hγ.subsegment hs_Icc.1 hs_Icc.2 le_rfl
     rwa [hγ.map_dist] at hsub
   obtain ⟨γw, hγw⟩ := exists_isGeodesic pStar w
-  have hdp_y : dist pStar y₀ = dist x₀ y₀ - sStar := geodesic_dist_end hγ hs_Icc.1 hs_Icc.2
+  have hdp_y : dist pStar y₀ = dist x₀ y₀ - sStar := dist_right hγ hs_Icc
   refine mem_interval_of_diverging_geodesics hℓ hw hgirth hpy hpw hγ_plus hγw
     (fun ε hε0 hε_min heq => ?_) (by linarith [hs_Icc.1])
   have hε_y : ε ≤ dist x₀ y₀ - sStar := (hε_min.trans (min_le_left _ _)).trans_eq hdp_y
   have hε_w : ε ≤ dist pStar w := hε_min.trans (min_le_right _ _)
   have hmem' : sStar + ε ∈ { s ∈ Set.Icc 0 (dist x₀ y₀) | s + dist (γ s) w = dist x₀ w } := by
     refine ⟨⟨by linarith [hs_Icc.1], by linarith⟩, ?_⟩
-    rw [heq, geodesic_dist_end hγw hε0.le hε_w]
+    rw [heq, dist_right hγw ⟨hε0.le, hε_w⟩]
     linarith
   have hle : sStar + ε ≤ sStar := hs_max hmem'
   linarith
@@ -764,7 +741,7 @@ theorem dist_geodesic_tripod_eq {U : Type u} [Finite U] {W : SimpleGraph.Weighte
     mem_interval_iff.mp (mem_interval_of_max_tripodSet hℓ hw hgirth hγ hperim hs_Icc hs_eq hs_max)
   have hdp_y : dist y₀ (γ sStar) = dist x₀ y₀ - sStar := by
     rw [dist_comm]
-    exact geodesic_dist_end hγ hs_Icc.1 hs_Icc.2
+    exact dist_right hγ hs_Icc
   have hs_Lx : sStar = Lx := by
     dsimp only [Lx]
     linarith

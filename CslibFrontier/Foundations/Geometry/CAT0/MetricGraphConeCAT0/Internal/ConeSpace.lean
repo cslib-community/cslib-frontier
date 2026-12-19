@@ -148,7 +148,7 @@ instance instFiniteCompVert {V : Type u} [Finite V] (G : SimpleGraph V)
   Subtype.finite
 
 /-- Induced simple graph on the connected component `c`. -/
-@[expose] def compGraph {V : Type u} (G : SimpleGraph V) (c : G.ConnectedComponent) :
+def compGraph {V : Type u} (G : SimpleGraph V) (c : G.ConnectedComponent) :
     SimpleGraph (compVert G c) :=
   G.induce { v : V | G.connectedComponentMk v = c }
 
@@ -345,19 +345,19 @@ inductive ConeCarrier {V : Type u} (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < �
   | ray (base : ConeBase G ℓ hℓ) (rad : ℝ) (rad_pos : 0 < rad) : ConeCarrier G ℓ hℓ
 
 /-- Radial coordinate on `ConeCarrier` (`0` at the apex). -/
-@[expose] def coneRad {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ} :
+def coneRad {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ} :
     ConeCarrier G ℓ hℓ → ℝ
   | .apex => 0
   | .ray _ r _ => r
 
 /-- The radial coordinate of the cone apex is `0`. -/
 theorem coneRad_apex {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ} :
-    coneRad (.apex : ConeCarrier G ℓ hℓ) = 0 := rfl
+    coneRad (.apex : ConeCarrier G ℓ hℓ) = 0 := by rfl
 
 /-- The radial coordinate of a ray point is its radius. -/
 theorem coneRad_ray {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
     (p : ConeBase G ℓ hℓ) (r : ℝ) (hr : 0 < r) :
-    coneRad (.ray p r hr : ConeCarrier G ℓ hℓ) = r := rfl
+    coneRad (.ray p r hr : ConeCarrier G ℓ hℓ) = r := by rfl
 
 /-- The radial coordinate on `ConeCarrier` is nonnegative. -/
 theorem coneRad_nonneg {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
@@ -367,16 +367,27 @@ theorem coneRad_nonneg {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < 
   | ray _ _ hr => exact hr.le
 
 /-- Angular distance between two points of `ConeCarrier`. -/
-@[expose] noncomputable def coneAng {V : Type u} [Finite V] {G : SimpleGraph V}
+noncomputable def coneAng {V : Type u} [Finite V] {G : SimpleGraph V}
     {ℓ : ℝ} {hℓ : 0 < ℓ} : ConeCarrier G ℓ hℓ → ConeCarrier G ℓ hℓ → ℝ
   | .apex, .apex => 0
   | .ray p _ _, .ray q _ _ => dist p q
   | _, _ => Real.pi
 
+/-- The angular distance between the cone apex and a ray point is `π`. -/
+theorem coneAng_apex_ray {V : Type u} [Finite V] {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
+    (q : ConeBase G ℓ hℓ) {r : ℝ} (hr : 0 < r) :
+    coneAng (.apex : ConeCarrier G ℓ hℓ) (.ray q r hr) = Real.pi := by rfl
+
 /-- The angular distance between two ray points is the distance of their base points. -/
 theorem coneAng_ray_ray {V : Type u} [Finite V] {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
     (p q : ConeBase G ℓ hℓ) {r₁ r₂ : ℝ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂) :
-    coneAng (.ray p r₁ hr₁ : ConeCarrier G ℓ hℓ) (.ray q r₂ hr₂) = dist p q := rfl
+    coneAng (.ray p r₁ hr₁ : ConeCarrier G ℓ hℓ) (.ray q r₂ hr₂) = dist p q := by rfl
+
+/-- The angular distance to a ray point depends only on its base direction, not its radius. -/
+theorem coneAng_ray_right {V : Type u} [Finite V] {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
+    (z : ConeCarrier G ℓ hℓ) (q : ConeBase G ℓ hℓ) {r r' : ℝ} (hr : 0 < r) (hr' : 0 < r') :
+    coneAng z (.ray q r hr) = coneAng z (.ray q r' hr') := by
+  cases z <;> rfl
 
 section ConeMetric
 
