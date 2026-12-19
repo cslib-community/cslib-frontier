@@ -10,14 +10,18 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Notation
+public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import Mathlib.Data.Fintype.BigOperators
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -48,10 +52,9 @@ manipulations remain private.
 
 ## Main definitions
 
-* `Cslib.Crypto.BlackBoxSeparation.evalDet`, `Cslib.Crypto.BlackBoxSeparation.queriesDet`:
-  deterministic evaluation and query set of an `f`-oracle circuit.
 * `Cslib.Crypto.BlackBoxSeparation.OracleCircuit`: deterministic `d`-query oracle circuit
-  `Fin domSize → Fin codSize` with oracle `f : Fin N → Fin M_out`.
+  `Fin domSize → Fin codSize` with oracle `f : Fin N → Fin M_out`, reusing `OracleComp.evalPure`
+  and `OracleComp.queriesWith`.
 * `Cslib.Crypto.BlackBoxSeparation.SimonOp`, `Cslib.Crypto.BlackBoxSeparation.SimonSpec`,
   `Cslib.Crypto.BlackBoxSeparation.simonWeight`,
   `Cslib.Crypto.BlackBoxSeparation.IsSimonQueryBounded`: Simon's combined `(f, Coll)` oracle
@@ -74,8 +77,9 @@ manipulations remain private.
   `Cslib.Crypto.BlackBoxSeparation.simon_coll_breaks_crhf_half`,
   `Cslib.Crypto.BlackBoxSeparation.simon_coll_breaks_crhf_avg`: exact and lower-bounded 1-query
   CRHF breaks against every shrinking circuit.
-* `Cslib.Crypto.BlackBoxSeparation.simonCollComp_reprogram_advantage_le`: single-call
-  reprogramming advantage bound `≤ 3 * |Bad(f', x*)| / |D|`.
+* `Cslib.Crypto.BlackBoxSeparation.simonCollComp_reprogram_advantage_le`,
+  `Cslib.Crypto.BlackBoxSeparation.simon_reprogram_advantage_le`: single-call and adaptive
+  reprogramming advantage bounds.
 * `Cslib.Crypto.BlackBoxSeparation.simon_owf_exact_secure_of_weight`,
   `Cslib.Crypto.BlackBoxSeparation.simon_owf_exact_secure_against_coll`,
   `Cslib.Crypto.BlackBoxSeparation.simon_owf_secure_of_weight`,
@@ -101,81 +105,6 @@ open scoped NNReal ENNReal
 
 /-! ### Deterministic `f`-Oracle Circuits -/
 
-/-- Deterministically evaluate an `OracleComp` against `f : Fin N → Fin M_out`. -/
-@[expose] def evalDet {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) :
-    OracleComp (fun _ : Fin N => Fin M_out) α → α
-  | .pure a => a
-  | .liftBind q cont => evalDet f (cont (f q))
-
-/-- Set of distinct queries to `f : Fin N → Fin M_out` made during evaluation of `p`. -/
-@[expose] def queriesDet {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) :
-    OracleComp (fun _ : Fin N => Fin M_out) α → Finset (Fin N)
-  | .pure _ => ∅
-  | .liftBind q cont => insert q (queriesDet f (cont (f q)))
-
-/-- Deterministic evaluation of a pure value returns that value. -/
-@[simp, scoped grind =]
-theorem evalDet_pure {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (a : α) :
-    evalDet f (pure a) = a := rfl
-
-/-- Deterministic evaluation of an oracle query feeds `f q` into the continuation. -/
-@[scoped grind =]
-theorem evalDet_liftBind {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (q : Fin N)
-    (cont : Fin M_out → OracleComp (fun _ : Fin N => Fin M_out) α) :
-    evalDet f (.liftBind q cont) = evalDet f (cont (f q)) := rfl
-
-/-- A pure computation makes no oracle queries. -/
-@[simp, scoped grind =]
-theorem queriesDet_pure {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (a : α) :
-    queriesDet f (pure a) = ∅ := rfl
-
-/-- Querying `q` records `q` together with the queries made by the continuation on `f q`. -/
-@[scoped grind =]
-theorem queriesDet_liftBind {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (q : Fin N)
-    (cont : Fin M_out → OracleComp (fun _ : Fin N => Fin M_out) α) :
-    queriesDet f (.liftBind q cont) = insert q (queriesDet f (cont (f q))) := rfl
-
-/-- A `d`-query deterministic oracle computation makes at most `d` distinct queries. -/
-theorem card_queriesDet_le {N M_out d : ℕ} {α : Type} (f : Fin N → Fin M_out)
-    {p : OracleComp (fun _ : Fin N => Fin M_out) α} (hp : p.IsQueryBounded d) :
-    (queriesDet f p).card ≤ d := by
-  induction hp with
-  | pure a n => simp
-  | liftBind q cont n _ ih =>
-    calc
-      (queriesDet f (OracleComp.query q >>= cont)).card
-        = (insert q (queriesDet f (cont (f q)))).card := rfl
-      _ ≤ (queriesDet f (cont (f q))).card + 1 := Finset.card_insert_le _ _
-      _ ≤ n + 1 := Nat.add_le_add_right (ih (f q)) 1
-
-/-- Two oracles agreeing away from `xStar` induce the same membership of `xStar` in `queriesDet`. -/
-theorem mem_queriesDet_iff_of_agree_ne {N M_out : ℕ} {α : Type} {f f' : Fin N → Fin M_out}
-    {xStar : Fin N} (hagree : ∀ z, z ≠ xStar → f z = f' z)
-    (p : OracleComp (fun _ : Fin N => Fin M_out) α) :
-    xStar ∈ queriesDet f p ↔ xStar ∈ queriesDet f' p := by
-  induction p with
-  | pure a => simp
-  | liftBind q cont ih =>
-    simp only [queriesDet_liftBind, Finset.mem_insert]
-    by_cases hq : q = xStar
-    · subst hq
-      simp
-    · rw [hagree q hq]
-      exact or_congr_right (ih (f' q))
-
-/-- If two oracles agree away from `xStar` and `p` does not query `xStar`, they produce the same
-deterministic output. -/
-theorem evalDet_eq_of_not_mem_queriesDet {N M_out : ℕ} {α : Type} {f f' : Fin N → Fin M_out}
-    {xStar : Fin N} (hagree : ∀ z, z ≠ xStar → f z = f' z)
-    (p : OracleComp (fun _ : Fin N => Fin M_out) α) (hnot : xStar ∉ queriesDet f' p) :
-    evalDet f p = evalDet f' p := by
-  induction p with
-  | pure a => rfl
-  | liftBind q cont ih =>
-    simp only [queriesDet_liftBind, Finset.mem_insert, not_or] at hnot
-    simp only [evalDet_liftBind, hagree q (Ne.symm hnot.1)]
-    exact ih (f' q) hnot.2
-
 /-- A deterministic `f`-oracle circuit mapping `Fin domSize` to `Fin codSize` while making at most
 `depth` queries to `f : Fin N → Fin M_out` on every input. -/
 structure OracleCircuit (N M_out : ℕ) where
@@ -197,12 +126,12 @@ namespace OracleCircuit
 /-- Deterministic evaluation `C^f(x)` of circuit `C` against oracle `f`. -/
 @[expose] def evalAt {N M_out : ℕ} (C : OracleCircuit N M_out)
     (f : Fin N → Fin M_out) (x : Fin C.domSize) : Fin C.codSize :=
-  evalDet f (C.eval x)
+  OracleComp.evalPure f (C.eval x)
 
-/-- Set of `f`-queries made by `C^f(x)`. -/
+/-- Set of distinct `f`-queries made by `C^f(x)`. -/
 @[expose] def queriesAt {N M_out : ℕ} (C : OracleCircuit N M_out)
     (f : Fin N → Fin M_out) (x : Fin C.domSize) : Finset (Fin N) :=
-  queriesDet f (C.eval x)
+  (OracleComp.queriesWith f (C.eval x)).toFinset
 
 /-- Set of inputs `z : Fin C.domSize` on which `C^f(z)` queries `xStar`. -/
 @[expose] def badSet {N M_out : ℕ} (C : OracleCircuit N M_out)
@@ -218,11 +147,15 @@ namespace OracleCircuit
 theorem badSet_eq_of_agree_ne {N M_out : ℕ} (C : OracleCircuit N M_out)
     {f f' : Fin N → Fin M_out} {xStar : Fin N} (hagree : ∀ z, z ≠ xStar → f z = f' z) :
     C.badSet f xStar = C.badSet f' xStar := by
-  rw [badSet, badSet]
+  have hnot {g₁ g₂ : Fin N → Fin M_out} (hg : ∀ z, z ≠ xStar → g₂ z = g₁ z) (z : Fin C.domSize)
+      (h : xStar ∉ OracleComp.queriesWith g₁ (C.eval z)) :
+      xStar ∉ OracleComp.queriesWith g₂ (C.eval z) := by
+    have hq := (OracleComp.interpret_id_congr g₁ g₂ (C.eval z) fun q hq =>
+      hg q fun hEq => h (hEq ▸ hq)).2
+    rwa [hq]
   ext z
-  rw [Finset.mem_filter, Finset.mem_filter]
-  simp only [Finset.mem_univ, true_and, queriesAt]
-  exact mem_queriesDet_iff_of_agree_ne hagree (C.eval z)
+  simp only [badSet, queriesAt, Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset]
+  exact not_iff_not.mp ⟨hnot (fun w hw => (hagree w hw).symm) z, hnot hagree z⟩
 
 /-- Outside `C.badSet f' xStar`, `C^f` and `C^{f'}` agree whenever `f` and `f'` agree off
 `xStar`. -/
@@ -230,10 +163,10 @@ theorem evalAt_eq_of_not_mem_badSet {N M_out : ℕ} (C : OracleCircuit N M_out)
     {f f' : Fin N → Fin M_out} {xStar : Fin N} (hagree : ∀ z, z ≠ xStar → f z = f' z)
     {z : Fin C.domSize} (hz : z ∉ C.badSet f' xStar) :
     C.evalAt f z = C.evalAt f' z := by
-  have hnot : xStar ∉ queriesDet f' (C.eval z) := by
-    rw [badSet, Finset.mem_filter] at hz
-    exact fun h => hz ⟨Finset.mem_univ _, h⟩
-  exact evalDet_eq_of_not_mem_queriesDet hagree (C.eval z) hnot
+  have hnot : xStar ∉ OracleComp.queriesWith f' (C.eval z) := by
+    simpa [badSet, queriesAt] using hz
+  exact (OracleComp.interpret_id_congr f' f (C.eval z) fun q hq =>
+    hagree q fun hEq => hnot (hEq ▸ hq)).1
 
 /-- Double-counting bound: summing `|Bad(f, x*)|` over all `x* : Fin N` is at most
 `C.domSize * C.depth`. -/
@@ -248,8 +181,8 @@ theorem sum_card_badSet_le {N M_out : ℕ} (C : OracleCircuit N M_out) (f : Fin 
   rw [hswap]
   calc
     ∑ z : Fin C.domSize, (C.queriesAt f z).card
-      ≤ ∑ _z : Fin C.domSize, C.depth :=
-        Finset.sum_le_sum fun z _ => card_queriesDet_le f (C.queryBounded z)
+      ≤ ∑ _z : Fin C.domSize, C.depth := Finset.sum_le_sum fun z _ =>
+        (List.toFinset_card_le _).trans ((C.queryBounded z).length_queriesWith_le f)
     _ = C.domSize * C.depth := by
         simp [Finset.sum_const, Finset.card_univ]
 
@@ -360,9 +293,11 @@ theorem IsSimonQueryBounded.weight_bounded {N M_out q_f q_C d : ℕ} {α : Type}
 then sample `x'` uniformly from the fiber `(C^f)⁻¹(C^f(x))`, and return `(x, x')`. -/
 @[expose] noncomputable def simonCollComp {N M_out : ℕ} (f : Fin N → Fin M_out)
     (C : OracleCircuit N M_out) : ProbComp (Fin C.domSize × Fin C.domSize) :=
-  @ProbComp.uniform (Fin C.domSize) _ ⟨⟨0, C.domPos⟩⟩ >>= fun x =>
-    @ProbComp.uniform {z : Fin C.domSize // C.evalAt f z = C.evalAt f x} _ ⟨⟨x, rfl⟩⟩ >>=
-      fun x' => pure (x, x'.val)
+  letI : Nonempty (Fin C.domSize) := ⟨⟨0, C.domPos⟩⟩
+  do
+    let x ← $ᵗ (Fin C.domSize)
+    let x' ← @ProbComp.uniform {z : Fin C.domSize // C.evalAt f z = C.evalAt f x} _ ⟨⟨x, rfl⟩⟩
+    return (x, x'.val)
 
 /-- Combined handler for Simon's oracle `(f, Coll)`. -/
 @[expose] noncomputable def simonOracle {N M_out : ℕ} (f : Fin N → Fin M_out) :
@@ -499,8 +434,8 @@ theorem simon_coll_exact_prob {N M_out : ℕ} (f : Fin N → Fin M_out)
     have hpt (x : Fin C.domSize) :
         (ProbComp.eval (simonCollComp f C) (x, x)).toReal =
           ((C.domSize : ℝ) * ((C.fiber f (C.evalAt f x)).card : ℝ))⁻¹ := by
-      rw [eval_simonCollComp_apply, ite_eq_left rfl, ENNReal.toReal_inv,
-        ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
+      rw [eval_simonCollComp_apply, ite_eq_left rfl]
+      ennreal_to_real
     simp_rw [hpt, mul_inv, ← Finset.mul_sum]
     rw [← Finset.sum_fiberwise_of_maps_to (t := Finset.univ.image (C.evalAt f))
       (g := C.evalAt f) (fun x _ => Finset.mem_image_of_mem _ (Finset.mem_univ x))]
@@ -570,11 +505,9 @@ theorem simon_coll_breaks_crhf_half {N M_out : ℕ} (f : Fin N → Fin M_out)
   have hdom : (0 : ℝ) < C.domSize := Nat.cast_pos.mpr C.domPos
   have hratio : (C.codSize : ℝ) / (C.domSize : ℝ) ≤ 1 / 2 := by
     rw [div_le_div_iff₀ hdom (by norm_num : (0 : ℝ) < 2)]
-    have hle : (2 * C.codSize : ℝ) ≤ (C.domSize : ℝ) := by exact_mod_cast hshrink
-    linarith
+    cast_linarith [hshrink]
   have hbreak := simon_coll_breaks_crhf f C
-  push_cast
-  linarith
+  cast_linarith [hbreak, hratio]
 
 /-- Averaged over a uniform random function `f : Fin N → Fin M_out`, `simonCollBreaker C` breaks
 any `2:1`-shrinking circuit with `Game.succProbability ≥ 1 / 2`. -/
@@ -596,122 +529,72 @@ theorem simon_coll_breaks_crhf_avg (N M_out : ℕ) [NeZero M_out]
 
 /-! ### Half 2: Single-Call Reprogramming TV Bound and Adaptive OWF Security -/
 
-/-- Elementary fiber-difference inequality: if `G ⊆ F` and `G ⊆ F'`, then
-`|G|^2 * (|F|⁻¹ - |F'|⁻¹)₊ ≤ |F' ∩ B|` whenever `F' \ G ⊆ F' ∩ B`. -/
+/-- Elementary fiber-difference inequality: if `c ≤ a`, `c ≤ b`, and `b ≤ c + d`, then
+`c ^ 2 * (a⁻¹ - b⁻¹)₊ ≤ d`. -/
 private theorem fiber_tsub_bound {a b c d : ℕ} (hca : c ≤ a) (hcb : c ≤ b) (hbd : b ≤ c + d) :
     ((c : ℝ≥0∞) * (c : ℝ≥0∞)) * ((a : ℝ≥0∞)⁻¹ - (b : ℝ≥0∞)⁻¹) ≤ (d : ℝ≥0∞) := by
   rcases le_or_gt b a with hba | hab
-  · have hle : (a : ℝ≥0∞)⁻¹ ≤ (b : ℝ≥0∞)⁻¹ := ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr hba)
-    simp [tsub_eq_zero_of_le hle]
-  · rcases Nat.eq_zero_or_pos c with rfl | hcpos
-    · simp
-    · have hapos : 0 < a := lt_of_lt_of_le hcpos hca
-      have hbpos : 0 < b := lt_of_lt_of_le hcpos hcb
-      have ha0 : (a : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hapos.ne'
-      have hb0 : (b : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hbpos.ne'
-      have hreal : ((c : ℝ) * (c : ℝ)) * ((a : ℝ)⁻¹ - (b : ℝ)⁻¹) ≤ (d : ℝ) := by
-        have hdiff : (a : ℝ)⁻¹ - (b : ℝ)⁻¹ = ((b : ℝ) - (a : ℝ)) / ((a : ℝ) * (b : ℝ)) := by
-          field_simp [ha0, hb0]
-        rw [hdiff]
-        have hprod_pos : (0 : ℝ) < (a : ℝ) * (b : ℝ) := by positivity
-        have hcc_le : (c : ℝ) * (c : ℝ) ≤ (a : ℝ) * (b : ℝ) := by
-          exact mul_le_mul (Nat.cast_le.mpr hca) (Nat.cast_le.mpr hcb) (Nat.cast_nonneg _)
-            (Nat.cast_nonneg _)
-        have hba_pos : (0 : ℝ) ≤ (b : ℝ) - (a : ℝ) := sub_nonneg.mpr (Nat.cast_le.mpr hab.le)
-        have h1 : ((c : ℝ) * (c : ℝ)) * (((b : ℝ) - (a : ℝ)) / ((a : ℝ) * (b : ℝ))) ≤
-            ((a : ℝ) * (b : ℝ)) * (((b : ℝ) - (a : ℝ)) / ((a : ℝ) * (b : ℝ))) :=
-          mul_le_mul_of_nonneg_right hcc_le (div_nonneg hba_pos hprod_pos.le)
-        have h2 : ((a : ℝ) * (b : ℝ)) * (((b : ℝ) - (a : ℝ)) / ((a : ℝ) * (b : ℝ))) =
-            (b : ℝ) - (a : ℝ) := by
-          field_simp [ha0, hb0]
-        have h3 : (b : ℝ) - (a : ℝ) ≤ (d : ℝ) := by
-          have : b ≤ a + d := hbd.trans (Nat.add_le_add_right hca d)
-          have hcast : (b : ℝ) ≤ (a : ℝ) + (d : ℝ) := by exact_mod_cast this
-          linarith
-        linarith
-      have hle_inv : (b : ℝ≥0∞)⁻¹ ≤ (a : ℝ≥0∞)⁻¹ :=
-        ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr hab.le)
-      have hne_top : ((c : ℝ≥0∞) * (c : ℝ≥0∞)) * ((a : ℝ≥0∞)⁻¹ - (b : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-        ENNReal.mul_ne_top
-          (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.natCast_ne_top _))
-          (ENNReal.sub_ne_top (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hapos.ne')))
-      rw [← ENNReal.toReal_le_toReal hne_top (ENNReal.natCast_ne_top d)]
-      rw [ENNReal.toReal_mul, ENNReal.toReal_mul,
-        ENNReal.toReal_sub_of_le hle_inv (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hapos.ne')),
-        ENNReal.toReal_inv, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-        ENNReal.toReal_natCast, ENNReal.toReal_natCast]
-      exact hreal
+  · simp [tsub_eq_zero_of_le (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr hba))]
+  rcases Nat.eq_zero_or_pos c with rfl | hcpos
+  · simp
+  have ha : 0 < a := by omega
+  have hb : 0 < b := by omega
+  have ha0 : (a : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr ha.ne'
+  have hle_inv : (b : ℝ≥0∞)⁻¹ ≤ (a : ℝ≥0∞)⁻¹ := ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr hab.le)
+  ennreal_to_real
+  have hinv : (0 : ℝ) ≤ (a : ℝ)⁻¹ - (b : ℝ)⁻¹ :=
+    sub_nonneg.mpr (inv_anti₀ (by positivity) (by gcongr))
+  have hmul : (c : ℝ) * c ≤ (a : ℝ) * b := by gcongr
+  have heq : ((a : ℝ) * b) * ((a : ℝ)⁻¹ - (b : ℝ)⁻¹) = (b : ℝ) - a := by field_simp
+  cast_linarith [mul_le_mul_of_nonneg_right hmul hinv, hca, hbd]
 
-/-- **Subpart 2b**: summing `(μ(x, x') - ν(x, x'))₊` over all good pairs `x ∉ B, x' ∉ B` is at
-most `|B| / |D|`. -/
+/-- Summing `(μ(x, x') - ν(x, x'))₊` over good pairs `x ∉ B, x' ∉ B` is at most `|B| / |D|`. -/
 private theorem simonCollComp_good_pairs_tsub_le {N M_out : ℕ}
     {f f' : Fin N → Fin M_out} {xStar : Fin N}
     (hagree : ∀ z, z ≠ xStar → f z = f' z) (C : OracleCircuit N M_out) :
     let B := C.badSet f' xStar
-    (∑ x : Fin C.domSize, ∑ x' : Fin C.domSize,
-      if x ∉ B ∧ x' ∉ B then
-        ProbComp.eval (simonCollComp f C) (x, x') - ProbComp.eval (simonCollComp f' C) (x, x')
-      else 0) ≤
+    (∑ x ∈ Finset.univ \ B, ∑ x' ∈ Finset.univ \ B,
+      (ProbComp.eval (simonCollComp f C) (x, x') - ProbComp.eval (simonCollComp f' C) (x, x'))) ≤
       (B.card : ℝ≥0∞) / (C.domSize : ℝ≥0∞) := by
   intro B
-  let Gy (y : Fin C.codSize) := C.fiber f' y \ B
+  let Gy y := C.fiber f' y \ B
   let G := Finset.univ \ B
-  let diff (y : Fin C.codSize) : ℝ≥0∞ :=
-    ((C.fiber f y).card : ℝ≥0∞)⁻¹ - ((C.fiber f' y).card : ℝ≥0∞)⁻¹
+  let diff y : ℝ≥0∞ := ((C.fiber f y).card : ℝ≥0∞)⁻¹ - ((C.fiber f' y).card : ℝ≥0∞)⁻¹
   have hD0 : (C.domSize : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr C.domPos.ne'
-  have hrow (x : Fin C.domSize) (hx : x ∈ G) :
-      (∑ x' : Fin C.domSize, if x ∉ B ∧ x' ∉ B then
-        ProbComp.eval (simonCollComp f C) (x, x') - ProbComp.eval (simonCollComp f' C) (x, x')
-        else 0) =
+  have hfilt y : G.filter (fun z => C.evalAt f' z = y) = Gy y :=
+    Finset.ext fun z => by simp [G, Gy, OracleCircuit.fiber, and_comm]
+  have hrow x (hx : x ∈ G) : (∑ x' ∈ G, (ProbComp.eval (simonCollComp f C) (x, x') -
+      ProbComp.eval (simonCollComp f' C) (x, x'))) =
       ((Gy (C.evalAt f' x)).card : ℝ≥0∞) * ((C.domSize : ℝ≥0∞)⁻¹ * diff (C.evalAt f' x)) := by
     have hfx := C.evalAt_eq_of_not_mem_badSet hagree (Finset.mem_sdiff.mp hx).2
-    have hpt (x' : Fin C.domSize) :
-        (if x ∉ B ∧ x' ∉ B then
-          ProbComp.eval (simonCollComp f C) (x, x') - ProbComp.eval (simonCollComp f' C) (x, x')
-          else 0) =
-        if x' ∈ Gy (C.evalAt f' x) then (C.domSize : ℝ≥0∞)⁻¹ * diff (C.evalAt f' x) else 0 := by
-      have hxB : x ∉ B := (Finset.mem_sdiff.mp hx).2
-      by_cases hx' : x' ∈ Gy (C.evalAt f' x)
-      · have hx'B : x' ∉ B := (Finset.mem_sdiff.mp hx').2
-        have heq := (Finset.mem_filter.mp (Finset.mem_sdiff.mp hx').1).2
-        simp only [hxB, hx'B, not_false_eq_true, and_self, ↓reduceIte, hx', diff,
-          eval_simonCollComp_apply, hfx, C.evalAt_eq_of_not_mem_badSet hagree hx'B, heq]
-        rw [ENNReal.mul_inv (Or.inl hD0) (Or.inl (ENNReal.natCast_ne_top _)),
-          ENNReal.mul_inv (Or.inl hD0) (Or.inl (ENNReal.natCast_ne_top _)),
+    trans ∑ x' ∈ G, if C.evalAt f' x' = C.evalAt f' x then
+        (C.domSize : ℝ≥0∞)⁻¹ * diff (C.evalAt f' x) else 0
+    · refine Finset.sum_congr rfl fun x' hx' => ?_
+      simp only [eval_simonCollComp_apply, hfx,
+        C.evalAt_eq_of_not_mem_badSet hagree (Finset.mem_sdiff.mp hx').2]
+      split_ifs
+      · simp only [diff, ENNReal.mul_inv (Or.inl hD0) (Or.inl (ENNReal.natCast_ne_top _)),
           ENNReal.mul_sub fun _ _ => ENNReal.inv_ne_top.mpr hD0]
-      · rw [ite_eq_right hx']
-        by_cases hx'B : x' ∉ B
-        · have hne : C.evalAt f' x' ≠ C.evalAt f' x := fun h =>
-            hx' (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩, hx'B⟩)
-          simp [hxB, hx'B, eval_simonCollComp_apply, hfx,
-            C.evalAt_eq_of_not_mem_badSet hagree hx'B, hne]
-        · simp [hx'B]
-    simp_rw [hpt, ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter,
-      Finset.sum_const, nsmul_eq_mul]
-  rw [← Finset.sum_subset (Finset.subset_univ G) (fun x _ hxG =>
-      Finset.sum_eq_zero fun _ _ => by simp [show x ∈ B by simpa [G] using hxG]),
-    Finset.sum_congr rfl hrow, ← Finset.sum_fiberwise_of_maps_to (g := C.evalAt f')
-      (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
+      · simp
+    · rw [← Finset.sum_filter, hfilt, Finset.sum_const, nsmul_eq_mul]
+  rw [Finset.sum_congr rfl hrow, ← Finset.sum_fiberwise_of_maps_to (g := C.evalAt f')
+    (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
   refine (Finset.sum_le_sum (g := fun y => (C.domSize : ℝ≥0∞)⁻¹ * ((C.fiber f' y ∩ B).card : ℝ≥0∞))
       fun y _ => ?_).trans_eq ?_
-  · rw [show G.filter (fun z => C.evalAt f' z = y) = Gy y by
-        ext z
-        simp [G, Gy, OracleCircuit.fiber, and_comm],
-      Finset.sum_congr rfl (fun x hx => by
-        rw [(Finset.mem_filter.mp (Finset.mem_sdiff.mp hx).1).2]),
-      Finset.sum_const, nsmul_eq_mul,
+  · rw [hfilt, Finset.sum_congr rfl fun x hx => by
+        rw [(Finset.mem_filter.mp (Finset.mem_sdiff.mp hx).1).2], Finset.sum_const, nsmul_eq_mul,
       show ((Gy y).card : ℝ≥0∞) * (((Gy y).card : ℝ≥0∞) * ((C.domSize : ℝ≥0∞)⁻¹ * diff y)) =
-        (C.domSize : ℝ≥0∞)⁻¹ * (((Gy y).card : ℝ≥0∞) * ((Gy y).card : ℝ≥0∞) * diff y) by ring]
-    refine mul_le_mul_of_nonneg_left (fiber_tsub_bound (Finset.card_le_card fun z hz =>
+        (C.domSize : ℝ≥0∞)⁻¹ * (((Gy y).card : ℝ≥0∞) * (Gy y).card * diff y) by ring]
+    exact mul_le_mul_of_nonneg_left (fiber_tsub_bound (Finset.card_le_card fun z hz =>
         Finset.mem_filter.mpr ⟨Finset.mem_univ _,
           (C.evalAt_eq_of_not_mem_badSet hagree (Finset.mem_sdiff.mp hz).2).trans
             (Finset.mem_filter.mp (Finset.mem_sdiff.mp hz).1).2⟩)
       (Finset.card_le_card Finset.sdiff_subset)
       (Finset.card_sdiff_add_card_inter (C.fiber f' y) B).ge) zero_le
   · have hpart : (∑ y : Fin C.codSize, (C.fiber f' y ∩ B).card) = B.card := by
-      have hEq (y : Fin C.codSize) : C.fiber f' y ∩ B = B.filter (fun z => C.evalAt f' z = y) :=
-        Finset.ext fun z => by simp [OracleCircuit.fiber, and_comm]
-      simpa [hEq] using Finset.sum_card_fiberwise_eq_card_filter B Finset.univ (C.evalAt f')
+      simpa [show ∀ y : Fin C.codSize, C.fiber f' y ∩ B = B.filter (fun z => C.evalAt f' z = y)
+          from fun y => Finset.ext fun z => by simp [OracleCircuit.fiber, and_comm]] using
+        Finset.sum_card_fiberwise_eq_card_filter B Finset.univ (C.evalAt f')
     rw [← Finset.mul_sum, ← Nat.cast_sum, hpart, ENNReal.div_eq_inv_mul]
 
 /-- **Single-Call Reprogramming Statistical Distance (`CloseTo`)**: reprogramming `f` at a single
@@ -722,50 +605,25 @@ private theorem closeTo_simonCollComp_of_agree_ne {N M_out : ℕ}
     CloseTo (ProbComp.eval (simonCollComp f C)) (ProbComp.eval (simonCollComp f' C))
       ((3 * (C.badSet f' xStar).card : ℝ≥0∞) / (C.domSize : ℝ≥0∞)) := by
   let B := C.badSet f' xStar
-  let μ := ProbComp.eval (simonCollComp f C)
-  let ν := ProbComp.eval (simonCollComp f' C)
   rw [closeTo_iff_tsum_tsub_le, tsum_fintype, Fintype.sum_prod_type]
-  have hsplit : (∑ x : Fin C.domSize, ∑ x' : Fin C.domSize, (μ (x, x') - ν (x, x'))) ≤
-      (∑ x : Fin C.domSize, ∑ x' : Fin C.domSize, if x ∈ B then μ (x, x') else 0) +
-      (∑ x : Fin C.domSize, ∑ x' : Fin C.domSize, if x' ∈ B then μ (x, x') else 0) +
-      (∑ x : Fin C.domSize, ∑ x' : Fin C.domSize,
-        if x ∉ B ∧ x' ∉ B then μ (x, x') - ν (x, x') else 0) := by
-    simp only [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun x' _ => ?_
-    by_cases hx : x ∈ B
-    · simp only [hx, ↓reduceIte, not_true_eq_false, false_and, add_zero]
-      exact tsub_le_self.trans le_self_add
-    · by_cases hx' : x' ∈ B
-      · simp only [hx, hx', ↓reduceIte, zero_add, not_true_eq_false, and_false, add_zero]
-        exact tsub_le_self
-      · simp [hx, hx']
-  have hpart1 : (∑ x : Fin C.domSize, ∑ x' : Fin C.domSize, if x ∈ B then μ (x, x') else 0) =
-      (B.card : ℝ≥0∞) / (C.domSize : ℝ≥0∞) := by
-    have hinner (x : Fin C.domSize) :
-        (∑ x' : Fin C.domSize, if x ∈ B then μ (x, x') else 0) =
-          if x ∈ B then (C.domSize : ℝ≥0∞)⁻¹ else 0 := by
-      by_cases hx : x ∈ B
-      · simp [hx, μ, eval_simonCollComp_sum_snd]
-      · simp [hx]
-    simp_rw [hinner]
-    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.sum_const,
-      nsmul_eq_mul, div_eq_mul_inv]
-  have hpart2 : (∑ x : Fin C.domSize, ∑ x' : Fin C.domSize, if x' ∈ B then μ (x, x') else 0) =
-      (B.card : ℝ≥0∞) / (C.domSize : ℝ≥0∞) := by
+  have hpart : (∑ x ∈ B, ∑ x' : Fin C.domSize, ProbComp.eval (simonCollComp f C) (x, x')) =
+      (B.card : ℝ≥0∞) / C.domSize := by
+    simp only [eval_simonCollComp_sum_snd, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+  rw [← Finset.sum_sdiff (Finset.subset_univ B),
+    Finset.sum_congr rfl fun x _ => (Finset.sum_sdiff (Finset.subset_univ B)).symm,
+    Finset.sum_add_distrib]
+  have hB2 : (∑ x ∈ Finset.univ \ B, ∑ x' ∈ B,
+      (ProbComp.eval (simonCollComp f C) (x, x') - ProbComp.eval (simonCollComp f' C) (x, x'))) ≤
+      (B.card : ℝ≥0∞) / C.domSize := by
     rw [Finset.sum_comm]
-    have hsym : (∑ x' : Fin C.domSize, ∑ x : Fin C.domSize, if x' ∈ B then μ (x, x') else 0) =
-        ∑ x' : Fin C.domSize, ∑ x : Fin C.domSize, if x' ∈ B then μ (x', x) else 0 :=
-      Finset.sum_congr rfl fun x' _ => Finset.sum_congr rfl fun x _ => by
-        rw [eval_simonCollComp_symm]
-    rw [hsym]
-    exact hpart1
-  have hpart3 := simonCollComp_good_pairs_tsub_le hagree C
-  have h3 : (B.card : ℝ≥0∞) / (C.domSize : ℝ≥0∞) + (B.card : ℝ≥0∞) / (C.domSize : ℝ≥0∞) +
-      (B.card : ℝ≥0∞) / (C.domSize : ℝ≥0∞) =
-      (3 * (B.card : ℝ≥0∞)) / (C.domSize : ℝ≥0∞) := by
-    simp only [div_eq_mul_inv]
-    ring
-  exact hsplit.trans ((add_le_add (add_le_add hpart1.le hpart2.le) hpart3).trans_eq h3)
+    refine (Finset.sum_le_sum fun x' _ => (Finset.sum_le_sum_of_subset
+      (Finset.subset_univ _)).trans (Finset.sum_le_sum fun x _ =>
+        tsub_le_self.trans_eq (eval_simonCollComp_symm f C x x'))).trans_eq hpart
+  refine (add_le_add (add_le_add (simonCollComp_good_pairs_tsub_le hagree C) hB2)
+    ((Finset.sum_le_sum fun _ _ => Finset.sum_le_sum fun _ _ => tsub_le_self).trans_eq
+      hpart)).trans_eq ?_
+  simp only [div_eq_mul_inv]
+  ring
 
 /-- **Single-Call Reprogramming Advantage Bound (Public `ℝ≥0` Form)**: reprogramming `f` at a single
 point `xStar` changes the acceptance probability of any Boolean test on `Coll^f(C)` by at most
@@ -778,16 +636,12 @@ theorem simonCollComp_reprogram_advantage_le {N M_out : ℕ}
         ((ProbComp.eval (simonCollComp f' C)).map test) ≤
       (3 * ((C.badSet f' xStar).card : ℝ≥0)) / (C.domSize : ℝ≥0) := by
   refine Game.advantage_map_le_of_closeTo ?_ test
-  have h := closeTo_simonCollComp_of_agree_ne hagree C
-  have hcast : (((3 * ((C.badSet f' xStar).card : ℝ≥0)) / (C.domSize : ℝ≥0) : ℝ≥0) : ℝ≥0∞) =
-      (3 * (C.badSet f' xStar).card : ℝ≥0∞) / (C.domSize : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr C.domPos.ne'), ENNReal.coe_mul, ENNReal.coe_ofNat,
-      ENNReal.coe_natCast, ENNReal.coe_natCast]
-  simpa only [hcast] using h
+  simpa only [ENNReal.coe_div (Nat.cast_ne_zero.mpr C.domPos.ne'), ENNReal.coe_mul,
+    ENNReal.coe_ofNat, ENNReal.coe_natCast] using closeTo_simonCollComp_of_agree_ne hagree C
 
-/-- **Adaptive Reprogramming TV-Distance Bound**: averaging over a hidden uniform `xStar : Fin N`,
-replacing `(f', Coll^{f'})` by `(update f' xStar yStar, Coll^{update f' xStar yStar})` shifts the
-joint distribution `(xStar, out)` of any `simonWeight`-bounded program `prog` by at most `W / N`. -/
+/-- **Adaptive Reprogramming Statistical Distance (`CloseTo`)**: averaging over a hidden uniform
+`xStar : Fin N`, reprogramming `f'` at `xStar` to `yStar` shifts the joint distribution
+`(xStar, out)` of any `simonWeight`-bounded program by total variation distance at most `W / N`. -/
 private theorem closeTo_simon_reprogram {N M_out : ℕ} [NeZero N] {α : Type}
     (f' : Fin N → Fin M_out) (yStar : Fin M_out)
     {prog : ProbOracleComp (SimonSpec N M_out) α} {W : ℕ}
@@ -805,60 +659,75 @@ private theorem closeTo_simon_reprogram {N M_out : ℕ} [NeZero N] {α : Type}
   | liftBind q cont n _ ih =>
     cases q with
     | inl m =>
-      have hrun (O : (op : SimonOp N M_out) → ProbComp (SimonSpec N M_out op)) :
-          ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= cont) O =
-            ProbComp.unifFin m >>= fun coin => ProbOracleComp.run (cont coin) O :=
-        (ProbOracleComp.run_bind (ProbOracleComp.sample (ProbComp.unifFin m)) cont O).trans
-          (by rw [ProbOracleComp.run_sample])
+      have hrun (O) : ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= cont) O =
+          ProbComp.unifFin m >>= fun coin => ProbOracleComp.run (cont coin) O := by
+        rw [show OracleComp.query (Sum.inl m) = ProbOracleComp.sample (ProbComp.unifFin m) from rfl,
+          ProbOracleComp.run_bind, ProbOracleComp.run_sample]
       simp_rw [hrun, ProbComp.eval_bind, PMF.map_bind]
       rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (Fin N))]
       simpa only [Sum.elim_inl, Nat.add_zero] using CloseTo.bind_right _ fun coin _ => ih coin
     | inr op =>
       have hrun (O : (op : SimonOp N M_out) → ProbComp (SimonSpec N M_out op)) :
           ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr op) >>= cont) O) =
-            (ProbComp.eval (O op)).bind fun ans =>
-              ProbComp.eval (ProbOracleComp.run (cont ans) O) := by
-        change ProbComp.eval ((ProbOracleComp.query op >>= cont).run O) = _
-        rw [ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbComp.eval_bind]
+          (ProbComp.eval (O op)).bind fun a => ProbComp.eval (ProbOracleComp.run (cont a) O) := by
+        rw [show OracleComp.query (Sum.inr op) = ProbOracleComp.query op from rfl,
+          ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbComp.eval_bind]
       simp_rw [hrun, PMF.map_bind]
       refine (CloseTo.trans (ν := (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
         (ProbComp.eval (simonOracle f' op)).bind fun ans =>
           (ProbComp.eval (ProbOracleComp.run (cont ans)
             (simonOracle (Function.update f' xStar yStar)))).map (fun a => (xStar, a)))
-        (ε := ((simonWeight op : ℕ) : ℝ≥0∞) / (N : ℝ≥0∞))
-        (δ := (n : ℝ≥0∞) / (N : ℝ≥0∞)) ?_ ?_).mono ?_
-      · cases op with
-        | evalF x =>
-          refine (CloseTo.bind_right_tsum (PMF.uniformOfFintype (Fin N))
-            (err := fun xStar => if x = xStar then (1 : ℝ≥0∞) else 0) fun xStar _ => ?_).mono ?_
-          · by_cases hxx : x = xStar
-            · subst hxx
-              rw [ite_eq_left rfl]
-              exact fun e => (PMF.toOuterMeasure_le_one _ e).trans le_add_self
-            · simp [hxx, simonOracle]
-          · simp [tsum_fintype, PMF.uniformOfFintype_apply, simonWeight, div_eq_mul_inv]
-        | coll C =>
-          refine (CloseTo.bind_right_tsum (PMF.uniformOfFintype (Fin N))
-            (err := fun xStar => (3 * (C.badSet f' xStar).card : ℝ≥0∞) / (C.domSize : ℝ≥0∞))
-            fun xStar _ => (closeTo_simonCollComp_of_agree_ne
-              (fun z hz => Function.update_of_ne hz yStar f') C).bind_left _).mono ?_
-          simp only [tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, simonWeight,
-            Nat.cast_mul, Nat.cast_ofNat, div_eq_mul_inv]
-          simp_rw [show ∀ xStar : Fin N, (N : ℝ≥0∞)⁻¹ *
-              (3 * ((C.badSet f' xStar).card : ℝ≥0∞) * (C.domSize : ℝ≥0∞)⁻¹) =
-              ((N : ℝ≥0∞)⁻¹ * 3 * (C.domSize : ℝ≥0∞)⁻¹) * (C.badSet f' xStar).card
-              from fun _ => by ring]
-          rw [← Finset.mul_sum, ← Nat.cast_sum]
-          refine (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (C.sum_card_badSet_le f'))
-            zero_le).trans_eq ?_
-          rw [Nat.cast_mul, show ((N : ℝ≥0∞)⁻¹ * 3 * (C.domSize : ℝ≥0∞)⁻¹) *
-              ((C.domSize : ℝ≥0∞) * (C.depth : ℝ≥0∞)) = 3 * (C.depth : ℝ≥0∞) * (N : ℝ≥0∞)⁻¹ *
-              ((C.domSize : ℝ≥0∞)⁻¹ * (C.domSize : ℝ≥0∞)) by ring,
-            ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr C.domPos.ne')
-              (ENNReal.natCast_ne_top _), mul_one]
-      · rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (Fin N))]
-        exact CloseTo.bind_right _ fun ans _ => ih ans
-      · simp only [Sum.elim_inr, Nat.cast_add, ENNReal.add_div, add_comm, le_rfl]
+        (ε := ((simonWeight op : ℕ) : ℝ≥0∞) / (N : ℝ≥0∞)) (δ := (n : ℝ≥0∞) / (N : ℝ≥0∞)) ?_
+        (by rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (Fin N))]
+            exact CloseTo.bind_right _ fun ans _ => ih ans)).mono
+        (by simp only [Sum.elim_inr, Nat.cast_add, ENNReal.add_div, add_comm, le_rfl])
+      cases op with
+      | evalF x =>
+        refine (CloseTo.bind_right_tsum (PMF.uniformOfFintype (Fin N))
+          (err := fun xStar => if x = xStar then (1 : ℝ≥0∞) else 0) fun xStar _ => ?_).mono
+          (by simp [tsum_fintype, PMF.uniformOfFintype_apply, simonWeight, div_eq_mul_inv])
+        by_cases hxx : x = xStar
+        · rw [ite_eq_left hxx]
+          exact fun e => (PMF.toOuterMeasure_le_one _ e).trans le_add_self
+        · simp [hxx, simonOracle]
+      | coll C =>
+        refine (CloseTo.bind_right_tsum (PMF.uniformOfFintype (Fin N))
+          (err := fun xStar => (3 * (C.badSet f' xStar).card : ℝ≥0∞) / (C.domSize : ℝ≥0∞))
+          fun xStar _ => (closeTo_simonCollComp_of_agree_ne
+            (fun z hz => Function.update_of_ne hz yStar f') C).bind_left _).mono ?_
+        simp only [tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, simonWeight,
+          Nat.cast_mul, Nat.cast_ofNat, div_eq_mul_inv]
+        have hsum : (∑ xStar : Fin N, (N : ℝ≥0∞)⁻¹ *
+            (3 * (C.badSet f' xStar).card * (C.domSize : ℝ≥0∞)⁻¹)) =
+            (3 * (N : ℝ≥0∞)⁻¹) * ((C.domSize : ℝ≥0∞)⁻¹ *
+              ((∑ xStar : Fin N, (C.badSet f' xStar).card : ℕ) : ℝ≥0∞)) := by
+          rw [Nat.cast_sum, Finset.mul_sum, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun _ _ => by ring
+        rw [hsum]
+        refine (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+          (Nat.cast_le.mpr (C.sum_card_badSet_le f')) zero_le) zero_le).trans_eq ?_
+        rw [Nat.cast_mul, ENNReal.inv_mul_cancel_left (Nat.cast_ne_zero.mpr C.domPos.ne')
+          (ENNReal.natCast_ne_top _)]
+        ring
+
+/-- **Adaptive Reprogramming Advantage Bound (Public `ℝ≥0` Form)**: averaging over a hidden uniform
+`xStar : Fin N`, reprogramming `f'` at `xStar` to `yStar` shifts any Boolean test on `(xStar, out)`
+for a `simonWeight`-bounded program by at most `W / N`. -/
+theorem simon_reprogram_advantage_le {N M_out W : ℕ} [NeZero N] {α : Type}
+    (f' : Fin N → Fin M_out) (yStar : Fin M_out)
+    {prog : ProbOracleComp (SimonSpec N M_out) α}
+    (hW : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) simonWeight) prog W)
+    (test : Fin N × α → Bool) :
+    Game.advantage
+      (((PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+        (ProbComp.eval (prog.run (simonOracle (Function.update f' xStar yStar)))).map
+          (fun a => (xStar, a))).map test)
+      (((PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+        (ProbComp.eval (prog.run (simonOracle f'))).map (fun a => (xStar, a))).map test) ≤
+      (W : ℝ≥0) / (N : ℝ≥0) := by
+  refine Game.advantage_map_le_of_closeTo ?_ test
+  simpa only [ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne N)), ENNReal.coe_natCast] using
+    closeTo_simon_reprogram f' yStar hW
 
 /-! ### One-Way Function Games and Security Bounds Relative to `(f, Coll)` -/
 
@@ -901,62 +770,48 @@ theorem simon_owf_exact_secure_of_weight {N M_out W : ℕ} [NeZero N] [NeZero M_
     (A : Fin M_out → ProbOracleComp (SimonSpec N M_out) (Fin N))
     (hW : ∀ y, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) simonWeight) (A y) W) :
     Game.succProbability (simonExactInversionGame N M_out A) ≤ ((W + 1 : ℕ) : ℝ≥0) / (N : ℝ≥0) := by
+  let test : Fin N × Fin N → Bool := fun p => decide (p.2 = p.1)
   have hrewrite : simonExactInversionGame N M_out A =
       (PMF.uniformOfFintype (Fin M_out)).bind fun yStar =>
         (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f' =>
-          (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+          ((PMF.uniformOfFintype (Fin N)).bind fun xStar =>
             (ProbComp.eval ((A yStar).run
               (simonOracle (Function.update f' xStar yStar)))).map
-                fun x' => decide (x' = xStar) := by
-    simp only [simonExactInversionGame, simonExactInversionGameFor, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [PMF.bind_comm]
+                (fun x' => (xStar, x'))).map test := by
+    simp only [simonExactInversionGame, simonExactInversionGameFor, test, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    trans (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+      (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f =>
+        (ProbComp.eval ((A (f xStar)).run (simonOracle f))).map fun x' => decide (x' = xStar)
+    · pmf_swap
     conv_lhs =>
       arg 2
       ext xStar
       rw [Probability.PMF.bind_uniformOfFintype_update xStar]
     simp only [Function.update_self]
-    rw [PMF.bind_comm]
-    exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
+    pmf_swap
   rw [hrewrite, ← Game.advantage_pure_false,
     ← PMF.bind_const (PMF.uniformOfFintype (Fin M_out)) (PMF.pure false)]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun yStar => ?_
+  peel_binds yStar
   rw [← PMF.bind_const (PMF.uniformOfFintype (Fin N → Fin M_out)) (PMF.pure false)]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun f' => ?_
+  peel_binds f'
   rw [Game.advantage_pure_false]
-  let realJoint := (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
-    (ProbComp.eval ((A yStar).run
-      (simonOracle (Function.update f' xStar yStar)))).map fun x' => (xStar, x')
-  let idealJoint := (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
-    (ProbComp.eval ((A yStar).run (simonOracle f'))).map fun x' => (xStar, x')
-  let test : Fin N × Fin N → Bool := fun p => decide (p.2 = p.1)
-  have hreal_eq : ((PMF.uniformOfFintype (Fin N)).bind fun xStar =>
-      (ProbComp.eval ((A yStar).run
-        (simonOracle (Function.update f' xStar yStar)))).map fun x' => decide (x' = xStar)) =
-      realJoint.map test := by
-    simp only [realJoint, test, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  have hclose : CloseTo realJoint idealJoint ((((W : ℝ≥0) / (N : ℝ≥0) : ℝ≥0)) : ℝ≥0∞) := by
-    have hcast : (((W : ℝ≥0) / (N : ℝ≥0) : ℝ≥0) : ℝ≥0∞) = (W : ℝ≥0∞) / (N : ℝ≥0∞) := by
-      rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne N)), ENNReal.coe_natCast,
-        ENNReal.coe_natCast]
-    simpa only [hcast] using closeTo_simon_reprogram f' yStar (hW yStar)
-  have hideal_succ : Game.succProbability (idealJoint.map test) = (N : ℝ≥0)⁻¹ := by
-    have heq : idealJoint.map test = (ProbComp.eval ((A yStar).run (simonOracle f'))).bind
-        fun x' => (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
-          (PMF.pure x').map fun a => decide (a = xStar) := by
-      simp only [idealJoint, test, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-      exact PMF.bind_comm _ _ _
+  have hideal : Game.succProbability
+      (((PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+        (ProbComp.eval ((A yStar).run (simonOracle f'))).map (fun x' => (xStar, x'))).map test) =
+      (N : ℝ≥0)⁻¹ := by
+    have heq : (((PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+        (ProbComp.eval ((A yStar).run (simonOracle f'))).map (fun x' => (xStar, x'))).map test) =
+        (ProbComp.eval ((A yStar).run (simonOracle f'))).bind fun x' =>
+          (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+            (PMF.pure x').map fun a => decide (a = xStar) := by
+      simp only [test, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+      pmf_swap
     simpa only [Fintype.card_fin, ← heq] using Game.succProbability_bind_uniformOfFintype_decide_eq
       (ProbComp.eval ((A yStar).run (simonOracle f'))) (fun x' => PMF.pure x')
-  have htri : Game.succProbability (realJoint.map test) ≤
-      Game.succProbability (idealJoint.map test) +
-        Game.advantage (realJoint.map test) (idealJoint.map test) := by
-    rw [← NNReal.coe_le_coe, NNReal.coe_add, Game.coe_advantage]
-    exact sub_le_iff_le_add'.mp (le_abs_self _)
-  rw [hreal_eq]
-  refine (htri.trans (add_le_add hideal_succ.le
-    (Game.advantage_map_le_of_closeTo hclose test))).trans_eq ?_
-  rw [Nat.cast_add, Nat.cast_one, add_div, one_div, add_comm]
+  refine (Game.succProbability_le_add_of_advantage_le
+    (simon_reprogram_advantage_le f' yStar (hW yStar) test)).trans_eq ?_
+  rw [hideal, Nat.cast_add, Nat.cast_one, add_div, one_div, add_comm]
 
 /-- **Exact-Preimage OWF Security Relative to `(f, Coll)`**: any adaptive `(q_f, q_C, d)`-bounded
 adversary recovers `xStar` with `Game.succProbability ≤ (q_f + 3 * q_C * d + 1) / N`. -/
@@ -967,15 +822,6 @@ theorem simon_owf_exact_secure_against_coll {N M_out q_f q_C d : ℕ} [NeZero N]
       ((q_f + 3 * q_C * d + 1 : ℕ) : ℝ≥0) / (N : ℝ≥0) :=
   simon_owf_exact_secure_of_weight A fun y => (hA y).weight_bounded
 
-/-- Real-valued (`Pr[...]`) form of `simon_owf_exact_secure_against_coll`. -/
-theorem simon_owf_exact_secure_against_coll_real {N M_out q_f q_C d : ℕ} [NeZero N] [NeZero M_out]
-    (A : Fin M_out → ProbOracleComp (SimonSpec N M_out) (Fin N))
-    (hA : ∀ y, IsSimonQueryBounded q_f q_C d (A y)) :
-    Pr[simonExactInversionGame N M_out A] ≤
-      ((q_f + 3 * q_C * d + 1 : ℕ) : ℝ) / (N : ℝ) := by
-  have h := NNReal.coe_le_coe.mpr (simon_owf_exact_secure_against_coll A hA)
-  simpa only [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_natCast] using h
-
 /-- For a uniform random function `f : Fin N → Fin M_out` and any fixed `xStar`, the probability
 that some `z ≠ xStar` collides with `f xStar` is at most `(N - 1) / M_out`. -/
 private theorem prob_exists_collision_with_point_le (N M_out : ℕ) [NeZero M_out]
@@ -983,38 +829,28 @@ private theorem prob_exists_collision_with_point_le (N M_out : ℕ) [NeZero M_ou
     (PMF.uniformOfFintype (Fin N → Fin M_out)).toOuterMeasure
         {f | ∃ z : Fin N, z ≠ xStar ∧ f z = f xStar} ≤
       ((N - 1 : ℕ) : ℝ≥0∞) / (M_out : ℝ≥0∞) := by
-  have hcov : {f : Fin N → Fin M_out | ∃ z : Fin N, z ≠ xStar ∧ f z = f xStar} =
-      ⋃ z ∈ (Finset.univ.erase xStar : Finset (Fin N)), {f | f z = f xStar} := by
+  rw [show {f : Fin N → Fin M_out | ∃ z : Fin N, z ≠ xStar ∧ f z = f xStar} =
+      ⋃ z ∈ (Finset.univ.erase xStar : Finset (Fin N)), {f | f z = f xStar} by
     ext f
-    simp [and_comm]
-  rw [hcov]
+    simp [and_comm]]
   have hsingle (z : Fin N) (hz : z ≠ xStar) :
       (PMF.uniformOfFintype (Fin N → Fin M_out)).toOuterMeasure {f | f z = f xStar} =
         (M_out : ℝ≥0∞)⁻¹ := by
     rw [← Probability.PMF.bind_pure_decide_apply_true,
       Probability.PMF.bind_uniformOfFintype_update z]
-    have hinner (y : Fin M_out) :
-        ((PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f =>
+    rw [show ((PMF.uniformOfFintype (Fin M_out)).bind fun y =>
+        (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f =>
           PMF.pure (decide (Function.update f z y z = Function.update f z y xStar))) =
         (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f =>
-          PMF.pure (decide (f xStar = y)) := by
-      refine congrArg (PMF.bind _) (funext fun f => ?_)
+          (PMF.uniformOfFintype (Fin M_out)).bind fun y => PMF.pure (decide (f xStar = y)) by
       simp only [Function.update_self, Function.update_of_ne hz.symm, eq_comm]
-    simp_rw [hinner]
-    rw [PMF.bind_comm, PMF.bind_apply]
+      pmf_swap, PMF.bind_apply]
     simp_rw [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, Fintype.card_fin,
       ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  calc
-    (PMF.uniformOfFintype (Fin N → Fin M_out)).toOuterMeasure
-        (⋃ z ∈ (Finset.univ.erase xStar : Finset (Fin N)), {f | f z = f xStar})
-      ≤ ∑ z ∈ Finset.univ.erase xStar,
-          (PMF.uniformOfFintype (Fin N → Fin M_out)).toOuterMeasure {f | f z = f xStar} :=
-        MeasureTheory.measure_biUnion_finset_le _ _
-    _ = ∑ _z ∈ Finset.univ.erase xStar, (M_out : ℝ≥0∞)⁻¹ :=
-        Finset.sum_congr rfl fun z hz => hsingle z (Finset.ne_of_mem_erase hz)
-    _ = ((N - 1 : ℕ) : ℝ≥0∞) / (M_out : ℝ≥0∞) := by
-        rw [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
-          Fintype.card_fin, nsmul_eq_mul, div_eq_mul_inv]
+  refine (MeasureTheory.measure_biUnion_finset_le _ _).trans_eq ?_
+  rw [Finset.sum_congr rfl fun z hz => hsingle z (Finset.ne_of_mem_erase hz), Finset.sum_const,
+    Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul, div_eq_mul_inv]
 
 /-- **General Any-Preimage OWF Security Relative to `(f, Coll)`**: for arbitrary `N, M_out`, any
 adversary of total `simonWeight` at most `W` finds a preimage `f x' = f xStar` with probability at
@@ -1024,61 +860,43 @@ theorem simon_owf_secure_of_weight_general {N M_out W : ℕ} [NeZero N] [NeZero 
     (hW : ∀ y, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) simonWeight) (A y) W) :
     Game.succProbability (simonInversionGame N M_out A) ≤
       ((W + 1 : ℕ) : ℝ≥0) / (N : ℝ≥0) + ((N - 1 : ℕ) : ℝ≥0) / (M_out : ℝ≥0) := by
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_add]
-  have hle_exact : simonExactInversionGame N M_out A true ≤
-      ((((W + 1 : ℕ) : ℝ≥0) / (N : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    rw [← Game.coe_succProbability_ennreal, ENNReal.coe_le_coe]
-    exact simon_owf_exact_secure_of_weight A hW
-  let μF := PMF.uniformOfFintype (Fin N → Fin M_out)
-  let pAny (f : Fin N → Fin M_out) (xStar : Fin N) :=
-    ((ProbComp.eval ((A (f xStar)).run (simonOracle f))).bind fun x' =>
-      PMF.pure (decide (f x' = f xStar))) true
-  let pEx (f : Fin N → Fin M_out) (xStar : Fin N) :=
-    ((ProbComp.eval ((A (f xStar)).run (simonOracle f))).bind fun x' =>
-      PMF.pure (decide (x' = xStar))) true
-  have hpt (f : Fin N → Fin M_out) (xStar : Fin N) :
-      pAny f xStar ≤ pEx f xStar + if ∃ z : Fin N, z ≠ xStar ∧ f z = f xStar then 1 else 0 := by
-    by_cases hcol : ∃ z : Fin N, z ≠ xStar ∧ f z = f xStar
-    · simpa only [hcol, ↓reduceIte] using (PMF.coe_le_one _ _).trans le_add_self
-    · simp only [hcol, ↓reduceIte, add_zero, pAny, pEx, PMF.bind_apply]
-      refine tsum_le_tsum fun x' => mul_le_mul_of_nonneg_left ?_ zero_le
-      by_cases hfx : f x' = f xStar
-      · have hxx : x' = xStar := by
-          by_contra hne
-          exact hcol ⟨x', hne, hfx⟩
-        simp [hxx]
-      · simp [hfx]
-  have hsplit : simonInversionGame N M_out A true ≤
-      simonExactInversionGame N M_out A true + ((N - 1 : ℕ) : ℝ≥0∞) / (M_out : ℝ≥0∞) := by
-    simp only [simonInversionGame, simonInversionGameFor, simonExactInversionGame,
-      simonExactInversionGameFor, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [PMF.bind_comm, PMF.bind_comm μF, PMF.bind_apply, PMF.bind_apply]
-    have hinner (xStar : Fin N) :
-        (μF.bind fun f => (ProbComp.eval ((A (f xStar)).run (simonOracle f))).bind fun x' =>
-          PMF.pure (decide (f x' = f xStar))) true ≤
-        (μF.bind fun f => (ProbComp.eval ((A (f xStar)).run (simonOracle f))).bind fun x' =>
-          PMF.pure (decide (x' = xStar))) true + ((N - 1 : ℕ) : ℝ≥0∞) / (M_out : ℝ≥0∞) := by
-      rw [PMF.bind_apply, PMF.bind_apply]
-      calc
-        ∑' f, μF f * pAny f xStar
-          ≤ ∑' f, μF f * (pEx f xStar + if ∃ z, z ≠ xStar ∧ f z = f xStar then 1 else 0) :=
-            tsum_le_tsum fun f => mul_le_mul_of_nonneg_left (hpt f xStar) zero_le
-        _ = (∑' f, μF f * pEx f xStar) +
-              μF.toOuterMeasure {f | ∃ z, z ≠ xStar ∧ f z = f xStar} := by
-            simp only [mul_add, tsum_add]
-            congr 1
-            rw [PMF.toOuterMeasure_apply]
-            exact tsum_congr fun f => by
-              by_cases hf : ∃ z, z ≠ xStar ∧ f z = f xStar <;> simp [hf]
-        _ ≤ _ := add_le_add le_rfl (prob_exists_collision_with_point_le N M_out xStar)
-    refine (tsum_le_tsum fun xStar => mul_le_mul_of_nonneg_left (hinner xStar) zero_le).trans_eq ?_
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hcast : ((((N - 1 : ℕ) : ℝ≥0) / (M_out : ℝ≥0) : ℝ≥0) : ℝ≥0∞) =
-      ((N - 1 : ℕ) : ℝ≥0∞) / (M_out : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne M_out)), ENNReal.coe_natCast,
-      ENNReal.coe_natCast]
-  rw [hcast]
-  exact hsplit.trans (add_le_add hle_exact le_rfl)
+  let joint : PMF ((Fin N → Fin M_out) × Fin N × Fin N) :=
+    (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f =>
+      (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+        (ProbComp.eval ((A (f xStar)).run (simonOracle f))).map fun x' => (f, xStar, x')
+  have hinv : simonInversionGame N M_out A =
+      joint.bind fun t => PMF.pure (decide (t.1 t.2.2 = t.1 t.2.1)) := by
+    simp only [joint, simonInversionGame, simonInversionGameFor, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind,
+      PMF.pure_bind]
+  have hex : simonExactInversionGame N M_out A =
+      joint.bind fun t => PMF.pure (decide (t.2.2 = t.2.1)) := by
+    simp only [joint, simonExactInversionGame, simonExactInversionGameFor, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind,
+      PMF.pure_bind]
+  have hcol : Game.succProbability (joint.bind fun t =>
+      PMF.pure (decide (∃ z : Fin N, z ≠ t.2.1 ∧ t.1 z = t.1 t.2.1))) ≤
+      ((N - 1 : ℕ) : ℝ≥0) / (M_out : ℝ≥0) := by
+    rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
+      ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne M_out)), ENNReal.coe_natCast,
+      ENNReal.coe_natCast, show (joint.bind fun t =>
+          PMF.pure (decide (∃ z : Fin N, z ≠ t.2.1 ∧ t.1 z = t.1 t.2.1))) =
+        (PMF.uniformOfFintype (Fin N)).bind fun xStar =>
+          (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f =>
+            PMF.pure (decide (∃ z : Fin N, z ≠ xStar ∧ f z = f xStar)) by
+        simp only [joint, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+        pmf_swap, PMF.bind_apply]
+    refine (tsum_le_tsum (g := fun xStar : Fin N => PMF.uniformOfFintype (Fin N) xStar *
+        (((N - 1 : ℕ) : ℝ≥0∞) / (M_out : ℝ≥0∞))) fun xStar =>
+      mul_le_mul_of_nonneg_left (by
+        rw [Probability.PMF.bind_pure_decide_apply_true]
+        exact prob_exists_collision_with_point_le N M_out xStar) zero_le).trans_eq ?_
+    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [hinv]
+  refine (Game.succProbability_bind_pure_le_add joint fun ⟨f, xStar, x'⟩ _ h => ?_).trans
+    (add_le_add (hex ▸ simon_owf_exact_secure_of_weight A hW) hcol)
+  simp only [decide_eq_true_eq] at h ⊢
+  exact (eq_or_ne x' xStar).imp id fun hx => ⟨x', hx, h⟩
 
 /-- **Simon (1998) Half 2 — Length-Doubling OWF Security by `simonWeight`**: relative to `(f, Coll)`
 with a uniform random function `f : Fin N → Fin (N * N)`, any adversary of total `simonWeight` at
@@ -1110,15 +928,6 @@ theorem simon_owf_secure_against_coll {N q_f q_C d : ℕ} [NeZero N]
     Game.succProbability (simonInversionGame N (N * N) A) ≤
       ((q_f + 3 * q_C * d + 2 : ℕ) : ℝ≥0) / (N : ℝ≥0) :=
   simon_owf_secure_of_weight A fun y => (hA y).weight_bounded
-
-/-- Real-valued (`Pr[...]`) form of `simon_owf_secure_against_coll`. -/
-theorem simon_owf_secure_against_coll_real {N q_f q_C d : ℕ} [NeZero N]
-    (A : Fin (N * N) → ProbOracleComp (SimonSpec N (N * N)) (Fin N))
-    (hA : ∀ y, IsSimonQueryBounded q_f q_C d (A y)) :
-    Pr[simonInversionGame N (N * N) A] ≤
-      ((q_f + 3 * q_C * d + 2 : ℕ) : ℝ) / (N : ℝ) := by
-  have h := NNReal.coe_le_coe.mpr (simon_owf_secure_against_coll A hA)
-  simpa only [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_natCast] using h
 
 /-- **Plain Random-Oracle OWF Security (`q_C = 0` Specialization)**: any `q_f`-query adversary
 without `Coll` calls inverts a random function `f : Fin N → Fin (N * N)` with probability at most
