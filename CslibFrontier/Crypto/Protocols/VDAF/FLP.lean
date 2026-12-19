@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.UniformRelabel
@@ -19,21 +20,35 @@ import Mathlib.Tactic.Ring
 /-!
 # Fully Linear Proofs (FLP) for Arithmetic Validity Circuits
 
-Formalization of Fully Linear Proofs (FLP) following Boneh, Boyle, Corrigan-Gibbs, Gilboa, and
-Ishai (CRYPTO 2019, *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*) and the
-IRTF CFRG Internet-Draft `draft-irtf-cfrg-vdaf` (Section 7.3, tracking issue `#18077`).
+Intermediate formalization of a quotient-polynomial Fully Linear Proof (FLP) system for depth-1
+affine arithmetic validity circuits, motivated by Boneh, Boyle, Corrigan-Gibbs, Gilboa, and Ishai
+(CRYPTO 2019, *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*) and the IRTF
+CFRG Internet-Draft `draft-irtf-cfrg-vdaf` (background context only; locators not verified;
+tracking issue `#18077`).
 
 An arithmetic validity circuit `ValidityCircuit F inputLen numMul` specifies `numMul` quadratic
 constraints `L_k(x) * R_k(x) = T_k(x)` where `L_k`, `R_k`, `T_k` are affine forms in the input
 vector `x : Fin inputLen → F`. Given `numMul + 1` distinct evaluation nodes `pts : Fin (numMul + 1)
 → F`, the prover blinds the interpolated wire polynomials `f`, `g` at `pts 0` with uniform field
-elements `(b_f, b_g) ←$ F × F` and outputs the quotient polynomial `q = (f * g - t) / Z` vanishing
-on the `numMul` gate nodes `gatePts k = pts k.succ`.
+elements `(b_f, b_g) ←$ F × F` and outputs the quotient polynomial `q = (f * g - t) / Z` in
+monomial coefficients, where `Z` vanishes on the `numMul` gate nodes `gatePts k = pts k.succ`.
 
 Splitting each affine wire into its strictly linear part and its public constant shift yields a
 linear query map `FLP.query r x π` (`query_add`, `query_sum`) so aggregators evaluate `FLP.query`
 directly on additive secret shares without interaction, and then sum their query shares before
 running `FLP.decide`.
+
+## Scope
+
+This module is an intermediate information-theoretic building block (`#18077`); no primary-source
+draft revision, section/page locators, or `CslibFrontierResults/` entries are claimed, and
+`draft-irtf-cfrg-vdaf` and Boneh–Boyle–Corrigan-Gibbs–Gilboa–Ishai (CRYPTO 2019) are cited only as
+background context (locators not verified). Specifically, `FLP` formalizes a quotient-polynomial
+depth-1 affine-circuit FLP (`q = (f * g - t) / Z` in monomial coefficients, without general
+multi-input gadgets, NTT evaluation-domain gadget outputs, or public `joint_rand`), which is
+algebraically equivalent to the 2-input multiplication-gate FLP core (`h = t + Z * q`) while
+differing in proof encoding and challenge-domain specification from `draft-irtf-cfrg-vdaf` and
+BBCGI19.
 
 ## Main definitions
 
@@ -50,8 +65,8 @@ running `FLP.decide`.
   `Cslib.Crypto.Protocols.VDAF.FLP.verifyGame`,
   `Cslib.Crypto.Protocols.VDAF.FLP.honestVerifyGame`: FLP soundness error and verification games.
 * `Cslib.Crypto.Protocols.VDAF.prio3CountCircuit`,
-  `Cslib.Crypto.Protocols.VDAF.prio3SumCircuit`: concrete `draft-irtf-cfrg-vdaf` validity circuits
-  for `Prio3Count` (`x * (x - 1) = 0`) and `Prio3Sum` (`∑ b_i 2^i = x` with `b_i * (b_i - 1) = 0`).
+  `Cslib.Crypto.Protocols.VDAF.prio3SumCircuit`: concrete validity circuits motivated by
+  `Prio3Count` (`x * (x - 1) = 0`) and `Prio3Sum` (`∑ b_i 2^i = x` with `b_i * (b_i - 1) = 0`).
 
 ## Main results
 
@@ -69,9 +84,11 @@ running `FLP.decide`.
 ## References
 
 * D. Boneh, E. Boyle, H. Corrigan-Gibbs, N. Gilboa, Y. Ishai,
-  *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, CRYPTO 2019.
+  *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, CRYPTO 2019
+  (background context; locator not verified).
 * R. Barnes, D. Cook, C. Patton, P. Schoppmann,
-  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`), Sections 7.3–7.4.
+  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`, background context;
+  locator not verified).
 * [J. T. Schwartz, *Fast Probabilistic Algorithms for Verification of Polynomial
   Identities*][Schwartz1980].
 * [R. Zippel, *Probabilistic Algorithms for Sparse Polynomials*][Zippel1979].
@@ -257,36 +274,13 @@ instance [Sub F] : Sub (FLPProof F numMul) :=
 instance [AddCommGroup F] : AddCommGroup (FLPProof F numMul) where
   nsmul := nsmulRec
   zsmul := zsmulRec
-  add_assoc a b c := by
-    ext
-    · exact add_assoc _ _ _
-    · exact add_assoc _ _ _
-    · exact add_assoc _ _ _
-  zero_add a := by
-    ext
-    · exact zero_add _
-    · exact zero_add _
-    · exact zero_add _
-  add_zero a := by
-    ext
-    · exact add_zero _
-    · exact add_zero _
-    · exact add_zero _
-  neg_add_cancel a := by
-    ext
-    · exact neg_add_cancel _
-    · exact neg_add_cancel _
-    · exact neg_add_cancel _
-  add_comm a b := by
-    ext
-    · exact add_comm _ _
-    · exact add_comm _ _
-    · exact add_comm _ _
-  sub_eq_add_neg a b := by
-    ext
-    · exact sub_eq_add_neg _ _
-    · exact sub_eq_add_neg _ _
-    · exact sub_eq_add_neg _ _
+  add_assoc a b c := FLPProof.ext (add_assoc _ _ _) (add_assoc _ _ _) (add_assoc _ _ _)
+  zero_add a := FLPProof.ext (zero_add _) (zero_add _) (zero_add _)
+  add_zero a := FLPProof.ext (add_zero _) (add_zero _) (add_zero _)
+  neg_add_cancel a := FLPProof.ext (neg_add_cancel _) (neg_add_cancel _) (neg_add_cancel _)
+  add_comm a b := FLPProof.ext (add_comm _ _) (add_comm _ _) (add_comm _ _)
+  sub_eq_add_neg a b :=
+    FLPProof.ext (sub_eq_add_neg _ _) (sub_eq_add_neg _ _) (sub_eq_add_neg _ _)
 
 end FLPProof
 
@@ -361,36 +355,13 @@ instance [Sub F] : Sub (FLPVerifierMsg F) :=
 instance [AddCommGroup F] : AddCommGroup (FLPVerifierMsg F) where
   nsmul := nsmulRec
   zsmul := zsmulRec
-  add_assoc a b c := by
-    ext
-    · exact add_assoc _ _ _
-    · exact add_assoc _ _ _
-    · exact add_assoc _ _ _
-  zero_add a := by
-    ext
-    · exact zero_add _
-    · exact zero_add _
-    · exact zero_add _
-  add_zero a := by
-    ext
-    · exact add_zero _
-    · exact add_zero _
-    · exact add_zero _
-  neg_add_cancel a := by
-    ext
-    · exact neg_add_cancel _
-    · exact neg_add_cancel _
-    · exact neg_add_cancel _
-  add_comm a b := by
-    ext
-    · exact add_comm _ _
-    · exact add_comm _ _
-    · exact add_comm _ _
-  sub_eq_add_neg a b := by
-    ext
-    · exact sub_eq_add_neg _ _
-    · exact sub_eq_add_neg _ _
-    · exact sub_eq_add_neg _ _
+  add_assoc a b c := FLPVerifierMsg.ext (add_assoc _ _ _) (add_assoc _ _ _) (add_assoc _ _ _)
+  zero_add a := FLPVerifierMsg.ext (zero_add _) (zero_add _) (zero_add _)
+  add_zero a := FLPVerifierMsg.ext (add_zero _) (add_zero _) (add_zero _)
+  neg_add_cancel a := FLPVerifierMsg.ext (neg_add_cancel _) (neg_add_cancel _) (neg_add_cancel _)
+  add_comm a b := FLPVerifierMsg.ext (add_comm _ _) (add_comm _ _) (add_comm _ _)
+  sub_eq_add_neg a b :=
+    FLPVerifierMsg.ext (sub_eq_add_neg _ _) (sub_eq_add_neg _ _) (sub_eq_add_neg _ _)
 
 end FLPVerifierMsg
 
@@ -419,8 +390,10 @@ private theorem gatePts_injective (flp : FLP F inputLen numMul) :
     Function.Injective flp.gatePts :=
   fun _ _ h => Fin.succ_injective _ (flp.pts_injective h)
 
-/-- Verifier challenge domain: field elements outside the `numMul` gate evaluation nodes
-(`draft-irtf-cfrg-vdaf`, Section 7.3.1). Always nonempty because `flp.pts 0` belongs to it. -/
+/-- Verifier challenge domain for this quotient-polynomial FLP: field elements outside the `numMul`
+gate evaluation nodes (always nonempty because `flp.pts 0` belongs to it; differs in
+challenge-domain specification from the NTT evaluation-domain formulation in
+`draft-irtf-cfrg-vdaf` / BBCGI19, locators not verified). -/
 abbrev Challenge (flp : FLP F inputLen numMul) : Type :=
   { r : F // ∀ k : Fin numMul, r ≠ flp.gatePts k }
 
@@ -580,15 +553,8 @@ private theorem query_leftEval_add_const (flp : FLP F inputLen numMul) (r : F)
     (flp.query r x π).leftEval + flp.leftConstEval r =
       (flp.leftPoly x π.blindLeft).eval r := by
   simp only [query, leftConstEval, leftPoly, wireBasis, Lagrange.interpolate_apply,
-    Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, ValidityCircuit.leftWire, eval_add, eval_mul,
-    eval_C]
-  rw [show eval r (∑ x_1 : Fin numMul,
-      C (flp.circuit.leftConst x_1 + flp.circuit.leftLin x_1 x) *
-        Lagrange.basis Finset.univ flp.pts x_1.succ) =
-      (evalRingHom r) (∑ x_1 : Fin numMul,
-        C (flp.circuit.leftConst x_1 + flp.circuit.leftLin x_1 x) *
-          Lagrange.basis Finset.univ flp.pts x_1.succ) from rfl]
-  simp only [map_sum, map_mul, coe_evalRingHom, eval_C, add_mul, Finset.sum_add_distrib]
+    Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, ValidityCircuit.leftWire, eval_add,
+    eval_finsetSum, eval_mul, eval_C, add_mul, Finset.sum_add_distrib]
   ring
 
 private theorem query_rightEval_add_const (flp : FLP F inputLen numMul) (r : F)
@@ -596,15 +562,8 @@ private theorem query_rightEval_add_const (flp : FLP F inputLen numMul) (r : F)
     (flp.query r x π).rightEval + flp.rightConstEval r =
       (flp.rightPoly x π.blindRight).eval r := by
   simp only [query, rightConstEval, rightPoly, wireBasis, Lagrange.interpolate_apply,
-    Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, ValidityCircuit.rightWire, eval_add, eval_mul,
-    eval_C]
-  rw [show eval r (∑ x_1 : Fin numMul,
-      C (flp.circuit.rightConst x_1 + flp.circuit.rightLin x_1 x) *
-        Lagrange.basis Finset.univ flp.pts x_1.succ) =
-      (evalRingHom r) (∑ x_1 : Fin numMul,
-        C (flp.circuit.rightConst x_1 + flp.circuit.rightLin x_1 x) *
-          Lagrange.basis Finset.univ flp.pts x_1.succ) from rfl]
-  simp only [map_sum, map_mul, coe_evalRingHom, eval_C, add_mul, Finset.sum_add_distrib]
+    Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, ValidityCircuit.rightWire, eval_add,
+    eval_finsetSum, eval_mul, eval_C, add_mul, Finset.sum_add_distrib]
   ring
 
 private theorem query_checkEval_add_const (flp : FLP F inputLen numMul) (r : F)
@@ -612,14 +571,8 @@ private theorem query_checkEval_add_const (flp : FLP F inputLen numMul) (r : F)
     (flp.query r x π).checkEval + flp.targetConstEval r =
       (flp.targetPoly x + flp.vanishingPoly * flp.quotPoly π).eval r := by
   simp only [query, targetConstEval, targetPoly, gateBasis, Lagrange.interpolate_apply,
-    eval_add, eval_mul, ValidityCircuit.targetWire]
-  rw [show eval r (∑ x_1 : Fin numMul,
-      C (flp.circuit.targetConst x_1 + flp.circuit.targetLin x_1 x) *
-        Lagrange.basis Finset.univ flp.gatePts x_1) =
-      (evalRingHom r) (∑ x_1 : Fin numMul,
-        C (flp.circuit.targetConst x_1 + flp.circuit.targetLin x_1 x) *
-          Lagrange.basis Finset.univ flp.gatePts x_1) from rfl]
-  simp only [map_sum, map_mul, coe_evalRingHom, eval_C, add_mul, Finset.sum_add_distrib]
+    ValidityCircuit.targetWire, eval_add, eval_finsetSum, eval_mul, eval_C, add_mul,
+    Finset.sum_add_distrib]
   ring
 
 private theorem decide_query_iff [DecidableEq F] (flp : FLP F inputLen numMul) (r : F)
@@ -632,16 +585,11 @@ private theorem decide_query_iff [DecidableEq F] (flp : FLP F inputLen numMul) (
 
 private theorem natDegree_interpolate_le {n : ℕ} (v : Fin n → F) (f : Fin n → F) :
     (Lagrange.interpolate Finset.univ v f).natDegree ≤ n - 1 := by
-  rw [← Lagrange.ringInterpolate_eq_interpolate]
-  have h := Lagrange.degree_ringInterpolate_lt (s := Finset.univ) (v := v) f
-  have hcard : (Finset.univ : Finset (Fin n)).card = n := by simp
-  rw [hcard] at h
-  by_cases hp : Lagrange.ringInterpolate Finset.univ v f = 0
-  · simp [hp]
-  · rw [degree_eq_natDegree hp] at h
-    have hlt : (Lagrange.ringInterpolate Finset.univ v f).natDegree < n :=
-      WithBot.coe_lt_coe.mp h
-    omega
+  rw [← Lagrange.ringInterpolate_eq_interpolate, natDegree_le_iff_coeff_eq_zero]
+  have h := (degree_lt_iff_coeff_zero _ _).mp
+    (Lagrange.degree_ringInterpolate_lt (s := Finset.univ) (v := v) f)
+  simp only [Finset.card_univ, Fintype.card_fin] at h
+  exact fun m hm => h m (by omega)
 
 private theorem natDegree_leftPoly_le (flp : FLP F inputLen numMul)
     (x : Fin inputLen → F) (b_f : F) :
@@ -749,19 +697,6 @@ private theorem decide_query_proveWithBlinds [DecidableEq F] (flp : FLP F inputL
     flp.decide r (flp.query r x (flp.proveWithBlinds x b_f b_g)) = true := by
   simp only [decide, decide_eq_true_eq]
   exact flp.query_proveWithBlinds_eq hx b_f b_g r
-
-private theorem wireBasis_zero_eval_ne_zero (flp : FLP F inputLen numMul)
-    (r : flp.Challenge) :
-    (flp.wireBasis 0).eval r.val ≠ 0 := by
-  change (evalRingHom r.val) (flp.wireBasis 0) ≠ 0
-  simp only [wireBasis, Lagrange.basis, Lagrange.basisDivisor, map_prod, map_mul,
-    coe_evalRingHom, eval_C, eval_sub, eval_X]
-  rw [Finset.prod_ne_zero_iff]
-  intro j hj
-  have hjne : j ≠ 0 := (Finset.mem_erase.mp hj).1
-  obtain ⟨k, rfl⟩ := Fin.exists_succ_eq.mpr hjne
-  refine mul_ne_zero (inv_ne_zero (sub_ne_zero.mpr fun h => hjne (flp.pts_injective h.symm))) ?_
-  exact sub_ne_zero.mpr (r.property k)
 
 end Construction
 
@@ -922,7 +857,9 @@ theorem flp_zk (flp : FLP F inputLen numMul)
       let π ← flp.prove x
       pure (flp.query r.val x π)) =
     ProbComp.eval (flp.simVerifier r.val) := by
-  have hc : (flp.wireBasis 0).eval r.val ≠ 0 := flp.wireBasis_zero_eval_ne_zero r
+  have hc : (flp.wireBasis 0).eval r.val ≠ 0 :=
+    Lagrange.eval_basis_ne_zero flp.pts_injective.injOn (Finset.mem_univ 0)
+      (fun j _ hj => Fin.cases (fun h => absurd rfl h) (fun k _ => r.property k) j hj)
   set c : F := (flp.wireBasis 0).eval r.val
   set a_f : F := ∑ k : Fin numMul, flp.circuit.leftLin k x * (flp.wireBasis k.succ).eval r.val
   set a_g : F := ∑ k : Fin numMul, flp.circuit.rightLin k x * (flp.wireBasis k.succ).eval r.val
@@ -960,14 +897,14 @@ end Probabilistic
 
 end FLP
 
-/-! ### Concrete `draft-irtf-cfrg-vdaf` validity circuits: `Prio3Count` and `Prio3Sum` -/
+/-! ### Concrete `Prio3Count` and `Prio3Sum` validity circuits -/
 
 section Prio3Circuits
 
 variable (F : Type) [Ring F]
 
-/-- `Prio3Count` validity circuit (`draft-irtf-cfrg-vdaf`, Section 7.4.2): a single 1-bit
-measurement `x 0` constrained by `x 0 * (x 0 - 1) = 0`. -/
+/-- `Prio3Count` validity circuit (motivated by `draft-irtf-cfrg-vdaf`; locator not verified): a
+single 1-bit measurement `x 0` constrained by `x 0 * (x 0 - 1) = 0`. -/
 @[expose] def prio3CountCircuit : ValidityCircuit F 1 1 where
   leftConst := fun _ => 0
   leftCoeff := fun _ _ => 1
@@ -984,13 +921,13 @@ theorem prio3CountCircuit_valid_iff {F : Type} [Ring F] [NoZeroDivisors F] (x : 
     ValidityCircuit.targetLin, prio3CountCircuit, Fin.forall_fin_one, Fin.sum_univ_one,
     one_mul, zero_add, zero_mul, add_zero, mul_eq_zero, neg_add_eq_zero, eq_comm (a := (1 : F))]
 
-/-- `Prio3Sum` validity circuit (`draft-irtf-cfrg-vdaf`, Section 7.4.3) for `bits`-bit unsigned
-integers represented as `(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
+/-- `Prio3Sum` validity circuit (motivated by `draft-irtf-cfrg-vdaf`; locator not verified) for
+`bits`-bit unsigned integers represented as `(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
 * Gate `0`: `1 * (∑ i, 2^i * b_i) = value` (bit-decomposition consistency),
 * Gate `i.succ`: `b_i * (b_i - 1) = 0` (each `b_i ∈ {0, 1}`).
 
 Note: encoding `(value, b_0, ..., b_{bits-1})` in `Fin (bits + 1) → F` with an explicit
-bit-decomposition gate `0` differs slightly from `draft-irtf-cfrg-vdaf` Section 7.4.3, which
+bit-decomposition gate `0` differs from the `draft-irtf-cfrg-vdaf` `Prio3Sum` encoding, which
 encodes only the `bits`-element bit vector and folds `∑ i, 2^i * b_i` into `truncate`. -/
 @[expose] def prio3SumCircuit (bits : ℕ) :
     ValidityCircuit F (bits + 1) (bits + 1) where

@@ -16,8 +16,9 @@ import CslibFrontier.Languages.Probabilistic.Norm
 /-!
 # Verifiable Distributed Aggregation Functions (VDAF)
 
-Abstract syntax, execution semantics, and security definitions for Verifiable Distributed
-Aggregation Functions following the IRTF CFRG Internet-Draft `draft-irtf-cfrg-vdaf` (Section 5,
+Intermediate formalization of the abstract syntax, execution semantics, and information-theoretic
+security definitions for Verifiable Distributed Aggregation Functions (VDAFs), motivated by the
+IRTF CFRG Internet-Draft `draft-irtf-cfrg-vdaf` (background context only; locator not verified;
 tracking issue `#18077`):
 
 * `Cslib.Crypto.Protocols.VDAF`: an `s`-aggregator VDAF parameterized by its protocol data types,
@@ -38,6 +39,12 @@ tracking issue `#18077`):
     all aggregators' final aggregate shares and full preparation transcripts) has a joint view
     perfectly simulatable from the aggregation parameter, report nonces, and aggregate output alone.
 
+## Scope
+
+This module is an intermediate interface and information-theoretic security layer (`#18077`); no
+primary-source draft revision, section/page locators, or `CslibFrontierResults/` entries are
+claimed, and `draft-irtf-cfrg-vdaf` is cited only as background context (locator not verified).
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.VDAF.ShardOutput`, `Cslib.Crypto.Protocols.VDAF.PrepInitOutput`,
@@ -57,16 +64,16 @@ tracking issue `#18077`):
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.VDAF.sequenceFin_eq_some_iff`,
-  `Cslib.Crypto.Protocols.VDAF.sequenceFin_some`: characterization of option sequencing over
-  `Fin s`.
+* `Cslib.Crypto.Protocols.VDAF.sequenceFin_eq_some_iff`: characterization of option sequencing
+  over `Fin s`.
 * `Cslib.Crypto.Protocols.VDAF.IsTPrivate.exists_sim_advantage_eq_zero`: exact `t`-privacy implies
   zero distinguishing advantage against the simulator for every Boolean distinguisher.
 
 ## References
 
 * R. Barnes, D. Cook, C. Patton, P. Schoppmann,
-  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`), Section 5.
+  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`, background context;
+  locator not verified).
 -/
 
 public section
@@ -140,7 +147,7 @@ structure PrepInitOutput (PrepState PrepShare : Type) where
   /-- Preparation share broadcast to peer aggregators. -/
   share : PrepShare
 
-/-- Transition returned by an aggregator's `prepNext` call (`draft-irtf-cfrg-vdaf`, Section 5.1). -/
+/-- Transition returned by an aggregator's `prepNext` call. -/
 inductive PrepStep (PrepState PrepShare OutShare : Type) where
   /-- Continue preparation for another round with updated state and broadcast share. -/
   | continue (state : PrepState) (share : PrepShare)
@@ -238,8 +245,8 @@ structure BatchPrepTrace
 
 end VDAF
 
-/-- Abstract `s`-aggregator Verifiable Distributed Aggregation Function (`draft-irtf-cfrg-vdaf`,
-Section 5) parameterized by its protocol data types. -/
+/-- Abstract `s`-aggregator Verifiable Distributed Aggregation Function (motivated by
+`draft-irtf-cfrg-vdaf`, locator not verified) parameterized by its protocol data types. -/
 structure VDAF (s : ℕ)
     (Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate : Type) where
@@ -344,8 +351,8 @@ prepare each report, accumulate each aggregator's output shares via `aggregate`,
   else
     pure none
 
-/-- Exact VDAF correctness (`draft-irtf-cfrg-vdaf`, Section 5.2): on any batch of valid reports,
-honest sharding, preparation, aggregation, and unsharding recovers `aggFn` with probability `1`. -/
+/-- Exact VDAF correctness: on any batch of valid reports, honest sharding, preparation,
+aggregation, and unsharding recovers `aggFn` with probability `1`. -/
 @[expose] def IsCorrect
     (v : VDAF s Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
@@ -379,8 +386,7 @@ during preparation. -/
     pure (v.runPrep vk aggParam nonce pubShare inShares).anyAccepted
 
 /-- Single-report non-adaptive information-theoretic VDAF robustness with soundness error
-`ε : ℝ≥0` against a malicious client submitting arbitrary malformed shares
-(`draft-irtf-cfrg-vdaf`, Section 9.2):
+`ε : ℝ≥0` against a malicious client submitting arbitrary malformed shares:
 1. No submission causes honest aggregators to disagree with probability exceeding `ε`.
 2. No submission violating `validReport` is accepted by any honest aggregator with probability
    exceeding `ε`. -/
@@ -410,11 +416,11 @@ together with all aggregators' final aggregate shares. -/
   let trace ← v.runBatchPrep I vk aggParam reports
   pure ⟨vk, trace.reportViews, fun j => v.aggregate aggParam (trace.outShares j)⟩
 
-/-- Information-theoretic static semi-honest `t`-privacy (`draft-irtf-cfrg-vdaf`, Section 9.1):
-for every static coalition `I` of at most `t` corrupted aggregators, there exists a simulator that
-reproduces the exact joint distribution of the verification key, all per-report coalition views
-(including full preparation transcripts), and all aggregators' final aggregate shares from
-`aggParam`, the report nonces, and the aggregate output alone. -/
+/-- Information-theoretic static semi-honest `t`-privacy: for every static coalition `I` of at most
+`t` corrupted aggregators, there exists a simulator that reproduces the exact joint distribution
+of the verification key, all per-report coalition views (including full preparation transcripts),
+and all aggregators' final aggregate shares from `aggParam`, the report nonces, and the aggregate
+output alone. -/
 @[expose] def IsTPrivate
     (v : VDAF s Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)

@@ -18,12 +18,12 @@ import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.NormNum
 
 /-!
-# The `Prio3` Verifiable Distributed Aggregation Function
+# Information-Theoretic `Prio3` VDAF Core
 
-Formalization of the `Prio3` VDAF construction (`draft-irtf-cfrg-vdaf`, Section 7.4, tracking issue
-`#18077`) over any finite field `F`, any arithmetic validity circuit `flp : FLP F inputLen numMul`,
-any linear truncation map `truncate : (Fin inputLen → F) →+ Agg`, and any aggregator count `s ≥ 1`
-(in particular all `s ≥ 2`).
+Intermediate formalization of the information-theoretic `Prio3` VDAF core (motivated by
+`draft-irtf-cfrg-vdaf`, background context; locator not verified; tracking issue `#18077`) over
+any finite field `F`, any quotient-polynomial arithmetic-circuit `flp : FLP F inputLen numMul`,
+and any linear truncation map `truncate : (Fin inputLen → F) →+ Agg`.
 
 Each client computes a blinded FLP proof `π ← flp.prove x` and additively secret-shares
 `⟨x, π⟩ : Prio3InputShare F inputLen numMul` across `s` aggregators via
@@ -34,16 +34,30 @@ query shares into the full verifier message `flp.query r (∑ x_j) (∑ π_j)`, 
 
 ## Scope
 
-* Information-theoretic model: `prio3VDAF` samples the shared verification key directly as a
-  uniform challenge `r ←$ flp.Challenge`, abstracting XOF/PRF joint-randomness derivation from
-  `(verify_key, nonce)` and PRG-compressed input-share seeds in `draft-irtf-cfrg-vdaf`
-  Section 7.4.
-* Robustness (`prio3_robustness_le`) is proved in the single-report non-adaptive
-  information-theoretic setting; privacy (`prio3_privacy`) is proved in the information-theoretic
-  static semi-honest coalition model.
-* All definitions are `noncomputable` probabilistic specifications over `ProbComp`/`PMF`; no
-  computational running-time bounds are claimed.
-* Poplar1 / VDPF multi-round VDAFs and computational XOF/PRG reductions remain tracked in `#18077`.
+This module is an intermediate information-theoretic core under `#18077`, not a source-indexed
+formalization of the full computational CFRG `Prio3` specification; no primary-source draft
+revision, section/page locators, or `CslibFrontierResults/` entries are claimed, and
+`draft-irtf-cfrg-vdaf` and Boneh–Boyle–Corrigan-Gibbs–Gilboa–Ishai (CRYPTO 2019) are cited only as
+background context (locators not verified).
+
+* **Idealized `query_rand` and single-challenge-per-batch reuse:** `prio3VDAF` samples the shared
+  verification key directly as a single uniform verifier challenge (`query_rand`)
+  `r ←$ flp.Challenge` shared across all reports in a batch (setting `Nonce := Unit`,
+  `PublicShare := Unit`, `AggParam := Unit`). This abstracts both per-report secret `query_rand`
+  derivation from `(verify_key, nonce)` via an XOF/PRF (distinct from public Fiat–Shamir
+  `joint_rand` committed in `PublicShare`) and PRG-compressed input-share seeds. Reusing a single
+  `r` across a batch suffices for single-report non-adaptive robustness (`prio3_robustness_le`,
+  which evaluates one report under a fresh uniform `r`) and for per-challenge perfect
+  zero-knowledge (`FLP.flp_zk` holds for every fixed `r : flp.Challenge`, so `prio3_privacy`
+  simulates every report in the batch conditioned on `r`); multi-report adaptive soundness would
+  require fresh per-report `query_rand`.
+* **Security regimes:** Robustness (`prio3_robustness_le`, for all `s : ℕ`) is proved in the
+  single-report non-adaptive information-theoretic setting; privacy (`prio3_privacy`, requiring
+  `[NeZero s]` to avoid `0 - 1 = 0` truncation) is proved in the information-theoretic static
+  semi-honest coalition model.
+* **Noncomputable specification:** All definitions are `noncomputable` probabilistic
+  specifications over `ProbComp`/`PMF`; no computational running-time bounds, XOF/PRG reductions,
+  or Poplar1 / VDPF multi-round VDAFs are proved here (remaining tracked in `#18077`).
 
 ## Main definitions
 
@@ -60,9 +74,9 @@ query shares into the full verifier message `flp.query r (∑ x_j) (∑ π_j)`, 
 
 * `Cslib.Crypto.Protocols.VDAF.prio3_correct`: exact honest-run correctness (`IsCorrect`) for all
   valid measurement batches and all `s ≥ 1`.
-* `Cslib.Crypto.Protocols.VDAF.prio3_robustness_le`: exact VDAF robustness (`IsRobust`) with zero
-  disagreement error and invalid-acceptance error bounded by `flp.soundnessError`
-  (`(2 * numMul) / (|F| - numMul)`).
+* `Cslib.Crypto.Protocols.VDAF.prio3_robustness_le`: single-report non-adaptive robustness
+  (`IsRobust`) for every `s : ℕ` with zero disagreement error and invalid-acceptance error bounded
+  by `flp.soundnessError` (`(2 * numMul) / (|F| - numMul)`).
 * `Cslib.Crypto.Protocols.VDAF.prio3_privacy`: exact `(s - 1)`-privacy (`IsTPrivate`) against any
   static coalition of up to `s - 1` aggregators, even when observing all preparation transcripts
   and all aggregators' final aggregate shares.
@@ -73,9 +87,11 @@ query shares into the full verifier message `flp.query r (∑ x_j) (∑ π_j)`, 
 ## References
 
 * R. Barnes, D. Cook, C. Patton, P. Schoppmann,
-  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`), Section 7.4.
+  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`, background context;
+  locator not verified).
 * D. Boneh, E. Boyle, H. Corrigan-Gibbs, N. Gilboa, Y. Ishai,
-  *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, CRYPTO 2019.
+  *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, CRYPTO 2019
+  (background context; locator not verified).
 -/
 
 public section
@@ -186,7 +202,7 @@ end Prio3InputShare
 
 /-- Local preparation state carried by a `Prio3` aggregator between `prepInit` and `prepNext`. -/
 structure Prio3PrepState (F Agg : Type) where
-  /-- Joint challenge field element `r` used by `FLP.decide`. -/
+  /-- Secret verifier challenge (`query_rand`) field element `r` used by `FLP.decide`. -/
   verifyKey : F
   /-- Precomputed truncated output share released if `FLP.decide` accepts. -/
   outShare : Agg
@@ -198,10 +214,11 @@ section Prio3Scheme
 variable {F Agg : Type} [Field F] [Fintype F] [DecidableEq F] [AddCommGroup Agg]
 variable {inputLen numMul : ℕ}
 
-/-- Information-theoretic `s`-aggregator `Prio3` VDAF (`draft-irtf-cfrg-vdaf`, Section 7.4)
-instantiated over an arithmetic-circuit FLP `flp` and linear output truncation map `truncate`,
-sampling the verification challenge directly as `r ←$ flp.Challenge` (abstracting XOF/PRF
-joint-randomness derivation and PRG seed compression, tracked in `#18077`). -/
+/-- Information-theoretic `s`-aggregator `Prio3` VDAF core (motivated by `draft-irtf-cfrg-vdaf`,
+locator not verified) instantiated over a quotient-polynomial FLP `flp` and linear output
+truncation map `truncate`, sampling a single shared verifier challenge (`query_rand`)
+`r ←$ flp.Challenge` per batch (abstracting per-report XOF/PRF `query_rand` derivation and PRG
+seed compression; tracked in `#18077`). -/
 @[expose] noncomputable def prio3VDAF (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) :
     VDAF s (Fin inputLen → F) Unit flp.Challenge Unit Unit
@@ -302,7 +319,7 @@ private theorem prio3_shard_support_valid (flp : FLP F inputLen numMul)
     exact flp.decide_query_of_mem_support_prove hx hπ r.val
   simp only [hdec, ↓reduceIte]
 
-/-! ### Headline Theorem 1: Exact Honest-Run Correctness -/
+/-! ### Exact Honest-Run Correctness -/
 
 private theorem prio3_runBatchPrep_support (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s]
@@ -343,10 +360,10 @@ private theorem prio3_runBatchPrep_support (flp : FLP F inputLen numMul)
       simp only [hout, List.sum_cons, Finset.sum_add_distrib, ← map_sum, hsum_x, hih.2,
         List.map_cons]
 
-/-- **Headline Theorem 1 (`Prio3` Correctness)**: for every finite field `F`, FLP `flp`, linear
-truncation map `truncate`, and aggregator count `s ≥ 1` (in particular all `s ≥ 2`), `prio3VDAF`
-recovers the exact aggregate `(ms.map truncate).sum` with probability `1` on every batch of valid
-measurements. -/
+/-- Exact honest-run correctness for the information-theoretic `prio3VDAF` core (`#18077`): for
+every finite field `F`, quotient-polynomial FLP `flp`, linear truncation map `truncate`, and
+aggregator count `s ≥ 1` (in particular all `s ≥ 2`), `prio3VDAF` recovers the exact aggregate
+`(ms.map truncate).sum` with probability `1` on every batch of valid measurements. -/
 theorem prio3_correct (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s] :
     (prio3VDAF flp truncate s).IsCorrect
@@ -359,17 +376,17 @@ theorem prio3_correct (flp : FLP F inputLen numMul)
   have ⟨hacc, hsum⟩ := prio3_runBatchPrep_support flp truncate s ∅ r reports hvalid trace hsupp
   simp only [hacc, ↓reduceIte, prio3VDAF, hsum, List.map_map, Function.comp_def, ProbComp.eval_pure]
 
-/-! ### Headline Theorem 2: Exact VDAF Robustness from FLP Soundness -/
+/-! ### Single-Report Non-Adaptive Robustness from FLP Soundness -/
 
-/-- **Headline Theorem 2 (`Prio3` Single-Report Non-Adaptive Robustness)**: in the
-information-theoretic single-report non-adaptive model, for any malicious client submitting
+/-- Single-report non-adaptive information-theoretic robustness for the `prio3VDAF` core
+(`#18077`), holding for every aggregator count `s : ℕ`: against any malicious client submitting
 arbitrary malformed input shares `inShares : Fin s → Prio3InputShare F inputLen numMul`:
 1. Honest aggregators never disagree (`disagreementGame` has success probability `0`).
 2. Whenever the reconstructed measurement `∑ j, (inShares j).measurementShare` fails
    `flp.circuit.Valid`, the probability over uniform `r ←$ flp.Challenge` that any honest
    aggregator accepts is at most `flp.soundnessError` (`(2 * numMul) / (|F| - numMul)`). -/
 theorem prio3_robustness_le (flp : FLP F inputLen numMul)
-    (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s] :
+    (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) :
     (prio3VDAF flp truncate s).IsRobust (prio3ValidReport flp) flp.soundnessError where
   disagreement_le := by
     intro _ _ _ inShares
@@ -393,30 +410,37 @@ theorem prio3_robustness_le (flp : FLP F inputLen numMul)
       ENNReal.toNNReal_zero, zero_le]
   invalidAccept_le := by
     intro _ _ _ inShares hinvalid
-    have hgame : (prio3VDAF flp truncate s).invalidAcceptGame () () () inShares =
-        flp.verifyGame (∑ j : Fin s, (inShares j).measurementShare)
-          (∑ j : Fin s, (inShares j).proofShare) := by
-      have hpoint : ∀ r : flp.Challenge,
-          ((prio3VDAF flp truncate s).runPrep r () () () inShares).anyAccepted =
-            flp.decide r.val (flp.query r.val
-              (∑ j : Fin s, (inShares j).measurementShare)
-              (∑ j : Fin s, (inShares j).proofShare)) := by
-        intro r
-        rw [prio3_runPrep_eq]
-        by_cases hdec : flp.decide r.val
-            (flp.query r.val (∑ j : Fin s, (inShares j).measurementShare)
-              (∑ j : Fin s, (inShares j).proofShare)) = true
-        · simp only [VDAF.PrepTranscript.anyAccepted, hdec, ↓reduceIte, Option.isSome_some,
-            decide_eq_true_eq]
-          exact ⟨0, trivial⟩
-        · simp only [VDAF.PrepTranscript.anyAccepted, hdec, Bool.false_eq_true, ↓reduceIte,
-            Option.isSome_none, exists_false, decide_false]
-      simp only [VDAF.invalidAcceptGame, FLP.verifyGame, pmf_norm, hpoint]
-      rfl
-    rw [hgame]
-    exact flp.succProbability_verifyGame_le hinvalid _
+    rcases eq_or_ne s 0 with rfl | hs
+    · have hfalse : ∀ r : flp.Challenge,
+          ((prio3VDAF flp truncate 0).runPrep r () () () inShares).anyAccepted = false :=
+        fun _ => by simp only [VDAF.PrepTranscript.anyAccepted, IsEmpty.exists_iff, decide_false]
+      simp only [VDAF.invalidAcceptGame, pmf_norm, hfalse, PMF.bind_const, Game.succProbability,
+        PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, zero_le]
+    · have : NeZero s := ⟨hs⟩
+      have hgame : (prio3VDAF flp truncate s).invalidAcceptGame () () () inShares =
+          flp.verifyGame (∑ j : Fin s, (inShares j).measurementShare)
+            (∑ j : Fin s, (inShares j).proofShare) := by
+        have hpoint : ∀ r : flp.Challenge,
+            ((prio3VDAF flp truncate s).runPrep r () () () inShares).anyAccepted =
+              flp.decide r.val (flp.query r.val
+                (∑ j : Fin s, (inShares j).measurementShare)
+                (∑ j : Fin s, (inShares j).proofShare)) := by
+          intro r
+          rw [prio3_runPrep_eq]
+          by_cases hdec : flp.decide r.val
+              (flp.query r.val (∑ j : Fin s, (inShares j).measurementShare)
+                (∑ j : Fin s, (inShares j).proofShare)) = true
+          · simp only [VDAF.PrepTranscript.anyAccepted, hdec, ↓reduceIte, Option.isSome_some,
+              decide_eq_true_eq]
+            exact ⟨0, trivial⟩
+          · simp only [VDAF.PrepTranscript.anyAccepted, hdec, Bool.false_eq_true, ↓reduceIte,
+              Option.isSome_none, exists_false, decide_false]
+        simp only [VDAF.invalidAcceptGame, FLP.verifyGame, pmf_norm, hpoint]
+        rfl
+      rw [hgame]
+      exact flp.succProbability_verifyGame_le hinvalid _
 
-/-! ### Headline Theorem 3: Exact `(s - 1)`-Privacy -/
+/-! ### Information-Theoretic Static Semi-Honest `(s - 1)`-Privacy -/
 
 private structure SimOneOutput (F Agg : Type) (inputLen numMul s : ℕ)
     (I : Finset (Fin s)) (j₀ : Fin s) where
@@ -572,11 +596,12 @@ private theorem prio3_simBatch_eq_real (flp : FLP F inputLen numMul)
       have hpub : sh.publicShare = () := rfl
       simp only [combineSimOne, realOneOut, hpub, hout, List.sum_cons]
 
-/-- **Headline Theorem 3 (`Prio3` Information-Theoretic Static Semi-Honest `(s - 1)`-Privacy)**:
-for every static semi-honest coalition `I` of at most `s - 1` corrupted aggregators, the joint
-distribution of the verification key, all per-report coalition views (including every honest
-aggregator's broadcast preparation shares), and all aggregators' final aggregate shares is
-perfectly simulatable from the report count and aggregate sum alone. -/
+/-- Information-theoretic static semi-honest `(s - 1)`-privacy for the `prio3VDAF` core
+(`#18077`, requiring `[NeZero s]` to avoid `0 - 1 = 0` truncation): for every static semi-honest
+coalition `I` of at most `s - 1` corrupted aggregators, the joint distribution of the shared
+challenge `r`, all per-report coalition views (including every honest aggregator's broadcast
+preparation shares), and all aggregators' final aggregate shares is perfectly simulatable from the
+report count and aggregate sum alone. -/
 theorem prio3_privacy (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s] :
     (prio3VDAF flp truncate s).IsTPrivate (s - 1)
