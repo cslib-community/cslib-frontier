@@ -35,8 +35,7 @@ Theorem 1).
 * `expect_probeCount_oddStride_of_whp_kWiseIndependent`,
   `expect_probeCount_oddStride_doubleTab_of_codeBound_le`,
   `expect_probeCount_oddStride_doubleTab_le`,
-  `expect_probeCount_oddStride_unconditional_le`
-  (in `Cslib.DataStructure.Dictionary.DoubleHashing`):
+  `expect_probeCount_oddStride_unconditional_le`:
   high-probability and Double Tabulation expected probe-count bounds.
 -/
 
