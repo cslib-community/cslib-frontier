@@ -13889,7 +13889,6 @@ public import CslibFrontier.DataStructure.SearchTree.Traversal
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulBothHonestP0
 public import CslibFrontier.Computability.BlumComplexity.Hierarchy
 public import CslibFrontier.Probability.PMF.Coin.Complement
-public import CslibFrontier.Crypto.Protocols.Spartan.ZKNIZK
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.SampleCompression
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputPrefix
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
@@ -16505,6 +16504,7 @@ public import CslibFrontier.Crypto.Protocols.Plookup.SubgroupIOP
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.GeneralTime
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Asymptotic
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.StretchedExponential
+public import CslibFrontier.Crypto.Protocols.Spartan.ZKCore
 public import CslibFrontier.Foundations.Data.Nat.Bits.Halving
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracleConcrete
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolProg

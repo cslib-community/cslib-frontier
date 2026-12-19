@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.Spartan.MultilinearPCS
 public import CslibFrontier.Crypto.Protocols.Spartan.NIZK
 public import CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding
-public import CslibFrontier.Crypto.Protocols.Spartan.ZKNIZK
+public import CslibFrontier.Crypto.Protocols.Spartan.ZKCore
 public import CslibFrontier.Crypto.Protocols.SpartanSumcheck
 public import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum
@@ -23,7 +23,7 @@ External-module tests for `CslibFrontier.Crypto.Protocols.SpartanSumcheck`,
 `CslibFrontier.Crypto.Protocols.Spartan.MultilinearPCS`,
 `CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding`,
 `CslibFrontier.Crypto.Protocols.Spartan.NIZK`, and
-`CslibFrontier.Crypto.Protocols.Spartan.ZKNIZK` (compiled without `import all`):
+`CslibFrontier.Crypto.Protocols.Spartan.ZKCore` (compiled without `import all`):
 
 * `spartanExampleR1CS`, `spartanExampleSatWitness`, `spartanExampleUnsatWitness`: concrete
   4-constraint cubic R1CS instance over `ZMod 17` (`s = 2`) exercising `directMultilinearPCS`

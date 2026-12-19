@@ -24,10 +24,9 @@ and additive-error statistical `HVZK` (motivated by Setty ([Setty2020], CRYPTO 2
 formalization, no locally audited PDF theorem/section locators are claimed — see
 `https://github.com/cslib-community/cslib-frontier/issues/13571`).
 
-* `spartanZKCommitStage`, `spartanZKFoldStage`, `spartanZKCore`, `spartanZKCoreSim`: composes a
-  hiding witness commitment (`PCS_w`), outer zero-check point `τ`, degree-3
-  `spartanOuterZKSumcheck`, inner linear-fold weights `r` emitting the claimed inner-fold sum
-  `vClaim`, and degree-2 `spartanInnerZKSumcheck` on `spartanInnerRelIn`.
+* `spartanZKCore`, `spartanZKCoreSim`: composes a hiding witness commitment (`PCS_w`), outer
+  zero-check point `τ`, degree-3 `spartanOuterZKSumcheck`, inner linear-fold weights `r` emitting
+  the claimed inner-fold sum `vClaim`, and degree-2 `spartanInnerZKSumcheck` on `spartanInnerRelIn`.
 * `spartanZKCore_complete`: exact `0`-error completeness on satisfying sparse affine R1CS witnesses
   whenever `2 ≠ 0` and all inner masking polynomials are valid for `ComIn`.
 * `spartanZKCore_perfectHVZK`, `spartanZKCore_hvzk_of_statHiding`: exact `PerfectHVZK` and
@@ -39,14 +38,17 @@ formalization, no locally audited PDF theorem/section locators are claimed — s
   zero knowledge (`spartanZKCore_perfectHVZK`, `spartanZKCore_hvzk_of_statHiding`) for the
   sequentially composed witness commitment, degree-3 outer blinded sumcheck, inner fold challenge,
   and degree-2 inner blinded sumcheck.
-* `spartanZKFoldStage` forwards `(x, claim.challenges, r)` and `(w, vClaim)` (computing `vClaim`
-  directly from `w`) into `spartanInnerZKSumcheck`, dropping the outer `ZKSumcheckEnd` claim
-  (`maskCommit`, `maskSum`, `foldChallenge`, `claim.value`) without outer-to-inner claim
-  consistency or final PCS/Spark opening checks. Consequently, `spartanZKCore_complete` does not
-  require `ComOut.ValidPoly` (which is required only for `ComOut.PerfectHiding` / `StatHiding` in
-  `spartanZKCore_perfectHVZK` and `spartanZKCore_hvzk_of_statHiding`), and soundness of the
-  individual outer and inner blinded sumchecks is proved in
-  `CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding`.
+* Stage 0 (`spartanZKCommitStage`, private) omits `comm_w` from its verifier output `(x, τ)`, and
+  Stage 2 (`spartanZKFoldStage`, private) forwards `(x, claim.challenges, r)` and `(w, vClaim)`
+  (computing `vClaim` directly from `w`) into `spartanInnerZKSumcheck`, dropping the outer
+  `ZKSumcheckEnd` claim (`maskCommit`, `maskSum`, `foldChallenge`, `claim.value`) without
+  outer-to-inner claim consistency or final PCS/Spark opening checks. Consequently, `spartanZKCore`
+  proves completeness and transcript-level HVZK only, `spartanZKCore_complete` does not require
+  `ComOut.ValidPoly` (required only for `ComOut.PerfectHiding` / `StatHiding` in
+  `spartanZKCore_perfectHVZK` and `spartanZKCore_hvzk_of_statHiding`), soundness of the individual
+  outer and inner blinded sumchecks is proved in
+  `CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding`, and a future sound ZK Spartan core on
+  `#13571` will need to retain both `comm_w` and outer-to-inner claim consistency.
 * Two-channel BCS ROM straight-line knowledge soundness and language soundness for PCS-compiled
   Spartan+Spark live in `CslibFrontier.Crypto.Protocols.Spartan.NIZK`. Multi-round
   transcript-chained programmable-ROM zero knowledge, full multi-round BCS salt-based zero
@@ -56,9 +58,8 @@ formalization, no locally audited PDF theorem/section locators are claimed — s
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Spartan.spartanZKCommitSpec`, `.spartanZKCommitStage`,
-  `.spartanZKFoldSpec`, `.spartanZKFoldStage`, `.spartanZKCoreSpec`, `.spartanZKCore`,
-  `.spartanZKCoreSim`.
+* `Cslib.Crypto.Protocols.Spartan.spartanZKCommitSpec`, `.spartanZKFoldSpec`,
+  `.spartanZKCoreSpec`, `.spartanZKCore`, `.spartanZKCoreSim`.
 
 ## Main results
 
@@ -182,7 +183,7 @@ abbrev spartanZKCommitSpec (F CommitW : Type) (s : ℕ) : Spec :=
 
 /-- Stage 0 of `spartanZKCore`: prover commits to `multilinearExtension w` using `PCS_w` and
 `randW`; verifier samples `τ ← F^(s+1)` and emits `(x, τ)`. -/
-noncomputable def spartanZKCommitStage
+private noncomputable def spartanZKCommitStage
     (PCS_w : PolyCommitScheme (MvPolynomial (Fin s) F) RandW (Fin s → F) F CommitW ProofW)
     (randW : ProbComp RandW) :
     Reduction OracleSpec.empty OracleSpec.empty (spartanZKCommitSpec F CommitW s)
@@ -249,7 +250,7 @@ abbrev spartanZKFoldSpec (F : Type) : Spec :=
 the witness pair `(w, vClaim)` (where `vClaim` is computed directly from `w`) to the inner
 ZK-blinded sumcheck, dropping the outer `ZKSumcheckEnd` claim fields without checking
 outer-to-inner claim consistency. -/
-noncomputable def spartanZKFoldStage (F CommitO : Type) [Field F] [Fintype F] (s k : ℕ) :
+private noncomputable def spartanZKFoldStage (F CommitO : Type) [Field F] [Fintype F] (s k : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (spartanZKFoldSpec F)
       (ZKSumcheckEnd F CommitO (SparseAffineInstance F s k × (Fin (s + 1) → F)) (s + 1))
       ((Fin s → Bool) → F)
@@ -300,10 +301,10 @@ abbrev spartanZKCoreSpec (F CommitW CommitO CommitI : Type) [Semiring F] (s : �
     (spartanZKFoldSpec F ++ zkSumcheckSpec F CommitI (s + 1))
 
 /-- **Composed ZK-blinded Spartan core interactive reduction**: sequentially composes the hiding
-witness commitment stage, the degree-3 outer ZK-blinded sumcheck (`spartanOuterZKSumcheck`), inner
-linear-fold challenge sampling (`spartanZKFoldStage`, which drops the outer `ZKSumcheckEnd` claim
-fields without checking outer-to-inner claim consistency), and the degree-2 inner ZK-blinded
-sumcheck (`spartanInnerZKSumcheck`). -/
+witness commitment stage (omitting `comm_w` from `(x, τ)`), the degree-3 outer ZK-blinded sumcheck
+(`spartanOuterZKSumcheck`), inner linear-fold challenge sampling (dropping the outer
+`ZKSumcheckEnd` claim fields without checking outer-to-inner claim consistency), and the degree-2
+inner ZK-blinded sumcheck (`spartanInnerZKSumcheck`). -/
 noncomputable def spartanZKCore
     (PCS_w : PolyCommitScheme (MvPolynomial (Fin s) F) RandW (Fin s → F) F CommitW ProofW)
     (randW : ProbComp RandW)
