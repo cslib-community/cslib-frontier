@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Probability.UniversalHash
@@ -62,8 +61,7 @@ explicit security-loss factors across hybrid steps:
      *Tightly-Secure Signatures from Lossy Identification Schemes*, EUROCRYPT 2012; locator not
      verified against primary PDF): tight direct-impersonation soundness without rewinding loss
      (`LossyIdentification.succProbability_impersonationGame_le`), with a challenge-counting
-     specialization (`LossyIdentification.ofCardBound`,
-     `LossyIdentification.succProbability_impersonationGame_ofCardBound_le`).
+     constructor (`LossyIdentification.ofCardBound`).
    * `RandomSelfReducible` and `RandomSelfReducibleSearch`: exact 1-to-1 tight multi-instance to
      single-instance decisional reduction (`RandomSelfReducible.advantage_multiGame_eq`) and
      search rerandomization (`RandomSelfReducibleSearch.succProbability_searchGame_le`,
@@ -875,21 +873,6 @@ theorem succProbability_impersonationGame_le (I : LossyIdentification PK SK Cmt 
   rw [← hreal, add_comm]
   exact (Game.succProbability_le_add_of_advantage_le le_rfl).trans (add_le_add hlossy le_rfl)
 
-/-- Counting-bound specialization of `succProbability_impersonationGame_le`: when at most `t`
-challenges admit an accepting response for every lossy key and commitment, direct impersonation
-succeeds with probability at most key-indistinguishability advantage plus `t / |Ch|`. -/
-theorem succProbability_impersonationGame_ofCardBound_le
-    (sampleReal : PMF (PK × SK)) (sampleLossy : PMF PK)
-    (verify : PK → Cmt → Ch → Resp → Bool) (t : ℕ)
-    (hcard : ∀ pk ∈ sampleLossy.support, ∀ cmt : Cmt,
-      ∃ S : Finset Ch, S.card ≤ t ∧ ∀ ch, (∃ resp, verify pk cmt ch resp = true) → ch ∈ S)
-    (A : Protocols.SigmaProtocol.Impersonator PK Cmt Ch Resp) :
-    let I := ofCardBound sampleReal sampleLossy verify t hcard
-    Game.succProbability (I.impersonationGame A) ≤
-      Game.advantage (I.idKeyIndReal (I.impersonationReduction A))
-        (I.idKeyIndLossy (I.impersonationReduction A)) + (t : ℝ≥0) / Fintype.card Ch :=
-  (ofCardBound sampleReal sampleLossy verify t hcard).succProbability_impersonationGame_le A
-
 end LossyIdentification
 
 /-! #### Random self-reducibility (decisional multi-instance & search) -/
@@ -1303,7 +1286,7 @@ def toyInnerProdHash (s x : ZMod 2 × ZMod 2) : ZMod 2 :=
   s.1 * x.1 + s.2 * x.2
 
 /-- `toyInnerProdHash` under a uniform seed is two-universal (`IsTwoUniversal`). -/
-theorem isTwoUniversal_toyInnerProdHash :
+private theorem isTwoUniversal_toyInnerProdHash :
     IsTwoUniversal (PMF.uniformOfFintype (ZMod 2 × ZMod 2)) toyInnerProdHash := by
   have hcard : ∀ x y : ZMod 2 × ZMod 2, x ≠ y →
       (Finset.univ.filter fun s : ZMod 2 × ZMod 2 =>
@@ -1366,7 +1349,7 @@ theorem toyLossyId_soundness_lt_one
   norm_num
 
 /-- Real-branch rerandomization identity for `toyRandomSelfReducible`. -/
-theorem toyRandomSelfReducible_bind_realDist (q : ℕ) :
+private theorem toyRandomSelfReducible_bind_realDist (q : ℕ) :
     ((PMF.uniformOfFintype (ZMod 3)).map fun a => (a, (0 : ZMod 3))).bind
         (fun x => (PMF.iid (PMF.uniformOfFintype (ZMod 3 × (ZMod 3)ˣ)) q).map fun rs i =>
           (x.1 + (rs i).1, (rs i).2.val * x.2)) =
@@ -1390,7 +1373,7 @@ theorem toyRandomSelfReducible_bind_realDist (q : ℕ) :
   simp only [PMF.bind_map, Function.comp_def, hpt, PMF.bind_const]
 
 /-- Ideal-branch rerandomization identity for `toyRandomSelfReducible`. -/
-theorem toyRandomSelfReducible_bind_idealDist (q : ℕ) :
+private theorem toyRandomSelfReducible_bind_idealDist (q : ℕ) :
     ((PMF.uniformOfFintype (ZMod 3)).bind fun a =>
         (PMF.uniformOfFintype (ZMod 3)ˣ).map fun (u : (ZMod 3)ˣ) => (a, u.val)).bind
         (fun x => (PMF.iid (PMF.uniformOfFintype (ZMod 3 × (ZMod 3)ˣ)) q).map fun rs i =>
@@ -1429,8 +1412,8 @@ noncomputable def toyRandomSelfReducible : RandomSelfReducible (ZMod 3 × ZMod 3
   rerandVec q x :=
     (PMF.iid (PMF.uniformOfFintype (ZMod 3 × (ZMod 3)ˣ)) q).map fun rs i =>
       (x.1 + (rs i).1, (rs i).2.val * x.2)
-  bind_realDist := toyRandomSelfReducible_bind_realDist
-  bind_idealDist := toyRandomSelfReducible_bind_idealDist
+  bind_realDist := by exact toyRandomSelfReducible_bind_realDist
+  bind_idealDist := by exact toyRandomSelfReducible_bind_idealDist
 
 /-- Non-degeneracy check: `toyRandomSelfReducible` has distinct real and ideal distributions. -/
 theorem toyRandomSelfReducible_realDist_ne_idealDist :
@@ -1628,23 +1611,8 @@ theorem nonLossyLtdf_commitHiding_advantage_eq_one :
   rw [h0, h1, Game.advantage_pure_false_left]
   simp [Game.succProbability]
 
-/-- **Negative attack 2a (non-injective evaluation breaks PKE decryption correctness)**: when
-evaluation is replaced by the constant function `fun _ => 0` on `ZMod 2` with `invert _ := 0` and
-identity hash, decrypting an encryption of any message `m : ZMod 2` fails with exact probability
-`1 / 2`. -/
-theorem nonInjective_decrypt_failure_prob (m : ZMod 2) :
-    Pr[(PMF.uniformOfFintype (ZMod 2)).map fun x : ZMod 2 =>
-      decide ((x + m) - (0 : ZMod 2) ≠ m)] = 1 / 2 := by
-  rw [Probability.PMF.toReal_uniformOfFintype_map_apply_true]
-  have hcard :
-      (Finset.univ.filter fun x : ZMod 2 =>
-        decide ((x + m) - (0 : ZMod 2) ≠ m) = true).card = 1 := by
-    fin_cases m <;> decide
-  rw [Finset.dens_eq_card_div_card, hcard, ZMod.card]
-  norm_num
-
 /-- A 1-bit LTDF whose lossy branch collapses `ZMod 2` to `0`, witnessing that a constant
-(non-injective) key allows deterministic commitment equivocation with success probability `1`. -/
+(non-injective) key breaks both PKE decryption correctness and commitment binding. -/
 noncomputable def constLossyLtdf : LossyTrapdoorFunction Bool Unit (ZMod 2) (ZMod 2) where
   sampleInj := PMF.pure (true, ())
   sampleLossy := PMF.pure false
@@ -1659,6 +1627,29 @@ noncomputable def constLossyLtdf : LossyTrapdoorFunction Bool Unit (ZMod 2) (ZMo
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hpk
     subst hpk
     decide
+
+/-- **Negative attack 2a (non-injective evaluation breaks PKE decryption correctness)**: under
+the non-injective key `false` of `constLossyLtdf` with the identity hash, decrypting a fresh
+encryption `ltdfEncrypt constLossyLtdf (fun _ x => x) ⟨false, ()⟩ m` via `ltdfDecrypt` fails with
+exact probability `1 / 2` for every message `m : ZMod 2`. -/
+theorem nonInjective_decrypt_failure_prob (m : ZMod 2) :
+    Pr[(ProbComp.eval (ltdfEncrypt constLossyLtdf (fun _ x => x) ⟨false, ()⟩ m)).map fun ct =>
+      decide (ltdfDecrypt constLossyLtdf (fun _ x => x) ⟨(), ()⟩ ct ≠ m)] = 1 / 2 := by
+  have hmap :
+      ((ProbComp.eval (ltdfEncrypt constLossyLtdf (fun _ x => x) ⟨false, ()⟩ m)).map fun ct =>
+          decide (ltdfDecrypt constLossyLtdf (fun _ x => x) ⟨(), ()⟩ ct ≠ m)) =
+        (PMF.uniformOfFintype (ZMod 2)).map fun x : ZMod 2 =>
+          decide ((x + m) - (0 : ZMod 2) ≠ m) := by
+    simp only [ltdfEncrypt, ltdfDecrypt, constLossyLtdf, ProbComp.eval_uniform, pmf_norm,
+      Bool.false_eq_true, ↓reduceIte]
+    rfl
+  rw [hmap, Probability.PMF.toReal_uniformOfFintype_map_apply_true]
+  have hcard :
+      (Finset.univ.filter fun x : ZMod 2 =>
+        decide ((x + m) - (0 : ZMod 2) ≠ m) = true).card = 1 := by
+    fin_cases m <;> decide
+  rw [Finset.dens_eq_card_div_card, hcard, ZMod.card]
+  norm_num
 
 /-- **Negative attack 2b (non-injective key breaks commitment binding with probability `1`)**:
 under the constant evaluation map `constLossyLtdf.eval false = fun _ => 0` with identity hash,
