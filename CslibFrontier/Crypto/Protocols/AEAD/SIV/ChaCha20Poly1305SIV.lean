@@ -378,17 +378,6 @@ halves (`b[0..32]` and `b[32..64]`). -/
 @[expose] def tagEncNonce (t : Tag) : ChaChaNonce :=
   fun i => t ⟨16 + i.val, by omega⟩
 
-/-- Bitwise XOR of two bytes (`Fin 256`). -/
-@[expose] def byteXor (a b : Byte) : Byte :=
-  ⟨a.val ^^^ b.val, Nat.xor_lt_two_pow a.isLt b.isLt⟩
-
-/-- `byteXor` cancels on the right (`(a ⊕ b) ⊕ b = a`). -/
-@[simp, scoped grind =]
-theorem byteXor_cancel_right (a b : Byte) : byteXor (byteXor a b) b = a := by
-  apply Fin.ext
-  change (a.val ^^^ b.val) ^^^ b.val = a.val
-  rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-
 /-- Single keystream byte at byte offset `idx` produced by RFC 8439 ChaCha20 starting from block
 counter `initCtr` and 12-byte nonce `nonce12`. -/
 @[expose] def chacha20KeystreamByte (block : ChaChaBlockFn) (key : Key)

@@ -25,6 +25,7 @@ with a different within-byte convention, such as FIPS 202's Keccak, keep that co
 ## Main definitions
 
 * `Cslib.Crypto.Byte`: one unsigned byte.
+* `Cslib.Crypto.byteXor`: bitwise XOR on `Byte`.
 * `Cslib.Crypto.FixedBytes`: a byte string whose length is part of its type.
 * `Cslib.Crypto.FixedBytes.ofListExact`: turn a list with a proved length into typed bytes.
 * `Cslib.Crypto.bytesToBitsBE`: big-endian serialization of a list of bytes.
@@ -32,6 +33,9 @@ with a different within-byte convention, such as FIPS 202's Keccak, keep that co
 
 ## Main results
 
+* `Cslib.Crypto.byteXor_cancel_right`, `Cslib.Crypto.byteXor_cancel_left`,
+  `Cslib.Crypto.byteXor_self`, `Cslib.Crypto.byteXor_comm`, `Cslib.Crypto.byteXor_assoc`:
+  algebraic and cancellation laws for `byteXor`.
 * `Cslib.Crypto.length_bytesToBitsBE`: byte serialization has eight bits per byte.
 * `Cslib.Crypto.byteOfBitsBE_byteBitsBE`, `Cslib.Crypto.byteBitsBE_byteOfBitsBE`: converting one
   byte to bits and back is exact in either direction.
@@ -53,6 +57,40 @@ open Cslib.BitString
 
 /-- One byte, represented by its unsigned integer value. -/
 abbrev Byte := Fin (2 ^ 8)
+
+/-- Bitwise XOR of two bytes. -/
+@[expose] def byteXor (a b : Byte) : Byte :=
+  ⟨a.val ^^^ b.val, Nat.xor_lt_two_pow a.isLt b.isLt⟩
+
+/-- XORing a byte with itself yields `0`. -/
+@[simp, scoped grind =] theorem byteXor_self (a : Byte) : byteXor a a = 0 :=
+  Fin.ext (Nat.xor_self a.val)
+
+/-- XORing a byte with `0` on the left leaves it unchanged. -/
+@[simp, scoped grind =] theorem byteXor_zero_left (a : Byte) : byteXor 0 a = a :=
+  Fin.ext (Nat.zero_xor a.val)
+
+/-- XORing a byte with `0` on the right leaves it unchanged. -/
+@[simp, scoped grind =] theorem byteXor_zero_right (a : Byte) : byteXor a 0 = a :=
+  Fin.ext (Nat.xor_zero a.val)
+
+/-- Byte-wise XOR is commutative. -/
+theorem byteXor_comm (a b : Byte) : byteXor a b = byteXor b a :=
+  Fin.ext (Nat.xor_comm a.val b.val)
+
+/-- Byte-wise XOR is associative. -/
+theorem byteXor_assoc (a b c : Byte) : byteXor (byteXor a b) c = byteXor a (byteXor b c) :=
+  Fin.ext (Nat.xor_assoc a.val b.val c.val)
+
+/-- Right cancellation for byte-wise XOR (`(a ⊕ b) ⊕ b = a`). -/
+@[simp, scoped grind =] theorem byteXor_cancel_right (a b : Byte) :
+    byteXor (byteXor a b) b = a := by
+  rw [byteXor_assoc, byteXor_self, byteXor_zero_right]
+
+/-- Left cancellation for byte-wise XOR (`a ⊕ (a ⊕ b) = b`). -/
+@[simp, scoped grind =] theorem byteXor_cancel_left (a b : Byte) :
+    byteXor a (byteXor a b) = b := by
+  rw [← byteXor_assoc, byteXor_self, byteXor_zero_left]
 
 /-- A byte string whose byte length is part of its type. -/
 abbrev FixedBytes (n : ℕ) := Fin n → Byte

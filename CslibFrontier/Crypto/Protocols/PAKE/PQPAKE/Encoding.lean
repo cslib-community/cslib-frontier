@@ -29,9 +29,9 @@ downstream protocol specs. This module extends them:
 2. **Public context encoding (§5, Appendix C.1):** `PublicContext`, `encodePublicContext`, and
    `decodePublicContext`, enforcing the `≤ 65535`-byte limit on every input and on the combined
    output so `public_context` always fits under `lv_encode`.
-3. **Byte-wise XOR (§3.1):** `xorByte` and `xorBytes` with length, commutativity, associativity,
-   self-cancellation, and right/left inversion lemmas used by OQUAKE's 2-round Feistel network
-   and password confirmation's one-time pad.
+3. **Byte-wise XOR (§3.1):** `xorBytes` built on `Cslib.Crypto.byteXor` with length, commutativity,
+   associativity, self-cancellation, and right/left inversion lemmas used by OQUAKE's 2-round
+   Feistel network and password confirmation's one-time pad.
 4. **Protocol and registration wire codecs (Appendix C.2–C.6):** fixed-length prefix splitting
    (`splitFixed`) and exact encoders/parsers for `OquakeInitMsg`, `OquakeRespMsg`,
    `PCChallengeMsg`, `OquakePlusRespMsg`, `CPaceOquakeRespMsg`, and `RegistrationMsg`, with exact
@@ -49,8 +49,8 @@ downstream protocol specs. This module extends them:
 * `Cslib.Crypto.Protocols.PAKE.PQPAKE.PublicContext`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.encodePublicContext`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.decodePublicContext`: public session context serialization.
-* `Cslib.Crypto.Protocols.PAKE.PQPAKE.xorByte`, `Cslib.Crypto.Protocols.PAKE.PQPAKE.xorBytes`:
-  byte-wise XOR over `Cslib.Crypto.Byte` and `List Cslib.Crypto.Byte`.
+* `Cslib.Crypto.Protocols.PAKE.PQPAKE.xorBytes`: byte-wise XOR over `List Cslib.Crypto.Byte`
+  (built on `Cslib.Crypto.byteXor`).
 * `Cslib.Crypto.Protocols.PAKE.PQPAKE.splitFixed`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.OquakeInitMsg`,
   `Cslib.Crypto.Protocols.PAKE.PQPAKE.OquakeRespMsg`,
@@ -306,45 +306,11 @@ theorem encodePublicContext_injective {ctx₁ ctx₂ : PublicContext} {bs : List
 
 /-! ### Byte-wise XOR (§3.1) -/
 
-/-- Bitwise XOR of two `Cslib.Crypto.Byte` values. -/
-@[expose] def xorByte (a b : Byte) : Byte :=
-  ⟨a.val ^^^ b.val, Nat.xor_lt_two_pow a.isLt b.isLt⟩
-
-/-- XORing a byte with itself yields `0`. -/
-@[simp, scoped grind =] theorem xorByte_self (a : Byte) : xorByte a a = 0 :=
-  Fin.ext (Nat.xor_self a.val)
-
-/-- XORing a byte with `0` on the left leaves it unchanged. -/
-@[simp, scoped grind =] theorem xorByte_zero_left (a : Byte) : xorByte 0 a = a :=
-  Fin.ext (Nat.zero_xor a.val)
-
-/-- XORing a byte with `0` on the right leaves it unchanged. -/
-@[simp, scoped grind =] theorem xorByte_zero_right (a : Byte) : xorByte a 0 = a :=
-  Fin.ext (Nat.xor_zero a.val)
-
-/-- Byte-wise XOR is commutative. -/
-theorem xorByte_comm (a b : Byte) : xorByte a b = xorByte b a :=
-  Fin.ext (Nat.xor_comm a.val b.val)
-
-/-- Byte-wise XOR is associative. -/
-theorem xorByte_assoc (a b c : Byte) : xorByte (xorByte a b) c = xorByte a (xorByte b c) :=
-  Fin.ext (Nat.xor_assoc a.val b.val c.val)
-
-/-- Right cancellation for byte-wise XOR. -/
-@[simp, scoped grind =] theorem xorByte_cancel_right (a b : Byte) :
-    xorByte (xorByte a b) b = a := by
-  rw [xorByte_assoc, xorByte_self, xorByte_zero_right]
-
-/-- Left cancellation for byte-wise XOR. -/
-@[simp, scoped grind =] theorem xorByte_cancel_left (a b : Byte) :
-    xorByte a (xorByte a b) = b := by
-  rw [← xorByte_assoc, xorByte_self, xorByte_zero_left]
-
 /-- Element-wise XOR of two byte lists (`XOR(a, b)` in §3.1 of `draft-vos-cfrg-pqpake.md`).
-Implemented via `List.zipWith xorByte`, so unequal-length inputs truncate to
+Implemented via `List.zipWith byteXor`, so unequal-length inputs truncate to
 `min a.length b.length`; on equal-length inputs the output preserves that length. -/
 @[expose] def xorBytes (a b : List Byte) : List Byte :=
-  List.zipWith xorByte a b
+  List.zipWith byteXor a b
 
 /-- `xorBytes [] b = []`. -/
 @[simp, scoped grind =] theorem xorBytes_nil_left (b : List Byte) : xorBytes [] b = [] := rfl
@@ -355,7 +321,7 @@ Implemented via `List.zipWith xorByte`, so unequal-length inputs truncate to
 
 /-- `xorBytes` distributes over list `cons`. -/
 @[simp, scoped grind =] theorem xorBytes_cons (a b : Byte) (as bs : List Byte) :
-    xorBytes (a :: as) (b :: bs) = xorByte a b :: xorBytes as bs := rfl
+    xorBytes (a :: as) (b :: bs) = byteXor a b :: xorBytes as bs := rfl
 
 /-- The length of `xorBytes a b` is `min a.length b.length`. -/
 @[simp, scoped grind =] theorem xorBytes_length (a b : List Byte) :
@@ -369,7 +335,7 @@ theorem xorBytes_comm (a b : List Byte) : xorBytes a b = xorBytes b a := by
   | cons x xs ih =>
     cases b with
     | nil => simp
-    | cons y ys => simp only [xorBytes_cons, xorByte_comm, ih]
+    | cons y ys => simp only [xorBytes_cons, byteXor_comm, ih]
 
 /-- `xorBytes` is associative. -/
 theorem xorBytes_assoc (a b c : List Byte) :
@@ -382,14 +348,14 @@ theorem xorBytes_assoc (a b c : List Byte) :
     | cons y ys =>
       cases c with
       | nil => simp
-      | cons z zs => simp only [xorBytes_cons, xorByte_assoc, ih]
+      | cons z zs => simp only [xorBytes_cons, byteXor_assoc, ih]
 
 /-- XORing a byte list with itself produces all zero bytes of the same length. -/
 @[simp, scoped grind =] theorem xorBytes_self (a : List Byte) :
     xorBytes a a = List.replicate a.length 0 := by
   induction a with
   | nil => rfl
-  | cons x xs ih => simp only [xorBytes_cons, xorByte_self, ih, List.length_cons,
+  | cons x xs ih => simp only [xorBytes_cons, byteXor_self, ih, List.length_cons,
       List.replicate_succ]
 
 /-- Right cancellation for `xorBytes`: whenever `a.length ≤ b.length` (in particular, whenever
@@ -403,7 +369,7 @@ theorem xorBytes_cancel_right {a b : List Byte} (h : a.length ≤ b.length) :
     | nil => simp at h
     | cons y ys =>
       simp only [List.length_cons, Nat.add_le_add_iff_right] at h
-      simp only [xorBytes_cons, xorByte_cancel_right, ih h]
+      simp only [xorBytes_cons, byteXor_cancel_right, ih h]
 
 /-- Left cancellation for `xorBytes`: whenever `b.length ≤ a.length`, XORing with `a` twice on the
 left recovers `b` exactly. -/
