@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Basic
 public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Hybrid
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.GameHop.ROReprogram

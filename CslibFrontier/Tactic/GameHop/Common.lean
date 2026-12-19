@@ -13,9 +13,9 @@ public meta import Lean.Elab.Tactic
 /-!
 # Shared metaprogramming helpers for `GameHop` companion tactics
 
-Common goal parsing, `Game.succProbability` reduction, symmetry flipping, `congrArg`-based
-endpoint rewriting, speculative elaboration, shared `PMF.bind` prefix peeling, and `using`-list
-discharge shared by `until_bad`, `ro_reprogram`, and `hybrid_step`.
+Common goal parsing, pointwise event-bound reduction to `CloseTo`, symmetry flipping,
+`congrArg`-based endpoint rewriting, speculative elaboration, and `using`-list discharge shared by
+`until_bad`, `ro_reprogram`, and `hybrid_step`.
 -/
 
 public section
@@ -65,11 +65,10 @@ def ParsedGoal.bound! (info : ParsedGoal) : MetaM Expr :=
   | some b => pure b
   | none => throwError "GameHop.Common: expected a bounded goal"
 
-/-- Unfold reducible game/experiment advantage and success-probability abbreviations. -/
+/-- Unfold reducible game/experiment advantage abbreviations. -/
 def expandGameAbbrevs (e : Expr) : MetaM Expr :=
   deltaExpand e fun n =>
-    n == ``Cslib.Crypto.Encryption.advantage || n == ``Cslib.Crypto.Experiment.advantage ||
-      n == ``Cslib.Crypto.Experiment.succProbability
+    n == ``Cslib.Crypto.Encryption.advantage || n == ``Cslib.Crypto.Experiment.advantage
 
 /-- Check definitional equality at reducible + instance transparency without leaking mvars. -/
 def defEqInst (a b : Expr) : MetaM Bool :=
@@ -99,8 +98,8 @@ def parseGoal? (prop : Expr) (allowEqPMF : Bool := false) : MetaM (Option Parsed
         return some { mode := .advReal, lhs := g[0]!, rhs := g[1]!, bound? := some rhsLe }
   return none
 
-/-- Reduce `Game.succProbability G₀ ≤ Game.succProbability G₁ + B` (and its `ℝ` coercion, in either
-summand order) or unfold `Encryption.advantage` / `Experiment.advantage` into a `ParsedGoal`. -/
+/-- Unfold `Encryption.advantage` / `Experiment.advantage` or reduce a pointwise `PMF` bound
+`μ a ≤ ν a + B` (when `allowCloseTo := true`) into a `ParsedGoal`. -/
 def prepareGoal (tacticName : String) (goal : MVarId) (allowEqPMF : Bool := false)
     (allowCloseTo : Bool := true) : MetaM (MVarId × ParsedGoal) := goal.withContext do
   let orig ← instantiateMVars (← goal.getType)
@@ -110,36 +109,35 @@ def prepareGoal (tacticName : String) (goal : MVarId) (allowEqPMF : Bool := fals
     if allowCloseTo || !(match info.mode with | .closeTo _ => true | _ => false) then
       return (curGoal, info)
   let p := unfolded.cleanupAnnotations
-  if p.isAppOfArity ``LE.le 4 then
+  if allowCloseTo && p.isAppOfArity ``LE.le 4 then
     let a := p.getAppArgs
     let lhsLe := a[2]!.cleanupAnnotations; let rhsLe := a[3]!.cleanupAnnotations
-    let unwrapSucc (e : Expr) (isReal : Bool) : Option Expr :=
-      let c := if isReal && e.cleanupAnnotations.isAppOfArity ``NNReal.toReal 1 then
-          e.cleanupAnnotations.getAppArgs[0]!.cleanupAnnotations
-        else if !isReal then e.cleanupAnnotations else mkConst `Unit
-      if c.isAppOfArity ``Game.succProbability 1 then some c.getAppArgs[0]! else none
-    for isReal in [false, true] do
-      if let some g₀ := unwrapSucc lhsLe isReal then
-        if rhsLe.isAppOfArity ``HAdd.hAdd 6 then
-          let ha := rhsLe.getAppArgs
-          let lem := if isReal then ``Game.coe_succProbability_le_add_of_advantage_le
-            else ``Game.succProbability_le_add_of_advantage_le
-          let mode : GoalMode := if isReal then .advReal else .advNNReal
-          for (s1, s2, needSwap) in [(ha[4]!, ha[5]!, false), (ha[5]!, ha[4]!, true)] do
-            if let some g₁ := unwrapSucc s1 isReal then
-              let gWork ← if !needSwap then pure curGoal else
-                let hComm ← mkAppM ``add_comm #[s1, s2]
-                let hEq ← mkCongrArg (mkApp3 p.getAppFn a[0]! a[1]! lhsLe) (← mkEqSymm hComm)
-                curGoal.replaceTargetEq
-                  (mkApp4 p.getAppFn a[0]! a[1]! lhsLe (← inferType hComm).getAppArgs[1]!) hEq
-              let [g'] ← gWork.apply (← mkAppOptM lem #[some g₀, some g₁, some s2])
-                | throwError "{tacticName}: unexpected subgoals reducing `Game.succProbability`"
-              return (g', { mode, lhs := g₀, rhs := g₁, bound? := some s2 })
+    if lhsLe.isAppOfArity ``DFunLike.coe 6 && rhsLe.isAppOfArity ``HAdd.hAdd 6 then
+      let ha := rhsLe.getAppArgs
+      let r1 := ha[4]!.cleanupAnnotations; let B := ha[5]!
+      if r1.isAppOfArity ``DFunLike.coe 6 then
+        let lA := lhsLe.getAppArgs; let rA := r1.getAppArgs
+        let fL := (← whnfR lA[0]!).cleanupAnnotations; let fR := (← whnfR rA[0]!).cleanupAnnotations
+        if fL.isAppOfArity ``PMF 1 && fR.isAppOfArity ``PMF 1 &&
+            (← defEqInst fL.getAppArgs[0]! fR.getAppArgs[0]!) &&
+            (← defEqInst lA[5]! rA[5]!) then
+          let (α, μ, ν, pt) := (fL.getAppArgs[0]!, lA[4]!, rA[4]!, lA[5]!)
+          let ctTy ← mkAppOptM ``CloseTo #[some α, some μ, some ν, some B]
+          let ctM ← mkFreshExprSyntheticOpaqueMVar ctTy (← curGoal.getTag)
+          let setPt ← mkAppOptM ``Singleton.singleton
+            #[some α, some (← mkAppM ``Set #[α]), none, some pt]
+          let hL ← mkAppM ``PMF.toOuterMeasure_apply_singleton #[μ, pt]
+          let hR ← mkAppM ``PMF.toOuterMeasure_apply_singleton #[ν, pt]
+          let addFn ← withLocalDeclD `_x (mkConst ``ENNReal) fun x =>
+            mkLambdaFVars #[x] (mkApp6 rhsLe.getAppFn ha[0]! ha[1]! ha[2]! ha[3]! x B)
+          let hEq ← mkCongr (← mkCongrArg (mkApp2 p.getAppFn a[0]! a[1]!) hL)
+            (← mkCongrArg addFn hR)
+          curGoal.assign (← mkEqMP hEq (mkApp ctM setPt))
+          return (ctM.mvarId!, { mode := .closeTo α, lhs := μ, rhs := ν, bound? := some B })
   let eqPart := if allowEqPMF then "`PMF` equality, " else ""
   let ctPart := if allowCloseTo then ", or `CloseTo`" else ""
   throwError "{tacticName}: expected a {eqPart}`Game.advantage`, `(Game.advantage : ℝ)`, \
-    `Encryption.advantage`, `Experiment.advantage`, `Game.succProbability`{ctPart} goal\
-    {indentExpr orig}"
+    `Encryption.advantage`, `Experiment.advantage`{ctPart} goal{indentExpr orig}"
 
 /-- Rebuild the goal proposition for `(mode, L, R, B?)`. -/
 def rebuildGoalProp (mode : GoalMode) (L R : Expr) (B? : Option Expr) : MetaM Expr :=
@@ -151,13 +149,13 @@ def rebuildGoalProp (mode : GoalMode) (L R : Expr) (B? : Option Expr) : MetaM Ex
   | .closeTo α, some B => mkAppOptM ``CloseTo #[some α, some L, some R, some B]
   | _, _ => throwError "GameHop.Common: internal error rebuilding goal"
 
-/-- Flip `L` and `R` in `goal` via `Eq.symm`, `Game.advantage_comm`, or `CloseTo.symm`. -/
+/-- Flip `L` and `R` in `goal` via `Game.advantage_comm` or `CloseTo.symm`. -/
 def flipGoal (goal : MVarId) (info : ParsedGoal) : MetaM (MVarId × ParsedGoal) :=
   goal.withContext do
     let g' ← mkFreshExprSyntheticOpaqueMVar
       (← rebuildGoalProp info.mode info.rhs info.lhs info.bound?) (← goal.getTag)
     let prf ← match info.mode with
-      | .eqPMF _ => mkEqSymm g'
+      | .eqPMF _ => throwError "GameHop.Common.flipGoal: unsupported equality goal"
       | .advNNReal =>
         mkAppM ``Eq.trans_le #[← mkAppM ``Game.advantage_comm #[info.lhs, info.rhs], g']
       | .advReal =>
@@ -225,28 +223,10 @@ def tryElabExpected? (stx : Syntax) (ty : Expr) : TacticM (Option Expr) :=
       let v ← Term.elabTermEnsuringType stx (some ty)
       Term.synthesizeSyntheticMVarsNoPostponing; instantiateMVars v
 
-/-- Speculatively elaborate `stx` standalone, returning `(expr, type)` if complete and clean. -/
-def tryElabStandalone? (stx : Syntax) : TacticM (Option (Expr × Expr)) :=
-  runCleanProbe?
-    (fun (e, ty) => pure (!e.hasSorry && !ty.hasSorry && !e.hasExprMVar && !ty.hasExprMVar))
-    do
-      let v ← Term.elabTerm stx none; Term.synthesizeSyntheticMVarsNoPostponing
-      let e ← instantiateMVars v; return (e, ← instantiateMVars (← inferType e))
-
-/-- Apply `uExpr` to any type-matching variables in `peeledVars` in order. -/
-def applyToPeeledVars (uExpr : Expr) (peeledVars : Array Expr) : MetaM Expr := do
-  let mut cur := uExpr
-  for v in peeledVars do
-    let curTy ← whnf (← inferType cur)
-    if curTy.isForall then
-      if ← withNewMCtxDepth (isDefEq curTy.bindingDomain! (← inferType v)) then
-        cur := mkApp cur v
-  return cur
-
-/-- Try closing any of `goals` using `usingStxs` (order-independent, also instantiating peeled
-binder variables `peeledVars`). Returns the remaining unsolved goals. -/
-def dischargeWithUsing (goals : List MVarId) (usingStxs : Array Syntax)
-    (peeledVars : Array Expr := #[]) : TacticM (List MVarId) := do
+/-- Try closing any of `goals` using `usingStxs` in order-independent fashion. Returns the
+remaining unsolved goals. -/
+def dischargeWithUsing (goals : List MVarId) (usingStxs : Array Syntax) :
+    TacticM (List MVarId) := do
   if usingStxs.isEmpty then return goals
   let mut rem := goals
   for uStx in usingStxs do
@@ -254,16 +234,8 @@ def dischargeWithUsing (goals : List MVarId) (usingStxs : Array Syntax)
     for g in rem do
       if matched then nextRem := nextRem ++ [g]; continue
       let ok ← g.withContext do
-        let gTy ← instantiateMVars (← g.getType)
-        if let some prf ← tryElabExpected? uStx gTy then g.assign prf; return true
-        if !peeledVars.isEmpty then
-          if let some (uExpr, _) ← tryElabStandalone? uStx then
-            if let some pf ← runCleanProbe? (fun pf => do
-                let pf ← instantiateMVars pf; return !pf.hasSorry && !pf.hasExprMVar) do
-                let cur ← applyToPeeledVars uExpr peeledVars
-                unless ← isDefEq (← inferType cur) gTy do failure
-                instantiateMVars cur then
-              g.assign pf; return true
+        if let some prf ← tryElabExpected? uStx (← instantiateMVars (← g.getType)) then
+          g.assign prf; return true
         return false
       if ok then matched := true else nextRem := nextRem ++ [g]
     rem := nextRem
@@ -298,48 +270,6 @@ def tryAutoCloseBound (g : MVarId) : TacticM Bool := g.withContext do
       unless (← getUnsolvedGoals).isEmpty do failure
     return true
   catch _ => saved.restore; return false
-
-/-- Peel one shared leading `PMF.bind` stage across any `GoalMode`. -/
-def peelOneSharedBind? (goal : MVarId) (info : ParsedGoal) (preserveMap : Bool := false) :
-    MetaM (Option (MVarId × ParsedGoal × Expr × Expr)) := goal.withContext do
-  let (curGoal, curInfo) ← normalizeGoalHeads goal info (preserveMap := preserveMap)
-  curGoal.withContext do
-    if !curInfo.lhs.isAppOfArity ``PMF.bind 4 || !curInfo.rhs.isAppOfArity ``PMF.bind 4 then
-      return none
-    let lA := curInfo.lhs.getAppArgs; let rA := curInfo.rhs.getAppArgs
-    let (αL, βL, μL, kL) := (lA[0]!, lA[1]!, lA[2]!, lA[3]!)
-    unless (← defEqInst αL rA[0]!) && (← defEqInst μL rA[2]!) do return none
-    let pickName (k : Expr) : Option Name := match k.cleanupAnnotations with
-      | .lam n _ _ _ => if !n.isAnonymous && !n.isInternal then some n else none
-      | _ => none
-    let chosenName := (pickName kL).orElse (fun _ => pickName rA[3]!) |>.getD `x
-    let lemmaApp ← match curInfo.mode, curInfo.bound? with
-      | .eqPMF _, _ =>
-        pure (mkAppN (mkConst ``Cslib.Probability.PMF.bind_congr_on_support
-          [← getDecLevel αL, ← getDecLevel βL]) #[αL, βL, μL, kL, rA[3]!])
-      | .advNNReal, some B =>
-        pure (mkAppN (mkConst ``Game.advantage_bind_le_of_support [← getDecLevel αL])
-          #[αL, μL, kL, rA[3]!, B])
-      | .advReal, some B =>
-        pure (mkAppN (mkConst ``Game.coe_advantage_bind_le_of_support [← getDecLevel αL])
-          #[αL, μL, kL, rA[3]!, B])
-      | .closeTo _, some B =>
-        pure (mkAppN (mkConst ``CloseTo.bind_right [← getDecLevel αL, ← getDecLevel βL])
-          #[αL, βL, μL, kL, rA[3]!, B])
-      | _, _ => return none
-    let .forallE _ premiseTy _ _ ← whnf (← inferType lemmaApp) | return none
-    let g1 ← mkFreshExprSyntheticOpaqueMVar premiseTy (← curGoal.getTag)
-    curGoal.assign (mkApp lemmaApp g1)
-    let (xFV, g2) ← g1.mvarId!.intro chosenName
-    let (memFV, g3) ← g2.intro (Name.appendAfter chosenName "_mem")
-    g3.withContext do
-      let isEq := match curInfo.mode with | .eqPMF _ => true | _ => false
-      let some info3 ← parseGoal? (← instantiateMVars (← g3.getType)) isEq | return none
-      let (L3, R3) := (info3.lhs.headBeta, info3.rhs.headBeta)
-      let g4 ← if L3 != info3.lhs || R3 != info3.rhs then
-          g3.replaceTargetDefEq (← rebuildGoalProp info3.mode L3 R3 info3.bound?)
-        else pure g3
-      return some (g4, { info3 with lhs := L3, rhs := R3 }, mkFVar xFV, mkFVar memFV)
 
 /-- Extract the array of witness terms from an optional `gameHopUsingArg` syntax node. -/
 def extractUsingArray (stx? : Option (TSyntax ``gameHopUsingArg)) :

@@ -16,7 +16,6 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.GameHop.HybridStep
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT

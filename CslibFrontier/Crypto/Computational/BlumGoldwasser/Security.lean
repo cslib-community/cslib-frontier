@@ -426,11 +426,9 @@ theorem advantage_gameOn_bgIdealPadGame_le (k : ℕ) (gen : ℕ → ProbComp Blu
         (rabinParityGame (fun m => ProbComp.eval (gen m))
           (bgStepPredictor k i.val adversary bit) n) := by
   rw [← hybridGame_top_eq_bgIdealPadGame k gen adversary bit n]
-  game_trans [hybridGame k 0 gen adversary bit n]
-  · exact advantage_gameOn_hybridZero_le k gen hsize adversary bit
-  · hybrid_step (fun i => hybridGame k i gen adversary bit n), k using
-      fun i => (advantage_hybrid_step_eq i.isLt gen adversary bit n).le
-  · exact le_rfl
+  refine (Game.advantage_triangle _ (hybridGame k 0 gen adversary bit n) _).trans
+    (add_le_add (advantage_gameOn_hybridZero_le k gen hsize adversary bit) ?_)
+  hybrid_step using fun i => (advantage_hybrid_step_eq i.isLt gen adversary bit n).le
 
 /-- **Concrete IND-CPA advantage bound** for fixed-length (`k`-bit) Goldreich–Levin
 Blum–Goldwasser encryption: for any key generator `gen` whose support at security parameter `n` has

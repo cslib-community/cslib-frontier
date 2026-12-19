@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop.UntilBad
 
 /-!

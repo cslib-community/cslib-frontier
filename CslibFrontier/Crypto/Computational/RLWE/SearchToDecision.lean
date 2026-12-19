@@ -16,7 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 
 import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.Reindex

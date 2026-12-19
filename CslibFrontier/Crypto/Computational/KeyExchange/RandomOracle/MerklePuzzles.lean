@@ -14,7 +14,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.TargetHit
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.UniformPoint

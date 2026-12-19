@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Tactic.GameHop.HybridStep
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 

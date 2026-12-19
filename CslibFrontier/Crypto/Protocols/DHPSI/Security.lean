@@ -22,11 +22,12 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Tactic.GameHop.ROReprogram
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
@@ -4250,8 +4251,9 @@ private theorem dhpsiHybridGame_bot_eq (F : DecodablePrimeOrderGroupFamily) {V :
     arg 2; ext p
     rw [hmap p.2]
   rw [PMF.bind_comm]
-  dsimp only [dhpsiROOracle]
-  ro_reprogram
+  refine congrArg (PMF.bind _) (funext fun randWords => ?_)
+  exact RandomOracle.runWith_memoize_discard_prog _
+    (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) _ st₁
 
 private theorem runWith_dhpsiServerRound2Word_bind (F : DecodablePrimeOrderGroupFamily)
     (limit : ℕ) (d : F.Desc) (β : ℕ) (msg₁ B : List (List Bool))

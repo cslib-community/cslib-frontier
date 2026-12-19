@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Tactic.GameHop.UntilBad
 
 /-!
 # Corrupt-Prover Indistinguishability Proofs for UC Sigma Zero-Knowledge
@@ -595,7 +595,7 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
   rw [← Game.closeTo_iff_advantage_le, exec_real_eq_runWith, exec_ideal_eq_runWith]
   simp only [Finset.mem_singleton, decide_true]
   rw [← runWith_midC0_real cfg κ, ← runWith_midC0_ideal cfg κ, ← hmarg false, ← hmarg true]
-  until_bad using [hiub, hbad]
+  exact ((hiub.closeTo_run (Env κ z) (.idle, false)).mono hbad).map Prod.fst
 
 end
 

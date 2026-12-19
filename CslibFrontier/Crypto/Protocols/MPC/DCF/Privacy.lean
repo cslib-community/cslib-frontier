@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Tactic.GameHop.HybridStep
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.BitString.ZModPow2
 import CslibFrontier.Tactic.PMFSwap

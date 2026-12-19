@@ -21,6 +21,7 @@ import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
@@ -30,8 +31,6 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop.ROReprogram
-import CslibFrontier.Tactic.GameHop.UntilBad
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -1717,8 +1716,8 @@ private theorem closeTo_skEagerDeltasInner_bdhiIdealInner (P : PairingGroupFamil
             bdhiSimBody P A bit n d idStar st₀ degVal α r (uβ : ZMod q).val wStar.val deltas := by
     unfold bdhiIdealInner; simp only [law, pmf_norm]; pmf_swap
   rw [hlhs, hrhs]
-  until_bad bad using badEvent_prob_le q degVal
-  rintro ⟨α, deltas⟩ hmem hbad
+  refine (Cslib.Interactive.CloseTo.bind_of_eq_on law _ _ bad fun ⟨α, deltas⟩ hmem hbad => ?_).mono
+    (badEvent_prob_le q degVal)
   have hlen : deltas.length = degVal := by
     simp only [law] at hmem
     supp_cases hmem with ⟨_, v, ⟨u, -, rfl⟩, -, rfl⟩

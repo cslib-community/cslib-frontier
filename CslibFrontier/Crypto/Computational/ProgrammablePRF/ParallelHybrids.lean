@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelCorrect
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.HybridInterval
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Foundations.Data.List.AllSome
 import CslibFrontier.Languages.Probabilistic.Traverse
-import CslibFrontier.Tactic.GameHop.UntilBad
+import CslibFrontier.Tactic.GameHop
 import Mathlib.Data.List.GetD
 
 /-!
@@ -252,11 +253,11 @@ theorem advantage_parallelHyb2_le (sim : ℕ → ProbComp ProgKey) (F : Function
   refine advantage_progPrivFrame_le _ adversary n fun x i state hx => ?_
   simp only [parallelHyb2, hyb3, pmf_norm]
   peel_binds u w
-  until_bad {pairs | ¬ P.CopiesCorrect n x (fun k msk => (P.eval n msk x).headD false ^^
-    (BitString.listXor (outLen n) [u, w]).getD k false) pairs} using
-    (toOuterMeasure_mapM_progCopy_le P (fun b => hε x b hx) (outLen n) _).trans
-      (by push_cast; exact le_rfl)
-  intro pairs hsupp hgood
+  refine Game.closeTo_iff_advantage_le.mp ((Interactive.CloseTo.bind_of_eq_on _ _ _
+    {pairs | ¬ P.CopiesCorrect n x (fun k msk => (P.eval n msk x).headD false ^^
+      (BitString.listXor (outLen n) [u, w]).getD k false) pairs} fun pairs hsupp hgood => ?_).mono
+    ((toOuterMeasure_mapM_progCopy_le P (fun b => hε x b hx) (outLen n) _).trans
+      (by push_cast; exact le_rfl)))
   obtain ⟨keys, hkeys, hpx, -⟩ := not_not.mp hgood
   have hkp : ∀ k < outLen n, k < pairs.length := fun k hk => by
     have h := ((ProbComp.mem_support_mapM_iff _ _ _).mp hsupp).length_eq
