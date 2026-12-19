@@ -66,9 +66,9 @@ All security statements here are concrete, finite-query reduction lemmas over `P
 * `Cslib.Crypto.AnonymousToken.MintPresent.findBindingCollision_eq_none_iff`: returning `none`
   characterizes message-binding on the listed openings.
 * `multiExtractFailExperiment_succProbability_eq_zero_of_sound`,
-  `simExtractFailExperiment_succProbability_eq_zero_of_sound` (in
-  `Cslib.Crypto.AnonymousToken.MintPresent`): a sound extractor has extraction-failure probability
-  `0` in both extraction games.
+  `simExtractFailExperiment_succProbability_eq_zero_of_sound`: a sound extractor in
+  `Cslib.Crypto.AnonymousToken.MintPresent` has extraction-failure probability `0` in both
+  extraction games.
 * `Cslib.Crypto.AnonymousToken.MintPresent.blindCom_inversion_le_hiding_add_binding`: concrete
   reduction bounding blind-commitment opening inversion by hiding advantage plus binding-collision
   probability.
