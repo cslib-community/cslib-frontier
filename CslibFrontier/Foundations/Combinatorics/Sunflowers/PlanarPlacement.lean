@@ -271,23 +271,24 @@ theorem planarMeanWidth_rectangle [DecidableEq Plane] (a b c d : ℝ) :
   let v₂ : Plane := xy 0 (d - c)
   have hrect : rectangle a b c d = (S₀ + {0, v₁}) + {0, v₂} := by
     ext p
-    have h0 : (0 : Plane) = xy 0 0 := by ext i; fin_cases i <;> rfl
+    have h0 : (0 : Plane) = xy 0 0 := by
+      ext i
+      fin_cases i <;> rfl
     simp only [rectangle, S₀, v₁, v₂, Finset.mem_add, Finset.mem_insert, Finset.mem_singleton]
     constructor
     · rintro (rfl | rfl | rfl | rfl)
       · exact ⟨xy a c, ⟨xy a c, rfl, 0, Or.inl rfl, add_zero _⟩, 0, Or.inl rfl, add_zero _⟩
-      · refine ⟨xy a c, ⟨xy a c, rfl, 0, Or.inl rfl, add_zero _⟩, xy 0 (d - c), Or.inr rfl, ?_⟩
-        rw [xy_add]; simp
-      · refine ⟨xy b c, ⟨xy a c, rfl, xy (b - a) 0, Or.inr rfl, ?_⟩, 0, Or.inl rfl, add_zero _⟩
-        rw [xy_add]; simp
-      · refine ⟨xy b c, ⟨xy a c, rfl, xy (b - a) 0, Or.inr rfl, ?_⟩, xy 0 (d - c), Or.inr rfl, ?_⟩
-        · rw [xy_add]; simp
-        · rw [xy_add]; simp
+      · exact ⟨xy a c, ⟨xy a c, rfl, 0, Or.inl rfl, add_zero _⟩, xy 0 (d - c), Or.inr rfl,
+          by simp [xy_add]⟩
+      · exact ⟨xy b c, ⟨xy a c, rfl, xy (b - a) 0, Or.inr rfl, by simp [xy_add]⟩,
+          0, Or.inl rfl, add_zero _⟩
+      · exact ⟨xy b c, ⟨xy a c, rfl, xy (b - a) 0, Or.inr rfl, by simp [xy_add]⟩,
+          xy 0 (d - c), Or.inr rfl, by simp [xy_add]⟩
     · rintro ⟨_, ⟨_, rfl, _, (rfl | rfl), rfl⟩, _, (rfl | rfl), rfl⟩
       · simp
-      · right; left; rw [add_zero, xy_add]; simp
-      · right; right; left; rw [add_zero, xy_add]; simp
-      · right; right; right; rw [xy_add, xy_add]; simp
+      · exact Or.inr (Or.inl (by simp [xy_add]))
+      · exact Or.inr (Or.inr (Or.inl (by simp [xy_add])))
+      · exact Or.inr (Or.inr (Or.inr (by simp [xy_add])))
   have hS₀ : S₀.Nonempty := Finset.singleton_nonempty _
   have hS₁ : (S₀ + ({0, v₁} : Finset Plane)).Nonempty := hS₀.add (Finset.insert_nonempty _ _)
   rw [hrect, planarMeanWidth.add_segment hS₁ v₂, planarMeanWidth.add_segment hS₀ v₁]

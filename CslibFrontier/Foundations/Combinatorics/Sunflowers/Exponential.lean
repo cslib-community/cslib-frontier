@@ -636,4 +636,45 @@ theorem containsSunflower_exponential_of_planarMeanWidthSpace [DecidableEq Plane
 
 end PlanarSpectralBound
 
+/-! ### Inline concrete non-vacuity checks -/
+
+section NonVacuity
+
+private example :
+    let F : Finset (Finset (Fin 3)) := {({0, 1} : Finset (Fin 3)), {0, 2}, {1, 2}}
+    ∃ (c : Fin 3 → Fin 2) (G : Finset (Finset (Fin 3))),
+      G ⊆ F ∧ (∀ A ∈ G, Function.Bijective fun x : A => c x.val) ∧
+      F.card * (2 : ℕ).factorial ≤ G.card * 2 ^ 2 :=
+  let F : Finset (Finset (Fin 3)) := {({0, 1} : Finset (Fin 3)), {0, 2}, {1, 2}}
+  exists_rainbow_subfamily (k := 2) (by decide) F (by decide)
+
+private example (p : BinaryDirection 2) (x y : BinaryWord 2) :
+    pairName p x = pairName p y ↔ x = y ∨ p.val = x + y :=
+  pairName_eq_iff p x y
+
+private example : Fintype.card (BinaryWord 2) = 4 ∧ Fintype.card (BinaryDirection 2) = 3 := by
+  simp
+
+private example :
+    0 < placementWidth (Finset.univ : Finset (PlacementSite 1)) -
+      ∑ g : Fin 3, placementWidth (siteFiber g) :=
+  placement_deficit_pos 1
+
+private example :
+    ∃ d : RuleSites (n := 2) ⟨2, 3, 0⟩, d.Works placementWidth :=
+  exists_rule_sites ⟨2, 3, 0⟩ (mem_anchorRules.mpr
+    (IsAnchorRule.satellites 2 3 (by decide) (by decide) (by decide) (by decide) (by decide)))
+
+private example (φ : AdditiveSpectralPoint ℂ (Fin 2)) (c : Fin 2 → Fin 3) :
+    (Device.unit (Fin 2) (Fin 3)).cost φ = 0 ∧
+      (Device.unit (Fin 2) (Fin 3)).out c = (1 : PartyTensor ℂ (Fin 2)).entry :=
+  ⟨Device.cost_unit φ, Device.out_unit c⟩
+
+private example [DecidableEq Plane] (P : PlanarMeanWidthSpace) :
+    ∃ C : ℕ, 1 ≤ C ∧ ∀ (k : ℕ) (α : Type) [DecidableEq α] (F : Finset (Finset α)),
+      (∀ A ∈ F, A.card = k) → C ^ k < F.card → Cslib.ContainsSunflower 3 F :=
+  containsSunflower_exponential_of_planarMeanWidthSpace P 3 (by decide)
+
+end NonVacuity
+
 end Cslib.Combinatorics.Sunflowers
