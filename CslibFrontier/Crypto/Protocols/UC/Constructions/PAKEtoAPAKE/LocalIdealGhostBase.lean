@@ -53,6 +53,7 @@ bad-event probability for `pakeToApakeStaticProtocol` vs `fapakeStaticUniform`.
   under `ghostStep`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.g2Relate_init`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.g2Relate_comm_det`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_regPw`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_bad_eq`: structural and deterministic
   commutation lemmas for `buildMidState` and `g2Relate`.
 -/
@@ -1289,7 +1290,8 @@ theorem g2Relate_comm_det {α : Type} (outLen keyLen kcLen : ℕ → ℕ) (κ : 
   refine PMF.bind_congr_on_support _ _ _ fun extras hex => ?_
   exact (hstep roFn hro extras hex).symm
 
-private theorem buildMidState_regPw (C : Finset (Fin 2)) (g : GhostState)
+/-- The registered password view of `buildMidState` agrees with `g.regPw`. -/
+theorem buildMidState_regPw (C : Finset (Fin 2)) (g : GhostState)
     (roFn : PAKEtoAPAKEHashQuery → Option (List Bool))
     (extras : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle) (u : APAKEUserId) :
     (buildMidState C g roFn extras).regPw u = g.regPw u := by
