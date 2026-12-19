@@ -190,17 +190,18 @@ def encodeXWingBytes (inp : XWingInput (List Byte) (List Byte) (List Byte) (List
       inp.ssPQ.length + inp.ssTrad.length + inp.ctTrad.length + inp.pkTrad.length + 6 := by
   simp only [encodeXWingBytes, List.length_append, length_xWingLabel]
 
-/-- `encodeXWingBytes` is injective on inputs with fixed component byte lengths. -/
+/-- `encodeXWingBytes` is injective on inputs with matching `ssPQ`, `ssTrad`, and `ctTrad` byte
+lengths (the trailing `pkTrad` length follows from total encoded length). -/
 theorem encodeXWingBytes_injective
     {inp₁ inp₂ : XWingInput (List Byte) (List Byte) (List Byte) (List Byte)}
     (h1 : inp₁.ssPQ.length = inp₂.ssPQ.length) (h2 : inp₁.ssTrad.length = inp₂.ssTrad.length)
-    (h3 : inp₁.ctTrad.length = inp₂.ctTrad.length) (h4 : inp₁.pkTrad.length = inp₂.pkTrad.length)
+    (h3 : inp₁.ctTrad.length = inp₂.ctTrad.length)
     (heq : encodeXWingBytes inp₁ = encodeXWingBytes inp₂) : inp₁ = inp₂ := by
   cases inp₁ with
   | mk s1 t1 c1 p1 =>
     cases inp₂ with
     | mk s2 t2 c2 p2 =>
-      dsimp only at h1 h2 h3 h4
+      dsimp only at h1 h2 h3
       simp only [encodeXWingBytes, List.append_cancel_right_eq] at heq
       have hl12 : (s1 ++ t1).length = (s2 ++ t2).length := by
         simp only [List.length_append, h1, h2]
@@ -476,8 +477,8 @@ theorem xWingMLKEM_correct {PK SK M R CT Hk Z K₁ PK₂ SK₂ CT₂ K₂ K : Ty
   xWingHybridKEM_correct combine
     (mlkemTransformKEM_correct pke sampleMsg sampleSeed G H J hpke) hTrad
 
-/-- **QSF `MAL-BIND-K` reduces unconditionally to combiner collisions** (zero assumptions on either
-component KEM). -/
+/-- **QSF `MAL-BIND-K-CT` reduces unconditionally to combiner collisions** (zero assumptions on
+either component KEM). -/
 theorem qsfHybridKEM_malBindK_implies_combiner_collision
     [DecidableEq CT₁] [DecidableEq CT₂] [DecidableEq K]
     (kemPQ : KEM PK₁ SK₁ CT₁ K₁) (kemTrad : KEM PK₂ SK₂ CT₂ K₂)
@@ -494,8 +495,8 @@ theorem qsfHybridKEM_malBindK_implies_combiner_collision
   intro heq
   exact hne (HybridCiphertext.ext (congrArg QSFInput.ctPQ heq) (congrArg QSFInput.ctTrad heq))
 
-/-- **Variable-length byte QSF `MAL-BIND-K` collision reduction**: composing `H` with
-`encodeQSFBytes` turns every `MAL-BIND-K` break whose two decapsulated inputs fit within the
+/-- **Variable-length byte QSF `MAL-BIND-K-CT` collision reduction**: composing `H` with
+`encodeQSFBytes` turns every `MAL-BIND-K-CT` break whose two decapsulated inputs fit within the
 4-byte `i2osp` length framing into a byte collision for `H`. -/
 theorem qsfBytes_malBindK_implies_hash_collision {SK₁ SK₂ K : Type} [DecidableEq K]
     (kemPQ : KEM (List Byte) SK₁ (List Byte) (List Byte))
@@ -568,7 +569,7 @@ theorem xWingHybridKEM_bindKCT_implies_collision_or_pqBindKCT
   · exact Or.inl ⟨_, _, fun hEq => hctT (congrArg XWingInput.ctTrad hEq), hcol⟩
 
 /-- **Byte-level X-Wing `BIND-K-CT` reduction**: for byte components combined with
-`H ∘ encodeXWingBytes`, every `BIND-K-CT` break whose decapsulated component keys and classical
+`H ∘ encodeXWingBytes`, every `BIND-K-CT` break whose decapsulated PQ component keys and classical
 ciphertexts on `claim` have matching byte lengths yields either a byte collision in `H` or a
 `BIND-K-CT` break on `kemPQ`. -/
 theorem xWingBytes_bindKCT_implies_collision_or_pqBindKCT {PK₁ SK₁ CT₁ SK₂ K : Type}
@@ -579,8 +580,6 @@ theorem xWingBytes_bindKCT_implies_collision_or_pqBindKCT {PK₁ SK₁ CT₁ SK�
     {claim : BindKCTClaim (HybridCiphertext CT₁ (List Byte))}
     (hLenP : ∀ s₁ s₂, kemPQ.decaps sk.skPQ claim.ct₁.pq = some s₁ →
       kemPQ.decaps sk.skPQ claim.ct₂.pq = some s₂ → s₁.length = s₂.length)
-    (hLenT : ∀ t₁ t₂, kemTrad.decaps sk.skTrad claim.ct₁.trad = some t₁ →
-      kemTrad.decaps sk.skTrad claim.ct₂.trad = some t₂ → t₁.length = t₂.length)
     (hctT : claim.ct₁.trad.length = claim.ct₂.trad.length)
     (hwin : isBindKCTCollision (xWingHybridKEM kemPQ kemTrad (H ∘ encodeXWingBytes)) sk claim =
       true) :
@@ -594,8 +593,12 @@ theorem xWingBytes_bindKCT_implies_collision_or_pqBindKCT {PK₁ SK₁ CT₁ SK�
       ⟨fun hEq => hne (HybridCiphertext.ext hEq hctEq.1), s1, hp1, hctEq.2 ▸ hp2⟩)
   · refine Or.inl ⟨encodeXWingBytes ⟨s1, t1, claim.ct₁.trad, sk.pkTrad⟩,
       encodeXWingBytes ⟨s2, t2, claim.ct₂.trad, sk.pkTrad⟩, fun hEq => ?_, hc1.trans hc2.symm⟩
-    have hinp := encodeXWingBytes_injective (hLenP s1 s2 hp1 hp2) (hLenT t1 t2 ht1 ht2) hctT
-      (rfl : sk.pkTrad.length = sk.pkTrad.length) hEq
+    have hLenP' := hLenP s1 s2 hp1 hp2
+    have hLenT' : t1.length = t2.length := by
+      have hlen := congrArg List.length hEq
+      simp only [length_encodeXWingBytes] at hlen
+      omega
+    have hinp := encodeXWingBytes_injective hLenP' hLenT' hctT hEq
     exact hctEq ⟨congrArg XWingInput.ctTrad hinp, congrArg XWingInput.ssPQ hinp⟩
 
 /-- **Unconditional `BIND-K-CT` for X-Wing** when `combine` is injective and `kemPQ.decaps` is
@@ -883,7 +886,6 @@ private example :
       by simp only [qsfHybridKEM, constByte32KEM, ct2, List.length_replicate, ↓reduceIte]⟩)
   have hXW := xWingBytes_bindKCT_implies_collision_or_pqBindKCT constByte32KEM constByte32KEM
     (fun _ : List Byte => (0 : Byte)) (sk := sk) (claim := ⟨ct1, ct2⟩)
-    (fun _ _ h1 h2 => (hLen _ _ h1).trans (hLen _ _ h2).symm)
     (fun _ _ h1 h2 => (hLen _ _ h1).trans (hLen _ _ h2).symm) rfl
     (isBindKCTCollision_eq_true_iff.mpr ⟨hctNe, 0,
       by simp only [xWingHybridKEM, qsfHybridKEM, constByte32KEM, ct1, List.length_replicate,

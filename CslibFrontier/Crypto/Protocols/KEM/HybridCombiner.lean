@@ -346,7 +346,7 @@ def extractQSFHashInput (kemPQ kemTrad : WordKEM) (label : ℕ → List Bool) (n
     (kemTrad.decaps n sk.skTrad ct.trad).elim [] fun ssTrad =>
       ssPQ ++ ssTrad ++ qsfWordContext label ⟨n, ct.pq, ct.trad, sk.pkPQ, sk.pkTrad⟩
 
-/-- Explicit certified collision-finder reduction from `MAL-BIND-K` of `qsfWordKEM` to
+/-- Explicit certified collision-finder reduction from `MAL-BIND-K-CT` of `qsfWordKEM` to
 `CollisionResistant H`. -/
 def malBindKToCollisionFinder (kemPQ kemTrad : WordKEM) (label : ℕ → List Bool)
     (A : ℕ → List Bool → ProbComp (MalBindKClaim (List Bool) (List Bool))) : CollisionFinder :=
@@ -487,7 +487,7 @@ def swapContextInput (c : ContextInput) : ContextInput :=
   ⟨c.secParam, c.ct₂, c.ct₁, c.pk₂, c.pk₁⟩
 
 /-- Swap the two shared secrets of a `KDFInput`. -/
-def swapKDFInput (p : KDFInput) : KDFInput :=
+private def swapKDFInput (p : KDFInput) : KDFInput :=
   ⟨p.ss₂, p.ss₁, p.ctx⟩
 
 /-- `qsfWordContext` unconditionally satisfies `CombinerDistinct` on the PQ-secure leg. -/
@@ -526,16 +526,15 @@ theorem combinerDistinct_xWing_pq {kemPQ kemTrad : WordKEM} (hWF2 : kemTrad.Well
 satisfies unconditional (support-wide / perfect) honest-encapsulation ciphertext-key binding — a
 hypothesis strictly stronger than computational `C2PRI` (for compressing KEMs with `|CT| > |K|`,
 full computational `C2PRI` requires an additional computational collision-finding hop). -/
-theorem combinerDistinct_xWing_trad_of_pqBind {kemPQ kemTrad : WordKEM} (hWF1 : kemPQ.WellFormed)
+theorem combinerDistinct_xWing_trad_of_pqBind {kemPQ kemTrad : WordKEM}
     (hPQBind : ∀ n keys, keys ∈ (ProbComp.eval (kemPQ.keyGen n)).support →
       ∀ enc ∈ (ProbComp.eval (kemPQ.encaps n keys.1)).support,
       ∀ ct, kemPQ.ctSpace n ct = true → ct ≠ enc.2 → kemPQ.decaps n keys.2 ct ≠ some enc.1) :
     CombinerDistinct kemTrad kemPQ (xWingWordContext ∘ swapContextInput) := by
   intro n k2 k1 _ hk1 e2 e1 _ he1 ct₁ ss₁ hsp1 hne hdec1 heq
-  obtain ⟨hss1Star, _⟩ := hWF1.encaps_length n k1.1 e1 (hWF1.pk_length n k1 hk1) he1
-  obtain ⟨hssEq, _⟩ := List.append_inj heq
-    ((hWF1.decaps_length n k1.2 ct₁ ss₁ hdec1).trans hss1Star.symm)
-  exact hPQBind n k1 hk1 e1 he1 ct₁ hsp1 hne (hssEq ▸ hdec1)
+  simp only [Function.comp_apply, swapContextInput, xWingWordContext,
+    List.append_cancel_right_eq] at heq
+  exact hPQBind n k1 hk1 e1 he1 ct₁ hsp1 hne (heq ▸ hdec1)
 
 /-- Stateless decapsulation handler for the left-component (`kem₁`) CCA reduction. -/
 def hybridLeftCCAHandler (kem₁ kem₂ : WordKEM) (kdf : KDFInput → List Bool)
@@ -1478,7 +1477,7 @@ theorem xWingWordKEM_bestOfBothWorlds_indCCA_of_pqBindKCT
   · exact hybridWordKEM_indCCA_of_left hCCA hPRF hEff1 hEff2 hWF1 hWF2 hCorr hkdf hctx
       hctxLen (combinerDistinct_xWing_pq hWF2)
   · exact hybridWordKEM_indCCA_of_right hCCA hPRF hEff1 hEff2 hWF1 hWF2 hCorr hkdf hctx
-      hctxLen (combinerDistinct_xWing_trad_of_pqBind hWF1 hPQBind)
+      hctxLen (combinerDistinct_xWing_trad_of_pqBind hPQBind)
 
 /-! ### Section 4: Word-Level Uniform Strict-PPT IND-CCA Refutation -/
 
@@ -1694,7 +1693,7 @@ private example :
       exact (Option.some.inj hd).symm ▸ (beq_iff_eq.mp hlen)
   refine ⟨⟨by polytime [bitWordKEM], by polytime [bitWordKEM], by polytime [bitWordKEM],
     by ppt [bitWordKEM], by ppt [bitWordKEM], by polytime [bitWordKEM]⟩, hWF, hCorr,
-    fun n => hCorr.toKEM n, combinerDistinct_xWing_trad_of_pqBind hWF ?_,
+    fun n => hCorr.toKEM n, combinerDistinct_xWing_trad_of_pqBind ?_,
     not_wordINDCCA_naiveCombiner hCorr hCorr hWF hWF (fun _ _ _ => rfl)⟩
   intro n _ _ enc henc ct _ hne hdec
   supp_cases henc [bitWordKEM] with ⟨k, _, rfl⟩
