@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessLowerBound.Poissonization
 public import CslibFrontier.Probability.Hellinger
-import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
-import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -19,18 +17,17 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Countable-type Hellinger helpers and single-pair CDVV χ²/Hellinger bound
+# Single-pair CDVV χ²/Hellinger bound
 
 Internal module under `Cslib.DistributionTesting.ClosenessLowerBound.Internal` providing:
 
-* Countable-type `piFin` subadditivity (`hellingerSq_piFin_le_sum`) and Boolean-kernel data
-  processing (`abs_bind_bool_sub_le_sqrt_two_mul_hellingerSq`) for squared Hellinger distance.
 * The per-pair heavy–light prior `pairPrior`, weights `pairW₁`/`pairW₂`, and single-pair
   Poissonized 4-tuple kernel `pairPoissonKernel` and marginal `singlePairHist`.
 * The closed-form single-pair Hellinger/χ² bound `two_mul_hellingerSq_singlePairHist_le`:
-  under `k * a = 1`, `0 < r ≤ 1`, and `δ = k * ℓ ∈ [0, 1]`, the heavy component cancels
+  under `k * a = 1` and `0 < r ≤ 1`, `2 * hellingerSq P₀ P₁ ≤ 220 * (k * ℓ) ^ 4 / r`. For
+  `k * ℓ > 1` this follows from `hellingerSq_le_one`; for `k * ℓ ≤ 1` the heavy component cancels
   identically in `P₀ - P₁` and the remaining cross-collision ratio factors pointwise into a
-  product of two identical `ℕ × ℕ` terms, yielding `2 * hellingerSq P₀ P₁ ≤ 220 * δ ^ 4 / r`.
+  product of two identical `ℕ × ℕ` terms.
 
 ## Main definitions
 
@@ -46,10 +43,6 @@ Internal module under `Cslib.DistributionTesting.ClosenessLowerBound.Internal` p
 
 ## Main results
 
-* `Cslib.DistributionTesting.ClosenessLowerBound.Internal.hellingerSq_piFin_le_sum`: subadditivity
-  of squared Hellinger distance over `piFin` on arbitrary coordinate types.
-* `Cslib.DistributionTesting.ClosenessLowerBound.Internal.abs_bind_bool_sub_le_sqrt_hellinger`:
-  distinguishing advantage of a Boolean kernel bounded by `√(2 * hellingerSq p q)`.
 * `Cslib.DistributionTesting.ClosenessLowerBound.Internal.two_mul_hellingerSq_singlePairHist_le`:
   single-pair squared Hellinger upper bound `2 * h² ≤ 220 * (k * ℓ) ^ 4 / r`.
 -/
@@ -61,57 +54,7 @@ namespace Cslib.DistributionTesting.ClosenessLowerBound.Internal
 open Cslib.Probability.PMF Finset
 open scoped BigOperators Cslib.Probability.PMF ENNReal
 
-/-! ### Countable-type Hellinger helpers -/
-
-private theorem bhattacharyya_piFin {α : Type*} :
-    ∀ {m : ℕ} (p q : Fin m → PMF α),
-      bhattacharyya (piFin p) (piFin q) = ∏ i, bhattacharyya (p i) (q i)
-  | 0, _, _ => by
-    rw [Fin.prod_univ_zero, bhattacharyya_eq_tsum,
-      tsum_eq_single Fin.elim0 fun x hx => absurd (Subsingleton.elim x Fin.elim0) hx]
-    simp [piFin]
-  | m + 1, p, q => by
-    rw [Fin.prod_univ_succ, ← bhattacharyya_piFin (fun j => p j.succ) (fun j => q j.succ),
-      bhattacharyya_eq_tsum, bhattacharyya_eq_tsum, bhattacharyya_eq_tsum,
-      ← (Fin.consEquiv fun _ : Fin (m + 1) => α).tsum_eq]
-    have hpt (x : α × (Fin m → α)) :
-        Real.sqrt ((piFin p (Fin.cons x.1 x.2)).toReal * (piFin q (Fin.cons x.1 x.2)).toReal) =
-          Real.sqrt ((p 0 x.1).toReal * (q 0 x.1).toReal) *
-            Real.sqrt ((piFin (fun j => p j.succ) x.2).toReal *
-              (piFin (fun j => q j.succ) x.2).toReal) := by
-      simp only [piFin_apply, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, ENNReal.toReal_mul]
-      rw [← Real.sqrt_mul (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)]
-      congr 1
-      ring
-    have hprod_sum := (summable_sqrt_toReal_mul (piFin p) (piFin q)).comp_injective
-      (Fin.consEquiv fun _ : Fin (m + 1) => α).injective
-    simp only [Function.comp_def, Fin.consEquiv_apply, hpt] at hprod_sum ⊢
-    exact (Summable.tsum_mul_tsum (summable_sqrt_toReal_mul (p 0) (q 0))
-      (summable_sqrt_toReal_mul (piFin fun j => p j.succ) (piFin fun j => q j.succ))
-      hprod_sum).symm
-
-/-- Subadditivity of squared Hellinger distance over `piFin` on an arbitrary coordinate type. -/
-theorem hellingerSq_piFin_le_sum {α : Type*} {m : ℕ} (p q : Fin m → PMF α) :
-    hellingerSq (piFin p) (piFin q) ≤ ∑ i, hellingerSq (p i) (q i) := by
-  simp_rw [hellingerSq_eq_one_sub_bhattacharyya]
-  rw [bhattacharyya_piFin]
-  exact Finset.univ.one_sub_prod_le_sum_one_sub (fun i _ => bhattacharyya_nonneg (p i) (q i))
-    fun i _ => bhattacharyya_le_one (p i) (q i)
-
-/-- Distinguishing advantage of a Boolean kernel on an arbitrary input type is at most
-`√(2 * hellingerSq p q)` by data processing of Hellinger distance. -/
-theorem abs_bind_bool_sub_le_sqrt_hellinger {α : Type*}
-    (p q : PMF α) (K : α → PMF Bool) :
-    |((p.bind K) true).toReal - ((q.bind K) true).toReal| ≤
-      Real.sqrt (2 * hellingerSq p q) := by
-  rw [← dist_bool]
-  calc dist (p.bind K) (q.bind K)
-      ≤ Real.sqrt 2 * hellingerDist (p.bind K) (q.bind K) :=
-        dist_le_sqrt_two_mul_hellingerDist _ _
-    _ ≤ Real.sqrt 2 * hellingerDist p q :=
-        mul_le_mul_of_nonneg_left (hellingerDist_bind_le p q K) (Real.sqrt_nonneg 2)
-    _ = Real.sqrt (2 * hellingerSq p q) := by
-        rw [hellingerDist_eq_sqrt_hellingerSq, ← Real.sqrt_mul (by norm_num)]
+/-! ### Pointwise χ² bound on squared Hellinger distance -/
 
 /-- Pointwise χ² upper bound on squared Hellinger distance for arbitrary types. -/
 private theorem two_mul_hellingerSq_le_tsum_sq_div {α : Type*} (p q : PMF α)
@@ -354,17 +297,23 @@ private theorem lightDiff_sq_div_le_pairBound {δ : ℝ} (hδ : 0 ≤ δ) (p : �
     exact sq_poissonPMF_div_heavy_le hδ u
   · simp [lightDiff, pairBound]
 
-/-- Single-pair Hellinger/χ² bound: when `k * a = 1`, `0 < r ≤ 1`, and `δ = k * ℓ ∈ [0, 1]`,
-`2 * hellingerSq (singlePairHist ... true) (singlePairHist ... false) ≤ 220 * δ ^ 4 / r`. -/
+/-- Single-pair Hellinger/χ² bound: when `k * a = 1` and `0 < r ≤ 1`,
+`2 * hellingerSq (singlePairHist ... true) (singlePairHist ... false) ≤ 220 * (k * ℓ) ^ 4 / r`. -/
 theorem two_mul_hellingerSq_singlePairHist_le {r a ℓ k : ℝ}
     (hr0 : 0 < r) (hr1 : r ≤ 1) (ha : 0 ≤ a) (hℓ : 0 ≤ ℓ) (hk : 0 ≤ k)
-    (hka : k * a = 1) (hδ1 : k * ℓ ≤ 1) :
+    (hka : k * a = 1) :
     2 * hellingerSq (singlePairHist r a ℓ k hr0.le hr1 ha hℓ hk true)
         (singlePairHist r a ℓ k hr0.le hr1 ha hℓ hk false) ≤
       220 * (k * ℓ) ^ 4 / r := by
   set P₀ := singlePairHist r a ℓ k hr0.le hr1 ha hℓ hk true
   set P₁ := singlePairHist r a ℓ k hr0.le hr1 ha hℓ hk false
   set δ := k * ℓ
+  by_cases hδ1 : δ ≤ 1
+  swap
+  · push Not at hδ1
+    have h1 : (1 : ℝ) ≤ δ ^ 4 := one_le_pow₀ hδ1.le
+    have h2 : (2 : ℝ) ≤ 220 * δ ^ 4 / r := (le_div_iff₀ hr0).2 (by nlinarith)
+    linarith [hellingerSq_le_one P₀ P₁]
   have hδ0 : 0 ≤ δ := mul_nonneg hk hℓ
   have hheavy_pos (p : ℕ × ℕ) : 0 < heavyPairProb p :=
     mul_pos (poissonPMF_apply_pos one_pos p.1) (poissonPMF_apply_pos one_pos p.2)
@@ -393,11 +342,8 @@ theorem two_mul_hellingerSq_singlePairHist_le {r a ℓ k : ℝ}
     (fun _ => div_nonneg (sq_nonneg _) ENNReal.toReal_nonneg) hpt (hmul_sum.mul_left (1 / (4 * r)))
   have hprod_tsum : ∑' t : (ℕ × ℕ) × (ℕ × ℕ),
       (1 / (4 * r)) * (pairBound δ t.1 * pairBound δ t.2) =
-      (Real.exp 4 / r) * (Real.exp (δ ^ 2) - 1) ^ 2 := by
-    have hexp4_eq : Real.exp 4 = Real.exp 2 * Real.exp 2 := by
-      rw [← Real.exp_add]
-      norm_num
-    rw [tsum_mul_left, ← hpb_sum.tsum_mul_tsum hpb_sum hmul_sum, hpb_tsum, hexp4_eq]
+      (Real.exp 2 ^ 2 / r) * (Real.exp (δ ^ 2) - 1) ^ 2 := by
+    rw [tsum_mul_left, ← hpb_sum.tsum_mul_tsum hpb_sum hmul_sum, hpb_tsum]
     ring
   have hhell := (two_mul_hellingerSq_le_tsum_sq_div P₀ P₁ (fun t _ =>
       (mul_pos hr0 (mul_pos (hheavy_pos t.1) (hheavy_pos t.2))).trans_le
@@ -407,18 +353,17 @@ theorem two_mul_hellingerSq_singlePairHist_le {r a ℓ k : ℝ}
     have h := Real.abs_exp_sub_one_le (x := δ ^ 2) (abs_le.2 ⟨by nlinarith, by nlinarith⟩)
     rw [abs_of_nonneg (sq_nonneg δ)] at h
     exact (le_abs_self _).trans h
-  have hexp4 : Real.exp 4 ≤ 55 := by
-    rw [show (4 : ℝ) = ((4 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
-    exact (pow_le_pow_left₀ (Real.exp_pos 1).le
-      (show Real.exp 1 ≤ 272 / 100 by linarith [Real.exp_one_lt_d9]) 4).trans (by norm_num)
+  have hexp2 : Real.exp 2 ≤ 74 / 10 := by
+    rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
+    nlinarith [Real.exp_pos 1, Real.exp_one_lt_d9]
   have hsq : (Real.exp (δ ^ 2) - 1) ^ 2 ≤ (2 * δ ^ 2) ^ 2 :=
     pow_le_pow_left₀ (by linarith [Real.one_le_exp (sq_nonneg δ)]) hexp_δ 2
   calc 2 * hellingerSq P₀ P₁
-      ≤ (Real.exp 4 / r) * (Real.exp (δ ^ 2) - 1) ^ 2 := hhell
-    _ ≤ (Real.exp 4 / r) * (2 * δ ^ 2) ^ 2 := mul_le_mul_of_nonneg_left hsq (by positivity)
-    _ = (4 * Real.exp 4) * δ ^ 4 / r := by ring
+      ≤ (Real.exp 2 ^ 2 / r) * (Real.exp (δ ^ 2) - 1) ^ 2 := hhell
+    _ ≤ (Real.exp 2 ^ 2 / r) * (2 * δ ^ 2) ^ 2 := mul_le_mul_of_nonneg_left hsq (by positivity)
+    _ = (4 * Real.exp 2 ^ 2) * δ ^ 4 / r := by ring
     _ ≤ 220 * δ ^ 4 / r := by
         gcongr
-        linarith
+        nlinarith [Real.exp_pos 2]
 
 end Cslib.DistributionTesting.ClosenessLowerBound.Internal

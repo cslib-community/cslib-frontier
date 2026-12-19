@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
+import CslibFrontier.Probability.IID.Fintype
 import CslibFrontier.Probability.IID.Occurrence
 import CslibFrontier.Probability.MethodOfTypes
 import CslibFrontier.Probability.PMF.Pointwise
@@ -34,7 +35,7 @@ Internal Poissonization infrastructure in `Cslib.DistributionTesting.ClosenessLo
   `Cslib.Probability.PMF.typeClass_card_mul_prod_factorial`.
 * `poissonClosenessRule` unwraps the first `k'` samples from each histogram via uniform sampling
   from the type class `typeClass`, coupling any fixed-sample closeness tester `T` to Poissonized
-  histograms up to the Chebyshev lower-tail error (`abs_poissonClosenessRule_sub_acceptProb₂_le`).
+  histograms up to the Chebyshev lower-tail error (`abs_poissonClosenessRule_sub_le`).
 * `pairHistEquiv` and `poissonHist_pair_map_equiv` factor paired Poissonized histograms on
   `Fin m × Bool` into an independent `piFin` product of 4-tuple count laws built from
   `poissonPair`.
@@ -178,20 +179,7 @@ theorem normWeightPMF_apply_toReal {α : Type*} [Fintype α] (w : α → ℝ)
 /-- Independent coordinatewise Poisson histogram `c : α → ℕ` with rates `k * w a`. -/
 noncomputable def poissonHist {α : Type*} [Fintype α] (w : α → ℝ)
     (hw : ∀ a, 0 ≤ w a) (k : ℝ) (hk : 0 ≤ k) : PMF (α → ℕ) :=
-  let e : α ≃ Fin (Fintype.card α) := Fintype.equivFin α
-  (piFin fun i : Fin (Fintype.card α) =>
-    poissonPMF (k * w (e.symm i)) (mul_nonneg hk (hw _))).map
-      (Equiv.piCongrLeft' (fun _ => ℕ) e.symm)
-
-private theorem poissonHist_apply {α : Type*} [Fintype α] (w : α → ℝ)
-    (hw : ∀ a, 0 ≤ w a) (k : ℝ) (hk : 0 ≤ k) (c : α → ℕ) :
-    poissonHist w hw k hk c = ∏ a, poissonPMF (k * w a) (mul_nonneg hk (hw a)) (c a) := by
-  let e : α ≃ Fin (Fintype.card α) := Fintype.equivFin α
-  change ((piFin fun i : Fin (Fintype.card α) =>
-    poissonPMF (k * w (e.symm i)) (mul_nonneg hk (hw _))).map
-      (Equiv.piCongrLeft' (fun _ => ℕ) e.symm)) c = _
-  rw [map_equiv_apply, piFin_apply]
-  exact Fintype.prod_equiv e.symm _ _ fun i => by simp [Equiv.piCongrLeft']
+  piFintype fun a => poissonPMF (k * w a) (mul_nonneg hk (hw a))
 
 private theorem card_filter_eq_occurrenceCount {α : Type*} [DecidableEq α] {N : ℕ}
     (x : Fin N → α) (a : α) :
@@ -221,7 +209,7 @@ private theorem poissonHist_apply_toReal_eq {α : Type*} [Fintype α]
     (w : α → ℝ) (hw : ∀ a, 0 ≤ w a) (k : ℝ) (hk : 0 ≤ k) (c : α → ℕ) :
     (poissonHist w hw k hk c).toReal =
       Real.exp (-(k * ∑ a, w a)) * k ^ (∑ a, c a) * ∏ a, (w a ^ c a / ((c a).factorial : ℝ)) := by
-  rw [poissonHist_apply, ENNReal.toReal_prod]
+  rw [poissonHist, piFintype_apply, ENNReal.toReal_prod]
   have hpt (a : α) :
       (poissonPMF (k * w a) (mul_nonneg hk (hw a)) (c a)).toReal =
         (Real.exp (-(k * w a)) * k ^ c a) * (w a ^ c a / ((c a).factorial : ℝ)) := by
@@ -524,8 +512,8 @@ theorem poissonHist_pair_map_equiv {m : ℕ}
       have := congrArg (pairHistEquiv m).symm hEq
       simp only [Equiv.symm_apply_apply] at this
       exact ⟨congrArg Prod.fst this, congrArg Prod.snd this⟩
-  rw [hLHS, poissonHist_apply, poissonHist_apply, Fintype.prod_prod_type, Fintype.prod_prod_type,
-    piFin_apply, ← Finset.prod_mul_distrib]
+  rw [hLHS, poissonHist, poissonHist, piFintype_apply, piFintype_apply, Fintype.prod_prod_type,
+    Fintype.prod_prod_type, piFin_apply, ← Finset.prod_mul_distrib]
   refine Finset.prod_congr rfl fun j _ => ?_
   rw [Fintype.prod_bool, Fintype.prod_bool, bind_map_prodMk_apply, poissonPair_apply,
     poissonPair_apply]

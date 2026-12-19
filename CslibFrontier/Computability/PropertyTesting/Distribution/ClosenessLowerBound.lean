@@ -45,7 +45,7 @@ The internal construction is decomposed under
    probability `(1 - r) / 2` placing weight `ℓ = 4 ε / m` on `(j, σ)` and either the same or
    flipped element in `w₂`), the heavy component cancels identically in `P₀ - P₁` and the remaining
    cross-collision ratio factors pointwise into two identical `ℕ × ℕ` factors, yielding
-   `2 * hellingerSq P₀ P₁ ≤ 220 * δ ^ 4 / r` for `δ = k * ℓ ∈ [0, 1]`, and hence
+   `2 * hellingerSq P₀ P₁ ≤ 220 * δ ^ 4 / r` for `δ = k * ℓ ≥ 0`, and hence
    `2 * hellingerSq (piFin P₀) (piFin P₁) ≤ 220 * m * δ ^ 4 / r` by subadditivity over `piFin`.
 3. **`ClosenessLowerBound.PairedLowerBound` (Chebyshev concentration and paired-domain bound):**
    On the heavy-count event `k / 4 ≤ H(z) ≤ 3 k / 4` (probability `≥ 1 - 8 / k`), the common total
@@ -111,8 +111,6 @@ theorem card_sq_le_of_isClosenessTester {α : Type*} [Fintype α] (h2 : 2 ≤ Fi
     {k : ℕ} {T : (Fin k → α) → (Fin k → α) → PMF Bool} {ε : ℝ}
     (hT : IsClosenessTester T ε) (hε1 : ε ≤ 1 / 4) :
     (Fintype.card α : ℝ) ^ 2 ≤ (9 * 10 ^ 10 : ℝ) * (k : ℝ) ^ 3 * ε ^ 4 := by
-  have : Nonempty α := Fintype.card_pos_iff.mp (by omega)
-  have hε0 : 0 < ε := pos_of_isClosenessTester hT
   set m := Fintype.card α / 2
   have hcard_le : Fintype.card (Fin m × Bool) ≤ Fintype.card α := by
     simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]
@@ -121,7 +119,7 @@ theorem card_sq_le_of_isClosenessTester {α : Type*} [Fintype α] (h2 : 2 ≤ Fi
     (Fintype.equivFin (Fin m × Bool)).toEmbedding.trans
       ((Fin.castLEEmb hcard_le).trans (Fintype.equivFin α).symm.toEmbedding)
   have hprod := ClosenessLowerBound.Internal.card_sq_le_of_isClosenessTester_prod
-    (by omega : 1 ≤ m) (isClosenessTester_comap_embedding hT e) hε0 hε1
+    (isClosenessTester_comap_embedding hT e) hε1
   have hn_le_3m : (Fintype.card α : ℝ) ≤ 3 * (m : ℝ) := by
     exact_mod_cast (by omega : Fintype.card α ≤ 3 * m)
   calc (Fintype.card α : ℝ) ^ 2

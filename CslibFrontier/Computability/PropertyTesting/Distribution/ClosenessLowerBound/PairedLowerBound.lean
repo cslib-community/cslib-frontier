@@ -11,10 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessLowerBound.SinglePairHellinger
 import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityOddLowerBound
+import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Estimator
+import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -25,9 +27,9 @@ import Mathlib.Tactic.Ring
 # CDVV closeness testing lower bound on paired domains `Fin m × Bool`
 
 Internal module under `Cslib.DistributionTesting.ClosenessLowerBound.Internal` assembling the
-paired heavy–light construction on `Fin m × Bool` (`1 ≤ m`) to prove
+paired heavy–light construction on `Fin m × Bool` to prove
 `card_sq_le_of_isClosenessTester_prod`: `(m : ℝ) ^ 2 ≤ 10 ^ 10 * k' ^ 3 * ε ^ 4` for every
-`k'`-sample closeness tester at proximity `ε ∈ (0, 1 / 4]`.
+`k'`-sample closeness tester at proximity `ε ≤ 1 / 4`.
 
 The proof combines:
 * Product factorization of the paired Poissonized mixture via `Cslib.Probability.PMF.piFin_bind`
@@ -381,55 +383,87 @@ private theorem card_sq_le_of_isClosenessTester_prod_small {m k' : ℕ} {ε : �
         have : 0 ≤ (k' : ℝ) ^ 3 * ε ^ 4 := by positivity
         nlinarith
 
-private theorem cdvv_hellinger_lt_one_tenth {m k' : ℕ} {ε : ℝ}
-    (hm_pos : (0 : ℝ) < (m : ℝ)) (hε0 : 0 < ε) (hk'_pos : (0 : ℝ) < (k' : ℝ))
-    (hr1 : 4 * (k' : ℝ) / (2 * (m : ℝ)) ≤ 1)
-    (hδ1 : 4 * (k' : ℝ) * (4 * ε / (m : ℝ)) ≤ 1)
-    (hlt : (10 ^ 10 : ℝ) * (k' : ℝ) ^ 3 * ε ^ 4 < (m : ℝ) ^ 2) :
-    let k : ℝ := 4 * (k' : ℝ)
-    let a : ℝ := 1 / k
-    let ℓ : ℝ := 4 * ε / (m : ℝ)
-    let r : ℝ := k / (2 * (m : ℝ))
-    have ha0 : 0 ≤ a := by positivity
-    have hℓ0 : 0 ≤ ℓ := by positivity
-    have hr0 : 0 < r := by positivity
-    have hk_pos : 0 < k := by positivity
+private theorem bhattacharyya_piFin {α : Type*} :
+    ∀ {m : ℕ} (p q : Fin m → PMF α),
+      bhattacharyya (piFin p) (piFin q) = ∏ i, bhattacharyya (p i) (q i)
+  | 0, _, _ => by
+    rw [Fin.prod_univ_zero, bhattacharyya_eq_tsum,
+      tsum_eq_single Fin.elim0 fun x hx => absurd (Subsingleton.elim x Fin.elim0) hx]
+    simp [piFin]
+  | m + 1, p, q => by
+    rw [Fin.prod_univ_succ, ← bhattacharyya_piFin (fun j => p j.succ) (fun j => q j.succ),
+      bhattacharyya_eq_tsum, bhattacharyya_eq_tsum, bhattacharyya_eq_tsum,
+      ← (Fin.consEquiv fun _ : Fin (m + 1) => α).tsum_eq]
+    have hpt (x : α × (Fin m → α)) :
+        Real.sqrt ((piFin p (Fin.cons x.1 x.2)).toReal * (piFin q (Fin.cons x.1 x.2)).toReal) =
+          Real.sqrt ((p 0 x.1).toReal * (q 0 x.1).toReal) *
+            Real.sqrt ((piFin (fun j => p j.succ) x.2).toReal *
+              (piFin (fun j => q j.succ) x.2).toReal) := by
+      simp only [piFin_apply, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, ENNReal.toReal_mul]
+      rw [← Real.sqrt_mul (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)]
+      congr 1
+      ring
+    have hprod_sum := (summable_sqrt_toReal_mul (piFin p) (piFin q)).comp_injective
+      (Fin.consEquiv fun _ : Fin (m + 1) => α).injective
+    simp only [Function.comp_def, Fin.consEquiv_apply, hpt] at hprod_sum ⊢
+    exact (Summable.tsum_mul_tsum (summable_sqrt_toReal_mul (p 0) (q 0))
+      (summable_sqrt_toReal_mul (piFin fun j => p j.succ) (piFin fun j => q j.succ))
+      hprod_sum).symm
+
+private theorem hellingerSq_piFin_le_sum {α : Type*} {m : ℕ} (p q : Fin m → PMF α) :
+    hellingerSq (piFin p) (piFin q) ≤ ∑ i, hellingerSq (p i) (q i) := by
+  simp_rw [hellingerSq_eq_one_sub_bhattacharyya]
+  rw [bhattacharyya_piFin]
+  exact Finset.univ.one_sub_prod_le_sum_one_sub (fun i _ => bhattacharyya_nonneg (p i) (q i))
+    fun i _ => bhattacharyya_le_one (p i) (q i)
+
+private theorem abs_bind_bool_sub_le_sqrt_hellinger {α : Type*}
+    (p q : PMF α) (K : α → PMF Bool) :
+    |((p.bind K) true).toReal - ((q.bind K) true).toReal| ≤
+      Real.sqrt (2 * hellingerSq p q) := by
+  rw [← dist_bool]
+  calc dist (p.bind K) (q.bind K)
+      ≤ Real.sqrt 2 * hellingerDist (p.bind K) (q.bind K) :=
+        dist_le_sqrt_two_mul_hellingerDist _ _
+    _ ≤ Real.sqrt 2 * hellingerDist p q :=
+        mul_le_mul_of_nonneg_left (hellingerDist_bind_le p q K) (Real.sqrt_nonneg 2)
+    _ = Real.sqrt (2 * hellingerSq p q) := by
+        rw [hellingerDist_eq_sqrt_hellingerSq, ← Real.sqrt_mul (by norm_num)]
+
+private theorem cdvv_hellinger_lt_one_tenth {m : ℕ} {r a ℓ k : ℝ}
+    (hr0 : 0 < r) (hr1 : r ≤ 1) (ha0 : 0 ≤ a) (hℓ0 : 0 ≤ ℓ) (hk0 : 0 ≤ k)
+    (hka : k * a = 1) (hlt : 220 * (m : ℝ) * (k * ℓ) ^ 4 / r < (1 / 10 : ℝ) ^ 2) :
     Real.sqrt (2 * hellingerSq
-      (piFin fun _ : Fin m => singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk_pos.le true)
-      (piFin fun _ : Fin m => singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk_pos.le false)) <
+      (piFin fun _ : Fin m => singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk0 true)
+      (piFin fun _ : Fin m => singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk0 false)) <
       1 / 10 := by
-  intro k a ℓ r ha0 hℓ0 hr0 hk_pos
-  set P₀ := singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk_pos.le true
-  set P₁ := singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk_pos.le false
+  set P₀ := singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk0 true
+  set P₁ := singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk0 false
   set M₀ := piFin fun _ : Fin m => P₀
   set M₁ := piFin fun _ : Fin m => P₁
   have hsub : hellingerSq M₀ M₁ ≤ (m : ℝ) * hellingerSq P₀ P₁ := by
     simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
       hellingerSq_piFin_le_sum (fun _ : Fin m => P₀) (fun _ : Fin m => P₁)
-  have hsingle := two_mul_hellingerSq_singlePairHist_le hr0 hr1 ha0 hℓ0 hk_pos.le
-    (mul_one_div_cancel hk_pos.ne') hδ1
-  have hpi : 2 * hellingerSq M₀ M₁ ≤ 7208960 * (k' : ℝ) ^ 3 * ε ^ 4 / (m : ℝ) ^ 2 := by
-    calc 2 * hellingerSq M₀ M₁
-        ≤ (m : ℝ) * (2 * hellingerSq P₀ P₁) := by linarith
-      _ ≤ (m : ℝ) * (220 * (k * ℓ) ^ 4 / r) := mul_le_mul_of_nonneg_left hsingle hm_pos.le
-      _ = 7208960 * (k' : ℝ) ^ 3 * ε ^ 4 / (m : ℝ) ^ 2 := by
-          dsimp only [r, ℓ, k]
-          field_simp [hk'_pos.ne', hm_pos.ne']
-          ring
-  have hlt_frac : 7208960 * (k' : ℝ) ^ 3 * ε ^ 4 / (m : ℝ) ^ 2 < (1 / 10 : ℝ) ^ 2 :=
-    (div_lt_iff₀ (sq_pos_of_pos hm_pos)).2 (by nlinarith)
+  have hsingle := two_mul_hellingerSq_singlePairHist_le hr0 hr1 ha0 hℓ0 hk0 hka
+  have hpi : 2 * hellingerSq M₀ M₁ ≤ 220 * (m : ℝ) * (k * ℓ) ^ 4 / r :=
+    (by linarith : 2 * hellingerSq M₀ M₁ ≤ (m : ℝ) * (2 * hellingerSq P₀ P₁)).trans
+      ((mul_le_mul_of_nonneg_left hsingle (Nat.cast_nonneg m)).trans_eq (by ring))
   exact (Real.sqrt_lt_sqrt (mul_nonneg zero_le_two (hellingerSq_nonneg M₀ M₁))
-    (hpi.trans_lt hlt_frac)).trans_eq (Real.sqrt_sq (by norm_num))
+    (hpi.trans_lt hlt)).trans_eq (Real.sqrt_sq (by norm_num))
 
-/-- CDVV `n ^ 2 ≤ C * k ^ 3 * ε ^ 4` bound on the paired domain `Fin m × Bool` (`1 ≤ m`). -/
-theorem card_sq_le_of_isClosenessTester_prod {m k' : ℕ} (hm : 1 ≤ m)
+/-- CDVV `n ^ 2 ≤ C * k ^ 3 * ε ^ 4` bound on the paired domain `Fin m × Bool`. -/
+theorem card_sq_le_of_isClosenessTester_prod {m k' : ℕ}
     {T : (Fin k' → Fin m × Bool) → (Fin k' → Fin m × Bool) → PMF Bool} {ε : ℝ}
-    (hT : IsClosenessTester T ε) (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 4) :
+    (hT : IsClosenessTester T ε) (hε1 : ε ≤ 1 / 4) :
     (m : ℝ) ^ 2 ≤ (10 ^ 10 : ℝ) * (k' : ℝ) ^ 3 * ε ^ 4 := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simpa using (by positivity : (0 : ℝ) ≤ (10 ^ 10 : ℝ) * (k' : ℝ) ^ 3 * ε ^ 4)
+  have hε0 : 0 < ε := by_contra fun h => by
+    let p : PMF (Fin m × Bool) := PMF.pure (⟨0, hm⟩, false)
+    linarith [hT.accept p, hT.reject p p (by simpa [dist_self] using not_lt.1 h)]
   have hunif : (2 * m : ℝ) ≤ 810 * (k' : ℝ) ^ 2 * ε ^ 4 := by
     have h2m : 2 ≤ Fintype.card (Fin m × Bool) := by
-      simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]
-      omega
+      simpa [Fintype.card_prod] using Nat.mul_le_mul_right 2 hm
     simpa [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool, mul_comm] using
       card_le_of_isClosenessTester (α := Fin m × Bool) h2m hT (by linarith)
   by_cases hk'_small : k' < 2000
@@ -438,10 +472,9 @@ theorem card_sq_le_of_isClosenessTester_prod {m k' : ℕ} (hm : 1 ≤ m)
   by_contra hlt
   push Not at hlt
   have hk'_real : (2000 : ℝ) ≤ (k' : ℝ) := by exact_mod_cast hk'_small
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast (show 0 < m by omega)
+  have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
   have hm_large : (20000000 : ℝ) * (k' : ℝ) < (m : ℝ) := by
-    have h1 := mul_le_mul_of_nonneg_right hunif (show 0 ≤ (10 ^ 10 : ℝ) * (k' : ℝ) by positivity)
-    nlinarith
+    nlinarith [mul_le_mul_of_nonneg_right hunif (show 0 ≤ (10 ^ 10 : ℝ) * (k' : ℝ) by positivity)]
   set k : ℝ := 4 * (k' : ℝ)
   set a : ℝ := 1 / k
   set ℓ : ℝ := 4 * ε / (m : ℝ)
@@ -451,12 +484,9 @@ theorem card_sq_le_of_isClosenessTester_prod {m k' : ℕ} (hm : 1 ≤ m)
   have hℓ0 : 0 ≤ ℓ := by positivity
   have hr0 : 0 < r := by positivity
   have hr1 : r ≤ 1 := (div_le_one (by positivity)).2 (by linarith)
-  have hδ1 : k * ℓ ≤ 1 := by
-    rw [show k * ℓ = 16 * (k' : ℝ) * ε / (m : ℝ) by ring, div_le_one hm_pos]
-    nlinarith
   have hmr : (m : ℝ) * r = k / 2 := by
-    dsimp only [r]
-    field_simp
+    rw [show r = k / (2 * (m : ℝ)) from rfl, ← mul_div_assoc, mul_comm (m : ℝ) k,
+      mul_div_mul_right k 2 hm_pos.ne']
   let Good (z : Fin m → Option Bool) : Prop :=
     k / 4 ≤ (heavyCount z : ℝ) ∧ (heavyCount z : ℝ) ≤ 3 * k / 4
   have hbad : ∑ z : Fin m → Option Bool,
@@ -472,11 +502,15 @@ theorem card_sq_le_of_isClosenessTester_prod {m k' : ℕ} (hm : 1 ≤ m)
   let M₁ := piFin fun _ : Fin m => singlePairHist r a ℓ k hr0.le hr1 ha0 hℓ0 hk_pos.le false
   have hM₀ := cdvv_mix_accept_ge hr0.le hr1 ha0 hℓ0 hk_pos hT hbad hGood
   have hM₁ := cdvv_mix_accept_le hr0.le hr1 ha0 hℓ0 hk_pos hT hbad hGood
-  have hgap : (3 / 10 : ℝ) < |(M₀.bind K true).toReal - (M₁.bind K true).toReal| :=
-    (by linarith : (3 / 10 : ℝ) < (M₀.bind K true).toReal - (M₁.bind K true).toReal).trans_le
-      (le_abs_self _)
-  have hdist := abs_bind_bool_sub_le_sqrt_hellinger M₀ M₁ K
-  have hsqrt_lt := cdvv_hellinger_lt_one_tenth hm_pos hε0 (by linarith) hr1 hδ1 hlt
-  linarith [hgap, hdist, hsqrt_lt]
+  have hgap := (by linarith : (3 / 10 : ℝ) < (M₀.bind K true).toReal -
+    (M₁.bind K true).toReal).trans_le (le_abs_self _)
+  have h220_lt : 220 * (m : ℝ) * (k * ℓ) ^ 4 / r < (1 / 10 : ℝ) ^ 2 := by
+    rw [show 220 * (m : ℝ) * (k * ℓ) ^ 4 / r = 7208960 * (k' : ℝ) ^ 3 * ε ^ 4 / (m : ℝ) ^ 2 by
+        dsimp only [r, ℓ, k]
+        field_simp [hm_pos.ne', show (k' : ℝ) ≠ 0 by linarith]
+        ring, div_lt_iff₀ (sq_pos_of_pos hm_pos)]
+    nlinarith
+  linarith [hgap, abs_bind_bool_sub_le_sqrt_hellinger M₀ M₁ K,
+    cdvv_hellinger_lt_one_tenth hr0 hr1 ha0 hℓ0 hk_pos.le (mul_one_div_cancel hk_pos.ne') h220_lt]
 
 end Cslib.DistributionTesting.ClosenessLowerBound.Internal
