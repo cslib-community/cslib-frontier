@@ -8,15 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
-public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
+public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.NthRoot.Defs
 public import Mathlib.Order.Filter.AtTopBot.Defs
 

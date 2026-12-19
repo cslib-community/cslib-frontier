@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Internal.Params
+public import Cslib.Computability.Languages.Slice
+public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Predicates
 public import CslibFrontier.Computability.Complexity.Classes.EXP
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Internal.Combinatorial
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Internal.Estimator

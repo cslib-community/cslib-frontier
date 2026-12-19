@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Computability.Languages.Slice
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Internal.Params
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.FanIn
-public import CslibFrontier.Computability.Complexity.Classes.EXP
+public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
@@ -351,16 +352,12 @@ theorem computableInPolyTime_bfnwAccCount {σ : Signature} {encOp : σ.Op ↪ Li
       evalC p.circuit (listGenerator (core p) (ng p) p.masks z))
     (by polytime) htest
 
-theorem two_pow_log_le_succ (n : ℕ) : 2 ^ Nat.log 2 n ≤ n + 1 :=
-  (Nat.pow_le_pow_right Nat.two_pos (Nat.log_mono_right (Nat.le_succ n))).trans
-    (Nat.pow_log_le_self 2 (Nat.succ_ne_zero n))
-
 theorem polyBounded_two_pow_min_log {α : Type} (encA : α ↪ List Bool) (f : α × ℕ → ℕ) :
     PolyBounded (fun p : α × ℕ => (encProd encA encUnary p).length)
       (fun p => 2 ^ min (f p) (Nat.log 2 p.2)) :=
   PolyBounded.of_forall_le 1 1 fun p => by
     have h1 := Nat.pow_le_pow_right Nat.two_pos (min_le_right (f p) (Nat.log 2 p.2))
-    have h2 := two_pow_log_le_succ p.2
+    have h2 := Nat.pow_log_le_add_one 2 p.2
     have h3 : p.2 ≤ (encProd encA encUnary p).length := by enc_len
     simp only [one_mul, pow_one]
     omega
@@ -385,7 +382,7 @@ theorem computableInPolyTime_gL_take_padded {α : Type} {encA : α ↪ List Bool
     · exact (((Nat.pow_le_pow_right hkpos (le_max_left c_E 1)).trans
         (Nat.pow_le_pow_left (hK_le p) _)).trans
         (Nat.pow_nthRoot_le (Or.inl (by omega)))).trans (Nat.le_succ _)
-  have h2log := two_pow_log_le_succ p.2
+  have h2log := Nat.pow_log_le_add_one 2 p.2
   have hp_len : p.2 ≤ (encProd encA encUnary p).length := by enc_len
   have hle := (Nat.pow_le_pow_right Nat.two_pos hpow_le).trans_eq (pow_succ' 2 _)
   simp only [pow_one]
@@ -429,7 +426,7 @@ theorem computableInPolyTime_bfnwPaddedEst {σ : Signature} {encOp : σ.Op ↪ L
       (show ComputableInPolyTime (fun p : (Σ n, Circuit σ n 1) × ℕ => 2 * p.2 + 2)
         encIn encUnary by polytime) fun p => by
       have h1 := Nat.pow_le_pow_right Nat.two_pos (min_le_right (bfnwW (KOf p)) (Nat.log 2 p.2))
-      have h2 := two_pow_log_le_succ p.2
+      have h2 := Nat.pow_log_le_add_one 2 p.2
       rw [pow_succ]
       omega
   have htab := computableInPolyTime_powerMulTable.comp

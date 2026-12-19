@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.HardCore
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
 public import CslibFrontier.Computability.Circuit.Boolean.XorPower
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Design
+public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Bits
+public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Circuit.Boolean.XorLemma
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Data.BitString.MajorityVote
