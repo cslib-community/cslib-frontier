@@ -41,11 +41,127 @@ comparing two natural numbers.
 * `Cslib.Digital.CellNetlist.getD_signals_cell`: a cell's output is its function of its pins.
 * `Cslib.Digital.CellNetlist.testBit_truthTable`: the truth table of a cell signal is exact.
 * `Cslib.Digital.CellNetlist.getD_signals_eq_of_truthTable_eq`: equal tables give equal signals.
+* `Cslib.Digital.CellNetlist.getD_signals_eq_of_coneCheck`,
+  `Cslib.Digital.CellNetlist.getD_signals_eq_of_coneCheckAt`: a checked certificate
+  (`Cslib.Digital.CellNetlist.ConeCert`, `Cslib.Digital.CellNetlist.coneCheck`, case by case
+  `Cslib.Digital.CellNetlist.coneCheckAt`) gives equal signals for all values of the stable
+  signals. The certificate splits a wide cone over a few
+  variables fixed case by case, so that each table stays small; tables do not depend on the
+  valuation of the signals the cone does not read (`Cslib.Digital.CellNetlist.truthTable_congr`,
+  `Cslib.Digital.Netlist.truthTable_congr`).
 -/
 
 @[expose] public section
 
 namespace Cslib.Digital
+
+namespace Netlist
+
+/-- Changing the valuation of a signal that is a variable, or not changing it, keeps its
+table. -/
+theorem stableWord_congr {n : ℕ} {S : List ℕ} {c c' : ℕ → Bool} {k : ℕ}
+    (h : k ∈ S ∨ c k = c' k) : stableWord n S c k = stableWord n S c' k := by
+  unfold stableWord
+  rcases hk : S.idxOf? k with _ | p
+  · rcases h with h | h
+    · exact absurd (List.idxOf?_eq_none_iff.1 hk) (not_not.2 h)
+    · simp only [h]
+  · rfl
+
+/-- The number whose bit `p` is `v` at the `p`-th element of the list. -/
+def encodeBits (v : ℕ → Bool) : List ℕ → ℕ
+  | [] => 0
+  | x :: L => (if v x then 1 else 0) + 2 * encodeBits v L
+
+theorem encodeBits_lt (v : ℕ → Bool) : ∀ L : List ℕ, encodeBits v L < 2 ^ L.length
+  | [] => by simp [encodeBits]
+  | x :: L => by
+    have := encodeBits_lt v L
+    simp only [encodeBits, List.length_cons, Nat.pow_succ]
+    split <;> omega
+
+theorem testBit_encodeBits (v : ℕ → Bool) :
+    ∀ (L : List ℕ) (p : ℕ) (hp : p < L.length), (encodeBits v L).testBit p = v L[p]
+  | [], _, hp => absurd hp (by simp)
+  | x :: L, 0, _ => by
+    simp only [encodeBits, Nat.testBit_zero, List.getElem_cons_zero]
+    cases v x <;> simp
+  | x :: L, p + 1, hp => by
+    simp only [encodeBits, Nat.testBit_succ, List.getElem_cons_succ]
+    rw [show ((if v x = true then 1 else 0) + 2 * encodeBits v L) / 2 = encodeBits v L by
+      split <;> omega]
+    exact testBit_encodeBits v L p (by simpa using hp)
+
+/-- The assignment `encodeBits v S` of the variables `S` gives them the values of `v`. -/
+theorem stableAssign_encodeBits (S : List ℕ) (c v : ℕ → Bool) (k : ℕ) :
+    stableAssign S c (encodeBits v S) k = if k ∈ S then v k else c k := by
+  unfold stableAssign
+  rcases hk : S.idxOf? k with _ | p
+  · simp [List.idxOf?_eq_none_iff.1 hk]
+  · obtain ⟨hp, hx, -⟩ := List.idxOf?_eq_some_iff.1 hk
+    simp only [testBit_encodeBits v S p hp, hx]
+    split_ifs with h
+    · rfl
+    · exact absurd (hx ▸ List.getElem_mem hp) h
+
+/-- An assignment of the variables `T` does not depend on the valuation on `T`. -/
+theorem stableAssign_congr {T : List ℕ} {c c' : ℕ → Bool} {a k : ℕ} (hk : k ∈ T) :
+    stableAssign T c a k = stableAssign T c' a k := by
+  unfold stableAssign
+  rcases h : T.idxOf? k with _ | p
+  · exact absurd hk (List.idxOf?_eq_none_iff.1 h)
+  · rfl
+
+variable (N : Netlist) in
+/-- The signal `j` and the gates of `cone` read only stable signals of `L` (and gates). -/
+def readsIn (L cone : List ℕ) (j : ℕ) : Bool :=
+  (decide (N.inputs + N.regs ≤ j) || L.contains j) &&
+    cone.all fun g => (N.gates.getD (g - (N.inputs + N.regs)) (.not, [])).2.all fun a =>
+      decide (N.inputs + N.regs ≤ a) || L.contains a
+
+private theorem coneEval_congr {N : Netlist} {L : ℕ} {sw sw' : ℕ → ℕ} :
+    ∀ (cone : List ℕ) (acc : List (ℕ × ℕ)),
+      (∀ g ∈ cone, ∀ a ∈ (N.gates.getD (g - (N.inputs + N.regs)) (.not, [])).2,
+        a < N.inputs + N.regs → sw a = sw' a) →
+      N.coneEval L sw cone acc = N.coneEval L sw' cone acc
+  | [], _, _ => rfl
+  | g :: cone, acc, h => by
+    have hop : N.operandWord sw acc (N.gates.getD (g - (N.inputs + N.regs)) (.not, [])).2 =
+        N.operandWord sw' acc (N.gates.getD (g - (N.inputs + N.regs)) (.not, [])).2 := by
+      funext k
+      unfold operandWord
+      rcases hk : (N.gates.getD (g - (N.inputs + N.regs)) (.not, [])).2[k]? with _ | a
+      · rfl
+      · simp only
+        split_ifs with ha
+        · exact h g (by simp) a (List.mem_of_getElem? hk) ha
+        · rfl
+    simp only [coneEval]
+    rw [hop]
+    exact coneEval_congr cone _ fun g' hg' => h g' (by simp [hg'])
+
+/-- The gate version of `Cslib.Digital.CellNetlist.truthTable_congr`. -/
+theorem truthTable_congr {N : Netlist} {S T : List ℕ} {c c' : ℕ → Bool} {cone : List ℕ} {j : ℕ}
+    (hr : N.readsIn (S ++ T) cone j = true) (hc : ∀ k ∈ T, c k = c' k) :
+    N.truthTable S c cone j = N.truthTable S c' cone j := by
+  simp only [readsIn, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+    List.contains_iff_mem, List.all_eq_true] at hr
+  obtain ⟨hj, hcone⟩ := hr
+  have hw : ∀ k, (N.inputs + N.regs ≤ k ∨ k ∈ S ++ T) → k < N.inputs + N.regs →
+      stableWord S.length S c k = stableWord S.length S c' k := by
+    intro k hk hlt
+    rcases hk with hk | hk
+    · omega
+    · rcases List.mem_append.1 hk with hS | hT
+      · exact stableWord_congr (.inl hS)
+      · exact stableWord_congr (.inr (hc k hT))
+  unfold truthTable
+  split_ifs with hs
+  · exact hw j hj hs
+  · rw [coneEval_congr cone [] fun g hg a ha hlt => hw a (hcone g hg a ha) hlt]
+
+end Netlist
+
 
 /-- A synchronous netlist of cells: `inputs` inputs, one D flip-flop per entry of `next` (the
 signal on its input `D`), and the cells, each a Boolean function of its pins (variable `k` is pin
@@ -300,6 +416,150 @@ theorem getD_signals_eq_of_truthTable_eq (hC : C.WellFormed = true) {N : Netlist
   rw [← testBit_truthTable hC S c hc hj ha, h,
     Netlist.testBit_truthTable hN S' c' hc' hk (hS ▸ ha)]
 
+/-! ### Cones that read few stable signals -/
+
+variable (C) in
+/-- The signal `j` and the cells of `cone` read only stable signals of `L` (and cells). -/
+def readsIn (L cone : List ℕ) (j : ℕ) : Bool :=
+  (decide (C.stable ≤ j) || L.contains j) &&
+    cone.all fun g => (C.cells.getD (g - C.stable) (.const false, [])).2.all fun a =>
+      decide (C.stable ≤ a) || L.contains a
+
+private theorem coneEval_congr {L : ℕ} {sw sw' : ℕ → ℕ} :
+    ∀ (cone : List ℕ) (acc : List (ℕ × ℕ)),
+      (∀ g ∈ cone, ∀ a ∈ (C.cells.getD (g - C.stable) (.const false, [])).2, a < C.stable →
+        sw a = sw' a) →
+      C.coneEval L sw cone acc = C.coneEval L sw' cone acc
+  | [], _, _ => rfl
+  | g :: cone, acc, h => by
+    have hop : C.operandWord sw acc (C.cells.getD (g - C.stable) (.const false, [])).2 =
+        C.operandWord sw' acc (C.cells.getD (g - C.stable) (.const false, [])).2 := by
+      funext k
+      unfold operandWord
+      rcases hk : (C.cells.getD (g - C.stable) (.const false, [])).2[k]? with _ | a
+      · rfl
+      · simp only
+        split_ifs with ha
+        · exact h g (by simp) a (List.mem_of_getElem? hk) ha
+        · rfl
+    simp only [coneEval]
+    rw [hop]
+    exact coneEval_congr cone _ fun g' hg' => h g' (by simp [hg'])
+
+/-- **The table depends on the valuation only off the variables**: if the cone reads only
+stable signals of `S ++ T`, and `c` and `c'` agree on `T`, the tables are equal. -/
+theorem truthTable_congr {S T : List ℕ} {c c' : ℕ → Bool} {cone : List ℕ} {j : ℕ}
+    (hr : C.readsIn (S ++ T) cone j = true) (hc : ∀ k ∈ T, c k = c' k) :
+    C.truthTable S c cone j = C.truthTable S c' cone j := by
+  simp only [readsIn, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+    List.contains_iff_mem, List.all_eq_true] at hr
+  obtain ⟨hj, hcone⟩ := hr
+  have hw : ∀ k, (C.stable ≤ k ∨ k ∈ S ++ T) → k < C.stable →
+      Netlist.stableWord S.length S c k = Netlist.stableWord S.length S c' k := by
+    intro k hk hlt
+    rcases hk with hk | hk
+    · omega
+    · rcases List.mem_append.1 hk with hS | hT
+      · exact Netlist.stableWord_congr (.inl hS)
+      · exact Netlist.stableWord_congr (.inr (hc k hT))
+  unfold truthTable
+  split_ifs with hs
+  · exact hw j hj hs
+  · rw [coneEval_congr cone [] fun g hg a ha hlt => hw a (hcone g hg a ha) hlt]
+
+end CellNetlist
+
+namespace CellNetlist
+
+variable {C : CellNetlist}
+
+/-! ### Certificates of equivalence, split over a few variables -/
+
+/-- A certificate that the cell signal `cell` (on the cone `cellCone`) and the gate signal `gate`
+(on `gateCone`) are equal: their tables over the variables `vars` are equal for every assignment
+of the variables `split`, and both cones read only stable signals of `vars ++ split`. Splitting
+keeps each table at `2 ^ vars.length` bits. -/
+structure ConeCert where
+  /-- The variables of the tables. -/
+  vars : List ℕ
+  /-- The variables fixed case by case. -/
+  split : List ℕ
+  /-- The cone of the cell signal. -/
+  cellCone : List ℕ
+  /-- The cone of the gate signal. -/
+  gateCone : List ℕ
+  /-- The cell signal. -/
+  cell : ℕ
+  /-- The gate signal. -/
+  gate : ℕ
+  deriving DecidableEq, Repr
+
+variable (C) in
+/-- **The check of one case of a certificate**: closed cones containing the two signals, reads
+within `vars ++ split`, and equal tables when the variables `split` take the values of the bits
+of `hi`. -/
+def coneCheckAt (N : Netlist) (z : ConeCert) (hi : ℕ) : Bool :=
+  C.coneClosed [] z.cellCone && N.coneClosed [] z.gateCone &&
+    (decide (z.cell < C.stable) || z.cellCone.contains z.cell) &&
+    (decide (z.gate < N.inputs + N.regs) || z.gateCone.contains z.gate) &&
+    C.readsIn (z.vars ++ z.split) z.cellCone z.cell &&
+    N.readsIn (z.vars ++ z.split) z.gateCone z.gate &&
+    C.truthTable z.vars (Netlist.stableAssign z.split (fun _ => false) hi) z.cellCone z.cell ==
+      N.truthTable z.vars (Netlist.stableAssign z.split (fun _ => false) hi) z.gateCone z.gate
+
+variable (C) in
+/-- **The check of a certificate**: every one of its `2 ^ split.length` cases. -/
+def coneCheck (N : Netlist) (z : ConeCert) : Bool :=
+  (List.range (2 ^ z.split.length)).all (C.coneCheckAt N z)
+
+theorem coneCheck_iff {N : Netlist} {z : ConeCert} :
+    C.coneCheck N z = true ↔ ∀ hi < 2 ^ z.split.length, C.coneCheckAt N z hi = true := by
+  simp [coneCheck, List.all_eq_true, List.mem_range]
+
+/-- **Checked cases give equal signals in every cycle**: if every case of a certificate checks,
+then for all values `v` of the stable signals (input `i` is `v i`, flip-flop `r` is
+`v (inputs + r)` in each netlist), the cell signal and the gate signal are equal. The cases can
+be checked one by one, in separate declarations. -/
+theorem getD_signals_eq_of_coneCheckAt (hC : C.WellFormed = true) {N : Netlist}
+    (hN : N.WellFormed = true) {z : ConeCert}
+    (h : ∀ hi < 2 ^ z.split.length, C.coneCheckAt N z hi = true) (v : ℕ → Bool) :
+    (C.signals (fun i : Fin C.inputs => v i) (fun r : Fin C.regs => v (C.inputs + r))).getD
+        z.cell false =
+      (N.signals (fun i : Fin N.inputs => v i) (fun r : Fin N.regs => v (N.inputs + r))).getD
+        z.gate false := by
+  set hi := Netlist.encodeBits v z.split
+  have hhi : hi < 2 ^ z.split.length := Netlist.encodeBits_lt v _
+  have h' := h hi hhi
+  simp only [coneCheckAt, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+    List.contains_iff_mem, beq_iff_eq] at h'
+  obtain ⟨⟨⟨⟨⟨⟨hcC, hcN⟩, hjC⟩, hjN⟩, hrC⟩, hrN⟩, htab⟩ := h'
+  set lo := Netlist.encodeBits v z.vars
+  set c := Netlist.stableAssign z.split v hi
+  set c0 := Netlist.stableAssign z.split (fun _ => false) hi
+  have key : Netlist.stableAssign z.vars c lo = v := by
+    funext k
+    rw [Netlist.stableAssign_encodeBits]
+    split_ifs
+    · rfl
+    · change Netlist.stableAssign z.split v (Netlist.encodeBits v z.split) k = v k
+      rw [Netlist.stableAssign_encodeBits]
+      split_ifs <;> rfl
+  have hlo : lo < 2 ^ z.vars.length := Netlist.encodeBits_lt v _
+  have hcc : ∀ k ∈ z.split, c k = c0 k := fun k hk => Netlist.stableAssign_congr hk
+  have eC := testBit_truthTable hC z.vars c hcC hjC hlo
+  have eN := Netlist.testBit_truthTable hN z.vars c hcN hjN hlo
+  rw [key] at eC eN
+  rw [← eC, ← eN, truthTable_congr hrC hcc, Netlist.truthTable_congr hrN hcc, htab]
+
+/-- **A checked certificate gives equal signals in every cycle** (all cases at once). -/
+theorem getD_signals_eq_of_coneCheck (hC : C.WellFormed = true) {N : Netlist}
+    (hN : N.WellFormed = true) {z : ConeCert} (h : C.coneCheck N z = true) (v : ℕ → Bool) :
+    (C.signals (fun i : Fin C.inputs => v i) (fun r : Fin C.regs => v (C.inputs + r))).getD
+        z.cell false =
+      (N.signals (fun i : Fin N.inputs => v i) (fun r : Fin N.regs => v (N.inputs + r))).getD
+        z.gate false :=
+  getD_signals_eq_of_coneCheckAt hC hN (coneCheck_iff.1 h) v
+
 /-! ### Example: a multiplexer cell against three gates -/
 
 /-- `mux2`: output `A0` if `S = 0`, else `A1`; pins `A0 A1 S` are variables `0 1 2`. -/
@@ -322,6 +582,10 @@ private example : muxCells.WellFormed = true ∧ muxCells.coneClosed [] [3] = tr
 private example :
     (CellNetlist.mk 3 [] [(mux2, [1, 0, 2])]).truthTable [0, 1, 2] (fun _ => false) [3] 3 ≠
       muxGates.truthTable [0, 1, 2] (fun _ => false) [3, 4, 5, 6] 6 := by
+  decide +kernel
+
+/-- Splitting: the multiplexer's tables over `A0 A1` are equal in both cases of `S`. -/
+private example : muxCells.coneCheck muxGates ⟨[0, 1], [2], [3], [3, 4, 5, 6], 3, 6⟩ = true := by
   decide +kernel
 
 end CellNetlist
