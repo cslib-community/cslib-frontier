@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.CubeFibreCounts
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.FactorCounting
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.QuadraticVariety
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.Complex.Basic
 
+import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.CubeFibreCounts
+import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.FactorCounting
 import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.VarietyCounts
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.BigOperators.Field
