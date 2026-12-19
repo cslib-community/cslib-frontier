@@ -53,7 +53,7 @@ Pure Python 3 standard library; sources only (no Lean build outputs required).
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict, deque
+from collections import defaultdict
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -69,6 +69,8 @@ from check_changed_files import comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
 from check_game_spelling import (  # noqa: E402
     IMPORT_LINE_RE as _IMPORT_LINE_RE,
+    ImportGraph,
+    module_to_path as _module_to_path,
     path_to_module as _path_to_module,
     qualify_name as _qualify_name,
 )
@@ -188,7 +190,7 @@ _GUARD_PREFIX_RE = re.compile(
 )
 _GUARD_CMD_RE = re.compile(r"^#guard\b")
 _FILE_OPTOUT_RE = re.compile(
-    r"<!--\s*single-def-vectors:\s*(?:catalog-only|exempt\s*\([^)\n]+\))\s*-->",
+    r"<!--\s*single-def-vectors:\s*(?:catalog-only|exempt\s*\([^\S\n]*[^)\n\s][^)\n]*\))\s*-->",
     re.I,
 )
 _KERNEL_DECIDE_CLAIM_RE = re.compile(r"`\s*decide(?:\s*\+kernel)?\s*`|\bdecide\s*\+kernel\b")
@@ -717,10 +719,6 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
     return _disambiguate_entries(entries)
 
 
-def _module_to_path(module_name: str) -> str:
-    return module_name.replace(".", "/") + ".lean"
-
-
 def parse_lean_file(rel_path: str, text: str) -> ParsedLeanFile:
     """Parse top-level declarations, `#guard` commands, and imports from masked Lean source."""
     cmds = list(cer.commands(text))
@@ -816,8 +814,7 @@ class RepoIndex:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self._file_cache: dict[str, ParsedLeanFile] = {}
-        self._import_cache: dict[str, set[str]] = {}
-        self._reachable_cache: dict[str, set[str]] = {}
+        self._import_graph = ImportGraph(self.root)
         self._library_indexed = False
         self._by_short: dict[str, list[LeanDecl]] = defaultdict(list)
         self._by_full: dict[str, list[LeanDecl]] = defaultdict(list)
@@ -834,67 +831,20 @@ class RepoIndex:
             return None
         parsed = parse_lean_file(rel_path, path.read_text(encoding="utf-8"))
         self._file_cache[rel_path] = parsed
-        self._import_cache[rel_path] = parsed.imports
+        self._import_graph.record_imports(rel_path, parsed.imports)
         return parsed
 
-    def _load_imports_fast(self, rel_path: str) -> set[str]:
-        if rel_path in self._import_cache:
-            return self._import_cache[rel_path]
-        path = (self.root / rel_path).resolve()
-        try:
-            path.relative_to(self.root)
-        except ValueError:
-            return set()
-        if not path.is_file() or path.is_symlink():
-            return set()
-        try:
-            _, syntax = masks(path.read_text(encoding="utf-8"))
-        except ValueError:
-            return set()
-        imports = set(_IMPORT_LINE_RE.findall(syntax))
-        self._import_cache[rel_path] = imports
-        return imports
+    def direct_imports(self, rel_path: str) -> set[str]:
+        """Return direct `import` targets for `rel_path` (cached, safe on parse errors)."""
+        return self._import_graph.direct_imports(rel_path)
 
     def reachable_modules(self, start_file: str) -> set[str]:
         """Return all Lean modules directly or transitively imported by `start_file` (cached)."""
-        if start_file in self._reachable_cache:
-            return self._reachable_cache[start_file]
-        loaded = self.load_file(start_file)
-        if loaded is None:
-            self._reachable_cache[start_file] = set()
-            return self._reachable_cache[start_file]
-        queue: deque[str] = deque(loaded.imports)
-        visited: set[str] = set()
-        while queue:
-            mod = queue.popleft()
-            if mod in visited:
-                continue
-            visited.add(mod)
-            if not mod.startswith(("CslibFrontier", "CslibFrontierTests")):
-                continue
-            for nxt in self._load_imports_fast(_module_to_path(mod)):
-                if nxt not in visited:
-                    queue.append(nxt)
-        self._reachable_cache[start_file] = visited
-        return visited
+        return self._import_graph.reachable_modules(start_file)
 
     def imports_reach_module(self, start_file: str, target_file: str) -> bool:
         """Whether `start_file` directly or transitively imports `target_file`'s Lean module."""
-        if start_file == target_file:
-            return True
-        target_mod = _path_to_module(target_file)
-        reachable = self.reachable_modules(start_file)
-        if target_mod in reachable:
-            return True
-        if (
-            "CslibFrontier" in reachable
-            and target_mod.startswith("CslibFrontier.")
-            and not (self.root / "CslibFrontier.lean").is_file()
-        ):
-            # When no root `CslibFrontier.lean` aggregator exists (e.g. synthetic fixtures),
-            # treat `import CslibFrontier` as reaching all library modules.
-            return True
-        return False
+        return self._import_graph.imports_reach_module(start_file, target_file)
 
     def _ensure_library_index(self) -> None:
         if self._library_indexed:
@@ -942,7 +892,7 @@ class RepoIndex:
             if loaded is None:
                 continue
             found.extend(d for d in loaded.decls if matches(d))
-        if found or (strict_files and preferred_files):
+        if found or strict_files:
             return found
 
         self._ensure_library_index()
@@ -1062,9 +1012,15 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
 
     # 1. Resolve canonical constant (strictly inside `spec_file` when explicitly given).
     preferred_spec = (entry.spec_file,) if entry.spec_file else ()
-    if entry.spec_file and index.load_file(entry.spec_file) is None:
-        fail("missing_spec_file", f"spec file `{entry.spec_file}` does not exist")
-        return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
+    if entry.spec_file:
+        try:
+            spec_loaded = index.load_file(entry.spec_file)
+        except ValueError as err:
+            fail("spec_parse_error", f"cannot parse `{entry.spec_file}`: {err}")
+            return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
+        if spec_loaded is None:
+            fail("missing_spec_file", f"spec file `{entry.spec_file}` does not exist")
+            return EntryAudit(entry=entry, status="failed", violations=tuple(violations))
 
     spec_matches = index.resolve_decl(
         entry.spec_constant,
@@ -1092,10 +1048,24 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
 
     # 2. Verify optional security theorem(s) reference the same canonical constant in signature.
     resolved_sec_files: list[str] = []
+    valid_sec_files: list[str] = []
+    sec_parse_failed: set[str] = set()
+    for sec_rel in entry.security_files:
+        try:
+            sec_loaded = index.load_file(sec_rel)
+        except ValueError as err:
+            fail("security_parse_error", f"cannot parse `{sec_rel}`: {err}")
+            sec_parse_failed.add(sec_rel)
+            continue
+        if sec_loaded is not None:
+            valid_sec_files.append(sec_rel)
+
     for thm_name in entry.security_theorems:
+        if entry.security_files and not valid_sec_files and sec_parse_failed:
+            continue
         thm_matches = index.resolve_decl(
             thm_name,
-            preferred_files=entry.security_files,
+            preferred_files=tuple(valid_sec_files),
             strict_files=bool(entry.security_files),
             require_non_private=True,
         )
@@ -1108,8 +1078,17 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
         thm = thm_matches[0]
         if thm.file not in resolved_sec_files:
             resolved_sec_files.append(thm.file)
-        thm_loaded = index.load_file(thm.file)
-        assert thm_loaded is not None
+        try:
+            thm_loaded = index.load_file(thm.file)
+        except ValueError as err:
+            fail("security_parse_error", f"cannot parse `{thm.file}`: {err}")
+            continue
+        if thm_loaded is None:
+            fail(
+                "unresolved_security_theorem",
+                f"security theorem file `{thm.file}` could not be loaded",
+            )
+            continue
         if thm.file != canonical.file and not index.imports_reach_module(thm.file, canonical.file):
             fail(
                 "security_theorem_drift",
@@ -1480,6 +1459,10 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
                         )
 
             for g in test_loaded.guards:
+                if _SORRY_RE.search(g.expr):
+                    if _mentions_any(g.expr, all_pats):
+                        sorry_seen = True
+                    continue
                 if _mentions_any(g.expr, all_pats):
                     label = f"{test_rel}:#guard@{g.line}"
                     if label not in verified_vectors:
@@ -1606,11 +1589,45 @@ def audit_repository(
 
     touched: set[str] | None = None
     cmp_base: str | None = None
+    touched_lib_lean: tuple[str, ...] = ()
     if base_ref is not None:
         cmp_base = comparison_base(resolved_root, base_ref)
         touched = changed_paths(resolved_root, cmp_base)
+        touched_lib_lean = tuple(
+            sorted(p for p in touched if p.endswith(".lean") and p.startswith("CslibFrontier/"))
+        )
 
     index = RepoIndex(resolved_root)
+    base_decls_cache: dict[str, list[LeanDecl]] = {}
+    head_decls_cache: dict[str, list[LeanDecl]] = {}
+
+    def _touched_file_declares(rel: str, names: tuple[str, ...]) -> bool:
+        if not names:
+            return False
+        if rel not in base_decls_cache:
+            decls: list[LeanDecl] = []
+            if cmp_base is not None:
+                shown = _git(resolved_root, "show", f"{cmp_base}:{rel}")
+                if shown.returncode == 0:
+                    try:
+                        decls = parse_lean_file(rel, shown.stdout).decls
+                    except ValueError:
+                        decls = []
+            base_decls_cache[rel] = decls
+        if rel not in head_decls_cache:
+            try:
+                loaded_head = index.load_file(rel)
+            except ValueError:
+                loaded_head = None
+            head_decls_cache[rel] = loaded_head.decls if loaded_head is not None else []
+        for decl_list in (base_decls_cache[rel], head_decls_cache[rel]):
+            for d in decl_list:
+                if d.private or not d.full_name:
+                    continue
+                if any(d.full_name == n or d.full_name.endswith("." + n) for n in names):
+                    return True
+        return False
+
     base_map = baseline or {}
     audits: list[EntryAudit] = []
 
@@ -1652,10 +1669,33 @@ def audit_repository(
                 lean_related.update(m for m, _ in entry.module_decls)
                 lean_related.update(entry.security_files)
                 lean_related.update(result.resolved_security_files)
+                all_test_files: set[str] = set(entry.test_files)
                 if entry.test_file:
-                    lean_related.add(entry.test_file)
-                lean_related.update(entry.test_files)
+                    all_test_files.add(entry.test_file)
+                lean_related.update(all_test_files)
+                for tf in all_test_files:
+                    for mod in index.direct_imports(tf):
+                        if mod.startswith(("CslibFrontier.", "CslibFrontierTests.")):
+                            lean_related.add(_module_to_path(mod))
+                    for mod in index.reachable_modules(tf):
+                        if (
+                            mod.startswith(("CslibFrontier.", "CslibFrontierTests."))
+                            and mod not in _GENERIC_CRYPTO_DEPS
+                            and not mod.startswith(_GENERIC_CRYPTO_PREFIXES)
+                        ):
+                            lean_related.add(_module_to_path(mod))
                 lean_touched = bool(lean_related.intersection(touched))
+                if not lean_touched and touched_lib_lean:
+                    implicit_names: list[str] = []
+                    if entry.spec_constant and not entry.spec_file:
+                        implicit_names.append(entry.spec_constant)
+                    if entry.security_theorems and not entry.security_files:
+                        implicit_names.extend(entry.security_theorems)
+                    if implicit_names:
+                        name_tuple = tuple(implicit_names)
+                        lean_touched = any(
+                            _touched_file_declares(rel, name_tuple) for rel in touched_lib_lean
+                        )
                 row_touched = entry.standards_file in touched and _entry_sig(entry) not in base_sigs
                 if not (lean_touched or row_touched):
                     continue

@@ -13,12 +13,13 @@ abstract `CslibFrontier/Crypto/Game.lean` / `CslibFrontier/Crypto/Game/` combina
 that each has a checked (no `sorry`/`admit`/`native_decide`) negative witness via one of:
 
 1. Direct checked attack: a `theorem`, `lemma`, or `example` (including inline `private example`)
-   in the defining module, a sibling module in the same subsystem, a file changed in the PR
-   importing the subsystem, or a subsystem-importing test under `CslibFrontierTests/Crypto/` whose
+   in the defining module, or in a sibling subsystem module, changed PR file, or test under
+   `CslibFrontierTests/Crypto/` that directly or transitively imports the defining module, whose
    stripped conclusion (after binders, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and
-   implication hypotheses) references the game and establishes a top-level nontrivial attack
-   outcome (`= 1`, `> 0`, `0 <`, `≠ 0`, positive numeric lower bound `c ≤ ...`, `= PMF.pure true`,
-   or top-level `¬` / `... → False`).
+   implication hypotheses) references the game (respecting explicit namespace qualifiers while
+   supporting receiver dot-notation) and establishes a top-level nontrivial attack outcome (`= 1`,
+   `> 0`, `0 <`, `≠ 0`, positive numeric lower bound `c ≤ ...` rejecting zero-valued or
+   existentially bound denominators/inverses, `= PMF.pure true`, or top-level `¬` / `... → False`).
 2. Linked security-predicate refutation: a checked `theorem`, `lemma`, or `example` establishing a
    top-level `¬` refutation or positive advantage bound on a security predicate or advantage
    wrapper in the same subsystem whose body references the game.
@@ -59,15 +60,23 @@ from check_changed_files import comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
 from check_game_spelling import (  # noqa: E402
     IMPORT_LINE_RE as _IMPORT_LINE_RE,
+    ImportGraph,
     extract_line_comments,
-    path_to_module as _path_to_module,
     qualify_name as _qualify,
 )
 from check_security_premises import write_json  # noqa: E402
-from proof_lengths import signature_end  # noqa: E402
+from proof_lengths import masks, signature_end  # noqa: E402
 
 CRYPTO_DIR = "CslibFrontier/Crypto"
 CRYPTO_TESTS_DIR = "CslibFrontierTests/Crypto"
+
+_TOP_LEVEL_CRYPTO_CATEGORIES = frozenset({
+    CRYPTO_DIR,
+    f"{CRYPTO_DIR}/Computational",
+    f"{CRYPTO_DIR}/Primitives",
+    f"{CRYPTO_DIR}/Protocols",
+    f"{CRYPTO_DIR}/InformationTheoretic",
+})
 
 _FRAMEWORK_EXCLUDED_FILES = frozenset({
     "CslibFrontier/Crypto/Game.lean",
@@ -137,13 +146,28 @@ _PURE_TRUE_RE = re.compile(
     r"^(?:(?:Cslib\.)?Probability\.)?PMF\.pure\s+(?:\(?\s*(?:Bool\.)?true\s*\)?)\Z"
 )
 _POS_INT_ATOM = r"(?:[1-9][0-9]*|\(\s*[1-9][0-9]*\s*:\s*[^()+\-*/]+\s*\))"
-_NONZERO_PAREN = r"\(\s*(?!0+(?![0-9])|-|\))[^()\n]+\)"
+_NONZERO_PAREN = r"\(\s*(?!0+(?![0-9])|-|\))[^()\n\-]+\)"
 _SIMPLE_DENOM = rf"(?:[1-9][0-9]*|{_NONZERO_PAREN}|{cer.IDENT}(?:\s+(?:{cer.IDENT}|\d+))?)"
 _EXPLICIT_POS_CONST_RE = re.compile(
-    rf"^(?:{_POS_INT_ATOM}"
-    rf"|{_POS_INT_ATOM}\s*/\s*{_SIMPLE_DENOM}(?:\s*\^\s*\d+)?"
-    rf"|(?:[1-9][0-9]*|{_NONZERO_PAREN})⁻¹(?:\s*\^\s*\d+)?)\Z"
+    rf"^(?:(?P<int>{_POS_INT_ATOM})"
+    rf"|{_POS_INT_ATOM}\s*/\s*(?P<div_denom>{_SIMPLE_DENOM})(?:\s*\^\s*\d+)?"
+    rf"|(?P<inv_base>[1-9][0-9]*|{_NONZERO_PAREN})⁻¹(?:\s*\^\s*\d+)?)\Z"
 )
+_ZERO_FACTOR_RE = re.compile(
+    r"(?:\*|•|·|/)\s*0+(?![0-9])|(?<![0-9\w'.!?])0+(?![0-9])\s*(?:\*|•|·|/)"
+)
+_BINDER_REL_CHARS = frozenset("<>≤≥≠=∈")
+_TRIVIAL_WITNESS_IDENTS = frozenset({
+    "_", "fun", "by", "let", "have", "in", "do", "if", "then", "else", "match", "with",
+    "True", "False", "Not", "And", "Or", "Iff", "Eq", "Ne", "HEq",
+    "true", "false", "Bool", "Bool.true", "Bool.false", "Bool.not",
+    "Nat", "ℕ", "Nat.zero", "Nat.succ", "Int", "ℤ", "Rat", "ℚ",
+    "Real", "ℝ", "NNReal", "ℝ≥0", "ENNReal", "ℝ≥0∞",
+    "Unit", "Unit.unit", "PUnit", "PUnit.unit", "Empty", "PEmpty",
+    "Prop", "Type", "Sort", "Option", "Option.none", "Option.some", "none", "some",
+    "List", "List.nil", "List.cons", "String", "Char", "BitVec", "Fin", "ZMod",
+    "id", "Function.id", "rfl", "trivial", "absurd", "decide", "of_decide_eq_true",
+})
 
 _SECURITY_PRED_HINT_RE = re.compile(
     r"(?<![\w'.!?])(?:Prop|Game\.Indistinguishable|Game\.IndistinguishableWithin|"
@@ -191,6 +215,7 @@ class WitnessDecl:
     witness_idents: frozenset[str]
     sig_idents: frozenset[str]
     all_idents: frozenset[str]
+    bound_vars: frozenset[str] = frozenset()
 
     @property
     def label(self) -> str:
@@ -317,13 +342,47 @@ def _is_game_definition(short_name: str, signature: str) -> bool:
     return False
 
 
+def _dot_suffixes(full_name: str) -> tuple[str, ...]:
+    """Return all dot-separated suffixes of `full_name` from longest to shortest."""
+    parts = full_name.split(".")
+    return tuple(".".join(parts[i:]) for i in range(len(parts)))
+
+
+def _is_receiver_segment(seg: str) -> bool:
+    """Whether `seg` immediately preceding `.short` looks like a value/variable receiver for Lean
+    dot-notation (`xorScheme.hidingGame`, `F.batchSchnorrSmallGame`, `P.G₀.coCdhGame`) rather than
+    an explicit namespace or type qualifier (`Game.advantage`, `LWE.realGame`, `MACScheme.eufCmaGame`)."""
+    if not seg or seg == "_root_":
+        return False
+    first = seg[0]
+    if first.islower():
+        return True
+    if first.isupper():
+        return all(ch in "0123456789₀₁₂₃₄₅₆₇₈₉'" for ch in seg[1:])
+    return False
+
+
 def _extract_idents(masked_text: str) -> frozenset[str]:
-    """Return all identifier tokens (plus their final dot components) in masked Lean source."""
+    """Return identifier tokens from masked Lean source without stripping explicit namespace/type
+    qualifiers into colliding bare names.
+
+    Keeps every token verbatim (plus `_root_.` stripped when present) and only emits the bare final
+    segment when the immediately preceding segment is a value/variable receiver (`xorScheme.foo`,
+    `F.foo`, `E.foo`, `P.G₀.foo`). Multi-letter capitalized qualifiers (`Game.advantage`,
+    `LWE.realGame`, `MACScheme.eufCmaGame`, `PMF.pure`) stay qualified and only match targets whose
+    full name ends with that exact qualified suffix.
+    """
     found: set[str] = set()
     for tok in _IDENT_TOKEN_RE.findall(masked_text):
         found.add(tok)
+        if tok.startswith("_root_."):
+            found.add(tok[len("_root_."):])
+            continue
         if "." in tok:
-            found.add(tok.rsplit(".", 1)[-1])
+            prefix, short = tok.rsplit(".", 1)
+            prev_seg = prefix.rsplit(".", 1)[-1]
+            if _is_receiver_segment(prev_seg):
+                found.add(short)
     return frozenset(found)
 
 
@@ -406,6 +465,65 @@ def _extract_let_lhs_names(lhs: str) -> list[str]:
         tok for tok in _IDENT_TOKEN_RE.findall(pat)
         if tok not in ("_", "rec", "noncomputable") and "." not in tok
     ]
+
+
+def _extract_binder_var_names(header: str) -> set[str]:
+    """Extract variable names introduced by a Lean binder header (declaration binders or `∀`/`∃`)."""
+    s = header.strip()
+    if not s:
+        return set()
+    colon = _find_top_level_char(s, ":")
+    if colon >= 0:
+        return {
+            tok for tok in _IDENT_TOKEN_RE.findall(s[:colon])
+            if tok != "_" and "." not in tok
+        }
+    names: set[str] = set()
+    depth = 0
+    group_start = -1
+    group_open = ""
+    bare_buf: list[str] = []
+    for i, ch in enumerate(s):
+        if depth == 0 and ch in _BINDER_REL_CHARS:
+            break
+        if ch in "([{⟨⦃":
+            if depth == 0:
+                group_start = i
+                group_open = ch
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+            if depth == 0 and group_start >= 0:
+                inner = s[group_start + 1:i].strip()
+                if group_open == "[":
+                    c = _find_top_level_char(inner, ":")
+                    if c >= 0:
+                        names.update(
+                            tok for tok in _IDENT_TOKEN_RE.findall(inner[:c])
+                            if tok != "_" and "." not in tok
+                        )
+                elif group_open == "⟨":
+                    names.update(
+                        tok for tok in _IDENT_TOKEN_RE.findall(inner)
+                        if tok != "_" and "." not in tok
+                    )
+                else:
+                    c = _find_top_level_char(inner, ":")
+                    pat = inner[:c] if c >= 0 else inner
+                    names.update(
+                        tok for tok in _IDENT_TOKEN_RE.findall(pat)
+                        if tok != "_" and "." not in tok
+                    )
+                group_start = -1
+                group_open = ""
+        elif depth == 0:
+            bare_buf.append(ch)
+    if bare_buf:
+        names.update(
+            tok for tok in _IDENT_TOKEN_RE.findall("".join(bare_buf))
+            if tok != "_" and "." not in tok
+        )
+    return names
 
 
 def _extract_default_binder_bindings(binders_part: str) -> dict[str, frozenset[str]]:
@@ -611,29 +729,51 @@ def _strip_leading_implication(s: str) -> str | None:
 
 
 def _strip_proposition_shell_with_bindings(
-    prop: str, bindings: dict[str, frozenset[str]]
-) -> tuple[str, dict[str, frozenset[str]]]:
-    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings (recording bound
-    RHS identifiers in `bindings`), and `H →` / `H ->` implication hypotheses (preserving
-    `P → False` / `P -> False`)."""
+    prop: str,
+    bindings: dict[str, frozenset[str]],
+    exist_vars: frozenset[str] = frozenset(),
+    bound_vars: frozenset[str] = frozenset(),
+) -> tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]:
+    """Strip outer parens, leading `∀`/`∃` quantifiers (tracking existentially and universally bound
+    variable names), `let`/`have` bindings (recording bound RHS identifiers in `bindings`), and
+    `H →` / `H ->` implication hypotheses (preserving `P → False` / `P -> False`)."""
     s = prop.lstrip("\r\n").rstrip()
     local_bindings = dict(bindings)
+    local_exist = set(exist_vars)
+    local_bound = set(bound_vars)
     for _ in range(32):
         prev = s
         let_res = _strip_leading_let_with_binding(s)
         if let_res is not None:
             names, rhs_idents, body = let_res
+            expanded_rhs = _expand_let_idents(rhs_idents, local_bindings)
+            rhs_uses_exist = any(
+                tok in local_exist or tok.split(".", 1)[0] in local_exist
+                for tok in expanded_rhs
+            )
             for name in names:
                 local_bindings[name] = rhs_idents
+                local_bound.add(name)
+                if rhs_uses_exist:
+                    local_exist.add(name)
+                else:
+                    local_exist.discard(name)
             s = body.lstrip("\r\n").rstrip()
             continue
         stripped = _unwrap_outer_parens(s)
         if stripped != s.strip():
             s = stripped
             continue
-        if _LEADING_QUANT_RE.match(stripped):
+        m_q = _LEADING_QUANT_RE.match(stripped)
+        if m_q:
             comma = _find_top_level_char(stripped, ",")
             if comma >= 0:
+                q_vars = _extract_binder_var_names(stripped[m_q.end():comma])
+                local_bound.update(q_vars)
+                if m_q.group(0) in ("∃", "exists"):
+                    local_exist.update(q_vars)
+                else:
+                    local_exist.difference_update(q_vars)
                 s = stripped[comma + 1:].lstrip("\r\n").rstrip()
                 continue
         imp_tail = _strip_leading_implication(stripped)
@@ -643,7 +783,7 @@ def _strip_proposition_shell_with_bindings(
         s = stripped
         if s == prev:
             break
-    return s.strip(), local_bindings
+    return s.strip(), local_bindings, frozenset(local_exist), frozenset(local_bound)
 
 
 def _strip_proposition_shell(prop: str) -> str:
@@ -653,20 +793,27 @@ def _strip_proposition_shell(prop: str) -> str:
 
 
 def _split_top_level_and_with_bindings(
-    prop: str, base_bindings: dict[str, frozenset[str]] | None = None
-) -> list[tuple[str, dict[str, frozenset[str]]]]:
+    prop: str,
+    base_bindings: dict[str, frozenset[str]] | None = None,
+    base_exist: frozenset[str] = frozenset(),
+    base_bound: frozenset[str] = frozenset(),
+) -> list[tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]]:
     """Recursively strip proposition shells and split on top-level `∧` while respecting Lean 4
     connective precedence (`↔`/`<->` < `→`/`->` < `∨` < `∧`) and prefix binder scopes
     (`∀`/`∃`/`let`/`have`, including under leading `¬`/`Not`)."""
-    work: list[tuple[str, dict[str, frozenset[str]]]] = [(prop, dict(base_bindings or {}))]
-    out: list[tuple[str, dict[str, frozenset[str]]]] = []
+    work: list[tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]] = [
+        (prop, dict(base_bindings or {}), base_exist, base_bound)
+    ]
+    out: list[tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]] = []
     while work:
-        raw, binds = work.pop()
-        cur, cur_binds = _strip_proposition_shell_with_bindings(raw, binds)
+        raw, binds, exist_v, bound_v = work.pop()
+        cur, cur_binds, cur_exist, cur_bound = _strip_proposition_shell_with_bindings(
+            raw, binds, exist_v, bound_v
+        )
         if not cur:
             continue
         if _has_top_level_logic_connective(cur, allow_and=True, stop_at_binder=True):
-            out.append((cur, cur_binds))
+            out.append((cur, cur_binds, cur_exist, cur_bound))
             continue
         parts: list[str] = []
         depth = 0
@@ -686,15 +833,15 @@ def _split_top_level_and_with_bindings(
             parts.append(cur[start:].strip())
             for part in reversed(parts):
                 if part:
-                    work.append((part, cur_binds))
+                    work.append((part, cur_binds, cur_exist, cur_bound))
         else:
-            out.append((cur, cur_binds))
+            out.append((cur, cur_binds, cur_exist, cur_bound))
     return out
 
 
 def _split_top_level_and(prop: str) -> list[str]:
     """Recursively strip proposition shells and split on top-level `∧`."""
-    return [c for c, _ in _split_top_level_and_with_bindings(prop)]
+    return [c for c, _, _, _ in _split_top_level_and_with_bindings(prop)]
 
 
 def _split_top_level_or(prop: str) -> list[str]:
@@ -781,11 +928,51 @@ def _is_pure_true(expr: str) -> bool:
     return _PURE_TRUE_RE.match(_unwrap_outer_parens(expr)) is not None
 
 
-def _is_explicit_positive_const(expr: str) -> bool:
+def _is_safe_pos_denom(
+    denom: str,
+    exist_vars: frozenset[str] = frozenset(),
+    bindings: dict[str, frozenset[str]] | None = None,
+) -> bool:
+    """Reject denominators/inverse bases that may evaluate to 0 (subtraction, zero factors, modulo,
+    or existentially bound bare variables where Lean's totalized `x / 0 = 0` / `0⁻¹ = 0` makes
+    lower bounds vacuous)."""
+    s = _unwrap_outer_parens(denom)
+    if not s:
+        return False
+    colon = _find_top_level_char(s, ":")
+    if colon >= 0 and (colon + 1 >= len(s) or s[colon + 1] != "="):
+        s = s[:colon].strip()
+    if not s or "-" in s or "%" in s:
+        return False
+    if re.match(r"^0+(?![0-9])", s):
+        return False
+    if _ZERO_FACTOR_RE.search(s):
+        return False
+    if exist_vars:
+        expanded = _expand_let_idents(_extract_idents(s), bindings or {})
+        for tok in expanded:
+            head = tok.split(".", 1)[0]
+            if tok in exist_vars or head in exist_vars:
+                return False
+    return True
+
+
+def _is_explicit_positive_const(
+    expr: str,
+    exist_vars: frozenset[str] = frozenset(),
+    bindings: dict[str, frozenset[str]] | None = None,
+) -> bool:
     s = _unwrap_outer_parens(expr)
     if _EXACT_ONE_RE.match(s):
         return True
-    return _EXPLICIT_POS_CONST_RE.match(s) is not None
+    m = _EXPLICIT_POS_CONST_RE.match(s)
+    if m is None:
+        return False
+    if m.group("int") is not None:
+        return True
+    denom = m.group("div_denom") or m.group("inv_base")
+    assert denom is not None
+    return _is_safe_pos_denom(denom, exist_vars=exist_vars, bindings=bindings)
 
 
 def _is_negated_attack_or_false(inner: str, _depth: int = 0) -> bool:
@@ -796,14 +983,16 @@ def _is_negated_attack_or_false(inner: str, _depth: int = 0) -> bool:
         return True
     if _depth >= 4:
         return False
-    subs = _split_top_level_and(s)
+    subs = _split_top_level_and_with_bindings(s)
     if not subs:
         return True
-    for sub in subs:
-        if _FALSE_ONLY_RE.match(sub) or _conjunct_is_attack_bound(sub):
+    for sub, sub_binds, sub_exist, _ in subs:
+        if _FALSE_ONLY_RE.match(sub) or _conjunct_is_attack_bound(
+            sub, exist_vars=sub_exist, bindings=sub_binds
+        ):
             return True
     if len(subs) == 1:
-        disjuncts = _split_top_level_or(subs[0])
+        disjuncts = _split_top_level_or(subs[0][0])
         if len(disjuncts) > 1 and all(
             _is_negated_attack_or_false(d, _depth + 1) for d in disjuncts
         ):
@@ -838,7 +1027,11 @@ def _conjunct_is_top_level_negation(c: str) -> bool:
     return True
 
 
-def _conjunct_is_attack_bound(c: str) -> bool:
+def _conjunct_is_attack_bound(
+    c: str,
+    exist_vars: frozenset[str] = frozenset(),
+    bindings: dict[str, frozenset[str]] | None = None,
+) -> bool:
     rel = _split_top_level_relation(c)
     if rel is None:
         return False
@@ -846,22 +1039,36 @@ def _conjunct_is_attack_bound(c: str) -> bool:
     lhs_pg = _is_prob_or_game_expr(lhs)
     rhs_pg = _is_prob_or_game_expr(rhs)
     if op == "=":
-        if lhs_pg and (_is_exact_one(rhs) or _is_pure_true(rhs) or _is_explicit_positive_const(rhs)):
+        if lhs_pg and (
+            _is_exact_one(rhs)
+            or _is_pure_true(rhs)
+            or _is_explicit_positive_const(rhs, exist_vars=exist_vars, bindings=bindings)
+        ):
             return True
-        if rhs_pg and (_is_exact_one(lhs) or _is_pure_true(lhs) or _is_explicit_positive_const(lhs)):
+        if rhs_pg and (
+            _is_exact_one(lhs)
+            or _is_pure_true(lhs)
+            or _is_explicit_positive_const(lhs, exist_vars=exist_vars, bindings=bindings)
+        ):
             return True
         return False
     if op == ">":
-        return lhs_pg and (_is_exact_zero(rhs) or _is_explicit_positive_const(rhs))
+        return lhs_pg and (
+            _is_exact_zero(rhs)
+            or _is_explicit_positive_const(rhs, exist_vars=exist_vars, bindings=bindings)
+        )
     if op == "<":
-        return (_is_exact_zero(lhs) or _is_explicit_positive_const(lhs)) and rhs_pg
+        return (
+            _is_exact_zero(lhs)
+            or _is_explicit_positive_const(lhs, exist_vars=exist_vars, bindings=bindings)
+        ) and rhs_pg
     if op == "≠":
         return (lhs_pg and _is_exact_zero(rhs)) or (_is_exact_zero(lhs) and rhs_pg)
     if op == "≤":
         # Strictly positive numeric lower bound on a prob/game expression; rejects upper bounds!
-        return _is_explicit_positive_const(lhs) and rhs_pg
+        return _is_explicit_positive_const(lhs, exist_vars=exist_vars, bindings=bindings) and rhs_pg
     if op == "≥":
-        return lhs_pg and _is_explicit_positive_const(rhs)
+        return lhs_pg and _is_explicit_positive_const(rhs, exist_vars=exist_vars, bindings=bindings)
     return False
 
 
@@ -888,29 +1095,34 @@ def _expand_let_idents(
     return frozenset(expanded)
 
 
-def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str]]:
-    """Return `(has_top_level_negation, has_top_level_attack_bound, witnessing_idents)` for a
-    theorem/lemma/example signature."""
+def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str], frozenset[str]]:
+    """Return `(has_top_level_negation, has_top_level_attack_bound, witnessing_idents, bound_vars)`
+    for a theorem/lemma/example signature."""
     binders_part, prop = _split_signature_header_and_prop(signature)
     if not prop:
-        return False, False, frozenset()
+        return False, False, frozenset(), frozenset()
     base_bindings = _extract_default_binder_bindings(binders_part)
+    base_bound = frozenset(_extract_binder_var_names(binders_part))
     has_neg = False
     has_atk = False
     witness_idents: set[str] = set()
-    for c, c_binds in _split_top_level_and_with_bindings(prop, base_bindings):
+    witness_bound: set[str] = set(base_bound)
+    for c, c_binds, c_exist, c_bound in _split_top_level_and_with_bindings(
+        prop, base_bindings, frozenset(), base_bound
+    ):
         is_neg = _conjunct_is_top_level_negation(c)
-        is_atk = _conjunct_is_attack_bound(c)
+        is_atk = _conjunct_is_attack_bound(c, exist_vars=c_exist, bindings=c_binds)
         if is_neg or is_atk:
             has_neg |= is_neg
             has_atk |= is_atk
             witness_idents.update(_expand_let_idents(_extract_idents(c), c_binds))
-    return has_neg, has_atk, frozenset(witness_idents)
+            witness_bound.update(c_bound)
+    return has_neg, has_atk, frozenset(witness_idents), frozenset(witness_bound)
 
 
 def classify_conclusion(signature: str) -> tuple[bool, bool]:
     """Return `(has_top_level_negation, has_top_level_attack_bound)` for a theorem/example signature."""
-    has_neg, has_atk, _ = analyze_conclusion(signature)
+    has_neg, has_atk, _, _ = analyze_conclusion(signature)
     return has_neg, has_atk
 
 
@@ -932,7 +1144,10 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
     """Parse one Lean file into security game definitions, predicates, and checked witnesses."""
     cmds = list(cer.commands(text))
     if not cmds:
-        return ParsedModule(rel_path, frozenset(), [], {}, [], {})
+        syntax = masks(text)[1]
+        return ParsedModule(
+            rel_path, frozenset(_IMPORT_LINE_RE.findall(syntax)), [], {}, [], {}
+        )
 
     syntax = cmds[0].syntax
     imports = frozenset(_IMPORT_LINE_RE.findall(syntax))
@@ -978,7 +1193,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
                 body = ""
             if _SORRY_OR_NATIVE_RE.search(body):
                 continue
-            has_neg, has_atk, witness_idents = analyze_conclusion(sig)
+            has_neg, has_atk, witness_idents, bound_vars = analyze_conclusion(sig)
             if has_neg or has_atk:
                 sig_idents = _extract_idents(sig)
                 all_idents = sig_idents | _extract_idents(body)
@@ -995,6 +1210,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
                         witness_idents=witness_idents,
                         sig_idents=sig_idents,
                         all_idents=all_idents,
+                        bound_vars=bound_vars,
                     )
                 )
             continue
@@ -1052,7 +1268,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
             ):
                 pred_bodies[full_name] = (short_name, _extract_idents(body))
         elif kw in ("theorem", "lemma") and is_sorry_free:
-            has_neg, has_atk, witness_idents = analyze_conclusion(signature)
+            has_neg, has_atk, witness_idents, bound_vars = analyze_conclusion(signature)
             sig_idents = _extract_idents(signature)
             all_idents = sig_idents | _extract_idents(body)
             w = WitnessDecl(
@@ -1067,6 +1283,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
                 witness_idents=witness_idents,
                 sig_idents=sig_idents,
                 all_idents=all_idents,
+                bound_vars=bound_vars,
             )
             checked_theorems[full_name].append(w)
             if short_name != full_name:
@@ -1078,12 +1295,21 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
 
 
 def _sibling_files(root: Path, rel_path: str) -> list[str]:
-    """Return repository-relative `.lean` sibling files in the same Crypto subsystem."""
+    """Return repository-relative `.lean` sibling files in the same Crypto subsystem.
+
+    Top-level category directories (`CslibFrontier/Crypto/`, `.../Computational/`,
+    `.../Primitives/`, `.../Protocols/`, `.../InformationTheoretic/`) are not swept as a single
+    sibling subsystem; cross-file witnesses always require transitive import reachability.
+    """
     resolved_root = root.resolve()
     p = resolved_root / rel_path
     parent = p.parent
     siblings: set[str] = set()
-    if parent.is_dir() and parent != resolved_root / CRYPTO_DIR:
+    try:
+        parent_rel = parent.relative_to(resolved_root).as_posix()
+    except ValueError:
+        parent_rel = ""
+    if parent.is_dir() and parent_rel and parent_rel not in _TOP_LEVEL_CRYPTO_CATEGORIES:
         for cand in parent.glob("*.lean"):
             if cand.is_file() and not cand.is_symlink():
                 siblings.add(cand.relative_to(resolved_root).as_posix())
@@ -1137,6 +1363,23 @@ def _parse_annotation_target(root: Path, game_file: str, raw: str) -> tuple[str 
 _FRAMEWORK_GAME_NAMES = frozenset({"Game", "Experiment", "SecurityGame"})
 
 
+def _has_substantive_body_fallback_conclusion(w: WitnessDecl) -> bool:
+    """Whether a body-fallback witness (`example` or annotated theorem whose signature does not
+    directly name the target game) states a positive attack bound or a domain-predicate refutation
+    rather than a ground tautology like `¬ (1 = 2)` or `¬ (true = false)`."""
+    if w.has_attack_bound:
+        return True
+    if not w.has_negation:
+        return False
+    for tok in w.witness_idents:
+        if tok in _TRIVIAL_WITNESS_IDENTS:
+            continue
+        if tok in w.bound_vars or tok.split(".", 1)[0] in w.bound_vars:
+            continue
+        return True
+    return False
+
+
 def _witness_targets_only_unrelated_game(
     w: WitnessDecl,
     target_names: set[str],
@@ -1146,12 +1389,12 @@ def _witness_targets_only_unrelated_game(
     if w.witness_idents & target_names:
         return False
     for ident in w.witness_idents:
-        short = ident.rsplit(".", 1)[-1]
-        if ident in target_names or short in target_names:
+        if ident in target_names:
             continue
+        short = ident.rsplit(".", 1)[-1]
         if short in _FRAMEWORK_GAME_NAMES:
             continue
-        if ident in known_game_names or short in known_game_names:
+        if ident in known_game_names:
             return True
         if short.endswith(_NON_GAME_ROLE_SUFFIXES):
             continue
@@ -1162,22 +1405,27 @@ def _witness_targets_only_unrelated_game(
 
 
 class WitnessIndex:
-    """Index of parsed modules and checked negative witnesses for fast lookup."""
+    """Index of parsed modules, transitive imports, and checked negative witnesses."""
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self.modules: dict[str, ParsedModule] = {}
+        self._import_graph = ImportGraph(self.root)
         self.witnesses_by_ident: dict[str, list[WitnessDecl]] = defaultdict(list)
         self.all_checked_theorems: dict[str, list[WitnessDecl]] = defaultdict(list)
         self.known_game_names: set[str] = set()
         self.parse_errors: list[str] = []
         self.all_tests_loaded: bool = False
 
+    def imports_reach_module(self, start_file: str, target_file: str) -> bool:
+        """Whether `start_file` directly or transitively imports `target_file`'s Lean module."""
+        return self._import_graph.imports_reach_module(start_file, target_file)
+
     def _register_module(self, rel_path: str, mod: ParsedModule) -> None:
         self.modules[rel_path] = mod
+        self._import_graph.record_imports(rel_path, mod.imports)
         for g in mod.games:
-            self.known_game_names.add(g.full_name)
-            self.known_game_names.add(g.short_name)
+            self.known_game_names.update(_dot_suffixes(g.full_name))
         for w in mod.witnesses:
             idents = w.witness_idents | w.all_idents if w.keyword == "example" else w.witness_idents
             for ident in idents:
@@ -1227,41 +1475,25 @@ class WitnessIndex:
                 self._register_module(rel, mod)
 
 
-def _subsystem_import_prefixes(local_scope: set[str]) -> tuple[str, ...]:
-    """Module prefixes identifying the Crypto subsystem of a game and its sibling modules."""
-    prefixes: set[str] = set()
-    for rel in local_scope:
-        if not rel.startswith(CRYPTO_DIR + "/"):
-            continue
-        mod = _path_to_module(rel)
-        prefixes.add(mod)
-        parts = mod.split(".")
-        if len(parts) >= 5:
-            prefixes.add(".".join(parts[:4]))
-    return tuple(sorted(prefixes))
-
-
 def _witness_allowed_for_game(
     index: WitnessIndex,
     w: WitnessDecl,
     game: GameDef,
     local_scope: set[str],
-    subsystem_prefixes: tuple[str, ...],
     extra_scope_files: set[str],
 ) -> bool:
-    if w.file in local_scope:
+    """Whether witness `w` is in scope for `game`: same file, or in the defining subsystem,
+    `CslibFrontierTests/Crypto/`, or changed PR files AND directly/transitively importing
+    `game.file`."""
+    if w.file == game.file:
         return True
-    if not (w.file.startswith(CRYPTO_TESTS_DIR + "/") or w.file in extra_scope_files):
+    if not (
+        w.file in local_scope
+        or w.file.startswith(CRYPTO_TESTS_DIR + "/")
+        or w.file in extra_scope_files
+    ):
         return False
-    mod = index.modules.get(w.file)
-    if mod is None:
-        return False
-    for imp in mod.imports:
-        if any(imp == p or imp.startswith(p + ".") or p.startswith(imp + ".") for p in subsystem_prefixes):
-            return True
-    return game.full_name in w.witness_idents or (
-        w.keyword == "example" and game.full_name in w.all_idents
-    )
+    return index.imports_reach_module(w.file, game.file)
 
 
 def audit_game(
@@ -1285,16 +1517,18 @@ def audit_game(
     for rel in sorted(local_scope | extra):
         index.load(rel, extract_games=False)
 
-    game_names = {game.full_name, game.short_name}
+    game_suffixes = _dot_suffixes(game.full_name)
+    game_names = set(game_suffixes)
     linked_preds: set[str] = set()
-    for rel in sorted(local_scope):
+    for rel in sorted(local_scope | extra):
+        if rel != game.file and not index.imports_reach_module(rel, game.file):
+            continue
         mod = index.modules.get(rel)
         if mod is None:
             continue
-        for pred_full, (pred_short, body_idents) in mod.pred_bodies.items():
+        for pred_full, (_pred_short, body_idents) in mod.pred_bodies.items():
             if body_idents & game_names:
-                linked_preds.add(pred_full)
-                linked_preds.add(pred_short)
+                linked_preds.update(_dot_suffixes(pred_full))
     target_names = game_names | linked_preds
 
     if game.annotation_kind == "ref":
@@ -1337,12 +1571,14 @@ def audit_game(
         valid_targets = [
             t for t in candidates
             if t.full_name != game.full_name
+            and (t.file == game.file or index.imports_reach_module(t.file, game.file))
             and (t.has_negation or t.has_attack_bound)
             and (
                 bool(t.witness_idents & target_names)
                 or (
                     bool(t.all_idents & target_names)
                     and not (t.sig_idents & target_names)
+                    and _has_substantive_body_fallback_conclusion(t)
                     and not _witness_targets_only_unrelated_game(
                         t, target_names, index.known_game_names
                     )
@@ -1378,20 +1614,26 @@ def audit_game(
 
     # Load test files mentioning either the game or any linked security predicate.
     index.load_matching_test_files({game.short_name} | {p.rsplit(".", 1)[-1] for p in linked_preds})
-    subsystem_prefixes = _subsystem_import_prefixes(local_scope)
 
     # 1. Direct attack / inline example referencing the game in its witnessing conjunct(s)
-    #    (or in proof body for an `example` whose witnessing conjunct does not solely target
-    #    an unrelated game and whose signature does not relegate this game to a non-witnessing part).
-    for ident in (game.full_name, game.short_name):
+    #    (or in proof body for an `example` whose witnessing conjunct states a substantive domain
+    #    predicate or attack bound, does not solely target an unrelated game, and whose signature
+    #    does not relegate this game to a non-witnessing part).
+    seen_direct: set[tuple[str, int]] = set()
+    for ident in game_suffixes:
         for w in index.witnesses_by_ident.get(ident, ()):
-            if not _witness_allowed_for_game(index, w, game, local_scope, subsystem_prefixes, extra):
+            w_key = (w.file, w.line)
+            if w_key in seen_direct:
+                continue
+            seen_direct.add(w_key)
+            if not _witness_allowed_for_game(index, w, game, local_scope, extra):
                 continue
             in_witness = bool(w.witness_idents & game_names)
             example_body_fallback = (
                 w.keyword == "example"
                 and bool(w.all_idents & game_names)
                 and not (w.sig_idents & game_names)
+                and _has_substantive_body_fallback_conclusion(w)
                 and not _witness_targets_only_unrelated_game(
                     w, target_names, index.known_game_names
                 )
@@ -1402,9 +1644,14 @@ def audit_game(
             return GameAudit(game=game, status="witnessed", witness_kind=kind, witness_ref=w.label)
 
     # 2. Refutation / positive advantage witness on a linked security predicate or advantage def.
+    seen_pred: set[tuple[str, int]] = set()
     for pred in sorted(linked_preds):
         for w in index.witnesses_by_ident.get(pred, ()):
-            if not _witness_allowed_for_game(index, w, game, local_scope, subsystem_prefixes, extra):
+            w_key = (w.file, w.line)
+            if w_key in seen_pred:
+                continue
+            seen_pred.add(w_key)
+            if not _witness_allowed_for_game(index, w, game, local_scope, extra):
                 continue
             if w.witness_idents & linked_preds:
                 kind = (

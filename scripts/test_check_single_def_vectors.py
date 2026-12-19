@@ -740,6 +740,160 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("unrecognized_standards_schema", err)
 
+        # Whitespace-only exempt reason must NOT suppress unrecognized-schema failure.
+        self.write(
+            "results/standards-fenced-optout.md",
+            "<!-- single-def-vectors: exempt (   ) -->\n"
+            "| Weird Col A | Weird Col B |\n"
+            "|---|---|\n"
+            "| foo | bar |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized_standards_schema", err)
+
+        # Non-empty exempt reason passes cleanly.
+        self.write(
+            "results/standards-fenced-optout.md",
+            "<!-- single-def-vectors: exempt (prose summary only) -->\n"
+            "| Weird Col A | Weird Col B |\n"
+            "|---|---|\n"
+            "| foo | bar |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
+
+    def test_ratchet_catches_implicit_schema_a_spec_and_security_mutations(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoSec.lean",
+            "module\n"
+            "public import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "public section\n"
+            "namespace Cslib.Crypto.DemoSec\n"
+            "theorem demo_sec_thm (xs : List Nat) : Cslib.Crypto.DemoHash.hash xs = xs.length := rfl\n"
+            "end Cslib.Crypto.DemoSec\n",
+        )
+        # Schema A entry WITHOUT explicit `Spec file` column and WITHOUT explicit security file link.
+        self.write(
+            "results/standards-implicit.md",
+            "| Item | Canonical constant | Security theorem | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| Implicit | `Cslib.Crypto.DemoHash.hash` | `Cslib.Crypto.DemoSec.demo_sec_thm` "
+            "| [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "commit implicit schema A entry")
+        clean_base = self.git("rev-parse", "HEAD").strip()
+
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual((code, err), (0, ""))
+
+        spec_path = self.root / "CslibFrontier/Crypto/Primitives/DemoHash.lean"
+        saved_spec = spec_path.read_text(encoding="utf-8")
+        sec_path = self.root / "CslibFrontier/Crypto/Primitives/DemoSec.lean"
+        saved_sec = sec_path.read_text(encoding="utf-8")
+
+        # 1. Deleting the implicitly resolved spec file must trigger ratchet failure.
+        spec_path.unlink()
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_spec_constant", err)
+
+        # 2. Privatizing the implicitly resolved spec constant must trigger ratchet failure.
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoHash.lean",
+            saved_spec.replace("def hash ", "private def hash "),
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_spec_constant", err)
+
+        # 3. Renaming the implicitly resolved spec constant must trigger ratchet failure.
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoHash.lean",
+            saved_spec.replace("def hash ", "def hashV2 "),
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_spec_constant", err)
+        self.write("CslibFrontier/Crypto/Primitives/DemoHash.lean", saved_spec)
+
+        # 4. Deleting an implicitly resolved security-theorem file (not imported by test) must fail.
+        sec_path.unlink()
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_security_theorem", err)
+
+        # 5. Privatizing an implicitly resolved security theorem must fail.
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoSec.lean",
+            saved_sec.replace("theorem demo_sec_thm", "private theorem demo_sec_thm"),
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_security_theorem", err)
+
+    def test_malformed_spec_and_security_files_and_sorry_in_guard(self) -> None:
+        # Unclosed block comment in explicit `spec_file` must report a clean violation (no traceback).
+        self.write(
+            "CslibFrontier/Crypto/Primitives/BrokenSpec.lean",
+            "module\n/- unclosed block comment\ndef brokenHash (x : Nat) : Nat := x\n",
+        )
+        self.write(
+            "results/standards-parse-spec.md",
+            "| Item | Spec file | Canonical constant | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| BadSpec | [BrokenSpec.lean](../CslibFrontier/Crypto/Primitives/BrokenSpec.lean) "
+            "| `brokenHash` | [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("spec_parse_error", err)
+        code, out, err = self.run_main("--report")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("spec_parse_error", out)
+        (self.root / "results/standards-parse-spec.md").unlink()
+
+        # Unclosed block comment in explicit `security_files` must report a clean violation (no traceback).
+        self.write(
+            "CslibFrontier/Crypto/Primitives/BrokenSec.lean",
+            "module\n/- unclosed block comment\ntheorem broken_thm : True := trivial\n",
+        )
+        self.write(
+            "results/standards-parse-sec.md",
+            "| Item | Canonical constant | Security theorem | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| BadSec | `Cslib.Crypto.DemoHash.hash` "
+            "| [BrokenSec.lean](../CslibFrontier/Crypto/Primitives/BrokenSec.lean) `broken_thm` "
+            "| [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("security_parse_error", err)
+        code, out, err = self.run_main("--report")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("security_parse_error", out)
+        (self.root / "results/standards-parse-sec.md").unlink()
+
+        # `#guard` containing `sorry` or `admit` in a Schema B catalog test must fail with `sorry_in_vector_test`.
+        self.write(
+            "CslibFrontierTests/Crypto/SorryGuard.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "open Cslib.Crypto.DemoHash\n"
+            "#guard (by sorry : Bool) || hash [1, 2] == 2\n",
+        )
+        self.write(
+            "results/standards-sorry-guard.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **SorryGuard** | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) (`hash`) "
+            "| [SorryGuard.lean](../CslibFrontierTests/Crypto/SorryGuard.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("sorry_in_vector_test", err)
+
 
 if __name__ == "__main__":
     unittest.main()

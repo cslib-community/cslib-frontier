@@ -108,6 +108,21 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem p_inv_paren_zero : Game.succProbability (toyForgingGame 0) = (0)⁻¹ := rfl",
             "theorem p_inv_typed_zero : Game.succProbability (toyForgingGame 0) = (0 : ℝ≥0)⁻¹ := rfl",
             "theorem p_div_zero_pow : (1 : ℝ≥0) / (0 : ℝ≥0) ^ 2 ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_div_sub_zero : (1 : ℝ≥0) / (1 - 1) ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_inv_sub_zero : (1 - 1 : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_div_mul_zero : (1 : ℝ≥0) / (1 * 0) ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_inv_mul_zero : (1 * 0 : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_div_zero_mul : (1 : ℝ≥0) / (0 * q) ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_inv_zero_mul : (0 * 1 : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_exists_div_var : ∃ n : ℕ, (1 : ℝ≥0) / n ≤ Game.succProbability (toyForgingGame 0) := ⟨0, by simp⟩",
+            "theorem p_exists_inv_var : ∃ n : ℕ, (n : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame 0) := ⟨0, by simp⟩",
+            "theorem p_exists_div_typed_var : ∃ n : ℕ, (1 : ℝ≥0) / (n : ℝ≥0) ≤ Game.succProbability (toyForgingGame 0) := ⟨0, by simp⟩",
+            "theorem p_exists_inv_mul_var : ∃ n : ℕ, (2 * n : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame 0) := ⟨0, by simp⟩",
+            "theorem p_exists_let_div_var : ∃ n : ℕ, let d := n; (1 : ℝ≥0) / d ≤ Game.succProbability (toyForgingGame 0) := ⟨0, by simp⟩",
+            "private example : ¬ (1 = 2) := by let _ := toyForgingGame 0; decide",
+            "private example : ¬ (true = false) := by let _ := toyForgingGame 0; decide",
+            "private example (n : ℕ) : ¬ (n = n + 1) := by let _ := toyForgingGame 0; omega",
+            "private example : let x := 1; ¬ (x = 2) := by let _ := toyForgingGame 0; decide",
             "theorem p_sorry : Game.succProbability (toyForgingGame 0) = 1 := by sorry",
         ]
         # Verify EVERY probe individually AND all together fail to witness `toyForgingGame`.
@@ -134,6 +149,10 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem attack_lt_zero : 0 < Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
             "theorem attack_ne_zero : Game.succProbability (toyForgingGame 0) ≠ 0 := rfl",
             "theorem attack_lower : 1 / 2 ≤ Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
+            "theorem attack_univ_inv_order (d : Nat) : (F.order d : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame d) := rfl",
+            "theorem attack_univ_inv_q : ∀ q > 0, (q : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame q) := fun _ _ => rfl",
+            "theorem attack_univ_q_exists_adv (q : Nat) : ∃ a, (q : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame a) := rfl",
+            "theorem attack_univ_div_q (q : Nat) : (1 : ℝ≥0) / q ≤ Game.succProbability (toyForgingGame q) := rfl",
             "theorem attack_pure : toyForgingGame 0 = PMF.pure true := rfl",
             "theorem attack_ascii_neg : Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) -> False := rfl",
             "theorem attack_neg_forall_le_zero : ¬ ∀ A, IsPPT A → Game.advantage (toyForgingGame A) (PMF.pure false) ≤ 0 := rfl",
@@ -205,6 +224,7 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem real_attack : Game.succProbability (Cslib.Crypto.Demo.annotatedGame) = 1 := rfl\n"
             "theorem vacuous_true : True := trivial\n"
             "theorem other_attack : Game.succProbability (otherGame 0) = 1 := rfl\n"
+            "theorem sneaky_tautology : ¬ (1 = 2) := by let _ := Cslib.Crypto.Demo.sneakyRefGame; decide\n"
             "theorem sorry_attack : Game.succProbability (Cslib.Crypto.Demo.badRefGame) = 1 := by sorry\n",
         )
         # Valid non-vacuous theorem reference + documented exemption pass.
@@ -232,6 +252,8 @@ class NegativeWitnessesTests(unittest.TestCase):
             + "def vacuousRefGame : Game := PMF.pure false\n"
             + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean other_attack\n"
             + "def unrelatedRefGame : Game := PMF.pure false\n"
+            + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean sneaky_tautology\n"
+            + "def sneakyRefGame : Game := PMF.pure false\n"
             + "-- negative-witness: CslibFrontierTests/Crypto/RefTest.lean sorry_attack\n"
             + "def badRefGame : Game := PMF.pure false\n"
             + "-- negative-witness: exempt ()\n"
@@ -246,6 +268,7 @@ class NegativeWitnessesTests(unittest.TestCase):
             "selfRefGame",
             "vacuousRefGame",
             "unrelatedRefGame",
+            "sneakyRefGame",
             "badRefGame",
             "emptyExemptGame",
             "stringDecoyGame",
@@ -347,6 +370,148 @@ class NegativeWitnessesTests(unittest.TestCase):
         code, out, err = self.run_main("--base", self.base_sha)
         self.assertEqual((code, err), (0, ""))
         self.assertIn("2 new game(s), all witnessed", out)
+
+    def test_transitive_import_reachability_blocks_cross_module_and_category_collisions(self) -> None:
+        # Commit pre-existing unrelated `realGame` witnesses in a top-level category sibling AND
+        # in a Garbling test importing only `Garbling.Switch.Asymptotic`.
+        self.write(
+            "CslibFrontier/Crypto/Computational/KeyExchange.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.KeyExchange\n"
+            "def realGame : Game := PMF.pure true\n"
+            "theorem realGame_xorEavesdropper : Game.succProbability realGame = 1 := rfl\n"
+            "end Cslib.Crypto.KeyExchange\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Primitives/Garbling/Switch/Asymptotic.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.Garbling.Switch\n"
+            "def realGame : Game := PMF.pure true\n"
+            "end Cslib.Crypto.Garbling.Switch\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/GarblingSwitch.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic\n"
+            "open Cslib.Crypto.Garbling.Switch\n"
+            "theorem realGame_mux_one : Game.succProbability realGame = 1 := rfl\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "existing unrelated realGame witnesses")
+        clean_base = self.git("rev-parse", "HEAD").strip()
+
+        # Brand-new unwinnable `realGame` under `CslibFrontier/Crypto/Computational/` must FAIL!
+        self.write(
+            "CslibFrontier/Crypto/Computational/BrandNewScheme.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.BrandNewScheme\n"
+            "def realGame : Game := PMF.pure false\n"
+            "end Cslib.Crypto.BrandNewScheme\n",
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("Cslib.Crypto.BrandNewScheme.realGame", err)
+
+        # Brand-new unwinnable `realGame` under `CslibFrontier/Crypto/Primitives/Garbling/` must FAIL!
+        self.write(
+            "CslibFrontier/Crypto/Primitives/Garbling/BrandNew/Privacy.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.Garbling.BrandNew\n"
+            "def realGame : Game := PMF.pure false\n"
+            "end Cslib.Crypto.Garbling.BrandNew\n",
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("Cslib.Crypto.BrandNewScheme.realGame", err)
+        self.assertIn("Cslib.Crypto.Garbling.BrandNew.realGame", err)
+
+        # Transitive import reachability (`Test -> Reexport -> BrandNew`) legitimately witnesses it.
+        self.write(
+            "CslibFrontier/Crypto/Primitives/Garbling/BrandNew/Reexport.lean",
+            "module\npublic import CslibFrontier.Crypto.Primitives.Garbling.BrandNew.Privacy\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/BrandNewGarbling.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.Garbling.BrandNew.Reexport\n"
+            "theorem brandNew_attack : Game.succProbability Cslib.Crypto.Garbling.BrandNew.realGame = 1 := rfl\n",
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("Cslib.Crypto.BrandNewScheme.realGame", err)
+        self.assertNotIn("Cslib.Crypto.Garbling.BrandNew.realGame", err)
+
+    def test_namespace_safe_matching_framework_advantage_and_receiver_dot_notation(self) -> None:
+        # 1. Single-file `def advantage` / `Game.advantage` collision must NOT witness `unwinnableGame`.
+        self.write(
+            "CslibFrontier/Crypto/SingleAdv/Security.lean",
+            HEADER
+            + "def unwinnableGame : Game := PMF.pure false\n"
+            + "def advantage : ℝ≥0 := Game.advantage unwinnableGame (PMF.pure false)\n"
+            + "def otherGame : Game := PMF.pure true\n"
+            + "theorem other_attack : Game.advantage otherGame (PMF.pure false) = 1 := rfl\n"
+            + "end Cslib.Crypto.Demo\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("Cslib.Crypto.Demo.unwinnableGame", err)
+        self.assertNotIn("Cslib.Crypto.Demo.otherGame", err)
+        (self.root / "CslibFrontier/Crypto/SingleAdv/Security.lean").unlink()
+
+        # 2. Explicit namespace qualifier `LWE.realGame` must NOT match `ModuleLWE.realGame` even
+        #    when a test imports both modules, while matching `LWE.realGame` itself.
+        self.write(
+            "CslibFrontier/Crypto/Lat/LWE.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.LWE\n"
+            "def realGame (n : Nat) : Game := PMF.pure true\n"
+            "end Cslib.Crypto.LWE\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Lat/ModuleLWE.lean",
+            "module\npublic section\nnamespace Cslib.Crypto.ModuleLWE\n"
+            "def realGame (n : Nat) : Game := PMF.pure false\n"
+            "end Cslib.Crypto.ModuleLWE\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/LatCombined.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Lat.LWE\n"
+            "import CslibFrontier.Crypto.Lat.ModuleLWE\n"
+            "open Cslib.Crypto\n"
+            "theorem lwe_only_attack : Game.succProbability (LWE.realGame 0) = 1 := rfl\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("Cslib.Crypto.ModuleLWE.realGame", err)
+        self.assertNotIn("Cslib.Crypto.LWE.realGame", err)
+
+        # 3. Genuine receiver dot-notation (`xorScheme.hidingGame`, `F.batchSchnorrSmallGame`,
+        #    `S.indCpaGame`, `E.cpaGame`) continues to witness cleanly.
+        self.write(
+            "CslibFrontier/Crypto/ReceiverDemo/Scheme.lean",
+            "module\npublic section\n"
+            "namespace Cslib.Crypto.CommitmentScheme\n"
+            "def hidingGame (x : Nat) : Game := PMF.pure true\n"
+            "end Cslib.Crypto.CommitmentScheme\n"
+            "namespace Cslib.Crypto.DecodablePrimeOrderGroupFamily\n"
+            "def batchSchnorrSmallGame (x : Nat) : Game := PMF.pure true\n"
+            "end Cslib.Crypto.DecodablePrimeOrderGroupFamily\n"
+            "namespace Cslib.Crypto.SymmetricCipher\n"
+            "def cpaGame (x : Nat) : Game := PMF.pure true\n"
+            "def indCpaGame (x : Nat) : Game := PMF.pure true\n"
+            "end Cslib.Crypto.SymmetricCipher\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/ReceiverDemo.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.ReceiverDemo.Scheme\n"
+            "theorem wit_xor : Game.succProbability (xorScheme.hidingGame 0) = 1 := rfl\n"
+            "theorem wit_batch (F : Family) : Game.succProbability (F.batchSchnorrSmallGame 0) = 1 := rfl\n"
+            "theorem wit_cpa (E : Cipher) : Game.succProbability (E.cpaGame 0) = 1 := rfl\n"
+            "theorem wit_indcpa (S : Scheme) : Game.succProbability (S.indCpaGame 0) = 1 := rfl\n",
+        )
+        (self.root / "CslibFrontier/Crypto/Lat/LWE.lean").unlink()
+        (self.root / "CslibFrontier/Crypto/Lat/ModuleLWE.lean").unlink()
+        (self.root / "CslibFrontierTests/Crypto/LatCombined.lean").unlink()
+        code, out, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("4 new game(s), all witnessed", out)
 
 
 if __name__ == "__main__":

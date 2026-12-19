@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -63,6 +63,7 @@ from proof_lengths import (  # noqa: E402
     COMMENT_SPECIAL,
     NORMAL_SPECIAL,
     STRING_SPECIAL,
+    masks,
 )
 
 IMPORT_LINE_RE = re.compile(
@@ -81,6 +82,88 @@ def qualify_name(namespace: tuple[str, ...], raw_name: str) -> str:
 def path_to_module(rel_path: str) -> str:
     """Convert a repository-relative `.lean` path to its dotted Lean module name."""
     return rel_path.removesuffix(".lean").replace("/", ".")
+
+
+def module_to_path(module_name: str) -> str:
+    """Convert a dotted Lean module name to its repository-relative `.lean` path."""
+    return module_name.replace(".", "/") + ".lean"
+
+
+class ImportGraph:
+    """Cached direct and transitive Lean module import reachability under a repository root."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+        self._direct: dict[str, set[str]] = {}
+        self._reachable: dict[str, set[str]] = {}
+
+    def record_imports(self, rel_path: str, imports: set[str] | frozenset[str]) -> None:
+        """Seed cached direct imports for `rel_path` from an already-parsed module."""
+        self._direct[rel_path] = set(imports)
+
+    def direct_imports(self, rel_path: str) -> set[str]:
+        """Return direct `import` targets for `rel_path` (cached, safe on syntax/IO errors)."""
+        if rel_path in self._direct:
+            return self._direct[rel_path]
+        path = (self.root / rel_path).resolve()
+        try:
+            path.relative_to(self.root)
+        except ValueError:
+            self._direct[rel_path] = set()
+            return self._direct[rel_path]
+        if not path.is_file() or path.is_symlink():
+            self._direct[rel_path] = set()
+            return self._direct[rel_path]
+        try:
+            _, syntax = masks(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self._direct[rel_path] = set()
+            return self._direct[rel_path]
+        imports = set(IMPORT_LINE_RE.findall(syntax))
+        self._direct[rel_path] = imports
+        return imports
+
+    def reachable_modules(self, start_file: str) -> set[str]:
+        """Return all Lean modules directly or transitively imported by `start_file` (cached)."""
+        if start_file in self._reachable:
+            return self._reachable[start_file]
+        queue: deque[str] = deque(self.direct_imports(start_file))
+        visited: set[str] = set()
+        while queue:
+            mod = queue.popleft()
+            if mod in visited:
+                continue
+            visited.add(mod)
+            if not mod.startswith(("CslibFrontier", "CslibFrontierTests")):
+                continue
+            mod_rel = module_to_path(mod)
+            cached_sub = self._reachable.get(mod_rel)
+            if cached_sub is not None:
+                visited.update(cached_sub)
+                continue
+            for nxt in self.direct_imports(mod_rel):
+                if nxt not in visited:
+                    queue.append(nxt)
+        self._reachable[start_file] = visited
+        return visited
+
+    def imports_reach_module(self, start_file: str, target_file: str) -> bool:
+        """Whether `start_file` directly or transitively imports `target_file`'s Lean module."""
+        if start_file == target_file:
+            return True
+        target_mod = path_to_module(target_file)
+        reachable = self.reachable_modules(start_file)
+        if target_mod in reachable:
+            return True
+        if (
+            "CslibFrontier" in reachable
+            and target_mod.startswith("CslibFrontier.")
+            and not (self.root / "CslibFrontier.lean").is_file()
+        ):
+            # When no root `CslibFrontier.lean` aggregator exists (e.g. synthetic fixtures),
+            # treat `import CslibFrontier` as reaching all library modules.
+            return True
+        return False
 
 CRYPTO_DIR = "CslibFrontier/Crypto"
 
