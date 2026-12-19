@@ -243,7 +243,7 @@ theorem batchLogUp_sound_zmod {q M : ℕ} [Fact (Nat.Prime q)] {f : Fin M → Li
 /-- Pole-avoiding single-challenge `Game` for multi-column batched LogUp over `ZMod q`: samples
 uniform `β : ZMod q` and accepts iff `β` avoids all witness and table poles and equates
 `batchLogUpWitnessEval f β` with `logUpTableEval t m β`. -/
-@[expose] noncomputable def batchLogUpGame (q : ℕ) [Fact (Nat.Prime q)] {M : ℕ}
+noncomputable def batchLogUpGame (q : ℕ) [Fact (Nat.Prime q)] {M : ℕ}
     (f : Fin M → List (ZMod q)) (t : List (ZMod q)) (m : Fin t.length → ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod q)).map fun β =>
     decide ((∀ i : Fin M, ∀ x ∈ f i, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
@@ -252,7 +252,7 @@ uniform `β : ZMod q` and accepts iff `β` avoids all witness and table poles an
 /-- Direct evaluation-equality single-challenge `Game` for multi-column batched LogUp over `ZMod q`:
 samples uniform `β : ZMod q` and checks `batchLogUpWitnessEval f β = logUpTableEval t m β` without
 pole checks (relying on Lean's `0⁻¹ = 0` totalization at poles `β = -x`). -/
-@[expose] noncomputable def batchLogUpEvalGame (q : ℕ) [Fact (Nat.Prime q)] {M : ℕ}
+noncomputable def batchLogUpEvalGame (q : ℕ) [Fact (Nat.Prime q)] {M : ℕ}
     (f : Fin M → List (ZMod q)) (t : List (ZMod q)) (m : Fin t.length → ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod q)).map fun β =>
     decide (batchLogUpWitnessEval f β = logUpTableEval t m β)
@@ -269,6 +269,20 @@ private theorem pole_set_measure_le {q : ℕ} [Fact (Nat.Prime q)] (S : Finset (
   simp only [Finset.mem_coe, Finset.filter_mem_eq_inter, Finset.univ_inter]
   exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr Finset.card_image_le) zero_le
 
+private theorem uniform_decide_pole_fail_advantage_le {q : ℕ} [Fact (Nat.Prime q)]
+    (P : ZMod q → Prop) [DecidablePred P] (S : Finset (ZMod q))
+    (hP : ∀ β : ZMod q, (∀ a ∈ S, β + a ≠ 0) → P β) :
+    Game.advantage ((PMF.uniformOfFintype (ZMod q)).map fun β => decide (P β)) (PMF.pure true) ≤
+      (S.card : ℝ≥0) / (q : ℝ≥0) := by
+  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
+  rw [Game.advantage_pure_true, Game.failProbability_le_iff_apply_false_le,
+    PMF.map_decide_apply_false, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast]
+  refine (MeasureTheory.measure_mono (t := {β : ZMod q | ∃ a ∈ S, β + a = 0})
+    fun β hbad => ?_).trans (pole_set_measure_le S)
+  by_contra hno
+  simp only [Set.mem_ofPred_eq, not_exists, not_and] at hno
+  exact hbad (hP β hno)
+
 /-- **Pole-avoiding completeness of `batchLogUpGame`** in canonical `Game.advantage`: a valid
 multi-column lookup fails only when uniform `β` hits `-y` for some `y ∈ t`, with advantage at most
 `t.toFinset.card / q` against `PMF.pure true`. -/
@@ -278,15 +292,9 @@ theorem batchLogUpGame_complete_advantage_le {q M : ℕ} [Fact (Nat.Prime q)]
     (hm : ∀ j : Fin t.length, m j = ∑ i : Fin M, (f i).count t[j]) :
     Game.advantage (batchLogUpGame q f t m) (PMF.pure true) ≤
       (t.toFinset.card : ℝ≥0) / (q : ℝ≥0) := by
-  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
-  rw [Game.advantage_pure_true, Game.failProbability_le_iff_apply_false_le, batchLogUpGame,
-    PMF.map_decide_apply_false, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast]
-  refine (MeasureTheory.measure_mono (t := {β : ZMod q | ∃ y ∈ t.toFinset, β + y = 0})
-    fun β hbad => ?_).trans (pole_set_measure_le t.toFinset)
-  by_contra hno
-  simp only [Set.mem_ofPred_eq, not_exists, not_and] at hno
+  refine uniform_decide_pole_fail_advantage_le _ t.toFinset fun β hno => ?_
   have hy : ∀ y ∈ t, β + y ≠ 0 := fun y hy => hno y (List.mem_toFinset.mpr hy)
-  exact hbad ⟨fun i x hx => hy x (hmem i x hx), hy, batchLogUp_complete_eval ht hmem hm β⟩
+  exact ⟨fun i x hx => hy x (hmem i x hx), hy, batchLogUp_complete_eval ht hmem hm β⟩
 
 /-- **Zero-error completeness of `batchLogUpEvalGame`** in canonical `Game.advantage` (relying on
 Lean's `0⁻¹ = 0` totalization at poles `β = -x`; see `batchLogUpGame_complete_advantage_le` for the
@@ -301,6 +309,24 @@ theorem batchLogUpEvalGame_complete_advantage_eq_zero {q M : ℕ} [Fact (Nat.Pri
     funext β
     exact decide_eq_true (batchLogUp_complete_eval ht hmem hm β)
   rw [batchLogUpEvalGame, hpred, PMF.map_const, Game.advantage_self]
+
+private theorem batchLogUp_flat_sound_measure_le {q M : ℕ} [Fact (Nat.Prime q)]
+    {f : Fin M → List (ZMod q)} {t : List (ZMod q)} {m : Fin t.length → ℕ}
+    (ht : t.Nodup) (hf : (∑ i : Fin M, (f i).length) < q) (hm : ∀ j : Fin t.length, m j < q)
+    (hinvalid : (∃ i : Fin M, ∃ x ∈ f i, x ∉ t) ∨
+      (∃ j : Fin t.length, m j ≠ ∑ i : Fin M, (f i).count t[j])) :
+    (PMF.uniformOfFintype (ZMod q)).toOuterMeasure
+        {β : ZMod q | (∀ x ∈ batchLogUpFlat f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
+          logUpWitnessEval (batchLogUpFlat f) β = logUpTableEval t m β} ≤
+      (((Finset.univ.biUnion (fun i : Fin M => (f i).toFinset) ∪ t.toFinset).card - 1 : ℕ) :
+          ℝ≥0∞) / q := by
+  have hinv_flat : (∃ x ∈ batchLogUpFlat f, x ∉ t) ∨
+      (∃ j : Fin t.length, m j ≠ (batchLogUpFlat f).count t[j]) := by
+    rcases hinvalid with ⟨i, x, hxf, hxt⟩ | ⟨j, hj⟩
+    · exact Or.inl ⟨x, (mem_batchLogUpFlat f x).mpr ⟨i, hxf⟩, hxt⟩
+    · exact Or.inr ⟨j, by simpa [count_batchLogUpFlat] using hj⟩
+  simpa only [toFinset_batchLogUpFlat] using
+    toOuterMeasure_logUp_eval_eq_le ht (by simpa [length_batchLogUpFlat] using hf) hm hinv_flat
 
 /-- **Multi-column Batched LogUp soundness (`batchLogUpGame`)** in canonical `Game.advantage`
 (`ℝ≥0`, motivated by [Habock2022]): under `t.Nodup`, `(∑ i, (f i).length) < q`, and
@@ -317,15 +343,8 @@ theorem batchLogUpGame_sound_advantage_le {q M : ℕ} [Fact (Nat.Prime q)]
   have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
   rw [Game.advantage_pure_false, batchLogUpGame, Game.succProbability_map_le_iff_toOuterMeasure_le,
     ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast]
-  have hinv_flat : (∃ x ∈ batchLogUpFlat f, x ∉ t) ∨
-      (∃ j : Fin t.length, m j ≠ (batchLogUpFlat f).count t[j]) := by
-    rcases hinvalid with ⟨i, x, hxf, hxt⟩ | ⟨j, hj⟩
-    · exact Or.inl ⟨x, (mem_batchLogUpFlat f x).mpr ⟨i, hxf⟩, hxt⟩
-    · exact Or.inr ⟨j, by simpa [count_batchLogUpFlat] using hj⟩
-  have hbound := toOuterMeasure_logUp_eval_eq_le ht (by simpa [length_batchLogUpFlat] using hf)
-    hm hinv_flat
-  rw [toFinset_batchLogUpFlat] at hbound
-  refine (MeasureTheory.measure_mono fun β hβ => ?_).trans hbound
+  refine (MeasureTheory.measure_mono fun β hβ => ?_).trans
+    (batchLogUp_flat_sound_measure_le ht hf hm hinvalid)
   simp only [Set.mem_ofPred_eq, decide_eq_true_eq] at hβ ⊢
   refine ⟨fun x hx => ?_, hβ.2.1, ?_⟩
   · obtain ⟨i, hi⟩ := (mem_batchLogUpFlat f x).mp hx
@@ -356,11 +375,6 @@ theorem batchLogUpEvalGame_sound_advantage_le {q M : ℕ} [Fact (Nat.Prime q)]
   rw [Game.advantage_pure_false, batchLogUpEvalGame,
     Game.succProbability_map_le_iff_toOuterMeasure_le, ENNReal.coe_div hq0, ENNReal.coe_natCast,
     ENNReal.coe_natCast]
-  have hinv_flat : (∃ x ∈ batchLogUpFlat f, x ∉ t) ∨
-      (∃ j : Fin t.length, m j ≠ (batchLogUpFlat f).count t[j]) := by
-    rcases hinvalid with ⟨i, x, hxf, hxt⟩ | ⟨j, hj⟩
-    · exact Or.inl ⟨x, (mem_batchLogUpFlat f x).mpr ⟨i, hxf⟩, hxt⟩
-    · exact Or.inr ⟨j, by simpa [count_batchLogUpFlat] using hj⟩
   have hsub : {β : ZMod q | decide (batchLogUpWitnessEval f β = logUpTableEval t m β) = true} ⊆
       {β : ZMod q | ∃ a ∈ S, β + a = 0} ∪
       {β : ZMod q | (∀ x ∈ batchLogUpFlat f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
@@ -374,16 +388,13 @@ theorem batchLogUpEvalGame_sound_advantage_le {q M : ℕ} [Fact (Nat.Prime q)]
       · exact Finset.mem_union_left _ ((toFinset_batchLogUpFlat f) ▸ List.mem_toFinset.mpr hx)
       · exact Finset.mem_union_right _ (List.mem_toFinset.mpr hy)
       · simpa [logUpWitnessEval_batchLogUpFlat] using hβ
-  have hlog := toOuterMeasure_logUp_eval_eq_le ht (by simpa [length_batchLogUpFlat] using hf)
-    hm hinv_flat
-  rw [toFinset_batchLogUpFlat] at hlog
   calc _ ≤ (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {β : ZMod q | ∃ a ∈ S, β + a = 0} +
         (PMF.uniformOfFintype (ZMod q)).toOuterMeasure
           {β : ZMod q | (∀ x ∈ batchLogUpFlat f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
             logUpWitnessEval (batchLogUpFlat f) β = logUpTableEval t m β} :=
       (MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_union_le _ _)
     _ ≤ (S.card : ℝ≥0∞) / q + ((S.card - 1 : ℕ) : ℝ≥0∞) / q :=
-      add_le_add (pole_set_measure_le S) hlog
+      add_le_add (pole_set_measure_le S) (batchLogUp_flat_sound_measure_le ht hf hm hinvalid)
     _ = ((2 * S.card - 1 : ℕ) : ℝ≥0∞) / q := by
       rw [← ENNReal.add_div, ← Nat.cast_add]
       congr 2
@@ -464,7 +475,7 @@ theorem subtableLogUp_sound_ratFunc_zmod {q c N L : ℕ} [Fact (Nat.Prime q)]
 by [SettyThalerWahby2023]): samples a single uniform challenge `β : ZMod q` shared across all `c`
 subtables and checks the combining relation in the clear together with pole avoidance and all `c`
 subtable LogUp evaluations. -/
-@[expose] noncomputable def subtableLogUpGame {q c N L : ℕ} [Fact (Nat.Prime q)]
+noncomputable def subtableLogUpGame {q c N L : ℕ} [Fact (Nat.Prime q)]
     (spec : SubtableDecompSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
     (mults : ∀ k : Fin c, Fin (spec.subtables k).length → ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod q)).map fun β =>
@@ -489,17 +500,11 @@ theorem subtableLogUpGame_complete_advantage_le {q c N L : ℕ} [Fact (Nat.Prime
         (PMF.pure true) ≤
       ((Finset.univ.biUnion fun k : Fin c => (spec.subtables k).toFinset).card : ℝ≥0) /
         (q : ℝ≥0) := by
-  let S : Finset (ZMod q) := Finset.univ.biUnion fun k : Fin c => (spec.subtables k).toFinset
-  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
-  rw [Game.advantage_pure_true, Game.failProbability_le_iff_apply_false_le, subtableLogUpGame,
-    PMF.map_decide_apply_false, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast]
-  refine (MeasureTheory.measure_mono (t := {β : ZMod q | ∃ a ∈ S, β + a = 0})
-    fun β hbad => ?_).trans (pole_set_measure_le S)
-  by_contra hno
-  simp only [Set.mem_ofPred_eq, not_exists, not_and] at hno
+  refine uniform_decide_pole_fail_advantage_le _
+    (Finset.univ.biUnion fun k : Fin c => (spec.subtables k).toFinset) fun β hno => ?_
   have hy : ∀ k : Fin c, ∀ y ∈ spec.subtables k, β + y ≠ 0 := fun k y hy =>
     hno y (Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ _, List.mem_toFinset.mpr hy⟩)
-  refine hbad ⟨hcomb, fun k => ⟨fun r => hy k _ (hmem k r), hy k, ?_⟩⟩
+  refine ⟨hcomb, fun k => ⟨fun r => hy k _ (hmem k r), hy k, ?_⟩⟩
   refine logUp_complete_eval (spec.subtables_nodup k) (fun x hx => ?_) (fun _ => rfl) β
   obtain ⟨r, rfl⟩ := List.mem_ofFn.mp hx
   exact hmem k r
@@ -701,20 +706,22 @@ private theorem logUpTable_shift_dup_eq {F : Type*} [Field F] {t : List F}
     fun β => sum_shift_dup_eq hne hdup hpos (fun x => (β + x)⁻¹)⟩
 
 /-- **Forged-multiplicity witness 2a (general non-`Nodup` table shift)**: whenever `t` contains a
-duplicate entry `t[j₁] = t[j₂]` (`j₁ ≠ j₂`) and `(f, t, m)` agrees in `RatFunc` and pointwise at
-all `β` with `0 < m j₁`, shifting `1` unit from `j₁` to `j₂` yields a distinct multiplicity vector
-`m' ≠ m` that still satisfies exact `RatFunc` equality and achieves exact `Game.advantage = 1` in
-`batchLogUpEvalGame` (which omits pole checks via Lean's `0⁻¹ = 0` totalization at `β = -x`). -/
+duplicate entry `t[j₁] = t[j₂]` (`j₁ ≠ j₂`) and `(f, t, m)` agrees in `RatFunc` with `0 < m j₁`,
+shifting `1` unit from `j₁` to `j₂` yields a distinct multiplicity vector `m' ≠ m` that still
+satisfies exact `RatFunc` equality and achieves exact `Game.advantage = 1` in `batchLogUpEvalGame`
+(which omits pole checks via Lean's `0⁻¹ = 0` totalization at `β = -x`). -/
 theorem batchLogUp_forgedMult_dupTable_advantage_eq_one {q M : ℕ} [Fact (Nat.Prime q)]
     {f : Fin M → List (ZMod q)} {t : List (ZMod q)} {m : Fin t.length → ℕ}
     {j₁ j₂ : Fin t.length} (hne : j₁ ≠ j₂) (hdup : t[j₁] = t[j₂]) (hpos : 0 < m j₁)
-    (hrat : batchLogUpWitnessRat f = logUpTableRat t m)
-    (heval : ∀ β : ZMod q, batchLogUpWitnessEval f β = logUpTableEval t m β) :
+    (hrat : batchLogUpWitnessRat f = logUpTableRat t m) :
     let m' : Fin t.length → ℕ :=
       fun j => if j = j₁ then m j₁ - 1 else if j = j₂ then m j₂ + 1 else m j
     m' ≠ m ∧ batchLogUpWitnessRat f = logUpTableRat t m' ∧
       Game.advantage (batchLogUpEvalGame q f t m') (PMF.pure false) = 1 := by
   intro m'
+  have heval : ∀ β : ZMod q, batchLogUpWitnessEval f β = logUpTableEval t m β := fun β => by
+    rw [← logUpWitnessEval_batchLogUpFlat]
+    exact logUp_eval_eq_of_ratFunc_eq (by rwa [logUpWitnessRat_batchLogUpFlat]) β
   obtain ⟨hshift_rat, hshift_eval⟩ := logUpTable_shift_dup_eq hne hdup hpos
   have hm_ne : m' ≠ m := fun h => by
     have h1 := congrFun h j₁
@@ -749,8 +756,6 @@ theorem batchLogUp_dupTable_forgedMult_guardSafe_advantage_eq_one {q : ℕ} [Fac
   let m0 : Fin t.length → ℕ := fun j => if j.val = 0 then 1 else 0
   have hrat0 : batchLogUpWitnessRat f = logUpTableRat t m0 := by
     simp [batchLogUpWitnessRat, logUpWitnessRat, logUpTableRat, f, t, m0]
-  have heval0 : ∀ β : ZMod q, batchLogUpWitnessEval f β = logUpTableEval t m0 β := fun β => by
-    simp [batchLogUpWitnessEval, logUpWitnessEval, logUpTableEval, f, t, m0]
   let j₁ : Fin t.length := ⟨0, by simp [t]⟩
   let j₂ : Fin t.length := ⟨1, by simp [t]⟩
   have hm'_eq : m' = fun j =>
@@ -758,7 +763,7 @@ theorem batchLogUp_dupTable_forgedMult_guardSafe_advantage_eq_one {q : ℕ} [Fac
     funext j
     fin_cases j <;> rfl
   obtain ⟨_, hrat', hadv'⟩ := batchLogUp_forgedMult_dupTable_advantage_eq_one
-    (j₁ := j₁) (j₂ := j₂) (by simp [j₁, j₂]) rfl (by simp [m0, j₁]) hrat0 heval0
+    (j₁ := j₁) (j₂ := j₂) (by simp [j₁, j₂]) rfl (by simp [m0, j₁]) hrat0
   rw [← hm'_eq] at hrat' hadv'
   refine ⟨by simpa [f] using hq, fun j => by fin_cases j <;> simp [m'] <;> omega, ?_, hrat', hadv'⟩
   simp [f, t, m']

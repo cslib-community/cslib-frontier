@@ -71,8 +71,9 @@ multiplicative subgroup `H = {1, ω, …, ω ^ (n - 1)}` with `m` pairwise-disjo
 * `Cslib.Crypto.Protocols.Plonk.permArgStepNum`, `Cslib.Crypto.Protocols.Plonk.permArgStepDen`,
   `Cslib.Crypto.Protocols.Plonk.PermArgStepRecurrence`,
   `Cslib.Crypto.Protocols.Plonk.PermArgAccCheck`,
+  `Cslib.Crypto.Protocols.Plonk.cyclicGrandProdVec`,
   `Cslib.Crypto.Protocols.Plonk.permArgGrandProd`: step factors, recurrence, boundary-checked
-  verifier predicate, and honest grand-product accumulator.
+  verifier predicate, shared cyclic grand-product vector, and honest grand-product accumulator.
 * `Cslib.Crypto.Protocols.Plonk.permArgGame`, `Cslib.Crypto.Protocols.Plonk.permArgStepOnlyGame`:
   full and boundary-dropped permutation argument `Game`s.
 
@@ -85,7 +86,9 @@ multiplicative subgroup `H = {1, ω, …, ω ^ (n - 1)}` with `m` pairwise-disjo
   evaluated `permArgPolyL` / `permArgPolyR`.
 * `Cslib.Crypto.Protocols.Plonk.toOuterMeasure_permArgPoly_collision_le`: bivariate
   Schwartz–Zippel `(m * n) / |F|` collision bound for invalid copy assignments.
-* `Cslib.Crypto.Protocols.Plonk.permArg_complete`,
+* `Cslib.Crypto.Protocols.Plonk.cyclicGrandProdVec_zero`,
+  `Cslib.Crypto.Protocols.Plonk.cyclicGrandProdVec_step`,
+  `Cslib.Crypto.Protocols.Plonk.permArg_complete`,
   `Cslib.Crypto.Protocols.Plonk.permArg_complete_advantage_le`: accumulator completeness and
   `Game.advantage` completeness bound against `PMF.pure true`.
 * `Cslib.Crypto.Protocols.Plonk.permArg_sound_advantage_le`: adaptive `(m * n) / |F|` soundness
@@ -163,6 +166,14 @@ private theorem totalDegree_permArgPolyL_sub_permArgPolyR_le [CommRing F] {m n :
   total_degree
   all_goals simp [Fintype.card_prod]
 
+private theorem permArgPolyL_eq_permArgPolyR_of_copySat [CommRing F] {m n : ℕ}
+    (tagFn : Fin m × Fin n → F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
+    (hcopy : PermArgCopySat σ w) :
+    permArgPolyL tagFn w = permArgPolyR tagFn σ w := by
+  unfold permArgPolyL permArgPolyR
+  refine (Fintype.prod_equiv σ _ _ fun _ => rfl).symm.trans ?_
+  exact Finset.prod_congr rfl fun p _ => by rw [hcopy p]
+
 /-- **General `m`-column PLONK permutation polynomial identity** (motivated by
 [GabizonWilliamsonCiobotaru2019]): over any integral domain `F` with pairwise-disjoint coset shifts
 `DisjointCosetShifts k ω`, copy-constraint satisfaction `PermArgCopySat σ w` holds if and only if
@@ -173,17 +184,7 @@ theorem permArg_copySat_iff_prod_eq [CommRing F] [IsDomain F] {m n : ℕ}
     PermArgCopySat σ w ↔ permArgPolyL (cosetTag k ω) w = permArgPolyR (cosetTag k ω) σ w := by
   have hinj := (disjointCosetShifts_iff_injective (n := n) k ω).mp hdisj
   constructor
-  · intro hcopy
-    unfold permArgPolyL permArgPolyR
-    have heq :
-        (∏ p : Fin m × Fin n,
-          (MvPolynomial.C (w (σ p)) + MvPolynomial.C (cosetTag k ω (σ p)) * MvPolynomial.X 0 +
-            MvPolynomial.X 1 : MvPolynomial (Fin 2) F)) =
-        ∏ p : Fin m × Fin n,
-          (MvPolynomial.C (w p) + MvPolynomial.C (cosetTag k ω (σ p)) * MvPolynomial.X 0 +
-            MvPolynomial.X 1) :=
-      Finset.prod_congr rfl fun p _ => by rw [hcopy p]
-    exact (Fintype.prod_equiv σ _ _ fun _ => rfl).symm.trans heq
+  · exact permArgPolyL_eq_permArgPolyR_of_copySat (cosetTag k ω) σ w
   · intro hpoly p₀
     let q₀ := σ p₀
     let φ : MvPolynomial (Fin 2) F →+* F[X] :=
@@ -283,63 +284,62 @@ instance [CommRing F] [DecidableEq F] {m n : ℕ} [NeZero n]
     (β γ : F) (Z : Fin n → F) : Decidable (PermArgAccCheck k ω σ w β γ Z) :=
   inferInstanceAs (Decidable (Z 0 = 1 ∧ PermArgStepRecurrence k ω σ w β γ Z))
 
+/-- Shared cyclic grand-product accumulator vector `Z : Fin n → F` for arbitrary per-step
+numerator and denominator vectors `num den : Fin n → F`, with `Z 0 = 1` and
+`Z i = ∏_{t < i} num t * (den t)⁻¹`. -/
+def cyclicGrandProdVec [Field F] {n : ℕ} (num den : Fin n → F) (i : Fin n) : F :=
+  ∏ t ∈ Finset.range i.val, if h : t < n then num ⟨t, h⟩ * (den ⟨t, h⟩)⁻¹ else 1
+
+/-- Initial boundary value `cyclicGrandProdVec num den 0 = 1`. -/
+@[simp, scoped grind =]
+theorem cyclicGrandProdVec_zero [Field F] {n : ℕ} [NeZero n] (num den : Fin n → F) :
+    cyclicGrandProdVec num den 0 = 1 := by
+  simp [cyclicGrandProdVec]
+
+/-- Cyclic step recurrence for `cyclicGrandProdVec`: whenever all denominators are nonzero and
+`∏ i, num i = ∏ i, den i`, `Z (i + 1) * den i = Z i * num i` for every `i : Fin n`. -/
+theorem cyclicGrandProdVec_step [Field F] {n : ℕ} [NeZero n] (num den : Fin n → F)
+    (hden : ∀ i : Fin n, den i ≠ 0) (heq : (∏ i : Fin n, num i) = ∏ i : Fin n, den i)
+    (i : Fin n) :
+    cyclicGrandProdVec num den (i + 1) * den i = cyclicGrandProdVec num den i * num i := by
+  have hn : 0 < n := NeZero.pos n
+  have hstep : ∏ t ∈ Finset.range (i.val + 1),
+      (if h : t < n then num ⟨t, h⟩ * (den ⟨t, h⟩)⁻¹ else 1) =
+      cyclicGrandProdVec num den i * (num i * (den i)⁻¹) := by
+    simp [Finset.prod_range_succ, i.isLt, cyclicGrandProdVec]
+  by_cases hlt : i.val + 1 < n
+  · have hsucc : (i + 1 : Fin n).val = i.val + 1 := by
+      rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_eq_of_lt hlt]
+    rw [cyclicGrandProdVec, hsucc, hstep, mul_assoc, mul_assoc, inv_mul_cancel₀ (hden i), mul_one]
+  · have hEqN : i.val + 1 = n := by omega
+    have hsucc : i + 1 = 0 := Fin.ext (by
+      rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, hEqN, Nat.mod_self, Fin.val_zero])
+    have hfull : (∏ t : Fin n, num t * (den t)⁻¹) =
+        cyclicGrandProdVec num den i * (num i * (den i)⁻¹) := by
+      rw [← hstep, hEqN, ← Fin.prod_univ_eq_prod_range]
+      exact Finset.prod_congr rfl fun t _ => by simp [t.isLt]
+    have hprod_one : (∏ t : Fin n, num t * (den t)⁻¹) = 1 := by
+      rw [Finset.prod_mul_distrib, heq, Finset.prod_inv_distrib]
+      exact mul_inv_cancel₀ (Finset.prod_ne_zero_iff.mpr fun t _ => hden t)
+    rw [hsucc, cyclicGrandProdVec_zero, one_mul,
+      show den i = (cyclicGrandProdVec num den i * (num i * (den i)⁻¹)) * den i by
+        rw [← hfull, hprod_one, one_mul],
+      mul_assoc, mul_assoc, inv_mul_cancel₀ (hden i), mul_one]
+
 /-- Honest `m`-column grand-product accumulator `Z : Fin n → F` with `Z 0 = 1` and
 `Z i = ∏_{t < i} num t / den t`. -/
-@[expose] def permArgGrandProd [Field F] {m n : ℕ}
+def permArgGrandProd [Field F] {m n : ℕ}
     (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
-    (β γ : F) (i : Fin n) : F :=
-  ∏ t ∈ Finset.range i.val,
-    if h : t < n then
-      permArgStepNum k ω w β γ ⟨t, h⟩ * (permArgStepDen k ω σ w β γ ⟨t, h⟩)⁻¹
-    else 1
+    (β γ : F) : Fin n → F :=
+  cyclicGrandProdVec (permArgStepNum k ω w β γ) (permArgStepDen k ω σ w β γ)
 
 /-- Initial boundary value `permArgGrandProd ... 0 = 1`. -/
 @[simp, scoped grind =]
 theorem permArgGrandProd_zero [Field F] {m n : ℕ} [NeZero n]
     (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
     (β γ : F) :
-    permArgGrandProd k ω σ w β γ 0 = 1 := by
-  simp [permArgGrandProd]
-
-private theorem permArgGrandProd_step_of_prod_eq [Field F] {m n : ℕ} [NeZero n]
-    (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
-    (β γ : F) (hden : ∀ i : Fin n, permArgStepDen k ω σ w β γ i ≠ 0)
-    (heq : (∏ i : Fin n, permArgStepNum k ω w β γ i) =
-      ∏ i : Fin n, permArgStepDen k ω σ w β γ i)
-    (i : Fin n) :
-    permArgGrandProd k ω σ w β γ (i + 1) * permArgStepDen k ω σ w β γ i =
-      permArgGrandProd k ω σ w β γ i * permArgStepNum k ω w β γ i := by
-  have hn : 0 < n := NeZero.pos n
-  have hstep : ∏ t ∈ Finset.range (i.val + 1),
-      (if h : t < n then
-        permArgStepNum k ω w β γ ⟨t, h⟩ * (permArgStepDen k ω σ w β γ ⟨t, h⟩)⁻¹ else 1) =
-      permArgGrandProd k ω σ w β γ i *
-        (permArgStepNum k ω w β γ i * (permArgStepDen k ω σ w β γ i)⁻¹) := by
-    simp [Finset.prod_range_succ, i.isLt, permArgGrandProd]
-  by_cases hlt : i.val + 1 < n
-  · have hsucc : (i + 1 : Fin n).val = i.val + 1 := by
-      rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_eq_of_lt hlt]
-    rw [permArgGrandProd, hsucc, hstep, mul_assoc, mul_assoc, inv_mul_cancel₀ (hden i), mul_one]
-  · have hEqN : i.val + 1 = n := by omega
-    have hsucc : i + 1 = 0 := Fin.ext (by
-      rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, hEqN, Nat.mod_self, Fin.val_zero])
-    have hfull : (∏ t : Fin n,
-        permArgStepNum k ω w β γ t * (permArgStepDen k ω σ w β γ t)⁻¹) =
-        permArgGrandProd k ω σ w β γ i *
-          (permArgStepNum k ω w β γ i * (permArgStepDen k ω σ w β γ i)⁻¹) := by
-      rw [← hstep, hEqN, ← Fin.prod_univ_eq_prod_range]
-      exact Finset.prod_congr rfl fun t _ => by simp [t.isLt]
-    have hprod_one :
-        (∏ t : Fin n, permArgStepNum k ω w β γ t * (permArgStepDen k ω σ w β γ t)⁻¹) = 1 := by
-      rw [Finset.prod_mul_distrib, heq, Finset.prod_inv_distrib]
-      exact mul_inv_cancel₀ (Finset.prod_ne_zero_iff.mpr fun t _ => hden t)
-    rw [hsucc, permArgGrandProd_zero, one_mul,
-      show permArgStepDen k ω σ w β γ i =
-          (permArgGrandProd k ω σ w β γ i *
-            (permArgStepNum k ω w β γ i * (permArgStepDen k ω σ w β γ i)⁻¹)) *
-            permArgStepDen k ω σ w β γ i by
-        rw [← hfull, hprod_one, one_mul],
-      mul_assoc, mul_assoc, inv_mul_cancel₀ (hden i), mul_one]
+    permArgGrandProd k ω σ w β γ 0 = 1 :=
+  cyclicGrandProdVec_zero _ _
 
 /-- **Completeness of the `m`-column grand-product accumulator**: if `PermArgCopySat σ w` holds and
 all `m * n` denominator factors are nonzero at `(β, γ)`, then `permArgGrandProd k ω σ w β γ`
@@ -354,21 +354,10 @@ theorem permArg_complete [Field F] {m n : ℕ} [NeZero n]
   have hprod_eq :
       (∏ i : Fin n, permArgStepNum k ω w β γ i) =
         ∏ i : Fin n, permArgStepDen k ω σ w β γ i := by
-    rw [prod_permArgStepNum_eq, prod_permArgStepDen_eq]
-    have hpoly : permArgPolyL (cosetTag k ω) w = permArgPolyR (cosetTag k ω) σ w := by
-      unfold permArgPolyL permArgPolyR
-      have heq :
-          (∏ p : Fin m × Fin n,
-            (MvPolynomial.C (w (σ p)) + MvPolynomial.C (cosetTag k ω (σ p)) * MvPolynomial.X 0 +
-              MvPolynomial.X 1 : MvPolynomial (Fin 2) F)) =
-          ∏ p : Fin m × Fin n,
-            (MvPolynomial.C (w p) + MvPolynomial.C (cosetTag k ω (σ p)) * MvPolynomial.X 0 +
-              MvPolynomial.X 1) :=
-        Finset.prod_congr rfl fun p _ => by rw [hcopy p]
-      exact (Fintype.prod_equiv σ _ _ fun _ => rfl).symm.trans heq
-    rw [hpoly]
+    rw [prod_permArgStepNum_eq, prod_permArgStepDen_eq,
+      permArgPolyL_eq_permArgPolyR_of_copySat (cosetTag k ω) σ w hcopy]
   exact ⟨permArgGrandProd_zero k ω σ w β γ,
-    permArgGrandProd_step_of_prod_eq k ω σ w β γ hden_row hprod_eq⟩
+    cyclicGrandProdVec_step _ _ hden_row hprod_eq⟩
 
 /-- **Unconditional product conservation from `PermArgAccCheck`**: any accumulator `Z : Fin n → F`
 satisfying `PermArgAccCheck k ω σ w β γ Z` forces equality of the evaluated bivariate permutation
@@ -386,7 +375,7 @@ theorem permArg_eval_prod_eq_of_accCheck [CommRing F] {m n : ℕ} [NeZero n]
 /-- Full `m`-column PLONK permutation argument `Game`: samples uniform challenges
 `(β, γ) ← PMF.uniformOfFintype (F × F)`, runs the adaptive prover strategy `ZStrat β γ : Fin n → F`,
 and checks `PermArgAccCheck k ω σ w β γ (ZStrat β γ)`. -/
-@[expose] noncomputable def permArgGame [CommRing F] [Fintype F] [DecidableEq F] {m n : ℕ}
+noncomputable def permArgGame [CommRing F] [Fintype F] [DecidableEq F] {m n : ℕ}
     [NeZero n] (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
     (ZStrat : F → F → (Fin n → F)) : Game :=
   (PMF.uniformOfFintype (F × F)).map fun bg =>
@@ -553,7 +542,7 @@ theorem permArg_forged_collidingShifts_advantage_eq_one [CommRing F] [Nontrivial
 
 /-- Weakened permutation-argument `Game` that checks only the cyclic step recurrence
 `PermArgStepRecurrence` and omits the initial boundary condition `Z 0 = 1`. -/
-@[expose] noncomputable def permArgStepOnlyGame [CommRing F] [Fintype F] [DecidableEq F] {m n : ℕ}
+noncomputable def permArgStepOnlyGame [CommRing F] [Fintype F] [DecidableEq F] {m n : ℕ}
     [NeZero n] (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
     (ZStrat : F → F → (Fin n → F)) : Game :=
   (PMF.uniformOfFintype (F × F)).map fun bg =>

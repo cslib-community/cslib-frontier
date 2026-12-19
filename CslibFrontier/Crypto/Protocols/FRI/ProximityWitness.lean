@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Crypto.Protocols.FRI.DeepALI
 public import CslibFrontier.Crypto.Protocols.FRI.Folding
+public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
+public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
+public import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Crypto.Protocols.FRI.DeepALI
 
 /-!
 # Single-Step FRI Folding Proximity-Gap Games and Forged-Degree Soundness Witnesses
@@ -111,7 +113,7 @@ variable {F : Type*} [Field F] [DecidableEq F]
 /-- Single-step `a`-to-1 FRI folding proximity game under an arbitrary folding challenge
 distribution `chal : PMF F`: accepts iff `foldWord g ω f z` lies within Hamming distance `e / a` of
 `reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k`. -/
-@[expose] noncomputable def friFoldStepGameWith (g ω : F) (a N k e : ℕ)
+noncomputable def friFoldStepGameWith (g ω : F) (a N k e : ℕ)
     (f : Fin (a * N) → F) (chal : PMF F) : Game :=
   chal.map fun z =>
     @decide (∃ c' ∈ reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k,
@@ -119,14 +121,14 @@ distribution `chal : PMF F`: accepts iff `foldWord g ω f z` lies within Hamming
 
 /-- Single-step `a`-to-1 FRI folding proximity-gap soundness game over a uniform challenge
 `z ← PMF.uniformOfFintype F`. -/
-@[expose] noncomputable def friFoldStepGame [Fintype F] (g ω : F) (a N k e : ℕ)
+noncomputable def friFoldStepGame [Fintype F] (g ω : F) (a N k e : ℕ)
     (f : Fin (a * N) → F) : Game :=
   friFoldStepGameWith g ω a N k e f (PMF.uniformOfFintype F)
 
 /-- Single-step `a`-to-1 weighted FRI folding proximity-gap soundness game over a uniform challenge
 `z ← PMF.uniformOfFintype F`: accepts iff `foldWord g ω f z` achieves pushed-forward weight `> B`
 agreement with some codeword in `reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k`. -/
-@[expose] noncomputable def friFoldWeightedStepGame [Fintype F] (g ω : F) (a N k B : ℕ)
+noncomputable def friFoldWeightedStepGame [Fintype F] (g ω : F) (a N k B : ℕ)
     (W : Fin (a * N) → ℕ) (f : Fin (a * N) → F) : Game :=
   (PMF.uniformOfFintype F).map fun z =>
     @decide (∃ c' ∈ reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k,
@@ -232,12 +234,6 @@ section ForgedDegreeWitness
 
 variable {F : Type*} [Field F]
 
-private theorem cosetPoint_pow_injective {g ω : F} {a N : ℕ}
-    (hg : g ≠ 0) (ha_pos : 0 < a) (hω : IsPrimitiveRoot ω (a * N)) :
-    Function.Injective (cosetPoint (g ^ a) (ω ^ a) N) :=
-  cosetPoint_injective (pow_ne_zero a hg)
-    (by simpa only [Nat.mul_div_cancel_left N ha_pos] using hω.pow_of_dvd ha_pos.ne' ⟨N, rfl⟩)
-
 /-- Evaluation distance lower bound: for any injective evaluation domain `α : ι → F`, any
 polynomial `p : F[X]` with `p.natDegree = d`, and any codeword `c ∈ reedSolomon α k` with `k ≤ d`,
 the evaluation word `p ∘ α` has Hamming distance at least `|ι| - d` from `c`. -/
@@ -267,11 +263,12 @@ folding `p`'s evaluations on `cosetPoint g ω (a * N)` NEVER lands in
 `reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k` for ANY challenge `z : F`, because its `0`-th
 residue component carries the leading `X ^ k` term untouched by `z`. -/
 theorem not_foldWord_mem_reedSolomon_of_natDegree_eq_mul {g ω : F} {a N k : ℕ}
-    (hg : g ≠ 0) (ha : (a : F) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (a * N))
+    (hg : g ≠ 0) (ha : (a : F) ≠ 0) (hω : IsPrimitiveRoot ω (a * N))
     (hkN : k < N) {p : F[X]} (hp_ne : p ≠ 0) (hp_deg : p.natDegree = a * k) (z : F) :
     foldWord g ω (fun i => p.eval (cosetPoint g ω (a * N) i)) z ∉
       reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k := by
   classical
+  have hN : 0 < N := Nat.zero_lt_of_lt hkN
   have ha_pos : 0 < a := Nat.pos_of_ne_zero fun h => ha (by simp [h])
   have hcoeff_k : (foldPoly a p z).coeff k = p.coeff (a * k) := by
     simp only [foldPoly, finsetSum_coeff, coeff_C_mul, coeff_polyComp ha_pos]
@@ -390,10 +387,11 @@ theorem foldPoly_forgedFoldPoly {a k : ℕ} (ha : 2 ≤ a) (zStar z : F) :
 
 /-- At the adversarial challenge `zStar`, `forgedFoldWord` folds identically to the zero word. -/
 theorem foldWord_forgedFoldWord_at_bad_eq_zero {g ω : F} {a N k : ℕ}
-    (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (a * N))
+    (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0) (hω : IsPrimitiveRoot ω (a * N))
     (zStar : F) :
     foldWord g ω (forgedFoldWord g ω a N k zStar) zStar = 0 := by
   ext j
+  have hN : 0 < N := Nat.zero_lt_of_lt j.isLt
   unfold forgedFoldWord
   rw [foldWord_eval hg ha hN hω, foldPoly_forgedFoldPoly ha2 zStar zStar]
   simp
@@ -402,11 +400,11 @@ theorem foldWord_forgedFoldWord_at_bad_eq_zero {g ω : F} {a N k : ℕ}
 `reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k` despite lying outside
 `reedSolomon (cosetPoint g ω (a * N)) (a * k)`. -/
 theorem foldWord_forgedFoldWord_at_bad_mem_reedSolomon {g ω : F} {a N k : ℕ}
-    (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (a * N))
+    (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0) (hω : IsPrimitiveRoot ω (a * N))
     (zStar : F) :
     foldWord g ω (forgedFoldWord g ω a N k zStar) zStar ∈
       reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k := by
-  rw [foldWord_forgedFoldWord_at_bad_eq_zero hg ha2 ha hN hω zStar]
+  rw [foldWord_forgedFoldWord_at_bad_eq_zero hg ha2 ha hω zStar]
   exact Submodule.zero_mem _
 
 /-- **Forged-degree soundness failure under deterministic / adversarial challenge selection**:
@@ -416,7 +414,7 @@ forged-degree word `forgedFoldWord g ω a N k zStar` (which lies outside and far
 `forgedFoldWord_hammingDist_ge` and `forgedFoldWord_not_mem_reedSolomon`) pass
 `friFoldStepGameWith` with exact `Game.advantage = 1`. -/
 theorem friFoldStepGameWith_forgedFoldWord_advantage_eq_one [DecidableEq F] {g ω : F}
-    {a N k e : ℕ} (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0) (hN : 0 < N)
+    {a N k e : ℕ} (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0)
     (hω : IsPrimitiveRoot ω (a * N)) (zStar : F) :
     Game.advantage
         (friFoldStepGameWith g ω a N k e (forgedFoldWord g ω a N k zStar) (PMF.pure zStar))
@@ -425,7 +423,7 @@ theorem friFoldStepGameWith_forgedFoldWord_advantage_eq_one [DecidableEq F] {g �
   congr 1
   exact @decide_eq_true _ (Classical.propDecidable _)
     ⟨foldWord g ω (forgedFoldWord g ω a N k zStar) zStar,
-      foldWord_forgedFoldWord_at_bad_mem_reedSolomon hg ha2 ha hN hω zStar, by simp⟩
+      foldWord_forgedFoldWord_at_bad_mem_reedSolomon hg ha2 ha hω zStar, by simp⟩
 
 /-- **Exact uniform acceptance probability of `forgedFoldWord`**: when `e / a < N - k`, every
 challenge `z ≠ zStar` keeps `foldWord g ω (forgedFoldWord g ω a N k zStar) z` at Hamming distance
@@ -433,11 +431,12 @@ at least `N - k > e / a` from `reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k`, s
 random challenge `z ← PMF.uniformOfFintype F`, `forgedFoldWord` succeeds with exact
 `Game.advantage = |F|⁻¹`. -/
 theorem friFoldStepGame_forgedFoldWord_advantage_eq_inv_card [Fintype F] [DecidableEq F]
-    {g ω : F} {a N k e : ℕ} (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0) (hN : 0 < N)
+    {g ω : F} {a N k e : ℕ} (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0)
     (hω : IsPrimitiveRoot ω (a * N)) (he : e / a < N - k) (zStar : F) :
     Game.advantage (friFoldStepGame g ω a N k e (forgedFoldWord g ω a N k zStar))
       (PMF.pure false) = (Fintype.card F : ℝ≥0)⁻¹ := by
   have ha_pos : 0 < a := by omega
+  have hN : 0 < N := Nat.pos_of_ne_zero fun h0 => by subst h0; simp at he
   have hpow_inj := cosetPoint_pow_injective hg ha_pos hω
   have hset : {z : F | @decide (∃ c' ∈ reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k,
         hammingDist (foldWord g ω (forgedFoldWord g ω a N k zStar) z) c' ≤ e / a)
@@ -465,7 +464,7 @@ theorem friFoldStepGame_forgedFoldWord_advantage_eq_inv_card [Fintype F] [Decida
       omega
     · rintro rfl
       exact ⟨foldWord g ω (forgedFoldWord g ω a N k z) z,
-        foldWord_forgedFoldWord_at_bad_mem_reedSolomon hg ha2 ha hN hω z, by simp⟩
+        foldWord_forgedFoldWord_at_bad_mem_reedSolomon hg ha2 ha hω z, by simp⟩
   rw [Game.advantage_pure_false, friFoldStepGame, friFoldStepGameWith,
     Game.succProbability_map_eq_toOuterMeasure, hset, PMF.toOuterMeasure_apply_singleton,
     PMF.uniformOfFintype_apply]

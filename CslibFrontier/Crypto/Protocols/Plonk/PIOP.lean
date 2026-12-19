@@ -288,51 +288,14 @@ private theorem eval_permPoly_eq_of_prod_step_eq {F : Type*} [CommRing F] {n : �
     MvPolynomial.eval_C, MvPolynomial.eval_X, Matrix.cons_val_zero, Matrix.cons_val_one]
   convert hprod using 2 with q _ <;> ring
 
-private def plonkGrandProdVec {F : Type*} [Field F] {n : ℕ}
-    (num den : Fin n → F) (i : Fin n) : F :=
-  ∏ j ∈ Finset.range i.val, if h : j < n then num ⟨j, h⟩ * (den ⟨j, h⟩)⁻¹ else 1
-
-private theorem plonkGrandProdVec_zero {F : Type*} [Field F] {n : ℕ} [NeZero n]
-    (num den : Fin n → F) :
-    plonkGrandProdVec num den 0 = 1 := by
-  simp [plonkGrandProdVec]
-
-private theorem plonkGrandProdVec_step {F : Type*} [Field F] {n : ℕ} [NeZero n]
-    (num den : Fin n → F) (hden : ∀ i, den i ≠ 0) (heq : (∏ i, num i) = ∏ i, den i)
-    (i : Fin n) :
-    plonkGrandProdVec num den (i + 1) * den i = plonkGrandProdVec num den i * num i := by
-  have hn : 0 < n := NeZero.pos n
-  have hstep : ∏ j ∈ Finset.range (i.val + 1),
-      (if h : j < n then num ⟨j, h⟩ * (den ⟨j, h⟩)⁻¹ else 1) =
-      plonkGrandProdVec num den i * (num i * (den i)⁻¹) := by
-    simp [Finset.prod_range_succ, i.isLt, plonkGrandProdVec]
-  by_cases hlt : i.val + 1 < n
-  · have hsucc : (i + 1 : Fin n).val = i.val + 1 := by
-      rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_eq_of_lt hlt]
-    rw [plonkGrandProdVec, hsucc, hstep, mul_assoc, mul_assoc, inv_mul_cancel₀ (hden i), mul_one]
-  · have hEqN : i.val + 1 = n := by omega
-    have hsucc : i + 1 = 0 := Fin.ext (by
-      rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, hEqN, Nat.mod_self, Fin.val_zero])
-    have hfull : (∏ j : Fin n, num j * (den j)⁻¹) =
-        plonkGrandProdVec num den i * (num i * (den i)⁻¹) := by
-      rw [← hstep, hEqN, ← Fin.prod_univ_eq_prod_range]
-      exact Finset.prod_congr rfl fun j _ => by simp [j.isLt]
-    have hprod_one : (∏ j : Fin n, num j * (den j)⁻¹) = 1 := by
-      rw [Finset.prod_mul_distrib, heq, Finset.prod_inv_distrib]
-      exact mul_inv_cancel₀ (Finset.prod_ne_zero_iff.mpr fun j _ => hden j)
-    rw [hsucc, plonkGrandProdVec_zero, one_mul,
-      show den i = (plonkGrandProdVec num den i * (num i * (den i)⁻¹)) * den i by
-        rw [← hfull, hprod_one, one_mul],
-      mul_assoc, mul_assoc, inv_mul_cancel₀ (hden i), mul_one]
-
-/-- The honest grand-product polynomial `Z(X)` interpolating `plonkGrandProdVec` over `H`. -/
+/-- The honest grand-product polynomial `Z(X)` interpolating `cyclicGrandProdVec` over `H`. -/
 noncomputable def plonkGrandProd {F : Type*} [Field F] {n : ℕ}
     (k : Fin 3 → F) (ω : F) (σ : Equiv.Perm (Fin 3 × Fin n))
     (w : PlonkWitness F n) (β γ : F) : F[X] :=
   let a := subgroupInterp n ω w.a
   let b := subgroupInterp n ω w.b
   let c := subgroupInterp n ω w.c
-  subgroupInterp n ω (plonkGrandProdVec (stepNum k ω a b c β γ) (stepDen k ω σ a b c β γ))
+  subgroupInterp n ω (cyclicGrandProdVec (stepNum k ω a b c β γ) (stepDen k ω σ a b c β γ))
 
 theorem natDegree_plonkGrandProd_le {F : Type*} [Field F] {n : ℕ}
     (k : Fin 3 → F) (ω : F) (σ : Equiv.Perm (Fin 3 × Fin n))
@@ -559,7 +522,7 @@ theorem plonkPIOP_complete {F : Type*} [Field F] {n : ℕ} [NeZero n]
     refine (Fintype.prod_equiv C.σ _ _ fun _ => rfl).symm.trans ?_
     exact Finset.prod_congr rfl fun p _ => by rw [hcopy p]
   have hZ_ev : ∀ i : Fin n, Z.eval (subgroupNodes n ω i) =
-      plonkGrandProdVec (stepNum k ω a b c β γ) (stepDen k ω C.σ a b c β γ) i :=
+      cyclicGrandProdVec (stepNum k ω a b c β γ) (stepDen k ω C.σ a b c β γ) i :=
     fun i => eval_subgroupInterp hω _ i
   have hdvd : (X ^ n - 1) ∣ plonkAggPoly C k ω a b c Z β γ α := by
     rw [X_pow_sub_one_dvd_iff hω]
@@ -570,11 +533,11 @@ theorem plonkPIOP_complete {F : Type*} [Field F] {n : ℕ} [NeZero n]
     have hp0 : Z.eval (subgroupNodes n ω i) * stepNum k ω a b c β γ i -
         Z.eval (subgroupNodes n ω (i + 1)) * stepDen k ω C.σ a b c β γ i = 0 := by
       rw [hZ_ev i, hZ_ev (i + 1)]
-      exact sub_eq_zero.mpr (plonkGrandProdVec_step _ _ hden_row hprod_eq i).symm
+      exact sub_eq_zero.mpr (cyclicGrandProdVec_step _ _ hden_row hprod_eq i).symm
     have hb0 : (lagrangeZero (n := n) ω).eval (subgroupNodes n ω i) *
         (Z.eval (subgroupNodes n ω i) - 1) = 0 := by
       by_cases hi0 : i = 0
-      · subst hi0; rw [eval_lagrangeZero_zero hω, hZ_ev 0, plonkGrandProdVec_zero]; ring
+      · subst hi0; rw [eval_lagrangeZero_zero hω, hZ_ev 0, cyclicGrandProdVec_zero]; ring
       · rw [eval_lagrangeZero_ne ω hi0, zero_mul]
     rw [hgate i, hp0, hb0]; ring
   have hquot_mul : plonkQuotPoly C k ω a b c Z β γ α * (X ^ n - 1) =

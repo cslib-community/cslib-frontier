@@ -4022,7 +4022,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Space
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.GeneratorProducts
 public import CslibFrontier.Crypto.Protocols.MQOM.CorrelatedTree
-public import CslibFrontier.Crypto.Protocols.LogUp.LassoAndBatch
 public import CslibFrontier.Computability.Interactive.GKR.MatrixPowerPublicCoin
 public import CslibFrontier.Computability.Complexity.ProofSystem
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Basic
@@ -13401,6 +13400,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
 public import CslibFrontier.Foundations.Data.List.PairwiseDisjoint
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
+public import CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
 public import CslibFrontier.Computability.Communication.Protocol.Balancing
