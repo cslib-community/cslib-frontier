@@ -32,7 +32,7 @@ class GuideSelectionTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="guide-selector-test-")
         self.addCleanup(self.directory.cleanup)
-        self.root = Path(self.directory.name)
+        self.root = Path(self.directory.name).resolve()
         self.env = dict(os.environ)
         for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
                      "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
@@ -140,7 +140,6 @@ class GuideSelectionTests(unittest.TestCase):
                 ),
                 "CslibFrontierTests/Test.lean": "module\n",
                 "CslibFrontierResults/Entry.lean": "def entry := 1\n",
-                "CslibFrontierResults.lean": "import CslibFrontierResults.Entry\n",
                 "ROADMAP.md": "updated\n",
             },
         )
@@ -191,7 +190,7 @@ class GuideSelectionTests(unittest.TestCase):
                 base_files["guide/UsesExtra.lean"] = f"import {imp}\n"
                 checkout, base, _ = self.make_repo(
                     base_files,
-                    head_writes={"CslibFrontierResults.lean": "def entry := 2\n"},
+                    head_writes={"CslibFrontierResults/Entry.lean": "def entry := 2\n"},
                     name=f"guide_imports_{imp.replace('.', '_')}",
                 )
                 result, output = self.run_selector(checkout, base)

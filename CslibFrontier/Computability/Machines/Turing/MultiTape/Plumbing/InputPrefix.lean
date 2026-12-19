@@ -392,9 +392,7 @@ theorem space_runPath_le (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
   have hextra : (MultiTapeNTM.RunPath.ofDeterministic (machine tm) (config pre c)
       (2 * t)).spaceUsedByTape (Fin.last k) ≤ pre.length + 2 :=
     (spaceUsedByTape_le_card (S := Finset.Icc 0 ((pre.length : ℤ) + 1)) _ fun m _ =>
-      Finset.mem_Icc.mpr (prefixHead_runFrom tm pre c m)).trans (by
-        simp only [Int.card_Icc, sub_zero]
-        omega)
+      Finset.mem_Icc.mpr (prefixHead_runFrom tm pre c m)).trans (by simp)
   simp only [MultiTapeNTM.RunPath.space, Fin.sum_univ_castSucc]
   exact Nat.add_le_add (Finset.sum_le_sum fun i _ => hcore i) hextra
 

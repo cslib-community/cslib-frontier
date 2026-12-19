@@ -123,9 +123,9 @@ in polynomial time relative to an oracle for the encoded language of `B`
 [Ladner, Lynch and Selman][LadnerLynchSelman1975].
 
 Query and resource conventions: an algorithm is represented by a single deterministic, adaptive
-`WordQueryComp` program certified by `IsOraclePPTOn`. The clock is polynomial in `|encA a|`,
+`WordQueryComp` program certified by `IsOraclePolyTimeOn`. The clock is polynomial in `|encA a|`,
 with each query symbol costing one step, bounding both query length and the number of queries
-via `IsOraclePPTOn.query_bounds`. Oracle evaluation itself takes one step. -/
+via `IsOraclePolyTimeOn.query_bounds`. Oracle evaluation itself takes one step. -/
 def PolyTimeTuringReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A : Set α)
     (B : Set β) : Prop :=
   A ∈ PWithOracle (encB '' B) encA

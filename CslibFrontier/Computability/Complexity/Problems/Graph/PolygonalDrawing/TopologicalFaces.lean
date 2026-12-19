@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
 import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
-import Mathlib.Topology.Algebra.Affine
 import CslibFrontier.Foundations.Topology.FirstContact
 
 /-!

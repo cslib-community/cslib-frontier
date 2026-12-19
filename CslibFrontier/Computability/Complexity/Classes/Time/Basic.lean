@@ -89,30 +89,26 @@ def DTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
     DecidableInTimeAndSpace A enc (fun a => c₁ * t (enc a).length + c₂)
       fun a => c₁ * t (enc a).length + c₂}
 
-/-- Fixed-bound deterministic time is monotone in the bound. -/
-private theorem dtimeBound_mono {enc : α ↪ List Bool} {f g : ℕ → ℕ} (h : ∀ n, f n ≤ g n) :
-    {A : Set α | DecidableInTimeAndSpace A enc (fun a => f (enc a).length)
-        fun a => f (enc a).length} ⊆
-      {A : Set α | DecidableInTimeAndSpace A enc (fun a => g (enc a).length)
-        fun a => g (enc a).length} :=
-  fun _ hA => ComputableInTimeAndSpace.mono hA (fun _ => h _) fun _ => h _
-
 /-- `DTIME` absorbs constant factors: a bound `t₁ n ≤ C * t₂ n + C` puts `DTIME enc t₁` inside
 `DTIME enc t₂`. -/
 theorem DTIME_mono_of_le_mul_add {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ} {C : ℕ}
-    (h : ∀ n, t₁ n ≤ C * t₂ n + C) : DTIME enc t₁ ⊆ DTIME enc t₂ :=
-  Nat.affineClass_mono_of_le_mul_add dtimeBound_mono h
+    (h : ∀ n, t₁ n ≤ C * t₂ n + C) : DTIME enc t₁ ⊆ DTIME enc t₂ := by
+  rintro A ⟨c₁, c₂, hA⟩
+  exact ⟨c₁ * C, c₁ * C + c₂, ComputableInTimeAndSpace.mono hA
+    (fun _ => Nat.mul_add_le_mul_add_of_le_mul_add (h _) c₁ c₂)
+    fun _ => Nat.mul_add_le_mul_add_of_le_mul_add (h _) c₁ c₂⟩
 
 /-- `DTIME` is monotone in the time bound. -/
 theorem DTIME_mono {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ n) :
     DTIME enc t₁ ⊆ DTIME enc t₂ :=
-  Nat.affineClass_mono dtimeBound_mono h
+  DTIME_mono_of_le_mul_add (C := 1) fun n => by have := h n; omega
 
 /-- `DTIME` only depends on the time bound eventually: the finitely many other values are absorbed
 by the additive constant. -/
 theorem DTIME_mono_of_eventually_le {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ}
     (h : ∀ᶠ n in atTop, t₁ n ≤ t₂ n) : DTIME enc t₁ ⊆ DTIME enc t₂ :=
-  Nat.affineClass_mono_of_eventually_le dtimeBound_mono h
+  let ⟨_, hC⟩ := Nat.exists_le_mul_add_of_eventually_le h
+  DTIME_mono_of_le_mul_add hC
 
 /-- A problem decided within time `t n`, on instances whose encoding has length `n`, is in
 `DTIME enc t`, whatever the space bound: a `k`-tape machine visits at most `k * t n + k` cells. -/
@@ -195,27 +191,24 @@ and `a ∈ A` exactly when some computation path halts with output `[true]`
 def NTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ c₁ c₂ : ℕ, MultiTapeNTM.DecidableInTime A enc fun a => c₁ * t (enc a).length + c₂}
 
-/-- Fixed-bound nondeterministic time is monotone in the bound. -/
-private theorem ntimeBound_mono {enc : α ↪ List Bool} {f g : ℕ → ℕ} (h : ∀ n, f n ≤ g n) :
-    {A : Set α | MultiTapeNTM.DecidableInTime A enc fun a => f (enc a).length} ⊆
-      {A : Set α | MultiTapeNTM.DecidableInTime A enc fun a => g (enc a).length} :=
-  fun _ ⟨k, State, hfinite, ntm, hA⟩ => ⟨k, State, hfinite, ntm, hA.mono fun _ => h _⟩
-
 /-- `NTIME` absorbs constant factors: a bound `t₁ n ≤ C * t₂ n + C` puts `NTIME enc t₁` inside
 `NTIME enc t₂`. -/
 theorem NTIME_mono_of_le_mul_add {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ} {C : ℕ}
-    (h : ∀ n, t₁ n ≤ C * t₂ n + C) : NTIME enc t₁ ⊆ NTIME enc t₂ :=
-  Nat.affineClass_mono_of_le_mul_add ntimeBound_mono h
+    (h : ∀ n, t₁ n ≤ C * t₂ n + C) : NTIME enc t₁ ⊆ NTIME enc t₂ := by
+  rintro A ⟨c₁, c₂, k, State, hfinite, ntm, hA⟩
+  exact ⟨c₁ * C, c₁ * C + c₂, k, State, hfinite, ntm,
+    hA.mono fun _ => Nat.mul_add_le_mul_add_of_le_mul_add (h _) c₁ c₂⟩
 
 /-- `NTIME` is monotone in the time bound. -/
 theorem NTIME_mono {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ n) :
     NTIME enc t₁ ⊆ NTIME enc t₂ :=
-  Nat.affineClass_mono ntimeBound_mono h
+  NTIME_mono_of_le_mul_add (C := 1) fun n => by have := h n; omega
 
 /-- `NTIME` only depends on the time bound eventually. -/
 theorem NTIME_mono_of_eventually_le {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ}
     (h : ∀ᶠ n in atTop, t₁ n ≤ t₂ n) : NTIME enc t₁ ⊆ NTIME enc t₂ :=
-  Nat.affineClass_mono_of_eventually_le ntimeBound_mono h
+  let ⟨_, hC⟩ := Nat.exists_le_mul_add_of_eventually_le h
+  NTIME_mono_of_le_mul_add hC
 
 /-- **A deterministic machine is a nondeterministic machine**, with one computation path, which
 accepts exactly when the deterministic machine halts with output `[true]`. -/

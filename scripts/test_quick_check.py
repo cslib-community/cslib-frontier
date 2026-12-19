@@ -1,6 +1,6 @@
 """Quick-plan safety and command dispatch, with a real broken importing-client fixture."""
 
-import importlib.util
+from hashlib import sha256
 import io
 import json
 import os
@@ -13,10 +13,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("quick_check", Path(__file__).with_name("quick_check.py"))
-quick = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = quick
-SPEC.loader.exec_module(quick)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quick_check as quick  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 # The audit of affected files restored from the artifact cache, run after the build (#4523).
 RESTORES = [sys.executable, "-B", "scripts/check_cache_restores.py", "--progress"]
@@ -28,6 +27,9 @@ class QuickCheckTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.git("init", "-q")
+        # Detached Git maintenance can still be writing .git/objects at teardown (#15740).
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
         self.git("config", "user.name", "Quick fixture")
         self.git("config", "user.email", "quick@example.invalid")
         self.write(".gitignore", ".lake/\n")
@@ -771,6 +773,8 @@ class QuickCheckTests(unittest.TestCase):
         hygiene = [sys.executable, "-B", "scripts/check_hygiene.py", "--check-simp", "--"]
         encoding = ("encoding readability ratchet",
                     [sys.executable, "-B", "scripts/check_encoding_readability.py", "--base", base])
+        root_ns = ("root namespace ratchet",
+                   [sys.executable, "-B", "scripts/check_root_namespaces.py", "--base", base])
         projection = ("projection chain ratchet",
                       [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", base])
         source_lints = ("changed-file source lints (doc-name lint skipped)",
@@ -779,7 +783,7 @@ class QuickCheckTests(unittest.TestCase):
         dead_code = ("dead code (changed files)",
                      [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", base])
         pre_labels = ["source hygiene (changed files)", source_lints[0],
-                      "encoding readability ratchet"]
+                      "encoding readability ratchet", "root namespace ratchet"]
         post_labels = [dead_code[0], projection[0]]
         with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")), \
              patch.object(quick, "RATCHET_ROOT", "Demo/"):
@@ -794,7 +798,7 @@ class QuickCheckTests(unittest.TestCase):
             self.assertEqual(plan.checks, [
                 ("source hygiene (changed files)",
                  [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints,
-                encoding])
+                encoding, root_ns])
             self.assertEqual(plan.post_build_checks, [dead_code, projection])
             # A changed baseline already selects its ratchet; each ratchet runs once.
             for baseline in ("scripts/encoding_readability_baseline.json",
@@ -1055,8 +1059,11 @@ class QuickCheckTests(unittest.TestCase):
             ("lean-toolchain", lambda: self.write("lean-toolchain", "leanprover/lean4:v4.1.0\n")),
             ("scripts/nolints.json edit", lambda: self.write("scripts/nolints.json", '[["a", "b"]]\n')),
             ("scripts/nolints.json delete", lambda: (self.root / "scripts/nolints.json").unlink()),
-            ("scripts Lean source", lambda: self.write("scripts/Tool.lean", "def main : IO Unit := pure ()\n")),
+            ("scripts/QuickImports.lean planner", lambda: self.write("scripts/QuickImports.lean", "def main : IO Unit := pure ()\n")),
+            ("unlisted Lean directory", lambda: self.write("misc/Tool.lean", "def main : IO Unit := pure ()\n")),
+            ("uppercase scripts Lean ext", lambda: self.write("scripts/Tool.LEAN", "def main : IO Unit := pure ()\n")),
             ("symlink under scripts", lambda: (self.root / "scripts/link.py").symlink_to(self.root / "Demo/Base.lean")),
+            ("symlink scripts Lean source", lambda: (self.root / "scripts/Tool.lean").symlink_to(self.root / "Demo/Base.lean")),
             ("symlink under guide", lambda: self.root.joinpath("guide").mkdir(exist_ok=True) or (
                 self.root / "guide/link.lean").symlink_to(self.root / "Demo/Base.lean")),
         ]
@@ -1546,9 +1553,14 @@ class QuickCheckTests(unittest.TestCase):
         plan_mixed = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
         self.assertEqual(plan_mixed.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
 
-        # Undeclared `scripts/Other.lean` alongside a declared `[[lean_exe]]` still raises FullCheck.
-        self.write("scripts/Other.lean", "def other : Nat := 1\n")
-        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/Other.lean"):
+        # Standalone `lake env lean --run` script under `scripts/` stays scoped alongside library edits.
+        self.write("scripts/SecurityPremises.lean", "def main : IO Unit := pure ()\n")
+        plan_script_mixed = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(plan_script_mixed.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
+
+        # Undeclared Lean source outside `scripts/` still raises FullCheck.
+        self.write("misc/Other.lean", "def other : Nat := 1\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: misc/Other.lean"):
             quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
 
         # A `[[lean_exe]]` whose `srcDir` overlaps a `[[lean_lib]]` prefix (`Demo/Tool.lean`)
@@ -1591,6 +1603,94 @@ class QuickCheckTests(unittest.TestCase):
                 'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\n',
             ),
             frozenset(),
+        )
+
+    def test_lint_only_skips_standalone_script_lean_files(self):
+        self._enable_batteries_linter()
+        self.write("scripts/OldBench.lean", "def main : IO Unit := pure ()\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        real_run = subprocess.run
+
+        def fail_on_lake(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                raise AssertionError(f"unexpected lake invocation: {cmd}")
+            return real_run(cmd, *args, **kwargs)
+
+        # Adding/editing/deleting standalone `scripts/*.lean` skips `lake lint` in `--lint-only`
+        # mode, while local non-`--lint-only` mode still falls back conservatively.
+        self.write("scripts/SecurityPremises.lean", "def main : IO Unit := pure ()\n")
+        (self.root / "scripts/OldBench.lean").unlink()
+        with patch.object(quick, "run_lint") as lint_mock, \
+             patch.object(quick.subprocess, "run", side_effect=fail_on_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        lint_mock.assert_not_called()
+        self.assertIn("no affected library modules to lint", out.getvalue())
+
+        with self.assertRaises(quick.FullCheck):
+            self.plan()
+
+        # `scripts/QuickImports.lean` (used by `--lint-only` itself) never bypasses even as a `lean_exe`.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "quick_imports"\nsrcDir = "scripts"\nroot = "QuickImports"\n',
+        )
+        self.write("scripts/QuickImports.lean", "def main : IO Unit := pure ()\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/QuickImports.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # Overlapping `[[lean_lib]]` excludes `scripts/` (including case-insensitive matches and
+        # base-only overlaps) and fails closed on malformed configs or `[[lean_exe]]` defaultTargets.
+        base_ok = 'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\n'
+        self.assertEqual(quick._standalone_script_lean_prefixes(base_ok, base_ok), ("scripts/",))
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok + '[[lean_lib]]\nname = "scripts"\nroots = []\nglobs = ["scripts.+"]\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok + '[[lean_lib]]\nname = "Helper"\nsrcDir = "Scripts"\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok + '[[lean_lib]]\nname = "Helper"\nsrcDir = "scripts/sub"\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok,
+                base_ok + '[[lean_lib]]\nname = "ScriptsHelper"\nsrcDir = "scripts"\n',
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                'defaultTargets = ["Demo", "my_exe"]\n[[lean_lib]]\nname = "Demo"\n'
+                '[[lean_exe]]\nname = "my_exe"\nsrcDir = "scripts"\nroot = "MyExe"\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\nglobs = ["bad!glob"]\n',
+                base_ok,
+            ),
+            (),
         )
 
     def test_lint_only_blocks_bypass_on_nolints_modified_non_default_import_and_prefix_overlap(self):
@@ -1854,37 +1954,47 @@ class LocalManualGateTests(unittest.TestCase):
 
 
 class RepositoryLayoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.modules, cls.aggregates, cls.roots = quick.source_modules(REPO)
+
     def test_repository_libraries_are_in_quick_scope(self):
-        # An unsupported library layout in the real lakefile sends every quick check to the full
-        # check; #1729's `defaultFacets = []` once did so unnoticed.
-        modules, aggregates, roots = quick.source_modules(REPO)
-        self.assertEqual(aggregates, {"CslibFrontier", "CslibFrontierResults"})
-        self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
-        self.assertIn("CslibFrontierTests.Axioms", modules)
-        self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
-        # The KiCad exports read with `include_str` live inside `CslibFrontierTests` without
-        # library-wide `needs` (to avoid invalidating unrelated `CslibFrontierTests.*` cache keys).
-        self.assertIn("CslibFrontierTests.KiCad.NetlistSubckt", modules)
+        # A layout regression silently forced the full check in #1729.
+        self.assertEqual(self.aggregates, {"CslibFrontier"})
+        self.assertEqual(self.roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
+        for name in ("CslibFrontierResults.Registry", "CslibFrontierTests.Axioms",
+                     "CslibFrontier.Languages.SQL.Query", "CslibFrontierTests.KiCad.NetlistSubckt"):
+            self.assertIn(name, self.modules)
         self.assertEqual(quick.library_inputs(REPO), {})
 
+    def test_kicad_inputs_match_the_cache_key(self):
+        # Without library-wide needs, the table in this Lean source invalidates its cached build.
+        tests = REPO / "CslibFrontierTests"
+        text = (tests / "KiCad/NetlistSubckt.lean").read_text()
+        files = re.findall(r'include_str\s+"\.\./Data/KiCad/([^"]+)"', text)
+        self.assertTrue(files)
+        digests = [(name, sha256((tests / "Data/KiCad" / name).read_bytes()).hexdigest()) for name in files]
+        self.assertCountEqual(re.findall(r"^\| `([^`]+)` \| `([a-f0-9]{64})` \|$", text, re.M), digests)
+
     def test_repository_lint_driver_is_in_quick_scope(self):
-        # Another lint driver or invalid default targets would send every quick check to the full
-        # check; the default libraries' modules are linted and the tests are not, as in CI.
-        lint = quick.lint_scope(
-            REPO, {"CslibFrontier", "CslibFrontierResults"},
-            {"CslibFrontier.A", "CslibFrontierResults.B", "CslibFrontierTests.C"},
-            quick.defaultdict(set))
-        self.assertEqual(lint, {"CslibFrontier.A": ["CslibFrontier.A"],
-                                "CslibFrontierResults.B": ["CslibFrontierResults.B"]})
+        # Lint the default library and registry, excluding entries and tests as in CI.
+        registry = "CslibFrontierResults.Registry"
+        names = {"CslibFrontier.A", registry, "CslibFrontierResults.B", "CslibFrontierTests.C"}
+        lint = quick.lint_scope(REPO, {"CslibFrontier"}, names, quick.defaultdict(set))
+        self.assertEqual(lint, {"CslibFrontier.A": ["CslibFrontier.A"], registry: [registry]})
+        with patch.object(quick.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(quick._run_full_lake_lint(REPO), 0)
+        self.assertEqual([c.args[0] for c in run.call_args_list],
+                         [["lake", "lint"], ["lake", "lint", "--", registry]])
 
     def test_repository_executables_have_no_unindexed_local_helpers(self):
         # An unindexed local helper in a repository executable disables `--focused` deferral of
         # `Axioms` and builds that executable on every library edit.
-        modules, _, roots = quick.source_modules(REPO)
         for exe in quick.executable_sources(REPO):
             for dependency in QuickCheckTests.simple_headers(REPO, [exe.path])[exe.path]:
-                if any(dependency == r or dependency.startswith(r + ".") for r in roots):
-                    self.assertIn(dependency, modules)
+                if any(dependency == r or dependency.startswith(r + ".") for r in self.roots):
+                    self.assertIn(dependency, self.modules)
                 else:
                     for directory in (exe.source, REPO):
                         self.assertFalse(

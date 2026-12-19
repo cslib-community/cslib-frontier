@@ -118,9 +118,10 @@ theorem eq_rectangle_of_dependsOn {T : Set (ι → U)} {D : Set ι} (hD : Depend
 coordinates carry at least `K ≥ 1` assignments. Then `T` is a rectangle with both sides of size
 at least `K`, or `T` has fewer than `|U| K ^ 2` elements.
 
-Take a smallest set `D` of ignored coordinates carrying at least `K` assignments, so that
-`|U| ^ |D| ≤ |U| (K - 1)`. Then `T` is the rectangle whose side on `D` is everything; if its
-other side has fewer than `K` elements, `T` has at most `|U| ^ |D| (K - 1)` of them. -/
+Take a smallest set `D` of ignored coordinates carrying at least `K` assignments. The rectangle
+for `T` allows every assignment on `D`. If its other side has fewer than `K` elements, then
+`|T| ≤ |U| ^ |D| (K - 1)`. For empty `D` this already gives `|T| ≤ K - 1`. For nonempty `D`,
+removing one coordinate leaves fewer than `K` assignments, so `|U| ^ |D| ≤ |U| (K - 1)`. -/
 theorem exists_thick_or_ncard_lt [Finite ι] [Finite U] [Nonempty U] {T : Set (ι → U)}
     {R : Set ι} (hR : DependsOn (· ∈ T) R) {K : ℕ} (hK : 1 ≤ K)
     (hle : K ≤ Nat.card U ^ Rᶜ.ncard) :
@@ -235,7 +236,8 @@ theorem rectangleFree_iff [Finite ι] [Finite U] {S : Set (ι → U)} {K : ℕ} 
 
 /-- The *signed count* of `S` on `R`: the number of inputs of `R` in `S` minus the number of
 inputs of `R` outside `S`. -/
-noncomputable def signedCount (S R : Set (ι → U)) : ℝ :=
+@[nolint unusedArguments]
+noncomputable def signedCount [Finite ι] [Finite U] (S R : Set (ι → U)) : ℝ :=
   ((R ∩ S).ncard : ℝ) - (R \ S).ncard
 
 /-- The signed count of `S` on `R` is the sum of `±1` over `R`: `+1` on the inputs in `S` and `-1`
@@ -291,7 +293,8 @@ within `b` of `1/2`:
 
 Sizes are counted with `Set.ncard`, so the notion is meant for finitely many coordinates and a
 finite alphabet. -/
-def RectangleBias (S : Set (ι → U)) (K : ℕ) (b : ℝ) : Prop :=
+@[nolint unusedArguments]
+def RectangleBias [Finite ι] [Finite U] (S : Set (ι → U)) (K : ℕ) (b : ℝ) : Prop :=
   ∀ (X : Set ι) (A : Set (X → U)) (B : Set (↥Xᶜ → U)), K ≤ A.ncard → K ≤ B.ncard →
     |((rectangle X A B ∩ S).ncard : ℝ) - (rectangle X A B).ncard / 2| ≤
       b * (rectangle X A B).ncard
@@ -309,7 +312,8 @@ namespace RectangleBias
 variable {S : Set (ι → U)} {K K' : ℕ} {b : ℝ}
 
 /-- A bias bound for rectangles with sides of size at least `K` holds for larger sides. -/
-theorem mono (h : RectangleBias S K b) (hK : K ≤ K') : RectangleBias S K' b :=
+theorem mono [Finite ι] [Finite U] (h : RectangleBias S K b) (hK : K ≤ K') :
+    RectangleBias S K' b :=
   fun X A B hA hB => h X A B (hK.trans hA) (hK.trans hB)
 
 variable [Finite ι] [Finite U]

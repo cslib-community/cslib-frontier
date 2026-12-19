@@ -84,6 +84,7 @@ namespace IsOraclePolyTimeOn
 variable {Operation : Type} [DecidableEq Operation]
 
 /-- Polynomial-time preprocessing of a deterministic oracle program's input. -/
+@[fun_prop]
 theorem preprocess {program : β → WordQueryComp Operation γ} {g : α → β}
     (hp : IsOraclePolyTimeOn middle output program)
     (hg : Turing.MultiTapeTM.ComputableInPolyTime g input middle) :
@@ -91,6 +92,7 @@ theorem preprocess {program : β → WordQueryComp Operation γ} {g : α → β}
   (hp.isOraclePPTOn.preprocess hg).isOraclePolyTimeOn
 
 /-- Polynomial-time postprocessing of a deterministic oracle program's result, retaining input. -/
+@[fun_prop]
 theorem map_with {program : α → WordQueryComp Operation β} {f : α → β → γ}
     (hp : IsOraclePolyTimeOn input middle program)
     (hf : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => f pair.1 pair.2)
@@ -100,6 +102,7 @@ theorem map_with {program : α → WordQueryComp Operation β} {f : α → β �
     (by simpa only [OracleComp.interpret_map] using hp.isOraclePPTOn.map_with hf)
 
 /-- Polynomial-time postprocessing of a deterministic oracle program's result. -/
+@[fun_prop]
 theorem map {program : α → WordQueryComp Operation β} {f : β → γ}
     (hp : IsOraclePolyTimeOn input middle program)
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f middle output) :
@@ -108,6 +111,7 @@ theorem map {program : α → WordQueryComp Operation β} {f : β → γ}
     (by simpa only [OracleComp.interpret_map] using hp.isOraclePPTOn.map hf)
 
 /-- Sequential composition of two deterministic oracle programs, retaining the input. -/
+@[fun_prop]
 theorem bind_with {first : α → WordQueryComp Operation β}
     {second : α × β → WordQueryComp Operation γ}
     (hfirst : IsOraclePolyTimeOn input middle first)

@@ -99,31 +99,23 @@ def BPTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
     (machine : MultiTapePTM k Bool State),
       machine.DecidesWithBoundedErrorInTime enc A fun a => c₁ * t (enc a).length + c₂}
 
-/-- Fixed-bound bounded-error probabilistic time is monotone in the bound. -/
-private theorem bptimeBound_mono {enc : α ↪ List Bool} {f g : ℕ → ℕ} (h : ∀ n, f n ≤ g n) :
-    {A : Set α | ∃ (k : ℕ) (State : Type) (_ : Finite State)
-        (machine : MultiTapePTM k Bool State),
-          machine.DecidesWithBoundedErrorInTime enc A fun a => f (enc a).length} ⊆
-      {A : Set α | ∃ (k : ℕ) (State : Type) (_ : Finite State)
-        (machine : MultiTapePTM k Bool State),
-          machine.DecidesWithBoundedErrorInTime enc A fun a => g (enc a).length} :=
-  fun _ ⟨k, State, hfinite, machine, hA⟩ =>
-    ⟨k, State, hfinite, machine, hA.mono fun _ => h _⟩
-
 /-- `BPTIME` absorbs constant factors: a bound `t₁ n ≤ C * t₂ n + C` puts `BPTIME enc t₁` inside
 `BPTIME enc t₂`. -/
 theorem BPTIME_mono_of_le_mul_add {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ} {C : ℕ}
-    (h : ∀ n, t₁ n ≤ C * t₂ n + C) : BPTIME enc t₁ ⊆ BPTIME enc t₂ :=
-  Nat.affineClass_mono_of_le_mul_add bptimeBound_mono h
+    (h : ∀ n, t₁ n ≤ C * t₂ n + C) : BPTIME enc t₁ ⊆ BPTIME enc t₂ := by
+  rintro A ⟨c₁, c₂, k, State, hfinite, machine, hA⟩
+  exact ⟨c₁ * C, c₁ * C + c₂, k, State, hfinite, machine,
+    hA.mono fun _ => Nat.mul_add_le_mul_add_of_le_mul_add (h _) c₁ c₂⟩
 
 /-- `BPTIME` is monotone in the time bound. -/
 theorem BPTIME_mono {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ n) :
     BPTIME enc t₁ ⊆ BPTIME enc t₂ :=
-  Nat.affineClass_mono bptimeBound_mono h
+  BPTIME_mono_of_le_mul_add (C := 1) fun n => by have := h n; omega
 
 /-- `BPTIME` only depends on the time bound eventually. -/
 theorem BPTIME_mono_of_eventually_le {enc : α ↪ List Bool} {t₁ t₂ : ℕ → ℕ}
     (h : ∀ᶠ n in atTop, t₁ n ≤ t₂ n) : BPTIME enc t₁ ⊆ BPTIME enc t₂ :=
-  Nat.affineClass_mono_of_eventually_le bptimeBound_mono h
+  let ⟨_, hC⟩ := Nat.exists_le_mul_add_of_eventually_le h
+  BPTIME_mono_of_le_mul_add hC
 
 end Cslib.Complexity

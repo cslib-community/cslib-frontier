@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.SuppCases
 This module proves the unforgeability case (III) of the necessity (converse) direction of Canetti's
 characterization of UC signatures ([Canetti2004], August 15, 2004 revision, §2.3, Definition 1 and
 Theorem 2, pp. 12–13), adapted to this library's typed, pull-based, profile-restricted, uniform
-strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked in #6043, #5293,
+strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked in #11047, #5293,
 and #8377). No implication to or from interactive Turing machine UC security ([Canetti2020]) is
 claimed.
 
@@ -95,62 +95,55 @@ private noncomputable def realEnvStep (S : WordSignatureScheme) (κ : ℕ)
     PMF (SigExecSpec q × SigRealState) :=
   Machine.closeEval (((corruptRouter ∅ (sigProtocol S κ ∅)).handle q).run st)
 
-/-- Unfold one closed step of `corruptRouter ∅ (sigProtocol S κ ∅)`. -/
-local macro "real_step" : tactic => `(tactic| (
-  simp only [realEnvStep, corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty _),
-    corruptRouter_handle_inr_inr, StateT.run_map]
-  simp only [sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, sigHybrid,
-    sigResource, Machine.comp, StateT.run, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.runFrom_pure, Machine.runFrom_sample, Machine.runFrom_map, Machine.closeEval_map,
-    Machine.closeEval_bind, Machine.closeEval_pure, Machine.closeEval_sample, ProbComp.eval_bind,
-    ProbComp.eval_pure, ProbComp.eval_map, SigSlots.onInput, SigSlots.onSigner,
-    SigSlots.onVerifier, Option.isNone_none, Option.isSome_some, Option.map_some,
-    Bool.false_eq_true, Bool.not_false, Bool.true_and, ↓reduceIte, map_pure, map_bind, pure_bind,
-    bind_assoc, PMF.map_bind, PMF.pure_map, PMF.pure_bind, PMF.bind_bind, PMF.map_comp,
-    Function.comp_def, Fin.one_eq_zero_iff, OfNat.ofNat_ne_zero]))
+private theorem realEnvStep_inl (S : WordSignatureScheme) (κ : ℕ) (i : Fin 2) (x : SigInput)
+    (p : SigSlots) (pk sk : List Bool) (reg : Bool) :
+    realEnvStep S κ (.inl (i, x)) (p, (pk, sk), reg) =
+      let r := p.onInput (if reg then some pk else none) i x
+      PMF.pure (r.1, r.2, (pk, sk), reg) := by
+  uc_norm [realEnvStep, corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty _),
+    sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, sigHybrid, sigResource,
+    Machine.comp, StateT.run]
 
 private theorem realEnvStep_keyGen (S : WordSignatureScheme) (κ : ℕ) (pk sk : List Bool) :
     realEnvStep S κ (.inl (0, .keyGen)) ({}, (pk, sk), false) =
-      PMF.pure (none, ({ keyGenPending := true }, (pk, sk), false)) := by real_step; rfl
+      PMF.pure (none, ({ keyGenPending := true }, (pk, sk), false)) :=
+  realEnvStep_inl S κ 0 .keyGen {} pk sk false
 
 private theorem realEnvStep_tickKeyGen (S : WordSignatureScheme) (κ : ℕ) (pk sk : List Bool) :
     realEnvStep S κ (.inr (.inr .tickKeyGen)) ({ keyGenPending := true }, (pk, sk), false) =
-      PMF.pure (.inr (), ({}, (pk, sk), true)) := by real_step; rfl
+      PMF.pure (.inr (), ({}, (pk, sk), true)) := by
+  uc_norm [realEnvStep, corruptRouter_handle_inr_inr, sigProtocol, HybridFunctionality.close,
+    HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run]
 
 private theorem realEnvStep_pollKey (S : WordSignatureScheme) (κ : ℕ) (pk sk : List Bool) :
     realEnvStep S κ (.inl (0, .pollKey)) ({}, (pk, sk), true) =
-      PMF.pure (some (.key pk), ({}, (pk, sk), true)) := by real_step; rfl
+      PMF.pure (some (.key pk), ({}, (pk, sk), true)) :=
+  realEnvStep_inl S κ 0 .pollKey {} pk sk true
 
 private theorem realEnvStep_sign (S : WordSignatureScheme) (κ : ℕ) (pk sk msg : List Bool)
     (so : Option (List Bool)) :
     realEnvStep S κ (.inl (0, .sign msg)) ({ sigOut := so }, (pk, sk), true) =
-      PMF.pure (none, ({ pendingSign := some msg, sigOut := none }, (pk, sk), true)) := by
-  real_step; rfl
+      PMF.pure (none, ({ pendingSign := some msg, sigOut := none }, (pk, sk), true)) :=
+  realEnvStep_inl S κ 0 (.sign msg) { sigOut := so } pk sk true
 
 private theorem realEnvStep_tickSign (S : WordSignatureScheme) (κ : ℕ) (pk sk msg : List Bool) :
     realEnvStep S κ (.inr (.inr .tickSign))
         ({ pendingSign := some msg, sigOut := none }, (pk, sk), true) =
       (S.sign sk msg).eval.map fun sig => (.inr (), ({ sigOut := some sig }, (pk, sk), true)) := by
-  unfold realEnvStep
-  erw [corruptRouter_handle_inr_inr, StateT.run_map]
-  simp only [sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, sigHybrid,
-    sigResource, Machine.comp, StateT.run, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.runFrom_pure, ↓reduceIte, map_pure, map_bind, pure_bind, bind_assoc]
-  erw [Machine.closeEval_map, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
-  refine (congrArg (PMF.bind _) (funext fun sig => ?_)).trans (PMF.bind_pure_comp _ _)
-  erw [Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  uc_norm [realEnvStep, corruptRouter_handle_inr_inr]
+  uc_norm [sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, sigHybrid,
+    sigResource, Machine.comp, StateT.run, ↓reduceIte]
 
 private theorem realEnvStep_pollSign (S : WordSignatureScheme) (κ : ℕ) (pk sk sig : List Bool) :
     realEnvStep S κ (.inl (0, .pollSign)) ({ sigOut := some sig }, (pk, sk), true) =
-      PMF.pure (some (.signature sig), ({ sigOut := some sig }, (pk, sk), true)) := by
-  real_step; rfl
+      PMF.pure (some (.signature sig), ({ sigOut := some sig }, (pk, sk), true)) :=
+  realEnvStep_inl S κ 0 .pollSign { sigOut := some sig } pk sk true
 
 private theorem realEnvStep_verify (S : WordSignatureScheme) (κ : ℕ) (pk sk msg sig : List Bool)
     (so : Option (List Bool)) :
     realEnvStep S κ (.inl (1, .verify pk msg sig)) ({ sigOut := so }, (pk, sk), true) =
       PMF.pure (none, ({ sigOut := so, pendingVerify := some (pk, msg, sig) }, (pk, sk), true)) :=
-  by real_step; rfl
+  realEnvStep_inl S κ 1 (.verify pk msg sig) { sigOut := so } pk sk true
 
 private theorem realEnvStep_tickVerify (S : WordSignatureScheme) (κ : ℕ)
     (pk sk msg sig : List Bool) (so : Option (List Bool)) :
@@ -158,14 +151,15 @@ private theorem realEnvStep_tickVerify (S : WordSignatureScheme) (κ : ℕ)
         ({ sigOut := so, pendingVerify := some (pk, msg, sig) }, (pk, sk), true) =
       PMF.pure (.inr (),
         ({ sigOut := so, verifyOut := some (S.verify pk msg sig) }, (pk, sk), true)) := by
-  real_step; rfl
+  uc_norm [realEnvStep, corruptRouter_handle_inr_inr, sigProtocol, HybridFunctionality.close,
+    HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run]
 
 private theorem realEnvStep_pollVerify (S : WordSignatureScheme) (κ : ℕ) (pk sk : List Bool)
     (so : Option (List Bool)) (ok : Bool) :
     realEnvStep S κ (.inl (1, .pollVerify)) ({ sigOut := so, verifyOut := some ok }, (pk, sk),
         true) =
-      PMF.pure (some (.verified ok), ({ sigOut := so, verifyOut := some ok }, (pk, sk), true)) := by
-  real_step; rfl
+      PMF.pure (some (.verified ok), ({ sigOut := so, verifyOut := some ok }, (pk, sk), true)) :=
+  realEnvStep_inl S κ 1 .pollVerify { sigOut := so, verifyOut := some ok } pk sk true
 
 private theorem realInit_eval (S : WordSignatureScheme) (κ : ℕ) :
     ((corruptRouter ∅ (sigProtocol S κ ∅)).init.eval : PMF SigRealState) =
@@ -321,11 +315,12 @@ private theorem idealEnvStep_inl
   uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
 
 /-- Phase 1–2 invariant of `fsig` at `C = ∅`. -/
-private def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
+@[expose] def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ (∀ m, fs.pendingSign = some m → m ∈ log) ∧
     (∀ p ∈ fs.signedPairs, p.2 ∈ log) ∧ fs.pendingVerify = none
 
-private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (fs : SigState)
+/-- `IdealLogInv` is preserved by every backdoor query on `fsig`. -/
+theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (fs : SigState)
     (h : IdealLogInv log fs) : IdealLogInv log (fsigOnBackdoor q fs).2 := by
   obtain ⟨hc, hpend, hpairs, hvp⟩ := h
   cases q with
@@ -343,13 +338,14 @@ private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (
   | deliverVerify ok => simp only [fsigOnBackdoor, hvp]; exact ⟨hc, hpend, hpairs, hvp⟩
 
 /-- Phase 3 invariant of `fsig` at `C = ∅` while verifying an unqueried message `msg` under `pk`. -/
-private def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
+@[expose] def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ fs.vk = some pk ∧ hasSignedMsg fs.signedPairs msg = false ∧
     fs.pendingSign ≠ some msg ∧
     (∀ pk' m' s', fs.pendingVerify = some (pk', m', s') → pk' = pk ∧ m' = msg) ∧
     fs.verifyOut ≠ some true
 
-private theorem idealVerifyInv_onBackdoor (pk msg : List Bool) (q : SigBackQ) (fs : SigState)
+/-- `IdealVerifyInv` is preserved by every backdoor query on `fsig`. -/
+theorem idealVerifyInv_onBackdoor (pk msg : List Bool) (q : SigBackQ) (fs : SigState)
     (h : IdealVerifyInv pk msg fs) : IdealVerifyInv pk msg (fsigOnBackdoor q fs).2 := by
   obtain ⟨hc, hvk, hns, hps, hvp, hvo⟩ := h
   cases q with

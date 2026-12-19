@@ -64,7 +64,7 @@ theorem ofDeterministic_initial (machine : MultiTapeTM k Symbol State) :
 
 /-- Embedding a deterministic machine runs its transition with blank oracle writes and zero head
 moves. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem ofDeterministic_tr (machine : MultiTapeTM k Symbol State)
     (state : State) (symbol : Option Symbol) (work : Fin k → Option Symbol)
     (answer : Oracle → Option Symbol) :

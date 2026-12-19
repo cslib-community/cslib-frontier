@@ -207,7 +207,7 @@ private theorem isElementaryFamily_firstBitField : IsElementaryFamily firstBitFi
   exists_coeffBound := ⟨1, by norm_num, fun _ i m => by
     rw [Fin.fin_one_eq_zero i]
     simp only [firstBitField, VectorFieldExpr.toMvPolynomial_sub, VectorFieldExpr.toMvPolynomial]
-    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_X, MvPolynomial.coeff_X]
+    rw [AddMonoidAlgebra.coeff_sub, sub_apply, MvPolynomial.coeff_X, MvPolynomial.coeff_X]
     split_ifs <;> norm_num⟩
   noParamMul _ i := by
     rw [Fin.fin_one_eq_zero i]
@@ -246,14 +246,19 @@ private theorem attracts_firstBit (w : List Bool) :
     ext i
     rw [Fin.fin_one_eq_zero i]
     simp [evalField_firstBitField, firstBitAttractor]
-  forwardInvariant x₀ hx₀ γ h0 hγ t ht := by
-    have heq := eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
-      hγ (isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀)
-      (by ext i; rw [Fin.fin_one_eq_zero i]; simp [h0, linearRelax]) ht
+  forwardInvariant x₀ hx₀ := by
+    have hzero : linearRelax (firstBitParams w) x₀ 0 = x₀ := by
+      ext i
+      rw [Fin.fin_one_eq_zero i]
+      simp [linearRelax]
+    have hsol := isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀
+    refine ⟨linearRelax (firstBitParams w) x₀, hzero, hsol, fun t ht => ?_, fun _ h0 hη =>
+      eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
+        hη hsol (h0.trans hzero.symm)⟩
     rw [Metric.mem_closedBall, dist_eq_norm] at hx₀ ⊢
     rw [pi_norm_le_iff_of_nonneg zero_le_one]
     intro i
-    rw [Fin.fin_one_eq_zero i, heq]
+    rw [Fin.fin_one_eq_zero i]
     have hinit : |x₀ 0 - (firstBitParams w 0 : ℝ)| ≤ 1 := by
       simpa [firstBitAttractor] using (pi_norm_le_iff_of_nonneg zero_le_one).mp hx₀ 0
     have hexp : Real.exp (-t) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
@@ -428,9 +433,9 @@ theorem not_isElementaryFamily_paramScaledFirstBitField :
         have := congrArg (fun f : Fin 1 →₀ ℕ => f 0) h
         simp at this
       rw [show q = MvPolynomial.C 1 + MvPolynomial.X 0 ^ 2 by simp [q, sq],
-        AddMonoidAlgebra.coeff_add, Finsupp.add_apply, MvPolynomial.coeff_C,
+        AddMonoidAlgebra.coeff_add, add_apply, MvPolynomial.coeff_C,
         MvPolynomial.coeff_X_pow]
-      simp [hne]
+      simp [hne.symm]
     have hle : (Finsupp.single (0 : Fin 1) 2).sum (fun _ e => e) ≤ q.totalDegree :=
       Finset.le_sup (f := fun s : Fin 1 →₀ ℕ => s.sum fun _ e => e)
         (MvPolynomial.mem_support_iff.mpr (by rw [hcoeff]; norm_num))
@@ -453,8 +458,8 @@ theorem not_isElementaryFamily_sizeScaledFirstBitField :
       simp at this
   simp only [VectorFieldExpr.toMvPolynomial_sub, VectorFieldExpr.toMvPolynomial,
     MvPolynomial.coeff_C_mul]
-  rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_X, MvPolynomial.coeff_X]
-  simp only [hne, ↓reduceIte, zero_sub, mul_neg, mul_one, abs_neg,
+  rw [AddMonoidAlgebra.coeff_sub, sub_apply, MvPolynomial.coeff_X, MvPolynomial.coeff_X]
+  simp only [hne.symm, ↓reduceIte, zero_sub, mul_neg, mul_one, abs_neg,
     abs_of_nonneg (Nat.cast_nonneg (α := ℚ) (k + 1))]
   exact hk.trans (by exact_mod_cast Nat.lt_succ_self k)
 
@@ -618,17 +623,18 @@ theorem isElementaryFamily_maxVectorField : IsElementaryFamily maxVectorField wh
     by_cases h1 : m = 1
     · simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.toMvPolynomial_sub,
         VectorFieldExpr.toMvPolynomial]
-      rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_C, MvPolynomial.coeff_X]
+      rw [AddMonoidAlgebra.coeff_sub, sub_apply, MvPolynomial.coeff_C, MvPolynomial.coeff_X]
       split_ifs <;> norm_num
     · simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.toMvPolynomial,
         VectorFieldExpr.toMvPolynomial_sub]
       change |(maxPoly m i).coeff s| ≤ 1
-      simp only [maxPoly, mul_sub, Finset.mul_sum, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+      simp only [maxPoly, mul_sub, Finset.mul_sum, AddMonoidAlgebra.coeff_sub, sub_apply,
         MvPolynomial.coeff_sum]
       have hterm1 : (MvPolynomial.X (R := ℚ) (Sum.inl i) * MvPolynomial.X (Sum.inr i)).coeff s =
           if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr i) 1 = s then 1 else 0 := by
         rw [MvPolynomial.X, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, one_mul,
           MvPolynomial.coeff_monomial]
+        exact if_congr eq_comm rfl rfl
       have hterm2 (j : Fin m) :
           (MvPolynomial.X (R := ℚ) (Sum.inl i) *
             (MvPolynomial.X (Sum.inr j) * MvPolynomial.X (Sum.inl j))).coeff s =
@@ -637,6 +643,7 @@ theorem isElementaryFamily_maxVectorField : IsElementaryFamily maxVectorField wh
         rw [← mul_assoc, MvPolynomial.X, MvPolynomial.X, MvPolynomial.X,
           MvPolynomial.monomial_mul_monomial, MvPolynomial.monomial_mul_monomial, one_mul, one_mul,
           MvPolynomial.coeff_monomial]
+        exact if_congr eq_comm rfl rfl
       simp_rw [hterm1, hterm2]
       have ha : (0 : ℚ) ≤ (if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr i) 1 = s
           then 1 else 0) ∧
@@ -898,10 +905,11 @@ theorem attractsExponentiallyOn_maxBasin {m : ℕ} (hm : 2 ≤ m) (c : Fin m →
         (fun h => absurd (Finset.mem_univ k) h)]
       simp
     by_cases hik : i = k <;> simp [hik, hsum]
-  forwardInvariant x₀ hx₀ γ h0 hγ s hs := by
-    have huniq := eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c) hγ
-      (isIntegralCurveOn_maxFlow hm c x₀ hx₀.2) (by rw [h0, maxFlow_zero])
-    rw [huniq hs]
+  forwardInvariant x₀ hx₀ := by
+    have hsol := isIntegralCurveOn_maxFlow hm c x₀ hx₀.2
+    refine ⟨maxFlow c x₀, maxFlow_zero c x₀, hsol, fun s hs => ?_, fun _ h0 hη =>
+      eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c)
+        hη hsol (h0.trans (maxFlow_zero c x₀).symm)⟩
     refine ⟨div_pos (mul_pos hx₀.1 (Real.exp_pos _)) (hx₀.2 s hs), fun t ht => ?_⟩
     rw [maxFlowDenom_maxFlow c x₀ (hx₀.2 s hs).ne' t]
     exact div_pos (hx₀.2 (s + t) (add_nonneg hs ht)) (hx₀.2 s hs)
