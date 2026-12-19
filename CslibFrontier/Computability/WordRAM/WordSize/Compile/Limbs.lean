@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.WordRAM.WordSize.BitStream
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

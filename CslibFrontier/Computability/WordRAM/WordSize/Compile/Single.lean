@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Limbs
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Growing fast-path Word-RAM word-size compiler (`w₁ ≤ w₂`)

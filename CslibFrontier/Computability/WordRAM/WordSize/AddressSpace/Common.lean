@@ -37,8 +37,7 @@ clearing, flat-operation lifting, and single-word grow/shrink routines shared by
 * `withClear_exec`: frontier-preserving epilogue folding for `SimPost` (supporting relation and
   scratch-predicate transitions).
 * `clearList_exec`: `CodeExecPeak` specification for `clearListCode`.
-* `asData_set_regs_apply`, `asData_setAddressSpace_apply`: `scoped grind` projection rules for
-  `AddressSpace.Data.set` and `AddressSpace.Data.setAddressSpace`.
+* `asData_set_regs_apply`: `scoped grind` projection rule for `AddressSpace.Data.set`.
 * `ASPortRel.of_kept`: preservation of `ASPortRel` across steps preserving kept registers and
   address spaces.
 * `compilePortOp_exec`, `growPort_exec`: `CodeExecPeak` simulation theorems for `compilePortOp` and
@@ -59,8 +58,7 @@ variable {ι : Type*} {σ : AddressSpaceSig ι}
     (i j : Fin r) (v : ℕ) : (x.set i v).regs j = if j = i then v else x.regs j := by
   simp [AddressSpace.Data.set, Function.update_apply]
 
-/-- Reading a port after `AddressSpace.Data.setAddressSpace` updates port `t` to `bank`. -/
-@[scoped grind =] theorem asData_setAddressSpace_apply [DecidableEq ι] {r : ℕ}
+@[local grind =] private theorem asData_setAddressSpace_apply [DecidableEq ι] {r : ℕ}
     (x : AddressSpace.Data ι r) (t p : ι) (bank : WordRAM.AddressSpace) :
     (x.setAddressSpace t bank).addressSpaces p = if p = t then bank else x.addressSpaces p := by
   simp [AddressSpace.Data.setAddressSpace, Function.update_apply]
