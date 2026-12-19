@@ -23,7 +23,7 @@ the same at every admitted fitting width. The time bound may depend on width. Th
 bound is in input size alone and its constants are shared across widths.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GenericRAM
 
@@ -32,6 +32,7 @@ variable {M : Model} {r : ℕ}
 /-- Halting after exactly `n` instructions, returning the base address of a readable output
 slice in the final memory. Output values must be valid to move, and each cell must be addressable.
 An empty slice still requires a valid base pointer. -/
+@[expose]
 def ExecutesSlice (k : M.Config) (p : Program M r) (s : State M r) (out : List M.Value) (n : ℕ)
     (address_eq : M.Address = ℕ := by rfl) : Prop :=
   ∃ t m v ptr, Runs k p s t m ∧ step k p t = .halt v ∧ n = m + 1 ∧
@@ -70,6 +71,7 @@ theorem executesSlice_of_runs [Field K] [DecidableEq K] {less : K → K → Opti
 
 /-- Every input cell has an address and every natural word fits. Field elements fit at every
 width. A length header, if any, is part of `input`. -/
+@[expose]
 def InputFits (w : ℕ) (input : List (ℕ ⊕ K)) : Prop :=
   input.length ≤ 2 ^ w ∧ ∀ v ∈ input, admissible w v = true
 
@@ -114,6 +116,7 @@ variable (encIn : ValueEncoding (model K less) α) (encOut : ValueEncoding (mode
 
 /-- A family indexed by word width solves the relation within the given time bound. Each valid
 input admits a fitting width, and its output is shared across all admitted fitting widths. -/
+@[expose]
 def ProgramsSolveInTime (P : ℕ → Program (model K less) r) (valid : α → Prop)
     (R : α → β → Prop) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∀ a, valid a →
@@ -124,12 +127,14 @@ def ProgramsSolveInTime (P : ℕ → Program (model K less) r) (valid : α → P
 
 /-- A width-indexed program family of bounded code length solves the search relation on valid
 inputs, with the same output across all admitted fitting widths for each input. -/
+@[expose]
 def SearchComputableInTime (valid : α → Prop) (R : α → β → Prop) (time : α → ℕ → ℕ)
     (allowed : α → ℕ → Prop) : Prop :=
   ∃ r, ∃ P : ℕ → Program (model K less) r,
     (∃ L, ∀ w, (P w).length ≤ L) ∧ ProgramsSolveInTime encIn encOut P valid R time allowed
 
 /-- A single program solves the search relation at all admitted fitting widths of valid inputs. -/
+@[expose]
 def UniformSearchComputableInTime (valid : α → Prop) (R : α → β → Prop) (time : α → ℕ → ℕ)
     (allowed : α → ℕ → Prop) : Prop :=
   ∃ r, ∃ p : Program (model K less) r,
@@ -137,16 +142,17 @@ def UniformSearchComputableInTime (valid : α → Prop) (R : α → β → Prop)
 
 /-- A bounded-code width-indexed family computes the encoded function. -/
 @[fun_prop]
-def ComputableInTime (f : α → β) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
+abbrev ComputableInTime (f : α → β) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   SearchComputableInTime encIn encOut (fun _ => True) (fun a b => b = f a) time allowed
 
 /-- A single program computes the encoded function. -/
 @[fun_prop]
-def UniformComputableInTime (f : α → β) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
+abbrev UniformComputableInTime (f : α → β) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   UniformSearchComputableInTime encIn encOut (fun _ => True) (fun a b => b = f a) time allowed
 
 /-- Uniform search with a shared eventual bound `c * T (size a)` across all admitted fitting
 widths. The program must still terminate correctly on smaller valid inputs. -/
+@[expose]
 def UniformSearchComputableInO (valid : α → Prop) (R : α → β → Prop) (size : α → ℕ)
     (T : ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∃ time, UniformSearchComputableInTime encIn encOut valid R time allowed ∧
@@ -155,19 +161,19 @@ def UniformSearchComputableInO (valid : α → Prop) (R : α → β → Prop) (s
 
 /-- Uniform function computation in asymptotic time with constants shared across widths. -/
 @[fun_prop]
-def UniformComputableInO (f : α → β) (size : α → ℕ) (T : ℕ → ℕ)
+abbrev UniformComputableInO (f : α → β) (size : α → ℕ) (T : ℕ → ℕ)
     (allowed : α → ℕ → Prop) : Prop :=
   UniformSearchComputableInO encIn encOut (fun _ => True) (fun a b => b = f a) size T allowed
 
 /-- Uniform asymptotic search at every fitting width above a positive logarithmic threshold. -/
-def UniformSearchComputableInOLogWord (valid : α → Prop) (R : α → β → Prop)
+abbrev UniformSearchComputableInOLogWord (valid : α → Prop) (R : α → β → Prop)
     (size : α → ℕ) (T : ℕ → ℕ) : Prop :=
   ∃ k, 0 < k ∧ UniformSearchComputableInO encIn encOut valid R size T
     (fun a w => WordRAM.logWidth k (size a) ≤ w)
 
 /-- Uniform asymptotic function computation above a positive logarithmic word threshold. -/
 @[fun_prop]
-def UniformComputableInOLogWord (f : α → β) (size : α → ℕ) (T : ℕ → ℕ) : Prop :=
+abbrev UniformComputableInOLogWord (f : α → β) (size : α → ℕ) (T : ℕ → ℕ) : Prop :=
   UniformSearchComputableInOLogWord encIn encOut (fun _ => True) (fun a b => b = f a) size T
 
 variable {encIn encOut}
@@ -199,13 +205,13 @@ theorem UniformComputableInOLogWord.of_program {f : α → β} {size : α → �
 /-- Exact Real RAM function computation with the standard encodings and a logarithmic word
 threshold. Size defaults to the number of encoded input cells. -/
 @[fun_prop]
-def RealComputableInO [a : RealEncodable α] [b : RealEncodable β] (f : α → β) (T : ℕ → ℕ)
+abbrev RealComputableInO [a : RealEncodable α] [b : RealEncodable β] (f : α → β) (T : ℕ → ℕ)
     (size : α → ℕ := a.encoding.size) : Prop :=
   UniformComputableInOLogWord a.encoding b.encoding f size T
 
 /-- Exact Real RAM search on inputs satisfying `valid`, with the standard encodings and a
 logarithmic word threshold. Size defaults to the number of encoded input cells. -/
-def RealSearchComputableInO [a : RealEncodable α] [b : RealEncodable β] (valid : α → Prop)
+abbrev RealSearchComputableInO [a : RealEncodable α] [b : RealEncodable β] (valid : α → Prop)
     (R : α → β → Prop) (T : ℕ → ℕ) (size : α → ℕ := a.encoding.size) : Prop :=
   UniformSearchComputableInOLogWord a.encoding b.encoding valid R size T
 

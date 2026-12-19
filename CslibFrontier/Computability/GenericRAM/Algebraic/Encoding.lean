@@ -23,7 +23,7 @@ fields in order. Lists prefix the concatenation with the number of elements; fin
 of a known dimension omit this header. Sums and options use a one-word constructor tag.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GenericRAM.Algebraic
 
@@ -110,23 +110,30 @@ noncomputable def encEuclidean (d : ℕ) : ValueEncoding real (EuclideanSpace �
   (encFinVec encReal d).comap WithLp.ofLp (WithLp.ofLp_injective 2)
 
 @[simp] theorem encWord_encode (n : ℕ) :
-    (encWord (less := less)).encode n = [.inl n] := rfl
+    (encWord (less := less)).encode n = [.inl n] := by
+  unfold encWord
+  exact ValueEncoding.encode_ofFixedLength _ _ _ _ _
 
 @[simp] theorem encField_encode (x : K) :
-    (encField (less := less)).encode x = [.inr x] := rfl
+    (encField (less := less)).encode x = [.inr x] := by
+  unfold encField
+  exact ValueEncoding.encode_ofFixedLength _ _ _ _ _
 
 @[simp] theorem encBool_encode (b : Bool) :
-    (encBool (less := less)).encode b = [.inl b.toNat] := rfl
+    (encBool (less := less)).encode b = [.inl b.toNat] := by
+  rw [encBool, ValueEncoding.encode_comap, encWord_encode]
 
 @[simp] theorem encProd_encode (a : ValueEncoding (model K less) α)
     (b : ValueEncoding (model K less) β) (x : α × β) :
-    (encProd a b).encode x = a.encode x.1 ++ b.encode x.2 := rfl
+    (encProd a b).encode x = a.encode x.1 ++ b.encode x.2 := by rfl
 
 @[simp] theorem encList_encode (e : ValueEncoding (model K less) α) (l : List α) :
-    (encList e).encode l = .inl l.length :: l.flatMap e.encode := rfl
+    (encList e).encode l = .inl l.length :: l.flatMap e.encode := by rfl
 
-@[simp] theorem encList_getElem_zero (e : ValueEncoding (model K less) α) (l : List α) :
-    ((encList e).encode l)[0]'(Nat.zero_lt_succ _) = .inl l.length := rfl
+theorem encList_getElem_zero (e : ValueEncoding (model K less) α) (l : List α) :
+    ((encList e).encode l)[0]'(by
+      rw [encList_encode]
+      exact Nat.zero_lt_succ _) = .inl l.length := by rfl
 
 /-- The size of a list with a one-word header and fixed-size elements. -/
 theorem encList_size_of_fixedLength (e : ValueEncoding (model K less) α) {n : ℕ}
@@ -143,21 +150,28 @@ theorem encList_getElem?_of_fixedLength (e : ValueEncoding (model K less) α) {n
   exact List.getElem?_flatMap_mul_add l e.encode n (fun a _ => h a) hi hj
 
 @[simp] theorem encOption_encode_none (e : ValueEncoding (model K less) α) :
-    (encOption e).encode none = [.inl 0] := rfl
+    (encOption e).encode none = [.inl 0] := by rfl
 
 @[simp] theorem encOption_encode_some (e : ValueEncoding (model K less) α) (x : α) :
-    (encOption e).encode (some x) = .inl 1 :: e.encode x := rfl
+    (encOption e).encode (some x) = .inl 1 :: e.encode x := by rfl
 
 @[simp] theorem encSum_encode_inl (a : ValueEncoding (model K less) α)
     (b : ValueEncoding (model K less) β) (x : α) :
-    (encSum a b).encode (.inl x) = .inl 0 :: a.encode x := rfl
+    (encSum a b).encode (.inl x) = .inl 0 :: a.encode x := by rfl
 
 @[simp] theorem encSum_encode_inr (a : ValueEncoding (model K less) α)
     (b : ValueEncoding (model K less) β) (y : β) :
-    (encSum a b).encode (.inr y) = .inl 1 :: b.encode y := rfl
+    (encSum a b).encode (.inr y) = .inl 1 :: b.encode y := by rfl
+
+@[simp] theorem encFinVec_encode (e : ValueEncoding (model K less) α) {d : ℕ} (v : Fin d → α) :
+    (encFinVec e d).encode v = (List.ofFn v).flatMap e.encode := by rfl
 
 @[simp] theorem encEuclidean_encode {d : ℕ} (v : EuclideanSpace ℝ (Fin d)) :
     (encEuclidean d).encode v = List.ofFn (fun i : Fin d => .inr (v i)) := by
+  rw [encEuclidean, ValueEncoding.encode_comap, encFinVec_encode]
+  have hfield : encReal.encode = (fun x => [Sum.inr (α := ℕ) x]) :=
+    funext fun x => encField_encode x
+  rw [hfield]
   change (List.ofFn fun i : Fin d => v i).flatMap (fun x => [Sum.inr (α := ℕ) x]) = _
   simp only [← List.map_eq_flatMap, List.map_ofFn, Function.comp_def]
 

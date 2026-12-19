@@ -18,7 +18,7 @@ and fixed-length sequences concatenate codes without extra delimiters. Each cell
 value of the model, even when that value has no finite binary representation.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GenericRAM
 
@@ -58,6 +58,10 @@ def ofFixedLength (encode : α → List M.Value) (n : ℕ) (hlen : ∀ a, (encod
     let ⟨hab, hrest⟩ := List.append_inj h ((hlen a).trans (hlen b).symm)
     ⟨hinj hab, hrest⟩
 
+@[simp] theorem encode_ofFixedLength (encode : α → List M.Value) (n : ℕ)
+    (hlen : ∀ a, (encode a).length = n) (hinj : Function.Injective encode) (a : α) :
+    (ofFixedLength encode n hlen hinj).encode a = encode a := by rfl
+
 /-- Encode through an injective map, for example from a record to its fields. -/
 def comap (e : ValueEncoding M β) (f : α → β) (hf : Function.Injective f) : ValueEncoding M α where
   encode a := e.encode (f a)
@@ -66,11 +70,12 @@ def comap (e : ValueEncoding M β) (f : α → β) (hf : Function.Injective f) :
     ⟨hf hab, hrest⟩
 
 @[simp] theorem encode_comap (e : ValueEncoding M β) (f : α → β) (hf : Function.Injective f)
-    (a : α) : (e.comap f hf).encode a = e.encode (f a) := rfl
+    (a : α) : (e.comap f hf).encode a = e.encode (f a) := by rfl
 
 end ValueEncoding
 
 /-- The contiguous region starting at `outPtr` stores the supplied values in order. -/
+@[expose]
 def OutputsSlice {V : Type*} (mem : ℕ → V) (outPtr : ℕ) (output : List V) : Prop :=
   ∀ i (hi : i < output.length), mem (outPtr + i) = output[i]'hi
 
@@ -91,6 +96,7 @@ def OutputsSlice {V : Type*} (mem : ℕ → V) (outPtr : ℕ) (output : List V) 
 
 /-- Start at instruction zero, writing the input into consecutive cells starting at zero.
 All registers and all other addresses contain `default`. -/
+@[expose]
 def State.initList (default : M.Value) (input : List M.Value)
     (address_eq : M.Address = ℕ := by rfl) : State M r :=
   ⟨0, Data.init default (fun a => input.getD (cast address_eq a) default)⟩

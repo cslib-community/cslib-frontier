@@ -10,7 +10,6 @@ module
 import CslibFrontier.Computability.GenericRAM.Function
 import CslibFrontier.Computability.GenericRAM.SparseMemory.FromList
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.NormNum
 
 /-!
 # Slice output of an exact Real RAM
@@ -63,8 +62,7 @@ private theorem dropFirst_correct (l : List (ℝ × ℝ)) (w : ℕ) (hw : 6 < 2 
       (Relation.RelatesInSteps.single hbranch).head _ _ _ _ hload
     refine ⟨3, executesSlice_of_runs hr (hhalt (by omega) ?_) (by omega) ?_ ?_ ?_, by decide⟩
     · rfl
-    · change 1 ≤ 2 ^ w
-      omega
+    · simpa [points] using (show 1 ≤ 2 ^ w by omega)
     · exact State.outputsSlice_initList (M := real) (r := 3) (.inl 0) (points.encode []) rfl
     · exact hi.2
   | cons p l =>
@@ -97,6 +95,7 @@ private theorem dropFirst_correct (l : List (ℝ × ℝ)) (w : ℕ) (hw : 6 < 2 
         _ _ _ _ hone).head _ _ _ _ hbranch).head _ _ _ _ hload
     have hvalues : ∀ v ∈ points.encode l, admissible w v = true := by
       intro v hv
+      rw [encList_encode] at hv
       rcases List.mem_cons.1 hv with rfl | hv
       · simp [admissible, hn]
       · exact hi.2 v (by simp [points, List.flatMap_cons, hv])
@@ -109,7 +108,11 @@ private theorem dropFirst_correct (l : List (ℝ × ℝ)) (w : ℕ) (hw : 6 < 2 
       have hin : OutputsSlice s.data.mem 0 (points.encode (p :: l)) :=
         State.outputsSlice_initList (M := real) (r := 3) (.inl 0) (points.encode (p :: l)) rfl
       have htail : OutputsSlice s.data.mem 3 (l.flatMap (encProd encReal encReal).encode) := by
-        exact (outputsSlice_cons.mp (outputsSlice_cons.mp (outputsSlice_cons.mp hin).2).2).2
+        simp only [points, encList_encode, List.flatMap_cons, encProd_encode, encField_encode,
+          List.cons_append, List.nil_append, outputsSlice_cons] at hin
+        obtain ⟨_, _, _, htail⟩ := hin
+        exact htail
+      rw [encList_encode]
       refine outputsSlice_cons.mpr ⟨by simp [stored, Data.write], ?_⟩
       intro i hidx
       change Function.update s.data.mem 2 (.inl l.length) (3 + i) = _
@@ -144,12 +147,24 @@ example : RealSearchComputableInO (fun l : List (ℝ × ℝ) => l ≠ [])
 
 example :
     (HasValueEncoding.encoding (M := real) (α := Option (ℕ ⊕ Bool))).encode
-      (some (.inr true)) = [.inl 1, .inl 1, .inl 1] := rfl
+      (some (.inr true)) = [.inl 1, .inl 1, .inl 1] := by
+  change (encOption (encSum (encWord (K := ℝ)) encBool)).encode _ = _
+  simp
 
 example {d : ℕ} (v : EuclideanSpace ℝ (Fin d)) :
     (HasValueEncoding.encoding (M := real)).encode v =
       List.ofFn (fun i : Fin d => .inr (v i)) :=
   encEuclidean_encode v
+
+example :
+    ExecutesSlice (M := real) (r := 1) 0 [.halt 0] (.initList (.inl 0) []) [] 1 ∧
+      ¬ ExecutesSlice (M := real) (r := 1) 0 [.halt 0] (.initList (.inl 1) []) [] 1 := by
+  constructor
+  · exact executesSlice_of_runs (ptr := 0) (.refl _) rfl (by decide) (by decide)
+      (by simp [OutputsSlice]) (by simp)
+  · intro h
+    obtain ⟨_, hv⟩ := h.executes
+    exact not_executes_of_fault rfl hv
 
 example (l : List (ℝ × ℝ)) (i : ℕ) :
     (State.initList (M := real) (r := 3) (.inl 0) (points.encode l)).data.mem i =
