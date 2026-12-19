@@ -146,7 +146,7 @@ theorem sum_fracJobWork_jobs [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p
       simp only [fracJobWork, intervalOverlap, jobPrefix, jobBefore, T]
       rw [min_comm (∑ k with k ≤ j, p k), max_comm (∑ k with k < j, p k)]
   rw [hrew, sum_intervalOverlap_fin _ _ p hp]
-  have hC : 0 ≤ T * speedBefore s i := mul_nonneg hT (speedBefore_nonneg hs i)
+  have hC : 0 ≤ T * speedBefore s i := mul_nonneg hT (speedBefore_nonneg (fun l => (hs l).le) i)
   have hcap : 0 ≤ T * s i := mul_nonneg hT (hs i).le
   have hCD : T * speedPrefix s i = T * speedBefore s i + T * s i := by
     rw [speedPrefix_eq_speedBefore_add, mul_add]
@@ -183,7 +183,8 @@ theorem job_div_speed_le_makespanLB_of_fracJobWork_pos [NeZero m] {p : Fin n →
   obtain ⟨ij, hij_p, hij_pref⟩ := exists_jobLB_minimizer p s j
   have hi_le : i ≤ ij := not_lt.mp fun hlt => by
     linarith [(lt_of_fracJobWork_pos hpos).2, (div_le_iff₀ (speedPrefix_pos hs ij)).mp hij_pref,
-      mul_le_mul_of_nonneg_left (speedPrefix_le_speedBefore_of_lt hs hlt) (makespanLB_nonneg hp hs)]
+      mul_le_mul_of_nonneg_left (speedPrefix_le_speedBefore_of_lt (fun l => (hs l).le) hlt)
+        (makespanLB_nonneg hp hs)]
   exact (div_le_div_of_nonneg_left (hp j) (hs ij) (hs_anti hi_le)).trans hij_p
 
 /-- Each job receives positive fractional work on at most two consecutive sorted machines:
@@ -204,8 +205,10 @@ theorem fracJobWork_support_adjacent [NeZero m] {p : Fin n → ℝ} (hp : ∀ j,
     (div_le_div_of_nonneg_left (hp j) (hs i₂) (hs_anti hmid2.le)).trans
       (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti h₂)
   have hchain : T * speedPrefix s i₁ + T * s iMid ≤ T * speedBefore s i₂ := by
-    have h1 := mul_le_mul_of_nonneg_left (speedPrefix_le_speedBefore_of_lt hs h1mid) hT
-    have h2 := mul_le_mul_of_nonneg_left (speedPrefix_le_speedBefore_of_lt hs hmid2) hT
+    have h1 := mul_le_mul_of_nonneg_left
+      (speedPrefix_le_speedBefore_of_lt (fun l => (hs l).le) h1mid) hT
+    have h2 := mul_le_mul_of_nonneg_left
+      (speedPrefix_le_speedBefore_of_lt (fun l => (hs l).le) hmid2) hT
     rw [speedPrefix_eq_speedBefore_add, mul_add] at h2
     linarith
   linarith [(lt_of_fracJobWork_pos h₁).1, (lt_of_fracJobWork_pos h₂).2,
@@ -350,10 +353,10 @@ private theorem card_straddleJobs_le_one {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ 
   Finset.card_le_one.mpr fun j₁ hj₁ j₂ hj₂ => by
     simp only [straddleJobs, Finset.mem_filter, Finset.mem_univ, true_and] at hj₁ hj₂
     rcases lt_trichotomy j₁ j₂ with h | h | h
-    · have : jobPrefix p j₁ ≤ jobBefore p j₂ := sum_le_le_sum_lt_of_lt hp h
+    · have : jobPrefix p j₁ ≤ jobBefore p j₂ := jobPrefix_le_jobBefore_of_lt hp h
       linarith
     · exact h
-    · have : jobPrefix p j₂ ≤ jobBefore p j₁ := sum_le_le_sum_lt_of_lt hp h
+    · have : jobPrefix p j₂ ≤ jobBefore p j₁ := jobPrefix_le_jobBefore_of_lt hp h
       linarith
 
 private theorem coupledRoundSorted_excess_pointwise [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
@@ -544,7 +547,7 @@ theorem fracWork_isAntitoneWork {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     fracLoadSorted (w ∘ descOrderEquiv w) (s ∘ descOrderEquiv s) ((descOrderEquiv s).symm i))
     fun sa hsa i x hx hlt_s => ?_
   set sb := Function.update sa i x
-  have hsb : ∀ k, 0 < sb k := pos_update hsa i hx
+  have hsb : ∀ k, 0 < sb k := update_mem_posCosts hsa i hx
   set α : ℝ := x / sa i
   have hα_pos : 0 < α := div_pos hx (hsa i)
   set p := w ∘ descOrderEquiv w
@@ -574,7 +577,8 @@ theorem fracWork_isAntitoneWork {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
           lt_of_lt_of_le (Finset.mem_filter.mp hl).2 (descOrderEquiv_update_prefix_eq hlt_s).2⟩)
         fun l _ _ => (hsb (eb l)).le
   exact min_le_min hcap_le (max_le_max_left 0 (sub_le_sub_left
-    ((mul_le_mul_of_nonneg_right hTa_le_Tb (speedBefore_nonneg (fun k => hsa (ea k)) _)).trans
+    ((mul_le_mul_of_nonneg_right hTa_le_Tb
+        (speedBefore_nonneg (fun k => (hsa (ea k)).le) _)).trans
       (mul_le_mul_of_nonneg_left hsum_le (makespanLB_nonneg hp fun k => hsb (eb k)))) _))
 
 /-- Coupled uniform-threshold randomized rounding allocation on arbitrary finite linearly ordered
@@ -698,7 +702,7 @@ theorem fracWork_eq_zero_of_large_cost {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {
       fun r => inv_pos.mpr (update_mem_posCosts hc i hx r)
     rw [Finset.sum_eq_zero fun j _ => hp0 j]
     exact mul_nonneg (makespanLB_nonneg hp fun r => hsx _)
-      (speedBefore_nonneg (fun r => hsx _) _)
+      (speedBefore_nonneg (fun r => (hsx _).le) _)
   · obtain ⟨C, hC⟩ := exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore hp hjStar_pos hP_eq
       hc i one_pos
     refine ⟨C, fun x hx => ?_⟩

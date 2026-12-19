@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
-public import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -357,13 +356,12 @@ theorem speedPrefix_pos {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (i : Fin m) :
     0 < speedPrefix s i :=
   Finset.sum_pos (fun l _ => hs l) ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, le_rfl⟩⟩
 
-/-- Strict speed prefix sum is nonnegative when all speeds are positive. -/
-theorem speedBefore_nonneg {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (i : Fin m) :
+/-- Strict speed prefix sum is nonnegative when all speeds are nonnegative. -/
+theorem speedBefore_nonneg {s : Fin m → ℝ} (hs : ∀ i, 0 ≤ s i) (i : Fin m) :
     0 ≤ speedBefore s i :=
-  Finset.sum_nonneg fun l _ => (hs l).le
+  Finset.sum_nonneg fun l _ => hs l
 
-/-- Monotonicity between closed and strict prefix sums across strictly ordered indices. -/
-theorem sum_le_le_sum_lt_of_lt {k : ℕ} {f : Fin k → ℝ} (hf : ∀ r, 0 ≤ f r)
+private theorem sum_le_le_sum_lt_of_lt {k : ℕ} {f : Fin k → ℝ} (hf : ∀ r, 0 ≤ f r)
     {a b : Fin k} (h : a < b) :
     (∑ r : Fin k with r ≤ a, f r) ≤ ∑ r : Fin k with r < b, f r :=
   Finset.sum_le_sum_of_subset_of_nonneg
@@ -371,10 +369,15 @@ theorem sum_le_le_sum_lt_of_lt {k : ℕ} {f : Fin k → ℝ} (hf : ∀ r, 0 ≤ 
       ⟨Finset.mem_univ r, lt_of_le_of_lt (Finset.mem_filter.mp hr).2 h⟩)
     fun r _ _ => hf r
 
+/-- For `j₁ < j₂`, `jobPrefix p j₁ ≤ jobBefore p j₂`. -/
+theorem jobPrefix_le_jobBefore_of_lt {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+    {j₁ j₂ : Fin n} (h : j₁ < j₂) : jobPrefix p j₁ ≤ jobBefore p j₂ :=
+  sum_le_le_sum_lt_of_lt hp h
+
 /-- For `i₁ < i₂`, `speedPrefix s i₁ ≤ speedBefore s i₂`. -/
-theorem speedPrefix_le_speedBefore_of_lt {s : Fin m → ℝ} (hs : ∀ i, 0 < s i)
+theorem speedPrefix_le_speedBefore_of_lt {s : Fin m → ℝ} (hs : ∀ i, 0 ≤ s i)
     {i₁ i₂ : Fin m} (h : i₁ < i₂) : speedPrefix s i₁ ≤ speedBefore s i₂ :=
-  sum_le_le_sum_lt_of_lt (fun l => (hs l).le) h
+  sum_le_le_sum_lt_of_lt hs h
 
 /-- Per-job lower bound estimate `T_j = min_i max (p j / s i) (jobPrefix p j / speedPrefix s i)`
 ([Lavi2007], §12.2.1, equation (12.2), p. 306). -/
@@ -438,13 +441,18 @@ theorem sum_jobs_le_makespanLB_mul_sum_speeds [NeZero m] {p : Fin n → ℝ} (hp
 /-- Work form of the fractional **Lemma 12.3** ([Lavi2007], §12.2.1, p. 306): if `y j i ≥ 0`
 assigns each sorted job `j` (`∑ i, y j i = p j`) only to machines with `p j / s i ≤ T` and loads
 every machine `i` by at most `T * s i`, then `makespanLB p s ≤ T`. -/
-theorem makespanLB_le_of_workFeasible [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+theorem makespanLB_le_of_workFeasible [NeZero m] {p : Fin n → ℝ}
     (hp_anti : Antitone p) {s : Fin m → ℝ} (hs : ∀ i, 0 < s i)
-    {T : ℝ} (hT0 : 0 ≤ T) (y : Fin n → Fin m → ℝ)
+    {T : ℝ} (y : Fin n → Fin m → ℝ)
     (hy_nonneg : ∀ j i, 0 ≤ y j i) (hy_sum : ∀ j, ∑ i, y j i = p j)
     (hy_job : ∀ j i, 0 < y j i → p j / s i ≤ T)
     (hy_load : ∀ i, ∑ j, y j i ≤ T * s i) :
     makespanLB p s ≤ T := by
+  have hp (j : Fin n) : 0 ≤ p j := hy_sum j ▸ Finset.sum_nonneg fun i _ => hy_nonneg j i
+  have hT0 : 0 ≤ T :=
+    let i0 : Fin m := ⟨0, NeZero.pos m⟩
+    nonneg_of_mul_nonneg_left
+      ((Finset.sum_nonneg fun j _ => hy_nonneg j i0).trans (hy_load i0)) (hs i0)
   simp only [makespanLB]
   split_ifs with hne
   · refine Finset.sup'_le _ _ fun j _ => by_contra fun hlt => ?_
@@ -494,7 +502,8 @@ theorem makespanLB_le_of_fracFeasible [NeZero m] {p : Fin n → ℝ} (hp : ∀ j
     (hx_job : ∀ j i, 0 < x j i → p j / s i ≤ T)
     (hx_load : ∀ i, (∑ j, x j i * p j) / s i ≤ T) :
     makespanLB p s ≤ T :=
-  makespanLB_le_of_workFeasible hp hp_anti hs hT0 (fun j i => x j i * p j)
+  let _ := hT0
+  makespanLB_le_of_workFeasible hp_anti hs (fun j i => x j i * p j)
     (fun j i => mul_nonneg (hx_nonneg j i) (hp j))
     (fun j => by rw [← Finset.sum_mul, hx_sum j, one_mul])
     (fun j i h => hx_job j i (pos_of_mul_pos_left h (hp j)))
@@ -563,13 +572,6 @@ end SortedLowerBound
 
 section UnsortedLowerBound
 
-/-- Updating a strictly positive function at one coordinate with a positive value stays positive. -/
-theorem pos_update {M : Type*} [DecidableEq M] {f : M → ℝ} (hf : ∀ m, 0 < f m)
-    (i : M) {x : ℝ} (hx : 0 < x) (m : M) : 0 < Function.update f i x m := by
-  rcases eq_or_ne m i with rfl | hne
-  · simpa only [Function.update_self] using hx
-  · simpa only [Function.update_of_ne hne] using hf m
-
 /-- Reducing `IsAntitoneWork` in positive unit costs `c` to monotonicity in positive speeds
 `s = fun k => (c k)⁻¹` under lowering a single machine's speed. -/
 theorem isAntitoneWork_of_inv_mono {M : Type*} [DecidableEq M] {g : (M → ℝ) → M → ℝ}
@@ -600,8 +602,8 @@ theorem work_comp_equiv {M J : Type*} [DecidableEq M] [Fintype M] [Fintype J]
 
 /-- Scaling comparison for unsorted speed profiles: if `γ * f ≤ g` pointwise (`γ > 0`), then
 `makespanLB` on sorted `g` is at most `makespanLB` on sorted `f` divided by `γ`. -/
-theorem makespanLB_le_div_of_mul_le {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
-    [Fintype J] {p : Fin (Fintype.card J) → ℝ} (hp : ∀ j, 0 ≤ p j) {f g : M → ℝ}
+theorem makespanLB_le_div_of_mul_le {M : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+    {n : ℕ} {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {f g : M → ℝ}
     (hf : ∀ m, 0 < f m) {γ : ℝ} (hγ : 0 < γ) (hfg : ∀ m, γ * f m ≤ g m) :
     haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
     makespanLB p (g ∘ descOrderEquiv g) ≤ makespanLB p (f ∘ descOrderEquiv f) / γ := by
@@ -629,12 +631,8 @@ theorem makespanLBOf_le_optRelatedMakespan {M J : Type*} [Fintype M] [LinearOrde
   rw [optRelatedMakespan, ha]
   set eM := descOrderEquiv fun k => (c k)⁻¹
   set eJ := descOrderEquiv w
-  have hT0 : 0 ≤ relatedMakespan w c a :=
-    let i0 : M := Classical.arbitrary M
-    (mul_nonneg (hc i0).le (work_nonneg hw a i0)).trans
-      (cost_mul_work_le_relatedMakespan w c a i0)
-  refine makespanLB_le_of_workFeasible (fun j => hw (eJ j)) (antitone_comp_descOrderEquiv w)
-    (fun i => inv_pos.mpr (hc (eM i))) hT0
+  refine makespanLB_le_of_workFeasible (antitone_comp_descOrderEquiv w)
+    (fun i => inv_pos.mpr (hc (eM i)))
     (fun j i => if a (eJ j) = eM i then w (eJ j) else 0)
     (fun j i => by
       split_ifs
@@ -642,7 +640,7 @@ theorem makespanLBOf_le_optRelatedMakespan {M J : Type*} [Fintype M] [LinearOrde
       · exact le_rfl)
     (fun j => by
       rw [Fintype.sum_eq_single (eM.symm (a (eJ j)))]
-      · simp
+      · simp [eJ]
       · exact fun i hi => ite_eq_right fun h =>
           hi ((eM.symm_apply_apply i).symm.trans (congrArg eM.symm h.symm)))
     (fun j i hpos => by
@@ -666,9 +664,9 @@ with at least two machines, there is a finite threshold `C` such that for any `x
 `0 < x`, `α⁻¹ * c r < x` for all `r`, and any positive virtual speed vector `v` with `v i ≤ x⁻¹`
 and `α * (c r)⁻¹ ≤ v r` (`r ≠ i`) places all job weight before machine `i`. -/
 theorem exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore
-    {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivial M] [Fintype J]
-    {p : Fin (Fintype.card J) → ℝ} (hp : ∀ j, 0 ≤ p j)
-    {jStar : Fin (Fintype.card J)} (hjStar_pos : 0 < p jStar)
+    {M : Type*} [Fintype M] [LinearOrder M] [Nontrivial M] {n : ℕ}
+    {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+    {jStar : Fin n} (hjStar_pos : 0 < p jStar)
     (hP_eq : ∑ j, p j = jobPrefix p jStar) {c : M → ℝ} (hc : c ∈ posCosts) (i : M)
     {α : ℝ} (hα : 0 < α) :
     ∃ C : ℝ, ∀ x : ℝ, C < x → 0 < x ∧ (∀ r : M, α⁻¹ * c r < x) ∧
@@ -696,7 +694,7 @@ theorem exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore
       linarith [hP_eq, jobPrefix_eq_jobBefore_add p jStar, jobBefore_nonneg hp jStar]
     have hsp_ge : α * (c k₀)⁻¹ ≤ speedPrefix (v ∘ ev) rk := by
       rw [speedPrefix_eq_speedBefore_add, show (v ∘ ev) rk = v k₀ by simp [rk]]
-      linarith [hvr k₀ hk₀, speedBefore_nonneg (s := v ∘ ev) (fun l => hv (ev l)) rk]
+      linarith [hvr k₀ hk₀, speedBefore_nonneg (s := v ∘ ev) (fun l => (hv (ev l)).le) rk]
     refine (Finset.inf'_le _ (Finset.mem_univ rk)).trans (max_le ?_ ?_)
     · have h1 := (div_le_div_of_nonneg_left hjStar_pos.le hpos_vk (hvr k₀ hk₀)).trans_eq (hdiv_eq _)
       simpa only [Function.comp_apply, Equiv.apply_symm_apply, rk] using
@@ -720,7 +718,7 @@ theorem exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore
     hP_eq ▸ (div_le_iff₀ (speedPrefix_pos (fun r => hv (ev r)) rMin)).mp
       ((le_max_right _ _).trans (hrMin.symm.trans_le (jobLB_le_makespanLB p (v ∘ ev) jStar)))
   exact hpref.trans (mul_le_mul_of_nonneg_left
-    (speedPrefix_le_speedBefore_of_lt (fun r => hv (ev r)) hrMin_lt)
+    (speedPrefix_le_speedBefore_of_lt (fun r => (hv (ev r)).le) hrMin_lt)
     (makespanLB_nonneg hp fun r => hv (ev r)))
 
 end UnsortedLowerBound

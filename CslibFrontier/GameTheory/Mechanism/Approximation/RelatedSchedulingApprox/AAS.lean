@@ -550,7 +550,8 @@ private theorem aasWorkSorted_upper_bound [NeZero m] {p : Fin n → ℝ} (hp : �
         rw [← prefixSumNat_eq_jobPrefix, prefixSumNat_succ p jLast.isLt]
         linarith [prefixSumNat_mono hp (Nat.le_sub_one_of_lt hlt)]
       have hr_le_ij : r ≤ ij := not_lt.mp fun hlt_ij => by
-        linarith [mul_le_mul_of_nonneg_left (speedPrefix_le_speedBefore_of_lt hd hlt_ij) hT]
+        linarith [mul_le_mul_of_nonneg_left
+          (speedPrefix_le_speedBefore_of_lt (fun l => (hd l).le) hlt_ij) hT]
       have hp_last : p jLast ≤ cap r :=
         ((div_le_iff₀ (hd ij)).mp hij_p).trans (mul_le_mul_of_nonneg_left (hd_anti hr_le_ij) hT)
       linarith
@@ -589,7 +590,7 @@ private theorem makespanLB_aas_slow_le {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {
   have hd_s (r : Fin (Fintype.card M)) : 0 < (d ∘ ed) r := hd (ed r)
   have hT0 : 0 ≤ T := makespanLB_nonneg hp hd_s
   have hdi : d i ≤ (1 / 4 : ℝ) * d i₀ := aasVirtualSpeedFrom_le_quarter_self hs hne
-  have hd' : ∀ m, 0 < d' m := pos_update hd i hβ
+  have hd' : ∀ m, 0 < d' m := update_mem_posCosts hd i hβ
   let W (j : Fin (Fintype.card J)) (m : M) : ℝ := fracJobWork p (d ∘ ed) j (ed.symm m)
   have hW_sum (j : Fin (Fintype.card J)) : ∑ m, W j m = p j :=
     (Equiv.sum_comp ed.symm _).trans (sum_fracJobWork_eq hp hd_s j)
@@ -603,8 +604,8 @@ private theorem makespanLB_aas_slow_le {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {
   let Y (j : Fin (Fintype.card J)) (m : M) : ℝ :=
     if m = i then 0 else if m = i₀ then W j i₀ + W j i else W j m
   set ed' := descOrderEquiv d'
-  refine makespanLB_le_of_workFeasible hp (antitone_comp_descOrderEquiv w) (fun k => hd' (ed' k))
-    (by positivity) (fun j k => Y j (ed' k))
+  refine makespanLB_le_of_workFeasible (p := p) (antitone_comp_descOrderEquiv w)
+    (fun k => hd' (ed' k)) (fun j k => Y j (ed' k))
     (fun j k => by
       simp only [Y]
       split_ifs <;> linarith [hW_nn j (ed' k), hW_nn j i, hW_nn j i₀])
@@ -808,7 +809,7 @@ private theorem aasWorkFrom_mono_fastest {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     work w (aasAllocFrom w i₀ (Function.update s i₀ x)) i₀ ≤ work w (aasAllocFrom w i₀ s) i₀ := by
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   set s' := Function.update s i₀ x
-  have hs' : ∀ m, 0 < s' m := pos_update hs i₀ hx
+  have hs' : ∀ m, 0 < s' m := update_mem_posCosts hs i₀ hx
   set d := aasVirtualSpeedFrom i₀ s
   set d' := aasVirtualSpeedFrom i₀ s'
   set ed := descOrderEquiv d
@@ -845,7 +846,7 @@ private theorem aasWorkFrom_mono_nonfastest {w : J → ℝ} (hw : ∀ j, 0 ≤ w
     work w (aasAllocFrom w i₀ (Function.update s i x)) i ≤ work w (aasAllocFrom w i₀ s) i := by
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   set s' := Function.update s i x
-  have hs' : ∀ m, 0 < s' m := pos_update hs i hx
+  have hs' : ∀ m, 0 < s' m := update_mem_posCosts hs i hx
   set d := aasVirtualSpeedFrom i₀ s
   set d' := aasVirtualSpeedFrom i₀ s'
   obtain ⟨hd'_other, hd'_cases⟩ := aasVirtualSpeedFrom_update_ne_cases hs hne hx hxle
@@ -941,7 +942,7 @@ theorem aasWork_isAntitoneWork {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
         have h1 : sb i ≤ sb ib := descOrderEquiv_zero_max sb i
         simpa only [sb, Function.update_self, Function.update_of_ne (Ne.symm hib)] using h1
       set sMid := Function.update sa i (sa ib)
-      have hsMid : ∀ m, 0 < sMid m := pos_update hsa i (hsa ib)
+      have hsMid : ∀ m, 0 < sMid m := update_mem_posCosts hsa i (hsa ib)
       have hstep1 := aasWorkFrom_mono_fastest (i₀ := i) hw hsa (hsa ib) (by
         rw [hia]
         exact descOrderEquiv_zero_max sa ib)
