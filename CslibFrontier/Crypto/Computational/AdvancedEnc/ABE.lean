@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import CslibFrontier.Crypto.Computational.Encryption.Functional
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Crypto.Computational.AdvancedEnc.FunctionalEncryption
 public import Mathlib.Algebra.Module.ZMod
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -443,22 +442,6 @@ enc_structure encWordABEChallenge (Msg : Type) (encMsg : Msg ↪ List Bool) :
   target : encBits,
   pair : (encMessagePair encMsg)
 
-/-- Input to the guessing stage of an asymptotic word-level ABE adversary. -/
-structure WordABEGuessInput (State : Type) where
-  /-- Security parameter in unary. -/
-  secParam : ℕ
-  /-- Adversary state carried across stages. -/
-  state : State
-  /-- Challenge ciphertext word. -/
-  ct : List Bool
-
-/-- Bit-string encoding of `WordABEGuessInput State`. -/
-enc_structure encWordABEGuessInput (State : Type) (encState : State ↪ List Bool) :
-    WordABEGuessInput State where
-  secParam : encUnary,
-  state : encState,
-  ct : encBits
-
 /-- Uniform strict oracle-PPT adaptive adversary for word-level KP-ABE or CP-ABE. -/
 structure WordABEAdversaryOf (Msg : Type) where
   /-- Saved state type passed from `choose` to `guess`. -/
@@ -477,15 +460,8 @@ structure WordABEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
   choose : IsOraclePPT (Operation := Unit)
     (encProd (encWordABEChallenge Msg encMsg) A.encState) A.choose
   /-- Stage 2 is uniform strict oracle PPT on `(n, state, ct)`. -/
-  guess : IsOraclePPTOn (Operation := Unit) (encWordABEGuessInput A.State A.encState) encBool
+  guess : IsOraclePPTOn (Operation := Unit) (encFEGuessInput A.State A.encState) encBool
     (fun x => A.guess x.secParam x.state x.ct)
-
-/-- Logging key-generation oracle for word-level ABE experiments. -/
-@[expose] def abeLoggingKeyOracle (keyGen : List Bool → List Bool → ProbComp (List Bool))
-    (msk : List Bool) (req : Unit × List Bool) :
-    StateT (List (List Bool)) ProbComp (List Bool) := fun log => do
-  let sk ← keyGen msk req.2
-  return (sk, req.2 :: log)
 
 /-- Experiment `bit` of asymptotic collusion-resistant KP-ABE IND-CPA security. -/
 @[expose] noncomputable def kpAbeExperiment {Msg : Type}
@@ -494,11 +470,11 @@ structure WordABEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (E : WordKPABE Msg) (A : WordABEAdversaryOf Msg) (bit : Bool) (n : ℕ) : Experiment := do
   let (mpk, msk) ← (E n).setup
   let ((ch, state), log₁) ←
-    ((A.choose n mpk).runState (abeLoggingKeyOracle (E n).keyGen msk)).run []
+    ((A.choose n mpk).runState (loggingWordOracle ((E n).keyGen msk))).run []
   if valid n mpk ch.target ch.pair.msg₀ ch.pair.msg₁ then
     let ct ← (E n).encrypt mpk ch.target (ch.pair.select bit)
     let (guess, log₂) ←
-      ((A.guess n state ct).runState (abeLoggingKeyOracle (E n).keyGen msk)).run log₁
+      ((A.guess n state ct).runState (loggingWordOracle ((E n).keyGen msk))).run log₁
     return guess && KPABE.admissible (satisfies n) log₂ ch.target
   else
     return false
@@ -520,11 +496,11 @@ structure WordABEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (E : WordCPABE Msg) (A : WordABEAdversaryOf Msg) (bit : Bool) (n : ℕ) : Experiment := do
   let (mpk, msk) ← (E n).setup
   let ((ch, state), log₁) ←
-    ((A.choose n mpk).runState (abeLoggingKeyOracle (E n).keyGen msk)).run []
+    ((A.choose n mpk).runState (loggingWordOracle ((E n).keyGen msk))).run []
   if valid n mpk ch.target ch.pair.msg₀ ch.pair.msg₁ then
     let ct ← (E n).encrypt mpk ch.target (ch.pair.select bit)
     let (guess, log₂) ←
-      ((A.guess n state ct).runState (abeLoggingKeyOracle (E n).keyGen msk)).run log₁
+      ((A.guess n state ct).runState (loggingWordOracle ((E n).keyGen msk))).run log₁
     return guess && CPABE.admissible (satisfies n) log₂ ch.target
   else
     return false
@@ -684,7 +660,8 @@ private theorem naiveSplitDecrypt_of_entries (msk : NaiveCPABEMsk q) (attrs : Li
       ∀ c ∈ (ProbComp.eval (naiveSplitEncrypt q g ⟨msk.skFalse • g, msk.skTrue • g⟩ P m)).support,
         naiveSplitDecrypt q sk c = some m
   | .top, m, _, c, hc => by
-    supp_cases hc [naiveSplitEncrypt] with rfl; rfl
+    supp_cases hc [naiveSplitEncrypt] with rfl
+    rfl
   | .bot, _, hsat, _, _ => by simp at hsat
   | .attr a, m, hsat, c, hc => by
     simp only [AccessPolicy.eval_attr, List.contains_eq_mem, decide_eq_true_eq] at hsat
@@ -899,5 +876,146 @@ theorem cpabe_admissible_separation_witness :
     CPABE.admissible AccessPolicy.eval [[false], [true]] conjPolicy = true ∧
       CPABE.admissible AccessPolicy.eval [[false, true]] conjPolicy = false := by
   decide
+
+/-! ### Asymptotic `KPABEINDCPA` / `CPABEINDCPA` PPT, negative attack, and non-vacuity witnesses -/
+
+/-- Broken word-level KP-ABE family outputting `[m]` in the clear. -/
+@[expose] def cleartextWordKPABE : WordKPABE Bool := fun _ =>
+  { setup := pure ([], []), keyGen := fun _ p => pure p, encrypt := fun _ _ m => pure [m],
+    decrypt := fun _ ct => match ct with | [b] => some b | _ => none }
+
+/-- Broken word-level CP-ABE family outputting `[m]` in the clear. -/
+@[expose] def cleartextWordCPABE : WordCPABE Bool := fun _ =>
+  { setup := pure ([], []), keyGen := fun _ a => pure a, encrypt := fun _ _ m => pure [m],
+    decrypt := fun _ ct => match ct with | [b] => some b | _ => none }
+
+/-- Trivial constant-ciphertext word-level KP-ABE family (positive non-vacuity witness). -/
+@[expose] def constWordKPABE {Msg : Type} : WordKPABE Msg := fun _ =>
+  { setup := pure ([], []), keyGen := fun _ _ => pure [], encrypt := fun _ _ _ => pure [],
+    decrypt := fun _ _ => none }
+
+/-- Trivial constant-ciphertext word-level CP-ABE family (positive non-vacuity witness). -/
+@[expose] def constWordCPABE {Msg : Type} : WordCPABE Msg := fun _ =>
+  { setup := pure ([], []), keyGen := fun _ _ => pure [], encrypt := fun _ _ _ => pure [],
+    decrypt := fun _ _ => none }
+
+/-- Input-reading, oracle-querying word-level ABE adversary: queries the key-generation oracle on
+`[false]` (admissible for equality satisfaction on target `[true]`), challenges on `(false, true)`,
+and reads the challenge ciphertext `ct`. -/
+@[expose] def wordABECleartextAdversary : WordABEAdversaryOf Bool where
+  State := Unit
+  encState := encUnit
+  choose _ _ := do
+    let _ ← ProbOracleComp.query ((), [false])
+    return (⟨[true], ⟨false, true⟩⟩, ())
+  guess _ _ ct := pure (ct == [true])
+
+/-- Uniform strict oracle-PPT certificate for `wordABECleartextAdversary` (witnesses non-vacuity of
+`WordABEAdversaryOf.IsPPT` for an oracle-querying, ciphertext-reading adversary). -/
+theorem isPPT_wordABECleartextAdversary : wordABECleartextAdversary.IsPPT encBool where
+  choose := by
+    have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
+        (fun _ => List.take 0 <$> ProbOracleComp.query ((), [false])) :=
+      IsOraclePPTOn.query_take () (.const [false]) (.const 0)
+    have hret : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits)
+        (encProd (encWordABEChallenge Bool encBool) encUnit)
+        (fun _ => (fun _ => ((⟨[true], ⟨false, true⟩⟩ : WordABEChallenge Bool), ())) <$>
+          (List.take 0 <$> ProbOracleComp.query ((), [false]))) :=
+      hq.map (.const ((⟨[true], ⟨false, true⟩⟩ : WordABEChallenge Bool), ()))
+    exact hret.congr fun _ _ _ _ => by
+      simp [wordABECleartextAdversary, ProbOracleComp.runWith_map]
+  guess := by realize_ppt [wordABECleartextAdversary]
+
+/-- **Negative attack witness for `kpAbeExperiment`**: `wordABECleartextAdversary` achieves exact
+advantage `1` against `cleartextWordKPABE`. -/
+theorem cleartextWordKPABE_advantage_eq_one (n : ℕ) :
+    Experiment.advantage
+      (kpAbeExperiment (fun _ p a => p == a) (fun _ _ _ _ _ => true)
+        cleartextWordKPABE wordABECleartextAdversary false n)
+      (kpAbeExperiment (fun _ p a => p == a) (fun _ _ _ _ _ => true)
+        cleartextWordKPABE wordABECleartextAdversary true n) = 1 := by
+  have heval : ∀ b : Bool,
+      ProbComp.eval (kpAbeExperiment (fun _ p a => p == a) (fun _ _ _ _ _ => true)
+        cleartextWordKPABE wordABECleartextAdversary b n) = PMF.pure b := fun b => by
+    simp only [kpAbeExperiment, cleartextWordKPABE, wordABECleartextAdversary,
+      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_pure]
+    dsimp only [StateT.run]
+    simp only [pure_bind, KPABE.admissible]
+    cases b <;> rfl
+  simp only [Experiment.advantage, heval false, heval true, Game.advantage, Game.succProbability]
+  simp
+
+/-- **Refutation witness for `KPABEINDCPA`**: `cleartextWordKPABE` fails `KPABEINDCPA`. -/
+theorem not_kpabeINDCPA_cleartext :
+    ¬ KPABEINDCPA (fun _ p a => p == a) (fun _ _ _ _ _ => true) encBool cleartextWordKPABE :=
+  fun h => not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0)
+    ((h wordABECleartextAdversary isPPT_wordABECleartextAdversary).congr
+      cleartextWordKPABE_advantage_eq_one)
+
+/-- **Negative attack witness for `cpAbeExperiment`**: `wordABECleartextAdversary` achieves exact
+advantage `1` against `cleartextWordCPABE`. -/
+theorem cleartextWordCPABE_advantage_eq_one (n : ℕ) :
+    Experiment.advantage
+      (cpAbeExperiment (fun _ p a => p == a) (fun _ _ _ _ _ => true)
+        cleartextWordCPABE wordABECleartextAdversary false n)
+      (cpAbeExperiment (fun _ p a => p == a) (fun _ _ _ _ _ => true)
+        cleartextWordCPABE wordABECleartextAdversary true n) = 1 := by
+  have heval : ∀ b : Bool,
+      ProbComp.eval (cpAbeExperiment (fun _ p a => p == a) (fun _ _ _ _ _ => true)
+        cleartextWordCPABE wordABECleartextAdversary b n) = PMF.pure b := fun b => by
+    simp only [cpAbeExperiment, cleartextWordCPABE, wordABECleartextAdversary,
+      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_pure]
+    dsimp only [StateT.run]
+    simp only [pure_bind, CPABE.admissible]
+    cases b <;> rfl
+  simp only [Experiment.advantage, heval false, heval true, Game.advantage, Game.succProbability]
+  simp
+
+/-- **Refutation witness for `CPABEINDCPA`**: `cleartextWordCPABE` fails `CPABEINDCPA`. -/
+theorem not_cpabeINDCPA_cleartext :
+    ¬ CPABEINDCPA (fun _ p a => p == a) (fun _ _ _ _ _ => true) encBool cleartextWordCPABE :=
+  fun h => not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0)
+    ((h wordABECleartextAdversary isPPT_wordABECleartextAdversary).congr
+      cleartextWordCPABE_advantage_eq_one)
+
+/-- **Non-vacuity witness for `kpAbeExperiment`**: `constWordKPABE` achieves exact advantage `0`
+against every word-level adversary. -/
+theorem constWordKPABE_advantage_eq_zero {Msg : Type}
+    (satisfies : ℕ → List Bool → List Bool → Bool)
+    (valid : ℕ → List Bool → List Bool → Msg → Msg → Bool)
+    (A : WordABEAdversaryOf Msg) (n : ℕ) :
+    Experiment.advantage (kpAbeExperiment satisfies valid constWordKPABE A false n)
+      (kpAbeExperiment satisfies valid constWordKPABE A true n) = 0 := by
+  simp [Experiment.advantage, kpAbeExperiment, constWordKPABE]
+
+/-- **Positive non-vacuity witness for `KPABEINDCPA`**: `constWordKPABE` satisfies
+`KPABEINDCPA` with exact advantage `0 < 1`. -/
+theorem kpabeINDCPA_const {Msg : Type}
+    (satisfies : ℕ → List Bool → List Bool → Bool)
+    (valid : ℕ → List Bool → List Bool → Msg → Msg → Bool)
+    (encMsg : Msg ↪ List Bool) :
+    KPABEINDCPA satisfies valid encMsg (constWordKPABE (Msg := Msg)) := fun A _ =>
+  negligible_zero.congr fun n => (constWordKPABE_advantage_eq_zero satisfies valid A n).symm
+
+/-- **Non-vacuity witness for `cpAbeExperiment`**: `constWordCPABE` achieves exact advantage `0`
+against every word-level adversary. -/
+theorem constWordCPABE_advantage_eq_zero {Msg : Type}
+    (satisfies : ℕ → List Bool → List Bool → Bool)
+    (valid : ℕ → List Bool → List Bool → Msg → Msg → Bool)
+    (A : WordABEAdversaryOf Msg) (n : ℕ) :
+    Experiment.advantage (cpAbeExperiment satisfies valid constWordCPABE A false n)
+      (cpAbeExperiment satisfies valid constWordCPABE A true n) = 0 := by
+  simp [Experiment.advantage, cpAbeExperiment, constWordCPABE]
+
+/-- **Positive non-vacuity witness for `CPABEINDCPA`**: `constWordCPABE` satisfies
+`CPABEINDCPA` with exact advantage `0 < 1`. -/
+theorem cpabeINDCPA_const {Msg : Type}
+    (satisfies : ℕ → List Bool → List Bool → Bool)
+    (valid : ℕ → List Bool → List Bool → Msg → Msg → Bool)
+    (encMsg : Msg ↪ List Bool) :
+    CPABEINDCPA satisfies valid encMsg (constWordCPABE (Msg := Msg)) := fun A _ =>
+  negligible_zero.congr fun n => (constWordCPABE_advantage_eq_zero satisfies valid A n).symm
 
 end Cslib.Crypto.AdvancedEnc

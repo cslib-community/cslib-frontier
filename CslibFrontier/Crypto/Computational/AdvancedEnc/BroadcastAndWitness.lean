@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Crypto.Computational.AdvancedEnc.FunctionalEncryption
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
 public import CslibFrontier.Crypto.Computational.TwoStage
-public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -199,22 +197,6 @@ enc_structure encWordBroadcastChallenge (Msg : Type) (encMsg : Msg ↪ List Bool
   target : encBits,
   pair : (encMessagePair encMsg)
 
-/-- Input record for the guessing stage of a word-level broadcast encryption adversary. -/
-structure WordBroadcastGuessInput (State : Type) where
-  /-- Security parameter in unary. -/
-  secParam : ℕ
-  /-- Adversary state carried across stages. -/
-  state : State
-  /-- Challenge ciphertext word. -/
-  ct : List Bool
-
-/-- Bit-string encoding of `WordBroadcastGuessInput State`. -/
-enc_structure encWordBroadcastGuessInput (State : Type) (encState : State ↪ List Bool) :
-    WordBroadcastGuessInput State where
-  secParam : encUnary,
-  state : encState,
-  ct : encBits
-
 /-- Uniform strict oracle-PPT adaptive adversary for word-level broadcast encryption. -/
 structure WordBroadcastAdversaryOf (Msg : Type) where
   /-- Saved state type passed from `choose` to `guess`. -/
@@ -233,15 +215,8 @@ structure WordBroadcastAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Boo
   choose : IsOraclePPT (Operation := Unit)
     (encProd (encWordBroadcastChallenge Msg encMsg) A.encState) A.choose
   /-- Stage 2 is uniform strict oracle PPT on `(n, state, ct)`. -/
-  guess : IsOraclePPTOn (Operation := Unit) (encWordBroadcastGuessInput A.State A.encState) encBool
+  guess : IsOraclePPTOn (Operation := Unit) (encFEGuessInput A.State A.encState) encBool
     (fun x => A.guess x.secParam x.state x.ct)
-
-/-- Logging corruption oracle for word-level broadcast encryption experiments. -/
-@[expose] def broadcastLoggingKeyOracle (keyGen : List Bool → List Bool → ProbComp (List Bool))
-    (msk : List Bool) (req : Unit × List Bool) :
-    StateT (List (List Bool)) ProbComp (List Bool) := fun log => do
-  let sk ← keyGen msk req.2
-  return (sk, req.2 :: log)
 
 /-- Experiment `bit` of asymptotic collusion-resistant broadcast encryption IND-CPA security. -/
 @[expose] noncomputable def wordBroadcastIndCpaExperiment {Msg : Type}
@@ -250,11 +225,11 @@ structure WordBroadcastAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Boo
     Experiment := do
   let (pk, msk) ← E.setup n
   let ((ch, st), log₁) ←
-    ((A.choose n pk).runState (broadcastLoggingKeyOracle (E.keyGen n) msk)).run []
+    ((A.choose n pk).runState (loggingWordOracle (E.keyGen n msk))).run []
   if valid n pk ch.pair.msg₀ ch.pair.msg₁ then
     let ct ← E.encrypt n pk ch.target (ch.pair.select bit)
     let (guess, log₂) ←
-      ((A.guess n st ct).runState (broadcastLoggingKeyOracle (E.keyGen n) msk)).run log₁
+      ((A.guess n st ct).runState (loggingWordOracle (E.keyGen n msk))).run log₁
     return guess && log₂.all fun u => !inTarget n ch.target u
   else
     return false
@@ -280,10 +255,11 @@ variable {q n : ℕ} {G₁ G₂ GT : Type}
   [AddCommGroup GT] [Module (ZMod q) GT]
 
 /-- Punctured public key of the asymmetric-pairing BGW broadcast encryption scheme: `pk₁` exposes
-`α ^ k • g₁` for all `k ≠ n + 1` (syntactically omitting `n + 1`), `pk₂` exposes `α ^ j • g₂` for
-`0 ≤ j ≤ n`, `v = γ • g₂`, and `sessionBase = α ^ (n + 1) • pair g₁ g₂ = pair (pk₁ n) (pk₂ 1)`. -/
+`α ^ k • g₁` only on the BGW05 punctured range `1 ≤ k ≤ 2 * n` with `k ≠ n + 1` (zeroing out `0`
+and all `k > 2 * n` to prevent exposing `α ^ (n + q) • g₁ = α ^ (n + 1) • g₁`), `pk₂` exposes
+`α ^ j • g₂` for `0 ≤ j ≤ n`, `v = γ • g₂`, and `sessionBase = α ^ (n + 1) • pair g₁ g₂`. -/
 structure BGWBroadcastPk (n : ℕ) (G₁ G₂ GT : Type) where
-  /-- Punctured `G₁`-power table syntactically forbidding index `n + 1`. -/
+  /-- Punctured `G₁`-power table restricted to `1 ≤ k ≤ 2 * n`, `k ≠ n + 1`. -/
   pk₁ : (k : ℕ) → k ≠ n + 1 → G₁
   /-- `G₂`-power table `j ↦ α ^ j • g₂` for `0 ≤ j ≤ n`. -/
   pk₂ : Fin (n + 1) → G₂
@@ -291,6 +267,25 @@ structure BGWBroadcastPk (n : ℕ) (G₁ G₂ GT : Type) where
   v : G₂
   /-- Public pairing base `α ^ (n + 1) • pair g₁ g₂`. -/
   sessionBase : GT
+
+/-- Punctured `G₁`-power table for BGW05 broadcast encryption: returns `α ^ k • g₁` on
+`1 ≤ k ≤ 2 * n` (with `k ≠ n + 1`) and `0` outside that range. -/
+@[expose] def bgwPuncturedPk₁ (g₁ : G₁) (α : ZMod q) (n : ℕ) (k : ℕ) (_ : k ≠ n + 1) : G₁ :=
+  if 1 ≤ k ∧ k ≤ 2 * n then BGWBroadcastEnc.pkPow g₁ α k else 0
+
+/-- Exponents strictly above `2 * n` (including `n + q` for `q > n`) are zeroed in
+`bgwPuncturedPk₁`. -/
+@[simp, scoped grind =]
+theorem bgwPuncturedPk₁_eq_zero_of_gt (g₁ : G₁) (α : ZMod q) (n : ℕ) {k : ℕ}
+    (hk : 2 * n < k) (hne : k ≠ n + 1) :
+    bgwPuncturedPk₁ g₁ α n k hne = 0 := by
+  simp [bgwPuncturedPk₁, Nat.not_le.mpr hk]
+
+/-- Exponent `0` is zeroed in `bgwPuncturedPk₁`. -/
+@[simp, scoped grind =]
+theorem bgwPuncturedPk₁_zero (g₁ : G₁) (α : ZMod q) (n : ℕ) (hne : (0 : ℕ) ≠ n + 1) :
+    bgwPuncturedPk₁ g₁ α n 0 hne = 0 := by
+  simp [bgwPuncturedPk₁]
 
 /-- Master secret key of the BGW broadcast encryption scheme: trapdoor exponents `(α, γ)`. -/
 structure BGWBroadcastMsk (q : ℕ) where
@@ -308,8 +303,8 @@ structure BGWBroadcastCt (G₂ GT : Type) where
   body : GT
 
 /-- Punctured public-key broadcast encryption scheme wrapping `Cslib.Crypto.BGWBroadcastEnc`:
-`encrypt` uses only `pk` (never `msk`), and `decrypt` uses the syntactically punctured
-`BGWBroadcastEnc.decKeyWith`. -/
+`encrypt` uses only `pk` (never `msk`), `pk₁` is clamped to `1 ≤ k ≤ 2 * n` with `k ≠ n + 1`, and
+`decrypt` uses the syntactically punctured `BGWBroadcastEnc.decKeyWith`. -/
 @[expose] noncomputable def bgwBroadcastEnc [NeZero q]
     (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT) (g₁ : G₁) (g₂ : G₂) (n : ℕ) :
     BroadcastEnc (BGWBroadcastPk n G₁ G₂ GT) (BGWBroadcastMsk q) (Fin n) G₁ GT
@@ -318,7 +313,7 @@ structure BGWBroadcastCt (G₂ GT : Type) where
     let α ← ProbComp.uniform (ZMod q)
     let γ ← ProbComp.uniform (ZMod q)
     let pk : BGWBroadcastPk n G₁ G₂ GT :=
-      { pk₁ := fun k _ => BGWBroadcastEnc.pkPow g₁ α k
+      { pk₁ := bgwPuncturedPk₁ g₁ α n
         pk₂ := fun j => BGWBroadcastEnc.pkPow g₂ α j.val
         v := γ • g₂
         sessionBase := α ^ (n + 1) • pair g₁ g₂ }
@@ -345,7 +340,8 @@ theorem bgwBroadcastEnc_correct [NeZero q]
   dsimp only [bgwBroadcastEnc]
   have hhdr : (⟨t • g₂, t • (γ • g₂ + ∑ j ∈ S, BGWBroadcastEnc.pkPow g₂ α (n - j.val))⟩ :
       BGWBroadcastEnc.Header G₂) = BGWBroadcastEnc.encHeader g₂ α γ S t := rfl
-  rw [hhdr, BGWBroadcastEnc.decKeyWith_eq_decKey_of_agree pair g₁ α _ (fun _ _ _ _ => rfl),
+  rw [hhdr, BGWBroadcastEnc.decKeyWith_eq_decKey_of_agree pair g₁ α _
+      (fun _ _ h1 h2 => by simp [bgwPuncturedPk₁, h1, h2]),
     BGWBroadcastEnc.decKey_encHeader pair g₁ g₂ α γ hi t]
   simp only [BGWBroadcastEnc.sessionKey, smul_smul, add_sub_cancel_left]
 
@@ -356,7 +352,7 @@ theorem bgwBroadcastEnc_decrypt_notMem [NeZero q]
     (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT) (g₁ : G₁) (g₂ : G₂) (n : ℕ)
     (α γ t : ZMod q) {S : Finset (Fin n)} {i : Fin n} (hi : i ∉ S) (m : GT) :
     let pk : BGWBroadcastPk n G₁ G₂ GT :=
-      { pk₁ := fun k _ => BGWBroadcastEnc.pkPow g₁ α k
+      { pk₁ := bgwPuncturedPk₁ g₁ α n
         pk₂ := fun j => BGWBroadcastEnc.pkPow g₂ α j.val
         v := γ • g₂
         sessionBase := α ^ (n + 1) • pair g₁ g₂ }
@@ -365,7 +361,8 @@ theorem bgwBroadcastEnc_decrypt_notMem [NeZero q]
         BGWBroadcastEnc.sessionKey pair g₁ g₂ n α t + m⟩ =
       some (BGWBroadcastEnc.sessionKey pair g₁ g₂ n α t + m) := by
   dsimp only [bgwBroadcastEnc]
-  rw [BGWBroadcastEnc.decKeyWith_eq_decKey_of_agree pair g₁ α _ (fun _ _ _ _ => rfl),
+  rw [BGWBroadcastEnc.decKeyWith_eq_decKey_of_agree pair g₁ α _
+      (fun _ _ h1 h2 => by simp [bgwPuncturedPk₁, h1, h2]),
     BGWBroadcastEnc.decKey_encHeader_of_notMem pair g₁ g₂ α γ hi t, sub_zero]
 
 /-- **Bridge to `BGWBroadcastEnc.eval_sampleSessionKey_uniform`**: for prime `q`, `α ≠ 0`, and
@@ -376,7 +373,7 @@ theorem bgwBroadcastEnc_body_uniform [Fact q.Prime] [Fintype GT]
     (α γ : ZMod q) (hα : α ≠ 0) (hpair : pair g₁ g₂ ≠ 0) (hcard : Fintype.card GT = q)
     (S : Finset (Fin n)) (m : GT) :
     let pk : BGWBroadcastPk n G₁ G₂ GT :=
-      { pk₁ := fun k _ => BGWBroadcastEnc.pkPow g₁ α k
+      { pk₁ := bgwPuncturedPk₁ g₁ α n
         pk₂ := fun j => BGWBroadcastEnc.pkPow g₂ α j.val
         v := γ • g₂
         sessionBase := α ^ (n + 1) • pair g₁ g₂ }
@@ -467,6 +464,97 @@ theorem broadcast_admissible_separation_witness :
       BroadcastEnc.admissible [(0 : Fin 3), 2] ({(0 : Fin 3)} : Finset (Fin 3)) = false := by
   decide
 
+/-! ### Asymptotic `BroadcastINDCPA` PPT, negative attack, and non-vacuity witnesses -/
+
+/-- Broken word-level broadcast encryption family outputting `[m]` in the clear. -/
+@[expose] def cleartextWordBroadcastEnc : WordBroadcastEnc Bool where
+  setup _ := pure ([], [])
+  keyGen _ _ u := pure u
+  encrypt _ _ _ m := pure [m]
+  decrypt _ _ _ _ _ ct := match ct with | [b] => some b | _ => none
+
+/-- Trivial constant-ciphertext word-level broadcast encryption family (positive witness). -/
+@[expose] def constWordBroadcastEnc {Msg : Type} : WordBroadcastEnc Msg where
+  setup _ := pure ([], [])
+  keyGen _ _ _ := pure []
+  encrypt _ _ _ _ := pure []
+  decrypt _ _ _ _ _ _ := none
+
+/-- Input-reading, corruption-querying word-level broadcast adversary: corrupts user `[false]`
+(outside target `[true]` under equality membership), challenges on `(false, true)`, and reads
+`ct`. -/
+@[expose] def wordBroadcastCleartextAdversary : WordBroadcastAdversaryOf Bool where
+  State := Unit
+  encState := encUnit
+  choose _ _ := do
+    let _ ← ProbOracleComp.query ((), [false])
+    return (⟨[true], ⟨false, true⟩⟩, ())
+  guess _ _ ct := pure (ct == [true])
+
+/-- Uniform strict oracle-PPT certificate for `wordBroadcastCleartextAdversary`. -/
+theorem isPPT_wordBroadcastCleartextAdversary :
+    wordBroadcastCleartextAdversary.IsPPT encBool where
+  choose := by
+    have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
+        (fun _ => List.take 0 <$> ProbOracleComp.query ((), [false])) :=
+      IsOraclePPTOn.query_take () (.const [false]) (.const 0)
+    have hret : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits)
+        (encProd (encWordBroadcastChallenge Bool encBool) encUnit)
+        (fun _ => (fun _ => ((⟨[true], ⟨false, true⟩⟩ : WordBroadcastChallenge Bool), ())) <$>
+          (List.take 0 <$> ProbOracleComp.query ((), [false]))) :=
+      hq.map (.const ((⟨[true], ⟨false, true⟩⟩ : WordBroadcastChallenge Bool), ()))
+    exact hret.congr fun _ _ _ _ => by
+      simp [wordBroadcastCleartextAdversary, ProbOracleComp.runWith_map]
+  guess := by realize_ppt [wordBroadcastCleartextAdversary]
+
+/-- **Negative attack witness for `wordBroadcastIndCpaExperiment`**:
+`wordBroadcastCleartextAdversary` achieves exact advantage `1` against
+`cleartextWordBroadcastEnc`. -/
+theorem cleartextWordBroadcastEnc_advantage_eq_one (n : ℕ) :
+    Experiment.advantage
+      (wordBroadcastIndCpaExperiment (fun _ t u => t == u) (fun _ _ _ _ => true)
+        cleartextWordBroadcastEnc wordBroadcastCleartextAdversary false n)
+      (wordBroadcastIndCpaExperiment (fun _ t u => t == u) (fun _ _ _ _ => true)
+        cleartextWordBroadcastEnc wordBroadcastCleartextAdversary true n) = 1 := by
+  have heval : ∀ b : Bool,
+      ProbComp.eval (wordBroadcastIndCpaExperiment (fun _ t u => t == u) (fun _ _ _ _ => true)
+        cleartextWordBroadcastEnc wordBroadcastCleartextAdversary b n) = PMF.pure b := fun b => by
+    simp only [wordBroadcastIndCpaExperiment, cleartextWordBroadcastEnc,
+      wordBroadcastCleartextAdversary, ProbOracleComp.runState_bind,
+      ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure]
+    dsimp only [StateT.run]
+    simp only [pure_bind]
+    cases b <;> rfl
+  simp only [Experiment.advantage, heval false, heval true, Game.advantage, Game.succProbability]
+  simp
+
+/-- **Refutation witness for `BroadcastINDCPA`**: `cleartextWordBroadcastEnc` fails
+`BroadcastINDCPA`. -/
+theorem not_broadcastINDCPA_cleartext :
+    ¬ BroadcastINDCPA (fun _ t u => t == u) (fun _ _ _ _ => true) encBool
+        cleartextWordBroadcastEnc := fun h =>
+  not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0)
+    ((h wordBroadcastCleartextAdversary isPPT_wordBroadcastCleartextAdversary).congr
+      cleartextWordBroadcastEnc_advantage_eq_one)
+
+/-- **Non-vacuity witness for `wordBroadcastIndCpaExperiment`**: `constWordBroadcastEnc` achieves
+exact advantage `0` against every word-level adversary. -/
+theorem constWordBroadcastEnc_advantage_eq_zero {Msg : Type}
+    (inTarget : ℕ → List Bool → List Bool → Bool) (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (A : WordBroadcastAdversaryOf Msg) (n : ℕ) :
+    Experiment.advantage
+      (wordBroadcastIndCpaExperiment inTarget valid constWordBroadcastEnc A false n)
+      (wordBroadcastIndCpaExperiment inTarget valid constWordBroadcastEnc A true n) = 0 := by
+  simp [Experiment.advantage, wordBroadcastIndCpaExperiment, constWordBroadcastEnc]
+
+/-- **Positive non-vacuity witness for `BroadcastINDCPA`**: `constWordBroadcastEnc` satisfies
+`BroadcastINDCPA` with exact advantage `0 < 1`. -/
+theorem broadcastINDCPA_const {Msg : Type}
+    (inTarget : ℕ → List Bool → List Bool → Bool) (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encMsg : Msg ↪ List Bool) :
+    BroadcastINDCPA inTarget valid encMsg (constWordBroadcastEnc (Msg := Msg)) := fun A _ =>
+  negligible_zero.congr fun n => (constWordBroadcastEnc_advantage_eq_zero inTarget valid A n).symm
+
 /-! ### Canonical Witness Encryption (`GGSW13`) -/
 
 /-- The language decided by a binary witness relation `R : X → W → Prop`: the set of YES instances
@@ -524,12 +612,14 @@ sequence of NO instances `x` (`∀ n, x n ∉ LanguageOf R`), every state type `
 
 /-- Asymptotic extractable witness encryption (`WitnessEnc.Extractable`, novel to this library):
 for every instance sequence `x` and every uniform strict-PPT two-stage adversary `A` achieving
-non-negligible distinguishing advantage in `weSoundnessExperiment`, there exists a witness
-extractor `Ext : ℕ → X → ProbComp W` outputting a valid witness `R (x n) w` with non-negligible
+non-negligible distinguishing advantage in `weSoundnessExperiment`, there exists a **uniform
+strict-PPT** witness extractor `Ext : ℕ → X → ProbComp W` (running on `(1^n, x)` without auxiliary
+input or black-box access to `A`) outputting a valid witness `R (x n) w` with non-negligible
 probability. Implies `WitnessEnc.Sound` (`WitnessEnc.Extractable.sound`). -/
 @[expose] def WitnessEnc.Extractable {X W M C : Type} (R : X → W → Prop)
     [∀ x w, Decidable (R x w)]
-    (encX : X ↪ List Bool) (encM : M ↪ List Bool) (encC : C ↪ List Bool)
+    (encX : X ↪ List Bool) (encW : W ↪ List Bool)
+    (encM : M ↪ List Bool) (encC : C ↪ List Bool)
     (valid : ℕ → M → M → Bool) (E : ℕ → WitnessEnc X W M C) : Prop :=
   ∀ (x : ℕ → X) (σ : Type) (encσ : σ ↪ List Bool)
     (A : ℕ → TwoStage X (MessagePair M) C Bool σ),
@@ -539,6 +629,7 @@ probability. Implies `WitnessEnc.Sound` (`WitnessEnc.Extractable.sound`). -/
         (weSoundnessExperiment (E n) (valid n) (x n) (A n) false)
         (weSoundnessExperiment (E n) (valid n) (x n) (A n) true)) →
     ∃ Ext : ℕ → X → ProbComp W,
+      IsPPTOn (encProd encUnary encX) encW (fun p => Ext p.1 p.2) ∧
       ¬ Negligible (fun n =>
         Game.succProbability ((ProbComp.eval (Ext n (x n))).map fun w => decide (R (x n) w)))
 
@@ -547,13 +638,14 @@ sound witness encryption (`WitnessEnc.Sound`), because no extractor can produce 
 NO instances `x n ∉ LanguageOf R`. -/
 theorem WitnessEnc.Extractable.sound {X W M C : Type} {R : X → W → Prop}
     [∀ x w, Decidable (R x w)]
-    {encX : X ↪ List Bool} {encM : M ↪ List Bool} {encC : C ↪ List Bool}
+    {encX : X ↪ List Bool} {encW : W ↪ List Bool}
+    {encM : M ↪ List Bool} {encC : C ↪ List Bool}
     {valid : ℕ → M → M → Bool} {E : ℕ → WitnessEnc X W M C}
-    (hext : WitnessEnc.Extractable R encX encM encC valid E) :
+    (hext : WitnessEnc.Extractable R encX encW encM encC valid E) :
     WitnessEnc.Sound R encX encM encC valid E := by
   intro x hno σ encσ A hA
   by_contra hnotNeg
-  obtain ⟨Ext, hExt⟩ := hext x σ encσ A hA hnotNeg
+  obtain ⟨Ext, _, hExt⟩ := hext x σ encσ A hA hnotNeg
   refine hExt (negligible_zero.congr fun n => ?_)
   have hfalse : ∀ w : W, decide (R (x n) w) = false := fun w =>
     decide_eq_false fun hr => hno n ⟨w, hr⟩
@@ -623,7 +715,7 @@ theorem not_sound_cleartextWE :
 
 /-- `cleartextWE` is NOT extractable for `EvenWitness`. -/
 theorem not_extractable_cleartextWE :
-    ¬ WitnessEnc.Extractable EvenWitness encNat encBool encBool
+    ¬ WitnessEnc.Extractable EvenWitness encNat encNat encBool encBool
         (fun _ _ _ => true) (fun _ => cleartextWE) :=
   fun hext => not_sound_cleartextWE hext.sound
 
@@ -676,7 +768,8 @@ theorem classicalIdealWE_correct {X W M : Type} (R : X → W → Prop) :
   have hmem : x ∈ LanguageOf R := ⟨w, hr⟩
   simp only [classicalIdealWE, hmem, ↓reduceIte, ProbComp.eval_pure, PMF.support_pure,
     Set.mem_singleton_iff] at hc
-  subst hc; rfl
+  subst hc
+  rfl
 
 /-- **Non-vacuity witness for witness encryption soundness**: on every NO instance
 `x ∉ LanguageOf R`, `classicalIdealWE R` achieves exact `Experiment.advantage = 0 < 1` against
@@ -697,31 +790,48 @@ theorem classicalIdealWE_sound {X W M : Type} (R : X → W → Prop)
   exact negligible_zero.congr fun n =>
     (classicalIdealWE_soundness_advantage_eq_zero R (valid n) (hno n) (A n)).symm
 
-/-- `classicalIdealWE R` satisfies `WitnessEnc.Extractable` (non-vacuity witness showing that
-`WitnessEnc.Extractable` is inhabited by a non-trivial correct scheme). -/
-theorem classicalIdealWE_extractable {X W M : Type} [Inhabited W] (R : X → W → Prop)
+/-- `classicalIdealWE R` satisfies `WitnessEnc.Extractable` with a genuine uniform strict-PPT
+extractor whenever `R` admits a polynomial-time witness finder `findWit` on YES instances. -/
+theorem classicalIdealWE_extractable {X W M : Type} (R : X → W → Prop)
     [∀ x w, Decidable (R x w)]
-    (encX : X ↪ List Bool) (encM : M ↪ List Bool) (valid : ℕ → M → M → Bool) :
-    WitnessEnc.Extractable R encX encM (encOption encM) valid (fun _ => classicalIdealWE R) := by
+    (encX : X ↪ List Bool) (encW : W ↪ List Bool)
+    (encM : M ↪ List Bool) (valid : ℕ → M → M → Bool)
+    (findWit : X → W) (hfind : ComputableInPolyTime findWit encX encW)
+    (hvalidWit : ∀ x, x ∈ LanguageOf R → R x (findWit x)) :
+    WitnessEnc.Extractable R encX encW encM (encOption encM) valid
+      (fun _ => classicalIdealWE R) := by
   intro x σ encσ A _ hnotNeg
-  classical
-  refine ⟨fun n _ => pure (if h : x n ∈ LanguageOf R then Classical.choose h else default), ?_⟩
+  refine ⟨fun _ x' => pure (findWit x'),
+    (hfind.comp (ComputableInPolyTime.snd encUnary encX)).isPPTOn, ?_⟩
   intro hExtNeg
   have hle : ∀ n,
       Experiment.advantage
           (weSoundnessExperiment (classicalIdealWE R) (valid n) (x n) (A n) false)
           (weSoundnessExperiment (classicalIdealWE R) (valid n) (x n) (A n) true) ≤
-        Game.succProbability ((ProbComp.eval
-          (pure (if h : x n ∈ LanguageOf R then Classical.choose h else default))).map
+        Game.succProbability ((ProbComp.eval (pure (findWit (x n)))).map
           fun w => decide (R (x n) w)) := by
     intro n
     by_cases hmem : x n ∈ LanguageOf R
-    · have hchoose : R (x n) (Classical.choose hmem) := Classical.choose_spec hmem
-      simp only [hmem, ↓reduceDIte, ProbComp.eval_pure, PMF.map, PMF.pure_bind, Function.comp_def,
-        decide_eq_true hchoose, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    · simp only [ProbComp.eval_pure, PMF.map, PMF.pure_bind, Function.comp_def,
+        decide_eq_true (hvalidWit (x n) hmem), Game.succProbability, PMF.pure_apply_self,
+        ENNReal.toNNReal_one]
       exact Game.advantage_le_one _ _
     · rw [classicalIdealWE_soundness_advantage_eq_zero R (valid n) hmem (A n)]
       exact zero_le
   exact hnotNeg (by negligible using hle)
+
+/-- **Concrete simultaneous `Correct ∧ Sound ∧ Extractable` non-vacuity witness**:
+`classicalIdealWE EvenWitness` satisfies `WitnessEnc.Extractable` with the uniform strict-PPT
+extractor `fun _ x => pure (x / 2)`. -/
+theorem classicalIdealWE_evenWitness_extractable {M : Type}
+    (encM : M ↪ List Bool) (valid : ℕ → M → M → Bool) :
+    WitnessEnc.Extractable EvenWitness encNat encNat encM (encOption encM) valid
+      (fun _ => classicalIdealWE EvenWitness) :=
+  classicalIdealWE_extractable EvenWitness encNat encNat encM valid (fun x => x / 2)
+    (ComputableInPolyTime.binary_div' .id' (.const 2))
+    (fun _ ⟨w, hw⟩ => by
+      change _ = 2 * (_ / 2)
+      change _ = 2 * w at hw
+      omega)
 
 end Cslib.Crypto.AdvancedEnc

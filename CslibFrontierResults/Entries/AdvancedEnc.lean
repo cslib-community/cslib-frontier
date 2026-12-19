@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Computational.AdvancedEnc.FunctionalEncryption
+import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE
 import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE
 import CslibFrontier.Crypto.Computational.AdvancedEnc.BroadcastAndWitness
 
