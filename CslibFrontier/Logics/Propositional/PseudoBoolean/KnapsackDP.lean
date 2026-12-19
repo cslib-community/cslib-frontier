@@ -374,13 +374,11 @@ namespace Inst
 
 variable (I : Inst)
 
-@[pb_simps, scoped grind =]
 theorem holds_cS (σ : ℕ → Bool) (W P : ℕ) :
     (cS W P).Holds σ ↔ σ W = true ∧ σ P = true := by
   simp only [cS, Holds, lhs_cons, lhs_nil, termVal, Literal.eval_mk]
   cases σ W <;> cases σ P <;> simp
 
-@[pb_simps, scoped grind =]
 theorem mem_fixedLits {j : ℕ} {b : Bool} :
     (j, b) ∈ I.fixedLits ↔ j < I.n ∧ I.dom j = some b := by
   simp [fixedLits]
@@ -392,20 +390,15 @@ theorem eval_negD {σ : ℕ → Bool} (h : Consistent σ I.fixedLits) :
   obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hl
   simp [Literal.eval_negate, h m hm]
 
-@[pb_simps, scoped grind =]
 theorem negate_negD : I.negD.map Std.Sat.Literal.negate = I.fixedLits := by
   simp [negD, List.map_map, Function.comp_def, negate_negate]
 
 theorem vars_fixedLits {l : Literal ℕ} (h : l ∈ I.fixedLits) : l.1 < I.n :=
   (I.mem_fixedLits.1 h).1
 
-scoped grind_pattern vars_fixedLits => l ∈ I.fixedLits
-
 theorem vars_negD {l : Literal ℕ} (h : l ∈ I.negD) : l.1 < I.n := by
   obtain ⟨⟨_, _⟩, hm, rfl⟩ := List.mem_map.1 h
   simpa [Std.Sat.Literal.negate] using I.vars_fixedLits hm
-
-scoped grind_pattern vars_negD => l ∈ I.negD
 
 /-- **The transition by addition** (equations (11)–(12) of the paper): the forward half of
 `Z ⇔ ∑_{j<i} aⱼ ℓⱼ ≥ d` plus the backward half of `Z' ⇔ ∑_{j≤i} aⱼ ℓⱼ ≥ d'`, for the successor
@@ -608,16 +601,16 @@ private theorem mkLayer_spec {i : ℕ} (hi : i ≤ I.n) : ∀ (sts : List St) (e
     have hn := h.1.base_le
     obtain ⟨h₁, s₁⟩ := Run.reify I hX h (c := I.cW i st)
       (fun v hv => Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le (vars_dimC hv) hi) hn)
-      ⟨fun _ => true, by simpa [cW, pb_simps] using hb.1⟩
+      ⟨fun _ => true, by simpa [cW, holds_dimC, part_const] using hb.1⟩
     obtain ⟨h₂, s₂⟩ := Run.reify I hX h₁ (c := I.cP i st)
       (fun v hv => Nat.lt_succ_of_lt (Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le (vars_dimC hv) hi) hn))
-      ⟨fun _ => false, by simpa [cP, pb_simps] using hb.2⟩
+      ⟨fun _ => false, by simpa [cP, holds_dimC, part_const] using hb.2⟩
     obtain ⟨h₃, s₃⟩ := Run.reify I hX h₂ (c := cS e.var (e.var + 1))
       (fun v hv => by
         simp only [cS, PBConstr.vars, List.map_cons, List.map_nil, termVar_mk, List.mem_cons,
           List.not_mem_nil, or_false, ProofLog.push_var] at hv ⊢
         omega)
-      ⟨fun _ => true, by simp [pb_simps]⟩
+      ⟨fun _ => true, by simp [holds_cS]⟩
     simp only [ProofLog.push_var, ProofLog.push_next, push_push] at h₂ s₂ h₃ s₃
     have he : e.push (reify e.var (I.cW i st) ++ reify (e.var + 1) (I.cP i st) ++
         reify (e.var + (1 + 1)) (cS e.var (e.var + 1))) (4 + 4 + 4) (1 + 1 + 1) =
@@ -791,12 +784,11 @@ private theorem prSteps_spec {m : Mode} {i : ℕ} (hi : i < I.n) {e : ProofLog}
     · simpa using Nat.lt_of_lt_of_le hi h.1.base_le)
   exact ⟨_, by simpa [push_push, prSteps] using h₂, s₁.trans s₂, by simp [lookup_cons]⟩
 
-@[pb_simps, scoped grind =]
 theorem holds_trClause {σ : ℕ → Bool} {i : ℕ} {u t : Node} {b : Bool} :
     (trClause i u b t).normalize.Holds σ ↔
       (σ u.S = true → σ i = b → σ t.S = true) := by
-  simp only [trClause, pb_simps, List.mem_cons, List.not_mem_nil, or_false,
-    or_and_right, exists_or, exists_eq_left, beq_iff_eq]
+  simp only [trClause, holds_normalize, holds_clause, Literal.eval_mk, List.mem_cons,
+    List.not_mem_nil, or_false, or_and_right, exists_or, exists_eq_left, beq_iff_eq]
   cases σ u.S <;> cases σ i <;> cases σ t.S <;> cases b <;> decide
 
 /-- The facts about the implication number `k` for the value `b` out of `u`: it makes some
@@ -871,7 +863,7 @@ private theorem trans1_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Node}
       rintro p hp
       rcases List.mem_cons.1 hp with rfl | hp
       · exact ⟨_, s'.apply hl₁, nodup_termVar_normalize _, fun σ hc hS hx => by
-          simp [pb_simps, hS, hx] at hc⟩
+          simp [holds_normalize, holds_clause, hS, hx] at hc⟩
       · exact hcls p hp
 
 /-- **The facts about the transitions out of a node** of layer `i` into the layer `L'`. -/
@@ -1160,8 +1152,8 @@ theorem forward_spec (m : Mode) (hX : I.CtxOk X) {db₀ : List (ℕ × PBConstr)
       RupOk.id_imp hlk (nodup_termVar_normalize _) fun σ _ h' => by
         rw [holds_normalize, holds_impl_neg_negate] at h'
         simp [Consistent, h' (hc σ)]
-    refine hbw hn₀.wb (fun _ => by simp [cW, hst₀, pb_simps])
-      (hbw hn₀.pb (fun _ => by simp [cP, hst₀, pb_simps])
+    refine hbw hn₀.wb (fun _ => by simp [cW, hst₀, holds_dimC])
+      (hbw hn₀.pb (fun _ => by simp [cP, hst₀, holds_dimC])
         (rupOk_cS_bwd_conflict hn₀.sb (by simp) (by simp) (by simp)))
   obtain ⟨h₁, s₁⟩ := Run.rup I h₀ hrup (fun v hv => by
     obtain ⟨l, hl, rfl⟩ := vars_clause hv
@@ -1183,13 +1175,11 @@ def stOf (σ : ℕ → Bool) (i : ℕ) : St := (part σ I.w true i, part σ I.p 
 theorem stOf_def (σ : ℕ → Bool) (i : ℕ) :
     I.stOf σ i = (part σ I.w true i, part σ I.p false i) := by rfl
 
-@[pb_simps, scoped grind =]
 theorem stOf_succ (σ : ℕ → Bool) (i : ℕ) :
     I.stOf σ (i + 1) = I.succSt i (I.stOf σ i) (σ i) := by
   simp [stOf, succSt, part_succ]
 
 /-- Changing an assignment at item `i` keeps its state after the first `i` items. -/
-@[pb_simps, scoped grind =]
 theorem stOf_update (σ : ℕ → Bool) (i : ℕ) (b : Bool) :
     I.stOf (Function.update σ i b) i = I.stOf σ i := by
   have h : ∀ j < i, Function.update σ i b j = σ j :=
@@ -1207,7 +1197,7 @@ theorem exists_of_mem_layM {m : Mode} : ∀ {i : ℕ} {st : St}, st ∈ I.layM m
   | i + 1, _, h => by
     obtain ⟨_, h₀, b, -, hk, rfl⟩ := I.mem_nextL h
     obtain ⟨σ, hσ, -⟩ := exists_of_mem_layM h₀
-    refine ⟨Function.update σ i b, by simp [pb_simps, hσ], fun hp => ?_⟩
+    refine ⟨Function.update σ i b, by simp [stOf_succ, stOf_update, hσ], fun hp => ?_⟩
     simpa [keep, hp, succSt] using hk
 
 end Inst
@@ -1218,14 +1208,12 @@ section
 
 variable {n : ℕ}
 
-@[pb_simps]
 theorem map_finRange {α : Type*} (g : ℕ → α) :
     (List.finRange n).map (fun i => g i.val) = (List.range n).map g := by
   rw [← List.map_coe_finRange_eq_range, List.map_map]
   rfl
 
 /-- The capacity constraint of the instance on `Fin n`. -/
-@[pb_simps]
 theorem Inst.capC_ofFin (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool) :
     (Inst.ofFin w p C P dom).capC =
       ⟨(List.finRange n).map fun i => (w i, (i.val, false)),
@@ -1237,7 +1225,6 @@ theorem Inst.capC_ofFin (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Optio
     exact List.map_congr_left fun i _ => by simp [i.isLt]
 
 /-- The weight of the items an assignment takes, as the dynamic program counts it. -/
-@[pb_simps]
 theorem Inst.part_ofFin (σ : ℕ → Bool) (a : Fin n → ℕ) :
     Inst.part σ (fun j => if h : j < n then a ⟨j, h⟩ else 0) true n = ∑ i ∈ chosen n σ, a i := by
   rw [chosen, Finset.sum_filter, Inst.part_def, ← map_finRange
@@ -1246,7 +1233,6 @@ theorem Inst.part_ofFin (σ : ℕ → Bool) (a : Fin n → ℕ) :
   cases σ i.val <;> simp [Inst.bit]
 
 /-- The total weight, as the dynamic program counts it. -/
-@[pb_simps]
 theorem Inst.tot_ofFin (a : Fin n → ℕ) :
     Inst.tot (fun j => if h : j < n then a ⟨j, h⟩ else 0) n = ∑ i, a i := by
   rw [Inst.tot, ← map_finRange (fun j => if h : j < n then a ⟨j, h⟩ else 0), ← Fin.sum_univ_def]

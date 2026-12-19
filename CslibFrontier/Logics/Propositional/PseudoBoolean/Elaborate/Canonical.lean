@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Init
 import Batteries.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 import Mathlib.Tactic.Ring
@@ -88,15 +87,15 @@ open PBConstr
 private def sc (ts : List (ℕ × Literal ℕ)) (v : ℕ) : ℤ :=
   ((ts.filter (termVar · == v)).map termCoeff).sum
 
-@[local simp, local grind =]
+@[local simp]
 private theorem sc_nil (v : ℕ) : sc [] v = 0 := rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem sc_cons (t : ℕ × Literal ℕ) (ts : List (ℕ × Literal ℕ)) (v : ℕ) :
     sc (t :: ts) v = (if termVar t = v then termCoeff t else 0) + sc ts v := by
   by_cases h : termVar t = v <;> simp [sc, h]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem sc_append (ts us : List (ℕ × Literal ℕ)) (v : ℕ) :
     sc (ts ++ us) v = sc ts v + sc us v := by
   simp [sc]
@@ -116,15 +115,15 @@ private theorem _root_.List.Perm.coeffSum_eq {ts us : List (ℕ × Literal ℕ)}
 /-- The coefficient of the variable `v` in a linear form. -/
 private def lc (L : List (ℕ × ℤ)) (v : ℕ) : ℤ := ((L.filter (·.1 == v)).map (·.2)).sum
 
-@[local simp, local grind =]
+@[local simp]
 private theorem lc_nil (v : ℕ) : lc [] v = 0 := rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem lc_cons (e : ℕ × ℤ) (L : List (ℕ × ℤ)) (v : ℕ) :
     lc (e :: L) v = (if e.1 = v then e.2 else 0) + lc L v := by
   by_cases h : e.1 = v <;> simp [lc, h]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem lc_insertCoeff (u : ℕ) (a : ℤ) (L : List (ℕ × ℤ)) (v : ℕ) :
     lc (insertCoeff u a L) v = lc L v + if u = v then a else 0 := by
   induction L with
@@ -135,7 +134,7 @@ private theorem lc_insertCoeff (u : ℕ) (a : ℤ) (L : List (ℕ × ℤ)) (v : 
     split_ifs <;> simp_all
     omega
 
-@[local simp, local grind =]
+@[local simp]
 private theorem lc_toLinear (ts : List (ℕ × Literal ℕ)) (v : ℕ) : lc (toLinear ts) v = sc ts v := by
   induction ts with
   | nil => rfl
@@ -144,7 +143,7 @@ private theorem lc_toLinear (ts : List (ℕ × Literal ℕ)) (v : ℕ) : lc (toL
     simp [ih]
     omega
 
-@[local simp, local grind =]
+@[local simp]
 private theorem sc_filterMap_entryTerm (L : List (ℕ × ℤ)) (v : ℕ) :
     sc (L.filterMap entryTerm) v = lc L v := by
   induction L with
@@ -154,7 +153,7 @@ private theorem sc_filterMap_entryTerm (L : List (ℕ × ℤ)) (v : ℕ) :
     simp only [List.filterMap_cons, entryTerm, lc_cons, ← ih]
     split_ifs <;> simp [termCoeff] <;> omega
 
-@[local simp, local grind =]
+@[local simp]
 private theorem negSum_filterMap_entryTerm (L : List (ℕ × ℤ)) :
     negSum (L.filterMap entryTerm) = negMass L := by
   induction L with
@@ -165,7 +164,7 @@ private theorem negSum_filterMap_entryTerm (L : List (ℕ × ℤ)) :
     split_ifs <;> simp [negSum, negMass, termPos] at ih ⊢ <;> omega
 
 /-- Normalization keeps the signed coefficients. -/
-@[local simp, local grind =]
+@[local simp]
 private theorem sc_normalize (c : PBConstr) (v : ℕ) : sc c.normalize.terms v = sc c.terms v := by
   simp [normalize, fromLinear]
 
@@ -250,24 +249,24 @@ private def tk (t : KTerm) : ℕ × Literal ℕ := (t.coeff, t.var, t.pos)
 /-- The term of a canonical form of a term. -/
 private def kt (t : ℕ × Literal ℕ) : KTerm := ⟨termVar t, termPos t, t.1⟩
 
-@[local simp, local grind =]
+@[local simp]
 private theorem tk_kt (t : ℕ × Literal ℕ) : tk (kt t) = t := by
   obtain ⟨a, v, b⟩ := t
   rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem kt_tk (t : KTerm) : kt (tk t) = t := rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem termVar_tk (t : KTerm) : termVar (tk t) = t.var := rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem fst_tk (t : KTerm) : (tk t).1 = t.coeff := rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem ofKey_terms (k : Key) : (ofKey k).terms = k.terms.toList.map tk := rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem ofKey_degree (k : Key) : (ofKey k).degree = k.degree := rfl
 
 /-- A well-formed canonical form: its terms sorted strictly by variable, with positive
@@ -843,28 +842,24 @@ theorem eq_keyOf {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) : k = keyOf 
 /-! ### Main results -/
 
 /-- `keyOf` of a constraint in normal form, as the parser produces, is `keyOfParsed`. -/
-@[pb_simps, scoped grind =]
 theorem keyOfParsed_eq {c : PBConstr} (hc : Normal c.terms) : keyOfParsed c = keyOf c :=
   have h := sortKey_spec (E := c) hc
   eq_keyOf h.1 h.2
 
 /-- On a constraint in normal form, as the parser produces, `normalizeParsed` is the kernel's
 normalization (`Cslib.Logic.PL.PBConstr.normalize`). -/
-@[pb_simps, scoped grind =]
 theorem normalizeParsed_eq {c : PBConstr} (hc : Normal c.terms) :
     normalizeParsed c = c.normalize :=
   (normalize_of_nodup hc.1 hc.2).symm
 
 /-- On a constraint in normal form, as the parser produces, `negateParsed` is the kernel's
 negation (`Cslib.Logic.PL.PBConstr.negate`). -/
-@[pb_simps, scoped grind =]
 theorem negateParsed_eq {c : PBConstr} (hc : Normal c.terms) : negateParsed c = c.negate := by
   rw [negate, normalize_of_nodup hc.1 hc.2, negateParsed]
   simp [coeffSum, List.map_reverse, List.sum_reverse]
 
 /-- Addition in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.add`), on constraints
 whose terms are on distinct variables. -/
-@[pb_simps, scoped grind =]
 theorem fadd_keyOf {c d : PBConstr} (hc : (c.terms.map termVar).Nodup)
     (hd : (d.terms.map termVar).Nodup) :
     fadd (keyOf c) (keyOf d) = keyOf (c.add d) :=
@@ -872,37 +867,31 @@ theorem fadd_keyOf {c d : PBConstr} (hc : (c.terms.map termVar).Nodup)
   eq_keyOf h.1 h.2
 
 /-- Multiplication in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.mul`). -/
-@[pb_simps, scoped grind =]
 theorem fmul_keyOf (c : PBConstr) (m : ℕ) : fmul (keyOf c) m = keyOf (c.mul m) :=
   have h := fmul_spec (keyOf_spec c).1 (keyOf_spec c).2 m
   eq_keyOf h.1 h.2
 
 /-- Division in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.div`), by a positive
 divisor. -/
-@[pb_simps, scoped grind =]
 theorem fdiv_keyOf (c : PBConstr) {m : ℕ} (hm : 0 < m) : fdiv (keyOf c) m = keyOf (c.div m) :=
   have h := fdiv_spec (keyOf_spec c).1 (keyOf_spec c).2 hm
   eq_keyOf h.1 h.2
 
 /-- Saturation in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.saturate`). -/
-@[pb_simps, scoped grind =]
 theorem fsat_keyOf (c : PBConstr) : fsat (keyOf c) = keyOf c.saturate :=
   have h := fsat_spec (keyOf_spec c).1 (keyOf_spec c).2
   eq_keyOf h.1 h.2
 
 /-- Weakening in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.weaken`). -/
-@[pb_simps, scoped grind =]
 theorem fweaken_keyOf (c : PBConstr) (v : ℕ) : fweaken (keyOf c) v = keyOf (c.weaken v) :=
   have h := fweaken_spec (keyOf_spec c).1 (keyOf_spec c).2 v
   eq_keyOf h.1 h.2
 
 /-- `litKey` is the canonical form of the literal axiom (`Cslib.Logic.PL.PBConstr.litAxiom`). -/
-@[pb_simps, scoped grind =]
 theorem litKey_eq (l : Literal ℕ) : litKey l = keyOf (litAxiom l) :=
   eq_keyOf ⟨by simp [litKey], by simp [litKey]⟩ ⟨by simp [litKey, litAxiom, ofKey], rfl⟩
 
 /-- The constraint of a canonical form has the satisfying assignments of the constraint. -/
-@[pb_simps, scoped grind =]
 theorem holds_ofKey_keyOf (σ : ℕ → Bool) (c : PBConstr) :
     (ofKey (keyOf c)).Holds σ ↔ c.Holds σ := by
   rw [← holds_normalize σ c]
@@ -910,18 +899,15 @@ theorem holds_ofKey_keyOf (σ : ℕ → Bool) (c : PBConstr) :
   rw [((keyOf_spec c).2.1.map _).sum_eq, (keyOf_spec c).2.2]
 
 /-- `keyOf` inverts `ofKey` on well-formed canonical forms. -/
-@[pb_simps, scoped grind =]
 theorem keyOf_ofKey {k : Key} (hk : k.WF) : keyOf (ofKey k) = k :=
   (eq_keyOf hk ⟨List.Perm.refl _, rfl⟩).symm
 
 /-- Canonical forms are those of the normal forms. -/
-@[simp, pb_simps, scoped grind =]
 theorem keyOf_normalize (c : PBConstr) : keyOf c.normalize = keyOf c :=
   (eq_keyOf (keyOf_spec c).1 (keyOf_spec c).2).symm
 
 /-- Two constraints have the same canonical form exactly when their normal forms agree up to the
 order of their terms. -/
-@[pb_simps]
 theorem keyOf_eq_keyOf_iff {c d : PBConstr} : keyOf c = keyOf d ↔
     c.normalize.terms.Perm d.normalize.terms ∧ c.normalize.degree = d.normalize.degree := by
   constructor
@@ -934,7 +920,6 @@ theorem keyOf_eq_keyOf_iff {c d : PBConstr} : keyOf c = keyOf d ↔
     exact (eq_keyOf (keyOf_spec c).1 ((keyOf_spec c).2.perm hp hd)).trans (keyOf_normalize d)
 
 /-- A canonical form is a contradiction exactly when the normal form is. -/
-@[pb_simps, scoped grind =]
 theorem isContradiction_keyOf (c : PBConstr) :
     (keyOf c).isContradiction = decide c.normalize.IsContradiction := by
   have h := (keyOf_spec c).2

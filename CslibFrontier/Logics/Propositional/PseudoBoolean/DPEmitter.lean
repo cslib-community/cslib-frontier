@@ -39,26 +39,6 @@ namespace Cslib.Logic.PL.VeriPB.Knapsack
 
 open PBConstr
 
-/-- Advancing a proof log adds `dn` to `next`. -/
-@[simp, pb_simps, scoped grind =]
-theorem ProofLog.push_next (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
-    (e.push ss dn dv).next = e.next + dn := rfl
-
-/-- Advancing a proof log adds `dv` to `var`. -/
-@[simp, pb_simps, scoped grind =]
-theorem ProofLog.push_var (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
-    (e.push ss dn dv).var = e.var + dv := rfl
-
-/-- The reversed steps of an advanced proof log append the new steps. -/
-@[simp, pb_simps, scoped grind =]
-theorem ProofLog.push_steps_reverse (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
-    (e.push ss dn dv).steps.reverse = e.steps.reverse ++ ss := by
-  simp [ProofLog.push]
-
-attribute [pb_simps]
-  holds_impl holds_impl_neg_negate holds_add_iff holds_negate negate_negate
-  Literal.eval_mk Literal.eval_negate
-
 /-- The clause of a list of literals. -/
 @[expose] def clause (ls : List (Literal ℕ)) : PBConstr := ⟨ls.map ((1, ·)), 1⟩
 
@@ -148,12 +128,11 @@ theorem part_def (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
 /-- A state: the weight taken so far and the profit left out so far. -/
 abbrev St := ℕ × ℕ
 
-@[pb_simps, scoped grind =]
+@[scoped grind =]
 theorem part_succ (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
     part σ a pol (i + 1) = part σ a pol i + bit (σ i) pol (a i) := by
   simp [part, List.range_succ]
 
-@[pb_simps, scoped grind =]
 theorem tot_succ (a : ℕ → ℕ) (i : ℕ) : tot a (i + 1) = tot a i + a i := by
   simp [tot, List.range_succ]
 
@@ -165,7 +144,6 @@ theorem part_add_part (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : �
     rw [part_succ, part_succ, tot_succ, ← ih]
     cases σ i <;> cases pol <;> simp [bit] <;> omega
 
-@[pb_simps, scoped grind =]
 theorem part_const (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
     part (fun _ => pol) a pol i = tot a i := by
   induction i with
@@ -186,9 +164,6 @@ theorem part_mono (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) {i m : ℕ}
       grind
     · rfl
 
-scoped grind_pattern part_mono => part σ a pol i, part σ a pol m
-
-@[pb_simps, scoped grind =]
 theorem lhs_sumTerms (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
     lhs σ (sumTerms a pol i) = part σ a pol i := by
   induction i with
@@ -230,12 +205,10 @@ theorem vars_dimC {a : ℕ → ℕ} {pol : Bool} {i d x : ℕ} (h : x ∈ (dimC 
 
 scoped grind_pattern vars_dimC => x ∈ (dimC a pol i d).vars
 
-@[pb_simps, scoped grind =]
 theorem holds_dimC (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i d : ℕ) :
     (dimC a pol i d).Holds σ ↔ d ≤ part σ a pol i := by
-  simp [Holds, dimC, pb_simps]
+  simp [Holds, dimC, lhs_sumTerms]
 
-@[pb_simps, scoped grind =]
 theorem holds_clause (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
     (clause ls).Holds σ ↔ ∃ l ∈ ls, Literal.eval σ l = true := by
   simp only [clause, Holds, lhs, List.map_map]
@@ -249,20 +222,18 @@ theorem holds_clause (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
 /-- The negation of a clause holds when its literals are all false. -/
 private theorem holds_negate_clause (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
     (clause ls).negate.Holds σ → Consistent σ (ls.map Std.Sat.Literal.negate) := by
-  simp only [pb_simps, Consistent, List.mem_map, forall_exists_index, and_imp,
+  simp only [holds_negate, holds_clause, Consistent, List.mem_map, forall_exists_index, and_imp,
     forall_apply_eq_imp_iff₂]
   intro h m hm
   by_contra h'
   exact h ⟨m, hm, by simpa using h'⟩
 
-@[simp, pb_simps, scoped grind =]
 theorem consistent_append {σ : ℕ → Bool} {A B : List (Literal ℕ)} :
     Consistent σ (A ++ B) ↔ Consistent σ A ∧ Consistent σ B := by
   simp only [Consistent, List.mem_append]
   grind
 
 /-- The capacity constraint holds at `σ` exactly as computed. -/
-@[pb_simps]
 theorem lhs_range (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (m : ℕ) :
     lhs σ ((List.range m).map fun j => (a j, (j, pol))) = part σ a pol m := by
   induction m with
@@ -330,8 +301,8 @@ theorem trans_gen {A : ℕ → ℕ} {pol : Bool} {m m' d dt zu zt δ : ℕ} (hzu
   have h1 := slack_fwd (c := dimC A pol m d) (z := zu)
     (fun h => by grind) (nodup_sumTerms A pol m) σ
   have h2 := slack_bwd (c := dimC A pol m' dt) (z := zt) (fun h => by grind)
-    (nodup_sumTerms A pol m') ⟨fun _ => pol, by simp [pb_simps, hd']⟩ σ
-  simp only [pb_simps, dimC, hδ, hu, ite_true] at h1 h2 hA
+    (nodup_sumTerms A pol m') ⟨fun _ => pol, by simp [holds_dimC, part_const, hd']⟩ σ
+  simp only [holds_add_iff, dimC, lhs_sumTerms, hδ, hu, ite_true] at h1 h2 hA
   cases hz : σ zt <;> simp_all
   omega
 
@@ -345,7 +316,7 @@ theorem final_dim {a : ℕ → ℕ} {pol : Bool} {m d z : ℕ} (hz : m ≤ z) {G
   have h1 := slack_fwd (c := dimC a pol m d) (z := z) (fun h => by grind) (nodup_sumTerms a pol m) σ
   have h2 := slack_normalize hG σ
   have h3 := part_add_part σ a pol m
-  simp only [pb_simps, dimC, hu, ite_true, hGl] at h1 h2 hA
+  simp only [holds_add_iff, dimC, lhs_sumTerms, hu, ite_true, hGl] at h1 h2 hA
   omega
 
 /-! ### Database monotonicity and running proofs -/
@@ -355,7 +326,6 @@ def Sub (db db' : List (ℕ × PBConstr)) : Prop :=
   ∀ k c, lookup db k = some c → lookup db' k = some c
 
 /-- Characterizing equivalence for database extension `Sub`. -/
-@[pb_simps]
 theorem sub_iff {db db' : List (ℕ × PBConstr)} :
     Sub db db' ↔ ∀ k c, lookup db k = some c → lookup db' k = some c :=
   Iff.rfl
@@ -368,7 +338,10 @@ theorem Sub.refl (db : List (ℕ × PBConstr)) : Sub db db := fun _ _ h => h
 theorem Sub.trans {a b c : List (ℕ × PBConstr)} (h₁ : Sub a b) (h₂ : Sub b c) : Sub a c :=
   fun k x h => h₂ k x (h₁ k x h)
 
-@[simp, pb_simps, scoped grind =]
+private theorem push_steps (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
+    (e.push ss dn dv).steps.reverse = e.steps.reverse ++ ss := by
+  simp [ProofLog.push]
+
 theorem push_push (e : ProofLog) (a b : List TopStep) (m k m' k' : ℕ) :
     (e.push a m k).push b m' k' = e.push (a ++ b) (m + m') (k + k') := by
   simp [ProofLog.push, Nat.add_assoc]
@@ -391,7 +364,6 @@ theorem vars_add {c d : PBConstr} {x : ℕ} (h : x ∈ (c.add d).vars) :
     x ∈ c.vars ∨ x ∈ d.vars := by
   simpa [PBConstr.vars] using mem_vars_of_mem_vars_normalize h
 
-@[pb_simps]
 theorem polEval_add {db : List (ℕ × PBConstr)} {a b : ℕ} {c d : PBConstr}
     (ha : lookup db a = some c) (hb : lookup db b = some d) :
     polEval db [.id a, .id b, .add] [] = some [c.add d] := by
@@ -425,7 +397,8 @@ theorem runTop_push_step {F : List PBConstr} {obj : Option Objective} {s₀ : St
       (∀ x ∈ (e.next, c) :: db, x.1 < (e.push [.step st] 1 0).next) ∧
       ∀ x ∈ (e.next, c) :: db, ∀ v ∈ x.2.vars, v < (e.push [.step st] 1 0).var := by
   refine ⟨?_, fun x hx => ?_, fun x hx v hv' => ?_⟩
-  · simp [pb_simps, hrun, stepTop_step_of_ne_del _ _ _ hst, hr]
+  · simp [push_steps, runTop_append, hrun, runTop_cons, stepTop_step_of_ne_del _ _ _ hst, hr,
+      runTop_nil]
   · rcases List.mem_cons.1 hx with rfl | hx <;> grind [ProofLog.push_next]
   · rcases List.mem_cons.1 hx with rfl | hx
     · simpa using hv _ hv'
@@ -456,8 +429,7 @@ theorem runTop_push_reify {F : List PBConstr} {obj : Option Objective} {s₀ : S
     obtain ⟨σ, hσ⟩ := hsat
     exact hc.not_holds σ ((holds_normalize σ c).2 hσ)
   refine ⟨?_, fun x hx => ?_, fun x hx v hv' => ?_⟩
-  · rw [ProofLog.push_steps_reverse, runTop_append, hrun, Option.bind_some,
-      runTop_reify hfresh hz hnc]
+  · rw [push_steps, runTop_append, hrun, Option.bind_some, runTop_reify hfresh hz hnc]
     simp [State.addStrengthened, htcb]
   · rcases List.mem_cons.1 hx with rfl | hx
     · simp
@@ -605,8 +577,6 @@ theorem lit_of {σ : ℕ → Bool} {K : List (Literal ℕ)} (h : Consistent σ K
     {b : Bool} (hl : (v, b) ∈ K) : σ v = b := by
   simpa using h _ hl
 
-scoped grind_pattern lit_of => Consistent σ K, (v, b) ∈ K
-
 theorem vars_clause {ls : List (Literal ℕ)} {x : ℕ} (h : x ∈ (clause ls).vars) :
     ∃ l ∈ ls, l.1 = x := by
   simpa [clause, PBConstr.vars, List.map_map] using h
@@ -641,9 +611,9 @@ private theorem holds_clause_negD {D ls : List (Literal ℕ)} {σ : ℕ → Bool
     (hD : Consistent σ D)
     (hc : (clause (D.map Std.Sat.Literal.negate ++ ls)).normalize.Holds σ) :
     ∃ l ∈ ls, Literal.eval σ l = true := by
-  simp only [pb_simps, List.mem_append, List.mem_map] at hc
+  simp only [holds_normalize, holds_clause, List.mem_append, List.mem_map] at hc
   obtain ⟨l, ⟨m, hm, rfl⟩ | hl, hev⟩ := hc
-  · simp [pb_simps, hD m hm] at hev
+  · simp [Literal.eval_negate, hD m hm] at hev
   · exact ⟨l, hl, hev⟩
 
 /-- Under `D`, a normalized clause `D ⇒ lit` implies `lit`. -/
@@ -662,7 +632,6 @@ theorem holds_clause_negD_false {D : List (Literal ℕ)} {v : ℕ} {σ : ℕ →
   simpa using holds_clause_negD_singleton hD hc
 
 /-- A clause `D ⇒ ¬v` holds exactly when `D` forces `v` false. -/
-@[pb_simps, scoped grind =]
 theorem holds_clause_negD_iff (D : List (Literal ℕ)) (v : ℕ) (σ : ℕ → Bool) :
     (clause (D.map Std.Sat.Literal.negate ++ [(v, false)])).Holds σ ↔
       (Consistent σ D → σ v = false) := by
@@ -670,10 +639,10 @@ theorem holds_clause_negD_iff (D : List (Literal ℕ)) (v : ℕ) (σ : ℕ → B
   · exact fun hc hD => holds_clause_negD_false hD ((holds_normalize σ _).2 hc)
   · intro h
     by_contra hne
-    simp only [pb_simps, List.mem_append, List.mem_map, List.mem_singleton, not_exists,
+    simp only [holds_clause, List.mem_append, List.mem_map, List.mem_singleton, not_exists,
       not_and] at hne
     have hD : Consistent σ D := fun l hl => by
-      simpa [pb_simps] using hne l.negate (.inl ⟨l, hl, rfl⟩)
+      simpa [Literal.eval_negate] using hne l.negate (.inl ⟨l, hl, rfl⟩)
     simpa [h hD] using hne (v, false) (.inr rfl)
 
 /-- Under `D` and the falsity of every node's state variable in `L`, the at-least-one clause
@@ -861,7 +830,6 @@ theorem DPChain.nil {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
       db V j L' [] := by trivial
 
 /-- Characterizing equivalence for an empty `DPChain`. -/
-@[simp, pb_simps, scoped grind =]
 theorem DPChain.nil_iff {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
     {layerNodes : Layer → List Node} {layerOuts : Layer → List Out} {layerAlo : Layer → ℕ}
     {nodeSt : Node → St} {outU : Out → Node} {layFn : ℕ → List St}
@@ -873,7 +841,6 @@ theorem DPChain.nil_iff {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
   Iff.rfl
 
 /-- Characterizing equivalence for a non-empty `DPChain`. -/
-@[pb_simps, scoped grind =]
 theorem DPChain.cons_iff {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
     {layerNodes : Layer → List Node} {layerOuts : Layer → List Out} {layerAlo : Layer → ℕ}
     {nodeSt : Node → St} {outU : Out → Node} {layFn : ℕ → List St}

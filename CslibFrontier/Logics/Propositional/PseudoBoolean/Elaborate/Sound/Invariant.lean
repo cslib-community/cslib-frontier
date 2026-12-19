@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Init
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 
 /-!
@@ -38,7 +37,7 @@ private theorem ByteArray.data_set! (b : ByteArray) (i : ℕ) (v : UInt8) :
   rfl
 
 /-- A byte read after a write. -/
-@[local simp, local grind =]
+@[local simp]
 private theorem ByteArray.get!_set! (b : ByteArray) (i j : ℕ) (v : UInt8) :
     (b.set! i v).get! j = if i = j ∧ i < b.size then v else b.get! j := by
   simp only [ByteArray.get!_eq, ByteArray.data_set!, Array.getElem!_eq_getD,
@@ -47,14 +46,12 @@ private theorem ByteArray.get!_set! (b : ByteArray) (i j : ℕ) (v : UInt8) :
   split_ifs <;> grind
 
 /-- A byte read after writing two in-bounds indices (the second overwrites the first if equal). -/
-@[local simp, local grind =]
 private theorem ByteArray.get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj : j < b.size)
     (x y : UInt8) (m : ℕ) :
     ((b.set! i x).set! j y).get! m = if m = j then y else if m = i then x else b.get! m := by
   simp only [ByteArray.get!_set!, ByteArray.size_set!]
   split_ifs <;> grind
 
-@[local simp, local grind =]
 private theorem getElem!_set! {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
     (a.set! i v)[j]! = if i = j ∧ i < a.size then v else a[j]! := by
   simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds,
@@ -72,7 +69,6 @@ private theorem getElem?_swapIfInBounds {α : Type} (a : Array α) (i j k : ℕ)
 
 /-! ### Literal codes -/
 
-@[local simp, local grind =]
 private theorem xor_one_mod_two (ℓ : ℕ) : (ℓ ^^^ 1) % 2 = (ℓ + 1) % 2 := by
   have := @Nat.xor_mod_two_eq_one ℓ 1
   grind
@@ -81,7 +77,6 @@ private theorem xor_one_ne (ℓ : ℕ) : ℓ ^^^ 1 ≠ ℓ := fun h => by
   have := xor_one_mod_two ℓ
   omega
 
-@[local simp, local grind =]
 private theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := by
   have : (ℓ ^^^ 1) / 2 = ℓ / 2 := by simp [Nat.xor_div_two]
   omega
@@ -97,7 +92,6 @@ private theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨
 /-- The literal of a code: `2 i` is the `i`-th variable met, `2 i + 1` its negation. -/
 @[expose] def dec (vars : Array ℕ) (ℓ : ℕ) : Literal ℕ := (vars[ℓ / 2]!, ℓ % 2 == 0)
 
-@[local simp, local grind =]
 private theorem dec_xor (vars : Array ℕ) (ℓ : ℕ) :
     dec vars (ℓ ^^^ 1) = Std.Sat.Literal.negate (dec vars ℓ) := by
   simp only [dec, Nat.xor_div_two, Nat.reduceDiv, Nat.xor_zero, Std.Sat.Literal.negate,
@@ -132,7 +126,6 @@ private theorem dec_mem_tlits {vars trail : Array ℕ} (hv : vars.toList.Nodup)
   rwa [dec_inj hv hℓ (ht m (by simpa using List.mem_of_mem_take hm)) he.symm]
 
 /-- Codes of the variables met decode the same once more variables are met. -/
-@[pb_simps]
 theorem dec_ext {vars vars' : Array ℕ} (h : vars.toList <+: vars'.toList) {ℓ : ℕ}
     (hℓ : ℓ < 2 * vars.size) : dec vars' ℓ = dec vars ℓ := by
   have hi : ℓ / 2 < vars.size := by omega
@@ -142,7 +135,6 @@ theorem dec_ext {vars vars' : Array ℕ} (h : vars.toList <+: vars'.toList) {ℓ
   have := h.getElem (i := ℓ / 2) (by simpa using hi)
   exact congrArg (·, _) (by simpa using this.symm)
 
-@[pb_simps]
 theorem tlits_ext {vars vars' trail : Array ℕ} (h : vars.toList <+: vars'.toList)
     (ht : ∀ m ∈ trail, m < 2 * vars.size) (k : ℕ) : tlits vars' trail k = tlits vars trail k :=
   List.map_congr_left fun m hm => dec_ext h (ht m (by simpa using List.mem_of_mem_take hm))
@@ -152,7 +144,6 @@ theorem tlits_take_sub {vars trail : Array ℕ} {k : ℕ} :
   obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hl
   exact List.mem_map.2 ⟨m, by simpa [List.take_of_length_le] using List.mem_of_mem_take hm, rfl⟩
 
-@[local simp, local grind =]
 private theorem tlits_succ {vars trail : Array ℕ} {i : ℕ} (hi : i < trail.size) :
     tlits vars trail (i + 1) = tlits vars trail i ++ [dec vars trail[i]] := by
   simp [tlits, List.take_add_one, hi]
@@ -180,25 +171,21 @@ theorem pairsL_drop (l : List ℕ) (i : ℕ) (h : i + 1 < l.length) :
   rw [List.drop_eq_getElem_cons (by omega), List.drop_eq_getElem_cons h]
   rfl
 
-@[pb_simps, scoped grind =]
 theorem pairsL_short {l : List ℕ} (h : l.length ≤ 1) : pairsL l = [] := by
   match l, h with
   | [], _ => rfl
   | [_], _ => rfl
 
-@[pb_simps, scoped grind =]
 theorem flatL_append (A B : List (ℕ × ℕ)) : flatL (A ++ B) = flatL A ++ flatL B := by
   induction A with
   | nil => rfl
   | cons p A ih => simp [flatL, ih]
 
-@[pb_simps, scoped grind =]
 theorem pairsL_flatL (L : List (ℕ × ℕ)) : pairsL (flatL L) = L := by
   induction L with
   | nil => rfl
   | cons p L ih => simp [flatL, pairsL, ih]
 
-@[pb_simps, scoped grind =]
 theorem flatL_even (L : List (ℕ × ℕ)) : (flatL L).length % 2 = 0 := by
   induction L with
   | nil => rfl
@@ -206,7 +193,6 @@ theorem flatL_even (L : List (ℕ × ℕ)) : (flatL L).length % 2 = 0 := by
     simp [flatL]
     omega
 
-@[pb_simps, scoped grind =]
 theorem pairsL_append : ∀ (A : List ℕ), A.length % 2 = 0 → ∀ B : List (ℕ × ℕ),
     pairsL (A ++ flatL B) = pairsL A ++ B
   | [], _, B => pairsL_flatL B
@@ -215,14 +201,12 @@ theorem pairsL_append : ∀ (A : List ℕ), A.length % 2 = 0 → ∀ B : List (�
     simp only [List.length_cons] at h
     simpa [pairsL] using pairsL_append A (by omega) B
 
-@[pb_simps, scoped grind =]
 theorem length_flatL : ∀ B : List (ℕ × ℕ), (flatL B).length = 2 * B.length
   | [] => rfl
   | _ :: B => by
     simp [flatL, length_flatL B]
     omega
 
-@[pb_simps, scoped grind =]
 theorem flatL_pairsL : ∀ A : List ℕ, A.length % 2 = 0 → flatL (pairsL A) = A
   | [], _ => rfl
   | [_], h => by simp at h
@@ -230,12 +214,10 @@ theorem flatL_pairsL : ∀ A : List ℕ, A.length % 2 = 0 → flatL (pairsL A) =
     simp only [List.length_cons] at h
     simpa [pairsL, flatL] using flatL_pairsL A (by omega)
 
-@[pb_simps, scoped grind =]
 theorem psum_append (c : ℕ) (A B : List (ℕ × ℕ)) :
     psum c (A ++ B) = psum c A + psum c B := by
   simp [psum, List.filter_append]
 
-@[pb_simps, scoped grind =]
 theorem psum_single (c : ℕ) (p : ℕ × ℕ) :
     psum c [p] = if p.1 = c then p.2 else 0 := by
   by_cases h : p.1 = c <;> simp [psum, h]
@@ -269,11 +251,9 @@ theorem seg_def (L : Array ℕ) (p k : ℕ) :
     seg L p k = (List.range k).map fun t => L[p + t]! := by
   rfl
 
-@[pb_simps, scoped grind =]
 theorem seg_zero (L : Array ℕ) (p : ℕ) : seg L p 0 = [] := by
   rfl
 
-@[pb_simps, scoped grind =]
 theorem seg_succ (L : Array ℕ) (p k : ℕ) :
     seg L p (k + 1) = seg L p k ++ [L[p + k]!] := by
   simp [seg, List.range_succ]
@@ -285,7 +265,6 @@ theorem mem_seg {L : Array ℕ} {p k t : ℕ} (ht : t < k) : L[p + t]! ∈ seg L
 abbrev scodes (lits : Array ℕ) (r : CRec) : List ℕ := seg lits r.start r.size
 
 /-- The stored literal codes are the second projections of the stored `(coeff, code)` pairs. -/
-@[pb_simps]
 theorem scodes_eq_map_stored (lits coeffs : Array ℕ) (r : CRec) :
     scodes lits r = (stored lits coeffs r).map Prod.snd := by
   simp [scodes, seg, stored, List.map_map, Function.comp_def]
@@ -302,7 +281,6 @@ theorem reg_clause_false {r : CRec} (h : reg r = true) : r.clause = false := by
   simp only [reg, Bool.and_eq_true, Bool.not_eq_true'] at h
   exact h.1
 
-@[pb_simps, scoped grind =]
 theorem reg_of_clause {r : CRec} (h : r.clause = true) : reg r = false := by
   simp [reg, h]
 
@@ -517,7 +495,6 @@ private theorem sum_posTerms (ts : List (ℕ × Literal ℕ)) (p : ℕ × Litera
     by_cases h0 : 0 < t.1 <;> by_cases hp : p t <;> simp [h0, hp, ih]
     omega
 
-@[pb_simps, scoped grind =]
 theorem coeffSum_posTerms (c : PBConstr) : coeffSum (posTerms c) = coeffSum c.terms := by
   simpa [coeffSum, posTerms] using (sum_posTerms c.terms fun _ => true).symm
 
@@ -531,8 +508,6 @@ theorem slack_posTerms (ρ : List (Literal ℕ)) (pc : PBConstr) :
 theorem slack_le_coeffSum (ρ : List (Literal ℕ)) (c : PBConstr) :
     VeriPB.slack ρ c ≤ (coeffSum c.terms : ℤ) - c.degree := by
   simpa [VeriPB.slack, falsified] using slack_anti (ρ := []) (ρ' := ρ) (by simp) c
-
-scoped grind_pattern slack_le_coeffSum => VeriPB.slack ρ c
 
 /-- The trail falsifies the term on the code `ℓ` exactly when it holds `ℓ ^^^ 1`. -/
 theorem falsified_dec {vars trail : Array ℕ} (hv : vars.toList.Nodup)
@@ -552,21 +527,16 @@ theorem AsgExt.trans {a b c : Asg} (h₁ : AsgExt a b) (h₂ : AsgExt b c) : Asg
 theorem AsgExt.size_le {a b : Asg} (h : AsgExt a b) : a.trail.size ≤ b.trail.size := by
   simpa using h.1.length_le
 
-scoped grind_pattern AsgExt.size_le => AsgExt a b
-
 /-- The entries of a trail prefix are those of the extended trail. -/
-@[pb_simps]
 theorem ext_getElem {a b : Asg} (h : AsgExt a b) {k : ℕ} (hk : k < a.trail.size) :
     b.trail[k]'(Nat.lt_of_lt_of_le hk h.size_le) = a.trail[k] := by
   have := h.1.getElem (i := k) (by simpa using hk)
   simpa using this.symm
 
-@[pb_simps, scoped grind =]
 theorem AsgExt.take_eq {a b : Asg} (h : AsgExt a b) :
     b.trail.take a.trail.size = a.trail :=
   Array.toList_inj.1 (by simpa using (List.prefix_iff_eq_take.1 h.1).symm)
 
-@[pb_simps]
 theorem ext_tlits {vars : Array ℕ} {a b : Asg} (h : AsgExt a b) {k : ℕ}
     (hk : k ≤ a.trail.size) : tlits vars b.trail k = tlits vars a.trail k := by
   unfold tlits
@@ -913,7 +883,6 @@ private theorem perm_swap_map (g : ℕ → ℕ) {n x y : ℕ} (hx : x < n) (hy :
       by grind, by grind⟩⟩
   simpa [List.map_map, Function.comp_def] using hτ.map g
 
-@[local simp, local grind =]
 private theorem get_swap (lits : Array ℕ) {x y : ℕ} (hx : x < lits.size) (hy : y < lits.size)
     (q : ℕ) : (lits.swapIfInBounds x y)[q]! =
       if q = x then lits[y]! else if q = y then lits[x]! else lits[q]! := by
@@ -1135,7 +1104,6 @@ theorem swap_live {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
     (y := y - s.cons[c0]!.start) (by omega) (by omega) (by omega)
   rwa [Nat.add_sub_cancel' hx1, Nat.add_sub_cancel' hy1] at this
 
-@[local simp]
 private theorem count_modify (watches : Array (Array ℕ)) (g c0 c ℓ : ℕ) :
     (watches.modify g (·.push c0))[ℓ]!.count c =
       watches[ℓ]!.count c + (if ℓ = g ∧ g < watches.size ∧ c0 = c then 1 else 0) := by
@@ -1149,7 +1117,6 @@ private theorem count_modify (watches : Array (Array ℕ)) (g c0 c ℓ : ℕ) :
 
 /-- Pushing `c0` on the watch lists of two literals adds, for `c0`, the occurrences of the
 literal among the two. -/
-@[local simp]
 private theorem count_modify₂ (watches : Array (Array ℕ)) {w0 w1 : ℕ} (c0 c ℓ : ℕ)
     (h0 : w0 < watches.size) (h1 : w1 < watches.size) :
     ((watches.modify w0 (·.push c0)).modify w1 (·.push c0))[ℓ]!.count c =

@@ -308,11 +308,9 @@ private theorem lines_render {L : List (List (List Char))} (hL : ∀ l ∈ L, �
 
 /-! #### Numbers and names -/
 
-@[local simp, local grind =]
 private theorem nat?_toDecimal (n : ℕ) : nat? (String.ofList (Nat.toDecimal n)) = some n := by
   rw [nat?, String.toList_ofList, Nat.ofDecimal?_toDecimal]
 
-@[local simp, local grind =]
 private theorem startsWithChar_ofList (c d : Char) (ds : List Char) :
     startsWithChar c (String.ofList (d :: ds)) = (d == c) := by
   simp [startsWithChar]
@@ -321,18 +319,17 @@ private theorem startsWithChar_ofList (c d : Char) (ds : List Char) :
 private theorem ofList_ne {d : Char} {ds : List Char} {s : String} (h : s.toList.head? ≠ some d) :
     String.ofList (d :: ds) ≠ s := fun he => h (by simp [← he])
 
-@[local simp]
 private theorem dropChar?_toDecimal {c : Char} (hc : c.isDigit = false) (n : ℕ) :
     dropChar? c (String.ofList (Nat.toDecimal n)) = none := by
   obtain ⟨d, ds, h, hd⟩ := Nat.exists_toDecimal_eq_cons n
   simp only [h, dropChar?_ofList, beq_iff_eq, Dimacs.ne_of_isDigit hd hc, ↓reduceIte]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem int?_toDecimal (n : ℕ) : int? (String.ofList (Nat.toDecimal n)) = some (n : ℤ) := by
   rw [int?, dropChar?_toDecimal (by decide), dropChar?_toDecimal (by decide), nat?_toDecimal]
   rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem int?_intToDecimal (a : ℤ) : int? (String.ofList (Int.toDecimal a)) = some a := by
   unfold Int.toDecimal
   split
@@ -410,7 +407,6 @@ private theorem dropChar?_name {w : List Char} (h : isOPBName (String.ofList w) 
   obtain ⟨c, _, _, rfl, hw⟩ := name_word h
   simp only [dropChar?_ofList, beq_iff_eq, (hw c List.mem_cons_self).2.2.2.2, ↓reduceIte]
 
-@[local simp]
 private theorem bareName_litChars {N : Names} {v : ℕ} (h : isOPBName (N.name v) = true)
     (b : Bool) :
     bareName (String.ofList (litChars N (v, b))) = N.name v := by
@@ -419,7 +415,6 @@ private theorem bareName_litChars {N : Names} {v : ℕ} (h : isOPBName (N.name v
       Option.getD_some, Names.name]
   · simp [litChars, bareName, dropChar?_name h, Names.name]
 
-@[local simp]
 private theorem opbLit?_litChars {M N : Names} {π : ℕ → ℕ} {v : ℕ} (h : Reads M N π v)
     (b : Bool) : M.opbLit? (String.ofList (litChars N (v, b))) = some (π v, b) := by
   rw [Names.opbLit?, bareName_litChars h.2, ite_eq_left h.2]
@@ -770,7 +765,6 @@ private theorem negOf_eq (k : ℤ) (ts : List (ℕ × Literal ℕ)) : negOf k ts
     · omega
 
 /-- **On the normal form, a constraint is read back as printed.** -/
-@[pb_simps, scoped grind =]
 theorem rereadConstr_eq {c : PBConstr} (hnd : (c.terms.map termVar).Nodup)
     (hpos : ∀ t ∈ c.terms, 0 < t.1) : rereadConstr c = c := by
   obtain ⟨ts, d⟩ := c
@@ -797,12 +791,10 @@ theorem rereadConstr_eq {c : PBConstr} (hnd : (c.terms.map termVar).Nodup)
   simp [hterms, hmass]
 
 /-- **On the normal form, an objective is read back as printed.** -/
-@[pb_simps, scoped grind =]
 theorem rereadObj_eq {f : Objective} (h : (f.lin.map Prod.fst).Nodup) : rereadObj f = f := by
   rw [rereadObj, foldl_insertCoeff_of_nodup (by simpa using h), List.nil_append]
 
 /-- **On the normal form, an instance is read back as printed.** -/
-@[pb_simps, scoped grind =]
 theorem reread_eq {I : Instance} (h : Normal I) : reread I = I := by
   obtain ⟨cs, obj, pres⟩ := I
   have hcs : cs.map rereadConstr = cs := by
@@ -819,7 +811,6 @@ private theorem linVal_foldl_insertCoeff (σ : ℕ → Bool) (es L : List (ℕ �
     ac_rfl
 
 /-- **The read-back objective has the same values.** -/
-@[pb_simps, scoped grind =]
 theorem eval_rereadObj (f : Objective) (σ : ℕ → Bool) : (rereadObj f).eval σ = f.eval σ := by
   simp [rereadObj, Objective.eval, linVal_foldl_insertCoeff]
 
@@ -846,7 +837,6 @@ private theorem linVal_toLinear (σ : ℕ → Bool) (ts : List (ℕ × Literal �
     simp [signedVal]
 
 /-- **The read-back constraint has the same solutions.** -/
-@[pb_simps, scoped grind =]
 theorem holds_rereadConstr_iff (c : PBConstr) (σ : ℕ → Bool) :
     (rereadConstr c).Holds σ ↔ c.Holds σ := by
   rw [rereadConstr, holds_fromLinear_iff, linVal_linOf, negOf_eq, Holds,
@@ -855,7 +845,6 @@ theorem holds_rereadConstr_iff (c : PBConstr) (σ : ℕ → Bool) :
   omega
 
 /-- The read-back constraints have the same solutions. -/
-@[pb_simps]
 theorem forall_holds_reread_iff (I : Instance) (σ : ℕ → Bool) :
     (∀ c ∈ (reread I).constraints, c.Holds σ) ↔ ∀ c ∈ I.constraints, c.Holds σ := by
   simp [reread, holds_rereadConstr_iff]
@@ -973,7 +962,6 @@ private theorem dimacsClauses_flatten_map {V : ℕ} (ψ : CNF ℕ) (hψ : ∀ v 
 
 /-- **The DIMACS parser of the text front end reads back a printed formula**, for every formula:
 the text `φ.toDIMACS` parses to `φ`. -/
-@[pb_simps, scoped grind =]
 theorem parseDIMACS_toDIMACS (φ : CNF ℕ) : parseDIMACS φ.toDIMACS = some φ := by
   set V := φ.dimacsVars
   set hdr : List (List Char) := [['p'], ['c', 'n', 'f'], Nat.toDecimal V]
@@ -1115,7 +1103,6 @@ theorem parseOPB_printOPB_of_var? {I : Instance} {N : Names} (hN : N.Covers I)
 /-- **The parser reads back a printed instance**, normalized: for every instance `I`, the text
 `printOPB I` parses, with the standard names `x(v + 1)`, to `reread I`, which has the same
 solutions and objective values as `I`. -/
-@[pb_simps, scoped grind =]
 theorem parseOPB_printOPB (I : Instance) : parseOPB (printOPB I) = some (reread I) := by
   refine parseOPB_printOPB_of_var? (stdNames_covers I) fun v hv => ?_
   have hb : v < (stdNames I).base := by
@@ -1130,7 +1117,6 @@ theorem parseOPB_printOPB (I : Instance) : parseOPB (printOPB I) = some (reread 
 /-- **The parser reads back exactly what is printed** from an instance in its normal form
 (`Cslib.Logic.PL.VeriPB.Text.Normal`), with the standard names: the variable `v` is printed
 `x(v + 1)` and read back as `v`. -/
-@[pb_simps, scoped grind =]
 theorem parseOPB_printOPB_of_normal {I : Instance} (h : Normal I) :
     parseOPB (printOPB I) = some I := by
   rw [parseOPB_printOPB, reread_eq h]

@@ -102,7 +102,6 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.Soundness
 public import CslibFrontier.Computability.Distributed.ChandyLamport.ConsistentCut
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.ExtractMin
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluckCore
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PagedSlabPool.Alloc
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCircuit

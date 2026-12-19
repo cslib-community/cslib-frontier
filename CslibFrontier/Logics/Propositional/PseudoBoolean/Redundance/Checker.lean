@@ -7,7 +7,6 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Init
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.WitnessOrder
 
 /-!
@@ -40,17 +39,6 @@ namespace VeriPB
 
 open PBConstr
 
-attribute [pb_simps]
-  termVar_mk termPos_mk lhs_nil lhs_cons lhs_append coeffSum_nil coeffSum_cons
-  linVal_nil linVal_cons holds_normalize holds_fromLinear_iff lookup_cons lookup_cons_self
-
-attribute [scoped grind =]
-  termVar_mk termPos_mk lhs_nil lhs_cons lhs_append coeffSum_nil coeffSum_cons
-  linVal_nil linVal_cons holds_normalize lookup_cons lookup_cons_self
-
-scoped grind_pattern PBConstr.termVal_le => PBConstr.termVal σ t
-scoped grind_pattern PBConstr.lhs_le_coeffSum => PBConstr.lhs σ ts
-
 /-! ### Objectives -/
 
 /-- An objective `∑ᵥ wᵥ xᵥ + k` to minimize (§3.2 of the VeriPB/CakePB documentation, 22 June
@@ -71,7 +59,6 @@ namespace Objective
 /-- The constraint `f ≥ b`. -/
 @[expose] def atLeast (f : Objective) (b : ℤ) : PBConstr := fromLinear f.lin (b - f.const)
 
-@[pb_simps, scoped grind =]
 theorem holds_atLeast (σ : ℕ → Bool) (f : Objective) (b : ℤ) :
     (f.atLeast b).Holds σ ↔ b ≤ f.eval σ := by
   rw [atLeast, holds_fromLinear_iff, eval]
@@ -81,7 +68,6 @@ theorem holds_atLeast (σ : ℕ → Bool) (f : Objective) (b : ℤ) :
 @[expose] def improving (f : Objective) (u : ℤ) : PBConstr :=
   fromLinear (f.lin.map fun e => (e.1, -e.2)) (f.const - u + 1)
 
-@[pb_simps, scoped grind =]
 theorem holds_improving (σ : ℕ → Bool) (f : Objective) (u : ℤ) :
     (f.improving u).Holds σ ↔ f.eval σ < u := by
   rw [improving, holds_fromLinear_iff, linVal_map_neg, eval]
@@ -111,7 +97,6 @@ it contributes. -/
 @[expose] def substLin (ω : Witness) (L : List (ℕ × ℤ)) : List (ℕ × ℤ) × ℤ :=
   (L.flatMap fun e => (substEntry ω e).1, (L.map fun e => (substEntry ω e).2).sum)
 
-@[pb_simps, scoped grind =]
 theorem linVal_apply (σ : ℕ → Bool) (ω : Witness) (L : List (ℕ × ℤ)) :
     linVal (apply σ ω) L = linVal σ (substLin ω L).1 + (substLin ω L).2 := by
   induction L with
@@ -477,8 +462,7 @@ private theorem linVal_foldr_insertCoeff (σ : ℕ → Bool) (L : List (ℕ × �
   | nil => rfl
   | cons e L ih => simp [linVal_insertCoeff, ih]
 
-@[simp, pb_simps, scoped grind =]
-theorem Objective.eval_add (f g : Objective) (σ : ℕ → Bool) :
+@[simp] theorem Objective.eval_add (f g : Objective) (σ : ℕ → Bool) :
     (f.add g).eval σ = f.eval σ + g.eval σ := by
   simp only [Objective.add, Objective.eval, linVal_filter_ne_zero, linVal_foldr_insertCoeff]
   simp only [linVal, List.map_append, List.sum_append]
@@ -600,7 +584,6 @@ its claim. Each `solx` without shrunk variables counts `1`. -/
 order and the duplicates (`epreserved`, §5.11.4, and the preserved sets of `EQUIENUMERABLE`). -/
 @[expose] def sameVars (P Q : List ℕ) : Bool := P.all Q.contains && Q.all P.contains
 
-@[pb_simps, scoped grind =]
 theorem sameVars_iff {P Q : List ℕ} : sameVars P Q = true ↔ ∀ x, x ∈ P ↔ x ∈ Q := by
   simp only [sameVars, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
   grind
@@ -1083,11 +1066,9 @@ any: run the steps from the formula, numbered from `1`, and check the conclusion
 
 /-! ### Equations of the checker -/
 
-@[simp, pb_simps, scoped grind =]
 theorem runTop_nil (F : List PBConstr) (obj : Option Objective) (s : State) :
     runTop F obj s [] = some s := rfl
 
-@[pb_simps, scoped grind =]
 theorem runTop_cons (F : List PBConstr) (obj : Option Objective) (s : State) (t : TopStep)
     (ts : List TopStep) :
     runTop F obj s (t :: ts) = (stepTop F obj s t).bind fun s' => runTop F obj s' ts := by
@@ -1095,18 +1076,16 @@ theorem runTop_cons (F : List PBConstr) (obj : Option Objective) (s : State) (t 
   cases stepTop F obj s t <;> rfl
 
 /-- Running a concatenation of steps runs the first part, then the second from its result. -/
-@[pb_simps, scoped grind =]
 theorem runTop_append (F : List PBConstr) (obj : Option Objective) (s : State)
     (ts ts' : List TopStep) :
     runTop F obj s (ts ++ ts') = (runTop F obj s ts).bind fun s' => runTop F obj s' ts' := by
   induction ts generalizing s with
-  | nil => simp
+  | nil => simp [runTop_nil]
   | cons t ts ih =>
     rw [List.cons_append, runTop_cons, runTop_cons]
     cases stepTop F obj s t <;> simp [ih]
 
 /-- An implicational step that deletes nothing changes only the database and the next number. -/
-@[pb_simps, scoped grind =]
 theorem stepTop_step_of_ne_del (F : List PBConstr) (obj : Option Objective) (s : State)
     {st : Step} (h : ∀ ids, st ≠ .del ids) :
     stepTop F obj s (.step st) =
@@ -1116,7 +1095,6 @@ theorem stepTop_step_of_ne_del (F : List PBConstr) (obj : Option Objective) (s :
   cases runStep s.db s.next st <;> simp
 
 /-- The untyped deletion `del id ids` (§5.7.2). -/
-@[pb_simps]
 theorem stepTop_step_del (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.step (.del ids)) =
       match runStep s.db s.next (.del ids) with
@@ -1129,7 +1107,6 @@ theorem stepTop_step_del (F : List PBConstr) (obj : Option Objective) (s : State
       | none => none := rfl
 
 /-- The deletion `deld ids` of derived constraints (§5.7.1). -/
-@[pb_simps]
 theorem stepTop_deld (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.deld ids) =
       if decide ids.Nodup && ids.all (fun i => (lookup s.db i).isSome) &&
@@ -1138,7 +1115,6 @@ theorem stepTop_deld (F : List PBConstr) (obj : Option Objective) (s : State) (i
       else none := rfl
 
 /-- The unchecked deletion `delc ids` of core constraints (§5.7.1). -/
-@[pb_simps]
 theorem stepTop_delc (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.delc ids) =
       if decide ids.Nodup && ids.all (fun i => s.core.any (·.1 == i)) &&
@@ -1149,7 +1125,6 @@ theorem stepTop_delc (F : List PBConstr) (obj : Option Objective) (s : State) (i
       else none := rfl
 
 /-- The move `core id ids` of constraints to the core set (§5.1). -/
-@[pb_simps]
 theorem stepTop_core (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.core ids) =
       if !ids.isEmpty && ids.all fun i => (lookup s.db i).isSome then

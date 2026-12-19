@@ -112,23 +112,19 @@ def sLink₁ (s : Bool) : PBConstr := if s then I.linkP₁ else I.linkW₁
 /-- The second inequality of the sum `s`: at most its sum over the items. -/
 def sLink₂ (s : Bool) : PBConstr := if s then I.linkP₂ else I.linkW₂
 
-@[pb_simps, scoped grind =]
 theorem cD_up (s : Bool) (i : ℕ) (st : St) :
     I.cD i st (sUp s) = I.dimC (I.sA s) true i (sCoord s st) := by
   cases s <;> rfl
 
-@[pb_simps, scoped grind =]
 theorem cD_down (s : Bool) (i : ℕ) (st : St) :
     I.cD i st (sUp s + 1) = I.dimC (I.sA s) false i (I.tot (I.sA s) i - sCoord s st) := by
   cases s <;> rfl
 
-@[pb_simps, scoped grind =]
 theorem sLink₁_eq (s : Bool) :
     I.sLink₁ s = ⟨I.terms (I.sA s) true I.n ++ sTerms (I.sDom s) (I.sBase s) false,
       sTot (I.sDom s)⟩ := by
   cases s <;> rfl
 
-@[pb_simps, scoped grind =]
 theorem sLink₂_eq (s : Bool) :
     I.sLink₂ s = ⟨I.terms (I.sA s) false I.n ++ sTerms (I.sDom s) (I.sBase s) true,
       I.tot (I.sA s) I.n⟩ := by
@@ -141,8 +137,6 @@ scoped grind_pattern wBase_le_sBase => I.sBase s
 
 theorem sBase_add_le_M (s : Bool) : I.sBase s + (I.sDom s).length ≤ I.M := by
   cases s <;> simp [sBase, sDom, M, pBase]
-
-scoped grind_pattern sBase_add_le_M => I.sBase s
 
 theorem lookup_sums {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) (s : Bool) :
     lookup db (if s then 3 else 1) = some (I.sLink₁ s).normalize ∧
@@ -171,8 +165,8 @@ theorem link_up (s : Bool) {σ : ℕ → Bool} {st : St} {z : ℕ} (hz : I.M ≤
       (I.vars_dimC h)) (I.nodup_terms _ true I.n) σ
   have h2 := slack_normalize (c := I.sLink₂ s) ((I.sLink₂_eq s).symm ▸ I.nodup_link _ _ _ s) σ
   have h3 := part_add_part σ (I.flat (I.sA s)) true (I.off I.n)
-  simp only [pb_simps, dimC, Knapsack.Inst.dimC, hzσ, ite_true, lhs_append, lhs_sTerms, terms_eq,
-    Bool.not_true, sPart_def, tot_eq] at h1 h2 h3 hA ⊢
+  simp only [holds_add_iff, sLink₂_eq, dimC, Knapsack.Inst.dimC, lhs_sumTerms, hzσ, ite_true,
+    lhs_append, lhs_sTerms, terms_eq, Bool.not_true, sPart_def, tot_eq] at h1 h2 h3 hA ⊢
   omega
 
 /-- The `↓` partial state of a node of the last layer plus the first inequality of the sum bounds
@@ -189,8 +183,8 @@ theorem link_down (s : Bool) {σ : ℕ → Bool} {st : St} {z : ℕ} (hz : I.M �
   have h2 := slack_normalize (c := I.sLink₁ s) ((I.sLink₁_eq s).symm ▸ I.nodup_link _ _ _ s) σ
   have h3 := part_add_part σ (I.flat (I.sA s)) true (I.off I.n)
   have h4 := sPart_add σ (I.sDom s) (I.sBase s) true
-  simp only [pb_simps, dimC, Knapsack.Inst.dimC, hzσ, ite_true, lhs_append, lhs_sTerms, terms_eq,
-    Bool.not_true, sPart_def, tot_eq] at h1 h2 h3 h4 hb hA ⊢
+  simp only [holds_add_iff, sLink₁_eq, dimC, Knapsack.Inst.dimC, lhs_sumTerms, hzσ, ite_true,
+    lhs_append, lhs_sTerms, terms_eq, Bool.not_true, sPart_def, tot_eq] at h1 h2 h3 h4 hb hA ⊢
   omega
 
 /-- The literals that make the other positions of the sum `s` false. -/
@@ -219,7 +213,7 @@ theorem sSteps_spec (s : Bool) {k : ℕ} {e : ProofLog} {db : List (ℕ × PBCon
         fun v hv => (vars_add hv).elim (I.vars_of_lookup h hf v) (I.vars_of_lookup h hl₁ v),
         nodup_termVar_normalize _, fun σ hz hp hA => ?_⟩
       have := I.link_down s (z := t.z (sUp s + 1)) (le_trans ht.nv (Nat.le_add_right _ _)) hb
-        (by simpa [pb_simps] using hA) (hz _ hd)
+        (by simpa [cD_down] using hA) (hz _ hd)
       grind [sPart_true hp]
     · have hd : sUp s < 4 := by cases s <;> decide
       have hf := ht.fw _ hd
@@ -227,7 +221,7 @@ theorem sSteps_spec (s : Bool) {k : ℕ} {e : ProofLog} {db : List (ℕ × PBCon
         fun v hv => (vars_add hv).elim (I.vars_of_lookup h hf v) (I.vars_of_lookup h hl₂ v),
         nodup_termVar_normalize _, fun σ hz hp hA => ?_⟩
       have := I.link_up s (z := t.z (sUp s)) (le_trans ht.nv (Nat.le_add_right _ _))
-        (by simpa [pb_simps] using hA) (hz _ hd)
+        (by simpa [cD_up] using hA) (hz _ hd)
       grind [sPart_true hp]
   obtain ⟨c, hp, hvc, hnd, hsem⟩ := key
   obtain ⟨h₁, s₁⟩ := Run.pol I h hp hvc
@@ -262,7 +256,6 @@ private def SlOk (db : List (ℕ × PBConstr)) (sl : List ((ℕ × Bool × ℕ) 
 private theorem SlOk.mono {db db' : List (ℕ × PBConstr)} {sl : List ((ℕ × Bool × ℕ) × ℕ)}
     (h : I.SlOk db sl) (hs : Sub db db') : I.SlOk db' sl := fun x hx => hs.apply (h x hx)
 
-@[pb_simps, scoped grind =]
 theorem mem_others {s : Bool} {t : Node} {k : ℕ} :
     k ∈ I.others s t ↔ k ∈ livePos (I.sDom s) ∧ dval (I.sDom s) k ≠ sCoord s t.st := by
   simp [others]
@@ -468,7 +461,6 @@ theorem backAll_spec (rs : List Layer) (e : ProofLog) (A : List St) (dl : List (
 
 /-! ### The removals -/
 
-@[pb_simps, scoped grind =]
 theorem remClause_eq_clause (i k : ℕ) :
     I.remClause i k = clause (I.negD ++ [(I.var i k, false)]) := rfl
 
@@ -536,7 +528,6 @@ private theorem remAll_spec (xs : List Back) (e : ProofLog) (db : List (ℕ × P
     obtain ⟨m, hm⟩ := hc k hk hall
     exact ⟨m, hsub _ hm⟩, hv⟩
 
-@[pb_simps, scoped grind =]
 theorem remSClause_eq_clause (s : Bool) (k : ℕ) :
     I.remSClause s k = clause (I.negD ++ [(I.sBase s + k, false)]) := rfl
 
@@ -697,7 +688,6 @@ public theorem checkRed_propagate :
 
 /-- **The removal clause of an item value holds exactly when** an assignment agreeing with the
 antecedent does not give item `j` the value at position `k`. -/
-@[pb_simps, scoped grind =]
 public theorem holds_remClause_iff (j k : ℕ) (σ : ℕ → Bool) :
     (I.remClause j k).Holds σ ↔ (Consistent σ I.antecedent → σ (I.var j k) = false) := by
   rw [remClause_eq_clause]
@@ -706,7 +696,6 @@ public theorem holds_remClause_iff (j k : ℕ) (σ : ℕ → Bool) :
 /-- **The removal clause of a value of a sum holds exactly when** an assignment agreeing with the
 antecedent does not give the sum `s` (`W` for `false`, `P` for `true`) the value at position
 `k`. -/
-@[pb_simps, scoped grind =]
 public theorem holds_remSClause_iff (s : Bool) (k : ℕ) (σ : ℕ → Bool) :
     (I.remSClause s k).Holds σ ↔
       (Consistent σ I.antecedent → σ ((if s then I.pBase else I.wBase) + k) = false) := by
@@ -724,11 +713,9 @@ def stC (c : ℕ → ℕ) (i : ℕ) : St := (pre I.cw c i, pre I.cp c i)
 /-- The choice `c` picks positions of the current domains for the items `i ≤ j < m`. -/
 def Allowed (c : ℕ → ℕ) (i m : ℕ) : Prop := ∀ j, i ≤ j → j < m → c j ∈ livePos (I.dom j)
 
-@[pb_simps, scoped grind =]
 theorem pre_succ (a : ℕ → ℕ → ℕ) (c : ℕ → ℕ) (i : ℕ) : pre a c (i + 1) = pre a c i + a i (c i) := by
   simp [pre, List.range_succ]
 
-@[local simp, local grind =]
 private theorem stC_succ (c : ℕ → ℕ) (i : ℕ) : I.stC c (i + 1) = I.succ i (I.stC c i) (c i) := by
   simp [stC, succ, pre_succ]
 
@@ -775,7 +762,6 @@ def asg (c : ℕ → ℕ) (kw kp : ℕ) (x : ℕ) : Bool :=
   if x < I.wBase then (List.range I.n).any (fun j => x == I.var j (c j))
   else if x < I.pBase then x - I.wBase == kw else x - I.pBase == kp
 
-@[pb_simps, scoped grind =]
 theorem asg_var {c : ℕ → ℕ} (hc : ∀ j < I.n, c j < I.len j) (kw kp : ℕ) {j k : ℕ}
     (hj : j < I.n) (hk : k < I.len j) : I.asg c kw kp (I.var j k) = (k == c j) := by
   have hlt : I.var j k < I.wBase := I.var_lt hj hk
@@ -787,12 +773,10 @@ theorem asg_var {c : ℕ → ℕ} (hc : ∀ j < I.n, c j < I.len j) (kw kp : ℕ
     simp at h
   · exact List.any_eq_true.2 ⟨j, List.mem_range.2 hj, by simp [beq_iff_eq.1 h]⟩
 
-@[pb_simps, scoped grind =]
 theorem asg_w (c : ℕ → ℕ) (kw kp : ℕ) {k : ℕ} (hk : k < I.wDom.length) :
     I.asg c kw kp (I.wBase + k) = (k == kw) := by
   simp [asg, pBase, hk]
 
-@[pb_simps, scoped grind =]
 theorem asg_p (c : ℕ → ℕ) (kw kp : ℕ) (k : ℕ) :
     I.asg c kw kp (I.pBase + k) = (k == kp) := by
   have : I.wBase ≤ I.pBase := by simp [pBase]
