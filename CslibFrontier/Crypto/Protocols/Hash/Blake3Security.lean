@@ -21,7 +21,9 @@ import CslibFrontier.Tactic.RealizePPT
 # Probabilistic Security Games and Reductions for BLAKE3 Tree Mode
 
 Probabilistic security games and uniform PPT reductions for the BLAKE3 binary tree hashing mode
-([C2SPBLAKE3], Sections 1.1–1.3, 2.4, 3.1, 4.1–4.3, and 5.1):
+([C2SPBLAKE3], Sections 1.1–1.3, 2.4, 3.1, and 4.1–4.3, with Section 5.1 deferring the incremental
+CV-stack merge/finalization algorithm used in `Blake3PolyTime` to `blake3.pdf` Section 5.1.2,
+Listing 1, pp. 15–17):
 
 1. **Game 1 — Tree-Mode CRHF (`collisionGameFor`):** wires `extractTreeCollision` into
    `Cslib.Crypto.collisionGameFor` for both multi-mode `(key, mode, chunks)` and fixed-`(key, mode)`
@@ -29,6 +31,16 @@ Probabilistic security games and uniform PPT reductions for the BLAKE3 binary tr
    injective on pairs of `compress` outputs (directly instantiating raw fixed-length concatenation
    `l ++ r` from [C2SPBLAKE3] Section 4.3.1 as well as globally injective pairings). Proves
    zero-loss bounds, strict-PPT certificates, and asymptotic `CollisionResistantForOn` transfers.
+   *Model boundaries:* queries are pre-chunked non-empty `TreeQuery` lists (byte-stream splitting
+   into 1024-byte chunks of at most 16 zero-padded 64-byte blocks per Sections 1.3 and 4.2 and
+   `blockLen ≤ 64` are not enforced); `hCR` assumes collision resistance of `compress` over the
+   unrestricted `validCompressWord` domain of all canonical `CompressInput` values (unbounded
+   unary-encoded `counter : ℕ` and `blockLen : ℕ` and arbitrary `flags : BitVec 32`, not
+   restricted to `counter < 2^64`, `blockLen ≤ 64`, or the 7 defined flag bits `0x01..0x40`);
+   `Mode` models single-tree mode flags with caller-supplied `key : CV` rather than two-phase
+   `derive_key` composition (Section 4.1); `treeRoot` computes only the default 32-byte truncated
+   root digest at `outputCounter = 0` (Section 4.3.2, not full 64-byte / multi-block XOF from
+   Section 4.4); and `setup : ℕ → PMF Param` is arbitrary.
 2. **Game 2 — Keyed-Hash (`Mode.keyedHash`) PRF (concrete reduction bound):** models keyed BLAKE3
    in the split-compression / domain-separated hash-then-PRF setting where `compressNonRoot`
    evaluates `treeRootOutput` (calling `compressNonRoot` strictly on inputs with
@@ -53,10 +65,11 @@ Probabilistic security games and uniform PPT reductions for the BLAKE3 binary tr
 ## References
 
 * [J. O'Connor, J.-P. Aumasson, S. Neves, Z. Wilcox-O'Hearn, *The BLAKE3 Hashing
-  Framework*][C2SPBLAKE3], Sections 1.1–1.3, 2.4, 3.1, 4.1–4.3, and 5.1.
+  Framework*][C2SPBLAKE3], Sections 1.1–1.3, 2.4, 3.1, and 4.1–4.3 (with Section 5.1 deferring the
+  incremental CV-stack algorithm to `blake3.pdf` Section 5.1.2, Listing 1).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, v0.6][BonehShoup2023],
   Section 6.3 (Theorem 6.2, PRF-to-MAC), Section 7.3 (hash-then-PRF paradigm), and Section 8.1
-  (Definition 8.2, collision resistance).
+  (Attack Game 8.1 and Definitions 8.1–8.2, collision resistance).
 -/
 
 public section
@@ -545,7 +558,13 @@ theorem succProbability_blake3FixedModeCollisionGame_le (key : Param → CV) (mo
     validBlake3TreeWord_of_fixedMode decCV decBlock hcol.2.1, hcol.2.2⟩
 
 omit [DecidableEq Block] in
-/-- **Asymptotic Multi-Mode `CollisionResistantForOn` Transfer for BLAKE3 Tree Mode**. -/
+/-- **Asymptotic Multi-Mode `CollisionResistantForOn` Transfer for BLAKE3 Tree Mode**.
+
+Transfers standard-model collision resistance from `compress` over the unrestricted canonical
+`CompressInput` domain `validCompressWord` (unbounded unary-encoded `counter : ℕ`, `blockLen : ℕ`,
+and arbitrary `flags : BitVec 32`) to pre-chunked non-empty multi-mode `TreeQuery` inputs evaluated
+by `treeRoot` at `outputCounter = 0` (single-tree `Mode` flags with caller-supplied `key : CV`,
+arbitrary `setup : ℕ → PMF Param`, no byte-stream chunking/padding or `blockLen ≤ 64` cap). -/
 theorem collisionResistantForOn_blake3Tree {cvBound : Param → ℕ}
     (hCR : CollisionResistantForOn encParam setup (compressWord decCV decBlock compress)
       (fun _ _ w => validCompressWord decCV decBlock w))
@@ -568,7 +587,12 @@ theorem collisionResistantForOn_blake3Tree {cvBound : Param → ℕ}
         adversary n
 
 omit [DecidableEq Block] in
-/-- **Asymptotic Fixed-`(key, mode)` `CollisionResistantForOn` Transfer for BLAKE3 Tree Mode**. -/
+/-- **Asymptotic Fixed-`(key, mode)` `CollisionResistantForOn` Transfer for BLAKE3 Tree Mode**.
+
+Specializes `collisionResistantForOn_blake3Tree` to pre-chunked non-empty `TreeQuery` inputs pinned
+to `(key d, mode)` under the same `validCompressWord` compression-collision assumption,
+`outputCounter = 0` default root digest, single-tree `Mode` model, and arbitrary
+`setup : ℕ → PMF Param`. -/
 theorem collisionResistantForOn_blake3FixedMode (key : Param → CV) (mode : Mode)
     {cvBound : Param → ℕ}
     (hCR : CollisionResistantForOn encParam setup (compressWord decCV decBlock compress)

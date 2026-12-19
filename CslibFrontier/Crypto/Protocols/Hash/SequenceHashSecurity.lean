@@ -25,9 +25,12 @@ import CslibFrontier.Tactic.RealizePPT
 Probabilistic security games and uniform PPT reductions for [C2SPSequenceHash] (v1.0.0):
 
 1. **Game 1 — CRHF (`collisionGameFor`):** wires `extractSequenceCollision` (`SequenceFunction`,
-   `SequenceHash`, `SequenceMAC`, and cross-mode separation) into `Cslib.Crypto.collisionGameFor`
-   over strict canonical encodings (`PartialDecoder`), proving zero-loss bounds, strict-PPT
-   certificates, and asymptotic `CollisionResistantForOn` transfers.
+   `SequenceHash`, `SequenceMAC`, and cross-mode separation per [C2SPSequenceHash] v1.0.0, Sections
+   "Support functions and general requirements", "Function indicators", "Header blocks", and
+   "SequenceHash and SequenceMAC specification") into `Cslib.Crypto.collisionGameFor` over strict
+   canonical encodings (`PartialDecoder`) with an arbitrary `setup : ℕ → PMF Param` (omitting
+   optional short-hash warnings and hash-specific aggregate input-length caps), proving zero-loss
+   bounds, strict-PPT certificates, and asymptotic `CollisionResistantForOn` transfers.
 2. **Game 2 — `SequenceMAC` PRF & `EUF-CMA` MAC (concrete reduction bounds):** models `SequenceMAC`
    in the two-key NMAC / deterministic hash-then-PRF setting where `(HInner, keyInner)` computes
    `sequenceMACOuterBody` (enforcing the mandatory `32 ≤ keyInner.length` key-length check of
@@ -45,7 +48,7 @@ Probabilistic security games and uniform PPT reductions for [C2SPSequenceHash] (
 * [O. Wright, S. Arciszewski, *SequenceHash and SequenceMAC*, v1.0.0][C2SPSequenceHash].
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, v0.6][BonehShoup2023],
   Section 6.3 (Theorem 6.2, PRF-to-MAC), Section 7.3 (hash-then-PRF paradigm), and Section 8.1
-  (Definition 8.2, collision resistance).
+  (Attack Game 8.1 and Definitions 8.1–8.2, collision resistance).
 -/
 
 public section

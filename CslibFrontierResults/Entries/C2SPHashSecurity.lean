@@ -19,11 +19,8 @@ open Cslib.Crypto.Protocols.Hash
 register_result "blake3-tree-crhf-security" where
   title := "Collision-resistance game reduction for BLAKE3 binary tree hashing mode"
   topic := "cryptography"
-  sources := [
-    { paper := C2SPBLAKE3,
-      theorem := "Tree hashing mode collision resistance (multi-mode and fixed-mode)",
-      locator := "Sections 1.1–1.3, 2.4, 3.1, 4.1–4.3, and 5.1" }
-  ]
+  original := true
+  sources := []
   theorems := [
     Blake3.succProbability_blake3CollisionGame_le,
     Blake3.succProbability_blake3FixedModeCollisionGame_le,
@@ -34,26 +31,41 @@ register_result "blake3-tree-crhf-security" where
     Blake3.isPPTOn_blake3ToCompressCollisionFinder
   ]
   review := .recorded
-  scope := "Parameterized by an abstract chaining-value carrier CV, block carrier Block, \
-    polynomial-time compression family compress with polynomial CV length bound cvBound, and \
-    polynomial-time parent pairing pairCV that is injective on compress outputs \
-    (directly instantiating raw fixed-length concatenation l ++ r as well as globally injective \
-    pairings). Wires Blake3Tree.extractTreeCollision into Cslib.Crypto.collisionGameFor over \
-    strict canonical PartialDecoder encodings for both multi-mode (key, mode, chunks) and \
-    fixed-(key, mode) queries with zero probability loss and a strict-PPT reduction certificate \
-    (isPPTOn_blake3ToCompressCollisionFinder). Counters are modeled in ℕ (exact on inputs below \
-    2^64 bytes) and the 7-round ChaCha permutation is abstracted by compress."
+  scope := "Library-original standard-model CRHF reductions for the BLAKE3 binary tree hashing \
+    mode specified in C2SPBLAKE3 (BLAKE3.md at C2SP/C2SP commit \
+    036496465e60816d209d67dbf550e5f3d7c79d81, Sections 1.1–1.3, 2.4, 3.1, and 4.1–4.3, with \
+    Section 5.1 deferring the incremental CV-stack merge/finalization algorithm used in \
+    Blake3PolyTime.lean to blake3.pdf Section 5.1.2, Listing 1, pp. 15–17), formalized under the \
+    asymptotic CollisionResistantForOn / collisionGameFor game of BonehShoup2023 (Attack Game 8.1 \
+    and Definitions 8.1–8.2, pp. 290–291). Parameterized by an abstract chaining-value carrier \
+    CV, block carrier Block, arbitrary setup distribution setup : ℕ → PMF Param (not required to \
+    be efficiently samplable), polynomial-time compression family compress with unary-polytime CV \
+    encoding-length bound cvBound, and polynomial-time parent pairing pairCV injective on pairs \
+    of compress outputs (subsuming raw fixed-length concatenation l ++ r from BLAKE3.md Section \
+    4.3.1 as well as globally injective pairings). Wires Blake3Tree.extractTreeCollision into \
+    Cslib.Crypto.collisionGameFor over strict canonical PartialDecoder encodings for both \
+    multi-mode (key, mode, chunks) and fixed-(key, mode) queries with zero probability loss and \
+    strict-PPT certificate isPPTOn_blake3ToCompressCollisionFinder. Model boundaries: (1) queries \
+    are pre-chunked non-empty TreeQuery lists (byte-stream splitting into 1024-byte chunks of at \
+    most 16 zero-padded 64-byte blocks per BLAKE3.md Sections 1.3 and 4.2, chunk.rest.length ≤ 15, \
+    and blockLen ≤ 64 are not enforced); (2) hCR assumes collision resistance of compress over \
+    the unrestricted validCompressWord domain of all canonical CompressInput CV Block values with \
+    unbounded unary-encoded counter : ℕ (exact on valid BLAKE3 inputs below 2^64 bytes), \
+    unbounded unary-encoded blockLen : ℕ, and arbitrary flags : BitVec 32 (not restricted to \
+    counter < 2^64, blockLen ≤ 64, or the 7 defined flag bits 0x01..0x40, so compressions that \
+    truncate counter/blockLen modularly or clamp blockLen > 64 do not satisfy hCR); (3) Mode \
+    models the four single-tree flag values with caller-supplied key : CV rather than two-phase \
+    derive_key(context, key_material) composition (BLAKE3.md Section 4.1); and (4) the 7-round \
+    ChaCha permutation is abstracted by compress and treeRoot computes only the default 32-byte \
+    truncated root digest at outputCounter = 0 (BLAKE3.md Section 4.3.2), not full 64-byte root \
+    output or multi-block XOF (BLAKE3.md Section 4.4)."
 
 register_result "sequencehash-crhf-security" where
   title := "Collision-resistance game reductions for SequenceFunction, SequenceHash, and \
     cross-mode SequenceHash/SequenceMAC"
   topic := "cryptography"
-  sources := [
-    { paper := C2SPSequenceHash,
-      theorem := "SequenceFunction, SequenceHash, and cross-mode collision resistance",
-      locator := "v1.0.0, Sections 'Function indicators', 'Header blocks', and \
-        'SequenceHash and SequenceMAC specification'" }
-  ]
+  original := true
+  sources := []
   theorems := [
     SequenceHash.succProbability_sequenceCollisionGame_le,
     SequenceHash.succProbability_sequenceHashCollisionGame_le,
@@ -66,9 +78,19 @@ register_result "sequencehash-crhf-security" where
     SequenceHash.isPPTOn_sequenceToUnderlyingCollisionFinder
   ]
   review := .recorded
-  scope := "Parameterized by a polynomial-time HashSpec family H with fixed output length \
-    (∀ x, (H d).hash x |>.length = (H d).digestLen) and (H d).digestLen ≤ (H d).blockSize. Wires \
-    extractSequenceCollision into Cslib.Crypto.collisionGameFor over strict canonical \
-    PartialDecoder encodings for generalized SequenceFunction, SequenceHash, and combined \
-    cross-mode SequenceHash/SequenceMAC games with zero probability loss and a strict-PPT \
-    reduction certificate (isPPTOn_sequenceToUnderlyingCollisionFinder)."
+  scope := "Library-original standard-model CRHF reductions for SequenceFunction, SequenceHash, \
+    and cross-mode SequenceHash/SequenceMAC as specified in C2SPSequenceHash (sequencehash.md \
+    v1.0.0 at C2SP/C2SP commit 036496465e60816d209d67dbf550e5f3d7c79d81, Sections 'Support \
+    functions and general requirements', 'Function indicators', 'Header blocks', and \
+    'SequenceHash and SequenceMAC specification'), formalized under the asymptotic \
+    CollisionResistantForOn / collisionGameFor game of BonehShoup2023 (Attack Game 8.1 and \
+    Definitions 8.1–8.2, pp. 290–291). Parameterized by an arbitrary setup distribution \
+    setup : ℕ → PMF Param (not required to be efficiently samplable) and a polynomial-time \
+    HashSpec family H with fixed output length (∀ x, ((H d).hash x).length = (H d).digestLen) and \
+    (H d).digestLen ≤ (H d).blockSize (allowing degenerate blockSize = 0 in type, which forces \
+    digestLen = 0 and is ruled out by hCR), omitting optional SHOULD/MAY short-hash warnings and \
+    hash-specific aggregate input-length caps. Wires extractSequenceCollision into \
+    Cslib.Crypto.collisionGameFor over strict canonical PartialDecoder encodings for generalized \
+    SequenceFunction, SequenceHash, and combined cross-mode SequenceHash/SequenceMAC games with \
+    zero probability loss and strict-PPT certificate \
+    isPPTOn_sequenceToUnderlyingCollisionFinder."
