@@ -14636,6 +14636,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeader
 public import CslibFrontier.Computability.Complexity.FineGrained.Schoening
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Recurrence
 public import CslibFrontier.Computability.Distributed.Byzantine.Gradecast
+public import CslibFrontier.Languages.Digital.XorByte
 public import CslibFrontier.Computability.Complexity.Classes.BPP.SelfReducibilityCollapse
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Moves
 public import CslibFrontier.Computability.MCSP.PartialHardness.Reduction
