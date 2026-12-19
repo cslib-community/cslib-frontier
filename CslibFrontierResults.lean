@@ -169,6 +169,7 @@ import CslibFrontierResults.Entries.SponsoredSearch
 import CslibFrontierResults.Entries.HypergraphMultiCut
 import CslibFrontierResults.Entries.RazMultilinearLowerBound
 import CslibFrontierResults.Entries.AdWords
+import CslibFrontierResults.Entries.ODonnellPropertyDistance
 import CslibFrontierResults.Entries.RangeAvoidanceLocalPRG
 import CslibFrontierResults.Entries.NoFreeLunch
 import CslibFrontierResults.Entries.CommunicationAmbiguity

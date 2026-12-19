@@ -17617,6 +17617,7 @@ public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.Matr
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Prefix
+public import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.PermOracleCircuit
 public import CslibFrontier.Foundations.BooleanAnalysis.CoveringProduct

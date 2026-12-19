@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
+public import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Order.Floor.Semiring
@@ -109,11 +110,10 @@ abbrev FlatFrame (n k : ℕ) : Type :=
     (v : Fin k → Fin n → ZMod 2) : ZMod 2 :=
   ∑ c : Fin k → ZMod 2, f (x₀ + ∑ j : Fin k, c j • v j)
 
-open scoped Classical in
 /-- Relative Hamming distance from `f` to `Code.reedMuller (ZMod 2) n d`. -/
 @[expose] noncomputable def relDistRM (n d : ℕ)
     (f : (Fin n → ZMod 2) → ZMod 2) : ℝ :=
-  (sInf ((fun g => hammingDist f g) '' (Code.reedMuller (ZMod 2) n d : Set _)) : ℝ) / 2 ^ n
+  Cslib.Hamming.relDistToProperty f (Code.reedMuller (ZMod 2) n d : Set _) ⟨0, Submodule.zero_mem _⟩
 
 /-- The **AKKLR–BKSSZ `(d + 1)`-flat `PCP.LocalTest`** (`2 ^ (d + 1)` queries per trial)
 [AlonKaufmanKrivelevichLitsynRon2005] [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
@@ -778,52 +778,20 @@ theorem mem_reedMuller_zmod2_iff_forall_flatSum {n d : ℕ}
 private theorem relDistRM_le_hammingDist {n d : ℕ} {f P : (Fin n → ZMod 2) → ZMod 2}
     (hP : P ∈ Code.reedMuller (ZMod 2) n d) :
     relDistRM n d f ≤ (hammingDist f P : ℝ) / 2 ^ n := by
-  classical
-  unfold relDistRM
-  gcongr
-  refine csInf_le ⟨0, ?_⟩ ⟨P, hP, rfl⟩
-  rintro _ ⟨g, _, rfl⟩
-  exact Nat.cast_nonneg _
+  have hle := Cslib.Hamming.relDistToProperty_le (f := f)
+    (P := (Code.reedMuller (ZMod 2) n d : Set _)) ⟨0, Submodule.zero_mem _⟩ hP
+  simpa [relDistRM, Cslib.Hamming.relDist_eq, Fintype.card_fun, ZMod.card] using hle
 
 private theorem exists_closest_reedMuller {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     ∃ P ∈ Code.reedMuller (ZMod 2) n d, relDistRM n d f = (hammingDist f P : ℝ) / 2 ^ n := by
-  classical
-  let S : Set ℕ := (fun g => hammingDist f g) '' (Code.reedMuller (ZMod 2) n d : Set _)
-  obtain ⟨P, hP, hdist⟩ :=
-    Nat.sInf_mem (⟨hammingDist f 0, 0, Submodule.zero_mem _, rfl⟩ : S.Nonempty)
-  refine ⟨P, hP, ?_⟩
-  unfold relDistRM
-  congr 1
-  refine IsLeast.csInf_eq ⟨⟨P, hP, rfl⟩, ?_⟩
-  rintro _ ⟨g, hg, rfl⟩
-  have hle : hammingDist f P ≤ hammingDist f g := by
-    change (fun g => hammingDist f g) P ≤ _
-    rw [hdist]
-    exact Nat.sInf_le ⟨g, hg, rfl⟩
-  exact Nat.cast_le.2 hle
-
-private theorem relDistRM_nonneg {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
-    0 ≤ relDistRM n d f := by
-  classical
-  unfold relDistRM
-  refine div_nonneg (Real.sInf_nonneg ?_) (by positivity)
-  rintro _ ⟨g, _, rfl⟩
-  exact Nat.cast_nonneg _
+  obtain ⟨P, hP, hdist⟩ := Cslib.Hamming.exists_mem_relDist_eq_relDistToProperty f
+    (P := (Code.reedMuller (ZMod 2) n d : Set _)) ⟨0, Submodule.zero_mem _⟩
+  exact ⟨P, hP, by
+    simpa [relDistRM, Cslib.Hamming.relDist_eq, Fintype.card_fun, ZMod.card] using hdist.symm⟩
 
 private theorem relDistRM_eq_zero_iff {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
-    relDistRM n d f = 0 ↔ f ∈ Code.reedMuller (ZMod 2) n d := by
-  constructor
-  · intro h0
-    obtain ⟨P, hP, hdist⟩ := exists_closest_reedMuller (n := n) (d := d) f
-    rw [h0] at hdist
-    have hnum : (hammingDist f P : ℝ) = 0 :=
-      (div_eq_zero_iff.1 hdist.symm).resolve_right (by positivity)
-    rw [hammingDist_eq_zero.1 (Nat.cast_eq_zero.1 hnum)]
-    exact hP
-  · intro hf
-    have hle := relDistRM_le_hammingDist (f := f) hf
-    rw [hammingDist_self, Nat.cast_zero, zero_div] at hle
-    exact le_antisymm hle (relDistRM_nonneg f)
+    relDistRM n d f = 0 ↔ f ∈ Code.reedMuller (ZMod 2) n d :=
+  Cslib.Hamming.relDistToProperty_eq_zero_iff _
 
 private theorem isFlatFrame_snoc {n m : ℕ} {a : Fin m → Fin n → ZMod 2}
     (ha : IsFlatFrame a) {u : Fin n → ZMod 2}

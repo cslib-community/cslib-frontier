@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 81 | 0 | 32 | 0 | 23 | **59.6%** | 54.0% |
+| Definition | 150 | 14 | 9.3% | 136 | 82 | 0 | 31 | 0 | 23 | **60.3%** | 54.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 127 | 4 | 75 | 0 | 94 | **43.7%** | 42.4% |
 | Lemma | 142 | 76 | 53.5% | 66 | 31 | 0 | 16 | 0 | 19 | **47.0%** | 21.8% |
 | Exercise | 440 | 115 | 26.1% | 325 | 45 | 0 | 49 | 0 | 231 | **13.8%** | 10.2% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **284** | **4** | **172** | **0** | **367** | **34.8%** | **27.7%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **285** | **4** | **171** | **0** | **367** | **34.9%** | **27.8%** |
 
 ### Rationale for non-reusable items
 
@@ -31,7 +31,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 31 | 0 | 14 | 10 | **56.4%** |
+| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 32 | 0 | 13 | 10 | **58.2%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 64 | 0 | 17 | 25 | **60.4%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 27 | 0 | 22 | 26 | **36.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
@@ -45,7 +45,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 
 ## Chapter 1: Boolean functions and the Fourier expansion
 
-Audited 64 items (55 formalizable, 9 not reusable): **31 covered** (56.4% of formalizable; 31 direct, 0 source corrected), 14 partial, 10 not located.
+Audited 64 items (55 formalizable, 9 not reusable): **32 covered** (58.2% of formalizable; 32 direct, 0 source corrected), 13 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -60,7 +60,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **31 covered** (56.4% of for
 | 1 §1.4 (Parseval), Parseval's Theorem | Theorem | 25 | **Covered.** `Cslib.BitString.expect_sq_eq_sum_fourierCoeff_sq` and `Cslib.BitString.sum_fourierCoeff_sq_signVal` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean). |
 | 1 §1.4 (Plancherel), Plancherel's Theorem | Theorem | 26 | **Covered.** `Cslib.BitString.expect_mul_eq_sum_fourierCoeff_mul` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean). |
 | 1.9, Proposition 1.9 (Inner product and Hamming distance) | Theorem | 26 | **Covered.** `Cslib.BitString.expect_signVal_mul_signVal` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean). |
-| 1.10, Definition 1.10 (Relative Hamming distance) | Definition | 26 | **Covered.** `hammingDist f g / 2 ^ Fintype.card ι` (using Mathlib `hammingDist`) and `Cslib.MachineLearning.UniformLearning.uniformError` in [Basic.lean](../CslibFrontier/MachineLearning/UniformLearning/Basic.lean). |
+| 1.10, Definition 1.10 (Relative Hamming distance) | Definition | 26 | **Covered.** `Cslib.Hamming.relDist` and `Cslib.Hamming.relDist_bitString_eq` in [PropertyDistance.lean](../CslibFrontier/Foundations/Data/Hamming/PropertyDistance.lean), `hammingDist f g / 2 ^ Fintype.card ι` (using Mathlib `hammingDist`), and `Cslib.MachineLearning.UniformLearning.uniformError` in [Basic.lean](../CslibFrontier/MachineLearning/UniformLearning/Basic.lean). |
 | 1.11, Definition 1.11 (Mean and unbiased functions) | Definition | 26 | **Not reusable.** Basic terminology shorthand for uniform expectation `𝔼 x, f x` and `𝔼 f = 0`; no standalone wrapper definition is needed. |
 | 1.12, Fact 1.12 (Mean equals empty Fourier coefficient) | Lemma | 26 | **Covered.** `Cslib.BitString.fourierCoeff_empty` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean). |
 | 1.13, Proposition 1.13 (Variance Fourier formula) | Theorem | 27 | **Covered.** `Cslib.BitString.expect_sub_expect_sq_eq_sum_fourierCoeff_sq` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
@@ -79,7 +79,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **31 covered** (56.4% of for
 | 1.26, Proposition 1.26 (Convolution of two densities) | Theorem | 30 | **Not located.** Not located as a general theorem on densities or PMF convolutions on the Boolean cube. |
 | 1.27, Theorem 1.27 (Convolution theorem) | Theorem | 30 | **Covered.** `Cslib.BitString.fourierCoeff_convolution` in [Convolution.lean](../CslibFrontier/Foundations/BooleanAnalysis/Convolution.lean). |
 | 1.28, Definition 1.28 (Linear Boolean functions) | Definition | 31 | **Covered.** `Cslib.parityOn` and `Cslib.BitString.exists_eq_parityOn_iff` in [Parity.lean](../CslibFrontier/Foundations/Data/BitString/Parity.lean). |
-| 1.29, Definition 1.29 (ε-close, ε-far, distance to property) | Definition | 31 | **Partial.** Distance between two functions is expressed via `hammingDist f g / 2 ^ card ι` across [Linearity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Linearity.lean) and property testing modules, without a named general `dist(f, P)` predicate. |
+| 1.29, Definition 1.29 (ε-close, ε-far, distance to property) | Definition | 31 | **Covered.** `Cslib.Hamming.relDist`, `Cslib.Hamming.distToProperty`, `Cslib.Hamming.relDistToProperty`, `Cslib.Hamming.IsEpsClose`, and `Cslib.Hamming.IsEpsFar` in [PropertyDistance.lean](../CslibFrontier/Foundations/Data/Hamming/PropertyDistance.lean) (registered `odonnell-property-distance`), consumed by [Monotonicity/Basic.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/Basic.lean), [Monotonicity/UnateDistance.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/UnateDistance.lean), and [Algebraic/BinaryReedMullerBKSSZ.lean](../CslibFrontier/Computability/PropertyTesting/Algebraic/BinaryReedMullerBKSSZ.lean). |
 | 1 §1.6 (BLR Test), BLR Linearity Test | Definition | 32 | **Covered.** `Cslib.BitString.blrAcceptance` and `Cslib.BitString.blrAcceptance_eq_sum_fourierCoeff_pow_three` in [Linearity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Linearity.lean), and `Cslib.PCP.HadamardTester.blrTest` in [AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean). |
 | 1.30, Theorem 1.30 (BLR test soundness) | Theorem | 32 | **Covered.** `Cslib.BitString.exists_hammingDist_parityOn_le_of_le_blrAcceptance` and `Cslib.BitString.blrAcceptance_parityOn` in [Linearity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Linearity.lean). |
 | 1.31, Proposition 1.31 (Local correctability of linear functions) | Theorem | 33 | **Covered.** `Cslib.BitString.selfCorrect` and `Cslib.BitString.one_sub_two_mul_le_expect_selfCorrect` in [Hadamard.lean](../CslibFrontier/Foundations/Data/Code/Hadamard.lean). |
