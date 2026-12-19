@@ -247,8 +247,6 @@ theorem length_encCRSSimRec_sanitize_le (B : ℕ) (r : CRSSimRec) :
   · split_ifs with h <;> grind
   · omega
 
-scoped grind_pattern length_encCRSSimRec_sanitize_le => (encCRSSimRec (sanitizeRec B r)).length
-
 /-- Encoded length bound for opening randomness `if b then (r + q - s) % q else r` when `r < q`.
 -/
 theorem length_encNat_openRand_le {q : ℕ} (b : Bool) {r : ℕ} (hr : r < q) (s : ℕ) :

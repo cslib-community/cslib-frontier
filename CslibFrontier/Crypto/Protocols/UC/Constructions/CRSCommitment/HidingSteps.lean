@@ -361,6 +361,16 @@ the simulator's commitment randomness distribution `dR`. -/
           | _, _, _ => (st.recState, fSt)
       PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd { st with recState := next.1 }, next.2))
 
+@[local crs_commit_simps]
+private theorem evalFcomSimProg_bind_sample {α β : Type} (C : Finset (Fin 2))
+    (sp : ProbComp α) (fSt : CommitmentState)
+    (k : α → ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+      (RoutedNetR CommitmentOutput (Option CommitmentOutput))) β) :
+    evalFcomSimProg C (ProbOracleComp.sample sp >>= k) fSt =
+      sp.eval.bind fun a => evalFcomSimProg C (k a) fSt :=
+  Machine.closeEval_runFrom_liftRightProgram_sample_bind _
+    (corruptRouter C (fcom.toProtocol 0 C)) sp k fSt
+
 /-- Closing the ideal execution handler when `0 ∉ C` equals `idealSimStepWithPMF` driven by
 `F.sampleExp`. -/
 theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
@@ -416,32 +426,25 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
             simp only [simCommitPair, ZMod.val_natCast]
             split_ifs <;> simp only [crs_commit_simps, pmf_norm]
       | deliverOpen o =>
-        have hrec_id : sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ))
-            { sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw with
-              recState :=
-                (sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).recState } =
-            sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw :=
-          sanitizeSimState_idem _ _ _
         by_cases h1 : (1 : Fin 2) ∈ C <;>
-          simp only [h1, h0, ↓reduceIte, crs_commit_simps, PMF.pure_map, hrec_id]
+          simp only [h1, h0, ↓reduceIte, crs_commit_simps, PMF.pure_map]
         cases hrec : (sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).recState
         case committed _ =>
           cases hsc : (sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).simCommit
-          · simp only [crs_commit_simps, PMF.pure_map, ← hrec, ← hsc, hrec_id]
+          · simp only [crs_commit_simps, PMF.pure_map, ← hrec, ← hsc]
           · cases fSt with
             | idle =>
-              simp only [crs_commit_simps, ValComState.backdoorView, PMF.pure_map,
-                ← hrec, ← hsc, hrec_id]
+              simp only [crs_commit_simps, ValComState.backdoorView, PMF.pure_map, ← hrec, ← hsc]
             | active b' ph =>
               simp only [crs_commit_simps, ValComState.backdoorView_active, ← hrec, ← hsc]
               cases hop : ph.opened
-              · simp only [Bool.false_eq_true, ↓reduceIte, crs_commit_simps, PMF.pure_map, hrec_id]
+              · simp only [Bool.false_eq_true, ↓reduceIte, crs_commit_simps, PMF.pure_map]
               · simp only [↓reduceIte]
                 cases hrd : ph.recDelivered <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
                   split_ifs <;>
                   simp only [crs_commit_simps, hop, hrd, Bool.true_and, Bool.false_eq_true,
-                    ↓reduceIte, PMF.pure_map, hrec_id]
-        all_goals simp only [crs_commit_simps, PMF.pure_map, ← hrec, hrec_id]
+                    ↓reduceIte, PMF.pure_map]
+        all_goals simp only [crs_commit_simps, PMF.pure_map, ← hrec]
     · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, crs_commit_simps, PMF.pure_map]
 
 private noncomputable def idealSimRead (F : PrimeOrderGroupFamily) (desc : F.Desc)

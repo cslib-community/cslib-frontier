@@ -310,7 +310,9 @@ private theorem honestStep_noop_active {α : Type} {a : α} {stS : CRSSimState} 
     (h : ∀ r₀ : ZMod (F.order desc),
       g (realStateOf F desc x s b ph r₀) = PMF.pure (a, realStateOf F desc x s b ph r₀)) :
     HonestStep F desc x s C stS (.active b ph) (PMF.pure (a, (stS, .active b ph))) g :=
-  honestStep_noop hp fun _ hst => let ⟨r₀, hr⟩ := mem_honestRelate_active hst; hr ▸ h r₀
+  honestStep_noop hp fun _ hst =>
+    let ⟨r₀, hr⟩ := mem_honestRelate_active hst
+    hr ▸ h r₀
 
 private theorem honestStep_lazyDraw {α : Type} {stS : CRSSimState} {b : Bool}
     {ph : CommitmentPhase} (hp : HonestInv F desc x s C stS (.active b ph))

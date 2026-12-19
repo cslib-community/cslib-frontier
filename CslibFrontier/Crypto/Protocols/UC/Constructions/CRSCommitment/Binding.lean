@@ -85,7 +85,7 @@ open scoped ENNReal NNReal
 
 attribute [crs_commit_simps]
   clampCRS_crsOfExponents clampWord_dualModeCommit_c₁ clampWord_dualModeCommit_c₂
-  sanitizeSimState_idem evalFcrs_pure
+  evalFcrs_pure
   ValComState.stepBackdoor ValComState.applyDeliverCommit ValComState.applyDeliverOpen
   ValComState.committed ValComState.applyOpen ValComState.stepInput ValComState.receiverView
 
@@ -146,16 +146,6 @@ theorem evalFcomSimProg_query_inr (C : Finset (Fin 2)) (bd : CommitmentBackdoor)
       evalFcomSimProg C (k (.inr (fSt.stepBackdoor bd).1)) (fSt.stepBackdoor bd).2 := by
   rw [evalFcomSimProg_bind, evalFcomSimProg_query_inr, PMF.pure_bind]
 
-/-- Sequencing a private sample under `evalFcomSimProg`. -/
-@[crs_commit_simps] theorem evalFcomSimProg_bind_sample {α β : Type} (C : Finset (Fin 2))
-    (sp : ProbComp α) (fSt : CommitmentState)
-    (k : α → ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-      (RoutedNetR CommitmentOutput (Option CommitmentOutput))) β) :
-    evalFcomSimProg C (ProbOracleComp.sample sp >>= k) fSt =
-      sp.eval.bind fun a => evalFcomSimProg C (k a) fSt :=
-  Machine.closeEval_runFrom_liftRightProgram_sample_bind _
-    (corruptRouter C (fcom.toProtocol 0 C)) sp k fSt
-
 /-- Closed PMF step of an ideal `fcom` execution on an adversary query. -/
 theorem closeEval_execIdeal_inr (S : FcomAdversary
     (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
@@ -202,12 +192,6 @@ end CRSCommitmentInternal
 
 open CRSCommitmentInternal
 
-private theorem mem_support_pure_snd {α State : Type} {inv : State → Prop} {a : α} {s' : State}
-    (hinv : inv s') : ∀ x s, (x, s) ∈ (PMF.pure (a, s')).support → inv s :=
-  fun _ _ hp => by
-    supp_cases hp
-    exact hinv
-
 private theorem and_eq_right_trans {P : Prop} {α : Type*} {a b c : α}
     (h : b = c) (hp : P ∧ a = c) : P ∧ a = b :=
   ⟨hp.1, hp.2.trans h.symm⟩
@@ -222,8 +206,8 @@ private theorem evalFcomSimProg_ret_step {State : Type} {C : Finset (Fin 2)} {B 
     (Machine.closeEval (pure (r, st))).map (fun (a, s') => (a, represent s')) =
       (evalFcomSimProg C (pure (r, sanitizeSimState B q simSt)) idealSt).map
         fun ((reply, simState), idealState) => (reply, (simState, idealState)) := by
-  simp only [hsan, crs_commit_simps, Machine.closeEval_pure, PMF.pure_map, hrep]
-  exact ⟨mem_support_pure_snd hinv, trivial⟩
+  simpa only [hsan, crs_commit_simps, Machine.closeEval_pure, PMF.pure_map] using
+    Machine.closeEval_pure_step hinv hrep
 
 private theorem evalFcomSimProg_bind_inl_of_mem {α : Type} {C : Finset (Fin 2)} {i : Fin 2}
     (hi : i ∈ C) (inp : CommitmentInput) (fSt : CommitmentState)
@@ -696,20 +680,23 @@ private theorem eval_fixedCRS_eq_ideal_corrupt (F : PrimeOrderGroupFamily)
   have hrec_st := corruptCommitterIdeal_recState F (d κ) x s t stR
   have hRet := fun {r} => evalFcomSimProg_ret_step (C := C) (represent := rep)
     (inv := fun st => st.1 = .idle) (r := r) (st := (.idle, stR)) hsan_st rfl rfl
+  have hPure := fun {R : Type} {a : R} {stR' : CRSReceiverState} =>
+    Machine.closeEval_pure_step (a := a) (represent := rep) (inv := fun st => st.1 = .idle)
+      (s' := (.idle, stR')) rfl rfl
   rcases q with ⟨i, inp⟩ | qNet
   · by_cases hi : i ∈ C
     · refine and_eq_right_trans (closeEval_execMachine_ideal_inl_of_mem fcom (crsCommitSim F d) κ
         hi inp (rep (.idle, stR))) ?_
       simp only [fixedCRSMachine, fixedCRSMachineWith, hi, ↓reduceIte, StateT.run,
-        Machine.closeEval_pure, PMF.pure_map]
-      exact ⟨mem_support_pure_snd rfl, rfl⟩
+        Machine.closeEval_pure]
+      exact hPure
     · have hi0 : i ≠ 0 := fun h => hi (h ▸ h0)
       refine and_eq_right_trans (closeEval_execMachine_ideal_inl_of_notMem fcom (crsCommitSim F d) κ
         hi inp (rep (.idle, stR))) ?_
       cases inp <;> cases stR <;> simp only [fixedCRSMachine, fixedCRSMachineWith, hi, hi0,
         ↓reduceIte, StateT.run, Machine.closeEval_pure, fcom, fcomVal, crs_commit_simps,
         corruptCommitterIdeal, ProbComp.eval_pure, PMF.pure_map] <;>
-        exact ⟨mem_support_pure_snd rfl, rfl⟩
+        exact ⟨hPure.1, rfl⟩
   · refine and_eq_right_trans (closeEval_crsCommitIdeal_inr F d κ C qNet _ _) ?_
     rcases qNet with ⟨i, inp⟩ | (⟨⟩ | ⟨⟩ | c | o) | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
       dsimp only [fixedCRSMachine, fixedCRSMachineWith, crsCommitSim, crsCommitSimWith,
@@ -726,7 +713,7 @@ private theorem eval_fixedCRS_eq_ideal_corrupt (F : PrimeOrderGroupFamily)
           simp only [h0, ↓reduceIte, corruptCommitterIdeal, hx, evalFcomSimProg_bind_inl_of_mem h0,
             crs_commit_simps, Machine.closeEval_pure, PMF.pure_map] at hsan ⊢
           rw [hsan]
-          exact ⟨mem_support_pure_snd rfl, rfl⟩
+          exact ⟨hPure.1, rfl⟩
         all_goals exact hRet
     case inr.inl.deliverOpen =>
       by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
@@ -747,7 +734,7 @@ private theorem eval_fixedCRS_eq_ideal_corrupt (F : PrimeOrderGroupFamily)
             simp only [↓reduceIte, crs_commit_simps, Bool.and_self, Machine.closeEval_pure,
               PMF.pure_map, corruptCommitterIdeal] at hsan ⊢
             rw [hsan]
-            exact ⟨mem_support_pure_snd rfl, rfl⟩
+            exact ⟨hPure.1, rfl⟩
           · have hvF := Bool.eq_false_iff.mpr hver
             rw [hrec_st]
             simp only [h0, hclamp, decide_true, Bool.true_or, Bool.true_and, hvF,

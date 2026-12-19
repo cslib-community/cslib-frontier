@@ -88,11 +88,9 @@ word-model certificates of `crsCommitSim` are in
   extraction and unconditional bit binding on non-DDH CRSs (`verified opening → matching
   extraction`, not the converse), and algebraic equivocation equality on DDH CRSs (not
   computational hiding).
-* `Cslib.Crypto.Protocols.UC.clampWord_dualModeCommit_c₁`,
-  `Cslib.Crypto.Protocols.UC.clampWord_dualModeCommit_c₂`,
-  `Cslib.Crypto.Protocols.UC.sanitizeSimState_idem`,
-  `Cslib.Crypto.Protocols.UC.sanitizeSimState_eq_self`: clamping and sanitization normal-form
-  lemmas.
+* `Cslib.Crypto.Protocols.UC.sanitizeSimState_idem`,
+  `Cslib.Crypto.Protocols.UC.sanitizeSimState_eq_self`: sanitization idempotence and
+  fixed-point lemmas.
 
 ## Registered attributes
 

@@ -51,7 +51,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM CRSCommitmentInternal
-open scoped CRSCommitmentInternal
 
 /-! ### Size of a sanitized state -/
 
@@ -68,7 +67,8 @@ private theorem length_encCRSSimState_sanitizeSimState_le {q : ℕ} (hq : 0 < q)
   simp only [sanitizeSimState_eq, encCRSSimState_apply, encCRSSimStateFields, length_encProd,
     encBits_apply]
   grind [length_clampWord_le B st.wh, length_clampWord_le B st.wu,
-    length_clampWord_le B st.wv, length_clampWord_le B st.wDelta]
+    length_clampWord_le B st.wv, length_clampWord_le B st.wDelta,
+    length_encCRSSimRec_sanitize_le B st.recState]
 
 /-! ### Replies and states of one activation -/
 
