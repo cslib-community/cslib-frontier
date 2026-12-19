@@ -8,31 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor
-public import CslibFrontier.Crypto.Computational.Falcon.QROM.RenyiTrapdoorLoss
 public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
-public import CslibFrontier.Crypto.Quantum.QROM.O2H
-public import CslibFrontier.Crypto.Quantum.QROM.SeqAugment
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Quantum.QROM.O2H
+import CslibFrontier.Crypto.Quantum.QROM.SeqAugment
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Generic GPV Hash-and-Sign QROM Reduction and Reprogramming Tightness
+# Product-Distribution Measure-and-Reprogram and Quantum Product-Oracle Switching
 
-This module establishes the scheme-independent Quantum Random Oracle Model (QROM) reduction spine
-for GPV-style hash-and-sign signatures over canonical `Cslib.Crypto.QROM` (`QuantumOracleAlg`,
-`MeasureReprogram`, `O2H`, `SeqAugment`, `GamePlaying`):
+This module extends `CslibFrontier.Crypto.Quantum.QROM.{MeasureReprogram, GamePlaying}` with
+scheme-independent QROM reductions for i.i.d. product random oracles `PMF.pi (fun _ : ι => ν)`:
 
 1. **Product-distribution Measure-and-Reprogram** (`productROGame`, `weightedMRSimGame`,
    `trapdoorMRSimGame`, `dfms19_measure_and_reprogram_pi`, `weightedMRSimGame_snd_advantage_le`):
@@ -40,108 +36,58 @@ for GPV-style hash-and-sign signatures over canonical `Cslib.Crypto.QROM` (`Quan
    i.i.d. product random oracles `PMF.pi (fun _ => ν)`, and bounds the single-target switch of the
    reprogrammed challenge `Θ` from `ν` to uniform by `dist ν (PMF.uniformOfFintype α)`.
 2. **Unconditional domain-size-independent quantum product-oracle switching**
-   (`mixtureOracle_qrom_advantage_le`, `productOracle_qrom_advantage_le`,
-   `productOracle_mrReal_advantage_le`): via a `min`-mixture decomposition and independent
-   Bernoulli reprogramming inside `Cslib.Crypto.QROM.o2h_multi_target_hiding`, proves that
-   replacing an i.i.d. oracle `PMF.pi (fun _ => p)` by `PMF.pi (fun _ => q)` shifts any `q`-query
+   (`exists_min_mixture`, `mixtureOracle_qrom_advantage_le`, `productOracle_qrom_advantage_le`,
+   `productOracle_mrReal_advantage_le`): via a maximal-coupling `min`-mixture decomposition and
+   independent Bernoulli reprogramming inside `Cslib.Crypto.QROM.o2h_multi_target_hiding`, proves
+   that replacing `PMF.pi (fun _ => p)` by `PMF.pi (fun _ => q)` shifts any `q`-query
    `QuantumOracleAlg`'s acceptance probability by at most `4 * q * √(dist p q)` (independent of
    domain size `|ι|`), and lifts this via `seqQueryAugment` (`m = 1`) to `H`-dependent forgery
    predicates with error `4 * (q + 1) * √(dist p q)`.
-3. **Generic GPV Hash-and-Sign QROM reductions and key-conditioning**
-   (`gpv_hashAndSign_qrom_unconditional_le`, `keyConditioned_expect_le`,
-   `gpv_qrom_sevenHop_bound`): combines product-oracle switching, product-distribution
-   Measure-and-Reprogram, and single-target uniformity into an axiom-free QROM reduction on
-   `QuantumOracleAlg`, together with the key-conditioning / key-switching inequality
-   ([JacksonMiller2026], Lemma 13, p. 21) and the 7-game composition of [JacksonMiller2026],
-   Theorem 1 (p. 12).
-4. **Reprogramming optimality for Hash-and-Sign / Subset Search**
-   (`challenge_subset_prob_le`, `not_subquadratic_reprogramming_for_subsetSearch`): formalizes the
-   barrier of [JacksonMiller2026], Section 3 (Definitions 19–20 and Lemma 3, p. 11) showing that
-   no `O(Q^{-(2 - δ)})` (`δ > 0`) Measure-and-Reprogram loss can hold against `(ε, c / √ε, 1)`
-   subset-search algorithms without contradicting the classical single-challenge bound `≤ ε`.
+3. **Combined single-stage QROM reduction to trapdoor-simulated oracles**
+   (`mrRealGame_le_trapdoorMRSimGame`): combines product-oracle switching, product-distribution
+   Measure-and-Reprogram, and single-target uniformity into an axiom-free bound on single-stage
+   unitary `QuantumOracleAlg`s (without signing-oracle queries; `trapdoorMRSimGame` uses the
+   algebraic branch average `mrSimProb`, matching `MeasureReprogram.lean` / `GamePlaying.lean`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Falcon.QROM.productROGame`: QROM forgery game under an i.i.d. oracle `PMF.pi`.
-* `Cslib.Crypto.Falcon.QROM.weightedMRSimGame`, `Cslib.Crypto.Falcon.QROM.trapdoorMRSimGame`:
-  weighted Measure-and-Reprogram simulator game with independent oracle law `μ_H` and challenge
-  law `μ_Θ` (respectively uniform `Θ` for `trapdoorMRSimGame`).
+* `Cslib.Crypto.QROM.productROGame`: QROM forgery game under an i.i.d. oracle `PMF.pi`.
+* `Cslib.Crypto.QROM.weightedMRSimGame`, `Cslib.Crypto.QROM.trapdoorMRSimGame`: weighted
+  Measure-and-Reprogram simulator game with independent oracle law `μ_H` and challenge law `μ_Θ`
+  (respectively uniform `Θ` for `trapdoorMRSimGame`).
 
 ## Main results
 
-* `Cslib.Crypto.Falcon.QROM.dfms19_measure_and_reprogram_pi`: `(2q + 1)²` Measure-and-Reprogram
-  bound for arbitrary i.i.d. product oracles `PMF.pi (fun _ => ν)`.
-* `Cslib.Crypto.Falcon.QROM.weightedMRSimGame_snd_advantage_le`: single-challenge oracle-law
-  switching inside `weightedMRSimGame`.
-* `Cslib.Crypto.Falcon.QROM.mixtureOracle_qrom_advantage_le`,
-  `Cslib.Crypto.Falcon.QROM.productOracle_qrom_advantage_le`,
-  `Cslib.Crypto.Falcon.QROM.productOracle_mrReal_advantage_le`: domain-size-independent
+* `Cslib.Crypto.QROM.dfms19_measure_and_reprogram_pi`: `(2q + 1)²` Measure-and-Reprogram bound
+  for arbitrary i.i.d. product oracles `PMF.pi (fun _ => ν)`.
+* `Cslib.Crypto.QROM.weightedMRSimGame_snd_advantage_le`: single-challenge oracle-law switching
+  inside `weightedMRSimGame`.
+* `Cslib.Crypto.QROM.exists_min_mixture`: total-variation `min`-mixture decomposition for finite
+  `PMF`s with `0 < dist p q < 1`.
+* `Cslib.Crypto.QROM.mixtureOracle_qrom_advantage_le`,
+  `Cslib.Crypto.QROM.productOracle_qrom_advantage_le`,
+  `Cslib.Crypto.QROM.productOracle_mrReal_advantage_le`: domain-size-independent
   `4 * q * √(dist p q)` quantum product-oracle switching bounds on `QuantumOracleAlg`.
-* `Cslib.Crypto.Falcon.QROM.gpv_hashAndSign_qrom_unconditional_le`: unconditional QROM
-  hash-and-sign reduction from `mrRealGame` to `trapdoorMRSimGame`.
-* `Cslib.Crypto.Falcon.QROM.keyConditioned_expect_le`,
-  `Cslib.Crypto.Falcon.QROM.gpv_qrom_sevenHop_bound`: key-conditioning inequality
-  ([JacksonMiller2026], Lemma 13, p. 21) and generic 7-game QROM EUF-CMA composition.
-* `Cslib.Crypto.Falcon.QROM.challenge_subset_prob_le`,
-  `Cslib.Crypto.Falcon.QROM.not_subquadratic_reprogramming_for_subsetSearch`: optimality of
-  quadratic Measure-and-Reprogram loss for hash-and-sign / subset search ([JacksonMiller2026],
-  Lemma 3, p. 11).
+* `Cslib.Crypto.QROM.mrRealGame_le_trapdoorMRSimGame`: unconditional QROM reduction from
+  `mrRealGame` to `trapdoorMRSimGame`.
 
 ## References
 
 * [A. Ambainis, M. Hamburg, and D. Unruh, *Quantum Security Proofs Using Semi-classical
-  Oracles*][AHU2019], CRYPTO 2019.
+  Oracles*][AHU2019], CRYPTO 2019 (locator not verified).
 * [J. Don, S. Fehr, C. Majenz, and C. Schaffner, *Security of the Fiat–Shamir Transformation in
-  the Quantum Random-Oracle Model*][DFMS2019], CRYPTO 2019.
+  the Quantum Random-Oracle Model*][DFMS2019], CRYPTO 2019 (locator not verified).
 * [K. A. Jackson and C. A. Miller, *Bounding the security of the FALCON signature scheme in the
   quantum random oracle model*][JacksonMiller2026], IACR ePrint 2026/3034 (`arXiv:2611.33666v2`,
-  revised 2026-12-14), Section 3 (Lemma 3, p. 11) and Section 4.1 (Theorem 1, p. 12; Lemma 13,
-  p. 21).
+  revised 2026-12-14), Section 4.1 (Lemma 7, p. 15).
 -/
 
 public section
 
-namespace Cslib.Crypto.Falcon.QROM
+namespace Cslib.Crypto.QROM
 
-open Finset Cslib Cslib.Crypto Cslib.Crypto.QROM Cslib.Quantum Cslib.Probability
+open Finset Cslib Cslib.Crypto Cslib.Quantum Cslib.Probability
 open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
-
-/-! ### Private `PMF.coin` and Sum-Bound Helpers -/
-
-private noncomputable def realCoinGame (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : Game :=
-  Cslib.Probability.PMF.coin ⟨p, hp0, hp1⟩
-
-private theorem succProbability_realCoinGame (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    Game.succProbability (realCoinGame p hp0 hp1) = Real.toNNReal p := by
-  apply NNReal.coe_injective
-  rw [realCoinGame, Game.coe_succProbability, Cslib.Probability.PMF.coin_apply_toReal,
-    ite_eq_left rfl, Real.coe_toNNReal p hp0]
-
-private theorem abs_sum_pmf_sub_mul_le_dist {α : Type*} [Fintype α] (μ ν : PMF α) (g : α → ℝ)
-    (hg0 : ∀ a, 0 ≤ g a) (hg1 : ∀ a, g a ≤ 1) :
-    |(∑ a : α, (μ a).toReal * g a) - (∑ a : α, (ν a).toReal * g a)| ≤ dist μ ν := by
-  have hdir (p q : PMF α) :
-      (∑ a : α, (p a).toReal * g a) - (∑ a : α, (q a).toReal * g a) ≤ dist p q := by
-    rw [← Finset.sum_sub_distrib]
-    have hpt (a : α) : (p a).toReal * g a - (q a).toReal * g a ≤ ((p a - q a) : ℝ≥0∞).toReal := by
-      rw [← sub_mul]
-      rcases le_total (p a) (q a) with hle | hle
-      · rw [tsub_eq_zero_of_le hle, ENNReal.toReal_zero]
-        exact mul_nonpos_of_nonpos_of_nonneg
-          (sub_nonpos.mpr (ENNReal.toReal_mono (q.apply_ne_top a) hle)) (hg0 a)
-      · rw [ENNReal.toReal_sub_of_le hle (p.apply_ne_top a)]
-        exact mul_le_of_le_one_right
-          (sub_nonneg.mpr (ENNReal.toReal_mono (p.apply_ne_top a) hle)) (hg1 a)
-    have hsum_eq : ∑ a : α, ((p a - q a) : ℝ≥0∞).toReal = dist p q := by
-      have hne : ∀ a : α, p a - q a ≠ ⊤ := fun a =>
-        ne_top_of_le_ne_top (p.apply_ne_top a) tsub_le_self
-      have h := PMF.ofReal_dist p q
-      rw [tsum_fintype] at h
-      ennreal_to_real at h
-      exact h.symm
-    exact (Finset.sum_le_sum fun a _ => hpt a).trans_eq hsum_eq
-  rw [abs_sub_le_iff]
-  exact ⟨hdir μ ν, by rw [dist_comm]; exact hdir ν μ⟩
 
 /-! ### Section 1: Product-Distribution Measure-and-Reprogram -/
 
@@ -166,7 +112,7 @@ noncomputable def weightedMRSimGame
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × V × W → ι) (outZ : ι × V × W → Z) (pred : ι → α → Z → Bool)
     (μ_H : PMF (ι → α)) (μ_Θ : PMF α) : Game :=
-  realCoinGame
+  coinGame
     (∑ H : ι → α, (μ_H H).toReal *
       ∑ Θ : α, (μ_Θ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀)
     (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
@@ -187,7 +133,7 @@ theorem succProbability_weightedMRSimGame
     Game.succProbability (weightedMRSimGame step A hinit outX outZ pred μ_H μ_Θ) =
       Real.toNNReal (∑ H : ι → α, (μ_H H).toReal *
         ∑ Θ : α, (μ_Θ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀) :=
-  succProbability_realCoinGame ..
+  succProbability_coinGame ..
 
 /-- Trapdoor Measure-and-Reprogram simulator game: oracle `H` drawn from `PMF.pi (fun _ => ν)`
 (e.g., `syndromeDist`) and reprogrammed target `Θ` drawn uniformly from `α`. -/
@@ -237,17 +183,6 @@ private theorem sum_pi_resample_coord (ν : PMF α) (x₀ : ι) (F : α → (ι 
       F (Function.update H x₀ Θ x₀) (Function.update H x₀ Θ) = _
   rw [pi_mul_swapOracleCoord, Function.update_self, ENNReal.toReal_mul, mul_assoc]
 
-omit [Fintype α] in
-private theorem measureProb_pred_eq_sum_mrAcc (ψ : ValueState ι V W)
-    (outX : ι × V × W → ι) (outZ : ι × V × W → Z) (pred : ι → α → Z → Bool) (H : ι → α) :
-    measureProb ψ (univ.filter fun p => pred (outX p) (H (outX p)) (outZ p) = true) =
-      ∑ x₀ : ι, measureProb ψ (mrAcc outX outZ pred x₀ (H x₀)) := by
-  rw [measureProb, ← Finset.sum_fiberwise _ outX]
-  refine sum_congr rfl fun x₀ _ => congrArg (measureProb ψ) ?_
-  ext p
-  simp only [mrAcc, mem_filter, mem_univ, true_and]
-  exact ⟨fun ⟨hp, hx⟩ => ⟨hx, hx ▸ hp⟩, fun ⟨hx, hp⟩ => ⟨hx.symm ▸ hp, hx⟩⟩
-
 /-- **Product-distribution Measure-and-Reprogram bound** (generalizing
 `dfms19_measure_and_reprogram` to arbitrary i.i.d. oracles `PMF.pi (fun _ : ι => ν)`):
 `Pr[productROGame ν] ≤ (2 * A.queries + 1)² * Pr[weightedMRSimGame (PMF.pi ν) ν]`. -/
@@ -280,7 +215,7 @@ theorem dfms19_measure_and_reprogram_pi
         = ∑ x₀ : ι, ∑ H : ι → α,
             (PMF.pi (fun _ : ι => ν) H).toReal *
               measureProb (A.run step H) (mrAcc outX outZ pred x₀ (H x₀)) := by
-          simp_rw [measureProb_pred_eq_sum_mrAcc, Finset.mul_sum]
+          simp_rw [measureProb_filter_pred_eq_sum, Finset.mul_sum]
           rw [Finset.sum_comm]
     _ = ∑ x₀ : ι, ∑ H : ι → α, (PMF.pi (fun _ : ι => ν) H).toReal *
             ∑ Θ : α, (ν Θ).toReal *
@@ -324,28 +259,23 @@ theorem weightedMRSimGame_snd_advantage_le
       (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
         (sum_nonneg fun _ _ => mrSimProb_nonneg ..))
   rw [Real.coe_toNNReal _ (hnn ν₁), Real.coe_toNNReal _ (hnn ν₂), ← Finset.sum_sub_distrib]
-  have hstep (H : ι → α) :
-      |(∑ Θ : α, (ν₁ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀) -
-        (∑ Θ : α, (ν₂ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀)| ≤
-        dist ν₁ ν₂ :=
-    abs_sum_pmf_sub_mul_le_dist ν₁ ν₂ (fun Θ => ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀)
-      (fun _ => sum_nonneg fun _ _ => mrSimProb_nonneg ..)
-      (fun Θ => (sum_mrSimProb_le_norm_sq step A outX outZ pred H Θ).trans
-        (pow_le_one₀ (norm_nonneg A.init) hinit))
-  calc
-    |∑ H : ι → α,
-        ((μ_H H).toReal *
-            ∑ Θ : α, (ν₁ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀ -
-          (μ_H H).toReal *
-            ∑ Θ : α, (ν₂ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀)|
-        ≤ ∑ H : ι → α, (μ_H H).toReal *
-            |(∑ Θ : α, (ν₁ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀) -
-              (∑ Θ : α, (ν₂ Θ).toReal * ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀)| := by
-          refine (Finset.abs_sum_le_sum_abs _ _).trans (sum_le_sum fun H _ => ?_)
-          rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    _ ≤ ∑ H : ι → α, (μ_H H).toReal * dist ν₁ ν₂ :=
-          sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hstep H) ENNReal.toReal_nonneg
-    _ = dist ν₁ ν₂ := by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  simp_rw [← mul_sub]
+  refine Cslib.Probability.PMF.abs_sum_toReal_mul_le_of_support μ_H fun H _ => ?_
+  let g (Θ : α) : ℝ := ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀
+  have hshift (ν : PMF α) :
+      (∑ Θ : α, (ν Θ).toReal * (g Θ - 1 / 2)) = (∑ Θ : α, (ν Θ).toReal * g Θ) - 1 / 2 := by
+    simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul,
+      Cslib.Probability.PMF.sum_toReal, one_mul]
+  have hbound (Θ : α) : |g Θ - 1 / 2| ≤ 1 / 2 := by
+    have h0 : 0 ≤ g Θ := sum_nonneg fun _ _ => mrSimProb_nonneg ..
+    have h1 : g Θ ≤ 1 := (sum_mrSimProb_le_norm_sq step A outX outZ pred H Θ).trans
+      (pow_le_one₀ (norm_nonneg A.init) hinit)
+    rw [abs_le]
+    constructor <;> linarith
+  have hdist := Cslib.Probability.PMF.abs_sum_mul_sub_le ν₁ ν₂ (fun Θ => g Θ - 1 / 2) hbound
+  rw [hshift ν₁, hshift ν₂] at hdist
+  simpa only [sub_sub_sub_cancel_right, mul_div_cancel₀ _ (two_ne_zero : (2 : ℝ) ≠ 0), one_mul]
+    using hdist
 
 end ProductMR
 
@@ -396,27 +326,6 @@ private theorem pi_bind_bernoulli_select [Finite α] (w r p : PMF α) (δ : ℝ)
           ν.map fun ω i => if ω.1 i then ω.2 i else H i := by
           simp only [ν, PMF.map_bind, PMF.map_comp, Function.comp_def]
 
-omit [Fintype V] [Fintype W] in
-private theorem marginal_bernoulli_pi (δ : ℝ) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1) (r : PMF α) (i₀ : ι) :
-    let coinδ : PMF Bool := Cslib.Probability.PMF.coin ⟨δ, hδ0, hδ1⟩
-    let ν : PMF ((ι → Bool) × (ι → α)) :=
-      (PMF.pi fun _ : ι => coinδ).bind fun b => (PMF.pi fun _ : ι => r).map (b, ·)
-    (∑ ω : (ι → Bool) × (ι → α), if ω.1 i₀ = true then (ν ω).toReal else 0) = δ := by
-  intro coinδ ν
-  have hmap : ν.map (fun ω => ω.1 i₀) = coinδ := by
-    simp only [ν, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    simp_rw [show ∀ b : ι → Bool, (fun _ : ι → α => b i₀) = Function.const (ι → α) (b i₀) from
-      fun _ => rfl, PMF.map_const]
-    exact Cslib.Probability.PMF.pi_map_eval (fun _ : ι => coinδ) i₀
-  have htrue := congrArg (fun q : PMF Bool => (q true).toReal) hmap
-  rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun ω _ => by
-    split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top]),
-    Cslib.Probability.PMF.coin_apply_toReal, ite_eq_left rfl] at htrue
-  refine (sum_congr rfl fun ω _ => ?_).trans htrue
-  by_cases hb : ω.1 i₀ = true
-  · rw [ite_eq_left hb, ite_eq_left hb.symm]
-  · rw [ite_eq_right hb, ite_eq_right (fun h => hb h.symm), ENNReal.toReal_zero]
-
 /-- **Mixture product-oracle QROM switching** (domain-size-independent):
 if `p = (1 - δ) • w + δ • r` pointwise (`0 ≤ δ ≤ 1`), then any `q`-query `QuantumOracleAlg`
 distinguishes `PMF.pi (fun _ => p)` from `PMF.pi (fun _ => w)` with advantage at most
@@ -438,13 +347,20 @@ theorem mixtureOracle_qrom_advantage_le
   let S (ω : (ι → Bool) × (ι → α)) : Finset ι := univ.filter fun i => ω.1 i = true
   have hlaw := pi_bind_bernoulli_select (ι := ι) w r p δ hδ0 hδ1 hp
   have hmarg (i : ι) : (∑ ω : (ι → Bool) × (ι → α), if i ∈ S ω then (ν ω).toReal else 0) ≤ δ := by
-    have heq := marginal_bernoulli_pi (ι := ι) δ hδ0 hδ1 r i
-    refine le_of_eq ((sum_congr rfl fun ω _ => ?_).trans heq)
-    dsimp only [S]
+    have hmap : ν.map (fun ω => ω.1 i) = coinδ := by
+      simp only [ν, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      simp_rw [show ∀ b : ι → Bool, (fun _ : ι → α => b i) = Function.const (ι → α) (b i) from
+        fun _ => rfl, PMF.map_const]
+      exact Cslib.Probability.PMF.pi_map_eval (fun _ : ι => coinδ) i
+    have htrue := congrArg (fun q : PMF Bool => (q true).toReal) hmap
+    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun ω _ => by
+      split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top]),
+      Cslib.Probability.PMF.coin_apply_toReal, ite_eq_left rfl] at htrue
+    refine le_of_eq ((sum_congr rfl fun ω _ => ?_).trans htrue)
+    simp only [S, mem_filter, mem_univ, true_and]
     by_cases hb : ω.1 i = true
-    · rw [ite_eq_left (mem_filter.mpr ⟨mem_univ i, hb⟩), ite_eq_left hb]
-    · have hnot : i ∉ univ.filter (fun j => ω.1 j = true) := fun h => hb (mem_filter.mp h).2
-      rw [ite_eq_right hnot, ite_eq_right hb]
+    · rw [ite_eq_left hb, ite_eq_left hb.symm]
+    · rw [ite_eq_right hb, ite_eq_right (fun h => hb h.symm), ENNReal.toReal_zero]
   have hfixed (H : ι → α) :
       |(∑ ω : (ι → Bool) × (ι → α), (ν ω).toReal * measureProb (A.run step (G H ω)) acc) -
         measureProb (A.run step H) acc| ≤ 2 * (A.queries : ℝ) * Real.sqrt δ :=
@@ -472,22 +388,14 @@ theorem mixtureOracle_qrom_advantage_le
       measureProb (A.run step F) acc :=
     sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (measureProb_nonneg _ _)
   rw [Real.coe_toNNReal _ (hnn p), Real.coe_toNNReal _ (hnn w), hp_eq, ← Finset.sum_sub_distrib]
-  calc
-    |∑ H : ι → α,
-        ((PMF.pi (fun _ : ι => w) H).toReal *
-            (∑ ω : (ι → Bool) × (ι → α), (ν ω).toReal * measureProb (A.run step (G H ω)) acc) -
-          (PMF.pi (fun _ : ι => w) H).toReal * measureProb (A.run step H) acc)|
-        ≤ ∑ H : ι → α, (PMF.pi (fun _ : ι => w) H).toReal *
-            |(∑ ω : (ι → Bool) × (ι → α), (ν ω).toReal * measureProb (A.run step (G H ω)) acc) -
-              measureProb (A.run step H) acc| := by
-          refine (Finset.abs_sum_le_sum_abs _ _).trans (sum_le_sum fun H _ => ?_)
-          rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    _ ≤ ∑ H : ι → α, (PMF.pi (fun _ : ι => w) H).toReal * (2 * (A.queries : ℝ) * Real.sqrt δ) :=
-          sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hfixed H) ENNReal.toReal_nonneg
-    _ = 2 * (A.queries : ℝ) * Real.sqrt δ := by
-          rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  simp_rw [← mul_sub]
+  exact Cslib.Probability.PMF.abs_sum_toReal_mul_le_of_support (PMF.pi fun _ : ι => w)
+    fun H _ => hfixed H
 
-private theorem exists_min_mixture (p q : PMF α) (hpos : 0 < dist p q) (hlt : dist p q < 1) :
+/-- **Total-variation maximal-coupling `min`-mixture decomposition**: any two finite distributions
+`p, q : PMF α` with `0 < dist p q < 1` decompose as `(1 - Δ) • w + Δ • r_p` and
+`(1 - Δ) • w + Δ • r_q` sharing common overlap distribution `w` with `Δ = dist p q`. -/
+theorem exists_min_mixture (p q : PMF α) (hpos : 0 < dist p q) (hlt : dist p q < 1) :
     ∃ w rp rq : PMF α,
       (∀ a, p a = ENNReal.ofReal (1 - dist p q) * w a + ENNReal.ofReal (dist p q) * rp a) ∧
       (∀ a, q a = ENNReal.ofReal (1 - dist p q) * w a + ENNReal.ofReal (dist p q) * rq a) := by
@@ -567,22 +475,7 @@ theorem productOracle_qrom_advantage_le
         have hsqrt1 : (1 : ℝ≥0) ≤ NNReal.sqrt (Real.toNNReal (dist p q)) := by
           rw [← NNReal.coe_le_coe, Real.coe_sqrt, Real.coe_toNNReal _ hpos.le, NNReal.coe_one]
           exact Real.one_le_sqrt.mpr hge
-        have hadv1 : Game.advantage
-            (randOracleGame step A hinit (PMF.pi fun _ : ι => p) id acc)
-            (randOracleGame step A hinit (PMF.pi fun _ : ι => q) id acc) ≤ 1 := by
-          rw [← NNReal.coe_le_coe, Game.coe_advantage, NNReal.coe_one]
-          have hp1 : (Game.succProbability
-              (randOracleGame step A hinit (PMF.pi fun _ : ι => p) id acc) : ℝ) ≤ 1 :=
-            NNReal.coe_le_coe.mpr (Game.succProbability_le_one _)
-          have hq1' : (Game.succProbability
-              (randOracleGame step A hinit (PMF.pi fun _ : ι => q) id acc) : ℝ) ≤ 1 :=
-            NNReal.coe_le_coe.mpr (Game.succProbability_le_one _)
-          rw [abs_sub_le_iff]
-          constructor <;> linarith [NNReal.coe_nonneg (Game.succProbability
-            (randOracleGame step A hinit (PMF.pi fun _ : ι => p) id acc)),
-            NNReal.coe_nonneg (Game.succProbability
-              (randOracleGame step A hinit (PMF.pi fun _ : ι => q) id acc))]
-        calc Game.advantage _ _ ≤ 1 := hadv1
+        calc Game.advantage _ _ ≤ 1 := Game.advantage_le_one _ _
           _ ≤ 4 * 1 * 1 := by norm_num
           _ ≤ 4 * (A.queries : ℝ≥0) * NNReal.sqrt (Real.toNNReal (dist p q)) := by gcongr
 
@@ -640,19 +533,22 @@ theorem productOracle_mrReal_advantage_le {Z : Type*} [AddGroup α]
 
 end ProductOracleSwitching
 
-/-! ### Section 3: Generic GPV Hash-and-Sign QROM Reductions and Key-Conditioning -/
+/-! ### Section 3: Unconditional Single-Stage QROM Trapdoor-Simulation Reduction -/
 
-section GenericGPVReduction
+section TrapdoorReduction
 
 variable {ι α W Z : Type*} [Fintype ι] [DecidableEq ι] [Fintype α] [Nonempty α] [AddGroup α]
 variable [Fintype W]
 
-/-- **Unconditional GPV Hash-and-Sign QROM Reduction on `QuantumOracleAlg`**:
-for any `QuantumOracleAlg` `A` with `‖A.init‖ ≤ 1` and `A.queries ≤ q`, and any trapdoor
-syndrome distribution `ν : PMF α` within statistical distance `δ : ℝ≥0` of uniform,
-`Pr[mrRealGame A] ≤ (2q + 1)² * (Pr[trapdoorMRSimGame A ν] + δ) + 4(q + 1)√δ`.
-Proved axiom-free from `o2h_multi_target_hiding`, `seqQueryAugment`, and `dfms19_pointwise_le`. -/
-theorem gpv_hashAndSign_qrom_unconditional_le
+/-- **Unconditional single-stage QROM reduction to trapdoor-simulated oracles**:
+for any single-stage unitary `QuantumOracleAlg` `A` (no signing-oracle queries) with `‖A.init‖ ≤ 1`
+and `A.queries ≤ q`, and any trapdoor syndrome distribution `ν : PMF α` within statistical distance
+`δ : ℝ≥0` of uniform,
+`Pr[mrRealGame A] ≤ (2q + 1)² * (Pr[trapdoorMRSimGame A ν] + δ) + 4(q + 1)√δ`,
+where `trapdoorMRSimGame` uses the algebraic branch average `mrSimProb` (matching
+`MeasureReprogram.lean` / `GamePlaying.lean`). Proved axiom-free from `o2h_multi_target_hiding`,
+`seqQueryAugment`, and `dfms19_pointwise_le`. -/
+theorem mrRealGame_le_trapdoorMRSimGame
     (A : QuantumOracleAlg ι α W) (hinit : ‖A.init‖ ≤ 1) {q : ℕ} (hq : A.queries ≤ q)
     (outX : ι × α × W → ι) (outZ : ι × α × W → Z) (pred : ι → α → Z → Bool)
     (ν : PMF α) {δ : ℝ≥0} (hδ : CloseTo ν (PMF.uniformOfFintype α) δ) :
@@ -668,13 +564,8 @@ theorem gpv_hashAndSign_qrom_unconditional_le
         Game.succProbability (productROGame addStep A hinit outX outZ pred
           (PMF.uniformOfFintype α)) := by
     simp only [mrRealGame, uniformROGame, succProbability_uniformROGameAt,
-      succProbability_jointQromGame, QuantumOracleAlg.run, id_eq]
-    have hpi_unif : PMF.pi (fun _ : ι => PMF.uniformOfFintype α) =
-        PMF.uniformOfFintype (ι → α) := by
-      ext H
-      simp only [PMF.pi_apply, PMF.uniformOfFintype_apply, Finset.prod_const, Finset.card_univ,
-        Fintype.card_fun, Nat.cast_pow, ENNReal.inv_pow]
-    rw [hpi_unif]
+      succProbability_jointQromGame, QuantumOracleAlg.run, id_eq,
+      Cslib.Probability.PMF.pi_uniformOfFintype]
     congr 1
     simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
       ← Finset.mul_sum, Fintype.expect_eq_sum_div_card, div_eq_inv_mul]
@@ -689,9 +580,8 @@ theorem gpv_hashAndSign_qrom_unconditional_le
             (PMF.uniformOfFintype α)) : ℝ) -
           (Game.succProbability (productROGame addStep A hinit outX outZ pred ν) : ℝ) ≤
           (4 * ((A.queries + 1 : ℕ) : ℝ≥0) *
-            NNReal.sqrt (Real.toNNReal (dist (PMF.uniformOfFintype α) ν)) : ℝ≥0) := by
-      have h1 := (abs_sub_le_iff.mp (Game.coe_advantage _ _ ▸ NNReal.coe_le_coe.mpr hsw)).1
-      exact h1
+            NNReal.sqrt (Real.toNNReal (dist (PMF.uniformOfFintype α) ν)) : ℝ≥0) :=
+      (abs_sub_le_iff.mp (Game.coe_advantage _ _ ▸ NNReal.coe_le_coe.mpr hsw)).1
     have hmono :
         4 * ((A.queries + 1 : ℕ) : ℝ≥0) *
             NNReal.sqrt (Real.toNNReal (dist (PMF.uniformOfFintype α) ν)) ≤
@@ -718,153 +608,121 @@ theorem gpv_hashAndSign_qrom_unconditional_le
   refine hsw_le.trans (add_le_add ?_ le_rfl)
   exact hmr.trans ((mul_le_mul_right hth_le _).trans (mul_le_mul_left hq_sq _))
 
-/-- **Key-conditioning and key-switching inequality** ([JacksonMiller2026], Lemma 13, p. 21):
-for any finite key distribution `keyDist`, ideal key distribution `idealKey`, good-key event
-`Good` with positive probability `p_good := (keyDist.toOuterMeasure Good).toReal`, and bounded
-nonnegative score `score : PK → ℝ`, `p_good * E_{keyDist | Good}[score]` is bounded by
-`E_{idealKey}[score] + |E_{keyDist}[score] - E_{idealKey}[score]|`. -/
-theorem keyConditioned_expect_le {PK : Type*} [Fintype PK] (keyDist idealKey : PMF PK)
-    (Good : Set PK) (hgood : ∃ pk ∈ Good, pk ∈ keyDist.support)
-    (score : PK → ℝ) (hscore0 : ∀ pk, 0 ≤ score pk) :
-    (keyDist.toOuterMeasure Good).toReal *
-        (∑ pk : PK, ((keyDist.filter Good hgood) pk).toReal * score pk) ≤
-      (∑ pk : PK, (idealKey pk).toReal * score pk) +
-        |(∑ pk : PK, (keyDist pk).toReal * score pk) -
-          (∑ pk : PK, (idealKey pk).toReal * score pk)| := by
-  classical
-  have hne : keyDist.toOuterMeasure Good ≠ 0 := by
-    obtain ⟨pk, hpkG, hpkS⟩ := hgood
-    rw [Ne, PMF.toOuterMeasure_apply_eq_zero_iff, Set.not_disjoint_iff]
-    exact ⟨pk, hpkS, hpkG⟩
-  have hpos : 0 < (keyDist.toOuterMeasure Good).toReal :=
-    ENNReal.toReal_pos hne (PMF.toOuterMeasure_ne_top keyDist Good)
-  have hcond :
-      (keyDist.toOuterMeasure Good).toReal *
-          (∑ pk : PK, ((keyDist.filter Good hgood) pk).toReal * score pk) ≤
-        ∑ pk : PK, (keyDist pk).toReal * score pk := by
-    rw [Finset.mul_sum]
-    refine sum_le_sum fun pk _ => ?_
-    rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, ENNReal.toReal_mul, ENNReal.toReal_inv]
-    by_cases hpk : pk ∈ Good
-    · rw [Set.indicator_of_mem hpk]
-      have hcancel : (keyDist.toOuterMeasure Good).toReal *
-          ((keyDist pk).toReal * (keyDist.toOuterMeasure Good).toReal⁻¹ * score pk) =
-          (keyDist pk).toReal * score pk := by
-        field_simp [hpos.ne']
-      rw [hcancel]
-    · rw [Set.indicator_of_notMem hpk, ENNReal.toReal_zero, zero_mul, zero_mul, mul_zero]
-      exact mul_nonneg ENNReal.toReal_nonneg (hscore0 pk)
-  have htri : (∑ pk : PK, (keyDist pk).toReal * score pk) ≤
-      (∑ pk : PK, (idealKey pk).toReal * score pk) +
-        |(∑ pk : PK, (keyDist pk).toReal * score pk) -
-          (∑ pk : PK, (idealKey pk).toReal * score pk)| := by
-    linarith [(abs_sub_le_iff.mp (le_refl |(∑ pk : PK, (keyDist pk).toReal * score pk) -
-      (∑ pk : PK, (idealKey pk).toReal * score pk)|)).1]
-  exact hcond.trans htri
+end TrapdoorReduction
 
-/-- **Generic 7-game GPV QROM EUF-CMA composition** (abstracting the 6-hop proof chain of
-[JacksonMiller2026], Theorem 1, pp. 12–21): combines `Sign⁺ → Sign`, `2Q`-query
-Measure-and-Reprogram `(4Q + 1)²`, trapdoor-oracle switching, sampler closeness, exact
-trapdoor-free replacement, and key-conditioning / key-switching into the single unified bound. -/
-theorem gpv_qrom_sevenHop_bound {Q : ℕ}
-    {g_ufcma g_signs g_mr g_trap g_rep1 g_rep2 g_risis adv_key p_gs ε_sign ε_oracle ε_sampler : ℝ}
-    (hp_gs : 0 < p_gs)
-    (h1 : g_ufcma - g_signs ≤ ε_sign)
-    (h2 : g_signs ≤ (4 * (Q : ℝ) + 1) ^ 2 * g_mr)
-    (h3 : g_mr - g_trap ≤ ε_oracle)
-    (h4 : g_trap - g_rep1 ≤ ε_sampler)
-    (h5 : g_rep1 ≤ g_rep2)
-    (h6 : p_gs * g_rep2 ≤ g_risis + adv_key) :
-    g_ufcma ≤
-      (4 * (Q : ℝ) + 1) ^ 2 * p_gs⁻¹ * (adv_key + g_risis) +
-        ε_sign + (4 * (Q : ℝ) + 1) ^ 2 * (ε_oracle + ε_sampler) := by
-  have hrep2_le : g_rep2 ≤ p_gs⁻¹ * (adv_key + g_risis) := by
-    rw [← div_eq_inv_mul, le_div_iff₀ hp_gs, mul_comm]
-    linarith
-  have hmr_le : g_mr ≤ p_gs⁻¹ * (adv_key + g_risis) + (ε_oracle + ε_sampler) := by linarith
-  have hsq_nn : 0 ≤ (4 * (Q : ℝ) + 1) ^ 2 := sq_nonneg _
-  have hsigns_le : g_signs ≤ (4 * (Q : ℝ) + 1) ^ 2 *
-      (p_gs⁻¹ * (adv_key + g_risis) + (ε_oracle + ε_sampler)) :=
-    h2.trans (mul_le_mul_of_nonneg_left hmr_le hsq_nn)
-  linarith
-
-end GenericGPVReduction
-
-/-! ### Section 4: Optimality of Quadratic Reprogramming Loss (Section 3, Lemma 3) -/
-
-section TightnessBarrier
-
-/-- Classical single-challenge success bound for subset search ([JacksonMiller2026], Section 3,
-Definition 20, p. 11): for a uniform challenge `Θ ∈ C`, the probability of hitting a target subset
-`C' ⊆ C` with `|C'| / |C| ≤ ε` is at most `ε`. -/
-theorem challenge_subset_prob_le {C : Type*} [Fintype C] [DecidableEq C]
-    (C' : Finset C) {ε : ℝ} (hcard : (C'.card : ℝ) / (Fintype.card C : ℝ) ≤ ε) :
-    (𝔼 Θ : C, if Θ ∈ C' then (1 : ℝ) else 0) ≤ ε := by
-  rw [Fintype.expect_eq_sum_div_card]
-  have hsum : (∑ Θ : C, if Θ ∈ C' then (1 : ℝ) else 0) = (C'.card : ℝ) := by
-    simp only [Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  rw [hsum]
-  exact hcard
-
-/-- **Optimality of quadratic Measure-and-Reprogram loss for Hash-and-Sign / Subset Search**
-([JacksonMiller2026], Lemma 3, p. 11): for any constant `C > 0`, amplitude-amplification query
-constant `c > 0`, and exponent improvement `δ > 0`, there exists `ε ∈ (0, 1)` such that a
-subquadratic reprogramming factor `C * (c / √ε) ^ (-(2 - δ))` strictly exceeds the classical
-single-challenge upper bound `ε`. -/
-theorem not_subquadratic_reprogramming_for_subsetSearch {C c δ : ℝ}
-    (hC : 0 < C) (hc : 0 < c) (hδ : 0 < δ) :
-    ∃ ε : ℝ, 0 < ε ∧ ε < 1 ∧ ε < C * (c / Real.sqrt ε) ^ (-(2 - δ)) := by
-  set K : ℝ := C * c ^ (-(2 - δ))
-  have hK : 0 < K := mul_pos hC (Real.rpow_pos_of_pos hc _)
-  set ε : ℝ := min (1 / 2) ((K / 2) ^ (2 / δ))
-  have hε0 : 0 < ε := lt_min (by norm_num) (Real.rpow_pos_of_pos (half_pos hK) _)
-  have hε1 : ε < 1 := lt_of_le_of_lt (min_le_left _ _) (by norm_num)
-  have hε_le : ε ≤ (K / 2) ^ (2 / δ) := min_le_right _ _
-  have hpow : ε ^ (δ / 2) ≤ K / 2 := by
-    have h1 := Real.rpow_le_rpow hε0.le hε_le (div_pos hδ two_pos).le
-    rw [← Real.rpow_mul (half_pos hK).le,
-      show (2 / δ) * (δ / 2) = 1 by field_simp [hδ.ne'], Real.rpow_one] at h1
-    exact h1
-  have hrhs : C * (c / Real.sqrt ε) ^ (-(2 - δ)) = K * ε ^ (1 - δ / 2) := by
-    have hsqrt : Real.sqrt ε = ε ^ ((1 : ℝ) / 2) := Real.sqrt_eq_rpow ε
-    rw [hsqrt, Real.div_rpow hc.le (Real.rpow_pos_of_pos hε0 _).le,
-      ← Real.rpow_mul hε0.le, div_eq_mul_inv, ← Real.rpow_neg hε0.le,
-      ← mul_assoc]
-    congr 2
-    ring
-  refine ⟨ε, hε0, hε1, ?_⟩
-  rw [hrhs]
-  have hmul : ε = ε ^ (δ / 2) * ε ^ (1 - δ / 2) := by
-    rw [← Real.rpow_add hε0, show δ / 2 + (1 - δ / 2) = 1 by ring, Real.rpow_one]
-  conv_lhs => rw [hmul]
-  have hlt : ε ^ (δ / 2) < K := lt_of_le_of_lt hpow (by linarith)
-  exact mul_lt_mul_of_pos_right hlt (Real.rpow_pos_of_pos hε0 _)
-
-end TightnessBarrier
-
-/-! ### Non-Vacuity Witness -/
+/-! ### Quantitative 1-Query Non-Uniform Witness -/
 
 section Witness
 
--- Concrete non-vacuity witness for `gpv_hashAndSign_qrom_unconditional_le`: a 0-query algorithm on
--- `ι = Fin 2`, `α = ZMod 16` against a biased distribution `ν` at distance `1 / 16` from uniform.
+-- Concrete 1-query `addStep` witness on `ι = Fin 2`, `α = Fin 64` with non-uniform trapdoor law
+-- `ν = (1/1024) • pure 1 + (1023/1024) • Unif(Fin 64)` at distance `δ = 1/1024 > 0`:
+-- `0 < 1/64 = Pr[mrRealGame] ≤ 9 * (Pr[trapdoorMRSimGame ν] + 1/1024) + 8 / 32 ≤ 409/1024 < 1`.
 private example :
-    let A : QuantumOracleAlg (Fin 2) (ZMod 16) Unit :=
-      { queries := 0, init := ket ((0 : Fin 2), (0 : ZMod 16), ())
-        unitary := fun _ => LinearIsometry.id }
-    ∃ (hinit : ‖A.init‖ ≤ 1),
-      Game.succProbability (mrRealGame addStep A hinit Prod.fst (fun _ => ())
-          (fun _ y _ => decide (y = 0))) ≤
-        ((2 * 0 + 1 : ℕ) : ℝ≥0) ^ 2 *
-            (Game.succProbability (trapdoorMRSimGame addStep A hinit Prod.fst (fun _ => ())
-              (fun _ y _ => decide (y = 0)) (PMF.uniformOfFintype (ZMod 16))) + 0) +
-          4 * ((0 + 1 : ℕ) : ℝ≥0) * NNReal.sqrt 0 := by
-  intro A
-  refine ⟨(norm_ket _).le, ?_⟩
-  exact gpv_hashAndSign_qrom_unconditional_le A (norm_ket _).le le_rfl Prod.fst (fun _ => ())
-    (fun _ y _ => decide (y = 0)) (PMF.uniformOfFintype (ZMod 16))
-    (δ := 0) (by simpa only [ENNReal.coe_zero] using CloseTo.refl _)
+    ∃ (A : QuantumOracleAlg (Fin 2) (Fin 64) Unit) (hinit : ‖A.init‖ ≤ 1)
+      (outX : Fin 2 × Fin 64 × Unit → Fin 2) (outZ : Fin 2 × Fin 64 × Unit → Fin 64)
+      (pred : Fin 2 → Fin 64 → Fin 64 → Bool) (ν : PMF (Fin 64)) (δ : ℝ≥0),
+      A.queries = 1 ∧ 0 < (δ : ℝ) ∧ ν ≠ PMF.uniformOfFintype (Fin 64) ∧
+        CloseTo ν (PMF.uniformOfFintype (Fin 64)) δ ∧
+        (0 : ℝ) < (Game.succProbability (mrRealGame addStep A hinit outX outZ pred) : ℝ) ∧
+        Game.succProbability (mrRealGame addStep A hinit outX outZ pred) ≤
+          ((2 * A.queries + 1 : ℕ) : ℝ≥0) ^ 2 *
+              (Game.succProbability (trapdoorMRSimGame addStep A hinit outX outZ pred ν) + δ) +
+            4 * ((A.queries + 1 : ℕ) : ℝ≥0) * NNReal.sqrt δ ∧
+        ((((2 * A.queries + 1 : ℕ) : ℝ≥0) ^ 2 *
+              (Game.succProbability (trapdoorMRSimGame addStep A hinit outX outZ pred ν) + δ) +
+            4 * ((A.queries + 1 : ℕ) : ℝ≥0) * NNReal.sqrt δ : ℝ≥0) : ℝ) < 1 := by
+  let A : QuantumOracleAlg (Fin 2) (Fin 64) Unit :=
+    ⟨1, ket ((0 : Fin 2), (0 : Fin 64), ()), fun _ => LinearIsometry.id⟩
+  have hinit : ‖A.init‖ ≤ 1 := (norm_ket _).le
+  let pred : Fin 2 → Fin 64 → Fin 64 → Bool := fun _ θ z => decide (z = 0 ∧ θ = 0)
+  let δ : ℝ≥0 := (1 : ℝ≥0) / 1024
+  have hδ_real : (δ : ℝ) = 1 / 1024 := by
+    simp only [δ, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
+  let ν : PMF (Fin 64) :=
+    (Cslib.Probability.PMF.coin ⟨1 / 1024, by norm_num, by norm_num⟩).bind fun b =>
+      if b then PMF.pure 1 else PMF.uniformOfFintype (Fin 64)
+  have hν_apply (y : Fin 64) :
+      ν y = ENNReal.ofReal (1 / 1024 : ℝ) * PMF.pure 1 y +
+        ENNReal.ofReal (1 - 1 / 1024 : ℝ) * PMF.uniformOfFintype (Fin 64) y := by
+    rw [PMF.bind_apply, tsum_bool]
+    simp only [↓reduceIte, Bool.false_eq_true, Cslib.Probability.PMF.coin_apply, add_comm]
+  have hδ : CloseTo ν (PMF.uniformOfFintype (Fin 64)) δ := by
+    rw [← ENNReal.ofReal_coe_nnreal, hδ_real]
+    exact CloseTo.of_le_apply (by norm_num) fun y => by rw [hν_apply y]; exact le_add_self
+  have hne_unif : ν ≠ PMF.uniformOfFintype (Fin 64) := fun heq => by
+    have h0 := congrArg (fun p : PMF (Fin 64) => (p 0).toReal) heq
+    rw [hν_apply 0] at h0
+    simp only [PMF.pure_apply, show (0 : Fin 64) ≠ 1 by decide, ↓reduceIte, mul_zero, zero_add,
+      PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, ENNReal.toReal_mul,
+      ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 1 - 1 / 1024), ENNReal.toReal_inv,
+      ENNReal.toReal_ofNat] at h0
+    norm_num at h0
+  have hlhs :
+      (Game.succProbability (mrRealGame addStep A hinit Prod.fst (fun p => p.2.1) pred) : ℝ) =
+        1 / 64 := by
+    have hpt (H : Fin 2 → Fin 64) :
+        measureProb (A.run addStep H)
+            (univ.filter fun p => pred p.1 (H p.1) p.2.1 = true) =
+          if H 0 = 0 then (1 : ℝ) else 0 := by
+      have hrun : A.run addStep H = ket ((0 : Fin 2), H 0, ()) := by
+        change A.runAt addStep H 1 = _
+        simp only [QuantumOracleAlg.runAt, runValue, A, LinearIsometry.id_apply,
+          valueOracle_addStep_ket, zero_add]
+      rw [hrun, measureProb_ket]
+      simp only [pred, mem_filter, mem_univ, true_and, decide_eq_true_eq, and_self]
+    simp only [mrRealGame, uniformROGame, succProbability_uniformROGameAt]
+    rw [Real.coe_toNNReal _ (Finset.expect_nonneg fun _ _ => measureProb_nonneg _ _)]
+    change (𝔼 H : Fin 2 → Fin 64,
+      measureProb (A.run addStep H) (univ.filter fun p => pred p.1 (H p.1) p.2.1 = true)) = 1 / 64
+    simp_rw [hpt, Fin.expect_univ_cons, Fin.cons_zero, Fintype.expect_const,
+      Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+    simp only [sum_ite_eq', mem_univ, ↓reduceIte, Nat.cast_ofNat]
+  have hsim_le :
+      (Game.succProbability
+        (trapdoorMRSimGame addStep A hinit Prod.fst (fun p => p.2.1) pred ν) : ℝ) ≤ 1 / 64 := by
+    simp only [trapdoorMRSimGame, succProbability_weightedMRSimGame]
+    rw [Real.coe_toNNReal _ (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
+      (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
+        (sum_nonneg fun _ _ => mrSimProb_nonneg ..)))]
+    refine Cslib.Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi fun _ : Fin 2 => ν)
+      fun H _ => ?_
+    have hzero (Θ : Fin 64) (hΘ : Θ ≠ 0) :
+        ∑ x₀ : Fin 2, mrSimProb addStep A Prod.fst (fun p => p.2.1) pred H Θ x₀ = 0 :=
+      sum_eq_zero fun x₀ _ => by
+        have hemp : mrAcc Prod.fst (fun p : Fin 2 × Fin 64 × Unit => p.2.1) pred x₀ Θ = ∅ := by
+          ext p
+          simp only [mrAcc, pred, mem_filter, mem_univ, true_and, decide_eq_true_eq, notMem_empty,
+            iff_false]
+          rintro ⟨_, _, rfl⟩
+          exact hΘ rfl
+        simp only [mrSimProb, hemp, measureProb, sum_empty, sum_const_zero, add_zero, mul_zero]
+    rw [Finset.sum_eq_single (0 : Fin 64) (fun Θ _ hΘ => by rw [hzero Θ hΘ, mul_zero])
+        (fun h => absurd (mem_univ (0 : Fin 64)) h),
+      PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, ENNReal.toReal_inv,
+      ENNReal.toReal_ofNat]
+    have hle1 := (sum_mrSimProb_le_norm_sq addStep A Prod.fst (fun p => p.2.1) pred H 0).trans
+      (pow_le_one₀ (norm_nonneg A.init) hinit)
+    linarith
+  refine ⟨A, hinit, Prod.fst, fun p => p.2.1, pred, ν, δ, rfl, ?_, hne_unif, hδ, ?_,
+    mrRealGame_le_trapdoorMRSimGame A hinit le_rfl Prod.fst (fun p => p.2.1) pred ν hδ, ?_⟩
+  · rw [hδ_real]
+    norm_num
+  · rw [hlhs]
+    norm_num
+  · simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast,
+      NNReal.coe_ofNat, Real.coe_sqrt, hδ_real]
+    have hsqrt : Real.sqrt (1 / 1024 : ℝ) = 1 / 32 := by
+      rw [show (1 / 1024 : ℝ) = (1 / 32) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+    have h9 : (((2 * A.queries + 1 : ℕ) : ℝ) ^ 2) = 9 := by
+      change (((2 * 1 + 1 : ℕ) : ℝ) ^ 2) = 9
+      norm_num
+    have h8 : (4 : ℝ) * ((A.queries + 1 : ℕ) : ℝ) * Real.sqrt (1 / 1024) = 1 / 4 := by
+      rw [hsqrt]
+      change (4 : ℝ) * ((1 + 1 : ℕ) : ℝ) * (1 / 32) = 1 / 4
+      norm_num
+    rw [h9, h8]
+    linarith
 
 end Witness
 
-end Cslib.Crypto.Falcon.QROM
+end Cslib.Crypto.QROM

@@ -8,49 +8,42 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor
-public import CslibFrontier.Crypto.Computational.Falcon.QROM.RenyiTrapdoorLoss
-public import CslibFrontier.Crypto.Computational.Falcon.QROM.HashAndSignQROM
 public import CslibFrontier.Crypto.Computational.Falcon.QROM.FalconEUFCMA
 
 /-!
 # FALCON Hash-and-Sign Security in the Quantum Random Oracle Model
 
-Umbrella module re-exporting the two-layer QROM security formalization of FALCON following
-[JacksonMiller2026] (*Bounding the Security of the FALCON Signature Scheme in the Quantum Random
-Oracle Model*, IACR ePrint 2026/3034 / `arXiv:2611.33666v2`):
+Umbrella module re-exporting the FALCON QROM formalization following [JacksonMiller2026]
+(*Bounding the Security of the FALCON Signature Scheme in the Quantum Random Oracle Model*,
+IACR ePrint 2026/3034 / `arXiv:2611.33666v2`, revised 2026-12-14):
 
-## Layer A: Generic GPV Hash-and-Sign QROM Reduction and Rényi Loss
+* `CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor`: infinite-domain
+  `PreimageTrapdoor` abstraction, salted `Sign` vs `Sign⁺` rejection-sampling analysis
+  (`tsum_tsub_saltReuse_saltResample`, `closeTo_saltReuse_saltResample_of_closeTo_tail`,
+  `closeTo_iid_saltReuse_saltResample`), and key-conditioned expectation
+  (`keyConditioned_expect_le`).
+* `CslibFrontier.Crypto.Computational.Falcon.QROM.FalconEUFCMA`: negacyclic `rotMatrix`
+  invertibility and NTRU unimodular kernel equivalence (`NTRUTrapdoor`,
+  `signingRelation_zero_iff_exists_coords`,
+  `falconVerificationMatrix_mulVec_eq_zero_iff_exists_coords`, `coords_unique`,
+  `exists_nonzero_coords_of_verify_collision`), single-target Hermite-form R-ISIS and NTRU learning
+  (`FalconRISISRelation`, `verify_eq_true_iff_exists_risis`, `falconRISISGame`,
+  `falconNTRUAdvantage`), axiom-free QROM reductions and Rényi sampler loss on canonical
+  `Cslib.Crypto.Falcon.verify` (`falcon_qrom_unconditional_le`,
+  `falcon_qrom_keyConditioned_unconditional_le`, `falcon_qrom_unconditional_keyAvg_le`,
+  `falcon_qrom_renyi_sampler_loss`), and certified concrete parameters
+  (`FalconQROMParams.{falcon512, falcon1024, jm26SL1, jm26SL45}`,
+  `falcon_qrom_concrete_bound_of_params`, `jm26_computational_threshold`).
 
-* `CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor`: abstract salted hash-and-sign
-  relation (`GPVSignatureSpec`), ideal and trapdoor-free `Sign` / `Sign^+` signing oracles
-  (Figure 2), and the exact acceptance-rate variation bound (Lemmas 5–6).
-* `CslibFrontier.Crypto.Computational.Falcon.QROM.RenyiTrapdoorLoss`: finite-support Rényi
-  divergence lift (`renyiOrderTwo_prob_le`, `renyi_prob_le_of_div_le`), adaptive multi-query
-  product-distribution divergence chain (`renyiDiv_pi_le_pow`, `renyi_multiQuery_loss_le`),
-  and Klein / FALCON discrete Gaussian sampler Rényi-to-SD bounds (Lemma 4; [Prest2017]).
-* `CslibFrontier.Crypto.Computational.Falcon.QROM.HashAndSignQROM`: QROM subset-search
-  reprogramming barrier (Definitions 19–20, Lemma 3), Measure-and-Reprogram and salted
-  hash-and-sign trapdoor-free simulation (Lemmas 7, 11–13), and the generic QROM EUF-CMA bound
-  (Theorem 1, Eq. (27)).
-
-## Layer B: FALCON Instantiation, NTRU/RISIS Reductions, and Concrete Parameters
-
-* `CslibFrontier.Crypto.Computational.Falcon.QROM.FalconEUFCMA`: NTRU trapdoor unimodular
-  kernel equivalence (Lemmas 8–9) bridged to `Cslib.Crypto.Falcon.SigningRelation` and
-  `Cslib.Crypto.Falcon.falconVerificationMatrix`, FALCON RISIS / NTRU games and exact `PMF`-level
-  ISIS ↔ SIS reductions (Lemma 14), FALCON QROM EUF-CMA, key-recovery, and sEUF-CMA theorems
-  (Theorem 1, Sections 4.2.1–4.2.2), NIST/JM26 concrete parameter witnesses (`falcon512`,
-  `falcon1024`, `jm26SL1`, `jm26SL45`), and Section 4.3.3 threshold inequalities
-  (Eqs. (79)–(85), Tables 1–2).
+General scheme-independent foundations used by this directory live in their canonical homes:
+`CslibFrontier.Probability.Renyi.TrapdoorLoss`, `CslibFrontier.Crypto.Game.Renyi`,
+`CslibFrontier.Algorithms.LatticeReduction.SampleD.Renyi`,
+`CslibFrontier.Crypto.Quantum.QROM.ProductMeasureReprogram`, and
+`CslibFrontier.Crypto.Computational.SIS.ISIS`.
 
 ## References
 
-* [JacksonMiller2026] Kelsey A. Jackson and Carl A. Miller, *Bounding the Security of the FALCON
-  Signature Scheme in the Quantum Random Oracle Model*, IACR ePrint 2026/3034 /
-  `arXiv:2611.33666v2` (revised 2026-12-14).
-* [Prest2017] Thomas Prest, *Sharpening the Security Proof of NTRU-based Signature Schemes*,
-  ASIACRYPT 2017 (bibliographic metadata only; locator not verified).
-* [BhaumikHuang2026] Ritam Bhaumik and Yu-Hsuan Huang, *Indistinguishability Lifting for Keyed
-  Oracles, Compressed Ideal Cipher, and More Applications*, IACR ePrint 2026/2324 (bibliographic
-  metadata only; locator not verified).
+* [K. A. Jackson and C. A. Miller, *Bounding the security of the FALCON signature scheme in the
+  quantum random oracle model*][JacksonMiller2026], IACR ePrint 2026/3034 (`arXiv:2611.33666v2`,
+  revised 2026-12-14).
 -/
