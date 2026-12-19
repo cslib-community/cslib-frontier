@@ -1043,5 +1043,304 @@ class RoundTwoRegressionTests(TempRepoTestCase):
         self.assertNotIn("git config", id_res.summary)
 
 
+class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
+    def test_proof_lengths_highlights_over_100_and_untracked_advisory(self) -> None:
+        sample_stdout = (
+            "### Long-proof notice (advisory)\n\n"
+            "2 added or lengthened proofs over 60 lines.\n\n"
+            "- 145 lines: `Cslib.Demo.hugeThm` (CslibFrontier/Demo.lean:42)\n"
+            "- 78 lines: `Cslib.Demo.midThm` (CslibFrontier/Demo.lean:210)\n\n"
+            "### Single-use private proof-split notice (advisory)\n\n"
+            "- 55 lines (122 combined with 2 single-use `private` helpers: "
+            "`p1` 34L, `p2` 33L; crosses >60, >100): "
+            "`Cslib.Demo.splitHeavy` (CslibFrontier/Demo.lean:310)\n"
+        )
+        hl = pf.parse_proof_lengths_highlights(sample_stdout)
+        self.assertEqual(len(hl["standalone_over_100"]), 1)
+        self.assertEqual(hl["standalone_over_100"][0]["lines"], 145)
+        self.assertEqual(len(hl["private_splits_over_100"]), 1)
+        self.assertEqual(hl["private_splits_over_100"][0]["combined_lines"], 122)
+
+        spec = pf.RepoCheckSpec(
+            name="proof-lengths",
+            cmd=(sys.executable, "-c", f"print({sample_stdout!r})"),
+            advisory=True,
+            extra_advisories=("Untracked Lean file(s) ignored; run `git add -N`.",),
+        )
+        res = pf._run_repo_check(ROOT, spec)
+        self.assertEqual(res.status, "WARN")
+        self.assertIn("1 standalone >100L", res.summary)
+        self.assertIn("1 private-split >100L", res.summary)
+        self.assertTrue(res.details[0].startswith("[>100L standalone] "))
+        self.assertTrue(res.details[1].startswith("[>100L private-split] "))
+        self.assertTrue(any("git add -N" in d for d in res.details))
+
+        snap = pf.DiffSnapshot(
+            "main", "0" * 40, None, "feat/demo", False, (), (), (), (), (), ""
+        )
+        payload = pf.render_json_payload(snap, [res], 0.1, strict=True)
+        self.assertFalse(payload["passed"])
+        self.assertTrue(payload["strict"])
+        self.assertEqual(len(payload["highlights"]["standalone_proofs_over_100"]), 1)
+        self.assertEqual(len(payload["highlights"]["private_split_chains_over_100"]), 1)
+
+    def test_entries_split_advisory_and_strict_mode(self) -> None:
+        self._git("checkout", "-b", "feat/mixed-entries")
+        self._write(
+            "CslibFrontier/Demo.lean",
+            "module\npublic section\ntheorem demo_ok : True := trivial\nend\n",
+        )
+        self._write("CslibFrontierResults/Entries/Demo.lean", "-- entry\n")
+        self._commit("feat: mix library and entries")
+        body = self._write(
+            "../body_entries.md",
+            "Adds `demo_ok` in `CslibFrontier/Demo.lean` and "
+            "`CslibFrontierResults/Entries/Demo.lean`.\n\n" + VALID_QPASS,
+        )
+
+        rc_norm, data_norm = self._run_cli("--body-file", str(body))
+        self.assertEqual(rc_norm, 0, json.dumps(data_norm, indent=2))
+        scope = self._check_map(data_norm)["scope-coherence"]
+        self.assertEqual(scope["status"], "WARN")
+        self.assertTrue(any("CslibFrontierResults/Entries/" in d for d in scope["details"]))
+        self.assertTrue(data_norm["highlights"]["mixed_entries_advisory"])
+
+        rc_strict, data_strict = self._run_cli("--body-file", str(body), "--strict")
+        self.assertEqual(rc_strict, 1)
+        self.assertFalse(data_strict["passed"])
+
+    def test_uncommitted_library_file_cannot_bypass_quality_pass(self) -> None:
+        self._git("checkout", "-b", "feat/uncommitted-lib")
+        self._write(
+            "CslibFrontier/Uncommitted.lean",
+            "module\npublic section\ntheorem wip : True := trivial\nend\n",
+        )
+        body = self._write("../no_qpass.md", "Adds `wip` in `CslibFrontier/Uncommitted.lean`.\n")
+        rc, payload = self._run_cli("--body-file", str(body))
+        self.assertEqual(rc, 1)
+        self.assertEqual(self._check_map(payload)["quality-pass"]["status"], "FAIL")
+
+    def test_pr_names_planned_with_body_file_and_stdin(self) -> None:
+        self._git("checkout", "-b", "feat/pr-names")
+        self._write(
+            "scripts/check_pr_names.py",
+            "#!/usr/bin/env python3\nimport sys\n"
+            "assert '--strict' in sys.argv and '--file' in sys.argv\n"
+            "print('All 1 backticked names are declared.')\n",
+        )
+        self._write("notes.md", "Mentions `demo`.\n")
+        self._commit("chore: stub check_pr_names")
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(SCRIPT),
+                "--root",
+                str(self.repo),
+                "--base",
+                "main",
+                "--body-file",
+                "-",
+                "--json",
+            ],
+            input="Updates `notes.md`.\n",
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        checks = self._check_map(json.loads(proc.stdout))
+        self.assertEqual(checks["pr-names"]["status"], "PASS")
+
+    def test_with_lean_freshness_gating_and_skip_classification(self) -> None:
+        self._git("checkout", "-b", "feat/with-lean")
+        lean_file = self._write(
+            "CslibFrontier/Demo.lean",
+            "module\npublic section\ntheorem ok : True := trivial\nend\n",
+        )
+        for name in (
+            "proof_lengths.py",
+            "proof_copies.py",
+            "parallel_defs.py",
+            "frontier_lint.py",
+            "FrontierLint.lean",
+        ):
+            self._write(f"scripts/{name}", "# stub\n")
+        self._commit("feat: add demo")
+
+        # Mutually exclusive with --skip-repo-checks.
+        bad = self._run_raw_cli("--with-lean")
+        self.assertEqual(bad.returncode, 2)
+
+        snap = pf.collect_diff_snapshot(self.repo, "main")
+        # 1. Missing .lake/build => compiled checks skip cleanly; proof-copies stays runnable.
+        specs_missing = {
+            s.name: s for s in pf.plan_repo_checks(self.repo, snap, with_lean=True)
+        }
+        self.assertIsNone(specs_missing["proof-copies"].skip_reason)
+        for name in (
+            "parallel-defs",
+            "parallel-theorems",
+            "frontier-lint-tactics",
+            "frontier-lint-dead-code",
+            "frontier-lint-pure-imports",
+            "frontier-lint-projections",
+        ):
+            self.assertIsNotNone(specs_missing[name].skip_reason, name)
+
+        # 2. Stale .olean older than edited .lean => still skipped (never audits stale outputs).
+        (self.repo / ".lake/packages").mkdir(parents=True)
+        olean = self.repo / ".lake/build/lib/lean/CslibFrontier/Demo.olean"
+        ilean = self.repo / ".lake/build/lib/lean/CslibFrontier/Demo.ilean"
+        fl_bin = self.repo / ".lake/build/bin/frontier_lint"
+        olean.parent.mkdir(parents=True)
+        fl_bin.parent.mkdir(parents=True)
+        olean.write_bytes(b"old")
+        ilean.write_bytes(b"old")
+        fl_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        os.chmod(fl_bin, 0o755)
+        old_ts = lean_file.stat().st_mtime - 60
+        os.utime(olean, (old_ts, old_ts))
+        os.utime(ilean, (old_ts, old_ts))
+
+        specs_stale = {s.name: s for s in pf.plan_repo_checks(self.repo, snap, with_lean=True)}
+        self.assertIn("stale", specs_stale["parallel-defs"].skip_reason or "")
+        self.assertIn("stale", specs_stale["frontier-lint-dead-code"].skip_reason or "")
+
+        # 3. Fresh outputs + fresh executable frontier_lint => all 7 checks runnable.
+        fresh_ts = max(
+            lean_file.stat().st_mtime,
+            (self.repo / "scripts/FrontierLint.lean").stat().st_mtime,
+        ) + 10
+        os.utime(olean, (fresh_ts, fresh_ts))
+        os.utime(ilean, (fresh_ts, fresh_ts))
+        os.utime(fl_bin, (fresh_ts, fresh_ts))
+
+        specs_fresh = {s.name: s for s in pf.plan_repo_checks(self.repo, snap, with_lean=True)}
+        self.assertIsNone(specs_fresh["parallel-defs"].skip_reason)
+        self.assertIn("--no-build-check", specs_fresh["parallel-defs"].cmd)
+        self.assertIn("--theorems", specs_fresh["parallel-theorems"].cmd)
+        self.assertIn("--no-build-check", specs_fresh["parallel-theorems"].cmd)
+        for fl_name in (
+            "frontier-lint-tactics",
+            "frontier-lint-dead-code",
+            "frontier-lint-pure-imports",
+            "frontier-lint-projections",
+        ):
+            self.assertIsNone(specs_fresh[fl_name].skip_reason, fl_name)
+
+        # 4. Untracked Lean file without fresh .olean triggers freshness skip.
+        self._write("CslibFrontier/Untracked.lean", "module\n")
+        snap_untracked = pf.collect_diff_snapshot(self.repo, "main")
+        specs_untracked = {
+            s.name: s for s in pf.plan_repo_checks(self.repo, snap_untracked, with_lean=True)
+        }
+        self.assertIn("untracked", specs_untracked["parallel-defs"].skip_reason or "")
+        self.assertTrue(specs_untracked["proof-lengths"].extra_advisories)
+
+        # 5. Advisory script reporting `skipped:` is classified as SKIP, not PASS.
+        skip_spec = pf.RepoCheckSpec(
+            name="parallel-theorems",
+            cmd=(sys.executable, "-c", "print('Duplicate-statement notice skipped: stale.')"),
+            advisory=True,
+        )
+        self.assertEqual(pf._run_repo_check(ROOT, skip_spec).status, "SKIP")
+
+    def test_module_opacity_policy_faithful_and_diff_scoped(self) -> None:
+        # Base file already has a pre-existing opaque def.
+        base_src = (
+            "module\n"
+            "public section\n"
+            "namespace Cslib.Demo\n"
+            "def preexistingOpaque (n : Nat) : Nat := n\n"
+            "end Cslib.Demo\n"
+            "end\n"
+        )
+        self._write("CslibFrontier/Existing.lean", base_src)
+        self._commit("base existing module")
+        self._git("checkout", "-b", "feat/opacity")
+
+        # Editing an unrelated line must NOT flag preexistingOpaque (diff-hunk scoped).
+        self._write(
+            "CslibFrontier/Existing.lean",
+            base_src + "-- harmless comment\n",
+        )
+        # New module exercising all 4 policy interfaces and all parser edge cases.
+        self._write(
+            "CslibFrontier/Policy.lean",
+            "module\n"
+            "@[expose] section\n"
+            "public def exposedViaSection (n : Nat) : Nat := n + 1\n"
+            "end\n"
+            "public meta section\n"
+            "def metaHelper (n : Nat) : Nat := n\n"
+            "end\n"
+            "public section\n"
+            "namespace Cslib.Demo\n"
+            "def validPred (x : Nat) : Prop := x > 0\n"
+            "theorem valid_char (x : Nat) : validPred x ↔ ∀ y, y < x → y + 1 ≤ x := by trivial\n"
+            "def decideOk (x : Nat) : Bool := true\n"
+            "theorem mem_iff (x : Nat) : x = x ↔ decideOk x = true := by trivial\n"
+            "def boundVal (x : Nat) : Nat := x + 1\n"
+            "theorem boundVal_le (x : Nat) : 0 < boundVal x := by omega\n"
+            "def predElim (x : Nat) : Prop := x > 0\n"
+            "theorem predElim_out (x : Nat) (h : predElim x) : 0 < x := h\n"
+            "def Handle : Type := Nat\n"
+            "def Handle.step (h : Handle) : Handle := h\n"
+            "theorem Handle.step_eq (h : Handle) : h.step = h := rfl\n"
+            "@[local expose] def localExposeIsNotExported (n : Nat) : Nat := n\n"
+            "def binderCollision (n : Nat) : Nat := n\n"
+            "theorem unrelated (binderCollision : Nat → Nat) : "
+            "binderCollision 0 = binderCollision 0 := rfl\n"
+            "def privateSpecOnly (n : Nat) : Nat := n\n"
+            "private theorem privateSpecOnly_spec (n : Nat) : privateSpecOnly n = n := rfl\n"
+            "def MyName (n : Nat) : Nat := n\n"
+            "theorem MyName.unrelated : True := trivial\n"
+            "def unannotDef (n : Nat) : Nat := n\n"
+            "theorem unannot {unannotDef} : unannotDef = unannotDef := rfl\n"
+            "theorem indentedPrev : True := trivial\n"
+            "  def indentedOpaque (n : Nat) : Nat := n\n"
+            "def val (n : Nat) : Nat := n\n"
+            "end Cslib.Demo\n"
+            "namespace Cslib.Demo.Other\n"
+            "theorem val_eq : (1 : Nat) = 1 := rfl\n"
+            "end Cslib.Demo.Other\n"
+            "end\n",
+        )
+        self._commit("feat: test module opacity")
+
+        rc, payload = self._run_cli("--check-module-opacity")
+        self.assertEqual(rc, 0, json.dumps(payload, indent=2))
+        op = self._check_map(payload)["module-opacity"]
+        self.assertEqual(op["status"], "WARN")
+        joined = "\n".join(op["details"])
+        # Pre-existing def in Existing.lean must NOT appear.
+        self.assertNotIn("preexistingOpaque", joined)
+        # Policy-compliant defs and @[expose] section / meta defs must NOT appear.
+        for ok_name in (
+            "exposedViaSection",
+            "metaHelper",
+            "validPred",
+            "decideOk",
+            "boundVal",
+            "predElim",
+            "Handle",
+        ):
+            self.assertNotIn(ok_name, joined, f"unexpected false positive for {ok_name}")
+        # Genuine un-specced defs MUST be caught (no false negatives).
+        for bad_name in (
+            "localExposeIsNotExported",
+            "binderCollision",
+            "privateSpecOnly",
+            "`Cslib.Demo.MyName`",
+            "unannotDef",
+            "indentedOpaque",
+            "`Cslib.Demo.val`",
+        ):
+            self.assertIn(bad_name, joined, f"missed expected finding {bad_name}")
+        # Neutral policy wording (no blanket @[expose] nudge).
+        self.assertIn("policy/build-and-files.md", joined)
+
+
 if __name__ == "__main__":
     unittest.main()
