@@ -69,12 +69,12 @@ small-depth circuits*, 2014) and its consequences for `AC⁰` parity correlation
 
 ## Implementation notes
 
-The proof internals are split into three privately imported submodules under
+The proof internals are split into three internal submodules under
 `MultiSwitchingHastadTal/Internal/`: `WholeTermCode` (whole-term `8k`-alphabet encoding and
-`multiTree`), `LeafPartition` (leaf-binding evaluation and leaf union bounds built on
+`multiTree`) and `AC0Collapse` (multi-stage induction and top-gate leaf stitching) are privately
+imported here, while `LeafPartition` (leaf-binding evaluation and leaf union bounds built on
 `PartialAssignment.Compatible` and `PartialAssignment.comp` from
-`CslibFrontier.Computability.Circuit.Boolean.Restriction`), and `AC0Collapse` (multi-stage
-induction and top-gate leaf stitching).
+`CslibFrontier.Computability.Circuit.Boolean.Restriction`) is privately imported by `AC0Collapse`.
 
 ## References
 

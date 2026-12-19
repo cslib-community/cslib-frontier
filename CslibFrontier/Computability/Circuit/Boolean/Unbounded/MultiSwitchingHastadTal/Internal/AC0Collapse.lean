@@ -40,7 +40,6 @@ private structure GoodDepthTreeWitness {n g : ℕ} (D m : ℕ) (p : Program sign
     (ρ : PartialAssignment (Fin n)) where
   tree : DecisionTree (Fin n) (PartialAssignment (Fin n))
   depth_le : tree.depth ≤ D
-  extends_rho : ∀ x, (tree.eval (ρ.fill x)).Extends ρ
   fill_eq : ∀ x, (tree.eval (ρ.fill x)).fill x = ρ.fill x
   shallow_gate : ∀ x (i : Fin g), (p.lines i).op ≠ .not → p.depthsWith andOrCost i ≤ j →
     Shallow m (tree.eval (ρ.fill x)) (fun z => p.eval interpretation z i)
@@ -160,7 +159,6 @@ private theorem multiSwitch_leaf_step {n g m a ℓ' j : ℕ} {p : Program signat
     obtain ⟨hτext, hnotG⟩ := mem_filter.1 hτ
     refine mem_filter.2 ⟨hτext, not_forall.1 fun hgood => hnotG ⟨⟨multiTree Fs m a τ,
       depth_multiTree_le Fs hlen a τ,
-      fun x => (eval_multiTree_extends_and_fill Fs m a τ x).1,
       fun x => (eval_multiTree_extends_and_fill Fs m a τ x).2, fun x i hop hdi => ?_⟩⟩⟩
     have hextσ : ((multiTree Fs m a τ).eval (τ.fill x)).Extends σ :=
       (eval_multiTree_extends_and_fill Fs m a τ x).1.trans
@@ -196,7 +194,7 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
   set m := 2 * b
   set acur := (Dprev + r + b) / b
   set Δ := acur * (m + (m - 1) - 1)
-  obtain ⟨⟨T, hTd, -, hTfill, hTsh⟩⟩ := hGρ
+  obtain ⟨⟨T, hTd, hTfill, hTsh⟩⟩ := hGρ
   have htree := card_filter_bad_of_tree_leaves hTd hTfill
     (ℓ := ℓcur) (C_den := (2 ^ m) ^ acur) (C_num := 2 * M ^ acur)
     (BadGlobal := fun ρ' => ¬ GoodDepthTree (Dprev + Δ) m p (j + 2) ρ')
@@ -223,10 +221,6 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
           split_ifs with h
           · exact (W σ h).depth_le
           · exact Nat.zero_le Δ).trans (Nat.add_le_add_right hTd Δ),
-        fun x => by
-          obtain ⟨h, -, hev⟩ := hstep x
-          rw [hev]
-          exact ((W _ h).extends_rho x).trans h.2.extends_comp_right,
         fun x => by
           obtain ⟨h, hjoinfill, hev⟩ := hstep x
           rw [hev, (W _ h).fill_eq x, hjoinfill],
@@ -379,7 +373,7 @@ private theorem topGate_leaf_stitch_step {m ℓprev ℓ Dprev e : ℕ}
       #(ρ.extensions ℓ) := by
   set s := 2 * Dprev + r + m
   set stop := Dprev + r + m
-  obtain ⟨⟨T, hTd, -, hTfill, hTsh⟩⟩ := hGρ
+  obtain ⟨⟨T, hTd, hTfill, hTsh⟩⟩ := hGρ
   have htree := card_filter_bad_of_tree_leaves hTd hTfill
     (ℓ := ℓ) (C_den := 2 ^ stop) (C_num := 1)
     (BadGlobal := fun ρ' => ¬ Shallow s ρ' fun x => C.eval interpretation x 0)

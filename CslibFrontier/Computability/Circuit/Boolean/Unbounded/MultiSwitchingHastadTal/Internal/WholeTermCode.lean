@@ -382,12 +382,10 @@ private theorem roundDecodeAux_stageCode8 {F : DNF (Fin n)} {m : ℕ} {t : Term 
           omega]
 
 private theorem roundDecodeAux_none {F : DNF (Fin n)} {m cnt : ℕ}
-    {θy θx : PartialAssignment (Fin n)} {Q : Finset (Fin n)} {code : List MultiSymbol}
-    (hc : code ≠ []) :
+    {θy θx : PartialAssignment (Fin n)} {Q : Finset (Fin n)} {code : List MultiSymbol} :
     roundDecodeAux F m none cnt θy θx Q code =
       roundDecodeAux F m (some ((F.firstTerm θy).getD [])) cnt θy θx Q code := by
-  obtain ⟨sym, rest, rfl⟩ := List.exists_cons_of_ne_nil hc
-  simp [roundDecodeAux]
+  cases code <;> simp [roundDecodeAux]
 
 private theorem roundDecodeAux_roundCode {F : DNF (Fin n)}
     (hnd : ∀ c ∈ F, (c.map Prod.fst).Nodup)
@@ -408,12 +406,9 @@ private theorem roundDecodeAux_roundCode {F : DNF (Fin n)}
     set tr' := roundTrace F (q - V.length) σ' y
     have hsub' : (tr'.flatMap TraceStep.vars).toFinset ⊆ σ'.free :=
       toFinset_termList_subset_free F (q - V.length) σ' y
-    have hcode_ne : stageCode8 t y x V ++ (traceCode y x tr' ++ rest) ≠ [] := by
-      obtain ⟨v, W, hV⟩ := List.exists_cons_of_ne_nil hne
-      simp [hV, stageCode8]
     rw [termList, roundTrace_step (by omega) hne, ht, Option.getD_some]
     simp only [traceCode, traceAssign, List.flatMap_cons, List.append_assoc]
-    rw [roundDecodeAux_none hcode_ne,
+    rw [roundDecodeAux_none,
       firstTerm_assign_satisfying_whole hnd ht
         (traceAssign_extends tr' hext
           (hsub'.trans (PartialAssignment.free_assign σ V.toFinset y ▸ sdiff_subset))),
