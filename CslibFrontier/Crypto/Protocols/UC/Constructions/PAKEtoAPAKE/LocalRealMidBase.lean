@@ -694,6 +694,125 @@ private theorem midToRealFn_roLookup_addHonestRO (s : MidState)
     cases ha : s.advRO.lookup q' <;> simp [ha] at hlk ⊢
   · simp [Function.update_of_ne hqk, MidState.roLookup]
 
+private theorem midStructInv_update_servers {C : Finset (Fin 2)} {s : MidState}
+    (hinv : MidStructInv C s) (h0 : (0 : Fin 2) ∉ C) (sid : PAKESessionId) (sv : MidServerRec)
+    (ord : List PAKESessionKey) (b : Bool) :
+    MidStructInv C { s with
+      servers := Function.update s.servers sid (some sv), pakeOrder := ord, bad := b } := by
+  obtain ⟨hS, hC, hDisj⟩ := hinv
+  refine ⟨fun sid' sv' hsv' => ?_, hC, hDisj⟩
+  by_cases hsid : sid' = sid
+  · exact h0
+  · simp only [Function.update_of_ne hsid] at hsv'
+    exact hS sid' sv' hsv'
+
+private theorem midStructInv_update_clients {C : Finset (Fin 2)} {s : MidState}
+    (hinv : MidStructInv C s) (h1 : (1 : Fin 2) ∉ C) (sid : PAKESessionId) (cl : MidClientRec)
+    (hiff : cl.salt.isSome ↔ cl.rw.isSome)
+    (hnone : cl.salt = none → cl.pakeStatus = .fresh ∧ cl.pakeBundle = none)
+    (ho : PAKEtoAPAKEHashQuery → Option (List Bool)) (keys : List PAKEtoAPAKEHashQuery)
+    (hD : ∀ q', (s.advRO.lookup q').isSome → ho q' = none)
+    (ord : List PAKESessionKey) (b : Bool) :
+    MidStructInv C { s with
+      honestRO := ho, honestROKeys := keys, clients := Function.update s.clients sid (some cl),
+      pakeOrder := ord, bad := b } := by
+  obtain ⟨hS, hC, _⟩ := hinv
+  refine ⟨hS, fun sid' cl' hcl' => ?_, hD⟩
+  by_cases hsid : sid' = sid
+  · subst hsid
+    simp only [Function.update_self, Option.some.injEq] at hcl'
+    subst hcl'
+    exact ⟨h1, hiff, hnone⟩
+  · simp only [Function.update_of_ne hsid] at hcl'
+    exact hC sid' cl' hcl'
+
+private theorem midToRealFn_update_servers (C : Finset (Fin 2)) (s : MidState)
+    (sid : PAKESessionId) (sv : MidServerRec) (ord : List PAKESessionKey) (b : Bool) :
+    midToRealFn C { s with
+        servers := Function.update s.servers sid (some sv), pakeOrder := ord, bad := b } =
+      { midToRealFn C s with
+        servers := Function.update (midToRealFn C s).servers sid
+          (some { uid := sv.uid, salt := sv.salt, outcome := sv.outcome })
+        pake := Function.update (midToRealFn C s).pake (PAKESessionKey.mk 0 sid)
+          (some { password := sv.rw, status := sv.pakeStatus, key := sv.pakeBundle })
+        pakeOrder := ord } := by
+  dsimp only [midToRealFn]
+  congr 1
+  · funext sid'
+    by_cases hsid : sid' = sid <;> simp [hsid]
+  · funext ⟨p', sid'⟩
+    by_cases hp' : p' = 0
+    · subst hp'
+      by_cases hsid : sid' = sid <;> simp [hsid]
+    · have hne : PAKESessionKey.mk p' sid' ≠ PAKESessionKey.mk 0 sid := fun h =>
+        hp' (congrArg PAKESessionKey.party h)
+      simp [hp', hne]
+
+private theorem midToRealFn_update_clients (C : Finset (Fin 2)) (s : MidState)
+    (sid : PAKESessionId) (cl : MidClientRec)
+    (ho : PAKEtoAPAKEHashQuery → Option (List Bool)) (keys : List PAKEtoAPAKEHashQuery)
+    (ord : List PAKESessionKey) (b : Bool) :
+    midToRealFn C { s with
+        honestRO := ho, honestROKeys := keys, clients := Function.update s.clients sid (some cl),
+        pakeOrder := ord, bad := b } =
+      { midToRealFn C s with
+        clients := Function.update (midToRealFn C s).clients sid
+          (some { uid := cl.uid, pw := cl.pw, salt := cl.salt, outcome := cl.outcome })
+        pake := Function.update (midToRealFn C s).pake (PAKESessionKey.mk 1 sid)
+          (cl.rw.map fun rw => { password := rw, status := cl.pakeStatus, key := cl.pakeBundle })
+        pakeOrder := ord
+        ro := fun q => (s.advRO.lookup q).or (ho q) } := by
+  dsimp only [midToRealFn, MidState.roLookup]
+  congr 1
+  · funext sid'
+    by_cases hsid : sid' = sid <;> simp [hsid]
+  · funext ⟨p', sid'⟩
+    by_cases hp' : p' = 0
+    · simp [hp']
+    · have hp1 : p' = 1 := by omega
+      subst hp1
+      by_cases hsid : sid' = sid <;> simp [hp', hsid]
+
+private theorem midToRealFn_update_servers_pake {C : Finset (Fin 2)} {s : MidState}
+    {sid : PAKESessionId} {sv : MidServerRec} (hgs : s.servers sid = some sv)
+    (st : PAKEStatus) (bn : Option PAKEKeyBundle) (b : Bool) :
+    midToRealFn C { s with
+        servers := Function.update s.servers sid
+          (some { sv with pakeStatus := st, pakeBundle := bn })
+        bad := b } =
+      { midToRealFn C s with
+        pake := Function.update (midToRealFn C s).pake (PAKESessionKey.mk 0 sid)
+          (some { password := sv.rw, status := st, key := bn }) } := by
+  have h := midToRealFn_update_servers C s sid { sv with pakeStatus := st, pakeBundle := bn }
+    s.pakeOrder b
+  have hself : Function.update (midToRealFn C s).servers sid
+      (some { uid := sv.uid, salt := sv.salt, outcome := sv.outcome }) =
+      (midToRealFn C s).servers :=
+    Function.update_eq_self_iff.mpr (by simp [midToRealFn, hgs])
+  rw [h, hself]
+  rfl
+
+private theorem midToRealFn_update_clients_pake {C : Finset (Fin 2)} {s : MidState}
+    {sid : PAKESessionId} {cl : MidClientRec} {salt rw : List Bool}
+    (hgc : s.clients sid = some cl) (hs : cl.salt = some salt)
+    (st : PAKEStatus) (bn : Option PAKEKeyBundle) (b : Bool) :
+    midToRealFn C { s with
+        clients := Function.update s.clients sid
+          (some { cl with salt := some salt, rw := some rw, pakeStatus := st, pakeBundle := bn })
+        bad := b } =
+      { midToRealFn C s with
+        pake := Function.update (midToRealFn C s).pake (PAKESessionKey.mk 1 sid)
+          (some { password := rw, status := st, key := bn }) } := by
+  have h := midToRealFn_update_clients C s sid
+    { cl with salt := some salt, rw := some rw, pakeStatus := st, pakeBundle := bn }
+    s.honestRO s.honestROKeys s.pakeOrder b
+  have hself : Function.update (midToRealFn C s).clients sid
+      (some { uid := cl.uid, pw := cl.pw, salt := some salt, outcome := cl.outcome }) =
+      (midToRealFn C s).clients :=
+    Function.update_eq_self_iff.mpr (by simp [midToRealFn, hgc, hs])
+  rw [h, hself, Option.map_some]
+  rfl
+
 /-- `storePwdFile` party-port projection from `midStepParty true` to `realFnStepParty`. -/
 private theorem midStepParty_storePwdFile_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (i : Fin 2) (uid : APAKEUserId) (pw : List Bool)
@@ -787,26 +906,18 @@ private theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : 
             simp only [PMF.pure_map]
             refine ⟨fun _ _ hm => ?_, ?_⟩
             · supp_cases hm
-              refine ⟨fun sid' sv' hsv' => ?_, hC, hDisj⟩
-              by_cases hsid : sid' = sid
-              · subst hsid
-                exact hi
-              · simp only [Function.update_of_ne hsid] at hsv'
-                exact hS sid' sv' hsv'
-            · dsimp only [midToRealFn, RealFnState.addPake]
-              simp only [hgf, hgs, Option.map_some, Option.map_none, hi, ↓reduceIte]
-              congr 1
-              congr 1
-              congr 1
-              · funext sid'
-                by_cases hsid : sid' = sid <;> simp [hsid]
-              · funext ⟨p', sid'⟩
-                by_cases hp : p' = 0
-                · subst hp
-                  by_cases hsid : sid' = sid <;> simp [hsid]
-                · have hne : PAKESessionKey.mk p' sid' ≠ PAKESessionKey.mk 0 sid := fun h =>
-                    hp (congrArg PAKESessionKey.party h)
-                  simp [hp, hne]
+              exact midStructInv_update_servers hinv hi sid _ _ _
+            · rw [midToRealFn_update_servers]
+              dsimp only [RealFnState.addPake]
+              have hf' : (midToRealFn C s).files uid =
+                  some { salt := sf.salt, rw := sf.rw,
+                         compromised := decide ((0 : Fin 2) ∈ C) } := by
+                simp [midToRealFn, hgf]
+              have hs' : (midToRealFn C s).servers sid = none := by simp [midToRealFn, hgs]
+              have hp' : (midToRealFn C s).pake (PAKESessionKey.mk 0 sid) = none := by
+                simp [midToRealFn, hgs]
+              simp only [hf', hs', hp', hi, ↓reduceIte]
+              rfl
       · simp only [hi0, ↓reduceIte]
         exact midToRealFn_pure_step hinv _
     | clientSession sid uid pw =>
@@ -822,28 +933,15 @@ private theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : 
           simp only [PMF.pure_map]
           refine ⟨fun _ _ hm => ?_, ?_⟩
           · supp_cases hm
-            refine ⟨hS, fun sid' cl' hcl' => ?_, hDisj⟩
-            by_cases hsid : sid' = sid
-            · subst hsid
-              simp only [Function.update_self, Option.some.injEq] at hcl'
-              subst hcl'
-              exact ⟨hi, by simp, fun _ => ⟨rfl, rfl⟩⟩
-            · simp only [Function.update_of_ne hsid] at hcl'
-              exact hC sid' cl' hcl'
-          · dsimp only [midToRealFn]
-            simp only [hgc, Option.map_none]
-            congr 1
-            congr 1
-            congr 1
-            · funext sid'
-              by_cases hsid : sid' = sid <;> simp [hsid]
-            · funext ⟨p', sid'⟩
-              by_cases hp : p' = 0
-              · simp [hp]
-              · by_cases hsid : sid' = sid
-                · subst hsid
-                  simp [hp, hgc]
-                · simp [hp, hsid]
+            exact midStructInv_update_clients hinv hi sid _ (by simp) (fun _ => ⟨rfl, rfl⟩)
+              s.honestRO s.honestROKeys hDisj s.pakeOrder s.bad
+          · rw [midToRealFn_update_clients]
+            have hc' : (midToRealFn C s).clients sid = none := by simp [midToRealFn, hgc]
+            have hp_self : Function.update (midToRealFn C s).pake (PAKESessionKey.mk 1 sid) none =
+                (midToRealFn C s).pake :=
+              Function.update_eq_self_iff.mpr (by simp [midToRealFn, hgc])
+            simp only [hc', Option.map_none, hp_self]
+            rfl
       · simp only [hi1, ↓reduceIte]
         exact midToRealFn_pure_step hinv _
     | poll sid =>
@@ -894,14 +992,7 @@ private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ)
                 if PAKESessionKey.mk 1 sid ∈ s.pakeOrder then s.pakeOrder
                 else s.pakeOrder ++ [PAKESessionKey.mk 1 sid]
               bad := b } := fun rw ho keys b hD =>
-          ⟨hS, fun sid' cl' hcl' => by
-            by_cases hsid : sid' = sid
-            · subst hsid
-              simp only [Function.update_self, Option.some.injEq] at hcl'
-              subst hcl'
-              exact ⟨h1, by simp, fun h => by cases h⟩
-            · simp only [Function.update_of_ne hsid] at hcl'
-              exact hC sid' cl' hcl', hD⟩
+          midStructInv_update_clients hinv h1 sid _ (by simp) (fun h => by cases h) ho keys hD _ b
         have hstate_eq : ∀ rw ho keys b ro',
             (∀ q', ((s.advRO.lookup q').or (ho q')) = ro' q') →
             midToRealFn C { s with
@@ -916,25 +1007,14 @@ private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ)
               clients := Function.update (midToRealFn C s).clients sid
                 (some { uid := cl.uid, pw := cl.pw, salt := some salt, outcome := cl.outcome })
               ro := ro' }).addPake C 1 sid rw := fun rw ho keys b ro' hro' => by
-          dsimp only [RealFnState.addPake, midToRealFn, MidState.roLookup]
-          have hzero : (1 : Fin 2) ≠ 0 := by decide
-          simp only [h1, ↓reduceIte, hzero, hgc, hrw_none, Option.bind_some, Option.map_none]
+          rw [midToRealFn_update_clients]
+          have hp_none : (midToRealFn C s).pake (PAKESessionKey.mk 1 sid) = none := by
+            simp [midToRealFn, hgc, hrw_none]
+          dsimp only [RealFnState.addPake]
+          simp only [h1, ↓reduceIte, hp_none, Option.map_some, hst_fr, hbn_none]
           congr 1
-          · funext sid'
-            by_cases hsid : sid' = sid <;> simp [hsid]
-          · funext ⟨p', sid'⟩
-            by_cases hp : p' = 0
-            · simp [hp]
-            · by_cases hsid : sid' = sid
-              · subst hsid
-                have hp1 : p' = 1 := by omega
-                subst hp1
-                simp [hp, hst_fr, hbn_none]
-              · have hne : PAKESessionKey.mk p' sid' ≠ PAKESessionKey.mk 1 sid := fun h =>
-                  hsid (congrArg PAKESessionKey.sid h)
-                simp [hp, hsid, hne]
-          · funext q'
-            exact hro' q'
+          funext q'
+          exact hro' q'
         have hcl' : (midToRealFn C s).clients sid =
             some { uid := cl.uid, pw := cl.pw, salt := none, outcome := cl.outcome } := by
           simp [midToRealFn, hgc, hs]
@@ -964,6 +1044,34 @@ private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ)
             exact congrArg (_, ·) (hstate_eq rw _ _ _ _ fun q' =>
               midToRealFn_roLookup_addHonestRO s _ rw hlk q')
 
+private theorem midStepOuterNet_confirm_dispatch {C : Finset (Fin 2)} {s : MidState}
+    (hinv : MidStructInv C s) (outNone : Bool) (bn : Option PAKEKeyBundle)
+    (mkMid : PAKEKeyBundle → MidState) (mkFn : PAKEKeyBundle → RealFnState)
+    (hupd : ∀ b, MidStructInv C (mkMid b) ∧ midToRealFn C (mkMid b) = mkFn b) :
+    let lhs : PMF (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR × MidState) :=
+      if outNone then
+        match bn with
+        | some b => PMF.pure (.inr (.inl (.ack true)), mkMid b)
+        | none => PMF.pure (.inr (.inl (.ack false)), s)
+      else PMF.pure (.inr (.inl (.ack false)), s)
+    (∀ a s', (a, s') ∈ lhs.support → MidStructInv C s') ∧
+    lhs.map (fun (a, s') => (a, midToRealFn C s')) =
+      if outNone then
+        match bn with
+        | some b => PMF.pure (.inr (.inl (.ack true)), mkFn b)
+        | none => PMF.pure (.inr (.inl (.ack false)), midToRealFn C s)
+      else PMF.pure (.inr (.inl (.ack false)), midToRealFn C s) := by
+  cases outNone
+  · exact midToRealFn_pure_step hinv _
+  · cases bn with
+    | none => exact midToRealFn_pure_step hinv _
+    | some b =>
+      simp only [↓reduceIte, PMF.pure_map]
+      refine ⟨fun _ _ hm => ?_, ?_⟩
+      · supp_cases hm
+        exact (hupd b).1
+      · rw [(hupd b).2]
+
 /-- Confirmation-delivery outer-network projection from `midStepOuterNet true` to
 `realFnStepOuterNet` (`deliverServerConfirm` and `deliverClientConfirm`). -/
 private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ)
@@ -974,14 +1082,14 @@ private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → �
     (∀ a s', (a, s') ∈ (midStepOuterNet true outLen κ C nq s).support → MidStructInv C s') ∧
     (midStepOuterNet true outLen κ C nq s).map (fun (a, s') => (a, midToRealFn C s')) =
       realFnStepOuterNet outLen κ C nq (midToRealFn C s) := by
-  have ⟨hS, hC, hDisj⟩ := hinv
+  have ⟨_, hC, hDisj⟩ := hinv
   cases isClient with
   | true =>
-    dsimp only [cond]
+    dsimp only [cond, midStepOuterNet, realFnStepOuterNet]
     by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [midStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
+    · simp only [h1, ↓reduceIte]
       exact midToRealFn_pure_step hinv _
-    · simp only [midStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
+    · simp only [h1, ↓reduceIte]
       cases hgc : s.clients sid with
       | none =>
         simp only [midToRealFn, hgc, Option.map_none]
@@ -993,84 +1101,76 @@ private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → �
             Bool.false_eq_true, ↓reduceIte]
           exact midToRealFn_pure_step hinv _
         | some salt =>
-          have hrw_some : cl.rw.isSome := (hC sid cl hgc).2.1.mp (by simp [hs])
-          rcases Option.isSome_iff_exists.mp hrw_some with ⟨rw, hrw⟩
-          by_cases hout : cl.outcome.isNone
-          · have h10 : (1 : Fin 2) ≠ 0 := by decide
-            cases hb : cl.pakeBundle with
-            | none =>
-              simp only [midToRealFn, hgc, Option.map_some, hs, Option.isSome_some, hout,
-                Bool.and_self, ↓reduceIte, h10, hrw, Option.bind_some, hb]
-              exact midToRealFn_pure_step hinv _
-            | some b₁ =>
-              simp only [midToRealFn, hgc, Option.map_some, hs, Option.isSome_some, hout,
-                Bool.and_self, ↓reduceIte, h10, hrw, Option.bind_some, hb, PMF.pure_map]
-              refine ⟨fun _ _ hm => ?_, ?_⟩
-              · supp_cases hm
-                refine ⟨hS, fun sid' cl' hcl' => ?_, hDisj⟩
-                by_cases hsid : sid' = sid
-                · subst hsid
-                  simp only [Function.update_self, Option.some.injEq] at hcl'
-                  subst hcl'
-                  exact ⟨h1, by simp, fun h => by cases h⟩
-                · simp only [Function.update_of_ne hsid] at hcl'
-                  exact hC sid' cl' hcl'
-              · congr 1
-                congr 1
-                congr 1
-                · funext sid'
-                  by_cases hsid : sid' = sid <;> simp [hsid]
-                · funext ⟨p', sid'⟩
-                  by_cases hp : p' = 0
-                  · simp [hp]
-                  · by_cases hsid : sid' = sid
-                    · subst hsid
-                      simp [hp, hgc, hrw, hb]
-                    · simp [hp, hsid]
-          · have houtF : cl.outcome.isNone = false := Bool.eq_false_iff.mpr hout
-            simp only [midToRealFn, hgc, Option.map_some, hs, Option.isSome_some, houtF,
-              Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-            exact midToRealFn_pure_step hinv _
+          rcases Option.isSome_iff_exists.mp ((hC sid cl hgc).2.1.mp (by simp [hs])) with ⟨rw, hrw⟩
+          have hc' : (midToRealFn C s).clients sid =
+              some { uid := cl.uid, pw := cl.pw, salt := some salt, outcome := cl.outcome } := by
+            simp [midToRealFn, hgc, hs]
+          have hpk : ((midToRealFn C s).pake (PAKESessionKey.mk 1 sid)).bind PAKEPartyRecord.key =
+              cl.pakeBundle := by
+            simp [midToRealFn, hgc, hrw]
+          simp only [hs, hc', hpk, Option.isSome_some, Bool.true_and, decide_eq_true_eq]
+          refine midStepOuterNet_confirm_dispatch hinv cl.outcome.isNone cl.pakeBundle
+            (fun b => { s with
+              clients := Function.update s.clients sid
+                (some { cl with
+                  salt := some salt
+                  outcome := some (if tag = b.kcS then .key b.key else .abort) })
+              bad := s.bad || decide (decide (tag = b.kcS) ≠
+                s.idealAcceptServerConfirm C sid cl salt b tag) })
+            (fun b => { midToRealFn C s with
+              clients := Function.update (midToRealFn C s).clients sid
+                (some {
+                  uid := cl.uid, pw := cl.pw, salt := some salt,
+                  outcome := some (if tag = b.kcS then .key b.key else .abort) }) })
+            fun b =>
+              ⟨midStructInv_update_clients hinv h1 sid _ (by simp [hrw]) (fun h => by cases h)
+                s.honestRO s.honestROKeys hDisj s.pakeOrder _, ?_⟩
+          rw [midToRealFn_update_clients]
+          have hp_self : Function.update (midToRealFn C s).pake (PAKESessionKey.mk 1 sid)
+              (cl.rw.map fun rw =>
+                { password := rw, status := cl.pakeStatus, key := cl.pakeBundle }) =
+              (midToRealFn C s).pake :=
+            Function.update_eq_self_iff.mpr (by simp [midToRealFn, hgc])
+          rw [hp_self]
+          rfl
   | false =>
-    dsimp only [cond]
+    dsimp only [cond, midStepOuterNet, realFnStepOuterNet]
     by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [midStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
+    · simp only [h0, ↓reduceIte]
       exact midToRealFn_pure_step hinv _
-    · simp only [midStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
+    · simp only [h0, ↓reduceIte]
       cases hgs : s.servers sid with
       | none =>
         simp only [midToRealFn, hgs, Option.map_none]
         exact midToRealFn_pure_step hinv _
       | some sv =>
-        by_cases hout : sv.outcome.isNone
-        · cases hb : sv.pakeBundle with
-          | none =>
-            simp only [midToRealFn, hgs, Option.map_some, hout, ↓reduceIte, Option.bind_some, hb]
-            exact midToRealFn_pure_step hinv _
-          | some b₀ =>
-            simp only [midToRealFn, hgs, Option.map_some, hout, ↓reduceIte, Option.bind_some,
-              hb, PMF.pure_map]
-            refine ⟨fun _ _ hm => ?_, ?_⟩
-            · supp_cases hm
-              refine ⟨fun sid' sv' hsv' => ?_, hC, hDisj⟩
-              by_cases hsid : sid' = sid
-              · subst hsid
-                exact h0
-              · simp only [Function.update_of_ne hsid] at hsv'
-                exact hS sid' sv' hsv'
-            · congr 1
-              congr 1
-              congr 1
-              · funext sid'
-                by_cases hsid : sid' = sid <;> simp [hsid]
-              · funext ⟨p', sid'⟩
-                by_cases hp : p' = 0
-                · subst hp
-                  by_cases hsid : sid' = sid <;> simp [hsid, hgs, hb]
-                · simp [hp]
-        · have houtF : sv.outcome.isNone = false := Bool.eq_false_iff.mpr hout
-          simp only [midToRealFn, hgs, Option.map_some, houtF, Bool.false_eq_true, ↓reduceIte]
-          exact midToRealFn_pure_step hinv _
+        have hs' : (midToRealFn C s).servers sid =
+            some { uid := sv.uid, salt := sv.salt, outcome := sv.outcome } := by
+          simp [midToRealFn, hgs]
+        have hpk : ((midToRealFn C s).pake (PAKESessionKey.mk 0 sid)).bind PAKEPartyRecord.key =
+            sv.pakeBundle := by
+          simp [midToRealFn, hgs]
+        simp only [hs', hpk, decide_eq_true_eq]
+        refine midStepOuterNet_confirm_dispatch hinv sv.outcome.isNone sv.pakeBundle
+          (fun b => { s with
+            servers := Function.update s.servers sid
+              (some { sv with outcome := some (if tag = b.kcC then .key b.key else .abort) })
+            bad := s.bad || decide (decide (tag = b.kcC) ≠
+              s.idealAcceptClientConfirm C sid sv b tag) })
+          (fun b => { midToRealFn C s with
+            servers := Function.update (midToRealFn C s).servers sid
+              (some {
+                uid := sv.uid, salt := sv.salt,
+                outcome := some (if tag = b.kcC then .key b.key else .abort) }) })
+          fun b =>
+            ⟨midStructInv_update_servers hinv h0 sid _ s.pakeOrder _, ?_⟩
+        rw [midToRealFn_update_servers]
+        have hp_self : Function.update (midToRealFn C s).pake (PAKESessionKey.mk 0 sid)
+            (some { password := sv.rw, status := sv.pakeStatus, key := sv.pakeBundle }) =
+            (midToRealFn C s).pake :=
+          Function.update_eq_self_iff.mpr (by simp [midToRealFn, hgs])
+        rw [hp_self]
+        rfl
 
 /-- Outer-network projection from `midStepOuterNet true` to `realFnStepOuterNet`. -/
 private theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1127,6 +1227,31 @@ private theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) 
   | deliverClientConfirm sid tagC =>
     exact midStepOuterNet_deliverConfirm_true_toRealFn outLen κ C false sid tagC s hinv
 
+private theorem midToRealFn_pake_zero (C : Finset (Fin 2)) (s : MidState) (sid : PAKESessionId) :
+    (midToRealFn C s).pake (PAKESessionKey.mk 0 sid) =
+      (s.servers sid).map fun sv =>
+        { password := sv.rw, status := sv.pakeStatus, key := sv.pakeBundle } := rfl
+
+private theorem midToRealFn_pake_one_cases {C : Finset (Fin 2)} {s : MidState}
+    (hinv : MidStructInv C s) (sid : PAKESessionId) :
+    (s.clients sid = none ∧ (midToRealFn C s).pake (PAKESessionKey.mk 1 sid) = none) ∨
+    (∃ cl, s.clients sid = some cl ∧ cl.salt = none ∧ cl.rw = none ∧
+      (midToRealFn C s).pake (PAKESessionKey.mk 1 sid) = none) ∨
+    (∃ cl salt rw₁, s.clients sid = some cl ∧ cl.salt = some salt ∧ cl.rw = some rw₁ ∧
+      (midToRealFn C s).pake (PAKESessionKey.mk 1 sid) =
+        some { password := rw₁, status := cl.pakeStatus, key := cl.pakeBundle }) := by
+  cases hgc : s.clients sid with
+  | none => exact Or.inl ⟨rfl, by simp [midToRealFn, hgc]⟩
+  | some cl =>
+    have hiff := (hinv.2.1 sid cl hgc).2.1
+    cases hs : cl.salt with
+    | none =>
+      have hrw : cl.rw = none := by cases h : cl.rw <;> simp [hs, h] at hiff ⊢
+      exact Or.inr (Or.inl ⟨cl, rfl, hs, hrw, by simp [midToRealFn, hgc, hrw]⟩)
+    | some salt =>
+      rcases Option.isSome_iff_exists.mp (hiff.mp (by simp [hs])) with ⟨rw₁, hrw⟩
+      exact Or.inr (Or.inr ⟨cl, salt, rw₁, rfl, hs, hrw, by simp [midToRealFn, hgc, hrw]⟩)
+
 /-- `fpake.testPwd` backdoor projection from `midStepSub true` to `realFnStepSub`. -/
 private theorem midStepSub_testPwd_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (rwGuess : List Bool)
@@ -1141,96 +1266,46 @@ private theorem midStepSub_testPwd_true_toRealFn (outLen keyLen kcLen : ℕ → 
   simp only [midStepSub, realFnStepSub]
   by_cases hp : p = 0
   · subst hp
-    simp only [↓reduceIte, midToRealFn]
+    simp only [↓reduceIte, midToRealFn_pake_zero]
     cases hgs : s.servers sid with
-    | none =>
-      simp only [Option.map_none]
-      exact midToRealFn_pure_step hinv _
+    | none => exact midToRealFn_pure_step hinv _
     | some sv =>
       simp only [Option.map_some]
       by_cases hfr : (sv.pakeStatus == .fresh && sv.pakeBundle.isNone) = true
       · simp only [hfr, ↓reduceIte, PMF.pure_map]
         refine ⟨fun _ _ hm => ?_, ?_⟩
         · supp_cases hm
-          refine ⟨fun sid' sv' hsv' => ?_, hC, hDisj⟩
-          by_cases hsid : sid' = sid
-          · exact hS sid sv hgs
-          · simp only [Function.update_of_ne hsid] at hsv'
-            exact hS sid' sv' hsv'
+          exact midStructInv_update_servers hinv (hS sid sv hgs) sid _ s.pakeOrder _
         · have hbeq : decide (rwGuess = sv.rw) = (rwGuess == sv.rw) := by
             by_cases h : rwGuess = sv.rw <;> simp [h]
-          rw [hbeq]
-          congr 1
-          congr 1
-          congr 1
-          · funext sid'
-            by_cases hsid : sid' = sid <;> simp [hsid, hgs]
-          · funext ⟨p', sid'⟩
-            by_cases hp' : p' = 0
-            · subst hp'
-              by_cases hsid : sid' = sid <;> simp [hsid]
-            · have hne : PAKESessionKey.mk p' sid' ≠ PAKESessionKey.mk 0 sid := fun h =>
-                hp' (congrArg PAKESessionKey.party h)
-              simp [hp', hne]
+          rw [midToRealFn_update_servers_pake hgs, hbeq]
       · have hfrF : (sv.pakeStatus == .fresh && sv.pakeBundle.isNone) = false :=
           Bool.eq_false_iff.mpr hfr
         simp only [hfrF, Bool.false_eq_true, ↓reduceIte]
         exact midToRealFn_pure_step hinv _
   · have hp1 : p = 1 := by omega
     subst hp1
-    have h10 : (1 : Fin 2) ≠ 0 := by decide
-    simp only [h10, ↓reduceIte, midToRealFn]
-    cases hgc : s.clients sid with
-    | none =>
-      simp only [Option.bind_none]
+    simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
+    rcases midToRealFn_pake_one_cases hinv sid with
+      ⟨hgc, hp⟩ | ⟨cl, hgc, hs, hrw, hp⟩ | ⟨cl, salt, rw₁, hgc, hs, hrw, hp⟩
+    · simp only [hgc, hp]
       exact midToRealFn_pure_step hinv _
-    | some cl =>
-      have hiff := (hC sid cl hgc).2.1
-      cases hs : cl.salt with
-      | none =>
-        have hrw : cl.rw = none := by
-          cases h : cl.rw <;> simp [hs, h] at hiff ⊢
-        simp only [hs, hrw, Option.bind_some, Option.map_none]
+    · simp only [hgc, hs, hrw, hp]
+      exact midToRealFn_pure_step hinv _
+    · simp only [hgc, hs, hrw, hp]
+      by_cases hfr : (cl.pakeStatus == .fresh && cl.pakeBundle.isNone) = true
+      · simp only [hfr, ↓reduceIte, PMF.pure_map]
+        refine ⟨fun _ _ hm => ?_, ?_⟩
+        · supp_cases hm
+          exact midStructInv_update_clients hinv (hC _ cl hgc).1 sid _ (by simp)
+            (fun h => by cases h) s.honestRO s.honestROKeys hDisj s.pakeOrder _
+        · have hbeq : decide (rwGuess = rw₁) = (rwGuess == rw₁) := by
+            by_cases h : rwGuess = rw₁ <;> simp [h]
+          rw [midToRealFn_update_clients_pake hgc hs, hbeq]
+      · have hfrF : (cl.pakeStatus == .fresh && cl.pakeBundle.isNone) = false :=
+          Bool.eq_false_iff.mpr hfr
+        simp only [hfrF, Bool.false_eq_true, ↓reduceIte]
         exact midToRealFn_pure_step hinv _
-      | some salt =>
-        have hrw_some : cl.rw.isSome := hiff.mp (by simp [hs])
-        rcases Option.isSome_iff_exists.mp hrw_some with ⟨rw₁, hrw⟩
-        simp only [hs, hrw, Option.bind_some, Option.map_some]
-        by_cases hfr : (cl.pakeStatus == .fresh && cl.pakeBundle.isNone) = true
-        · simp only [hfr, ↓reduceIte, PMF.pure_map]
-          refine ⟨fun _ _ hm => ?_, ?_⟩
-          · supp_cases hm
-            refine ⟨hS, fun sid' cl' hcl' => ?_, hDisj⟩
-            by_cases hsid : sid' = sid
-            · subst hsid
-              simp only [Function.update_self, Option.some.injEq] at hcl'
-              subst hcl'
-              exact ⟨(hC _ cl hgc).1, by simp, fun h => by cases h⟩
-            · simp only [Function.update_of_ne hsid] at hcl'
-              exact hC sid' cl' hcl'
-          · have hbeq : decide (rwGuess = rw₁) = (rwGuess == rw₁) := by
-              by_cases h : rwGuess = rw₁ <;> simp [h]
-            rw [hbeq]
-            congr 1
-            congr 1
-            congr 1
-            · funext sid'
-              by_cases hsid : sid' = sid <;> simp [hsid, hgc, hs]
-            · funext ⟨p', sid'⟩
-              by_cases hp' : p' = 0
-              · simp [hp']
-              · by_cases hsid : sid' = sid
-                · subst hsid
-                  have hp1' : p' = 1 := by omega
-                  subst hp1'
-                  simp [hp']
-                · have hne : PAKESessionKey.mk p' sid' ≠ PAKESessionKey.mk 1 sid := fun h =>
-                    hsid (congrArg PAKESessionKey.sid h)
-                  simp [hp', hsid, hne]
-        · have hfrF : (cl.pakeStatus == .fresh && cl.pakeBundle.isNone) = false :=
-            Bool.eq_false_iff.mpr hfr
-          simp only [hfrF, Bool.false_eq_true, ↓reduceIte]
-          exact midToRealFn_pure_step hinv _
 
 private theorem midStepSub_newKey_branch_toRealFn (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (p : Fin 2) (sid : PAKESessionId) (pw : List Bool) (st : PAKEStatus)
@@ -1353,6 +1428,46 @@ private theorem midStepSub_newKey_status_toRealFn (keyLen kcLen : ℕ → ℕ) (
   subst hfpk
   exact midStepSub_newKey_branch_toRealFn keyLen kcLen κ C p sid pw st s mkMid _ hupd
 
+private theorem midToRealFn_freshPartnerKey_zero (C : Finset (Fin 2)) (s : MidState)
+    (sid : PAKESessionId) (rw : List Bool) :
+    (if (1 : Fin 2) ∈ C then none
+     else match s.clients sid with
+       | some cl =>
+         if decide (cl.pakeStatus = .fresh ∧ cl.rw = some rw) then cl.pakeBundle else none
+       | none => none) =
+      (midToRealFn C s).freshPartnerKey C 0 sid rw := by
+  dsimp only [RealFnState.freshPartnerKey, midToRealFn]
+  rw [show partner (0 : Fin 2) = 1 by decide]
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · simp [h1]
+  · simp only [h1, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
+    cases s.clients sid with
+    | none => rfl
+    | some cl =>
+      cases hrw : cl.rw with
+      | none => simp [hrw]
+      | some rw₁ =>
+        simp only [hrw, Option.bind_some, Option.map_some, Option.some.injEq,
+          decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq]
+
+private theorem midToRealFn_freshPartnerKey_one (C : Finset (Fin 2)) (s : MidState)
+    (sid : PAKESessionId) (rw : List Bool) :
+    (if (0 : Fin 2) ∈ C then none
+     else match s.servers sid with
+       | some sv =>
+         if decide (sv.pakeStatus = .fresh ∧ sv.rw = rw) then sv.pakeBundle else none
+       | none => none) =
+      (midToRealFn C s).freshPartnerKey C 1 sid rw := by
+  dsimp only [RealFnState.freshPartnerKey, midToRealFn]
+  rw [show partner (1 : Fin 2) = 0 by decide]
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · simp [h0]
+  · simp only [h0, ↓reduceIte]
+    cases s.servers sid with
+    | none => rfl
+    | some sv =>
+      simp only [Option.map_some, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq]
+
 /-- Server-side (`p = 0`) `fpake.newKey` projection from `midStepSub true` to `realFnStepSub`. -/
 private theorem midStepSub_newKey_server_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (chosen? : Option PAKEKeyBundle)
@@ -1363,86 +1478,31 @@ private theorem midStepSub_newKey_server_true_toRealFn (outLen keyLen kcLen : �
         (fun (a, s') => (a, midToRealFn C s')) =
       realFnStepSub outLen keyLen kcLen κ C 0 (.inr (.newKey sid 0 chosen?))
         (midToRealFn C s) := by
-  have ⟨hS, hC, hDisj⟩ := hinv
-  simp only [midStepSub, realFnStepSub, ↓reduceIte, midToRealFn]
+  have ⟨hS, _, _⟩ := hinv
+  simp only [midStepSub, realFnStepSub, ↓reduceIte, midToRealFn_pake_zero]
   cases hgs : s.servers sid with
-  | none =>
-    simp only [Option.map_none]
-    exact midToRealFn_pure_step hinv _
+  | none => exact midToRealFn_pure_step hinv _
   | some sv =>
     simp only [Option.map_some]
     by_cases hsome : sv.pakeBundle.isSome
     · simp only [hsome, ↓reduceIte, PAKEPartyRecord.toView]
       exact midToRealFn_pure_step hinv _
-    · have hsomeF : sv.pakeBundle.isSome = false := Bool.eq_false_iff.mpr hsome
-      simp only [hsomeF, Bool.false_eq_true, ↓reduceIte]
-      have hfpk :
-          (if (1 : Fin 2) ∈ C then none
-           else match s.clients sid with
-             | some cl =>
-               if decide (cl.pakeStatus = .fresh ∧ cl.rw = some sv.rw) then cl.pakeBundle
-               else none
-             | none => none) =
-          (midToRealFn C s).freshPartnerKey C 0 sid sv.rw := by
-        dsimp only [RealFnState.freshPartnerKey, midToRealFn]
-        have hp0 : partner (0 : Fin 2) = 1 := by decide
-        have h10 : (1 : Fin 2) ≠ 0 := by decide
-        rw [hp0]
-        by_cases h1 : (1 : Fin 2) ∈ C
-        · simp [h1]
-        · simp only [h1, ↓reduceIte, h10]
-          cases s.clients sid with
-          | none => rfl
-          | some cl =>
-            cases hrw : cl.rw with
-            | none => simp [hrw]
-            | some rw₁ =>
-              dsimp only [Option.bind_some, Option.map_some]
-              by_cases hcond : cl.pakeStatus = .fresh ∧ rw₁ = sv.rw
-              · simp [hcond.1, hcond.2, hrw]
-              · have hcond' : (cl.pakeStatus == .fresh && rw₁ == sv.rw) = false := by
-                  cases h1' : cl.pakeStatus == .fresh <;> cases h2' : rw₁ == sv.rw <;>
-                    try rfl
-                  simp only [beq_iff_eq] at h1' h2'
-                  exact absurd ⟨h1', h2'⟩ hcond
-                simp [hcond, hcond', hrw]
-      have hupd : ∀ b : PAKEKeyBundle,
-          MidStructInv C { s with
-            servers := Function.update s.servers sid (some { sv with pakeBundle := some b }) } ∧
-          midToRealFn C { s with
-            servers := Function.update s.servers sid (some { sv with pakeBundle := some b }) } =
-          { midToRealFn C s with
-            pake := Function.update (midToRealFn C s).pake (PAKESessionKey.mk 0 sid)
-              (some (PAKEPartyRecord.mk sv.rw sv.pakeStatus (some b))) } := fun b => by
-        refine ⟨⟨fun sid' sv' hsv' => ?_, hC, hDisj⟩, ?_⟩
-        · by_cases hsid : sid' = sid
-          · exact hS sid sv hgs
-          · simp only [Function.update_of_ne hsid] at hsv'
-            exact hS sid' sv' hsv'
-        · dsimp only [midToRealFn]
-          congr 1
-          · funext sid'
-            by_cases hsid : sid' = sid <;> simp [hsid, hgs]
-          · funext ⟨p', sid'⟩
-            by_cases hp' : p' = 0
-            · subst hp'
-              by_cases hsid : sid' = sid <;> simp [hsid]
-            · have hne : PAKESessionKey.mk p' sid' ≠ PAKESessionKey.mk 0 sid := fun h =>
-                hp' (congrArg PAKESessionKey.party h)
-              simp [hp', hne]
+    · simp only [Bool.eq_false_iff.mpr hsome, Bool.false_eq_true, ↓reduceIte]
+      have hfpk := midToRealFn_freshPartnerKey_zero C s sid sv.rw
       have hst := midStepSub_newKey_status_toRealFn keyLen kcLen κ C 0 sid sv.rw sv.pakeStatus
         chosen? s
         (fun b => { s with
           servers := Function.update s.servers sid (some { sv with pakeBundle := some b }) })
-        hupd _ hfpk
+        (fun b => ⟨midStructInv_update_servers hinv (hS sid sv hgs) sid _ s.pakeOrder s.bad,
+          midToRealFn_update_servers_pake hgs sv.pakeStatus (some b) s.bad⟩)
+        _ hfpk
       cases hst0 : sv.pakeStatus with
-      | compromised => cases chosen? <;> simpa only [hst0, midToRealFn] using hst
-      | interrupted => simpa only [hst0, midToRealFn] using hst
+      | compromised => cases chosen? <;> simpa only [hst0] using hst
+      | interrupted => simpa only [hst0] using hst
       | fresh =>
-        simp only [hst0, midToRealFn] at hst
-        dsimp only [midToRealFn] at hfpk
+        simp only [hst0] at hst
         rw [hfpk] at hst ⊢
-        cases hfk : RealFnState.freshPartnerKey C _ 0 sid sv.rw <;> simpa only [hfk] using hst
+        cases hfk : (midToRealFn C s).freshPartnerKey C 0 sid sv.rw <;> simpa only [hfk] using hst
 
 /-- Client-side (`p = 1`) `fpake.newKey` projection from `midStepSub true` to `realFnStepSub`. -/
 private theorem midStepSub_newKey_client_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
@@ -1454,104 +1514,37 @@ private theorem midStepSub_newKey_client_true_toRealFn (outLen keyLen kcLen : �
         (fun (a, s') => (a, midToRealFn C s')) =
       realFnStepSub outLen keyLen kcLen κ C 0 (.inr (.newKey sid 1 chosen?))
         (midToRealFn C s) := by
-  have ⟨hS, hC, hDisj⟩ := hinv
-  have h10 : (1 : Fin 2) ≠ 0 := by decide
-  simp only [midStepSub, realFnStepSub, h10, ↓reduceIte, midToRealFn]
-  cases hgc : s.clients sid with
-  | none =>
-    simp only [Option.bind_none]
+  have ⟨_, hC, hDisj⟩ := hinv
+  simp only [midStepSub, realFnStepSub, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
+  rcases midToRealFn_pake_one_cases hinv sid with
+    ⟨hgc, hp⟩ | ⟨cl, hgc, hs, hrw, hp⟩ | ⟨cl, salt, rw₁, hgc, hs, hrw, hp⟩
+  · simp only [hgc, hp]
     exact midToRealFn_pure_step hinv _
-  | some cl =>
-    have hiff := (hC sid cl hgc).2.1
-    cases hs : cl.salt with
-    | none =>
-      have hrw : cl.rw = none := by
-        cases h : cl.rw <;> simp [hs, h] at hiff ⊢
-      simp only [hs, hrw, Option.bind_some, Option.map_none]
+  · simp only [hgc, hs, hrw, hp]
+    exact midToRealFn_pure_step hinv _
+  · simp only [hgc, hs, hrw, hp]
+    by_cases hsome : cl.pakeBundle.isSome
+    · simp only [hsome, ↓reduceIte, PAKEPartyRecord.toView]
       exact midToRealFn_pure_step hinv _
-    | some salt =>
-      have hrw_some : cl.rw.isSome := hiff.mp (by simp [hs])
-      rcases Option.isSome_iff_exists.mp hrw_some with ⟨rw₁, hrw⟩
-      simp only [hs, hrw, Option.bind_some, Option.map_some]
-      by_cases hsome : cl.pakeBundle.isSome
-      · simp only [hsome, ↓reduceIte, PAKEPartyRecord.toView]
-        exact midToRealFn_pure_step hinv _
-      · have hsomeF : cl.pakeBundle.isSome = false := Bool.eq_false_iff.mpr hsome
-        simp only [hsomeF, Bool.false_eq_true, ↓reduceIte]
-        have hfpk :
-            (if (0 : Fin 2) ∈ C then none
-             else match s.servers sid with
-               | some sv =>
-                 if decide (sv.pakeStatus = .fresh ∧ sv.rw = rw₁) then sv.pakeBundle
-                 else none
-               | none => none) =
-            (midToRealFn C s).freshPartnerKey C 1 sid rw₁ := by
-          dsimp only [RealFnState.freshPartnerKey, midToRealFn]
-          have hp1' : partner (1 : Fin 2) = 0 := by decide
-          rw [hp1']
-          by_cases h0 : (0 : Fin 2) ∈ C
-          · simp [h0]
-          · simp only [h0, ↓reduceIte]
-            cases s.servers sid with
-            | none => rfl
-            | some sv =>
-              dsimp only [Option.map_some]
-              by_cases hcond : sv.pakeStatus = .fresh ∧ sv.rw = rw₁
-              · simp [hcond.1, hcond.2]
-              · have hcond' : (sv.pakeStatus == .fresh && sv.rw == rw₁) = false := by
-                  cases h1' : sv.pakeStatus == .fresh <;> cases h2' : sv.rw == rw₁ <;>
-                    try rfl
-                  simp only [beq_iff_eq] at h1' h2'
-                  exact absurd ⟨h1', h2'⟩ hcond
-                simp [hcond, hcond']
-        have hupd : ∀ b : PAKEKeyBundle,
-            MidStructInv C { s with
-              clients := Function.update s.clients sid (some (MidClientRec.mk cl.uid
-                cl.pw (some salt) (some rw₁) cl.pakeStatus (some b) cl.outcome)) } ∧
-            midToRealFn C { s with
-              clients := Function.update s.clients sid (some (MidClientRec.mk cl.uid
-                cl.pw (some salt) (some rw₁) cl.pakeStatus (some b) cl.outcome)) } =
-            { midToRealFn C s with
-              pake := Function.update (midToRealFn C s).pake (PAKESessionKey.mk 1 sid)
-                (some (PAKEPartyRecord.mk rw₁ cl.pakeStatus (some b))) } := fun b => by
-          refine ⟨⟨hS, fun sid' cl' hcl' => ?_, hDisj⟩, ?_⟩
-          · by_cases hsid : sid' = sid
-            · subst hsid
-              simp only [Function.update_self, Option.some.injEq] at hcl'
-              subst hcl'
-              exact ⟨(hC _ cl hgc).1, by simp, fun h => by cases h⟩
-            · simp only [Function.update_of_ne hsid] at hcl'
-              exact hC sid' cl' hcl'
-          · dsimp only [midToRealFn]
-            congr 1
-            · funext sid'
-              by_cases hsid : sid' = sid <;> simp [hsid, hgc, hs]
-            · funext ⟨p', sid'⟩
-              by_cases hp' : p' = 0
-              · simp [hp']
-              · by_cases hsid : sid' = sid
-                · subst hsid
-                  have hp1' : p' = 1 := by omega
-                  subst hp1'
-                  simp [hp']
-                · have hne : PAKESessionKey.mk p' sid' ≠ PAKESessionKey.mk 1 sid :=
-                    fun h => hsid (congrArg PAKESessionKey.sid h)
-                  simp [hp', hsid, hne]
-        have hst := midStepSub_newKey_status_toRealFn keyLen kcLen κ C 1 sid rw₁ cl.pakeStatus
-          chosen? s
-          (fun b => { s with
-            clients := Function.update s.clients sid
-              (some (MidClientRec.mk cl.uid cl.pw (some salt) (some rw₁)
-                cl.pakeStatus (some b) cl.outcome)) })
-          hupd _ hfpk
-        cases hst1 : cl.pakeStatus with
-        | compromised => cases chosen? <;> simpa only [hst1, midToRealFn] using hst
-        | interrupted => simpa only [hst1, midToRealFn] using hst
-        | fresh =>
-          simp only [hst1, midToRealFn] at hst
-          dsimp only [midToRealFn] at hfpk
-          rw [hfpk] at hst ⊢
-          cases hfk : RealFnState.freshPartnerKey C _ 1 sid rw₁ <;> simpa only [hfk] using hst
+    · simp only [Bool.eq_false_iff.mpr hsome, Bool.false_eq_true, ↓reduceIte]
+      have hfpk := midToRealFn_freshPartnerKey_one C s sid rw₁
+      have hst := midStepSub_newKey_status_toRealFn keyLen kcLen κ C 1 sid rw₁ cl.pakeStatus
+        chosen? s
+        (fun b => { s with
+          clients := Function.update s.clients sid
+            (some { cl with salt := some salt, rw := some rw₁, pakeBundle := some b }) })
+        (fun b =>
+          ⟨midStructInv_update_clients hinv (hC _ cl hgc).1 sid _ (by simp)
+              (fun h => by cases h) s.honestRO s.honestROKeys hDisj s.pakeOrder s.bad,
+            midToRealFn_update_clients_pake hgc hs cl.pakeStatus (some b) s.bad⟩)
+        _ hfpk
+      cases hst1 : cl.pakeStatus with
+      | compromised => cases chosen? <;> simpa only [hst1] using hst
+      | interrupted => simpa only [hst1] using hst
+      | fresh =>
+        simp only [hst1] at hst
+        rw [hfpk] at hst ⊢
+        cases hfk : (midToRealFn C s).freshPartnerKey C 1 sid rw₁ <;> simpa only [hfk] using hst
 
 private theorem midToRealFn_pake_toView {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidStructInv C s) (p : Fin 2) (sid : PAKESessionId) :

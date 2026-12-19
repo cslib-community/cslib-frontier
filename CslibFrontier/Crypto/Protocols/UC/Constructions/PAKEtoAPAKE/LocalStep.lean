@@ -282,63 +282,14 @@ private theorem realLocalStepParty_preserves_inv (allowEnvCompromise : Bool)
     RealLocalInv κ C st' := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hinv
   dsimp only [realLocalStepParty] at hm
-  by_cases hi : i ∈ C
-  · rw [ite_eq_left hi] at hm
+  repeat' split at hm
+  all_goals
     supp_cases hm
-    exact ⟨h1, h2, h3, h4, h5, h6⟩
-  · rw [ite_eq_right hi] at hm
-    cases x with
-    | storePwdFile uid pw =>
-      dsimp only at hm
-      cases hgf : st.proto.getFile uid <;>
-        (rw [hgf] at hm
-         supp_cases hm
-         exact ⟨h1, h2, h3, h4, h5, h6⟩)
-    | compromiseFile uid =>
-      dsimp only at hm
-      split_ifs at hm
-      · cases hgf : st.proto.getFile uid <;>
-          (rw [hgf] at hm
-           supp_cases hm
-           exact ⟨h1, h2, h3, h4, h5, h6⟩)
-      · supp_cases hm
-        exact ⟨h1, h2, h3, h4, h5, h6⟩
-    | serverSession sid uid =>
-      dsimp only at hm
-      split_ifs at hm
-      · cases hgf : st.proto.getFile uid with
-        | none =>
-          rw [hgf] at hm
-          supp_cases hm
-          exact ⟨h1, h2, h3, h4, h5, h6⟩
-        | some f =>
-          rw [hgf] at hm
-          cases hgs : st.proto.getServer sid with
-          | some _ =>
-            rw [hgs] at hm
-            supp_cases hm
-            exact ⟨h1, h2, h3, h4, h5, h6⟩
-          | none =>
-            rw [hgs] at hm
-            supp_cases hm
-            have hm' := fpakeOnInput_preserves_meta 0 (.newSession sid f.rw) st.pake
-            exact ⟨h1, h2, h3, hm'.1.trans h4, hm'.2.1.trans h5, hm'.2.2.trans h6⟩
-      · supp_cases hm
-        exact ⟨h1, h2, h3, h4, h5, h6⟩
-    | clientSession sid uid pw =>
-      dsimp only at hm
-      split_ifs at hm
-      · cases hgc : st.proto.getClient sid <;>
-          (rw [hgc] at hm
-           supp_cases hm
-           exact ⟨h1, h2, h3, h4, h5, h6⟩)
-      · supp_cases hm
-        exact ⟨h1, h2, h3, h4, h5, h6⟩
-    | poll sid =>
-      dsimp only at hm
-      split_ifs at hm <;>
-        (supp_cases hm
-         exact ⟨h1, h2, h3, h4, h5, h6⟩)
+    first
+    | exact ⟨h1, h2, h3, h4, h5, h6⟩
+    | exact ⟨h1, h2, h3, (fpakeOnInput_preserves_meta _ _ st.pake).1.trans h4,
+        (fpakeOnInput_preserves_meta _ _ st.pake).2.1.trans h5,
+        (fpakeOnInput_preserves_meta _ _ st.pake).2.2.trans h6⟩
 
 /-- `realLocalStepOuterNet` preserves `RealLocalInv κ C`. -/
 private theorem realLocalStepOuterNet_preserves_inv (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -348,91 +299,14 @@ private theorem realLocalStepOuterNet_preserves_inv (outLen : ℕ → ℕ) (κ :
     RealLocalInv κ C st' := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hinv
   cases nq <;> dsimp only [realLocalStepOuterNet] at hm
-  · supp_cases hm
-    exact ⟨h1, h2, h3, h4, h5, h6⟩
-  · split_ifs at hm <;>
-      (supp_cases hm
-       exact ⟨h1, h2, h3, h4, h5, h6⟩)
-  · split_ifs at hm
-    · supp_cases hm
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    · cases hcl : st.proto.getClient _ with
-      | none =>
-        rw [hcl] at hm
-        supp_cases hm
-        exact ⟨h1, h2, h3, h4, h5, h6⟩
-      | some cl =>
-        rw [hcl] at hm
-        dsimp only at hm
-        cases hs : cl.salt with
-        | some _ =>
-          rw [hs] at hm
-          supp_cases hm
-          exact ⟨h1, h2, h3, h4, h5, h6⟩
-        | none =>
-          rw [hs] at hm
-          supp_cases hm
-          refine ⟨h1, h2, h3, ?_, ?_, ?_⟩
-          · exact (fpakeOnInput_preserves_meta 1 _ st.pake).1.trans h4
-          · exact (fpakeOnInput_preserves_meta 1 _ st.pake).2.1.trans h5
-          · exact (fpakeOnInput_preserves_meta 1 _ st.pake).2.2.trans h6
-  · split_ifs at hm
-    · supp_cases hm
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    · cases hgs : st.proto.getServer _ <;>
-        (rw [hgs] at hm
-         supp_cases hm
-         exact ⟨h1, h2, h3, h4, h5, h6⟩)
-  · split_ifs at hm
-    · supp_cases hm
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    · cases hgc : st.proto.getClient _ with
-      | none =>
-        rw [hgc] at hm
-        supp_cases hm
-        exact ⟨h1, h2, h3, h4, h5, h6⟩
-      | some _ =>
-        rw [hgc] at hm
-        dsimp only at hm
-        split_ifs at hm <;>
-          (supp_cases hm
-           exact ⟨h1, h2, h3, h4, h5, h6⟩)
-  · split_ifs at hm
-    · supp_cases hm
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    · cases hgc : st.proto.getClient _ with
-      | none =>
-        rw [hgc] at hm
-        supp_cases hm
-        exact ⟨h1, h2, h3, h4, h5, h6⟩
-      | some _ =>
-        rw [hgc] at hm
-        dsimp only at hm
-        split_ifs at hm
-        · cases hbe : extractBundle (fpakeOnInput 1 (.poll _) st.pake).1 <;>
-            (rw [hbe] at hm
-             supp_cases hm
-             exact ⟨h1, h2, h3, h4, h5, h6⟩)
-        · supp_cases hm
-          exact ⟨h1, h2, h3, h4, h5, h6⟩
-  · split_ifs at hm
-    · supp_cases hm
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    · cases hgs : st.proto.getServer _ with
-      | none =>
-        rw [hgs] at hm
-        supp_cases hm
-        exact ⟨h1, h2, h3, h4, h5, h6⟩
-      | some _ =>
-        rw [hgs] at hm
-        dsimp only at hm
-        split_ifs at hm
-        · cases hbe : extractBundle (fpakeOnInput 0 (.poll _) st.pake).1 <;>
-            (rw [hbe] at hm
-             supp_cases hm
-             exact ⟨h1, h2, h3, h4, h5, h6⟩)
-        · supp_cases hm
-          exact ⟨h1, h2, h3, h4, h5, h6⟩
+  all_goals repeat' split at hm
+  all_goals
+    supp_cases hm
+    first
+    | exact ⟨h1, h2, h3, h4, h5, h6⟩
+    | exact ⟨h1, h2, h3, (fpakeOnInput_preserves_meta _ _ st.pake).1.trans h4,
+        (fpakeOnInput_preserves_meta _ _ st.pake).2.1.trans h5,
+        (fpakeOnInput_preserves_meta _ _ st.pake).2.2.trans h6⟩
 
 /-- `realLocalStepSub` preserves `RealLocalInv κ C`. -/
 private theorem realLocalStepSub_preserves_inv (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
@@ -591,23 +465,6 @@ private theorem hetRouter_ro_party {outLen keyLen kcLen : ℕ → ℕ} {κ : ℕ
   simp only [Function.comp_def, StateT.run_pure, ProbComp.eval_pure, PMF.map, PMF.pure_bind,
     update_realLocalSubPack_one]
   rfl
-
-private theorem liftHetMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR : Fin m → Type} {α : Type}
-    (p : ProbComp α) :
-    liftHetMultiParty (NQ := NQ) (NR := NR)
-        (ProbOracleComp.sample (spec := hetMultiPartySpec m n SubIn SubOut) p) =
-      ProbOracleComp.sample p := by
-  change OracleComp.interpret _ (ProbOracleComp.sample p) = _
-  rw [ProbOracleComp.interpret_sample, ← OracleComp.substitute_eq_interpret]
-  rfl
-
-private theorem fpakeOnInput_poll_snd (i : Fin 2) (sid : PAKESessionId)
-    (p : PAKEState PAKEKeyBundle) :
-    (fpakeOnInput i (.poll sid) p).2 = p := by
-  dsimp only [fpakeOnInput]
-  split_ifs
-  · rfl
-  · cases p.getRecord i sid <;> rfl
 
 private theorem realLocalMachine_handle_pure_inl (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (st : RealLocalState)
@@ -806,37 +663,14 @@ private theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
     | storePwdFile uid pw =>
       exact realLocalMachine_handle_storePwdFile_eq allowEnvCompromise saltLen outLen keyLen kcLen
         κ C hi uid pw st
-    | compromiseFile uid =>
-      dsimp only [realLocalStepParty]
-      rw [ite_eq_right hi]
-      cases hc : (allowEnvCompromise && decide (i = 0))
-      · simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-        refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
-        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, hc,
-          Bool.false_eq_true, ↓reduceIte]
-      · cases hfile : st.proto.getFile uid <;>
-          (simp only [↓reduceIte, PMF.pure_map]
-           refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
-           simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, hc, ↓reduceIte,
-             hfile])
     | serverSession sid uid =>
       dsimp only [realLocalStepParty]
       rw [ite_eq_right hi]
-      by_cases hi0 : i = 0
+      split_ifs with hi0
       · subst hi0
-        simp only [↓reduceIte]
         cases hfile : st.proto.getFile uid with
-        | none =>
-          simp only [PMF.pure_map]
-          refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
-          simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile]
         | some f =>
           cases hsv : st.proto.getServer sid with
-          | some _ =>
-            simp only [PMF.pure_map]
-            refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
-            simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile,
-              hsv]
           | none =>
             simp only [PMF.pure_map]
             change Machine.closeEval (((corruptRouter C (W.comp R)).handle
@@ -863,29 +697,27 @@ private theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
               hetRouter_pake_party (outLen := outLen) (keyLen := keyLen) (kcLen := kcLen) hi,
               pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
             rfl
-      · simp only [hi0, ↓reduceIte, PMF.pure_map]
+          | some _ =>
+            rw [PMF.pure_map]
+            refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
+            simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile,
+              hsv]
+        | none =>
+          rw [PMF.pure_map]
+          refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
+          simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hfile]
+      · rw [PMF.pure_map]
         refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
         simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, hi0, ↓reduceIte]
-    | clientSession sid uid pw =>
+    | compromiseFile uid | clientSession sid uid pw | poll sid =>
       dsimp only [realLocalStepParty]
       rw [ite_eq_right hi]
-      by_cases hi1 : i = 1
-      · subst hi1
-        cases hcl : st.proto.getClient sid <;>
-          (simp only [↓reduceIte, PMF.pure_map]
-           refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
-           simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte, hcl])
-      · simp only [hi1, ↓reduceIte, PMF.pure_map]
+      repeat' split
+      all_goals
+        rw [PMF.pure_map]
         refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
-        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, hi1, ↓reduceIte]
-    | poll sid =>
-      dsimp only [realLocalStepParty]
-      rw [ite_eq_right hi]
-      by_cases hi0 : i = 0 <;>
-        (simp only [hi0, ↓reduceIte, PMF.pure_map]
-         refine realLocalMachine_handle_pure_inl _ _ _ _ _ _ _ _ hi ?_
-         simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hi, ↓reduceIte]
-         simp only [hi0, ↓reduceIte])
+        simp_all only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, Bool.false_eq_true,
+          ↓reduceIte]
 
 /-- `deliverSalt` outer-network handle agreement between `realLocalMachine` and
 `realLocalStepOuterNet`. -/
@@ -1101,84 +933,52 @@ private theorem realLocalMachine_handle_outerNet_eq (allowEnvCompromise : Bool)
       (realLocalStepOuterNet outLen κ C nq st).map fun (r, st') =>
         (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
   cases nq with
-  | readPwdFile uid =>
-    dsimp only [realLocalStepOuterNet]
-    rw [PMF.pure_map]
-    refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-    cases hfile : st.proto.getFile uid with
-    | none => simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hfile]
-    | some f =>
-      cases hc : f.compromised <;>
-        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, hfile, hc,
-          Bool.false_eq_true, ↓reduceIte]
-  | readServerSalt sid =>
-    dsimp only [realLocalStepOuterNet]
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte, PMF.pure_map]
-      refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h0, ↓reduceIte]
-    · simp only [h0, ↓reduceIte, PMF.pure_map]
-      refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-      cases hsv : st.proto.getServer sid <;>
-        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h0, ↓reduceIte, hsv,
-          Option.map_none, Option.map_some]
   | deliverSalt sid salt =>
     exact realLocalMachine_handle_deliverSalt_eq allowEnvCompromise saltLen outLen keyLen kcLen
       κ C sid salt st
-  | readServerConfirm sid =>
-    dsimp only [realLocalStepOuterNet]
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte, PMF.pure_map]
-      refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h0, ↓reduceIte]
-    · simp only [h0, ↓reduceIte]
-      cases hsv : st.proto.getServer sid with
-      | none =>
-        dsimp only
-        rw [PMF.pure_map]
-        refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h0, ↓reduceIte, hsv]
-      | some _ =>
-        dsimp only
-        rw [PMF.pure_map]
-        exact realLocalMachine_handle_poll_outer _ _ _ _ _ _ _ _ h0 sid
-          (fun out => (.confirmTag ((extractBundle out).map PAKEKeyBundle.kcS), st.proto))
-          (by
-            simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h0, ↓reduceIte, hsv]
-            rfl)
-  | readClientConfirm sid =>
-    dsimp only [realLocalStepOuterNet]
-    by_cases h1c : (1 : Fin 2) ∈ C
-    · simp only [h1c, ↓reduceIte, PMF.pure_map]
-      refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1c, ↓reduceIte]
-    · simp only [h1c, ↓reduceIte]
-      cases hcl : st.proto.getClient sid with
-      | none =>
-        dsimp only
-        rw [PMF.pure_map]
-        refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1c, ↓reduceIte, hcl]
-      | some r =>
-        dsimp only
-        cases hs : r.salt.isSome
-        · simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-          refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
-          simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1c, ↓reduceIte, hcl, hs,
-            Bool.false_eq_true]
-        · simp only [↓reduceIte, PMF.pure_map]
-          exact realLocalMachine_handle_poll_outer _ _ _ _ _ _ _ _ h1c sid
-            (fun out => (.confirmTag ((extractBundle out).map PAKEKeyBundle.kcC), st.proto))
-            (by
-              simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h1c, ↓reduceIte, hcl,
-                hs]
-              rfl)
   | deliverServerConfirm sid tagS =>
     exact realLocalMachine_handle_deliverConfirm_eq allowEnvCompromise saltLen outLen keyLen kcLen
       κ C true sid tagS st
   | deliverClientConfirm sid tagC =>
     exact realLocalMachine_handle_deliverConfirm_eq allowEnvCompromise saltLen outLen keyLen kcLen
       κ C false sid tagC st
+  | readPwdFile uid =>
+    dsimp only [realLocalStepOuterNet]
+    repeat' split
+    all_goals
+      rw [PMF.pure_map]
+      refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
+      simp_all only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, Bool.false_eq_true,
+        ↓reduceIte]
+  | readServerSalt sid =>
+    dsimp only [realLocalStepOuterNet]
+    split_ifs with h0
+    · rw [PMF.pure_map]
+      refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
+      simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h0, ↓reduceIte]
+    · rw [PMF.pure_map]
+      refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
+      cases hsv : st.proto.getServer sid <;>
+        simp only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h0, ↓reduceIte, hsv,
+          Option.map_none, Option.map_some]
+  | readServerConfirm sid | readClientConfirm sid =>
+    dsimp only [realLocalStepOuterNet]
+    repeat' split
+    all_goals
+      rw [PMF.pure_map]
+      first
+      | (refine realLocalMachine_handle_pure_outer _ _ _ _ _ _ _ _ ?_
+         simp_all only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, Bool.false_eq_true,
+           ↓reduceIte]
+         done)
+      | (refine realLocalMachine_handle_poll_outer _ _ _ _ _ _ _ _ ‹_› sid
+           (fun out => (.confirmTag ((extractBundle out).map PAKEKeyBundle.kcS), st.proto)) ?_
+         simp_all only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, ↓reduceIte]
+         rfl)
+      | (refine realLocalMachine_handle_poll_outer _ _ _ _ _ _ _ _ ‹_› sid
+           (fun out => (.confirmTag ((extractBundle out).map PAKEKeyBundle.kcC), st.proto)) ?_
+         simp_all only [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, ↓reduceIte]
+         rfl)
 
 private theorem realLocalMachine_handle_sub_reduce (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1461,13 +1261,8 @@ theorem fapakeStaticOnInput_eq_of_noCompromise {Key : Type} (s : APAKEState Key)
 /-- `pakeToApakeStaticProtocol` has constant polynomial call budget `27`. -/
 theorem pakeToApakeStaticProtocol_polyBounded (saltLen outLen keyLen kcLen : ℕ → ℕ) :
     (pakeToApakeStaticProtocol saltLen outLen keyLen kcLen).PolyBounded 27 := by
-  have hsub : ∀ j : Fin 2,
-      (pakeToApakeSubProtocols outLen keyLen kcLen j).PolyBounded (Polynomial.C 3)
-    | 0 => fpakeBundle_polyBounded keyLen kcLen
-    | 1 => fun κ C => (froBits_polyBounded outLen κ C).mono (by
-        simp only [Polynomial.eval_one, Polynomial.eval_C]
-        omega)
-  have h := composeHetFamily_polyBounded (pakeToApakeLocalHybrid_polyBounded false saltLen) hsub
+  have h := composeHetFamily_polyBounded (pakeToApakeLocalHybrid_polyBounded false saltLen)
+    (pakeToApakeSubProtocols_polyBounded outLen keyLen kcLen)
   intro κ C
   refine (h κ C).mono ?_
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one, Polynomial.eval_ofNat,
