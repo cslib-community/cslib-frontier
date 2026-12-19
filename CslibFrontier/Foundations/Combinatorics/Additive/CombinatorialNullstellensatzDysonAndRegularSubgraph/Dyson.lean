@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Data.Nat.Choose.Multinomial
 
-import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph.Internal
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
+import CslibFrontier.Foundations.Data.MvPolynomial.TopDegreeProd
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.LinearAlgebra.Lagrange
@@ -81,7 +81,6 @@ Dyson's Laurent product `∏_{i ≠ j} (1 - X_i / X_j)^{a_i}` by `∏_j X_j^{(�
 private theorem dysonTargetExp_apply {n : ℕ} (a : Fin n → ℕ) (j : Fin n) :
     dysonTargetExp a j = (∑ i : Fin n, a i) - a j := rfl
 
-@[local simp]
 private theorem map_dysonPoly {R S : Type*} [CommRing R] [CommRing S] (φ : R →+* S) {n : ℕ}
     (a : Fin n → ℕ) :
     MvPolynomial.map φ (dysonPoly R a) = dysonPoly S a := by
@@ -174,13 +173,8 @@ private theorem good_dyson_poly_identity {n : ℕ} (a : Fin n → ℕ) (hpos : 1
   let S : Finset (Fin n) := Finset.univ.filter fun k => 1 ≤ a k
   let Z : Finset (Fin n) := Finset.univ.filter fun j => a j = 0
   have hS_ne : S.Nonempty := by
-    by_contra h
-    have hall0 : ∀ i : Fin n, a i = 0 := fun i => by
-      have hni : i ∉ S := by simp [Finset.not_nonempty_iff_eq_empty.mp h]
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hni
-      omega
-    have hsum0 : ∑ i : Fin n, a i = 0 := Finset.sum_eq_zero fun i _ => hall0 i
-    omega
+    obtain ⟨i, _, hi⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by omega : ∑ i : Fin n, a i ≠ 0)
+    exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, Nat.pos_of_ne_zero hi⟩⟩
   let diffZ : MvPolynomial (Fin n) ℤ :=
     dysonPoly ℤ a -
       ∑ k ∈ S, dysonPoly ℤ (Function.update a k (a k - 1)) *
@@ -249,12 +243,6 @@ private theorem degreeOf_dysonPoly_of_zero {R : Type u} [CommRing R] [Nontrivial
         (by simp [MvPolynomial.degreeOf_X_self, MvPolynomial.degreeOf_X_of_ne (Ne.symm hir)])
     exact (Nat.mul_le_mul_left (b i) h1).trans (by simp)
 
-private theorem prod_sub_expand {R : Type u} [CommRing R] {ι : Type*} [DecidableEq ι]
-    (s : Finset ι) (f g : ι → R) :
-    ∏ i ∈ s, (f i - g i) = ∑ t ∈ s.powerset, (∏ i ∈ t, f i) * (∏ i ∈ s \ t, (-g i)) := by
-  have hsub : ∀ i ∈ s, f i - g i = f i + (-g i) := fun i _ => sub_eq_add_neg (f i) (g i)
-  rw [Finset.prod_congr rfl hsub, Finset.prod_add]
-
 private theorem sum_update_pred {n : ℕ} (a : Fin n → ℕ) {k : Fin n} (hk : 1 ≤ a k) :
     ∑ i : Fin n, Function.update a k (a k - 1) i = (∑ i : Fin n, a i) - 1 := by
   have := Finset.sum_apply_update_add_of_mem (Finset.mem_univ k) (fun _ x => x) a (a k - 1)
@@ -284,16 +272,16 @@ private theorem good_dyson_proper_subset_coeff_zero {n : ℕ} (a : Fin n → ℕ
     (hpos : 1 ≤ ∑ i : Fin n, a i) {k : Fin n} (hk1 : 1 ≤ a k)
     {T : Finset (Fin n)}
     (hTsub : T ⊆ Finset.univ.filter fun j : Fin n => a j = 0)
-    (hTZ : T ≠ Finset.univ.filter fun j : Fin n => a j = 0) :
+    (hTne : T ≠ ∅) :
     let S : Finset (Fin n) := Finset.univ.filter fun i => 1 ≤ a i
     let Z : Finset (Fin n) := Finset.univ.filter fun j => a j = 0
     (dysonPoly ℤ (Function.update a k (a k - 1)) * (∏ i ∈ S.erase k, MvPolynomial.X i) *
-      ((∏ j ∈ T, MvPolynomial.X j) * ∏ _j ∈ Z \ T, -MvPolynomial.X k)).coeff
+      (((-1) ^ T.card * ∏ j ∈ Z \ T, MvPolynomial.X j) * ∏ _j ∈ T, MvPolynomial.X k)).coeff
         (dysonTargetExp a) = 0 := by
   intro S Z
   let ak : Fin n → ℕ := Function.update a k (a k - 1)
-  obtain ⟨r, hrZ, hrT⟩ : ∃ r ∈ Z, r ∉ T := Finset.exists_of_ssubset (hTsub.ssubset_of_ne hTZ)
-  have har0 : a r = 0 := (Finset.mem_filter.mp hrZ).right
+  obtain ⟨r, hrT⟩ := Finset.ne_empty_iff_nonempty.mp hTne
+  have har0 : a r = 0 := (Finset.mem_filter.mp (hTsub hrT)).right
   have hrk : r ≠ k := fun h => by
     subst h
     omega
@@ -305,26 +293,25 @@ private theorem good_dyson_proper_subset_coeff_zero {n : ℕ} (a : Fin n → ℕ
       subst h
       have := (Finset.mem_filter.mp (Finset.mem_erase.mp hi).right).right
       omega
-  have hd3 : (∏ j ∈ T, (MvPolynomial.X j : MvPolynomial (Fin n) ℤ)).degreeOf r = 0 :=
+  have hd_sign : ((-1 : MvPolynomial (Fin n) ℤ) ^ T.card).degreeOf r = 0 := by
+    rw [← map_one MvPolynomial.C, ← map_neg, ← map_pow, MvPolynomial.degreeOf_C]
+  have hd3 : (∏ j ∈ Z \ T, (MvPolynomial.X j : MvPolynomial (Fin n) ℤ)).degreeOf r = 0 :=
     degreeOf_prod_eq_zero r _ _ fun j hj =>
-      MvPolynomial.degreeOf_X_of_ne (fun h => hrT (h ▸ hj))
-  have hd4 : (∏ _j ∈ Z \ T, (-MvPolynomial.X k : MvPolynomial (Fin n) ℤ)).degreeOf r = 0 :=
-    degreeOf_prod_eq_zero r _ _ fun _ _ => by
-      rw [MvPolynomial.degreeOf_neg]
-      exact MvPolynomial.degreeOf_X_of_ne hrk
+      MvPolynomial.degreeOf_X_of_ne (fun h => (Finset.mem_sdiff.mp hj).right (h ▸ hrT))
+  have hd4 : (∏ _j ∈ T, (MvPolynomial.X k : MvPolynomial (Fin n) ℤ)).degreeOf r = 0 :=
+    degreeOf_prod_eq_zero r _ _ fun _ _ => MvPolynomial.degreeOf_X_of_ne hrk
   have hdeg_r :
       (dysonPoly ℤ ak * (∏ i ∈ S.erase k, MvPolynomial.X i) *
-        ((∏ j ∈ T, MvPolynomial.X j) * ∏ _j ∈ Z \ T, -MvPolynomial.X k)).degreeOf r <
+        (((-1) ^ T.card * ∏ j ∈ Z \ T, MvPolynomial.X j) * ∏ _j ∈ T, MvPolynomial.X k)).degreeOf r <
         dysonTargetExp a r := by
-    have htot :
-        (dysonPoly ℤ ak * (∏ i ∈ S.erase k, MvPolynomial.X i) *
-          ((∏ j ∈ T, MvPolynomial.X j) * ∏ _j ∈ Z \ T, -MvPolynomial.X k)).degreeOf r ≤
-          (dysonPoly ℤ ak).degreeOf r +
-            (∏ i ∈ S.erase k, (MvPolynomial.X i : MvPolynomial (Fin n) ℤ)).degreeOf r +
-            ((∏ j ∈ T, (MvPolynomial.X j : MvPolynomial (Fin n) ℤ)).degreeOf r +
-              (∏ _j ∈ Z \ T, (-MvPolynomial.X k : MvPolynomial (Fin n) ℤ)).degreeOf r) :=
-      (MvPolynomial.degreeOf_mul_le r _ _).trans
-        (Nat.add_le_add (MvPolynomial.degreeOf_mul_le r _ _) (MvPolynomial.degreeOf_mul_le r _ _))
+    have hleft := MvPolynomial.degreeOf_mul_le r
+      (dysonPoly ℤ ak) (∏ i ∈ S.erase k, (MvPolynomial.X i : MvPolynomial (Fin n) ℤ))
+    have hsign := MvPolynomial.degreeOf_mul_le r
+      ((-1 : MvPolynomial (Fin n) ℤ) ^ T.card) (∏ j ∈ Z \ T, MvPolynomial.X j)
+    have hright := (MvPolynomial.degreeOf_mul_le r
+      ((-1 : MvPolynomial (Fin n) ℤ) ^ T.card * ∏ j ∈ Z \ T, MvPolynomial.X j)
+      (∏ _j ∈ T, MvPolynomial.X k)).trans (Nat.add_le_add_right hsign _)
+    have htot := (MvPolynomial.degreeOf_mul_le r _ _).trans (Nat.add_le_add hleft hright)
     rw [dysonTargetExp_apply, har0, Nat.sub_zero]
     omega
   by_contra hne
@@ -342,13 +329,15 @@ theorem good_dyson_recurrence {n : ℕ} (a : Fin n → ℕ) (hpos : 1 ≤ ∑ i 
   let Z : Finset (Fin n) := Finset.univ.filter fun j => a j = 0
   refine Finset.sum_congr rfl fun k hk => ?_
   have hk1 : 1 ≤ a k := (Finset.mem_filter.mp hk).right
-  rw [prod_sub_expand Z (fun j => MvPolynomial.X j) (fun _ => MvPolynomial.X k),
+  rw [Finset.prod_sub (fun j => (MvPolynomial.X j : MvPolynomial (Fin n) ℤ))
+      (fun _ => MvPolynomial.X k) Z,
     Finset.mul_sum, MvPolynomial.coeff_sum,
-    Finset.sum_eq_single Z
-      (fun T hT hTZ =>
-        good_dyson_proper_subset_coeff_zero a hpos hk1 (Finset.mem_powerset.mp hT) hTZ)
-      (fun h => absurd (Finset.mem_powerset_self Z) h),
-    Finset.sdiff_self, Finset.prod_empty, mul_one, mul_assoc]
+    Finset.sum_eq_single ∅
+      (fun T hT hTne =>
+        good_dyson_proper_subset_coeff_zero a hpos hk1 (Finset.mem_powerset.mp hT) hTne)
+      (fun h => absurd (Finset.empty_mem_powerset Z) h),
+    Finset.card_empty, pow_zero, one_mul, Finset.sdiff_empty, Finset.prod_empty, mul_one,
+    mul_assoc]
   obtain ⟨hunion, hdisj⟩ := erase_eq_pos_erase_union_zero a hk1
   rw [← Finset.prod_union hdisj, ← hunion, MvPolynomial.prod_X_eq_monomial,
     dysonTargetExp_eq_update_add a hk1, MvPolynomial.coeff_mul_monomial, mul_one]
@@ -460,7 +449,7 @@ theorem dyson_constant_term_commRing (R : Type u) [CommRing R] {n : ℕ} (a : Fi
 
 private theorem degree_dysonTargetExp {n : ℕ} (a : Fin n → ℕ) :
     (dysonTargetExp a).degree = (n - 1) * ∑ i : Fin n, a i := by
-  rw [Internal.finsupp_degree_eq_sum_univ]
+  rw [Finsupp.degree_eq_sum]
   cases n with
   | zero => simp
   | succ m =>
@@ -492,30 +481,24 @@ theorem dyson_grid_nonvanishing {R : Type u} [CommRing R] [IsDomain R] {n : ℕ}
     fun i j hj => by
       dsimp only [F]
       total_degree [hB i j (Finset.ne_of_mem_erase hj).symm]
-  have hG_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (G i j).totalDegree ≤ a i :=
-    fun i j _ => by
-      dsimp only [G]
-      total_degree
-  have hinner_deg : ∀ (H : Fin n → Fin n → MvPolynomial (Fin n) R),
-      (∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (H i j).totalDegree ≤ a i) →
-      ∀ i : Fin n, (∏ j ∈ Finset.univ.erase i, H i j).totalDegree ≤ (n - 1) * a i :=
-    fun H hH i => by total_degree [Finset.card_erase_of_mem (Finset.mem_univ i)]
+  have hinner_deg : ∀ i : Fin n, (∏ j ∈ Finset.univ.erase i, F i j).totalDegree ≤ (n - 1) * a i :=
+    fun i => by total_degree [Finset.card_erase_of_mem (Finset.mem_univ i)]
   have hcoeff_eq : P.coeff (dysonTargetExp a) = (dysonPoly R a).coeff (dysonTargetExp a) :=
-    Internal.coeff_prod_eq_of_top_degree_eq Finset.univ
+    Cslib.ForMathlib.MvPolynomial.coeff_prod_eq_of_top_degree_eq Finset.univ
       (fun i => ∏ j ∈ Finset.univ.erase i, F i j) (fun i => ∏ j ∈ Finset.univ.erase i, G i j)
-      (fun i => (n - 1) * a i)
-      (fun i _ => hinner_deg F hF_deg i) (fun i _ => hinner_deg G hG_deg i)
-      (fun i _ q hq => Internal.coeff_prod_eq_of_top_degree_eq (Finset.univ.erase i) (F i) (G i)
-        (fun _ => a i) (fun j hj => hF_deg i j hj) (fun j hj => hG_deg i j hj)
+      (fun i => (n - 1) * a i) (fun i _ => hinner_deg i)
+      (fun i _ q hq => Cslib.ForMathlib.MvPolynomial.coeff_prod_eq_of_top_degree_eq
+        (Finset.univ.erase i) (F i) (G i) (fun _ => a i) (fun j hj => hF_deg i j hj)
         (fun j hj m hm => by
           dsimp only [F, G]
           have hcard := hB i j (Finset.ne_of_mem_erase hj).symm
           rw [← hcard, ← Finset.prod_const]
-          exact Internal.coeff_prod_eq_of_top_degree_eq (B i j)
+          exact Cslib.ForMathlib.MvPolynomial.coeff_prod_eq_of_top_degree_eq (B i j)
             (fun c => MvPolynomial.X j - MvPolynomial.X i - MvPolynomial.C c)
             (fun _ => MvPolynomial.X j - MvPolynomial.X i) (fun _ => 1)
-            (fun _ _ => by total_degree) (fun _ _ => by total_degree)
-            (fun c _ k hk => Internal.coeff_eq_of_totalDegree_sub_lt (by simp) hk)
+            (fun _ _ => by total_degree)
+            (fun c _ k hk =>
+              Cslib.ForMathlib.MvPolynomial.coeff_eq_of_totalDegree_sub_lt (by simp) hk)
             m (by simpa [hcard] using hm))
         q (by simpa [Finset.card_erase_of_mem (Finset.mem_univ i)] using hq))
       (dysonTargetExp a) (by rw [← Finset.mul_sum, degree_dysonTargetExp])
@@ -524,7 +507,7 @@ theorem dyson_grid_nonvanishing {R : Type u} [CommRing R] [IsDomain R] {n : ℕ}
     exact hne
   have hdeg_le : P.totalDegree ≤ (n - 1) * ∑ i : Fin n, a i :=
     (MvPolynomial.totalDegree_finsetProd _ _).trans <|
-      (Finset.sum_le_sum fun i _ => hinner_deg F hF_deg i).trans_eq (Finset.mul_sum _ _ _).symm
+      (Finset.sum_le_sum fun i _ => hinner_deg i).trans_eq (Finset.mul_sum _ _ _).symm
   have hdeg_eq : P.totalDegree = (dysonTargetExp a).degree :=
     le_antisymm (hdeg_le.trans_eq (degree_dysonTargetExp a).symm)
       (MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hcoeff))

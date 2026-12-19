@@ -120,10 +120,13 @@ private def afkBipGraph (q : ℕ) : SimpleGraph (Option (Fin (2 * q)) ⊕ AfkBip
   symm := ⟨fun u v h => by rcases u with (_ | _) | _ <;> rcases v with (_ | _) | _ <;> exact h⟩
   loopless := ⟨fun u h => by cases u <;> exact h⟩
 
-private instance afkBipGraphDecidableRel (q : ℕ) : DecidableRel (afkBipGraph q).Adj := by
-  intro u v
-  rcases u with (_ | _) | _ <;> rcases v with (_ | _) | _ <;>
-    dsimp only [afkBipGraph, afkBipAdj] <;> infer_instance
+private instance afkBipGraphDecidableRel (q : ℕ) : DecidableRel (afkBipGraph q).Adj
+  | Sum.inl _, Sum.inl _ => isFalse id
+  | Sum.inl none, Sum.inr _ => isTrue trivial
+  | Sum.inl (some x), Sum.inr T => inferInstanceAs (Decidable (x ∈ T.val))
+  | Sum.inr _, Sum.inl none => isTrue trivial
+  | Sum.inr T, Sum.inl (some x) => inferInstanceAs (Decidable (x ∈ T.val))
+  | Sum.inr _, Sum.inr _ => isFalse id
 
 private theorem afkBipGraph_degree_inr {q : ℕ} (hq : 1 ≤ q) (T : AfkBipRight q) :
     (afkBipGraph q).degree (Sum.inr T) = q := by

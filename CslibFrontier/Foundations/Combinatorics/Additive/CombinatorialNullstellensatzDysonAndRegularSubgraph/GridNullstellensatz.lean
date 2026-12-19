@@ -85,7 +85,6 @@ private theorem degLex_monic_gridAxisPoly {R : Type u} [CommRing R] {n : ℕ}
     (MonomialOrder.degLex (σ := Fin n)).Monic (gridAxisPoly S i) :=
   MonomialOrder.Monic.prod fun s _ => MonomialOrder.degLex.monic_X_sub_C i s
 
-@[local simp]
 private theorem degLex_degree_gridAxisPoly {R : Type u} [CommRing R] [Nontrivial R] {n : ℕ}
     (S : Fin n → Finset R) (i : Fin n) :
     (MonomialOrder.degLex (σ := Fin n)).degree (gridAxisPoly S i) =

@@ -5420,6 +5420,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contract
 public import CslibFrontier.Computability.Circuit.Boolean.IndexedAction
 public import CslibFrontier.Foundations.Geometry.CAT0.Convexity
 public import CslibFrontier.Crypto.Primitives.CorrelationRobust
+public import CslibFrontier.Foundations.Data.MvPolynomial.TopDegreeProd
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.TargetGuess
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordPredicates
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Queries
@@ -15625,7 +15626,6 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCover
 public import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
 public import CslibFrontier.Computability.PointerMachine.Assemble
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Wire
-public import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph.Internal
 public import CslibFrontier.Probability.Minimax.LeCam
 public import CslibFrontier.Algorithms.LatticeReduction.LLLPolyTime
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.PriceGame.TrialCharging

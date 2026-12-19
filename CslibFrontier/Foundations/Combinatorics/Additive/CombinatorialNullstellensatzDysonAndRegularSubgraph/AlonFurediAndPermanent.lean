@@ -12,8 +12,8 @@ public import Mathlib.Data.Finset.Basic
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 
 import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph.GridNullstellensatz
-import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph.Internal
 import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
+import CslibFrontier.Foundations.Data.MvPolynomial.TopDegreeProd
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 
@@ -76,7 +76,7 @@ theorem alon_furedi_punctured_grid_le {K : Type u} [Field K] {n m : ℕ}
   by_contra hlt
   have hm : m < ∑ i : Fin n, ((S i).card - 1) := Nat.lt_of_not_ge hlt
   let d : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm fun i => (S i).card - 1
-  have hd_deg : d.degree = ∑ i : Fin n, ((S i).card - 1) := Internal.finsupp_degree_eq_sum_univ d
+  have hd_deg : d.degree = ∑ i : Fin n, ((S i).card - 1) := Finsupp.degree_eq_sum d
   have hcard : ∀ i : Fin n, (S i).card = d i + 1 := fun i =>
     (Nat.sub_add_cancel (Finset.card_pos.mpr ⟨b i, hb i⟩)).symm
   let P : MvPolynomial (Fin n) K :=
@@ -87,7 +87,7 @@ theorem alon_furedi_punctured_grid_le {K : Type u} [Field K] {n m : ℕ}
     exact hP_deg.trans_lt hm)
   have hmax : ∀ q ∈ P.support, d ≤ q → q = d := fun q hq hdq => by
     have hsum : d.degree ≤ q.degree := by
-      rw [Internal.finsupp_degree_eq_sum_univ, Internal.finsupp_degree_eq_sum_univ]
+      rw [Finsupp.degree_eq_sum, Finsupp.degree_eq_sum]
       exact Finset.sum_le_sum fun i _ => hdq i
     have hq_le : q.degree ≤ P.totalDegree := MvPolynomial.le_totalDegree hq
     omega
@@ -254,13 +254,13 @@ private theorem coeff_prod_affine_eq_permanent {R : Type u} [CommRing R] {n : �
         MvPolynomial.C (b j))).coeff (Finsupp.equivFunOnFinite.symm fun _ => 1) = A.permanent := by
   let d : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm fun _ => 1
   have hd_deg : d.degree = n := by
-    rw [Internal.finsupp_degree_eq_sum_univ]
+    rw [Finsupp.degree_eq_sum]
     simp [d]
-  have htop := Internal.coeff_prod_eq_of_top_degree_eq Finset.univ
+  have htop := Cslib.ForMathlib.MvPolynomial.coeff_prod_eq_of_top_degree_eq Finset.univ
     (fun j => (∑ i : Fin n, MvPolynomial.C (A j i) * MvPolynomial.X i) - MvPolynomial.C (b j))
     (fun j => ∑ i : Fin n, MvPolynomial.C (A j i) * MvPolynomial.X i)
-    (fun _ => 1) (fun _ _ => by total_degree) (fun _ _ => by total_degree)
-    (fun j _ m hm => Internal.coeff_eq_of_totalDegree_sub_lt (by simp) hm)
+    (fun _ => 1) (fun _ _ => by total_degree)
+    (fun j _ m hm => Cslib.ForMathlib.MvPolynomial.coeff_eq_of_totalDegree_sub_lt (by simp) hm)
     d (by simp [hd_deg])
   rw [htop, Finset.prod_univ_sum, MvPolynomial.coeff_sum,
     Finset.sum_congr rfl fun τ _ => coeff_prod_linear_eq_ite_bijective A τ,
@@ -284,7 +284,7 @@ theorem alon_permanent_lemma {R : Type u} [CommRing R] [IsDomain R] {n : ℕ}
   have hcoeff_d : f.coeff d = A.permanent := coeff_prod_affine_eq_permanent A b
   have hf_deg_le : f.totalDegree ≤ n := by total_degree
   have hd_deg : d.degree = n := by
-    rw [Internal.finsupp_degree_eq_sum_univ]
+    rw [Finsupp.degree_eq_sum]
     simp [d]
   have hf_deg : f.totalDegree = d.degree :=
     le_antisymm (hf_deg_le.trans_eq hd_deg.symm)
