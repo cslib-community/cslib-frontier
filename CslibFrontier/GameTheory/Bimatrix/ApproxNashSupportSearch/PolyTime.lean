@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.ZeroSumMixing
 public import CslibFrontier.GameTheory.Bimatrix.FNP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
-import CslibFrontier.Foundations.Data.List.DotProduct
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.Internal
 import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.RationalSolver
@@ -158,15 +158,6 @@ private theorem transposeRatList_polytime {m n : α → ℕ} {M : α → List (L
 theorem dmpHalfCode_polytime :
     ComputableInPolyTime dmpHalfCode encBimatrix encWitness := by
   polytime [dmpHalfCode]
-
-@[local fun_prop]
-private theorem ratListDot_polytime {k : α → ℕ} {u v : α → List ℚ}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hu : ComputableInPolyTime u encIn (encList encRat))
-    (hv : ComputableInPolyTime v encIn (encList encRat)) :
-    ComputableInPolyTime (fun x => ListMatrix.dotProduct (k x) (u x) (v x)) encIn encRat := by
-  simp only [ListMatrix.dotProduct_eq_sum_map_range]
-  polytime
 
 @[local fun_prop]
 private theorem matMulVecList_polytime {m n : α → ℕ} {M : α → List (List ℚ)} {v : α → List ℚ}

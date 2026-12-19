@@ -2028,6 +2028,7 @@ public import CslibFrontier.Crypto.Game.DyadicHybrid
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDrawing
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
+public import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ValuedSync
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Output
