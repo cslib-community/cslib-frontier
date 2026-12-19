@@ -7,8 +7,11 @@ Authors: pjscruggs
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Finset.IntersectionCounts
-public import Mathlib.Algebra.Order.Ring.Abs
+public import CslibFrontier.Init
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Algebra.Order.Group.Abs
+import CslibFrontier.Foundations.Data.Finset.IntersectionCounts
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
