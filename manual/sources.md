@@ -4656,8 +4656,8 @@ As static Nullstellensatz consequences for `n ≥ 1` and `n! ≠ 0`, `NS.not_ref
 
 Lance Fortnow.
 "Search versus Decision for S₂P."
-Preprint [arXiv:2512.02808](https://arxiv.org/abs/2512.02808), December 2025 (bibliography key `Fortnow2025`).
-Inspected the arXiv source and PDF on 2026-12-19: Section 2.1 (Definitions 1–3 of `S₂P`, `S₂P`-Search, and `TFNP^NP`, p. 2), Section 3 (Theorem 1 equivalence of `S₂P`-Search and `TFNP^NP`, Sections 3.1–3.2, pp. 2–3), and Section 4 (Corollary: if search reduces to decision for `S₂P`, then `Σ₂P ∩ Π₂P ⊆ ZPP^NP`, p. 4).
+Preprint [arXiv:2512.02808v1](https://arxiv.org/abs/2512.02808), December 2025 (bibliography key `Fortnow2025`).
+Inspected the arXiv source and PDF on 2026-12-19: Section 2.1 (Definition 1 of `S₂P`, p. 1; Definition 2 of `S₂P`-Search and Definition 3 of `TFNP^NP`, p. 2), Section 3 (Theorem 4 equivalence of `S₂P`-Search and `TFNP^NP`, Sections 3.1–3.2, pp. 2–3), and Section 4 (Corollary 5: if search reduces to decision for `S₂P`, then `Σ₂P ∩ Π₂P ⊆ ZPP^NP`, p. 3).
 Formalized in [SearchToDecision.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/SearchToDecision.lean).
 
 <a id="fortnowrogers1999"></a>
