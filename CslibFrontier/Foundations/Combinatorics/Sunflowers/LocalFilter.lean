@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Algebra.Group.AddChar
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
@@ -295,37 +296,28 @@ theorem maskDiagonalPrice_nonneg (S : Finset I) : 0 ≤ maskDiagonalPrice φ S :
     maskDiagonalPrice φ (Finset.univ : Finset I) = 1 :=
   φ.unitExponent_of_surjective fun i => ⟨⟨i, Finset.mem_univ i⟩, rfl⟩
 
+/-- The empty site set has diagonal price `0`. -/
+@[simp, scoped grind =] theorem maskDiagonalPrice_empty :
+    maskDiagonalPrice φ ∅ = 0 := by
+  have hconst : (Subtype.val : (∅ : Finset I) → I) = fun _ => Classical.arbitrary I :=
+    Subsingleton.elim _ _
+  simp only [maskDiagonalPrice, hconst, SpectralPoint.unitExponent_const]
+
 /-- Every subset of sites has diagonal price at most `1`. -/
 theorem maskDiagonalPrice_le_one (S : Finset I) : maskDiagonalPrice φ S ≤ 1 := by
   by_cases hS : S.Nonempty
-  · have hle := logPrice_mono φ (maskDiagonal_exists_ne_zero hS (Fin 2))
-      (maskDiagonal_le_of_subset (Finset.subset_univ S) (Fin 2))
-    rw [logPrice_maskDiagonal φ hS (Fin 2),
-      logPrice_maskDiagonal φ Finset.univ_nonempty (Fin 2),
-      maskDiagonalPrice_univ] at hle
-    simpa [Fintype.card_fin] using hle
-  · have hE : S = ∅ := Finset.not_nonempty_iff_eq_empty.mp hS
-    subst hE
-    let t := PartyTensor.push (Subtype.val : (∅ : Finset I) → I)
-      (PartyTensor.unit ℂ (∅ : Finset I) 2)
-    have hsub : AntisymmRel (· ≤ ·) t 1 := by
-      classical
-      constructor
-      · refine le_of_entry_eq (s := t) (t := 1) (fun _ _ => ()) fun x => ?_
-        change (if ∀ a b : (∅ : Finset I), x a.val ⟨a, rfl⟩ = x b.val ⟨b, rfl⟩
-          then (1 : ℂ) else 0) = 1
-        simp
-      · refine le_of_entry_eq (s := 1) (t := t)
-          (fun _ _ j => False.elim (Finset.notMem_empty _ j.val.property)) fun x => ?_
-        change (1 : ℂ) = if ∀ a b : (∅ : Finset I),
-          (False.elim (Finset.notMem_empty _ a.property) : Fin 2) =
-          False.elim (Finset.notMem_empty _ b.property) then 1 else 0
-        simp
-    have hval : φ.toSpectralPoint t = 1 := by
-      rw [φ.toSpectralPoint.congr hsub, φ.toSpectralPoint.map_one]
-    simp only [maskDiagonalPrice, SpectralPoint.unitExponent]
-    change Real.logb 2 (φ.toSpectralPoint t) ≤ 1
-    rw [hval, Real.logb_one]
+  · have : Nonempty S := hS.to_subtype
+    have hle : (φ.toSpectralPoint (PartyTensor.push (Subtype.val : S → I)
+        (PartyTensor.unit ℂ S 2)) : ℝ) ≤ 2 := by
+      exact_mod_cast φ.toSpectralPoint.toUpperFunctional.unit_le (Subtype.val : S → I) 2
+    have hpos : (0 : ℝ) < φ.toSpectralPoint (PartyTensor.push (Subtype.val : S → I)
+        (PartyTensor.unit ℂ S 2)) :=
+      zero_lt_one.trans_le (by
+        exact_mod_cast φ.toSpectralPoint.toUpperFunctional.one_le_unit (Subtype.val : S → I)
+          (by decide : 1 ≤ 2))
+    simpa [maskDiagonalPrice, SpectralPoint.unitExponent] using
+      Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hpos hle
+  · rw [Finset.not_nonempty_iff_eq_empty.mp hS, maskDiagonalPrice_empty]
     norm_num
 
 /-- The exact ratio recurrence for one equality-filter step on `PartyTensor.directSum`. -/
@@ -424,30 +416,20 @@ theorem eval_retainMap [Fintype I] [DecidableEq I] {C : I → Type}
     ControlMap C (fun i => A i × A' i) (fun i => B i × B' i) :=
   fun i c => Matrix.of fun y x => M i c y.1 x.1 * N i c y.2 x.2
 
-/-- Evaluating two independent local matrices on a Kronecker product tensor multiplies their
-evaluations. -/
-theorem eval_local_mul [Fintype I] [DecidableEq I] {A' B' : I → Type}
-    [∀ i, Fintype (A i)] [∀ i, Fintype (A' i)]
-    (M : ∀ i, Matrix (B i) (A i) ℂ) (N : ∀ i, Matrix (B' i) (A' i) ℂ)
-    (X : (∀ i, A i) → ℂ) (Y : (∀ i, A' i) → ℂ) (b : ∀ i, B i × B' i) :
-    LocalMap.eval (⟨fun i => Matrix.of fun y x => M i y.1 x.1 * N i y.2 x.2⟩ :
-        LocalMap ℂ (fun i => A i × A' i) (fun i => B i × B' i))
-      (fun a => X (fun i => (a i).1) * Y (fun i => (a i).2)) b =
-      (LocalMap.eval ⟨M⟩ X fun i => (b i).1) * (LocalMap.eval ⟨N⟩ Y fun i => (b i).2) := by
-  simp only [LocalMap.eval, Matrix.of_apply]
-  rw [Finset.sum_mul_sum, ← Fintype.sum_prod_type']
-  refine Fintype.sum_equiv (Equiv.arrowProdEquivProdArrow I A A') _ _ fun a => ?_
-  simp only [Equiv.arrowProdEquivProdArrow_apply, Finset.prod_mul_distrib]
-  exact mul_mul_mul_comm _ _ _ _
-
 /-- Evaluating `prodMap` multiplies the evaluations of its factors. -/
 theorem eval_prodMap [Fintype I] [DecidableEq I] {A' B' : I → Type}
     [∀ i, Fintype (A i)] [∀ i, Fintype (A' i)]
     (M : ControlMap C A B) (N : ControlMap C A' B') (c : ∀ i, C i)
     (X : (∀ i, A i) → ℂ) (Y : (∀ i, A' i) → ℂ) (b : ∀ i, B i × B' i) :
     (prodMap M N).eval c (fun a => X (fun i => (a i).1) * Y (fun i => (a i).2)) b =
-      M.eval c X (fun i => (b i).1) * N.eval c Y (fun i => (b i).2) :=
-  eval_local_mul (fun i => M i (c i)) (fun i => N i (c i)) X Y b
+      M.eval c X (fun i => (b i).1) * N.eval c Y (fun i => (b i).2) := by
+  -- `LocalMap.parallel` is opaque in `LocalMap.lean`, so `eval_parallel` cannot rewrite `prodMap`
+  -- without modifying `LocalMap.lean`; unfold the sitewise product directly.
+  simp only [eval, localMap, prodMap, LocalMap.eval, Matrix.of_apply]
+  rw [Finset.sum_mul_sum, ← Fintype.sum_prod_type']
+  refine Fintype.sum_equiv (Equiv.arrowProdEquivProdArrow I A A') _ _ fun a => ?_
+  simp only [Equiv.arrowProdEquivProdArrow_apply, Finset.prod_mul_distrib]
+  exact mul_mul_mul_comm _ _ _ _
 
 /-- Block difference map on `PartyTensor.directSum`, negating the second block at a designated
 site `j`. -/
@@ -499,14 +481,6 @@ variable {Γ : Type} [AddCommGroup Γ] [Fintype Γ] [DecidableEq Γ] {C : I → 
     (if i = i₀ then (Fintype.card Γ : ℂ)⁻¹ else 1) *
     if h : i ∈ K then a h (phase i c x) else 1
 
-omit [Fintype Γ] [DecidableEq Γ] in
-private theorem addChar_sum {ι : Type*} (s : Finset ι) (f : ι → Γ) (χ : AddChar Γ ℂ) :
-    χ (∑ i ∈ s, f i) = ∏ i ∈ s, χ (f i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih => simp [hi, AddChar.map_add_eq_mul, ih]
-
 -- mono-type: AddChar Γ ℂ is a PartyTensor ℂ I index, fixing Γ to Type 0
 /-- Contracting `fourierMatrix` against the character-labeled partial diagonal evaluates the
 indicator that `∑ i ∈ K, phase i (c i) (x i) = 0`. -/
@@ -522,7 +496,7 @@ theorem eval_fourierMatrix (K : Finset I) (i₀ : I) (phase : ∀ i, C i → B i
     change (∏ i, (if i = i₀ then (Fintype.card Γ : ℂ)⁻¹ else 1) *
       if h : i ∈ K then χ (phase i (c i) (x i)) else 1) = _
     simp only [Finset.prod_mul_distrib, Finset.prod_ite_eq', Finset.mem_univ, ite_true,
-      addChar_sum]
+      Cslib.ForMathlib.AddChar.map_sum_eq_prod]
     congr 1
     simp [Finset.prod_ite_mem]
   simp_rw [hterm]

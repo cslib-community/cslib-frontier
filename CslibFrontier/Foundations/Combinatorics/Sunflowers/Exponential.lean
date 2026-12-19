@@ -7,9 +7,10 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Sunflowers.BroadcastCorrection
+public import CslibFrontier.Foundations.Combinatorics.Sunflowers.LocalFilter
 public import CslibFrontier.Foundations.Combinatorics.Sunflowers.PlanarPlacement
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+import CslibFrontier.Foundations.Combinatorics.Sunflowers.BroadcastCorrection
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -17,12 +18,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Spectral comparison and exponential sunflower bounds
 
-This module completes the formalization of [OpenAI, *An Exponential Bound for
-Sunflowers*][OpenAI2026Sunflowers], combining the rainbow transfer (`WordTransfer`), local tensor
-filters (`LocalFilter`), alphabet-uniform equality filters (`BroadcastCorrection`), and planar
-mean-width configuration (`PlanarPlacement`) on top of `Cslib.PartyTensor.SpectralSpace`,
-`Cslib.PartyTensor.AdditiveSpectralPoint`, `Cslib.Geometry.planarMeanWidth`, and
-`Cslib.ContainsSunflower`.
+This module formalizes the spectral comparison and conditional exponential sunflower bound of
+[OpenAI, *An Exponential Bound for Sunflowers*][OpenAI2026Sunflowers], combining the rainbow
+transfer (`WordTransfer`), local tensor filters (`LocalFilter`), alphabet-uniform equality filters
+(`BroadcastCorrection`), and planar mean-width configuration (`PlanarPlacement`) on top of
+`Cslib.PartyTensor.SpectralSpace`, `Cslib.PartyTensor.AdditiveSpectralPoint`,
+`Cslib.Geometry.planarMeanWidth`, and `Cslib.ContainsSunflower`.
 
 ## Main definitions
 
@@ -459,16 +460,12 @@ theorem exists_rule_device {n : ℕ} (φ : AdditiveSpectralPoint ℂ (PlacementS
     (hw : d.Works (maskDiagonalPrice φ)) : UniformRule φ q := by
   classical
   have hP := d.hL.mono (Finset.subset_union_left (s₂ := d.R))
-  have h01 : (0 : Fin (n + 2)) ≠ 1 := by
-    intro h
-    have := congrArg Fin.val h
-    simp at this
-  have hd := (mem_anchorRules.mp hq).distinct h01
+  have hd := (mem_anchorRules.mp hq).distinct Fin.zero_ne_one
   have hex : ∃ B : ℝ, ∀ m : ℕ, ∃ R Q : PartyTensor ℂ (PlacementSite n),
       (∃ x, R.entry x ≠ 0) ∧ (∃ x, Q.entry x ≠ 0) ∧ logPrice φ R - logPrice φ Q ≤ B ∧
       EqualityMaps (d.L ∪ d.R) d.T (Fin m) R Q := by
     rcases hw with hgap | ⟨s, hT, he⟩
-    · exact exists_equality_filter φ _ _ hP d.hT (d.disjoint hd.2.1 hd.2.2) hgap
+    · exact exists_equality_filter φ _ _ (d.disjoint hd.2.1 hd.2.2) hgap
     · rw [hT]
       exact copyFilter φ _ _ hP he
   obtain ⟨B, hB⟩ := hex
@@ -597,10 +594,10 @@ theorem exists_devices_of_planarMeanWidthSpace [DecidableEq Plane]
 
 /-- **Conditional exponential word bound** [OpenAI2026Sunflowers]. Assuming a complex planar
 mean-width spectral space `PlanarMeanWidthSpace` (whose construction from
-[OpenAI2026EuclideanSpectrum] remains open under #8623), for every `r ≥ 3` there is a uniform base
+[OpenAI2026EuclideanSpectrum] remains open under #8623), for every `r ≥ 2` there is a uniform base
 `D ≥ 1` such that every `WordFree r` family `W ⊆ (Fin k → Fin m)` satisfies `W.card ≤ D ^ k`. -/
 theorem wordFree_card_le_pow_of_planarMeanWidthSpace [DecidableEq Plane]
-    (P : PlanarMeanWidthSpace) (r : ℕ) (hr : 3 ≤ r) :
+    (P : PlanarMeanWidthSpace) (r : ℕ) (hr : 2 ≤ r) :
     ∃ D : ℕ, 1 ≤ D ∧ ∀ (k m : ℕ) (W : Finset (Fin k → Fin m)),
       WordFree r W → W.card ≤ D ^ k := by
   classical
@@ -624,11 +621,11 @@ universe u
 
 /-- **Conditional exponential sunflower theorem** [OpenAI2026Sunflowers]. Assuming a complex planar
 mean-width spectral space `PlanarMeanWidthSpace` (whose construction from
-[OpenAI2026EuclideanSpectrum] remains open under #8623), for every `r ≥ 3` there is a uniform base
+[OpenAI2026EuclideanSpectrum] remains open under #8623), for every `r ≥ 2` there is a uniform base
 `C ≥ 1` such that every `k`-uniform set family `F` with `C ^ k < F.card` contains an `r`-sunflower
 (`Cslib.ContainsSunflower r F`). -/
 theorem containsSunflower_exponential_of_planarMeanWidthSpace [DecidableEq Plane]
-    (P : PlanarMeanWidthSpace) (r : ℕ) (hr : 3 ≤ r) :
+    (P : PlanarMeanWidthSpace) (r : ℕ) (hr : 2 ≤ r) :
     ∃ C : ℕ, 1 ≤ C ∧ ∀ (k : ℕ) (α : Type u) [DecidableEq α] (F : Finset (Finset α)),
       (∀ A ∈ F, A.card = k) → C ^ k < F.card → Cslib.ContainsSunflower r F := by
   obtain ⟨D, _, hword⟩ := wordFree_card_le_pow_of_planarMeanWidthSpace P r hr
@@ -648,13 +645,6 @@ private example :
   let F : Finset (Finset (Fin 3)) := {({0, 1} : Finset (Fin 3)), {0, 2}, {1, 2}}
   exists_rainbow_subfamily (k := 2) (by decide) F (by decide)
 
-private example (p : BinaryDirection 2) (x y : BinaryWord 2) :
-    pairName p x = pairName p y ↔ x = y ∨ p.val = x + y :=
-  pairName_eq_iff p x y
-
-private example : Fintype.card (BinaryWord 2) = 4 ∧ Fintype.card (BinaryDirection 2) = 3 := by
-  simp
-
 private example :
     0 < placementWidth (Finset.univ : Finset (PlacementSite 1)) -
       ∑ g : Fin 3, placementWidth (siteFiber g) :=
@@ -664,16 +654,6 @@ private example :
     ∃ d : RuleSites (n := 2) ⟨2, 3, 0⟩, d.Works placementWidth :=
   exists_rule_sites ⟨2, 3, 0⟩ (mem_anchorRules.mpr
     (IsAnchorRule.satellites 2 3 (by decide) (by decide) (by decide) (by decide) (by decide)))
-
-private example (φ : AdditiveSpectralPoint ℂ (Fin 2)) (c : Fin 2 → Fin 3) :
-    (Device.unit (Fin 2) (Fin 3)).cost φ = 0 ∧
-      (Device.unit (Fin 2) (Fin 3)).out c = (1 : PartyTensor ℂ (Fin 2)).entry :=
-  ⟨Device.cost_unit φ, Device.out_unit c⟩
-
-private example [DecidableEq Plane] (P : PlanarMeanWidthSpace) :
-    ∃ C : ℕ, 1 ≤ C ∧ ∀ (k : ℕ) (α : Type) [DecidableEq α] (F : Finset (Finset α)),
-      (∀ A ∈ F, A.card = k) → C ^ k < F.card → Cslib.ContainsSunflower 3 F :=
-  containsSunflower_exponential_of_planarMeanWidthSpace P 3 (by decide)
 
 end NonVacuity
 

@@ -125,8 +125,7 @@ theorem IsAnchorRule.distinct [Preorder G] {A B : G} {q : Rule G}
   classical
   simp [anchorRules]
 
-/-- Case analysis over `anchorRules (0 : Fin (n + 2)) 1`. -/
-theorem anchorRules_fin_cases {n : ℕ} {P : Rule (Fin (n + 2)) → Prop}
+private theorem anchorRules_fin_cases {n : ℕ} {P : Rule (Fin (n + 2)) → Prop}
     (ab : ∀ i : Fin n, P ⟨0, 1, i.succ.succ⟩)
     (az : ∀ i : Fin n, P ⟨0, i.succ.succ, 1⟩)
     (bz : ∀ i : Fin n, P ⟨1, i.succ.succ, 0⟩)
@@ -189,8 +188,7 @@ theorem admissible_of_isAnchorRule [LinearOrder G] {A B : G} (f : G → α)
     · exact left_ne hiA (hr _ (.satellites i j hiA hiB hjA hjB hlt) hij).symm
     · exact left_ne hjA (hr _ (.satellites j i hjA hjB hiA hiB hgt) hij.symm).symm
 
-/-- `Finset`-indexed form of `admissible_of_isAnchorRule`. -/
-theorem admissible_of_anchorRules [Fintype G] [LinearOrder G] {A B : G}
+private theorem admissible_of_anchorRules [Fintype G] [LinearOrder G] {A B : G}
     (f : G → α) (h : ∀ q ∈ anchorRules A B, q.Holds f) : Admissible f :=
   admissible_of_isAnchorRule f fun q hq => h q (mem_anchorRules.mpr hq)
 
@@ -257,8 +255,7 @@ theorem norm_xy (x y : ℝ) : ‖xy x y‖ = Real.sqrt (x ^ 2 + y ^ 2) := by
 @[expose] def rectangle [DecidableEq Plane] (a b c d : ℝ) : Finset Plane :=
   {xy a c, xy a d, xy b c, xy b d}
 
-/-- Every `rectangle` is nonempty. -/
-theorem rectangle_nonempty [DecidableEq Plane] (a b c d : ℝ) :
+private theorem rectangle_nonempty [DecidableEq Plane] (a b c d : ℝ) :
     (rectangle a b c d).Nonempty :=
   Finset.insert_nonempty _ _
 
@@ -297,46 +294,43 @@ theorem planarMeanWidth_rectangle [DecidableEq Plane] (a b c d : ℝ) :
   simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, add_zero, zero_add,
     Real.sqrt_sq_eq_abs, abs_sub_comm]
 
-private theorem vertical_mem_of_convex {C : Set Plane} (hC : Convex ℝ C) {x a y b : ℝ}
-    (ha : a ≤ y) (hb : y ≤ b) (h1 : xy x a ∈ C) (h2 : xy x b ∈ C) : xy x y ∈ C := by
-  have hseg : y ∈ segment ℝ a b := by rw [segment_eq_Icc (ha.trans hb)]; exact ⟨ha, hb⟩
-  obtain ⟨s, t, hs, ht, hst, hy⟩ := hseg
-  have h := hC h1 h2 hs ht hst
-  have he : s • xy x a + t • xy x b = xy x y := by
-    ext i
-    fin_cases i
-    · change s * x + t * x = x
-      rw [← add_mul, hst, one_mul]
-    · exact hy
-  rwa [he] at h
-
-private theorem horizontal_mem_of_convex {C : Set Plane} (hC : Convex ℝ C) {a x b y : ℝ}
-    (ha : a ≤ x) (hb : x ≤ b) (h1 : xy a y ∈ C) (h2 : xy b y ∈ C) : xy x y ∈ C := by
+private theorem coord_mem_of_convex {C : Set Plane} (hC : Convex ℝ C)
+    {a x b : ℝ} (ha : a ≤ x) (hb : x ≤ b) {p : ℝ → Plane}
+    (haff : ∀ s t : ℝ, s + t = 1 → s • p a + t • p b = p (s * a + t * b))
+    (h1 : p a ∈ C) (h2 : p b ∈ C) : p x ∈ C := by
   have hseg : x ∈ segment ℝ a b := by rw [segment_eq_Icc (ha.trans hb)]; exact ⟨ha, hb⟩
   obtain ⟨s, t, hs, ht, hst, hx⟩ := hseg
+  simp only [smul_eq_mul] at hx
   have h := hC h1 h2 hs ht hst
-  have he : s • xy a y + t • xy b y = xy x y := by
-    ext i
-    fin_cases i
-    · exact hx
-    · change s * y + t * y = y
-      rw [← add_mul, hst, one_mul]
-  rwa [he] at h
+  rwa [haff s t hst, hx] at h
 
-/-- A point on a vertical segment lies in the convex hull of its endpoints. -/
-theorem xy_mem_hull_vpair [DecidableEq Plane] (x : ℝ) {a y b : ℝ} (ha : a ≤ y) (hb : y ≤ b) :
+private theorem vertical_mem_of_convex {C : Set Plane} (hC : Convex ℝ C) {x a y b : ℝ}
+    (ha : a ≤ y) (hb : y ≤ b) (h1 : xy x a ∈ C) (h2 : xy x b ∈ C) : xy x y ∈ C :=
+  coord_mem_of_convex hC ha hb (p := xy x) (fun s t hst => by
+    ext i; fin_cases i
+    · change s * x + t * x = x; rw [← add_mul, hst, one_mul]
+    · rfl) h1 h2
+
+private theorem horizontal_mem_of_convex {C : Set Plane} (hC : Convex ℝ C) {a x b y : ℝ}
+    (ha : a ≤ x) (hb : x ≤ b) (h1 : xy a y ∈ C) (h2 : xy b y ∈ C) : xy x y ∈ C :=
+  coord_mem_of_convex hC ha hb (p := fun u => xy u y) (fun s t hst => by
+    ext i; fin_cases i
+    · rfl
+    · change s * y + t * y = y; rw [← add_mul, hst, one_mul]) h1 h2
+
+private theorem xy_mem_hull_vpair [DecidableEq Plane] (x : ℝ) {a y b : ℝ}
+    (ha : a ≤ y) (hb : y ≤ b) :
     xy x y ∈ convexHull ℝ (↑({xy x a, xy x b} : Finset Plane) : Set Plane) :=
   vertical_mem_of_convex (convex_convexHull ℝ _) ha hb
     (subset_convexHull ℝ _ (by simp)) (subset_convexHull ℝ _ (by simp))
 
-/-- A point on a horizontal segment lies in the convex hull of its endpoints. -/
-theorem xy_mem_hull_hpair [DecidableEq Plane] {a x b : ℝ} (y : ℝ) (ha : a ≤ x) (hb : x ≤ b) :
+private theorem xy_mem_hull_hpair [DecidableEq Plane] {a x b : ℝ} (y : ℝ)
+    (ha : a ≤ x) (hb : x ≤ b) :
     xy x y ∈ convexHull ℝ (↑({xy a y, xy b y} : Finset Plane) : Set Plane) :=
   horizontal_mem_of_convex (convex_convexHull ℝ _) ha hb
     (subset_convexHull ℝ _ (by simp)) (subset_convexHull ℝ _ (by simp))
 
-/-- A point inside `[a, b] × [c, d]` lies in the convex hull of its four corners. -/
-theorem xy_mem_hull_rectangle [DecidableEq Plane] {a x b c y d : ℝ}
+private theorem xy_mem_hull_rectangle [DecidableEq Plane] {a x b c y d : ℝ}
     (ha : a ≤ x) (hb : x ≤ b) (hc : c ≤ y) (hd : y ≤ d) :
     xy x y ∈ convexHull ℝ (rectangle a b c d : Set Plane) := by
   apply horizontal_mem_of_convex (convex_convexHull ℝ _) ha hb
@@ -406,14 +400,8 @@ variable {n : ℕ}
 @[simp, scoped grind =] theorem siteGroup_z (i : Fin n) :
     siteGroup (siteZ i) = i.succ.succ := rfl
 
-private theorem fin_zero_ne_one : (0 : Fin (n + 2)) ≠ 1 := by
-  intro h; have h' := congrArg Fin.val h; simp at h'
-
-private theorem sat_ne_zero (i : Fin n) : i.succ.succ ≠ (0 : Fin (n + 2)) := by
-  intro h; have h' := congrArg Fin.val h; simp at h'
-
-private theorem sat_ne_one (i : Fin n) : i.succ.succ ≠ (1 : Fin (n + 2)) := by
-  intro h; have h' := congrArg Fin.val h; simp at h'
+private theorem sat_ne_one (i : Fin n) : i.succ.succ ≠ (1 : Fin (n + 2)) :=
+  fun h => Fin.succ_ne_zero i (Fin.succ_inj.mp (h.trans Fin.succ_zero_eq_one.symm))
 
 /-- The sites belonging to group `g`. -/
 @[expose] def siteFiber (g : Fin (n + 2)) : Finset (PlacementSite n) :=
@@ -430,7 +418,7 @@ theorem siteFiber_zero : siteFiber (0 : Fin (n + 2)) = Finset.univ.image siteA :
   rcases s with j | (j | i)
   · exact iff_of_true (mem_siteFiber.mpr (siteGroup_a j))
       (Finset.mem_image.mpr ⟨j, Finset.mem_univ _, rfl⟩)
-  · simp [siteGroup, siteA, fin_zero_ne_one.symm]
+  · simp [siteGroup, siteA, (Fin.zero_ne_one (n := n)).symm]
   · simp [siteGroup, siteA]
 
 /-- Group `1` consists of all right anchor sites. -/
@@ -447,7 +435,7 @@ theorem siteFiber_one : siteFiber (1 : Fin (n + 2)) = Finset.univ.image siteB :=
     siteFiber i.succ.succ = {siteZ i} := by
   ext s
   rcases s with j | (j | k)
-  · simp [siteGroup, siteZ, (sat_ne_zero i).symm]
+  · simp [siteGroup, siteZ, (Fin.succ_ne_zero _).symm]
   · simp [siteGroup, siteZ, (sat_ne_one i).symm]
   · simp [siteGroup, siteZ]
 

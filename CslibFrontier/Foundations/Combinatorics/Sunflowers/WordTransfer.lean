@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Data.Fin.Tuple.Basic
-public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.Nat.Factorial
 
@@ -32,15 +30,16 @@ implies `Cslib.ContainsSunflower r F` for every `k`-uniform family with
 `(3 * max 1 D) ^ k < F.card` (`containsSunflower_of_wordBound`).
 
 This module also provides the binary-word pair-naming primitives (`BinaryWord`, `BinaryDirection`,
-`pairName`, `difference`, `matchingSum`) used by the recursive equality filter.
+`pairName`, `binaryAlphabetEmbedding`) used by the recursive equality filter.
 
 ## Main definitions
 
 * `Cslib.Combinatorics.Sunflowers.IsConstant`, `Admissible`, `WordAdmissible`, `WordFree`:
   sunflower-freeness for families of words.
-* `Cslib.Combinatorics.Sunflowers.BinaryWord`, `BinaryDirection`, `pairName`, `difference`:
+* `Cslib.Combinatorics.Sunflowers.BinaryWord`, `BinaryDirection`, `pairName`:
   binary words, nonzero directions, and unordered pair names.
-* `Cslib.Combinatorics.Sunflowers.wordEmbedding`, `binaryAlphabetEmbedding`: alphabet relabelings.
+* `Cslib.Combinatorics.Sunflowers.binaryAlphabetEmbedding`: one-hot embedding of `Fin n` into
+  `BinaryWord n`.
 
 ## Main results
 
@@ -52,7 +51,6 @@ This module also provides the binary-word pair-naming primitives (`BinaryWord`, 
   bound to `Cslib.ContainsSunflower` over any ground type.
 * `Cslib.Combinatorics.Sunflowers.exists_natBase_of_logb_bound`: turning a linear `log₂` bound into
   a uniform natural exponential base.
-* `Cslib.Combinatorics.Sunflowers.matchingSum`: exact sum over matching pair-name directions.
 
 ## References
 
@@ -103,10 +101,7 @@ theorem WordAdmissible.injective_of_not_isConstant {w : ι → I → β}
   by_contra hne
   exact hn (h.isConstant_of_repeat hne heq)
 
-/-- An injective indexed family of `r` members of `F` with constant pairwise intersection witnesses
-`Cslib.ContainsSunflower r F` whenever every member contains the core (in particular for `r ≥ 2`,
-or with explicit core containment). -/
-theorem containsSunflower_of_indexed [DecidableEq α] {r : ℕ} {F : Finset (Finset α)}
+private theorem containsSunflower_of_indexed [DecidableEq α] {r : ℕ} {F : Finset (Finset α)}
     {w : Fin r → Finset α} (hmem : ∀ i, w i ∈ F) (hinj : Function.Injective w)
     {K : Finset α} (hsub : ∀ i, K ⊆ w i) (hcore : ∀ i j, i ≠ j → w i ∩ w j = K) :
     Cslib.ContainsSunflower r F := by
@@ -123,8 +118,7 @@ theorem containsSunflower_of_indexed [DecidableEq α] {r : ℕ} {F : Finset (Fin
     obtain ⟨j, -, rfl⟩ := Finset.mem_map.mp hB
     exact hcore i j fun heq => hne (congrArg e heq)
 
-/-- A zero-uniform family of distinct finite sets has at most one member. -/
-theorem zero_uniform_card_le_one {F : Finset (Finset α)} (hF : ∀ A ∈ F, A.card = 0) :
+private theorem zero_uniform_card_le_one {F : Finset (Finset α)} (hF : ∀ A ∈ F, A.card = 0) :
     F.card ≤ 1 :=
   Finset.card_le_one.mpr fun A hA B hB =>
     (Finset.card_eq_zero.mp (hF A hA)).trans (Finset.card_eq_zero.mp (hF B hB)).symm
@@ -144,14 +138,6 @@ theorem card_binaryWord (b : ℕ) :
     Fintype.card (BinaryWord b) = 2 ^ b := by
   simp [BinaryWord, ZMod.card]
 
-/-- The cardinality of `BinaryDirection b` is `2 ^ b - 1`. -/
-theorem card_binaryDirection (b : ℕ) :
-    Fintype.card (BinaryDirection b) = 2 ^ b - 1 := by
-  classical
-  rw [show Fintype.card (BinaryDirection b) = _ from
-    Fintype.card_subtype_compl (· = (0 : BinaryWord b))]
-  simp
-
 /-- Every positive length admits a nonzero binary direction (the all-ones word). -/
 instance {b : ℕ} : Nonempty (BinaryDirection (b + 1)) :=
   ⟨⟨fun _ => 1, fun h => one_ne_zero (congrFun h 0)⟩⟩
@@ -161,12 +147,10 @@ private theorem has_pivot {b : ℕ} (p : BinaryDirection b) : ∃ i, p.val i = 1
   exact p.property (funext fun i =>
     (show ∀ a : ZMod 2, a ≠ 1 → a = 0 by decide) _ (h i))
 
-/-- A coordinate where a nonzero binary direction equals `1`. -/
-noncomputable def pivot {b : ℕ} (p : BinaryDirection b) : Fin b :=
+private noncomputable def pivot {b : ℕ} (p : BinaryDirection b) : Fin b :=
   Classical.choose (has_pivot p)
 
-/-- The direction equals `1` at its pivot coordinate. -/
-@[simp, scoped grind =] theorem pivot_bit {b : ℕ} (p : BinaryDirection b) :
+private theorem pivot_bit {b : ℕ} (p : BinaryDirection b) :
     p.val (pivot p) = 1 :=
   Classical.choose_spec (has_pivot p)
 
@@ -207,73 +191,6 @@ theorem pairName_eq_iff {b : ℕ} (p : BinaryDirection (b + 1)) (x y : BinaryWor
     x + y + y = x := by
   rw [add_assoc, binaryWord_add_self, add_zero]
 
-/-- The unique nonzero direction pairing two distinct binary words. -/
-@[expose] def difference {b : ℕ} (x y : BinaryWord b) (h : x ≠ y) : BinaryDirection b :=
-  ⟨x + y, fun hz => h (funext fun i =>
-    (show ∀ a b : ZMod 2, a + b = 0 → a = b by decide) _ _ (congrFun hz i))⟩
-
-/-- The underlying word of `difference x y h` is `x + y`. -/
-@[simp, scoped grind =] theorem difference_val {b : ℕ} (x y : BinaryWord b) (h : x ≠ y) :
-    (difference x y h).val = x + y := rfl
-
-/-- For distinct words `x ≠ y`, their pair names in direction `p` match iff
-`p = difference x y h`. -/
-theorem pairName_eq_iff_direction {b : ℕ} (p : BinaryDirection (b + 1))
-    (x y : BinaryWord (b + 1)) (h : x ≠ y) :
-    pairName p x = pairName p y ↔ p = difference x y h := by
-  rw [pairName_eq_iff, or_iff_right h, Subtype.ext_iff]
-  rfl
-
-/-- Summing over directions whose pair names match retains all directions when `x = y` and only the
-difference direction when `x ≠ y`. -/
-theorem matchingSum {b : ℕ} {M : Type*} [AddCommMonoid M] (x y : BinaryWord (b + 1))
-    (f : BinaryDirection (b + 1) → M) :
-    (∑ p, if pairName p x = pairName p y then f p else 0) =
-      if h : x = y then ∑ p, f p else f (difference x y h) := by
-  classical
-  by_cases h : x = y
-  · simp [h]
-  · simp [h, pairName_eq_iff_direction _ _ _ h]
-
-end BinaryWords
-
-section Alphabet
-
-variable {I α β : Type*}
-
-/-- Relabel all coordinates of a word by the same alphabet embedding. -/
-@[expose] def wordEmbedding (e : α ↪ β) : (I → α) ↪ (I → β) where
-  toFun w c := e (w c)
-  inj' _ _ h := funext fun c => e.injective (congrFun h c)
-
-/-- Applying an injective relabeling preserves admissibility. -/
-theorem admissible_relabel_iff {ι : Type*} (e : α ↪ β) {f : ι → α} :
-    Admissible (fun i => e (f i)) ↔ Admissible f := by
-  constructor
-  · rintro (h | h)
-    · exact Or.inl fun i j => e.injective (h i j)
-    · exact Or.inr fun _ _ he => h (congrArg e he)
-  · rintro (h | h)
-    · exact Or.inl fun i j => congrArg e (h i j)
-    · exact Or.inr (e.injective.comp h)
-
-/-- Mapping a word family by an alphabet embedding preserves `WordFree`. -/
-theorem wordFree_map_iff {r : ℕ} (e : α ↪ β) (W : Finset (I → α)) :
-    WordFree r (W.map (wordEmbedding e)) ↔ WordFree r W := by
-  constructor
-  · intro h w hw hadm i j
-    apply (wordEmbedding e).injective
-    apply h (fun t => wordEmbedding e (w t))
-    · exact fun t => Finset.mem_map.mpr ⟨_, hw t, rfl⟩
-    · exact fun c => (admissible_relabel_iff e).mpr (hadm c)
-  · intro h w hw hadm i j
-    choose v hv heq using fun t => Finset.mem_map.mp (hw t)
-    have hword : WordAdmissible v := fun c =>
-      (admissible_relabel_iff e).mp (by
-        change Admissible (fun i => wordEmbedding e (v i) c)
-        simpa only [heq] using hadm c)
-    rw [← heq i, ← heq j, h v hv hword i j]
-
 /-- One-hot embedding of `Fin n` into `BinaryWord n`. -/
 @[expose] def binaryAlphabetEmbedding (n : ℕ) : Fin n ↪ BinaryWord n where
   toFun x i := if x = i then 1 else 0
@@ -281,12 +198,7 @@ theorem wordFree_map_iff {r : ℕ} (e : α ↪ β) (W : Finset (I → α)) :
     by_contra hne
     exact hne (show y = x by simpa using congrFun h x).symm
 
-/-- Passing to a binary-word alphabet preserves both cardinality and sunflower-freeness. -/
-theorem exists_binary_word_family {r n : ℕ} {W : Finset (I → Fin n)} (h : WordFree r W) :
-    ∃ B : Finset (I → BinaryWord n), B.card = W.card ∧ WordFree r B :=
-  ⟨_, Finset.card_map _, (wordFree_map_iff (binaryAlphabetEmbedding n) W).mpr h⟩
-
-end Alphabet
+end BinaryWords
 
 section RainbowTransfer
 
