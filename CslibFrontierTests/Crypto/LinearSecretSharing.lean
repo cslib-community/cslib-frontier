@@ -7,13 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearComposition
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearPolyTime
 
 /-!
 # Linear, Composed, and Hierarchical Secret Sharing Tests
@@ -566,5 +564,102 @@ theorem birkhoff_zmod6_commRing_recovery :
   decide
 
 end CslibFrontierTests.Crypto.HierarchicalSecretSharing
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.WordLSSSPolyTime
+
+open Cslib Cslib.Circuits Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Probability Cslib.Probability.PMF Turing.MultiTapeTM
+open scoped ENNReal
+
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+private abbrev ops5 : FieldOps ℕ := FieldOps.zmodBinOps 5
+
+private def opsMod5 : FieldOps ℕ where
+  zero := 0
+  one := 1
+  norm := (· % 5)
+  inv := fun x => (x ^ 3) % 5
+  add := fun a b => (a + b) % 5
+  sub := fun a b => (a + 5 - b % 5) % 5
+  mul := fun a b => (a * b) % 5
+  node := (· % 5)
+
+private def example22_3Word : WordMSP ℕ where
+  tailDim := 4
+  partyRows :=
+    [ [[1, 1, 0, 0, 0], [1, 0, 0, 1, 0]]
+    , [[0, 0, 1, 0, 0]]
+    , [[0, 4, 4, 0, 0], [0, 0, 0, 0, 1]]
+    , [[0, 0, 0, 4, 4]] ]
+
+private theorem example22_3Word_allLt : WordMSP.AllLt 5 example22_3Word := by
+  unfold WordMSP.AllLt
+  decide
+
+private theorem example22_3Word_represents :
+    WordMSP.RepresentsMSP ops5 ((↑) : ℕ → ZMod 5) example22_3Word
+      CslibFrontierTests.LinearSecretSharing.example22_3 := by
+  refine ⟨by decide, by decide, fun p => ?_, fun mat hmat row hrow => ?_, fun p r c => ?_⟩
+  · fin_cases p <;> decide
+  · simp only [example22_3Word, List.mem_cons, List.not_mem_nil, or_false] at hmat
+    rcases hmat with rfl | rfl | rfl | rfl <;>
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hrow <;>
+      rcases hrow with rfl | rfl <;> decide
+  · fin_cases p <;> fin_cases r <;> fin_cases c <;> decide
+
+private theorem word_elimination_exec_checks :
+    Cslib.List.prefixSums [2, 3, 1] = [0, 2, 5] ∧
+    Cslib.List.splitByLengths [1, 2, 3, 4] [1, 2, 1] = [[1], [2, 3], [4]] ∧
+    opsMod5.kernelBasisWord 2 [[1, 1]] = [[0, 0], [4, 1]] ∧
+    opsMod5.kernelVecAtWord 2 [[1, 1]] 0 = [1, 4] ∧
+    opsMod5.vecMulSolveWord 2 [[1, 0], [0, 1]] [2, 3] = [2, 3] ∧
+    (example22_3Word.stackWord opsMod5 [0, 1, 2]).length = 6 ∧
+    (example22_3Word.recombinationWord opsMod5 [0, 1, 2]).getD 0 [] = [1, 0] ∧
+    (example22_3Word.nullVectorWord opsMod5 [0, 2]).getD 0 0 = 1 ∧
+    (example22_3Word.normalFormWord opsMod5 [0, 2]).tailDim = 4 := by
+  decide
+
+private theorem word_zmodBinOps5_exec_checks :
+    ops5.kernelVecAtWord 2 [[1, 1]] 0 = [1, 4] ∧
+    ops5.vecMulSolveWord 2 [[1, 0], [0, 1]] [2, 3] = [2, 3] ∧
+    (example22_3Word.recombinationWord ops5 [0, 1, 2]).getD 0 [] = [1, 0] ∧
+    (example22_3Word.nullVectorWord ops5 [0, 2]).getD 0 0 = 1 := by
+  unfold ops5 WordMSP.recombinationWord WordMSP.nullVectorWord WordMSP.stackWord
+    FieldOps.vecMulSolveWord FieldOps.kernelVecAtWord FieldOps.kernelBasisWord
+    FieldOps.kernelStep FieldOps.dot FieldOps.zmodBinOps FieldOps.zmodOps BinaryGcd.modInv
+  decide
+
+private theorem word_lsss_exec_checks :
+    linearShareWithKey opsMod5 example22_3Word [1, 2, 3, 4] 2 =
+      [[3, 0], [2], [2, 4], [3]] ∧
+    linearCombineWord opsMod5 example22_3Word [0, 1, 2]
+      (linearShareWithKey opsMod5 example22_3Word [1, 2, 3, 4] 2) = 2 ∧
+    linearCombineWord opsMod5 example22_3Word [0, 2, 3]
+      (linearShareWithKey opsMod5 example22_3Word [1, 2, 3, 4] 2) = 2 ∧
+    maskShares [0, 2] (linearShareWithKey opsMod5 example22_3Word [1, 2, 3, 4] 2) =
+      [[3, 0], [], [2, 4], []] := by
+  decide
+
+private def φ23Raw : ThresholdFormula ℕ :=
+  .threshold 2 [.leaf 0, .leaf 1, .leaf 2]
+
+private theorem threshold_compiler_exec_checks :
+    ({ isGate := false, arg1 := 0, arg2 := 0 } : FormulaToken).arg1 = 0 ∧
+    (ThresholdFormula.toPostorder φ23Raw).length = 4 ∧
+    (ThresholdFormula.toPostorderList [φ23Raw]).length = 4 ∧
+    (ofPartyWord opsMod5 3 1).partyRows.length = 3 ∧
+    (thresholdComposeWord opsMod5 3 2 [1, 2, 3]
+      [ofPartyWord opsMod5 3 0, ofPartyWord opsMod5 3 1, ofPartyWord opsMod5 3 2]).tailDim = 1 ∧
+    (compilePostorderStep opsMod5 3 [1, 2, 3] []
+      { isGate := false, arg1 := 0, arg2 := 0 }).length = 1 ∧
+    (compilePostorder opsMod5 3 [1, 2, 3] (ThresholdFormula.toPostorder φ23Raw)).length = 1 := by
+  decide
+
+end CslibFrontierTests.Crypto.WordLSSSPolyTime
 
 end

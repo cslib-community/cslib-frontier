@@ -1092,6 +1092,7 @@ public import CslibFrontier.DataStructure.Rope.Split
 public import CslibFrontier.Logics.Propositional.CSP.SignWire
 public import CslibFrontier.Computability.Communication.TopDown.Correlation.Parity
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Time
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.PrefixSums
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayTheorem
 public import CslibFrontier.Computability.DecisionTree.SparseRestriction
@@ -16503,11 +16504,13 @@ public import CslibFrontier.Crypto.Protocols.PAKE.SequentialCombiner
 public import CslibFrontier.GameTheory.Network.TriggeringModel
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
+public import CslibFrontier.Computability.Circuit.SpanProgram.EliminationPolyTime
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.JohnsonBound
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCases
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Encoding
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Languages.Electrical.NetlistDevices
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearPolyTime
 public import CslibFrontier.DataStructure.CellProbe.Randomized.StateTransition
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.CrossedPair
 public import CslibFrontier.Computability.Languages.Splicing.Basic
