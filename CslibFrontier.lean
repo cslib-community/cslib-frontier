@@ -16052,6 +16052,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.ZeroSum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Branch
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
+public import CslibFrontier.Computability.Probabilistic.Oracle.Repeat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.DriverComputable
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Batch
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Replicated.PRSS
@@ -16421,6 +16422,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.PowerSubclass
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnifiedRO
+public import CslibFrontier.Tactic.Realize.PPTCommon
 public import CslibFrontier.Foundations.Combinatorics.UnimodalLayerCake
 public import CslibFrontier.Logics.Propositional.DepthThree.SatisfiabilityCoding
 public import CslibFrontier.Languages.Probabilistic.Oracle

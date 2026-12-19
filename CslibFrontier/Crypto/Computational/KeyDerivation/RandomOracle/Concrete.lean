@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -21,7 +20,7 @@ import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Concrete query-bounded RO-KDF bounds and candidate-scan sharpness attacks
@@ -261,23 +260,7 @@ theorem isPPT_candScanWordDistinguisher {X : ℕ → Type}
     (hcand : ComputableInPolyTime (fun p : ℕ × List Bool => candWords p.1 p.2)
       (encProd encUnary encBits) (encList encBits)) :
     (candScanWordDistinguisher candWords encX).IsPPT encX := by
-  unfold WordRODistinguisher.IsPPT candScanWordDistinguisher
-  let step : List Bool × Bool → List Bool → FunctionOracleComp Unit (List Bool × Bool) :=
-    fun acc qWord =>
-      (fun w => (acc.1, acc.2 || (w == acc.1))) <$>
-        (List.take (acc.1.length + 1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), qWord))
-  have hstep : IsOraclePPTOn (encProd (encProd encBits encBool) encBits) (encProd encBits encBool)
-      (Function.uncurry step) := by
-    realize_ppt [Function.uncurry, step]
-  have hgrowth : ∀ acc item next, next ∈ OracleComp.support (step acc item) →
-      (encProd encBits encBool next).length ≤ (encProd encBits encBool acc).length + 0 := by
-    intro acc item next hnext
-    obtain ⟨w, _, rfl⟩ := (OracleComp.mem_supportWith_map_iff.mp hnext)
-    simp only [length_encProd, Nat.add_zero]
-    cases acc.2 <;> cases w == acc.1 <;> simp
-  exact (IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt)
-    hstep hgrowth).map (by realize_ppt)
+  realize_oracle_ppt [WordRODistinguisher.IsPPT, candScanWordDistinguisher]
 
 private theorem eval_toRODistinguisher_candScan_foldlM {S T : Type}
     [DecidableEq T] (encS : S ↪ List Bool) (encT : T ↪ List Bool)

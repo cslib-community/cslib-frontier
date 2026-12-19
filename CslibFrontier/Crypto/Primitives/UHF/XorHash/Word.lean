@@ -14,10 +14,9 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
-import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -156,16 +155,16 @@ by the framed list of blocks. The certificate covers arbitrary oracle reply leng
 theorem isOraclePPTOn_xorHashWordQueries :
     IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encBits)) encBits
       (fun p : (ℕ × ℕ) × List (List Bool) => xorHashWordQueries p.1.1 p.1.2 p.2) := by
-  have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
-      (fun p : List Bool × List Bool =>
-        (fun reply => List.zipWith Bool.xor p.1 (reply.take p.1.length)) <$>
-          ProbOracleComp.query ((), p.2)) := by
-    simpa only [Functor.map_map, Function.comp_def] using (by realize_ppt :
-      IsOraclePPTOn (encProd encBits encBits) encBits fun p : List Bool × List Bool =>
-        (fun reply => List.zipWith Bool.xor p.1 reply) <$>
-          (List.take p.1.length <$> ProbOracleComp.query ((), p.2)))
-  refine IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt) hstep
-    (growth := 0) fun acc _ _ hnext => ?_
+  let E := encProd (encProd encUnary encUnary) (encList encBits)
+  have hstep : IsOraclePPTOn (encFoldStepInput E encBits encBits) encBits
+      (fun ⟨_, acc, req⟩ => (fun r => List.zipWith Bool.xor acc (r.take acc.length)) <$>
+        ProbOracleComp.query ((), req)) := by
+    simpa only [Functor.map_map, Function.comp_def] using (by realize_oracle_ppt :
+      IsOraclePPTOn (encFoldStepInput E encBits encBits) encBits fun ⟨_, acc, req⟩ =>
+        (fun r => List.zipWith Bool.xor acc r) <$>
+          (List.take acc.length <$> ProbOracleComp.query ((), req)))
+  refine IsOraclePPTOn.foldlMWith_of_bounded_growth (by realize_ppt) (by realize_ppt) hstep
+    (PolyBounded.const 0) fun _ acc _ _ hnext => ?_
   supp_cases hnext with ⟨reply, -, rfl⟩
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
     Nat.min_le_left acc.length (reply.take acc.length).length
