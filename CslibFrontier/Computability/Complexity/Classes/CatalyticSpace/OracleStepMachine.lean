@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
@@ -1276,7 +1274,7 @@ theorem oracleStepMachine_postAction {K : ℕ} (inT' outT' flagT scratchT : Fin 
         (peekInCatAns inT'))
     OracleCatRuns post oracle s cb qLen
       (oracleCatCfg w none inPos wsIn catTape catPos out qBuf ans)
-      (oracleCatCfg w none inPos (stepMachine_mkWs inT' flagT outW flagW)
+      (oracleCatCfg w none inPos (stepMachineMkWs inT' flagT outW flagW)
         catTape catPos out qBuf ans)
       ((4 * actW.length + 8 + (drop7Slot6T.run 0 actW).length + 6) +
         (3 * (actW.length + 1) + 10)) 0 := by
@@ -1290,9 +1288,9 @@ theorem oracleStepMachine_postAction {K : ℕ} (inT' outT' flagT scratchT : Fin 
     (ws := Function.update wsIn inT' (drop7Slot6T.run 0 actW))
     (by simp [wsIn, hio.symm]) hbin (w := w) (inPos := inPos) (out := out)
   have hws4_eq : Function.update (Function.update wsIn inT' (drop7Slot6T.run 0 actW)) outT' [] =
-      stepMachine_mkWs inT' flagT (drop7Slot6T.run 0 actW) flagW := by
+      stepMachineMkWs inT' flagT (drop7Slot6T.run 0 actW) flagW := by
     funext i
-    dsimp only [wsIn, stepMachine_mkWs]
+    dsimp only [wsIn, stepMachineMkWs]
     simp only [Function.update_apply]
     by_cases h1 : i = outT'
     · subst h1
@@ -1302,13 +1300,13 @@ theorem oracleStepMachine_postAction {K : ℕ} (inT' outT' flagT scratchT : Fin 
   rw [hws4_eq] at hr4
   have hr5 := oracleCatRuns_peekInCatAns inT' (oracle := oracle) (w := w) (s := s) (cb := cb)
     (qLen := qLen) hs3 (inPos := inPos)
-    (ws := stepMachine_mkWs inT' flagT (drop7Slot6T.run 0 actW) flagW)
-    (by simpa [stepMachine_mkWs] using hact_eq) hbin (out := out) (ans := ans) hq
-  have hws5_eq : Function.update (stepMachine_mkWs inT' flagT (drop7Slot6T.run 0 actW) flagW) inT'
+    (ws := stepMachineMkWs inT' flagT (drop7Slot6T.run 0 actW) flagW)
+    (by simpa [stepMachineMkWs] using hact_eq) hbin (out := out) (ans := ans) hq
+  have hws5_eq : Function.update (stepMachineMkWs inT' flagT (drop7Slot6T.run 0 actW) flagW) inT'
       (oracleHeaderBits (inputSymAt w inPos) (catTape catPos) ans[0]? ++
-        (stepMachine_mkWs inT' flagT (drop7Slot6T.run 0 actW) flagW inT').drop 6) =
-      stepMachine_mkWs inT' flagT outW flagW := by
-    simp [stepMachine_mkWs, outW]
+        (stepMachineMkWs inT' flagT (drop7Slot6T.run 0 actW) flagW inT').drop 6) =
+      stepMachineMkWs inT' flagT outW flagW := by
+    simp [stepMachineMkWs, outW]
   rw [hws5_eq] at hr5
   exact (OracleCatRuns.of_catRuns hr3 hq rfl).seq
     ((OracleCatRuns.of_catRuns hr4 hq rfl).seq hr5)
@@ -1349,7 +1347,7 @@ theorem oracleStepMachine_round_tail {K : ℕ} (inT' outT' flagT scratchT : Fin 
       (oracleCatCfg w none inPos
         (Function.update (Function.update (fun _ => []) flagT [true]) outT' actW)
         catTape catPos [] qBuf ans)
-      (oracleCatCfg w none inPos' (stepMachine_mkWs inT' flagT outW flagW)
+      (oracleCatCfg w none inPos' (stepMachineMkWs inT' flagT outW flagW)
         catTape' catPos' out' qBuf' ans') tTail dq3 := by
   have hr4 := oracleStepMachine_postAction inT' outT' flagT scratchT hio his hos hof hif hfs
     (oracle := oracle) w s cb qLen inPos' catTape' catPos' out' qBuf' ans' actW flagW
@@ -1380,7 +1378,7 @@ theorem oracleStepMachine_round_tail_keep {σ : Type} {encS : σ ↪ List Bool}
         (Function.update (Function.update (fun _ => []) flagT [true]) outT' actW)
         catTape catPos [] qBuf ans)
       (oracleCatCfg w none inPos'
-        (stepMachine_mkWs inT' flagT
+        (stepMachineMkWs inT' flagT
           (encOracleStepInput encS ⟨s', inputSymAt w inPos', catTape' catPos', ans'[0]?⟩) [true])
         catTape' catPos' [] qBuf' ans') tTail dq3 := by
   have hdrop : drop7Slot6T.run 0 actW = [false, false, false, false, false, false] ++ encS s' := by
@@ -1428,7 +1426,7 @@ theorem oracleStepMachine_action_tail {σ : Type} {encS : σ ↪ List Bool}
         (Function.update (Function.update (fun _ => []) flagT [true]) outT' actW)
         c_t.catTape c_t.catPos [] c_t.qBuf c_t.ans)
       (oracleCatCfg w none c_next.inPos
-        (stepMachine_mkWs inT' flagT nextW (if c_next.state.isSome then [true] else []))
+        (stepMachineMkWs inT' flagT nextW (if c_next.state.isSome then [true] else []))
         c_next.catTape c_next.catPos c_next.out.toList c_next.qBuf c_next.ans)
       tTail (c_next.queriesMade - c_t.queriesMade) := by
   intro x actW c_next nextW
@@ -1577,7 +1575,7 @@ theorem oracleStepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
     let loopCfg (r : ℕ) : MultiTapeMachine.Config (K + 1) Bool Unit Unit w :=
       let c_r := (M.macroStep w oracle)^[r] (M.initCfg w τ)
       oracleCatCfg w none c_r.inPos
-        (stepMachine_mkWs inT' flagT (roundInWord r) (if c_r.state.isSome then [true] else []))
+        (stepMachineMkWs inT' flagT (roundInWord r) (if c_r.state.isSome then [true] else []))
         c_r.catTape c_r.catPos c_r.out.toList c_r.qBuf c_r.ans
     let dqStep := ((M.macroStep w oracle)^[t + 1] (M.initCfg w τ)).queriesMade -
       ((M.macroStep w oracle)^[t] (M.initCfg w τ)).queriesMade
@@ -1597,12 +1595,12 @@ theorem oracleStepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
   have hact_len : (encOracleStepAction encS (M.step x)).length ≤ cN * (Llen + 7) :=
     (hlen0 x).trans (Nat.mul_le_mul_left cN (by omega))
   have hloop_t : loopCfg t = oracleCatCfg w none c_t.inPos
-      (stepMachine_mkWs inT' flagT (encOracleStepInput encS x) [true])
+      (stepMachineMkWs inT' flagT (encOracleStepInput encS x) [true])
       c_t.catTape c_t.catPos [] c_t.qBuf c_t.ans := by
     simp [loopCfg, roundInWord, c_t, hst, hout_t, x]
   refine ⟨?_, ?_⟩
   · rw [hloop_t]
-    simp [Cfg.workTapeSymbols, oracleCatCfg, catCfg, stepMachine_mkWs, hif.symm, tapeOfList]
+    simp [Cfg.workTapeSymbols, oracleCatCfg, catCfg, stepMachineMkWs, hif.symm, tapeOfList]
   have h5assoc : 5 * cN * (Llen + 7) = 5 * (cN * (Llen + 7)) := by ring
   have h1mul : cN * ((encOracleStepInput encS x).length + 1) ≤ cN * (Llen + 7) :=
     Nat.mul_le_mul_left cN (by omega)
@@ -1631,7 +1629,7 @@ theorem oracleStepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
   have hsum : 0 + (0 + ((M.macroStep w oracle c_t).queriesMade - c_t.queriesMade)) = dqStep := by
     simp only [dqStep, hstepEq, c_t, Nat.zero_add]
   have hfin : oracleCatCfg w none (M.macroStep w oracle c_t).inPos
-      (stepMachine_mkWs inT' flagT
+      (stepMachineMkWs inT' flagT
         (match (M.macroStep w oracle c_t).state with
           | some s' => encOracleStepInput encS
               ⟨s', inputSymAt w (M.macroStep w oracle c_t).inPos,
@@ -1671,7 +1669,7 @@ theorem oracleStepMachine_init_run {σ : Type} {encS : σ ↪ List Bool}
         (catCfg (State := Unit) w none ⟨1, by omega⟩ (fun _ => []) (catalyticTape τ) 0 [])
         (fun _ => ⟨[], [], 0⟩))
       (oracleCatCfg w none ⟨1, by omega⟩
-        (stepMachine_mkWs inT' flagT (encOracleStepInput encS
+        (stepMachineMkWs inT' flagT (encOracleStepInput encS
           ⟨M.init, inputSymAt w ⟨1, by omega⟩, catalyticTape τ 0, none⟩) [true])
         (catalyticTape τ) 0 [] [] []) (tW1 + (tW2 + 10)) 0 := by
   let initWord := [false, false, false, false, false, false] ++ encS M.init
@@ -1691,7 +1689,7 @@ theorem oracleStepMachine_init_run {σ : Type} {encS : σ ↪ List Bool}
       (oracleHeaderBits (inputSymAt w ⟨1, by omega⟩) (catalyticTape τ 0) ([] : List Bool)[0]? ++
         (Function.update (Function.update (fun _ => []) inT' initWord)
           flagT [true] inT').drop 6) =
-      stepMachine_mkWs inT' flagT (encOracleStepInput encS
+      stepMachineMkWs inT' flagT (encOracleStepInput encS
         ⟨M.init, inputSymAt w ⟨1, by omega⟩, catalyticTape τ 0, none⟩) [true] := by
     rw [Function.update_comm hif.symm, Function.update_idem, Function.update_of_ne hif,
       Function.update_self, Function.update_comm hif]
@@ -1742,15 +1740,8 @@ theorem CatalyticOracleStepMachine.exists_native_machine {σ : Type} {encS : σ 
             (Fin.last K) = ((M.macroStep w oracle)^[T] (M.initCfg w τ)).catTape ∧
           ((stepWithOracle tm oracle)^[Ttm] (catalyticInitOracle tm w τ)).tapes.output =
             ((M.macroStep w oracle)^[T] (M.initCfg w τ)).out.toList := by
-  obtain ⟨_, cN, ⟨k0, State0, _, tm0, htm0⟩, hlen0⟩ := Internal.NormalForm.space hstep
-  let _ : Fintype State0 := Fintype.ofFinite State0
-  have htidy : ComputableTidilyInTimeAndSpace M.step (encOracleStepInput encS)
-      (encOracleStepAction encS)
-      (fun x => ((encOracleStepInput encS x).length + 2) *
-        storageBound Bool State0 k0 (cN * ((encOracleStepInput encS x).length + 1)))
-      (fun x => cN * ((encOracleStepInput encS x).length + 1)) :=
-    ⟨k0, State0, inferInstance, tm0, fun x => computesTidily_of_card (htm0 x)⟩
-  obtain ⟨k1, StateW, _, tmW, inT, outT, hne, htrW⟩ := htidy.exists_onWords
+  obtain ⟨cN, k0, k1, State0, _, StateW, _, tmW, inT, outT, hne, hlen0, htrW⟩ :=
+    exists_onWords_of_computableInSpaceWithOutput hstep
   let K := (k1 + 1 + 2) + 2
   let inT' : Fin K := inT.castAdd 2
   let outT' : Fin K := outT.castAdd 2
@@ -1791,7 +1782,7 @@ theorem CatalyticOracleStepMachine.exists_native_machine {σ : Type} {encS : σ 
   let loopCfg (r : ℕ) : MultiTapeMachine.Config (K + 1) Bool Unit Unit w :=
     let c_r := (M.macroStep w oracle)^[r] (M.initCfg w τ)
     oracleCatCfg w none c_r.inPos
-      (stepMachine_mkWs inT' flagT (roundInWord r) (if c_r.state.isSome then [true] else []))
+      (stepMachineMkWs inT' flagT (roundInWord r) (if c_r.state.isSome then [true] else []))
       c_r.catTape c_r.catPos c_r.out.toList c_r.qBuf c_r.ans
   let dqStep (r : ℕ) := ((M.macroStep w oracle)^[r + 1] (M.initCfg w τ)).queriesMade -
     ((M.macroStep w oracle)^[r] (M.initCfg w τ)).queriesMade
@@ -1807,11 +1798,11 @@ theorem CatalyticOracleStepMachine.exists_native_machine {σ : Type} {encS : σ 
     (fun i => if h : i < T then tR i h else 0) dqStep
     (fun i hi => ⟨(hRound i hi).1, by simpa [hi] using hRoundRuns i hi,
       Finset.le_sup (f := fun j => if h : j < T then tR j h else 0) (Finset.mem_range.mpr hi)⟩)
-    (by simp [loopCfg, hhalt, Cfg.workTapeSymbols, oracleCatCfg, catCfg, stepMachine_mkWs,
+    (by simp [loopCfg, hhalt, Cfg.workTapeSymbols, oracleCatCfg, catCfg, stepMachineMkWs,
       hif.symm, tapeOfList])
     (oracleCatSafe_oracleCatCfg (hbin_all T le_rfl) (hq_all T le_rfl))
   have hloop0 : loopCfg 0 = oracleCatCfg w none ⟨1, by omega⟩
-      (stepMachine_mkWs inT' flagT (encOracleStepInput encS
+      (stepMachineMkWs inT' flagT (encOracleStepInput encS
         ⟨M.init, inputSymAt w ⟨1, by omega⟩, catalyticTape τ 0, none⟩) [true])
       (catalyticTape τ) 0 [] [] [] := by
     simp [loopCfg, roundInWord, CatalyticOracleStepMachine.initCfg]
