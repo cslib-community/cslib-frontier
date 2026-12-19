@@ -1030,6 +1030,7 @@ theorem not_randSeedOTSenderInd_secretLeaking :
     simp only [BaseOTFamily.otSenderIdealGame, hSim, A, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, List.getD_eq_getElem?_getD,
       List.getElem?_cons_zero, Option.getD_some, PMF.bind_pure, PMF.bind_const]
+  dsimp only
   rw [hReal, hIdeal]
 
 /-- `BaseOTFamily.RandSeedOTRecvInd` fails for `secretLeakingOTFam` at `δ _ := [true]`:
@@ -1064,6 +1065,7 @@ theorem not_randSeedOTRecvInd_secretLeaking :
     simp only [BaseOTFamily.otRecvIdealGame, hSim, A, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, List.getD_eq_getElem?_getD,
       List.getElem?_cons_zero, Option.getD_some, uniformBool_bind_pure_beq, PMF.bind_const]
+  dsimp only
   rw [hReal, hIdeal]
 
 private noncomputable def constZeroFwdFam : GilboaVOLEFamily where
