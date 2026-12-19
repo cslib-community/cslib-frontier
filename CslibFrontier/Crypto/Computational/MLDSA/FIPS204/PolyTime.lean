@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Foundations.Data.List.ToChunks
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
@@ -177,10 +176,6 @@ private theorem encIntVec_eq_intVecLists {rows : ℕ} (w : Fin rows → Fin 256 
       (fun _ => rfl),
     List.map_ofFn]
   exact congrArg encIntVecLists (by simp only [intVecLists, Function.comp_def])
-
-private theorem encFixedBytes_eq_toList {n : ℕ} (v : FixedBytes n) :
-    encFixedBytes n v = Keccak.encByteStringLE v.toList :=
-  rfl
 
 /-- Reading a bit string as a little-endian binary natural (`BitString.lsbValue`) is
 polynomial-time. -/

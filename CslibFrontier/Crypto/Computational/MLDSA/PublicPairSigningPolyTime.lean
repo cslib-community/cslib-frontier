@@ -1708,7 +1708,8 @@ theorem freshMask_freshDigest_le_publicPairWitnessController (s : Level) (base :
           (ProbOracleComp.runWith (publicPairHandler H addressBits responseBytes workQubits)
               (publicPairSigningController s A ⟨rho, pk⟩)
               (initialQuantumDevice (addressBits + 2 + 8 * responseBytes + workQubits), H)).map
-            fun p => H.terminalRepresentativeMatch (encodePublic s rho.toList pk.t) p.1.2) := by
+            fun ((_, writes), _) =>
+              H.terminalRepresentativeMatch (encodePublic s rho.toList pk.t) writes) := by
   let C := A.toQuantumSigningForger addressBits responseBytes workQubits
   have hbase := C.freshMask_freshDigest_le_openFullWitness s base a b
   have hwit (H : Xofs) (rho : FixedBytes 32) (pk : MLDSA.PublicKey s.params) :
@@ -1726,7 +1727,8 @@ theorem freshMask_freshDigest_le_publicPairWitnessController (s : Level) (base :
         (ProbOracleComp.runWith (publicPairHandler H addressBits responseBytes workQubits)
             (publicPairSigningController s A ⟨rho, pk⟩)
             (initialQuantumDevice (addressBits + 2 + 8 * responseBytes + workQubits), H)).map
-          fun p => H.terminalRepresentativeMatch (encodePublic s rho.toList pk.t) p.1.2 := by
+          fun ((_, writes), _) =>
+            H.terminalRepresentativeMatch (encodePublic s rho.toList pk.t) writes := by
     have hkey :
         (C.publicPairSigning s H rho pk).map
             (fun r => H.terminalRepresentativeMatch r.trial.publicKey r.writes) =
@@ -1740,7 +1742,8 @@ theorem freshMask_freshDigest_le_publicPairWitnessController (s : Level) (base :
       · simp only [PMF.mem_support_iff, not_not] at hr
         simp [hr]
     have hproj := congrArg
-      (PMF.map fun p => H.terminalRepresentativeMatch (encodePublic s rho.toList pk.t) p.2.1)
+      (PMF.map fun (_, writes, _, _) =>
+        H.terminalRepresentativeMatch (encodePublic s rho.toList pk.t) writes)
       (runWith_publicPairSigningController_eq s H rho pk addressBits responseBytes workQubits A)
     simp only [PMF.map_comp, Function.comp_def] at hproj
     exact hkey.trans hproj.symm
