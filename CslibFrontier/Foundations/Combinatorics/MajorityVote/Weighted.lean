@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -31,13 +30,17 @@ proof: weight the bad outcomes by `2`, so that the expected weight of a tuple is
 ## Main results
 
 * `Cslib.sum_prod_le_of_card_filter_le`: the bound.
+* `Cslib.one_sub_le_sum_prod_of_two_thirds_le`, `Cslib.sum_prod_le_of_le_one_third`:
+  two-sided majority-vote bounds for `2 / 3` and `1 / 3` thresholds.
+* `Cslib.one_sub_le_sum_bernoulli_majority`, `Cslib.sum_bernoulli_majority_le`:
+  Bernoulli majority-vote completeness and soundness bounds.
 
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.4][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -101,5 +104,63 @@ theorem sum_prod_le_of_card_filter_le (q : Ω → ℝ) (hq : ∀ ω, 0 ≤ q ω)
     _ = 2 ^ r * (8 / 9) ^ r := by
         rw [pow_mul, ← mul_pow]
         norm_num
+
+/-- **Majority-vote completeness**: if each of `2 * r` independent trials is good with probability
+at least `2 / 3`, then strictly more than half of them are good with probability at least
+`1 - (8 / 9) ^ r`. -/
+theorem one_sub_le_sum_prod_of_two_thirds_le (q : Ω → ℝ) (hq : ∀ ω, 0 ≤ q ω)
+    (hsum : ∑ ω, q ω = 1) (G : Finset Ω) (hG : 2 / 3 ≤ ∑ ω ∈ G, q ω) (r : ℕ) :
+    1 - (8 / 9) ^ r ≤
+      ∑ ω : Fin (2 * r) → Ω with r < (univ.filter fun i => ω i ∈ G).card, ∏ i, q (ω i) := by
+  have hbad := sum_prod_le_of_card_filter_le q hq hsum G (by linarith) r
+  have htotal := (Fintype.sum_pow q (2 * r)).symm
+  rw [hsum, one_pow, ← sum_filter_add_sum_filter_not univ
+    (fun ω : Fin (2 * r) → Ω => r < (univ.filter fun i => ω i ∈ G).card)] at htotal
+  simp only [not_lt] at htotal
+  linarith
+
+/-- **Majority-vote soundness**: if each of `2 * r` independent trials is good with probability at
+most `1 / 3`, then strictly more than half of them are good with probability at most `(8 / 9) ^ r`.
+-/
+theorem sum_prod_le_of_le_one_third (q : Ω → ℝ) (hq : ∀ ω, 0 ≤ q ω)
+    (hsum : ∑ ω, q ω = 1) (G : Finset Ω) (hG : ∑ ω ∈ G, q ω ≤ 1 / 3) (r : ℕ) :
+    ∑ ω : Fin (2 * r) → Ω with r < (univ.filter fun i => ω i ∈ G).card, ∏ i, q (ω i) ≤
+      (8 / 9) ^ r := by
+  have hsplit := sum_add_sum_compl G q
+  rw [hsum] at hsplit
+  have hbad := sum_prod_le_of_card_filter_le q hq hsum Gᶜ (by linarith) r
+  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun ω hω => ?_)
+    fun _ _ _ => prod_nonneg fun _ _ => hq _) hbad
+  rw [mem_filter] at hω ⊢
+  refine ⟨mem_univ _, ?_⟩
+  have hcard := card_filter_add_card_filter_not (s := (univ : Finset (Fin (2 * r))))
+    (fun i => ω i ∈ G)
+  simp only [← mem_compl, card_univ, Fintype.card_fin] at hcard
+  omega
+
+private theorem bernoulli_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (c : Bool) :
+    0 ≤ if c then p else 1 - p := by
+  cases c
+  · exact sub_nonneg.mpr hp1
+  · exact hp0
+
+/-- **Bernoulli majority-vote completeness**: if `2 / 3 ≤ p ≤ 1`, strictly more than `r` of `2 * r`
+independent `Bernoulli(p)` trials succeed with probability at least `1 - (8 / 9) ^ r`. -/
+theorem one_sub_le_sum_bernoulli_majority {p : ℝ} (hp1 : p ≤ 1) (hp : 2 / 3 ≤ p) (r : ℕ) :
+    1 - (8 / 9) ^ r ≤
+      ∑ b : Fin (2 * r) → Bool with r < (univ.filter fun j => b j = true).card,
+        ∏ j, if b j then p else 1 - p := by
+  simpa only [mem_singleton] using one_sub_le_sum_prod_of_two_thirds_le
+    (fun c : Bool => if c then p else 1 - p) (bernoulli_nonneg (by linarith) hp1) (by simp) {true}
+    (by simpa using hp) r
+
+/-- **Bernoulli majority-vote soundness**: if `0 ≤ p ≤ 1 / 3`, strictly more than `r` of `2 * r`
+independent `Bernoulli(p)` trials succeed with probability at most `(8 / 9) ^ r`. -/
+theorem sum_bernoulli_majority_le {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 3) (r : ℕ) :
+    ∑ b : Fin (2 * r) → Bool with r < (univ.filter fun j => b j = true).card,
+      (∏ j, if b j then p else 1 - p) ≤ (8 / 9) ^ r := by
+  simpa only [mem_singleton] using sum_prod_le_of_le_one_third
+    (fun c : Bool => if c then p else 1 - p) (bernoulli_nonneg hp0 (by linarith)) (by simp) {true}
+    (by simpa using hp) r
 
 end Cslib

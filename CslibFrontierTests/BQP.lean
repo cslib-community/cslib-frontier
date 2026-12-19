@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.BQP
+public import CslibFrontier.Computability.Complexity.Classes.BQP.Universal
 public import CslibFrontier.Computability.Complexity.Classes.BQP.ReturnTest
 import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -203,5 +204,101 @@ example (A : Set (List Bool)) : ¬∀ x,
   · have := (h []).2 hx
     rw [acceptProb_hadamardOnce] at this
     norm_num at this
+
+/-! ### Universal quantum simulation and advice -/
+
+private def notAndHadamard : List GateCode :=
+  [⟨false, 0, []⟩, ⟨true, 1, []⟩]
+
+-- Non-vacuity: `notAndHadamard` uses qubit `1`, so it is not well formed on a single qubit.
+example : ¬(∀ g ∈ notAndHadamard, g.WellFormed 1) := by decide
+
+private theorem acceptProb_nil_cons {w : ℕ} (hw : 0 < w) (b : Bool) :
+    Quantum.acceptProb w [] [b] = if b then 1 else 0 := by
+  unfold Quantum.acceptProb
+  simp only [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
+    mem_accepting hw, inputState]
+  cases b <;> rfl
+
+-- Exact single-copy simulation of a NOT gate on qubit `0` starting from `|0⟩` gives `1`.
+example :
+    Quantum.acceptProb (UniversalSim.singleWidth 1 1 1) (UniversalSim.singleCodes 1 1 1)
+        ([false] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) = 1 := by
+  rw [UniversalSim.acceptProb_singleCodes_encodeCircuit (n := 1) (W := 1) (S := 1)
+    (by decide) (by decide) (by decide)
+    (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed 1) rfl]
+  have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) false]
+  norm_num
+
+-- Majority amplification on a circuit accepting `[false]` (`≥ 2/3`) vs rejecting `[true]`
+-- (`≤ 1/3`).
+example :
+    1 - (8 / 9) ^ 2 ≤
+      Quantum.acceptProb (UniversalSim.amplifyWidth 1 1 1 2)
+        (UniversalSim.amplifyCodes 1 1 1 2)
+        ([false] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) := by
+  refine UniversalSim.one_sub_le_acceptProb_amplifyCodes (by decide) (by decide)
+    (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
+      g.WellFormed 1)) rfl ?_
+  rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) false]
+  norm_num
+
+example :
+    Quantum.acceptProb (UniversalSim.amplifyWidth 1 1 1 2)
+        (UniversalSim.amplifyCodes 1 1 1 2)
+        ([true] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) ≤ (8 / 9) ^ 2 := by
+  refine UniversalSim.acceptProb_amplifyCodes_le (by decide) (by decide)
+    (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
+      g.WellFormed 1)) rfl ?_
+  rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 1) [] [true]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) true]
+  norm_num
+
+private abbrev linW (n : ℕ) : ℕ := n + 1
+private abbrev constS (_ : ℕ) : ℕ := 1
+
+private theorem hlinW_mono : Monotone linW := fun _ _ h => Nat.add_le_add_right h 1
+private theorem hconstS_mono : Monotone constS := fun _ _ _ => le_rfl
+
+example :
+    boundedUniversalPromise linW constS ∈
+      PromiseBQP (BoundedUniversalInput.enc hlinW_mono hconstS_mono) :=
+  boundedUniversalPromise_mem_PromiseBQP hlinW_mono hconstS_mono
+    (by fun_prop) (by fun_prop)
+    (fun n => Nat.le_succ n) (fun n => Nat.succ_pos n)
+
+example :
+    (⟨[false], Universal.encodeCircuit (1 + 1) 1 [⟨false, 0, []⟩],
+      Universal.validCircuit_encodeCircuit
+        (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + 1))⟩ :
+      BoundedUniversalInput linW constS) ∈
+      (boundedUniversalPromise linW constS).yes := by
+  dsimp only [boundedUniversalPromise, Set.mem_ofPred_eq, linW, constS]
+  rw [List.length_singleton]
+  rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 1 + 1) [] [false]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1 + 1) false]
+  norm_num
+
+example :
+    (⟨[true], Universal.encodeCircuit (1 + 1) 1 [⟨false, 0, []⟩],
+      Universal.validCircuit_encodeCircuit
+        (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + 1))⟩ :
+      BoundedUniversalInput linW constS) ∈
+      (boundedUniversalPromise linW constS).no := by
+  dsimp only [boundedUniversalPromise, Set.mem_ofPred_eq, linW, constS]
+  rw [List.length_singleton, Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 1 + 1) [] [true]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1 + 1) true]
+  norm_num
 
 end CslibFrontierTests.BQP

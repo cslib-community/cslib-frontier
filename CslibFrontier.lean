@@ -3024,6 +3024,7 @@ public import CslibFrontier.Languages.Probabilistic.QueriesWith.Basic
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility
 public import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 public import CslibFrontier.Crypto.Protocols.UOV.VinegarRetry
+public import CslibFrontier.Computability.Complexity.Classes.BQP.Universal
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
 public import CslibFrontier.Algorithms.Lean.MaxFlow.SeparableHistogramTransport

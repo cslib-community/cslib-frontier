@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
-import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -505,16 +504,6 @@ theorem acceptProb_threshold_codes {n w k t : ℕ} {gs : List GateCode} (hw : 0 
   cases b j
   exacts [hfalse, htrue]
 
-/-- The trials of the majority vote: success with probability `p`. -/
-private theorem sum_bernoulli (p : ℝ) : ∑ c : Bool, (if c then p else 1 - p) = 1 := by
-  simp
-
-private theorem trial_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (c : Bool) :
-    0 ≤ if c then p else 1 - p := by
-  cases c
-  · exact sub_nonneg.mpr hp1
-  · exact hp0
-
 /-- **Amplifying acceptance of a circuit**: a circuit accepting `x` with probability at least
 `2 / 3` gives an amplified circuit `Amplify.codes n w (2 * r) r gs` accepting `x` with probability
 at least `1 - (8 / 9) ^ r`. -/
@@ -523,17 +512,8 @@ theorem one_sub_le_acceptProb_amplify_codes {n w r : ℕ} {gs : List GateCode}
     {x : List Bool} (hx : x.length = n) (hacc : 2 / 3 ≤ acceptProb w gs x) :
     1 - (8 / 9) ^ r ≤
       acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x := by
-  set p := acceptProb w gs x
-  have hq := trial_nonneg (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x)
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {true} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * p)) r
-  simp only [mem_singleton] at hbad
-  have htotal := (Fintype.sum_pow (fun c : Bool => if c then p else 1 - p) (2 * r)).symm
-  rw [sum_bernoulli, one_pow, ← sum_filter_add_sum_filter_not univ
-    (fun b : Fin (2 * r) → Bool => r < (univ.filter fun j => b j = true).card)] at htotal
-  simp only [not_lt] at htotal
   rw [acceptProb_threshold_codes hw hn hgs x hx]
-  linarith
+  exact one_sub_le_sum_bernoulli_majority (acceptProb_le_one w gs x) hacc r
 
 /-- **Amplifying rejection of a circuit**: a circuit accepting `x` with probability at most `1 / 3`
 gives an amplified circuit `Amplify.codes n w (2 * r) r gs` accepting `x` with probability at most
@@ -542,19 +522,8 @@ theorem acceptProb_amplify_codes_le {n w r : ℕ} {gs : List GateCode}
     (hw : 0 < w) (hn : n ≤ w) (hgs : ∀ g ∈ gs, WellFormed w g)
     {x : List Bool} (hx : x.length = n) (hacc : acceptProb w gs x ≤ 1 / 3) :
     acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x ≤ (8 / 9) ^ r := by
-  set p := acceptProb w gs x
-  have hq := trial_nonneg (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x)
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {false} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * (1 - p))) r
-  simp only [mem_singleton] at hbad
   rw [acceptProb_threshold_codes hw hn hgs x hx]
-  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun b hb => ?_)
-    fun b _ _ => prod_nonneg fun j _ => hq _) hbad
-  rw [mem_filter] at hb ⊢
-  refine ⟨mem_univ _, ?_⟩
-  have := card_filter_not (univ : Finset (Fin (2 * r))) (fun j => b j = true)
-  simp only [Bool.not_eq_true, card_univ, Fintype.card_fin] at this
-  omega
+  exact sum_bernoulli_majority_le (acceptProb_nonneg w gs x) hacc r
 
 namespace Amplify
 

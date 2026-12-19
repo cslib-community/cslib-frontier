@@ -109,6 +109,14 @@ theorem readBit_inputState {x : List Bool} (hx : x.length ≤ m) (c : ℕ) :
     rfl
   · rw [readBit_inputState_of_le (by omega), List.getD_eq_default x false (by omega)]
 
+/-- Reading inside the left prefix of a concatenated input reads the prefix word at any fitting
+register width. -/
+theorem readBit_inputState_append_left {m₁ m₂ : ℕ} {x y : List Bool} {c : ℕ} (hc : c < x.length)
+    (hm₁ : c < m₁) (hm₂ : c < m₂) :
+    readBit (inputState m₁ (x ++ y)) c = readBit (inputState m₂ x) c := by
+  rw [readBit_of_lt _ hm₁, readBit_of_lt _ hm₂]
+  simp only [inputState, List.getD_eq_getElem?_getD, List.getElem?_append_left hc]
+
 namespace GateCode
 
 /-- The action on basis strings of the classical gate code `⟨false, t, cs⟩`: bit `t` flips when
