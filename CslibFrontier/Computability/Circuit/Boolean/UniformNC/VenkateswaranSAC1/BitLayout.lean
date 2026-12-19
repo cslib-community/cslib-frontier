@@ -12,8 +12,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1.Defs
 public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
 
@@ -29,8 +32,8 @@ and circuit wire-value / depth lemmas for semi-unbounded negation-normal circuit
 
 * `Cslib.Circuits.Boolean.VenkateswaranSAC1.sacGateBit`, `sacInput`, `gatesBits`, `gateOff`,
   `wireOff`: bit offsets inside the encoded `(x, ⟨n, C⟩)` input word.
-* `Cslib.Circuits.Boolean.VenkateswaranSAC1.natValBits`, `natStackBits`, `isBitSym`,
-  `foldStackBits`, `frameStack`: little-endian bit decoding and MSB-first pushdown frame layout.
+* `Cslib.Circuits.Boolean.VenkateswaranSAC1.natStackBits`, `isBitSym`, `foldStackBits`,
+  `frameStack`: MSB-first pushdown frame layout.
 * `Cslib.Circuits.Boolean.VenkateswaranSAC1.stackPot`, `evalPot`: binary-tree proof-tree potential.
 * `Cslib.Circuits.Boolean.VenkateswaranSAC1.sacWireVal`, `sacWireDepth`: wire value and circuit
   depth by natural wire index.
@@ -151,7 +154,7 @@ public theorem sacInput_gatesFlag {x : List Bool} {C : Circuit Unbounded.signatu
   exact getElem?_append_frame_even _ _ _ hp
 
 /-- Payload bit of `gatesBits C` at position `p < (gatesBits C).length`. -/
-public theorem sacInput_gatesBit {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
+private theorem sacInput_gatesBit {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {p : ℕ} (hp : p < (gatesBits C).length) :
     (sacInput x C)[4 * x.length + 2 + 2 * p + 1]? = some (gatesBits C)[p] := by
   rw [sacInput_eq, ← sacInput_gatesPrefix_length x]
@@ -258,7 +261,7 @@ public theorem sacInput_gateFrameEnd {x : List Bool} {C : Circuit Unbounded.sign
   rw [sacInput_gateFrame_getElem? hk (by omega), getElem?_delimit_two_mul_length]
 
 /-- Reading bit `q` of gate `k` via `sacGateBit`. -/
-public theorem sacInput_gateBit {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
+private theorem sacInput_gateBit {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {k : ℕ} (hk : k < C.size) {q : ℕ}
     (hq : q < (Circuit.encGate Unbounded.encOp (C.code.1[k]'(C.length_code_fst ▸ hk))).length) :
     (sacInput x C)[sacGateBit x.length (gateOff C k) q]? =
@@ -410,76 +413,16 @@ public theorem sacInput_wireEnd {x : List Bool} {C : Circuit Unbounded.signature
 
 /-! ### 2. Little-endian bit decoding, MSB-first stack frames, and proof-tree potential -/
 
-/-- Little-endian natural number decoded from a bit list. -/
-@[expose] public def natValBits : List Bool → ℕ
-  | [] => 0
-  | b :: bs => (if b then 1 else 0) + 2 * natValBits bs
-
-/-- Appending one more bit advances `natValBits` by `2 ^ j` when `bs[j] = true`. -/
-public theorem natValBits_take_succ (bs : List Bool) {j : ℕ} (hj : j < bs.length) :
-    natValBits (bs.take (j + 1)) = natValBits (bs.take j) + (if bs[j] then 2 ^ j else 0) := by
-  induction bs generalizing j with
-  | nil => simp at hj
-  | cons b bs ih =>
-    cases j with
-    | zero => simp [natValBits]
-    | succ j =>
-      have hj' : j < bs.length := Nat.lt_of_succ_lt_succ hj
-      simp only [List.take_succ_cons, natValBits, List.getElem_cons_succ, ih hj', pow_succ]
-      cases bs[j]
-      · simp
-      · simp
-        omega
-
-/-- Round-trip decoding of `Nat.bits`. -/
-@[simp]
-public theorem natValBits_bits (m : ℕ) : natValBits m.bits = m := by
-  induction m using Nat.binaryRec with
-  | zero => rfl
-  | bit b m ih =>
-    rcases b with _ | _
-    · rcases Nat.eq_zero_or_pos m with rfl | hm
-      · rfl
-      · simp [Nat.bit0_bits m hm.ne', natValBits, ih]
-    · simp [natValBits, ih]
-      omega
-
-/-- Prefix values are monotone with respect to the full bit list. -/
-public theorem natValBits_take_le (bs : List Bool) (j : ℕ) :
-    natValBits (bs.take j) ≤ natValBits bs := by
-  induction bs generalizing j with
-  | nil => simp [natValBits]
-  | cons b bs ih =>
-    cases j with
-    | zero => simp [natValBits]
-    | succ j =>
-      have h := ih j
-      simp only [List.take_succ_cons, natValBits]
-      omega
+private theorem ofBits_take_le (bs : List Bool) (j : ℕ) : ofBits (bs.take j) ≤ ofBits bs := by
+  conv_rhs => rw [← List.take_append_drop j bs, ofBits_append]
+  exact Nat.le_add_right _ _
 
 /-- Bounds on intermediate accumulator and power-of-two registers while reading `encNat w`. -/
 public theorem sacReadBits_bounds (w k : ℕ) (hk : k ≤ (encNat w).length) :
-    natValBits ((encNat w).take k) ≤ w ∧ 2 ^ k ≤ 2 * (w + 1) := by
-  refine ⟨(natValBits_take_le (encNat w) k).trans_eq (natValBits_bits w), ?_⟩
+    ofBits ((encNat w).take k) ≤ w ∧ 2 ^ k ≤ 2 * (w + 1) := by
+  refine ⟨(ofBits_take_le (encNat w) k).trans_eq (ofBits_encNat w), ?_⟩
   rw [encNat_apply, Nat.size_eq_bits_len] at hk
   exact ((Nat.pow_le_pow_right (by decide) hk).trans (Nat.two_pow_size_le w)).trans (by omega)
-
-/-- Binary bit-length recurrence `Nat.size (m + 1) = Nat.size ((m + 1) / 2) + 1`. -/
-public theorem nat_size_succ_eq (m : ℕ) : Nat.size (m + 1) = Nat.size ((m + 1) / 2) + 1 := by
-  have h1 : Nat.size (m + 1) ≤ Nat.size ((m + 1) / 2) + 1 := by
-    rw [Nat.size_le, pow_succ']
-    have hlt := Nat.lt_size_self ((m + 1) / 2)
-    omega
-  have h2 : Nat.size ((m + 1) / 2) + 1 ≤ Nat.size (m + 1) := by
-    have hpos : 0 < Nat.size (m + 1) := Nat.size_pos.mpr (Nat.succ_pos m)
-    have hsub : Nat.size ((m + 1) / 2) ≤ Nat.size (m + 1) - 1 := by
-      rw [Nat.size_le]
-      have hlt := Nat.lt_size_self (m + 1)
-      have hpow : 2 ^ Nat.size (m + 1) = 2 * 2 ^ (Nat.size (m + 1) - 1) := by
-        conv_lhs => rw [show Nat.size (m + 1) = (Nat.size (m + 1) - 1) + 1 by omega, pow_succ']
-      omega
-    omega
-  omega
 
 /-- MSB-first binary representation of a natural number on `BitStackSym` (`some b` for bits). -/
 @[expose] public def natStackBits : ℕ → List BitStackSym
@@ -495,7 +438,8 @@ public theorem length_natStackBits (m : ℕ) : (natStackBits m).length = Nat.siz
     | zero => simp [natStackBits]
     | succ m =>
       have hdiv : (m + 1) / 2 < m + 1 := Nat.div_lt_self (Nat.succ_pos m) (by decide)
-      rw [natStackBits, List.length_append, List.length_singleton, ih _ hdiv, ← nat_size_succ_eq]
+      rw [natStackBits, List.length_append, List.length_singleton, ih _ hdiv,
+        Nat.size_div_two_add_one (Nat.succ_ne_zero m)]
 
 /-- Predicate picking out bit symbols (`some b`) as opposed to the frame delimiter `none`. -/
 @[expose] public def isBitSym : BitStackSym → Prop
@@ -619,7 +563,7 @@ public theorem sacWireVal_input {x : List Bool} {C : Circuit Unbounded.signature
     List.getElem?_eq_getElem hw, Option.getD_some]
 
 /-- Gate `k` in `C.code.1` agrees with `(C.program.lines ⟨k, hk⟩).code`. -/
-public theorem sacCode_getElem {n : ℕ} (C : Circuit Unbounded.signature n 1) {k : ℕ}
+private theorem sacCode_getElem {n : ℕ} (C : Circuit Unbounded.signature n 1) {k : ℕ}
     (hk : k < C.size) :
     C.code.1[k]'(C.length_code_fst ▸ hk) = (C.program.lines ⟨k, hk⟩).code := by
   have h := Program.code_eq_ofFn_lines C.program

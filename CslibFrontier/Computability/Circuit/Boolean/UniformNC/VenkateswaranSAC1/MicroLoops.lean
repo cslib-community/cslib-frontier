@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1.Machine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -32,6 +34,11 @@ namespace Cslib.Circuits.Boolean.VenkateswaranSAC1
 open Cslib.Circuits Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.MultiTapeTM
 open scoped Cslib.Circuits.Boolean.VenkateswaranSAC1
+
+private theorem ofBits_take_succ (bs : List Bool) {j : ℕ} (hj : j < bs.length) :
+    ofBits (bs.take (j + 1)) = ofBits (bs.take j) + if bs[j] then 2 ^ j else 0 := by
+  rw [List.take_succ_eq_append_getElem hj, ofBits_append, List.length_take_of_le hj.le]
+  cases bs[j] <;> simp [ofBits]
 
 /-- Generic 2-phase little-endian binary reader running `2 * (encNat w).length` deterministic
 steps over the framed bits of `encNat w`. -/
@@ -61,15 +68,15 @@ private theorem detRun_readNat_bits {y : List Bool} {B w : ℕ}
       (mkEven (2 * (encNat w).length) w (2 ^ (encNat w).length)) stk := by
   let f (i : ℕ) : SacEvalState × List BitStackSym :=
     if i % 2 = 0 then
-      (mkEven i (natValBits ((encNat w).take (i / 2))) (2 ^ (i / 2)), stk)
+      (mkEven i (ofBits ((encNat w).take (i / 2))) (2 ^ (i / 2)), stk)
     else
-      (mkOdd i (natValBits ((encNat w).take (i / 2))) (2 ^ (i / 2)), stk)
+      (mkOdd i (ofBits ((encNat w).take (i / 2))) (2 ^ (i / 2)), stk)
   have hfEnd : f (2 * (encNat w).length) =
       (mkEven (2 * (encNat w).length) w (2 ^ (encNat w).length), stk) := by
     have hdiv : 2 * (encNat w).length / 2 = (encNat w).length :=
       Nat.mul_div_right (encNat w).length (by decide)
-    have hval : natValBits ((encNat w).take (encNat w).length) = w := by
-      rw [List.take_length, encNat_apply, natValBits_bits]
+    have hval : ofBits ((encNat w).take (encNat w).length) = w := by
+      rw [List.take_length, ofBits_encNat]
     dsimp only [f]
     simp only [Nat.mul_mod_right, ↓reduceIte, hdiv, hval]
   have hparity (cond : ℕ → Prop) (hcond : ∀ i, cond i → i ≤ 2 * (encNat w).length)
@@ -84,15 +91,15 @@ private theorem detRun_readNat_bits {y : List Bool} {B w : ℕ}
     rcases Nat.mod_two_eq_zero_or_one i with hmod | hmod
     · simp only [hmod, ↓reduceIte]
       have h1 : 2 * (i / 2) = i := by omega
-      have h := hE (i / 2) (natValBits ((encNat w).take (i / 2))) (2 ^ (i / 2))
+      have h := hE (i / 2) (ofBits ((encNat w).take (i / 2))) (2 ^ (i / 2))
         (by rwa [h1]) hacc hpow
       rwa [h1] at h
     · simp only [show i % 2 ≠ 0 by omega, ↓reduceIte]
       have h1 : 2 * (i / 2) + 1 = i := by omega
-      have h := hO (i / 2) (natValBits ((encNat w).take (i / 2))) (2 ^ (i / 2))
+      have h := hO (i / 2) (ofBits ((encNat w).take (i / 2))) (2 ^ (i / 2))
         (by rwa [h1]) hacc hpow
       rwa [h1] at h
-  refine DetRun.of_steps (f := f) (by simp [f, natValBits]) hfEnd
+  refine DetRun.of_steps (f := f) (by simp [f, ofBits]) hfEnd
     (hparity (· ≤ 2 * (encNat w).length) (fun _ h => h) (SacBounded B)
       (fun j acc p hj => hbdEven j acc p (by omega))
       (fun j acc p hj => hbdOdd j acc p (by omega)))
@@ -112,7 +119,7 @@ private theorem detRun_readNat_bits {y : List Bool} {B w : ℕ}
     have h2 : i + 1 = 2 * (i / 2) + 1 := by omega
     have hdiv : (i + 1) / 2 = i / 2 := by omega
     simp only [hmod, show (i + 1) % 2 ≠ 0 by omega, ↓reduceIte, hdiv]
-    obtain ⟨hs, hop⟩ := hstepEven (i / 2) (natValBits ((encNat w).take (i / 2))) (2 ^ (i / 2)) hj
+    obtain ⟨hs, hop⟩ := hstepEven (i / 2) (ofBits ((encNat w).take (i / 2))) (2 ^ (i / 2)) hj
     rw [← h1] at hs
     rw [← h2] at hop
     simp only [hs, hop, applySafeStackOp]
@@ -121,9 +128,9 @@ private theorem detRun_readNat_bits {y : List Bool} {B w : ℕ}
     have h2 : i + 1 = 2 * (i / 2 + 1) := by omega
     have hdiv : (i + 1) / 2 = i / 2 + 1 := by omega
     simp only [show i % 2 ≠ 0 by omega, show (i + 1) % 2 = 0 by omega, ↓reduceIte, hdiv]
-    obtain ⟨hs, hop⟩ := hstepOdd (i / 2) hj (natValBits ((encNat w).take (i / 2))) (2 ^ (i / 2))
+    obtain ⟨hs, hop⟩ := hstepOdd (i / 2) hj (ofBits ((encNat w).take (i / 2))) (2 ^ (i / 2))
     rw [← h1] at hs
-    rw [← h2, ← natValBits_take_succ (encNat w) hj, ← pow_succ'] at hs hop
+    rw [← h2, ← ofBits_take_succ (encNat w) hj, ← pow_succ'] at hs hop
     simp only [hs, hop, applySafeStackOp]
 
 /-- Phase 0: scan `gatesBits C` to reach the encoded output wire in `(gatesBits C).length + 1`
@@ -472,7 +479,7 @@ private theorem detRun_pushBits (y : List Bool) (B : ℕ)
       let sym : BitStackSym := some (decide ((m + 1) % 2 = 1))
       obtain ⟨hs, hop⟩ := hstepS m stk op
       have hrest := ih ((m + 1) / 2) hdiv_lt (sym :: stk) (by omega) (.push sym)
-      rw [nat_size_succ_eq m, Nat.add_right_comm]
+      rw [← Nat.size_div_two_add_one (Nat.succ_ne_zero m), Nat.add_right_comm]
       have hrun := DetRun.step (hbd_mid (m + 1) op hm) (hlive (m + 1) op) (hdet (m + 1) op) hs
         (by
           rw [hop]

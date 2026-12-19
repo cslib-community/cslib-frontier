@@ -651,15 +651,10 @@ public theorem sacEval_poly_bounds {C : ∀ n, Circuit Unbounded.signature n 1} 
     cases h : x.length with
     | zero => simp
     | succ m => exact (Nat.pow_log_le_self 2 (Nat.succ_ne_zero m)).trans (Nat.le_succ _)
-  refine ⟨fun x hd => ?_, by growth_poly [hsz_le], by growth_poly [hsz_le, hpow_log2]⟩
-  have hlog_sz : Nat.log 2 x.length ≤ Nat.size x.length := by
-    cases h : x.length with
-    | zero => simp
-    | succ m =>
-      have hlt : 2 ^ Nat.log 2 (m + 1) < 2 ^ Nat.size (m + 1) :=
-        (Nat.pow_log_le_self 2 (Nat.succ_ne_zero m)).trans_lt (Nat.lt_size_self (m + 1))
-      exact ((Nat.pow_lt_pow_iff_right (by decide)).mp hlt).le
-  exact hd.trans (Nat.mul_le_mul_left c (Nat.add_le_add_right hlog_sz 1))
+  refine ⟨fun x hd =>
+    hd.trans (Nat.mul_le_mul_left c
+      (Nat.add_le_add_right (Nat.log2_eq_log_two ▸ Nat.log2_le_size x.length) 1)),
+    by growth_poly [hsz_le], by growth_poly [hsz_le, hpow_log2]⟩
 
 /-- End-to-end `SacEvalSpec` from `sacEvalStart c x` on `sacInput x C`. -/
 public theorem sacEval_full_spec {x : List Bool} {C : Circuit Unbounded.signature x.length 1}

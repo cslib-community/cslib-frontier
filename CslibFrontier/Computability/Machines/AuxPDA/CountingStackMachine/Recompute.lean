@@ -8,36 +8,35 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Recompute
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Countdown
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
-# Logspace input recomputation for `CountingStackMachine` into `LogCFL`
+# Logspace input recomputation for `CountingStackMachine`
 
 Pulls back a `Turing.CountingStackMachine` across a logspace-computable input transformation
-`f : List Bool → β` by recomputing `encB (f x)` on demand whenever the machine queries an input
-bit, then compiles the resulting logspace `CountingStackMachine` to a native `AuxPDA` witnessing
-`LogCFL encBits` via `Turing.CountingStackMachine.exists_countingAuxPDA_logSpace`.
+`f : α → β` by recomputing `encB (f a)` on demand whenever the machine queries an input bit, then
+compiles the resulting logspace `CountingStackMachine` to a native `Turing.CountingAuxPDA` via
+`Turing.CountingStackMachine.exists_countingAuxPDA_logSpace`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.VenkateswaranSAC1.mem_LogCFL_of_countingStackMachine_recompute`:
-  composes a logspace-computable input map with a logarithmic-space, polynomial-time
-  `CountingStackMachine` to place the pulled-back language in `LogCFL encBits`.
+* `Turing.CountingStackMachine.exists_countingAuxPDA_logSpace_recompute`: composes a
+  logspace-computable input map with a logarithmic-space, polynomial-time `CountingStackMachine`,
+  preserving exact accepting-branch counts in a native `CountingAuxPDA`.
 -/
 
-namespace Cslib.Circuits.Boolean.VenkateswaranSAC1
+namespace Turing.CountingStackMachine
 
-open Cslib.Complexity
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
-open _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
+open MultiTapeTM MultiTapeTM.Universal MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- State of a `CountingStackMachine` whose input bits are recomputed on demand by `d`. -/
 private structure RecomputeStackState (σ : Type) where
@@ -342,60 +341,60 @@ private theorem recomputeStack_next_inSpace {σ : Type} {encS : σ ↪ List Bool
   exact (budget_ite (budget_optionIsSome (eCfg_state_budget hcfg)) hbr1 hbr2).of_enc_eq
     fun _ => rfl
 
-private theorem recomputeStack_size_le {σ : Type} {encS : σ ↪ List Bool}
-    (M : CountingStackMachine σ) (d : Desc) {y : List Bool → List Bool} {u : List Bool → ℕ}
-    (start : List Bool → σ) {cf cS cq : ℕ}
-    (hhalt_d : ∀ x r, (Universal.run d (x.map eBit) r).state = none ↔ u x ≤ r)
-    (hy : ∀ x, NondeterministicQueryMachine.emitted d x (u x) = (y x).map eBit)
-    (hcfg_le : ∀ x r, r ≤ u x →
-      (eCfg (Universal.run d (x.map eBit) r)).length ≤
+private theorem recomputeStack_size_le {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
+    (M : CountingStackMachine σ) (d : Desc) {y : α → List Bool} {u : α → ℕ}
+    (start : α → σ) {cf cS cq : ℕ}
+    (hhalt_d : ∀ a r, (Universal.run d ((enc a).map eBit) r).state = none ↔ u a ≤ r)
+    (hy : ∀ a, NondeterministicQueryMachine.emitted d (enc a) (u a) = (y a).map eBit)
+    (hcfg_le : ∀ a r, r ≤ u a →
+      (eCfg (Universal.run d ((enc a).map eBit) r)).length ≤
         (12 * descLen d + 40) *
-          (cf * (Nat.log2 x.length + 1) + (encNat (x.length + 1)).length + 1))
-    (hS : ∀ x s stk, M.Reachable (y x) (start x) s stk →
-      (encS s).length ≤ cS * (Nat.log2 x.length + 1))
+          (cf * (Nat.log2 (enc a).length + 1) + (encNat ((enc a).length + 1)).length + 1))
+    (hS : ∀ a s stk, M.Reachable (y a) (start a) s stk →
+      (encS s).length ≤ cS * (Nat.log2 (enc a).length + 1))
     (hcq : ∀ s, (encNat (M.query s)).length ≤ cq * ((encS s).length + 1)) :
-    ∃ cR, ∀ x rs stk,
-      (recomputeStack M d).Reachable x (recomputeStackStart M d (start x)) rs stk →
-      (eRecomputeStack σ encS rs).length ≤ cR * (Nat.log2 x.length + 1) := by
+    ∃ cR, ∀ a rs stk,
+      (recomputeStack M d).Reachable (enc a) (recomputeStackStart M d (start a)) rs stk →
+      (eRecomputeStack σ encS rs).length ≤ cR * (Nat.log2 (enc a).length + 1) := by
   set K := 12 * descLen d + 40
-  refine ⟨2 * cS + 2 * K * (cf + 3) + 2 * cq * (cS + 1) + 24, fun x rs stk hreach => ?_⟩
+  refine ⟨2 * cS + 2 * K * (cf + 3) + 2 * cq * (cS + 1) + 24, fun a rs stk hreach => ?_⟩
   obtain ⟨m, r, hr, hmReach, rfl⟩ :=
-    recomputeStack_reachable_mem M d (start x) (hhalt_d x) (hy x) hreach
-  have hm := hS x m stk hmReach
-  have hc_le : ((NondeterministicQueryMachine.emitted d x r).foldl
+    recomputeStack_reachable_mem M d (start a) (hhalt_d a) (hy a) hreach
+  have hm := hS a m stk hmReach
+  have hc_le : ((NondeterministicQueryMachine.emitted d (enc a) r).foldl
       NondeterministicQueryMachine.tick (M.query m + 1, false)).1 ≤ M.query m + 1 := by
     unfold NondeterministicQueryMachine.tick
     rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     omega
-  have hcfg := hcfg_le x r hr
+  have hcfg := hcfg_le a r hr
   have hq := hcq m
   have hq1 : (encNat (M.query m + 1)).length ≤ (encNat (M.query m)).length + 1 :=
     length_encNat_add_le _ 1
-  have hn : (encNat (x.length + 1)).length ≤ Nat.log2 x.length + 2 :=
+  have hn : (encNat ((enc a).length + 1)).length ≤ Nat.log2 (enc a).length + 2 :=
     length_encNat_le_log2_add_two le_rfl
   have hop : (encStackOp (if r = 0 then M.stackOp m else .stay)).length ≤ 3 :=
     length_encStackOp_le _
-  have hL : 1 ≤ Nat.log2 x.length + 1 := Nat.succ_pos _
-  have h1 : cf * (Nat.log2 x.length + 1) + (encNat (x.length + 1)).length + 1 ≤
-      (cf + 3) * (Nat.log2 x.length + 1) := by nlinarith
-  have h2 : (eCfg (Universal.run d (x.map eBit) r)).length ≤
-      K * ((cf + 3) * (Nat.log2 x.length + 1)) := hcfg.trans (Nat.mul_le_mul_left K h1)
+  have hL : 1 ≤ Nat.log2 (enc a).length + 1 := Nat.succ_pos _
+  have h1 : cf * (Nat.log2 (enc a).length + 1) + (encNat ((enc a).length + 1)).length + 1 ≤
+      (cf + 3) * (Nat.log2 (enc a).length + 1) := by nlinarith
+  have h2 : (eCfg (Universal.run d ((enc a).map eBit) r)).length ≤
+      K * ((cf + 3) * (Nat.log2 (enc a).length + 1)) := hcfg.trans (Nat.mul_le_mul_left K h1)
   have h3 : cq * ((encS m).length + 1) ≤
-      cq * (cS * (Nat.log2 x.length + 1) + (Nat.log2 x.length + 1)) :=
+      cq * (cS * (Nat.log2 (enc a).length + 1) + (Nat.log2 (enc a).length + 1)) :=
     Nat.mul_le_mul_left cq (by omega)
-  have hlen_rec : (eRecomputeStack σ encS (recomputeStackAt M d x m r)).length ≤
-      2 * (encS m).length + 2 * (eCfg (Universal.run d (x.map eBit) r)).length +
+  have hlen_rec : (eRecomputeStack σ encS (recomputeStackAt M d (enc a) m r)).length ≤
+      2 * (encS m).length + 2 * (eCfg (Universal.run d ((enc a).map eBit) r)).length +
         2 * (encNat (M.query m + 1)).length + 12 := by
     have hcnt_len := length_encNat_mono hc_le
     enc_len [eRecomputeStack_apply, eRecomputeStackFields, recomputeStackAt]
   nlinarith
 
-/-- **End-to-end `CountingStackMachine` + logspace input recomputation → `LogCFL`**: if `f` is
-computable in logspace and `M` halts on `encB (f x)` in polynomial abstract time and logarithmic
-state size with positive accepting-branch count characterizing membership in `L`, then
-`L ∈ LogCFL encBits`. -/
-public theorem mem_LogCFL_of_countingStackMachine_recompute {β σ : Type}
-    {encB : β ↪ List Bool} {encS : σ ↪ List Bool} {L : Set (List Bool)}
+/-- **End-to-end `CountingStackMachine` compilation with logspace input recomputation:** if `f` is
+computable in logspace and `M` halts on `encB (f a)` in polynomial abstract time and logarithmic
+state size, then a single native `CountingAuxPDA` preserves exact accepting-branch counts in
+`O(log n)` work space and polynomial all-branches time on `enc a`. -/
+public theorem exists_countingAuxPDA_logSpace_recompute {α β σ : Type}
+    {enc : α ↪ List Bool} {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
     (M : CountingStackMachine σ)
     (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
@@ -404,76 +403,83 @@ public theorem mem_LogCFL_of_countingStackMachine_recompute {β σ : Type}
     (hstackOp : ComputableInSpaceWithOutput M.stackOp encS encStackOp fun s => (encS s).length)
     (hnext : ComputableInSpaceWithOutput M.next (encProd encS encStepEnv) encS
       fun p => (encProd encS encStepEnv p).length)
-    {f : List Bool → β} (hf : ComputableInLogSpace f encBits encB)
-    (start : List Bool → σ)
-    (hstart : ComputableInSpaceWithOutput start encBits encS fun x => Nat.log2 x.length + 1)
-    (hsize : ∃ c, ∀ x s stk, M.Reachable (encB (f x)) (start x) s stk →
-      (encS s).length ≤ c * (Nat.log2 x.length + 1))
-    {T_abs : List Bool → ℕ} (hpolyT : PolyBounded List.length T_abs)
-    (hhalt_abs : ∀ x, M.HaltsIn (encB (f x)) (T_abs x) (start x) [])
-    (hdec : ∀ x, x ∈ L ↔ 0 < M.countAccept (encB (f x)) (T_abs x) (start x) []) :
-    L ∈ LogCFL encBits := by
+    {f : α → β} (hf : ComputableInLogSpace f enc encB)
+    (start : α → σ)
+    (hstart : ComputableInSpaceWithOutput start enc encS fun a => Nat.log2 (enc a).length + 1)
+    (hsize : ∃ c, ∀ a s stk, M.Reachable (encB (f a)) (start a) s stk →
+      (encS s).length ≤ c * (Nat.log2 (enc a).length + 1))
+    {T_abs : α → ℕ} (hpolyT : PolyBounded (fun a => (enc a).length) T_abs)
+    (hhalt_abs : ∀ a, M.HaltsIn (encB (f a)) (T_abs a) (start a) []) :
+    ∃ (k : ℕ) (State : Type) (_ : Finite State)
+      (A : CountingAuxPDA k Bool BitStackSym State) (c : ℕ) (tNat : α → ℕ),
+      PolyBounded (fun a => (enc a).length) tNat ∧
+      A.CountsInTimeAndSpace enc
+        (fun a => M.countAccept (encB (f a)) (T_abs a) (start a) [])
+        (fun a => c * (Nat.log2 (enc a).length + 1)) tNat := by
   classical
   obtain ⟨t, cf, kf, Sf, hfinSf, tm, htm⟩ := hf
   let := Fintype.ofFinite Sf
   obtain ⟨ef, hef⟩ := Countable.exists_injective_nat Sf
   set d := desc ⟨ef, hef⟩ eBit tm
-  choose u _ hu using fun x => exists_haltsAt_of_runsInTime (let ⟨_, hTime, _⟩ := htm x; hTime)
-  have hhalt_d (x : List Bool) := run_desc_halted ⟨ef, hef⟩ tm x (hu x)
-  have hy (x : List Bool) :
-      NondeterministicQueryMachine.emitted d x (u x) = (encB (f x)).map eBit :=
-    (congrArg Prod.fst (simulate_eq d _ (u x))).symm.trans
-      (simulate_desc_output ⟨ef, hef⟩ tm x (let ⟨hOut, _, _⟩ := htm x; hOut) (hu x))
+  choose u _ hu using fun a => exists_haltsAt_of_runsInTime (let ⟨_, hTime, _⟩ := htm a; hTime)
+  have hhalt_d (a : α) := run_desc_halted ⟨ef, hef⟩ tm (enc a) (hu a)
+  have hy (a : α) :
+      NondeterministicQueryMachine.emitted d (enc a) (u a) = (encB (f a)).map eBit :=
+    (congrArg Prod.fst (simulate_eq d _ (u a))).symm.trans
+      (simulate_desc_output ⟨ef, hef⟩ tm (enc a) (let ⟨hOut, _, _⟩ := htm a; hOut) (hu a))
   obtain ⟨d_u, hd_u⟩ :=
     MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log tm.toMultiTapeNTM cf
-  have hu_poly (x : List Bool) : u x ≤ polyClock d_u x.length := by
-    obtain ⟨_, hTime, hSpace⟩ := htm x
-    have hrt : tm.toMultiTapeNTM.RunsInTime x (polyClock d_u x.length) :=
+  have hu_poly (a : α) : u a ≤ polyClock d_u (enc a).length := by
+    obtain ⟨_, hTime, hSpace⟩ := htm a
+    have hrt : tm.toMultiTapeNTM.RunsInTime (enc a) (polyClock d_u (enc a).length) :=
       hd_u hSpace hTime
     by_contra hgt
-    have hrun := (hu x).not_halted (show polyClock d_u x.length < u x by omega)
-    let p : tm.toMultiTapeNTM.ComputationPath x :=
-      ⟨⟨polyClock d_u x.length, fun i => tm.runFrom (tm.initCfg x) i.val,
+    have hrun := (hu a).not_halted (show polyClock d_u (enc a).length < u a by omega)
+    let p : tm.toMultiTapeNTM.ComputationPath (enc a) :=
+      ⟨⟨polyClock d_u (enc a).length, fun i => tm.runFrom (tm.initCfg (enc a)) i.val,
         fun i => by simp [MultiTapeTM.step_iff, MultiTapeTM.runFrom_succ]⟩, rfl⟩
     exact hrun (hrt p (by simp [p, MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time]))
   obtain ⟨cS, hS⟩ := hsize
   obtain ⟨cq, hcq⟩ := hquery.length_le
-  have hrec_size := recomputeStack_size_le M d start hhalt_d hy
-    (fun x r hr => (length_eCfg_le_cfgSpace d _ hr).trans
-      (cfgSpace_desc_le ⟨ef, hef⟩ tm x
+  have hrec_size := recomputeStack_size_le (enc := enc) M d start hhalt_d hy
+    (fun a r hr => (length_eCfg_le_cfgSpace d _ hr).trans
+      (cfgSpace_desc_le ⟨ef, hef⟩ tm (enc a)
         (by
-          obtain ⟨_, _, hSpace⟩ := htm x
+          obtain ⟨_, _, hSpace⟩ := htm a
           exact hSpace)
-        (u x))) hS hcq
-  have hpolyClock : PolyBounded (fun x : List Bool => x.length) (fun x => polyClock d_u x.length) :=
+        (u a))) hS hcq
+  have hpolyClock :
+      PolyBounded (fun a : α => (enc a).length) (fun a => polyClock d_u (enc a).length) :=
     PolyBounded.of_forall_le (2 * 2 ^ d_u) d_u fun _ => by
       simp only [polyClock, mul_pow]
       rw [← mul_assoc]
-  let timeRec (x : List Bool) : ℕ := (polyClock d_u x.length + 1) * T_abs x
-  have hrec_spec (x : List Bool) :
-      (recomputeStack M d).HaltsIn x (timeRec x) (recomputeStackStart M d (start x)) [] ∧
-      (recomputeStack M d).countAccept x (timeRec x) (recomputeStackStart M d (start x)) [] =
-        M.countAccept (encB (f x)) (T_abs x) (start x) [] := by
-    obtain ⟨hh, hc⟩ := recomputeStack_haltsIn_and_countAccept M d (hhalt_d x) (hy x) (hhalt_abs x)
-    have hle : (u x + 1) * T_abs x ≤ timeRec x :=
-      Nat.mul_le_mul_right _ (Nat.add_le_add_right (hu_poly x) 1)
+  let timeRec (a : α) : ℕ := (polyClock d_u (enc a).length + 1) * T_abs a
+  have hrec_spec (a : α) :
+      (recomputeStack M d).HaltsIn (enc a) (timeRec a) (recomputeStackStart M d (start a)) [] ∧
+      (recomputeStack M d).countAccept (enc a) (timeRec a) (recomputeStackStart M d (start a)) [] =
+        M.countAccept (encB (f a)) (T_abs a) (start a) [] := by
+    obtain ⟨hh, hc⟩ := recomputeStack_haltsIn_and_countAccept M d (hhalt_d a) (hy a) (hhalt_abs a)
+    have hle : (u a + 1) * T_abs a ≤ timeRec a :=
+      Nat.mul_le_mul_right _ (Nat.add_le_add_right (hu_poly a) 1)
     exact ⟨CountingStackMachine.HaltsIn.mono _ _ hh hle,
       (CountingStackMachine.HaltsIn.countAccept_eq _ _ hh hle).trans hc⟩
-  have hstartRec : ComputableInSpaceWithOutput (fun x => recomputeStackStart M d (start x))
-      encBits (eRecomputeStack σ encS) fun a => Nat.log2 (encBits a).length + 1 :=
+  have hstartRec : ComputableInSpaceWithOutput (fun a => recomputeStackStart M d (start a))
+      enc (eRecomputeStack σ encS) fun a => Nat.log2 (enc a).length + 1 :=
     eRecomputeStack_mk_budget σ encS hstart (budget_const (Universal.init d))
       (budget_natSucc (budget_comp_linear hquery hstart)) (budget_const false)
       (budget_comp_linear hstackOp hstart)
   obtain ⟨k, State, hfinState, A, cA, tNat, hpolyNat, hcounts⟩ :=
-    CountingStackMachine.exists_countingAuxPDA_logSpace (enc := encBits)
-      (encS := eRecomputeStack σ encS) (recomputeStack M d)
+    exists_countingAuxPDA_logSpace (enc := enc) (encS := eRecomputeStack σ encS)
+      (recomputeStack M d) (by space [recomputeStack]) (by space [recomputeStack])
       (by space [recomputeStack]) (by space [recomputeStack]) (by space [recomputeStack])
-      (by space [recomputeStack]) (by space [recomputeStack])
       (recomputeStack_next_inSpace M d hquery hstackOp hnext)
-      (fun x => recomputeStackStart M d (start x)) hstartRec hrec_size
-      timeRec (by growth_poly) (fun x => (hrec_spec x).1)
-  exact ⟨k, BitStackSym, State, inferInstance, hfinState, A.toAuxPDA, cA, tNat, hpolyNat,
-    hcounts.decidesInTimeAndSpace fun x =>
-      (hdec x).trans (by simp only [encBits_apply, (hrec_spec x).2])⟩
+      (fun a => recomputeStackStart M d (start a)) hstartRec hrec_size
+      timeRec (by growth_poly) (fun a => (hrec_spec a).1)
+  have hcntEq :
+      (fun a => (recomputeStack M d).countAccept (enc a) (timeRec a)
+        (recomputeStackStart M d (start a)) []) =
+      (fun a => M.countAccept (encB (f a)) (T_abs a) (start a) []) :=
+    funext fun a => (hrec_spec a).2
+  exact ⟨k, State, hfinState, A, cA, tNat, hpolyNat, hcntEq ▸ hcounts⟩
 
-end Cslib.Circuits.Boolean.VenkateswaranSAC1
+end Turing.CountingStackMachine

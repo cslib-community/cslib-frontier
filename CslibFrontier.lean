@@ -12294,6 +12294,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.QueriedPairs
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.HananiTutte
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.ModReduction
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
+public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine.Recompute
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SetMultilinear.Caterpillar
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.CandidateCode
 public import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
@@ -17038,7 +17039,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.Posit
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Complex
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Decodable
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer.MatchingIPGraph
-public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1.Recompute
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceContext
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequence

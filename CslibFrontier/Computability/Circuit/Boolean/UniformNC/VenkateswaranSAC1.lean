@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.Venkateswara
 
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1.Eval
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1.Recompute
+import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Tactic.Space
 
@@ -134,7 +134,7 @@ private theorem LogspaceUniformSAC_one_subset_LogCFL : LogspaceUniformSAC 1 ⊆ 
         (sacEvalStart c x) s stk → (eSacEval s).length ≤ cS * (Nat.log2 x.length + 1) := by
     obtain ⟨CB, dB, hB_le⟩ := hB_poly.exists_le
     refine ⟨22 * (Nat.size (CB + 1) + dB) + 20, fun x s stk hreach => ?_⟩
-    have hbd : SacBounded (B x) s := (hspec x).bounded s stk (reachFrom_of_reachable hreach)
+    have hbd : SacBounded (B x) s := (hspec x).bounded s stk hreach.reachFrom
     have hlen_s := length_eSacEval_le hbd
     have hlen_B : (encNat (B x)).length ≤ (Nat.size (CB + 1) + dB) * (Nat.log2 x.length + 1) := by
       rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
@@ -164,10 +164,14 @@ private theorem LogspaceUniformSAC_one_subset_LogCFL : LogspaceUniformSAC 1 ⊆ 
     rw [hcomp, Language.slice_eq_true_iff, hof]
   have hid : ComputableInSpaceWithOutput (fun s : SacEvalState => s) eSacEval eSacEval
       fun s => (eSacEval s).length := of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)
-  exact mem_LogCFL_of_countingStackMachine_recompute sacEvalMachine sacEvalQuery_inSpace
-    (by space [sacEvalMachine]) (by space [sacEvalMachine]) (by space [sacEvalMachine])
-    (eSacEval_op_budget hid) sacEvalNext_inSpace hf (sacEvalStart c) (sacEvalStart_inSpace c)
-    hsize (h2pow_poly.mul hB_poly) (fun x => (hspec x).haltsIn) hdec
+  obtain ⟨k, State, hfinState, A, cA, tNat, hpolyNat, hcounts⟩ :=
+    CountingStackMachine.exists_countingAuxPDA_logSpace_recompute sacEvalMachine
+      sacEvalQuery_inSpace (by space [sacEvalMachine]) (by space [sacEvalMachine])
+      (by space [sacEvalMachine]) (eSacEval_op_budget hid) sacEvalNext_inSpace hf
+      (sacEvalStart c) (sacEvalStart_inSpace c) hsize (h2pow_poly.mul hB_poly)
+      (fun x => (hspec x).haltsIn)
+  exact ⟨k, BitStackSym, State, inferInstance, hfinState, A.toAuxPDA, cA, tNat, hpolyNat,
+    hcounts.decidesInTimeAndSpace hdec⟩
 
 /-- **Venkateswaran's theorem (`LogCFL = L`-uniform `SAC¹`)**
 ([Venkateswaran1991], [Vollmer1999]): a Boolean language is

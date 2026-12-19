@@ -33,8 +33,8 @@ bounds.
 * `Cslib.Circuits.Boolean.VenkateswaranSAC1.sacEvalMachine`, `sacEvalStart`, `sacEvalState`,
   `sacPop`, `sacHalt`: the proof-tree `CountingStackMachine` (branching solely at phase 9).
 * `Cslib.Circuits.Boolean.VenkateswaranSAC1.SacBounded`: named-field register bound predicate.
-* `Cslib.Circuits.Boolean.VenkateswaranSAC1.ReachFrom`, `DetRun`, `SacEvalSpec`: left-stepped
-  reachability, bounded deterministic execution, and unified halting/acceptance/space specification.
+* `Cslib.Circuits.Boolean.VenkateswaranSAC1.DetRun`, `SacEvalSpec`: bounded deterministic
+  execution and unified halting/acceptance/space specification.
 
 ## Main results
 
@@ -422,38 +422,6 @@ public theorem sacEval_stepState_of_lt {input : List Bool} {s : SacEvalState}
     rfl
   simp only [CountingStackMachine.stepState, sacEvalMachine, sacEvalNext, hget]
 
-/-- Left-stepped reachability from `(s0, st0)` in a `CountingStackMachine`. -/
-public inductive ReachFrom {σ : Type*} (M : CountingStackMachine σ) (input : List Bool) :
-    σ → List BitStackSym → σ → List BitStackSym → Prop
-  | refl (s stk) : ReachFrom M input s stk s stk
-  | det {s stk s' stk'} (hlive : M.halted s = false) (hdet : M.branches s = false)
-      (hrest : ReachFrom M input (M.stepState input s stk false)
-        (applySafeStackOp (M.stackOp (M.stepState input s stk false)) stk) s' stk') :
-      ReachFrom M input s stk s' stk'
-  | branch {s stk s' stk'} (hlive : M.halted s = false) (hbr : M.branches s = true) (b : Bool)
-      (hrest : ReachFrom M input (M.stepState input s stk b)
-        (applySafeStackOp (M.stackOp (M.stepState input s stk b)) stk) s' stk') :
-      ReachFrom M input s stk s' stk'
-
-/-- Transitivity of `ReachFrom`. -/
-public theorem ReachFrom.trans {σ : Type*} {M : CountingStackMachine σ} {input : List Bool}
-    {s0 s1 s2 : σ} {st0 st1 st2 : List BitStackSym}
-    (h1 : ReachFrom M input s0 st0 s1 st1) (h2 : ReachFrom M input s1 st1 s2 st2) :
-    ReachFrom M input s0 st0 s2 st2 := by
-  induction h1 with
-  | refl => exact h2
-  | det hlive hdet _ ih => exact .det hlive hdet (ih h2)
-  | branch hlive hbr b _ ih => exact .branch hlive hbr b (ih h2)
-
-/-- Every `CountingStackMachine.Reachable` configuration is `ReachFrom` the initial pair. -/
-public theorem reachFrom_of_reachable {σ : Type*} {M : CountingStackMachine σ} {input : List Bool}
-    {start s : σ} {stk : List BitStackSym} (h : M.Reachable input start s stk) :
-    ReachFrom M input start [] s stk := by
-  induction h with
-  | init => exact .refl _ _
-  | det _ hlive hdet ih => exact ih.trans (.det hlive hdet (.refl _ _))
-  | branch _ hlive hbr b ih => exact ih.trans (.branch hlive hbr b (.refl _ _))
-
 /-- Deterministic `L`-step execution of `sacEvalMachine` with all intermediate states bounded
 by `B`. -/
 public inductive DetRun (y : List Bool) (B : ℕ) :
@@ -532,7 +500,7 @@ public structure SacEvalSpec (y : List Bool) (B T : ℕ)
   /-- Positive accepting-branch count characterizes `P`. -/
   accept_pos_iff : 0 < sacEvalMachine.countAccept y T s stk ↔ P
   /-- Every configuration reachable from `(s, stk)` has registers bounded by `B`. -/
-  bounded : ∀ s' stk', ReachFrom sacEvalMachine y s stk s' stk' → SacBounded B s'
+  bounded : ∀ s' stk', sacEvalMachine.ReachFrom y s stk s' stk' → SacBounded B s'
 
 /-- Halted-state base case for `SacEvalSpec`. -/
 public theorem SacEvalSpec.halt {y : List Bool} {B T : ℕ} {s : SacEvalState}
