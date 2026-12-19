@@ -439,8 +439,7 @@ variable {PolicyState : Type} {encP : PolicyState ↪ List Bool}
   (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
   (policy : WordIssuerPolicy PolicyState encP) (bound : ℕ → ℕ)
 
-/-- `acceptDraftIssue` runs in plain polynomial time whenever `com` and `bound` do. -/
-theorem computableInPolyTime_acceptDraftIssue
+private theorem computableInPolyTime_acceptDraftIssue
     (hcom : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × Conservation.ComInput =>
         com p.1.1 p.1.2 p.2.nullifier p.2.context p.2.credit p.2.opening)
@@ -566,9 +565,7 @@ end HandlerPPT
 
 /-! ### Shared polynomial-growth invariants for stateful draft-issuer bridges -/
 
-/-- Support characterization of `certifyWordQuery op`: every outcome is either the rejection pair
-`(noneReply, rejSt)` or `commit sig` for some signature word `sig`. -/
-theorem mem_support_certifyWordQuery {Operation PolicyState : Type} {op : Operation}
+private theorem mem_support_certifyWordQuery {Operation PolicyState : Type} {op : Operation}
     {sigBound : ℕ → ℕ → ℕ} {n : ℕ} {tgt : List Bool}
     {creq : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {noneReply : List Bool}
@@ -674,8 +671,7 @@ abbrev BridgePolyConsts.maxOut {PolicyState : Type} (B : BridgePolyConsts)
     (encP : PolicyState ↪ List Bool) (a : (ℕ × List Bool) × PolicyState) : ℕ :=
   2 * B.pStep encP a + 8 * B.ticketMax encP a + 8 * B.qDecBound a + 4 * B.polMax encP a + 40
 
-/-- `BridgePolyConsts.maxOut` is polynomially bounded in `(encBridgeCaller encP a).length`. -/
-theorem BridgePolyConsts.polyBounded_maxOut {PolicyState : Type} (B : BridgePolyConsts)
+private theorem BridgePolyConsts.polyBounded_maxOut {PolicyState : Type} (B : BridgePolyConsts)
     (encP : PolicyState ↪ List Bool) :
     PolyBounded (fun a : (ℕ × List Bool) × PolicyState => (encBridgeCaller encP a).length)
       (B.maxOut encP) := by
@@ -760,9 +756,8 @@ theorem bridge_policyStep {PolicyState : Type} {encP : PolicyState ↪ List Bool
   · dsimp only [BridgePolyConsts.maxOut]
     enc_len [encIssuerState_apply]
 
-/-- State-growth preservation across `certifyWordQuery op` for an accepted `.issue` or `.spend`
-request. -/
-theorem bridge_certifyAcceptedStep {Operation PolicyState : Type} {encP : PolicyState ↪ List Bool}
+private theorem bridge_certifyAcceptedStep {Operation PolicyState : Type}
+    {encP : PolicyState ↪ List Bool}
     {op : Operation} (B : BridgePolyConsts) (a : (ℕ × List Bool) × PolicyState) (k : ℕ)
     {sigBound : ℕ → ℕ → ℕ} {n : ℕ} {tgt : List Bool}
     {creq : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -795,8 +790,7 @@ theorem bridge_certifyAcceptedStep {Operation PolicyState : Type} {encP : Policy
     rw [hpend, hacc0]
     enc_len [encIssuerState_apply, Conservation.encRequestLog]
 
-/-- Encoded `AgreedTicket` bound from a bounded `agreeIssue` query and policy output. -/
-theorem agreeTicket_le_ticketMax {PolicyState : Type} {encP : PolicyState ↪ List Bool}
+private theorem agreeTicket_le_ticketMax {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (B : BridgePolyConsts) (a : (ℕ × List Bool) × PolicyState) {ctx hint : List Bool} (amt : ℕ)
     {pst' : PolicyState}
     (hqdec : (encWordPair (ctx, hint)).length + 1 ≤ B.qDecBound a)
@@ -805,9 +799,7 @@ theorem agreeTicket_le_ticketMax {PolicyState : Type} {encP : PolicyState ↪ Li
   dsimp only [BridgePolyConsts.ticketMax, BridgePolyConsts.polMax]
   enc_len [encAgreedTicket_apply] at hqdec hout ⊢
 
-/-- Encoded `Conservation.Request.spend` bound from a bounded `DraftSpendRequest` and refund
-output. -/
-theorem spendReq_encWordRequest_le {PolicyState : Type} {encP : PolicyState ↪ List Bool}
+private theorem spendReq_encWordRequest_le {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (B : BridgePolyConsts) (a : (ℕ × List Bool) × PolicyState)
     (sreq : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (cons : List ℕ) {refund : ℕ} {pst' : PolicyState}

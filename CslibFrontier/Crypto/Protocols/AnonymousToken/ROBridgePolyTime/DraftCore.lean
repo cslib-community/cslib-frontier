@@ -169,16 +169,6 @@ def wordROMDraftQueryDecoder : Decoder encWordROMDraftQuery :=
     wordROMDraftQueryEquiv.symm wordROMDraftQueryEquiv wordROMDraftQueryEquiv.left_inv
     (fun s => by rcases s with p | req | req <;> rfl)
 
-/-- Binary encoding of `ROMDraftShadowState` over bit-string words. -/
-enc_structure encWordROMDraftShadowState :
-    ROMDraftShadowState (List Bool) (List Bool) (List Bool) where
-  pending : (encList encAgreedTicket), consumed : (encList encNat),
-  accepted : (encList encWordROMConservationQuery)
-
-attribute [fun_prop] encWordROMDraftShadowState_pending_polyTime
-  encWordROMDraftShadowState_consumed_polyTime encWordROMDraftShadowState_accepted_polyTime
-  encWordROMDraftShadowState_mk_polyTime
-
 /-- Lift a `WordROMDraftQuery` into a typed `ROMDraftQuery`. -/
 def wordROMDraftQueryToTyped (d comLen rowLen : ℕ) :
     WordROMDraftQuery →
@@ -487,6 +477,16 @@ end
 
 public section
 
+/-- Binary encoding of `ROMDraftShadowState` over bit-string words. -/
+private enc_structure encWordROMDraftShadowState :
+    ROMDraftShadowState (List Bool) (List Bool) (List Bool) where
+  pending : (encList encAgreedTicket), consumed : (encList encNat),
+  accepted : (encList encWordROMConservationQuery)
+
+attribute [local fun_prop] encWordROMDraftShadowState_pending_polyTime
+  encWordROMDraftShadowState_consumed_polyTime encWordROMDraftShadowState_accepted_polyTime
+  encWordROMDraftShadowState_mk_polyTime
+
 /-- `normDraftStmt` is idempotent. -/
 theorem normDraftStmt_idem (w : List Bool) :
     normDraftStmt (normDraftStmt w) = normDraftStmt w := by
@@ -530,9 +530,7 @@ private theorem length_encWordROMConservationQuery_spend
     (st : ROMSpendStatement (List Bool) (List Bool) (List Bool)) :
     (encWordROMConservationQuery (.spend st)).length = (encROMSpendStatement st).length + 1 := rfl
 
-/-- Sharp query-budget transfer from `WordROMDraftConservationAdversary` to
-`romDraftAdversaryToTypedBounded` across proof-carrying, leaf, and Fiat–Shamir channels. -/
-theorem isCostBounded_romDraftAdversaryToTypedBounded
+private theorem isCostBounded_romDraftAdversaryToTypedBounded
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
     {A : WordROMDraftConservationAdversary} {m_proof Q_leaf Q_FS : ℕ → ℕ}
     (n : ℕ) (ck : List Bool)
