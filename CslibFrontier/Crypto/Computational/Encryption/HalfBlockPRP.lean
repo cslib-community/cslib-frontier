@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Crypto.Game.Automation
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.RealizePPT
 
@@ -120,7 +119,8 @@ theorem not_ciphertextIntegrity_halfBlockCipher (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) : ¬ (F.halfBlockCipher hblock).CiphertextIntegrity := by
   intro hci
   have hneg := hci.negligible F.allOnesForger F.isOraclePPT_allOnesForger
-  simp only [eval_ciGame_halfBlockCipher_allOnesForger, game_norm] at hneg
+  simp only [eval_ciGame_halfBlockCipher_allOnesForger, Game.succProbability,
+    PMF.pure_apply_self, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
 
 /-- **Katz and Lindell, Exercise 5.9.** The half-block scheme is not an authenticated encryption

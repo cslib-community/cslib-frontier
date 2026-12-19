@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
-import CslibFrontier.Crypto.Game.Automation
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.RealExpect
@@ -812,14 +813,15 @@ theorem succProbability_corruptCommitterSuffix_add_le_one
       ((execMachine fcom.toProtocol S₀ κ {0}).runFrom
         (corruptCommitterSuffix S₁ true κ x.1) x.2)).eval ≤ 1 := by
   rcases x with ⟨_ | ⟨st₁, recDel₁⟩, st⟩
-  · simp [corruptCommitterSuffix, game_norm]
+  · simp [corruptCommitterSuffix, Game.succProbability_pure_false]
   · obtain ⟨stS₀, sP, rfl⟩ : ∃ stS₀ sP, st = fcomExecState S₀ κ {0} stS₀ sP := ⟨st.1, st.2, rfl⟩
     rcases sP with _ | ⟨bStar, phase⟩
     · uc_norm [corruptCommitterSuffix, handle_execMachine_fcom_query_one_idle S₀]
-      simp [game_norm]
+      simp [Game.succProbability_pure_false]
     · have h := eval_corruptCommitterSuffix_locked_not S₁ S₀ bStar κ st₁ recDel₁ stS₀ phase
       cases bStar <;> simp only [Bool.not_false, Bool.not_true] at h <;>
-        simpa only [h, game_norm, add_zero, zero_add] using Game.succProbability_le_one _
+        simpa only [h, Game.succProbability_pure_false, add_zero, zero_add] using
+          Game.succProbability_le_one _
 
 /-- **Ideal-World Binding Inequality for `corruptCommitterEnv`:** for every simulator `S₀`
 (`C = {0}`) and every simulator `S₁` (`C = {1}`), the ideal success probabilities of
@@ -874,12 +876,13 @@ theorem acceptProb_le_ideal_add_advantage [DecidableEq CommitMsg] [DecidableEq O
         (corruptReceiverEnv scheme b) κ z₁ +
       advantage scheme.toProtocol fcom.toProtocol (dummyAdversary 2 _ _) S₀ {0}
         (corruptCommitterEnv S₁ b) κ z₀ := by
-  rw [← NNReal.coe_le_coe]
   simp only [PlainCommitmentScheme.acceptProb, ← eval_exec_real_corruptReceiverEnv scheme b κ z₁,
-    advantage, NNReal.coe_add]
-  rw [exec_real_corruptCommitterEnv_eq_exec_fcom_corruptReceiverEnv scheme S₁ b κ z₀ z₁]
-  open scoped Cslib.Crypto.Game in
-  grind
+    advantage]
+  rw [exec_real_corruptCommitterEnv_eq_exec_fcom_corruptReceiverEnv scheme S₁ b κ z₀ z₁,
+    add_right_comm]
+  refine (Game.succProbability_le_add_of_advantage_le
+    (g₁ := (exec fcom.toProtocol S₁ {1} (corruptReceiverEnv scheme b) κ z₁).eval) le_rfl).trans ?_
+  exact add_le_add (Game.succProbability_le_add_of_advantage_le le_rfl) le_rfl
 
 /-- **Canetti–Fischlin Quantitative Trade-Off (adapted from [CanettiFischlin2001], Theorem 6):**
 for every plain-model commitment scheme `scheme`, every corrupted-receiver simulator `S₁`

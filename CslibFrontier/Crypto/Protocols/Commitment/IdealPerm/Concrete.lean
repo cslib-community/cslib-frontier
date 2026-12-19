@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Languages.Probabilistic.Automation
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.PMF.EventCalculus
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
@@ -454,7 +453,7 @@ private theorem perm_digest_collision_prob
   have hunused1 (y₀ : State) : unusedRange [(x₀, y₀)] = Finset.univ.erase y₀ := by
     ext y; by_cases hy : y = y₀ <;> simp [unusedRange, invLookup, hy]
   have hne0 : (freshAnswers ([] : Cache State) (.forward x₀)).Nonempty := by
-    simp only [ro_simps, Finset.univ_nonempty]
+    simp only [freshAnswers_nil, Finset.univ_nonempty]
   have hne1 (y₀ : State) : (freshAnswers [(x₀, y₀)] (.forward x₁)).Nonempty := by
     refine Finset.card_pos.mp ?_
     rw [freshAnswers, hunused1, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]

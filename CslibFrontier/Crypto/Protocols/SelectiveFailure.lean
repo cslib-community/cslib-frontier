@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.Fintype.Pi
-import CslibFrontier.Crypto.Game.Automation
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 

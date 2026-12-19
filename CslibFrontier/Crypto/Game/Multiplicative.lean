@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game
-import CslibFrontier.Crypto.Game.Automation
 
 /-!
 # Distinguishing under multiplicative game comparisons
@@ -36,12 +35,16 @@ theorem advantage_le_of_output_comparisons (real ideal : Game) {ρ ε : ℝ}
     (hYes : (real.succProbability : ℝ) ≤ ρ * (ideal.succProbability : ℝ) + ε)
     (hNo : (real.failProbability : ℝ) ≤ ρ * (ideal.failProbability : ℝ) + ε) :
     (advantage real ideal : ℝ) ≤ ρ - 1 + ε := by
-  have hy := mul_le_mul_of_nonneg_left (coe_succProbability_le_one ideal) (sub_nonneg.mpr hρ)
-  have hn := mul_le_mul_of_nonneg_left (coe_failProbability_le_one ideal) (sub_nonneg.mpr hρ)
+  have total (g : Game) : (g.succProbability : ℝ) + (g.failProbability : ℝ) = 1 := by
+    exact_mod_cast g.succProbability_add_failProbability
+  have yesBound : (ideal.succProbability : ℝ) ≤ 1 := by
+    exact_mod_cast ideal.succProbability_le_one
+  have noBound : (ideal.failProbability : ℝ) ≤ 1 := by
+    linarith [total ideal, NNReal.coe_nonneg ideal.succProbability]
+  have hy := mul_le_mul_of_nonneg_left yesBound (sub_nonneg.mpr hρ)
+  have hn := mul_le_mul_of_nonneg_left noBound (sub_nonneg.mpr hρ)
   rw [coe_advantage, abs_le]
-  constructor <;>
-    nlinarith only [hYes, hNo, hy, hn, coe_succProbability_add_failProbability real,
-      coe_succProbability_add_failProbability ideal]
+  constructor <;> nlinarith only [hYes, hNo, hy, hn, total real, total ideal]
 
 /-- When the ideal experiment can abort, compare the real acceptance and rejection probabilities
 against `some true` and `some false` respectively, excluding `none` from both tests. The bound
