@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -102,13 +103,12 @@ This module provides an **original** unified game-based interface for Verifiable
   Pedersen VSS correctness, unconditional hiding, DL witness extraction, asymptotic computational
   binding of `pedersenVSSFamilyEquivocationGame` under `PrimeOrderGroupFamily.DiscreteLog`,
   trapdoor malicious-dealer equivocation (`Game.succProbability = 1`), and honest non-vacuity
-  (`= 0 < 1`).
+  (`= 0`).
 * `Cslib.Crypto.Protocols.Threshold.VSS.naiveUnverifiedVSS_correct`,
   `Cslib.Crypto.Protocols.Threshold.VSS.naiveUnverifiedVSS_equivocation_succProbability_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.VSS.naiveUnverifiedVSS_not_verifiable`: naive unverified Shamir
   equivocation witness (`Game.succProbability = 1`).
-* `Cslib.Crypto.Protocols.Threshold.VSS.dkg_dealerMessages_accepted_iff_vss`,
-  `Cslib.Crypto.Protocols.Threshold.VSS.dkg_dealerCoins_phase1_eq_pedersenVSS`,
+* `Cslib.Crypto.Protocols.Threshold.VSS.dkg_dealerCoins_phase1_eq_pedersenVSS`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS_eliminates_dkgPhase1_bias`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1BiasGame_h_zero_attack`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkg_jointFeldman_rushingBias_advantage_balanced`: DKG
@@ -299,12 +299,6 @@ theorem unconditionalHiding_iff_coalitionView_eq (vss : VSSScheme Party Secret C
     rw [hidingAdvantage, hidingGame, hidingGame, h I hI s₀ s₁]
     exact Game.advantage_self _
 
-/-- A constant distinguisher achieves hiding advantage `0 < 1` (non-vacuity baseline). -/
-theorem constantDistinguisher_hidingAdvantage_eq_zero (vss : VSSScheme Party Secret Commit Share)
-    (I : Finset Party) (s₀ s₁ : Secret) (b : Bool) :
-    vss.hidingAdvantage I s₀ s₁ (fun _ => PMF.pure b) = 0 := by
-  simp only [hidingAdvantage, hidingGame, PMF.bind_const, Game.advantage_self]
-
 /-- An opening verifies against commitment `C` when its coalition is authorized and every member's
 share passes `vss.verifyShare`. -/
 @[expose] def OpeningVerifies (vss : VSSScheme Party Secret Commit Share) (C : Commit)
@@ -388,7 +382,8 @@ theorem UnconditionalHiding.secretRecoveryGame_succProbability_eq [Fintype Secre
         relabel_uniform ← (Equiv.swap s' s₀) with s
         congr 1
         by_cases hs : s = s₀
-        · subst hs; simp
+        · subst hs
+          simp
         · have hne : s' ≠ Equiv.swap s' s₀ s := by
             intro h
             exact hs (by simpa using (congrArg (Equiv.swap s' s₀) h).symm)
@@ -400,7 +395,9 @@ theorem UnconditionalHiding.secretRecoveryGame_succProbability_eq [Fintype Secre
   have hnn : Game.succProbability (vss.secretRecoveryGame I A) = (Fintype.card Secret : ℝ≥0)⁻¹ := by
     rw [hgame, Game.succProbability, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true]
     simp
-  exact ⟨hnn, by rw [← Game.coe_succProbability, hnn]; simp⟩
+  refine ⟨hnn, ?_⟩
+  rw [← Game.coe_succProbability, hnn]
+  simp
 
 end VSSScheme
 
@@ -707,21 +704,13 @@ theorem pedersenVSS_secretRecovery_eq_inv_card (params : Shamir.Params F Party) 
       Pr[(pedersenVSS params g h).secretRecoveryGame I A] = (Fintype.card F : ℝ)⁻¹ :=
   (pedersenVSS_unconditionalHiding params hh).secretRecoveryGame_succProbability_eq hI A
 
-/-- Validity in `pedersenVSS` coincides identically with `Shamir.Pedersen.Equivocation.Valid`. -/
-theorem pedersenVSS_equivocationValid_iff (params : Shamir.Params F Party) (g h : G)
-    (e : Equivocation Party (Fin (params.threshold + 1) → G) (Shamir.Pedersen.Share F)) :
-    (pedersenVSS params g h).EquivocationValid e ↔
-      (toPedersenEquivocation e).Valid params g h :=
-  Iff.rfl
-
 /-- **Discrete-log witness extraction** from any valid `pedersenVSS` equivocation when `g ≠ 0`. -/
 theorem pedersenVSS_equivocation_extractDLog (params : Shamir.Params F Party) {g h : G}
     (hg : g ≠ 0)
     {e : Equivocation Party (Fin (params.threshold + 1) → G) (Shamir.Pedersen.Share F)}
     (he : (pedersenVSS params g h).EquivocationValid e) :
     (toPedersenEquivocation e).dlog params • g = h :=
-  Shamir.Pedersen.Equivocation.dlog_smul_eq params hg
-    ((pedersenVSS_equivocationValid_iff params g h e).mp he)
+  Shamir.Pedersen.Equivocation.dlog_smul_eq params hg he
 
 end PedersenInstance
 
@@ -741,8 +730,7 @@ theorem encodePedersenEquivocation_valid (F : PrimeOrderGroupFamily) (d : F.Desc
     (Shamir.Pedersen.encodeEquivocation F d params (toPedersenEquivocation e)).Valid F d
       params.threshold h := by
   let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  exact Shamir.Pedersen.encodeEquivocation_valid F d params
-    ((pedersenVSS_equivocationValid_iff params (F.generator d) h e).mp he)
+  exact Shamir.Pedersen.encodeEquivocation_valid F d params he
 
 /-- **Asymptotic family equivocation game for `pedersenVSS`**: draws `d ← setup n` and a uniform
 blinding base `h = α • F.generator d`, and runs
@@ -824,9 +812,86 @@ theorem pedersenVSS_binding_of_discreteLog (F : PrimeOrderGroupFamily)
   negligible using
     succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame F setup params A Aword hrealize
 
+/-! Non-vacuity witness discharging the `(A, Aword, hrealize, hAword)` realization interface of
+`succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame` and
+`pedersenVSS_binding_of_discreteLog` for any `PrimeOrderGroupFamily`: `A` reads its input `h` and
+opens `commit := fun _ => h` twice to the valid share `(0, 1)`, while `Aword` reads `hWord` and
+emits the matching `WordEquivocation` in strict polynomial time. -/
+private example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup) :
+    let params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+        Shamir.Params (ZMod (F.order d)) (Fin 1) :=
+      fun d =>
+        letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+        { threshold := 0
+          threshold_lt_card := by decide
+          point _ := 1
+          point_injective := fun i j _ => Subsingleton.elim i j
+          point_nonzero := fun _ => one_ne_zero }
+    let A : ℕ → ∀ (d : F.Desc), F.Carrier d →
+        PMF (Equivocation (Fin 1) (Fin ((params d).threshold + 1) → F.Carrier d)
+          (Shamir.Pedersen.Share (ZMod (F.order d)))) :=
+      fun _ d h =>
+        letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+        PMF.pure
+          { commit := fun _ => h
+            first := ⟨Finset.univ, fun _ => ⟨0, 1⟩⟩
+            second := ⟨Finset.univ, fun _ => ⟨0, 1⟩⟩ }
+    let Aword : ℕ → F.Desc × List Bool → ProbComp Shamir.Pedersen.WordEquivocation :=
+      fun _ inp =>
+        pure
+          { commitments := [inp.2]
+            first := [{ node := 1, value := 0, blinding := 1 }]
+            second := [{ node := 1, value := 0, blinding := 1 }] }
+    (∀ n d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      ∀ α : ZMod (F.order d),
+        (A n d (α • F.generator d)).map
+            (fun e => Shamir.Pedersen.encodeEquivocation F d (params d)
+              (toPedersenEquivocation e)) =
+          ProbComp.eval (Aword n (d, F.encode d (α • F.generator d)))) ∧
+    IsPPTOn F.encDiscreteLogInput Shamir.Pedersen.encWordEquivocation
+      (fun inp => Aword inp.1 inp.2) ∧
+    (∀ n, Game.succProbability (pedersenVSSFamilyEquivocationGame F setup params A n) ≤
+      Game.succProbability
+        (Shamir.Pedersen.bindingGame F setup (fun d => (params d).threshold) Aword n)) ∧
+    Negligible fun n =>
+      Game.succProbability (pedersenVSSFamilyEquivocationGame F setup params A n) := by
+  intro params A Aword
+  have hrealize : ∀ n d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      ∀ α : ZMod (F.order d),
+        (A n d (α • F.generator d)).map
+            (fun e => Shamir.Pedersen.encodeEquivocation F d (params d)
+              (toPedersenEquivocation e)) =
+          ProbComp.eval (Aword n (d, F.encode d (α • F.generator d))) := by
+    intro n d α
+    let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+    have : Fact (1 < F.order d) := ⟨(F.prime_order d).one_lt⟩
+    have h1 : (1 : ZMod (F.order d)).val = 1 := ZMod.val_one (F.order d)
+    simp only [A, Aword, PMF.pure_map, ProbComp.eval_pure]
+    congr 1
+    simp [Shamir.Pedersen.encodeEquivocation, toPedersenEquivocation, params, h1]
+  have hAword : IsPPTOn F.encDiscreteLogInput Shamir.Pedersen.encWordEquivocation
+      (fun inp => Aword inp.1 inp.2) := by
+    open scoped Shamir.Pedersen in
+    unfold PrimeOrderGroupFamily.encDiscreteLogInput
+    dsimp only [Aword]
+    realize_ppt
+  exact ⟨hrealize, hAword,
+    succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame F setup params A Aword
+      hrealize,
+    pedersenVSS_binding_of_discreteLog F setup hDL params hrealize hAword⟩
+
 end PedersenAsymptoticBridge
 
 /-! ### 4. Malicious-Dealer Equivocation Attack Witnesses and Non-Vacuity -/
+
+/-- Malicious dealer attacking `naiveUnverifiedVSS`: opens the dummy commitment to all-`0` shares
+and all-`1` shares over `Finset.univ`, reconstructing `0 ≠ 1`. -/
+@[expose] noncomputable def naiveEquivocator {Party F : Type*} [Fintype Party] [Zero F] [One F] :
+    PMF (Equivocation Party Unit F) :=
+  PMF.pure
+    { commit := ()
+      first := ⟨Finset.univ, fun _ => 0⟩
+      second := ⟨Finset.univ, fun _ => 1⟩ }
 
 section AttackWitnesses
 
@@ -868,15 +933,6 @@ theorem naiveUnverifiedVSS_correct (params : Shamir.Params F Party) :
   rcases hd with ⟨r, -, rfl⟩
   exact ⟨fun _ => trivial, fun S hS => Shamir.reconstruct_share_eq_secret params r s hS⟩
 
-/-- Malicious dealer attacking `naiveUnverifiedVSS`: opens the dummy commitment to all-`0` shares
-and all-`1` shares over `Finset.univ`, reconstructing `0 ≠ 1`. -/
-@[expose] noncomputable def naiveEquivocator (_params : Shamir.Params F Party) :
-    PMF (Equivocation Party Unit F) :=
-  PMF.pure
-    { commit := ()
-      first := ⟨Finset.univ, fun _ => 0⟩
-      second := ⟨Finset.univ, fun _ => 1⟩ }
-
 omit [Fintype F] in
 private theorem reconstruct_const_univ (params : Shamir.Params F Party) (a : F) :
     Shamir.reconstruct params Finset.univ (fun _ => a) = a := by
@@ -887,10 +943,10 @@ private theorem reconstruct_const_univ (params : Shamir.Params F Party) (a : F) 
 wins `equivocationGame` with exact `Game.succProbability = 1`, `Pr[...] = 1`, and
 `Game.advantage ... (PMF.pure false) = 1`. -/
 theorem naiveUnverifiedVSS_equivocation_succProbability_eq_one (params : Shamir.Params F Party) :
-    Game.succProbability ((naiveUnverifiedVSS params).equivocationGame (naiveEquivocator params)) =
+    Game.succProbability ((naiveUnverifiedVSS params).equivocationGame naiveEquivocator) =
         1 ∧
-      Pr[(naiveUnverifiedVSS params).equivocationGame (naiveEquivocator params)] = 1 ∧
-      Game.advantage ((naiveUnverifiedVSS params).equivocationGame (naiveEquivocator params))
+      Pr[(naiveUnverifiedVSS params).equivocationGame naiveEquivocator] = 1 ∧
+      Game.advantage ((naiveUnverifiedVSS params).equivocationGame naiveEquivocator)
         (PMF.pure false) = 1 := by
   have hvalid : (naiveUnverifiedVSS params).EquivocationValid
       ⟨(), ⟨Finset.univ, fun _ => 0⟩, ⟨Finset.univ, fun _ => 1⟩⟩ :=
@@ -898,7 +954,7 @@ theorem naiveUnverifiedVSS_equivocation_succProbability_eq_one (params : Shamir.
       ⟨Shamir.authorized_univ params, fun _ _ => trivial⟩, by
       simp only [naiveUnverifiedVSS_reconstruct, reconstruct_const_univ]
       exact zero_ne_one⟩
-  have hgame : (naiveUnverifiedVSS params).equivocationGame (naiveEquivocator params) =
+  have hgame : (naiveUnverifiedVSS params).equivocationGame naiveEquivocator =
       PMF.pure true := by
     classical
     simp [VSSScheme.equivocationGame, naiveEquivocator, hvalid]
@@ -909,7 +965,7 @@ theorem naiveUnverifiedVSS_equivocation_succProbability_eq_one (params : Shamir.
 theorem naiveUnverifiedVSS_not_verifiable (params : Shamir.Params F Party) :
     ¬ (naiveUnverifiedVSS params).Verifiable := by
   intro hver
-  have h0 := (hver.equivocationGame_succProbability_eq_zero (naiveEquivocator params)).1
+  have h0 := (hver.equivocationGame_succProbability_eq_zero naiveEquivocator).1
   have h1 := (naiveUnverifiedVSS_equivocation_succProbability_eq_one params).1
   exact zero_ne_one (h0.symm.trans h1)
 
@@ -958,7 +1014,9 @@ theorem pedersenTrapdoorEquivocator_succProbability_eq_one (params : Shamir.Para
       congr 1
       calc s₂ + (r₁ - (s₂ - s₁) * α⁻¹) * α
           = s₂ + r₁ * α - (s₂ - s₁) * (α⁻¹ * α) := by ring
-        _ = s₁ + r₁ * α := by rw [inv_mul_cancel₀ hα, mul_one]; ring
+        _ = s₁ + r₁ * α := by
+            rw [inv_mul_cancel₀ hα, mul_one]
+            ring
     · simp only [pedersenVSS_reconstruct, reconstruct_const_univ]
       exact hne
   have hgame : (pedersenVSS params g (α • g)).equivocationGame
@@ -990,15 +1048,12 @@ honest shares as both openings, achieving `Game.succProbability = 0 < 1` (non-va
     ⟨d.commit, ⟨Finset.univ, d.shares⟩, ⟨Finset.univ, d.shares⟩⟩
 
 /-- **Non-vacuity witness for Pedersen equivocation**: an honest dealing opened twice succeeds in
-`equivocationGame` with probability `0 < 1`. -/
+`equivocationGame` with probability `0`. -/
 theorem pedersenHonestEquivocationAttempt_succProbability_eq_zero (params : Shamir.Params F Party)
     (g h : G) (s : F) :
     Game.succProbability
         ((pedersenVSS params g h).equivocationGame
-          (pedersenHonestEquivocationAttempt params g h s)) = 0 ∧
-      Game.succProbability
-        ((pedersenVSS params g h).equivocationGame
-          (pedersenHonestEquivocationAttempt params g h s)) < 1 := by
+          (pedersenHonestEquivocationAttempt params g h s)) = 0 := by
   have hgame : (pedersenVSS params g h).equivocationGame
       (pedersenHonestEquivocationAttempt params g h s) = PMF.pure false := by
     classical
@@ -1011,7 +1066,7 @@ theorem pedersenHonestEquivocationAttempt_succProbability_eq_zero (params : Sham
     rw [hfun]
     simp only [PMF.map, Function.comp_def, PMF.bind_const]
   rw [hgame]
-  exact ⟨by simp [Game.succProbability], by simp [Game.succProbability]⟩
+  simp [Game.succProbability]
 
 /-- **Checked secret-recovery attack witness (`VSSScheme.secretRecoveryGame`, `= 1`)**: when the
 discrete logarithm in `G` with respect to `g` is inverted by `inv : G → F` (`inv (s • g) = s`),
@@ -1039,16 +1094,6 @@ section DKGBridge
 
 variable {F Party G : Type*} [Field F] [Fintype F] [Fintype Party]
   [AddCommGroup G] [Module F G]
-
-/-- Per-party share acceptance in `Threshold.DKG.DealerMessages` is exact conjunction of
-`pedersenVSS` Phase-1 share verification and `feldmanVSS` Phase-2 share verification. -/
-theorem dkg_dealerMessages_accepted_iff_vss (params : Shamir.Params F Party) (g h : G)
-    (m : DKG.DealerMessages params G) (i : Party) :
-    m.Accepted params g h i ↔
-      (pedersenVSS params g h).verifyShare m.broadcast.phase1 i
-          ⟨m.secretShare i, m.blindShare i⟩ ∧
-        (feldmanVSS params g).verifyShare m.broadcast.phase2 i (m.secretShare i) :=
-  Iff.rfl
 
 /-- Project one `DKG.DealerCoins` value to a `pedersenVSS` `CoalitionView` for coalition `I`. -/
 @[expose] noncomputable def dealerCoinsPhase1View (params : Shamir.Params F Party) (g h : G)
@@ -1237,12 +1282,16 @@ theorem dkgPhase1BiasGame_h_zero_attack [DecidableEq Party] [DecidableEq G] [Fin
     exact PMF.bind_const _ _
   have hr : Pr[dkgPhase1BiasGame params g 0 I
       (dkgPhase1DegenerateAdversary params inv I i₀ target) P] = 1 := by
-    rw [hbias]; simp
+    rw [hbias]
+    simp
   have hu : Pr[dkgUniformKeyGame P] = (Fintype.card G : ℝ)⁻¹ := by
     have hunif : dkgUniformKeyGame P =
         (PMF.uniformOfFintype G).bind fun y => PMF.pure (decide (target • g = y)) := by
       simp only [dkgUniformKeyGame, PMF.map, Function.comp_def, P]
-      congr 1; funext y; congr 1; exact decide_eq_decide.mpr eq_comm
+      congr 1
+      funext y
+      congr 1
+      exact decide_eq_decide.mpr eq_comm
     rw [hunif, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true]
     simp
   have hle : (Fintype.card G : ℝ≥0)⁻¹ ≤ (1 : ℝ≥0) :=
