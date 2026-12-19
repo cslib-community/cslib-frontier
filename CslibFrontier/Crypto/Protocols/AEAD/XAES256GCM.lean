@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitVec
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension
 public import Mathlib.Data.BitVec
@@ -54,8 +55,8 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
      `NonceExtension` across the 192-bit nonce split.
    - `bitVecPolyCodec`, `isOraclePPTOn_xaesKdfToBlockCipher`,
      `isOraclePPTOn_splitNonceCPAAdversary`, and `isOraclePPTOn_splitNonceIntCtxtAdversary`
-     provide direct fixed-parameter strict oracle-PPT certificates under the big-endian bit-list
-     encoding `encBitVec`.
+     provide direct fixed-parameter strict oracle-PPT certificates under the canonical
+     `Turing.MultiTapeTM.encBitVec` encoding.
    - Checked examples verify both official [C2SPXAES256GCM] test vectors (including full
      `xaesSubkey` outputs `Kₓ` on both `MSB₁(L) = 0` and `MSB₁(L) = 1`), instantiate
      `isOraclePPTOn_xaesKdfToBlockCipher` on `bitVecPolyCodec`, and witness non-vacuity of the
@@ -85,10 +86,8 @@ This module formalizes the concrete extended-nonce AEAD construction `c2sp.org/X
   adversary adapter.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.splitNonceIntCtxtAdversary`: 192-bit to split-nonce
   INT-CTXT adversary adapter.
-* `Cslib.Crypto.Protocols.AEAD.XAES256GCM.encBitVec`: big-endian fixed-width bit-list encoding of
-  `BitVec w`.
 * `Cslib.Crypto.Protocols.AEAD.XAES256GCM.bitVecPolyCodec`: concrete fixed-width `PolyCodec`
-  instance over `encBitVec`.
+  instance over `Turing.MultiTapeTM.encBitVec`.
 
 ## Main results
 
@@ -952,183 +951,24 @@ section Efficiency
 
 open scoped NonceCipher
 
-/-- Big-endian raw `w`-bit encoding of `BitVec w` as a `List Bool` of length `w` (MSB first,
-matching the wire byte order of [C2SPXAES256GCM]). -/
-@[expose] def encBitVec (w : ℕ) : BitVec w ↪ List Bool :=
-  ⟨fun x => List.ofFn fun i : Fin w => x.getMsbD i.val, fun x y h => by
-    apply BitVec.eq_of_getMsbD_eq
-    intro i hi
-    have hget := congrArg (·[i]?) h
-    simpa [hi] using hget⟩
-
-/-- Unfolding `encBitVec` to its MSB-first `List.ofFn` representation. -/
-@[scoped grind =]
-theorem encBitVec_apply (w : ℕ) (x : BitVec w) :
-    encBitVec w x = List.ofFn fun i : Fin w => x.getMsbD i.val := rfl
-
-/-- Every `encBitVec w` codeword has exact length `w`. -/
-@[simp, scoped grind =]
-theorem length_encBitVec (w : ℕ) (x : BitVec w) : (encBitVec w x).length = w := by
-  simp only [encBitVec_apply, List.length_ofFn]
-
-private theorem encBitVec_toBits (w : ℕ) :
-    ComputableInPolyTime (encBitVec w) (encBitVec w) encBits :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
-private theorem encBitVec_append {n m : ℕ} (x : BitVec n) (y : BitVec m) :
-    encBitVec (n + m) (x ++ y) = encBitVec n x ++ encBitVec m y := by
-  apply List.ext_getElem
-  · simp only [List.length_append, length_encBitVec]
-  · intro i h1 h2
-    simp only [encBitVec_apply, List.getElem_ofFn, List.getElem_append, List.length_ofFn,
-      BitVec.getMsbD_append]
-    split_ifs <;> first | rfl | omega
-
-private theorem encBitVec_xor {w : ℕ} (x y : BitVec w) :
-    encBitVec w (x ^^^ y) = List.zipWith xor (encBitVec w x) (encBitVec w y) := by
-  apply List.ext_getElem
-  · simp only [List.length_zipWith, length_encBitVec, min_self]
-  · intro i h1 h2
-    simp only [encBitVec_apply, List.getElem_ofFn, List.getElem_zipWith, BitVec.getMsbD_xor]
-
-private theorem encBitVec_dbl (L : BitVec 128) :
-    encBitVec 128 (dbl L) =
-      if (encBitVec 128 L).headD false then
-        List.zipWith xor ((encBitVec 128 L).tail ++ [false]) (encBitVec 128 dblConst)
-      else
-        (encBitVec 128 L).tail ++ [false] := by
-  have hhead : (encBitVec 128 L).headD false = L.msb := by
-    rw [List.headD_eq_head?, List.head?_eq_getElem?, encBitVec_apply, List.getElem?_ofFn]
-    simp only [Nat.zero_lt_succ, ↓reduceDIte, Option.getD_some, BitVec.msb_eq_getMsbD_zero]
-  have hsh : encBitVec 128 (L <<< 1) = (encBitVec 128 L).tail ++ [false] := by
-    apply List.ext_getElem
-    · simp only [List.length_append, List.length_tail, List.length_singleton, length_encBitVec]
-    · intro i h1 h2
-      have hi128 : i < 128 := by simpa only [length_encBitVec] using h1
-      simp only [encBitVec_apply, List.getElem_ofFn, List.getElem_append, List.length_tail,
-        List.length_ofFn, List.getElem_tail, BitVec.getMsbD_shiftLeft]
-      split_ifs with hlt
-      · rfl
-      · have hi : i = 127 := by omega
-        subst hi
-        simp only [Nat.sub_self, List.getElem_cons_zero]
-        rfl
-  rw [hhead]
-  unfold dbl
-  cases h : L.msb
-  · simp only [Bool.false_eq_true, ↓reduceIte, hsh]
-  · simp only [↓reduceIte, encBitVec_xor, hsh]
-
-private theorem encBitVec_splitNonce_fst (n : BitVec 192) :
-    encBitVec 96 (splitNonce n).1 = (encBitVec 192 n).take 96 := by
-  apply List.ext_getElem
-  · simp only [List.length_take, length_encBitVec, min_eq_left (by omega : 96 ≤ 192)]
-  · intro i h1 h2
-    have hi : i < 96 := by simpa only [length_encBitVec] using h1
-    have h192 : i < 192 := by omega
-    have hlt : 96 - 1 - i < 96 := by omega
-    have heq : 96 + (96 - 1 - i) = 192 - 1 - i := by omega
-    simp only [encBitVec_apply, splitNonce, List.getElem_ofFn, List.getElem_take,
-      BitVec.getMsbD, hi, h192, decide_true, Bool.true_and, BitVec.getLsbD_extractLsb', hlt, heq]
-
-private theorem encBitVec_splitNonce_snd (n : BitVec 192) :
-    encBitVec 96 (splitNonce n).2 = (encBitVec 192 n).drop 96 := by
-  apply List.ext_getElem
-  · simp only [List.length_drop, length_encBitVec]
-  · intro i h1 h2
-    have hi : i < 96 := by simpa only [length_encBitVec] using h1
-    have h192 : 96 + i < 192 := by omega
-    have hlt : 192 - 1 - (96 + i) < 96 := by omega
-    have heq : 96 - 1 - i = 192 - 1 - (96 + i) := by omega
-    simp only [encBitVec_apply, splitNonce, List.getElem_ofFn, List.getElem_drop,
-      BitVec.getMsbD, hi, h192, decide_true, Bool.true_and, BitVec.getLsbD_extractLsb',
-      Nat.zero_add, heq, hlt]
-
-private def ofBits (w : ℕ) (bits : List Bool) : BitVec w :=
-  let pad := (bits ++ List.replicate w false).take w
-  (BitVec.ofBoolListBE pad).cast (by
-    simp only [pad, List.length_take, List.length_append, List.length_replicate]
-    omega)
-
-private theorem encBitVec_ofBits (w : ℕ) (bits : List Bool) :
-    encBitVec w (ofBits w bits) = (bits ++ List.replicate w false).take w := by
-  apply List.ext_getElem
-  · simp only [length_encBitVec, List.length_take, List.length_append, List.length_replicate]
-    omega
-  · intro i h1 h2
-    simp only [encBitVec_apply, ofBits, List.getElem_ofFn, BitVec.getMsbD_cast,
-      BitVec.getMsbD_ofBoolListBE, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2,
-      Option.getD_some]
-
-private theorem encBitVec_ofBits_of_length {w : ℕ} {bits : List Bool} (hlen : bits.length = w) :
-    encBitVec w (ofBits w bits) = bits := by
-  rw [encBitVec_ofBits, List.take_append_of_le_length (le_of_eq hlen.symm),
-    List.take_of_length_le (le_of_eq hlen)]
-
-private theorem ofBits_encBitVec (w : ℕ) (x : BitVec w) : ofBits w (encBitVec w x) = x :=
-  (encBitVec w).injective (encBitVec_ofBits_of_length (length_encBitVec w x))
-
-private theorem computableInPolyTime_ofBits (w : ℕ) :
-    ComputableInPolyTime (ofBits w) encBits (encBitVec w) := by
-  have h : ComputableInPolyTime (fun bits : List Bool => (bits ++ List.replicate w false).take w)
-      encBits encBits := by
-    have hL : ComputableInPolyTime (fun bits : List Bool => bits) encBits (encList encBool) :=
-      ComputableInPolyTime.bitsToList
-    exact ComputableInPolyTime.listToBits.comp (by realize_ppt)
-  exact h.of_enc_eq (encBitVec_ofBits w)
-
-/-- Concrete fixed-width `PolyCodec` over `encBitVec`: accepts `wIn`-bit word queries and decodes
-`wOut`-bit word replies on the single word channel `Unit`. -/
+/-- Concrete fixed-width `PolyCodec` over `Turing.MultiTapeTM.encBitVec`: accepts `wIn`-bit word
+queries and decodes `wOut`-bit word replies on the single word channel `Unit`. -/
 @[expose] def bitVecPolyCodec (wIn wOut : ℕ) :
     PolyCodec (BitVec wIn) (BitVec wOut) (encBitVec wIn) (encBitVec wOut) where
   codec :=
     { encodeQuery := fun q => ((), encBitVec wIn q)
-      decodeQuery := fun req =>
-        if req.2.length = wIn then
-          let pad := (req.2 ++ List.replicate wIn false).take wIn
-          some ((BitVec.ofBoolListBE pad).cast (by
-            simp only [pad, List.length_take, List.length_append, List.length_replicate]
-            omega))
-        else none
-      decodeQuery_eq_some_iff := by
-        rintro ⟨⟨⟩, bits⟩ q
-        by_cases hlen : bits.length = wIn
-        · simp only [hlen, ↓reduceIte, Option.some.injEq, Prod.mk.injEq, true_and]
-          exact ⟨fun h => h ▸ encBitVec_ofBits_of_length hlen,
-            fun h => h ▸ ofBits_encBitVec wIn q⟩
-        · simp only [hlen, ↓reduceIte, reduceCtorEq, false_iff, Prod.mk.injEq, true_and]
-          rintro rfl
-          exact hlen (length_encBitVec wIn q)
+      decodeQuery := fun req => decBitVec wIn req.2
+      decodeQuery_eq_some_iff := fun ⟨⟨⟩, bits⟩ q => by
+        rw [decBitVec_eq_some_iff]
+        simp only [Prod.mk.injEq, true_and, eq_comm]
       encodeReply := fun _ => encBitVec wOut }
-  hDecodeQuery := by
-    have hBits : ComputableInPolyTime (fun p : Unit × List Bool => p.2)
-        (encProd (encFinEnum Unit) encBits) (encList encBool) :=
-      ComputableInPolyTime.bitsToList.comp (ComputableInPolyTime.snd _ _)
-    have hCond : ComputableInPolyTime (fun p : Unit × List Bool => decide (p.2.length = wIn))
-        (encProd (encFinEnum Unit) encBits) encBool := by
-      realize_ppt
-    have hOf := (computableInPolyTime_ofBits wIn).comp
-      (ComputableInPolyTime.snd (encFinEnum Unit) encBits)
-    have hSome : ComputableInPolyTime
-        (fun p : Unit × List Bool => (some (ofBits wIn p.2) : Option (BitVec wIn)))
-        (encProd (encFinEnum Unit) encBits) (encSilentOption (encBitVec wIn)) := by
-      realize_ppt
-    have hNone : ComputableInPolyTime
-        (fun _ : Unit × List Bool => (none : Option (BitVec wIn)))
-        (encProd (encFinEnum Unit) encBits) (encSilentOption (encBitVec wIn)) := by
-      realize_ppt
-    refine (hCond.ite hSome hNone).of_enc_eq fun p => ?_
-    by_cases hlen : p.2.length = wIn <;> simp [hlen, ofBits]
-  hEncodeQuery := by exact (ComputableInPolyTime.const ()).prod (encBitVec_toBits wIn)
-  hEncodeReply := by exact (encBitVec_toBits wOut).comp (ComputableInPolyTime.snd _ _)
+  hDecodeQuery := (ComputableInPolyTime.decBitVec wIn).comp (ComputableInPolyTime.snd _ _)
+  hEncodeQuery := (ComputableInPolyTime.const ()).prod (ComputableInPolyTime.of_eq fun _ => rfl)
+  hEncodeReply := ComputableInPolyTime.encoding_comp (ComputableInPolyTime.snd _ _)
   replyCap := fun _ => wOut
-  decodeReply := fun _ bits =>
-    let pad := (bits ++ List.replicate wOut false).take wOut
-    (BitVec.ofBoolListBE pad).cast (by
-      simp only [pad, List.length_take, List.length_append, List.length_replicate]
-      omega)
+  decodeReply := fun _ bits => (Decoder.bitVec wOut).decode bits
   hReplyCap := ComputableInPolyTime.const wOut
-  hDecodeReply := by exact (computableInPolyTime_ofBits wOut).comp (ComputableInPolyTime.snd _ _)
+  hDecodeReply := (Decoder.bitVec wOut).computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
   defaultQuery := 0#wIn
 
 /-- Decoding an encoded reply under `bitVecPolyCodec` recovers the original bitvector. -/
@@ -1136,7 +976,7 @@ private theorem computableInPolyTime_ofBits (w : ℕ) :
 theorem bitVecPolyCodec_decodeReply_encodeReply (wIn wOut : ℕ) (q : BitVec wIn) (r : BitVec wOut) :
     (bitVecPolyCodec wIn wOut).decodeReply q ((bitVecPolyCodec wIn wOut).codec.encodeReply q r) =
       r :=
-  ofBits_encBitVec wOut r
+  Decoder.bitVec_decode_enc wOut r
 
 /-- Every encoded fixed-width reply under `bitVecPolyCodec` fits within `replyCap`. -/
 @[simp]
@@ -1145,74 +985,39 @@ theorem bitVecPolyCodec_length_encodeReply_le (wIn wOut : ℕ) (q : BitVec wIn) 
       (bitVecPolyCodec wIn wOut).replyCap q :=
   le_of_eq (length_encBitVec wOut r)
 
-private theorem computableInPolyTime_bitVec_binOp {n m k : ℕ}
-    (op : BitVec n → BitVec m → BitVec k) (listOp : List Bool → List Bool → List Bool)
-    (hList : ComputableInPolyTime (fun p : List Bool × List Bool => listOp p.1 p.2)
-      (encProd (encList encBool) (encList encBool)) (encList encBool))
-    (hEnc : ∀ x y, encBitVec k (op x y) = listOp (encBitVec n x) (encBitVec m y)) :
-    ComputableInPolyTime (fun p : BitVec n × BitVec m => op p.1 p.2)
-      (encProd (encBitVec n) (encBitVec m)) (encBitVec k) := by
-  have h1 : ComputableInPolyTime (fun p : BitVec n × BitVec m => encBitVec n p.1)
-      (encProd (encBitVec n) (encBitVec m)) (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp ((encBitVec_toBits n).comp (ComputableInPolyTime.fst _ _))
-  have h2 : ComputableInPolyTime (fun p : BitVec n × BitVec m => encBitVec m p.2)
-      (encProd (encBitVec n) (encBitVec m)) (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp ((encBitVec_toBits m).comp (ComputableInPolyTime.snd _ _))
-  exact (ComputableInPolyTime.listToBits.comp (hList.comp (h1.prod h2))).of_enc_eq
-    fun ⟨x, y⟩ => hEnc x y
-
-private theorem computableInPolyTime_bitVec_append (n m k : ℕ) (hk : n + m = k) :
-    ComputableInPolyTime (fun p : BitVec n × BitVec m => (p.1 ++ p.2).cast hk)
-      (encProd (encBitVec n) (encBitVec m)) (encBitVec k) := by
-  subst hk
-  exact computableInPolyTime_bitVec_binOp (· ++ ·) (· ++ ·) (by realize_ppt) encBitVec_append
-
-private theorem computableInPolyTime_bitVec_xor (w : ℕ) :
-    ComputableInPolyTime (fun p : BitVec w × BitVec w => p.1 ^^^ p.2)
-      (encProd (encBitVec w) (encBitVec w)) (encBitVec w) :=
-  computableInPolyTime_bitVec_binOp (· ^^^ ·) (List.zipWith xor) (by realize_ppt) encBitVec_xor
-
 private theorem computableInPolyTime_dbl :
     ComputableInPolyTime dbl (encBitVec 128) (encBitVec 128) := by
-  have hL : ComputableInPolyTime (encBitVec 128) (encBitVec 128) (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (encBitVec_toBits 128)
-  have h : ComputableInPolyTime (fun L : BitVec 128 =>
-      if (encBitVec 128 L).headD false then
-        List.zipWith xor ((encBitVec 128 L).tail ++ [false]) (encBitVec 128 dblConst)
-      else
-        (encBitVec 128 L).tail ++ [false]) (encBitVec 128) encBits :=
-    ComputableInPolyTime.listToBits.comp (by realize_ppt)
-  exact h.of_enc_eq encBitVec_dbl
+  have h : ComputableInPolyTime
+      (fun L : BitVec 128 =>
+        if L.getLsbD 127 then (L.extractLsb' 0 127 ++ 0#1) ^^^ dblConst
+        else L.extractLsb' 0 127 ++ 0#1)
+      (encBitVec 128) (encBitVec 128) := by
+    realize_ppt
+  refine h.of_enc_eq fun L => congrArg (encBitVec 128) ?_
+  have hshift : L.extractLsb' 0 127 ++ 0#1 = L <<< 1 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_append, BitVec.getLsbD_zero, BitVec.getLsbD_extractLsb',
+      Nat.zero_add, BitVec.getLsbD_shiftLeft]
+    by_cases h0 : i < 1
+    · simp [show i = 0 by omega]
+    · simp [h0, show i - 1 < 127 by omega, show i < 128 by omega]
+  simp [dbl, BitVec.msb_eq_getLsbD_last, hshift]
 
 private theorem computableInPolyTime_blockM1 :
     ComputableInPolyTime blockM1 (encBitVec 96) (encBitVec 128) := by
-  have hid : ComputableInPolyTime (fun x : BitVec 96 => x) (encBitVec 96) (encBitVec 96) := by
-    realize_ppt
-  exact ((computableInPolyTime_bitVec_append 32 96 128 rfl).comp
-    ((ComputableInPolyTime.const m1Header).prod hid)).of_enc_eq fun _ => rfl
+  unfold blockM1
+  realize_ppt
 
 private theorem computableInPolyTime_blockM2 :
     ComputableInPolyTime blockM2 (encBitVec 96) (encBitVec 128) := by
-  have hid : ComputableInPolyTime (fun x : BitVec 96 => x) (encBitVec 96) (encBitVec 96) := by
-    realize_ppt
-  exact ((computableInPolyTime_bitVec_append 32 96 128 rfl).comp
-    ((ComputableInPolyTime.const m2Header).prod hid)).of_enc_eq fun _ => rfl
+  unfold blockM2
+  realize_ppt
 
 private theorem computableInPolyTime_splitNonce :
     ComputableInPolyTime splitNonce (encBitVec 192) (encProd (encBitVec 96) (encBitVec 96)) := by
-  have hN : ComputableInPolyTime (encBitVec 192) (encBitVec 192) (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (encBitVec_toBits 192)
-  have h1 : ComputableInPolyTime (fun n : BitVec 192 => (splitNonce n).1)
-      (encBitVec 192) (encBitVec 96) :=
-    (ComputableInPolyTime.listToBits.comp (by realize_ppt :
-      ComputableInPolyTime (fun n : BitVec 192 => (encBitVec 192 n).take 96)
-        (encBitVec 192) (encList encBool))).of_enc_eq encBitVec_splitNonce_fst
-  have h2 : ComputableInPolyTime (fun n : BitVec 192 => (splitNonce n).2)
-      (encBitVec 192) (encBitVec 96) :=
-    (ComputableInPolyTime.listToBits.comp (by realize_ppt :
-      ComputableInPolyTime (fun n : BitVec 192 => (encBitVec 192 n).drop 96)
-        (encBitVec 192) (encList encBool))).of_enc_eq encBitVec_splitNonce_snd
-  exact h1.prod h2
+  unfold splitNonce
+  realize_ppt
 
 private theorem simulate_stateless_functionOracle {Q₁ Q₂ Q₃ R₁ : Type}
     {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
@@ -1291,10 +1096,8 @@ theorem isOraclePPTOn_xaesKdfToBlockCipher
   have hInit : IsOraclePPTOn encUnit (encBitVec 128) fun _ =>
       dbl <$> pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply 0#128 :=
     (hQWord.preprocess (ComputableInPolyTime.const 0#128)).map computableInPolyTime_dbl
-  have hXor := computableInPolyTime_bitVec_xor 128
   have hM1 := computableInPolyTime_blockM1
   have hM2 := computableInPolyTime_blockM2
-  have hApp := computableInPolyTime_bitVec_append 128 128 256 rfl
   let step (K1 : BitVec 128) (n₁ : BitVec 96) :
       ProbOracleComp (fun _ : BitVec 128 => BitVec 128) (BitVec 256) := do
     let y₁ ← ProbOracleComp.query (spec := fun _ : BitVec 128 => BitVec 128) (blockM1 n₁ ^^^ K1)
@@ -1304,29 +1107,14 @@ theorem isOraclePPTOn_xaesKdfToBlockCipher
       pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (step p.1 p.2) := by
     have h1 : IsOraclePPTOn (encProd (encBitVec 128) (encBitVec 96)) (encBitVec 128) fun p =>
         pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (blockM1 p.2 ^^^ p.1) :=
-      hQWord.preprocess (hXor.comp ((hM1.comp (.snd _ _)).prod (.fst _ _)))
+      hQWord.preprocess (by realize_ppt)
     have h2 : IsOraclePPTOn (encProd (encProd (encBitVec 128) (encBitVec 96)) (encBitVec 128))
         (encBitVec 256) fun r =>
         (fun y₂ => r.2 ++ y₂) <$>
-          pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (blockM2 r.1.2 ^^^ r.1.1) := by
-      have hPair : ComputableInPolyTime
-          (fun p : ((BitVec 128 × BitVec 96) × BitVec 128) × BitVec 128 => (p.1.2, p.2))
-          (encProd (encProd (encProd (encBitVec 128) (encBitVec 96)) (encBitVec 128))
-            (encBitVec 128))
-          (encProd (encBitVec 128) (encBitVec 128)) := by
-        realize_ppt
-      have hPost : ComputableInPolyTime
-          (fun p : ((BitVec 128 × BitVec 96) × BitVec 128) × BitVec 128 => p.1.2 ++ p.2)
-          (encProd (encProd (encProd (encBitVec 128) (encBitVec 96)) (encBitVec 128))
-            (encBitVec 128))
-          (encBitVec 256) :=
-        (hApp.comp hPair).of_enc_eq fun _ => rfl
-      exact (hQWord.preprocess
+          pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (blockM2 r.1.2 ^^^ r.1.1) :=
+      (hQWord.preprocess
         (prepare := fun r : (BitVec 128 × BitVec 96) × BitVec 128 => blockM2 r.1.2 ^^^ r.1.1)
-        (hXor.comp
-          ((hM2.comp ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))).prod
-            ((ComputableInPolyTime.fst _ _).comp
-              (ComputableInPolyTime.fst _ _))))).map_with hPost
+        (by realize_ppt)).map_with (by realize_ppt)
     refine (h1.bind_with
       (second := fun p y₁ => (fun y₂ => y₁ ++ y₂) <$>
         pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply (blockM2 p.2 ^^^ p.1))
@@ -1494,6 +1282,7 @@ private example :
     (xaes256GcmCipher (fun k => ⇑(witnessPerm k)) witnessOtp256).Correct ∧
     (((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128 < 1) ∧
     (2 * (((2 * 1 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128) < 1) ∧
+    (((2 * 2 + 1).choose 2 : ℝ≥0) / 2 ^ 128 + 2 * ((2 : ℕ) : ℝ≥0) / 2 ^ 128 < 1) ∧
     (∀ (D : PRF.Adversary (BitVec 96) (BitVec 256)), D.IsQueryBounded 1 →
       PRF.advantage (xaesSubkey (fun k => ⇑(witnessPerm k))) D ≤
         PRP.advantage witnessPerm (xaesKdfToBlockCipher D) +
@@ -1533,11 +1322,14 @@ private example :
                 (ProbComp.uniform (BitVec 256)) j (splitNonceIntCtxtAdversary A))) := by
   have hcorr : witnessOtp256.Correct := fun k m _ _ => by simp [witnessOtp256, BitVec.xor_assoc]
   have hch : (2 * 1 + 1).choose 2 = 3 := by decide
+  have hch2 : (2 * 2 + 1).choose 2 = 10 := by decide
   have hlt1 : ((3 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128 < 1) := by
     exact_mod_cast (by norm_num : (3 : ℝ) / 2 ^ 128 + 2 * (1 : ℝ) / 2 ^ 128 < 1)
   have hlt2 : (2 * ((3 : ℝ≥0) / 2 ^ 128 + 2 * ((1 : ℕ) : ℝ≥0) / 2 ^ 128) < 1) := by
     exact_mod_cast (by norm_num : 2 * ((3 : ℝ) / 2 ^ 128 + 2 * (1 : ℝ) / 2 ^ 128) < 1)
-  refine ⟨correct_xaes256GcmCipher hcorr, hch ▸ hlt1, hch ▸ hlt2,
+  have hlt3 : ((10 : ℝ≥0) / 2 ^ 128 + 2 * ((2 : ℕ) : ℝ≥0) / 2 ^ 128 < 1) := by
+    exact_mod_cast (by norm_num : (10 : ℝ) / 2 ^ 128 + 2 * (2 : ℝ) / 2 ^ 128 < 1)
+  refine ⟨correct_xaes256GcmCipher hcorr, hch ▸ hlt1, hch ▸ hlt2, hch2 ▸ hlt3,
     fun D hD => prfAdvantage_xaesSubkey_le witnessPerm hD, fun A hQ => ?_, fun A hQ => ?_⟩
   · exact cpaAdvantage_xaes256GcmCipher_le witnessPerm witnessOtp256 (fun _ _ => true)
       (fun _ => true) (fun _ => true) (ProbComp.eval_uniform (BitVec 256))
