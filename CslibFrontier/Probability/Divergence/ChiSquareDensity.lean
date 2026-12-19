@@ -27,9 +27,9 @@ namespace Cslib.Probability
 
 open MeasureTheory
 
-/-- **Second moments from a pointwise chi-square bound.** If `p`, `q` are probability densities
-with `q > 0` and `(p - q)² / q ≤ h` pointwise for an integrable `h`, then `p² / q` is integrable
-and `∫ p² / q ≤ 1 + ∫ h`. -/
+/-- **Second moments from a pointwise chi-square bound.** If `p`, `q` are integrable with integral
+`1` (no sign is assumed on `p`), `q > 0`, and `(p - q)² / q ≤ h` pointwise for an integrable
+`h`, then `p² / q` is integrable and `∫ p² / q ≤ 1 + ∫ h`. -/
 theorem integral_sq_div_le_of_le {Z : Type*} [MeasurableSpace Z] {ρ : Measure Z}
     {p q h : Z → ℝ} (hp : Integrable p ρ) (hq : Integrable q ρ) (hp1 : ∫ z, p z ∂ρ = 1)
     (hq1 : ∫ z, q z ∂ρ = 1) (hq0 : ∀ z, 0 < q z) (hh : Integrable h ρ)
