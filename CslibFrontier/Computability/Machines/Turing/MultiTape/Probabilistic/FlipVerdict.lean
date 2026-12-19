@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 
 /-!
@@ -22,10 +21,6 @@ intermediate output, and emitting `[false]` on halting when `machine` outputs `[
 otherwise. This preserves work-tape head trajectories (hence exact work space `s`) and halting
 times `t` identically while complementing acceptance (`[true]` vs. non-`[true]`).
 
-Also provides the generic closed-run step helpers
-`Turing.MultiTapePTM.eval_runClosedConfigFrom_succ` and `Turing.MultiTapePTM.step_withCoin_of_state`
-over an arbitrary tape alphabet `Symbol : Type`.
-
 ## Main definitions
 
 * `Turing.MultiTapePTM.flipVerdict`: exact space- and time-preserving `[true]`/`[false]` verdict
@@ -33,9 +28,6 @@ over an arbitrary tape alphabet `Symbol : Type`.
 
 ## Main results
 
-* `Turing.MultiTapePTM.eval_runClosedConfigFrom_succ`: one-step fair-coin expansion of
-  `runClosedConfigFrom`.
-* `Turing.MultiTapePTM.step_withCoin_of_state`: fixed-coin tape step from a live control state.
 * `Turing.MultiTapePTM.runsInSpace_toNTM_flipVerdict`: exact work-space preservation.
 * `Turing.MultiTapePTM.runsInTime_toNTM_flipVerdict_iff`: exact halting-time equivalence.
 * `Turing.MultiTapePTM.output_stepCoins_flipVerdict_of_halted`: complemented output on any halted
@@ -51,37 +43,6 @@ namespace Turing.MultiTapePTM
 
 open Cslib Cslib.Probability MultiTapeMachine
 open scoped ENNReal
-
-section Helpers
-
-variable {k : ℕ} {Symbol State : Type} {input : List Symbol}
-
-/-- One-step fair-coin expansion of a closed configuration distribution. -/
-theorem eval_runClosedConfigFrom_succ (M : MultiTapePTM k Symbol State) (fuel : ℕ)
-    (cfg : Config k Symbol State Empty input) :
-    ProbComp.eval (M.runClosedConfigFrom (fuel + 1) cfg) =
-      (PMF.uniformOfFintype Bool).bind fun bit =>
-        ProbComp.eval (M.runClosedConfigFrom fuel ((M.withCoin bit).step cfg)) := by
-  rw [eval_runClosedConfigFrom_eq_map_coins, BitString.uniformList_succ, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun bit => ?_)
-  rw [eval_runClosedConfigFrom_eq_map_coins, PMF.map_comp]
-  rfl
-
-/-- Fixed-coin tape transition from a live control state. -/
-theorem step_withCoin_of_state (M : MultiTapePTM k Symbol State)
-    {c : Config k Symbol State Empty input} {q : State} (hs : c.tapes.state = some q) (bit : Bool) :
-    ((M.withCoin bit).step c).tapes =
-      (Action.emptyOracleEquiv
-        (M.tr q c.tapes.inputSymbol c.tapes.workTapeSymbols Empty.elim bit)).apply c.tapes := by
-  have hread : c.answerSymbols = Empty.elim := funext fun o => o.elim
-  simp only [MultiTapeMachine.step, withCoin, hs, hread]
-  cases M.tr q c.tapes.inputSymbol c.tapes.workTapeSymbols Empty.elim bit with
-  | step a _ _ => rfl
-  | query op _ => exact op.elim
-
-end Helpers
-
-/-! ### Exact space- and time-preserving verdict negation (`flipVerdict`) -/
 
 section FlipVerdict
 
