@@ -11,11 +11,13 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Real-or-random nonce-respecting authenticated encryption (`AE`)
@@ -63,8 +65,8 @@ query returns `none`. In both worlds, any invalid or nonce-repeating encryption 
 * `Cslib.Crypto.NonceCipher.isOraclePPT_intCtxtToAEAdversary`,
   `Cslib.Crypto.NonceCipher.succProbability_intCtxtGame_eq_ae`,
   `Cslib.Crypto.NonceCipher.AE.intCtxt`, `Cslib.Crypto.NonceCipher.AE.ciphertextIntegrity`,
-  `Cslib.Crypto.NonceCipher.AE.indcpaAD_and_intCtxt`, `Cslib.Crypto.NonceCipher.AE.aead`:
-  `AE` implies `INTCTXT`, `CiphertextIntegrity`, `INDCPAAD ∧ INTCTXT`, and `AEAD`.
+  `Cslib.Crypto.NonceCipher.AE.aead`:
+  `AE` implies `INTCTXT`, `CiphertextIntegrity`, and `AEAD`.
 
 ## References
 
@@ -381,7 +383,8 @@ theorem eval_aeRealGame_cpaToAEAdversary
     cases hdec : adCPACodec.decodeQuery req with
     | none =>
       dsimp only [oTarget]
-      rw [ProbOracleComp.runWith_pure, PMF.pure_map, functionOracle_stateT_of_none _ _ hdec]
+      rw [OracleCodec.functionOracle_stateT_of_none _ _ hdec]
+      simp only [runWith_norm, pmf_norm]
     | some q =>
       rcases q with ⟨pair, ad, nonce⟩
       by_cases hv : (okValid && valid n pair.msg₀ pair.msg₁) = true
@@ -392,32 +395,29 @@ theorem eval_aeRealGame_cpaToAEAdversary
         simp only [hv, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
           ProbOracleComp.runWith_query]
         dsimp only [oOuter, oTarget]
-        rw [functionOracle_stateT_of_some _ _ hqOut, functionOracle_stateT_of_some _ _ hdec]
+        rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
+          OracleCodec.functionOracle_stateT_of_some _ _ hdec]
         dsimp only [aeRealOracle, cpaOracle]
         simp only [Bool.and_eq_true] at hv
         have hmsg : validMsg (pair.select b) = true := by
-          cases b
-          · exact (hadm _ _ hv.2).1
-          · exact (hadm _ _ hv.2).2
+          cases b <;> [exact (hadm _ _ hv.2).1; exact (hadm _ _ hv.2).2]
         simp only [hv.1, hv.2, hmsg, Bool.true_and, Bool.and_true]
         split_ifs with hcond
-        · simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq, Bool.true_and,
-            aeadTwoChannelCodec_encodeReply_inl]
+        · simp only [pmf_norm, Prod.map, id_eq, Bool.true_and, aeadTwoChannelCodec_encodeReply_inl]
           dsimp only [adCPACodec]
           simp only [Bool.and_eq_true] at hcond
           rw [take_encSilentOption_some_of_le (hct k hk (pair.select b) ad nonce hmsg hcond.1.2)]
-        · simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq, Bool.true_and,
-            aeadTwoChannelCodec_encodeReply_inl]
+        · simp only [pmf_norm, Prod.map, id_eq, Bool.true_and, aeadTwoChannelCodec_encodeReply_inl]
           dsimp only [adCPACodec]
           simp only [encSilentOption_none, List.take_nil]
-      · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
+      · simp only [hv, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
         dsimp only [oTarget]
-        rw [functionOracle_stateT_of_some _ _ hdec]
+        rw [OracleCodec.functionOracle_stateT_of_some _ _ hdec]
         dsimp only [cpaOracle, adCPACodec]
         have hv' : (okValid && st.ok && valid n pair.msg₀ pair.msg₁) = false := by
           cases okValid <;> cases hval : valid n pair.msg₀ pair.msg₁ <;> simp_all
-        simp only [hv', Bool.false_and, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-          PMF.pure_map, encSilentOption_none]
+        simp only [hv', Bool.false_and, Bool.false_eq_true, ↓reduceIte, pmf_norm,
+          encSilentOption_none]
 
 /-- In the ideal AE world, `cpaToAEAdversary` does not depend on the challenge bit `b` whenever
 admissible pairs `(m₀, m₁)` satisfy `validMsg m₀`, `validMsg m₁`, and
@@ -453,7 +453,8 @@ theorem eval_aeIdealGame_cpaToAEAdversary
         simp [aeadTwoChannelCodec]
       simp only [hv, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
         ProbOracleComp.runWith_query]
-      rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₀]
+      rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+        OracleCodec.functionOracle_stateT_of_some _ _ hq₀]
       dsimp only [aeIdealOracle, aeadTwoChannelCodec]
       simp only [Bool.and_eq_true] at hv
       obtain ⟨hm₀, hm₁, hlen⟩ := hadm pair.msg₀ pair.msg₁ hv.2
@@ -655,7 +656,8 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
         have hqTar : intCtxtTwoChannelCodec.decodeQuery (false, word) = none := by
           simp [intCtxtTwoChannelCodec, hdec]
         dsimp only [oTarget]
-        rw [ProbOracleComp.runWith_pure, PMF.pure_map, functionOracle_stateT_of_none _ _ hqTar]
+        rw [OracleCodec.functionOracle_stateT_of_none _ _ hqTar]
+        simp only [runWith_norm, pmf_norm]
       | some q =>
         have hqOut : aeadTwoChannelCodec.decodeQuery (false, word) = some (Sum.inl q) := by
           simp [aeadTwoChannelCodec, hdec]
@@ -663,17 +665,16 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
           simp [intCtxtTwoChannelCodec, hdec]
         simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
         dsimp only [oOuter, oTarget]
-        rw [functionOracle_stateT_of_some _ _ hqOut, functionOracle_stateT_of_some _ _ hqTar]
+        rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
+          OracleCodec.functionOracle_stateT_of_some _ _ hqTar]
         dsimp only [aeRealOracle, intCtxtOracle]
         split_ifs with hcond
-        · simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq,
-            aeadTwoChannelCodec_encodeReply_inl, intCtxtTwoChannelCodec_encodeReply_inl]
+        · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inl,
+            intCtxtTwoChannelCodec_encodeReply_inl]
           simp only [Bool.and_eq_true] at hcond
-          rcases hcond with ⟨⟨⟨_, hvm⟩, hvn⟩, _⟩
-          rw [take_encSilentOption_some_of_le (hct k hk q.msg q.ad q.nonce hvm hvn)]
-        · simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq,
-            aeadTwoChannelCodec_encodeReply_inl, intCtxtTwoChannelCodec_encodeReply_inl,
-            encSilentOption_none, List.take_nil]
+          rw [take_encSilentOption_some_of_le (hct k hk q.msg q.ad q.nonce hcond.1.1.2 hcond.1.2)]
+        · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inl,
+            intCtxtTwoChannelCodec_encodeReply_inl, encSilentOption_none, List.take_nil]
     · dsimp only [intCtxtToAEHandler, StateT.run, rep]
       simp only [↓reduceIte]
       cases hdec : decodeDecQuery word with
@@ -681,7 +682,8 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
         have hqTar : intCtxtTwoChannelCodec.decodeQuery (true, word) = none := by
           simp [intCtxtTwoChannelCodec, hdec]
         dsimp only [oTarget]
-        rw [ProbOracleComp.runWith_pure, PMF.pure_map, functionOracle_stateT_of_none _ _ hqTar]
+        rw [OracleCodec.functionOracle_stateT_of_none _ _ hqTar]
+        simp only [runWith_norm, pmf_norm]
       | some q =>
         have hqOut : aeadTwoChannelCodec.decodeQuery (true, word) = some (Sum.inr q) := by
           simp [aeadTwoChannelCodec, hdec]
@@ -689,20 +691,18 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
           simp [intCtxtTwoChannelCodec, hdec]
         simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
         dsimp only [oOuter, oTarget]
-        rw [functionOracle_stateT_of_some _ _ hqOut, functionOracle_stateT_of_some _ _ hqTar]
+        rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
+          OracleCodec.functionOracle_stateT_of_some _ _ hqTar]
         dsimp only [aeRealOracle, intCtxtOracle]
         split_ifs with hcond
-        · simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq,
-            aeadTwoChannelCodec_encodeReply_inr, intCtxtTwoChannelCodec_encodeReply_inr]
+        · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inr,
+            intCtxtTwoChannelCodec_encodeReply_inr]
           simp only [Bool.and_eq_true] at hcond
-          rcases hcond with ⟨⟨hstOk, _⟩, _⟩
-          cases E.decrypt k q.ct q.ad q.nonce with
-          | none => simp [hstOk]
-          | some m => simp [hstOk]
+          cases E.decrypt k q.ct q.ad q.nonce <;> simp [hcond.1.1]
         · have hne : (([] : List Bool) == [true]) = false := rfl
-          simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq,
-            aeadTwoChannelCodec_encodeReply_inr, intCtxtTwoChannelCodec_encodeReply_inr,
-            encSilentOption_none, List.take_nil, hne, Bool.or_false]
+          simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inr,
+            intCtxtTwoChannelCodec_encodeReply_inr, encSilentOption_none, List.take_nil, hne,
+            Bool.or_false]
 
 /-- In the ideal AE world, `intCtxtToAEAdversary` always outputs `false` because every ideal
 decryption query returns `none` (`[]`). -/
@@ -725,17 +725,18 @@ theorem eval_aeIdealGame_intCtxtToAEAdversary
         fun ((a, s'), e') => (a, s', e'))
     (fun st => st.1 = false)
     (fun req st hst a st' hmem => by
-      rcases (PMF.mem_support_map_iff _ _ _).mp hmem with ⟨⟨⟨_, _⟩, e'⟩, hsupp, heq⟩
-      cases heq
+      rcases st with ⟨f, s⟩
+      rcases st' with ⟨f', s'⟩
+      dsimp only at hst ⊢
+      supp_cases hmem with ⟨⟨⟨_, _⟩, _⟩, hsupp, ⟨_, rfl, rfl⟩⟩
       rcases req with ⟨ch, word⟩
       cases ch
       · dsimp only [intCtxtToAEHandler, StateT.run] at hsupp
         simp only [Bool.false_eq_true, ↓reduceIte] at hsupp
         cases hdec : decodeEncQuery word with
         | none =>
-          simp only [hdec, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨⟨_, rfl⟩, _⟩
+          simp only [hdec, runWith_norm] at hsupp
+          supp_cases hsupp
           exact hst
         | some q =>
           have hqOut : aeadTwoChannelCodec.decodeQuery (false, word) = some (Sum.inl q) := by
@@ -743,25 +744,15 @@ theorem eval_aeIdealGame_intCtxtToAEAdversary
           simp only [hdec, Functor.map_map, ProbOracleComp.runWith_map,
             ProbOracleComp.runWith_query] at hsupp
           dsimp only [oOuter] at hsupp
-          rw [functionOracle_stateT_of_some _ _ hqOut] at hsupp
+          rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut] at hsupp
           dsimp only [aeIdealOracle] at hsupp
-          split_ifs at hsupp
-          · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
-              PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.map, id_eq,
-              Prod.mk.injEq] at hsupp
-            rcases hsupp with ⟨_, _, ⟨_, rfl⟩, _⟩
-            exact hst
-          · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.map,
-              id_eq, Prod.mk.injEq] at hsupp
-            rcases hsupp with ⟨⟨_, rfl⟩, _⟩
-            exact hst
+          split_ifs at hsupp <;> (supp_cases hsupp; exact hst)
       · dsimp only [intCtxtToAEHandler, StateT.run] at hsupp
         simp only [↓reduceIte] at hsupp
         cases hdec : decodeDecQuery word with
         | none =>
-          simp only [hdec, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨⟨_, rfl⟩, _⟩
+          simp only [hdec, runWith_norm] at hsupp
+          supp_cases hsupp
           exact hst
         | some q =>
           have hqOut : aeadTwoChannelCodec.decodeQuery (true, word) = some (Sum.inr q) := by
@@ -769,20 +760,18 @@ theorem eval_aeIdealGame_intCtxtToAEAdversary
           simp only [hdec, Functor.map_map, ProbOracleComp.runWith_map,
             ProbOracleComp.runWith_query] at hsupp
           dsimp only [oOuter] at hsupp
-          rw [functionOracle_stateT_of_some _ _ hqOut] at hsupp
+          rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut] at hsupp
           dsimp only [aeIdealOracle] at hsupp
-          have hne : (([] : List Bool) == [true]) = false := rfl
-          simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.map, id_eq,
-            aeadTwoChannelCodec_encodeReply_inr, encSilentOption_none, List.take_nil, hne,
-            Bool.or_false, Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨⟨_, rfl⟩, _⟩
-          exact hst)
+          supp_cases hsupp
+          simp only [aeadTwoChannelCodec_encodeReply_inr, encSilentOption_none, List.take_nil, hst]
+          decide)
     (adversary n []) (false, ⟨true, []⟩) rfl
   have hrun_eq := ProbOracleComp.runWith_run_interpret
     (intCtxtToAEHandler (ctLen n)) oOuter (adversary n []) false ⟨true, []⟩
   refine (PMF.bind_congr_on_support _ _ _ fun x hx => ?_).trans (PMF.bind_const _ _)
   rw [hrun_eq] at hx
-  rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨⟨guess, forged, st⟩, hmem, rfl⟩
+  supp_cases hx with ⟨⟨guess, forged, st⟩, hmem, hy⟩
+  cases hy
   have hf : forged = false := hinv guess (forged, st) hmem
   simp [hf]
 
@@ -833,26 +822,6 @@ theorem AE.ciphertextIntegrity
     (hae : AE E sampleKey validMsg validNonce ctLen) :
     CiphertextIntegrity E sampleKey validMsg validNonce :=
   (hae.intCtxt hctLenPoly hct).ciphertextIntegrity hctLenPoly hct
-
-/-- Real-or-random nonce-respecting AE security implies both associated-data IND-CPA and
-multi-query INT-CTXT security (`INDCPAAD ∧ INTCTXT`). -/
-theorem AE.indcpaAD_and_intCtxt
-    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {sampleKey : ℕ → ProbComp (List Bool)}
-    {valid : ℕ → List Bool → List Bool → Bool}
-    {validMsg validNonce : ℕ → List Bool → Bool}
-    {ctLen : ℕ → ℕ → ℕ}
-    (hvalidPoly : ComputableInPolyTime
-      (fun ((n, m₀, m₁) : ℕ × List Bool × List Bool) => valid n m₀ m₁)
-      encValidPairInput encBool)
-    (hctLenPoly : ComputableInPolyTime (fun p : ℕ × ℕ => ctLen p.1 p.2)
-      (encProd encUnary encUnary) encUnary)
-    (hadm : ∀ n m₀ m₁, valid n m₀ m₁ = true →
-      validMsg n m₀ = true ∧ validMsg n m₁ = true ∧ ctLen n m₀.length = ctLen n m₁.length)
-    (hct : ∀ n, (E n).CiphertextLengthLE (sampleKey n) (validMsg n) (validNonce n) (ctLen n))
-    (hae : AE E sampleKey validMsg validNonce ctLen) :
-    INDCPAAD E sampleKey valid validNonce ∧ INTCTXT E sampleKey validMsg validNonce :=
-  ⟨hae.indcpaAD hvalidPoly hctLenPoly hadm hct, hae.intCtxt hctLenPoly hct⟩
 
 /-- Real-or-random nonce-respecting AE security implies `AEAD`
 (`INDCPAAD ∧ CiphertextIntegrity`). -/

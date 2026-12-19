@@ -54,11 +54,10 @@ predicates on top of the zero-dependency typed core `NonceBased.Basic`:
 
 * `Cslib.Crypto.NonceCipher.cpaOracle`, `Cslib.Crypto.NonceCipher.cpaExperiment`: stateful
   left-or-right CPA challenger and experiment.
-* `Cslib.Crypto.NonceCipher.decodeFramed`, `Cslib.Crypto.NonceCipher.decodeFramedTriple`,
-  `Cslib.Crypto.NonceCipher.encEncQuery`, `Cslib.Crypto.NonceCipher.encDecQuery`,
-  `Cslib.Crypto.NonceCipher.decodeEncQuery`, `Cslib.Crypto.NonceCipher.decodeDecQuery`,
-  `Cslib.Crypto.NonceCipher.encValidPairInput`: canonical word encodings and total parsers for
-  structured AEAD queries.
+* `Cslib.Crypto.NonceCipher.decodeFramed`, `Cslib.Crypto.NonceCipher.encEncQuery`,
+  `Cslib.Crypto.NonceCipher.encDecQuery`, `Cslib.Crypto.NonceCipher.decodeEncQuery`,
+  `Cslib.Crypto.NonceCipher.decodeDecQuery`, `Cslib.Crypto.NonceCipher.encValidPairInput`:
+  canonical word encodings and total parsers for structured AEAD queries.
 * `Cslib.Crypto.NonceCipher.unitCPACodec`, `Cslib.Crypto.NonceCipher.adCPACodec`,
   `Cslib.Crypto.NonceCipher.encQueryCodec`, `Cslib.Crypto.NonceCipher.intCtxtTwoChannelCodec`,
   `Cslib.Crypto.NonceCipher.aeadTwoChannelCodec`: parameter-free canonical word codecs for
@@ -177,8 +176,7 @@ theorem take_encSilentOption_some_of_le {w : List Bool} {k : ℕ} (h : w.length 
 
 /-- Total parser for two framed prefixes followed by a raw suffix: returns `some (a, b, c)` iff
 `delimit a ++ delimit b ++ c = word`. -/
-@[expose]
-def decodeFramedTriple (word : List Bool) :
+private def decodeFramedTriple (word : List Bool) :
     Option (List Bool × List Bool × List Bool) :=
   match decodeFramed word with
   | some (a, rest) =>
@@ -254,7 +252,25 @@ by the raw `nonce` suffix via `decodeFramed`. -/
 @[expose]
 def decodeEncQuery (word : List Bool) :
     Option (EncQuery (List Bool) (List Bool) (List Bool)) :=
-  (decodeFramedTriple word).map fun (msg, ad, nonce) => ⟨msg, ad, nonce⟩
+  match decodeFramed word with
+  | some (msg, rest) =>
+    match decodeFramed rest with
+    | some (ad, nonce) => some ⟨msg, ad, nonce⟩
+    | none => none
+  | none => none
+
+private theorem decodeEncQuery_eq_map (word : List Bool) :
+    decodeEncQuery word =
+      (decodeFramedTriple word).map fun (msg, ad, nonce) => ⟨msg, ad, nonce⟩ := by
+  unfold decodeEncQuery decodeFramedTriple
+  cases decodeFramed word with
+  | none => rfl
+  | some p =>
+    rcases p with ⟨a, rest⟩
+    dsimp only
+    cases decodeFramed rest with
+    | none => rfl
+    | some _ => rfl
 
 /-- `decodeEncQuery` succeeds with `q` if and only if `encEncQuery q = word`. -/
 @[simp, scoped grind =]
@@ -262,7 +278,7 @@ theorem decodeEncQuery_eq_some_iff (word : List Bool)
     (q : EncQuery (List Bool) (List Bool) (List Bool)) :
     decodeEncQuery word = some q ↔ encEncQuery q = word := by
   rcases q with ⟨msg, ad, nonce⟩
-  simp only [decodeEncQuery, Option.map_eq_some_iff, Prod.exists, EncQuery.mk.injEq]
+  simp only [decodeEncQuery_eq_map, Option.map_eq_some_iff, Prod.exists, EncQuery.mk.injEq]
   constructor
   · rintro ⟨a, b, c, h, rfl, rfl, rfl⟩
     simpa [encEncQuery_apply] using (decodeFramedTriple_eq_some_iff word a b c).mp h
@@ -284,7 +300,7 @@ theorem decodeEncQuery_eq_ite (word : List Bool) :
       let ad := undelimit rest
       let nonce := dropDelimited rest
       if delimit msg ++ delimit ad ++ nonce == word then some ⟨msg, ad, nonce⟩ else none := by
-  simp only [decodeEncQuery, decodeFramedTriple_eq_ite]
+  simp only [decodeEncQuery_eq_map, decodeFramedTriple_eq_ite]
   split_ifs <;> rfl
 
 /-- Total canonical parser for `encDecQuery`, decoding two framed prefixes (`ct`, `ad`) followed
@@ -292,7 +308,25 @@ by the raw `nonce` suffix via `decodeFramed`. -/
 @[expose]
 def decodeDecQuery (word : List Bool) :
     Option (DecQuery (List Bool) (List Bool) (List Bool)) :=
-  (decodeFramedTriple word).map fun (ct, ad, nonce) => ⟨ct, ad, nonce⟩
+  match decodeFramed word with
+  | some (ct, rest) =>
+    match decodeFramed rest with
+    | some (ad, nonce) => some ⟨ct, ad, nonce⟩
+    | none => none
+  | none => none
+
+private theorem decodeDecQuery_eq_map (word : List Bool) :
+    decodeDecQuery word =
+      (decodeFramedTriple word).map fun (ct, ad, nonce) => ⟨ct, ad, nonce⟩ := by
+  unfold decodeDecQuery decodeFramedTriple
+  cases decodeFramed word with
+  | none => rfl
+  | some p =>
+    rcases p with ⟨a, rest⟩
+    dsimp only
+    cases decodeFramed rest with
+    | none => rfl
+    | some _ => rfl
 
 /-- `decodeDecQuery` succeeds with `q` if and only if `encDecQuery q = word`. -/
 @[simp, scoped grind =]
@@ -300,7 +334,7 @@ theorem decodeDecQuery_eq_some_iff (word : List Bool)
     (q : DecQuery (List Bool) (List Bool) (List Bool)) :
     decodeDecQuery word = some q ↔ encDecQuery q = word := by
   rcases q with ⟨ct, ad, nonce⟩
-  simp only [decodeDecQuery, Option.map_eq_some_iff, Prod.exists, DecQuery.mk.injEq]
+  simp only [decodeDecQuery_eq_map, Option.map_eq_some_iff, Prod.exists, DecQuery.mk.injEq]
   constructor
   · rintro ⟨a, b, c, h, rfl, rfl, rfl⟩
     simpa [encDecQuery_apply] using (decodeFramedTriple_eq_some_iff word a b c).mp h
@@ -322,7 +356,7 @@ theorem decodeDecQuery_eq_ite (word : List Bool) :
       let ad := undelimit rest
       let nonce := dropDelimited rest
       if delimit ct ++ delimit ad ++ nonce == word then some ⟨ct, ad, nonce⟩ else none := by
-  simp only [decodeDecQuery, decodeFramedTriple_eq_ite]
+  simp only [decodeDecQuery_eq_map, decodeFramedTriple_eq_ite]
   split_ifs <;> rfl
 
 /-- Canonical parameter-free word codec for `D = Unit` nonce-based CPA queries:
@@ -537,24 +571,6 @@ theorem aeadTwoChannelCodec_encodeReply_inl (q : EncQuery (List Bool) (List Bool
 theorem aeadTwoChannelCodec_encodeReply_inr (q : DecQuery (List Bool) (List Bool) (List Bool))
     (o : Option (List Bool)) :
     aeadTwoChannelCodec.encodeReply (Sum.inr q) o = encSilentOption encBits o := rfl
-
-/-- Evaluate `c.functionOracle` on a `StateT State PMF` oracle when
-`c.decodeQuery request = some q`. -/
-theorem functionOracle_stateT_of_some {Op Q State : Type} {spec : Q → Type}
-    (c : OracleCodec Op Q spec) (oracle : (q : Q) → StateT State PMF (spec q))
-    {request : Op × List Bool} {q : Q} (h : c.decodeQuery request = some q) (st : State) :
-    c.functionOracle oracle request st =
-      (oracle q st).map (fun (a, st') => (c.encodeReply q a, st')) := by
-  simp only [OracleCodec.functionOracle, h, Functor.map, StateT.map, PMF.map]
-  rfl
-
-/-- Evaluate `c.functionOracle` on a `StateT State PMF` oracle when
-`c.decodeQuery request = none`. -/
-theorem functionOracle_stateT_of_none {Op Q State : Type} {spec : Q → Type}
-    (c : OracleCodec Op Q spec) (oracle : (q : Q) → StateT State PMF (spec q))
-    {request : Op × List Bool} (h : c.decodeQuery request = none) (st : State) :
-    c.functionOracle oracle request st = PMF.pure ([], st) := by
-  simp only [OracleCodec.functionOracle, h, Pure.pure, StateT.pure]
 
 /-- Ciphertext length bound at one security parameter: on every key in `sampleKey.support` and
 every admissible message and nonce, `E.encrypt k m d nonce` has length at most

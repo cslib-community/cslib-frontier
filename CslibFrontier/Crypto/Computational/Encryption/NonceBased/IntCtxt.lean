@@ -12,8 +12,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
@@ -433,123 +434,52 @@ theorem eval_intCtxtGame_ciToIntCtxtAdversary
       StateT (CIState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
     encQueryCodec.functionOracle (fun q st =>
       ProbComp.eval (E.ciEncOracle validMsg validNonce k q st))
-  let rep : Unit → IntCtxtState (List Bool) (List Bool) (List Bool) →
-      CIState (List Bool) (List Bool) (List Bool) :=
-    fun _ st => ⟨st.ok, st.seenNonces, st.log⟩
-  let inv : Unit → IntCtxtState (List Bool) (List Bool) (List Bool) → Prop :=
-    fun _ st => st.forged = false
-  let st₀ : IntCtxtState (List Bool) (List Bool) (List Bool) := ⟨true, false, [], []⟩
-  let joint : Unit × List Bool →
-      StateT (Unit × IntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
-    fun req st =>
-      (ProbOracleComp.runWith oOuter
-        ((ciToIntCtxtHandler (ctBound n) req).run st.1) st.2).map fun ((a, s'), e') => (a, s', e')
-  have hpres : ∀ req (u : Unit) (st : IntCtxtState (List Bool) (List Bool) (List Bool)),
-      inv u st → ∀ a u' st',
-        ((a, u'), st') ∈ (ProbOracleComp.runWith oOuter
-          ((ciToIntCtxtHandler (ctBound n) req).run u) st).support → inv u' st' := by
-    intro req _ st hst a _ st' hmem
-    dsimp only [ciToIntCtxtHandler, StateT.run, inv] at hmem hst ⊢
-    cases hdec : decodeEncQuery req.2 with
-    | none =>
-      simp only [hdec, runWith_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨_, rfl⟩
-      exact hst
-    | some q =>
-      have hq : intCtxtTwoChannelCodec.decodeQuery (false, req.2) = some (Sum.inl q) := by
-        simp [intCtxtTwoChannelCodec, hdec]
-      simp only [hdec, Functor.map_map, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query] at hmem
-      dsimp only [oOuter] at hmem
-      rw [functionOracle_stateT_of_some _ _ hq] at hmem
-      dsimp only [intCtxtOracle] at hmem
-      split_ifs at hmem with hcond
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        exact hst
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        exact hst
-  have hstep : ∀ req (u : Unit) (st : IntCtxtState (List Bool) (List Bool) (List Bool)),
-      inv u st →
+  let embed : CIState (List Bool) (List Bool) (List Bool) →
+      Unit × IntCtxtState (List Bool) (List Bool) (List Bool) :=
+    fun st => ((), ⟨st.ok, false, st.seenNonces, st.log⟩)
+  have hstep : ∀ req (st : CIState (List Bool) (List Bool) (List Bool)),
+      (oTarget req st).map (fun (a, st') => (a, embed st')) =
         (ProbOracleComp.runWith oOuter
-          ((ciToIntCtxtHandler (ctBound n) req).run u) st).map
-            (fun ((a, s'), e') => (a, rep s' e')) = oTarget req (rep u st) := by
-    intro req _ st _
-    dsimp only [ciToIntCtxtHandler, StateT.run, rep]
+          ((ciToIntCtxtHandler (ctBound n) req).run (embed st).1) (embed st).2).map
+            fun ((a, s'), e') => (a, s', e') := by
+    intro req st
+    dsimp only [ciToIntCtxtHandler, StateT.run, embed]
     cases hdec : decodeEncQuery req.2 with
     | none =>
       have hq : encQueryCodec.decodeQuery req = none := hdec
       dsimp only [oTarget]
-      rw [ProbOracleComp.runWith_pure, PMF.pure_map, functionOracle_stateT_of_none _ _ hq]
+      rw [encQueryCodec.functionOracle_stateT_of_none _ hq]
+      simp only [runWith_norm, pmf_norm]
     | some q =>
       have hqOut : intCtxtTwoChannelCodec.decodeQuery (false, req.2) = some (Sum.inl q) := by
         simp [intCtxtTwoChannelCodec, hdec]
       have hqTar : encQueryCodec.decodeQuery req = some q := hdec
       simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
       dsimp only [oOuter, oTarget]
-      rw [functionOracle_stateT_of_some _ _ hqOut, functionOracle_stateT_of_some _ _ hqTar]
+      rw [intCtxtTwoChannelCodec.functionOracle_stateT_of_some _ hqOut,
+        encQueryCodec.functionOracle_stateT_of_some _ hqTar]
       dsimp only [intCtxtOracle, ciEncOracle]
       split_ifs with hcond
-      · simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq,
-          intCtxtTwoChannelCodec_encodeReply_inl, encQueryCodec_encodeReply]
+      · simp only [pmf_norm, Prod.map, id_eq, intCtxtTwoChannelCodec_encodeReply_inl,
+          encQueryCodec_encodeReply]
         simp only [Bool.and_eq_true] at hcond
-        rcases hcond with ⟨⟨⟨_, hvm⟩, hvn⟩, _⟩
-        rw [take_encSilentOption_some_of_le (hct k hk q.msg q.ad q.nonce hvm hvn)]
-      · simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq,
-          intCtxtTwoChannelCodec_encodeReply_inl, encQueryCodec_encodeReply,
-          encSilentOption_none, List.take_nil]
-  have hsim := ProbOracleComp.runWith_run_interpret_map_state_of_invariant
-    (ciToIntCtxtHandler (ctBound n)) oOuter oTarget rep inv hpres hstep (adversary n []) () st₀ rfl
-  have hsupp_forged : ∀ x ∈ (ProbOracleComp.runWith oOuter
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (ciToIntCtxtHandler (ctBound n)))
-        (adversary n [])).run ()) st₀).support,
-      x.2.forged = false := by
-    intro x hx
-    have hrun_eq := ProbOracleComp.runWith_run_interpret
-      (ciToIntCtxtHandler (ctBound n)) oOuter (adversary n []) () st₀
-    rw [hrun_eq] at hx
-    rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨⟨cand, u, st⟩, hmem, rfl⟩
-    exact ProbOracleComp.runWith_invariant joint (fun s => s.2.forged = false)
-      (fun req s hs a s' hmem' => by
-        rcases (PMF.mem_support_map_iff _ _ _).mp hmem' with ⟨⟨⟨_, _⟩, e'⟩, hsupp', heq⟩
-        cases heq
-        exact hpres req s.1 s.2 hs _ _ e' hsupp')
-      (adversary n []) ((), st₀) rfl cand (u, st) hmem
-  change ((ProbOracleComp.runWith oOuter
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (ciToIntCtxtHandler (ctBound n)))
-        (adversary n [])).run () >>= fun out =>
-        (List.take 1 <$> ProbOracleComp.query (true, encDecQuery out.1)) >>= fun _ =>
-          pure false) st₀).map fun (_, st) => st.ok && st.forged) =
-    (ProbOracleComp.runWith oTarget (adversary n []) (rep () st₀)).map fun (cand, st) =>
-      st.ok && validNonce cand.nonce && decide (cand ∉ st.log) &&
-        (E.decrypt k cand.ct cand.ad cand.nonce).isSome
-  rw [← hsim, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_comp]
-  rw [PMF.map]
-  refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-  have hf : x.2.forged = false := hsupp_forged x hx
-  rcases x with ⟨⟨cand, ⟨⟩⟩, st⟩
-  dsimp only at hf
+        rw [take_encSilentOption_some_of_le (hct k hk q.msg q.ad q.nonce hcond.1.1.2 hcond.1.2)]
+      · simp only [pmf_norm, Prod.map, id_eq, intCtxtTwoChannelCodec_encodeReply_inl,
+          encQueryCodec_encodeReply, encSilentOption_none, List.take_nil]
+  have hsim := (ProbOracleComp.runWith_run_interpret (ciToIntCtxtHandler (ctBound n)) oOuter
+      (adversary n []) () ⟨true, false, [], []⟩).trans
+    (congrArg (PMF.map fun ⟨a, b, c⟩ => ((a, b), c))
+      (ProbOracleComp.runWith_map_state oTarget _ embed hstep (adversary n []) ⟨true, [], []⟩).symm)
+  dsimp only [oOuter, oTarget] at hsim
+  simp only [ProbOracleComp.runWith_bind, hsim, pmf_norm, embed]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨cand, st⟩ _ => ?_
   have hqDec :
       intCtxtTwoChannelCodec.decodeQuery (true, encDecQuery cand) = some (Sum.inr cand) := by
     simp [intCtxtTwoChannelCodec]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure]
-  dsimp only [oOuter, rep]
-  rw [functionOracle_stateT_of_some _ _ hqDec]
-  simp only [intCtxtOracle, pmf_norm, Function.comp_def]
-  by_cases hcond : (st.ok && validNonce cand.nonce && decide (cand ∉ st.log)) = true
-  · simp only [hcond, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq, hf,
-      Bool.false_or, Bool.true_and]
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-    by_cases h1 : st.ok = true <;> by_cases h2 : validNonce cand.nonce = true <;>
-      by_cases h3 : decide (cand ∉ st.log) = true <;> simp_all
+  simp only [runWith_norm, pmf_norm]
+  rw [intCtxtTwoChannelCodec.functionOracle_stateT_of_some _ hqDec]
+  simp only [intCtxtOracle, pmf_norm]
+  cases st.ok <;> cases validNonce cand.nonce <;> cases decide (cand ∉ st.log) <;> simp
 
 /-- Exact concrete winning-probability equality between single-forgery `ciGame` and multi-query
 `intCtxtGame` via `ciToIntCtxtAdversary`. -/

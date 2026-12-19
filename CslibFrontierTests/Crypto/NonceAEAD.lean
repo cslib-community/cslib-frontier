@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.Encryption.NonceBased
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -69,8 +70,11 @@ example :
 example :
     let col : CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) :=
       ⟨[true], ⟨[false], [true], [false]⟩, ⟨[true], [false], [true]⟩⟩
-    (encCMTCollision col).length > 0 := by
-  decide
+    encCMTCollision col =
+      delimit [true] ++
+        delimit (delimit [false] ++ delimit [true] ++ [false]) ++
+        (delimit [true] ++ delimit [false] ++ [true]) :=
+  rfl
 
 /-! ### 2. Toy echo cipher and non-vacuity refutations -/
 
@@ -114,7 +118,7 @@ theorem not_indcpaAD_echo :
     simp only [eval_cpaExperiment, adCPACodec.runWith_adapt, echoCPADistinguisher,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_pure]
-    simp_rw [functionOracle_stateT_of_some _ _ hq]
+    simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq]
     simp [cpaOracle, adCPACodec, echoCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
       PMF.bind_const, Game.advantage, Game.succProbability]
   exact not_negligible_const one_ne_zero (hneg.congr hadv)
@@ -297,7 +301,8 @@ example :
   simp only [aeRealGame, eval_aeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
     nonceReuseAdversary, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-  simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
   simp [aeRealOracle, echoCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
 
 /-- The same nonce-reusing adversary stays admissible (`ok = true`) in `mraeRealGame` on
@@ -318,7 +323,8 @@ example :
   have h2 : decide (({ msg := [true], ad := [], nonce := [] } :
       EncQuery (List Bool) (List Bool) (List Bool)) ∉
         [{ msg := [false], ad := [], nonce := [] }]) = true := decide_eq_true (by simp)
-  simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
   simp only [mraeRealOracle, echoCipher, Bool.true_and, h1, h2, ↓reduceIte,
     ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq]
   rfl

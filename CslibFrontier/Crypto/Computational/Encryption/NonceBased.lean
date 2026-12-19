@@ -37,8 +37,7 @@ data (AEAD) spine over `Cslib.Crypto.NonceCipher`:
 * `CslibFrontier.Crypto.Computational.Encryption.NonceBased.AE`: real-or-random nonce-respecting
   authenticated encryption (`aeRealOracle`, `aeIdealOracle`, `aeRealGame`, `aeIdealGame`, `AE`)
   and certified uniform strict oracle-PPT implications `AE.indcpaAD`, `AE.intCtxt`,
-  `AE.ciphertextIntegrity`, `AE.indcpaAD_and_intCtxt`, and `AE.aead` with concrete advantage
-  bounds.
+  `AE.ciphertextIntegrity`, and `AE.aead` with concrete advantage bounds.
 * `CslibFrontier.Crypto.Computational.Encryption.NonceBased.MRAE`: real-or-random
   misuse-resistant authenticated encryption (`mraeRealOracle`, `mraeIdealOracle`, `mraeRealGame`,
   `mraeIdealGame`, `MRAE`, modeled on Rogaway and Shrimpton, EUROCRYPT 2006) and certified
