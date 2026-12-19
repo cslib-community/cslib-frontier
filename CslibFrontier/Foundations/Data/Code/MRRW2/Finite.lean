@@ -7,8 +7,10 @@ Authors: Contributors to cslib-frontier
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.MRRW2.Scheme
+public import CslibFrontier.Foundations.Data.BitString.Weight
+public import CslibFrontier.Foundations.Data.Code.MRRW2.Hahn
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Foundations.Data.Code.MRRW2.Scheme
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Topology.Algebra.Polynomial
 
