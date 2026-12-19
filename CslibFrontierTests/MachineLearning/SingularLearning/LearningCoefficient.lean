@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
@@ -89,6 +90,36 @@ example : learningCoeff (fun v : EuclideanSpace ℝ (Fin 2) => (v 0 + v 1) ^ 2) 
   let L : EuclideanSpace ℝ (Fin 2) →L[ℝ] ℝ := EuclideanSpace.proj 0 + EuclideanSpace.proj 1
   have hL : Function.Surjective L := fun t => ⟨EuclideanSpace.single 0 t, by simp [L]⟩
   simpa [L] using learningCoeff_norm_sub_sq_of_hasStrictFDerivAt (L.hasStrictFDerivAt (x := 0)) hL
+
+example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) (w : E) (r : ℝ) :
+    negPowerIntegral K w r 0 = volume (Metric.ball w r) := by
+  simp [negPowerIntegral_eq]
+
+example (s : ℝ) (hs : 0 < s) : ENNReal.ofReal (-1 : ℝ) ^ (-s) = ⊤ := by
+  simp [hs]
+
+example (s : ℝ) : negPowerIntegral (fun _ : ℝ => -1) 0 0 s = 0 := by
+  simp [negPowerIntegral_eq]
+
+example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (w : E) (r : ℝ)
+    (hvol : volume (Metric.ball w r) ≠ ⊤) :
+    volumeExponent (fun _ => 1) w r = ⊤ := by
+  apply top_unique
+  refine EReal.ge_of_forall_gt_iff_ge.1 fun s _ => ?_
+  refine (EReal.coe_le_coe_iff.2 (le_max_left s 0)).trans ?_
+  apply le_volumeExponent_of_negPowerIntegral_ne_top aemeasurable_const (le_max_right _ _)
+  simpa [negPowerIntegral_eq] using hvol
+
+example (s : ℝ) (hs : 0 < s) : negPowerIntegral (fun _ : ℝ => -1) 0 1 s = ⊤ := by
+  have ht : ENNReal.ofReal (-1 : ℝ) ^ (-s) = ⊤ := by simp [hs]
+  simp [negPowerIntegral_eq, Real.volume_ball, ht]
+
+example (w : ℝ) : volumeExponent (fun _ => -1) w 0 = ⊤ := by
+  rw [volumeExponent_eq_sSup_negPowerIntegral aemeasurable_const (by simp)]
+  apply top_unique
+  refine EReal.ge_of_forall_gt_iff_ge.1 fun s _ => ?_
+  refine (EReal.coe_le_coe_iff.2 (le_max_left s 0)).trans (le_sSup ?_)
+  exact ⟨max s 0, ⟨le_max_right _ _, by simp [negPowerIntegral_eq]⟩, rfl⟩
 
 end CslibFrontierTests.LearningCoefficient
 

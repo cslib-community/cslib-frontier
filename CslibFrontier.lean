@@ -10418,6 +10418,7 @@ public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalanc
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryCircuit
 public import CslibFrontier.Computability.WordRAM.Trace.PackedPairOutput
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 public import CslibFrontier.Probability.MatrixCalculus
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
