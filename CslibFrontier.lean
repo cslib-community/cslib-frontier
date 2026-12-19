@@ -5455,6 +5455,7 @@ public import CslibFrontier.Crypto.Protocols.Handshake.NoiseCompiler.Compiler
 public import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.PerronContour
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Reduction
 public import CslibFrontier.Crypto.Computational.RSAHash.Concrete
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtables.Env
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Collapse
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Evaluate
 public import CslibFrontier.Computability.Complexity.Classes.FPRAS
@@ -9404,6 +9405,7 @@ public import CslibFrontier.Foundations.Data.BitString.MultiplicativeEnumeration
 public import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
 public import CslibFrontier.Computability.Communication.Lifting.RatioCounting
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.TracebackPath
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtables.MatchRound
 public import CslibFrontier.Computability.Circuit.Quantum.PathNetwork
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Window
 public import CslibFrontier.Computability.WordRAM.Notation.Init
@@ -15952,6 +15954,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelRemCore
 public import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Model
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtables.CommitRound
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Local
 public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import CslibFrontier.Computability.Communication.PatternMatrix
