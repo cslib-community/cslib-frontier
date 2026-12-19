@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
+import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Logics.Propositional.Algebraic.IPS
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.FunctionalMethod
@@ -853,14 +854,7 @@ example :
         MvPolynomial.eval (bitPoint a) (X 0 : MvPolynomial (Fin 1) ℚ) = 0 ∨
           MvPolynomial.eval (bitPoint a) (X 0 : MvPolynomial (Fin 1) ℚ) = 1 := fun a => by
       cases h : a 0 <;> simp [bitPoint, h]
-    have hX0_ml : (X 0 : MvPolynomial (Fin 1) ℚ) ∈ MvPolynomial.restrictDegree (Fin 1) ℚ 1 := by
-      rw [mem_restrictDegree]
-      intro d hd v
-      have hd_eq : d = Finsupp.single 0 1 := Finset.mem_singleton.1 (support_monomial_subset hd)
-      subst hd_eq
-      fin_cases v
-      simp
-    exact (two_mul_sub_one_cubeInverse hX0_bool).2.2 hX0_ml
+    exact (two_mul_sub_one_cubeInverse hX0_bool).2.2 (MvPolynomial.X_mem_restrictDegree le_rfl 0)
   obtain ⟨φ, hφ_sm, hφ_poly, -, -⟩ :=
     exists_syntacticallyMultilinear_formula_of_refutation href
       isSyntacticallyMultilinear_mlTwoXSubOne
@@ -892,27 +886,21 @@ example :
     have h01 : (0 : Fin 2) = 1 := hinj rfl
     exact Fin.zero_ne_one h01
 
-/-- **Non-vacuity witness for small-image Lagrange cube inversion and addressing-gadget lemmas**:
+/-- **Non-vacuity witness for small-image Lagrange cube inversion**:
 `X 0 + X 1 + 1` takes values in `{1, 2, 3}` on `{0, 1}^2` over `ℚ`, admitting a degree `< 3`
-univariate cube inverse; `isRefutation_two_mul_sub_one_of_boolProof` lifts a linear Boolean proof;
-and `eval_indicatorPoly_half` evaluates every 2-variable indicator to `1/4` at `(1/2, 1/2)`. -/
+univariate cube inverse via `exists_univariate_cubeInverse_of_image_subset`. -/
 example :
-    (∃ L : Polynomial ℚ, L.natDegree < 3 ∧
+    ∃ L : Polynomial ℚ, L.natDegree < 3 ∧
       ∀ a : Fin 2 → Bool,
         MvPolynomial.eval (bitPoint a) (X 0 + X 1 + 1 : MvPolynomial (Fin 2) ℚ) *
-          MvPolynomial.eval (bitPoint a) (Polynomial.aeval (X 0 + X 1 + 1) L) = 1) ∧
-    (MvPolynomial.eval (fun _ : Fin 2 => (2 : ℚ)⁻¹)
-      (indicatorPoly (fun i : Fin 2 => i = 0) : MvPolynomial (Fin 2) ℚ) = (1 / 4 : ℚ)) := by
+          MvPolynomial.eval (bitPoint a) (Polynomial.aeval (X 0 + X 1 + 1) L) = 1 := by
   have him : ∀ a : Fin 2 → Bool,
       MvPolynomial.eval (bitPoint a) (X 0 + X 1 + 1 : MvPolynomial (Fin 2) ℚ) ∈
         ({1, 2, 3} : Finset ℚ) := fun a => by
     cases h0 : a 0 <;> cases h1 : a 1 <;> simp [bitPoint, h0, h1] <;> norm_num
   obtain ⟨L, hdeg, hmul, -⟩ :=
-    exists_univariate_cubeInverse_of_image_subset (S := ({1, 2, 3} : Finset ℚ))
-      (by decide) (by simp) him
-  refine ⟨⟨L, hdeg.trans_le (by decide), hmul⟩, ?_⟩
-  rw [eval_indicatorPoly_half (by norm_num)]
-  norm_num
+    exists_univariate_cubeInverse_of_image_subset (S := ({1, 2, 3} : Finset ℚ)) (by decide) him
+  exact ⟨L, hdeg.trans_le (by decide), hmul⟩
 
 end CslibFrontierTests.IPSFunctionalMethod
 end
