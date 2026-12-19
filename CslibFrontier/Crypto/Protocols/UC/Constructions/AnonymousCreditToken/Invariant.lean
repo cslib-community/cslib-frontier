@@ -59,7 +59,6 @@ namespace Cslib.Crypto.Protocols.UC.VOLEACT
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.Unlinkability
-open scoped VOLEACTNote IssuerSpendPhase
 
 /-! ### Wallet soundness, `(V4)` range, nullifier uniqueness, and handler preservation -/
 
@@ -322,7 +321,7 @@ private theorem inv_onInput_client (cfg : VOLEACTConfig) {n : ℕ} {i : Fin (n +
         hinv.pk_none_empty, hinv.spent_nodup⟩
       rw [List.mem_singleton] at heq
       subst heq
-      exact ⟨by grind, rfl⟩
+      exact ⟨by grind [VOLEACTNote.canSpend], rfl⟩
     · exact hinv
 
 /-- Handler-level invariant preservation for `voleACTOnInput`: every state in the support of any
@@ -430,7 +429,7 @@ theorem VOLEACTState.Inv.spend_witness_valid {cfg : VOLEACTConfig} {n : ℕ} {s 
   obtain ⟨hcred, href, hcom, hsig⟩ := hinv.wallet_ok i old hold
   have hsig' := hsig pk hpk
   dsimp only
-  grind
+  grind [VOLEACTNote.canSpend, VOLEACTNote.balance]
 
 /-! ### Concurrent nullifier queuing and phase closure -/
 
@@ -441,12 +440,12 @@ theorem resolveSpentEntries_no_open_nullifier (cfg : VOLEACTConfig) {n : ℕ}
     ∀ ph ∈ (resolveSpentEntries cfg record anon l).2,
       ∀ d, ph.openData? = some d → d.ctx ≠ record.ctx ∨ d.nf ≠ record.nf := by
   induction l generalizing anon with
-  | nil => simp
+  | nil => simp [resolveSpentEntries]
   | cons hd tl ih =>
     intro ph hm d hopen
     simp only [resolveSpentEntries, List.mem_cons] at hm
     rcases hm with rfl | htl
-    · cases hd <;> grind
+    · cases hd <;> grind [IssuerSpendPhase.openData?]
     · exact ih _ ph htl d hopen
 
 /-! ### Interface lemmas -/

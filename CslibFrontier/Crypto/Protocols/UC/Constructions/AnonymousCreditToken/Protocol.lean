@@ -244,21 +244,9 @@ structure VOLEACTConfig extends VOLEACTRelConfig where
 @[expose] def actAnonReqDom (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) : Bool :=
   decide (w.length ≤ cfg.anonReqBound κ)
 
-/-- `actAnonReqDom` accepts `w` iff its length is at most `cfg.anonReqBound κ`. -/
-@[scoped grind =]
-theorem actAnonReqDom_eq_true (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) :
-    actAnonReqDom cfg κ w = true ↔ w.length ≤ cfg.anonReqBound κ := by
-  simp only [actAnonReqDom, decide_eq_true_eq]
-
 /-- Reply domain predicate for `fanon`: payload bit-length at most `cfg.anonRepBound κ`. -/
 @[expose] def actAnonRepDom (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) : Bool :=
   decide (w.length ≤ cfg.anonRepBound κ)
-
-/-- `actAnonRepDom` accepts `w` iff its length is at most `cfg.anonRepBound κ`. -/
-@[scoped grind =]
-theorem actAnonRepDom_eq_true (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) :
-    actAnonRepDom cfg κ w = true ↔ w.length ≤ cfg.anonRepBound κ := by
-  simp only [actAnonRepDom, decide_eq_true_eq]
 
 /-- Named issuance request wire payload transmitted from client `i ≠ 0` to issuer `0`. -/
 structure IssueReqWire (n : ℕ) : Type where
@@ -334,36 +322,15 @@ structure VOLEACTNote : Type where
 @[expose] def VOLEACTNote.balance (note : VOLEACTNote) : ℕ :=
   note.credit + note.refund
 
-/-- Defining linear equation for `VOLEACTNote.balance`, exposed to `grind` without `simp`
-unfolding. -/
-@[scoped grind =]
-theorem VOLEACTNote.balance_eq (note : VOLEACTNote) :
-    note.balance = note.credit + note.refund := rfl
-
 /-- Separate `(V4)` spend admissibility check on a wallet note, matching `ACTNote.canSpend`. -/
 @[expose] def VOLEACTNote.canSpend (bound debit : ℕ) (note : VOLEACTNote) : Bool :=
   decide (debit < bound ∧ note.credit < bound ∧ note.refund < bound ∧
     debit ≤ note.balance ∧ note.balance - debit < bound)
 
-/-- `VOLEACTNote.canSpend` holds iff `note` and `debit` satisfy all `(V4)` bounds. -/
-@[scoped grind =]
-theorem VOLEACTNote.canSpend_eq_true (bound debit : ℕ) (note : VOLEACTNote) :
-    note.canSpend bound debit = true ↔
-      debit < bound ∧ note.credit < bound ∧ note.refund < bound ∧
-        debit ≤ note.balance ∧ note.balance - debit < bound := by
-  simp only [VOLEACTNote.canSpend, decide_eq_true_eq]
-
 /-- Look up a live wallet note matching `(noteId, ctx)` together with its index. -/
 @[expose] def findVOLEACTNoteIdx (notes : List VOLEACTNote) (noteId : ℕ) (ctx : List Bool) :
     Option (VOLEACTNote × ℕ) :=
   notes.zipIdx.find? fun ⟨note, _⟩ => note.id == noteId && note.ctx == ctx
-
-/-- Looking up `(noteId, ctx)` in a matching singleton wallet `[note]` returns `some (note, 0)`. -/
-@[voleact_simps]
-theorem findVOLEACTNoteIdx_singleton (note : VOLEACTNote) {noteId : ℕ} {ctx : List Bool}
-    (hid : note.id = noteId) (hctx : note.ctx = ctx) :
-    findVOLEACTNoteIdx [note] noteId ctx = some (note, 0) := by
-  simp [findVOLEACTNoteIdx, hid, hctx]
 
 /-- Issuer's certified spend ledger entry for `(ctx, nf)`: caches the accepted `(debit, changeCom)`
 and signed reply `(refund, sig)` so exact replays receive the cached reply while conflicting
@@ -472,26 +439,6 @@ inductive IssuerSpendPhase : Type
   | .verifying _ data | .queued data | .pending data => some data
   | .decided _ => none
 
-/-- `openData?` extracts `data` from a `.verifying` spend phase. -/
-@[scoped grind =]
-theorem IssuerSpendPhase.openData?_verifying (hVer : ℕ) (data : IssuerSpendData) :
-    (IssuerSpendPhase.verifying hVer data).openData? = some data := rfl
-
-/-- `openData?` extracts `data` from a `.queued` spend phase. -/
-@[scoped grind =]
-theorem IssuerSpendPhase.openData?_queued (data : IssuerSpendData) :
-    (IssuerSpendPhase.queued data).openData? = some data := rfl
-
-/-- `openData?` extracts `data` from a `.pending` spend phase. -/
-@[scoped grind =]
-theorem IssuerSpendPhase.openData?_pending (data : IssuerSpendData) :
-    (IssuerSpendPhase.pending data).openData? = some data := rfl
-
-/-- `openData?` returns `none` on a `.decided` spend phase. -/
-@[scoped grind =]
-theorem IssuerSpendPhase.openData?_decided (refund? : Option ℕ) :
-    (IssuerSpendPhase.decided refund?).openData? = none := rfl
-
 /-- Combined protocol state of `voleACTHybrid cfg n`. -/
 structure VOLEACTState (n : ℕ) : Type where
   /-- Security parameter captured at initialization. -/
@@ -526,13 +473,6 @@ structure VOLEACTState (n : ℕ) : Type where
 @[expose] def VOLEACTState.findSpentRecord {n : ℕ} (ctx nf : List Bool) (s : VOLEACTState n) :
     Option SpentRecord :=
   s.spentLedger.find? fun r => r.ctx == ctx && r.nf == nf
-
-/-- Looking up `(ctx, nf)` in an empty `spentLedger` returns `none`. -/
-@[voleact_simps]
-theorem VOLEACTState.findSpentRecord_of_nil {n : ℕ} (ctx nf : List Bool) (s : VOLEACTState n)
-    (h : s.spentLedger = []) :
-    s.findSpentRecord ctx nf = none := by
-  simp [VOLEACTState.findSpentRecord, h]
 
 /-- List of `(ctx, nf)` nullifier pairs recorded in `s.spentLedger`. -/
 @[expose] def VOLEACTState.spentNullifiers {n : ℕ} (s : VOLEACTState n) :
@@ -574,20 +514,6 @@ theorem VOLEACTState.findSpentRecord_of_nil {n : ℕ} (ctx nf : List Bool) (s : 
     let tail := resolveSpentEntries cfg record step.1 rest
     (tail.1, step.2 :: tail.2)
 
-/-- `resolveSpentEntries` on an empty spend list leaves `anon` unchanged. -/
-@[simp]
-theorem resolveSpentEntries_nil (cfg : VOLEACTConfig) {n : ℕ} (record : SpentRecord)
-    (anon : AnonState n) :
-    resolveSpentEntries cfg record anon [] = (anon, []) := rfl
-
-/-- `resolveSpentEntries` leaves a leading `.decided` entry unchanged. -/
-@[voleact_simps]
-theorem resolveSpentEntries_cons_decided (cfg : VOLEACTConfig) {n : ℕ} (record : SpentRecord)
-    (anon : AnonState n) (r : Option ℕ) (rest : List IssuerSpendPhase) :
-    resolveSpentEntries cfg record anon (.decided r :: rest) =
-      ((resolveSpentEntries cfg record anon rest).1,
-        .decided r :: (resolveSpentEntries cfg record anon rest).2) := rfl
-
 /-- Promote the first `.queued` spend entry carrying `(ctx, nf)` to `.pending`, leaving all other
 entries unchanged. -/
 @[expose] def promoteQueuedNullifier (ctx nf : List Bool) :
@@ -599,11 +525,6 @@ entries unchanged. -/
       if d.ctx == ctx && d.nf == nf then .pending d :: rest
       else ph :: promoteQueuedNullifier ctx nf rest
     | _ => ph :: promoteQueuedNullifier ctx nf rest
-
-/-- `promoteQueuedNullifier` on an empty list returns `[]`. -/
-@[simp]
-theorem promoteQueuedNullifier_nil (ctx nf : List Bool) :
-    promoteQueuedNullifier ctx nf [] = [] := rfl
 
 /-- Check whether `fanonOnInput ... 0 (.sendReply hAnon repWord) a` will accept `repWord` on handle
 `hAnon` (reply fits in `actAnonRepDom`, handle exists, request is delivered, and unanswered). -/
@@ -659,34 +580,12 @@ abbrev ACTFullNetR (n : ℕ) : Type :=
     | .pending => some (.pendingIssue idx e.client e.ctx e.amt)
     | _ => none
 
-/-- An empty `issuerIssues` list has no pending issuance request. -/
-@[voleact_simps]
-theorem VOLEACTState.nextPendingIssue_of_nil {n : ℕ} (s : VOLEACTState n)
-    (h : s.issuerIssues = []) :
-    s.nextPendingIssue = none := by
-  simp [VOLEACTState.nextPendingIssue, h]
-
-/-- A singleton `.pending` entry in `issuerIssues` is returned as `.pendingIssue 0 ...`. -/
-@[voleact_simps]
-theorem VOLEACTState.nextPendingIssue_of_singleton_pending {n : ℕ} (s : VOLEACTState n)
-    {e : IssuerIssueEntry n} (hlist : s.issuerIssues = [e]) (hph : e.phase = .pending) :
-    s.nextPendingIssue = some (.pendingIssue 0 e.client e.ctx e.amt) := by
-  simp [VOLEACTState.nextPendingIssue, hlist, hph]
-
 /-- Next undecided anonymous spend request visible to issuer `0` (client-ID-free). -/
 @[expose] def VOLEACTState.nextPendingSpend {n : ℕ} (s : VOLEACTState n) : Option (ACTOutput n) :=
   s.issuerSpends.zipIdx.findSome? fun ⟨ph, sid⟩ =>
     match ph with
     | .pending d => some (.pendingSpend sid d.ctx d.debit)
     | _ => none
-
-/-- A singleton `.pending d` entry in `issuerSpends` is returned as `.pendingSpend 0 d.ctx d.debit`.
--/
-@[voleact_simps]
-theorem VOLEACTState.nextPendingSpend_of_singleton_pending {n : ℕ} (s : VOLEACTState n)
-    {d : IssuerSpendData} (hlist : s.issuerSpends = [.pending d]) :
-    s.nextPendingSpend = some (.pendingSpend 0 d.ctx d.debit) := by
-  simp [VOLEACTState.nextPendingSpend, hlist]
 
 /-! ### Protocol initialization and handlers -/
 
@@ -829,16 +728,6 @@ issuer `0 ∉ C` samples `(pk, sk) ← cfg.sig.keyGen κ`. -/
           if client == i then some (.spendResult res?) else none
         | _ => none, s)
     | _ => pure (none, s)
-
-/-- Issuer `0` polling pending issuance requests returns `(s.nextPendingIssue, s)` purely. -/
-@[voleact_simps]
-theorem voleACTOnInput_pollPendingIssue (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) :
-    (voleACTOnInput cfg 0 .pollPendingIssue).run s = pure (s.nextPendingIssue, s) := rfl
-
-/-- Issuer `0` polling pending spend requests returns `(s.nextPendingSpend, s)` purely. -/
-@[voleact_simps]
-theorem voleACTOnInput_pollPendingSpend (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) :
-    (voleACTOnInput cfg 0 .pollPendingSpend).run s = pure (s.nextPendingSpend, s) := rfl
 
 /-- Helper finalizing a client issuance entry `reqId` upon receiving reply `sig?`. -/
 @[expose] def settleClientIssue (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) (reqId : ℕ)
@@ -1083,16 +972,6 @@ subroutine call and zero private coin draws. -/
             newO newCom repValid?
         | _ => { s with anon := res.2 }
       | _ => s)
-
-/-- Network activation on `.anon qAnon` steps the embedded `fanon` state purely via
-`routedPure`. -/
-@[voleact_simps]
-theorem voleACTOnNet_anon (cfg : VOLEACTConfig) {n : ℕ}
-    (qAnon : RoutedNetQ (n + 1) AnonInput AnonBackQ) (s : VOLEACTState n) :
-    (voleACTOnNet cfg (.anon qAnon)).run s =
-      let res := routedPure s.corrupt (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg))
-        fanonOnBackdoor qAnon s.anon
-      pure (.anonReply res.1, { s with anon := res.2 }) := rfl
 
 /-- The VOLE-ACT hybrid protocol over embedded `fanon` and replaceable `fnizk`. -/
 @[expose] def voleACTHybrid (cfg : VOLEACTConfig) (n : ℕ) :
