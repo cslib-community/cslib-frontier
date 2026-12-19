@@ -54,7 +54,7 @@ the adversary strictly more power) than full two-sided transcript matching in th
 * `Cslib.Crypto.Protocols.AKE.ECKProtocol`, `Cslib.Crypto.Protocols.AKE.ECKOp`,
   `Cslib.Crypto.Protocols.AKE.ECKState`, `Cslib.Crypto.Protocols.AKE.eckFreshBool`,
   `Cslib.Crypto.Protocols.AKE.eckRealGame`, `Cslib.Crypto.Protocols.AKE.eckIdealGame`,
-  `Cslib.Crypto.Protocols.AKE.eckAdvantage`, `Cslib.Crypto.Protocols.AKE.SingleSessionECKSecure`:
+  `Cslib.Crypto.Protocols.AKE.SingleSessionECKSecure`:
   active single-session-pair eCK security game (without `SessionKeyReveal`) and security predicate.
 * `Cslib.Crypto.Protocols.AKE.splitDH`: 4-term split static+ephemeral Diffie–Hellman AKE over a
   `DecodablePrimeOrderGroupFamily` (validating incoming shares with `F.isElem`).
