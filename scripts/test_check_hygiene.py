@@ -132,16 +132,21 @@ class CheckHygieneTests(unittest.TestCase):
                 self.assertEqual(len(errors), 1)
                 self.assertIn(f"exceeds its allowlisted cap {low}", errors[0])
 
-    def test_option_budget_in_a_comment_is_ignored(self) -> None:
-        for spec, kw, above, *_ in self.OPTION_CASES:
+    def test_quoted_or_commented_budgets_cannot_justify_caps(self) -> None:
+        for spec, kw, above, *_, check_stale in self.OPTION_CASES:
             with self.subTest(option=spec.option):
+                example = f"set_option {spec.option} {above} in"
+                rel = "CslibFrontier/Quoted.lean"
                 p = self.write(
-                    "CslibFrontier/Commented.lean",
-                    "module\n-- upstream: candidate\n\n"
-                    f"-- An earlier version used set_option {spec.option} {above * 10} here.\n"
-                    "theorem demo : True := trivial\n",
+                    rel, "module\n-- upstream: candidate\n\n"
+                    f'-- An earlier version used {example} here.\n'
+                    f'def line := "{example}"\n'
+                    f'def raw := r#""{example}""#\n'
+                    f'def fmt := s!"{{{{ {example} {{1}}"\n'
+                    f'def nested := s!"{{"{example}"}}"\n',
                 )
                 self.assertEqual(check_hygiene.check_file(p, root=self.root, **{kw: {}}), [])
+                self.assertIn("has no budget above", check_stale({rel: above}, self.root)[0])
 
     def test_stale_option_allowlist_entries_are_reported(self) -> None:
         for spec, _, above, small, _, excess, _, _, _, check_stale in self.OPTION_CASES:
@@ -205,18 +210,20 @@ class CheckHygieneTests(unittest.TestCase):
                         "set_option maxRecDepth\n  1000 in\nexample : True := trivial"):
             with self.subTest(setting=setting):
                 p = self.write("CslibFrontier/Big.lean", "module\n-- upstream: candidate\n"
-                               + "\n" * 5 + setting + "\n")
+                               "/-- Routine declaration documentation. -/\n"
+                               + setting + "\n")
                 errors = check_hygiene.check_file(p, root=self.root)
                 self.assertTrue(any("justifying comment" in e for e in errors), errors)
 
     def test_options_in_interpolated_terms_are_checked(self) -> None:
         # Interpolation braces contain executable Lean terms, including tactic proofs.
-        for option, value, default in (("maxHeartbeats", 400000, 200000), ("maxRecDepth", 1000, 512)):
-            with self.subTest(option=option):
+        for spec, _, value, *_, check_stale in self.OPTION_CASES:
+            with self.subTest(option=spec.option):
                 p = self.write(
                     "CslibFrontier/Interpolation.lean",
                     "module\n-- upstream: candidate\n" + "\n" * 5
-                    + f'def text := s!"{{(by set_option {option} {value} '
+                    + 'def text := s!"{(by let _ := "}"; '
+                    f'set_option {spec.option} {value} '
                     'in exact (0 : Nat))}"\n',
                 )
                 errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={},
@@ -225,7 +232,8 @@ class CheckHygieneTests(unittest.TestCase):
                 self.assertTrue(all(e.startswith("CslibFrontier/Interpolation.lean:8:")
                                     for e in errors), errors)
                 self.assertIn("requires a justifying comment", errors[0])
-                self.assertIn(f"exceeds the {default} default", errors[1])
+                self.assertIn(f"exceeds the {spec.default} default", errors[1])
+                self.assertEqual(check_stale({"CslibFrontier/Interpolation.lean": value}, self.root), [])
 
     def test_option_allowlist_parsing_and_defaults(self) -> None:
         for spec, _, above, _, _, _, _, _, load_fn, check_stale in self.OPTION_CASES:
