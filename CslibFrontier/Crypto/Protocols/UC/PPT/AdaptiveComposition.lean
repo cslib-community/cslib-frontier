@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveDummy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -270,8 +271,7 @@ private theorem length_routerStateCodec_recordSnapshot_le {n : ℕ} {S Viewρ : 
         omega
       _ = (∑ j : Fin n, (2 * (encList encView (s.trace j)).length + 1)) + n * (4 * vB + 2) := by
         simp [Finset.sum_add_distrib]
-  simp only [length_encProd]
-  omega
+  enc_len
 
 private theorem length_routerStateCodec_corrupt_le {n : ℕ} {S Viewρ : Type}
     (inner : WordCodec S) {encView : Viewρ ↪ List Bool} (dView : Decoder encView)
@@ -285,8 +285,7 @@ private theorem length_routerStateCodec_corrupt_le {n : ℕ} {S Viewρ : Type}
       (encFinFn n (encList encView))) (s.inner, s.corrupted, s.trace)).length + _
   have hC : (encFinite (Finset (Fin n)) C').length ≤ Nat.card (Finset (Fin n)) :=
     (length_encFinite_lt C').le
-  simp only [length_encProd]
-  omega
+  enc_len
 
 private theorem computable_applyInitialCorruptions_word
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ : Type}
@@ -303,15 +302,24 @@ private theorem computable_applyInitialCorruptions_word
       (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits) encBits := by
   induction l using List.reverseRecOn with
   | nil =>
-    have hnorm := cert.machine.normalize
-    have hprep : ComputableInPolyTime
-        (fun x : (ℕ × Finset (Fin n)) × List Bool =>
-          ((⟨x.1.1, 0, ∅⟩ : PPTParam 0), x.2))
-        (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits)
-        (encProd (encPPTParam 0) encBits) := by realize_ppt
-    exact (hnorm.comp hprep).of_enc_eq fun _ => rfl
+    exact (cert.machine.normalize.comp
+      (g := fun x : (ℕ × Finset (Fin n)) × List Bool => ((⟨x.1.1, 0, ∅⟩ : PPTParam 0), x.2))
+      (by realize_ppt)).of_enc_eq fun _ => rfl
   | append_singleton l i ih =>
-    have hon := cert.onCorrupt_poly
+    have hbranch : ComputableInPolyTime
+        (fun x : (ℕ × Finset (Fin n)) × List Bool =>
+          (cert.machine.codec x.1.1 ∅).enc
+            (ρ.onCorrupt x.1.1 i ((cert.machine.codec x.1.1 ∅).decode
+              ((cert.machine.codec x.1.1 ∅).enc
+                (l.foldl (fun acc j => if j ∈ x.1.2 then ρ.onCorrupt x.1.1 j acc else acc)
+                  ((cert.machine.codec x.1.1 ∅).decode x.2))))))
+        (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits) encBits :=
+      cert.onCorrupt_poly.comp
+        (g := fun x : (ℕ × Finset (Fin n)) × List Bool =>
+          (⟨x.1.1, i, (cert.machine.codec x.1.1 ∅).enc
+            (l.foldl (fun acc j => if j ∈ x.1.2 then ρ.onCorrupt x.1.1 j acc else acc)
+              ((cert.machine.codec x.1.1 ∅).decode x.2))⟩ : AdaptiveStateArg n))
+        (by realize_ppt)
     have hstep : ComputableInPolyTime
         (fun x : (ℕ × Finset (Fin n)) × List Bool =>
           let prev := (cert.machine.codec x.1.1 ∅).enc
@@ -322,33 +330,10 @@ private theorem computable_applyInitialCorruptions_word
               (ρ.onCorrupt x.1.1 i ((cert.machine.codec x.1.1 ∅).decode prev))
           else prev)
         (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits) encBits := by
-      have hcond : ComputableInPolyTime
-          (fun x : (ℕ × Finset (Fin n)) × List Bool => decide (i ∈ x.1.2))
-          (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits) encBool := by
-        realize_ppt
-      have hbranch : ComputableInPolyTime
-          (fun x : (ℕ × Finset (Fin n)) × List Bool =>
-            (cert.machine.codec x.1.1 ∅).enc
-              (ρ.onCorrupt x.1.1 i ((cert.machine.codec x.1.1 ∅).decode
-                ((cert.machine.codec x.1.1 ∅).enc
-                  (l.foldl (fun acc j => if j ∈ x.1.2 then ρ.onCorrupt x.1.1 j acc else acc)
-                    ((cert.machine.codec x.1.1 ∅).decode x.2))))))
-          (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits) encBits :=
-        hon.comp (by
-          have : ComputableInPolyTime
-              (fun x : (ℕ × Finset (Fin n)) × List Bool =>
-                (⟨x.1.1, i, (cert.machine.codec x.1.1 ∅).enc
-                  (l.foldl (fun acc j => if j ∈ x.1.2 then ρ.onCorrupt x.1.1 j acc else acc)
-                    ((cert.machine.codec x.1.1 ∅).decode x.2))⟩ : AdaptiveStateArg n))
-              (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits)
-              (encAdaptiveStateArg n) := by realize_ppt
-          exact this)
-      exact ComputableInPolyTime.ite_decide hcond hbranch ih
+      realize_ppt
     refine hstep.of_enc_eq fun x => ?_
     simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    by_cases hi : i ∈ x.1.2
-    · simp only [hi, ↓reduceIte, (cert.machine.codec x.1.1 ∅).decode_enc]
-    · simp only [hi, ↓reduceIte]
+    split_ifs <;> simp only [(cert.machine.codec x.1.1 ∅).decode_enc]
 
 private theorem isPPTOn_absorbAdaptiveInit
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ : Type}
@@ -373,17 +358,14 @@ private theorem isPPTOn_absorbAdaptiveInit
       (fun i => [ρ.view p.secParam i ((cert.machine.codec p.secParam ∅).decode s₁W)])
   have hpost : ComputableInPolyTime (fun x : PPTParam 0 × List Bool => post x.1 x.2)
       (encProd (encPPTParam 0) encBits) encBits := by
-    have hprep : ComputableInPolyTime
-        (fun x : PPTParam 0 × List Bool => ((x.1.secParam, C₀ x.1.secParam), x.2))
-        (encProd (encPPTParam 0) encBits)
-        (encProd (encProd encUnary (encFinite (Finset (Fin n)))) encBits) := by realize_ppt
     have hs₁ : ComputableInPolyTime
         (fun x : PPTParam 0 × List Bool =>
           (cert.machine.codec x.1.secParam ∅).enc
             (ρ.applyInitialCorruptions x.1.secParam (C₀ x.1.secParam)
               ((cert.machine.codec x.1.secParam ∅).decode x.2)))
         (encProd (encPPTParam 0) encBits) encBits :=
-      (happly.comp hprep).of_enc_eq fun _ => rfl
+      (happly.comp (g := fun x : PPTParam 0 × List Bool => ((x.1.secParam, C₀ x.1.secParam), x.2))
+        (by realize_ppt)).of_enc_eq fun _ => rfl
     have htr : ComputableInPolyTime
         (fun x : PPTParam 0 × List Bool => fun i : Fin n =>
           [ρ.view x.1.secParam i ((cert.machine.codec x.1.secParam ∅).decode
@@ -392,21 +374,12 @@ private theorem isPPTOn_absorbAdaptiveInit
                 ((cert.machine.codec x.1.secParam ∅).decode x.2))))])
         (encProd (encPPTParam 0) encBits) (encFinFn n (encList encView)) := by
       refine ComputableInPolyTime.finFn fun i => ?_
-      have hv : ComputableInPolyTime
-          (fun x : PPTParam 0 × List Bool =>
-            ρ.view x.1.secParam i ((cert.machine.codec x.1.secParam ∅).decode
-              ((cert.machine.codec x.1.secParam ∅).enc
-                (ρ.applyInitialCorruptions x.1.secParam (C₀ x.1.secParam)
-                  ((cert.machine.codec x.1.secParam ∅).decode x.2)))))
-          (encProd (encPPTParam 0) encBits) encView :=
-        hview.comp (by
-          have : ComputableInPolyTime
-              (fun x : PPTParam 0 × List Bool =>
-                (⟨x.1.secParam, i, (cert.machine.codec x.1.secParam ∅).enc
-                  (ρ.applyInitialCorruptions x.1.secParam (C₀ x.1.secParam)
-                    ((cert.machine.codec x.1.secParam ∅).decode x.2))⟩ : AdaptiveStateArg n))
-              (encProd (encPPTParam 0) encBits) (encAdaptiveStateArg n) := by realize_ppt
-          exact this)
+      have hv := hview.comp
+        (g := fun x : PPTParam 0 × List Bool =>
+          (⟨x.1.secParam, i, (cert.machine.codec x.1.secParam ∅).enc
+            (ρ.applyInitialCorruptions x.1.secParam (C₀ x.1.secParam)
+              ((cert.machine.codec x.1.secParam ∅).decode x.2))⟩ : AdaptiveStateArg n))
+        (by realize_ppt)
       realize_ppt
     dsimp only [post, packRouterWord]
     realize_ppt
@@ -469,12 +442,9 @@ private theorem computable_routerNormalizeCall
         (routerStateCodec (n := n) (cert.machine.codec x.1.secParam ∅) dView).enc
           ((routerStateCodec (n := n) (cert.machine.codec x.1.secParam ∅) dView).decode x.2.2))
       (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) encBits :=
-  (computable_routerNormalize cert).comp (by
-    have : ComputableInPolyTime
-        (fun x : PPTParam 0 × (chOut × List Bool) × List Bool => (x.1, x.2.2))
-        (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
-        (encProd (encPPTParam 0) encBits) := by unfold encHandlerCall; realize_ppt
-    exact this)
+  (computable_routerNormalize cert).comp
+    (g := fun x : PPTParam 0 × (chOut × List Bool) × List Bool => (x.1, x.2.2))
+    (by unfold encHandlerCall; realize_ppt)
 
 private theorem isOraclePPTOn_absorbAdaptive_innerCall
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ NQ NR View₁ : Type}
@@ -543,13 +513,12 @@ private theorem isOraclePPTOn_absorbAdaptive_innerCall
           (encProd encBits encBits))
         (encFinFn n (encList encViewρ)) := by
       refine ComputableInPolyTime.finFn fun j => ?_
-      have harg : ComputableInPolyTime
-          (fun z : (PPTParam 0 × (chOut × List Bool) × List Bool) × (List Bool × List Bool) =>
-            (⟨z.1.1.secParam, j, z.2.2⟩ : AdaptiveStateArg n))
-          (encProd (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
-            (encProd encBits encBits))
-          (encAdaptiveStateArg n) := by unfold encHandlerCall; realize_ppt
-      have hv := hview.comp harg
+      have hv := hview.comp
+        (encIn := encProd (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
+          (encProd encBits encBits))
+        (g := fun z : (PPTParam 0 × (chOut × List Bool) × List Bool) × (List Bool × List Bool) =>
+          (⟨z.1.1.secParam, j, z.2.2⟩ : AdaptiveStateArg n))
+        (by unfold encHandlerCall; realize_ppt)
       unfold encHandlerCall
       realize_ppt
     dsimp only [post, packRouterWord]
@@ -622,17 +591,10 @@ private theorem computable_routerCorruptionReport
       (encProd (encProd encUnary (encFinite (Fin n))) encBits)
       (encCorruptionReport Viewρ encViewρ) := by
   have htrDec := computable_traceWordDecode (n := n) dViewρ
-  have hcur : ComputableInPolyTime
-      (fun p : (ℕ × Fin n) × List Bool =>
-        ρ.view p.1.1 p.1.2 ((cert.machine.codec p.1.1 ∅).decode (undelimit p.2)))
-      (encProd (encProd encUnary (encFinite (Fin n))) encBits) encViewρ :=
-    cert.view_poly.comp (by
-      have : ComputableInPolyTime
-          (fun p : (ℕ × Fin n) × List Bool =>
-            (⟨p.1.1, p.1.2, undelimit p.2⟩ : AdaptiveStateArg n))
-          (encProd (encProd encUnary (encFinite (Fin n))) encBits) (encAdaptiveStateArg n) := by
-        realize_ppt
-      exact this)
+  have hcur := cert.view_poly.comp
+    (g := fun p : (ℕ × Fin n) × List Bool =>
+      (⟨p.1.1, p.1.2, undelimit p.2⟩ : AdaptiveStateArg n))
+    (by realize_ppt)
   have hhist : ComputableInPolyTime
       (fun p : (ℕ × Fin n) × List Bool =>
         if ρ.memory = .nonErasing then some (traceWordDecode (n := n) dViewρ p.2 p.1.2) else none)
@@ -675,62 +637,39 @@ private theorem computable_corruptHybridStateWord
   have hfin := (Decoder.finite (Fin n)).computableInPolyTime
   have hcorDec := (Decoder.finite (Finset (Fin n))).computableInPolyTime
   have htrDec := computable_traceWordDecode (n := n) dViewρ
-  have hcond : ComputableInPolyTime
-      (fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
-        decide ((Decoder.finite (Fin n)).decode x.2.1.2.tail.tail ∈
-          (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))))
-      (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) encBool := by
-    unfold encHandlerCall
-    realize_ppt
   have hstay := computable_routerNormalizeCall cert (chOut := chOut)
-  have honW : ComputableInPolyTime
-      (fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
-        (cert.machine.codec x.1.secParam ∅).enc
-          (ρ.onCorrupt x.1.secParam ((Decoder.finite (Fin n)).decode x.2.1.2.tail.tail)
-            ((cert.machine.codec x.1.secParam ∅).decode (undelimit x.2.2))))
-      (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) encBits :=
-    cert.onCorrupt_poly.comp (by
-      have : ComputableInPolyTime
-          (fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
-            (⟨x.1.secParam, (Decoder.finite (Fin n)).decode x.2.1.2.tail.tail,
-              undelimit x.2.2⟩ : AdaptiveStateArg n))
-          (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
-          (encAdaptiveStateArg n) := by
-        unfold encHandlerCall
-        realize_ppt
-      exact this)
-  have hins : ComputableInPolyTime
-      (fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
-        insert ((Decoder.finite (Fin n)).decode x.2.1.2.tail.tail)
-          ((Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))))
-      (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
-      (encFinite (Finset (Fin n))) :=
-    (ComputableInPolyTime.of_finite
-      (encIn := encProd (encFinite (Fin n)) (encFinite (Finset (Fin n))))
-      (encOut := encFinite (Finset (Fin n)))
-      (fun p => insert p.1 p.2)).comp (by
-        have : ComputableInPolyTime
-            (fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
-              ((Decoder.finite (Fin n)).decode x.2.1.2.tail.tail,
-                (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))))
-            (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
-            (encProd (encFinite (Fin n)) (encFinite (Finset (Fin n)))) := by
-          unfold encHandlerCall
-          realize_ppt
-        exact this)
-  have hupd : ComputableInPolyTime
+  have honW := cert.onCorrupt_poly.comp
+    (encIn := encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
+    (g := fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
+      (⟨x.1.secParam, (Decoder.finite (Fin n)).decode x.2.1.2.tail.tail,
+        undelimit x.2.2⟩ : AdaptiveStateArg n))
+    (by unfold encHandlerCall; realize_ppt)
+  have hins := (ComputableInPolyTime.of_finite
+    (encIn := encProd (encFinite (Fin n)) (encFinite (Finset (Fin n))))
+    (encOut := encFinite (Finset (Fin n)))
+    (fun p => insert p.1 p.2)).comp
+    (encIn := encHandlerCall (encPPTParam 0) (encFinite chOut) encBits)
+    (g := fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
+      ((Decoder.finite (Fin n)).decode x.2.1.2.tail.tail,
+        (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))))
+    (by unfold encHandlerCall; realize_ppt)
+  have hcomb : ComputableInPolyTime
       (fun x : PPTParam 0 × (chOut × List Bool) × List Bool =>
         let i := (Decoder.finite (Fin n)).decode x.2.1.2.tail.tail
-        packRouterWord encViewρ
-          ((cert.machine.codec x.1.secParam ∅).enc
-            (ρ.onCorrupt x.1.secParam i
-              ((cert.machine.codec x.1.secParam ∅).decode (undelimit x.2.2))))
-          (insert i ((Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))))
-          (traceWordDecode (n := n) dViewρ x.2.2))
+        if i ∈ (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2)) then
+          (routerStateCodec (n := n) (cert.machine.codec x.1.secParam ∅) dViewρ).enc
+            ((routerStateCodec (n := n) (cert.machine.codec x.1.secParam ∅) dViewρ).decode x.2.2)
+        else
+          packRouterWord encViewρ
+            ((cert.machine.codec x.1.secParam ∅).enc
+              (ρ.onCorrupt x.1.secParam i
+                ((cert.machine.codec x.1.secParam ∅).decode (undelimit x.2.2))))
+            (insert i ((Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))))
+            (traceWordDecode (n := n) dViewρ x.2.2))
       (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) encBits := by
     unfold packRouterWord encHandlerCall
     realize_ppt
-  refine (ComputableInPolyTime.ite_decide hcond hstay hupd).of_enc_eq fun x => ?_
+  refine hcomb.of_enc_eq fun x => ?_
   dsimp only [corruptHybridState, routerStateCodec]
   split_ifs <;> rfl
 
@@ -764,6 +703,53 @@ private theorem isOraclePPTOn_subCorruptQuery
       true :: false :: encFinite (Fin n) ((Decoder.finite (Fin n)).decode x.2.1.2.tail.tail))
     (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) encBits
   unfold encHandlerCall; realize_ppt
+
+private theorem isOraclePPTOn_mapSubNetReply
+    {n : ℕ} {SubIn SubOut NQ NR View₁ chOut : Type} [Finite chOut]
+    {subParty : WordPort (Fin n × SubIn) (Option SubOut)} {nq : WordPort NQ NR}
+    {encView₁ : View₁ ↪ List Bool} (dView₁ : Decoder encView₁)
+    {q : PPTParam 0 × (chOut × List Bool) × List Bool → AdaptiveNetQ n SubIn NQ}
+    {f : PPTParam 0 × (chOut × List Bool) × List Bool → AdaptiveNetR SubOut NR View₁ →
+      List Bool × List Bool}
+    (hquery : let subNet := WordPort.adaptiveNet subParty nq dView₁
+      let iIn := WordInterface.adaptiveExec subParty subNet
+      IsOraclePPTOn (Operation := iIn.Channel)
+        (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) encBits
+        fun x => iIn.reply (.inr (q x)) <$>
+          ProbOracleComp.lowerWith iIn x.1.replyBound
+            (ProbOracleComp.query (spec := adaptiveExecSpec n SubIn SubOut
+              (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁)) (.inr (q x))))
+    (hf : let subNet := WordPort.adaptiveNet subParty nq dView₁
+      ComputableInPolyTime
+        (fun z : (PPTParam 0 × (chOut × List Bool) × List Bool) × AdaptiveNetR SubOut NR View₁ =>
+          f z.1 z.2)
+        (encProd (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) subNet.reply)
+        (encProd encBits encBits)) :
+    let subNet := WordPort.adaptiveNet subParty nq dView₁
+    let iIn := WordInterface.adaptiveExec subParty subNet
+    IsOraclePPTOn (Operation := iIn.Channel)
+      (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) (encProd encBits encBits)
+      fun x => (f x) <$>
+        ProbOracleComp.lowerWith iIn x.1.replyBound
+          (ProbOracleComp.query (spec := adaptiveExecSpec n SubIn SubOut
+            (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁)) (.inr (q x))) := by
+  intro subNet iIn
+  have hsubRep := subNet.replyDecoder.computableInPolyTime
+  have hpost : ComputableInPolyTime
+      (fun z : (PPTParam 0 × (chOut × List Bool) × List Bool) × List Bool =>
+        f z.1 (subNet.replyDecoder.decode z.2))
+      (encProd (encHandlerCall (encPPTParam 0) (encFinite chOut) encBits) encBits)
+      (encProd encBits encBits) :=
+    hf.comp
+      (g := fun z : (PPTParam 0 × (chOut × List Bool) × List Bool) × List Bool =>
+        (z.1, subNet.replyDecoder.decode z.2))
+      (by unfold encHandlerCall; realize_ppt)
+  refine (hquery.map_with (f := fun x repW => f x (subNet.replyDecoder.decode repW)) hpost).congr
+    fun x _ _ _ => ?_
+  simp only [Functor.map_map]
+  refine congrArg (fun p => ProbOracleComp.runWith _ p _) (congrArg (· <$> _) (funext fun r => ?_))
+  dsimp only [iIn, WordInterface.adaptiveExec, WordInterface.sum, WordInterface.net]
+  rw [subNet.replyDecoder.decode_enc]
 
 private theorem isOraclePPTOn_absorbAdaptive_corruptWith
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ NQ NR View₁ : Type}
@@ -802,62 +788,31 @@ private theorem isOraclePPTOn_absorbAdaptive_corruptWith
   intro subNet outerNet iIn iOut
   let _ : Nonempty (Fin n) := ⟨(party.queryDecoder.decode []).1⟩
   have hfin := (Decoder.finite (Fin n)).computableInPolyTime
-  have hsubRep := subNet.replyDecoder.computableInPolyTime
-  have hquery := isOraclePPTOn_subCorruptQuery (party := party) (net := net)
-    (subParty := subParty) (nq := nq) dViewρ dView₁
   have hcombPoly := computable_combineHybridCorruptRep (party := party) (net := net)
     (subParty := subParty) (nq := nq) dViewρ dView₁
-  have hrepPoly := computable_routerCorruptionReport cert
-  have harg : ComputableInPolyTime
-      (fun z : (PPTParam 0 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
-        ((z.1.1.secParam, (Decoder.finite (Fin n)).decode z.1.2.1.2.tail.tail), nextStateW z.1))
-      (encProd (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) encBits)
-      (encProd (encProd encUnary (encFinite (Fin n))) encBits) :=
-    ComputableInPolyTime.pair
-      (by
-        have : ComputableInPolyTime
-            (fun z : (PPTParam 0 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
-              (z.1.1.secParam, (Decoder.finite (Fin n)).decode z.1.2.1.2.tail.tail))
-            (encProd (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) encBits)
-            (encProd encUnary (encFinite (Fin n))) := by
-          unfold encHandlerCall
-          realize_ppt
-        exact this)
-      (hnext.comp (ComputableInPolyTime.fst _ _))
-  have hdec : ComputableInPolyTime
-      (fun z : (PPTParam 0 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
-        subNet.replyDecoder.decode z.2)
-      (encProd (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) encBits)
-      subNet.reply := by
-    unfold encHandlerCall
-    realize_ppt
-  have hpairOut : ComputableInPolyTime
-      (fun z : (PPTParam 0 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
-        let i := (Decoder.finite (Fin n)).decode z.1.2.1.2.tail.tail
-        let s' := (routerStateCodec (n := n) (cert.machine.codec z.1.1.secParam ∅) dViewρ).decode
-          (nextStateW z.1)
-        (outerNet.reply (.corrupt
-            (combineHybridCorruptRep (ρ.corruptionReport z.1.1.secParam i s')
-              (subNet.replyDecoder.decode z.2))),
-          nextStateW z.1))
-      (encProd (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) encBits)
-      (encProd encBits encBits) :=
-    (ComputableInPolyTime.pair
-      (hcombPoly.comp (ComputableInPolyTime.pair (hrepPoly.comp harg) hdec))
-      (hnext.comp (ComputableInPolyTime.fst _ _))).of_enc_eq fun _ => rfl
-  refine (hquery.map_with (f := fun x repW =>
-      let i := (Decoder.finite (Fin n)).decode x.2.1.2.tail.tail
-      let s' := (routerStateCodec (n := n) (cert.machine.codec x.1.secParam ∅) dViewρ).decode
-        (nextStateW x)
-      (outerNet.reply (.corrupt
-          (combineHybridCorruptRep (ρ.corruptionReport x.1.secParam i s')
-            (subNet.replyDecoder.decode repW))),
-        nextStateW x)) hpairOut).congr fun x _ _ _ => ?_
-  simp only [Functor.map_map]
-  refine congrArg (fun p => ProbOracleComp.runWith _ p _)
-    (congrArg (· <$> _) (funext fun r => ?_))
-  dsimp only [iIn, WordInterface.adaptiveExec, WordInterface.sum, WordInterface.net]
-  rw [subNet.replyDecoder.decode_enc]
+  have hrepPoly := (computable_routerCorruptionReport cert).comp
+    (encIn := encProd (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits)
+      subNet.reply)
+    (g := fun z : (PPTParam 0 × (iOut.Channel × List Bool) × List Bool) ×
+        AdaptiveNetR SubOut NR View₁ =>
+      ((z.1.1.secParam, (Decoder.finite (Fin n)).decode z.1.2.1.2.tail.tail), nextStateW z.1))
+    (by unfold encHandlerCall; realize_ppt)
+  have hcomb : ComputableInPolyTime
+      (fun z : (PPTParam 0 × (iOut.Channel × List Bool) × List Bool) ×
+          AdaptiveNetR SubOut NR View₁ =>
+        outerNet.reply (.corrupt (combineHybridCorruptRep
+          (ρ.corruptionReport z.1.1.secParam ((Decoder.finite (Fin n)).decode z.1.2.1.2.tail.tail)
+            ((routerStateCodec (cert.machine.codec z.1.1.secParam ∅) dViewρ).decode
+              (nextStateW z.1)))
+          z.2)))
+      (encProd (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) subNet.reply)
+      encBits :=
+    (hcombPoly.comp (ComputableInPolyTime.pair hrepPoly (ComputableInPolyTime.snd _ _))).of_enc_eq
+      fun _ => rfl
+  exact isOraclePPTOn_mapSubNetReply (subParty := subParty) (nq := nq) dView₁
+    (isOraclePPTOn_subCorruptQuery (party := party) (net := net)
+      (subParty := subParty) (nq := nq) dViewρ dView₁)
+    (ComputableInPolyTime.pair hcomb (hnext.comp (ComputableInPolyTime.fst _ _)))
 
 private theorem isOraclePPTOn_absorbAdaptive_corrupt
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ NQ NR View₁ : Type}
@@ -957,7 +912,6 @@ private theorem isOraclePPTOn_absorbAdaptive_subNetForward
   intro subNet outerNet iIn iOut
   have hnormCall := computable_routerNormalizeCall cert (chOut := iOut.Channel)
   have hqDec := (WordPort.sum subParty nq).queryDecoder.computableInPolyTime
-  have hsubRep := subNet.replyDecoder.computableInPolyTime
   have hreq : ComputableInPolyTime
       (fun x : PPTParam 0 × (iOut.Channel × List Bool) × List Bool =>
         subNet.query (routedToAdaptiveNetQ
@@ -970,12 +924,10 @@ private theorem isOraclePPTOn_absorbAdaptive_subNetForward
         (fun q : (Fin n × SubIn) ⊕ NQ =>
           Sum.elim (fun p => false :: subParty.query p) (fun r => true :: true :: nq.query r) q)
         (encSum subParty.query nq.query) encBits).of_enc_eq fun q => by cases q <;> rfl
-    exact hmap.comp (by
-      have : ComputableInPolyTime (fun x : PPTParam 0 × (iOut.Channel × List Bool) × List Bool =>
-          (WordPort.sum subParty nq).queryDecoder.decode x.2.1.2.tail.tail.tail)
-          (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits)
-          (WordPort.sum subParty nq).query := by unfold encHandlerCall; realize_ppt
-      exact this)
+    exact hmap.comp
+      (g := fun x : PPTParam 0 × (iOut.Channel × List Bool) × List Bool =>
+        (WordPort.sum subParty nq).queryDecoder.decode x.2.1.2.tail.tail.tail)
+      (by unfold encHandlerCall; realize_ppt)
   have hquery : IsOraclePPTOn (Operation := iIn.Channel)
       (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) encBits
       fun x =>
@@ -1006,22 +958,8 @@ private theorem isOraclePPTOn_absorbAdaptive_subNetForward
     exact (hbits.comp hlift).of_enc_eq fun r => by
       dsimp only [Function.comp_apply]
       cases r <;> rfl
-  have hdecArg : ComputableInPolyTime
-      (fun z : (PPTParam 0 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
-        subNet.replyDecoder.decode z.2)
-      (encProd (encHandlerCall (encPPTParam 0) (encFinite iOut.Channel) encBits) encBits)
-      subNet.reply := by unfold encHandlerCall; realize_ppt
-  refine (hquery.map_with (f := fun x repW =>
-      (outerNet.reply (.net (.inr (AdaptiveNetR.toRoutedNetR (subNet.replyDecoder.decode repW)))),
-        (routerStateCodec (cert.machine.codec x.1.secParam ∅) dViewρ).enc
-          ((routerStateCodec (cert.machine.codec x.1.secParam ∅) dViewρ).decode x.2.2)))
-    (ComputableInPolyTime.pair (hrepMap.comp hdecArg)
-      (hnormCall.comp (ComputableInPolyTime.fst _ _)))).congr fun x _ _ _ => ?_
-  simp only [Functor.map_map]
-  refine congrArg (fun p => ProbOracleComp.runWith _ p _)
-    (congrArg (· <$> _) (funext fun r => ?_))
-  dsimp only [iIn, WordInterface.adaptiveExec, WordInterface.sum, WordInterface.net]
-  rw [subNet.replyDecoder.decode_enc]
+  exact isOraclePPTOn_mapSubNetReply (subParty := subParty) (nq := nq) dView₁ hquery
+    (by unfold encHandlerCall; realize_ppt)
 
 private theorem decodeQuery_outerNet_eq
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ NQ NR View₁ : Type}
@@ -1116,12 +1054,9 @@ private theorem handle_absorbAdaptiveMachine_net
     rw [hcor]
     simp only [decide_eq_true_eq]
     by_cases hmem : (party.queryDecoder.decode x.2.1.2.tail).1 ∈
-        (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))
-    · simp only [hmem, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        bind_pure_comp, Functor.map_map]
-      rfl
-    · simp only [hmem, ↓reduceIte, ProbOracleComp.lowerWith_pure, map_pure]
-      rfl
+        (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2)) <;>
+      simp only [hmem, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_pure, bind_pure_comp, Functor.map_map, map_pure] <;> rfl
   · rw [ite_eq_left rfl, ite_eq_left rfl]
     cases hw2 : x.2.1.2.tail.headD false
     · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
@@ -1129,27 +1064,18 @@ private theorem handle_absorbAdaptiveMachine_net
       cases mode
       · rw [hcor]
         by_cases hmem : (Decoder.finite (Fin n)).decode x.2.1.2.tail.tail ∈
-            (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2))
-        · simp only [hmem, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-            bind_pure_comp, Functor.map_map]
-          rfl
-        · simp only [hmem, ↓reduceIte, ProbOracleComp.lowerWith_pure, map_pure]
-          rfl
+            (Decoder.finite (Finset (Fin n))).decode (undelimit (dropDelimited x.2.2)) <;>
+          simp only [hmem, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+            ProbOracleComp.simulate_pure, bind_pure_comp, Functor.map_map, map_pure] <;> rfl
       · simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, bind_pure_comp,
-          Functor.map_map]
-        rfl
+          Functor.map_map]; rfl
     · rw [ite_eq_left rfl, ite_eq_left rfl]
-      cases hw3 : x.2.1.2.tail.tail.headD false
-      · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
-        dsimp only [absorbAdaptiveMachine, StateT.run]
+      cases hw3 : x.2.1.2.tail.tail.headD false <;>
+        [ rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true];
+          rw [ite_eq_left rfl, ite_eq_left rfl] ] <;>
+        dsimp only [absorbAdaptiveMachine, StateT.run, StateT.lift] <;>
         simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, bind_pure_comp,
-          Functor.map_map]
-        rfl
-      · rw [ite_eq_left rfl, ite_eq_left rfl]
-        dsimp only [absorbAdaptiveMachine, StateT.run, StateT.lift]
-        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, bind_pure_comp,
-          Functor.map_map]
-        rfl
+          Functor.map_map] <;> rfl
 
 private theorem handle_absorbAdaptiveMachine_channel
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ NQ NR View₁ : Type}
@@ -1287,6 +1213,28 @@ private theorem preserve_absorbAdaptive_net
         (2 * (cert.machine.growth p w + cert.machine.growth p w.tail +
           cert.machine.growth p w.tail.tail.tail + cert.corruptGrowth p.secParam) +
           n * (4 * cert.viewBound p.secParam + 2) + 2 * Nat.card (Finset (Fin n))) := by
+  have hpure_le
+      {a : AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) (AdaptiveHybridView Viewρ View₁)}
+      {B : ℕ} (h : (out, st') ∈ OracleComp.support (ProbOracleComp.lowerWith
+        (WordInterface.adaptiveExec subParty (WordPort.adaptiveNet subParty nq dView₁)) p.replyBound
+        (pure (a, s)))) :
+      ((routerStateCodec (cert.machine.codec p.secParam ∅) dViewρ).enc st').length ≤
+        ((routerStateCodec (cert.machine.codec p.secParam ∅) dViewρ).enc s).length + B := by
+    rw [ProbOracleComp.lowerWith_pure] at h
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure h)
+    exact Nat.le_add_right _ _
+  have hkeep_le {α : Type}
+      {prog : ProbOracleComp (adaptiveExecSpec n SubIn SubOut
+        (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁)) α}
+      {f : α → AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) (AdaptiveHybridView Viewρ View₁)}
+      {B : ℕ} (h : (out, st') ∈ OracleComp.support (ProbOracleComp.lowerWith
+        (WordInterface.adaptiveExec subParty (WordPort.adaptiveNet subParty nq dView₁)) p.replyBound
+        (prog >>= fun r => pure (f r, s)))) :
+      ((routerStateCodec (cert.machine.codec p.secParam ∅) dViewρ).enc st').length ≤
+        ((routerStateCodec (cert.machine.codec p.secParam ∅) dViewρ).enc s).length + B := by
+    supp_cases h [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with ⟨_, _, hEq⟩
+    obtain ⟨_, rfl⟩ := hEq
+    exact Nat.le_add_right _ _
   rw [decodeQuery_outerNet_eq] at hst'
   cases hw1 : w.headD false
   · rw [hw1, ite_eq_right Bool.false_ne_true] at hst'
@@ -1296,9 +1244,7 @@ private theorem preserve_absorbAdaptive_net
         ⟨x, hx, hEq⟩
       obtain ⟨_, rfl⟩ := hEq
       exact (preserve_absorbAdaptive_innerStep dView₁ cert p s (.inl ()) w.tail hx).trans (by omega)
-    · rw [ProbOracleComp.lowerWith_pure] at hst'
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hst')
-      exact Nat.le_add_right _ _
+    · exact hpure_le hst'
   · rw [hw1, ite_eq_left rfl] at hst'
     cases hw2 : w.tail.headD false
     · rw [hw2, ite_eq_right Bool.false_ne_true] at hst'
@@ -1306,13 +1252,8 @@ private theorem preserve_absorbAdaptive_net
       cases mode with
       | static =>
         split_ifs at hst' with hmem
-        · supp_cases hst' [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with
-            ⟨_, _, hEq⟩
-          obtain ⟨_, rfl⟩ := hEq
-          exact Nat.le_add_right _ _
-        · rw [ProbOracleComp.lowerWith_pure] at hst'
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hst')
-          exact Nat.le_add_right _ _
+        · exact hkeep_le hst'
+        · exact hpure_le hst'
       | adaptive =>
         supp_cases hst' [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with
           ⟨_, _, hEq⟩
@@ -1333,10 +1274,7 @@ private theorem preserve_absorbAdaptive_net
           w.tail.tail.tail hx).trans (by omega)
       · rw [hw3, ite_eq_left rfl] at hst'
         dsimp only [absorbAdaptiveMachine, StateT.run, StateT.lift] at hst'
-        supp_cases hst' [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with
-          ⟨_, _, hEq⟩
-        obtain ⟨_, rfl⟩ := hEq
-        exact Nat.le_add_right _ _
+        exact hkeep_le hst'
 
 private theorem preserve_absorbAdaptiveMachine
     {n : ℕ} {In Out NetQ NetR SubIn SubOut Viewρ NQ NR View₁ : Type}
@@ -1529,97 +1467,88 @@ private theorem absorbAdaptiveMachine_isReplyBounded_of_erasing
   let iIn := WordInterface.adaptiveExec subParty subNet
   obtain ⟨bM, hbM, hleM⟩ := hρR
   obtain ⟨bIn, hbIn, hleIn⟩ := iIn.exists_polyBounded_reply_take (n := 0)
-  have hsec : ComputableInPolyTime (fun p : PPTParam 0 => p.secParam) (encPPTParam 0) encUnary := by
-    realize_ppt
-  have hviewP := hviewPoly.comp hsec.polyBounded_length
+  have hviewP := hviewPoly.comp
+    (by realize_ppt : ComputableInPolyTime (fun p : PPTParam 0 => p.secParam)
+      (encPPTParam 0) encUnary).polyBounded_length
   let c0 := (party.reply none).length + (outerNet.reply (.party none)).length +
     (outerNet.reply (.corrupt none)).length + (subParty.reply none).length +
     Nat.card (Finset (Fin n)) + 16
   refine ⟨fun p => bM p + 4 * bIn p + 8 * viewBound p.secParam + c0,
     by growth_poly [hbM, hbIn, hviewP], fun p q s ⟨rx, sx⟩ hx => ?_⟩
-  dsimp only [c0, absorbAdaptiveMachine] at s hx ⊢
-  rcases q with (⟨i, ix⟩ | _) | (⟨i, ix⟩ | i | (qOuter | qSub))
-  · dsimp only [StateT.run] at hx
-    split_ifs at hx with hmem
-    · rw [ProbOracleComp.lowerWith_pure] at hx
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hx)
-      change (party.reply none).length ≤ _
-      omega
-    · supp_cases hx [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with ⟨y, hy, hEq⟩
-      obtain ⟨rfl, _⟩ := hEq
-      change y ∈ OracleComp.support _ at hy
-      rw [support_lowerWith_liftSubParty] at hy
-      exact (hleM p (.inl (i, ix)) s.inner y hy).trans (by omega)
-  · dsimp only [StateT.run] at hx
-    rw [ProbOracleComp.lowerWith_pure] at hx
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hx)
-    have hlt := length_encFinite_lt s.corrupted
-    change (encFinite (Finset (Fin n)) s.corrupted).length ≤ _
-    omega
-  · dsimp only [StateT.run] at hx
-    split_ifs at hx with hmem
-    · supp_cases hx [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with ⟨y, hy, hEq⟩
-      obtain ⟨rfl, _⟩ := hEq
-      change y ∈ OracleComp.support _ at hy
-      rw [support_lowerWith_liftSubParty] at hy
-      have h1 := hleM p (.inl (i, ix)) s.inner y hy
-      change (party.reply y.1).length ≤ bM p at h1
-      change (false :: party.reply y.1).length ≤ _
-      simp only [List.length_cons]
-      omega
-    · rw [ProbOracleComp.lowerWith_pure] at hx
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hx)
-      change (outerNet.reply (.party none)).length ≤ _
-      omega
-  · dsimp only [StateT.run] at hx
-    have hcorStep (s' : AdaptiveRouterState (ρ.machine p.secParam).State Viewρ n)
-        (hx' : (rx, sx) ∈ OracleComp.support (ProbOracleComp.lowerWith iIn p.replyBound (do
-          let rep ← ProbOracleComp.query
-            (spec := adaptiveExecSpec n SubIn SubOut
-              (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁))
-            (Sum.inr (AdaptiveNetQ.corrupt i))
-          pure (AdaptiveNetR.corrupt (combineHybridCorruptRep
-            (ρ.corruptionReport p.secParam i s') rep), s')))) :
-        (outerNet.reply rx).length ≤ bM p + 4 * bIn p + 8 * viewBound p.secParam + c0 := by
-      supp_cases hx' [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with
-        ⟨rep, hrep, hEq⟩
-      obtain ⟨rfl, _⟩ := hEq
-      supp_cases hrep [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
-        WordInterface.lowerQuery] with ⟨_, ⟨w, -, rfl⟩, rfl⟩
-      have h1 := length_outerNet_combineCorrupt_le party net subParty nq dViewρ dView₁ herasing
-        p.secParam i s' _ (hleIn p (.inr (.corrupt i)) w) (hviewLe p.secParam i s'.inner)
-      dsimp only [c0, outerNet, iIn, subNet] at *
-      omega
-    cases mode with
-    | static =>
-      split_ifs at hx with hmem
-      · exact hcorStep s hx
-      · rw [ProbOracleComp.lowerWith_pure] at hx
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hx)
-        change (outerNet.reply (.corrupt none)).length ≤ _
-        omega
-    | adaptive => exact hcorStep (corruptHybridState ρ p.secParam i s) hx
-  · dsimp only [StateT.run] at hx
-    supp_cases hx [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with ⟨y, hy, hEq⟩
+  dsimp only [c0, absorbAdaptiveMachine] at s sx hx ⊢
+  let St := AdaptiveRouterState (ρ.machine p.secParam).State Viewρ n
+  have hinner {q₀ : (Fin n × In) ⊕ NetQ} {R : Type} (f : protocolSpec n In Out NetQ NetR q₀ → R)
+      {rx' : R} (h : (rx', sx) ∈ OracleComp.support (ProbOracleComp.lowerWith iIn p.replyBound
+        (liftSubParty ((ρ.machine p.secParam).handle q₀ s.inner) >>=
+          fun x => pure (f x.1, ρ.recordSnapshot p.secParam x.2 s.corrupted s.trace)))) :
+      ∃ y : protocolSpec n In Out NetQ NetR q₀ × (ρ.machine p.secParam).State,
+        rx' = f y.1 ∧ ((WordInterface.protocol party net).reply q₀ y.1).length ≤ bM p := by
+    supp_cases h [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with ⟨y, hy, hEq⟩
     obtain ⟨rfl, _⟩ := hEq
     change y ∈ OracleComp.support _ at hy
     rw [support_lowerWith_liftSubParty] at hy
-    have h1 := hleM p (.inr qOuter) s.inner y hy
+    exact ⟨y, rfl, hleM p q₀ s.inner y hy⟩
+  have hpure {R : Type} {rx' a : R} (h : (rx', sx) ∈ OracleComp.support
+      (ProbOracleComp.lowerWith iIn p.replyBound (pure (a, s)))) : rx' = a :=
+    (Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure (ProbOracleComp.lowerWith_pure .. ▸ h))).1
+  have hqSub {qIn : AdaptiveNetQ n SubIn NQ} {R : Type}
+      {f : AdaptiveNetR SubOut NR View₁ → R} {rx' : R} {s' : St}
+      (h : (rx', sx) ∈ OracleComp.support (ProbOracleComp.lowerWith iIn p.replyBound
+        (ProbOracleComp.query (spec := adaptiveExecSpec n SubIn SubOut
+          (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁)) (.inr qIn) >>=
+          fun rep => pure (f rep, s')))) :
+      ∃ rep, rx' = f rep ∧ (subNet.reply rep).length ≤ bIn p := by
+    change (rx', sx) ∈ OracleComp.support (ProbOracleComp.lowerWith iIn p.replyBound
+      (Prod.map f id <$> (ProbOracleComp.query (.inr qIn) >>= fun r => pure (r, s')))) at h
+    rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at h
+    obtain ⟨y, hy, hEq⟩ := OracleComp.mem_supportWith_map_iff.mp h
+    obtain ⟨rfl, _⟩ := Prod.mk.inj hEq
+    obtain ⟨w, hw⟩ := exists_word_of_mem_support_lowerWith_query_bind_pure iIn p.replyBound
+      (.inr qIn) s' hy
+    exact ⟨y.1, rfl, hw ▸ hleIn p (.inr qIn) w⟩
+  rcases q with (⟨i, ix⟩ | _) | (⟨i, ix⟩ | i | (qOuter | qSub)) <;>
+    dsimp only [StateT.run, StateT.lift] at hx
+  · split_ifs at hx with hmem
+    · obtain rfl := hpure hx
+      change (party.reply none).length ≤ _; omega
+    · obtain ⟨_, rfl, h1⟩ := hinner (q₀ := .inl (i, ix)) id hx
+      exact h1.trans (by omega)
+  · obtain rfl := hpure hx
+    have hlt := length_encFinite_lt s.corrupted
+    change (encFinite (Finset (Fin n)) s.corrupted).length ≤ _; omega
+  · split_ifs at hx with hmem
+    · obtain ⟨y, rfl, h1⟩ := hinner (q₀ := .inl (i, ix)) AdaptiveNetR.party hx
+      change (party.reply y.1).length ≤ bM p at h1
+      change (false :: party.reply y.1).length ≤ _
+      simp only [List.length_cons]; omega
+    · obtain rfl := hpure hx
+      change (outerNet.reply (.party none)).length ≤ _; omega
+  · cases mode with
+    | static =>
+      split_ifs at hx with hmem
+      · obtain ⟨rep, rfl, hrep⟩ := hqSub hx
+        have := length_outerNet_combineCorrupt_le party net subParty nq dViewρ dView₁ herasing
+          p.secParam i s rep hrep (hviewLe p.secParam i s.inner)
+        change (outerNet.reply _).length ≤ _
+        dsimp only [c0, outerNet] at *; omega
+      · obtain rfl := hpure hx
+        change (outerNet.reply (.corrupt none)).length ≤ _; omega
+    | adaptive =>
+      obtain ⟨rep, rfl, hrep⟩ := hqSub hx
+      let s' := corruptHybridState ρ p.secParam i s
+      have := length_outerNet_combineCorrupt_le party net subParty nq dViewρ dView₁ herasing
+        p.secParam i s' rep hrep (hviewLe p.secParam i s'.inner)
+      change (outerNet.reply _).length ≤ _
+      dsimp only [c0, outerNet, s'] at *; omega
+  · obtain ⟨y, rfl, h1⟩ := hinner (q₀ := .inr qOuter) (fun r => AdaptiveNetR.net (Sum.inl r)) hx
     change (net.reply y.1).length ≤ bM p at h1
     change (true :: true :: false :: net.reply y.1).length ≤ _
-    simp only [List.length_cons]
-    omega
-  · dsimp only [StateT.run, StateT.lift] at hx
-    rw [bind_map_left, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query] at hx
-    simp only [ProbOracleComp.simulate_pure] at hx
-    supp_cases hx [WordInterface.lowerQuery] with ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, hEq⟩
-    obtain ⟨rfl, _⟩ := hEq
-    have h1 := length_outerNet_subNetReply_le party net subParty nq dViewρ dView₁ _
-      (hleIn p (.inr (routedToAdaptiveNetQ qSub)) w)
+    simp only [List.length_cons]; omega
+  · rw [bind_map_left] at hx
+    obtain ⟨rep, rfl, hrep⟩ := hqSub hx
+    have := length_outerNet_subNetReply_le party net subParty nq dViewρ dView₁ rep hrep
     change (outerNet.reply _).length ≤ _
-    dsimp only [outerNet, iIn, subNet] at *
-    omega
+    dsimp only [outerNet] at *; omega
 
 /-- Library infrastructure (no cited result), toward #5293 and #6043: absorbing a strict-PPT
 adaptive hybrid protocol into a strict-PPT adaptive environment (`absorbAdaptiveHybrid`) preserves

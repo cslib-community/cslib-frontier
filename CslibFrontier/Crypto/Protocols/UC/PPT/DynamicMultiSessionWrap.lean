@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.SSP.PPT
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word ports, session interface, and hybrid absorption for dynamic-SID UC
@@ -181,85 +179,6 @@ private theorem support_lowerWith_liftDynParty {SID : Type} {encSID : SID ↪ Li
   adapt_liftDynPartyPortMap dSID subParty subNet prog ▸
     (liftDynPartyPortMap dSID subParty subNet).support_lowerWith_adapt (fun _ _ => rfl) limit prog
 
-private theorem map_lowerWith_dynHybridWrap_handle_outer
-    {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
-    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
-    (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
-    (M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
-    (encSt : M.State → List Bool) (rb : ℕ) (q : NetQ) (s : M.State) :
-    ((fun result => ((WordInterface.protocol party (WordPort.dynNet dSID net subNet)).reply
-        (.inr (.outer q)) result.1, encSt result.2)) <$>
-      ProbOracleComp.lowerWith
-        (WordInterface.dynSession dSID (WordInterface.protocol subParty subNet)) rb
-        (((dynHybridWrap (NQ := NQ) (NR := NR) M).handle (.inr (.outer q))).run s)) =
-      ((fun res => (false :: net.reply res.1, encSt res.2)) <$>
-        ProbOracleComp.lowerWith
-          (WordInterface.dynSession dSID (WordInterface.protocol subParty subNet)) rb
-          (liftDynParty ((M.handle (.inr q)).run s))) := by
-  change (fun result : (NetR ⊕ NR) × M.State =>
-      (encSum net.reply subNet.reply result.1, encSt result.2)) <$>
-    ProbOracleComp.lowerWith _ rb
-      (liftDynParty ((Sum.inl <$> M.handle (.inr q)).run s)) = _
-  rw [StateT.run_map, liftDynParty_map, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_map, Functor.map_map]
-  rfl
-
-private theorem certifiedStep_dynHybridWrap_net
-    {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
-    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
-    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
-    {subParty : WordPort (Fin n × SubIn) (Option SubOut)} (subNet : WordPort NQ NR)
-    (cert : PPTCertificate ρ (WordInterface.net (WordPort.dynParty dSID subParty))
-      (WordInterface.protocol party net)) :
-    let iIn := WordInterface.dynSession dSID (WordInterface.protocol subParty subNet)
-    let iOut := WordInterface.protocol party (WordPort.dynNet dSID net subNet)
-    CertifiedStep cert iIn (chOut := iOut.Channel)
-      (fun p w => cert.growth p w + cert.growth p w.tail)
-      (fun p _ w state =>
-        wordHandle (fun κ C => dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
-          iIn iOut cert.codec p (.inr (), w) state) := by
-  intro iIn iOut
-  let pm := liftDynPartyPortMap dSID subParty subNet
-  let g (p : PPTParam n) (w : List Bool) : ℕ := cert.growth p w + cert.growth p w.tail
-  have htrue := (CertifiedStep.forward (chOut := iOut.Channel) (g := g) cert iIn (.inr ())
-    List.tail ComputableInPolyTime.bitsTail).tagReply true
-  have hfalse := (CertifiedStep.adapt (chOut := iOut.Channel) (g := g) cert pm id
-    ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
-    (fun p _ w => List.length_take_le p.replyBound w) (.inr ()) List.tail
-    ComputableInPolyTime.bitsTail (fun _ _ => by dsimp only [g, id_eq]; omega)).tagReply false
-  refine (CertifiedStep.condHead htrue hfalse).congr fun p _ w state => ?_
-  have hq : iOut.decodeQuery (.inr ()) w =
-      .inr (if w.headD false then
-        DynNetQ.sub (dSID.decode (undelimit w.tail))
-          (subNet.queryDecoder.decode (dropDelimited w.tail))
-      else DynNetQ.outer (net.queryDecoder.decode w.tail)) := by
-    dsimp only [iOut, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-      WordPort.dynNet, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv,
-      Decoder.map, Decoder.sum, Decoder.pair, Equiv.coe_fn_symm_mk]
-    cases w.headD false <;> rfl
-  dsimp only [wordHandle]
-  rw [hq]
-  cases hw : w.headD false
-  · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
-    have hpm := adapt_liftDynPartyPortMap dSID subParty subNet
-      (((ρ p.secParam p.corrupted).handle (.inr (net.queryDecoder.decode w.tail))).run
-        ((cert.codec p.secParam p.corrupted).decode state))
-    exact (map_lowerWith_dynHybridWrap_handle_outer dSID party net subParty subNet
-      (ρ p.secParam p.corrupted) (cert.codec p.secParam p.corrupted).enc p.replyBound
-      (net.queryDecoder.decode w.tail) ((cert.codec p.secParam p.corrupted).decode state)).trans
-      ((congrArg (fun prog =>
-        (fun res : NetR × (ρ p.secParam p.corrupted).State =>
-          (false :: net.reply res.1, (cert.codec p.secParam p.corrupted).enc res.2)) <$>
-        ProbOracleComp.lowerWith iIn p.replyBound prog) hpm.symm).trans
-        (by rw [Functor.map_map]; rfl))
-  · rw [ite_eq_left rfl, ite_eq_left rfl]
-    dsimp only [dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run, StateT.lift]
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-      bind_pure_comp, Functor.map_map]
-    rfl
-
 private theorem dynHybridWrap_isPPT
     {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
@@ -269,39 +188,19 @@ private theorem dynHybridWrap_isPPT
     (hρ : ρ.IsPPT dSID party net subParty) :
     Machine.IsPPTFamily (fun κ C => dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
       (WordInterface.dynSession dSID (WordInterface.protocol subParty subNet))
-      (WordInterface.protocol party (WordPort.dynNet dSID net subNet)) := by
-  obtain ⟨cert⟩ := hρ
-  let iIn := WordInterface.dynSession dSID (WordInterface.protocol subParty subNet)
-  let iOut := WordInterface.protocol party (WordPort.dynNet dSID net subNet)
-  let pm := liftDynPartyPortMap dSID subParty subNet
-  let g (p : PPTParam n) (w : List Bool) : ℕ := cert.growth p w + cert.growth p w.tail
-  have hstep : CertifiedStep cert iIn (chOut := iOut.Channel) g
-      (fun p ch w state =>
-        wordHandle (fun κ C => dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
-          iIn iOut cert.codec p (ch, w) state) := by
-    refine CertifiedStep.byChannel fun ch => ?_
-    rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-    · have hparty := CertifiedStep.adapt (chOut := iOut.Channel) (g := g) cert pm id
-        ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
-        (fun p _ w => List.length_take_le p.replyBound w) (.inl ()) id ComputableInPolyTime.id'
-        (fun _ _ => by dsimp only [g, id_eq]; omega)
-      exact hparty.congr fun p _ w state => by
-        have hpm := adapt_liftDynPartyPortMap dSID subParty subNet
-          (((ρ p.secParam p.corrupted).handle (.inl (party.queryDecoder.decode w))).run
-            ((cert.codec p.secParam p.corrupted).decode state))
-        exact (congrArg (fun prog =>
-          (fun result : Option Out × (ρ p.secParam p.corrupted).State =>
-            (party.reply result.1, (cert.codec p.secParam p.corrupted).enc result.2)) <$>
-          ProbOracleComp.lowerWith iIn p.replyBound prog) hpm).symm
-    · exact certifiedStep_dynHybridWrap_net dSID subNet cert
-  exact ⟨{
-    codec := cert.codec
-    init := cert.init
-    normalize := cert.normalize
-    growth := g
-    growth_poly := by growth_poly [cert.growth_poly, List.length_tail]
-    handle := hstep.ppt
-    preserve := fun p req s res hres => hstep.preserve p req.1 req.2 s res hres }⟩
+      (WordInterface.protocol party (WordPort.dynNet dSID net subNet)) :=
+  let ⟨cert⟩ := hρ
+  ⟨cert.hybridWrapWithEquiv
+    (nq := WordPort.ofDecoder (Decoder.pair dSID subNet.queryDecoder) subNet.replyDecoder)
+    (WordPort.dynNet dSID net subNet) liftDynParty DynNetQ.split
+    (fun p => ProbOracleComp.query
+      (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR)) (p.1, Sum.inr p.2))
+    (fun w => by
+      dsimp only [WordPort.dynNet, WordPort.ofEquiv, WordPort.ofDecoder, WordPort.sum,
+        Decoder.mapEquiv, Decoder.map, Decoder.sum, Equiv.coe_fn_symm_mk]
+      cases w.headD false <;> rfl)
+    (fun _ => rfl) (liftDynPartyPortMap dSID subParty subNet) (fun _ _ => rfl)
+    (fun prog => adapt_liftDynPartyPortMap dSID subParty subNet prog) (.inr ()) (fun _ _ => rfl)⟩
 
 private theorem dynHybridWrap_isReplyBounded
     {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
@@ -313,48 +212,16 @@ private theorem dynHybridWrap_isReplyBounded
       (WordInterface.protocol party net)) :
     Machine.IsReplyBounded (fun κ C => dynHybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
       (WordInterface.dynSession dSID (WordInterface.protocol subParty subNet))
-      (WordInterface.protocol party (WordPort.dynNet dSID net subNet)) := by
-  let iIn := WordInterface.dynSession dSID (WordInterface.protocol subParty subNet)
-  obtain ⟨bM, hbM, hleM⟩ := hρR
-  obtain ⟨bIn, hbIn, hleIn⟩ := iIn.exists_polyBounded_reply_take (n := n)
-  refine ⟨fun p => bM p + bIn p + 2, by growth_poly [hbM, hbIn], fun p q s ⟨rx, sx⟩ hx => ?_⟩
-  rcases q with ⟨i, x⟩ | qNet
-  · dsimp only [dynHybridWrap, hybridWrapWith, StateT.run] at hx
-    rw [support_lowerWith_liftDynParty dSID subParty subNet] at hx
-    have h1 := hleM p (.inl (i, x)) s (rx, sx) hx
-    change (party.reply rx).length ≤ bM p at h1
-    change (party.reply rx).length ≤ bM p + bIn p + 2; omega
-  · cases qNet with
-    | outer q =>
-      let rx' : NetR ⊕ NR := rx
-      let sx' : (ρ p.secParam p.corrupted).State := sx
-      let s' : (ρ p.secParam p.corrupted).State := s
-      have hx' : (rx', sx') ∈
-          OracleComp.support (ProbOracleComp.lowerWith iIn p.replyBound
-            (liftDynParty ((Sum.inl <$> (ρ p.secParam p.corrupted).handle (.inr q)).run s'))) := hx
-      rw [StateT.run_map, liftDynParty_map, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_map] at hx'
-      obtain ⟨y, hy, hEq⟩ := OracleComp.mem_supportWith_map_iff.mp hx'
-      obtain ⟨hry, _⟩ := Prod.mk.inj hEq
-      change y ∈ OracleComp.support (ProbOracleComp.lowerWith iIn p.replyBound _) at hy
-      rw [support_lowerWith_liftDynParty dSID subParty subNet] at hy
-      have h1 := hleM p (.inr q) s' y hy
-      change (net.reply y.1).length ≤ bM p at h1
-      change (encSum net.reply subNet.reply rx').length ≤ _
-      rw [← hry, encSum_inl]; simp only [List.length_cons]; omega
-    | sub sid q =>
-      dsimp only [dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run, StateT.lift] at hx
-      rw [bind_map_left, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query] at hx
-      simp only [ProbOracleComp.simulate_pure] at hx
-      supp_cases hx [WordInterface.lowerQuery] with ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, hEq⟩
-      obtain ⟨rfl, _⟩ := hEq
-      have h1 := hleIn p (sid, .inr q) w
-      change (true :: subNet.reply
-        (subNet.replyDecoder.decode (List.take p.replyBound w))).length ≤ _
-      dsimp only [iIn, WordInterface.dynSession, WordInterface.protocol, WordInterface.sum,
-        WordInterface.net] at h1
-      simp only [List.length_cons]; omega
+      (WordInterface.protocol party (WordPort.dynNet dSID net subNet)) :=
+  hρR.hybridWrapWithEquiv
+    (nq := WordPort.ofDecoder (Decoder.pair dSID subNet.queryDecoder) subNet.replyDecoder)
+    (WordPort.dynNet dSID net subNet) liftDynParty DynNetQ.split
+    (fun p => ProbOracleComp.query
+      (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR)) (p.1, Sum.inr p.2))
+    (fun _ => rfl)
+    (fun f prog => liftDynParty_map f prog)
+    (fun limit prog => support_lowerWith_liftDynParty dSID subParty subNet limit prog)
+    (fun p => (p.1, Sum.inr p.2)) (fun _ _ => rfl)
 
 /-- Library infrastructure (no cited result), toward #5293 and #6043: absorbing a reply-bounded
 strict-PPT dynamic-SID hybrid protocol into a strict-PPT environment (`absorbDynHybrid`) yields a

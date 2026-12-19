@@ -18,6 +18,10 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -133,8 +137,7 @@ theorem eval_run_dynUniformHopEnv_eq {SID : Type} [DecidableEq SID] {n : ℕ}
   simp only [dynUniformHopEnv, Machine.runFrom_bind, Machine.runFrom_sample,
     bind_map_left, map_bind, Machine.closeProgram_bind, Machine.closeProgram_sample,
     ProbComp.eval_bind]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun j => ?_)
+  pmf_swap with j
   by_cases hj : j < b κ + 1
   · simp only [dite_eq_left hj, dynSessionHopEnv, and_self, ite_true, Machine.run, Machine.link,
       Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
@@ -176,12 +179,9 @@ private theorem succProbability_dyadicMix {m : ℕ} (f : Fin m → Cslib.Crypto.
         simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hk
         exact ⟨⟨k.val, hk⟩, Finset.mem_coe.mpr (Finset.mem_univ _), Fin.ext rfl⟩)
       (fun j _ => by simp only [dite_eq_left j.isLt])
-  have hne : ∀ j : Fin m, f j true ≠ ⊤ := fun j => PMF.apply_ne_top (f j) true
   rw [← Cslib.Crypto.Game.coe_succProbability_ennreal] at henn
-  have hreal := congrArg ENNReal.toReal henn
-  simp only [ENNReal.coe_toReal, ENNReal.toReal_mul, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, ENNReal.toReal_sum (fun j _ => hne j)] at hreal
-  simpa only [← Cslib.Crypto.Game.coe_succProbability_ennreal, ENNReal.coe_toReal] using hreal
+  ennreal_to_real at henn
+  simpa only [← Cslib.Crypto.Game.coe_succProbability_ennreal, ENNReal.coe_toReal] using henn
 
 /-- **Exact telescoping identity for `dynUniformHopEnv`:** when `absorbDynHybrid C ρ Z κ z` is
 `b κ`-query-bounded, the dynamic-SID composed advantage equals `dyadicSize (b κ + 1)` times the
@@ -308,46 +308,11 @@ private theorem computable_allocSlotNat {SID : Type} [DecidableEq SID]
       (fun x : (ℕ × List SID) × SID => allocSlotNat x.1.1 x.1.2 x.2)
       (encProd (encProd encUnary (encList encSID)) encSID)
       (encProd encUnary (encList encSID)) := by
-  let encIn := encProd (encProd encUnary (encList encSID)) encSID
-  have hm : ComputableInPolyTime (fun x : (ℕ × List SID) × SID => x.1.1) encIn encUnary := by
-    fun_prop
-  have hseen : ComputableInPolyTime (fun x : (ℕ × List SID) × SID => x.1.2)
-      encIn (encList encSID) := by fun_prop
-  have hsid : ComputableInPolyTime (fun x : (ℕ × List SID) × SID => x.2) encIn encSID := by
-    fun_prop
   have hk : ComputableInPolyTime (fun x : (ℕ × List SID) × SID => x.1.2.idxOf x.2)
-      encIn encUnary := ComputableInPolyTime.idxOfWithInput hseen hsid
-  have hlen : ComputableInPolyTime (fun x : (ℕ × List SID) × SID => x.1.2.length)
-      encIn encUnary := (ComputableInPolyTime.length_list encSID).comp hseen
-  have hsnoc : ComputableInPolyTime (fun x : (ℕ × List SID) × SID => x.1.2 ++ [x.2])
-      encIn (encList encSID) := by
-    have hsing : ComputableInPolyTime (fun x : (ℕ × List SID) × SID => [x.2])
-        encIn (encList encSID) :=
-      (ComputableInPolyTime.cons encSID).comp (hsid.prod (ComputableInPolyTime.const []))
-    exact (ComputableInPolyTime.listAppend encSID).comp (hseen.prod hsing)
-  have hcond1 : ComputableInPolyTime
-      (fun x : (ℕ × List SID) × SID => decide (x.1.2.idxOf x.2 < x.1.2.length))
-      encIn encBool := ComputableInPolyTime.unary_lt.comp (hk.prod hlen)
-  have hcond2 : ComputableInPolyTime
-      (fun x : (ℕ × List SID) × SID => decide (x.1.2.idxOf x.2 < x.1.1 + 1))
-      encIn encBool :=
-    ComputableInPolyTime.unary_lt.comp (hk.prod (ComputableInPolyTime.unary_succ.comp hm))
-  have hcond3 : ComputableInPolyTime
-      (fun x : (ℕ × List SID) × SID => decide (x.1.2.length < x.1.1))
-      encIn encBool := ComputableInPolyTime.unary_lt.comp (hlen.prod hm)
-  have hbr1 : ComputableInPolyTime
-      (fun x : (ℕ × List SID) × SID =>
-        (if x.1.2.idxOf x.2 < x.1.1 + 1 then x.1.2.idxOf x.2 else x.1.1, x.1.2))
-      encIn (encProd encUnary (encList encSID)) :=
-    ((hcond2.ite hk hm).prod hseen).of_enc_eq fun x => by simp only [decide_eq_true_eq]
-  have hbr2 : ComputableInPolyTime
-      (fun x : (ℕ × List SID) × SID =>
-        if x.1.2.length < x.1.1 then (x.1.2.length, x.1.2 ++ [x.2]) else (x.1.1, x.1.2))
-      encIn (encProd encUnary (encList encSID)) :=
-    (hcond3.ite (hlen.prod hsnoc) (hm.prod hseen)).of_enc_eq fun x => by
-      simp only [decide_eq_true_eq]
-  exact (hcond1.ite hbr1 hbr2).of_enc_eq fun x => by
-    simp only [allocSlotNat, decide_eq_true_eq]
+      (encProd (encProd encUnary (encList encSID)) encSID) encUnary :=
+    ComputableInPolyTime.idxOfWithInput (by realize_ppt) (by realize_ppt)
+  unfold allocSlotNat
+  realize_ppt
 
 private theorem length_encList_allocSlotNat_le {SID : Type} [DecidableEq SID]
     (encSID : SID ↪ List Bool) (m : ℕ) (seen : List SID) (sid : SID) :
@@ -417,20 +382,19 @@ private theorem eval_pi_hopSplit {α : Type} (pI pR : ProbComp α) (a₀ : α) :
       have hih := ih (m := m) (by omega)
       simp only [ProbComp.eval_map, PMF.map_comp, bind_map_left, ProbComp.eval_bind,
         ProbComp.eval_pure, Nat.succ_sub_succ_eq_sub, Fin.val_cast] at hih ⊢
-      have hfn : (fun f : Fin (m + 1) → α =>
-          (List.ofFn fun i : Fin (j + 1) =>
-              Fin.cons (α := fun _ => α) x f
-                (⟨i.val, Nat.lt_trans i.isLt hj⟩ : Fin (m + 2)),
-           List.ofFn fun i : Fin (m - j) =>
-              Fin.cons (α := fun _ => α) x f
-                (⟨j + 1 + 1 + i.val, by omega⟩ : Fin (m + 2)))) =
-          (fun p : List α × List α => (x :: p.1, p.2)) ∘
+      let lhsFn : (Fin (m + 1) → α) → List α × List α := fun f =>
+        (List.ofFn fun i : Fin (j + 1) =>
+            Fin.cons (α := fun _ => α) x f (⟨i.val, Nat.lt_trans i.isLt hj⟩ : Fin (m + 2)),
+         List.ofFn fun i : Fin (m - j) =>
+            Fin.cons (α := fun _ => α) x f (⟨j + 1 + 1 + i.val, by omega⟩ : Fin (m + 2)))
+      have hfn : lhsFn = (fun p : List α × List α => (x :: p.1, p.2)) ∘
           (fun f : Fin (m + 1) → α =>
             (List.ofFn fun i : Fin j =>
                 f (⟨i.val, Nat.lt_trans i.isLt (Nat.lt_of_succ_lt_succ hj)⟩ : Fin (m + 1)),
              List.ofFn fun i : Fin (m - j) =>
                 f (⟨j + 1 + i.val, by omega⟩ : Fin (m + 1)))) := by
         funext f
+        dsimp only [lhsFn]
         refine Prod.ext (by rw [List.ofFn_succ]; rfl) ?_
         refine List.ext_getElem (by simp) fun i hi _ => ?_
         have hi' : i < m - j := by simpa using hi
@@ -438,15 +402,9 @@ private theorem eval_pi_hopSplit {α : Type} (pI pR : ProbComp α) (a₀ : α) :
             Fin.succ ⟨j + 1 + i, by omega⟩ :=
           Fin.ext (by dsimp only [Fin.val_succ]; omega)
         simp only [Function.comp_apply, List.getElem_ofFn, hfin, Fin.cons_succ]
-      change PMF.map (fun f : Fin (m + 1) → α =>
-          (List.ofFn fun i : Fin (j + 1) =>
-              Fin.cons (α := fun _ => α) x f
-                (⟨i.val, Nat.lt_trans i.isLt hj⟩ : Fin (m + 2)),
-           List.ofFn fun i : Fin (m - j) =>
-              Fin.cons (α := fun _ => α) x f
-                (⟨j + 1 + 1 + i.val, by omega⟩ : Fin (m + 2)))) _ = _
+      change PMF.map lhsFn _ = _
       rw [hfn, ← PMF.map_comp, hih, PMF.map_bind]
-      simp only [PMF.map_bind, PMF.pure_map]
+      simp only [pmf_norm]
 
 private abbrev DynHopCaller : Type :=
   EnvParam × (ℕ × (List (List Bool) × List (List Bool)))
@@ -503,16 +461,19 @@ private theorem isOraclePPTOn_dynHopWordHandler_simStep {SID : Type}
     {updFn : (DynHopCaller × (iE.Channel × List Bool) × DynHopState SID) × List Bool →
       DynHopState SID}
     (hidx : ComputableInPolyTime idxFn
-      (encHandlerCall encDynHopCaller (encFinite iE.Channel) (encDynHopState encSID)) encUnary)
+      (encProd encDynHopCaller
+        (encProd (encProd (encFinite iE.Channel) encBits) (encDynHopState encSID))) encUnary)
     (hlist : ComputableInPolyTime listFn
-      (encHandlerCall encDynHopCaller (encFinite iE.Channel) (encDynHopState encSID))
+      (encProd encDynHopCaller
+        (encProd (encProd (encFinite iE.Channel) encBits) (encDynHopState encSID)))
       (encList encBits))
     (hupd : ComputableInPolyTime updFn
-      (encProd (encHandlerCall encDynHopCaller (encFinite iE.Channel) (encDynHopState encSID))
-        encBits)
+      (encProd (encProd encDynHopCaller
+        (encProd (encProd (encFinite iE.Channel) encBits) (encDynHopState encSID))) encBits)
       (encDynHopState encSID)) :
     IsOraclePPTOn (Operation := iE.Channel)
-      (encHandlerCall encDynHopCaller (encFinite iE.Channel) (encDynHopState encSID))
+      (encProd encDynHopCaller
+        (encProd (encProd (encFinite iE.Channel) encBits) (encDynHopState encSID)))
       (encProd encBits (encDynHopState encSID))
       (fun y =>
         (fun res => (res.1, updFn (y, res.2))) <$>
@@ -520,17 +481,20 @@ private theorem isOraclePPTOn_dynHopWordHandler_simStep {SID : Type}
             ((wordHandle (n := 0) (fun κ _ => M κ) WordInterface.empty iE cert.codec
               ⟨y.1.1.secParam, 0, ∅⟩ (y.2.1.1, dropDelimited y.2.1.2)
               ((listFn y).getD (idxFn y) [])).run (fun _ => pure []))) := by
-  let encH := encHandlerCall encDynHopCaller (encFinite iE.Channel) (encDynHopState encSID)
+  let encH := encProd encDynHopCaller
+    (encProd (encProd (encFinite iE.Channel) encBits) (encDynHopState encSID))
   have hprep : ComputableInPolyTime
       (fun y : DynHopCaller × (iE.Channel × List Bool) × DynHopState SID =>
         ((⟨y.1.1.secParam, 0, ∅⟩ : PPTParam 0),
           (y.2.1.1, dropDelimited y.2.1.2), (listFn y).getD (idxFn y) []))
       encH (encHandlerCall (encPPTParam 0) (encFinite iE.Channel) encBits) := by
-    unfold encH encHandlerCall encDynHopCaller encDynHopState; realize_ppt
+    unfold encH encHandlerCall encDynHopCaller encDynHopState
+    realize_ppt
   have hrun := (cert.handle.isPPTOn_runEmptyOracle.preprocess hprep).isOraclePPTOn
     (Operation := iE.Channel)
-  exact hrun.map_with (f := fun y res => (res.1, updFn (y, res.2)))
-    (by unfold encH encHandlerCall encDynHopCaller encDynHopState; realize_ppt)
+  exact hrun.map_with (f := fun y res => (res.1, updFn (y, res.2))) (by
+    unfold encH encDynHopCaller encDynHopState
+    realize_ppt)
 
 private theorem isOraclePPTOn_dynHopWordHandler {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
@@ -543,52 +507,34 @@ private theorem isOraclePPTOn_dynHopWordHandler {SID : Type} [DecidableEq SID]
       (encHandlerCall encDynHopCaller (encFinite iE.Channel) (encDynHopState encSID))
       (encProd encBits (encDynHopState encSID))
       (fun y => dynHopWordHandler dSID realCert idealCert b y.1 y.2.1 y.2.2) := by
-  let encH := encHandlerCall encDynHopCaller (encFinite iE.Channel) (encDynHopState encSID)
+  unfold encHandlerCall encDynHopCaller encDynHopState
+  let encH := encProd
+    (encProd encEnvParam (encProd encUnary (encProd (encList encBits) (encList encBits))))
+    (encProd (encProd (encFinite iE.Channel) encBits)
+      (encProd (encList encSID) (encProd (encList encBits) (encList encBits))))
   let allocOf (y : DynHopCaller × (iE.Channel × List Bool) × DynHopState SID) : ℕ × List SID :=
     allocSlotNat (b y.1.1.secParam) y.2.2.1 (dSID.decode (undelimit y.2.1.2))
   have hdecSID := dSID.computableInPolyTime
   have halloc : ComputableInPolyTime allocOf encH (encProd encUnary (encList encSID)) := by
     have ha := computable_allocSlotNat encSID
-    unfold allocOf encH encHandlerCall encDynHopCaller encDynHopState
+    unfold allocOf encH
     realize_ppt
-  have hslot : ComputableInPolyTime (fun y => (allocOf y).1) encH encUnary :=
-    (ComputableInPolyTime.fst encUnary (encList encSID)).comp halloc
-  have hseen' : ComputableInPolyTime (fun y => (allocOf y).2) encH (encList encSID) :=
-    (ComputableInPolyTime.snd encUnary (encList encSID)).comp halloc
-  have hj : ComputableInPolyTime
-      (fun y : DynHopCaller × (iE.Channel × List Bool) × DynHopState SID => y.1.2.1)
-      encH encUnary := by
-    unfold encH encHandlerCall encDynHopCaller
-    realize_ppt
-  have hlt : ComputableInPolyTime (fun y => decide ((allocOf y).1 < y.1.2.1)) encH encBool :=
-    ComputableInPolyTime.unary_lt.comp (hslot.prod hj)
-  have heq : ComputableInPolyTime (fun y => (allocOf y).1 == y.1.2.1) encH encBool :=
-    ComputableInPolyTime.beq hslot hj
-  have hL1_p : ComputableInPolyTime
-      (fun p : (DynHopCaller × (iE.Channel × List Bool) × DynHopState SID) × List Bool =>
-        p.1.2.2.2.1) (encProd encH encBits) (encList encBits) := by
-    unfold encH encHandlerCall encDynHopCaller encDynHopState
-    realize_ppt
-  have hL2_p : ComputableInPolyTime
-      (fun p : (DynHopCaller × (iE.Channel × List Bool) × DynHopState SID) × List Bool =>
-        p.1.2.2.2.2) (encProd encH encBits) (encList encBits) := by
-    unfold encH encHandlerCall encDynHopCaller encDynHopState
-    realize_ppt
-  have hseenP : ComputableInPolyTime
-      (fun p : (DynHopCaller × (iE.Channel × List Bool) × DynHopState SID) × List Bool =>
-        (allocOf p.1).2) (encProd encH encBits) (encList encSID) :=
-    hseen'.comp (ComputableInPolyTime.fst _ _)
+  have hset : ∀ (lFn : (DynHopCaller × (iE.Channel × List Bool) × DynHopState SID) × List Bool →
+        List (List Bool))
+      (iFn : (DynHopCaller × (iE.Channel × List Bool) × DynHopState SID) × List Bool → ℕ),
+      ComputableInPolyTime lFn (encProd encH encBits) (encList encBits) →
+      ComputableInPolyTime iFn (encProd encH encBits) encUnary →
+      ComputableInPolyTime (fun p => (lFn p).set (iFn p) p.2)
+        (encProd encH encBits) (encList encBits) :=
+    fun _ _ hl hi => ComputableInPolyTime.listSetWithInput encBits hl hi (by realize_ppt)
+  have hsetI := hset (fun p => p.1.2.2.2.1) (fun p => (allocOf p.1).1)
+    (by realize_ppt) (by realize_ppt)
+  have hsetR := hset (fun p => p.1.2.2.2.2) (fun p => (allocOf p.1).1 - p.1.1.2.1 - 1)
+    (by realize_ppt) (by realize_ppt)
   have hIdealStep := isOraclePPTOn_dynHopWordHandler_simStep (encSID := encSID) idealCert
     (idxFn := fun y => (allocOf y).1) (listFn := fun y => y.2.2.2.1)
     (updFn := fun p => ((allocOf p.1).2, (p.1.2.2.2.1.set (allocOf p.1).1 p.2, p.1.2.2.2.2)))
-    hslot
-    (by
-      unfold encHandlerCall encDynHopCaller encDynHopState
-      realize_ppt)
-    (hseenP.prod
-      ((ComputableInPolyTime.listSetWithInput (encIn := encProd encH encBits) encBits
-        hL1_p (hslot.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _)).prod
-        hL2_p))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
   have hFwdStep : IsOraclePPTOn (Operation := iE.Channel) encH
       (encProd encBits (encDynHopState encSID))
       (fun y => (fun r => (r, ((allocOf y).2, y.2.2.2))) <$>
@@ -598,39 +544,22 @@ private theorem isOraclePPTOn_dynHopWordHandler {SID : Type} [DecidableEq SID]
     (iE.isOraclePPTOn_lowerWith_decodeQuery
       (ch := fun y : DynHopCaller × (iE.Channel × List Bool) × DynHopState SID => y.2.1.1)
       (word := fun y => dropDelimited y.2.1.2) (limit := fun y => y.1.1.replyBound)
-      (by
-        unfold encH encHandlerCall encDynHopCaller
-        realize_ppt)
-      (by
-        unfold encH encHandlerCall encDynHopCaller
-        realize_ppt)
-      (by
-        unfold encH encHandlerCall encDynHopCaller
-        realize_ppt)).map_with
-      (f := fun y r => (r, ((allocOf y).2, y.2.2.2)))
-      (by
-        unfold encH encHandlerCall encDynHopCaller encDynHopState
-        realize_ppt)
-  have hidxR : ComputableInPolyTime
-      (fun y : DynHopCaller × (iE.Channel × List Bool) × DynHopState SID =>
-        (allocOf y).1 - y.1.2.1 - 1) encH encUnary := by
-    unfold encH encHandlerCall encDynHopCaller
-    realize_ppt
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)).map_with
+      (f := fun y r => (r, ((allocOf y).2, y.2.2.2))) (by realize_ppt)
   have hRealStep := isOraclePPTOn_dynHopWordHandler_simStep (encSID := encSID) realCert
     (idxFn := fun y => (allocOf y).1 - y.1.2.1 - 1) (listFn := fun y => y.2.2.2.2)
     (updFn := fun p => ((allocOf p.1).2,
       (p.1.2.2.2.1, p.1.2.2.2.2.set ((allocOf p.1).1 - p.1.1.2.1 - 1) p.2)))
-    hidxR
-    (by
-      unfold encHandlerCall encDynHopCaller encDynHopState
-      realize_ppt)
-    (hseenP.prod
-      (hL1_p.prod
-        (ComputableInPolyTime.listSetWithInput (encIn := encProd encH encBits) encBits
-          hL2_p (hidxR.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))))
-  refine (IsOraclePPTOn.cond hlt hIdealStep (IsOraclePPTOn.cond heq hFwdStep hRealStep)).congr
-    fun y _ _ _ => ?_
-  simp only [dynHopWordHandler, allocOf, decide_eq_true_eq, beq_iff_eq]
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  refine (IsOraclePPTOn.cond
+      (condition := fun y : DynHopCaller × (iE.Channel × List Bool) × DynHopState SID =>
+        decide ((allocOf y).1 < y.1.2.1))
+      (by realize_ppt) hIdealStep
+      (IsOraclePPTOn.cond
+        (condition := fun y : DynHopCaller × (iE.Channel × List Bool) × DynHopState SID =>
+          decide ((allocOf y).1 = y.1.2.1))
+        (by realize_ppt) hFwdStep hRealStep)).congr fun y _ _ _ => ?_
+  simp only [dynHopWordHandler, allocOf, decide_eq_true_eq]
 
 private theorem runWith_empty_eq_map_run {α : Type}
     (p : FunctionOracleComp WordInterface.empty.Channel α) :
@@ -725,18 +654,15 @@ private theorem preserve_dynHopWordHandler {SID : Type} [DecidableEq SID]
   · supp_cases hres [ProbOracleComp.support_sample] with ⟨y, hy, rfl⟩
     obtain ⟨hIinv, hIlen⟩ := preserve_dynHopWordHandler_listSet idealCert x.1.secParam req.1
       (dropDelimited req.2) st.2.1 (allocSlotNat (b x.1.secParam) st.1 _).1 hinv.1 hy
-    refine ⟨⟨hIinv, hinv.2⟩, ?_⟩
-    simp only [encDynHopState, length_encProd]; omega
+    exact ⟨⟨hIinv, hinv.2⟩, by enc_len [encDynHopState]⟩
   · supp_cases hres [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
       WordInterface.lowerQuery] with ⟨_, ⟨_, ⟨_, -, rfl⟩, rfl⟩, rfl⟩
-    refine ⟨hinv, ?_⟩
-    simp only [encDynHopState, length_encProd]; omega
+    exact ⟨hinv, by enc_len [encDynHopState]⟩
   · supp_cases hres [ProbOracleComp.support_sample] with ⟨y, hy, rfl⟩
     obtain ⟨hRinv, hRlen⟩ := preserve_dynHopWordHandler_listSet realCert x.1.secParam req.1
       (dropDelimited req.2) st.2.2 ((allocSlotNat (b x.1.secParam) st.1 _).1 - x.2.1 - 1)
       hinv.2 hy
-    refine ⟨⟨hinv.1, hRinv⟩, ?_⟩
-    simp only [encDynHopState, length_encProd]; omega
+    exact ⟨⟨hinv.1, hRinv⟩, by enc_len [encDynHopState]⟩
 
 private def asHybridState {ιE : Type} {E : ιE → Type}
     {real ideal : Machine OracleSpec.empty E} {m j : ℕ} (hj : j < m + 1)
@@ -827,30 +753,36 @@ private theorem eval_map_encodeHopTable {ιE : Type} {E : ιE → Type}
     dsimp only [SSP.hybridReduction, SSP.prodOfDep, SSP.hybridReductionDep, fromHybridState]
     rw [← ProbComp.eval_pi_map (β := fun _ => List Bool) _ encCoord]
     refine ProbComp.eval_pi_congr fun k => ?_
-    have hmap_eq : ∀ {M₁ M₂ : Machine OracleSpec.empty E} (h : M₁ = M₂)
-        (f : M₁.State → List Bool) (g : M₂.State → List Bool),
-        (∀ s, f s = g (cast (congrArg Machine.State h) s)) →
-          M₁.init.eval.map f = M₂.init.eval.map g := by
-      rintro M₁ _ rfl f g hfg
-      exact congrArg (fun fn => M₁.init.eval.map fn) (funext hfg)
-    by_cases hlt : k.val < j
-    · have hne : k ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
-      rw [dite_eq_right hne, ite_eq_left hlt]
+    have hbranch : ∀ {M : Machine OracleSpec.empty E}
+        (codec : WordCodec M.State) (hne : k ≠ ⟨j, hj⟩)
+        (hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k = M),
+        (∀ s, encCoord k (fun _ => s) = codec.enc (cast (congrArg Machine.State hM) s)) →
+        ProbComp.eval (encCoord k <$> if h : k = ⟨j, hj⟩ then pure (fun h' => (h' h).elim)
+          else (fun s _ => s) <$>
+            (Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k).init) =
+          ProbComp.eval (codec.enc <$> M.init) := by
+      intro M codec hne hM henc
+      rw [dite_eq_right hne]
       simp only [ProbComp.eval_map, PMF.map_comp]
-      have hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k = ideal := by
-        rw [Game.hybridFamily, ite_eq_left hlt]
-      refine hmap_eq hM _ _ fun s => ?_
-      dsimp only [Function.comp_apply, encCoord]
+      have hmap_eq : ∀ {M₁ M₂ : Machine OracleSpec.empty E} (h : M₁ = M₂)
+          (f : M₁.State → List Bool) (g : M₂.State → List Bool),
+          (∀ s, f s = g (cast (congrArg Machine.State h) s)) →
+            M₁.init.eval.map f = M₂.init.eval.map g := by
+        rintro M₁ _ rfl f g hfg
+        exact congrArg (fun fn => M₁.init.eval.map fn) (funext hfg)
+      exact hmap_eq hM _ _ henc
+    by_cases hlt : k.val < j
+    · rw [ite_eq_left hlt]
+      refine hbranch idealCodec (fun h => Nat.ne_of_lt hlt (congrArg Fin.val h))
+        (by rw [Game.hybridFamily, ite_eq_left hlt]) fun s => ?_
+      dsimp only [encCoord]
       rw [dite_eq_left hlt]
       congr 1
     · by_cases hgt : j < k.val
-      · have hne : k ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_gt hgt (congrArg Fin.val h)
-        rw [dite_eq_right hne, ite_eq_right hlt, ite_eq_left hgt]
-        simp only [ProbComp.eval_map, PMF.map_comp]
-        have hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k = real := by
-          rw [Game.hybridFamily, ite_eq_right hlt]
-        refine hmap_eq hM _ _ fun s => ?_
-        dsimp only [Function.comp_apply, encCoord]
+      · rw [ite_eq_right hlt, ite_eq_left hgt]
+        refine hbranch realCodec (fun h => Nat.ne_of_gt hgt (congrArg Fin.val h))
+          (by rw [Game.hybridFamily, ite_eq_right hlt]) fun s => ?_
+        dsimp only [encCoord]
         rw [dite_eq_right hlt, dite_eq_left hgt]
         congr 1
       · have heq : k = ⟨j, hj⟩ :=
@@ -1184,6 +1116,19 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
         dropDelimited ((WordInterface.dynSession dSID iE).request (sid, eq)) = iE.request eq :=
       ⟨by simp [encProd_apply, undelimit_delimit_append, dSID.decode_enc],
         by simp [encProd_apply, dropDelimited_delimit_append]⟩
+    let encT := encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅) hj table
+    have hget_cast : ∀ {M : Machine OracleSpec.empty E} (codec : WordCodec M.State)
+        (hne : slot ≠ ⟨j, hj⟩)
+        (hM : Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
+          (fun _ => ideal e.secParam) j slot = M)
+        (k : Fin (b e.secParam + 1)) (hk : k ≠ ⟨j, hj⟩)
+        (he : (Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
+          (fun _ => ideal e.secParam) j k).State = M.State),
+        k = slot →
+        codec.enc (cast he (table k hk)) =
+          codec.enc (cast (congrArg Machine.State hM) (table slot hne)) := by
+      rintro _ _ _ _ _ _ _ rfl
+      rfl
     dsimp only [StateT.run, dynHopWordHandler]
     rw [hLHS_dec.1, hLHS_dec.2, halloc.1, halloc.2, hrhs_step, map_bind, Machine.runFrom_bind,
       Machine.runFrom_query]
@@ -1194,14 +1139,8 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
         rw [Game.hybridFamily, ite_eq_left hlt]
       rw [ite_eq_left hlt]
       refine runWith_dynHop_simStep dSID realCert idealCert idealCert b e L hfitIdeal hj lI₀ lR₀
-        o eq cont seen' slot hne hM table ext _
-        (fun u => ((encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-            hj table).1.set slot.val u,
-          (encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-            hj table).2))
-        ?_ (fun st' =>
-          (encodeHopTable_update_lt (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-            hj table slot hlt hM st').symm) ih
+        o eq cont seen' slot hne hM table ext _ (fun u => (encT.1.set slot.val u, encT.2)) ?_
+        (fun st' => (encodeHopTable_update_lt _ _ hj table slot hlt hM st').symm) ih
       rw [List.getD_eq_getElem?_getD,
         List.getElem?_eq_getElem (by simp only [encodeHopTable, List.length_ofFn]; exact hlt)]
       simp only [Option.getD_some, encodeHopTable, List.getElem_ofFn, eq_mp_eq_cast]
@@ -1234,26 +1173,14 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
         rw [ite_eq_right hlt, ite_eq_right heq]
         refine runWith_dynHop_simStep dSID realCert idealCert realCert b e L hfitReal hj lI₀ lR₀
           o eq cont seen' slot hne hM table ext _
-          (fun u => ((encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-              hj table).1,
-            (encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-              hj table).2.set (slot.val - j - 1) u))
-          ?_ (fun st' =>
-            (encodeHopTable_update_gt (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-              hj table slot hgt hM st').symm) ih
+          (fun u => (encT.1, encT.2.set (slot.val - j - 1) u)) ?_
+          (fun st' => (encodeHopTable_update_gt _ _ hj table slot hgt hM st').symm) ih
         have hidx_lt : slot.val - j - 1 < b e.secParam - j := by omega
         rw [List.getD_eq_getElem?_getD,
           List.getElem?_eq_getElem (by simp only [encodeHopTable, List.length_ofFn]; exact hidx_lt)]
         simp only [Option.getD_some, encodeHopTable, List.getElem_ofFn, eq_mp_eq_cast]
-        have hcast_eq : ∀ (k : Fin (b e.secParam + 1)) (hk : k ≠ ⟨j, hj⟩)
-            (he : (Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
-              (fun _ => ideal e.secParam) j k).State = (real e.secParam).State),
-            k = slot →
-            cast he (table k hk) = cast (congrArg Machine.State hM) (table slot hne) := by
-          rintro _ _ _ rfl
-          rfl
-        exact congrArg (realCert.codec e.secParam ∅).enc
-          (hcast_eq _ _ _ (Fin.ext (show j + 1 + (slot.val - j - 1) = slot.val by omega)))
+        exact hget_cast (realCert.codec e.secParam ∅) hne hM _ _ _
+          (Fin.ext (show j + 1 + (slot.val - j - 1) = slot.val by omega))
 
 private theorem runWith_dynHopWordHandler_eq {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
@@ -1306,10 +1233,8 @@ private theorem runWith_dynHopWordHandler_eq {SID : Type} [DecidableEq SID]
         OracleComp.interpret_bind, ProbOracleComp.interpret_sample, ProbComp.unifFin,
         OracleComp.interpret_query, StateT.run_bind, StateT.run_lift, map_bind, bind_map_left,
         Machine.runFrom_bind, Machine.runFrom_sample, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.bind_map, PMF.bind_bind]
-      refine congrArg (PMF.bind _) (funext fun a => ?_)
-      simp only [Function.comp_apply, PMF.pure_bind]
-      exact ih a seen table ext
+        ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, pmf_norm]
+      exact congrArg (PMF.bind _) (funext fun a => ih a seen table ext)
     · have hq : PFunctor.FreeM.bind (OracleComp.query (Sum.inr (sid, eq) : ℕ ⊕ (SID × ιE))) cont =
           (ProbOracleComp.query (sid, eq) >>= cont) := rfl
       rw [hq]
@@ -1527,12 +1452,11 @@ private theorem isOraclePPTOn_dynHopWordProg {SID : Type} [DecidableEq SID]
   have hreassoc : ComputableInPolyTime
       (fun p : (EnvParam × ℕ) × (List (List Bool) × List (List Bool)) => (p.1.1, (p.1.2, p.2)))
       (encProd (encProd encEnvParam encUnary) (encProd (encList encBits) (encList encBits)))
-      encDynHopCaller :=
-    ((ComputableInPolyTime.fst encEnvParam encUnary).comp (ComputableInPolyTime.fst _ _)).prod
-      (((ComputableInPolyTime.snd encEnvParam encUnary).comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _))
-  have hBound := hSamplePair.keep_input.bind (hSub.preprocess hreassoc)
-  exact hBound.congr fun ej _ o ext => by simp only [bind_map_left]
+      encDynHopCaller := by
+    unfold encDynHopCaller
+    realize_ppt
+  exact (hSamplePair.keep_input.bind (hSub.preprocess hreassoc)).congr fun ej _ o ext => by
+    simp only [bind_map_left]
 
 private theorem runWith_dynUniformHop_congr
     {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
@@ -1581,18 +1505,16 @@ private theorem runWith_dynUniformHop_congr
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map]
     refine congrArg (PMF.bind _) (funext fun table => ?_)
     dsimp only [Function.comp_apply]
+    let encT := encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅) hj
+      (fromHybridState hj table)
     have hnormEq :
         (([] : List SID),
-          ((encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅) hj
-              (fromHybridState hj table)).1.map (fun u => (idealCert.codec e.secParam ∅).enc
-                ((idealCert.codec e.secParam ∅).decode u)),
-           (encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅) hj
-              (fromHybridState hj table)).2.map (fun u => (realCert.codec e.secParam ∅).enc
-                ((realCert.codec e.secParam ∅).decode u)))) =
-        ([], encodeHopTable (realCert.codec e.secParam ∅)
-          (idealCert.codec e.secParam ∅) hj (fromHybridState hj table)) := by
+          (encT.1.map (fun u => (idealCert.codec e.secParam ∅).enc
+              ((idealCert.codec e.secParam ∅).decode u)),
+           encT.2.map (fun u => (realCert.codec e.secParam ∅).enc
+              ((realCert.codec e.secParam ∅).decode u)))) = ([], encT) := by
       refine Prod.ext rfl (Prod.ext ?_ ?_) <;>
-        simp [encodeHopTable, List.map_ofFn, Function.comp_def,
+        simp [encT, encodeHopTable, List.map_ofFn, Function.comp_def,
           (idealCert.codec e.secParam ∅).decode_enc, (realCert.codec e.secParam ∅).decode_enc]
     rw [hnormEq]
     exact runWith_dynHopWordHandler_eq dSID realCert idealCert b e (cap e)
@@ -1719,15 +1641,10 @@ theorem negligible_advantage_composeDyn_of_isPPT
   let b : ℕ → ℕ := fun κ => (absorbPoly pZ pρ).eval κ
   have hb : ComputableInPolyTime b encUnary encUnary :=
     ComputableInPolyTime.unary_eval (absorbPoly pZ pρ)
-  have hneg : Negligible (fun κ =>
-      advantage π φ (dummyAdversary n _ _) S C (dynUniformHopEnv C ρ π φ S Z b) κ (z κ)) :=
-    hsingle _ (hZ.dynUniformHopEnv dSID C hb hparty hsubParty hρ hρR hπ hπR hφS hφSR)
-  have hpoly : PolynomiallyBounded (fun κ => Probability.dyadicSize (b κ + 1)) := by
-    dsimp only [b]
-    fun_prop
-  refine negligible_of_le (hneg.polynomiallyBounded_mul hpoly) fun κ => ?_
-  rw [advantage_composeDyn_eq_dyadicSize_mul ρ π φ S C Z b κ (z κ)
-    (absorbDynHybrid_polyBounded C hρ_q hZ_q κ (z κ))]
+  have hneg := hsingle _ (hZ.dynUniformHopEnv dSID C hb hparty hsubParty hρ hρR hπ hπR hφS hφSR)
+  negligible using fun κ =>
+    le_of_eq (advantage_composeDyn_eq_dyadicSize_mul ρ π φ S C Z b κ (z κ)
+      (absorbDynHybrid_polyBounded C hρ_q hZ_q κ (z κ)))
 
 end Composition
 
