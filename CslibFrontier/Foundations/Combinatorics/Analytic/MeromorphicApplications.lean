@@ -33,17 +33,17 @@ import Mathlib.Tactic.Ring
 
 This leaf module applies the meromorphic dominant-pole and supercritical sequence transfer theorems
 from `CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicTransfer` to two classical
-combinatorial exponential generating functions (`[FlajoletSedgewick2009, Section IV.5.2, Examples
-IV.7 & IV.9 (pp. 259–261), and Section V.2.3, Example V.1 (p. 296)]`):
+combinatorial exponential generating functions (`[FlajoletSedgewick2009, Section II.3.1 (p. 110),
+Section IV.5.2, Examples IV.7 & IV.9 (pp. 259–261), and Section V.2.3, Example V.1 (p. 296)]`):
 
 * **Ordered Bell / surjection numbers** `∑ k ∈ Finset.range (n + 1), k! * Nat.stirlingSecond n k`
-  (`[FlajoletSedgewick2009, Section IV.5.2, Example IV.7 & Eq. (32), pp. 259–260; Section V.2.3,
-  Example V.1, p. 296]`): proves the Dobinski-type series identity
-  `∑' m, m ^ n / 2 ^ (m + 1) = ∑ k ≤ n, k! * Nat.stirlingSecond n k`, the analytic EGF
-  `(2 - exp z)⁻¹` on `Metric.ball 0 (Real.log 2)`, the sharp error bound `O(r⁻¹ ^ n)` for every
-  `0 < r < √((log 2) ^ 2 + (2 * π) ^ 2)` via `supercritical_seq_isBigO_of_ne_one`, and the
-  `r`-free asymptotic equivalence `~ (2 * log 2)⁻¹ * (log 2)⁻¹ ^ n` via
-  `supercritical_seq_isEquivalent`.
+  (`[FlajoletSedgewick2009, Section II.3.1, p. 110; Section IV.5.2, Example IV.7 & Eq. (32),
+  pp. 259–260; Section V.2.3, Example V.1, p. 296]`): proves the Dobinski-type series identity
+  `∑' m, m ^ n / 2 ^ (m + 1) = ∑ k ≤ n, k! * Nat.stirlingSecond n k` (`R_n = (1/2) ∑ l^n / 2^l`,
+  Section II.3.1, p. 110), the analytic EGF `(2 - exp z)⁻¹` on `Metric.ball 0 (Real.log 2)`, the
+  sharp error bound `O(r⁻¹ ^ n)` for every `0 < r < √((log 2) ^ 2 + (2 * π) ^ 2)` via
+  `supercritical_seq_isBigO_of_ne_one`, and the `r`-free asymptotic equivalence
+  `~ (2 * log 2)⁻¹ * (log 2)⁻¹ ^ n` via `supercritical_seq_isEquivalent`.
 * **Derangements** `numDerangements n` (`[FlajoletSedgewick2009, Section IV.5.2, Example IV.9
   (k = 1 case of Eq. (33)), p. 261]`): proves the analytic EGF identity `exp (-z) / (1 - z)` on
   `Metric.ball 0 1` and super-exponential convergence
@@ -69,8 +69,8 @@ IV.7 & IV.9 (pp. 259–261), and Section V.2.3, Example V.1 (p. 296)]`):
 
 ## References
 
-* `[FlajoletSedgewick2009, Section IV.5.2, Example IV.7 (pp. 259–260) & Example IV.9 (p. 261);
-  Section V.2.3, Example V.1 (p. 296)]`
+* `[FlajoletSedgewick2009, Section II.3.1 (p. 110); Section IV.5.2, Example IV.7 (pp. 259–260) &
+  Example IV.9 (p. 261); Section V.2.3, Example V.1 (p. 296)]`
 -/
 
 public section
@@ -103,7 +103,8 @@ private lemma hasSum_choose_div_two_pow (k : ℕ) :
     div_eq_mul_inv, one_mul, pow_add, pow_succ, mul_inv, inv_pow]
   ring
 
-/-- Dobinski-type series identity for the ordered Bell / surjection numbers:
+/-- Dobinski-type series identity for the ordered Bell / surjection numbers
+(`[FlajoletSedgewick2009, Section II.3.1, p. 110]`, `R_n = (1/2) ∑ l^n / 2^l`):
 `∑' m, m ^ n / 2 ^ (m + 1) = ∑ k ∈ Finset.range (n + 1), k! * Nat.stirlingSecond n k`. -/
 theorem hasSum_pow_div_two_pow_eq_orderedBell (n : ℕ) :
     HasSum (fun m : ℕ => (m : ℂ) ^ n / (2 : ℂ) ^ (m + 1))
@@ -214,14 +215,33 @@ private lemma hasFPowerSeriesOnBall_exp_sub_one {R' : ℝ} (hR' : 0 < R') :
       simp [NormedSpace.expSeries, FormalMultilinearSeries.ofScalars,
         constFormalMultilinearSeries, smul_eq_mul]
 
+private lemma exp_log_two : Complex.exp (Real.log 2 : ℂ) = 2 := by
+  rw [← Complex.ofReal_exp, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
+  norm_num
+
+private lemma exp_sub_one_log_two : Complex.exp (Real.log 2 : ℂ) - 1 = 1 := by
+  rw [exp_log_two]
+  norm_num
+
+private lemma orderedBell_base_nonneg (n : ℕ) :
+    0 ≤ (if n = 0 then (0 : ℝ) else (n.factorial : ℝ)⁻¹) :=
+  Nat.rec le_rfl (fun _ _ => by positivity) n
+
+private lemma hasFPowerSeriesAt_orderedBell_seq :
+    HasFPowerSeriesAt (fun z : ℂ => (1 - (Complex.exp z - 1))⁻¹)
+      (FormalMultilinearSeries.ofScalars ℂ fun n =>
+        (∑ k ∈ Finset.range (n + 1), (k.factorial * Nat.stirlingSecond n k : ℂ)) / n.factorial)
+      0 :=
+  hasFPowerSeriesOnBall_orderedBell.hasFPowerSeriesAt.congr (.of_forall fun z =>
+    congrArg Inv.inv (by ring : 2 - Complex.exp z = 1 - (Complex.exp z - 1)))
+
 private lemma deriv_exp_sub_one_log_two :
     deriv (fun z : ℂ => Complex.exp z - 1) (Real.log 2 : ℂ) = 2 := by
   have hd : HasDerivAt (fun z : ℂ => Complex.exp z - 1) (Complex.exp (Real.log 2 : ℂ))
       (Real.log 2 : ℂ) := by
     simpa only [sub_zero] using
       (Complex.hasDerivAt_exp (Real.log 2 : ℂ)).fun_sub (hasDerivAt_const _ (1 : ℂ))
-  rw [hd.deriv, ← Complex.ofReal_exp, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-  norm_num
+  rw [hd.deriv, exp_log_two]
 
 /-- **Ordered Bell / surjection EGF asymptotics (`IsBigO` form)**: for every
 `0 < r < √((Real.log 2) ^ 2 + (2 * Real.pi) ^ 2)`, the ordered Bell / surjection numbers
@@ -232,18 +252,13 @@ theorem orderedBell_div_factorial_isBigO {r : ℝ} (hr : 0 < r)
     (fun n : ℕ =>
       (∑ k ∈ Finset.range (n + 1), (k.factorial * Nat.stirlingSecond n k : ℝ)) / (n.factorial : ℝ) -
         (2 * Real.log 2)⁻¹ * (Real.log 2)⁻¹ ^ n) =O[atTop] fun n : ℕ => (r⁻¹ : ℝ) ^ n := by
-  let g : ℕ → ℝ := fun n => if n = 0 then 0 else (n.factorial : ℝ)⁻¹
-  have hg_nn : ∀ n, 0 ≤ g n := fun n => Nat.rec le_rfl (fun _ _ => by positivity) n
   have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   set R' : ℝ := max r (Real.log 2) + 1
   have hG := hasFPowerSeriesOnBall_exp_sub_one (R' := R') (by positivity)
-  have hexp_log2 : Complex.exp (Real.log 2 : ℂ) = 2 := by
-    rw [← Complex.ofReal_exp, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-    norm_num
   have hne : ∀ z ∈ closedBall (0 : ℂ) r, z ≠ (Real.log 2 : ℂ) → Complex.exp z - 1 ≠ 1 :=
       fun z hz hzρ hGz => by
     have hexp_eq : Complex.exp z = Complex.exp (Real.log 2 : ℂ) :=
-      (sub_eq_zero.mp (by linear_combination hGz)).trans hexp_log2.symm
+      (sub_eq_zero.mp (by linear_combination hGz)).trans exp_log_two.symm
     obtain ⟨k, hk⟩ := Complex.exp_eq_exp_iff_exists_int.mp hexp_eq
     have hk1 : (1 : ℝ) ≤ (k : ℝ) ^ 2 := by
       exact_mod_cast
@@ -258,16 +273,9 @@ theorem orderedBell_div_factorial_isBigO {r : ℝ} (hr : 0 < r)
     have hlt : r ^ 2 < (Real.log 2) ^ 2 + (2 * Real.pi) ^ 2 :=
       (pow_lt_pow_left₀ hhi hr.le (by norm_num)).trans_eq (Real.sq_sqrt (by positivity))
     nlinarith [mem_closedBall_zero_iff.mp hz, norm_nonneg z]
-  have hp' : HasFPowerSeriesAt (fun z : ℂ => (1 - (Complex.exp z - 1))⁻¹)
-      (FormalMultilinearSeries.ofScalars ℂ fun n =>
-        (∑ k ∈ Finset.range (n + 1), (k.factorial * Nat.stirlingSecond n k : ℂ)) / n.factorial)
-      0 := hasFPowerSeriesOnBall_orderedBell.hasFPowerSeriesAt.congr (.of_forall fun z =>
-    congrArg Inv.inv (by ring : 2 - Complex.exp z = 1 - (Complex.exp z - 1)))
-  have hGρ : Complex.exp (Real.log 2 : ℂ) - 1 = 1 := by
-    simpa only [hexp_log2] using (by norm_num : (2 : ℂ) - 1 = 1)
-  have hbig := supercritical_seq_isBigO_of_ne_one hg_nn hlog2 hr
+  have hbig := supercritical_seq_isBigO_of_ne_one orderedBell_base_nonneg hlog2 hr
     ((le_max_right r _).trans_lt (lt_add_one _)) ((le_max_left r _).trans_lt (lt_add_one _))
-    hG hGρ hne hp'
+    hG exp_sub_one_log_two hne hasFPowerSeriesAt_orderedBell_seq
   simp only [FormalMultilinearSeries.coeff_ofScalars, deriv_exp_sub_one_log_two,
     mul_comm (Real.log 2 : ℂ) (2 : ℂ)] at hbig
   have hbig_re : (fun n : ℕ =>
@@ -286,21 +294,13 @@ theorem orderedBell_div_factorial_isEquivalent :
     (fun n : ℕ =>
       (∑ k ∈ Finset.range (n + 1), (k.factorial * Nat.stirlingSecond n k : ℝ)) / (n.factorial : ℝ))
       ~[atTop] fun n : ℕ => (2 * Real.log 2)⁻¹ * (Real.log 2)⁻¹ ^ n := by
-  let g : ℕ → ℝ := fun n => if n = 0 then 0 else (n.factorial : ℝ)⁻¹
-  have hg_nn : ∀ n, 0 ≤ g n := fun n => Nat.rec le_rfl (fun _ _ => by positivity) n
   have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hG := hasFPowerSeriesOnBall_exp_sub_one (R' := Real.log 2 + 1) (by positivity)
-  have hGρ : Complex.exp (Real.log 2 : ℂ) - 1 = 1 := by
-    rw [← Complex.ofReal_exp, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-    norm_num
-  have haper : ∀ ζ : ℂ, ‖ζ‖ = 1 → (∀ n, g n ≠ 0 → ζ ^ n = 1) → ζ = 1 := fun ζ _ h => by
-    simpa only [pow_one] using h 1 (by simp [g])
-  have hp' : HasFPowerSeriesAt (fun z : ℂ => (1 - (Complex.exp z - 1))⁻¹)
-      (FormalMultilinearSeries.ofScalars ℂ fun n =>
-        (∑ k ∈ Finset.range (n + 1), (k.factorial * Nat.stirlingSecond n k : ℂ)) / n.factorial)
-      0 := hasFPowerSeriesOnBall_orderedBell.hasFPowerSeriesAt.congr (.of_forall fun z =>
-    congrArg Inv.inv (by ring : 2 - Complex.exp z = 1 - (Complex.exp z - 1)))
-  have hequiv := supercritical_seq_isEquivalent hg_nn hlog2 (lt_add_one _) hG hGρ haper hp'
+  have haper : ∀ ζ : ℂ, ‖ζ‖ = 1 →
+      (∀ n, (if n = 0 then (0 : ℝ) else (n.factorial : ℝ)⁻¹) ≠ 0 → ζ ^ n = 1) → ζ = 1 :=
+    fun ζ _ h => by simpa only [pow_one] using h 1 (by simp)
+  have hequiv := supercritical_seq_isEquivalent orderedBell_base_nonneg hlog2 (lt_add_one _) hG
+    exp_sub_one_log_two haper hasFPowerSeriesAt_orderedBell_seq
   simp only [FormalMultilinearSeries.coeff_ofScalars, deriv_exp_sub_one_log_two,
     mul_comm (Real.log 2 : ℂ) (2 : ℂ)] at hequiv
   have hlo := hequiv.isLittleO.norm_left.norm_right

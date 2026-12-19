@@ -28,7 +28,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Cauchy Coefficient Bounds, Exponential Growth, and Pringsheim's Theorem
+# Cauchy Coefficient Bounds, Pringsheim's Theorem, and Exponential Growth
 
 This module develops complex-analytic foundations for coefficient asymptotics of generating
 functions, following `[FlajoletSedgewick2009, Section IV.3, pp. 240–246]`:
@@ -37,14 +37,21 @@ functions, following `[FlajoletSedgewick2009, Section IV.3, pp. 240–246]`:
   `Cslib.Combinatorics.Analytic.pringsheim_no_analytic_continuation` and
   `Cslib.Combinatorics.Analytic.pringsheim_not_analyticAt` prove that a power series with
   nonnegative real coefficients and finite positive radius of convergence `R` admits no analytic
-  continuation across the positive real point `R` (using the derived recentered-coefficient lower
-  bound `Cslib.Combinatorics.Analytic.le_norm_changeOrigin_ofScalars`, corresponding to Note IV.13,
-  pp. 240–241).
-* **Exponential Growth Formula** (`[FlajoletSedgewick2009, Section IV.3, Theorem IV.7 & Eq. (17),
-  p. 244]`): `Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius` establishes the
-  radius-of-convergence form `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹` from Mathlib's
-  `FormalMultilinearSeries.radius_inv_eq_limsup` (taking `p.radius = ENNReal.ofReal R` directly
-  rather than defining `R` as the supremum radius of analytic continuation).
+  continuation across the positive real point `R` (using the shared recentered-coefficient lower
+  bound `Cslib.Combinatorics.Analytic.le_norm_changeOrigin_ofScalars`, following Note IV.13,
+  pp. 240, 242).
+* **Exponential Growth Formula** (`[FlajoletSedgewick2009, Section IV.3, Theorem IV.7 & Eq. (17) /
+  Note IV.14, p. 244]`):
+  `Cslib.Combinatorics.Analytic.exponential_growth_formula` equates the radius of convergence to
+  the supremum radius of open disks on which `f` admits an analytic continuation (`g =ᶠ[𝓝 0] f`)
+  and deduces `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹`;
+  `Cslib.Combinatorics.Analytic.exponential_growth_formula_of_nonneg` combines this with
+  Pringsheim's theorem to equate `R` for nonnegative-coefficient series to the supremum radius of
+  positive-real analytic continuation (`∀ x ≥ 0, ENNReal.ofReal x < r → AnalyticAt ℂ g (x : ℂ)`),
+  yielding `limsup a n ^ (1 / n) = R⁻¹`. Both call the real-valued Cauchy–Hadamard formula
+  `Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius` (Eq. (17) & Note IV.14,
+  proved over any `NontriviallyNormedField` from Mathlib's
+  `FormalMultilinearSeries.radius_inv_eq_limsup`).
 * **Derived Cauchy / saddle-point coefficient bounds** (`[FlajoletSedgewick2009, Section IV.3,
   Proposition IV.1 Eq. (18), p. 246]`): `Cslib.Combinatorics.Analytic.norm_coeff_le_div_pow` proves
   the individual-circle bound `‖p.coeff n‖ ≤ M / r ^ n` for `DiffContOnCl ℂ f (Metric.ball 0 r)`
@@ -58,19 +65,24 @@ functions, following `[FlajoletSedgewick2009, Section IV.3, pp. 240–246]`:
   `‖p.coeff n‖ ≤ M / r ^ n` from a boundary sup-norm bound on `Metric.sphere 0 r`.
 * `Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow`: exponential decay `p.coeff n = O(r⁻¹ ^ n)`
   for any function continuous on `Metric.closedBall 0 r` and differentiable on `Metric.ball 0 r`.
-* `Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius`: real-valued
-  Cauchy–Hadamard formula `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹` when `p.radius = ENNReal.ofReal R`.
 * `Cslib.Combinatorics.Analytic.le_norm_changeOrigin_ofScalars`: termwise nonnegative lower
   bound on re-centered power series coefficients `p.changeOrigin x₀`.
 * `Cslib.Combinatorics.Analytic.pringsheim_no_analytic_continuation`: Pringsheim's Theorem ruling
   out any analytic continuation across `z = R` for nonnegative power series of radius `R`.
 * `Cslib.Combinatorics.Analytic.pringsheim_not_analyticAt`: specialization showing `f` itself is
   not analytic at `z = R`.
+* `Cslib.Combinatorics.Analytic.limsup_norm_coeff_rpow_eq_inv_radius`: real-valued
+  Cauchy–Hadamard formula `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹` when `p.radius = ENNReal.ofReal R`
+  (Eq. (17) / Note IV.14).
+* `Cslib.Combinatorics.Analytic.exponential_growth_formula`: Theorem IV.7 (general
+  disk-analyticity supremum form) `limsup ‖p.coeff n‖ ^ (1 / n) = R⁻¹`.
+* `Cslib.Combinatorics.Analytic.exponential_growth_formula_of_nonneg`: Theorem IV.7 (nonnegative
+  positive-real-analyticity supremum form via Pringsheim) `limsup a n ^ (1 / n) = R⁻¹`.
 
 ## References
 
-* `[FlajoletSedgewick2009, Section IV.3, Theorem IV.6 (p. 240), Theorem IV.7 & Eq. (17) (p. 244),
-  and Proposition IV.1 Eq. (18) (p. 246)]`
+* `[FlajoletSedgewick2009, Section IV.3, Theorem IV.6 (p. 240; Note IV.13, pp. 240, 242),
+  Theorem IV.7 & Eq. (17) / Note IV.14 (p. 244), and Proposition IV.1 Eq. (18) (p. 246)]`
 -/
 
 public section
@@ -116,31 +128,6 @@ theorem isBigO_coeff_inv_pow {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ 
   simpa only [div_eq_mul_inv, inv_pow] using hle
 
 end CauchyCoefficients
-
-section ExponentialGrowth
-
-variable {𝕜 : Type*} [NontriviallyNormedField 𝕜] {E : Type*} [NormedAddCommGroup E]
-  [NormedSpace 𝕜 E]
-
-/-- **Real Cauchy–Hadamard / Exponential Growth Formula**: if `p` has finite positive radius of
-convergence `p.radius = ENNReal.ofReal R` (`0 < R`), then
-`limsup_{n → ∞} ‖p.coeff n‖ ^ (1 / n) = R⁻¹`. -/
-theorem limsup_norm_coeff_rpow_eq_inv_radius {p : FormalMultilinearSeries 𝕜 𝕜 E} {R : ℝ}
-    (hR : 0 < R) (hRad : p.radius = ENNReal.ofReal R) :
-    limsup (fun n : ℕ => ‖p.coeff n‖ ^ (1 / (n : ℝ))) atTop = R⁻¹ := by
-  let u : ℕ → ℝ≥0∞ := fun n => ((‖p n‖₊ ^ (1 / (n : ℝ)) : ℝ≥0) : ℝ≥0∞)
-  have hinv : limsup u atTop = ENNReal.ofReal R⁻¹ := by
-    rw [← p.radius_inv_eq_limsup, hRad, ← ENNReal.ofReal_inv_of_pos hR]
-  have hlt : limsup u atTop < ENNReal.ofReal (R⁻¹ + 1) :=
-    hinv ▸ (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mpr (lt_add_one _)
-  have hle : ∀ᶠ n in atTop, u n ≤ ENNReal.ofReal (R⁻¹ + 1) :=
-    (eventually_lt_of_limsup_lt hlt).mono fun _ h => h.le
-  have hto := ENNReal.limsup_toReal_eq ENNReal.ofReal_ne_top hle
-  rw [hinv, ENNReal.toReal_ofReal (inv_nonneg.mpr hR.le)] at hto
-  simpa only [u, ENNReal.coe_toReal, NNReal.coe_rpow, coe_nnNorm,
-    FormalMultilinearSeries.norm_apply_eq_norm_coef] using hto
-
-end ExponentialGrowth
 
 section Pringsheim
 
@@ -268,6 +255,133 @@ theorem pringsheim_not_analyticAt {a : ℕ → ℝ} (ha : ∀ n, 0 ≤ a n) {R :
 
 end Pringsheim
 
+section ExponentialGrowth
+
+variable {𝕜 : Type*} [NontriviallyNormedField 𝕜] {E : Type*} [NormedAddCommGroup E]
+  [NormedSpace 𝕜 E]
+
+/-- **Real Cauchy–Hadamard formula** (`[FlajoletSedgewick2009, Section IV.3, Eq. (17) & Note IV.14,
+p. 244]`): if `p` has finite positive radius of convergence `p.radius = ENNReal.ofReal R`
+(`0 < R`), then `limsup_{n → ∞} ‖p.coeff n‖ ^ (1 / n) = R⁻¹`. -/
+theorem limsup_norm_coeff_rpow_eq_inv_radius {p : FormalMultilinearSeries 𝕜 𝕜 E} {R : ℝ}
+    (hR : 0 < R) (hRad : p.radius = ENNReal.ofReal R) :
+    limsup (fun n : ℕ => ‖p.coeff n‖ ^ (1 / (n : ℝ))) atTop = R⁻¹ := by
+  let u : ℕ → ℝ≥0∞ := fun n => ((‖p n‖₊ ^ (1 / (n : ℝ)) : ℝ≥0) : ℝ≥0∞)
+  have hinv : limsup u atTop = ENNReal.ofReal R⁻¹ := by
+    rw [← p.radius_inv_eq_limsup, hRad, ← ENNReal.ofReal_inv_of_pos hR]
+  have hlt : limsup u atTop < ENNReal.ofReal (R⁻¹ + 1) :=
+    hinv ▸ (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mpr (lt_add_one _)
+  have hle : ∀ᶠ n in atTop, u n ≤ ENNReal.ofReal (R⁻¹ + 1) :=
+    (eventually_lt_of_limsup_lt hlt).mono fun _ h => h.le
+  have hto := ENNReal.limsup_toReal_eq ENNReal.ofReal_ne_top hle
+  rw [hinv, ENNReal.toReal_ofReal (inv_nonneg.mpr hR.le)] at hto
+  simpa only [u, ENNReal.coe_toReal, NNReal.coe_rpow, coe_nnNorm,
+    FormalMultilinearSeries.norm_apply_eq_norm_coef] using hto
+
+private lemma sum_eventuallyEq_of_hasFPowerSeriesAt {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ}
+    (hp : HasFPowerSeriesAt f p 0) : p.sum =ᶠ[𝓝 0] f :=
+  hp.eventually_hasSum.mono fun z hz => by simpa [FormalMultilinearSeries.sum] using hz.tsum_eq
+
+/-- **Exponential Growth Formula (general analytic-singularity form)**
+(`[FlajoletSedgewick2009, Section IV.3, Theorem IV.7, p. 244]`): if `f` has Taylor series `p` at
+`0` and `R > 0` is the supremum radius of open disks `Metric.eball 0 r` on which `f` admits an
+analytic continuation `g =ᶠ[𝓝 0] f`, then `limsup_{n → ∞} ‖p.coeff n‖ ^ (1 / n) = R⁻¹`. -/
+theorem exponential_growth_formula {f : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ} {R : ℝ}
+    (hR : 0 < R) (hp : HasFPowerSeriesAt f p 0)
+    (hRad : sSup {r : ℝ≥0∞ | ∃ g : ℂ → ℂ, AnalyticOnNhd ℂ g (eball 0 r) ∧ g =ᶠ[𝓝 0] f} =
+      ENNReal.ofReal R) :
+    limsup (fun n : ℕ => ‖p.coeff n‖ ^ (1 / (n : ℝ))) atTop = R⁻¹ := by
+  have hp_rad : p.radius = ENNReal.ofReal R := by
+    rw [← hRad]
+    refine le_antisymm
+      (le_sSup ⟨p.sum, (p.hasFPowerSeriesOnBall hp.radius_pos).analyticOnNhd,
+        sum_eventuallyEq_of_hasFPowerSeriesAt hp⟩)
+      (sSup_le fun r ⟨g, hg, heq⟩ => ENNReal.le_of_forall_nnreal_lt fun r' hr' => ?_)
+    rcases eq_or_ne r' 0 with rfl | hr'_ne
+    · exact zero_le
+    · have hsub : closedBall (0 : ℂ) (r' : ℝ) ⊆ eball (0 : ℂ) r := fun z hz => by
+        rw [mem_eball_zero_iff]
+        calc
+          ‖z‖ₑ ≤ (r' : ℝ≥0∞) := by
+            rw [eNorm_le_coe]
+            exact mem_closedBall_zero_iff.mp hz
+          _ < r := hr'
+      have hg_ps := (hg.differentiableOn.mono hsub).hasFPowerSeriesOnBall
+        (pos_iff_ne_zero.mpr hr'_ne)
+      have hq_eq : cauchyPowerSeries g 0 r' = p :=
+        hg_ps.hasFPowerSeriesAt.eq_formalMultilinearSeries_of_eventually hp heq
+      exact hq_eq ▸ hg_ps.r_le
+  exact limsup_norm_coeff_rpow_eq_inv_radius hR hp_rad
+
+/-- **Exponential Growth Formula (nonnegative-series positive-real form)**
+(`[FlajoletSedgewick2009, Section IV.3, Theorem IV.7 & Theorem IV.6, pp. 240, 244]`): if `f` has
+nonnegative real Taylor coefficients `a n ≥ 0` at `0` and `R > 0` is the supremum of radii `r`
+such that `f` admits a continuation `g =ᶠ[𝓝 0] f` analytic at every nonnegative real `0 ≤ x < r`,
+then `limsup_{n → ∞} a n ^ (1 / n) = R⁻¹`. -/
+theorem exponential_growth_formula_of_nonneg {a : ℕ → ℝ} (ha : ∀ n, 0 ≤ a n)
+    {f : ℂ → ℂ} {R : ℝ} (hR : 0 < R)
+    (hp : HasFPowerSeriesAt f (FormalMultilinearSeries.ofScalars ℂ fun n => (a n : ℂ)) 0)
+    (hRad : sSup {r : ℝ≥0∞ | ∃ g : ℂ → ℂ,
+        (∀ x : ℝ, 0 ≤ x → ENNReal.ofReal x < r → AnalyticAt ℂ g (x : ℂ)) ∧ g =ᶠ[𝓝 0] f} =
+      ENNReal.ofReal R) :
+    limsup (fun n : ℕ => a n ^ (1 / (n : ℝ))) atTop = R⁻¹ := by
+  set p := FormalMultilinearSeries.ofScalars ℂ (fun n => (a n : ℂ))
+  have hp_sum := p.hasFPowerSeriesOnBall hp.radius_pos
+  have hp_rad : p.radius = ENNReal.ofReal R := by
+    rw [← hRad]
+    refine le_antisymm (le_sSup ⟨p.sum, fun x hx hxr => hp_sum.analyticOnNhd (x : ℂ) ?_,
+        sum_eventuallyEq_of_hasFPowerSeriesAt hp⟩) (sSup_le fun r ⟨g, hg, heq⟩ => ?_)
+    · rw [mem_eball_zero_iff]
+      change (‖(x : ℂ)‖₊ : ℝ≥0∞) < p.radius
+      simpa [ENNReal.ofReal_eq_coe_nnreal hx, Real.nnNorm_of_nonneg hx] using hxr
+    · by_contra hlt
+      push Not at hlt
+      have hne_top : p.radius ≠ ⊤ := ne_top_of_lt hlt
+      set R₀ : ℝ := p.radius.toReal
+      have hR₀_pos : 0 < R₀ := ENNReal.toReal_pos hp.radius_pos.ne' hne_top
+      have hRad₀ : p.radius = ENNReal.ofReal R₀ := (ENNReal.ofReal_toReal hne_top).symm
+      obtain ⟨δ, hδ, hg_ball⟩ := (hg R₀ hR₀_pos.le (hRad₀ ▸ hlt)).exists_ball_analyticOnNhd
+      set S₁ : Set ℂ := ((↑) : ℝ → ℂ) '' Ico 0 R₀
+      set S₂ : Set ℂ := ball (0 : ℂ) R₀ ∩ ball (R₀ : ℂ) δ
+      have hS₁ : IsPreconnected S₁ :=
+        isPreconnected_Ico.image _ Complex.continuous_ofReal.continuousOn
+      have hS₂ : IsPreconnected S₂ :=
+        ((convex_ball (0 : ℂ) R₀).inter (convex_ball (R₀ : ℂ) δ)).isPreconnected
+      set x₁ : ℝ := R₀ - min (R₀ / 2) (δ / 2)
+      have hx₁_mem : (x₁ : ℂ) ∈ S₁ ∩ S₂ := by
+        have hmin_pos : 0 < min (R₀ / 2) (δ / 2) := lt_min (half_pos hR₀_pos) (half_pos hδ)
+        refine ⟨⟨x₁, ⟨by linarith [min_le_left (R₀ / 2) (δ / 2)], by linarith⟩, rfl⟩,
+          mem_ball_zero_iff.mpr ?_, mem_ball.mpr ?_⟩
+        · rw [Complex.norm_real, Real.norm_eq_abs,
+            abs_of_pos (by linarith [min_le_left (R₀ / 2) (δ / 2)])]
+          linarith
+        · rw [Complex.dist_eq, ← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs,
+            show x₁ - R₀ = -min (R₀ / 2) (δ / 2) by ring, abs_neg, abs_of_pos hmin_pos]
+          linarith [min_le_right (R₀ / 2) (δ / 2)]
+      have hg_an : AnalyticOnNhd ℂ g (S₁ ∪ S₂) := by
+        rintro z (⟨x, ⟨hx0, hxR⟩, rfl⟩ | hz)
+        · exact hg x hx0 (((ENNReal.ofReal_lt_ofReal_iff hR₀_pos).mpr hxR).trans (hRad₀ ▸ hlt))
+        · exact hg_ball z hz.2
+      have hsum_an : AnalyticOnNhd ℂ p.sum (S₁ ∪ S₂) := by
+        refine hp_sum.analyticOnNhd.mono ?_
+        rw [hRad₀, Metric.eball_ofReal]
+        rintro z (⟨x, ⟨hx0, hxR⟩, rfl⟩ | hz)
+        · exact mem_ball_zero_iff.mpr (by simpa [abs_of_nonneg hx0] using hxR)
+        · exact hz.1
+      have heq_on : EqOn g p.sum (S₁ ∪ S₂) :=
+        hg_an.eqOn_of_preconnected_of_eventuallyEq hsum_an (hS₁.union' ⟨_, hx₁_mem⟩ hS₂)
+          (Or.inl ⟨0, ⟨le_rfl, hR₀_pos⟩, by simp⟩)
+          (heq.trans (sum_eventuallyEq_of_hasFPowerSeriesAt hp).symm)
+      exact pringsheim_no_analytic_continuation ha hRad₀ (hRad₀ ▸ hp_sum) hδ hg_ball
+        (heq_on.mono subset_union_right)
+  have hlim := limsup_norm_coeff_rpow_eq_inv_radius hR hp_rad
+  have hcoeff : ∀ n : ℕ, ‖p.coeff n‖ = a n := fun n => by
+    rw [FormalMultilinearSeries.coeff_ofScalars, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_nonneg (ha n)]
+  simpa only [hcoeff] using hlim
+
+end ExponentialGrowth
+
 /-! ### Boundary and non-vacuity checks -/
 
 private example (n : ℕ) :
@@ -301,5 +415,81 @@ private example : ¬ AnalyticAt ℂ (fun z : ℂ => 1 / (1 - z)) (1 : ℂ) := by
         (r := (1 : ℝ≥0)) one_ne_zero (by simp)
   exact pringsheim_not_analyticAt (a := fun _ => (1 : ℝ)) (fun _ => zero_le_one) hrad
     (by simpa [ENNReal.ofReal_one, Pi.one_def] using hp)
+
+private example :
+    limsup (fun n : ℕ =>
+      ‖(FormalMultilinearSeries.ofScalars ℂ (fun _ : ℕ => (1 : ℂ))).coeff n‖ ^ (1 / (n : ℝ)))
+      atTop = (1 : ℝ)⁻¹ := by
+  have hp := Complex.one_div_one_sub_hasFPowerSeriesOnBall_zero
+  have hrad : (FormalMultilinearSeries.ofScalars ℂ fun _ : ℕ => ((1 : ℝ) : ℂ)).radius =
+      ENNReal.ofReal 1 := by
+    simpa [ENNReal.ofReal_one] using
+      FormalMultilinearSeries.ofScalars_radius_eq_of_tendsto ℂ (fun _ => (1 : ℂ))
+        (r := (1 : ℝ≥0)) one_ne_zero (by simp)
+  have hsSup : sSup {r : ℝ≥0∞ | ∃ g : ℂ → ℂ, AnalyticOnNhd ℂ g (eball 0 r) ∧
+      g =ᶠ[𝓝 0] fun z : ℂ => 1 / (1 - z)} = ENNReal.ofReal 1 := by
+    refine le_antisymm (sSup_le fun r ⟨g, hg, heq⟩ => ?_)
+      (le_sSup ⟨fun z : ℂ => 1 / (1 - z), by simpa [ENNReal.ofReal_one] using hp.analyticOnNhd,
+        EventuallyEq.rfl⟩)
+    by_contra hlt
+    push Not at hlt
+    have h1_mem : (1 : ℂ) ∈ eball (0 : ℂ) r := by
+      simpa [mem_eball_zero_iff, ENNReal.ofReal_one] using hlt
+    obtain ⟨δ, hδ, hg_ball⟩ := (hg 1 h1_mem).exists_ball_analyticOnNhd
+    have hsub : ball (0 : ℂ) 1 ⊆ eball (0 : ℂ) r := by
+      rw [← Metric.eball_ofReal, ENNReal.ofReal_one]
+      exact Metric.eball_subset_eball (ENNReal.ofReal_one ▸ hlt.le)
+    have heq_on : EqOn g (fun z : ℂ => 1 / (1 - z)) (ball (0 : ℂ) 1) :=
+      (hg.mono hsub).eqOn_of_preconnected_of_eventuallyEq
+        (by
+          have h1 := hp.analyticOnNhd
+          rw [← ENNReal.ofReal_one, Metric.eball_ofReal] at h1
+          exact h1)
+        (convex_ball (0 : ℂ) 1).isPreconnected (mem_ball_self zero_lt_one) heq
+    exact pringsheim_no_analytic_continuation (a := fun _ => (1 : ℝ)) (fun _ => zero_le_one) hrad
+      (by simpa [ENNReal.ofReal_one, Pi.one_def] using hp) hδ hg_ball
+      (heq_on.mono inter_subset_left)
+  exact exponential_growth_formula one_pos (by simpa [Pi.one_def] using hp.hasFPowerSeriesAt) hsSup
+
+private example :
+    limsup (fun n : ℕ => (1 : ℝ) ^ (1 / (n : ℝ))) atTop = (1 : ℝ)⁻¹ := by
+  have hp := Complex.one_div_one_sub_hasFPowerSeriesOnBall_zero
+  have hsSup : sSup {r : ℝ≥0∞ | ∃ g : ℂ → ℂ,
+      (∀ x : ℝ, 0 ≤ x → ENNReal.ofReal x < r → AnalyticAt ℂ g (x : ℂ)) ∧
+      g =ᶠ[𝓝 0] fun z : ℂ => 1 / (1 - z)} = ENNReal.ofReal 1 := by
+    refine le_antisymm (sSup_le fun r ⟨g, hg, heq⟩ => ?_)
+      (le_sSup ⟨fun z : ℂ => 1 / (1 - z), fun x hx hxr => hp.analyticOnNhd (x : ℂ) (by
+        rw [mem_eball_zero_iff]
+        change (‖(x : ℂ)‖₊ : ℝ≥0∞) < 1
+        simpa [ENNReal.ofReal_eq_coe_nnreal hx, Real.nnNorm_of_nonneg hx,
+          ENNReal.ofReal_one] using hxr), EventuallyEq.rfl⟩)
+    by_contra hlt
+    push Not at hlt
+    have hg_an : AnalyticOnNhd ℂ g (((↑) : ℝ → ℂ) '' Ico 0 1) := by
+      rintro _ ⟨x, ⟨hx0, hx1⟩, rfl⟩
+      exact hg x hx0 (((ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr hx1).trans hlt)
+    have hf_an : AnalyticOnNhd ℂ (fun z : ℂ => 1 / (1 - z)) (((↑) : ℝ → ℂ) '' Ico 0 1) := by
+      rintro _ ⟨x, ⟨hx0, hx1⟩, rfl⟩
+      exact hp.analyticOnNhd (x : ℂ) (by
+        rw [mem_eball_zero_iff]
+        change (‖(x : ℂ)‖₊ : ℝ≥0∞) < 1
+        simpa [Real.nnNorm_of_nonneg hx0] using hx1)
+    have heq_on := hg_an.eqOn_of_preconnected_of_eventuallyEq hf_an
+      (isPreconnected_Ico.image _ Complex.continuous_ofReal.continuousOn)
+      ⟨0, ⟨le_rfl, zero_lt_one⟩, by simp⟩ heq
+    have hcont : ContinuousAt (fun x : ℝ => (1 - (x : ℂ)) * g (x : ℂ)) 1 :=
+      (continuousAt_const.sub Complex.continuous_ofReal.continuousAt).mul
+        ((hg 1 zero_le_one hlt).continuousAt.comp Complex.continuous_ofReal.continuousAt)
+    have h1 : Tendsto (fun x : ℝ => (1 - (x : ℂ)) * g (x : ℂ)) (𝓝[<] (1 : ℝ)) (𝓝 1) :=
+      tendsto_const_nhds.congr' <|
+        Filter.eventually_of_mem (Ico_mem_nhdsLT zero_lt_one) fun x hx => by
+          dsimp only
+          rw [heq_on ⟨x, hx, rfl⟩, mul_one_div_cancel (sub_ne_zero.mpr (by
+            exact_mod_cast hx.2.ne'))]
+    have h0 : Tendsto (fun x : ℝ => (1 - (x : ℂ)) * g (x : ℂ)) (𝓝[<] (1 : ℝ)) (𝓝 0) := by
+      simpa using hcont.tendsto.mono_left nhdsWithin_le_nhds
+    exact one_ne_zero (tendsto_nhds_unique h1 h0)
+  exact exponential_growth_formula_of_nonneg (a := fun _ => (1 : ℝ)) (fun _ => zero_le_one)
+    one_pos (by simpa [Pi.one_def] using hp.hasFPowerSeriesAt) hsSup
 
 end Cslib.Combinatorics.Analytic

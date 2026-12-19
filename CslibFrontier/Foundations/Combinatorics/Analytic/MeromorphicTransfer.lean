@@ -28,22 +28,20 @@ import Mathlib.Tactic.Ring
 /-!
 # Rational and Meromorphic Dominant-Pole Transfer Theorems
 
-This module formalizes meromorphic coefficient-extraction transfer theorems and the univariate
-supercritical sequence schema, following `[FlajoletSedgewick2009, Section IV.5.2 (pp. 258–259),
-Section IV.6 (pp. 266–267), and Section V.2.2 (pp. 294–295)]`:
+This module formalizes subtracted-singularities coefficient bounds, holomorphic-quotient transfer,
+and the univariate supercritical sequence schema, following `[FlajoletSedgewick2009, Section IV.5.2
+(pp. 258–259), Section IV.6 (pp. 266–267), and Section V.2.2 (pp. 294–295)]`:
 
-* **Meromorphic dominant-pole transfer** (`[FlajoletSedgewick2009, Section IV.5.2, Theorem IV.10
-  & Proof (i) "Subtracted singularities", Eq. (29)–(31), pp. 258–259]`):
-  `Cslib.Combinatorics.Analytic.meromorphic_poles_isBigO` proves the subtracted-singularities
-  coefficient expansion `p.coeff n - ∑_{i ∈ s} (∑_{j < m i} c i j * C(n + j, j)) * (ρ i)⁻¹ ^ n =
-  O(r⁻¹ ^ n)` given an explicit polar principal-part decomposition whose remainder extends to
-  `DiffContOnCl ℂ g (Metric.ball 0 r)`. Derived coefficient estimates specialize this via
-  `Cslib.Combinatorics.Analytic.hasFPowerSeriesOnBall_one_div_one_sub_div_pow` to a single simple
-  pole (`Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isBigO`,
-  `Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isEquivalent`) and to a holomorphic
-  quotient `A / B` at a simple zero `ρ` of `B`
-  (`Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isBigO`,
-  `Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isEquivalent`).
+* **Subtracted-singularities coefficient bound** (a step toward `[FlajoletSedgewick2009,
+  Section IV.5.2, Theorem IV.10 Proof (i) "Subtracted singularities", Eq. (29)–(31), pp. 258–259]`;
+  full `MeromorphicOn` Theorem IV.10 remains open under `#18163`):
+  `Cslib.Combinatorics.Analytic.coeff_sub_principalPart_isBigO_of_diffContOnCl` proves the
+  subtracted-singularities coefficient bound `p.coeff n - ∑_{i ∈ s} (∑_{j < m i} c i j *
+  C(n + j, j)) * (ρ i)⁻¹ ^ n = O(r⁻¹ ^ n)` given an explicit polar principal-part decomposition
+  whose remainder extends to `DiffContOnCl ℂ g (Metric.ball 0 r)`. Using the negative-binomial
+  building block `Cslib.Combinatorics.Analytic.hasFPowerSeriesOnBall_one_div_one_sub_div_pow`,
+  `Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isBigO` specializes this to a
+  holomorphic quotient `A / B` at a simple zero `ρ` of `B`.
 * **Supercritical sequence schema** (`[FlajoletSedgewick2009, Section V.2.2, Definition V.1 &
   Theorem V.1, pp. 294–295]`):
   `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO` and the `r`-free first-order equivalence
@@ -51,13 +49,15 @@ Section IV.6 (pp. 266–267), and Section V.2.2 (pp. 294–295)]`:
   coefficient asymptotic `[z^n] (1 - G(z))⁻¹ = (ρ * deriv G ρ)⁻¹ * ρ⁻¹ ^ n + O(r⁻¹ ^ n)` (for some
   `r ∈ (ρ, R')`) without requiring `G(0) = 0` and taking the positive root `ρ ∈ (0, R')` of
   `G(ρ) = 1` as input; the bivariate mean/variance estimates of Theorem V.1 (pp. 294–295) are not
-  formalized here. Supporting steps are the explicit-radius variant
-  `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO_of_ne_one` and
-  `Cslib.Combinatorics.Analytic.ne_one_on_closedBall_of_aperiodic`, which uses strong aperiodicity
-  (`gcd {n | g n ≠ 0} = 1`, `[FlajoletSedgewick2009, Definition V.1, p. 294]`)—stronger than the
-  shift-aperiodicity (`gcd (Supp - Supp) = 1`) of the Daffodil Lemma (`[FlajoletSedgewick2009,
-  Section IV.6, Definition IV.5 & Lemma IV.1, pp. 266–267]`)—to prove `G z ≠ 1` on
-  `Metric.closedBall 0 ρ \ {ρ}`.
+  formalized here. The explicit-radius variant is
+  `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO_of_ne_one`. The aperiodic theorems assume
+  the support-gcd condition `gcd {n | g n ≠ 0} = 1` (`∀ ζ, ‖ζ‖ = 1 → (∀ n, g n ≠ 0 → ζ ^ n = 1) →
+  ζ = 1`, `[FlajoletSedgewick2009, Section V.2.2, Definition V.1, p. 294]`). Because
+  `gcd (Supp G) ∣ gcd (Supp G - Supp G)`, this condition is strictly weaker than the
+  shift-aperiodicity `gcd (Supp - Supp) = 1` of the Daffodil Lemma (`[FlajoletSedgewick2009,
+  Section IV.6, Definition IV.5 & Lemma IV.1, pp. 266–267]`), and yields the correspondingly weaker
+  conclusion `G z ≠ 1` on `Metric.closedBall 0 ρ \ {ρ}` rather than Lemma IV.1's strict modulus
+  bound `‖G z‖ < G ‖z‖`.
 
 Concrete combinatorial applications (ordered Bell / surjection EGF and derangement EGF) are
 separated into the leaf module
@@ -67,20 +67,12 @@ separated into the leaf module
 
 * `Cslib.Combinatorics.Analytic.hasFPowerSeriesOnBall_one_div_one_sub_div_pow`: Taylor expansion
   of `1 / (1 - z / ρ) ^ (m + 1)` on the disk of radius `‖ρ‖`.
-* `Cslib.Combinatorics.Analytic.meromorphic_poles_isBigO`: `O(r⁻¹ ^ n)` error bound for a finite
-  family of poles of arbitrary orders.
-* `Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isBigO`: `O(r⁻¹ ^ n)` bound for a simple
-  dominant pole `c / (1 - z / ρ)`.
-* `Cslib.Combinatorics.Analytic.meromorphic_simple_pole_isEquivalent`: asymptotic equivalence
-  `p.coeff n ~ c * ρ⁻¹ ^ n` for a simple dominant pole with `c ≠ 0` and `‖ρ‖ < r`.
+* `Cslib.Combinatorics.Analytic.coeff_sub_principalPart_isBigO_of_diffContOnCl`:
+  subtracted-singularities `O(r⁻¹ ^ n)` bound for a finite family of poles of arbitrary orders
+  given a holomorphic remainder `DiffContOnCl ℂ g (Metric.ball 0 r)`.
 * `Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isBigO`: `O(r⁻¹ ^ n)` transfer for a
   holomorphic quotient `A / B` with a simple zero `ρ` of `B` and no other zeros in
   `Metric.closedBall 0 r`.
-* `Cslib.Combinatorics.Analytic.meromorphic_div_simple_pole_isEquivalent`: asymptotic equivalence
-  for `A / B` at a unique simple zero `ρ` of `B` inside `Metric.ball 0 r` when `A ρ ≠ 0`.
-* `Cslib.Combinatorics.Analytic.ne_one_on_closedBall_of_aperiodic`: Daffodil-type strict
-  dominance showing a strongly aperiodic nonnegative power series with `G ρ = 1` never takes
-  value `1` elsewhere on `Metric.closedBall 0 ρ`.
 * `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO_of_ne_one`: `O(r⁻¹ ^ n)` transfer for
   `(1 - G(z))⁻¹` given an explicit zero-free radius `0 < r < R'`.
 * `Cslib.Combinatorics.Analytic.supercritical_seq_isBigO`: aperiodic supercritical sequence
@@ -90,7 +82,7 @@ separated into the leaf module
 
 ## References
 
-* `[FlajoletSedgewick2009, Section IV.5.2, Theorem IV.10 (pp. 258–259); Section IV.6,
+* `[FlajoletSedgewick2009, Section IV.5.2, Theorem IV.10 Proof (i) (pp. 258–259); Section IV.6,
   Definition IV.5 & Lemma IV.1 (pp. 266–267); Section V.2.2, Definition V.1 & Theorem V.1
   (pp. 294–295)]`
 -/
@@ -212,10 +204,12 @@ private lemma isEquivalent_of_sub_isBigO_pow {a : ℕ → ℂ} {ρ c : ℂ} {r :
       inv_mul_cancel_left₀ (norm_ne_zero_iff.mpr hc)]
   exact (hbig.trans_isLittleO hlittle).trans_isBigO hdom
 
-/-- **Multi-pole meromorphic transfer (`IsBigO` form)**: subtracting a finite family of polar
-principal parts whose remainder extends to `DiffContOnCl ℂ g (ball 0 r)` gives an `O(r⁻¹ ^ n)`
-error bound. -/
-theorem meromorphic_poles_isBigO {ι : Type*} (s : Finset ι)
+/-- Subtracted-singularities coefficient bound (a step toward Flajolet–Sedgewick Theorem IV.10,
+Proof (i), Eq. (29)–(31), `[FlajoletSedgewick2009, Section IV.5.2, pp. 258–259]`; full
+`MeromorphicOn` Theorem IV.10 remains open under `#18163`): subtracting a caller-supplied finite
+family of polar principal parts whose remainder extends to `DiffContOnCl ℂ g (ball 0 r)` gives an
+`O(r⁻¹ ^ n)` error bound. -/
+theorem coeff_sub_principalPart_isBigO_of_diffContOnCl {ι : Type*} (s : Finset ι)
     {f g : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ}
     {ρ : ι → ℂ} {m : ι → ℕ} {c : ι → ℕ → ℂ} {r : ℝ}
     (hρ : ∀ i ∈ s, ρ i ≠ 0) (hr : 0 < r) (hp : HasFPowerSeriesAt f p 0)
@@ -229,26 +223,13 @@ theorem meromorphic_poles_isBigO {ι : Type*} (s : Finset ι)
   obtain ⟨q, hq, hcoeff⟩ := hasFPowerSeriesAt_meromorphic_remainder s hρ hp heq
   simpa only [hcoeff] using isBigO_coeff_inv_pow hr hg hq
 
-/-- **Simple dominant-pole transfer (`IsBigO` form)**: if `f(z) - c / (1 - z / ρ)` extends to
-`DiffContOnCl ℂ g (ball 0 r)`, then `p.coeff n - c * ρ⁻¹ ^ n = O(r⁻¹ ^ n)`. -/
-theorem meromorphic_simple_pole_isBigO {f g : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ}
+private lemma meromorphic_simple_pole_isBigO {f g : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ}
     {ρ c : ℂ} {r : ℝ} (hρ : ρ ≠ 0) (hr : 0 < r) (hp : HasFPowerSeriesAt f p 0)
     (hg : DiffContOnCl ℂ g (ball 0 r))
     (heq : g =ᶠ[𝓝 0] fun z => f z - c / (1 - z / ρ)) :
     (fun n : ℕ => p.coeff n - c * ρ⁻¹ ^ n) =O[atTop] fun n : ℕ => (r⁻¹ : ℝ) ^ n := by
-  simpa using meromorphic_poles_isBigO ({()} : Finset Unit) (ρ := fun _ => ρ) (m := fun _ => 1)
-    (c := fun _ _ => c) (fun _ _ => hρ) hr hp hg (by simpa using heq)
-
-/-- **Simple dominant-pole asymptotic equivalence**: if `f(z) - c / (1 - z / ρ)` extends to
-`DiffContOnCl ℂ g (ball 0 r)` with `0 < ‖ρ‖ < r` and `c ≠ 0`, then
-`p.coeff n ~ c * ρ⁻¹ ^ n`. -/
-theorem meromorphic_simple_pole_isEquivalent {f g : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ}
-    {ρ c : ℂ} {r : ℝ} (hρ : ρ ≠ 0) (hc : c ≠ 0) (hρr : ‖ρ‖ < r)
-    (hp : HasFPowerSeriesAt f p 0) (hg : DiffContOnCl ℂ g (ball 0 r))
-    (heq : g =ᶠ[𝓝 0] fun z => f z - c / (1 - z / ρ)) :
-    (fun n : ℕ => p.coeff n) ~[atTop] fun n : ℕ => c * ρ⁻¹ ^ n :=
-  isEquivalent_of_sub_isBigO_pow hρ hc hρr <|
-    meromorphic_simple_pole_isBigO hρ ((norm_pos_iff.mpr hρ).trans hρr) hp hg heq
+  simpa using coeff_sub_principalPart_isBigO_of_diffContOnCl ({()} : Finset Unit) (ρ := fun _ => ρ)
+    (m := fun _ => 1) (c := fun _ _ => c) (fun _ _ => hρ) hr hp hg (by simpa using heq)
 
 end MeromorphicTransfer
 
@@ -320,20 +301,6 @@ theorem meromorphic_div_simple_pole_isBigO {A B : ℂ → ℂ} {p : FormalMultil
     exists_diffContOnCl_div_sub_simple_pole hρ hr hρR' hrR' hA hB hBρ hB'ρ hBne
   exact meromorphic_simple_pole_isBigO hρ hr hp hg heq
 
-/-- **Quotient meromorphic transfer (asymptotic equivalence)**: under the hypotheses of
-`meromorphic_div_simple_pole_isBigO` with `‖ρ‖ < r < R'` and `A ρ ≠ 0`,
-`p.coeff n ~ (-A ρ / (ρ * deriv B ρ)) * ρ⁻¹ ^ n`. -/
-theorem meromorphic_div_simple_pole_isEquivalent {A B : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ}
-    {ρ : ℂ} {r R' : ℝ} (hρ : ρ ≠ 0) (hρr : ‖ρ‖ < r) (hrR' : r < R')
-    (hA : DifferentiableOn ℂ A (ball 0 R')) (hB : DifferentiableOn ℂ B (ball 0 R'))
-    (hAρ : A ρ ≠ 0) (hBρ : B ρ = 0) (hB'ρ : deriv B ρ ≠ 0)
-    (hBne : ∀ z ∈ closedBall (0 : ℂ) r, z ≠ ρ → B z ≠ 0)
-    (hp : HasFPowerSeriesAt (fun z => A z / B z) p 0) :
-    (fun n : ℕ => p.coeff n) ~[atTop] fun n : ℕ => (-A ρ / (ρ * deriv B ρ)) * ρ⁻¹ ^ n :=
-  isEquivalent_of_sub_isBigO_pow hρ (div_ne_zero (neg_ne_zero.mpr hAρ) (mul_ne_zero hρ hB'ρ)) hρr <|
-    meromorphic_div_simple_pole_isBigO hρ ((norm_pos_iff.mpr hρ).trans hρr) (hρr.trans hrR') hrR'
-      hA hB hBρ hB'ρ hBne hp
-
 end QuotientTransfer
 
 section SupercriticalSequence
@@ -391,18 +358,11 @@ private lemma deriv_ne_zero_of_nonneg_series {g : ℕ → ℝ} (hg_nn : ∀ n, 0
     positivity
   exact norm_pos_iff.mp (hpos.trans_le hlb)
 
-/-- **Daffodil-type strict dominance**: if `G` has nonnegative Taylor coefficients `g n ≥ 0` on
-`Metric.ball 0 R'`, `G ρ = 1` (`0 < ρ < R'`), and `G` satisfies strong aperiodicity
-`∀ ζ, ‖ζ‖ = 1 → (∀ n, g n ≠ 0 → ζ ^ n = 1) → ζ = 1` (i.e., `gcd {n | g n ≠ 0} = 1`), then
-`G z ≠ 1` for every `z ∈ Metric.closedBall 0 ρ` with `z ≠ ρ`.
-
-This differs from Flajolet–Sedgewick's Daffodil Lemma
-(`[FlajoletSedgewick2009, Section IV.6, Definition IV.5 & Lemma IV.1, pp. 266–267]`), which assumes
-shift-aperiodicity (`gcd (Supp - Supp) = 1`) and concludes the strict modulus inequality
-`‖G z‖ < G ‖z‖`. Instead, this matches the strong aperiodicity premise of
-`[FlajoletSedgewick2009, Section V.2.2, Definition V.1, p. 294]` (`gcd (Supp) = 1`, equivalently
-unit-circle character triviality) and concludes `G z ≠ 1`, without requiring `G 0 = 0`. -/
-theorem ne_one_on_closedBall_of_aperiodic {g : ℕ → ℝ} (hg_nn : ∀ n, 0 ≤ g n)
+/- Uses Definition V.1 aperiodicity (`gcd (Supp G) = 1`, p. 294), which is strictly weaker than
+shift-aperiodicity (`gcd (Supp - Supp) = 1`, Definition IV.5 & Lemma IV.1, pp. 266–267) since
+`gcd (Supp G) ∣ gcd (Supp G - Supp G)`, and yields the correspondingly weaker conclusion `G z ≠ 1`
+on `closedBall 0 ρ \ {ρ}` rather than Lemma IV.1's `‖G z‖ < G ‖z‖`. -/
+private lemma ne_one_on_closedBall_of_aperiodic {g : ℕ → ℝ} (hg_nn : ∀ n, 0 ≤ g n)
     {G : ℂ → ℂ} {R' ρ : ℝ} (hρ : 0 < ρ) (hρR' : ρ < R')
     (hG : HasFPowerSeriesOnBall G (FormalMultilinearSeries.ofScalars ℂ fun n => (g n : ℂ)) 0
       (ENNReal.ofReal R'))
@@ -546,9 +506,10 @@ private lemma exists_radius_ne_one_of_closedBall_ne_one {G : ℂ → ℂ} {R' ρ
       z ∈ U).2.resolve_left hzρ
 
 /-- **Supercritical sequence schema (`IsBigO`, aperiodic form)**: if `G` is analytic on `ball 0 R'`
-with nonnegative Taylor coefficients `g n ≥ 0`, `G ρ = 1` for `0 < ρ < R'`, and `G` is strongly
-aperiodic, then there exists `r ∈ (ρ, R')` such that the Taylor coefficients `p.coeff n` of
-`(1 - G(z))⁻¹` satisfy `p.coeff n - (ρ * deriv G ρ)⁻¹ * ρ⁻¹ ^ n = O(r⁻¹ ^ n)`. -/
+with nonnegative Taylor coefficients `g n ≥ 0`, `G ρ = 1` for `0 < ρ < R'`, and `G` satisfies
+Definition V.1 aperiodicity (`gcd {n | g n ≠ 0} = 1`), then there exists `r ∈ (ρ, R')` such that
+the Taylor coefficients `p.coeff n` of `(1 - G(z))⁻¹` satisfy
+`p.coeff n - (ρ * deriv G ρ)⁻¹ * ρ⁻¹ ^ n = O(r⁻¹ ^ n)`. -/
 theorem supercritical_seq_isBigO {g : ℕ → ℝ} (hg_nn : ∀ n, 0 ≤ g n)
     {G : ℂ → ℂ} {p : FormalMultilinearSeries ℂ ℂ ℂ} {R' ρ : ℝ}
     (hρ : 0 < ρ) (hρR' : ρ < R')
@@ -598,8 +559,8 @@ end SupercriticalSequence
 
 /-! ### Boundary and non-vacuity checks -/
 
--- Non-vacuity witness for `meromorphic_poles_isBigO` with a double pole at `1` and nonzero
--- holomorphic remainder `g(z) = 1 / (2 - z)` on `closedBall 0 (3 / 2)`.
+-- Non-vacuity witness for `coeff_sub_principalPart_isBigO_of_diffContOnCl` with a double pole at
+-- `1` and nonzero holomorphic remainder `g(z) = 1 / (2 - z)` on `closedBall 0 (3 / 2)`.
 private example :
     (fun n : ℕ => (((n + 1 : ℕ) : ℂ) + (2 : ℂ)⁻¹ ^ (n + 1)) - ((n + 1 : ℕ) : ℂ)) =O[atTop]
       fun n : ℕ => ((3 / 2 : ℝ)⁻¹) ^ n := by
@@ -634,7 +595,7 @@ private example :
         have hlt := mem_ball_zero_iff.mp hw
         rw [← h, Complex.norm_ofNat] at hlt
         linarith
-  have hbig := meromorphic_poles_isBigO ({()} : Finset Unit)
+  have hbig := coeff_sub_principalPart_isBigO_of_diffContOnCl ({()} : Finset Unit)
     (f := fun z : ℂ => 1 / (1 - z) ^ 2 + 1 / (2 - z)) (g := fun z : ℂ => 1 / (2 - z))
     (ρ := fun _ => (1 : ℂ)) (m := fun _ => 2) (c := fun _ j => if j = 1 then 1 else 0)
     (r := 3 / 2) (fun _ _ => one_ne_zero) (by norm_num) hf
