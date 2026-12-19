@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Simplex.Dantzig
 public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
-public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Main
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Asymptotics
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Main
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -47,8 +49,10 @@ establishing a **universal superpolynomial pivot lower bound for every simplex p
 4. **Universal superpolynomial pivot lower bound** (`universal_simplex_pivot_lower_bound`):
    combining `PolytopeLP` and rational objective approximation with
    `Cslib.Polyhedra.Hirsch.main_regular` (with `moves = fun _ => 1`) produces a single family of
-   bounded standard-form rational LPs `lp n` (`dim + ineqs = n`, `dim = n^{o(1)}`, `0 < b`) on
-   which:
+   bounded standard-form rational LPs `lp n` (`dim + ineqs = n`, `dim = n^{o(1)}`, `0 < b`, with
+   compact real feasible polytope `IsCompact (lp n).realFeasibleSet` and coordinatewise-bounded
+   rational primal and dictionary feasible regions `BddAbove (lp n).feasibleSet` and
+   `BddAbove (lp n).dict.feasibleSet`) on which:
    * every feasible pivot chain from `slackDictionary` to any optimal dictionary has superpolynomial
      length;
    * every sound pivoting rule `step` run via `Dictionary.runWith` requires superpolynomially many
@@ -447,6 +451,11 @@ namespace StandardLP
 @[expose] def feasibleSet (lp : StandardLP) : Set (Fin lp.dim → ℚ) :=
   {x | 0 ≤ x ∧ lp.A *ᵥ x ≤ lp.b}
 
+/-- The real primal feasible region
+`{y : Fin lp.dim → ℝ | 0 ≤ y ∧ lp.A.map (Rat.cast : ℚ → ℝ) *ᵥ y ≤ (Rat.cast : ℚ → ℝ) ∘ lp.b}`. -/
+@[expose] def realFeasibleSet (lp : StandardLP) : Set (Fin lp.dim → ℝ) :=
+  {y | 0 ≤ y ∧ lp.A.map (Rat.cast : ℚ → ℝ) *ᵥ y ≤ (Rat.cast : ℚ → ℝ) ∘ lp.b}
+
 /-- The objective range `sup - inf` of `lp.c ⬝ᵥ x` (cast to `ℝ`) over `lp.feasibleSet`. -/
 @[expose] noncomputable def objRange (lp : StandardLP) : ℝ :=
   sSup ((fun x : Fin lp.dim → ℚ => ((lp.c ⬝ᵥ x : ℚ) : ℝ)) '' lp.feasibleSet) -
@@ -466,6 +475,60 @@ theorem dict_represents (lp : StandardLP) :
 @[simp]
 theorem zero_mem_feasibleSet (lp : StandardLP) : (0 : Fin lp.dim → ℚ) ∈ lp.feasibleSet :=
   ⟨le_rfl, by simpa using lp.rhs_nonneg⟩
+
+/-- Every point `z ∈ lp.dict.feasibleSet` is `withSlack lp.A lp.b x` for a primal feasible
+point `x ∈ lp.feasibleSet`. -/
+theorem exists_primal_of_mem_dict_feasibleSet (lp : StandardLP)
+    {z : Fin (lp.dim + lp.ineqs) → ℚ} (hz : z ∈ lp.dict.feasibleSet) :
+    ∃ x ∈ lp.feasibleSet, z = withSlack lp.A lp.b x := by
+  have hsol : (slackDictionary lp.A lp.b lp.c).IsSolution z :=
+    ((Dictionary.mem_feasibleSet _).mp hz).1
+  have hzx := eq_withSlack_of_isSolution lp.A lp.b lp.c hsol
+  exact ⟨fun j => z (Fin.castAdd lp.ineqs j),
+    (withSlack_mem_feasibleSet_iff lp.A lp.b lp.c _).mp (hzx ▸ hz), hzx⟩
+
+/-- If the rational primal feasible region `lp.feasibleSet` is bounded above (so every feasible
+point lies in a box `[0, u]`), then the full primal-plus-slack dictionary feasible region
+`lp.dict.feasibleSet` is also bounded above in every coordinate. -/
+theorem bddAbove_dict_feasibleSet (lp : StandardLP) (hb : BddAbove lp.feasibleSet) :
+    BddAbove lp.dict.feasibleSet := by
+  obtain ⟨u, hu⟩ := hb
+  refine ⟨Fin.append u (fun i => lp.b i + ∑ j : Fin lp.dim, |lp.A i j| * u j), fun z hz => ?_⟩
+  obtain ⟨x, hx, rfl⟩ := lp.exists_primal_of_mem_dict_feasibleSet hz
+  have hxu : x ≤ u := hu hx
+  intro k
+  induction k using Fin.addCases with
+  | left j =>
+    rw [withSlack_castAdd, Fin.append_left]
+    exact hxu j
+  | right i =>
+    rw [withSlack_natAdd, Fin.append_right]
+    simp only [Matrix.mulVec, dotProduct]
+    have hsum : -(∑ j : Fin lp.dim, lp.A i j * x j) ≤ ∑ j : Fin lp.dim, |lp.A i j| * u j := by
+      rw [← Finset.sum_neg_distrib]
+      refine Finset.sum_le_sum fun j _ => ?_
+      have hx0 : 0 ≤ x j := hx.1 j
+      calc
+        -(lp.A i j * x j) = -lp.A i j * x j := by ring
+        _ ≤ |lp.A i j| * x j := mul_le_mul_of_nonneg_right (neg_le_abs _) hx0
+        _ ≤ |lp.A i j| * u j := mul_le_mul_of_nonneg_left (hxu j) (abs_nonneg _)
+    linarith
+
+/-- A bounded rational primal feasible region implies a bounded objective image on
+`lp.dict.feasibleSet`. -/
+theorem bddAbove_dict_value (lp : StandardLP) (hb : BddAbove lp.feasibleSet) :
+    BddAbove (lp.dict.value '' lp.dict.feasibleSet) := by
+  obtain ⟨u, hu⟩ := hb
+  refine ⟨∑ j : Fin lp.dim, |lp.c j| * u j, ?_⟩
+  rintro _ ⟨z, hz, rfl⟩
+  obtain ⟨x, hx, rfl⟩ := lp.exists_primal_of_mem_dict_feasibleSet hz
+  have hxu : x ≤ u := hu hx
+  change (slackDictionary lp.A lp.b lp.c).value (withSlack lp.A lp.b x) ≤ _
+  rw [value_withSlack, dotProduct]
+  refine Finset.sum_le_sum fun j _ => ?_
+  calc
+    lp.c j * x j ≤ |lp.c j| * x j := mul_le_mul_of_nonneg_right (le_abs_self _) (hx.1 j)
+    _ ≤ |lp.c j| * u j := mul_le_mul_of_nonneg_left (hxu j) (abs_nonneg _)
 
 end StandardLP
 
@@ -818,38 +881,51 @@ theorem dist_le_of_pivotChain {c : Fin poly.dimension → ℚ}
       exact htri.trans (Nat.add_le_add ih hstep)
   simpa using hdist (Fin.last k)
 
-/-- The map `ofSpace` is continuous. -/
-theorem continuous_ofSpace : Continuous P.ofSpace :=
+private theorem continuous_ofSpace : Continuous P.ofSpace :=
   P.eL.toLinearMap.continuous_of_finiteDimensional.comp (continuous_id.sub continuous_const)
 
-/-- The objective of `P.toStandardLP c` is bounded above on its feasible set. -/
+/-- The real feasible region of `P.toStandardLP c` is the affine image `P.ofSpace '' poly.body`. -/
+theorem realFeasibleSet_eq_image (c : Fin poly.dimension → ℚ) :
+    (P.toStandardLP c).realFeasibleSet = P.ofSpace '' poly.body := by
+  refine Set.ext fun (y : Fin poly.dimension → ℝ) => ?_
+  change (0 ≤ y ∧ P.A.map (Rat.cast : ℚ → ℝ) *ᵥ y ≤ (Rat.cast : ℚ → ℝ) ∘ P.b) ↔ _
+  rw [← P.mem_body_iff y]
+  constructor
+  · intro hy
+    exact ⟨P.toSpace y, hy, P.ofSpace_toSpace y⟩
+  · rintro ⟨x, hx, rfl⟩
+    rwa [← toSpace, P.toSpace_ofSpace]
+
+/-- The real feasible region of `P.toStandardLP c` is compact, via the affine correspondence with
+the compact polytope `poly.body`. -/
+theorem isCompact_realFeasibleSet (c : Fin poly.dimension → ℚ) :
+    IsCompact (P.toStandardLP c).realFeasibleSet :=
+  (P.realFeasibleSet_eq_image c).symm ▸ poly.compact.image P.continuous_ofSpace
+
+/-- The rational primal feasible region of `P.toStandardLP c` is coordinatewise bounded above. -/
+theorem bddAbove_feasibleSet (c : Fin poly.dimension → ℚ) :
+    BddAbove (P.toStandardLP c).feasibleSet := by
+  obtain ⟨R, -, hR⟩ := (P.isCompact_realFeasibleSet c).isBounded.exists_pos_norm_le
+  obtain ⟨Q, hQ⟩ := exists_nat_gt R
+  refine ⟨fun _ => (Q : ℚ), fun x hx j => ?_⟩
+  have hy : ((Rat.cast : ℚ → ℝ) ∘ x) ∈ (P.toStandardLP c).realFeasibleSet := by
+    rw [P.realFeasibleSet_eq_image c]
+    exact ⟨P.toSpace ((Rat.cast : ℚ → ℝ) ∘ x), (P.mem_feasibleSet_iff c x).mp hx,
+      P.ofSpace_toSpace _⟩
+  have hj : |(x j : ℝ)| ≤ R :=
+    (Real.norm_eq_abs (x j : ℝ) ▸ norm_le_pi_norm ((Rat.cast : ℚ → ℝ) ∘ x) j).trans (hR _ hy)
+  exact Rat.cast_le.mp (((le_abs_self _).trans (hj.trans hQ.le)).trans_eq (Rat.cast_natCast Q).symm)
+
+/-- The full primal-plus-slack dictionary feasible region of `P.toStandardLP c` is coordinatewise
+bounded above. -/
 theorem bddAbove_dict_feasibleSet (c : Fin poly.dimension → ℚ) :
-    BddAbove ((P.toStandardLP c).dict.value '' (P.toStandardLP c).dict.feasibleSet) := by
-  let fLin : (Fin poly.dimension → ℝ) →ₗ[ℝ] ℝ :=
-    ∑ j : Fin poly.dimension, (c j : ℝ) • LinearMap.proj (R := ℝ) j
-  let f : poly.Space → ℝ := fun x => fLin (P.ofSpace x)
-  have hcont : Continuous f := fLin.continuous_of_finiteDimensional.comp P.continuous_ofSpace
-  obtain ⟨M, -, hM⟩ := (poly.compact.image hcont).isBounded.exists_pos_norm_le
-  obtain ⟨Q, hQ⟩ := exists_nat_gt M
-  refine ⟨(Q : ℚ), ?_⟩
-  rintro _ ⟨z, hz, rfl⟩
-  change (slackDictionary P.A P.b c).value z ≤ Q
-  have hsol : (slackDictionary P.A P.b c).IsSolution z := (Dictionary.mem_feasibleSet _ |>.mp hz).1
-  have hzx := eq_withSlack_of_isSolution P.A P.b c hsol
-  rw [hzx] at hz ⊢
-  rw [value_withSlack]
-  have hmem := (withSlack_mem_feasibleSet_iff P.A P.b c _).mp hz
-  have hbody : P.toSpace ((Rat.cast : ℚ → ℝ) ∘ fun j => z (Fin.castAdd P.ineqs j)) ∈ poly.body :=
-    (P.mem_feasibleSet_iff c _).mp hmem
-  have hleM : f (P.toSpace ((Rat.cast : ℚ → ℝ) ∘ fun j => z (Fin.castAdd P.ineqs j))) ≤ M :=
-    (le_abs_self _).trans (by simpa [Real.norm_eq_abs] using hM _ ⟨_, hbody, rfl⟩)
-  have hf : f (P.toSpace ((Rat.cast : ℚ → ℝ) ∘ fun j => z (Fin.castAdd P.ineqs j))) =
-      ((c ⬝ᵥ fun j => z (Fin.castAdd P.ineqs j) : ℚ) : ℝ) := by
-    simp [f, fLin, dotProduct, LinearMap.sum_apply, LinearMap.smul_apply]
-  have hleQ : ((c ⬝ᵥ fun j => z (Fin.castAdd P.ineqs j) : ℚ) : ℝ) ≤ ((Q : ℚ) : ℝ) := by
-    rw [Rat.cast_natCast]
-    linarith
-  exact Rat.cast_le.mp hleQ
+    BddAbove (P.toStandardLP c).dict.feasibleSet :=
+  (P.toStandardLP c).bddAbove_dict_feasibleSet (P.bddAbove_feasibleSet c)
+
+/-- The objective of `P.toStandardLP c` is bounded above on its feasible set. -/
+theorem bddAbove_dict_value (c : Fin poly.dimension → ℚ) :
+    BddAbove ((P.toStandardLP c).dict.value '' (P.toStandardLP c).dict.feasibleSet) :=
+  (P.toStandardLP c).bddAbove_dict_value (P.bddAbove_feasibleSet c)
 
 /-- Rational objective approximation: for any `obj : poly.Objective` and tolerance `δ > 0`, there
 is a rational objective `c : Fin poly.dimension → ℚ` whose value on `P.toSpace y` agrees with
@@ -1337,7 +1413,10 @@ There is a single family `lp : ℕ → StandardLP` of bounded standard-form rati
 `max c ⬝ᵥ x` subject to `0 ≤ x`, `A *ᵥ x ≤ b` over `ℚ` such that:
 
 1. Eventually `lp n` has `dim + ineqs = n` (exact variable+constraint count `n`), strictly positive
-   right-hand side `0 < (lp n).b`, bounded feasible objective, and `0 < (lp n).objRange`.
+   right-hand side `0 < (lp n).b`, compact real feasible polytope
+   `IsCompact (lp n).realFeasibleSet`, coordinatewise-bounded rational primal and primal-plus-slack
+   feasible regions `BddAbove (lp n).feasibleSet` and `BddAbove (lp n).dict.feasibleSet`, bounded
+   feasible objective, and `0 < (lp n).objRange`.
 2. The number of decision variables `(lp n).dim` is subpolynomial (`n^{o(1)}`).
 3. **Universal pivot-chain lower bound:** for every real exponent `e`, eventually every valid
    feasible pivot chain from `(lp n).dict` to any optimal dictionary has length at least `n ^ e`.
@@ -1352,6 +1431,8 @@ There is a single family `lp : ℕ → StandardLP` of bounded standard-form rati
 theorem universal_simplex_pivot_lower_bound :
     ∃ lp : ℕ → StandardLP,
       (∀ᶠ n in atTop, (lp n).dim + (lp n).ineqs = n ∧ (∀ i, 0 < (lp n).b i) ∧
+        IsCompact (lp n).realFeasibleSet ∧ BddAbove (lp n).feasibleSet ∧
+        BddAbove (lp n).dict.feasibleSet ∧
         BddAbove ((lp n).dict.value '' (lp n).dict.feasibleSet) ∧ 0 < (lp n).objRange) ∧
       Hirsch.Subpolynomial (fun n => (lp n).dim) ∧
       (∀ exponent : ℝ, ∀ᶠ n : ℕ in atTop,
@@ -1407,6 +1488,8 @@ theorem universal_simplex_pivot_lower_bound :
     obtain ⟨P, ⟨c, hc⟩, heq⟩ := hbn
     exact ⟨hreg, P, c, by simp [lp, heq], hfac, hc⟩
   have hprops : ∀ᶠ n in atTop, (lp n).dim + (lp n).ineqs = n ∧ (∀ i, 0 < (lp n).b i) ∧
+      IsCompact (lp n).realFeasibleSet ∧ BddAbove (lp n).feasibleSet ∧
+      BddAbove (lp n).dict.feasibleSet ∧
       BddAbove ((lp n).dict.value '' (lp n).dict.feasibleSet) ∧ 0 < (lp n).objRange := by
     filter_upwards [hbuild_spec] with n ⟨hreg, P, c, hlp, hfac, hc⟩
     rw [hlp]
@@ -1417,7 +1500,9 @@ theorem universal_simplex_pivot_lower_bound :
         (4 * (n + 1 : ℝ)) ≤
         ((F n).obj.lin (F n).obj.high.val - (F n).obj.lin (F n).obj.low.val) / 4 :=
       div_le_div_of_nonneg_left hRpos.le (by positivity) (by linarith)
-    exact ⟨P.dim_add_ineqs.trans hfac, P.b_pos, P.bddAbove_dict_feasibleSet c, by linarith⟩
+    exact ⟨P.dim_add_ineqs.trans hfac, P.b_pos, P.isCompact_realFeasibleSet c,
+      P.bddAbove_feasibleSet c, P.bddAbove_dict_feasibleSet c,
+      P.bddAbove_dict_value c, by linarith⟩
   have hdimLP : Hirsch.Subpolynomial (fun n => (lp n).dim) := fun eps he => by
     filter_upwards [hdim eps he, hbuild_spec] with n hd ⟨_, P, c, hlp, _, _⟩; rwa [hlp]
   have hchainLB : ∀ exponent : ℝ, ∀ᶠ n : ℕ in atTop,
@@ -1434,7 +1519,7 @@ theorem universal_simplex_pivot_lower_bound :
         (∀ D', (lp n).dict.runWith step fuel = .optimal D' → (n : ℝ) ^ exponent ≤ fuel) ∧
         ((fuel : ℝ) < (n : ℝ) ^ exponent →
           ∃ D_out, (lp n).dict.runWith step fuel = .outOfFuel D_out) := fun exponent => by
-    filter_upwards [hprops, hchainLB exponent] with n ⟨_, _, hbdd, _⟩ hch step hstep fuel
+    filter_upwards [hprops, hchainLB exponent] with n ⟨_, _, _, _, _, hbdd, _⟩ hch step hstep fuel
     have hoptLB : ∀ D', (lp n).dict.runWith step fuel = .optimal D' →
         (n : ℝ) ^ exponent ≤ fuel := fun D' hrun => by
       obtain ⟨k, hk, hchain, _, hfeas', hopt⟩ :=
@@ -1461,27 +1546,33 @@ theorem universal_simplex_pivot_lower_bound :
 
 /-- Explicit specialization of `universal_simplex_pivot_lower_bound` to **Bland's rule**
 (`Dictionary.run`): there is a single family of bounded rational LPs of size `d + m = n` with
+compact real feasible polytope, coordinatewise-bounded primal and dictionary feasible regions, and
 subpolynomial variable count on which Bland's rule requires superpolynomially many pivots. -/
 theorem bland_superpolynomial_lower_bound :
     ∃ lp : ℕ → StandardLP,
-      (∀ᶠ n in atTop, (lp n).dim + (lp n).ineqs = n ∧ (∀ i, 0 < (lp n).b i)) ∧
+      (∀ᶠ n in atTop, (lp n).dim + (lp n).ineqs = n ∧ (∀ i, 0 < (lp n).b i) ∧
+        IsCompact (lp n).realFeasibleSet ∧ BddAbove (lp n).feasibleSet ∧
+        BddAbove (lp n).dict.feasibleSet) ∧
       Hirsch.Subpolynomial (fun n => (lp n).dim) ∧
       ∀ exponent : ℝ, ∀ᶠ n : ℕ in atTop, ∀ fuel : ℕ,
         (∀ D', (lp n).dict.run fuel = .optimal D' → (n : ℝ) ^ exponent ≤ fuel) ∧
         ((fuel : ℝ) < (n : ℝ) ^ exponent → ∃ D_out, (lp n).dict.run fuel = .outOfFuel D_out) := by
   obtain ⟨lp, hprops, hdim, _, hrule, _⟩ := universal_simplex_pivot_lower_bound
   refine ⟨lp, ?_, hdim, fun exponent => ?_⟩
-  · filter_upwards [hprops] with n hn
-    exact ⟨hn.1, hn.2.1⟩
+  · filter_upwards [hprops] with n ⟨hsize, hb, hcomp, hbddP, hbddD, _, _⟩
+    exact ⟨hsize, hb, hcomp, hbddP, hbddD⟩
   · filter_upwards [hrule exponent] with n hn fuel
     exact hn Dictionary.blandStep SoundPivotRule.bland fuel
 
 /-- Explicit specialization of `universal_simplex_pivot_lower_bound` to **Dantzig's rule**
 (`Dictionary.dantzigRun`): there is a single family of bounded rational LPs of size `d + m = n`
-with subpolynomial variable count on which Dantzig's rule requires superpolynomially many pivots. -/
+with compact real feasible polytope, coordinatewise-bounded primal and dictionary feasible regions,
+and subpolynomial variable count on which Dantzig's rule requires superpolynomially many pivots. -/
 theorem dantzig_superpolynomial_lower_bound :
     ∃ lp : ℕ → StandardLP,
-      (∀ᶠ n in atTop, (lp n).dim + (lp n).ineqs = n ∧ (∀ i, 0 < (lp n).b i)) ∧
+      (∀ᶠ n in atTop, (lp n).dim + (lp n).ineqs = n ∧ (∀ i, 0 < (lp n).b i) ∧
+        IsCompact (lp n).realFeasibleSet ∧ BddAbove (lp n).feasibleSet ∧
+        BddAbove (lp n).dict.feasibleSet) ∧
       Hirsch.Subpolynomial (fun n => (lp n).dim) ∧
       ∀ exponent : ℝ, ∀ᶠ n : ℕ in atTop, ∀ fuel : ℕ,
         (∀ D', (lp n).dict.dantzigRun fuel = .optimal D' → (n : ℝ) ^ exponent ≤ fuel) ∧
@@ -1489,8 +1580,8 @@ theorem dantzig_superpolynomial_lower_bound :
           ∃ D_out, (lp n).dict.dantzigRun fuel = .outOfFuel D_out) := by
   obtain ⟨lp, hprops, hdim, _, hrule, _⟩ := universal_simplex_pivot_lower_bound
   refine ⟨lp, ?_, hdim, fun exponent => ?_⟩
-  · filter_upwards [hprops] with n hn
-    exact ⟨hn.1, hn.2.1⟩
+  · filter_upwards [hprops] with n ⟨hsize, hb, hcomp, hbddP, hbddD, _, _⟩
+    exact ⟨hsize, hb, hcomp, hbddP, hbddD⟩
   · filter_upwards [hrule exponent] with n hn fuel
     exact hn Dictionary.dantzigStep SoundPivotRule.dantzig fuel
 

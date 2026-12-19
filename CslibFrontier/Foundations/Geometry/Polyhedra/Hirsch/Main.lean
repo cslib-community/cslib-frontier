@@ -7,10 +7,11 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
-public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.FiniteScale
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Combinatorics.SimpleGraph.Diam
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.FiniteScale
 
 /-!
 # Superpolynomial graph diameter of simple polytopes

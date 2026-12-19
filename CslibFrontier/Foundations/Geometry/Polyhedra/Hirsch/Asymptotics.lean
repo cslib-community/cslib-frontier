@@ -32,6 +32,8 @@ Defines the finite-scale intermediate target `Cslib.Polyhedra.Hirsch.CapLemma` (
 
 * `Cslib.Polyhedra.Hirsch.eventually_scale`: trapping powers of `base ≥ 2` between `n ^ lo` and
   `n ^ hi` whenever `lo < hi` and `0 < hi`.
+* `Cslib.Polyhedra.Hirsch.main_regular_of_cap`: regular-presentation form of `main_of_cap`,
+  retaining `InequalitySystem.IsRegular` for downstream LP reductions.
 * `Cslib.Polyhedra.Hirsch.main_of_cap`: `CapLemma` implies `MainTheorem`
   ([OpenAI2026Hirsch, Theorem 1.1]).
 
