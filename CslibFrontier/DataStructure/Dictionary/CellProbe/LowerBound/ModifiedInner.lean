@@ -106,19 +106,12 @@ theorem expected_card_modeConsistent_segmentRest_lt_half_le (withQueries : Bool)
         (IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t s)).card : ℕ) : ℝ)) ≤
       (r_rest.choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) := by
   dsimp only
-  let ctx0 := segRestPoolCtx (U := U) (V := V) t₀ m r_rest 0 (by omega) hrest (Nat.zero_le m)
-    (by omega)
-  have hne (s : HardKeyValSeed U V n) :
-      (((ctx0.pool s).powersetCard m).filter fun B =>
-        (s.insertedSet t₀ m (by omega) ∩ B).card < m / 2).Nonempty := by
-    obtain ⟨B, hB⟩ := ctx0.hne s
-    obtain ⟨hBm, hB0⟩ := Finset.mem_filter.mp hB
-    exact ⟨B, Finset.mem_filter.mpr ⟨hBm, by omega⟩⟩
+  let ctx0 := segRestPoolCtx (U := U) (V := V) t₀ m r_rest 0 hrest (Nat.zero_le m) (by omega)
   exact (prob_and_expect_innerPoolDist_lt_half_le (by omega) hV (by omega) hrest_ge
     (Real.rpow_nonneg (Nat.cast_nonneg U) _) ctx0.pool ctx0.hcard ctx0.hA
     (IsModeSeedConsistent withQueries D_det t₀ m (by omega) γ t)
     (fun g hg _ => prob_queryFreePool_eq_le withQueries hU hV hm hm_n hg hspace hbudget hcorr
-      (segRestPoolCtx t₀ m r_rest g (by omega) hrest (by omega) (by omega))) hne).2
+      (segRestPoolCtx t₀ m r_rest g hrest (by omega) (by omega))) (ctx0.nonempty_slice_lt hm)).2
 
 private theorem outer_lemma_of_val_budget (withQueries : Bool) {U V n cells w : ℕ}
     {R_outer R_inner γ t : ℝ} (hU : 3 * n ≤ U) (hV : 1 ≤ V)

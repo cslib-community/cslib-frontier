@@ -36,6 +36,7 @@ contexts `PoolCtx` (`sdiffPoolCtx`, `segRestPoolCtx`), density and event-probabi
 * `Cslib.DataStructure.Dictionary.CellProbe.toReal_innerPoolDist_apply`
 * `Cslib.DataStructure.Dictionary.CellProbe.prob_and_expect_innerPoolDist_lt_half_le`
 * `Cslib.DataStructure.Dictionary.CellProbe.toReal_innerPoolDist_actSeed8Equiv`
+* `Cslib.DataStructure.Dictionary.CellProbe.PoolCtx.nonempty_slice_lt`
 
 ## References
 
@@ -198,7 +199,7 @@ theorem prob_and_expect_innerPoolDist_lt_half_le {U V n t₀ m P_size : ℕ} {Bn
   exact (inv_mul_le_iff₀
     (hcard_Flt s₀ ▸ Nat.cast_pos.mpr (Finset.card_pos.mpr (hne s₀)))).mpr hexp_lt
 
-/-! ### Seed symmetry action, equivariant pool contexts, and value-shift fiber bound -/
+/-! ### Seed symmetry action and equivariant pool contexts -/
 
 /-- Seed equivalence permuting keys by `τ` and shifting values by `δ`. -/
 @[expose] def actSeed8Equiv {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V) :
@@ -301,6 +302,18 @@ theorem toReal_innerPoolDist_actSeed8Equiv {U V n t₀ m g P_size : ℕ} [NeZero
   simp only [toReal_innerPoolDist_apply, PMF.uniformOfFintype_apply_toReal, hFg_card, hmem_iff]
 
 open Classical in
+/-- Any `g = 0` pool context witnesses nonemptiness of the `< m / 2` intersection slice when
+`2 ≤ m`. -/
+theorem PoolCtx.nonempty_slice_lt {U V n t₀ m P : ℕ} {ht₀ : t₀ + m ≤ n}
+    (ctx0 : PoolCtx U V n t₀ m 0 P ht₀) (hm : 2 ≤ m) (s : HardKeyValSeed U V n) :
+    (((ctx0.pool s).powersetCard m).filter
+      fun B => (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2).Nonempty := by
+  obtain ⟨B, hB⟩ := ctx0.hne s
+  rw [ctx0.hFg] at hB
+  obtain ⟨hBm, hB0⟩ := Finset.mem_filter.mp hB
+  exact ⟨B, Finset.mem_filter.mpr ⟨hBm, by omega⟩⟩
+
+open Classical in
 /-- Equivariant `PoolCtx` for the complement pool `Finset.univ \ s.activeKeys t₀`
 of size `U - n`. -/
 @[expose] noncomputable def sdiffPoolCtx {U V n : ℕ} (t₀ m g : ℕ) (ht₀ : t₀ + m ≤ n)
@@ -326,7 +339,7 @@ open Classical in
 /-- Equivariant `PoolCtx` for the remaining segment-inserted pool `s.insertedSet t₀ r_rest`
 of size `r_rest`. -/
 @[expose] noncomputable def segRestPoolCtx {U V n : ℕ} (t₀ m r_rest g : ℕ)
-    (hm_rest : m ≤ r_rest) (hrest : t₀ + r_rest ≤ n) (hg : g ≤ m) (hrest_ge : 2 * m - g ≤ r_rest) :
+    (hrest : t₀ + r_rest ≤ n) (hg : g ≤ m) (hrest_ge : 2 * m - g ≤ r_rest) :
     PoolCtx U V n t₀ m g r_rest (by omega) where
   pool s := s.insertedSet t₀ r_rest hrest
   hcard s := card_insertedSet s hrest
