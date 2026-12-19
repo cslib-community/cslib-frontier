@@ -6440,8 +6440,8 @@ Also cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/V
 Kelsey A. Jackson and Carl A. Miller.
 "Bounding the Security of the FALCON Signature Scheme in the Quantum Random Oracle Model."
 IACR Cryptology ePrint Archive, Paper 2026/3034 (https://eprint.iacr.org/2026/3034) and `arXiv:2611.33666v2` (https://arxiv.org/pdf/2611.33666.pdf, revised 2026-12-14, 29 pp., SHA-256 `f8d232af1725a20e04b1b0cc533f3352f532a01b888c90955ea98b315389fa9a`, bibliography key `JacksonMiller2026`).
-Checked firsthand on 2026-12-19 UTC against `arXiv:2611.33666v2` PDF and LaTeX source: Figure 2 (p. 4, `Sign_H` vs `Sign^+_H`), Section 2 (p. 6, Rényi divergence), Section 3 (Definitions 19–20 and Lemma 3, p. 11, quadratic QROM reprogramming barrier for subset search), Section 4.1 (Theorem 1, p. 12, Eq. (27); Lemma 4, p. 13, Klein sampler Rényi/SD bounds — noting that printed Eq. (29) writes exponent `1/(a+1)` instead of the exact Prest exponent `1/(a-1)`; Lemmas 5–6, pp. 13–14, `Sign` vs `Sign^+` acceptance variation and exact `Δ(P, X) = E[|k_r - k̄|]/(2 k̄)`; Lemma 7, p. 15, Measure-and-Reprogram; Lemmas 11–13, pp. 20–21, trapdoor-free simulation and key-conditioning / NTRU switch).
-Cited by [GPVTrapdoor.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/GPVTrapdoor.lean), [RenyiTrapdoorLoss.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/RenyiTrapdoorLoss.lean), and [HashAndSignQROM.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/HashAndSignQROM.lean).
+Checked firsthand on 2026-12-19 UTC against `arXiv:2611.33666v2` PDF and LaTeX source: Figure 2 (p. 4, `Sign_H` vs `Sign^+_H`), Section 2 (p. 6, Rényi divergence), Section 4.1 (Lemma 4, p. 13, Klein sampler Rényi/SD bounds — noting that printed Eq. (29) writes exponent `1/(a+1)` instead of the exact Prest exponent `1/(a-1)`; Lemmas 5–6, pp. 13–14, `Sign` vs `Sign^+` acceptance variation and exact `Δ(P, X) = E[|k_r - k̄|]/(2 k̄)`; Lemma 7, p. 15, Measure-and-Reprogram; Lemmas 11–13, pp. 20–21, trapdoor-free simulation and key-conditioning / NTRU switch).
+Cited by [GPVTrapdoor.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/GPVTrapdoor.lean), [TrapdoorLoss.lean](../CslibFrontier/Probability/Renyi/TrapdoorLoss.lean), [Renyi.lean](../CslibFrontier/Crypto/Game/Renyi.lean), [SampleD/Renyi.lean](../CslibFrontier/Algorithms/LatticeReduction/SampleD/Renyi.lean), and [ProductMeasureReprogram.lean](../CslibFrontier/Crypto/Quantum/QROM/ProductMeasureReprogram.lean).
 
 <a id="jacobi1829"></a>
 ## jacobi1829
@@ -10411,7 +10411,7 @@ Thomas Prest.
 *Advances in Cryptology – ASIACRYPT 2017*, LNCS 10624, 347–374, Springer, 2017 (bibliography key `Prest2017`).
 DOI: [10.1007/978-3-319-70694-8_13](https://doi.org/10.1007/978-3-319-70694-8_13).
 Bibliographic metadata only (`references.bib`); the proceedings PDF was not inspected locally in this pass and no numbered theorem or page locators from it are claimed.
-Cited in [RenyiTrapdoorLoss.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/RenyiTrapdoorLoss.lean) for Rényi probability preservation and quadratic relative-error Rényi divergence bounds on discrete Gaussian samplers.
+Cited in [TrapdoorLoss.lean](../CslibFrontier/Probability/Renyi/TrapdoorLoss.lean), [Renyi.lean](../CslibFrontier/Crypto/Game/Renyi.lean), and [SampleD/Renyi.lean](../CslibFrontier/Algorithms/LatticeReduction/SampleD/Renyi.lean) for Rényi probability preservation and quadratic relative-error Rényi divergence bounds on discrete Gaussian samplers.
 
 <a id="procacciatennenholtz13"></a>
 ## procacciatennenholtz13
