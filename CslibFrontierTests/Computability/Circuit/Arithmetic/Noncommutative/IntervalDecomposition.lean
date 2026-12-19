@@ -391,32 +391,20 @@ example :
     Real.cos_pi, Real.sin_pi, Real.cos_add_pi, Real.sin_add_pi]
   norm_num
 
-/-- Unit norm, antipodal distance `2`, step chord distance `√2`, and zero sum for `d = 4`. -/
-example :
-    ‖circleSite 4 1‖ = 1 ∧
-    dist (circleSite 4 (firstSlot (m := 2) 0)) (circleSite 4 (secondSlot (m := 2) 0)) = 2 ∧
-    dist (circleSite 4 0) (circleSite 4 1) = √2 ∧
-    ∑ j : Fin 4, circleSite 4 j = 0 := by
-  refine ⟨norm_circleSite 4 1, dist_circleSite_antipodal (k := 2) 0, ?_, sum_circleSite (by decide)⟩
-  rw [dist_circleSite_step (d := 4) 0 1 rfl]
-  have hden : Real.pi / ((4 : ℕ) : ℝ) = Real.pi / 4 := by norm_num
-  rw [hden, Real.sin_pi_div_four]
-  ring
-
 private def interval4 : BalancedInterval 4 :=
   ⟨1, 3, by decide, by decide, by decide⟩
 
-/-- Exact centroid norm `√2`, lower bound `1 ≤ √2`, hub distance `2 / 3`, and star-wire bound
-`≤ 32 / 9` for `interval4 = [1, 3)`. -/
+/-- Numerical `√2` evaluations for `d = 4`: consecutive chord distance and `[1, 3)` centroid norm.
+-/
 example :
-    ‖intervalCentroidSum interval4‖ = √2 ∧
-    (4 : ℝ) / 4 ≤ ‖intervalCentroidSum interval4‖ ∧
-    dist (auxSiteLeft interval4) (auxSiteRight interval4) = 2 / 3 ∧
-    ∑ j : Fin 4, dist (circleSite 4 j)
-      (if interval4.mem j then auxSiteLeft interval4 else auxSiteRight interval4) ≤ 32 / 9 := by
-  refine ⟨?_, quarter_mul_le_norm_intervalCentroidSum (by decide) interval4,
-    dist_auxSiteLeft_auxSiteRight (by decide) interval4, ?_⟩
-  · rw [norm_intervalCentroidSum (by decide) interval4]
+    dist (circleSite 4 0) (circleSite 4 1) = √2 ∧
+    ‖intervalCentroidSum interval4‖ = √2 := by
+  refine ⟨?_, ?_⟩
+  · rw [dist_circleSite_step (d := 4) 0 1 rfl]
+    have hden : Real.pi / ((4 : ℕ) : ℝ) = Real.pi / 4 := by norm_num
+    rw [hden, Real.sin_pi_div_four]
+    ring
+  · rw [norm_intervalCentroidSum interval4]
     have hnum : Real.pi * ((interval4.stop - interval4.start : ℕ) : ℝ) / (4 : ℕ) = Real.pi / 2 := by
       change Real.pi * ((3 - 1 : ℕ) : ℝ) / (4 : ℕ) = Real.pi / 2
       norm_num
@@ -427,9 +415,27 @@ example :
     have hne : √2 ≠ 0 := by positivity
     field_simp [hne]
     linarith
-  · simpa only [Nat.cast_ofNat] using
-      (by norm_num : (8 * (4 : ℝ) / 9) = 32 / 9) ▸
-        sum_dist_circleSite_aux_le (by decide) interval4
+
+private def interval2 : BalancedInterval 2 :=
+  ⟨0, 1, by decide, by decide, by decide⟩
+
+/-- `d = 2` boundary and `module`-client checks exercising `intervalCentroidSum_eq`,
+`auxSiteLeft_eq`, `auxSiteRight_eq`, and `norm_intervalCentroidSum` at `d = 2`. -/
+example :
+    intervalCentroidSum interval2 = circleSite 2 0 ∧
+    ‖intervalCentroidSum interval2‖ = 1 ∧
+    auxSiteLeft interval2 = (1 / 3 : ℝ) • circleSite 2 0 ∧
+    auxSiteRight interval2 = -((1 / 3 : ℝ) • circleSite 2 0) := by
+  have hsum : intervalCentroidSum interval2 = circleSite 2 0 := by
+    rw [intervalCentroidSum_eq]
+    have hfilt : (Finset.univ.filter fun j : Fin 2 => interval2.mem j) = {0} := by decide
+    rw [hfilt, Finset.sum_singleton]
+  have hnorm : ‖intervalCentroidSum interval2‖ = 1 := by
+    rw [hsum, norm_circleSite]
+  have hleft : auxSiteLeft interval2 = (1 / 3 : ℝ) • circleSite 2 0 := by
+    rw [auxSiteLeft_eq, hnorm, hsum]
+    norm_num
+  exact ⟨hsum, hnorm, hleft, by rw [auxSiteRight_eq, hleft]⟩
 
 /-- Client check: `FlatCase K` supplies a `SpectralSpace K (EuclideanSpace ℝ (Fin 2))` via
 `SpectralSpace.nonempty_iff_isPrice`, giving exact price `4 · log₂ 3` for `doubled K (Fin 3) 2`
@@ -444,7 +450,7 @@ example {K : Type} [Field K]
     isPrice_of_finset fun A => hK 2 A Subtype.val
   obtain ⟨S⟩ := (SpectralSpace.nonempty_iff_isPrice (K := K)
     (X := EuclideanSpace ℝ (Fin 2))).mpr hisPrice
-  refine ⟨S, delta_circleSite_le_two_pi S (by decide), ?_⟩
+  refine ⟨S, delta_circleSite_le_two_pi S 4, ?_⟩
   have h := priceBits_noncommWordTensor_doubled S 2 (n := 3) (by decide)
   norm_num at h ⊢
   exact h

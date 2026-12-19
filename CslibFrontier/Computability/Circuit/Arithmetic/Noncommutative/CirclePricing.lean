@@ -32,14 +32,15 @@ argument for non-commutative arithmetic circuits ([Raz2026NonCommutative], §§5
    `circleSite d j` places position `j : Fin d` at `(cos (2π j / d), sin (2π j / d)) ∈ ℝ²`.
    For even `d = 2k`, antipodal slots `firstSlot r` and `secondSlot r` sit at distance `2`
    (`dist_circleSite_antipodal`), and consecutive sites lie at chord distance `2 sin(π / d)`
-   (`dist_circleSite_step`). For every `I : BalancedInterval d` (`d ≥ 3`), the centroid sum
-   `A = ∑_{j ∈ I} circleSite d j` satisfies `‖A‖ = sin(π |I| / d) / sin(π / d) ≥ d / 4`
+   (`dist_circleSite_step`). For every `I : BalancedInterval d` (which forces `d ≥ 2`), the
+   centroid sum `A = ∑_{j ∈ I} circleSite d j` satisfies `‖A‖ = sin(π |I| / d) / sin(π / d) ≥ d / 4`
    (`norm_intervalCentroidSum`, `quarter_mul_le_norm_intervalCentroidSum`), so placing
    `u = A / (3 ‖A‖)` and `v = -u` yields hub distance `2 / 3` (`dist_auxSiteLeft_auxSiteRight`) and
    total star-wire length at most `8 d / 9` (`sum_dist_circleSite_aux_le`).
 2. **Circle diagonal-rate bound (`delta_circleSite_le_two_pi`)**:
    applying `SpectralSpace.delta_image_le_sum_path_dist` along the `(d - 1)`-chord arc around the
-   unit circle gives `S.delta (Finset.univ.image (circleSite d)) ≤ 2 * π` for all `d ≥ 2` in every
+   unit circle (and `SpectralSpace.delta_empty` at `d = 0`) gives
+   `S.delta (Finset.univ.image (circleSite d)) ≤ 2 * π` for every `d : ℕ` in every
    `SpectralSpace K (EuclideanSpace ℝ (Fin 2))` over any field `K` (finite or infinite). Unlike
    [Raz2026NonCommutative], §5.1, which uses normalized Gaussian mean width to obtain `δ < π`, this
    path bound is an original step requiring only a supplied `SpectralSpace` and no mean-width patch
@@ -51,23 +52,21 @@ argument for non-commutative arithmetic circuits ([Raz2026NonCommutative], §§5
      [Raz2026NonCommutative], eq. (7), p. 12): the `2k`-party word tensor of
      `doubled K (Fin n) k` has exact price `2k · log n` (`2k · log₂ n` bits).
    * `price_le_of_balancedInterval_rank` (strict-length, factored step toward
-     [Raz2026NonCommutative], Lemma 5.2, p. 13): every nonzero `d`-party tensor (`d ≥ 3`) with leg
-     sizes `q` and an explicit rank-`r` factorization across `I : BalancedInterval d` has price at
-     most `(8 d / 9) log q + (2 / 3) log r`. Note the interval convention: Raz v2 (pp. 12–17)
-     allows `d / 3 ≤ |I| ≤ 2 d / 3` (which permits a length-`2` interval at `d = 6`) and covers
-     `d = 2` in Lemma 5.2, whereas `BalancedInterval.lt_len` requires strict
-     `d / 3 < stop - start ≤ 2 * d / 3` (matching `exists_interval_decomposition_of_circuit`) and
-     `d ≥ 3`.
-   * `log_lower_bound_of_balancedCover`, `rank_lower_bound_of_balancedCover_of_delta_le`,
-     `rank_lower_bound_of_balancedCover`, and `rank_lower_bound_of_balancedCover_delta_le_pi`
-     (original cover steps feeding Theorem 3 in #18364): given `K`, `n ≥ 1`, `k ≥ 2`, a supplied
-     `SpectralSpace` `S`, and an admitted balanced-interval rank-`r` cover `T` of
-     `noncommWordTensor K (doubled K (Fin n) k) (2 * k)`, any rate bound `δ` yields
-     `n ^ (k / 3) / (k ^ 2) ^ (3 * δ / 2) ≤ r`, specializing to
-     `n ^ (k / 3) / (k ^ 2) ^ (3 * π) ≤ r` from `delta_circleSite_le_two_pi` and
-     `n ^ (k / 3) / k ^ (3 * π) ≤ r` when `δ ≤ π`. Constructing the cover from a circuit and
-     supplying a 2D Euclidean `SpectralSpace` are proof obligations for Theorem 3 (handled in the
-     follow-up Layer B PR and #8623).
+     [Raz2026NonCommutative], Lemma 5.2, p. 13): every nonzero `d`-party tensor with leg sizes
+     `≤ q` and an explicit rank-`r` factorization across `I : BalancedInterval d` (covering all
+     `d ≥ 2`, including `d = 2`) has price at most `(8 d / 9) log q + (2 / 3) log r`. Note the
+     interval convention: Raz v2 (pp. 12–17) allows `d / 3 ≤ |I| ≤ 2 d / 3` (which permits a
+     length-`2` interval at `d = 6`), whereas `BalancedInterval.lt_len` requires strict
+     `d / 3 < stop - start ≤ 2 * d / 3` (matching `exists_interval_decomposition_of_circuit`).
+   * `log_lower_bound_of_balancedCover`, `rank_lower_bound_of_balancedCover_of_delta_le`, and
+     `rank_lower_bound_of_balancedCover` (original cover steps feeding Theorem 3 in #18364): given
+     `K`, `n ≥ 1`, a supplied `SpectralSpace` `S`, and an admitted balanced-interval rank-`r` cover
+     `T` of `noncommWordTensor K (doubled K (Fin n) k) (2 * k)`, `log_lower_bound_of_balancedCover`
+     holds for all `k : ℕ`, and for `k ≥ 2` any rate bound `δ` yields
+     `n ^ (k / 3) / k ^ (3 * δ) ≤ r`, specializing to `n ^ (k / 3) / k ^ (6 * π) ≤ r` from
+     `delta_circleSite_le_two_pi` (and `n ^ (k / 3) / k ^ (3 * π) ≤ r` when `δ = π`). Constructing
+     the cover from a circuit and supplying a 2D Euclidean `SpectralSpace` are proof obligations
+     for Theorem 3 (handled in the follow-up Layer B PR and #8623).
 
 ## Main definitions
 
@@ -92,8 +91,7 @@ argument for non-commutative arithmetic circuits ([Raz2026NonCommutative], §§5
   `Cslib.Circuits.Arithmetic.price_le_of_balancedInterval_rank`,
   `Cslib.Circuits.Arithmetic.log_lower_bound_of_balancedCover`,
   `Cslib.Circuits.Arithmetic.rank_lower_bound_of_balancedCover_of_delta_le`,
-  `Cslib.Circuits.Arithmetic.rank_lower_bound_of_balancedCover`,
-  `Cslib.Circuits.Arithmetic.rank_lower_bound_of_balancedCover_delta_le_pi`.
+  `Cslib.Circuits.Arithmetic.rank_lower_bound_of_balancedCover`.
 
 ## References
 
@@ -239,12 +237,19 @@ theorem intervalCentroidSum_eq {d : ℕ} (I : BalancedInterval d) :
     intervalCentroidSum I = ∑ j : Fin d with I.mem j, circleSite d j := by
   rw [intervalCentroidSum]
 
+private theorem two_le_of_balancedInterval {d : ℕ} (I : BalancedInterval d) : 2 ≤ d := by
+  have h1 := I.lt_len
+  have h2 := I.len_le
+  match d with
+  | 0 | 1 => omega
+  | _ + 2 => omega
+
 /-- Exact Euclidean norm of `intervalCentroidSum I`:
 `‖A‖ = sin(π |I| / d) / sin(π / d)` ([Raz2026NonCommutative], §5.3, p. 15). -/
-theorem norm_intervalCentroidSum {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterval d) :
+theorem norm_intervalCentroidSum {d : ℕ} (I : BalancedInterval d) :
     ‖intervalCentroidSum I‖ =
       Real.sin (Real.pi * ((I.stop - I.start : ℕ) : ℝ) / d) / Real.sin (Real.pi / d) := by
-  have hd2 : 2 ≤ d := by omega
+  have hd2 : 2 ≤ d := two_le_of_balancedInterval I
   have hd0 : (0 : ℝ) < d := Nat.cast_pos.mpr (by omega)
   set h : ℕ := I.stop - I.start
   set ω : ℂ := Complex.exp (Complex.I * ((2 * Real.pi / d : ℝ) : ℂ))
@@ -295,13 +300,14 @@ private theorem sqrt_three_div_two_le_sin {x : ℝ}
       (by linarith) (by linarith)
 
 /-- Lower bound `‖A‖ ≥ √3 · d / (2π) ≥ d / 4` for every strict-length balanced interval `I`
-(`d ≥ 3`; [Raz2026NonCommutative], §5.3, p. 15). -/
-theorem quarter_mul_le_norm_intervalCentroidSum {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterval d) :
+([Raz2026NonCommutative], §5.3, p. 15). -/
+theorem quarter_mul_le_norm_intervalCentroidSum {d : ℕ} (I : BalancedInterval d) :
     (d : ℝ) / 4 ≤ ‖intervalCentroidSum I‖ := by
-  rw [norm_intervalCentroidSum hd I]
-  have hd0 : (0 : ℝ) < d := Nat.cast_pos.mpr (by omega)
+  rw [norm_intervalCentroidSum I]
   have hlt := I.lt_len
   have hle := I.len_le
+  have hd2 : 2 ≤ d := two_le_of_balancedInterval I
+  have hd0 : (0 : ℝ) < d := Nat.cast_pos.mpr (by omega)
   set h : ℕ := I.stop - I.start
   have hlo : (d : ℝ) / 3 ≤ (h : ℝ) := by
     have : d ≤ 3 * h := by omega
@@ -357,26 +363,27 @@ theorem auxSiteRight_eq {d : ℕ} (I : BalancedInterval d) :
     auxSiteRight I = -auxSiteLeft I := by
   rw [auxSiteRight]
 
-/-- The left auxiliary hub sits at distance `1 / 3` from the origin (`d ≥ 3`). -/
-theorem norm_auxSiteLeft {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterval d) :
+/-- The left auxiliary hub sits at distance `1 / 3` from the origin. -/
+theorem norm_auxSiteLeft {d : ℕ} (I : BalancedInterval d) :
     ‖auxSiteLeft I‖ = 1 / 3 := by
+  have hd2 : 2 ≤ d := two_le_of_balancedInterval I
   have hpos : 0 < ‖intervalCentroidSum I‖ :=
     lt_of_lt_of_le (by positivity : (0 : ℝ) < (d : ℝ) / 4)
-      (quarter_mul_le_norm_intervalCentroidSum hd I)
+      (quarter_mul_le_norm_intervalCentroidSum I)
   rw [auxSiteLeft_eq, norm_smul, Real.norm_eq_abs, abs_of_nonneg (by positivity)]
   field_simp [hpos.ne']
 
-/-- The right auxiliary hub sits at distance `1 / 3` from the origin (`d ≥ 3`). -/
-theorem norm_auxSiteRight {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterval d) :
+/-- The right auxiliary hub sits at distance `1 / 3` from the origin. -/
+theorem norm_auxSiteRight {d : ℕ} (I : BalancedInterval d) :
     ‖auxSiteRight I‖ = 1 / 3 := by
-  rw [auxSiteRight_eq, norm_neg, norm_auxSiteLeft hd I]
+  rw [auxSiteRight_eq, norm_neg, norm_auxSiteLeft I]
 
 /-- The wire between the two auxiliary hubs `u` and `v = -u` has exact length `2 / 3`
 ([Raz2026NonCommutative], §5.3, p. 15). -/
-theorem dist_auxSiteLeft_auxSiteRight {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterval d) :
+theorem dist_auxSiteLeft_auxSiteRight {d : ℕ} (I : BalancedInterval d) :
     dist (auxSiteLeft I) (auxSiteRight I) = 2 / 3 := by
   rw [auxSiteRight_eq, dist_eq_norm, sub_neg_eq_add, ← two_smul ℝ, norm_smul, Real.norm_ofNat,
-    norm_auxSiteLeft hd I]
+    norm_auxSiteLeft I]
   norm_num
 
 private theorem dist_le_one_sub_inner_add_half_norm_sq {y z : EuclideanSpace ℝ (Fin 2)}
@@ -388,11 +395,12 @@ private theorem dist_le_one_sub_inner_add_half_norm_sq {y z : EuclideanSpace ℝ
 
 /-- Total wire length from the `d` circle sites to their assigned auxiliary hubs is at most
 `8 d / 9` ([Raz2026NonCommutative], §5.3, p. 16). -/
-theorem sum_dist_circleSite_aux_le {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterval d) :
+theorem sum_dist_circleSite_aux_le {d : ℕ} (I : BalancedInterval d) :
     ∑ j : Fin d, dist (circleSite d j) (if I.mem j then auxSiteLeft I else auxSiteRight I) ≤
       8 * (d : ℝ) / 9 := by
+  have hd2 : 2 ≤ d := two_le_of_balancedInterval I
   set u := auxSiteLeft I
-  have hu : ‖u‖ = 1 / 3 := norm_auxSiteLeft hd I
+  have hu : ‖u‖ = 1 / 3 := norm_auxSiteLeft I
   have hbound : ∀ j : Fin d,
       dist (circleSite d j) (if I.mem j then u else -u) ≤
         (1 + (1 / 3 : ℝ) ^ 2 / 2) -
@@ -409,7 +417,7 @@ theorem sum_dist_circleSite_aux_le {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterva
       (∑ j : Fin d with ¬ I.mem j, circleSite d j) = -intervalCentroidSum I := by
     have hsplit := sum_filter_add_sum_filter_not (s := (univ : Finset (Fin d)))
       (p := fun j => I.mem j) (f := circleSite d)
-    rw [sum_circleSite (by omega)] at hsplit
+    rw [sum_circleSite hd2] at hsplit
     exact eq_neg_of_add_eq_zero_right hsplit
   have hinner_sum :
       ∑ j : Fin d, (if I.mem j then ⟪circleSite d j, u⟫ else -⟪circleSite d j, u⟫) =
@@ -420,10 +428,10 @@ theorem sum_dist_circleSite_aux_le {d : ℕ} (hd : 3 ≤ d) (I : BalancedInterva
   have hinner_val : ⟪intervalCentroidSum I, u⟫ = ‖intervalCentroidSum I‖ / 3 := by
     have hpos : 0 < ‖intervalCentroidSum I‖ :=
       lt_of_lt_of_le (by positivity : (0 : ℝ) < (d : ℝ) / 4)
-        (quarter_mul_le_norm_intervalCentroidSum hd I)
+        (quarter_mul_le_norm_intervalCentroidSum I)
     simp only [u, auxSiteLeft_eq, inner_smul_right, real_inner_self_eq_norm_sq]
     field_simp [hpos.ne']
-  have hA := quarter_mul_le_norm_intervalCentroidSum hd I
+  have hA := quarter_mul_le_norm_intervalCentroidSum I
   calc ∑ j : Fin d, dist (circleSite d j) (if I.mem j then u else -u)
       ≤ ∑ j : Fin d, ((1 + (1 / 3 : ℝ) ^ 2 / 2) -
           (if I.mem j then ⟪circleSite d j, u⟫ else -⟪circleSite d j, u⟫)) :=
@@ -441,35 +449,109 @@ section CircleRateBound
 
 /-- **Circle diagonal-rate bound (original step toward #18364)**: in any spectral space on `ℝ²`,
 applying `SpectralSpace.delta_image_le_sum_path_dist` along the `(d - 1)`-chord arc around the unit
-circle bounds the diagonal rate of the `d` unit-circle sites (`d ≥ 2`) by `2π`. Unlike
-[Raz2026NonCommutative], §5.1 (which uses normalized Gaussian mean width to obtain `δ < π`), this
-bound holds for every supplied `SpectralSpace` over any field without a mean-width formula. -/
+circle (and `SpectralSpace.delta_empty` at `d = 0`) bounds the diagonal rate of the `d` unit-circle
+sites by `2π` for every `d : ℕ`. Unlike [Raz2026NonCommutative], §5.1 (which uses normalized
+Gaussian mean width to obtain `δ < π`), this bound holds for every supplied `SpectralSpace` over
+any field without a mean-width formula. -/
 theorem delta_circleSite_le_two_pi {K : Type*} [Field K]
-    (S : SpectralSpace K (EuclideanSpace ℝ (Fin 2))) {d : ℕ} (hd : 2 ≤ d) :
+    (S : SpectralSpace K (EuclideanSpace ℝ (Fin 2))) (d : ℕ) :
     S.delta (univ.image (circleSite d)) ≤ 2 * Real.pi := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
-  have hd0 : (0 : ℝ) < (m + 1 : ℕ) := Nat.cast_pos.mpr (by omega)
-  calc S.delta (univ.image (circleSite (m + 1)))
-      ≤ ∑ j : Fin m, dist (circleSite (m + 1) j.castSucc) (circleSite (m + 1) j.succ) :=
-        S.delta_image_le_sum_path_dist (circleSite (m + 1))
-    _ = (m : ℝ) * (2 * Real.sin (Real.pi / (m + 1 : ℕ))) := by
-        rw [sum_congr rfl fun j _ => dist_circleSite_step j.castSucc j.succ rfl,
-          sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    _ ≤ ((m + 1 : ℕ) : ℝ) * (2 * (Real.pi / (m + 1 : ℕ))) := by
-        have hm_le : (m : ℝ) ≤ ((m + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ m
-        have hsin : Real.sin (Real.pi / (m + 1 : ℕ)) ≤ Real.pi / (m + 1 : ℕ) :=
-          Real.sin_le (by positivity)
-        have hsin0 : 0 ≤ Real.sin (Real.pi / (m + 1 : ℕ)) :=
-          Real.sin_nonneg_of_nonneg_of_le_pi (by positivity)
-            (div_le_self Real.pi_pos.le (by exact_mod_cast (by omega : 1 ≤ m + 1)))
-        nlinarith
-    _ = 2 * Real.pi := by field_simp [hd0.ne']
+  rcases d with _ | m
+  · rw [univ_eq_empty, image_empty, S.delta_empty]
+    positivity
+  · have hd0 : (0 : ℝ) < (m + 1 : ℕ) := Nat.cast_pos.mpr (by omega)
+    calc S.delta (univ.image (circleSite (m + 1)))
+        ≤ ∑ j : Fin m, dist (circleSite (m + 1) j.castSucc) (circleSite (m + 1) j.succ) :=
+          S.delta_image_le_sum_path_dist (circleSite (m + 1))
+      _ = (m : ℝ) * (2 * Real.sin (Real.pi / (m + 1 : ℕ))) := by
+          rw [sum_congr rfl fun j _ => dist_circleSite_step j.castSucc j.succ rfl,
+            sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+      _ ≤ ((m + 1 : ℕ) : ℝ) * (2 * (Real.pi / (m + 1 : ℕ))) := by
+          have hm_le : (m : ℝ) ≤ ((m + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ m
+          have hsin : Real.sin (Real.pi / (m + 1 : ℕ)) ≤ Real.pi / (m + 1 : ℕ) :=
+            Real.sin_le (by positivity)
+          have hsin0 : 0 ≤ Real.sin (Real.pi / (m + 1 : ℕ)) :=
+            Real.sin_nonneg_of_nonneg_of_le_pi (by positivity)
+              (div_le_self Real.pi_pos.le (by exact_mod_cast (by omega : 1 ≤ m + 1)))
+          nlinarith
+      _ = 2 * Real.pi := by field_simp [hd0.ne']
 
 end CircleRateBound
 
 /-! ### Exact price of `doubled`, summand price step, and balanced-cover lower bounds -/
 
 section TensorPricing
+
+/-- **Strict-length, factored summand price bound (step toward #18364;
+[Raz2026NonCommutative], Lemma 5.2, p. 13)**: in any spectral space on `ℝ²`, every nonzero
+`d`-party tensor with leg cardinalities `≤ q` and an explicit rank-`r` factorization across a
+strict-length balanced interval `I : BalancedInterval d` (`d / 3 < |I| ≤ 2 d / 3`, covering all
+`d ≥ 2`, including `d = 2`) satisfies `H(t; circleSite d) ≤ (8 d / 9) log q + (2 / 3) log r`.
+(Raz v2, Lemma 5.2 allows non-strict `d / 3 ≤ |I| ≤ 2 d / 3`; positivity of `q` and `r` is derived
+from `y` and `hy`.) -/
+theorem price_le_of_balancedInterval_rank {K : Type*} [Field K]
+    (S : SpectralSpace K (EuclideanSpace ℝ (Fin 2))) {d q r : ℕ}
+    (I : BalancedInterval d) (t : PartyTensor K (Fin d))
+    (hcard : ∀ j, Fintype.card (t.Index j) ≤ q)
+    (α β : Fin r → (∀ j, t.Index j) → K)
+    (hα : ∀ c x x', (∀ j, I.mem j → x j = x' j) → α c x = α c x')
+    (hβ : ∀ c x x', (∀ j, ¬ I.mem j → x j = x' j) → β c x = β c x')
+    (ht : ∀ x, t.entry x = ∑ c, α c x * β c x)
+    {y : ∀ j, t.Index j} (hy : t.entry y ≠ 0) :
+    S.toPricedSpace.price (circleSite d) t ≤
+      (8 * (d : ℝ) / 9) * Real.log q + (2 / 3 : ℝ) * Real.log r := by
+  have hd2 : 2 ≤ d := two_le_of_balancedInterval I
+  have hpos (j : Fin d) : 0 < Fintype.card (t.Index j) := Fintype.card_pos_iff.mpr ⟨y j⟩
+  have hq : 0 < q := (hpos ⟨0, by omega⟩).trans_le (hcard ⟨0, by omega⟩)
+  have hr : 0 < r := Nat.pos_of_ne_zero fun hr0 => hy (by subst hr0; simp [ht y])
+  let z : Fin d ⊕ Bool → EuclideanSpace ℝ (Fin 2) :=
+    Sum.elim (circleSite d) fun b => if b then auxSiteLeft I else auxSiteRight I
+  have hpush_le := push_le_prod_wire_hubs (Sum.inl : Fin d → Fin d ⊕ Bool) t I.mem α β hα hβ ht
+    (Sum.inr true) (Sum.inr false)
+  have hne_wire (j : Fin d) :
+      ∃ x, (wire K (Fintype.card (t.Index j)) (Sum.inl j)
+        (if I.mem j then Sum.inr true else Sum.inr false)).entry x ≠ 0 :=
+    ⟨fun _ _ => ⟨0, hpos j⟩, by simp [wire, push, unit_entry]⟩
+  have hne_prod : ∃ x, (PartyTensor.prod fun j : Fin d =>
+      wire K (Fintype.card (t.Index j)) (Sum.inl j)
+        (if I.mem j then Sum.inr true else Sum.inr false)).entry x ≠ 0 := by
+    choose x hx using hne_wire
+    refine ⟨fun p j => x j p, ?_⟩
+    change (∏ j : Fin d, (wire K (Fintype.card (t.Index j)) (Sum.inl j)
+      (if I.mem j then Sum.inr true else Sum.inr false)).entry (x j)) ≠ 0
+    exact prod_ne_zero_iff.mpr fun j _ => hx j
+  have hne_hub : ∃ x, (wire K r (Sum.inr true : Fin d ⊕ Bool) (Sum.inr false)).entry x ≠ 0 :=
+    ⟨fun _ _ => ⟨0, hr⟩, by simp [wire, push, unit_entry]⟩
+  obtain ⟨x₁, hx₁⟩ := hne_prod
+  obtain ⟨x₂, hx₂⟩ := hne_hub
+  have hle := S.toPricedSpace.price_le_of_le z hpush_le (push_entry_ne_zero Sum.inl hy)
+  rw [S.toPricedSpace.price_push z Sum.inl t, S.toPricedSpace.price_mul z hx₁ hx₂,
+    S.toPricedSpace.price_prod z _ hne_wire] at hle
+  have hstep :
+      (∑ j : Fin d, S.toPricedSpace.price z
+        (wire K (Fintype.card (t.Index j)) (Sum.inl j)
+          (if I.mem j then Sum.inr true else Sum.inr false))) ≤
+      (∑ j : Fin d, dist (circleSite d j) (if I.mem j then auxSiteLeft I else auxSiteRight I)) *
+        Real.log q := by
+    rw [sum_mul]
+    refine sum_le_sum fun j _ => ?_
+    rw [S.toPricedSpace_hasExactWirePrices.price_wire z _ _ (hpos j)]
+    have hdist : dist (z (Sum.inl j)) (z (if I.mem j then Sum.inr true else Sum.inr false)) =
+        dist (circleSite d j) (if I.mem j then auxSiteLeft I else auxSiteRight I) := by
+      split_ifs <;> rfl
+    rw [hdist]
+    exact mul_le_mul_of_nonneg_left
+      (Real.log_le_log (by exact_mod_cast hpos j) (by exact_mod_cast hcard j)) dist_nonneg
+  have hhub :
+      S.toPricedSpace.price z (wire K r (Sum.inr true) (Sum.inr false)) =
+        (2 / 3 : ℝ) * Real.log r := by
+    rw [S.toPricedSpace_hasExactWirePrices.price_wire z _ _ hr]
+    simpa [z] using congrArg (· * Real.log r) (dist_auxSiteLeft_auxSiteRight I)
+  rw [hhub] at hle
+  change S.toPricedSpace.price (circleSite d) t ≤ _ at hle
+  have hlogq : 0 ≤ Real.log (q : ℝ) := Real.log_nonneg (by exact_mod_cast hq)
+  have hmul := mul_le_mul_of_nonneg_right (sum_dist_circleSite_aux_le I) hlogq
+  linarith
 
 variable {K : Type} [Field K]
 
@@ -505,78 +587,10 @@ theorem priceBits_noncommWordTensor_doubled
   rw [PricedSpace.priceBits, ite_eq_left ⟨_, doubled_entry_zero_ne_zero k hn⟩,
     price_noncommWordTensor_doubled S k hn, Real.logb, mul_div_assoc]
 
-/-- **Strict-length, factored summand price bound (step toward #18364;
-[Raz2026NonCommutative], Lemma 5.2, p. 13)**: in any spectral space on `ℝ²`, every nonzero
-`d`-party tensor (`d ≥ 3`) with leg cardinalities `q` and an explicit rank-`r` factorization
-across a strict-length balanced interval `I : BalancedInterval d` (`d / 3 < |I| ≤ 2 d / 3`)
-satisfies `H(t; circleSite d) ≤ (8 d / 9) log q + (2 / 3) log r`. (Raz v2, Lemma 5.2 also covers
-`d = 2` and non-strict `d / 3 ≤ |I| ≤ 2 d / 3`; positivity of `q` and `r` is derived from `y` and
-`hy`.) -/
-theorem price_le_of_balancedInterval_rank
-    (S : SpectralSpace K (EuclideanSpace ℝ (Fin 2))) {d q r : ℕ} (hd : 3 ≤ d)
-    (I : BalancedInterval d) (t : PartyTensor K (Fin d))
-    (hcard : ∀ j, Fintype.card (t.Index j) = q)
-    (α β : Fin r → (∀ j, t.Index j) → K)
-    (hα : ∀ c x x', (∀ j, I.mem j → x j = x' j) → α c x = α c x')
-    (hβ : ∀ c x x', (∀ j, ¬ I.mem j → x j = x' j) → β c x = β c x')
-    (ht : ∀ x, t.entry x = ∑ c, α c x * β c x)
-    {y : ∀ j, t.Index j} (hy : t.entry y ≠ 0) :
-    S.toPricedSpace.price (circleSite d) t ≤
-      (8 * (d : ℝ) / 9) * Real.log q + (2 / 3 : ℝ) * Real.log r := by
-  have hq : 0 < q := by
-    rw [← hcard ⟨0, by omega⟩]
-    exact Fintype.card_pos_iff.mpr ⟨y ⟨0, by omega⟩⟩
-  have hr : 0 < r := Nat.pos_of_ne_zero fun hr0 => hy (by subst hr0; simp [ht y])
-  let z : Fin d ⊕ Bool → EuclideanSpace ℝ (Fin 2) :=
-    Sum.elim (circleSite d) fun b => if b then auxSiteLeft I else auxSiteRight I
-  have hpush_le := push_le_prod_wire_hubs (Sum.inl : Fin d → Fin d ⊕ Bool) t I.mem α β hα hβ ht
-    (Sum.inr true) (Sum.inr false)
-  have hne_wire (j : Fin d) :
-      ∃ x, (wire K (Fintype.card (t.Index j)) (Sum.inl j)
-        (if I.mem j then Sum.inr true else Sum.inr false)).entry x ≠ 0 := by
-    rw [hcard j]
-    exact ⟨fun _ _ => ⟨0, hq⟩, by simp [wire, push, unit_entry]⟩
-  have hne_prod : ∃ x, (PartyTensor.prod fun j : Fin d =>
-      wire K (Fintype.card (t.Index j)) (Sum.inl j)
-        (if I.mem j then Sum.inr true else Sum.inr false)).entry x ≠ 0 := by
-    choose x hx using hne_wire
-    refine ⟨fun p j => x j p, ?_⟩
-    change (∏ j : Fin d, (wire K (Fintype.card (t.Index j)) (Sum.inl j)
-      (if I.mem j then Sum.inr true else Sum.inr false)).entry (x j)) ≠ 0
-    exact prod_ne_zero_iff.mpr fun j _ => hx j
-  have hne_hub : ∃ x, (wire K r (Sum.inr true : Fin d ⊕ Bool) (Sum.inr false)).entry x ≠ 0 :=
-    ⟨fun _ _ => ⟨0, hr⟩, by simp [wire, push, unit_entry]⟩
-  obtain ⟨x₁, hx₁⟩ := hne_prod
-  obtain ⟨x₂, hx₂⟩ := hne_hub
-  have hle := S.toPricedSpace.price_le_of_le z hpush_le (push_entry_ne_zero Sum.inl hy)
-  rw [S.toPricedSpace.price_push z Sum.inl t, S.toPricedSpace.price_mul z hx₁ hx₂,
-    S.toPricedSpace.price_prod z _ hne_wire] at hle
-  have hstep :
-      (∑ j : Fin d, S.toPricedSpace.price z
-        (wire K (Fintype.card (t.Index j)) (Sum.inl j)
-          (if I.mem j then Sum.inr true else Sum.inr false))) =
-      (∑ j : Fin d, dist (circleSite d j) (if I.mem j then auxSiteLeft I else auxSiteRight I)) *
-        Real.log q := by
-    rw [sum_mul]
-    refine sum_congr rfl fun j _ => ?_
-    have hpos : 0 < Fintype.card (t.Index j) := by rw [hcard j]; exact hq
-    rw [S.toPricedSpace_hasExactWirePrices.price_wire z _ _ hpos, hcard j]
-    split_ifs <;> rfl
-  have hhub :
-      S.toPricedSpace.price z (wire K r (Sum.inr true) (Sum.inr false)) =
-        (2 / 3 : ℝ) * Real.log r := by
-    rw [S.toPricedSpace_hasExactWirePrices.price_wire z _ _ hr]
-    simpa [z] using congrArg (· * Real.log r) (dist_auxSiteLeft_auxSiteRight hd I)
-  rw [hstep, hhub] at hle
-  change S.toPricedSpace.price (circleSite d) t ≤ _ at hle
-  have hlogq : 0 ≤ Real.log (q : ℝ) := Real.log_nonneg (by exact_mod_cast hq)
-  have hmul := mul_le_mul_of_nonneg_right (sum_dist_circleSite_aux_le hd I) hlogq
-  linarith
-
 section BalancedCover
 
 variable (S : SpectralSpace K (EuclideanSpace ℝ (Fin 2))) {k n r : ℕ}
-  (hk : 2 ≤ k) (hn : 0 < n)
+  (hn : 0 < n)
   (T : BalancedInterval (2 * k) → PartyTensor K (Fin (2 * k)))
   (hcard : ∀ I j, Fintype.card ((T I).Index j) = n)
   (hcov : (noncommWordTensor K (doubled K (Fin n) k) (2 * k)).CoveredBy T)
@@ -586,10 +600,10 @@ variable (S : SpectralSpace K (EuclideanSpace ℝ (Fin 2))) {k n r : ℕ}
       (∀ c x x', (∀ j, ¬ I.mem j → x j = x' j) → β c x = β c x') ∧
       ∀ x, (T I).entry x = ∑ c, α c x * β c x)
 
-include hk hn hcard hcov hrank in
+include hn hcard hcov hrank in
 /-- **Logarithmic cover inequality for `doubled` (original cover step toward #18364)**:
 given a supplied `SpectralSpace` `S` on `ℝ²` and an admitted balanced-interval rank-`r` cover `T`
-of `noncommWordTensor K (doubled K (Fin n) k) (2 * k)` (`k ≥ 2`, `n ≥ 1`),
+of `noncommWordTensor K (doubled K (Fin n) k) (2 * k)` (`n ≥ 1`),
 `2k · log n ≤ (16k / 9) · log n + (2 / 3) · log r + δ(circleSite (2k)) · log L`. -/
 theorem log_lower_bound_of_balancedCover :
     (2 * k : ℝ) * Real.log n ≤
@@ -612,23 +626,24 @@ theorem log_lower_bound_of_balancedCover :
         obtain ⟨α, β, hα, hβ, ht⟩ := hrank (e idx)
         exact Or.inr <|
           by simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-            price_le_of_balancedInterval_rank S (by omega) (e idx) (T (e idx))
-              (hcard (e idx)) α β hα hβ ht hx
+            price_le_of_balancedInterval_rank S (e idx) (T (e idx))
+              (fun j => (hcard (e idx) j).le) α β hα hβ ht hx
   rwa [price_noncommWordTensor_doubled S k hn] at hbound
 
-include hk hn hcard hcov hrank in
+include hn hcard hcov hrank in
 /-- **Parameterized balanced-cover rank lower bound (original cover step toward #18364)**:
-for any upper bound `δ ≥ 0` on `S.delta (univ.image (circleSite (2 * k)))`, every admitted
+for any upper bound `δ` on `S.delta (univ.image (circleSite (2 * k)))`, every admitted
 strict-length balanced-interval rank-`r` cover of
 `noncommWordTensor K (doubled K (Fin n) k) (2 * k)` (`k ≥ 2`, `n ≥ 1`) satisfies
-`n ^ (k / 3) / (k ^ 2) ^ (3 * δ / 2) ≤ r`. -/
-theorem rank_lower_bound_of_balancedCover_of_delta_le {δ : ℝ} (hδ : 0 ≤ δ)
+`n ^ (k / 3) / k ^ (3 * δ) ≤ r`. -/
+theorem rank_lower_bound_of_balancedCover_of_delta_le (hk : 2 ≤ k) {δ : ℝ}
     (hdelta : S.delta (univ.image (circleSite (2 * k))) ≤ δ) :
-    (n : ℝ) ^ ((k : ℝ) / 3) / ((k : ℝ) ^ 2) ^ (3 * δ / 2) ≤ (r : ℝ) := by
+    (n : ℝ) ^ ((k : ℝ) / 3) / (k : ℝ) ^ (3 * δ) ≤ (r : ℝ) := by
+  have hδ : 0 ≤ δ := (S.delta_nonneg _).trans hdelta
   obtain ⟨I₀, y₀, hy₀⟩ := hcov.exists_entry_ne_zero (doubled_entry_zero_ne_zero k hn)
   obtain ⟨α₀, β₀, -, -, ht₀⟩ := hrank I₀
   have hr : 0 < r := Nat.pos_of_ne_zero fun hr0 => hy₀ (by subst hr0; simp [ht₀ y₀])
-  have hineq := log_lower_bound_of_balancedCover S hk hn T hcard hcov hrank
+  have hineq := log_lower_bound_of_balancedCover S hn T hcard hcov hrank
   have hcard_pos : 1 ≤ Fintype.card (BalancedInterval (2 * k)) :=
     Fintype.card_pos_iff.mpr (BalancedInterval.nonempty_of_three_le (by omega))
   have hcard_le : Fintype.card (BalancedInterval (2 * k)) ≤ k ^ 2 := by
@@ -639,45 +654,35 @@ theorem rank_lower_bound_of_balancedCover_of_delta_le {δ : ℝ} (hδ : 0 ≤ δ
   have hlog_le :
       S.delta (univ.image (circleSite (2 * k))) *
           Real.log (Fintype.card (BalancedInterval (2 * k))) ≤
-        δ * Real.log ((k : ℝ) ^ 2) :=
-    mul_le_mul hdelta
+        δ * (2 * Real.log (k : ℝ)) := by
+    have hpow : Real.log ((k : ℝ) ^ 2) = 2 * Real.log (k : ℝ) := by
+      rw [Real.log_pow]
+      push_cast
+      rfl
+    rw [← hpow]
+    exact mul_le_mul hdelta
       (Real.log_le_log (by exact_mod_cast hcard_pos) (by exact_mod_cast hcard_le))
       (Real.log_nonneg (by exact_mod_cast hcard_pos)) hδ
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   have hr0 : (0 : ℝ) < r := Nat.cast_pos.mpr hr
-  have hk2_pos : (0 : ℝ) < (k : ℝ) ^ 2 := by positivity
+  have hk0 : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
   have hlog :
-      ((k : ℝ) / 3) * Real.log n - (3 * δ / 2) * Real.log ((k : ℝ) ^ 2) ≤ Real.log r := by
+      ((k : ℝ) / 3) * Real.log n - (3 * δ) * Real.log (k : ℝ) ≤ Real.log r := by
     linarith
-  have hexp : Real.exp (((k : ℝ) / 3) * Real.log n - (3 * δ / 2) * Real.log ((k : ℝ) ^ 2)) ≤ r :=
+  have hexp : Real.exp (((k : ℝ) / 3) * Real.log n - (3 * δ) * Real.log (k : ℝ)) ≤ r :=
     (Real.exp_le_exp.mpr hlog).trans_eq (Real.exp_log hr0)
-  rwa [Real.exp_sub, mul_comm ((k : ℝ) / 3), mul_comm (3 * δ / 2),
-    ← Real.rpow_def_of_pos hn0, ← Real.rpow_def_of_pos hk2_pos] at hexp
+  rwa [Real.exp_sub, mul_comm ((k : ℝ) / 3), mul_comm (3 * δ),
+    ← Real.rpow_def_of_pos hn0, ← Real.rpow_def_of_pos hk0] at hexp
 
-include S hk hn hcard hcov hrank in
+include S hn hcard hcov hrank in
 /-- **Universal-rate balanced-cover rank lower bound (original cover step toward #18364)**:
 combining `rank_lower_bound_of_balancedCover_of_delta_le` with `delta_circleSite_le_two_pi`
-(`δ ≤ 2π`) yields `n ^ (k / 3) / (k ^ 2) ^ (3 * π) ≤ r` in every supplied `SpectralSpace` on `ℝ²`.
--/
-theorem rank_lower_bound_of_balancedCover :
-    (n : ℝ) ^ ((k : ℝ) / 3) / ((k : ℝ) ^ 2) ^ (3 * Real.pi) ≤ (r : ℝ) := by
-  have h := rank_lower_bound_of_balancedCover_of_delta_le S hk hn T hcard hcov hrank
-    (by positivity : 0 ≤ 2 * Real.pi) (delta_circleSite_le_two_pi S (by omega))
-  simpa only [show 3 * (2 * Real.pi) / 2 = 3 * Real.pi by ring] using h
-
-include hk hn hcard hcov hrank in
-/-- **Sharp-rate balanced-cover rank lower bound (step toward #18364;
-[Raz2026NonCommutative], §5.4, p. 17)**: when the circle diagonal rate additionally satisfies
-`S.delta (univ.image (circleSite (2 * k))) ≤ π` (as obtained via normalized Gaussian mean width in
-Raz §5.1), the denominator halves in exponent to `n ^ (k / 3) / k ^ (3 * π) ≤ r`. -/
-theorem rank_lower_bound_of_balancedCover_delta_le_pi
-    (hdelta : S.delta (univ.image (circleSite (2 * k))) ≤ Real.pi) :
-    (n : ℝ) ^ ((k : ℝ) / 3) / (k : ℝ) ^ (3 * Real.pi) ≤ (r : ℝ) := by
-  have h := rank_lower_bound_of_balancedCover_of_delta_le S hk hn T hcard hcov hrank
-    Real.pi_pos.le hdelta
-  have hk0 : (0 : ℝ) ≤ (k : ℝ) := Nat.cast_nonneg k
-  rwa [← Real.rpow_natCast (k : ℝ) 2, ← Real.rpow_mul hk0,
-    show ((2 : ℕ) : ℝ) * (3 * Real.pi / 2) = 3 * Real.pi by push_cast; ring] at h
+(`δ ≤ 2π`) yields `n ^ (k / 3) / k ^ (6 * π) ≤ r` in every supplied `SpectralSpace` on `ℝ²`. -/
+theorem rank_lower_bound_of_balancedCover (hk : 2 ≤ k) :
+    (n : ℝ) ^ ((k : ℝ) / 3) / (k : ℝ) ^ (6 * Real.pi) ≤ (r : ℝ) := by
+  simpa only [show 3 * (2 * Real.pi) = 6 * Real.pi by ring] using
+    rank_lower_bound_of_balancedCover_of_delta_le S hn T hcard hcov hrank hk
+      (delta_circleSite_le_two_pi S (2 * k))
 
 end BalancedCover
 

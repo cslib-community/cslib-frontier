@@ -43,9 +43,8 @@ wire prices (`SpectralSpace.toPricedSpace`).
   `Cslib.PartyTensor.SpectralSpace.delta_mul_log_unit`,
   `Cslib.PartyTensor.SpectralSpace.price_unit_two`
 * `Cslib.PartyTensor.SpectralSpace.delta_mono`: the rate increases under inclusion of supports
-* `Cslib.PartyTensor.unit_le_prod_path_wire`,
-  `Cslib.PartyTensor.SpectralSpace.delta_image_le_sum_path_dist`: path-wire restriction and
-  path-length upper bound on `S.delta`
+* `Cslib.PartyTensor.SpectralSpace.delta_image_le_sum_path_dist`: path-length upper bound on
+  `S.delta`
 
 ## References
 
@@ -311,9 +310,7 @@ theorem price_isEmpty {I : Type} [Fintype I] [DecidableEq I] [IsEmpty I] (z : I 
 
 end SpectralSpace
 
-/-- Over any commutative semiring `K`, the `(d + 1)`-party diagonal `unit K (Fin (d + 1)) q` is a
-restriction of the path of `d` wires connecting consecutive parties `0 — 1 — ⋯ — d`. -/
-theorem unit_le_prod_path_wire {K : Type*} [CommSemiring K] (d q : ℕ) :
+private theorem unit_le_prod_path_wire {K : Type*} [CommSemiring K] (d q : ℕ) :
     unit K (Fin (d + 1)) q ≤ prod fun j : Fin d => wire K q j.castSucc j.succ := by
   refine (antisymmRel_push_id (unit K (Fin (d + 1)) q)).2.trans ?_
   refine push_unit_le_prod_wire q id Fin.castSucc Fin.succ fun f hstep => ?_
