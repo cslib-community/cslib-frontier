@@ -5557,6 +5557,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NoisyUniversalRelation
 public import CslibFrontier.Foundations.Quantum.Clifford
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.LocalGoldreichLevinAndNWCSD
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FibonacciWord
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSign
 public import CslibFrontier.Computability.Kolmogorov.Conditional
 public import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 public import CslibFrontier.Probability.Spread.Talagrand
@@ -6021,6 +6022,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Incentives
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Scan
 public import CslibFrontier.Probability.IngletonConeFour.Stage2
 public import CslibFrontier.Tactic.ValidProg
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtractor
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.RelatedNonce
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 public import CslibFrontier.Languages.SQL.Truth
@@ -6113,6 +6115,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod
 public import CslibFrontier.Foundations.Data.Fin.Order
 public import CslibFrontier.Computability.WordRAM.Realization.Signed
 public import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkReplay
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping
 public import CslibFrontier.Probability.JohnsonLindenstrauss.Modular
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Liveness
@@ -7683,6 +7686,7 @@ public import CslibFrontier.Foundations.Data.Code.RandomLinear
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Machines
 public import CslibFrontier.Crypto.Computational.Falcon.ApproxExp
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.Defs
 public import CslibFrontier.Crypto.Computational.Signature.VerificationQueries
 public import CslibFrontier.Probability.RandomMatrix.FiniteNet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
