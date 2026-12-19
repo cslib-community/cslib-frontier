@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
+public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Init
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import Mathlib.Tactic.NormNum
 
@@ -475,11 +476,12 @@ structure PartLayout (w n : ℕ) where
 namespace PartLayout
 
 /-- Extract the 7-word `PartEnv` record associated with `L`. -/
-@[expose] def toEnv {w n : ℕ} (L : PartLayout w n) : PartEnv :=
+@[expose, msf_part_simps, scoped grind =] def toEnv {w n : ℕ} (L : PartLayout w n) : PartEnv :=
   ⟨n, L.es.length, L.edgeBase, L.maxsize, L.offBase, L.adjBase, L.bufBase⟩
 
 /-- Empty Soft-Heap handle anchored at `L`'s item and node pools with counts `(ic, nc)`. -/
-@[expose, scoped grind =] def emptySH {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) : SHHandle :=
+@[expose, msf_part_simps, scoped grind =] def emptySH {w n : ℕ} (L : PartLayout w n)
+    (ic nc : ℕ) : SHHandle :=
   ⟨L.itemBase, L.nodeBase, 0, ic, nc, partRankThreshold⟩
 
 /-- Any Soft-Heap handle sharing `L.itemBase` and `L.nodeBase` defines the same `InSHPool` region
@@ -491,6 +493,8 @@ theorem inSHPool_emptySH {w n ic nc capI capN : ℕ} (L : PartLayout w n) {h : S
 
 attribute [scoped grind =] InSHPool
 
+scoped grind_pattern PartLayout.hmax_pos => self.maxsize
+scoped grind_pattern PartLayout.hn_pos => self.bufBase
 scoped grind_pattern PartLayout.hin_lt => self.edgeBase
 scoped grind_pattern PartLayout.hoff_ge => self.initFrontier
 scoped grind_pattern PartLayout.hoff_adj => self.offBase
