@@ -610,7 +610,7 @@ theorem isOraclePPT_mskeToEUFCMA (F : PrimeOrderGroupFamily) (S : WordSignatureS
       (input := encMSKEForgeCtx F) (operationEncoding := encFinEnum MSKEOp)
       (stateEncoding := encMSKEForgeState) (prepare := fun ctx => (ctx.n, []))
       (initial := fun _ => {}) (fun fs => mskeStateProgress fs.st + fs.forged.toNat) 7
-      hadv (by fun_prop) (isOraclePPTOn_mskeForgeHandler F S sigBound forBob ideal hsigBound)
+      hadv.on (by fun_prop) (isOraclePPTOn_mskeForgeHandler F S sigBound forBob ideal hsigBound)
       (by fun_prop)
       (fun fs => Nat.add_le_add (mskeStateProgress_le fs.st)
         (show fs.forged.toNat ≤ 1 by cases fs.forged <;> decide))

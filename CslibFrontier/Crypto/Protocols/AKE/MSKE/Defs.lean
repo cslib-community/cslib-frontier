@@ -129,25 +129,18 @@ instance : FinEnum MSKEOp :=
 /-- Active single-session-pair 2-stage MSKE adversary type. -/
 abbrev MSKEAdversary := ℕ → List Bool → FunctionOracleComp MSKEOp Bool
 
-/-- Equivalence between `Fin 2` and `Bool` (`0 ↦ false`, `1 ↦ true`). -/
-@[expose] def fin2EquivBool : Fin 2 ≃ Bool where
-  toFun k := k == 1
-  invFun b := if b then 1 else 0
-  left_inv k := by fin_cases k <;> rfl
-  right_inv b := by cases b <;> rfl
-
 /-- Single-bit encoding of `Fin 2`. -/
 @[expose] def encFin2 : Fin 2 ↪ List Bool :=
-  fin2EquivBool.toEmbedding.trans encBool
+  finTwoEquiv.toEmbedding.trans encBool
 
 /-- Total polynomial-time decoder for `encFin2`. -/
 @[expose] def decFin2 : Decoder encFin2 :=
-  Decoder.bool.mapEquiv fin2EquivBool
+  Decoder.bool.mapEquiv finTwoEquiv
 
 /-- Every `Fin 2` value encodes to a single bit under `encFin2`. -/
 @[simp, scoped grind =]
 theorem length_encFin2 (k : Fin 2) : (encFin2 k).length = 1 := by
-  fin_cases k <;> simp [encFin2, fin2EquivBool]
+  fin_cases k <;> simp [encFin2, finTwoEquiv]
 
 /-- Query payload selecting `(role, stage)` for `revealStage` and `testStage`. -/
 @[ext]

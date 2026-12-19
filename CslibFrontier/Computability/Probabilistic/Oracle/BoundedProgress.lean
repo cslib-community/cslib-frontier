@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -47,16 +47,16 @@ length non-increasing (without decreasing `prog`) or strictly increases a bounde
 gives a uniform polynomial cap on encoded state lengths without manually bounding primitive outputs.
 -/
 theorem isOraclePPTOn_run_interpret_open_of_bounded_progress
-    {Operation External β Caller State : Type} [DecidableEq Operation] [DecidableEq External]
-    {input : Caller ↪ List Bool} {output : β ↪ List Bool}
+    {Operation External α β Caller State : Type} [DecidableEq Operation] [DecidableEq External]
+    {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : ℕ → List Bool → FunctionOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State →
       FunctionOracleComp External (List Bool × State)}
-    {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
+    {prepare : Caller → α} {initial : Caller → State}
     (prog : State → ℕ) (maxProg : ℕ)
-    (hprogram : IsOraclePPT output program)
-    (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
+    (hprogram : IsOraclePPTOn source output program)
+    (hprepare : ComputableInPolyTime prepare input source)
     (hhandler : IsOraclePPTOn (encHandlerCall input operationEncoding stateEncoding)
       (encProd encBits stateEncoding) fun ⟨caller, req, state⟩ => handler caller req state)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
@@ -68,15 +68,15 @@ theorem isOraclePPTOn_run_interpret_open_of_bounded_progress
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
-        (program (prepare a).1 (prepare a).2)).run (initial a)) := by
-  have : Finite Operation := hprogram.on.finite_operations
+        (program (prepare a))).run (initial a)) := by
+  have : Finite Operation := hprogram.finite_operations
   let _ : Fintype Operation := Fintype.ofFinite Operation
   let opMax : ℕ := Finset.univ.sup fun op : Operation => (operationEncoding op).length
   have hopMax (op : Operation) : (operationEncoding op).length ≤ opMax :=
     Finset.le_sup (f := fun op : Operation => (operationEncoding op).length) (Finset.mem_univ op)
-  obtain ⟨qC, qD, hqb⟩ := hprogram.on.query_bounds
-  let Q (a : Caller) : ℕ := qC * ((encProd encUnary encBits (prepare a)).length + 1) ^ qD
-  have hword : ComputableInPolyTime (fun a => encProd encUnary encBits (prepare a)) input encBits :=
+  obtain ⟨qC, qD, hqb⟩ := hprogram.query_bounds
+  let Q (a : Caller) : ℕ := qC * ((source (prepare a)).length + 1) ^ qD
+  have hword : ComputableInPolyTime (fun a => source (prepare a)) input encBits :=
     hprepare.of_enc_eq fun _ => rfl
   obtain ⟨iC, iD, hi_bound⟩ := hinitial.isPPTOn.length_le
   obtain ⟨rC, rD, hr_bound⟩ := hhandler.length_le
@@ -103,7 +103,7 @@ theorem isOraclePPTOn_run_interpret_open_of_bounded_progress
   have hQ_poly : ComputableInPolyTime Q input encUnary := by
     dsimp only [Q]
     fun_prop
-  refine hprogram.on.run_interpret_preprocess_open_of_budget hprepare hhandler hinitial
+  refine hprogram.run_interpret_preprocess_open_of_budget hprepare hhandler hinitial
     (budget := Q) (growth := fun a => (step a)^[maxProg] (initB a))
     hQ_poly (fun a => (hqb (prepare a)).1) (fun a => (hqb (prepare a)).2)
     (fun a _ s => (stateEncoding s).length ≤ (step a)^[prog s] (initB a))
@@ -131,15 +131,15 @@ theorem isOraclePPTOn_run_interpret_open_of_bounded_progress
 
 /-- Closed `ProbComp` stateful oracle substitution under a bounded progress counter. -/
 theorem isPPTOn_run_interpret_of_bounded_progress
-    {Operation β Caller State : Type} [DecidableEq Operation]
-    {input : Caller ↪ List Bool} {output : β ↪ List Bool}
+    {Operation α β Caller State : Type} [DecidableEq Operation]
+    {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : ℕ → List Bool → FunctionOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
-    {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
+    {prepare : Caller → α} {initial : Caller → State}
     (prog : State → ℕ) (maxProg : ℕ)
-    (hprogram : IsOraclePPT output program)
-    (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
+    (hprogram : IsOraclePPTOn source output program)
+    (hprepare : ComputableInPolyTime prepare input source)
     (hhandler : IsPPTOn (encHandlerCall input operationEncoding stateEncoding)
       (encProd encBits stateEncoding) fun ⟨caller, req, state⟩ => handler caller req state)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
@@ -150,7 +150,7 @@ theorem isPPTOn_run_interpret_of_bounded_progress
     IsPPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (handler a))
-        (program (prepare a).1 (prepare a).2)).run (initial a)) :=
+        (program (prepare a))).run (initial a)) :=
   ((isOraclePPTOn_run_interpret_open_of_bounded_progress (External := Empty)
     (handler := fun a req s => ProbOracleComp.sample (handler a req s)) prog maxProg
     hprogram hprepare hhandler.isOraclePPTOn hinitial hprog_le

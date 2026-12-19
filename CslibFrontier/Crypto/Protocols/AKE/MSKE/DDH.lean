@@ -375,7 +375,7 @@ theorem isPPTOn_mskeDDHRun (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
       (mskeDDHRun F S adversary) := by
   refine isPPTOn_run_interpret_of_bounded_progress
     (fun ds : MSKEDDHSimState => mskeStateProgress ds.st + ds.aborted.toNat) 7
-    hadv (prepare := fun ctx => (ctx.n, [])) (by realize_ppt)
+    hadv.on (prepare := fun ctx => (ctx.n, [])) (by realize_ppt)
     (isPPTOn_mskeDDHHandler F S) (initial := fun _ => {}) (by realize_ppt)
     (fun ds => by
       have := mskeStateProgress_le ds.st
