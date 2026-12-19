@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Compiler.Internal.Defs
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.SinglePrime
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.Ring
 
 /-!
@@ -43,20 +44,6 @@ private theorem hofWireSum_le_length (ev : List Bool) (ws : List ℕ) :
     hofWireSum ev ws ≤ ws.length := by
   refine (List.sum_le_sum (g := fun _ => 1) fun w _ => ?_).trans_eq (by simp [List.map_const'])
   cases ev.getD w false <;> decide
-
-private theorem flatMap_pair_getD {α β : Type*} (d : β) (f g : α → β) (L : List α)
-    {idx : ℕ} (hidx : idx < L.length) :
-    (L.flatMap fun a => [f a, g a]).getD (2 * idx) d = f L[idx] ∧
-    (L.flatMap fun a => [f a, g a]).getD (2 * idx + 1) d = g L[idx] := by
-  induction L generalizing idx with
-  | nil => simp at hidx
-  | cons a rest ih =>
-    cases idx with
-    | zero => simp
-    | succ j =>
-      simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.getElem_cons_succ,
-        Nat.mul_succ, List.getD_cons_succ]
-      exact ih (by simpa using hidx)
 
 private theorem length_hofAtomicBundle_gates (op : IntThreshold.Op) (B t : ℕ) :
     (hofAtomicBundle op B t).gates.length = 2 * hofBundleOff t op.arity B := by
@@ -342,23 +329,20 @@ theorem eval_hofEmitGateBundle {op : IntThreshold.Op}
   intro blk off x evalG
   set L := (hofAtomicBundle op B tCur).gates
   have hLlen : L.length = 2 * off := length_hofAtomicBundle_gates op B tCur
-  have hblk_eq : blk = L.flatMap fun a =>
-      [hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws
-          (List.ofFn a.weight) a.threshold,
-       hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws
-          ((List.ofFn a.weight).map (-·)) (1 - a.threshold)] := rfl
-  have hpair (idx : ℕ) (hidx : idx < 2 * off) :=
-    hblk_eq ▸ flatMap_pair_getD (Threshold.Op.not, [])
-      (fun a : HofAtomicGate op.arity => hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab
-        bundleTab ws (List.ofFn a.weight) a.threshold)
-      (fun a : HofAtomicGate op.arity => hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab
-        bundleTab ws ((List.ofFn a.weight).map (-·)) (1 - a.threshold))
-      L (hLlen.symm ▸ hidx)
+  have hget {idx r : ℕ} (hidx : idx < 2 * off) (hr : r < 2) :
+      blk.getD (2 * idx + r) (.not, []) =
+        (hofEmitDualGate ℓ tPrev errMargin depthTab exactTab bundleTab ws
+          (L[idx]'(hLlen.symm ▸ hidx)))[r]?.getD (.not, []) := by
+    rw [List.getD_eq_getElem?_getD, Nat.mul_comm 2 idx]
+    exact congrArg (·.getD (.not, [])) <|
+      List.getElem?_flatMap_mul_add L
+        (hofEmitDualGate ℓ tPrev errMargin depthTab exactTab bundleTab ws) 2
+        (fun _ _ => rfl) (hLlen.symm ▸ hidx) hr
   have hdual (idx : ℕ) (hidx : idx < 2 * off) :=
     eval_hofEmitDualGate (L[idx]'(hLlen.symm ▸ hidx)) heval hws_len hws_lt hws_depth hmargin
       (mem_hofAtomicBundle_weight_le hop_K (List.getElem_mem (hLlen.symm ▸ hidx))).2
   refine ⟨fun idx hidx => ?_, ?_⟩
-  · rw [(hpair idx hidx).1, (hpair idx hidx).2]
+  · rw [hget hidx (r := 1) (by decide), ← Nat.add_zero (2 * idx), hget hidx (r := 0) (by decide)]
     exact (hdual idx hidx).2
   · have hmap : ((List.range (2 * off)).map fun idx =>
         (evalG (blk.getD (2 * idx) (.not, []))).toNat) =
@@ -366,7 +350,7 @@ theorem eval_hofEmitGateBundle {op : IntThreshold.Op}
       refine List.ext_getElem (by simp [hLlen]) fun i hi₁ _ => ?_
       have hi : i < 2 * off := by simpa using hi₁
       simp only [List.getElem_map, List.getElem_range]
-      rw [(hpair i hi).1]
+      rw [← Nat.add_zero (2 * i), hget hi (r := 0) (by decide)]
       exact congrArg Bool.toNat (hdual i hi).1
     dsimp only
     rw [hmap]
