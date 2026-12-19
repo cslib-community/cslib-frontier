@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.IoT.AuthKEMSecurity
 public import CslibFrontier.Crypto.Protocols.IoT.CBOR
 public import CslibFrontier.Crypto.Protocols.IoT.Counterexamples
+public import CslibFrontier.Crypto.Protocols.IoT.EDHOCEfficiency
 public import CslibFrontier.Crypto.Protocols.IoT.EDHOCSecurity
 public import CslibFrontier.Crypto.Protocols.IoT.EDHOCSpec
 public import CslibFrontier.Crypto.Protocols.IoT.Efficiency
