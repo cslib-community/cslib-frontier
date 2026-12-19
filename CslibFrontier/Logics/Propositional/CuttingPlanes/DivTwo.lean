@@ -23,7 +23,7 @@ import Mathlib.Tactic.Ring
 [Buss and Clote][BussClote1996] showed that restricting cutting planes so that rounded division is
 allowed **only by `2`** (and positive scalar multiplication is eliminated in favor of addition)
 yields a proof system `CP₂` (`Cslib.Logic.PL.CuttingPlanesDiv2`) that polynomially simulates full
-cutting planes (`Cslib.Logic.PL.CuttingPlanes`) in total binary bit-size (`O(B⁵)` lines and
+cutting planes (`Cslib.Logic.PL.CuttingPlanes`) in total coefficient bit cost (`O(B⁵)` lines and
 bit-size; in line count alone, simulating a line of support `≤ n` and weight `≤ W` takes at most
 `divStepBound n W` lines (`2 * n * (Nat.log 2 (W + 1) + 2)` plus
 `(Nat.log 2 ((n + 1) * W + 1) + 1) * (3 * Nat.log 2 (W + 1) + 7) + 6`), so unrestricted
@@ -46,8 +46,8 @@ doubly-exponential weights can blow up line count exponentially).
      and dividing by `2` `k` times produces `H'` with `0 ≤ (I.div c).bound - H'.bound ≤ d / 2`,
      reaching `I.div c` in `≤ Nat.log 2 d₀ + 1` rounds while keeping every intermediate weight
      at most `2 * (n + 1) * W² + W + 1` and support within `I.coeff.support`.
-3. **Full bit-size equivalence (`CP ≡_p CP₂`):** replaying every line of a cutting planes proof of
-   total bit-size `B` yields a `CP₂` proof of bit-size `O(B⁵)` (and conversely every `CP₂` proof
+3. **Polynomial equivalence in coefficient costs:** replaying a cutting planes proof of
+   coefficient cost `B` yields a `CP₂` proof of cost `O(B⁵)` (and conversely every `CP₂` proof
    is already a `CP` proof with identical lines and bit-size).
 4. **Direct bit-size simulation of resolution and `PHP^m_n` separation:** Cook–Coullard–Turán's
    resolution step uses only literal axioms, additions, and division by `2`, so resolution
@@ -72,8 +72,8 @@ doubly-exponential weights can blow up line count exponentially).
 * `Cslib.Logic.PL.CuttingPlanesDiv2.IsProof.toCuttingPlanes`: every `CP₂` proof is a `CP` proof.
 * `Cslib.Logic.PL.CuttingPlanes.IsProof.toDivTwo`: **Buss–Clote simulation** of arbitrary `CP`
   proofs by `CP₂` with explicit line, weight, and support bounds.
-* `Cslib.Logic.PL.CuttingPlanes.RefutableInBitSize.toDivTwo`: polynomial bit-size simulation
-  `CP ≤_p CP₂` (`bitSize ≤ 3840 * (B + 1) ^ 5`).
+* `Cslib.Logic.PL.CuttingPlanes.RefutableInBitSize.toDivTwo`: polynomial coefficient cost bound
+  from CP to CP₂ (`bitSize ≤ 3840 * (B + 1) ^ 5`).
 * `Cslib.Logic.PL.CuttingPlanesDiv2.exists_refutableInSize_iff_not_exists_holds`,
   `Cslib.Logic.PL.CuttingPlanesDiv2.exists_refutableInSize_iff_not_satisfiable`: soundness and
   completeness of `CP₂`.
@@ -138,11 +138,11 @@ abbrev IsProof (Γ : Set (Ineq V)) : List (Ineq V) → Prop :=
 @[expose] def RefutableInSizeAndWeight (Γ : Set (Ineq V)) (s M : ℕ) : Prop :=
   DerivableInSizeAndWeight Γ contra s M
 
-/-- `I` has a `CP₂` derivation from `Γ` of total binary bit-size at most `B`. -/
+/-- `I` has a `CP₂` derivation from `Γ` of total coefficient bit cost at most `B`. -/
 @[expose] def DerivableInBitSize (Γ : Set (Ineq V)) (I : Ineq V) (B : ℕ) : Prop :=
   ∃ ls, IsProof Γ ls ∧ I ∈ ls ∧ CuttingPlanes.bitSize ls ≤ B
 
-/-- `Γ` has a `CP₂` refutation of total binary bit-size at most `B`. -/
+/-- `Γ` has a `CP₂` refutation of total coefficient bit cost at most `B`. -/
 @[expose] def RefutableInBitSize (Γ : Set (Ineq V)) (B : ℕ) : Prop :=
   DerivableInBitSize Γ contra B
 
@@ -520,10 +520,7 @@ private theorem extends_zeroCoeff_div {M : ℕ} {S : Finset V} (h : IsProof Γ l
 private theorem coeff_eq_sum_single (J : Ineq V) :
     J.coeff = ∑ v ∈ J.coeff.support, Finsupp.single v (J.coeff v) := by
   ext w
-  have hsum := map_sum (Finsupp.applyAddHom w)
-    (fun v => Finsupp.single v (J.coeff v)) J.coeff.support
-  simp only [Finsupp.applyAddHom_apply] at hsum
-  rw [hsum]
+  rw [sum_apply]
   by_cases hw : w ∈ J.coeff.support
   · rw [Finset.sum_eq_single w]
     · simp
@@ -548,9 +545,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
   classical
   have hsum_apply (t : Finset V) (x : V) :
       (∑ v ∈ t, Finsupp.single v (J.coeff v)) x = if x ∈ t then J.coeff x else 0 := by
-    have hsum := map_sum (Finsupp.applyAddHom x) (fun v => Finsupp.single v (J.coeff v)) t
-    simp only [Finsupp.applyAddHom_apply] at hsum
-    rw [hsum]
+    rw [sum_apply]
     simp [Finsupp.single_apply]
   have hsingle (v : V) (hv : v ∈ u) (ls₀ : List (Ineq V)) (h₀ : IsProof Γ ls₀) :
       ∃ (K : Ineq V) (ls₁ : List (Ineq V)),
@@ -572,7 +567,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
           by rw [coeff_nonneg]; exact Finsupp.support_single_subset.trans (by simp [huS hv]),
           by simp, by simp, ?_⟩
         ext w
-        simp only [coeff_nonneg, Finsupp.coe_smul, Pi.smul_apply, nsmul_eq_mul,
+        simp only [coeff_nonneg, FunLike.coe_smul, Pi.smul_apply, nsmul_eq_mul,
           Finsupp.single_apply]
         split_ifs with hvw
         · omega
@@ -581,7 +576,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
           by rw [coeff_leOne]; exact Finsupp.support_single_subset.trans (by simp [huS hv]),
           by simp, by simp, ?_⟩
         ext w
-        simp only [coeff_leOne, Finsupp.coe_smul, Pi.smul_apply, nsmul_eq_mul,
+        simp only [coeff_leOne, FunLike.coe_smul, Pi.smul_apply, nsmul_eq_mul,
           Finsupp.single_apply]
         split_ifs with hvw
         · omega
@@ -713,7 +708,7 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
       have hS_coeff : S_ineq.coeff = ((2 ^ k : ℕ) : ℤ) • J.coeff := by
         ext v
         have hIc := congrArg (fun f : V →₀ ℤ => f v) (smul_coeff_div hdvd).symm
-        simp only [S_ineq, coeff_add, coeff_nsmul, Finsupp.add_apply, Finsupp.coe_smul,
+        simp only [S_ineq, coeff_add, coeff_nsmul, add_apply, FunLike.coe_smul,
           Pi.smul_apply, nsmul_eq_mul, smul_eq_mul] at hIc ⊢
         rw [hIc, hHc, ← hrc_z]
         ring
@@ -723,13 +718,13 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
           (Finset.union_subset hSI ((support_nsmul_subset r H).trans hSH))
       obtain ⟨ls₂, hext₂, hH'⟩ := extends_divPowTwo hS_step.lineProof List.mem_cons_self k
         (fun v => by
-          rw [hS_coeff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul]
+          rw [hS_coeff, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul]
           exact dvd_mul_right _ _)
         hS_weight hS_sup
       set H' := S_ineq.div (2 ^ k)
       have hH'c : H'.coeff = J.coeff := by
         ext v
-        rw [coeff_div, hS_coeff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul,
+        rw [coeff_div, hS_coeff, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul,
           Int.mul_ediv_cancel_left _ (by positivity)]
       have hIb_le : I.bound ≤ (c : ℤ) * J.bound := (bound_div_le_iff hc_pos).1 le_rfl
       have hIb_gt : (c : ℤ) * (J.bound - 1) < I.bound := by
@@ -877,7 +872,7 @@ private theorem extends_div_of_dvd {n W : ℕ} (h : IsProof Γ ls) (hI : I ∈ l
       have hJ_sup : J.coeff.support = I.coeff.support := by
         ext v
         have hsm := congrArg (fun f : V →₀ ℤ => f v) (smul_coeff_div hdvd)
-        simp only [Finsupp.mem_support_iff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul] at hsm ⊢
+        simp only [Finsupp.mem_support_iff, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul] at hsm ⊢
         rw [← hsm, mul_ne_zero_iff]
         exact ⟨fun h => ⟨by omega, h⟩, fun h => h.2⟩
       have hJ_W : J.maxWeight ≤ W := (I.maxWeight_div_le hc).trans hW
@@ -1041,9 +1036,9 @@ theorem RefutableInSizeAndWeight.toDivTwo [Fintype V] {s W : ℕ}
   refine ⟨ls', hp', hmem' _ hcontra, ?_, hW'.trans hM_mono⟩
   exact hlen'.trans (Nat.mul_le_mul hlen hK_mono)
 
-/-- **Buss–Clote polynomial bit-size simulation (`CP ≤_p CP₂`)** [Buss and Clote][BussClote1996]:
-every cutting planes derivation of total binary bit-size at most `B` translates to a `CP₂`
-derivation of the same line with total binary bit-size at most `3840 * (B + 1) ^ 5`. -/
+/-- **Buss–Clote polynomial coefficient cost bound** [Buss and Clote][BussClote1996]:
+every cutting planes derivation of total coefficient bit cost at most `B` translates to a `CP₂`
+derivation of the same line with total coefficient bit cost at most `3840 * (B + 1) ^ 5`. -/
 theorem DerivableInBitSize.toDivTwo {I : Ineq V} {B : ℕ} (h : DerivableInBitSize Γ I B) :
     CuttingPlanesDiv2.DerivableInBitSize Γ I (3840 * (B + 1) ^ 5) := by
   obtain ⟨ls, hp, hI, hB⟩ := h
@@ -1089,7 +1084,7 @@ theorem DerivableInBitSize.toDivTwo {I : Ineq V} {B : ℕ} (h : DerivableInBitSi
     exact h4.trans ((Nat.mul_le_mul_left _ h6).trans h7.le)
   exact ⟨ls', hp', hmem' I hI, hbs⟩
 
-/-- **Buss–Clote polynomial bit-size refutation simulation (`CP ≤_p CP₂`).** -/
+/-- **Buss–Clote polynomial coefficient cost for refutations.** -/
 theorem RefutableInBitSize.toDivTwo {B : ℕ} (h : RefutableInBitSize Γ B) :
     CuttingPlanesDiv2.RefutableInBitSize Γ (3840 * (B + 1) ^ 5) :=
   DerivableInBitSize.toDivTwo h
@@ -1121,7 +1116,7 @@ theorem exists_refutableInSize_iff_not_satisfiable [DecidableEq V] {φ : CNF V} 
 
 /-- **Polynomial bit-size `CP₂` refutation of `PHP^m_n`** [Buss and Clote][BussClote1996]:
 for `m > n`, even cutting planes restricted to division by `2` only refute `PHP^m_n` in
-polynomial binary bit-size. -/
+polynomial coefficient bit cost. -/
 theorem refutableInBitSize_pigeonhole {m n : ℕ} (h : n < m) :
     RefutableInBitSize (CNF.pigeonhole m n).toIneqs
       (3840 * ((n + 1) * (m + 1) ^ 2 *
@@ -1269,7 +1264,7 @@ private theorem extends_resolvent [DecidableEq V] {ls : List (Ineq V)} {c₁ c�
     ((support_add_subset _ _).trans (Finset.union_subset hSc₁ hSc₂)) hpart
   rw [heq] at hmem₂
   have hdvd2 : ∀ w, (2 : ℤ) ∣ (contra + 2 • ∑ l ∈ A ∪ B, l.toIneq).coeff w := fun w => by
-    simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, Finsupp.coe_smul, Pi.smul_apply,
+    simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, FunLike.coe_smul, Pi.smul_apply,
       nsmul_eq_mul]
     exact dvd_mul_right _ _
   have hsum_M : (contra + 2 • ∑ l ∈ A ∪ B, l.toIneq).maxWeight ≤ M := by
@@ -1351,7 +1346,7 @@ theorem RefutableInSize.cuttingPlanesDiv2_weight {φ : CNF V} {s : ℕ}
     omega
 
 /-- **Bit-size simulation of resolution refutations by `CP₂`:** a resolution refutation of `s`
-lines of a CNF on `N` variables translates to a `CP₂` refutation of total binary bit-size at most
+lines of a CNF on `N` variables translates to a `CP₂` refutation of coefficient cost at most
 `(8 N + 1) * s * ((4 N + 1) * (Nat.log 2 (8 N + 2) + 2))`. -/
 theorem RefutableInSize.cuttingPlanesDiv2_bitSize {φ : CNF V} {s : ℕ}
     (h : φ.RefutableInSize s) :
